@@ -1,0 +1,196 @@
+import type { LeadId, LeadStatus } from '../lead/lead';
+import type { AuthRole } from '../../ports/auth';
+
+/**
+ * R4.16.4 proposal-only Distribution domain types.
+ *
+ * Guardrails:
+ * - Disabled by default (ADR-007 / LG-1): callers must opt in explicitly.
+ * - Proposal-only (DIST-POL-04 / I-03 / I-09): a distribution proposal NEVER mutates
+ *   Lead ownership or Lead commercial state; explicit RecipientAcceptance is required.
+ * - ADR-006 (PM-1): base roles only (`admin | manager | sales | viewer`), fail-closed
+ *   active membership checks, `viewer` is read-only and never eligible as a recipient.
+ * - ADR-009: request idempotency digests are workspace-scoped keyed HMAC-SHA256.
+ * - OPEN: CE-1 — see ADR-001: commercial state machine is not frozen here and is never mutated.
+ */
+
+export interface DistributionFeatureConfig {
+  readonly enabled: boolean;
+}
+
+/** Disabled by default until explicitly enabled by an authorized configuration seam. */
+export const DEFAULT_DISTRIBUTION_FEATURE_CONFIG: DistributionFeatureConfig = Object.freeze({
+  enabled: false,
+});
+
+// OPEN: DIST-POL-01 — overlapping policy resolution requires explicit owner policy choice.
+export type OverlapResolution = 'fail_closed_conflict' | 'explicit_priority';
+
+// OPEN: DIST-POL-02 — capacity bucket scope requires explicit owner policy choice.
+export type CapacityScope = 'per_policy' | 'per_recipient' | 'workspace_global';
+
+// OPEN: DIST-POL-03 — fairness algorithm requires explicit owner policy choice and disclosure.
+export type FairnessStrategy = 'round_robin' | 'lowest_load' | 'weighted' | 'manager_order';
+
+/** Non-viewer base roles allowed to hold recipient proposals under ADR-006. */
+export type EligibleRecipientRole = Exclude<AuthRole, 'viewer'>;
+
+export interface TimeWindowMinutes {
+  /** Inclusive start minute of day in [0, 1439]. */
+  readonly startMinuteOfDay: number;
+  /** Exclusive end minute of day in [1, 1440]. Must be > startMinuteOfDay. */
+  readonly endMinuteOfDay: number;
+}
+
+export interface DistributionEligibilityCriteria {
+  /** Optional allowlist of product identifiers; omitted means any product. */
+  readonly productIds?: readonly string[];
+  /** Optional allowlist of branch identifiers; omitted means any branch. */
+  readonly branchIds?: readonly string[];
+  /** Optional allowlist of UTC day-of-week values (0 = Sunday .. 6 = Saturday). */
+  readonly allowedDaysOfWeek?: readonly number[];
+  /** Optional UTC time window within the day. */
+  readonly timeWindowUtc?: TimeWindowMinutes;
+}
+
+export interface DistributionCandidatePolicyEntry {
+  /** Internal platform user ID (ADR-006 R2-P-07). */
+  readonly userId: string;
+  /** Optional positive integer weight used when `fairnessStrategy === 'weighted'`. */
+  readonly weight?: number;
+  /** Optional integer rank (lower = earlier) used when `fairnessStrategy === 'manager_order'`. */
+  readonly managerOrder?: number;
+  /** Optional candidate-level product restriction. */
+  readonly productIds?: readonly string[];
+  /** Optional candidate-level branch restriction. */
+  readonly branchIds?: readonly string[];
+  /** Optional per-candidate daily capacity limit overriding policy default. */
+  readonly dailyLimitOverride?: number;
+}
+
+export interface DistributionPolicy {
+  readonly policyId: string;
+  readonly workspaceId: string;
+  readonly revision: number;
+  readonly active: boolean;
+  /** Higher number wins when `overlapResolution === 'explicit_priority'`. */
+  readonly priority: number;
+  readonly overlapResolution: OverlapResolution;
+  readonly capacityScope: CapacityScope;
+  readonly fairnessStrategy: FairnessStrategy;
+  /** Default positive integer daily capacity limit for each bucket. */
+  readonly dailyCapacityLimit: number;
+  /** Base roles allowed as recipients; `viewer` is always rejected fail-closed (ADR-006). */
+  readonly eligibleRoles: readonly AuthRole[];
+  readonly criteria: DistributionEligibilityCriteria;
+  readonly candidates: readonly DistributionCandidatePolicyEntry[];
+}
+
+/**
+ * Immutable read-only snapshot of a Lead evaluated for distribution.
+ * OPEN: CE-1 — see ADR-001: Distribution never mutates `status` or ownership.
+ */
+export interface DistributionLeadSnapshot {
+  readonly leadId: LeadId;
+  readonly workspaceId: string;
+  readonly status: LeadStatus;
+  readonly existingOwnerUserId?: string | null;
+  readonly productId?: string;
+  readonly branchId?: string;
+}
+
+/** Live runtime state gathered per candidate for deterministic pure evaluation. */
+export interface CandidateRuntimeState {
+  readonly userId: string;
+  readonly membershipActive: boolean;
+  readonly membershipWorkspaceId: string | null;
+  readonly baseRole: AuthRole | null;
+  readonly bucketKey: string;
+  readonly reservedCount: number;
+  readonly lastAssignedAt: string | null;
+  readonly activeLoad?: number;
+}
+
+export type CandidateExclusionReason =
+  | 'MEMBERSHIP_MISSING'
+  | 'MEMBERSHIP_REVOKED'
+  | 'MEMBERSHIP_WORKSPACE_MISMATCH'
+  | 'ROLE_INELIGIBLE'
+  | 'PRODUCT_MISMATCH'
+  | 'BRANCH_MISMATCH'
+  | 'CAPACITY_EXHAUSTED'
+  | 'INVALID_CAPACITY_LIMIT'
+  | 'INVALID_WEIGHT';
+
+export interface CandidateEvaluation {
+  readonly userId: string;
+  readonly eligible: boolean;
+  readonly exclusionReasons: readonly CandidateExclusionReason[];
+  readonly bucketKey: string;
+  readonly reservedCount: number;
+  readonly capacityLimit: number;
+  readonly remainingCapacity: number;
+}
+
+export interface FairnessDisclosure {
+  readonly strategy: FairnessStrategy;
+  readonly policyId: string;
+  readonly policyRevision: number;
+  readonly capacityScope: CapacityScope;
+  readonly bucketKey: string;
+  readonly tieBreaker: 'user_id_lexicographical';
+  readonly selectedUserId: string;
+  readonly candidateEvaluations: readonly CandidateEvaluation[];
+}
+
+/**
+ * Proposal-only output (DIST-POL-04).
+ * Never mutates Lead owner or Lead status; requires explicit RecipientAcceptance.
+ */
+export interface DistributionProposal {
+  readonly proposalId: string;
+  readonly idempotencyKey: string;
+  /** ADR-009 workspace-scoped keyed HMAC-SHA256 digest of canonical request inputs. */
+  readonly requestDigest: string;
+  readonly workspaceId: string;
+  readonly leadId: LeadId;
+  readonly proposedRecipientUserId: string;
+  readonly proposedByActorId: string;
+  readonly policyId: string;
+  readonly policyRevision: number;
+  readonly bucketKey: string;
+  readonly dayKey: string;
+  readonly status: 'proposed';
+  readonly requiresRecipientAcceptance: true;
+  readonly ownershipMutated: false;
+  readonly leadStateMutated: false;
+  readonly fairnessDisclosure: FairnessDisclosure;
+  readonly createdAt: string;
+}
+
+export type DistributionRefusalCode =
+  | 'DISTRIBUTION_DISABLED'
+  | 'INVALID_INPUT'
+  | 'WORKSPACE_MISMATCH'
+  | 'ACTOR_UNAUTHORIZED'
+  | 'ACTOR_MEMBERSHIP_REVOKED'
+  | 'EXISTING_OWNER_PRESENT'
+  | 'LEAD_STATE_INELIGIBLE'
+  | 'NO_MATCHING_POLICY'
+  | 'POLICY_CONFLICT'
+  | 'NO_ELIGIBLE_RECIPIENT'
+  | 'IDEMPOTENCY_CONFLICT'
+  | 'IDEMPOTENCY_DIGEST_UNKNOWN';
+
+export type DistributionOutcome =
+  | {
+      readonly kind: 'proposed';
+      readonly replayed: boolean;
+      readonly proposal: DistributionProposal;
+    }
+  | {
+      readonly kind: 'refused';
+      readonly code: DistributionRefusalCode;
+      readonly reason: string;
+      readonly evaluations?: readonly CandidateEvaluation[];
+    };
