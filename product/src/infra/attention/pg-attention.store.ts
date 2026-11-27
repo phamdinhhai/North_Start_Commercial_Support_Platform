@@ -228,7 +228,6 @@ export class PgAttentionStore implements AttentionStore {
         envelopeId: input.envelopeId,
         requireActiveConnection: true,
       });
-      await assertReceiptNotObserved(tx, ctx.workspaceId, input.connectionId, input.receiptId);
       await lockLeadsForShare(tx, ctx.workspaceId, [
         evidence.leadScope.effectiveLeadId,
         evidence.leadScope.originLeadId,
@@ -238,6 +237,7 @@ export class PgAttentionStore implements AttentionStore {
         tx, ctx, input.idempotencyKey, 'observe_receipt', commandPayload, digester,
       );
       if (replay) return { ...replay, idempotentReplay: true };
+      await assertReceiptNotObserved(tx, ctx.workspaceId, input.connectionId, input.receiptId);
 
       const existing = await loadLatestScopeObligationForUpdate(
         tx, ctx.workspaceId, conversationRefKey, evidence.leadScope.key,

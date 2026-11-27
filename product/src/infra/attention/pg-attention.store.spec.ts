@@ -258,6 +258,14 @@ describe('PgAttentionStore (unit mock-tx guards)', () => {
           callOrder.push('advisory_lock');
           return { rows: [], rowCount: 0, command: 'SELECT', oid: 0, fields: [] };
         }
+        if (text.includes('FROM lead WHERE')) {
+          callOrder.push('lock_leads');
+          return { rows: [], rowCount: 0, command: 'SELECT', oid: 0, fields: [] };
+        }
+        if (text.includes('FROM attention_command')) {
+          callOrder.push('lookup_command');
+          return { rows: [], rowCount: 0, command: 'SELECT', oid: 0, fields: [] };
+        }
         if (text.includes('FROM attention_event')) {
           callOrder.push('check_duplicate_receipt');
           return { rows: [{ '?column?': 1 } as unknown as T], rowCount: 1, command: 'SELECT', oid: 0, fields: [] };
@@ -273,13 +281,105 @@ describe('PgAttentionStore (unit mock-tx guards)', () => {
     await expect(
       store.observeReceipt(
         adminCtx,
-        { connectionId, receiptId: 'rcpt-dup-1', envelopeId, idempotencyKey: 'obs-dup-1' },
+        { connectionId, receiptId: 'rcpt-dup-1', envelopeId, idempotencyKey: 'obs-dup-new-key' },
         'payload',
         makeDigester(),
       ),
     ).rejects.toMatchObject({ code: 'IDEMPOTENCY_CONFLICT', status: 409 });
 
-    expect(callOrder).toEqual(['read_receipt', 'advisory_lock', 'lock_receipt', 'check_duplicate_receipt']);
+    expect(callOrder).toEqual([
+      'read_receipt',
+      'advisory_lock',
+      'lock_receipt',
+      'lock_leads',
+      'lookup_command',
+      'check_duplicate_receipt',
+    ]);
+  });
+
+  it('returns idempotentReplay on identical observeReceipt replay before checking duplicate receipt', async () => {
+    const connectionId = '33333333-3333-4333-8333-333333333333';
+    const envelopeId = '44444444-4444-4444-8444-444444444444';
+    const leadId = '55555555-5555-4555-8555-555555555555';
+    const digester = makeDigester();
+    const payload = JSON.stringify(['attention-observe', connectionId, 'rcpt-replay-1', envelopeId, 'obs-replay-1']);
+    const commandDigest = digester.digest('ws-1', 'command', payload);
+    const cachedSnapshot = { obligation: { obligationId: 'ob-1' }, events: [], idempotentReplay: false };
+    const receiptRow = {
+      connection_status: 'active',
+      receipt_id: 'rcpt-replay-1',
+      native_system: 'pancake',
+      page_id: 'pg-1',
+      conversation_id: 'conv-1',
+      lead_id: leadId,
+      envelope_id: envelopeId,
+      quarantine_reason: null,
+      event_id: '1',
+      revision: '1',
+      observation: { lifecycle: 'upsert-observed', occurredAt: '2026-11-27T10:00:00.000Z' },
+      env_raw_payload: { speaker: 'customer' },
+      env_is_synthetic: true,
+      link_action: null,
+      link_effective_lead_id: null,
+    };
+
+    const callOrder: string[] = [];
+    const tx: SqlExecutor = {
+      async query<T extends QueryResultRow>(text: string): Promise<QueryResult<T>> {
+        if (text.includes('FROM source_connection')) {
+          callOrder.push(text.includes('FOR SHARE') ? 'lock_receipt' : 'read_receipt');
+          return { rows: [receiptRow as unknown as T], rowCount: 1, command: 'SELECT', oid: 0, fields: [] };
+        }
+        if (text.includes('pg_advisory_xact_lock')) {
+          callOrder.push('advisory_lock');
+          return { rows: [], rowCount: 0, command: 'SELECT', oid: 0, fields: [] };
+        }
+        if (text.includes('FROM lead WHERE')) {
+          callOrder.push('lock_leads');
+          return { rows: [], rowCount: 0, command: 'SELECT', oid: 0, fields: [] };
+        }
+        if (text.includes('FROM attention_command')) {
+          callOrder.push('lookup_command');
+          return {
+            rows: [
+              {
+                command_id: 'obs-replay-1',
+                workspace_id: 'ws-1',
+                obligation_id: 'ob-1',
+                operation: 'observe_receipt',
+                actor_id: 'admin-1',
+                command_digest: commandDigest,
+                result_snapshot: cachedSnapshot,
+              } as unknown as T,
+            ],
+            rowCount: 1,
+            command: 'SELECT',
+            oid: 0,
+            fields: [],
+          };
+        }
+        if (text.includes('FROM attention_event')) {
+          callOrder.push('check_duplicate_receipt');
+          return { rows: [{ '?column?': 1 } as unknown as T], rowCount: 1, command: 'SELECT', oid: 0, fields: [] };
+        }
+        return { rows: [], rowCount: 0, command: 'SELECT', oid: 0, fields: [] };
+      },
+    };
+    const fakeDb = {
+      withTransaction: async <T>(fn: (executor: SqlExecutor) => Promise<T>) => fn(tx),
+    } as unknown as PostgresService;
+
+    const store = new PgAttentionStore(fakeDb);
+    const replayed = await store.observeReceipt(
+      adminCtx,
+      { connectionId, receiptId: 'rcpt-replay-1', envelopeId, idempotencyKey: 'obs-replay-1' },
+      payload,
+      digester,
+    );
+
+    expect(replayed).toEqual({ ...cachedSnapshot, idempotentReplay: true });
+    expect(callOrder).toEqual(['read_receipt', 'advisory_lock', 'lock_receipt', 'lock_leads', 'lookup_command']);
+    expect(callOrder).not.toContain('check_duplicate_receipt');
   });
 
   it('filters BREACHING and OPEN_SCHEDULED consistently with asOf and due_at', async () => {
