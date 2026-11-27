@@ -21,3 +21,12 @@ test('frontend source retains the protected route and provider boundary', () => 
   assert.match(provider, /credentials:\s*["']same-origin["']/);
   assert.match(provider, /X-CSRF-Token/);
 });
+
+test('attention read panel uses read-only same-origin API and stays free of CE-1 or distribution mutations', () => {
+  const panel = readFileSync(resolve(root, 'src/modules/inbox/AttentionReadPanel.tsx'), 'utf8');
+  const inbox = readFileSync(resolve(root, 'src/modules/inbox/InboxPage.tsx'), 'utf8');
+  assert.match(panel, /\/v1\/attention\/obligations\?limit=25/);
+  assert.doesNotMatch(panel, /method:\s*['"](POST|PUT|PATCH|DELETE)['"]/i);
+  assert.doesNotMatch(panel, /\/v1\/pilot\/leads|distribution/i);
+  assert.match(inbox, /AttentionReadPanel/);
+});

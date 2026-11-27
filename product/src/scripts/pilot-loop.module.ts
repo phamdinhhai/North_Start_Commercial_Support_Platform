@@ -58,6 +58,12 @@ import { requireOwner } from '../application/pilot/work-mutation-policy';
 import { LinkedSourceEvidenceQuery } from '../application/source-continuity/linked-source-evidence';
 import { PgLinkedSourceEvidenceReader } from '../infra/source-continuity/pg-linked-source-evidence.reader';
 import type { SourceLinkAuthorization } from '../ports/source-episode-link';
+import { AttentionController } from '../api/attention.controller';
+import { ConversationAttentionService } from '../application/attention/conversation-attention.service';
+import { PgAttentionStore } from '../infra/attention/pg-attention.store';
+import { PgTimezoneValidator } from '../infra/attention/pg-timezone-validator';
+import { ATTENTION_STORE, CONVERSATION_ATTENTION_SERVICE, TIMEZONE_CATALOG_PROBE } from '../ports/conversation-attention';
+import { attentionFeatureMode } from '../infra/attention/attention-feature-mode';
 
 /**
  * P0 pilot loop module (PH3 T3-03/T3-04 wiring + education B2C candidate flow).
@@ -68,8 +74,15 @@ import type { SourceLinkAuthorization } from '../ports/source-episode-link';
  */
 @Module({
   imports: [PostgresModule],
-  controllers: [PilotLoopController, PilotClosureController, FeedbackTelemetryController, LearningController, LeadExportController, DataLifecycleController, ContactAttemptController, AssertionDeliveryController, ManagerExceptionsController],
+  controllers: [PilotLoopController, PilotClosureController, FeedbackTelemetryController, LearningController, LeadExportController, DataLifecycleController, ContactAttemptController, AssertionDeliveryController, ManagerExceptionsController, AttentionController],
   providers: [
+    { provide: TIMEZONE_CATALOG_PROBE, inject: [PostgresService], useFactory: (db: PostgresService) => new PgTimezoneValidator(db) },
+    { provide: ATTENTION_STORE, inject: [PostgresService], useFactory: (db: PostgresService) => new PgAttentionStore(db) },
+    { provide: CONVERSATION_ATTENTION_SERVICE, inject: [ATTENTION_STORE, PilotLoopService, LEAD_ACCESS_POLICY, TIMEZONE_CATALOG_PROBE],
+      useFactory: (store: import('../ports/conversation-attention').AttentionStore, loop: PilotLoopService, policy: LeadAccessPolicy, timezoneProbe: import('../ports/conversation-attention').TimezoneCatalogProbe) =>
+        new ConversationAttentionService(store, async (ctx, leadId) => {
+          requirePilotLeadAccess(ctx, await loop.get(leadId as LeadId), policy);
+        }, contentDigester(), timezoneProbe, attentionFeatureMode()) },
     {provide:SourceContinuityService,inject:[PostgresService,PilotLoopService,LEAD_ACCESS_POLICY,SOURCE_SYNTHETIC_MODE],
       useFactory:(db:PostgresService,loop:PilotLoopService,policy:LeadAccessPolicy,enabled:boolean)=>{
         const read=async(ctx:Parameters<typeof requirePilotLeadAccess>[0],id:string)=>{requirePilotLeadAccess(ctx,await loop.get(id as LeadId),policy);};

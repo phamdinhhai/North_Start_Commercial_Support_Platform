@@ -27,6 +27,8 @@ const REQUIRED_MIGRATIONS = [
   '022_sync_stream',
   '023_fabricated_delivery',
   '024_research_capture_receipts',
+  '025_attention_obligation',
+  '026_attention_sla_policy',
 ] as const;
 
 @Injectable()
