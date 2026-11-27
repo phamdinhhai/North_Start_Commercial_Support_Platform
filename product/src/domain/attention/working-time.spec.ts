@@ -292,6 +292,35 @@ describe('domain/attention/timezone-policy & working-time (T4164-02)', () => {
       expect(laterRes.deadlineStatus).toBe('COMPUTED');
       expect(Date.parse(laterRes.dueAt!) - Date.parse(earlierRes.dueAt!)).toBe(3600_000);
     });
+
+    it('does not leak DST ambiguity from the prior calendar day into an unrelated start date', () => {
+      const policy = makePolicy({
+        ianaTimezone: 'America/New_York',
+        dstAmbiguityPolicy: 'reject_unknown',
+        firstResponseTargetSeconds: 1800,
+        weeklySchedule: {
+          7: [{ startMinute: 2 * 60 + 30, endMinute: 5 * 60 }], // Sun 02:30 hits spring-forward gap on 2026-03-08
+          1: [{ startMinute: 9 * 60, endMinute: 17 * 60 }], // Mon 09:00..17:00 EDT
+        },
+      });
+      // Monday 2026-03-09 10:00 EDT (14:00Z): Sunday 2026-03-08 gap must NOT poison Monday deadline.
+      const res = computeAttentionDeadline({
+        startInstantIso: '2026-03-09T14:00:00.000Z',
+        policy,
+      });
+      expect(res.deadlineStatus).toBe('COMPUTED');
+      expect(res.dueAt).toBe('2026-03-09T14:30:00.000Z');
+    });
+
+    it('resolves spring-forward gap earlierMs to the pre-transition boundary (1h before laterMs)', () => {
+      const gap = resolveLocalWallClock({ year: 2026, month: 3, day: 8 }, 150, 'America/New_York');
+      expect(gap.kind).toBe('gap');
+      if (gap.kind === 'gap') {
+        // 2026-03-08 02:00 EST -> 03:00 EDT happens at 07:00:00Z.
+        expect(new Date(gap.laterMs).toISOString()).toBe('2026-03-08T07:00:00.000Z');
+        expect(new Date(gap.earlierMs).toISOString()).toBe('2026-03-08T06:00:00.000Z');
+      }
+    });
   });
 
   describe('Policy Revision Handling on Open Cycles (C-08, ATT-05, ATT-POL-02)', () => {

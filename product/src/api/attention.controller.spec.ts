@@ -33,10 +33,20 @@ describe('AttentionController HTTP boundary', () => {
   });
   it('validates bounded query keys before storage', async () => {
     await setup();
-    for (const url of ['/attention/obligations?limit=0', '/attention/obligations?unexpected=x', '/attention/obligations?cursor=%00']) {
+    for (const url of [
+      '/attention/obligations?limit=0',
+      '/attention/obligations?unexpected=x',
+      '/attention/obligations?cursor=%00',
+      '/attention/obligations?asOf=2026-11-27Tnot-a-time',
+      '/attention/obligations?asOf=2026-11-27T10:00:00',
+      '/attention/obligations?conversationId=conv%0a1',
+      '/attention/obligations?pageId=page%001',
+      `/attention/leads/${id}/obligations?asOf=2026-11-27Tbad`,
+    ]) {
       const response = await app.inject(url); expect(response.statusCode).toBe(400); expect(response.json()).toEqual({ code: 'INPUT_INVALID' });
     }
     expect(service.listObligations).not.toHaveBeenCalled();
+    expect(service.listLeadObligations).not.toHaveBeenCalled();
   });
   it('passes validated workspace-scoped read options and lead id', async () => {
     await setup(); service.listObligations.mockResolvedValue({ items: [], nextCursor: null, asOf: 'now', completeness: 'UNKNOWN', verification: 'UNVERIFIED' });

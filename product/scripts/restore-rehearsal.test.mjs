@@ -13,8 +13,17 @@ import {
 const require = createRequire(import.meta.url);
 
 describe('restore-rehearsal migration 024 safeguards', () => {
-  it('includes all migration 024 research capture tables in RESTORE_TABLES', () => {
-    for (const table of ['research_capture_receipt', 'research_capture_audit', 'research_capture_failure']) {
+  it('includes all migration 024 research capture and 025/026 attention tables in RESTORE_TABLES', () => {
+    for (const table of [
+      'research_capture_receipt',
+      'research_capture_audit',
+      'research_capture_failure',
+      'attention_obligation',
+      'attention_event',
+      'attention_command',
+      'attention_sla_policy_revision',
+      'attention_sla_policy',
+    ]) {
       assert.ok(RESTORE_TABLES.includes(table), `Missing ${table} in RESTORE_TABLES`);
     }
   });

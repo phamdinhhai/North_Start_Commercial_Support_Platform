@@ -299,6 +299,15 @@ export function observeHumanResponse(input: {
 
   const latestInboundMs = parseStrictIsoInstantMs(obligation.latestTrustedInboundAt);
 
+  // A closure requires a trusted inbound watermark. Null or OCCURRED_AT_UNKNOWN is
+  // intentionally fail-closed: a human response cannot prove which cycle it closes.
+  if (input.requireClosure && (latestInboundMs === null || obligation.deadlineUnknownReason === 'OCCURRED_AT_UNKNOWN')) {
+    throw new AttentionDomainError(
+      'CHRONOLOGY_UNKNOWN',
+      'Cannot prove human response ordering without latestTrustedInboundAt',
+    );
+  }
+
   // Rule 3: Delayed human response older than latest unanswered inbound cannot close.
   if (latestInboundMs !== null && responseMs < latestInboundMs) {
     if (input.requireClosure) {

@@ -78,8 +78,10 @@ export async function resolveVerifiedReceiptEvidence(
     readonly receiptId: string;
     readonly envelopeId: string;
     readonly requireActiveConnection: boolean;
+    readonly lockForShare?: boolean;
   },
 ): Promise<{ readonly evidence: VerifiedReceiptEvidence; readonly capturedAt: string | null }> {
+  const lockClause = input.lockForShare === false ? '' : '\n        FOR SHARE OF r';
   const res = await tx.query<ResolvedReceiptRow>(
     `SELECT c.status AS connection_status,
             r.receipt_id, r.native_system, r.page_id, r.conversation_id,
@@ -100,8 +102,7 @@ export async function resolveVerifiedReceiptEvidence(
             AND sl0.receipt_id = r.receipt_id
           ORDER BY sl0.version DESC LIMIT 1
        ) sl ON TRUE
-      WHERE c.workspace_id = $1 AND c.id = $2::uuid
-        FOR SHARE OF r`,
+      WHERE c.workspace_id = $1 AND c.id = $2::uuid${lockClause}`,
     [workspaceId, input.connectionId, input.receiptId],
   );
 
@@ -177,6 +178,24 @@ export async function acquireAttentionScopeLock(
   ]);
 }
 
+/** Reject a second observation of the same verified source receipt. */
+export async function assertReceiptNotObserved(
+  tx: SqlExecutor,
+  workspaceId: string,
+  connectionId: string,
+  receiptId: string,
+): Promise<void> {
+  const res = await tx.query(
+    `SELECT 1 FROM attention_event
+      WHERE workspace_id = $1 AND connection_id = $2::uuid AND receipt_id = $3
+      LIMIT 1`,
+    [workspaceId, connectionId, receiptId],
+  );
+  if (res.rows.length > 0) {
+    throw new ConversationAttentionError('IDEMPOTENCY_CONFLICT', 409, 'Receipt was already observed');
+  }
+}
+
 /** Deterministic lock step 3: sorted affected `lead` rows `FOR SHARE`. */
 export async function lockLeadsForShare(
   tx: SqlExecutor,
@@ -196,6 +215,36 @@ export async function lockLeadsForShare(
     leadId: r.id,
     ownerUserId: r.owner_user_id,
   }));
+}
+
+export async function loadPolicySnapshotByIdTx(
+  tx: SqlExecutor,
+  workspaceId: string,
+  snapshotId: string,
+): Promise<AttentionSlaPolicySnapshot | null> {
+  const res = await tx.query<PolicyRevisionRow>(
+    `SELECT * FROM attention_sla_policy_revision WHERE workspace_id = $1 AND id = $2::uuid`,
+    [workspaceId, snapshotId],
+  );
+  return res.rows[0] ? rowToPolicySnapshot(res.rows[0]) : null;
+}
+
+export async function resolveRecomputePolicyTx(
+  tx: SqlExecutor,
+  workspaceId: string,
+  obligation: AttentionObligation,
+  activePolicy: AttentionSlaPolicySnapshot | null,
+  sameCycle: boolean,
+): Promise<AttentionSlaPolicySnapshot | null> {
+  if (
+    sameCycle &&
+    obligation.policySnapshotId !== null &&
+    activePolicy?.revisionStrategy === 'freeze_snapshot' &&
+    obligation.policySnapshotId !== activePolicy.snapshotId
+  ) {
+    return (await loadPolicySnapshotByIdTx(tx, workspaceId, obligation.policySnapshotId)) ?? activePolicy;
+  }
+  return activePolicy;
 }
 
 export async function loadActivePolicyTx(

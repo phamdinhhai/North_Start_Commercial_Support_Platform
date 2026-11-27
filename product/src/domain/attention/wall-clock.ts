@@ -36,7 +36,6 @@ export type WallClockResolution =
   | { readonly kind: 'gap'; readonly earlierMs: number; readonly laterMs: number }
   | { readonly kind: 'fold'; readonly earlierMs: number; readonly laterMs: number };
 
-const OFFSET_STEP_MS = 30 * 60 * 1000;
 const formatterCache = new Map<string, Intl.DateTimeFormat>();
 
 function getPartsFormatter(timeZone: string): Intl.DateTimeFormat {
@@ -180,10 +179,11 @@ export function resolveLocalWallClock(
     else hi = mid;
   }
   const laterMs = Math.ceil(hi / 1000) * 1000;
-  const earlierMs = Math.max(lo - (lo % 1000), laterMs - OFFSET_STEP_MS);
   const preOffset = offsetMinutesAt(laterMs - 60_000, timeZone);
-  const gapEarlierMs = Math.min(laterMs, targetWallMs - preOffset * 60_000);
-  return { kind: 'gap', earlierMs: Math.min(earlierMs, gapEarlierMs), laterMs };
+  const postOffset = offsetMinutesAt(laterMs, timeZone);
+  const shiftMs = Math.max(0, (postOffset - preOffset) * 60_000);
+  const earlierMs = Math.min(laterMs, laterMs - shiftMs);
+  return { kind: 'gap', earlierMs, laterMs };
 }
 
 function resolveBoundaryWithPolicy(

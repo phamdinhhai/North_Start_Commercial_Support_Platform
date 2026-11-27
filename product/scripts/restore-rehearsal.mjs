@@ -11,7 +11,9 @@ export const RESTORE_TABLES = Object.freeze([
   'schema_migrations', 'workspace', 'integration_enrollment', 'integration_receipt', 'integration_audit',
   'lead', 'commercial_envelope', 'source_connection', 'source_native_message', 'source_receipt', 'source_episode_link',
   'sync_stream', 'sync_page_commit', 'fabricated_delivery', 'fabricated_delivery_attempt',
-  'research_capture_receipt', 'research_capture_audit', 'research_capture_failure', 'audit_record',
+  'research_capture_receipt', 'research_capture_audit', 'research_capture_failure',
+  'attention_obligation', 'attention_event', 'attention_command', 'attention_sla_policy_revision', 'attention_sla_policy',
+  'audit_record',
 ]);
 
 export const RESEARCH_CAPTURE_SCOPE = Object.freeze({

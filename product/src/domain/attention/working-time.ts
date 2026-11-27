@@ -121,7 +121,7 @@ export function computeAttentionDeadline(input: {
   let warningAtMs: number | null = null;
   let dueAtMs: number | null = null;
 
-  for (let dayOffset = -1; dayOffset < MAX_CALENDAR_WALK_DAYS; dayOffset++) {
+  for (let dayOffset = 0; dayOffset < MAX_CALENDAR_WALK_DAYS; dayOffset++) {
     const cursorDate = addDays(startDate, dayOffset);
     const localIntervals = normalizedIntervalsForLocalDate(cursorDate, policy, holidayMap);
     if (localIntervals.length === 0) continue;

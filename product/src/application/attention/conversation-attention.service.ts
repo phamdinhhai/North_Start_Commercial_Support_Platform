@@ -52,6 +52,16 @@ function isPrintableToken(v: unknown, maxLen: number): v is string {
   );
 }
 
+function canonicalJson(value: unknown): string {
+  if (value === null || typeof value !== 'object') return JSON.stringify(value);
+  if (Array.isArray(value)) return `[${value.map((item) => canonicalJson(item)).join(',')}]`;
+  const rec = value as Record<string, unknown>;
+  const keys = Object.keys(rec)
+    .filter((k) => rec[k] !== undefined)
+    .sort();
+  return `{${keys.map((k) => `${JSON.stringify(k)}:${canonicalJson(rec[k])}`).join(',')}}`;
+}
+
 function isUuid(v: unknown): v is string {
   return typeof v === 'string' && UUID_RE.test(v);
 }
@@ -422,7 +432,7 @@ export class ConversationAttentionService {
       throw err;
     }
 
-    const payload = JSON.stringify(['attention-policy', input]);
+    const payload = canonicalJson(['attention-policy', input]);
     return this.store.configurePolicy(ctx, input, payload, this.digester);
   }
 

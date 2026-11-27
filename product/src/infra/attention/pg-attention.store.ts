@@ -52,6 +52,7 @@ import {
 } from './pg-attention.mappers';
 import {
   acquireAttentionScopeLock,
+  assertReceiptNotObserved,
   insertAttentionEvents,
   loadActivePolicyTx,
   loadLatestScopeObligationForUpdate,
@@ -60,6 +61,7 @@ import {
   lookupIdempotentCommand,
   persistObligation,
   recordAttentionCommand,
+  resolveRecomputePolicyTx,
   resolveVerifiedReceiptEvidence,
   writeAttentionAudit,
 } from './pg-attention.helpers';
@@ -104,7 +106,17 @@ export class PgAttentionStore implements AttentionStore {
     const params: unknown[] = [ctx.workspaceId, ctx.role, ctx.userId];
     const where: string[] = ['o.workspace_id = $1', LEAD_ACCESS_SQL];
 
-    if (options.state) {
+    if (options.state === 'BREACHING') {
+      params.push(asOfIso);
+      where.push(
+        `(o.lifecycle_state = 'BREACHING' OR (o.lifecycle_state = 'OPEN_SCHEDULED' AND o.deadline_status = 'COMPUTED' AND o.due_at IS NOT NULL AND o.due_at <= $${params.length}::timestamptz))`,
+      );
+    } else if (options.state === 'OPEN_SCHEDULED') {
+      params.push(asOfIso);
+      where.push(
+        `(o.lifecycle_state = 'OPEN_SCHEDULED' AND NOT (o.deadline_status = 'COMPUTED' AND o.due_at IS NOT NULL AND o.due_at <= $${params.length}::timestamptz))`,
+      );
+    } else if (options.state) {
       params.push(options.state);
       where.push(`o.lifecycle_state = $${params.length}`);
     }
@@ -205,10 +217,18 @@ export class PgAttentionStore implements AttentionStore {
         receiptId: input.receiptId,
         envelopeId: input.envelopeId,
         requireActiveConnection: true,
+        lockForShare: false,
       });
 
       const conversationRefKey = serializeConversationRef(evidence.conversationRef);
       await acquireAttentionScopeLock(tx, ctx.workspaceId, conversationRefKey, evidence.leadScope.key);
+      await resolveVerifiedReceiptEvidence(tx, ctx.workspaceId, {
+        connectionId: input.connectionId,
+        receiptId: input.receiptId,
+        envelopeId: input.envelopeId,
+        requireActiveConnection: true,
+      });
+      await assertReceiptNotObserved(tx, ctx.workspaceId, input.connectionId, input.receiptId);
       await lockLeadsForShare(tx, ctx.workspaceId, [
         evidence.leadScope.effectiveLeadId,
         evidence.leadScope.originLeadId,
@@ -238,7 +258,11 @@ export class PgAttentionStore implements AttentionStore {
           nextObligation = t.obligation;
           emittedEvents.push(...t.events);
           if (t.requiresDeadlineRecompute) {
-            const d = applyComputedDeadline({ obligation: nextObligation, policy: activePolicy, asOfIso: nowIso });
+            const policy = await resolveRecomputePolicyTx(
+              tx, ctx.workspaceId, nextObligation, activePolicy,
+              existing !== null && nextObligation.cycleId === existing.cycleId,
+            );
+            const d = applyComputedDeadline({ obligation: nextObligation, policy, asOfIso: nowIso });
             nextObligation = { ...d.obligation, revision: t.obligation.revision };
             emittedEvents.push(...d.events);
           }
@@ -248,7 +272,10 @@ export class PgAttentionStore implements AttentionStore {
           nextObligation = t.obligation;
           emittedEvents.push(...t.events);
           if (t.requiresDeadlineRecompute) {
-            const d = applyComputedDeadline({ obligation: nextObligation, policy: activePolicy, asOfIso: nowIso });
+            const policy = await resolveRecomputePolicyTx(
+              tx, ctx.workspaceId, nextObligation, activePolicy, nextObligation.cycleId === existing.cycleId,
+            );
+            const d = applyComputedDeadline({ obligation: nextObligation, policy, asOfIso: nowIso });
             nextObligation = { ...d.obligation, revision: t.obligation.revision };
             emittedEvents.push(...d.events);
           }
@@ -416,7 +443,10 @@ export class PgAttentionStore implements AttentionStore {
         emittedEvents.push(...t.events);
         if (t.requiresDeadlineRecompute) {
           const activePolicy = await loadActivePolicyTx(tx, ctx.workspaceId);
-          const d = applyComputedDeadline({ obligation: nextObligation, policy: activePolicy, asOfIso: nowIso });
+          const recomputePolicy = await resolveRecomputePolicyTx(
+            tx, ctx.workspaceId, nextObligation, activePolicy, true,
+          );
+          const d = applyComputedDeadline({ obligation: nextObligation, policy: recomputePolicy, asOfIso: nowIso });
           nextObligation = { ...d.obligation, revision: t.obligation.revision };
           emittedEvents.push(...d.events);
         }

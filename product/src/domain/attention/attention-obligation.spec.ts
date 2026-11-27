@@ -461,5 +461,47 @@ describe('domain/attention/attention-obligation (T4164-01)', () => {
         'BREACHING',
       );
     });
+
+    it('fails closed on human closure when latestTrustedInboundAt is null or OCCURRED_AT_UNKNOWN', () => {
+      const unknownInbound = observeCustomerInbound({
+        existing: null,
+        obligationId: 'ob-unknown-inbound',
+        cycleId: 'cyc-1',
+        evidence: makeEvidence({ occurredAt: null }),
+      }).obligation;
+      expect(unknownInbound.latestTrustedInboundAt).toBeNull();
+      expect(unknownInbound.deadlineUnknownReason).toBe('OCCURRED_AT_UNKNOWN');
+
+      expect(() =>
+        observeHumanResponse({
+          obligation: unknownInbound,
+          evidence: makeEvidence({
+            speaker: 'staff',
+            receiptId: 'rcpt-staff-1',
+            occurredAt: '2026-11-27T10:05:00.000Z',
+          }),
+          actorId: 'sales-1',
+          requireClosure: true,
+        }),
+      ).toThrowError(/latestTrustedInboundAt|CHRONOLOGY_UNKNOWN/i);
+
+      const unknownReasonWithTimestamp: AttentionObligation = {
+        ...unknownInbound,
+        latestTrustedInboundAt: '2026-11-27T10:00:00.000Z',
+        deadlineUnknownReason: 'OCCURRED_AT_UNKNOWN',
+      };
+      expect(() =>
+        observeHumanResponse({
+          obligation: unknownReasonWithTimestamp,
+          evidence: makeEvidence({
+            speaker: 'staff',
+            receiptId: 'rcpt-staff-2',
+            occurredAt: '2026-11-27T10:05:00.000Z',
+          }),
+          actorId: 'sales-1',
+          requireClosure: true,
+        }),
+      ).toThrowError(/latestTrustedInboundAt|CHRONOLOGY_UNKNOWN/i);
+    });
   });
 });
