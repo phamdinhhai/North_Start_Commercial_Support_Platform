@@ -94,7 +94,7 @@ CREATE INDEX idx_attention_obligation_scope_lookup
 -- Monotonicity and identity-immutability guard on `attention_obligation`.
 CREATE FUNCTION attention_obligation_guard() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
-  IF TG_OP = 'DELETE' OR TG_OP = 'TRUNCATE' THEN
+  IF TG_OP = 'DELETE' THEN
     RAISE EXCEPTION 'attention_obligation rows cannot be deleted or truncated (I-05)'
       USING ERRCODE = 'restrict_violation';
   END IF;
@@ -127,13 +127,20 @@ BEGIN
 END;
 $$;
 
+CREATE FUNCTION attention_obligation_truncate_guard() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  RAISE EXCEPTION 'attention_obligation rows cannot be deleted or truncated (I-05)'
+    USING ERRCODE = 'restrict_violation';
+END;
+$$;
+
 CREATE TRIGGER guard_attention_obligation_update
   BEFORE UPDATE OR DELETE ON attention_obligation
   FOR EACH ROW EXECUTE FUNCTION attention_obligation_guard();
 
 CREATE TRIGGER guard_attention_obligation_truncate
   BEFORE TRUNCATE ON attention_obligation
-  FOR EACH STATEMENT EXECUTE FUNCTION attention_obligation_guard();
+  FOR EACH STATEMENT EXECUTE FUNCTION attention_obligation_truncate_guard();
 
 -- Append-only event stream for attention obligations (I-05).
 CREATE TABLE attention_event (

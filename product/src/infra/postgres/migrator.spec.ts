@@ -87,6 +87,17 @@ describe('Migrator — PH3 T3-08', () => {
     expect(consistency?.up.match(/\bNOT VALID;/g)).toHaveLength(5);
     expect(consistency?.up).not.toMatch(/\bDELETE\s+FROM\s+(?:commercial_event|handoff|pilot_work_item|outcome|feedback|audit_record)\b/i);
     expect(consistency?.down).not.toMatch(/\b(?:DELETE|INSERT)\s+(?:FROM|INTO)\s+(?:commercial_event|handoff|pilot_work_item|outcome|feedback|audit_record)\b/i);
+
+    const attentionObligation = files.find((m) => m.version === '025_attention_obligation');
+    const attentionSlaPolicy = files.find((m) => m.version === '026_attention_sla_policy');
+    expect(attentionObligation?.up).toContain('CREATE FUNCTION attention_obligation_truncate_guard()');
+    expect(attentionObligation?.up).toContain('FOR EACH STATEMENT EXECUTE FUNCTION attention_obligation_truncate_guard()');
+    expect(attentionObligation?.up).not.toContain('FOR EACH STATEMENT EXECUTE FUNCTION attention_obligation_guard()');
+    expect(attentionObligation?.down).toContain('DROP FUNCTION attention_obligation_truncate_guard();');
+    expect(attentionSlaPolicy?.up).toContain('CREATE FUNCTION attention_sla_policy_pointer_truncate_guard()');
+    expect(attentionSlaPolicy?.up).toContain('FOR EACH STATEMENT EXECUTE FUNCTION attention_sla_policy_pointer_truncate_guard()');
+    expect(attentionSlaPolicy?.up).not.toContain('FOR EACH STATEMENT EXECUTE FUNCTION attention_sla_policy_pointer_guard()');
+    expect(attentionSlaPolicy?.down).toContain('DROP FUNCTION attention_sla_policy_pointer_truncate_guard();');
   });
 
   it('applies pending migrations in order and becomes idempotent', async () => {

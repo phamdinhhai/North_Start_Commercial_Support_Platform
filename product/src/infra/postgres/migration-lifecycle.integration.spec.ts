@@ -78,6 +78,27 @@ integration('migration lifecycle — upgrade, rollback, and reapply on a disposa
     expect(await phase('reapply-two', () => migrator.up())).toEqual(migrationVersions.slice(-2));
     expect(await migrator.applied()).toEqual(migrationVersions);
     expect((await db.query('SELECT id FROM workspace WHERE id = $1', [probeId])).rows).toEqual([{ id: probeId }]);
+
+    // Verify statement-level TRUNCATE triggers on 025/026 tables refuse with restrict_violation (23001),
+    // not a PL/pgSQL runtime error (42703/55000) from NEW/OLD references in statement trigger functions.
+    const truncateChecks = [
+      { sql: 'TRUNCATE TABLE attention_obligation CASCADE', message: /attention_obligation rows cannot be deleted or truncated/ },
+      { sql: 'TRUNCATE TABLE attention_event', message: /attention history ledger is append-only/ },
+      { sql: 'TRUNCATE TABLE attention_command', message: /attention history ledger is append-only/ },
+      { sql: 'TRUNCATE TABLE attention_sla_policy', message: /attention_sla_policy pointer cannot be deleted or truncated/ },
+      { sql: 'TRUNCATE TABLE attention_sla_policy_revision CASCADE', message: /attention history ledger is append-only/ },
+    ];
+    for (const check of truncateChecks) {
+      await expect(db.query(check.sql)).rejects.toMatchObject({
+        code: '23001',
+        message: expect.stringMatching(check.message),
+      });
+    }
+
+    // Confirm down(2) + up() still succeeds cleanly after trigger verification.
+    expect(await phase('rollback-two-after-truncate', () => migrator.down(2))).toEqual(migrationVersions.slice(-2).reverse());
+    expect(await phase('reapply-two-after-truncate', () => migrator.up())).toEqual(migrationVersions.slice(-2));
+
     await db.query('DELETE FROM workspace WHERE id = $1', [probeId]);
   }, 60_000);
 

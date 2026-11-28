@@ -302,6 +302,20 @@ integration('R4.16.4 Attention PostgreSQL 16 integration (ATT-PG-01..04)', () =>
         ['2026-11-27T01:00:00.000Z', opened.obligation.obligationId],
       ),
     ).rejects.toMatchObject({ code: '23001' });
+    await expect(db.query('DELETE FROM attention_obligation WHERE id = $1::uuid', [opened.obligation.obligationId]))
+      .rejects.toMatchObject({ code: '23001' });
+    await expect(db.query('DELETE FROM attention_sla_policy WHERE workspace_id = $1', [wsId]))
+      .rejects.toMatchObject({ code: '23001' });
+    await expect(db.query('TRUNCATE TABLE attention_obligation CASCADE'))
+      .rejects.toMatchObject({ code: '23001', message: expect.stringMatching(/attention_obligation rows cannot be deleted or truncated/) });
+    await expect(db.query('TRUNCATE TABLE attention_sla_policy'))
+      .rejects.toMatchObject({ code: '23001', message: expect.stringMatching(/attention_sla_policy pointer cannot be deleted or truncated/) });
+    await expect(db.query('TRUNCATE TABLE attention_event'))
+      .rejects.toMatchObject({ code: '23001', message: expect.stringMatching(/attention history ledger is append-only/) });
+    await expect(db.query('TRUNCATE TABLE attention_command'))
+      .rejects.toMatchObject({ code: '23001', message: expect.stringMatching(/attention history ledger is append-only/) });
+    await expect(db.query('TRUNCATE TABLE attention_sla_policy_revision CASCADE'))
+      .rejects.toMatchObject({ code: '23001', message: expect.stringMatching(/attention history ledger is append-only/) });
 
     expect((await service.listObligations(sales2Ctx)).items.some((i) => i.obligationId === opened.obligation.obligationId)).toBe(false);
     await expect(

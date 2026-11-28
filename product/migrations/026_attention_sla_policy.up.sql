@@ -71,7 +71,7 @@ CREATE TABLE attention_sla_policy (
 
 CREATE FUNCTION attention_sla_policy_pointer_guard() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
-  IF TG_OP = 'DELETE' OR TG_OP = 'TRUNCATE' THEN
+  IF TG_OP = 'DELETE' THEN
     RAISE EXCEPTION 'attention_sla_policy pointer cannot be deleted or truncated (I-05)'
       USING ERRCODE = 'restrict_violation';
   END IF;
@@ -89,13 +89,20 @@ BEGIN
 END;
 $$;
 
+CREATE FUNCTION attention_sla_policy_pointer_truncate_guard() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  RAISE EXCEPTION 'attention_sla_policy pointer cannot be deleted or truncated (I-05)'
+    USING ERRCODE = 'restrict_violation';
+END;
+$$;
+
 CREATE TRIGGER guard_attention_sla_policy_row
   BEFORE UPDATE OR DELETE ON attention_sla_policy
   FOR EACH ROW EXECUTE FUNCTION attention_sla_policy_pointer_guard();
 
 CREATE TRIGGER guard_attention_sla_policy_truncate
   BEFORE TRUNCATE ON attention_sla_policy
-  FOR EACH STATEMENT EXECUTE FUNCTION attention_sla_policy_pointer_guard();
+  FOR EACH STATEMENT EXECUTE FUNCTION attention_sla_policy_pointer_truncate_guard();
 
 -- Workspace-scoped FK binding obligation snapshots to immutable policy revisions.
 ALTER TABLE attention_obligation

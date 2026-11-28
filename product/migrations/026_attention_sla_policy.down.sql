@@ -11,4 +11,5 @@ ALTER TABLE attention_obligation
 
 DROP TABLE attention_sla_policy;
 DROP TABLE attention_sla_policy_revision;
+DROP FUNCTION attention_sla_policy_pointer_truncate_guard();
 DROP FUNCTION attention_sla_policy_pointer_guard();
