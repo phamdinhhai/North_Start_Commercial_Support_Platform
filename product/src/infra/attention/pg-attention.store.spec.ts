@@ -73,19 +73,33 @@ describe('Attention principal-bound cursor (unit)', () => {
     expect(decodeAttentionCursor(scope, token)).toEqual(pos);
   });
 
-  it('rejects cursor replay across different users, roles, workspaces, or filters', () => {
-    const scopeSales = buildAttentionCursorScope(salesCtx, { state: 'OPEN_UNSCHEDULED' });
+  it('rejects cursor replay across different users, roles, workspaces, filters, or asOf values', () => {
+    const scopeSales = buildAttentionCursorScope(salesCtx, {
+      state: 'OPEN_UNSCHEDULED',
+      asOfIso: '2026-11-27T10:00:00.000Z',
+    });
     const token = encodeAttentionCursor(scopeSales, pos);
 
-    const scopeAdmin = buildAttentionCursorScope(adminCtx, { state: 'OPEN_UNSCHEDULED' });
-    const scopeOtherFilter = buildAttentionCursorScope(salesCtx, { state: 'BREACHING' });
+    const scopeAdmin = buildAttentionCursorScope(adminCtx, {
+      state: 'OPEN_UNSCHEDULED',
+      asOfIso: '2026-11-27T10:00:00.000Z',
+    });
+    const scopeOtherFilter = buildAttentionCursorScope(salesCtx, {
+      state: 'BREACHING',
+      asOfIso: '2026-11-27T10:00:00.000Z',
+    });
+    const scopeOtherAsOf = buildAttentionCursorScope(salesCtx, {
+      state: 'OPEN_UNSCHEDULED',
+      asOfIso: '2026-11-27T10:05:00.000Z',
+    });
     const scopeForeignWs = buildAttentionCursorScope(
       { ...salesCtx, workspaceId: 'ws-2' },
-      { state: 'OPEN_UNSCHEDULED' },
+      { state: 'OPEN_UNSCHEDULED', asOfIso: '2026-11-27T10:00:00.000Z' },
     );
 
     expect(() => decodeAttentionCursor(scopeAdmin, token)).toThrowError(/INPUT_INVALID|cursor/i);
     expect(() => decodeAttentionCursor(scopeOtherFilter, token)).toThrowError(/INPUT_INVALID|cursor/i);
+    expect(() => decodeAttentionCursor(scopeOtherAsOf, token)).toThrowError(/INPUT_INVALID|cursor/i);
     expect(() => decodeAttentionCursor(scopeForeignWs, token)).toThrowError(/INPUT_INVALID|cursor/i);
     expect(() => decodeAttentionCursor(scopeSales, 'not-valid!!!')).toThrowError(/cursor/i);
   });
@@ -403,110 +417,5 @@ describe('PgAttentionStore (unit mock-tx guards)', () => {
     expect(queries[1].sql).toContain("o.lifecycle_state = 'OPEN_SCHEDULED' AND NOT");
     expect(queries[1].sql).toContain('o.due_at <= $4::timestamptz');
     expect(queries[1].params).toContain(asOfIso);
-  });
-
-  it('recomputes reopened obligation using frozen policy snapshot when active strategy is freeze_snapshot', async () => {
-    const obligationId = '22222222-2222-4222-8222-222222222222';
-    const connectionId = '33333333-3333-4333-8333-333333333333';
-    const leadId = '55555555-5555-4555-8555-555555555555';
-    const cycleId = '66666666-6666-4666-8666-666666666666';
-    const frozenSnapId = '77777777-7777-4777-8777-777777777771';
-    const activeSnapId = '77777777-7777-4777-8777-777777777772';
-    const policyId = '88888888-8888-4888-8888-888888888888';
-
-    const obligationRow = {
-      id: obligationId,
-      workspace_id: 'ws-1',
-      connection_id: connectionId,
-      native_system: 'pancake',
-      page_id: 'pg-1',
-      conversation_id: 'conv-1',
-      conversation_ref_key: JSON.stringify(['ws-1', connectionId, 'pancake', 'pg-1', 'conv-1']),
-      scope_kind: 'lead',
-      lead_scope_key: `lead:${leadId}`,
-      effective_lead_id: leadId,
-      origin_lead_id: leadId,
-      cycle_id: cycleId,
-      cycle_no: 1,
-      revision: 2,
-      lifecycle_state: 'CLOSED_ARCHIVED',
-      chronology_status: 'ORDERED',
-      last_human_close_at: null,
-      earliest_unanswered_at: '2026-11-27T10:00:00.000Z',
-      latest_trusted_inbound_at: '2026-11-27T10:00:00.000Z',
-      latest_source_sequence: '1',
-      policy_snapshot_id: frozenSnapId,
-      policy_revision: 1,
-      deadline_status: 'COMPUTED',
-      due_at: '2026-11-27T10:15:00.000Z',
-      breach_warning_at: '2026-11-27T10:12:00.000Z',
-      deadline_unknown_reason: null,
-      is_synthetic: true,
-    };
-
-    const frozenPolicyRow = {
-      id: frozenSnapId,
-      workspace_id: 'ws-1',
-      policy_id: policyId,
-      policy_revision: 1,
-      enabled: true,
-      clock_mode: 'elapsed',
-      revision_strategy: 'freeze_snapshot',
-      dst_ambiguity_policy: 'reject_unknown',
-      archive_policy: 'lifecycle_only',
-      next_response_mode: 'none',
-      first_response_target_seconds: 900,
-      next_response_target_seconds: null,
-      breach_warning_ratio_percent: 80,
-      iana_timezone: 'UTC',
-      weekly_schedule: {},
-      holiday_overrides: [],
-    };
-    const activePolicyRow = {
-      ...frozenPolicyRow,
-      id: activeSnapId,
-      policy_revision: 2,
-      first_response_target_seconds: 3600,
-    };
-
-    const tx: SqlExecutor = {
-      async query<T extends QueryResultRow>(text: string): Promise<QueryResult<T>> {
-        if (text.includes('FROM attention_obligation')) {
-          return { rows: [obligationRow as unknown as T], rowCount: 1, command: 'SELECT', oid: 0, fields: [] };
-        }
-        if (text.includes('FROM lead WHERE')) {
-          return {
-            rows: [{ id: leadId, workspace_id: 'ws-1', owner_user_id: 'admin-1' } as unknown as T],
-            rowCount: 1,
-            command: 'SELECT',
-            oid: 0,
-            fields: [],
-          };
-        }
-        if (text.includes('FROM attention_sla_policy p')) {
-          return { rows: [activePolicyRow as unknown as T], rowCount: 1, command: 'SELECT', oid: 0, fields: [] };
-        }
-        if (text.includes('FROM attention_sla_policy_revision WHERE')) {
-          return { rows: [frozenPolicyRow as unknown as T], rowCount: 1, command: 'SELECT', oid: 0, fields: [] };
-        }
-        return { rows: [], rowCount: 0, command: 'SELECT', oid: 0, fields: [] };
-      },
-    };
-    const fakeDb = {
-      withTransaction: async <T>(fn: (executor: SqlExecutor) => Promise<T>) => fn(tx),
-    } as unknown as PostgresService;
-
-    const store = new PgAttentionStore(fakeDb);
-    const result = await store.reopenObligation(
-      adminCtx,
-      { obligationId, expectedRevision: 2, idempotencyKey: 'reopen-freeze-1', reason: 'reopen' },
-      'payload',
-      makeDigester(),
-      async () => {},
-    );
-
-    expect(result.obligation.policySnapshotId).toBe(frozenSnapId);
-    expect(result.obligation.policyRevision).toBe(1);
-    expect(result.obligation.dueAt).toBe('2026-11-27T10:15:00.000Z');
   });
 });

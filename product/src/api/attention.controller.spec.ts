@@ -37,11 +37,16 @@ describe('AttentionController HTTP boundary', () => {
       '/attention/obligations?limit=0',
       '/attention/obligations?unexpected=x',
       '/attention/obligations?cursor=%00',
+      '/attention/obligations?state=',
+      '/attention/obligations?classification=',
       '/attention/obligations?asOf=2026-11-27Tnot-a-time',
       '/attention/obligations?asOf=2026-11-27T10:00:00',
+      '/attention/obligations?asOf=2026-02-30T10:00:00Z',
+      '/attention/obligations?asOf=2026-04-31T10:00:00Z',
       '/attention/obligations?conversationId=conv%0a1',
       '/attention/obligations?pageId=page%001',
       `/attention/leads/${id}/obligations?asOf=2026-11-27Tbad`,
+      `/attention/leads/${id}/obligations?asOf=2026-02-30T10:00:00Z`,
     ]) {
       const response = await app.inject(url); expect(response.statusCode).toBe(400); expect(response.json()).toEqual({ code: 'INPUT_INVALID' });
     }

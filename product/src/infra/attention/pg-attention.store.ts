@@ -32,7 +32,6 @@ import {
   observeCustomerInbound,
   observeHumanResponse,
   reopenAttentionObligation,
-  serializeConversationRef,
   type AttentionDomainEvent,
   type AttentionObligation,
 } from '../../domain/attention/attention-obligation';
@@ -58,6 +57,7 @@ import {
   loadLatestScopeObligationForUpdate,
   loadObligationById,
   lockLeadsForShare,
+  lockScopeAndResolveVerifiedReceipt,
   lookupIdempotentCommand,
   persistObligation,
   recordAttentionCommand,
@@ -100,7 +100,7 @@ export class PgAttentionStore implements AttentionStore {
   ): Promise<AttentionObligationPage> {
     const asOfIso = options.asOfIso ?? new Date().toISOString();
     const limit = Math.min(Math.max(options.limit ?? 20, 1), 100);
-    const cursorScope = buildAttentionCursorScope(ctx, options);
+    const cursorScope = buildAttentionCursorScope(ctx, { ...options, asOfIso });
     const position = options.cursor ? decodeAttentionCursor(cursorScope, options.cursor) : null;
 
     const params: unknown[] = [ctx.workspaceId, ctx.role, ctx.userId];
@@ -212,22 +212,14 @@ export class PgAttentionStore implements AttentionStore {
     digester: ContentDigester,
   ): Promise<AttentionCommandResult> {
     return this.db.withTransaction(async (tx) => {
-      const { evidence, capturedAt } = await resolveVerifiedReceiptEvidence(tx, ctx.workspaceId, {
-        connectionId: input.connectionId,
-        receiptId: input.receiptId,
-        envelopeId: input.envelopeId,
-        requireActiveConnection: true,
-        lockForShare: false,
-      });
-
-      const conversationRefKey = serializeConversationRef(evidence.conversationRef);
-      await acquireAttentionScopeLock(tx, ctx.workspaceId, conversationRefKey, evidence.leadScope.key);
-      await resolveVerifiedReceiptEvidence(tx, ctx.workspaceId, {
-        connectionId: input.connectionId,
-        receiptId: input.receiptId,
-        envelopeId: input.envelopeId,
-        requireActiveConnection: true,
-      });
+      const { evidence, capturedAt, conversationRefKey } = await lockScopeAndResolveVerifiedReceipt(
+        tx, ctx.workspaceId, {
+          connectionId: input.connectionId,
+          receiptId: input.receiptId,
+          envelopeId: input.envelopeId,
+          requireActiveConnection: true,
+        },
+      );
       await lockLeadsForShare(tx, ctx.workspaceId, [
         evidence.leadScope.effectiveLeadId,
         evidence.leadScope.originLeadId,
@@ -345,6 +337,7 @@ export class PgAttentionStore implements AttentionStore {
         tx, ctx, input.idempotencyKey, 'close_human', commandPayload, digester,
       );
       if (replay) return { ...replay, idempotentReplay: true };
+      await assertReceiptNotObserved(tx, ctx.workspaceId, input.connectionId, input.receiptId);
       if (locked.revision !== input.expectedRevision) {
         throw new ConversationAttentionError('CONCURRENT_UPDATE', 409, `Expected revision ${input.expectedRevision}, actual ${locked.revision}`);
       }

@@ -92,7 +92,22 @@ export type TimezoneValidationResult =
 const CONTROL_CHAR_RE = /[\x00-\x1f\x7f]/;
 const OFFSET_LITERAL_RE = /^(?:[+-]\d|(?:UTC|GMT|UCT)[+-]|\d{1,2}:\d{2})/i;
 const ETC_GMT_RE = /^Etc\/GMT/i;
-const DATE_YMD_RE = /^\d{4}-\d{2}-\d{2}$/;
+const DATE_YMD_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
+
+function isCalendarValidYmd(value: string): boolean {
+  const m = DATE_YMD_RE.exec(value);
+  if (!m) return false;
+  const year = Number(m[1]);
+  const month = Number(m[2]);
+  const day = Number(m[3]);
+  if (month < 1 || month > 12 || day < 1 || day > 31) return false;
+  const probe = new Date(Date.UTC(year, month - 1, day));
+  return (
+    probe.getUTCFullYear() === year &&
+    probe.getUTCMonth() + 1 === month &&
+    probe.getUTCDate() === day
+  );
+}
 
 /** Known IANA canonicalization map across Node 22 ICU (CLDR) and PostgreSQL 16 IANA tzdb. */
 const EXPLICIT_IANA_ALIASES: Readonly<Record<string, string>> = Object.freeze({
@@ -239,7 +254,7 @@ export function validatePolicySnapshot(policy: AttentionSlaPolicySnapshot): void
 
   const seenDates = new Set<string>();
   for (const holiday of policy.holidayOverrides) {
-    if (!DATE_YMD_RE.test(holiday.date) || seenDates.has(holiday.date)) {
+    if (!isCalendarValidYmd(holiday.date) || seenDates.has(holiday.date)) {
       throw new AttentionDomainError(
         'INPUT_INVALID',
         `Invalid or duplicate holiday override date: ${holiday.date}`,

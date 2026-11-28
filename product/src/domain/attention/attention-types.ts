@@ -167,7 +167,35 @@ export interface AttentionTransitionResult {
 }
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const ISO_INSTANT_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?(?:Z|[+-]\d{2}:\d{2})$/;
+const ISO_INSTANT_RE = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.\d{1,9})?(?:Z|([+-])(\d{2}):(\d{2}))$/;
+
+export function isCalendarValidIsoInstant(value: string): boolean {
+  const m = ISO_INSTANT_RE.exec(value);
+  if (!m) return false;
+  const year = Number(m[1]);
+  const month = Number(m[2]);
+  const day = Number(m[3]);
+  const hour = Number(m[4]);
+  const minute = Number(m[5]);
+  const second = Number(m[6]);
+  if (month < 1 || month > 12 || day < 1 || day > 31 || hour > 23 || minute > 59 || second > 59) {
+    return false;
+  }
+  if (m[7] !== undefined) {
+    const offH = Number(m[8]);
+    const offM = Number(m[9]);
+    if (offH > 23 || offM > 59) return false;
+  }
+  const probe = new Date(Date.UTC(year, month - 1, day));
+  if (
+    probe.getUTCFullYear() !== year ||
+    probe.getUTCMonth() + 1 !== month ||
+    probe.getUTCDate() !== day
+  ) {
+    return false;
+  }
+  return Number.isFinite(Date.parse(value));
+}
 
 export function assertNonEmptyToken(value: string, field: string): string {
   if (typeof value !== 'string' || value.trim().length === 0 || /[\x00-\x1f]/.test(value)) {
@@ -178,14 +206,10 @@ export function assertNonEmptyToken(value: string, field: string): string {
 
 export function parseStrictIsoInstantMs(value: string | null): number | null {
   if (value === null) return null;
-  if (typeof value !== 'string' || !ISO_INSTANT_RE.test(value)) {
+  if (typeof value !== 'string' || !isCalendarValidIsoInstant(value)) {
     throw new AttentionDomainError('INPUT_INVALID', `Invalid ISO-8601 instant: ${String(value)}`);
   }
-  const ms = Date.parse(value);
-  if (!Number.isFinite(ms)) {
-    throw new AttentionDomainError('INPUT_INVALID', `Unparseable ISO-8601 instant: ${value}`);
-  }
-  return ms;
+  return Date.parse(value);
 }
 
 /** Deterministic canonical ConversationRef serialization matching PgSourceIntegrationStore.conversationPage. */

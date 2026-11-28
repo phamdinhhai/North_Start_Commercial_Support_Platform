@@ -32,6 +32,7 @@ import {
   ATTENTION_LIFECYCLE_STATES,
   AttentionDomainError,
   assertNoCe1CommercialStateMutation,
+  isCalendarValidIsoInstant,
   type AttentionLifecycleState,
   type LeadScope,
 } from '../../domain/attention/attention-obligation';
@@ -204,6 +205,18 @@ export class ConversationAttentionService {
     if (options.cursor !== undefined && !isPrintableToken(options.cursor, 512)) {
       throw new ConversationAttentionError('INPUT_INVALID', 400);
     }
+    if (options.conversationId !== undefined && !isPrintableToken(options.conversationId, 256)) {
+      throw new ConversationAttentionError('INPUT_INVALID', 400);
+    }
+    if (options.pageId !== undefined && !isPrintableToken(options.pageId, 256)) {
+      throw new ConversationAttentionError('INPUT_INVALID', 400);
+    }
+    if (
+      options.asOfIso !== undefined &&
+      (typeof options.asOfIso !== 'string' || !isCalendarValidIsoInstant(options.asOfIso))
+    ) {
+      throw new ConversationAttentionError('INPUT_INVALID', 400);
+    }
     return this.store.listObligations(ctx, options);
   }
 
@@ -214,6 +227,12 @@ export class ConversationAttentionService {
   ) {
     this.gate(ctx);
     if (!isUuid(leadId)) {
+      throw new ConversationAttentionError('INPUT_INVALID', 400);
+    }
+    if (
+      options.asOfIso !== undefined &&
+      (typeof options.asOfIso !== 'string' || !isCalendarValidIsoInstant(options.asOfIso))
+    ) {
       throw new ConversationAttentionError('INPUT_INVALID', 400);
     }
     try {

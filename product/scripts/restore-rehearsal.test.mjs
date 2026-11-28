@@ -5,8 +5,10 @@ import { describe, it } from 'node:test';
 import {
   RESEARCH_CAPTURE_SCOPE,
   RESTORE_TABLES,
+  seedAttentionFixtures,
   seedResearchCaptureFixtures,
   validateRestoreTarget,
+  verifyRestoredAttention,
   verifyRestoredResearchCapture,
 } from './restore-rehearsal.mjs';
 
@@ -26,6 +28,8 @@ describe('restore-rehearsal migration 024 safeguards', () => {
     ]) {
       assert.ok(RESTORE_TABLES.includes(table), `Missing ${table} in RESTORE_TABLES`);
     }
+    assert.equal(typeof seedAttentionFixtures, 'function');
+    assert.equal(typeof verifyRestoredAttention, 'function');
   });
 
   it('refuses non-local, missing, query-overridden, or DATABASE_URL-polluted targets', () => {

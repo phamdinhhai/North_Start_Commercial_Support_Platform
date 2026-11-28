@@ -3,14 +3,13 @@ import { AUTH_CONTEXT_RESOLVER, type AuthContextResolver } from '../ports/auth';
 import { CONVERSATION_ATTENTION_SERVICE } from '../ports/conversation-attention';
 import { ConversationAttentionError, type AttentionObligationPageOptions } from '../ports/conversation-attention';
 import { ConversationAttentionService } from '../application/attention/conversation-attention.service';
-import { ATTENTION_LIFECYCLE_STATES } from '../domain/attention/attention-types';
+import { ATTENTION_LIFECYCLE_STATES, isCalendarValidIsoInstant } from '../domain/attention/attention-types';
 
 const UUID_RE = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const STATES = new Set<string>(ATTENTION_LIFECYCLE_STATES);
 const CLASSIFICATIONS = new Set(['real', 'synthetic', 'all']);
-const ISO_INSTANT_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?(?:Z|[+-]\d{2}:\d{2})$/;
 function validIsoInstant(value: string): boolean {
-  return ISO_INSTANT_RE.test(value) && Number.isFinite(Date.parse(value));
+  return isCalendarValidIsoInstant(value);
 }
 function validBoundedToken(value: string, max: number): boolean {
   return value.length > 0 && value.length <= max && !/[\x00-\x1f\x7f]/.test(value);
@@ -51,8 +50,8 @@ export class AttentionController {
   private parseQuery(query: Record<string, string | undefined>): AttentionObligationPageOptions {
     const allowed = ['state', 'classification', 'conversationId', 'pageId', 'limit', 'cursor', 'asOf'];
     if (Object.keys(query).some(key => !allowed.includes(key))) throw new ConversationAttentionError('INPUT_INVALID', 400);
-    if (query.state && !STATES.has(query.state)) throw new ConversationAttentionError('INPUT_INVALID', 400);
-    if (query.classification && !CLASSIFICATIONS.has(query.classification)) throw new ConversationAttentionError('INPUT_INVALID', 400);
+    if (query.state !== undefined && !STATES.has(query.state)) throw new ConversationAttentionError('INPUT_INVALID', 400);
+    if (query.classification !== undefined && !CLASSIFICATIONS.has(query.classification)) throw new ConversationAttentionError('INPUT_INVALID', 400);
     let limit: number | undefined;
     if (query.limit !== undefined) {
       if (!/^\d+$/.test(query.limit) || Number(query.limit) < 1 || Number(query.limit) > 100) throw new ConversationAttentionError('INPUT_INVALID', 400);

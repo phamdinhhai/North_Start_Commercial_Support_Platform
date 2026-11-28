@@ -312,14 +312,61 @@ describe('domain/attention/timezone-policy & working-time (T4164-02)', () => {
       expect(res.dueAt).toBe('2026-03-09T14:30:00.000Z');
     });
 
-    it('resolves spring-forward gap earlierMs to the pre-transition boundary (1h before laterMs)', () => {
-      const gap = resolveLocalWallClock({ year: 2026, month: 3, day: 8 }, 150, 'America/New_York');
+    it('resolves spring-forward gap earlierMs to targetWallMs - postOffset and handles 01:30-02:30 and 02:30-05:00 explicitly', () => {
+      // 2026-03-08 America/New_York: 02:00 EST -> 03:00 EDT at 07:00:00Z (postOffset = -240m).
+      const gap = resolveLocalWallClock({ year: 2026, month: 3, day: 8 }, 2 * 60 + 30, 'America/New_York');
       expect(gap.kind).toBe('gap');
       if (gap.kind === 'gap') {
-        // 2026-03-08 02:00 EST -> 03:00 EDT happens at 07:00:00Z.
         expect(new Date(gap.laterMs).toISOString()).toBe('2026-03-08T07:00:00.000Z');
-        expect(new Date(gap.earlierMs).toISOString()).toBe('2026-03-08T06:00:00.000Z');
+        // 02:30 wall clock shifted by postOffset (-4h) => 06:30:00Z (01:30 EST).
+        expect(new Date(gap.earlierMs).toISOString()).toBe('2026-03-08T06:30:00.000Z');
       }
+
+      // Case A: 01:30..02:30 on spring-forward day with earlier_instant:
+      // 01:30 EST = 06:30Z, 02:30 earlierMs = 06:30Z => interval is empty on Sunday;
+      // clock must NOT invent work before 01:30 and must roll forward to Monday 09:00 EDT (13:00Z).
+      const policy0130To0230 = makePolicy({
+        ianaTimezone: 'America/New_York',
+        dstAmbiguityPolicy: 'earlier_instant',
+        firstResponseTargetSeconds: 1800,
+        weeklySchedule: {
+          7: [{ startMinute: 1 * 60 + 30, endMinute: 2 * 60 + 30 }],
+          1: [{ startMinute: 9 * 60, endMinute: 17 * 60 }],
+        },
+      });
+      const resA = computeAttentionDeadline({
+        startInstantIso: '2026-03-08T06:00:00.000Z', // 01:00 EST
+        policy: policy0130To0230,
+      });
+      expect(resA.deadlineStatus).toBe('COMPUTED');
+      expect(resA.effectiveStartAt).toBe('2026-03-09T13:00:00.000Z');
+      expect(resA.dueAt).toBe('2026-03-09T13:30:00.000Z');
+
+      // Case B: 02:30..05:00 on spring-forward day:
+      // earlier_instant => [06:30Z, 09:00Z) -> 30m SLA starts at 06:30Z, due at 07:00Z.
+      // later_instant   => [07:00Z, 09:00Z) -> 30m SLA starts at 07:00Z, due at 07:30Z.
+      const policy0230To0500 = makePolicy({
+        ianaTimezone: 'America/New_York',
+        firstResponseTargetSeconds: 1800,
+        weeklySchedule: {
+          7: [{ startMinute: 2 * 60 + 30, endMinute: 5 * 60 }],
+        },
+      });
+      const resBEarlier = computeAttentionDeadline({
+        startInstantIso: '2026-03-08T06:00:00.000Z',
+        policy: { ...policy0230To0500, dstAmbiguityPolicy: 'earlier_instant' },
+      });
+      expect(resBEarlier.deadlineStatus).toBe('COMPUTED');
+      expect(resBEarlier.effectiveStartAt).toBe('2026-03-08T06:30:00.000Z');
+      expect(resBEarlier.dueAt).toBe('2026-03-08T07:00:00.000Z');
+
+      const resBLater = computeAttentionDeadline({
+        startInstantIso: '2026-03-08T06:00:00.000Z',
+        policy: { ...policy0230To0500, dstAmbiguityPolicy: 'later_instant' },
+      });
+      expect(resBLater.deadlineStatus).toBe('COMPUTED');
+      expect(resBLater.effectiveStartAt).toBe('2026-03-08T07:00:00.000Z');
+      expect(resBLater.dueAt).toBe('2026-03-08T07:30:00.000Z');
     });
   });
 

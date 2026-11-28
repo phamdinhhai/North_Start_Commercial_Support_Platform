@@ -298,14 +298,46 @@ export function observeHumanResponse(input: {
       : obligation.lastHumanCloseAt!;
 
   const latestInboundMs = parseStrictIsoInstantMs(obligation.latestTrustedInboundAt);
+  const inboundChronologyUnknown =
+    latestInboundMs === null ||
+    obligation.chronologyStatus === 'UNKNOWN' ||
+    obligation.deadlineUnknownReason === 'OCCURRED_AT_UNKNOWN';
 
-  // A closure requires a trusted inbound watermark. Null or OCCURRED_AT_UNKNOWN is
-  // intentionally fail-closed: a human response cannot prove which cycle it closes.
-  if (input.requireClosure && (latestInboundMs === null || obligation.deadlineUnknownReason === 'OCCURRED_AT_UNKNOWN')) {
-    throw new AttentionDomainError(
-      'CHRONOLOGY_UNKNOWN',
-      'Cannot prove human response ordering without latestTrustedInboundAt',
+  // A closure requires a trusted, ordered inbound watermark. When chronologyStatus is
+  // UNKNOWN or latestTrustedInboundAt is null / OCCURRED_AT_UNKNOWN, fail closed:
+  // explicit close throws CHRONOLOGY_UNKNOWN; passive observation records the event
+  // without closing and surfaces explicit UNKNOWN (I-08).
+  if (inboundChronologyUnknown) {
+    if (input.requireClosure) {
+      throw new AttentionDomainError(
+        'CHRONOLOGY_UNKNOWN',
+        'Cannot prove human response ordering when inbound chronology is UNKNOWN',
+      );
+    }
+    const next: AttentionObligation = {
+      ...obligation,
+      revision: obligation.revision + 1,
+      lifecycleState: 'UNKNOWN',
+      chronologyStatus: 'UNKNOWN',
+      lastHumanCloseAt: nextCloseAt,
+      deadlineStatus: 'UNKNOWN',
+      dueAt: null,
+      breachWarningAt: null,
+      deadlineUnknownReason:
+        obligation.deadlineUnknownReason === 'OCCURRED_AT_UNKNOWN'
+          ? 'OCCURRED_AT_UNKNOWN'
+          : 'CHRONOLOGY_UNKNOWN',
+    };
+    const event = buildReceiptEvent(
+      'HumanResponseObserved',
+      next,
+      evidence,
+      'verified_staff_receipt',
+      input.actorId,
+      'CHRONOLOGY_UNKNOWN_NON_CLOSING',
+      priorCloseMs !== null && responseMs < priorCloseMs,
     );
+    return { obligation: next, events: [event], requiresDeadlineRecompute: false };
   }
 
   // Rule 3: Delayed human response older than latest unanswered inbound cannot close.

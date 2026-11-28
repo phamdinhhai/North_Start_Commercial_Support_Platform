@@ -115,6 +115,87 @@ export async function verifyRestoredResearchCapture(restoredDb, { digester, ciph
   return { liveDecrypted: true, expiredReadDenied: true, triggersEnforced: true, purgedCount: purge.purgedCount, remainingExpiredCount: purge.remainingExpiredCount };
 }
 
+export async function seedAttentionFixtures(db, { ctx, connectionId, receiptId, envelopeId, digester }) {
+  const { PgAttentionStore } = createRequire(import.meta.url)('../dist/infra/attention/pg-attention.store.js');
+  const store = new PgAttentionStore(db);
+  const policyInput = {
+    expectedRevision: 0,
+    idempotencyKey: 'restore-attention-policy-1',
+    reason: 'Synthetic restore SLA policy',
+    enabled: true,
+    clockMode: 'elapsed',
+    revisionStrategy: 'freeze_snapshot',
+    dstAmbiguityPolicy: 'reject_unknown',
+    archivePolicy: 'lifecycle_only',
+    nextResponseMode: 'none',
+    firstResponseTargetSeconds: 900,
+    nextResponseTargetSeconds: null,
+    breachWarningRatioPercent: 80,
+    ianaTimezone: 'UTC',
+    weeklySchedule: {},
+    holidayOverrides: [],
+  };
+  const policyPayload = JSON.stringify(['attention-policy', policyInput.expectedRevision, policyInput.idempotencyKey]);
+  const policy = await store.configurePolicy(ctx, policyInput, policyPayload, digester);
+  const observeInput = {
+    connectionId,
+    receiptId,
+    envelopeId,
+    idempotencyKey: 'restore-attention-observe-1',
+  };
+  const observePayload = JSON.stringify([
+    'attention-observe',
+    observeInput.connectionId,
+    observeInput.receiptId,
+    observeInput.envelopeId,
+    observeInput.idempotencyKey,
+  ]);
+  const observed = await store.observeReceipt(ctx, observeInput, observePayload, digester);
+  return { policy, observed, observeInput, observePayload };
+}
+
+export async function verifyRestoredAttention(restoredDb, { ctx, digester, observed, observeInput, observePayload }) {
+  const { PgAttentionStore } = createRequire(import.meta.url)('../dist/infra/attention/pg-attention.store.js');
+  const store = new PgAttentionStore(restoredDb);
+  // 1. Idempotent replay of observeReceipt returns idempotentReplay: true with identical obligation snapshot.
+  const replayed = await store.observeReceipt(ctx, observeInput, observePayload, digester);
+  if (!replayed.idempotentReplay || replayed.obligation.obligationId !== observed.obligation.obligationId) {
+    throw new Error('Restored attention observeReceipt idempotent replay failed');
+  }
+  // 2. Duplicate receipt observation with a fresh idempotency key fails closed (409 IDEMPOTENCY_CONFLICT).
+  try {
+    await store.observeReceipt(
+      ctx,
+      { ...observeInput, idempotencyKey: 'restore-attention-observe-dup' },
+      JSON.stringify(['attention-observe-dup', observeInput.receiptId]),
+      digester,
+    );
+    throw new Error('Restored attention duplicate receipt guard was not enforced');
+  } catch (error) {
+    if (error?.code !== 'IDEMPOTENCY_CONFLICT') throw error;
+  }
+  // 3. Restored append-only triggers forbid DELETE/UPDATE on attention_event, attention_command, and policy revision.
+  for (const sql of [
+    'DELETE FROM attention_event WHERE workspace_id = $1',
+    'DELETE FROM attention_command WHERE workspace_id = $1',
+    'DELETE FROM attention_sla_policy_revision WHERE workspace_id = $1',
+    'DELETE FROM attention_sla_policy WHERE workspace_id = $1',
+  ]) {
+    try {
+      await restoredDb.query(sql, [ctx.workspaceId]);
+      throw new Error(`Restored attention append-only trigger was not enforced for: ${sql}`);
+    } catch (error) {
+      if (error.code !== '23001') throw error;
+    }
+  }
+  return {
+    observeReplayIdempotent: true,
+    duplicateReceiptRejected: true,
+    appendOnlyTriggersEnforced: true,
+    obligationId: observed.obligation.obligationId,
+  };
+}
+
 export async function runRestoreRehearsal(env = process.env) {
   const target = validateRestoreTarget(env);
   const require = createRequire(import.meta.url);
@@ -218,6 +299,9 @@ export async function runRestoreRehearsal(env = process.env) {
     const delivery = { deliveryId: 'restore-delivery', observations: [observation] };
     await new PgFabricatedDeliveryStore(source, credentials, admitSyncObservation).accept(principal, delivery);
     const researchFixture = await seedResearchCaptureFixtures(source, { digester: contentDigester(), cipher: researchCipher });
+    const attentionFixture = await seedAttentionFixtures(source, {
+      ctx, connectionId: connection.id, receiptId: accepted.receiptId, envelopeId: accepted.envelopeId, digester: contentDigester(),
+    });
 
     const expected = await snapshot(source);
     const began = performance.now();
@@ -255,6 +339,9 @@ export async function runRestoreRehearsal(env = process.env) {
     const researchCaptureAfterRestore = await verifyRestoredResearchCapture(restored, {
       digester: contentDigester(), cipher: researchCipher, ...researchFixture,
     });
+    const attentionAfterRestore = await verifyRestoredAttention(restored, {
+      ctx, digester: contentDigester(), ...attentionFixture,
+    });
 
     return {
       result: 'PASS',
@@ -264,6 +351,7 @@ export async function runRestoreRehearsal(env = process.env) {
       syncCheckpointReplayAfterRestore: true,
       fabricatedDeliveryReplayAfterRestore: true,
       researchCaptureAfterRestore,
+      attentionAfterRestore,
       tables: actual,
       archiveSha256: createHash('sha256').update(await readFile(archive)).digest('hex'),
       restoreMs,

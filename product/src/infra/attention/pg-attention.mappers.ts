@@ -255,6 +255,7 @@ export function buildAttentionCursorScope(
         options.classification ?? 'all',
         options.conversationId ?? null,
         options.pageId ?? null,
+        options.asOfIso ?? null,
       ]),
     )
     .digest('hex');

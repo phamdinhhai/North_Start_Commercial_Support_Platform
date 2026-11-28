@@ -170,6 +170,11 @@ export function resolveLocalWallClock(
   }
 
   // Spring-forward gap: binary search exact UTC transition boundary.
+  // `laterMs` is the exact transition instant (first valid instant after the gap, e.g. 03:00 EDT = 07:00Z).
+  // `earlierMs` is `targetWallMs - postOffset` (clamped <= laterMs): e.g. 02:30 in America/New_York
+  // (postOffset = -240m) maps to 06:30Z (01:30 EST). Thus:
+  //   - 01:30..02:30 -> [06:30Z, 06:30Z) (0m, empty — does not retroactively invent work before 01:30)
+  //   - 02:30..05:00 -> [06:30Z, 09:00Z) (2.5h, strictly earlier than later_instant [07:00Z, 09:00Z)).
   let lo = targetWallMs - 16 * 60 * 60 * 1000;
   let hi = targetWallMs + 16 * 60 * 60 * 1000;
   while (hi - lo > 1000) {
@@ -179,10 +184,8 @@ export function resolveLocalWallClock(
     else hi = mid;
   }
   const laterMs = Math.ceil(hi / 1000) * 1000;
-  const preOffset = offsetMinutesAt(laterMs - 60_000, timeZone);
   const postOffset = offsetMinutesAt(laterMs, timeZone);
-  const shiftMs = Math.max(0, (postOffset - preOffset) * 60_000);
-  const earlierMs = Math.min(laterMs, laterMs - shiftMs);
+  const earlierMs = Math.min(laterMs, targetWallMs - postOffset * 60_000);
   return { kind: 'gap', earlierMs, laterMs };
 }
 

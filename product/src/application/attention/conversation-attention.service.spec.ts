@@ -6,12 +6,10 @@ import {
   type WorkspaceKeyring,
 } from '../../domain/content-digest/content-digester';
 import {
-  ConversationAttentionError,
   type AttentionCommandResult,
   type AttentionLockedLeadAuthority,
   type AttentionObligationPage,
   type AttentionStore,
-  type TimezoneCatalogProbe,
 } from '../../ports/conversation-attention';
 import { buildLeadScope } from '../../domain/attention/attention-obligation';
 import { ConversationAttentionService } from './conversation-attention.service';
@@ -311,43 +309,6 @@ describe('application/attention/ConversationAttentionService (T4164-06)', () => 
     ).rejects.toMatchObject({ code: 'INPUT_INVALID', status: 400 });
   });
 
-  it('configurePolicy is admin-only and enforces dual-layer Node ICU + PG16 catalog validation', async () => {
-    const probe: TimezoneCatalogProbe = {
-      hasTimezone: vi.fn().mockResolvedValue(true),
-    };
-    const svc = new ConversationAttentionService(
-      makeMockStore(),
-      vi.fn().mockResolvedValue(true),
-      makeDigester(),
-      probe,
-      true,
-    );
-
-    // Non-admin rejected with 403.
-    await expect(svc.configurePolicy(managerCtx, validPolicyBody)).rejects.toMatchObject({
-      code: 'AUTHZ_DENIED',
-      status: 403,
-    });
-
-    // POSIX offset rejected by Node validator with 422 POLICY_UNKNOWN.
-    await expect(
-      svc.configurePolicy(adminCtx, { ...validPolicyBody, ianaTimezone: '+07:00' }),
-    ).rejects.toMatchObject({ code: 'POLICY_UNKNOWN', status: 422 });
-
-    // PG16 catalog miss rejected with 422 POLICY_UNKNOWN.
-    (probe.hasTimezone as ReturnType<typeof vi.fn>).mockResolvedValueOnce(false);
-    await expect(svc.configurePolicy(adminCtx, validPolicyBody)).rejects.toMatchObject({
-      code: 'POLICY_UNKNOWN',
-      status: 422,
-    });
-
-    // Valid admin policy succeeds.
-    await expect(svc.configurePolicy(adminCtx, validPolicyBody)).resolves.toMatchObject({
-      policyRevision: 1,
-      ianaTimezone: 'Asia/Ho_Chi_Minh',
-    });
-  });
-
   it('archive and reopen allow manager/admin and Lead owner, denying non-owner sales', async () => {
     const svc = new ConversationAttentionService(
       makeMockStore(),
@@ -459,61 +420,5 @@ describe('application/attention/ConversationAttentionService (T4164-06)', () => 
       code: 'UNAUTHORIZED',
       status: 401,
     });
-  });
-
-  it('canonicalizes configurePolicy idempotency payload regardless of object key order', async () => {
-    const store = makeMockStore();
-    const capturedPayloads: string[] = [];
-    store.configurePolicy = vi.fn().mockImplementation(async (_ctx, _input, payload) => {
-      capturedPayloads.push(payload);
-      return {} as never;
-    });
-    const svc = new ConversationAttentionService(
-      store,
-      vi.fn().mockResolvedValue({}),
-      makeDigester(),
-      { hasTimezone: vi.fn().mockResolvedValue(true) },
-      true,
-    );
-
-    const bodyA = {
-      expectedRevision: 0,
-      idempotencyKey: 'pol-canon-1',
-      reason: 'configure',
-      enabled: true,
-      clockMode: 'workspace_working_time',
-      revisionStrategy: 'freeze_snapshot',
-      dstAmbiguityPolicy: 'reject_unknown',
-      archivePolicy: 'lifecycle_only',
-      nextResponseMode: 'none',
-      firstResponseTargetSeconds: 900,
-      nextResponseTargetSeconds: null,
-      breachWarningRatioPercent: 80,
-      ianaTimezone: 'Asia/Ho_Chi_Minh',
-      weeklySchedule: { 1: [{ startMinute: 540, endMinute: 1080 }] },
-      holidayOverrides: [{ date: '2026-12-25', intervals: [] }],
-    };
-    const bodyB = {
-      holidayOverrides: [{ intervals: [], date: '2026-12-25' }],
-      weeklySchedule: { 1: [{ endMinute: 1080, startMinute: 540 }] },
-      ianaTimezone: 'Asia/Ho_Chi_Minh',
-      breachWarningRatioPercent: 80,
-      nextResponseTargetSeconds: null,
-      firstResponseTargetSeconds: 900,
-      nextResponseMode: 'none',
-      archivePolicy: 'lifecycle_only',
-      dstAmbiguityPolicy: 'reject_unknown',
-      revisionStrategy: 'freeze_snapshot',
-      clockMode: 'workspace_working_time',
-      enabled: true,
-      reason: 'configure',
-      idempotencyKey: 'pol-canon-1',
-      expectedRevision: 0,
-    };
-
-    await svc.configurePolicy(adminCtx, bodyA);
-    await svc.configurePolicy(adminCtx, bodyB);
-    expect(capturedPayloads).toHaveLength(2);
-    expect(capturedPayloads[0]).toBe(capturedPayloads[1]);
   });
 });

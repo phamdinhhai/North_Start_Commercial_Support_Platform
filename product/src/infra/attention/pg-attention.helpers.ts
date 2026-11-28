@@ -10,6 +10,7 @@ import {
 } from '../../ports/conversation-attention';
 import {
   buildLeadScope,
+  isCalendarValidIsoInstant,
   serializeConversationRef,
   type AttentionDomainEvent,
   type AttentionObligation,
@@ -44,8 +45,6 @@ interface ResolvedReceiptRow {
   readonly link_effective_lead_id: string | null;
 }
 
-const ISO_INSTANT_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?(?:Z|[+-]\d{2}:\d{2})$/;
-
 function normalizeSpeaker(rawPayload: Record<string, unknown>): VerifiedSpeaker {
   const raw = rawPayload.speaker;
   const orig = rawPayload.original as Record<string, unknown> | undefined;
@@ -64,9 +63,8 @@ function normalizeLifecycle(raw: unknown): 'upsert-observed' | 'deletion-labelle
 }
 
 function normalizeOccurredAt(raw: unknown): string | null {
-  if (typeof raw !== 'string' || !ISO_INSTANT_RE.test(raw)) return null;
-  const ms = Date.parse(raw);
-  return Number.isFinite(ms) ? new Date(ms).toISOString() : null;
+  if (typeof raw !== 'string' || !isCalendarValidIsoInstant(raw)) return null;
+  return new Date(Date.parse(raw)).toISOString();
 }
 
 /** Server-side evidence resolution inside an active transaction (`ATT-01`, `ATT-07`, `I-12`). */
@@ -164,6 +162,40 @@ export async function resolveVerifiedReceiptEvidence(
       isSynthetic: Boolean(row.env_is_synthetic ?? true),
     },
   };
+}
+
+/**
+ * Lock scope -> receipt `FOR SHARE` in deterministic order and fail closed if the
+ * receipt's continuity scope (`conversationRefKey` or `leadScope.key`) changed concurrently.
+ */
+export async function lockScopeAndResolveVerifiedReceipt(
+  tx: SqlExecutor,
+  workspaceId: string,
+  input: {
+    readonly connectionId: string;
+    readonly receiptId: string;
+    readonly envelopeId: string;
+    readonly requireActiveConnection: boolean;
+  },
+): Promise<{
+  readonly evidence: VerifiedReceiptEvidence;
+  readonly capturedAt: string | null;
+  readonly conversationRefKey: string;
+}> {
+  const initial = await resolveVerifiedReceiptEvidence(tx, workspaceId, { ...input, lockForShare: false });
+  const initialRefKey = serializeConversationRef(initial.evidence.conversationRef);
+  const initialLeadScopeKey = initial.evidence.leadScope.key;
+  await acquireAttentionScopeLock(tx, workspaceId, initialRefKey, initialLeadScopeKey);
+  const locked = await resolveVerifiedReceiptEvidence(tx, workspaceId, input);
+  const conversationRefKey = serializeConversationRef(locked.evidence.conversationRef);
+  if (conversationRefKey !== initialRefKey || locked.evidence.leadScope.key !== initialLeadScopeKey) {
+    throw new ConversationAttentionError(
+      'CONCURRENT_UPDATE',
+      409,
+      'Receipt continuity scope changed concurrently while acquiring lock',
+    );
+  }
+  return { ...locked, conversationRefKey };
 }
 
 /** Deterministic lock step 1: advisory scope lock. */
