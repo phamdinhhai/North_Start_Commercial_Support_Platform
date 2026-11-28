@@ -115,6 +115,27 @@ export async function verifyRestoredResearchCapture(restoredDb, { digester, ciph
   return { liveDecrypted: true, expiredReadDenied: true, triggersEnforced: true, purgedCount: purge.purgedCount, remainingExpiredCount: purge.remainingExpiredCount };
 }
 
+export function buildAttentionRestoreObservation(decodeMetaSynthetic, metaSyntheticFixture) {
+  return decodeMetaSynthetic({
+    ...metaSyntheticFixture,
+    receiptId: 'restore-attention-receipt',
+    syntheticLinkage: { conversationId: 'restore-attention-conv', disclosure: 'fabricated_fixture_linkage' },
+    payload: {
+      object: 'page',
+      entry: [{
+        id: 'synthetic-page',
+        time: 1795132800000,
+        messaging: [{
+          sender: { id: 'synthetic-sender' },
+          recipient: { id: 'synthetic-page' },
+          timestamp: 1795132800000,
+          message: { mid: 'restore-attention-message', text: 'Fabricated Meta attention enquiry' },
+        }],
+      }],
+    },
+  });
+}
+
 export async function seedAttentionFixtures(db, { ctx, connectionId, receiptId, envelopeId, digester }) {
   const { PgAttentionStore } = createRequire(import.meta.url)('../dist/infra/attention/pg-attention.store.js');
   const store = new PgAttentionStore(db);
@@ -174,8 +195,9 @@ export async function verifyRestoredAttention(restoredDb, { ctx, digester, obser
   } catch (error) {
     if (error?.code !== 'IDEMPOTENCY_CONFLICT') throw error;
   }
-  // 3. Restored append-only triggers forbid DELETE/UPDATE on attention_event, attention_command, and policy revision.
+  // 3. Restored append-only and non-deletion triggers forbid DELETE and TRUNCATE on all attention tables.
   for (const sql of [
+    'DELETE FROM attention_obligation WHERE workspace_id = $1',
     'DELETE FROM attention_event WHERE workspace_id = $1',
     'DELETE FROM attention_command WHERE workspace_id = $1',
     'DELETE FROM attention_sla_policy_revision WHERE workspace_id = $1',
@@ -188,10 +210,25 @@ export async function verifyRestoredAttention(restoredDb, { ctx, digester, obser
       if (error.code !== '23001') throw error;
     }
   }
+  for (const sql of [
+    'TRUNCATE TABLE attention_obligation CASCADE',
+    'TRUNCATE TABLE attention_event',
+    'TRUNCATE TABLE attention_command',
+    'TRUNCATE TABLE attention_sla_policy_revision CASCADE',
+    'TRUNCATE TABLE attention_sla_policy',
+  ]) {
+    try {
+      await restoredDb.query(sql);
+      throw new Error(`Restored attention truncate trigger was not enforced for: ${sql}`);
+    } catch (error) {
+      if (error.code !== '23001') throw error;
+    }
+  }
   return {
     observeReplayIdempotent: true,
     duplicateReceiptRejected: true,
     appendOnlyTriggersEnforced: true,
+    truncateTriggersEnforced: true,
     obligationId: observed.obligation.obligationId,
   };
 }
@@ -299,8 +336,10 @@ export async function runRestoreRehearsal(env = process.env) {
     const delivery = { deliveryId: 'restore-delivery', observations: [observation] };
     await new PgFabricatedDeliveryStore(source, credentials, admitSyncObservation).accept(principal, delivery);
     const researchFixture = await seedResearchCaptureFixtures(source, { digester: contentDigester(), cipher: researchCipher });
+    const attentionObservation = buildAttentionRestoreObservation(decodeMetaSynthetic, META_SYNTHETIC_FIXTURE);
+    const attentionAccepted = await sourceStore.intake(ctx, connection.id, attentionObservation, { claimResponsibility: true });
     const attentionFixture = await seedAttentionFixtures(source, {
-      ctx, connectionId: connection.id, receiptId: accepted.receiptId, envelopeId: accepted.envelopeId, digester: contentDigester(),
+      ctx, connectionId: connection.id, receiptId: attentionAccepted.receiptId, envelopeId: attentionAccepted.envelopeId, digester: contentDigester(),
     });
 
     const expected = await snapshot(source);

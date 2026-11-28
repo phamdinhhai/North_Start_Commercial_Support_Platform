@@ -5,6 +5,7 @@ import { describe, it } from 'node:test';
 import {
   RESEARCH_CAPTURE_SCOPE,
   RESTORE_TABLES,
+  buildAttentionRestoreObservation,
   seedAttentionFixtures,
   seedResearchCaptureFixtures,
   validateRestoreTarget,
@@ -97,6 +98,81 @@ describe('restore-rehearsal migration 024 safeguards', () => {
       // Confirm live receipt survived quarantine purge while expired receipt was removed.
       const remaining = await db.query('SELECT receipt_id FROM research_capture_receipt WHERE workspace_id = $1', [RESEARCH_CAPTURE_SCOPE.workspaceId]);
       assert.deepEqual(remaining.rows.map((r) => r.receipt_id), ['restore-research-live']);
+    } finally {
+      await db.query(`DROP SCHEMA IF EXISTS ${schema} CASCADE`);
+      await db.onModuleDestroy();
+    }
+  });
+
+  it('builds a synthetic attention restore observation with valid native conversationId and ConversationRef fields', () => {
+    const { decodeMetaSynthetic, META_SYNTHETIC_FIXTURE } = require('../dist/adapters/meta-synthetic/meta-page-fixture.js');
+    const obs = buildAttentionRestoreObservation(decodeMetaSynthetic, META_SYNTHETIC_FIXTURE);
+    assert.equal(obs.synthetic, true);
+    assert.equal(obs.receiptId, 'restore-attention-receipt');
+    assert.equal(obs.native.system, 'meta');
+    assert.equal(obs.native.pageId, 'synthetic-page');
+    assert.equal(obs.native.conversationId, 'restore-attention-conv');
+    assert.equal(obs.native.messageId, 'restore-attention-message');
+  });
+
+  it('seeds and verifies migrations 025/026 attention replay, duplicate guard, and append-only/truncate triggers on isolated PostgreSQL', async (t) => {
+    const dbUrl = process.env.TEST_DATABASE_URL;
+    if (!dbUrl) {
+      t.skip('TEST_DATABASE_URL not set');
+      return;
+    }
+    const { PostgresService } = require('../dist/infra/postgres/postgres.service.js');
+    const { Migrator, loadMigrations } = require('../dist/infra/postgres/migrator.js');
+    const { PgSourceIntegrationStore } = require('../dist/infra/source-integration/pg-source-integration.store.js');
+    const { decodeMetaSynthetic, META_SYNTHETIC_FIXTURE } = require('../dist/adapters/meta-synthetic/meta-page-fixture.js');
+    const { installContentDigester } = require('../dist/ports/content-digester-runtime.js');
+    const { configuredContentDigester } = require('../dist/infra/crypto/configured-content-digester.js');
+
+    const schema = `restore_025_026_test_${randomUUID().replaceAll('-', '')}`;
+    const bootstrap = new PostgresService({ connectionString: dbUrl });
+    try {
+      await bootstrap.query(`CREATE SCHEMA ${schema}`);
+    } finally {
+      await bootstrap.onModuleDestroy();
+    }
+
+    const db = new PostgresService({ connectionString: dbUrl, options: `-c search_path=${schema}` });
+    try {
+      await new Migrator(db, loadMigrations()).up();
+      const workspaceId = RESEARCH_CAPTURE_SCOPE.workspaceId;
+      await db.query('INSERT INTO workspace(id, name) VALUES ($1, $2)', [workspaceId, 'Restore 025/026 attention test']);
+
+      const digestKeysJson = JSON.stringify([
+        { workspaceId, activeKid: 'test-att-v1', keys: [{ kid: 'test-att-v1', secretBase64: randomBytes(32).toString('base64') }] },
+      ]);
+      const digester = configuredContentDigester({ CONTENT_DIGEST_KEYS_JSON: digestKeysJson });
+      installContentDigester(digester);
+      const ctx = { workspaceId, userId: 'synthetic-restore-admin', role: 'admin', isDemo: false };
+      const sourceStore = new PgSourceIntegrationStore(db);
+      const connection = await sourceStore.createConnection(ctx, {
+        provider: 'meta-page',
+        route: 'meta-page-synthetic',
+        pageId: 'synthetic-page',
+      });
+      const attentionObservation = buildAttentionRestoreObservation(decodeMetaSynthetic, META_SYNTHETIC_FIXTURE);
+      const accepted = await sourceStore.intake(ctx, connection.id, attentionObservation, { claimResponsibility: true });
+      assert.ok(accepted.envelopeId, 'Expected synthetic attention receipt to create an envelope');
+
+      const fixture = await seedAttentionFixtures(db, {
+        ctx,
+        connectionId: connection.id,
+        receiptId: accepted.receiptId,
+        envelopeId: accepted.envelopeId,
+        digester,
+      });
+      const result = await verifyRestoredAttention(db, { ctx, digester, ...fixture });
+      assert.deepEqual(result, {
+        observeReplayIdempotent: true,
+        duplicateReceiptRejected: true,
+        appendOnlyTriggersEnforced: true,
+        truncateTriggersEnforced: true,
+        obligationId: fixture.observed.obligation.obligationId,
+      });
     } finally {
       await db.query(`DROP SCHEMA IF EXISTS ${schema} CASCADE`);
       await db.onModuleDestroy();
