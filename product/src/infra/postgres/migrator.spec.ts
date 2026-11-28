@@ -74,6 +74,7 @@ describe('Migrator — PH3 T3-08', () => {
       '022_sync_stream',
       '023_fabricated_delivery',
       '024_research_capture_receipts',
+      '027_distribution_proposals',
     ]);
     expect(files.every((m) => m.up.length > 0 && m.down.length > 0)).toBe(true);
 

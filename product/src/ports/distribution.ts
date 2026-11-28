@@ -1,0 +1,180 @@
+import type { LeadId } from '../domain/lead/lead';
+import type {
+  DistributionAuditEntry,
+  DistributionAuditEventType,
+  DistributionPolicy,
+  DistributionProposal,
+  DistributionRefusalCode,
+  DistributionStaleReason,
+} from '../domain/distribution/distribution.types';
+
+/**
+ * Persistence and transactional ports for R4.16.4 proposal-only Distribution.
+ *
+ * Guardrails:
+ * - Proposal-only (DIST-POL-04 / I-03 / I-09): zero Lead ownership or CE-1 state mutation.
+ * - ADR-006 (PM-1): live membership checks remain outside or alongside persistence; `viewer`
+ *   is never eligible as a recipient.
+ * - ADR-009: `requestDigest` is persisted as a workspace-scoped keyed HMAC-SHA256 digest.
+ * - I-05: policy revisions and audit entries are append-only; proposals are never deleted.
+ */
+
+export interface DistributionAuditWrite {
+  readonly workspaceId: string;
+  readonly proposalId?: string | null;
+  readonly leadId?: LeadId | null;
+  readonly policyId?: string | null;
+  readonly policyRevision?: number | null;
+  readonly eventType: DistributionAuditEventType;
+  readonly actorUserId: string;
+  readonly idempotencyKey?: string | null;
+  readonly refusalCode?: DistributionRefusalCode | null;
+  readonly details?: Readonly<Record<string, unknown>>;
+}
+
+export interface DistributionProposalRecord {
+  readonly idempotencyKey: string;
+  readonly workspaceId: string;
+  readonly requestDigest: string;
+  readonly proposal: DistributionProposal;
+}
+
+export interface DistributionCapacityState {
+  readonly bucketKey: string;
+  readonly dayKey: string;
+  readonly reservedCount: number;
+}
+
+export type ReserveCapacityResult =
+  | { readonly reserved: true; readonly reservedCount: number }
+  | { readonly reserved: false; readonly reservedCount: number };
+
+export interface DistributionPolicyStore {
+  /** Records a new immutable policy revision and updates the active pointer monotonically. */
+  recordPolicyRevision(input: {
+    readonly policy: DistributionPolicy;
+    readonly actorUserId: string;
+  }): Promise<DistributionPolicy>;
+
+  /** Returns active policies for a workspace (active pointer `active = true`). */
+  listActivePolicies(workspaceId: string): Promise<readonly DistributionPolicy[]>;
+
+  /** Returns a specific policy revision if present. */
+  getPolicyRevision(
+    workspaceId: string,
+    policyId: string,
+    revision: number,
+  ): Promise<DistributionPolicy | null>;
+}
+
+/**
+ * Transactional handle exposed inside `DistributionPersistenceStore.withTransaction`.
+ * Implementations back this with a single PostgreSQL transaction (and row-level locking).
+ */
+export interface DistributionTransaction {
+  /** Acquires a workspace-scoped serialization lock for an idempotency key (tier 1 lock). */
+  lockIdempotencyScope(workspaceId: string, idempotencyKey: string): Promise<void>;
+
+  /** Acquires a workspace-scoped serialization lock for a lead (tier 2 lock). */
+  lockLeadProposalScope(workspaceId: string, leadId: LeadId): Promise<void>;
+
+  /** Reads a proposal by ID inside the transaction. */
+  findProposalById(workspaceId: string, proposalId: string): Promise<DistributionProposal | null>;
+
+  /** Reads an existing proposal by (workspaceId, idempotencyKey) inside the transaction. */
+  findProposalByIdempotencyKey(
+    workspaceId: string,
+    idempotencyKey: string,
+  ): Promise<DistributionProposalRecord | null>;
+
+  /** Returns the currently active (`status = 'proposed'`) proposal for a lead, if any. */
+  findActiveProposalByLead(
+    workspaceId: string,
+    leadId: LeadId,
+  ): Promise<DistributionProposal | null>;
+
+  /** Lists active policies for the workspace inside the transaction. */
+  listActivePolicies(workspaceId: string): Promise<readonly DistributionPolicy[]>;
+
+  /** Reads and locks the capacity bucket row (`SELECT ... FOR UPDATE`), creating it at 0 if absent. */
+  getCapacityForUpdate(
+    workspaceId: string,
+    bucketKey: string,
+    dayKey: string,
+  ): Promise<DistributionCapacityState>;
+
+  /** Atomically increments `reserved_count` iff `reserved_count < limit`. */
+  tryReserveCapacity(input: {
+    readonly workspaceId: string;
+    readonly bucketKey: string;
+    readonly dayKey: string;
+    readonly limit: number;
+    readonly actorUserId: string;
+    readonly proposalId: string;
+    readonly leadId: LeadId;
+  }): Promise<ReserveCapacityResult>;
+
+  /** Atomically decrements `reserved_count` (floored at 0) when an active proposal expires or becomes stale. */
+  releaseCapacity(input: {
+    readonly workspaceId: string;
+    readonly bucketKey: string;
+    readonly actorUserId: string;
+    readonly proposalId: string;
+    readonly leadId: LeadId;
+    readonly reason: string;
+  }): Promise<number>;
+
+  /** Most recent proposal timestamp for a recipient in a workspace (for fairness ordering). */
+  getLastAssignedAt(workspaceId: string, userId: string): Promise<string | null>;
+
+  /** Count of currently active (`status = 'proposed'`) proposals for a recipient (for `lowest_load`). */
+  getActiveProposalCount(workspaceId: string, userId: string): Promise<number>;
+
+  /** Inserts a new proposal row; throws on duplicate idempotencyKey or duplicate active lead proposal. */
+  insertProposal(record: DistributionProposalRecord): Promise<void>;
+
+  /**
+   * Transitions an active (`proposed`) proposal to `expired` or `stale`.
+   * Returns the updated proposal if transitioned, or `null` if it was already non-proposed.
+   */
+  transitionProposalStatus(input: {
+    readonly workspaceId: string;
+    readonly proposalId: string;
+    readonly nextStatus: 'expired' | 'stale';
+    readonly reason: string;
+    readonly resolvedAt: Date;
+  }): Promise<DistributionProposal | null>;
+
+  /** Appends an immutable audit event in the current transaction (I-05). */
+  appendAudit(entry: DistributionAuditWrite): Promise<void>;
+
+  /** Finds active proposals whose `expires_at <= asOf` locked with `FOR UPDATE SKIP LOCKED`. */
+  listExpiredActiveProposals(
+    workspaceId: string,
+    asOf: Date,
+    limit: number,
+  ): Promise<readonly DistributionProposal[]>;
+}
+
+export interface DistributionPersistenceStore extends DistributionPolicyStore {
+  withTransaction<T>(fn: (tx: DistributionTransaction) => Promise<T>): Promise<T>;
+
+  findProposalById(workspaceId: string, proposalId: string): Promise<DistributionProposal | null>;
+
+  listAuditForWorkspace(
+    workspaceId: string,
+    limit?: number,
+  ): Promise<readonly DistributionAuditEntry[]>;
+}
+
+export interface ProposalStaleDetectionResult {
+  readonly proposalId: string;
+  readonly stale: boolean;
+  readonly reasons: readonly DistributionStaleReason[];
+  readonly proposal: DistributionProposal;
+}
+
+export interface ProposalExpirationSweepResult {
+  readonly expiredProposalIds: readonly string[];
+  readonly releasedBuckets: readonly string[];
+}

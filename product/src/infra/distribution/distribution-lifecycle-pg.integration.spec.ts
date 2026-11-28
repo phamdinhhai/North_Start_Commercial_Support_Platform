@@ -1,0 +1,244 @@
+import { randomUUID } from 'node:crypto';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { createHmacContentDigester } from '../../domain/content-digest/content-digester';
+import { PersistentDistributionProposalService } from '../../application/distribution/persistent-distribution.service';
+import { loadMigrations, Migrator } from '../postgres/migrator';
+import {
+  LiveMembershipStub,
+  makeKeyring,
+  makeLead,
+  makePolicy,
+  setupDistributionPgHarness,
+  type DistributionPgHarness,
+} from './distribution-pg.test-helpers';
+
+const suite = process.env.TEST_DATABASE_URL ? describe : describe.skip;
+
+suite('R4.16.4 Distribution PG16 — expiration, stale detection, and DB immutability guards', () => {
+  let h: DistributionPgHarness;
+  const baseEvalTime = new Date('2026-11-28T10:00:00.000Z');
+
+  beforeAll(async () => {
+    h = await setupDistributionPgHarness('dist_life');
+  }, 60_000);
+
+  afterAll(async () => {
+    if (h) await h.cleanup();
+  }, 30_000);
+
+  it('expires overdue proposals via sweep and auto-expiry on re-propose, releasing capacity', async () => {
+    const memberships = new LiveMembershipStub();
+    memberships.grant('mgr-1', h.ws, 'manager');
+    memberships.grant('sales-exp', h.ws, 'sales');
+
+    const expProduct = `prod-exp-${randomUUID().slice(0, 6)}`;
+    const policy = makePolicy(h.ws, {
+      policyId: `pol-exp-${randomUUID().slice(0, 6)}`,
+      dailyCapacityLimit: 1,
+      criteria: { productIds: [expProduct], branchIds: ['hcm-q1'] },
+      candidates: [{ userId: 'sales-exp' }],
+    });
+    const service = new PersistentDistributionProposalService({
+      config: { enabled: true, proposalTtlSeconds: 600 },
+      membershipReader: memberships,
+      store: h.store,
+      contentDigester: createHmacContentDigester(makeKeyring(h.ws)),
+    });
+    await service.recordPolicyRevision({ workspaceId: h.ws, actorUserId: 'mgr-1', policy });
+
+    const lead = makeLead(h.ws, { productId: expProduct });
+    const first = await service.propose({
+      workspaceId: h.ws,
+      idempotencyKey: `exp-1-${randomUUID()}`,
+      actorUserId: 'mgr-1',
+      lead,
+      evaluatedAt: baseEvalTime,
+    });
+    if (first.kind !== 'proposed') throw new Error('expected proposed');
+
+    const afterExpiry = new Date(baseEvalTime.getTime() + 15 * 60 * 1000);
+    const sweep = await service.expireDueProposals({ workspaceId: h.ws, actorUserId: 'mgr-1', asOf: afterExpiry });
+    expect(sweep.kind).toBe('completed');
+    if (sweep.kind !== 'completed') throw new Error('expected completed');
+    expect(sweep.result.expiredProposalIds).toContain(first.proposal.proposalId);
+
+    const refreshed = await h.store.findProposalById(h.ws, first.proposal.proposalId);
+    expect(refreshed?.status).toBe('expired');
+    expect(refreshed?.statusReason).toBe('PROPOSAL_TTL_EXPIRED');
+
+    const capAfterSweep = await h.db.query<{ reserved_count: number }>(
+      'SELECT reserved_count FROM distribution_capacity_bucket WHERE workspace_id = $1 AND bucket_key = $2',
+      [h.ws, first.proposal.bucketKey],
+    );
+    expect(capAfterSweep.rows).toEqual([{ reserved_count: 0 }]);
+
+    const second = await service.propose({
+      workspaceId: h.ws,
+      idempotencyKey: `exp-2-${randomUUID()}`,
+      actorUserId: 'mgr-1',
+      lead,
+      evaluatedAt: afterExpiry,
+    });
+    if (second.kind !== 'proposed') throw new Error('expected second proposed');
+
+    const thirdTime = new Date(afterExpiry.getTime() + 15 * 60 * 1000);
+    const third = await service.propose({
+      workspaceId: h.ws,
+      idempotencyKey: `exp-3-${randomUUID()}`,
+      actorUserId: 'mgr-1',
+      lead,
+      evaluatedAt: thirdTime,
+    });
+    if (third.kind !== 'proposed') throw new Error('expected third proposed');
+    expect(third.proposal.proposalId).not.toBe(second.proposal.proposalId);
+    expect((await h.store.findProposalById(h.ws, second.proposal.proposalId))?.status).toBe('expired');
+  });
+
+  it('detects stale proposals when recipient membership is revoked, policy superseded, or lead changes', async () => {
+    const memberships = new LiveMembershipStub();
+    memberships.grant('mgr-1', h.ws, 'manager');
+    memberships.grant('sales-stale', h.ws, 'sales');
+
+    const staleProduct = `prod-stale-${randomUUID().slice(0, 6)}`;
+    const policyV1 = makePolicy(h.ws, {
+      policyId: `pol-stale-${randomUUID().slice(0, 6)}`,
+      revision: 1,
+      dailyCapacityLimit: 1,
+      criteria: { productIds: [staleProduct], branchIds: ['hcm-q1'] },
+      candidates: [{ userId: 'sales-stale' }],
+    });
+    const service = new PersistentDistributionProposalService({
+      config: { enabled: true },
+      membershipReader: memberships,
+      store: h.store,
+      contentDigester: createHmacContentDigester(makeKeyring(h.ws)),
+    });
+    await service.recordPolicyRevision({ workspaceId: h.ws, actorUserId: 'mgr-1', policy: policyV1 });
+
+    const lead = makeLead(h.ws, { productId: staleProduct });
+    const created = await service.propose({
+      workspaceId: h.ws,
+      idempotencyKey: `stale-${randomUUID()}`,
+      actorUserId: 'mgr-1',
+      lead,
+      evaluatedAt: baseEvalTime,
+    });
+    if (created.kind !== 'proposed') throw new Error('expected proposed');
+
+    memberships.revoke('sales-stale', h.ws);
+    await service.recordPolicyRevision({
+      workspaceId: h.ws,
+      actorUserId: 'mgr-1',
+      policy: { ...policyV1, revision: 2, active: false },
+    });
+
+    const staleCheck = await service.detectAndMarkStaleProposal({
+      workspaceId: h.ws,
+      actorUserId: 'mgr-1',
+      proposalId: created.proposal.proposalId,
+      currentLead: { ...lead, existingOwnerUserId: 'other-owner', status: 'Accepted' },
+      checkedAt: new Date(baseEvalTime.getTime() + 60_000),
+    });
+    expect(staleCheck.kind).toBe('checked');
+    if (staleCheck.kind !== 'checked') throw new Error('expected checked');
+    expect(staleCheck.result.stale).toBe(true);
+    expect(staleCheck.result.reasons).toEqual(
+      expect.arrayContaining([
+        'RECIPIENT_MEMBERSHIP_REVOKED',
+        'LEAD_OWNER_PRESENT',
+        'LEAD_STATE_INELIGIBLE',
+        'POLICY_INACTIVE_OR_SUPERSEDED',
+      ]),
+    );
+    expect(staleCheck.result.proposal.status).toBe('stale');
+
+    const capAfter = await h.db.query<{ reserved_count: number }>(
+      'SELECT reserved_count FROM distribution_capacity_bucket WHERE workspace_id = $1 AND bucket_key = $2',
+      [h.ws, created.proposal.bucketKey],
+    );
+    expect(capAfter.rows).toEqual([{ reserved_count: 0 }]);
+  });
+
+  it('enforces DB-level I-05 append-only/immutability guards, ADR-006 viewer/revoked refusals, and non-empty rollback guard', async () => {
+    const memberships = new LiveMembershipStub();
+    memberships.grant('mgr-1', h.ws, 'manager');
+    memberships.grant('sales-guard', h.ws, 'sales');
+    memberships.grant('viewer-1', h.ws, 'viewer');
+
+    const guardProduct = `prod-guard-${randomUUID().slice(0, 6)}`;
+    const policy = makePolicy(h.ws, {
+      policyId: `pol-guard-${randomUUID().slice(0, 6)}`,
+      criteria: { productIds: [guardProduct], branchIds: ['hcm-q1'] },
+      candidates: [{ userId: 'sales-guard' }],
+    });
+    const service = new PersistentDistributionProposalService({
+      config: { enabled: true },
+      membershipReader: memberships,
+      store: h.store,
+      contentDigester: createHmacContentDigester(makeKeyring(h.ws)),
+    });
+    await service.recordPolicyRevision({ workspaceId: h.ws, actorUserId: 'mgr-1', policy });
+    const created = await service.propose({
+      workspaceId: h.ws,
+      idempotencyKey: `guard-${randomUUID()}`,
+      actorUserId: 'mgr-1',
+      lead: makeLead(h.ws, { productId: guardProduct }),
+      evaluatedAt: baseEvalTime,
+    });
+    if (created.kind !== 'proposed') throw new Error('expected proposed');
+
+    expect(
+      await service.propose({
+        workspaceId: h.ws,
+        idempotencyKey: `viewer-${randomUUID()}`,
+        actorUserId: 'viewer-1',
+        lead: makeLead(h.ws, { productId: guardProduct }),
+        evaluatedAt: baseEvalTime,
+      }),
+    ).toMatchObject({ kind: 'refused', code: 'ACTOR_UNAUTHORIZED' });
+
+    expect(
+      await service.propose({
+        workspaceId: h.ws,
+        idempotencyKey: `revoked-${randomUUID()}`,
+        actorUserId: 'revoked-user',
+        lead: makeLead(h.ws, { productId: guardProduct }),
+        evaluatedAt: baseEvalTime,
+      }),
+    ).toMatchObject({ kind: 'refused', code: 'ACTOR_MEMBERSHIP_REVOKED' });
+
+    await expect(
+      h.db.query(`UPDATE distribution_audit SET actor_user_id = 'tampered' WHERE workspace_id = $1`, [h.ws]),
+    ).rejects.toMatchObject({ code: '23001' });
+    await expect(h.db.query('DELETE FROM distribution_audit WHERE workspace_id = $1', [h.ws])).rejects.toMatchObject({
+      code: '23001',
+    });
+    await expect(
+      h.db.query('UPDATE distribution_policy_revision SET priority = 999 WHERE policy_id = $1', [policy.policyId]),
+    ).rejects.toMatchObject({ code: '23001' });
+    await expect(
+      h.db.query('DELETE FROM distribution_policy_revision WHERE policy_id = $1', [policy.policyId]),
+    ).rejects.toMatchObject({ code: '23001' });
+    await expect(
+      h.db.query('DELETE FROM distribution_proposal WHERE proposal_id = $1', [created.proposal.proposalId]),
+    ).rejects.toMatchObject({ code: '23001' });
+    await expect(
+      h.db.query(`UPDATE distribution_proposal SET proposed_recipient_user_id = 'hijacked' WHERE proposal_id = $1`, [
+        created.proposal.proposalId,
+      ]),
+    ).rejects.toMatchObject({ code: '23514' });
+    await expect(
+      h.db.query(
+        `INSERT INTO distribution_policy_revision (
+           workspace_id, policy_id, revision, active, priority,
+           overlap_resolution, capacity_scope, fairness_strategy,
+           daily_capacity_limit, eligible_roles, criteria, candidates, created_by
+         ) VALUES ($1, 'pol-bad-viewer', 1, true, 1, 'fail_closed_conflict', 'per_policy', 'round_robin', 1, ARRAY['viewer']::text[], '{}'::jsonb, '[]'::jsonb, 'mgr-1')`,
+        [h.ws],
+      ),
+    ).rejects.toMatchObject({ code: '23514' });
+
+    const migrator = new Migrator(h.db, loadMigrations());
+    await expect(migrator.down(1)).rejects.toThrow(/cannot roll back nonempty distribution history/i);
+  });
+});

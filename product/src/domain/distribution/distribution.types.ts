@@ -16,12 +16,49 @@ import type { AuthRole } from '../../ports/auth';
 
 export interface DistributionFeatureConfig {
   readonly enabled: boolean;
+  /** Default proposal TTL in seconds (positive integer). Defaults to 3600 (1 hour). */
+  readonly proposalTtlSeconds?: number;
 }
 
 /** Disabled by default until explicitly enabled by an authorized configuration seam. */
 export const DEFAULT_DISTRIBUTION_FEATURE_CONFIG: DistributionFeatureConfig = Object.freeze({
   enabled: false,
+  proposalTtlSeconds: 3600,
 });
+
+export type DistributionProposalStatus = 'proposed' | 'expired' | 'stale';
+
+export type DistributionStaleReason =
+  | 'RECIPIENT_MEMBERSHIP_REVOKED'
+  | 'RECIPIENT_ROLE_INELIGIBLE'
+  | 'LEAD_OWNER_PRESENT'
+  | 'LEAD_STATE_INELIGIBLE'
+  | 'POLICY_INACTIVE_OR_SUPERSEDED';
+
+export type DistributionAuditEventType =
+  | 'POLICY_RECORDED'
+  | 'PROPOSAL_CREATED'
+  | 'PROPOSAL_REPLAYED'
+  | 'PROPOSAL_REFUSED'
+  | 'PROPOSAL_EXPIRED'
+  | 'PROPOSAL_MARKED_STALE'
+  | 'CAPACITY_RESERVED'
+  | 'CAPACITY_RELEASED';
+
+export interface DistributionAuditEntry {
+  readonly id: string;
+  readonly workspaceId: string;
+  readonly proposalId: string | null;
+  readonly leadId: LeadId | null;
+  readonly policyId: string | null;
+  readonly policyRevision: number | null;
+  readonly eventType: DistributionAuditEventType;
+  readonly actorUserId: string;
+  readonly idempotencyKey: string | null;
+  readonly refusalCode: DistributionRefusalCode | null;
+  readonly details: Readonly<Record<string, unknown>>;
+  readonly recordedAt: string;
+}
 
 // OPEN: DIST-POL-01 — overlapping policy resolution requires explicit owner policy choice.
 export type OverlapResolution = 'fail_closed_conflict' | 'explicit_priority';
@@ -160,12 +197,15 @@ export interface DistributionProposal {
   readonly policyRevision: number;
   readonly bucketKey: string;
   readonly dayKey: string;
-  readonly status: 'proposed';
+  readonly status: DistributionProposalStatus;
+  readonly statusReason?: string | null;
   readonly requiresRecipientAcceptance: true;
   readonly ownershipMutated: false;
   readonly leadStateMutated: false;
   readonly fairnessDisclosure: FairnessDisclosure;
   readonly createdAt: string;
+  readonly expiresAt?: string;
+  readonly resolvedAt?: string | null;
 }
 
 export type DistributionRefusalCode =
@@ -176,6 +216,7 @@ export type DistributionRefusalCode =
   | 'ACTOR_MEMBERSHIP_REVOKED'
   | 'EXISTING_OWNER_PRESENT'
   | 'LEAD_STATE_INELIGIBLE'
+  | 'ACTIVE_PROPOSAL_EXISTS'
   | 'NO_MATCHING_POLICY'
   | 'POLICY_CONFLICT'
   | 'NO_ELIGIBLE_RECIPIENT'
