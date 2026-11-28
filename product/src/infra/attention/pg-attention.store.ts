@@ -337,7 +337,6 @@ export class PgAttentionStore implements AttentionStore {
         tx, ctx, input.idempotencyKey, 'close_human', commandPayload, digester,
       );
       if (replay) return { ...replay, idempotentReplay: true };
-      await assertReceiptNotObserved(tx, ctx.workspaceId, input.connectionId, input.receiptId);
       if (locked.revision !== input.expectedRevision) {
         throw new ConversationAttentionError('CONCURRENT_UPDATE', 409, `Expected revision ${input.expectedRevision}, actual ${locked.revision}`);
       }
@@ -348,6 +347,10 @@ export class PgAttentionStore implements AttentionStore {
       } catch (err) {
         mapDomainError(err);
       }
+
+      // Duplicate receipt guard runs after domain evidence trust/scope validation so
+      // untrusted/mismatched receipts (e.g. customer or foreign-scope) fail with 422 EVIDENCE_UNTRUSTED.
+      await assertReceiptNotObserved(tx, ctx.workspaceId, input.connectionId, input.receiptId);
 
       await persistObligation(tx, locked, transition.obligation);
       await insertAttentionEvents(tx, transition.events, capturedAt);

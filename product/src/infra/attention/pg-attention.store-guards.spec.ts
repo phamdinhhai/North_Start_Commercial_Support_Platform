@@ -171,7 +171,10 @@ describe('PgAttentionStore — concurrency, replay, and freeze-snapshot guards',
     const commandDigest = digester.digest('ws-1', 'command', payload);
     const cachedSnapshot = { obligation: { obligationId: OBLIGATION_ID, lifecycleState: 'CLOSED_HUMAN' }, events: [], idempotentReplay: false };
 
-    function makeTx(returnCachedCommand: boolean): { tx: SqlExecutor; callOrder: string[] } {
+    function makeTx(
+      returnCachedCommand: boolean,
+      receiptOverrides: Record<string, unknown> = { receipt_id: 'rcpt-staff-1', env_raw_payload: { speaker: 'staff' } },
+    ): { tx: SqlExecutor; callOrder: string[] } {
       const callOrder: string[] = [];
       const tx: SqlExecutor = {
         async query<T extends QueryResultRow>(text: string): Promise<QueryResult<T>> {
@@ -186,7 +189,7 @@ describe('PgAttentionStore — concurrency, replay, and freeze-snapshot guards',
           if (text.includes('FROM source_connection')) {
             callOrder.push('lock_receipt');
             return {
-              rows: [makeReceiptRow({ receipt_id: 'rcpt-staff-1', env_raw_payload: { speaker: 'staff' } }) as unknown as T],
+              rows: [makeReceiptRow(receiptOverrides) as unknown as T],
               rowCount: 1,
               command: 'SELECT',
               oid: 0,
@@ -257,7 +260,7 @@ describe('PgAttentionStore — concurrency, replay, and freeze-snapshot guards',
     expect(replayed).toEqual({ ...cachedSnapshot, idempotentReplay: true });
     expect(replayCase.callOrder).not.toContain('check_duplicate_receipt');
 
-    // 2. Fresh idempotency key reusing an already-observed receipt fails closed with 409 IDEMPOTENCY_CONFLICT.
+    // 2. Fresh idempotency key reusing an already-observed valid staff receipt fails closed with 409 IDEMPOTENCY_CONFLICT.
     const dupCase = makeTx(false);
     const dupStore = new PgAttentionStore({
       withTransaction: async <T>(fn: (executor: SqlExecutor) => Promise<T>) => fn(dupCase.tx),
@@ -280,6 +283,58 @@ describe('PgAttentionStore — concurrency, replay, and freeze-snapshot guards',
       ),
     ).rejects.toMatchObject({ code: 'IDEMPOTENCY_CONFLICT', status: 409 });
     expect(dupCase.callOrder).toContain('check_duplicate_receipt');
+
+    // 3. Already-observed customer receipt (untrusted speaker) fails with 422 EVIDENCE_UNTRUSTED before duplicate guard (ATT-PG-02).
+    const customerSpoofCase = makeTx(false, { receipt_id: 'rcpt-in-10', env_raw_payload: { speaker: 'customer' } });
+    const customerSpoofStore = new PgAttentionStore({
+      withTransaction: async <T>(fn: (executor: SqlExecutor) => Promise<T>) => fn(customerSpoofCase.tx),
+    } as unknown as PostgresService);
+    await expect(
+      customerSpoofStore.closeWithHumanReply(
+        salesCtx,
+        {
+          obligationId: OBLIGATION_ID,
+          connectionId: CONNECTION_ID,
+          receiptId: 'rcpt-in-10',
+          envelopeId: ENVELOPE_ID,
+          expectedRevision: 1,
+          idempotencyKey: 'close-cust-spoof',
+          reason: 'spoof',
+        },
+        'spoof-payload',
+        digester,
+        async () => {},
+      ),
+    ).rejects.toMatchObject({ code: 'EVIDENCE_UNTRUSTED', status: 422 });
+    expect(customerSpoofCase.callOrder).not.toContain('check_duplicate_receipt');
+
+    // 4. Already-observed staff receipt from a foreign lead scope fails with 422 EVIDENCE_UNTRUSTED before duplicate guard.
+    const foreignScopeCase = makeTx(false, {
+      receipt_id: 'rcpt-staff-other-lead',
+      env_raw_payload: { speaker: 'staff' },
+      lead_id: LEAD_B,
+    });
+    const foreignScopeStore = new PgAttentionStore({
+      withTransaction: async <T>(fn: (executor: SqlExecutor) => Promise<T>) => fn(foreignScopeCase.tx),
+    } as unknown as PostgresService);
+    await expect(
+      foreignScopeStore.closeWithHumanReply(
+        salesCtx,
+        {
+          obligationId: OBLIGATION_ID,
+          connectionId: CONNECTION_ID,
+          receiptId: 'rcpt-staff-other-lead',
+          envelopeId: ENVELOPE_ID,
+          expectedRevision: 1,
+          idempotencyKey: 'close-foreign-scope',
+          reason: 'spoof',
+        },
+        'foreign-payload',
+        digester,
+        async () => {},
+      ),
+    ).rejects.toMatchObject({ code: 'EVIDENCE_UNTRUSTED', status: 422 });
+    expect(foreignScopeCase.callOrder).not.toContain('check_duplicate_receipt');
   });
 
   it('recomputes reopened obligation using frozen policy snapshot when active strategy is freeze_snapshot', async () => {
