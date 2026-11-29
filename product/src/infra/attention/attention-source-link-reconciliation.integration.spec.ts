@@ -221,7 +221,7 @@ suite('SourceContinuity -> Attention Reconciliation PG16 Integration', () => {
 
     // Origin obligation observed `origin` receipt, so it sees the inbound deadline plus all 3
     // reconciliation transitions (v1 link, v2 unlink, v3 reject). DeadlineComputed is expected:
-    // this harness has a configured active SLA policy, so initial customer intake computes it.
+    // intake emits the policy-gated deadline observation even when policy is unconfigured.
     const originEvents = await h.db.query<{
       event_kind: string;
       reason_code: string | null;
@@ -241,8 +241,8 @@ suite('SourceContinuity -> Attention Reconciliation PG16 Integration', () => {
       'DeadlineComputed',
       'InboundObserved',
     ]);
-    // `recorded_at` is statement time and `id` is UUID, so persistence order is not
-    // a contract for events emitted in one transaction. Assert each immutable sequence
+    // `recorded_at` is transaction time and `id` is UUID, so persistence order is not
+    // a causal contract for events emitted in one transaction. Assert each immutable sequence
     // marker instead of relying on UUID ordering.
     expect(originEvents.rows.filter((r) => r.event_kind === 'AssociationScopeReconciled')).toEqual([
       { event_kind: 'AssociationScopeReconciled', reason_code: 'SOURCE_LINK_REASSIGNED', source_sequence: 'source_episode_link:v1', actor_id: h.adminCtx.userId },
