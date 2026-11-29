@@ -185,7 +185,8 @@ export function applyComputedDeadline(input: {
   const { obligation, policy, asOfIso } = input;
   if (
     obligation.lifecycleState === 'CLOSED_HUMAN' ||
-    obligation.lifecycleState === 'CLOSED_ARCHIVED'
+    obligation.lifecycleState === 'CLOSED_ARCHIVED' ||
+    obligation.deadlineStatus === 'RECONCILIATION_REQUIRED'
   ) {
     return { obligation, events: [] };
   }

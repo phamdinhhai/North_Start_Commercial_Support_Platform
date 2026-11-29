@@ -21,7 +21,6 @@
 import type { AuthContext } from '../../ports/auth';
 import type { SourceEpisodeLinkInput } from '../../ports/source-episode-link';
 import {
-  isActiveAttentionState,
   reconcileAttentionAssociationScope,
   serializeConversationRef,
   type AttentionObligation,
@@ -44,6 +43,7 @@ export interface SourceEpisodeLinkAppendedInTx {
   readonly leadId: string;
   readonly originLeadId: string;
   readonly previousEffectiveLeadId: string | null;
+  readonly previousAction: SourceEpisodeLinkInput['action'] | null;
   readonly effectiveLeadId: string | null;
   readonly action: SourceEpisodeLinkInput['action'];
   readonly version: number;
@@ -81,14 +81,16 @@ function isNonEmptyPrintable(value: string | null): value is string {
 export function resolveAffectedLeadScopeKeys(input: {
   readonly originLeadId: string;
   readonly previousEffectiveLeadId: string | null;
+  readonly previousAction: SourceEpisodeLinkInput['action'] | null;
   readonly effectiveLeadId: string | null;
   readonly action: SourceEpisodeLinkInput['action'];
 }): readonly string[] {
   const keys = new Set<string>();
-  const priorLeadId = input.previousEffectiveLeadId ?? input.originLeadId;
-  keys.add(`lead:${priorLeadId}`);
-  if (input.previousEffectiveLeadId === null && input.action !== 'link') {
+  if (input.previousAction === 'unlink' || input.previousAction === 'reject') {
     keys.add('unlinked:conversation');
+  } else {
+    const priorLeadId = input.previousEffectiveLeadId ?? input.originLeadId;
+    keys.add(`lead:${priorLeadId}`);
   }
   if (input.effectiveLeadId !== null) {
     keys.add(`lead:${input.effectiveLeadId}`);
@@ -145,14 +147,21 @@ async function loadAffectedObligationsForUpdate(
        FROM attention_obligation o
       WHERE o.workspace_id = $1
         AND (
-          (o.conversation_ref_key = $2 AND o.lead_scope_key = ANY($3::text[]))
-          OR EXISTS (
-            SELECT 1
+          (
+            o.lifecycle_state NOT IN ('CLOSED_HUMAN', 'CLOSED_ARCHIVED')
+            AND o.conversation_ref_key = $2
+            AND o.lead_scope_key = ANY($3::text[])
+          )
+          OR (
+            o.lifecycle_state IN ('CLOSED_HUMAN', 'CLOSED_ARCHIVED')
+            AND EXISTS (
+              SELECT 1
               FROM attention_event ev
              WHERE ev.workspace_id = o.workspace_id
                AND ev.obligation_id = o.id
                AND ev.connection_id = $4::uuid
                AND ev.receipt_id = $5
+            )
           )
         )
       ORDER BY o.id ASC
@@ -204,6 +213,7 @@ export async function reconcileAttentionForSourceLinkInTx(
   const scopeKeys = resolveAffectedLeadScopeKeys({
     originLeadId: event.originLeadId,
     previousEffectiveLeadId: event.previousEffectiveLeadId,
+    previousAction: event.previousAction,
     effectiveLeadId: event.effectiveLeadId,
     action: event.action,
   });
@@ -234,7 +244,6 @@ export async function reconcileAttentionForSourceLinkInTx(
       continue;
     }
 
-    const isActive = isActiveAttentionState(existing.lifecycleState);
     const transition = reconcileAttentionAssociationScope({
       obligation: existing,
       connectionId: event.connectionId,
@@ -243,7 +252,6 @@ export async function reconcileAttentionForSourceLinkInTx(
       actorId: event.ctx.userId,
       action: event.action,
       linkVersion: event.version,
-      isActive,
     });
 
     await persistObligation(tx, existing, transition.obligation);

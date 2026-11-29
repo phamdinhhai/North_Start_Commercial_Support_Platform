@@ -39,7 +39,7 @@ export class PgSourceEpisodeLinkStore implements SourceEpisodeLinkStore {
     await this.linkObserver.onLinkAppendedInTx(tx,{
      ctx,linkId:id,connectionId:v.connectionId,receiptId:v.receiptId,envelopeId:receipt.envelope_id,
      leadId,originLeadId:receipt.lead_id,previousEffectiveLeadId:latest?.effective_lead_id??null,
-     effectiveLeadId:effective,action:v.action,version,
+     previousAction:latest?.action??null,effectiveLeadId:effective,action:v.action,version,
     });
    }
    return project(row);

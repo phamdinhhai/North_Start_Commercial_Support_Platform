@@ -66,7 +66,6 @@ describe('reconcileAttentionAssociationScope (domain)', () => {
       actorId: 'u-admin',
       action: 'link',
       linkVersion: 1,
-      isActive: true,
     });
 
     expect(res.obligation.leadScope).toEqual(ob.leadScope);
@@ -112,7 +111,6 @@ describe('reconcileAttentionAssociationScope (domain)', () => {
       actorId: 'u-admin',
       action: 'unlink',
       linkVersion: 2,
-      isActive: false,
     });
 
     expect(res.obligation.lifecycleState).toBe('CLOSED_HUMAN');
@@ -133,7 +131,6 @@ describe('reconcileAttentionAssociationScope (domain)', () => {
       actorId: 'u-admin',
       action: 'reject',
       linkVersion: 3,
-      isActive: true,
     });
     expect(res.obligation.lifecycleState).toBe('UNKNOWN');
     expect(res.obligation.deadlineStatus).toBe('RECONCILIATION_REQUIRED');
@@ -148,8 +145,7 @@ describe('reconcileAttentionAssociationScope (domain)', () => {
         actorId: 'u-admin',
         action: 'reject',
         linkVersion: 0,
-        isActive: true,
-      }),
+        }),
     ).toThrow('linkVersion');
   });
 });
@@ -165,6 +161,7 @@ describe('attention-source-link-reconciler (infra unit)', () => {
       resolveAffectedLeadScopeKeys({
         originLeadId: LEAD_B,
         previousEffectiveLeadId: null,
+        previousAction: null,
         effectiveLeadId: LEAD_A,
         action: 'link',
       }),
@@ -174,6 +171,7 @@ describe('attention-source-link-reconciler (infra unit)', () => {
       resolveAffectedLeadScopeKeys({
         originLeadId: LEAD_B,
         previousEffectiveLeadId: LEAD_A,
+        previousAction: 'link',
         effectiveLeadId: null,
         action: 'unlink',
       }),
@@ -183,6 +181,7 @@ describe('attention-source-link-reconciler (infra unit)', () => {
       resolveAffectedLeadScopeKeys({
         originLeadId: LEAD_B,
         previousEffectiveLeadId: null,
+        previousAction: null,
         effectiveLeadId: null,
         action: 'reject',
       }),
@@ -203,6 +202,7 @@ describe('attention-source-link-reconciler (infra unit)', () => {
       leadId: LEAD_A,
       originLeadId: LEAD_B,
       previousEffectiveLeadId: null,
+      previousAction: null,
       effectiveLeadId: LEAD_A,
       action: 'link',
       version: 1,

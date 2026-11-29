@@ -289,7 +289,8 @@ export function applyPolicyRevisionToOpenObligation(input: {
   const { obligation, nextPolicy } = input;
   if (
     obligation.lifecycleState === 'CLOSED_HUMAN' ||
-    obligation.lifecycleState === 'CLOSED_ARCHIVED'
+    obligation.lifecycleState === 'CLOSED_ARCHIVED' ||
+    obligation.deadlineStatus === 'RECONCILIATION_REQUIRED'
   ) {
     return { obligation, events: [], recomputeRequired: false };
   }

@@ -238,17 +238,30 @@ export function observeCustomerInbound(input: {
     earliestUnansweredAt: nextEarliest,
     latestTrustedInboundAt: nextLatest,
     latestSourceSequence: evidence.sourceSequence ?? existing.latestSourceSequence,
-    deadlineStatus: chronologyUnknown || isNewCycle ? 'UNKNOWN' : existing.deadlineStatus,
-    dueAt: chronologyUnknown || isNewCycle ? null : existing.dueAt,
-    breachWarningAt: chronologyUnknown || isNewCycle ? null : existing.breachWarningAt,
+    deadlineStatus:
+      existing.deadlineStatus === 'RECONCILIATION_REQUIRED'
+        ? 'RECONCILIATION_REQUIRED'
+        : chronologyUnknown || isNewCycle
+          ? 'UNKNOWN'
+          : existing.deadlineStatus,
+    dueAt:
+      existing.deadlineStatus === 'RECONCILIATION_REQUIRED' || chronologyUnknown || isNewCycle
+        ? null
+        : existing.dueAt,
+    breachWarningAt:
+      existing.deadlineStatus === 'RECONCILIATION_REQUIRED' || chronologyUnknown || isNewCycle
+        ? null
+        : existing.breachWarningAt,
     deadlineUnknownReason:
-      occurredMs === null
-        ? 'OCCURRED_AT_UNKNOWN'
-        : chronologyUnknown
-          ? existing.deadlineUnknownReason ?? 'CHRONOLOGY_UNKNOWN'
-          : isNewCycle
-            ? 'POLICY_UNCONFIGURED'
-            : existing.deadlineUnknownReason,
+      existing.deadlineStatus === 'RECONCILIATION_REQUIRED'
+        ? existing.deadlineUnknownReason
+        : occurredMs === null
+          ? 'OCCURRED_AT_UNKNOWN'
+          : chronologyUnknown
+            ? existing.deadlineUnknownReason ?? 'CHRONOLOGY_UNKNOWN'
+            : isNewCycle
+              ? 'POLICY_UNCONFIGURED'
+              : existing.deadlineUnknownReason,
   };
 
   const event = buildReceiptEvent(
@@ -386,7 +399,11 @@ export function observeHumanResponse(input: {
       'DELAYED_RESPONSE_INBOUND_STILL_OPEN',
       priorCloseMs !== null && responseMs < priorCloseMs,
     );
-    return { obligation: next, events: [event], requiresDeadlineRecompute: true };
+    return {
+      obligation: next,
+      events: [event],
+      requiresDeadlineRecompute: obligation.deadlineStatus !== 'RECONCILIATION_REQUIRED',
+    };
   }
 
   // Rule 4: Equal timestamp tie requires deterministic sequence ordering.

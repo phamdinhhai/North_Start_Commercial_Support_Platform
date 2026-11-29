@@ -14,6 +14,7 @@ import {
   type AttentionLifecycleState,
   type AttentionObligation,
   type AttentionTransitionResult,
+  isActiveAttentionState,
 } from './attention-types';
 
 /** Archive lifecycle action (ATT-POL-04: lifecycle_only; never advances lastHumanCloseAt). */
@@ -94,7 +95,12 @@ export function reopenAttentionObligation(input: {
     reasonCode: 'OPERATOR_REOPEN',
     staleRelativeToWatermark: false,
   };
-  return { obligation: next, events: [event], requiresDeadlineRecompute: nextState !== 'UNKNOWN' };
+  return {
+    obligation: next,
+    events: [event],
+    requiresDeadlineRecompute:
+      nextState !== 'UNKNOWN' && obligation.deadlineStatus !== 'RECONCILIATION_REQUIRED',
+  };
 }
 
 /**
@@ -118,7 +124,6 @@ export function reconcileAttentionAssociationScope(input: {
   readonly actorId: string;
   readonly action: 'link' | 'unlink' | 'reject';
   readonly linkVersion: number;
-  readonly isActive: boolean;
 }): AttentionTransitionResult {
   assertNonEmptyToken(input.connectionId, 'connectionId');
   assertNonEmptyToken(input.receiptId, 'receiptId');
@@ -136,11 +141,14 @@ export function reconcileAttentionAssociationScope(input: {
         ? 'SOURCE_LINK_UNLINKED'
         : 'SOURCE_LINK_REJECTED';
 
-  const next: AttentionObligation = input.isActive
+  const next: AttentionObligation = isActiveAttentionState(obligation.lifecycleState)
     ? {
         ...obligation,
         revision: obligation.revision + 1,
-        lifecycleState: obligation.lifecycleState === 'OPEN_SCHEDULED' ? 'OPEN_UNSCHEDULED' : obligation.lifecycleState,
+        lifecycleState:
+          obligation.lifecycleState === 'OPEN_SCHEDULED' || obligation.lifecycleState === 'BREACHING'
+            ? 'OPEN_UNSCHEDULED'
+            : obligation.lifecycleState,
         deadlineStatus: 'RECONCILIATION_REQUIRED',
         dueAt: null,
         breachWarningAt: null,
