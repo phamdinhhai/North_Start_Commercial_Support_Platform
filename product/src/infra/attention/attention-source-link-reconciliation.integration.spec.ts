@@ -3,6 +3,8 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { AuthContext } from '../../ports/auth';
 import type { SourceLinkAuthorization } from '../../ports/source-episode-link';
 import type { SourceReceipt } from '../../ports/source-observation';
+import { configuredContentDigester } from '../../infra/crypto/configured-content-digester';
+import { installContentDigester } from '../../ports/content-digester-runtime';
 import { SourceContinuityService } from '../../application/source-continuity/source-continuity.service';
 import type { PostgresService } from '../postgres/postgres.service';
 import { PgSourceEpisodeLinkStore } from '../source-continuity/pg-source-episode-link.store';
@@ -59,6 +61,7 @@ suite('SourceContinuity -> Attention Reconciliation PG16 Integration', () => {
   }
 
   beforeAll(async () => {
+    installContentDigester(configuredContentDigester({ NODE_ENV: 'test' }));
     h = await createAttentionWiringHarness(databaseUrl!);
     const intakeObserver = h.makeEnabledObserver();
     sourceStore = new PgSourceIntegrationStore(h.db, intakeObserver);
@@ -216,7 +219,9 @@ suite('SourceContinuity -> Attention Reconciliation PG16 Integration', () => {
     expect(targetObAfter.last_human_close_at).toBeNull();
     expect(targetObAfter.deadline_status).toBe('RECONCILIATION_REQUIRED');
 
-    // Origin obligation observed `origin` receipt, so it sees all 3 transitions (v1 link, v2 unlink, v3 reject)
+    // Origin obligation observed `origin` receipt, so it sees the inbound deadline plus all 3
+    // reconciliation transitions (v1 link, v2 unlink, v3 reject). DeadlineComputed is expected:
+    // this harness has a configured active SLA policy, so initial customer intake computes it.
     const originEvents = await h.db.query<{
       event_kind: string;
       reason_code: string | null;
@@ -229,13 +234,17 @@ suite('SourceContinuity -> Attention Reconciliation PG16 Integration', () => {
         ORDER BY recorded_at ASC, id ASC`,
       [h.wsId, originObBefore.id],
     );
-    expect(originEvents.rows.map((r) => r.event_kind)).toEqual([
+    expect(originEvents.rows.map((r) => r.event_kind).sort()).toEqual([
+      'AssociationScopeReconciled',
+      'AssociationScopeReconciled',
+      'AssociationScopeReconciled',
+      'DeadlineComputed',
       'InboundObserved',
-      'AssociationScopeReconciled',
-      'AssociationScopeReconciled',
-      'AssociationScopeReconciled',
     ]);
-    expect(originEvents.rows.slice(1)).toEqual([
+    // `recorded_at` is statement time and `id` is UUID, so persistence order is not
+    // a contract for events emitted in one transaction. Assert each immutable sequence
+    // marker instead of relying on UUID ordering.
+    expect(originEvents.rows.filter((r) => r.event_kind === 'AssociationScopeReconciled')).toEqual([
       { event_kind: 'AssociationScopeReconciled', reason_code: 'SOURCE_LINK_REASSIGNED', source_sequence: 'source_episode_link:v1', actor_id: h.adminCtx.userId },
       { event_kind: 'AssociationScopeReconciled', reason_code: 'SOURCE_LINK_UNLINKED', source_sequence: 'source_episode_link:v2', actor_id: h.adminCtx.userId },
       { event_kind: 'AssociationScopeReconciled', reason_code: 'SOURCE_LINK_REJECTED', source_sequence: 'source_episode_link:v3', actor_id: h.adminCtx.userId },
