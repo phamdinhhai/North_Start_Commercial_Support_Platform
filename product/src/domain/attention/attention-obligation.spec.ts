@@ -310,14 +310,43 @@ describe('domain/attention/attention-obligation (T4164-01)', () => {
       expect(opened.obligation.deadlineUnknownReason).toBe('OCCURRED_AT_UNKNOWN');
       expect(opened.requiresDeadlineRecompute).toBe(false);
 
-      // Human response with null occurredAt cannot prove ordering.
+      // Explicit human closure with null occurredAt cannot prove ordering.
       expect(() =>
         observeHumanResponse({
           obligation: opened.obligation,
           evidence: makeEvidence({ speaker: 'staff', occurredAt: null }),
           actorId: 'sales-1',
+          requireClosure: true,
         }),
       ).toThrowError(/occurredAt is null/);
+
+      // Passive staff receipt with null occurredAt does not throw/rollback:
+      // records HumanResponseObserved, never closes or fabricates watermark, and surfaces UNKNOWN (I-08/I-12).
+      const passiveNullStaff = observeHumanResponse({
+        obligation: opened.obligation,
+        evidence: makeEvidence({
+          speaker: 'staff',
+          receiptId: 'rcpt-staff-null-ts',
+          occurredAt: null,
+        }),
+        actorId: null,
+        requireClosure: false,
+      });
+      expect(passiveNullStaff.obligation.lifecycleState).toBe('UNKNOWN');
+      expect(passiveNullStaff.obligation.chronologyStatus).toBe('UNKNOWN');
+      expect(passiveNullStaff.obligation.deadlineStatus).toBe('UNKNOWN');
+      expect(passiveNullStaff.obligation.deadlineUnknownReason).toBe('OCCURRED_AT_UNKNOWN');
+      expect(passiveNullStaff.obligation.lastHumanCloseAt).toBeNull();
+      expect(passiveNullStaff.obligation.revision).toBe(opened.obligation.revision + 1);
+      expect(passiveNullStaff.events[0]).toMatchObject({
+        eventKind: 'HumanResponseObserved',
+        occurredAt: null,
+        actorAuthority: 'verified_staff_receipt',
+        actorId: null,
+        reasonCode: 'OCCURRED_AT_UNKNOWN_NON_CLOSING',
+        staleRelativeToWatermark: false,
+      });
+      expect(passiveNullStaff.requiresDeadlineRecompute).toBe(false);
     });
   });
 });

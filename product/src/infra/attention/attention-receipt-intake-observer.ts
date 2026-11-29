@@ -84,24 +84,33 @@ function isAutomatedIngestionActor(ctx: AuthContext): boolean {
   );
 }
 
+function isNonEmptyPrintableToken(value: string | null | undefined): value is string {
+  return typeof value === 'string' && value.trim().length > 0 && !/[\x00-\x1f]/.test(value);
+}
+
 /**
  * Pure pre-query eligibility gate.
  * Skips cleanly (zero Attention reads/writes) for:
  *   - quarantined receipts
  *   - missing envelopeId
- *   - missing native ConversationRef (`native.system` in `pancake`|`meta` and non-empty `native.conversationId`)
+ *   - missing or whitespace-only/control-char native ConversationRef (`native.system` in `pancake`|`meta`,
+ *     valid `native.conversationId`, and valid `native.pageId` when non-null)
  *   - `deletion-labelled` lifecycle
  *   - `sameEvent` cross-route redelivery
+ *   - `object_aligned` redelivery with `eventId === null` (same native message re-observed across routes
+ *     without a distinct event identity, so Attention does not duplicate-observe the same message)
  *   - `unknown` speaker
  */
 export function isReceiptEligibleForAttentionIntake(event: SourceReceiptAppendedInTx): boolean {
   const { observation, receipt, sameEventRedelivery } = event;
   if (sameEventRedelivery) return false;
+  if (receipt.disposition === 'object_aligned' && observation.native.eventId === null) return false;
   if (receipt.quarantineReason !== null) return false;
   if (receipt.envelopeId === null) return false;
   if (
     (observation.native.system !== 'pancake' && observation.native.system !== 'meta') ||
-    !observation.native.conversationId
+    !isNonEmptyPrintableToken(observation.native.conversationId) ||
+    (observation.native.pageId !== null && !isNonEmptyPrintableToken(observation.native.pageId))
   ) {
     return false;
   }

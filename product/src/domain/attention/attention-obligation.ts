@@ -285,10 +285,32 @@ export function observeHumanResponse(input: {
 
   const responseMs = parseStrictIsoInstantMs(evidence.occurredAt);
   if (responseMs === null) {
-    throw new AttentionDomainError(
-      'CHRONOLOGY_UNKNOWN',
-      'Cannot prove human response ordering when receipt occurredAt is null',
+    if (input.requireClosure) {
+      throw new AttentionDomainError(
+        'CHRONOLOGY_UNKNOWN',
+        'Cannot prove human response ordering when receipt occurredAt is null',
+      );
+    }
+    const next: AttentionObligation = {
+      ...obligation,
+      revision: obligation.revision + 1,
+      lifecycleState: 'UNKNOWN',
+      chronologyStatus: 'UNKNOWN',
+      deadlineStatus: 'UNKNOWN',
+      dueAt: null,
+      breachWarningAt: null,
+      deadlineUnknownReason: 'OCCURRED_AT_UNKNOWN',
+    };
+    const event = buildReceiptEvent(
+      'HumanResponseObserved',
+      next,
+      evidence,
+      'verified_staff_receipt',
+      input.actorId,
+      'OCCURRED_AT_UNKNOWN_NON_CLOSING',
+      false,
     );
+    return { obligation: next, events: [event], requiresDeadlineRecompute: false };
   }
 
   const priorCloseMs = parseStrictIsoInstantMs(obligation.lastHumanCloseAt);

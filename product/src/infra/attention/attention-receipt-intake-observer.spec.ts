@@ -127,10 +127,17 @@ describe('Attention receipt-intake observer (unit)', () => {
       makeEvent({ receipt: { quarantineReason: 'UNKNOWN_NATIVE_ID', envelopeId: null } }),
       makeEvent({ receipt: { envelopeId: null } }),
       makeEvent({ observation: { native: { system: 'pancake', pageId: 'page-1', conversationId: null, messageId: 'm', eventId: null, revision: null } } }),
+      makeEvent({ observation: { native: { system: 'pancake', pageId: 'page-1', conversationId: '   ', messageId: 'm', eventId: null, revision: null } } }),
+      makeEvent({ observation: { native: { system: 'pancake', pageId: ' \t ', conversationId: 'conv-1', messageId: 'm', eventId: null, revision: null } } }),
+      makeEvent({ observation: { native: { system: 'pancake', pageId: 'page-1', conversationId: 'conv\n1', messageId: 'm', eventId: null, revision: null } } }),
       makeEvent({ observation: { native: { system: null, pageId: 'page-1', conversationId: 'conv-1', messageId: 'm', eventId: null, revision: null } } }),
       makeEvent({ observation: { lifecycle: 'deletion-labelled' } }),
       makeEvent({ observation: { rawPayload: { utterance: 'x', speaker: 'unknown', original: {} } } }),
       makeEvent({ sameEventRedelivery: true }),
+      makeEvent({
+        receipt: { disposition: 'object_aligned' },
+        observation: { native: { system: 'meta', pageId: 'page-1', conversationId: 'conv-1', messageId: 'm', eventId: null, revision: null } },
+      }),
     ];
 
     for (const ev of ineligible) {
@@ -190,5 +197,22 @@ describe('Attention receipt-intake observer (unit)', () => {
       },
     });
     expect(isReceiptEligibleForAttentionIntake(botEvent)).toBe(true);
+  });
+
+  it('keeps distinct_event receipts eligible even on an existing native message', () => {
+    const distinctEv = makeEvent({
+      receipt: { disposition: 'distinct_event' },
+      observation: {
+        native: {
+          system: 'pancake',
+          pageId: 'page-1',
+          conversationId: 'conv-1',
+          messageId: 'msg-1',
+          eventId: 'ev-2',
+          revision: null,
+        },
+      },
+    });
+    expect(isReceiptEligibleForAttentionIntake(distinctEv)).toBe(true);
   });
 });

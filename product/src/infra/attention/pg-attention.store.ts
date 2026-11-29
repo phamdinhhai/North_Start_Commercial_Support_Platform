@@ -38,17 +38,7 @@ import {
 import type { AttentionSlaPolicySnapshot } from '../../domain/attention/timezone-policy';
 import { applyComputedDeadline } from '../../domain/attention/working-time';
 import type { PostgresService, SqlExecutor } from '../postgres/postgres.service';
-import {
-  buildAttentionCursorScope,
-  decodeAttentionCursor,
-  encodeAttentionCursor,
-  mapDomainError,
-  rowToEvent,
-  rowToObligation,
-  toObligationView,
-  type EventRow,
-  type ObligationRow,
-} from './pg-attention.mappers';
+import { mapDomainError, toObligationView } from './pg-attention.mappers';
 import {
   acquireAttentionScopeLock,
   assertReceiptNotObserved,
@@ -66,30 +56,7 @@ import {
   writeAttentionAudit,
 } from './pg-attention.helpers';
 import { configurePolicyInTx } from './pg-attention-policy.helpers';
-
-const LEAD_ACCESS_SQL = `(
-  $2 IN ('admin', 'manager')
-  OR (
-    o.scope_kind = 'lead'
-    AND (
-      el.owner_user_id = $3
-      OR EXISTS (
-        SELECT 1 FROM pilot_work_item aw
-         WHERE aw.workspace_id = o.workspace_id AND aw.lead_id = el.id AND aw.actor = $3
-           AND aw.status IN ('proposed', 'accepted', 'open', 'awaiting-external')
-      )
-    )
-    AND (
-      o.origin_lead_id IS NULL OR o.origin_lead_id = o.effective_lead_id
-      OR ol.owner_user_id = $3
-      OR EXISTS (
-        SELECT 1 FROM pilot_work_item ow
-         WHERE ow.workspace_id = o.workspace_id AND ow.lead_id = ol.id AND ow.actor = $3
-           AND ow.status IN ('proposed', 'accepted', 'open', 'awaiting-external')
-      )
-    )
-  )
-)`;
+import { listLeadObligationsQuery, listObligationsQuery } from './pg-attention-read.helpers';
 
 export interface ObserveReceiptInTxOptions {
   /** Override `actor_id` recorded on `HumanResponseObserved` events (null for automated ingestion workers). */
@@ -105,68 +72,7 @@ export class PgAttentionStore implements AttentionStore {
     ctx: AuthContext,
     options: AttentionObligationPageOptions = {},
   ): Promise<AttentionObligationPage> {
-    const asOfIso = options.asOfIso ?? new Date().toISOString();
-    const limit = Math.min(Math.max(options.limit ?? 20, 1), 100);
-    const cursorScope = buildAttentionCursorScope(ctx, { ...options, asOfIso });
-    const position = options.cursor ? decodeAttentionCursor(cursorScope, options.cursor) : null;
-
-    const params: unknown[] = [ctx.workspaceId, ctx.role, ctx.userId];
-    const where: string[] = ['o.workspace_id = $1', LEAD_ACCESS_SQL];
-
-    if (options.state === 'BREACHING') {
-      params.push(asOfIso);
-      where.push(
-        `(o.lifecycle_state = 'BREACHING' OR (o.lifecycle_state = 'OPEN_SCHEDULED' AND o.deadline_status = 'COMPUTED' AND o.due_at IS NOT NULL AND o.due_at <= $${params.length}::timestamptz))`,
-      );
-    } else if (options.state === 'OPEN_SCHEDULED') {
-      params.push(asOfIso);
-      where.push(
-        `(o.lifecycle_state = 'OPEN_SCHEDULED' AND NOT (o.deadline_status = 'COMPUTED' AND o.due_at IS NOT NULL AND o.due_at <= $${params.length}::timestamptz))`,
-      );
-    } else if (options.state) {
-      params.push(options.state);
-      where.push(`o.lifecycle_state = $${params.length}`);
-    }
-    if (options.classification === 'real') where.push('o.is_synthetic = false');
-    else if (options.classification === 'synthetic') where.push('o.is_synthetic = true');
-    if (options.conversationId) {
-      params.push(options.conversationId);
-      where.push(`o.conversation_id = $${params.length}`);
-    }
-    if (options.pageId) {
-      params.push(options.pageId);
-      where.push(`o.page_id = $${params.length}`);
-    }
-    if (position) {
-      params.push(position.time, position.id);
-      where.push(`(o.created_at, o.id) > ($${params.length - 1}::timestamptz, $${params.length}::uuid)`);
-    }
-    params.push(limit + 1);
-
-    const res = await this.db.query<ObligationRow>(
-      `SELECT o.*,
-              to_char(o.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS cursor_time
-         FROM attention_obligation o
-         LEFT JOIN lead el ON el.id = o.effective_lead_id AND el.workspace_id = o.workspace_id
-         LEFT JOIN lead ol ON ol.id = o.origin_lead_id AND ol.workspace_id = o.workspace_id
-        WHERE ${where.join(' AND ')}
-        ORDER BY o.created_at ASC, o.id ASC
-        LIMIT $${params.length}`,
-      params,
-    );
-
-    const slice = res.rows.slice(0, limit);
-    const last = slice.at(-1);
-    return {
-      items: slice.map((r) => toObligationView(rowToObligation(r), asOfIso)),
-      nextCursor:
-        res.rows.length > limit && last?.cursor_time
-          ? encodeAttentionCursor(cursorScope, { time: last.cursor_time, id: last.id })
-          : null,
-      asOf: asOfIso,
-      completeness: 'UNKNOWN',
-      verification: 'UNVERIFIED',
-    };
+    return listObligationsQuery(this.db, ctx, options);
   }
 
   async listLeadObligations(
@@ -174,42 +80,7 @@ export class PgAttentionStore implements AttentionStore {
     leadId: string,
     options: { readonly includeHistory?: boolean; readonly asOfIso?: string } = {},
   ) {
-    const asOfIso = options.asOfIso ?? new Date().toISOString();
-    const res = await this.db.query<ObligationRow>(
-      `SELECT o.* FROM attention_obligation o
-         LEFT JOIN lead el ON el.id = o.effective_lead_id AND el.workspace_id = o.workspace_id
-         LEFT JOIN lead ol ON ol.id = o.origin_lead_id AND ol.workspace_id = o.workspace_id
-        WHERE o.workspace_id = $1 AND o.effective_lead_id = $4::uuid AND ${LEAD_ACCESS_SQL}
-        ORDER BY o.created_at DESC, o.id DESC LIMIT 100`,
-      [ctx.workspaceId, ctx.role, ctx.userId, leadId],
-    );
-
-    const items = res.rows.map((r) => toObligationView(rowToObligation(r), asOfIso));
-    if (!options.includeHistory || items.length === 0) {
-      return {
-        items,
-        ...(options.includeHistory ? { events: [] as AttentionDomainEvent[] } : {}),
-        completeness: 'UNKNOWN' as const,
-        verification: 'UNVERIFIED' as const,
-      };
-    }
-
-    const evRes = await this.db.query<EventRow>(
-      `SELECT event_kind, obligation_id::text AS obligation_id, workspace_id, cycle_id::text AS cycle_id,
-              connection_id::text AS connection_id, receipt_id, envelope_id::text AS envelope_id,
-              occurred_at, source_sequence, actor_authority, actor_id, reason_code,
-              stale_relative_to_watermark
-         FROM attention_event
-        WHERE workspace_id = $1 AND obligation_id = ANY($2::uuid[])
-        ORDER BY recorded_at ASC, id ASC LIMIT 100`,
-      [ctx.workspaceId, items.map((i) => i.obligationId)],
-    );
-    return {
-      items,
-      events: evRes.rows.map(rowToEvent),
-      completeness: 'UNKNOWN' as const,
-      verification: 'UNVERIFIED' as const,
-    };
+    return listLeadObligationsQuery(this.db, ctx, leadId, options);
   }
 
   async observeReceipt(
