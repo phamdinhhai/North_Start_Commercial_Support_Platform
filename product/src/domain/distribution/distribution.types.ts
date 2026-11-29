@@ -1,5 +1,4 @@
 import type { LeadId, LeadStatus } from '../lead/lead';
-import type { AuthRole } from '../../ports/auth';
 
 /**
  * R4.16.4 proposal-only Distribution domain types.
@@ -13,6 +12,8 @@ import type { AuthRole } from '../../ports/auth';
  * - ADR-009: request idempotency digests are workspace-scoped keyed HMAC-SHA256.
  * - OPEN: CE-1 — see ADR-001: commercial state machine is not frozen here and is never mutated.
  */
+
+export type DistributionRole = 'admin' | 'manager' | 'sales' | 'viewer';
 
 export interface DistributionFeatureConfig {
   readonly enabled: boolean;
@@ -70,7 +71,7 @@ export type CapacityScope = 'per_policy' | 'per_recipient' | 'workspace_global';
 export type FairnessStrategy = 'round_robin' | 'lowest_load' | 'weighted' | 'manager_order';
 
 /** Non-viewer base roles allowed to hold recipient proposals under ADR-006. */
-export type EligibleRecipientRole = Exclude<AuthRole, 'viewer'>;
+export type EligibleRecipientRole = Exclude<DistributionRole, 'viewer'>;
 
 export interface TimeWindowMinutes {
   /** Inclusive start minute of day in [0, 1439]. */
@@ -118,7 +119,7 @@ export interface DistributionPolicy {
   /** Default positive integer daily capacity limit for each bucket. */
   readonly dailyCapacityLimit: number;
   /** Base roles allowed as recipients; `viewer` is always rejected fail-closed (ADR-006). */
-  readonly eligibleRoles: readonly AuthRole[];
+  readonly eligibleRoles: readonly DistributionRole[];
   readonly criteria: DistributionEligibilityCriteria;
   readonly candidates: readonly DistributionCandidatePolicyEntry[];
 }
@@ -141,7 +142,7 @@ export interface CandidateRuntimeState {
   readonly userId: string;
   readonly membershipActive: boolean;
   readonly membershipWorkspaceId: string | null;
-  readonly baseRole: AuthRole | null;
+  readonly baseRole: DistributionRole | null;
   readonly bucketKey: string;
   readonly reservedCount: number;
   readonly lastAssignedAt: string | null;

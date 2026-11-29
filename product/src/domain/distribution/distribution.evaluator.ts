@@ -1,4 +1,3 @@
-import type { AuthRole } from '../../ports/auth';
 import type {
   CandidateEvaluation,
   CandidateExclusionReason,
@@ -7,6 +6,7 @@ import type {
   DistributionCandidatePolicyEntry,
   DistributionLeadSnapshot,
   DistributionPolicy,
+  DistributionRole,
   FairnessDisclosure,
   TimeWindowMinutes,
 } from './distribution.types';
@@ -26,7 +26,7 @@ import type {
 // only evaluates unassigned Leads in non-terminal pre-acceptance states.
 const ELIGIBLE_LEAD_STATUSES: ReadonlySet<DistributionLeadSnapshot['status']> = new Set(['New', 'Unknown']);
 
-const ALLOWED_RECIPIENT_ROLES: ReadonlySet<AuthRole> = new Set(['admin', 'manager', 'sales']);
+const ALLOWED_RECIPIENT_ROLES: ReadonlySet<DistributionRole> = new Set(['admin', 'manager', 'sales']);
 
 export function isLeadStatusEligibleForProposal(status: DistributionLeadSnapshot['status']): boolean {
   return ELIGIBLE_LEAD_STATUSES.has(status);

@@ -96,6 +96,7 @@ function makeHarness(proposal: DistributionProposal, policies: readonly Distribu
     getPolicyRevision: vi.fn(async () => null),
     withTransaction: vi.fn(async (fn) => fn(tx)),
     findProposalById: vi.fn(async () => proposal),
+    listProposals: vi.fn(async () => [proposal]),
     listAuditForWorkspace: vi.fn(async () => []),
   };
 

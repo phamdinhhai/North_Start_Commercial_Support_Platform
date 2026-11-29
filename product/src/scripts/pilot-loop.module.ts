@@ -58,6 +58,17 @@ import { requireOwner } from '../application/pilot/work-mutation-policy';
 import { LinkedSourceEvidenceQuery } from '../application/source-continuity/linked-source-evidence';
 import { PgLinkedSourceEvidenceReader } from '../infra/source-continuity/pg-linked-source-evidence.reader';
 import type { SourceLinkAuthorization } from '../ports/source-episode-link';
+import { DistributionReadController } from '../api/distribution-read.controller';
+import { DistributionReadError, DistributionReadService } from '../application/distribution/distribution-read.service';
+import { PersistentDistributionProposalService } from '../application/distribution/persistent-distribution.service';
+import { PgDistributionStore } from '../infra/distribution/pg-distribution.store';
+import { resolveDistributionFeatureConfig } from '../infra/distribution/distribution-feature-config';
+import {
+  DISTRIBUTION_FEATURE_CONFIG,
+  DISTRIBUTION_STORE,
+  type DistributionPersistenceStore,
+} from '../ports/distribution';
+import type { DistributionFeatureConfig } from '../domain/distribution/distribution.types';
 
 /**
  * P0 pilot loop module (PH3 T3-03/T3-04 wiring + education B2C candidate flow).
@@ -68,7 +79,7 @@ import type { SourceLinkAuthorization } from '../ports/source-episode-link';
  */
 @Module({
   imports: [PostgresModule],
-  controllers: [PilotLoopController, PilotClosureController, FeedbackTelemetryController, LearningController, LeadExportController, DataLifecycleController, ContactAttemptController, AssertionDeliveryController, ManagerExceptionsController],
+  controllers: [PilotLoopController, PilotClosureController, FeedbackTelemetryController, LearningController, LeadExportController, DataLifecycleController, ContactAttemptController, AssertionDeliveryController, ManagerExceptionsController, DistributionReadController],
   providers: [
     {provide:SourceContinuityService,inject:[PostgresService,PilotLoopService,LEAD_ACCESS_POLICY,SOURCE_SYNTHETIC_MODE],
       useFactory:(db:PostgresService,loop:PilotLoopService,policy:LeadAccessPolicy,enabled:boolean)=>{
@@ -150,12 +161,56 @@ import type { SourceLinkAuthorization } from '../ports/source-episode-link';
       inject: [PILOT_STORE, ManualAdapter, SYNTHETIC_PILOT_MODE],
       useFactory: (store: PilotLoopStore, adapter: ManualAdapter, syntheticOnly: boolean) => new PilotLoopService(store, adapter, syntheticOnly),
     },
+    { provide: DISTRIBUTION_FEATURE_CONFIG, useFactory: (): DistributionFeatureConfig => resolveDistributionFeatureConfig() },
+    {
+      provide: DISTRIBUTION_STORE,
+      inject: [PostgresService],
+      useFactory: (db: PostgresService): DistributionPersistenceStore => {
+        if (resolvePilotStoreMode() === 'postgres') return new PgDistributionStore(db);
+        const unavailable = async (): Promise<never> => {
+          throw new DistributionReadError('DURABLE_STORAGE_REQUIRED', 503);
+        };
+        return {
+          withTransaction: unavailable,
+          recordPolicyRevision: unavailable,
+          listActivePolicies: unavailable,
+          getPolicyRevision: unavailable,
+          findProposalById: unavailable,
+          listProposals: unavailable,
+          listAuditForWorkspace: unavailable,
+        };
+      },
+    },
+    {
+      provide: PersistentDistributionProposalService,
+      inject: [DISTRIBUTION_FEATURE_CONFIG, MEMBERSHIP_STORE, DISTRIBUTION_STORE],
+      useFactory: (
+        config: DistributionFeatureConfig,
+        membershipReader: MembershipStore,
+        store: DistributionPersistenceStore,
+      ) => new PersistentDistributionProposalService({
+        config,
+        membershipReader,
+        store,
+        contentDigester: contentDigester(),
+      }),
+    },
+    {
+      provide: DistributionReadService,
+      inject: [DISTRIBUTION_STORE, DISTRIBUTION_FEATURE_CONFIG, LEAD_ACCESS_POLICY, PILOT_STORE],
+      useFactory: (
+        store: DistributionPersistenceStore,
+        config: DistributionFeatureConfig,
+        leadAccessPolicy: LeadAccessPolicy,
+        pilotStore: PilotLoopStore,
+      ) => new DistributionReadService({ store, config, leadAccessPolicy, pilotStore }),
+    },
     { provide: PilotClosureService, inject: [PILOT_STORE, LEAD_ACCESS_POLICY, PILOT_ASSIGNEE_DIRECTORY],
       useFactory: (store: PilotLoopStore, policy: LeadAccessPolicy, directory: PilotAssigneeDirectory) =>
         new PilotClosureService(store, policy, contentDigester(), directory) },
   ],
   // Shared with the integration controller so enrollment issuance uses the same resolver
   // (whatever AuthContextResolver this module binds, e.g. a future OIDC resolver).
-  exports: [AUTH_CONTEXT_RESOLVER, SYNTHETIC_PILOT_MODE, SOURCE_SYNTHETIC_MODE, SourceIntegrationService, SourceContinuityService, LinkedSourceEvidenceQuery],
+  exports: [AUTH_CONTEXT_RESOLVER, SYNTHETIC_PILOT_MODE, SOURCE_SYNTHETIC_MODE, DISTRIBUTION_FEATURE_CONFIG, DISTRIBUTION_STORE, PersistentDistributionProposalService, DistributionReadService, SourceIntegrationService, SourceContinuityService, LinkedSourceEvidenceQuery],
 })
 export class PilotLoopModule {}

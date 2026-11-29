@@ -8,6 +8,7 @@ import type {
   DistributionAuditWrite,
   DistributionCapacityState,
   DistributionPersistenceStore,
+  DistributionProposalListQuery,
   DistributionProposalRecord,
   DistributionTransaction,
   ReserveCapacityResult,
@@ -347,6 +348,43 @@ export class PgDistributionStore implements DistributionPersistenceStore {
       [workspaceId, proposalId],
     );
     return res.rows.length > 0 ? mapProposalRow(res.rows[0]) : null;
+  }
+
+  async listProposals(
+    workspaceId: string,
+    input: DistributionProposalListQuery,
+  ): Promise<readonly DistributionProposal[]> {
+    const bounded = Math.max(1, Math.min(input.limit, 101));
+    const conditions = ['workspace_id = $1'];
+    const params: unknown[] = [workspaceId];
+    const pushParam = (value: unknown): string => {
+      params.push(value);
+      return `$${params.length}`;
+    };
+
+    if (input.leadId) {
+      conditions.push(`lead_id = ${pushParam(input.leadId)}::uuid`);
+    }
+    if (input.status) {
+      conditions.push(`status = ${pushParam(input.status)}`);
+    }
+    if (input.proposedRecipientUserId) {
+      conditions.push(`proposed_recipient_user_id = ${pushParam(input.proposedRecipientUserId)}`);
+    }
+    if (input.after) {
+      conditions.push(`proposal_id > ${pushParam(input.after)}::uuid`);
+    }
+    const limitParam = pushParam(bounded);
+
+    const res = await this.db.query<ProposalRow>(
+      `SELECT ${PROPOSAL_SELECT_COLUMNS}
+         FROM distribution_proposal
+        WHERE ${conditions.join(' AND ')}
+        ORDER BY proposal_id ASC
+        LIMIT ${limitParam}`,
+      params,
+    );
+    return res.rows.map(mapProposalRow);
   }
 
   async listAuditForWorkspace(workspaceId: string, limit = 100): Promise<readonly DistributionAuditEntry[]> {

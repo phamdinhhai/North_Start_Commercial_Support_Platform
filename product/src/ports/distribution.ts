@@ -156,16 +156,32 @@ export interface DistributionTransaction {
   ): Promise<readonly DistributionProposal[]>;
 }
 
+export interface DistributionProposalListQuery {
+  readonly limit: number;
+  readonly after?: string;
+  readonly leadId?: LeadId;
+  readonly status?: DistributionProposal['status'];
+  readonly proposedRecipientUserId?: string;
+}
+
 export interface DistributionPersistenceStore extends DistributionPolicyStore {
   withTransaction<T>(fn: (tx: DistributionTransaction) => Promise<T>): Promise<T>;
 
   findProposalById(workspaceId: string, proposalId: string): Promise<DistributionProposal | null>;
+
+  listProposals(
+    workspaceId: string,
+    input: DistributionProposalListQuery,
+  ): Promise<readonly DistributionProposal[]>;
 
   listAuditForWorkspace(
     workspaceId: string,
     limit?: number,
   ): Promise<readonly DistributionAuditEntry[]>;
 }
+
+export const DISTRIBUTION_STORE = Symbol('DISTRIBUTION_STORE');
+export const DISTRIBUTION_FEATURE_CONFIG = Symbol('DISTRIBUTION_FEATURE_CONFIG');
 
 export interface ProposalStaleDetectionResult {
   readonly proposalId: string;

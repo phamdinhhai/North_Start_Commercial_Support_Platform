@@ -321,4 +321,50 @@ suite('R4.16.4 Distribution PG16 — expiration, stale detection, and DB immutab
     const migrator = new Migrator(h.db, loadMigrations());
     await expect(migrator.down(1)).rejects.toThrow(/cannot roll back nonempty distribution history/i);
   });
+
+  it('lists proposals with cursor pagination, status/lead/recipient filters, and workspace isolation', async () => {
+    const memberships = new LiveMembershipStub();
+    memberships.grant('mgr-1', h.ws, 'manager');
+    memberships.grant('sales-list-a', h.ws, 'sales');
+    memberships.grant('sales-list-b', h.ws, 'sales');
+
+    const prod = `prod-list-${randomUUID().slice(0, 6)}`;
+    const policy = makePolicy(h.ws, {
+      policyId: `pol-list-${randomUUID().slice(0, 6)}`,
+      dailyCapacityLimit: 10,
+      criteria: { productIds: [prod], branchIds: ['hcm-q1'] },
+      candidates: [{ userId: 'sales-list-a' }, { userId: 'sales-list-b' }],
+    });
+    const service = new PersistentDistributionProposalService({
+      config: { enabled: true },
+      membershipReader: memberships,
+      store: h.store,
+      contentDigester: createHmacContentDigester(makeKeyring(h.ws)),
+    });
+    await service.recordPolicyRevision({ workspaceId: h.ws, actorUserId: 'mgr-1', policy });
+
+    const lead1 = makeLead(h.ws, { productId: prod });
+    const lead2 = makeLead(h.ws, { productId: prod });
+    const p1 = await service.propose({ workspaceId: h.ws, idempotencyKey: `l1-${randomUUID()}`, actorUserId: 'mgr-1', lead: lead1, evaluatedAt: baseEvalTime });
+    const p2 = await service.propose({ workspaceId: h.ws, idempotencyKey: `l2-${randomUUID()}`, actorUserId: 'mgr-1', lead: lead2, evaluatedAt: baseEvalTime });
+    if (p1.kind !== 'proposed' || p2.kind !== 'proposed') throw new Error('expected proposed');
+
+    const byLead = await h.store.listProposals(h.ws, { limit: 10, leadId: lead1.leadId });
+    expect(byLead.map((p) => p.proposalId)).toEqual([p1.proposal.proposalId]);
+
+    const byRecipient = await h.store.listProposals(h.ws, {
+      limit: 10,
+      proposedRecipientUserId: p1.proposal.proposedRecipientUserId,
+    });
+    expect(byRecipient.some((p) => p.proposalId === p1.proposal.proposalId)).toBe(true);
+    expect(byRecipient.every((p) => p.proposedRecipientUserId === p1.proposal.proposedRecipientUserId)).toBe(true);
+
+    const firstPage = await h.store.listProposals(h.ws, { limit: 1, status: 'proposed' });
+    expect(firstPage).toHaveLength(1);
+    const secondPage = await h.store.listProposals(h.ws, { limit: 10, status: 'proposed', after: firstPage[0].proposalId });
+    expect(secondPage.every((p) => p.proposalId > firstPage[0].proposalId)).toBe(true);
+
+    const otherWs = await h.store.listProposals('ws-foreign-nonexistent', { limit: 10 });
+    expect(otherWs).toEqual([]);
+  });
 });
