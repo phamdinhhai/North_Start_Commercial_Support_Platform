@@ -61,6 +61,7 @@ import type { SourceLinkAuthorization } from '../ports/source-episode-link';
 import { DistributionReadController } from '../api/distribution-read.controller';
 import { DistributionReadError, DistributionReadService } from '../application/distribution/distribution-read.service';
 import { PersistentDistributionProposalService } from '../application/distribution/persistent-distribution.service';
+import { DistributionProposalCommandService } from '../application/distribution/distribution-proposal.command';
 import { PgDistributionStore } from '../infra/distribution/pg-distribution.store';
 import { resolveDistributionFeatureConfig } from '../infra/distribution/distribution-feature-config';
 import {
@@ -205,12 +206,21 @@ import type { DistributionFeatureConfig } from '../domain/distribution/distribut
         pilotStore: PilotLoopStore,
       ) => new DistributionReadService({ store, config, leadAccessPolicy, pilotStore }),
     },
+    {
+      provide: DistributionProposalCommandService,
+      inject: [PersistentDistributionProposalService, PILOT_STORE, DISTRIBUTION_FEATURE_CONFIG],
+      useFactory: (
+        proposals: PersistentDistributionProposalService,
+        pilotStore: PilotLoopStore,
+        config: DistributionFeatureConfig,
+      ) => new DistributionProposalCommandService({ proposals, pilotStore, config }),
+    },
     { provide: PilotClosureService, inject: [PILOT_STORE, LEAD_ACCESS_POLICY, PILOT_ASSIGNEE_DIRECTORY],
       useFactory: (store: PilotLoopStore, policy: LeadAccessPolicy, directory: PilotAssigneeDirectory) =>
         new PilotClosureService(store, policy, contentDigester(), directory) },
   ],
   // Shared with the integration controller so enrollment issuance uses the same resolver
   // (whatever AuthContextResolver this module binds, e.g. a future OIDC resolver).
-  exports: [AUTH_CONTEXT_RESOLVER, SYNTHETIC_PILOT_MODE, SOURCE_SYNTHETIC_MODE, DISTRIBUTION_FEATURE_CONFIG, DISTRIBUTION_STORE, PersistentDistributionProposalService, DistributionReadService, SourceIntegrationService, SourceContinuityService, LinkedSourceEvidenceQuery],
+  exports: [AUTH_CONTEXT_RESOLVER, SYNTHETIC_PILOT_MODE, SOURCE_SYNTHETIC_MODE, DISTRIBUTION_FEATURE_CONFIG, DISTRIBUTION_STORE, PersistentDistributionProposalService, DistributionProposalCommandService, DistributionReadService, SourceIntegrationService, SourceContinuityService, LinkedSourceEvidenceQuery],
 })
 export class PilotLoopModule {}
