@@ -115,7 +115,9 @@ integration('R4.16.4 Attention receipt-intake wiring PG16 (W-01..W-07, W-09, W-1
       'SELECT event_kind FROM attention_event WHERE workspace_id = $1 AND obligation_id = $2::uuid ORDER BY recorded_at, id',
       [h.wsId, obligations.rows[0].id],
     );
-    expect(eventsBeforeReplay.rows.map((e) => e.event_kind)).toEqual(['InboundObserved', 'DeadlineComputed']);
+    // `recorded_at` is statement time and `id` is UUID; same-transaction event order is not
+    // a causal contract. Verify the persisted event set without inferring UUID chronology.
+    expect(eventsBeforeReplay.rows.map((e) => e.event_kind).sort()).toEqual(['DeadlineComputed', 'InboundObserved']);
 
     // Duplicate intake replay is idempotent and creates no extra obligation/events.
     const dup = await store.intake(h.adminCtx, conn.id, obs);
