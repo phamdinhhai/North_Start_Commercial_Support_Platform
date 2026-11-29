@@ -148,13 +148,12 @@ async function loadAffectedObligationsForUpdate(
       WHERE o.workspace_id = $1
         AND (
           (
-            o.lifecycle_state NOT IN ('CLOSED_HUMAN', 'CLOSED_ARCHIVED')
-            AND o.conversation_ref_key = $2
-            AND o.lead_scope_key = ANY($3::text[])
-          )
-          OR (
-            o.lifecycle_state IN ('CLOSED_HUMAN', 'CLOSED_ARCHIVED')
-            AND EXISTS (
+            (
+              o.lifecycle_state NOT IN ('CLOSED_HUMAN', 'CLOSED_ARCHIVED')
+              AND o.conversation_ref_key = $2
+              AND o.lead_scope_key = ANY($3::text[])
+            )
+            OR EXISTS (
               SELECT 1
               FROM attention_event ev
              WHERE ev.workspace_id = o.workspace_id
