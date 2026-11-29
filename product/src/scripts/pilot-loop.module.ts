@@ -65,6 +65,7 @@ import { PgTimezoneValidator } from '../infra/attention/pg-timezone-validator';
 import { ATTENTION_STORE, CONVERSATION_ATTENTION_SERVICE, TIMEZONE_CATALOG_PROBE } from '../ports/conversation-attention';
 import { attentionFeatureMode } from '../infra/attention/attention-feature-mode';
 import { createAttentionReceiptIntakeObserver } from '../infra/attention/attention-receipt-intake-observer';
+import { createAttentionSourceLinkReconciler } from '../infra/attention/attention-source-link-reconciler';
 
 /**
  * P0 pilot loop module (PH3 T3-03/T3-04 wiring + education B2C candidate flow).
@@ -94,7 +95,10 @@ import { createAttentionReceiptIntakeObserver } from '../infra/attention/attenti
           }
           const state=await loop.get(id as LeadId);requirePilotLeadAccess(ctx,state,policy);requireOwner(state!,ctx.userId,'associate source evidence');
         };
-        return new SourceContinuityService(new PgSourceEpisodeLinkStore(db),mutate,read,contentDigester(),enabled);
+        const linkObserver = resolvePilotStoreMode() === 'postgres'
+          ? createAttentionSourceLinkReconciler({ enabled: attentionFeatureMode() })
+          : undefined;
+        return new SourceContinuityService(new PgSourceEpisodeLinkStore(db, linkObserver),mutate,read,contentDigester(),enabled);
       }},
     {provide:LinkedSourceEvidenceQuery,inject:[SourceContinuityService,PostgresService],
       useFactory:(continuity:SourceContinuityService,db:PostgresService)=>new LinkedSourceEvidenceQuery(continuity,new PgLinkedSourceEvidenceReader(db))},

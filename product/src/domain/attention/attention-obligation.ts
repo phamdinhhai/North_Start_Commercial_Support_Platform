@@ -25,6 +25,7 @@ export * from './attention-types';
 export {
   archiveAttentionObligation,
   reopenAttentionObligation,
+  reconcileAttentionAssociationScope,
   evaluateEffectiveLifecycleState,
 } from './attention-actions';
 

@@ -97,6 +97,79 @@ export function reopenAttentionObligation(input: {
   return { obligation: next, events: [event], requiresDeadlineRecompute: nextState !== 'UNKNOWN' };
 }
 
+/**
+ * Reconcile an existing attention obligation when a SourceContinuity link/unlink/reject
+ * changes the receipt's commercial association scope.
+ *
+ * Guardrails:
+ *   - I-01 / I-07: Never mutates obligation identity or leadScope fields (scope is immutable).
+ *   - I-05: Append-only `AssociationScopeReconciled` event + immutable next projection.
+ *   - Never copies or alters `lastHumanCloseAt` watermark.
+ *   - Active obligations are flagged `deadlineStatus = 'RECONCILIATION_REQUIRED'` (with
+ *     `dueAt` / `breachWarningAt` cleared so stale SLA timers never fire on drifted scope).
+ *   - Closed obligations (`CLOSED_HUMAN`, `CLOSED_ARCHIVED`) preserve their closed state,
+ *     watermark, and `deadlineStatus` while still recording `AssociationScopeReconciled`.
+ */
+export function reconcileAttentionAssociationScope(input: {
+  readonly obligation: AttentionObligation;
+  readonly connectionId: string;
+  readonly receiptId: string;
+  readonly envelopeId: string;
+  readonly actorId: string;
+  readonly action: 'link' | 'unlink' | 'reject';
+  readonly linkVersion: number;
+  readonly isActive: boolean;
+}): AttentionTransitionResult {
+  assertNonEmptyToken(input.connectionId, 'connectionId');
+  assertNonEmptyToken(input.receiptId, 'receiptId');
+  assertNonEmptyToken(input.envelopeId, 'envelopeId');
+  assertNonEmptyToken(input.actorId, 'actorId');
+  if (!Number.isSafeInteger(input.linkVersion) || input.linkVersion < 1) {
+    throw new AttentionDomainError('INPUT_INVALID', 'linkVersion must be a positive integer');
+  }
+
+  const { obligation } = input;
+  const reasonCode =
+    input.action === 'link'
+      ? 'SOURCE_LINK_REASSIGNED'
+      : input.action === 'unlink'
+        ? 'SOURCE_LINK_UNLINKED'
+        : 'SOURCE_LINK_REJECTED';
+
+  const next: AttentionObligation = input.isActive
+    ? {
+        ...obligation,
+        revision: obligation.revision + 1,
+        lifecycleState: obligation.lifecycleState === 'OPEN_SCHEDULED' ? 'OPEN_UNSCHEDULED' : obligation.lifecycleState,
+        deadlineStatus: 'RECONCILIATION_REQUIRED',
+        dueAt: null,
+        breachWarningAt: null,
+        deadlineUnknownReason: null,
+      }
+    : {
+        ...obligation,
+        revision: obligation.revision + 1,
+      };
+
+  const event: AttentionDomainEvent = {
+    eventKind: 'AssociationScopeReconciled',
+    obligationId: obligation.obligationId,
+    workspaceId: obligation.workspaceId,
+    cycleId: obligation.cycleId,
+    connectionId: input.connectionId,
+    receiptId: input.receiptId,
+    envelopeId: input.envelopeId,
+    occurredAt: null,
+    sourceSequence: `source_episode_link:v${input.linkVersion}`,
+    actorAuthority: 'authorized_operator',
+    actorId: input.actorId,
+    reasonCode,
+    staleRelativeToWatermark: false,
+  };
+
+  return { obligation: next, events: [event], requiresDeadlineRecompute: false };
+}
+
 /** Deterministic evaluation of BREACHING status against `asOf`. */
 export function evaluateEffectiveLifecycleState(
   obligation: AttentionObligation,

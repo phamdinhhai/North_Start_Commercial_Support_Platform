@@ -4,12 +4,13 @@ import type {ContentDigest,ContentDigester} from '../../ports/content-digester';
 import type {SourceEpisodeLink,SourceEpisodeLinkInput,SourceEpisodeLinkStore,SourceLinkAuthorization} from '../../ports/source-episode-link';
 import {SourceIntegrationError} from '../../ports/source-observation';
 import {PostgresService} from '../postgres/postgres.service';
+import type {SourceEpisodeLinkObserver} from '../attention/attention-source-link-reconciler';
 type Row={id:string;lead_id:string;origin_lead_id:string;effective_lead_id:string|null;connection_id:string;receipt_id:string;envelope_id:string;version:number;action:SourceEpisodeLinkInput['action'];reason:string;actor_id:string;recorded_at:Date|string;command_digest:ContentDigest};
 const project=(r:Row):SourceEpisodeLink=>({id:r.id,leadId:r.lead_id,originLeadId:r.origin_lead_id,effectiveLeadId:r.effective_lead_id,connectionId:r.connection_id,receiptId:r.receipt_id,evidenceEnvelopeId:r.envelope_id,version:r.version,action:r.action,reason:r.reason,actorId:r.actor_id,recordedAt:new Date(r.recorded_at).toISOString(),linkage:r.action==='link'?'human_confirmed':r.action==='reject'?'rejected':'unknown',verification:'UNVERIFIED'});
 const fail=(code:string,status=409):never=>{throw new SourceIntegrationError(code,status);};
 /** ADR-005/006/009: technical context association, immutable source, human-only authority. */
 export class PgSourceEpisodeLinkStore implements SourceEpisodeLinkStore {
- constructor(private readonly db:PostgresService){}
+ constructor(private readonly db:PostgresService,private readonly linkObserver?:SourceEpisodeLinkObserver){}
  async command(ctx:AuthContext,leadId:string,v:SourceEpisodeLinkInput,content:string,digester:ContentDigester,authorize:SourceLinkAuthorization){
   return this.db.withTransaction(async tx=>{
    // Lock receipt even for version zero; commands on different connections stay independent.
@@ -34,6 +35,13 @@ export class PgSourceEpisodeLinkStore implements SourceEpisodeLinkStore {
     VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14::jsonb) RETURNING *`,[id,ctx.workspaceId,v.connectionId,v.receiptId,leadId,receipt.lead_id,effective,receipt.envelope_id,version,v.action,v.reason,ctx.userId,v.idempotencyKey,JSON.stringify(digester.digest(ctx.workspaceId,'command',content))])).rows[0];
    // Rationale may contain PII: persist in protected history, never duplicate in telemetry/audit.
    await tx.query(`INSERT INTO audit_record(entity_type,entity_id,workspace_id,actor,event_type,new_value) VALUES('source-episode-link',$1,$2,$3,'source.episode-link.appended',$4::jsonb)`,[id,ctx.workspaceId,ctx.userId,JSON.stringify({leadId,originLeadId:receipt.lead_id,effectiveLeadId:effective,version,action:v.action,envelopeId:receipt.envelope_id,verification:'UNVERIFIED'})]);
+   if(this.linkObserver){
+    await this.linkObserver.onLinkAppendedInTx(tx,{
+     ctx,linkId:id,connectionId:v.connectionId,receiptId:v.receiptId,envelopeId:receipt.envelope_id,
+     leadId,originLeadId:receipt.lead_id,previousEffectiveLeadId:latest?.effective_lead_id??null,
+     effectiveLeadId:effective,action:v.action,version,
+    });
+   }
    return project(row);
   });
  }

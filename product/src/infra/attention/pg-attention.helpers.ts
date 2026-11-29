@@ -210,7 +210,7 @@ export async function acquireAttentionScopeLock(
   ]);
 }
 
-/** Reject a second observation of the same verified source receipt. */
+/** Reject a second observation of the same verified source receipt (ignores non-observation reconciliation events). */
 export async function assertReceiptNotObserved(
   tx: SqlExecutor,
   workspaceId: string,
@@ -220,6 +220,7 @@ export async function assertReceiptNotObserved(
   const res = await tx.query(
     `SELECT 1 FROM attention_event
       WHERE workspace_id = $1 AND connection_id = $2::uuid AND receipt_id = $3
+        AND event_kind IN ('InboundObserved', 'HumanResponseObserved', 'BotResponseObserved')
       LIMIT 1`,
     [workspaceId, connectionId, receiptId],
   );
