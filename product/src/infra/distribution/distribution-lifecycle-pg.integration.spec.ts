@@ -159,6 +159,86 @@ suite('R4.16.4 Distribution PG16 — expiration, stale detection, and DB immutab
     expect(capAfter.rows).toEqual([{ reserved_count: 0 }]);
   });
 
+  it('gives expiry precedence over stale detection when a proposed proposal is past expiresAt', async () => {
+    const memberships = new LiveMembershipStub();
+    memberships.grant('mgr-1', h.ws, 'manager');
+    memberships.grant('sales-exp-prec', h.ws, 'sales');
+
+    const product = `prod-exp-prec-${randomUUID().slice(0, 6)}`;
+    const policyV1 = makePolicy(h.ws, {
+      policyId: `pol-exp-prec-${randomUUID().slice(0, 6)}`,
+      revision: 1,
+      dailyCapacityLimit: 1,
+      criteria: { productIds: [product], branchIds: ['hcm-q1'] },
+      candidates: [{ userId: 'sales-exp-prec' }],
+    });
+    const service = new PersistentDistributionProposalService({
+      config: { enabled: true, proposalTtlSeconds: 600 },
+      membershipReader: memberships,
+      store: h.store,
+      contentDigester: createHmacContentDigester(makeKeyring(h.ws)),
+    });
+    await service.recordPolicyRevision({ workspaceId: h.ws, actorUserId: 'mgr-1', policy: policyV1 });
+
+    const lead = makeLead(h.ws, { productId: product });
+    const created = await service.propose({
+      workspaceId: h.ws,
+      idempotencyKey: `exp-prec-${randomUUID()}`,
+      actorUserId: 'mgr-1',
+      lead,
+      evaluatedAt: baseEvalTime,
+    });
+    if (created.kind !== 'proposed') throw new Error('expected proposed');
+
+    // Trigger stale conditions simultaneously (revoked recipient, superseded policy, lead owner/status changed)
+    // AND advance checkedAt past expiresAt (baseEvalTime + 10 min).
+    memberships.revoke('sales-exp-prec', h.ws);
+    await service.recordPolicyRevision({
+      workspaceId: h.ws,
+      actorUserId: 'mgr-1',
+      policy: { ...policyV1, revision: 2, active: false },
+    });
+
+    const atOrAfterExpiry = new Date(baseEvalTime.getTime() + 10 * 60 * 1000);
+    const check = await service.detectAndMarkStaleProposal({
+      workspaceId: h.ws,
+      actorUserId: 'mgr-1',
+      proposalId: created.proposal.proposalId,
+      currentLead: { ...lead, existingOwnerUserId: 'other-owner', status: 'Accepted' },
+      checkedAt: atOrAfterExpiry,
+    });
+    expect(check.kind).toBe('checked');
+    if (check.kind !== 'checked') throw new Error('expected checked');
+    expect(check.result.stale).toBe(false);
+    expect(check.result.reasons).toEqual([]);
+    expect(check.result.proposal.status).toBe('expired');
+    expect(check.result.proposal.statusReason).toBe('PROPOSAL_TTL_EXPIRED');
+    expect(check.result.proposal.resolvedAt).toBe(atOrAfterExpiry.toISOString());
+
+    const persisted = await h.store.findProposalById(h.ws, created.proposal.proposalId);
+    expect(persisted?.status).toBe('expired');
+    expect(persisted?.statusReason).toBe('PROPOSAL_TTL_EXPIRED');
+
+    const capAfter = await h.db.query<{ reserved_count: number }>(
+      'SELECT reserved_count FROM distribution_capacity_bucket WHERE workspace_id = $1 AND bucket_key = $2',
+      [h.ws, created.proposal.bucketKey],
+    );
+    expect(capAfter.rows).toEqual([{ reserved_count: 0 }]);
+
+    const audits = await h.db.query<{ event_type: string; details: Record<string, unknown> }>(
+      `SELECT event_type, details FROM distribution_audit
+        WHERE workspace_id = $1 AND proposal_id = $2
+        ORDER BY recorded_at ASC, id ASC`,
+      [h.ws, created.proposal.proposalId],
+    );
+    const eventTypes = audits.rows.map((r) => r.event_type);
+    expect(eventTypes).toContain('PROPOSAL_EXPIRED');
+    expect(eventTypes).toContain('CAPACITY_RELEASED');
+    expect(eventTypes).not.toContain('PROPOSAL_MARKED_STALE');
+    const releaseAudit = audits.rows.find((r) => r.event_type === 'CAPACITY_RELEASED');
+    expect(releaseAudit?.details?.reason).toBe('PROPOSAL_TTL_EXPIRED');
+  });
+
   it('enforces DB-level I-05 append-only/immutability guards, ADR-006 viewer/revoked refusals, and non-empty rollback guard', async () => {
     const memberships = new LiveMembershipStub();
     memberships.grant('mgr-1', h.ws, 'manager');

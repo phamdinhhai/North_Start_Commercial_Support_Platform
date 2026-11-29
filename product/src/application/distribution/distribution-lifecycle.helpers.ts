@@ -158,6 +158,43 @@ export async function runProposalStaleDetection(
       };
     }
 
+    const expiresMs = active.expiresAt ? Date.parse(active.expiresAt) : Number.POSITIVE_INFINITY;
+    if (expiresMs <= command.checkedAt.getTime()) {
+      const expired = await tx.transitionProposalStatus({
+        workspaceId: command.workspaceId,
+        proposalId: active.proposalId,
+        nextStatus: 'expired',
+        reason: 'PROPOSAL_TTL_EXPIRED',
+        resolvedAt: command.checkedAt,
+      });
+      if (expired) {
+        await tx.releaseCapacity({
+          workspaceId: command.workspaceId,
+          bucketKey: active.bucketKey,
+          actorUserId: command.actorUserId,
+          proposalId: active.proposalId,
+          leadId: active.leadId,
+          reason: 'PROPOSAL_TTL_EXPIRED',
+        });
+        await tx.appendAudit({
+          workspaceId: command.workspaceId,
+          proposalId: active.proposalId,
+          leadId: active.leadId,
+          policyId: active.policyId,
+          policyRevision: active.policyRevision,
+          eventType: 'PROPOSAL_EXPIRED',
+          actorUserId: command.actorUserId,
+          details: { expiresAt: active.expiresAt, checkedAt: command.checkedAt.toISOString() },
+        });
+      }
+      return {
+        proposalId: active.proposalId,
+        stale: false,
+        reasons: [] as readonly DistributionStaleReason[],
+        proposal: expired ?? active,
+      };
+    }
+
     const activePolicies = await tx.listActivePolicies(command.workspaceId);
     const currentPolicy = activePolicies.find(
       (p) => p.policyId === active.policyId && p.revision === active.policyRevision && p.active,
