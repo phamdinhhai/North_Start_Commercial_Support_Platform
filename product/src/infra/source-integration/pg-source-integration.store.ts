@@ -8,6 +8,7 @@ import { SourceIntegrationError, type SourceConnection, type SourceEvidence, typ
 import { encodeEvidenceCursor, evidencePageRequest } from './evidence-cursor';
 import { PostgresService, type SqlExecutor } from '../postgres/postgres.service';
 import { toEnvelope, type EnvelopeDbRow } from '../postgres/repositories/pilot-persistence.types';
+import type { SourceReceiptIntakeObserver } from '../attention/attention-receipt-intake-observer';
 
 type ConnectionRow = {id:string;workspace_id:string;provider:SourceConnection['provider'];route:SourceConnection['route'];page_id:string;status:SourceConnection['status']};
 type ReceiptRow = {id:string;connection_id:string;receipt_id:string;lead_id:string|null;envelope_id:string|null;disposition:Exclude<SourceReceipt['disposition'],'receipt_duplicate'>;quarantine_reason:SourceReceipt['quarantineReason'];observation:Omit<SourceObservation,'rawPayload'>;receipt_digest:ContentDigest;event_id:string|null;revision:string|null};
@@ -20,7 +21,10 @@ async function audit(tx:SqlExecutor,ctx:AuthContext,id:string,event:string,value
 }
 /** One existing PostgreSQL transaction boundary for accepted raw evidence, lead seed and receipts. */
 export class PgSourceIntegrationStore implements SourceIntegrationStore {
-  constructor(private readonly db:PostgresService) {}
+  constructor(
+    private readonly db:PostgresService,
+    private readonly receiptObserver?: SourceReceiptIntakeObserver,
+  ) {}
   async getConnection(workspaceId:string,id:string):Promise<SourceConnection|null> {
     if(!uuid(id))return null;
     const row=(await this.db.query<ConnectionRow>('SELECT * FROM source_connection WHERE workspace_id=$1 AND id=$2::uuid',[workspaceId,id])).rows[0];
@@ -68,6 +72,7 @@ export class PgSourceIntegrationStore implements SourceIntegrationStore {
       const known=!!(n.system && n.pageId && n.messageId);
       let leadId:string|null=null,envelopeId:string|null=null;
       let disposition:ReceiptRow['disposition']='unknown';
+      let sameEventRedelivery=false;
       if(known) {
         const args=[ctx.workspaceId,n.system,n.pageId,n.messageId];
         if(n.eventId!==null) {
@@ -86,6 +91,7 @@ export class PgSourceIntegrationStore implements SourceIntegrationStore {
         const sameEvent=n.eventId===null?undefined:(await tx.query<ReceiptRow>(`SELECT * FROM source_receipt WHERE workspace_id=$1 AND native_system=$2 AND page_id=$3 AND message_id=$4
           AND event_id=$5 AND revision IS NOT DISTINCT FROM $6 ORDER BY created_at,id LIMIT 1`,[...args,n.eventId,n.revision])).rows[0];
         if(sameEvent) {
+          sameEventRedelivery=true;
           const existing=(await tx.query<EnvelopeDbRow>('SELECT * FROM commercial_envelope WHERE id=$1',[sameEvent.envelope_id])).rows[0];
           const a=toEnvelope(existing).rawPayload as Record<string,unknown>;
           // Original route-specific fabricated payloads may differ. Compare normalized source content + label/time.
@@ -112,7 +118,17 @@ export class PgSourceIntegrationStore implements SourceIntegrationStore {
       const result=await tx.query<ReceiptRow>(`INSERT INTO source_receipt(id,workspace_id,connection_id,receipt_id,native_system,page_id,conversation_id,message_id,event_id,revision,lead_id,envelope_id,observation,receipt_digest,disposition,quarantine_reason)
         VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13::jsonb,$14::jsonb,$15,$16) RETURNING *`,[id,ctx.workspaceId,c.id,o.receiptId,n.system,n.pageId,n.conversationId,n.messageId,n.eventId,n.revision,leadId,envelopeId,JSON.stringify(metadata),JSON.stringify(contentDigester().digest(ctx.workspaceId,'receipt',serialized)),disposition,known?null:'UNKNOWN_NATIVE_ID']);
       await audit(tx,ctx,id,'source.receipt.appended',{leadId,envelopeId,disposition,verification:'UNVERIFIED'});
-      return receipt(result.rows[0]);
+      const appended=receipt(result.rows[0]);
+      if(this.receiptObserver) {
+        await this.receiptObserver.onReceiptAppendedInTx(tx,{
+          ctx,
+          connectionId:c.id,
+          observation:o,
+          receipt:appended,
+          sameEventRedelivery,
+        });
+      }
+      return appended;
     });
   }
   async evidence(workspaceId:string,leadId:string,actorId:string):Promise<readonly SourceEvidence[]> {

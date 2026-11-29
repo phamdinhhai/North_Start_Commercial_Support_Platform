@@ -64,6 +64,7 @@ import { PgAttentionStore } from '../infra/attention/pg-attention.store';
 import { PgTimezoneValidator } from '../infra/attention/pg-timezone-validator';
 import { ATTENTION_STORE, CONVERSATION_ATTENTION_SERVICE, TIMEZONE_CATALOG_PROBE } from '../ports/conversation-attention';
 import { attentionFeatureMode } from '../infra/attention/attention-feature-mode';
+import { createAttentionReceiptIntakeObserver } from '../infra/attention/attention-receipt-intake-observer';
 
 /**
  * P0 pilot loop module (PH3 T3-03/T3-04 wiring + education B2C candidate flow).
@@ -98,10 +99,17 @@ import { attentionFeatureMode } from '../infra/attention/attention-feature-mode'
     {provide:LinkedSourceEvidenceQuery,inject:[SourceContinuityService,PostgresService],
       useFactory:(continuity:SourceContinuityService,db:PostgresService)=>new LinkedSourceEvidenceQuery(continuity,new PgLinkedSourceEvidenceReader(db))},
     { provide: SOURCE_SYNTHETIC_MODE, useFactory: () => syntheticSourceMode() },
-    { provide: SourceIntegrationService, inject: [PostgresService, PilotLoopService, LEAD_ACCESS_POLICY, SOURCE_SYNTHETIC_MODE],
-      useFactory: (db: PostgresService, loop: PilotLoopService, policy: LeadAccessPolicy, enabled: boolean) => {
+    { provide: SourceIntegrationService, inject: [PostgresService, PilotLoopService, LEAD_ACCESS_POLICY, SOURCE_SYNTHETIC_MODE, ATTENTION_STORE],
+      useFactory: (db: PostgresService, loop: PilotLoopService, policy: LeadAccessPolicy, enabled: boolean, attentionStore: PgAttentionStore) => {
         const unavailable = async (): Promise<never> => { throw new SourceIntegrationError('DURABLE_STORAGE_REQUIRED', 503); };
-        const store: SourceIntegrationStore = resolvePilotStoreMode() === 'postgres' ? new PgSourceIntegrationStore(db) : {
+        const receiptObserver = resolvePilotStoreMode() === 'postgres'
+          ? createAttentionReceiptIntakeObserver({
+              enabled: attentionFeatureMode(),
+              attentionStore,
+              digester: () => contentDigester(),
+            })
+          : undefined;
+        const store: SourceIntegrationStore = resolvePilotStoreMode() === 'postgres' ? new PgSourceIntegrationStore(db, receiptObserver) : {
           createConnection: unavailable, revokeConnection: unavailable, listConnections: unavailable, intake: unavailable, evidence: unavailable,
         };
         return new SourceIntegrationService(store, async (ctx, id) => {
@@ -169,6 +177,6 @@ import { attentionFeatureMode } from '../infra/attention/attention-feature-mode'
   ],
   // Shared with the integration controller so enrollment issuance uses the same resolver
   // (whatever AuthContextResolver this module binds, e.g. a future OIDC resolver).
-  exports: [AUTH_CONTEXT_RESOLVER, SYNTHETIC_PILOT_MODE, SOURCE_SYNTHETIC_MODE, SourceIntegrationService, SourceContinuityService, LinkedSourceEvidenceQuery],
+  exports: [AUTH_CONTEXT_RESOLVER, SYNTHETIC_PILOT_MODE, SOURCE_SYNTHETIC_MODE, ATTENTION_STORE, SourceIntegrationService, SourceContinuityService, LinkedSourceEvidenceQuery],
 })
 export class PilotLoopModule {}

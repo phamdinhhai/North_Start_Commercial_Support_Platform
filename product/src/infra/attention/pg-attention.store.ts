@@ -37,7 +37,7 @@ import {
 } from '../../domain/attention/attention-obligation';
 import type { AttentionSlaPolicySnapshot } from '../../domain/attention/timezone-policy';
 import { applyComputedDeadline } from '../../domain/attention/working-time';
-import type { PostgresService } from '../postgres/postgres.service';
+import type { PostgresService, SqlExecutor } from '../postgres/postgres.service';
 import {
   buildAttentionCursorScope,
   decodeAttentionCursor,
@@ -90,6 +90,13 @@ const LEAD_ACCESS_SQL = `(
     )
   )
 )`;
+
+export interface ObserveReceiptInTxOptions {
+  /** Override `actor_id` recorded on `HumanResponseObserved` events (null for automated ingestion workers). */
+  readonly staffEventActorId?: string | null;
+  /** Skip cleanly (returning `null` without writing) when no existing obligation matches a staff/bot receipt. */
+  readonly skipWhenNoObligationForNonCustomer?: boolean;
+}
 
 export class PgAttentionStore implements AttentionStore {
   constructor(private readonly db: PostgresService) {}
@@ -212,103 +219,128 @@ export class PgAttentionStore implements AttentionStore {
     digester: ContentDigester,
   ): Promise<AttentionCommandResult> {
     return this.db.withTransaction(async (tx) => {
-      const { evidence, capturedAt, conversationRefKey } = await lockScopeAndResolveVerifiedReceipt(
-        tx, ctx.workspaceId, {
-          connectionId: input.connectionId,
-          receiptId: input.receiptId,
-          envelopeId: input.envelopeId,
-          requireActiveConnection: true,
-        },
-      );
-      await lockLeadsForShare(tx, ctx.workspaceId, [
-        evidence.leadScope.effectiveLeadId,
-        evidence.leadScope.originLeadId,
-      ]);
-
-      const replay = await lookupIdempotentCommand<AttentionCommandResult>(
-        tx, ctx, input.idempotencyKey, 'observe_receipt', commandPayload, digester,
-      );
-      if (replay) return { ...replay, idempotentReplay: true };
-      await assertReceiptNotObserved(tx, ctx.workspaceId, input.connectionId, input.receiptId);
-
-      const existing = await loadLatestScopeObligationForUpdate(
-        tx, ctx.workspaceId, conversationRefKey, evidence.leadScope.key,
-      );
-      const activePolicy = await loadActivePolicyTx(tx, ctx.workspaceId);
-      const nowIso = new Date().toISOString();
-
-      let nextObligation: AttentionObligation;
-      const emittedEvents: AttentionDomainEvent[] = [];
-      try {
-        if (evidence.speaker === 'customer') {
-          const t = observeCustomerInbound({
-            existing,
-            obligationId: existing?.obligationId ?? randomUUID(),
-            cycleId: randomUUID(),
-            evidence,
-          });
-          nextObligation = t.obligation;
-          emittedEvents.push(...t.events);
-          if (t.requiresDeadlineRecompute) {
-            const policy = await resolveRecomputePolicyTx(
-              tx, ctx.workspaceId, nextObligation, activePolicy,
-              existing !== null && nextObligation.cycleId === existing.cycleId,
-            );
-            const d = applyComputedDeadline({ obligation: nextObligation, policy, asOfIso: nowIso });
-            nextObligation = { ...d.obligation, revision: t.obligation.revision };
-            emittedEvents.push(...d.events);
-          }
-        } else if (evidence.speaker === 'staff') {
-          if (!existing) throw new ConversationAttentionError('SCOPE_NOT_FOUND', 404, 'No obligation for staff receipt');
-          const t = observeHumanResponse({ obligation: existing, evidence, actorId: ctx.userId, requireClosure: false });
-          nextObligation = t.obligation;
-          emittedEvents.push(...t.events);
-          if (t.requiresDeadlineRecompute) {
-            const policy = await resolveRecomputePolicyTx(
-              tx, ctx.workspaceId, nextObligation, activePolicy, nextObligation.cycleId === existing.cycleId,
-            );
-            const d = applyComputedDeadline({ obligation: nextObligation, policy, asOfIso: nowIso });
-            nextObligation = { ...d.obligation, revision: t.obligation.revision };
-            emittedEvents.push(...d.events);
-          }
-        } else if (evidence.speaker === 'bot') {
-          if (!existing) throw new ConversationAttentionError('SCOPE_NOT_FOUND', 404, 'No obligation for bot receipt');
-          const t = observeBotResponse({ obligation: existing, evidence });
-          nextObligation = t.obligation;
-          emittedEvents.push(...t.events);
-        } else {
-          throw new ConversationAttentionError('EVIDENCE_UNTRUSTED', 422, 'Unsupported speaker on receipt');
-        }
-      } catch (err) {
-        mapDomainError(err);
+      const result = await this.observeReceiptInTx(tx, ctx, input, commandPayload, digester);
+      if (!result) {
+        throw new ConversationAttentionError('SCOPE_NOT_FOUND', 404, 'No obligation for receipt');
       }
-
-      await persistObligation(tx, existing, nextObligation);
-      await insertAttentionEvents(tx, emittedEvents, capturedAt);
-
-      const result: AttentionCommandResult = {
-        obligation: toObligationView(nextObligation, nowIso),
-        events: emittedEvents,
-        idempotentReplay: false,
-      };
-      const digest = await recordAttentionCommand(
-        tx, ctx,
-        { commandId: input.idempotencyKey, obligationId: nextObligation.obligationId, operation: 'observe_receipt', commandPayload, resultSnapshot: result },
-        digester,
-      );
-      await writeAttentionAudit(
-        tx, ctx, 'attention-obligation', nextObligation.obligationId, 'attention.receipt.observed',
-        {
-          obligationId: nextObligation.obligationId, cycleId: nextObligation.cycleId,
-          revision: nextObligation.revision, lifecycleState: nextObligation.lifecycleState,
-          deadlineStatus: nextObligation.deadlineStatus, policyRevision: nextObligation.policyRevision,
-          receiptId: evidence.receiptId, envelopeId: evidence.envelopeId,
-          digestKid: digest.kid, isSynthetic: nextObligation.isSynthetic,
-        },
-        existing ? { revision: existing.revision, lifecycleState: existing.lifecycleState } : null,
-      );
       return result;
     });
+  }
+
+  /**
+   * Shared transactional receipt observation path used by standalone `observeReceipt`
+   * and the optional same-transaction receipt-intake observer hook.
+   */
+  async observeReceiptInTx(
+    tx: SqlExecutor,
+    ctx: AuthContext,
+    input: ObserveAttentionReceiptInput,
+    commandPayload: string,
+    digester: ContentDigester,
+    options: ObserveReceiptInTxOptions = {},
+  ): Promise<AttentionCommandResult | null> {
+    const { evidence, capturedAt, conversationRefKey } = await lockScopeAndResolveVerifiedReceipt(
+      tx, ctx.workspaceId, {
+        connectionId: input.connectionId,
+        receiptId: input.receiptId,
+        envelopeId: input.envelopeId,
+        requireActiveConnection: true,
+      },
+    );
+    await lockLeadsForShare(tx, ctx.workspaceId, [
+      evidence.leadScope.effectiveLeadId,
+      evidence.leadScope.originLeadId,
+    ]);
+
+    const replay = await lookupIdempotentCommand<AttentionCommandResult>(
+      tx, ctx, input.idempotencyKey, 'observe_receipt', commandPayload, digester,
+    );
+    if (replay) return { ...replay, idempotentReplay: true };
+    await assertReceiptNotObserved(tx, ctx.workspaceId, input.connectionId, input.receiptId);
+
+    const existing = await loadLatestScopeObligationForUpdate(
+      tx, ctx.workspaceId, conversationRefKey, evidence.leadScope.key,
+    );
+    if (!existing && options.skipWhenNoObligationForNonCustomer && (evidence.speaker === 'staff' || evidence.speaker === 'bot')) {
+      return null;
+    }
+
+    const activePolicy = await loadActivePolicyTx(tx, ctx.workspaceId);
+    const nowIso = new Date().toISOString();
+    const staffActorId =
+      options.staffEventActorId !== undefined ? options.staffEventActorId : ctx.userId;
+
+    let nextObligation: AttentionObligation;
+    const emittedEvents: AttentionDomainEvent[] = [];
+    try {
+      if (evidence.speaker === 'customer') {
+        const t = observeCustomerInbound({
+          existing,
+          obligationId: existing?.obligationId ?? randomUUID(),
+          cycleId: randomUUID(),
+          evidence,
+        });
+        nextObligation = t.obligation;
+        emittedEvents.push(...t.events);
+        if (t.requiresDeadlineRecompute) {
+          const policy = await resolveRecomputePolicyTx(
+            tx, ctx.workspaceId, nextObligation, activePolicy,
+            existing !== null && nextObligation.cycleId === existing.cycleId,
+          );
+          const d = applyComputedDeadline({ obligation: nextObligation, policy, asOfIso: nowIso });
+          nextObligation = { ...d.obligation, revision: t.obligation.revision };
+          emittedEvents.push(...d.events);
+        }
+      } else if (evidence.speaker === 'staff') {
+        if (!existing) throw new ConversationAttentionError('SCOPE_NOT_FOUND', 404, 'No obligation for staff receipt');
+        const t = observeHumanResponse({ obligation: existing, evidence, actorId: staffActorId, requireClosure: false });
+        nextObligation = t.obligation;
+        emittedEvents.push(...t.events);
+        if (t.requiresDeadlineRecompute) {
+          const policy = await resolveRecomputePolicyTx(
+            tx, ctx.workspaceId, nextObligation, activePolicy, nextObligation.cycleId === existing.cycleId,
+          );
+          const d = applyComputedDeadline({ obligation: nextObligation, policy, asOfIso: nowIso });
+          nextObligation = { ...d.obligation, revision: t.obligation.revision };
+          emittedEvents.push(...d.events);
+        }
+      } else if (evidence.speaker === 'bot') {
+        if (!existing) throw new ConversationAttentionError('SCOPE_NOT_FOUND', 404, 'No obligation for bot receipt');
+        const t = observeBotResponse({ obligation: existing, evidence });
+        nextObligation = t.obligation;
+        emittedEvents.push(...t.events);
+      } else {
+        throw new ConversationAttentionError('EVIDENCE_UNTRUSTED', 422, 'Unsupported speaker on receipt');
+      }
+    } catch (err) {
+      mapDomainError(err);
+    }
+
+    await persistObligation(tx, existing, nextObligation);
+    await insertAttentionEvents(tx, emittedEvents, capturedAt);
+
+    const result: AttentionCommandResult = {
+      obligation: toObligationView(nextObligation, nowIso),
+      events: emittedEvents,
+      idempotentReplay: false,
+    };
+    const digest = await recordAttentionCommand(
+      tx, ctx,
+      { commandId: input.idempotencyKey, obligationId: nextObligation.obligationId, operation: 'observe_receipt', commandPayload, resultSnapshot: result },
+      digester,
+    );
+    await writeAttentionAudit(
+      tx, ctx, 'attention-obligation', nextObligation.obligationId, 'attention.receipt.observed',
+      {
+        obligationId: nextObligation.obligationId, cycleId: nextObligation.cycleId,
+        revision: nextObligation.revision, lifecycleState: nextObligation.lifecycleState,
+        deadlineStatus: nextObligation.deadlineStatus, policyRevision: nextObligation.policyRevision,
+        receiptId: evidence.receiptId, envelopeId: evidence.envelopeId,
+        digestKid: digest.kid, isSynthetic: nextObligation.isSynthetic,
+      },
+      existing ? { revision: existing.revision, lifecycleState: existing.lifecycleState } : null,
+    );
+    return result;
   }
 
   async closeWithHumanReply(

@@ -7,10 +7,12 @@ import type {ContentDigest} from '../../ports/content-digester';
 import {contentDigester} from '../../ports/content-digester-runtime';
 import {PostgresService,type SqlExecutor} from '../postgres/postgres.service';
 import {PgSourceIntegrationStore} from '../source-integration/pg-source-integration.store';
+import type {SourceReceiptIntakeObserver} from '../attention/attention-receipt-intake-observer';
 /** Raw admission is validated again at persistence; only fabricated observations can be stored. */
 export class PgFabricatedDeliveryStore implements FabricatedDeliveryStore {
  constructor(private readonly db:PostgresService,private readonly credentials:ProviderCredentialStore,
-  private readonly admit:(value:unknown,workspaceId:string,connection:SourceConnection)=>SourceObservation){}
+  private readonly admit:(value:unknown,workspaceId:string,connection:SourceConnection)=>SourceObservation,
+  private readonly receiptObserver?:SourceReceiptIntakeObserver){}
  async accept(principal:ProviderServicePrincipal,delivery:FabricatedDelivery){
   await this.credentials.resolve(principal);
   if(!delivery||typeof delivery.deliveryId!=='string'||! /^[\x21-\x7e]{1,256}$/.test(delivery.deliveryId)||!Array.isArray(delivery.observations)||delivery.observations.length>100)throw new SourceIntegrationError('DELIVERY_SCHEMA_INVALID',400);
@@ -28,7 +30,7 @@ export class PgFabricatedDeliveryStore implements FabricatedDeliveryStore {
    if(old&&contentDigester().matches(w,'receipt',canonical,old.delivery_digest)!==true)throw new SourceIntegrationError('DELIVERY_COLLISION',409);
    let accepted=old?.accepted_count??0;
    if(!old){
-    const sameTx=new PgSourceIntegrationStore({withTransaction:<T>(fn:(executor:SqlExecutor)=>Promise<T>)=>fn(tx)} as PostgresService);
+    const sameTx=new PgSourceIntegrationStore({withTransaction:<T>(fn:(executor:SqlExecutor)=>Promise<T>)=>fn(tx)} as PostgresService,this.receiptObserver);
     for(const value of delivery.observations){
      const o=this.admit(value,w,{id:cid,workspaceId:w,provider:row.provider,route:row.route,pageId:row.page_id,status:row.status,health:'SYNTHETIC_ONLY'});
      const receipt=await sameTx.intake({workspaceId:w,userId:'fabricated-service:'+cid,role:'viewer',isDemo:false},cid,o,{claimResponsibility:false});

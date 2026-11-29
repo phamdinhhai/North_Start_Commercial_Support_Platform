@@ -5,6 +5,7 @@ import {SourceIntegrationError,type SourceReceipt} from '../../ports/source-obse
 import type {SyncCheckpointStore,SyncLease,SyncPage,SyncPageResult,SyncStream,SyncFailure,SyncObservationAdmission,SyncCommitAuthorization} from '../../ports/durable-sync';
 import type {ContentDigest} from '../../ports/content-digester';
 import {PgSourceIntegrationStore} from '../source-integration/pg-source-integration.store';
+import type {SourceReceiptIntakeObserver} from '../attention/attention-receipt-intake-observer';
 import {PostgresService,type SqlExecutor} from '../postgres/postgres.service';
 type Row={id:string;workspace_id:string;connection_id:string;provider:'pancake'|'meta-page';account_id:string;capability:'synthetic-messages';mode:'offline-synthetic';status:SyncStream['status'];cursor:string|null;completed:boolean;cursor_version:number;schema_version:1;last_attempted_at:Date|string|null;last_committed_at:Date|string|null;retry_count:number;next_retry_at:Date|string|null;failure_code:SyncFailure|null;gap_status:SyncStream['gapStatus'];lease_owner:string|null;lease_token:string|null;lease_until:Date|string|null;page_count:number};
 const iso=(v:Date|string|null)=>v===null?null:new Date(v).toISOString();
@@ -12,7 +13,7 @@ const map=(r:Row):SyncStream=>({id:r.id,workspaceId:r.workspace_id,connectionId:
 const fail=(code:string,status=409):never=>{throw new SourceIntegrationError(code,status);};
 const cursor=(v:unknown)=>v===null||typeof v==='string'&&v.length>0&&v.length<=4096&&!/[\x00-\x1f\x7f]/.test(v);
 export class PgSyncCheckpointStore implements SyncCheckpointStore {
- constructor(private readonly db:PostgresService,private readonly admit:SyncObservationAdmission,private readonly authorize:SyncCommitAuthorization){}
+ constructor(private readonly db:PostgresService,private readonly admit:SyncObservationAdmission,private readonly authorize:SyncCommitAuthorization,private readonly receiptObserver?:SourceReceiptIntakeObserver){}
  async createStream(workspaceId:string,connectionId:string){
   return this.db.withTransaction(async tx=>{
    const r=await tx.query<Row>(`INSERT INTO sync_stream(id,workspace_id,connection_id,provider,account_id,capability,mode,status)
@@ -57,7 +58,7 @@ export class PgSyncCheckpointStore implements SyncCheckpointStore {
     const visited=await tx.query('SELECT 1 FROM sync_page_commit WHERE workspace_id=$1 AND stream_id=$2::uuid AND (from_cursor=$3 OR next_cursor=$3) LIMIT 1',[w,id,page.nextCursor]);
     if(visited.rows.length)return fail('SYNC_CURSOR_LOOP');
    }
-   const sameTx=new PgSourceIntegrationStore({withTransaction:<T>(fn:(executor:SqlExecutor)=>Promise<T>)=>fn(tx)} as PostgresService);
+   const sameTx=new PgSourceIntegrationStore({withTransaction:<T>(fn:(executor:SqlExecutor)=>Promise<T>)=>fn(tx)} as PostgresService,this.receiptObserver);
    let accepted=0,duplicates=0;const receipts:SourceReceipt[]=[];
    for(const value of page.observations){
     const o=this.admit(value,w,{id:c.id,workspaceId:w,provider:c.provider,route:c.route,pageId:c.page_id,status:c.status,health:'SYNTHETIC_ONLY'});

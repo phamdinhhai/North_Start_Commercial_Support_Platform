@@ -46,14 +46,21 @@ import { SourceIntegrationError } from './ports/source-observation';
 import { HybridObservationController } from './api/hybrid-observation.controller';
 import { HYBRID_FIXTURE_READER } from './ports/hybrid-fixture-reader';
 import { ConfiguredHybridFixtureReader } from './adapters/hybrid-sdk/fixture-reader';
+import { ATTENTION_STORE } from './ports/conversation-attention';
+import { PgAttentionStore } from './infra/attention/pg-attention.store';
+import { attentionFeatureMode } from './infra/attention/attention-feature-mode';
+import { createAttentionReceiptIntakeObserver } from './infra/attention/attention-receipt-intake-observer';
+import { contentDigester } from './ports/content-digester-runtime';
 
 /** Composition root for the manual pilot loop and health delivery. */
 @Module({
   imports: [HealthModule, PilotLoopModule, OidcAuthModule],
   controllers: [OperatorClientController, IntegrationController, HybridObservationController, ConnectorHealthController, MembershipController, BrowserSessionController, SourceIntegrationController, SourceContinuityController, OperatorSyncHealthController],
   providers: [
-    {provide:OperatorSyncHealthQuery,inject:[PostgresService,SOURCE_SYNTHETIC_MODE],useFactory:(db:PostgresService,enabled:boolean)=>
-      new OperatorSyncHealthQuery(new PgOperatorSyncHealthReader(db),new PgSyncCheckpointStore(db,admitSyncObservation,async()=>{throw new SourceIntegrationError('WORKER_NOT_CONFIGURED',403);}),enabled)},
+    {provide:OperatorSyncHealthQuery,inject:[PostgresService,SOURCE_SYNTHETIC_MODE,ATTENTION_STORE],useFactory:(db:PostgresService,enabled:boolean,attentionStore:PgAttentionStore)=>{
+      const receiptObserver=createAttentionReceiptIntakeObserver({enabled:attentionFeatureMode(),attentionStore,digester:()=>contentDigester()});
+      return new OperatorSyncHealthQuery(new PgOperatorSyncHealthReader(db),new PgSyncCheckpointStore(db,admitSyncObservation,async()=>{throw new SourceIntegrationError('WORKER_NOT_CONFIGURED',403);},receiptObserver),enabled);
+    }},
     { provide: SOURCE_FIXTURE_DECODER, useValue: {
       decode: (provider, input) => provider === 'pancake' ? decodePancakeSynthetic(input) : decodeMetaSynthetic(input),
       example: provider => structuredClone(provider === 'pancake' ? PANCAKE_SYNTHETIC_FIXTURE : META_SYNTHETIC_FIXTURE),
