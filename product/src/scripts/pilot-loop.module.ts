@@ -95,9 +95,7 @@ import { createAttentionSourceLinkReconciler } from '../infra/attention/attentio
           }
           const state=await loop.get(id as LeadId);requirePilotLeadAccess(ctx,state,policy);requireOwner(state!,ctx.userId,'associate source evidence');
         };
-        const linkObserver = resolvePilotStoreMode() === 'postgres'
-          ? createAttentionSourceLinkReconciler({ enabled: attentionFeatureMode() })
-          : undefined;
+        const linkObserver = createAttentionSourceLinkReconciler({ enabled: attentionFeatureMode() });
         return new SourceContinuityService(new PgSourceEpisodeLinkStore(db, linkObserver),mutate,read,contentDigester(),enabled);
       }},
     {provide:LinkedSourceEvidenceQuery,inject:[SourceContinuityService,PostgresService],
