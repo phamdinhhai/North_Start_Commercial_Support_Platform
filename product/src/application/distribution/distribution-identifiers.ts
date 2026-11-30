@@ -1,0 +1,86 @@
+import type {
+  DistributionLeadSnapshot,
+  DistributionPolicy,
+} from '../../domain/distribution/distribution.types';
+
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export function isNonEmptyBoundedIdentifier(value: unknown, maxLen = 256): value is string {
+  return typeof value === 'string' && value.trim().length > 0 && value.length <= maxLen && !/[\x00-\x1f]/.test(value);
+}
+
+export function isValidUuidIdentifier(value: unknown, maxLen = 256): value is string {
+  return isNonEmptyBoundedIdentifier(value, maxLen) && UUID_PATTERN.test(value.trim());
+}
+
+export function isValidOptionalOwnerUserId(value: unknown, maxLen = 256): boolean {
+  return value === undefined || value === null || isNonEmptyBoundedIdentifier(value, maxLen);
+}
+
+export function hasValidPolicyCandidateIds(
+  candidates: readonly { readonly userId: unknown }[] | null | undefined,
+  maxLen = 256,
+): boolean {
+  return Array.isArray(candidates) && candidates.every((c) => c != null && isNonEmptyBoundedIdentifier(c.userId, maxLen));
+}
+
+export function normalizeIdentifier(value: string): string {
+  const trimmed = value.trim();
+  return UUID_PATTERN.test(trimmed) ? trimmed.toLowerCase() : trimmed;
+}
+
+export function normalizeOptionalIdentifier(value: string | null | undefined): string | null {
+  if (value === undefined || value === null) return null;
+  const normalized = normalizeIdentifier(value);
+  return normalized.length > 0 ? normalized : null;
+}
+
+export function normalizeLeadSnapshot(lead: DistributionLeadSnapshot): DistributionLeadSnapshot {
+  return {
+    ...lead,
+    leadId: normalizeIdentifier(lead.leadId) as DistributionLeadSnapshot['leadId'],
+    ...(lead.existingOwnerUserId !== undefined
+      ? { existingOwnerUserId: normalizeOptionalIdentifier(lead.existingOwnerUserId) }
+      : {}),
+  };
+}
+
+export function normalizePolicyCandidateIds(policy: DistributionPolicy): DistributionPolicy {
+  return {
+    ...policy,
+    candidates: policy.candidates.map((c) => ({ ...c, userId: normalizeIdentifier(c.userId) })),
+  };
+}
+
+export function normalizeLeadIdForComparison(leadId: string): string {
+  return normalizeIdentifier(leadId);
+}
+
+/**
+ * Deterministic canonical comparator for lock ordering across capacity buckets.
+ * Uses raw UTF-16 code-unit comparison (`<` / `>`) — independent of runtime locale and
+ * identical to `Array.prototype.sort()` default string ordering.
+ */
+export function compareBucketKeys(left: string, right: string): number {
+  if (left < right) return -1;
+  if (left > right) return 1;
+  return 0;
+}
+
+export function isValidOptionalLeadVersion(value: unknown): boolean {
+  return value === undefined || (typeof value === 'number' && Number.isInteger(value) && value >= 1);
+}
+
+export function resolveProposalTtlSeconds(
+  cmdTtl: number | undefined,
+  cfgTtl: number | undefined,
+  defaultTtlSeconds = 3600,
+): number | null {
+  const value = cmdTtl ?? cfgTtl ?? defaultTtlSeconds;
+  if (!Number.isInteger(value) || value <= 0 || value > 86400 * 30) return null;
+  return value;
+}
+
+export function sortDistinctBucketKeys(bucketKeys: Iterable<string>): string[] {
+  return Array.from(new Set(bucketKeys)).sort(compareBucketKeys);
+}

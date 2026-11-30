@@ -151,7 +151,14 @@ export interface DistributionTransaction {
     readonly leadId: LeadId;
   }): Promise<ReserveCapacityResult>;
 
-  /** Atomically decrements `reserved_count` (floored at 0) when an active proposal expires or becomes stale. */
+  /**
+   * Atomically decrements `reserved_count` by 1 when an active proposal expires or becomes stale.
+   *
+   * Fails closed (throws an error so the surrounding transaction rolls back cleanly) if the
+   * capacity bucket row is missing or already at `reserved_count = 0` — never silently clamping
+   * via `GREATEST(0, reserved_count - 1)` so double-release or missing-reservation accounting
+   * anomalies are surfaced immediately.
+   */
   releaseCapacity(input: {
     readonly workspaceId: string;
     readonly bucketKey: string;

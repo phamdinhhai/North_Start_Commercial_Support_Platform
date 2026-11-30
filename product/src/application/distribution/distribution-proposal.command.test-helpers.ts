@@ -146,8 +146,14 @@ export class TransactionalMemoryDistributionStore implements DistributionPersist
         releaseCapacity: async (input) => {
           const k = `${input.workspaceId}\0${input.bucketKey}`;
           const cur = this.capacities.get(k);
-          const nextCount = cur ? Math.max(0, cur.reservedCount - 1) : 0;
-          if (cur) this.capacities.set(k, { ...cur, reservedCount: nextCount });
+          if (!cur) {
+            throw new Error(`distribution_capacity_release_bucket_missing:${input.bucketKey}`);
+          }
+          if (cur.reservedCount <= 0) {
+            throw new Error(`distribution_capacity_release_zero_reservation:${input.bucketKey}:${cur.reservedCount}`);
+          }
+          const nextCount = cur.reservedCount - 1;
+          this.capacities.set(k, { ...cur, reservedCount: nextCount });
           await tx.appendAudit({
             workspaceId: input.workspaceId,
             proposalId: input.proposalId,

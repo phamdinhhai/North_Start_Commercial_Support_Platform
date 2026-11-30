@@ -1,11 +1,7 @@
 import type { AuthRole, MembershipReader, WorkspaceMembership } from '../../ports/auth';
 import type { LeadStatus } from '../../domain/lead/lead';
-import {
-  buildCapacityBucketKey,
-  isLeadStatusEligibleForProposal,
-} from '../../domain/distribution/distribution.evaluator';
+import { isLeadStatusEligibleForProposal } from '../../domain/distribution/distribution.evaluator';
 import type {
-  CandidateRuntimeState,
   DistributionLeadSnapshot,
   DistributionPolicy,
   DistributionRefusalCode,
@@ -14,12 +10,65 @@ import type {
 import type {
   DistributionPersistenceStore,
   DistributionTransaction,
-  ProposalExpirationSweepResult,
   ProposalStaleDetectionResult,
 } from '../../ports/distribution';
+import {
+  compareBucketKeys,
+  hasValidPolicyCandidateIds,
+  isNonEmptyBoundedIdentifier,
+  isValidOptionalLeadVersion,
+  isValidOptionalOwnerUserId,
+  isValidUuidIdentifier,
+  normalizeIdentifier,
+  normalizeLeadIdForComparison,
+  normalizeLeadSnapshot,
+  normalizeOptionalIdentifier,
+  normalizePolicyCandidateIds,
+  resolveProposalTtlSeconds,
+  sortDistinctBucketKeys,
+} from './distribution-identifiers';
+import {
+  activeWorkspaceMembership,
+  auditProposalRefusal,
+  buildCanonicalProposalPayload,
+  checkProposalIdempotencyReplay,
+  loadLockedCandidateRuntime,
+  releaseAutoExpiredProposal,
+  resolveActiveWorkspaceMembership,
+  runProposalExpirationSweep,
+  verifyDistributionRequester,
+  type ExpireProposalsCommand,
+  type RequesterVerificationResult,
+} from './distribution-capacity.helpers';
+
+export {
+  activeWorkspaceMembership,
+  auditProposalRefusal,
+  buildCanonicalProposalPayload,
+  checkProposalIdempotencyReplay,
+  compareBucketKeys,
+  hasValidPolicyCandidateIds,
+  isNonEmptyBoundedIdentifier,
+  isValidOptionalLeadVersion,
+  isValidOptionalOwnerUserId,
+  isValidUuidIdentifier,
+  loadLockedCandidateRuntime,
+  normalizeIdentifier,
+  normalizeLeadIdForComparison,
+  normalizeLeadSnapshot,
+  normalizeOptionalIdentifier,
+  normalizePolicyCandidateIds,
+  releaseAutoExpiredProposal,
+  resolveActiveWorkspaceMembership,
+  resolveProposalTtlSeconds,
+  runProposalExpirationSweep,
+  sortDistinctBucketKeys,
+  verifyDistributionRequester,
+  type ExpireProposalsCommand,
+  type RequesterVerificationResult,
+};
 
 const ALLOWED_RECIPIENT_ROLES: ReadonlySet<AuthRole> = new Set(['admin', 'manager', 'sales']);
-const PROPOSAL_REQUESTER_ROLES: ReadonlySet<AuthRole> = new Set(['admin', 'manager']);
 const RECOGNIZED_LEAD_STATUSES: ReadonlySet<string> = new Set<LeadStatus>([
   'New',
   'Accepted',
@@ -29,62 +78,6 @@ const RECOGNIZED_LEAD_STATUSES: ReadonlySet<string> = new Set<LeadStatus>([
   'Lost',
   'Unknown',
 ]);
-const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-export function isNonEmptyBoundedIdentifier(value: unknown, maxLen = 256): value is string {
-  return typeof value === 'string' && value.trim().length > 0 && value.length <= maxLen && !/[\x00-\x1f]/.test(value);
-}
-
-export function isValidUuidIdentifier(value: unknown, maxLen = 256): value is string {
-  return isNonEmptyBoundedIdentifier(value, maxLen) && UUID_PATTERN.test(value.trim());
-}
-
-export function isValidOptionalOwnerUserId(value: unknown, maxLen = 256): boolean {
-  return value === undefined || value === null || isNonEmptyBoundedIdentifier(value, maxLen);
-}
-
-export function hasValidPolicyCandidateIds(
-  candidates: readonly { readonly userId: unknown }[] | null | undefined,
-  maxLen = 256,
-): boolean {
-  return Array.isArray(candidates) && candidates.every((c) => c != null && isNonEmptyBoundedIdentifier(c.userId, maxLen));
-}
-
-export function normalizeIdentifier(value: string): string {
-  const trimmed = value.trim();
-  return UUID_PATTERN.test(trimmed) ? trimmed.toLowerCase() : trimmed;
-}
-
-export function normalizeOptionalIdentifier(value: string | null | undefined): string | null {
-  if (value === undefined || value === null) return null;
-  const normalized = normalizeIdentifier(value);
-  return normalized.length > 0 ? normalized : null;
-}
-
-export function normalizeLeadSnapshot(lead: DistributionLeadSnapshot): DistributionLeadSnapshot {
-  return {
-    ...lead,
-    leadId: normalizeIdentifier(lead.leadId) as DistributionLeadSnapshot['leadId'],
-    ...(lead.existingOwnerUserId !== undefined
-      ? { existingOwnerUserId: normalizeOptionalIdentifier(lead.existingOwnerUserId) }
-      : {}),
-  };
-}
-
-export function normalizePolicyCandidateIds(policy: DistributionPolicy): DistributionPolicy {
-  return {
-    ...policy,
-    candidates: policy.candidates.map((c) => ({ ...c, userId: normalizeIdentifier(c.userId) })),
-  };
-}
-
-export function normalizeLeadIdForComparison(leadId: string): string {
-  return normalizeIdentifier(leadId);
-}
-
-export type RequesterVerificationResult =
-  | { readonly ok: true; readonly membership: WorkspaceMembership }
-  | { readonly ok: false; readonly code: DistributionRefusalCode; readonly reason: string };
 
 export type AuthoritativeLeadResolutionResult =
   | { readonly ok: true; readonly lead: DistributionLeadSnapshot }
@@ -94,13 +87,6 @@ export type AuthoritativeLeadResolutionResult =
       readonly reason: string;
       readonly details?: Readonly<Record<string, unknown>>;
     };
-
-export interface ExpireProposalsCommand {
-  readonly workspaceId: string;
-  readonly actorUserId: string;
-  readonly asOf: Date;
-  readonly limit?: number;
-}
 
 export interface DetectStaleProposalCommand {
   readonly workspaceId: string;
@@ -193,60 +179,6 @@ export async function resolveAuthoritativeLeadSnapshot(
   return { ok: true, lead: resolved };
 }
 
-export function activeWorkspaceMembership(
-  memberships: readonly WorkspaceMembership[],
-  workspaceId: string,
-): WorkspaceMembership | null {
-  return memberships.find((m) => m.workspaceId === workspaceId && m.status === 'active' && m.revokedAt === null) ?? null;
-}
-
-/**
- * Resolves live workspace membership inside the authoritative transaction when the store provides
- * `tx.findActiveWorkspaceMembership`, falling back to `membershipReader.listActive` for non-SQL
- * test/memory stores.
- */
-export async function resolveActiveWorkspaceMembership(
-  tx: DistributionTransaction | null,
-  membershipReader: Pick<MembershipReader, 'listActive'>,
-  workspaceId: string,
-  userId: string,
-): Promise<WorkspaceMembership | null> {
-  const normalizedUserId = normalizeIdentifier(userId);
-  if (tx?.findActiveWorkspaceMembership) {
-    return tx.findActiveWorkspaceMembership(workspaceId, normalizedUserId);
-  }
-  const memberships = await membershipReader.listActive(normalizedUserId);
-  return activeWorkspaceMembership(memberships, workspaceId);
-}
-
-/**
- * Verifies an active, non-disabled requester holding `admin` or `manager` in `workspaceId` (ADR-006).
- * When `tx` is supplied, runs transaction-locally so revocation or user-disable races are closed.
- */
-export async function verifyDistributionRequester(
-  tx: DistributionTransaction | null,
-  membershipReader: Pick<MembershipReader, 'listActive'>,
-  workspaceId: string,
-  actorUserId: string,
-): Promise<RequesterVerificationResult> {
-  const membership = await resolveActiveWorkspaceMembership(tx, membershipReader, workspaceId, actorUserId);
-  if (!membership) {
-    return {
-      ok: false,
-      code: 'ACTOR_MEMBERSHIP_REVOKED',
-      reason: 'Actor has no active membership in the target workspace (ADR-006).',
-    };
-  }
-  if (!PROPOSAL_REQUESTER_ROLES.has(membership.baseRole)) {
-    return {
-      ok: false,
-      code: 'ACTOR_UNAUTHORIZED',
-      reason: `Role '${membership.baseRole}' is not authorized for distribution management (ADR-006).`,
-    };
-  }
-  return { ok: true, membership };
-}
-
 export function evaluateProposalStaleReasons(input: {
   readonly recipientMembership: WorkspaceMembership | null;
   readonly currentPolicy: DistributionPolicy | undefined;
@@ -271,67 +203,6 @@ export function evaluateProposalStaleReasons(input: {
     reasons.push('POLICY_INACTIVE_OR_SUPERSEDED');
   }
   return Object.freeze(reasons);
-}
-
-/**
- * Sweeps overdue active proposals (`expires_at <= asOf`), marks them `expired`,
- * releases capacity reservations, and appends `PROPOSAL_EXPIRED` + `CAPACITY_RELEASED` audit rows.
- * Revalidates the acting requester transaction-locally before mutating any proposal.
- */
-export async function runProposalExpirationSweep(
-  store: DistributionPersistenceStore,
-  membershipReader: Pick<MembershipReader, 'listActive'>,
-  command: ExpireProposalsCommand,
-): Promise<
-  | { readonly kind: 'completed'; readonly result: ProposalExpirationSweepResult }
-  | { readonly kind: 'refused'; readonly code: DistributionRefusalCode; readonly reason: string }
-> {
-  const limit = command.limit ?? 100;
-  const actorUserId = normalizeIdentifier(command.actorUserId);
-  return store.withTransaction(async (tx) => {
-    const auth = await verifyDistributionRequester(tx, membershipReader, command.workspaceId, actorUserId);
-    if (!auth.ok) {
-      return { kind: 'refused', code: auth.code, reason: auth.reason };
-    }
-
-    const due = await tx.listExpiredActiveProposals(command.workspaceId, command.asOf, limit);
-    const expiredProposalIds: string[] = [];
-    const releasedBuckets: string[] = [];
-
-    for (const proposal of due) {
-      const transitioned = await tx.transitionProposalStatus({
-        workspaceId: command.workspaceId,
-        proposalId: proposal.proposalId,
-        nextStatus: 'expired',
-        reason: 'PROPOSAL_TTL_EXPIRED',
-        resolvedAt: command.asOf,
-      });
-      if (!transitioned) continue;
-
-      await tx.releaseCapacity({
-        workspaceId: command.workspaceId,
-        bucketKey: proposal.bucketKey,
-        actorUserId,
-        proposalId: proposal.proposalId,
-        leadId: proposal.leadId,
-        reason: 'PROPOSAL_TTL_EXPIRED',
-      });
-      await tx.appendAudit({
-        workspaceId: command.workspaceId,
-        proposalId: proposal.proposalId,
-        leadId: proposal.leadId,
-        policyId: proposal.policyId,
-        policyRevision: proposal.policyRevision,
-        eventType: 'PROPOSAL_EXPIRED',
-        actorUserId,
-        details: { expiresAt: proposal.expiresAt, asOf: command.asOf.toISOString() },
-      });
-      expiredProposalIds.push(proposal.proposalId);
-      releasedBuckets.push(proposal.bucketKey);
-    }
-
-    return { kind: 'completed', result: { expiredProposalIds, releasedBuckets } };
-  });
 }
 
 /**
@@ -513,61 +384,4 @@ export async function runProposalStaleDetection(
       result: { proposalId: active.proposalId, stale: true, reasons, proposal: transitioned ?? active },
     };
   });
-}
-
-/**
- * Loads live ADR-006 candidate memberships transaction-locally and acquires `SELECT ... FOR UPDATE`
- * locks on distinct capacity buckets in deterministic sorted order to avoid lock deadlocks.
- */
-export async function loadLockedCandidateRuntime(
-  tx: DistributionTransaction,
-  membershipReader: Pick<MembershipReader, 'listActive'>,
-  policy: DistributionPolicy,
-  dayKey: string,
-): Promise<Map<string, CandidateRuntimeState>> {
-  const uniqueUserIds = Array.from(
-    new Set(policy.candidates.map((c) => (c.userId ? normalizeIdentifier(c.userId) : '')).filter(Boolean)),
-  ).sort();
-  const bucketByUser = new Map<string, string>();
-  const uniqueBuckets = new Set<string>();
-  for (const userId of uniqueUserIds) {
-    const bucketKey = buildCapacityBucketKey({
-      workspaceId: policy.workspaceId,
-      policyId: policy.policyId,
-      scope: policy.capacityScope,
-      userId,
-      dayKey,
-    });
-    bucketByUser.set(userId, bucketKey);
-    uniqueBuckets.add(bucketKey);
-  }
-
-  const reservedByBucket = new Map<string, number>();
-  for (const bucketKey of Array.from(uniqueBuckets).sort()) {
-    const cap = await tx.getCapacityForUpdate(policy.workspaceId, bucketKey, dayKey);
-    reservedByBucket.set(bucketKey, cap.reservedCount);
-  }
-
-  const runtimeByUserId = new Map<string, CandidateRuntimeState>();
-  for (const userId of uniqueUserIds) {
-    const membership = await resolveActiveWorkspaceMembership(tx, membershipReader, policy.workspaceId, userId);
-    const bucketKey = bucketByUser.get(userId)!;
-    const reservedCount = reservedByBucket.get(bucketKey) ?? 0;
-    const lastAssignedAt = await tx.getLastAssignedAt(policy.workspaceId, userId);
-    const activeLoad =
-      policy.fairnessStrategy === 'lowest_load'
-        ? await tx.getActiveProposalCount(policy.workspaceId, userId)
-        : undefined;
-    runtimeByUserId.set(userId, {
-      userId,
-      membershipActive: membership !== null,
-      membershipWorkspaceId: membership?.workspaceId ?? null,
-      baseRole: membership?.baseRole ?? null,
-      bucketKey,
-      reservedCount,
-      lastAssignedAt,
-      ...(activeLoad !== undefined && { activeLoad }),
-    });
-  }
-  return runtimeByUserId;
 }

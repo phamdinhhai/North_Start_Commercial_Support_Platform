@@ -179,13 +179,28 @@ class PgDistributionTransaction implements DistributionTransaction {
   }): Promise<number> {
     const res = await this.tx.query<{ reserved_count: number }>(
       `UPDATE distribution_capacity_bucket
-          SET reserved_count = GREATEST(0, reserved_count - 1),
+          SET reserved_count = reserved_count - 1,
               updated_at = transaction_timestamp()
-        WHERE workspace_id = $1 AND bucket_key = $2
+        WHERE workspace_id = $1 AND bucket_key = $2 AND reserved_count > 0
         RETURNING reserved_count`,
       [input.workspaceId, input.bucketKey],
     );
-    const nextCount = res.rows[0]?.reserved_count ?? 0;
+    if (res.rows.length === 0) {
+      const existing = await this.tx.query<{ reserved_count: number }>(
+        `SELECT reserved_count
+           FROM distribution_capacity_bucket
+          WHERE workspace_id = $1 AND bucket_key = $2
+          FOR UPDATE`,
+        [input.workspaceId, input.bucketKey],
+      );
+      if (existing.rows.length === 0) {
+        throw new Error(`distribution_capacity_release_bucket_missing:${input.bucketKey}`);
+      }
+      throw new Error(
+        `distribution_capacity_release_zero_reservation:${input.bucketKey}:${existing.rows[0].reserved_count}`,
+      );
+    }
+    const nextCount = res.rows[0].reserved_count;
     await this.appendAudit({
       workspaceId: input.workspaceId,
       proposalId: input.proposalId,
