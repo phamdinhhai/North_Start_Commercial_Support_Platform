@@ -4,7 +4,6 @@ import { createHmacContentDigester } from '../../domain/content-digest/content-d
 import { PersistentDistributionProposalService } from '../../application/distribution/persistent-distribution.service';
 import { loadMigrations, Migrator } from '../postgres/migrator';
 import {
-  LiveMembershipStub,
   makeKeyring,
   makeLead,
   makePolicy,
@@ -27,37 +26,36 @@ suite('R4.16.4 Distribution PG16 — expiration, stale detection, and DB immutab
   }, 30_000);
 
   it('expires overdue proposals via sweep and auto-expiry on re-propose, releasing capacity', async () => {
-    const memberships = new LiveMembershipStub();
-    memberships.grant('mgr-1', h.ws, 'manager');
-    memberships.grant('sales-exp', h.ws, 'sales');
+    const mgr = await h.grantMember(`mgr-exp-${randomUUID()}`, 'manager');
+    const salesExp = await h.grantMember(`sales-exp-${randomUUID()}`, 'sales');
 
     const expProduct = `prod-exp-${randomUUID().slice(0, 6)}`;
     const policy = makePolicy(h.ws, {
       policyId: `pol-exp-${randomUUID().slice(0, 6)}`,
       dailyCapacityLimit: 1,
       criteria: { productIds: [expProduct], branchIds: ['hcm-q1'] },
-      candidates: [{ userId: 'sales-exp' }],
+      candidates: [{ userId: salesExp.userId }],
     });
     const service = new PersistentDistributionProposalService({
       config: { enabled: true, proposalTtlSeconds: 600 },
-      membershipReader: memberships,
+      membershipReader: h.memberships,
       store: h.store,
       contentDigester: createHmacContentDigester(makeKeyring(h.ws)),
     });
-    await service.recordPolicyRevision({ workspaceId: h.ws, actorUserId: 'mgr-1', policy });
+    await service.recordPolicyRevision({ workspaceId: h.ws, actorUserId: mgr.userId, policy });
 
     const lead = makeLead(h.ws, { productId: expProduct });
     const first = await service.propose({
       workspaceId: h.ws,
       idempotencyKey: `exp-1-${randomUUID()}`,
-      actorUserId: 'mgr-1',
+      actorUserId: mgr.userId,
       lead,
       evaluatedAt: baseEvalTime,
     });
     if (first.kind !== 'proposed') throw new Error('expected proposed');
 
     const afterExpiry = new Date(baseEvalTime.getTime() + 15 * 60 * 1000);
-    const sweep = await service.expireDueProposals({ workspaceId: h.ws, actorUserId: 'mgr-1', asOf: afterExpiry });
+    const sweep = await service.expireDueProposals({ workspaceId: h.ws, actorUserId: mgr.userId, asOf: afterExpiry });
     expect(sweep.kind).toBe('completed');
     if (sweep.kind !== 'completed') throw new Error('expected completed');
     expect(sweep.result.expiredProposalIds).toContain(first.proposal.proposalId);
@@ -75,7 +73,7 @@ suite('R4.16.4 Distribution PG16 — expiration, stale detection, and DB immutab
     const second = await service.propose({
       workspaceId: h.ws,
       idempotencyKey: `exp-2-${randomUUID()}`,
-      actorUserId: 'mgr-1',
+      actorUserId: mgr.userId,
       lead,
       evaluatedAt: afterExpiry,
     });
@@ -85,7 +83,7 @@ suite('R4.16.4 Distribution PG16 — expiration, stale detection, and DB immutab
     const third = await service.propose({
       workspaceId: h.ws,
       idempotencyKey: `exp-3-${randomUUID()}`,
-      actorUserId: 'mgr-1',
+      actorUserId: mgr.userId,
       lead,
       evaluatedAt: thirdTime,
     });
@@ -95,9 +93,8 @@ suite('R4.16.4 Distribution PG16 — expiration, stale detection, and DB immutab
   });
 
   it('detects stale proposals when recipient membership is revoked, policy superseded, or lead changes', async () => {
-    const memberships = new LiveMembershipStub();
-    memberships.grant('mgr-1', h.ws, 'manager');
-    memberships.grant('sales-stale', h.ws, 'sales');
+    const mgr = await h.grantMember(`mgr-stale-${randomUUID()}`, 'manager');
+    const salesStale = await h.grantMember(`sales-stale-${randomUUID()}`, 'sales');
 
     const staleProduct = `prod-stale-${randomUUID().slice(0, 6)}`;
     const policyV1 = makePolicy(h.ws, {
@@ -105,36 +102,36 @@ suite('R4.16.4 Distribution PG16 — expiration, stale detection, and DB immutab
       revision: 1,
       dailyCapacityLimit: 1,
       criteria: { productIds: [staleProduct], branchIds: ['hcm-q1'] },
-      candidates: [{ userId: 'sales-stale' }],
+      candidates: [{ userId: salesStale.userId }],
     });
     const service = new PersistentDistributionProposalService({
       config: { enabled: true },
-      membershipReader: memberships,
+      membershipReader: h.memberships,
       store: h.store,
       contentDigester: createHmacContentDigester(makeKeyring(h.ws)),
     });
-    await service.recordPolicyRevision({ workspaceId: h.ws, actorUserId: 'mgr-1', policy: policyV1 });
+    await service.recordPolicyRevision({ workspaceId: h.ws, actorUserId: mgr.userId, policy: policyV1 });
 
     const lead = makeLead(h.ws, { productId: staleProduct });
     const created = await service.propose({
       workspaceId: h.ws,
       idempotencyKey: `stale-${randomUUID()}`,
-      actorUserId: 'mgr-1',
+      actorUserId: mgr.userId,
       lead,
       evaluatedAt: baseEvalTime,
     });
     if (created.kind !== 'proposed') throw new Error('expected proposed');
 
-    memberships.revoke('sales-stale', h.ws);
+    await h.revokeMember(salesStale);
     await service.recordPolicyRevision({
       workspaceId: h.ws,
-      actorUserId: 'mgr-1',
+      actorUserId: mgr.userId,
       policy: { ...policyV1, revision: 2, active: false },
     });
 
     const staleCheck = await service.detectAndMarkStaleProposal({
       workspaceId: h.ws,
-      actorUserId: 'mgr-1',
+      actorUserId: mgr.userId,
       proposalId: created.proposal.proposalId,
       currentLead: { ...lead, existingOwnerUserId: 'other-owner', status: 'Accepted' },
       checkedAt: new Date(baseEvalTime.getTime() + 60_000),
@@ -160,9 +157,8 @@ suite('R4.16.4 Distribution PG16 — expiration, stale detection, and DB immutab
   });
 
   it('gives expiry precedence over stale detection when a proposed proposal is past expiresAt', async () => {
-    const memberships = new LiveMembershipStub();
-    memberships.grant('mgr-1', h.ws, 'manager');
-    memberships.grant('sales-exp-prec', h.ws, 'sales');
+    const mgr = await h.grantMember(`mgr-exp-prec-${randomUUID()}`, 'manager');
+    const salesExpPrec = await h.grantMember(`sales-exp-prec-${randomUUID()}`, 'sales');
 
     const product = `prod-exp-prec-${randomUUID().slice(0, 6)}`;
     const policyV1 = makePolicy(h.ws, {
@@ -170,21 +166,21 @@ suite('R4.16.4 Distribution PG16 — expiration, stale detection, and DB immutab
       revision: 1,
       dailyCapacityLimit: 1,
       criteria: { productIds: [product], branchIds: ['hcm-q1'] },
-      candidates: [{ userId: 'sales-exp-prec' }],
+      candidates: [{ userId: salesExpPrec.userId }],
     });
     const service = new PersistentDistributionProposalService({
       config: { enabled: true, proposalTtlSeconds: 600 },
-      membershipReader: memberships,
+      membershipReader: h.memberships,
       store: h.store,
       contentDigester: createHmacContentDigester(makeKeyring(h.ws)),
     });
-    await service.recordPolicyRevision({ workspaceId: h.ws, actorUserId: 'mgr-1', policy: policyV1 });
+    await service.recordPolicyRevision({ workspaceId: h.ws, actorUserId: mgr.userId, policy: policyV1 });
 
     const lead = makeLead(h.ws, { productId: product });
     const created = await service.propose({
       workspaceId: h.ws,
       idempotencyKey: `exp-prec-${randomUUID()}`,
-      actorUserId: 'mgr-1',
+      actorUserId: mgr.userId,
       lead,
       evaluatedAt: baseEvalTime,
     });
@@ -192,17 +188,17 @@ suite('R4.16.4 Distribution PG16 — expiration, stale detection, and DB immutab
 
     // Trigger stale conditions simultaneously (revoked recipient, superseded policy, lead owner/status changed)
     // AND advance checkedAt past expiresAt (baseEvalTime + 10 min).
-    memberships.revoke('sales-exp-prec', h.ws);
+    await h.revokeMember(salesExpPrec);
     await service.recordPolicyRevision({
       workspaceId: h.ws,
-      actorUserId: 'mgr-1',
+      actorUserId: mgr.userId,
       policy: { ...policyV1, revision: 2, active: false },
     });
 
     const atOrAfterExpiry = new Date(baseEvalTime.getTime() + 10 * 60 * 1000);
     const check = await service.detectAndMarkStaleProposal({
       workspaceId: h.ws,
-      actorUserId: 'mgr-1',
+      actorUserId: mgr.userId,
       proposalId: created.proposal.proposalId,
       currentLead: { ...lead, existingOwnerUserId: 'other-owner', status: 'Accepted' },
       checkedAt: atOrAfterExpiry,
@@ -240,28 +236,27 @@ suite('R4.16.4 Distribution PG16 — expiration, stale detection, and DB immutab
   });
 
   it('enforces DB-level I-05 append-only/immutability guards, ADR-006 viewer/revoked refusals, and non-empty rollback guard', async () => {
-    const memberships = new LiveMembershipStub();
-    memberships.grant('mgr-1', h.ws, 'manager');
-    memberships.grant('sales-guard', h.ws, 'sales');
-    memberships.grant('viewer-1', h.ws, 'viewer');
+    const mgr = await h.grantMember(`mgr-guard-${randomUUID()}`, 'manager');
+    const salesGuard = await h.grantMember(`sales-guard-${randomUUID()}`, 'sales');
+    const viewer = await h.grantMember(`viewer-guard-${randomUUID()}`, 'viewer');
 
     const guardProduct = `prod-guard-${randomUUID().slice(0, 6)}`;
     const policy = makePolicy(h.ws, {
       policyId: `pol-guard-${randomUUID().slice(0, 6)}`,
       criteria: { productIds: [guardProduct], branchIds: ['hcm-q1'] },
-      candidates: [{ userId: 'sales-guard' }],
+      candidates: [{ userId: salesGuard.userId }],
     });
     const service = new PersistentDistributionProposalService({
       config: { enabled: true },
-      membershipReader: memberships,
+      membershipReader: h.memberships,
       store: h.store,
       contentDigester: createHmacContentDigester(makeKeyring(h.ws)),
     });
-    await service.recordPolicyRevision({ workspaceId: h.ws, actorUserId: 'mgr-1', policy });
+    await service.recordPolicyRevision({ workspaceId: h.ws, actorUserId: mgr.userId, policy });
     const created = await service.propose({
       workspaceId: h.ws,
       idempotencyKey: `guard-${randomUUID()}`,
-      actorUserId: 'mgr-1',
+      actorUserId: mgr.userId,
       lead: makeLead(h.ws, { productId: guardProduct }),
       evaluatedAt: baseEvalTime,
     });
@@ -271,7 +266,7 @@ suite('R4.16.4 Distribution PG16 — expiration, stale detection, and DB immutab
       await service.propose({
         workspaceId: h.ws,
         idempotencyKey: `viewer-${randomUUID()}`,
-        actorUserId: 'viewer-1',
+        actorUserId: viewer.userId,
         lead: makeLead(h.ws, { productId: guardProduct }),
         evaluatedAt: baseEvalTime,
       }),
@@ -281,7 +276,7 @@ suite('R4.16.4 Distribution PG16 — expiration, stale detection, and DB immutab
       await service.propose({
         workspaceId: h.ws,
         idempotencyKey: `revoked-${randomUUID()}`,
-        actorUserId: 'revoked-user',
+        actorUserId: randomUUID(),
         lead: makeLead(h.ws, { productId: guardProduct }),
         evaluatedAt: baseEvalTime,
       }),
@@ -338,30 +333,29 @@ suite('R4.16.4 Distribution PG16 — expiration, stale detection, and DB immutab
   });
 
   it('lists proposals with cursor pagination, status/lead/recipient filters, and workspace isolation', async () => {
-    const memberships = new LiveMembershipStub();
-    memberships.grant('mgr-1', h.ws, 'manager');
-    memberships.grant('sales-list-a', h.ws, 'sales');
-    memberships.grant('sales-list-b', h.ws, 'sales');
+    const mgr = await h.grantMember(`mgr-list-${randomUUID()}`, 'manager');
+    const salesA = await h.grantMember(`sales-list-a-${randomUUID()}`, 'sales');
+    const salesB = await h.grantMember(`sales-list-b-${randomUUID()}`, 'sales');
 
     const prod = `prod-list-${randomUUID().slice(0, 6)}`;
     const policy = makePolicy(h.ws, {
       policyId: `pol-list-${randomUUID().slice(0, 6)}`,
       dailyCapacityLimit: 10,
       criteria: { productIds: [prod], branchIds: ['hcm-q1'] },
-      candidates: [{ userId: 'sales-list-a' }, { userId: 'sales-list-b' }],
+      candidates: [{ userId: salesA.userId }, { userId: salesB.userId }],
     });
     const service = new PersistentDistributionProposalService({
       config: { enabled: true },
-      membershipReader: memberships,
+      membershipReader: h.memberships,
       store: h.store,
       contentDigester: createHmacContentDigester(makeKeyring(h.ws)),
     });
-    await service.recordPolicyRevision({ workspaceId: h.ws, actorUserId: 'mgr-1', policy });
+    await service.recordPolicyRevision({ workspaceId: h.ws, actorUserId: mgr.userId, policy });
 
     const lead1 = makeLead(h.ws, { productId: prod });
     const lead2 = makeLead(h.ws, { productId: prod });
-    const p1 = await service.propose({ workspaceId: h.ws, idempotencyKey: `l1-${randomUUID()}`, actorUserId: 'mgr-1', lead: lead1, evaluatedAt: baseEvalTime });
-    const p2 = await service.propose({ workspaceId: h.ws, idempotencyKey: `l2-${randomUUID()}`, actorUserId: 'mgr-1', lead: lead2, evaluatedAt: baseEvalTime });
+    const p1 = await service.propose({ workspaceId: h.ws, idempotencyKey: `l1-${randomUUID()}`, actorUserId: mgr.userId, lead: lead1, evaluatedAt: baseEvalTime });
+    const p2 = await service.propose({ workspaceId: h.ws, idempotencyKey: `l2-${randomUUID()}`, actorUserId: mgr.userId, lead: lead2, evaluatedAt: baseEvalTime });
     if (p1.kind !== 'proposed' || p2.kind !== 'proposed') throw new Error('expected proposed');
 
     const byLead = await h.store.listProposals(h.ws, { limit: 10, leadId: lead1.leadId });

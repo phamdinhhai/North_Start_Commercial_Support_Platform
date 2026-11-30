@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import type { AuthRole, MembershipReader, WorkspaceMembership } from '../../ports/auth';
+import type { AuthRole, MembershipReader } from '../../ports/auth';
 import type { ContentDigester } from '../../domain/content-digest/content-digester';
 import {
   decodeDigest,
@@ -30,10 +30,10 @@ import type {
   ProposalStaleDetectionResult,
 } from '../../ports/distribution';
 import {
-  activeWorkspaceMembership,
   loadLockedCandidateRuntime,
   runProposalExpirationSweep,
   runProposalStaleDetection,
+  verifyDistributionRequester,
   type DetectStaleProposalCommand,
   type ExpireProposalsCommand,
 } from './distribution-lifecycle.helpers';
@@ -55,7 +55,6 @@ export type { DetectStaleProposalCommand, ExpireProposalsCommand };
  *   capacity reserve/release are recorded in append-only `distribution_audit`.
  */
 
-const PROPOSAL_REQUESTER_ROLES: ReadonlySet<AuthRole> = new Set(['admin', 'manager']);
 const ALLOWED_RECIPIENT_ROLES: ReadonlySet<AuthRole> = new Set(['admin', 'manager', 'sales']);
 const DEFAULT_PROPOSAL_TTL_SECONDS = 3600;
 
@@ -123,19 +122,12 @@ export class PersistentDistributionProposalService {
     this.idGenerator = deps.idGenerator ?? (() => randomUUID());
   }
 
-  private async verifyRequester(
+  private verifyRequester(
+    tx: DistributionTransaction | null,
     workspaceId: string,
     actorUserId: string,
-  ): Promise<{ ok: true; membership: WorkspaceMembership } | { ok: false; code: DistributionRefusalCode; reason: string }> {
-    const memberships = await this.deps.membershipReader.listActive(actorUserId);
-    const membership = activeWorkspaceMembership(memberships, workspaceId);
-    if (!membership) {
-      return { ok: false, code: 'ACTOR_MEMBERSHIP_REVOKED', reason: 'Actor has no active membership in the target workspace (ADR-006).' };
-    }
-    if (!PROPOSAL_REQUESTER_ROLES.has(membership.baseRole)) {
-      return { ok: false, code: 'ACTOR_UNAUTHORIZED', reason: `Role '${membership.baseRole}' is not authorized for distribution management (ADR-006).` };
-    }
-    return { ok: true, membership };
+  ) {
+    return verifyDistributionRequester(tx, this.deps.membershipReader, workspaceId, actorUserId);
   }
 
   async recordPolicyRevision(command: RecordDistributionPolicyCommand): Promise<
@@ -167,14 +159,17 @@ export class PersistentDistributionProposalService {
       return { kind: 'refused', code: 'INVALID_INPUT', reason: 'Policy eligibleRoles must be non-empty and exclude viewer (ADR-006).' };
     }
 
-    const auth = await this.verifyRequester(command.workspaceId, command.actorUserId);
-    if (!auth.ok) return { kind: 'refused', code: auth.code, reason: auth.reason };
+    const preAuth = await this.verifyRequester(null, command.workspaceId, command.actorUserId);
+    if (!preAuth.ok) return { kind: 'refused', code: preAuth.code, reason: preAuth.reason };
 
-    const recorded = await this.deps.store.recordPolicyRevision({
-      policy: command.policy,
-      actorUserId: command.actorUserId,
+    return this.deps.store.withTransaction(async (tx) => {
+      const txAuth = await this.verifyRequester(tx, command.workspaceId, command.actorUserId);
+      if (!txAuth.ok) return { kind: 'refused', code: txAuth.code, reason: txAuth.reason };
+      const recorded = tx.recordPolicyRevision
+        ? await tx.recordPolicyRevision({ policy: command.policy, actorUserId: command.actorUserId })
+        : await this.deps.store.recordPolicyRevision({ policy: command.policy, actorUserId: command.actorUserId });
+      return { kind: 'recorded', policy: recorded };
     });
-    return { kind: 'recorded', policy: recorded };
   }
 
   async propose(command: PersistentProposeDistributionCommand): Promise<DistributionOutcome> {
@@ -199,8 +194,8 @@ export class PersistentDistributionProposalService {
       return { kind: 'refused', code: 'WORKSPACE_MISMATCH', reason: 'Lead workspace does not match command workspace (I-09).' };
     }
 
-    const auth = await this.verifyRequester(command.workspaceId, command.actorUserId);
-    if (!auth.ok) return { kind: 'refused', code: auth.code, reason: auth.reason };
+    const preAuth = await this.verifyRequester(null, command.workspaceId, command.actorUserId);
+    if (!preAuth.ok) return { kind: 'refused', code: preAuth.code, reason: preAuth.reason };
 
     const dayKey = utcDayKey(command.evaluatedAt);
 
@@ -208,6 +203,11 @@ export class PersistentDistributionProposalService {
       // Tiered lock hierarchy (deadlock-free): idempotency key -> lead scope -> sorted capacity buckets.
       await tx.lockIdempotencyScope(command.workspaceId, command.idempotencyKey);
       await tx.lockLeadProposalScope(command.workspaceId, command.lead.leadId);
+
+      // Transaction-local actor revalidation after proposal locks (ADR-006 / migration 010):
+      // closes TOCTOU revocation/disable races and guards both fresh proposals and idempotent replays.
+      const txAuth = await this.verifyRequester(tx, command.workspaceId, command.actorUserId);
+      if (!txAuth.ok) return { kind: 'refused', code: txAuth.code, reason: txAuth.reason };
 
       const policies = command.policies ?? (await tx.listActivePolicies(command.workspaceId));
       const canonicalPayload = canonicalRequestPayload(command, dayKey, policies);
@@ -335,9 +335,9 @@ export class PersistentDistributionProposalService {
     ) {
       return { kind: 'refused', code: 'INVALID_INPUT', reason: 'Expiration sweep inputs are missing or invalid.' };
     }
-    const auth = await this.verifyRequester(command.workspaceId, command.actorUserId);
+    const auth = await this.verifyRequester(null, command.workspaceId, command.actorUserId);
     if (!auth.ok) return { kind: 'refused', code: auth.code, reason: auth.reason };
-    return { kind: 'completed', result: await runProposalExpirationSweep(this.deps.store, command) };
+    return runProposalExpirationSweep(this.deps.store, this.deps.membershipReader, command);
   }
 
   async detectAndMarkStaleProposal(command: DetectStaleProposalCommand): Promise<
@@ -361,7 +361,7 @@ export class PersistentDistributionProposalService {
     if (command.currentLead.workspaceId !== command.workspaceId) {
       return { kind: 'refused', code: 'WORKSPACE_MISMATCH', reason: 'Lead workspace does not match command workspace (I-09).' };
     }
-    const auth = await this.verifyRequester(command.workspaceId, command.actorUserId);
+    const auth = await this.verifyRequester(null, command.workspaceId, command.actorUserId);
     if (!auth.ok) return { kind: 'refused', code: auth.code, reason: auth.reason };
     return runProposalStaleDetection(this.deps.store, this.deps.membershipReader, command);
   }

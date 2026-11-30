@@ -1,3 +1,4 @@
+import type { WorkspaceMembership } from '../../ports/auth';
 import type { LeadId } from '../../domain/lead/lead';
 import type {
   DistributionAuditEntry,
@@ -16,11 +17,13 @@ import type {
 import type { PostgresService, SqlExecutor } from '../postgres/postgres.service';
 import {
   appendAuditWith,
+  findActiveWorkspaceMembershipWith,
   listActivePoliciesWith,
   mapAuditRow,
   mapPolicyRow,
   mapProposalRow,
   PROPOSAL_SELECT_COLUMNS,
+  recordPolicyRevisionWith,
   toIso,
   toJsonbDigest,
   type AuditRow,
@@ -82,8 +85,22 @@ class PgDistributionTransaction implements DistributionTransaction {
     return res.rows.length > 0 ? mapProposalRow(res.rows[0]) : null;
   }
 
+  async findActiveWorkspaceMembership(
+    workspaceId: string,
+    userId: string,
+  ): Promise<WorkspaceMembership | null> {
+    return findActiveWorkspaceMembershipWith(this.tx, workspaceId, userId);
+  }
+
   async listActivePolicies(workspaceId: string): Promise<readonly DistributionPolicy[]> {
     return listActivePoliciesWith(this.tx, workspaceId);
+  }
+
+  async recordPolicyRevision(input: {
+    readonly policy: DistributionPolicy;
+    readonly actorUserId: string;
+  }): Promise<DistributionPolicy> {
+    return recordPolicyRevisionWith(this.tx, input);
   }
 
   async getCapacityForUpdate(
@@ -272,54 +289,7 @@ export class PgDistributionStore implements DistributionPersistenceStore {
     readonly policy: DistributionPolicy;
     readonly actorUserId: string;
   }): Promise<DistributionPolicy> {
-    const { policy, actorUserId } = input;
-    return this.db.withTransaction(async (tx) => {
-      const inserted = await tx.query<PolicyRevisionRow>(
-        `INSERT INTO distribution_policy_revision (
-           workspace_id, policy_id, revision, active, priority,
-           overlap_resolution, capacity_scope, fairness_strategy,
-           daily_capacity_limit, eligible_roles, criteria, candidates, created_by
-         ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10::text[], $11::jsonb, $12::jsonb, $13)
-         RETURNING workspace_id, policy_id, revision, active, priority,
-                   overlap_resolution, capacity_scope, fairness_strategy,
-                   daily_capacity_limit, eligible_roles, criteria, candidates`,
-        [
-          policy.workspaceId, policy.policyId, policy.revision, policy.active, policy.priority,
-          policy.overlapResolution, policy.capacityScope, policy.fairnessStrategy,
-          policy.dailyCapacityLimit, policy.eligibleRoles,
-          JSON.stringify(policy.criteria), JSON.stringify(policy.candidates), actorUserId,
-        ],
-      );
-
-      await tx.query(
-        `INSERT INTO distribution_policy_active (
-           workspace_id, policy_id, active_revision, active, updated_by
-         ) VALUES ($1, $2, $3, $4, $5)
-         ON CONFLICT (workspace_id, policy_id)
-         DO UPDATE SET active_revision = EXCLUDED.active_revision,
-                       active = EXCLUDED.active,
-                       updated_by = EXCLUDED.updated_by,
-                       updated_at = transaction_timestamp()`,
-        [policy.workspaceId, policy.policyId, policy.revision, policy.active, actorUserId],
-      );
-
-      await appendAuditWith(tx, {
-        workspaceId: policy.workspaceId,
-        policyId: policy.policyId,
-        policyRevision: policy.revision,
-        eventType: 'POLICY_RECORDED',
-        actorUserId,
-        details: {
-          active: policy.active,
-          priority: policy.priority,
-          overlapResolution: policy.overlapResolution,
-          capacityScope: policy.capacityScope,
-          fairnessStrategy: policy.fairnessStrategy,
-          dailyCapacityLimit: policy.dailyCapacityLimit,
-        },
-      });
-      return mapPolicyRow(inserted.rows[0]);
-    });
+    return this.db.withTransaction(async (tx) => recordPolicyRevisionWith(tx, input));
   }
 
   async listActivePolicies(workspaceId: string): Promise<readonly DistributionPolicy[]> {

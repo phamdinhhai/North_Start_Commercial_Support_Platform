@@ -18,6 +18,11 @@ import type {
 } from '../../ports/distribution';
 
 const ALLOWED_RECIPIENT_ROLES: ReadonlySet<AuthRole> = new Set(['admin', 'manager', 'sales']);
+const PROPOSAL_REQUESTER_ROLES: ReadonlySet<AuthRole> = new Set(['admin', 'manager']);
+
+export type RequesterVerificationResult =
+  | { readonly ok: true; readonly membership: WorkspaceMembership }
+  | { readonly ok: false; readonly code: DistributionRefusalCode; readonly reason: string };
 
 export interface ExpireProposalsCommand {
   readonly workspaceId: string;
@@ -39,6 +44,52 @@ export function activeWorkspaceMembership(
   workspaceId: string,
 ): WorkspaceMembership | null {
   return memberships.find((m) => m.workspaceId === workspaceId && m.status === 'active' && m.revokedAt === null) ?? null;
+}
+
+/**
+ * Resolves live workspace membership inside the authoritative transaction when the store provides
+ * `tx.findActiveWorkspaceMembership`, falling back to `membershipReader.listActive` for non-SQL
+ * test/memory stores.
+ */
+export async function resolveActiveWorkspaceMembership(
+  tx: DistributionTransaction | null,
+  membershipReader: Pick<MembershipReader, 'listActive'>,
+  workspaceId: string,
+  userId: string,
+): Promise<WorkspaceMembership | null> {
+  if (tx?.findActiveWorkspaceMembership) {
+    return tx.findActiveWorkspaceMembership(workspaceId, userId);
+  }
+  const memberships = await membershipReader.listActive(userId);
+  return activeWorkspaceMembership(memberships, workspaceId);
+}
+
+/**
+ * Verifies an active, non-disabled requester holding `admin` or `manager` in `workspaceId` (ADR-006).
+ * When `tx` is supplied, runs transaction-locally so revocation or user-disable races are closed.
+ */
+export async function verifyDistributionRequester(
+  tx: DistributionTransaction | null,
+  membershipReader: Pick<MembershipReader, 'listActive'>,
+  workspaceId: string,
+  actorUserId: string,
+): Promise<RequesterVerificationResult> {
+  const membership = await resolveActiveWorkspaceMembership(tx, membershipReader, workspaceId, actorUserId);
+  if (!membership) {
+    return {
+      ok: false,
+      code: 'ACTOR_MEMBERSHIP_REVOKED',
+      reason: 'Actor has no active membership in the target workspace (ADR-006).',
+    };
+  }
+  if (!PROPOSAL_REQUESTER_ROLES.has(membership.baseRole)) {
+    return {
+      ok: false,
+      code: 'ACTOR_UNAUTHORIZED',
+      reason: `Role '${membership.baseRole}' is not authorized for distribution management (ADR-006).`,
+    };
+  }
+  return { ok: true, membership };
 }
 
 export function evaluateProposalStaleReasons(input: {
@@ -70,13 +121,23 @@ export function evaluateProposalStaleReasons(input: {
 /**
  * Sweeps overdue active proposals (`expires_at <= asOf`), marks them `expired`,
  * releases capacity reservations, and appends `PROPOSAL_EXPIRED` + `CAPACITY_RELEASED` audit rows.
+ * Revalidates the acting requester transaction-locally before mutating any proposal.
  */
 export async function runProposalExpirationSweep(
   store: DistributionPersistenceStore,
+  membershipReader: Pick<MembershipReader, 'listActive'>,
   command: ExpireProposalsCommand,
-): Promise<ProposalExpirationSweepResult> {
+): Promise<
+  | { readonly kind: 'completed'; readonly result: ProposalExpirationSweepResult }
+  | { readonly kind: 'refused'; readonly code: DistributionRefusalCode; readonly reason: string }
+> {
   const limit = command.limit ?? 100;
   return store.withTransaction(async (tx) => {
+    const auth = await verifyDistributionRequester(tx, membershipReader, command.workspaceId, command.actorUserId);
+    if (!auth.ok) {
+      return { kind: 'refused', code: auth.code, reason: auth.reason };
+    }
+
     const due = await tx.listExpiredActiveProposals(command.workspaceId, command.asOf, limit);
     const expiredProposalIds: string[] = [];
     const releasedBuckets: string[] = [];
@@ -113,13 +174,14 @@ export async function runProposalExpirationSweep(
       releasedBuckets.push(proposal.bucketKey);
     }
 
-    return { expiredProposalIds, releasedBuckets };
+    return { kind: 'completed', result: { expiredProposalIds, releasedBuckets } };
   });
 }
 
 /**
  * Evaluates an active proposal against live membership (ADR-006), current Lead snapshot (read-only),
- * and active policy revision; marks `stale` and releases capacity if any condition fails.
+ * and active policy revision inside the authoritative transaction; marks `stale` and releases
+ * capacity if any condition fails. Revalidates actor authority after acquiring the lead lock.
  */
 export async function runProposalStaleDetection(
   store: DistributionPersistenceStore,
@@ -130,31 +192,33 @@ export async function runProposalStaleDetection(
   | { readonly kind: 'not_found' }
   | { readonly kind: 'refused'; readonly code: DistributionRefusalCode; readonly reason: string }
 > {
-  const existing = await store.findProposalById(command.workspaceId, command.proposalId);
-  if (!existing) return { kind: 'not_found' };
-  if (existing.leadId !== command.currentLead.leadId) {
-    return { kind: 'refused', code: 'INVALID_INPUT', reason: 'Provided lead snapshot does not match proposal leadId.' };
-  }
-  if (existing.status !== 'proposed') {
-    return {
-      kind: 'checked',
-      result: { proposalId: existing.proposalId, stale: existing.status === 'stale', reasons: [], proposal: existing },
-    };
-  }
+  return store.withTransaction(async (tx) => {
+    const existing = await tx.findProposalById(command.workspaceId, command.proposalId);
+    if (!existing) {
+      const actorAuth = await verifyDistributionRequester(tx, membershipReader, command.workspaceId, command.actorUserId);
+      if (!actorAuth.ok) return { kind: 'refused', code: actorAuth.code, reason: actorAuth.reason };
+      return { kind: 'not_found' };
+    }
+    if (existing.leadId !== command.currentLead.leadId) {
+      return { kind: 'refused', code: 'INVALID_INPUT', reason: 'Provided lead snapshot does not match proposal leadId.' };
+    }
 
-  const recipientMemberships = await membershipReader.listActive(existing.proposedRecipientUserId);
-  const recipientMembership = activeWorkspaceMembership(recipientMemberships, command.workspaceId);
-
-  const outcome = await store.withTransaction(async (tx) => {
     await tx.lockLeadProposalScope(command.workspaceId, existing.leadId);
+    const actorAuth = await verifyDistributionRequester(tx, membershipReader, command.workspaceId, command.actorUserId);
+    if (!actorAuth.ok) return { kind: 'refused', code: actorAuth.code, reason: actorAuth.reason };
+
     const active = await tx.findActiveProposalByLead(command.workspaceId, existing.leadId);
     if (!active || active.proposalId !== existing.proposalId) {
       const refreshed = await tx.findProposalById(command.workspaceId, existing.proposalId);
+      const current = refreshed ?? existing;
       return {
-        proposalId: existing.proposalId,
-        stale: (refreshed ?? existing).status === 'stale',
-        reasons: [] as readonly DistributionStaleReason[],
-        proposal: refreshed ?? existing,
+        kind: 'checked',
+        result: {
+          proposalId: existing.proposalId,
+          stale: current.status === 'stale',
+          reasons: [] as readonly DistributionStaleReason[],
+          proposal: current,
+        },
       };
     }
 
@@ -188,13 +252,22 @@ export async function runProposalStaleDetection(
         });
       }
       return {
-        proposalId: active.proposalId,
-        stale: false,
-        reasons: [] as readonly DistributionStaleReason[],
-        proposal: expired ?? active,
+        kind: 'checked',
+        result: {
+          proposalId: active.proposalId,
+          stale: false,
+          reasons: [] as readonly DistributionStaleReason[],
+          proposal: expired ?? active,
+        },
       };
     }
 
+    const recipientMembership = await resolveActiveWorkspaceMembership(
+      tx,
+      membershipReader,
+      command.workspaceId,
+      active.proposedRecipientUserId,
+    );
     const activePolicies = await tx.listActivePolicies(command.workspaceId);
     const currentPolicy = activePolicies.find(
       (p) => p.policyId === active.policyId && p.revision === active.policyRevision && p.active,
@@ -205,7 +278,10 @@ export async function runProposalStaleDetection(
       currentLead: command.currentLead,
     });
     if (reasons.length === 0) {
-      return { proposalId: active.proposalId, stale: false, reasons: [], proposal: active };
+      return {
+        kind: 'checked',
+        result: { proposalId: active.proposalId, stale: false, reasons: [], proposal: active },
+      };
     }
 
     const reasonSummary = reasons.join(',');
@@ -237,15 +313,16 @@ export async function runProposalStaleDetection(
       });
     }
 
-    return { proposalId: active.proposalId, stale: true, reasons, proposal: transitioned ?? active };
+    return {
+      kind: 'checked',
+      result: { proposalId: active.proposalId, stale: true, reasons, proposal: transitioned ?? active },
+    };
   });
-
-  return { kind: 'checked', result: outcome };
 }
 
 /**
- * Loads live ADR-006 candidate memberships and acquires `SELECT ... FOR UPDATE` locks on
- * distinct capacity buckets in deterministic sorted order to avoid lock deadlocks.
+ * Loads live ADR-006 candidate memberships transaction-locally and acquires `SELECT ... FOR UPDATE`
+ * locks on distinct capacity buckets in deterministic sorted order to avoid lock deadlocks.
  */
 export async function loadLockedCandidateRuntime(
   tx: DistributionTransaction,
@@ -276,8 +353,7 @@ export async function loadLockedCandidateRuntime(
 
   const runtimeByUserId = new Map<string, CandidateRuntimeState>();
   for (const userId of uniqueUserIds) {
-    const memberships = await membershipReader.listActive(userId);
-    const membership = activeWorkspaceMembership(memberships, policy.workspaceId);
+    const membership = await resolveActiveWorkspaceMembership(tx, membershipReader, policy.workspaceId, userId);
     const bucketKey = bucketByUser.get(userId)!;
     const reservedCount = reservedByBucket.get(bucketKey) ?? 0;
     const lastAssignedAt = await tx.getLastAssignedAt(policy.workspaceId, userId);

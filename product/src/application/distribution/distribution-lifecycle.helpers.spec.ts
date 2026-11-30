@@ -62,7 +62,22 @@ function makePolicy(overrides: Partial<DistributionPolicy> = {}): DistributionPo
   };
 }
 
-function makeHarness(proposal: DistributionProposal, policies: readonly DistributionPolicy[], memberships: WorkspaceMembership[]) {
+const ACTIVE_MANAGER: WorkspaceMembership = {
+  id: 'mem-mgr-1',
+  workspaceId: WS_ID,
+  userId: 'mgr-1',
+  baseRole: 'manager',
+  status: 'active',
+  createdAt: new Date('2026-11-01T00:00:00.000Z'),
+  revokedAt: null,
+};
+
+function makeHarness(
+  proposal: DistributionProposal,
+  policies: readonly DistributionPolicy[],
+  recipientMemberships: WorkspaceMembership[],
+  actorMembership: WorkspaceMembership | null = ACTIVE_MANAGER,
+) {
   const transitionProposalStatus = vi.fn(async (input: { nextStatus: 'expired' | 'stale'; reason: string; resolvedAt: Date }) => ({
     ...proposal,
     status: input.nextStatus,
@@ -101,7 +116,10 @@ function makeHarness(proposal: DistributionProposal, policies: readonly Distribu
   };
 
   const membershipReader: Pick<MembershipReader, 'listActive'> = {
-    listActive: vi.fn(async () => memberships),
+    listActive: vi.fn(async (userId: string) => {
+      if (userId === 'mgr-1') return actorMembership ? [actorMembership] : [];
+      return recipientMemberships;
+    }),
   };
 
   return { store, membershipReader, transitionProposalStatus, releaseCapacity, appendAudit };

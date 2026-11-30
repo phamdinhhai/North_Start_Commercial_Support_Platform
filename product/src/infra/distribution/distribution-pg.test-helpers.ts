@@ -1,48 +1,27 @@
 import { randomBytes, randomUUID } from 'node:crypto';
-import type { AuthRole, MembershipReader, WorkspaceMembership } from '../../ports/auth';
+import type { AuthRole, WorkspaceMembership } from '../../ports/auth';
 import { InMemoryWorkspaceKeyring } from '../../domain/content-digest/content-digester';
 import type { LeadId } from '../../domain/lead/lead';
 import type {
   DistributionLeadSnapshot,
   DistributionPolicy,
 } from '../../domain/distribution/distribution.types';
+import { PgMembershipStore } from '../membership/pg-membership.store';
 import { loadMigrations, Migrator } from '../postgres/migrator';
 import { PostgresService } from '../postgres/postgres.service';
 import { PgDistributionStore } from './pg-distribution.store';
-
-export class LiveMembershipStub implements Pick<MembershipReader, 'listActive'> {
-  private readonly rows = new Map<string, WorkspaceMembership[]>();
-
-  grant(userId: string, workspaceId: string, baseRole: AuthRole): void {
-    const existing = (this.rows.get(userId) ?? []).filter((m) => m.workspaceId !== workspaceId);
-    existing.push({
-      id: `mem-${userId}-${workspaceId}`,
-      workspaceId,
-      userId,
-      baseRole,
-      status: 'active',
-      createdAt: new Date('2026-11-01T00:00:00.000Z'),
-      revokedAt: null,
-    });
-    this.rows.set(userId, existing);
-  }
-
-  revoke(userId: string, workspaceId: string): void {
-    const existing = this.rows.get(userId) ?? [];
-    this.rows.set(userId, existing.filter((m) => m.workspaceId !== workspaceId));
-  }
-
-  async listActive(userId: string): Promise<WorkspaceMembership[]> {
-    return this.rows.get(userId) ?? [];
-  }
-}
 
 export interface DistributionPgHarness {
   readonly schema: string;
   readonly ws: string;
   readonly otherWs: string;
+  readonly issuer: string;
   readonly db: PostgresService;
   readonly store: PgDistributionStore;
+  readonly memberships: PgMembershipStore;
+  grantMember(subject: string, baseRole: AuthRole, workspaceId?: string): Promise<WorkspaceMembership>;
+  revokeMember(membership: WorkspaceMembership): Promise<void>;
+  setUserStatus(userId: string, status: 'active' | 'disabled'): Promise<void>;
   cleanup(): Promise<void>;
 }
 
@@ -50,6 +29,7 @@ export async function setupDistributionPgHarness(prefix: string): Promise<Distri
   const schema = `${prefix}_${randomUUID().replaceAll('-', '')}`;
   const ws = `ws-dist-${randomUUID()}`;
   const otherWs = `ws-dist-other-${randomUUID()}`;
+  const issuer = `https://idp.dist.test/${schema}`;
   const bootstrap = new PostgresService({ connectionString: process.env.TEST_DATABASE_URL });
   try {
     await bootstrap.query(`CREATE SCHEMA ${schema}`);
@@ -64,12 +44,28 @@ export async function setupDistributionPgHarness(prefix: string): Promise<Distri
   await new Migrator(db, loadMigrations()).up();
   await db.query('INSERT INTO workspace (id, name) VALUES ($1, $1), ($2, $2)', [ws, otherWs]);
   const store = new PgDistributionStore(db);
+  const memberships = new PgMembershipStore(db);
   return {
     schema,
     ws,
     otherWs,
+    issuer,
     db,
     store,
+    memberships,
+    async grantMember(subject: string, baseRole: AuthRole, workspaceId = ws): Promise<WorkspaceMembership> {
+      return memberships.grant({ workspaceId, issuer, subject, baseRole });
+    },
+    async revokeMember(membership: WorkspaceMembership): Promise<void> {
+      const revoked = await memberships.revokeById({
+        workspaceId: membership.workspaceId,
+        membershipId: membership.id,
+      });
+      if (!revoked) throw new Error(`expected active membership ${membership.id} to be revoked`);
+    },
+    async setUserStatus(userId: string, status: 'active' | 'disabled'): Promise<void> {
+      await db.query('UPDATE platform_user SET status = $2 WHERE id = $1', [userId, status]);
+    },
     async cleanup() {
       await db.query(`DROP SCHEMA IF EXISTS ${schema} CASCADE`);
       await db.onModuleDestroy();

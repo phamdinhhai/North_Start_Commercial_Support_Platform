@@ -1,4 +1,4 @@
-import type { AuthRole } from '../../ports/auth';
+import type { AuthRole, WorkspaceMembership } from '../../ports/auth';
 import { decodeDigest, digestAsContent, encodeDigest } from '../../domain/content-digest/versioned-content-digest';
 import type { ContentDigest } from '../../domain/content-digest/content-digester';
 import type { LeadId } from '../../domain/lead/lead';
@@ -18,6 +18,19 @@ import type {
 } from '../../domain/distribution/distribution.types';
 import type { DistributionAuditWrite } from '../../ports/distribution';
 import type { SqlExecutor } from '../postgres/postgres.service';
+
+const BASE_ROLES: ReadonlySet<string> = new Set(['admin', 'manager', 'sales', 'viewer']);
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export interface ActiveMembershipRow {
+  id: string;
+  workspace_id: string;
+  user_id: string;
+  base_role: string;
+  status: string;
+  created_at: Date;
+  revoked_at: Date | null;
+}
 
 export interface PolicyRevisionRow {
   workspace_id: string;
@@ -175,6 +188,91 @@ export async function listActivePoliciesWith(
     [workspaceId],
   );
   return res.rows.map(mapPolicyRow);
+}
+
+export async function findActiveWorkspaceMembershipWith(
+  exec: SqlExecutor,
+  workspaceId: string,
+  userId: string,
+): Promise<WorkspaceMembership | null> {
+  if (!UUID_PATTERN.test(userId)) return null;
+  const res = await exec.query<ActiveMembershipRow>(
+    `SELECT m.id, m.workspace_id, m.user_id, m.base_role, m.status, m.created_at, m.revoked_at
+       FROM memberships m
+       JOIN platform_user u ON u.id = m.user_id
+      WHERE m.workspace_id = $1
+        AND m.user_id = $2::uuid
+        AND m.status = 'active'
+        AND m.revoked_at IS NULL
+        AND u.status = 'active'
+      FOR SHARE OF m, u`,
+    [workspaceId, userId],
+  );
+  const row = res.rows[0];
+  if (!row || !BASE_ROLES.has(row.base_role) || row.status !== 'active' || row.revoked_at !== null) {
+    return null;
+  }
+  return Object.freeze({
+    id: row.id,
+    workspaceId: row.workspace_id,
+    userId: row.user_id,
+    baseRole: row.base_role as AuthRole,
+    status: 'active',
+    createdAt: row.created_at instanceof Date ? row.created_at : new Date(row.created_at),
+    revokedAt: null,
+  });
+}
+
+export async function recordPolicyRevisionWith(
+  exec: SqlExecutor,
+  input: { readonly policy: DistributionPolicy; readonly actorUserId: string },
+): Promise<DistributionPolicy> {
+  const { policy, actorUserId } = input;
+  const inserted = await exec.query<PolicyRevisionRow>(
+    `INSERT INTO distribution_policy_revision (
+       workspace_id, policy_id, revision, active, priority,
+       overlap_resolution, capacity_scope, fairness_strategy,
+       daily_capacity_limit, eligible_roles, criteria, candidates, created_by
+     ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10::text[], $11::jsonb, $12::jsonb, $13)
+     RETURNING workspace_id, policy_id, revision, active, priority,
+               overlap_resolution, capacity_scope, fairness_strategy,
+               daily_capacity_limit, eligible_roles, criteria, candidates`,
+    [
+      policy.workspaceId, policy.policyId, policy.revision, policy.active, policy.priority,
+      policy.overlapResolution, policy.capacityScope, policy.fairnessStrategy,
+      policy.dailyCapacityLimit, policy.eligibleRoles,
+      JSON.stringify(policy.criteria), JSON.stringify(policy.candidates), actorUserId,
+    ],
+  );
+
+  await exec.query(
+    `INSERT INTO distribution_policy_active (
+       workspace_id, policy_id, active_revision, active, updated_by
+     ) VALUES ($1, $2, $3, $4, $5)
+     ON CONFLICT (workspace_id, policy_id)
+     DO UPDATE SET active_revision = EXCLUDED.active_revision,
+                   active = EXCLUDED.active,
+                   updated_by = EXCLUDED.updated_by,
+                   updated_at = transaction_timestamp()`,
+    [policy.workspaceId, policy.policyId, policy.revision, policy.active, actorUserId],
+  );
+
+  await appendAuditWith(exec, {
+    workspaceId: policy.workspaceId,
+    policyId: policy.policyId,
+    policyRevision: policy.revision,
+    eventType: 'POLICY_RECORDED',
+    actorUserId,
+    details: {
+      active: policy.active,
+      priority: policy.priority,
+      overlapResolution: policy.overlapResolution,
+      capacityScope: policy.capacityScope,
+      fairnessStrategy: policy.fairnessStrategy,
+      dailyCapacityLimit: policy.dailyCapacityLimit,
+    },
+  });
+  return mapPolicyRow(inserted.rows[0]);
 }
 
 export async function appendAuditWith(exec: SqlExecutor, entry: DistributionAuditWrite): Promise<void> {

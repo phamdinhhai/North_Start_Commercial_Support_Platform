@@ -1,3 +1,4 @@
+import type { WorkspaceMembership } from './auth';
 import type { LeadId } from '../domain/lead/lead';
 import type {
   DistributionAuditEntry,
@@ -13,7 +14,8 @@ import type {
  *
  * Guardrails:
  * - Proposal-only (DIST-POL-04 / I-03 / I-09): zero Lead ownership or CE-1 state mutation.
- * - ADR-006 (PM-1): live membership checks remain outside or alongside persistence; `viewer`
+ * - ADR-006 (PM-1): live membership checks run inside the authoritative transaction when supported
+ *   by the store (enforcing active `platform_user.status = 'active'` and active membership); `viewer`
  *   is never eligible as a recipient.
  * - ADR-009: `requestDigest` is persisted as a workspace-scoped keyed HMAC-SHA256 digest.
  * - I-05: policy revisions and audit entries are append-only; proposals are never deleted.
@@ -93,8 +95,26 @@ export interface DistributionTransaction {
     leadId: LeadId,
   ): Promise<DistributionProposal | null>;
 
+  /**
+   * Transaction-local live membership lookup (ADR-006 / migration 010).
+   * Returns the user's active membership in `workspaceId` iff BOTH `memberships.status = 'active'`
+   * (`revoked_at IS NULL`) AND `platform_user.status = 'active'`; otherwise `null`.
+   * Implementations backed by PostgreSQL execute this on the transaction's own connection with
+   * row-level `FOR SHARE` on `platform_user` and `memberships` to close TOCTOU revocation races.
+   */
+  findActiveWorkspaceMembership?(
+    workspaceId: string,
+    userId: string,
+  ): Promise<WorkspaceMembership | null>;
+
   /** Lists active policies for the workspace inside the transaction. */
   listActivePolicies(workspaceId: string): Promise<readonly DistributionPolicy[]>;
+
+  /** Records a new immutable policy revision and updates the active pointer monotonically inside the transaction. */
+  recordPolicyRevision?(input: {
+    readonly policy: DistributionPolicy;
+    readonly actorUserId: string;
+  }): Promise<DistributionPolicy>;
 
   /** Reads and locks the capacity bucket row (`SELECT ... FOR UPDATE`), creating it at 0 if absent. */
   getCapacityForUpdate(

@@ -79,8 +79,9 @@ export class InMemoryMembershipStore implements MembershipStore {
   }
 
   async listActive(userId: string): Promise<WorkspaceMembership[]> {
+    if (this.users.get(userId)?.status !== 'active') return [];
     return [...this.rows.values()]
-      .filter((m) => m.userId === userId && m.status === 'active')
+      .filter((m) => m.userId === userId && m.status === 'active' && m.revokedAt === null)
       .sort((a, b) => a.workspaceId.localeCompare(b.workspaceId));
   }
 
