@@ -6,13 +6,31 @@ import { createRequire } from 'node:module';
 import { spawnSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 import { Client } from 'pg';
+import {
+  buildAttentionRestoreObservation,
+  seedAttentionFixtures,
+  verifyRestoredAttention,
+  seedDistributionFixtures,
+  verifyRestoredDistribution,
+} from './restore-rehearsal.r4164.mjs';
+
+export {
+  buildAttentionRestoreObservation,
+  seedAttentionFixtures,
+  verifyRestoredAttention,
+  seedDistributionFixtures,
+  verifyRestoredDistribution,
+};
 
 export const RESTORE_TABLES = Object.freeze([
-  'schema_migrations', 'workspace', 'integration_enrollment', 'integration_receipt', 'integration_audit',
+  'schema_migrations', 'workspace', 'platform_user', 'memberships',
+  'integration_enrollment', 'integration_receipt', 'integration_audit',
   'lead', 'commercial_envelope', 'source_connection', 'source_native_message', 'source_receipt', 'source_episode_link',
   'sync_stream', 'sync_page_commit', 'fabricated_delivery', 'fabricated_delivery_attempt',
   'research_capture_receipt', 'research_capture_audit', 'research_capture_failure',
   'attention_obligation', 'attention_event', 'attention_command', 'attention_sla_policy_revision', 'attention_sla_policy',
+  'distribution_policy_revision', 'distribution_policy_active', 'distribution_capacity_bucket',
+  'distribution_proposal', 'distribution_audit',
   'audit_record',
 ]);
 
@@ -113,124 +131,6 @@ export async function verifyRestoredResearchCapture(restoredDb, { digester, ciph
   const postPurgeRead = await store.read(expiredSelector, 'synthetic-restore-auditor');
   if (postPurgeRead.status !== 'not_found') throw new Error('Restored expired research capture row survived purge');
   return { liveDecrypted: true, expiredReadDenied: true, triggersEnforced: true, purgedCount: purge.purgedCount, remainingExpiredCount: purge.remainingExpiredCount };
-}
-
-export function buildAttentionRestoreObservation(decodeMetaSynthetic, metaSyntheticFixture) {
-  return decodeMetaSynthetic({
-    ...metaSyntheticFixture,
-    receiptId: 'restore-attention-receipt',
-    syntheticLinkage: { conversationId: 'restore-attention-conv', disclosure: 'fabricated_fixture_linkage' },
-    payload: {
-      object: 'page',
-      entry: [{
-        id: 'synthetic-page',
-        time: 1795132800000,
-        messaging: [{
-          sender: { id: 'synthetic-sender' },
-          recipient: { id: 'synthetic-page' },
-          timestamp: 1795132800000,
-          message: { mid: 'restore-attention-message', text: 'Fabricated Meta attention enquiry' },
-        }],
-      }],
-    },
-  });
-}
-
-export async function seedAttentionFixtures(db, { ctx, connectionId, receiptId, envelopeId, digester }) {
-  const { PgAttentionStore } = createRequire(import.meta.url)('../dist/infra/attention/pg-attention.store.js');
-  const store = new PgAttentionStore(db);
-  const policyInput = {
-    expectedRevision: 0,
-    idempotencyKey: 'restore-attention-policy-1',
-    reason: 'Synthetic restore SLA policy',
-    enabled: true,
-    clockMode: 'elapsed',
-    revisionStrategy: 'freeze_snapshot',
-    dstAmbiguityPolicy: 'reject_unknown',
-    archivePolicy: 'lifecycle_only',
-    nextResponseMode: 'none',
-    firstResponseTargetSeconds: 900,
-    nextResponseTargetSeconds: null,
-    breachWarningRatioPercent: 80,
-    ianaTimezone: 'UTC',
-    weeklySchedule: {},
-    holidayOverrides: [],
-  };
-  const policyPayload = JSON.stringify(['attention-policy', policyInput.expectedRevision, policyInput.idempotencyKey]);
-  const policy = await store.configurePolicy(ctx, policyInput, policyPayload, digester);
-  const observeInput = {
-    connectionId,
-    receiptId,
-    envelopeId,
-    idempotencyKey: 'restore-attention-observe-1',
-  };
-  const observePayload = JSON.stringify([
-    'attention-observe',
-    observeInput.connectionId,
-    observeInput.receiptId,
-    observeInput.envelopeId,
-    observeInput.idempotencyKey,
-  ]);
-  const observed = await store.observeReceipt(ctx, observeInput, observePayload, digester);
-  return { policy, observed, observeInput, observePayload };
-}
-
-export async function verifyRestoredAttention(restoredDb, { ctx, digester, observed, observeInput, observePayload }) {
-  const { PgAttentionStore } = createRequire(import.meta.url)('../dist/infra/attention/pg-attention.store.js');
-  const store = new PgAttentionStore(restoredDb);
-  // 1. Idempotent replay of observeReceipt returns idempotentReplay: true with identical obligation snapshot.
-  const replayed = await store.observeReceipt(ctx, observeInput, observePayload, digester);
-  if (!replayed.idempotentReplay || replayed.obligation.obligationId !== observed.obligation.obligationId) {
-    throw new Error('Restored attention observeReceipt idempotent replay failed');
-  }
-  // 2. Duplicate receipt observation with a fresh idempotency key fails closed (409 IDEMPOTENCY_CONFLICT).
-  try {
-    await store.observeReceipt(
-      ctx,
-      { ...observeInput, idempotencyKey: 'restore-attention-observe-dup' },
-      JSON.stringify(['attention-observe-dup', observeInput.receiptId]),
-      digester,
-    );
-    throw new Error('Restored attention duplicate receipt guard was not enforced');
-  } catch (error) {
-    if (error?.code !== 'IDEMPOTENCY_CONFLICT') throw error;
-  }
-  // 3. Restored append-only and non-deletion triggers forbid DELETE and TRUNCATE on all attention tables.
-  for (const sql of [
-    'DELETE FROM attention_obligation WHERE workspace_id = $1',
-    'DELETE FROM attention_event WHERE workspace_id = $1',
-    'DELETE FROM attention_command WHERE workspace_id = $1',
-    'DELETE FROM attention_sla_policy_revision WHERE workspace_id = $1',
-    'DELETE FROM attention_sla_policy WHERE workspace_id = $1',
-  ]) {
-    try {
-      await restoredDb.query(sql, [ctx.workspaceId]);
-      throw new Error(`Restored attention append-only trigger was not enforced for: ${sql}`);
-    } catch (error) {
-      if (error.code !== '23001') throw error;
-    }
-  }
-  for (const sql of [
-    'TRUNCATE TABLE attention_obligation CASCADE',
-    'TRUNCATE TABLE attention_event',
-    'TRUNCATE TABLE attention_command',
-    'TRUNCATE TABLE attention_sla_policy_revision CASCADE',
-    'TRUNCATE TABLE attention_sla_policy',
-  ]) {
-    try {
-      await restoredDb.query(sql);
-      throw new Error(`Restored attention truncate trigger was not enforced for: ${sql}`);
-    } catch (error) {
-      if (error.code !== '23001') throw error;
-    }
-  }
-  return {
-    observeReplayIdempotent: true,
-    duplicateReceiptRejected: true,
-    appendOnlyTriggersEnforced: true,
-    truncateTriggersEnforced: true,
-    obligationId: observed.obligation.obligationId,
-  };
 }
 
 export async function runRestoreRehearsal(env = process.env) {
@@ -341,6 +241,7 @@ export async function runRestoreRehearsal(env = process.env) {
     const attentionFixture = await seedAttentionFixtures(source, {
       ctx, connectionId: connection.id, receiptId: attentionAccepted.receiptId, envelopeId: attentionAccepted.envelopeId, digester: contentDigester(),
     });
+    const distributionFixture = await seedDistributionFixtures(source, { digester: contentDigester(), workspaceId: ctx.workspaceId });
 
     const expected = await snapshot(source);
     const began = performance.now();
@@ -381,6 +282,9 @@ export async function runRestoreRehearsal(env = process.env) {
     const attentionAfterRestore = await verifyRestoredAttention(restored, {
       ctx, digester: contentDigester(), ...attentionFixture,
     });
+    const distributionAfterRestore = await verifyRestoredDistribution(restored, {
+      digester: contentDigester(), ...distributionFixture,
+    });
 
     return {
       result: 'PASS',
@@ -391,6 +295,7 @@ export async function runRestoreRehearsal(env = process.env) {
       fabricatedDeliveryReplayAfterRestore: true,
       researchCaptureAfterRestore,
       attentionAfterRestore,
+      distributionAfterRestore,
       tables: actual,
       archiveSha256: createHash('sha256').update(await readFile(archive)).digest('hex'),
       restoreMs,

@@ -7,9 +7,11 @@ import {
   RESTORE_TABLES,
   buildAttentionRestoreObservation,
   seedAttentionFixtures,
+  seedDistributionFixtures,
   seedResearchCaptureFixtures,
   validateRestoreTarget,
   verifyRestoredAttention,
+  verifyRestoredDistribution,
   verifyRestoredResearchCapture,
 } from './restore-rehearsal.mjs';
 
@@ -172,6 +174,65 @@ describe('restore-rehearsal migration 024 safeguards', () => {
         appendOnlyTriggersEnforced: true,
         truncateTriggersEnforced: true,
         obligationId: fixture.observed.obligation.obligationId,
+      });
+    } finally {
+      await db.query(`DROP SCHEMA IF EXISTS ${schema} CASCADE`);
+      await db.onModuleDestroy();
+    }
+  });
+});
+
+describe('restore-rehearsal migration 027 distribution safeguards', () => {
+  it('includes all migration 027 distribution tables in RESTORE_TABLES', () => {
+    for (const table of [
+      'distribution_policy_revision',
+      'distribution_policy_active',
+      'distribution_capacity_bucket',
+      'distribution_proposal',
+      'distribution_audit',
+    ]) {
+      assert.ok(RESTORE_TABLES.includes(table), `Missing ${table} in RESTORE_TABLES`);
+    }
+  });
+
+  it('seeds and verifies migration 027 synthetic policy, proposal, capacity, idempotency, audit, and append-only guards on isolated PostgreSQL', async (t) => {
+    const dbUrl = process.env.TEST_DATABASE_URL;
+    if (!dbUrl) {
+      t.skip('TEST_DATABASE_URL not set');
+      return;
+    }
+    const { PostgresService } = require('../dist/infra/postgres/postgres.service.js');
+    const { Migrator, loadMigrations } = require('../dist/infra/postgres/migrator.js');
+    const { configuredContentDigester } = require('../dist/infra/crypto/configured-content-digester.js');
+
+    const schema = `restore_027_test_${randomUUID().replaceAll('-', '')}`;
+    const bootstrap = new PostgresService({ connectionString: dbUrl });
+    try {
+      await bootstrap.query(`CREATE SCHEMA ${schema}`);
+    } finally {
+      await bootstrap.onModuleDestroy();
+    }
+
+    const db = new PostgresService({ connectionString: dbUrl, options: `-c search_path=${schema}` });
+    try {
+      await new Migrator(db, loadMigrations()).up();
+      await db.query('INSERT INTO workspace(id, name) VALUES ($1, $2)', [RESEARCH_CAPTURE_SCOPE.workspaceId, 'Restore 027 unit test']);
+
+      const digestKeysJson = JSON.stringify([
+        { workspaceId: RESEARCH_CAPTURE_SCOPE.workspaceId, activeKid: 'test-dig-v1', keys: [{ kid: 'test-dig-v1', secretBase64: randomBytes(32).toString('base64') }] },
+      ]);
+      const digester = configuredContentDigester({ CONTENT_DIGEST_KEYS_JSON: digestKeysJson });
+
+      const fixture = await seedDistributionFixtures(db, { digester, workspaceId: RESEARCH_CAPTURE_SCOPE.workspaceId });
+      const result = await verifyRestoredDistribution(db, { digester, ...fixture });
+
+      assert.deepEqual(result, {
+        policyAndProposalRestored: true,
+        idempotencyReplayPreserved: true,
+        idempotencyConflictRefused: true,
+        appendOnlyGuardsEnforced: true,
+        truncateTriggersEnforced: true,
+        capacityPreserved: true,
       });
     } finally {
       await db.query(`DROP SCHEMA IF EXISTS ${schema} CASCADE`);

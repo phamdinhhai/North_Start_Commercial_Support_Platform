@@ -76,6 +76,7 @@ describe('Migrator — PH3 T3-08', () => {
       '024_research_capture_receipts',
       '025_attention_obligation',
       '026_attention_sla_policy',
+      '027_distribution_proposals',
       '028_attention_reconciliation_resolution',
     ]);
     expect(files.every((m) => m.up.length > 0 && m.down.length > 0)).toBe(true);
@@ -99,6 +100,16 @@ describe('Migrator — PH3 T3-08', () => {
     expect(attentionSlaPolicy?.up).toContain('FOR EACH STATEMENT EXECUTE FUNCTION attention_sla_policy_pointer_truncate_guard()');
     expect(attentionSlaPolicy?.up).not.toContain('FOR EACH STATEMENT EXECUTE FUNCTION attention_sla_policy_pointer_guard()');
     expect(attentionSlaPolicy?.down).toContain('DROP FUNCTION attention_sla_policy_pointer_truncate_guard();');
+
+    const distribution = files.find((m) => m.version === '027_distribution_proposals');
+    expect(distribution?.up).toContain('CREATE FUNCTION distribution_policy_active_truncate_guard()');
+    expect(distribution?.up).toContain('FOR EACH STATEMENT EXECUTE FUNCTION distribution_policy_active_truncate_guard()');
+    expect(distribution?.up).not.toContain('FOR EACH STATEMENT EXECUTE FUNCTION distribution_policy_active_guard()');
+    expect(distribution?.down).toContain('DROP FUNCTION distribution_policy_active_truncate_guard();');
+    expect(distribution?.up).toContain('CREATE FUNCTION distribution_proposal_truncate_guard()');
+    expect(distribution?.up).toContain('FOR EACH STATEMENT EXECUTE FUNCTION distribution_proposal_truncate_guard()');
+    expect(distribution?.up).not.toContain('FOR EACH STATEMENT EXECUTE FUNCTION distribution_proposal_guard()');
+    expect(distribution?.down).toContain('DROP FUNCTION distribution_proposal_truncate_guard();');
   });
 
   it('applies pending migrations in order and becomes idempotent', async () => {

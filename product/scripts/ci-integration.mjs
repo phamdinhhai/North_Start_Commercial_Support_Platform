@@ -44,6 +44,9 @@ const requiredSuites = [
   'src/infra/attention/attention-receipt-intake-wiring.integration.spec.ts',
   'src/infra/attention/attention-source-link-reconciliation.integration.spec.ts',
   'src/infra/attention/attention-reconciliation-resolution.integration.spec.ts',
+  'src/infra/distribution/distribution-pg.integration.spec.ts',
+  'src/infra/distribution/distribution-lifecycle-pg.integration.spec.ts',
+  'src/infra/distribution/distribution-authority-pg.integration.spec.ts',
 ];
 
 /** Every PostgreSQL suite on disk must be required, so a new suite can never be silently skipped. */

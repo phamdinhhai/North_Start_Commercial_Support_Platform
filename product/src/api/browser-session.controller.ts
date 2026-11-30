@@ -3,6 +3,8 @@ import { BROWSER_SESSION, BrowserSessionError, type BrowserSessionPort } from '.
 import { AUTH_CONTEXT_RESOLVER, type AuthContextResolver } from '../ports/auth';
 import { SYNTHETIC_PILOT_MODE } from '../ports/pilot-mode';
 import { SOURCE_SYNTHETIC_MODE } from '../ports/source-fixture-decoder';
+import { DISTRIBUTION_FEATURE_CONFIG } from '../ports/distribution';
+import type { DistributionFeatureConfig } from '../domain/distribution/distribution.types';
 
 interface SessionReply { header(name: string, value: string | readonly string[]): SessionReply; code(status: number): SessionReply; send(body?: unknown): unknown }
 @Controller('auth')
@@ -10,7 +12,8 @@ export class BrowserSessionController {
   constructor(@Inject(BROWSER_SESSION) private readonly sessions: BrowserSessionPort,
     @Inject(AUTH_CONTEXT_RESOLVER) private readonly auth: AuthContextResolver,
     @Optional() @Inject(SYNTHETIC_PILOT_MODE) private readonly syntheticOnly = false,
-    @Optional() @Inject(SOURCE_SYNTHETIC_MODE) private readonly sourceIntegration = false) {}
+    @Optional() @Inject(SOURCE_SYNTHETIC_MODE) private readonly sourceIntegration = false,
+    @Optional() @Inject(DISTRIBUTION_FEATURE_CONFIG) private readonly distributionConfig?: DistributionFeatureConfig) {}
 
   @Get('login')
   login(@Query('workspace') workspace: string | undefined, @Res() reply: SessionReply) {
@@ -22,7 +25,12 @@ export class BrowserSessionController {
   }
   @Get('session')
   session(@Headers() headers: Record<string, string | undefined>, @Res() reply: SessionReply) {
-    return reply.header('Cache-Control', 'no-store').send({ ...this.sessions.view(headers, this.auth.resolve({ headers })), syntheticOnly: this.syntheticOnly, sourceIntegration: this.sourceIntegration });
+    return reply.header('Cache-Control', 'no-store').send({
+      ...this.sessions.view(headers, this.auth.resolve({ headers })),
+      syntheticOnly: this.syntheticOnly,
+      sourceIntegration: this.sourceIntegration,
+      distributionEnabled: Boolean(this.distributionConfig?.enabled),
+    });
   }
   @Post('logout')
   logout(@Headers() headers: Record<string, string | undefined>, @Res() reply: SessionReply) {

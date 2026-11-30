@@ -1,0 +1,242 @@
+import { describe, expect, it, vi } from 'vitest';
+import type { LeadId } from '../../domain/lead/lead';
+import type { DistributionPolicy, DistributionProposal } from '../../domain/distribution/distribution.types';
+import type { DistributionPersistenceStore, DistributionTransaction } from '../../ports/distribution';
+import type { MembershipReader, WorkspaceMembership } from '../../ports/auth';
+import { runProposalStaleDetection } from './distribution-lifecycle.helpers';
+
+const WS_ID = 'ws-stale-unit';
+const LEAD_ID = '33333333-3333-4333-8333-333333333333' as LeadId;
+const PROPOSAL_ID = '44444444-4444-4444-8444-444444444444';
+
+function makeProposal(overrides: Partial<DistributionProposal> = {}): DistributionProposal {
+  return {
+    proposalId: PROPOSAL_ID,
+    idempotencyKey: 'idem-unit-1',
+    requestDigest: 'v1:HMAC-SHA256:k1:' + 'a'.repeat(64),
+    workspaceId: WS_ID,
+    leadId: LEAD_ID,
+    proposedRecipientUserId: 'sales-1',
+    proposedByActorId: 'mgr-1',
+    policyId: 'pol-1',
+    policyRevision: 1,
+    bucketKey: `${WS_ID}:policy:pol-1:2026-11-28`,
+    dayKey: '2026-11-28',
+    status: 'proposed',
+    statusReason: null,
+    requiresRecipientAcceptance: true,
+    ownershipMutated: false,
+    leadStateMutated: false,
+    fairnessDisclosure: {
+      strategy: 'round_robin',
+      policyId: 'pol-1',
+      policyRevision: 1,
+      capacityScope: 'per_policy',
+      bucketKey: `${WS_ID}:policy:pol-1:2026-11-28`,
+      tieBreaker: 'user_id_lexicographical',
+      selectedUserId: 'sales-1',
+      candidateEvaluations: [],
+    },
+    createdAt: '2026-11-28T10:00:00.000Z',
+    expiresAt: '2026-11-28T10:10:00.000Z',
+    resolvedAt: null,
+    ...overrides,
+  };
+}
+
+function makePolicy(overrides: Partial<DistributionPolicy> = {}): DistributionPolicy {
+  return {
+    policyId: 'pol-1',
+    workspaceId: WS_ID,
+    revision: 1,
+    active: true,
+    priority: 10,
+    overlapResolution: 'fail_closed_conflict',
+    capacityScope: 'per_policy',
+    fairnessStrategy: 'round_robin',
+    dailyCapacityLimit: 1,
+    eligibleRoles: ['sales'],
+    criteria: {},
+    candidates: [{ userId: 'sales-1' }],
+    ...overrides,
+  };
+}
+
+const ACTIVE_MANAGER: WorkspaceMembership = {
+  id: 'mem-mgr-1',
+  workspaceId: WS_ID,
+  userId: 'mgr-1',
+  baseRole: 'manager',
+  status: 'active',
+  createdAt: new Date('2026-11-01T00:00:00.000Z'),
+  revokedAt: null,
+};
+
+function makeHarness(
+  proposal: DistributionProposal,
+  policies: readonly DistributionPolicy[],
+  recipientMemberships: WorkspaceMembership[],
+  actorMembership: WorkspaceMembership | null = ACTIVE_MANAGER,
+) {
+  const transitionProposalStatus = vi.fn(async (input: { nextStatus: 'expired' | 'stale'; reason: string; resolvedAt: Date }) => ({
+    ...proposal,
+    status: input.nextStatus,
+    statusReason: input.reason,
+    resolvedAt: input.resolvedAt.toISOString(),
+  }));
+  const releaseCapacity = vi.fn(async () => 0);
+  const appendAudit = vi.fn(async () => undefined);
+
+  const tx: DistributionTransaction = {
+    lockIdempotencyScope: vi.fn(async () => undefined),
+    lockLeadProposalScope: vi.fn(async () => undefined),
+    findProposalById: vi.fn(async () => proposal),
+    findProposalByIdempotencyKey: vi.fn(async () => null),
+    findActiveProposalByLead: vi.fn(async () => proposal),
+    listActivePolicies: vi.fn(async () => policies),
+    getCapacityForUpdate: vi.fn(async () => ({ bucketKey: proposal.bucketKey, dayKey: proposal.dayKey, reservedCount: 1 })),
+    tryReserveCapacity: vi.fn(async () => ({ reserved: true, reservedCount: 1 })),
+    releaseCapacity,
+    getLastAssignedAt: vi.fn(async () => null),
+    getActiveProposalCount: vi.fn(async () => 1),
+    insertProposal: vi.fn(async () => undefined),
+    transitionProposalStatus,
+    appendAudit,
+    listExpiredActiveProposals: vi.fn(async () => []),
+  };
+
+  const store: DistributionPersistenceStore = {
+    recordPolicyRevision: vi.fn(),
+    listActivePolicies: vi.fn(async () => policies),
+    getPolicyRevision: vi.fn(async () => null),
+    withTransaction: vi.fn(async (fn) => fn(tx)),
+    findProposalById: vi.fn(async () => proposal),
+    listProposals: vi.fn(async () => [proposal]),
+    listAuditForWorkspace: vi.fn(async () => []),
+  };
+
+  const membershipReader: Pick<MembershipReader, 'listActive'> = {
+    listActive: vi.fn(async (userId: string) => {
+      if (userId === 'mgr-1') return actorMembership ? [actorMembership] : [];
+      return recipientMemberships;
+    }),
+  };
+
+  return { store, membershipReader, transitionProposalStatus, releaseCapacity, appendAudit };
+}
+
+describe('runProposalStaleDetection — expiry precedence', () => {
+  it('transitions a proposed proposal past expiresAt to expired (not stale) even when stale reasons exist', async () => {
+    const proposal = makeProposal();
+    const { store, membershipReader, transitionProposalStatus, releaseCapacity, appendAudit } = makeHarness(
+      proposal,
+      [], // policy inactive/superseded
+      [], // recipient membership revoked
+    );
+
+    const checkedAt = new Date('2026-11-28T10:10:00.000Z'); // exact expiresAt boundary
+    const outcome = await runProposalStaleDetection(store, membershipReader, {
+      workspaceId: WS_ID,
+      actorUserId: 'mgr-1',
+      proposalId: PROPOSAL_ID,
+      currentLead: { leadId: LEAD_ID, workspaceId: WS_ID, status: 'Accepted', existingOwnerUserId: 'other-sales' },
+      checkedAt,
+    });
+
+    expect(outcome.kind).toBe('checked');
+    if (outcome.kind !== 'checked') throw new Error('expected checked');
+    expect(outcome.result.stale).toBe(false);
+    expect(outcome.result.reasons).toEqual([]);
+    expect(outcome.result.proposal.status).toBe('expired');
+    expect(outcome.result.proposal.statusReason).toBe('PROPOSAL_TTL_EXPIRED');
+
+    expect(transitionProposalStatus).toHaveBeenCalledWith({
+      workspaceId: WS_ID,
+      proposalId: PROPOSAL_ID,
+      nextStatus: 'expired',
+      reason: 'PROPOSAL_TTL_EXPIRED',
+      resolvedAt: checkedAt,
+    });
+    expect(releaseCapacity).toHaveBeenCalledWith({
+      workspaceId: WS_ID,
+      bucketKey: proposal.bucketKey,
+      actorUserId: 'mgr-1',
+      proposalId: PROPOSAL_ID,
+      leadId: LEAD_ID,
+      reason: 'PROPOSAL_TTL_EXPIRED',
+    });
+    expect(appendAudit).toHaveBeenCalledWith({
+      workspaceId: WS_ID,
+      proposalId: PROPOSAL_ID,
+      leadId: LEAD_ID,
+      policyId: proposal.policyId,
+      policyRevision: proposal.policyRevision,
+      eventType: 'PROPOSAL_EXPIRED',
+      actorUserId: 'mgr-1',
+      details: { expiresAt: proposal.expiresAt, checkedAt: checkedAt.toISOString() },
+    });
+  });
+
+  it('transitions a proposed proposal past expiresAt to expired even when no stale reasons exist', async () => {
+    const proposal = makeProposal();
+    const activeMembership: WorkspaceMembership = {
+      id: 'mem-1',
+      workspaceId: WS_ID,
+      userId: 'sales-1',
+      baseRole: 'sales',
+      status: 'active',
+      createdAt: new Date('2026-11-01T00:00:00.000Z'),
+      revokedAt: null,
+    };
+    const { store, membershipReader, transitionProposalStatus, releaseCapacity, appendAudit } = makeHarness(
+      proposal,
+      [makePolicy()],
+      [activeMembership],
+    );
+
+    const checkedAt = new Date('2026-11-28T10:15:00.000Z');
+    const outcome = await runProposalStaleDetection(store, membershipReader, {
+      workspaceId: WS_ID,
+      actorUserId: 'mgr-1',
+      proposalId: PROPOSAL_ID,
+      currentLead: { leadId: LEAD_ID, workspaceId: WS_ID, status: 'New' },
+      checkedAt,
+    });
+
+    expect(outcome.kind).toBe('checked');
+    if (outcome.kind !== 'checked') throw new Error('expected checked');
+    expect(outcome.result.stale).toBe(false);
+    expect(outcome.result.reasons).toEqual([]);
+    expect(outcome.result.proposal.status).toBe('expired');
+    expect(transitionProposalStatus).toHaveBeenCalledWith(expect.objectContaining({ nextStatus: 'expired' }));
+    expect(releaseCapacity).toHaveBeenCalledWith(expect.objectContaining({ reason: 'PROPOSAL_TTL_EXPIRED' }));
+    expect(appendAudit).toHaveBeenCalledWith(expect.objectContaining({ eventType: 'PROPOSAL_EXPIRED' }));
+  });
+
+  it('still marks an unexpired proposed proposal as stale when stale conditions apply', async () => {
+    const proposal = makeProposal();
+    const { store, membershipReader, transitionProposalStatus, releaseCapacity, appendAudit } = makeHarness(
+      proposal,
+      [makePolicy()],
+      [], // recipient membership revoked
+    );
+
+    const checkedAt = new Date('2026-11-28T10:09:59.999Z'); // 1ms before expiresAt
+    const outcome = await runProposalStaleDetection(store, membershipReader, {
+      workspaceId: WS_ID,
+      actorUserId: 'mgr-1',
+      proposalId: PROPOSAL_ID,
+      currentLead: { leadId: LEAD_ID, workspaceId: WS_ID, status: 'New' },
+      checkedAt,
+    });
+
+    expect(outcome.kind).toBe('checked');
+    if (outcome.kind !== 'checked') throw new Error('expected checked');
+    expect(outcome.result.stale).toBe(true);
+    expect(outcome.result.reasons).toEqual(['RECIPIENT_MEMBERSHIP_REVOKED']);
+    expect(outcome.result.proposal.status).toBe('stale');
+    expect(transitionProposalStatus).toHaveBeenCalledWith(expect.objectContaining({ nextStatus: 'stale' }));
+    expect(releaseCapacity).toHaveBeenCalledWith(expect.objectContaining({ reason: 'RECIPIENT_MEMBERSHIP_REVOKED' }));
+    expect(appendAudit).toHaveBeenCalledWith(expect.objectContaining({ eventType: 'PROPOSAL_MARKED_STALE' }));
+  });
+});

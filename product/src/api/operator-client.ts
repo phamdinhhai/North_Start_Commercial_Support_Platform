@@ -1,6 +1,7 @@
 import { OPERATOR_STYLE } from './operator-style';
 import { OPERATOR_SCRIPT } from './operator-script';
 import { OPERATOR_MANAGER_SCRIPT } from './operator-manager';
+import { OPERATOR_DISTRIBUTION_SCRIPT } from './operator-distribution';
 import { OPERATOR_SOURCES_SCRIPT } from './operator-sources';
 import { OPERATOR_SYNC_HEALTH_SCRIPT } from './operator-sync-health-script';
 export const OPERATOR_CLIENT_HTML = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>North Star Operator</title><style>${OPERATOR_STYLE}</style></head><body>
@@ -9,6 +10,7 @@ export const OPERATOR_CLIENT_HTML = `<!doctype html><html lang="en"><head><meta 
 <section><h2>Context and evidence</h2><p>Trust guide: source evidence records what was captured; human entries are claims; AI inferences require evidence and review. Missing or uncorroborated business meaning remains UNKNOWN.</p><div id="context-status" class="notice" role="status" aria-live="polite">Select a lead.</div><div id="context"></div></section></main>
 <dialog id="command-dialog" aria-labelledby="dialog-title"><h2 id="dialog-title"></h2><form id="command-form"><div id="command-fields"></div><div id="dialog-status" class="notice" role="status"></div><button id="submit-command" type="submit">Record</button><button id="cancel-command" type="button">Cancel</button></form></dialog>
 <section id="manager-exceptions" hidden aria-label="Manager exception observations"></section>
+<section id="distribution-proposals" hidden aria-label="Distribution proposals visibility"></section>
 <section id="synthetic-sources" hidden aria-label="Synthetic source lab"></section>
 <section id="synchronization-health" hidden aria-label="Integration synchronization health"></section>
-<script>${OPERATOR_MANAGER_SCRIPT}</script><script>${OPERATOR_SOURCES_SCRIPT}</script><script>${OPERATOR_SYNC_HEALTH_SCRIPT}</script><script>${OPERATOR_SCRIPT}</script></body></html>`;
+<script>${OPERATOR_MANAGER_SCRIPT}</script><script>${OPERATOR_DISTRIBUTION_SCRIPT}</script><script>${OPERATOR_SOURCES_SCRIPT}</script><script>${OPERATOR_SYNC_HEALTH_SCRIPT}</script><script>${OPERATOR_SCRIPT}</script></body></html>`;

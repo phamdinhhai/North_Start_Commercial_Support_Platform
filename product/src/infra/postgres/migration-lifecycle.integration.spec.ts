@@ -79,7 +79,7 @@ integration('migration lifecycle — upgrade, rollback, and reapply on a disposa
     expect(await migrator.applied()).toEqual(migrationVersions);
     expect((await db.query('SELECT id FROM workspace WHERE id = $1', [probeId])).rows).toEqual([{ id: probeId }]);
 
-    // Verify statement-level TRUNCATE triggers on 025/026 tables refuse with restrict_violation (23001),
+    // Verify statement-level TRUNCATE triggers on 025/026/027 tables refuse with restrict_violation (23001),
     // not a PL/pgSQL runtime error (42703/55000) from NEW/OLD references in statement trigger functions.
     const truncateChecks = [
       { sql: 'TRUNCATE TABLE attention_obligation CASCADE', message: /attention_obligation rows cannot be deleted or truncated/ },
@@ -87,6 +87,10 @@ integration('migration lifecycle — upgrade, rollback, and reapply on a disposa
       { sql: 'TRUNCATE TABLE attention_command', message: /attention history ledger is append-only/ },
       { sql: 'TRUNCATE TABLE attention_sla_policy', message: /attention_sla_policy pointer cannot be deleted or truncated/ },
       { sql: 'TRUNCATE TABLE attention_sla_policy_revision CASCADE', message: /attention history ledger is append-only/ },
+      { sql: 'TRUNCATE TABLE distribution_policy_revision CASCADE', message: /distribution_policy_revision is forbidden: table is append-only/ },
+      { sql: 'TRUNCATE TABLE distribution_policy_active', message: /TRUNCATE on distribution_policy_active is forbidden/ },
+      { sql: 'TRUNCATE TABLE distribution_proposal CASCADE', message: /TRUNCATE on distribution_proposal is forbidden/ },
+      { sql: 'TRUNCATE TABLE distribution_audit', message: /distribution_audit is forbidden: table is append-only/ },
     ];
     for (const check of truncateChecks) {
       await expect(db.query(check.sql)).rejects.toMatchObject({

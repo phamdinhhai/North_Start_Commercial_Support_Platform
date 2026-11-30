@@ -66,6 +66,18 @@ import { ATTENTION_STORE, CONVERSATION_ATTENTION_SERVICE, TIMEZONE_CATALOG_PROBE
 import { attentionFeatureMode } from '../infra/attention/attention-feature-mode';
 import { createAttentionReceiptIntakeObserver } from '../infra/attention/attention-receipt-intake-observer';
 import { createAttentionSourceLinkReconciler } from '../infra/attention/attention-source-link-reconciler';
+import { DistributionReadController } from '../api/distribution-read.controller';
+import { DistributionReadError, DistributionReadService } from '../application/distribution/distribution-read.service';
+import { PersistentDistributionProposalService } from '../application/distribution/persistent-distribution.service';
+import { DistributionProposalCommandService } from '../application/distribution/distribution-proposal.command';
+import { PgDistributionStore } from '../infra/distribution/pg-distribution.store';
+import { resolveDistributionFeatureConfig } from '../infra/distribution/distribution-feature-config';
+import {
+  DISTRIBUTION_FEATURE_CONFIG,
+  DISTRIBUTION_STORE,
+  type DistributionPersistenceStore,
+} from '../ports/distribution';
+import type { DistributionFeatureConfig } from '../domain/distribution/distribution.types';
 
 /**
  * P0 pilot loop module (PH3 T3-03/T3-04 wiring + education B2C candidate flow).
@@ -76,7 +88,7 @@ import { createAttentionSourceLinkReconciler } from '../infra/attention/attentio
  */
 @Module({
   imports: [PostgresModule],
-  controllers: [PilotLoopController, PilotClosureController, FeedbackTelemetryController, LearningController, LeadExportController, DataLifecycleController, ContactAttemptController, AssertionDeliveryController, ManagerExceptionsController, AttentionController],
+  controllers: [PilotLoopController, PilotClosureController, FeedbackTelemetryController, LearningController, LeadExportController, DataLifecycleController, ContactAttemptController, AssertionDeliveryController, ManagerExceptionsController, AttentionController, DistributionReadController],
   providers: [
     { provide: TIMEZONE_CATALOG_PROBE, inject: [PostgresService], useFactory: (db: PostgresService) => new PgTimezoneValidator(db) },
     { provide: ATTENTION_STORE, inject: [PostgresService], useFactory: (db: PostgresService) => new PgAttentionStore(db) },
@@ -173,12 +185,65 @@ import { createAttentionSourceLinkReconciler } from '../infra/attention/attentio
       inject: [PILOT_STORE, ManualAdapter, SYNTHETIC_PILOT_MODE],
       useFactory: (store: PilotLoopStore, adapter: ManualAdapter, syntheticOnly: boolean) => new PilotLoopService(store, adapter, syntheticOnly),
     },
+    { provide: DISTRIBUTION_FEATURE_CONFIG, useFactory: (): DistributionFeatureConfig => resolveDistributionFeatureConfig() },
+    {
+      provide: DISTRIBUTION_STORE,
+      inject: [PostgresService],
+      useFactory: (db: PostgresService): DistributionPersistenceStore => {
+        if (resolvePilotStoreMode() === 'postgres') return new PgDistributionStore(db);
+        const unavailable = async (): Promise<never> => {
+          throw new DistributionReadError('DURABLE_STORAGE_REQUIRED', 503);
+        };
+        return {
+          withTransaction: unavailable,
+          recordPolicyRevision: unavailable,
+          listActivePolicies: unavailable,
+          getPolicyRevision: unavailable,
+          findProposalById: unavailable,
+          listProposals: unavailable,
+          listAuditForWorkspace: unavailable,
+        };
+      },
+    },
+    {
+      provide: PersistentDistributionProposalService,
+      inject: [DISTRIBUTION_FEATURE_CONFIG, MEMBERSHIP_STORE, DISTRIBUTION_STORE],
+      useFactory: (
+        config: DistributionFeatureConfig,
+        membershipReader: MembershipStore,
+        store: DistributionPersistenceStore,
+      ) => new PersistentDistributionProposalService({
+        config,
+        membershipReader,
+        store,
+        contentDigester: contentDigester(),
+      }),
+    },
+    {
+      provide: DistributionReadService,
+      inject: [DISTRIBUTION_STORE, DISTRIBUTION_FEATURE_CONFIG, LEAD_ACCESS_POLICY, PILOT_STORE],
+      useFactory: (
+        store: DistributionPersistenceStore,
+        config: DistributionFeatureConfig,
+        leadAccessPolicy: LeadAccessPolicy,
+        pilotStore: PilotLoopStore,
+      ) => new DistributionReadService({ store, config, leadAccessPolicy, pilotStore }),
+    },
+    {
+      provide: DistributionProposalCommandService,
+      inject: [PersistentDistributionProposalService, PILOT_STORE, DISTRIBUTION_FEATURE_CONFIG],
+      useFactory: (
+        proposals: PersistentDistributionProposalService,
+        pilotStore: PilotLoopStore,
+        config: DistributionFeatureConfig,
+      ) => new DistributionProposalCommandService({ proposals, pilotStore, config }),
+    },
     { provide: PilotClosureService, inject: [PILOT_STORE, LEAD_ACCESS_POLICY, PILOT_ASSIGNEE_DIRECTORY],
       useFactory: (store: PilotLoopStore, policy: LeadAccessPolicy, directory: PilotAssigneeDirectory) =>
         new PilotClosureService(store, policy, contentDigester(), directory) },
   ],
   // Shared with the integration controller so enrollment issuance uses the same resolver
   // (whatever AuthContextResolver this module binds, e.g. a future OIDC resolver).
-  exports: [AUTH_CONTEXT_RESOLVER, SYNTHETIC_PILOT_MODE, SOURCE_SYNTHETIC_MODE, ATTENTION_STORE, SourceIntegrationService, SourceContinuityService, LinkedSourceEvidenceQuery],
+  exports: [AUTH_CONTEXT_RESOLVER, SYNTHETIC_PILOT_MODE, SOURCE_SYNTHETIC_MODE, ATTENTION_STORE, DISTRIBUTION_FEATURE_CONFIG, DISTRIBUTION_STORE, PersistentDistributionProposalService, DistributionProposalCommandService, DistributionReadService, SourceIntegrationService, SourceContinuityService, LinkedSourceEvidenceQuery],
 })
 export class PilotLoopModule {}

@@ -56,6 +56,7 @@ describe('OidcAuthenticator — server-side workspace membership (security-criti
   it('ADR-006: a disabled platform user is unauthenticated although memberships stay active', async () => {
     const userId = (await store.resolveUserId(TEST_ISSUER, 'user-alice'))!;
     store.setUserStatus(userId, 'disabled');
+    expect(await store.listActive(userId)).toEqual([]);
     expect(await auth.authenticate(bearer(await mintToken(key)))).toEqual({ kind: 'unauthenticated', reason: 'unknown_identity' });
   });
 

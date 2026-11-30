@@ -185,6 +185,7 @@ integration('migration 010 + PgMembershipStore (PostgreSQL, ADR-006)', () => {
     const stranger = { authorization: `Bearer ${await mintToken(key, { sub: 'stranger', iss: issuer })}` };
     expect(await auth.authenticate(stranger)).toEqual({ kind: 'unauthenticated', reason: 'unknown_identity' });
     await db.query("UPDATE platform_user SET status='disabled' WHERE id=$1", [row.userId]);
+    expect(await store.listActive(row.userId)).toEqual([]);
     expect(await auth.authenticate(headers)).toEqual({ kind: 'unauthenticated', reason: 'unknown_identity' });
     await db.query("UPDATE platform_user SET status='active' WHERE id=$1", [row.userId]);
     expect(await store.revoke({ workspaceId: WS_A, issuer, subject: 'dana' }, { userId: adminId })).toBe(true);

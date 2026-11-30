@@ -36,6 +36,7 @@ const db = {
       { version: '024_research_capture_receipts' },
       { version: '025_attention_obligation' },
       { version: '026_attention_sla_policy' },
+      { version: '027_distribution_proposals' },
       { version: '028_attention_reconciliation_resolution' },
   ] })),
 };
@@ -89,7 +90,7 @@ describe('HealthController', () => {
         '011_governed_actions', '012_content_digest', '013_pilot_closure', '014_assertion_delivery', '015_data_lifecycle', '016_contact_attempt', '017_assertion_ops',
         '018_source_integration', '019_source_receipt_lookup_indexes', '020_source_episode_link',
         '021_source_link_receipt_guard', '022_sync_stream', '023_fabricated_delivery', '024_research_capture_receipts',
-        '025_attention_obligation', '026_attention_sla_policy', '028_attention_reconciliation_resolution',
+        '025_attention_obligation', '026_attention_sla_policy', '027_distribution_proposals', '028_attention_reconciliation_resolution',
       ]],
     );
   });
@@ -105,7 +106,7 @@ describe('HealthController', () => {
 
   it.each(['018_source_integration', '019_source_receipt_lookup_indexes', '020_source_episode_link',
     '021_source_link_receipt_guard', '022_sync_stream', '023_fabricated_delivery', '024_research_capture_receipts',
-    '025_attention_obligation', '026_attention_sla_policy', '028_attention_reconciliation_resolution'])('refuses readiness when consolidated integration migration %s is absent', async missing => {
+    '025_attention_obligation', '026_attention_sla_policy', '027_distribution_proposals', '028_attention_reconciliation_resolution'])('refuses readiness when consolidated integration migration %s is absent', async missing => {
     process.env = { DEPLOYMENT_MODE: 'pilot', DATABASE_URL: 'postgres://local/db' };
     const complete=await db.query();
     db.query.mockResolvedValueOnce({rows:complete.rows.filter(row=>row.version!==missing)});

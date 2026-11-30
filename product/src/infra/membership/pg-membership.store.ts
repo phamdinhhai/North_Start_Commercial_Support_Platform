@@ -80,8 +80,14 @@ export class PgMembershipStore implements MembershipStore {
   async listActive(userId: string): Promise<WorkspaceMembership[]> {
     if (!UUID_PATTERN.test(userId)) return [];
     const result = await this.db.query<MembershipRow>(
-      `SELECT ${COLUMNS} FROM memberships
-        WHERE user_id = $1 AND status = 'active' AND revoked_at IS NULL ORDER BY workspace_id`,
+      `SELECT m.id, m.workspace_id, m.user_id, m.base_role, m.status, m.created_at, m.revoked_at
+         FROM memberships m
+         JOIN platform_user u ON u.id = m.user_id
+        WHERE m.user_id = $1
+          AND m.status = 'active'
+          AND m.revoked_at IS NULL
+          AND u.status = 'active'
+        ORDER BY m.workspace_id`,
       [userId],
     );
     return result.rows.map(toMembership).filter((m): m is WorkspaceMembership => m !== null);
