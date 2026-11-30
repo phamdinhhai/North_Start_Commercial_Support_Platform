@@ -3,10 +3,11 @@ import { AUTH_CONTEXT_RESOLVER, type AuthContextResolver } from '../ports/auth';
 import { CONVERSATION_ATTENTION_SERVICE } from '../ports/conversation-attention';
 import { ConversationAttentionError, type AttentionObligationPageOptions } from '../ports/conversation-attention';
 import { ConversationAttentionService } from '../application/attention/conversation-attention.service';
-import { ATTENTION_LIFECYCLE_STATES, isCalendarValidIsoInstant } from '../domain/attention/attention-types';
+import { ATTENTION_LIFECYCLE_STATES, DEADLINE_STATUSES, isCalendarValidIsoInstant } from '../domain/attention/attention-types';
 
 const UUID_RE = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const STATES = new Set<string>(ATTENTION_LIFECYCLE_STATES);
+const DEADLINES = new Set<string>(DEADLINE_STATUSES);
 const CLASSIFICATIONS = new Set(['real', 'synthetic', 'all']);
 function validIsoInstant(value: string): boolean {
   return isCalendarValidIsoInstant(value);
@@ -48,9 +49,10 @@ export class AttentionController {
   }
 
   private parseQuery(query: Record<string, string | undefined>): AttentionObligationPageOptions {
-    const allowed = ['state', 'classification', 'conversationId', 'pageId', 'limit', 'cursor', 'asOf'];
+    const allowed = ['state', 'deadlineStatus', 'classification', 'conversationId', 'pageId', 'limit', 'cursor', 'asOf'];
     if (Object.keys(query).some(key => !allowed.includes(key))) throw new ConversationAttentionError('INPUT_INVALID', 400);
     if (query.state !== undefined && !STATES.has(query.state)) throw new ConversationAttentionError('INPUT_INVALID', 400);
+    if (query.deadlineStatus !== undefined && !DEADLINES.has(query.deadlineStatus)) throw new ConversationAttentionError('INPUT_INVALID', 400);
     if (query.classification !== undefined && !CLASSIFICATIONS.has(query.classification)) throw new ConversationAttentionError('INPUT_INVALID', 400);
     let limit: number | undefined;
     if (query.limit !== undefined) {
@@ -63,6 +65,7 @@ export class AttentionController {
     if (query.asOf !== undefined && !validIsoInstant(query.asOf)) throw new ConversationAttentionError('INPUT_INVALID', 400);
     return {
       ...(query.state ? { state: query.state as AttentionObligationPageOptions['state'] } : {}),
+      ...(query.deadlineStatus ? { deadlineStatus: query.deadlineStatus as AttentionObligationPageOptions['deadlineStatus'] } : {}),
       ...(query.classification ? { classification: query.classification as AttentionObligationPageOptions['classification'] } : {}),
       ...(query.conversationId ? { conversationId: query.conversationId } : {}),
       ...(query.pageId ? { pageId: query.pageId } : {}), ...(limit ? { limit } : {}),

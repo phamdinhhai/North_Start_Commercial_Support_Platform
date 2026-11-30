@@ -12,7 +12,9 @@ import type {
   AttentionLifecycleState,
   AttentionObligation,
   ConversationRef,
+  DeadlineStatus,
   LeadScope,
+  ReconciliationDisposition,
 } from '../domain/attention/attention-obligation';
 import type {
   AttentionArchivePolicy,
@@ -79,6 +81,7 @@ export interface AttentionObligationView {
 
 export interface AttentionObligationPageOptions {
   readonly state?: AttentionLifecycleState;
+  readonly deadlineStatus?: DeadlineStatus;
   readonly classification?: 'real' | 'synthetic' | 'all';
   readonly conversationId?: string;
   readonly pageId?: string;
@@ -125,6 +128,15 @@ export interface ArchiveOrReopenAttentionInput {
   readonly reason: string;
 }
 
+export interface ResolveAttentionReconciliationInput {
+  readonly obligationId: string;
+  readonly disposition: ReconciliationDisposition;
+  readonly reconciliationEventId: string;
+  readonly expectedRevision: number;
+  readonly idempotencyKey: string;
+  readonly reason: string;
+}
+
 export interface ConfigureAttentionSlaPolicyInput {
   readonly expectedRevision: number;
   readonly idempotencyKey: string;
@@ -154,7 +166,7 @@ export type AttentionLeadAuthorizer = (
   ctx: AuthContext,
   leadScope: LeadScope,
   lockedLeads: readonly AttentionLockedLeadAuthority[],
-  operation: 'read' | 'close' | 'archive' | 'reopen',
+  operation: 'read' | 'close' | 'archive' | 'reopen' | 'resolve_reconciliation',
 ) => Promise<void>;
 
 export interface StoredAttentionCommand {
@@ -214,6 +226,14 @@ export interface AttentionStore {
   reopenObligation(
     ctx: AuthContext,
     input: ArchiveOrReopenAttentionInput,
+    commandPayload: string,
+    digester: ContentDigester,
+    authorize: AttentionLeadAuthorizer,
+  ): Promise<AttentionCommandResult>;
+
+  resolveReconciliation(
+    ctx: AuthContext,
+    input: ResolveAttentionReconciliationInput,
     commandPayload: string,
     digester: ContentDigester,
     authorize: AttentionLeadAuthorizer,

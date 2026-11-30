@@ -42,6 +42,7 @@ function makePolicyMockStore(): AttentionStore {
     closeWithHumanReply: vi.fn(),
     archiveObligation: vi.fn(),
     reopenObligation: vi.fn(),
+    resolveReconciliation: vi.fn(),
     getActivePolicy: vi.fn().mockResolvedValue(null),
     configurePolicy: vi.fn().mockResolvedValue({
       snapshotId: 'snap-1',

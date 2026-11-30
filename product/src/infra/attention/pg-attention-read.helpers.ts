@@ -71,6 +71,10 @@ export async function listObligationsQuery(
     params.push(options.state);
     where.push(`o.lifecycle_state = $${params.length}`);
   }
+  if (options.deadlineStatus) {
+    params.push(options.deadlineStatus);
+    where.push(`o.deadline_status = $${params.length}`);
+  }
   if (options.classification === 'real') where.push('o.is_synthetic = false');
   else if (options.classification === 'synthetic') where.push('o.is_synthetic = true');
   if (options.conversationId) {
@@ -140,7 +144,7 @@ export async function listLeadObligationsQuery(
   }
 
   const evRes = await db.query<EventRow>(
-    `SELECT event_kind, obligation_id::text AS obligation_id, workspace_id, cycle_id::text AS cycle_id,
+    `SELECT id::text AS id, event_kind, obligation_id::text AS obligation_id, workspace_id, cycle_id::text AS cycle_id,
             connection_id::text AS connection_id, receipt_id, envelope_id::text AS envelope_id,
             occurred_at, source_sequence, actor_authority, actor_id, reason_code,
             stale_relative_to_watermark

@@ -8,12 +8,14 @@
 
 import {
   AttentionDomainError,
+  RECONCILIATION_DISPOSITIONS,
   assertNonEmptyToken,
   parseStrictIsoInstantMs,
   type AttentionDomainEvent,
   type AttentionLifecycleState,
   type AttentionObligation,
   type AttentionTransitionResult,
+  type ReconciliationDisposition,
   isActiveAttentionState,
 } from './attention-types';
 
@@ -176,6 +178,124 @@ export function reconcileAttentionAssociationScope(input: {
   };
 
   return { obligation: next, events: [event], requiresDeadlineRecompute: false };
+}
+
+export interface ReconciliationEvidenceBinding {
+  readonly eventId: string;
+  readonly connectionId: string;
+  readonly receiptId: string;
+  readonly envelopeId: string;
+  readonly sourceSequence: string;
+}
+
+const DISPOSITION_REASON_CODES: Readonly<Record<ReconciliationDisposition, string>> = {
+  hold_unknown: 'RECONCILIATION_HOLD_UNKNOWN',
+  recompute_deadline: 'RECONCILIATION_RECOMPUTE_DEADLINE',
+  archive_superseded: 'RECONCILIATION_ARCHIVE_SUPERSEDED',
+};
+
+/**
+ * Resolve an active `RECONCILIATION_REQUIRED` obligation with an explicit operator disposition
+ * bound to the latest `AssociationScopeReconciled` event evidence.
+ *
+ * Guardrails:
+ *   - I-01 / I-07: Never mutates obligation identity or leadScope fields (scope is immutable).
+ *   - I-05: Append-only `ReconciliationResolved` event; never mutates `lastHumanCloseAt` watermark.
+ *   - I-08: `hold_unknown` clears `RECONCILIATION_REQUIRED` into honest `UNKNOWN` (`RECONCILIATION_HELD_UNKNOWN`);
+ *     `recompute_deadline` fails closed when chronology is `UNKNOWN`.
+ *   - ATT-POL-04: `archive_superseded` transitions to `CLOSED_ARCHIVED` without advancing `lastHumanCloseAt`.
+ *   - OPEN: CE-1 — see ADR-001 (never mutates lead.status, ownerUserId, Handoff, or WorkItem).
+ */
+export function resolveAttentionReconciliation(input: {
+  readonly obligation: AttentionObligation;
+  readonly disposition: ReconciliationDisposition;
+  readonly actorId: string;
+  readonly reason: string;
+  readonly evidence: ReconciliationEvidenceBinding;
+}): AttentionTransitionResult {
+  assertNonEmptyToken(input.actorId, 'actorId');
+  assertNonEmptyToken(input.reason, 'reason');
+  if (!(RECONCILIATION_DISPOSITIONS as readonly string[]).includes(input.disposition)) {
+    throw new AttentionDomainError('INPUT_INVALID', `Unsupported reconciliation disposition: ${String(input.disposition)}`);
+  }
+  assertNonEmptyToken(input.evidence.eventId, 'evidence.eventId');
+  assertNonEmptyToken(input.evidence.connectionId, 'evidence.connectionId');
+  assertNonEmptyToken(input.evidence.receiptId, 'evidence.receiptId');
+  assertNonEmptyToken(input.evidence.envelopeId, 'evidence.envelopeId');
+  assertNonEmptyToken(input.evidence.sourceSequence, 'evidence.sourceSequence');
+
+  const { obligation, disposition, evidence } = input;
+  if (
+    !isActiveAttentionState(obligation.lifecycleState) ||
+    obligation.deadlineStatus !== 'RECONCILIATION_REQUIRED'
+  ) {
+    throw new AttentionDomainError(
+      'INPUT_INVALID',
+      `Only active RECONCILIATION_REQUIRED obligations may be resolved (lifecycle=${obligation.lifecycleState}, deadlineStatus=${obligation.deadlineStatus})`,
+    );
+  }
+
+  let next: AttentionObligation;
+  let requiresDeadlineRecompute = false;
+
+  if (disposition === 'hold_unknown') {
+    next = {
+      ...obligation,
+      revision: obligation.revision + 1,
+      lifecycleState: 'UNKNOWN',
+      deadlineStatus: 'UNKNOWN',
+      dueAt: null,
+      breachWarningAt: null,
+      deadlineUnknownReason: 'RECONCILIATION_HELD_UNKNOWN',
+    };
+  } else if (disposition === 'archive_superseded') {
+    next = {
+      ...obligation,
+      revision: obligation.revision + 1,
+      lifecycleState: 'CLOSED_ARCHIVED',
+      lastHumanCloseAt: obligation.lastHumanCloseAt,
+      deadlineStatus: 'NOT_APPLICABLE',
+      dueAt: null,
+      breachWarningAt: null,
+      deadlineUnknownReason: null,
+    };
+  } else {
+    // recompute_deadline: requires ordered chronology and known earliestUnansweredAt.
+    if (obligation.chronologyStatus === 'UNKNOWN' || obligation.earliestUnansweredAt === null) {
+      throw new AttentionDomainError(
+        'CHRONOLOGY_UNKNOWN',
+        'Cannot recompute deadline after reconciliation when chronologyStatus is UNKNOWN or earliestUnansweredAt is null',
+      );
+    }
+    next = {
+      ...obligation,
+      revision: obligation.revision + 1,
+      lifecycleState: 'OPEN_UNSCHEDULED',
+      deadlineStatus: 'UNKNOWN',
+      dueAt: null,
+      breachWarningAt: null,
+      deadlineUnknownReason: 'POLICY_UNCONFIGURED',
+    };
+    requiresDeadlineRecompute = true;
+  }
+
+  const event: AttentionDomainEvent = {
+    eventKind: 'ReconciliationResolved',
+    obligationId: obligation.obligationId,
+    workspaceId: obligation.workspaceId,
+    cycleId: obligation.cycleId,
+    connectionId: evidence.connectionId,
+    receiptId: evidence.receiptId,
+    envelopeId: evidence.envelopeId,
+    occurredAt: null,
+    sourceSequence: `reconciliation_event:${evidence.eventId}:${evidence.sourceSequence}`,
+    actorAuthority: 'authorized_operator',
+    actorId: input.actorId,
+    reasonCode: DISPOSITION_REASON_CODES[disposition],
+    staleRelativeToWatermark: false,
+  };
+
+  return { obligation: next, events: [event], requiresDeadlineRecompute };
 }
 
 /** Deterministic evaluation of BREACHING status against `asOf`. */

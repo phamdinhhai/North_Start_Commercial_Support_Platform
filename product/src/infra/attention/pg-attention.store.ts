@@ -25,6 +25,7 @@ import {
   type CloseAttentionWithHumanReplyInput,
   type ConfigureAttentionSlaPolicyInput,
   type ObserveAttentionReceiptInput,
+  type ResolveAttentionReconciliationInput,
 } from '../../ports/conversation-attention';
 import {
   archiveAttentionObligation,
@@ -56,6 +57,7 @@ import {
   writeAttentionAudit,
 } from './pg-attention.helpers';
 import { configurePolicyInTx } from './pg-attention-policy.helpers';
+import { resolveReconciliationInTx } from './pg-attention-reconciliation.helpers';
 import { listLeadObligationsQuery, listObligationsQuery } from './pg-attention-read.helpers';
 
 export interface ObserveReceiptInTxOptions {
@@ -301,6 +303,18 @@ export class PgAttentionStore implements AttentionStore {
     authorize: AttentionLeadAuthorizer,
   ): Promise<AttentionCommandResult> {
     return this.mutateLifecycleAction(ctx, input, 'reopen', commandPayload, digester, authorize);
+  }
+
+  async resolveReconciliation(
+    ctx: AuthContext,
+    input: ResolveAttentionReconciliationInput,
+    commandPayload: string,
+    digester: ContentDigester,
+    authorize: AttentionLeadAuthorizer,
+  ): Promise<AttentionCommandResult> {
+    return this.db.withTransaction((tx) =>
+      resolveReconciliationInTx(tx, ctx, input, commandPayload, digester, authorize),
+    );
   }
 
   private async mutateLifecycleAction(

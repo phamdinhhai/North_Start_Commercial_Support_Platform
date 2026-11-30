@@ -114,6 +114,14 @@ function makeMockStore(): AttentionStore {
       await authorize(ctx, scope, locked, 'reopen');
       return stubResult;
     }),
+    resolveReconciliation: vi.fn().mockImplementation(async (ctx, _input, _payload, _digester, authorize) => {
+      const scope = buildLeadScope({ effectiveLeadId: LEAD_EFF, originLeadId: LEAD_EFF });
+      const locked: AttentionLockedLeadAuthority[] = [
+        { workspaceId: WS, leadId: LEAD_EFF, ownerUserId: 'u-sales-1' },
+      ];
+      await authorize(ctx, scope, locked, 'resolve_reconciliation');
+      return stubResult;
+    }),
     getActivePolicy: vi.fn().mockResolvedValue(null),
     configurePolicy: vi.fn().mockResolvedValue({
       snapshotId: 'snap-1',

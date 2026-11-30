@@ -38,6 +38,8 @@ describe('AttentionController HTTP boundary', () => {
       '/attention/obligations?unexpected=x',
       '/attention/obligations?cursor=%00',
       '/attention/obligations?state=',
+      '/attention/obligations?deadlineStatus=',
+      '/attention/obligations?deadlineStatus=BOGUS',
       '/attention/obligations?classification=',
       '/attention/obligations?asOf=2026-11-27Tnot-a-time',
       '/attention/obligations?asOf=2026-11-27T10:00:00',
@@ -56,8 +58,8 @@ describe('AttentionController HTTP boundary', () => {
   it('passes validated workspace-scoped read options and lead id', async () => {
     await setup(); service.listObligations.mockResolvedValue({ items: [], nextCursor: null, asOf: 'now', completeness: 'UNKNOWN', verification: 'UNVERIFIED' });
     service.listLeadObligations.mockResolvedValue({ items: [], completeness: 'UNKNOWN', verification: 'UNVERIFIED' });
-    const page = await app.inject('/attention/obligations?classification=synthetic&limit=10&state=OPEN_SCHEDULED');
-    expect(page.statusCode).toBe(200); expect(service.listObligations).toHaveBeenCalledWith(ctx, { classification: 'synthetic', limit: 10, state: 'OPEN_SCHEDULED' });
+    const page = await app.inject('/attention/obligations?classification=synthetic&limit=10&state=OPEN_SCHEDULED&deadlineStatus=RECONCILIATION_REQUIRED');
+    expect(page.statusCode).toBe(200); expect(service.listObligations).toHaveBeenCalledWith(ctx, { classification: 'synthetic', limit: 10, state: 'OPEN_SCHEDULED', deadlineStatus: 'RECONCILIATION_REQUIRED' });
     const lead = await app.inject(`/attention/leads/${id}/obligations?includeHistory=true`);
     expect(lead.statusCode).toBe(200); expect(service.listLeadObligations).toHaveBeenCalledWith(ctx, id, { includeHistory: true });
   });

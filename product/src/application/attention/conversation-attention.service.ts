@@ -4,8 +4,9 @@
  * Guardrails:
  *   - ADR-006: enforces existing 4-role matrix (`admin`, `manager`, `sales`, `viewer`),
  *     denies `isDemo === true`, denies `viewer` on all mutations, enforces dual
- *     `originLeadId` + `effectiveLeadId` Lead-scoped read/write authorization, and
- *     enforces current Lead owner requirement on `closeWithHumanReply`.
+ *     `originLeadId` + `effectiveLeadId` Lead-scoped read/write authorization, enforces
+ *     current Lead owner requirement on `closeWithHumanReply`, and restricts
+ *     `resolveReconciliation` strictly to `admin`/`manager`.
  *   - ADR-007: gated behind explicit server feature flag (`enabled = false` default).
  *   - ADR-009: command idempotency payloads are canonicalized for keyed `ContentDigester`
  *     (`purpose = "command"`) without exposing raw digests or customer message text.
@@ -16,22 +17,17 @@ import type { AuthContext } from '../../ports/auth';
 import type { ContentDigester } from '../../ports/content-digester';
 import {
   ConversationAttentionError,
-  type ArchiveOrReopenAttentionInput,
   type AttentionCommandResult,
   type AttentionLeadAuthorizer,
   type AttentionLockedLeadAuthority,
   type AttentionObligationPage,
   type AttentionObligationPageOptions,
   type AttentionStore,
-  type CloseAttentionWithHumanReplyInput,
   type ConfigureAttentionSlaPolicyInput,
-  type ObserveAttentionReceiptInput,
   type TimezoneCatalogProbe,
 } from '../../ports/conversation-attention';
 import {
-  ATTENTION_LIFECYCLE_STATES,
   AttentionDomainError,
-  assertNoCe1CommercialStateMutation,
   isCalendarValidIsoInstant,
   type AttentionLifecycleState,
   type LeadScope,
@@ -41,42 +37,17 @@ import {
   validatePolicySnapshot,
   type AttentionSlaPolicySnapshot,
 } from '../../domain/attention/timezone-policy';
-
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-function isPrintableToken(v: unknown, maxLen: number): v is string {
-  return (
-    typeof v === 'string' &&
-    v.trim().length > 0 &&
-    v.length <= maxLen &&
-    !/[\x00-\x1f\x7f]/.test(v)
-  );
-}
-
-function canonicalJson(value: unknown): string {
-  if (value === null || typeof value !== 'object') return JSON.stringify(value);
-  if (Array.isArray(value)) return `[${value.map((item) => canonicalJson(item)).join(',')}]`;
-  const rec = value as Record<string, unknown>;
-  const keys = Object.keys(rec)
-    .filter((k) => rec[k] !== undefined)
-    .sort();
-  return `{${keys.map((k) => `${JSON.stringify(k)}:${canonicalJson(rec[k])}`).join(',')}}`;
-}
-
-function isUuid(v: unknown): v is string {
-  return typeof v === 'string' && UUID_RE.test(v);
-}
-
-function assertExactKeys(obj: unknown, expectedSortedKeys: string): Record<string, unknown> {
-  if (!obj || typeof obj !== 'object' || Array.isArray(obj)) {
-    throw new ConversationAttentionError('INPUT_INVALID', 400);
-  }
-  const record = obj as Record<string, unknown>;
-  if (Object.keys(record).sort().join(',') !== expectedSortedKeys) {
-    throw new ConversationAttentionError('INPUT_INVALID', 400);
-  }
-  return record;
-}
+import {
+  assertExactKeys,
+  canonicalJson,
+  isPrintableToken,
+  isUuid,
+  parseArchiveOrReopenInput,
+  parseCloseWithHumanReplyInput,
+  parseObserveReceiptInput,
+  parseResolveReconciliationInput,
+  validateListObligationsOptions,
+} from './conversation-attention.validation';
 
 export type LeadReadAuthorizer = (ctx: AuthContext, leadId: string) => Promise<unknown>;
 
@@ -117,15 +88,19 @@ export class ConversationAttentionService {
    * - `close` requires current `ownerUserId === ctx.userId` on `effectiveLeadId` across
    *   `sales`, `manager`, and `admin` (strict `requireOwner` per plan 02-rbac-evidence-and-audit).
    * - `archive` / `reopen` allow workspace `admin`/`manager` or current `ownerUserId` (`sales`).
+   * - `resolve_reconciliation` allows workspace `admin`/`manager` ONLY (never `sales` or `viewer`).
    */
   private readonly authorizeScope: AttentionLeadAuthorizer = async (
     ctx: AuthContext,
     leadScope: LeadScope,
     lockedLeads: readonly AttentionLockedLeadAuthority[],
-    operation: 'read' | 'close' | 'archive' | 'reopen',
+    operation: 'read' | 'close' | 'archive' | 'reopen' | 'resolve_reconciliation',
   ): Promise<void> => {
     if (operation !== 'read') {
       this.denyViewerMutation(ctx);
+    }
+    if (operation === 'resolve_reconciliation' && ctx.role !== 'admin' && ctx.role !== 'manager') {
+      throw new ConversationAttentionError('AUTHZ_DENIED', 403);
     }
 
     if (leadScope.kind === 'unlinked_conversation' || leadScope.effectiveLeadId === null) {
@@ -184,39 +159,7 @@ export class ConversationAttentionService {
     options: AttentionObligationPageOptions = {},
   ): Promise<AttentionObligationPage> {
     this.gate(ctx);
-    if (
-      options.state !== undefined &&
-      !(ATTENTION_LIFECYCLE_STATES as readonly string[]).includes(options.state)
-    ) {
-      throw new ConversationAttentionError('INPUT_INVALID', 400);
-    }
-    if (
-      options.classification !== undefined &&
-      !['real', 'synthetic', 'all'].includes(options.classification)
-    ) {
-      throw new ConversationAttentionError('INPUT_INVALID', 400);
-    }
-    if (
-      options.limit !== undefined &&
-      (!Number.isInteger(options.limit) || options.limit < 1 || options.limit > 100)
-    ) {
-      throw new ConversationAttentionError('INPUT_INVALID', 400);
-    }
-    if (options.cursor !== undefined && !isPrintableToken(options.cursor, 512)) {
-      throw new ConversationAttentionError('INPUT_INVALID', 400);
-    }
-    if (options.conversationId !== undefined && !isPrintableToken(options.conversationId, 256)) {
-      throw new ConversationAttentionError('INPUT_INVALID', 400);
-    }
-    if (options.pageId !== undefined && !isPrintableToken(options.pageId, 256)) {
-      throw new ConversationAttentionError('INPUT_INVALID', 400);
-    }
-    if (
-      options.asOfIso !== undefined &&
-      (typeof options.asOfIso !== 'string' || !isCalendarValidIsoInstant(options.asOfIso))
-    ) {
-      throw new ConversationAttentionError('INPUT_INVALID', 400);
-    }
+    validateListObligationsOptions(options);
     return this.store.listObligations(ctx, options);
   }
 
@@ -252,21 +195,7 @@ export class ConversationAttentionService {
     if (ctx.role !== 'admin') {
       throw new ConversationAttentionError('AUTHZ_DENIED', 403);
     }
-    const v = assertExactKeys(rawInput, 'connectionId,envelopeId,idempotencyKey,receiptId');
-    if (
-      !isUuid(v.connectionId) ||
-      !isUuid(v.envelopeId) ||
-      !isPrintableToken(v.receiptId, 256) ||
-      !isPrintableToken(v.idempotencyKey, 128)
-    ) {
-      throw new ConversationAttentionError('INPUT_INVALID', 400);
-    }
-    const input: ObserveAttentionReceiptInput = {
-      connectionId: v.connectionId,
-      receiptId: v.receiptId,
-      envelopeId: v.envelopeId,
-      idempotencyKey: v.idempotencyKey,
-    };
+    const input = parseObserveReceiptInput(rawInput);
     const payload = JSON.stringify([
       'attention-observe',
       input.connectionId,
@@ -284,37 +213,7 @@ export class ConversationAttentionService {
   ): Promise<AttentionCommandResult> {
     this.gate(ctx);
     this.denyViewerMutation(ctx);
-    if (!isUuid(obligationId)) {
-      throw new ConversationAttentionError('INPUT_INVALID', 400);
-    }
-    const v = assertExactKeys(
-      rawInput,
-      'connectionId,envelopeId,expectedRevision,idempotencyKey,reason,receiptId',
-    );
-    // Explicit fail-closed guard against any CE-1 commercial status bridging.
-    assertNoCe1CommercialStateMutation(v.leadStatus);
-
-    if (
-      !isUuid(v.connectionId) ||
-      !isUuid(v.envelopeId) ||
-      !isPrintableToken(v.receiptId, 256) ||
-      !Number.isSafeInteger(v.expectedRevision) ||
-      (v.expectedRevision as number) < 1 ||
-      !isPrintableToken(v.idempotencyKey, 128) ||
-      !isPrintableToken(v.reason, 2000)
-    ) {
-      throw new ConversationAttentionError('INPUT_INVALID', 400);
-    }
-
-    const input: CloseAttentionWithHumanReplyInput = {
-      obligationId,
-      connectionId: v.connectionId,
-      receiptId: v.receiptId,
-      envelopeId: v.envelopeId,
-      expectedRevision: v.expectedRevision as number,
-      idempotencyKey: v.idempotencyKey,
-      reason: v.reason,
-    };
+    const input = parseCloseWithHumanReplyInput(obligationId, rawInput);
     const payload = JSON.stringify([
       'attention-close',
       input.obligationId,
@@ -335,7 +234,7 @@ export class ConversationAttentionService {
   ): Promise<AttentionCommandResult> {
     this.gate(ctx);
     this.denyViewerMutation(ctx);
-    const input = this.parseArchiveOrReopenInput(obligationId, rawInput);
+    const input = parseArchiveOrReopenInput(obligationId, rawInput);
     const payload = JSON.stringify([
       'attention-archive',
       input.obligationId,
@@ -353,7 +252,7 @@ export class ConversationAttentionService {
   ): Promise<AttentionCommandResult> {
     this.gate(ctx);
     this.denyViewerMutation(ctx);
-    const input = this.parseArchiveOrReopenInput(obligationId, rawInput);
+    const input = parseArchiveOrReopenInput(obligationId, rawInput);
     const payload = JSON.stringify([
       'attention-reopen',
       input.obligationId,
@@ -362,6 +261,28 @@ export class ConversationAttentionService {
       input.reason,
     ]);
     return this.store.reopenObligation(ctx, input, payload, this.digester, this.authorizeScope);
+  }
+
+  async resolveReconciliation(
+    ctx: AuthContext,
+    obligationId: string,
+    rawInput: unknown,
+  ): Promise<AttentionCommandResult> {
+    this.gate(ctx);
+    if (ctx.role !== 'admin' && ctx.role !== 'manager') {
+      throw new ConversationAttentionError('AUTHZ_DENIED', 403);
+    }
+    const input = parseResolveReconciliationInput(obligationId, rawInput);
+    const payload = JSON.stringify([
+      'attention-resolve-reconciliation',
+      input.obligationId,
+      input.disposition,
+      input.reconciliationEventId,
+      input.expectedRevision,
+      input.idempotencyKey,
+      input.reason,
+    ]);
+    return this.store.resolveReconciliation(ctx, input, payload, this.digester, this.authorizeScope);
   }
 
   async getPolicy(ctx: AuthContext): Promise<{
@@ -453,30 +374,6 @@ export class ConversationAttentionService {
 
     const payload = canonicalJson(['attention-policy', input]);
     return this.store.configurePolicy(ctx, input, payload, this.digester);
-  }
-
-  private parseArchiveOrReopenInput(
-    obligationId: string,
-    rawInput: unknown,
-  ): ArchiveOrReopenAttentionInput {
-    if (!isUuid(obligationId)) {
-      throw new ConversationAttentionError('INPUT_INVALID', 400);
-    }
-    const v = assertExactKeys(rawInput, 'expectedRevision,idempotencyKey,reason');
-    if (
-      !Number.isSafeInteger(v.expectedRevision) ||
-      (v.expectedRevision as number) < 1 ||
-      !isPrintableToken(v.idempotencyKey, 128) ||
-      !isPrintableToken(v.reason, 2000)
-    ) {
-      throw new ConversationAttentionError('INPUT_INVALID', 400);
-    }
-    return {
-      obligationId,
-      expectedRevision: v.expectedRevision as number,
-      idempotencyKey: v.idempotencyKey,
-      reason: v.reason,
-    };
   }
 }
 

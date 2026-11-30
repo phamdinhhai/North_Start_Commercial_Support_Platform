@@ -68,6 +68,7 @@ export interface ObligationRow {
 }
 
 export interface EventRow {
+  readonly id?: string;
   readonly event_kind: AttentionEventKind;
   readonly obligation_id: string;
   readonly workspace_id: string;
@@ -190,6 +191,7 @@ export function toObligationView(
 
 export function rowToEvent(row: EventRow): AttentionDomainEvent {
   return {
+    ...(row.id ? { eventId: row.id } : {}),
     eventKind: row.event_kind,
     obligationId: row.obligation_id,
     workspaceId: row.workspace_id,
@@ -252,6 +254,7 @@ export function buildAttentionCursorScope(
     .update(
       JSON.stringify([
         options.state ?? null,
+        options.deadlineStatus ?? null,
         options.classification ?? 'all',
         options.conversationId ?? null,
         options.pageId ?? null,

@@ -52,11 +52,22 @@ export const ACTIVE_ATTENTION_STATES: ReadonlySet<AttentionLifecycleState> = new
 
 export type ChronologyStatus = 'ORDERED' | 'UNKNOWN';
 
-export type DeadlineStatus =
-  | 'NOT_APPLICABLE'
-  | 'COMPUTED'
-  | 'UNKNOWN'
-  | 'RECONCILIATION_REQUIRED';
+export const DEADLINE_STATUSES = [
+  'NOT_APPLICABLE',
+  'COMPUTED',
+  'UNKNOWN',
+  'RECONCILIATION_REQUIRED',
+] as const;
+
+export type DeadlineStatus = (typeof DEADLINE_STATUSES)[number];
+
+export const RECONCILIATION_DISPOSITIONS = [
+  'hold_unknown',
+  'recompute_deadline',
+  'archive_superseded',
+] as const;
+
+export type ReconciliationDisposition = (typeof RECONCILIATION_DISPOSITIONS)[number];
 
 export type DeadlineUnknownReason =
   | 'POLICY_UNCONFIGURED'
@@ -68,7 +79,8 @@ export type DeadlineUnknownReason =
   | 'DST_FOLD_AMBIGUOUS'
   | 'EMPTY_WORKING_SCHEDULE'
   | 'POLICY_REVISION_CONFLICT'
-  | 'ASSIGNEE_CLOCK_UNAVAILABLE';
+  | 'ASSIGNEE_CLOCK_UNAVAILABLE'
+  | 'RECONCILIATION_HELD_UNKNOWN';
 
 export type AttentionEventKind =
   | 'InboundObserved'
@@ -79,6 +91,7 @@ export type AttentionEventKind =
   | 'DeadlineComputed'
   | 'EvidenceRejected'
   | 'AssociationScopeReconciled'
+  | 'ReconciliationResolved'
   | 'CycleReopened';
 
 export type AttentionActorAuthority =
@@ -133,6 +146,7 @@ export interface AttentionObligation {
 }
 
 export interface AttentionDomainEvent {
+  readonly eventId?: string;
   readonly eventKind: AttentionEventKind;
   readonly obligationId: string;
   readonly workspaceId: string;
