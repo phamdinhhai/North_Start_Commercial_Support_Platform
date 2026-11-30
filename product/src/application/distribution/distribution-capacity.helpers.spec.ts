@@ -315,4 +315,55 @@ describe('distribution capacity safety — deterministic bucket lock ordering & 
       }),
     ).rejects.toThrow(/distribution_capacity_release_zero_reservation/);
   });
+
+  it('rejects invalid expireDueProposals command.limit outside integer 1..500 before opening a transaction', async () => {
+    const withTransaction = vi.fn(async () => {
+      throw new Error('should_not_open_transaction');
+    });
+    const store: DistributionPersistenceStore = {
+      recordPolicyRevision: vi.fn(),
+      listActivePolicies: vi.fn(async () => []),
+      getPolicyRevision: vi.fn(async () => null),
+      withTransaction,
+      findProposalById: vi.fn(async () => null),
+      listProposals: vi.fn(async () => []),
+      listAuditForWorkspace: vi.fn(async () => []),
+    };
+    const membershipReader: Pick<MembershipReader, 'listActive'> = {
+      listActive: vi.fn(async () => [ACTIVE_MANAGER]),
+    };
+
+    const invalidLimits: unknown[] = [0, -1, 501, 1.5, Number.NaN, Number.POSITIVE_INFINITY, '10'];
+    for (const limit of invalidLimits) {
+      const res = await runProposalExpirationSweep(store, membershipReader, {
+        workspaceId: WS_ID,
+        actorUserId: 'mgr-1',
+        asOf: AS_OF,
+        limit: limit as number,
+      });
+      expect(res).toMatchObject({ kind: 'refused', code: 'INVALID_INPUT' });
+    }
+    expect(withTransaction).not.toHaveBeenCalled();
+
+    // Boundary values 1 and 500 are accepted and passed through to listExpiredActiveProposals.
+    const listExpiredActiveProposals = vi.fn(async () => []);
+    const validTx = {
+      listExpiredActiveProposals,
+    } as unknown as DistributionTransaction;
+    const validStore: DistributionPersistenceStore = {
+      ...store,
+      withTransaction: vi.fn(async (fn) => fn(validTx)),
+    };
+    for (const validLimit of [1, 500]) {
+      const res = await runProposalExpirationSweep(validStore, membershipReader, {
+        workspaceId: WS_ID,
+        actorUserId: 'mgr-1',
+        asOf: AS_OF,
+        limit: validLimit,
+      });
+      expect(res).toEqual({ kind: 'completed', result: { expiredProposalIds: [], releasedBuckets: [] } });
+    }
+    expect(listExpiredActiveProposals).toHaveBeenNthCalledWith(1, WS_ID, AS_OF, 1);
+    expect(listExpiredActiveProposals).toHaveBeenNthCalledWith(2, WS_ID, AS_OF, 500);
+  });
 });

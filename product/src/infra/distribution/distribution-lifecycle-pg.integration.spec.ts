@@ -233,6 +233,7 @@ suite('R4.16.4 Distribution PG16 — expiration, stale detection, and DB immutab
     expect(eventTypes).not.toContain('PROPOSAL_MARKED_STALE');
     const releaseAudit = audits.rows.find((r) => r.event_type === 'CAPACITY_RELEASED');
     expect(releaseAudit?.details?.reason).toBe('PROPOSAL_TTL_EXPIRED');
+    expect(releaseAudit?.details?.dayKey).toBe(created.proposal.dayKey);
   });
 
   it('enforces DB-level I-05 append-only/immutability guards, ADR-006 viewer/revoked refusals, and non-empty rollback guard', async () => {

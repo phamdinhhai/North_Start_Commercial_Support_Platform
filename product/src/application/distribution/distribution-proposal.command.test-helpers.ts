@@ -20,6 +20,12 @@ import type {
 import type { PilotLoopState } from '../../ports/pilot-loop.types';
 import { PersistentDistributionProposalService } from './persistent-distribution.service';
 import { DistributionProposalCommandService } from './distribution-proposal.command';
+import {
+  compareBucketKeys,
+  EXPIRATION_SWEEP_MAX_LIMIT,
+  EXPIRATION_SWEEP_MIN_LIMIT,
+  normalizeIdentifier,
+} from './distribution-identifiers';
 
 export const WS = 'ws-orch-1';
 export const OTHER_WS = 'ws-orch-other';
@@ -55,6 +61,7 @@ export class LiveMembershipStub implements Pick<MembershipReader, 'listActive'> 
 }
 
 interface SnapshotState {
+  policies: Map<string, DistributionPolicy[]>;
   proposals: Map<string, DistributionProposalRecord>;
   capacities: Map<string, DistributionCapacityState>;
   audits: DistributionAuditEntry[];
@@ -71,7 +78,12 @@ export class TransactionalMemoryDistributionStore implements DistributionPersist
   authoritativeLeadLookup?: (leadId: LeadId) => AuthoritativeLeadRow | null;
 
   private cloneState(): SnapshotState {
+    const policies = new Map<string, DistributionPolicy[]>();
+    for (const [k, list] of this.policies.entries()) {
+      policies.set(k, [...list]);
+    }
     return {
+      policies,
       proposals: new Map(this.proposals),
       capacities: new Map(this.capacities),
       audits: [...this.audits],
@@ -79,9 +91,31 @@ export class TransactionalMemoryDistributionStore implements DistributionPersist
   }
 
   private restoreState(snap: SnapshotState): void {
+    this.policies = snap.policies;
     this.proposals = snap.proposals;
     this.capacities = snap.capacities;
     this.audits = snap.audits;
+  }
+
+  private async recordPolicyRevisionInCurrentState(
+    input: { readonly policy: DistributionPolicy; readonly actorUserId: string },
+    appendAudit: (entry: DistributionAuditWrite) => Promise<void>,
+  ): Promise<DistributionPolicy> {
+    const k = `${input.policy.workspaceId}\0${input.policy.policyId}`;
+    const list = this.policies.get(k) ?? [];
+    if (list.some((p) => p.revision >= input.policy.revision)) {
+      throw new Error('non_monotonic_policy_revision');
+    }
+    this.policies.set(k, [...list, input.policy]);
+    await appendAudit({
+      workspaceId: input.policy.workspaceId,
+      policyId: input.policy.policyId,
+      policyRevision: input.policy.revision,
+      eventType: 'POLICY_RECORDED',
+      actorUserId: input.actorUserId,
+      details: { active: input.policy.active },
+    });
+    return input.policy;
   }
 
   async withTransaction<T>(fn: (tx: DistributionTransaction) => Promise<T>): Promise<T> {
@@ -112,6 +146,8 @@ export class TransactionalMemoryDistributionStore implements DistributionPersist
             }
           : {}),
         listActivePolicies: async (ws) => this.listActivePolicies(ws),
+        recordPolicyRevision: async (input) =>
+          this.recordPolicyRevisionInCurrentState(input, (entry) => tx.appendAudit(entry)),
         getCapacityForUpdate: async (ws, bucketKey, dayKey) => {
           const k = `${ws}\0${bucketKey}`;
           let state = this.capacities.get(k);
@@ -139,7 +175,12 @@ export class TransactionalMemoryDistributionStore implements DistributionPersist
             leadId: input.leadId,
             eventType: 'CAPACITY_RESERVED',
             actorUserId: input.actorUserId,
-            details: { bucketKey: input.bucketKey, reservedCount: next.reservedCount, limit: input.limit },
+            details: {
+              bucketKey: input.bucketKey,
+              dayKey: input.dayKey,
+              reservedCount: next.reservedCount,
+              limit: input.limit,
+            },
           });
           return { reserved: true, reservedCount: next.reservedCount };
         },
@@ -160,7 +201,12 @@ export class TransactionalMemoryDistributionStore implements DistributionPersist
             leadId: input.leadId,
             eventType: 'CAPACITY_RELEASED',
             actorUserId: input.actorUserId,
-            details: { bucketKey: input.bucketKey, reservedCount: nextCount, reason: input.reason },
+            details: {
+              bucketKey: input.bucketKey,
+              dayKey: cur.dayKey,
+              reservedCount: nextCount,
+              reason: input.reason,
+            },
           });
           return nextCount;
         },
@@ -185,6 +231,18 @@ export class TransactionalMemoryDistributionStore implements DistributionPersist
         insertProposal: async (record) => {
           const k = `${record.workspaceId}\0${record.idempotencyKey}`;
           if (this.proposals.has(k)) throw new Error('duplicate_idempotency_key');
+          if (record.proposal.status === 'proposed') {
+            const normalizedLeadId = normalizeIdentifier(record.proposal.leadId);
+            for (const existing of this.proposals.values()) {
+              if (
+                existing.workspaceId === record.workspaceId &&
+                existing.proposal.status === 'proposed' &&
+                normalizeIdentifier(existing.proposal.leadId) === normalizedLeadId
+              ) {
+                throw new Error('duplicate_active_lead_proposal');
+              }
+            }
+          }
           this.proposals.set(k, record);
         },
         transitionProposalStatus: async (input) => {
@@ -227,6 +285,7 @@ export class TransactionalMemoryDistributionStore implements DistributionPersist
           });
         },
         listExpiredActiveProposals: async (ws, asOf, limit) => {
+          const bounded = Math.max(EXPIRATION_SWEEP_MIN_LIMIT, Math.min(limit, EXPIRATION_SWEEP_MAX_LIMIT));
           const due: DistributionProposal[] = [];
           for (const rec of this.proposals.values()) {
             if (
@@ -238,7 +297,12 @@ export class TransactionalMemoryDistributionStore implements DistributionPersist
               due.push(rec.proposal);
             }
           }
-          return due.slice(0, limit);
+          due.sort((left, right) => {
+            const byExpiry = Date.parse(left.expiresAt!) - Date.parse(right.expiresAt!);
+            if (byExpiry !== 0) return byExpiry;
+            return compareBucketKeys(left.proposalId, right.proposalId);
+          });
+          return due.slice(0, bounded);
         },
       };
       try {
@@ -255,28 +319,7 @@ export class TransactionalMemoryDistributionStore implements DistributionPersist
   }
 
   async recordPolicyRevision(input: { readonly policy: DistributionPolicy; readonly actorUserId: string }): Promise<DistributionPolicy> {
-    const k = `${input.policy.workspaceId}\0${input.policy.policyId}`;
-    const list = this.policies.get(k) ?? [];
-    if (list.some((p) => p.revision >= input.policy.revision)) {
-      throw new Error('non_monotonic_policy_revision');
-    }
-    list.push(input.policy);
-    this.policies.set(k, list);
-    this.audits.push({
-      id: randomUUID(),
-      workspaceId: input.policy.workspaceId,
-      proposalId: null,
-      leadId: null,
-      policyId: input.policy.policyId,
-      policyRevision: input.policy.revision,
-      eventType: 'POLICY_RECORDED',
-      actorUserId: input.actorUserId,
-      idempotencyKey: null,
-      refusalCode: null,
-      details: { active: input.policy.active },
-      recordedAt: new Date().toISOString(),
-    });
-    return input.policy;
+    return this.withTransaction((tx) => tx.recordPolicyRevision!(input));
   }
 
   async listActivePolicies(workspaceId: string): Promise<readonly DistributionPolicy[]> {

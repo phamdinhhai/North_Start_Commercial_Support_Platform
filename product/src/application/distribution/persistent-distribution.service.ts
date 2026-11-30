@@ -33,6 +33,7 @@ import {
   checkProposalIdempotencyReplay,
   hasValidPolicyCandidateIds,
   isNonEmptyBoundedIdentifier,
+  isValidOptionalExpirationSweepLimit,
   isValidOptionalLeadVersion,
   isValidOptionalOwnerUserId,
   isValidUuidIdentifier,
@@ -385,7 +386,8 @@ export class PersistentDistributionProposalService {
       !isNonEmptyBoundedIdentifier(command.workspaceId, 256) ||
       !isNonEmptyBoundedIdentifier(command.actorUserId, 256) ||
       !(command.asOf instanceof Date) ||
-      Number.isNaN(command.asOf.getTime())
+      Number.isNaN(command.asOf.getTime()) ||
+      !isValidOptionalExpirationSweepLimit(command.limit)
     ) {
       return { kind: 'refused', code: 'INVALID_INPUT', reason: 'Expiration sweep inputs are missing or invalid.' };
     }

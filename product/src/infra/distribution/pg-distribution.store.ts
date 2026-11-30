@@ -177,12 +177,12 @@ class PgDistributionTransaction implements DistributionTransaction {
     readonly leadId: LeadId;
     readonly reason: string;
   }): Promise<number> {
-    const res = await this.tx.query<{ reserved_count: number }>(
+    const res = await this.tx.query<{ reserved_count: number; day_key: string }>(
       `UPDATE distribution_capacity_bucket
           SET reserved_count = reserved_count - 1,
               updated_at = transaction_timestamp()
         WHERE workspace_id = $1 AND bucket_key = $2 AND reserved_count > 0
-        RETURNING reserved_count`,
+        RETURNING reserved_count, day_key`,
       [input.workspaceId, input.bucketKey],
     );
     if (res.rows.length === 0) {
@@ -201,13 +201,14 @@ class PgDistributionTransaction implements DistributionTransaction {
       );
     }
     const nextCount = res.rows[0].reserved_count;
+    const dayKey = res.rows[0].day_key;
     await this.appendAudit({
       workspaceId: input.workspaceId,
       proposalId: input.proposalId,
       leadId: input.leadId,
       eventType: 'CAPACITY_RELEASED',
       actorUserId: input.actorUserId,
-      details: { bucketKey: input.bucketKey, reservedCount: nextCount, reason: input.reason },
+      details: { bucketKey: input.bucketKey, dayKey, reservedCount: nextCount, reason: input.reason },
     });
     return nextCount;
   }

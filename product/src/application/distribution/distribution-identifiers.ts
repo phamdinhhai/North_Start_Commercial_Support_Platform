@@ -67,6 +67,33 @@ export function compareBucketKeys(left: string, right: string): number {
   return 0;
 }
 
+export const EXPIRATION_SWEEP_DEFAULT_LIMIT = 100;
+export const EXPIRATION_SWEEP_MIN_LIMIT = 1;
+export const EXPIRATION_SWEEP_MAX_LIMIT = 500;
+
+export function isValidOptionalExpirationSweepLimit(value: unknown): boolean {
+  return (
+    value === undefined ||
+    (typeof value === 'number' &&
+      Number.isInteger(value) &&
+      value >= EXPIRATION_SWEEP_MIN_LIMIT &&
+      value <= EXPIRATION_SWEEP_MAX_LIMIT)
+  );
+}
+
+export function resolveExpirationSweepLimit(value: unknown): number | null {
+  if (value === undefined) return EXPIRATION_SWEEP_DEFAULT_LIMIT;
+  if (
+    typeof value === 'number' &&
+    Number.isInteger(value) &&
+    value >= EXPIRATION_SWEEP_MIN_LIMIT &&
+    value <= EXPIRATION_SWEEP_MAX_LIMIT
+  ) {
+    return value;
+  }
+  return null;
+}
+
 export function isValidOptionalLeadVersion(value: unknown): boolean {
   return value === undefined || (typeof value === 'number' && Number.isInteger(value) && value >= 1);
 }

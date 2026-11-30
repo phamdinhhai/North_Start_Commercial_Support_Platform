@@ -18,6 +18,7 @@ import {
   type PersistentProposeDistributionCommand,
 } from './persistent-distribution.service';
 import {
+  isValidOptionalExpirationSweepLimit,
   isValidOptionalOwnerUserId,
   isValidUuidIdentifier,
   normalizeIdentifier,
@@ -350,11 +351,15 @@ export class DistributionProposalCommandService {
     const authRefusal = this.authorize(command.auth);
     if (authRefusal) return authRefusal;
     const asOf = command.asOf ?? this.clock();
-    if (!(asOf instanceof Date) || Number.isNaN(asOf.getTime())) {
+    if (
+      !(asOf instanceof Date) ||
+      Number.isNaN(asOf.getTime()) ||
+      !isValidOptionalExpirationSweepLimit(command.limit)
+    ) {
       return {
         kind: 'refused',
         code: 'INVALID_INPUT',
-        reason: 'Expiration timestamp is invalid.',
+        reason: 'Expiration sweep inputs are missing or invalid.',
       };
     }
     return this.deps.proposals.expireDueProposals({

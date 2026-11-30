@@ -25,6 +25,7 @@ import {
   compareBucketKeys,
   normalizeIdentifier,
   normalizeOptionalIdentifier,
+  resolveExpirationSweepLimit,
   sortDistinctBucketKeys,
 } from './distribution-identifiers';
 
@@ -138,6 +139,12 @@ export async function releaseAutoExpiredProposal(
  * `loadLockedCandidateRuntime` to prevent AB-BA deadlocks across concurrent sweeps and
  * proposals), and appends `PROPOSAL_EXPIRED` + `CAPACITY_RELEASED` audit rows.
  * Revalidates the acting requester transaction-locally before mutating any proposal.
+ *
+ * Batch failure semantics (fail-closed, whole-transaction rollback):
+ * All transitions, capacity releases, and audit rows in a sweep batch execute inside a single
+ * transaction without per-item savepoints. If any `releaseCapacity` call detects an accounting
+ * anomaly (missing bucket or `reserved_count = 0`), the error propagates and rolls back the
+ * entire sweep transaction atomically so accounting anomalies are never silently masked.
  */
 export async function runProposalExpirationSweep(
   store: DistributionPersistenceStore,
@@ -147,7 +154,14 @@ export async function runProposalExpirationSweep(
   | { readonly kind: 'completed'; readonly result: ProposalExpirationSweepResult }
   | { readonly kind: 'refused'; readonly code: DistributionRefusalCode; readonly reason: string }
 > {
-  const limit = command.limit ?? 100;
+  const limit = resolveExpirationSweepLimit(command.limit);
+  if (limit === null) {
+    return {
+      kind: 'refused',
+      code: 'INVALID_INPUT',
+      reason: 'Expiration sweep limit must be an integer between 1 and 500.',
+    };
+  }
   const actorUserId = normalizeIdentifier(command.actorUserId);
   return store.withTransaction(async (tx) => {
     const auth = await verifyDistributionRequester(tx, membershipReader, command.workspaceId, actorUserId);
