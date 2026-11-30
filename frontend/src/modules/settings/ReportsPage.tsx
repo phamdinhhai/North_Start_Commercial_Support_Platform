@@ -1,15 +1,150 @@
-﻿import {Link} from 'react-router';
-import {BarChart3,ArrowUpRight} from 'lucide-react';
-import {Card,CardHeader,CardContent,CardTitle} from '@/components/ui/card';
+import {useState} from 'react';
+import {Link} from 'react-router';
+import {ArrowUpRight, BarChart3} from 'lucide-react';
+import {Card, CardHeader, CardContent, CardTitle} from '@/components/ui/card';
 import {Button} from '@/components/ui/button';
-import {Badge} from '@/components/ui/badge';
-import {PageTitle,useRemote,ErrorNotice,EmptyState} from '@/app/shared';
-import {useSession,NorthStartPermissionProvider} from '@/providers/north-start';
-export function ReportsPage({intelligence=false}:{intelligence?:boolean}){
- const {session}=useSession();const allowed=NorthStartPermissionProvider.canManage(session);
- const {data,error,loading}=useRemote<any>(allowed?'/v1/pilot/manager-exceptions?classification=synthetic&limit=50':null);
- const title=intelligence?'Commercial Intelligence':'Báo cáo vận hành';
- const description=intelligence?'Tập trung vào độ đầy đủ bằng chứng, ownership và bước tiếp theo cần con người xem xét. Không suy diễn doanh thu hoặc attribution.':'Tóm tắt workload, quá hạn và ngoại lệ manager trong phạm vi dữ liệu được cấp quyền. Không phải báo cáo doanh thu.';
- const cards=intelligence?[['Độ đầy đủ ngữ cảnh','UNKNOWN'],['Outcome chưa xác minh','UNKNOWN'],['Phạm vi bằng chứng','BOUNDED_PAGE']]:[['Lead có ngoại lệ',data?.items?.length??'…'],['Lead đã quét',data?.scannedLeads??'…'],['Phạm vi vận hành',data?.scope??'BOUNDED_PAGE']];
- return <><PageTitle eyebrow={intelligence?'Commercial Intelligence / Evidence':'Management / Workload'} title={title} description={description}/><div className="mb-6 grid gap-4 md:grid-cols-3">{cards.map(([label,value])=><Card key={label}><CardContent className="p-5"><p className="text-xs text-muted-foreground">{label}</p><p className="mt-3 text-xl font-semibold">{value}</p></CardContent></Card>)}</div><Card><CardHeader><CardTitle className="flex items-center gap-2 text-base"><BarChart3 className="size-4"/>{intelligence?'Bằng chứng cần xem xét':'Ngoại lệ và workload hiện tại'}</CardTitle></CardHeader><CardContent><ErrorNotice message={error}/>{!allowed?<EmptyState title="Cần quyền Manager hoặc Admin">Tài khoản hiện tại không được xem dữ liệu quản lý.</EmptyState>:loading?<p>Đang tải…</p>:data?.items?.length?<div className="space-y-3">{data.items.map((row:any)=><div key={row.leadId} className="flex flex-wrap items-center justify-between gap-4 rounded-lg border p-4"><div><p className="text-sm font-semibold">{row.displayName}</p><div className="mt-2 flex flex-wrap gap-2">{row.observations.map((o:string)=><Badge key={o} variant="outline">{o}</Badge>)}</div></div><Button size="sm" variant="outline" render={<Link to={'/leads/'+row.leadId+'/show'}/>}>Xem hồ sơ <ArrowUpRight/></Button></div>)}</div>:<EmptyState title={intelligence?'Chưa có thiếu hụt bằng chứng trong trang':'Không có ngoại lệ trong trang hiện tại'}>Không suy ra toàn bộ workspace đã hoàn thiện.</EmptyState>}<p className="mt-5 text-xs text-muted-foreground">{data?`Đã quét ${data.scannedLeads} Lead · ${data.scope} · ${data.asOf}`:'UNKNOWN'}{data?.hasMore?' · Còn trang chưa tải.':''}</p></CardContent></Card></>;
+import {PageTitle, useRemote, ErrorNotice, EmptyState} from '@/app/shared';
+import {useSession, NorthStartPermissionProvider} from '@/providers/north-start';
+
+interface ManagerException {
+  leadId: string;
+  displayName: string;
+  observations: readonly string[];
+  awaitingSince?: string;
+}
+
+interface ManagerExceptionPage {
+  items: readonly ManagerException[];
+  scannedLeads: number;
+  asOf: string;
+  hasMore: boolean;
+  nextAfter?: string;
+}
+
+const observations: Readonly<Record<string, readonly [string, string]>> = {
+  owner_unassigned: ['Chưa có người phụ trách', 'Mở hồ sơ để kiểm tra trách nhiệm hiện tại.'],
+  awaiting_acceptance: ['Đang chờ nhận bàn giao', 'Kiểm tra người nhận và thời điểm bàn giao trong hồ sơ.'],
+  recipient_inactive: ['Người nhận không còn đủ điều kiện', 'Kiểm tra người nhận hiện tại trước khi xử lý bàn giao.'],
+  recipient_unknown: ['Chưa xác minh được người nhận', 'Kiểm tra hồ sơ và quyền của người nhận.'],
+  overdue_open_work: ['Công việc đang mở đã quá hạn', 'Kiểm tra thời hạn và bước theo dõi trong hồ sơ.'],
+  claimed_outcome_with_open_work: ['Đã ghi nhận kết quả, còn công việc mở', 'Đối chiếu kết quả đã ghi nhận với các việc chưa hoàn thành.'],
+  source_evidence_missing: ['Thiếu bằng chứng nguồn', 'Kiểm tra bằng chứng và liên kết nguồn trong hồ sơ.'],
+  context_unknown: ['Chưa rõ ngữ cảnh', 'Kiểm tra thông tin đã ghi nhận trong hồ sơ.'],
+  source_unknown: ['Chưa rõ nguồn hội thoại', 'Kiểm tra liên kết nguồn trong hồ sơ.'],
+};
+
+function displayObservation(code: string) {
+  return Object.hasOwn(observations, code)
+    ? observations[code]
+    : ['Chưa xác định loại ngoại lệ', 'Mở hồ sơ để xem thông tin hiện có.'];
+}
+
+function observationTime(timestamp: string) {
+  const date = new Date(timestamp);
+  return Number.isFinite(date.getTime())
+    ? <time dateTime={timestamp}>{date.toLocaleString('vi-VN')}</time>
+    : 'Chưa rõ thời điểm';
+}
+
+export function ReportsPage({intelligence = false}: {intelligence?: boolean}) {
+  const {session} = useSession();
+  const allowed = NorthStartPermissionProvider.canManage(session);
+  const [cursors, setCursors] = useState<(string | undefined)[]>([undefined]);
+  const pageNumber = cursors.length;
+  const cursor = cursors.at(-1);
+  const title = intelligence ? 'Commercial Intelligence' : 'Báo cáo vận hành';
+  const description = intelligence
+    ? 'Xem bằng chứng và ngữ cảnh cần đối chiếu trong hồ sơ. Doanh thu chưa được xác minh.'
+    : 'Xem công việc quá hạn, bàn giao đang chờ và thông tin còn thiếu.';
+
+  return <>
+    <PageTitle title={title} description={description}/>
+    {!allowed
+      ? <EmptyState title="Cần quyền Manager hoặc Admin">Dữ liệu ngoại lệ chỉ dành cho quản lý.</EmptyState>
+      : <ExceptionPage
+          key={cursor ?? 'first'}
+          cursor={cursor}
+          pageNumber={pageNumber}
+          onPrevious={() => setCursors(previous => previous.length > 1 ? previous.slice(0, -1) : previous)}
+          onNext={next => setCursors(previous => previous.includes(next) ? previous : [...previous, next])}
+        />}
+  </>;
+}
+
+function ExceptionPage({
+  cursor,
+  pageNumber,
+  onPrevious,
+  onNext,
+}: {
+  cursor?: string;
+  pageNumber: number;
+  onPrevious: () => void;
+  onNext: (cursor: string) => void;
+}) {
+  const [revision, setRevision] = useState(0);
+  const params = new URLSearchParams({classification: 'synthetic', limit: '50'});
+  if (cursor) params.set('after', cursor);
+  const {data, error, loading} = useRemote<ManagerExceptionPage>(
+    '/v1/pilot/manager-exceptions?' + params,
+    revision,
+  );
+  const next = data?.hasMore ? data.nextAfter : undefined;
+
+  return <Card>
+    <CardHeader>
+      <CardTitle className="flex items-center gap-2 text-base"><BarChart3 className="size-4"/>Ngoại lệ cần xem xét</CardTitle>
+      <p className="text-xs text-muted-foreground">
+        Dữ liệu giả lập. Mỗi trang chỉ phản ánh các Lead đã quét trong trang đó.
+      </p>
+    </CardHeader>
+    <CardContent>
+      {loading && <p role="status">Đang tải ngoại lệ…</p>}
+      {error && <>
+        <ErrorNotice message={error}/>
+        <Button type="button" size="sm" variant="outline" onClick={() => setRevision(value => value + 1)}>Thử lại</Button>
+      </>}
+      {data && <>
+        <p role="status" className="mb-4 text-sm text-muted-foreground">
+          {data.items.length} Lead có ngoại lệ trong {data.scannedLeads} Lead đã quét
+          {' · Cập nhật lúc '}{observationTime(data.asOf)}
+        </p>
+        {data.items.length
+          ? <ul className="space-y-3">
+              {data.items.map(row => <li key={row.leadId} className="flex flex-wrap items-start justify-between gap-4 rounded-lg border p-4">
+                <div className="min-w-0">
+                  <p className="break-words text-sm font-semibold">{row.displayName}</p>
+                  <ul className="mt-2 space-y-2">
+                    {row.observations.map(code => {
+                      const [label, guidance] = displayObservation(code);
+                      return <li key={code} className="text-sm">
+                        <p className="font-medium">{label}</p>
+                        <p className="text-xs text-muted-foreground">{guidance}</p>
+                      </li>;
+                    })}
+                  </ul>
+                  {row.awaitingSince && <p className="mt-2 text-xs text-muted-foreground">
+                    Chờ từ {observationTime(row.awaitingSince)}
+                  </p>}
+                </div>
+                <Button size="sm" variant="outline" render={<Link to={'/leads/' + encodeURIComponent(row.leadId) + '/show'}/>}>
+                  Mở hồ sơ <ArrowUpRight/>
+                </Button>
+              </li>)}
+            </ul>
+          : <EmptyState title="Không có ngoại lệ trong trang hiện tại">
+              {next ? 'Còn trang khác để xem.' : undefined}
+            </EmptyState>}
+      </>}
+      <nav aria-label="Phân trang ngoại lệ" className="mt-5 flex flex-wrap items-center gap-3">
+        <Button type="button" size="sm" variant="outline" disabled={loading || pageNumber === 1} onClick={onPrevious}>
+          Trang trước
+        </Button>
+        <span className="text-sm text-muted-foreground">Trang {pageNumber}</span>
+        <Button type="button" size="sm" variant="outline" disabled={!next} onClick={() => {if (next) onNext(next);}}>
+          Trang sau
+        </Button>
+      </nav>
+    </CardContent>
+  </Card>;
 }
