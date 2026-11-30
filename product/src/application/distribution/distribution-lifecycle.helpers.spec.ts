@@ -317,4 +317,33 @@ describe('resolveAuthoritativeLeadSnapshot — transaction-local Lead fence', ()
     );
     expect(staleRev).toMatchObject({ ok: false, code: 'LEAD_SNAPSHOT_STALE' });
   });
+
+  it('fails closed on unrecognized persisted Lead status rather than falling back to synthetic snapshot', async () => {
+    const tx = {
+      findAuthoritativeLeadForShare: vi.fn(async () => ({
+        leadId: LEAD_ID,
+        workspaceId: WS_ID,
+        status: 'CorruptedFutureStatus',
+        ownerUserId: null,
+        version: 4,
+      })),
+    } as unknown as DistributionTransaction;
+
+    // Even when caller omitted leadVersion and supplied status: 'New', persisted invalid status MUST fail closed.
+    const proposeRes = await resolveAuthoritativeLeadSnapshot(
+      tx,
+      WS_ID,
+      { leadId: LEAD_ID, workspaceId: WS_ID, status: 'New', existingOwnerUserId: null },
+      'propose_fence',
+    );
+    expect(proposeRes).toMatchObject({ ok: false, code: 'LEAD_STATE_INELIGIBLE' });
+
+    const staleRes = await resolveAuthoritativeLeadSnapshot(
+      tx,
+      WS_ID,
+      { leadId: LEAD_ID, workspaceId: WS_ID, status: 'New', existingOwnerUserId: null },
+      'stale_evaluate',
+    );
+    expect(staleRes).toMatchObject({ ok: false, code: 'LEAD_STATE_INELIGIBLE' });
+  });
 });

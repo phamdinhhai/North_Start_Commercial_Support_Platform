@@ -1,4 +1,5 @@
 import type { AuthRole, MembershipReader, WorkspaceMembership } from '../../ports/auth';
+import type { LeadStatus } from '../../domain/lead/lead';
 import {
   buildCapacityBucketKey,
   isLeadStatusEligibleForProposal,
@@ -19,6 +20,21 @@ import type {
 
 const ALLOWED_RECIPIENT_ROLES: ReadonlySet<AuthRole> = new Set(['admin', 'manager', 'sales']);
 const PROPOSAL_REQUESTER_ROLES: ReadonlySet<AuthRole> = new Set(['admin', 'manager']);
+const RECOGNIZED_LEAD_STATUSES: ReadonlySet<string> = new Set<LeadStatus>([
+  'New',
+  'Accepted',
+  'Contacting',
+  'Follow-up',
+  'Won',
+  'Lost',
+  'Unknown',
+]);
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export function normalizeLeadIdForComparison(leadId: string): string {
+  const trimmed = leadId.trim();
+  return UUID_PATTERN.test(trimmed) ? trimmed.toLowerCase() : trimmed;
+}
 
 export type RequesterVerificationResult =
   | { readonly ok: true; readonly membership: WorkspaceMembership }
@@ -86,10 +102,19 @@ export async function resolveAuthoritativeLeadSnapshot(
       reason: 'Authoritative Lead workspace does not match command workspace (I-09).',
     };
   }
+  if (!RECOGNIZED_LEAD_STATUSES.has(authoritative.status)) {
+    return {
+      ok: false,
+      code: 'LEAD_STATE_INELIGIBLE',
+      reason: `Authoritative Lead status '${String(authoritative.status)}' is unrecognized and cannot be evaluated safely.`,
+      details: { actualStatus: authoritative.status, actualLeadVersion: authoritative.version },
+    };
+  }
+  const authoritativeStatus = authoritative.status as LeadStatus;
   const resolved: DistributionLeadSnapshot = Object.freeze({
     leadId: authoritative.leadId,
     workspaceId: authoritative.workspaceId,
-    status: authoritative.status,
+    status: authoritativeStatus,
     existingOwnerUserId: authoritative.ownerUserId,
     leadVersion: authoritative.version,
     ...(supplied.productId !== undefined ? { productId: supplied.productId } : {}),
@@ -100,7 +125,7 @@ export async function resolveAuthoritativeLeadSnapshot(
     const versionMismatch =
       supplied.leadVersion !== undefined && supplied.leadVersion !== authoritative.version;
     const ownerMismatch = suppliedOwner !== authoritative.ownerUserId;
-    const statusMismatch = supplied.status !== authoritative.status;
+    const statusMismatch = supplied.status !== authoritativeStatus;
     if (versionMismatch || ownerMismatch || statusMismatch) {
       return {
         ok: false,
@@ -110,7 +135,7 @@ export async function resolveAuthoritativeLeadSnapshot(
           expectedLeadVersion: supplied.leadVersion ?? null,
           actualLeadVersion: authoritative.version,
           expectedStatus: supplied.status,
-          actualStatus: authoritative.status,
+          actualStatus: authoritativeStatus,
           expectedOwnerPresent: suppliedOwner !== null,
           actualOwnerPresent: authoritative.ownerUserId !== null,
         },
@@ -280,7 +305,7 @@ export async function runProposalStaleDetection(
       if (!actorAuth.ok) return { kind: 'refused', code: actorAuth.code, reason: actorAuth.reason };
       return { kind: 'not_found' };
     }
-    if (existing.leadId !== command.currentLead.leadId) {
+    if (normalizeLeadIdForComparison(existing.leadId) !== normalizeLeadIdForComparison(command.currentLead.leadId)) {
       return { kind: 'refused', code: 'INVALID_INPUT', reason: 'Provided lead snapshot does not match proposal leadId.' };
     }
 

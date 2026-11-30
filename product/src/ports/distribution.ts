@@ -24,7 +24,7 @@ import type {
 export interface AuthoritativeLeadRow {
   readonly leadId: LeadId;
   readonly workspaceId: string;
-  readonly status: LeadStatus;
+  readonly status: LeadStatus | string;
   readonly ownerUserId: string | null;
   readonly version: number;
 }

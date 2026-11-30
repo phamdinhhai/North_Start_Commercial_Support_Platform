@@ -87,6 +87,10 @@ function isNonEmptyBounded(value: unknown, maxLen: number): value is string {
   return typeof value === 'string' && value.trim().length > 0 && value.length <= maxLen && !/[\x00-\x1f]/.test(value);
 }
 
+function isValidOptionalLeadVersion(value: unknown): boolean {
+  return value === undefined || (typeof value === 'number' && Number.isInteger(value) && value >= 1);
+}
+
 function canonicalRequestPayload(
   cmd: PersistentProposeDistributionCommand,
   dayKey: string,
@@ -185,8 +189,7 @@ export class PersistentDistributionProposalService {
       !command.lead ||
       !isNonEmptyBounded(command.lead.leadId, 256) ||
       !isNonEmptyBounded(command.lead.workspaceId, 256) ||
-      (command.lead.leadVersion !== undefined &&
-        (!Number.isInteger(command.lead.leadVersion) || command.lead.leadVersion < 1)) ||
+      !isValidOptionalLeadVersion(command.lead.leadVersion) ||
       !(command.evaluatedAt instanceof Date) ||
       Number.isNaN(command.evaluatedAt.getTime()) ||
       ttlSeconds === null
@@ -369,6 +372,9 @@ export class PersistentDistributionProposalService {
       !isNonEmptyBounded(command.actorUserId, 256) ||
       !isNonEmptyBounded(command.proposalId, 256) ||
       !command.currentLead ||
+      !isNonEmptyBounded(command.currentLead.leadId, 256) ||
+      !isNonEmptyBounded(command.currentLead.workspaceId, 256) ||
+      !isValidOptionalLeadVersion(command.currentLead.leadVersion) ||
       !(command.checkedAt instanceof Date) ||
       Number.isNaN(command.checkedAt.getTime())
     ) {

@@ -298,11 +298,29 @@ export class DistributionProposalCommandService {
       return { kind: 'evaluated', staleCheck: checked.result };
     }
 
+    // Reload authoritative Lead snapshot after stale detection so eligible unrelated version bumps
+    // do not falsely fail regeneration with LEAD_SNAPSHOT_STALE, while owner/status changes still
+    // refuse cleanly (EXISTING_OWNER_PRESENT / LEAD_STATE_INELIGIBLE) and concurrent post-reload
+    // races remain fenced by propose()'s transaction-local FOR SHARE check.
+    const refreshedSnapshot = await this.loadAuthoritativeLeadSnapshot(
+      command.auth.workspaceId,
+      command.leadId,
+      command.productId,
+      command.branchId,
+    );
+    if (!refreshedSnapshot.ok) {
+      return {
+        kind: 'evaluated',
+        staleCheck: checked.result,
+        regenerated: refreshedSnapshot.refusal,
+      };
+    }
+
     const regenerated = await this.deps.proposals.propose({
       workspaceId: command.auth.workspaceId,
       idempotencyKey: command.reproposalIdempotencyKey!,
       actorUserId: command.auth.userId,
-      lead: snapshot.lead,
+      lead: refreshedSnapshot.lead,
       evaluatedAt: checkedAt,
       ttlSeconds: command.ttlSeconds,
     });

@@ -69,6 +69,36 @@ suite('R4.16.4 Distribution PG16 — authoritative Lead snapshot consistency (TO
     return res.rows[0];
   }
 
+  function makeServices() {
+    const service = new PersistentDistributionProposalService({
+      config: { enabled: true },
+      membershipReader: h.memberships,
+      store: h.store,
+      contentDigester: createHmacContentDigester(makeKeyring(h.ws)),
+    });
+    const commandService = new DistributionProposalCommandService({
+      proposals: service,
+      pilotStore,
+      config: { enabled: true },
+      clock: () => baseEvalTime,
+    });
+    return { service, commandService };
+  }
+
+  async function holdLeadRowLock(sql: string, params: unknown[]) {
+    let locked!: () => void;
+    let release!: () => void;
+    const isLocked = new Promise<void>((r) => { locked = r; });
+    const commitGate = new Promise<void>((r) => { release = r; });
+    const writer = h.db.withTransaction(async (tx) => {
+      await tx.query(sql, params);
+      locked();
+      await commitGate;
+    });
+    await isLocked;
+    return { commit: async () => { release(); await writer; } };
+  }
+
   it('rejects stale Lead snapshots on propose when authoritative owner, status, or revision diverged (never mutating lead)', async () => {
     const mgr = await h.grantMember(`mgr-stale-snap-${randomUUID()}`, 'manager');
     const sales = await h.grantMember(`sales-stale-snap-${randomUUID()}`, 'sales');
@@ -79,12 +109,7 @@ suite('R4.16.4 Distribution PG16 — authoritative Lead snapshot consistency (TO
       criteria: { productIds: [product], branchIds: ['hcm-q1'] },
       candidates: [{ userId: sales.userId }],
     });
-    const service = new PersistentDistributionProposalService({
-      config: { enabled: true },
-      membershipReader: h.memberships,
-      store: h.store,
-      contentDigester: createHmacContentDigester(makeKeyring(h.ws)),
-    });
+    const { service } = makeServices();
     await service.recordPolicyRevision({ workspaceId: h.ws, actorUserId: mgr.userId, policy });
 
     // 1. Authoritative Lead gets an owner while caller submits a stale unassigned v1 snapshot.
@@ -151,18 +176,7 @@ suite('R4.16.4 Distribution PG16 — authoritative Lead snapshot consistency (TO
       criteria: { productIds: [product], branchIds: ['hcm-q1'] },
       candidates: [{ userId: sales.userId }],
     });
-    const service = new PersistentDistributionProposalService({
-      config: { enabled: true },
-      membershipReader: h.memberships,
-      store: h.store,
-      contentDigester: createHmacContentDigester(makeKeyring(h.ws)),
-    });
-    const commandService = new DistributionProposalCommandService({
-      proposals: service,
-      pilotStore,
-      config: { enabled: true },
-      clock: () => baseEvalTime,
-    });
+    const { commandService } = makeServices();
     const mgrAuth: AuthContext = { workspaceId: h.ws, userId: mgr.userId, role: 'manager', isDemo: false };
     await commandService.recordPolicyRevision({ auth: mgrAuth, policy });
 
@@ -170,25 +184,11 @@ suite('R4.16.4 Distribution PG16 — authoritative Lead snapshot consistency (TO
 
     // Start a concurrent Lead writer that updates owner_user_id and status to Accepted (v1 -> v2)
     // and holds the row lock before committing.
-    let writerLocked!: () => void;
-    let commitWriter!: () => void;
-    const writerHasRowLock = new Promise<void>((r) => { writerLocked = r; });
-    const writerCommitGate = new Promise<void>((r) => { commitWriter = r; });
-
-    const leadWriter = h.db.withTransaction(async (tx) => {
-      await tx.query(
-        `UPDATE lead
-            SET owner_user_id = $2,
-                status = 'Accepted',
-                version = version + 1,
-                updated_at = now()
-          WHERE id = $1 AND version = 1`,
-        [leadId, sales.userId],
-      );
-      writerLocked();
-      await writerCommitGate;
-    });
-    await writerHasRowLock;
+    const lock = await holdLeadRowLock(
+      `UPDATE lead SET owner_user_id = $2, status = 'Accepted', version = version + 1, updated_at = now()
+        WHERE id = $1 AND version = 1`,
+      [leadId, sales.userId],
+    );
 
     // Under READ COMMITTED, pilotStore.load() inside generateForLead() reads the pre-commit v1
     // New/unowned Lead row, then enters propose() and blocks on SELECT ... FROM lead FOR SHARE
@@ -210,8 +210,7 @@ suite('R4.16.4 Distribution PG16 — authoritative Lead snapshot consistency (TO
 
     // Commit the Lead owner+status mutation; propose() must wake up, observe v2/owned/Accepted,
     // refuse with LEAD_SNAPSHOT_STALE, persist zero proposals, and reserve zero capacity.
-    commitWriter();
-    await leadWriter;
+    await lock.commit();
 
     const outcome = await proposePromise;
     expect(outcome).toMatchObject({ kind: 'refused', code: 'LEAD_SNAPSHOT_STALE' });
@@ -243,18 +242,7 @@ suite('R4.16.4 Distribution PG16 — authoritative Lead snapshot consistency (TO
         { userId: salesB.userId, managerOrder: 2 },
       ],
     });
-    const service = new PersistentDistributionProposalService({
-      config: { enabled: true },
-      membershipReader: h.memberships,
-      store: h.store,
-      contentDigester: createHmacContentDigester(makeKeyring(h.ws)),
-    });
-    const commandService = new DistributionProposalCommandService({
-      proposals: service,
-      pilotStore,
-      config: { enabled: true },
-      clock: () => baseEvalTime,
-    });
+    const { commandService } = makeServices();
     const mgrAuth: AuthContext = { workspaceId: h.ws, userId: mgr.userId, role: 'manager', isDemo: false };
     await commandService.recordPolicyRevision({ auth: mgrAuth, policy });
 
@@ -272,25 +260,11 @@ suite('R4.16.4 Distribution PG16 — authoritative Lead snapshot consistency (TO
 
     // Concurrent Lead writer assigns salesB as owner and transitions status to Contacting (v1 -> v2)
     // while holding the Lead row lock before committing.
-    let writerLocked!: () => void;
-    let commitWriter!: () => void;
-    const writerHasRowLock = new Promise<void>((r) => { writerLocked = r; });
-    const writerCommitGate = new Promise<void>((r) => { commitWriter = r; });
-
-    const leadWriter = h.db.withTransaction(async (tx) => {
-      await tx.query(
-        `UPDATE lead
-            SET owner_user_id = $2,
-                status = 'Contacting',
-                version = version + 1,
-                updated_at = now()
-          WHERE id = $1 AND version = 1`,
-        [leadId, salesB.userId],
-      );
-      writerLocked();
-      await writerCommitGate;
-    });
-    await writerHasRowLock;
+    const lock = await holdLeadRowLock(
+      `UPDATE lead SET owner_user_id = $2, status = 'Contacting', version = version + 1, updated_at = now()
+        WHERE id = $1 AND version = 1`,
+      [leadId, salesB.userId],
+    );
 
     // reevaluateProposal() loads pre-commit v1 New/unowned Lead via pilotStore.load(), then enters
     // detectAndMarkStaleProposal() and blocks on SELECT ... FROM lead FOR SHARE until leadWriter commits.
@@ -311,8 +285,7 @@ suite('R4.16.4 Distribution PG16 — authoritative Lead snapshot consistency (TO
     ]);
     expect(early).toBe('blocked');
 
-    commitWriter();
-    await leadWriter;
+    await lock.commit();
 
     const reeval = await reevalPromise;
     expect(reeval.kind).toBe('evaluated');
@@ -321,9 +294,9 @@ suite('R4.16.4 Distribution PG16 — authoritative Lead snapshot consistency (TO
     expect(reeval.staleCheck.stale).toBe(true);
     expect(reeval.staleCheck.reasons).toEqual(expect.arrayContaining(['LEAD_OWNER_PRESENT', 'LEAD_STATE_INELIGIBLE']));
     expect(reeval.staleCheck.proposal.status).toBe('stale');
-    // Regeneration attempt with the pre-tx v1 snapshot MUST be refused with LEAD_SNAPSHOT_STALE
+    // Regeneration reloads the authoritative v2 Lead and MUST refuse because owner/status changed
     // (never creating a replacement proposal for an owned/Contacting Lead).
-    expect(reeval.regenerated).toMatchObject({ kind: 'refused', code: 'LEAD_SNAPSHOT_STALE' });
+    expect(reeval.regenerated).toMatchObject({ kind: 'refused', code: 'EXISTING_OWNER_PRESENT' });
 
     const proposals = await h.store.listProposals(h.ws, { limit: 10, leadId });
     expect(proposals).toHaveLength(1);
@@ -342,5 +315,165 @@ suite('R4.16.4 Distribution PG16 — authoritative Lead snapshot consistency (TO
       [leadId],
     );
     expect(leadFinal.rows).toEqual([{ status: 'Contacting', owner_user_id: salesB.userId, version: 2 }]);
+  });
+
+  it('reloads authoritative Lead snapshot on reevaluateProposal regenerateIfInactive after eligible unrelated version bump on real PG16', async () => {
+    const mgr = await h.grantMember(`mgr-regen-bump-${randomUUID()}`, 'manager');
+    const salesA = await h.grantMember(`sales-regen-bump-a-${randomUUID()}`, 'sales');
+    const salesB = await h.grantMember(`sales-regen-bump-b-${randomUUID()}`, 'sales');
+    const product = `prod-regen-bump-${randomUUID().slice(0, 6)}`;
+    const policy = makePolicy(h.ws, {
+      policyId: `pol-regen-bump-${randomUUID().slice(0, 6)}`,
+      dailyCapacityLimit: 5,
+      fairnessStrategy: 'manager_order',
+      criteria: { productIds: [product], branchIds: ['hcm-q1'] },
+      candidates: [
+        { userId: salesA.userId, managerOrder: 1 },
+        { userId: salesB.userId, managerOrder: 2 },
+      ],
+    });
+    const { commandService } = makeServices();
+    const mgrAuth: AuthContext = { workspaceId: h.ws, userId: mgr.userId, role: 'manager', isDemo: false };
+    await commandService.recordPolicyRevision({ auth: mgrAuth, policy });
+
+    const leadId = await seedLeadRow({ status: 'New', ownerUserId: null, version: 1 });
+    const initial = await commandService.generateForLead({
+      auth: mgrAuth,
+      idempotencyKey: `regen-bump-init-${randomUUID()}`,
+      leadId,
+      productId: product,
+      branchId: 'hcm-q1',
+      evaluatedAt: baseEvalTime,
+    });
+    if (initial.kind !== 'proposed') throw new Error('expected initial proposal');
+    expect(initial.proposal.proposedRecipientUserId).toBe(salesA.userId);
+
+    // Revoke salesA so the proposal becomes stale, and concurrently bump lead.version (v1 -> v2)
+    // via an unrelated display_name edit while keeping status='New' and owner_user_id=NULL.
+    await h.revokeMember(salesA);
+
+    const lock = await holdLeadRowLock(
+      `UPDATE lead SET display_name = 'Updated Display Name', version = version + 1, updated_at = now()
+        WHERE id = $1 AND version = 1`,
+      [leadId],
+    );
+
+    const reevalPromise = commandService.reevaluateProposal({
+      auth: mgrAuth,
+      proposalId: initial.proposal.proposalId,
+      leadId,
+      productId: product,
+      branchId: 'hcm-q1',
+      checkedAt: new Date(baseEvalTime.getTime() + 60_000),
+      regenerateIfInactive: true,
+      reproposalIdempotencyKey: `regen-bump-next-${randomUUID()}`,
+    });
+
+    const early = await Promise.race([
+      reevalPromise.then(() => 'finished'),
+      new Promise<string>((r) => setTimeout(() => r('blocked'), 150)),
+    ]);
+    expect(early).toBe('blocked');
+
+    await lock.commit();
+
+    const reeval = await reevalPromise;
+    expect(reeval.kind).toBe('evaluated');
+    if (reeval.kind !== 'evaluated') throw new Error('expected evaluated');
+    expect(reeval.staleCheck.stale).toBe(true);
+    expect(reeval.staleCheck.reasons).toEqual(['RECIPIENT_MEMBERSHIP_REVOKED']);
+    expect(reeval.regenerated).toMatchObject({ kind: 'proposed', replayed: false });
+    if (reeval.regenerated?.kind !== 'proposed') throw new Error('expected regenerated proposal');
+    expect(reeval.regenerated.proposal.proposedRecipientUserId).toBe(salesB.userId);
+    expect(reeval.regenerated.proposal.ownershipMutated).toBe(false);
+    expect(reeval.regenerated.proposal.leadStateMutated).toBe(false);
+
+    const leadFinal = await h.db.query<{ status: string; owner_user_id: string | null; version: number }>(
+      'SELECT status, owner_user_id, version FROM lead WHERE id = $1',
+      [leadId],
+    );
+    expect(leadFinal.rows).toEqual([{ status: 'New', owner_user_id: null, version: 2 }]);
+  });
+
+  it('rejects invalid leadVersion on detectAndMarkStaleProposal and normalizes uppercase UUIDs consistently on PG16', async () => {
+    const mgr = await h.grantMember(`mgr-val-uuid-${randomUUID()}`, 'manager');
+    const sales = await h.grantMember(`sales-val-uuid-${randomUUID()}`, 'sales');
+    const product = `prod-val-uuid-${randomUUID().slice(0, 6)}`;
+    const policy = makePolicy(h.ws, {
+      policyId: `pol-val-uuid-${randomUUID().slice(0, 6)}`,
+      dailyCapacityLimit: 5,
+      criteria: { productIds: [product], branchIds: ['hcm-q1'] },
+      candidates: [{ userId: sales.userId }],
+    });
+    const { service } = makeServices();
+    await service.recordPolicyRevision({ workspaceId: h.ws, actorUserId: mgr.userId, policy });
+
+    const leadId = await seedLeadRow({ status: 'New', ownerUserId: null, version: 1 });
+    const upperLeadId = leadId.toUpperCase() as LeadId;
+    const created = await service.propose({
+      workspaceId: h.ws,
+      idempotencyKey: `uuid-upper-${randomUUID()}`,
+      actorUserId: mgr.userId,
+      lead: makeLead(h.ws, { leadId: upperLeadId, status: 'New', existingOwnerUserId: null, leadVersion: 1, productId: product }),
+      evaluatedAt: baseEvalTime,
+    });
+    expect(created).toMatchObject({ kind: 'proposed', replayed: false });
+    if (created.kind !== 'proposed') throw new Error('expected proposed');
+
+    // Invalid leadVersion is rejected fail-closed with INVALID_INPUT on stale detection.
+    const invalidVer = await service.detectAndMarkStaleProposal({
+      workspaceId: h.ws,
+      actorUserId: mgr.userId,
+      proposalId: created.proposal.proposalId,
+      currentLead: makeLead(h.ws, { leadId: upperLeadId, status: 'New', existingOwnerUserId: null, leadVersion: 0 }),
+      checkedAt: new Date(baseEvalTime.getTime() + 60_000),
+    });
+    expect(invalidVer).toMatchObject({ kind: 'refused', code: 'INVALID_INPUT' });
+
+    // Valid uppercase UUID matches persisted lowercase proposal leadId on stale detection.
+    const validCheck = await service.detectAndMarkStaleProposal({
+      workspaceId: h.ws,
+      actorUserId: mgr.userId,
+      proposalId: created.proposal.proposalId,
+      currentLead: makeLead(h.ws, { leadId: upperLeadId, status: 'New', existingOwnerUserId: null, leadVersion: 1 }),
+      checkedAt: new Date(baseEvalTime.getTime() + 60_000),
+    });
+    expect(validCheck).toMatchObject({ kind: 'checked', result: { stale: false } });
+  });
+
+  it('fails closed on invalid/unrecognized persisted lead.status on PG16 rather than falling back to caller snapshot', async () => {
+    const mgr = await h.grantMember(`mgr-bad-status-${randomUUID()}`, 'manager');
+    const sales = await h.grantMember(`sales-bad-status-${randomUUID()}`, 'sales');
+    const product = `prod-bad-status-${randomUUID().slice(0, 6)}`;
+    const policy = makePolicy(h.ws, {
+      policyId: `pol-bad-status-${randomUUID().slice(0, 6)}`,
+      dailyCapacityLimit: 5,
+      criteria: { productIds: [product], branchIds: ['hcm-q1'] },
+      candidates: [{ userId: sales.userId }],
+    });
+    const { service } = makeServices();
+    await service.recordPolicyRevision({ workspaceId: h.ws, actorUserId: mgr.userId, policy });
+
+    const leadId = await seedLeadRow({ status: 'New', ownerUserId: null, version: 1 });
+    // Simulate a persisted unrecognized status (e.g., schema drift / relaxed CHECK constraint in
+    // this isolated test schema) and verify propose() fails closed even when leadVersion is omitted.
+    await h.db.query('ALTER TABLE lead DROP CONSTRAINT lead_status_check');
+    try {
+      await h.db.query(`UPDATE lead SET status = 'ArchivedLegacy', version = version + 1 WHERE id = $1`, [leadId]);
+      const outcome = await service.propose({
+        workspaceId: h.ws,
+        idempotencyKey: `bad-status-propose-${randomUUID()}`,
+        actorUserId: mgr.userId,
+        lead: makeLead(h.ws, { leadId, status: 'New', existingOwnerUserId: null, productId: product }),
+        evaluatedAt: baseEvalTime,
+      });
+      expect(outcome).toMatchObject({ kind: 'refused', code: 'LEAD_STATE_INELIGIBLE' });
+      expect(await h.store.listProposals(h.ws, { limit: 10, leadId })).toEqual([]);
+    } finally {
+      await h.db.query(`UPDATE lead SET status = 'New' WHERE id = $1`, [leadId]);
+      await h.db.query(
+        `ALTER TABLE lead ADD CONSTRAINT lead_status_check CHECK (status IN ('New','Accepted','Contacting','Follow-up','Won','Lost','Unknown'))`,
+      );
+    }
   });
 });

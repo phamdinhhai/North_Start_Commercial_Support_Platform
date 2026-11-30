@@ -385,4 +385,96 @@ describe('DistributionProposalCommandService', () => {
     expect(checked.result.reasons).toEqual(expect.arrayContaining(['LEAD_OWNER_PRESENT', 'LEAD_STATE_INELIGIBLE']));
     expect(checked.result.proposal.status).toBe('stale');
   });
+
+  it('reloads authoritative Lead snapshot on reevaluateProposal regenerateIfInactive: allows eligible version bumps while refusing owner/status changes', async () => {
+    const h = makeHarness();
+    const policy = makePolicy({
+      policyId: 'pol-regen-reload',
+      dailyCapacityLimit: 5,
+      fairnessStrategy: 'manager_order',
+      candidates: [{ userId: 'sales-a', managerOrder: 1 }, { userId: 'sales-b', managerOrder: 2 }],
+    });
+    await h.commandService.recordPolicyRevision({ auth: adminAuth, policy });
+
+    const baseLoad = h.pilotStore.load.getMockImplementation()!;
+    const runWithConcurrentLeadUpdate = async (
+      leadId: LeadId,
+      initKey: string,
+      regenKey: string,
+      nextState: ReturnType<typeof makeLeadState>,
+      beforeReeval?: () => void,
+    ) => {
+      h.pilotStore.load.mockImplementation(baseLoad);
+      const created = await h.commandService.generateForLead({
+        auth: mgrAuth, idempotencyKey: initKey, leadId, productId: 'prod-ielts', branchId: 'hcm-q1', evaluatedAt: EVAL_AT,
+      });
+      if (created.kind !== 'proposed') throw new Error(`expected initial proposal for ${leadId}`);
+      beforeReeval?.();
+      let loads = 0;
+      h.pilotStore.load.mockImplementation(async (id: string) => {
+        const state = await baseLoad(id);
+        if (id === leadId && ++loads === 1) h.leads.set(leadId, nextState);
+        return state;
+      });
+      const res = await h.commandService.reevaluateProposal({
+        auth: mgrAuth, proposalId: created.proposal.proposalId, leadId, productId: 'prod-ielts', branchId: 'hcm-q1',
+        checkedAt: new Date(EVAL_AT.getTime() + 60_000), regenerateIfInactive: true, reproposalIdempotencyKey: regenKey,
+      });
+      return { res, loads };
+    };
+
+    // Case 1: Eligible unrelated version bump (v1 -> v2, New/unowned) while sales-a is revoked -> reloads v2 and succeeds.
+    const eligible = await runWithConcurrentLeadUpdate(
+      LEAD_A, 'idem-regen-bump-1', 'idem-regen-bump-2', makeLeadState(LEAD_A, { status: 'New', version: 2 }),
+      () => h.memberships.revoke('sales-a', WS),
+    );
+    expect(eligible.loads).toBe(2);
+    expect(eligible.res.kind).toBe('evaluated');
+    if (eligible.res.kind !== 'evaluated') throw new Error('expected evaluated');
+    expect(eligible.res.staleCheck.stale).toBe(true);
+    expect(eligible.res.regenerated).toMatchObject({ kind: 'proposed', replayed: false });
+    if (eligible.res.regenerated?.kind === 'proposed') {
+      expect(eligible.res.regenerated.proposal.proposedRecipientUserId).toBe('sales-b');
+      expect(eligible.res.regenerated.proposal.ownershipMutated).toBe(false);
+      expect(eligible.res.regenerated.proposal.leadStateMutated).toBe(false);
+    }
+
+    // Case 2: Concurrent owner/status change -> stale check observes it, reload sees owner/status, regeneration refuses.
+    const owned = await runWithConcurrentLeadUpdate(
+      LEAD_B, 'idem-regen-owned-1', 'idem-regen-owned-2',
+      makeLeadState(LEAD_B, { status: 'Contacting', ownerUserId: 'sales-b', version: 2 }),
+    );
+    expect(owned.loads).toBe(2);
+    expect(owned.res.kind).toBe('evaluated');
+    if (owned.res.kind !== 'evaluated') throw new Error('expected evaluated');
+    expect(owned.res.staleCheck.reasons).toEqual(expect.arrayContaining(['LEAD_OWNER_PRESENT', 'LEAD_STATE_INELIGIBLE']));
+    expect(owned.res.regenerated).toMatchObject({ kind: 'refused', code: 'EXISTING_OWNER_PRESENT' });
+  });
+
+  it('rejects invalid leadVersion consistently on propose and detectAndMarkStaleProposal', async () => {
+    const h = makeHarness();
+    await h.commandService.recordPolicyRevision({ auth: adminAuth, policy: makePolicy() });
+    const created = await h.commandService.generateForLead({
+      auth: mgrAuth, idempotencyKey: 'idem-ver-valid', leadId: LEAD_A, productId: 'prod-ielts', branchId: 'hcm-q1',
+    });
+    if (created.kind !== 'proposed') throw new Error('expected proposed');
+
+    for (const leadVersion of [0, -1, 1.5, Number.NaN, Number.POSITIVE_INFINITY]) {
+      expect(
+        await h.proposals.propose({
+          workspaceId: WS, idempotencyKey: `idem-bad-ver-${String(leadVersion)}`, actorUserId: 'mgr-1',
+          lead: { leadId: LEAD_B, workspaceId: WS, status: 'New', existingOwnerUserId: null, leadVersion },
+          evaluatedAt: EVAL_AT,
+        }),
+      ).toMatchObject({ kind: 'refused', code: 'INVALID_INPUT' });
+
+      expect(
+        await h.proposals.detectAndMarkStaleProposal({
+          workspaceId: WS, actorUserId: 'mgr-1', proposalId: created.proposal.proposalId,
+          currentLead: { leadId: LEAD_A, workspaceId: WS, status: 'New', existingOwnerUserId: null, leadVersion },
+          checkedAt: new Date(EVAL_AT.getTime() + 60_000),
+        }),
+      ).toMatchObject({ kind: 'refused', code: 'INVALID_INPUT' });
+    }
+  });
 });

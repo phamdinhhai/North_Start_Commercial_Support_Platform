@@ -1,7 +1,7 @@
 import type { AuthRole, WorkspaceMembership } from '../../ports/auth';
 import { decodeDigest, digestAsContent, encodeDigest } from '../../domain/content-digest/versioned-content-digest';
 import type { ContentDigest } from '../../domain/content-digest/content-digester';
-import type { LeadId, LeadStatus } from '../../domain/lead/lead';
+import type { LeadId } from '../../domain/lead/lead';
 import type {
   CapacityScope,
   DistributionAuditEntry,
@@ -20,16 +20,11 @@ import type { AuthoritativeLeadRow, DistributionAuditWrite } from '../../ports/d
 import type { SqlExecutor } from '../postgres/postgres.service';
 
 const BASE_ROLES: ReadonlySet<string> = new Set(['admin', 'manager', 'sales', 'viewer']);
-const LEAD_STATUSES: ReadonlySet<string> = new Set([
-  'New',
-  'Accepted',
-  'Contacting',
-  'Follow-up',
-  'Won',
-  'Lost',
-  'Unknown',
-]);
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export function normalizeUuid(value: string): string {
+  return value.trim().toLowerCase();
+}
 
 export interface LeadAuthorityRow {
   id: string;
@@ -212,7 +207,8 @@ export async function findActiveWorkspaceMembershipWith(
   workspaceId: string,
   userId: string,
 ): Promise<WorkspaceMembership | null> {
-  if (!UUID_PATTERN.test(userId)) return null;
+  const normalizedUserId = normalizeUuid(userId);
+  if (!UUID_PATTERN.test(normalizedUserId)) return null;
   const res = await exec.query<ActiveMembershipRow>(
     `SELECT m.id, m.workspace_id, m.user_id, m.base_role, m.status, m.created_at, m.revoked_at
        FROM memberships m
@@ -223,7 +219,7 @@ export async function findActiveWorkspaceMembershipWith(
         AND m.revoked_at IS NULL
         AND u.status = 'active'
       FOR SHARE OF m, u`,
-    [workspaceId, userId],
+    [workspaceId, normalizedUserId],
   );
   const row = res.rows[0];
   if (!row || !BASE_ROLES.has(row.base_role) || row.status !== 'active' || row.revoked_at !== null) {
@@ -244,22 +240,23 @@ export async function findAuthoritativeLeadForShareWith(
   exec: SqlExecutor,
   leadId: LeadId,
 ): Promise<AuthoritativeLeadRow | null> {
-  if (!UUID_PATTERN.test(leadId)) return null;
+  const normalizedLeadId = normalizeUuid(leadId);
+  if (!UUID_PATTERN.test(normalizedLeadId)) return null;
   const res = await exec.query<LeadAuthorityRow>(
     `SELECT id, workspace_id, status, owner_user_id, version
        FROM lead
       WHERE id = $1::uuid
       FOR SHARE`,
-    [leadId],
+    [normalizedLeadId],
   );
   const row = res.rows[0];
-  if (!row || !LEAD_STATUSES.has(row.status)) {
+  if (!row) {
     return null;
   }
   return Object.freeze({
     leadId: row.id as LeadId,
     workspaceId: row.workspace_id,
-    status: row.status as LeadStatus,
+    status: row.status,
     ownerUserId: row.owner_user_id ?? null,
     version: Number(row.version),
   });

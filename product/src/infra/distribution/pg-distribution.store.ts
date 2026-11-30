@@ -24,6 +24,7 @@ import {
   mapAuditRow,
   mapPolicyRow,
   mapProposalRow,
+  normalizeUuid,
   PROPOSAL_SELECT_COLUMNS,
   recordPolicyRevisionWith,
   toIso,
@@ -46,7 +47,7 @@ class PgDistributionTransaction implements DistributionTransaction {
   async lockLeadProposalScope(workspaceId: string, leadId: LeadId): Promise<void> {
     await this.tx.query('SELECT pg_advisory_xact_lock(hashtext($1), hashtext($2))', [
       `dist-lead:${workspaceId}`,
-      leadId,
+      normalizeUuid(leadId),
     ]);
   }
 
