@@ -46,6 +46,7 @@ export class DistributionReadController {
         DISTRIBUTION_DISABLED: 'Distribution visibility is disabled.',
         FORBIDDEN: 'Access denied.',
         NOT_FOUND: 'Distribution proposal not found.',
+        INPUT_INVALID: 'Invalid distribution query or identifier.',
         DURABLE_STORAGE_REQUIRED: 'Distribution visibility requires durable storage.',
       };
       throw new HttpException({ code: err.code, message: messages[err.code] }, err.status);

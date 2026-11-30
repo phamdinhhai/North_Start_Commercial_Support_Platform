@@ -272,10 +272,10 @@ export async function findAuthoritativeLeadForShareWith(
     return null;
   }
   return Object.freeze({
-    leadId: row.id as LeadId,
+    leadId: normalizeIdentifier(row.id) as LeadId,
     workspaceId: row.workspace_id,
     status: row.status,
-    ownerUserId: row.owner_user_id ?? null,
+    ownerUserId: row.owner_user_id ? (normalizeIdentifier(row.owner_user_id) || null) : null,
     version: Number(row.version),
   });
 }

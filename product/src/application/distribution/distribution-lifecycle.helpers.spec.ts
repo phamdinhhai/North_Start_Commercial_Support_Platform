@@ -325,6 +325,95 @@ describe('runProposalStaleDetection — expiry precedence', () => {
     });
     expect(notFoundRevoked).toMatchObject({ kind: 'refused', code: 'ACTOR_MEMBERSHIP_REVOKED' });
   });
+
+  it('validates proposalId/leadId UUIDs before findProposalById and preserves actor authorization precedence (no 22P02 or oracle)', async () => {
+    const proposal = makeProposal();
+    const checkedAt = new Date('2026-11-28T10:05:00.000Z');
+    const findProposalById = vi.fn(async () => {
+      throw new Error('should_not_query_invalid_uuid');
+    });
+
+    const makeCheckingStore = (): DistributionPersistenceStore => ({
+      recordPolicyRevision: vi.fn(),
+      listActivePolicies: vi.fn(async () => []),
+      getPolicyRevision: vi.fn(async () => null),
+      withTransaction: vi.fn(async (fn) =>
+        fn({
+          lockIdempotencyScope: vi.fn(async () => undefined),
+          lockLeadProposalScope: vi.fn(async () => undefined),
+          findProposalById,
+          findProposalByIdempotencyKey: vi.fn(async () => null),
+          findActiveProposalByLead: vi.fn(async () => null),
+          listActivePolicies: vi.fn(async () => []),
+          getCapacityForUpdate: vi.fn(async () => ({ bucketKey: '', dayKey: '', reservedCount: 0 })),
+          tryReserveCapacity: vi.fn(async () => ({ reserved: false, reservedCount: 0 })),
+          releaseCapacity: vi.fn(async () => 0),
+          getLastAssignedAt: vi.fn(async () => null),
+          getActiveProposalCount: vi.fn(async () => 0),
+          insertProposal: vi.fn(async () => undefined),
+          transitionProposalStatus: vi.fn(async () => null),
+          appendAudit: vi.fn(async () => undefined),
+          listExpiredActiveProposals: vi.fn(async () => []),
+        }),
+      ),
+      findProposalById,
+      listProposals: vi.fn(async () => []),
+      listAuditForWorkspace: vi.fn(async () => []),
+    });
+
+    const authHarness = makeHarness(proposal, [makePolicy()], [], ACTIVE_MANAGER);
+    const revokedHarness = makeHarness(proposal, [makePolicy()], [], null);
+    const viewerHarness = makeHarness(proposal, [makePolicy()], [], {
+      ...ACTIVE_MANAGER,
+      id: 'mem-viewer-invalid',
+      baseRole: 'viewer',
+    });
+
+    // Authorized actor with non-UUID proposalId -> INVALID_INPUT without calling findProposalById.
+    expect(
+      await runProposalStaleDetection(makeCheckingStore(), authHarness.membershipReader, {
+        workspaceId: WS_ID,
+        actorUserId: 'mgr-1',
+        proposalId: 'not-a-uuid',
+        currentLead: { leadId: LEAD_ID, workspaceId: WS_ID, status: 'New' },
+        checkedAt,
+      }),
+    ).toMatchObject({ kind: 'refused', code: 'INVALID_INPUT' });
+
+    // Revoked / unauthorized actor with non-UUID proposalId or leadId -> authorization refusal without hitting findProposalById.
+    expect(
+      await runProposalStaleDetection(makeCheckingStore(), revokedHarness.membershipReader, {
+        workspaceId: WS_ID,
+        actorUserId: 'mgr-1',
+        proposalId: 'not-a-uuid',
+        currentLead: { leadId: LEAD_ID, workspaceId: WS_ID, status: 'New' },
+        checkedAt,
+      }),
+    ).toMatchObject({ kind: 'refused', code: 'ACTOR_MEMBERSHIP_REVOKED' });
+
+    expect(
+      await runProposalStaleDetection(makeCheckingStore(), viewerHarness.membershipReader, {
+        workspaceId: WS_ID,
+        actorUserId: 'mgr-1',
+        proposalId: PROPOSAL_ID,
+        currentLead: { leadId: 'bad-lead-id' as LeadId, workspaceId: WS_ID, status: 'New' },
+        checkedAt,
+      }),
+    ).toMatchObject({ kind: 'refused', code: 'ACTOR_UNAUTHORIZED' });
+
+    // Whitespace-only existingOwnerUserId fails closed as INVALID_INPUT.
+    expect(
+      await runProposalStaleDetection(makeCheckingStore(), authHarness.membershipReader, {
+        workspaceId: WS_ID,
+        actorUserId: 'mgr-1',
+        proposalId: PROPOSAL_ID,
+        currentLead: { leadId: LEAD_ID, workspaceId: WS_ID, status: 'New', existingOwnerUserId: '   ' },
+        checkedAt,
+      }),
+    ).toMatchObject({ kind: 'refused', code: 'INVALID_INPUT' });
+
+    expect(findProposalById).not.toHaveBeenCalled();
+  });
 });
 
 describe('resolveAuthoritativeLeadSnapshot — transaction-local Lead fence', () => {
@@ -431,5 +520,35 @@ describe('resolveAuthoritativeLeadSnapshot — transaction-local Lead fence', ()
       'stale_evaluate',
     );
     expect(staleRes).toMatchObject({ ok: false, code: 'LEAD_STATE_INELIGIBLE' });
+  });
+
+  it('normalizes authoritative returned leadId and ownerUserId consistently', async () => {
+    const ownerUuid = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+    const tx = {
+      findAuthoritativeLeadForShare: vi.fn(async () => ({
+        leadId: ` ${LEAD_ID.toUpperCase()} ` as LeadId,
+        workspaceId: WS_ID,
+        status: 'New' as const,
+        ownerUserId: `  ${ownerUuid.toUpperCase()}  `,
+        version: 2,
+      })),
+    } as unknown as DistributionTransaction;
+
+    const res = await resolveAuthoritativeLeadSnapshot(
+      tx,
+      WS_ID,
+      { leadId: LEAD_ID, workspaceId: WS_ID, status: 'New', existingOwnerUserId: ownerUuid, leadVersion: 2 },
+      'propose_fence',
+    );
+    expect(res).toEqual({
+      ok: true,
+      lead: {
+        leadId: LEAD_ID,
+        workspaceId: WS_ID,
+        status: 'New',
+        existingOwnerUserId: ownerUuid,
+        leadVersion: 2,
+      },
+    });
   });
 });

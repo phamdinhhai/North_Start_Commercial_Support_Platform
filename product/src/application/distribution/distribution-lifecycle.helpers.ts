@@ -31,9 +31,34 @@ const RECOGNIZED_LEAD_STATUSES: ReadonlySet<string> = new Set<LeadStatus>([
 ]);
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+export function isNonEmptyBoundedIdentifier(value: unknown, maxLen = 256): value is string {
+  return typeof value === 'string' && value.trim().length > 0 && value.length <= maxLen && !/[\x00-\x1f]/.test(value);
+}
+
+export function isValidUuidIdentifier(value: unknown, maxLen = 256): value is string {
+  return isNonEmptyBoundedIdentifier(value, maxLen) && UUID_PATTERN.test(value.trim());
+}
+
+export function isValidOptionalOwnerUserId(value: unknown, maxLen = 256): boolean {
+  return value === undefined || value === null || isNonEmptyBoundedIdentifier(value, maxLen);
+}
+
+export function hasValidPolicyCandidateIds(
+  candidates: readonly { readonly userId: unknown }[] | null | undefined,
+  maxLen = 256,
+): boolean {
+  return Array.isArray(candidates) && candidates.every((c) => c != null && isNonEmptyBoundedIdentifier(c.userId, maxLen));
+}
+
 export function normalizeIdentifier(value: string): string {
   const trimmed = value.trim();
   return UUID_PATTERN.test(trimmed) ? trimmed.toLowerCase() : trimmed;
+}
+
+export function normalizeOptionalIdentifier(value: string | null | undefined): string | null {
+  if (value === undefined || value === null) return null;
+  const normalized = normalizeIdentifier(value);
+  return normalized.length > 0 ? normalized : null;
 }
 
 export function normalizeLeadSnapshot(lead: DistributionLeadSnapshot): DistributionLeadSnapshot {
@@ -41,7 +66,7 @@ export function normalizeLeadSnapshot(lead: DistributionLeadSnapshot): Distribut
     ...lead,
     leadId: normalizeIdentifier(lead.leadId) as DistributionLeadSnapshot['leadId'],
     ...(lead.existingOwnerUserId !== undefined
-      ? { existingOwnerUserId: lead.existingOwnerUserId ? normalizeIdentifier(lead.existingOwnerUserId) : null }
+      ? { existingOwnerUserId: normalizeOptionalIdentifier(lead.existingOwnerUserId) }
       : {}),
   };
 }
@@ -49,7 +74,7 @@ export function normalizeLeadSnapshot(lead: DistributionLeadSnapshot): Distribut
 export function normalizePolicyCandidateIds(policy: DistributionPolicy): DistributionPolicy {
   return {
     ...policy,
-    candidates: policy.candidates.map((c) => ({ ...c, userId: c.userId ? normalizeIdentifier(c.userId) : c.userId })),
+    candidates: policy.candidates.map((c) => ({ ...c, userId: normalizeIdentifier(c.userId) })),
   };
 }
 
@@ -132,18 +157,19 @@ export async function resolveAuthoritativeLeadSnapshot(
     };
   }
   const authoritativeStatus = authoritative.status as LeadStatus;
+  const authoritativeLeadId = normalizeIdentifier(authoritative.leadId) as DistributionLeadSnapshot['leadId'];
+  const authoritativeOwner = normalizeOptionalIdentifier(authoritative.ownerUserId);
   const resolved: DistributionLeadSnapshot = Object.freeze({
-    leadId: authoritative.leadId,
+    leadId: authoritativeLeadId,
     workspaceId: authoritative.workspaceId,
     status: authoritativeStatus,
-    existingOwnerUserId: authoritative.ownerUserId,
+    existingOwnerUserId: authoritativeOwner,
     leadVersion: authoritative.version,
     ...(supplied.productId !== undefined ? { productId: supplied.productId } : {}),
     ...(supplied.branchId !== undefined ? { branchId: supplied.branchId } : {}),
   });
   if (mode === 'propose_fence') {
-    const suppliedOwner = supplied.existingOwnerUserId ? normalizeIdentifier(supplied.existingOwnerUserId) : null;
-    const authoritativeOwner = authoritative.ownerUserId ? normalizeIdentifier(authoritative.ownerUserId) : null;
+    const suppliedOwner = normalizeOptionalIdentifier(supplied.existingOwnerUserId);
     const versionMismatch =
       supplied.leadVersion !== undefined && supplied.leadVersion !== authoritative.version;
     const ownerMismatch = suppliedOwner !== authoritativeOwner;
@@ -324,7 +350,29 @@ export async function runProposalStaleDetection(
   | { readonly kind: 'not_found' }
   | { readonly kind: 'refused'; readonly code: DistributionRefusalCode; readonly reason: string }
 > {
+  if (
+    !isNonEmptyBoundedIdentifier(command.workspaceId) ||
+    !isNonEmptyBoundedIdentifier(command.actorUserId) ||
+    !command.currentLead ||
+    !isNonEmptyBoundedIdentifier(command.currentLead.workspaceId) ||
+    !isValidOptionalOwnerUserId(command.currentLead.existingOwnerUserId) ||
+    !(command.checkedAt instanceof Date) ||
+    Number.isNaN(command.checkedAt.getTime())
+  ) {
+    return { kind: 'refused', code: 'INVALID_INPUT', reason: 'Stale detection inputs are missing or invalid.' };
+  }
+
   const actorUserId = normalizeIdentifier(command.actorUserId);
+  const proposalIdValid = isValidUuidIdentifier(command.proposalId);
+  const leadIdValid = isValidUuidIdentifier(command.currentLead.leadId);
+  if (!proposalIdValid || !leadIdValid) {
+    return store.withTransaction(async (tx) => {
+      const actorAuth = await verifyDistributionRequester(tx, membershipReader, command.workspaceId, actorUserId);
+      if (!actorAuth.ok) return { kind: 'refused', code: actorAuth.code, reason: actorAuth.reason };
+      return { kind: 'refused', code: 'INVALID_INPUT', reason: 'Stale detection proposalId and leadId must be valid UUIDs.' };
+    });
+  }
+
   const proposalId = normalizeIdentifier(command.proposalId);
   const currentLead = normalizeLeadSnapshot(command.currentLead);
 

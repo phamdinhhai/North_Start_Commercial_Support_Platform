@@ -11,8 +11,11 @@ import {
   utcDayKey,
 } from '../../domain/distribution/distribution.evaluator';
 import {
+  hasValidPolicyCandidateIds,
+  isValidOptionalOwnerUserId,
   normalizeIdentifier,
   normalizeLeadSnapshot,
+  normalizeOptionalIdentifier,
   normalizePolicyCandidateIds,
 } from './distribution-lifecycle.helpers';
 import {
@@ -119,7 +122,7 @@ function canonicalRequestPayload(cmd: ProposeDistributionCommand, dayKey: string
       leadId: normalizeIdentifier(cmd.lead.leadId),
       workspaceId: cmd.lead.workspaceId,
       status: cmd.lead.status,
-      existingOwnerUserId: cmd.lead.existingOwnerUserId ? normalizeIdentifier(cmd.lead.existingOwnerUserId) : null,
+      existingOwnerUserId: normalizeOptionalIdentifier(cmd.lead.existingOwnerUserId),
       productId: cmd.lead.productId ?? null,
       branchId: cmd.lead.branchId ?? null,
     },
@@ -166,6 +169,9 @@ export class DistributionProposalService {
       !command.lead ||
       !isNonEmptyBounded(command.lead.leadId, 256) ||
       !isNonEmptyBounded(command.lead.workspaceId, 256) ||
+      !isValidOptionalOwnerUserId(command.lead.existingOwnerUserId, 256) ||
+      !Array.isArray(command.policies) ||
+      command.policies.some((p) => !p || !hasValidPolicyCandidateIds(p.candidates)) ||
       !(command.evaluatedAt instanceof Date) ||
       Number.isNaN(command.evaluatedAt.getTime())
     ) {
@@ -314,7 +320,7 @@ export class DistributionProposalService {
     );
 
     const proposal: DistributionProposal = deepFreeze({
-      proposalId: this.idGenerator(),
+      proposalId: normalizeIdentifier(this.idGenerator()),
       idempotencyKey: normalizedCommand.idempotencyKey,
       requestDigest,
       workspaceId: normalizedCommand.workspaceId,

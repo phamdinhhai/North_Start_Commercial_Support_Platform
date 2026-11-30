@@ -17,7 +17,12 @@ import {
   PersistentDistributionProposalService,
   type PersistentProposeDistributionCommand,
 } from './persistent-distribution.service';
-import { normalizeIdentifier } from './distribution-lifecycle.helpers';
+import {
+  isValidOptionalOwnerUserId,
+  isValidUuidIdentifier,
+  normalizeIdentifier,
+  normalizeOptionalIdentifier,
+} from './distribution-lifecycle.helpers';
 
 /**
  * Authorized internal/application command boundary for R4.16.4 proposal-only Distribution
@@ -166,7 +171,7 @@ export class DistributionProposalCommandService {
     if (authRefusal) return authRefusal;
     if (
       !isNonEmptyBounded(command.idempotencyKey, 256) ||
-      !isNonEmptyBounded(command.leadId, 256) ||
+      !isValidUuidIdentifier(command.leadId, 256) ||
       !isOptionalBounded(command.productId, 128) ||
       !isOptionalBounded(command.branchId, 128)
     ) {
@@ -212,7 +217,12 @@ export class DistributionProposalCommandService {
   async generateFromSnapshot(command: GenerateProposalSnapshotCommand): Promise<DistributionOutcome> {
     const authRefusal = this.authorize(command.auth);
     if (authRefusal) return authRefusal;
-    if (!command.lead || !isNonEmptyBounded(command.lead.workspaceId, 256)) {
+    if (
+      !command.lead ||
+      !isNonEmptyBounded(command.lead.workspaceId, 256) ||
+      !isValidUuidIdentifier(command.lead.leadId, 256) ||
+      !isValidOptionalOwnerUserId(command.lead.existingOwnerUserId, 256)
+    ) {
       return {
         kind: 'refused',
         code: 'INVALID_INPUT',
@@ -250,8 +260,8 @@ export class DistributionProposalCommandService {
     const authRefusal = this.authorize(command.auth);
     if (authRefusal) return authRefusal;
     if (
-      !isNonEmptyBounded(command.proposalId, 256) ||
-      !isNonEmptyBounded(command.leadId, 256) ||
+      !isValidUuidIdentifier(command.proposalId, 256) ||
+      !isValidUuidIdentifier(command.leadId, 256) ||
       !isOptionalBounded(command.productId, 128) ||
       !isOptionalBounded(command.branchId, 128)
     ) {
@@ -415,7 +425,7 @@ export class DistributionProposalCommandService {
         leadId: normalizeIdentifier(state.lead.id) as LeadId,
         workspaceId: state.lead.workspaceId,
         status: state.lead.status,
-        existingOwnerUserId: state.ownerUserId ? normalizeIdentifier(state.ownerUserId) : null,
+        existingOwnerUserId: normalizeOptionalIdentifier(state.ownerUserId),
         ...(state.version !== undefined ? { leadVersion: state.version } : {}),
         ...(productId !== undefined ? { productId } : {}),
         ...(branchId !== undefined ? { branchId } : {}),

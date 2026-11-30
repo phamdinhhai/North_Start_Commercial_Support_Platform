@@ -632,4 +632,137 @@ suite('R4.16.4 Distribution PG16 — authoritative Lead snapshot consistency (TO
       );
     }
   });
+
+  it('rejects whitespace owner/candidate IDs, validates proposalId/leadId UUIDs without PG 22P02, and normalizes custom generated proposal UUIDs on PG16', async () => {
+    const mgr = await h.grantMember(`mgr-bnd-${randomUUID()}`, 'manager');
+    const sales = await h.grantMember(`sales-bnd-${randomUUID()}`, 'sales');
+    const product = `prod-bnd-${randomUUID().slice(0, 6)}`;
+    const policy = makePolicy(h.ws, {
+      policyId: `pol-bnd-${randomUUID().slice(0, 6)}`,
+      dailyCapacityLimit: 5,
+      criteria: { productIds: [product], branchIds: ['hcm-q1'] },
+      candidates: [{ userId: sales.userId }],
+    });
+    const { service, commandService } = makeServices();
+    const mgrAuth: AuthContext = { workspaceId: h.ws, userId: mgr.userId, role: 'manager', isDemo: false };
+
+    // 1. Whitespace-only candidate userId fails closed on recordPolicyRevision (no silent filter).
+    expect(
+      await service.recordPolicyRevision({
+        workspaceId: h.ws,
+        actorUserId: mgr.userId,
+        policy: { ...policy, policyId: `pol-ws-cand-${randomUUID().slice(0, 6)}`, candidates: [{ userId: '   ' }] },
+      }),
+    ).toMatchObject({ kind: 'refused', code: 'INVALID_INPUT' });
+
+    await service.recordPolicyRevision({ workspaceId: h.ws, actorUserId: mgr.userId, policy });
+    const leadId = await seedLeadRow({ status: 'New', ownerUserId: null, version: 1 });
+
+    // 2. Whitespace-only existingOwnerUserId fails closed on propose (does not become absent/null).
+    expect(
+      await service.propose({
+        workspaceId: h.ws,
+        idempotencyKey: `ws-owner-${randomUUID()}`,
+        actorUserId: mgr.userId,
+        lead: makeLead(h.ws, { leadId, status: 'New', existingOwnerUserId: '   ', leadVersion: 1, productId: product }),
+        evaluatedAt: baseEvalTime,
+      }),
+    ).toMatchObject({ kind: 'refused', code: 'INVALID_INPUT' });
+
+    // 3. Invalid non-UUID leadId/proposalId return sanitized INVALID_INPUT (never PG 22P02 error).
+    expect(
+      await service.propose({
+        workspaceId: h.ws,
+        idempotencyKey: `bad-lead-${randomUUID()}`,
+        actorUserId: mgr.userId,
+        lead: makeLead(h.ws, { leadId: 'not-a-uuid' as LeadId, status: 'New', existingOwnerUserId: null, productId: product }),
+        evaluatedAt: baseEvalTime,
+      }),
+    ).toMatchObject({ kind: 'refused', code: 'INVALID_INPUT' });
+
+    expect(
+      await commandService.generateForLead({
+        auth: mgrAuth,
+        idempotencyKey: `cmd-bad-lead-${randomUUID()}`,
+        leadId: 'not-a-uuid' as LeadId,
+        productId: product,
+        branchId: 'hcm-q1',
+      }),
+    ).toMatchObject({ kind: 'refused', code: 'INVALID_INPUT' });
+
+    expect(
+      await commandService.reevaluateProposal({
+        auth: mgrAuth,
+        proposalId: 'not-a-uuid',
+        leadId,
+      }),
+    ).toMatchObject({ kind: 'refused', code: 'INVALID_INPUT' });
+
+    expect(
+      await service.detectAndMarkStaleProposal({
+        workspaceId: h.ws,
+        actorUserId: mgr.userId,
+        proposalId: 'not-a-uuid',
+        currentLead: makeLead(h.ws, { leadId, status: 'New', existingOwnerUserId: null, leadVersion: 1 }),
+        checkedAt: new Date(baseEvalTime.getTime() + 60_000),
+      }),
+    ).toMatchObject({ kind: 'refused', code: 'INVALID_INPUT' });
+
+    // 4. Unauthorized/revoked actor passing non-UUID proposalId on stale detection gets authorization refusal (not 22P02).
+    const revokedMgr = await h.grantMember(`mgr-bnd-rev-${randomUUID()}`, 'manager');
+    const staleReader = {
+      async listActive(userId: string) {
+        return userId === revokedMgr.userId ? [revokedMgr] : [];
+      },
+    };
+    const staleAuthService = new PersistentDistributionProposalService({
+      config: { enabled: true },
+      membershipReader: staleReader,
+      store: h.store,
+      contentDigester: createHmacContentDigester(makeKeyring(h.ws)),
+    });
+    await h.revokeMember(revokedMgr);
+    expect(
+      await staleAuthService.detectAndMarkStaleProposal({
+        workspaceId: h.ws,
+        actorUserId: revokedMgr.userId,
+        proposalId: 'not-a-uuid',
+        currentLead: makeLead(h.ws, { leadId, status: 'New', existingOwnerUserId: null, leadVersion: 1 }),
+        checkedAt: new Date(baseEvalTime.getTime() + 60_000),
+      }),
+    ).toMatchObject({ kind: 'refused', code: 'ACTOR_MEMBERSHIP_REVOKED' });
+
+    // 5. Custom generated uppercase/whitespace UUID proposalId is normalized consistently on initial creation and replay.
+    const generatedUuid = randomUUID();
+    const customIdService = new PersistentDistributionProposalService({
+      config: { enabled: true },
+      membershipReader: h.memberships,
+      store: h.store,
+      contentDigester: createHmacContentDigester(makeKeyring(h.ws)),
+      idGenerator: () => `  ${generatedUuid.toUpperCase()}  `,
+    });
+    const idemKey = `custom-gen-uuid-${randomUUID()}`;
+    const created = await customIdService.propose({
+      workspaceId: h.ws,
+      idempotencyKey: idemKey,
+      actorUserId: mgr.userId,
+      lead: makeLead(h.ws, { leadId, status: 'New', existingOwnerUserId: null, leadVersion: 1, productId: product }),
+      evaluatedAt: baseEvalTime,
+    });
+    expect(created).toMatchObject({ kind: 'proposed', replayed: false });
+    if (created.kind !== 'proposed') throw new Error('expected proposed');
+    expect(created.proposal.proposalId).toBe(generatedUuid);
+
+    const replayed = await customIdService.propose({
+      workspaceId: h.ws,
+      idempotencyKey: idemKey,
+      actorUserId: mgr.userId,
+      lead: makeLead(h.ws, { leadId, status: 'New', existingOwnerUserId: null, leadVersion: 1, productId: product }),
+      evaluatedAt: baseEvalTime,
+    });
+    expect(replayed).toMatchObject({ kind: 'proposed', replayed: true });
+    if (replayed.kind !== 'proposed') throw new Error('expected replayed');
+    expect(replayed.proposal.proposalId).toBe(generatedUuid);
+    expect(replayed.proposal).toEqual(created.proposal);
+  });
 });

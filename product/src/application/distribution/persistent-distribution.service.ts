@@ -30,9 +30,13 @@ import type {
   ProposalStaleDetectionResult,
 } from '../../ports/distribution';
 import {
+  hasValidPolicyCandidateIds,
+  isValidOptionalOwnerUserId,
+  isValidUuidIdentifier,
   loadLockedCandidateRuntime,
   normalizeIdentifier,
   normalizeLeadSnapshot,
+  normalizeOptionalIdentifier,
   normalizePolicyCandidateIds,
   resolveAuthoritativeLeadSnapshot,
   runProposalExpirationSweep,
@@ -107,7 +111,7 @@ function canonicalRequestPayload(
       leadId: normalizeIdentifier(cmd.lead.leadId),
       workspaceId: cmd.lead.workspaceId,
       status: cmd.lead.status,
-      existingOwnerUserId: cmd.lead.existingOwnerUserId ? normalizeIdentifier(cmd.lead.existingOwnerUserId) : null,
+      existingOwnerUserId: normalizeOptionalIdentifier(cmd.lead.existingOwnerUserId),
       productId: cmd.lead.productId ?? null,
       branchId: cmd.lead.branchId ?? null,
     },
@@ -153,7 +157,8 @@ export class PersistentDistributionProposalService {
       !Number.isInteger(command.policy.revision) ||
       command.policy.revision < 1 ||
       !Number.isInteger(command.policy.dailyCapacityLimit) ||
-      command.policy.dailyCapacityLimit < 1
+      command.policy.dailyCapacityLimit < 1 ||
+      !hasValidPolicyCandidateIds(command.policy.candidates)
     ) {
       return { kind: 'refused', code: 'INVALID_INPUT', reason: 'Distribution policy revision inputs are missing or invalid.' };
     }
@@ -193,9 +198,13 @@ export class PersistentDistributionProposalService {
       !isNonEmptyBounded(command.idempotencyKey, 256) ||
       !isNonEmptyBounded(command.actorUserId, 256) ||
       !command.lead ||
-      !isNonEmptyBounded(command.lead.leadId, 256) ||
+      !isValidUuidIdentifier(command.lead.leadId, 256) ||
       !isNonEmptyBounded(command.lead.workspaceId, 256) ||
+      !isValidOptionalOwnerUserId(command.lead.existingOwnerUserId, 256) ||
       !isValidOptionalLeadVersion(command.lead.leadVersion) ||
+      (command.policies !== undefined &&
+        (!Array.isArray(command.policies) ||
+          command.policies.some((p) => !p || !hasValidPolicyCandidateIds(p.candidates)))) ||
       !(command.evaluatedAt instanceof Date) ||
       Number.isNaN(command.evaluatedAt.getTime()) ||
       ttlSeconds === null
@@ -296,7 +305,10 @@ export class PersistentDistributionProposalService {
 
       const winnerEval = selection.disclosure.candidateEvaluations.find((e) => e.userId === selection.selectedUserId);
       const capacityLimit = winnerEval?.capacityLimit ?? policy.dailyCapacityLimit;
-      const proposalId = this.idGenerator();
+      const proposalId = normalizeIdentifier(this.idGenerator());
+      if (!isValidUuidIdentifier(proposalId)) {
+        throw new Error('distribution_generated_proposal_id_invalid');
+      }
       const requestDigest = encodeDigest(
         versionedDigest(this.deps.contentDigester, normalizedCommand.workspaceId, 'command', canonicalPayload),
       );
@@ -397,6 +409,7 @@ export class PersistentDistributionProposalService {
       !command.currentLead ||
       !isNonEmptyBounded(command.currentLead.leadId, 256) ||
       !isNonEmptyBounded(command.currentLead.workspaceId, 256) ||
+      !isValidOptionalOwnerUserId(command.currentLead.existingOwnerUserId, 256) ||
       !isValidOptionalLeadVersion(command.currentLead.leadVersion) ||
       !(command.checkedAt instanceof Date) ||
       Number.isNaN(command.checkedAt.getTime())
@@ -406,14 +419,15 @@ export class PersistentDistributionProposalService {
     if (command.currentLead.workspaceId !== command.workspaceId) {
       return { kind: 'refused', code: 'WORKSPACE_MISMATCH', reason: 'Lead workspace does not match command workspace (I-09).' };
     }
+    const actorUserId = normalizeIdentifier(command.actorUserId);
+    const auth = await this.verifyRequester(null, command.workspaceId, actorUserId);
+    if (!auth.ok) return { kind: 'refused', code: auth.code, reason: auth.reason };
     const normalizedCommand: DetectStaleProposalCommand = {
       ...command,
-      actorUserId: normalizeIdentifier(command.actorUserId),
+      actorUserId,
       proposalId: normalizeIdentifier(command.proposalId),
       currentLead: normalizeLeadSnapshot(command.currentLead),
     };
-    const auth = await this.verifyRequester(null, normalizedCommand.workspaceId, normalizedCommand.actorUserId);
-    if (!auth.ok) return { kind: 'refused', code: auth.code, reason: auth.reason };
     return runProposalStaleDetection(this.deps.store, this.deps.membershipReader, normalizedCommand);
   }
 

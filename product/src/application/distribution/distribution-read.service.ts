@@ -12,6 +12,7 @@ import { DEFAULT_DISTRIBUTION_FEATURE_CONFIG } from '../../domain/distribution/d
 import type { DistributionPersistenceStore } from '../../ports/distribution';
 import type { LeadAccessPolicy } from '../../ports/rbac';
 import type { PilotLoopStore } from '../../ports/pilot-loop.store';
+import { isValidUuidIdentifier, normalizeIdentifier } from './distribution-lifecycle.helpers';
 
 export type DistributionVisibilityState = 'active' | 'expired' | 'stale' | 'unknown';
 
@@ -89,6 +90,7 @@ export type DistributionReadErrorCode =
   | 'DISTRIBUTION_DISABLED'
   | 'FORBIDDEN'
   | 'NOT_FOUND'
+  | 'INPUT_INVALID'
   | 'DURABLE_STORAGE_REQUIRED';
 
 export class DistributionReadError extends Error {
@@ -247,14 +249,22 @@ export class DistributionReadService {
 
   async list(ctx: AuthContext, input: DistributionProposalListInput): Promise<DistributionProposalListResponse> {
     this.assertEnabledAndAuthenticated(ctx);
+    if (input.after !== undefined && !isValidUuidIdentifier(input.after)) {
+      throw new DistributionReadError('INPUT_INVALID', 400);
+    }
+    if (input.leadId !== undefined && !isValidUuidIdentifier(input.leadId)) {
+      throw new DistributionReadError('INPUT_INVALID', 400);
+    }
+    const normalizedAfter = input.after !== undefined ? normalizeIdentifier(input.after) : undefined;
+    const normalizedLeadId = input.leadId !== undefined ? (normalizeIdentifier(input.leadId) as LeadId) : undefined;
     const now = this.clock();
     const isSupervisory = SUPERVISORY_ROLES.has(ctx.role);
 
     if (isSupervisory) {
       const rows = await this.deps.store.listProposals(ctx.workspaceId, {
         limit: input.limit + 1,
-        after: input.after,
-        leadId: input.leadId,
+        after: normalizedAfter,
+        leadId: normalizedLeadId,
         status: input.status,
       });
       const page = rows.slice(0, input.limit);
@@ -270,15 +280,15 @@ export class DistributionReadService {
 
     // Scoped roles (sales / viewer): restrict at storage layer to recipient-addressed proposals
     // unless a leadId filter was explicitly requested and authorized via LeadAccessPolicy.
-    if (input.leadId) {
+    if (normalizedLeadId) {
       const collected: DistributionProposal[] = [];
-      let cursor = input.after;
+      let cursor = normalizedAfter;
       let exhausted = false;
       for (let round = 0; round < MAX_SCAN_ROUNDS && collected.length <= input.limit; round++) {
         const batch = await this.deps.store.listProposals(ctx.workspaceId, {
           limit: input.limit + 1,
           after: cursor,
-          leadId: input.leadId,
+          leadId: normalizedLeadId,
           status: input.status,
         });
         for (const proposal of batch) {
@@ -306,9 +316,9 @@ export class DistributionReadService {
 
     const rows = await this.deps.store.listProposals(ctx.workspaceId, {
       limit: input.limit + 1,
-      after: input.after,
+      after: normalizedAfter,
       status: input.status,
-      proposedRecipientUserId: ctx.userId,
+      proposedRecipientUserId: normalizeIdentifier(ctx.userId),
     });
     const page = rows.slice(0, input.limit);
     const hasMore = rows.length > input.limit;
@@ -323,7 +333,10 @@ export class DistributionReadService {
 
   async get(ctx: AuthContext, proposalId: string): Promise<DistributionProposalView> {
     this.assertEnabledAndAuthenticated(ctx);
-    const proposal = await this.deps.store.findProposalById(ctx.workspaceId, proposalId);
+    if (!isValidUuidIdentifier(proposalId)) {
+      throw new DistributionReadError('INPUT_INVALID', 400);
+    }
+    const proposal = await this.deps.store.findProposalById(ctx.workspaceId, normalizeIdentifier(proposalId));
     if (!proposal || !(await this.canViewLeadScope(ctx, proposal))) {
       throw new DistributionReadError('NOT_FOUND', 404);
     }

@@ -567,4 +567,160 @@ describe('DistributionProposalCommandService', () => {
     expect(createdAudit?.leadId).toBe(leadUuid);
     expect(createdAudit?.actorUserId).toBe(mgrUuid);
   });
+
+  it('fails closed on whitespace-only existingOwnerUserId/candidate IDs and invalid proposalId/leadId UUIDs across command and persistent boundaries', async () => {
+    const h = makeHarness();
+    await h.commandService.recordPolicyRevision({ auth: adminAuth, policy: makePolicy() });
+
+    // 1. Whitespace-only or empty policy candidate userId fails closed with INVALID_INPUT on recordPolicyRevision and inline propose policies.
+    for (const badCandidateId of ['   ', '\t', '']) {
+      expect(
+        await h.proposals.recordPolicyRevision({
+          workspaceId: WS,
+          actorUserId: 'admin-1',
+          policy: makePolicy({ policyId: 'pol-bad-cand', candidates: [{ userId: badCandidateId }] }),
+        }),
+      ).toMatchObject({ kind: 'refused', code: 'INVALID_INPUT' });
+
+      expect(
+        await h.proposals.propose({
+          workspaceId: WS,
+          idempotencyKey: `idem-bad-cand-${badCandidateId.length}`,
+          actorUserId: 'mgr-1',
+          lead: { leadId: LEAD_A, workspaceId: WS, status: 'New', existingOwnerUserId: null },
+          policies: [makePolicy({ policyId: 'pol-inline-bad', candidates: [{ userId: badCandidateId }] })],
+          evaluatedAt: EVAL_AT,
+        }),
+      ).toMatchObject({ kind: 'refused', code: 'INVALID_INPUT' });
+    }
+
+    // 2. Whitespace-only existingOwnerUserId fails closed with INVALID_INPUT (not silently treated as absent/unowned).
+    for (const badOwner of ['   ', '\t', '']) {
+      expect(
+        await h.proposals.propose({
+          workspaceId: WS,
+          idempotencyKey: `idem-ws-owner-${badOwner.length}`,
+          actorUserId: 'mgr-1',
+          lead: {
+            leadId: LEAD_A,
+            workspaceId: WS,
+            status: 'New',
+            existingOwnerUserId: badOwner,
+            productId: 'prod-ielts',
+            branchId: 'hcm-q1',
+          },
+          evaluatedAt: EVAL_AT,
+        }),
+      ).toMatchObject({ kind: 'refused', code: 'INVALID_INPUT' });
+
+      expect(
+        await h.commandService.generateFromSnapshot({
+          auth: mgrAuth,
+          idempotencyKey: `idem-snap-ws-owner-${badOwner.length}`,
+          lead: {
+            leadId: LEAD_A,
+            workspaceId: WS,
+            status: 'New',
+            existingOwnerUserId: badOwner,
+            productId: 'prod-ielts',
+            branchId: 'hcm-q1',
+          },
+        }),
+      ).toMatchObject({ kind: 'refused', code: 'INVALID_INPUT' });
+    }
+
+    // 3. Invalid non-UUID leadId / proposalId fail closed BEFORE pilotStore.load / existence-leaking lookups.
+    h.pilotStore.load.mockClear();
+    expect(
+      await h.commandService.generateForLead({
+        auth: mgrAuth,
+        idempotencyKey: 'idem-bad-lead-uuid',
+        leadId: 'not-a-uuid' as LeadId,
+      }),
+    ).toMatchObject({ kind: 'refused', code: 'INVALID_INPUT' });
+    expect(
+      await h.commandService.reevaluateProposal({
+        auth: mgrAuth,
+        proposalId: 'not-a-uuid',
+        leadId: LEAD_A,
+      }),
+    ).toMatchObject({ kind: 'refused', code: 'INVALID_INPUT' });
+    expect(
+      await h.commandService.reevaluateProposal({
+        auth: mgrAuth,
+        proposalId: '44444444-4444-4444-8444-444444444444',
+        leadId: 'not-a-uuid' as LeadId,
+      }),
+    ).toMatchObject({ kind: 'refused', code: 'INVALID_INPUT' });
+    expect(h.pilotStore.load).not.toHaveBeenCalled();
+
+    expect(
+      await h.proposals.propose({
+        workspaceId: WS,
+        idempotencyKey: 'idem-direct-bad-lead',
+        actorUserId: 'mgr-1',
+        lead: { leadId: 'not-a-uuid' as LeadId, workspaceId: WS, status: 'New', existingOwnerUserId: null },
+        evaluatedAt: EVAL_AT,
+      }),
+    ).toMatchObject({ kind: 'refused', code: 'INVALID_INPUT' });
+
+    expect(
+      await h.proposals.detectAndMarkStaleProposal({
+        workspaceId: WS,
+        actorUserId: 'mgr-1',
+        proposalId: 'not-a-uuid',
+        currentLead: { leadId: LEAD_A, workspaceId: WS, status: 'New', existingOwnerUserId: null },
+        checkedAt: EVAL_AT,
+      }),
+    ).toMatchObject({ kind: 'refused', code: 'INVALID_INPUT' });
+
+    // 4. Synthetic non-UUID candidate IDs with padding still trim and work; valid UUIDs still trim+lowercase.
+    const recordedSynthetic = await h.proposals.recordPolicyRevision({
+      workspaceId: WS,
+      actorUserId: 'admin-1',
+      policy: makePolicy({
+        policyId: 'pol-synth-trim',
+        candidates: [{ userId: '  sales-a  ' }],
+      }),
+    });
+    expect(recordedSynthetic.kind).toBe('recorded');
+    if (recordedSynthetic.kind === 'recorded') {
+      expect(recordedSynthetic.policy.candidates[0].userId).toBe('sales-a');
+    }
+  });
+
+  it('normalizes custom generated uppercase/whitespace proposal UUID consistently on creation and replay', async () => {
+    const h = makeHarness();
+    const customPropUuid = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd';
+    const customService = new (h.proposals.constructor as typeof import('./persistent-distribution.service').PersistentDistributionProposalService)({
+      config: { enabled: true, proposalTtlSeconds: 1800 },
+      membershipReader: h.memberships,
+      store: h.store,
+      contentDigester: (h.proposals as unknown as { deps: { contentDigester: import('../../domain/content-digest/content-digester').ContentDigester } }).deps.contentDigester,
+      idGenerator: () => `  ${customPropUuid.toUpperCase()}  `,
+    });
+    await customService.recordPolicyRevision({ workspaceId: WS, actorUserId: 'admin-1', policy: makePolicy() });
+
+    const created = await customService.propose({
+      workspaceId: WS,
+      idempotencyKey: 'idem-custom-prop-id',
+      actorUserId: 'mgr-1',
+      lead: { leadId: LEAD_A, workspaceId: WS, status: 'New', existingOwnerUserId: null, leadVersion: 1, productId: 'prod-ielts', branchId: 'hcm-q1' },
+      evaluatedAt: EVAL_AT,
+    });
+    expect(created).toMatchObject({ kind: 'proposed', replayed: false });
+    if (created.kind !== 'proposed') throw new Error('expected proposed');
+    expect(created.proposal.proposalId).toBe(customPropUuid);
+
+    const replayed = await customService.propose({
+      workspaceId: WS,
+      idempotencyKey: 'idem-custom-prop-id',
+      actorUserId: 'mgr-1',
+      lead: { leadId: LEAD_A, workspaceId: WS, status: 'New', existingOwnerUserId: null, leadVersion: 1, productId: 'prod-ielts', branchId: 'hcm-q1' },
+      evaluatedAt: EVAL_AT,
+    });
+    expect(replayed).toMatchObject({ kind: 'proposed', replayed: true });
+    if (replayed.kind !== 'proposed') throw new Error('expected replayed');
+    expect(replayed.proposal.proposalId).toBe(customPropUuid);
+  });
 });

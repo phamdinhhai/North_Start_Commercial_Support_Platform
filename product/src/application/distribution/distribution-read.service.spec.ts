@@ -219,4 +219,22 @@ describe('DistributionReadService', () => {
     expect(scopedList.scope).toBe('recipient');
     expect(store.listProposals).toHaveBeenCalledWith(WS, expect.objectContaining({ proposedRecipientUserId: 'sales-1' }));
   });
+
+  it('rejects non-UUID proposalId, leadId, and after cursor with INPUT_INVALID before querying store', async () => {
+    const store = makeStore();
+    const service = new DistributionReadService({ store, config: { enabled: true } });
+
+    await expect(service.get(mgrCtx, 'not-a-uuid')).rejects.toMatchObject({ code: 'INPUT_INVALID', status: 400 });
+    await expect(service.list(mgrCtx, { limit: 10, leadId: 'not-a-uuid' as LeadId })).rejects.toMatchObject({
+      code: 'INPUT_INVALID',
+      status: 400,
+    });
+    await expect(service.list(mgrCtx, { limit: 10, after: 'not-a-uuid' })).rejects.toMatchObject({
+      code: 'INPUT_INVALID',
+      status: 400,
+    });
+
+    expect(store.findProposalById).not.toHaveBeenCalled();
+    expect(store.listProposals).not.toHaveBeenCalled();
+  });
 });

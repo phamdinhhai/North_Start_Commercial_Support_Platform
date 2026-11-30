@@ -289,4 +289,43 @@ describe('R4.16.4 DistributionProposalService (proposal-only slice)', () => {
     );
     expect(crossWs).toMatchObject({ kind: 'refused', code: 'WORKSPACE_MISMATCH' });
   });
+
+  it('fails closed on whitespace-only existingOwnerUserId and candidate IDs while preserving trimmed synthetic/UUID IDs', async () => {
+    const { service } = setupHarness(true);
+
+    for (const badOwner of ['   ', '\t', '']) {
+      expect(
+        await service.propose(
+          makeCommand({
+            idempotencyKey: `idem-bad-owner-${badOwner.length}`,
+            lead: makeLead({ existingOwnerUserId: badOwner }),
+          }),
+        ),
+      ).toMatchObject({ kind: 'refused', code: 'INVALID_INPUT' });
+    }
+
+    for (const badCandidate of ['   ', '\t', '']) {
+      expect(
+        await service.propose(
+          makeCommand({
+            idempotencyKey: `idem-bad-cand-${badCandidate.length}`,
+            policies: [makePolicy({ candidates: [{ userId: badCandidate }, { userId: 'sales-1' }] })],
+          }),
+        ),
+      ).toMatchObject({ kind: 'refused', code: 'INVALID_INPUT' });
+    }
+
+    // Valid synthetic candidate ID with whitespace trims cleanly and preserves behavior.
+    const trimmedSynthetic = await service.propose(
+      makeCommand({
+        idempotencyKey: 'idem-synth-trimmed',
+        policies: [makePolicy({ candidates: [{ userId: '  sales-1  ' }] })],
+      }),
+    );
+    expect(trimmedSynthetic).toMatchObject({
+      kind: 'proposed',
+      replayed: false,
+      proposal: { proposedRecipientUserId: 'sales-1' },
+    });
+  });
 });
