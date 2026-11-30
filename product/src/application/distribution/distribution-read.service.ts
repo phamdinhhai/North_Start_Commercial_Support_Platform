@@ -12,7 +12,11 @@ import { DEFAULT_DISTRIBUTION_FEATURE_CONFIG } from '../../domain/distribution/d
 import type { DistributionPersistenceStore } from '../../ports/distribution';
 import type { LeadAccessPolicy } from '../../ports/rbac';
 import type { PilotLoopStore } from '../../ports/pilot-loop.store';
-import { isValidUuidIdentifier, normalizeIdentifier } from './distribution-lifecycle.helpers';
+import {
+  isNonEmptyBoundedIdentifier,
+  isValidUuidIdentifier,
+  normalizeIdentifier,
+} from './distribution-lifecycle.helpers';
 
 export type DistributionVisibilityState = 'active' | 'expired' | 'stale' | 'unknown';
 
@@ -110,6 +114,8 @@ export interface DistributionReadServiceDeps {
 
 const VALID_ROLES = new Set<AuthContext['role']>(['admin', 'manager', 'sales', 'viewer']);
 const SUPERVISORY_ROLES = new Set<AuthContext['role']>(['admin', 'manager']);
+const ALLOWED_STATUSES = new Set<DistributionProposalStatus>(['proposed', 'expired', 'stale']);
+const MAX_LIST_LIMIT = 100;
 const MAX_SCAN_ROUNDS = 5;
 
 function isFiniteNonNegative(value: unknown): value is number {
@@ -225,7 +231,13 @@ export class DistributionReadService {
     if (!this.config.enabled) {
       throw new DistributionReadError('DISTRIBUTION_DISABLED', 404);
     }
-    if (!ctx || ctx.isDemo || !VALID_ROLES.has(ctx.role) || !ctx.workspaceId || !ctx.userId) {
+    if (
+      !ctx ||
+      ctx.isDemo ||
+      !VALID_ROLES.has(ctx.role) ||
+      !isNonEmptyBoundedIdentifier(ctx.workspaceId, 256) ||
+      !isNonEmptyBoundedIdentifier(ctx.userId, 256)
+    ) {
       throw new DistributionReadError('FORBIDDEN', 403);
     }
   }
@@ -233,22 +245,39 @@ export class DistributionReadService {
   private async canViewLeadScope(ctx: AuthContext, proposal: DistributionProposal): Promise<boolean> {
     if (proposal.workspaceId !== ctx.workspaceId) return false;
     if (SUPERVISORY_ROLES.has(ctx.role)) return true;
+    const normalizedCtxUserId = normalizeIdentifier(ctx.userId);
+    const normalizedRecipientUserId = normalizeIdentifier(proposal.proposedRecipientUserId);
     // Recipient of the proposal has visibility into the proposal addressed to them (I-09).
-    if (proposal.proposedRecipientUserId === ctx.userId) return true;
+    if (normalizedRecipientUserId === normalizedCtxUserId) return true;
     // Otherwise check LeadAccessPolicy if PilotLoopStore is wired (fail-closed when absent).
     if (!this.deps.leadAccessPolicy || !this.deps.pilotStore) return false;
     const state = await this.deps.pilotStore.load(proposal.leadId);
     if (!state || state.lead.workspaceId !== ctx.workspaceId) return false;
-    return this.deps.leadAccessPolicy.canAccessLead(ctx, {
-      id: state.lead.id,
-      workspaceId: state.lead.workspaceId,
-      assignedTo: state.ownerUserId,
-      recipients: [proposal.proposedRecipientUserId],
-    });
+    return this.deps.leadAccessPolicy.canAccessLead(
+      { ...ctx, userId: normalizedCtxUserId },
+      {
+        id: state.lead.id,
+        workspaceId: state.lead.workspaceId,
+        assignedTo: state.ownerUserId ? normalizeIdentifier(state.ownerUserId) : undefined,
+        recipients: [normalizedRecipientUserId],
+      },
+    );
   }
 
   async list(ctx: AuthContext, input: DistributionProposalListInput): Promise<DistributionProposalListResponse> {
     this.assertEnabledAndAuthenticated(ctx);
+    if (
+      !input ||
+      typeof input.limit !== 'number' ||
+      !Number.isInteger(input.limit) ||
+      input.limit < 1 ||
+      input.limit > MAX_LIST_LIMIT
+    ) {
+      throw new DistributionReadError('INPUT_INVALID', 400);
+    }
+    if (input.status !== undefined && !ALLOWED_STATUSES.has(input.status)) {
+      throw new DistributionReadError('INPUT_INVALID', 400);
+    }
     if (input.after !== undefined && !isValidUuidIdentifier(input.after)) {
       throw new DistributionReadError('INPUT_INVALID', 400);
     }

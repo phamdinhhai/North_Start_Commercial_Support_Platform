@@ -318,9 +318,14 @@ export class DistributionProposalService {
     const requestDigest = encodeDigest(
       versionedDigest(this.deps.contentDigester, normalizedCommand.workspaceId, 'command', canonicalPayload),
     );
+    const rawProposalId = this.idGenerator();
+    if (!isNonEmptyBounded(rawProposalId, 256)) {
+      throw new Error('distribution_generated_proposal_id_invalid');
+    }
+    const proposalId = normalizeIdentifier(rawProposalId);
 
     const proposal: DistributionProposal = deepFreeze({
-      proposalId: normalizeIdentifier(this.idGenerator()),
+      proposalId,
       idempotencyKey: normalizedCommand.idempotencyKey,
       requestDigest,
       workspaceId: normalizedCommand.workspaceId,

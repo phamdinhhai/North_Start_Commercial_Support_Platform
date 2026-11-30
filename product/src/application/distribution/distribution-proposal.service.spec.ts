@@ -328,4 +328,41 @@ describe('R4.16.4 DistributionProposalService (proposal-only slice)', () => {
       proposal: { proposedRecipientUserId: 'sales-1' },
     });
   });
+
+  it('rejects blank, control-char, or oversized generated proposal IDs while preserving trimmed synthetic IDs', async () => {
+    const { memberships, capacity, digester } = setupHarness(true);
+
+    for (const badId of ['', '   ', '\t', 'prop\u0000bad', 'x'.repeat(257)]) {
+      const store = new InMemoryDistributionProposalStore();
+      const badService = new DistributionProposalService({
+        config: { enabled: true },
+        membershipReader: memberships,
+        capacityReader: capacity,
+        proposalStore: store,
+        contentDigester: digester,
+        idGenerator: () => badId,
+      });
+
+      await expect(badService.propose(makeCommand({ idempotencyKey: `idem-bad-gen-${badId.length}` }))).rejects.toThrow(
+        'distribution_generated_proposal_id_invalid',
+      );
+      expect(await store.findByIdempotencyKey(WS_ID, `idem-bad-gen-${badId.length}`)).toBeNull();
+    }
+
+    const okStore = new InMemoryDistributionProposalStore();
+    const okService = new DistributionProposalService({
+      config: { enabled: true },
+      membershipReader: memberships,
+      capacityReader: capacity,
+      proposalStore: okStore,
+      contentDigester: digester,
+      idGenerator: () => '  prop-synth-42  ',
+    });
+    const outcome = await okService.propose(makeCommand({ idempotencyKey: 'idem-synth-gen-id' }));
+    expect(outcome).toMatchObject({
+      kind: 'proposed',
+      replayed: false,
+      proposal: { proposalId: 'prop-synth-42' },
+    });
+  });
 });

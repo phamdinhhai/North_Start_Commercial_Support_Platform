@@ -237,4 +237,99 @@ describe('DistributionReadService', () => {
     expect(store.findProposalById).not.toHaveBeenCalled();
     expect(store.listProposals).not.toHaveBeenCalled();
   });
+
+  it('normalizes uppercase and padded recipient ctx.userId against stored recipient in get and lead-filtered list', async () => {
+    const recipientUuid = '55555555-5555-4555-8555-555555555555';
+    const uuidProposal = makeProposal({
+      proposalId: PROP_1,
+      leadId: LEAD_A,
+      proposedRecipientUserId: recipientUuid,
+    });
+    const syntheticProposal = makeProposal({
+      proposalId: PROP_2,
+      leadId: LEAD_B,
+      proposedRecipientUserId: 'sales-1',
+    });
+
+    const store = makeStore({
+      findProposalById: vi.fn().mockImplementation(async (_ws, id) => {
+        if (id === PROP_1) return uuidProposal;
+        if (id === PROP_2) return syntheticProposal;
+        return null;
+      }),
+      listProposals: vi.fn().mockImplementation(async (_ws, query) => {
+        if (query.leadId === LEAD_A) return [uuidProposal];
+        if (query.leadId === LEAD_B) return [syntheticProposal];
+        return [];
+      }),
+    });
+
+    const service = new DistributionReadService({ store, config: { enabled: true } });
+
+    const upperPaddedUuidCtx: AuthContext = {
+      workspaceId: WS,
+      userId: `  ${recipientUuid.toUpperCase()}  `,
+      role: 'sales',
+      isDemo: false,
+    };
+    const paddedSyntheticCtx: AuthContext = {
+      workspaceId: WS,
+      userId: '  sales-1  ',
+      role: 'viewer',
+      isDemo: false,
+    };
+
+    const gotUuid = await service.get(upperPaddedUuidCtx, PROP_1);
+    expect(gotUuid.proposalId).toBe(PROP_1);
+
+    const listedUuid = await service.list(upperPaddedUuidCtx, { limit: 10, leadId: LEAD_A });
+    expect(listedUuid.items.map((i) => i.proposalId)).toEqual([PROP_1]);
+
+    const gotSynth = await service.get(paddedSyntheticCtx, PROP_2);
+    expect(gotSynth.proposalId).toBe(PROP_2);
+
+    const listedSynth = await service.list(paddedSyntheticCtx, { limit: 10, leadId: LEAD_B });
+    expect(listedSynth.items.map((i) => i.proposalId)).toEqual([PROP_2]);
+  });
+
+  it('validates direct service list limit and status before querying store', async () => {
+    const store = makeStore();
+    const service = new DistributionReadService({ store, config: { enabled: true } });
+
+    for (const badLimit of [0, -1, 101, 1.5, Number.NaN, Number.POSITIVE_INFINITY]) {
+      await expect(service.list(mgrCtx, { limit: badLimit })).rejects.toMatchObject({
+        code: 'INPUT_INVALID',
+        status: 400,
+      });
+    }
+
+    for (const badStatus of ['accepted', '', 'PROPOSED', '   '] as unknown as DistributionProposal['status'][]) {
+      await expect(service.list(mgrCtx, { limit: 10, status: badStatus })).rejects.toMatchObject({
+        code: 'INPUT_INVALID',
+        status: 400,
+      });
+    }
+
+    expect(store.listProposals).not.toHaveBeenCalled();
+  });
+
+  it('rejects whitespace-only workspaceId or userId auth contexts with FORBIDDEN before querying store', async () => {
+    const store = makeStore();
+    const service = new DistributionReadService({ store, config: { enabled: true } });
+
+    const whitespaceContexts: AuthContext[] = [
+      { workspaceId: '   ', userId: 'mgr-1', role: 'manager', isDemo: false },
+      { workspaceId: '\t\n', userId: 'mgr-1', role: 'admin', isDemo: false },
+      { workspaceId: WS, userId: '   ', role: 'sales', isDemo: false },
+      { workspaceId: WS, userId: '\t', role: 'viewer', isDemo: false },
+    ];
+
+    for (const ctx of whitespaceContexts) {
+      await expect(service.list(ctx, { limit: 10 })).rejects.toMatchObject({ code: 'FORBIDDEN', status: 403 });
+      await expect(service.get(ctx, PROP_1)).rejects.toMatchObject({ code: 'FORBIDDEN', status: 403 });
+    }
+
+    expect(store.listProposals).not.toHaveBeenCalled();
+    expect(store.findProposalById).not.toHaveBeenCalled();
+  });
 });
