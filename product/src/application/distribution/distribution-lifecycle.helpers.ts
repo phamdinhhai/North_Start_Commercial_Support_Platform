@@ -229,7 +229,9 @@ export function evaluateProposalStaleReasons(input: {
     reasons.push('RECIPIENT_MEMBERSHIP_REVOKED');
   } else if (
     !ALLOWED_RECIPIENT_ROLES.has(input.recipientMembership.baseRole) ||
-    (input.currentPolicy && !input.currentPolicy.eligibleRoles.includes(input.recipientMembership.baseRole))
+    (input.currentPolicy &&
+      (!Array.isArray(input.currentPolicy.eligibleRoles) ||
+        !input.currentPolicy.eligibleRoles.includes(input.recipientMembership.baseRole)))
   ) {
     reasons.push('RECIPIENT_ROLE_INELIGIBLE');
   }

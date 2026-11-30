@@ -272,15 +272,20 @@ suite('R4.16.4 Distribution PG16 — policy criteria/candidate routing normaliza
     ).toMatchObject({ kind: 'refused', code: 'NO_MATCHING_POLICY' });
   });
 
-  it('fails closed on malformed legacy JSONB inner shapes during PG16 policy readback without TypeError', async () => {
+  it('fails closed on malformed legacy JSONB inner shapes across PG16 getPolicyRevision, listActivePolicies, and propose without TypeError', async () => {
     const mgr = await h.grantMember(`mgr-malformed-jsonb-${randomUUID()}`, 'manager');
+    const sales = await h.grantMember(`sales-malformed-jsonb-${randomUUID()}`, 'sales');
+    const { service } = makeServices();
+    const t0 = new Date('2026-11-30T11:30:00.000Z');
     const policyId = `pol-malformed-jsonb-${randomUUID().slice(0, 8)}`;
+    const prod = `prod-malformed-iso-${randomUUID().slice(0, 6)}`;
+
     await h.db.query(
       `INSERT INTO distribution_policy_revision (
          workspace_id, policy_id, revision, active, priority,
          overlap_resolution, capacity_scope, fairness_strategy,
          daily_capacity_limit, eligible_roles, criteria, candidates, created_by
-       ) VALUES ($1, $2, 1, true, 10, 'fail_closed_conflict', 'per_policy', 'round_robin',
+       ) VALUES ($1, $2, 1, true, 100, 'fail_closed_conflict', 'per_policy', 'round_robin',
                  5, $3::text[], $4::jsonb, $5::jsonb, $6)`,
       [
         h.ws,
@@ -301,6 +306,56 @@ suite('R4.16.4 Distribution PG16 — policy criteria/candidate routing normaliza
     expect(readBack).toMatchObject({ policyId, active: false, criteria: {}, candidates: [] });
     expect(readBack?.active).toBe(false);
     expect(readBack?.candidates).toEqual([]);
+
+    // Exercise listActivePolicies directly with the malformed active row in PG16.
+    const activePolicies = await h.store.listActivePolicies(h.ws);
+    const listedMalformed = activePolicies.find((p) => p.policyId === policyId);
+    expect(listedMalformed).toMatchObject({ policyId, active: false, criteria: {}, candidates: [] });
+
+    // Exercise propose() end-to-end when only the malformed active policy would exist for `prod` -> fails closed with NO_MATCHING_POLICY (never TypeError).
+    const leadNoMatch = await seedLead();
+    const refusedRes = await service.propose({
+      workspaceId: h.ws,
+      idempotencyKey: `idem-malformed-nomatch-${randomUUID()}`,
+      actorUserId: mgr.userId,
+      lead: makeLead(h.ws, { leadId: leadNoMatch, productId: prod, branchId: 'HCM-Q9' }),
+      evaluatedAt: t0,
+    });
+    expect(refusedRes).toMatchObject({ kind: 'refused', code: 'NO_MATCHING_POLICY' });
+
+    // A coexisting valid active policy for `prod` still matches cleanly without conflicting with or crashing on the malformed active row.
+    const validPolicyId = `pol-valid-alongside-${randomUUID().slice(0, 6)}`;
+    const recordedValid = await service.recordPolicyRevision({
+      workspaceId: h.ws,
+      actorUserId: mgr.userId,
+      policy: makePolicy(h.ws, {
+        policyId: validPolicyId,
+        priority: 10,
+        dailyCapacityLimit: 3,
+        criteria: { productIds: [prod], branchIds: ['HCM-Q9'] },
+        candidates: [{ userId: sales.userId }],
+      }),
+    });
+    expect(recordedValid.kind).toBe('recorded');
+
+    const leadValidMatch = await seedLead();
+    const proposedRes = await service.propose({
+      workspaceId: h.ws,
+      idempotencyKey: `idem-malformed-valid-${randomUUID()}`,
+      actorUserId: mgr.userId,
+      lead: makeLead(h.ws, { leadId: leadValidMatch, productId: prod, branchId: 'HCM-Q9' }),
+      evaluatedAt: t0,
+    });
+    expect(proposedRes).toMatchObject({
+      kind: 'proposed',
+      replayed: false,
+      proposal: {
+        policyId: validPolicyId,
+        proposedRecipientUserId: sales.userId,
+        ownershipMutated: false,
+        leadStateMutated: false,
+      },
+    });
   });
 
   it('validates currentLead.productId/branchId in detectAndMarkStaleProposal and runProposalStaleDetection before normalize on PG16', async () => {

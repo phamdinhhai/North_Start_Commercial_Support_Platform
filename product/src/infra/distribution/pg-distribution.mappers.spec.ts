@@ -36,6 +36,9 @@ describe('pg-distribution.mappers — mapPolicyRow malformed JSONB fail-closed',
       { candidates: [[] as unknown as PolicyRevisionRow['candidates'][number]] },
       { candidates: [{ userId: 'sales-1', productIds: null as unknown as string[] }] },
       { candidates: [{ userId: 'sales-1', branchIds: 'HCM-Q1' as unknown as string[] }] },
+      { candidates: [{ userId: 'sales-1', weight: '2' as unknown as number }] },
+      { candidates: [{ userId: 'sales-1', managerOrder: 1.5 }] },
+      { candidates: [{ userId: 'sales-1', dailyLimitOverride: 0 }] },
     ];
 
     for (const override of cases) {

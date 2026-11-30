@@ -262,4 +262,149 @@ describe('R4.16.4 Distribution domain evaluator (pure)', () => {
     expect(mo.kind).toBe('selected');
     if (mo.kind === 'selected') expect(mo.selectedUserId).toBe('user-b');
   });
+
+  it('fails closed without TypeError for malformed policy.candidates, null/non-object entries, and non-array eligibleRoles', () => {
+    const lead = makeLead();
+    const basePolicy = makePolicy();
+    const runtime = new Map<string, CandidateRuntimeState>([
+      ['user-a', makeRuntime('user-a', basePolicy)],
+      ['user-b', makeRuntime('user-b', basePolicy)],
+    ]);
+
+    // Malformed / non-array policy.candidates -> none_eligible (never TypeError)
+    for (const badCandidates of [null, undefined, 'user-a', 42, { userId: 'user-a' }]) {
+      const res = selectDistributionCandidate({
+        policy: makePolicy({ candidates: badCandidates as unknown as DistributionPolicy['candidates'] }),
+        lead,
+        runtimeByUserId: runtime,
+        dayKey: DAY_KEY,
+      });
+      expect(res).toEqual({ kind: 'none_eligible', evaluations: [] });
+    }
+
+    // Non-array policy.eligibleRoles -> none_eligible in selectDistributionCandidate and ROLE_INELIGIBLE in evaluateCandidate
+    for (const badRoles of [null, undefined, 'sales', 123, { sales: true }]) {
+      const badRolePolicy = makePolicy({
+        eligibleRoles: badRoles as unknown as DistributionPolicy['eligibleRoles'],
+      });
+      expect(
+        selectDistributionCandidate({
+          policy: badRolePolicy,
+          lead,
+          runtimeByUserId: runtime,
+          dayKey: DAY_KEY,
+        }),
+      ).toEqual({ kind: 'none_eligible', evaluations: [] });
+
+      const evalRes = evaluateCandidate({
+        policy: badRolePolicy,
+        candidate: { userId: 'user-a' },
+        lead,
+        runtime: runtime.get('user-a'),
+        dayKey: DAY_KEY,
+      });
+      expect(evalRes.eligible).toBe(false);
+      expect(evalRes.exclusionReasons).toContain('ROLE_INELIGIBLE');
+    }
+
+    // Null / non-object / blank-userId candidate entries never throw TypeError
+    for (const badEntry of [null, undefined, 'user-a', 123, [], { userId: '' }, { userId: '   ' }, { userId: 42 }]) {
+      const evalRes = evaluateCandidate({
+        policy: basePolicy,
+        candidate: badEntry as unknown as DistributionPolicy['candidates'][number],
+        lead,
+        runtime: runtime.get('user-a'),
+        dayKey: DAY_KEY,
+      });
+      expect(evalRes.eligible).toBe(false);
+      expect(evalRes.userId).toBe('');
+      expect(evalRes.exclusionReasons.length).toBeGreaterThan(0);
+    }
+
+    // Mixed array with malformed entries skips malformed entries cleanly without throwing
+    const mixedPolicy = makePolicy({
+      candidates: [
+        null as unknown as DistributionPolicy['candidates'][number],
+        [] as unknown as DistributionPolicy['candidates'][number],
+        'raw-string' as unknown as DistributionPolicy['candidates'][number],
+        { userId: '   ' },
+        { userId: 'user-b' },
+      ],
+    });
+    const mixedRes = selectDistributionCandidate({
+      policy: mixedPolicy,
+      lead,
+      runtimeByUserId: runtime,
+      dayKey: DAY_KEY,
+    });
+    expect(mixedRes.kind).toBe('selected');
+    if (mixedRes.kind === 'selected') {
+      expect(mixedRes.selectedUserId).toBe('user-b');
+      expect(mixedRes.disclosure.candidateEvaluations).toHaveLength(1);
+    }
+  });
+
+  it('handles malformed optional numeric candidate fields deterministically without NaN or silent fallback', () => {
+    const lead = makeLead();
+
+    // Malformed dailyLimitOverride (null / string / NaN / 0 / float) fails closed as INVALID_CAPACITY_LIMIT
+    for (const badOverride of [null, '5', 0, -2, 1.5, Number.NaN, Number.POSITIVE_INFINITY]) {
+      const policy = makePolicy({
+        dailyCapacityLimit: 5,
+        candidates: [{ userId: 'user-a', dailyLimitOverride: badOverride as unknown as number }],
+      });
+      const evalRes = evaluateCandidate({
+        policy,
+        candidate: policy.candidates[0],
+        lead,
+        runtime: makeRuntime('user-a', policy),
+        dayKey: DAY_KEY,
+      });
+      expect(evalRes.eligible).toBe(false);
+      expect(evalRes.exclusionReasons).toContain('INVALID_CAPACITY_LIMIT');
+      expect(evalRes.capacityLimit).toBe(0);
+    }
+
+    // Malformed weight in weighted strategy (null / string / NaN / 0 / float) fails closed as INVALID_WEIGHT
+    for (const badWeight of [null, '3', 0, -1, 1.5, Number.NaN, Number.POSITIVE_INFINITY]) {
+      const policy = makePolicy({
+        fairnessStrategy: 'weighted',
+        candidates: [{ userId: 'user-a', weight: badWeight as unknown as number }],
+      });
+      const evalRes = evaluateCandidate({
+        policy,
+        candidate: policy.candidates[0],
+        lead,
+        runtime: makeRuntime('user-a', policy),
+        dayKey: DAY_KEY,
+      });
+      expect(evalRes.eligible).toBe(false);
+      expect(evalRes.exclusionReasons).toContain('INVALID_WEIGHT');
+    }
+
+    // Malformed managerOrder (NaN / string / float) degrades deterministically to MAX_SAFE_INTEGER after valid integer orders
+    const moPolicy = makePolicy({
+      fairnessStrategy: 'manager_order',
+      candidates: [
+        { userId: 'user-a', managerOrder: Number.NaN },
+        { userId: 'user-b', managerOrder: '1' as unknown as number },
+        { userId: 'user-c', managerOrder: 10 },
+      ],
+    });
+    const moRuntime = new Map<string, CandidateRuntimeState>([
+      ['user-a', makeRuntime('user-a', moPolicy)],
+      ['user-b', makeRuntime('user-b', moPolicy)],
+      ['user-c', makeRuntime('user-c', moPolicy)],
+    ]);
+    const moRes = selectDistributionCandidate({
+      policy: moPolicy,
+      lead,
+      runtimeByUserId: moRuntime,
+      dayKey: DAY_KEY,
+    });
+    expect(moRes.kind).toBe('selected');
+    if (moRes.kind === 'selected') {
+      expect(moRes.selectedUserId).toBe('user-c');
+    }
+  });
 });

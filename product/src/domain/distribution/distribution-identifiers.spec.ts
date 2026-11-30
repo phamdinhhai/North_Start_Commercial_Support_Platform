@@ -69,6 +69,22 @@ describe('Distribution domain identifier & JSONB policy hardening', () => {
     expect(hasValidPolicyCandidateIds(['sales-1'])).toBe(false);
     expect(hasValidPolicyCandidateIds([{ userId: 'sales-1', productIds: null }])).toBe(false);
     expect(hasValidPolicyCandidateIds([{ userId: 'sales-1', branchIds: 'HCM-Q1' }])).toBe(false);
+    expect(hasValidPolicyCandidateIds([{ userId: 'sales-1', weight: 0 }])).toBe(false);
+    expect(hasValidPolicyCandidateIds([{ userId: 'sales-1', weight: 1.5 }])).toBe(false);
+    expect(hasValidPolicyCandidateIds([{ userId: 'sales-1', weight: '2' }])).toBe(false);
+    expect(hasValidPolicyCandidateIds([{ userId: 'sales-1', weight: null }])).toBe(false);
+    expect(hasValidPolicyCandidateIds([{ userId: 'sales-1', managerOrder: 1.5 }])).toBe(false);
+    expect(hasValidPolicyCandidateIds([{ userId: 'sales-1', managerOrder: Number.NaN }])).toBe(false);
+    expect(hasValidPolicyCandidateIds([{ userId: 'sales-1', managerOrder: '1' }])).toBe(false);
+    expect(hasValidPolicyCandidateIds([{ userId: 'sales-1', dailyLimitOverride: 0 }])).toBe(false);
+    expect(hasValidPolicyCandidateIds([{ userId: 'sales-1', dailyLimitOverride: -1 }])).toBe(false);
+    expect(hasValidPolicyCandidateIds([{ userId: 'sales-1', dailyLimitOverride: '5' }])).toBe(false);
+    expect(
+      hasValidPolicyCandidateIds([
+        { userId: 'sales-1', weight: 2, managerOrder: 0, dailyLimitOverride: 5 },
+        { userId: 'sales-2', managerOrder: -1 },
+      ]),
+    ).toBe(true);
 
     expect(hasValidPolicyRoutingAndCandidateIds(null)).toBe(false);
     expect(hasValidPolicyRoutingAndCandidateIds([])).toBe(false);
@@ -90,6 +106,9 @@ describe('Distribution domain identifier & JSONB policy hardening', () => {
       { criteria: {}, candidates: [[]] },
       { criteria: {}, candidates: [{ userId: 'sales-1', productIds: null }] },
       { criteria: {}, candidates: [{ userId: 'sales-1', branchIds: 'HCM-Q1' }] },
+      { criteria: {}, candidates: [{ userId: 'sales-1', weight: '2' }] },
+      { criteria: {}, candidates: [{ userId: 'sales-1', managerOrder: 1.5 }] },
+      { criteria: {}, candidates: [{ userId: 'sales-1', dailyLimitOverride: 0 }] },
       { criteria: {}, candidates: [{ userId: '   ' }] },
     ];
 

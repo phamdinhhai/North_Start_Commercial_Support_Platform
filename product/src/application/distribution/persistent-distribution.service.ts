@@ -132,6 +132,7 @@ export class PersistentDistributionProposalService {
       return { kind: 'refused', code: 'WORKSPACE_MISMATCH', reason: 'Policy workspace does not match command workspace (I-09).' };
     }
     if (
+      !Array.isArray(command.policy.eligibleRoles) ||
       command.policy.eligibleRoles.length === 0 ||
       command.policy.eligibleRoles.some((r) => !ALLOWED_RECIPIENT_ROLES.has(r))
     ) {

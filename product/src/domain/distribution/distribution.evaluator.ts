@@ -28,6 +28,18 @@ const ELIGIBLE_LEAD_STATUSES: ReadonlySet<DistributionLeadSnapshot['status']> = 
 
 const ALLOWED_RECIPIENT_ROLES: ReadonlySet<DistributionRole> = new Set(['admin', 'manager', 'sales']);
 
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
+function isPositiveInteger(value: unknown): value is number {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value > 0;
+}
+
+function isNonNegativeInteger(value: unknown): value is number {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
+}
+
 export function isLeadStatusEligibleForProposal(status: DistributionLeadSnapshot['status']): boolean {
   return ELIGIBLE_LEAD_STATUSES.has(status);
 }
@@ -163,18 +175,34 @@ export function evaluateCandidate(input: {
   const { policy, candidate, lead, runtime, dayKey } = input;
   const reasons: CandidateExclusionReason[] = [];
 
-  const capacityLimit = candidate.dailyLimitOverride ?? policy.dailyCapacityLimit;
-  const validLimit = Number.isInteger(capacityLimit) && capacityLimit > 0;
+  if (!isPlainRecord(policy) || !isPlainRecord(candidate) || typeof candidate.userId !== 'string' || candidate.userId.trim().length === 0) {
+    return Object.freeze({
+      userId: '',
+      eligible: false,
+      exclusionReasons: Object.freeze<CandidateExclusionReason[]>(['INVALID_CAPACITY_LIMIT']),
+      bucketKey: '',
+      reservedCount: 0,
+      capacityLimit: 0,
+      remainingCapacity: 0,
+    });
+  }
+
+  const candidateUserId = candidate.userId;
+  const hasDailyLimitOverride = candidate.dailyLimitOverride !== undefined;
+  const capacityLimit = hasDailyLimitOverride ? candidate.dailyLimitOverride : policy.dailyCapacityLimit;
+  const validLimit = isPositiveInteger(capacityLimit);
   if (!validLimit) {
     reasons.push('INVALID_CAPACITY_LIMIT');
   }
 
   if (policy.fairnessStrategy === 'weighted') {
-    const weight = candidate.weight ?? 1;
-    if (!Number.isInteger(weight) || weight <= 0) {
+    const weight = candidate.weight === undefined ? 1 : candidate.weight;
+    if (!isPositiveInteger(weight)) {
       reasons.push('INVALID_WEIGHT');
     }
   }
+
+  const eligibleRoles = Array.isArray(policy.eligibleRoles) ? policy.eligibleRoles : [];
 
   if (!runtime) {
     reasons.push('MEMBERSHIP_MISSING');
@@ -189,7 +217,7 @@ export function evaluateCandidate(input: {
     if (
       !runtime.baseRole ||
       !ALLOWED_RECIPIENT_ROLES.has(runtime.baseRole) ||
-      !policy.eligibleRoles.includes(runtime.baseRole)
+      !eligibleRoles.includes(runtime.baseRole)
     ) {
       reasons.push('ROLE_INELIGIBLE');
     }
@@ -206,7 +234,7 @@ export function evaluateCandidate(input: {
     }
   }
 
-  const reservedCount = runtime && Number.isInteger(runtime.reservedCount) && runtime.reservedCount >= 0
+  const reservedCount = runtime && isNonNegativeInteger(runtime.reservedCount)
     ? runtime.reservedCount
     : 0;
   const remainingCapacity = validLimit ? Math.max(0, capacityLimit - reservedCount) : 0;
@@ -220,12 +248,12 @@ export function evaluateCandidate(input: {
       workspaceId: policy.workspaceId,
       policyId: policy.policyId,
       scope: policy.capacityScope,
-      userId: candidate.userId,
+      userId: candidateUserId,
       dayKey,
     });
 
   return Object.freeze({
-    userId: candidate.userId,
+    userId: candidateUserId,
     eligible: reasons.length === 0,
     exclusionReasons: Object.freeze(reasons),
     bucketKey,
@@ -259,8 +287,12 @@ function compareByFairness(strategy: DistributionPolicy['fairnessStrategy'], lef
       return left.entry.userId.localeCompare(right.entry.userId);
     }
     case 'lowest_load': {
-      const leftLoad = left.runtime.activeLoad ?? left.evaluation.reservedCount;
-      const rightLoad = right.runtime.activeLoad ?? right.evaluation.reservedCount;
+      const leftLoad = isNonNegativeInteger(left.runtime.activeLoad)
+        ? left.runtime.activeLoad
+        : left.evaluation.reservedCount;
+      const rightLoad = isNonNegativeInteger(right.runtime.activeLoad)
+        ? right.runtime.activeLoad
+        : right.evaluation.reservedCount;
       if (leftLoad !== rightLoad) return leftLoad - rightLoad;
       const byLastAssigned = compareNullableIsoAsc(left.runtime.lastAssignedAt, right.runtime.lastAssignedAt);
       if (byLastAssigned !== 0) return byLastAssigned;
@@ -268,8 +300,8 @@ function compareByFairness(strategy: DistributionPolicy['fairnessStrategy'], lef
     }
     case 'weighted': {
       // Exact cross-multiplied ratio comparison: reservedCount / weight (no floating-point drift).
-      const leftWeight = left.entry.weight ?? 1;
-      const rightWeight = right.entry.weight ?? 1;
+      const leftWeight = isPositiveInteger(left.entry.weight) ? left.entry.weight : 1;
+      const rightWeight = isPositiveInteger(right.entry.weight) ? right.entry.weight : 1;
       const leftScaled = left.evaluation.reservedCount * rightWeight;
       const rightScaled = right.evaluation.reservedCount * leftWeight;
       if (leftScaled !== rightScaled) return leftScaled - rightScaled;
@@ -279,8 +311,12 @@ function compareByFairness(strategy: DistributionPolicy['fairnessStrategy'], lef
       return left.entry.userId.localeCompare(right.entry.userId);
     }
     case 'manager_order': {
-      const leftOrder = left.entry.managerOrder ?? Number.MAX_SAFE_INTEGER;
-      const rightOrder = right.entry.managerOrder ?? Number.MAX_SAFE_INTEGER;
+      const leftOrder = typeof left.entry.managerOrder === 'number' && Number.isSafeInteger(left.entry.managerOrder)
+        ? left.entry.managerOrder
+        : Number.MAX_SAFE_INTEGER;
+      const rightOrder = typeof right.entry.managerOrder === 'number' && Number.isSafeInteger(right.entry.managerOrder)
+        ? right.entry.managerOrder
+        : Number.MAX_SAFE_INTEGER;
       if (leftOrder !== rightOrder) return leftOrder - rightOrder;
       return left.entry.userId.localeCompare(right.entry.userId);
     }
@@ -312,12 +348,24 @@ export function selectDistributionCandidate(input: {
   readonly dayKey: string;
 }): CandidateSelectionResult {
   const { policy, lead, runtimeByUserId, dayKey } = input;
+  if (!isPlainRecord(policy) || !Array.isArray(policy.candidates) || !Array.isArray(policy.eligibleRoles)) {
+    return {
+      kind: 'none_eligible',
+      evaluations: Object.freeze([]),
+    };
+  }
+
   const seen = new Set<string>();
   const evaluations: CandidateEvaluation[] = [];
   const ranked: RankedCandidate[] = [];
 
-  for (const candidate of policy.candidates) {
-    if (!candidate.userId || seen.has(candidate.userId)) continue;
+  for (const rawCandidate of policy.candidates) {
+    if (!isPlainRecord(rawCandidate)) continue;
+    if (typeof rawCandidate.userId !== 'string' || rawCandidate.userId.trim().length === 0) {
+      continue;
+    }
+    const candidate = rawCandidate as unknown as DistributionCandidatePolicyEntry;
+    if (seen.has(candidate.userId)) continue;
     seen.add(candidate.userId);
 
     const runtime = runtimeByUserId.get(candidate.userId);

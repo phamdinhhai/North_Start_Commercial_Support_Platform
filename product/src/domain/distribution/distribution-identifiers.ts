@@ -78,6 +78,14 @@ export function hasValidPolicyCriteriaRoutingIds(
   );
 }
 
+export function isValidOptionalPositiveInteger(value: unknown): boolean {
+  return value === undefined || (typeof value === 'number' && Number.isSafeInteger(value) && value > 0);
+}
+
+export function isValidOptionalSafeInteger(value: unknown): boolean {
+  return value === undefined || (typeof value === 'number' && Number.isSafeInteger(value));
+}
+
 export function hasValidPolicyCandidateIds(
   candidates: unknown,
   maxLen = 256,
@@ -90,7 +98,10 @@ export function hasValidPolicyCandidateIds(
         isPlainRecord(c) &&
         isNonEmptyBoundedIdentifier(c.userId, maxLen) &&
         isValidOptionalRoutingIdentifierList(c.productIds, routingMaxLen) &&
-        isValidOptionalRoutingIdentifierList(c.branchIds, routingMaxLen),
+        isValidOptionalRoutingIdentifierList(c.branchIds, routingMaxLen) &&
+        isValidOptionalPositiveInteger(c.weight) &&
+        isValidOptionalSafeInteger(c.managerOrder) &&
+        isValidOptionalPositiveInteger(c.dailyLimitOverride),
     )
   );
 }
@@ -123,8 +134,8 @@ export function normalizeOptionalRoutingIdentifier(value: string | undefined): s
  * - Valid string array trims synthetic IDs (preserving case) and trims+lowercases UUIDs;
  *   non-string/invalid elements are preserved without throwing so strict validators can detect them.
  * - Malformed non-array values (e.g. legacy/corrupted JSONB `null`, string, number, object)
- *   never throw `TypeError` and are returned untouched when `preserveMalformed` is false or
- *   signaled via `normalizePersistedPolicyCriteria`/`normalizePersistedPolicyCandidates`.
+ *   never throw `TypeError` and return `undefined`; for fail-closed persisted JSONB readback, use
+ *   `normalizePersistedPolicyJsonb`.
  */
 export function normalizeOptionalRoutingIdentifierList(
   values: unknown,
@@ -137,7 +148,7 @@ export function normalizeOptionalRoutingIdentifierList(
 /**
  * Normalizes criteria routing lists safely without throwing `TypeError` on malformed inputs.
  * Note: for persisted JSONB readback that must fail closed on corrupted legacy inner shapes,
- * use `sanitizePersistedPolicyCriteria`.
+ * use `normalizePersistedPolicyJsonb`.
  */
 export function normalizePolicyCriteriaRoutingIds(
   criteria: unknown,
@@ -162,7 +173,9 @@ export function normalizePolicyCriteriaRoutingIds(
 
 /**
  * Normalizes a candidate entry safely without throwing `TypeError` on malformed inputs.
- * Returns `null` when `candidate` is not a plain object (e.g. `null`, primitive, array).
+ * Returns a frozen empty-userId sentinel `{ userId: '' }` when `candidate` is not a plain object
+ * (e.g. `null`, primitive, array); for fail-closed persisted JSONB readback, use
+ * `normalizePersistedPolicyJsonb`.
  */
 export function normalizePolicyCandidateEntry(
   candidate: DistributionCandidatePolicyEntry,
@@ -178,11 +191,17 @@ export function normalizePolicyCandidateEntry(
   const branchIds = Array.isArray(candidate.branchIds)
     ? normalizeOptionalRoutingIdentifierList(candidate.branchIds)
     : undefined;
+  const weight = candidate.weight;
+  const managerOrder = candidate.managerOrder;
+  const dailyLimitOverride = candidate.dailyLimitOverride;
   return Object.freeze({
     ...(candidate as DistributionCandidatePolicyEntry),
     userId: typeof candidate.userId === 'string' ? normalizeIdentifier(candidate.userId) : (candidate.userId as string),
     ...(hasProductIds ? { productIds: productIds ?? (candidate.productIds as readonly string[]) } : {}),
     ...(hasBranchIds ? { branchIds: branchIds ?? (candidate.branchIds as readonly string[]) } : {}),
+    ...(weight !== undefined ? { weight } : {}),
+    ...(managerOrder !== undefined ? { managerOrder } : {}),
+    ...(dailyLimitOverride !== undefined ? { dailyLimitOverride } : {}),
   });
 }
 
@@ -212,13 +231,28 @@ function normalizeTimeWindowForReadback(value: unknown): TimeWindowMinutes | und
   return undefined;
 }
 
+function normalizeCandidateForReadback(
+  candidate: DistributionCandidatePolicyEntry,
+): DistributionCandidatePolicyEntry {
+  const productIds = normalizeOptionalRoutingIdentifierList(candidate.productIds);
+  const branchIds = normalizeOptionalRoutingIdentifierList(candidate.branchIds);
+  return Object.freeze({
+    userId: normalizeIdentifier(candidate.userId),
+    ...(candidate.weight !== undefined ? { weight: candidate.weight } : {}),
+    ...(candidate.managerOrder !== undefined ? { managerOrder: candidate.managerOrder } : {}),
+    ...(productIds !== undefined ? { productIds } : {}),
+    ...(branchIds !== undefined ? { branchIds } : {}),
+    ...(candidate.dailyLimitOverride !== undefined ? { dailyLimitOverride: candidate.dailyLimitOverride } : {}),
+  });
+}
+
 /**
  * Normalizes persisted policy `criteria` and `candidates` JSONB payloads read from storage.
  *
  * Fail-closed semantics for malformed legacy/corrupted JSONB inner shapes (null/non-object criteria,
  * array-as-object criteria, non-array `productIds`/`branchIds`/`allowedDaysOfWeek`, invalid
  * `timeWindowUtc`, non-array `candidates`, null/non-object candidate element, invalid candidate
- * `userId`/`productIds`/`branchIds`):
+ * `userId`/`productIds`/`branchIds`/`weight`/`managerOrder`/`dailyLimitOverride`):
  * - Never throws `TypeError` on readback.
  * - Returns `{ valid: false, criteria: Object.freeze({}), candidates: Object.freeze([]) }` when
  *   persisted `criteria` or `candidates` violates expected inner shapes, so callers can fail closed
@@ -255,7 +289,7 @@ export function normalizePersistedPolicyJsonb(
   });
 
   const normalizedCandidates = Object.freeze(
-    (rawCandidates as readonly DistributionCandidatePolicyEntry[]).map(normalizePolicyCandidateEntry),
+    (rawCandidates as readonly DistributionCandidatePolicyEntry[]).map(normalizeCandidateForReadback),
   );
 
   return Object.freeze({
