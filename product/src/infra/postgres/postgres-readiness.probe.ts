@@ -29,6 +29,7 @@ const REQUIRED_MIGRATIONS = [
   '024_research_capture_receipts',
   '025_attention_obligation',
   '026_attention_sla_policy',
+  '028_attention_reconciliation_resolution',
 ] as const;
 
 @Injectable()

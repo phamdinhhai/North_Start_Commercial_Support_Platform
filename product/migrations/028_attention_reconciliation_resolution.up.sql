@@ -1,4 +1,4 @@
--- 027_attention_reconciliation_resolution — Bounded RECONCILIATION_REQUIRED resolution workflow
+-- 028_attention_reconciliation_resolution — Bounded RECONCILIATION_REQUIRED resolution workflow
 --
 -- Guardrails:
 --   - I-05: Append-only history preserved (`attention_event` & `attention_command` remain immutable).

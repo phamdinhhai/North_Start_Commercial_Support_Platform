@@ -76,6 +76,7 @@ describe('Migrator — PH3 T3-08', () => {
       '024_research_capture_receipts',
       '025_attention_obligation',
       '026_attention_sla_policy',
+      '028_attention_reconciliation_resolution',
     ]);
     expect(files.every((m) => m.up.length > 0 && m.down.length > 0)).toBe(true);
 
