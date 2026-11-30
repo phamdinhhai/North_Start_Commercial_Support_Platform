@@ -48,6 +48,7 @@ const requiredSuites = [
   'src/infra/distribution/distribution-lifecycle-pg.integration.spec.ts',
   'src/infra/distribution/distribution-authority-pg.integration.spec.ts',
   'src/infra/distribution/distribution-lead-toctou-pg.integration.spec.ts',
+  'src/infra/distribution/distribution-lead-boundary-pg.integration.spec.ts',
   'src/infra/distribution/distribution-capacity-pg.integration.spec.ts',
   'src/infra/distribution/distribution-idempotency-pg.integration.spec.ts',
   'src/infra/distribution/distribution-idempotency-edges-pg.integration.spec.ts',
