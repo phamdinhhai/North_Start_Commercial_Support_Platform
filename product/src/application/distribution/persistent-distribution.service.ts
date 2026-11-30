@@ -36,6 +36,7 @@ import {
   isValidOptionalExpirationSweepLimit,
   isValidOptionalLeadVersion,
   isValidOptionalOwnerUserId,
+  isValidOptionalRoutingIdentifier,
   isValidUuidIdentifier,
   loadLockedCandidateRuntime,
   normalizeIdentifier,
@@ -165,6 +166,8 @@ export class PersistentDistributionProposalService {
       !isValidUuidIdentifier(command.lead.leadId, 256) ||
       !isNonEmptyBoundedIdentifier(command.lead.workspaceId, 256) ||
       !isValidOptionalOwnerUserId(command.lead.existingOwnerUserId, 256) ||
+      !isValidOptionalRoutingIdentifier(command.lead.productId) ||
+      !isValidOptionalRoutingIdentifier(command.lead.branchId) ||
       !isValidOptionalLeadVersion(command.lead.leadVersion) ||
       (command.policies !== undefined &&
         (!Array.isArray(command.policies) ||

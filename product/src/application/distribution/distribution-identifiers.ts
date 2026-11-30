@@ -5,6 +5,8 @@ import type {
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+export const ROUTING_IDENTIFIER_MAX_LEN = 128;
+
 export function isNonEmptyBoundedIdentifier(value: unknown, maxLen = 256): value is string {
   return typeof value === 'string' && value.trim().length > 0 && value.length <= maxLen && !/[\x00-\x1f]/.test(value);
 }
@@ -15,6 +17,10 @@ export function isValidUuidIdentifier(value: unknown, maxLen = 256): value is st
 
 export function isValidOptionalOwnerUserId(value: unknown, maxLen = 256): boolean {
   return value === undefined || value === null || isNonEmptyBoundedIdentifier(value, maxLen);
+}
+
+export function isValidOptionalRoutingIdentifier(value: unknown, maxLen = ROUTING_IDENTIFIER_MAX_LEN): boolean {
+  return value === undefined || isNonEmptyBoundedIdentifier(value, maxLen);
 }
 
 export function hasValidPolicyCandidateIds(
@@ -35,13 +41,23 @@ export function normalizeOptionalIdentifier(value: string | null | undefined): s
   return normalized.length > 0 ? normalized : null;
 }
 
+export function normalizeOptionalRoutingIdentifier(value: string | undefined): string | undefined {
+  if (value === undefined) return undefined;
+  const normalized = normalizeIdentifier(value);
+  return normalized.length > 0 ? normalized : undefined;
+}
+
 export function normalizeLeadSnapshot(lead: DistributionLeadSnapshot): DistributionLeadSnapshot {
+  const productId = normalizeOptionalRoutingIdentifier(lead.productId);
+  const branchId = normalizeOptionalRoutingIdentifier(lead.branchId);
   return {
     ...lead,
     leadId: normalizeIdentifier(lead.leadId) as DistributionLeadSnapshot['leadId'],
     ...(lead.existingOwnerUserId !== undefined
       ? { existingOwnerUserId: normalizeOptionalIdentifier(lead.existingOwnerUserId) }
       : {}),
+    ...(productId !== undefined ? { productId } : {}),
+    ...(branchId !== undefined ? { branchId } : {}),
   };
 }
 

@@ -15,6 +15,7 @@ import {
   buildProposalReplayOutcome,
   hasValidPolicyCandidateIds,
   isValidOptionalOwnerUserId,
+  isValidOptionalRoutingIdentifier,
   normalizeIdentifier,
   normalizeLeadSnapshot,
   normalizePolicyCandidateIds,
@@ -164,6 +165,8 @@ export class DistributionProposalService {
       !isNonEmptyBounded(command.lead.leadId, 256) ||
       !isNonEmptyBounded(command.lead.workspaceId, 256) ||
       !isValidOptionalOwnerUserId(command.lead.existingOwnerUserId, 256) ||
+      !isValidOptionalRoutingIdentifier(command.lead.productId) ||
+      !isValidOptionalRoutingIdentifier(command.lead.branchId) ||
       !Array.isArray(command.policies) ||
       command.policies.some((p) => !p || !hasValidPolicyCandidateIds(p.candidates)) ||
       !(command.evaluatedAt instanceof Date) ||

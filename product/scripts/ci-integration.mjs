@@ -50,6 +50,7 @@ const requiredSuites = [
   'src/infra/distribution/distribution-lead-toctou-pg.integration.spec.ts',
   'src/infra/distribution/distribution-capacity-pg.integration.spec.ts',
   'src/infra/distribution/distribution-idempotency-pg.integration.spec.ts',
+  'src/infra/distribution/distribution-idempotency-edges-pg.integration.spec.ts',
 ];
 
 /** Every PostgreSQL suite on disk must be required, so a new suite can never be silently skipped. */

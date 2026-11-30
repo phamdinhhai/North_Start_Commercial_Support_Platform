@@ -12,13 +12,22 @@ import type {
 } from '../../domain/distribution/distribution.types';
 import type { DistributionTransaction } from '../../ports/distribution';
 import { auditProposalRefusal } from './distribution-capacity.helpers';
-import { normalizeIdentifier } from './distribution-identifiers';
+import {
+  normalizeIdentifier,
+  normalizeOptionalRoutingIdentifier,
+} from './distribution-identifiers';
 
 /**
  * Schema version tag embedded in the canonical request identity payload for ADR-009 HMAC digests.
  * Separates immutable caller command identity from mutable execution facts (active policy revisions,
  * UTC day rollover, and mutable Lead snapshot fields such as `status`, `existingOwnerUserId`, or
  * `leadVersion`).
+ *
+ * Remaining deferred decisions (intentionally NOT resolved here):
+ * - Legacy v1 digest migration: how pre-v2 persisted proposal rows (if any ever exist in an
+ *   upgraded environment) should be migrated or dual-verified requires an explicit migration decision.
+ * - Inline `command.policies` override identity: whether direct callers passing ad-hoc inline
+ *   policy overrides should bind those overrides into the command digest remains an open design decision.
  */
 export const DISTRIBUTION_COMMAND_IDENTITY_SCHEMA = 'distribution-propose-command-v2';
 
@@ -44,8 +53,8 @@ export interface CanonicalProposalCommandIdentityInput {
  * - `workspaceId`
  * - `actorUserId` (normalized UUID/identifier)
  * - `leadId` (normalized UUID/identifier)
- * - `productId` (`null` when omitted)
- * - `branchId` (`null` when omitted)
+ * - `productId` (normalized optional routing identifier, `null` when omitted)
+ * - `branchId` (normalized optional routing identifier, `null` when omitted)
  * - `ttlSeconds` (`null` when caller omitted explicit TTL override; integer when caller passed one)
  *
  * Excluded (mutable execution/environment facts that MUST NOT cause false `IDEMPOTENCY_CONFLICT`
@@ -61,22 +70,29 @@ export function buildCanonicalProposalPayload(input: CanonicalProposalCommandIde
     workspaceId: input.workspaceId,
     actorUserId: normalizeIdentifier(input.actorUserId),
     leadId: normalizeIdentifier(input.leadId),
-    productId: input.productId ?? null,
-    branchId: input.branchId ?? null,
+    productId: normalizeOptionalRoutingIdentifier(input.productId) ?? null,
+    branchId: normalizeOptionalRoutingIdentifier(input.branchId) ?? null,
     ttlSeconds: input.ttlSeconds ?? null,
   });
 }
 
 /**
- * Classifies a stored proposal at replay time so expired or stale proposals are surfaced via
- * explicit `kind: 'replayed_inactive'` instead of `kind: 'proposed'` (I-08).
+ * Classifies a stored proposal at replay time so expired, stale, or malformed/unrecognized
+ * proposals are surfaced via explicit `kind: 'replayed_inactive'` instead of `kind: 'proposed'` (I-08).
  *
  * - Persisted `status === 'stale'` -> `replayed_inactive` (`inactiveStatus: 'stale'`, `expiredByClock: false`).
  * - Persisted `status === 'expired'` -> `replayed_inactive` (`inactiveStatus: 'expired'`, `expiredByClock: false`).
- * - Persisted `status === 'proposed'` with finite `expiresAt <= evaluatedAt` ->
- *   `replayed_inactive` (`inactiveStatus: 'expired'`, `expiredByClock: true`) without mutating DB state.
- * - Persisted `status === 'proposed'` with `expiresAt > evaluatedAt` (or no `expiresAt` on pure in-memory slice) ->
- *   active `kind: 'proposed'`, `replayed: true`.
+ * - Persisted `status === 'proposed'`:
+ *   - If `expiresAt !== undefined`:
+ *     - Malformed/unparseable `expiresAt` (not a non-empty valid date string) ->
+ *       fail closed as `replayed_inactive` (`inactiveStatus: 'UNKNOWN'`, `expiredByClock: false`) (I-08).
+ *     - Finite `expiresAt <= evaluatedAt` ->
+ *       `replayed_inactive` (`inactiveStatus: 'expired'`, `expiredByClock: true`) without mutating DB state.
+ *     - Finite `expiresAt > evaluatedAt` -> active `kind: 'proposed'`, `replayed: true`.
+ *   - If `expiresAt === undefined` (pure in-memory `DistributionProposalService` slice without TTL) ->
+ *     active `kind: 'proposed'`, `replayed: true`.
+ * - Any unexpected/unrecognized persisted `status` ->
+ *   fail closed as `replayed_inactive` (`inactiveStatus: 'UNKNOWN'`, `expiredByClock: false`) (I-08).
  */
 export function buildProposalReplayOutcome(
   proposal: DistributionProposal,
@@ -100,16 +116,37 @@ export function buildProposalReplayOutcome(
       proposal,
     };
   }
-  const expiresMs = proposal.expiresAt ? Date.parse(proposal.expiresAt) : Number.NaN;
-  const expiredByClock = Number.isFinite(expiresMs) && expiresMs <= evaluatedAt.getTime();
-  if (expiredByClock) {
+  if (proposal.status !== 'proposed') {
     return {
       kind: 'replayed_inactive',
       replayed: true,
-      inactiveStatus: 'expired',
-      expiredByClock: true,
+      inactiveStatus: 'UNKNOWN',
+      expiredByClock: false,
       proposal,
     };
+  }
+  if (proposal.expiresAt !== undefined) {
+    const expiresMs = typeof proposal.expiresAt === 'string' && proposal.expiresAt.trim().length > 0
+      ? Date.parse(proposal.expiresAt)
+      : Number.NaN;
+    if (!Number.isFinite(expiresMs)) {
+      return {
+        kind: 'replayed_inactive',
+        replayed: true,
+        inactiveStatus: 'UNKNOWN',
+        expiredByClock: false,
+        proposal,
+      };
+    }
+    if (expiresMs <= evaluatedAt.getTime()) {
+      return {
+        kind: 'replayed_inactive',
+        replayed: true,
+        inactiveStatus: 'expired',
+        expiredByClock: true,
+        proposal,
+      };
+    }
   }
   return {
     kind: 'proposed',

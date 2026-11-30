@@ -20,9 +20,12 @@ import {
 import {
   isValidOptionalExpirationSweepLimit,
   isValidOptionalOwnerUserId,
+  isValidOptionalRoutingIdentifier,
   isValidUuidIdentifier,
   normalizeIdentifier,
+  normalizeLeadSnapshot,
   normalizeOptionalIdentifier,
+  normalizeOptionalRoutingIdentifier,
 } from './distribution-lifecycle.helpers';
 
 /**
@@ -128,10 +131,6 @@ function isNonEmptyBounded(value: unknown, maxLen: number): value is string {
   return typeof value === 'string' && value.trim().length > 0 && value.length <= maxLen && !/[\x00-\x1f]/.test(value);
 }
 
-function isOptionalBounded(value: unknown, maxLen: number): boolean {
-  return value === undefined || isNonEmptyBounded(value, maxLen);
-}
-
 export class DistributionProposalCommandService {
   private readonly config: DistributionFeatureConfig;
   private readonly clock: () => Date;
@@ -173,8 +172,8 @@ export class DistributionProposalCommandService {
     if (
       !isNonEmptyBounded(command.idempotencyKey, 256) ||
       !isValidUuidIdentifier(command.leadId, 256) ||
-      !isOptionalBounded(command.productId, 128) ||
-      !isOptionalBounded(command.branchId, 128)
+      !isValidOptionalRoutingIdentifier(command.productId) ||
+      !isValidOptionalRoutingIdentifier(command.branchId)
     ) {
       return {
         kind: 'refused',
@@ -222,7 +221,9 @@ export class DistributionProposalCommandService {
       !command.lead ||
       !isNonEmptyBounded(command.lead.workspaceId, 256) ||
       !isValidUuidIdentifier(command.lead.leadId, 256) ||
-      !isValidOptionalOwnerUserId(command.lead.existingOwnerUserId, 256)
+      !isValidOptionalOwnerUserId(command.lead.existingOwnerUserId, 256) ||
+      !isValidOptionalRoutingIdentifier(command.lead.productId) ||
+      !isValidOptionalRoutingIdentifier(command.lead.branchId)
     ) {
       return {
         kind: 'refused',
@@ -243,7 +244,7 @@ export class DistributionProposalCommandService {
       workspaceId: command.auth.workspaceId,
       idempotencyKey: command.idempotencyKey,
       actorUserId: command.auth.userId,
-      lead: command.lead,
+      lead: normalizeLeadSnapshot(command.lead),
       policies: command.policies,
       evaluatedAt,
       ttlSeconds: command.ttlSeconds,
@@ -263,8 +264,8 @@ export class DistributionProposalCommandService {
     if (
       !isValidUuidIdentifier(command.proposalId, 256) ||
       !isValidUuidIdentifier(command.leadId, 256) ||
-      !isOptionalBounded(command.productId, 128) ||
-      !isOptionalBounded(command.branchId, 128)
+      !isValidOptionalRoutingIdentifier(command.productId) ||
+      !isValidOptionalRoutingIdentifier(command.branchId)
     ) {
       return {
         kind: 'refused',
@@ -424,6 +425,8 @@ export class DistributionProposalCommandService {
         },
       };
     }
+    const normalizedProductId = normalizeOptionalRoutingIdentifier(productId);
+    const normalizedBranchId = normalizeOptionalRoutingIdentifier(branchId);
     return {
       ok: true,
       lead: Object.freeze({
@@ -432,8 +435,8 @@ export class DistributionProposalCommandService {
         status: state.lead.status,
         existingOwnerUserId: normalizeOptionalIdentifier(state.ownerUserId),
         ...(state.version !== undefined ? { leadVersion: state.version } : {}),
-        ...(productId !== undefined ? { productId } : {}),
-        ...(branchId !== undefined ? { branchId } : {}),
+        ...(normalizedProductId !== undefined ? { productId: normalizedProductId } : {}),
+        ...(normalizedBranchId !== undefined ? { branchId: normalizedBranchId } : {}),
       }),
     };
   }

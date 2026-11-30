@@ -19,14 +19,17 @@ import {
   isValidOptionalExpirationSweepLimit,
   isValidOptionalLeadVersion,
   isValidOptionalOwnerUserId,
+  isValidOptionalRoutingIdentifier,
   isValidUuidIdentifier,
   normalizeIdentifier,
   normalizeLeadIdForComparison,
   normalizeLeadSnapshot,
   normalizeOptionalIdentifier,
+  normalizeOptionalRoutingIdentifier,
   normalizePolicyCandidateIds,
   resolveExpirationSweepLimit,
   resolveProposalTtlSeconds,
+  ROUTING_IDENTIFIER_MAX_LEN,
   sortDistinctBucketKeys,
 } from './distribution-identifiers';
 import {
@@ -61,17 +64,20 @@ export {
   isValidOptionalExpirationSweepLimit,
   isValidOptionalLeadVersion,
   isValidOptionalOwnerUserId,
+  isValidOptionalRoutingIdentifier,
   isValidUuidIdentifier,
   loadLockedCandidateRuntime,
   normalizeIdentifier,
   normalizeLeadIdForComparison,
   normalizeLeadSnapshot,
   normalizeOptionalIdentifier,
+  normalizeOptionalRoutingIdentifier,
   normalizePolicyCandidateIds,
   releaseAutoExpiredProposal,
   resolveActiveWorkspaceMembership,
   resolveExpirationSweepLimit,
   resolveProposalTtlSeconds,
+  ROUTING_IDENTIFIER_MAX_LEN,
   runProposalExpirationSweep,
   sortDistinctBucketKeys,
   verifyDistributionRequester,
@@ -157,14 +163,16 @@ export async function resolveAuthoritativeLeadSnapshot(
   const authoritativeStatus = authoritative.status as LeadStatus;
   const authoritativeLeadId = normalizeIdentifier(authoritative.leadId) as DistributionLeadSnapshot['leadId'];
   const authoritativeOwner = normalizeOptionalIdentifier(authoritative.ownerUserId);
+  const normalizedProductId = normalizeOptionalRoutingIdentifier(supplied.productId);
+  const normalizedBranchId = normalizeOptionalRoutingIdentifier(supplied.branchId);
   const resolved: DistributionLeadSnapshot = Object.freeze({
     leadId: authoritativeLeadId,
     workspaceId: authoritative.workspaceId,
     status: authoritativeStatus,
     existingOwnerUserId: authoritativeOwner,
     leadVersion: authoritative.version,
-    ...(supplied.productId !== undefined ? { productId: supplied.productId } : {}),
-    ...(supplied.branchId !== undefined ? { branchId: supplied.branchId } : {}),
+    ...(normalizedProductId !== undefined ? { productId: normalizedProductId } : {}),
+    ...(normalizedBranchId !== undefined ? { branchId: normalizedBranchId } : {}),
   });
   if (mode === 'propose_fence') {
     const suppliedOwner = normalizeOptionalIdentifier(supplied.existingOwnerUserId);

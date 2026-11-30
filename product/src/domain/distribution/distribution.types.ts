@@ -232,8 +232,10 @@ export type DistributionRefusalCode =
  * - `expired`: persisted status is `'expired'`, OR persisted status is `'proposed'` whose
  *   `expiresAt <= evaluatedAt` (clock-elapsed expiry at replay time without mutating state).
  * - `stale`: persisted status is `'stale'`.
+ * - `UNKNOWN`: persisted proposal status is unrecognized or a `'proposed'` replay record carries
+ *   a malformed/unparseable `expiresAt` (I-08 fail-closed; never classified as active `'proposed'`).
  */
-export type DistributionReplayedInactiveStatus = 'expired' | 'stale';
+export type DistributionReplayedInactiveStatus = 'expired' | 'stale' | 'UNKNOWN';
 
 export type DistributionOutcome =
   | {
