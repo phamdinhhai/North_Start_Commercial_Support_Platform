@@ -11,6 +11,11 @@ import {
   utcDayKey,
 } from '../../domain/distribution/distribution.evaluator';
 import {
+  normalizeIdentifier,
+  normalizeLeadSnapshot,
+  normalizePolicyCandidateIds,
+} from './distribution-lifecycle.helpers';
+import {
   DEFAULT_DISTRIBUTION_FEATURE_CONFIG,
   type CandidateRuntimeState,
   type DistributionFeatureConfig,
@@ -108,13 +113,13 @@ function activeWorkspaceMembership(
 function canonicalRequestPayload(cmd: ProposeDistributionCommand, dayKey: string): string {
   return canonicalJson({
     workspaceId: cmd.workspaceId,
-    actorUserId: cmd.actorUserId,
+    actorUserId: normalizeIdentifier(cmd.actorUserId),
     dayKey,
     lead: {
-      leadId: cmd.lead.leadId,
+      leadId: normalizeIdentifier(cmd.lead.leadId),
       workspaceId: cmd.lead.workspaceId,
       status: cmd.lead.status,
-      existingOwnerUserId: cmd.lead.existingOwnerUserId ?? null,
+      existingOwnerUserId: cmd.lead.existingOwnerUserId ? normalizeIdentifier(cmd.lead.existingOwnerUserId) : null,
       productId: cmd.lead.productId ?? null,
       branchId: cmd.lead.branchId ?? null,
     },
@@ -179,9 +184,16 @@ export class DistributionProposalService {
       };
     }
 
+    const normalizedCommand: ProposeDistributionCommand = {
+      ...command,
+      actorUserId: normalizeIdentifier(command.actorUserId),
+      lead: normalizeLeadSnapshot(command.lead),
+      policies: command.policies.map(normalizePolicyCandidateIds),
+    };
+
     // ADR-006: live membership check on every request — revocation takes effect immediately.
-    const actorMemberships = await this.deps.membershipReader.listActive(command.actorUserId);
-    const actorMembership = activeWorkspaceMembership(actorMemberships, command.workspaceId);
+    const actorMemberships = await this.deps.membershipReader.listActive(normalizedCommand.actorUserId);
+    const actorMembership = activeWorkspaceMembership(actorMemberships, normalizedCommand.workspaceId);
     if (!actorMembership) {
       return {
         kind: 'refused',
@@ -197,13 +209,13 @@ export class DistributionProposalService {
       };
     }
 
-    const dayKey = utcDayKey(command.evaluatedAt);
-    const canonicalPayload = canonicalRequestPayload(command, dayKey);
+    const dayKey = utcDayKey(normalizedCommand.evaluatedAt);
+    const canonicalPayload = canonicalRequestPayload(normalizedCommand, dayKey);
 
     // Replay / idempotency check using ADR-009 workspace-scoped keyed HMAC-SHA256 digest.
     const existing = await this.deps.proposalStore.findByIdempotencyKey(
-      command.workspaceId,
-      command.idempotencyKey,
+      normalizedCommand.workspaceId,
+      normalizedCommand.idempotencyKey,
     );
     if (existing) {
       const decoded = decodeDigest(existing.requestDigest);
@@ -215,7 +227,7 @@ export class DistributionProposalService {
         };
       }
       const match = this.deps.contentDigester.matches(
-        command.workspaceId,
+        normalizedCommand.workspaceId,
         'command',
         canonicalPayload,
         digestAsContent(decoded),
@@ -242,7 +254,7 @@ export class DistributionProposalService {
     }
 
     // Proposal-only guardrail: never propose reassignment over an existing Lead owner.
-    if (command.lead.existingOwnerUserId) {
+    if (normalizedCommand.lead.existingOwnerUserId) {
       return {
         kind: 'refused',
         code: 'EXISTING_OWNER_PRESENT',
@@ -251,15 +263,19 @@ export class DistributionProposalService {
     }
 
     // OPEN: CE-1 — see ADR-001: check read-only state eligibility without mutating Lead state.
-    if (!isLeadStatusEligibleForProposal(command.lead.status)) {
+    if (!isLeadStatusEligibleForProposal(normalizedCommand.lead.status)) {
       return {
         kind: 'refused',
         code: 'LEAD_STATE_INELIGIBLE',
-        reason: `Lead status '${command.lead.status}' is not eligible for initial distribution proposal.`,
+        reason: `Lead status '${normalizedCommand.lead.status}' is not eligible for initial distribution proposal.`,
       };
     }
 
-    const policyResolution = resolveDistributionPolicy(command.policies, command.lead, command.evaluatedAt);
+    const policyResolution = resolveDistributionPolicy(
+      normalizedCommand.policies,
+      normalizedCommand.lead,
+      normalizedCommand.evaluatedAt,
+    );
     if (policyResolution.kind === 'none') {
       return {
         kind: 'refused',
@@ -279,7 +295,7 @@ export class DistributionProposalService {
     const runtimeByUserId = await this.loadCandidateRuntimeState(policy, dayKey);
     const selection = selectDistributionCandidate({
       policy,
-      lead: command.lead,
+      lead: normalizedCommand.lead,
       runtimeByUserId,
       dayKey,
     });
@@ -294,17 +310,17 @@ export class DistributionProposalService {
     }
 
     const requestDigest = encodeDigest(
-      versionedDigest(this.deps.contentDigester, command.workspaceId, 'command', canonicalPayload),
+      versionedDigest(this.deps.contentDigester, normalizedCommand.workspaceId, 'command', canonicalPayload),
     );
 
     const proposal: DistributionProposal = deepFreeze({
       proposalId: this.idGenerator(),
-      idempotencyKey: command.idempotencyKey,
+      idempotencyKey: normalizedCommand.idempotencyKey,
       requestDigest,
-      workspaceId: command.workspaceId,
-      leadId: command.lead.leadId,
+      workspaceId: normalizedCommand.workspaceId,
+      leadId: normalizedCommand.lead.leadId,
       proposedRecipientUserId: selection.selectedUserId,
-      proposedByActorId: command.actorUserId,
+      proposedByActorId: normalizedCommand.actorUserId,
       policyId: policy.policyId,
       policyRevision: policy.revision,
       bucketKey: selection.bucketKey,
@@ -314,12 +330,12 @@ export class DistributionProposalService {
       ownershipMutated: false,
       leadStateMutated: false,
       fairnessDisclosure: selection.disclosure,
-      createdAt: command.evaluatedAt.toISOString(),
+      createdAt: normalizedCommand.evaluatedAt.toISOString(),
     });
 
     await this.deps.proposalStore.save({
-      idempotencyKey: command.idempotencyKey,
-      workspaceId: command.workspaceId,
+      idempotencyKey: normalizedCommand.idempotencyKey,
+      workspaceId: normalizedCommand.workspaceId,
       requestDigest,
       proposal,
     });
@@ -336,7 +352,9 @@ export class DistributionProposalService {
     dayKey: string,
   ): Promise<Map<string, CandidateRuntimeState>> {
     const runtimeByUserId = new Map<string, CandidateRuntimeState>();
-    const uniqueUserIds = Array.from(new Set(policy.candidates.map((c) => c.userId).filter(Boolean))).sort();
+    const uniqueUserIds = Array.from(
+      new Set(policy.candidates.map((c) => (c.userId ? normalizeIdentifier(c.userId) : '')).filter(Boolean)),
+    ).sort();
 
     for (const userId of uniqueUserIds) {
       const memberships = await this.deps.membershipReader.listActive(userId);

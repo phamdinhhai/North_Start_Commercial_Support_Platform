@@ -31,9 +31,30 @@ const RECOGNIZED_LEAD_STATUSES: ReadonlySet<string> = new Set<LeadStatus>([
 ]);
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-export function normalizeLeadIdForComparison(leadId: string): string {
-  const trimmed = leadId.trim();
+export function normalizeIdentifier(value: string): string {
+  const trimmed = value.trim();
   return UUID_PATTERN.test(trimmed) ? trimmed.toLowerCase() : trimmed;
+}
+
+export function normalizeLeadSnapshot(lead: DistributionLeadSnapshot): DistributionLeadSnapshot {
+  return {
+    ...lead,
+    leadId: normalizeIdentifier(lead.leadId) as DistributionLeadSnapshot['leadId'],
+    ...(lead.existingOwnerUserId !== undefined
+      ? { existingOwnerUserId: lead.existingOwnerUserId ? normalizeIdentifier(lead.existingOwnerUserId) : null }
+      : {}),
+  };
+}
+
+export function normalizePolicyCandidateIds(policy: DistributionPolicy): DistributionPolicy {
+  return {
+    ...policy,
+    candidates: policy.candidates.map((c) => ({ ...c, userId: c.userId ? normalizeIdentifier(c.userId) : c.userId })),
+  };
+}
+
+export function normalizeLeadIdForComparison(leadId: string): string {
+  return normalizeIdentifier(leadId);
 }
 
 export type RequesterVerificationResult =
@@ -121,10 +142,11 @@ export async function resolveAuthoritativeLeadSnapshot(
     ...(supplied.branchId !== undefined ? { branchId: supplied.branchId } : {}),
   });
   if (mode === 'propose_fence') {
-    const suppliedOwner = supplied.existingOwnerUserId ?? null;
+    const suppliedOwner = supplied.existingOwnerUserId ? normalizeIdentifier(supplied.existingOwnerUserId) : null;
+    const authoritativeOwner = authoritative.ownerUserId ? normalizeIdentifier(authoritative.ownerUserId) : null;
     const versionMismatch =
       supplied.leadVersion !== undefined && supplied.leadVersion !== authoritative.version;
-    const ownerMismatch = suppliedOwner !== authoritative.ownerUserId;
+    const ownerMismatch = suppliedOwner !== authoritativeOwner;
     const statusMismatch = supplied.status !== authoritativeStatus;
     if (versionMismatch || ownerMismatch || statusMismatch) {
       return {
@@ -137,7 +159,7 @@ export async function resolveAuthoritativeLeadSnapshot(
           expectedStatus: supplied.status,
           actualStatus: authoritativeStatus,
           expectedOwnerPresent: suppliedOwner !== null,
-          actualOwnerPresent: authoritative.ownerUserId !== null,
+          actualOwnerPresent: authoritativeOwner !== null,
         },
       };
     }
@@ -163,10 +185,11 @@ export async function resolveActiveWorkspaceMembership(
   workspaceId: string,
   userId: string,
 ): Promise<WorkspaceMembership | null> {
+  const normalizedUserId = normalizeIdentifier(userId);
   if (tx?.findActiveWorkspaceMembership) {
-    return tx.findActiveWorkspaceMembership(workspaceId, userId);
+    return tx.findActiveWorkspaceMembership(workspaceId, normalizedUserId);
   }
-  const memberships = await membershipReader.listActive(userId);
+  const memberships = await membershipReader.listActive(normalizedUserId);
   return activeWorkspaceMembership(memberships, workspaceId);
 }
 
@@ -238,8 +261,9 @@ export async function runProposalExpirationSweep(
   | { readonly kind: 'refused'; readonly code: DistributionRefusalCode; readonly reason: string }
 > {
   const limit = command.limit ?? 100;
+  const actorUserId = normalizeIdentifier(command.actorUserId);
   return store.withTransaction(async (tx) => {
-    const auth = await verifyDistributionRequester(tx, membershipReader, command.workspaceId, command.actorUserId);
+    const auth = await verifyDistributionRequester(tx, membershipReader, command.workspaceId, actorUserId);
     if (!auth.ok) {
       return { kind: 'refused', code: auth.code, reason: auth.reason };
     }
@@ -261,7 +285,7 @@ export async function runProposalExpirationSweep(
       await tx.releaseCapacity({
         workspaceId: command.workspaceId,
         bucketKey: proposal.bucketKey,
-        actorUserId: command.actorUserId,
+        actorUserId,
         proposalId: proposal.proposalId,
         leadId: proposal.leadId,
         reason: 'PROPOSAL_TTL_EXPIRED',
@@ -273,7 +297,7 @@ export async function runProposalExpirationSweep(
         policyId: proposal.policyId,
         policyRevision: proposal.policyRevision,
         eventType: 'PROPOSAL_EXPIRED',
-        actorUserId: command.actorUserId,
+        actorUserId,
         details: { expiresAt: proposal.expiresAt, asOf: command.asOf.toISOString() },
       });
       expiredProposalIds.push(proposal.proposalId);
@@ -287,7 +311,9 @@ export async function runProposalExpirationSweep(
 /**
  * Evaluates an active proposal against live membership (ADR-006), current Lead snapshot (read-only),
  * and active policy revision inside the authoritative transaction; marks `stale` and releases
- * capacity if any condition fails. Revalidates actor authority after acquiring the lead lock.
+ * capacity if any condition fails. Revalidates actor authority transaction-locally before returning
+ * not-found or lead-mismatch responses (preventing proposal/lead existence oracles) and again after
+ * acquiring the lead lock.
  */
 export async function runProposalStaleDetection(
   store: DistributionPersistenceStore,
@@ -298,19 +324,25 @@ export async function runProposalStaleDetection(
   | { readonly kind: 'not_found' }
   | { readonly kind: 'refused'; readonly code: DistributionRefusalCode; readonly reason: string }
 > {
+  const actorUserId = normalizeIdentifier(command.actorUserId);
+  const proposalId = normalizeIdentifier(command.proposalId);
+  const currentLead = normalizeLeadSnapshot(command.currentLead);
+
   return store.withTransaction(async (tx) => {
-    const existing = await tx.findProposalById(command.workspaceId, command.proposalId);
+    const existing = await tx.findProposalById(command.workspaceId, proposalId);
     if (!existing) {
-      const actorAuth = await verifyDistributionRequester(tx, membershipReader, command.workspaceId, command.actorUserId);
+      const actorAuth = await verifyDistributionRequester(tx, membershipReader, command.workspaceId, actorUserId);
       if (!actorAuth.ok) return { kind: 'refused', code: actorAuth.code, reason: actorAuth.reason };
       return { kind: 'not_found' };
     }
-    if (normalizeLeadIdForComparison(existing.leadId) !== normalizeLeadIdForComparison(command.currentLead.leadId)) {
+    if (normalizeLeadIdForComparison(existing.leadId) !== normalizeLeadIdForComparison(currentLead.leadId)) {
+      const actorAuth = await verifyDistributionRequester(tx, membershipReader, command.workspaceId, actorUserId);
+      if (!actorAuth.ok) return { kind: 'refused', code: actorAuth.code, reason: actorAuth.reason };
       return { kind: 'refused', code: 'INVALID_INPUT', reason: 'Provided lead snapshot does not match proposal leadId.' };
     }
 
     await tx.lockLeadProposalScope(command.workspaceId, existing.leadId);
-    const actorAuth = await verifyDistributionRequester(tx, membershipReader, command.workspaceId, command.actorUserId);
+    const actorAuth = await verifyDistributionRequester(tx, membershipReader, command.workspaceId, actorUserId);
     if (!actorAuth.ok) return { kind: 'refused', code: actorAuth.code, reason: actorAuth.reason };
 
     const active = await tx.findActiveProposalByLead(command.workspaceId, existing.leadId);
@@ -341,7 +373,7 @@ export async function runProposalStaleDetection(
         await tx.releaseCapacity({
           workspaceId: command.workspaceId,
           bucketKey: active.bucketKey,
-          actorUserId: command.actorUserId,
+          actorUserId,
           proposalId: active.proposalId,
           leadId: active.leadId,
           reason: 'PROPOSAL_TTL_EXPIRED',
@@ -353,7 +385,7 @@ export async function runProposalStaleDetection(
           policyId: active.policyId,
           policyRevision: active.policyRevision,
           eventType: 'PROPOSAL_EXPIRED',
-          actorUserId: command.actorUserId,
+          actorUserId,
           details: { expiresAt: active.expiresAt, checkedAt: command.checkedAt.toISOString() },
         });
       }
@@ -377,7 +409,7 @@ export async function runProposalStaleDetection(
     const resolvedLead = await resolveAuthoritativeLeadSnapshot(
       tx,
       command.workspaceId,
-      command.currentLead,
+      currentLead,
       'stale_evaluate',
     );
     if (!resolvedLead.ok) {
@@ -411,7 +443,7 @@ export async function runProposalStaleDetection(
       await tx.releaseCapacity({
         workspaceId: command.workspaceId,
         bucketKey: active.bucketKey,
-        actorUserId: command.actorUserId,
+        actorUserId,
         proposalId: active.proposalId,
         leadId: active.leadId,
         reason: reasonSummary,
@@ -423,7 +455,7 @@ export async function runProposalStaleDetection(
         policyId: active.policyId,
         policyRevision: active.policyRevision,
         eventType: 'PROPOSAL_MARKED_STALE',
-        actorUserId: command.actorUserId,
+        actorUserId,
         details: { reasons, checkedAt: command.checkedAt.toISOString() },
       });
     }
@@ -445,7 +477,9 @@ export async function loadLockedCandidateRuntime(
   policy: DistributionPolicy,
   dayKey: string,
 ): Promise<Map<string, CandidateRuntimeState>> {
-  const uniqueUserIds = Array.from(new Set(policy.candidates.map((c) => c.userId).filter(Boolean))).sort();
+  const uniqueUserIds = Array.from(
+    new Set(policy.candidates.map((c) => (c.userId ? normalizeIdentifier(c.userId) : '')).filter(Boolean)),
+  ).sort();
   const bucketByUser = new Map<string, string>();
   const uniqueBuckets = new Set<string>();
   for (const userId of uniqueUserIds) {

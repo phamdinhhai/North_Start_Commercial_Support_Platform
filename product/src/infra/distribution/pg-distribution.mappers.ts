@@ -26,6 +26,24 @@ export function normalizeUuid(value: string): string {
   return value.trim().toLowerCase();
 }
 
+export function normalizeIdentifier(value: string): string {
+  const trimmed = value.trim();
+  return UUID_PATTERN.test(trimmed) ? trimmed.toLowerCase() : trimmed;
+}
+
+function normalizeCandidateEntries(
+  candidates: readonly DistributionCandidatePolicyEntry[],
+): readonly DistributionCandidatePolicyEntry[] {
+  return Object.freeze(
+    candidates.map((c) =>
+      Object.freeze({
+        ...c,
+        userId: c.userId ? normalizeIdentifier(c.userId) : c.userId,
+      }),
+    ),
+  );
+}
+
 export interface LeadAuthorityRow {
   id: string;
   workspace_id: string;
@@ -122,7 +140,7 @@ export function mapPolicyRow(row: PolicyRevisionRow): DistributionPolicy {
     dailyCapacityLimit: row.daily_capacity_limit,
     eligibleRoles: Object.freeze([...row.eligible_roles]),
     criteria: row.criteria,
-    candidates: row.candidates,
+    candidates: normalizeCandidateEntries(row.candidates),
   });
 }
 
@@ -266,7 +284,9 @@ export async function recordPolicyRevisionWith(
   exec: SqlExecutor,
   input: { readonly policy: DistributionPolicy; readonly actorUserId: string },
 ): Promise<DistributionPolicy> {
-  const { policy, actorUserId } = input;
+  const { policy } = input;
+  const actorUserId = normalizeIdentifier(input.actorUserId);
+  const normalizedCandidates = normalizeCandidateEntries(policy.candidates);
   const inserted = await exec.query<PolicyRevisionRow>(
     `INSERT INTO distribution_policy_revision (
        workspace_id, policy_id, revision, active, priority,
@@ -280,7 +300,7 @@ export async function recordPolicyRevisionWith(
       policy.workspaceId, policy.policyId, policy.revision, policy.active, policy.priority,
       policy.overlapResolution, policy.capacityScope, policy.fairnessStrategy,
       policy.dailyCapacityLimit, policy.eligibleRoles,
-      JSON.stringify(policy.criteria), JSON.stringify(policy.candidates), actorUserId,
+      JSON.stringify(policy.criteria), JSON.stringify(normalizedCandidates), actorUserId,
     ],
   );
 
@@ -322,12 +342,12 @@ export async function appendAuditWith(exec: SqlExecutor, entry: DistributionAudi
      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10::jsonb)`,
     [
       entry.workspaceId,
-      entry.proposalId ?? null,
-      entry.leadId ?? null,
+      entry.proposalId ? normalizeIdentifier(entry.proposalId) : null,
+      entry.leadId ? normalizeIdentifier(entry.leadId) : null,
       entry.policyId ?? null,
       entry.policyRevision ?? null,
       entry.eventType,
-      entry.actorUserId,
+      normalizeIdentifier(entry.actorUserId),
       entry.idempotencyKey ?? null,
       entry.refusalCode ?? null,
       JSON.stringify(entry.details ?? {}),

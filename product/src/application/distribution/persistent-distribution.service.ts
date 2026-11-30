@@ -31,6 +31,9 @@ import type {
 } from '../../ports/distribution';
 import {
   loadLockedCandidateRuntime,
+  normalizeIdentifier,
+  normalizeLeadSnapshot,
+  normalizePolicyCandidateIds,
   resolveAuthoritativeLeadSnapshot,
   runProposalExpirationSweep,
   runProposalStaleDetection,
@@ -98,13 +101,13 @@ function canonicalRequestPayload(
 ): string {
   return canonicalJson({
     workspaceId: cmd.workspaceId,
-    actorUserId: cmd.actorUserId,
+    actorUserId: normalizeIdentifier(cmd.actorUserId),
     dayKey,
     lead: {
-      leadId: cmd.lead.leadId,
+      leadId: normalizeIdentifier(cmd.lead.leadId),
       workspaceId: cmd.lead.workspaceId,
       status: cmd.lead.status,
-      existingOwnerUserId: cmd.lead.existingOwnerUserId ?? null,
+      existingOwnerUserId: cmd.lead.existingOwnerUserId ? normalizeIdentifier(cmd.lead.existingOwnerUserId) : null,
       productId: cmd.lead.productId ?? null,
       branchId: cmd.lead.branchId ?? null,
     },
@@ -164,15 +167,18 @@ export class PersistentDistributionProposalService {
       return { kind: 'refused', code: 'INVALID_INPUT', reason: 'Policy eligibleRoles must be non-empty and exclude viewer (ADR-006).' };
     }
 
-    const preAuth = await this.verifyRequester(null, command.workspaceId, command.actorUserId);
+    const actorUserId = normalizeIdentifier(command.actorUserId);
+    const normalizedPolicy = normalizePolicyCandidateIds(command.policy);
+
+    const preAuth = await this.verifyRequester(null, command.workspaceId, actorUserId);
     if (!preAuth.ok) return { kind: 'refused', code: preAuth.code, reason: preAuth.reason };
 
     return this.deps.store.withTransaction(async (tx) => {
-      const txAuth = await this.verifyRequester(tx, command.workspaceId, command.actorUserId);
+      const txAuth = await this.verifyRequester(tx, command.workspaceId, actorUserId);
       if (!txAuth.ok) return { kind: 'refused', code: txAuth.code, reason: txAuth.reason };
       const recorded = tx.recordPolicyRevision
-        ? await tx.recordPolicyRevision({ policy: command.policy, actorUserId: command.actorUserId })
-        : await this.deps.store.recordPolicyRevision({ policy: command.policy, actorUserId: command.actorUserId });
+        ? await tx.recordPolicyRevision({ policy: normalizedPolicy, actorUserId })
+        : await this.deps.store.recordPolicyRevision({ policy: normalizedPolicy, actorUserId });
       return { kind: 'recorded', policy: recorded };
     });
   }
@@ -200,59 +206,67 @@ export class PersistentDistributionProposalService {
       return { kind: 'refused', code: 'WORKSPACE_MISMATCH', reason: 'Lead workspace does not match command workspace (I-09).' };
     }
 
-    const preAuth = await this.verifyRequester(null, command.workspaceId, command.actorUserId);
+    const normalizedCommand: PersistentProposeDistributionCommand = {
+      ...command,
+      actorUserId: normalizeIdentifier(command.actorUserId),
+      lead: normalizeLeadSnapshot(command.lead),
+      ...(command.policies ? { policies: command.policies.map(normalizePolicyCandidateIds) } : {}),
+    };
+
+    const preAuth = await this.verifyRequester(null, normalizedCommand.workspaceId, normalizedCommand.actorUserId);
     if (!preAuth.ok) return { kind: 'refused', code: preAuth.code, reason: preAuth.reason };
 
-    const dayKey = utcDayKey(command.evaluatedAt);
+    const dayKey = utcDayKey(normalizedCommand.evaluatedAt);
 
     return this.deps.store.withTransaction(async (tx) => {
       // Tiered lock hierarchy (deadlock-free): idempotency key -> lead scope -> sorted capacity buckets.
-      await tx.lockIdempotencyScope(command.workspaceId, command.idempotencyKey);
-      await tx.lockLeadProposalScope(command.workspaceId, command.lead.leadId);
+      await tx.lockIdempotencyScope(normalizedCommand.workspaceId, normalizedCommand.idempotencyKey);
+      await tx.lockLeadProposalScope(normalizedCommand.workspaceId, normalizedCommand.lead.leadId);
 
       // Transaction-local actor revalidation after proposal locks (ADR-006 / migration 010):
       // closes TOCTOU revocation/disable races and guards both fresh proposals and idempotent replays.
-      const txAuth = await this.verifyRequester(tx, command.workspaceId, command.actorUserId);
+      const txAuth = await this.verifyRequester(tx, normalizedCommand.workspaceId, normalizedCommand.actorUserId);
       if (!txAuth.ok) return { kind: 'refused', code: txAuth.code, reason: txAuth.reason };
 
-      const policies = command.policies ?? (await tx.listActivePolicies(command.workspaceId));
-      const canonicalPayload = canonicalRequestPayload(command, dayKey, policies);
+      const rawPolicies = normalizedCommand.policies ?? (await tx.listActivePolicies(normalizedCommand.workspaceId));
+      const policies = rawPolicies.map(normalizePolicyCandidateIds);
+      const canonicalPayload = canonicalRequestPayload(normalizedCommand, dayKey, policies);
 
-      const replayOutcome = await this.checkIdempotencyReplay(tx, command, canonicalPayload);
+      const replayOutcome = await this.checkIdempotencyReplay(tx, normalizedCommand, canonicalPayload);
       if (replayOutcome) return replayOutcome;
 
       // Transaction-local authoritative Lead check (`SELECT ... FROM lead FOR SHARE` in PG):
       // closes Lead owner/status/revision TOCTOU races without mutating Lead state or ownership.
       const resolvedLead = await resolveAuthoritativeLeadSnapshot(
         tx,
-        command.workspaceId,
-        command.lead,
+        normalizedCommand.workspaceId,
+        normalizedCommand.lead,
         'propose_fence',
       );
       if (!resolvedLead.ok) {
-        return this.auditRefusal(tx, command, resolvedLead.code, resolvedLead.reason, resolvedLead.details);
+        return this.auditRefusal(tx, normalizedCommand, resolvedLead.code, resolvedLead.reason, resolvedLead.details);
       }
       const effectiveLead = resolvedLead.lead;
 
       if (effectiveLead.existingOwnerUserId) {
-        return this.auditRefusal(tx, command, 'EXISTING_OWNER_PRESENT',
+        return this.auditRefusal(tx, normalizedCommand, 'EXISTING_OWNER_PRESENT',
           'Lead already has an owner; proposal-only distribution does not overwrite ownership.');
       }
       // OPEN: CE-1 — see ADR-001: check read-only state eligibility without mutating Lead state.
       if (!isLeadStatusEligibleForProposal(effectiveLead.status)) {
-        return this.auditRefusal(tx, command, 'LEAD_STATE_INELIGIBLE',
+        return this.auditRefusal(tx, normalizedCommand, 'LEAD_STATE_INELIGIBLE',
           `Lead status '${effectiveLead.status}' is not eligible for initial distribution proposal.`);
       }
 
-      const activeBlock = await this.resolveExistingActiveLeadProposal(tx, command);
+      const activeBlock = await this.resolveExistingActiveLeadProposal(tx, normalizedCommand);
       if (activeBlock) return activeBlock;
 
-      const policyResolution = resolveDistributionPolicy(policies, effectiveLead, command.evaluatedAt);
+      const policyResolution = resolveDistributionPolicy(policies, effectiveLead, normalizedCommand.evaluatedAt);
       if (policyResolution.kind === 'none') {
-        return this.auditRefusal(tx, command, 'NO_MATCHING_POLICY', 'No active distribution policy matched the lead criteria.');
+        return this.auditRefusal(tx, normalizedCommand, 'NO_MATCHING_POLICY', 'No active distribution policy matched the lead criteria.');
       }
       if (policyResolution.kind === 'conflict') {
-        return this.auditRefusal(tx, command, 'POLICY_CONFLICT',
+        return this.auditRefusal(tx, normalizedCommand, 'POLICY_CONFLICT',
           `Overlapping policies could not be resolved unambiguously: ${policyResolution.policyIds.join(', ')}.`,
           { conflictingPolicyIds: policyResolution.policyIds });
       }
@@ -262,13 +276,13 @@ export class PersistentDistributionProposalService {
       const selection = selectDistributionCandidate({ policy, lead: effectiveLead, runtimeByUserId, dayKey });
       if (selection.kind === 'none_eligible') {
         await tx.appendAudit({
-          workspaceId: command.workspaceId,
-          leadId: command.lead.leadId,
+          workspaceId: normalizedCommand.workspaceId,
+          leadId: effectiveLead.leadId,
           policyId: policy.policyId,
           policyRevision: policy.revision,
           eventType: 'PROPOSAL_REFUSED',
-          actorUserId: command.actorUserId,
-          idempotencyKey: command.idempotencyKey,
+          actorUserId: normalizedCommand.actorUserId,
+          idempotencyKey: normalizedCommand.idempotencyKey,
           refusalCode: 'NO_ELIGIBLE_RECIPIENT',
           details: { candidateCount: selection.evaluations.length },
         });
@@ -284,19 +298,19 @@ export class PersistentDistributionProposalService {
       const capacityLimit = winnerEval?.capacityLimit ?? policy.dailyCapacityLimit;
       const proposalId = this.idGenerator();
       const requestDigest = encodeDigest(
-        versionedDigest(this.deps.contentDigester, command.workspaceId, 'command', canonicalPayload),
+        versionedDigest(this.deps.contentDigester, normalizedCommand.workspaceId, 'command', canonicalPayload),
       );
-      const createdAt = command.evaluatedAt.toISOString();
-      const expiresAt = new Date(command.evaluatedAt.getTime() + ttlSeconds * 1000).toISOString();
+      const createdAt = normalizedCommand.evaluatedAt.toISOString();
+      const expiresAt = new Date(normalizedCommand.evaluatedAt.getTime() + ttlSeconds * 1000).toISOString();
 
       const proposal: DistributionProposal = deepFreeze({
         proposalId,
-        idempotencyKey: command.idempotencyKey,
+        idempotencyKey: normalizedCommand.idempotencyKey,
         requestDigest,
-        workspaceId: command.workspaceId,
-        leadId: command.lead.leadId,
+        workspaceId: normalizedCommand.workspaceId,
+        leadId: effectiveLead.leadId,
         proposedRecipientUserId: selection.selectedUserId,
-        proposedByActorId: command.actorUserId,
+        proposedByActorId: normalizedCommand.actorUserId,
         policyId: policy.policyId,
         policyRevision: policy.revision,
         bucketKey: selection.bucketKey,
@@ -312,27 +326,32 @@ export class PersistentDistributionProposalService {
         resolvedAt: null,
       });
 
-      await tx.insertProposal({ idempotencyKey: command.idempotencyKey, workspaceId: command.workspaceId, requestDigest, proposal });
+      await tx.insertProposal({
+        idempotencyKey: normalizedCommand.idempotencyKey,
+        workspaceId: normalizedCommand.workspaceId,
+        requestDigest,
+        proposal,
+      });
       const reserved = await tx.tryReserveCapacity({
-        workspaceId: command.workspaceId,
+        workspaceId: normalizedCommand.workspaceId,
         bucketKey: selection.bucketKey,
         dayKey,
         limit: capacityLimit,
-        actorUserId: command.actorUserId,
+        actorUserId: normalizedCommand.actorUserId,
         proposalId,
-        leadId: command.lead.leadId,
+        leadId: effectiveLead.leadId,
       });
       if (!reserved.reserved) throw new Error('distribution_capacity_reservation_race_failed');
 
       await tx.appendAudit({
-        workspaceId: command.workspaceId,
+        workspaceId: normalizedCommand.workspaceId,
         proposalId,
-        leadId: command.lead.leadId,
+        leadId: effectiveLead.leadId,
         policyId: policy.policyId,
         policyRevision: policy.revision,
         eventType: 'PROPOSAL_CREATED',
-        actorUserId: command.actorUserId,
-        idempotencyKey: command.idempotencyKey,
+        actorUserId: normalizedCommand.actorUserId,
+        idempotencyKey: normalizedCommand.idempotencyKey,
         details: { proposedRecipientUserId: proposal.proposedRecipientUserId, bucketKey: proposal.bucketKey, expiresAt: proposal.expiresAt },
       });
       return { kind: 'proposed', replayed: false, proposal };
@@ -354,9 +373,13 @@ export class PersistentDistributionProposalService {
     ) {
       return { kind: 'refused', code: 'INVALID_INPUT', reason: 'Expiration sweep inputs are missing or invalid.' };
     }
-    const auth = await this.verifyRequester(null, command.workspaceId, command.actorUserId);
+    const normalizedCommand: ExpireProposalsCommand = {
+      ...command,
+      actorUserId: normalizeIdentifier(command.actorUserId),
+    };
+    const auth = await this.verifyRequester(null, normalizedCommand.workspaceId, normalizedCommand.actorUserId);
     if (!auth.ok) return { kind: 'refused', code: auth.code, reason: auth.reason };
-    return runProposalExpirationSweep(this.deps.store, this.deps.membershipReader, command);
+    return runProposalExpirationSweep(this.deps.store, this.deps.membershipReader, normalizedCommand);
   }
 
   async detectAndMarkStaleProposal(command: DetectStaleProposalCommand): Promise<
@@ -383,9 +406,15 @@ export class PersistentDistributionProposalService {
     if (command.currentLead.workspaceId !== command.workspaceId) {
       return { kind: 'refused', code: 'WORKSPACE_MISMATCH', reason: 'Lead workspace does not match command workspace (I-09).' };
     }
-    const auth = await this.verifyRequester(null, command.workspaceId, command.actorUserId);
+    const normalizedCommand: DetectStaleProposalCommand = {
+      ...command,
+      actorUserId: normalizeIdentifier(command.actorUserId),
+      proposalId: normalizeIdentifier(command.proposalId),
+      currentLead: normalizeLeadSnapshot(command.currentLead),
+    };
+    const auth = await this.verifyRequester(null, normalizedCommand.workspaceId, normalizedCommand.actorUserId);
     if (!auth.ok) return { kind: 'refused', code: auth.code, reason: auth.reason };
-    return runProposalStaleDetection(this.deps.store, this.deps.membershipReader, command);
+    return runProposalStaleDetection(this.deps.store, this.deps.membershipReader, normalizedCommand);
   }
 
   private async checkIdempotencyReplay(

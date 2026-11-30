@@ -477,4 +477,94 @@ describe('DistributionProposalCommandService', () => {
       ).toMatchObject({ kind: 'refused', code: 'INVALID_INPUT' });
     }
   });
+
+  it('normalizes uppercase and whitespace-padded UUIDs consistently across policy candidates, initial propose, audit, and idempotent replay', async () => {
+    const h = makeHarness();
+    const mgrUuid = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+    const salesUuid = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+    const leadUuid = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc' as LeadId;
+    h.memberships.grant(mgrUuid, WS, 'manager');
+    h.memberships.grant(salesUuid, WS, 'sales');
+    h.leads.set(leadUuid, makeLeadState(leadUuid, { status: 'New', version: 1 }));
+
+    const recorded = await h.proposals.recordPolicyRevision({
+      workspaceId: WS,
+      actorUserId: `  ${mgrUuid.toUpperCase()}  `,
+      policy: makePolicy({
+        policyId: 'pol-uuid-norm',
+        candidates: [{ userId: ` ${salesUuid.toUpperCase()} ` }],
+      }),
+    });
+    expect(recorded.kind).toBe('recorded');
+    if (recorded.kind !== 'recorded') throw new Error('expected recorded');
+    expect(recorded.policy.candidates[0].userId).toBe(salesUuid);
+
+    // Initial propose with uppercase/whitespace-padded actorUserId and leadId.
+    const initial = await h.proposals.propose({
+      workspaceId: WS,
+      idempotencyKey: 'idem-mixed-case-uuid',
+      actorUserId: ` ${mgrUuid.toUpperCase()} `,
+      lead: {
+        leadId: `  ${leadUuid.toUpperCase()}  ` as LeadId,
+        workspaceId: WS,
+        status: 'New',
+        existingOwnerUserId: null,
+        leadVersion: 1,
+        productId: 'prod-ielts',
+        branchId: 'hcm-q1',
+      },
+      evaluatedAt: EVAL_AT,
+    });
+    expect(initial).toMatchObject({ kind: 'proposed', replayed: false });
+    if (initial.kind !== 'proposed') throw new Error('expected proposed');
+    expect(initial.proposal.leadId).toBe(leadUuid);
+    expect(initial.proposal.proposedByActorId).toBe(mgrUuid);
+    expect(initial.proposal.proposedRecipientUserId).toBe(salesUuid);
+    expect(initial.proposal.ownershipMutated).toBe(false);
+    expect(initial.proposal.leadStateMutated).toBe(false);
+
+    // Replay with lowercase canonical UUIDs MUST match the canonical request digest (replayed: true, not IDEMPOTENCY_CONFLICT).
+    const replayLower = await h.proposals.propose({
+      workspaceId: WS,
+      idempotencyKey: 'idem-mixed-case-uuid',
+      actorUserId: mgrUuid,
+      lead: {
+        leadId: leadUuid,
+        workspaceId: WS,
+        status: 'New',
+        existingOwnerUserId: null,
+        leadVersion: 1,
+        productId: 'prod-ielts',
+        branchId: 'hcm-q1',
+      },
+      evaluatedAt: EVAL_AT,
+    });
+    expect(replayLower).toMatchObject({ kind: 'proposed', replayed: true });
+    if (replayLower.kind !== 'proposed') throw new Error('expected replayed');
+    expect(replayLower.proposal.proposalId).toBe(initial.proposal.proposalId);
+
+    // Replay with mixed-case / whitespace UUIDs also replays cleanly without double capacity reservation.
+    const replayMixed = await h.proposals.propose({
+      workspaceId: WS,
+      idempotencyKey: 'idem-mixed-case-uuid',
+      actorUserId: `  ${mgrUuid.slice(0, 8).toUpperCase()}${mgrUuid.slice(8)} `,
+      lead: {
+        leadId: ` ${leadUuid.slice(0, 8).toUpperCase()}${leadUuid.slice(8)} ` as LeadId,
+        workspaceId: WS,
+        status: 'New',
+        existingOwnerUserId: null,
+        leadVersion: 1,
+        productId: 'prod-ielts',
+        branchId: 'hcm-q1',
+      },
+      evaluatedAt: EVAL_AT,
+    });
+    expect(replayMixed).toMatchObject({ kind: 'proposed', replayed: true });
+    expect(h.store.getCapacityCount(WS, initial.proposal.bucketKey)).toBe(1);
+
+    const audits = await h.store.listAuditForWorkspace(WS);
+    const createdAudit = audits.find((a) => a.eventType === 'PROPOSAL_CREATED');
+    expect(createdAudit?.leadId).toBe(leadUuid);
+    expect(createdAudit?.actorUserId).toBe(mgrUuid);
+  });
 });

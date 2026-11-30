@@ -17,6 +17,7 @@ import {
   PersistentDistributionProposalService,
   type PersistentProposeDistributionCommand,
 } from './persistent-distribution.service';
+import { normalizeIdentifier } from './distribution-lifecycle.helpers';
 
 /**
  * Authorized internal/application command boundary for R4.16.4 proposal-only Distribution
@@ -387,7 +388,7 @@ export class DistributionProposalCommandService {
     | { readonly ok: true; readonly lead: DistributionLeadSnapshot }
     | { readonly ok: false; readonly refusal: DistributionCommandRefusal }
   > {
-    const state = await this.deps.pilotStore.load(leadId);
+    const state = await this.deps.pilotStore.load(normalizeIdentifier(leadId));
     if (!state) {
       return {
         ok: false,
@@ -411,10 +412,10 @@ export class DistributionProposalCommandService {
     return {
       ok: true,
       lead: Object.freeze({
-        leadId: state.lead.id,
+        leadId: normalizeIdentifier(state.lead.id) as LeadId,
         workspaceId: state.lead.workspaceId,
         status: state.lead.status,
-        existingOwnerUserId: state.ownerUserId ?? null,
+        existingOwnerUserId: state.ownerUserId ? normalizeIdentifier(state.ownerUserId) : null,
         ...(state.version !== undefined ? { leadVersion: state.version } : {}),
         ...(productId !== undefined ? { productId } : {}),
         ...(branchId !== undefined ? { branchId } : {}),

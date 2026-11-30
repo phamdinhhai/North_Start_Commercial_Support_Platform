@@ -239,6 +239,92 @@ describe('runProposalStaleDetection — expiry precedence', () => {
     expect(releaseCapacity).toHaveBeenCalledWith(expect.objectContaining({ reason: 'RECIPIENT_MEMBERSHIP_REVOKED' }));
     expect(appendAudit).toHaveBeenCalledWith(expect.objectContaining({ eventType: 'PROPOSAL_MARKED_STALE' }));
   });
+
+  it('refuses a revoked or unauthorized actor before revealing leadId mismatch (no existence/lead oracle) while preserving authorized mismatch and not_found behavior', async () => {
+    const proposal = makeProposal();
+    const otherLeadId = '55555555-5555-4555-8555-555555555555' as LeadId;
+    const checkedAt = new Date('2026-11-28T10:05:00.000Z');
+
+    // 1. Revoked actor with mismatched leadId -> ACTOR_MEMBERSHIP_REVOKED (not INVALID_INPUT), and no lead lock taken.
+    const revokedHarness = makeHarness(proposal, [makePolicy()], [], null);
+    const revokedRes = await runProposalStaleDetection(revokedHarness.store, revokedHarness.membershipReader, {
+      workspaceId: WS_ID,
+      actorUserId: 'mgr-1',
+      proposalId: PROPOSAL_ID,
+      currentLead: { leadId: otherLeadId, workspaceId: WS_ID, status: 'New' },
+      checkedAt,
+    });
+    expect(revokedRes).toMatchObject({ kind: 'refused', code: 'ACTOR_MEMBERSHIP_REVOKED' });
+    expect(revokedHarness.transitionProposalStatus).not.toHaveBeenCalled();
+
+    // 2. Unauthorized actor (viewer) with mismatched leadId -> ACTOR_UNAUTHORIZED (not INVALID_INPUT).
+    const viewerMembership: WorkspaceMembership = {
+      ...ACTIVE_MANAGER,
+      id: 'mem-viewer',
+      baseRole: 'viewer',
+    };
+    const viewerHarness = makeHarness(proposal, [makePolicy()], [], viewerMembership);
+    const viewerRes = await runProposalStaleDetection(viewerHarness.store, viewerHarness.membershipReader, {
+      workspaceId: WS_ID,
+      actorUserId: 'mgr-1',
+      proposalId: PROPOSAL_ID,
+      currentLead: { leadId: otherLeadId, workspaceId: WS_ID, status: 'New' },
+      checkedAt,
+    });
+    expect(viewerRes).toMatchObject({ kind: 'refused', code: 'ACTOR_UNAUTHORIZED' });
+
+    // 3. Authorized manager with mismatched leadId still receives INVALID_INPUT.
+    const authorizedHarness = makeHarness(proposal, [makePolicy()], [], ACTIVE_MANAGER);
+    const mismatchRes = await runProposalStaleDetection(authorizedHarness.store, authorizedHarness.membershipReader, {
+      workspaceId: WS_ID,
+      actorUserId: 'mgr-1',
+      proposalId: PROPOSAL_ID,
+      currentLead: { leadId: otherLeadId, workspaceId: WS_ID, status: 'New' },
+      checkedAt,
+    });
+    expect(mismatchRes).toMatchObject({ kind: 'refused', code: 'INVALID_INPUT' });
+
+    // 4. Authorized manager with missing proposal still receives not_found; revoked actor receives ACTOR_MEMBERSHIP_REVOKED.
+    const missingStoreAuth: DistributionPersistenceStore = {
+      ...authorizedHarness.store,
+      withTransaction: vi.fn(async (fn) =>
+        fn({
+          lockIdempotencyScope: vi.fn(async () => undefined),
+          lockLeadProposalScope: vi.fn(async () => undefined),
+          findProposalById: vi.fn(async () => null),
+          findProposalByIdempotencyKey: vi.fn(async () => null),
+          findActiveProposalByLead: vi.fn(async () => null),
+          listActivePolicies: vi.fn(async () => []),
+          getCapacityForUpdate: vi.fn(async () => ({ bucketKey: '', dayKey: '', reservedCount: 0 })),
+          tryReserveCapacity: vi.fn(async () => ({ reserved: false, reservedCount: 0 })),
+          releaseCapacity: vi.fn(async () => 0),
+          getLastAssignedAt: vi.fn(async () => null),
+          getActiveProposalCount: vi.fn(async () => 0),
+          insertProposal: vi.fn(async () => undefined),
+          transitionProposalStatus: vi.fn(async () => null),
+          appendAudit: vi.fn(async () => undefined),
+          listExpiredActiveProposals: vi.fn(async () => []),
+        }),
+      ),
+    };
+    const notFoundAuth = await runProposalStaleDetection(missingStoreAuth, authorizedHarness.membershipReader, {
+      workspaceId: WS_ID,
+      actorUserId: 'mgr-1',
+      proposalId: PROPOSAL_ID,
+      currentLead: { leadId: otherLeadId, workspaceId: WS_ID, status: 'New' },
+      checkedAt,
+    });
+    expect(notFoundAuth).toEqual({ kind: 'not_found' });
+
+    const notFoundRevoked = await runProposalStaleDetection(missingStoreAuth, revokedHarness.membershipReader, {
+      workspaceId: WS_ID,
+      actorUserId: 'mgr-1',
+      proposalId: PROPOSAL_ID,
+      currentLead: { leadId: otherLeadId, workspaceId: WS_ID, status: 'New' },
+      checkedAt,
+    });
+    expect(notFoundRevoked).toMatchObject({ kind: 'refused', code: 'ACTOR_MEMBERSHIP_REVOKED' });
+  });
 });
 
 describe('resolveAuthoritativeLeadSnapshot — transaction-local Lead fence', () => {

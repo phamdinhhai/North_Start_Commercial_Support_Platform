@@ -441,6 +441,162 @@ suite('R4.16.4 Distribution PG16 — authoritative Lead snapshot consistency (TO
     expect(validCheck).toMatchObject({ kind: 'checked', result: { stale: false } });
   });
 
+  it('replays mixed-case and whitespace-equivalent UUIDs consistently on PG16 across actor, lead, and candidate persistence', async () => {
+    const mgr = await h.grantMember(`mgr-mixed-uuid-${randomUUID()}`, 'manager');
+    const sales = await h.grantMember(`sales-mixed-uuid-${randomUUID()}`, 'sales');
+    const product = `prod-mixed-uuid-${randomUUID().slice(0, 6)}`;
+    const policy = makePolicy(h.ws, {
+      policyId: `pol-mixed-uuid-${randomUUID().slice(0, 6)}`,
+      dailyCapacityLimit: 5,
+      criteria: { productIds: [product], branchIds: ['hcm-q1'] },
+      candidates: [{ userId: `  ${sales.userId.toUpperCase()}  ` }],
+    });
+    const { service } = makeServices();
+
+    const recorded = await service.recordPolicyRevision({
+      workspaceId: h.ws,
+      actorUserId: ` ${mgr.userId.toUpperCase()} `,
+      policy,
+    });
+    expect(recorded.kind).toBe('recorded');
+    if (recorded.kind !== 'recorded') throw new Error('expected recorded');
+    expect(recorded.policy.candidates[0].userId).toBe(sales.userId);
+
+    const leadId = await seedLeadRow({ status: 'New', ownerUserId: null, version: 1 });
+    const idemKey = `uuid-mixed-replay-${randomUUID()}`;
+    const upperPaddedLead = `  ${leadId.toUpperCase()}  ` as LeadId;
+    const upperPaddedMgr = ` ${mgr.userId.toUpperCase()} `;
+
+    const initial = await service.propose({
+      workspaceId: h.ws,
+      idempotencyKey: idemKey,
+      actorUserId: upperPaddedMgr,
+      lead: makeLead(h.ws, { leadId: upperPaddedLead, status: 'New', existingOwnerUserId: null, leadVersion: 1, productId: product }),
+      evaluatedAt: baseEvalTime,
+    });
+    expect(initial).toMatchObject({ kind: 'proposed', replayed: false });
+    if (initial.kind !== 'proposed') throw new Error('expected initial proposed');
+    expect(initial.proposal.leadId).toBe(leadId);
+    expect(initial.proposal.proposedByActorId).toBe(mgr.userId);
+    expect(initial.proposal.proposedRecipientUserId).toBe(sales.userId);
+
+    // Lowercase canonical replay matches stored canonical digest cleanly.
+    const replayLower = await service.propose({
+      workspaceId: h.ws,
+      idempotencyKey: idemKey,
+      actorUserId: mgr.userId,
+      lead: makeLead(h.ws, { leadId, status: 'New', existingOwnerUserId: null, leadVersion: 1, productId: product }),
+      evaluatedAt: baseEvalTime,
+    });
+    expect(replayLower).toMatchObject({ kind: 'proposed', replayed: true });
+    if (replayLower.kind !== 'proposed') throw new Error('expected replayed');
+    expect(replayLower.proposal.proposalId).toBe(initial.proposal.proposalId);
+
+    // Uppercase/whitespace proposalId & actorUserId also work consistently on stale detection.
+    const staleCheck = await service.detectAndMarkStaleProposal({
+      workspaceId: h.ws,
+      actorUserId: upperPaddedMgr,
+      proposalId: ` ${initial.proposal.proposalId.toUpperCase()} `,
+      currentLead: makeLead(h.ws, { leadId: upperPaddedLead, status: 'New', existingOwnerUserId: null, leadVersion: 1 }),
+      checkedAt: new Date(baseEvalTime.getTime() + 60_000),
+    });
+    expect(staleCheck).toMatchObject({ kind: 'checked', result: { stale: false } });
+
+    // Persisted capacity count stayed at 1 and audit rows carry canonical lowercase UUIDs.
+    const capRow = await h.db.query<{ reserved_count: number }>(
+      'SELECT reserved_count FROM distribution_capacity_bucket WHERE workspace_id = $1 AND bucket_key = $2',
+      [h.ws, initial.proposal.bucketKey],
+    );
+    expect(capRow.rows).toEqual([{ reserved_count: 1 }]);
+    const auditRow = await h.db.query<{ lead_id: string; actor_user_id: string }>(
+      `SELECT lead_id::text AS lead_id, actor_user_id FROM distribution_audit
+        WHERE workspace_id = $1 AND proposal_id = $2 AND event_type = 'PROPOSAL_CREATED'`,
+      [h.ws, initial.proposal.proposalId],
+    );
+    expect(auditRow.rows).toEqual([{ lead_id: leadId, actor_user_id: mgr.userId }]);
+  });
+
+  it('prevents proposal/lead existence oracle in runProposalStaleDetection when actor was revoked between pre-tx read and tx auth on PG16', async () => {
+    const mgr = await h.grantMember(`mgr-oracle-${randomUUID()}`, 'manager');
+    const sales = await h.grantMember(`sales-oracle-${randomUUID()}`, 'sales');
+    const product = `prod-oracle-${randomUUID().slice(0, 6)}`;
+    const policy = makePolicy(h.ws, {
+      policyId: `pol-oracle-${randomUUID().slice(0, 6)}`,
+      dailyCapacityLimit: 5,
+      criteria: { productIds: [product], branchIds: ['hcm-q1'] },
+      candidates: [{ userId: sales.userId }],
+    });
+
+    // Simulate a stale pre-tx membership reader so the call reaches runProposalStaleDetection's tx.
+    const staleReader = {
+      async listActive(userId: string) {
+        return userId === mgr.userId ? [mgr] : [sales];
+      },
+    };
+    const service = new PersistentDistributionProposalService({
+      config: { enabled: true },
+      membershipReader: staleReader,
+      store: h.store,
+      contentDigester: createHmacContentDigester(makeKeyring(h.ws)),
+    });
+    await service.recordPolicyRevision({ workspaceId: h.ws, actorUserId: mgr.userId, policy });
+
+    const leadId = await seedLeadRow({ status: 'New', ownerUserId: null, version: 1 });
+    const wrongLeadId = await seedLeadRow({ status: 'New', ownerUserId: null, version: 1 });
+    const created = await service.propose({
+      workspaceId: h.ws,
+      idempotencyKey: `oracle-init-${randomUUID()}`,
+      actorUserId: mgr.userId,
+      lead: makeLead(h.ws, { leadId, status: 'New', existingOwnerUserId: null, leadVersion: 1, productId: product }),
+      evaluatedAt: baseEvalTime,
+    });
+    if (created.kind !== 'proposed') throw new Error('expected proposed');
+
+    // Revoke mgr in PG while staleReader still reports mgr as active.
+    await h.revokeMember(mgr);
+
+    // Revoked actor probing an existing proposalId with a mismatched leadId MUST get ACTOR_MEMBERSHIP_REVOKED,
+    // identical to probing a nonexistent proposalId — never INVALID_INPUT leaking proposal existence.
+    const mismatchProbe = await service.detectAndMarkStaleProposal({
+      workspaceId: h.ws,
+      actorUserId: mgr.userId,
+      proposalId: created.proposal.proposalId,
+      currentLead: makeLead(h.ws, { leadId: wrongLeadId, status: 'New', existingOwnerUserId: null, leadVersion: 1 }),
+      checkedAt: new Date(baseEvalTime.getTime() + 60_000),
+    });
+    expect(mismatchProbe).toMatchObject({ kind: 'refused', code: 'ACTOR_MEMBERSHIP_REVOKED' });
+
+    const missingProbe = await service.detectAndMarkStaleProposal({
+      workspaceId: h.ws,
+      actorUserId: mgr.userId,
+      proposalId: randomUUID(),
+      currentLead: makeLead(h.ws, { leadId: wrongLeadId, status: 'New', existingOwnerUserId: null, leadVersion: 1 }),
+      checkedAt: new Date(baseEvalTime.getTime() + 60_000),
+    });
+    expect(missingProbe).toMatchObject({ kind: 'refused', code: 'ACTOR_MEMBERSHIP_REVOKED' });
+
+    // An active authorized manager still gets INVALID_INPUT for lead mismatch and not_found for absent proposal.
+    const activeMgr = await h.grantMember(`mgr-oracle-ok-${randomUUID()}`, 'manager');
+    const authService = makeServices().service;
+    const authMismatch = await authService.detectAndMarkStaleProposal({
+      workspaceId: h.ws,
+      actorUserId: activeMgr.userId,
+      proposalId: created.proposal.proposalId,
+      currentLead: makeLead(h.ws, { leadId: wrongLeadId, status: 'New', existingOwnerUserId: null, leadVersion: 1 }),
+      checkedAt: new Date(baseEvalTime.getTime() + 60_000),
+    });
+    expect(authMismatch).toMatchObject({ kind: 'refused', code: 'INVALID_INPUT' });
+
+    const authNotFound = await authService.detectAndMarkStaleProposal({
+      workspaceId: h.ws,
+      actorUserId: activeMgr.userId,
+      proposalId: randomUUID(),
+      currentLead: makeLead(h.ws, { leadId: wrongLeadId, status: 'New', existingOwnerUserId: null, leadVersion: 1 }),
+      checkedAt: new Date(baseEvalTime.getTime() + 60_000),
+    });
+    expect(authNotFound).toEqual({ kind: 'not_found' });
+  });
+
   it('fails closed on invalid/unrecognized persisted lead.status on PG16 rather than falling back to caller snapshot', async () => {
     const mgr = await h.grantMember(`mgr-bad-status-${randomUUID()}`, 'manager');
     const sales = await h.grantMember(`sales-bad-status-${randomUUID()}`, 'sales');

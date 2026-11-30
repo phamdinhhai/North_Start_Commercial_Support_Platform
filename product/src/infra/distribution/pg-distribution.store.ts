@@ -24,6 +24,7 @@ import {
   mapAuditRow,
   mapPolicyRow,
   mapProposalRow,
+  normalizeIdentifier,
   normalizeUuid,
   PROPOSAL_SELECT_COLUMNS,
   recordPolicyRevisionWith,
@@ -54,7 +55,7 @@ class PgDistributionTransaction implements DistributionTransaction {
   async findProposalById(workspaceId: string, proposalId: string): Promise<DistributionProposal | null> {
     const res = await this.tx.query<ProposalRow>(
       `SELECT ${PROPOSAL_SELECT_COLUMNS} FROM distribution_proposal WHERE workspace_id = $1 AND proposal_id = $2`,
-      [workspaceId, proposalId],
+      [workspaceId, normalizeIdentifier(proposalId)],
     );
     return res.rows.length > 0 ? mapProposalRow(res.rows[0]) : null;
   }
@@ -83,7 +84,7 @@ class PgDistributionTransaction implements DistributionTransaction {
          FROM distribution_proposal
         WHERE workspace_id = $1 AND lead_id = $2 AND status = 'proposed'
         FOR UPDATE`,
-      [workspaceId, leadId],
+      [workspaceId, normalizeIdentifier(leadId)],
     );
     return res.rows.length > 0 ? mapProposalRow(res.rows[0]) : null;
   }
@@ -201,7 +202,7 @@ class PgDistributionTransaction implements DistributionTransaction {
       `SELECT created_at FROM distribution_proposal
         WHERE workspace_id = $1 AND proposed_recipient_user_id = $2
         ORDER BY created_at DESC LIMIT 1`,
-      [workspaceId, userId],
+      [workspaceId, normalizeIdentifier(userId)],
     );
     return res.rows.length > 0 ? toIso(res.rows[0].created_at) : null;
   }
@@ -210,7 +211,7 @@ class PgDistributionTransaction implements DistributionTransaction {
     const res = await this.tx.query<{ count: string }>(
       `SELECT count(*)::text AS count FROM distribution_proposal
         WHERE workspace_id = $1 AND proposed_recipient_user_id = $2 AND status = 'proposed'`,
-      [workspaceId, userId],
+      [workspaceId, normalizeIdentifier(userId)],
     );
     return Number(res.rows[0]?.count ?? 0);
   }
@@ -232,10 +233,23 @@ class PgDistributionTransaction implements DistributionTransaction {
          $15::timestamptz, $16::timestamptz, $17::timestamptz
        )`,
       [
-        p.proposalId, p.workspaceId, p.idempotencyKey, JSON.stringify(digestJson), p.leadId,
-        p.proposedRecipientUserId, p.proposedByActorId, p.policyId, p.policyRevision,
-        p.bucketKey, p.dayKey, p.status, p.statusReason ?? null, JSON.stringify(p.fairnessDisclosure),
-        p.createdAt, p.expiresAt, p.resolvedAt ?? null,
+        normalizeIdentifier(p.proposalId),
+        p.workspaceId,
+        p.idempotencyKey,
+        JSON.stringify(digestJson),
+        normalizeIdentifier(p.leadId),
+        normalizeIdentifier(p.proposedRecipientUserId),
+        normalizeIdentifier(p.proposedByActorId),
+        p.policyId,
+        p.policyRevision,
+        p.bucketKey,
+        p.dayKey,
+        p.status,
+        p.statusReason ?? null,
+        JSON.stringify(p.fairnessDisclosure),
+        p.createdAt,
+        p.expiresAt,
+        p.resolvedAt ?? null,
       ],
     );
   }
@@ -252,7 +266,7 @@ class PgDistributionTransaction implements DistributionTransaction {
           SET status = $3, status_reason = $4, resolved_at = $5::timestamptz
         WHERE workspace_id = $1 AND proposal_id = $2 AND status = 'proposed'
         RETURNING ${PROPOSAL_SELECT_COLUMNS}`,
-      [input.workspaceId, input.proposalId, input.nextStatus, input.reason, input.resolvedAt.toISOString()],
+      [input.workspaceId, normalizeIdentifier(input.proposalId), input.nextStatus, input.reason, input.resolvedAt.toISOString()],
     );
     return res.rows.length > 0 ? mapProposalRow(res.rows[0]) : null;
   }
@@ -322,7 +336,7 @@ export class PgDistributionStore implements DistributionPersistenceStore {
   async findProposalById(workspaceId: string, proposalId: string): Promise<DistributionProposal | null> {
     const res = await this.db.query<ProposalRow>(
       `SELECT ${PROPOSAL_SELECT_COLUMNS} FROM distribution_proposal WHERE workspace_id = $1 AND proposal_id = $2`,
-      [workspaceId, proposalId],
+      [workspaceId, normalizeIdentifier(proposalId)],
     );
     return res.rows.length > 0 ? mapProposalRow(res.rows[0]) : null;
   }
@@ -340,16 +354,16 @@ export class PgDistributionStore implements DistributionPersistenceStore {
     };
 
     if (input.leadId) {
-      conditions.push(`lead_id = ${pushParam(input.leadId)}::uuid`);
+      conditions.push(`lead_id = ${pushParam(normalizeIdentifier(input.leadId))}::uuid`);
     }
     if (input.status) {
       conditions.push(`status = ${pushParam(input.status)}`);
     }
     if (input.proposedRecipientUserId) {
-      conditions.push(`proposed_recipient_user_id = ${pushParam(input.proposedRecipientUserId)}`);
+      conditions.push(`proposed_recipient_user_id = ${pushParam(normalizeIdentifier(input.proposedRecipientUserId))}`);
     }
     if (input.after) {
-      conditions.push(`proposal_id > ${pushParam(input.after)}::uuid`);
+      conditions.push(`proposal_id > ${pushParam(normalizeIdentifier(input.after))}::uuid`);
     }
     const limitParam = pushParam(bounded);
 
