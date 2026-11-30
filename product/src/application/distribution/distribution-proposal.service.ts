@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { AuthRole, MembershipReader, WorkspaceMembership } from '../../ports/auth';
 import type { ContentDigester } from '../../domain/content-digest/content-digester';
 import { decodeDigest, digestAsContent, encodeDigest, versionedDigest } from '../../domain/content-digest/versioned-content-digest';
-import { canonicalJson, deepFreeze } from '../../domain/governed-action/canonical-json';
+import { deepFreeze } from '../../domain/governed-action/canonical-json';
 import {
   buildCapacityBucketKey,
   isLeadStatusEligibleForProposal,
@@ -11,11 +11,12 @@ import {
   utcDayKey,
 } from '../../domain/distribution/distribution.evaluator';
 import {
+  buildCanonicalProposalPayload,
+  buildProposalReplayOutcome,
   hasValidPolicyCandidateIds,
   isValidOptionalOwnerUserId,
   normalizeIdentifier,
   normalizeLeadSnapshot,
-  normalizeOptionalIdentifier,
   normalizePolicyCandidateIds,
 } from './distribution-lifecycle.helpers';
 import {
@@ -113,20 +114,13 @@ function activeWorkspaceMembership(
   return active ?? null;
 }
 
-function canonicalRequestPayload(cmd: ProposeDistributionCommand, dayKey: string): string {
-  return canonicalJson({
+function canonicalRequestPayload(cmd: ProposeDistributionCommand): string {
+  return buildCanonicalProposalPayload({
     workspaceId: cmd.workspaceId,
-    actorUserId: normalizeIdentifier(cmd.actorUserId),
-    dayKey,
-    lead: {
-      leadId: normalizeIdentifier(cmd.lead.leadId),
-      workspaceId: cmd.lead.workspaceId,
-      status: cmd.lead.status,
-      existingOwnerUserId: normalizeOptionalIdentifier(cmd.lead.existingOwnerUserId),
-      productId: cmd.lead.productId ?? null,
-      branchId: cmd.lead.branchId ?? null,
-    },
-    policyIds: cmd.policies.map((p) => `${p.policyId}@${p.revision}`).sort(),
+    actorUserId: cmd.actorUserId,
+    leadId: cmd.lead.leadId,
+    productId: cmd.lead.productId,
+    branchId: cmd.lead.branchId,
   });
 }
 
@@ -216,7 +210,7 @@ export class DistributionProposalService {
     }
 
     const dayKey = utcDayKey(normalizedCommand.evaluatedAt);
-    const canonicalPayload = canonicalRequestPayload(normalizedCommand, dayKey);
+    const canonicalPayload = canonicalRequestPayload(normalizedCommand);
 
     // Replay / idempotency check using ADR-009 workspace-scoped keyed HMAC-SHA256 digest.
     const existing = await this.deps.proposalStore.findByIdempotencyKey(
@@ -252,11 +246,7 @@ export class DistributionProposalService {
           reason: 'Idempotency key was already used with a different distribution request payload.',
         };
       }
-      return {
-        kind: 'proposed',
-        replayed: true,
-        proposal: existing.proposal,
-      };
+      return buildProposalReplayOutcome(existing.proposal, normalizedCommand.evaluatedAt);
     }
 
     // Proposal-only guardrail: never propose reassignment over an existing Lead owner.

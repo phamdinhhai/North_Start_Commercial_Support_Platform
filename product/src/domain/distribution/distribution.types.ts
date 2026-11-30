@@ -227,10 +227,34 @@ export type DistributionRefusalCode =
   | 'IDEMPOTENCY_CONFLICT'
   | 'IDEMPOTENCY_DIGEST_UNKNOWN';
 
+/**
+ * Lifecycle classification of a replayed inactive proposal (I-08).
+ * - `expired`: persisted status is `'expired'`, OR persisted status is `'proposed'` whose
+ *   `expiresAt <= evaluatedAt` (clock-elapsed expiry at replay time without mutating state).
+ * - `stale`: persisted status is `'stale'`.
+ */
+export type DistributionReplayedInactiveStatus = 'expired' | 'stale';
+
 export type DistributionOutcome =
   | {
       readonly kind: 'proposed';
       readonly replayed: boolean;
+      readonly proposal: DistributionProposal;
+    }
+  | {
+      /**
+       * Exact idempotent replay of a stored proposal that is no longer active (`expired`,
+       * clock-elapsed past `expiresAt` as of `evaluatedAt`, or `stale`).
+       *
+       * Kept as a distinct discriminated variant (never `kind: 'proposed'`) so callers cannot
+       * mistake an inactive/expired/stale replayed proposal for an active proposed outcome (I-08).
+       * Never mutates Lead ownership, CE-1 status, or the stored proposal record.
+       */
+      readonly kind: 'replayed_inactive';
+      readonly replayed: true;
+      readonly inactiveStatus: DistributionReplayedInactiveStatus;
+      /** True when persisted `proposal.status === 'proposed'` but `proposal.expiresAt <= evaluatedAt`. */
+      readonly expiredByClock: boolean;
       readonly proposal: DistributionProposal;
     }
   | {

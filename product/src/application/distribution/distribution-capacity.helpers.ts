@@ -1,9 +1,3 @@
-import { canonicalJson } from '../../domain/governed-action/canonical-json';
-import {
-  decodeDigest,
-  digestAsContent,
-} from '../../domain/content-digest/versioned-content-digest';
-import type { ContentDigester } from '../../domain/content-digest/content-digester';
 import type { AuthRole, MembershipReader, WorkspaceMembership } from '../../ports/auth';
 import {
   buildCapacityBucketKey,
@@ -24,7 +18,6 @@ import type {
 import {
   compareBucketKeys,
   normalizeIdentifier,
-  normalizeOptionalIdentifier,
   resolveExpirationSweepLimit,
   sortDistinctBucketKeys,
 } from './distribution-identifiers';
@@ -310,29 +303,6 @@ export async function loadLockedCandidateRuntime(
   return runtimeByUserId;
 }
 
-export function buildCanonicalProposalPayload(input: {
-  readonly workspaceId: string;
-  readonly actorUserId: string;
-  readonly dayKey: string;
-  readonly lead: DistributionLeadSnapshot;
-  readonly policies: readonly DistributionPolicy[];
-}): string {
-  return canonicalJson({
-    workspaceId: input.workspaceId,
-    actorUserId: normalizeIdentifier(input.actorUserId),
-    dayKey: input.dayKey,
-    lead: {
-      leadId: normalizeIdentifier(input.lead.leadId),
-      workspaceId: input.lead.workspaceId,
-      status: input.lead.status,
-      existingOwnerUserId: normalizeOptionalIdentifier(input.lead.existingOwnerUserId),
-      productId: input.lead.productId ?? null,
-      branchId: input.lead.branchId ?? null,
-    },
-    policyIds: input.policies.map((p) => `${p.policyId}@${p.revision}`).sort(),
-  });
-}
-
 export async function auditProposalRefusal(
   tx: DistributionTransaction,
   input: {
@@ -355,71 +325,4 @@ export async function auditProposalRefusal(
     details: input.details ?? {},
   });
   return { kind: 'refused', code: input.code, reason: input.reason };
-}
-
-export async function checkProposalIdempotencyReplay(
-  tx: DistributionTransaction,
-  contentDigester: ContentDigester,
-  input: {
-    readonly workspaceId: string;
-    readonly idempotencyKey: string;
-    readonly actorUserId: string;
-    readonly leadId: DistributionLeadSnapshot['leadId'];
-    readonly canonicalPayload: string;
-  },
-): Promise<DistributionOutcome | null> {
-  const existing = await tx.findProposalByIdempotencyKey(input.workspaceId, input.idempotencyKey);
-  if (!existing) return null;
-  const decoded = decodeDigest(existing.requestDigest);
-  if (!decoded) {
-    return auditProposalRefusal(tx, {
-      workspaceId: input.workspaceId,
-      leadId: input.leadId,
-      actorUserId: input.actorUserId,
-      idempotencyKey: input.idempotencyKey,
-      code: 'IDEMPOTENCY_CONFLICT',
-      reason: 'Stored idempotency record has an invalid request digest.',
-      details: { proposalId: existing.proposal.proposalId },
-    });
-  }
-  const match = contentDigester.matches(
-    input.workspaceId,
-    'command',
-    input.canonicalPayload,
-    digestAsContent(decoded),
-  );
-  if (match === 'UNKNOWN') {
-    return auditProposalRefusal(tx, {
-      workspaceId: input.workspaceId,
-      leadId: input.leadId,
-      actorUserId: input.actorUserId,
-      idempotencyKey: input.idempotencyKey,
-      code: 'IDEMPOTENCY_DIGEST_UNKNOWN',
-      reason: 'Historical workspace digest key unavailable to verify idempotency replay (ADR-009 / I-08).',
-      details: { proposalId: existing.proposal.proposalId },
-    });
-  }
-  if (!match) {
-    return auditProposalRefusal(tx, {
-      workspaceId: input.workspaceId,
-      leadId: input.leadId,
-      actorUserId: input.actorUserId,
-      idempotencyKey: input.idempotencyKey,
-      code: 'IDEMPOTENCY_CONFLICT',
-      reason: 'Idempotency key was already used with a different distribution request payload.',
-      details: { proposalId: existing.proposal.proposalId },
-    });
-  }
-  await tx.appendAudit({
-    workspaceId: input.workspaceId,
-    proposalId: existing.proposal.proposalId,
-    leadId: existing.proposal.leadId,
-    policyId: existing.proposal.policyId,
-    policyRevision: existing.proposal.policyRevision,
-    eventType: 'PROPOSAL_REPLAYED',
-    actorUserId: input.actorUserId,
-    idempotencyKey: input.idempotencyKey,
-    details: { status: existing.proposal.status },
-  });
-  return { kind: 'proposed', replayed: true, proposal: existing.proposal };
 }

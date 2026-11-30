@@ -32,8 +32,6 @@ import {
 import {
   activeWorkspaceMembership,
   auditProposalRefusal,
-  buildCanonicalProposalPayload,
-  checkProposalIdempotencyReplay,
   loadLockedCandidateRuntime,
   releaseAutoExpiredProposal,
   resolveActiveWorkspaceMembership,
@@ -42,13 +40,22 @@ import {
   type ExpireProposalsCommand,
   type RequesterVerificationResult,
 } from './distribution-capacity.helpers';
+import {
+  buildCanonicalProposalPayload,
+  buildProposalReplayOutcome,
+  checkProposalIdempotencyReplay,
+  DISTRIBUTION_COMMAND_IDENTITY_SCHEMA,
+  type CanonicalProposalCommandIdentityInput,
+} from './distribution-idempotency.helpers';
 
 export {
   activeWorkspaceMembership,
   auditProposalRefusal,
   buildCanonicalProposalPayload,
+  buildProposalReplayOutcome,
   checkProposalIdempotencyReplay,
   compareBucketKeys,
+  DISTRIBUTION_COMMAND_IDENTITY_SCHEMA,
   hasValidPolicyCandidateIds,
   isNonEmptyBoundedIdentifier,
   isValidOptionalExpirationSweepLimit,
@@ -68,6 +75,7 @@ export {
   runProposalExpirationSweep,
   sortDistinctBucketKeys,
   verifyDistributionRequester,
+  type CanonicalProposalCommandIdentityInput,
   type ExpireProposalsCommand,
   type RequesterVerificationResult,
 };

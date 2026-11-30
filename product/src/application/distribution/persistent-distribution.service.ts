@@ -201,14 +201,15 @@ export class PersistentDistributionProposalService {
       const txAuth = await this.verifyRequester(tx, normalizedCommand.workspaceId, normalizedCommand.actorUserId);
       if (!txAuth.ok) return { kind: 'refused', code: txAuth.code, reason: txAuth.reason };
 
-      const rawPolicies = normalizedCommand.policies ?? (await tx.listActivePolicies(normalizedCommand.workspaceId));
-      const policies = rawPolicies.map(normalizePolicyCandidateIds);
+      // Immutable command identity only (excludes mutable active policy revisions, UTC dayKey,
+      // and mutable Lead snapshot status/owner/version so exact retries replay cleanly).
       const canonicalPayload = buildCanonicalProposalPayload({
         workspaceId: normalizedCommand.workspaceId,
         actorUserId: normalizedCommand.actorUserId,
-        dayKey,
-        lead: normalizedCommand.lead,
-        policies,
+        leadId: normalizedCommand.lead.leadId,
+        productId: normalizedCommand.lead.productId,
+        branchId: normalizedCommand.lead.branchId,
+        ttlSeconds: normalizedCommand.ttlSeconds,
       });
 
       const replayOutcome = await checkProposalIdempotencyReplay(tx, this.deps.contentDigester, {
@@ -217,8 +218,12 @@ export class PersistentDistributionProposalService {
         actorUserId: normalizedCommand.actorUserId,
         leadId: normalizedCommand.lead.leadId,
         canonicalPayload,
+        evaluatedAt: normalizedCommand.evaluatedAt,
       });
       if (replayOutcome) return replayOutcome;
+
+      const rawPolicies = normalizedCommand.policies ?? (await tx.listActivePolicies(normalizedCommand.workspaceId));
+      const policies = rawPolicies.map(normalizePolicyCandidateIds);
 
       // Transaction-local authoritative Lead check (`SELECT ... FROM lead FOR SHARE` in PG):
       // closes Lead owner/status/revision TOCTOU races without mutating Lead state or ownership.

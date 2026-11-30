@@ -231,6 +231,20 @@ describe('R4.16.4 DistributionProposalService (proposal-only slice)', () => {
       }),
     );
     expect(conflict).toMatchObject({ kind: 'refused', code: 'IDEMPOTENCY_CONFLICT' });
+
+    // Same idempotency key across policy revision bump, UTC day rollover, and Lead snapshot change replays stored proposal
+    const replayAcrossDrift = await service.propose(
+      makeCommand({
+        lead: makeLead({ status: 'Accepted', existingOwnerUserId: 'sales-1' }),
+        policies: [makePolicy({ revision: 2 })],
+        evaluatedAt: new Date('2026-11-26T00:05:00.000Z'),
+      }),
+    );
+    expect(replayAcrossDrift).toEqual({
+      kind: 'proposed',
+      replayed: true,
+      proposal: first.kind === 'proposed' ? first.proposal : undefined,
+    });
   });
 
   it('surfaces IDEMPOTENCY_DIGEST_UNKNOWN when historical workspace HMAC key is unavailable (ADR-009 / I-08)', async () => {
