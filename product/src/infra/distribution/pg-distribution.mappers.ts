@@ -19,29 +19,25 @@ import type {
 import type { AuthoritativeLeadRow, DistributionAuditWrite } from '../../ports/distribution';
 import type { SqlExecutor } from '../postgres/postgres.service';
 
+import {
+  normalizeIdentifier,
+  normalizePolicyCandidateEntry,
+  normalizePolicyCriteriaRoutingIds,
+} from '../../application/distribution/distribution-identifiers';
+
 const BASE_ROLES: ReadonlySet<string> = new Set(['admin', 'manager', 'sales', 'viewer']);
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export { normalizeIdentifier };
 
 export function normalizeUuid(value: string): string {
   return value.trim().toLowerCase();
 }
 
-export function normalizeIdentifier(value: string): string {
-  const trimmed = value.trim();
-  return UUID_PATTERN.test(trimmed) ? trimmed.toLowerCase() : trimmed;
-}
-
 function normalizeCandidateEntries(
   candidates: readonly DistributionCandidatePolicyEntry[],
 ): readonly DistributionCandidatePolicyEntry[] {
-  return Object.freeze(
-    candidates.map((c) =>
-      Object.freeze({
-        ...c,
-        userId: c.userId ? normalizeIdentifier(c.userId) : c.userId,
-      }),
-    ),
-  );
+  return Object.freeze(candidates.map(normalizePolicyCandidateEntry));
 }
 
 export interface LeadAuthorityRow {
@@ -139,7 +135,7 @@ export function mapPolicyRow(row: PolicyRevisionRow): DistributionPolicy {
     fairnessStrategy: row.fairness_strategy,
     dailyCapacityLimit: row.daily_capacity_limit,
     eligibleRoles: Object.freeze([...row.eligible_roles]),
-    criteria: row.criteria,
+    criteria: normalizePolicyCriteriaRoutingIds(row.criteria),
     candidates: normalizeCandidateEntries(row.candidates),
   });
 }
@@ -286,6 +282,7 @@ export async function recordPolicyRevisionWith(
 ): Promise<DistributionPolicy> {
   const { policy } = input;
   const actorUserId = normalizeIdentifier(input.actorUserId);
+  const normalizedCriteria = normalizePolicyCriteriaRoutingIds(policy.criteria);
   const normalizedCandidates = normalizeCandidateEntries(policy.candidates);
   const inserted = await exec.query<PolicyRevisionRow>(
     `INSERT INTO distribution_policy_revision (
@@ -300,7 +297,7 @@ export async function recordPolicyRevisionWith(
       policy.workspaceId, policy.policyId, policy.revision, policy.active, policy.priority,
       policy.overlapResolution, policy.capacityScope, policy.fairnessStrategy,
       policy.dailyCapacityLimit, policy.eligibleRoles,
-      JSON.stringify(policy.criteria), JSON.stringify(normalizedCandidates), actorUserId,
+      JSON.stringify(normalizedCriteria), JSON.stringify(normalizedCandidates), actorUserId,
     ],
   );
 

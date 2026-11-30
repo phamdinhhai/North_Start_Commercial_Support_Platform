@@ -1,4 +1,6 @@
 import type {
+  DistributionCandidatePolicyEntry,
+  DistributionEligibilityCriteria,
   DistributionLeadSnapshot,
   DistributionPolicy,
 } from '../../domain/distribution/distribution.types';
@@ -23,11 +25,67 @@ export function isValidOptionalRoutingIdentifier(value: unknown, maxLen = ROUTIN
   return value === undefined || isNonEmptyBoundedIdentifier(value, maxLen);
 }
 
-export function hasValidPolicyCandidateIds(
-  candidates: readonly { readonly userId: unknown }[] | null | undefined,
-  maxLen = 256,
+export function isValidOptionalRoutingIdentifierList(
+  value: unknown,
+  maxLen = ROUTING_IDENTIFIER_MAX_LEN,
 ): boolean {
-  return Array.isArray(candidates) && candidates.every((c) => c != null && isNonEmptyBoundedIdentifier(c.userId, maxLen));
+  return (
+    value === undefined ||
+    (Array.isArray(value) && value.every((entry) => isNonEmptyBoundedIdentifier(entry, maxLen)))
+  );
+}
+
+export function hasValidPolicyCriteriaRoutingIds(
+  criteria: DistributionEligibilityCriteria | null | undefined,
+  maxLen = ROUTING_IDENTIFIER_MAX_LEN,
+): boolean {
+  return (
+    criteria != null &&
+    typeof criteria === 'object' &&
+    isValidOptionalRoutingIdentifierList(criteria.productIds, maxLen) &&
+    isValidOptionalRoutingIdentifierList(criteria.branchIds, maxLen)
+  );
+}
+
+export function hasValidPolicyCandidateIds(
+  candidates: readonly {
+    readonly userId: unknown;
+    readonly productIds?: unknown;
+    readonly branchIds?: unknown;
+  }[] | null | undefined,
+  maxLen = 256,
+  routingMaxLen = ROUTING_IDENTIFIER_MAX_LEN,
+): boolean {
+  return (
+    Array.isArray(candidates) &&
+    candidates.every(
+      (c) =>
+        c != null &&
+        isNonEmptyBoundedIdentifier(c.userId, maxLen) &&
+        isValidOptionalRoutingIdentifierList(c.productIds, routingMaxLen) &&
+        isValidOptionalRoutingIdentifierList(c.branchIds, routingMaxLen),
+    )
+  );
+}
+
+export function hasValidPolicyRoutingAndCandidateIds(
+  policy:
+    | {
+        readonly criteria?: DistributionEligibilityCriteria | null;
+        readonly candidates?: readonly {
+          readonly userId: unknown;
+          readonly productIds?: unknown;
+          readonly branchIds?: unknown;
+        }[] | null;
+      }
+    | null
+    | undefined,
+): boolean {
+  return (
+    policy != null &&
+    hasValidPolicyCriteriaRoutingIds(policy.criteria) &&
+    hasValidPolicyCandidateIds(policy.candidates)
+  );
 }
 
 export function normalizeIdentifier(value: string): string {
@@ -47,6 +105,38 @@ export function normalizeOptionalRoutingIdentifier(value: string | undefined): s
   return normalized.length > 0 ? normalized : undefined;
 }
 
+export function normalizeOptionalRoutingIdentifierList(
+  values: readonly string[] | undefined,
+): readonly string[] | undefined {
+  if (values === undefined) return undefined;
+  return Object.freeze(values.map((entry) => (typeof entry === 'string' ? normalizeIdentifier(entry) : entry)));
+}
+
+export function normalizePolicyCriteriaRoutingIds(
+  criteria: DistributionEligibilityCriteria,
+): DistributionEligibilityCriteria {
+  const productIds = normalizeOptionalRoutingIdentifierList(criteria.productIds);
+  const branchIds = normalizeOptionalRoutingIdentifierList(criteria.branchIds);
+  return Object.freeze({
+    ...criteria,
+    ...(productIds !== undefined ? { productIds } : {}),
+    ...(branchIds !== undefined ? { branchIds } : {}),
+  });
+}
+
+export function normalizePolicyCandidateEntry(
+  candidate: DistributionCandidatePolicyEntry,
+): DistributionCandidatePolicyEntry {
+  const productIds = normalizeOptionalRoutingIdentifierList(candidate.productIds);
+  const branchIds = normalizeOptionalRoutingIdentifierList(candidate.branchIds);
+  return Object.freeze({
+    ...candidate,
+    userId: typeof candidate.userId === 'string' ? normalizeIdentifier(candidate.userId) : candidate.userId,
+    ...(productIds !== undefined ? { productIds } : {}),
+    ...(branchIds !== undefined ? { branchIds } : {}),
+  });
+}
+
 export function normalizeLeadSnapshot(lead: DistributionLeadSnapshot): DistributionLeadSnapshot {
   const productId = normalizeOptionalRoutingIdentifier(lead.productId);
   const branchId = normalizeOptionalRoutingIdentifier(lead.branchId);
@@ -64,7 +154,8 @@ export function normalizeLeadSnapshot(lead: DistributionLeadSnapshot): Distribut
 export function normalizePolicyCandidateIds(policy: DistributionPolicy): DistributionPolicy {
   return {
     ...policy,
-    candidates: policy.candidates.map((c) => ({ ...c, userId: normalizeIdentifier(c.userId) })),
+    criteria: normalizePolicyCriteriaRoutingIds(policy.criteria),
+    candidates: Object.freeze(policy.candidates.map(normalizePolicyCandidateEntry)),
   };
 }
 

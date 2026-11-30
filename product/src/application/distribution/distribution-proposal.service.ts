@@ -13,7 +13,7 @@ import {
 import {
   buildCanonicalProposalPayload,
   buildProposalReplayOutcome,
-  hasValidPolicyCandidateIds,
+  hasValidPolicyRoutingAndCandidateIds,
   isValidOptionalOwnerUserId,
   isValidOptionalRoutingIdentifier,
   normalizeIdentifier,
@@ -168,7 +168,7 @@ export class DistributionProposalService {
       !isValidOptionalRoutingIdentifier(command.lead.productId) ||
       !isValidOptionalRoutingIdentifier(command.lead.branchId) ||
       !Array.isArray(command.policies) ||
-      command.policies.some((p) => !p || !hasValidPolicyCandidateIds(p.candidates)) ||
+      command.policies.some((p) => !hasValidPolicyRoutingAndCandidateIds(p)) ||
       !(command.evaluatedAt instanceof Date) ||
       Number.isNaN(command.evaluatedAt.getTime())
     ) {

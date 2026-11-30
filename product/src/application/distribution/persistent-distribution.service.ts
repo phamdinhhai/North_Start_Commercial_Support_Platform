@@ -31,7 +31,7 @@ import {
   auditProposalRefusal,
   buildCanonicalProposalPayload,
   checkProposalIdempotencyReplay,
-  hasValidPolicyCandidateIds,
+  hasValidPolicyRoutingAndCandidateIds,
   isNonEmptyBoundedIdentifier,
   isValidOptionalExpirationSweepLimit,
   isValidOptionalLeadVersion,
@@ -124,7 +124,7 @@ export class PersistentDistributionProposalService {
       command.policy.revision < 1 ||
       !Number.isInteger(command.policy.dailyCapacityLimit) ||
       command.policy.dailyCapacityLimit < 1 ||
-      !hasValidPolicyCandidateIds(command.policy.candidates)
+      !hasValidPolicyRoutingAndCandidateIds(command.policy)
     ) {
       return { kind: 'refused', code: 'INVALID_INPUT', reason: 'Distribution policy revision inputs are missing or invalid.' };
     }
@@ -171,7 +171,7 @@ export class PersistentDistributionProposalService {
       !isValidOptionalLeadVersion(command.lead.leadVersion) ||
       (command.policies !== undefined &&
         (!Array.isArray(command.policies) ||
-          command.policies.some((p) => !p || !hasValidPolicyCandidateIds(p.candidates)))) ||
+          command.policies.some((p) => !hasValidPolicyRoutingAndCandidateIds(p)))) ||
       !(command.evaluatedAt instanceof Date) ||
       Number.isNaN(command.evaluatedAt.getTime()) ||
       ttlSeconds === null
@@ -424,6 +424,8 @@ export class PersistentDistributionProposalService {
       !isNonEmptyBoundedIdentifier(command.currentLead.leadId, 256) ||
       !isNonEmptyBoundedIdentifier(command.currentLead.workspaceId, 256) ||
       !isValidOptionalOwnerUserId(command.currentLead.existingOwnerUserId, 256) ||
+      !isValidOptionalRoutingIdentifier(command.currentLead.productId) ||
+      !isValidOptionalRoutingIdentifier(command.currentLead.branchId) ||
       !isValidOptionalLeadVersion(command.currentLead.leadVersion) ||
       !(command.checkedAt instanceof Date) ||
       Number.isNaN(command.checkedAt.getTime())

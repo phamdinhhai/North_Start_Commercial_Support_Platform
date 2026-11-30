@@ -15,18 +15,24 @@ import type {
 import {
   compareBucketKeys,
   hasValidPolicyCandidateIds,
+  hasValidPolicyCriteriaRoutingIds,
+  hasValidPolicyRoutingAndCandidateIds,
   isNonEmptyBoundedIdentifier,
   isValidOptionalExpirationSweepLimit,
   isValidOptionalLeadVersion,
   isValidOptionalOwnerUserId,
   isValidOptionalRoutingIdentifier,
+  isValidOptionalRoutingIdentifierList,
   isValidUuidIdentifier,
   normalizeIdentifier,
   normalizeLeadIdForComparison,
   normalizeLeadSnapshot,
   normalizeOptionalIdentifier,
   normalizeOptionalRoutingIdentifier,
+  normalizeOptionalRoutingIdentifierList,
+  normalizePolicyCandidateEntry,
   normalizePolicyCandidateIds,
+  normalizePolicyCriteriaRoutingIds,
   resolveExpirationSweepLimit,
   resolveProposalTtlSeconds,
   ROUTING_IDENTIFIER_MAX_LEN,
@@ -60,11 +66,14 @@ export {
   compareBucketKeys,
   DISTRIBUTION_COMMAND_IDENTITY_SCHEMA,
   hasValidPolicyCandidateIds,
+  hasValidPolicyCriteriaRoutingIds,
+  hasValidPolicyRoutingAndCandidateIds,
   isNonEmptyBoundedIdentifier,
   isValidOptionalExpirationSweepLimit,
   isValidOptionalLeadVersion,
   isValidOptionalOwnerUserId,
   isValidOptionalRoutingIdentifier,
+  isValidOptionalRoutingIdentifierList,
   isValidUuidIdentifier,
   loadLockedCandidateRuntime,
   normalizeIdentifier,
@@ -72,7 +81,10 @@ export {
   normalizeLeadSnapshot,
   normalizeOptionalIdentifier,
   normalizeOptionalRoutingIdentifier,
+  normalizeOptionalRoutingIdentifierList,
+  normalizePolicyCandidateEntry,
   normalizePolicyCandidateIds,
+  normalizePolicyCriteriaRoutingIds,
   releaseAutoExpiredProposal,
   resolveActiveWorkspaceMembership,
   resolveExpirationSweepLimit,
@@ -247,6 +259,8 @@ export async function runProposalStaleDetection(
     !command.currentLead ||
     !isNonEmptyBoundedIdentifier(command.currentLead.workspaceId) ||
     !isValidOptionalOwnerUserId(command.currentLead.existingOwnerUserId) ||
+    !isValidOptionalRoutingIdentifier(command.currentLead.productId) ||
+    !isValidOptionalRoutingIdentifier(command.currentLead.branchId) ||
     !(command.checkedAt instanceof Date) ||
     Number.isNaN(command.checkedAt.getTime())
   ) {
