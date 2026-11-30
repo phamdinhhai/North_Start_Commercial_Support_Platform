@@ -82,19 +82,30 @@ export function policyMatchesLead(
 ): boolean {
   if (!policy.active) return false;
   if (policy.workspaceId !== lead.workspaceId) return false;
+  if (!policy.criteria || typeof policy.criteria !== 'object' || Array.isArray(policy.criteria)) return false;
 
   const { productIds, branchIds, allowedDaysOfWeek, timeWindowUtc } = policy.criteria;
-  if (productIds && productIds.length > 0) {
-    if (!lead.productId || !productIds.includes(lead.productId)) return false;
+  if (productIds !== undefined) {
+    if (!Array.isArray(productIds)) return false;
+    if (productIds.length > 0 && (!lead.productId || !productIds.includes(lead.productId))) return false;
   }
-  if (branchIds && branchIds.length > 0) {
-    if (!lead.branchId || !branchIds.includes(lead.branchId)) return false;
+  if (branchIds !== undefined) {
+    if (!Array.isArray(branchIds)) return false;
+    if (branchIds.length > 0 && (!lead.branchId || !branchIds.includes(lead.branchId))) return false;
   }
-  if (allowedDaysOfWeek && allowedDaysOfWeek.length > 0) {
-    if (!allowedDaysOfWeek.includes(evaluatedAt.getUTCDay())) return false;
+  if (allowedDaysOfWeek !== undefined) {
+    if (!Array.isArray(allowedDaysOfWeek)) return false;
+    if (allowedDaysOfWeek.length > 0 && !allowedDaysOfWeek.includes(evaluatedAt.getUTCDay())) return false;
   }
-  if (timeWindowUtc && !matchesTimeWindowUtc(evaluatedAt, timeWindowUtc)) {
-    return false;
+  if (timeWindowUtc !== undefined) {
+    if (
+      !timeWindowUtc ||
+      typeof timeWindowUtc !== 'object' ||
+      Array.isArray(timeWindowUtc) ||
+      !matchesTimeWindowUtc(evaluatedAt, timeWindowUtc)
+    ) {
+      return false;
+    }
   }
   return true;
 }
@@ -184,13 +195,13 @@ export function evaluateCandidate(input: {
     }
   }
 
-  if (candidate.productIds && candidate.productIds.length > 0) {
-    if (!lead.productId || !candidate.productIds.includes(lead.productId)) {
+  if (candidate.productIds !== undefined) {
+    if (!Array.isArray(candidate.productIds) || (candidate.productIds.length > 0 && (!lead.productId || !candidate.productIds.includes(lead.productId)))) {
       reasons.push('PRODUCT_MISMATCH');
     }
   }
-  if (candidate.branchIds && candidate.branchIds.length > 0) {
-    if (!lead.branchId || !candidate.branchIds.includes(lead.branchId)) {
+  if (candidate.branchIds !== undefined) {
+    if (!Array.isArray(candidate.branchIds) || (candidate.branchIds.length > 0 && (!lead.branchId || !candidate.branchIds.includes(lead.branchId)))) {
       reasons.push('BRANCH_MISMATCH');
     }
   }

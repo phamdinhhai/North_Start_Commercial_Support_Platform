@@ -272,6 +272,37 @@ suite('R4.16.4 Distribution PG16 — policy criteria/candidate routing normaliza
     ).toMatchObject({ kind: 'refused', code: 'NO_MATCHING_POLICY' });
   });
 
+  it('fails closed on malformed legacy JSONB inner shapes during PG16 policy readback without TypeError', async () => {
+    const mgr = await h.grantMember(`mgr-malformed-jsonb-${randomUUID()}`, 'manager');
+    const policyId = `pol-malformed-jsonb-${randomUUID().slice(0, 8)}`;
+    await h.db.query(
+      `INSERT INTO distribution_policy_revision (
+         workspace_id, policy_id, revision, active, priority,
+         overlap_resolution, capacity_scope, fairness_strategy,
+         daily_capacity_limit, eligible_roles, criteria, candidates, created_by
+       ) VALUES ($1, $2, 1, true, 10, 'fail_closed_conflict', 'per_policy', 'round_robin',
+                 5, $3::text[], $4::jsonb, $5::jsonb, $6)`,
+      [
+        h.ws,
+        policyId,
+        ['sales'],
+        JSON.stringify({ productIds: null, branchIds: { bad: true }, allowedDaysOfWeek: 'monday', timeWindowUtc: [] }),
+        JSON.stringify([null, { userId: 'sales-legacy', productIds: 'not-array' }]),
+        mgr.userId,
+      ],
+    );
+    await h.db.query(
+      `INSERT INTO distribution_policy_active (workspace_id, policy_id, active_revision, active, updated_by)
+       VALUES ($1, $2, 1, true, $3)`,
+      [h.ws, policyId, mgr.userId],
+    );
+
+    const readBack = await h.store.getPolicyRevision(h.ws, policyId, 1);
+    expect(readBack).toMatchObject({ policyId, active: false, criteria: {}, candidates: [] });
+    expect(readBack?.active).toBe(false);
+    expect(readBack?.candidates).toEqual([]);
+  });
+
   it('validates currentLead.productId/branchId in detectAndMarkStaleProposal and runProposalStaleDetection before normalize on PG16', async () => {
     const mgr = await h.grantMember(`mgr-stale-pg-${randomUUID()}`, 'manager');
     const sales = await h.grantMember(`sales-stale-pg-${randomUUID()}`, 'sales');

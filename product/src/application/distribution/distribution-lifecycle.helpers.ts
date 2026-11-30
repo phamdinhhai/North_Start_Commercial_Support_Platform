@@ -18,11 +18,13 @@ import {
   hasValidPolicyCriteriaRoutingIds,
   hasValidPolicyRoutingAndCandidateIds,
   isNonEmptyBoundedIdentifier,
+  isValidOptionalAllowedDaysOfWeek,
   isValidOptionalExpirationSweepLimit,
   isValidOptionalLeadVersion,
   isValidOptionalOwnerUserId,
   isValidOptionalRoutingIdentifier,
   isValidOptionalRoutingIdentifierList,
+  isValidOptionalTimeWindowUtc,
   isValidUuidIdentifier,
   normalizeIdentifier,
   normalizeLeadIdForComparison,
@@ -30,6 +32,7 @@ import {
   normalizeOptionalIdentifier,
   normalizeOptionalRoutingIdentifier,
   normalizeOptionalRoutingIdentifierList,
+  normalizePersistedPolicyJsonb,
   normalizePolicyCandidateEntry,
   normalizePolicyCandidateIds,
   normalizePolicyCriteriaRoutingIds,
@@ -37,6 +40,7 @@ import {
   resolveProposalTtlSeconds,
   ROUTING_IDENTIFIER_MAX_LEN,
   sortDistinctBucketKeys,
+  type PersistedPolicyNormalizationResult,
 } from './distribution-identifiers';
 import {
   activeWorkspaceMembership,
@@ -69,11 +73,13 @@ export {
   hasValidPolicyCriteriaRoutingIds,
   hasValidPolicyRoutingAndCandidateIds,
   isNonEmptyBoundedIdentifier,
+  isValidOptionalAllowedDaysOfWeek,
   isValidOptionalExpirationSweepLimit,
   isValidOptionalLeadVersion,
   isValidOptionalOwnerUserId,
   isValidOptionalRoutingIdentifier,
   isValidOptionalRoutingIdentifierList,
+  isValidOptionalTimeWindowUtc,
   isValidUuidIdentifier,
   loadLockedCandidateRuntime,
   normalizeIdentifier,
@@ -82,6 +88,7 @@ export {
   normalizeOptionalIdentifier,
   normalizeOptionalRoutingIdentifier,
   normalizeOptionalRoutingIdentifierList,
+  normalizePersistedPolicyJsonb,
   normalizePolicyCandidateEntry,
   normalizePolicyCandidateIds,
   normalizePolicyCriteriaRoutingIds,
@@ -95,6 +102,7 @@ export {
   verifyDistributionRequester,
   type CanonicalProposalCommandIdentityInput,
   type ExpireProposalsCommand,
+  type PersistedPolicyNormalizationResult,
   type RequesterVerificationResult,
 };
 
@@ -261,6 +269,7 @@ export async function runProposalStaleDetection(
     !isValidOptionalOwnerUserId(command.currentLead.existingOwnerUserId) ||
     !isValidOptionalRoutingIdentifier(command.currentLead.productId) ||
     !isValidOptionalRoutingIdentifier(command.currentLead.branchId) ||
+    !isValidOptionalLeadVersion(command.currentLead.leadVersion) ||
     !(command.checkedAt instanceof Date) ||
     Number.isNaN(command.checkedAt.getTime())
   ) {

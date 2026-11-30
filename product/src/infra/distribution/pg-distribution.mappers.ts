@@ -21,9 +21,8 @@ import type { SqlExecutor } from '../postgres/postgres.service';
 
 import {
   normalizeIdentifier,
-  normalizePolicyCandidateEntry,
-  normalizePolicyCriteriaRoutingIds,
-} from '../../application/distribution/distribution-identifiers';
+  normalizePersistedPolicyJsonb,
+} from '../../domain/distribution/distribution-identifiers';
 
 const BASE_ROLES: ReadonlySet<string> = new Set(['admin', 'manager', 'sales', 'viewer']);
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -32,12 +31,6 @@ export { normalizeIdentifier };
 
 export function normalizeUuid(value: string): string {
   return value.trim().toLowerCase();
-}
-
-function normalizeCandidateEntries(
-  candidates: readonly DistributionCandidatePolicyEntry[],
-): readonly DistributionCandidatePolicyEntry[] {
-  return Object.freeze(candidates.map(normalizePolicyCandidateEntry));
 }
 
 export interface LeadAuthorityRow {
@@ -124,19 +117,21 @@ export function toIso(value: Date | string): string {
 }
 
 export function mapPolicyRow(row: PolicyRevisionRow): DistributionPolicy {
+  const normalized = normalizePersistedPolicyJsonb(row.criteria, row.candidates);
+  const eligibleRoles = Array.isArray(row.eligible_roles) ? Object.freeze([...row.eligible_roles]) : Object.freeze([]);
   return Object.freeze({
     policyId: row.policy_id,
     workspaceId: row.workspace_id,
     revision: row.revision,
-    active: row.active,
+    active: normalized.valid ? row.active : false,
     priority: row.priority,
     overlapResolution: row.overlap_resolution,
     capacityScope: row.capacity_scope,
     fairnessStrategy: row.fairness_strategy,
     dailyCapacityLimit: row.daily_capacity_limit,
-    eligibleRoles: Object.freeze([...row.eligible_roles]),
-    criteria: normalizePolicyCriteriaRoutingIds(row.criteria),
-    candidates: normalizeCandidateEntries(row.candidates),
+    eligibleRoles,
+    criteria: normalized.criteria,
+    candidates: normalized.candidates,
   });
 }
 
@@ -282,8 +277,10 @@ export async function recordPolicyRevisionWith(
 ): Promise<DistributionPolicy> {
   const { policy } = input;
   const actorUserId = normalizeIdentifier(input.actorUserId);
-  const normalizedCriteria = normalizePolicyCriteriaRoutingIds(policy.criteria);
-  const normalizedCandidates = normalizeCandidateEntries(policy.candidates);
+  const normalized = normalizePersistedPolicyJsonb(policy.criteria, policy.candidates);
+  if (!normalized.valid) {
+    throw new Error('distribution_policy_jsonb_invalid');
+  }
   const inserted = await exec.query<PolicyRevisionRow>(
     `INSERT INTO distribution_policy_revision (
        workspace_id, policy_id, revision, active, priority,
@@ -297,7 +294,7 @@ export async function recordPolicyRevisionWith(
       policy.workspaceId, policy.policyId, policy.revision, policy.active, policy.priority,
       policy.overlapResolution, policy.capacityScope, policy.fairnessStrategy,
       policy.dailyCapacityLimit, policy.eligibleRoles,
-      JSON.stringify(normalizedCriteria), JSON.stringify(normalizedCandidates), actorUserId,
+      JSON.stringify(normalized.criteria), JSON.stringify(normalized.candidates), actorUserId,
     ],
   );
 

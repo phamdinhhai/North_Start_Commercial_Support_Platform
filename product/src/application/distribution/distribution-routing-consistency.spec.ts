@@ -386,5 +386,39 @@ describe('Distribution routing consistency — policy criteria/candidates & stal
       kind: 'checked',
       result: { proposalId: created.proposal.proposalId, stale: false, reasons: [] },
     });
+
+    // Direct runProposalStaleDetection enforces leadVersion parity (positive integer when supplied).
+    for (const badVersion of [0, -1, 1.5, Number.NaN, Number.POSITIVE_INFINITY, '1' as unknown as number]) {
+      expect(
+        await runProposalStaleDetection(untouchedStore, memberships, {
+          workspaceId: WS,
+          actorUserId: 'mgr-1',
+          proposalId: created.proposal.proposalId,
+          currentLead: {
+            leadId: LEAD_A,
+            workspaceId: WS,
+            status: 'New',
+            existingOwnerUserId: null,
+            leadVersion: badVersion,
+          },
+          checkedAt,
+        }),
+      ).toMatchObject({ kind: 'refused', code: 'INVALID_INPUT' });
+    }
+    expect(withTransactionSpy).not.toHaveBeenCalled();
+
+    // Array-as-object criteria, malformed allowedDaysOfWeek/timeWindowUtc, and null/array candidate entries fail closed.
+    const malformedPolicies: DistributionPolicy[] = [
+      makePolicy({ policyId: 'pol-arr-crit', criteria: [] as unknown as DistributionPolicy['criteria'] }),
+      makePolicy({ policyId: 'pol-bad-dow', criteria: { allowedDaysOfWeek: ['1' as unknown as number] } }),
+      makePolicy({ policyId: 'pol-bad-tw', criteria: { timeWindowUtc: { startMinuteOfDay: 1000, endMinuteOfDay: 500 } } }),
+      makePolicy({ policyId: 'pol-null-cand', criteria: {}, candidates: [null as unknown as { userId: string }] }),
+      makePolicy({ policyId: 'pol-arr-cand', criteria: {}, candidates: [[] as unknown as { userId: string }] }),
+    ];
+    for (const badPolicy of malformedPolicies) {
+      expect(
+        await h.proposals.recordPolicyRevision({ workspaceId: WS, actorUserId: 'admin-1', policy: badPolicy }),
+      ).toMatchObject({ kind: 'refused', code: 'INVALID_INPUT' });
+    }
   });
 });
