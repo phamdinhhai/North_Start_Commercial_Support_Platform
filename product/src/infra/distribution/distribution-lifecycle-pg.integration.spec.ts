@@ -300,8 +300,23 @@ suite('R4.16.4 Distribution PG16 — expiration, stale detection, and DB immutab
       h.db.query('DELETE FROM distribution_policy_revision WHERE policy_id = $1', [policy.policyId]),
     ).rejects.toMatchObject({ code: '23001' });
     await expect(
+      h.db.query('DELETE FROM distribution_policy_active WHERE workspace_id = $1 AND policy_id = $2', [h.ws, policy.policyId]),
+    ).rejects.toMatchObject({ code: '23001' });
+    await expect(
       h.db.query('DELETE FROM distribution_proposal WHERE proposal_id = $1', [created.proposal.proposalId]),
     ).rejects.toMatchObject({ code: '23001' });
+    await expect(
+      h.db.query('TRUNCATE TABLE distribution_audit'),
+    ).rejects.toMatchObject({ code: '23001', message: expect.stringMatching(/distribution_audit is forbidden: table is append-only/) });
+    await expect(
+      h.db.query('TRUNCATE TABLE distribution_policy_revision CASCADE'),
+    ).rejects.toMatchObject({ code: '23001', message: expect.stringMatching(/distribution_policy_revision is forbidden: table is append-only/) });
+    await expect(
+      h.db.query('TRUNCATE TABLE distribution_policy_active'),
+    ).rejects.toMatchObject({ code: '23001', message: expect.stringMatching(/TRUNCATE on distribution_policy_active is forbidden/) });
+    await expect(
+      h.db.query('TRUNCATE TABLE distribution_proposal CASCADE'),
+    ).rejects.toMatchObject({ code: '23001', message: expect.stringMatching(/TRUNCATE on distribution_proposal is forbidden/) });
     await expect(
       h.db.query(`UPDATE distribution_proposal SET proposed_recipient_user_id = 'hijacked' WHERE proposal_id = $1`, [
         created.proposal.proposalId,

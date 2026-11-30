@@ -86,6 +86,16 @@ describe('Migrator — PH3 T3-08', () => {
     expect(consistency?.up.match(/\bNOT VALID;/g)).toHaveLength(5);
     expect(consistency?.up).not.toMatch(/\bDELETE\s+FROM\s+(?:commercial_event|handoff|pilot_work_item|outcome|feedback|audit_record)\b/i);
     expect(consistency?.down).not.toMatch(/\b(?:DELETE|INSERT)\s+(?:FROM|INTO)\s+(?:commercial_event|handoff|pilot_work_item|outcome|feedback|audit_record)\b/i);
+
+    const distribution = files.find((m) => m.version === '027_distribution_proposals');
+    expect(distribution?.up).toContain('CREATE FUNCTION distribution_policy_active_truncate_guard()');
+    expect(distribution?.up).toContain('FOR EACH STATEMENT EXECUTE FUNCTION distribution_policy_active_truncate_guard()');
+    expect(distribution?.up).not.toContain('FOR EACH STATEMENT EXECUTE FUNCTION distribution_policy_active_guard()');
+    expect(distribution?.down).toContain('DROP FUNCTION distribution_policy_active_truncate_guard();');
+    expect(distribution?.up).toContain('CREATE FUNCTION distribution_proposal_truncate_guard()');
+    expect(distribution?.up).toContain('FOR EACH STATEMENT EXECUTE FUNCTION distribution_proposal_truncate_guard()');
+    expect(distribution?.up).not.toContain('FOR EACH STATEMENT EXECUTE FUNCTION distribution_proposal_guard()');
+    expect(distribution?.down).toContain('DROP FUNCTION distribution_proposal_truncate_guard();');
   });
 
   it('applies pending migrations in order and becomes idempotent', async () => {

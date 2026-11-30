@@ -79,7 +79,7 @@ CREATE INDEX idx_distribution_policy_active_lookup
 
 CREATE FUNCTION distribution_policy_active_guard() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
-  IF TG_OP = 'DELETE' OR TG_OP = 'TRUNCATE' THEN
+  IF TG_OP = 'DELETE' THEN
     RAISE EXCEPTION '% on distribution_policy_active is forbidden (I-05); deactivate via a new revision', TG_OP
       USING ERRCODE = 'restrict_violation';
   END IF;
@@ -91,13 +91,20 @@ BEGIN
 END;
 $$;
 
+CREATE FUNCTION distribution_policy_active_truncate_guard() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  RAISE EXCEPTION 'TRUNCATE on distribution_policy_active is forbidden (I-05); deactivate via a new revision'
+    USING ERRCODE = 'restrict_violation';
+END;
+$$;
+
 CREATE TRIGGER guard_distribution_policy_active_row
   BEFORE UPDATE OR DELETE ON distribution_policy_active
   FOR EACH ROW EXECUTE FUNCTION distribution_policy_active_guard();
 
 CREATE TRIGGER guard_distribution_policy_active_truncate
   BEFORE TRUNCATE ON distribution_policy_active
-  FOR EACH STATEMENT EXECUTE FUNCTION distribution_policy_active_guard();
+  FOR EACH STATEMENT EXECUTE FUNCTION distribution_policy_active_truncate_guard();
 
 -- 3. Capacity reservation buckets (row-locked with SELECT ... FOR UPDATE during transactional proposal).
 CREATE TABLE distribution_capacity_bucket (
@@ -178,7 +185,7 @@ CREATE INDEX idx_distribution_proposal_lead_history
 -- all immutable identity/policy/digest/disclosure fields cannot be modified.
 CREATE FUNCTION distribution_proposal_guard() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
-  IF TG_OP = 'DELETE' OR TG_OP = 'TRUNCATE' THEN
+  IF TG_OP = 'DELETE' THEN
     RAISE EXCEPTION '% on distribution_proposal is forbidden (I-05)', TG_OP
       USING ERRCODE = 'restrict_violation';
   END IF;
@@ -209,13 +216,20 @@ BEGIN
 END;
 $$;
 
+CREATE FUNCTION distribution_proposal_truncate_guard() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  RAISE EXCEPTION 'TRUNCATE on distribution_proposal is forbidden (I-05)'
+    USING ERRCODE = 'restrict_violation';
+END;
+$$;
+
 CREATE TRIGGER guard_distribution_proposal_row
   BEFORE UPDATE OR DELETE ON distribution_proposal
   FOR EACH ROW EXECUTE FUNCTION distribution_proposal_guard();
 
 CREATE TRIGGER guard_distribution_proposal_truncate
   BEFORE TRUNCATE ON distribution_proposal
-  FOR EACH STATEMENT EXECUTE FUNCTION distribution_proposal_guard();
+  FOR EACH STATEMENT EXECUTE FUNCTION distribution_proposal_truncate_guard();
 
 -- 5. Append-only audit log for all distribution policy, proposal, refusal, expiry, and stale events (I-05).
 CREATE TABLE distribution_audit (

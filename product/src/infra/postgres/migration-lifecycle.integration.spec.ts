@@ -78,6 +78,26 @@ integration('migration lifecycle — upgrade, rollback, and reapply on a disposa
     expect(await phase('reapply-two', () => migrator.up())).toEqual(migrationVersions.slice(-2));
     expect(await migrator.applied()).toEqual(migrationVersions);
     expect((await db.query('SELECT id FROM workspace WHERE id = $1', [probeId])).rows).toEqual([{ id: probeId }]);
+
+    // Verify statement-level TRUNCATE triggers on 027 tables refuse with restrict_violation (23001),
+    // not a PL/pgSQL runtime error (42703/55000) from NEW/OLD references in statement trigger functions.
+    const truncateChecks = [
+      { sql: 'TRUNCATE TABLE distribution_policy_revision CASCADE', message: /distribution_policy_revision is forbidden: table is append-only/ },
+      { sql: 'TRUNCATE TABLE distribution_policy_active', message: /TRUNCATE on distribution_policy_active is forbidden/ },
+      { sql: 'TRUNCATE TABLE distribution_proposal CASCADE', message: /TRUNCATE on distribution_proposal is forbidden/ },
+      { sql: 'TRUNCATE TABLE distribution_audit', message: /distribution_audit is forbidden: table is append-only/ },
+    ];
+    for (const check of truncateChecks) {
+      await expect(db.query(check.sql)).rejects.toMatchObject({
+        code: '23001',
+        message: expect.stringMatching(check.message),
+      });
+    }
+
+    // Confirm down(2) + up() still succeeds cleanly after trigger verification.
+    expect(await phase('rollback-two-after-truncate', () => migrator.down(2))).toEqual(migrationVersions.slice(-2).reverse());
+    expect(await phase('reapply-two-after-truncate', () => migrator.up())).toEqual(migrationVersions.slice(-2));
+
     await db.query('DELETE FROM workspace WHERE id = $1', [probeId]);
   }, 60_000);
 

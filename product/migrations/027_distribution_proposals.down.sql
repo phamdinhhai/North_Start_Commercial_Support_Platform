@@ -14,6 +14,8 @@ DROP TABLE distribution_proposal;
 DROP TABLE distribution_capacity_bucket;
 DROP TABLE distribution_policy_active;
 DROP TABLE distribution_policy_revision;
+DROP FUNCTION distribution_proposal_truncate_guard();
 DROP FUNCTION distribution_proposal_guard();
+DROP FUNCTION distribution_policy_active_truncate_guard();
 DROP FUNCTION distribution_policy_active_guard();
 DROP FUNCTION distribution_append_only_guard();

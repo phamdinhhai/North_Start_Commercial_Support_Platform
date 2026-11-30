@@ -142,6 +142,7 @@ describe('restore-rehearsal migration 027 distribution safeguards', () => {
         idempotencyReplayPreserved: true,
         idempotencyConflictRefused: true,
         appendOnlyGuardsEnforced: true,
+        truncateTriggersEnforced: true,
         capacityPreserved: true,
       });
     } finally {

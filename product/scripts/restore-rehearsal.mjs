@@ -236,7 +236,7 @@ export async function verifyRestoredDistribution(restoredDb, { digester, workspa
     throw new Error('Restored distribution idempotency conflict was not refused');
   }
 
-  // 4. Verify restored I-05 append-only and immutability DB triggers remain enforced.
+  // 4. Verify restored I-05 append-only, non-deletion, and TRUNCATE DB triggers remain enforced.
   try {
     await restoredDb.query('DELETE FROM distribution_audit WHERE workspace_id = $1', [workspaceId]);
     throw new Error('Restored distribution_audit DELETE guard was not enforced');
@@ -246,6 +246,10 @@ export async function verifyRestoredDistribution(restoredDb, { digester, workspa
     throw new Error('Restored distribution_policy_revision UPDATE guard was not enforced');
   } catch (error) { if (error.code !== '23001') throw error; }
   try {
+    await restoredDb.query('DELETE FROM distribution_policy_active WHERE workspace_id = $1 AND policy_id = $2', [workspaceId, policy.policyId]);
+    throw new Error('Restored distribution_policy_active DELETE guard was not enforced');
+  } catch (error) { if (error.code !== '23001') throw error; }
+  try {
     await restoredDb.query('DELETE FROM distribution_proposal WHERE proposal_id = $1', [proposal.proposalId]);
     throw new Error('Restored distribution_proposal DELETE guard was not enforced');
   } catch (error) { if (error.code !== '23001') throw error; }
@@ -253,6 +257,19 @@ export async function verifyRestoredDistribution(restoredDb, { digester, workspa
     await restoredDb.query("UPDATE distribution_proposal SET proposed_recipient_user_id = 'tampered' WHERE proposal_id = $1", [proposal.proposalId]);
     throw new Error('Restored distribution_proposal immutability guard was not enforced');
   } catch (error) { if (error.code !== '23514') throw error; }
+  for (const sql of [
+    'TRUNCATE TABLE distribution_audit',
+    'TRUNCATE TABLE distribution_policy_revision CASCADE',
+    'TRUNCATE TABLE distribution_policy_active',
+    'TRUNCATE TABLE distribution_proposal CASCADE',
+  ]) {
+    try {
+      await restoredDb.query(sql);
+      throw new Error(`Restored distribution truncate trigger was not enforced for: ${sql}`);
+    } catch (error) {
+      if (error.code !== '23001') throw error;
+    }
+  }
 
   const auditRows = await store.listAuditForWorkspace(workspaceId, 50);
   const events = auditRows.map((a) => a.eventType);
@@ -265,6 +282,7 @@ export async function verifyRestoredDistribution(restoredDb, { digester, workspa
     idempotencyReplayPreserved: true,
     idempotencyConflictRefused: true,
     appendOnlyGuardsEnforced: true,
+    truncateTriggersEnforced: true,
     capacityPreserved: true,
   };
 }
