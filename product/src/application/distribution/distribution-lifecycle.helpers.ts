@@ -24,6 +24,15 @@ export type RequesterVerificationResult =
   | { readonly ok: true; readonly membership: WorkspaceMembership }
   | { readonly ok: false; readonly code: DistributionRefusalCode; readonly reason: string };
 
+export type AuthoritativeLeadResolutionResult =
+  | { readonly ok: true; readonly lead: DistributionLeadSnapshot }
+  | {
+      readonly ok: false;
+      readonly code: DistributionRefusalCode;
+      readonly reason: string;
+      readonly details?: Readonly<Record<string, unknown>>;
+    };
+
 export interface ExpireProposalsCommand {
   readonly workspaceId: string;
   readonly actorUserId: string;
@@ -37,6 +46,78 @@ export interface DetectStaleProposalCommand {
   readonly proposalId: string;
   readonly currentLead: DistributionLeadSnapshot;
   readonly checkedAt: Date;
+}
+
+/**
+ * Revalidates a Lead snapshot inside the authoritative transaction when the store provides
+ * `tx.findAuthoritativeLeadForShare` (`SELECT ... FROM lead WHERE id = $1 FOR SHARE` in PG).
+ *
+ * - Enforces workspace match (I-09) against the authoritative `lead` row.
+ * - Rejects stale snapshots (`LEAD_SNAPSHOT_STALE`) if the caller supplied `leadVersion` or
+ *   `status`/`existingOwnerUserId` facts that diverge from the locked authoritative row (for `propose`),
+ *   or projects the authoritative locked row's `status`/`ownerUserId`/`version` (for stale re-evaluation).
+ * - Never mutates `lead` ownership or CE-1 status (DIST-POL-04 / OPEN: CE-1).
+ */
+export async function resolveAuthoritativeLeadSnapshot(
+  tx: DistributionTransaction,
+  workspaceId: string,
+  supplied: DistributionLeadSnapshot,
+  mode: 'propose_fence' | 'stale_evaluate',
+): Promise<AuthoritativeLeadResolutionResult> {
+  if (!tx.findAuthoritativeLeadForShare) {
+    return { ok: true, lead: supplied };
+  }
+  const authoritative = await tx.findAuthoritativeLeadForShare(supplied.leadId);
+  if (!authoritative) {
+    if (supplied.leadVersion !== undefined) {
+      return {
+        ok: false,
+        code: 'LEAD_SNAPSHOT_STALE',
+        reason: 'Authoritative Lead row could not be found inside the transaction for the supplied revision.',
+        details: { expectedLeadVersion: supplied.leadVersion },
+      };
+    }
+    return { ok: true, lead: supplied };
+  }
+  if (authoritative.workspaceId !== workspaceId) {
+    return {
+      ok: false,
+      code: 'WORKSPACE_MISMATCH',
+      reason: 'Authoritative Lead workspace does not match command workspace (I-09).',
+    };
+  }
+  const resolved: DistributionLeadSnapshot = Object.freeze({
+    leadId: authoritative.leadId,
+    workspaceId: authoritative.workspaceId,
+    status: authoritative.status,
+    existingOwnerUserId: authoritative.ownerUserId,
+    leadVersion: authoritative.version,
+    ...(supplied.productId !== undefined ? { productId: supplied.productId } : {}),
+    ...(supplied.branchId !== undefined ? { branchId: supplied.branchId } : {}),
+  });
+  if (mode === 'propose_fence') {
+    const suppliedOwner = supplied.existingOwnerUserId ?? null;
+    const versionMismatch =
+      supplied.leadVersion !== undefined && supplied.leadVersion !== authoritative.version;
+    const ownerMismatch = suppliedOwner !== authoritative.ownerUserId;
+    const statusMismatch = supplied.status !== authoritative.status;
+    if (versionMismatch || ownerMismatch || statusMismatch) {
+      return {
+        ok: false,
+        code: 'LEAD_SNAPSHOT_STALE',
+        reason: 'Lead state changed concurrently before proposal persistence; reload authoritative Lead and retry.',
+        details: {
+          expectedLeadVersion: supplied.leadVersion ?? null,
+          actualLeadVersion: authoritative.version,
+          expectedStatus: supplied.status,
+          actualStatus: authoritative.status,
+          expectedOwnerPresent: suppliedOwner !== null,
+          actualOwnerPresent: authoritative.ownerUserId !== null,
+        },
+      };
+    }
+  }
+  return { ok: true, lead: resolved };
 }
 
 export function activeWorkspaceMembership(
@@ -268,6 +349,15 @@ export async function runProposalStaleDetection(
       command.workspaceId,
       active.proposedRecipientUserId,
     );
+    const resolvedLead = await resolveAuthoritativeLeadSnapshot(
+      tx,
+      command.workspaceId,
+      command.currentLead,
+      'stale_evaluate',
+    );
+    if (!resolvedLead.ok) {
+      return { kind: 'refused', code: resolvedLead.code, reason: resolvedLead.reason };
+    }
     const activePolicies = await tx.listActivePolicies(command.workspaceId);
     const currentPolicy = activePolicies.find(
       (p) => p.policyId === active.policyId && p.revision === active.policyRevision && p.active,
@@ -275,7 +365,7 @@ export async function runProposalStaleDetection(
     const reasons = evaluateProposalStaleReasons({
       recipientMembership,
       currentPolicy,
-      currentLead: command.currentLead,
+      currentLead: resolvedLead.lead,
     });
     if (reasons.length === 0) {
       return {

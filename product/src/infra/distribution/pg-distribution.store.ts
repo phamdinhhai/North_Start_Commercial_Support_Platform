@@ -6,6 +6,7 @@ import type {
   DistributionProposal,
 } from '../../domain/distribution/distribution.types';
 import type {
+  AuthoritativeLeadRow,
   DistributionAuditWrite,
   DistributionCapacityState,
   DistributionPersistenceStore,
@@ -18,6 +19,7 @@ import type { PostgresService, SqlExecutor } from '../postgres/postgres.service'
 import {
   appendAuditWith,
   findActiveWorkspaceMembershipWith,
+  findAuthoritativeLeadForShareWith,
   listActivePoliciesWith,
   mapAuditRow,
   mapPolicyRow,
@@ -90,6 +92,10 @@ class PgDistributionTransaction implements DistributionTransaction {
     userId: string,
   ): Promise<WorkspaceMembership | null> {
     return findActiveWorkspaceMembershipWith(this.tx, workspaceId, userId);
+  }
+
+  async findAuthoritativeLeadForShare(leadId: LeadId): Promise<AuthoritativeLeadRow | null> {
+    return findAuthoritativeLeadForShareWith(this.tx, leadId);
   }
 
   async listActivePolicies(workspaceId: string): Promise<readonly DistributionPolicy[]> {

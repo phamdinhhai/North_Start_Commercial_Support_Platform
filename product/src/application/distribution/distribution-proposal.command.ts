@@ -397,6 +397,7 @@ export class DistributionProposalCommandService {
         workspaceId: state.lead.workspaceId,
         status: state.lead.status,
         existingOwnerUserId: state.ownerUserId ?? null,
+        ...(state.version !== undefined ? { leadVersion: state.version } : {}),
         ...(productId !== undefined ? { productId } : {}),
         ...(branchId !== undefined ? { branchId } : {}),
       }),

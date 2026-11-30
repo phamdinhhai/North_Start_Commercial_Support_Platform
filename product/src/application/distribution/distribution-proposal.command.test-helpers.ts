@@ -9,6 +9,7 @@ import type {
   DistributionProposal,
 } from '../../domain/distribution/distribution.types';
 import type {
+  AuthoritativeLeadRow,
   DistributionAuditWrite,
   DistributionCapacityState,
   DistributionPersistenceStore,
@@ -67,6 +68,7 @@ export class TransactionalMemoryDistributionStore implements DistributionPersist
   private txChain: Promise<unknown> = Promise.resolve();
   failNextTryReserve = false;
   failNextAppendAuditEvent: DistributionAuditWrite['eventType'] | null = null;
+  authoritativeLeadLookup?: (leadId: LeadId) => AuthoritativeLeadRow | null;
 
   private cloneState(): SnapshotState {
     return {
@@ -103,6 +105,12 @@ export class TransactionalMemoryDistributionStore implements DistributionPersist
           }
           return null;
         },
+        ...(this.authoritativeLeadLookup
+          ? {
+              findAuthoritativeLeadForShare: async (leadId: LeadId) =>
+                this.authoritativeLeadLookup ? this.authoritativeLeadLookup(leadId) : null,
+            }
+          : {}),
         listActivePolicies: async (ws) => this.listActivePolicies(ws),
         getCapacityForUpdate: async (ws, bucketKey, dayKey) => {
           const k = `${ws}\0${bucketKey}`;
@@ -304,7 +312,7 @@ export class TransactionalMemoryDistributionStore implements DistributionPersist
 
 export function makeLeadState(
   leadId: LeadId,
-  overrides: { workspaceId?: string; status?: LeadStatus; ownerUserId?: string } = {},
+  overrides: { workspaceId?: string; status?: LeadStatus; ownerUserId?: string; version?: number } = {},
 ): PilotLoopState {
   return {
     lead: {
@@ -315,6 +323,7 @@ export function makeLeadState(
       createdAt: '2026-11-28T00:00:00.000Z',
     },
     ownerUserId: overrides.ownerUserId,
+    version: overrides.version ?? 1,
     workItems: [],
     outcomes: [],
   } as unknown as PilotLoopState;
@@ -356,6 +365,17 @@ export function makeHarness(opts: { enabled?: boolean; ttlSeconds?: number; kid?
     [LEAD_B, makeLeadState(LEAD_B)],
     [LEAD_C, makeLeadState(LEAD_C)],
   ]);
+  store.authoritativeLeadLookup = (leadId: LeadId) => {
+    const s = leads.get(leadId);
+    if (!s) return null;
+    return {
+      leadId: s.lead.id,
+      workspaceId: s.lead.workspaceId,
+      status: s.lead.status,
+      ownerUserId: s.ownerUserId ?? null,
+      version: s.version ?? 1,
+    };
+  };
   const pilotStore = {
     load: vi.fn(async (id: string) => leads.get(id as LeadId)),
   };

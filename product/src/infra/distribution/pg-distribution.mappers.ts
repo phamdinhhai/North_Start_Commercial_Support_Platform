@@ -1,7 +1,7 @@
 import type { AuthRole, WorkspaceMembership } from '../../ports/auth';
 import { decodeDigest, digestAsContent, encodeDigest } from '../../domain/content-digest/versioned-content-digest';
 import type { ContentDigest } from '../../domain/content-digest/content-digester';
-import type { LeadId } from '../../domain/lead/lead';
+import type { LeadId, LeadStatus } from '../../domain/lead/lead';
 import type {
   CapacityScope,
   DistributionAuditEntry,
@@ -16,11 +16,28 @@ import type {
   FairnessStrategy,
   OverlapResolution,
 } from '../../domain/distribution/distribution.types';
-import type { DistributionAuditWrite } from '../../ports/distribution';
+import type { AuthoritativeLeadRow, DistributionAuditWrite } from '../../ports/distribution';
 import type { SqlExecutor } from '../postgres/postgres.service';
 
 const BASE_ROLES: ReadonlySet<string> = new Set(['admin', 'manager', 'sales', 'viewer']);
+const LEAD_STATUSES: ReadonlySet<string> = new Set([
+  'New',
+  'Accepted',
+  'Contacting',
+  'Follow-up',
+  'Won',
+  'Lost',
+  'Unknown',
+]);
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export interface LeadAuthorityRow {
+  id: string;
+  workspace_id: string;
+  status: string;
+  owner_user_id: string | null;
+  version: number;
+}
 
 export interface ActiveMembershipRow {
   id: string;
@@ -220,6 +237,31 @@ export async function findActiveWorkspaceMembershipWith(
     status: 'active',
     createdAt: row.created_at instanceof Date ? row.created_at : new Date(row.created_at),
     revokedAt: null,
+  });
+}
+
+export async function findAuthoritativeLeadForShareWith(
+  exec: SqlExecutor,
+  leadId: LeadId,
+): Promise<AuthoritativeLeadRow | null> {
+  if (!UUID_PATTERN.test(leadId)) return null;
+  const res = await exec.query<LeadAuthorityRow>(
+    `SELECT id, workspace_id, status, owner_user_id, version
+       FROM lead
+      WHERE id = $1::uuid
+      FOR SHARE`,
+    [leadId],
+  );
+  const row = res.rows[0];
+  if (!row || !LEAD_STATUSES.has(row.status)) {
+    return null;
+  }
+  return Object.freeze({
+    leadId: row.id as LeadId,
+    workspaceId: row.workspace_id,
+    status: row.status as LeadStatus,
+    ownerUserId: row.owner_user_id ?? null,
+    version: Number(row.version),
   });
 }
 

@@ -296,4 +296,93 @@ describe('DistributionProposalCommandService', () => {
       expect(h.store.getCapacityCount(WS, retry.proposal.bucketKey)).toBe(1);
     }
   });
+
+  it('rejects stale caller snapshots when authoritative Lead owner, status, or revision diverged before transaction commit', async () => {
+    const h = makeHarness();
+    await h.commandService.recordPolicyRevision({ auth: adminAuth, policy: makePolicy() });
+
+    // Authoritative Lead in store is owned (v2), while caller supplies stale unassigned v1 snapshot.
+    h.leads.set(LEAD_A, makeLeadState(LEAD_A, { ownerUserId: 'sales-a', version: 2 }));
+    const staleOwnerRes = await h.commandService.generateFromSnapshot({
+      auth: mgrAuth,
+      idempotencyKey: 'idem-stale-owner',
+      lead: {
+        leadId: LEAD_A,
+        workspaceId: WS,
+        status: 'New',
+        existingOwnerUserId: null,
+        leadVersion: 1,
+        productId: 'prod-ielts',
+        branchId: 'hcm-q1',
+      },
+    });
+    expect(staleOwnerRes).toMatchObject({ kind: 'refused', code: 'LEAD_SNAPSHOT_STALE' });
+    expect(await h.store.listProposals(WS)).toHaveLength(0);
+
+    // Authoritative Lead transitioned status to Accepted (v2), while caller supplies stale New snapshot without leadVersion.
+    h.leads.set(LEAD_B, makeLeadState(LEAD_B, { status: 'Accepted', version: 2 }));
+    const staleStatusRes = await h.commandService.generateFromSnapshot({
+      auth: mgrAuth,
+      idempotencyKey: 'idem-stale-status',
+      lead: {
+        leadId: LEAD_B,
+        workspaceId: WS,
+        status: 'New',
+        existingOwnerUserId: null,
+        productId: 'prod-ielts',
+        branchId: 'hcm-q1',
+      },
+    });
+    expect(staleStatusRes).toMatchObject({ kind: 'refused', code: 'LEAD_SNAPSHOT_STALE' });
+    expect(await h.store.listProposals(WS)).toHaveLength(0);
+
+    // Authoritative Lead version bumped (e.g. concurrent revision 3) while status/owner stayed New/null -> revision fence rejects stale v1.
+    h.leads.set(LEAD_C, makeLeadState(LEAD_C, { status: 'New', version: 3 }));
+    const staleVersionRes = await h.commandService.generateFromSnapshot({
+      auth: mgrAuth,
+      idempotencyKey: 'idem-stale-rev',
+      lead: {
+        leadId: LEAD_C,
+        workspaceId: WS,
+        status: 'New',
+        existingOwnerUserId: null,
+        leadVersion: 1,
+        productId: 'prod-ielts',
+        branchId: 'hcm-q1',
+      },
+    });
+    expect(staleVersionRes).toMatchObject({ kind: 'refused', code: 'LEAD_SNAPSHOT_STALE' });
+
+    // Stale re-evaluation uses transaction-local authoritative Lead even when caller passes stale New/unowned snapshot.
+    h.leads.set(LEAD_C, makeLeadState(LEAD_C, { status: 'New', version: 3 }));
+    const created = await h.commandService.generateForLead({
+      auth: mgrAuth,
+      idempotencyKey: 'idem-lead-c-ok',
+      leadId: LEAD_C,
+      productId: 'prod-ielts',
+      branchId: 'hcm-q1',
+    });
+    if (created.kind !== 'proposed') throw new Error('expected proposed');
+
+    // Mutate authoritative Lead in store to owned + Accepted, while detectAndMarkStaleProposal receives a stale New/unowned snapshot.
+    h.leads.set(LEAD_C, makeLeadState(LEAD_C, { status: 'Accepted', ownerUserId: 'sales-b', version: 4 }));
+    const checked = await h.proposals.detectAndMarkStaleProposal({
+      workspaceId: WS,
+      actorUserId: 'mgr-1',
+      proposalId: created.proposal.proposalId,
+      currentLead: {
+        leadId: LEAD_C,
+        workspaceId: WS,
+        status: 'New',
+        existingOwnerUserId: null,
+        leadVersion: 3,
+      },
+      checkedAt: new Date(EVAL_AT.getTime() + 60_000),
+    });
+    expect(checked.kind).toBe('checked');
+    if (checked.kind !== 'checked') throw new Error('expected checked');
+    expect(checked.result.stale).toBe(true);
+    expect(checked.result.reasons).toEqual(expect.arrayContaining(['LEAD_OWNER_PRESENT', 'LEAD_STATE_INELIGIBLE']));
+    expect(checked.result.proposal.status).toBe('stale');
+  });
 });

@@ -3,7 +3,7 @@ import type { LeadId } from '../../domain/lead/lead';
 import type { DistributionPolicy, DistributionProposal } from '../../domain/distribution/distribution.types';
 import type { DistributionPersistenceStore, DistributionTransaction } from '../../ports/distribution';
 import type { MembershipReader, WorkspaceMembership } from '../../ports/auth';
-import { runProposalStaleDetection } from './distribution-lifecycle.helpers';
+import { resolveAuthoritativeLeadSnapshot, runProposalStaleDetection } from './distribution-lifecycle.helpers';
 
 const WS_ID = 'ws-stale-unit';
 const LEAD_ID = '33333333-3333-4333-8333-333333333333' as LeadId;
@@ -238,5 +238,83 @@ describe('runProposalStaleDetection — expiry precedence', () => {
     expect(transitionProposalStatus).toHaveBeenCalledWith(expect.objectContaining({ nextStatus: 'stale' }));
     expect(releaseCapacity).toHaveBeenCalledWith(expect.objectContaining({ reason: 'RECIPIENT_MEMBERSHIP_REVOKED' }));
     expect(appendAudit).toHaveBeenCalledWith(expect.objectContaining({ eventType: 'PROPOSAL_MARKED_STALE' }));
+  });
+});
+
+describe('resolveAuthoritativeLeadSnapshot — transaction-local Lead fence', () => {
+  it('rejects cross-workspace authoritative Lead row fail-closed (I-09)', async () => {
+    const tx = {
+      findAuthoritativeLeadForShare: vi.fn(async () => ({
+        leadId: LEAD_ID,
+        workspaceId: 'ws-foreign',
+        status: 'New' as const,
+        ownerUserId: null,
+        version: 1,
+      })),
+    } as unknown as DistributionTransaction;
+
+    const res = await resolveAuthoritativeLeadSnapshot(
+      tx,
+      WS_ID,
+      { leadId: LEAD_ID, workspaceId: WS_ID, status: 'New', leadVersion: 1 },
+      'propose_fence',
+    );
+    expect(res).toMatchObject({ ok: false, code: 'WORKSPACE_MISMATCH' });
+  });
+
+  it('rejects missing authoritative row when leadVersion was supplied, and preserves synthetic snapshot when no lead row exists and leadVersion is omitted', async () => {
+    const tx = {
+      findAuthoritativeLeadForShare: vi.fn(async () => null),
+    } as unknown as DistributionTransaction;
+
+    const withVersion = await resolveAuthoritativeLeadSnapshot(
+      tx,
+      WS_ID,
+      { leadId: LEAD_ID, workspaceId: WS_ID, status: 'New', leadVersion: 1 },
+      'propose_fence',
+    );
+    expect(withVersion).toMatchObject({ ok: false, code: 'LEAD_SNAPSHOT_STALE' });
+
+    const withoutVersion = await resolveAuthoritativeLeadSnapshot(
+      tx,
+      WS_ID,
+      { leadId: LEAD_ID, workspaceId: WS_ID, status: 'New', productId: 'prod-1', branchId: 'br-1' },
+      'propose_fence',
+    );
+    expect(withoutVersion).toEqual({
+      ok: true,
+      lead: { leadId: LEAD_ID, workspaceId: WS_ID, status: 'New', productId: 'prod-1', branchId: 'br-1' },
+    });
+  });
+
+  it('rejects stale revision/owner/status in propose_fence mode while preserving productId/branchId when aligned', async () => {
+    const tx = {
+      findAuthoritativeLeadForShare: vi.fn(async () => ({
+        leadId: LEAD_ID,
+        workspaceId: WS_ID,
+        status: 'New' as const,
+        ownerUserId: null,
+        version: 2,
+      })),
+    } as unknown as DistributionTransaction;
+
+    const okRes = await resolveAuthoritativeLeadSnapshot(
+      tx,
+      WS_ID,
+      { leadId: LEAD_ID, workspaceId: WS_ID, status: 'New', existingOwnerUserId: null, leadVersion: 2, productId: 'p1', branchId: 'b1' },
+      'propose_fence',
+    );
+    expect(okRes).toEqual({
+      ok: true,
+      lead: { leadId: LEAD_ID, workspaceId: WS_ID, status: 'New', existingOwnerUserId: null, leadVersion: 2, productId: 'p1', branchId: 'b1' },
+    });
+
+    const staleRev = await resolveAuthoritativeLeadSnapshot(
+      tx,
+      WS_ID,
+      { leadId: LEAD_ID, workspaceId: WS_ID, status: 'New', existingOwnerUserId: null, leadVersion: 1, productId: 'p1', branchId: 'b1' },
+      'propose_fence',
+    );
+    expect(staleRev).toMatchObject({ ok: false, code: 'LEAD_SNAPSHOT_STALE' });
   });
 });

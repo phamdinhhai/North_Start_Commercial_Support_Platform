@@ -31,6 +31,7 @@ import type {
 } from '../../ports/distribution';
 import {
   loadLockedCandidateRuntime,
+  resolveAuthoritativeLeadSnapshot,
   runProposalExpirationSweep,
   runProposalStaleDetection,
   verifyDistributionRequester,
@@ -184,6 +185,8 @@ export class PersistentDistributionProposalService {
       !command.lead ||
       !isNonEmptyBounded(command.lead.leadId, 256) ||
       !isNonEmptyBounded(command.lead.workspaceId, 256) ||
+      (command.lead.leadVersion !== undefined &&
+        (!Number.isInteger(command.lead.leadVersion) || command.lead.leadVersion < 1)) ||
       !(command.evaluatedAt instanceof Date) ||
       Number.isNaN(command.evaluatedAt.getTime()) ||
       ttlSeconds === null
@@ -215,20 +218,33 @@ export class PersistentDistributionProposalService {
       const replayOutcome = await this.checkIdempotencyReplay(tx, command, canonicalPayload);
       if (replayOutcome) return replayOutcome;
 
-      if (command.lead.existingOwnerUserId) {
+      // Transaction-local authoritative Lead check (`SELECT ... FROM lead FOR SHARE` in PG):
+      // closes Lead owner/status/revision TOCTOU races without mutating Lead state or ownership.
+      const resolvedLead = await resolveAuthoritativeLeadSnapshot(
+        tx,
+        command.workspaceId,
+        command.lead,
+        'propose_fence',
+      );
+      if (!resolvedLead.ok) {
+        return this.auditRefusal(tx, command, resolvedLead.code, resolvedLead.reason, resolvedLead.details);
+      }
+      const effectiveLead = resolvedLead.lead;
+
+      if (effectiveLead.existingOwnerUserId) {
         return this.auditRefusal(tx, command, 'EXISTING_OWNER_PRESENT',
           'Lead already has an owner; proposal-only distribution does not overwrite ownership.');
       }
       // OPEN: CE-1 — see ADR-001: check read-only state eligibility without mutating Lead state.
-      if (!isLeadStatusEligibleForProposal(command.lead.status)) {
+      if (!isLeadStatusEligibleForProposal(effectiveLead.status)) {
         return this.auditRefusal(tx, command, 'LEAD_STATE_INELIGIBLE',
-          `Lead status '${command.lead.status}' is not eligible for initial distribution proposal.`);
+          `Lead status '${effectiveLead.status}' is not eligible for initial distribution proposal.`);
       }
 
       const activeBlock = await this.resolveExistingActiveLeadProposal(tx, command);
       if (activeBlock) return activeBlock;
 
-      const policyResolution = resolveDistributionPolicy(policies, command.lead, command.evaluatedAt);
+      const policyResolution = resolveDistributionPolicy(policies, effectiveLead, command.evaluatedAt);
       if (policyResolution.kind === 'none') {
         return this.auditRefusal(tx, command, 'NO_MATCHING_POLICY', 'No active distribution policy matched the lead criteria.');
       }
@@ -240,7 +256,7 @@ export class PersistentDistributionProposalService {
 
       const policy = policyResolution.policy;
       const runtimeByUserId = await loadLockedCandidateRuntime(tx, this.deps.membershipReader, policy, dayKey);
-      const selection = selectDistributionCandidate({ policy, lead: command.lead, runtimeByUserId, dayKey });
+      const selection = selectDistributionCandidate({ policy, lead: effectiveLead, runtimeByUserId, dayKey });
       if (selection.kind === 'none_eligible') {
         await tx.appendAudit({
           workspaceId: command.workspaceId,

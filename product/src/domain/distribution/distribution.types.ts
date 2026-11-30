@@ -133,6 +133,8 @@ export interface DistributionLeadSnapshot {
   readonly workspaceId: string;
   readonly status: LeadStatus;
   readonly existingOwnerUserId?: string | null;
+  /** Optional authoritative `lead.version` observed when the snapshot was captured. */
+  readonly leadVersion?: number;
   readonly productId?: string;
   readonly branchId?: string;
 }
@@ -217,6 +219,7 @@ export type DistributionRefusalCode =
   | 'ACTOR_MEMBERSHIP_REVOKED'
   | 'EXISTING_OWNER_PRESENT'
   | 'LEAD_STATE_INELIGIBLE'
+  | 'LEAD_SNAPSHOT_STALE'
   | 'ACTIVE_PROPOSAL_EXISTS'
   | 'NO_MATCHING_POLICY'
   | 'POLICY_CONFLICT'

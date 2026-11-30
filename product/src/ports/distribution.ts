@@ -1,5 +1,5 @@
 import type { WorkspaceMembership } from './auth';
-import type { LeadId } from '../domain/lead/lead';
+import type { LeadId, LeadStatus } from '../domain/lead/lead';
 import type {
   DistributionAuditEntry,
   DistributionAuditEventType,
@@ -20,6 +20,14 @@ import type {
  * - ADR-009: `requestDigest` is persisted as a workspace-scoped keyed HMAC-SHA256 digest.
  * - I-05: policy revisions and audit entries are append-only; proposals are never deleted.
  */
+
+export interface AuthoritativeLeadRow {
+  readonly leadId: LeadId;
+  readonly workspaceId: string;
+  readonly status: LeadStatus;
+  readonly ownerUserId: string | null;
+  readonly version: number;
+}
 
 export interface DistributionAuditWrite {
   readonly workspaceId: string;
@@ -106,6 +114,15 @@ export interface DistributionTransaction {
     workspaceId: string,
     userId: string,
   ): Promise<WorkspaceMembership | null>;
+
+  /**
+   * Transaction-local authoritative Lead lookup (read-only; never mutates `lead` ownership or CE-1 status).
+   * Implementations backed by PostgreSQL execute `SELECT ... FROM lead WHERE id = $1::uuid FOR SHARE`
+   * on the transaction's own connection so concurrent Lead owner/status writes serialize cleanly with
+   * proposal persistence and stale re-evaluation (closing Lead snapshot TOCTOU).
+   * Returns `null` when no authoritative `lead` row exists for `leadId`.
+   */
+  findAuthoritativeLeadForShare?(leadId: LeadId): Promise<AuthoritativeLeadRow | null>;
 
   /** Lists active policies for the workspace inside the transaction. */
   listActivePolicies(workspaceId: string): Promise<readonly DistributionPolicy[]>;
