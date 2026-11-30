@@ -130,6 +130,24 @@ suite('SourceContinuity -> Attention Reconciliation PG16 Integration', () => {
   });
 
   it('R-02: active obligation link -> unlink -> reject appends AssociationScopeReconciled, flags RECONCILIATION_REQUIRED, preserves immutable scope/watermark/evidence', async () => {
+    await h.attentionStore.configurePolicy(h.adminCtx, {
+      expectedRevision: 0,
+      idempotencyKey: 'reconciliation-policy-r1',
+      enabled: true,
+      clockMode: 'elapsed',
+      revisionStrategy: 'recompute_in_place',
+      dstAmbiguityPolicy: 'reject_unknown',
+      archivePolicy: 'lifecycle_only',
+      nextResponseMode: 'none',
+      firstResponseTargetSeconds: 1800,
+      nextResponseTargetSeconds: null,
+      breachWarningRatioPercent: 80,
+      ianaTimezone: 'UTC',
+      weeklySchedule: {},
+      holidayOverrides: [],
+      reason: 'synthetic reconciliation policy',
+    }, JSON.stringify({ policy: 'reconciliation-r1' }), h.digester);
+
     const target = await sourceStore.intake(
       h.adminCtx,
       connId,
@@ -149,10 +167,12 @@ suite('SourceContinuity -> Attention Reconciliation PG16 Integration', () => {
       origin_lead_id: string | null;
       lead_scope_key: string;
       last_human_close_at: string | null;
+      deadline_status: string;
+      due_at: string | null;
       revision: number;
     }>(
       `SELECT id::text, effective_lead_id::text, origin_lead_id::text, lead_scope_key,
-              last_human_close_at, revision
+              last_human_close_at, deadline_status, due_at, revision
          FROM attention_obligation
         WHERE workspace_id = $1 AND conversation_id = 'conv-r02'
         ORDER BY id`,
@@ -161,6 +181,10 @@ suite('SourceContinuity -> Attention Reconciliation PG16 Integration', () => {
     expect(beforeObs.rows).toHaveLength(2);
     const originObBefore = beforeObs.rows.find((r) => r.effective_lead_id === origin.leadId)!;
     const targetObBefore = beforeObs.rows.find((r) => r.effective_lead_id === target.leadId)!;
+    expect(originObBefore.deadline_status).toBe('COMPUTED');
+    expect(originObBefore.due_at).not.toBeNull();
+    expect(targetObBefore.deadline_status).toBe('COMPUTED');
+    expect(targetObBefore.due_at).not.toBeNull();
 
     // 1. link origin receipt -> target lead
     const linkCmd = makeLinkInput(origin, { action: 'link', expectedVersion: 0 });
