@@ -78,9 +78,20 @@ export class ConfiguredHybridFixtureReader implements HybridFixtureReader {
    return {native:{accountId:row.accountId,campaignId:row.campaignId!},...fixtureFacts(row.campaignName)};
   }
   if(scope.providerSurface!=='hubspot-crm')throw new Error('PROVIDER_SURFACE_INVALID');
-  const records=await new HubSpotReadConnector(c.baseUrl,c.accessToken).contacts(100);
-  const row=records.find(v=>v.id===target.contactId);
-  if(!row)throw new Error('HUBSPOT_SCOPE_MISMATCH');
-  return {native:{accountId:scope.accountId,contactId:row.id},...fixtureFacts(row.properties.firstname)};
+  const connector=new HubSpotReadConnector(c.baseUrl,c.accessToken);
+  // The target may be on a later provider page. Follow only opaque cursors returned by
+  // the official SDK, with a hard bound and loop detection; completeness remains UNKNOWN.
+  let after:string|undefined;
+  const cursors=new Set<string>();
+  for(let pageNumber=0;pageNumber<25;pageNumber++) {
+   const page=await connector.readPage('contacts',100,after);
+   const row=page.records.find(v=>v.id===target.contactId);
+   if(row)return {native:{accountId:scope.accountId,contactId:row.id},...fixtureFacts(row.properties.firstname)};
+   if(page.nextCursor===null)break;
+   if(cursors.has(page.nextCursor))throw new Error('HUBSPOT_PAGINATION_INVALID');
+   cursors.add(page.nextCursor);
+   after=page.nextCursor;
+  }
+  throw new Error('HUBSPOT_SCOPE_MISMATCH');
  }
 }

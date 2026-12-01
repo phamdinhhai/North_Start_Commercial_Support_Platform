@@ -36,6 +36,27 @@ test('attention read panel uses read-only same-origin API and stays free of CE-1
   assert.match(inbox, /AttentionReadPanel/);
 });
 
+test('lead detail invokes existing pilot read and governed command paths', () => {
+  const detail = readFileSync(resolve(root, 'src/modules/crm/LeadDetail.tsx'), 'utf8');
+  assert.match(detail, /\/v1\/pilot\/leads\/.*encodeURIComponent\(id\)/);
+  assert.match(detail, /\/contact-attempts/);
+  assert.match(detail, /\/next-actions/);
+  assert.match(detail, /\/commands\/handoff/);
+  const provider = readFileSync(resolve(root, 'src/providers/north-start.tsx'), 'utf8');
+  assert.match(provider, /expectedVersion:version/);
+  assert.match(detail, /Không có tin nhắn nào được gửi/);
+});
+
+test('source evidence and manager review stay on existing authorized APIs', () => {
+  const source = readFileSync(resolve(root, 'src/modules/crm/SourceAssociationPanel.tsx'), 'utf8');
+  const reports = readFileSync(resolve(root, 'src/modules/settings/ReportsPage.tsx'), 'utf8');
+  assert.match(source, /source-integrations\/leads\/\$\{leadId\}\/evidence/);
+  assert.match(source, /data-testid="source-evidence-list"/);
+  assert.match(source, /append-only/);
+  assert.match(reports, /\/v1\/pilot\/manager-exceptions/);
+  assert.match(reports, /Mở hồ sơ/);
+});
+
 test('reports page keeps classification, cursor pagination, and read-only safeguards', () => {
   const reports = readFileSync(resolve(root, 'src/modules/settings/ReportsPage.tsx'), 'utf8');
   const provider = readFileSync(resolve(root, 'src/providers/north-start.tsx'), 'utf8');
