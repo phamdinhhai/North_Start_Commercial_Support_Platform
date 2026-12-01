@@ -14,6 +14,15 @@ interface ManagerException {
 }
 
 type Classification = 'real' | 'synthetic' | 'unknown' | 'all';
+type ExceptionCategory = 'all' | 'responsibility' | 'work' | 'evidence' | 'unknown';
+
+const exceptionCategories: Readonly<Record<ExceptionCategory, readonly string[] | null>> = {
+  all: null,
+  responsibility: ['owner_unassigned', 'awaiting_acceptance', 'recipient_inactive', 'recipient_unknown'],
+  work: ['overdue_open_work', 'claimed_outcome_with_open_work'],
+  evidence: ['source_evidence_missing', 'context_unknown', 'source_unknown'],
+  unknown: ['unknown'],
+};
 
 interface ManagerExceptionPage {
   items: readonly ManagerException[];
@@ -52,6 +61,7 @@ export function ReportsPage({intelligence = false}: {intelligence?: boolean}) {
   const {session} = useSession();
   const allowed = NorthStartPermissionProvider.canManage(session);
   const [classification, setClassification] = useState<Classification>('synthetic');
+  const [category, setCategory] = useState<ExceptionCategory>('all');
   const [cursors, setCursors] = useState<(string | undefined)[]>([undefined]);
   const pageNumber = cursors.length;
   const cursor = cursors.at(-1);
@@ -59,7 +69,7 @@ export function ReportsPage({intelligence = false}: {intelligence?: boolean}) {
 
   useEffect(() => {
     setCursors([undefined]);
-  }, [classification, sessionKey]);
+  }, [classification, category, sessionKey]);
   const title = intelligence ? 'Commercial Intelligence' : 'Báo cáo vận hành';
   const description = intelligence
     ? 'Xem bằng chứng và ngữ cảnh cần đối chiếu trong hồ sơ. Doanh thu chưa được xác minh.'
@@ -74,9 +84,14 @@ export function ReportsPage({intelligence = false}: {intelligence?: boolean}) {
           cursor={cursor}
           pageNumber={pageNumber}
           classification={classification}
+          category={category}
           onClassificationChange={value => {
             setCursors([undefined]);
             setClassification(value);
+          }}
+          onCategoryChange={value => {
+            setCursors([undefined]);
+            setCategory(value);
           }}
           onPrevious={() => setCursors(previous => previous.length > 1 ? previous.slice(0, -1) : previous)}
           onNext={next => setCursors(previous => previous.includes(next) ? previous : [...previous, next])}
@@ -88,14 +103,18 @@ function ExceptionPage({
   cursor,
   pageNumber,
   classification,
+  category,
   onClassificationChange,
+  onCategoryChange,
   onPrevious,
   onNext,
 }: {
   cursor?: string;
   pageNumber: number;
   classification: Classification;
+  category: ExceptionCategory;
   onClassificationChange: (value: Classification) => void;
+  onCategoryChange: (value: ExceptionCategory) => void;
   onPrevious: () => void;
   onNext: (cursor: string) => void;
 }) {
@@ -111,15 +130,27 @@ function ExceptionPage({
   return <Card>
     <CardHeader>
       <CardTitle className="flex items-center gap-2 text-base"><BarChart3 className="size-4"/>Ngoại lệ cần xem xét</CardTitle>
-      <label className="mt-3 flex items-center gap-2 text-sm">
-        <span className="font-medium">Phân loại dữ liệu</span>
-        <select value={classification} onChange={event => onClassificationChange(event.target.value as Classification)} aria-label="Phân loại dữ liệu" className="rounded-md border bg-background px-2 py-1">
-          <option value="real">Real</option>
-          <option value="synthetic">Synthetic</option>
-          <option value="unknown">Unknown</option>
-          <option value="all">Tất cả</option>
-        </select>
-      </label>
+      <div className="mt-3 flex flex-wrap gap-4 text-sm">
+        <label className="flex items-center gap-2">
+          <span className="font-medium">Phân loại dữ liệu</span>
+          <select value={classification} onChange={event => onClassificationChange(event.target.value as Classification)} aria-label="Phân loại dữ liệu" className="rounded-md border bg-background px-2 py-1">
+            <option value="real">Real</option>
+            <option value="synthetic">Synthetic</option>
+            <option value="unknown">Unknown</option>
+            <option value="all">Tất cả</option>
+          </select>
+        </label>
+        <label className="flex items-center gap-2">
+          <span className="font-medium">Nhóm ngoại lệ</span>
+          <select value={category} onChange={event => onCategoryChange(event.target.value as ExceptionCategory)} aria-label="Nhóm ngoại lệ" className="rounded-md border bg-background px-2 py-1">
+            <option value="all">Tất cả</option>
+            <option value="responsibility">Trách nhiệm</option>
+            <option value="work">Công việc</option>
+            <option value="evidence">Bằng chứng</option>
+            <option value="unknown">UNKNOWN</option>
+          </select>
+        </label>
+      </div>
       <p className="text-xs text-muted-foreground">
         {classification === 'unknown' ? 'UNKNOWN được hiển thị rõ; không suy diễn dữ liệu chưa xác minh.' : classification === 'all' ? 'Hiển thị mọi phân loại; UNKNOWN vẫn được giữ nguyên.' : `Phân loại ${classification}.`} Mỗi trang chỉ phản ánh các Lead đã quét trong trang đó.
       </p>
@@ -137,11 +168,19 @@ function ExceptionPage({
         </p>
         {data.items.length
           ? <ul className="space-y-3">
-              {data.items.map(row => <li key={row.leadId} className="flex flex-wrap items-start justify-between gap-4 rounded-lg border p-4">
+              {data.items.flatMap(row => {
+                const allowed = exceptionCategories[category];
+                const observationsForCategory = allowed === null
+                  ? row.observations
+                  : category === 'unknown'
+                    ? row.observations.filter(code => !Object.hasOwn(observations, code))
+                    : row.observations.filter(code => allowed.includes(code));
+                return observationsForCategory.length ? [{row, observations: observationsForCategory}] : [];
+              }).map(({row, observations: rowObservations}) => <li key={row.leadId} className="flex flex-wrap items-start justify-between gap-4 rounded-lg border p-4">
                 <div className="min-w-0">
                   <p className="break-words text-sm font-semibold">{row.displayName}</p>
                   <ul className="mt-2 space-y-2">
-                    {row.observations.map(code => {
+                    {rowObservations.map(code => {
                       const [label, guidance] = displayObservation(code);
                       return <li key={code} className="text-sm">
                         <p className="font-medium">{label}</p>
