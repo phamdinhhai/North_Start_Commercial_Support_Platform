@@ -18,6 +18,10 @@ function loopback(base:string) {
  const url=new URL(base);
  if(url.protocol!=='http:'||url.hostname!=='127.0.0.1'||!url.port||url.pathname!=='/'||url.username||url.password||url.search||url.hash)throw new Error('LOCAL_PROVIDER_BASE_REQUIRED');
 }
+function credentialClass(surface:IntegrationScope['providerSurface'], token:string) {
+ const prefix=surface==='hubspot-crm'?'hs':surface==='meta-ads'?'meta':'pancake';
+ return token.startsWith(`${prefix}-fixture`);
+}
 
 /** Server-owned fixture config; never accepts provider endpoints or credentials from a client. */
 export class ConfiguredHybridFixtureReader implements HybridFixtureReader {
@@ -45,6 +49,7 @@ export class ConfiguredHybridFixtureReader implements HybridFixtureReader {
   const c=this.configs.find(v=>v.workspaceId===scope.workspaceId&&v.connectionId===scope.connectionId);
   if(!c||c.revoked||c.accountId!==scope.accountId||Date.parse(c.expiresAt)<=Date.now())throw new Error('CREDENTIAL_UNAVAILABLE');
   if(!scope.target||!Object.keys(scope.target).length||Object.values(scope.target).some(v=>!v.startsWith('fixture-')||!id(v)))throw new Error('FIXTURE_TARGET_REQUIRED');
+  if(!credentialClass(scope.providerSurface,c.accessToken))throw new Error('CREDENTIAL_CLASS_MISMATCH');
   const key=JSON.stringify([scope.workspaceId,scope.connectionId]),now=Date.now();
   let budget=this.budgets.get(key);
   if(!budget||now-budget.start>=60000)budget={start:now,last:0,count:0};
