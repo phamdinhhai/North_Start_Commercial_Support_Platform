@@ -1,7 +1,154 @@
-import {Plug,ShieldCheck,Activity,Globe} from 'lucide-react';
-import {Card,CardContent,CardHeader,CardTitle} from '@/components/ui/card';
-import {Badge} from '@/components/ui/badge';
-import {PageTitle,useRemote,ErrorNotice} from '@/app/shared';
-import {useSession,NorthStartPermissionProvider} from '@/providers/north-start';
-const providers=[['Pancake','Hợp đồng đọc / lịch sử có giới hạn. Outbound bị khóa.'],['Meta Ads','SDK và browser adapter được kiểm thử với emulator.'],['Google Ads','Nền tảng hợp đồng; chưa kết nối tài khoản.'],['TikTok','Nền tảng hợp đồng; chưa kết nối tài khoản.'],['HubSpot','SDK contact fixture; không tự merge Customer.'],['Zalo OA','Hợp đồng nền tảng; chưa kết nối.'],['Commerce / POS','Chưa cấu hình provider thật.'],['Browser Extension','MV3 fixture preview; trạng thái cài đặt không thể suy ra từ trang này.']];
-export function IntegrationsPage(){const {session}=useSession();const manage=NorthStartPermissionProvider.canManage(session);const admin=NorthStartPermissionProvider.canAdmin(session);const sync=useRemote<any>(manage?'/v1/source-integrations/sync-health':null);const connections=useRemote<any>(admin?'/v1/source-integrations/connections':null);const hybrid=useRemote<any>(manage?'/v1/integration/health':null);return <><PageTitle eyebrow="Integration Center / Provenance first" title="Trung tâm tích hợp" description="Phân biệt khả năng đã kiểm thử với kết nối thực tế. Không provider nào được hiển thị online chỉ vì có adapter hoặc fixture."/><div className="mb-6 grid gap-4 md:grid-cols-3">{[{label:'Kết nối synthetic trong workspace',value:connections.data?.items?.length??(admin?'…':'Quyền Admin')},{label:'Luồng đồng bộ quan sát được',value:sync.data?.items?.length??(manage?'…':'Quyền quản lý')},{label:'Browser receipt / enrollment',value:hybrid.data?.enrollments?.reduce((n:number,e:any)=>n+e.delivery.receiptCount,0)??'NOT_CONFIGURED'}].map(m=><Card key={m.label}><CardContent className="p-5"><p className="text-xs text-muted-foreground">{m.label}</p><p className="mt-3 text-2xl font-semibold">{m.value}</p></CardContent></Card>)}</div><div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">{providers.map(([name,description])=><Card key={name}><CardHeader><span className="mb-3 w-fit rounded-xl bg-slate-100 p-3 text-teal-800"><Plug className="size-5"/></span><CardTitle className="text-base">{name}</CardTitle></CardHeader><CardContent><Badge variant="outline">{['Pancake','Meta Ads','HubSpot','Browser Extension'].includes(name)?'FIXTURE_TESTED':'NOT_CONFIGURED'}</Badge><p className="mt-3 min-h-16 text-xs leading-6 text-muted-foreground">{description}</p><p className="mt-4 border-t pt-3 text-[11px] text-muted-foreground">Live provider: NOT_VERIFIED</p></CardContent></Card>)}</div><div className="mt-6 grid gap-5 lg:grid-cols-2"><Card><CardHeader><CardTitle className="flex items-center gap-2 text-base"><Activity className="size-4"/> Source & Sync health</CardTitle></CardHeader><CardContent>{!manage?<p className="text-sm text-muted-foreground">Đăng nhập Bystander (manager) hoặc Admin để xem health theo workspace.</p>:sync.error?<ErrorNotice message={sync.error}/>:sync.data?.items?.length?sync.data.items.map((s:any)=><div key={s.streamId} className="mb-3 rounded-lg border p-3"><p className="text-sm font-semibold">{s.provider} · {s.state}</p><p className="mt-2 text-xs text-muted-foreground">Receipt {s.localReceiptCount} · Quarantine {s.quarantineCount} · Completeness UNKNOWN</p></div>):<p className="text-sm text-muted-foreground">Chưa có luồng đồng bộ. Đây là trạng thái thực, không phải lỗi kết nối đã xác nhận.</p>}<p className="mt-4 text-xs text-muted-foreground">Telemetry vận hành không phải bằng chứng thương mại.</p></CardContent></Card><Card><CardHeader><CardTitle className="flex items-center gap-2 text-base"><ShieldCheck className="size-4"/> Browser companion</CardTitle></CardHeader><CardContent><p className="text-sm leading-7 text-muted-foreground">Cài đặt extension: UNKNOWN. Preview extension chạy trong môi trường riêng, với OIDC, scope và database riêng. Không thu cookie hoặc token provider.</p>{hybrid.data?.enrollments?.map((e:any)=><div key={e.enrollmentId} className="mt-3 rounded-lg border p-3 text-xs"><strong>{e.providerSurface}</strong><p className="mt-2">{e.transport.state} · {e.delivery.receiptCount} receipts · Completeness UNKNOWN</p></div>)}<div className="mt-4 rounded-lg bg-amber-50 p-3 text-xs leading-6 text-amber-900">P3 SEND_UNRESOLVED · P4 NOT_TESTED · P5 NOT_VERIFIED. Không gửi lại, không writeback hoặc truy cập dữ liệu thật.</div></CardContent></Card></div></>;}
+import { Activity, Plug, ShieldCheck } from 'lucide-react';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { ErrorNotice, PageTitle, useRemote } from '@/app/shared';
+import { NorthStartPermissionProvider, useSession } from '@/providers/north-start';
+
+const apiSurfaceNames: ReadonlyMap<string, string> = new Map([
+  ['tiktok-marketing', 'TikTok Marketing'],
+  ['google-ads', 'Google Ads'],
+  ['pancake-pos', 'Pancake POS'],
+  ['zalo-oa', 'Zalo OA'],
+]);
+const browserSurfaces = new Set(['pancake-conversations', 'meta-ads', 'hubspot-crm']);
+const enrollmentStates = { active: 'Còn hiệu lực', expired: 'Hết hạn', revoked: 'Đã thu hồi' };
+
+interface EnrollmentHealth {
+  readonly enrollmentId: string;
+  readonly providerSurface: string;
+  readonly transport: { readonly state: keyof typeof enrollmentStates };
+  readonly delivery: { readonly receiptCount: number };
+  readonly completeness: 'UNKNOWN';
+}
+
+interface ConnectorHealthReport {
+  readonly workspaceId: string;
+  readonly enrollments: readonly EnrollmentHealth[];
+  readonly truncated: boolean;
+}
+
+interface SyncHealth {
+  readonly streamId: string;
+  readonly provider: string;
+  readonly state: string;
+  readonly localReceiptCount: number;
+  readonly quarantineCount: number;
+}
+
+function EnrollmentRows({ enrollments }: { enrollments: readonly EnrollmentHealth[] }) {
+  return enrollments.map(enrollment => (
+    <div key={enrollment.enrollmentId} className="mt-3 rounded-lg border p-3 text-sm">
+      <p className="font-semibold">{apiSurfaceNames.get(enrollment.providerSurface) ?? enrollment.providerSurface}</p>
+      <p className="mt-2 text-xs text-muted-foreground">
+        Enrollment {enrollmentStates[enrollment.transport.state] ?? 'UNKNOWN'}
+        {' · '}{enrollment.delivery.receiptCount} receipt
+        {' · '}Độ đầy đủ {enrollment.completeness}
+      </p>
+    </div>
+  ));
+}
+
+export function IntegrationsPage() {
+  const { generation } = useSession();
+  return <WorkspaceIntegrations key={generation} />;
+}
+
+function WorkspaceIntegrations() {
+  const { session } = useSession();
+  const manage = NorthStartPermissionProvider.canManage(session);
+  const admin = NorthStartPermissionProvider.canAdmin(session);
+  const sync = useRemote<{ items: readonly SyncHealth[] }>(manage ? '/v1/source-integrations/sync-health' : null);
+  const connections = useRemote<{ items: readonly unknown[] }>(admin ? '/v1/source-integrations/connections' : null);
+  const hybrid = useRemote<ConnectorHealthReport>(manage ? '/v1/integration/health' : null);
+  const report = manage && hybrid.data?.workspaceId === session.context?.workspaceId ? hybrid.data : undefined;
+  const enrollments = report?.enrollments ?? [];
+  const apiEnrollments = enrollments.filter(enrollment => apiSurfaceNames.has(enrollment.providerSurface));
+  const browserEnrollments = enrollments.filter(enrollment => browserSurfaces.has(enrollment.providerSurface));
+  const otherEnrollments = enrollments.filter(enrollment =>
+    !apiSurfaceNames.has(enrollment.providerSurface) && !browserSurfaces.has(enrollment.providerSurface));
+  const metrics = [
+    { label: 'Kết nối synthetic trong workspace', value: admin ? connections.data?.items?.length ?? (connections.loading ? '…' : 'UNKNOWN') : 'Quyền Admin' },
+    { label: 'Luồng đồng bộ quan sát được', value: manage ? sync.data?.items?.length ?? (sync.loading ? '…' : 'UNKNOWN') : 'Quyền quản lý' },
+    { label: 'Receipt API synthetic trong báo cáo', value: report
+      ? apiEnrollments.reduce((total, enrollment) => total + enrollment.delivery.receiptCount, 0)
+      : manage ? (hybrid.loading ? '…' : 'UNKNOWN') : 'Quyền quản lý' },
+    { label: 'Receipt của enrollment hỗ trợ Browser Companion', value: report
+      ? browserEnrollments.reduce((total, enrollment) => total + enrollment.delivery.receiptCount, 0)
+      : manage ? (hybrid.loading ? '…' : 'UNKNOWN') : 'Quyền quản lý' },
+  ];
+
+  return (
+    <>
+      <PageTitle title="Trung tâm tích hợp" description="Theo dõi luồng đồng bộ, enrollment và receipt trong workspace." />
+      <div className="mb-6 grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+        {metrics.map(metric => (
+          <Card key={metric.label}>
+            <CardContent className="p-5">
+              <p className="text-xs text-muted-foreground">{metric.label}</p>
+              <p className="mt-3 text-2xl font-semibold">{metric.value}</p>
+            </CardContent>
+          </Card>
+        ))}
+      </div>
+      <div className="grid gap-5 lg:grid-cols-3">
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2 text-base"><Activity className="size-4" /> Nguồn và đồng bộ</CardTitle>
+          </CardHeader>
+          <CardContent>
+            {!manage ? <p className="text-sm text-muted-foreground">Cần quyền Manager hoặc Admin để xem luồng đồng bộ.</p>
+              : sync.error ? <ErrorNotice message={sync.error} />
+                : sync.loading ? <p className="text-sm text-muted-foreground">Đang tải luồng đồng bộ…</p>
+                  : sync.data?.items?.length ? sync.data.items.map(stream => (
+                    <div key={stream.streamId} className="mb-3 rounded-lg border p-3">
+                      <p className="text-sm font-semibold">{stream.provider} · {stream.state}</p>
+                      <p className="mt-2 text-xs text-muted-foreground">
+                        Receipt {stream.localReceiptCount} · Quarantine {stream.quarantineCount} · Độ đầy đủ UNKNOWN
+                      </p>
+                    </div>
+                  )) : <p className="text-sm text-muted-foreground">Chưa có luồng đồng bộ trong workspace.</p>}
+            <p className="mt-4 text-xs text-muted-foreground">Số liệu vận hành chỉ mô tả tình trạng đồng bộ.</p>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2 text-base"><Plug className="size-4" /> Đọc API synthetic</CardTitle>
+          </CardHeader>
+          <CardContent>
+            {!manage ? <p className="text-sm text-muted-foreground">Cần quyền Manager hoặc Admin để xem receipt.</p>
+              : hybrid.error ? <ErrorNotice message={hybrid.error} />
+                : hybrid.loading ? <p className="text-sm text-muted-foreground">Đang tải receipt…</p>
+                  : !report ? <p className="text-sm text-muted-foreground">Trạng thái báo cáo UNKNOWN.</p>
+                    : <>
+                      <p className="text-sm text-muted-foreground">Dữ liệu thử nghiệm. Kết nối live chưa được xác minh.</p>
+                      {report.truncated && <p className="mt-3 text-xs text-muted-foreground">Báo cáo đã giới hạn số enrollment.</p>}
+                      {apiEnrollments.length
+                        ? <EnrollmentRows enrollments={apiEnrollments} />
+                        : <p className="mt-3 text-sm text-muted-foreground">Chưa có enrollment đọc API synthetic trong báo cáo.</p>}
+                      {otherEnrollments.length > 0 && <>
+                        <h3 className="mt-4 text-sm font-semibold">Enrollment khác</h3>
+                        <EnrollmentRows enrollments={otherEnrollments} />
+                      </>}
+                    </>}
+          </CardContent>
+        </Card>
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2 text-base"><ShieldCheck className="size-4" /> Browser Companion</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <p className="text-sm text-muted-foreground">Cài đặt extension: UNKNOWN.</p>
+            {report && <>
+              <p className="mt-3 text-sm text-muted-foreground">Các enrollment có thể dùng Browser Companion. Tổng receipt tính theo enrollment.</p>
+              {browserEnrollments.length
+                ? <EnrollmentRows enrollments={browserEnrollments} />
+                : <p className="mt-3 text-sm text-muted-foreground">Chưa có enrollment Browser Companion trong báo cáo.</p>}
+            </>}
+            <p className="mt-4 rounded-lg bg-amber-50 p-3 text-xs leading-6 text-amber-900">
+              Gửi đi: P3 SEND_UNRESOLVED · P4 NOT_TESTED · P5 NOT_VERIFIED.
+            </p>
+          </CardContent>
+        </Card>
+      </div>
+    </>
+  );
+}
