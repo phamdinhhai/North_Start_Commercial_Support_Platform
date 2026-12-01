@@ -12,16 +12,28 @@ export class SourceFixtureIntake {
     return { fixture: this.decoder.example(connection.provider), classification: 'FABRICATED_EXAMPLE_NOT_PROVIDER_EVIDENCE' };
   }
   async intake(ctx: AuthContext, connectionId: string, input: unknown) {
-    const connection = await this.service.connection(ctx,connectionId);
-    if (connection.status !== 'active') throw new SourceIntegrationError('CONNECTION_REVOKED', 403);
+    const connection = await this.activeConnection(ctx, connectionId);
     if (!input || typeof input !== 'object' || Array.isArray(input)) throw new SourceIntegrationError('INPUT_INVALID', 400);
     const value = input as Record<string, unknown>;
     if (Object.keys(value).sort().join() !== 'claimResponsibility,fixture' || typeof value.claimResponsibility !== 'boolean') {
       throw new SourceIntegrationError('INPUT_INVALID', 400);
     }
-    let observation;
-    try { observation = this.decoder.decode(connection.provider, value.fixture); }
+    return this.service.intake(ctx, connectionId, this.decode(connection.provider, value.fixture), {
+      claimResponsibility: value.claimResponsibility,
+    });
+  }
+  async decodeForPancakeProposal(ctx: AuthContext, connectionId: string, fixture: unknown) {
+    const connection = await this.activeConnection(ctx, connectionId);
+    if (connection.provider !== 'pancake') throw new SourceIntegrationError('SOURCE_SCOPE_MISMATCH', 403);
+    return this.decode(connection.provider, fixture);
+  }
+  private async activeConnection(ctx: AuthContext, connectionId: string) {
+    const connection = await this.service.connection(ctx, connectionId);
+    if (connection.status !== 'active') throw new SourceIntegrationError('CONNECTION_REVOKED', 403);
+    return connection;
+  }
+  private decode(provider: Parameters<SourceFixtureDecoder['decode']>[0], fixture: unknown) {
+    try { return this.decoder.decode(provider, fixture); }
     catch { throw new SourceIntegrationError('SOURCE_SCHEMA_INVALID', 400); }
-    return this.service.intake(ctx, connectionId, observation, { claimResponsibility: value.claimResponsibility });
   }
 }

@@ -1,12 +1,24 @@
-import {beforeAll,afterAll,describe,it,expect} from 'vitest';
+import {beforeAll,afterAll,describe,it,expect,vi} from 'vitest';
 import {randomUUID} from 'node:crypto';
+import { FastifyAdapter, type NestFastifyApplication } from '@nestjs/platform-fastify';
+import { Test } from '@nestjs/testing';
+import { decodePancakeSynthetic, PANCAKE_SYNTHETIC_FIXTURE } from '../../adapters/pancake-synthetic/pancake-synthetic';
+import { SourceIntegrationController } from '../../api/source-integration.controller';
+import { GovernedActionService } from '../../application/governed-action/governed-action.service';
+import { SourceFixtureIntake } from '../../application/source-integration/fixture-intake';
+import { SourceGovernedProposalService } from '../../application/source-integration/source-governed-proposal';
+import { SourceIntegrationService } from '../../application/source-integration/source-integration.service';
+import { AUTH_CONTEXT_RESOLVER } from '../../ports/auth';
+import { SOURCE_SYNTHETIC_MODE } from '../../ports/source-fixture-decoder';
+import { PgActionStore } from '../governed-action/pg-action.store';
+import { createSyntheticActionPorts } from '../governed-action/synthetic-runtime';
 import {PostgresService} from '../postgres/postgres.service';
 import {Migrator,loadMigrations} from '../postgres/migrator';
 import {PgSourceIntegrationStore} from './pg-source-integration.store';
 import {installContentDigester} from '../../ports/content-digester-runtime';
 import {configuredContentDigester} from '../crypto/configured-content-digester';
 import type {AuthContext} from '../../ports/auth';
-import type {SourceObservation} from '../../ports/source-observation';
+import type {SourceObservation,SourceProvider} from '../../ports/source-observation';
 const suite=process.env.TEST_DATABASE_URL?describe:describe.skip;
 suite('durable synthetic source evidence',()=>{
   let db:PostgresService,s:PgSourceIntegrationStore;
@@ -15,6 +27,87 @@ suite('durable synthetic source evidence',()=>{
   const connect=(p:'pancake'|'meta-page'='pancake',c=ctx)=>s.createConnection(c,{provider:p,route:p==='pancake'?'pancake-synthetic':'meta-page-synthetic',pageId:'p'});
   beforeAll(async()=>{db=new PostgresService({connectionString:process.env.TEST_DATABASE_URL});await new Migrator(db,loadMigrations()).up();await db.query('INSERT INTO workspace(id,name) VALUES($1,$1)',[ctx.workspaceId]);installContentDigester(configuredContentDigester({NODE_ENV:'test'}));s=new PgSourceIntegrationStore(db);});
   afterAll(async()=>{await db?.onModuleDestroy();});
+
+  it('recovers a governed tag draft through HTTP after source and action commits', async () => {
+    const nativeFixture = structuredClone(PANCAKE_SYNTHETIC_FIXTURE);
+    const { originalMeta: _originalMeta, ...fixture } = nativeFixture;
+    const connection = await s.createConnection(ctx, {
+      provider: 'pancake', route: 'pancake-synthetic', pageId: fixture.payload.page_id,
+    });
+    const source = new SourceIntegrationService(s, async () => undefined, true);
+    const decoder = { decode: (_provider: SourceProvider, input: unknown) => decodePancakeSynthetic(input),
+      example: () => fixture };
+    const actionStore = new PgActionStore(db);
+    const ports = createSyntheticActionPorts({
+      enabled: [{ workspaceId: ctx.workspaceId, capabilityId: 'pancake.conversation.tag.update' }],
+      policy: { constraints: { maxBudgetDeltaPercent: 0, protectedAccountIds: [], approvalTtlMs: 60_000 },
+        proposers: [ctx.userId], approvers: [], executors: [] },
+      clock: () => new Date(),
+      store: actionStore,
+    });
+    const actions = new GovernedActionService(ports);
+    const actionWrite = actionStore.create.bind(actionStore);
+    const create = vi.spyOn(actionStore, 'create')
+      .mockRejectedValueOnce(new Error('private database detail'))
+      .mockImplementationOnce(async transition => {
+        await actionWrite(transition);
+        throw new Error('receipt response lost after commit');
+      });
+    let activeActor = true;
+    const module = await Test.createTestingModule({ controllers: [SourceIntegrationController], providers: [
+      { provide: AUTH_CONTEXT_RESOLVER, useValue: { resolve: () => activeActor ? ctx : null } },
+      { provide: SourceIntegrationService, useValue: source },
+      { provide: SourceFixtureIntake, useValue: new SourceFixtureIntake(source, decoder) },
+      { provide: SourceGovernedProposalService, useValue: new SourceGovernedProposalService(source, actions) },
+      { provide: SOURCE_SYNTHETIC_MODE, useValue: true },
+    ] }).compile();
+    const app = module.createNestApplication<NestFastifyApplication>(new FastifyAdapter(), { logger: false });
+    app.setGlobalPrefix('v1');
+    try {
+      await app.init();
+      const request = { requestKey: 'operator-retry', rationale: 'Review fixture only', tagRef: 'synthetic-tag-1', fixture };
+      const post = (payload: Omit<typeof request, 'fixture'> & { fixture: unknown } = request) => app.inject({
+        method: 'POST', url: '/v1/source-integrations/connections/' + connection.id + '/governed-tag-proposals', payload,
+      });
+      const first = await post();
+      expect(first.statusCode).toBe(503);
+      expect(first.json()).toEqual({ code: 'SOURCE_UNAVAILABLE' });
+      const readReceipts = () => db.query('SELECT * FROM source_receipt WHERE connection_id=$1', [connection.id]);
+      const readDrafts = () => db.query('SELECT id,state FROM governed_action_proposal WHERE workspace_id=$1', [ctx.workspaceId]);
+      const receipts = (await readReceipts()).rows;
+      expect(receipts).toHaveLength(1);
+      expect((await readDrafts()).rows).toHaveLength(0);
+      expect((await post()).statusCode).toBe(503);
+      const drafts = (await readDrafts()).rows;
+      expect(drafts).toHaveLength(1);
+      const accepted = await post();
+      expect(accepted.statusCode, accepted.body).toBe(201);
+      expect(accepted.headers['cache-control']).toBe('no-store');
+      expect(accepted.json()).toMatchObject({ status: 'PROPOSED',
+        receipt: { receiptId: fixture.receiptId, disposition: 'receipt_duplicate' },
+        proposal: { id: drafts[0].id, state: 'PROPOSED', evidenceRefs: ['source-envelope:' + receipts[0].envelope_id] } });
+      expect(accepted.body).not.toContain(fixture.payload.data.message.message);
+      expect(accepted.json().proposal).not.toHaveProperty('argumentDigest');
+      expect((await post({ ...request, tagRef: 'different-tag' })).statusCode).toBe(409);
+      expect((await post({ ...request, rationale: 'different-rationale' })).statusCode).toBe(409);
+      const deletion = { ...structuredClone(fixture), receiptId: 'synthetic-deletion-receipt' };
+      Object.assign(deletion.payload.data.message, { is_removed: true });
+      const stale = await post({ ...request, requestKey: 'stale-target', fixture: deletion });
+      expect(stale.statusCode).toBe(201);
+      expect(stale.json()).toMatchObject({ status: 'UNKNOWN', reason: 'SOURCE_TARGET_NOT_CURRENT' });
+      expect(await actionStore.events(ctx.workspaceId, drafts[0].id)).toHaveLength(1);
+      expect((await readDrafts()).rows).toEqual(drafts);
+      expect((await readReceipts()).rows).toHaveLength(2);
+      activeActor = false;
+      expect((await post()).statusCode).toBe(401);
+      activeActor = true;
+      await source.revokeConnection(ctx, connection.id);
+      expect((await post()).statusCode).toBe(403);
+      expect(create).toHaveBeenCalledTimes(5);
+    } finally {
+      await app.close();
+    }
+  });
   it('serializes dualpath same message, retains raw and provenance, survives restart without owner/actions/outcomes',async()=>{
     const p=await connect(),m=await connect('meta-page'),a=o(),b=o({...a,receiptId:randomUUID(),provider:'meta-page',route:'meta-page-synthetic',observedAt:'2026-11-20T00:00:01Z',rawPayload:{...a.rawPayload,original:{otherRoute:true}}});
     const r=await Promise.all([s.intake(ctx,p.id,a),s.intake(ctx,m.id,b)]);expect(r[0].leadId).toBe(r[1].leadId);

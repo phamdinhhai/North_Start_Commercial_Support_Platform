@@ -11,15 +11,16 @@ const observation = (conversationId: string | null): SourceObservation => ({
   rawPayload: { utterance: 'Synthetic only', speaker: 'unknown', original: { fixture: true } },
 });
 
-const receipt = { receiptId: 'receipt-1', connectionId: 'connection-1', leadId: null, envelopeId: null,
+const receipt = { receiptId: 'receipt-1', connectionId: 'connection-1', leadId: null, envelopeId: 'envelope-1',
   disposition: 'stored', quarantineReason: null, verification: 'UNVERIFIED', completeness: 'UNKNOWN' } as SourceReceipt;
 
-const proposal = { id: 'proposal-1', workspaceId: 'workspace-1', state: 'PROPOSED', capabilityId: 'pancake.conversation.tag.update' } as unknown as ActionProposal;
+const proposal = { id: 'proposal-1', workspaceId: 'workspace-1', state: 'PROPOSED', capabilityId: 'pancake.conversation.tag.update', rationale: 'Review synthetic inquiry' } as unknown as ActionProposal;
 const ctx = { workspaceId: 'workspace-1', userId: 'admin-1', role: 'admin' as const, isDemo: false };
+const connection = { provider: 'pancake', route: 'pancake-synthetic', pageId: 'page-1', status: 'active' };
 
 describe('SourceGovernedProposalService (WP-EXT-01)', () => {
   it('turns one synthetic observation into an evidence-linked governed proposal, never an effect', async () => {
-    const source = { intake: vi.fn().mockResolvedValue(receipt) };
+    const source = { intake: vi.fn().mockResolvedValue(receipt), connection: vi.fn().mockResolvedValue(connection) };
     const actions = { propose: vi.fn().mockResolvedValue(proposal) };
     const service = new SourceGovernedProposalService(source as never, actions as never);
 
@@ -33,10 +34,24 @@ describe('SourceGovernedProposalService (WP-EXT-01)', () => {
       expect.objectContaining({
         capabilityId: 'pancake.conversation.tag.update',
         target: expect.objectContaining({ resourceType: 'conversation', resourceId: 'conversation-1' }),
-        evidenceRefs: ['source-receipt:receipt-1'],
+        evidenceRefs: ['source-envelope:envelope-1'],
       }),
     );
     expect(actions).not.toHaveProperty('execute');
+  });
+
+  it.each([
+    [{ ...connection, status: 'revoked' }, 'CONNECTION_REVOKED'],
+    [{ ...connection, pageId: 'different-page' }, 'SOURCE_SCOPE_MISMATCH'],
+  ])('refuses changed connection state after provider receipt persistence', async (current, code) => {
+    const source = { intake: vi.fn().mockResolvedValue(receipt), connection: vi.fn().mockResolvedValue(current) };
+    const actions = { propose: vi.fn() };
+    const service = new SourceGovernedProposalService(source as never, actions);
+    await expect(service.proposeTag(ctx, 'connection-1', {
+      requestKey: 'r', observation: observation('c'), tagRef: 'vip', rationale: 'Review',
+    })).rejects.toMatchObject({ code });
+    expect(source.intake).toHaveBeenCalledOnce();
+    expect(actions.propose).not.toHaveBeenCalled();
   });
 
   it('keeps UNKNOWN when the synthetic observation has no native conversation identity', async () => {

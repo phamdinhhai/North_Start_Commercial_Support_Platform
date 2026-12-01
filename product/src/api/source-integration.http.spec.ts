@@ -29,6 +29,18 @@ describe('source HTTP authorization and errors', () => {
     return { store, decoder, authorize };
   }
   afterEach(async () => { await app?.close(); });
+  it('keeps governed draft creation disabled without an explicitly injected provider', async () => {
+    const { store, decoder } = await setup();
+    const result = await app.inject({
+      method: 'POST',
+      url: '/v1/source-integrations/connections/' + id + '/governed-tag-proposals',
+      payload: { fixture: {}, requestKey: 'synthetic-replay', rationale: 'Fixture only', tagRef: 'tag' },
+    });
+    expect(result.statusCode).toBe(404);
+    expect(result.json()).toEqual({ code: 'SOURCE_GOVERNED_PROPOSAL_DISABLED' });
+    expect(decoder.decode).not.toHaveBeenCalled();
+    expect(store.intake).not.toHaveBeenCalled();
+  });
   it.each([{ ctx: null, enabled: true, status: 401 }, { ctx: admin, enabled: false, status: 404 },
     ...(['sales', 'viewer', 'manager'] as const).map(role => ({ ctx: { ...admin, role }, enabled: true, status: 403 }))])('denies before decoder/storage %j', async ({ ctx, enabled, status }) => {
       const { store, decoder } = await setup(ctx, enabled);
