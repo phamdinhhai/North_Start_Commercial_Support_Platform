@@ -7,6 +7,8 @@ import { configuredContentDigester } from '../crypto/configured-content-digester
 import { installContentDigester } from '../../ports/content-digester-runtime';
 import { SourceContinuityService } from '../../application/source-continuity/source-continuity.service';
 import { ConversationAttentionService } from '../../application/attention/conversation-attention.service';
+import { ManagerExceptionsService } from '../../application/pilot/manager-exceptions.service';
+import { PgManagerExceptionsReader } from '../postgres/pg-manager-exceptions';
 import { PgSourceEpisodeLinkStore } from '../source-continuity/pg-source-episode-link.store';
 import { PgSourceIntegrationStore } from '../source-integration/pg-source-integration.store';
 import { createAttentionSourceLinkReconciler } from './attention-source-link-reconciler';
@@ -343,5 +345,63 @@ suite('Attention RECONCILIATION_REQUIRED Resolution Workflow PG16 Integration', 
     });
     expect(held.obligation.deadlineStatus).toBe('UNKNOWN');
     expect(held.obligation.deadlineUnknownReason).toBe('RECONCILIATION_HELD_UNKNOWN');
+  });
+
+  it('RR-04: projects eligible Attention breach and RECONCILIATION_REQUIRED observations into ManagerExceptions only when enabled, and clears after authorized resolution', async () => {
+    const pair = await seedReconciledPair('conv-rr04-mgr-exc', '2020-01-01T10:00:00.000Z');
+    const breachingIntake = await sourceStore.intake(
+      h.adminCtx,
+      connId,
+      makeWireObservation({
+        pageId: 'page-res',
+        conversationId: 'conv-rr04-breach',
+        occurredAt: '2020-01-01T10:00:00.000Z',
+      }),
+      { claimResponsibility: true },
+    );
+
+    const disabledService = new ManagerExceptionsService(new PgManagerExceptionsReader(h.db));
+    const enabledService = new ManagerExceptionsService(
+      new PgManagerExceptionsReader(h.db, { includeAttention: true }),
+    );
+
+    const disabledPage = await disabledService.list(managerCtx, {
+      classification: 'synthetic',
+      limit: 100,
+    });
+    expect(
+      disabledPage.items.some(
+        (i) =>
+          i.observations.includes('attention_breaching') ||
+          i.observations.includes('attention_reconciliation_required'),
+      ),
+    ).toBe(false);
+
+    const enabledPage = await enabledService.list(managerCtx, {
+      classification: 'synthetic',
+      limit: 100,
+    });
+    const reconciledItem = enabledPage.items.find((i) => i.leadId === pair.origin.leadId);
+    const breachingItem = enabledPage.items.find((i) => i.leadId === breachingIntake.leadId);
+    expect(reconciledItem?.observations).toContain('attention_reconciliation_required');
+    expect(reconciledItem?.observations).not.toContain('attention_breaching');
+    expect(breachingItem?.observations).toContain('attention_breaching');
+    expect(breachingItem?.observations).not.toContain('attention_reconciliation_required');
+
+    // Authorized reconciliation resolution clears attention_reconciliation_required without auto-closing.
+    await attentionService.resolveReconciliation(managerCtx, pair.originOb.obligationId, {
+      disposition: 'hold_unknown',
+      reconciliationEventId: pair.latestOriginEvent.eventId!,
+      expectedRevision: pair.originOb.revision,
+      idempotencyKey: 'rr04-resolve-hold',
+      reason: 'manager held unknown',
+    });
+    const afterResolve = await enabledService.list(managerCtx, {
+      classification: 'synthetic',
+      limit: 100,
+    });
+    const afterOrigin = afterResolve.items.find((i) => i.leadId === pair.origin.leadId);
+    expect(afterOrigin?.observations ?? []).not.toContain('attention_reconciliation_required');
+    expect(afterOrigin?.observations ?? []).not.toContain('attention_breaching');
   });
 });

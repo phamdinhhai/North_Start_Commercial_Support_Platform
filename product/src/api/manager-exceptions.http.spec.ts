@@ -16,5 +16,33 @@ describe('manager exceptions HTTP boundary',()=>{
  it('validates classification/bounds/cursor and rejects forged workspace',async()=>{for(const q of ['?classification=pretend','?limit=101','?limit=0','?after=bad','?workspaceId=foreign'])expect((await get(q)).statusCode).toBe(400);});
  it('defaults real with no-store and server workspace; permits admin',async()=>{for(const role of ['manager','admin']){const r=await get('',role);expect(r.statusCode).toBe(200);expect(r.headers['cache-control']).toBe('no-store');expect(r.json()).toMatchObject({classification:'real',scope:'bounded_page',hasMore:false});}expect(scan).toHaveBeenLastCalledWith({workspaceId:'server',classification:'real',limit:50,after:undefined});});
  it('returns explicit durable-storage requirement and sanitized unexpected failure',async()=>{scan.mockRejectedValueOnce(new ManagerExceptionsUnavailable());expect((await get()).statusCode).toBe(503);scan.mockRejectedValueOnce(new Error('secret database query'));const r=await get();expect(r.statusCode).toBe(500);expect(r.body).not.toContain('secret');});
- it('ships a syntactically valid standalone manager asset',()=>{expect(()=>new Function(OPERATOR_MANAGER_SCRIPT)).not.toThrow();expect(OPERATOR_MANAGER_SCRIPT).toContain('textContent');expect(OPERATOR_MANAGER_SCRIPT).not.toContain('innerHTML');});
+ it('ships a syntactically valid standalone manager asset',()=>{expect(()=>new Function(OPERATOR_MANAGER_SCRIPT)).not.toThrow();expect(OPERATOR_MANAGER_SCRIPT).toContain('textContent');expect(OPERATOR_MANAGER_SCRIPT).not.toContain('innerHTML');expect(OPERATOR_MANAGER_SCRIPT).toContain('attention_breaching');expect(OPERATOR_MANAGER_SCRIPT).toContain('attention_reconciliation_required');});
+ it('exposes projected Attention breach and reconciliation observations over GET /pilot/manager-exceptions without widening role access',async()=>{
+  scan.mockResolvedValueOnce([{
+   leadId:'00000000-0000-4000-8000-000000000001',
+   displayName:'Fabricated Attention Case',
+   version:3,
+   classification:'synthetic',
+   ownerMissing:false,
+   awaitingSince:null,
+   recipientState:null,
+   overdue:false,
+   claimedWithOpen:false,
+   evidenceMissing:false,
+   contextUnknown:false,
+   sourceUnknown:false,
+   attentionBreaching:true,
+   attentionReconciliationRequired:true,
+  }]);
+  const r=await get('?classification=synthetic','manager');
+  expect(r.statusCode).toBe(200);
+  expect(r.headers['cache-control']).toBe('no-store');
+  expect(r.json().items).toEqual([{
+   leadId:'00000000-0000-4000-8000-000000000001',
+   displayName:'Fabricated Attention Case',
+   version:3,
+   classification:'synthetic',
+   observations:['attention_breaching','attention_reconciliation_required'],
+  }]);
+ });
 });

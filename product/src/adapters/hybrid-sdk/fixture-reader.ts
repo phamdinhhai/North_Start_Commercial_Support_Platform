@@ -72,10 +72,22 @@ export class ConfiguredHybridFixtureReader implements HybridFixtureReader {
    });
   }
   if(scope.providerSurface==='meta-ads') {
-   const page=await new MetaAdsReadConnector(c.baseUrl,c.accessToken,scope.accountId,c.currency??'',c.timezone??'').readPage('2026-11-01','2026-11-20');
-   const row=page.records.find(v=>v.campaignId===target.campaignId);
-   if(!row)throw new Error('META_SCOPE_MISMATCH');
-   return {native:{accountId:row.accountId,campaignId:row.campaignId!},...fixtureFacts(row.campaignName)};
+   if(!target.campaignId)throw new Error('META_SCOPE_MISMATCH');
+   const connector=new MetaAdsReadConnector(c.baseUrl,c.accessToken,scope.accountId,c.currency??'',c.timezone??'');
+   // Follow only opaque cursors returned by the official SDK with a hard bound and loop
+   // detection. Metrics remain provider-native facts only; completeness remains UNKNOWN.
+   let after:string|undefined;
+   const cursors=new Set<string>();
+   for(let pageNumber=0;pageNumber<25;pageNumber++) {
+    const page=await connector.readPage('2026-11-01','2026-11-20',after);
+    const row=page.records.find(v=>v.campaignId===target.campaignId);
+    if(row)return {native:{accountId:row.accountId,campaignId:row.campaignId!},...fixtureFacts(row.campaignName)};
+    if(page.nextCursor===null)break;
+    if(cursors.has(page.nextCursor))throw new Error('META_PAGINATION_INVALID');
+    cursors.add(page.nextCursor);
+    after=page.nextCursor;
+   }
+   throw new Error('META_SCOPE_MISMATCH');
   }
   if(scope.providerSurface!=='hubspot-crm')throw new Error('PROVIDER_SURFACE_INVALID');
   const connector=new HubSpotReadConnector(c.baseUrl,c.accessToken);

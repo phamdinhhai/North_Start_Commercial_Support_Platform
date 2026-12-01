@@ -14,12 +14,13 @@ interface ManagerException {
 }
 
 type Classification = 'real' | 'synthetic' | 'unknown' | 'all';
-type ExceptionCategory = 'all' | 'responsibility' | 'work' | 'evidence' | 'unknown';
+type ExceptionCategory = 'all' | 'responsibility' | 'work' | 'attention' | 'evidence' | 'unknown';
 
 const exceptionCategories: Readonly<Record<ExceptionCategory, readonly string[] | null>> = {
   all: null,
   responsibility: ['owner_unassigned', 'awaiting_acceptance', 'recipient_inactive', 'recipient_unknown'],
   work: ['overdue_open_work', 'claimed_outcome_with_open_work'],
+  attention: ['attention_breaching', 'attention_reconciliation_required'],
   evidence: ['source_evidence_missing', 'context_unknown', 'source_unknown'],
   unknown: ['unknown'],
 };
@@ -39,6 +40,8 @@ const observations: Readonly<Record<string, readonly [string, string]>> = {
   recipient_unknown: ['Chưa xác minh được người nhận', 'Kiểm tra hồ sơ và quyền của người nhận.'],
   overdue_open_work: ['Công việc đang mở đã quá hạn', 'Kiểm tra thời hạn và bước theo dõi trong hồ sơ.'],
   claimed_outcome_with_open_work: ['Đã ghi nhận kết quả, còn công việc mở', 'Đối chiếu kết quả đã ghi nhận với các việc chưa hoàn thành.'],
+  attention_breaching: ['Nghĩa vụ phản hồi đã quá hạn cấu hình', 'Mở hồ sơ để kiểm tra nghĩa vụ Attention đang mở. Không thay đổi trạng thái Lead (CE-1).'],
+  attention_reconciliation_required: ['Nghĩa vụ phản hồi cần đối chiếu phạm vi', 'Liên kết nguồn đã thay đổi; mở hồ sơ để kiểm tra bằng chứng và xử lý đối chiếu thủ công.'],
   source_evidence_missing: ['Thiếu bằng chứng nguồn', 'Kiểm tra bằng chứng và liên kết nguồn trong hồ sơ.'],
   context_unknown: ['Chưa rõ ngữ cảnh', 'Kiểm tra thông tin đã ghi nhận trong hồ sơ.'],
   source_unknown: ['Chưa rõ nguồn hội thoại', 'Kiểm tra liên kết nguồn trong hồ sơ.'],
@@ -146,6 +149,7 @@ function ExceptionPage({
             <option value="all">Tất cả</option>
             <option value="responsibility">Trách nhiệm</option>
             <option value="work">Công việc</option>
+            <option value="attention">Nghĩa vụ phản hồi</option>
             <option value="evidence">Bằng chứng</option>
             <option value="unknown">UNKNOWN</option>
           </select>
@@ -167,8 +171,8 @@ function ExceptionPage({
           {' · Cập nhật lúc '}{observationTime(data.asOf)}
         </p>
         {data.items.length
-          ? <ul className="space-y-3">
-              {data.items.flatMap(row => {
+          ? (() => {
+              const filteredItems = data.items.flatMap(row => {
                 const allowed = exceptionCategories[category];
                 const observationsForCategory = allowed === null
                   ? row.observations
@@ -176,27 +180,34 @@ function ExceptionPage({
                     ? row.observations.filter(code => !Object.hasOwn(observations, code))
                     : row.observations.filter(code => allowed.includes(code));
                 return observationsForCategory.length ? [{row, observations: observationsForCategory}] : [];
-              }).map(({row, observations: rowObservations}) => <li key={row.leadId} className="flex flex-wrap items-start justify-between gap-4 rounded-lg border p-4">
-                <div className="min-w-0">
-                  <p className="break-words text-sm font-semibold">{row.displayName}</p>
-                  <ul className="mt-2 space-y-2">
-                    {rowObservations.map(code => {
-                      const [label, guidance] = displayObservation(code);
-                      return <li key={code} className="text-sm">
-                        <p className="font-medium">{label}</p>
-                        <p className="text-xs text-muted-foreground">{guidance}</p>
-                      </li>;
-                    })}
+              });
+              return filteredItems.length
+                ? <ul className="space-y-3">
+                    {filteredItems.map(({row, observations: rowObservations}) => <li key={row.leadId} className="flex flex-wrap items-start justify-between gap-4 rounded-lg border p-4">
+                      <div className="min-w-0">
+                        <p className="break-words text-sm font-semibold">{row.displayName}</p>
+                        <ul className="mt-2 space-y-2">
+                          {rowObservations.map(code => {
+                            const [label, guidance] = displayObservation(code);
+                            return <li key={code} className="text-sm">
+                              <p className="font-medium">{label}</p>
+                              <p className="text-xs text-muted-foreground">{guidance}</p>
+                            </li>;
+                          })}
+                        </ul>
+                        {row.awaitingSince && <p className="mt-2 text-xs text-muted-foreground">
+                          Chờ từ {observationTime(row.awaitingSince)}
+                        </p>}
+                      </div>
+                      <Button size="sm" variant="outline" render={<Link to={'/leads/' + encodeURIComponent(row.leadId) + '/show'}/>}>
+                        Mở hồ sơ <ArrowUpRight/>
+                      </Button>
+                    </li>)}
                   </ul>
-                  {row.awaitingSince && <p className="mt-2 text-xs text-muted-foreground">
-                    Chờ từ {observationTime(row.awaitingSince)}
-                  </p>}
-                </div>
-                <Button size="sm" variant="outline" render={<Link to={'/leads/' + encodeURIComponent(row.leadId) + '/show'}/>}>
-                  Mở hồ sơ <ArrowUpRight/>
-                </Button>
-              </li>)}
-            </ul>
+                : <EmptyState title="Không có ngoại lệ thuộc nhóm đã chọn trong trang hiện tại">
+                    {next ? 'Còn trang khác để xem.' : undefined}
+                  </EmptyState>;
+            })()
           : <EmptyState title="Không có ngoại lệ trong trang hiện tại">
               {next ? 'Còn trang khác để xem.' : undefined}
             </EmptyState>}

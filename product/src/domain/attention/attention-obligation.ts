@@ -28,6 +28,8 @@ export {
   reconcileAttentionAssociationScope,
   resolveAttentionReconciliation,
   evaluateEffectiveLifecycleState,
+  evaluateLeadAttentionExceptionFlags,
+  type AttentionManagerExceptionProjection,
   type ReconciliationEvidenceBinding,
 } from './attention-actions';
 
