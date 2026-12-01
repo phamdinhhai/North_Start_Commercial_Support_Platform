@@ -45,6 +45,7 @@
     "@nestjs/common": "^11.0.0",
     "@nestjs/core": "^11.0.0",
     "@nestjs/platform-fastify": "^11.0.0",
+    "@openpromo/google-ads": "0.13.0",
     "class-transformer": "^0.5.1",
     "class-validator": "^0.14.0",
     "facebook-nodejs-business-sdk": "27.0.0",
