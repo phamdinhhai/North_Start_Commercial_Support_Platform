@@ -27,6 +27,7 @@ function loopback(base:string) {
 const prefixes: Record<IntegrationScope['providerSurface'], string> = {
  'hubspot-crm': 'hs', 'meta-ads': 'meta', 'pancake-conversations': 'pancake',
  'pancake-pos': 'pancake-pos', 'tiktok-marketing': 'tiktok', 'google-ads': 'google', 'zalo-oa': 'zalo',
+ 'meta-lead-ads': 'meta',
 };
 
 /** Server-owned fixture config; never accepts provider endpoints or credentials from a client. */
@@ -68,6 +69,7 @@ export class ConfiguredHybridFixtureReader implements HybridFixtureReader {
   budget.count++;budget.last=now;this.budgets.set(key,budget);return c;
  }
  async read(scope:IntegrationScope):ReturnType<HybridFixtureReader['read']> {
+  if (scope.providerSurface === 'meta-lead-ads') throw new IntegrationError('PROVIDER_OPERATION_SCOPE_MISMATCH', 403);
   const c=this.admit(scope),target=scope.target!;
   if (isApiFixtureSurface(scope.providerSurface)) {
    return readScopedApiFixture({ ...scope, providerSurface: scope.providerSurface }, c);

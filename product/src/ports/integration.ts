@@ -8,7 +8,7 @@ export interface IntegrationScope {
     target?: Readonly<Record<string, string>>;
 }
 export const integrationProviderSurfaces = [
-    'pancake-conversations', 'meta-ads', 'hubspot-crm', 'tiktok-marketing', 'google-ads', 'pancake-pos', 'zalo-oa',
+    'pancake-conversations', 'meta-ads', 'hubspot-crm', 'tiktok-marketing', 'google-ads', 'pancake-pos', 'zalo-oa', 'meta-lead-ads',
 ] as const;
 export type IntegrationProviderSurface = typeof integrationProviderSurfaces[number];
 
@@ -17,6 +17,7 @@ export const apiFixtureTarget = {
     'google-ads': 'campaignId',
     'pancake-pos': 'orderId',
     'zalo-oa': 'oaId',
+    'meta-lead-ads': 'leadId',
 } as const;
 
 export function isApiFixtureSurface(surface: IntegrationProviderSurface): surface is keyof typeof apiFixtureTarget {

@@ -5,6 +5,7 @@ import type {HybridObservationEnvelope, HybridNativeIdentity, HybridProvider} fr
 const systems: Record<IntegrationProviderSurface, HybridProvider> = {
  'pancake-conversations': 'pancake', 'meta-ads': 'meta_ads', 'hubspot-crm': 'hubspot',
  'tiktok-marketing': 'tiktok_marketing', 'google-ads': 'google_ads', 'pancake-pos': 'pancake_pos', 'zalo-oa': 'zalo_oa',
+ 'meta-lead-ads': 'meta_lead_ads',
 };
 
 /** Only minimized fixture identity/facts are hashed here, never raw content. */

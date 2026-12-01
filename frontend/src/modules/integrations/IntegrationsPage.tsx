@@ -8,6 +8,7 @@ const apiSurfaceNames: ReadonlyMap<string, string> = new Map([
   ['google-ads', 'Google Ads'],
   ['pancake-pos', 'Pancake POS'],
   ['zalo-oa', 'Zalo OA'],
+  ['meta-lead-ads', 'Meta Lead Ads'],
 ]);
 const browserSurfaces = new Set(['pancake-conversations', 'meta-ads', 'hubspot-crm']);
 const enrollmentStates = { active: 'Còn hiệu lực', expired: 'Hết hạn', revoked: 'Đã thu hồi' };

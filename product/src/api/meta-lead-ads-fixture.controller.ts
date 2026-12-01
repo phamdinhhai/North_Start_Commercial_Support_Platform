@@ -1,4 +1,4 @@
-import { Body, Controller, Headers, HttpCode, HttpException, Inject, Post } from '@nestjs/common';
+import { Body, Controller, Header, Headers, HttpCode, HttpException, Inject, Post } from '@nestjs/common';
 import { RouteConfig } from '@nestjs/platform-fastify';
 import { isId, isObject, loadConfig } from '../application/integration/config';
 import { IntegrationIntake } from '../application/integration/intake';
@@ -9,7 +9,6 @@ import { resolveMetaLeadAdsFixture } from './meta-lead-ads-fixture.config';
 
 const maxWebhookBytes = 32 * 1024;
 const maxBase64 = Math.ceil(maxWebhookBytes / 3) * 4;
-const scopeSurface = 'meta-lead-ads';
 
 function parseBody(input: unknown): { enrollmentId: string; captureId: string; sequence: number; raw: Buffer } {
   if (!isObject(input) || Object.keys(input).sort().join() !== 'captureId,enrollmentId,payloadBase64,sequence' ||
@@ -52,6 +51,7 @@ export class MetaLeadAdsFixtureController {
 
   @Post('fixture')
   @HttpCode(201)
+  @Header('Cache-Control', 'no-store')
   @RouteConfig({ bodyLimit: 48 * 1024 })
   async read(
     @Headers('authorization') authorization: unknown,
@@ -68,7 +68,7 @@ export class MetaLeadAdsFixtureController {
       const target = scope.target;
       const leadAlias = target?.leadId;
       const leadId = /^fixture-([1-9]\d{0,19})$/u.exec(leadAlias ?? '')?.[1];
-      if (String(scope.providerSurface) !== scopeSurface || !target || Object.keys(target).join() !== 'leadId' ||
+      if (scope.providerSurface !== 'meta-lead-ads' || !target || Object.keys(target).join() !== 'leadId' ||
         !leadAlias || !leadId) throw new IntegrationError('SCOPE_MISMATCH', 403);
 
       const fixture = resolveMetaLeadAdsFixture(env.META_LEAD_ADS_FIXTURES_JSON, scope);
@@ -86,7 +86,7 @@ export class MetaLeadAdsFixtureController {
             facts: { providerResourceId: lead.leadId, formId: lead.formId, createdAt: lead.createdAt },
           };
         },
-      });
+      }, fixture.formId);
       return { ...ack, completeness: 'UNKNOWN' };
     } catch (error) {
       throw httpError(error);

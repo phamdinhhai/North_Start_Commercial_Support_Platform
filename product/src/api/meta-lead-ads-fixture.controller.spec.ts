@@ -110,7 +110,7 @@ describe('Meta Lead Ads fixture HTTP route', () => {
     expect(response.statusCode).toBe(201);
     expect(invoke).toHaveBeenCalledWith('Bearer ' + token, {
       enrollmentId: 'fixture-grant', captureId: 'fixture-capture', sequence: 1,
-    }, expect.any(Object));
+    }, expect.any(Object), formId);
     expect(response.json()).toEqual({
       receiptId: 'fixture-receipt', completeness: 'UNKNOWN', disposition: 'stored',
       observation: {

@@ -1,5 +1,5 @@
 import {beforeAll,afterAll,describe,it,expect,vi} from 'vitest';
-import {randomUUID,randomBytes} from 'node:crypto';
+import {createHmac,randomUUID,randomBytes} from 'node:crypto';
 import {createServer} from 'node:http';
 import type {AddressInfo} from 'node:net';
 import {FastifyAdapter, type NestFastifyApplication} from '@nestjs/platform-fastify';
@@ -243,5 +243,86 @@ suite('hybrid receipts reuse existing PostgreSQL checkpoint transaction',()=>{
    vi.unstubAllEnvs();
   }
  }, 15_000);
+ it('uses signed synthetic Meta Lead Ads ingress to retrieve and retain only scoped metadata', async () => {
+  const pageId = '1234567890123456';
+  const formId = '2345678901234567';
+  const leadId = '3456789012345678';
+  const appSecret = 'meta-lead-webhook-fixture-' + randomBytes(32).toString('hex');
+  const scope = { workspaceId: workspace, connectionId: 'fixture-meta-lead-http', accountId: '4567890123456789',
+   providerSurface: 'meta-lead-ads', pageId, target: { leadId: 'fixture-' + leadId } };
+  const requests: string[] = [];
+  const emulator = createServer((request, response) => {
+   requests.push(request.url ?? '');
+   response.writeHead(200, { 'content-type': 'application/json' });
+   response.end(JSON.stringify({ id: leadId, form_id: formId, created_time: '2026-11-03T10:30:00+0000',
+    field_data: [{ name: 'email', values: ['fixture-private@example.invalid'] }] }));
+  });
+  await new Promise<void>(resolve => emulator.listen(0, '127.0.0.1', resolve));
+  const config = {
+   ...env, AIL_SCOPE_ALLOWLIST: JSON.stringify([scope]), PILOT_STORE_MODE: 'memory',
+   META_LEAD_ADS_FIXTURES_JSON: JSON.stringify([{
+    workspaceId: workspace, connectionId: scope.connectionId, accountId: scope.accountId, pageId, formId,
+    baseUrl: 'http://127.0.0.1:' + (emulator.address() as AddressInfo).port,
+    accessToken: 'meta-fixture-lead-http', appSecret, expiresAt: '2099-01-01T00:00:00Z',
+   }]),
+  };
+  for (const [name, value] of Object.entries(config)) vi.stubEnv(name, value);
+  let app: NestFastifyApplication | undefined;
+  try {
+   const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
+    .overrideProvider(PostgresService)
+    .useValue(new PostgresService({ connectionString: process.env.TEST_DATABASE_URL }))
+    .compile();
+   app = moduleRef.createNestApplication<NestFastifyApplication>(new FastifyAdapter(), { logger: false });
+   app.setGlobalPrefix('v1');
+   await app.init();
+   const intake = app.get(IntegrationIntake);
+   const grant = await intake.enrollAsPrincipal(ctx(), { connectionId: scope.connectionId });
+   const http = app.getHttpAdapter().getInstance();
+   const headers = { authorization: 'Bearer ' + grant.token };
+   const receiptInput = { enrollmentId: grant.enrollmentId, captureId: 'fixture-meta-lead-http-1', sequence: 1 };
+   const submit = (eventForm: string, validSignature = true) => {
+    const raw = Buffer.from(JSON.stringify({ object: 'page', entry: [{ id: pageId, changes: [{
+     field: 'leadgen', value: { leadgen_id: leadId, page_id: pageId, form_id: eventForm },
+    }] }] }));
+    const signature = 'sha256=' + createHmac('sha256', validSignature ? appSecret : 'wrong-fixture-key').update(raw).digest('hex');
+    return http.inject({ method: 'POST', url: '/v1/hybrid/meta-lead-ads/fixture',
+     headers: { ...headers, 'x-hub-signature-256': signature },
+     payload: { ...receiptInput, payloadBase64: raw.toString('base64') },
+    });
+   };
+   expect((await submit(formId, false)).statusCode).toBe(401);
+   expect((await submit('4567890123456789')).statusCode).toBe(403);
+   expect(requests).toHaveLength(0);
+   const result = await submit(formId);
+   expect(result.statusCode, result.body).toBe(201);
+   const receipt = result.json();
+   expect(receipt).toMatchObject({ disposition: 'stored', checkpoint: 1, completeness: 'UNKNOWN' });
+   expect((await submit(formId)).json()).toMatchObject({ disposition: 'duplicate', receiptId: receipt.receiptId });
+   expect((await submit(formId, false)).statusCode).toBe(401);
+   expect(requests).toHaveLength(1);
+   expect(requests[0]).not.toContain('field_data');
+   const generic = await http.inject({ method: 'POST', url: '/v1/hybrid/provider-read',
+    headers, payload: receiptInput });
+   expect(generic.json()).toEqual({ code: 'PROVIDER_OPERATION_SCOPE_MISMATCH' });
+   const readback = await http.inject({ method: 'GET', url: '/v1/hybrid/reconciliation', headers });
+   expect(readback.json()).toMatchObject({ observations: [{ fixture: true, native: { system: 'meta_lead_ads' },
+    payload: { facts: { providerResourceId: leadId, formId, createdAt: '2026-11-03T10:30:00.000Z' } } }] });
+   const row = (await db.query('SELECT metadata FROM integration_receipt WHERE id=$1', [receipt.receiptId])).rows[0];
+   expect(JSON.stringify(row)).not.toContain('fixture-private@example.invalid');
+   const changedForm = '4567890123456789';
+   vi.stubEnv('META_LEAD_ADS_FIXTURES_JSON', config.META_LEAD_ADS_FIXTURES_JSON.replace(formId, changedForm));
+   expect((await submit(changedForm)).statusCode).toBe(409);
+   vi.stubEnv('META_LEAD_ADS_FIXTURES_JSON', config.META_LEAD_ADS_FIXTURES_JSON);
+   await intake.revokeAsPrincipal(ctx(), { enrollmentId: grant.enrollmentId });
+   expect((await submit(formId)).statusCode).toBe(401);
+   expect(requests).toHaveLength(1);
+  } finally {
+   await app?.close();
+   emulator.closeAllConnections();
+   await new Promise<void>(resolve => emulator.close(() => resolve()));
+   vi.unstubAllEnvs();
+  }
+ });
  it('applies enrollment and issuing-membership revocation to the next receipt',async()=>{const grant=await service.enrollAsPrincipal(ctx(),{connectionId:scopes[1].connectionId});await service.revokeAsPrincipal(ctx(),{enrollmentId:grant.enrollmentId});await expect(service.appendHybrid('Bearer '+grant.token,observation(grant,1))).rejects.toMatchObject({code:'ENROLLMENT_INACTIVE'});const next=await service.enrollAsPrincipal(ctx(),{connectionId:scopes[2].connectionId});await members.revoke({workspaceId:workspace,issuer,subject});await expect(service.appendHybrid('Bearer '+next.token,observation(next,2))).rejects.toMatchObject({code:'ENROLLMENT_PRINCIPAL_INACTIVE'});});
 });

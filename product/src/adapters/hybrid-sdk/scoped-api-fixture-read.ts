@@ -13,6 +13,10 @@ interface FixtureConnection {
   readonly reportDate?: string;
 }
 
+type ProviderReadScope = IntegrationScope & {
+  readonly providerSurface: Exclude<keyof typeof apiFixtureTarget, 'meta-lead-ads'>;
+};
+
 const maxPages = 25;
 const searchBudgetMs = 7_500;
 
@@ -37,7 +41,7 @@ async function findScopedRow<Row, Cursor>(
 }
 
 export async function readScopedApiFixture(
-  scope: IntegrationScope & { readonly providerSurface: keyof typeof apiFixtureTarget },
+  scope: ProviderReadScope,
   connection: FixtureConnection,
 ): ReturnType<HybridFixtureReader['read']> {
   try {
@@ -56,7 +60,7 @@ export async function readScopedApiFixture(
 }
 
 async function readProvider(
-  scope: IntegrationScope & { readonly providerSurface: keyof typeof apiFixtureTarget },
+  scope: ProviderReadScope,
   connection: FixtureConnection,
 ): ReturnType<HybridFixtureReader['read']> {
   const targetKey = apiFixtureTarget[scope.providerSurface];
