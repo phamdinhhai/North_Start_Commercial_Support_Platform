@@ -28,7 +28,7 @@ suite('durable synthetic source evidence',()=>{
   beforeAll(async()=>{db=new PostgresService({connectionString:process.env.TEST_DATABASE_URL});await new Migrator(db,loadMigrations()).up();await db.query('INSERT INTO workspace(id,name) VALUES($1,$1)',[ctx.workspaceId]);installContentDigester(configuredContentDigester({NODE_ENV:'test'}));s=new PgSourceIntegrationStore(db);});
   afterAll(async()=>{await db?.onModuleDestroy();});
 
-  it('recovers a governed tag draft through HTTP after source and action commits', async () => {
+  it('recovers an HTTP tag draft and resolves a simulated uncertain effect through independent readback', async () => {
     const nativeFixture = structuredClone(PANCAKE_SYNTHETIC_FIXTURE);
     const { originalMeta: _originalMeta, ...fixture } = nativeFixture;
     const connection = await s.createConnection(ctx, {
@@ -38,14 +38,16 @@ suite('durable synthetic source evidence',()=>{
     const decoder = { decode: (_provider: SourceProvider, input: unknown) => decodePancakeSynthetic(input),
       example: () => fixture };
     const actionStore = new PgActionStore(db);
+    const proposer = { id: ctx.userId, workspaceId: ctx.workspaceId };
+    const approver = { id: 'synthetic-reviewer', workspaceId: ctx.workspaceId };
     const ports = createSyntheticActionPorts({
       enabled: [{ workspaceId: ctx.workspaceId, capabilityId: 'pancake.conversation.tag.update' }],
       policy: { constraints: { maxBudgetDeltaPercent: 0, protectedAccountIds: [], approvalTtlMs: 60_000 },
-        proposers: [ctx.userId], approvers: [], executors: [] },
+        proposers: [proposer.id], approvers: [proposer.id, approver.id], executors: [proposer.id] },
       clock: () => new Date(),
       store: actionStore,
     });
-    const actions = new GovernedActionService(ports);
+    const actions = new GovernedActionService({ ...ports, executionTimeoutMs: 100, readbackTimeoutMs: 100 });
     const actionWrite = actionStore.create.bind(actionStore);
     const create = vi.spyOn(actionStore, 'create')
       .mockRejectedValueOnce(new Error('private database detail'))
@@ -98,6 +100,47 @@ suite('durable synthetic source evidence',()=>{
       expect(await actionStore.events(ctx.workspaceId, drafts[0].id)).toHaveLength(1);
       expect((await readDrafts()).rows).toEqual(drafts);
       expect((await readReceipts()).rows).toHaveLength(2);
+      const draft = await actionStore.get(ctx.workspaceId, drafts[0].id);
+      expect(draft).toMatchObject({
+        target: { provider: 'pancake', accountId: fixture.payload.page_id, resourceType: 'conversation',
+          resourceId: fixture.payload.data.conversation.id },
+        arguments: { tagRef: request.tagRef, operation: 'ADD' },
+      });
+      if (!draft) throw new Error('governed tag draft was not persisted');
+      const resource = { workspaceId: ctx.workspaceId, target: draft.target };
+      ports.ledger.seed(resource, { tagRef: 'existing-fixture-tag' });
+      const previewed = await actions.preview(proposer, draft.id);
+      expect(previewed).toMatchObject({ state: 'PREVIEWED',
+        preview: { beforeState: { status: 'OBSERVED', synthetic: true, value: { tagRef: 'existing-fixture-tag' } } } });
+      const approval = { reviewedArgumentDigest: draft.argumentDigest,
+        reviewedPreviewDigest: previewed.preview!.previewDigest, reason: 'Approve simulator test' };
+      await expect(actions.authorize(proposer, draft.id, approval)).rejects.toMatchObject({ code: 'SELF_APPROVAL_DENIED' });
+      await expect(actions.authorize(approver, draft.id, approval)).resolves.toMatchObject({ state: 'AUTHORIZED' });
+      ports.executor.behaviour = 'apply-then-hang';
+      const uncertain = await actions.execute(proposer, draft.id);
+      expect(uncertain).toMatchObject({ state: 'UNKNOWN', attempts: 1 });
+      expect(ports.ledger.state(resource)).toMatchObject({ tagRef: request.tagRef, operation: 'ADD' });
+      await expect(actions.execute(proposer, draft.id)).rejects.toMatchObject({ code: 'OUTCOME_UNKNOWN_RETRY_REFUSED' });
+      expect(ports.executor.calls).toHaveLength(1);
+
+      const freshDb = new PostgresService({ connectionString: process.env.TEST_DATABASE_URL });
+      try {
+        const freshStore = new PgActionStore(freshDb);
+        const recoveredActions = new GovernedActionService({ ...ports, store: freshStore, readbackTimeoutMs: 100 });
+        await expect(freshStore.get(ctx.workspaceId, draft.id)).resolves.toMatchObject({ state: 'UNKNOWN', attempts: 1 });
+        await expect(recoveredActions.verify(proposer, draft.id)).resolves.toMatchObject({
+          state: 'SUCCEEDED_VERIFIED', attempts: 1,
+          outcome: { verification: { observation: 'EXECUTED', evidence: { synthetic: true } } },
+        });
+        expect((await freshStore.events(ctx.workspaceId, draft.id)).map(event => event.type)).toEqual([
+          'PROPOSED', 'PREVIEWED', 'AUTHORIZED', 'EXECUTION_STARTED', 'OUTCOME_RECORDED', 'VERIFICATION_RECORDED',
+        ]);
+      } finally {
+        await freshDb.onModuleDestroy();
+      }
+      expect(ports.verifier.readbacks).toHaveLength(1);
+      expect(ports.ledger.appliedCount()).toBe(1);
+      expect(ports.executor.calls).toHaveLength(1);
       activeActor = false;
       expect((await post()).statusCode).toBe(401);
       activeActor = true;

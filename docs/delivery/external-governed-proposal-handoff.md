@@ -15,6 +15,6 @@ The production catalog is deny-all and the main application composition supplies
 }
 ```
 
-Use the existing source synthetic feature gate plus the appropriate synthetic GovernedActionService, current actor policy and store. The integration test registers the adapter with a test-only capability catalog and real PostgreSQL stores. The fixture catalog and test composition stay in the test harness. Approval, provider dispatch, independent effect readback and product UI are separate milestones.
+Use the existing source synthetic feature gate plus the appropriate synthetic GovernedActionService, current actor policy and store. The integration test registers the adapter with a test-only capability catalog and real PostgreSQL stores. It continues the HTTP-created draft through preview, separate human approval and simulated dispatch. It records an uncertain outcome when the simulator applies the tag and times out, refuses a second dispatch, and resolves the outcome by reading the simulator ledger independently from a new PostgreSQL pool. The fixture catalog, simulator and test composition stay in the test harness. Operator UI and live authority require separate acceptance.
 
 The change applies cleanly ahead of composition work. It adds no schema changes or dependencies. Roll back by leaving the adapter out of the application composition or by reverting the work package. Source receipts and append-only drafts already recorded remain under their existing retention and audit rules.
