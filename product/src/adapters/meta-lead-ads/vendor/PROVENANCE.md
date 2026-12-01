@@ -1,0 +1,7 @@
+# Activepieces Facebook Leads read request
+
+North Star adapts `getLead` and its lead metadata field selection from the Activepieces Community Facebook Leads piece at commit `c78e76c613f9b514e2714fb63b37e570a1f2bc76`. The repository's MIT Expat license covers this source location. The full upstream notice is included alongside the extracted module. [Exact source](https://github.com/activepieces/activepieces/blob/c78e76c613f9b514e2714fb63b37e570a1f2bc76/packages/pieces/community/facebook-leads/src/lib/common/api.ts) · [License](https://github.com/activepieces/activepieces/blob/c78e76c613f9b514e2714fb63b37e570a1f2bc76/LICENSE)
+
+The dependency-closed adaptation keeps the GET operation and lead-specific path. It requests only ID, creation time and form ID, carries the synthetic token in the Authorization header, and delegates HTTP to the existing bounded fixture relay. The caller pins the version and validates IDs before constructing the request. `verifyMetaSignature` verifies untouched webhook bytes. North Star restricts every lead observation to the configured Page and form, omits free text and field answers, and retains only the IDs and validated creation time. Batch-local duplicate delivery is filtered. Persistence and replay across batches belong to native intake.
+
+To update, compare the pinned upstream operation and provider version, preserve the upstream notice, and rerun the adapter and production ingress tests with the intended scope and transport.

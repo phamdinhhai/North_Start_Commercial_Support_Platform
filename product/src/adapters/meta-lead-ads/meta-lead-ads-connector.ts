@@ -1,0 +1,169 @@
+import { withBoundedFixtureRelay } from '../hybrid-sdk/bounded-fixture-relay';
+import { validateSdkEndpoint } from '../hybrid-sdk/sdk-connectors';
+import { verifyMetaSignature } from '../provider-contracts/meta-signature';
+import { getLead } from './vendor/activepieces-lead-request';
+
+const providerId = /^\d{1,24}$/u;
+const fixtureToken = /^meta-fixture-[A-Za-z0-9_-]{1,96}$/u;
+const graphVersion = 'v27.0';
+const maxWebhookBytes = 32 * 1024;
+const maxWebhookChanges = 16;
+const isoTimestamp = /^(\d{4}-\d{2}-\d{2})T(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d{1,3})?(?:Z|[+-](?:[01]\d|2[0-3]):?[0-5]\d)$/u;
+
+export interface MetaLeadAdsScope {
+  readonly baseUrl: string;
+  readonly accessToken: string;
+  readonly pageId: string;
+  readonly formId: string;
+  readonly appSecret: Uint8Array;
+}
+
+export interface MetaLeadAdsObservation {
+  readonly pageId: string;
+  readonly formId: string;
+  readonly leadId: string;
+  readonly createdAt: string;
+}
+
+export class MetaLeadAdsReadError extends Error {
+  constructor(readonly code: 'INVALID_CONFIG' | 'INVALID_SIGNATURE' | 'INVALID_WEBHOOK' | 'SCOPE_MISMATCH' |
+    'AUTH_EXPIRED' | 'FORBIDDEN' | 'RATE_LIMITED' | 'PROVIDER_UNAVAILABLE' | 'PROVIDER_REJECTED' |
+    'INVALID_RESPONSE') {
+    super(code);
+    this.name = 'MetaLeadAdsReadError';
+  }
+}
+
+function record(value: unknown, error: 'INVALID_WEBHOOK' | 'INVALID_RESPONSE'): Record<string, unknown> {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) throw new MetaLeadAdsReadError(error);
+  return value as Record<string, unknown>;
+}
+
+function validId(value: unknown): value is string {
+  return typeof value === 'string' && providerId.test(value);
+}
+
+function responseTimestamp(value: unknown): string {
+  const day = typeof value === 'string' ? isoTimestamp.exec(value)?.[1] : undefined;
+  if (!day || typeof value !== 'string') throw new MetaLeadAdsReadError('INVALID_RESPONSE');
+  const timestamp = Date.parse(value);
+  const dayTimestamp = Date.parse(day);
+  if (!Number.isFinite(timestamp) || !Number.isFinite(dayTimestamp) ||
+    new Date(dayTimestamp).toISOString().slice(0, 10) !== day) {
+    throw new MetaLeadAdsReadError('INVALID_RESPONSE');
+  }
+  return new Date(timestamp).toISOString();
+}
+
+/** Accepts only synthetic credentials and signed, configured Page/form observations. */
+export class MetaLeadAdsConnector {
+  private readonly baseUrl: string;
+  private readonly appSecret: Uint8Array;
+  private readonly accessToken: string;
+  private readonly pageId: string;
+  private readonly formId: string;
+
+  constructor(scope: MetaLeadAdsScope) {
+    try {
+      this.baseUrl = validateSdkEndpoint(scope.baseUrl);
+    } catch {
+      throw new MetaLeadAdsReadError('INVALID_CONFIG');
+    }
+    if (!validId(scope.pageId) || !validId(scope.formId) || typeof scope.accessToken !== 'string' ||
+      !fixtureToken.test(scope.accessToken) || !(scope.appSecret instanceof Uint8Array) ||
+      scope.appSecret.byteLength < 16 || scope.appSecret.byteLength > 128) {
+      throw new MetaLeadAdsReadError('INVALID_CONFIG');
+    }
+    this.appSecret = Uint8Array.from(scope.appSecret);
+    this.accessToken = scope.accessToken;
+    this.pageId = scope.pageId;
+    this.formId = scope.formId;
+  }
+
+  async readSignedWebhook(rawBody: Uint8Array, signature: unknown): Promise<readonly MetaLeadAdsObservation[]> {
+    if (!verifyMetaSignature(rawBody, signature, this.appSecret, maxWebhookBytes)) {
+      throw new MetaLeadAdsReadError('INVALID_SIGNATURE');
+    }
+    const leadIds = this.scopedLeadIds(rawBody);
+    if (leadIds.length === 0) return [];
+    try {
+      return await withBoundedFixtureRelay(this.baseUrl, async base => {
+        const observations = [];
+        for (const leadId of leadIds) {
+          observations.push(await this.readLead(base, leadId));
+        }
+        return observations;
+      });
+    } catch (error) {
+      if (error instanceof MetaLeadAdsReadError) throw error;
+      throw new MetaLeadAdsReadError('PROVIDER_UNAVAILABLE');
+    }
+  }
+
+  private scopedLeadIds(rawBody: Uint8Array): string[] {
+    let decoded: unknown;
+    try {
+      decoded = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(rawBody)) as unknown;
+    } catch {
+      throw new MetaLeadAdsReadError('INVALID_WEBHOOK');
+    }
+    const payload = record(decoded, 'INVALID_WEBHOOK');
+    if (payload.object !== 'page' || !Array.isArray(payload.entry) ||
+      payload.entry.length > maxWebhookChanges) {
+      throw new MetaLeadAdsReadError('INVALID_WEBHOOK');
+    }
+    const ids = new Set<string>();
+    let changeCount = 0;
+    for (const rawEntry of payload.entry) {
+      const entry = record(rawEntry, 'INVALID_WEBHOOK');
+      if (!validId(entry.id) || !Array.isArray(entry.changes)) throw new MetaLeadAdsReadError('INVALID_WEBHOOK');
+      changeCount += entry.changes.length;
+      if (changeCount > maxWebhookChanges) throw new MetaLeadAdsReadError('INVALID_WEBHOOK');
+      for (const rawChange of entry.changes) {
+        const change = record(rawChange, 'INVALID_WEBHOOK');
+        if (typeof change.field !== 'string') throw new MetaLeadAdsReadError('INVALID_WEBHOOK');
+        if (change.field !== 'leadgen') continue;
+        const value = record(change.value, 'INVALID_WEBHOOK');
+        if (!validId(value.leadgen_id) || !validId(value.page_id) || !validId(value.form_id)) {
+          throw new MetaLeadAdsReadError('INVALID_WEBHOOK');
+        }
+        if (entry.id !== this.pageId || value.page_id !== this.pageId || value.form_id !== this.formId) {
+          throw new MetaLeadAdsReadError('SCOPE_MISMATCH');
+        }
+        ids.add(value.leadgen_id);
+      }
+    }
+    return [...ids];
+  }
+
+  private async readLead(base: string, leadId: string): Promise<MetaLeadAdsObservation> {
+    const request = getLead({ leadId, accessToken: this.accessToken });
+    const url = new URL(`/${graphVersion}${request.path}`, base);
+    url.search = new URLSearchParams(request.query).toString();
+    const response = await fetch(url, {
+      method: request.method,
+      headers: request.headers,
+      redirect: 'error',
+      signal: AbortSignal.timeout(2500),
+    });
+    if (!response.ok) {
+      await response.body?.cancel();
+      if (response.status === 401) throw new MetaLeadAdsReadError('AUTH_EXPIRED');
+      if (response.status === 403) throw new MetaLeadAdsReadError('FORBIDDEN');
+      if (response.status === 429) throw new MetaLeadAdsReadError('RATE_LIMITED');
+      throw new MetaLeadAdsReadError(response.status >= 500 ? 'PROVIDER_UNAVAILABLE' : 'PROVIDER_REJECTED');
+    }
+    let decoded: unknown;
+    try {
+      decoded = await response.json() as unknown;
+    } catch {
+      throw new MetaLeadAdsReadError('INVALID_RESPONSE');
+    }
+    const lead = record(decoded, 'INVALID_RESPONSE');
+    if (lead.id !== leadId || lead.form_id !== this.formId ||
+      (lead.page_id !== undefined && lead.page_id !== this.pageId)) {
+      throw new MetaLeadAdsReadError('SCOPE_MISMATCH');
+    }
+    return { pageId: this.pageId, formId: this.formId, leadId, createdAt: responseTimestamp(lead.created_time) };
+  }
+}
