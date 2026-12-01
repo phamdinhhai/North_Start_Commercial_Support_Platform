@@ -1,3 +1,4 @@
+import { MetaLeadAdsReadError, type MetaLeadAdsObservation, type MetaLeadAdsScope } from '../../ports/meta-lead-ads-fixture';
 import { withBoundedFixtureRelay } from '../hybrid-sdk/bounded-fixture-relay';
 import { validateSdkEndpoint } from '../hybrid-sdk/sdk-connectors';
 import { verifyMetaSignature } from '../provider-contracts/meta-signature';
@@ -9,30 +10,6 @@ const graphVersion = 'v27.0';
 const maxWebhookBytes = 32 * 1024;
 const maxWebhookChanges = 16;
 const isoTimestamp = /^(\d{4}-\d{2}-\d{2})T(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d{1,3})?(?:Z|[+-](?:[01]\d|2[0-3]):?[0-5]\d)$/u;
-
-export interface MetaLeadAdsScope {
-  readonly baseUrl: string;
-  readonly accessToken: string;
-  readonly pageId: string;
-  readonly formId: string;
-  readonly appSecret: Uint8Array;
-}
-
-export interface MetaLeadAdsObservation {
-  readonly pageId: string;
-  readonly formId: string;
-  readonly leadId: string;
-  readonly createdAt: string;
-}
-
-export class MetaLeadAdsReadError extends Error {
-  constructor(readonly code: 'INVALID_CONFIG' | 'INVALID_SIGNATURE' | 'INVALID_WEBHOOK' | 'SCOPE_MISMATCH' |
-    'AUTH_EXPIRED' | 'FORBIDDEN' | 'RATE_LIMITED' | 'PROVIDER_UNAVAILABLE' | 'PROVIDER_REJECTED' |
-    'INVALID_RESPONSE') {
-    super(code);
-    this.name = 'MetaLeadAdsReadError';
-  }
-}
 
 function record(value: unknown, error: 'INVALID_WEBHOOK' | 'INVALID_RESPONSE'): Record<string, unknown> {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw new MetaLeadAdsReadError(error);
@@ -81,10 +58,29 @@ export class MetaLeadAdsConnector {
   }
 
   async readSignedWebhook(rawBody: Uint8Array, signature: unknown): Promise<readonly MetaLeadAdsObservation[]> {
+    this.verifySignature(rawBody, signature);
+    return this.readScopedLeads(this.scopedLeadIds(rawBody));
+  }
+
+  /** Validate the one-event fixture before replay lookup, without provider I/O. */
+  prepareSingleLead(
+    rawBody: Uint8Array,
+    signature: unknown,
+    expectedLeadId: string,
+  ): () => Promise<MetaLeadAdsObservation> {
+    this.verifySignature(rawBody, signature);
+    const leadIds = this.scopedLeadIds(rawBody, true);
+    if (leadIds[0] !== expectedLeadId) throw new MetaLeadAdsReadError('SCOPE_MISMATCH');
+    return async () => (await this.readScopedLeads(leadIds))[0];
+  }
+
+  private verifySignature(rawBody: Uint8Array, signature: unknown): void {
     if (!verifyMetaSignature(rawBody, signature, this.appSecret, maxWebhookBytes)) {
       throw new MetaLeadAdsReadError('INVALID_SIGNATURE');
     }
-    const leadIds = this.scopedLeadIds(rawBody);
+  }
+
+  private async readScopedLeads(leadIds: readonly string[]): Promise<readonly MetaLeadAdsObservation[]> {
     if (leadIds.length === 0) return [];
     try {
       return await withBoundedFixtureRelay(this.baseUrl, async base => {
@@ -100,7 +96,7 @@ export class MetaLeadAdsConnector {
     }
   }
 
-  private scopedLeadIds(rawBody: Uint8Array): string[] {
+  private scopedLeadIds(rawBody: Uint8Array, single = false): string[] {
     let decoded: unknown;
     try {
       decoded = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(rawBody)) as unknown;
@@ -108,7 +104,7 @@ export class MetaLeadAdsConnector {
       throw new MetaLeadAdsReadError('INVALID_WEBHOOK');
     }
     const payload = record(decoded, 'INVALID_WEBHOOK');
-    if (payload.object !== 'page' || !Array.isArray(payload.entry) ||
+    if (payload.object !== 'page' || !Array.isArray(payload.entry) || (single && payload.entry.length !== 1) ||
       payload.entry.length > maxWebhookChanges) {
       throw new MetaLeadAdsReadError('INVALID_WEBHOOK');
     }
@@ -116,7 +112,9 @@ export class MetaLeadAdsConnector {
     let changeCount = 0;
     for (const rawEntry of payload.entry) {
       const entry = record(rawEntry, 'INVALID_WEBHOOK');
-      if (!validId(entry.id) || !Array.isArray(entry.changes)) throw new MetaLeadAdsReadError('INVALID_WEBHOOK');
+      if (!validId(entry.id) || !Array.isArray(entry.changes) || (single && entry.changes.length !== 1)) {
+        throw new MetaLeadAdsReadError('INVALID_WEBHOOK');
+      }
       changeCount += entry.changes.length;
       if (changeCount > maxWebhookChanges) throw new MetaLeadAdsReadError('INVALID_WEBHOOK');
       for (const rawChange of entry.changes) {
@@ -133,6 +131,7 @@ export class MetaLeadAdsConnector {
         ids.add(value.leadgen_id);
       }
     }
+    if (single && ids.size !== 1) throw new MetaLeadAdsReadError('INVALID_WEBHOOK');
     return [...ids];
   }
 
