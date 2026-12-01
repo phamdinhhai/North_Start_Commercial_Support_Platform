@@ -1,4 +1,7 @@
-import { IntegrationError, type IntegrationScope } from '../../ports/integration';
+import {
+    apiFixtureTarget, integrationProviderSurfaces, IntegrationError, isApiFixtureSurface,
+    type IntegrationProviderSurface, type IntegrationScope,
+} from '../../ports/integration';
 
 export interface SigningKey { kid: string; secret?: string; state: 'active' | 'verify' | 'retired' }
 
@@ -77,8 +80,13 @@ function allowlist(env: NodeJS.ProcessEnv): IntegrationScope[] {
         const keys = isObject(e) ? Object.keys(e).sort().join() : '';
         if (!isObject(e) || !['accountId,connectionId,pageId,workspaceId', 'accountId,connectionId,pageId,providerSurface,workspaceId', 'accountId,connectionId,pageId,providerSurface,target,workspaceId', 'accountId,connectionId,pageId,target,workspaceId'].includes(keys)) return misconfigured();
         if (![e.workspaceId, e.connectionId, e.accountId, e.pageId].every(isId)) return misconfigured();
-        if (e.providerSurface !== undefined && !['pancake-conversations', 'meta-ads', 'hubspot-crm'].includes(e.providerSurface as string)) return misconfigured();
-        if (e.target !== undefined && (!isObject(e.target) || Object.keys(e.target).some(k => !['pageId', 'conversationId', 'campaignId', 'adsetId', 'adId', 'contactId', 'companyId', 'dealId'].includes(k)) || Object.values(e.target).some(v => !isId(v)))) return misconfigured();
+        const surface = e.providerSurface as IntegrationProviderSurface | undefined;
+        if (surface !== undefined && !integrationProviderSurfaces.includes(surface)) return misconfigured();
+        if (surface && isApiFixtureSurface(surface)) {
+            if (!isObject(e.target) || Object.keys(e.target).join() !== apiFixtureTarget[surface] ||
+                typeof e.target[apiFixtureTarget[surface]] !== 'string' ||
+                !/^fixture-[1-9]\d{0,19}$/u.test(e.target[apiFixtureTarget[surface]] as string)) return misconfigured();
+        } else if (e.target !== undefined && (!isObject(e.target) || Object.keys(e.target).some(k => !['pageId', 'conversationId', 'campaignId', 'adsetId', 'adId', 'contactId', 'companyId', 'dealId'].includes(k)) || Object.values(e.target).some(v => !isId(v)))) return misconfigured();
         return canonicalScope(e as unknown as IntegrationScope);
     });
     if (new Set(scopes.map((s) => JSON.stringify(s))).size !== scopes.length) return misconfigured();

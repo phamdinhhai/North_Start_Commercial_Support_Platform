@@ -93,7 +93,7 @@ export class AppModule implements NestModule {
     // bodyLimit. Register before route discovery, including test applications.
     this.adapterHost.httpAdapter.getInstance().addHook('onRoute', (route) => {
       const config = route.config as { bodyLimit?: number } | undefined;
-      if (config?.bodyLimit === 8192) route.bodyLimit = 8192;
+      if (typeof config?.bodyLimit === 'number') route.bodyLimit = config.bodyLimit;
     });
     // Correlation IDs, structured access log and bounded counters (infra/observability).
     registerHttpObservability(this.adapterHost.httpAdapter.getInstance() as unknown as HookHost, this.logger, this.metrics);

@@ -1,6 +1,6 @@
 import { createHash, randomUUID, timingSafeEqual } from 'node:crypto';
 import type { AuthContext } from '../../ports/auth';
-import type { Enrollment, EnrollmentActor, IntegrationScope, IntegrationStore } from '../../ports/integration';
+import { isApiFixtureSurface, type Enrollment, type EnrollmentActor, type IntegrationScope, type IntegrationStore } from '../../ports/integration';
 import { fail, isId, isObject, loadConfig, type IntakeConfig } from './config';
 import { CAPABILITY, sign, verify } from './token';
 import { validateUpload } from './upload-validation';
@@ -153,7 +153,12 @@ export class IntegrationIntake {
         if(result.native.accountId!==claim.scope.accountId||Object.entries(claim.scope.target!).some(([k,v])=>result.native[k]!==v))return fail('TARGET_SCOPE_MISMATCH',403);
         const upload={captureId:body.captureId,sequence:body.sequence as number,pageId:claim.scope.pageId,observation:{method:'official-api',fixture:true,sourceAuthority:'synthetic_fixture',observedAt:new Date().toISOString(),native:result.native,...(result.facts?{facts:result.facts}:{}),hybridEnvelope:{} as HybridObservationEnvelope}};
         upload.observation.hybridEnvelope=receiptEnvelope(claim,upload,'official_api');
-        return this.store.append(claim,upload,createHash('sha256').update(JSON.stringify(upload)).digest('hex'));
+        // A provider read is identified by the signed scope and the client request.
+        // If two workers read concurrently, the first committed observation wins.
+        const replayIdentity = isApiFixtureSurface(claim.scope.providerSurface)
+          ? [claim.id, body.captureId, body.sequence, 'official-api']
+          : upload;
+        return this.store.append(claim,upload,createHash('sha256').update(JSON.stringify(replayIdentity)).digest('hex'));
     }
     async reconcileHybrid(auth:unknown) {
         const claim=this.hybridClaim(auth);

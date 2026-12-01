@@ -7,7 +7,21 @@ export interface IntegrationScope {
     pageId: string;
     target?: Readonly<Record<string, string>>;
 }
-export type IntegrationProviderSurface = 'pancake-conversations' | 'meta-ads' | 'hubspot-crm';
+export const integrationProviderSurfaces = [
+    'pancake-conversations', 'meta-ads', 'hubspot-crm', 'tiktok-marketing', 'google-ads', 'pancake-pos', 'zalo-oa',
+] as const;
+export type IntegrationProviderSurface = typeof integrationProviderSurfaces[number];
+
+export const apiFixtureTarget = {
+    'tiktok-marketing': 'campaignId',
+    'google-ads': 'campaignId',
+    'pancake-pos': 'orderId',
+    'zalo-oa': 'oaId',
+} as const;
+
+export function isApiFixtureSurface(surface: IntegrationProviderSurface): surface is keyof typeof apiFixtureTarget {
+    return Object.hasOwn(apiFixtureTarget, surface);
+}
 export interface Enrollment {
     id: string;
     scope: IntegrationScope;

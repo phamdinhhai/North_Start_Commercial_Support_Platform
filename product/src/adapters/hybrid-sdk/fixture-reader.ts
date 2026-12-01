@@ -1,11 +1,13 @@
-import type {IntegrationScope} from '../../ports/integration';
+import {IntegrationError, isApiFixtureSurface, type IntegrationScope} from '../../ports/integration';
 import type {HybridFixtureReader} from '../../ports/hybrid-fixture-reader';
 import {HubSpotReadConnector, MetaAdsReadConnector} from './sdk-connectors';
 import {withBoundedFixtureRelay} from './bounded-fixture-relay';
+import {readScopedApiFixture} from './scoped-api-fixture-read';
 
 interface Config {
  workspaceId:string; connectionId:string; accountId:string; baseUrl:string;
  accessToken:string; expiresAt:string; currency?:string; timezone?:string; revoked?:boolean;
+ developerToken?:string; reportDate?:string;
 }
 const id=(v:unknown):v is string=>typeof v==='string'&&/^[A-Za-z0-9_-]{1,256}$/u.test(v);
 const object=(v:unknown)=>v&&typeof v==='object'&&!Array.isArray(v)?v as Record<string,unknown>:null;
@@ -22,10 +24,10 @@ function loopback(base:string) {
  const url=new URL(base);
  if(url.protocol!=='http:'||url.hostname!=='127.0.0.1'||!url.port||url.pathname!=='/'||url.username||url.password||url.search||url.hash)throw new Error('LOCAL_PROVIDER_BASE_REQUIRED');
 }
-function credentialClass(surface:IntegrationScope['providerSurface'], token:string) {
- const prefix=surface==='hubspot-crm'?'hs':surface==='meta-ads'?'meta':'pancake';
- return token.startsWith(`${prefix}-fixture`);
-}
+const prefixes: Record<IntegrationScope['providerSurface'], string> = {
+ 'hubspot-crm': 'hs', 'meta-ads': 'meta', 'pancake-conversations': 'pancake',
+ 'pancake-pos': 'pancake-pos', 'tiktok-marketing': 'tiktok', 'google-ads': 'google', 'zalo-oa': 'zalo',
+};
 
 /** Server-owned fixture config; never accepts provider endpoints or credentials from a client. */
 export class ConfiguredHybridFixtureReader implements HybridFixtureReader {
@@ -38,7 +40,12 @@ export class ConfiguredHybridFixtureReader implements HybridFixtureReader {
   const seen=new Set<string>();
   this.configs=parsed.map(value=>{
    const v=object(value);
-   if(!v||!id(v.workspaceId)||!id(v.connectionId)||!id(v.accountId)||typeof v.baseUrl!=='string'||typeof v.accessToken!=='string'||!/^(pancake|meta|hs)-fixture(?:-[A-Za-z0-9_-]+)?$/u.test(v.accessToken)||typeof v.expiresAt!=='string'||!Number.isFinite(Date.parse(v.expiresAt)))throw new Error('HYBRID_FIXTURE_CONFIG_INVALID');
+   if(!v||!id(v.workspaceId)||!id(v.connectionId)||!id(v.accountId)||typeof v.baseUrl!=='string'||typeof v.accessToken!=='string'||!/^(pancake|meta|hs|pancake-pos|tiktok|google|zalo)-fixture(?:-[A-Za-z0-9_-]+)?$/u.test(v.accessToken)||typeof v.expiresAt!=='string'||!Number.isFinite(Date.parse(v.expiresAt)))throw new Error('HYBRID_FIXTURE_CONFIG_INVALID');
+   if ((v.developerToken !== undefined && (typeof v.developerToken !== 'string' ||
+       !/^google-dev-fixture(?:-[A-Za-z0-9_-]{1,128})?$/u.test(v.developerToken))) ||
+       (v.reportDate !== undefined && (typeof v.reportDate !== 'string' || !/^\d{4}-\d{2}-\d{2}$/u.test(v.reportDate)))) {
+    throw new Error('HYBRID_FIXTURE_CONFIG_INVALID');
+   }
    loopback(v.baseUrl);
    const key=JSON.stringify([v.workspaceId,v.connectionId]);
    if(seen.has(key))throw new Error('DUPLICATE_CREDENTIAL_SCOPE');
@@ -51,17 +58,20 @@ export class ConfiguredHybridFixtureReader implements HybridFixtureReader {
  }
  private admit(scope:IntegrationScope) {
   const c=this.configs.find(v=>v.workspaceId===scope.workspaceId&&v.connectionId===scope.connectionId);
-  if(!c||c.revoked||c.accountId!==scope.accountId||Date.parse(c.expiresAt)<=Date.now())throw new Error('CREDENTIAL_UNAVAILABLE');
+  if(!c||c.revoked||c.accountId!==scope.accountId||Date.parse(c.expiresAt)<=Date.now())throw new IntegrationError('CREDENTIAL_UNAVAILABLE',403);
   if(!scope.target||!Object.keys(scope.target).length||Object.values(scope.target).some(v=>!v.startsWith('fixture-')||!id(v)))throw new Error('FIXTURE_TARGET_REQUIRED');
-  if(!credentialClass(scope.providerSurface,c.accessToken))throw new Error('CREDENTIAL_CLASS_MISMATCH');
+  if(!c.accessToken.startsWith(`${prefixes[scope.providerSurface]}-fixture`))throw new Error('CREDENTIAL_CLASS_MISMATCH');
   const key=JSON.stringify([scope.workspaceId,scope.connectionId]),now=Date.now();
   let budget=this.budgets.get(key);
   if(!budget||now-budget.start>=60000)budget={start:now,last:0,count:0};
-  if(budget.count>=25||budget.last&&now-budget.last<1000)throw new Error('LOCAL_RATE_LIMIT');
+  if(budget.count>=25||budget.last&&now-budget.last<1000)throw new IntegrationError('LOCAL_RATE_LIMIT',429);
   budget.count++;budget.last=now;this.budgets.set(key,budget);return c;
  }
  async read(scope:IntegrationScope):ReturnType<HybridFixtureReader['read']> {
   const c=this.admit(scope),target=scope.target!;
+  if (isApiFixtureSurface(scope.providerSurface)) {
+   return readScopedApiFixture({ ...scope, providerSurface: scope.providerSurface }, c);
+  }
   if(scope.providerSurface==='pancake-conversations') {
    if(!c.accessToken.startsWith('pancake-fixture')||!target.pageId||!target.conversationId)throw new Error('CREDENTIAL_CLASS_MISMATCH');
    return withBoundedFixtureRelay(c.baseUrl,async base=>{

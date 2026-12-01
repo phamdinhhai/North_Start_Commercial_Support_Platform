@@ -1,4 +1,4 @@
-import type {Enrollment,Upload} from '../../ports/integration';
+import {isApiFixtureSurface, type Enrollment, type Upload} from '../../ports/integration';
 import {fail,isId,isObject} from './config';
 import {receiptEnvelope} from './hybrid-envelope';
 const keys=(value:Record<string,unknown>,expected:string)=>Object.keys(value).sort().join()===expected;
@@ -6,6 +6,7 @@ const surfaces:Record<string,string>={'pancake-conversations':'pancake','meta-ad
 const identifiers=['pageId','conversationId','campaignId','adsetId','adId','contactId','companyId','dealId'];
 /** No raw payload, cookie, token, client digest or authority field is accepted. */
 export function validateHybridUpload(input:unknown,claim:Enrollment):Upload {
+ if (isApiFixtureSurface(claim.scope.providerSurface)) return fail('PROVIDER_READ_ONLY',403);
  if(!isObject(input)||!keys(input,'captureId,enrollmentId,observation,sequence')||input.enrollmentId!==claim.id||!isId(input.captureId)||!Number.isSafeInteger(input.sequence)||(input.sequence as number)<1||!isObject(input.observation))return fail('INPUT_INVALID');
  const o=input.observation,s=claim.scope,target=s.target;
  if(!target||Object.keys(target).some(k=>!['pageId','conversationId','campaignId','adsetId','adId','contactId','companyId','dealId'].includes(k))||!Object.keys(target).some(k=>k!=='pageId')||Object.values(target).some(v=>!isId(v)||!v.startsWith('fixture-')))return fail('FIXTURE_TARGET_REQUIRED',403);

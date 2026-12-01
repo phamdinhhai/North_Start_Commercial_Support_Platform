@@ -73,6 +73,10 @@ suite('hybrid receipts reuse existing PostgreSQL checkpoint transaction',()=>{
    const headers = { authorization: 'Bearer ' + grant.token };
    const payload = { enrollmentId: grant.enrollmentId, captureId: 'fixture-http-meta', sequence: 1 };
    const http = app.getHttpAdapter().getInstance();
+   const oversized = await http.inject({
+    method: 'POST', url: '/v1/hybrid/provider-read', payload: { extra: 'x'.repeat(4096) },
+   });
+   expect(oversized.statusCode).toBe(413);
    const read = () => http.inject({ method: 'POST', url: '/v1/hybrid/provider-read', headers, payload });
    const first = await read();
    expect(first.statusCode, first.body).toBe(201);
@@ -107,5 +111,137 @@ suite('hybrid receipts reuse existing PostgreSQL checkpoint transaction',()=>{
    vi.unstubAllEnvs();
   }
  });
+ it('executes the reviewed TikTok, Google Ads, Pancake POS and Zalo OA adapters through scoped HTTP receipts', async () => {
+  const connections = [
+   { providerSurface: 'tiktok-marketing', accountId: '456', target: { campaignId: 'fixture-123' },
+    accessToken: 'tiktok-fixture-http', reportDate: '2026-11-02', system: 'tiktok_marketing', facts: { impressions: '42', spend: '19.75' } },
+   { providerSurface: 'google-ads', accountId: '9999999999', target: { campaignId: 'fixture-111' },
+    accessToken: 'google-fixture-http', developerToken: 'google-dev-fixture-http', system: 'google_ads', facts: { clicks: '42', costMicros: '12345678901234567' } },
+   { providerSurface: 'pancake-pos', accountId: '99', target: { orderId: 'fixture-42' },
+    accessToken: 'pancake-pos-fixture-http', system: 'pancake_pos', facts: { providerResourceId: '42', status: 1 } },
+   { providerSurface: 'zalo-oa', accountId: '789', target: { oaId: 'fixture-789' },
+    accessToken: 'zalo-fixture-http', system: 'zalo_oa', facts: { providerResourceId: '789', providerVerified: 'true' } },
+  ].map(item => ({ ...item, workspaceId: workspace, connectionId: 'fixture-http-' + item.providerSurface, pageId: item.accountId }));
+  const forwarded: Array<{ path: string; method: string; page?: string }> = [];
+  let limited = true;
+  const emulator = createServer(async (request, response) => {
+   const url = new URL(request.url ?? '/', 'http://localhost');
+   const call = { path: url.pathname, method: request.method ?? '', page: undefined as string | undefined };
+   forwarded.push(call);
+   const send = (body: unknown, status = 200) => {
+    response.writeHead(status, { 'content-type': 'application/json' });
+    response.end(JSON.stringify(body));
+   };
+   if (url.pathname === '/open_api/v1.3/report/integrated/get/') {
+    call.page = url.searchParams.get('page') ?? '1';
+    if (limited) { limited = false; return send({ code: 40016 }, 429); }
+    return send({ code: 0, data: { list: [{
+     dimensions: { campaign_id: call.page === '1' ? '124' : '123', stat_time_day: '2026-11-02 00:00:00' },
+     metrics: { impressions: '42', clicks: '4', spend: '19.75' },
+    }], page_info: { page: Number(call.page), page_size: 100, total_page: 2 } } });
+   }
+   if (url.pathname === '/v25/customers/9999999999/googleAds:search') {
+    const chunks: Buffer[] = [];
+    for await (const chunk of request) chunks.push(Buffer.from(chunk));
+    const body = JSON.parse(Buffer.concat(chunks).toString('utf8')) as { query: string; pageToken?: string };
+    call.page = body.pageToken;
+    if (!body.query.includes('campaign.id = 111')) return send({ error: 'missing campaign scope' }, 400);
+    if (!body.pageToken) return send({ nextPageToken: 'fixture-google-next' });
+    return send({ results: [{ customer: { id: '9999999999', currencyCode: 'USD' }, campaign: { id: '111' },
+     metrics: { clicks: '42', costMicros: '12345678901234567' } }] });
+   }
+   if (url.pathname === '/api/v1/shops/99/orders/42') return send({ id: 42, shop_id: 99, status: 1 });
+   if (url.pathname === '/v2.0/oa/getoa') return send({ error: 0, data: { oa_id: '789', name: 'fixture-name', is_verified: true } });
+   return send({}, 404);
+  });
+  await new Promise<void>(resolve => emulator.listen(0, '127.0.0.1', resolve));
+  const allowlist = connections.map(({ providerSurface, accountId, target, workspaceId, connectionId, pageId }) => ({
+   providerSurface, accountId, target, workspaceId, connectionId, pageId,
+  }));
+  const config = {
+   ...env, AIL_SCOPE_ALLOWLIST: JSON.stringify(allowlist), PILOT_STORE_MODE: 'memory',
+   HYBRID_API_FIXTURES_JSON: JSON.stringify(connections.map(item => ({
+    ...item, expiresAt: '2099-01-01T00:00:00Z', baseUrl: 'http://127.0.0.1:' + (emulator.address() as AddressInfo).port,
+   }))),
+  };
+  for (const [name, value] of Object.entries(config)) vi.stubEnv(name, value);
+  let app: NestFastifyApplication | undefined;
+  try {
+   const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
+    .overrideProvider(PostgresService)
+    .useValue(new PostgresService({ connectionString: process.env.TEST_DATABASE_URL }))
+    .compile();
+   app = moduleRef.createNestApplication<NestFastifyApplication>(new FastifyAdapter(), { logger: false });
+   app.setGlobalPrefix('v1');
+   await app.init();
+   const intake = app.get(IntegrationIntake);
+   const http = app.getHttpAdapter().getInstance();
+   for (const item of connections) {
+    const grant = await intake.enrollAsPrincipal(ctx(), { connectionId: item.connectionId });
+    const headers = { authorization: 'Bearer ' + grant.token };
+    const payload = { enrollmentId: grant.enrollmentId, captureId: 'fixture-http-read-' + item.providerSurface, sequence: 1 };
+    const invoke = () => http.inject({ method: 'POST', url: '/v1/hybrid/provider-read', headers, payload });
+    const browser = await http.inject({ method: 'POST', url: '/v1/hybrid/observations', headers, payload });
+    expect(browser.json()).toEqual({ code: 'PROVIDER_READ_ONLY' });
+    if (item.providerSurface === 'tiktok-marketing') {
+     const blocked = await invoke();
+     expect(blocked.statusCode).toBe(429);
+     expect(blocked.json()).toEqual({ code: 'PROVIDER_RATE_LIMITED' });
+     expect((await db.query('SELECT id FROM integration_receipt WHERE enrollment_id=$1', [grant.enrollmentId])).rowCount).toBe(0);
+     await new Promise(resolve => setTimeout(resolve, 1050));
+    }
+    const first = await invoke();
+    expect(first.statusCode, first.body).toBe(201);
+    const receipt = first.json();
+    expect(receipt).toMatchObject({ disposition: 'stored', checkpoint: 1, completeness: 'UNKNOWN' });
+    const requestsAfterCommit = forwarded.length;
+    const replay = await invoke();
+    expect(replay.json()).toMatchObject({ receiptId: receipt.receiptId, disposition: 'duplicate', checkpoint: 1 });
+    expect(forwarded).toHaveLength(requestsAfterCommit);
+    const view = await http.inject({ method: 'GET', url: '/v1/hybrid/reconciliation', headers });
+    expect(view.statusCode, view.body).toBe(200);
+    expect(view.json()).toMatchObject({
+     completeness: 'UNKNOWN', identityStatus: 'UNKNOWN',
+     observations: [{ fixture: true, native: { system: item.system, accountId: item.accountId }, payload: { facts: item.facts } }],
+    });
+    expect(view.body).not.toContain(item.accessToken);
+    await intake.revokeAsPrincipal(ctx(), { enrollmentId: grant.enrollmentId });
+    expect((await invoke()).statusCode).toBe(401);
+    expect(forwarded).toHaveLength(requestsAfterCommit);
+   }
+   expect(forwarded).toEqual([
+    { path: '/open_api/v1.3/report/integrated/get/', method: 'GET', page: '1' },
+    { path: '/open_api/v1.3/report/integrated/get/', method: 'GET', page: '1' },
+    { path: '/open_api/v1.3/report/integrated/get/', method: 'GET', page: '2' },
+    { path: '/v25/customers/9999999999/googleAds:search', method: 'POST', page: undefined },
+    { path: '/v25/customers/9999999999/googleAds:search', method: 'POST', page: 'fixture-google-next' },
+    { path: '/api/v1/shops/99/orders/42', method: 'GET', page: undefined },
+    { path: '/v2.0/oa/getoa', method: 'GET', page: undefined },
+   ]);
+
+   const google = connections[1];
+   const concurrent = await intake.enrollAsPrincipal(ctx(), { connectionId: google.connectionId });
+   const sameRequest = { enrollmentId: concurrent.enrollmentId, captureId: 'fixture-concurrent', sequence: 1 };
+   let arrived = 0;
+   let release = () => {};
+   const bothReadersStarted = new Promise<void>(resolve => { release = resolve; });
+   const worker = (clicks: string) => ({ read: async () => {
+    arrived++;
+    if (arrived === 2) release();
+    await bothReadersStarted;
+    return { native: { accountId: google.accountId, campaignId: 'fixture-111' }, facts: { clicks } };
+   } });
+   const parallel = await Promise.all(['2', '3'].map(clicks =>
+    intake.appendHybridProvider('Bearer ' + concurrent.token, sameRequest, worker(clicks))));
+   expect(parallel.map(result => result.disposition).sort()).toEqual(['duplicate', 'stored']);
+   expect(new Set(parallel.map(result => result.receiptId)).size).toBe(1);
+   expect((await db.query('SELECT id FROM integration_receipt WHERE enrollment_id=$1', [concurrent.enrollmentId])).rowCount).toBe(1);
+  } finally {
+   await app?.close();
+   emulator.closeAllConnections();
+   await new Promise<void>(resolve => emulator.close(() => resolve()));
+   vi.unstubAllEnvs();
+  }
+ }, 15_000);
  it('applies enrollment and issuing-membership revocation to the next receipt',async()=>{const grant=await service.enrollAsPrincipal(ctx(),{connectionId:scopes[1].connectionId});await service.revokeAsPrincipal(ctx(),{enrollmentId:grant.enrollmentId});await expect(service.appendHybrid('Bearer '+grant.token,observation(grant,1))).rejects.toMatchObject({code:'ENROLLMENT_INACTIVE'});const next=await service.enrollAsPrincipal(ctx(),{connectionId:scopes[2].connectionId});await members.revoke({workspaceId:workspace,issuer,subject});await expect(service.appendHybrid('Bearer '+next.token,observation(next,2))).rejects.toMatchObject({code:'ENROLLMENT_PRINCIPAL_INACTIVE'});});
 });
