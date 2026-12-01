@@ -252,9 +252,17 @@ describe('WP-05 Meta Ads synthetic SDK workflow', () => {
     });
 
     const reader = new ConfiguredHybridFixtureReader(makeConfig(base));
-    await expect(reader.read(metaScope)).resolves.toEqual({
+    await expect(reader.read(metaScope)).resolves.toMatchObject({
       native: { accountId: 'act_12345', campaignId: 'fixture-campaign-2' },
-      facts: { label: 'fixture-meta-target', lifecycle: 'present' },
+      facts: {
+        label: 'fixture-meta-target', lifecycle: 'present',
+        dateStart: '2026-11-01', dateStop: '2026-11-20', impressions: 42, spend: '19.75',
+        currency: 'USD', timezone: 'Asia/Ho_Chi_Minh', completeness: 'UNKNOWN',
+        reportingFacts: {
+          revenueInference: 'UNSUPPORTED', attributionInference: 'UNSUPPORTED',
+          reportingWindow: { since: '2026-11-01', until: '2026-11-20' },
+        },
+      },
     });
     expect(paths).toHaveLength(2);
     expect(paths[0]).toContain('/v27.0/act_12345/insights');
@@ -386,7 +394,8 @@ describe('WP-05 Meta Ads synthetic SDK workflow', () => {
     expect(pairedView).toMatchObject({
       identityStatus: 'VERIFIED',
       completeness: 'UNKNOWN',
-      conflict: false,
+      // Native identity is verified, while provider-native metrics and browser facts differ.
+      conflict: true,
     });
     expect([...pairedView.authorities].sort()).toEqual(['browser_dom', 'official_api']);
 

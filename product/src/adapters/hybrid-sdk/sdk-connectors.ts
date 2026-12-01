@@ -5,12 +5,17 @@ import {metaReportingFacts} from './provider-fact-quality';
 
 export interface HubSpotRecord {readonly id:string;readonly properties:Record<string,string|undefined>}
 export interface HubSpotReadPage {readonly records:HubSpotRecord[];readonly nextCursor:string|null;readonly completeness:'UNKNOWN'}
-export interface MetaInsight {readonly accountId:string;readonly campaignId?:string;readonly campaignName?:string;readonly dateStart:string;readonly dateStop:string;readonly impressions:number;readonly spend:number;readonly currency:string;readonly timezone:string;readonly reportingFacts:ReturnType<typeof metaReportingFacts>}
+export interface MetaInsight {readonly accountId:string;readonly campaignId?:string;readonly campaignName?:string;readonly dateStart:string;readonly dateStop:string;readonly impressions:number;readonly spend:number;readonly spendDecimal:string;readonly currency:string;readonly timezone:string;readonly reportingFacts:ReturnType<typeof metaReportingFacts>}
 export interface MetaReadPage {readonly records:MetaInsight[];readonly nextCursor:string|null;readonly completeness:'UNKNOWN';readonly timezoneSource:'caller-supplied'}
 
 const validCalendarDate = (value:string) => /^\d{4}-\d{2}-\d{2}$/u.test(value) && Number.isFinite(Date.parse(value)) && new Date(value).toISOString().slice(0,10) === value;
 const validCursor = (value:unknown):value is string => typeof value === 'string' && value.length > 0 && value.length <= 512 && !/[\x00-\x1f\x7f]/u.test(value);
-const numericText = (value:unknown) => typeof value === 'number' || (typeof value === 'string' && value.trim().length > 0);
+const decimalText = (value: unknown): string => {
+  if (typeof value !== 'string' && typeof value !== 'number') throw new Error('META_SCHEMA_INVALID');
+  const text = String(value);
+  if (!/^\d{1,24}(?:\.\d{1,12})?$/u.test(text)) throw new Error('META_SCHEMA_INVALID');
+  return text;
+};
 const validBase = (value:string) => {
   const url = new URL(value);
   if (url.protocol !== 'http:' || url.hostname !== '127.0.0.1' || !url.port || url.username || url.password || url.search || url.hash || url.pathname!=='/') throw new Error('LOCAL_PROVIDER_BASE_REQUIRED');
@@ -97,12 +102,14 @@ export class MetaAdsReadConnector {
     const records=value.data.map(row=>{
       if(!row||typeof row!=='object'||Array.isArray(row))throw new Error('META_SCHEMA_INVALID');
       if(String(row.account_id)!==this.accountId.slice(4)||row.account_currency!==this.currency)throw new Error('META_SCOPE_MISMATCH');
-      if(!validCalendarDate(String(row.date_start))||!validCalendarDate(String(row.date_stop))||!numericText(row.impressions)||!Number.isSafeInteger(Number(row.impressions))||Number(row.impressions)<0||!numericText(row.spend)||!Number.isFinite(Number(row.spend))||Number(row.spend)<0)throw new Error('META_SCHEMA_INVALID');
+      const impressions = decimalText(row.impressions);
+      const spendDecimal = decimalText(row.spend);
+      if(!validCalendarDate(String(row.date_start))||!validCalendarDate(String(row.date_stop))||impressions.includes('.')||!Number.isSafeInteger(Number(impressions)))throw new Error('META_SCHEMA_INVALID');
       if(row.campaign_id!==undefined&&(typeof row.campaign_id!=='string'||!/^[A-Za-z0-9_-]{1,128}$/u.test(row.campaign_id)))throw new Error('META_SCHEMA_INVALID');
       if(String(row.date_start)<dateStart||String(row.date_stop)>dateStop||String(row.date_start)>String(row.date_stop))throw new Error('META_WINDOW_MISMATCH');
       const reportingFacts=metaReportingFacts({providerCurrency:String(row.account_currency),configuredCurrency:this.currency,configuredTimezone:this.timezone,since:String(row.date_start),until:String(row.date_stop)});
       if(row.campaign_name!==undefined&&(typeof row.campaign_name!=='string'||row.campaign_name.length>256||/[\x00-\x1f]/u.test(row.campaign_name)))throw new Error('META_SCHEMA_INVALID');
-      return {accountId:this.accountId,...(row.campaign_id?{campaignId:String(row.campaign_id)}:{}),...(row.campaign_name?{campaignName:String(row.campaign_name)}:{}),dateStart:String(row.date_start),dateStop:String(row.date_stop),impressions:Number(row.impressions),spend:Number(row.spend),currency:String(row.account_currency),timezone:this.timezone,reportingFacts};
+      return {accountId:this.accountId,...(row.campaign_id?{campaignId:String(row.campaign_id)}:{}),...(row.campaign_name?{campaignName:String(row.campaign_name)}:{}),dateStart:String(row.date_start),dateStop:String(row.date_stop),impressions:Number(impressions),spend:Number(spendDecimal),spendDecimal,currency:String(row.account_currency),timezone:this.timezone,reportingFacts};
     });
     return {records,nextCursor:cursor,completeness:'UNKNOWN',timezoneSource:'caller-supplied'};
   }

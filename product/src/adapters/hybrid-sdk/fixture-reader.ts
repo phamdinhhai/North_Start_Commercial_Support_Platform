@@ -9,10 +9,14 @@ interface Config {
 }
 const id=(v:unknown):v is string=>typeof v==='string'&&/^[A-Za-z0-9_-]{1,256}$/u.test(v);
 const object=(v:unknown)=>v&&typeof v==='object'&&!Array.isArray(v)?v as Record<string,unknown>:null;
-function fixtureFacts(label:unknown) {
- if(label===undefined)return {};
- if(typeof label!=='string'||!/^fixture-[A-Za-z0-9_-]{1,64}$/u.test(label))throw new Error('FABRICATED_FACT_REQUIRED');
- return {facts:{label,lifecycle:'present'}};
+function fixtureLabels(label: unknown) {
+ if (label === undefined) return undefined;
+ if (typeof label !== 'string' || !/^fixture-[A-Za-z0-9_-]{1,64}$/u.test(label)) throw new Error('FABRICATED_FACT_REQUIRED');
+ return { label, lifecycle: 'present' } as const;
+}
+function fixtureFacts(label: unknown) {
+ const facts = fixtureLabels(label);
+ return facts === undefined ? {} : { facts };
 }
 function loopback(base:string) {
  const url=new URL(base);
@@ -81,7 +85,20 @@ export class ConfiguredHybridFixtureReader implements HybridFixtureReader {
    for(let pageNumber=0;pageNumber<25;pageNumber++) {
     const page=await connector.readPage('2026-11-01','2026-11-20',after);
     const row=page.records.find(v=>v.campaignId===target.campaignId);
-    if(row)return {native:{accountId:row.accountId,campaignId:row.campaignId!},...fixtureFacts(row.campaignName)};
+    if (row) return {
+      native: { accountId: row.accountId, campaignId: row.campaignId! },
+      facts: {
+        ...fixtureLabels(row.campaignName),
+        dateStart: row.dateStart,
+        dateStop: row.dateStop,
+        impressions: row.impressions,
+        spend: row.spendDecimal,
+        currency: row.currency,
+        timezone: row.timezone,
+        reportingFacts: { ...row.reportingFacts },
+        completeness: page.completeness,
+      },
+    };
     if(page.nextCursor===null)break;
     if(cursors.has(page.nextCursor))throw new Error('META_PAGINATION_INVALID');
     cursors.add(page.nextCursor);
