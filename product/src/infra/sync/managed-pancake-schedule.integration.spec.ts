@@ -162,7 +162,8 @@ suite('managed Pancake recurring acquisition with one pooled client', () => {
       emptyContinuation = true;
       await due();
       expect(await once()).toBe('bounded');
-      expect(await streamState()).toMatchObject({ cursorVersion: 3, completed: false, cursor: 'pancake-http:fixture-next' });
+      expect(await streamState()).toMatchObject({ cursorVersion: 3, completed: false,
+        cursor: expect.stringMatching(/^pancake-http:[0-9a-f]{64}:fixture-next$/u) });
       await due();
       expect(await once()).toBe('complete');
       expect(await streamState()).toMatchObject({ cursorVersion: 4, completed: true, cursor: null });
