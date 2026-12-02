@@ -9,6 +9,7 @@ import {receiptEnvelope} from './hybrid-envelope';
 import {reconcileHybridSources, type HybridObservationEnvelope} from '../../ports/hybrid-observation';
 import type {HybridFixtureReader} from '../../ports/hybrid-fixture-reader';
 import type {SourceObservation} from '../../ports/source-observation';
+import { reconcilePancakeMessages } from './pancake-message-reconciliation';
 export { validateUpload } from './upload-validation';
 
 const TTL_MS = 900000;
@@ -221,5 +222,20 @@ export class IntegrationIntake {
         const receipts=await this.store.readHybrid(claim,true);
         const envelopes=receipts.map(u=>u.observation.hybridEnvelope).filter(Boolean) as HybridObservationEnvelope[];
         return reconcileHybridSources(envelopes,claim.scope);
+    }
+
+    async reconcilePancakeMessageHistory(auth: unknown) {
+        const claim = this.hybridClaim(auth);
+        const { scope } = claim;
+        const target = scope.target;
+        if (scope.providerSurface !== 'pancake-conversations' || !target ||
+            Object.keys(target).sort().join() !== 'conversationId,pageId' ||
+            scope.pageId !== scope.accountId || target.pageId !== scope.pageId) {
+            return fail('PROVIDER_OPERATION_SCOPE_MISMATCH', 403);
+        }
+        if (!this.store.readPancakeMessageSightings) return fail('HYBRID_READ_UNAVAILABLE', 503);
+        const sightings = await this.store.readPancakeMessageSightings(claim);
+        return { workspaceId: scope.workspaceId, connectionId: scope.connectionId, providerSurface: scope.providerSurface,
+            ...reconcilePancakeMessages({ pageId: target.pageId, conversationId: target.conversationId }, sightings) };
     }
 }

@@ -1,4 +1,4 @@
-import { Body, Controller, Header, Headers, HttpCode, HttpException, Inject, Post } from '@nestjs/common';
+import { Body, Controller, Get, Header, Headers, HttpCode, HttpException, Inject, Post } from '@nestjs/common';
 import { RouteConfig } from '@nestjs/platform-fastify';
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { IntegrationIntake } from '../application/integration/intake';
@@ -8,12 +8,17 @@ import { SOURCE_FIXTURE_DECODER, type SourceFixtureDecoder } from '../ports/sour
 import type { SourceObservation } from '../ports/source-observation';
 
 const MAX = 32 * 1024;
-function fixtureSecret() {
-  const secret = process.env.PANCAKE_WEBHOOK_FIXTURE_SECRET;
+function assertFixtureEnabled() {
   if (process.env.PANCAKE_WEBHOOK_FIXTURE_ENABLED !== 'true' ||
-      process.env.DEPLOYMENT_MODE !== 'test' || process.env.NODE_ENV !== 'test') {
+      process.env.DEPLOYMENT_MODE !== 'test' || process.env.NODE_ENV !== 'test' ||
+      /^(prod|production|pilot)$/iu.test((process.env.APP_MODE ?? '').trim())) {
     throw new IntegrationError('HYBRID_DISABLED', 404);
   }
+}
+
+function fixtureSecret() {
+  assertFixtureEnabled();
+  const secret = process.env.PANCAKE_WEBHOOK_FIXTURE_SECRET;
   if (!secret || Buffer.byteLength(secret) < 32 || Buffer.byteLength(secret) > 4096) throw new IntegrationError('AIL_CONFIGURATION', 503);
   return secret;
 }
@@ -28,6 +33,18 @@ function signature(raw: Buffer, value: unknown, secret: string) {
 export class PancakeWebhookController {
   constructor(@Inject(IntegrationIntake) private readonly intake: IntegrationIntake,
     @Inject(SOURCE_FIXTURE_DECODER) private readonly decoder: SourceFixtureDecoder) {}
+
+  @Get('message-reconciliation')
+  @Header('Cache-Control', 'no-store')
+  async reconcile(@Headers('authorization') authorization: unknown) {
+    try {
+      assertFixtureEnabled();
+      return await this.intake.reconcilePancakeMessageHistory(authorization);
+    } catch (error) {
+      if (error instanceof IntegrationError) throw new HttpException({ code: error.code }, error.status);
+      throw new HttpException({ code: 'RECONCILIATION_UNAVAILABLE' }, 503);
+    }
+  }
 
   @Post('webhook')
   @HttpCode(201)

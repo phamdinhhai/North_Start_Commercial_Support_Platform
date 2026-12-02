@@ -4,6 +4,7 @@ import { IntegrationError, managedFixtureReadRule, type Enrollment, type Upload,
 import type { AuthContext } from '../../ports/auth';
 import type { ProviderReadCredentialFence } from '../../ports/provider-credentials';
 import { recordMetaLeadObservations } from './pg-meta-lead-observation';
+import { readPancakeMessageSightings } from './pg-pancake-message-sightings';
 
 /**
  * Actor-attributed audit uses the existing append-only `audit_record` table (migration 001)
@@ -37,6 +38,12 @@ export class PgIntegrationStore implements IntegrationStore {
             const rows=await tx.query<{metadata:Upload;id:string;fingerprint:string}>(acrossConnection?'SELECT r.metadata,r.id,r.fingerprint FROM integration_receipt r JOIN integration_enrollment e ON e.id=r.enrollment_id WHERE e.scope=$1::jsonb ORDER BY r.received_at,r.id LIMIT 101':'SELECT metadata,id,fingerprint FROM integration_receipt WHERE enrollment_id=$1 ORDER BY sequence LIMIT 101',[acrossConnection?JSON.stringify(e.scope):e.id]);
             if(rows.rows.length>100)throw new IntegrationError('RECONCILIATION_CAPACITY_REACHED',409);
             return rows.rows.map(r=>({...r.metadata,receiptId:r.id,fingerprint:r.fingerprint}));
+        });
+    }
+    async readPancakeMessageSightings(e: Enrollment) {
+        return this.db.withTransaction(async tx => {
+            await this.requireHybridActive(tx, e);
+            return readPancakeMessageSightings(tx, e.scope);
         });
     }
     async enroll(e: Enrollment, audit: IssuanceAudit): Promise<void> {

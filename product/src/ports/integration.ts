@@ -1,5 +1,6 @@
 import type { AuthContext } from './auth';
 import type { ProviderReadCredentialFence } from './provider-credentials';
+import type { PancakeMessageSighting } from './pancake-message-sighting';
 
 /** Experimental metadata receipt contracts. // ADR-006 — no commercial mutation authority. */
 export interface IntegrationScope {
@@ -115,4 +116,5 @@ export interface IntegrationStore {
     append(enrollment: Enrollment, upload: Upload, fingerprint: string, credentialFence?: ProviderReadCredentialFence): Promise<ReceiptAck>;
     assertHybridActive?(enrollment: Enrollment): Promise<AuthContext | void>;
     readHybrid?(enrollment: Enrollment, acrossConnection?: boolean): Promise<readonly (Upload & {readonly receiptId?: string; readonly fingerprint?: string})[]>;
+    readPancakeMessageSightings?(enrollment: Enrollment): Promise<readonly PancakeMessageSighting[]>;
 }
