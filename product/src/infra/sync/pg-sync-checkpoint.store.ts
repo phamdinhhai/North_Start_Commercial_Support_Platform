@@ -64,11 +64,21 @@ export class PgSyncCheckpointStore implements SyncCheckpointStore {
     if(visited.rows.length)return fail('SYNC_CURSOR_LOOP');
    }
    const sameTx=new PgSourceIntegrationStore({withTransaction:<T>(fn:(executor:SqlExecutor)=>Promise<T>)=>fn(tx)} as PostgresService,this.receiptObserver);
+   const firstObservations = rescan ? await tx.query<{ receipt_id: string; observed_at: string }>(
+    `SELECT receipt_id, observation->>'observedAt' AS observed_at FROM source_receipt
+      WHERE workspace_id=$1 AND connection_id=$2 AND receipt_id=ANY($3::text[])`,
+    [w,c.id,page.observations.map(value=>value?.receiptId).filter((id):id is string=>typeof id==='string'&&id.length<=256)],
+   ) : undefined;
+   const firstObservedAt = new Map(firstObservations?.rows.map(row => [row.receipt_id, row.observed_at]));
    let accepted=0,duplicates=0;const receipts:SourceReceipt[]=[];
    for(const value of page.observations){
     const o=this.admit(value,w,{id:c.id,workspaceId:w,provider:c.provider,route:c.route,pageId:c.page_id,status:c.status,health:'SYNTHETIC_ONLY'});
     // Service identity is deliberately not a human admin and cannot claim responsibility.
-    const r=await sameTx.intake({workspaceId:w,userId:'sync-worker:'+s.id,role:'viewer',isDemo:false},c.id,o,{claimResponsibility:false});
+    // A rescan records its own page time. Reuse the original message observation time only
+    // for the immutable receipt comparison. Source intake still compares every other fact.
+    const prior = rescan && o.receiptId.startsWith('pancake-http:') ? firstObservedAt.get(o.receiptId) : undefined;
+    const r=await sameTx.intake({workspaceId:w,userId:'sync-worker:'+s.id,role:'viewer',isDemo:false},c.id,
+     prior ? {...o,observedAt:prior} : o,{claimResponsibility:false});
     receipts.push(r);if(r.disposition==='receipt_duplicate')duplicates++;else accepted++;
    }
    const version=s.cursor_version+1,digest=contentDigester().digest(w,'command',canonical);

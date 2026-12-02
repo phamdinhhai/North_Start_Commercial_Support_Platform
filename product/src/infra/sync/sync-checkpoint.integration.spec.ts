@@ -53,7 +53,8 @@ suite('R4.12 durable sync checkpoint and replay',()=>{
     success:true, page_id:pageId, conversation_id:conversationId, next_cursor:cursor === null ? 'next' : null,
     messages:(cursor === null ? ['fixture-scheduled-one', ...(requests.length > 3 ? ['fixture-scheduled-new'] : [])]
      : ['fixture-scheduled-two']).map(id => ({id, page_id:pageId,
-     conversation_id:conversationId, message:'Fabricated inquiry', type:'INBOX', observed_at:'2026-12-02T00:00:00Z',
+     conversation_id:conversationId, message:'Fabricated inquiry', type:'INBOX', observed_at:
+       requests.length > 3 ? '2026-12-02T01:00:00Z' : '2026-12-02T00:00:00Z',
      inserted_at:'2026-12-02T00:00:00Z'})),
    }));
   });
@@ -116,7 +117,13 @@ suite('R4.12 durable sync checkpoint and replay',()=>{
    expect(await sync.getStream(workspace,stream.id)).toMatchObject({cursorVersion:4,completed:true});
    const rescans = await db.query('SELECT accepted_count,duplicate_count FROM sync_page_commit WHERE stream_id=$1 AND version>2 ORDER BY version', [stream.id]);
    expect(rescans.rows).toEqual([{accepted_count:1,duplicate_count:1},{accepted_count:0,duplicate_count:1}]);
-   expect((await db.query('SELECT 1 FROM source_receipt WHERE workspace_id=$1 AND connection_id=$2', [workspace,connectionId])).rowCount).toBe(3);
+   const times = await db.query(`SELECT message_id, observation->>'observedAt' AS observed FROM source_receipt
+     WHERE workspace_id=$1 AND connection_id=$2 ORDER BY message_id`, [workspace,connectionId]);
+   expect(times.rows).toEqual([
+    {message_id:'fixture-scheduled-new',observed:'2026-12-02T01:00:00Z'},
+    {message_id:'fixture-scheduled-one',observed:'2026-12-02T00:00:00Z'},
+    {message_id:'fixture-scheduled-two',observed:'2026-12-02T00:00:00Z'},
+   ]);
   } finally {
    first.abort();
    replicas.abort();
