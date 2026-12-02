@@ -41,7 +41,8 @@ const idp=await startIdp(3441,origin);let app;
 async function start(){app=await NestFactory.create(AppModule,new FastifyAdapter({forceCloseConnections:true}),{logger:false});app.setGlobalPrefix('v1');await app.listen(3440,'127.0.0.1');}
 await start();const members=app.get(MEMBERSHIP_STORE);
 if (!resumingManaged) {
- for(const account of ['owner','recipient','viewer','bystander','foreign','admin'])await members.grant({workspaceId:account==='foreign'?'qa-browser-b':'qa-browser-a',issuer,subject:account,baseRole:account==='viewer'?'viewer':['admin','foreign'].includes(account)?'admin':account==='bystander'?'manager':'sales'});
+ const admins=process.env.PANCAKE_TAG_FIXTURE_ENABLED==='true'?['admin','foreign','recipient']:['admin','foreign'];
+ for(const account of ['owner','recipient','viewer','bystander','foreign','admin'])await members.grant({workspaceId:account==='foreign'?'qa-browser-b':'qa-browser-a',issuer,subject:account,baseRole:account==='viewer'?'viewer':admins.includes(account)?'admin':account==='bystander'?'manager':'sales'});
 }
 const source=new PgSourceIntegrationStore(db),credentials=new TestOnlyProviderCredentialStore('test',true);let fixture=null;
 async function seed(){

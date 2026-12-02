@@ -121,6 +121,9 @@ const appEnv = {
   AIL_RESEARCH_ENABLED: 'true', HYBRID_FIXTURE_ENABLED: 'true',
   AIL_SIGNING_SECRET: randomBytes(32).toString('hex'), AIL_SCOPE_ALLOWLIST: JSON.stringify([...cases.map(scope), managed]),
   EXTERNAL_OAUTH_FIXTURE_ENABLED: 'true', EXTERNAL_OAUTH_FIXTURE_CUSTODY_KEY: randomBytes(32).toString('base64'),
+  PANCAKE_TAG_FIXTURE_ENABLED: 'true', PANCAKE_TAG_FIXTURE_JSON: JSON.stringify({
+    workspaceId: managed.workspaceId, connectionId: managed.connectionId, pageId, conversationId, tagRef: 'fixture-follow-up',
+  }),
   EXTERNAL_OAUTH_FIXTURE_JSON: JSON.stringify({
     authorizeUrl: baseUrl + '/authorize', redirectUri: baseUrl + '/callback', tokenUrl: baseUrl + '/token',
     clientId: 'oauth-fixture-browser', pancakeReadBaseUrl: baseUrl + '/',
@@ -232,6 +235,44 @@ try {
     return state.enrollments.map(item => [item.providerSurface, item.delivery.receiptCount]).sort();
   });
   assert.deepEqual(counts, expectedSurfaces.map(surface => [surface, 1]).sort());
+  const governedStatus = active => active.getByRole('status').filter({ hasText: 'Đề xuất' });
+  const governedId = active => active.getByLabel('Mã đề xuất');
+  await page.getByRole('button', { name: 'Tạo đề xuất gắn thẻ' }).click();
+  await expect(governedStatus(page)).toHaveText('Đề xuất · PROPOSED');
+  const proposalId = await governedId(page).inputValue();
+  const proposalPath = '/v1/source-integrations/connections/' + managed.connectionId + '/governed-tag-proposals/' + proposalId;
+  await page.getByRole('button', { name: 'Xem trước' }).click();
+  await expect(governedStatus(page)).toHaveText('Đề xuất · PREVIEWED');
+  await expect(page.getByText('Cần một quản trị viên khác phê duyệt.')).toBeVisible();
+  assert.equal(await page.evaluate(async path => {
+    const session = await (await fetch('/v1/auth/session')).json();
+    const proposal = await (await fetch(path)).json();
+    return (await fetch(path + '/authorize', { method: 'POST',
+      headers: { 'content-type': 'application/json', 'X-CSRF-Token': session.csrfToken },
+      body: JSON.stringify({ reason: 'Self-approval regression', reviewedArgumentDigest: proposal.preview.reviewedArgumentDigest,
+        reviewedPreviewDigest: proposal.preview.reviewedPreviewDigest }) })).status;
+  }, proposalPath), 403);
+  const reviewer = await browser.newPage();
+  await openIntegrations(reviewer, 'recipient');
+  await governedId(reviewer).fill(proposalId);
+  await reviewer.getByRole('button', { name: 'Mở đề xuất' }).click();
+  await expect(governedStatus(reviewer)).toHaveText('Đề xuất · PREVIEWED');
+  await reviewer.getByRole('button', { name: 'Phê duyệt mô phỏng' }).click();
+  await expect(governedStatus(reviewer)).toHaveText('Đề xuất · AUTHORIZED');
+  await reviewer.getByRole('button', { name: 'Chạy mô phỏng' }).click();
+  await expect(governedStatus(reviewer)).toContainText('UNKNOWN');
+  await expect(reviewer.getByRole('button', { name: 'Chạy mô phỏng' })).toHaveCount(0);
+  await reviewer.getByRole('button', { name: 'Kiểm tra lại hiệu ứng' }).click();
+  await expect(governedStatus(reviewer)).toHaveText('Đề xuất · SUCCEEDED_VERIFIED · EXECUTED');
+  const evidence = new Client({ connectionString: dbTarget.href });
+  try {
+    await evidence.connect();
+    const starts = await evidence.query(`SELECT count(*)::int AS n FROM governed_action_event
+      WHERE proposal_id=$1 AND event_type='EXECUTION_STARTED'`, [proposalId]);
+    assert.equal(starts.rows[0].n, 1);
+  } finally {
+    await evidence.end();
+  }
   const foreign = await browser.newPage();
   await openIntegrations(foreign, 'foreign');
   const other = await foreign.evaluate(async () => {
@@ -245,8 +286,10 @@ try {
   });
   assert.deepEqual(other, [{ workspaceId: 'qa-browser-b', count: 0 }, { workspaceId: 'qa-browser-b', count: 0 }]);
   await expect(foreign.getByRole('button', { name: 'Đọc và lưu receipt' })).toHaveCount(0);
+  await expect(foreign.getByRole('button', { name: 'Tạo đề xuất gắn thẻ' })).toHaveCount(0);
+  assert.equal(await foreign.evaluate(async path => (await fetch(path)).status, proposalPath), 404);
   console.log(JSON.stringify({ result: 'PASS', synthetic: true, providerCalls: calls, receipts: counts,
-    managedOAuthReadAndRevoke: true, managedOAuthSurvivedProcessRestart: true, foreignWorkspaceDenied: true }));
+    managedOAuthReadAndRevoke: true, managedOAuthSurvivedProcessRestart: true, governedTagVerified: true, foreignWorkspaceDenied: true }));
 } catch (error) {
   console.error(error instanceof Error ? error.message : 'Provider browser fixture failed');
   console.error(log);
