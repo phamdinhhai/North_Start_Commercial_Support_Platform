@@ -104,7 +104,11 @@ try {
   const chooser = page.getByLabel('Tài nguyên');
   for (const item of cases) {
     await chooser.selectOption(scope(item).connectionId);
-    await page.getByRole('button', { name: 'Đọc và lưu receipt' }).click();
+    const [read] = await Promise.all([
+      page.waitForResponse(response => response.url().endsWith('/v1/hybrid/provider-read') && response.request().method() === 'POST'),
+      page.getByRole('button', { name: 'Đọc và lưu receipt' }).click(),
+    ]);
+    assert.equal(read.status(), 201, item.providerSurface);
     await expect(page.getByRole('status').filter({ hasText: 'Receipt' })).toContainText('UNKNOWN');
   }
   assert.deepEqual(calls, cases.map(item => item.providerSurface));
