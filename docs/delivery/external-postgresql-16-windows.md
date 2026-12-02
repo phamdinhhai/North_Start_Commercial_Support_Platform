@@ -74,6 +74,14 @@ node scripts/hybrid-browser/durable-e2e.mjs
 
 The browser command also needs the frontend dependencies installed and Chromium available via Playwright. It runs the fixture IdP, Nest app, local provider emulators and Vite on loopback. Use a fresh `qa_browser_*` database per run. The archive rehearsal separately creates and drops its source and restore databases. Its result includes the archive hash, table snapshot comparison, restore replay checks and elapsed time. It establishes a synthetic round trip, with a production recovery SLA still unmeasured.
 
+### Managed OAuth fixture
+
+The browser runner creates a temporary fixture key, provider emulator and connection binding for the managed Pancake Conversations workflow. The official PostgreSQL gate also runs `managed-provider-read.integration.spec.ts`. It uses signed loopback OIDC, actual Nest HTTP, separate app/database pools, and a simulated authorization server with PKCE validation. Use these harnesses to verify the feature.
+
+For local fixture composition, configure `DEPLOYMENT_MODE=test`, `PILOT_STORE_MODE=postgres`, `AUTH_MODE=oidc`, `EXTERNAL_OAUTH_FIXTURE_ENABLED=true` and an explicit IPv4 loopback `DATABASE_URL`. Apply migration 029. The separately supplied `EXTERNAL_OAUTH_FIXTURE_CUSTODY_KEY` must be a base64 encoding of 32 bytes. Reuse that same fixture key across an application restart when testing recovery. Keep it out of scripts, logs, browser state and database backups. Clearing the key disables decryption of existing ciphertext. Revoke can clear a stored grant without decrypting it.
+
+`EXTERNAL_OAUTH_FIXTURE_JSON` supplies loopback authorization, callback and token URLs and the configured SourceIntegration connection identity. `pancakeReadBaseUrl` is an IPv4 loopback origin with a trailing slash. A managed read binds the configured Pancake account and page to the existing source connection, required `messages.read` scope and a server-allowlisted fixture conversation. Do not configure a static fixture credential for that connection. The managed path supports local fixture credentials and applies no production credential custody policy.
+
 ## Cleanup
 
 After the suites stop, shut down the exact cluster you created.
