@@ -60,18 +60,33 @@ function decodePage(
   return { status: 'page', page: { pageKey, nextCursor, completed: marker.completed, observations } };
 }
 
-interface PancakeFixtureSyncPorts {
+export interface PancakeSyncPorts {
   readonly checkpointStore: (authorize: SyncCommitAuthorization) => SyncCheckpointStore;
   readonly getConnection: (workspaceId: string, connectionId: string) => Promise<SourceConnection | null>;
   readonly credentials: ProviderCredentialStore;
+}
+
+interface PancakeFixtureSyncPorts extends PancakeSyncPorts {
   readonly decoder: SourceFixtureDecoder;
   readonly readPage: ReadPancakeFixturePage;
 }
 
 /** Server-side offline worker. The producer's STATE is merely a candidate for the fenced commit. */
-export async function runPancakeFixtureSync(
+export function runPancakeFixtureSync(
   principal: ProviderServicePrincipal, owner: string,
   options: Omit<DurableSyncOptions, 'authorizeFetch'>, ports: PancakeFixtureSyncPorts,
+) {
+  return runPancakeSyntheticSync(principal, owner, options, ports, async (cursor, signal) => {
+    const response = await ports.readPage(cursor, signal);
+    return response.status === 'frames' ? decodePage(response.ndjson, cursor, principal.accountId, ports.decoder) : response;
+  });
+}
+
+/** Shared checkpoint composition for authorized Pancake fixture transports. */
+export async function runPancakeSyntheticSync(
+  principal: ProviderServicePrincipal, owner: string,
+  options: Omit<DurableSyncOptions, 'authorizeFetch'>, ports: PancakeSyncPorts,
+  request: (cursor: string | null, signal: AbortSignal) => Promise<TransportResponse>,
 ) {
   if (principal?.kind !== 'provider_service' || principal.provider !== 'pancake' || principal.capability !== 'read') {
     throw new SourceIntegrationError('SYNC_CONNECTION_BINDING_INVALID', 403);
@@ -80,24 +95,22 @@ export async function runPancakeFixtureSync(
   const { workspaceId, connectionId, provider, accountId } = principal;
   const connection = { connectionId, provider, accountId, mode: 'offline-synthetic' as const };
   const authorize = bindSyncCredential(ports.credentials, principal);
-  const authorizeFetch = () => authorize({ workspaceId, connectionId, provider, accountId });
+  const authorizeFetch = async () => {
+    await authorize({ workspaceId, connectionId, provider, accountId });
+    const current = await ports.getConnection(workspaceId, connectionId);
+    if (!current || current.workspaceId !== workspaceId || current.id !== connectionId) {
+      throw new SourceIntegrationError('SYNC_CONNECTION_NOT_FOUND', 404);
+    }
+    if (current.status !== 'active') throw new SourceIntegrationError('CONNECTION_REVOKED', 403);
+    if (current.provider !== provider || current.pageId !== accountId || current.route !== 'pancake-synthetic') {
+      throw new SourceIntegrationError('SYNC_CONNECTION_BINDING_INVALID', 403);
+    }
+  };
   await authorizeFetch();
-  const current = await ports.getConnection(workspaceId, connectionId);
-  if (!current || current.workspaceId !== workspaceId || current.id !== connectionId) {
-    throw new SourceIntegrationError('SYNC_CONNECTION_NOT_FOUND', 404);
-  }
-  if (current.status !== 'active') throw new SourceIntegrationError('CONNECTION_REVOKED', 403);
-  if (current.provider !== provider || current.pageId !== accountId) {
-    throw new SourceIntegrationError('SYNC_CONNECTION_BINDING_INVALID', 403);
-  }
   const checkpoints = ports.checkpointStore(authorize);
   const stream = await checkpoints.createStream(workspaceId, connectionId);
   if (stream.completed) return { status: 'complete' as const, cursor: null, pages: 0, items: 0 };
 
-  const request = async (cursor: string | null, signal: AbortSignal): Promise<TransportResponse> => {
-    const response = await ports.readPage(cursor, signal);
-    return response.status === 'frames' ? decodePage(response.ndjson, cursor, accountId, ports.decoder) : response;
-  };
   return runDurableOfflineSync(connection, workspaceId, stream.id, owner, {
     ...options, authorizeFetch,
   }, request, checkpoints);

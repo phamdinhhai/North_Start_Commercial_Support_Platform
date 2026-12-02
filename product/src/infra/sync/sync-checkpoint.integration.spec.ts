@@ -1,5 +1,6 @@
 import {beforeAll,afterAll,describe,expect,it,vi} from 'vitest';
 import {randomBytes,randomUUID} from 'node:crypto';
+import {createServer} from 'node:http';
 import {readFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {PostgresService,type SqlExecutor} from '../postgres/postgres.service';
@@ -8,9 +9,10 @@ import {TestOnlyProviderCredentialStore} from '../../application/provider-creden
 import {Migrator,loadMigrations} from '../postgres/migrator';
 import {PgSourceIntegrationStore} from '../source-integration/pg-source-integration.store';
 import {PgSyncCheckpointStore} from './pg-sync-checkpoint.store';
+import {createPancakeHttpSyncRequest} from './pancake-http-sync';
 import {admitSyncObservation} from '../../application/durable-sync/admission';
 import {runDurableOfflineSync} from '../../application/durable-sync/offline-sync';
-import {runPancakeFixtureSync} from '../../application/durable-sync/pancake-fixture-sync';
+import {runPancakeFixtureSync,runPancakeSyntheticSync} from '../../application/durable-sync/pancake-fixture-sync';
 import {SourceIntegrationError,type SourceObservation,type SourceProvider} from '../../ports/source-observation';
 import type {SyncCommitAuthorization} from '../../ports/durable-sync';
 const suite=process.env.TEST_DATABASE_URL?describe:describe.skip;
@@ -25,6 +27,107 @@ suite('R4.12 durable sync checkpoint and replay',()=>{
   checkpointStore: (authorize: SyncCommitAuthorization) => new PgSyncCheckpointStore(database, admitSyncObservation, authorize),
   getConnection: (workspaceId: string, connectionId: string) =>
    new PgSourceIntegrationStore(database).getConnection(workspaceId, connectionId),
+ });
+
+ it('resumes authorized Pancake HTTP pages across worker restart, rate limit and empty continuation', async () => {
+  const pageId = 'fixture-sync-page';
+  const conversationId = 'fixture-conversation';
+  const token = 'pancake-fixture-' + randomBytes(32).toString('hex');
+  const source = new PgSourceIntegrationStore(db);
+  const {id: connectionId} = await source.createConnection(ctx, {provider:'pancake', route:'pancake-synthetic', pageId});
+  const credentials = new TestOnlyProviderCredentialStore('test', true);
+  const {credentialId} = await credentials.configure(ctx, {workspaceId:workspace, connectionId, provider:'pancake',
+   accountId:pageId, scopes:['messages.read']}, token);
+  const principal = await credentials.issuePrincipal(ctx, credentialId);
+  const requests: Array<string | null> = [];
+  const message = {
+   id: 'fixture-message-one', page_id: pageId, conversation_id: conversationId, message: 'Fabricated inquiry',
+   type: 'INBOX', observed_at: '2026-12-02T00:00:00Z', inserted_at: '2026-12-02T00:00:00Z',
+  };
+  let rateLimit = true;
+  let echoToken = false;
+  let beforeResponse: (() => Promise<void>) | undefined;
+  const server = createServer((request, response) => {
+   const url = new URL(request.url ?? '/', 'http://127.0.0.1');
+   if (request.method !== 'GET' || url.pathname !== `/api/public_api/v1/pages/${pageId}/conversations/${conversationId}/messages`
+       || url.searchParams.get('page_access_token') !== token) { response.writeHead(403).end(); return; }
+   const cursor = url.searchParams.get('next_cursor');
+   requests.push(cursor);
+   if (cursor === 'first' && rateLimit) { response.writeHead(429, {'retry-after':'10'}).end(); return; }
+   const messages = cursor === 'first' ? [] : cursor === null ? [message] : [message, {...message, id:'fixture-message-two'}];
+   const next_cursor = cursor === null ? 'first' : cursor === 'first' ? 'second' : null;
+   const data = JSON.stringify({
+    success:true, page_id:pageId, conversation_id:conversationId, messages, next_cursor:echoToken ? token : next_cursor,
+   });
+   void Promise.resolve().then(() => beforeResponse?.()).then(
+    () => { response.writeHead(200, {'content-type':'application/json'}).end(data); },
+    () => { response.writeHead(500).end(); },
+   );
+  });
+  await new Promise<void>(resolve => { server.listen(0, '127.0.0.1', resolve); });
+  const restarted = new PostgresService({connectionString:process.env.TEST_DATABASE_URL, max:4});
+  try {
+   const address = server.address();
+   if (!address || typeof address === 'string') throw new Error('Loopback simulator unavailable');
+   const target = {baseUrl:`http://127.0.0.1:${address.port}`, workspaceId:workspace, connectionId, pageId, conversationId};
+   const options = {maxPages:1, maxItems:10, requestTimeoutMs:1000, leaseMs:5000};
+   const env = {DEPLOYMENT_MODE:'test', PANCAKE_HTTP_SYNC_FIXTURE_ENABLED:'true'};
+   const stream = await sync.createStream(workspace, connectionId);
+   expect(() => createPancakeHttpSyncRequest(principal, target, credentials, decodePancakeSynthetic, {...env, NODE_ENV:'production'}))
+    .toThrow('PANCAKE_HTTP_SYNC_FIXTURE_DISABLED');
+   expect(() => createPancakeHttpSyncRequest(principal, {...target, workspaceId:'foreign'}, credentials, decodePancakeSynthetic, env))
+    .toThrow('SYNC_CONNECTION_BINDING_INVALID');
+   const readPage = createPancakeHttpSyncRequest(principal, target, credentials, decodePancakeSynthetic, env);
+   const run = (database: PostgresService, owner: string) =>
+    runPancakeSyntheticSync(principal, owner, options, {...pgPorts(database), credentials}, readPage);
+   await expect(run(db, 'initial')).resolves.toMatchObject({status:'bounded', pages:1, items:1});
+   await expect(run(restarted, 'restart')).resolves.toMatchObject({status:'rate-limited', pages:0, items:0});
+   await expect(run(restarted, 'early-retry')).resolves.toMatchObject({status:'lease-unavailable', pages:0});
+   expect(await sync.getStream(workspace, stream.id)).toMatchObject({pageCount:1, cursorVersion:1, failureCode:'RATE_LIMITED'});
+   rateLimit = false;
+   await db.query("UPDATE sync_stream SET next_retry_at=clock_timestamp()-interval '1 second' WHERE id=$1", [stream.id]);
+   await expect(run(restarted, 'resumed')).resolves.toMatchObject({status:'bounded', pages:1, items:0});
+   await expect(run(restarted, 'terminal')).resolves.toMatchObject({status:'complete', pages:1, items:2, cursor:null});
+   await expect(run(restarted, 'duplicate-job')).resolves.toMatchObject({status:'complete', pages:0});
+   expect(requests).toEqual([null, 'first', 'first', 'second']);
+   expect(await sync.getStream(workspace, stream.id)).toMatchObject({pageCount:3, cursorVersion:3, completed:true});
+   const {rows} = await db.query<{observation: {completeness: string}}>(
+    'SELECT observation FROM source_receipt WHERE workspace_id=$1 AND connection_id=$2', [workspace, connectionId]);
+   expect(rows).toHaveLength(2);
+   expect(rows.every(row => row.observation.completeness === 'UNKNOWN')).toBe(true);
+   expect(JSON.stringify(rows)).not.toContain(token);
+
+   const freshConnection = await source.createConnection(ctx, {provider:'pancake', route:'pancake-synthetic', pageId});
+   const freshCredential = await credentials.configure(ctx, {workspaceId:workspace, connectionId:freshConnection.id,
+    provider:'pancake', accountId:pageId, scopes:['messages.read']}, token);
+   const freshPrincipal = await credentials.issuePrincipal(ctx, freshCredential.credentialId);
+   const freshStream = await sync.createStream(workspace, freshConnection.id);
+   beforeResponse = async () => { await credentials.revoke(ctx, freshCredential.credentialId); };
+   const freshRead = createPancakeHttpSyncRequest(freshPrincipal, {...target, connectionId:freshConnection.id},
+    credentials, decodePancakeSynthetic, env);
+   await expect(runPancakeSyntheticSync(freshPrincipal, 'revoke-mid-read', options,
+    {...pgPorts(restarted), credentials}, freshRead)).resolves.toMatchObject({status:'auth-revoked', pages:0});
+   expect(await sync.getStream(workspace, freshStream.id)).toMatchObject({cursorVersion:0, pageCount:0});
+   expect((await db.query('SELECT 1 FROM source_receipt WHERE workspace_id=$1 AND connection_id=$2',
+    [workspace, freshConnection.id])).rowCount).toBe(0);
+
+   const echoConnection = await source.createConnection(ctx, {provider:'pancake', route:'pancake-synthetic', pageId});
+   const echoCredential = await credentials.configure(ctx, {workspaceId:workspace, connectionId:echoConnection.id,
+    provider:'pancake', accountId:pageId, scopes:['messages.read']}, token);
+   const echoPrincipal = await credentials.issuePrincipal(ctx, echoCredential.credentialId);
+   const echoStream = await sync.createStream(workspace, echoConnection.id);
+   const echoRead = createPancakeHttpSyncRequest(echoPrincipal, {...target, connectionId:echoConnection.id},
+    credentials, decodePancakeSynthetic, env);
+   beforeResponse = undefined;
+   echoToken = true;
+   await expect(runPancakeSyntheticSync(echoPrincipal, 'credential-echo', options,
+    {...pgPorts(restarted), credentials}, echoRead)).resolves.toMatchObject({status:'schema-poison', pages:0});
+   expect(await sync.getStream(workspace, echoStream.id)).toMatchObject({cursor:null, pageCount:0});
+  } finally {
+   server.closeAllConnections();
+   await new Promise<void>(resolve => { server.close(() => resolve()); });
+   await restarted.onModuleDestroy();
+  }
  });
 
  it('resumes a Pancake RECORD/STATE batch after a rolled back write and a fresh worker', async () => {
