@@ -339,11 +339,21 @@ suite('hybrid receipts reuse existing PostgreSQL checkpoint transaction',()=>{
   const scope = { workspaceId: workspace, connectionId: 'fixture-meta-lead-http', accountId: '4567890123456789',
    providerSurface: 'meta-lead-ads', pageId, target: { leadId: 'fixture-' + leadId } };
   const requests: string[] = [];
+  let recoveryMode: 'normal' | 'wrong-form' | 'partial' = 'normal';
   const emulator = createServer((request, response) => {
    requests.push(request.url ?? '');
-   response.writeHead(200, { 'content-type': 'application/json' });
-   response.end(JSON.stringify({ id: leadId, form_id: formId, created_time: '2026-11-03T10:30:00+0000',
-    field_data: [{ name: 'email', values: ['fixture-private@example.invalid'] }] }));
+   const url = new URL(request.url ?? '/', 'http://localhost');
+   const lead = { id: leadId, form_id: formId, created_time: '2026-11-03T10:30:00+0000',
+    field_data: [{ name: 'email', values: ['fixture-private@example.invalid'] }] };
+   let payload: unknown = lead;
+   if (url.pathname.endsWith('/leads')) {
+    const next = url.searchParams.get('after') ?? 'page-1';
+    if (recoveryMode === 'wrong-form') payload = { data: [{ ...lead, form_id: '4567890123456789' }] };
+    else if (recoveryMode === 'partial' || next === 'page-1') {
+     payload = { data: [], paging: { next: 'https://fixture.invalid/ignore', cursors: { after: next + '-more' } } };
+    } else payload = { data: [lead] };
+   }
+   response.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(payload));
   });
   await new Promise<void>(resolve => emulator.listen(0, '127.0.0.1', resolve));
   const config = {
@@ -367,8 +377,8 @@ suite('hybrid receipts reuse existing PostgreSQL checkpoint transaction',()=>{
    const intake = app.get(IntegrationIntake);
    const grant = await intake.enrollAsPrincipal(ctx(), { connectionId: scope.connectionId });
    const http = app.getHttpAdapter().getInstance();
-   const headers = { authorization: 'Bearer ' + grant.token };
-   const receiptInput = { enrollmentId: grant.enrollmentId, captureId: 'fixture-meta-lead-http-1', sequence: 1 };
+   let headers = { authorization: 'Bearer ' + grant.token };
+   let receiptInput = { enrollmentId: grant.enrollmentId, captureId: 'fixture-meta-lead-http-1', sequence: 1 };
    const submit = (eventForm: string, validSignature = true) => {
     const raw = Buffer.from(JSON.stringify({ object: 'page', entry: [{ id: pageId, changes: [{
      field: 'leadgen', value: { leadgen_id: leadId, page_id: pageId, form_id: eventForm },
@@ -405,6 +415,41 @@ suite('hybrid receipts reuse existing PostgreSQL checkpoint transaction',()=>{
    await intake.revokeAsPrincipal(ctx(), { enrollmentId: grant.enrollmentId });
    expect((await submit(formId)).statusCode).toBe(401);
    expect(requests).toHaveLength(1);
+
+   const recoveredGrant = await intake.enrollAsPrincipal(ctx(), { connectionId: scope.connectionId });
+   headers = { authorization: 'Bearer ' + recoveredGrant.token };
+   receiptInput = { enrollmentId: recoveredGrant.enrollmentId, captureId: 'fixture-meta-missed-http', sequence: 1 };
+   const recover = (since = '2026-11-02T00:00:00.000Z') => http.inject({
+    method: 'POST', url: '/v1/hybrid/meta-lead-ads/fixture/recover', headers,
+    payload: { ...receiptInput, since, until: '2026-11-04T00:00:00.000Z' },
+   });
+   expect((await recover('2026-10-01T00:00:00.000Z')).statusCode).toBe(400);
+   await new Promise(resolve => setTimeout(resolve, 1010));
+   const recovery = await recover();
+   expect(recovery.statusCode, recovery.body).toBe(201);
+   const recovered = recovery.json();
+   expect(recovered).toMatchObject({ disposition: 'stored', checkpoint: 1, completeness: 'UNKNOWN' });
+   expect((await recover('2026-11-03T00:00:00.000Z')).json()).toMatchObject({ disposition: 'duplicate', receiptId: recovered.receiptId });
+   expect((await submit(formId)).json()).toMatchObject({ disposition: 'duplicate', receiptId: recovered.receiptId });
+   expect(requests).toHaveLength(3);
+   expect(requests.slice(1).every(request => request.startsWith('/v27.0/' + formId + '/leads?') && !request.includes('field_data'))).toBe(true);
+   const recoveryRow = (await db.query('SELECT metadata FROM integration_receipt WHERE id=$1', [recovered.receiptId])).rows[0];
+   expect(JSON.stringify(recoveryRow)).not.toContain('fixture-private@example.invalid');
+   receiptInput = { ...receiptInput, captureId: 'fixture-bounded-miss', sequence: 2 };
+   recoveryMode = 'partial';
+   await new Promise(resolve => setTimeout(resolve, 1010));
+   const partial = await recover();
+   expect(partial.statusCode).toBe(409);
+   expect(partial.json()).toEqual({ code: 'PROVIDER_SEARCH_INCOMPLETE' });
+   expect(requests).toHaveLength(6);
+   recoveryMode = 'wrong-form';
+   await new Promise(resolve => setTimeout(resolve, 1010));
+   expect((await recover()).statusCode).toBe(403);
+   expect((await db.query('SELECT count(*)::int AS count FROM integration_receipt WHERE enrollment_id=$1',
+    [recoveredGrant.enrollmentId])).rows[0].count).toBe(1);
+   await intake.revokeAsPrincipal(ctx(), { enrollmentId: recoveredGrant.enrollmentId });
+   expect((await recover()).statusCode).toBe(401);
+   expect(requests).toHaveLength(7);
   } finally {
    await app?.close();
    emulator.closeAllConnections();

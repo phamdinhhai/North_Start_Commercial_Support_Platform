@@ -20,6 +20,9 @@ export type MetaLeadAdsFixtureFactory = (scope: MetaLeadAdsScope) => {
   prepareSingleLead(
     rawBody: Uint8Array, signature: unknown, expectedLeadId: string,
   ): () => Promise<MetaLeadAdsObservation>;
+  recoverSingleLead(
+    expectedLeadId: string, since: number, until: number, beforePage: () => Promise<void>,
+  ): Promise<MetaLeadAdsObservation | undefined>;
 };
 
 export class MetaLeadAdsReadError extends Error {
