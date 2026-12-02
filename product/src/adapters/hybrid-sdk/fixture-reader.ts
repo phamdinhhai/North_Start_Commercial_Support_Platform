@@ -115,6 +115,7 @@ export class ConfiguredHybridFixtureReader implements HybridFixtureReader {
       { baseUrl, accessToken: credential.secret, managedBearer: true }, recheck);
     return { ...result, credentialFence };
    }
+   if (scope.providerSurface === 'meta-lead-forms') throw new IntegrationError('PROVIDER_OPERATION_SCOPE_MISMATCH', 403);
    await recheck();
    const result = await this.readPancake(scope, baseUrl, credential.secret, true, technicalHistory);
    return { ...result, credentialFence };

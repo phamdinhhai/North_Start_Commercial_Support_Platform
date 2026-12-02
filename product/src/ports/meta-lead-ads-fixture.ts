@@ -5,7 +5,8 @@ export interface MetaLeadAdsScope {
   readonly accessToken: string;
   readonly pageId: string;
   readonly formId: string;
-  readonly appSecret: Uint8Array;
+  readonly appSecret?: Uint8Array;
+  readonly managedBearer?: boolean;
 }
 
 export interface MetaLeadAdsObservation {

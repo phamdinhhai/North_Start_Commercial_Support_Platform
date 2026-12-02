@@ -238,6 +238,27 @@ export class IntegrationIntake {
         }, undefined, PANCAKE_TECHNICAL_HISTORY);
     }
 
+    async readPosOrderContext(auth: unknown, body: unknown, reader: HybridFixtureReader) {
+        const claim = this.hybridClaim(auth);
+        if (!this.store.findHybridCapture) return fail('HYBRID_READ_UNAVAILABLE', 503);
+        const scope = claim.scope;
+        if (!isObject(body) || Object.keys(body).sort().join() !== 'captureId,enrollmentId,orderId,sequence,shopId') return fail('INPUT_INVALID');
+        if (scope.providerSurface !== 'pancake-pos' || typeof body.shopId !== 'string' ||
+            typeof body.orderId !== 'string' || ![body.shopId, body.orderId].every(id => /^[1-9]\d{0,19}$/u.test(id)) ||
+            scope.accountId !== body.shopId || scope.target?.orderId !== 'fixture-' + body.orderId) return fail('TARGET_SCOPE_MISMATCH', 403);
+        const { shopId, orderId } = body;
+        const request = { captureId: body.captureId, enrollmentId: body.enrollmentId, sequence: body.sequence };
+        const ack = await this.appendHybridProvider(auth, request, reader, undefined, 'pancake-pos:context-v1');
+        const receipt = await this.store.findHybridCapture(claim, ack.captureId);
+        const facts = receipt?.observation.facts;
+        if (receipt?.receiptId !== ack.receiptId || !isObject(facts) || facts.providerResourceId !== orderId ||
+            (facts.status !== undefined && (typeof facts.status !== 'number' || !Number.isSafeInteger(facts.status)))) {
+            return fail('OBSERVATION_NOT_FOUND', 404);
+        }
+        return { ...ack, workspaceId: scope.workspaceId, connectionId: scope.connectionId,
+            shopId, orderId, nativeStatus: facts.status ?? null, completeness: 'UNKNOWN' as const };
+    }
+
     async appendHybridProvider(auth:unknown,body:unknown,reader:HybridFixtureReader, metaLeadFormId?: string, operationKey?: string) {
         const claim=this.hybridClaim(auth);
         if ((claim.scope.providerSurface === 'meta-lead-ads') !== (metaLeadFormId !== undefined)) {
@@ -245,8 +266,10 @@ export class IntegrationIntake {
         }
         if(!isObject(body)||Object.keys(body).sort().join()!=='captureId,enrollmentId,sequence'||body.enrollmentId!==claim.id||!isId(body.captureId)||!Number.isSafeInteger(body.sequence)||(body.sequence as number)<1)return fail('INPUT_INVALID');
         if(!this.store.readHybrid)return fail('HYBRID_READ_UNAVAILABLE',503);
-        const prior=await this.store.readHybrid(claim); // revalidate principal before credential use
-        const existing=prior.find(u=>u.captureId===body.captureId);
+        // Revalidate the principal before credential use. The POS replay lookup is independent of listing limits.
+        const existing = operationKey === 'pancake-pos:context-v1' && this.store.findHybridCapture
+            ? await this.store.findHybridCapture(claim, body.captureId)
+            : (await this.store.readHybrid(claim)).find(u => u.captureId === body.captureId);
         if(existing) {
             if(existing.sequence!==body.sequence||existing.observation.method!=='official-api')return fail('RECEIPT_CONFLICT',409);
             if(existing.observation.operationKey!==operationKey)return fail('RECEIPT_CONFLICT',409);

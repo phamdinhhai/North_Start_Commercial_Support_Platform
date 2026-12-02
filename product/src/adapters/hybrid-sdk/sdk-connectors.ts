@@ -67,9 +67,9 @@ export class MetaMessengerReadConnector {
     return this.readPage([this.pageId, 'conversations'], { platform: 'messenger' }, messengerThreadId, after);
   }
 
-  readMessageIds(threadId: string) {
+  readMessageIds(threadId: string, after?: string) {
     if (!messengerThreadId(threadId)) throw new Error('META_SCOPE_INVALID');
-    return this.readPage([threadId, 'messages'], {}, messengerMessageId);
+    return this.readPage([threadId, 'messages'], {}, messengerMessageId, after);
   }
 
   private async readPage(path: string[], filter: Record<string, string>, validateId: (id: unknown) => id is string, after?: string) {

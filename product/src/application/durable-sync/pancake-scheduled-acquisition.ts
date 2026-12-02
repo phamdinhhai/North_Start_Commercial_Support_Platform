@@ -4,7 +4,7 @@ import { runPancakeSyntheticSync, type PancakeSyncPorts } from './pancake-fixtur
 import type { ProviderServicePrincipal } from '../../ports/provider-credentials';
 import { SourceIntegrationError } from '../../ports/source-observation';
 import type { TransportResponse } from '../../ports/provider-transport';
-import type { SyncCheckpointStore } from '../../ports/durable-sync';
+import type { DurablePageRequest, SyncCheckpointStore } from '../../ports/durable-sync';
 import { runDurableOfflineSync } from './offline-sync';
 
 interface ScheduledPancakeJob {
@@ -20,13 +20,25 @@ type ScheduledPancakeTarget = ScheduledPancakeJob & (
       readonly pageId: string; readonly actorId: string } }
 );
 
+export interface ScheduledMetaLeadTarget<Observation> {
+  readonly streamId: string;
+  readonly cadenceMs: number;
+  readonly rescanCompleted: true;
+  readonly metaLead: {
+    readonly workspaceId: string; readonly connectionId: string; readonly pageId: string;
+    readonly request: DurablePageRequest; readonly store: SyncCheckpointStore<Observation>;
+  };
+}
+
 type ScheduledOutcome = { readonly streamId: string; readonly status: string };
 
 /** Fixture scheduler. The existing stream is the job and the checkpoint lease is the dispatch fence. */
-export function createPancakeScheduledAcquisition(targets: readonly ScheduledPancakeTarget[],
-  ports: PancakeSyncPorts & { readonly managedCheckpointStore?: (actorId: string) => SyncCheckpointStore },
+export function createPancakeScheduledAcquisition<Observation = never>(targets: readonly (ScheduledPancakeTarget | ScheduledMetaLeadTarget<Observation>)[],
+  ports: (PancakeSyncPorts & { readonly managedCheckpointStore?: (actorId: string) => SyncCheckpointStore }) | undefined,
   env: NodeJS.ProcessEnv = process.env) {
-  if (env.DEPLOYMENT_MODE !== 'test' || env.NODE_ENV === 'production' || env.PANCAKE_SCHEDULE_FIXTURE_ENABLED !== 'true') {
+  if (env.DEPLOYMENT_MODE !== 'test' || env.NODE_ENV === 'production' ||
+      /^(prod|production|pilot)$/iu.test((env.APP_MODE ?? '').trim()) ||
+      targets.some(job => 'metaLead' in job ? env.META_LEAD_SCHEDULE_FIXTURE_ENABLED !== 'true' : env.PANCAKE_SCHEDULE_FIXTURE_ENABLED !== 'true')) {
     throw new SourceIntegrationError('PANCAKE_SCHEDULE_FIXTURE_DISABLED', 404);
   }
   const ids = new Set<string>();
@@ -39,7 +51,9 @@ export function createPancakeScheduledAcquisition(targets: readonly ScheduledPan
         (rescanCompleted !== undefined && typeof rescanCompleted !== 'boolean')) {
       throw new SourceIntegrationError('INPUT_INVALID', 400);
     }
-    if ('managed' in target && !ports.managedCheckpointStore) throw new SourceIntegrationError('INPUT_INVALID', 400);
+    if (!('metaLead' in target) && (!ports || ('managed' in target && !ports.managedCheckpointStore))) {
+      throw new SourceIntegrationError('INPUT_INVALID', 400);
+    }
     ids.add(streamId);
     return target;
   });
@@ -49,15 +63,18 @@ export function createPancakeScheduledAcquisition(targets: readonly ScheduledPan
     while (!signal.aborted) {
       for (const job of jobs) {
         if (signal.aborted) return;
-        const { streamId, cadenceMs, request, rescanCompleted } = job;
+        const { streamId, cadenceMs, rescanCompleted } = job;
         let status: string;
         try {
           const recurring = { maxPages: 1, maxItems: 100, minIntervalMs: cadenceMs, rescanCompleted };
-          const outcome = 'managed' in job
-            ? await runManaged(job, ports.managedCheckpointStore!(job.managed.actorId), owner)
+          const outcome = 'metaLead' in job ? await runManaged(job.streamId, job.cadenceMs, true,
+            job.metaLead, job.metaLead.request, job.metaLead.store, owner, 'meta-page')
+            : 'managed' in job
+            ? await runManaged(job.streamId, job.cadenceMs, job.rescanCompleted,
+              job.managed, job.request, ports!.managedCheckpointStore!(job.managed.actorId), owner, 'pancake')
             : await runPancakeSyntheticSync(job.principal, owner, {
               ...recurring, requestTimeoutMs: 2_000, leaseMs: 10_000, maxElapsedMs: 3_000,
-            }, ports, request, streamId);
+            }, ports!, job.request, streamId);
           status = outcome.status;
         } catch (error) {
           status = error instanceof SourceIntegrationError && [401, 403].includes(error.status)
@@ -76,19 +93,19 @@ export function createPancakeScheduledAcquisition(targets: readonly ScheduledPan
   return { run };
 }
 
-async function runManaged(job: ScheduledPancakeJob & Extract<ScheduledPancakeTarget, { managed: unknown }>,
-  store: SyncCheckpointStore, owner: string) {
-  const { workspaceId, connectionId, pageId } = job.managed;
-  const stream = await store.getStream(workspaceId, job.streamId);
+async function runManaged<Observation>(streamId: string, cadenceMs: number, rescanCompleted: boolean | undefined,
+  { workspaceId, connectionId, pageId }: { workspaceId: string; connectionId: string; pageId: string },
+  request: DurablePageRequest, store: SyncCheckpointStore<Observation>, owner: string, provider: 'pancake' | 'meta-page') {
+  const stream = await store.getStream(workspaceId, streamId);
   if (!stream || stream.workspaceId !== workspaceId || stream.connectionId !== connectionId ||
-      stream.provider !== 'pancake' || stream.accountId !== pageId) {
+      stream.provider !== provider || stream.accountId !== pageId) {
     throw new SourceIntegrationError('SYNC_CONNECTION_BINDING_INVALID', 403);
   }
-  if (stream.completed && !job.rescanCompleted) return { status: 'complete' };
-  return runDurableOfflineSync({ connectionId, provider: 'pancake', accountId: pageId, mode: 'offline-synthetic' },
-    workspaceId, job.streamId, owner, { maxPages: 1, maxItems: 100, requestTimeoutMs: 5_000, leaseMs: 12_000,
-      maxElapsedMs: 6_000, minIntervalMs: job.cadenceMs, rescanCompleted: job.rescanCompleted,
+  if (stream.completed && !rescanCompleted) return { status: 'complete' };
+  return runDurableOfflineSync({ connectionId, provider, accountId: pageId, mode: 'offline-synthetic' },
+    workspaceId, streamId, owner, { maxPages: 1, maxItems: 100, requestTimeoutMs: 5_000, leaseMs: 12_000,
+      maxElapsedMs: 6_000, minIntervalMs: cadenceMs, rescanCompleted,
       // Request resolves and refreshes the managed grant under the due lease and the request deadline.
       authorizeFetch: async () => {},
-    }, job.request, store);
+    }, request, store);
 }

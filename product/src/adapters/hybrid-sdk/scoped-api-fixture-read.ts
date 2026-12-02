@@ -20,6 +20,7 @@ type ProviderReadScope = IntegrationScope & {
 
 const maxPages = 25;
 const searchBudgetMs = 7_500;
+const messengerHistoryPageLimit = 3;
 
 async function findScopedRow<Row, Cursor>(
   read: (after: Cursor | undefined) => Promise<{ records: readonly Row[]; next: Cursor | null }>,
@@ -41,6 +42,31 @@ async function findScopedRow<Row, Cursor>(
     after = page.next;
   }
   throw new IntegrationError('PROVIDER_SEARCH_INCOMPLETE', 409);
+}
+
+async function readMessengerHistory(connector: MetaMessengerReadConnector, conversationId: string,
+  beforeDispatch: () => Promise<void>) {
+  const visited = new Set<string>();
+  const messages = new Set<string>();
+  const deadline = Date.now() + searchBudgetMs;
+  let next: string | null = null;
+  let pagesInspected = 0;
+  do {
+    await beforeDispatch();
+    if (Date.now() >= deadline) {
+      if (pagesInspected === 0) throw new IntegrationError('PROVIDER_SEARCH_INCOMPLETE', 409);
+      break;
+    }
+    const page = await connector.readMessageIds(conversationId, next ?? undefined);
+    pagesInspected++;
+    for (const id of page.records) messages.add(id);
+    next = page.next;
+    if (next === null) break;
+    if (visited.has(next)) throw new IntegrationError('PROVIDER_PAGINATION_INVALID', 502);
+    visited.add(next);
+  } while (pagesInspected < messengerHistoryPageLimit);
+  return { messageCount:messages.size, pagesInspected, morePages:String(next !== null),
+    messages:Object.fromEntries([...messages].map(id => [id,'observed'])) };
 }
 
 export async function readScopedApiFixture(
@@ -79,13 +105,7 @@ async function readProvider(
       id => id === scope.target!.conversationId.slice('fixture-'.length), beforeDispatch);
     const native = { accountId: scope.accountId, conversationId: scope.target.conversationId };
     if (scope.providerSurface === 'meta-page-conversations') return { native };
-    await beforeDispatch();
-    const page = await connector.readMessageIds(conversationId);
-    return { native, facts: {
-      messageCount: page.records.length,
-      morePages: String(page.next !== null),
-      messages: Object.fromEntries(page.records.map(id => [id, 'observed'])),
-    } };
+    return { native, facts:await readMessengerHistory(connector, conversationId, beforeDispatch) };
   }
   const providerResourceId = /^fixture-([1-9]\d{0,19})$/u.exec(fixtureId ?? '')?.[1];
   const adGroups = scope.providerSurface === 'google-ads-ad-groups';

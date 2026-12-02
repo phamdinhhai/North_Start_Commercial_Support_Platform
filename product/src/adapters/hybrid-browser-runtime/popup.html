@@ -4,4 +4,11 @@
 <label>Enrollment JSON <textarea id="enrollment" rows="5"></textarea></label>
 <button id="configure">Connect enrollment</button><button id="start">Start capture</button><button id="stop">Stop capture</button>
 <button id="upload">Upload one / retry ACK</button><button id="diagnostic">Enable scoped diagnostic</button><button id="disconnect">Disconnect</button>
+<section id="pos-context" hidden>
+  <h2>Pancake POS order</h2>
+  <button id="preview-pos-order">Inspect active order</button>
+  <p id="pos-preview" aria-live="polite"></p>
+  <button id="confirm-pos-order" disabled>Confirm read / retry</button>
+  <p id="pos-result" aria-live="polite"></p>
+</section>
 <pre id="health" aria-live="polite"></pre><script type="module" src="popup.mjs"></script></body></html>

@@ -20,9 +20,10 @@ const AUDIT_SQL = `INSERT INTO audit_record(entity_type,entity_id,workspace_id,a
 
 export class PgIntegrationStore implements IntegrationStore {
     constructor(private readonly db: PostgresService) { }
-    private async requireHybridActive(tx: SqlExecutor, e: Enrollment): Promise<AuthContext> {
+    async requireHybridActive(tx: SqlExecutor, e: Enrollment, writeLock = false): Promise<AuthContext> {
             const active=await tx.query(`SELECT e.id FROM integration_enrollment e WHERE e.id=$1 AND e.scope=$2::jsonb
-              AND e.expires_at=$3::timestamptz AND e.revoked_at IS NULL AND e.expires_at>clock_timestamp() FOR SHARE`,[e.id,JSON.stringify(e.scope),e.expiresAt]);
+              AND e.expires_at=$3::timestamptz AND e.revoked_at IS NULL AND e.expires_at>clock_timestamp() ` +
+              (writeLock ? 'FOR UPDATE' : 'FOR SHARE'),[e.id,JSON.stringify(e.scope),e.expiresAt]);
             if(!active.rows.length)throw new IntegrationError('ENROLLMENT_INACTIVE',401);
             const principal=await tx.query<{ user_id: string }>(`SELECT m.user_id::text AS user_id FROM memberships m JOIN platform_user u ON u.id=m.user_id
               WHERE m.workspace_id=$1 AND m.status='active' AND m.revoked_at IS NULL AND m.base_role='admin' AND u.status='active'
@@ -40,6 +41,14 @@ export class PgIntegrationStore implements IntegrationStore {
             const rows=await tx.query<{metadata:Upload;id:string;fingerprint:string}>(acrossConnection?'SELECT r.metadata,r.id,r.fingerprint FROM integration_receipt r JOIN integration_enrollment e ON e.id=r.enrollment_id WHERE e.scope=$1::jsonb ORDER BY r.received_at,r.id LIMIT 101':'SELECT metadata,id,fingerprint FROM integration_receipt WHERE enrollment_id=$1 ORDER BY sequence LIMIT 101',[acrossConnection?JSON.stringify(e.scope):e.id]);
             if(rows.rows.length>100)throw new IntegrationError('RECONCILIATION_CAPACITY_REACHED',409);
             return rows.rows.map(r=>({...r.metadata,receiptId:r.id,fingerprint:r.fingerprint}));
+        });
+    }
+    async findHybridCapture(e: Enrollment, captureId: string) {
+        return this.db.withTransaction(async tx => {
+            await this.requireHybridActive(tx, e);
+            const { rows: [row] } = await tx.query<{ metadata: Upload; id: string; fingerprint: string }>(
+                'SELECT metadata,id,fingerprint FROM integration_receipt WHERE enrollment_id=$1 AND capture_id=$2', [e.id, captureId]);
+            return row && { ...row.metadata, receiptId: row.id, fingerprint: row.fingerprint };
         });
     }
     async assertPancakeSourceActive(e: Enrollment): Promise<AuthContext> {
@@ -111,7 +120,9 @@ export class PgIntegrationStore implements IntegrationStore {
         });
     }
     async append(e: Enrollment, u: Upload, fingerprint: string, credentialFence?: ProviderReadCredentialFence): Promise<ReceiptAck> {
-        return this.db.withTransaction(async (tx) => {
+        return this.db.withTransaction(tx => this.appendInTx(tx, e, u, fingerprint, credentialFence));
+    }
+    async appendInTx(tx: SqlExecutor, e: Enrollment, u: Upload, fingerprint: string, credentialFence?: ProviderReadCredentialFence): Promise<ReceiptAck> {
             // Row lock serializes checkpoint, receipt and revocation; clock_timestamp observes lock wait.
             const r = await tx.query<{
                 scope: Enrollment['scope'];
@@ -160,7 +171,6 @@ export class PgIntegrationStore implements IntegrationStore {
             await tx.query("INSERT INTO integration_audit(enrollment_id,operation) VALUES($1,'receipt')", [e.id]);
             return { captureId: u.captureId, sequence: u.sequence, enrollmentId: e.id, receiptId, disposition: 'stored', checkpoint: u.sequence, continuity: 'UNKNOWN',
                 ...(summary ? { nativeObservationSummary: summary } : {}) };
-        });
     }
     private async requireCurrentCredential(tx: SqlExecutor, e: Enrollment, fence: ProviderReadCredentialFence){
         const { scope } = e;

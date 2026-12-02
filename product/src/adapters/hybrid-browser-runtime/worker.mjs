@@ -2,6 +2,7 @@ import { resolveSiteContext, minimizeDOM } from './platform-registry.mjs';
 import { validateEnrollment, matchesEnrollment } from './permission-policy.mjs';
 import { initialState, configure, appendContext, reserve, acknowledge, stop, recover, health } from './outbox.mjs';
 import { inspectGraphQL, inspectNetwork, inspectRealtime, createDiagnosticSession, diagnosticTabMatches } from './diagnostics.mjs';
+import { previewPosOrder, readConfirmedPosOrder } from './pos-order-context.mjs';
 const KEY='northStartHybridV1';
 const load=async()=> (await chrome.storage.local.get(KEY))[KEY] ?? initialState();
 const save=state=>chrome.storage.local.set({[KEY]:state});
@@ -10,6 +11,7 @@ function enqueue(task){const result=tasks.then(task);tasks=result.catch(()=>{});
 async function stopCapture(reason){const s=await load();if(s.session?.tabId)await chrome.tabs.sendMessage(s.session.tabId,{kind:'stop-observer'}).catch(()=>{});if(s.diagnostic)await chrome.debugger.detach({tabId:s.diagnostic.tabId}).catch(()=>{});await save({...stop(s,reason),diagnostic:null});}
 async function startCapture(){
  const s=await load();if(!s.enrollment?.token)throw Error('ENROLLMENT_REQUIRED');
+ if(s.enrollment.scope.provider==='pancake-pos')throw Error('UNSUPPORTED_SITE');
  if(Date.parse(s.enrollment.expiresAt)<=Date.now())throw Error('ENROLLMENT_EXPIRED');
  const [tab]=await chrome.tabs.query({active:true,currentWindow:true});if(!tab?.id)throw Error('UNSUPPORTED_SITE');
  const c=resolveSiteContext(tab.url,{},s.enrollment.fixture);if(!c||c.provider!==s.enrollment.scope.provider)throw Error('UNSUPPORTED_SITE');
@@ -22,7 +24,8 @@ async function readAck(response){
  try{for(;;){const {done,value}=await reader.read();if(done)break;size+=value.byteLength;if(size>16384){await reader.cancel();return null;}chunks.push(value);}const bytes=new Uint8Array(size);let offset=0;for(const chunk of chunks){bytes.set(chunk,offset);offset+=chunk.length;}return JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes));}catch{return null;}finally{reader.releaseLock();}
 }
 async function upload(){
- let s=reserve(await load());await save(s);if(!s.pending)return;
+ let s=await load();if(s.enrollment?.scope.provider==='pancake-pos')throw Error('UNSUPPORTED_SITE');
+ s=reserve(s);await save(s);if(!s.pending)return;
  if(!await chrome.permissions.contains({origins:[s.enrollment.origin+'/*']}))throw Error('BACKEND_PERMISSION_REQUIRED');
  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),10000);
  try{const response=await fetch(s.enrollment.origin+'/v1/hybrid/observations',{method:'POST',redirect:'error',credentials:'omit',cache:'no-store',signal:controller.signal,headers:{authorization:'Bearer '+s.enrollment.token,'content-type':'application/json'},body:JSON.stringify(s.pending)});s=acknowledge(s,response.status,await readAck(response));}
@@ -54,8 +57,10 @@ chrome.runtime.onMessage.addListener((message,sender,respond)=>{
   else if(message?.kind==='start')await startCapture();
   else if(message?.kind==='stop')await stopCapture('user-stopped');
   else if(message?.kind==='upload')await upload();
+  else if(message?.kind==='preview-pos-order')await save(await previewPosOrder(await load()));
+  else if(message?.kind==='confirm-pos-order')await save(await readConfirmedPosOrder(await load(),save,readAck));
   else if(message?.kind==='diagnostic')await startDiagnostic(popup);
-  else if(message?.kind==='disconnect'){await stopCapture('disconnected');const s=await load();await save({...s,enrollment:s.enrollment?{...s.enrollment,token:null}:null,delivery:'disconnected'});}
+  else if(message?.kind==='disconnect'){await stopCapture('disconnected');const s=await load();await save({...s,enrollment:s.enrollment?{...s.enrollment,token:null}:null,delivery:'disconnected',posPreview:null,posOrder:null,...(s.enrollment?.scope.provider==='pancake-pos'?{pending:null}:{})});}
   else if(message?.kind!=='status')throw Error('UNSUPPORTED_COMMAND');
   return health(await load());
  }).then(result=>respond({ok:true,result}),()=>respond({ok:false,code:'ACTION_REFUSED'}));return true;

@@ -101,6 +101,19 @@ export class HybridObservationController {
     try {if(!this.reader)throw new IntegrationError('HYBRID_READ_UNAVAILABLE',503);return {...await this.intake.appendHybridProvider(auth,body,this.reader),completeness:'UNKNOWN'};}
     catch(error){if(error instanceof IntegrationError)throw new HttpException({code:error.code},error.status);throw new HttpException({code:'PROVIDER_READ_FAILED'},502);}
   }
+  @RouteConfig({bodyLimit:4096}) @HttpCode(201) @Header('Cache-Control', 'no-store') @Post('pancake-pos/order-context')
+  async posOrderContext(@Headers('authorization') auth: unknown, @Body() body: unknown) {
+    try {
+      if (process.env.DEPLOYMENT_MODE !== 'test' || process.env.NODE_ENV !== 'test' ||
+          process.env.PANCAKE_POS_CONTEXT_FIXTURE_ENABLED !== 'true' ||
+          /^(prod|production|pilot)$/iu.test((process.env.APP_MODE ?? '').trim())) throw new IntegrationError('HYBRID_DISABLED', 404);
+      if (!this.reader) throw new IntegrationError('HYBRID_READ_UNAVAILABLE', 503);
+      return await this.intake.readPosOrderContext(auth, body, this.reader);
+    } catch (error) {
+      if (error instanceof IntegrationError) throw new HttpException({ code: error.code }, error.status);
+      throw new HttpException({ code: 'PROVIDER_READ_FAILED' }, 502);
+    }
+  }
   @RouteConfig({bodyLimit:4096}) @HttpCode(201) @Header('Cache-Control', 'no-store') @Post('pancake/technical-history')
   async pancakeTechnicalHistory(@Headers('authorization') auth: unknown, @Body() body: unknown) {
     try {

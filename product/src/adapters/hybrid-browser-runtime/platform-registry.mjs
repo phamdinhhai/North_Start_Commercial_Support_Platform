@@ -3,11 +3,17 @@ export const PLATFORMS = Object.freeze({
   pancake: {origins: ['https://pancake.vn', 'https://app.pancake.vn'], surface: 'pancake-conversations'},
   'meta-ads': {origins: ['https://adsmanager.facebook.com', 'https://business.facebook.com'], surface: 'meta-ads'},
   hubspot: {origins: ['https://app.hubspot.com'], surface: 'hubspot-crm'},
+  'pancake-pos': {origins: [], surface: 'pancake-pos'},
 });
 export const validId = id;
 export function resolveSiteContext(raw, dom = {}, fixture = false) {
   let url; try { url = new URL(raw); } catch { return null; }
   if (url.username || url.password || url.href.length > 4096) return null;
+  if (fixture && url.protocol === 'http:' && url.hostname === '127.0.0.1' && url.port && !url.search && !url.hash) {
+    const order = /^\/pos\/shops\/([1-9]\d{0,19})\/orders\/([1-9]\d{0,19})$/u.exec(url.pathname);
+    if (order) return { provider: 'pancake-pos', providerSurface: 'pancake-pos', origin: url.origin,
+      native: { accountId: order[1], orderId: 'fixture-' + order[2] }, identityAuthority: 'CLIENT_ASSERTED', completeness: 'UNKNOWN' };
+  }
   let provider = Object.entries(PLATFORMS).find(([, value]) => value.origins.includes(url.origin))?.[0];
   if (fixture && url.protocol === 'http:' && url.hostname === '127.0.0.1') provider = ({pancake: 'pancake', ads: 'meta-ads', crm: 'hubspot'})[url.pathname.split('/')[1]];
   if (!provider) return null;

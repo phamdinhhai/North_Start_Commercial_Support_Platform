@@ -2,9 +2,9 @@ import { appendRecord, openGap, possibleGap, outboxBytes } from '../browser-comp
 import { matchesEnrollment, sameBinding } from './permission-policy.mjs';
 export const initialState = () => ({version: 1, session: null, outbox: [], dropped: 0, continuity: 'UNKNOWN', nextSequence: 1, lastAck: null});
 export function configure(state, enrollment) {
-  if (state.outbox.length && !sameBinding(state.enrollment, enrollment)) throw new Error('PENDING_OUTBOX_BINDING');
+  if ((state.outbox.length || state.pending) && !sameBinding(state.enrollment, enrollment)) throw new Error('PENDING_OUTBOX_BINDING');
   if (sameBinding(state.enrollment,enrollment) && ['blocked','unauthorized','expired'].includes(state.delivery)) throw new Error('FRESH_ENROLLMENT_REQUIRED');
-  return {...state, enrollment, session: null, delivery: 'ready', ...(sameBinding(state.enrollment,enrollment) ? {} : {nextSequence:1,pending:null,lastAck:null})};
+  return {...state, enrollment, session: null, delivery: 'ready', ...(sameBinding(state.enrollment,enrollment) ? {} : {nextSequence:1,pending:null,lastAck:null,posPreview:null,posOrder:null})};
 }
 export function appendContext(state, context, at = new Date().toISOString(), captureId = crypto.randomUUID()) {
   if (!matchesEnrollment(context,state.enrollment)) throw new Error('TARGET_SCOPE_MISMATCH');
@@ -40,5 +40,6 @@ export function stop(state,reason) { return openGap({...state,session:null,lastS
 export function recover(state) { return state.session ? possibleGap({...state,session:null,lastStop:'worker-restarted'},'worker-restarted',state.lastObservedAt ?? state.session.startedAt,new Date().toISOString()) : state; }
 export function health(state) {
   return {active:Boolean(state.session),provider:state.enrollment?.scope.provider ?? null,enrollment:state.enrollment ? state.delivery : 'not-enrolled',pending:state.outbox.length,
-    outboxBytes:outboxBytes(state.outbox),lastAck:state.lastAck ?? null,lastStop:state.lastStop ?? null,completeness:'UNKNOWN',gaps:(state.gaps??[]).slice(-5),diagnosticActive:Boolean(state.diagnostic)};
+    outboxBytes:outboxBytes(state.outbox),lastAck:state.lastAck ?? null,lastStop:state.lastStop ?? null,completeness:'UNKNOWN',gaps:(state.gaps??[]).slice(-5),diagnosticActive:Boolean(state.diagnostic),
+    ...(state.enrollment?.scope.provider === 'pancake-pos' ? {posPreview:state.posPreview ?? null,posOrder:state.posOrder ?? null} : {})};
 }

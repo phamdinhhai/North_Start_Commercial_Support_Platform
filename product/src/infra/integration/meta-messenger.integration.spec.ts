@@ -40,10 +40,15 @@ suite('Scoped messaging channel fixtures', () => {
         paging: { next: 'https://fixture.invalid/never-follow', cursors: { after: 'page-next' } } });
       return send({ data: allowConversation ? [{ id: 't_allowed', snippet: 'private-message-marker' }] : [] });
     }
-    if (url.pathname === '/v27.0/t_allowed/messages') return send({
-      data: [{ id: 'm_observed', message: 'private-message-marker', from: { id: 'private-participant-marker' } }],
-      paging: { next: 'https://fixture.invalid/never-follow', cursors: { after: 'private-cursor-marker' } },
-    });
+    if (url.pathname === '/v27.0/t_allowed/messages') {
+      const after = url.searchParams.get('after');
+      const page = (data: object[], cursor: string) => send({data,
+        paging:{next:'https://fixture.invalid/never-follow',cursors:{after:cursor}}});
+      if (after === null) return page([{id:'m_observed',message:'private-message-marker',from:{id:'private-participant-marker'}}],
+        'private-cursor-marker');
+      if (after === 'private-cursor-marker') return page([{id:'m_echo'},{id:'m_observed'}],'history-page-three');
+      if (after === 'history-page-three') return page([{id:'m_earlier'}],'history-beyond-cap');
+    }
     res.writeHead(404).end();
   });
 
@@ -95,7 +100,7 @@ suite('Scoped messaging channel fixtures', () => {
     return { status: response.status, body: await response.json() as { receiptId?: string } };
   }
 
-  it('finds a Page-scoped conversation and stores a bounded metadata-only message page with receipt replay', async () => {
+  it('finds a Page-scoped conversation and stores up to three metadata-only message pages with receipt replay', async () => {
     const conversation = await grant(0);
     const history = await grant(1);
     expect(await read(conversation, 'fixture-conversation')).toMatchObject({ status: 201, body: { disposition: 'stored' } });
@@ -103,9 +108,11 @@ suite('Scoped messaging channel fixtures', () => {
     expect(first).toMatchObject({ status: 201, body: { disposition: 'stored', completeness: 'UNKNOWN' } });
     expect(await read(history, 'fixture-history')).toMatchObject({ status: 201,
       body: { disposition: 'duplicate', receiptId: first.body.receiptId } });
-    expect(calls).toEqual(Array<string>(4).fill('/v27.0/' + pageId + '/conversations').concat('/v27.0/t_allowed/messages'));
+    expect(calls).toEqual(Array<string>(4).fill('/v27.0/' + pageId + '/conversations')
+      .concat(Array<string>(3).fill('/v27.0/t_allowed/messages')));
     const { rows: [receipt] } = await db!.query('SELECT metadata FROM integration_receipt WHERE id=$1', [first.body.receiptId]);
-    expect(receipt.metadata.observation.facts).toEqual({ messageCount: 1, morePages: 'true', messages: { m_observed: 'observed' } });
+    expect(receipt.metadata.observation.facts).toEqual({ messageCount:3,pagesInspected:3,morePages:'true',
+      messages:{m_observed:'observed',m_echo:'observed',m_earlier:'observed'} });
     const stored = JSON.stringify(receipt.metadata);
     for (const marker of ['private-message-marker', 'private-participant-marker', 'private-cursor-marker', token]) {
       expect(stored.includes(marker)).toBe(false);
@@ -175,7 +182,7 @@ suite('Scoped messaging channel fixtures', () => {
               fact: expect.objectContaining({ kind: 'INBOUND_MESSAGE', replyToMessageId: 'm_earlier' }) },
             expect.any(Object),
           ] },
-        { messageId: 'm_echo', presence: 'webhook_only', conflict: false, deliveryState: 'UNKNOWN', history: [],
+        { messageId: 'm_echo', presence: 'matched', conflict: false, deliveryState: 'UNKNOWN', history:expect.any(Array),
           webhook: [{ receipt: expect.any(Object), fact: expect.objectContaining({ kind: 'MESSAGE_ECHO', feed: 'STANDBY' }) }] },
       ]),
       markers: [{ receipt: expect.any(Object), fact: expect.objectContaining({ kind: 'DELIVERY_WATERMARK', messageIds: ['m_echo'] }) },
