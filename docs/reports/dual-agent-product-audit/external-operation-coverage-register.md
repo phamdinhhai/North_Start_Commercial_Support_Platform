@@ -79,3 +79,17 @@ Authorization is independent of maturity. **F** means explicitly configured synt
 | Pancake Conversations | Governed simulated reply | Test-composed `pancake.message.send` action ports using fabricated revision and draft. Scoped preview/approval and independent readback, plus UNKNOWN on loss or mismatch. Same runtime SHA. | M4 · F. Test composition only. Normal operator route and integrated acceptance pending. |
 
 [Message pack handoff](../../delivery/external-ns-wp11-message-pack-handoff.md)
+
+## Managed acquisition and channel pack delta
+
+Runtime `d53595c79924a96c49cf2b59347ba8fa31d34987`. These additions are scoped to the focused PostgreSQL and local process evidence described in the handoff.
+
+| Provider and API product | Operation | Runtime and credentials | Technical evidence and remaining gap |
+| --- | --- | --- | --- |
+| Pancake Conversations | Managed recurring history and restart | Y with migration-029 encrypted custody, server-configured loopback target and transactional credential/lease fence. | M4 synthetic. Two process PIDs, two pages and one refresh. Provider-native completeness and lag remain unknown. |
+| Pancake Conversations | Bounded technical message reconciliation | `GET /hybrid/pancake/message-reconciliation`, active signed enrollment and source connection. | M4 synthetic. Inspected coverage and truncation, source presence, conflicts and unknown facts. Core admission pending. |
+| Meta Lead Ads | Read qualification-facing native observation | L `fixture/observations/:leadId`, signed Page/form grant. | M4 synthetic. First-seen audit and bounded committed delivery receipts. Qualification and Lead creation remain with Core. |
+| Zalo OA | Read scoped member profile presence | H `zalo-oa` with signed `profileRef`, configured fixture token and adapted MIT `UserResource::profile`. | M4 synthetic adapter and PG receipt. No raw profile output. Official response semantics and live scope pending. |
+| Zalo OA | Read bounded follower page count | H `zalo-oa` with signed offset/count, configured fixture token and adapted MIT `UserResource::followers`. | M4 synthetic adapter and PG receipt. Follower identities remain outside the output and historical coverage is unknown. |
+
+[Exact-SHA handoff](../../delivery/external-managed-acquisition-handoff.md)

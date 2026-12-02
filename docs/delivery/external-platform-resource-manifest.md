@@ -54,6 +54,26 @@ Verified that `qa_interaction_wave5`, `qa_browser_interaction5`, `qa_pancake_inb
 
 The execution tool blocked recursive cleanup of seven disposable unit fixture directories inside the wave temp root. They remain in place with unclassified browser temp files. No donor assets were removed. Retain the current npm and browser caches and reuse the existing verified toolchain. The next wave budget is one heavyweight integration checkout on D, serial database and browser lanes, and no new heavyweight allocation while C is below 10 GiB or a target drive lacks headroom. Remeasure before large writes. Unresolved ownership and protected worktrees remain cleanup boundaries.
 
+## NS-WP-00 managed acquisition verification
+
+These measurements bracket the resumed verification and handoff. The wider wave reused the same checkout and installed no dependencies.
+
+| Resource | Before | After | Delta |
+| --- | --- | --- | --- |
+| Disk free | C 7.42 GiB, D 14.32 GiB | C 7.43 GiB, D 14.02 GiB | C +0.01 GiB, D −0.30 GiB |
+| Available RAM | 4.70 GiB | 4.90 GiB | +0.20 GiB |
+| External-owned worktrees | 4 of 93 total | 4 of 93 total | 0 |
+| Active execution worktrees | 1 | 0 | 1 handed off |
+| Retained worktrees | 3 in RETAINED | 3 RETAINED plus 1 HANDOFF_PENDING | No physical retirement |
+| Disposable test clusters running | 0 | 0 | Reused and stopped one retained PG16.16 cluster |
+| Owned background processes detected | 0 | 0 | Both exact Node workers exited. PostgreSQL PID file and port 55445 listener cleared. |
+
+`ns-ep-1202` is HANDOFF_PENDING on `candidate/external-managed-acquisition-20261202`, External Lead, base `08cf535`, runtime `d53595c`. Both existing dependency trees are ordinary directories at their roots. Build output and exact logs are retained. The untracked Core audit text remains ownership-unconfirmed and outside the External commits. `ns-ext-oauth-refresh` still has five tracked status entries. `ns-ext-tk-ops` and `ns-external-tiktok-20261201` have clean tracked/untracked status and remain RETAINED for ignored Companion evidence. No prunable entries were reported. No new worktree, donor clone, npm installation or retirements.
+
+Seven isolated `qa_ext15_*` databases and one `qa_pancake_schedule_*` database were dropped and verified absent. Early diagnostics used the pre-existing `north_start_ci` database on the retained External fixture cluster and left synthetic test rows there. Its prior state was unclassified, so the database was preserved. Evidence for the final runtime comes from freshly created isolated databases. Other existing databases and cached evidence remain retained. Reused the pinned PG server/client tools and D temp root. The before/after drive measurements capture host-wide free space. The observed D change was not attributed by process.
+
+Next budget is one existing heavyweight checkout, one sequential Core/External heavy lane, and no heavyweight allocation while C remains below 10 GiB. Keep reusable donor research caches and unresolved Companion artifacts. [Exact-SHA handoff](external-managed-acquisition-handoff.md)
+
 
 ## NS-WP-00 message pack
 
