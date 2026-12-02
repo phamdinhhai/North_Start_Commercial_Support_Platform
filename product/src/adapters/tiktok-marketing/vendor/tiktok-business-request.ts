@@ -5,7 +5,8 @@
  */
 
 // Request definitions extracted from ReportingApi.reportIntegratedGet and
-// AccountManagementApi.advertiserInfo. The transport is supplied by North Star.
+// AccountManagementApi.advertiserInfo and the three Marketing inventory APIs.
+// The transport is supplied by North Star.
 export interface TikTokGetRequest {
   path: string;
   query: Record<string, string>;
@@ -60,6 +61,37 @@ export function advertiserInfo(
     query: {
       advertiser_ids: buildCollectionParam(advertiserIds),
       fields: buildCollectionParam(fields),
+    },
+    headers: { 'Access-Token': accessToken },
+  };
+}
+
+const inventoryPath = {
+  campaign: '/open_api/v1.3/campaign/get/',
+  adgroup: '/open_api/v1.3/adgroup/get/',
+  ad: '/open_api/v1.3/ad/get/',
+} as const;
+
+// Extracts campaignGet, adgroupGet and adGet's common query construction.
+export function inventoryGet(
+  resource: keyof typeof inventoryPath,
+  accessToken: string,
+  opts: {
+    advertiserId: string;
+    page: number;
+    pageSize: number;
+    fields: readonly string[];
+    filtering: Readonly<Record<string, readonly string[]>>;
+  },
+): TikTokGetRequest {
+  return {
+    path: inventoryPath[resource],
+    query: {
+      advertiser_id: opts.advertiserId,
+      filtering: JSON.stringify(opts.filtering),
+      page: String(opts.page),
+      page_size: String(opts.pageSize),
+      fields: buildCollectionParam(opts.fields),
     },
     headers: { 'Access-Token': accessToken },
   };

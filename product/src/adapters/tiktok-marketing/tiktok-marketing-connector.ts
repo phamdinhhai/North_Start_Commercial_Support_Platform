@@ -1,4 +1,4 @@
-import { advertiserInfo, reportIntegratedGet, type TikTokGetRequest } from './vendor/tiktok-business-request';
+import { advertiserInfo, inventoryGet, reportIntegratedGet, type TikTokGetRequest } from './vendor/tiktok-business-request';
 
 const pageSize = 100;
 const maxPage = 1000;
@@ -30,6 +30,24 @@ export interface TikTokReportPage {
   readonly nextPage: number | null;
 }
 
+export interface TikTokCampaign {
+  readonly advertiserId: string;
+  readonly campaignId: string;
+}
+
+export interface TikTokAdGroup extends TikTokCampaign {
+  readonly adGroupId: string;
+}
+
+export interface TikTokAd extends TikTokAdGroup {
+  readonly adId: string;
+}
+
+export interface TikTokInventoryPage<T> {
+  readonly records: readonly T[];
+  readonly nextPage: number | null;
+}
+
 export class TikTokReadError extends Error {
   constructor(
     readonly code: 'INVALID_SCOPE' | 'INVALID_REPORT_INPUT' | 'AUTH_EXPIRED' | 'FORBIDDEN' |
@@ -58,6 +76,17 @@ function isoDay(value: unknown): value is string {
 function metric(value: unknown, pattern: RegExp): string {
   if (typeof value !== 'string' || !pattern.test(value)) throw new TikTokReadError('INVALID_RESPONSE');
   return value;
+}
+
+function readId(value: unknown): string {
+  if (typeof value !== 'string' || !providerId.test(value)) throw new TikTokReadError('INVALID_RESPONSE');
+  return value;
+}
+
+function checkRequestedIds(ids: readonly (string | undefined)[]): void {
+  if (ids.some(id => id !== undefined && (typeof id !== 'string' || !providerId.test(id)))) {
+    throw new TikTokReadError('INVALID_SCOPE');
+  }
 }
 
 function checkedLoopback(baseUrl: string): URL {
@@ -144,15 +173,78 @@ export class TikTokMarketingConnector {
     return { advertiserId: this.advertiserId };
   }
 
+  async readCampaignPage(input: { page?: number; campaignId?: string } = {}): Promise<TikTokInventoryPage<TikTokCampaign>> {
+    const { page, campaignId } = input;
+    checkRequestedIds([campaignId]);
+    return this.readInventory('campaign', page ?? 1, ['advertiser_id', 'campaign_id'],
+      campaignId === undefined ? {} : { campaign_ids: [campaignId] }, 'campaignId', row => {
+        const id = this.scopeId(row.campaign_id, campaignId);
+        return { advertiserId: this.advertiserId, campaignId: id };
+      });
+  }
+
+  async readAdGroupPage(input: { page?: number; campaignId: string; adGroupId?: string }): Promise<TikTokInventoryPage<TikTokAdGroup>> {
+    const { page, campaignId, adGroupId } = input;
+    if (campaignId === undefined) throw new TikTokReadError('INVALID_SCOPE');
+    checkRequestedIds([campaignId, adGroupId]);
+    return this.readInventory('adgroup', page ?? 1, ['advertiser_id', 'campaign_id', 'adgroup_id'],
+      { campaign_ids: [campaignId], ...(adGroupId === undefined ? {} : { adgroup_ids: [adGroupId] }) },
+      'adGroupId', row => ({
+        advertiserId: this.advertiserId,
+        campaignId: this.scopeId(row.campaign_id, campaignId),
+        adGroupId: this.scopeId(row.adgroup_id, adGroupId),
+      }));
+  }
+
+  async readAdPage(input: { page?: number; campaignId: string; adGroupId: string; adId?: string }): Promise<TikTokInventoryPage<TikTokAd>> {
+    const { page, campaignId, adGroupId, adId } = input;
+    if (campaignId === undefined || adGroupId === undefined) throw new TikTokReadError('INVALID_SCOPE');
+    checkRequestedIds([campaignId, adGroupId, adId]);
+    return this.readInventory('ad', page ?? 1, ['advertiser_id', 'campaign_id', 'adgroup_id', 'ad_id'], {
+      campaign_ids: [campaignId], adgroup_ids: [adGroupId], ...(adId === undefined ? {} : { ad_ids: [adId] }),
+    }, 'adId', row => ({
+      advertiserId: this.advertiserId,
+      campaignId: this.scopeId(row.campaign_id, campaignId),
+      adGroupId: this.scopeId(row.adgroup_id, adGroupId),
+      adId: this.scopeId(row.ad_id, adId),
+    }));
+  }
+
+  private scopeId(value: unknown, expected?: string): string {
+    const id = readId(value);
+    if (expected !== undefined && id !== expected) throw new TikTokReadError('SCOPE_MISMATCH');
+    return id;
+  }
+
+  private async readInventory<T extends Record<K, string>, K extends string>(
+    resource: Parameters<typeof inventoryGet>[0],
+    page: number,
+    fields: readonly string[],
+    filtering: Readonly<Record<string, readonly string[]>>,
+    idKey: K,
+    normalize: (row: Record<string, unknown>) => T,
+  ): Promise<TikTokInventoryPage<T>> {
+    this.checkPage(page);
+    const response = await this.get(inventoryGet(resource, this.accessToken, {
+      advertiserId: this.advertiserId, page, pageSize, fields, filtering,
+    }));
+    const { records, nextPage } = this.responsePage(response, page, raw => {
+      const row = record(raw);
+      this.scopeId(row.advertiser_id, this.advertiserId);
+      return normalize(row);
+    });
+    if (new Set(records.map(row => row[idKey])).size !== records.length) throw new TikTokReadError('INVALID_RESPONSE');
+    return { records, nextPage };
+  }
+
   async readReportPage(input: TikTokReportInput): Promise<TikTokReportPage> {
     const { startDate, endDate } = input;
     const page = input.page ?? 1;
     if (!isoDay(startDate) || !isoDay(endDate) || startDate > endDate ||
-      Date.parse(endDate) - Date.parse(startDate) >= 31 * dayMs ||
-      !Number.isSafeInteger(page) || page < 1) {
+      Date.parse(endDate) - Date.parse(startDate) >= 31 * dayMs) {
       throw new TikTokReadError('INVALID_REPORT_INPUT');
     }
-    if (page > maxPage) throw new TikTokReadError('PAGINATION_LIMIT');
+    this.checkPage(page);
     const data = await this.get(reportIntegratedGet('BASIC', this.accessToken, {
       page,
       pageSize,
@@ -165,6 +257,17 @@ export class TikTokMarketingConnector {
       endDate,
     }));
 
+    return this.responsePage(data, page, row => this.readReportRow(row, startDate, endDate));
+  }
+
+  private checkPage(page: number): void {
+    if (!Number.isSafeInteger(page) || page < 1) throw new TikTokReadError('INVALID_REPORT_INPUT');
+    if (page > maxPage) throw new TikTokReadError('PAGINATION_LIMIT');
+  }
+
+  private responsePage<T>(
+    data: Record<string, unknown>, page: number, normalize: (value: unknown) => T,
+  ): TikTokInventoryPage<T> {
     const pagination = record(data.page_info);
     const totalPages = pagination.total_page;
     if (!Array.isArray(data.list) || pagination.page !== page ||
@@ -176,7 +279,7 @@ export class TikTokMarketingConnector {
       throw new TikTokReadError('INVALID_RESPONSE');
     }
     if (page === maxPage && page < totalPages) throw new TikTokReadError('PAGINATION_LIMIT');
-    const records = data.list.map((row: unknown) => this.readReportRow(row, startDate, endDate));
+    const records = data.list.map(normalize);
     return { records, nextPage: page < totalPages ? page + 1 : null };
   }
 

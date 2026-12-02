@@ -138,4 +138,74 @@ describe('TikTok Marketing fixture connector', () => {
     respond = response => sendJson(response, { ...report(1, 1), extra: 'x'.repeat(1024 * 1024) });
     await expect(connector.readReportPage(window)).rejects.toMatchObject({ code: 'INVALID_RESPONSE' });
   });
+
+  it('reads the inventory hierarchy using the scoped upstream campaign, ad-group and ad operations', async () => {
+    const adGroupId = '1900000000000234567';
+    const adId = '1900000000000345678';
+    const anotherCampaignId = '1900000000000654310';
+    const inventory = { advertiser_id: advertiserId, campaign_id: campaignId };
+    const group = { ...inventory, adgroup_id: adGroupId };
+    respond = (response, request) => {
+      const page = Number(request.url.searchParams.get('page'));
+      if (request.url.pathname.endsWith('/campaign/get/')) {
+        if (!JSON.parse(request.url.searchParams.get('filtering') ?? '{}').campaign_ids) {
+          sendJson(response, report(page, 2, page === 1 ? [inventory] : [{ ...inventory, campaign_id: anotherCampaignId }]));
+          return;
+        }
+        sendJson(response, report(1, 1, [inventory]));
+        return;
+      }
+      if (request.url.pathname.endsWith('/adgroup/get/')) {
+        sendJson(response, report(1, 1, [group]));
+        return;
+      }
+      sendJson(response, report(1, 1, [{ ...group, ad_id: adId }]));
+    };
+
+    const firstPage = await connector.readCampaignPage();
+    expect(firstPage).toEqual({ records: [{ advertiserId, campaignId }], nextPage: 2 });
+    await expect(connector.readCampaignPage({ page: firstPage.nextPage! })).resolves.toEqual({
+      records: [{ advertiserId, campaignId: anotherCampaignId }], nextPage: null,
+    });
+    await expect(connector.readCampaignPage({ campaignId })).resolves.toEqual({ ...firstPage, nextPage: null });
+    await expect(connector.readAdGroupPage({ campaignId, adGroupId })).resolves.toEqual({
+      records: [{ advertiserId, campaignId, adGroupId }], nextPage: null,
+    });
+    await expect(connector.readAdPage({ campaignId, adGroupId, adId })).resolves.toEqual({
+      records: [{ advertiserId, campaignId, adGroupId, adId }], nextPage: null,
+    });
+    expect(requests.map(request => [request.method, request.url.pathname, request.token])).toEqual([
+      ['GET', '/open_api/v1.3/campaign/get/', accessToken],
+      ['GET', '/open_api/v1.3/campaign/get/', accessToken],
+      ['GET', '/open_api/v1.3/campaign/get/', accessToken],
+      ['GET', '/open_api/v1.3/adgroup/get/', accessToken],
+      ['GET', '/open_api/v1.3/ad/get/', accessToken],
+    ]);
+    expect(requests.every(request => request.url.searchParams.get('advertiser_id') === advertiserId)).toBe(true);
+    expect(requests.map(request => JSON.parse(request.url.searchParams.get('filtering') ?? 'null'))).toEqual([
+      {}, {}, { campaign_ids: [campaignId] }, { campaign_ids: [campaignId], adgroup_ids: [adGroupId] },
+      { campaign_ids: [campaignId], adgroup_ids: [adGroupId], ad_ids: [adId] },
+    ]);
+    expect(JSON.parse(requests[4].url.searchParams.get('fields') ?? 'null')).toEqual([
+      'advertiser_id', 'campaign_id', 'adgroup_id', 'ad_id',
+    ]);
+  });
+
+  it('refuses unscoped, duplicated or invalid inventory entries without returning partial records', async () => {
+    const adGroupId = '1900000000000234567';
+    const adId = '1900000000000345678';
+    const campaign = { advertiser_id: advertiserId, campaign_id: campaignId };
+    const ad = { ...campaign, adgroup_id: adGroupId, ad_id: adId };
+    respond = response => sendJson(response, report(1, 1, [campaign, { ...campaign, advertiser_id: '8765' }]));
+    await expect(connector.readCampaignPage()).rejects.toMatchObject({ code: 'SCOPE_MISMATCH' });
+    respond = response => sendJson(response, report(1, 1, [{ ...ad, campaign_id: '8765' }]));
+    await expect(connector.readAdGroupPage({ campaignId })).rejects.toMatchObject({ code: 'SCOPE_MISMATCH' });
+    respond = response => sendJson(response, report(1, 1, [{ ...ad, adgroup_id: '8765' }]));
+    await expect(connector.readAdPage({ campaignId, adGroupId })).rejects.toMatchObject({ code: 'SCOPE_MISMATCH' });
+    respond = response => sendJson(response, report(1, 1, [ad, ad]));
+    await expect(connector.readAdPage({ campaignId, adGroupId })).rejects.toMatchObject({ code: 'INVALID_RESPONSE' });
+    await expect(connector.readAdGroupPage({ campaignId: '../123' })).rejects.toMatchObject({ code: 'INVALID_SCOPE' });
+    await expect(connector.readCampaignPage({ page: 1001 })).rejects.toMatchObject({ code: 'PAGINATION_LIMIT' });
+    expect(requests).toHaveLength(4);
+  });
 });
