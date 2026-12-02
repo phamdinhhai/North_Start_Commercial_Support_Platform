@@ -15,6 +15,7 @@ const requiredSuites = [
   'src/infra/sync/fabricated-delivery.integration.spec.ts',
   'src/infra/observability/operator-health.qa.integration.spec.ts',
   'src/infra/sync/sync-checkpoint.integration.spec.ts',
+  'src/infra/sync/managed-pancake-schedule.integration.spec.ts',
   'src/infra/source-continuity/linked-evidence-reader.integration.spec.ts',
   'src/infra/source-continuity/source-link-guard.integration.spec.ts',
   'src/infra/source-continuity/source-continuity.integration.spec.ts',
