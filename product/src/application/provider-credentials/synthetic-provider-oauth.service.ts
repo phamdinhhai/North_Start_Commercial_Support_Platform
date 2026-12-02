@@ -1,6 +1,8 @@
 import { createHash, randomBytes } from 'node:crypto';
 import type { AuthContext } from '../../ports/auth';
-import type { ProviderConnectionIdentity, ProviderCredentialMetadata } from '../../ports/provider-credentials';
+import { ProviderCredentialError, type ProviderConnectionIdentity, type ProviderCredentialMetadata, type ProviderReadCredentialFence } from '../../ports/provider-credentials';
+import { IntegrationError, type IntegrationScope } from '../../ports/integration';
+import type { CheckHybridEnrollment, ManagedPancakeFixtureCredential } from '../../ports/hybrid-fixture-reader';
 import { fixtureOAuthUrl, SyntheticOAuthError, type SyntheticOAuthConfig, type SyntheticOAuthTokenExchange, type SyntheticOAuthTokenSet } from '../../ports/synthetic-provider-oauth';
 import { TestOnlyProviderCredentialStore } from './test-only-credential-store';
 
@@ -31,6 +33,7 @@ export class SyntheticProviderOAuthService {
   private readonly authorizeUrl: URL;
   private readonly redirectUri: string;
   private readonly clientId: string;
+  readonly pancakeReader?: ManagedPancakeFixtureCredential;
 
   constructor(
     config: SyntheticOAuthConfig,
@@ -58,6 +61,18 @@ export class SyntheticProviderOAuthService {
       const key = scopeKey(connection.workspaceId, connection.connectionId);
       if (this.configured.has(key)) throw new SyntheticOAuthError('OAUTH_CONFIGURATION_INVALID', 503);
       this.configured.set(key, { ...connection, scopes: [...connection.scopes] });
+    }
+    if (config.pancakeReadBaseUrl !== undefined) {
+      const endpoint = fixtureOAuthUrl(`${config.pancakeReadBaseUrl}fixture-validation`);
+      if (endpoint.pathname !== '/fixture-validation') throw new SyntheticOAuthError('OAUTH_CONFIGURATION_INVALID', 503);
+      const owns: ManagedPancakeFixtureCredential['owns'] = scope => this.configured.has(scopeKey(scope.workspaceId, scope.connectionId));
+      this.pancakeReader = {
+        baseUrl: endpoint.origin,
+        owns,
+        supports: scope => owns(scope) && Boolean(this.pancakeBinding(scope)),
+        resolve: (scope, check) => this.resolvePancakeRead(scope, check),
+        verify: (scope, credential, check) => this.verifyPancakeRead(scope, credential, check),
+      };
     }
   }
 
@@ -168,6 +183,70 @@ export class SyntheticProviderOAuthService {
     // Invalidate an in-flight callback before revoking the version in custody.
     this.pending.delete(key);
     return this.custody.revoke(ctx, credentialId);
+  }
+
+  private pancakeBinding(scope: IntegrationScope): ProviderConnectionIdentity | undefined {
+    const binding = this.configured.get(scopeKey(scope.workspaceId, scope.connectionId));
+    if (scope.providerSurface !== 'pancake-conversations' || binding?.provider !== 'pancake' ||
+        binding.accountId !== scope.accountId || scope.pageId !== scope.accountId || scope.target?.pageId !== scope.accountId ||
+        !scope.target.conversationId || !binding.scopes.includes('messages.read')) return undefined;
+    return binding;
+  }
+
+  private async readContext(scope: IntegrationScope, check?: CheckHybridEnrollment) {
+    const binding = this.pancakeBinding(scope);
+    if (!binding) throw new IntegrationError('CREDENTIAL_SCOPE_MISMATCH', 403);
+    const ctx = await check?.();
+    if (!ctx || ctx.workspaceId !== binding.workspaceId) throw new IntegrationError('CREDENTIAL_UNAVAILABLE', 403);
+    await this.custody.assertActiveConnection(binding);
+    return ctx;
+  }
+
+  private async resolvePancakeRead(scope: IntegrationScope, check?: CheckHybridEnrollment) {
+    try {
+      const ctx = await this.readContext(scope, check);
+      let metadata = await this.custody.inspectConnection(ctx, scope.connectionId);
+      const resolve = async () => {
+        const principal = await this.custody.issuePrincipal(ctx, metadata.credentialId);
+        const credential = await this.custody.resolve(principal);
+        if (credential.accountId !== scope.accountId || credential.provider !== 'pancake' || !credential.scopes.includes('messages.read')) {
+          throw new IntegrationError('CREDENTIAL_SCOPE_MISMATCH', 403);
+        }
+        return credential;
+      };
+      try {
+        return await resolve();
+      } catch (error) {
+        if (!(error instanceof ProviderCredentialError) || error.code !== 'CREDENTIAL_EXPIRED') throw error;
+      }
+      try {
+        metadata = await this.refresh(ctx, metadata.credentialId, metadata.version, async () => { await this.readContext(scope, check); });
+      } catch (error) {
+        if (!(error instanceof ProviderCredentialError) || error.code !== 'CREDENTIAL_VERSION_CONFLICT') throw error;
+        // Another worker may have committed a newer token. Resolve it without a second exchange.
+        metadata = await this.custody.inspectConnection(ctx, scope.connectionId);
+      }
+      return await resolve();
+    } catch (error) {
+      if (error instanceof ProviderCredentialError || error instanceof SyntheticOAuthError) {
+        throw new IntegrationError('CREDENTIAL_UNAVAILABLE', error.status === 502 || error.status === 503 ? 503 : 403);
+      }
+      throw error;
+    }
+  }
+
+  private async verifyPancakeRead(scope: IntegrationScope, fence: ProviderReadCredentialFence, check?: CheckHybridEnrollment) {
+    try {
+      const ctx = await this.readContext(scope, check);
+      const principal = await this.custody.issuePrincipal(ctx, fence.credentialId);
+      if (principal.credentialVersion !== fence.version || principal.connectionId !== scope.connectionId) {
+        throw new IntegrationError('CREDENTIAL_UNAVAILABLE', 403);
+      }
+      await this.custody.resolve(principal);
+    } catch (error) {
+      if (error instanceof ProviderCredentialError) throw new IntegrationError('CREDENTIAL_UNAVAILABLE', error.status === 503 ? 503 : 403);
+      throw error;
+    }
   }
 
   private validateToken(connection: ProviderConnectionIdentity, token: SyntheticOAuthTokenSet): void {

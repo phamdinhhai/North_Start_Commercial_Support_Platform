@@ -172,7 +172,7 @@ export class IntegrationIntake {
         }
         const beforeDispatch = async () => {
             this.hybridClaim(auth);
-            await this.store.assertHybridActive?.(claim);
+            return this.store.assertHybridActive?.(claim);
         };
         const result=await reader.read(claim.scope, beforeDispatch);
         if(result.native.accountId!==claim.scope.accountId||Object.entries(claim.scope.target!).some(([k,v])=>result.native[k]!==v))return fail('TARGET_SCOPE_MISMATCH',403);
@@ -182,7 +182,10 @@ export class IntegrationIntake {
         // A provider read is identified by the signed scope and the client request.
         // If two workers read concurrently, the first committed observation wins.
         const replayIdentity = [claim.id, body.captureId, body.sequence, 'official-api', metaLeadFormId ?? null];
-        return this.store.append(claim,upload,createHash('sha256').update(JSON.stringify(replayIdentity)).digest('hex'));
+        const fingerprint = createHash('sha256').update(JSON.stringify(replayIdentity)).digest('hex');
+        return result.credentialFence
+            ? this.store.append(claim, upload, fingerprint, result.credentialFence)
+            : this.store.append(claim, upload, fingerprint);
     }
     async reconcileHybrid(auth:unknown) {
         const claim=this.hybridClaim(auth);

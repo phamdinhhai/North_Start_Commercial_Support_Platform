@@ -40,6 +40,30 @@ export interface ResolvedProviderCredential extends ProviderConnectionIdentity {
   readonly expiresAt: string | null;
 }
 
+/** Internal backing storage of the fixture credential authority. Implementations seal secrets before writing. */
+export interface FixtureCredentialEntry extends ProviderCredentialMetadata {
+  readonly secret: string;
+  readonly refreshSecret?: string;
+}
+
+export interface FixtureCredentialPersistence {
+  assertActiveConnection(binding: ProviderConnectionIdentity): Promise<void>;
+  byConnection(workspaceId: string, connectionId: string): Promise<FixtureCredentialEntry | undefined>;
+  byId(workspaceId: string, credentialId: string): Promise<FixtureCredentialEntry | undefined>;
+  save(
+    actor: AuthContext,
+    next: FixtureCredentialEntry,
+    previous: ProviderCredentialMetadata | undefined,
+    action: 'configured' | 'rotated' | 'revoked',
+  ): Promise<void>;
+}
+
+/** Database admission fence for an observation obtained using managed credentials. */
+export interface ProviderReadCredentialFence {
+  readonly credentialId: string;
+  readonly version: number;
+}
+
 export interface ProviderCredentialStore {
   configure(ctx: AuthContext, input: ProviderConnectionIdentity & { readonly expiresAt?: string | null }, secret: string): Promise<ProviderCredentialMetadata>;
   /** Issues an opaque server-bound worker identity; callers must not construct payloads themselves. */

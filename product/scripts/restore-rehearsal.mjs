@@ -24,7 +24,7 @@ export {
 
 export const RESTORE_TABLES = Object.freeze([
   'schema_migrations', 'workspace', 'platform_user', 'memberships',
-  'integration_enrollment', 'integration_receipt', 'integration_audit',
+  'integration_enrollment', 'integration_receipt', 'integration_audit', 'synthetic_provider_credential',
   'lead', 'commercial_envelope', 'source_connection', 'source_native_message', 'source_receipt', 'source_episode_link',
   'sync_stream', 'sync_page_commit', 'fabricated_delivery', 'fabricated_delivery_attempt',
   'research_capture_receipt', 'research_capture_audit', 'research_capture_failure',

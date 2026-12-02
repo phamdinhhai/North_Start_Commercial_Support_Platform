@@ -53,6 +53,7 @@ import { SyntheticProviderOAuthController } from './api/synthetic-provider-oauth
 import { SyntheticProviderOAuthService } from './application/provider-credentials/synthetic-provider-oauth.service';
 import { TestOnlyProviderCredentialStore } from './application/provider-credentials/test-only-credential-store';
 import { LoopbackSyntheticOAuthExchange } from './infra/auth/loopback-synthetic-oauth-exchange';
+import { PgFixtureCredentialPersistence } from './infra/auth/pg-fixture-credential-persistence';
 import { SYNTHETIC_PROVIDER_OAUTH, SyntheticOAuthError, type SyntheticOAuthConfig } from './ports/synthetic-provider-oauth';
 import { ATTENTION_STORE } from './ports/conversation-attention';
 import { PgAttentionStore } from './infra/attention/pg-attention.store';
@@ -77,9 +78,10 @@ import { contentDigester } from './ports/content-digester-runtime';
       useFactory: (service: SourceIntegrationService, decoder: SourceFixtureDecoder) => new SourceFixtureIntake(service, decoder) },
     AssertionDeliveryRunner,
     { provide: IntegrationIntake, inject: [PostgresService], useFactory: (db: PostgresService) => new IntegrationIntake(new PgIntegrationStore(db)) },
-    { provide: HYBRID_FIXTURE_READER, useFactory: () => new ConfiguredHybridFixtureReader() },
+    { provide: HYBRID_FIXTURE_READER, inject: [SYNTHETIC_PROVIDER_OAUTH],
+      useFactory: (oauth: SyntheticProviderOAuthService | null) => new ConfiguredHybridFixtureReader(undefined, oauth?.pancakeReader) },
     { provide: META_LEAD_ADS_FIXTURE_FACTORY, useValue: (scope => new MetaLeadAdsConnector(scope)) satisfies MetaLeadAdsFixtureFactory },
-    { provide: SYNTHETIC_PROVIDER_OAUTH, useFactory: () => {
+    { provide: SYNTHETIC_PROVIDER_OAUTH, inject: [PostgresService], useFactory: (db: PostgresService) => {
       const { EXTERNAL_OAUTH_FIXTURE_ENABLED, EXTERNAL_OAUTH_FIXTURE_JSON, DEPLOYMENT_MODE, NODE_ENV, AUTH_MODE } = process.env;
       if (EXTERNAL_OAUTH_FIXTURE_ENABLED !== 'true' || !['local', 'test'].includes(DEPLOYMENT_MODE ?? '') ||
           NODE_ENV === 'production' || AUTH_MODE !== 'oidc') return null;
@@ -91,7 +93,10 @@ import { contentDigester } from './ports/content-digester-runtime';
       } catch {
         throw new SyntheticOAuthError('OAUTH_CONFIGURATION_INVALID', 503);
       }
-      return new SyntheticProviderOAuthService(config, new TestOnlyProviderCredentialStore(DEPLOYMENT_MODE!, true),
+      const persistence = config.pancakeReadBaseUrl !== undefined || process.env.EXTERNAL_OAUTH_FIXTURE_CUSTODY_KEY
+        ? new PgFixtureCredentialPersistence(db)
+        : undefined;
+      return new SyntheticProviderOAuthService(config, new TestOnlyProviderCredentialStore(DEPLOYMENT_MODE!, true, persistence),
         new LoopbackSyntheticOAuthExchange(config));
     } },
     // Observability (operational telemetry only; never commercial evidence).

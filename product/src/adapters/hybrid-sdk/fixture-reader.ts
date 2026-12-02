@@ -1,5 +1,5 @@
 import {IntegrationError, isApiFixtureSurface, type IntegrationScope} from '../../ports/integration';
-import type {HybridFixtureReader} from '../../ports/hybrid-fixture-reader';
+import type {CheckHybridEnrollment, HybridFixtureReader, ManagedPancakeFixtureCredential} from '../../ports/hybrid-fixture-reader';
 import {FixtureReadBudget} from '../../ports/fixture-read-budget';
 import {HubSpotReadConnector, MetaAdsReadConnector} from './sdk-connectors';
 import {withBoundedFixtureRelay} from './bounded-fixture-relay';
@@ -36,7 +36,7 @@ const prefixes: Record<IntegrationScope['providerSurface'], string> = {
 export class ConfiguredHybridFixtureReader implements HybridFixtureReader {
  private readonly configs:Config[];
  private readonly budget = new FixtureReadBudget();
- constructor(raw:string|undefined=process.env.HYBRID_API_FIXTURES_JSON) {
+ constructor(raw:string|undefined=process.env.HYBRID_API_FIXTURES_JSON, private readonly managed?: ManagedPancakeFixtureCredential) {
   let parsed:unknown;
   try{parsed=raw?JSON.parse(raw):[];}catch{throw new Error('HYBRID_FIXTURE_CONFIG_INVALID');}
   if((raw?.length??0)>32768||!Array.isArray(parsed)||parsed.length>25)throw new Error('HYBRID_FIXTURE_CONFIG_INVALID');
@@ -52,6 +52,9 @@ export class ConfiguredHybridFixtureReader implements HybridFixtureReader {
    loopback(v.baseUrl);
    const key=JSON.stringify([v.workspaceId,v.connectionId]);
    if(seen.has(key))throw new Error('DUPLICATE_CREDENTIAL_SCOPE');
+   if (this.managed?.owns({ workspaceId: v.workspaceId, connectionId: v.connectionId })) {
+    throw new Error('DUPLICATE_CREDENTIAL_SCOPE');
+   }
    seen.add(key);return {...v} as unknown as Config;
   });
  }
@@ -67,6 +70,7 @@ export class ConfiguredHybridFixtureReader implements HybridFixtureReader {
   return c;
  }
  supports(scope: IntegrationScope): boolean {
+  if (this.managed?.owns(scope)) return this.managed.supports(scope);
   const target = scope.target;
   const surface = scope.providerSurface;
   if ((!isApiFixtureSurface(surface) && surface !== 'meta-ads') || surface === 'meta-lead-ads' || !target) return false;
@@ -81,8 +85,17 @@ export class ConfiguredHybridFixtureReader implements HybridFixtureReader {
    return false;
   }
  }
- async read(scope:IntegrationScope, beforeDispatch?: () => Promise<void>):ReturnType<HybridFixtureReader['read']> {
+ async read(scope:IntegrationScope, beforeDispatch?: CheckHybridEnrollment):ReturnType<HybridFixtureReader['read']> {
   if (scope.providerSurface === 'meta-lead-ads') throw new IntegrationError('PROVIDER_OPERATION_SCOPE_MISMATCH', 403);
+  if (this.managed?.owns(scope)) {
+   this.budget.consume(scope);
+   if (!this.managed.supports(scope)) throw new IntegrationError('CREDENTIAL_SCOPE_MISMATCH', 403);
+   const credential = await this.managed.resolve(scope, beforeDispatch);
+   const credentialFence = { credentialId: credential.credentialId, version: credential.version };
+   await this.managed.verify(scope, credentialFence, beforeDispatch);
+   const result = await this.readPancake(scope, this.managed.baseUrl, credential.secret, true);
+   return { ...result, credentialFence };
+  }
   const c=this.credential(scope),target=scope.target!;
   const recheck = async () => {
    await beforeDispatch?.();
@@ -95,16 +108,7 @@ export class ConfiguredHybridFixtureReader implements HybridFixtureReader {
   if(scope.providerSurface==='pancake-conversations') {
    await recheck();
    if(!c.accessToken.startsWith('pancake-fixture')||!target.pageId||!target.conversationId)throw new Error('CREDENTIAL_CLASS_MISMATCH');
-   return withBoundedFixtureRelay(c.baseUrl,async base=>{
-    const endpoint=new URL(`/api/public_api/v1/pages/${target.pageId}/conversations/${target.conversationId}/messages`,base);
-    endpoint.searchParams.set('page_access_token',c.accessToken);
-    const response=await fetch(endpoint,{redirect:'error',signal:AbortSignal.timeout(2500)});
-    if(!response.ok)throw new Error('PANCAKE_READ_REJECTED');
-    const value=object(await response.json());
-    if(value?.success!==true||value.page_id!==target.pageId||value.conversation_id!==target.conversationId)throw new Error('PANCAKE_SCOPE_MISMATCH');
-    // fixture_label is emulator-only metadata, never represented as an official Pancake field.
-    return {native:{accountId:scope.accountId,pageId:String(value.page_id),conversationId:String(value.conversation_id)},...fixtureFacts(value.fixture_label)};
-   });
+   return this.readPancake(scope, c.baseUrl, c.accessToken, false);
   }
   if(scope.providerSurface==='meta-ads') {
    if(!target.campaignId)throw new Error('META_SCOPE_MISMATCH');
@@ -159,5 +163,29 @@ export class ConfiguredHybridFixtureReader implements HybridFixtureReader {
    after=page.nextCursor;
   }
   throw new IntegrationError('PROVIDER_SEARCH_INCOMPLETE',409);
+ }
+
+ private readPancake(scope: IntegrationScope, baseUrl: string, accessToken: string, managed: boolean) {
+  const target = scope.target!;
+  if (!id(target.pageId) || !id(target.conversationId) ||
+      !target.pageId.startsWith('fixture-') || !target.conversationId.startsWith('fixture-')) {
+   throw new IntegrationError('PROVIDER_OPERATION_SCOPE_MISMATCH', 403);
+  }
+  return withBoundedFixtureRelay(baseUrl, async base => {
+   const endpoint = new URL(`/api/public_api/v1/pages/${target.pageId}/conversations/${target.conversationId}/messages`, base);
+   // Managed OAuth fixtures use the simulator's Authorization header to keep tokens out of URLs.
+   if (!managed) endpoint.searchParams.set('page_access_token', accessToken);
+   const response = await fetch(endpoint, {
+    ...(managed ? { headers: { authorization: `Bearer ${accessToken}` } } : {}),
+    redirect: 'error', signal: AbortSignal.timeout(2500),
+   });
+   if (!response.ok) throw new Error('PANCAKE_READ_REJECTED');
+   const value = object(await response.json());
+   if (value?.success !== true || value.page_id !== target.pageId || value.conversation_id !== target.conversationId) {
+    throw new Error('PANCAKE_SCOPE_MISMATCH');
+   }
+   // A fixture label is emulator metadata.
+   return { native: { accountId: scope.accountId, pageId: target.pageId, conversationId: target.conversationId }, ...fixtureFacts(value.fixture_label) };
+  });
  }
 }

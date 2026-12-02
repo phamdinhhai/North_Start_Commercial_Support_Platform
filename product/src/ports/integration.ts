@@ -1,3 +1,6 @@
+import type { AuthContext } from './auth';
+import type { ProviderReadCredentialFence } from './provider-credentials';
+
 /** Experimental metadata receipt contracts. // ADR-006 — no commercial mutation authority. */
 export interface IntegrationScope {
     workspaceId: string;
@@ -71,7 +74,7 @@ export interface RevocationRequest extends EnrollmentActor {
 export interface IntegrationStore {
     enroll(value: Enrollment, audit: IssuanceAudit): Promise<void>;
     revoke(id: string, request: RevocationRequest): Promise<void>;
-    append(enrollment: Enrollment, upload: Upload, fingerprint: string): Promise<ReceiptAck>;
-    assertHybridActive?(enrollment: Enrollment): Promise<void>;
+    append(enrollment: Enrollment, upload: Upload, fingerprint: string, credentialFence?: ProviderReadCredentialFence): Promise<ReceiptAck>;
+    assertHybridActive?(enrollment: Enrollment): Promise<AuthContext | void>;
     readHybrid?(enrollment: Enrollment, acrossConnection?: boolean): Promise<readonly (Upload & {readonly receiptId?: string; readonly fingerprint?: string})[]>;
 }
