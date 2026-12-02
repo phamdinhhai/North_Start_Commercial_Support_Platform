@@ -116,7 +116,7 @@ export async function runPancakeSyntheticSync(
       stream.provider !== provider || stream.accountId !== accountId) {
     throw new SourceIntegrationError('SYNC_CONNECTION_BINDING_INVALID', 403);
   }
-  if (stream.completed) return { status: 'complete' as const, cursor: null, pages: 0, items: 0 };
+  if (stream.completed && !options.rescanCompleted) return { status: 'complete' as const, cursor: null, pages: 0, items: 0 };
 
   return runDurableOfflineSync(connection, workspaceId, stream.id, owner, {
     ...options, authorizeFetch,

@@ -10,6 +10,7 @@ interface ScheduledPancakeTarget {
   readonly principal: ProviderServicePrincipal;
   readonly request: (cursor: string | null, signal: AbortSignal) => Promise<TransportResponse>;
   readonly cadenceMs: number;
+  readonly rescanCompleted?: boolean;
 }
 
 type ScheduledOutcome = { readonly streamId: string; readonly status: string };
@@ -24,13 +25,14 @@ export function createPancakeScheduledAcquisition(targets: readonly ScheduledPan
   if (targets.length < 1 || targets.length > 8) throw new SourceIntegrationError('INPUT_INVALID', 400);
   const owner = 'scheduled-pancake:' + randomUUID();
   const jobs = targets.map(target => {
-    const { streamId, cadenceMs, principal, request } = target;
+    const { streamId, cadenceMs, principal, request, rescanCompleted } = target;
     if (!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(streamId) || ids.has(streamId) ||
-        !Number.isSafeInteger(cadenceMs) || cadenceMs < 100 || cadenceMs > 86_400_000) {
+        !Number.isSafeInteger(cadenceMs) || cadenceMs < 100 || cadenceMs > 86_400_000 ||
+        (rescanCompleted !== undefined && typeof rescanCompleted !== 'boolean')) {
       throw new SourceIntegrationError('INPUT_INVALID', 400);
     }
     ids.add(streamId);
-    return { streamId, cadenceMs, principal, request };
+    return { streamId, cadenceMs, principal, request, rescanCompleted };
   });
 
   async function run(signal: AbortSignal, pollMs: number, observe: (result: ScheduledOutcome) => void): Promise<void> {
@@ -38,12 +40,12 @@ export function createPancakeScheduledAcquisition(targets: readonly ScheduledPan
     while (!signal.aborted) {
       for (const job of jobs) {
         if (signal.aborted) return;
-        const { streamId, cadenceMs, principal, request } = job;
+        const { streamId, cadenceMs, principal, request, rescanCompleted } = job;
         let status: string;
         try {
           const outcome = await runPancakeSyntheticSync(principal, owner, {
             maxPages: 1, maxItems: 100, requestTimeoutMs: 2_000, leaseMs: 10_000, maxElapsedMs: 3_000,
-            minIntervalMs: cadenceMs,
+            minIntervalMs: cadenceMs, rescanCompleted,
           }, ports, request, streamId);
           status = outcome.status;
         } catch (error) {

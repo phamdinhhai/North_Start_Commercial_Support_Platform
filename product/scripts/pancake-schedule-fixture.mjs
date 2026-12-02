@@ -17,7 +17,10 @@ function configuration(env) {
   if (!Array.isArray(targets) || targets.length < 1 || targets.length > 8) invalid();
   const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
   for (const target of targets) {
-    if (!target || Object.keys(target).sort().join() !== 'baseUrl,cadenceMs,connectionId,conversationId,pageId,secret,streamId,workspaceId' ||
+    const keys = target && Object.keys(target).sort().join();
+    if (!target || !['baseUrl,cadenceMs,connectionId,conversationId,pageId,secret,streamId,workspaceId',
+        'baseUrl,cadenceMs,connectionId,conversationId,pageId,rescanCompleted,secret,streamId,workspaceId'].includes(keys) ||
+        (target.rescanCompleted !== undefined && typeof target.rescanCompleted !== 'boolean') ||
         typeof target.workspaceId !== 'string' || !/^fixture-[\w-]{1,128}$/.test(target.workspaceId) ||
         !uuid.test(target.connectionId) || !uuid.test(target.streamId) ||
         typeof target.secret !== 'string' || !/^pancake-fixture-[\w-]{16,256}$/.test(target.secret)) invalid();
@@ -62,7 +65,7 @@ async function main() {
         accountId: pageId, scopes: ['messages.read']}, secret);
       const principal = await credentials.issuePrincipal(context, grant.credentialId);
       const request = createPancakeHttpSyncRequest(principal, target, credentials, decodePancakeSynthetic);
-      jobs.push({streamId, cadenceMs, principal, request});
+      jobs.push({streamId, cadenceMs, principal, request, rescanCompleted: target.rescanCompleted});
     }
     const worker = createPancakeScheduledAcquisition(jobs, {
       checkpointStore: checkpoints,
@@ -73,7 +76,7 @@ async function main() {
     await worker.run(abort.signal, 100, result => {
       if (statuses.get(result.streamId) !== result.status) console.log(JSON.stringify(result));
       statuses.set(result.streamId, result.status);
-      if (jobs.every(job => statuses.get(job.streamId) === 'complete')) abort.abort();
+      if (jobs.every(job => !job.rescanCompleted && statuses.get(job.streamId) === 'complete')) abort.abort();
     });
     const complete = jobs.filter(job => statuses.get(job.streamId) === 'complete').length;
     console.log(JSON.stringify({scheduled: jobs.length, complete, result: complete === jobs.length ? 'COMPLETE' : 'BOUNDED'}));

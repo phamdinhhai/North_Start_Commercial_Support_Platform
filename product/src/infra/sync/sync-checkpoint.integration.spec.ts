@@ -51,9 +51,10 @@ suite('R4.12 durable sync checkpoint and replay',()=>{
    if (requests.length === 2) { response.writeHead(429, {'retry-after':'1'}).end(); return; }
    response.writeHead(200, {'content-type':'application/json'}).end(JSON.stringify({
     success:true, page_id:pageId, conversation_id:conversationId, next_cursor:cursor === null ? 'next' : null,
-    messages:[{id:cursor === null ? 'fixture-scheduled-one' : 'fixture-scheduled-two', page_id:pageId,
+    messages:(cursor === null ? ['fixture-scheduled-one', ...(requests.length > 3 ? ['fixture-scheduled-new'] : [])]
+     : ['fixture-scheduled-two']).map(id => ({id, page_id:pageId,
      conversation_id:conversationId, message:'Fabricated inquiry', type:'INBOX', observed_at:'2026-12-02T00:00:00Z',
-     inserted_at:'2026-12-02T00:00:00Z'}],
+     inserted_at:'2026-12-02T00:00:00Z'})),
    }));
   });
   await new Promise<void>(resolve => { server.listen(0, '127.0.0.1', resolve); });
@@ -102,6 +103,20 @@ suite('R4.12 durable sync checkpoint and replay',()=>{
    expect(await sync.getStream(workspace,stream.id)).toMatchObject({cursorVersion:2,completed:true,retryCount:0});
    const receipts = await db.query('SELECT 1 FROM source_receipt WHERE workspace_id=$1 AND connection_id=$2', [workspace,connectionId]);
    expect(receipts.rowCount).toBe(2);
+   const recurring = new AbortController();
+   runs.push(createPancakeScheduledAcquisition([{ ...target, rescanCompleted: true }],
+    {...pgPorts(restarted), credentials}, env).run(recurring.signal, 50, outcome => {
+     if (outcome.status === 'complete') recurring.abort();
+    }));
+   try {
+    await vi.waitFor(() => expect(recurring.signal.aborted).toBe(true), {timeout:3_000});
+   } finally { recurring.abort(); }
+   await runs.at(-1);
+   expect(requests).toEqual([null,'next','next',null,'next']);
+   expect(await sync.getStream(workspace,stream.id)).toMatchObject({cursorVersion:4,completed:true});
+   const rescans = await db.query('SELECT accepted_count,duplicate_count FROM sync_page_commit WHERE stream_id=$1 AND version>2 ORDER BY version', [stream.id]);
+   expect(rescans.rows).toEqual([{accepted_count:1,duplicate_count:1},{accepted_count:0,duplicate_count:1}]);
+   expect((await db.query('SELECT 1 FROM source_receipt WHERE workspace_id=$1 AND connection_id=$2', [workspace,connectionId])).rowCount).toBe(3);
   } finally {
    first.abort();
    replicas.abort();

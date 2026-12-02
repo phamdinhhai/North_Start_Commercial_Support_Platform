@@ -24,19 +24,19 @@ export class PgSyncCheckpointStore implements SyncCheckpointStore {
   });
  }
  async getStream(w:string,id:string){const r=await this.db.query<Row>('SELECT * FROM sync_stream WHERE workspace_id=$1 AND id=$2::uuid',[w,id]);return r.rows[0]?map(r.rows[0]):null;}
- async claimLease(w:string,id:string,owner:string,ttlMs:number,minIntervalMs=0){
+ async claimLease(w:string,id:string,owner:string,ttlMs:number,minIntervalMs=0,rescan=false){
   if(!/^[\x21-\x7e]{1,128}$/.test(owner)||!Number.isSafeInteger(ttlMs)||ttlMs<100||ttlMs>60000||
    !Number.isSafeInteger(minIntervalMs)||minIntervalMs<0||minIntervalMs>86_400_000)throw new SourceIntegrationError('INPUT_INVALID',400);
   const token=randomUUID();const r=await this.db.query<Row>(`UPDATE sync_stream SET lease_owner=$3,lease_token=$4::uuid,
    lease_until=clock_timestamp()+($5::int*interval '1 millisecond'),last_attempted_at=clock_timestamp(),updated_at=clock_timestamp()
-   WHERE workspace_id=$1 AND id=$2::uuid AND status IN ('active','degraded') AND completed=false
+   WHERE workspace_id=$1 AND id=$2::uuid AND status IN ('active','degraded') AND (completed=false OR $7::boolean)
    AND (next_retry_at IS NULL OR next_retry_at<=clock_timestamp()) AND (lease_until IS NULL OR lease_until<clock_timestamp())
    AND ($6::int=0 OR last_attempted_at IS NULL OR last_attempted_at+($6::int*interval '1 millisecond')<=clock_timestamp())
-   AND EXISTS(SELECT 1 FROM source_connection c WHERE c.workspace_id=sync_stream.workspace_id AND c.id=sync_stream.connection_id AND c.status='active') RETURNING *`,[w,id,owner,token,ttlMs,minIntervalMs]);
+   AND EXISTS(SELECT 1 FROM source_connection c WHERE c.workspace_id=sync_stream.workspace_id AND c.id=sync_stream.connection_id AND c.status='active') RETURNING *`,[w,id,owner,token,ttlMs,minIntervalMs,rescan]);
   return r.rows[0]?{stream:map(r.rows[0]),token,owner} as SyncLease:null;
  }
  async releaseLease(w:string,id:string,token:string){await this.db.query(`UPDATE sync_stream SET lease_owner=NULL,lease_token=NULL,lease_until=NULL,updated_at=now() WHERE workspace_id=$1 AND id=$2::uuid AND lease_token=$3::uuid`,[w,id,token]);}
- async commitPage(w:string,id:string,token:string,page:SyncPage):Promise<SyncPageResult>{
+ async commitPage(w:string,id:string,token:string,page:SyncPage,rescan=false):Promise<SyncPageResult>{
   if(!page||Object.keys(page).sort().join()!=='completed,expectedCursor,expectedVersion,nextCursor,observations,pageKey'||!Number.isSafeInteger(page.expectedVersion)||page.expectedVersion<0||
    !cursor(page.expectedCursor)||!cursor(page.nextCursor)||typeof page.completed!=='boolean'||page.completed!==(page.nextCursor===null)||typeof page.pageKey!=='string'||!/^[\x21-\x7e]{1,256}$/.test(page.pageKey)||!Array.isArray(page.observations)||page.observations.length>100)return fail('SYNC_PAGE_INVALID',400);
   // Replay identity excludes the cursor position: the same page can be retried after
@@ -53,11 +53,14 @@ export class PgSyncCheckpointStore implements SyncCheckpointStore {
    await this.authorize({workspaceId:w,connectionId:c.id,provider:c.provider,accountId:c.page_id});
    const prior=(await tx.query<{page_digest:ContentDigest;accepted_count:number;duplicate_count:number;next_cursor:string|null;version:number}>('SELECT * FROM sync_page_commit WHERE workspace_id=$1 AND stream_id=$2::uuid AND page_key=$3',[w,id,page.pageKey])).rows[0];
    if(prior){if(contentDigester().matches(w,'command',canonical,prior.page_digest)!==true)return fail('SYNC_PAGE_COLLISION');await tx.query(`INSERT INTO audit_record(entity_type,entity_id,workspace_id,actor,event_type,new_value) VALUES('sync-stream',$1,$2,$3,'sync.page.replayed',$4::jsonb)`,[id,w,'sync-worker:'+id,JSON.stringify({version:prior.version})]);await tx.query('UPDATE sync_stream SET lease_owner=NULL,lease_token=NULL,lease_until=NULL WHERE workspace_id=$1 AND id=$2::uuid',[w,id]);return {accepted:prior.accepted_count,duplicates:prior.duplicate_count,cursor:s.cursor,version:s.cursor_version,replay:true,receipts:[]};}
-   if(s.completed)return fail('SYNC_STREAM_COMPLETED');
+   if(s.completed&&!rescan)return fail('SYNC_STREAM_COMPLETED');
    if(s.cursor_version!==page.expectedVersion||s.cursor!==page.expectedCursor)return fail('SYNC_CURSOR_CONFLICT');
    if(!page.completed){
     if(page.nextCursor===s.cursor)return fail('SYNC_CURSOR_LOOP');
-    const visited=await tx.query('SELECT 1 FROM sync_page_commit WHERE workspace_id=$1 AND stream_id=$2::uuid AND (from_cursor=$3 OR next_cursor=$3) LIMIT 1',[w,id,page.nextCursor]);
+    const visited=await tx.query(`SELECT 1 FROM sync_page_commit WHERE workspace_id=$1 AND stream_id=$2::uuid
+      AND (from_cursor=$3 OR next_cursor=$3) AND (NOT $4::boolean OR version > COALESCE((
+        SELECT max(version) FROM sync_page_commit WHERE workspace_id=$1 AND stream_id=$2::uuid AND completed
+      ), 0)) LIMIT 1`,[w,id,page.nextCursor,rescan]);
     if(visited.rows.length)return fail('SYNC_CURSOR_LOOP');
    }
    const sameTx=new PgSourceIntegrationStore({withTransaction:<T>(fn:(executor:SqlExecutor)=>Promise<T>)=>fn(tx)} as PostgresService,this.receiptObserver);
