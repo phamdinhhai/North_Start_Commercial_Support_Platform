@@ -27,7 +27,7 @@ export function AttentionReadPanel() {
   const [loading, setLoading] = useState(false);
   const [notice, setNotice] = useState('');
   const [busyId, setBusyId] = useState<string | null>(null);
-  const [resolution, setResolution] = useState<{ obligationId: string; eventId: string; reason: string } | null>(null);
+  const [resolution, setResolution] = useState<{ obligationId: string; eventId: string; reason: string; disposition: 'hold_unknown' | 'recompute_deadline' | 'archive_superseded' } | null>(null);
   const epoch = useRef(0);
 
   async function load() {
@@ -62,14 +62,14 @@ export function AttentionReadPanel() {
   }
 
   async function resolve(item: AttentionItem) {
-    if (!resolution || resolution.obligationId !== item.obligationId || !resolution.eventId.trim() || !resolution.reason.trim()) {
+    if (!resolution || resolution.obligationId !== item.obligationId || !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(resolution.eventId.trim()) || !resolution.reason.trim()) {
       setNotice('Cần mã sự kiện đối chiếu và lý do trước khi xác nhận.');
       return;
     }
     setBusyId(item.obligationId);
     try {
       await northStart.request(`/v1/attention/obligations/${encodeURIComponent(item.obligationId)}/resolve-reconciliation`, {
-        method: 'POST', body: JSON.stringify({ disposition: 'RECONCILED', reconciliationEventId: resolution.eventId.trim(), expectedRevision: item.revision, idempotencyKey: `ui-resolve-${item.obligationId}-${item.revision}`, reason: resolution.reason.trim() }),
+        method: 'POST', body: JSON.stringify({ disposition: resolution.disposition, reconciliationEventId: resolution.eventId.trim(), expectedRevision: item.revision, idempotencyKey: `ui-resolve-${item.obligationId}-${item.revision}-${resolution.disposition}`, reason: resolution.reason.trim() }),
       });
       setResolution(null); await load();
     } catch (error: any) {
@@ -109,9 +109,10 @@ export function AttentionReadPanel() {
               <Badge variant="outline">{item.completeness}</Badge>
               {item.lifecycleState !== 'ARCHIVED' && <Button size="sm" variant="outline" disabled={busyId === item.obligationId} onClick={() => void mutate(item, 'archive', { reason: 'operator-archive' })}>Lưu trữ</Button>}
               {item.lifecycleState === 'ARCHIVED' && <Button size="sm" variant="outline" disabled={busyId === item.obligationId} onClick={() => void mutate(item, 'reopen', { reason: 'operator-reopen' })}>Mở lại</Button>}
-              {item.deadlineStatus === 'RECONCILIATION_REQUIRED' && <Button size="sm" variant="outline" disabled={busyId === item.obligationId} onClick={() => setResolution({ obligationId: item.obligationId, eventId: '', reason: '' })}>Xử lý đối chiếu</Button>}
+              {item.deadlineStatus === 'RECONCILIATION_REQUIRED' && <Button size="sm" variant="outline" disabled={busyId === item.obligationId} onClick={() => setResolution({ obligationId: item.obligationId, eventId: '', reason: '', disposition: 'hold_unknown' })}>Xử lý đối chiếu</Button>}
             </div>
             {resolution?.obligationId === item.obligationId && <div className="mt-3 grid gap-2 rounded-lg bg-muted/50 p-3">
+              <label className="text-xs">Cách xử lý đối chiếu<select className="mt-1 w-full rounded border px-2 py-1" value={resolution.disposition} onChange={event => setResolution({ ...resolution, disposition: event.target.value as typeof resolution.disposition })}><option value="hold_unknown">Giữ UNKNOWN</option><option value="recompute_deadline">Tính lại hạn</option><option value="archive_superseded">Lưu trữ đã thay thế</option></select></label>
               <label className="text-xs">Mã sự kiện đối chiếu<input className="mt-1 w-full rounded border px-2 py-1" value={resolution.eventId} onChange={event => setResolution({ ...resolution, eventId: event.target.value })} /></label>
               <label className="text-xs">Lý do<input className="mt-1 w-full rounded border px-2 py-1" value={resolution.reason} onChange={event => setResolution({ ...resolution, reason: event.target.value })} /></label>
               <div className="flex gap-2"><Button size="sm" disabled={busyId === item.obligationId} onClick={() => void resolve(item)}>Xác nhận đối chiếu</Button><Button size="sm" variant="ghost" onClick={() => setResolution(null)}>Hủy</Button></div>

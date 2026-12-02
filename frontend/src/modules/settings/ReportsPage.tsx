@@ -1,4 +1,4 @@
-import {useEffect, useState} from 'react';
+import {useEffect, useRef, useState} from 'react';
 import {Link} from 'react-router';
 import {ArrowUpRight, BarChart3} from 'lucide-react';
 import {Card, CardHeader, CardContent, CardTitle} from '@/components/ui/card';
@@ -129,12 +129,15 @@ function ExceptionPage({
   onNext: (cursor: string) => void;
 }) {
   const [revision, setRevision] = useState(0);
+  const proposalIntents = useRef(new Map<string, string>());
   const [proposalState, setProposalState] = useState<Record<string, { busy: boolean; message: string }>>({});
   const requestProposal = async (leadId: string) => {
+    const intentKey = proposalIntents.current.get(leadId) ?? `manager-proposal-${leadId}-${crypto.randomUUID()}`;
+    proposalIntents.current.set(leadId, intentKey);
     setProposalState(previous => ({ ...previous, [leadId]: { busy: true, message: '' } }));
     try {
       const result = await northStart.request<DistributionProposalResult>('/v1/distribution/proposals', {
-        method: 'POST', body: JSON.stringify({ leadId, idempotencyKey: `manager-proposal-${leadId}-${Date.now()}` }),
+        method: 'POST', body: JSON.stringify({ leadId, idempotencyKey: intentKey }),
       });
       setProposalState(previous => ({ ...previous, [leadId]: { busy: false, message: result.kind === 'proposed' ? `Đề xuất đã tạo cho ${result.proposal?.proposedRecipientUserId ?? 'người nhận đủ điều kiện'}. Chưa thay đổi trách nhiệm.` : `Trạng thái: ${result.kind}.` } }));
     } catch (error: any) {
