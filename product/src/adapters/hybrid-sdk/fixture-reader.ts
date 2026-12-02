@@ -1,5 +1,6 @@
 import {IntegrationError, isApiFixtureSurface, type IntegrationScope} from '../../ports/integration';
 import type {CheckHybridEnrollment, HybridFixtureReader, ManagedPancakeFixtureCredential} from '../../ports/hybrid-fixture-reader';
+import type {AuthContext} from '../../ports/auth';
 import {FixtureReadBudget} from '../../ports/fixture-read-budget';
 import {HubSpotReadConnector, MetaAdsReadConnector} from './sdk-connectors';
 import {withBoundedFixtureRelay} from './bounded-fixture-relay';
@@ -85,6 +86,10 @@ export class ConfiguredHybridFixtureReader implements HybridFixtureReader {
   } catch {
    return false;
   }
+ }
+ async credentialStatus(ctx: AuthContext, scope: IntegrationScope) {
+  if (this.managed?.supports(scope)) return this.managed.status(ctx, scope);
+  return undefined;
  }
  async read(scope:IntegrationScope, beforeDispatch?: CheckHybridEnrollment):ReturnType<HybridFixtureReader['read']> {
   if (scope.providerSurface === 'meta-lead-ads') throw new IntegrationError('PROVIDER_OPERATION_SCOPE_MISMATCH', 403);

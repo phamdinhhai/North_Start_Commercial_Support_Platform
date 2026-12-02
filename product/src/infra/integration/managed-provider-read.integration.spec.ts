@@ -42,6 +42,9 @@ suite('managed provider read through OAuth, Nest HTTP and PostgreSQL', () => {
     let releaseRead = () => {};
     let enteredRead = () => {};
     let pauseRead: Promise<void> | undefined;
+    let releaseRefresh = () => {};
+    let enteredRefresh = () => {};
+    let pauseRefresh: Promise<void> | undefined;
     const provider = createServer(async (request, response) => {
       try {
         const url = new URL(request.url ?? '/', 'http://fixture.invalid');
@@ -64,6 +67,7 @@ suite('managed provider read through OAuth, Nest HTTP and PostgreSQL', () => {
             if (p.get('refresh_token') !== refreshToken) return response.writeHead(400).end();
             refreshCalls++;
             await delay(150);
+            if (pauseRefresh) { enteredRefresh(); await pauseRefresh; }
           } else {
             const code = p.get('code') ?? '';
             const challenge = codes.get(code);
@@ -89,6 +93,7 @@ suite('managed provider read through OAuth, Nest HTTP and PostgreSQL', () => {
       }
     });
     let app: NestFastifyApplication | undefined;
+    let peer: NestFastifyApplication | undefined;
     let origin = '';
     try {
       await new Promise<void>(resolve => provider.listen(0, '127.0.0.1', resolve));
@@ -118,18 +123,21 @@ suite('managed provider read through OAuth, Nest HTTP and PostgreSQL', () => {
       const sign = (subject: string) => new SignJWT({}).setProtectedHeader({ alg: 'RS256', kid: jwk.kid })
         .setSubject(subject).setIssuer(issuer).setAudience('managed-test').setIssuedAt().setExpirationTime('5m').sign(privateKey);
       const [actor, outsider] = await Promise.all([sign('managed-admin'), sign('other-admin')]);
-      const listen = async () => {
+      const startApp = async () => {
         const module = await Test.createTestingModule({ imports: [AppModule] })
           .overrideProvider(PostgresService).useValue(new PostgresService({ connectionString: process.env.TEST_DATABASE_URL }))
           .compile();
         const next = module.createNestApplication<NestFastifyApplication>(new FastifyAdapter(), { logger: false });
         next.setGlobalPrefix('v1');
         await next.listen(0, '127.0.0.1');
-        app = next;
-        origin = await next.getUrl();
+        return next;
       };
-      const post = async (route: string, payload: object, token = actor) => {
-        const response = await fetch(origin + '/v1/' + route, { method: 'POST', headers: {
+      const listen = async () => {
+        app = await startApp();
+        origin = await app.getUrl();
+      };
+      const post = async (route: string, payload: object, token = actor, base = origin) => {
+        const response = await fetch(base + '/v1/' + route, { method: 'POST', headers: {
           authorization: 'Bearer ' + token, 'content-type': 'application/json',
         }, body: JSON.stringify(payload) });
         const raw = await response.text();
@@ -138,14 +146,17 @@ suite('managed provider read through OAuth, Nest HTTP and PostgreSQL', () => {
       };
       const oauth = (action: string, body: object, token = actor) => post('integration/oauth-fixture/' + action, body, token);
       await listen();
-      const begin = async () => {
-        const start = await oauth('start', { connectionId: connection.id });
+      const begin = async (base = origin) => {
+        const start = await post('integration/oauth-fixture/start', { connectionId: connection.id }, actor, base);
         expect(start.status, JSON.stringify(start.payload)).toBe(201);
         const approval = await fetch(start.payload.authorizationUrl, { redirect: 'manual' });
         expect(approval.status).toBe(302);
         const callback = new URL(approval.headers.get('location')!);
         return { state: callback.searchParams.get('state'), code: callback.searchParams.get('code') };
       };
+      const discovery = async () => (await fetch(origin + '/v1/integration/provider-read/targets',
+        { headers: { authorization: 'Bearer ' + actor } })).json();
+      expect(await discovery()).toMatchObject({ items: [{ credential: { state: 'AUTHORIZATION_REQUIRED' } }] });
       const fake = await begin();
       expect((await oauth('callback', { ...fake, state: makeToken() })).status).toBe(401);
       codes.set(fake.code!, makeToken()); // the authorization server refuses a mismatched PKCE verifier
@@ -169,8 +180,7 @@ suite('managed provider read through OAuth, Nest HTTP and PostgreSQL', () => {
 
       await app!.close();
       await listen();
-      const targets = await fetch(origin + '/v1/integration/provider-read/targets', { headers: { authorization: 'Bearer ' + actor } });
-      expect(await targets.json()).toMatchObject({ items: [expect.objectContaining({ connectionId: connection.id, target: scope.target })] });
+      expect(await discovery()).toMatchObject({ items: [{ connectionId: connection.id, target: scope.target }] });
       const enroll = async () => {
         const result = await post('integration/enrollments', { connectionId: connection.id });
         expect(result.status).toBe(201);
@@ -193,17 +203,32 @@ suite('managed provider read through OAuth, Nest HTTP and PostgreSQL', () => {
       expect(readCalls).toBe(2);
       expect((await oauth('status', { credentialId })).payload).toMatchObject({ version: 2 });
       expect((await oauth('refresh', { credentialId, expectedVersion: 1 })).status).toBe(409);
+      expect(await discovery()).toMatchObject({ items: [{ credential: { state: 'READY', version: 2, scopes: ['messages.read'] } }] });
 
+      peer = await startApp();
+      const peerOrigin = await peer.getUrl();
+      const peerOAuth = (action: string, body: object) => post('integration/oauth-fixture/' + action, body, actor, peerOrigin);
+      const staleGrant = await begin(peerOrigin);
       pauseRead = new Promise<void>(resolve => { releaseRead = resolve; });
       const entered = new Promise<void>(resolve => { enteredRead = resolve; });
       await delay(1_010);
       const inFlight = read(first, 'capture-revoked', 2);
       await Promise.race([entered, inFlight.then(() => { throw new Error('Expected a provider read in flight'); })]);
+      pauseRefresh = new Promise<void>(resolve => { releaseRefresh = resolve; });
+      const refreshing = new Promise<void>(resolve => { enteredRefresh = resolve; });
+      const inFlightRefresh = oauth('refresh', { credentialId, expectedVersion: 2 });
+      await Promise.race([refreshing, inFlightRefresh.then(() => { throw new Error('Expected a refresh in flight'); })]);
       try {
-        expect((await oauth('revoke', { credentialId })).payload).toMatchObject({ state: 'REVOKED', version: 2 });
+        expect((await peerOAuth('refresh', { credentialId, expectedVersion: 2 })).status).toBe(409);
+        for (const revoke of await Promise.all([oauth('revoke', { credentialId }), oauth('revoke', { credentialId })])) {
+          expect(revoke.payload).toMatchObject({ state: 'REVOKED', version: 2 });
+        }
       } finally {
         releaseRead();
+        releaseRefresh();
       }
+      expect((await inFlightRefresh).status).toBe(403);
+      expect(refreshCalls).toBe(2);
       expect((await inFlight).status).toBe(403);
       await delay(1_010);
       expect((await read(first, 'capture-revoked', 2)).status).toBe(403);
@@ -219,6 +244,12 @@ suite('managed provider read through OAuth, Nest HTTP and PostgreSQL', () => {
       const audit = await db.query('SELECT new_value FROM audit_record WHERE entity_id=$1 ORDER BY timestamp', [credentialId]);
       expect(audit.rowCount).toBe(3);
       for (const present of [firstToken, nextToken, refreshToken, custodyKey]) expect(JSON.stringify(audit.rows).includes(present)).toBe(false);
+      expect(await discovery()).toMatchObject({ items: [{ credential: { state: 'REVOKED' } }] });
+
+      const reconnect = await oauth('callback', await begin());
+      expect(reconnect.status, JSON.stringify(reconnect.payload)).toBe(201);
+      expect(reconnect.payload).toMatchObject({ credentialId, state: 'CONFIGURED', version: 3 });
+      expect((await peerOAuth('callback', staleGrant)).status).toBe(409);
 
       await app!.close();
       vi.stubEnv('EXTERNAL_OAUTH_FIXTURE_ENABLED', 'false');
@@ -229,6 +260,8 @@ suite('managed provider read through OAuth, Nest HTTP and PostgreSQL', () => {
         EXTERNAL_OAUTH_FIXTURE_ENABLED: 'true', EXTERNAL_OAUTH_FIXTURE_CUSTODY_KEY: custodyKey })).toThrow('CREDENTIALS_TEST_ONLY');
     } finally {
       releaseRead();
+      releaseRefresh();
+      await peer?.close();
       await app?.close();
       await db.onModuleDestroy();
       provider.closeAllConnections();

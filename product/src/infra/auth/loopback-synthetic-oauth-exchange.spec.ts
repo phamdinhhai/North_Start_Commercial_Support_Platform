@@ -45,8 +45,8 @@ describe('synthetic provider OAuth on loopback', () => {
     const custody = new TestOnlyProviderCredentialStore('test', true);
     const exchange = new LoopbackSyntheticOAuthExchange(config);
     const service = new SyntheticProviderOAuthService(config, custody, exchange, env, now);
-    const start = () => {
-      const flow = service.start(admin, connection.connectionId);
+    const start = async () => {
+      const flow = await service.start(admin, connection.connectionId);
       const url = new URL(flow.authorizationUrl);
       return { state: url.searchParams.get('state')!, url };
     };
@@ -67,7 +67,7 @@ describe('synthetic provider OAuth on loopback', () => {
 
   it('executes S256 PKCE on the wire and stores the token in the existing credential authority', async () => {
     const { custody, service, start, base } = await fixture(valid);
-    const { state, url } = start();
+    const { state, url } = await start();
     expect(url.origin).toBe(base);
     expect(url.searchParams.get('response_type')).toBe('code');
     expect(url.searchParams.get('code_challenge_method')).toBe('S256');
@@ -93,10 +93,10 @@ describe('synthetic provider OAuth on loopback', () => {
   it('refuses absent authorization, attempts from other actors and workspaces, and expired state before exchange', async () => {
     let now = Date.now();
     const { service, start } = await fixture(valid, enabled, () => now);
-    expect(() => service.start({ ...admin, role: 'manager' }, connection.connectionId)).toThrow('FORBIDDEN');
-    expect(() => service.start({ ...admin, isDemo: true }, connection.connectionId)).toThrow('FORBIDDEN');
-    expect(() => service.start({ ...admin, workspaceId: 'foreign' }, connection.connectionId)).toThrow('OAUTH_CONNECTION_UNAVAILABLE');
-    const { state } = start();
+    await expect(service.start({ ...admin, role: 'manager' }, connection.connectionId)).rejects.toThrow('FORBIDDEN');
+    await expect(service.start({ ...admin, isDemo: true }, connection.connectionId)).rejects.toThrow('FORBIDDEN');
+    await expect(service.start({ ...admin, workspaceId: 'foreign' }, connection.connectionId)).rejects.toThrow('OAUTH_CONNECTION_UNAVAILABLE');
+    const { state } = await start();
     expect(start).toThrow('OAUTH_FLOW_BUSY');
     await expect(service.complete({ ...admin, userId: 'different' }, { state, code })).rejects.toThrow('OAUTH_STATE_INVALID');
     await expect(service.complete({ ...admin, workspaceId: 'foreign' }, { state, code })).rejects.toThrow('OAUTH_STATE_INVALID');
@@ -107,7 +107,7 @@ describe('synthetic provider OAuth on loopback', () => {
 
   it('consumes the state on a provider account mismatch', async () => {
     const { service, start } = await fixture(() => ({ ...valid(), account_id: 'wrong' }));
-    const { state } = start();
+    const { state } = await start();
     await expect(service.complete(admin, { state, code })).rejects.toThrow('OAUTH_SCOPE_MISMATCH');
     await expect(service.complete(admin, { state, code })).rejects.toThrow('OAUTH_STATE_INVALID');
     expect(requests).toHaveLength(1);
@@ -122,8 +122,8 @@ describe('synthetic provider OAuth on loopback', () => {
       if (requests.length === 2) { entered(); await hold; }
       return valid();
     });
-    const metadata = await service.complete(admin, { state: start().state, code });
-    const { state } = start();
+    const metadata = await service.complete(admin, { state: (await start()).state, code });
+    const { state } = await start();
     const pending = service.complete(admin, { state, code });
     try {
       await inFlight;
@@ -150,7 +150,7 @@ describe('synthetic provider OAuth on loopback', () => {
       }
       return { ...valid(), expires_in: 90, access_token: accessToken };
     }, enabled, () => now);
-    const first = await service.complete(admin, { state: start().state, code });
+    const first = await service.complete(admin, { state: (await start()).state, code });
     const oldPrincipal = await custody.issuePrincipal(admin, first.credentialId);
     await expect(custody.resolve(oldPrincipal)).rejects.toThrow('CREDENTIAL_EXPIRED');
     now = Date.now();
@@ -187,7 +187,7 @@ describe('synthetic provider OAuth on loopback', () => {
       ...valid(), refresh_token: refreshToken,
       account_id: form.get('grant_type') === 'refresh_token' ? 'unexpected-account' : connection.accountId,
     }));
-    const metadata = await service.complete(admin, { state: start().state, code });
+    const metadata = await service.complete(admin, { state: (await start()).state, code });
     await expect(service.refresh(admin, metadata.credentialId, 1, () => { throw new Error('DENIED'); })).rejects.toThrow('DENIED');
     expect(requests).toHaveLength(1);
     await expect(service.refresh(admin, metadata.credentialId, 1)).rejects.toThrow('OAUTH_SCOPE_MISMATCH');
@@ -204,7 +204,7 @@ describe('synthetic provider OAuth on loopback', () => {
       if (form.get('grant_type') === 'refresh_token') { entered(); await hold; }
       return { ...valid(), refresh_token: refreshToken };
     });
-    const first = await service.complete(admin, { state: start().state, code });
+    const first = await service.complete(admin, { state: (await start()).state, code });
     const pending = service.refresh(admin, first.credentialId, 1);
     const failure = expect(pending).rejects.toThrow('CREDENTIAL_REVOKED');
     try {

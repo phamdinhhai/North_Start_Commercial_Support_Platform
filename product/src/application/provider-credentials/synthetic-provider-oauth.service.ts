@@ -2,7 +2,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import type { AuthContext } from '../../ports/auth';
 import { ProviderCredentialError, type ProviderConnectionIdentity, type ProviderCredentialMetadata, type ProviderReadCredentialFence } from '../../ports/provider-credentials';
 import { IntegrationError, type IntegrationScope } from '../../ports/integration';
-import type { CheckHybridEnrollment, ManagedPancakeFixtureCredential } from '../../ports/hybrid-fixture-reader';
+import type { CheckHybridEnrollment, ManagedFixtureCredentialView, ManagedPancakeFixtureCredential } from '../../ports/hybrid-fixture-reader';
 import { fixtureOAuthUrl, SyntheticOAuthError, type SyntheticOAuthConfig, type SyntheticOAuthTokenExchange, type SyntheticOAuthTokenSet } from '../../ports/synthetic-provider-oauth';
 import { TestOnlyProviderCredentialStore } from './test-only-credential-store';
 
@@ -23,6 +23,7 @@ interface Pending {
   readonly userId: string;
   readonly verifier: string;
   readonly expires: number;
+  readonly baseline?: Pick<ProviderCredentialMetadata, 'version' | 'state'> | null;
   exchanging: boolean;
 }
 
@@ -70,18 +71,26 @@ export class SyntheticProviderOAuthService {
         baseUrl: endpoint.origin,
         owns,
         supports: scope => owns(scope) && Boolean(this.pancakeBinding(scope)),
+        status: (ctx, scope) => this.pancakeCredentialStatus(ctx, scope),
         resolve: (scope, check) => this.resolvePancakeRead(scope, check),
         verify: (scope, credential, check) => this.verifyPancakeRead(scope, credential, check),
       };
     }
   }
 
-  start(ctx: AuthContext, connectionId: unknown): { authorizationUrl: string; expiresAt: string } {
+  async start(ctx: AuthContext, connectionId: unknown): Promise<{ authorizationUrl: string; expiresAt: string }> {
     this.admin(ctx);
     if (!isId(connectionId)) throw new SyntheticOAuthError('INPUT_INVALID', 400);
     const key = scopeKey(ctx.workspaceId, connectionId);
     const connection = this.configured.get(key);
     if (!connection) throw new SyntheticOAuthError('OAUTH_CONNECTION_UNAVAILABLE', 404);
+    let baseline: Pending['baseline'] = null;
+    try {
+      const current = await this.custody.inspectConnection(ctx, connectionId);
+      baseline = { version: current.version, state: current.state };
+    } catch (error) {
+      if (!(error instanceof ProviderCredentialError) || error.code !== 'CREDENTIAL_NOT_FOUND') throw error;
+    }
     const previous = this.pending.get(key);
     const now = this.now();
     if (previous?.exchanging || (previous && previous.expires > now)) throw new SyntheticOAuthError('OAUTH_FLOW_BUSY', 409);
@@ -89,7 +98,7 @@ export class SyntheticProviderOAuthService {
     const state = opaque();
     const verifier = opaque();
     const expires = now + LIFETIME_MS;
-    this.pending.set(key, { userId: ctx.userId, verifier, stateDigest: digest(state).digest('hex'), expires, exchanging: false });
+    this.pending.set(key, { userId: ctx.userId, verifier, stateDigest: digest(state).digest('hex'), expires, exchanging: false, baseline });
     const url = new URL(this.authorizeUrl);
     url.search = new URLSearchParams({
       response_type: 'code', client_id: this.clientId, redirect_uri: this.redirectUri,
@@ -123,7 +132,7 @@ export class SyntheticProviderOAuthService {
         if (this.pending.get(key) !== pending || pending.expires <= this.now()) break;
         this.validateToken(connection, token);
         const expiresAt = new Date(this.now() + token.expiresIn * 1000).toISOString();
-        return await this.custody.configure(ctx, { ...connection, expiresAt }, token.accessToken, token.refreshToken);
+        return await this.custody.configure(ctx, { ...connection, expiresAt }, token.accessToken, token.refreshToken, pending.baseline);
       } finally {
         if (this.pending.get(key) === pending) this.pending.delete(key);
       }
@@ -202,6 +211,26 @@ export class SyntheticProviderOAuthService {
     return ctx;
   }
 
+  private async pancakeCredentialStatus(ctx: AuthContext, scope: IntegrationScope): Promise<ManagedFixtureCredentialView> {
+    try {
+      await this.readContext(scope, async () => ctx);
+      const meta = await this.custody.inspectConnection(ctx, scope.connectionId);
+      if (!this.matchesPancakeCredential(scope, meta)) return { state: 'UNAVAILABLE' };
+      const { credentialId, version, expiresAt, scopes } = meta;
+      const state = meta.state === 'REVOKED' ? 'REVOKED' : expiresAt && Date.parse(expiresAt) <= this.now() ? 'EXPIRED' : 'READY';
+      return { state, credentialId, version, expiresAt, scopes };
+    } catch (error) {
+      return { state: error instanceof ProviderCredentialError && error.code === 'CREDENTIAL_NOT_FOUND'
+        ? 'AUTHORIZATION_REQUIRED' : 'UNAVAILABLE' };
+    }
+  }
+
+  private matchesPancakeCredential(scope: IntegrationScope, credential: ProviderConnectionIdentity) {
+    const binding = this.pancakeBinding(scope);
+    return binding?.provider === credential.provider && binding.accountId === credential.accountId &&
+      binding.scopes.length === credential.scopes.length && binding.scopes.every(value => credential.scopes.includes(value));
+  }
+
   private async resolvePancakeRead(scope: IntegrationScope, check?: CheckHybridEnrollment) {
     try {
       const ctx = await this.readContext(scope, check);
@@ -209,7 +238,7 @@ export class SyntheticProviderOAuthService {
       const resolve = async () => {
         const principal = await this.custody.issuePrincipal(ctx, metadata.credentialId);
         const credential = await this.custody.resolve(principal);
-        if (credential.accountId !== scope.accountId || credential.provider !== 'pancake' || !credential.scopes.includes('messages.read')) {
+        if (!this.matchesPancakeCredential(scope, credential)) {
           throw new IntegrationError('CREDENTIAL_SCOPE_MISMATCH', 403);
         }
         return credential;
@@ -224,7 +253,10 @@ export class SyntheticProviderOAuthService {
       } catch (error) {
         if (!(error instanceof ProviderCredentialError) || error.code !== 'CREDENTIAL_VERSION_CONFLICT') throw error;
         // Another worker may have committed a newer token. Resolve it without a second exchange.
-        metadata = await this.custody.inspectConnection(ctx, scope.connectionId);
+        const latest = await this.custody.inspectConnection(ctx, scope.connectionId);
+        if (latest.state === 'REVOKED') throw new IntegrationError('CREDENTIAL_UNAVAILABLE', 403);
+        if (latest.version === metadata.version) throw new IntegrationError('CREDENTIAL_VERSION_CONFLICT', 409);
+        metadata = latest;
       }
       return await resolve();
     } catch (error) {

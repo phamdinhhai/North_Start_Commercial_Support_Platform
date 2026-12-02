@@ -49,13 +49,17 @@ export interface FixtureCredentialEntry extends ProviderCredentialMetadata {
 export interface FixtureCredentialPersistence {
   assertActiveConnection(binding: ProviderConnectionIdentity): Promise<void>;
   byConnection(workspaceId: string, connectionId: string): Promise<FixtureCredentialEntry | undefined>;
-  byId(workspaceId: string, credentialId: string): Promise<FixtureCredentialEntry | undefined>;
+  byId(workspaceId: string, credentialId: string, includeSecret?: boolean): Promise<FixtureCredentialEntry | undefined>;
   save(
     actor: AuthContext,
     next: FixtureCredentialEntry,
     previous: ProviderCredentialMetadata | undefined,
     action: 'configured' | 'rotated' | 'revoked',
+    refreshLease?: string,
   ): Promise<void>;
+  reserveRefresh(credential: ProviderCredentialMetadata, leaseId: string): Promise<boolean>;
+  releaseRefresh(credential: ProviderCredentialMetadata, leaseId: string): Promise<void>;
+  revoke(actor: AuthContext, credentialId: string): Promise<ProviderCredentialMetadata>;
 }
 
 /** Database admission fence for an observation obtained using managed credentials. */

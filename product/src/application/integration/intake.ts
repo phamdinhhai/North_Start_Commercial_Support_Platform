@@ -84,7 +84,7 @@ export class IntegrationIntake {
         return this.issue(c, matches[0], { issuance: 'principal', actorId: p.userId, role: p.role });
     }
 
-    listProviderReadTargets(ctx: AuthContext | null, reader?: HybridFixtureReader) {
+    async listProviderReadTargets(ctx: AuthContext | null, reader?: HybridFixtureReader) {
         if (this.env.HYBRID_FIXTURE_ENABLED !== 'true') return fail('HYBRID_DISABLED', 404);
         const config = loadConfig(this.env);
         const principal = this.principal(ctx);
@@ -93,10 +93,12 @@ export class IntegrationIntake {
         for (const scope of scopes) {
             unique.set(scope.connectionId, unique.has(scope.connectionId) ? null : scope);
         }
-        const items = [...unique.values()].flatMap(scope => scope && reader?.supports?.(scope) ? [{
-            connectionId: scope.connectionId, providerSurface: scope.providerSurface,
-            accountId: scope.accountId, target: scope.target,
-        }] : []);
+        const enabled = [...unique.values()].filter((scope): scope is IntegrationScope => Boolean(scope && reader?.supports?.(scope)));
+        const items = await Promise.all(enabled.map(async scope => {
+            const credential = await reader?.credentialStatus?.(principal, scope);
+            return { connectionId: scope.connectionId, providerSurface: scope.providerSurface,
+                accountId: scope.accountId, target: scope.target, ...(credential ? { credential } : {}) };
+        }));
         return { workspaceId: principal.workspaceId, executionEnvironment: 'synthetic_fixture' as const, items };
     }
 

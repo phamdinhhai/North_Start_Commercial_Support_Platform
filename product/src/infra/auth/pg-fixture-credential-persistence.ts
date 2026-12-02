@@ -29,7 +29,11 @@ export class PgFixtureCredentialPersistence implements FixtureCredentialPersiste
   constructor(private readonly db: PostgresService, private readonly env: NodeJS.ProcessEnv = process.env) {
     this.guard();
     const encoded = env.EXTERNAL_OAUTH_FIXTURE_CUSTODY_KEY;
-    if (!encoded || !/^[A-Za-z0-9+/]{43}=$/u.test(encoded)) throw new SyntheticOAuthError('OAUTH_CONFIGURATION_INVALID', 503);
+    let target: URL;
+    try { target = new URL(env.DATABASE_URL ?? 'invalid:'); } catch { throw new SyntheticOAuthError('OAUTH_CONFIGURATION_INVALID', 503); }
+    if (env.PILOT_STORE_MODE !== 'postgres' || !['postgres:', 'postgresql:'].includes(target.protocol) ||
+        target.hostname !== '127.0.0.1' || !target.port || target.pathname === '/' || target.search || target.hash ||
+        !encoded || !/^[A-Za-z0-9+/]{43}=$/u.test(encoded)) throw new SyntheticOAuthError('OAUTH_CONFIGURATION_INVALID', 503);
     this.#key = Buffer.from(encoded, 'base64');
     if (this.#key.length !== 32 || this.#key.toString('base64') !== encoded) throw new SyntheticOAuthError('OAUTH_CONFIGURATION_INVALID', 503);
   }
@@ -38,8 +42,8 @@ export class PgFixtureCredentialPersistence implements FixtureCredentialPersiste
     return this.find(workspaceId, connectionId, 'connection_id');
   }
 
-  byId(workspaceId: string, credentialId: string) {
-    return this.find(workspaceId, credentialId, 'credential_id');
+  byId(workspaceId: string, credentialId: string, includeSecret = true) {
+    return this.find(workspaceId, credentialId, 'credential_id', includeSecret);
   }
 
   async assertActiveConnection(binding: ProviderConnectionIdentity) {
@@ -55,38 +59,43 @@ export class PgFixtureCredentialPersistence implements FixtureCredentialPersiste
     if (!source.rowCount) throw new ProviderCredentialError('CREDENTIAL_SCOPE_MISMATCH', 403);
   }
 
-  private async find(workspaceId: string, id: string, column: 'connection_id' | 'credential_id'): Promise<FixtureCredentialEntry | undefined> {
+  private async find(workspaceId: string, id: string, column: 'connection_id' | 'credential_id', includeSecret = true): Promise<FixtureCredentialEntry | undefined> {
     this.guard();
     if (!UUID.test(id)) return undefined;
     const { rows: [row] } = await this.db.query<CredentialRow>(
       `SELECT * FROM synthetic_provider_credential WHERE workspace_id=$1 AND ${column}=$2`, [workspaceId, id],
     );
     if (!row) return undefined;
-    const metadata: ProviderCredentialMetadata = {
+    const metadata = this.metadata(row);
+    return { ...metadata, ...(includeSecret && row.ciphertext ? this.open(metadata, row.ciphertext) : { secret: '' }) };
+  }
+
+  private metadata(row: CredentialRow): ProviderCredentialMetadata {
+    return {
       workspaceId: row.workspace_id, connectionId: row.connection_id, credentialId: row.credential_id,
       provider: row.provider, accountId: row.account_id, scopes: row.scopes, version: row.version,
       mode: 'TEST_ONLY', state: row.revoked_at ? 'REVOKED' : 'CONFIGURED',
       expiresAt: row.expires_at.toISOString(), rotatedAt: row.rotated_at.toISOString(), revokedAt: row.revoked_at?.toISOString() ?? null,
     };
-    return { ...metadata, ...(row.ciphertext ? this.open(metadata, row.ciphertext) : { secret: '' }) };
   }
 
-  async save(actor: AuthContext, next: FixtureCredentialEntry, previous: ProviderCredentialMetadata | undefined, action: 'configured' | 'rotated' | 'revoked') {
+  async save(actor: AuthContext, next: FixtureCredentialEntry, previous: ProviderCredentialMetadata | undefined,
+    action: 'configured' | 'rotated' | 'revoked', refreshLease?: string) {
     this.guard();
     if (actor.workspaceId !== next.workspaceId || actor.role !== 'admin' || actor.isDemo) throw new ProviderCredentialError('FORBIDDEN', 403);
     const sealed = next.state === 'REVOKED' ? null : this.seal(next);
     await this.db.withTransaction(async tx => {
-      const member = await tx.query(`SELECT m.id FROM memberships m JOIN platform_user u ON u.id=m.user_id
-        WHERE m.workspace_id=$1 AND m.user_id::text=$2 AND m.base_role='admin' AND m.status='active'
-        AND m.revoked_at IS NULL AND u.status='active' FOR SHARE OF m,u`, [next.workspaceId, actor.userId]);
-      if (!member.rowCount) throw new ProviderCredentialError('FORBIDDEN', 403);
+      await this.requireActor(tx, actor);
       if (sealed) await this.requireSource(tx, next);
       const values = [next.workspaceId, next.connectionId, next.credentialId, next.provider, next.accountId,
         next.scopes, next.version, next.expiresAt, next.rotatedAt, next.revokedAt, sealed];
       const result = previous
         ? await tx.query(`UPDATE synthetic_provider_credential SET scopes=$6, version=$7, expires_at=$8,
-          rotated_at=$9, revoked_at=$10, ciphertext=$11 WHERE workspace_id=$1 AND connection_id=$2 AND credential_id=$3
-          AND provider=$4 AND account_id=$5 AND version=$12 AND revoked_at IS NULL`, [...values, previous.version])
+          rotated_at=$9, revoked_at=$10, ciphertext=$11, refresh_lease_id=NULL, refresh_lease_until=NULL
+          WHERE workspace_id=$1 AND connection_id=$2 AND credential_id=$3
+          AND provider=$4 AND account_id=$5 AND version=$12 AND (revoked_at IS NOT NULL)=$13::boolean
+          AND ($14::uuid IS NULL OR (refresh_lease_id=$14 AND refresh_lease_until>clock_timestamp()))`,
+        [...values, previous.version, previous.revokedAt !== null, refreshLease ?? null])
         : await tx.query(`INSERT INTO synthetic_provider_credential (workspace_id,connection_id,credential_id,
           provider,account_id,scopes,version,expires_at,rotated_at,revoked_at,ciphertext)
           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) ON CONFLICT (workspace_id,connection_id) DO NOTHING`, values);
@@ -98,12 +107,65 @@ export class PgFixtureCredentialPersistence implements FixtureCredentialPersiste
         if (current.rows[0]?.revoked_at) throw new ProviderCredentialError('CREDENTIAL_REVOKED', 403);
         throw new ProviderCredentialError('CREDENTIAL_VERSION_CONFLICT', 409);
       }
-      const detail = { state: next.state, connectionId: next.connectionId, version: next.version };
-      await tx.query(`INSERT INTO audit_record (entity_type,entity_id,workspace_id,actor,new_value,event_type)
-        VALUES ('synthetic-provider-credential',$1,$2,$3,$4::jsonb,$5)`, [
-        next.credentialId, next.workspaceId, actor.userId, JSON.stringify(detail), `synthetic.credential.${action}`,
-      ]);
+      await this.audit(tx, actor, next, action);
     });
+  }
+
+  async reserveRefresh(credential: ProviderCredentialMetadata, leaseId: string) {
+    this.guard();
+    const saved = await this.db.query(`UPDATE synthetic_provider_credential SET refresh_lease_id=$4,
+      refresh_lease_until=clock_timestamp()+interval '30 seconds'
+      WHERE workspace_id=$1 AND credential_id=$2 AND version=$3 AND revoked_at IS NULL
+      AND (refresh_lease_id IS NULL OR refresh_lease_until<=clock_timestamp())`,
+    [credential.workspaceId, credential.credentialId, credential.version, leaseId]);
+    return saved.rowCount === 1;
+  }
+
+  async releaseRefresh(credential: ProviderCredentialMetadata, leaseId: string) {
+    this.guard();
+    await this.db.query(`UPDATE synthetic_provider_credential SET refresh_lease_id=NULL, refresh_lease_until=NULL
+      WHERE workspace_id=$1 AND credential_id=$2 AND refresh_lease_id=$3`,
+    [credential.workspaceId, credential.credentialId, leaseId]);
+  }
+
+  async revoke(actor: AuthContext, credentialId: string): Promise<ProviderCredentialMetadata> {
+    this.guard();
+    if (!UUID.test(credentialId)) throw new ProviderCredentialError('CREDENTIAL_NOT_FOUND', 404);
+    return this.db.withTransaction(async tx => {
+      await this.requireActor(tx, actor);
+      const result = await tx.query<CredentialRow>(`UPDATE synthetic_provider_credential SET revoked_at=clock_timestamp(),
+        ciphertext=NULL, refresh_lease_id=NULL, refresh_lease_until=NULL
+        WHERE workspace_id=$1 AND credential_id=$2 AND revoked_at IS NULL RETURNING *`,
+      [actor.workspaceId, credentialId]);
+      const row = result.rows[0];
+      if (row) {
+        const metadata = this.metadata(row);
+        await this.audit(tx, actor, metadata, 'revoked');
+        return metadata;
+      }
+      const { rows: [existing] } = await tx.query<CredentialRow>(
+        'SELECT * FROM synthetic_provider_credential WHERE workspace_id=$1 AND credential_id=$2 AND revoked_at IS NOT NULL FOR SHARE',
+        [actor.workspaceId, credentialId],
+      );
+      if (!existing) throw new ProviderCredentialError('CREDENTIAL_NOT_FOUND', 404);
+      return this.metadata(existing);
+    });
+  }
+
+  private async requireActor(tx: SqlExecutor, actor: AuthContext) {
+    if (actor.role !== 'admin' || actor.isDemo) throw new ProviderCredentialError('FORBIDDEN', 403);
+    const member = await tx.query(`SELECT m.id FROM memberships m JOIN platform_user u ON u.id=m.user_id
+      WHERE m.workspace_id=$1 AND m.user_id::text=$2 AND m.base_role='admin' AND m.status='active'
+      AND m.revoked_at IS NULL AND u.status='active' FOR SHARE OF m,u`, [actor.workspaceId, actor.userId]);
+    if (!member.rowCount) throw new ProviderCredentialError('FORBIDDEN', 403);
+  }
+
+  private async audit(tx: SqlExecutor, actor: AuthContext, meta: ProviderCredentialMetadata, action: string) {
+    const detail = { state: meta.state, connectionId: meta.connectionId, version: meta.version };
+    await tx.query(`INSERT INTO audit_record (entity_type,entity_id,workspace_id,actor,new_value,event_type)
+      VALUES ('synthetic-provider-credential',$1,$2,$3,$4::jsonb,$5)`, [
+      meta.credentialId, meta.workspaceId, actor.userId, JSON.stringify(detail), `synthetic.credential.${action}`,
+    ]);
   }
 
   private aad(metadata: ProviderCredentialMetadata): Buffer {

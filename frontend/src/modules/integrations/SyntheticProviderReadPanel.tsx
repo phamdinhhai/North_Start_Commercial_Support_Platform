@@ -9,6 +9,12 @@ interface ReadTarget {
   readonly providerSurface: string;
   readonly accountId: string;
   readonly target: Readonly<Record<string, string>>;
+  readonly credential?: {
+    readonly state: 'AUTHORIZATION_REQUIRED' | 'UNAVAILABLE' | 'READY' | 'EXPIRED' | 'REVOKED';
+    readonly credentialId?: string;
+    readonly version?: number;
+    readonly scopes?: readonly string[];
+  };
 }
 
 interface EnrollmentGrant {
@@ -35,11 +41,21 @@ const displayNames: Record<string, string> = {
   'tiktok-campaigns': 'TikTok Campaigns', 'google-ads-ad-groups': 'Google Ads Ad Groups',
   'tiktok-ad-groups': 'TikTok Ad Groups', 'tiktok-ads': 'TikTok Ads',
   'pancake-pos-orders': 'Pancake POS Orders',
+  'pancake-conversations': 'Pancake Conversations',
+};
+
+const credentialLabels = {
+  AUTHORIZATION_REQUIRED: 'Chưa cấp quyền OAuth',
+  UNAVAILABLE: 'Credential không khả dụng',
+  READY: 'Credential OAuth đang hoạt động',
+  EXPIRED: 'Credential hết hạn, sẽ thử làm mới khi đọc',
+  REVOKED: 'Credential đã thu hồi',
 };
 
 export function SyntheticProviderReadPanel({ workspaceId, onReceipt }: { workspaceId: string; onReceipt: () => void }) {
+  const [targetRevision, setTargetRevision] = useState(0);
   const targets = useRemote<{ workspaceId: string; executionEnvironment: string; items: readonly ReadTarget[] }>(
-    '/v1/integration/provider-read/targets',
+    '/v1/integration/provider-read/targets', targetRevision,
   );
   const [selected, setSelected] = useState('');
   const [loading, setLoading] = useState(false);
@@ -52,6 +68,8 @@ export function SyntheticProviderReadPanel({ workspaceId, onReceipt }: { workspa
   const items = targets.data?.workspaceId === workspaceId && targets.data.executionEnvironment === 'synthetic_fixture'
     ? targets.data.items : [];
   const resource = items.find(item => item.connectionId === selected);
+  const credential = resource?.credential;
+  const blocked = credential && !['READY', 'EXPIRED'].includes(credential.state);
 
   async function read(target: ReadTarget) {
     if (active.current) return;
@@ -91,6 +109,7 @@ export function SyntheticProviderReadPanel({ workspaceId, onReceipt }: { workspa
       pending.current = null;
       setReceipt({ receiptId: body.receiptId, disposition: body.disposition, completeness: body.completeness });
       onReceipt();
+      if (target.credential) setTargetRevision(value => value + 1);
     } catch (cause) {
       if (!signal.aborted && generation === northStart.generation) {
         setError(cause instanceof Error ? cause.message : 'PROVIDER_READ_FAILED');
@@ -98,6 +117,32 @@ export function SyntheticProviderReadPanel({ workspaceId, onReceipt }: { workspa
     } finally {
       active.current = null;
       if (!signal.aborted) setLoading(false);
+    }
+  }
+
+  async function revoke(credentialId: string) {
+    if (active.current) return;
+    const controller = new AbortController();
+    active.current = controller;
+    const generation = northStart.generation;
+    setLoading(true);
+    setError('');
+    try {
+      await northStart.request('/v1/integration/oauth-fixture/revoke', {
+        method: 'POST', body: JSON.stringify({ credentialId }), redirectOnForbidden: false, signal: controller.signal,
+      });
+      if (!controller.signal.aborted && generation === northStart.generation) {
+        pending.current = null;
+        setReceipt(undefined);
+        setTargetRevision(value => value + 1);
+      }
+    } catch (cause) {
+      if (!controller.signal.aborted && generation === northStart.generation) {
+        setError(cause instanceof Error ? cause.message : 'CREDENTIAL_REVOKE_FAILED');
+      }
+    } finally {
+      active.current = null;
+      if (!controller.signal.aborted) setLoading(false);
     }
   }
 
@@ -121,10 +166,15 @@ export function SyntheticProviderReadPanel({ workspaceId, onReceipt }: { workspa
               </option>)}
             </select>
           </label>
-          <Button type="button" disabled={!resource || loading} onClick={() => { if (resource) void read(resource); }}>
+          <Button type="button" disabled={!resource || loading || blocked} onClick={() => { if (resource) void read(resource); }}>
             {loading ? 'Đang đọc…' : 'Đọc và lưu receipt'}
           </Button>
         </div>
+        {credential && <div className="mt-3 flex flex-wrap items-center gap-3 text-sm">
+          <p>{credentialLabels[credential.state]}{credential.scopes?.length ? ' · ' + credential.scopes.join(', ') : ''}</p>
+          {!blocked && credential.credentialId && <Button type="button" variant="outline" disabled={loading}
+            onClick={() => { if (credential.credentialId) void revoke(credential.credentialId); }}>Thu hồi credential</Button>}
+        </div>}
         {error && <div className="mt-3"><ErrorNotice message={error} /></div>}
         {receipt && <p role="status" className="mt-3 break-all text-sm">Receipt {receipt.receiptId} · {receipt.completeness}</p>}
       </CardContent>
