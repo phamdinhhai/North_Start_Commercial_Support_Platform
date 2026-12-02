@@ -67,6 +67,7 @@ import { attentionFeatureMode } from '../infra/attention/attention-feature-mode'
 import { createAttentionReceiptIntakeObserver } from '../infra/attention/attention-receipt-intake-observer';
 import { createAttentionSourceLinkReconciler } from '../infra/attention/attention-source-link-reconciler';
 import { DistributionReadController } from '../api/distribution-read.controller';
+import { DistributionProposalController } from '../api/distribution-proposal.controller';
 import { DistributionReadError, DistributionReadService } from '../application/distribution/distribution-read.service';
 import { PersistentDistributionProposalService } from '../application/distribution/persistent-distribution.service';
 import { DistributionProposalCommandService } from '../application/distribution/distribution-proposal.command';
@@ -88,7 +89,7 @@ import type { DistributionFeatureConfig } from '../domain/distribution/distribut
  */
 @Module({
   imports: [PostgresModule],
-  controllers: [PilotLoopController, PilotClosureController, FeedbackTelemetryController, LearningController, LeadExportController, DataLifecycleController, ContactAttemptController, AssertionDeliveryController, ManagerExceptionsController, AttentionController, DistributionReadController],
+  controllers: [PilotLoopController, PilotClosureController, FeedbackTelemetryController, LearningController, LeadExportController, DataLifecycleController, ContactAttemptController, AssertionDeliveryController, ManagerExceptionsController, AttentionController, DistributionReadController, DistributionProposalController],
   providers: [
     { provide: TIMEZONE_CATALOG_PROBE, inject: [PostgresService], useFactory: (db: PostgresService) => new PgTimezoneValidator(db) },
     { provide: ATTENTION_STORE, inject: [PostgresService], useFactory: (db: PostgresService) => new PgAttentionStore(db) },
