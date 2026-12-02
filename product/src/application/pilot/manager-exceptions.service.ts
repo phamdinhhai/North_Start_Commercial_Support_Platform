@@ -13,6 +13,9 @@ export function projectManagerException(row: ManagerExceptionRow, now: number): 
  if(row.evidenceMissing) observations.push('source_evidence_missing');
  if(row.contextUnknown) observations.push('context_unknown');
  if(row.sourceUnknown) observations.push('source_unknown');
+ // Projected from existing Attention obligation authority (ADR-007 gated in reader; OPEN: CE-1 — operational only).
+ if(row.attentionBreaching) observations.push('attention_breaching');
+ if(row.attentionReconciliationRequired) observations.push('attention_reconciliation_required');
  return {leadId:row.leadId,displayName:row.displayName,version:row.version,classification:row.classification,observations,
  ...(row.awaitingSince ? {awaitingSince:row.awaitingSince,awaitingAgeSeconds:Math.max(0,Math.floor((now-Date.parse(row.awaitingSince))/1000))}: {})};
 }

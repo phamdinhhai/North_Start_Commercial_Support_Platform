@@ -1,36 +1,50 @@
 import { randomUUID } from 'node:crypto';
 import type { AuthContext } from '../../ports/auth';
-import type { ProviderConnectionIdentity, ProviderCredentialMetadata, ProviderCredentialStore, ProviderServicePrincipal, ResolvedProviderCredential } from '../../ports/provider-credentials';
+import type { FixtureCredentialEntry, FixtureCredentialPersistence, ProviderConnectionIdentity, ProviderCredentialMetadata, ProviderCredentialStore, ProviderServicePrincipal, ResolvedProviderCredential } from '../../ports/provider-credentials';
 import { ProviderCredentialError } from '../../ports/provider-credentials';
 
-type Entry = ProviderCredentialMetadata & { secret: string };
+type Entry = FixtureCredentialEntry;
+
+interface RefreshedSecrets {
+  readonly secret: string;
+  readonly refreshSecret?: string;
+  readonly expiresAt: string;
+}
 const ID = /^[A-Za-z0-9:_./-]{1,256}$/;
 const SCOPE = /^[A-Za-z0-9._:/-]{1,128}$/;
 const secretOk = (value: unknown): value is string => typeof value === 'string' && Buffer.byteLength(value, 'utf8') >= 32 && Buffer.byteLength(value, 'utf8') <= 4096 && !/[\u0000-\u001f\u007f]/u.test(value);
 const idOk = (value: unknown): value is string => typeof value === 'string' && ID.test(value);
 
 /**
- * Explicitly test-only credential custody. It keeps fabricated secrets in memory and is
- * impossible to construct in pilot/production. No token is persisted, logged, or returned by
- * metadata methods. A real deployment must supply a separately reviewed vault implementation.
+ * Explicitly test-only authority. The optional backing store encrypts fabricated secrets.
+ * Metadata methods never expose token material.
  */
 export class TestOnlyProviderCredentialStore implements ProviderCredentialStore {
-  private readonly entries = new Map<string, Entry>();
+  readonly #entries = new Map<string, Entry>();
+  readonly #refreshing = new Map<string, { readonly entry: Entry; readonly attempt: Promise<ProviderCredentialMetadata> }>();
   private readonly principals = new WeakSet<object>();
   private readonly principalVersions = new WeakMap<object, number>();
   private readonly mode = 'TEST_ONLY' as const;
   private readonly auditEntries: { action: 'configured'|'rotated'|'revoked'; credentialId: string; workspaceId: string; version: number; actorId: string; at: string }[] = [];
-  constructor(private readonly deploymentMode: string, enabled: boolean) {
+  constructor(private readonly deploymentMode: string, enabled: boolean, private readonly persistence?: FixtureCredentialPersistence) {
     if (enabled !== true) throw new ProviderCredentialError('CREDENTIALS_DISABLED', 404);
     this.guard();
   }
 
-  async configure(ctx: AuthContext, input: ProviderConnectionIdentity & { readonly expiresAt?: string | null }, secret: string): Promise<ProviderCredentialMetadata> {
-    this.admin(ctx); this.identity(input); this.expiry(input.expiresAt); if (!secretOk(secret)) this.invalid();
+  async configure(ctx: AuthContext, input: ProviderConnectionIdentity & { readonly expiresAt?: string | null }, secret: string,
+    refreshSecret?: string, baseline?: { readonly version: number; readonly state: ProviderCredentialMetadata['state'] } | null): Promise<ProviderCredentialMetadata> {
+    this.admin(ctx); this.identity(input); this.expiry(input.expiresAt);
+    if (!secretOk(secret) || (refreshSecret !== undefined && !secretOk(refreshSecret))) this.invalid();
     if(input.workspaceId!==ctx.workspaceId)throw new ProviderCredentialError('CREDENTIAL_SCOPE_MISMATCH',403);
-    const key = this.key(ctx.workspaceId, input.connectionId);
-    const existing = this.entries.get(key);
-    if (existing?.state === 'REVOKED' || existing?.state === 'DISABLED') throw new ProviderCredentialError('CREDENTIAL_REVOKED', 403);
+    const existing = this.persistence
+      ? await this.persistence.byConnection(ctx.workspaceId, input.connectionId)
+      : this.#entries.get(this.key(ctx.workspaceId, input.connectionId));
+    if (baseline !== undefined && (baseline?.version !== existing?.version || baseline?.state !== existing?.state)) {
+      throw new ProviderCredentialError('CREDENTIAL_VERSION_CONFLICT', 409);
+    }
+    if (existing?.state === 'DISABLED' || (existing?.state === 'REVOKED' && baseline?.state !== 'REVOKED')) {
+      throw new ProviderCredentialError('CREDENTIAL_REVOKED', 403);
+    }
     if(existing&&(existing.provider!==input.provider||existing.accountId!==input.accountId))throw new ProviderCredentialError('CREDENTIAL_SCOPE_MISMATCH',403);
     const now = new Date().toISOString();
     const metadata: ProviderCredentialMetadata = {
@@ -39,12 +53,14 @@ export class TestOnlyProviderCredentialStore implements ProviderCredentialStore 
       state: 'CONFIGURED', version: existing ? existing.version + 1 : 1, expiresAt: input.expiresAt ?? null,
       rotatedAt: now, revokedAt: null,
     };
-    this.record('configured',ctx,metadata);this.entries.set(key, { ...metadata, secret }); return this.public({...metadata,secret});
+    const entry = { ...metadata, secret, refreshSecret };
+    await this.save('configured', ctx, entry, existing);
+    return this.public(entry);
   }
 
   async issuePrincipal(ctx: AuthContext, credentialId: string): Promise<ProviderServicePrincipal> {
     this.admin(ctx); if (!idOk(credentialId)) this.invalid();
-    const entry = [...this.entries.values()].find(item => item.credentialId === credentialId && item.workspaceId === ctx.workspaceId);
+    const entry = await this.byId(ctx.workspaceId, credentialId);
     if (!entry) throw new ProviderCredentialError('CREDENTIAL_NOT_FOUND', 404);
     if (entry.state === 'REVOKED' || entry.state === 'DISABLED') throw new ProviderCredentialError('CREDENTIAL_REVOKED', 403);
     const principal: ProviderServicePrincipal = Object.freeze({ kind: 'provider_service', workspaceId: entry.workspaceId, connectionId: entry.connectionId, provider: entry.provider, accountId: entry.accountId, capability: 'read', credentialVersion: entry.version });
@@ -54,7 +70,9 @@ export class TestOnlyProviderCredentialStore implements ProviderCredentialStore 
   async resolve(principal: ProviderServicePrincipal): Promise<ResolvedProviderCredential> {
     this.guard();
     if (!principal || !this.principals.has(principal as object) || principal.kind !== 'provider_service' || principal.capability !== 'read') throw new ProviderCredentialError('CREDENTIAL_UNAVAILABLE', 401);
-    const entry = this.entries.get(this.key(principal.workspaceId, principal.connectionId));
+    const entry = this.persistence
+      ? await this.persistence.byConnection(principal.workspaceId, principal.connectionId)
+      : this.#entries.get(this.key(principal.workspaceId, principal.connectionId));
     if (!entry) throw new ProviderCredentialError('CREDENTIAL_NOT_FOUND', 404);
     if (entry.workspaceId !== principal.workspaceId || entry.provider !== principal.provider || entry.accountId !== principal.accountId) throw new ProviderCredentialError('CREDENTIAL_SCOPE_MISMATCH', 403);
     if (this.principalVersions.get(principal) !== entry.version || principal.credentialVersion !== entry.version) throw new ProviderCredentialError('CREDENTIAL_VERSION_CONFLICT', 409);
@@ -67,27 +85,127 @@ export class TestOnlyProviderCredentialStore implements ProviderCredentialStore 
 
   async rotate(ctx: AuthContext, credentialId: string, secret: string, expectedVersion: number): Promise<ProviderCredentialMetadata> {
     this.admin(ctx); if (!idOk(credentialId) || !Number.isSafeInteger(expectedVersion) || expectedVersion < 1 || !secretOk(secret)) this.invalid();
-    const current = [...this.entries.values()].find(entry => entry.credentialId === credentialId && entry.workspaceId === ctx.workspaceId); if (!current) throw new ProviderCredentialError('CREDENTIAL_NOT_FOUND', 404);
+    const current = await this.byId(ctx.workspaceId, credentialId); if (!current) throw new ProviderCredentialError('CREDENTIAL_NOT_FOUND', 404);
     if (current.state === 'REVOKED' || current.state === 'DISABLED') throw new ProviderCredentialError('CREDENTIAL_REVOKED', 403);
     if (current.version !== expectedVersion) throw new ProviderCredentialError('CREDENTIAL_VERSION_CONFLICT', 409);
     const metadata = { ...this.public(current), version: current.version + 1, rotatedAt: new Date().toISOString(), state: 'CONFIGURED' as const, revokedAt: null };
-    this.record('rotated',ctx,metadata);this.entries.set(this.key(current.workspaceId, current.connectionId), { ...metadata, secret }); return this.public({...metadata,secret});
+    const entry = { ...metadata, secret };
+    await this.save('rotated', ctx, entry, current);
+    return this.public(entry);
+  }
+
+  /** Secret-bearing callback is internal; callers receive only a new metadata version. */
+  async refreshOAuth(
+    ctx: AuthContext,
+    credentialId: string,
+    expectedVersion: number,
+    exchange: (refreshSecret: string) => Promise<RefreshedSecrets>,
+  ): Promise<ProviderCredentialMetadata> {
+    this.admin(ctx);
+    if (!idOk(credentialId) || !Number.isSafeInteger(expectedVersion) || expectedVersion < 1) this.invalid();
+    const current = await this.byId(ctx.workspaceId, credentialId);
+    if (!current) throw new ProviderCredentialError('CREDENTIAL_NOT_FOUND', 404);
+    if (current.state === 'REVOKED' || current.state === 'DISABLED') throw new ProviderCredentialError('CREDENTIAL_REVOKED', 403);
+    if (current.version !== expectedVersion) throw new ProviderCredentialError('CREDENTIAL_VERSION_CONFLICT', 409);
+    const refreshSecret = current.refreshSecret;
+    if (!refreshSecret) throw new ProviderCredentialError('CREDENTIAL_UNAVAILABLE', 409);
+    const key = this.key(current.workspaceId, current.connectionId);
+    const existing = this.#refreshing.get(key);
+    if (existing) {
+      // A refresh still in flight for a superseded credential cannot rotate its successor.
+      if (existing.entry.credentialId !== current.credentialId || existing.entry.version !== current.version) {
+        throw new ProviderCredentialError('CREDENTIAL_VERSION_CONFLICT', 409);
+      }
+      const metadata = await existing.attempt;
+      return { ...metadata, scopes: [...metadata.scopes] };
+    }
+    const assertCurrent = async () => {
+      this.admin(ctx);
+      const latest = await this.byId(ctx.workspaceId, credentialId);
+      if (latest?.state === 'REVOKED' || latest?.state === 'DISABLED') throw new ProviderCredentialError('CREDENTIAL_REVOKED', 403);
+      if (latest?.version !== current.version) throw new ProviderCredentialError('CREDENTIAL_VERSION_CONFLICT', 409);
+    };
+    const attempt = Promise.resolve().then(async () => {
+      await assertCurrent();
+      const leaseId = this.persistence ? randomUUID() : undefined;
+      if (leaseId && !await this.persistence?.reserveRefresh(current, leaseId)) {
+        throw new ProviderCredentialError('CREDENTIAL_VERSION_CONFLICT', 409);
+      }
+      try {
+        const next = await exchange(refreshSecret);
+        await assertCurrent();
+        this.expiry(next.expiresAt);
+        if (!secretOk(next.secret) || (next.refreshSecret !== undefined && !secretOk(next.refreshSecret))) this.invalid();
+        const metadata = { ...this.public(current), version: current.version + 1, expiresAt: next.expiresAt, rotatedAt: new Date().toISOString() };
+        const committed = { ...metadata, secret: next.secret, refreshSecret: next.refreshSecret ?? refreshSecret };
+        await this.save('rotated', ctx, committed, current, leaseId);
+        return this.public(committed);
+      } finally {
+        if (leaseId) await this.persistence?.releaseRefresh(current, leaseId).catch(() => undefined);
+      }
+    });
+    this.#refreshing.set(key, { entry: current, attempt });
+    try {
+      const metadata = await attempt;
+      return { ...metadata, scopes: [...metadata.scopes] };
+    } finally {
+      this.#refreshing.delete(key);
+    }
   }
 
   async revoke(ctx: AuthContext, credentialId: string): Promise<ProviderCredentialMetadata> {
     this.admin(ctx); if (!idOk(credentialId)) this.invalid();
-    const current = [...this.entries.values()].find(entry => entry.credentialId === credentialId && entry.workspaceId === ctx.workspaceId); if (!current) throw new ProviderCredentialError('CREDENTIAL_NOT_FOUND', 404);
+    if (this.persistence) return this.persistence.revoke(ctx, credentialId);
+    const current = await this.byId(ctx.workspaceId, credentialId); if (!current) throw new ProviderCredentialError('CREDENTIAL_NOT_FOUND', 404);
+    if (current.state === 'REVOKED') return this.public(current);
     const metadata = { ...this.public(current), state: 'REVOKED' as const, revokedAt: new Date().toISOString() };
-    this.record('revoked',ctx,metadata);this.entries.set(this.key(current.workspaceId, current.connectionId), { ...metadata, secret: current.secret }); return this.public({...metadata,secret:current.secret});
+    const revoked = { ...metadata, secret: '' };
+    await this.save('revoked', ctx, revoked, current);
+    return this.public(revoked);
   }
 
   async inspect(ctx: AuthContext, credentialId: string): Promise<ProviderCredentialMetadata> {
     this.admin(ctx); if (!idOk(credentialId)) this.invalid();
-    const current = [...this.entries.values()].find(entry => entry.credentialId === credentialId && entry.workspaceId === ctx.workspaceId); if (!current) throw new ProviderCredentialError('CREDENTIAL_NOT_FOUND', 404);
+    const current = this.persistence ? await this.persistence.byId(ctx.workspaceId, credentialId, false)
+      : await this.byId(ctx.workspaceId, credentialId);
+    if (!current) throw new ProviderCredentialError('CREDENTIAL_NOT_FOUND', 404);
     return this.public(current);
   }
 
-  private public(entry: Entry): ProviderCredentialMetadata { const { secret: _secret, ...metadata } = entry; return { ...metadata, scopes: [...metadata.scopes] }; }
+  async inspectConnection(ctx: AuthContext, connectionId: string): Promise<ProviderCredentialMetadata> {
+    this.admin(ctx);
+    if (!idOk(connectionId)) this.invalid();
+    const current = this.persistence
+      ? await this.persistence.byConnection(ctx.workspaceId, connectionId)
+      : this.#entries.get(this.key(ctx.workspaceId, connectionId));
+    if (!current) throw new ProviderCredentialError('CREDENTIAL_NOT_FOUND', 404);
+    return this.public(current);
+  }
+
+  assertActiveConnection(binding: ProviderConnectionIdentity): Promise<void> {
+    this.guard();
+    if (!this.persistence) throw new ProviderCredentialError('CREDENTIAL_UNAVAILABLE', 503);
+    return this.persistence.assertActiveConnection(binding);
+  }
+
+  private byId(workspaceId: string, credentialId: string): Promise<Entry | undefined> {
+    if (this.persistence) return this.persistence.byId(workspaceId, credentialId);
+    return Promise.resolve([...this.#entries.values()].find(entry => entry.credentialId === credentialId && entry.workspaceId === workspaceId));
+  }
+
+  private async save(action: 'configured'|'rotated'|'revoked', ctx: AuthContext, entry: Entry, previous?: Entry, refreshLease?: string): Promise<void> {
+    if (this.persistence) return this.persistence.save(ctx, entry, previous && this.public(previous), action, refreshLease);
+    const key = this.key(entry.workspaceId, entry.connectionId);
+    const latest = this.#entries.get(key);
+    if (latest !== previous) {
+      if (latest?.state === 'REVOKED') throw new ProviderCredentialError('CREDENTIAL_REVOKED', 403);
+      throw new ProviderCredentialError('CREDENTIAL_VERSION_CONFLICT', 409);
+    }
+    this.record(action, ctx, entry);
+    this.#entries.set(key, entry);
+  }
+
+  private public(entry: Entry): ProviderCredentialMetadata { const { secret: _secret, refreshSecret: _refreshSecret, ...metadata } = entry; return { ...metadata, scopes: [...metadata.scopes] }; }
   audit(ctx:AuthContext,credentialId:string){this.admin(ctx);return this.auditEntries.filter(e=>e.workspaceId===ctx.workspaceId&&e.credentialId===credentialId).map(e=>({...e}));}
   private record(action:'configured'|'rotated'|'revoked',ctx:AuthContext,metadata:ProviderCredentialMetadata){
     if(this.auditEntries.length>=1000)throw new ProviderCredentialError('CREDENTIAL_UNAVAILABLE',503);

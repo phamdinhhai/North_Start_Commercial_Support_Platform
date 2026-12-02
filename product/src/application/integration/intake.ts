@@ -8,6 +8,9 @@ import { validateHybridUpload } from './hybrid-upload';
 import {receiptEnvelope} from './hybrid-envelope';
 import {reconcileHybridSources, type HybridObservationEnvelope} from '../../ports/hybrid-observation';
 import type {HybridFixtureReader} from '../../ports/hybrid-fixture-reader';
+import type {SourceObservation} from '../../ports/source-observation';
+import { reconcilePancakeMessages } from './pancake-message-reconciliation';
+import { PANCAKE_MESSAGE_DELIVERY_LIMIT, type PancakeMessageReconciliation } from '../../ports/pancake-message-sighting';
 export { validateUpload } from './upload-validation';
 
 const TTL_MS = 900000;
@@ -84,6 +87,24 @@ export class IntegrationIntake {
         return this.issue(c, matches[0], { issuance: 'principal', actorId: p.userId, role: p.role });
     }
 
+    async listProviderReadTargets(ctx: AuthContext | null, reader?: HybridFixtureReader) {
+        if (this.env.HYBRID_FIXTURE_ENABLED !== 'true') return fail('HYBRID_DISABLED', 404);
+        const config = loadConfig(this.env);
+        const principal = this.principal(ctx);
+        const scopes = config.scopes.filter(scope => scope.workspaceId === principal.workspaceId);
+        const unique = new Map<string, IntegrationScope | null>();
+        for (const scope of scopes) {
+            unique.set(scope.connectionId, unique.has(scope.connectionId) ? null : scope);
+        }
+        const enabled = [...unique.values()].filter((scope): scope is IntegrationScope => Boolean(scope && reader?.supports?.(scope)));
+        const items = await Promise.all(enabled.map(async scope => {
+            const credential = await reader?.credentialStatus?.(principal, scope);
+            return { connectionId: scope.connectionId, providerSurface: scope.providerSurface,
+                accountId: scope.accountId, target: scope.target, ...(credential ? { credential } : {}) };
+        }));
+        return { workspaceId: principal.workspaceId, executionEnvironment: 'synthetic_fixture' as const, items };
+    }
+
     private enrollmentId(body: unknown): string {
         if (!isObject(body) || Object.keys(body).join() !== 'enrollmentId' || typeof body.enrollmentId !== 'string' || !/^[a-f0-9-]{36}$/.test(body.enrollmentId))
             return fail('INPUT_INVALID');
@@ -136,24 +157,65 @@ export class IntegrationIntake {
         if(!claim.scope.target||Object.values(claim.scope.target).some(v=>!v.startsWith('fixture-')))return fail('FIXTURE_TARGET_REQUIRED',403);
         return claim;
     }
+    async appendPancakeWebhook(auth: unknown, input: { enrollmentId: string; captureId: string; sequence: number }, event: SourceObservation) {
+        const claim = this.hybridClaim(auth);
+        if (input.enrollmentId !== claim.id || !isId(input.captureId) || !Number.isSafeInteger(input.sequence) || input.sequence < 1) return fail('INPUT_INVALID');
+        const { scope } = claim;
+        const { native } = event;
+        if (scope.providerSurface !== 'pancake-conversations' || event.provider !== 'pancake' || event.synthetic !== true ||
+            native.system !== 'pancake' || event.accountId !== scope.accountId || native.pageId !== scope.pageId ||
+            scope.target?.pageId !== native.pageId || scope.target?.conversationId !== native.conversationId ||
+            ![native.pageId, native.conversationId, native.messageId].every(id => isId(id) && /^(fixture|synthetic)-/u.test(id))) {
+            return fail('TARGET_SCOPE_MISMATCH', 403);
+        }
+        const facts = { lifecycle: event.lifecycle, occurredAt: event.occurredAt,
+            hasText: event.rawPayload.utterance.length > 0 ? 'yes' : 'no' };
+        const observation: Record<string, unknown> = {
+            method: 'official-webhook', fixture: true, sourceAuthority: 'synthetic_fixture',
+            externalObjectId: native.messageId, observedAt: event.observedAt, facts,
+        };
+        const upload = { captureId: input.captureId, sequence: input.sequence, pageId: scope.pageId, observation };
+        observation.hybridEnvelope = receiptEnvelope(claim, upload, 'official_webhook');
+        // The replay fingerprint covers the minimized observation, with no content-derived digest.
+        const fingerprint = createHash('sha256').update(JSON.stringify(['official-webhook', input.sequence, native.messageId, facts])).digest('hex');
+        return this.store.append(claim, upload, fingerprint);
+    }
     /** API observations are built from a server-owned reader, never client authority fields. */
-    async appendHybridProvider(auth:unknown,body:unknown,reader:HybridFixtureReader) {
+    async appendHybridProvider(auth:unknown,body:unknown,reader:HybridFixtureReader, metaLeadFormId?: string, operationKey?: string) {
         const claim=this.hybridClaim(auth);
+        if ((claim.scope.providerSurface === 'meta-lead-ads') !== (metaLeadFormId !== undefined)) {
+            return fail('PROVIDER_OPERATION_SCOPE_MISMATCH', 403);
+        }
         if(!isObject(body)||Object.keys(body).sort().join()!=='captureId,enrollmentId,sequence'||body.enrollmentId!==claim.id||!isId(body.captureId)||!Number.isSafeInteger(body.sequence)||(body.sequence as number)<1)return fail('INPUT_INVALID');
         if(!this.store.readHybrid)return fail('HYBRID_READ_UNAVAILABLE',503);
         const prior=await this.store.readHybrid(claim); // revalidate principal before credential use
         const existing=prior.find(u=>u.captureId===body.captureId);
         if(existing) {
             if(existing.sequence!==body.sequence||existing.observation.method!=='official-api')return fail('RECEIPT_CONFLICT',409);
+            if(existing.observation.operationKey!==operationKey)return fail('RECEIPT_CONFLICT',409);
+            if (metaLeadFormId !== undefined && (!isObject(existing.observation.facts) ||
+                existing.observation.facts.formId !== metaLeadFormId)) return fail('RECEIPT_CONFLICT',409);
             // JSONB reorders object keys. Replay the persisted fingerprint rather than
             // hashing its decoded metadata with a different property order.
             return this.store.append(claim,existing,existing.fingerprint??createHash('sha256').update(JSON.stringify(existing)).digest('hex'));
         }
-        const result=await reader.read(claim.scope);
+        const beforeDispatch = async () => {
+            this.hybridClaim(auth);
+            return this.store.assertHybridActive?.(claim);
+        };
+        const result=await reader.read(claim.scope, beforeDispatch);
         if(result.native.accountId!==claim.scope.accountId||Object.entries(claim.scope.target!).some(([k,v])=>result.native[k]!==v))return fail('TARGET_SCOPE_MISMATCH',403);
-        const upload={captureId:body.captureId,sequence:body.sequence as number,pageId:claim.scope.pageId,observation:{method:'official-api',fixture:true,sourceAuthority:'synthetic_fixture',observedAt:new Date().toISOString(),native:result.native,...(result.facts?{facts:result.facts}:{}),hybridEnvelope:{} as HybridObservationEnvelope}};
+        if (metaLeadFormId !== undefined && result.facts?.formId !== metaLeadFormId) return fail('TARGET_SCOPE_MISMATCH',403);
+        const upload={captureId:body.captureId,sequence:body.sequence as number,pageId:claim.scope.pageId,observation:{method:'official-api',fixture:true,sourceAuthority:'synthetic_fixture',observedAt:new Date().toISOString(),native:result.native,...(result.facts?{facts:result.facts}:{}),...(operationKey ? {operationKey}:{}),hybridEnvelope:{} as HybridObservationEnvelope}};
         upload.observation.hybridEnvelope=receiptEnvelope(claim,upload,'official_api');
-        return this.store.append(claim,upload,createHash('sha256').update(JSON.stringify(upload)).digest('hex'));
+        // A provider read is identified by the signed scope and the client request.
+        // If two workers read concurrently, the first committed observation wins.
+        const replayIdentity = [claim.id, body.captureId, body.sequence, 'official-api', metaLeadFormId ?? null];
+        if (operationKey !== undefined) replayIdentity.push(operationKey);
+        const fingerprint = createHash('sha256').update(JSON.stringify(replayIdentity)).digest('hex');
+        return result.credentialFence
+            ? this.store.append(claim, upload, fingerprint, result.credentialFence)
+            : this.store.append(claim, upload, fingerprint);
     }
     async reconcileHybrid(auth:unknown) {
         const claim=this.hybridClaim(auth);
@@ -161,5 +223,37 @@ export class IntegrationIntake {
         const receipts=await this.store.readHybrid(claim,true);
         const envelopes=receipts.map(u=>u.observation.hybridEnvelope).filter(Boolean) as HybridObservationEnvelope[];
         return reconcileHybridSources(envelopes,claim.scope);
+    }
+
+    async reconcilePancakeMessageHistory(auth: unknown): Promise<PancakeMessageReconciliation> {
+        const claim = this.hybridClaim(auth);
+        const { scope } = claim;
+        const target = scope.target;
+        if (scope.providerSurface !== 'pancake-conversations' || !target ||
+            Object.keys(target).sort().join() !== 'conversationId,pageId' ||
+            scope.pageId !== scope.accountId || target.pageId !== scope.pageId) {
+            return fail('PROVIDER_OPERATION_SCOPE_MISMATCH', 403);
+        }
+        if (!this.store.readPancakeMessageSightings) return fail('HYBRID_READ_UNAVAILABLE', 503);
+        const sightings = await this.store.readPancakeMessageSightings(claim);
+        return { workspaceId: scope.workspaceId, connectionId: scope.connectionId, readerEnrollmentId: claim.id,
+            providerSurface: scope.providerSurface, authority: 'SYNTHETIC_PROVIDER_OBSERVATION', schemaVersion: 1,
+            contentEligibility: 'METADATA_ONLY',
+            coverage: { basis: 'COMMITTED_DELIVERIES', inspected: sightings.deliveries.length,
+                limit: PANCAKE_MESSAGE_DELIVERY_LIMIT, truncated: sightings.truncated },
+            ...reconcilePancakeMessages({ pageId: target.pageId, conversationId: target.conversationId }, sightings.deliveries) };
+    }
+
+    async readMetaLeadQualification(auth: unknown, formId: string, leadId: string) {
+        const claim = this.hybridClaim(auth);
+        const { scope } = claim;
+        if (scope.providerSurface !== 'meta-lead-forms' || scope.accountId !== scope.pageId ||
+            scope.target?.formId !== `fixture-${formId}` || Object.keys(scope.target).join() !== 'formId' ||
+            ![scope.pageId, formId, leadId].every(id => /^[1-9]\d{0,19}$/u.test(id))) return fail('SCOPE_MISMATCH', 403);
+        if (!this.store.readMetaLeadQualification) return fail('HYBRID_READ_UNAVAILABLE', 503);
+        const observation = await this.store.readMetaLeadQualification(claim, formId, leadId);
+        if (!observation) return fail('OBSERVATION_NOT_FOUND', 404);
+        return { workspaceId: scope.workspaceId, readerConnectionId: scope.connectionId,
+            authority: 'SYNTHETIC_PROVIDER_OBSERVATION' as const, ...observation };
     }
 }

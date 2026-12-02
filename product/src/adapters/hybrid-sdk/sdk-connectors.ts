@@ -5,9 +5,17 @@ import {metaReportingFacts} from './provider-fact-quality';
 
 export interface HubSpotRecord {readonly id:string;readonly properties:Record<string,string|undefined>}
 export interface HubSpotReadPage {readonly records:HubSpotRecord[];readonly nextCursor:string|null;readonly completeness:'UNKNOWN'}
-export interface MetaInsight {readonly accountId:string;readonly campaignId?:string;readonly campaignName?:string;readonly dateStart:string;readonly dateStop:string;readonly impressions:number;readonly spend:number;readonly currency:string;readonly timezone:string;readonly reportingFacts:ReturnType<typeof metaReportingFacts>}
+export interface MetaInsight {readonly accountId:string;readonly campaignId?:string;readonly campaignName?:string;readonly dateStart:string;readonly dateStop:string;readonly impressions:number;readonly spend:number;readonly spendDecimal:string;readonly currency:string;readonly timezone:string;readonly reportingFacts:ReturnType<typeof metaReportingFacts>}
 export interface MetaReadPage {readonly records:MetaInsight[];readonly nextCursor:string|null;readonly completeness:'UNKNOWN';readonly timezoneSource:'caller-supplied'}
 
+const validCalendarDate = (value:string) => /^\d{4}-\d{2}-\d{2}$/u.test(value) && Number.isFinite(Date.parse(value)) && new Date(value).toISOString().slice(0,10) === value;
+const validCursor = (value:unknown):value is string => typeof value === 'string' && value.length > 0 && value.length <= 512 && !/[\x00-\x1f\x7f]/u.test(value);
+const decimalText = (value: unknown): string => {
+  if (typeof value !== 'string' && typeof value !== 'number') throw new Error('META_SCHEMA_INVALID');
+  const text = String(value);
+  if (!/^\d{1,24}(?:\.\d{1,12})?$/u.test(text)) throw new Error('META_SCHEMA_INVALID');
+  return text;
+};
 const validBase = (value:string) => {
   const url = new URL(value);
   if (url.protocol !== 'http:' || url.hostname !== '127.0.0.1' || !url.port || url.username || url.password || url.search || url.hash || url.pathname!=='/') throw new Error('LOCAL_PROVIDER_BASE_REQUIRED');
@@ -31,6 +39,102 @@ function safeError(error:unknown):never {
  const v=error&&typeof error==='object'?error as Record<string,unknown>:{};
  const status=Number(v.code??v.statusCode??v.status??0);
  throw new SdkReadError(status===401?'AUTH_EXPIRED':status===403?'FORBIDDEN':status===429?'RATE_LIMITED':'PROVIDER_UNAVAILABLE',Number.isInteger(status)&&status>=100&&status<=599?status:null);
+}
+
+const graphObjectId = (id: unknown): id is string => typeof id === 'string' && /^[1-9]\d{0,19}$/u.test(id);
+const messengerThreadId = (id: unknown): id is string => typeof id === 'string' && /^t_[A-Za-z0-9_-]{1,100}$/u.test(id);
+const messengerMessageId = (id: unknown): id is string => typeof id === 'string' && /^m_[A-Za-z0-9_-]{1,100}$/u.test(id);
+
+/**
+ * Page.getConversations and UnifiedThread.getMessages from the installed Meta Business SDK.
+ * Use the SDK's API transport with a fixed relay so that provider pagination links cannot change the origin.
+ */
+export class MetaMessengerReadConnector {
+  private readonly api?: FacebookAdsApi;
+  private readonly baseUrl: string;
+
+  constructor(baseUrl: string, private readonly accessToken: string, private readonly pageId: string,
+    private readonly managedBearer = false) {
+    const validToken = managedBearer
+      ? /^oauth-fixture-[A-Za-z0-9_-]{32,256}$/u.test(accessToken) && !accessToken.startsWith('oauth-fixture-refresh-')
+      : fixtureToken(accessToken, 'meta');
+    if (!graphObjectId(pageId) || !validToken) throw new Error('META_SCOPE_INVALID');
+    this.baseUrl = validBase(baseUrl);
+    if (!managedBearer) this.api = new FacebookAdsApi(accessToken, 'en_US', false);
+  }
+
+  readConversations(after?: string) {
+    return this.readPage([this.pageId, 'conversations'], { platform: 'messenger' }, messengerThreadId, after);
+  }
+
+  readMessageIds(threadId: string) {
+    if (!messengerThreadId(threadId)) throw new Error('META_SCOPE_INVALID');
+    return this.readPage([threadId, 'messages'], {}, messengerMessageId);
+  }
+
+  private async readPage(path: string[], filter: Record<string, string>, validateId: (id: unknown) => id is string, after?: string) {
+    if (after !== undefined && !validCursor(after)) throw new Error('META_CURSOR_INVALID');
+    const limit = 25;
+    const params = { ...filter, fields: 'id', limit, ...(after === undefined ? {} : { after }) };
+    let value: { data?: { id?: unknown }[]; paging?: { next?: unknown; cursors?: { after?: unknown } } };
+    try {
+      value = await withBoundedFixtureRelay(this.baseUrl, async base => {
+        if (this.api) return this.api.call('GET', path, params, {}, false, base);
+        const endpoint = new URL([FacebookAdsApi.VERSION, ...path].join('/'), base + '/');
+        for (const [key, item] of Object.entries(params)) endpoint.searchParams.set(key, String(item));
+        const response = await fetch(endpoint, { headers: { authorization: 'Bearer ' + this.accessToken },
+          redirect: 'error', signal: AbortSignal.timeout(2500) });
+        if (!response.ok) throw { status: response.status };
+        return response.json();
+      }) as typeof value;
+    } catch (error) {
+      return safeError(error);
+    }
+    if (!Array.isArray(value?.data) || value.data.length > limit) throw new Error('META_SCHEMA_INVALID');
+    const records = value.data.map(record => {
+      if (!validateId(record?.id)) throw new Error('META_SCHEMA_INVALID');
+      return record.id;
+    });
+    if (new Set(records).size !== records.length) throw new Error('META_SCHEMA_INVALID');
+    if (value.paging?.next === undefined) return { records, next: null };
+    const next = value.paging.cursors?.after;
+    if (typeof value.paging.next !== 'string' || !value.paging.next || !validCursor(next)) throw new Error('META_SCHEMA_INVALID');
+    return { records, next };
+  }
+}
+
+/** Page.getLeadGenForms uses this read edge. Keep pagination on the configured relay. */
+export class MetaLeadFormReadConnector {
+  private readonly api: FacebookAdsApi;
+  private readonly baseUrl: string;
+  constructor(baseUrl: string, accessToken: string, private readonly pageId: string) {
+    if (!graphObjectId(pageId) || !fixtureToken(accessToken, 'meta')) throw new Error('META_SCOPE_INVALID');
+    this.baseUrl = validBase(baseUrl);
+    this.api = new FacebookAdsApi(accessToken, 'en_US', false);
+  }
+
+  async readPage(after?: string): Promise<{ records: readonly string[]; next: string | null }> {
+    if (after !== undefined && !validCursor(after)) throw new Error('META_CURSOR_INVALID');
+    const params = { fields: 'id,page_id', limit: 25, ...(after === undefined ? {} : { after }) };
+    let value: { data?: { id?: unknown; page_id?: unknown }[]; paging?: { next?: unknown; cursors?: { after?: unknown } } };
+    try {
+      value = await withBoundedFixtureRelay(this.baseUrl, base =>
+        this.api.call('GET', [this.pageId, 'leadgen_forms'], params, {}, false, base)) as typeof value;
+    } catch (error) {
+      return safeError(error);
+    }
+    if (!Array.isArray(value?.data) || value.data.length > params.limit) throw new Error('META_SCHEMA_INVALID');
+    const records = value.data.map(record => {
+      if (!graphObjectId(record?.id)) throw new Error('META_SCHEMA_INVALID');
+      if (record.page_id !== this.pageId) throw new Error('META_SCOPE_MISMATCH');
+      return record.id;
+    });
+    if (new Set(records).size !== records.length) throw new Error('META_SCHEMA_INVALID');
+    if (value.paging?.next === undefined) return { records, next: null };
+    const next = value.paging.cursors?.after;
+    if (typeof value.paging.next !== 'string' || !value.paging.next || !validCursor(next)) throw new Error('META_SCHEMA_INVALID');
+    return { records, next };
+  }
 }
 
 /** Official HubSpot SDK, constrained to a local emulator in this acceptance slice. */
@@ -74,30 +178,34 @@ export class MetaAdsReadConnector {
   private readonly api:FacebookAdsApi;
   private readonly baseUrl:string;
   constructor(baseUrl:string, accessToken:string, private readonly accountId:string, private readonly currency:string, private readonly timezone:string) {
-    if (!/^act_[A-Za-z0-9]+$/u.test(accountId) || !currency || !timezone) throw new Error('META_SCOPE_INVALID');
+    if (!/^act_[A-Za-z0-9]+$/u.test(accountId) || !/^[A-Z]{3}$/u.test(currency) || !timezone || timezone.length > 128 || /[\x00-\x1f\x7f]/u.test(timezone)) throw new Error('META_SCOPE_INVALID');
     if (!fixtureToken(accessToken,'meta')) throw new Error('FABRICATED_FIXTURE_TOKEN_REQUIRED');
     this.baseUrl=validBase(baseUrl); this.api=new FacebookAdsApi(accessToken,'en_US',false);
   }
-  async insights(dateStart:string,dateStop:string):Promise<MetaInsight[]> {
-    return (await this.readPage(dateStart,dateStop)).records;
+  async insights(dateStart:string,dateStop:string,after?:string):Promise<MetaInsight[]> {
+    return (await this.readPage(dateStart,dateStop,after)).records;
   }
   /** Single bounded SDK page only; no claim about permanent history completeness. */
-  async readPage(dateStart:string,dateStop:string):Promise<MetaReadPage> {
-    if (!/^\d{4}-\d{2}-\d{2}$/u.test(dateStart) || !/^\d{4}-\d{2}-\d{2}$/u.test(dateStop) || dateStart > dateStop) throw new Error('DATE_RANGE_INVALID');
+  async readPage(dateStart:string,dateStop:string,after?:string):Promise<MetaReadPage> {
+    if (!validCalendarDate(dateStart) || !validCalendarDate(dateStop) || dateStart > dateStop) throw new Error('DATE_RANGE_INVALID');
+    if (after !== undefined && !validCursor(after)) throw new Error('META_CURSOR_INVALID');
+    const params:Record<string,unknown> = {level:'campaign',fields:'campaign_id,campaign_name,account_id,account_currency,date_start,date_stop,impressions,spend',time_range:JSON.stringify({since:dateStart,until:dateStop}),...(after !== undefined ? {after} : {})};
     let value:{data?:Array<Record<string,unknown>>;paging?:{cursors?:{after?:unknown}}};
-    try{value=await withBoundedFixtureRelay(this.baseUrl,baseUrl=>this.api.call('GET',[this.accountId,'insights'],{level:'campaign',fields:'campaign_id,campaign_name,account_id,account_currency,date_start,date_stop,impressions,spend',time_range:JSON.stringify({since:dateStart,until:dateStop})},{},false,baseUrl)) as typeof value;}catch(error){return safeError(error);}
+    try{value=await withBoundedFixtureRelay(this.baseUrl,baseUrl=>this.api.call('GET',[this.accountId,'insights'],params,{},false,baseUrl)) as typeof value;}catch(error){return safeError(error);}
     if (!Array.isArray(value?.data)||value.data.length>100) throw new Error('META_SCHEMA_INVALID');
     const cursor=value.paging?.cursors?.after??null;
-    if(cursor!==null&&(typeof cursor!=='string'||cursor.length>512))throw new Error('META_SCHEMA_INVALID');
+    if(cursor!==null&&!validCursor(cursor))throw new Error('META_SCHEMA_INVALID');
     const records=value.data.map(row=>{
       if(!row||typeof row!=='object'||Array.isArray(row))throw new Error('META_SCHEMA_INVALID');
       if(String(row.account_id)!==this.accountId.slice(4)||row.account_currency!==this.currency)throw new Error('META_SCOPE_MISMATCH');
-      if(!/^\d{4}-\d{2}-\d{2}$/u.test(String(row.date_start))||!/^\d{4}-\d{2}-\d{2}$/u.test(String(row.date_stop))||!Number.isSafeInteger(Number(row.impressions))||Number(row.impressions)<0||!Number.isFinite(Number(row.spend))||Number(row.spend)<0)throw new Error('META_SCHEMA_INVALID');
+      const impressions = decimalText(row.impressions);
+      const spendDecimal = decimalText(row.spend);
+      if(!validCalendarDate(String(row.date_start))||!validCalendarDate(String(row.date_stop))||impressions.includes('.')||!Number.isSafeInteger(Number(impressions)))throw new Error('META_SCHEMA_INVALID');
       if(row.campaign_id!==undefined&&(typeof row.campaign_id!=='string'||!/^[A-Za-z0-9_-]{1,128}$/u.test(row.campaign_id)))throw new Error('META_SCHEMA_INVALID');
       if(String(row.date_start)<dateStart||String(row.date_stop)>dateStop||String(row.date_start)>String(row.date_stop))throw new Error('META_WINDOW_MISMATCH');
       const reportingFacts=metaReportingFacts({providerCurrency:String(row.account_currency),configuredCurrency:this.currency,configuredTimezone:this.timezone,since:String(row.date_start),until:String(row.date_stop)});
       if(row.campaign_name!==undefined&&(typeof row.campaign_name!=='string'||row.campaign_name.length>256||/[\x00-\x1f]/u.test(row.campaign_name)))throw new Error('META_SCHEMA_INVALID');
-      return {accountId:this.accountId,...(row.campaign_id?{campaignId:String(row.campaign_id)}:{}),...(row.campaign_name?{campaignName:String(row.campaign_name)}:{}),dateStart:String(row.date_start),dateStop:String(row.date_stop),impressions:Number(row.impressions),spend:Number(row.spend),currency:String(row.account_currency),timezone:this.timezone,reportingFacts};
+      return {accountId:this.accountId,...(row.campaign_id?{campaignId:String(row.campaign_id)}:{}),...(row.campaign_name?{campaignName:String(row.campaign_name)}:{}),dateStart:String(row.date_start),dateStop:String(row.date_stop),impressions:Number(impressions),spend:Number(spendDecimal),spendDecimal,currency:String(row.account_currency),timezone:this.timezone,reportingFacts};
     });
     return {records,nextCursor:cursor,completeness:'UNKNOWN',timezoneSource:'caller-supplied'};
   }

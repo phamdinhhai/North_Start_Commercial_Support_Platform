@@ -104,6 +104,8 @@ describe('A-M3: capability scope is not decided in production code (ADR-007 / AD
       const hits: string[] = [];
       if (/synthetic-capabilities\.fixture/.test(source) && rel !== 'infra/governed-action/synthetic-runtime.ts') hits.push(rel);
       if (/governed-action\/synthetic-runtime|from '\.\/synthetic-runtime'/.test(source)) hits.push(rel);
+      if (/from .*pancake-tag\.fixture/.test(source) &&
+          !['domain/governed-action/testing/synthetic-capabilities.fixture.ts', 'infra/governed-action/operator-tag-fixture.ts'].includes(rel)) hits.push(rel);
       return hits;
     });
     expect(offenders).toEqual([]);

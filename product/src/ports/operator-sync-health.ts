@@ -13,6 +13,7 @@ export interface SyncHealthSource {
   readonly retryCount: number; readonly nextRetryAt: string|null;
   readonly failureCode: OperatorSyncFailure; readonly gapStatus: 'UNKNOWN'|'NONE'|'DETECTED';
   readonly localReceiptCount?:number;readonly quarantineCount?:number;
+  readonly lastObservationCommittedAt?:string|null;
 }
 export interface SyncHealthReader { list(workspaceId: string, limit: number): Promise<{items: readonly SyncHealthSource[]; observedAt: string; truncated: boolean}>; }
 export interface SyncHealthControl { control(workspaceId: string, streamId: string, action: 'pause'|'resume'|'revoke', actorId: string): Promise<void>; }

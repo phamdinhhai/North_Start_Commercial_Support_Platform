@@ -1,3 +1,8 @@
+import type { AuthContext } from './auth';
+import type { ProviderReadCredentialFence } from './provider-credentials';
+import type { BoundedPancakeMessageSightings } from './pancake-message-sighting';
+import type { MetaLeadQualificationObservation } from './meta-lead-ads-fixture';
+
 /** Experimental metadata receipt contracts. // ADR-006 — no commercial mutation authority. */
 export interface IntegrationScope {
     workspaceId: string;
@@ -7,7 +12,81 @@ export interface IntegrationScope {
     pageId: string;
     target?: Readonly<Record<string, string>>;
 }
-export type IntegrationProviderSurface = 'pancake-conversations' | 'meta-ads' | 'hubspot-crm';
+export const integrationProviderSurfaces = [
+    'pancake-conversations', 'meta-ads', 'hubspot-crm', 'tiktok-marketing', 'google-ads', 'pancake-pos', 'zalo-oa', 'meta-lead-ads',
+    'tiktok-campaigns', 'tiktok-ad-groups', 'tiktok-ads', 'google-ads-ad-groups', 'pancake-pos-orders',
+    'meta-lead-forms', 'meta-page-conversations', 'meta-page-message-history', 'pancake-pos-product-variations',
+] as const;
+export type IntegrationProviderSurface = typeof integrationProviderSurfaces[number];
+
+export const apiFixtureTarget = {
+    'tiktok-marketing': 'campaignId',
+    'google-ads': 'campaignId',
+    'pancake-pos': 'orderId',
+    'zalo-oa': 'oaId',
+    'meta-lead-ads': 'leadId',
+    'meta-lead-forms': 'formId',
+    'meta-page-conversations': 'conversationId',
+    'meta-page-message-history': 'conversationId',
+    'tiktok-campaigns': 'campaignId',
+    'tiktok-ad-groups': 'adGroupId',
+    'tiktok-ads': 'adId',
+    'google-ads-ad-groups': 'adGroupId',
+    'pancake-pos-orders': 'shopId',
+    'pancake-pos-product-variations': 'shopId',
+} as const;
+
+export function matchesApiFixtureTarget(
+    surface: keyof typeof apiFixtureTarget,
+    target: Readonly<Record<string, unknown>>,
+): boolean {
+    if (surface === 'zalo-oa') return zaloOaFixtureOperation(target) !== undefined;
+    const keys = surface === 'tiktok-ads' ? 'adGroupId,adId,campaignId'
+        : surface === 'tiktok-ad-groups' || surface === 'google-ads-ad-groups'
+            ? 'adGroupId,campaignId' : apiFixtureTarget[surface];
+    if (isMetaPageMessagingSurface(surface)) {
+        return Object.keys(target).join() === 'conversationId' &&
+            typeof target.conversationId === 'string' && /^fixture-t_[A-Za-z0-9_-]{1,100}$/u.test(target.conversationId);
+    }
+    return Object.keys(target).sort().join() === keys &&
+        Object.values(target).every(value => typeof value === 'string' && /^fixture-[1-9]\d{0,19}$/u.test(value));
+}
+
+/** Each member operation has its own exact signed fixture target. */
+export function zaloOaFixtureOperation(target: Readonly<Record<string, unknown>>) {
+    const account = target.oaId;
+    if (typeof account !== 'string' || !/^fixture-[1-9]\d{0,19}$/u.test(account)) return undefined;
+    const keys = Object.keys(target).sort().join();
+    if (keys === 'oaId') return { kind: 'info' } as const;
+    if (keys === 'oaId,profileRef' && typeof target.profileRef === 'string' &&
+        /^fixture-[1-9]\d{0,31}$/u.test(target.profileRef)) {
+        return { kind: 'profile', userId: target.profileRef.slice('fixture-'.length) } as const;
+    }
+    if (keys === 'followerPage,oaId' && typeof target.followerPage === 'string') {
+        const page = /^fixture-(0|[1-9]\d{0,4})-([1-9]|[1-4]\d|50)$/u.exec(target.followerPage);
+        if (page && Number(page[1]) <= 10_000) return { kind: 'followers', offset: Number(page[1]), count: Number(page[2]) } as const;
+    }
+    return undefined;
+}
+
+export function isMetaPageMessagingSurface(surface: IntegrationProviderSurface): boolean {
+    return surface === 'meta-page-conversations' || surface === 'meta-page-message-history';
+}
+
+export function managedFixtureReadRule(scope: IntegrationScope) {
+    if (scope.accountId !== scope.pageId || !scope.target?.conversationId) return undefined;
+    if (scope.providerSurface === 'pancake-conversations' && scope.target.pageId === scope.accountId) {
+        return { provider: 'pancake', permission: 'messages.read' } as const;
+    }
+    if (scope.providerSurface === 'meta-page-message-history' && matchesApiFixtureTarget(scope.providerSurface, scope.target)) {
+        return { provider: 'meta-page', permission: 'pages_messaging' } as const;
+    }
+    return undefined;
+}
+
+export function isApiFixtureSurface(surface: IntegrationProviderSurface): surface is keyof typeof apiFixtureTarget {
+    return Object.hasOwn(apiFixtureTarget, surface);
+}
 export interface Enrollment {
     id: string;
     scope: IntegrationScope;
@@ -27,6 +106,7 @@ export interface ReceiptAck {
     disposition: 'stored' | 'duplicate';
     checkpoint: number;
     continuity: 'UNKNOWN';
+    nativeObservationSummary?: { readonly firstSeen: number; readonly seenBefore: number };
 }
 export class IntegrationError extends Error {
     constructor(readonly code: string, readonly status: number) { super(code); }
@@ -52,6 +132,9 @@ export interface RevocationRequest extends EnrollmentActor {
 export interface IntegrationStore {
     enroll(value: Enrollment, audit: IssuanceAudit): Promise<void>;
     revoke(id: string, request: RevocationRequest): Promise<void>;
-    append(enrollment: Enrollment, upload: Upload, fingerprint: string): Promise<ReceiptAck>;
+    append(enrollment: Enrollment, upload: Upload, fingerprint: string, credentialFence?: ProviderReadCredentialFence): Promise<ReceiptAck>;
+    assertHybridActive?(enrollment: Enrollment): Promise<AuthContext | void>;
     readHybrid?(enrollment: Enrollment, acrossConnection?: boolean): Promise<readonly (Upload & {readonly receiptId?: string; readonly fingerprint?: string})[]>;
+    readPancakeMessageSightings?(enrollment: Enrollment): Promise<BoundedPancakeMessageSightings>;
+    readMetaLeadQualification?(enrollment: Enrollment, formId: string, leadId: string): Promise<MetaLeadQualificationObservation | undefined>;
 }

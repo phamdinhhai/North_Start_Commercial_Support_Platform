@@ -8,9 +8,10 @@
  },
  "scripts": {
   "dev": "vite --host 127.0.0.1",
+  "dev:pilot": "vite --host 127.0.0.1 --port 5173",
   "build": "tsc --noEmit && vite build",
   "typecheck": "tsc --noEmit",
-  "test:contract": "node --test scripts/frontend-contract.test.mjs",
+  "test:contract": "node --test scripts/frontend-contract.test.mjs scripts/pilot-proxy-origin.test.mjs scripts/tabs-layout.test.mjs",
   "preview": "vite preview --host 127.0.0.1"
  },
  "dependencies": {

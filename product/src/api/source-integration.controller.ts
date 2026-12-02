@@ -1,9 +1,12 @@
-import { Body, Controller, Get, Header, Headers, HttpException, Inject, Param, Post, Query } from '@nestjs/common';
+import { Body, Controller, Get, Header, Headers, HttpException, Inject, Optional, Param, Post, Query } from '@nestjs/common';
+import { RouteConfig } from '@nestjs/platform-fastify';
 import { AUTH_CONTEXT_RESOLVER, type AuthContextResolver } from '../ports/auth';
 import { SOURCE_SYNTHETIC_MODE } from '../ports/source-fixture-decoder';
 import { SourceIntegrationError, type SourceConnection } from '../ports/source-observation';
 import { SourceIntegrationService } from '../application/source-integration/source-integration.service';
 import { SourceFixtureIntake } from '../application/source-integration/fixture-intake';
+import { SourceGovernedProposalService } from '../application/source-integration/source-governed-proposal';
+import { isGovernedActionError } from '../domain/governed-action/governed-action.types';
 import { PilotDomainError } from '../ports/pilot-loop.types';
 
 @Controller('source-integrations')
@@ -11,7 +14,8 @@ export class SourceIntegrationController {
   constructor(@Inject(AUTH_CONTEXT_RESOLVER) private readonly auth: AuthContextResolver,
     @Inject(SourceIntegrationService) private readonly service: SourceIntegrationService,
     @Inject(SourceFixtureIntake) private readonly fixtures: SourceFixtureIntake,
-    @Inject(SOURCE_SYNTHETIC_MODE) private readonly enabled: boolean) {}
+    @Inject(SOURCE_SYNTHETIC_MODE) private readonly enabled: boolean,
+    @Optional() @Inject(SourceGovernedProposalService) private readonly proposals?: SourceGovernedProposalService) {}
   private async run<T>(headers: Record<string, string | undefined>, operation: (ctx: NonNullable<ReturnType<AuthContextResolver['resolve']>>) => Promise<T>) {
     try {
       if (!this.enabled) throw new SourceIntegrationError('SOURCE_INTEGRATION_DISABLED', 404);
@@ -46,6 +50,38 @@ export class SourceIntegrationController {
   }
   @Post('connections/:id/observations') @Header('Cache-Control', 'no-store') intake(@Headers() h: Record<string, string | undefined>, @Param('id') id: string, @Body() body: unknown) {
     return this.run(h, ctx => this.fixtures.intake(ctx, this.id(id), body));
+  }
+  @Post('connections/:id/governed-tag-proposals')
+  @Header('Cache-Control', 'no-store')
+  @RouteConfig({ bodyLimit: 65536 })
+  proposeTag(@Headers() headers: Record<string, string | undefined>, @Param('id') id: string, @Body() body: unknown) {
+    return this.run(headers, async ctx => {
+      if (!this.proposals) throw new SourceIntegrationError('SOURCE_GOVERNED_PROPOSAL_DISABLED', 404);
+      if (!body || typeof body !== 'object' || Array.isArray(body)) throw new SourceIntegrationError('INPUT_INVALID', 400);
+      const { fixture, requestKey, rationale, tagRef } = body as Record<string, unknown>;
+      if (Object.keys(body).sort().join() !== 'fixture,rationale,requestKey,tagRef' ||
+          typeof requestKey !== 'string' || typeof rationale !== 'string' || typeof tagRef !== 'string') {
+        throw new SourceIntegrationError('INPUT_INVALID', 400);
+      }
+      const connectionId = this.id(id);
+      const observation = await this.fixtures.decodeForPancakeProposal(ctx, connectionId, fixture);
+      try {
+        const result = await this.proposals.proposeTag(ctx, connectionId, { observation, requestKey, rationale, tagRef });
+        if (result.status === 'UNKNOWN') return result;
+        const { id: proposalId, state, capabilityId, evidenceRefs } = result.proposal;
+        return { status: result.status, receipt: result.receipt, proposal: { id: proposalId, state, capabilityId, evidenceRefs } };
+      } catch (error) {
+        if (isGovernedActionError(error)) {
+          if (error.code === 'REQUEST_KEY_CONFLICT') throw new SourceIntegrationError(error.code, 409);
+          if (error.code === 'UNKNOWN_CAPABILITY') throw new SourceIntegrationError('SOURCE_GOVERNED_PROPOSAL_DISABLED', 404);
+          if (error.code === 'ACTOR_NOT_AUTHORIZED') throw new SourceIntegrationError('FORBIDDEN', 403);
+          if (error.code === 'INVALID_INPUT' || error.code === 'INVALID_ARGUMENTS') {
+            throw new SourceIntegrationError('INPUT_INVALID', 400);
+          }
+        }
+        throw error;
+      }
+    });
   }
   @Get('leads/:id/evidence') @Header('Cache-Control', 'no-store') evidence(@Headers() h: Record<string, string | undefined>, @Param('id') id: string, @Query() q: Record<string,string|undefined>) {
     return this.run(h, ctx => {

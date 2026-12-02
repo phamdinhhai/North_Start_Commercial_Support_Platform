@@ -2,14 +2,83 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import {
+  alignDevProxyRequestOrigin,
+  parsePilotBackendOrigin,
+  resolveDevProxyOrigin,
+} from './pilot-proxy-origin.mjs';
 
 const root = resolve(import.meta.dirname, '..');
 
 test('frontend build contract uses the North Start same-origin base', () => {
   const index = readFileSync(resolve(root, 'index.html'), 'utf8');
   const vite = readFileSync(resolve(root, 'vite.config.ts'), 'utf8');
+  const packageJson = readFileSync(resolve(root, 'package.json'), 'utf8');
   assert.match(index, /id=["']root["']/);
   assert.match(vite, /base:\s*["']\/v1\/app\/["']/);
+  assert.match(vite, /proxy:\{['"]\/v1['"]:\{target:backendUrl/);
+  assert.match(vite, /bypass:\(req\)=>req\.url\?\.startsWith\('\/v1\/app\/'\)/);
+  assert.match(vite, /alignDevProxyRequestOrigin/);
+  assert.match(vite, /NORTH_START_BACKEND_URL/);
+  assert.match(packageJson, /"dev:pilot":\s*"vite --host 127\.0\.0\.1 --port 5173"/);
+});
+
+test('local pilot dev proxy aligns Origin strictly for same-origin loopback dev requests', () => {
+  assert.equal(parsePilotBackendOrigin(undefined), 'http://127.0.0.1:3000');
+  assert.equal(parsePilotBackendOrigin('http://127.0.0.1:41234'), 'http://127.0.0.1:41234');
+  assert.equal(parsePilotBackendOrigin('http://localhost:3100'), 'http://localhost:3100');
+  for (const invalid of [
+    'https://evil.example',
+    'http://10.0.0.5:3000',
+    'http://127.0.0.1:3000/v1',
+    'http://127.0.0.1:3000?x=1',
+    'http://user:pass@127.0.0.1:3000',
+    'javascript:alert(1)',
+  ]) {
+    assert.throws(() => parsePilotBackendOrigin(invalid), /loopback origin/i);
+  }
+
+  // Exact match between loopback dev Origin and Host aligns to the configured backend origin.
+  assert.equal(
+    resolveDevProxyOrigin('http://127.0.0.1:5179', '127.0.0.1:5179', 'http://127.0.0.1:41234'),
+    'http://127.0.0.1:41234',
+  );
+  assert.equal(
+    resolveDevProxyOrigin('http://localhost:5173', 'localhost:5173', 'http://127.0.0.1:3000'),
+    'http://127.0.0.1:3000',
+  );
+
+  // Cross-origin, different-port, missing, malformed, or non-loopback requests are NEVER aligned.
+  for (const [origin, host, backend] of [
+    [undefined, '127.0.0.1:5179', 'http://127.0.0.1:41234'],
+    ['null', '127.0.0.1:5179', 'http://127.0.0.1:41234'],
+    ['https://evil.invalid', '127.0.0.1:5179', 'http://127.0.0.1:41234'],
+    ['http://127.0.0.1:9999', '127.0.0.1:5179', 'http://127.0.0.1:41234'],
+    ['http://localhost:5179', '127.0.0.1:5179', 'http://127.0.0.1:41234'],
+    ['https://127.0.0.1:5179', '127.0.0.1:5179', 'http://127.0.0.1:41234'],
+    ['http://127.0.0.1:5179/v1/app', '127.0.0.1:5179', 'http://127.0.0.1:41234'],
+    ['http://evil.invalid:5179', 'evil.invalid:5179', 'http://127.0.0.1:41234'],
+    ['http://127.0.0.1:5179', '127.0.0.1:5179/path', 'http://127.0.0.1:41234'],
+    ['http://127.0.0.1:5179', '127.0.0.1:5179', 'https://evil.invalid'],
+  ]) {
+    assert.equal(resolveDevProxyOrigin(origin, host, backend), undefined);
+  }
+
+  const forwarded = new Map();
+  alignDevProxyRequestOrigin(
+    { setHeader: (k, v) => forwarded.set(k, v) },
+    { headers: { origin: 'http://127.0.0.1:5179', host: '127.0.0.1:5179' } },
+    'http://127.0.0.1:41234',
+  );
+  assert.equal(forwarded.get('origin'), 'http://127.0.0.1:41234');
+
+  const untouched = new Map();
+  alignDevProxyRequestOrigin(
+    { setHeader: (k, v) => untouched.set(k, v) },
+    { headers: { origin: 'https://evil.invalid', host: '127.0.0.1:5179' } },
+    'http://127.0.0.1:41234',
+  );
+  assert.equal(untouched.size, 0);
 });
 
 test('frontend source retains the protected route and provider boundary', () => {
@@ -29,4 +98,158 @@ test('attention read panel uses read-only same-origin API and stays free of CE-1
   assert.doesNotMatch(panel, /method:\s*['"](POST|PUT|PATCH|DELETE)['"]/i);
   assert.doesNotMatch(panel, /\/v1\/pilot\/leads|distribution/i);
   assert.match(inbox, /AttentionReadPanel/);
+});
+
+test('lead detail invokes existing pilot read and governed command paths', () => {
+  const detail = readFileSync(resolve(root, 'src/modules/crm/LeadDetail.tsx'), 'utf8');
+  assert.match(detail, /\/v1\/pilot\/leads\/.*encodeURIComponent\(id\)/);
+  assert.match(detail, /\/contact-attempts/);
+  assert.match(detail, /\/next-actions/);
+  assert.match(detail, /\/commands\/handoff/);
+  const provider = readFileSync(resolve(root, 'src/providers/north-start.tsx'), 'utf8');
+  assert.match(provider, /expectedVersion:version/);
+  assert.match(detail, /Không có tin nhắn nào được gửi/);
+});
+
+test('source evidence and manager review stay on existing authorized APIs', () => {
+  const source = readFileSync(resolve(root, 'src/modules/crm/SourceAssociationPanel.tsx'), 'utf8');
+  const reports = readFileSync(resolve(root, 'src/modules/settings/ReportsPage.tsx'), 'utf8');
+  assert.match(source, /source-integrations\/leads\/\$\{leadId\}\/evidence/);
+  assert.match(source, /data-testid="source-evidence-list"/);
+  assert.match(source, /append-only/);
+  assert.match(reports, /\/v1\/pilot\/manager-exceptions/);
+  assert.match(reports, /Mở hồ sơ/);
+});
+
+test('reports page keeps classification, cursor pagination, and read-only safeguards', () => {
+  const reports = readFileSync(resolve(root, 'src/modules/settings/ReportsPage.tsx'), 'utf8');
+  const provider = readFileSync(resolve(root, 'src/providers/north-start.tsx'), 'utf8');
+  assert.match(reports, /classification: Classification/);
+  assert.match(reports, /value="real"/);
+  assert.match(reports, /value="synthetic"/);
+  assert.match(reports, /value="unknown"/);
+  assert.match(reports, /value="all"/);
+  assert.match(reports, /params\.set\('after', cursor\)/);
+  assert.match(reports, /setCursors\(\[undefined\]\)/);
+  assert.match(reports, /setCursors\(\[undefined\]\);\s*setClassification\(value\)/);
+  assert.match(reports, /encodeURIComponent\(row\.leadId\)/);
+  assert.match(reports, /tối đa \{data\.scannedLeads\}/);
+  assert.match(reports, /UNKNOWN/i);
+  assert.doesNotMatch(reports, /method:\s*['"](POST|PUT|PATCH|DELETE)['"]/i);
+  assert.match(provider, /cache:'no-store'/);
+  assert.match(reports, /canManage\(session\)/);
+});
+
+test('source association authority guards admin mutations by owner and fails closed before click', async () => {
+  const authority = await import(new URL('../src/modules/crm/source-association-authority.ts', import.meta.url));
+  const adminOwnedTarget = { leadId: 'lead-target-owned', displayName: 'Target Owned', ownerUserId: 'admin-1' };
+  const recipientOwnedTarget = { leadId: 'lead-target-recipient', displayName: 'Target Recipient', ownerUserId: 'sales-recipient' };
+  const unknownOwnerTarget = { leadId: 'lead-target-unknown', displayName: 'Target Unknown' };
+
+  const authorized = authority.evaluateTargetLinkAuthority({
+    role: 'admin',
+    actorUserId: 'admin-1',
+    currentLeadOwnerUserId: 'admin-1',
+    targetLead: adminOwnedTarget,
+  });
+  assert.equal(authorized.canMutate, true);
+  assert.equal(authorized.reasonCode, 'AUTHORIZED');
+
+  const blockedRecipientTarget = authority.evaluateTargetLinkAuthority({
+    role: 'admin',
+    actorUserId: 'admin-1',
+    currentLeadOwnerUserId: 'admin-1',
+    targetLead: recipientOwnedTarget,
+  });
+  assert.equal(blockedRecipientTarget.canMutate, false);
+  assert.equal(blockedRecipientTarget.reasonCode, 'TARGET_NOT_OWNER');
+  assert.match(blockedRecipientTarget.message, /sales-recipient/);
+
+  const blockedUnknownTarget = authority.evaluateTargetLinkAuthority({
+    role: 'admin',
+    actorUserId: 'admin-1',
+    currentLeadOwnerUserId: 'admin-1',
+    targetLead: unknownOwnerTarget,
+  });
+  assert.equal(blockedUnknownTarget.canMutate, false);
+  assert.equal(blockedUnknownTarget.reasonCode, 'TARGET_OWNER_UNKNOWN');
+  assert.match(blockedUnknownTarget.message, /UNKNOWN/);
+
+  const blockedCurrentLeadNotOwner = authority.evaluateCurrentLeadSourceAuthority({
+    role: 'admin',
+    actorUserId: 'admin-1',
+    currentLeadOwnerUserId: 'sales-recipient',
+  });
+  assert.equal(blockedCurrentLeadNotOwner.canMutate, false);
+  assert.equal(blockedCurrentLeadNotOwner.reasonCode, 'CURRENT_LEAD_NOT_OWNER');
+
+  const blockedCurrentLeadUnknownOwner = authority.evaluateCurrentLeadSourceAuthority({
+    role: 'admin',
+    actorUserId: 'admin-1',
+    currentLeadOwnerUserId: undefined,
+  });
+  assert.equal(blockedCurrentLeadUnknownOwner.canMutate, false);
+  assert.equal(blockedCurrentLeadUnknownOwner.reasonCode, 'CURRENT_LEAD_OWNER_UNKNOWN');
+
+  const blockedNonAdmin = authority.evaluateTargetLinkAuthority({
+    role: 'sales',
+    actorUserId: 'sales-recipient',
+    currentLeadOwnerUserId: 'sales-recipient',
+    targetLead: recipientOwnedTarget,
+  });
+  assert.equal(blockedNonAdmin.canMutate, false);
+  assert.equal(blockedNonAdmin.reasonCode, 'NOT_ADMIN');
+
+  assert.match(authority.formatSourceAssociationOptionLabel(adminOwnedTarget, 'admin-1'), /bạn sở hữu/);
+  assert.match(authority.formatSourceAssociationOptionLabel(recipientOwnedTarget, 'admin-1'), /sales-recipient/);
+  assert.match(authority.formatSourceAssociationOptionLabel(unknownOwnerTarget, 'admin-1'), /UNKNOWN/);
+
+  const notOwnerMessage = authority.formatSourceAssociationCommandError({
+    status: 403,
+    body: { code: 'NOT_OWNER' },
+  });
+  assert.match(notOwnerMessage, /403 NOT_OWNER/);
+});
+
+test('source association panel wires owner guard and keeps 403 NOT_OWNER inline without generic access-denied redirect', () => {
+  const panel = readFileSync(resolve(root, 'src/modules/crm/SourceAssociationPanel.tsx'), 'utf8');
+  const detail = readFileSync(resolve(root, 'src/modules/crm/LeadDetail.tsx'), 'utf8');
+  const provider = readFileSync(resolve(root, 'src/providers/north-start.tsx'), 'utf8');
+
+  assert.match(detail, /<SourceAssociationPanel\s+leadId=\{id\}\s+leadOwnerUserId=\{d\.lead\.owner\}\s*\/>/);
+  assert.match(panel, /evaluateCurrentLeadSourceAuthority/);
+  assert.match(panel, /evaluateTargetLinkAuthority/);
+  assert.match(panel, /formatSourceAssociationOptionLabel/);
+  assert.match(panel, /formatSourceAssociationCommandError/);
+  assert.match(panel, /data-testid="source-link-authority-message"/);
+  assert.match(panel, /disabled=\{busy \|\| !targetLinkAuthority\.canMutate\}/);
+  assert.match(panel, /disabled=\{busy \|\| !currentAuthority\.canMutate\}/);
+  assert.match(panel, /redirectOnForbidden:\s*false/);
+  assert.match(provider, /redirectOnForbidden\?:boolean/);
+  assert.match(provider, /response\.status===403&&redirectOnForbidden/);
+});
+
+test('reports page surfaces projected Attention breach and reconciliation exceptions read-only without CE-1 mutation', () => {
+  const reports = readFileSync(resolve(root, 'src/modules/settings/ReportsPage.tsx'), 'utf8');
+  assert.match(reports, /attention:\s*\['attention_breaching',\s*'attention_reconciliation_required'\]/);
+  assert.match(reports, /attention_breaching:/);
+  assert.match(reports, /attention_reconciliation_required:/);
+  assert.match(reports, /value="attention"/);
+  assert.match(reports, /CE-1/);
+  assert.doesNotMatch(reports, /resolve-reconciliation|\/v1\/attention\/.*POST/i);
+});
+
+test('tabs component matches data-orientation attribute values for horizontal stacking and preserves vertical layout', () => {
+  const tabs = readFileSync(resolve(root, 'src/components/ui/tabs.tsx'), 'utf8');
+
+  // Root sets data-orientation={orientation}; Tailwind selectors must match data-[orientation=...]
+  // instead of non-existent boolean data-horizontal/data-vertical attributes.
+  assert.match(tabs, /data-orientation=\{orientation\}/);
+  assert.match(tabs, /data-\[orientation=horizontal\]:flex-col/);
+  assert.match(tabs, /group-data-\[orientation=horizontal\]\/tabs:h-9/);
+  assert.match(tabs, /group-data-\[orientation=vertical\]\/tabs:h-fit/);
+  assert.match(tabs, /group-data-\[orientation=vertical\]\/tabs:flex-col/);
+  assert.match(tabs, /group-data-\[orientation=vertical\]\/tabs:w-full/);
+  assert.match(tabs, /group-data-\[orientation=vertical\]\/tabs:justify-start/);
+  assert.doesNotMatch(tabs, /\b(?:group-)?data-(?:horizontal|vertical)(?:\/|:)/);
 });

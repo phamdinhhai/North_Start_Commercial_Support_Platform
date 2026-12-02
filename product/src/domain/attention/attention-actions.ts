@@ -300,7 +300,7 @@ export function resolveAttentionReconciliation(input: {
 
 /** Deterministic evaluation of BREACHING status against `asOf`. */
 export function evaluateEffectiveLifecycleState(
-  obligation: AttentionObligation,
+  obligation: Pick<AttentionObligation, 'lifecycleState' | 'deadlineStatus' | 'dueAt'>,
   asOfIso: string,
 ): AttentionLifecycleState {
   const asOfMs = parseStrictIsoInstantMs(asOfIso)!;
@@ -314,4 +314,50 @@ export function evaluateEffectiveLifecycleState(
     }
   }
   return obligation.lifecycleState;
+}
+
+export interface AttentionManagerExceptionProjection {
+  readonly attentionBreaching: boolean;
+  readonly attentionReconciliationRequired: boolean;
+}
+
+/**
+ * Pure projection of eligible lead-scoped Attention obligations into Manager Exception flags.
+ *
+ * Eligibility authority & guardrails:
+ *   - Source authority: persisted `attention_obligation` rows (never a second exception authority).
+ *   - I-01 / I-07: Only `scope_kind = 'lead'` obligations bound to `leadId` project onto a Lead;
+ *     `unlinked_conversation` rows are excluded rather than collapsed into Lead identity.
+ *   - I-08: `UNKNOWN` or `OPEN_UNSCHEDULED` obligations without a computed dueAt never project as
+ *     breaching; `CLOSED_HUMAN` and `CLOSED_ARCHIVED` never project as active breaches or pending
+ *     reconciliation.
+ *   - OPEN: CE-1 — see ADR-001 (operational observation only; never mutates Lead state or resolves).
+ */
+export function evaluateLeadAttentionExceptionFlags(
+  leadId: string,
+  obligations: readonly Pick<
+    AttentionObligation,
+    'leadScope' | 'lifecycleState' | 'deadlineStatus' | 'dueAt'
+  >[],
+  asOfIso: string,
+): AttentionManagerExceptionProjection {
+  let attentionBreaching = false;
+  let attentionReconciliationRequired = false;
+
+  for (const ob of obligations) {
+    if (ob.leadScope.kind !== 'lead' || ob.leadScope.effectiveLeadId !== leadId) {
+      continue;
+    }
+    if (!isActiveAttentionState(ob.lifecycleState)) {
+      continue;
+    }
+    if (ob.deadlineStatus === 'RECONCILIATION_REQUIRED') {
+      attentionReconciliationRequired = true;
+    }
+    if (evaluateEffectiveLifecycleState(ob, asOfIso) === 'BREACHING') {
+      attentionBreaching = true;
+    }
+  }
+
+  return { attentionBreaching, attentionReconciliationRequired };
 }

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   AttentionDomainError,
   buildLeadScope,
+  evaluateLeadAttentionExceptionFlags,
   reconcileAttentionAssociationScope,
   resolveAttentionReconciliation,
   serializeConversationRef,
@@ -248,5 +249,87 @@ describe('domain/attention/resolveAttentionReconciliation', () => {
     });
     expect(reReconciled.obligation.deadlineStatus).toBe('RECONCILIATION_REQUIRED');
     expect(reReconciled.obligation.deadlineUnknownReason).toBeNull();
+  });
+});
+
+describe('domain/attention/evaluateLeadAttentionExceptionFlags', () => {
+  const AS_OF = '2026-11-28T11:00:00.000Z';
+
+  it('projects active BREACHING (stored or computed dueAt <= asOf) and RECONCILIATION_REQUIRED for matching lead scope only', () => {
+    const duePassed = makeReconciledObligation({
+      lifecycleState: 'OPEN_SCHEDULED',
+      deadlineStatus: 'COMPUTED',
+      dueAt: '2026-11-28T10:30:00.000Z',
+    });
+    const reconciled = makeReconciledObligation({
+      lifecycleState: 'OPEN_UNSCHEDULED',
+      deadlineStatus: 'RECONCILIATION_REQUIRED',
+      dueAt: null,
+    });
+    const otherLead = makeReconciledObligation({
+      leadScope: buildLeadScope({
+        effectiveLeadId: '33333333-3333-4333-8333-333333333333',
+        originLeadId: '33333333-3333-4333-8333-333333333333',
+      }),
+      lifecycleState: 'BREACHING',
+      deadlineStatus: 'RECONCILIATION_REQUIRED',
+    });
+    const unlinked = makeReconciledObligation({
+      leadScope: buildLeadScope({ effectiveLeadId: null, originLeadId: LEAD_A }),
+      lifecycleState: 'BREACHING',
+      deadlineStatus: 'RECONCILIATION_REQUIRED',
+    });
+
+    expect(evaluateLeadAttentionExceptionFlags(LEAD_A, [duePassed], AS_OF)).toEqual({
+      attentionBreaching: true,
+      attentionReconciliationRequired: false,
+    });
+    expect(evaluateLeadAttentionExceptionFlags(LEAD_A, [reconciled], AS_OF)).toEqual({
+      attentionBreaching: false,
+      attentionReconciliationRequired: true,
+    });
+    expect(evaluateLeadAttentionExceptionFlags(LEAD_A, [duePassed, reconciled], AS_OF)).toEqual({
+      attentionBreaching: true,
+      attentionReconciliationRequired: true,
+    });
+    expect(evaluateLeadAttentionExceptionFlags(LEAD_A, [otherLead, unlinked], AS_OF)).toEqual({
+      attentionBreaching: false,
+      attentionReconciliationRequired: false,
+    });
+  });
+
+  it('excludes closed, future-due, and UNKNOWN/unscheduled obligations without reconciliation', () => {
+    const futureScheduled = makeReconciledObligation({
+      lifecycleState: 'OPEN_SCHEDULED',
+      deadlineStatus: 'COMPUTED',
+      dueAt: '2026-11-28T12:00:00.000Z',
+    });
+    const unknownDeadline = makeReconciledObligation({
+      lifecycleState: 'OPEN_UNSCHEDULED',
+      deadlineStatus: 'UNKNOWN',
+      dueAt: null,
+      deadlineUnknownReason: 'POLICY_UNCONFIGURED',
+    });
+    const closedHuman = makeReconciledObligation({
+      lifecycleState: 'CLOSED_HUMAN',
+      deadlineStatus: 'RECONCILIATION_REQUIRED',
+      dueAt: '2026-11-28T09:00:00.000Z',
+    });
+    const closedArchived = makeReconciledObligation({
+      lifecycleState: 'CLOSED_ARCHIVED',
+      deadlineStatus: 'RECONCILIATION_REQUIRED',
+      dueAt: '2026-11-28T09:00:00.000Z',
+    });
+
+    expect(
+      evaluateLeadAttentionExceptionFlags(
+        LEAD_A,
+        [futureScheduled, unknownDeadline, closedHuman, closedArchived],
+        AS_OF,
+      ),
+    ).toEqual({
+      attentionBreaching: false,
+      attentionReconciliationRequired: false,
+    });
   });
 });

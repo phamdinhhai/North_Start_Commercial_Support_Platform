@@ -132,7 +132,7 @@ import type { DistributionFeatureConfig } from '../domain/distribution/distribut
       } },
     { provide: SYNTHETIC_PILOT_MODE, useFactory: () => syntheticPilotOnly() },
     { provide: ManagerExceptionsService, inject: [PostgresService], useFactory: (db: PostgresService) =>
-      new ManagerExceptionsService(resolvePilotStoreMode() === 'postgres' ? new PgManagerExceptionsReader(db) : {
+      new ManagerExceptionsService(resolvePilotStoreMode() === 'postgres' ? new PgManagerExceptionsReader(db, { includeAttention: attentionFeatureMode() }) : {
         scan: async () => { throw new ManagerExceptionsUnavailable(); },
       }) },
     AssertionDeliveryOps,

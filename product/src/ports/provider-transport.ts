@@ -1,3 +1,5 @@
+import type { ProviderReadCredentialFence } from './provider-credentials';
+
 /** ADR-007: offline synthetic rehearsal only; never register in an HTTP module. */
 export interface OfflineConnection {
   readonly mode: 'offline-synthetic';
@@ -12,7 +14,7 @@ export interface TransportPage {
   readonly gap: boolean;
 }
 export type TransportResponse =
-  | { readonly status: 'page'; readonly page: unknown }
+  | { readonly status: 'page'; readonly page: unknown; readonly credentialFence?: ProviderReadCredentialFence }
   | { readonly status: 'rate-limited'; readonly retryAfter?: string }
   | { readonly status: 'timeout' | 'provider-error' };
 export interface TransportBounds {

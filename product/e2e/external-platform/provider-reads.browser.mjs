@@ -1,0 +1,323 @@
+import assert from 'node:assert/strict';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
+import { once } from 'node:events';
+import { spawn } from 'node:child_process';
+import { createServer } from 'node:http';
+import { fileURLToPath } from 'node:url';
+import { chromium, expect } from '@playwright/test';
+import { Client } from 'pg';
+import { validateRootDatabase } from '../../scripts/hybrid-browser/durable-e2e-policy.mjs';
+
+const product = fileURLToPath(new URL('../../', import.meta.url));
+const frontend = fileURLToPath(new URL('../../../frontend/', import.meta.url));
+const backend = 'http://127.0.0.1:3440';
+const web = 'http://127.0.0.1:5174';
+const dbTarget = validateRootDatabase(process.env.QA_DATABASE_URL, process.env.DATABASE_URL);
+if (!/^\/qa_browser_[a-z0-9_]+$/.test(dbTarget.pathname)) throw new Error('Expected a disposable browser fixture database');
+const pageId = 'fixture-browser-managed-page';
+const conversationId = 'fixture-browser-managed-conversation';
+const managed = {
+  workspaceId: 'qa-browser-a', providerSurface: 'pancake-conversations', accountId: pageId, pageId,
+  connectionId: randomUUID(), target: { pageId, conversationId },
+};
+const opaque = () => randomBytes(32).toString('base64url');
+const managedToken = 'oauth-fixture-' + opaque();
+const pendingCodes = new Map();
+const cases = [
+  { providerSurface: 'meta-ads', accountId: 'act_12345', target: { campaignId: 'fixture-111' },
+    accessToken: 'meta-fixture-browser', currency: 'USD', timezone: 'Asia/Ho_Chi_Minh', path: '/v27.0/act_12345/insights',
+    method: 'GET', result: { data: [{ account_id: '12345', account_currency: 'USD', campaign_id: 'fixture-111',
+      date_start: '2026-11-01', date_stop: '2026-11-20', impressions: '42', spend: '3.50' }] } },
+  { providerSurface: 'tiktok-campaigns', accountId: '456', target: { campaignId: 'fixture-123' },
+    accessToken: 'tiktok-fixture-browser', path: '/open_api/v1.3/campaign/get/', method: 'GET',
+    result: { code: 0, data: { list: [{ advertiser_id: '456', campaign_id: '123' }],
+      page_info: { page: 1, page_size: 100, total_page: 1 } } } },
+  { providerSurface: 'tiktok-ad-groups', accountId: '456', target: { campaignId: 'fixture-123', adGroupId: 'fixture-222' },
+    accessToken: 'tiktok-fixture-browser', path: '/open_api/v1.3/adgroup/get/', method: 'GET',
+    result: { code: 0, data: { list: [{ advertiser_id: '456', campaign_id: '123', adgroup_id: '222' }],
+      page_info: { page: 1, page_size: 100, total_page: 1 } } } },
+  { providerSurface: 'tiktok-ads', accountId: '456', target: { campaignId: 'fixture-123', adGroupId: 'fixture-222', adId: 'fixture-333' },
+    accessToken: 'tiktok-fixture-browser', path: '/open_api/v1.3/ad/get/', method: 'GET',
+    result: { code: 0, data: { list: [{ advertiser_id: '456', campaign_id: '123', adgroup_id: '222', ad_id: '333' }],
+      page_info: { page: 1, page_size: 100, total_page: 1 } } } },
+  { providerSurface: 'meta-lead-forms', accountId: '789', target: { formId: 'fixture-900' },
+    accessToken: 'meta-fixture-forms', path: '/v27.0/789/leadgen_forms', method: 'GET',
+    result: { data: [{ id: '900', page_id: '789' }] } },
+  { providerSurface: 'meta-page-conversations', accountId: '987', target: { conversationId: 'fixture-t_browser' },
+    accessToken: 'meta-fixture-conversations', path: '/v27.0/987/conversations', method: 'GET',
+    result: { data: [{ id: 't_browser' }] } },
+  { providerSurface: 'meta-page-message-history', accountId: '988', target: { conversationId: 'fixture-t_history' },
+    accessToken: 'meta-fixture-history', path: '/v27.0/t_history/messages', method: 'GET',
+    result: { data: [{ id: 'm_browser' }] } },
+  { providerSurface: 'google-ads-ad-groups', accountId: '9999999999', target: { adGroupId: 'fixture-222', campaignId: 'fixture-111' },
+    accessToken: 'google-fixture-browser', developerToken: 'google-dev-fixture-browser',
+    path: '/v25/customers/9999999999/googleAds:search', method: 'POST',
+    result: { results: [{ customer: { id: '9999999999', currencyCode: 'USD' }, campaign: { id: '111' },
+      adGroup: { id: '222', status: 'ENABLED' }, metrics: { clicks: '42' } }] } },
+  { providerSurface: 'pancake-pos-orders', accountId: '99', target: { shopId: 'fixture-99' },
+    accessToken: 'pancake-pos-fixture-browser', path: '/api/v1/shops/99/orders', method: 'GET',
+    result: { success: true, data: [{ id: 42, shop_id: 99, status: 1 }], page_number: 1, total_pages: 2 } },
+  { providerSurface: 'pancake-pos-product-variations', accountId: '99', target: { shopId: 'fixture-99' },
+    accessToken: 'pancake-pos-fixture-browser', path: '/api/v1/shops/99/products/variations', method: 'GET',
+    result: { success: true, data: [{ id: 'e190db2b-1163-4cc3-b956-7a9528fbf5ef',
+      product_id: '3b98a639-9d40-4faa-a692-6662f20e128d', is_hidden: false, is_locked: false }],
+    page_number: 1, total_pages: 2 } },
+];
+const scope = item => ({
+  workspaceId: 'qa-browser-a', connectionId: 'fixture-browser-' + item.providerSurface,
+  providerSurface: item.providerSurface, accountId: item.accountId, pageId: item.accountId, target: item.target,
+});
+const calls = [];
+const emulator = createServer(async (request, response) => {
+  const url = new URL(request.url ?? '/', 'http://localhost');
+  const { pathname } = url;
+  const send = value => response.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(value));
+  if (pathname === '/authorize' && request.method === 'GET') {
+    if (url.searchParams.get('code_challenge_method') !== 'S256') return response.writeHead(400).end();
+    const code = 'oauth-fixture-' + opaque();
+    pendingCodes.set(code, url.searchParams.get('code_challenge'));
+    const redirect = new URL('/callback', baseUrl);
+    redirect.search = new URLSearchParams({ code, state: url.searchParams.get('state') }).toString();
+    return response.writeHead(302, { location: redirect.toString() }).end();
+  }
+  if (pathname === '/token' && request.method === 'POST') {
+    let body = '';
+    for await (const chunk of request) body += chunk;
+    const form = new URLSearchParams(body);
+    const code = form.get('code');
+    const challenge = pendingCodes.get(code);
+    pendingCodes.delete(code);
+    if (!challenge || challenge !== createHash('sha256').update(form.get('code_verifier') ?? '').digest('base64url')) {
+      return response.writeHead(400).end();
+    }
+    return send({ token_type: 'Bearer', expires_in: 600, access_token: managedToken,
+      scope: 'messages.read', account_id: pageId });
+  }
+  if (pathname === `/api/public_api/v1/pages/${pageId}/conversations/${conversationId}/messages`) {
+    if (request.method !== 'GET' || url.search || request.headers.authorization !== 'Bearer ' + managedToken) {
+      return response.writeHead(403).end();
+    }
+    calls.push(managed.providerSurface);
+    return send({ success: true, page_id: pageId, conversation_id: conversationId });
+  }
+  if (pathname === '/v27.0/988/conversations' && request.method === 'GET' &&
+      url.searchParams.get('access_token') === 'meta-fixture-history' && url.searchParams.get('platform') === 'messenger') {
+    return send({ data: [{ id: 't_history' }] });
+  }
+  if (pathname === '/v27.0/900/leads' && request.method === 'GET' &&
+      url.searchParams.get('access_token') === 'meta-fixture-forms' && !url.search.includes('field_data')) {
+    return send({ data: [{ id: '901', form_id: '900', created_time: '2026-11-03T10:30:00+0000' }] });
+  }
+  const item = cases.find(entry => pathname === entry.path && request.method === entry.method);
+  if (!item) return response.writeHead(404).end();
+  if (request.method === 'POST') {
+    let body = '';
+    for await (const chunk of request) body += chunk;
+    if (!JSON.parse(body).query.includes('campaign.id = 111')) return response.writeHead(400).end();
+  }
+  calls.push(item.providerSurface);
+  return response.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(item.result));
+});
+await new Promise(resolve => emulator.listen(0, '127.0.0.1', resolve));
+const baseUrl = 'http://127.0.0.1:' + emulator.address().port;
+const appEnv = {
+  ...process.env, QA_CONTROL_SECRET: randomBytes(32).toString('hex'),
+  AIL_RESEARCH_ENABLED: 'true', HYBRID_FIXTURE_ENABLED: 'true',
+  AIL_SIGNING_SECRET: randomBytes(32).toString('hex'), AIL_SCOPE_ALLOWLIST: JSON.stringify([...cases.map(scope), managed]),
+  EXTERNAL_OAUTH_FIXTURE_ENABLED: 'true', EXTERNAL_OAUTH_FIXTURE_CUSTODY_KEY: randomBytes(32).toString('base64'),
+  PANCAKE_TAG_FIXTURE_ENABLED: 'true', PANCAKE_TAG_FIXTURE_JSON: JSON.stringify({
+    workspaceId: managed.workspaceId, connectionId: managed.connectionId, pageId, conversationId, tagRef: 'fixture-follow-up',
+  }),
+  META_LEAD_ADS_FIXTURES_JSON: JSON.stringify([{
+    workspaceId: 'qa-browser-a', connectionId: 'fixture-browser-meta-lead-forms', accountId: '789', pageId: '789',
+    formId: '900', baseUrl, expiresAt: '2099-01-01T00:00:00Z',
+    accessToken: 'meta-fixture-forms', appSecret: 'meta-lead-webhook-fixture-' + opaque(),
+  }]),
+  EXTERNAL_OAUTH_FIXTURE_JSON: JSON.stringify({
+    authorizeUrl: baseUrl + '/authorize', redirectUri: baseUrl + '/callback', tokenUrl: baseUrl + '/token',
+    clientId: 'oauth-fixture-browser', pancakeReadBaseUrl: baseUrl + '/',
+    connections: [{ workspaceId: managed.workspaceId, connectionId: managed.connectionId,
+      provider: 'pancake', accountId: pageId, scopes: ['messages.read'] }],
+  }),
+  HYBRID_API_FIXTURES_JSON: JSON.stringify(cases.map(item => ({
+    ...scope(item), baseUrl, expiresAt: '2099-01-01T00:00:00Z', accessToken: item.accessToken,
+    developerToken: item.developerToken, currency: item.currency, timezone: item.timezone,
+  }))),
+};
+const children = [];
+let log = '';
+function start(args, cwd, env) {
+  const child = spawn(process.execPath, args, { cwd, env, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
+  for (const stream of [child.stdout, child.stderr]) {
+    stream.on('data', chunk => { log = (log + chunk).slice(-8_000); });
+  }
+  children.push(child);
+  return child;
+}
+async function ready(url) {
+  for (let step = 0; step < 100; step++) {
+    if (children.some(child => child.exitCode !== null)) throw Error('Fixture service exited');
+    const result = await fetch(url).catch(() => null);
+    if (result?.ok) return;
+    await new Promise(resolve => setTimeout(resolve, 250));
+  }
+  throw Error('Fixture service startup timed out');
+}
+async function openIntegrations(page, account) {
+  await page.goto(backend + '/v1/operator');
+  await page.locator('#signin').click();
+  await expect(page).toHaveURL(/3441\/authorize/);
+  await page.getByLabel('Account').selectOption(account);
+  await page.getByRole('button', { name: 'Continue' }).click();
+  await expect(page.locator('#session-status')).toHaveText('Signed in.');
+  await page.goto(web + '/v1/app/');
+  await page.locator('a[href*=integrations]').first().click();
+}
+
+let browser;
+try {
+  const originalBackend = start(['e2e/r412/server.mjs'], product, appEnv);
+  start(['node_modules/vite/bin/vite.js', '--host', '127.0.0.1', '--port', '5174'], frontend,
+    { ...process.env, NORTH_START_BACKEND_URL: backend });
+  await Promise.all([ready(backend + '/v1/operator'), ready(web + '/v1/app/')]);
+  const seed = new Client({ connectionString: dbTarget.href });
+  try {
+    await seed.connect();
+    await seed.query(`INSERT INTO source_connection (id,workspace_id,provider,route,page_id,status)
+      VALUES($1,$2,'pancake','pancake-synthetic',$3,'active')`, [managed.connectionId, managed.workspaceId, pageId]);
+  } finally {
+    await seed.end();
+  }
+  browser = await chromium.launch({ headless: true });
+  const page = await browser.newPage();
+  await openIntegrations(page, 'admin');
+  const chooser = page.getByLabel('Tài nguyên');
+  for (const item of cases) {
+    await chooser.selectOption(scope(item).connectionId);
+    const [read] = await Promise.all([
+      page.waitForResponse(response => response.url().endsWith('/v1/hybrid/provider-read') && response.request().method() === 'POST'),
+      page.getByRole('button', { name: 'Đọc và lưu receipt' }).click(),
+    ]);
+    assert.equal(read.status(), 201, item.providerSurface);
+    await expect(page.getByRole('status').filter({ hasText: 'Receipt' })).toContainText('UNKNOWN');
+  }
+  await chooser.selectOption(managed.connectionId);
+  await expect(page.getByText('Chưa cấp quyền OAuth')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Đọc và lưu receipt' })).toBeDisabled();
+  const oauth = async (action, payload) => page.evaluate(async ({ action, payload }) => {
+    const session = await (await fetch('/v1/auth/session')).json();
+    const result = await fetch('/v1/integration/oauth-fixture/' + action, { method: 'POST',
+      headers: { 'content-type': 'application/json', 'X-CSRF-Token': session.csrfToken }, body: JSON.stringify(payload) });
+    if (result.status !== 201) throw Error('OAuth fixture request failed');
+    return result.json();
+  }, { action, payload });
+  const startFlow = await oauth('start', { connectionId: managed.connectionId });
+  const approval = await fetch(startFlow.authorizationUrl, { redirect: 'manual' });
+  assert.equal(approval.status, 302);
+  const params = new URL(approval.headers.get('location')).searchParams;
+  const status = await oauth('callback', { state: params.get('state'), code: params.get('code') });
+  assert.equal(status.state, 'CONFIGURED');
+  assert.ok(!JSON.stringify(status).includes(managedToken));
+  const stopped = once(originalBackend, 'exit');
+  originalBackend.kill();
+  await stopped;
+  children.splice(children.indexOf(originalBackend), 1);
+  const restoredBackend = start(['e2e/r412/server.mjs'], product, { ...appEnv, QA_MANAGED_OAUTH_RESTART: 'true' });
+  assert.notEqual(restoredBackend.pid, originalBackend.pid);
+  await ready(backend + '/v1/operator');
+  assert.equal(await page.evaluate(async () => (await (await fetch('/v1/auth/session')).json()).authenticated), false);
+  await openIntegrations(page, 'admin');
+  await chooser.selectOption(managed.connectionId);
+  await expect(page.getByText('Credential OAuth đang hoạt động', { exact: false })).toBeVisible();
+  await page.getByRole('button', { name: 'Đọc và lưu receipt' }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'Receipt' })).toContainText('UNKNOWN');
+  await page.getByRole('button', { name: 'Thu hồi credential' }).click();
+  await expect(page.getByText('Credential đã thu hồi', { exact: false })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Đọc và lưu receipt' })).toBeDisabled();
+  const expectedSurfaces = [...cases.map(item => item.providerSurface), managed.providerSurface];
+  assert.deepEqual(calls, expectedSurfaces);
+
+  const counts = await page.evaluate(async () => {
+    const response = await fetch('/v1/integration/health');
+    if (!response.ok) throw Error('Health response failed');
+    const state = await response.json();
+    return state.enrollments.map(item => [item.providerSurface, item.delivery.receiptCount]).sort();
+  });
+  assert.deepEqual(counts, expectedSurfaces.map(surface => [surface, 1]).sort());
+  await chooser.selectOption('fixture-browser-meta-lead-forms');
+  await page.getByLabel('Từ ngày UTC').fill('2026-11-02');
+  await page.getByLabel('Đến trước ngày UTC').fill('2026-11-05');
+  await page.getByRole('button', { name: 'Tìm lead theo form' }).click();
+  const leadStatus = page.getByRole('status').filter({ hasText: 'Receipt' });
+  await expect(leadStatus).toContainText('UNKNOWN · Mới 1 · Đã thấy 0');
+  await page.getByLabel('Từ ngày UTC').fill('2026-11-01');
+  // The fixture connection has a one-second provider admission cadence.
+  await new Promise(resolve => setTimeout(resolve, 1_010));
+  await page.getByRole('button', { name: 'Tìm lead theo form' }).click();
+  await expect(leadStatus).toContainText('UNKNOWN · Mới 0 · Đã thấy 1');
+  const governedStatus = active => active.getByRole('status').filter({ hasText: 'Đề xuất' });
+  const governedId = active => active.getByLabel('Mã đề xuất');
+  await page.getByRole('button', { name: 'Tạo đề xuất gắn thẻ' }).click();
+  await expect(governedStatus(page)).toHaveText('Đề xuất · PROPOSED');
+  const proposalId = await governedId(page).inputValue();
+  const proposalPath = '/v1/source-integrations/connections/' + managed.connectionId + '/governed-tag-proposals/' + proposalId;
+  await page.getByRole('button', { name: 'Xem trước' }).click();
+  await expect(governedStatus(page)).toHaveText('Đề xuất · PREVIEWED');
+  await expect(page.getByText('Cần một quản trị viên khác phê duyệt.')).toBeVisible();
+  assert.equal(await page.evaluate(async path => {
+    const session = await (await fetch('/v1/auth/session')).json();
+    const proposal = await (await fetch(path)).json();
+    return (await fetch(path + '/authorize', { method: 'POST',
+      headers: { 'content-type': 'application/json', 'X-CSRF-Token': session.csrfToken },
+      body: JSON.stringify({ reason: 'Self-approval regression', reviewedArgumentDigest: proposal.preview.reviewedArgumentDigest,
+        reviewedPreviewDigest: proposal.preview.reviewedPreviewDigest }) })).status;
+  }, proposalPath), 403);
+  const reviewer = await browser.newPage();
+  await openIntegrations(reviewer, 'recipient');
+  await governedId(reviewer).fill(proposalId);
+  await reviewer.getByRole('button', { name: 'Mở đề xuất' }).click();
+  await expect(governedStatus(reviewer)).toHaveText('Đề xuất · PREVIEWED');
+  await reviewer.getByRole('button', { name: 'Phê duyệt mô phỏng' }).click();
+  await expect(governedStatus(reviewer)).toHaveText('Đề xuất · AUTHORIZED');
+  await reviewer.getByRole('button', { name: 'Chạy mô phỏng' }).click();
+  await expect(governedStatus(reviewer)).toContainText('UNKNOWN');
+  await expect(reviewer.getByRole('button', { name: 'Chạy mô phỏng' })).toHaveCount(0);
+  await reviewer.getByRole('button', { name: 'Kiểm tra lại hiệu ứng' }).click();
+  await expect(governedStatus(reviewer)).toHaveText('Đề xuất · SUCCEEDED_VERIFIED · EXECUTED');
+  const evidence = new Client({ connectionString: dbTarget.href });
+  try {
+    await evidence.connect();
+    const starts = await evidence.query(`SELECT count(*)::int AS n FROM governed_action_event
+      WHERE proposal_id=$1 AND event_type='EXECUTION_STARTED'`, [proposalId]);
+    assert.equal(starts.rows[0].n, 1);
+  } finally {
+    await evidence.end();
+  }
+  const foreign = await browser.newPage();
+  await openIntegrations(foreign, 'foreign');
+  const other = await foreign.evaluate(async () => {
+    const paths = ['/v1/integration/provider-read/targets', '/v1/integration/health'];
+    return Promise.all(paths.map(async path => {
+      const res = await fetch(path);
+      if (!res.ok) throw Error('Foreign workspace read failed');
+      const body = await res.json();
+      return { workspaceId: body.workspaceId, count: (body.enrollments ?? body.items).length };
+    }));
+  });
+  assert.deepEqual(other, [{ workspaceId: 'qa-browser-b', count: 0 }, { workspaceId: 'qa-browser-b', count: 0 }]);
+  await expect(foreign.getByRole('button', { name: 'Đọc và lưu receipt' })).toHaveCount(0);
+  await expect(foreign.getByRole('button', { name: 'Tạo đề xuất gắn thẻ' })).toHaveCount(0);
+  assert.equal(await foreign.evaluate(async path => (await fetch(path)).status, proposalPath), 404);
+  console.log(JSON.stringify({ result: 'PASS', synthetic: true, providerCalls: calls, receipts: counts,
+    managedOAuthReadAndRevoke: true, managedOAuthSurvivedProcessRestart: true, governedTagVerified: true,
+    metaFormDiscoveryCrossEnrollment: true, foreignWorkspaceDenied: true }));
+} catch (error) {
+  console.error(error instanceof Error ? error.message : 'Provider browser fixture failed');
+  console.error(log);
+  process.exitCode = 1;
+} finally {
+  await browser?.close();
+  for (const child of children) child.kill();
+  emulator.closeAllConnections();
+  await new Promise(resolve => emulator.close(resolve));
+}

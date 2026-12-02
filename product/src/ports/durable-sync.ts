@@ -1,5 +1,6 @@
 import type {SourceObservation,SourceReceipt} from './source-observation';
 import type {SourceConnection} from './source-observation';
+import type {ProviderReadCredentialFence} from './provider-credentials';
 export type SyncObservationAdmission=(value:unknown,workspaceId:string,connection:SourceConnection)=>SourceObservation;
 /** Current server credential binding; callback must not perform network/pool acquisition. */
 export type SyncCommitAuthorization=(binding:{workspaceId:string;connectionId:string;provider:'pancake'|'meta-page';accountId:string})=>Promise<void>;
@@ -23,9 +24,9 @@ export interface SyncPageResult {readonly accepted:number;readonly duplicates:nu
 export interface SyncCheckpointStore {
  createStream(workspaceId:string,connectionId:string):Promise<SyncStream>;
  getStream(workspaceId:string,id:string):Promise<SyncStream|null>;
- claimLease(workspaceId:string,id:string,owner:string,ttlMs:number):Promise<SyncLease|null>;
+ claimLease(workspaceId:string,id:string,owner:string,ttlMs:number,minIntervalMs?:number,rescan?:boolean):Promise<SyncLease|null>;
  releaseLease(workspaceId:string,id:string,token:string):Promise<void>;
- commitPage(workspaceId:string,id:string,token:string,page:SyncPage):Promise<SyncPageResult>;
+ commitPage(workspaceId:string,id:string,token:string,page:SyncPage,rescan?:boolean,credentialFence?:ProviderReadCredentialFence):Promise<SyncPageResult>;
  recordFailure(workspaceId:string,id:string,token:string,failure:SyncFailure,nextRetryAt:string|null):Promise<void>;
  control(workspaceId:string,id:string,action:'pause'|'resume'|'revoke',actorId:string):Promise<void>;
 }

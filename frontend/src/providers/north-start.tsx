@@ -7,15 +7,17 @@ export interface LeadDetail {version:number;isSynthetic:boolean;currentContext:s
 let current:Session={authenticated:false};let generation=0;
 const changed=()=>window.dispatchEvent(new Event('north-start-session'));
 const identity=(s:Session)=>[s.authenticated,s.context?.workspaceId,s.context?.userId,s.context?.role].join(':');
+export interface NorthStartRequestOptions extends RequestInit {redirectOnForbidden?:boolean}
 export const northStart={
  get session(){return current;},get generation(){return generation;},
- async request<T=any>(path:string,init:RequestInit={}):Promise<T>{
+ async request<T=any>(path:string,init:NorthStartRequestOptions={}):Promise<T>{
   if(!path.startsWith('/v1/')||path.startsWith('//'))throw new Error('Chá»‰ cho phĂ©p API North Start cĂ¹ng origin.');
-  const ticket=generation;const mutation=init.method&&init.method!=='GET';
-  const response=await fetch(path,{...init,credentials:'same-origin',redirect:'error',headers:{...(mutation?{'Content-Type':'application/json','X-CSRF-Token':current.csrfToken??''}:{}),...init.headers}});
+  const {redirectOnForbidden=true,...fetchInit}=init;
+  const ticket=generation;const mutation=fetchInit.method&&fetchInit.method!=='GET';
+  const response=await fetch(path,{...fetchInit,cache:'no-store',credentials:'same-origin',redirect:'error',headers:{...(mutation?{'Content-Type':'application/json','X-CSRF-Token':current.csrfToken??''}:{}),...fetchInit.headers}});
   const body=response.status===204?null:await response.json().catch(()=>({code:'INVALID_RESPONSE',message:'Pháº£n há»“i khĂ´ng há»£p lá»‡.'}));
   if(ticket!==generation)throw new HttpError('PhiĂªn hoáº·c workspace Ä‘Ă£ thay Ä‘á»•i.',409,{code:'STALE_SESSION'});
-  if(!response.ok){if(response.status===401){current={authenticated:false,loginAvailable:true};generation++;changed();}else if(response.status===403){window.location.hash='#/access-denied';generation++;changed();}throw new HttpError(body?.message??'YĂªu cáº§u khĂ´ng thĂ nh cĂ´ng.',response.status,body);}
+  if(!response.ok){if(response.status===401){current={authenticated:false,loginAvailable:true};generation++;changed();}else if(response.status===403&&redirectOnForbidden){window.location.hash='#/access-denied';generation++;changed();}throw new HttpError(body?.message??body?.code??'YĂªu cáº§u khĂ´ng thĂ nh cĂ´ng.',response.status,body);}
   return body as T;
  },
  async refresh(){const fresh=await northStart.request<Session>('/v1/auth/session');if(identity(fresh)!==identity(current))generation++;current=fresh;changed();return fresh;},

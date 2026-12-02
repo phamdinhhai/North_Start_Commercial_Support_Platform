@@ -33,6 +33,8 @@ export interface GovernedActionDeps {
   readonly commercialEvents: CommercialEventLookup;
   /** ADR-005 R2-P-02: receives observed assertions for verified outcomes. Required. */
   readonly assertions: AssertionSink;
+  /** Operator fixtures keep action events without emitting commercial assertions. */
+  readonly outcomeAssertionsEnabled?: boolean;
   /** ADR-006: kill-switch control (admin only). Absent => operateKillSwitch is refused. */
   readonly killSwitchControl?: ActionKillSwitchControl;
   /** ADR-009 (A-02): server-held workspace/purpose-keyed HMAC digester; defaults to the composition-root runtime binding. */
@@ -225,12 +227,11 @@ export class GovernedActionService {
     let result: ActionExecutionResult;
     let verification: Verification | undefined;
     let dispatched = true;
-    const lastLook = await this.killStatus(running);
-    if (lastLook.engaged) {
+    const refusal = await this.dispatchRefusal(principal, actor, running);
+    if (refusal) {
       dispatched = false;
-      const reason = 'KILL_SWITCH_ENGAGED_BEFORE_DISPATCH';
-      result = { status: 'NOT_APPLIED', reason };
-      verification = { observation: 'NOT_EXECUTED', evidence: { dispatched: false }, observedAt: this.clock.now().toISOString(), reason };
+      result = { status: 'NOT_APPLIED', reason: refusal };
+      verification = { observation: 'NOT_EXECUTED', evidence: { dispatched: false }, observedAt: this.clock.now().toISOString(), reason: refusal };
     } else {
       const outcome = await withDeadline((signal) => this.deps.executor.execute(request, signal), this.executionTimeoutMs);
       result = outcome.ok ? sanitizeResult(outcome.value)
@@ -392,6 +393,7 @@ export class GovernedActionService {
    * with a server-derived workspace/purpose-keyed HMAC digest. OPEN: CE-1 — evidence only; never moves Commercial State.
    */
   private buildObservedOutcomeAssertion(t: Transition) {
+    if (this.deps.outcomeAssertionsEnabled === false) return undefined;
     const verification = verifiedOutcomeEvidence(t.proposal, t.event);
     if (!verification) return undefined;
     const evidenceDigest = digestReadbackEvidence(t.proposal.workspaceId, verification.evidence, this.digesterOf());
@@ -442,6 +444,24 @@ export class GovernedActionService {
 
   private async enabled(p: ActionProposal): Promise<boolean> {
     try { return (await this.deps.enablement.isEnabled(p.workspaceId, p.capabilityId)) === true; } catch { return false; }
+  }
+
+  /** A durable attempt does not freeze the principal's current permission to dispatch. */
+  private async dispatchRefusal(principal: ActionPrincipal, previous: ActionActor, p: ActionProposal): Promise<string | undefined> {
+    const ctx = this.ctx(p);
+    const authority = await this.decide(async () => {
+      const actor = await this.resolveActor(principal);
+      if (actor.kind !== previous.kind) return { allowed: false, reason: 'ACTOR_CHANGED' };
+      if (p.leadId) {
+        const access = await this.deps.policy.mayAccessLead(actor, { ...ctx, leadId: p.leadId });
+        if (!access.allowed) return access;
+      }
+      return this.deps.policy.mayTriggerExecution(actor, ctx);
+    });
+    try { requireRunAuthority(previous, authority, 'dispatch'); }
+    catch { return 'ACTION_AUTHORITY_REVOKED_BEFORE_DISPATCH'; }
+    if (!await this.enabled(p)) return 'CAPABILITY_DISABLED_BEFORE_DISPATCH';
+    if ((await this.killStatus(p)).engaged) return 'KILL_SWITCH_ENGAGED_BEFORE_DISPATCH';
   }
 
   private async policyFacts(p: ActionProposal, stage: ConstraintStage,

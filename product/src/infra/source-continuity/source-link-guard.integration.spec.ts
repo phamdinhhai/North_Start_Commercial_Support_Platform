@@ -4,6 +4,8 @@ import { Client } from 'pg';
 import { PostgresService } from '../postgres/postgres.service';
 import { Migrator, loadMigrations } from '../postgres/migrator';
 import { PgSourceIntegrationStore } from '../source-integration/pg-source-integration.store';
+import { PgIntegrationStore } from '../integration/pg-integration.store';
+import { PgSourceEpisodeLinkStore } from './pg-source-episode-link.store';
 import { installContentDigester } from '../../ports/content-digester-runtime';
 import { configuredContentDigester } from '../crypto/configured-content-digester';
 import type { AuthContext } from '../../ports/auth';
@@ -88,5 +90,23 @@ suite('021 additive immutable receipt tuple guard', () => {
       throw new Error('upgrade unexpectedly accepted corrupt history');
     })).rejects.toThrow('confirmed refusal without rewrite');
     await expect(append(source,other.envelopeId)).rejects.toThrow('source link receipt evidence mismatch');
+  });
+
+  it('refuses to associate a technical receipt even when its workspace and connection match', async () => {
+    const technical = new PgIntegrationStore(db);
+    const enrollment = { id: randomUUID(), expiresAt: new Date(Date.now() + 60_000).toISOString(),
+      scope: { workspaceId: ctx.workspaceId, connectionId, accountId: 'fabricated-page',
+        pageId: 'fabricated-page', providerSurface: 'pancake-conversations' as const } };
+    await technical.enroll(enrollment, { issuance: 'principal', actorId: ctx.userId, role: 'admin', kid: 'fixture' });
+    const observed = await technical.append(enrollment, { captureId: randomUUID(), sequence: 1, pageId: 'fabricated-page',
+      observation: { method: 'browser-dom', fixture: true } }, 'fixture-technical-receipt');
+
+    const before = await snapshot();
+    await expect(new PgSourceEpisodeLinkStore(db).command(ctx, source.leadId!, {
+      connectionId, receiptId: observed.receiptId, evidenceEnvelopeId: source.envelopeId!, expectedVersion: 0,
+      idempotencyKey: randomUUID(), action: 'link', reason: 'Fabricated technical receipt',
+    }, 'fixture-only', configuredContentDigester({ NODE_ENV: 'test' }), async () => {}))
+      .rejects.toMatchObject({ code: 'SOURCE_RECEIPT_NOT_FOUND', status: 404 });
+    expect(await snapshot()).toEqual(before);
   });
 });

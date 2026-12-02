@@ -3,9 +3,12 @@ import { randomUUID } from 'node:crypto';
 import { GovernedActionService } from '../../application/governed-action/governed-action.service';
 import { preview } from '../../domain/governed-action/action-lifecycle';
 import type { ActionActor } from '../../domain/governed-action/governed-action.types';
+import { PgMembershipStore } from '../membership/pg-membership.store';
 import { Migrator, loadMigrations } from '../postgres/migrator';
 import { PostgresService } from '../postgres/postgres.service';
 import { PgActionStore } from './pg-action.store';
+import { AuthContextActorResolver } from './actor-resolution';
+import { CapabilityMatrixActionPolicy } from './capability-matrix.policy';
 import { createSyntheticActionPorts } from './synthetic-runtime';
 
 const suite = process.env.TEST_DATABASE_URL ? describe : describe.skip;
@@ -84,6 +87,63 @@ suite('governed actions on PostgreSQL (migration 011)', () => {
     } finally {
       await fresh.onModuleDestroy();
     }
+  });
+
+  it('refuses a simulated budget dispatch if membership is revoked during durable execution start', async () => {
+    const members = new PgMembershipStore(db);
+    const issuer = 'https://synthetic-action-test.example';
+    const operatorIdentity = { workspaceId: wsA, issuer, subject: 'executor-' + randomUUID(), baseRole: 'admin' as const };
+    const reviewerIdentity = { ...operatorIdentity, subject: 'approver-' + randomUUID() };
+    const operator = { workspaceId: wsA, id: (await members.grant(operatorIdentity)).userId };
+    const reviewer = { workspaceId: wsA, id: (await members.grant(reviewerIdentity)).userId };
+    const roles = { baseRoleOf: async (workspaceId: string, userId: string) =>
+      (await members.listActive(userId)).find(row => row.workspaceId === workspaceId)?.baseRole };
+    const r = runtime();
+    const service = new GovernedActionService({
+      ...r.ports, actors: new AuthContextActorResolver({ roles, servicePrincipals: [] }),
+      policy: new CapabilityMatrixActionPolicy({
+        roles, leads: { canAccessLead: async () => false },
+        constraints: { maxBudgetDeltaPercent: 20, protectedAccountIds: [], approvalTtlMs: 600_000 },
+      }),
+    });
+    const p = await service.propose(operator, {
+      requestKey: randomUUID(), capabilityId: CAP, target, arguments: budget('110000'), rationale: 'synthetic membership test',
+    });
+    const authorize = async () => {
+      const reviewed = await service.preview(operator, p.id);
+      return service.authorize(reviewer, p.id, {
+        reviewedArgumentDigest: reviewed.argumentDigest, reviewedPreviewDigest: reviewed.preview!.previewDigest, reason: 'accept fixture',
+      });
+    };
+    await authorize();
+    const transition = store.transition.bind(store);
+    const revokeAfterStart = vi.spyOn(store, 'transition').mockImplementation(async (version, change) => {
+      await transition(version, change);
+      if (change.event.type === 'EXECUTION_STARTED') {
+        expect(await members.revoke(operatorIdentity)).toBe(true);
+      }
+    });
+    try {
+      const refused = await service.execute(operator, p.id);
+      expect(refused).toMatchObject({ state: 'FAILED_VERIFIED', attempts: 1, outcome: {
+        reason: 'ACTION_AUTHORITY_REVOKED_BEFORE_DISPATCH',
+        verification: { observation: 'NOT_EXECUTED', evidence: { dispatched: false } },
+      } });
+    } finally {
+      revokeAfterStart.mockRestore();
+    }
+    expect(r.execute).not.toHaveBeenCalled();
+    expect(r.ports.ledger.state({ workspaceId: wsA, target })).toEqual(budget('100000'));
+    expect((await store.events(wsA, p.id)).at(-1)).toMatchObject({
+      type: 'OUTCOME_RECORDED', data: { dispatched: false }, reason: 'ACTION_AUTHORITY_REVOKED_BEFORE_DISPATCH',
+    });
+    await expect(service.execute(operator, p.id)).rejects.toMatchObject({ code: 'ACTOR_NOT_AUTHORIZED' });
+    expect((await members.grant(operatorIdentity)).userId).toBe(operator.id);
+    await expect(service.execute(operator, p.id)).rejects.toMatchObject({ code: 'REAUTHORIZATION_REQUIRED' });
+    await authorize();
+    await expect(service.execute(operator, p.id)).resolves.toMatchObject({ state: 'SUCCEEDED_VERIFIED', attempts: 2 });
+    expect(r.ports.ledger.state({ workspaceId: wsA, target })).toEqual(budget('110000'));
+    expect(r.execute).toHaveBeenCalledTimes(1);
   });
 
   it('concurrent execute attempts across connections reach the executor exactly once (CAS)', async () => {

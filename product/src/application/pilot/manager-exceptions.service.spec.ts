@@ -7,4 +7,12 @@ describe('manager bounded observations',()=>{
  it.each(['sales','viewer'] as const)('denies %s before scanning',async role=>{const scan=vi.fn();await expect(new ManagerExceptionsService({scan}).list({workspaceId:'w',userId:'u',role,isDemo:false},{limit:1,classification:'real'})).rejects.toMatchObject({status:403});expect(scan).not.toHaveBeenCalled();});
  it('uses server workspace and page-only counts even when no observation matches',async()=>{const scan=vi.fn().mockResolvedValue([row,{...row,leadId:'b'}]);const result=await new ManagerExceptionsService({scan},()=>0).list({workspaceId:'server',userId:'u',role:'manager',isDemo:false},{limit:1,classification:'unknown'});expect(scan).toHaveBeenCalledWith({workspaceId:'server',limit:1,classification:'unknown'});expect(result).toMatchObject({scannedLeads:1,hasMore:true,nextAfter:'a',scope:'bounded_page'});expect(result.items).toHaveLength(1);expect(result).not.toHaveProperty('total');});
  it('emits no observations for known ordinary metadata',()=>{expect(projectManagerException({...row,ownerMissing:false,awaitingSince:null,recipientState:null,overdue:false,claimedWithOpen:false,evidenceMissing:false,contextUnknown:false,sourceUnknown:false},0).observations).toEqual([]);});
+ it('projects Attention breach and reconciliation flags as metadata-only observations without mutating CE-1 or fabricating revenue',()=>{
+  const cleanBase:ManagerExceptionRow={...row,ownerMissing:false,awaitingSince:null,recipientState:null,overdue:false,claimedWithOpen:false,evidenceMissing:false,contextUnknown:false,sourceUnknown:false};
+  const projected=projectManagerException({...cleanBase,attentionBreaching:true,attentionReconciliationRequired:true},0);
+  expect(projected.observations).toEqual(['attention_breaching','attention_reconciliation_required']);
+  expect(projected).not.toHaveProperty('leadStatus');
+  expect(projected).not.toHaveProperty('revenue');
+  expect(projectManagerException({...cleanBase,attentionBreaching:false,attentionReconciliationRequired:false},0).observations).toEqual([]);
+ });
 });

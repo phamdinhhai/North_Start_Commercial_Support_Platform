@@ -91,11 +91,18 @@ try{
   const response=await fetch(appOrigin+'/v1/hybrid/provider-read',{method:'POST',headers,body:JSON.stringify(request)});
   assert.equal(response.status,201,'provider fixture read must persist');
   const reconciliation=await fetch(appOrigin+'/v1/hybrid/reconciliation',{headers});assert.equal(reconciliation.status,200);
-  const view=await reconciliation.json();assert.equal(view.identityStatus,'VERIFIED');assert.equal(view.completeness,'UNKNOWN');assert.equal(view.conflict,false);assert.equal(view.observations.length,2);
+  const view=await reconciliation.json();assert.equal(view.identityStatus,'VERIFIED');assert.equal(view.completeness,'UNKNOWN');assert.equal(view.observations.length,2);
   assert.ok(view.authorities.includes('browser_dom'));assert.ok(view.authorities.includes('official_api'));
   const browser=view.observations.find(o=>o.authority==='browser_dom');assert.equal(browser.trust,'UNVERIFIED');
   const apiEnvelope=view.observations.find(o=>o.authority==='official_api');assert.notEqual(apiEnvelope.trust,'UNVERIFIED');
   assert.deepEqual(browser.native,apiEnvelope.native);assert.equal(browser.payload.facts.label,'fixture-label-v1');assert.equal(apiEnvelope.payload.facts.label,'fixture-label-v1');
+  // Meta API reporting contributes additional facts under the same native identity.
+  // The current reconciliation conflict flag records this payload divergence.
+  assert.equal(view.conflict,i===1);
+  if(i===1){
+   assert.equal(browser.payload.facts.impressions,undefined);
+   assert.equal(apiEnvelope.payload.facts.impressions,12);assert.equal(apiEnvelope.payload.facts.spend,'3.50');
+  }
  }
  assert.equal(await receiptCount(),6);assert.deepEqual([...new Set(providerCalls.map(c=>c.kind))].sort(),[0,1,2]);
  step('THREE_BROWSER_API_PAIRS_DURABLE_RECONCILIATION');

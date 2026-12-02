@@ -1,0 +1,53 @@
+WP-EXT-06 adapts the OAChannel::info request (read route and access_token
+header) and the OA Response success-envelope check from field-vn/zalo.
+
+Pin: 18119e56514a84b9482a2a5bd36895254217ba03
+- https://github.com/field-vn/zalo/blob/18119e56514a84b9482a2a5bd36895254217ba03/src/Core/Channels/OA/OAChannel.php
+- https://github.com/field-vn/zalo/blob/18119e56514a84b9482a2a5bd36895254217ba03/src/Core/Http/Response.php
+- https://github.com/field-vn/zalo/blob/18119e56514a84b9482a2a5bd36895254217ba03/tests/Unit/OaCapabilitiesTest.php
+- https://github.com/field-vn/zalo/blob/18119e56514a84b9482a2a5bd36895254217ba03/src/Core/Channels/OA/Resources/UserResource.php
+
+North Star uses Node fetch and narrows the response to a verified scope match,
+OA name and the reported verification flag. It uses an explicit integer error
+field, bounded screening, and synthesized credentials on loopback.
+No PHP runtime, upstream dependencies, or upstream write operations are used.
+NS-WP-23 also adapts the pinned UserResource profile and follower GET paths and
+JSON data arguments. Offset and count are prevalidated. Per-grant fixture
+targets bind each operation. Synthetic responses require OA identity and the
+scoped member ID or bounded follower list. Only profile presence or page count
+is returned. Member details and follower identities are not retained.
+The donor tests informed the synthetic success and invalid-token fixtures.
+The donor's ErrorCatalog.php documents OA errors -216 and -32, which the
+adapter classifies as reauthorization and rate limiting respectively.
+
+Official Zalo OA developer documentation index:
+https://developers.zalo.me/docs/official-account/bat-dau/kham-pha
+https://developers.zalo.me/docs/official-account/phu-luc/ma-loi
+The public document shell did not expose the operation response schema in
+this environment. The executable fixture takes its schema from the donor tests.
+
+Official SDK header formation (reference):
+https://github.com/zaloplatform/zalo-php-sdk/blob/6bacb1bea670ce1fa9f1ae616bbbfd92742e20aa/src/ZaloClient.php
+
+Upstream terms:
+MIT License
+
+Copyright (c) 2026 Field Tech Vietnam
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
