@@ -1,6 +1,6 @@
 import { createHash, randomUUID, timingSafeEqual } from 'node:crypto';
 import type { AuthContext } from '../../ports/auth';
-import { isApiFixtureSurface, type Enrollment, type EnrollmentActor, type IntegrationScope, type IntegrationStore } from '../../ports/integration';
+import type { Enrollment, EnrollmentActor, IntegrationScope, IntegrationStore } from '../../ports/integration';
 import { fail, isId, isObject, loadConfig, type IntakeConfig } from './config';
 import { CAPABILITY, sign, verify } from './token';
 import { validateUpload } from './upload-validation';
@@ -181,9 +181,7 @@ export class IntegrationIntake {
         upload.observation.hybridEnvelope=receiptEnvelope(claim,upload,'official_api');
         // A provider read is identified by the signed scope and the client request.
         // If two workers read concurrently, the first committed observation wins.
-        const replayIdentity = isApiFixtureSurface(claim.scope.providerSurface)
-          ? [claim.id, body.captureId, body.sequence, 'official-api', metaLeadFormId ?? null]
-          : upload;
+        const replayIdentity = [claim.id, body.captureId, body.sequence, 'official-api', metaLeadFormId ?? null];
         return this.store.append(claim,upload,createHash('sha256').update(JSON.stringify(replayIdentity)).digest('hex'));
     }
     async reconcileHybrid(auth:unknown) {

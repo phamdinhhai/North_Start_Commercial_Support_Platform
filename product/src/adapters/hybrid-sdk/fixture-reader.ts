@@ -133,12 +133,12 @@ export class ConfiguredHybridFixtureReader implements HybridFixtureReader {
         completeness: page.completeness,
       },
     };
-    if(page.nextCursor===null)break;
+    if(page.nextCursor===null)throw new Error('META_SCOPE_MISMATCH');
     if(cursors.has(page.nextCursor))throw new Error('META_PAGINATION_INVALID');
     cursors.add(page.nextCursor);
     after=page.nextCursor;
    }
-   throw new Error('META_SCOPE_MISMATCH');
+   throw new IntegrationError('PROVIDER_SEARCH_INCOMPLETE',409);
   }
   if(scope.providerSurface!=='hubspot-crm')throw new Error('PROVIDER_SURFACE_INVALID');
   const connector=new HubSpotReadConnector(c.baseUrl,c.accessToken);
@@ -153,11 +153,11 @@ export class ConfiguredHybridFixtureReader implements HybridFixtureReader {
    const page=await connector.readPage('contacts',100,after);
    const row=page.records.find(v=>v.id===target.contactId);
    if(row)return {native:{accountId:scope.accountId,contactId:row.id},...fixtureFacts(row.properties.firstname)};
-   if(page.nextCursor===null)break;
+   if(page.nextCursor===null)throw new Error('HUBSPOT_SCOPE_MISMATCH');
    if(cursors.has(page.nextCursor))throw new Error('HUBSPOT_PAGINATION_INVALID');
    cursors.add(page.nextCursor);
    after=page.nextCursor;
   }
-  throw new Error('HUBSPOT_SCOPE_MISMATCH');
+  throw new IntegrationError('PROVIDER_SEARCH_INCOMPLETE',409);
  }
 }

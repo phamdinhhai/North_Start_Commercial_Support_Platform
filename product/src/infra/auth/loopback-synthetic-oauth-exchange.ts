@@ -55,11 +55,13 @@ export class LoopbackSyntheticOAuthExchange implements SyntheticOAuthTokenExchan
       || (payload.refresh_token !== undefined && typeof payload.refresh_token !== 'string')) {
       throw new SyntheticOAuthError('OAUTH_TOKEN_INVALID', 502);
     }
-    return Object.defineProperties({
+    const tokens: SyntheticOAuthTokenSet = {
       accountId: payload.account_id, scopes: payload.scope.split(' '), expiresIn: payload.expires_in,
-    }, {
+      accessToken: payload.access_token, refreshToken: payload.refresh_token,
+    };
+    return Object.defineProperties(tokens, {
       accessToken: { value: payload.access_token, enumerable: false },
       refreshToken: { value: payload.refresh_token, enumerable: false },
-    }) as SyntheticOAuthTokenSet;
+    });
   }
 }

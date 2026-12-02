@@ -104,6 +104,20 @@ suite('hybrid receipts reuse existing PostgreSQL checkpoint transaction',()=>{
     sourceAuthority: 'synthetic_fixture', facts: { impressions: 42, spend: '1234567890123456.123456' },
    });
    expect(row.rows[0].metadata.observation.facts).not.toHaveProperty('label');
+   const concurrent = await app.get(IntegrationIntake).enrollAsPrincipal(ctx(), { connectionId: scope.connectionId });
+   let arrivals = 0;
+   let release = () => {};
+   const barrier = new Promise<void>(resolve => { release = resolve; });
+   const outcomes = await Promise.all([1, 2].map(impressions => app!.get(IntegrationIntake).appendHybridProvider(
+    'Bearer ' + concurrent.token, { enrollmentId: concurrent.enrollmentId, captureId: 'fixture-meta-concurrent', sequence: 1 },
+    { read: async () => {
+     if (++arrivals === 2) release();
+     await barrier;
+     return { native: { accountId: scope.accountId, campaignId: scope.target!.campaignId! }, facts: { impressions } };
+    } },
+   )));
+   expect(outcomes.map(item => item.disposition).sort()).toEqual(['duplicate', 'stored']);
+   expect(new Set(outcomes.map(item => item.receiptId)).size).toBe(1);
   } finally {
    await app?.close();
    emulator.closeAllConnections();
