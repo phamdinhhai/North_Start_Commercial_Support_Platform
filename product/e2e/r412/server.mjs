@@ -25,7 +25,17 @@ const {TestOnlyProviderCredentialStore}=require('../../dist/application/provider
 const {bindSyncCredential}=require('../../dist/application/durable-sync/credential-binding.js');
 const db=new PostgresService();await new Migrator(db,loadMigrations()).up();
 if((await db.query('SELECT count(*)::int n FROM lead')).rows[0].n!==0)throw new Error('Fresh acceptance database required');
-for(const w of ['qa-browser-a','qa-browser-b'])await db.query('INSERT INTO workspace(id,name) VALUES($1,$2)',[w,'Fabricated R4.12 QA']);
+if (process.env.QA_MANAGED_OAUTH_RESTART === 'true') {
+ const binding=JSON.parse(process.env.EXTERNAL_OAUTH_FIXTURE_JSON ?? 'null')?.connections?.[0];
+ const stored=await db.query(`SELECT credential_id FROM synthetic_provider_credential
+  WHERE workspace_id='qa-browser-a' AND connection_id::text=$1 AND revoked_at IS NULL AND ciphertext IS NOT NULL`, [binding?.connectionId]);
+ const workspaces=(await db.query('SELECT id FROM workspace ORDER BY id')).rows.map(row=>row.id).join(',');
+ if(process.env.EXTERNAL_OAUTH_FIXTURE_ENABLED!=='true'||stored.rowCount!==1||workspaces!=='qa-browser-a,qa-browser-b'){
+  throw new Error('Managed OAuth restart requires the initialized disposable fixture database');
+ }
+} else {
+ for(const w of ['qa-browser-a','qa-browser-b'])await db.query('INSERT INTO workspace(id,name) VALUES($1,$2)',[w,'Fabricated R4.12 QA']);
+}
 const idp=await startIdp(3441,origin);let app;
 async function start(){app=await NestFactory.create(AppModule,new FastifyAdapter({forceCloseConnections:true}),{logger:false});app.setGlobalPrefix('v1');await app.listen(3440,'127.0.0.1');}
 await start();const members=app.get(MEMBERSHIP_STORE);

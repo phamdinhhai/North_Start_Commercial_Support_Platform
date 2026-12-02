@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
+import { once } from 'node:events';
 import { spawn } from 'node:child_process';
 import { createServer } from 'node:http';
 import { fileURLToPath } from 'node:url';
@@ -124,6 +125,7 @@ function start(args, cwd, env) {
     stream.on('data', chunk => { log = (log + chunk).slice(-8_000); });
   }
   children.push(child);
+  return child;
 }
 async function ready(url) {
   for (let step = 0; step < 100; step++) {
@@ -147,7 +149,7 @@ async function openIntegrations(page, account) {
 
 let browser;
 try {
-  start(['e2e/r412/server.mjs'], product, appEnv);
+  const originalBackend = start(['e2e/r412/server.mjs'], product, appEnv);
   start(['node_modules/vite/bin/vite.js', '--host', '127.0.0.1', '--port', '5174'], frontend,
     { ...process.env, NORTH_START_BACKEND_URL: backend });
   await Promise.all([ready(backend + '/v1/operator'), ready(web + '/v1/app/')]);
@@ -189,7 +191,15 @@ try {
   const status = await oauth('callback', { state: params.get('state'), code: params.get('code') });
   assert.equal(status.state, 'CONFIGURED');
   assert.ok(!JSON.stringify(status).includes(managedToken));
-  await page.reload();
+  const stopped = once(originalBackend, 'exit');
+  originalBackend.kill();
+  await stopped;
+  children.splice(children.indexOf(originalBackend), 1);
+  const restoredBackend = start(['e2e/r412/server.mjs'], product, { ...appEnv, QA_MANAGED_OAUTH_RESTART: 'true' });
+  assert.notEqual(restoredBackend.pid, originalBackend.pid);
+  await ready(backend + '/v1/operator');
+  assert.equal(await page.evaluate(async () => (await (await fetch('/v1/auth/session')).json()).authenticated), false);
+  await openIntegrations(page, 'admin');
   await chooser.selectOption(managed.connectionId);
   await expect(page.getByText('Credential OAuth đang hoạt động', { exact: false })).toBeVisible();
   await page.getByRole('button', { name: 'Đọc và lưu receipt' }).click();
@@ -221,7 +231,7 @@ try {
   assert.deepEqual(other, [{ workspaceId: 'qa-browser-b', count: 0 }, { workspaceId: 'qa-browser-b', count: 0 }]);
   await expect(foreign.getByRole('button', { name: 'Đọc và lưu receipt' })).toHaveCount(0);
   console.log(JSON.stringify({ result: 'PASS', synthetic: true, providerCalls: calls, receipts: counts,
-    managedOAuthReadAndRevoke: true, foreignWorkspaceDenied: true }));
+    managedOAuthReadAndRevoke: true, managedOAuthSurvivedProcessRestart: true, foreignWorkspaceDenied: true }));
 } catch (error) {
   console.error(error instanceof Error ? error.message : 'Provider browser fixture failed');
   console.error(log);
