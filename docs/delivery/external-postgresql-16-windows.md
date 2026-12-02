@@ -86,6 +86,8 @@ The managed Messenger history fixture uses `metaPageReadBaseUrl`, also an IPv4 l
 
 The archive rehearsal seeds a configured encrypted grant at version 2 and a revoked tombstone. The isolated verifier uses the ephemeral fixture key to authenticate restored ciphertext, denies wrong or missing keys and foreign workspaces, rejects authenticated version tampering, and checks the audit trail and archive/decompressed SQL for plaintext. It revokes the older restored grant before the isolated restore is released, simulating a revocation that occurred after the snapshot. Keep provider custody disabled on recovered databases until all grants are quarantined and any usable grant has passed fresh authorization. The rehearsal validates this workflow in its isolated database. The normal application does not automatically recognize a restored snapshot.
 
+For handoff of a recovered fixture database, start it with the provider OAuth and scheduled fixture flags off and withhold the custody key. The restore operator compares migration history and access controls, records quarantine and clears usable older grants through the existing revocation path before releasing the database. Verify no active ciphertext or refresh reservation survives quarantine. Resume only through fresh authorization scoped to an active current source connection. Never use database restoration itself as evidence of current external authorization.
+
 ## Cleanup
 
 After the suites stop, shut down the exact cluster you created.

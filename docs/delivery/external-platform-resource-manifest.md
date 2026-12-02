@@ -1,0 +1,55 @@
+# External Platform resource manifest
+
+Wave starting from `8e7ce37` on Windows, 02/12/2026. This register covers the 25 confirmed External-owned sibling checkouts inventoried at startup. The two nested External-named checkouts and other repository worktrees remain outside that count. Ownership of the nested assets was unconfirmed.
+
+Worktree paths in the table are relative to `D:/AI-for-Enterprise`. Sizes are approximate MiB of regular files observed before cleanup, including dependency files. Some checkouts used junctions, so size totals do not represent exclusive storage. Historical rows list the last known worktree HEAD and its surviving branch. Asterisk marks this wave's reused checkouts.
+
+| Path | Package and owner | Base or shared ancestor | Last HEAD and branch | MiB | Disposition |
+| --- | --- | --- | --- | ---: | --- |
+| `ns-ep-1202`* | Cumulative integration, External Lead | `8e7ce37` | `8fd8e30` runtime, `candidate/core-external-interaction-20261202` | 580 | HANDOFF_PENDING. Retain one complete product/frontend installation, builds, fixture outputs and active handoff. |
+| `ns-ep-archive3` | Attention restore, External archive agent | `0e68182` | `fb39ce8`, `feat/external-archive-attention` | 344 | RETIRED. Build and dependency cache dropped. Verified branch and integrated archive evidence retained. |
+| `ns-ep-commerce4` | POS variations, External provider agent | `0cae53c` | `025a976`, `feat/external-pos-products4` | 564 | RETIRED. Build and dependencies reproducible from retained lockfiles and refs. |
+| `ns-ep-custodyarchive4` | Credential restore, External archive agent | `0cae53c` | `f844a99`, `feat/ext-custody-archive-wave4` | 344 | RETIRED. Versioned fixture and integrated archive result preserved. |
+| `ns-ep-governed3` | Governed recovery, External sync agent | `0e68182` | `29eb4a6`, `feat/external-governed-intake-recovery` | 337 | RETIRED. Ref, handoff and installed test evidence already carried into integration. |
+| `ns-ep-leads4`* | Lead discovery, discovery agent | `8e7ce37` | `6dd43f7`, `feat/external-form-discovery5` | 337 | RETIRED. Prior recovery branch `838a42a` retained. Both commits integrated, dependency junction unlinked, owned DB dropped. |
+| `ns-ep-managedmeta4` | Messenger custody, External messaging agent | `0cae53c` | `c257f42`, `feat/ext-managed-meta-wave4` | 337 | RETIRED. Package and PostgreSQL evidence carried into candidate. |
+| `ns-ep-message3` | Meta form discovery, External provider agent | `0e68182` | `ac68842`, `feat/external-meta-lead-forms` | 542 | RETIRED. Generated artifacts only, branch and integrated Chromium evidence retained. |
+| `ns-ep-messaging4`* | Inbound Pancake, inbound agent | `8e7ce37` | `9171805`, `feat/external-pancake-inbound5` | 564 | RETIRED. Prior Messenger branch `c0368ab` retained. Dependency junctions unlinked and owned DB dropped. |
+| `ns-ep-ops3` | TikTok inventory, External provider agent | `0e68182` | `117e6eb`, `feat/external-tiktok-inventory-runtime` | 543 | RETIRED. Both implementation and Chromium harness available in Git. |
+| `ns-ep-schedule4` | Scheduled worker, External sync agent | `0cae53c` | `1c4f644`, `feat/external-scheduled-acquisition4` | 344 | RETIRED. Runner and tests survive in Git. A temporary process harness was not separately copied before retiring the checkout. Prior recorded process evidence survives in the handoff. |
+| `ns-ep-sync3` | Pancake history acquisition, External sync agent | `0e68182` | `e50e913`, `feat/external-pancake-provider-cursor` | 337 | RETIRED. Only dependencies locally, versioned test proof retained. |
+| `ns-ext-action` | Simulated action revocation, External actions agent | `e62a295` | `4b9b6c7`, `feat/external-governed-revocation` | 307 | RETIRED. Branch and integrated test retained. |
+| `ns-ext-google-groups` | Google Ads ad groups, External provider agent | `e62a295` | `ae6b2c7`, `feat/external-google-ad-groups` | 313 | RETIRED. Adapter, provenance and logs available through existing candidate handoff. |
+| `ns-ext-oauth` | Initial OAuth lifecycle, External auth agent | `e62a295` | `b10460e`, `feat/external-oauth-lifecycle-20261202` | 313 | RETIRED. Branch and earlier acceptance survive. |
+| `ns-ext-oauth-refresh` | Credential refresh, External auth agent | `b10460e` | `b10460e`, `feat/external-oauth-refresh` | 306 | RETAINED. Five dirty source files. Preserve entire checkout pending explicit patch disposition. |
+| `ns-ext-sync` | Offline incremental sync, External sync agent | `e62a295` | `8e72f32`, `feat/external-incremental-sync` | 306 | RETIRED. Versioned handoff and fixture retained. |
+| `ns-ext-tk-ops` | TikTok operations, External provider agent | `e62a295` | `7e606ac`, `feat/external-tiktok-operations` | 321 | RETAINED. Inspect ignored Companion profile and test results for unique evidence before retirement. |
+| `ns-external-cross-spawn-20261201` | Dependency fix, External dependency owner | `8b0d1d7` | `e62a295`, `fix/external-cross-spawn-dev` | 305 | RETIRED. Remediation ref remains reachable and integrated. |
+| `ns-external-google-20261201` | Google Ads adoption, External provider agent | `74e74db` | `44f50f6`, `feat/external-google-ads` | 312 | RETIRED. Clean generated outputs and dependencies only. |
+| `ns-external-governed-20261201` | Governed proposal, External actions agent | `74e74db` | `5745c33`, `feat/external-governed-proposal` | 251 | RETIRED. Versioned handoff retained. |
+| `ns-external-operations-20261201` | Integrations UI, External operations agent | `74e74db` | `6b57ff8`, `feat/external-integration-operations` | 223 | RETIRED. Frontend source and contracts remain on the branch. |
+| `ns-external-pancake-20261201` | Pancake POS, External provider agent | `74e74db` | `9d32c2d`, `feat/external-pancake-pos` | 257 | RETIRED. Adapter and licensing assets retained in Git. |
+| `ns-external-tiktok-20261201` | Meta lead runtime, External provider agent | `74e74db` | `d5f61ad`, `feat/external-meta-lead-ads-runtime` | 259 | RETAINED. Inspect ignored Companion smoke artifacts before retirement. |
+| `ns-external-zalo-20261201` | Zalo OA, External provider agent | `74e74db` | `cc26dd6`, `feat/external-zalo-oa` | 257 | RETIRED. Scope and provenance survive in retained refs. |
+
+The two nested checkouts under `.claude/worktrees/external-platform-baseline` and its nested `meta-proposal-wiring` checkout remain UNKNOWN_OWNER for resource disposal. Main, Core, release and other unclassified worktrees were preserved. The worktree prune dry-run returned no candidates. No global Git or Docker cleanup ran. Docker Linux engine was unavailable, so container or volume inventory could not be confirmed.
+
+The earlier non-forced retirement exposed shared Windows dependency junctions. The root dependency contents became unavailable during cleanup. Reinstalled the two root lockfile trees once from the same pins. The final two reused checkouts had their junctions removed without traversal before non-forced retirement, and both root dependency entry points were verified afterward. No new worktree or donor clone was created. Existing ChatbotX research caches `ns-research-chatbotx-sashi` and `ns-research-chatbotx-sashi-phase2` were preserved without assuming asset ownership. PostgreSQL 16.16 binaries, prior runtime logs and MV3 evidence remain in `ns-ep-pg16-1202`. A bounded npm cache and test temp root on D keep new verification writes off the pressured C drive.
+
+
+## End-of-wave reconciliation
+
+| Resource | Before | After | Delta |
+| --- | --- | --- | --- |
+| Disk free | C 7.19 GiB, D 9.57 GiB | C 1.26 GiB, D 14.32 GiB | C −5.93 GiB, D +4.75 GiB |
+| External-owned worktrees | 25 confirmed siblings | 4 | −21 |
+| Active execution worktrees | No startup count captured | 0 | Reused 3 during the wave, then closed execution |
+| Retained worktrees | No startup retention count captured | 4 physically retained | 1 HANDOFF_PENDING and 3 RETAINED |
+| Disposable test clusters | No startup count captured | 0 wave-owned clusters running | Stopped 1 cluster and retained its data directory |
+| Owned background processes | No startup count captured | 0 matching wave runtime processes | Browser and worker harnesses exited and PostgreSQL stopped |
+
+Free RAM was 2.35 GiB of 15.73 GiB at the start and 2.42 GiB at closeout. Whole repository worktree count fell from 114 to 93. Created no worktrees, reused 3 and retired 21. The integration worktree remains the available execution environment after handoff. The three retained checkouts carry dirty source or unresolved Companion evidence. The table above records every retirement and retention, including the two ownership-unconfirmed nested worktrees outside the External-owned denominator.
+
+Verified that `qa_interaction_wave5`, `qa_browser_interaction5`, `qa_pancake_inbound5` and `qa_form_discovery_leads` were absent before shutdown. No per-suite CI databases remained. The PG16 fixture cluster on port 55445 stopped, and its PID file and listener were gone. No listeners remained on ports 3440, 3441 or 5174 for the Nest, OIDC and Vite fixtures. Process inspection found zero Node, PostgreSQL or Chromium processes matching the wave paths or fixture names. Retained the reusable PostgreSQL distribution, cluster directory, browser evidence, npm cache and verification logs on D.
+
+The execution tool blocked recursive cleanup of seven disposable unit fixture directories inside the wave temp root. They remain in place with unclassified browser temp files. No donor assets were removed. Retain the current npm and browser caches and reuse the existing verified toolchain. The next wave budget is one heavyweight integration checkout on D, serial database and browser lanes, and no new heavyweight allocation while C is below 10 GiB or a target drive lacks headroom. Remeasure before large writes. Unresolved ownership and protected worktrees remain cleanup boundaries.
