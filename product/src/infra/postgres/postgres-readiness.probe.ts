@@ -31,6 +31,7 @@ const REQUIRED_MIGRATIONS = [
   '026_attention_sla_policy',
   '027_distribution_proposals',
   '028_attention_reconciliation_resolution',
+  '029_synthetic_provider_credentials',
 ] as const;
 
 @Injectable()

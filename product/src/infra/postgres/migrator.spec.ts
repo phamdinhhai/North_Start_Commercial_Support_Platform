@@ -78,6 +78,7 @@ describe('Migrator — PH3 T3-08', () => {
       '026_attention_sla_policy',
       '027_distribution_proposals',
       '028_attention_reconciliation_resolution',
+      '029_synthetic_provider_credentials',
     ]);
     expect(files.every((m) => m.up.length > 0 && m.down.length > 0)).toBe(true);
 
