@@ -8,7 +8,7 @@ const systems: Record<IntegrationProviderSurface, HybridProvider> = {
  'meta-page-conversations': 'meta_page_messaging', 'meta-page-message-history': 'meta_page_messaging',
  'meta-lead-ads': 'meta_lead_ads', 'meta-lead-forms': 'meta_lead_ads',
  'tiktok-campaigns': 'tiktok_marketing', 'tiktok-ad-groups': 'tiktok_marketing', 'tiktok-ads': 'tiktok_marketing',
- 'google-ads-ad-groups': 'google_ads', 'pancake-pos-orders': 'pancake_pos',
+ 'google-ads-ad-groups': 'google_ads', 'pancake-pos-orders': 'pancake_pos', 'pancake-pos-product-variations': 'pancake_pos',
 };
 
 /** Only minimized fixture identity/facts are hashed here, never raw content. */

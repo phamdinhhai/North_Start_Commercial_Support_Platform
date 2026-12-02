@@ -131,6 +131,20 @@ async function readProvider(
     return { native, facts: { providerResourceId: order.orderId, ...(order.status === undefined ? {} : { status: order.status }) } };
   }
 
+  if (scope.providerSurface === 'pancake-pos-product-variations') {
+    if (providerResourceId !== scope.accountId) throw new IntegrationError('TARGET_SCOPE_MISMATCH', 403);
+    const connector = new PancakePosOrders({ baseUrl, apiKey: accessToken, shopId: scope.accountId });
+    await beforeDispatch();
+    const page = await connector.listProductVariations({ pageNumber: 1, pageSize: 10 });
+    return { native, facts: {
+      pageNumber: page.pageNumber, variationsObserved: page.variations.length,
+      morePages: String(page.pageNumber < page.totalPages),
+      variations: Object.fromEntries(page.variations.map(item => [item.id, {
+        productId: item.productId, hidden: String(item.hidden), locked: String(item.locked),
+      }])),
+    } };
+  }
+
   if (scope.providerSurface === 'google-ads' || adGroups) {
     const connector = new GoogleAdsReadConnector({
       baseUrl, accessToken, customerId: scope.accountId, developerToken: connection.developerToken ?? '',

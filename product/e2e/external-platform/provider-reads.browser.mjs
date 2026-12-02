@@ -57,6 +57,11 @@ const cases = [
   { providerSurface: 'pancake-pos-orders', accountId: '99', target: { shopId: 'fixture-99' },
     accessToken: 'pancake-pos-fixture-browser', path: '/api/v1/shops/99/orders', method: 'GET',
     result: { success: true, data: [{ id: 42, shop_id: 99, status: 1 }], page_number: 1, total_pages: 2 } },
+  { providerSurface: 'pancake-pos-product-variations', accountId: '99', target: { shopId: 'fixture-99' },
+    accessToken: 'pancake-pos-fixture-browser', path: '/api/v1/shops/99/products/variations', method: 'GET',
+    result: { success: true, data: [{ id: 'e190db2b-1163-4cc3-b956-7a9528fbf5ef',
+      product_id: '3b98a639-9d40-4faa-a692-6662f20e128d', is_hidden: false, is_locked: false }],
+    page_number: 1, total_pages: 2 } },
 ];
 const scope = item => ({
   workspaceId: 'qa-browser-a', connectionId: 'fixture-browser-' + item.providerSurface,

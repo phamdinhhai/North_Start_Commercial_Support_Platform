@@ -44,6 +44,7 @@ const displayNames: Record<string, string> = {
   'meta-page-message-history': 'Meta Messenger ? L?ch s? tin nh?n',
   'meta-lead-forms': 'Meta Lead Forms',
   'pancake-pos-orders': 'Pancake POS Orders',
+  'pancake-pos-product-variations': 'Pancake POS Product Variations',
   'pancake-conversations': 'Pancake Conversations',
 };
 

@@ -3,6 +3,7 @@ import { withBoundedFixtureRelay } from '../hybrid-sdk/bounded-fixture-relay';
 // Read-only adaptation of the Pancake POS MCP client. See UPSTREAM.md and LICENSE.pancake-pos-mcp.
 const MAX_PAGE_SIZE = 100;
 const ID = /^[1-9][0-9]{0,19}$/u;
+const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/u;
 const FIXTURE_KEY = /^pancake-pos-fixture(?:-[A-Za-z0-9_-]{1,128})?$/u;
 
 type Failure = 'CONFIG_INVALID' | 'INPUT_INVALID' | 'NOT_FOUND' | 'FORBIDDEN' |
@@ -79,6 +80,33 @@ export class PancakePosOrders {
       throw new PancakePosReadError('SCHEMA_INVALID');
     }
     return { orders, pageNumber, totalPages: total_pages };
+  }
+
+  async listProductVariations(input: { pageNumber: number; pageSize: number }) {
+    const { pageNumber, pageSize } = input;
+    if (!nonnegativeInteger(pageNumber) || pageNumber === 0 ||
+        !nonnegativeInteger(pageSize) || pageSize === 0 || pageSize > MAX_PAGE_SIZE) {
+      throw new PancakePosReadError('INPUT_INVALID');
+    }
+    const response = await this.read('products/variations', { page_number: pageNumber, page_size: pageSize });
+    const { data, page_number, total_pages } = response;
+    if (response.success !== true || !Array.isArray(data) || data.length > pageSize || page_number !== pageNumber ||
+        !nonnegativeInteger(total_pages) || (data.length > 0 && total_pages < pageNumber)) {
+      throw new PancakePosReadError('SCHEMA_INVALID');
+    }
+    const variations = data.map((value: unknown) => {
+      if (!isObject(value) || typeof value.id !== 'string' || !UUID.test(value.id) ||
+          typeof value.product_id !== 'string' || !UUID.test(value.product_id) ||
+          typeof value.is_hidden !== 'boolean' || typeof value.is_locked !== 'boolean') {
+        throw new PancakePosReadError('SCHEMA_INVALID');
+      }
+      if (value.shop_id !== undefined && nativeId(value.shop_id) !== this.config.shopId) {
+        throw new PancakePosReadError('SCOPE_MISMATCH');
+      }
+      return { id: value.id, productId: value.product_id, hidden: value.is_hidden, locked: value.is_locked };
+    });
+    if (new Set(variations.map(item => item.id)).size !== variations.length) throw new PancakePosReadError('SCHEMA_INVALID');
+    return { variations, pageNumber, totalPages: total_pages };
   }
 
   async get(orderId: string): Promise<PancakePosOrder> {

@@ -126,6 +126,8 @@ suite('hybrid receipts reuse existing PostgreSQL checkpoint transaction',()=>{
   }
  });
  it('executes the reviewed TikTok, Google Ads, Pancake POS and Zalo OA adapters through scoped HTTP receipts', async () => {
+  const variationId = 'e190db2b-1163-4cc3-b956-7a9528fbf5ef';
+  const productId = '3b98a639-9d40-4faa-a692-6662f20e128d';
   const connections = [
    { providerSurface: 'tiktok-marketing', accountId: '456', target: { campaignId: 'fixture-123' },
     accessToken: 'tiktok-fixture-http', reportDate: '2026-11-02', system: 'tiktok_marketing', facts: { impressions: '42', spend: '19.75' } },
@@ -133,6 +135,10 @@ suite('hybrid receipts reuse existing PostgreSQL checkpoint transaction',()=>{
     accessToken: 'google-fixture-http', developerToken: 'google-dev-fixture-http', system: 'google_ads', facts: { clicks: '42', costMicros: '12345678901234567' } },
    { providerSurface: 'pancake-pos', accountId: '99', target: { orderId: 'fixture-42' },
     accessToken: 'pancake-pos-fixture-http', system: 'pancake_pos', facts: { providerResourceId: '42', status: 1 } },
+   { providerSurface: 'pancake-pos-product-variations', accountId: '99', target: { shopId: 'fixture-99' },
+    accessToken: 'pancake-pos-fixture-http', system: 'pancake_pos',
+    facts: { pageNumber: 1, variationsObserved: 1, morePages: 'true',
+     variations: { [variationId]: { productId, hidden: 'false', locked: 'true' } } } },
    { providerSurface: 'zalo-oa', accountId: '789', target: { oaId: 'fixture-789' },
     accessToken: 'zalo-fixture-http', system: 'zalo_oa', facts: { providerResourceId: '789', providerVerified: 'true' } },
    { providerSurface: 'tiktok-ad-groups', accountId: '456', target: { campaignId: 'fixture-123', adGroupId: 'fixture-222' },
@@ -149,6 +155,7 @@ suite('hybrid receipts reuse existing PostgreSQL checkpoint transaction',()=>{
   let limited = true;
   let wrongAdParent = true;
   let wrongFormPage = true;
+  let wrongVariationShop = true;
   const emulator = createServer(async (request, response) => {
    const url = new URL(request.url ?? '/', 'http://localhost');
    const call = { path: url.pathname, method: request.method ?? '', page: undefined as string | undefined };
@@ -209,6 +216,15 @@ suite('hybrid receipts reuse existing PostgreSQL checkpoint transaction',()=>{
      metrics: { clicks: '42', costMicros: '12345678901234567' } }] });
    }
    if (url.pathname === '/api/v1/shops/99/orders/42') return send({ id: 42, shop_id: 99, status: 1 });
+   if (url.pathname === '/api/v1/shops/99/products/variations') {
+    call.page = url.searchParams.get('page_number') ?? undefined;
+    if (url.searchParams.get('api_key') !== 'pancake-pos-fixture-http' || url.searchParams.get('page_size') !== '10') return send({}, 403);
+    const shopId = wrongVariationShop ? 98 : 99;
+    wrongVariationShop = false;
+    return send({ success: true, data: [{ id: variationId, product_id: productId, shop_id: shopId,
+     is_hidden: false, is_locked: true, product: { note: 'fixture-excluded-catalog-note' }, retail_price: 300000 }],
+     page_number: 1, total_pages: 2 });
+   }
    if (url.pathname === '/v2.0/oa/getoa') return send({ error: 0, data: { oa_id: '789', name: 'fixture-name', is_verified: true } });
    return send({}, 404);
   });
@@ -248,7 +264,8 @@ suite('hybrid receipts reuse existing PostgreSQL checkpoint transaction',()=>{
      expect((await db.query('SELECT id FROM integration_receipt WHERE enrollment_id=$1', [grant.enrollmentId])).rowCount).toBe(0);
      await new Promise(resolve => setTimeout(resolve, 1050));
     }
-    if (item.providerSurface === 'tiktok-ads' || item.providerSurface === 'meta-lead-forms') {
+    if (item.providerSurface === 'tiktok-ads' || item.providerSurface === 'meta-lead-forms' ||
+        item.providerSurface === 'pancake-pos-product-variations') {
      const blocked = await invoke();
      expect(blocked.statusCode, blocked.body).toBe(502);
      expect((await db.query('SELECT id FROM integration_receipt WHERE enrollment_id=$1', [grant.enrollmentId])).rowCount).toBe(0);
@@ -269,7 +286,7 @@ suite('hybrid receipts reuse existing PostgreSQL checkpoint transaction',()=>{
      observations: [{ fixture: true, native: { system: item.system, accountId: item.accountId, ...item.identity }, payload: { facts: item.facts } }],
     });
     expect(view.body).not.toContain(item.accessToken);
-    if (item.providerSurface === 'meta-lead-forms') {
+    if (item.providerSurface === 'meta-lead-forms' || item.providerSurface === 'pancake-pos-product-variations') {
      expect(view.body).not.toContain('fixture-excluded-');
     }
     await intake.revokeAsPrincipal(ctx(), { enrollmentId: grant.enrollmentId });
@@ -283,6 +300,8 @@ suite('hybrid receipts reuse existing PostgreSQL checkpoint transaction',()=>{
     { path: '/v25/customers/9999999999/googleAds:search', method: 'POST', page: undefined },
     { path: '/v25/customers/9999999999/googleAds:search', method: 'POST', page: 'fixture-google-next' },
     { path: '/api/v1/shops/99/orders/42', method: 'GET', page: undefined },
+    { path: '/api/v1/shops/99/products/variations', method: 'GET', page: '1' },
+    { path: '/api/v1/shops/99/products/variations', method: 'GET', page: '1' },
     { path: '/v2.0/oa/getoa', method: 'GET', page: undefined },
     { path: '/open_api/v1.3/adgroup/get/', method: 'GET', page: '1' },
     { path: '/open_api/v1.3/ad/get/', method: 'GET', page: '1' },

@@ -32,7 +32,7 @@ const prefixes: Record<IntegrationScope['providerSurface'], string> = {
  'meta-page-conversations': 'meta', 'meta-page-message-history': 'meta',
  'meta-lead-ads': 'meta', 'meta-lead-forms': 'meta',
  'tiktok-campaigns': 'tiktok', 'tiktok-ad-groups': 'tiktok', 'tiktok-ads': 'tiktok',
- 'google-ads-ad-groups': 'google', 'pancake-pos-orders': 'pancake-pos',
+ 'google-ads-ad-groups': 'google', 'pancake-pos-orders': 'pancake-pos', 'pancake-pos-product-variations': 'pancake-pos',
 };
 
 /** Server-owned fixture config; never accepts provider endpoints or credentials from a client. */
@@ -81,7 +81,7 @@ export class ConfiguredHybridFixtureReader implements HybridFixtureReader {
    const config = this.credential(scope);
    if (surface === 'meta-ads') return Object.keys(target).join() === 'campaignId' && Boolean(config.currency && config.timezone);
    if (surface === 'zalo-oa') return target.oaId === `fixture-${scope.accountId}`;
-   if (surface === 'pancake-pos-orders') return target.shopId === `fixture-${scope.accountId}`;
+   if (surface === 'pancake-pos-orders' || surface === 'pancake-pos-product-variations') return target.shopId === `fixture-${scope.accountId}`;
    return (!['google-ads', 'google-ads-ad-groups'].includes(surface) || Boolean(config.developerToken)) &&
      (surface !== 'tiktok-marketing' || Boolean(config.reportDate));
   } catch {
