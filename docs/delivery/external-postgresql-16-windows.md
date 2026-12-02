@@ -82,6 +82,10 @@ For local fixture composition, configure `DEPLOYMENT_MODE=test`, `PILOT_STORE_MO
 
 `EXTERNAL_OAUTH_FIXTURE_JSON` supplies loopback authorization, callback and token URLs and the configured SourceIntegration connection identity. `pancakeReadBaseUrl` is an IPv4 loopback origin with a trailing slash. A managed read binds the configured Pancake account and page to the existing source connection, required `messages.read` scope and a server-allowlisted fixture conversation. Do not configure a static fixture credential for that connection. The managed path supports local fixture credentials and applies no production credential custody policy.
 
+The managed Messenger history fixture uses `metaPageReadBaseUrl`, also an IPv4 loopback origin with a trailing slash. Its connection must be a `meta-page` SourceIntegration connection and the request must bind the same Page, a scoped conversation target and permission `pages_messaging`. The signed enrollment body carries neither the token nor the provider origin. A configured managed connection rejects static fixture credentials for that same binding.
+
+The archive rehearsal seeds a configured encrypted grant at version 2 and a revoked tombstone. The isolated verifier uses the ephemeral fixture key to authenticate restored ciphertext, denies wrong or missing keys and foreign workspaces, rejects authenticated version tampering, and checks the audit trail and archive/decompressed SQL for plaintext. It revokes the older restored grant before the isolated restore is released, simulating a revocation that occurred after the snapshot. Keep provider custody disabled on recovered databases until all grants are quarantined and any usable grant has passed fresh authorization. The rehearsal validates this workflow in its isolated database. The normal application does not automatically recognize a restored snapshot.
+
 ## Cleanup
 
 After the suites stop, shut down the exact cluster you created.
