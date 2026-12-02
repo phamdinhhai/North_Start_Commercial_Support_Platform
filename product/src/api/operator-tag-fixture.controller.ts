@@ -9,7 +9,7 @@ const id = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/u;
 const invalid = () => new SourceIntegrationError('INPUT_INVALID', 400);
 const denied = () => new SourceIntegrationError('CONNECTION_REVOKED', 403);
 const statuses: Record<string, number> = {
-  ACTION_NOT_FOUND: 404, UNKNOWN_CAPABILITY: 404, ACTOR_NOT_AUTHORIZED: 403,
+  NOT_FOUND: 404, UNKNOWN_CAPABILITY: 404, ACTOR_NOT_AUTHORIZED: 403,
   SELF_APPROVAL_DENIED: 403, INVALID_INPUT: 400, INVALID_ARGUMENTS: 400,
   POLICY_UNAVAILABLE: 503,
 };

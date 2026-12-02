@@ -38,8 +38,9 @@ function configuration(env: NodeJS.ProcessEnv): Binding | undefined {
         database.search || database.hash || (env.PANCAKE_TAG_FIXTURE_JSON?.length ?? 0) > 2048) throw Error();
     const value = JSON.parse(env.PANCAKE_TAG_FIXTURE_JSON ?? '') as Binding;
     if (!value || Object.keys(value).sort().join() !== 'connectionId,conversationId,pageId,tagRef,workspaceId' ||
-        !/^(?:qa|fixture|synthetic)-[A-Za-z0-9_-]{1,96}$/u.test(value.workspaceId) ||
-        !uuid.test(value.connectionId) || ![value.pageId, value.conversationId, value.tagRef].every(id => typeof id === 'string' && fixtureId.test(id))) throw Error();
+        typeof value.workspaceId !== 'string' || !/^(?:qa|fixture|synthetic)-[A-Za-z0-9_-]{1,96}$/u.test(value.workspaceId) ||
+        typeof value.connectionId !== 'string' || !uuid.test(value.connectionId) ||
+        ![value.pageId, value.conversationId, value.tagRef].every(id => typeof id === 'string' && fixtureId.test(id))) throw Error();
     return value;
   } catch {
     throw new SourceIntegrationError('TAG_FIXTURE_CONFIGURATION_INVALID', 503);
