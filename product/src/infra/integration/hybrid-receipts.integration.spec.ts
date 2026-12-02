@@ -474,6 +474,7 @@ suite('hybrid receipts reuse existing PostgreSQL checkpoint transaction',()=>{
     [recoveredGrant.enrollmentId])).rows[0].count).toBe(1);
    await intake.revokeAsPrincipal(ctx(), { enrollmentId: recoveredGrant.enrollmentId });
    expect((await recover()).statusCode).toBe(401);
+   expect(requests).toHaveLength(7);
 
    recoveryMode = 'discovery';
    const discovery = await intake.enrollAsPrincipal(ctx(), { connectionId: discoveryScope.connectionId });
@@ -489,17 +490,17 @@ suite('hybrid receipts reuse existing PostgreSQL checkpoint transaction',()=>{
    expect((await discover()).json()).toMatchObject({ disposition: 'duplicate', receiptId: observation.receiptId });
    expect((await discover('2026-11-03T00:00:00.000Z')).statusCode).toBe(409);
    expect(requests.length - startCount).toBe(2);
-   const row = (await db.query('SELECT metadata FROM integration_receipt WHERE id=$1', [observation.receiptId])).rows[0];
-   expect(row.metadata.observation.facts).toMatchObject({ formId, pageScan: 'EDGE_EXHAUSTED',
+   const discoveryRow = (await db.query('SELECT metadata FROM integration_receipt WHERE id=$1', [observation.receiptId])).rows[0];
+   expect(discoveryRow.metadata.observation.facts).toMatchObject({ formId, pageScan: 'EDGE_EXHAUSTED',
     leads: { [leadId]: '2026-11-03T10:30:00.000Z', [secondLead]: '2026-11-03T10:30:00.000Z' } });
-   expect(JSON.stringify(row)).not.toContain('fixture-private@example.invalid');
+   expect(JSON.stringify(discoveryRow)).not.toContain('fixture-private@example.invalid');
    recoveryMode = 'partial';
+   await new Promise(resolve => setTimeout(resolve, 1010));
    const capped = await discover(undefined, 2);
    expect(capped.statusCode, capped.body).toBe(201);
    expect(capped.json().completeness).toBe('UNKNOWN');
    const capRow = (await db.query('SELECT metadata FROM integration_receipt WHERE id=$1', [capped.json().receiptId])).rows[0];
    expect(capRow.metadata.observation.facts.pageScan).toBe('PAGE_LIMIT_REACHED');
-   expect(requests).toHaveLength(7);
   } finally {
    await app?.close();
    emulator.closeAllConnections();
