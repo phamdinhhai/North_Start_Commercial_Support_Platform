@@ -87,6 +87,7 @@ export async function runPancakeSyntheticSync(
   principal: ProviderServicePrincipal, owner: string,
   options: Omit<DurableSyncOptions, 'authorizeFetch'>, ports: PancakeSyncPorts,
   request: (cursor: string | null, signal: AbortSignal) => Promise<TransportResponse>,
+  existingStreamId?: string,
 ) {
   if (principal?.kind !== 'provider_service' || principal.provider !== 'pancake' || principal.capability !== 'read') {
     throw new SourceIntegrationError('SYNC_CONNECTION_BINDING_INVALID', 403);
@@ -108,7 +109,13 @@ export async function runPancakeSyntheticSync(
   };
   await authorizeFetch();
   const checkpoints = ports.checkpointStore(authorize);
-  const stream = await checkpoints.createStream(workspaceId, connectionId);
+  const stream = existingStreamId
+    ? await checkpoints.getStream(workspaceId, existingStreamId)
+    : await checkpoints.createStream(workspaceId, connectionId);
+  if (!stream || stream.workspaceId !== workspaceId || stream.connectionId !== connectionId ||
+      stream.provider !== provider || stream.accountId !== accountId) {
+    throw new SourceIntegrationError('SYNC_CONNECTION_BINDING_INVALID', 403);
+  }
   if (stream.completed) return { status: 'complete' as const, cursor: null, pages: 0, items: 0 };
 
   return runDurableOfflineSync(connection, workspaceId, stream.id, owner, {

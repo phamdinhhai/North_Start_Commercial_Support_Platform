@@ -23,7 +23,7 @@ export interface SyncPageResult {readonly accepted:number;readonly duplicates:nu
 export interface SyncCheckpointStore {
  createStream(workspaceId:string,connectionId:string):Promise<SyncStream>;
  getStream(workspaceId:string,id:string):Promise<SyncStream|null>;
- claimLease(workspaceId:string,id:string,owner:string,ttlMs:number):Promise<SyncLease|null>;
+ claimLease(workspaceId:string,id:string,owner:string,ttlMs:number,minIntervalMs?:number):Promise<SyncLease|null>;
  releaseLease(workspaceId:string,id:string,token:string):Promise<void>;
  commitPage(workspaceId:string,id:string,token:string,page:SyncPage):Promise<SyncPageResult>;
  recordFailure(workspaceId:string,id:string,token:string,failure:SyncFailure,nextRetryAt:string|null):Promise<void>;

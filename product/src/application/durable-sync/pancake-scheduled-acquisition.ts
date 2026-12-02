@@ -1,0 +1,64 @@
+import { randomUUID } from 'node:crypto';
+import { setTimeout as delay } from 'node:timers/promises';
+import { runPancakeSyntheticSync, type PancakeSyncPorts } from './pancake-fixture-sync';
+import type { ProviderServicePrincipal } from '../../ports/provider-credentials';
+import { SourceIntegrationError } from '../../ports/source-observation';
+import type { TransportResponse } from '../../ports/provider-transport';
+
+interface ScheduledPancakeTarget {
+  readonly streamId: string;
+  readonly principal: ProviderServicePrincipal;
+  readonly request: (cursor: string | null, signal: AbortSignal) => Promise<TransportResponse>;
+  readonly cadenceMs: number;
+}
+
+type ScheduledOutcome = { readonly streamId: string; readonly status: string };
+
+/** Fixture scheduler. The existing stream is the job and the checkpoint lease is the dispatch fence. */
+export function createPancakeScheduledAcquisition(targets: readonly ScheduledPancakeTarget[], ports: PancakeSyncPorts,
+  env: NodeJS.ProcessEnv = process.env) {
+  if (env.DEPLOYMENT_MODE !== 'test' || env.NODE_ENV === 'production' || env.PANCAKE_SCHEDULE_FIXTURE_ENABLED !== 'true') {
+    throw new SourceIntegrationError('PANCAKE_SCHEDULE_FIXTURE_DISABLED', 404);
+  }
+  const ids = new Set<string>();
+  if (targets.length < 1 || targets.length > 8) throw new SourceIntegrationError('INPUT_INVALID', 400);
+  const owner = 'scheduled-pancake:' + randomUUID();
+  const jobs = targets.map(target => {
+    const { streamId, cadenceMs, principal, request } = target;
+    if (!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(streamId) || ids.has(streamId) ||
+        !Number.isSafeInteger(cadenceMs) || cadenceMs < 100 || cadenceMs > 86_400_000) {
+      throw new SourceIntegrationError('INPUT_INVALID', 400);
+    }
+    ids.add(streamId);
+    return { streamId, cadenceMs, principal, request };
+  });
+
+  async function run(signal: AbortSignal, pollMs: number, observe: (result: ScheduledOutcome) => void): Promise<void> {
+    if (!Number.isSafeInteger(pollMs) || pollMs < 50 || pollMs > 60_000) throw new SourceIntegrationError('INPUT_INVALID', 400);
+    while (!signal.aborted) {
+      for (const job of jobs) {
+        if (signal.aborted) return;
+        const { streamId, cadenceMs, principal, request } = job;
+        let status: string;
+        try {
+          const outcome = await runPancakeSyntheticSync(principal, owner, {
+            maxPages: 1, maxItems: 100, requestTimeoutMs: 2_000, leaseMs: 10_000, maxElapsedMs: 3_000,
+            minIntervalMs: cadenceMs,
+          }, ports, request, streamId);
+          status = outcome.status;
+        } catch (error) {
+          status = error instanceof SourceIntegrationError && [401, 403].includes(error.status)
+            ? 'auth-revoked' : 'unavailable';
+        }
+        // Metadata only. The cursor, provider response and exceptions stay within the worker.
+        observe({ streamId, status });
+      }
+      try {
+        await delay(pollMs, undefined, { signal });
+      } catch (error) {
+        if (!signal.aborted) throw error;
+      }
+    }
+  }
+  return { run };
+}

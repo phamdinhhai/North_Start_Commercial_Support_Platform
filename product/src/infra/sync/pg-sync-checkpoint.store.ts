@@ -24,13 +24,15 @@ export class PgSyncCheckpointStore implements SyncCheckpointStore {
   });
  }
  async getStream(w:string,id:string){const r=await this.db.query<Row>('SELECT * FROM sync_stream WHERE workspace_id=$1 AND id=$2::uuid',[w,id]);return r.rows[0]?map(r.rows[0]):null;}
- async claimLease(w:string,id:string,owner:string,ttlMs:number){
-  if(!/^[\x21-\x7e]{1,128}$/.test(owner)||!Number.isSafeInteger(ttlMs)||ttlMs<100||ttlMs>60000)throw new SourceIntegrationError('INPUT_INVALID',400);
+ async claimLease(w:string,id:string,owner:string,ttlMs:number,minIntervalMs=0){
+  if(!/^[\x21-\x7e]{1,128}$/.test(owner)||!Number.isSafeInteger(ttlMs)||ttlMs<100||ttlMs>60000||
+   !Number.isSafeInteger(minIntervalMs)||minIntervalMs<0||minIntervalMs>86_400_000)throw new SourceIntegrationError('INPUT_INVALID',400);
   const token=randomUUID();const r=await this.db.query<Row>(`UPDATE sync_stream SET lease_owner=$3,lease_token=$4::uuid,
    lease_until=clock_timestamp()+($5::int*interval '1 millisecond'),last_attempted_at=clock_timestamp(),updated_at=clock_timestamp()
    WHERE workspace_id=$1 AND id=$2::uuid AND status IN ('active','degraded') AND completed=false
    AND (next_retry_at IS NULL OR next_retry_at<=clock_timestamp()) AND (lease_until IS NULL OR lease_until<clock_timestamp())
-   AND EXISTS(SELECT 1 FROM source_connection c WHERE c.workspace_id=sync_stream.workspace_id AND c.id=sync_stream.connection_id AND c.status='active') RETURNING *`,[w,id,owner,token,ttlMs]);
+   AND ($6::int=0 OR last_attempted_at IS NULL OR last_attempted_at+($6::int*interval '1 millisecond')<=clock_timestamp())
+   AND EXISTS(SELECT 1 FROM source_connection c WHERE c.workspace_id=sync_stream.workspace_id AND c.id=sync_stream.connection_id AND c.status='active') RETURNING *`,[w,id,owner,token,ttlMs,minIntervalMs]);
   return r.rows[0]?{stream:map(r.rows[0]),token,owner} as SyncLease:null;
  }
  async releaseLease(w:string,id:string,token:string){await this.db.query(`UPDATE sync_stream SET lease_owner=NULL,lease_token=NULL,lease_until=NULL,updated_at=now() WHERE workspace_id=$1 AND id=$2::uuid AND lease_token=$3::uuid`,[w,id,token]);}

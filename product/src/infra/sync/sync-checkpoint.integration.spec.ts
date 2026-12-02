@@ -10,6 +10,7 @@ import {Migrator,loadMigrations} from '../postgres/migrator';
 import {PgSourceIntegrationStore} from '../source-integration/pg-source-integration.store';
 import {PgSyncCheckpointStore} from './pg-sync-checkpoint.store';
 import {createPancakeHttpSyncRequest} from './pancake-http-sync';
+import {createPancakeScheduledAcquisition} from '../../application/durable-sync/pancake-scheduled-acquisition';
 import {admitSyncObservation} from '../../application/durable-sync/admission';
 import {runDurableOfflineSync} from '../../application/durable-sync/offline-sync';
 import {runPancakeFixtureSync,runPancakeSyntheticSync} from '../../application/durable-sync/pancake-fixture-sync';
@@ -28,6 +29,88 @@ suite('R4.12 durable sync checkpoint and replay',()=>{
   getConnection: (workspaceId: string, connectionId: string) =>
    new PgSourceIntegrationStore(database).getConnection(workspaceId, connectionId),
  });
+
+ it('schedules durable HTTP continuation, resumes after restart and fences concurrent workers', async () => {
+  const pageId = 'fixture-scheduled-page';
+  const conversationId = 'fixture-scheduled-conversation';
+  const token = 'pancake-fixture-' + randomBytes(32).toString('hex');
+  const {id: connectionId} = await new PgSourceIntegrationStore(db).createConnection(ctx,
+   {provider:'pancake', route:'pancake-synthetic', pageId});
+  const stream = await sync.createStream(workspace, connectionId);
+  const credentials = new TestOnlyProviderCredentialStore('test', true);
+  const {credentialId} = await credentials.configure(ctx, {workspaceId:workspace, connectionId, provider:'pancake',
+   accountId:pageId, scopes:['messages.read']}, token);
+  const principal = await credentials.issuePrincipal(ctx, credentialId);
+  const requests: Array<string | null> = [];
+  const server = createServer((request, response) => {
+   const url = new URL(request.url ?? '/', 'http://127.0.0.1');
+   if (request.method !== 'GET' || url.pathname !== `/api/public_api/v1/pages/${pageId}/conversations/${conversationId}/messages` ||
+       url.searchParams.get('page_access_token') !== token) { response.writeHead(403).end(); return; }
+   const cursor = url.searchParams.get('next_cursor');
+   requests.push(cursor);
+   if (requests.length === 2) { response.writeHead(429, {'retry-after':'1'}).end(); return; }
+   response.writeHead(200, {'content-type':'application/json'}).end(JSON.stringify({
+    success:true, page_id:pageId, conversation_id:conversationId, next_cursor:cursor === null ? 'next' : null,
+    messages:[{id:cursor === null ? 'fixture-scheduled-one' : 'fixture-scheduled-two', page_id:pageId,
+     conversation_id:conversationId, message:'Fabricated inquiry', type:'INBOX', observed_at:'2026-12-02T00:00:00Z',
+     inserted_at:'2026-12-02T00:00:00Z'}],
+   }));
+  });
+  await new Promise<void>(resolve => { server.listen(0, '127.0.0.1', resolve); });
+  const restarted = new PostgresService({connectionString:process.env.TEST_DATABASE_URL, max:4});
+  const first = new AbortController();
+  const replicas = new AbortController();
+  const runs: Promise<void>[] = [];
+  try {
+   const address = server.address();
+   if (!address || typeof address === 'string') throw new Error('fixture unavailable');
+   const env = { DEPLOYMENT_MODE:'test', PANCAKE_HTTP_SYNC_FIXTURE_ENABLED:'true', PANCAKE_SCHEDULE_FIXTURE_ENABLED:'true' };
+   const request = createPancakeHttpSyncRequest(principal, {
+    baseUrl:`http://127.0.0.1:${address.port}`, workspaceId:workspace, connectionId, pageId, conversationId,
+   }, credentials, decodePancakeSynthetic, env);
+   const target = { streamId:stream.id, principal, request, cadenceMs:700 };
+   const scheduler = (database: PostgresService) =>
+    createPancakeScheduledAcquisition([target], {...pgPorts(database), credentials}, env);
+   expect(() => createPancakeScheduledAcquisition([target], {...pgPorts(db), credentials},
+    {...env, DEPLOYMENT_MODE:'production'})).toThrow('PANCAKE_SCHEDULE_FIXTURE_DISABLED');
+   runs.push(scheduler(db).run(first.signal, 50, outcome => {
+    if (outcome.status === 'bounded') first.abort();
+   }));
+   await vi.waitFor(() => expect(first.signal.aborted).toBe(true), {timeout:3_000});
+   await runs[0];
+   expect(requests).toEqual([null]);
+   expect(await sync.getStream(workspace,stream.id)).toMatchObject({cursorVersion:1,completed:false});
+
+   const statuses: string[] = [];
+   for (const database of [restarted, db]) {
+    runs.push(scheduler(database).run(replicas.signal, 50, outcome => { statuses.push(outcome.status); }));
+   }
+   await vi.waitFor(() => expect(statuses).toContain('lease-unavailable'));
+   await vi.waitFor(() => expect(statuses).toContain('rate-limited'), {timeout:3_000});
+   const backoff = await sync.getStream(workspace,stream.id);
+   expect(backoff).toMatchObject({cursorVersion:1,retryCount:1,failureCode:'RATE_LIMITED'});
+   expect(backoff?.nextRetryAt).toBeTruthy();
+   await vi.waitFor(() => expect(statuses).toContain('complete'), {timeout:3_000});
+   const finished = new AbortController();
+   await scheduler(restarted).run(finished.signal, 50, outcome => {
+    finished.abort();
+    expect(outcome.status).toBe('complete');
+   });
+   replicas.abort();
+   await Promise.all(runs);
+   expect(requests).toEqual([null,'next','next']);
+   expect(await sync.getStream(workspace,stream.id)).toMatchObject({cursorVersion:2,completed:true,retryCount:0});
+   const receipts = await db.query('SELECT 1 FROM source_receipt WHERE workspace_id=$1 AND connection_id=$2', [workspace,connectionId]);
+   expect(receipts.rowCount).toBe(2);
+  } finally {
+   first.abort();
+   replicas.abort();
+   await Promise.allSettled(runs);
+   server.closeAllConnections();
+   await new Promise<void>(resolve => { server.close(() => resolve()); });
+   await restarted.onModuleDestroy();
+  }
+ }, 12_000);
 
  it('resumes authorized Pancake HTTP pages across worker restart, rate limit and empty continuation', async () => {
   const pageId = 'fixture-sync-page';

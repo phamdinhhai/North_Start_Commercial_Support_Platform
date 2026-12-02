@@ -1,7 +1,7 @@
 import type {OfflineConnection,TransportResponse} from '../../ports/provider-transport';
 import type {SyncCheckpointStore,SyncPage,SyncFailure} from '../../ports/durable-sync';
 import {SourceIntegrationError} from '../../ports/source-observation';
-export interface DurableSyncOptions {readonly maxPages:number;readonly maxItems:number;readonly requestTimeoutMs:number;readonly leaseMs:number;readonly maxElapsedMs?:number;readonly maxFailures?:number;readonly authorizeFetch:()=>Promise<void>;}
+export interface DurableSyncOptions {readonly maxPages:number;readonly maxItems:number;readonly requestTimeoutMs:number;readonly leaseMs:number;readonly maxElapsedMs?:number;readonly maxFailures?:number;readonly authorizeFetch:()=>Promise<void>;readonly minIntervalMs?:number;}
 const invalid=()=>{throw new SourceIntegrationError('INPUT_INVALID',400);};
 const nextRetry=(retryAfter:string|undefined,count:number)=>{
  let ms=retryAfter!==undefined&&/^\d+$/.test(retryAfter)?Number(retryAfter)*1000:NaN;
@@ -14,7 +14,9 @@ export async function runDurableOfflineSync(connection:OfflineConnection,workspa
  const maxElapsed=options.maxElapsedMs??Math.min(options.leaseMs,60000),maxFailures=options.maxFailures??5;
  if(connection.mode!=='offline-synthetic'||typeof options.authorizeFetch!=='function'||!Number.isSafeInteger(options.maxPages)||options.maxPages<1||options.maxPages>100||!Number.isSafeInteger(options.maxItems)||options.maxItems<1||options.maxItems>1000||
   !Number.isSafeInteger(options.requestTimeoutMs)||options.requestTimeoutMs<1||options.requestTimeoutMs>60000||!Number.isSafeInteger(options.leaseMs)||options.leaseMs<100||options.leaseMs>60000||!Number.isSafeInteger(maxElapsed)||maxElapsed<1||maxElapsed>60000||!Number.isSafeInteger(maxFailures)||maxFailures<1||maxFailures>10)invalid();
- const lease=await store.claimLease(workspaceId,streamId,owner,options.leaseMs);
+ const lease=options.minIntervalMs===undefined
+  ? await store.claimLease(workspaceId,streamId,owner,options.leaseMs)
+  : await store.claimLease(workspaceId,streamId,owner,options.leaseMs,options.minIntervalMs);
  if(!lease)return {status:'lease-unavailable' as const,cursor:(await store.getStream(workspaceId,streamId))?.cursor??null,pages:0,items:0};
  let cursor=lease.stream.cursor,version=lease.stream.cursorVersion,pages=0,items=0,token=lease.token;
  let retryCount=lease.stream.retryCount;
