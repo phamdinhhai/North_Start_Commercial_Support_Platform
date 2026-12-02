@@ -4,7 +4,7 @@ import { TikTokMarketingConnector, TikTokReadError } from '../tiktok-marketing/t
 import { PancakePosOrders, PancakePosReadError } from '../pancake-pos/pancake-pos-orders';
 import { GoogleAdsReadConnector } from './google-ads-reader';
 import { ZaloOaReadConnector } from './zalo-oa-reader';
-import { SdkReadError } from './sdk-connectors';
+import { MetaLeadFormReadConnector, SdkReadError } from './sdk-connectors';
 
 interface FixtureConnection {
   readonly baseUrl: string;
@@ -76,6 +76,14 @@ async function readProvider(
   }
   const native = { accountId: scope.accountId, [targetKey]: fixtureId };
   const { baseUrl, accessToken } = connection;
+
+  if (scope.providerSurface === 'meta-lead-forms') {
+    if (scope.pageId !== scope.accountId) throw new IntegrationError('TARGET_SCOPE_MISMATCH', 403);
+    const connector = new MetaLeadFormReadConnector(baseUrl, accessToken, scope.pageId);
+    const formId = await findScopedRow((after: string | undefined) => connector.readPage(after),
+      id => id === providerResourceId, beforeDispatch);
+    return { native, facts: { providerResourceId: formId } };
+  }
 
   if (scope.providerSurface === 'zalo-oa') {
     if (providerResourceId !== scope.accountId) throw new IntegrationError('TARGET_SCOPE_MISMATCH', 403);

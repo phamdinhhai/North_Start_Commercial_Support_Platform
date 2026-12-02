@@ -41,6 +41,42 @@ function safeError(error:unknown):never {
  throw new SdkReadError(status===401?'AUTH_EXPIRED':status===403?'FORBIDDEN':status===429?'RATE_LIMITED':'PROVIDER_UNAVAILABLE',Number.isInteger(status)&&status>=100&&status<=599?status:null);
 }
 
+const graphObjectId = (id: unknown): id is string => typeof id === 'string' && /^[1-9]\d{0,19}$/u.test(id);
+
+/** Page.getLeadGenForms uses this read edge. Keep pagination on the configured relay. */
+export class MetaLeadFormReadConnector {
+  private readonly api: FacebookAdsApi;
+  private readonly baseUrl: string;
+  constructor(baseUrl: string, accessToken: string, private readonly pageId: string) {
+    if (!graphObjectId(pageId) || !fixtureToken(accessToken, 'meta')) throw new Error('META_SCOPE_INVALID');
+    this.baseUrl = validBase(baseUrl);
+    this.api = new FacebookAdsApi(accessToken, 'en_US', false);
+  }
+
+  async readPage(after?: string): Promise<{ records: readonly string[]; next: string | null }> {
+    if (after !== undefined && !validCursor(after)) throw new Error('META_CURSOR_INVALID');
+    const params = { fields: 'id,page_id', limit: 25, ...(after === undefined ? {} : { after }) };
+    let value: { data?: { id?: unknown; page_id?: unknown }[]; paging?: { next?: unknown; cursors?: { after?: unknown } } };
+    try {
+      value = await withBoundedFixtureRelay(this.baseUrl, base =>
+        this.api.call('GET', [this.pageId, 'leadgen_forms'], params, {}, false, base)) as typeof value;
+    } catch (error) {
+      return safeError(error);
+    }
+    if (!Array.isArray(value?.data) || value.data.length > params.limit) throw new Error('META_SCHEMA_INVALID');
+    const records = value.data.map(record => {
+      if (!graphObjectId(record?.id)) throw new Error('META_SCHEMA_INVALID');
+      if (record.page_id !== this.pageId) throw new Error('META_SCOPE_MISMATCH');
+      return record.id;
+    });
+    if (new Set(records).size !== records.length) throw new Error('META_SCHEMA_INVALID');
+    if (value.paging?.next === undefined) return { records, next: null };
+    const next = value.paging.cursors?.after;
+    if (typeof value.paging.next !== 'string' || !value.paging.next || !validCursor(next)) throw new Error('META_SCHEMA_INVALID');
+    return { records, next };
+  }
+}
+
 /** Official HubSpot SDK, constrained to a local emulator in this acceptance slice. */
 export class HubSpotReadConnector {
   private readonly basePath:string;

@@ -40,6 +40,7 @@ const displayNames: Record<string, string> = {
   'pancake-pos': 'Pancake POS', 'zalo-oa': 'Zalo OA',
   'tiktok-campaigns': 'TikTok Campaigns', 'google-ads-ad-groups': 'Google Ads Ad Groups',
   'tiktok-ad-groups': 'TikTok Ad Groups', 'tiktok-ads': 'TikTok Ads',
+  'meta-lead-forms': 'Meta Lead Forms',
   'pancake-pos-orders': 'Pancake POS Orders',
   'pancake-conversations': 'Pancake Conversations',
 };

@@ -9,7 +9,7 @@ export type ObservationTrust = 'UNVERIFIED' | 'AUTHENTICATED_TRANSPORT' | 'PROVI
 export interface HybridNativeIdentity {
   readonly system: HybridProvider;
   readonly accountId: string;
-  readonly objectType: 'conversation' | 'message' | 'campaign' | 'adset' | 'ad' | 'contact' | 'company' | 'deal' | 'order' | 'oa' | 'lead' | 'adGroup' | 'shop';
+  readonly objectType: 'conversation' | 'message' | 'campaign' | 'adset' | 'ad' | 'contact' | 'company' | 'deal' | 'order' | 'oa' | 'lead' | 'adGroup' | 'shop' | 'form';
   readonly objectId: string;
   readonly parentId: string | null;
 }
@@ -81,7 +81,7 @@ export function reconcileHybridSources(
 }
 const authorities: readonly ObservationAuthority[] = ['browser_dom', 'browser_network', 'official_api', 'official_webhook', 'user_export'];
 const providers: readonly HybridProvider[] = ['pancake', 'meta_ads', 'hubspot', 'tiktok_marketing', 'google_ads', 'pancake_pos', 'zalo_oa', 'meta_lead_ads'];
-const objectTypes: readonly HybridNativeIdentity['objectType'][] = ['conversation', 'message', 'campaign', 'adset', 'ad', 'contact', 'company', 'deal', 'order', 'oa', 'lead', 'adGroup', 'shop'];
+const objectTypes: readonly HybridNativeIdentity['objectType'][] = ['conversation', 'message', 'campaign', 'adset', 'ad', 'contact', 'company', 'deal', 'order', 'oa', 'lead', 'adGroup', 'shop', 'form'];
 const text = (v: unknown, max = 256): v is string => typeof v === 'string' && v.length > 0 && v.length <= max && !/[\x00-\x1f\x7f]/u.test(v);
 const iso = (v: unknown): v is string => typeof v === 'string' && Number.isFinite(Date.parse(v));
 const digest = (v: unknown): v is string => typeof v === 'string' && /^[a-f0-9]{64}$/u.test(v);

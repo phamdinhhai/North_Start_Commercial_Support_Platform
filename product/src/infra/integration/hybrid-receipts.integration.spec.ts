@@ -141,10 +141,14 @@ suite('hybrid receipts reuse existing PostgreSQL checkpoint transaction',()=>{
    { providerSurface: 'tiktok-ads', accountId: '456', target: { campaignId: 'fixture-123', adGroupId: 'fixture-222', adId: 'fixture-333' },
     accessToken: 'tiktok-fixture-http', system: 'tiktok_marketing', facts: { providerResourceId: '333', providerCampaignId: '123', providerAdGroupId: '222' },
     identity: { objectType: 'ad', objectId: 'fixture-333', parentId: 'fixture-222' } },
+   { providerSurface: 'meta-lead-forms', accountId: '789', target: { formId: 'fixture-900' },
+    accessToken: 'meta-fixture-forms', system: 'meta_lead_ads', facts: { providerResourceId: '900' },
+    identity: { objectType: 'form', objectId: 'fixture-900', parentId: '789' } },
   ].map(item => ({ ...item, workspaceId: workspace, connectionId: 'fixture-http-' + item.providerSurface, pageId: item.accountId }));
   const forwarded: Array<{ path: string; method: string; page?: string }> = [];
   let limited = true;
   let wrongAdParent = true;
+  let wrongFormPage = true;
   const emulator = createServer(async (request, response) => {
    const url = new URL(request.url ?? '/', 'http://localhost');
    const call = { path: url.pathname, method: request.method ?? '', page: undefined as string | undefined };
@@ -153,6 +157,20 @@ suite('hybrid receipts reuse existing PostgreSQL checkpoint transaction',()=>{
     response.writeHead(status, { 'content-type': 'application/json' });
     response.end(JSON.stringify(body));
    };
+   if (url.pathname === '/v27.0/789/leadgen_forms') {
+    call.page = url.searchParams.get('after') ?? undefined;
+    if (url.searchParams.get('fields') !== 'id,page_id' || url.searchParams.get('access_token') !== 'meta-fixture-forms') {
+     return send({}, 400);
+    }
+    if (!call.page) return send({ data: [{ id: '901', page_id: '789' }], paging: {
+     next: 'https://example.invalid/provider-pagination', cursors: { after: 'fixture-form-next' },
+    } });
+    if (call.page !== 'fixture-form-next') return send({}, 400);
+    const pageId = wrongFormPage ? '790' : '789';
+    wrongFormPage = false;
+    return send({ data: [{ id: '900', page_id: pageId, name: 'fixture-excluded-name', questions: ['fixture-excluded-question'] }],
+     paging: { cursors: { after: 'fixture-terminal-cursor' } } });
+   }
    if (url.pathname === '/open_api/v1.3/report/integrated/get/') {
     call.page = url.searchParams.get('page') ?? '1';
     if (limited) { limited = false; return send({ code: 40016 }, 429); }
@@ -230,7 +248,7 @@ suite('hybrid receipts reuse existing PostgreSQL checkpoint transaction',()=>{
      expect((await db.query('SELECT id FROM integration_receipt WHERE enrollment_id=$1', [grant.enrollmentId])).rowCount).toBe(0);
      await new Promise(resolve => setTimeout(resolve, 1050));
     }
-    if (item.providerSurface === 'tiktok-ads') {
+    if (item.providerSurface === 'tiktok-ads' || item.providerSurface === 'meta-lead-forms') {
      const blocked = await invoke();
      expect(blocked.statusCode, blocked.body).toBe(502);
      expect((await db.query('SELECT id FROM integration_receipt WHERE enrollment_id=$1', [grant.enrollmentId])).rowCount).toBe(0);
@@ -251,6 +269,9 @@ suite('hybrid receipts reuse existing PostgreSQL checkpoint transaction',()=>{
      observations: [{ fixture: true, native: { system: item.system, accountId: item.accountId, ...item.identity }, payload: { facts: item.facts } }],
     });
     expect(view.body).not.toContain(item.accessToken);
+    if (item.providerSurface === 'meta-lead-forms') {
+     expect(view.body).not.toContain('fixture-excluded-');
+    }
     await intake.revokeAsPrincipal(ctx(), { enrollmentId: grant.enrollmentId });
     expect((await invoke()).statusCode).toBe(401);
     expect(forwarded).toHaveLength(requestsAfterCommit);
@@ -266,6 +287,10 @@ suite('hybrid receipts reuse existing PostgreSQL checkpoint transaction',()=>{
     { path: '/open_api/v1.3/adgroup/get/', method: 'GET', page: '1' },
     { path: '/open_api/v1.3/ad/get/', method: 'GET', page: '1' },
     { path: '/open_api/v1.3/ad/get/', method: 'GET', page: '1' },
+    { path: '/v27.0/789/leadgen_forms', method: 'GET', page: undefined },
+    { path: '/v27.0/789/leadgen_forms', method: 'GET', page: 'fixture-form-next' },
+    { path: '/v27.0/789/leadgen_forms', method: 'GET', page: undefined },
+    { path: '/v27.0/789/leadgen_forms', method: 'GET', page: 'fixture-form-next' },
    ]);
 
    const google = connections[1];

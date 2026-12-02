@@ -13,6 +13,7 @@ export interface IntegrationScope {
 export const integrationProviderSurfaces = [
     'pancake-conversations', 'meta-ads', 'hubspot-crm', 'tiktok-marketing', 'google-ads', 'pancake-pos', 'zalo-oa', 'meta-lead-ads',
     'tiktok-campaigns', 'tiktok-ad-groups', 'tiktok-ads', 'google-ads-ad-groups', 'pancake-pos-orders',
+    'meta-lead-forms',
 ] as const;
 export type IntegrationProviderSurface = typeof integrationProviderSurfaces[number];
 
@@ -22,6 +23,7 @@ export const apiFixtureTarget = {
     'pancake-pos': 'orderId',
     'zalo-oa': 'oaId',
     'meta-lead-ads': 'leadId',
+    'meta-lead-forms': 'formId',
     'tiktok-campaigns': 'campaignId',
     'tiktok-ad-groups': 'adGroupId',
     'tiktok-ads': 'adId',
