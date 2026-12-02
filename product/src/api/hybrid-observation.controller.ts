@@ -33,7 +33,9 @@ function messengerParticipant(scope: IntegrationScope) {
   const matching = bindings.filter(row => isObject(row) && row.workspaceId === scope.workspaceId &&
     row.connectionId === scope.connectionId && row.pageId === scope.pageId && row.conversationId === scope.target?.conversationId);
   const participant = matching[0]?.participantId;
-  if (matching.length !== 1 || typeof participant !== 'string' || !/^fixture-[\w-]{1,100}$/u.test(participant)) {
+  if (matching.length !== 1 || typeof participant !== 'string' || !/^fixture-[\w-]{1,100}$/u.test(participant) ||
+      bindings.some(row => isObject(row) && row.workspaceId === scope.workspaceId && row.pageId === scope.pageId &&
+        row.participantId === participant && row.conversationId !== scope.target?.conversationId)) {
     throw new IntegrationError('TARGET_SCOPE_MISMATCH', 403);
   }
   return participant;
