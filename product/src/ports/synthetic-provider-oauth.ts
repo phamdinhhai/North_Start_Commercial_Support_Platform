@@ -1,5 +1,7 @@
 import type { ProviderConnectionIdentity } from './provider-credentials';
 
+export const SYNTHETIC_PROVIDER_OAUTH = Symbol('SYNTHETIC_PROVIDER_OAUTH');
+
 export interface SyntheticOAuthTokenExchange {
   exchange(code: string, verifier: string): Promise<{
     readonly accountId: string;

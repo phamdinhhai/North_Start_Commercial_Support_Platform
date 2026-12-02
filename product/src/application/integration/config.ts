@@ -83,9 +83,10 @@ function allowlist(env: NodeJS.ProcessEnv): IntegrationScope[] {
         const surface = e.providerSurface as IntegrationProviderSurface | undefined;
         if (surface !== undefined && !integrationProviderSurfaces.includes(surface)) return misconfigured();
         if (surface && isApiFixtureSurface(surface)) {
-            if (!isObject(e.target) || Object.keys(e.target).join() !== apiFixtureTarget[surface] ||
-                typeof e.target[apiFixtureTarget[surface]] !== 'string' ||
-                !/^fixture-[1-9]\d{0,19}$/u.test(e.target[apiFixtureTarget[surface]] as string)) return misconfigured();
+            const keys = surface === 'google-ads-ad-groups' ? 'adGroupId,campaignId' : apiFixtureTarget[surface];
+            if (!isObject(e.target) || Object.keys(e.target).sort().join() !== keys ||
+                Object.values(e.target).some(value => typeof value !== 'string' ||
+                    !/^fixture-[1-9]\d{0,19}$/u.test(value))) return misconfigured();
         } else if (e.target !== undefined && (!isObject(e.target) || Object.keys(e.target).some(k => !['pageId', 'conversationId', 'campaignId', 'adsetId', 'adId', 'contactId', 'companyId', 'dealId'].includes(k)) || Object.values(e.target).some(v => !isId(v)))) return misconfigured();
         return canonicalScope(e as unknown as IntegrationScope);
     });

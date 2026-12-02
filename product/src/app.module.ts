@@ -49,6 +49,11 @@ import { ConfiguredHybridFixtureReader } from './adapters/hybrid-sdk/fixture-rea
 import { MetaLeadAdsFixtureController } from './api/meta-lead-ads-fixture.controller';
 import { META_LEAD_ADS_FIXTURE_FACTORY, type MetaLeadAdsFixtureFactory } from './ports/meta-lead-ads-fixture';
 import { MetaLeadAdsConnector } from './adapters/meta-lead-ads/meta-lead-ads-connector';
+import { SyntheticProviderOAuthController } from './api/synthetic-provider-oauth.controller';
+import { SyntheticProviderOAuthService } from './application/provider-credentials/synthetic-provider-oauth.service';
+import { TestOnlyProviderCredentialStore } from './application/provider-credentials/test-only-credential-store';
+import { LoopbackSyntheticOAuthExchange } from './infra/auth/loopback-synthetic-oauth-exchange';
+import { SYNTHETIC_PROVIDER_OAUTH, SyntheticOAuthError, type SyntheticOAuthConfig } from './ports/synthetic-provider-oauth';
 import { ATTENTION_STORE } from './ports/conversation-attention';
 import { PgAttentionStore } from './infra/attention/pg-attention.store';
 import { attentionFeatureMode } from './infra/attention/attention-feature-mode';
@@ -58,7 +63,7 @@ import { contentDigester } from './ports/content-digester-runtime';
 /** Composition root for the manual pilot loop and health delivery. */
 @Module({
   imports: [HealthModule, PilotLoopModule, OidcAuthModule],
-  controllers: [OperatorClientController, IntegrationController, HybridObservationController, MetaLeadAdsFixtureController, ConnectorHealthController, MembershipController, BrowserSessionController, SourceIntegrationController, SourceContinuityController, OperatorSyncHealthController],
+  controllers: [OperatorClientController, IntegrationController, HybridObservationController, MetaLeadAdsFixtureController, SyntheticProviderOAuthController, ConnectorHealthController, MembershipController, BrowserSessionController, SourceIntegrationController, SourceContinuityController, OperatorSyncHealthController],
   providers: [
     {provide:OperatorSyncHealthQuery,inject:[PostgresService,SOURCE_SYNTHETIC_MODE,ATTENTION_STORE],useFactory:(db:PostgresService,enabled:boolean,attentionStore:PgAttentionStore)=>{
       const receiptObserver=createAttentionReceiptIntakeObserver({enabled:attentionFeatureMode(),attentionStore,digester:()=>contentDigester()});
@@ -74,6 +79,21 @@ import { contentDigester } from './ports/content-digester-runtime';
     { provide: IntegrationIntake, inject: [PostgresService], useFactory: (db: PostgresService) => new IntegrationIntake(new PgIntegrationStore(db)) },
     { provide: HYBRID_FIXTURE_READER, useFactory: () => new ConfiguredHybridFixtureReader() },
     { provide: META_LEAD_ADS_FIXTURE_FACTORY, useValue: (scope => new MetaLeadAdsConnector(scope)) satisfies MetaLeadAdsFixtureFactory },
+    { provide: SYNTHETIC_PROVIDER_OAUTH, useFactory: () => {
+      const { EXTERNAL_OAUTH_FIXTURE_ENABLED, EXTERNAL_OAUTH_FIXTURE_JSON, DEPLOYMENT_MODE, NODE_ENV, AUTH_MODE } = process.env;
+      if (EXTERNAL_OAUTH_FIXTURE_ENABLED !== 'true' || !['local', 'test'].includes(DEPLOYMENT_MODE ?? '') ||
+          NODE_ENV === 'production' || AUTH_MODE !== 'oidc') return null;
+      let config: SyntheticOAuthConfig;
+      try {
+        if (!EXTERNAL_OAUTH_FIXTURE_JSON || Buffer.byteLength(EXTERNAL_OAUTH_FIXTURE_JSON) > 32_768) throw Error();
+        config = JSON.parse(EXTERNAL_OAUTH_FIXTURE_JSON) as SyntheticOAuthConfig;
+        if (!config || typeof config !== 'object') throw Error();
+      } catch {
+        throw new SyntheticOAuthError('OAUTH_CONFIGURATION_INVALID', 503);
+      }
+      return new SyntheticProviderOAuthService(config, new TestOnlyProviderCredentialStore(DEPLOYMENT_MODE!, true),
+        new LoopbackSyntheticOAuthExchange(config));
+    } },
     // Observability (operational telemetry only; never commercial evidence).
     { provide: JsonLogger, useFactory: () => new JsonLogger() },
     HttpMetrics,

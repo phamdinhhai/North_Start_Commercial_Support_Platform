@@ -9,6 +9,7 @@ export interface IntegrationScope {
 }
 export const integrationProviderSurfaces = [
     'pancake-conversations', 'meta-ads', 'hubspot-crm', 'tiktok-marketing', 'google-ads', 'pancake-pos', 'zalo-oa', 'meta-lead-ads',
+    'tiktok-campaigns', 'google-ads-ad-groups', 'pancake-pos-orders',
 ] as const;
 export type IntegrationProviderSurface = typeof integrationProviderSurfaces[number];
 
@@ -18,6 +19,9 @@ export const apiFixtureTarget = {
     'pancake-pos': 'orderId',
     'zalo-oa': 'oaId',
     'meta-lead-ads': 'leadId',
+    'tiktok-campaigns': 'campaignId',
+    'google-ads-ad-groups': 'adGroupId',
+    'pancake-pos-orders': 'shopId',
 } as const;
 
 export function isApiFixtureSurface(surface: IntegrationProviderSurface): surface is keyof typeof apiFixtureTarget {
@@ -68,5 +72,6 @@ export interface IntegrationStore {
     enroll(value: Enrollment, audit: IssuanceAudit): Promise<void>;
     revoke(id: string, request: RevocationRequest): Promise<void>;
     append(enrollment: Enrollment, upload: Upload, fingerprint: string): Promise<ReceiptAck>;
+    assertHybridActive?(enrollment: Enrollment): Promise<void>;
     readHybrid?(enrollment: Enrollment, acrossConnection?: boolean): Promise<readonly (Upload & {readonly receiptId?: string; readonly fingerprint?: string})[]>;
 }

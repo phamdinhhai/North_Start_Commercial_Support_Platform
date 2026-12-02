@@ -236,6 +236,20 @@ suite('hybrid receipts reuse existing PostgreSQL checkpoint transaction',()=>{
    expect(parallel.map(result => result.disposition).sort()).toEqual(['duplicate', 'stored']);
    expect(new Set(parallel.map(result => result.receiptId)).size).toBe(1);
    expect((await db.query('SELECT id FROM integration_receipt WHERE enrollment_id=$1', [concurrent.enrollmentId])).rowCount).toBe(1);
+   const interrupted = await intake.enrollAsPrincipal(ctx(), { connectionId: google.connectionId });
+   let dispatches = 0;
+   await expect(intake.appendHybridProvider('Bearer ' + interrupted.token, {
+    enrollmentId: interrupted.enrollmentId, captureId: 'fixture-revoked-page', sequence: 1,
+   }, { read: async (_scope, beforeDispatch) => {
+    await beforeDispatch?.();
+    dispatches++;
+    await intake.revokeAsPrincipal(ctx(), { enrollmentId: interrupted.enrollmentId });
+    await beforeDispatch?.();
+    dispatches++;
+    return { native: { accountId: google.accountId, campaignId: 'fixture-111' } };
+   } })).rejects.toMatchObject({ code: 'ENROLLMENT_INACTIVE' });
+   expect(dispatches).toBe(1);
+   expect((await db.query('SELECT id FROM integration_receipt WHERE enrollment_id=$1', [interrupted.enrollmentId])).rowCount).toBe(0);
   } finally {
    await app?.close();
    emulator.closeAllConnections();

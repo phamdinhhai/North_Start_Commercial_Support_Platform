@@ -6,7 +6,8 @@ export type HybridFixtureFacts = Readonly<Record<string, string | number |
 
 /** Only the composition root supplies this reader; clients cannot submit API authority. */
 export interface HybridFixtureReader {
-  read(scope: IntegrationScope): Promise<{
+  supports?(scope: IntegrationScope): boolean;
+  read(scope: IntegrationScope, beforeDispatch?: () => Promise<void>): Promise<{
     native: Readonly<Record<string, string>>;
     facts?: HybridFixtureFacts;
   }>;

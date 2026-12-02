@@ -119,6 +119,9 @@ describe('Meta Lead Ads fixture HTTP route', () => {
       },
     });
     expect(requests).toHaveLength(1);
+    const limited = await submit();
+    expect(limited.statusCode).toBe(429);
+    expect(requests).toHaveLength(1);
   });
 
   it('checks signature and exact event scope before intake replay lookup or vendor traffic', async () => {

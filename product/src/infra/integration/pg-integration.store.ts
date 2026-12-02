@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { PostgresService } from '../postgres/postgres.service';
+import { PostgresService, type SqlExecutor } from '../postgres/postgres.service';
 import { IntegrationError, type Enrollment, type Upload, type ReceiptAck, type IntegrationStore, type IssuanceAudit, type RevocationRequest } from '../../ports/integration';
 
 /**
@@ -14,8 +14,7 @@ const AUDIT_SQL = `INSERT INTO audit_record(entity_type,entity_id,workspace_id,a
 
 export class PgIntegrationStore implements IntegrationStore {
     constructor(private readonly db: PostgresService) { }
-    async readHybrid(e:Enrollment,acrossConnection=false):Promise<readonly (Upload & {receiptId?:string;fingerprint?:string})[]> {
-        return this.db.withTransaction(async tx=>{
+    private async requireHybridActive(tx: SqlExecutor, e: Enrollment) {
             const active=await tx.query(`SELECT e.id FROM integration_enrollment e WHERE e.id=$1 AND e.scope=$2::jsonb
               AND e.expires_at=$3::timestamptz AND e.revoked_at IS NULL AND e.expires_at>clock_timestamp() FOR SHARE`,[e.id,JSON.stringify(e.scope),e.expiresAt]);
             if(!active.rows.length)throw new IntegrationError('ENROLLMENT_INACTIVE',401);
@@ -24,6 +23,13 @@ export class PgIntegrationStore implements IntegrationStore {
               AND m.user_id::text=(SELECT actor FROM audit_record WHERE entity_type='integration-enrollment' AND entity_id=$2
                 AND event_type='integration.enrollment.issued' ORDER BY timestamp LIMIT 1) FOR SHARE OF m,u`,[e.scope.workspaceId,e.id]);
             if(!principal.rows.length)throw new IntegrationError('ENROLLMENT_PRINCIPAL_INACTIVE',401);
+    }
+    async assertHybridActive(e: Enrollment): Promise<void> {
+        await this.db.withTransaction(tx => this.requireHybridActive(tx, e));
+    }
+    async readHybrid(e:Enrollment,acrossConnection=false):Promise<readonly (Upload & {receiptId?:string;fingerprint?:string})[]> {
+        return this.db.withTransaction(async tx=>{
+            await this.requireHybridActive(tx, e);
             const rows=await tx.query<{metadata:Upload;id:string;fingerprint:string}>(acrossConnection?'SELECT r.metadata,r.id,r.fingerprint FROM integration_receipt r JOIN integration_enrollment e ON e.id=r.enrollment_id WHERE e.scope=$1::jsonb ORDER BY r.received_at,r.id LIMIT 101':'SELECT metadata,id,fingerprint FROM integration_receipt WHERE enrollment_id=$1 ORDER BY sequence LIMIT 101',[acrossConnection?JSON.stringify(e.scope):e.id]);
             if(rows.rows.length>100)throw new IntegrationError('RECONCILIATION_CAPACITY_REACHED',409);
             return rows.rows.map(r=>({...r.metadata,receiptId:r.id,fingerprint:r.fingerprint}));

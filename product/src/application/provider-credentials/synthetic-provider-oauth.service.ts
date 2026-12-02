@@ -83,7 +83,11 @@ export class SyntheticProviderOAuthService {
     return { authorizationUrl: url.toString(), expiresAt: new Date(expires).toISOString() };
   }
 
-  async complete(ctx: AuthContext, input: { readonly state: unknown; readonly code: unknown }): Promise<ProviderCredentialMetadata> {
+  async complete(
+    ctx: AuthContext,
+    input: { readonly state: unknown; readonly code: unknown },
+    assertCurrent?: (connection: ProviderConnectionIdentity) => Promise<void>,
+  ): Promise<ProviderCredentialMetadata> {
     this.admin(ctx);
     if (typeof input?.state !== 'string' || !OPAQUE.test(input.state)
       || typeof input.code !== 'string' || !/^oauth-fixture-[A-Za-z0-9_-]{1,256}$/u.test(input.code)) {
@@ -96,7 +100,9 @@ export class SyntheticProviderOAuthService {
       if (ctx.workspaceId !== connection.workspaceId || ctx.userId !== pending.userId || pending.expires <= this.now() || pending.exchanging) break;
       pending.exchanging = true;
       try {
+        await assertCurrent?.(connection);
         const token = await this.exchange.exchange(input.code, pending.verifier);
+        await assertCurrent?.(connection);
         this.admin(ctx);
         if (this.pending.get(key) !== pending || pending.expires <= this.now()) break;
         if (token.accountId !== connection.accountId || token.scopes.length !== connection.scopes.length
@@ -110,6 +116,12 @@ export class SyntheticProviderOAuthService {
       }
     }
     throw new SyntheticOAuthError('OAUTH_STATE_INVALID', 401);
+  }
+
+  inspect(ctx: AuthContext, credentialId: unknown): Promise<ProviderCredentialMetadata> {
+    this.admin(ctx);
+    if (!isId(credentialId)) throw new SyntheticOAuthError('INPUT_INVALID', 400);
+    return this.custody.inspect(ctx, credentialId);
   }
 
   async revoke(ctx: AuthContext, credentialId: unknown): Promise<ProviderCredentialMetadata> {

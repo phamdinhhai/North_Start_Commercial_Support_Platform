@@ -84,6 +84,22 @@ export class IntegrationIntake {
         return this.issue(c, matches[0], { issuance: 'principal', actorId: p.userId, role: p.role });
     }
 
+    listProviderReadTargets(ctx: AuthContext | null, reader?: HybridFixtureReader) {
+        if (this.env.HYBRID_FIXTURE_ENABLED !== 'true') return fail('HYBRID_DISABLED', 404);
+        const config = loadConfig(this.env);
+        const principal = this.principal(ctx);
+        const scopes = config.scopes.filter(scope => scope.workspaceId === principal.workspaceId);
+        const unique = new Map<string, IntegrationScope | null>();
+        for (const scope of scopes) {
+            unique.set(scope.connectionId, unique.has(scope.connectionId) ? null : scope);
+        }
+        const items = [...unique.values()].flatMap(scope => scope && reader?.supports?.(scope) ? [{
+            connectionId: scope.connectionId, providerSurface: scope.providerSurface,
+            accountId: scope.accountId, target: scope.target,
+        }] : []);
+        return { workspaceId: principal.workspaceId, executionEnvironment: 'synthetic_fixture' as const, items };
+    }
+
     private enrollmentId(body: unknown): string {
         if (!isObject(body) || Object.keys(body).join() !== 'enrollmentId' || typeof body.enrollmentId !== 'string' || !/^[a-f0-9-]{36}$/.test(body.enrollmentId))
             return fail('INPUT_INVALID');
@@ -154,7 +170,11 @@ export class IntegrationIntake {
             // hashing its decoded metadata with a different property order.
             return this.store.append(claim,existing,existing.fingerprint??createHash('sha256').update(JSON.stringify(existing)).digest('hex'));
         }
-        const result=await reader.read(claim.scope);
+        const beforeDispatch = async () => {
+            this.hybridClaim(auth);
+            await this.store.assertHybridActive?.(claim);
+        };
+        const result=await reader.read(claim.scope, beforeDispatch);
         if(result.native.accountId!==claim.scope.accountId||Object.entries(claim.scope.target!).some(([k,v])=>result.native[k]!==v))return fail('TARGET_SCOPE_MISMATCH',403);
         if (metaLeadFormId !== undefined && result.facts?.formId !== metaLeadFormId) return fail('TARGET_SCOPE_MISMATCH',403);
         const upload={captureId:body.captureId,sequence:body.sequence as number,pageId:claim.scope.pageId,observation:{method:'official-api',fixture:true,sourceAuthority:'synthetic_fixture',observedAt:new Date().toISOString(),native:result.native,...(result.facts?{facts:result.facts}:{}),hybridEnvelope:{} as HybridObservationEnvelope}};

@@ -1,5 +1,6 @@
 import {IntegrationError, isApiFixtureSurface, type IntegrationScope} from '../../ports/integration';
 import type {HybridFixtureReader} from '../../ports/hybrid-fixture-reader';
+import {FixtureReadBudget} from '../../ports/fixture-read-budget';
 import {HubSpotReadConnector, MetaAdsReadConnector} from './sdk-connectors';
 import {withBoundedFixtureRelay} from './bounded-fixture-relay';
 import {readScopedApiFixture} from './scoped-api-fixture-read';
@@ -28,12 +29,13 @@ const prefixes: Record<IntegrationScope['providerSurface'], string> = {
  'hubspot-crm': 'hs', 'meta-ads': 'meta', 'pancake-conversations': 'pancake',
  'pancake-pos': 'pancake-pos', 'tiktok-marketing': 'tiktok', 'google-ads': 'google', 'zalo-oa': 'zalo',
  'meta-lead-ads': 'meta',
+ 'tiktok-campaigns': 'tiktok', 'google-ads-ad-groups': 'google', 'pancake-pos-orders': 'pancake-pos',
 };
 
 /** Server-owned fixture config; never accepts provider endpoints or credentials from a client. */
 export class ConfiguredHybridFixtureReader implements HybridFixtureReader {
  private readonly configs:Config[];
- private readonly budgets=new Map<string,{start:number;last:number;count:number}>();
+ private readonly budget = new FixtureReadBudget();
  constructor(raw:string|undefined=process.env.HYBRID_API_FIXTURES_JSON) {
   let parsed:unknown;
   try{parsed=raw?JSON.parse(raw):[];}catch{throw new Error('HYBRID_FIXTURE_CONFIG_INVALID');}
@@ -57,24 +59,41 @@ export class ConfiguredHybridFixtureReader implements HybridFixtureReader {
   const c=this.configs.find(v=>v.workspaceId===workspaceId&&v.connectionId===connectionId);
   if(c)c.revoked=true;
  }
- private admit(scope:IntegrationScope) {
+ private credential(scope:IntegrationScope) {
   const c=this.configs.find(v=>v.workspaceId===scope.workspaceId&&v.connectionId===scope.connectionId);
   if(!c||c.revoked||c.accountId!==scope.accountId||Date.parse(c.expiresAt)<=Date.now())throw new IntegrationError('CREDENTIAL_UNAVAILABLE',403);
   if(!scope.target||!Object.keys(scope.target).length||Object.values(scope.target).some(v=>!v.startsWith('fixture-')||!id(v)))throw new Error('FIXTURE_TARGET_REQUIRED');
   if(!c.accessToken.startsWith(`${prefixes[scope.providerSurface]}-fixture`))throw new Error('CREDENTIAL_CLASS_MISMATCH');
-  const key=JSON.stringify([scope.workspaceId,scope.connectionId]),now=Date.now();
-  let budget=this.budgets.get(key);
-  if(!budget||now-budget.start>=60000)budget={start:now,last:0,count:0};
-  if(budget.count>=25||budget.last&&now-budget.last<1000)throw new IntegrationError('LOCAL_RATE_LIMIT',429);
-  budget.count++;budget.last=now;this.budgets.set(key,budget);return c;
+  return c;
  }
- async read(scope:IntegrationScope):ReturnType<HybridFixtureReader['read']> {
+ supports(scope: IntegrationScope): boolean {
+  const target = scope.target;
+  const surface = scope.providerSurface;
+  if ((!isApiFixtureSurface(surface) && surface !== 'meta-ads') || surface === 'meta-lead-ads' || !target) return false;
+  try {
+   const config = this.credential(scope);
+   if (surface === 'meta-ads') return Object.keys(target).join() === 'campaignId' && Boolean(config.currency && config.timezone);
+   if (surface === 'zalo-oa') return target.oaId === `fixture-${scope.accountId}`;
+   if (surface === 'pancake-pos-orders') return target.shopId === `fixture-${scope.accountId}`;
+   return (!['google-ads', 'google-ads-ad-groups'].includes(surface) || Boolean(config.developerToken)) &&
+     (surface !== 'tiktok-marketing' || Boolean(config.reportDate));
+  } catch {
+   return false;
+  }
+ }
+ async read(scope:IntegrationScope, beforeDispatch?: () => Promise<void>):ReturnType<HybridFixtureReader['read']> {
   if (scope.providerSurface === 'meta-lead-ads') throw new IntegrationError('PROVIDER_OPERATION_SCOPE_MISMATCH', 403);
-  const c=this.admit(scope),target=scope.target!;
+  const c=this.credential(scope),target=scope.target!;
+  const recheck = async () => {
+   await beforeDispatch?.();
+   this.credential(scope);
+  };
+  this.budget.consume(scope);
   if (isApiFixtureSurface(scope.providerSurface)) {
-   return readScopedApiFixture({ ...scope, providerSurface: scope.providerSurface }, c);
+   return readScopedApiFixture({ ...scope, providerSurface: scope.providerSurface }, c, recheck);
   }
   if(scope.providerSurface==='pancake-conversations') {
+   await recheck();
    if(!c.accessToken.startsWith('pancake-fixture')||!target.pageId||!target.conversationId)throw new Error('CREDENTIAL_CLASS_MISMATCH');
    return withBoundedFixtureRelay(c.baseUrl,async base=>{
     const endpoint=new URL(`/api/public_api/v1/pages/${target.pageId}/conversations/${target.conversationId}/messages`,base);
@@ -94,7 +113,10 @@ export class ConfiguredHybridFixtureReader implements HybridFixtureReader {
    // detection. Metrics remain provider-native facts only; completeness remains UNKNOWN.
    let after:string|undefined;
    const cursors=new Set<string>();
+   const deadline=Date.now()+7_500;
    for(let pageNumber=0;pageNumber<25;pageNumber++) {
+    await recheck();
+    if(Date.now()>=deadline)throw new IntegrationError('PROVIDER_SEARCH_INCOMPLETE',409);
     const page=await connector.readPage('2026-11-01','2026-11-20',after);
     const row=page.records.find(v=>v.campaignId===target.campaignId);
     if (row) return {
@@ -124,7 +146,10 @@ export class ConfiguredHybridFixtureReader implements HybridFixtureReader {
   // the official SDK, with a hard bound and loop detection; completeness remains UNKNOWN.
   let after:string|undefined;
   const cursors=new Set<string>();
+  const deadline=Date.now()+7_500;
   for(let pageNumber=0;pageNumber<25;pageNumber++) {
+   await recheck();
+   if(Date.now()>=deadline)throw new IntegrationError('PROVIDER_SEARCH_INCOMPLETE',409);
    const page=await connector.readPage('contacts',100,after);
    const row=page.records.find(v=>v.id===target.contactId);
    if(row)return {native:{accountId:scope.accountId,contactId:row.id},...fixtureFacts(row.properties.firstname)};

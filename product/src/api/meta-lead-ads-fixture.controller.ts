@@ -4,6 +4,7 @@ import { isId, isObject, loadConfig } from '../application/integration/config';
 import { IntegrationIntake } from '../application/integration/intake';
 import { verify } from '../application/integration/token';
 import { IntegrationError } from '../ports/integration';
+import { FixtureReadBudget } from '../ports/fixture-read-budget';
 import { META_LEAD_ADS_FIXTURE_FACTORY, MetaLeadAdsReadError, type MetaLeadAdsFixtureFactory } from '../ports/meta-lead-ads-fixture';
 import { resolveMetaLeadAdsFixture } from './meta-lead-ads-fixture.config';
 
@@ -44,6 +45,7 @@ function httpError(error: unknown): HttpException {
 /** Local fixture ingress for one signed Lead Ads event and the associated SDK read. */
 @Controller('hybrid/meta-lead-ads')
 export class MetaLeadAdsFixtureController {
+  private readonly budget = new FixtureReadBudget();
   constructor(
     @Inject(IntegrationIntake) private readonly intake: IntegrationIntake,
     @Inject(META_LEAD_ADS_FIXTURE_FACTORY) private readonly factory: MetaLeadAdsFixtureFactory,
@@ -76,10 +78,12 @@ export class MetaLeadAdsFixtureController {
       // Verify even when the durable intake classifies a capture as a replay.
       const readLead = connector.prepareSingleLead(raw, signature, leadId);
       const ack = await this.intake.appendHybridProvider(authorization, receiptInput, {
-        read: async currentScope => {
+        read: async (currentScope, beforeDispatch) => {
           if (JSON.stringify(currentScope) !== JSON.stringify(scope)) {
             throw new IntegrationError('SCOPE_MISMATCH', 403);
           }
+          await beforeDispatch?.();
+          this.budget.consume(scope);
           const lead = await readLead();
           return {
             native: { accountId: scope.accountId, leadId: leadAlias },

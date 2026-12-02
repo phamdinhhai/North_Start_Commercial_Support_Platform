@@ -1,7 +1,9 @@
 import { Activity, Plug, ShieldCheck } from 'lucide-react';
+import { useState } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { ErrorNotice, PageTitle, useRemote } from '@/app/shared';
 import { NorthStartPermissionProvider, useSession } from '@/providers/north-start';
+import { SyntheticProviderReadPanel } from './SyntheticProviderReadPanel';
 
 const apiSurfaceNames: ReadonlyMap<string, string> = new Map([
   ['tiktok-marketing', 'TikTok Marketing'],
@@ -9,6 +11,9 @@ const apiSurfaceNames: ReadonlyMap<string, string> = new Map([
   ['pancake-pos', 'Pancake POS'],
   ['zalo-oa', 'Zalo OA'],
   ['meta-lead-ads', 'Meta Lead Ads'],
+  ['tiktok-campaigns', 'TikTok Campaigns'],
+  ['google-ads-ad-groups', 'Google Ads Ad Groups'],
+  ['pancake-pos-orders', 'Pancake POS Orders'],
 ]);
 const browserSurfaces = new Set(['pancake-conversations', 'meta-ads', 'hubspot-crm']);
 const enrollmentStates = { active: 'Còn hiệu lực', expired: 'Hết hạn', revoked: 'Đã thu hồi' };
@@ -57,9 +62,10 @@ function WorkspaceIntegrations() {
   const { session } = useSession();
   const manage = NorthStartPermissionProvider.canManage(session);
   const admin = NorthStartPermissionProvider.canAdmin(session);
+  const [receiptRevision, setReceiptRevision] = useState(0);
   const sync = useRemote<{ items: readonly SyncHealth[] }>(manage ? '/v1/source-integrations/sync-health' : null);
   const connections = useRemote<{ items: readonly unknown[] }>(admin ? '/v1/source-integrations/connections' : null);
-  const hybrid = useRemote<ConnectorHealthReport>(manage ? '/v1/integration/health' : null);
+  const hybrid = useRemote<ConnectorHealthReport>(manage ? '/v1/integration/health' : null, receiptRevision);
   const report = manage && hybrid.data?.workspaceId === session.context?.workspaceId ? hybrid.data : undefined;
   const enrollments = report?.enrollments ?? [];
   const apiEnrollments = enrollments.filter(enrollment => apiSurfaceNames.has(enrollment.providerSurface));
@@ -80,6 +86,8 @@ function WorkspaceIntegrations() {
   return (
     <>
       <PageTitle title="Trung tâm tích hợp" description="Theo dõi luồng đồng bộ, enrollment và receipt trong workspace." />
+      {admin && session.context && <SyntheticProviderReadPanel
+        workspaceId={session.context.workspaceId} onReceipt={() => setReceiptRevision(value => value + 1)} />}
       <div className="mb-6 grid gap-4 md:grid-cols-2 xl:grid-cols-4">
         {metrics.map(metric => (
           <Card key={metric.label}>

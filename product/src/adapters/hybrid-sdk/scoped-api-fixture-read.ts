@@ -23,11 +23,13 @@ const searchBudgetMs = 7_500;
 async function findScopedRow<Row, Cursor>(
   read: (after: Cursor | undefined) => Promise<{ records: readonly Row[]; next: Cursor | null }>,
   match: (row: Row) => boolean,
+  beforeDispatch: () => Promise<void>,
 ): Promise<Row> {
   const visited = new Set<Cursor>();
   const deadline = Date.now() + searchBudgetMs;
   let after: Cursor | undefined;
   for (let count = 0; count < maxPages; count++) {
+    await beforeDispatch();
     if (Date.now() >= deadline) break;
     const page = await read(after);
     const row = page.records.find(match);
@@ -43,9 +45,10 @@ async function findScopedRow<Row, Cursor>(
 export async function readScopedApiFixture(
   scope: ProviderReadScope,
   connection: FixtureConnection,
+  beforeDispatch: () => Promise<void>,
 ): ReturnType<HybridFixtureReader['read']> {
   try {
-    return await readProvider(scope, connection);
+    return await readProvider(scope, connection, beforeDispatch);
   } catch (error) {
     if (error instanceof TikTokReadError || error instanceof PancakePosReadError || error instanceof SdkReadError) {
       if (error.code === 'RATE_LIMITED') throw new IntegrationError('PROVIDER_RATE_LIMITED', 429);
@@ -62,11 +65,14 @@ export async function readScopedApiFixture(
 async function readProvider(
   scope: ProviderReadScope,
   connection: FixtureConnection,
+  beforeDispatch: () => Promise<void>,
 ): ReturnType<HybridFixtureReader['read']> {
   const targetKey = apiFixtureTarget[scope.providerSurface];
   const fixtureId = scope.target?.[targetKey];
   const providerResourceId = /^fixture-([1-9]\d{0,19})$/u.exec(fixtureId ?? '')?.[1];
-  if (!fixtureId || !providerResourceId || !scope.target || Object.keys(scope.target).length !== 1) {
+  const adGroups = scope.providerSurface === 'google-ads-ad-groups';
+  const targetKeys = adGroups ? 'adGroupId,campaignId' : targetKey;
+  if (!fixtureId || !providerResourceId || !scope.target || Object.keys(scope.target).sort().join() !== targetKeys) {
     throw new IntegrationError('FIXTURE_TARGET_REQUIRED', 403);
   }
   const native = { accountId: scope.accountId, [targetKey]: fixtureId };
@@ -75,6 +81,7 @@ async function readProvider(
   if (scope.providerSurface === 'zalo-oa') {
     if (providerResourceId !== scope.accountId) throw new IntegrationError('TARGET_SCOPE_MISMATCH', 403);
     const connector = new ZaloOaReadConnector({ baseUrl, accessToken, accountId: scope.accountId });
+    await beforeDispatch();
     const info = await connector.readInfo();
     return { native, facts: {
       providerResourceId: info.accountId,
@@ -82,20 +89,47 @@ async function readProvider(
     } };
   }
 
-  if (scope.providerSurface === 'pancake-pos') {
+  if (scope.providerSurface === 'pancake-pos' || scope.providerSurface === 'pancake-pos-orders') {
     const connector = new PancakePosOrders({ baseUrl, apiKey: accessToken, shopId: scope.accountId });
+    if (scope.providerSurface === 'pancake-pos-orders') {
+      if (providerResourceId !== scope.accountId) throw new IntegrationError('TARGET_SCOPE_MISMATCH', 403);
+      await beforeDispatch();
+      const page = await connector.list({ pageNumber: 1, pageSize: 10 });
+      return { native, facts: {
+        pageNumber: page.pageNumber, ordersObserved: page.orders.length,
+        morePages: String(page.pageNumber < page.totalPages),
+        orders: Object.fromEntries(page.orders.map(order => [order.orderId,
+          { status: order.status === undefined ? 'UNKNOWN' : String(order.status) }])),
+      } };
+    }
+    await beforeDispatch();
     const order = await connector.get(providerResourceId);
     return { native, facts: { providerResourceId: order.orderId, ...(order.status === undefined ? {} : { status: order.status }) } };
   }
 
-  if (scope.providerSurface === 'google-ads') {
+  if (scope.providerSurface === 'google-ads' || adGroups) {
     const connector = new GoogleAdsReadConnector({
       baseUrl, accessToken, customerId: scope.accountId, developerToken: connection.developerToken ?? '',
     });
+    if (adGroups) {
+      const campaign = /^fixture-([1-9]\d{0,19})$/u.exec(scope.target.campaignId)?.[1];
+      if (!campaign) throw new IntegrationError('FIXTURE_TARGET_REQUIRED', 403);
+      const row = await findScopedRow(async (pageToken: string | undefined) => {
+        const page = await connector.readAdGroupPage({ pageToken, campaignId: campaign });
+        return { records: page.records, next: page.nextCursor };
+      }, record => record.adGroupId === providerResourceId, beforeDispatch);
+      return { native: { ...native, campaignId: scope.target.campaignId }, facts: {
+        providerResourceId: row.adGroupId, providerCampaignId: row.campaignId, currencyCode: row.currencyCode,
+        ...(row.status === null ? {} : { status: row.status }),
+        ...(row.impressions === null ? {} : { impressions: row.impressions }),
+        ...(row.clicks === null ? {} : { clicks: row.clicks }),
+        ...(row.costMicros === null ? {} : { costMicros: row.costMicros }),
+      } };
+    }
     const row = await findScopedRow(async (pageToken: string | undefined) => {
       const page = await connector.readPage({ pageToken, campaignId: providerResourceId });
       return { records: page.records, next: page.nextCursor };
-    }, record => record.campaignId === providerResourceId);
+    }, record => record.campaignId === providerResourceId, beforeDispatch);
     return { native, facts: {
       providerResourceId: row.campaignId, currencyCode: row.currencyCode,
       ...(row.impressions === null ? {} : { impressions: row.impressions }),
@@ -104,13 +138,20 @@ async function readProvider(
     } };
   }
 
+  const connector = new TikTokMarketingConnector(baseUrl, accessToken, scope.accountId);
+  if (scope.providerSurface === 'tiktok-campaigns') {
+    const campaign = await findScopedRow(async (pageNumber: number | undefined) => {
+      const page = await connector.readCampaignPage({ page: pageNumber, campaignId: providerResourceId });
+      return { records: page.records, next: page.nextPage };
+    }, record => record.campaignId === providerResourceId, beforeDispatch);
+    return { native, facts: { providerResourceId: campaign.campaignId } };
+  }
   const reportDate = connection.reportDate;
   if (!reportDate) throw new IntegrationError('PROVIDER_REPORT_DATE_REQUIRED', 503);
-  const connector = new TikTokMarketingConnector(baseUrl, accessToken, scope.accountId);
   const row = await findScopedRow(async (queryPage: number | undefined) => {
     const page = await connector.readReportPage({ startDate: reportDate, endDate: reportDate, page: queryPage });
     return { records: page.records, next: page.nextPage };
-  }, record => record.campaignId === providerResourceId && record.date === reportDate);
+  }, record => record.campaignId === providerResourceId && record.date === reportDate, beforeDispatch);
   return { native, facts: {
     providerResourceId: row.campaignId, reportDate, impressions: row.impressions, clicks: row.clicks, spend: row.spend,
   } };

@@ -1,8 +1,9 @@
-import { Body, Controller, Headers, HttpException, Inject, Post } from '@nestjs/common';
+import { Body, Controller, Get, Header, Headers, HttpException, Inject, Optional, Post } from '@nestjs/common';
 import { RouteConfig } from '@nestjs/platform-fastify';
 import { IntegrationIntake } from '../application/integration/intake';
 import { AUTH_CONTEXT_RESOLVER, type AuthContext, type AuthContextResolver } from '../ports/auth';
 import { IntegrationError } from '../ports/integration';
+import { HYBRID_FIXTURE_READER, type HybridFixtureReader } from '../ports/hybrid-fixture-reader';
 
 /**
  * Experimental research intake (default OFF via AIL_RESEARCH_ENABLED).
@@ -18,7 +19,14 @@ export class IntegrationController {
     @Inject(IntegrationIntake)
     private readonly intake: IntegrationIntake,
     @Inject(AUTH_CONTEXT_RESOLVER)
-    private readonly auth: AuthContextResolver) { }
+    private readonly auth: AuthContextResolver,
+    @Optional() @Inject(HYBRID_FIXTURE_READER)
+    private readonly fixtureReader?: HybridFixtureReader) { }
+    @Get('provider-read/targets')
+    @Header('Cache-Control', 'no-store')
+    providerReadTargets(@Headers() headers: Record<string, string | undefined>) {
+        return this.call(async () => this.intake.listProviderReadTargets(this.principal(headers), this.fixtureReader));
+    }
     @RouteConfig({ bodyLimit: 8192 })
     @Post('enrollments')
     enrollAsPrincipal(
