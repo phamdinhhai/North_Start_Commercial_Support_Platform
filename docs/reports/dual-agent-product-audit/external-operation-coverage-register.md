@@ -93,3 +93,27 @@ Runtime `d53595c79924a96c49cf2b59347ba8fa31d34987`. These additions are scoped t
 | Zalo OA | Read bounded follower page count | H `zalo-oa` with signed offset/count, configured fixture token and adapted MIT `UserResource::followers`. | M4 synthetic adapter and PG receipt. Follower identities remain outside the output and historical coverage is unknown. |
 
 [Exact-SHA handoff](../../delivery/external-managed-acquisition-handoff.md)
+
+## Channel pack at `9e8a326ad9999cd096d8e3158489e057695e1cd5`
+
+| Provider/API product | Operation | Runtime and credential | Result and gap |
+| --- | --- | --- | --- |
+| Pancake Conversations | Explicit no-seed technical history and receipt rehydration | Existing bounded loopback reader, signed enrollment, current active source and technical receipt store | M4 synthetic. No Lead or other commercial mutation in acquisition/reconciliation. Core admission and attachment remain separate work. |
+| Messenger | Inbound, echo, reply references, delivery/read markers and scoped history comparison | Signed fixture, server-owned participant/thread mapping and existing history read under the same scoped enrollment | M4 synthetic based on Nest/PG16.16. Watermarks and absent history observations leave message delivery unknown. |
+| Zalo OA | Inbound, echo, delivery/read and bounded media metadata | Raw-byte OA MAC freshness check, exact OA/profile enrollment and technical receipt | M4 synthetic based on Nest/PG16.16. Official authorization and response semantics remain unverified. |
+| Zalo OA | Customer-service reply payload construction | Test-gated transport-free `zaloOaSyntheticReplyRequest` | M4 for payload construction only. No governed dispatch or effect readback is installed. |
+| Meta Lead Ads | Qualification-facing observation list | Signed configured Page/form enrollment with first-receipt provenance query | M4 synthetic based on Nest/PG16.16. Up to 100 observations with unknown provider completeness and no canonical qualification status. |
+
+[Exact-SHA channel handoff](../../delivery/external-channel-packs-handoff.md)
+
+## Continuous acquisition and contextual orders
+
+Executable changes at `58588d867c3071738f71f6ecae4c4a6fd505fbc1`. The verification candidate includes the existing signed webhook provenance assertion at `aef3602fa07c58164ff84a3ca34fe20c3c102ad8`.
+
+| Provider and API product | Commercial workflow | Upstream and executable operation | Authorization and evidence | Gap |
+| --- | --- | --- | --- | --- |
+| Meta Lead Ads | Supply native observations for qualification review | Meta SDK form edge and Activepieces-derived signed exact-lead read. Test-only periodic 24-hour recovery windows and three pages per window, using the shared checkpoint and technical receipt transaction. | Exact signed Page/form grant, sole form-read permission, migration-029 custody and current lease/version. PG16.16, loopback OAuth and Graph, durable first-seen plus late webhook and standalone worker runs. | Canonical qualification, typed stream storage and live scope/coverage. |
+| Pancake POS | Inspect an order while working in its browser context | Existing MIT POS MCP-derived order detail adapter through the MV3 preview and confirm workflow. | Explicit test flags and active signed workspace/shop/order binding. Chromium with real OIDC/Nest/PG and a loopback order API. | Commercial attachment, live tab binding, managed POS custody and delivery/payment semantics. |
+| Messenger | Reconcile webhook evidence with bounded conversation history | Existing Meta SDK Page/UnifiedThread edges now inspect up to three pages and deduplicate native message IDs. Existing Chatwoot parser supplies webhook facts. | Signed Page/thread grant and scoped reader. Nest/PG16.16 and loopback Graph verified replay, later-page reconciliation and watermarks. | History beyond the bound, durable cursor continuation, individual read, governed send and effect observation. |
+
+Historical completeness remains `UNKNOWN`. These operations are verified with synthetic authority. [Continuous acquisition handoff](../../delivery/external-continuous-context-handoff.md)

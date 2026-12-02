@@ -1,6 +1,7 @@
 import type {SourceObservation,SourceReceipt} from './source-observation';
 import type {SourceConnection} from './source-observation';
 import type {ProviderReadCredentialFence} from './provider-credentials';
+import type {TransportResponse} from './provider-transport';
 export type SyncObservationAdmission=(value:unknown,workspaceId:string,connection:SourceConnection)=>SourceObservation;
 /** Current server credential binding; callback must not perform network/pool acquisition. */
 export type SyncCommitAuthorization=(binding:{workspaceId:string;connectionId:string;provider:'pancake'|'meta-page';accountId:string})=>Promise<void>;
@@ -16,17 +17,18 @@ export interface SyncStream {
  readonly leaseOwner:string|null; readonly leaseUntil:string|null;
 }
 export interface SyncLease {readonly stream:SyncStream;readonly token:string;readonly owner:string;}
-export interface SyncPage {
+export type DurablePageRequest = (cursor: string | null, signal: AbortSignal, lease: SyncLease) => Promise<TransportResponse>;
+export interface SyncPage<Observation = SourceObservation> {
  readonly pageKey:string; readonly expectedVersion:number; readonly expectedCursor:string|null;
- readonly nextCursor:string|null; readonly completed:boolean; readonly observations:readonly SourceObservation[];
+ readonly nextCursor:string|null; readonly completed:boolean; readonly observations:readonly Observation[];
 }
 export interface SyncPageResult {readonly accepted:number;readonly duplicates:number;readonly cursor:string|null;readonly version:number;readonly replay:boolean;readonly receipts:readonly SourceReceipt[];}
-export interface SyncCheckpointStore {
+export interface SyncCheckpointStore<Observation = SourceObservation> {
  createStream(workspaceId:string,connectionId:string):Promise<SyncStream>;
  getStream(workspaceId:string,id:string):Promise<SyncStream|null>;
  claimLease(workspaceId:string,id:string,owner:string,ttlMs:number,minIntervalMs?:number,rescan?:boolean):Promise<SyncLease|null>;
  releaseLease(workspaceId:string,id:string,token:string):Promise<void>;
- commitPage(workspaceId:string,id:string,token:string,page:SyncPage,rescan?:boolean,credentialFence?:ProviderReadCredentialFence):Promise<SyncPageResult>;
+ commitPage(workspaceId:string,id:string,token:string,page:SyncPage<Observation>,rescan?:boolean,credentialFence?:ProviderReadCredentialFence):Promise<SyncPageResult>;
  recordFailure(workspaceId:string,id:string,token:string,failure:SyncFailure,nextRetryAt:string|null):Promise<void>;
  control(workspaceId:string,id:string,action:'pause'|'resume'|'revoke',actorId:string):Promise<void>;
 }

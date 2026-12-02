@@ -1,7 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 import type { AuthContext } from '../../ports/auth';
 import { ProviderCredentialError, type ProviderConnectionIdentity, type ProviderCredentialMetadata, type ProviderReadCredentialFence } from '../../ports/provider-credentials';
-import { IntegrationError, managedFixtureReadRule, type IntegrationScope } from '../../ports/integration';
+import { IntegrationError, managedFixtureReadRule, metaLeadFormPermission, type IntegrationScope } from '../../ports/integration';
 import type { CheckHybridEnrollment, ManagedFixtureCredentialView, ManagedFixtureCredential } from '../../ports/hybrid-fixture-reader';
 import { fixtureOAuthUrl, SyntheticOAuthError, type SyntheticOAuthConfig, type SyntheticOAuthTokenExchange, type SyntheticOAuthTokenSet } from '../../ports/synthetic-provider-oauth';
 import { TestOnlyProviderCredentialStore } from './test-only-credential-store';
@@ -208,6 +208,7 @@ export class SyntheticProviderOAuthService {
     const rule = managedFixtureReadRule(scope);
     if (!rule || binding?.provider !== rule.provider || binding.accountId !== scope.accountId ||
         !binding.scopes.includes(rule.permission)) return undefined;
+    if (metaLeadFormPermission(scope) && binding.scopes.length !== 1) return undefined;
     return binding;
   }
 

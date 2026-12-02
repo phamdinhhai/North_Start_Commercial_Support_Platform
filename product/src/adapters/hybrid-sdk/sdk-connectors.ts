@@ -2,6 +2,7 @@ import {withBoundedFixtureRelay} from './bounded-fixture-relay';
 import {Client as HubSpotClient} from '@hubspot/api-client';
 import {FacebookAdsApi} from 'facebook-nodejs-business-sdk';
 import {metaReportingFacts} from './provider-fact-quality';
+import {messengerMessageId} from '../../ports/messenger-observation';
 
 export interface HubSpotRecord {readonly id:string;readonly properties:Record<string,string|undefined>}
 export interface HubSpotReadPage {readonly records:HubSpotRecord[];readonly nextCursor:string|null;readonly completeness:'UNKNOWN'}
@@ -43,7 +44,6 @@ function safeError(error:unknown):never {
 
 const graphObjectId = (id: unknown): id is string => typeof id === 'string' && /^[1-9]\d{0,19}$/u.test(id);
 const messengerThreadId = (id: unknown): id is string => typeof id === 'string' && /^t_[A-Za-z0-9_-]{1,100}$/u.test(id);
-const messengerMessageId = (id: unknown): id is string => typeof id === 'string' && /^m_[A-Za-z0-9_-]{1,100}$/u.test(id);
 
 /**
  * Page.getConversations and UnifiedThread.getMessages from the installed Meta Business SDK.
@@ -67,9 +67,9 @@ export class MetaMessengerReadConnector {
     return this.readPage([this.pageId, 'conversations'], { platform: 'messenger' }, messengerThreadId, after);
   }
 
-  readMessageIds(threadId: string) {
+  readMessageIds(threadId: string, after?: string) {
     if (!messengerThreadId(threadId)) throw new Error('META_SCOPE_INVALID');
-    return this.readPage([threadId, 'messages'], {}, messengerMessageId);
+    return this.readPage([threadId, 'messages'], {}, messengerMessageId, after);
   }
 
   private async readPage(path: string[], filter: Record<string, string>, validateId: (id: unknown) => id is string, after?: string) {

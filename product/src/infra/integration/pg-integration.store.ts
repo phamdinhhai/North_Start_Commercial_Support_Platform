@@ -3,8 +3,10 @@ import { PostgresService, type SqlExecutor } from '../postgres/postgres.service'
 import { IntegrationError, managedFixtureReadRule, type Enrollment, type Upload, type ReceiptAck, type IntegrationStore, type IssuanceAudit, type RevocationRequest } from '../../ports/integration';
 import type { AuthContext } from '../../ports/auth';
 import type { ProviderReadCredentialFence } from '../../ports/provider-credentials';
-import { readMetaLeadQualification, recordMetaLeadObservations } from './pg-meta-lead-observation';
-import { readPancakeMessageSightings } from './pg-pancake-message-sightings';
+import { listMetaLeadQualifications, readMetaLeadQualification, recordMetaLeadObservations } from './pg-meta-lead-observation';
+import { readPancakeMessageSightings, readPancakeTechnicalReceipt, requireActivePancakeSource } from './pg-pancake-message-sightings';
+import { PANCAKE_TECHNICAL_HISTORY, type PancakeTechnicalReceiptReference } from '../../ports/pancake-message-sighting';
+import { MESSENGER_RECEIPT_LIMIT, MESSENGER_WEBHOOK_OBSERVATION, type MessengerReceipt } from '../../ports/messenger-observation';
 
 /**
  * Actor-attributed audit uses the existing append-only `audit_record` table (migration 001)
@@ -18,9 +20,10 @@ const AUDIT_SQL = `INSERT INTO audit_record(entity_type,entity_id,workspace_id,a
 
 export class PgIntegrationStore implements IntegrationStore {
     constructor(private readonly db: PostgresService) { }
-    private async requireHybridActive(tx: SqlExecutor, e: Enrollment): Promise<AuthContext> {
+    async requireHybridActive(tx: SqlExecutor, e: Enrollment, writeLock = false): Promise<AuthContext> {
             const active=await tx.query(`SELECT e.id FROM integration_enrollment e WHERE e.id=$1 AND e.scope=$2::jsonb
-              AND e.expires_at=$3::timestamptz AND e.revoked_at IS NULL AND e.expires_at>clock_timestamp() FOR SHARE`,[e.id,JSON.stringify(e.scope),e.expiresAt]);
+              AND e.expires_at=$3::timestamptz AND e.revoked_at IS NULL AND e.expires_at>clock_timestamp() ` +
+              (writeLock ? 'FOR UPDATE' : 'FOR SHARE'),[e.id,JSON.stringify(e.scope),e.expiresAt]);
             if(!active.rows.length)throw new IntegrationError('ENROLLMENT_INACTIVE',401);
             const principal=await tx.query<{ user_id: string }>(`SELECT m.user_id::text AS user_id FROM memberships m JOIN platform_user u ON u.id=m.user_id
               WHERE m.workspace_id=$1 AND m.status='active' AND m.revoked_at IS NULL AND m.base_role='admin' AND u.status='active'
@@ -40,16 +43,60 @@ export class PgIntegrationStore implements IntegrationStore {
             return rows.rows.map(r=>({...r.metadata,receiptId:r.id,fingerprint:r.fingerprint}));
         });
     }
-    async readPancakeMessageSightings(e: Enrollment) {
+    async findHybridCapture(e: Enrollment, captureId: string) {
         return this.db.withTransaction(async tx => {
             await this.requireHybridActive(tx, e);
-            return readPancakeMessageSightings(tx, e.scope);
+            const { rows: [row] } = await tx.query<{ metadata: Upload; id: string; fingerprint: string }>(
+                'SELECT metadata,id,fingerprint FROM integration_receipt WHERE enrollment_id=$1 AND capture_id=$2', [e.id, captureId]);
+            return row && { ...row.metadata, receiptId: row.id, fingerprint: row.fingerprint };
+        });
+    }
+    async assertPancakeSourceActive(e: Enrollment): Promise<AuthContext> {
+        return this.db.withTransaction(async tx => {
+            const actor = await this.requireHybridActive(tx, e);
+            await requireActivePancakeSource(tx, e.scope);
+            return actor;
+        });
+    }
+    async readPancakeMessageSightings(e: Enrollment, technicalOnly = false) {
+        return this.db.withTransaction(async tx => {
+            await this.requireHybridActive(tx, e);
+            return readPancakeMessageSightings(tx, e.scope, technicalOnly);
+        });
+    }
+    async readPancakeTechnicalReceipt(e: Enrollment, ref: PancakeTechnicalReceiptReference) {
+        return this.db.withTransaction(async tx => {
+            await this.requireHybridActive(tx, e);
+            return readPancakeTechnicalReceipt(tx, e.scope, ref);
         });
     }
     async readMetaLeadQualification(e: Enrollment, formId: string, leadId: string) {
         return this.db.withTransaction(async tx => {
             await this.requireHybridActive(tx, e);
             return readMetaLeadQualification(tx, e.scope, formId, leadId);
+        });
+    }
+    async listMetaLeadQualifications(e: Enrollment, formId: string) {
+        return this.db.withTransaction(async tx => {
+            await this.requireHybridActive(tx, e);
+            return listMetaLeadQualifications(tx, e.scope, formId);
+        });
+    }
+    async readMessengerReceipts(e: Enrollment): Promise<readonly MessengerReceipt[]> {
+        return this.db.withTransaction(async tx => {
+            await this.requireHybridActive(tx, e);
+            const { rows } = await tx.query<Omit<MessengerReceipt, 'recordedAt'> & { recordedAt: Date }>(`SELECT
+                r.id AS "receiptId", r.capture_id AS "captureId", r.received_at AS "recordedAt",
+                r.metadata #>> '{observation,observedAt}' AS "observedAt", r.metadata #> '{observation,facts}' AS facts,
+                CASE WHEN r.metadata #>> '{observation,method}'='official-api' THEN 'history' ELSE 'webhook' END AS delivery
+              FROM integration_receipt r JOIN integration_enrollment e ON e.id=r.enrollment_id
+              WHERE e.scope=$1::jsonb AND r.metadata #>> '{observation,sourceAuthority}'='synthetic_fixture'
+                AND r.metadata #>> '{observation,hybridEnvelope,native,system}'='meta_page_messaging'
+                AND ((r.metadata #>> '{observation,method}'='official-api' AND r.metadata #>> '{observation,operationKey}' IS NULL)
+                  OR (r.metadata #>> '{observation,method}'='official-webhook' AND r.metadata #>> '{observation,operationKey}'=$2))
+              ORDER BY r.received_at,r.id LIMIT $3`,
+            [JSON.stringify(e.scope), MESSENGER_WEBHOOK_OBSERVATION, MESSENGER_RECEIPT_LIMIT + 1]);
+            return rows.map(row => ({ ...row, recordedAt: row.recordedAt.toISOString() }));
         });
     }
     async enroll(e: Enrollment, audit: IssuanceAudit): Promise<void> {
@@ -73,7 +120,9 @@ export class PgIntegrationStore implements IntegrationStore {
         });
     }
     async append(e: Enrollment, u: Upload, fingerprint: string, credentialFence?: ProviderReadCredentialFence): Promise<ReceiptAck> {
-        return this.db.withTransaction(async (tx) => {
+        return this.db.withTransaction(tx => this.appendInTx(tx, e, u, fingerprint, credentialFence));
+    }
+    async appendInTx(tx: SqlExecutor, e: Enrollment, u: Upload, fingerprint: string, credentialFence?: ProviderReadCredentialFence): Promise<ReceiptAck> {
             // Row lock serializes checkpoint, receipt and revocation; clock_timestamp observes lock wait.
             const r = await tx.query<{
                 scope: Enrollment['scope'];
@@ -89,6 +138,10 @@ export class PgIntegrationStore implements IntegrationStore {
                   AND m.user_id::text=(SELECT actor FROM audit_record WHERE entity_type='integration-enrollment' AND entity_id=$2
                     AND event_type='integration.enrollment.issued' ORDER BY timestamp LIMIT 1) FOR SHARE OF m,u`,[e.scope.workspaceId,e.id]);
                 if(!active.rows.length)throw new IntegrationError('ENROLLMENT_PRINCIPAL_INACTIVE',401);
+            }
+            if (e.scope.providerSurface === 'pancake-conversations' &&
+                (u.observation.operationKey === PANCAKE_TECHNICAL_HISTORY || u.observation.method === 'official-webhook')) {
+                await requireActivePancakeSource(tx, e.scope);
             }
             const existing = await tx.query<{
                 id: string;
@@ -118,7 +171,6 @@ export class PgIntegrationStore implements IntegrationStore {
             await tx.query("INSERT INTO integration_audit(enrollment_id,operation) VALUES($1,'receipt')", [e.id]);
             return { captureId: u.captureId, sequence: u.sequence, enrollmentId: e.id, receiptId, disposition: 'stored', checkpoint: u.sequence, continuity: 'UNKNOWN',
                 ...(summary ? { nativeObservationSummary: summary } : {}) };
-        });
     }
     private async requireCurrentCredential(tx: SqlExecutor, e: Enrollment, fence: ProviderReadCredentialFence){
         const { scope } = e;

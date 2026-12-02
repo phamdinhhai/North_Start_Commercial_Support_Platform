@@ -5,6 +5,7 @@ import {FixtureReadBudget} from '../../ports/fixture-read-budget';
 import {HubSpotReadConnector, MetaAdsReadConnector} from './sdk-connectors';
 import {withBoundedFixtureRelay} from './bounded-fixture-relay';
 import {readScopedApiFixture} from './scoped-api-fixture-read';
+import {normalizePancakeOccurredAt} from '../../ports/pancake-message-sighting';
 
 interface Config {
  workspaceId:string; connectionId:string; accountId:string; baseUrl:string;
@@ -92,7 +93,14 @@ export class ConfiguredHybridFixtureReader implements HybridFixtureReader {
   if (this.managed?.supports(scope)) return this.managed.status(ctx, scope);
   return undefined;
  }
- async read(scope:IntegrationScope, beforeDispatch?: CheckHybridEnrollment):ReturnType<HybridFixtureReader['read']> {
+ read(scope:IntegrationScope, beforeDispatch?: CheckHybridEnrollment):ReturnType<HybridFixtureReader['read']> {
+  return this.readFixture(scope, beforeDispatch, false);
+ }
+ readPancakeTechnicalHistory(scope:IntegrationScope, beforeDispatch?: CheckHybridEnrollment) {
+  if (scope.providerSurface !== 'pancake-conversations') throw new IntegrationError('PROVIDER_OPERATION_SCOPE_MISMATCH', 403);
+  return this.readFixture(scope, beforeDispatch, true);
+ }
+ private async readFixture(scope:IntegrationScope, beforeDispatch: CheckHybridEnrollment | undefined, technicalHistory: boolean):ReturnType<HybridFixtureReader['read']> {
   if (scope.providerSurface === 'meta-lead-ads') throw new IntegrationError('PROVIDER_OPERATION_SCOPE_MISMATCH', 403);
   if (this.managed?.owns(scope)) {
    this.budget.consume(scope);
@@ -107,8 +115,9 @@ export class ConfiguredHybridFixtureReader implements HybridFixtureReader {
       { baseUrl, accessToken: credential.secret, managedBearer: true }, recheck);
     return { ...result, credentialFence };
    }
+   if (scope.providerSurface === 'meta-lead-forms') throw new IntegrationError('PROVIDER_OPERATION_SCOPE_MISMATCH', 403);
    await recheck();
-   const result = await this.readPancake(scope, baseUrl, credential.secret, true);
+   const result = await this.readPancake(scope, baseUrl, credential.secret, true, technicalHistory);
    return { ...result, credentialFence };
   }
   const c=this.credential(scope),target=scope.target!;
@@ -123,7 +132,7 @@ export class ConfiguredHybridFixtureReader implements HybridFixtureReader {
   if(scope.providerSurface==='pancake-conversations') {
    await recheck();
    if(!c.accessToken.startsWith('pancake-fixture')||!target.pageId||!target.conversationId)throw new Error('CREDENTIAL_CLASS_MISMATCH');
-   return this.readPancake(scope, c.baseUrl, c.accessToken, false);
+   return this.readPancake(scope, c.baseUrl, c.accessToken, false, technicalHistory);
   }
   if(scope.providerSurface==='meta-ads') {
    if(!target.campaignId)throw new Error('META_SCOPE_MISMATCH');
@@ -180,7 +189,7 @@ export class ConfiguredHybridFixtureReader implements HybridFixtureReader {
   throw new IntegrationError('PROVIDER_SEARCH_INCOMPLETE',409);
  }
 
- private readPancake(scope: IntegrationScope, baseUrl: string, accessToken: string, managed: boolean) {
+ private readPancake(scope: IntegrationScope, baseUrl: string, accessToken: string, managed: boolean, technicalHistory: boolean) {
   const target = scope.target!;
   if (!id(target.pageId) || !id(target.conversationId) ||
       !target.pageId.startsWith('fixture-') || !target.conversationId.startsWith('fixture-')) {
@@ -199,8 +208,33 @@ export class ConfiguredHybridFixtureReader implements HybridFixtureReader {
    if (value?.success !== true || value.page_id !== target.pageId || value.conversation_id !== target.conversationId) {
     throw new Error('PANCAKE_SCOPE_MISMATCH');
    }
-   // A fixture label is emulator metadata.
-   return { native: { accountId: scope.accountId, pageId: target.pageId, conversationId: target.conversationId }, ...fixtureFacts(value.fixture_label) };
+   const native = { accountId: scope.accountId, pageId: target.pageId, conversationId: target.conversationId };
+   return { native, ...(technicalHistory ? { facts: pancakeHistoryFacts(value, native) } : fixtureFacts(value.fixture_label)) };
   });
  }
+}
+
+function pancakeHistoryFacts(value: Record<string, unknown>, native: { pageId: string; conversationId: string }) {
+ const { messages, next_cursor: next } = value;
+ if (!Array.isArray(messages) || messages.length > 100 ||
+     (next !== undefined && next !== null && (typeof next !== 'string' || !/^[\w.=-]{1,1024}$/u.test(next)))) {
+  throw new IntegrationError('PROVIDER_RESPONSE_INVALID', 502);
+ }
+ const facts = new Map<string, Readonly<Record<string, string>>>();
+ const observedAt = new Date().toISOString();
+ for (const item of messages) {
+  const message = object(item);
+  if (!message || typeof message.id !== 'string' || !/^fixture-[\w-]{1,128}$/u.test(message.id) ||
+      message.page_id !== native.pageId || message.conversation_id !== native.conversationId ||
+      (message.is_removed !== undefined && typeof message.is_removed !== 'boolean') || facts.has(message.id)) {
+   throw new IntegrationError('PROVIDER_RESPONSE_INVALID', 502);
+  }
+  const occurredAt = normalizePancakeOccurredAt(message.inserted_at);
+  facts.set(message.id, {
+   observedAt,
+   ...(occurredAt ? { occurredAt } : {}),
+   lifecycle: message.is_removed === true ? 'deletion-labelled' : 'upsert-observed',
+  });
+ }
+ return { messages: Object.fromEntries(facts), continuation: typeof next === 'string' ? 'PRESENT' : 'UNKNOWN' };
 }

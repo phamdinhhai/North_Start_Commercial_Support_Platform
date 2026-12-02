@@ -90,6 +90,22 @@ export class MetaLeadAdsFixtureController {
     } catch (error) { throw httpError(error); }
   }
 
+  @Get('fixture/observations')
+  @Header('Cache-Control', 'no-store')
+  async qualificationList(@Headers('authorization') authorization: unknown) {
+    try {
+      const env = process.env;
+      if (env.HYBRID_FIXTURE_ENABLED !== 'true') throw new IntegrationError('HYBRID_DISABLED', 404);
+      const { scope } = verify(authorization, loadConfig(env));
+      const formId = /^fixture-([1-9]\d{0,19})$/u.exec(scope.target?.formId ?? '')?.[1];
+      if (scope.providerSurface !== 'meta-lead-forms' || !formId ||
+          resolveMetaLeadAdsFixture(env.META_LEAD_ADS_FIXTURES_JSON, scope).formId !== formId) {
+        throw new IntegrationError('SCOPE_MISMATCH', 403);
+      }
+      return await this.intake.listMetaLeadQualifications(authorization, formId);
+    } catch (error) { throw httpError(error); }
+  }
+
   @Post('fixture')
   @HttpCode(201)
   @Header('Cache-Control', 'no-store')

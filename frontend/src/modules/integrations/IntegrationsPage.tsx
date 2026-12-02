@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { ErrorNotice, PageTitle, useRemote } from '@/app/shared';
-import { NorthStartPermissionProvider, useSession } from '@/providers/north-start';
+import { northStart, NorthStartPermissionProvider, useSession } from '@/providers/north-start';
 import { SyntheticProviderReadPanel } from './SyntheticProviderReadPanel';
 import { GovernedTagFixturePanel } from './GovernedTagFixturePanel';
 
@@ -56,9 +56,29 @@ interface SyncHealth {
   readonly lag: 'UNKNOWN';
   readonly completeness: 'UNKNOWN';
   readonly replayAvailability: 'AUTHORIZED_PAGE_KEY_REPLAY_ONLY';
+  readonly operatorControl?: 'pause' | 'resume' | null;
 }
 
-function SyncHealthRow({ stream }: { stream: SyncHealth }) {
+function SyncHealthRow({ stream, onRefresh }: { stream: SyncHealth; onRefresh: () => void }) {
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState('');
+  const action = stream.operatorControl;
+  async function control() {
+    if (!action || pending) return;
+    const session = northStart.generation;
+    setPending(true);
+    setError('');
+    try {
+      await northStart.request('/v1/source-integrations/sync-health/' + encodeURIComponent(stream.streamId) + '/control', {
+        method: 'POST', body: JSON.stringify({ action }), redirectOnForbidden: false,
+      });
+      if (session === northStart.generation) onRefresh();
+    } catch (cause) {
+      if (session === northStart.generation) setError(cause instanceof Error ? cause.message : 'CONTROL_UNAVAILABLE');
+    } finally {
+      if (session === northStart.generation) setPending(false);
+    }
+  }
   return (
     <div className="mb-3 rounded-lg border p-3">
       <p className="text-sm font-semibold">{stream.provider} · {stream.state}</p>
@@ -76,6 +96,10 @@ function SyncHealthRow({ stream }: { stream: SyncHealth }) {
       <p className="mt-2 text-xs text-muted-foreground">
         Receipt {stream.localReceiptCount ?? 'UNKNOWN'} · Quarantine {stream.quarantineCount ?? 'UNKNOWN'} · Gap {stream.gapStatus}
       </p>
+      {action && <Button type="button" variant="outline" size="sm" className="mt-3" disabled={pending} onClick={() => { void control(); }}>
+        {action === 'pause' ? 'Tạm dừng' : 'Tiếp tục'}
+      </Button>}
+      {error && <div className="mt-2"><ErrorNotice message={error} /></div>}
     </div>
   );
 }
@@ -155,7 +179,8 @@ function WorkspaceIntegrations() {
               : sync.error ? <ErrorNotice message={sync.error} />
                 : sync.loading ? <p className="text-sm text-muted-foreground">Đang tải luồng đồng bộ…</p>
                   : !syncReport ? <p className="text-sm text-muted-foreground">Trạng thái đồng bộ UNKNOWN.</p>
-                    : syncReport.items.length ? syncReport.items.map(stream => <SyncHealthRow key={stream.streamId} stream={stream} />)
+                    : syncReport.items.length ? syncReport.items.map(stream => <SyncHealthRow key={stream.streamId} stream={stream}
+                      onRefresh={() => setReceiptRevision(value => value + 1)} />)
                       : <p className="text-sm text-muted-foreground">Chưa có luồng đồng bộ trong workspace.</p>}
             {syncReport?.truncated && <p className="text-xs text-muted-foreground">Báo cáo đã giới hạn số luồng.</p>}
             <p className="mt-4 text-xs text-muted-foreground">Số liệu vận hành chỉ mô tả tình trạng đồng bộ.</p>

@@ -16,9 +16,123 @@ import { createPancakeHttpSyncRequest } from '../sync/pancake-http-sync';
 import { PgMembershipStore } from '../membership/pg-membership.store';
 import { Migrator, loadMigrations } from '../postgres/migrator';
 import { PostgresService } from '../postgres/postgres.service';
+import { ConfiguredHybridFixtureReader } from '../../adapters/hybrid-sdk/fixture-reader';
+import { HYBRID_FIXTURE_READER } from '../../ports/hybrid-fixture-reader';
 
 const suite = process.env.TEST_DATABASE_URL ? describe : describe.skip;
 suite('Pancake message webhook fixture', () => {
+  it('acquires and reconciles technical history without seeding any commercial records', async () => {
+    const db = new PostgresService({ connectionString: process.env.TEST_DATABASE_URL });
+    const workspaceId = 'qa-technical-' + randomUUID();
+    const pageId = 'fixture-technical-page', conversationId = 'fixture-technical-thread';
+    const token = 'pancake-fixture-' + randomBytes(32).toString('hex');
+    const secret = randomBytes(32).toString('hex');
+    const providerTime = '2026-12-01T01:00:00Z';
+    let calls = 0, wrongScope = false;
+    const provider = createServer((req, res) => {
+      const url = new URL(req.url ?? '/', 'http://fixture.invalid');
+      if (url.pathname !== '/api/public_api/v1/pages/' + pageId + '/conversations/' + conversationId + '/messages' ||
+          url.searchParams.get('page_access_token') !== token) return res.writeHead(403).end();
+      calls++;
+      res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({
+        success: true, page_id: pageId, conversation_id: conversationId, next_cursor: 'fixture-continuation',
+        messages: [{ id: 'fixture-native-message', page_id: pageId, conversation_id: wrongScope ? 'fixture-other' : conversationId,
+          inserted_at: providerTime, message: 'fixture-history-private', sender: 'fixture-private-sender' },
+          { id: 'fixture-second-message', page_id: pageId, conversation_id: conversationId }],
+      }));
+    });
+    let app: NestFastifyApplication | undefined;
+    try {
+      await new Migrator(db, loadMigrations()).up();
+      await db.query('INSERT INTO workspace(id,name) VALUES($1,$1)', [workspaceId]);
+      const member = await new PgMembershipStore(db).grant({ workspaceId, issuer: 'https://fixture.invalid',
+        subject: 'technical-admin', baseRole: 'admin' });
+      const ctx = { workspaceId, userId: member.userId, role: 'admin' as const, isDemo: false };
+      const source = new PgSourceIntegrationStore(db);
+      const connection = await source.createConnection(ctx, { provider: 'pancake', route: 'pancake-synthetic', pageId });
+      const scope = { workspaceId, connectionId: connection.id, pageId, accountId: pageId,
+        providerSurface: 'pancake-conversations', target: { pageId, conversationId } };
+      await new Promise<void>((resolve, reject) => { provider.once('error', reject); provider.listen(0, '127.0.0.1', resolve); });
+      const baseUrl = 'http://127.0.0.1:' + (provider.address() as AddressInfo).port + '/';
+      const env = { DEPLOYMENT_MODE: 'test', AIL_RESEARCH_ENABLED: 'true', AIL_SCOPE_ALLOWLIST: JSON.stringify([scope]),
+        AIL_SIGNING_SECRET: randomBytes(32).toString('hex'), HYBRID_FIXTURE_ENABLED: 'true', AUTH_MODE: 'legacy', PILOT_STORE_MODE: 'memory',
+        PANCAKE_WEBHOOK_FIXTURE_ENABLED: 'true', PANCAKE_WEBHOOK_FIXTURE_SECRET: secret, PANCAKE_TECHNICAL_HISTORY_ENABLED: 'true' };
+      for (const [key, value] of Object.entries(env)) vi.stubEnv(key, value);
+      const reader = new ConfiguredHybridFixtureReader(JSON.stringify([{ ...scope, baseUrl, accessToken: token, expiresAt: '2099-01-01T00:00:00Z' }]));
+      const composition = await Test.createTestingModule({ imports: [AppModule] })
+        .overrideProvider(PostgresService).useValue(new PostgresService({ connectionString: process.env.TEST_DATABASE_URL }))
+        .overrideProvider(HYBRID_FIXTURE_READER).useValue(reader).compile();
+      app = composition.createNestApplication<NestFastifyApplication>(new FastifyAdapter(), { logger: false });
+      app.setGlobalPrefix('v1');
+      await app.init();
+      const enrollment = await app.get(IntegrationIntake).enrollAsPrincipal(ctx, { connectionId: connection.id });
+      const headers = { authorization: 'Bearer ' + enrollment.token };
+      const counts = async () => (await db.query(`SELECT
+          (SELECT count(*) FROM lead WHERE workspace_id=$1)::int AS leads,
+          (SELECT count(*) FROM customer WHERE workspace_id=$1)::int AS customers,
+          (SELECT count(*) FROM handoff WHERE workspace_id=$1)::int AS handoffs,
+          (SELECT count(*) FROM source_native_message WHERE workspace_id=$1)::int AS mappings,
+          (SELECT count(*) FROM source_receipt WHERE workspace_id=$1)::int AS source_receipts,
+          (SELECT count(*) FROM commercial_envelope WHERE workspace_id=$1)::int AS envelopes,
+          (SELECT count(*) FROM attention_obligation WHERE workspace_id=$1)::int AS attention,
+          (SELECT count(*) FROM pilot_work_item WHERE workspace_id=$1)::int AS work`, [workspaceId])).rows[0];
+      const before = await counts();
+      expect(Object.values(before)).toEqual(Array<number>(8).fill(0));
+      const { originalMeta: _originalMeta, ...fixture } = structuredClone(PANCAKE_SYNTHETIC_FIXTURE);
+      fixture.payload.page_id = pageId;
+      fixture.payload.data.conversation.id = conversationId;
+      Object.assign(fixture.payload.data.message, { id: 'fixture-native-message', page_id: pageId, conversation_id: conversationId,
+        inserted_at: providerTime, message: 'fixture-webhook-private' });
+      const raw = Buffer.from(JSON.stringify(fixture));
+      const webhook = await app.inject({ method: 'POST', url: '/v1/hybrid/pancake/webhook',
+        headers: { ...headers, 'x-pancake-signature': 'sha256=' + createHmac('sha256', secret).update(raw).digest('hex') },
+        payload: { enrollmentId: enrollment.enrollmentId, captureId: 'fixture-webhook', sequence: 1, payloadBase64: raw.toString('base64') } });
+      expect(webhook.statusCode, webhook.body).toBe(201);
+      expect(await counts()).toEqual(before);
+      const acquire = (sequence = 2) => app!.inject({ method: 'POST', url: '/v1/hybrid/pancake/technical-history', headers,
+        payload: { enrollmentId: enrollment.enrollmentId, captureId: 'fixture-history-' + sequence, sequence } });
+      const history = await acquire();
+      expect(history.statusCode, history.body).toBe(201);
+      expect((await acquire()).json()).toMatchObject({ disposition: 'duplicate', receiptId: history.json().receiptId });
+      expect(calls).toBe(1);
+      expect(await counts()).toEqual(before);
+      const reconcile = () => app!.inject({ method: 'GET', url: '/v1/hybrid/pancake/technical-message-reconciliation', headers });
+      const view = await reconcile();
+      expect(view.statusCode, view.body).toBe(200);
+      expect(view.json()).toMatchObject({ completeness: 'UNKNOWN', coverage: { inspected: 3, providerContinuation: 'PRESENT' },
+        items: [{ identity: { messageId: 'fixture-native-message' }, status: 'matched', deliveries: [
+          { receiptId: webhook.json().receiptId, receiptStore: 'integration_receipt', delivery: 'webhook' },
+          { receiptId: history.json().receiptId, receiptStore: 'integration_receipt', delivery: 'history' },
+        ] }, { identity: { messageId: 'fixture-second-message' }, status: 'history_only', unknownFacts: ['occurredAt'] }] });
+      expect(view.body).not.toMatch(/fixture-private-sender|fixture-(?:history|webhook)-private|fixture-continuation/u);
+      const resolveReceipt = (receiptId: string, messageId: string) =>
+        app!.get(IntegrationIntake).resolvePancakeTechnicalReceipt(headers.authorization, { receiptId, messageId });
+      await expect(resolveReceipt(history.json().receiptId, 'fixture-native-message')).resolves.toMatchObject({
+        workspaceId, connectionId: connection.id, pageId, conversationId, completeness: 'UNKNOWN',
+        receipt: { receiptId: history.json().receiptId, captureId: 'fixture-history-2',
+          originalEnrollmentId: enrollment.enrollmentId, payloadDigest: expect.stringMatching(/^[a-f0-9]{64}$/u), delivery: 'history' },
+      });
+      await expect(resolveReceipt(webhook.json().receiptId, 'fixture-second-message'))
+        .rejects.toMatchObject({ code: 'OBSERVATION_NOT_FOUND' });
+      expect(await counts()).toEqual(before);
+      await new Promise(resolve => setTimeout(resolve, 1050));
+      wrongScope = true;
+      expect((await acquire(3)).statusCode).toBe(502);
+      await source.revokeConnection(ctx, connection.id);
+      expect((await reconcile()).statusCode).toBe(403);
+      expect((await acquire()).statusCode).toBe(403);
+      await expect(resolveReceipt(history.json().receiptId, 'fixture-native-message'))
+        .rejects.toMatchObject({ code: 'SOURCE_CONNECTION_UNAVAILABLE' });
+      expect((await db.query('SELECT id FROM integration_receipt WHERE enrollment_id=$1', [enrollment.enrollmentId])).rowCount).toBe(2);
+    } finally {
+      await app?.close();
+      provider.closeAllConnections();
+      if (provider.listening) await new Promise<void>(resolve => provider.close(() => resolve()));
+      await db.onModuleDestroy();
+      vi.unstubAllEnvs();
+    }
+  }, 15_000);
+
   it('reconciles signed inbound and two history pages without creating additional commercial observations', async () => {
     const db = new PostgresService({ connectionString: process.env.TEST_DATABASE_URL });
     const workspaceId = 'qa-inbound-' + randomUUID();

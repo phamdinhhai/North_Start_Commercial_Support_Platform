@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { createPancakeSyntheticReplyPorts, type PancakeSyntheticReplyDraft, type PancakeSyntheticReplyEffect } from './pancake-synthetic-reply';
+import { execFileSync } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
+import { resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { bindPancakeSyntheticReplyDraft, createPancakeSyntheticReplyPorts,
+  type PancakeSyntheticReplyDraft, type PancakeSyntheticReplyEffect } from './pancake-synthetic-reply';
 import { GovernedActionService } from '../../application/governed-action/governed-action.service';
 import type { ActionActor } from '../../domain/governed-action/governed-action.types';
 import { createSyntheticActionPorts } from './synthetic-runtime';
@@ -20,6 +25,49 @@ function simulator() {
   };
 }
 describe('Pancake governed reply simulator boundary', () => {
+  it('reconstitutes the approved binding in another process and keeps missing effect knowledge unknown', () => {
+    const source = pathToFileURL(resolve('src/infra/governed-action/pancake-synthetic-reply.ts')).href;
+    const child = (input: object) => JSON.parse(execFileSync(process.execPath, ['--no-warnings', '--experimental-strip-types', '--input-type=module', '-e', `
+      import { readFileSync } from 'node:fs';
+      const { source, draft, key, env, approvedDraftRef } = JSON.parse(readFileSync(0, 'utf8'));
+      const { bindPancakeSyntheticReplyDraft, createPancakeSyntheticReplyPorts } = await import(source);
+      const bindingKey = Buffer.from(key, 'base64');
+      if (!approvedDraftRef) {
+        console.log(JSON.stringify({ ref: bindPancakeSyntheticReplyDraft(draft, bindingKey), pid: process.pid }));
+      } else {
+        const simulator = { current: async () => ({ revision: draft.conversationRevision, replyToMessageId: draft.replyToMessageId }),
+          dispatch: async () => { throw Error('Unexpected redispatch'); }, observe: async () => null };
+        const ports = createPancakeSyntheticReplyPorts(draft, simulator, env, { bindingKey, approvedDraftRef, isCurrentGrant: async () => true });
+        const request = { workspaceId: draft.workspaceId, capabilityId: 'pancake.message.send', target: ports.target,
+          arguments: { draftRef: approvedDraftRef }, idempotencyKey: 'fixture-original-attempt' };
+        const signal = new AbortController().signal;
+        const current = await ports.verifier.readCurrentState(request, signal);
+        const readback = await ports.verifier.readback(request, signal);
+        console.log(JSON.stringify({ pid: process.pid, current, readback }));
+      }`], { input: JSON.stringify(input), encoding: 'utf8', timeout: 8000, windowsHide: true }));
+    const common = { source, draft, env, key: randomBytes(32).toString('base64') };
+    const first = child(common);
+    const second = child({ ...common, approvedDraftRef: first.ref });
+    expect(first.pid).not.toBe(second.pid);
+    expect(second).toMatchObject({ current: { status: 'OBSERVED', value: { replyToMessageId: draft.replyToMessageId } },
+      readback: { observation: 'UNKNOWN', reason: 'SEND_UNRESOLVED' } });
+  }, 10_000);
+
+  it('rejects changed approved context and checks current grant before dispatch or observation', async () => {
+    const bindingKey = randomBytes(32);
+    const approvedDraftRef = bindPancakeSyntheticReplyDraft(draft, bindingKey);
+    const authority = { bindingKey, approvedDraftRef, isCurrentGrant: async () => false };
+    const provider = simulator();
+    expect(() => createPancakeSyntheticReplyPorts({ ...draft, conversationRevision: 'fixture-new' }, provider, env, authority))
+      .toThrow('PANCAKE_REPLY_BINDING_INVALID');
+    const ports = createPancakeSyntheticReplyPorts(draft, provider, env, authority);
+    const request = { workspaceId: draft.workspaceId, capabilityId: 'pancake.message.send', target: ports.target,
+      arguments: { draftRef: approvedDraftRef }, idempotencyKey: 'fixture-attempt', attempt: 1, proposalId: 'proposal',
+      canonicalArguments: '{}', argumentDigest: 'digest' };
+    const signal = new AbortController().signal;
+    await expect(ports.executor.execute(request, signal)).resolves.toMatchObject({ status: 'NOT_APPLIED' });
+    await expect(ports.verifier.readback(request, signal)).resolves.toMatchObject({ observation: 'UNKNOWN', reason: 'SEND_UNRESOLVED' });
+  });
   it('uses one approved intent and recovers only by matching independent readback', async () => {
     const capabilityId = 'pancake.message.send';
     const proposer: ActionActor = { kind: 'human', id: 'fixture-proposer', workspaceId: draft.workspaceId };

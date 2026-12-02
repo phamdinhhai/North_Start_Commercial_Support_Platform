@@ -115,7 +115,7 @@ describe('Meta Lead Ads fixture HTTP route', () => {
       receiptId: 'fixture-receipt', completeness: 'UNKNOWN', disposition: 'stored',
       observation: {
         native: { accountId: scope.accountId, leadId: `fixture-${leadId}` },
-        facts: { providerResourceId: leadId, formId, createdAt: '2026-11-03T10:30:00.000Z' },
+        facts: { providerResourceId: leadId, formId, createdAt: '2026-11-03T10:30:00.000Z', deliverySource: 'SIGNED_WEBHOOK' },
       },
     });
     expect(requests).toHaveLength(1);

@@ -1,7 +1,8 @@
 import type { AuthContext } from './auth';
 import type { ProviderReadCredentialFence } from './provider-credentials';
-import type { BoundedPancakeMessageSightings } from './pancake-message-sighting';
-import type { MetaLeadQualificationObservation } from './meta-lead-ads-fixture';
+import type { BoundedPancakeMessageSightings, PancakeTechnicalReceipt, PancakeTechnicalReceiptReference } from './pancake-message-sighting';
+import type { MetaLeadQualificationObservation, MetaLeadQualificationListItem } from './meta-lead-ads-fixture';
+import type { MessengerReceipt } from './messenger-observation';
 
 /** Experimental metadata receipt contracts. // ADR-006 — no commercial mutation authority. */
 export interface IntegrationScope {
@@ -73,7 +74,16 @@ export function isMetaPageMessagingSurface(surface: IntegrationProviderSurface):
     return surface === 'meta-page-conversations' || surface === 'meta-page-message-history';
 }
 
+export function metaLeadFormPermission(scope: IntegrationScope): string | undefined {
+    if (scope.providerSurface !== 'meta-lead-forms' || scope.accountId !== scope.pageId ||
+        !/^[1-9]\d{0,19}$/u.test(scope.pageId) || !scope.target || Object.keys(scope.target).join() !== 'formId') return undefined;
+    const formId = /^fixture-([1-9]\d{0,19})$/u.exec(scope.target.formId)?.[1];
+    return formId ? 'leadads.form:' + formId + '.read' : undefined;
+}
+
 export function managedFixtureReadRule(scope: IntegrationScope) {
+    const form = metaLeadFormPermission(scope);
+    if (form) return { provider: 'meta-page', permission: form } as const;
     if (scope.accountId !== scope.pageId || !scope.target?.conversationId) return undefined;
     if (scope.providerSurface === 'pancake-conversations' && scope.target.pageId === scope.accountId) {
         return { provider: 'pancake', permission: 'messages.read' } as const;
@@ -135,6 +145,12 @@ export interface IntegrationStore {
     append(enrollment: Enrollment, upload: Upload, fingerprint: string, credentialFence?: ProviderReadCredentialFence): Promise<ReceiptAck>;
     assertHybridActive?(enrollment: Enrollment): Promise<AuthContext | void>;
     readHybrid?(enrollment: Enrollment, acrossConnection?: boolean): Promise<readonly (Upload & {readonly receiptId?: string; readonly fingerprint?: string})[]>;
-    readPancakeMessageSightings?(enrollment: Enrollment): Promise<BoundedPancakeMessageSightings>;
+    findHybridCapture?(enrollment: Enrollment, captureId: string): Promise<(Upload & {readonly receiptId: string; readonly fingerprint: string}) | undefined>;
+    assertPancakeSourceActive?(enrollment: Enrollment): Promise<AuthContext>;
+    readPancakeMessageSightings?(enrollment: Enrollment, technicalOnly?: boolean): Promise<BoundedPancakeMessageSightings>;
+    readPancakeTechnicalReceipt?(enrollment: Enrollment,
+        ref: PancakeTechnicalReceiptReference): Promise<PancakeTechnicalReceipt | undefined>;
     readMetaLeadQualification?(enrollment: Enrollment, formId: string, leadId: string): Promise<MetaLeadQualificationObservation | undefined>;
+    listMetaLeadQualifications?(enrollment: Enrollment, formId: string): Promise<readonly MetaLeadQualificationListItem[]>;
+    readMessengerReceipts?(enrollment: Enrollment): Promise<readonly MessengerReceipt[]>;
 }

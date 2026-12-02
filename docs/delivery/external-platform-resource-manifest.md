@@ -78,3 +78,33 @@ Next budget is one existing heavyweight checkout, one sequential Core/External h
 ## NS-WP-00 message pack
 
 Reused `ns-ep-1202` for `candidate/external-message-pack-20261202`. The cumulative `2007581` ref stays available for Core review. Inventory remains 93 worktrees, including four confirmed External-owned checkouts. No additions or retirements. No donor clone or dependency installation. `qa_pancake_message_pack` was dropped and its absence verified. The retained PG16 cluster was stopped and its PID file cleared. [Before and after measurements](external-ns-wp11-message-pack-handoff.md)
+
+## NS-WP-03/11 and channel-pack verification
+
+| Resource | Before | After | Delta |
+| --- | --- | --- | --- |
+| Disk free | C 10.55 GiB, D 14.02 GiB | C 10.54 GiB, D 13.94 GiB | C −0.01 GiB, D −0.08 GiB |
+| Available RAM | 4.23 GiB | 4.16 GiB | −0.07 GiB |
+| External-owned worktrees | 4 of 93 | 4 of 93 | 0 |
+| Active execution worktrees | 1 | 0 | 1 handed off |
+| Retained worktrees | 3 RETAINED and 1 in use | 3 RETAINED and 1 HANDOFF_PENDING | No retirements |
+| Disposable test databases | 0 | 0 | 11 generated databases across diagnostics and final checks. Five belong to the exact runtime run. |
+| Owned background processes | 0 | 0 | Verification workers, Nest and loopback providers exited. PostgreSQL was stopped. |
+
+Reused `ns-ep-1202` with its existing dependencies. Stable integration branch `candidate/external-managed-acquisition-20261202` remains at `04863b1`. `candidate/external-channel-packs-20261202` is HANDOFF_PENDING with runtime `9e8a326`. Dirty OAuth, both Companion worktrees, unique evidence and untracked Core audit text remain preserved. Read-only sub-agents used the existing checkout and ended without owning any runtimes or worktrees. The dry-run prune listed no entries. No new worktree, donor clone, heavyweight dependency tree or database distribution was added.
+
+The runner used the authorized local maintenance connection and disposed only its generated databases. Direct `north_start_ci` use was rejected before connection. The pre-existing database and its earlier synthetic rows were outside the run. The generated-database catalog check returned zero, the PID file was absent and port 55445 had zero listeners. Exact logs and the reusable runner remain available. Continue with a single controlled heavy lane and retire only after evidence and ownership are established. [Channel handoff and verification](external-channel-packs-handoff.md)
+
+## NS-WP-00 continuous acquisition and contextual orders
+
+| Resource | Before | After |
+| --- | --- | --- |
+| C free | 10.09 GiB | 10.03 GiB |
+| D free | 13.94 GiB | 13.90 GiB |
+| Available RAM | 4.94 GiB | 4.87 GiB |
+| Repository worktrees | 93, four External-owned | 93, four External-owned |
+| Owned verification processes | 0 | 0 |
+
+Reused `ns-ep-1202`, its existing ordinary product/frontend dependency directories, the existing Chromium binary and the retained PG16.16 distribution. PostgreSQL suites and Chromium ran serially against separately provisioned databases on the retained loopback cluster. No new worktree, dependency installation, donor clone or retirement. Preserved the dirty OAuth checkout, both earlier Companion worktrees, unknown-owner resources and the untracked Core audit text. The resource numbers measure host-wide free space.
+
+Exact runs disposed five generated PG suite databases and separate browser fixture databases. A canceled PowerShell start pipeline left a stale PID file for a confirmed dead process. The exact PID file was moved into the D evidence directory before reuse and the cluster started and stopped cleanly thereafter. The final corrected read-only catalog query confirmed zero matching generated databases. Port 55445 had zero listeners and the retained cluster's PID file was absent. The earlier diagnostic data in `north_start_ci` was outside the runs. Dev and exact screenshot evidence remain on D and no recursive cleanup was performed. `ns-ep-1202` is ready for controlled handoff. [Exact verification and artifact paths](external-continuous-context-handoff.md)

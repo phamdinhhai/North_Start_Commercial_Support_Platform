@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { IntegrationError, type IntegrationScope, type Upload } from '../../ports/integration';
 import type { SqlExecutor } from '../postgres/postgres.service';
-import type { MetaLeadQualificationObservation } from '../../ports/meta-lead-ads-fixture';
+import { META_QUALIFICATION_LIMIT, type MetaLeadQualificationListItem, type MetaLeadQualificationObservation } from '../../ports/meta-lead-ads-fixture';
 
 const nativeId = /^[1-9]\d{0,19}$/u;
 const indexed = 'meta-lead-native-observation';
@@ -107,4 +107,35 @@ export async function readMetaLeadQualification(tx: SqlExecutor, scope: Integrat
       : inspected.length > 1 ? 'MATCHED_IN_INSPECTED_DELIVERIES' : 'UNKNOWN',
     completeness: 'UNKNOWN',
   };
+}
+
+/** Resolve native IDs from their first receipt, including receipts written before this listing. */
+export async function listMetaLeadQualifications(tx: SqlExecutor, scope: IntegrationScope, formId: string):
+  Promise<readonly MetaLeadQualificationListItem[]> {
+  const { rows } = await tx.query<{ leads: unknown; lead_id: string | null; created_at: string;
+    id: string; first_seen: Date; receipt_id: string }>(`
+    SELECT CASE WHEN e.scope->>'providerSurface'='meta-lead-forms' THEN r.metadata #> '{observation,facts,leads}' END AS leads,
+      r.metadata #>> '{observation,facts,providerResourceId}' AS lead_id,
+      a.new_value->>'createdAt' AS created_at, a.entity_id AS id, a.timestamp AS first_seen, r.id AS receipt_id
+    FROM audit_record a
+    JOIN integration_receipt r ON r.id::text=a.new_value->>'receiptId'
+    JOIN integration_enrollment e ON e.id=r.enrollment_id
+    WHERE a.workspace_id=$1 AND a.entity_type=$2 AND a.event_type='integration.meta-lead.observed'
+      AND e.scope @> jsonb_build_object('workspaceId',$1::text,'pageId',$3::text)
+      AND r.metadata #>> '{observation,sourceAuthority}'='synthetic_fixture'
+      AND r.metadata #>> '{observation,method}'='official-api'
+      AND r.metadata #>> '{observation,facts,formId}'=$4
+      AND ((e.scope->>'providerSurface'='meta-lead-forms' AND e.scope #>> '{target,formId}'='fixture-' || $4
+          AND r.metadata #>> '{observation,operationKey}' LIKE 'meta-lead-discovery:%')
+        OR (e.scope->>'providerSurface'='meta-lead-ads'
+          AND e.scope #>> '{target,leadId}'='fixture-' || (r.metadata #>> '{observation,facts,providerResourceId}')))
+    ORDER BY a.timestamp,a.entity_id LIMIT $5`, [scope.workspaceId, indexed, scope.pageId, formId, META_QUALIFICATION_LIMIT + 1]);
+  return rows.map(row => {
+    const leads = record(row.leads);
+    const candidates = leads ? Object.keys(leads).filter(id => leads[id] === row.created_at) : [row.lead_id];
+    const leadId = candidates.find(id => id && nativeId.test(id) && reference(scope, formId, id) === row.id);
+    if (!leadId) throw new IntegrationError('OBSERVATION_UNAVAILABLE', 503);
+    return { leadId, createdAt: row.created_at, nativeObservationId: row.id,
+      firstSeenAt: row.first_seen.toISOString(), firstReceiptId: row.receipt_id };
+  });
 }

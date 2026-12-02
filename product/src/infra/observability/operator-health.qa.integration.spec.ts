@@ -4,6 +4,8 @@ import { PostgresService } from '../postgres/postgres.service';
 import { Migrator, loadMigrations } from '../postgres/migrator';
 import { PgOperatorSyncHealthReader } from './pg-operator-sync-health.reader';
 import { OperatorSyncHealthQuery } from '../../application/operator-sync-health';
+import { PgSyncCheckpointStore } from '../sync/pg-sync-checkpoint.store';
+import { admitSyncObservation } from '../../application/durable-sync/admission';
 
 const suite = process.env.TEST_DATABASE_URL ? describe : describe.skip;
 suite('independent operator health PostgreSQL acceptance', () => {
@@ -44,5 +46,19 @@ suite('independent operator health PostgreSQL acceptance', () => {
     await expect(service.command(manager, result.items[0].streamId, 'pause')).rejects.toMatchObject({ code: 'FORBIDDEN' });
     await expect(service.report({ ...manager, role: 'sales' })).rejects.toMatchObject({ code: 'FORBIDDEN' });
     expect(controlled).toBe(false);
+  });
+  it('projects the permitted pause and resume controls and durably applies each command', async () => {
+    const checkpoints = new PgSyncCheckpointStore(db, admitSyncObservation, async () => {});
+    const service = new OperatorSyncHealthQuery(reader, checkpoints, true);
+    const admin = { workspaceId, userId: 'qa-admin', role: 'admin' as const, isDemo: false };
+    const { streamId } = (await service.report(admin)).items[0];
+    const current = async () => (await service.report(admin)).items.find(item => item.streamId === streamId);
+    expect(await current()).toMatchObject({ operatorControl: 'pause' });
+    await service.command(admin, streamId, 'pause');
+    expect(await current()).toMatchObject({ operatorControl: 'resume', state: 'DISABLED' });
+    await service.command(admin, streamId, 'resume');
+    expect(await current()).toMatchObject({ operatorControl: 'pause' });
+    await service.command(admin, streamId, 'revoke');
+    expect(await current()).toMatchObject({ operatorControl: null, state: 'REVOKED' });
   });
 });
