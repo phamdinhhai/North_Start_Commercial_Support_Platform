@@ -33,6 +33,7 @@ const displayNames: Record<string, string> = {
   'meta-ads': 'Meta Ads', 'tiktok-marketing': 'TikTok Marketing', 'google-ads': 'Google Ads',
   'pancake-pos': 'Pancake POS', 'zalo-oa': 'Zalo OA',
   'tiktok-campaigns': 'TikTok Campaigns', 'google-ads-ad-groups': 'Google Ads Ad Groups',
+  'tiktok-ad-groups': 'TikTok Ad Groups', 'tiktok-ads': 'TikTok Ads',
   'pancake-pos-orders': 'Pancake POS Orders',
 };
 

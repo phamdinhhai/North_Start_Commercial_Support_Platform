@@ -12,6 +12,8 @@ const apiSurfaceNames: ReadonlyMap<string, string> = new Map([
   ['zalo-oa', 'Zalo OA'],
   ['meta-lead-ads', 'Meta Lead Ads'],
   ['tiktok-campaigns', 'TikTok Campaigns'],
+  ['tiktok-ad-groups', 'TikTok Ad Groups'],
+  ['tiktok-ads', 'TikTok Ads'],
   ['google-ads-ad-groups', 'Google Ads Ad Groups'],
   ['pancake-pos-orders', 'Pancake POS Orders'],
 ]);

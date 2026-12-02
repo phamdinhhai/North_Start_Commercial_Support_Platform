@@ -135,9 +135,16 @@ suite('hybrid receipts reuse existing PostgreSQL checkpoint transaction',()=>{
     accessToken: 'pancake-pos-fixture-http', system: 'pancake_pos', facts: { providerResourceId: '42', status: 1 } },
    { providerSurface: 'zalo-oa', accountId: '789', target: { oaId: 'fixture-789' },
     accessToken: 'zalo-fixture-http', system: 'zalo_oa', facts: { providerResourceId: '789', providerVerified: 'true' } },
+   { providerSurface: 'tiktok-ad-groups', accountId: '456', target: { campaignId: 'fixture-123', adGroupId: 'fixture-222' },
+    accessToken: 'tiktok-fixture-http', system: 'tiktok_marketing', facts: { providerResourceId: '222', providerCampaignId: '123' },
+    identity: { objectType: 'adGroup', objectId: 'fixture-222', parentId: 'fixture-123' } },
+   { providerSurface: 'tiktok-ads', accountId: '456', target: { campaignId: 'fixture-123', adGroupId: 'fixture-222', adId: 'fixture-333' },
+    accessToken: 'tiktok-fixture-http', system: 'tiktok_marketing', facts: { providerResourceId: '333', providerCampaignId: '123', providerAdGroupId: '222' },
+    identity: { objectType: 'ad', objectId: 'fixture-333', parentId: 'fixture-222' } },
   ].map(item => ({ ...item, workspaceId: workspace, connectionId: 'fixture-http-' + item.providerSurface, pageId: item.accountId }));
   const forwarded: Array<{ path: string; method: string; page?: string }> = [];
   let limited = true;
+  let wrongAdParent = true;
   const emulator = createServer(async (request, response) => {
    const url = new URL(request.url ?? '/', 'http://localhost');
    const call = { path: url.pathname, method: request.method ?? '', page: undefined as string | undefined };
@@ -153,6 +160,25 @@ suite('hybrid receipts reuse existing PostgreSQL checkpoint transaction',()=>{
      dimensions: { campaign_id: call.page === '1' ? '124' : '123', stat_time_day: '2026-11-02 00:00:00' },
      metrics: { impressions: '42', clicks: '4', spend: '19.75' },
     }], page_info: { page: Number(call.page), page_size: 100, total_page: 2 } } });
+   }
+   if (url.pathname === '/open_api/v1.3/adgroup/get/' || url.pathname === '/open_api/v1.3/ad/get/') {
+    const isAd = url.pathname.endsWith('/ad/get/');
+    call.page = url.searchParams.get('page') ?? undefined;
+    const fields = JSON.parse(url.searchParams.get('fields') ?? '[]');
+    const expectedFields = ['advertiser_id', 'campaign_id', 'adgroup_id', ...(isAd ? ['ad_id'] : [])];
+    const filters = JSON.parse(url.searchParams.get('filtering') ?? '{}');
+    if (request.headers['access-token'] !== 'tiktok-fixture-http' ||
+        url.searchParams.get('advertiser_id') !== '456' ||
+        JSON.stringify(fields) !== JSON.stringify(expectedFields) ||
+        JSON.stringify(filters) !== JSON.stringify({ campaign_ids: ['123'], adgroup_ids: ['222'], ...(isAd ? { ad_ids: ['333'] } : {}) })) {
+     return send({}, 403);
+    }
+    const mismatched = isAd && wrongAdParent;
+    if (mismatched) wrongAdParent = false;
+    const row = { advertiser_id: '456', campaign_id: '123', adgroup_id: mismatched ? '224' : '222', ...(isAd ? { ad_id: '333' } : {}) };
+    return send({ code: 0, data: {
+     list: [row], page_info: { page: Number(call.page), page_size: 100, total_page: 1 },
+    } });
    }
    if (url.pathname === '/v25/customers/9999999999/googleAds:search') {
     const chunks: Buffer[] = [];
@@ -204,6 +230,12 @@ suite('hybrid receipts reuse existing PostgreSQL checkpoint transaction',()=>{
      expect((await db.query('SELECT id FROM integration_receipt WHERE enrollment_id=$1', [grant.enrollmentId])).rowCount).toBe(0);
      await new Promise(resolve => setTimeout(resolve, 1050));
     }
+    if (item.providerSurface === 'tiktok-ads') {
+     const blocked = await invoke();
+     expect(blocked.statusCode, blocked.body).toBe(502);
+     expect((await db.query('SELECT id FROM integration_receipt WHERE enrollment_id=$1', [grant.enrollmentId])).rowCount).toBe(0);
+     await new Promise(resolve => setTimeout(resolve, 1050));
+    }
     const first = await invoke();
     expect(first.statusCode, first.body).toBe(201);
     const receipt = first.json();
@@ -216,7 +248,7 @@ suite('hybrid receipts reuse existing PostgreSQL checkpoint transaction',()=>{
     expect(view.statusCode, view.body).toBe(200);
     expect(view.json()).toMatchObject({
      completeness: 'UNKNOWN', identityStatus: 'UNKNOWN',
-     observations: [{ fixture: true, native: { system: item.system, accountId: item.accountId }, payload: { facts: item.facts } }],
+     observations: [{ fixture: true, native: { system: item.system, accountId: item.accountId, ...item.identity }, payload: { facts: item.facts } }],
     });
     expect(view.body).not.toContain(item.accessToken);
     await intake.revokeAsPrincipal(ctx(), { enrollmentId: grant.enrollmentId });
@@ -231,6 +263,9 @@ suite('hybrid receipts reuse existing PostgreSQL checkpoint transaction',()=>{
     { path: '/v25/customers/9999999999/googleAds:search', method: 'POST', page: 'fixture-google-next' },
     { path: '/api/v1/shops/99/orders/42', method: 'GET', page: undefined },
     { path: '/v2.0/oa/getoa', method: 'GET', page: undefined },
+    { path: '/open_api/v1.3/adgroup/get/', method: 'GET', page: '1' },
+    { path: '/open_api/v1.3/ad/get/', method: 'GET', page: '1' },
+    { path: '/open_api/v1.3/ad/get/', method: 'GET', page: '1' },
    ]);
 
    const google = connections[1];

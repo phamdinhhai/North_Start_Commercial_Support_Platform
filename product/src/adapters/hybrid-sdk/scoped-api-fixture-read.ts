@@ -1,4 +1,4 @@
-import { IntegrationError, apiFixtureTarget, type IntegrationScope } from '../../ports/integration';
+import { IntegrationError, apiFixtureTarget, matchesApiFixtureTarget, type IntegrationScope } from '../../ports/integration';
 import type { HybridFixtureReader } from '../../ports/hybrid-fixture-reader';
 import { TikTokMarketingConnector, TikTokReadError } from '../tiktok-marketing/tiktok-marketing-connector';
 import { PancakePosOrders, PancakePosReadError } from '../pancake-pos/pancake-pos-orders';
@@ -71,8 +71,7 @@ async function readProvider(
   const fixtureId = scope.target?.[targetKey];
   const providerResourceId = /^fixture-([1-9]\d{0,19})$/u.exec(fixtureId ?? '')?.[1];
   const adGroups = scope.providerSurface === 'google-ads-ad-groups';
-  const targetKeys = adGroups ? 'adGroupId,campaignId' : targetKey;
-  if (!fixtureId || !providerResourceId || !scope.target || Object.keys(scope.target).sort().join() !== targetKeys) {
+  if (!fixtureId || !providerResourceId || !scope.target || !matchesApiFixtureTarget(scope.providerSurface, scope.target)) {
     throw new IntegrationError('FIXTURE_TARGET_REQUIRED', 403);
   }
   const native = { accountId: scope.accountId, [targetKey]: fixtureId };
@@ -145,6 +144,27 @@ async function readProvider(
       return { records: page.records, next: page.nextPage };
     }, record => record.campaignId === providerResourceId, beforeDispatch);
     return { native, facts: { providerResourceId: campaign.campaignId } };
+  }
+  if (scope.providerSurface === 'tiktok-ad-groups' || scope.providerSurface === 'tiktok-ads') {
+    const { campaignId, adGroupId } = scope.target;
+    const providerCampaignId = campaignId.slice('fixture-'.length);
+    const providerAdGroupId = adGroupId.slice('fixture-'.length);
+    if (scope.providerSurface === 'tiktok-ad-groups') {
+      const group = await findScopedRow(async (pageNumber: number | undefined) => {
+        const page = await connector.readAdGroupPage({ page: pageNumber, campaignId: providerCampaignId, adGroupId: providerAdGroupId });
+        return { records: page.records, next: page.nextPage };
+      }, record => record.adGroupId === providerResourceId, beforeDispatch);
+      return { native: { ...native, campaignId }, facts: { providerResourceId: group.adGroupId, providerCampaignId: group.campaignId } };
+    }
+    const ad = await findScopedRow(async (pageNumber: number | undefined) => {
+      const page = await connector.readAdPage({
+        page: pageNumber, campaignId: providerCampaignId, adGroupId: providerAdGroupId, adId: providerResourceId,
+      });
+      return { records: page.records, next: page.nextPage };
+    }, record => record.adId === providerResourceId, beforeDispatch);
+    return { native: { ...native, campaignId, adGroupId }, facts: {
+      providerResourceId: ad.adId, providerCampaignId: ad.campaignId, providerAdGroupId: ad.adGroupId,
+    } };
   }
   const reportDate = connection.reportDate;
   if (!reportDate) throw new IntegrationError('PROVIDER_REPORT_DATE_REQUIRED', 503);

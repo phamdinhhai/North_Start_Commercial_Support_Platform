@@ -29,7 +29,8 @@ const prefixes: Record<IntegrationScope['providerSurface'], string> = {
  'hubspot-crm': 'hs', 'meta-ads': 'meta', 'pancake-conversations': 'pancake',
  'pancake-pos': 'pancake-pos', 'tiktok-marketing': 'tiktok', 'google-ads': 'google', 'zalo-oa': 'zalo',
  'meta-lead-ads': 'meta',
- 'tiktok-campaigns': 'tiktok', 'google-ads-ad-groups': 'google', 'pancake-pos-orders': 'pancake-pos',
+ 'tiktok-campaigns': 'tiktok', 'tiktok-ad-groups': 'tiktok', 'tiktok-ads': 'tiktok',
+ 'google-ads-ad-groups': 'google', 'pancake-pos-orders': 'pancake-pos',
 };
 
 /** Server-owned fixture config; never accepts provider endpoints or credentials from a client. */

@@ -12,7 +12,7 @@ export interface IntegrationScope {
 }
 export const integrationProviderSurfaces = [
     'pancake-conversations', 'meta-ads', 'hubspot-crm', 'tiktok-marketing', 'google-ads', 'pancake-pos', 'zalo-oa', 'meta-lead-ads',
-    'tiktok-campaigns', 'google-ads-ad-groups', 'pancake-pos-orders',
+    'tiktok-campaigns', 'tiktok-ad-groups', 'tiktok-ads', 'google-ads-ad-groups', 'pancake-pos-orders',
 ] as const;
 export type IntegrationProviderSurface = typeof integrationProviderSurfaces[number];
 
@@ -23,9 +23,22 @@ export const apiFixtureTarget = {
     'zalo-oa': 'oaId',
     'meta-lead-ads': 'leadId',
     'tiktok-campaigns': 'campaignId',
+    'tiktok-ad-groups': 'adGroupId',
+    'tiktok-ads': 'adId',
     'google-ads-ad-groups': 'adGroupId',
     'pancake-pos-orders': 'shopId',
 } as const;
+
+export function matchesApiFixtureTarget(
+    surface: keyof typeof apiFixtureTarget,
+    target: Readonly<Record<string, unknown>>,
+): boolean {
+    const keys = surface === 'tiktok-ads' ? 'adGroupId,adId,campaignId'
+        : surface === 'tiktok-ad-groups' || surface === 'google-ads-ad-groups'
+            ? 'adGroupId,campaignId' : apiFixtureTarget[surface];
+    return Object.keys(target).sort().join() === keys &&
+        Object.values(target).every(value => typeof value === 'string' && /^fixture-[1-9]\d{0,19}$/u.test(value));
+}
 
 export function isApiFixtureSurface(surface: IntegrationProviderSurface): surface is keyof typeof apiFixtureTarget {
     return Object.hasOwn(apiFixtureTarget, surface);
