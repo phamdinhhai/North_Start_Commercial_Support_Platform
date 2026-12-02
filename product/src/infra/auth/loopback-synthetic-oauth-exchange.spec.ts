@@ -97,7 +97,7 @@ describe('synthetic provider OAuth on loopback', () => {
     await expect(service.start({ ...admin, isDemo: true }, connection.connectionId)).rejects.toThrow('FORBIDDEN');
     await expect(service.start({ ...admin, workspaceId: 'foreign' }, connection.connectionId)).rejects.toThrow('OAUTH_CONNECTION_UNAVAILABLE');
     const { state } = await start();
-    expect(start).toThrow('OAUTH_FLOW_BUSY');
+    await expect(start()).rejects.toThrow('OAUTH_FLOW_BUSY');
     await expect(service.complete({ ...admin, userId: 'different' }, { state, code })).rejects.toThrow('OAUTH_STATE_INVALID');
     await expect(service.complete({ ...admin, workspaceId: 'foreign' }, { state, code })).rejects.toThrow('OAUTH_STATE_INVALID');
     now += 300_001;

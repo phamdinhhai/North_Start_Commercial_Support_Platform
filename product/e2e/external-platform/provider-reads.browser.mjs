@@ -1,14 +1,27 @@
 import assert from 'node:assert/strict';
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { createServer } from 'node:http';
 import { fileURLToPath } from 'node:url';
 import { chromium, expect } from '@playwright/test';
+import { Client } from 'pg';
+import { validateRootDatabase } from '../../scripts/hybrid-browser/durable-e2e-policy.mjs';
 
 const product = fileURLToPath(new URL('../../', import.meta.url));
 const frontend = fileURLToPath(new URL('../../../frontend/', import.meta.url));
 const backend = 'http://127.0.0.1:3440';
 const web = 'http://127.0.0.1:5174';
+const dbTarget = validateRootDatabase(process.env.QA_DATABASE_URL, process.env.DATABASE_URL);
+if (!/^\/qa_browser_[a-z0-9_]+$/.test(dbTarget.pathname)) throw new Error('Expected a disposable browser fixture database');
+const pageId = 'fixture-browser-managed-page';
+const conversationId = 'fixture-browser-managed-conversation';
+const managed = {
+  workspaceId: 'qa-browser-a', providerSurface: 'pancake-conversations', accountId: pageId, pageId,
+  connectionId: randomUUID(), target: { pageId, conversationId },
+};
+const opaque = () => randomBytes(32).toString('base64url');
+const managedToken = 'oauth-fixture-' + opaque();
+const pendingCodes = new Map();
 const cases = [
   { providerSurface: 'meta-ads', accountId: 'act_12345', target: { campaignId: 'fixture-111' },
     accessToken: 'meta-fixture-browser', currency: 'USD', timezone: 'Asia/Ho_Chi_Minh', path: '/v27.0/act_12345/insights',
@@ -44,7 +57,37 @@ const scope = item => ({
 });
 const calls = [];
 const emulator = createServer(async (request, response) => {
-  const pathname = new URL(request.url ?? '/', 'http://localhost').pathname;
+  const url = new URL(request.url ?? '/', 'http://localhost');
+  const { pathname } = url;
+  const send = value => response.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(value));
+  if (pathname === '/authorize' && request.method === 'GET') {
+    if (url.searchParams.get('code_challenge_method') !== 'S256') return response.writeHead(400).end();
+    const code = 'oauth-fixture-' + opaque();
+    pendingCodes.set(code, url.searchParams.get('code_challenge'));
+    const redirect = new URL('/callback', baseUrl);
+    redirect.search = new URLSearchParams({ code, state: url.searchParams.get('state') }).toString();
+    return response.writeHead(302, { location: redirect.toString() }).end();
+  }
+  if (pathname === '/token' && request.method === 'POST') {
+    let body = '';
+    for await (const chunk of request) body += chunk;
+    const form = new URLSearchParams(body);
+    const code = form.get('code');
+    const challenge = pendingCodes.get(code);
+    pendingCodes.delete(code);
+    if (!challenge || challenge !== createHash('sha256').update(form.get('code_verifier') ?? '').digest('base64url')) {
+      return response.writeHead(400).end();
+    }
+    return send({ token_type: 'Bearer', expires_in: 600, access_token: managedToken,
+      scope: 'messages.read', account_id: pageId });
+  }
+  if (pathname === `/api/public_api/v1/pages/${pageId}/conversations/${conversationId}/messages`) {
+    if (request.method !== 'GET' || url.search || request.headers.authorization !== 'Bearer ' + managedToken) {
+      return response.writeHead(403).end();
+    }
+    calls.push(managed.providerSurface);
+    return send({ success: true, page_id: pageId, conversation_id: conversationId });
+  }
   const item = cases.find(entry => pathname === entry.path && request.method === entry.method);
   if (!item) return response.writeHead(404).end();
   if (request.method === 'POST') {
@@ -60,7 +103,14 @@ const baseUrl = 'http://127.0.0.1:' + emulator.address().port;
 const appEnv = {
   ...process.env, QA_CONTROL_SECRET: randomBytes(32).toString('hex'),
   AIL_RESEARCH_ENABLED: 'true', HYBRID_FIXTURE_ENABLED: 'true',
-  AIL_SIGNING_SECRET: randomBytes(32).toString('hex'), AIL_SCOPE_ALLOWLIST: JSON.stringify(cases.map(scope)),
+  AIL_SIGNING_SECRET: randomBytes(32).toString('hex'), AIL_SCOPE_ALLOWLIST: JSON.stringify([...cases.map(scope), managed]),
+  EXTERNAL_OAUTH_FIXTURE_ENABLED: 'true', EXTERNAL_OAUTH_FIXTURE_CUSTODY_KEY: randomBytes(32).toString('base64'),
+  EXTERNAL_OAUTH_FIXTURE_JSON: JSON.stringify({
+    authorizeUrl: baseUrl + '/authorize', redirectUri: baseUrl + '/callback', tokenUrl: baseUrl + '/token',
+    clientId: 'oauth-fixture-browser', pancakeReadBaseUrl: baseUrl + '/',
+    connections: [{ workspaceId: managed.workspaceId, connectionId: managed.connectionId,
+      provider: 'pancake', accountId: pageId, scopes: ['messages.read'] }],
+  }),
   HYBRID_API_FIXTURES_JSON: JSON.stringify(cases.map(item => ({
     ...scope(item), baseUrl, expiresAt: '2099-01-01T00:00:00Z', accessToken: item.accessToken,
     developerToken: item.developerToken, currency: item.currency, timezone: item.timezone,
@@ -101,6 +151,14 @@ try {
   start(['node_modules/vite/bin/vite.js', '--host', '127.0.0.1', '--port', '5174'], frontend,
     { ...process.env, NORTH_START_BACKEND_URL: backend });
   await Promise.all([ready(backend + '/v1/operator'), ready(web + '/v1/app/')]);
+  const seed = new Client({ connectionString: dbTarget.href });
+  try {
+    await seed.connect();
+    await seed.query(`INSERT INTO source_connection (id,workspace_id,provider,route,page_id,status)
+      VALUES($1,$2,'pancake','pancake-synthetic',$3,'active')`, [managed.connectionId, managed.workspaceId, pageId]);
+  } finally {
+    await seed.end();
+  }
   browser = await chromium.launch({ headless: true });
   const page = await browser.newPage();
   await openIntegrations(page, 'admin');
@@ -114,7 +172,33 @@ try {
     assert.equal(read.status(), 201, item.providerSurface);
     await expect(page.getByRole('status').filter({ hasText: 'Receipt' })).toContainText('UNKNOWN');
   }
-  assert.deepEqual(calls, cases.map(item => item.providerSurface));
+  await chooser.selectOption(managed.connectionId);
+  await expect(page.getByText('Chưa cấp quyền OAuth')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Đọc và lưu receipt' })).toBeDisabled();
+  const oauth = async (action, payload) => page.evaluate(async ({ action, payload }) => {
+    const session = await (await fetch('/v1/auth/session')).json();
+    const result = await fetch('/v1/integration/oauth-fixture/' + action, { method: 'POST',
+      headers: { 'content-type': 'application/json', 'X-CSRF-Token': session.csrfToken }, body: JSON.stringify(payload) });
+    if (result.status !== 201) throw Error('OAuth fixture request failed');
+    return result.json();
+  }, { action, payload });
+  const startFlow = await oauth('start', { connectionId: managed.connectionId });
+  const approval = await fetch(startFlow.authorizationUrl, { redirect: 'manual' });
+  assert.equal(approval.status, 302);
+  const params = new URL(approval.headers.get('location')).searchParams;
+  const status = await oauth('callback', { state: params.get('state'), code: params.get('code') });
+  assert.equal(status.state, 'CONFIGURED');
+  assert.ok(!JSON.stringify(status).includes(managedToken));
+  await page.reload();
+  await chooser.selectOption(managed.connectionId);
+  await expect(page.getByText('Credential OAuth đang hoạt động', { exact: false })).toBeVisible();
+  await page.getByRole('button', { name: 'Đọc và lưu receipt' }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'Receipt' })).toContainText('UNKNOWN');
+  await page.getByRole('button', { name: 'Thu hồi credential' }).click();
+  await expect(page.getByText('Credential đã thu hồi', { exact: false })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Đọc và lưu receipt' })).toBeDisabled();
+  const expectedSurfaces = [...cases.map(item => item.providerSurface), managed.providerSurface];
+  assert.deepEqual(calls, expectedSurfaces);
 
   const counts = await page.evaluate(async () => {
     const response = await fetch('/v1/integration/health');
@@ -122,7 +206,7 @@ try {
     const state = await response.json();
     return state.enrollments.map(item => [item.providerSurface, item.delivery.receiptCount]).sort();
   });
-  assert.deepEqual(counts, cases.map(item => [item.providerSurface, 1]).sort());
+  assert.deepEqual(counts, expectedSurfaces.map(surface => [surface, 1]).sort());
   const foreign = await browser.newPage();
   await openIntegrations(foreign, 'foreign');
   const other = await foreign.evaluate(async () => {
@@ -136,7 +220,8 @@ try {
   });
   assert.deepEqual(other, [{ workspaceId: 'qa-browser-b', count: 0 }, { workspaceId: 'qa-browser-b', count: 0 }]);
   await expect(foreign.getByRole('button', { name: 'Đọc và lưu receipt' })).toHaveCount(0);
-  console.log(JSON.stringify({ result: 'PASS', synthetic: true, providerCalls: calls, receipts: counts, foreignWorkspaceDenied: true }));
+  console.log(JSON.stringify({ result: 'PASS', synthetic: true, providerCalls: calls, receipts: counts,
+    managedOAuthReadAndRevoke: true, foreignWorkspaceDenied: true }));
 } catch (error) {
   console.error(error instanceof Error ? error.message : 'Provider browser fixture failed');
   console.error(log);
