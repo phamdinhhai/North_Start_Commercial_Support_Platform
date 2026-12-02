@@ -1,4 +1,4 @@
-import { Controller, Get, Header, Headers, HttpException, Inject, Param, Query } from '@nestjs/common';
+import { Body, Controller, Get, Header, Headers, HttpException, Inject, Param, Post, Query } from '@nestjs/common';
 import { AUTH_CONTEXT_RESOLVER, type AuthContextResolver } from '../ports/auth';
 import { CONVERSATION_ATTENTION_SERVICE } from '../ports/conversation-attention';
 import { ConversationAttentionError, type AttentionObligationPageOptions } from '../ports/conversation-attention';
@@ -31,6 +31,37 @@ export class AttentionController {
       const options = this.parseQuery(query);
       return this.service.listObligations(ctx, options);
     });
+  }
+
+  @Get('policy')
+  @Header('Cache-Control', 'no-store')
+  policy(@Headers() headers: Record<string, string | undefined>) {
+    return this.run(headers, ctx => this.service.getPolicy(ctx));
+  }
+
+  @Post('obligations/:id/close')
+  close(@Headers() headers: Record<string, string | undefined>, @Param('id') obligationId: string, @Body() body: unknown) {
+    return this.run(headers, ctx => this.service.closeWithHumanReply(ctx, this.requireObligationId(obligationId), body));
+  }
+
+  @Post('obligations/:id/archive')
+  archive(@Headers() headers: Record<string, string | undefined>, @Param('id') obligationId: string, @Body() body: unknown) {
+    return this.run(headers, ctx => this.service.archiveObligation(ctx, this.requireObligationId(obligationId), body));
+  }
+
+  @Post('obligations/:id/reopen')
+  reopen(@Headers() headers: Record<string, string | undefined>, @Param('id') obligationId: string, @Body() body: unknown) {
+    return this.run(headers, ctx => this.service.reopenObligation(ctx, this.requireObligationId(obligationId), body));
+  }
+
+  @Post('obligations/:id/resolve-reconciliation')
+  resolveReconciliation(@Headers() headers: Record<string, string | undefined>, @Param('id') obligationId: string, @Body() body: unknown) {
+    return this.run(headers, ctx => this.service.resolveReconciliation(ctx, this.requireObligationId(obligationId), body));
+  }
+
+  @Post('policy')
+  configurePolicy(@Headers() headers: Record<string, string | undefined>, @Body() body: unknown) {
+    return this.run(headers, ctx => this.service.configurePolicy(ctx, body));
   }
 
   @Get('leads/:id/obligations')
@@ -71,6 +102,11 @@ export class AttentionController {
       ...(query.pageId ? { pageId: query.pageId } : {}), ...(limit ? { limit } : {}),
       ...(query.cursor ? { cursor: query.cursor } : {}), ...(query.asOf ? { asOfIso: query.asOf } : {}),
     };
+  }
+
+  private requireObligationId(value: string): string {
+    if (!UUID_RE.test(value)) throw new ConversationAttentionError('INPUT_INVALID', 400);
+    return value;
   }
 
   private async run<T>(headers: Record<string, string | undefined>, operation: (ctx: NonNullable<ReturnType<AuthContextResolver['resolve']>>) => Promise<T>): Promise<T> {
