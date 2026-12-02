@@ -232,3 +232,8 @@ Runtime `8fd8e306f45dfaa4750d9652a68f8a34a36a53d9` passed 1,772 unit tests, type
 Chromium with loopback OIDC, Nest and PostgreSQL passed at `adaed48f2821ab33f2c5e748b432dd9635af76ab`. It exercised 11 of 11 preconfigured read selectors with one receipt each, plus Meta form discovery across two enrollments, managed Pancake read and revoke after process restart, two-admin governed tag and foreign workspace denial. Only `pg-sync-checkpoint.store.ts` and its PostgreSQL spec changed between the Chromium and runtime SHAs. Browser acceptance and the archive rehearsal are recorded at their actual source SHAs. New scope is one webhook, one form discovery operation and one recurring simulator stream. These are synthetic acceptance results. Provider live verification and production readiness remain pending.
 
 Local logs are in `D:/AI-for-Enterprise/ns-ep-pg16-1202`. See `interaction-pg-final.log`, `interaction-unit-final.log`, `interaction-browser.log`, `interaction-frontend-contract-final.log` and `interaction-frontend-build-final.log`. The frontend build emits an existing bundle-size warning.
+
+
+## NS-WP-11 and NS-WP-13 message pack
+
+Runtime `c2312c5b022338b185649c11ac6538675cc90958` adds the scoped Pancake message reconciliation read and a test-composed governed reply adapter. Focused PostgreSQL, 14 focused tests, typecheck and strict architecture passed. The controlled cumulative baseline remains `2007581`. [Scope, evidence and Core handoff](external-ns-wp11-message-pack-handoff.md)
