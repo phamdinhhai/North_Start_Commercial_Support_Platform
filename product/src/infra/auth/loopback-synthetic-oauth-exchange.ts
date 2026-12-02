@@ -1,5 +1,5 @@
 import { boundedResponseText } from './bounded-response';
-import { fixtureOAuthUrl, SyntheticOAuthError, type SyntheticOAuthTokenExchange } from '../../ports/synthetic-provider-oauth';
+import { fixtureOAuthUrl, SyntheticOAuthError, type SyntheticOAuthTokenExchange, type SyntheticOAuthTokenSet } from '../../ports/synthetic-provider-oauth';
 
 /** Exchanges a synthetic PKCE authorization code with a fixed loopback token endpoint. */
 export class LoopbackSyntheticOAuthExchange implements SyntheticOAuthTokenExchange {
@@ -15,7 +15,20 @@ export class LoopbackSyntheticOAuthExchange implements SyntheticOAuthTokenExchan
   }
   private readonly clientId: string;
 
-  async exchange(code: string, verifier: string) {
+  exchange(code: string, verifier: string): Promise<SyntheticOAuthTokenSet> {
+    return this.request(new URLSearchParams({
+      grant_type: 'authorization_code', client_id: this.clientId, redirect_uri: this.redirectUri,
+      code, code_verifier: verifier,
+    }));
+  }
+
+  refresh(refreshToken: string): Promise<SyntheticOAuthTokenSet> {
+    return this.request(new URLSearchParams({
+      grant_type: 'refresh_token', client_id: this.clientId, refresh_token: refreshToken,
+    }));
+  }
+
+  private async request(body: URLSearchParams): Promise<SyntheticOAuthTokenSet> {
     let value: unknown;
     try {
       const response = await fetch(this.tokenUrl, {
@@ -23,10 +36,7 @@ export class LoopbackSyntheticOAuthExchange implements SyntheticOAuthTokenExchan
         redirect: 'error',
         signal: AbortSignal.timeout(2500),
         headers: { 'content-type': 'application/x-www-form-urlencoded', accept: 'application/json' },
-        body: new URLSearchParams({
-          grant_type: 'authorization_code', client_id: this.clientId, redirect_uri: this.redirectUri,
-          code, code_verifier: verifier,
-        }),
+        body,
       });
       if (response.status !== 200) {
         await response.body?.cancel().catch(() => undefined);
@@ -41,7 +51,15 @@ export class LoopbackSyntheticOAuthExchange implements SyntheticOAuthTokenExchan
     const payload = value as Record<string, unknown>;
     if (payload.token_type !== 'Bearer' || typeof payload.scope !== 'string' || payload.scope.length > 4096
       || typeof payload.account_id !== 'string' || typeof payload.access_token !== 'string'
-      || typeof payload.expires_in !== 'number') throw new SyntheticOAuthError('OAUTH_TOKEN_INVALID', 502);
-    return { accessToken: payload.access_token, accountId: payload.account_id, scopes: payload.scope.split(' '), expiresIn: payload.expires_in };
+      || typeof payload.expires_in !== 'number'
+      || (payload.refresh_token !== undefined && typeof payload.refresh_token !== 'string')) {
+      throw new SyntheticOAuthError('OAUTH_TOKEN_INVALID', 502);
+    }
+    return Object.defineProperties({
+      accountId: payload.account_id, scopes: payload.scope.split(' '), expiresIn: payload.expires_in,
+    }, {
+      accessToken: { value: payload.access_token, enumerable: false },
+      refreshToken: { value: payload.refresh_token, enumerable: false },
+    }) as SyntheticOAuthTokenSet;
   }
 }

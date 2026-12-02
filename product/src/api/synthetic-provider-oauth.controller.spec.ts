@@ -16,18 +16,23 @@ it('binds OAuth start, exchange, status and revocation to the active workspace, 
   let active = true;
   let revokedDuringExchange = false;
   const accessToken = 'oauth-fixture-' + 'x'.repeat(40);
+  const refreshToken = 'oauth-fixture-refresh-' + 'y'.repeat(40);
   const provider = createServer(async (request, response) => {
     exchanges++;
     const chunks: Buffer[] = [];
     for await (const chunk of request) chunks.push(Buffer.from(chunk));
     const params = new URLSearchParams(Buffer.concat(chunks).toString('utf8'));
-    if (request.url !== '/token' || params.get('code_verifier')?.length !== 43) {
+    const exchangeMode = params.get('grant_type');
+    const valid = exchangeMode === 'authorization_code' ? params.get('code_verifier')?.length === 43
+      : exchangeMode === 'refresh_token' && params.get('refresh_token') === refreshToken;
+    if (request.url !== '/token' || !valid) {
       response.writeHead(400).end();
       return;
     }
     if (revokedDuringExchange) active = false;
     response.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({
-      token_type: 'Bearer', expires_in: 60, access_token: accessToken, scope: 'messages.read', account_id: 'fixture-account',
+      token_type: 'Bearer', expires_in: 60, access_token: accessToken, refresh_token: refreshToken,
+      scope: 'messages.read', account_id: 'fixture-account',
     }));
   });
   await new Promise<void>(resolve => provider.listen(0, '127.0.0.1', resolve));
@@ -79,14 +84,20 @@ it('binds OAuth start, exchange, status and revocation to the active workspace, 
     expect((await post('callback', redirect)).statusCode).toBe(401);
     const credentialId = completed.json().credentialId;
     expect((await post('status', { credentialId })).json()).toMatchObject({ state: 'CONFIGURED', credentialId });
+    const refreshed = await post('refresh', { credentialId, expectedVersion: 1 });
+    expect(refreshed.statusCode, refreshed.body).toBe(201);
+    expect(refreshed.body).not.toContain(refreshToken);
+    expect(refreshed.json()).toMatchObject({ state: 'CONFIGURED', version: 2 });
+    expect((await post('refresh', { credentialId, expectedVersion: 1 })).statusCode).toBe(409);
 
     const reconnect = await begin();
     revokedDuringExchange = true;
     expect((await post('callback', reconnect)).statusCode).toBe(403);
     active = true;
-    expect((await post('status', { credentialId })).json()).toMatchObject({ version: 1 });
+    expect((await post('status', { credentialId })).json()).toMatchObject({ version: 2 });
     expect((await post('revoke', { credentialId })).json()).toMatchObject({ state: 'REVOKED' });
-    expect(exchanges).toBe(2);
+    expect((await post('refresh', { credentialId, expectedVersion: 2 })).statusCode).toBe(403);
+    expect(exchanges).toBe(3);
   } finally {
     await app?.close();
     provider.closeAllConnections();

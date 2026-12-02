@@ -1,7 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 import type { AuthContext } from '../../ports/auth';
 import type { ProviderConnectionIdentity, ProviderCredentialMetadata } from '../../ports/provider-credentials';
-import { fixtureOAuthUrl, SyntheticOAuthError, type SyntheticOAuthConfig, type SyntheticOAuthTokenExchange } from '../../ports/synthetic-provider-oauth';
+import { fixtureOAuthUrl, SyntheticOAuthError, type SyntheticOAuthConfig, type SyntheticOAuthTokenExchange, type SyntheticOAuthTokenSet } from '../../ports/synthetic-provider-oauth';
 import { TestOnlyProviderCredentialStore } from './test-only-credential-store';
 
 const LIFETIME_MS = 5 * 60 * 1000;
@@ -10,6 +10,7 @@ const OPAQUE = /^[A-Za-z0-9_-]{43}$/u;
 const ID = /^[A-Za-z0-9:_./-]{1,256}$/u;
 const SCOPE = /^[A-Za-z0-9._:/-]{1,128}$/u;
 const ACCESS = /^oauth-fixture-[A-Za-z0-9_-]{32,256}$/u;
+const REFRESH = /^oauth-fixture-refresh-[A-Za-z0-9_-]{32,256}$/u;
 const isId = (value: unknown): value is string => typeof value === 'string' && ID.test(value);
 const scopeKey = (workspaceId: string, connectionId: string): string => JSON.stringify([workspaceId, connectionId]);
 const opaque = () => randomBytes(32).toString('base64url');
@@ -105,12 +106,9 @@ export class SyntheticProviderOAuthService {
         await assertCurrent?.(connection);
         this.admin(ctx);
         if (this.pending.get(key) !== pending || pending.expires <= this.now()) break;
-        if (token.accountId !== connection.accountId || token.scopes.length !== connection.scopes.length
-          || connection.scopes.some(scope => !token.scopes.includes(scope))) throw new SyntheticOAuthError('OAUTH_SCOPE_MISMATCH', 403);
-        if (!ACCESS.test(token.accessToken) || !Number.isSafeInteger(token.expiresIn) || token.expiresIn < 1 || token.expiresIn > 3600) {
-          throw new SyntheticOAuthError('OAUTH_TOKEN_INVALID', 502);
-        }
-        return await this.custody.configure(ctx, { ...connection, expiresAt: new Date(this.now() + token.expiresIn * 1000).toISOString() }, token.accessToken);
+        this.validateToken(connection, token);
+        const expiresAt = new Date(this.now() + token.expiresIn * 1000).toISOString();
+        return await this.custody.configure(ctx, { ...connection, expiresAt }, token.accessToken, token.refreshToken);
       } finally {
         if (this.pending.get(key) === pending) this.pending.delete(key);
       }
@@ -122,6 +120,40 @@ export class SyntheticProviderOAuthService {
     this.admin(ctx);
     if (!isId(credentialId)) throw new SyntheticOAuthError('INPUT_INVALID', 400);
     return this.custody.inspect(ctx, credentialId);
+  }
+
+  async refresh(
+    ctx: AuthContext,
+    credentialId: unknown,
+    expectedVersion: unknown,
+    assertCurrent?: (connection: ProviderConnectionIdentity) => Promise<void> | void,
+  ): Promise<ProviderCredentialMetadata> {
+    this.admin(ctx);
+    if (!isId(credentialId) || typeof expectedVersion !== 'number' || !Number.isSafeInteger(expectedVersion) || expectedVersion < 1) {
+      throw new SyntheticOAuthError('INPUT_INVALID', 400);
+    }
+    const credential = await this.custody.inspect(ctx, credentialId);
+    const connection = this.configured.get(scopeKey(credential.workspaceId, credential.connectionId));
+    if (!connection || connection.accountId !== credential.accountId || connection.provider !== credential.provider
+      || credential.scopes.length !== connection.scopes.length || !connection.scopes.every(scope => credential.scopes.includes(scope))) {
+      throw new SyntheticOAuthError('OAUTH_CONNECTION_UNAVAILABLE', 404);
+    }
+    await assertCurrent?.(connection);
+    const refreshed = await this.custody.refreshOAuth(ctx, credentialId, expectedVersion, async refreshToken => {
+      this.admin(ctx);
+      if (!REFRESH.test(refreshToken)) throw new SyntheticOAuthError('OAUTH_TOKEN_INVALID', 502);
+      await assertCurrent?.(connection);
+      const token = await this.exchange.refresh(refreshToken);
+      this.admin(ctx);
+      await assertCurrent?.(connection);
+      this.validateToken(connection, token);
+      return {
+        secret: token.accessToken, refreshSecret: token.refreshToken,
+        expiresAt: new Date(this.now() + token.expiresIn * 1000).toISOString(),
+      };
+    });
+    await assertCurrent?.(connection);
+    return refreshed;
   }
 
   async revoke(ctx: AuthContext, credentialId: unknown): Promise<ProviderCredentialMetadata> {
@@ -136,6 +168,16 @@ export class SyntheticProviderOAuthService {
     // Invalidate an in-flight callback before revoking the version in custody.
     this.pending.delete(key);
     return this.custody.revoke(ctx, credentialId);
+  }
+
+  private validateToken(connection: ProviderConnectionIdentity, token: SyntheticOAuthTokenSet): void {
+    if (token.accountId !== connection.accountId || token.scopes.length !== connection.scopes.length
+      || connection.scopes.some(scope => !token.scopes.includes(scope))) throw new SyntheticOAuthError('OAUTH_SCOPE_MISMATCH', 403);
+    if (typeof token.accessToken !== 'string' || !ACCESS.test(token.accessToken) || REFRESH.test(token.accessToken)
+      || (token.refreshToken !== undefined && (typeof token.refreshToken !== 'string' || !REFRESH.test(token.refreshToken)))
+      || !Number.isSafeInteger(token.expiresIn) || token.expiresIn < 1 || token.expiresIn > 3600) {
+      throw new SyntheticOAuthError('OAUTH_TOKEN_INVALID', 502);
+    }
   }
 
   private guard(): void {

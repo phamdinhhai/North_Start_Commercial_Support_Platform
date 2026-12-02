@@ -1,7 +1,7 @@
 import { Body, Controller, Header, Headers, HttpException, Inject, Post } from '@nestjs/common';
 import { RouteConfig } from '@nestjs/platform-fastify';
 import { AUTH_CONTEXT_RESOLVER, MEMBERSHIP_STORE, type AuthContext, type AuthContextResolver, type MembershipReader } from '../ports/auth';
-import { ProviderCredentialError } from '../ports/provider-credentials';
+import { ProviderCredentialError, type ProviderConnectionIdentity } from '../ports/provider-credentials';
 import { SYNTHETIC_PROVIDER_OAUTH, SyntheticOAuthError } from '../ports/synthetic-provider-oauth';
 import { SourceIntegrationError } from '../ports/source-observation';
 import { SyntheticProviderOAuthService } from '../application/provider-credentials/synthetic-provider-oauth.service';
@@ -36,13 +36,17 @@ export class SyntheticProviderOAuthController {
   callback(@Headers() headers: Record<string, string | undefined>, @Body() value: unknown) {
     return this.run(headers, async (service, ctx) => {
       const { state, code } = this.body(value, 'code,state');
-      return service.complete(ctx, { state, code }, async connection => {
-        await this.assertCurrent(ctx);
-        const source = await this.sources.connection(ctx, connection.connectionId);
-        if (source.status !== 'active' || source.provider !== connection.provider || source.pageId !== connection.accountId) {
-          throw new SyntheticOAuthError('OAUTH_CONNECTION_UNAVAILABLE', 404);
-        }
-      });
+      return service.complete(ctx, { state, code }, connection => this.assertConnection(ctx, connection));
+    });
+  }
+
+  @Post('refresh')
+  @Header('Cache-Control', 'no-store')
+  @RouteConfig({ bodyLimit: 4096 })
+  refresh(@Headers() headers: Record<string, string | undefined>, @Body() value: unknown) {
+    return this.run(headers, (service, ctx) => {
+      const { credentialId, expectedVersion } = this.body(value, 'credentialId,expectedVersion');
+      return service.refresh(ctx, credentialId, expectedVersion, connection => this.assertConnection(ctx, connection));
     });
   }
 
@@ -70,6 +74,14 @@ export class SyntheticProviderOAuthController {
     if (!active.some(row => row.workspaceId === ctx.workspaceId && row.baseRole === 'admin' &&
       row.status === 'active' && row.revokedAt === null)) {
       throw new SyntheticOAuthError('FORBIDDEN', 403);
+    }
+  }
+
+  private async assertConnection(ctx: AuthContext, connection: ProviderConnectionIdentity) {
+    await this.assertCurrent(ctx);
+    const source = await this.sources.connection(ctx, connection.connectionId);
+    if (source.status !== 'active' || source.provider !== connection.provider || source.pageId !== connection.accountId) {
+      throw new SyntheticOAuthError('OAUTH_CONNECTION_UNAVAILABLE', 404);
     }
   }
 

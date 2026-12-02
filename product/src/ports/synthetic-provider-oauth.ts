@@ -2,13 +2,17 @@ import type { ProviderConnectionIdentity } from './provider-credentials';
 
 export const SYNTHETIC_PROVIDER_OAUTH = Symbol('SYNTHETIC_PROVIDER_OAUTH');
 
+export interface SyntheticOAuthTokenSet {
+  readonly accountId: string;
+  readonly scopes: readonly string[];
+  readonly accessToken: string;
+  readonly refreshToken?: string;
+  readonly expiresIn: number;
+}
+
 export interface SyntheticOAuthTokenExchange {
-  exchange(code: string, verifier: string): Promise<{
-    readonly accountId: string;
-    readonly scopes: readonly string[];
-    readonly accessToken: string;
-    readonly expiresIn: number;
-  }>;
+  exchange(code: string, verifier: string): Promise<SyntheticOAuthTokenSet>;
+  refresh(refreshToken: string): Promise<SyntheticOAuthTokenSet>;
 }
 
 export interface SyntheticOAuthConfig {
