@@ -8,6 +8,7 @@ import { validateHybridUpload } from './hybrid-upload';
 import {receiptEnvelope} from './hybrid-envelope';
 import {reconcileHybridSources, type HybridObservationEnvelope} from '../../ports/hybrid-observation';
 import type {HybridFixtureReader} from '../../ports/hybrid-fixture-reader';
+import type {SourceObservation} from '../../ports/source-observation';
 export { validateUpload } from './upload-validation';
 
 const TTL_MS = 900000;
@@ -153,6 +154,29 @@ export class IntegrationIntake {
         const claim=verify(auth,loadConfig(this.env));
         if(!claim.scope.target||Object.values(claim.scope.target).some(v=>!v.startsWith('fixture-')))return fail('FIXTURE_TARGET_REQUIRED',403);
         return claim;
+    }
+    async appendPancakeWebhook(auth: unknown, input: { enrollmentId: string; captureId: string; sequence: number }, event: SourceObservation) {
+        const claim = this.hybridClaim(auth);
+        if (input.enrollmentId !== claim.id || !isId(input.captureId) || !Number.isSafeInteger(input.sequence) || input.sequence < 1) return fail('INPUT_INVALID');
+        const { scope } = claim;
+        const { native } = event;
+        if (scope.providerSurface !== 'pancake-conversations' || event.provider !== 'pancake' || event.synthetic !== true ||
+            native.system !== 'pancake' || event.accountId !== scope.accountId || native.pageId !== scope.pageId ||
+            scope.target?.pageId !== native.pageId || scope.target?.conversationId !== native.conversationId ||
+            ![native.pageId, native.conversationId, native.messageId].every(id => isId(id) && /^(fixture|synthetic)-/u.test(id))) {
+            return fail('TARGET_SCOPE_MISMATCH', 403);
+        }
+        const facts = { lifecycle: event.lifecycle, occurredAt: event.occurredAt,
+            hasText: event.rawPayload.utterance.length > 0 ? 'yes' : 'no' };
+        const observation: Record<string, unknown> = {
+            method: 'official-webhook', fixture: true, sourceAuthority: 'synthetic_fixture',
+            externalObjectId: native.messageId, observedAt: event.observedAt, facts,
+        };
+        const upload = { captureId: input.captureId, sequence: input.sequence, pageId: scope.pageId, observation };
+        observation.hybridEnvelope = receiptEnvelope(claim, upload, 'official_webhook');
+        // The replay fingerprint covers the minimized observation, with no content-derived digest.
+        const fingerprint = createHash('sha256').update(JSON.stringify(['official-webhook', input.sequence, native.messageId, facts])).digest('hex');
+        return this.store.append(claim, upload, fingerprint);
     }
     /** API observations are built from a server-owned reader, never client authority fields. */
     async appendHybridProvider(auth:unknown,body:unknown,reader:HybridFixtureReader, metaLeadFormId?: string, operationKey?: string) {

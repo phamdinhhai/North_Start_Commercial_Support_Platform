@@ -51,6 +51,7 @@ import { PgSyncCheckpointStore } from './infra/sync/pg-sync-checkpoint.store';
 import { admitSyncObservation } from './application/durable-sync/admission';
 import { SOURCE_SYNTHETIC_MODE } from './ports/source-fixture-decoder';
 import { SourceIntegrationError } from './ports/source-observation';
+import { PancakeWebhookController } from './api/pancake-webhook.controller';
 import { HybridObservationController } from './api/hybrid-observation.controller';
 import { HYBRID_FIXTURE_READER } from './ports/hybrid-fixture-reader';
 import { ConfiguredHybridFixtureReader } from './adapters/hybrid-sdk/fixture-reader';
@@ -108,7 +109,7 @@ function operatorTagComposition(db: PostgresService, members: MembershipReader, 
 /** Composition root for the manual pilot loop and health delivery. */
 @Module({
   imports: [HealthModule, PilotLoopModule, OidcAuthModule],
-  controllers: [OperatorClientController, IntegrationController, HybridObservationController, MetaLeadAdsFixtureController, SyntheticProviderOAuthController, ConnectorHealthController, MembershipController, BrowserSessionController, SourceIntegrationController, SourceContinuityController, OperatorSyncHealthController, OperatorTagFixtureController],
+  controllers: [OperatorClientController, IntegrationController, HybridObservationController, PancakeWebhookController, MetaLeadAdsFixtureController, SyntheticProviderOAuthController, ConnectorHealthController, MembershipController, BrowserSessionController, SourceIntegrationController, SourceContinuityController, OperatorSyncHealthController, OperatorTagFixtureController],
   providers: [
     {provide:OperatorSyncHealthQuery,inject:[PostgresService,SOURCE_SYNTHETIC_MODE,ATTENTION_STORE],useFactory:(db:PostgresService,enabled:boolean,attentionStore:PgAttentionStore)=>{
       const receiptObserver=createAttentionReceiptIntakeObserver({enabled:attentionFeatureMode(),attentionStore,digester:()=>contentDigester()});
