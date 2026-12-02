@@ -517,6 +517,15 @@ suite('hybrid receipts reuse existing PostgreSQL checkpoint transaction',()=>{
      { receiptId: recovered.receiptId, source: 'KNOWN_LEAD_RECOVERY' },
      { receiptId: observation.receiptId, source: 'FORM_DISCOVERY' }] });
    expect(timeline.body).not.toContain('fixture-private@example.invalid');
+   const listing = (token = discovery.token) => http.inject({ method: 'GET',
+    url: '/v1/hybrid/meta-lead-ads/fixture/observations', headers: { authorization: 'Bearer ' + token } });
+   const listed = await listing();
+   expect(listed.statusCode, listed.body).toBe(200);
+   expect(listed.json()).toMatchObject({ workspaceId: workspace, pageId, formId, completeness: 'UNKNOWN', truncated: false,
+    items: [{ leadId, firstReceiptId: receipt.receiptId, nativeObservationId: timeline.json().nativeObservationId },
+     { leadId: secondLead, firstReceiptId: observation.receiptId }] });
+   expect(listed.body).not.toContain('fixture-private@example.invalid');
+   expect((await listing(recoveredGrant.token)).statusCode).toBe(403);
    expect((await qualification('999999')).statusCode).toBe(404);
    expect((await qualification(leadId, recoveredGrant.token)).statusCode).toBe(403);
    expect((await discover()).json()).toMatchObject({ disposition: 'duplicate', receiptId: observation.receiptId });
@@ -545,6 +554,7 @@ suite('hybrid receipts reuse existing PostgreSQL checkpoint transaction',()=>{
     [discovery.enrollmentId])).rows[0].value).toBe(2);
    await intake.revokeAsPrincipal(ctx(), { enrollmentId: discovery.enrollmentId });
    expect((await qualification()).statusCode).toBe(401);
+   expect((await listing()).statusCode).toBe(401);
   } finally {
    await app?.close();
    emulator.closeAllConnections();

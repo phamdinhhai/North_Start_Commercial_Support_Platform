@@ -46,6 +46,19 @@ export class PancakeWebhookController {
     }
   }
 
+  @Get('technical-message-reconciliation')
+  @Header('Cache-Control', 'no-store')
+  async reconcileTechnical(@Headers('authorization') authorization: unknown) {
+    try {
+      assertFixtureEnabled();
+      if (process.env.PANCAKE_TECHNICAL_HISTORY_ENABLED !== 'true') throw new IntegrationError('HYBRID_DISABLED', 404);
+      return await this.intake.reconcilePancakeMessageHistory(authorization, true);
+    } catch (error) {
+      if (error instanceof IntegrationError) throw new HttpException({ code: error.code }, error.status);
+      throw new HttpException({ code: 'RECONCILIATION_UNAVAILABLE' }, 503);
+    }
+  }
+
   @Post('webhook')
   @HttpCode(201)
   @Header('Cache-Control', 'no-store')

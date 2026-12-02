@@ -31,6 +31,10 @@ export interface MetaLeadQualificationObservation extends MetaLeadAdsObservation
   readonly completeness: 'UNKNOWN';
 }
 
+export type MetaLeadQualificationListItem = Pick<MetaLeadQualificationObservation,
+  'leadId' | 'createdAt' | 'nativeObservationId' | 'firstSeenAt' | 'firstReceiptId'>;
+export const META_QUALIFICATION_LIMIT = 100;
+
 export type MetaLeadAdsFixtureFactory = (scope: MetaLeadAdsScope) => {
   /** Validates immutable event input and returns a deferred provider read. */
   prepareSingleLead(

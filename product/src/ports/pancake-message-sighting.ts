@@ -1,3 +1,16 @@
+export const PANCAKE_TECHNICAL_HISTORY = 'pancake:technical-history-v1';
+
+export interface PancakeTechnicalReceiptReference {
+  readonly receiptId: string;
+  readonly messageId: string;
+}
+
+export interface PancakeTechnicalReceipt extends PancakeMessageSighting {
+  readonly receiptStore: 'integration_receipt';
+  readonly originalEnrollmentId: string;
+  readonly payloadDigest: string;
+}
+
 /** Narrow technical evidence. For scheduled acquisition, the source receipt is
  * the original durable reference and a distinct capture ID may be unavailable. */
 export interface PancakeMessageSighting {
@@ -9,6 +22,7 @@ export interface PancakeMessageSighting {
   readonly observedAt: string;
   readonly recordedAt?: string;
   readonly hasText?: 'yes' | 'no' | null;
+  readonly receiptStore?: 'integration_receipt' | 'source_receipt';
   readonly delivery: 'webhook' | 'history';
 }
 
@@ -17,6 +31,7 @@ export const PANCAKE_MESSAGE_DELIVERY_LIMIT = 100;
 export interface BoundedPancakeMessageSightings {
   readonly deliveries: readonly PancakeMessageSighting[];
   readonly truncated: boolean;
+  readonly providerContinuation?: 'PRESENT' | 'UNKNOWN';
 }
 
 type PancakeMessagePresence = 'matched' | 'webhook_only' | 'history_only';
@@ -35,6 +50,7 @@ export interface PancakeMessageReconciliation {
     readonly inspected: number;
     readonly limit: typeof PANCAKE_MESSAGE_DELIVERY_LIMIT;
     readonly truncated: boolean;
+    readonly providerContinuation?: 'PRESENT' | 'UNKNOWN';
   };
   readonly completeness: 'UNKNOWN';
   readonly verification: 'UNVERIFIED';

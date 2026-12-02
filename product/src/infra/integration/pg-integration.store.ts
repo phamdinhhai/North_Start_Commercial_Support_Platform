@@ -3,8 +3,10 @@ import { PostgresService, type SqlExecutor } from '../postgres/postgres.service'
 import { IntegrationError, managedFixtureReadRule, type Enrollment, type Upload, type ReceiptAck, type IntegrationStore, type IssuanceAudit, type RevocationRequest } from '../../ports/integration';
 import type { AuthContext } from '../../ports/auth';
 import type { ProviderReadCredentialFence } from '../../ports/provider-credentials';
-import { readMetaLeadQualification, recordMetaLeadObservations } from './pg-meta-lead-observation';
-import { readPancakeMessageSightings } from './pg-pancake-message-sightings';
+import { listMetaLeadQualifications, readMetaLeadQualification, recordMetaLeadObservations } from './pg-meta-lead-observation';
+import { readPancakeMessageSightings, readPancakeTechnicalReceipt, requireActivePancakeSource } from './pg-pancake-message-sightings';
+import { PANCAKE_TECHNICAL_HISTORY, type PancakeTechnicalReceiptReference } from '../../ports/pancake-message-sighting';
+import { MESSENGER_RECEIPT_LIMIT, MESSENGER_WEBHOOK_OBSERVATION, type MessengerReceipt } from '../../ports/messenger-observation';
 
 /**
  * Actor-attributed audit uses the existing append-only `audit_record` table (migration 001)
@@ -40,16 +42,52 @@ export class PgIntegrationStore implements IntegrationStore {
             return rows.rows.map(r=>({...r.metadata,receiptId:r.id,fingerprint:r.fingerprint}));
         });
     }
-    async readPancakeMessageSightings(e: Enrollment) {
+    async assertPancakeSourceActive(e: Enrollment): Promise<AuthContext> {
+        return this.db.withTransaction(async tx => {
+            const actor = await this.requireHybridActive(tx, e);
+            await requireActivePancakeSource(tx, e.scope);
+            return actor;
+        });
+    }
+    async readPancakeMessageSightings(e: Enrollment, technicalOnly = false) {
         return this.db.withTransaction(async tx => {
             await this.requireHybridActive(tx, e);
-            return readPancakeMessageSightings(tx, e.scope);
+            return readPancakeMessageSightings(tx, e.scope, technicalOnly);
+        });
+    }
+    async readPancakeTechnicalReceipt(e: Enrollment, ref: PancakeTechnicalReceiptReference) {
+        return this.db.withTransaction(async tx => {
+            await this.requireHybridActive(tx, e);
+            return readPancakeTechnicalReceipt(tx, e.scope, ref);
         });
     }
     async readMetaLeadQualification(e: Enrollment, formId: string, leadId: string) {
         return this.db.withTransaction(async tx => {
             await this.requireHybridActive(tx, e);
             return readMetaLeadQualification(tx, e.scope, formId, leadId);
+        });
+    }
+    async listMetaLeadQualifications(e: Enrollment, formId: string) {
+        return this.db.withTransaction(async tx => {
+            await this.requireHybridActive(tx, e);
+            return listMetaLeadQualifications(tx, e.scope, formId);
+        });
+    }
+    async readMessengerReceipts(e: Enrollment): Promise<readonly MessengerReceipt[]> {
+        return this.db.withTransaction(async tx => {
+            await this.requireHybridActive(tx, e);
+            const { rows } = await tx.query<Omit<MessengerReceipt, 'recordedAt'> & { recordedAt: Date }>(`SELECT
+                r.id AS "receiptId", r.capture_id AS "captureId", r.received_at AS "recordedAt",
+                r.metadata #>> '{observation,observedAt}' AS "observedAt", r.metadata #> '{observation,facts}' AS facts,
+                CASE WHEN r.metadata #>> '{observation,method}'='official-api' THEN 'history' ELSE 'webhook' END AS delivery
+              FROM integration_receipt r JOIN integration_enrollment e ON e.id=r.enrollment_id
+              WHERE e.scope=$1::jsonb AND r.metadata #>> '{observation,sourceAuthority}'='synthetic_fixture'
+                AND r.metadata #>> '{observation,hybridEnvelope,native,system}'='meta_page_messaging'
+                AND ((r.metadata #>> '{observation,method}'='official-api' AND r.metadata #>> '{observation,operationKey}' IS NULL)
+                  OR (r.metadata #>> '{observation,method}'='official-webhook' AND r.metadata #>> '{observation,operationKey}'=$2))
+              ORDER BY r.received_at,r.id LIMIT $3`,
+            [JSON.stringify(e.scope), MESSENGER_WEBHOOK_OBSERVATION, MESSENGER_RECEIPT_LIMIT + 1]);
+            return rows.map(row => ({ ...row, recordedAt: row.recordedAt.toISOString() }));
         });
     }
     async enroll(e: Enrollment, audit: IssuanceAudit): Promise<void> {
@@ -89,6 +127,10 @@ export class PgIntegrationStore implements IntegrationStore {
                   AND m.user_id::text=(SELECT actor FROM audit_record WHERE entity_type='integration-enrollment' AND entity_id=$2
                     AND event_type='integration.enrollment.issued' ORDER BY timestamp LIMIT 1) FOR SHARE OF m,u`,[e.scope.workspaceId,e.id]);
                 if(!active.rows.length)throw new IntegrationError('ENROLLMENT_PRINCIPAL_INACTIVE',401);
+            }
+            if (e.scope.providerSurface === 'pancake-conversations' &&
+                (u.observation.operationKey === PANCAKE_TECHNICAL_HISTORY || u.observation.method === 'official-webhook')) {
+                await requireActivePancakeSource(tx, e.scope);
             }
             const existing = await tx.query<{
                 id: string;

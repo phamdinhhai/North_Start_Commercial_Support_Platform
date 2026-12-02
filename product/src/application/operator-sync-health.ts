@@ -14,10 +14,12 @@ function state(row: SyncHealthSource): OperatorSyncState {
   if (!row.lastCommittedAt) return 'AUTHORIZATION_PENDING';
   return row.status === 'active' ? 'SYNCING' : 'DISABLED';
 }
-function visible(row: SyncHealthSource, observedAt: string) {
+function visible(row: SyncHealthSource, observedAt: string, canControl: boolean) {
+  const operatorControl = canControl && row.status === 'paused' ? 'resume'
+    : canControl && (row.status === 'active' || row.status === 'degraded') ? 'pause' : null;
   return {
     streamId: row.id, connectionId: row.connectionId, provider: row.provider, mode: row.mode,
-    state: state(row), completed: row.completed, cursorVersion: row.cursorVersion,
+    state: state(row), completed: row.completed, cursorVersion: row.cursorVersion, operatorControl,
     lastAttemptedAt: row.lastAttemptedAt, lastCommittedAt: row.lastCommittedAt,
     lastObservationCommittedAt: row.lastObservationCommittedAt ?? null,
     retryCount: row.retryCount, nextRetryAt: row.nextRetryAt, failureCode: row.failureCode,
@@ -41,7 +43,7 @@ export class OperatorSyncHealthQuery {
     try { page=await this.reader.list(c.workspaceId,SYNC_HEALTH_LIMIT); } catch { throw new HealthError('HEALTH_UNAVAILABLE',503); }
     if (!page || typeof page.observedAt !== 'string' || !Array.isArray(page.items)) throw new HealthError('HEALTH_UNAVAILABLE',503);
     return { classification:'OPERATIONAL_SYNC_TELEMETRY_NOT_COMMERCIAL_EVIDENCE' as const, workspaceId:c.workspaceId,
-      observedAt:page.observedAt, completeness:'UNKNOWN' as const, items:page.items.filter(x=>x.workspaceId===c.workspaceId).slice(0,SYNC_HEALTH_LIMIT).map(x=>visible(x,page.observedAt)), truncated:page.truncated };
+      observedAt:page.observedAt, completeness:'UNKNOWN' as const, items:page.items.filter(x=>x.workspaceId===c.workspaceId).slice(0,SYNC_HEALTH_LIMIT).map(x=>visible(x,page.observedAt,c.role==='admin')), truncated:page.truncated };
   }
   async command(ctx: AuthContext|null, streamId: string, action: 'pause'|'resume'|'revoke') {
     if (!this.enabled) throw new HealthError('HEALTH_UNAVAILABLE',404);

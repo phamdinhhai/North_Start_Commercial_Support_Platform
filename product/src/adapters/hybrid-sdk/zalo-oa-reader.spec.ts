@@ -1,7 +1,7 @@
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterEach, describe, expect, it } from 'vitest';
-import { ZaloOaReadConnector } from './zalo-oa-reader';
+import { zaloOaSyntheticReplyRequest, ZaloOaReadConnector } from './zalo-oa-reader';
 
 const config = {
   accountId: '9007199254740993',
@@ -10,6 +10,15 @@ const config = {
 const oa = { oa_id: config.accountId, name: 'Fixture OA', is_verified: true };
 
 describe('Zalo Official Account read fixture', () => {
+  it('builds the pinned customer-service reply payload for a fabricated draft only', () => {
+    const env = { DEPLOYMENT_MODE: 'test', NODE_ENV: 'test', ZALO_OA_REPLY_FIXTURE_ENABLED: 'true' };
+    expect(zaloOaSyntheticReplyRequest('9007199254740994', 'fixture-follow up', env)).toEqual({
+      method: 'POST', path: '/v3.0/oa/message/cs',
+      body: { recipient: { user_id: '9007199254740994' }, message: { text: 'fixture-follow up' } },
+    });
+    expect(() => zaloOaSyntheticReplyRequest('9007199254740994', 'fixture-follow up', { ...env, APP_MODE: 'prod' }))
+      .toThrow('ZALO_OA_REPLY_FIXTURE_UNAVAILABLE');
+  });
   let server: Server | undefined;
   const requests: { url?: string; method?: string; token?: string | string[] }[] = [];
 

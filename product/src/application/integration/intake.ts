@@ -1,16 +1,20 @@
 import { createHash, randomUUID, timingSafeEqual } from 'node:crypto';
 import type { AuthContext } from '../../ports/auth';
-import type { Enrollment, EnrollmentActor, IntegrationScope, IntegrationStore } from '../../ports/integration';
+import { zaloOaFixtureOperation, type Enrollment, type EnrollmentActor, type IntegrationScope, type IntegrationStore } from '../../ports/integration';
 import { fail, isId, isObject, loadConfig, type IntakeConfig } from './config';
 import { CAPABILITY, sign, verify } from './token';
 import { validateUpload } from './upload-validation';
 import { validateHybridUpload } from './hybrid-upload';
 import {receiptEnvelope} from './hybrid-envelope';
-import {reconcileHybridSources, type HybridObservationEnvelope} from '../../ports/hybrid-observation';
+import {reconcileHybridSources, type HybridNativeIdentity, type HybridObservationEnvelope} from '../../ports/hybrid-observation';
 import type {HybridFixtureReader} from '../../ports/hybrid-fixture-reader';
 import type {SourceObservation} from '../../ports/source-observation';
 import { reconcilePancakeMessages } from './pancake-message-reconciliation';
-import { PANCAKE_MESSAGE_DELIVERY_LIMIT, type PancakeMessageReconciliation } from '../../ports/pancake-message-sighting';
+import { PANCAKE_MESSAGE_DELIVERY_LIMIT, PANCAKE_TECHNICAL_HISTORY, type PancakeMessageReconciliation,
+    type PancakeTechnicalReceiptReference } from '../../ports/pancake-message-sighting';
+import { MESSENGER_WEBHOOK_OBSERVATION, type MessengerEvent } from '../../ports/messenger-observation';
+import { reconcileMessengerReceipts } from './messenger-reconciliation';
+import { META_QUALIFICATION_LIMIT } from '../../ports/meta-lead-ads-fixture';
 export { validateUpload } from './upload-validation';
 
 const TTL_MS = 900000;
@@ -180,7 +184,60 @@ export class IntegrationIntake {
         const fingerprint = createHash('sha256').update(JSON.stringify(['official-webhook', input.sequence, native.messageId, facts])).digest('hex');
         return this.store.append(claim, upload, fingerprint);
     }
+    async appendMessengerWebhook(auth: unknown, input: ChannelWebhookCapture,
+        decode: (scope: IntegrationScope) => MessengerEvent) {
+        const claim = this.hybridClaim(auth);
+        const { scope } = claim;
+        const target = scope.target;
+        if (scope.providerSurface !== 'meta-page-message-history' || scope.pageId !== scope.accountId || !target ||
+            Object.keys(target).join() !== 'conversationId') return fail('TARGET_SCOPE_MISMATCH', 403);
+        const event = decode(scope);
+        const isMessage = 'messageId' in event;
+        const native = { system: 'meta_page_messaging' as const, accountId: scope.accountId,
+            objectType: isMessage ? 'message' as const : 'conversation' as const,
+            objectId: isMessage ? event.messageId : target.conversationId,
+            parentId: isMessage ? target.conversationId : scope.pageId };
+        return this.appendChannelWebhook(claim, input, MESSENGER_WEBHOOK_OBSERVATION, native, event);
+    }
+
+    async appendZaloOaWebhook(auth: unknown, input: ChannelWebhookCapture,
+        decode: (scope: IntegrationScope) => { readonly messageId: string; readonly kind: string; readonly eventAt: string;
+            readonly attachmentTypes: readonly string[] }) {
+        const claim = this.hybridClaim(auth);
+        const { scope } = claim;
+        const target = scope.target;
+        if (scope.providerSurface !== 'zalo-oa' || !target || target.oaId !== 'fixture-' + scope.accountId ||
+            zaloOaFixtureOperation(target)?.kind !== 'profile') return fail('TARGET_SCOPE_MISMATCH', 403);
+        const event = decode(scope);
+        const native = { system: 'zalo_oa' as const, accountId: scope.accountId, objectType: 'message' as const,
+            objectId: event.messageId, parentId: target.oaId };
+        return this.appendChannelWebhook(claim, input, 'zalo-oa:webhook-v1', native, event);
+    }
+
+    private appendChannelWebhook(claim: Enrollment, input: ChannelWebhookCapture, operation: string,
+        native: HybridNativeIdentity, facts: object) {
+        if (input.enrollmentId !== claim.id || !isId(input.captureId) ||
+            !Number.isSafeInteger(input.sequence) || input.sequence < 1) return fail('INPUT_INVALID');
+        const observation: Record<string, unknown> = {
+            method: 'official-webhook', fixture: true, sourceAuthority: 'synthetic_fixture',
+            operationKey: operation,
+            externalObjectId: native.objectId, observedAt: new Date().toISOString(), facts,
+        };
+        const upload = { captureId: input.captureId, sequence: input.sequence, pageId: claim.scope.pageId, observation };
+        observation.hybridEnvelope = receiptEnvelope(claim, upload, 'official_webhook', native);
+        const fingerprint = createHash('sha256').update(JSON.stringify([operation, input.sequence, native, facts])).digest('hex');
+        return this.store.append(claim, upload, fingerprint);
+    }
     /** API observations are built from a server-owned reader, never client authority fields. */
+    async acquirePancakeTechnicalHistory(auth: unknown, body: unknown, reader: HybridFixtureReader) {
+        const claim = this.hybridClaim(auth);
+        this.requirePancakeMessageTarget(claim.scope);
+        if (!reader.readPancakeTechnicalHistory || !this.store.assertPancakeSourceActive) return fail('HYBRID_READ_UNAVAILABLE', 503);
+        return this.appendHybridProvider(auth, body, {
+            read: (scope) => reader.readPancakeTechnicalHistory!(scope, () => this.store.assertPancakeSourceActive!(this.hybridClaim(auth))),
+        }, undefined, PANCAKE_TECHNICAL_HISTORY);
+    }
+
     async appendHybridProvider(auth:unknown,body:unknown,reader:HybridFixtureReader, metaLeadFormId?: string, operationKey?: string) {
         const claim=this.hybridClaim(auth);
         if ((claim.scope.providerSurface === 'meta-lead-ads') !== (metaLeadFormId !== undefined)) {
@@ -225,35 +282,88 @@ export class IntegrationIntake {
         return reconcileHybridSources(envelopes,claim.scope);
     }
 
-    async reconcilePancakeMessageHistory(auth: unknown): Promise<PancakeMessageReconciliation> {
-        const claim = this.hybridClaim(auth);
-        const { scope } = claim;
+    private requirePancakeMessageTarget(scope: IntegrationScope) {
         const target = scope.target;
         if (scope.providerSurface !== 'pancake-conversations' || !target ||
             Object.keys(target).sort().join() !== 'conversationId,pageId' ||
             scope.pageId !== scope.accountId || target.pageId !== scope.pageId) {
             return fail('PROVIDER_OPERATION_SCOPE_MISMATCH', 403);
         }
+        return target;
+    }
+
+    async reconcilePancakeMessageHistory(auth: unknown, technicalOnly = false): Promise<PancakeMessageReconciliation> {
+        const claim = this.hybridClaim(auth);
+        const { scope } = claim;
+        const target = this.requirePancakeMessageTarget(scope);
         if (!this.store.readPancakeMessageSightings) return fail('HYBRID_READ_UNAVAILABLE', 503);
-        const sightings = await this.store.readPancakeMessageSightings(claim);
+        const sightings = await this.store.readPancakeMessageSightings(claim, technicalOnly);
         return { workspaceId: scope.workspaceId, connectionId: scope.connectionId, readerEnrollmentId: claim.id,
-            providerSurface: scope.providerSurface, authority: 'SYNTHETIC_PROVIDER_OBSERVATION', schemaVersion: 1,
+            providerSurface: 'pancake-conversations', authority: 'SYNTHETIC_PROVIDER_OBSERVATION', schemaVersion: 1,
             contentEligibility: 'METADATA_ONLY',
             coverage: { basis: 'COMMITTED_DELIVERIES', inspected: sightings.deliveries.length,
-                limit: PANCAKE_MESSAGE_DELIVERY_LIMIT, truncated: sightings.truncated },
+                limit: PANCAKE_MESSAGE_DELIVERY_LIMIT, truncated: sightings.truncated,
+                ...(sightings.providerContinuation ? { providerContinuation: sightings.providerContinuation } : {}) },
             ...reconcilePancakeMessages({ pageId: target.pageId, conversationId: target.conversationId }, sightings.deliveries) };
     }
 
-    async readMetaLeadQualification(auth: unknown, formId: string, leadId: string) {
+    async resolvePancakeTechnicalReceipt(auth: unknown, ref: PancakeTechnicalReceiptReference) {
         const claim = this.hybridClaim(auth);
+        const target = this.requirePancakeMessageTarget(claim.scope);
+        if (!isObject(ref) || Object.keys(ref).sort().join() !== 'messageId,receiptId' ||
+            typeof ref.receiptId !== 'string' || !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/u.test(ref.receiptId) ||
+            !isId(ref.messageId) || !ref.messageId.startsWith('fixture-')) return fail('INPUT_INVALID');
+        if (!this.store.readPancakeTechnicalReceipt) return fail('HYBRID_READ_UNAVAILABLE', 503);
+        const receipt = await this.store.readPancakeTechnicalReceipt(claim, ref);
+        if (!receipt) return fail('OBSERVATION_NOT_FOUND', 404);
+        return { workspaceId: claim.scope.workspaceId, connectionId: claim.scope.connectionId,
+            ...target, authority: 'SYNTHETIC_PROVIDER_OBSERVATION' as const, completeness: 'UNKNOWN' as const,
+            verification: 'UNVERIFIED' as const, schemaVersion: 1 as const, receipt };
+    }
+
+    async readMetaLeadQualification(auth: unknown, formId: string, leadId: string) {
+        const claim = this.requireMetaForm(auth, formId);
         const { scope } = claim;
-        if (scope.providerSurface !== 'meta-lead-forms' || scope.accountId !== scope.pageId ||
-            scope.target?.formId !== `fixture-${formId}` || Object.keys(scope.target).join() !== 'formId' ||
-            ![scope.pageId, formId, leadId].every(id => /^[1-9]\d{0,19}$/u.test(id))) return fail('SCOPE_MISMATCH', 403);
+        if (!/^[1-9]\d{0,19}$/u.test(leadId)) return fail('SCOPE_MISMATCH', 403);
         if (!this.store.readMetaLeadQualification) return fail('HYBRID_READ_UNAVAILABLE', 503);
         const observation = await this.store.readMetaLeadQualification(claim, formId, leadId);
         if (!observation) return fail('OBSERVATION_NOT_FOUND', 404);
         return { workspaceId: scope.workspaceId, readerConnectionId: scope.connectionId,
             authority: 'SYNTHETIC_PROVIDER_OBSERVATION' as const, ...observation };
     }
+    async listMetaLeadQualifications(auth: unknown, formId: string) {
+        const claim = this.requireMetaForm(auth, formId);
+        const { scope } = claim;
+        if (!this.store.listMetaLeadQualifications) return fail('HYBRID_READ_UNAVAILABLE', 503);
+        const rows = await this.store.listMetaLeadQualifications(claim, formId);
+        return { workspaceId: scope.workspaceId, pageId: scope.pageId, formId, readerConnectionId: scope.connectionId,
+            authority: 'SYNTHETIC_PROVIDER_OBSERVATION' as const, completeness: 'UNKNOWN' as const,
+            items: rows.slice(0, META_QUALIFICATION_LIMIT), truncated: rows.length > META_QUALIFICATION_LIMIT };
+    }
+    private requireMetaForm(auth: unknown, formId: string) {
+        const claim = this.hybridClaim(auth);
+        const { scope } = claim;
+        if (scope.providerSurface !== 'meta-lead-forms' || scope.accountId !== scope.pageId ||
+            scope.target?.formId !== 'fixture-' + formId || Object.keys(scope.target).join() !== 'formId' ||
+            ![scope.pageId, formId].every(id => /^[1-9]\d{0,19}$/u.test(id))) return fail('SCOPE_MISMATCH', 403);
+        return claim;
+    }
+    async reconcileMessenger(auth: unknown) {
+        const claim = this.hybridClaim(auth);
+        if (claim.scope.providerSurface !== 'meta-page-message-history' || claim.scope.accountId !== claim.scope.pageId ||
+            !claim.scope.target?.conversationId) {
+            return fail('PROVIDER_OPERATION_SCOPE_MISMATCH', 403);
+        }
+        if (!this.store.readMessengerReceipts) return fail('HYBRID_READ_UNAVAILABLE', 503);
+        const receipts = await this.store.readMessengerReceipts(claim);
+        return { workspaceId: claim.scope.workspaceId, connectionId: claim.scope.connectionId,
+            pageId: claim.scope.pageId, conversationId: claim.scope.target.conversationId,
+            ...reconcileMessengerReceipts(receipts) };
+    }
+}
+
+interface ChannelWebhookCapture {
+    readonly enrollmentId: string;
+    readonly captureId: string;
+    readonly sequence: number;
 }

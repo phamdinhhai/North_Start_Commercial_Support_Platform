@@ -10,6 +10,16 @@ const MAX_RESPONSE_BYTES = 64 * 1024;
 const OA_ID = /^[1-9]\d{0,31}$/u;
 const FIXTURE_TOKEN = /^zalo-fixture(?:-[A-Za-z0-9_-]{1,128})?$/u;
 
+/** Constructs the donor's customer-service payload for a fabricated draft. */
+export function zaloOaSyntheticReplyRequest(userId: string, text: string, env: NodeJS.ProcessEnv) {
+  if (env.DEPLOYMENT_MODE !== 'test' || env.NODE_ENV !== 'test' || env.ZALO_OA_REPLY_FIXTURE_ENABLED !== 'true' ||
+      /^(prod|production|pilot)$/iu.test((env.APP_MODE ?? '').trim()) ||
+      typeof userId !== 'string' || !OA_ID.test(userId) || typeof text !== 'string' ||
+      !/^fixture-[\w -]{1,200}$/u.test(text)) throw new Error('ZALO_OA_REPLY_FIXTURE_UNAVAILABLE');
+  return { method: 'POST', path: '/v3.0/oa/message/cs',
+    body: { recipient: { user_id: userId }, message: { text } } } as const;
+}
+
 export interface ZaloOaFixtureConfig {
   readonly baseUrl: string;
   readonly accessToken: string;

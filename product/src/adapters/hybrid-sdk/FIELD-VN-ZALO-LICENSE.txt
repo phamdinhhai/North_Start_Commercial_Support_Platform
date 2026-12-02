@@ -17,6 +17,14 @@ targets bind each operation. Synthetic responses require OA identity and the
 scoped member ID or bounded follower list. Only profile presence or page count
 is returned. Member details and follower identities are not retained.
 The donor tests informed the synthetic success and invalid-token fixtures.
+The channel pack adapts the OA-scoped identity orientation and categories
+from src/Core/Webhook/WebhookEvent.php, the raw-byte MAC and timestamp rule
+from src/Core/Webhook/SignatureVerifier.php, and the customer-service route
+and text payload from src/Core/Channels/OA/Resources/MessageResource.php and
+src/Core/Channels/OA/Messages/TextMessage.php at the same pin. North Star
+requires matching sender and recipient IDs, checks a five-minute freshness
+window, and drops text, attachment URLs and app-scoped alternative IDs
+from receipts. Reply construction is synthetic and transport-free.
 The donor's ErrorCatalog.php documents OA errors -216 and -32, which the
 adapter classifies as reauthorization and rate limiting respectively.
 

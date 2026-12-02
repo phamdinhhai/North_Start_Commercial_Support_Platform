@@ -1,0 +1,67 @@
+import { spawnSync } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
+import { existsSync, mkdtempSync, readFileSync, rmdirSync, unlinkSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { Client } from 'pg';
+
+const root = fileURLToPath(new URL('../', import.meta.url));
+const suites = [...new Set(process.argv.slice(2))];
+if (!suites.length || suites.some(path => !/^src\/(?:[\w-]+\/)+[\w.-]+\.integration\.spec\.ts$/u.test(path) ||
+    path.split('/').some(part => part === '..' || part === '.') || !existsSync(join(root, path)))) {
+  throw new Error('Pass existing repository PostgreSQL integration suite paths');
+}
+if (process.env.TEST_DATABASE_URL || process.env.DATABASE_URL) {
+  throw new Error('Unset direct database URLs. This runner provisions and drops its own databases.');
+}
+const url = new URL(process.env.NS_EXTERNAL_PG_ADMIN_URL ?? 'invalid:');
+if (!['postgresql:', 'postgres:'].includes(url.protocol) || url.hostname !== '127.0.0.1' ||
+    !url.port || url.pathname !== '/postgres' || url.search || url.hash) {
+  throw new Error('An explicitly ported IPv4 loopback PostgreSQL maintenance database is required');
+}
+
+const admin = new Client({ connectionString: url.href, connectionTimeoutMillis: 3000 });
+try {
+  await admin.connect();
+  const { rows: [server] } = await admin.query('SHOW server_version_num');
+  if (Number(server.server_version_num) < 160000 || Number(server.server_version_num) >= 170000) {
+    throw new Error('This focused runner requires PostgreSQL 16');
+  }
+  console.log('PostgreSQL server_version_num ' + server.server_version_num);
+  for (const suite of suites) {
+    const name = 'qa_external_' + randomBytes(9).toString('hex');
+    await admin.query('CREATE DATABASE ' + name + ' TEMPLATE template0');
+    console.log('Provisioned ' + name + ' for ' + suite);
+    try {
+      const isolated = new URL(url);
+      isolated.pathname = '/' + name;
+      const directory = mkdtempSync(join(tmpdir(), 'north-external-pg-'));
+      const output = join(directory, 'vitest.json');
+      try {
+        const run = spawnSync(process.execPath, [join(root, 'node_modules/vitest/vitest.mjs'), 'run', suite,
+          '--no-file-parallelism', '--reporter=default', '--reporter=json', '--outputFile.json=' + output],
+        { cwd: root, stdio: 'inherit', timeout: 300_000, windowsHide: true,
+          env: { ...process.env, CI: 'true', TEST_DATABASE_URL: isolated.href } });
+        if (run.error) throw run.error;
+        if (run.status !== 0) throw new Error('Failed isolated suite ' + suite);
+        const result = JSON.parse(readFileSync(output, 'utf8'));
+        const assertions = result.testResults?.[0]?.assertionResults;
+        if (!result.success || result.testResults?.length !== 1 ||
+            !assertions?.length || assertions.some(test => test.status !== 'passed')) {
+          throw new Error('All tests in an isolated suite must pass without skips: ' + suite);
+        }
+      } finally {
+        if (existsSync(output)) unlinkSync(output);
+        rmdirSync(directory);
+      }
+    } finally {
+      await admin.query('DROP DATABASE ' + name);
+      const result = await admin.query('SELECT 1 FROM pg_database WHERE datname=$1', [name]);
+      if (result.rowCount) throw new Error('Disposable test database still present: ' + name);
+      console.log('Dropped ' + name);
+    }
+  }
+} finally {
+  await admin.end();
+}

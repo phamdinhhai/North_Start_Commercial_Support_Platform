@@ -31,4 +31,5 @@ export interface HybridFixtureReader {
     facts?: HybridFixtureFacts;
     credentialFence?: ProviderReadCredentialFence;
   }>;
+  readPancakeTechnicalHistory?(...args: Parameters<HybridFixtureReader['read']>): ReturnType<HybridFixtureReader['read']>;
 }
