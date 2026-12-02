@@ -7,6 +7,7 @@ import { northStart, useSession } from '@/providers/north-start';
 
 interface AttentionItem {
   obligationId: string;
+  revision: number;
   lifecycleState: string;
   effectiveLifecycleState: string;
   deadlineStatus: string;
@@ -14,6 +15,9 @@ interface AttentionItem {
   conversationRef: { sourceSystem: string; nativeConversationId: string; pageId: string | null };
   completeness: string;
   verification: string;
+  connectionId?: string;
+  receiptId?: string;
+  envelopeId?: string;
 }
 
 /** Read-only Attention obligations panel; fails closed when disabled or unauthorized. */
@@ -22,6 +26,8 @@ export function AttentionReadPanel() {
   const [items, setItems] = useState<AttentionItem[]>([]);
   const [loading, setLoading] = useState(false);
   const [notice, setNotice] = useState('');
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [resolution, setResolution] = useState<{ obligationId: string; eventId: string; reason: string } | null>(null);
   const epoch = useRef(0);
 
   async function load() {
@@ -42,10 +48,40 @@ export function AttentionReadPanel() {
     }
   }
 
+  async function mutate(item: AttentionItem, action: 'archive' | 'reopen', body: Record<string, unknown>) {
+    setBusyId(item.obligationId);
+    setNotice('');
+    try {
+      await northStart.request(`/v1/attention/obligations/${encodeURIComponent(item.obligationId)}/${action}`, {
+        method: 'POST', body: JSON.stringify({ expectedRevision: item.revision, idempotencyKey: `ui-${action}-${item.obligationId}-${item.revision}`, reason: body.reason ?? `operator-${action}` }),
+      });
+      await load();
+    } catch (error: any) {
+      setNotice(error?.status === 409 ? 'Dữ liệu đã thay đổi. Hãy tải lại trước khi xử lý.' : error?.status === 403 ? 'Bạn không có quyền xử lý nghĩa vụ này.' : 'Không thể cập nhật Attention. Trạng thái vẫn được giữ nguyên.');
+    } finally { setBusyId(null); }
+  }
+
+  async function resolve(item: AttentionItem) {
+    if (!resolution || resolution.obligationId !== item.obligationId || !resolution.eventId.trim() || !resolution.reason.trim()) {
+      setNotice('Cần mã sự kiện đối chiếu và lý do trước khi xác nhận.');
+      return;
+    }
+    setBusyId(item.obligationId);
+    try {
+      await northStart.request(`/v1/attention/obligations/${encodeURIComponent(item.obligationId)}/resolve-reconciliation`, {
+        method: 'POST', body: JSON.stringify({ disposition: 'RECONCILED', reconciliationEventId: resolution.eventId.trim(), expectedRevision: item.revision, idempotencyKey: `ui-resolve-${item.obligationId}-${item.revision}`, reason: resolution.reason.trim() }),
+      });
+      setResolution(null); await load();
+    } catch (error: any) {
+      setNotice(error?.status === 409 ? 'Dữ liệu đã thay đổi. Hãy tải lại trước khi xử lý.' : error?.status === 403 ? 'Chỉ quản lý hoặc quản trị viên được xử lý đối chiếu.' : 'Không thể xử lý đối chiếu.');
+    } finally { setBusyId(null); }
+  }
+
   useEffect(() => {
     epoch.current++;
     setItems([]);
     setNotice('');
+    setResolution(null);
     void load();
     return () => { epoch.current++; };
   }, [generation]);
@@ -67,11 +103,19 @@ export function AttentionReadPanel() {
               <div className="font-medium break-all">{item.conversationRef.sourceSystem} · {item.conversationRef.nativeConversationId}</div>
               <div className="mt-1 text-muted-foreground">Due: {item.dueAt ?? 'UNKNOWN'} · Deadline: {item.deadlineStatus}</div>
             </div>
-            <div className="flex flex-wrap gap-1.5">
+            <div className="flex flex-wrap items-center gap-1.5">
               <Badge variant="outline">{item.effectiveLifecycleState}</Badge>
               <Badge variant="outline">{item.verification}</Badge>
               <Badge variant="outline">{item.completeness}</Badge>
+              {item.lifecycleState !== 'ARCHIVED' && <Button size="sm" variant="outline" disabled={busyId === item.obligationId} onClick={() => void mutate(item, 'archive', { reason: 'operator-archive' })}>Lưu trữ</Button>}
+              {item.lifecycleState === 'ARCHIVED' && <Button size="sm" variant="outline" disabled={busyId === item.obligationId} onClick={() => void mutate(item, 'reopen', { reason: 'operator-reopen' })}>Mở lại</Button>}
+              {item.deadlineStatus === 'RECONCILIATION_REQUIRED' && <Button size="sm" variant="outline" disabled={busyId === item.obligationId} onClick={() => setResolution({ obligationId: item.obligationId, eventId: '', reason: '' })}>Xử lý đối chiếu</Button>}
             </div>
+            {resolution?.obligationId === item.obligationId && <div className="mt-3 grid gap-2 rounded-lg bg-muted/50 p-3">
+              <label className="text-xs">Mã sự kiện đối chiếu<input className="mt-1 w-full rounded border px-2 py-1" value={resolution.eventId} onChange={event => setResolution({ ...resolution, eventId: event.target.value })} /></label>
+              <label className="text-xs">Lý do<input className="mt-1 w-full rounded border px-2 py-1" value={resolution.reason} onChange={event => setResolution({ ...resolution, reason: event.target.value })} /></label>
+              <div className="flex gap-2"><Button size="sm" disabled={busyId === item.obligationId} onClick={() => void resolve(item)}>Xác nhận đối chiếu</Button><Button size="sm" variant="ghost" onClick={() => setResolution(null)}>Hủy</Button></div>
+            </div>}
           </div>
         ))}
       </CardContent>
