@@ -20,7 +20,7 @@
     "Forks/community bridges are never official SDKs; official_provider_repo=true only for repositories owned by the provider organisation."
   ],
   "approved_dependencies": {
-    "source": "product/package.json (R4.14 branch)",
+    "source": "product/package.json",
     "packages": [
       {
         "name": "@hubspot/api-client",
@@ -56,6 +56,11 @@
         "name": "@nestjs/testing",
         "range": "11.2.5",
         "scope": "devDependency"
+      },
+      {
+        "name": "@openpromo/google-ads",
+        "range": "0.13.0",
+        "scope": "dependency"
       },
       {
         "name": "@playwright/test",
