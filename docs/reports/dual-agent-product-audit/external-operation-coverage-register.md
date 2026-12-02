@@ -105,3 +105,15 @@ Runtime `d53595c79924a96c49cf2b59347ba8fa31d34987`. These additions are scoped t
 | Meta Lead Ads | Qualification-facing observation list | Signed configured Page/form enrollment with first-receipt provenance query | M4 synthetic based on Nest/PG16.16. Up to 100 observations with unknown provider completeness and no canonical qualification status. |
 
 [Exact-SHA channel handoff](../../delivery/external-channel-packs-handoff.md)
+
+## Continuous acquisition and contextual orders
+
+Executable changes at `58588d867c3071738f71f6ecae4c4a6fd505fbc1`. The verification candidate includes the existing signed webhook provenance assertion at `aef3602fa07c58164ff84a3ca34fe20c3c102ad8`.
+
+| Provider and API product | Commercial workflow | Upstream and executable operation | Authorization and evidence | Gap |
+| --- | --- | --- | --- | --- |
+| Meta Lead Ads | Supply native observations for qualification review | Meta SDK form edge and Activepieces-derived signed exact-lead read. Test-only periodic 24-hour recovery windows and three pages per window, using the shared checkpoint and technical receipt transaction. | Exact signed Page/form grant, sole form-read permission, migration-029 custody and current lease/version. PG16.16, loopback OAuth and Graph, durable first-seen plus late webhook and standalone worker runs. | Canonical qualification, typed stream storage and live scope/coverage. |
+| Pancake POS | Inspect an order while working in its browser context | Existing MIT POS MCP-derived order detail adapter through the MV3 preview and confirm workflow. | Explicit test flags and active signed workspace/shop/order binding. Chromium with real OIDC/Nest/PG and a loopback order API. | Commercial attachment, live tab binding, managed POS custody and delivery/payment semantics. |
+| Messenger | Reconcile webhook evidence with bounded conversation history | Existing Meta SDK Page/UnifiedThread edges now inspect up to three pages and deduplicate native message IDs. Existing Chatwoot parser supplies webhook facts. | Signed Page/thread grant and scoped reader. Nest/PG16.16 and loopback Graph verified replay, later-page reconciliation and watermarks. | History beyond the bound, durable cursor continuation, individual read, governed send and effect observation. |
+
+Historical completeness remains `UNKNOWN`. These operations are verified with synthetic authority. [Continuous acquisition handoff](../../delivery/external-continuous-context-handoff.md)
