@@ -1,0 +1,35 @@
+import type { ProviderConnectionIdentity } from './provider-credentials';
+
+export interface SyntheticOAuthTokenExchange {
+  exchange(code: string, verifier: string): Promise<{
+    readonly accountId: string;
+    readonly scopes: readonly string[];
+    readonly accessToken: string;
+    readonly expiresIn: number;
+  }>;
+}
+
+export interface SyntheticOAuthConfig {
+  readonly authorizeUrl: string;
+  readonly redirectUri: string;
+  readonly tokenUrl: string;
+  readonly clientId: string;
+  readonly connections: readonly ProviderConnectionIdentity[];
+}
+
+export class SyntheticOAuthError extends Error {
+  constructor(readonly code: 'OAUTH_DISABLED' | 'OAUTH_CONFIGURATION_INVALID' | 'FORBIDDEN' | 'INPUT_INVALID'
+    | 'OAUTH_CONNECTION_UNAVAILABLE' | 'OAUTH_FLOW_BUSY' | 'OAUTH_STATE_INVALID' | 'OAUTH_EXCHANGE_FAILED'
+    | 'OAUTH_TOKEN_INVALID' | 'OAUTH_SCOPE_MISMATCH', readonly status: number) {
+    super(code);
+  }
+}
+
+export function fixtureOAuthUrl(value: string): URL {
+  try {
+    const url = new URL(value);
+    if (url.protocol === 'http:' && url.hostname === '127.0.0.1' && url.port && url.pathname !== '/'
+        && !url.username && !url.password && !url.search && !url.hash) return url;
+  } catch { /* A malformed server configuration has the same external error. */ }
+  throw new SyntheticOAuthError('OAUTH_CONFIGURATION_INVALID', 503);
+}
