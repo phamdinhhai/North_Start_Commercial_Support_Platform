@@ -17,10 +17,11 @@ export async function runDurableOfflineSync(connection:OfflineConnection,workspa
  const lease=await store.claimLease(workspaceId,streamId,owner,options.leaseMs);
  if(!lease)return {status:'lease-unavailable' as const,cursor:(await store.getStream(workspaceId,streamId))?.cursor??null,pages:0,items:0};
  let cursor=lease.stream.cursor,version=lease.stream.cursorVersion,pages=0,items=0,token=lease.token;
+ let retryCount=lease.stream.retryCount;
  const started=Date.now();
  const fail=async(failure:SyncFailure,status:string,retryAfter?:string)=>{
-  const exhausted=lease.stream.retryCount+1>=maxFailures;
-  await store.recordFailure(workspaceId,streamId,token,exhausted?'RETRY_EXHAUSTED':failure,exhausted?null:nextRetry(retryAfter,lease.stream.retryCount));
+  const exhausted=retryCount+1>=maxFailures;
+  await store.recordFailure(workspaceId,streamId,token,exhausted?'RETRY_EXHAUSTED':failure,exhausted?null:nextRetry(retryAfter,retryCount));
   return {status:exhausted?'retry-exhausted':status,cursor,pages,items};
  };
  try {
@@ -44,7 +45,11 @@ export async function runDurableOfflineSync(connection:OfflineConnection,workspa
    const committed=await store.commitPage(workspaceId,streamId,token,{pageKey:page.pageKey,expectedVersion:version,expectedCursor:cursor,nextCursor:page.nextCursor,completed:page.completed,observations:page.observations} as SyncPage);
    pages++;items+=page.observations.length;cursor=committed.cursor;version=committed.version;
    if(committed.cursor===null)return {status:'complete',cursor,pages,items};
-   if(pages<options.maxPages){const next=await store.claimLease(workspaceId,streamId,owner,options.leaseMs);if(!next)return {status:'lease-unavailable',cursor,pages,items};token=next.token;}
+   if(pages<options.maxPages){
+    const next=await store.claimLease(workspaceId,streamId,owner,options.leaseMs);
+    if(!next)return {status:'lease-unavailable',cursor,pages,items};
+    token=next.token;cursor=next.stream.cursor;version=next.stream.cursorVersion;retryCount=next.stream.retryCount;
+   }
   }
   return {status:'bounded',cursor,pages,items};
  }catch(error){

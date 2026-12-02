@@ -1,12 +1,18 @@
-import {beforeAll,afterAll,describe,expect,it} from 'vitest';
-import {randomUUID} from 'node:crypto';
-import {PostgresService} from '../postgres/postgres.service';
+import {beforeAll,afterAll,describe,expect,it,vi} from 'vitest';
+import {randomBytes,randomUUID} from 'node:crypto';
+import {readFileSync} from 'node:fs';
+import {join} from 'node:path';
+import {PostgresService,type SqlExecutor} from '../postgres/postgres.service';
+import {decodePancakeSynthetic,PANCAKE_SYNTHETIC_FIXTURE} from '../../adapters/pancake-synthetic/pancake-synthetic';
+import {TestOnlyProviderCredentialStore} from '../../application/provider-credentials/test-only-credential-store';
 import {Migrator,loadMigrations} from '../postgres/migrator';
 import {PgSourceIntegrationStore} from '../source-integration/pg-source-integration.store';
 import {PgSyncCheckpointStore} from './pg-sync-checkpoint.store';
 import {admitSyncObservation} from '../../application/durable-sync/admission';
 import {runDurableOfflineSync} from '../../application/durable-sync/offline-sync';
-import {SourceIntegrationError,type SourceObservation} from '../../ports/source-observation';
+import {runPancakeFixtureSync} from '../../application/durable-sync/pancake-fixture-sync';
+import {SourceIntegrationError,type SourceObservation,type SourceProvider} from '../../ports/source-observation';
+import type {SyncCommitAuthorization} from '../../ports/durable-sync';
 const suite=process.env.TEST_DATABASE_URL?describe:describe.skip;
 suite('R4.12 durable sync checkpoint and replay',()=>{
  let db:PostgresService,sync:PgSyncCheckpointStore,cid:string,streamId:string;const workspace='r412-sync-'+randomUUID();
@@ -15,7 +21,100 @@ suite('R4.12 durable sync checkpoint and replay',()=>{
  beforeAll(async()=>{db=new PostgresService({connectionString:process.env.TEST_DATABASE_URL,max:4});await new Migrator(db,loadMigrations()).up();await db.query('INSERT INTO workspace(id,name) VALUES($1,$1)',[workspace]);const source=new PgSourceIntegrationStore(db);cid=(await source.createConnection(ctx,{provider:'pancake',route:'pancake-synthetic',pageId:'sync-page'})).id;sync=new PgSyncCheckpointStore(db,admitSyncObservation,async()=>{});streamId=(await sync.createStream(workspace,cid)).id;});
  afterAll(async()=>db?.onModuleDestroy());
  const fresh=async()=>{const c=await new PgSourceIntegrationStore(db).createConnection(ctx,{provider:'pancake',route:'pancake-synthetic',pageId:'sync-page'});return {connectionId:c.id,stream:(await sync.createStream(workspace,c.id))};};
- it('commits source receipts and opaque checkpoint atomically, then replays page idempotently',async()=>{const lease=await sync.claimLease(workspace,streamId,'worker-a',5000);expect(lease).not.toBeNull();const page={pageKey:'page-1',expectedVersion:0,expectedCursor:null,nextCursor:'opaque-1',completed:false,observations:[observation('receipt-1','message-1'),observation('receipt-2','message-2')]};const result=await sync.commitPage(workspace,streamId,lease!.token,page);expect(result).toMatchObject({accepted:2,duplicates:0,cursor:'opaque-1',version:1,replay:false});const stream=await sync.getStream(workspace,streamId);expect(stream).toMatchObject({cursor:'opaque-1',cursorVersion:1,pageCount:1,gapStatus:'NONE'});const replay=await sync.claimLease(workspace,streamId,'worker-a',5000);const again=await sync.commitPage(workspace,streamId,replay!.token,{...page,expectedVersion:1,expectedCursor:'opaque-1'});expect(again).toMatchObject({accepted:2,replay:true,version:1});expect((await db.query('SELECT count(*)::int n FROM source_receipt WHERE workspace_id=$1',[workspace])).rows[0].n).toBe(2);await sync.releaseLease(workspace,streamId,replay!.token);});
+ const pgPorts = (database: PostgresService) => ({
+  checkpointStore: (authorize: SyncCommitAuthorization) => new PgSyncCheckpointStore(database, admitSyncObservation, authorize),
+  getConnection: (workspaceId: string, connectionId: string) =>
+   new PgSourceIntegrationStore(database).getConnection(workspaceId, connectionId),
+ });
+
+ it('resumes a Pancake RECORD/STATE batch after a rolled back write and a fresh worker', async () => {
+  const f = await fresh();
+  const credentials = new TestOnlyProviderCredentialStore('test', true);
+  const configured = await credentials.configure(ctx, {
+   workspaceId: workspace, connectionId: f.connectionId, provider: 'pancake', accountId: 'sync-page', scopes: ['messages.read'],
+  }, randomBytes(48).toString('base64'));
+  const principal = await credentials.issuePrincipal(ctx, configured.credentialId);
+  // Serialized via upstream airbyte-protocol-models 0.18.0 (MIT).
+  const frames = readFileSync(join(__dirname, 'airbyte-pancake-fixture.ndjson'), 'utf8').trimEnd().split(/\r?\n/u);
+  const observedCursors: (string | null)[] = [];
+  const readPage = async (cursor: string | null) => {
+   observedCursors.push(cursor);
+   return { status: 'frames' as const, ndjson: (cursor === null ? frames.slice(0, 2) : frames.slice(2)).join('\n') };
+  };
+  const decoder = { decode: (_: SourceProvider, value: unknown) => decodePancakeSynthetic(value), example: () => PANCAKE_SYNTHETIC_FIXTURE };
+  const opts = { maxPages: 1, maxItems: 10, requestTimeoutMs: 1000, leaseMs: 5000 };
+  const ports = { ...pgPorts(db), credentials, decoder, readPage };
+  expect(await runPancakeFixtureSync(principal, 'initial', opts, ports)).toMatchObject({
+   status: 'bounded', cursor: 'incremental-2', pages: 1, items: 1,
+  });
+
+  const transaction = db.withTransaction.bind(db);
+  const intercept = vi.spyOn(db, 'withTransaction').mockImplementation(callback => transaction(async tx => {
+   const query: SqlExecutor['query'] = (sql, args) => {
+    if (sql.includes("'sync.page.committed'")) throw new Error('injected page commit audit failure');
+    return tx.query(sql, args);
+   };
+   return callback({ query });
+  }));
+  try {
+   expect(await runPancakeFixtureSync(principal, 'failed-write', opts, ports)).toMatchObject({
+    status: 'persistence-failed', cursor: 'incremental-2', pages: 0, items: 0,
+   });
+  } finally {
+   intercept.mockRestore();
+  }
+  expect(await sync.getStream(workspace, f.stream.id)).toMatchObject({
+   cursor: 'incremental-2', cursorVersion: 1, pageCount: 1, failureCode: 'DATABASE_UNAVAILABLE',
+  });
+  const receipts = () => db.query('SELECT receipt_id FROM source_receipt WHERE connection_id=$1 ORDER BY receipt_id', [f.connectionId]);
+  expect((await receipts()).rows.map(row => row.receipt_id)).toEqual(['protocol-receipt-1']);
+  expect((await db.query('SELECT version FROM sync_page_commit WHERE stream_id=$1', [f.stream.id])).rows).toEqual([{ version: 1 }]);
+  await db.query("UPDATE sync_stream SET next_retry_at=clock_timestamp()-interval '1 second' WHERE id=$1", [f.stream.id]);
+  const restarted = new PostgresService({ connectionString: process.env.TEST_DATABASE_URL, max: 1 });
+  try {
+   expect(await runPancakeFixtureSync(principal, 'fresh-worker', opts, { ...ports, ...pgPorts(restarted) })).toMatchObject({
+    status: 'complete', cursor: null, pages: 1, items: 1,
+   });
+  } finally {
+   await restarted.onModuleDestroy();
+  }
+  expect(observedCursors).toEqual([null, 'incremental-2', 'incremental-2']);
+  expect(await sync.getStream(workspace, f.stream.id)).toMatchObject({
+   cursor: null, cursorVersion: 2, pageCount: 2, completed: true, failureCode: null,
+  });
+  expect((await receipts()).rows.map(row => row.receipt_id)).toEqual(['protocol-receipt-1', 'protocol-receipt-2']);
+  await expect(runPancakeFixtureSync(principal, 'after-terminal-state', opts, ports)).resolves
+   .toMatchObject({status:'complete',pages:0,items:0});
+  expect(observedCursors).toEqual([null, 'incremental-2', 'incremental-2']);
+ });
+
+ it('rejects foreign Pancake records and principal revocation before committing a received STATE', async () => {
+  const credentials = new TestOnlyProviderCredentialStore('test', true);
+  const opts = { maxPages: 1, maxItems: 10, requestTimeoutMs: 1000, leaseMs: 5000 };
+  const fixture = PANCAKE_SYNTHETIC_FIXTURE;
+  const decoder = { decode: (_: SourceProvider, value: unknown) => decodePancakeSynthetic(value), example: () => fixture };
+  const state = { type: 'STATE', state: { type: 'STREAM', stream: {
+   stream_descriptor: { name: 'pancake_conversation_messages' }, stream_state: { cursor: null, completed: true },
+  } } };
+  for (const scenario of ['foreign-record', 'revoked'] as const) {
+   const f = await fresh();
+   const configured = await credentials.configure(ctx, {
+    workspaceId: workspace, connectionId: f.connectionId, provider: 'pancake', accountId: 'sync-page', scopes: ['messages.read'],
+   }, randomBytes(48).toString('base64'));
+   const principal = await credentials.issuePrincipal(ctx, configured.credentialId);
+   const readPage = async () => {
+    if (scenario === 'revoked') await credentials.revoke(ctx, configured.credentialId);
+    const messages = scenario === 'revoked' ? [state] : [
+     { type: 'RECORD', record: { stream: 'pancake_conversation_messages', emitted_at: 0, data: fixture } }, state,
+    ];
+    return { status: 'frames' as const, ndjson: messages.map(frame => JSON.stringify(frame)).join('\n') };
+   };
+   await expect(runPancakeFixtureSync(principal, 'scope-check', opts, { ...pgPorts(db), credentials, decoder, readPage }))
+    .resolves.toMatchObject({ status: scenario === 'revoked' ? 'auth-revoked' : 'schema-poison', cursor: null, pages: 0 });
+   expect(await sync.getStream(workspace, f.stream.id)).toMatchObject({ cursor: null, cursorVersion: 0, pageCount: 0, completed: false });
+  }
+ });
+ it('commits source receipts and opaque checkpoint atomically, then replays page idempotently',async()=>{const lease=await sync.claimLease(workspace,streamId,'worker-a',5000);expect(lease).not.toBeNull();const page={pageKey:'page-1',expectedVersion:0,expectedCursor:null,nextCursor:'opaque-1',completed:false,observations:[observation('receipt-1','message-1'),observation('receipt-2','message-2')]};const result=await sync.commitPage(workspace,streamId,lease!.token,page);expect(result).toMatchObject({accepted:2,duplicates:0,cursor:'opaque-1',version:1,replay:false});const stream=await sync.getStream(workspace,streamId);expect(stream).toMatchObject({cursor:'opaque-1',cursorVersion:1,pageCount:1,gapStatus:'NONE'});const replay=await sync.claimLease(workspace,streamId,'worker-a',5000);const again=await sync.commitPage(workspace,streamId,replay!.token,{...page,expectedVersion:1,expectedCursor:'opaque-1'});expect(again).toMatchObject({accepted:2,replay:true,version:1});expect((await db.query('SELECT count(*)::int n FROM source_receipt WHERE workspace_id=$1 AND connection_id=$2',[workspace,cid])).rows[0].n).toBe(2);await sync.releaseLease(workspace,streamId,replay!.token);});
  it('rolls back page and checkpoint when source processing fails',async()=>{const lease=await sync.claimLease(workspace,streamId,'worker-b',5000);const before=await sync.getStream(workspace,streamId);const bad=observation('receipt-bad','message-bad');const colliding={...bad,rawPayload:{...bad.rawPayload,utterance:'different meaning'}};await expect(sync.commitPage(workspace,streamId,lease!.token,{pageKey:'page-2',expectedVersion:before!.cursorVersion,expectedCursor:before!.cursor,nextCursor:'opaque-2',completed:false,observations:[bad,colliding]})).rejects.toMatchObject({code:'RECEIPT_COLLISION'});expect(await sync.getStream(workspace,streamId)).toMatchObject({cursor:before!.cursor,cursorVersion:before!.cursorVersion,pageCount:1});expect((await db.query('SELECT count(*)::int n FROM source_receipt WHERE workspace_id=$1 AND receipt_id=$2',[workspace,'receipt-bad'])).rows[0].n).toBe(0);await sync.releaseLease(workspace,streamId,lease!.token);});
  it('fences workers, revocation and malformed pages',async()=>{const first=await sync.claimLease(workspace,streamId,'worker-c',5000);expect(await sync.claimLease(workspace,streamId,'worker-d',5000)).toBeNull();await sync.control(workspace,streamId,'revoke','operator');expect(await sync.getStream(workspace,streamId)).toMatchObject({status:'revoked',failureCode:'AUTH_REVOKED'});await expect(sync.commitPage(workspace,streamId,first!.token,{pageKey:'page-x',expectedVersion:1,expectedCursor:'opaque-1',nextCursor:null,completed:true,observations:[]})).rejects.toMatchObject({code:'SYNC_STREAM_NOT_ACTIVE'});});
  it('restarts after two committed pages and never regresses checkpoint on old-page replay',async()=>{
