@@ -28,6 +28,7 @@ export class SourceGovernedProposalService {
   constructor(
     private readonly source: SourceIntegrationService,
     private readonly actions: Pick<GovernedActionService, 'propose'>,
+    private readonly authorizeFixtureTarget?: (ctx: AuthContext, connectionId: string, observation: SourceObservation, tagRef: string) => Promise<void>,
   ) {}
 
   async proposeTag(ctx: AuthContext, connectionId: string, command: SourceGovernedProposalCommand): Promise<SourceGovernedProposalResult> {
@@ -40,6 +41,7 @@ export class SourceGovernedProposalService {
         observation.native.pageId !== observation.accountId) {
       throw new SourceIntegrationError('SOURCE_SCOPE_MISMATCH', 403);
     }
+    await this.authorizeFixtureTarget?.(ctx, connectionId, observation, command.tagRef);
     // Intake owns receipt creation and checks whether a retry's observation matches that receipt.
     const receipt = await this.source.intake(ctx, connectionId, observation, { claimResponsibility: false });
     const conversationId = observation.native.conversationId;

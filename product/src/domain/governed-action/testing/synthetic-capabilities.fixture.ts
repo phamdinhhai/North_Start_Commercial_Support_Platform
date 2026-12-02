@@ -1,4 +1,5 @@
 import { createCapabilityCatalog, type CapabilityCatalog, type CapabilityDefinition } from '../capability-catalog';
+import { PANCAKE_TAG_FIXTURE } from './pancake-tag.fixture';
 
 /**
  * TEST FIXTURE ONLY — synthetic capability definitions used by specs to exercise the
@@ -36,13 +37,7 @@ export const SYNTHETIC_CAPABILITY_DEFINITIONS: readonly CapabilityDefinition[] =
     reversibility: 'NONE', constraintKind: 'none', resourceType: 'conversation',
     arguments: { draftRef: { kind: 'ref' } }, enabledByDefault: false,
   }),
-  def({
-    id: 'pancake.conversation.tag.update', family: 'pancake', riskClass: 'LOW', impact: ['external_record'], consequential: true,
-    description: 'SYNTHETIC: add or remove a conversation tag in the external inbox.',
-    reversibility: 'COMPENSATION_ONLY', constraintKind: 'none', resourceType: 'conversation',
-    arguments: { tagRef: { kind: 'ref' }, operation: { kind: 'enum', values: ['ADD', 'REMOVE'] } },
-    enabledByDefault: false,
-  }),
+  PANCAKE_TAG_FIXTURE,
   def({
     id: 'pos.order.create', family: 'pos', riskClass: 'CRITICAL', impact: ['order', 'money'], consequential: true,
     description: 'SYNTHETIC research example only; ERP/POS writes are a non-goal (ADR-007).',

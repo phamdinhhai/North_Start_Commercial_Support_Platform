@@ -1,4 +1,5 @@
 import { IntegrationController } from './api/integration.controller';
+import { isDeepStrictEqual } from 'node:util';
 import { IntegrationIntake } from './application/integration/intake';
 import { PgIntegrationStore } from './infra/integration/pg-integration.store';
 import { PostgresService } from './infra/postgres/postgres.service';
@@ -31,6 +32,13 @@ import { BrowserSessionController } from './api/browser-session.controller';
 import { AssertionDeliveryRunner } from './infra/governed-action/assertion-delivery.runner';
 import { SourceIntegrationController } from './api/source-integration.controller';
 import { SourceIntegrationService } from './application/source-integration/source-integration.service';
+import { SourceGovernedProposalService } from './application/source-integration/source-governed-proposal';
+import { GovernedActionService } from './application/governed-action/governed-action.service';
+import { OperatorTagFixtureController } from './api/operator-tag-fixture.controller';
+import { createOperatorTagFixture } from './infra/governed-action/operator-tag-fixture';
+import { OPERATOR_TAG_FIXTURE, type OperatorTagFixtureCommands } from './ports/operator-tag-fixture';
+import { MEMBERSHIP_STORE, type MembershipReader } from './ports/auth';
+import { PgSourceIntegrationStore } from './infra/source-integration/pg-source-integration.store';
 import { SourceFixtureIntake } from './application/source-integration/fixture-intake';
 import { SOURCE_FIXTURE_DECODER, type SourceFixtureDecoder } from './ports/source-fixture-decoder';
 import { decodePancakeSynthetic, PANCAKE_SYNTHETIC_FIXTURE } from './adapters/pancake-synthetic/pancake-synthetic';
@@ -61,10 +69,46 @@ import { attentionFeatureMode } from './infra/attention/attention-feature-mode';
 import { createAttentionReceiptIntakeObserver } from './infra/attention/attention-receipt-intake-observer';
 import { contentDigester } from './ports/content-digester-runtime';
 
+const OPERATOR_TAG_COMPOSITION = Symbol('OPERATOR_TAG_COMPOSITION');
+
+function operatorTagComposition(db: PostgresService, members: MembershipReader, source: SourceIntegrationService, enabled: boolean) {
+  const fixture = createOperatorTagFixture(db, members, new PgSourceIntegrationStore(db), enabled);
+  if (!fixture) return null;
+  const actions = new GovernedActionService(fixture.deps);
+  const commands: OperatorTagFixtureCommands = {
+    discover: fixture.discover,
+    async get(ctx, connectionId, proposalId) {
+      await fixture.assertOperator(ctx, connectionId);
+      const proposal = await actions.get({ id: ctx.userId, workspaceId: ctx.workspaceId }, proposalId);
+      if (proposal.capabilityId !== fixture.capabilityId || !fixture.isScoped(ctx.workspaceId, proposal.target) ||
+          !await fixture.admitsEvidence(proposal.evidenceRefs)) {
+        throw new SourceIntegrationError('SOURCE_GOVERNED_PROPOSAL_DISABLED', 404);
+      }
+      return { proposal, active: await fixture.sourceActive() };
+    },
+    preview: actions.preview.bind(actions),
+    authorize: actions.authorize.bind(actions),
+    execute: actions.execute.bind(actions),
+    verify: actions.verify.bind(actions),
+  };
+  const proposals = new SourceGovernedProposalService(source, actions, async (ctx, connectionId, observation, tagRef) => {
+    await fixture.authorizeProposal(ctx, connectionId, observation, tagRef);
+    const { originalMeta: _originalMeta, ...sample } = structuredClone(PANCAKE_SYNTHETIC_FIXTURE);
+    sample.payload.page_id = observation.accountId;
+    sample.payload.data.message.page_id = observation.accountId;
+    sample.payload.data.conversation.id = observation.native.conversationId!;
+    sample.payload.data.message.conversation_id = observation.native.conversationId!;
+    if (!isDeepStrictEqual(decodePancakeSynthetic(sample), observation)) {
+      throw new SourceIntegrationError('SOURCE_SCHEMA_INVALID', 400);
+    }
+  });
+  return { commands, proposals };
+}
+
 /** Composition root for the manual pilot loop and health delivery. */
 @Module({
   imports: [HealthModule, PilotLoopModule, OidcAuthModule],
-  controllers: [OperatorClientController, IntegrationController, HybridObservationController, MetaLeadAdsFixtureController, SyntheticProviderOAuthController, ConnectorHealthController, MembershipController, BrowserSessionController, SourceIntegrationController, SourceContinuityController, OperatorSyncHealthController],
+  controllers: [OperatorClientController, IntegrationController, HybridObservationController, MetaLeadAdsFixtureController, SyntheticProviderOAuthController, ConnectorHealthController, MembershipController, BrowserSessionController, SourceIntegrationController, SourceContinuityController, OperatorSyncHealthController, OperatorTagFixtureController],
   providers: [
     {provide:OperatorSyncHealthQuery,inject:[PostgresService,SOURCE_SYNTHETIC_MODE,ATTENTION_STORE],useFactory:(db:PostgresService,enabled:boolean,attentionStore:PgAttentionStore)=>{
       const receiptObserver=createAttentionReceiptIntakeObserver({enabled:attentionFeatureMode(),attentionStore,digester:()=>contentDigester()});
@@ -76,6 +120,12 @@ import { contentDigester } from './ports/content-digester-runtime';
     } satisfies SourceFixtureDecoder },
     { provide: SourceFixtureIntake, inject: [SourceIntegrationService, SOURCE_FIXTURE_DECODER],
       useFactory: (service: SourceIntegrationService, decoder: SourceFixtureDecoder) => new SourceFixtureIntake(service, decoder) },
+    { provide: OPERATOR_TAG_COMPOSITION, inject: [PostgresService, MEMBERSHIP_STORE, SourceIntegrationService, SOURCE_SYNTHETIC_MODE],
+      useFactory: operatorTagComposition },
+    { provide: OPERATOR_TAG_FIXTURE, inject: [OPERATOR_TAG_COMPOSITION],
+      useFactory: (value: ReturnType<typeof operatorTagComposition>) => value?.commands ?? null },
+    { provide: SourceGovernedProposalService, inject: [OPERATOR_TAG_COMPOSITION],
+      useFactory: (value: ReturnType<typeof operatorTagComposition>) => value?.proposals ?? null },
     AssertionDeliveryRunner,
     { provide: IntegrationIntake, inject: [PostgresService], useFactory: (db: PostgresService) => new IntegrationIntake(new PgIntegrationStore(db)) },
     { provide: HYBRID_FIXTURE_READER, inject: [SYNTHETIC_PROVIDER_OAUTH],

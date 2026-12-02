@@ -33,6 +33,8 @@ export interface GovernedActionDeps {
   readonly commercialEvents: CommercialEventLookup;
   /** ADR-005 R2-P-02: receives observed assertions for verified outcomes. Required. */
   readonly assertions: AssertionSink;
+  /** Operator fixtures keep action events without emitting commercial assertions. */
+  readonly outcomeAssertionsEnabled?: boolean;
   /** ADR-006: kill-switch control (admin only). Absent => operateKillSwitch is refused. */
   readonly killSwitchControl?: ActionKillSwitchControl;
   /** ADR-009 (A-02): server-held workspace/purpose-keyed HMAC digester; defaults to the composition-root runtime binding. */
@@ -391,6 +393,7 @@ export class GovernedActionService {
    * with a server-derived workspace/purpose-keyed HMAC digest. OPEN: CE-1 — evidence only; never moves Commercial State.
    */
   private buildObservedOutcomeAssertion(t: Transition) {
+    if (this.deps.outcomeAssertionsEnabled === false) return undefined;
     const verification = verifiedOutcomeEvidence(t.proposal, t.event);
     if (!verification) return undefined;
     const evidenceDigest = digestReadbackEvidence(t.proposal.workspaceId, verification.evidence, this.digesterOf());

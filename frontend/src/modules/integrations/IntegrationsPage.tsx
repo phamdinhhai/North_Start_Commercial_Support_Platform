@@ -4,6 +4,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { ErrorNotice, PageTitle, useRemote } from '@/app/shared';
 import { NorthStartPermissionProvider, useSession } from '@/providers/north-start';
 import { SyntheticProviderReadPanel } from './SyntheticProviderReadPanel';
+import { GovernedTagFixturePanel } from './GovernedTagFixturePanel';
 
 const apiSurfaceNames: ReadonlyMap<string, string> = new Map([
   ['tiktok-marketing', 'TikTok Marketing'],
@@ -91,6 +92,7 @@ function WorkspaceIntegrations() {
       <PageTitle title="Trung tâm tích hợp" description="Theo dõi luồng đồng bộ, enrollment và receipt trong workspace." />
       {admin && session.context && <SyntheticProviderReadPanel
         workspaceId={session.context.workspaceId} onReceipt={() => setReceiptRevision(value => value + 1)} />}
+      {admin && session.context && <GovernedTagFixturePanel key={session.context.workspaceId + ':' + session.context.userId} />}
       <div className="mb-6 grid gap-4 md:grid-cols-2 xl:grid-cols-4">
         {metrics.map(metric => (
           <Card key={metric.label}>
