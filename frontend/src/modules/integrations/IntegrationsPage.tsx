@@ -1,6 +1,7 @@
 import { Activity, Plug, ShieldCheck } from 'lucide-react';
 import { useState } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Button } from '@/components/ui/button';
 import { ErrorNotice, PageTitle, useRemote } from '@/app/shared';
 import { NorthStartPermissionProvider, useSession } from '@/providers/north-start';
 import { SyntheticProviderReadPanel } from './SyntheticProviderReadPanel';
@@ -43,8 +44,40 @@ interface SyncHealth {
   readonly streamId: string;
   readonly provider: string;
   readonly state: string;
-  readonly localReceiptCount: number;
-  readonly quarantineCount: number;
+  readonly localReceiptCount: number | null;
+  readonly quarantineCount: number | null;
+  readonly lastAttemptedAt: string | null;
+  readonly lastCommittedAt: string | null;
+  readonly lastObservationCommittedAt?: string | null;
+  readonly retryCount: number;
+  readonly nextRetryAt: string | null;
+  readonly failureCode: string | null;
+  readonly gapStatus: string;
+  readonly lag: 'UNKNOWN';
+  readonly completeness: 'UNKNOWN';
+  readonly replayAvailability: 'AUTHORIZED_PAGE_KEY_REPLAY_ONLY';
+}
+
+function SyncHealthRow({ stream }: { stream: SyncHealth }) {
+  return (
+    <div className="mb-3 rounded-lg border p-3">
+      <p className="text-sm font-semibold">{stream.provider} · {stream.state}</p>
+      <dl className="mt-2 space-y-1 break-words text-xs text-muted-foreground">
+        <div><dt className="inline font-medium">Lần thử gần nhất </dt><dd className="inline">{stream.lastAttemptedAt ?? 'UNKNOWN'}</dd></div>
+        <div><dt className="inline font-medium">Commit gần nhất </dt><dd className="inline">{stream.lastCommittedAt ?? 'UNKNOWN'}</dd></div>
+        <div><dt className="inline font-medium">Ghi nhận quan sát gần nhất </dt><dd className="inline">{stream.lastObservationCommittedAt ?? 'UNKNOWN'}</dd></div>
+        <div><dt className="inline font-medium">Số lần thử lại </dt><dd className="inline">{stream.retryCount}</dd></div>
+        {stream.nextRetryAt && <div><dt className="inline font-medium">Có thể thử lại từ </dt><dd className="inline">{stream.nextRetryAt}</dd></div>}
+        {stream.failureCode && <div><dt className="inline font-medium">Lỗi gần nhất </dt><dd className="inline">{stream.failureCode}</dd></div>}
+        {stream.failureCode && stream.replayAvailability === 'AUTHORIZED_PAGE_KEY_REPLAY_ONLY' &&
+          <div><dt className="inline font-medium">Khôi phục </dt><dd className="inline">Phát lại theo khóa trang với quyền phù hợp</dd></div>}
+        <div><dt className="inline font-medium">Độ đầy đủ / độ trễ </dt><dd className="inline">{stream.completeness} / {stream.lag}</dd></div>
+      </dl>
+      <p className="mt-2 text-xs text-muted-foreground">
+        Receipt {stream.localReceiptCount ?? 'UNKNOWN'} · Quarantine {stream.quarantineCount ?? 'UNKNOWN'} · Gap {stream.gapStatus}
+      </p>
+    </div>
+  );
 }
 
 function EnrollmentRows({ enrollments }: { enrollments: readonly EnrollmentHealth[] }) {
@@ -70,7 +103,9 @@ function WorkspaceIntegrations() {
   const manage = NorthStartPermissionProvider.canManage(session);
   const admin = NorthStartPermissionProvider.canAdmin(session);
   const [receiptRevision, setReceiptRevision] = useState(0);
-  const sync = useRemote<{ items: readonly SyncHealth[] }>(manage ? '/v1/source-integrations/sync-health' : null);
+  const sync = useRemote<{ workspaceId: string; items: readonly SyncHealth[]; truncated: boolean }>(
+    manage ? '/v1/source-integrations/sync-health' : null, receiptRevision);
+  const syncReport = manage && sync.data?.workspaceId === session.context?.workspaceId ? sync.data : undefined;
   const connections = useRemote<{ items: readonly unknown[] }>(admin ? '/v1/source-integrations/connections' : null);
   const hybrid = useRemote<ConnectorHealthReport>(manage ? '/v1/integration/health' : null, receiptRevision);
   const report = manage && hybrid.data?.workspaceId === session.context?.workspaceId ? hybrid.data : undefined;
@@ -81,7 +116,7 @@ function WorkspaceIntegrations() {
     !apiSurfaceNames.has(enrollment.providerSurface) && !browserSurfaces.has(enrollment.providerSurface));
   const metrics = [
     { label: 'Kết nối synthetic trong workspace', value: admin ? connections.data?.items?.length ?? (connections.loading ? '…' : 'UNKNOWN') : 'Quyền Admin' },
-    { label: 'Luồng đồng bộ quan sát được', value: manage ? sync.data?.items?.length ?? (sync.loading ? '…' : 'UNKNOWN') : 'Quyền quản lý' },
+    { label: 'Luồng đồng bộ quan sát được', value: manage ? syncReport?.items?.length ?? (sync.loading ? '…' : 'UNKNOWN') : 'Quyền quản lý' },
     { label: 'Receipt API synthetic trong báo cáo', value: report
       ? apiEnrollments.reduce((total, enrollment) => total + enrollment.delivery.receiptCount, 0)
       : manage ? (hybrid.loading ? '…' : 'UNKNOWN') : 'Quyền quản lý' },
@@ -109,20 +144,20 @@ function WorkspaceIntegrations() {
       <div className="grid gap-5 lg:grid-cols-3">
         <Card>
           <CardHeader>
-            <CardTitle className="flex items-center gap-2 text-base"><Activity className="size-4" /> Nguồn và đồng bộ</CardTitle>
+            <div className="flex items-center justify-between gap-2">
+              <CardTitle className="flex items-center gap-2 text-base"><Activity className="size-4" /> Nguồn và đồng bộ</CardTitle>
+              {manage && <Button type="button" variant="outline" size="sm" disabled={sync.loading}
+                onClick={() => setReceiptRevision(value => value + 1)}>Làm mới</Button>}
+            </div>
           </CardHeader>
           <CardContent>
             {!manage ? <p className="text-sm text-muted-foreground">Cần quyền Manager hoặc Admin để xem luồng đồng bộ.</p>
               : sync.error ? <ErrorNotice message={sync.error} />
                 : sync.loading ? <p className="text-sm text-muted-foreground">Đang tải luồng đồng bộ…</p>
-                  : sync.data?.items?.length ? sync.data.items.map(stream => (
-                    <div key={stream.streamId} className="mb-3 rounded-lg border p-3">
-                      <p className="text-sm font-semibold">{stream.provider} · {stream.state}</p>
-                      <p className="mt-2 text-xs text-muted-foreground">
-                        Receipt {stream.localReceiptCount} · Quarantine {stream.quarantineCount} · Độ đầy đủ UNKNOWN
-                      </p>
-                    </div>
-                  )) : <p className="text-sm text-muted-foreground">Chưa có luồng đồng bộ trong workspace.</p>}
+                  : !syncReport ? <p className="text-sm text-muted-foreground">Trạng thái đồng bộ UNKNOWN.</p>
+                    : syncReport.items.length ? syncReport.items.map(stream => <SyncHealthRow key={stream.streamId} stream={stream} />)
+                      : <p className="text-sm text-muted-foreground">Chưa có luồng đồng bộ trong workspace.</p>}
+            {syncReport?.truncated && <p className="text-xs text-muted-foreground">Báo cáo đã giới hạn số luồng.</p>}
             <p className="mt-4 text-xs text-muted-foreground">Số liệu vận hành chỉ mô tả tình trạng đồng bộ.</p>
           </CardContent>
         </Card>

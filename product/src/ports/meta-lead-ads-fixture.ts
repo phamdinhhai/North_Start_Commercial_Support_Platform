@@ -15,6 +15,22 @@ export interface MetaLeadAdsObservation {
   readonly createdAt: string;
 }
 
+export interface MetaLeadQualificationObservation extends MetaLeadAdsObservation {
+  readonly nativeObservationId: string;
+  readonly firstSeenAt: string;
+  readonly firstReceiptId: string;
+  readonly deliveries: readonly {
+    readonly receiptId: string;
+    readonly connectionId: string;
+    readonly captureId: string;
+    readonly receivedAt: string;
+    readonly source: 'FORM_DISCOVERY' | 'SIGNED_WEBHOOK' | 'KNOWN_LEAD_RECOVERY' | 'UNKNOWN';
+  }[];
+  readonly deliveryHistoryTruncated: boolean;
+  readonly timestampAgreement: 'MATCHED_IN_INSPECTED_DELIVERIES' | 'CONFLICT_IN_INSPECTED_DELIVERIES' | 'UNKNOWN';
+  readonly completeness: 'UNKNOWN';
+}
+
 export type MetaLeadAdsFixtureFactory = (scope: MetaLeadAdsScope) => {
   /** Validates immutable event input and returns a deferred provider read. */
   prepareSingleLead(

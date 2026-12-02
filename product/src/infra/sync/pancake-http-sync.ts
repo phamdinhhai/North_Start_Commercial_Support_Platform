@@ -1,5 +1,7 @@
 import { createHash } from 'node:crypto';
-import type { ProviderCredentialStore, ProviderServicePrincipal } from '../../ports/provider-credentials';
+import type { ProviderCredentialStore, ProviderServicePrincipal, ResolvedProviderCredential } from '../../ports/provider-credentials';
+import type { CheckHybridEnrollment, ManagedFixtureCredential } from '../../ports/hybrid-fixture-reader';
+import { IntegrationError, type IntegrationScope } from '../../ports/integration';
 import type { TransportResponse } from '../../ports/provider-transport';
 import { SourceIntegrationError, type SourceObservation } from '../../ports/source-observation';
 import { boundedResponseText } from '../auth/bounded-response';
@@ -71,6 +73,41 @@ export function createPancakeHttpSyncRequest(
   credentials: ProviderCredentialStore, decode: (fixture: unknown) => SourceObservation,
   env: NodeJS.ProcessEnv = process.env,
 ): (cursor: string | null, signal: AbortSignal) => Promise<TransportResponse> {
+  if (principal.kind !== 'provider_service' || principal.provider !== 'pancake' || principal.capability !== 'read' ||
+      principal.workspaceId !== target.workspaceId || principal.connectionId !== target.connectionId || principal.accountId !== target.pageId) {
+    throw new SourceIntegrationError('SYNC_CONNECTION_BINDING_INVALID', 403);
+  }
+  return createRequest(target, async () => {
+    const credential = await credentials.resolve(principal);
+    if (credential.version !== principal.credentialVersion || !/^pancake-fixture-[\w-]{1,256}$/u.test(credential.secret)) {
+      throw new SourceIntegrationError('CREDENTIAL_REVOKED', 403);
+    }
+    return credential;
+  }, decode, false, env);
+}
+
+/** Uses the existing managed OAuth reader after the worker has claimed its due lease. */
+export function createManagedPancakeHttpSyncRequest(target: Omit<PancakeSimulatorTarget, 'baseUrl'>,
+  credentials: ManagedFixtureCredential, check: CheckHybridEnrollment, decode: (fixture: unknown) => SourceObservation,
+  env: NodeJS.ProcessEnv = process.env) {
+  const scope: IntegrationScope = { workspaceId: target.workspaceId, connectionId: target.connectionId, accountId: target.pageId,
+    providerSurface: 'pancake-conversations', pageId: target.pageId, target: { pageId: target.pageId, conversationId: target.conversationId } };
+  const baseUrl = credentials.endpoint(scope);
+  if (!baseUrl) throw new SourceIntegrationError('SYNC_CONNECTION_BINDING_INVALID', 403);
+  return createRequest({ ...target, baseUrl }, async () => {
+    try {
+      return await credentials.resolve(scope, check);
+    } catch (error) {
+      if (error instanceof IntegrationError && error.status === 409) throw new SourceIntegrationError('SYNC_CREDENTIAL_CHANGED', 409);
+      if (error instanceof IntegrationError && [401, 403, 404].includes(error.status)) throw new SourceIntegrationError('CREDENTIAL_REVOKED', 403);
+      throw error;
+    }
+  }, decode, true, env);
+}
+
+function createRequest(target: PancakeSimulatorTarget, resolve: () => Promise<ResolvedProviderCredential>,
+  decode: (fixture: unknown) => SourceObservation, managed: boolean, env: NodeJS.ProcessEnv):
+  (cursor: string | null, signal: AbortSignal) => Promise<TransportResponse> {
   if (env.PANCAKE_HTTP_SYNC_FIXTURE_ENABLED !== 'true' || env.DEPLOYMENT_MODE !== 'test' || env.NODE_ENV === 'production') {
     throw new SourceIntegrationError('PANCAKE_HTTP_SYNC_FIXTURE_DISABLED', 404);
   }
@@ -80,9 +117,7 @@ export function createPancakeHttpSyncRequest(
   }
   if (base.protocol !== 'http:' || base.hostname !== '127.0.0.1' || !base.port ||
       base.pathname !== '/' || base.search || base.hash || base.username || base.password ||
-      principal.kind !== 'provider_service' || principal.provider !== 'pancake' || principal.capability !== 'read' ||
-      principal.workspaceId !== target.workspaceId || principal.connectionId !== target.connectionId ||
-      principal.accountId !== target.pageId || !fixtureId.test(target.pageId) || !fixtureId.test(target.conversationId)) {
+      !fixtureId.test(target.pageId) || !fixtureId.test(target.conversationId)) {
     throw new SourceIntegrationError('SYNC_CONNECTION_BINDING_INVALID', 403);
   }
   const { pageId, conversationId } = target;
@@ -91,15 +126,19 @@ export function createPancakeHttpSyncRequest(
     if (cursor !== null && (!cursor.startsWith(cursorPrefix) || !cursorToken.test(cursor.slice(cursorPrefix.length)))) {
       return invalidPage;
     }
-    const credential = await credentials.resolve(principal);
+    const credential = await resolve();
+    signal.throwIfAborted();
     if (credential.workspaceId !== target.workspaceId || credential.connectionId !== target.connectionId ||
         credential.provider !== 'pancake' || credential.accountId !== pageId ||
-        !credential.scopes.includes('messages.read') || credential.version !== principal.credentialVersion ||
-        !/^pancake-fixture-[\w-]{1,256}$/u.test(credential.secret)) return { status: 'provider-error' };
+        !credential.scopes.includes('messages.read') ||
+        (managed && !/^oauth-fixture-(?!refresh-)[\w-]{32,256}$/u.test(credential.secret))) {
+      throw new SourceIntegrationError('CREDENTIAL_REVOKED', 403);
+    }
     const url = new URL(`/api/public_api/v1/pages/${pageId}/conversations/${conversationId}/messages`, base);
-    url.searchParams.set('page_access_token', credential.secret);
+    if (!managed) url.searchParams.set('page_access_token', credential.secret);
     if (cursor !== null) url.searchParams.set('next_cursor', cursor.slice(cursorPrefix.length));
-    const response = await fetch(url, { signal, redirect: 'error' });
+    const response = await fetch(url, { signal, redirect: 'error',
+      ...(managed ? { headers: { authorization: `Bearer ${credential.secret}` } } : {}) });
     if (!response.ok) {
       await response.body?.cancel().catch(() => undefined);
       if (response.status === 429) {
@@ -111,7 +150,9 @@ export function createPancakeHttpSyncRequest(
     try {
       const page: unknown = JSON.parse(await boundedResponseText(response, MAX_RESPONSE_BYTES));
       if (JSON.stringify(page).includes(credential.secret)) return invalidPage;
-      return parsePage(page, cursor, pageId, conversationId, cursorPrefix, decode);
+      const parsed = parsePage(page, cursor, pageId, conversationId, cursorPrefix, decode);
+      return managed && parsed.status === 'page'
+        ? { ...parsed, credentialFence: { credentialId: credential.credentialId, version: credential.version } } : parsed;
     } catch {
       return invalidPage;
     }

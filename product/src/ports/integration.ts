@@ -1,6 +1,7 @@
 import type { AuthContext } from './auth';
 import type { ProviderReadCredentialFence } from './provider-credentials';
-import type { PancakeMessageSighting } from './pancake-message-sighting';
+import type { BoundedPancakeMessageSightings } from './pancake-message-sighting';
+import type { MetaLeadQualificationObservation } from './meta-lead-ads-fixture';
 
 /** Experimental metadata receipt contracts. // ADR-006 — no commercial mutation authority. */
 export interface IntegrationScope {
@@ -39,6 +40,7 @@ export function matchesApiFixtureTarget(
     surface: keyof typeof apiFixtureTarget,
     target: Readonly<Record<string, unknown>>,
 ): boolean {
+    if (surface === 'zalo-oa') return zaloOaFixtureOperation(target) !== undefined;
     const keys = surface === 'tiktok-ads' ? 'adGroupId,adId,campaignId'
         : surface === 'tiktok-ad-groups' || surface === 'google-ads-ad-groups'
             ? 'adGroupId,campaignId' : apiFixtureTarget[surface];
@@ -48,6 +50,23 @@ export function matchesApiFixtureTarget(
     }
     return Object.keys(target).sort().join() === keys &&
         Object.values(target).every(value => typeof value === 'string' && /^fixture-[1-9]\d{0,19}$/u.test(value));
+}
+
+/** Each member operation has its own exact signed fixture target. */
+export function zaloOaFixtureOperation(target: Readonly<Record<string, unknown>>) {
+    const account = target.oaId;
+    if (typeof account !== 'string' || !/^fixture-[1-9]\d{0,19}$/u.test(account)) return undefined;
+    const keys = Object.keys(target).sort().join();
+    if (keys === 'oaId') return { kind: 'info' } as const;
+    if (keys === 'oaId,profileRef' && typeof target.profileRef === 'string' &&
+        /^fixture-[1-9]\d{0,31}$/u.test(target.profileRef)) {
+        return { kind: 'profile', userId: target.profileRef.slice('fixture-'.length) } as const;
+    }
+    if (keys === 'followerPage,oaId' && typeof target.followerPage === 'string') {
+        const page = /^fixture-(0|[1-9]\d{0,4})-([1-9]|[1-4]\d|50)$/u.exec(target.followerPage);
+        if (page && Number(page[1]) <= 10_000) return { kind: 'followers', offset: Number(page[1]), count: Number(page[2]) } as const;
+    }
+    return undefined;
 }
 
 export function isMetaPageMessagingSurface(surface: IntegrationProviderSurface): boolean {
@@ -116,5 +135,6 @@ export interface IntegrationStore {
     append(enrollment: Enrollment, upload: Upload, fingerprint: string, credentialFence?: ProviderReadCredentialFence): Promise<ReceiptAck>;
     assertHybridActive?(enrollment: Enrollment): Promise<AuthContext | void>;
     readHybrid?(enrollment: Enrollment, acrossConnection?: boolean): Promise<readonly (Upload & {readonly receiptId?: string; readonly fingerprint?: string})[]>;
-    readPancakeMessageSightings?(enrollment: Enrollment): Promise<readonly PancakeMessageSighting[]>;
+    readPancakeMessageSightings?(enrollment: Enrollment): Promise<BoundedPancakeMessageSightings>;
+    readMetaLeadQualification?(enrollment: Enrollment, formId: string, leadId: string): Promise<MetaLeadQualificationObservation | undefined>;
 }

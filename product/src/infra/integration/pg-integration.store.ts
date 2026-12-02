@@ -3,7 +3,7 @@ import { PostgresService, type SqlExecutor } from '../postgres/postgres.service'
 import { IntegrationError, managedFixtureReadRule, type Enrollment, type Upload, type ReceiptAck, type IntegrationStore, type IssuanceAudit, type RevocationRequest } from '../../ports/integration';
 import type { AuthContext } from '../../ports/auth';
 import type { ProviderReadCredentialFence } from '../../ports/provider-credentials';
-import { recordMetaLeadObservations } from './pg-meta-lead-observation';
+import { readMetaLeadQualification, recordMetaLeadObservations } from './pg-meta-lead-observation';
 import { readPancakeMessageSightings } from './pg-pancake-message-sightings';
 
 /**
@@ -44,6 +44,12 @@ export class PgIntegrationStore implements IntegrationStore {
         return this.db.withTransaction(async tx => {
             await this.requireHybridActive(tx, e);
             return readPancakeMessageSightings(tx, e.scope);
+        });
+    }
+    async readMetaLeadQualification(e: Enrollment, formId: string, leadId: string) {
+        return this.db.withTransaction(async tx => {
+            await this.requireHybridActive(tx, e);
+            return readMetaLeadQualification(tx, e.scope, formId, leadId);
         });
     }
     async enroll(e: Enrollment, audit: IssuanceAudit): Promise<void> {

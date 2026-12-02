@@ -5,11 +5,17 @@ Pin: 18119e56514a84b9482a2a5bd36895254217ba03
 - https://github.com/field-vn/zalo/blob/18119e56514a84b9482a2a5bd36895254217ba03/src/Core/Channels/OA/OAChannel.php
 - https://github.com/field-vn/zalo/blob/18119e56514a84b9482a2a5bd36895254217ba03/src/Core/Http/Response.php
 - https://github.com/field-vn/zalo/blob/18119e56514a84b9482a2a5bd36895254217ba03/tests/Unit/OaCapabilitiesTest.php
+- https://github.com/field-vn/zalo/blob/18119e56514a84b9482a2a5bd36895254217ba03/src/Core/Channels/OA/Resources/UserResource.php
 
 North Star uses Node fetch and narrows the response to a verified scope match,
 OA name and the reported verification flag. It uses an explicit integer error
 field, bounded screening, and synthesized credentials on loopback.
 No PHP runtime, upstream dependencies, or upstream write operations are used.
+NS-WP-23 also adapts the pinned UserResource profile and follower GET paths and
+JSON data arguments. Offset and count are prevalidated. Per-grant fixture
+targets bind each operation. Synthetic responses require OA identity and the
+scoped member ID or bounded follower list. Only profile presence or page count
+is returned. Member details and follower identities are not retained.
 The donor tests informed the synthetic success and invalid-token fixtures.
 The donor's ErrorCatalog.php documents OA errors -216 and -32, which the
 adapter classifies as reauthorization and rate limiting respectively.

@@ -10,6 +10,7 @@ import {reconcileHybridSources, type HybridObservationEnvelope} from '../../port
 import type {HybridFixtureReader} from '../../ports/hybrid-fixture-reader';
 import type {SourceObservation} from '../../ports/source-observation';
 import { reconcilePancakeMessages } from './pancake-message-reconciliation';
+import { PANCAKE_MESSAGE_DELIVERY_LIMIT, type PancakeMessageReconciliation } from '../../ports/pancake-message-sighting';
 export { validateUpload } from './upload-validation';
 
 const TTL_MS = 900000;
@@ -224,7 +225,7 @@ export class IntegrationIntake {
         return reconcileHybridSources(envelopes,claim.scope);
     }
 
-    async reconcilePancakeMessageHistory(auth: unknown) {
+    async reconcilePancakeMessageHistory(auth: unknown): Promise<PancakeMessageReconciliation> {
         const claim = this.hybridClaim(auth);
         const { scope } = claim;
         const target = scope.target;
@@ -235,7 +236,24 @@ export class IntegrationIntake {
         }
         if (!this.store.readPancakeMessageSightings) return fail('HYBRID_READ_UNAVAILABLE', 503);
         const sightings = await this.store.readPancakeMessageSightings(claim);
-        return { workspaceId: scope.workspaceId, connectionId: scope.connectionId, providerSurface: scope.providerSurface,
-            ...reconcilePancakeMessages({ pageId: target.pageId, conversationId: target.conversationId }, sightings) };
+        return { workspaceId: scope.workspaceId, connectionId: scope.connectionId, readerEnrollmentId: claim.id,
+            providerSurface: scope.providerSurface, authority: 'SYNTHETIC_PROVIDER_OBSERVATION', schemaVersion: 1,
+            contentEligibility: 'METADATA_ONLY',
+            coverage: { basis: 'COMMITTED_DELIVERIES', inspected: sightings.deliveries.length,
+                limit: PANCAKE_MESSAGE_DELIVERY_LIMIT, truncated: sightings.truncated },
+            ...reconcilePancakeMessages({ pageId: target.pageId, conversationId: target.conversationId }, sightings.deliveries) };
+    }
+
+    async readMetaLeadQualification(auth: unknown, formId: string, leadId: string) {
+        const claim = this.hybridClaim(auth);
+        const { scope } = claim;
+        if (scope.providerSurface !== 'meta-lead-forms' || scope.accountId !== scope.pageId ||
+            scope.target?.formId !== `fixture-${formId}` || Object.keys(scope.target).join() !== 'formId' ||
+            ![scope.pageId, formId, leadId].every(id => /^[1-9]\d{0,19}$/u.test(id))) return fail('SCOPE_MISMATCH', 403);
+        if (!this.store.readMetaLeadQualification) return fail('HYBRID_READ_UNAVAILABLE', 503);
+        const observation = await this.store.readMetaLeadQualification(claim, formId, leadId);
+        if (!observation) return fail('OBSERVATION_NOT_FOUND', 404);
+        return { workspaceId: scope.workspaceId, readerConnectionId: scope.connectionId,
+            authority: 'SYNTHETIC_PROVIDER_OBSERVATION' as const, ...observation };
     }
 }

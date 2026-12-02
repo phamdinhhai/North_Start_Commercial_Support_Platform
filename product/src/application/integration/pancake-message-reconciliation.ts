@@ -1,4 +1,4 @@
-import { normalizePancakeOccurredAt, type PancakeMessageSighting } from '../../ports/pancake-message-sighting';
+import { normalizePancakeOccurredAt, type PancakeMessageReconciliation, type PancakeMessageSighting } from '../../ports/pancake-message-sighting';
 
 /** One technical view per native message in a single authorized conversation. */
 export function reconcilePancakeMessages(target: { pageId: string; conversationId: string }, sightings: readonly PancakeMessageSighting[]) {
@@ -8,17 +8,23 @@ export function reconcilePancakeMessages(target: { pageId: string; conversationI
     messages.push(sighting);
     byId.set(sighting.messageId, messages);
   }
-  const items = Array.from(byId, ([messageId, deliveries]) => {
+  const items = Array.from(byId, ([messageId, deliveries]): PancakeMessageReconciliation['items'][number] => {
     const times = new Set(deliveries.map(item => normalizePancakeOccurredAt(item.occurredAt)).filter(time => time !== null));
     const lifecycles = new Set(deliveries.map(item => item.lifecycle));
     const webhook = deliveries.some(item => item.delivery === 'webhook');
     const history = deliveries.some(item => item.delivery === 'history');
-    const conflict = times.size > 1 || lifecycles.size > 1;
+    const presence = webhook && history ? 'matched' : webhook ? 'webhook_only' : 'history_only';
+    const conflictingFacts: ('occurredAt' | 'lifecycle')[] = [];
+    if (times.size > 1) conflictingFacts.push('occurredAt');
+    if (lifecycles.size > 1) conflictingFacts.push('lifecycle');
     return {
       identity: { ...target, messageId },
-      status: conflict ? 'conflict' : webhook && history ? 'matched' : webhook ? 'webhook_only' : 'history_only',
+      presence,
+      status: conflictingFacts.length ? 'conflict' : presence,
       occurredAt: times.size === 1 ? [...times][0] : null,
       lifecycle: lifecycles.size === 1 ? deliveries[0].lifecycle : null,
+      conflictingFacts,
+      unknownFacts: times.size === 0 ? ['occurredAt'] : [],
       deliveries,
     };
   });

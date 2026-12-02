@@ -42,6 +42,21 @@ describe('Zalo Official Account read fixture', () => {
     expect(requests).toEqual([{ url: '/v2.0/oa/getoa', method: 'GET', token: config.accessToken }]);
   });
 
+  it('adapts the pinned profile and follower request group with bounded, minimized output', async () => {
+    const baseUrl = await emulate({ error: 0, data: { oa_id: config.accountId, user_id: '9007199254740994' } });
+    const connector = new ZaloOaReadConnector({ ...config, baseUrl });
+    await expect(connector.readProfile('9007199254740994')).resolves.toMatchObject({ observed: true, completeness: 'UNKNOWN' });
+    expect(requests[0].url).toContain('/v3.0/oa/user/detail?data=%7B%22user_id%22%3A%229007199254740994%22%7D');
+  });
+
+  it('bounds follower page requests and returns only the count', async () => {
+    const baseUrl = await emulate({ error: 0, data: { oa_id: config.accountId, users: [{ user_id: '9007199254740994', name: 'private' }] } });
+    const connector = new ZaloOaReadConnector({ ...config, baseUrl });
+    await expect(connector.readFollowerPage(0, 50)).resolves.toEqual({ observedCount: 1, completeness: 'UNKNOWN' });
+    expect(requests[0].url).toContain('/v3.0/oa/user/getlist?data=%7B%22offset%22%3A0%2C%22count%22%3A50%7D');
+    expect(JSON.stringify(await connector.readFollowerPage(0, 1).catch(error => ({ message: error.message })))).not.toContain('private');
+  });
+
   it('preserves unknown verification when the OA field is absent', async () => {
     const baseUrl = await emulate({ error: 0, data: { oa_id: oa.oa_id, name: oa.name } });
     await expect(new ZaloOaReadConnector({ ...config, baseUrl }).readInfo()).resolves.toMatchObject({ isVerified: null });

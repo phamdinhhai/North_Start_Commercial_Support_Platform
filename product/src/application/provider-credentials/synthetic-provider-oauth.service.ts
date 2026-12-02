@@ -270,6 +270,9 @@ export class SyntheticProviderOAuthService {
       return await resolve();
     } catch (error) {
       if (error instanceof ProviderCredentialError || error instanceof SyntheticOAuthError) {
+        if (error instanceof ProviderCredentialError && error.code === 'CREDENTIAL_VERSION_CONFLICT') {
+          throw new IntegrationError('CREDENTIAL_VERSION_CONFLICT', 409);
+        }
         throw new IntegrationError('CREDENTIAL_UNAVAILABLE', error.status === 502 || error.status === 503 ? 503 : 403);
       }
       throw error;

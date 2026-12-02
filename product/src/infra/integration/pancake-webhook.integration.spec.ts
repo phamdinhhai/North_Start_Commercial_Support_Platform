@@ -53,13 +53,14 @@ suite('Pancake message webhook fixture', () => {
       fixture.payload.data.message.conversation_id = conversationId;
       fixture.payload.data.message.id = 'fixture-message-1';
       fixture.payload.data.message.message = 'Fabricated webhook content excluded from receipts';
-      const send = (body: unknown = fixture, correctSignature = true) => {
+      const send = (body: unknown = fixture, correctSignature = true, sequence = 1) => {
         const raw = Buffer.from(JSON.stringify(body, null, 2));
         return app!.inject({
           method: 'POST', url: '/hybrid/pancake/webhook',
           headers: { authorization: 'Bearer ' + enrollment.token,
             'x-pancake-signature': 'sha256=' + createHmac('sha256', secret).update(correctSignature ? raw : 'other-bytes').digest('hex') },
-          payload: { enrollmentId: enrollment.enrollmentId, captureId: 'fixture-delivery', sequence: 1, payloadBase64: raw.toString('base64') },
+          payload: { enrollmentId: enrollment.enrollmentId, captureId: sequence === 1 ? 'fixture-delivery' : 'fixture-delivery-' + sequence,
+            sequence, payloadBase64: raw.toString('base64') },
         });
       };
       expect((await send(fixture, false)).statusCode).toBe(401);
@@ -85,7 +86,8 @@ suite('Pancake message webhook fixture', () => {
 
       const reconcile = () => app!.inject({ method: 'GET', url: '/hybrid/pancake/message-reconciliation',
         headers: { authorization: 'Bearer ' + enrollment.token } });
-      expect((await reconcile()).json()).toMatchObject({ items: [{ status: 'webhook_only' }] });
+      expect((await reconcile()).json()).toMatchObject({ completeness: 'UNKNOWN',
+        coverage: { basis: 'COMMITTED_DELIVERIES', inspected: 1, limit: 100, truncated: false }, items: [{ status: 'webhook_only' }] });
       const token = 'pancake-fixture-' + randomBytes(32).toString('hex');
       const workerEnv = { DEPLOYMENT_MODE: 'test', PANCAKE_HTTP_SYNC_FIXTURE_ENABLED: 'true' };
       const credentials = new TestOnlyProviderCredentialStore('test', true);
@@ -127,13 +129,23 @@ suite('Pancake message webhook fixture', () => {
       expect(reconciled.json()).toMatchObject({ workspaceId, connectionId, providerSurface: 'pancake-conversations',
         completeness: 'UNKNOWN', verification: 'UNVERIFIED', items: [
         { identity: { messageId: 'fixture-message-1' }, status: 'matched', deliveries: [
-          { delivery: 'webhook', receiptId: first.json().receiptId, captureId: 'fixture-delivery', observedAt: fixture.observedAt },
-          { delivery: 'history', captureId: null, observedAt: '2026-11-21T00:00:00Z' },
+          { delivery: 'webhook', receiptId: first.json().receiptId, captureId: 'fixture-delivery', observedAt: fixture.observedAt, hasText: 'yes' },
+          { delivery: 'history', captureId: null, observedAt: '2026-11-21T00:00:00Z', hasText: null },
         ] },
         { identity: { messageId: 'fixture-missed' }, status: 'history_only' },
       ] });
       expect(reconciled.body).not.toContain('Fabricated history content');
       expect(reconciled.body).not.toContain(token);
+      expect(before.rows).toEqual([{ count: 2 }]); // History still uses native intake and can seed.
+      for (let sequence = 2; sequence <= 99; sequence++) {
+        expect((await send(fixture, true, sequence)).statusCode).toBe(201);
+      }
+      const bounded = await reconcile();
+      expect(bounded.statusCode).toBe(200);
+      expect(bounded.json()).toMatchObject({ contentEligibility: 'METADATA_ONLY', completeness: 'UNKNOWN',
+        coverage: { basis: 'COMMITTED_DELIVERIES', inspected: 100, limit: 100, truncated: true },
+        items: [{ presence: 'matched' }, { presence: 'history_only' }],
+      });
       expect((await db.query('SELECT count(*)::int AS count FROM lead WHERE workspace_id=$1', [workspaceId])).rows).toEqual(before.rows);
       await sources.revokeConnection(ctx, connectionId);
       expect((await reconcile()).statusCode).toBe(403);

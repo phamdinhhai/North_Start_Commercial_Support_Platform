@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { IntegrationError, type IntegrationScope, type Upload } from '../../ports/integration';
 import type { SqlExecutor } from '../postgres/postgres.service';
+import type { MetaLeadQualificationObservation } from '../../ports/meta-lead-ads-fixture';
 
 const nativeId = /^[1-9]\d{0,19}$/u;
 const indexed = 'meta-lead-native-observation';
@@ -63,4 +64,47 @@ export async function recordMetaLeadObservations(tx: SqlExecutor, scope: Integra
     [indexed, scope.workspaceId, receiptId, fresh.map(item => item.referenceId), fresh.map(item => item.timestamp)]);
   }
   return { firstSeen: fresh.length, seenBefore: observations.length - fresh.length };
+}
+
+/** Bounded view of committed technical provenance. A rejected write leaves no persisted conflict. */
+export async function readMetaLeadQualification(tx: SqlExecutor, scope: IntegrationScope, formId: string,
+  leadId: string): Promise<MetaLeadQualificationObservation | undefined> {
+  const nativeObservationId = reference(scope, formId, leadId);
+  const { rows: [first] } = await tx.query<{ first_seen: Date; receipt_id: string; created_at: string }>(`SELECT
+    timestamp AS first_seen, new_value->>'receiptId' AS receipt_id, new_value->>'createdAt' AS created_at
+    FROM audit_record WHERE workspace_id=$1 AND entity_type=$2 AND entity_id=$3
+     AND event_type='integration.meta-lead.observed' ORDER BY timestamp,id LIMIT 1`, [scope.workspaceId, indexed, nativeObservationId]);
+  if (!first) return undefined;
+  const limit = 100;
+  const { rows } = await tx.query<{
+    id: string; connection_id: string; capture_id: string; received_at: Date; created_at: string; source: string | null;
+  }>(`SELECT r.id,e.scope->>'connectionId' AS connection_id,r.capture_id,r.received_at,
+    CASE WHEN e.scope->>'providerSurface'='meta-lead-forms' THEN r.metadata->'observation'->'facts'->'leads'->>$4
+      ELSE r.metadata #>> '{observation,facts,createdAt}' END AS created_at,
+    CASE WHEN e.scope->>'providerSurface'='meta-lead-forms' THEN 'FORM_DISCOVERY'
+      ELSE r.metadata #>> '{observation,facts,deliverySource}' END AS source
+    FROM integration_receipt r JOIN integration_enrollment e ON e.id=r.enrollment_id
+    WHERE e.scope @> jsonb_build_object('workspaceId',$1::text,'pageId',$2::text)
+      AND r.metadata #>> '{observation,sourceAuthority}'='synthetic_fixture'
+      AND r.metadata #>> '{observation,method}'='official-api'
+      AND r.metadata #>> '{observation,facts,formId}'=$3
+      AND ((e.scope->>'providerSurface'='meta-lead-forms' AND e.scope #>> '{target,formId}'='fixture-' || $3
+          AND r.metadata #>> '{observation,operationKey}' LIKE 'meta-lead-discovery:%'
+          AND r.metadata->'observation'->'facts'->'leads' ? $4)
+        OR (e.scope->>'providerSurface'='meta-lead-ads' AND e.scope #>> '{target,leadId}'='fixture-' || $4
+          AND r.metadata #>> '{observation,facts,providerResourceId}'=$4))
+    ORDER BY r.received_at,r.id LIMIT $5`, [scope.workspaceId, scope.pageId, formId, leadId, limit + 1]);
+  const inspected = rows.slice(0, limit);
+  const conflict = inspected.some(row => row.created_at !== first.created_at);
+  return {
+    nativeObservationId, leadId, formId, pageId: scope.pageId, createdAt: first.created_at,
+    firstSeenAt: first.first_seen.toISOString(), firstReceiptId: first.receipt_id,
+    deliveries: inspected.map(row => ({ receiptId: row.id, connectionId: row.connection_id, captureId: row.capture_id,
+      receivedAt: row.received_at.toISOString(), source: row.source === 'FORM_DISCOVERY' || row.source === 'SIGNED_WEBHOOK' ||
+        row.source === 'KNOWN_LEAD_RECOVERY' ? row.source : 'UNKNOWN' })),
+    deliveryHistoryTruncated: rows.length > limit,
+    timestampAgreement: conflict ? 'CONFLICT_IN_INSPECTED_DELIVERIES'
+      : inspected.length > 1 ? 'MATCHED_IN_INSPECTED_DELIVERIES' : 'UNKNOWN',
+    completeness: 'UNKNOWN',
+  };
 }

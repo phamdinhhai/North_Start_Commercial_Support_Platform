@@ -1,4 +1,4 @@
-import { Body, Controller, Header, Headers, HttpCode, HttpException, Inject, Post } from '@nestjs/common';
+import { Body, Controller, Get, Header, Headers, HttpCode, HttpException, Inject, Param, Post } from '@nestjs/common';
 import { RouteConfig } from '@nestjs/platform-fastify';
 import { isId, isObject, loadConfig } from '../application/integration/config';
 import { IntegrationIntake } from '../application/integration/intake';
@@ -74,6 +74,22 @@ export class MetaLeadAdsFixtureController {
     @Inject(META_LEAD_ADS_FIXTURE_FACTORY) private readonly factory: MetaLeadAdsFixtureFactory,
   ) {}
 
+  @Get('fixture/observations/:leadId')
+  @Header('Cache-Control', 'no-store')
+  async qualification(@Headers('authorization') authorization: unknown, @Param('leadId') leadId: string) {
+    try {
+      const env = process.env;
+      if (env.HYBRID_FIXTURE_ENABLED !== 'true') throw new IntegrationError('HYBRID_DISABLED', 404);
+      const { scope } = verify(authorization, loadConfig(env));
+      const formId = /^fixture-([1-9]\d{0,19})$/u.exec(scope.target?.formId ?? '')?.[1];
+      if (scope.providerSurface !== 'meta-lead-forms' || !formId || !/^[1-9]\d{0,19}$/u.test(leadId) ||
+          resolveMetaLeadAdsFixture(env.META_LEAD_ADS_FIXTURES_JSON, scope).formId !== formId) {
+        throw new IntegrationError('SCOPE_MISMATCH', 403);
+      }
+      return await this.intake.readMetaLeadQualification(authorization, formId, leadId);
+    } catch (error) { throw httpError(error); }
+  }
+
   @Post('fixture')
   @HttpCode(201)
   @Header('Cache-Control', 'no-store')
@@ -100,7 +116,7 @@ export class MetaLeadAdsFixtureController {
           const lead = await readLead();
           return {
             native: { accountId: scope.accountId, leadId: leadAlias },
-            facts: { providerResourceId: lead.leadId, formId: lead.formId, createdAt: lead.createdAt },
+            facts: { providerResourceId: lead.leadId, formId: lead.formId, createdAt: lead.createdAt, deliverySource: 'SIGNED_WEBHOOK' },
           };
         },
       }, fixture.formId);
@@ -144,7 +160,7 @@ export class MetaLeadAdsFixtureController {
           if (!lead) throw new IntegrationError('PROVIDER_SEARCH_INCOMPLETE', 409);
           return {
             native: { accountId: scope.accountId, leadId: leadAlias },
-            facts: { providerResourceId: lead.leadId, formId: lead.formId, createdAt: lead.createdAt },
+            facts: { providerResourceId: lead.leadId, formId: lead.formId, createdAt: lead.createdAt, deliverySource: 'KNOWN_LEAD_RECOVERY' },
           };
         },
       }, fixture.formId);

@@ -19,6 +19,7 @@ function visible(row: SyncHealthSource, observedAt: string) {
     streamId: row.id, connectionId: row.connectionId, provider: row.provider, mode: row.mode,
     state: state(row), completed: row.completed, cursorVersion: row.cursorVersion,
     lastAttemptedAt: row.lastAttemptedAt, lastCommittedAt: row.lastCommittedAt,
+    lastObservationCommittedAt: row.lastObservationCommittedAt ?? null,
     retryCount: row.retryCount, nextRetryAt: row.nextRetryAt, failureCode: row.failureCode,
     gapStatus: row.gapStatus, lag: 'UNKNOWN' as const, observedAt,
     localReceiptCount:row.localReceiptCount??null,quarantineCount:row.quarantineCount??null,

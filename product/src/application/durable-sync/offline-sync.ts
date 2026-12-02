@@ -49,7 +49,8 @@ export async function runDurableOfflineSync(connection:OfflineConnection,workspa
    if(items+page.observations.length>options.maxItems||Date.now()-started>=maxElapsed)return {status:'bounded',cursor,pages,items};
    const pageKey=options.rescanCompleted ? page.pageKey + ':rescan-' + (version + 1) : page.pageKey;
    const input={pageKey,expectedVersion:version,expectedCursor:cursor,nextCursor:page.nextCursor,completed:page.completed,observations:page.observations} as SyncPage;
-   const committed=options.rescanCompleted ? await store.commitPage(workspaceId,streamId,token,input,true)
+   const committed=response.credentialFence ? await store.commitPage(workspaceId,streamId,token,input,options.rescanCompleted,response.credentialFence)
+    : options.rescanCompleted ? await store.commitPage(workspaceId,streamId,token,input,true)
     : await store.commitPage(workspaceId,streamId,token,input);
    pages++;items+=page.observations.length;cursor=committed.cursor;version=committed.version;
    if(committed.cursor===null)return {status:'complete',cursor,pages,items};
@@ -63,6 +64,7 @@ export async function runDurableOfflineSync(connection:OfflineConnection,workspa
  }catch(error){
   if(error instanceof SourceIntegrationError){
    if(error.status===401||error.status===403){await store.recordFailure(workspaceId,streamId,token,'AUTH_REVOKED',null);return {status:'auth-revoked',cursor,pages,items};}
+   if(error.code==='SYNC_CREDENTIAL_CHANGED')return {status:'credential-changed',cursor,pages,items};
    if(['INPUT_INVALID','SYNC_PAGE_INVALID','SYNC_CURSOR_CONFLICT','SYNC_CURSOR_LOOP','SYNC_PAGE_COLLISION','SOURCE_NATIVE_INVALID','RECEIPT_COLLISION'].includes(error.code)){await store.recordFailure(workspaceId,streamId,token,'SCHEMA_INVALID',null);return {status:'schema-poison',cursor,pages,items};}
    throw error;
   }
@@ -71,6 +73,9 @@ export async function runDurableOfflineSync(connection:OfflineConnection,workspa
 }
 async function requestWithDeadline(request:(cursor:string|null,signal:AbortSignal)=>Promise<TransportResponse>,cursor:string|null,ms:number){
  const controller=new AbortController();let timer:ReturnType<typeof setTimeout>|undefined;
- try{return await Promise.race([Promise.resolve().then(()=>request(cursor,controller.signal)).catch(()=>({status:'provider-error'} as const)),new Promise<TransportResponse>(resolve=>{timer=setTimeout(()=>{controller.abort();resolve({status:'timeout'});},ms);})]);}
+ try{return await Promise.race([Promise.resolve().then(()=>request(cursor,controller.signal)).catch(error=>{
+  if(error instanceof SourceIntegrationError && (error.code==='SYNC_CREDENTIAL_CHANGED'||error.code==='CREDENTIAL_REVOKED'))throw error;
+  return {status:'provider-error'} as const;
+ }),new Promise<TransportResponse>(resolve=>{timer=setTimeout(()=>{controller.abort();resolve({status:'timeout'});},ms);})]);}
  finally{if(timer!==undefined)clearTimeout(timer);}
 }

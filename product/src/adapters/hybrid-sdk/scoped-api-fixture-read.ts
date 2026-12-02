@@ -1,4 +1,4 @@
-import { IntegrationError, apiFixtureTarget, isMetaPageMessagingSurface, matchesApiFixtureTarget, type IntegrationScope } from '../../ports/integration';
+import { IntegrationError, apiFixtureTarget, isMetaPageMessagingSurface, matchesApiFixtureTarget, zaloOaFixtureOperation, type IntegrationScope } from '../../ports/integration';
 import type { HybridFixtureReader } from '../../ports/hybrid-fixture-reader';
 import { TikTokMarketingConnector, TikTokReadError } from '../tiktok-marketing/tiktok-marketing-connector';
 import { PancakePosOrders, PancakePosReadError } from '../pancake-pos/pancake-pos-orders';
@@ -107,6 +107,18 @@ async function readProvider(
     if (providerResourceId !== scope.accountId) throw new IntegrationError('TARGET_SCOPE_MISMATCH', 403);
     const connector = new ZaloOaReadConnector({ baseUrl, accessToken, accountId: scope.accountId });
     await beforeDispatch();
+    const operation = zaloOaFixtureOperation(scope.target);
+    if (!operation) throw new IntegrationError('PROVIDER_OPERATION_SCOPE_MISMATCH', 403);
+    if (operation.kind === 'profile') {
+      await connector.readProfile(operation.userId);
+      return { native: { ...native, profileRef: scope.target.profileRef }, facts: { operation: 'PROFILE_OBSERVED' } };
+    }
+    if (operation.kind === 'followers') {
+      const page = await connector.readFollowerPage(operation.offset, operation.count);
+      return { native: { ...native, followerPage: scope.target.followerPage }, facts: {
+        operation: 'FOLLOWER_PAGE', offset: operation.offset, requested: operation.count, observed: page.observedCount,
+      } };
+    }
     const info = await connector.readInfo();
     return { native, facts: {
       providerResourceId: info.accountId,

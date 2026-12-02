@@ -141,6 +141,10 @@ suite('hybrid receipts reuse existing PostgreSQL checkpoint transaction',()=>{
      variations: { [variationId]: { productId, hidden: 'false', locked: 'true' } } } },
    { providerSurface: 'zalo-oa', accountId: '789', target: { oaId: 'fixture-789' },
     accessToken: 'zalo-fixture-http', system: 'zalo_oa', facts: { providerResourceId: '789', providerVerified: 'true' } },
+   { providerSurface: 'zalo-oa', accountId: '789', target: { oaId: 'fixture-789', profileRef: 'fixture-9007199254740994' },
+    accessToken: 'zalo-fixture-http', system: 'zalo_oa', facts: { operation: 'PROFILE_OBSERVED' }, suffix: '-profile' },
+   { providerSurface: 'zalo-oa', accountId: '789', target: { oaId: 'fixture-789', followerPage: 'fixture-0-10' },
+    accessToken: 'zalo-fixture-http', system: 'zalo_oa', facts: { operation: 'FOLLOWER_PAGE', offset: 0, requested: 10, observed: 1 }, suffix: '-followers' },
    { providerSurface: 'tiktok-ad-groups', accountId: '456', target: { campaignId: 'fixture-123', adGroupId: 'fixture-222' },
     accessToken: 'tiktok-fixture-http', system: 'tiktok_marketing', facts: { providerResourceId: '222', providerCampaignId: '123' },
     identity: { objectType: 'adGroup', objectId: 'fixture-222', parentId: 'fixture-123' } },
@@ -150,7 +154,7 @@ suite('hybrid receipts reuse existing PostgreSQL checkpoint transaction',()=>{
    { providerSurface: 'meta-lead-forms', accountId: '789', target: { formId: 'fixture-900' },
     accessToken: 'meta-fixture-forms', system: 'meta_lead_ads', facts: { providerResourceId: '900' },
     identity: { objectType: 'form', objectId: 'fixture-900', parentId: '789' } },
-  ].map(item => ({ ...item, workspaceId: workspace, connectionId: 'fixture-http-' + item.providerSurface, pageId: item.accountId }));
+  ].map(item => ({ ...item, workspaceId: workspace, connectionId: 'fixture-http-' + item.providerSurface + (item.suffix ?? ''), pageId: item.accountId }));
   const forwarded: Array<{ path: string; method: string; page?: string }> = [];
   let limited = true;
   let wrongAdParent = true;
@@ -226,6 +230,14 @@ suite('hybrid receipts reuse existing PostgreSQL checkpoint transaction',()=>{
      page_number: 1, total_pages: 2 });
    }
    if (url.pathname === '/v2.0/oa/getoa') return send({ error: 0, data: { oa_id: '789', name: 'fixture-name', is_verified: true } });
+   if (url.pathname === '/v3.0/oa/user/detail' && request.headers.access_token === 'zalo-fixture-http' &&
+       url.searchParams.get('data') === '{"user_id":"9007199254740994"}') {
+    return send({ error: 0, data: { oa_id: '789', user_id: '9007199254740994', name: 'fixture-excluded-profile-name' } });
+   }
+   if (url.pathname === '/v3.0/oa/user/getlist' && request.headers.access_token === 'zalo-fixture-http' &&
+       url.searchParams.get('data') === '{"offset":0,"count":10}') {
+    return send({ error: 0, data: { oa_id: '789', users: [{ user_id: '9007199254740995' }] } });
+   }
    return send({}, 404);
   });
   await new Promise<void>(resolve => emulator.listen(0, '127.0.0.1', resolve));
@@ -303,6 +315,8 @@ suite('hybrid receipts reuse existing PostgreSQL checkpoint transaction',()=>{
     { path: '/api/v1/shops/99/products/variations', method: 'GET', page: '1' },
     { path: '/api/v1/shops/99/products/variations', method: 'GET', page: '1' },
     { path: '/v2.0/oa/getoa', method: 'GET', page: undefined },
+    { path: '/v3.0/oa/user/detail', method: 'GET', page: undefined },
+    { path: '/v3.0/oa/user/getlist', method: 'GET', page: undefined },
     { path: '/open_api/v1.3/adgroup/get/', method: 'GET', page: '1' },
     { path: '/open_api/v1.3/ad/get/', method: 'GET', page: '1' },
     { path: '/open_api/v1.3/ad/get/', method: 'GET', page: '1' },
@@ -492,6 +506,19 @@ suite('hybrid receipts reuse existing PostgreSQL checkpoint transaction',()=>{
    expect(observed.statusCode, observed.body).toBe(201);
    const observation = observed.json();
    expect(observation.nativeObservationSummary).toEqual({ firstSeen: 1, seenBefore: 1 });
+   const qualification = (id = leadId, token = discovery.token) => http.inject({ method: 'GET',
+    url: '/v1/hybrid/meta-lead-ads/fixture/observations/' + id, headers: { authorization: 'Bearer ' + token } });
+   const timeline = await qualification();
+   expect(timeline.statusCode, timeline.body).toBe(200);
+   expect(timeline.json()).toMatchObject({ workspaceId: workspace, pageId, formId, leadId,
+    readerConnectionId: discoveryScope.connectionId, firstReceiptId: receipt.receiptId,
+    completeness: 'UNKNOWN', deliveryHistoryTruncated: false, timestampAgreement: 'MATCHED_IN_INSPECTED_DELIVERIES',
+    deliveries: [{ receiptId: receipt.receiptId, source: 'SIGNED_WEBHOOK' },
+     { receiptId: recovered.receiptId, source: 'KNOWN_LEAD_RECOVERY' },
+     { receiptId: observation.receiptId, source: 'FORM_DISCOVERY' }] });
+   expect(timeline.body).not.toContain('fixture-private@example.invalid');
+   expect((await qualification('999999')).statusCode).toBe(404);
+   expect((await qualification(leadId, recoveredGrant.token)).statusCode).toBe(403);
    expect((await discover()).json()).toMatchObject({ disposition: 'duplicate', receiptId: observation.receiptId });
    expect((await discover('2026-11-03T00:00:00.000Z')).statusCode).toBe(409);
    expect(requests.length - startCount).toBe(2);
@@ -516,6 +543,8 @@ suite('hybrid receipts reuse existing PostgreSQL checkpoint transaction',()=>{
    expect(identities.rows.map(row => row.new_value.receiptId).sort()).toEqual([receipt.receiptId, observation.receiptId].sort());
    expect((await db.query('SELECT checkpoint::int AS value FROM integration_enrollment WHERE id=$1',
     [discovery.enrollmentId])).rows[0].value).toBe(2);
+   await intake.revokeAsPrincipal(ctx(), { enrollmentId: discovery.enrollmentId });
+   expect((await qualification()).statusCode).toBe(401);
   } finally {
    await app?.close();
    emulator.closeAllConnections();
