@@ -10,8 +10,13 @@ const FIXTURE_ACCESS_TOKEN = /^google-fixture(?:-[A-Za-z0-9_-]{1,128})?$/u;
 const FIXTURE_DEVELOPER_TOKEN = /^google-dev-fixture(?:-[A-Za-z0-9_-]{1,128})?$/u;
 // Google documents customer as an attributed campaign resource. The SDK's GAQL
 // builder currently omits attributed resources from its campaign field union.
-const CAMPAIGN_QUERY = 'SELECT customer.id, customer.currency_code, campaign.id, '
-  + 'metrics.impressions, metrics.clicks, metrics.cost_micros FROM campaign';
+const CUSTOMER_CAMPAIGN_FIELDS = 'customer.id, customer.currency_code, campaign.id';
+const METRIC_FIELDS = 'metrics.impressions, metrics.clicks, metrics.cost_micros';
+const CAMPAIGN_QUERY = 'SELECT ' + CUSTOMER_CAMPAIGN_FIELDS + ', ' + METRIC_FIELDS + ' FROM campaign';
+const AD_GROUP_QUERY = 'SELECT ' + CUSTOMER_CAMPAIGN_FIELDS + ', ad_group.id, ad_group.status, '
+  + METRIC_FIELDS + ' FROM ad_group WHERE campaign.id = ';
+const AD_GROUP_STATUSES = ['UNSPECIFIED', 'UNKNOWN', 'ENABLED', 'PAUSED', 'REMOVED'] as const;
+type AdGroupStatus = typeof AD_GROUP_STATUSES[number];
 
 type GoogleAdsSdk = typeof GoogleAdsNamespace;
 
@@ -31,8 +36,13 @@ export interface GoogleAdsCampaignMetric {
   readonly costMicros: string | null;
 }
 
-export interface GoogleAdsReadPage {
-  readonly records: readonly GoogleAdsCampaignMetric[];
+export interface GoogleAdsAdGroupMetric extends GoogleAdsCampaignMetric {
+  readonly adGroupId: string;
+  readonly status: AdGroupStatus | null;
+}
+
+export interface GoogleAdsReadPage<Row = GoogleAdsCampaignMetric> {
+  readonly records: readonly Row[];
   readonly nextCursor: string | null;
   readonly completeness: 'UNKNOWN';
 }
@@ -57,35 +67,50 @@ function cursor(value: unknown): value is string {
   return typeof value === 'string' && value.length > 0 && value.length <= 4096 && !/[\s\x00-\x1f\x7f]/u.test(value);
 }
 
-function parsePage(value: unknown, customerId: string, campaignId?: string): GoogleAdsReadPage {
+function parsePage<Row>(value: unknown, requestedCursor: string | undefined, parseRow: (row: unknown) => Row): GoogleAdsReadPage<Row> {
   const page = record(value);
   if (!page || 'error' in page) throw new Error('GOOGLE_ADS_SCHEMA_INVALID');
   const rows = page.results === undefined ? [] : page.results;
   if (!Array.isArray(rows) || rows.length > MAX_ROWS) throw new Error('GOOGLE_ADS_SCHEMA_INVALID');
   const nextCursor = page.nextPageToken === undefined || page.nextPageToken === '' ? null : page.nextPageToken;
   if (nextCursor !== null && !cursor(nextCursor)) throw new Error('GOOGLE_ADS_SCHEMA_INVALID');
-  const records = rows.map((value: unknown) => {
-    const row = record(value);
-    const customer = record(row?.customer);
-    const campaign = record(row?.campaign);
-    const metrics = row?.metrics === undefined ? {} : record(row.metrics);
-    if (!customer || !campaign || !metrics || !int64(campaign.id) || campaign.id === '0'
-      || typeof customer.currencyCode !== 'string' || !/^[A-Z]{3}$/u.test(customer.currencyCode)) {
-      throw new Error('GOOGLE_ADS_SCHEMA_INVALID');
-    }
-    if (customer.id !== customerId || (campaignId !== undefined && campaign.id !== campaignId)) {
-      throw new Error('GOOGLE_ADS_SCOPE_MISMATCH');
-    }
-    return {
-      customerId,
-      campaignId: campaign.id,
-      currencyCode: customer.currencyCode,
-      impressions: metric(metrics.impressions),
-      clicks: metric(metrics.clicks),
-      costMicros: metric(metrics.costMicros),
-    };
-  });
-  return { records, nextCursor, completeness: 'UNKNOWN' };
+  if (nextCursor !== null && nextCursor === requestedCursor) throw new Error('GOOGLE_ADS_CURSOR_REPEATED');
+  return { records: rows.map(parseRow), nextCursor, completeness: 'UNKNOWN' };
+}
+
+function parseCampaignRow(value: unknown, customerId: string, campaignId?: string): GoogleAdsCampaignMetric {
+  const row = record(value);
+  const customer = record(row?.customer);
+  const campaign = record(row?.campaign);
+  const metrics = row?.metrics === undefined ? {} : record(row.metrics);
+  if (!customer || !campaign || !metrics || !int64(campaign.id) || campaign.id === '0'
+    || typeof customer.currencyCode !== 'string' || !/^[A-Z]{3}$/u.test(customer.currencyCode)) {
+    throw new Error('GOOGLE_ADS_SCHEMA_INVALID');
+  }
+  if (customer.id !== customerId || (campaignId !== undefined && campaign.id !== campaignId)) {
+    throw new Error('GOOGLE_ADS_SCOPE_MISMATCH');
+  }
+  return {
+    customerId,
+    campaignId: campaign.id,
+    currencyCode: customer.currencyCode,
+    impressions: metric(metrics.impressions),
+    clicks: metric(metrics.clicks),
+    costMicros: metric(metrics.costMicros),
+  };
+}
+
+function adGroupStatus(value: unknown): AdGroupStatus | null {
+  if (value === undefined) return null;
+  const status = AD_GROUP_STATUSES.find(candidate => candidate === value);
+  if (!status) throw new Error('GOOGLE_ADS_SCHEMA_INVALID');
+  return status;
+}
+
+function parseAdGroupRow(value: unknown, customerId: string, campaignId: string): GoogleAdsAdGroupMetric {
+  const adGroup = record(record(value)?.adGroup);
+  if (!adGroup || !int64(adGroup.id) || adGroup.id === '0') throw new Error('GOOGLE_ADS_SCHEMA_INVALID');
+  return { ...parseCampaignRow(value, customerId, campaignId), adGroupId: adGroup.id, status: adGroupStatus(adGroup.status) };
 }
 
 async function boundedResponse(response: Response): Promise<Response> {
@@ -159,16 +184,26 @@ export class GoogleAdsReadConnector {
   async readPage(input: { pageToken?: string; campaignId?: string } = {}): Promise<GoogleAdsReadPage> {
     const { campaignId, pageToken } = input;
     if (campaignId !== undefined && (!int64(campaignId) || campaignId === '0')) throw new Error('GOOGLE_ADS_SCOPE_INVALID');
-    if (pageToken !== undefined && !cursor(pageToken)) throw new Error('GOOGLE_ADS_CURSOR_INVALID');
     const query = campaignId === undefined ? CAMPAIGN_QUERY : CAMPAIGN_QUERY + ' WHERE campaign.id = ' + campaignId;
+    const response = await this.search(query, pageToken);
+    return parsePage(response, pageToken, row => parseCampaignRow(row, this.customerId, campaignId));
+  }
+
+  async readAdGroupPage({ campaignId, pageToken }: { campaignId: string; pageToken?: string }): Promise<GoogleAdsReadPage<GoogleAdsAdGroupMetric>> {
+    if (!int64(campaignId) || campaignId === '0') throw new Error('GOOGLE_ADS_SCOPE_INVALID');
+    const response = await this.search(AD_GROUP_QUERY + campaignId, pageToken);
+    return parsePage(response, pageToken, row => parseAdGroupRow(row, this.customerId, campaignId));
+  }
+
+  private async search(query: string, pageToken?: string): Promise<unknown> {
+    if (pageToken !== undefined && !cursor(pageToken)) throw new Error('GOOGLE_ADS_CURSOR_INVALID');
     this.sdk ??= import('@openpromo/google-ads').then(({ Google }) => ({
       Google,
       client: Google.createClient(this.clientOptions),
     }));
     const { Google, client } = await this.sdk;
-    let response: unknown;
     try {
-      response = await Google.Ads.googleAdsService.search(client.http, this.customerId, {
+      return await Google.Ads.googleAdsService.search(client.http, this.customerId, {
         query,
         ...(pageToken === undefined ? {} : { pageToken }),
       });
@@ -179,8 +214,5 @@ export class GoogleAdsReadConnector {
       throw new SdkReadError(status === 401 ? 'AUTH_EXPIRED' : status === 403 ? 'FORBIDDEN'
         : status === 429 ? 'RATE_LIMITED' : 'PROVIDER_UNAVAILABLE', status);
     }
-    const page = parsePage(response, this.customerId, campaignId);
-    if (page.nextCursor !== null && page.nextCursor === pageToken) throw new Error('GOOGLE_ADS_CURSOR_REPEATED');
-    return page;
   }
 }

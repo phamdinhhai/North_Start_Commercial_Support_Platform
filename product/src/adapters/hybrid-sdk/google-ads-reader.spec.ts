@@ -78,6 +78,54 @@ describe('Google Ads OpenPromo fixture connector', () => {
     expect(requests[1]).toEqual({ query: requests[0].query, pageToken: 'opaque_token+/=' });
   });
 
+  it('executes scoped ad-group GAQL through the same SDK transport and resumes the returned page token', async () => {
+    const baseUrl = await emulate(body => ({
+      data: body.pageToken === 'group-page-2'
+        ? { results: [{ ...row, adGroup: { id: '11' }, metrics: {} }] }
+        : { results: [{ ...row, adGroup: { id: '9223372036854775807', status: 'PAUSED' } }], nextPageToken: 'group-page-2' },
+    }));
+    const connector = new GoogleAdsReadConnector({ ...config, baseUrl });
+    const first = await connector.readAdGroupPage({ campaignId: row.campaign.id });
+    expect(first).toEqual({
+      records: [{
+        customerId: config.customerId, campaignId: '42', adGroupId: '9223372036854775807', status: 'PAUSED',
+        impressions: '9007199254740993', clicks: '18', costMicros: '150000', currencyCode: 'USD',
+      }],
+      nextCursor: 'group-page-2', completeness: 'UNKNOWN',
+    });
+    const second = await connector.readAdGroupPage({ campaignId: row.campaign.id, pageToken: first.nextCursor! });
+    expect(second).toEqual({
+      records: [{
+        customerId: config.customerId, campaignId: '42', adGroupId: '11', status: null,
+        impressions: null, clicks: null, costMicros: null, currencyCode: 'USD',
+      }],
+      nextCursor: null, completeness: 'UNKNOWN',
+    });
+    expect(requests).toHaveLength(2);
+    expect(requests[0].query).toContain('ad_group.id, ad_group.status, metrics.');
+    expect(requests[0].query).toMatch(/ FROM ad_group WHERE campaign.id = 42$/u);
+    expect(requests[1]).toEqual({ query: requests[0].query, pageToken: 'group-page-2' });
+  });
+
+  it.each([
+    { fields: { customer: { id: '8765432100', currencyCode: 'USD' } }, code: 'GOOGLE_ADS_SCOPE_MISMATCH' },
+    { fields: { campaign: { id: '2' } }, code: 'GOOGLE_ADS_SCOPE_MISMATCH' },
+    { fields: { adGroup: { id: '0' } }, code: 'GOOGLE_ADS_SCHEMA_INVALID' },
+    { fields: { adGroup: { id: 123 } }, code: 'GOOGLE_ADS_SCHEMA_INVALID' },
+    { fields: { adGroup: { id: '123', status: 'unexpected' } }, code: 'GOOGLE_ADS_SCHEMA_INVALID' },
+  ])('rejects invalid ad-group response: $code', async ({ fields, code }) => {
+    const baseUrl = await emulate(() => ({ data: { results: [{ ...row, adGroup: { id: '123', status: 'ENABLED' }, ...fields }] } }));
+    const connector = new GoogleAdsReadConnector({ ...config, baseUrl });
+    await expect(connector.readAdGroupPage({ campaignId: '42' })).rejects.toThrow(code);
+  });
+
+  it('requires a validated campaign before sending an ad-group request', async () => {
+    const baseUrl = await emulate(() => ({ data: {} }));
+    const connector = new GoogleAdsReadConnector({ ...config, baseUrl });
+    await expect(connector.readAdGroupPage({ campaignId: '42 OR 1 = 1' })).rejects.toThrow('GOOGLE_ADS_SCOPE_INVALID');
+    expect(requests).toHaveLength(0);
+  });
+
   it('rejects non-fixture credentials, external egress, invalid resource inputs and cursor controls', async () => {
     const baseUrl = await emulate(() => ({ data: {} }));
     expect(() => new GoogleAdsReadConnector({ ...config, baseUrl: 'https://googleads.googleapis.com' }))
