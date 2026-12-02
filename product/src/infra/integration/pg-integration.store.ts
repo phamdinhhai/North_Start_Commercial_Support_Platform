@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { PostgresService, type SqlExecutor } from '../postgres/postgres.service';
-import { IntegrationError, type Enrollment, type Upload, type ReceiptAck, type IntegrationStore, type IssuanceAudit, type RevocationRequest } from '../../ports/integration';
+import { IntegrationError, managedFixtureReadRule, type Enrollment, type Upload, type ReceiptAck, type IntegrationStore, type IssuanceAudit, type RevocationRequest } from '../../ports/integration';
 import type { AuthContext } from '../../ports/auth';
 import type { ProviderReadCredentialFence } from '../../ports/provider-credentials';
 
@@ -101,14 +101,15 @@ export class PgIntegrationStore implements IntegrationStore {
     }
     private async requireCurrentCredential(tx: SqlExecutor, e: Enrollment, fence: ProviderReadCredentialFence){
         const { scope } = e;
-        if (scope.providerSurface !== 'pancake-conversations') throw new IntegrationError('CREDENTIAL_SCOPE_MISMATCH', 403);
+        const rule = managedFixtureReadRule(scope);
+        if (!rule) throw new IntegrationError('CREDENTIAL_SCOPE_MISMATCH', 403);
         const source = await tx.query(`SELECT id FROM source_connection WHERE workspace_id=$1 AND id=$2
-          AND provider='pancake' AND page_id=$3 AND status='active' FOR SHARE`, [scope.workspaceId, scope.connectionId, scope.accountId]);
+          AND provider=$4 AND page_id=$3 AND status='active' FOR SHARE`, [scope.workspaceId, scope.connectionId, scope.accountId, rule.provider]);
         if (!source.rowCount) throw new IntegrationError('CREDENTIAL_UNAVAILABLE', 403);
         const active = await tx.query(`SELECT credential_id FROM synthetic_provider_credential WHERE workspace_id=$1
-          AND connection_id=$2 AND account_id=$3 AND provider='pancake' AND credential_id=$4 AND version=$5
-          AND revoked_at IS NULL AND expires_at>clock_timestamp() AND 'messages.read'=ANY(scopes) FOR SHARE`,
-        [scope.workspaceId, scope.connectionId, scope.accountId, fence.credentialId, fence.version]);
+          AND connection_id=$2 AND account_id=$3 AND provider=$6 AND credential_id=$4 AND version=$5
+          AND revoked_at IS NULL AND expires_at>clock_timestamp() AND $7=ANY(scopes) FOR SHARE`,
+        [scope.workspaceId, scope.connectionId, scope.accountId, fence.credentialId, fence.version, rule.provider, rule.permission]);
         if (!active.rowCount) throw new IntegrationError('CREDENTIAL_UNAVAILABLE', 403);
     }
 }

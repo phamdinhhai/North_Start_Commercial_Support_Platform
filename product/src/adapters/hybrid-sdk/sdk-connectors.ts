@@ -50,13 +50,17 @@ const messengerMessageId = (id: unknown): id is string => typeof id === 'string'
  * Use the SDK's API transport with a fixed relay so that provider pagination links cannot change the origin.
  */
 export class MetaMessengerReadConnector {
-  private readonly api: FacebookAdsApi;
+  private readonly api?: FacebookAdsApi;
   private readonly baseUrl: string;
 
-  constructor(baseUrl: string, accessToken: string, private readonly pageId: string) {
-    if (!graphObjectId(pageId) || !fixtureToken(accessToken, 'meta')) throw new Error('META_SCOPE_INVALID');
+  constructor(baseUrl: string, private readonly accessToken: string, private readonly pageId: string,
+    private readonly managedBearer = false) {
+    const validToken = managedBearer
+      ? /^oauth-fixture-[A-Za-z0-9_-]{32,256}$/u.test(accessToken) && !accessToken.startsWith('oauth-fixture-refresh-')
+      : fixtureToken(accessToken, 'meta');
+    if (!graphObjectId(pageId) || !validToken) throw new Error('META_SCOPE_INVALID');
     this.baseUrl = validBase(baseUrl);
-    this.api = new FacebookAdsApi(accessToken, 'en_US', false);
+    if (!managedBearer) this.api = new FacebookAdsApi(accessToken, 'en_US', false);
   }
 
   readConversations(after?: string) {
@@ -74,8 +78,15 @@ export class MetaMessengerReadConnector {
     const params = { ...filter, fields: 'id', limit, ...(after === undefined ? {} : { after }) };
     let value: { data?: { id?: unknown }[]; paging?: { next?: unknown; cursors?: { after?: unknown } } };
     try {
-      value = await withBoundedFixtureRelay(this.baseUrl, base =>
-        this.api.call('GET', path, params, {}, false, base)) as typeof value;
+      value = await withBoundedFixtureRelay(this.baseUrl, async base => {
+        if (this.api) return this.api.call('GET', path, params, {}, false, base);
+        const endpoint = new URL([FacebookAdsApi.VERSION, ...path].join('/'), base + '/');
+        for (const [key, item] of Object.entries(params)) endpoint.searchParams.set(key, String(item));
+        const response = await fetch(endpoint, { headers: { authorization: 'Bearer ' + this.accessToken },
+          redirect: 'error', signal: AbortSignal.timeout(2500) });
+        if (!response.ok) throw { status: response.status };
+        return response.json();
+      }) as typeof value;
     } catch (error) {
       return safeError(error);
     }

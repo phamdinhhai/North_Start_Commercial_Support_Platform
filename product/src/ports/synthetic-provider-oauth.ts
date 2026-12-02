@@ -22,6 +22,7 @@ export interface SyntheticOAuthConfig {
   readonly clientId: string;
   readonly connections: readonly ProviderConnectionIdentity[];
   readonly pancakeReadBaseUrl?: string;
+  readonly metaPageReadBaseUrl?: string;
 }
 
 export class SyntheticOAuthError extends Error {

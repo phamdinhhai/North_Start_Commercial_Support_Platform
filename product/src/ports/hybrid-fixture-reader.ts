@@ -13,8 +13,8 @@ export type ManagedFixtureCredentialView =
   | { readonly state: 'READY' | 'EXPIRED' | 'REVOKED'; readonly credentialId: string;
       readonly version: number; readonly expiresAt: string | null; readonly scopes: readonly string[] };
 
-export interface ManagedPancakeFixtureCredential {
-  readonly baseUrl: string;
+export interface ManagedFixtureCredential {
+  endpoint(scope: IntegrationScope): string | undefined;
   owns(scope: Pick<IntegrationScope, 'workspaceId' | 'connectionId'>): boolean;
   supports(scope: IntegrationScope): boolean;
   status(ctx: AuthContext, scope: IntegrationScope): Promise<ManagedFixtureCredentialView>;

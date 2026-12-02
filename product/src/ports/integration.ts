@@ -53,6 +53,17 @@ export function isMetaPageMessagingSurface(surface: IntegrationProviderSurface):
     return surface === 'meta-page-conversations' || surface === 'meta-page-message-history';
 }
 
+export function managedFixtureReadRule(scope: IntegrationScope) {
+    if (scope.accountId !== scope.pageId || !scope.target?.conversationId) return undefined;
+    if (scope.providerSurface === 'pancake-conversations' && scope.target.pageId === scope.accountId) {
+        return { provider: 'pancake', permission: 'messages.read' } as const;
+    }
+    if (scope.providerSurface === 'meta-page-message-history' && matchesApiFixtureTarget(scope.providerSurface, scope.target)) {
+        return { provider: 'meta-page', permission: 'pages_messaging' } as const;
+    }
+    return undefined;
+}
+
 export function isApiFixtureSurface(surface: IntegrationProviderSurface): surface is keyof typeof apiFixtureTarget {
     return Object.hasOwn(apiFixtureTarget, surface);
 }

@@ -9,6 +9,7 @@ import { MetaLeadFormReadConnector, MetaMessengerReadConnector, SdkReadError } f
 interface FixtureConnection {
   readonly baseUrl: string;
   readonly accessToken: string;
+  readonly managedBearer?: boolean;
   readonly developerToken?: string;
   readonly reportDate?: string;
 }
@@ -73,7 +74,7 @@ async function readProvider(
     if (scope.accountId !== scope.pageId || !scope.target || !matchesApiFixtureTarget(scope.providerSurface, scope.target)) {
       throw new IntegrationError('TARGET_SCOPE_MISMATCH', 403);
     }
-    const connector = new MetaMessengerReadConnector(connection.baseUrl, connection.accessToken, scope.pageId);
+    const connector = new MetaMessengerReadConnector(connection.baseUrl, connection.accessToken, scope.pageId, connection.managedBearer);
     const conversationId = await findScopedRow((after: string | undefined) => connector.readConversations(after),
       id => id === scope.target!.conversationId.slice('fixture-'.length), beforeDispatch);
     const native = { accountId: scope.accountId, conversationId: scope.target.conversationId };

@@ -129,7 +129,7 @@ function operatorTagComposition(db: PostgresService, members: MembershipReader, 
     AssertionDeliveryRunner,
     { provide: IntegrationIntake, inject: [PostgresService], useFactory: (db: PostgresService) => new IntegrationIntake(new PgIntegrationStore(db)) },
     { provide: HYBRID_FIXTURE_READER, inject: [SYNTHETIC_PROVIDER_OAUTH],
-      useFactory: (oauth: SyntheticProviderOAuthService | null) => new ConfiguredHybridFixtureReader(undefined, oauth?.pancakeReader) },
+      useFactory: (oauth: SyntheticProviderOAuthService | null) => new ConfiguredHybridFixtureReader(undefined, oauth?.managedReader) },
     { provide: META_LEAD_ADS_FIXTURE_FACTORY, useValue: (scope => new MetaLeadAdsConnector(scope)) satisfies MetaLeadAdsFixtureFactory },
     { provide: SYNTHETIC_PROVIDER_OAUTH, inject: [PostgresService], useFactory: (db: PostgresService) => {
       const { EXTERNAL_OAUTH_FIXTURE_ENABLED, EXTERNAL_OAUTH_FIXTURE_JSON, DEPLOYMENT_MODE, NODE_ENV, AUTH_MODE } = process.env;
@@ -143,7 +143,7 @@ function operatorTagComposition(db: PostgresService, members: MembershipReader, 
       } catch {
         throw new SyntheticOAuthError('OAUTH_CONFIGURATION_INVALID', 503);
       }
-      const persistence = config.pancakeReadBaseUrl !== undefined || process.env.EXTERNAL_OAUTH_FIXTURE_CUSTODY_KEY
+      const persistence = config.pancakeReadBaseUrl !== undefined || config.metaPageReadBaseUrl !== undefined || process.env.EXTERNAL_OAUTH_FIXTURE_CUSTODY_KEY
         ? new PgFixtureCredentialPersistence(db)
         : undefined;
       return new SyntheticProviderOAuthService(config, new TestOnlyProviderCredentialStore(DEPLOYMENT_MODE!, true, persistence),

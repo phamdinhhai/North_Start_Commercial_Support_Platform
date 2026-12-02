@@ -1,5 +1,5 @@
 import {IntegrationError, isApiFixtureSurface, type IntegrationScope} from '../../ports/integration';
-import type {CheckHybridEnrollment, HybridFixtureReader, ManagedPancakeFixtureCredential} from '../../ports/hybrid-fixture-reader';
+import type {CheckHybridEnrollment, HybridFixtureReader, ManagedFixtureCredential} from '../../ports/hybrid-fixture-reader';
 import type {AuthContext} from '../../ports/auth';
 import {FixtureReadBudget} from '../../ports/fixture-read-budget';
 import {HubSpotReadConnector, MetaAdsReadConnector} from './sdk-connectors';
@@ -39,7 +39,7 @@ const prefixes: Record<IntegrationScope['providerSurface'], string> = {
 export class ConfiguredHybridFixtureReader implements HybridFixtureReader {
  private readonly configs:Config[];
  private readonly budget = new FixtureReadBudget();
- constructor(raw:string|undefined=process.env.HYBRID_API_FIXTURES_JSON, private readonly managed?: ManagedPancakeFixtureCredential) {
+ constructor(raw:string|undefined=process.env.HYBRID_API_FIXTURES_JSON, private readonly managed?: ManagedFixtureCredential) {
   let parsed:unknown;
   try{parsed=raw?JSON.parse(raw):[];}catch{throw new Error('HYBRID_FIXTURE_CONFIG_INVALID');}
   if((raw?.length??0)>32768||!Array.isArray(parsed)||parsed.length>25)throw new Error('HYBRID_FIXTURE_CONFIG_INVALID');
@@ -96,11 +96,19 @@ export class ConfiguredHybridFixtureReader implements HybridFixtureReader {
   if (scope.providerSurface === 'meta-lead-ads') throw new IntegrationError('PROVIDER_OPERATION_SCOPE_MISMATCH', 403);
   if (this.managed?.owns(scope)) {
    this.budget.consume(scope);
-   if (!this.managed.supports(scope)) throw new IntegrationError('CREDENTIAL_SCOPE_MISMATCH', 403);
-   const credential = await this.managed.resolve(scope, beforeDispatch);
+   const baseUrl = this.managed.endpoint(scope);
+   if (!baseUrl) throw new IntegrationError('CREDENTIAL_SCOPE_MISMATCH', 403);
+   const managed = this.managed;
+   const credential = await managed.resolve(scope, beforeDispatch);
    const credentialFence = { credentialId: credential.credentialId, version: credential.version };
-   await this.managed.verify(scope, credentialFence, beforeDispatch);
-   const result = await this.readPancake(scope, this.managed.baseUrl, credential.secret, true);
+   const recheck = () => managed.verify(scope, credentialFence, beforeDispatch);
+   if (scope.providerSurface === 'meta-page-message-history') {
+    const result = await readScopedApiFixture({ ...scope, providerSurface: scope.providerSurface },
+      { baseUrl, accessToken: credential.secret, managedBearer: true }, recheck);
+    return { ...result, credentialFence };
+   }
+   await recheck();
+   const result = await this.readPancake(scope, baseUrl, credential.secret, true);
    return { ...result, credentialFence };
   }
   const c=this.credential(scope),target=scope.target!;

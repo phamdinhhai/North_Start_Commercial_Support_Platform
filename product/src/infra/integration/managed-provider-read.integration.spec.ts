@@ -22,12 +22,14 @@ async function form(request: IncomingMessage) {
 
 const suite = process.env.TEST_DATABASE_URL ? describe : describe.skip;
 suite('managed provider read through OAuth, Nest HTTP and PostgreSQL', () => {
-  it('recovers encrypted custody after restart, refreshes one version and fences an in-flight read on revoke', async () => {
+  it.each(['pancake', 'meta-page'] as const)('%s recovers encrypted custody after restart, refreshes and fences in-flight revocation', async providerKind => {
     const db = new PostgresService({ connectionString: process.env.TEST_DATABASE_URL });
     const workspace = 'managed-' + randomUUID();
     const foreignWorkspace = 'foreign-' + randomUUID();
-    const account = 'fixture-managed-page';
-    const conversation = 'fixture-managed-conversation';
+    const meta = providerKind === 'meta-page';
+    const account = meta ? '81920' : 'fixture-managed-page';
+    const conversation = meta ? 'fixture-t_managed' : 'fixture-managed-conversation';
+    const permission = meta ? 'pages_messaging' : 'messages.read';
     const makeToken = () => randomBytes(32).toString('base64url');
     const firstToken = 'oauth-fixture-' + makeToken();
     const nextToken = 'oauth-fixture-' + makeToken();
@@ -52,7 +54,7 @@ suite('managed provider read through OAuth, Nest HTTP and PostgreSQL', () => {
         if (url.pathname === '/jwks') return send({ keys: [jwk] });
         if (url.pathname === '/authorize' && request.method === 'GET') {
           const p = url.searchParams;
-          if (p.get('code_challenge_method') !== 'S256' || p.get('scope') !== 'messages.read') return response.writeHead(400).end();
+          if (p.get('code_challenge_method') !== 'S256' || p.get('scope') !== permission) return response.writeHead(400).end();
           const code = 'oauth-fixture-' + makeToken();
           codes.set(code, p.get('code_challenge') ?? '');
           const target = new URL(p.get('redirect_uri') ?? '');
@@ -78,14 +80,21 @@ suite('managed provider read through OAuth, Nest HTTP and PostgreSQL', () => {
           }
           return send({ token_type: 'Bearer', expires_in: isRefresh ? 60 : 1,
             account_id: exchangeResult === 'account' ? 'fixture-other' : account,
-            scope: exchangeResult === 'scope' ? 'messages.write' : 'messages.read',
+            scope: exchangeResult === 'scope' ? 'messages.write' : permission,
             access_token: isRefresh ? nextToken : firstToken, refresh_token: refreshToken });
         }
-        if (url.pathname === `/api/public_api/v1/pages/${account}/conversations/${conversation}/messages` &&
-            request.method === 'GET' && !url.search && request.headers.authorization === `Bearer ${nextToken}`) {
+        const bearer = request.method === 'GET' && request.headers.authorization === `Bearer ${nextToken}`;
+        const metaQuery = !url.searchParams.has('access_token') && url.searchParams.get('fields') === 'id';
+        if (meta && bearer && metaQuery && url.pathname === `/v27.0/${account}/conversations` &&
+            url.searchParams.get('platform') === 'messenger') return send({ data: [{ id: 't_managed' }] });
+        const validRead = meta
+          ? url.pathname === '/v27.0/t_managed/messages' && metaQuery
+          : url.pathname === `/api/public_api/v1/pages/${account}/conversations/${conversation}/messages` && !url.search;
+        if (bearer && validRead) {
           readCalls++;
           if (pauseRead) { enteredRead(); await pauseRead; }
-          return send({ success: true, page_id: account, conversation_id: conversation, fixture_label: 'fixture-managed-read' });
+          return send(meta ? { data: [{ id: 'm_managed', message: 'private-messenger-marker' }] }
+            : { success: true, page_id: account, conversation_id: conversation, fixture_label: 'fixture-managed-read' });
         }
         return response.writeHead(403).end();
       } catch {
@@ -105,9 +114,10 @@ suite('managed provider read through OAuth, Nest HTTP and PostgreSQL', () => {
       await membership.grant({ workspaceId: foreignWorkspace, issuer, subject: 'other-admin', baseRole: 'admin' });
       const connection = await new PgSourceIntegrationStore(db).createConnection(
         { workspaceId: workspace, role: 'admin', userId: admin.userId, isDemo: false },
-        { provider: 'pancake', route: 'pancake-synthetic', pageId: account });
+        { provider: providerKind, route: meta ? 'meta-page-synthetic' : 'pancake-synthetic', pageId: account });
       const scope = { workspaceId: workspace, connectionId: connection.id, accountId: account, pageId: account,
-        providerSurface: 'pancake-conversations', target: { pageId: account, conversationId: conversation } };
+        providerSurface: meta ? 'meta-page-message-history' : 'pancake-conversations',
+        target: meta ? { conversationId: conversation } : { pageId: account, conversationId: conversation } };
       const config = {
         DEPLOYMENT_MODE: 'test', NODE_ENV: 'test', AUTH_MODE: 'oidc', PILOT_STORE_MODE: 'postgres',
         DATABASE_URL: process.env.TEST_DATABASE_URL!, OIDC_ISSUER: issuer, OIDC_JWKS_URI: issuer + '/jwks',
@@ -116,8 +126,9 @@ suite('managed provider read through OAuth, Nest HTTP and PostgreSQL', () => {
         AIL_SCOPE_ALLOWLIST: JSON.stringify([scope]), HYBRID_API_FIXTURES_JSON: '',
         EXTERNAL_OAUTH_FIXTURE_ENABLED: 'true', EXTERNAL_OAUTH_FIXTURE_CUSTODY_KEY: custodyKey,
         EXTERNAL_OAUTH_FIXTURE_JSON: JSON.stringify({ tokenUrl: issuer + '/token', authorizeUrl: issuer + '/authorize',
-          redirectUri: issuer + '/callback', clientId: 'oauth-fixture-client', pancakeReadBaseUrl: issuer + '/',
-          connections: [{ workspaceId: workspace, connectionId: connection.id, accountId: account, provider: 'pancake', scopes: ['messages.read'] }] }),
+          redirectUri: issuer + '/callback', clientId: 'oauth-fixture-client',
+          [meta ? 'metaPageReadBaseUrl' : 'pancakeReadBaseUrl']: issuer + '/',
+          connections: [{ workspaceId: workspace, connectionId: connection.id, accountId: account, provider: providerKind, scopes: [permission] }] }),
       };
       for (const [key, value] of Object.entries(config)) vi.stubEnv(key, value);
       const sign = (subject: string) => new SignJWT({}).setProtectedHeader({ alg: 'RS256', kid: jwk.kid })
@@ -203,7 +214,7 @@ suite('managed provider read through OAuth, Nest HTTP and PostgreSQL', () => {
       expect(readCalls).toBe(2);
       expect((await oauth('status', { credentialId })).payload).toMatchObject({ version: 2 });
       expect((await oauth('refresh', { credentialId, expectedVersion: 1 })).status).toBe(409);
-      expect(await discovery()).toMatchObject({ items: [{ credential: { state: 'READY', version: 2, scopes: ['messages.read'] } }] });
+      expect(await discovery()).toMatchObject({ items: [{ credential: { state: 'READY', version: 2, scopes: [permission] } }] });
 
       peer = await startApp();
       const peerOrigin = await peer.getUrl();
@@ -239,6 +250,10 @@ suite('managed provider read through OAuth, Nest HTTP and PostgreSQL', () => {
         [[first.enrollmentId, second.enrollmentId]]);
       expect(receipts.rowCount).toBe(2);
       expect(JSON.stringify(receipts.rows).includes(nextToken)).toBe(false);
+      if (meta) {
+        expect(JSON.stringify(receipts.rows)).not.toContain('private-messenger-marker');
+        expect(receipts.rows[0].metadata).toMatchObject({ observation: { facts: { messages: { m_managed: 'observed' } } } });
+      }
       const revoked = await db.query('SELECT ciphertext FROM synthetic_provider_credential WHERE credential_id=$1', [credentialId]);
       expect(revoked.rows[0].ciphertext).toBeNull();
       const audit = await db.query('SELECT new_value FROM audit_record WHERE entity_id=$1 ORDER BY timestamp', [credentialId]);
