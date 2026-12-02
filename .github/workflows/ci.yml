@@ -287,6 +287,16 @@ jobs:
         run: npx playwright test --config playwright.r412.config.ts
         env:
           QA_DATABASE_URL: postgresql://north_browser:browser_ci_only@127.0.0.1:5432/qa_browser_r412_ci
+      - name: Create separate External provider acceptance database
+        run: >-
+          node -e "const {Client}=require('pg'); const c=new Client({connectionString:process.env.QA_EXTERNAL_ADMIN_URL});
+          (async()=>{await c.connect();try{await c.query('CREATE DATABASE qa_browser_external_ci');}finally{await c.end();}})().catch(()=>process.exit(1));"
+        env:
+          QA_EXTERNAL_ADMIN_URL: postgresql://north_browser:browser_ci_only@127.0.0.1:5432/postgres
+      - name: External synthetic provider and governed interaction journey
+        run: npm run test:external-browser
+        env:
+          QA_DATABASE_URL: postgresql://north_browser:browser_ci_only@127.0.0.1:5432/qa_browser_external_ci
       - name: Upload Playwright report
         if: always()
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6

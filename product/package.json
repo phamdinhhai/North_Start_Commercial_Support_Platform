@@ -21,6 +21,7 @@
     "test:cov": "vitest run --coverage",
     "test:e2e": "vitest run --config vitest.config.e2e.ts",
     "test:browser": "playwright test --config playwright.config.ts",
+    "test:external-browser": "node e2e/external-platform/provider-reads.browser.mjs",
     "test:browser:install": "playwright install chromium",
     "test:integration": "vitest run integration --no-file-parallelism",
     "test:integration:ci": "node scripts/ci-integration.mjs",
