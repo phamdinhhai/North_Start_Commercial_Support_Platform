@@ -117,7 +117,7 @@ describe('restore-rehearsal migration 024 safeguards', () => {
     assert.equal(obs.native.messageId, 'restore-attention-message');
   });
 
-  it('seeds and verifies migrations 025/026 attention replay, duplicate guard, and append-only/truncate triggers on isolated PostgreSQL', async (t) => {
+  it('verifies Attention observation and resolution replay, duplicate guard, and history protections on isolated PostgreSQL', async (t) => {
     const dbUrl = process.env.TEST_DATABASE_URL;
     if (!dbUrl) {
       t.skip('TEST_DATABASE_URL not set');
@@ -170,6 +170,8 @@ describe('restore-rehearsal migration 024 safeguards', () => {
       const result = await verifyRestoredAttention(db, { ctx, digester, ...fixture });
       assert.deepEqual(result, {
         observeReplayIdempotent: true,
+        resolutionReplayIdempotent: true,
+        resolutionHistoryPreserved: true,
         duplicateReceiptRejected: true,
         appendOnlyTriggersEnforced: true,
         truncateTriggersEnforced: true,

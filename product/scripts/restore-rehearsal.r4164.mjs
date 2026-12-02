@@ -23,7 +23,12 @@ export function buildAttentionRestoreObservation(decodeMetaSynthetic, metaSynthe
 }
 
 export async function seedAttentionFixtures(db, { ctx, connectionId, receiptId, envelopeId, digester }) {
-  const { PgAttentionStore } = createRequire(import.meta.url)('../dist/infra/attention/pg-attention.store.js');
+  const require = createRequire(import.meta.url);
+  const { PgAttentionStore } = require('../dist/infra/attention/pg-attention.store.js');
+  const { PgSourceIntegrationStore } = require('../dist/infra/source-integration/pg-source-integration.store.js');
+  const { PgSourceEpisodeLinkStore } = require('../dist/infra/source-continuity/pg-source-episode-link.store.js');
+  const { createAttentionSourceLinkReconciler } = require('../dist/infra/attention/attention-source-link-reconciler.js');
+  const { decodeMetaSynthetic, META_SYNTHETIC_FIXTURE } = require('../dist/adapters/meta-synthetic/meta-page-fixture.js');
   const store = new PgAttentionStore(db);
   const policyInput = {
     expectedRevision: 0,
@@ -58,16 +63,80 @@ export async function seedAttentionFixtures(db, { ctx, connectionId, receiptId, 
     observeInput.idempotencyKey,
   ]);
   const observed = await store.observeReceipt(ctx, observeInput, observePayload, digester);
-  return { policy, observed, observeInput, observePayload };
+  const observation = buildAttentionRestoreObservation(decodeMetaSynthetic, META_SYNTHETIC_FIXTURE);
+  const target = await new PgSourceIntegrationStore(db).intake(ctx, connectionId, {
+    ...observation,
+    receiptId: 'restore-attention-target',
+    native: { ...observation.native, messageId: 'restore-attention-target' },
+  }, { claimResponsibility: true });
+  const link = {
+    connectionId, receiptId, evidenceEnvelopeId: envelopeId,
+    expectedVersion: 0, action: 'link',
+    idempotencyKey: 'restore-attention-link-1',
+    reason: 'Synthetic restore reconciliation link',
+  };
+  const reconciler = createAttentionSourceLinkReconciler({ enabled: true });
+  await new PgSourceEpisodeLinkStore(db, reconciler).command(ctx, target.leadId, link, JSON.stringify(link), digester,
+    async (_actor, _id, locked) => assertFixtureLeadOwner(ctx, locked));
+
+  const originLeadId = observed.obligation.leadScope.originLeadId;
+  const history = await store.listLeadObligations(ctx, originLeadId, { includeHistory: true });
+  const obligation = history.items.find(item => item.obligationId === observed.obligation.obligationId);
+  const evidence = history.events.find(event => event.obligationId === obligation?.obligationId
+    && event.eventKind === 'AssociationScopeReconciled');
+  if (obligation?.deadlineStatus !== 'RECONCILIATION_REQUIRED' || !evidence?.eventId) {
+    throw new Error('Expected restore Attention fixture to require reconciliation');
+  }
+  const resolutionInput = {
+    obligationId: obligation.obligationId, expectedRevision: obligation.revision,
+    reconciliationEventId: evidence.eventId, disposition: 'hold_unknown',
+    idempotencyKey: 'restore-attention-resolution-1', reason: 'Synthetic restore hold',
+  };
+  const resolution = await resolveFixtureReconciliation(store, ctx, resolutionInput, digester);
+  const resolvedHistory = await store.listLeadObligations(ctx, originLeadId, { includeHistory: true });
+  const resolutionEvent = resolvedHistory.events.find(event => event.obligationId === obligation.obligationId
+    && event.eventKind === 'ReconciliationResolved');
+  if (resolution.idempotentReplay || resolution.obligation.deadlineUnknownReason !== 'RECONCILIATION_HELD_UNKNOWN'
+      || !resolutionEvent?.eventId) {
+    throw new Error('Expected restore Attention fixture to retain an unknown deadline');
+  }
+  return { policy, observed, observeInput, observePayload, originLeadId, resolutionInput, resolution, resolutionEvent };
 }
 
-export async function verifyRestoredAttention(restoredDb, { ctx, digester, observed, observeInput, observePayload }) {
+function assertFixtureLeadOwner(ctx, locked) {
+  if (!locked || locked.workspaceId !== ctx.workspaceId || locked.ownerUserId !== ctx.userId) {
+    throw new Error('Restore Attention fixture ownership mismatch');
+  }
+}
+
+function resolveFixtureReconciliation(store, ctx, input, digester) {
+  return store.resolveReconciliation(ctx, input, JSON.stringify(input), digester, async (actor, scope, leads) => {
+    for (const id of new Set([scope.originLeadId, scope.effectiveLeadId])) {
+      if (id) assertFixtureLeadOwner(actor, leads.find(lead => lead.leadId === id));
+    }
+  });
+}
+
+export async function verifyRestoredAttention(restoredDb, {
+  ctx, digester, observed, observeInput, observePayload, originLeadId, resolutionInput, resolution, resolutionEvent,
+}) {
   const { PgAttentionStore } = createRequire(import.meta.url)('../dist/infra/attention/pg-attention.store.js');
   const store = new PgAttentionStore(restoredDb);
   // 1. Idempotent replay of observeReceipt returns idempotentReplay: true with identical obligation snapshot.
   const replayed = await store.observeReceipt(ctx, observeInput, observePayload, digester);
   if (!replayed.idempotentReplay || replayed.obligation.obligationId !== observed.obligation.obligationId) {
     throw new Error('Restored attention observeReceipt idempotent replay failed');
+  }
+  const resolutionReplay = await resolveFixtureReconciliation(store, ctx, resolutionInput, digester);
+  const history = await store.listLeadObligations(ctx, originLeadId, { includeHistory: true });
+  const resolutions = history.events.filter(event => event.obligationId === resolutionInput.obligationId
+    && event.eventKind === 'ReconciliationResolved');
+  if (!resolutionReplay.idempotentReplay || resolutionReplay.obligation.revision !== resolution.obligation.revision
+      || resolutionReplay.obligation.deadlineUnknownReason !== 'RECONCILIATION_HELD_UNKNOWN'
+      || resolutions.length !== 1 || resolutions[0].eventId !== resolutionEvent.eventId
+      || resolutions[0].reasonCode !== 'RECONCILIATION_HOLD_UNKNOWN'
+      || resolutions[0].actorId !== ctx.userId) {
+    throw new Error('Restored Attention resolution history or replay changed');
   }
   // 2. Duplicate receipt observation with a fresh idempotency key fails closed (409 IDEMPOTENCY_CONFLICT).
   try {
@@ -112,6 +181,8 @@ export async function verifyRestoredAttention(restoredDb, { ctx, digester, obser
   }
   return {
     observeReplayIdempotent: true,
+    resolutionReplayIdempotent: true,
+    resolutionHistoryPreserved: true,
     duplicateReceiptRejected: true,
     appendOnlyTriggersEnforced: true,
     truncateTriggersEnforced: true,
