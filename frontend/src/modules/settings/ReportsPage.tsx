@@ -4,7 +4,7 @@ import {ArrowUpRight, BarChart3} from 'lucide-react';
 import {Card, CardHeader, CardContent, CardTitle} from '@/components/ui/card';
 import {Button} from '@/components/ui/button';
 import {PageTitle, useRemote, ErrorNotice, EmptyState} from '@/app/shared';
-import {useSession, NorthStartPermissionProvider} from '@/providers/north-start';
+import {northStart, useSession, NorthStartPermissionProvider} from '@/providers/north-start';
 
 interface ManagerException {
   leadId: string;
@@ -31,6 +31,13 @@ interface ManagerExceptionPage {
   asOf: string;
   hasMore: boolean;
   nextAfter?: string;
+}
+
+interface DistributionProposalResult {
+  kind: 'proposed' | 'replayed_inactive' | 'refused';
+  proposal?: { proposalId: string; proposedRecipientUserId: string; fairnessDisclosure?: { strategy: string; selectedUserId: string } };
+  code?: string;
+  message?: string;
 }
 
 const observations: Readonly<Record<string, readonly [string, string]>> = {
@@ -122,6 +129,18 @@ function ExceptionPage({
   onNext: (cursor: string) => void;
 }) {
   const [revision, setRevision] = useState(0);
+  const [proposalState, setProposalState] = useState<Record<string, { busy: boolean; message: string }>>({});
+  const requestProposal = async (leadId: string) => {
+    setProposalState(previous => ({ ...previous, [leadId]: { busy: true, message: '' } }));
+    try {
+      const result = await northStart.request<DistributionProposalResult>('/v1/distribution/proposals', {
+        method: 'POST', body: JSON.stringify({ leadId, idempotencyKey: `manager-proposal-${leadId}-${Date.now()}` }),
+      });
+      setProposalState(previous => ({ ...previous, [leadId]: { busy: false, message: result.kind === 'proposed' ? `Đề xuất đã tạo cho ${result.proposal?.proposedRecipientUserId ?? 'người nhận đủ điều kiện'}. Chưa thay đổi trách nhiệm.` : `Trạng thái: ${result.kind}.` } }));
+    } catch (error: any) {
+      setProposalState(previous => ({ ...previous, [leadId]: { busy: false, message: error?.status === 403 ? 'Bạn không có quyền tạo đề xuất.' : 'Không thể tạo đề xuất phân phối.' } }));
+    }
+  };
   const params = new URLSearchParams({classification, limit: '50'});
   if (cursor) params.set('after', cursor);
   const {data, error, loading} = useRemote<ManagerExceptionPage>(
@@ -199,9 +218,15 @@ function ExceptionPage({
                           Chờ từ {observationTime(row.awaitingSince)}
                         </p>}
                       </div>
-                      <Button size="sm" variant="outline" render={<Link to={'/leads/' + encodeURIComponent(row.leadId) + '/show'}/>}>
-                        Mở hồ sơ <ArrowUpRight/>
-                      </Button>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Button size="sm" variant="outline" disabled={proposalState[row.leadId]?.busy} onClick={() => void requestProposal(row.leadId)}>
+                          {proposalState[row.leadId]?.busy ? 'Đang tạo…' : 'Đề xuất phân phối'}
+                        </Button>
+                        <Button size="sm" variant="outline" render={<Link to={'/leads/' + encodeURIComponent(row.leadId) + '/show'}/>}>
+                          Mở hồ sơ <ArrowUpRight/>
+                        </Button>
+                        {proposalState[row.leadId]?.message && <p role="status" className="basis-full text-xs text-muted-foreground">{proposalState[row.leadId].message}</p>}
+                      </div>
                     </li>)}
                   </ul>
                 : <EmptyState title="Không có ngoại lệ thuộc nhóm đã chọn trong trang hiện tại">

@@ -135,7 +135,8 @@ test('reports page keeps classification, cursor pagination, and read-only safegu
   assert.match(reports, /encodeURIComponent\(row\.leadId\)/);
   assert.match(reports, /tối đa \{data\.scannedLeads\}/);
   assert.match(reports, /UNKNOWN/i);
-  assert.doesNotMatch(reports, /method:\s*['"](POST|PUT|PATCH|DELETE)['"]/i);
+  assert.match(reports, /\/v1\/distribution\/proposals/);
+  assert.doesNotMatch(reports, /\/v1\/pilot\/leads|ownerUserId|RecipientAcceptance/i);
   assert.match(provider, /cache:'no-store'/);
   assert.match(reports, /canManage\(session\)/);
 });
