@@ -48,46 +48,66 @@ suite('durable synthetic source evidence',()=>{
       store: actionStore,
     });
     const actions = new GovernedActionService({ ...ports, executionTimeoutMs: 100, readbackTimeoutMs: 100 });
-    const actionWrite = actionStore.create.bind(actionStore);
-    const create = vi.spyOn(actionStore, 'create')
-      .mockRejectedValueOnce(new Error('private database detail'))
-      .mockImplementationOnce(async transition => {
-        await actionWrite(transition);
-        throw new Error('receipt response lost after commit');
-      });
     let activeActor = true;
-    const module = await Test.createTestingModule({ controllers: [SourceIntegrationController], providers: [
-      { provide: AUTH_CONTEXT_RESOLVER, useValue: { resolve: () => activeActor ? ctx : null } },
-      { provide: SourceIntegrationService, useValue: source },
-      { provide: SourceFixtureIntake, useValue: new SourceFixtureIntake(source, decoder) },
-      { provide: SourceGovernedProposalService, useValue: new SourceGovernedProposalService(source, actions) },
-      { provide: SOURCE_SYNTHETIC_MODE, useValue: true },
-    ] }).compile();
-    const app = module.createNestApplication<NestFastifyApplication>(new FastifyAdapter(), { logger: false });
-    app.setGlobalPrefix('v1');
-    try {
+    const startApp = async (service: SourceIntegrationService, governed: GovernedActionService) => {
+      const module = await Test.createTestingModule({ controllers: [SourceIntegrationController], providers: [
+        { provide: AUTH_CONTEXT_RESOLVER, useValue: { resolve: () => activeActor ? ctx : null } },
+        { provide: SourceIntegrationService, useValue: service },
+        { provide: SourceFixtureIntake, useValue: new SourceFixtureIntake(service, decoder) },
+        { provide: SourceGovernedProposalService, useValue: new SourceGovernedProposalService(service, governed) },
+        { provide: SOURCE_SYNTHETIC_MODE, useValue: true },
+      ] }).compile();
+      const app = module.createNestApplication<NestFastifyApplication>(new FastifyAdapter(), { logger: false });
+      app.setGlobalPrefix('v1');
       await app.init();
+      return app;
+    };
+    let app = await startApp(source, actions);
+    const restartedDb = new PostgresService({ connectionString: process.env.TEST_DATABASE_URL });
+    try {
       const request = { requestKey: 'operator-retry', rationale: 'Review fixture only', tagRef: 'synthetic-tag-1', fixture };
       const post = (payload: Omit<typeof request, 'fixture'> & { fixture: unknown } = request) => app.inject({
         method: 'POST', url: '/v1/source-integrations/connections/' + connection.id + '/governed-tag-proposals', payload,
       });
-      const first = await post();
-      expect(first.statusCode).toBe(503);
-      expect(first.json()).toEqual({ code: 'SOURCE_UNAVAILABLE' });
+      // Fail the event insert after PgActionStore inserted the proposal in its open transaction.
+      await db.query(`ALTER TABLE governed_action_event ADD CONSTRAINT qa_refuse_proposed
+        CHECK (event_type <> 'PROPOSED') NOT VALID`);
+      try {
+        const first = await post();
+        expect(first.statusCode).toBe(503);
+        expect(first.json()).toEqual({ code: 'SOURCE_UNAVAILABLE' });
+      } finally {
+        await db.query('ALTER TABLE governed_action_event DROP CONSTRAINT qa_refuse_proposed');
+      }
       const readReceipts = () => db.query('SELECT * FROM source_receipt WHERE connection_id=$1', [connection.id]);
       const readDrafts = () => db.query('SELECT id,state FROM governed_action_proposal WHERE workspace_id=$1', [ctx.workspaceId]);
       const receipts = (await readReceipts()).rows;
       expect(receipts).toHaveLength(1);
       expect((await readDrafts()).rows).toHaveLength(0);
+      await app.close();
+      const restartedSource = new SourceIntegrationService(new PgSourceIntegrationStore(restartedDb), async () => undefined, true);
+      const restartedStore = new PgActionStore(restartedDb);
+      const actionWrite = restartedStore.create.bind(restartedStore);
+      const create = vi.spyOn(restartedStore, 'create').mockImplementationOnce(async transition => {
+        await actionWrite(transition);
+        throw new Error('proposal response lost after commit');
+      });
+      app = await startApp(restartedSource, new GovernedActionService({ ...ports, store: restartedStore }));
       expect((await post()).statusCode).toBe(503);
       const drafts = (await readDrafts()).rows;
       expect(drafts).toHaveLength(1);
-      const accepted = await post();
+      expect(create).toHaveBeenCalledTimes(1);
+      await app.close();
+      const restartedActions = new GovernedActionService({ ...ports, store: new PgActionStore(restartedDb) });
+      app = await startApp(restartedSource, restartedActions);
+      const [accepted, concurrentReplay] = await Promise.all([post(), post()]);
       expect(accepted.statusCode, accepted.body).toBe(201);
       expect(accepted.headers['cache-control']).toBe('no-store');
       expect(accepted.json()).toMatchObject({ status: 'PROPOSED',
         receipt: { receiptId: fixture.receiptId, disposition: 'receipt_duplicate' },
         proposal: { id: drafts[0].id, state: 'PROPOSED', evidenceRefs: ['source-envelope:' + receipts[0].envelope_id] } });
+      expect(concurrentReplay.statusCode).toBe(201);
+      expect(concurrentReplay.json()).toEqual(accepted.json());
       expect(accepted.body).not.toContain(fixture.payload.data.message.message);
       expect(accepted.json().proposal).not.toHaveProperty('argumentDigest');
       expect((await post({ ...request, tagRef: 'different-tag' })).statusCode).toBe(409);
@@ -128,17 +148,27 @@ suite('durable synthetic source evidence',()=>{
         const freshStore = new PgActionStore(freshDb);
         const recoveredActions = new GovernedActionService({ ...ports, store: freshStore, readbackTimeoutMs: 100 });
         await expect(freshStore.get(ctx.workspaceId, draft.id)).resolves.toMatchObject({ state: 'UNKNOWN', attempts: 1 });
+        const appliedState = ports.ledger.state(resource);
+        if (!appliedState) throw new Error('simulated provider state missing');
+        ports.ledger.seed(resource, { ...appliedState, tagRef: 'divergent-fixture-tag' });
+        await expect(recoveredActions.verify(proposer, draft.id)).resolves.toMatchObject({
+          state: 'UNKNOWN', attempts: 1,
+          outcome: { verification: { observation: 'UNKNOWN', reason: 'SYNTHETIC_STATE_DIVERGED' } },
+        });
+        await expect(recoveredActions.execute(proposer, draft.id)).rejects.toMatchObject({ code: 'OUTCOME_UNKNOWN_RETRY_REFUSED' });
+        ports.ledger.seed(resource, appliedState);
         await expect(recoveredActions.verify(proposer, draft.id)).resolves.toMatchObject({
           state: 'SUCCEEDED_VERIFIED', attempts: 1,
           outcome: { verification: { observation: 'EXECUTED', evidence: { synthetic: true } } },
         });
         expect((await freshStore.events(ctx.workspaceId, draft.id)).map(event => event.type)).toEqual([
-          'PROPOSED', 'PREVIEWED', 'AUTHORIZED', 'EXECUTION_STARTED', 'OUTCOME_RECORDED', 'VERIFICATION_RECORDED',
+          'PROPOSED', 'PREVIEWED', 'AUTHORIZED', 'EXECUTION_STARTED', 'OUTCOME_RECORDED',
+          'VERIFICATION_RECORDED', 'VERIFICATION_RECORDED',
         ]);
       } finally {
         await freshDb.onModuleDestroy();
       }
-      expect(ports.verifier.readbacks).toHaveLength(1);
+      expect(ports.verifier.readbacks).toHaveLength(2);
       expect(ports.ledger.appliedCount()).toBe(1);
       expect(ports.executor.calls).toHaveLength(1);
       activeActor = false;
@@ -146,9 +176,9 @@ suite('durable synthetic source evidence',()=>{
       activeActor = true;
       await source.revokeConnection(ctx, connection.id);
       expect((await post()).statusCode).toBe(403);
-      expect(create).toHaveBeenCalledTimes(5);
     } finally {
       await app.close();
+      await restartedDb.onModuleDestroy();
     }
   });
   it('serializes dualpath same message, retains raw and provenance, survives restart without owner/actions/outcomes',async()=>{
