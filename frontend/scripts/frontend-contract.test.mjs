@@ -238,3 +238,18 @@ test('reports page surfaces projected Attention breach and reconciliation except
   assert.match(reports, /CE-1/);
   assert.doesNotMatch(reports, /resolve-reconciliation|\/v1\/attention\/.*POST/i);
 });
+
+test('tabs component matches data-orientation attribute values for horizontal stacking and preserves vertical layout', () => {
+  const tabs = readFileSync(resolve(root, 'src/components/ui/tabs.tsx'), 'utf8');
+
+  // Root sets data-orientation={orientation}; Tailwind selectors must match data-[orientation=...]
+  // instead of non-existent boolean data-horizontal/data-vertical attributes.
+  assert.match(tabs, /data-orientation=\{orientation\}/);
+  assert.match(tabs, /data-\[orientation=horizontal\]:flex-col/);
+  assert.match(tabs, /group-data-\[orientation=horizontal\]\/tabs:h-9/);
+  assert.match(tabs, /group-data-\[orientation=vertical\]\/tabs:h-fit/);
+  assert.match(tabs, /group-data-\[orientation=vertical\]\/tabs:flex-col/);
+  assert.match(tabs, /group-data-\[orientation=vertical\]\/tabs:w-full/);
+  assert.match(tabs, /group-data-\[orientation=vertical\]\/tabs:justify-start/);
+  assert.doesNotMatch(tabs, /\b(?:group-)?data-(?:horizontal|vertical)(?:\/|:)/);
+});
