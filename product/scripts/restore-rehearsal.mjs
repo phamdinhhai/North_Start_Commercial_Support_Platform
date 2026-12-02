@@ -6,6 +6,7 @@ import { createRequire } from 'node:module';
 import { spawnSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 import { Client } from 'pg';
+import { seedFixtureCredentialArchive, verifyFixtureCredentialArchive } from './restore-fixture-credentials.mjs';
 import {
   buildAttentionRestoreObservation,
   seedAttentionFixtures,
@@ -242,11 +243,22 @@ export async function runRestoreRehearsal(env = process.env) {
       ctx, connectionId: connection.id, receiptId: attentionAccepted.receiptId, envelopeId: attentionAccepted.envelopeId, digester: contentDigester(),
     });
     const distributionFixture = await seedDistributionFixtures(source, { digester: contentDigester(), workspaceId: ctx.workspaceId });
+    const credentialFixture = await seedFixtureCredentialArchive(source, urlFor(sourceName));
 
     const expected = await snapshot(source);
     const began = performance.now();
     runHelper(['backup', '--target', urlFor(sourceName), '--output', archive]);
     runHelper(['verify', '--backup', archive]);
+    const archiveBytes = await readFile(archive);
+    const decoded = spawnSync(env.PG_RESTORE || 'pg_restore', ['--file=-', archive], {
+      windowsHide: true, timeout: 120000, maxBuffer: 16 * 1024 * 1024,
+    });
+    if (decoded.error || decoded.status !== 0 || !Buffer.isBuffer(decoded.stdout)) throw new Error('Synthetic archive decoding failed');
+    if (credentialFixture.sensitive.some(value => archiveBytes.includes(value) || decoded.stdout.includes(value))) {
+      throw new Error('Unexpected plaintext credential in synthetic archive');
+    }
+    decoded.stdout.fill(0);
+    await credentialFixture.store.revoke(credentialFixture.actor, credentialFixture.active.credentialId);
     const restoreStarted = performance.now();
     runHelper(['restore-verify', '--backup', archive, '--restore-target', urlFor(restoredName)]);
     const restoreMs = Math.round(performance.now() - restoreStarted);
@@ -285,6 +297,7 @@ export async function runRestoreRehearsal(env = process.env) {
     const distributionAfterRestore = await verifyRestoredDistribution(restored, {
       digester: contentDigester(), ...distributionFixture,
     });
+    const credentialAfterRestore = await verifyFixtureCredentialArchive(restored, urlFor(restoredName), credentialFixture);
 
     return {
       result: 'PASS',
@@ -296,8 +309,9 @@ export async function runRestoreRehearsal(env = process.env) {
       researchCaptureAfterRestore,
       attentionAfterRestore,
       distributionAfterRestore,
+      credentialAfterRestore: { ...credentialAfterRestore, plaintextAbsentFromArchive: true },
       tables: actual,
-      archiveSha256: createHash('sha256').update(await readFile(archive)).digest('hex'),
+      archiveSha256: createHash('sha256').update(archiveBytes).digest('hex'),
       restoreMs,
       rehearsalMs: Math.round(performance.now() - began),
       sla: 'NOT_ESTABLISHED',
