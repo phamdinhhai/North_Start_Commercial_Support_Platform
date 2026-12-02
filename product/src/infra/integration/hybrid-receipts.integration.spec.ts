@@ -357,8 +357,11 @@ suite('hybrid receipts reuse existing PostgreSQL checkpoint transaction',()=>{
   const appSecret = 'meta-lead-webhook-fixture-' + randomBytes(32).toString('hex');
   const scope = { workspaceId: workspace, connectionId: 'fixture-meta-lead-http', accountId: '4567890123456789',
    providerSurface: 'meta-lead-ads', pageId, target: { leadId: 'fixture-' + leadId } };
+  const discoveryScope = { workspaceId: workspace, connectionId: 'fixture-meta-lead-discovery', accountId: pageId,
+   providerSurface: 'meta-lead-forms', pageId, target: { formId: 'fixture-' + formId } };
+  const secondLead = '9876543210123456';
   const requests: string[] = [];
-  let recoveryMode: 'normal' | 'wrong-form' | 'partial' = 'normal';
+  let recoveryMode: 'normal' | 'wrong-form' | 'partial' | 'discovery' = 'normal';
   const emulator = createServer((request, response) => {
    requests.push(request.url ?? '');
    const url = new URL(request.url ?? '/', 'http://localhost');
@@ -368,6 +371,9 @@ suite('hybrid receipts reuse existing PostgreSQL checkpoint transaction',()=>{
    if (url.pathname.endsWith('/leads')) {
     const next = url.searchParams.get('after') ?? 'page-1';
     if (recoveryMode === 'wrong-form') payload = { data: [{ ...lead, form_id: '4567890123456789' }] };
+    else if (recoveryMode === 'discovery') payload = next === 'page-1'
+     ? { data: [lead], paging: { next: 'https://fixture.invalid/ignore', cursors: { after: 'page-2' } } }
+     : { data: [lead, { ...lead, id: secondLead }] };
     else if (recoveryMode === 'partial' || next === 'page-1') {
      payload = { data: [], paging: { next: 'https://fixture.invalid/ignore', cursors: { after: next + '-more' } } };
     } else payload = { data: [lead] };
@@ -376,12 +382,12 @@ suite('hybrid receipts reuse existing PostgreSQL checkpoint transaction',()=>{
   });
   await new Promise<void>(resolve => emulator.listen(0, '127.0.0.1', resolve));
   const config = {
-   ...env, AIL_SCOPE_ALLOWLIST: JSON.stringify([scope]), PILOT_STORE_MODE: 'memory',
-   META_LEAD_ADS_FIXTURES_JSON: JSON.stringify([{
-    workspaceId: workspace, connectionId: scope.connectionId, accountId: scope.accountId, pageId, formId,
+   ...env, AIL_SCOPE_ALLOWLIST: JSON.stringify([scope, discoveryScope]), PILOT_STORE_MODE: 'memory',
+   META_LEAD_ADS_FIXTURES_JSON: JSON.stringify([scope, discoveryScope].map(binding => ({
+    workspaceId: workspace, connectionId: binding.connectionId, accountId: binding.accountId, pageId, formId,
     baseUrl: 'http://127.0.0.1:' + (emulator.address() as AddressInfo).port,
     accessToken: 'meta-fixture-lead-http', appSecret, expiresAt: '2099-01-01T00:00:00Z',
-   }]),
+   }))),
   };
   for (const [name, value] of Object.entries(config)) vi.stubEnv(name, value);
   let app: NestFastifyApplication | undefined;
@@ -468,6 +474,31 @@ suite('hybrid receipts reuse existing PostgreSQL checkpoint transaction',()=>{
     [recoveredGrant.enrollmentId])).rows[0].count).toBe(1);
    await intake.revokeAsPrincipal(ctx(), { enrollmentId: recoveredGrant.enrollmentId });
    expect((await recover()).statusCode).toBe(401);
+
+   recoveryMode = 'discovery';
+   const discovery = await intake.enrollAsPrincipal(ctx(), { connectionId: discoveryScope.connectionId });
+   const discover = (since = '2026-11-02T00:00:00.000Z', sequence = 1) => http.inject({
+    method: 'POST', url: '/v1/hybrid/meta-lead-ads/fixture/discover', headers: { authorization: 'Bearer ' + discovery.token },
+    payload: { enrollmentId: discovery.enrollmentId, captureId: 'fixture-meta-discovery-' + sequence, sequence,
+     since, until: '2026-11-05T00:00:00.000Z' },
+   });
+   const startCount = requests.length;
+   const observed = await discover();
+   expect(observed.statusCode, observed.body).toBe(201);
+   const observation = observed.json();
+   expect((await discover()).json()).toMatchObject({ disposition: 'duplicate', receiptId: observation.receiptId });
+   expect((await discover('2026-11-03T00:00:00.000Z')).statusCode).toBe(409);
+   expect(requests.length - startCount).toBe(2);
+   const row = (await db.query('SELECT metadata FROM integration_receipt WHERE id=$1', [observation.receiptId])).rows[0];
+   expect(row.metadata.observation.facts).toMatchObject({ formId, pageScan: 'EDGE_EXHAUSTED',
+    leads: { [leadId]: '2026-11-03T10:30:00.000Z', [secondLead]: '2026-11-03T10:30:00.000Z' } });
+   expect(JSON.stringify(row)).not.toContain('fixture-private@example.invalid');
+   recoveryMode = 'partial';
+   const capped = await discover(undefined, 2);
+   expect(capped.statusCode, capped.body).toBe(201);
+   expect(capped.json().completeness).toBe('UNKNOWN');
+   const capRow = (await db.query('SELECT metadata FROM integration_receipt WHERE id=$1', [capped.json().receiptId])).rows[0];
+   expect(capRow.metadata.observation.facts.pageScan).toBe('PAGE_LIMIT_REACHED');
    expect(requests).toHaveLength(7);
   } finally {
    await app?.close();

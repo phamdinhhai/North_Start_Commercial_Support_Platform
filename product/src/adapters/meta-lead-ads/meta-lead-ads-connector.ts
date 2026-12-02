@@ -83,6 +83,16 @@ export class MetaLeadAdsConnector {
 
   /** Read the LeadgenForm leads edge through the SDK without following upstream next URLs. */
   async recoverSingleLead(leadId: string, since: number, until: number, beforePage: () => Promise<void>) {
+    const result = await this.scanFormLeads(since, until, beforePage, leadId);
+    return result.leads.find(lead => lead.leadId === leadId);
+  }
+
+  async discoverFormLeads(since: number, until: number, beforePage: () => Promise<void>) {
+    return this.scanFormLeads(since, until, beforePage);
+  }
+
+  private async scanFormLeads(since: number, until: number, beforePage: () => Promise<void>, stopAt?: string) {
+    const leads = new Map<string, MetaLeadAdsObservation>();
     const api = new FacebookAdsApi(this.accessToken, 'en_US', false);
     const cursors = new Set<string>();
     let after: string | undefined;
@@ -101,7 +111,6 @@ export class MetaLeadAdsConnector {
           : status === 429 ? 'RATE_LIMITED' : 'PROVIDER_UNAVAILABLE');
       }
       if (!Array.isArray(data.data) || data.data.length > 25) throw new MetaLeadAdsReadError('INVALID_RESPONSE');
-      let match: MetaLeadAdsObservation | undefined;
       for (const item of data.data) {
         const lead = record(item, 'INVALID_RESPONSE');
         if (!validId(lead.id)) throw new MetaLeadAdsReadError('INVALID_RESPONSE');
@@ -109,15 +118,16 @@ export class MetaLeadAdsConnector {
           throw new MetaLeadAdsReadError('SCOPE_MISMATCH');
         }
         const createdAt = responseTimestamp(lead.created_time);
-        if (lead.id === leadId && Date.parse(createdAt) >= since && Date.parse(createdAt) < until) {
-          if (match && match.createdAt !== createdAt) throw new MetaLeadAdsReadError('INVALID_RESPONSE');
-          match = { pageId: this.pageId, formId: this.formId, leadId, createdAt };
+        if ((!stopAt || lead.id === stopAt) && Date.parse(createdAt) >= since && Date.parse(createdAt) < until) {
+          const previous = leads.get(lead.id);
+          if (previous && previous.createdAt !== createdAt) throw new MetaLeadAdsReadError('INVALID_RESPONSE');
+          leads.set(lead.id, { pageId: this.pageId, formId: this.formId, leadId: lead.id, createdAt });
         }
       }
-      if (match) return match;
-      if (data.paging === undefined) return undefined;
+      if (stopAt && leads.has(stopAt)) return { leads: [...leads.values()], exhausted: false };
+      if (data.paging === undefined) return { leads: [...leads.values()], exhausted: true };
       const paging = record(data.paging, 'INVALID_RESPONSE');
-      if (paging.next === undefined) return undefined;
+      if (paging.next === undefined) return { leads: [...leads.values()], exhausted: true };
       const cursor = record(paging.cursors, 'INVALID_RESPONSE').after;
       if (typeof cursor !== 'string' || !/^[A-Za-z0-9_+=/-]{1,512}$/u.test(cursor) || cursors.has(cursor)) {
         throw new MetaLeadAdsReadError('INVALID_RESPONSE');
@@ -125,7 +135,7 @@ export class MetaLeadAdsConnector {
       cursors.add(cursor);
       after = cursor;
     }
-    return undefined;
+    return { leads: [...leads.values()], exhausted: false };
   }
 
   private async readScopedLeads(leadIds: readonly string[]): Promise<readonly MetaLeadAdsObservation[]> {

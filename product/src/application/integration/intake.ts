@@ -155,7 +155,7 @@ export class IntegrationIntake {
         return claim;
     }
     /** API observations are built from a server-owned reader, never client authority fields. */
-    async appendHybridProvider(auth:unknown,body:unknown,reader:HybridFixtureReader, metaLeadFormId?: string) {
+    async appendHybridProvider(auth:unknown,body:unknown,reader:HybridFixtureReader, metaLeadFormId?: string, operationKey?: string) {
         const claim=this.hybridClaim(auth);
         if ((claim.scope.providerSurface === 'meta-lead-ads') !== (metaLeadFormId !== undefined)) {
             return fail('PROVIDER_OPERATION_SCOPE_MISMATCH', 403);
@@ -166,6 +166,7 @@ export class IntegrationIntake {
         const existing=prior.find(u=>u.captureId===body.captureId);
         if(existing) {
             if(existing.sequence!==body.sequence||existing.observation.method!=='official-api')return fail('RECEIPT_CONFLICT',409);
+            if(existing.observation.operationKey!==operationKey)return fail('RECEIPT_CONFLICT',409);
             if (metaLeadFormId !== undefined && (!isObject(existing.observation.facts) ||
                 existing.observation.facts.formId !== metaLeadFormId)) return fail('RECEIPT_CONFLICT',409);
             // JSONB reorders object keys. Replay the persisted fingerprint rather than
@@ -179,11 +180,12 @@ export class IntegrationIntake {
         const result=await reader.read(claim.scope, beforeDispatch);
         if(result.native.accountId!==claim.scope.accountId||Object.entries(claim.scope.target!).some(([k,v])=>result.native[k]!==v))return fail('TARGET_SCOPE_MISMATCH',403);
         if (metaLeadFormId !== undefined && result.facts?.formId !== metaLeadFormId) return fail('TARGET_SCOPE_MISMATCH',403);
-        const upload={captureId:body.captureId,sequence:body.sequence as number,pageId:claim.scope.pageId,observation:{method:'official-api',fixture:true,sourceAuthority:'synthetic_fixture',observedAt:new Date().toISOString(),native:result.native,...(result.facts?{facts:result.facts}:{}),hybridEnvelope:{} as HybridObservationEnvelope}};
+        const upload={captureId:body.captureId,sequence:body.sequence as number,pageId:claim.scope.pageId,observation:{method:'official-api',fixture:true,sourceAuthority:'synthetic_fixture',observedAt:new Date().toISOString(),native:result.native,...(result.facts?{facts:result.facts}:{}),...(operationKey ? {operationKey}:{}),hybridEnvelope:{} as HybridObservationEnvelope}};
         upload.observation.hybridEnvelope=receiptEnvelope(claim,upload,'official_api');
         // A provider read is identified by the signed scope and the client request.
         // If two workers read concurrently, the first committed observation wins.
         const replayIdentity = [claim.id, body.captureId, body.sequence, 'official-api', metaLeadFormId ?? null];
+        if (operationKey !== undefined) replayIdentity.push(operationKey);
         const fingerprint = createHash('sha256').update(JSON.stringify(replayIdentity)).digest('hex');
         return result.credentialFence
             ? this.store.append(claim, upload, fingerprint, result.credentialFence)

@@ -23,6 +23,9 @@ export type MetaLeadAdsFixtureFactory = (scope: MetaLeadAdsScope) => {
   recoverSingleLead(
     expectedLeadId: string, since: number, until: number, beforePage: () => Promise<void>,
   ): Promise<MetaLeadAdsObservation | undefined>;
+  discoverFormLeads(
+    since: number, until: number, beforePage: () => Promise<void>,
+  ): Promise<{ readonly leads: readonly MetaLeadAdsObservation[]; readonly exhausted: boolean }>;
 };
 
 export class MetaLeadAdsReadError extends Error {

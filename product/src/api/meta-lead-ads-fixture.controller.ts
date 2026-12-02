@@ -153,4 +153,58 @@ export class MetaLeadAdsFixtureController {
       throw httpError(error);
     }
   }
+
+  @Post('fixture/discover')
+  @HttpCode(201)
+  @Header('Cache-Control', 'no-store')
+  @RouteConfig({ bodyLimit: 4096 })
+  async discover(@Headers('authorization') authorization: unknown, @Body() input: unknown) {
+    try {
+      const env = process.env;
+      if (env.HYBRID_FIXTURE_ENABLED !== 'true') throw new IntegrationError('HYBRID_DISABLED', 404);
+      const claim = verify(authorization, loadConfig(env));
+      const { scope } = claim;
+      const formAlias = scope.target?.formId;
+      const formId = /^fixture-([1-9]\d{0,19})$/u.exec(formAlias ?? '')?.[1];
+      if (scope.providerSurface !== 'meta-lead-forms' || !formAlias || !formId || scope.accountId !== scope.pageId ||
+          Object.keys(scope.target!).join() !== 'formId') throw new IntegrationError('SCOPE_MISMATCH', 403);
+      if (!isObject(input) || Object.keys(input).sort().join() !== 'captureId,enrollmentId,sequence,since,until' ||
+          !isId(input.captureId) || !Number.isSafeInteger(input.sequence) || Number(input.sequence) < 1) {
+        throw new IntegrationError('INPUT_INVALID', 400);
+      }
+      if (input.enrollmentId !== claim.id) throw new IntegrationError('ENROLLMENT_MISMATCH', 401);
+      const since = recoveryTime(input.since);
+      const until = recoveryTime(input.until);
+      if (until <= since || until - since > maxRecoveryWindowMs) throw new IntegrationError('INPUT_INVALID', 400);
+      const fixture = resolveMetaLeadAdsFixture(env.META_LEAD_ADS_FIXTURES_JSON, scope);
+      if (fixture.formId !== formId) throw new IntegrationError('SCOPE_MISMATCH', 403);
+      const { enrollmentId, captureId, sequence } = input;
+      const ack = await this.intake.appendHybridProvider(authorization, { enrollmentId, captureId, sequence }, {
+        read: async (currentScope, beforeDispatch) => {
+          if (JSON.stringify(currentScope) !== JSON.stringify(scope)) throw new IntegrationError('SCOPE_MISMATCH', 403);
+          const check = async () => {
+            await beforeDispatch?.();
+            const current = resolveMetaLeadAdsFixture(env.META_LEAD_ADS_FIXTURES_JSON, scope);
+            if (current.baseUrl !== fixture.baseUrl || current.accessToken !== fixture.accessToken || current.formId !== fixture.formId) {
+              throw new IntegrationError('PROVIDER_ACCESS_DENIED', 403);
+            }
+          };
+          this.budget.consume(scope);
+          const found = await this.factory(fixture).discoverFormLeads(since, until, check);
+          await check();
+          return {
+            native: { accountId: scope.accountId, formId: formAlias },
+            facts: {
+              formId, since: String(input.since), until: String(input.until),
+              pageScan: found.exhausted ? 'EDGE_EXHAUSTED' : 'PAGE_LIMIT_REACHED',
+              leads: Object.fromEntries(found.leads.map(lead => [lead.leadId, lead.createdAt])),
+            },
+          };
+        },
+      }, undefined, `meta-lead-discovery:${since}:${until}`);
+      return { ...ack, completeness: 'UNKNOWN' };
+    } catch (error) {
+      throw httpError(error);
+    }
+  }
 }
