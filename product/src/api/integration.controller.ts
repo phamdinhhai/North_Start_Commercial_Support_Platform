@@ -4,6 +4,7 @@ import { IntegrationIntake } from '../application/integration/intake';
 import { AUTH_CONTEXT_RESOLVER, type AuthContext, type AuthContextResolver } from '../ports/auth';
 import { IntegrationError } from '../ports/integration';
 import { HYBRID_FIXTURE_READER, type HybridFixtureReader } from '../ports/hybrid-fixture-reader';
+import { resolveMetaLeadAdsFixture } from './meta-lead-ads-fixture.config';
 
 /**
  * Experimental research intake (default OFF via AIL_RESEARCH_ENABLED).
@@ -25,7 +26,23 @@ export class IntegrationController {
     @Get('provider-read/targets')
     @Header('Cache-Control', 'no-store')
     providerReadTargets(@Headers() headers: Record<string, string | undefined>) {
-        return this.call(async () => this.intake.listProviderReadTargets(this.principal(headers), this.fixtureReader));
+        return this.call(async () => {
+            const targets = await this.intake.listProviderReadTargets(this.principal(headers), this.fixtureReader);
+            return { ...targets, items: targets.items.map(item => {
+                if (item.providerSurface !== 'meta-lead-forms' || !item.target?.formId) return item;
+                try {
+                    const binding = resolveMetaLeadAdsFixture(process.env.META_LEAD_ADS_FIXTURES_JSON,
+                        { ...item, workspaceId: targets.workspaceId, pageId: item.accountId });
+                    if (item.target.formId !== 'fixture-' + binding.formId) return item;
+                    const base = new URL(binding.baseUrl);
+                    if (base.protocol !== 'http:' || base.hostname !== '127.0.0.1' || !base.port ||
+                        base.pathname !== '/' || base.username || base.password || base.search || base.hash) return item;
+                    return { ...item, leadDiscoveryEnabled: true };
+                } catch {
+                    return item;
+                }
+            }) };
+        });
     }
     @RouteConfig({ bodyLimit: 8192 })
     @Post('enrollments')

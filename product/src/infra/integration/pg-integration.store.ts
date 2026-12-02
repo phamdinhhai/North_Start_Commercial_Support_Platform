@@ -3,6 +3,7 @@ import { PostgresService, type SqlExecutor } from '../postgres/postgres.service'
 import { IntegrationError, managedFixtureReadRule, type Enrollment, type Upload, type ReceiptAck, type IntegrationStore, type IssuanceAudit, type RevocationRequest } from '../../ports/integration';
 import type { AuthContext } from '../../ports/auth';
 import type { ProviderReadCredentialFence } from '../../ports/provider-credentials';
+import { recordMetaLeadObservations } from './pg-meta-lead-observation';
 
 /**
  * Actor-attributed audit uses the existing append-only `audit_record` table (migration 001)
@@ -79,11 +80,15 @@ export class PgIntegrationStore implements IntegrationStore {
             const existing = await tx.query<{
                 id: string;
                 fingerprint: string;
-            }>('SELECT id,fingerprint FROM integration_receipt WHERE enrollment_id=$1 AND capture_id=$2', [e.id, u.captureId]);
+                native_summary: ReceiptAck['nativeObservationSummary'] | null;
+            }>(`SELECT id,fingerprint,metadata->'observation'->'nativeObservationSummary' AS native_summary
+              FROM integration_receipt WHERE enrollment_id=$1 AND capture_id=$2`, [e.id, u.captureId]);
             if (existing.rows[0]) {
                 if (existing.rows[0].fingerprint !== fingerprint)
                     throw new IntegrationError('RECEIPT_CONFLICT', 409);
-                return { captureId: u.captureId, sequence: u.sequence, enrollmentId: e.id, receiptId: existing.rows[0].id, disposition: 'duplicate', checkpoint: Number(row.checkpoint), continuity: 'UNKNOWN' };
+                const summary = existing.rows[0].native_summary;
+                return { captureId: u.captureId, sequence: u.sequence, enrollmentId: e.id, receiptId: existing.rows[0].id, disposition: 'duplicate', checkpoint: Number(row.checkpoint), continuity: 'UNKNOWN',
+                    ...(summary ? { nativeObservationSummary: summary } : {}) };
             }
             if (u.sequence <= Number(row.checkpoint))
                 throw new IntegrationError('CHECKPOINT_REGRESSION', 409);
@@ -93,10 +98,13 @@ export class PgIntegrationStore implements IntegrationStore {
                 throw new IntegrationError('SEQUENCE_GAP', 409);
             if (credentialFence) await this.requireCurrentCredential(tx, e, credentialFence);
             const receiptId = randomUUID();
-            await tx.query('INSERT INTO integration_receipt(id,enrollment_id,capture_id,sequence,fingerprint,metadata) VALUES($1,$2,$3,$4,$5,$6::jsonb)', [receiptId, e.id, u.captureId, u.sequence, fingerprint, JSON.stringify(u)]);
+            const summary = await recordMetaLeadObservations(tx, e.scope, u, receiptId);
+            const metadata = summary ? { ...u, observation: { ...u.observation, nativeObservationSummary: summary } } : u;
+            await tx.query('INSERT INTO integration_receipt(id,enrollment_id,capture_id,sequence,fingerprint,metadata) VALUES($1,$2,$3,$4,$5,$6::jsonb)', [receiptId, e.id, u.captureId, u.sequence, fingerprint, JSON.stringify(metadata)]);
             await tx.query('UPDATE integration_enrollment SET checkpoint=$2 WHERE id=$1', [e.id, u.sequence]);
             await tx.query("INSERT INTO integration_audit(enrollment_id,operation) VALUES($1,'receipt')", [e.id]);
-            return { captureId: u.captureId, sequence: u.sequence, enrollmentId: e.id, receiptId, disposition: 'stored', checkpoint: u.sequence, continuity: 'UNKNOWN' };
+            return { captureId: u.captureId, sequence: u.sequence, enrollmentId: e.id, receiptId, disposition: 'stored', checkpoint: u.sequence, continuity: 'UNKNOWN',
+                ...(summary ? { nativeObservationSummary: summary } : {}) };
         });
     }
     private async requireCurrentCredential(tx: SqlExecutor, e: Enrollment, fence: ProviderReadCredentialFence){

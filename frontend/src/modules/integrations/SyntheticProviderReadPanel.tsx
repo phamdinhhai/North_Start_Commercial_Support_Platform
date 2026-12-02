@@ -9,6 +9,7 @@ interface ReadTarget {
   readonly providerSurface: string;
   readonly accountId: string;
   readonly target: Readonly<Record<string, string>>;
+  readonly leadDiscoveryEnabled?: boolean;
   readonly credential?: {
     readonly state: 'AUTHORIZATION_REQUIRED' | 'UNAVAILABLE' | 'READY' | 'EXPIRED' | 'REVOKED';
     readonly credentialId?: string;
@@ -27,12 +28,14 @@ interface Receipt {
   readonly receiptId: string;
   readonly disposition: 'stored' | 'duplicate';
   readonly completeness: 'UNKNOWN';
+  readonly nativeObservationSummary?: { firstSeen: number; seenBefore: number };
 }
 
 interface PendingRead {
   readonly connectionId: string;
   readonly captureId: string;
   readonly grant: EnrollmentGrant;
+  readonly operationKey: string;
 }
 
 const displayNames: Record<string, string> = {
@@ -65,6 +68,8 @@ export function SyntheticProviderReadPanel({ workspaceId, onReceipt }: { workspa
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [receipt, setReceipt] = useState<Receipt>();
+  const [since, setSince] = useState('');
+  const [until, setUntil] = useState('');
   const pending = useRef<PendingRead | null>(null);
   const active = useRef<AbortController | null>(null);
   useEffect(() => () => { active.current?.abort(); pending.current = null; }, []);
@@ -74,9 +79,14 @@ export function SyntheticProviderReadPanel({ workspaceId, onReceipt }: { workspa
   const resource = items.find(item => item.connectionId === selected);
   const credential = resource?.credential;
   const blocked = credential && !['READY', 'EXPIRED'].includes(credential.state);
+  const validWindow = Boolean(since && until && Date.parse(until) > Date.parse(since) &&
+    Date.parse(until) - Date.parse(since) <= 7 * 86_400_000);
 
-  async function read(target: ReadTarget) {
+  async function read(target: ReadTarget, scan = false) {
+    if (scan && (!target.leadDiscoveryEnabled || !validWindow)) return;
     if (active.current) return;
+    const window = scan ? { since: new Date(since).toISOString(), until: new Date(until).toISOString() } : undefined;
+    const operationKey = window ? JSON.stringify(window) : 'resource';
     const controller = new AbortController();
     active.current = controller;
     const { signal } = controller;
@@ -85,18 +95,19 @@ export function SyntheticProviderReadPanel({ workspaceId, onReceipt }: { workspa
     setReceipt(undefined);
     setLoading(true);
     try {
-      if (pending.current?.connectionId !== target.connectionId || Date.parse(pending.current.grant.expiresAt) <= Date.now()) {
+      if (pending.current?.connectionId !== target.connectionId || pending.current.operationKey !== operationKey ||
+        Date.parse(pending.current.grant.expiresAt) <= Date.now()) {
         const grant = await northStart.request<EnrollmentGrant>('/v1/integration/enrollments', {
           method: 'POST', body: JSON.stringify({ connectionId: target.connectionId }), redirectOnForbidden: false, signal,
         });
         if (signal.aborted || generation !== northStart.generation) return;
-        pending.current = { connectionId: target.connectionId, grant, captureId: 'fixture-' + crypto.randomUUID() };
+        pending.current = { connectionId: target.connectionId, operationKey, grant, captureId: 'fixture-' + crypto.randomUUID() };
       }
       const { grant, captureId } = pending.current;
-      const response = await fetch('/v1/hybrid/provider-read', {
+      const response = await fetch(window ? '/v1/hybrid/meta-lead-ads/fixture/discover' : '/v1/hybrid/provider-read', {
         method: 'POST', credentials: 'omit', cache: 'no-store', redirect: 'error', signal,
         headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + grant.token },
-        body: JSON.stringify({ enrollmentId: grant.enrollmentId, captureId, sequence: 1 }),
+        body: JSON.stringify({ enrollmentId: grant.enrollmentId, captureId, sequence: 1, ...window }),
       });
       const body = await response.json() as Partial<Receipt> & { code?: string };
       if (signal.aborted || generation !== northStart.generation) return;
@@ -111,7 +122,8 @@ export function SyntheticProviderReadPanel({ workspaceId, onReceipt }: { workspa
         return;
       }
       pending.current = null;
-      setReceipt({ receiptId: body.receiptId, disposition: body.disposition, completeness: body.completeness });
+      setReceipt({ receiptId: body.receiptId, disposition: body.disposition, completeness: body.completeness,
+        nativeObservationSummary: body.nativeObservationSummary });
       onReceipt();
       if (target.credential) setTargetRevision(value => value + 1);
     } catch (cause) {
@@ -174,13 +186,28 @@ export function SyntheticProviderReadPanel({ workspaceId, onReceipt }: { workspa
             {loading ? 'Đang đọc…' : 'Đọc và lưu receipt'}
           </Button>
         </div>
+        {resource?.leadDiscoveryEnabled && <div className="mt-3 flex flex-wrap items-end gap-3">
+          <label className="grid gap-1 text-sm">Từ ngày UTC
+            <input className="rounded-md border bg-background px-3 py-2" type="date"
+              value={since} disabled={loading} onChange={event => setSince(event.target.value)} />
+          </label>
+          <label className="grid gap-1 text-sm">Đến trước ngày UTC
+            <input className="rounded-md border bg-background px-3 py-2" type="date"
+              value={until} disabled={loading} onChange={event => setUntil(event.target.value)} />
+          </label>
+          <Button type="button" variant="outline" disabled={loading || blocked || !validWindow}
+            onClick={() => void read(resource, true)}>Tìm lead theo form</Button>
+        </div>}
         {credential && <div className="mt-3 flex flex-wrap items-center gap-3 text-sm">
           <p>{credentialLabels[credential.state]}{credential.scopes?.length ? ' · ' + credential.scopes.join(', ') : ''}</p>
           {!blocked && credential.credentialId && <Button type="button" variant="outline" disabled={loading}
             onClick={() => { if (credential.credentialId) void revoke(credential.credentialId); }}>Thu hồi credential</Button>}
         </div>}
         {error && <div className="mt-3"><ErrorNotice message={error} /></div>}
-        {receipt && <p role="status" className="mt-3 break-all text-sm">Receipt {receipt.receiptId} · {receipt.completeness}</p>}
+        {receipt && <p role="status" className="mt-3 break-all text-sm">Receipt {receipt.receiptId} · {receipt.completeness}
+          {receipt.nativeObservationSummary && <> · Mới {receipt.nativeObservationSummary.firstSeen}
+            {' · Đã thấy ' + receipt.nativeObservationSummary.seenBefore}</>}
+        </p>}
       </CardContent>
     </Card>
   );

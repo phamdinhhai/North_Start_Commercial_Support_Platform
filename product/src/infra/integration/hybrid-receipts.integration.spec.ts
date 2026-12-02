@@ -361,7 +361,7 @@ suite('hybrid receipts reuse existing PostgreSQL checkpoint transaction',()=>{
    providerSurface: 'meta-lead-forms', pageId, target: { formId: 'fixture-' + formId } };
   const secondLead = '9876543210123456';
   const requests: string[] = [];
-  let recoveryMode: 'normal' | 'wrong-form' | 'partial' | 'discovery' = 'normal';
+  let recoveryMode: 'normal' | 'wrong-form' | 'partial' | 'discovery' | 'changed-native' = 'normal';
   const emulator = createServer((request, response) => {
    requests.push(request.url ?? '');
    const url = new URL(request.url ?? '/', 'http://localhost');
@@ -370,7 +370,8 @@ suite('hybrid receipts reuse existing PostgreSQL checkpoint transaction',()=>{
    let payload: unknown = lead;
    if (url.pathname.endsWith('/leads')) {
     const next = url.searchParams.get('after') ?? 'page-1';
-    if (recoveryMode === 'wrong-form') payload = { data: [{ ...lead, form_id: '4567890123456789' }] };
+    if (recoveryMode === 'changed-native') payload = { data: [{ ...lead, created_time: '2026-11-03T11:30:00+0000' }] };
+    else if (recoveryMode === 'wrong-form') payload = { data: [{ ...lead, form_id: '4567890123456789' }] };
     else if (recoveryMode === 'discovery') payload = next === 'page-1'
      ? { data: [lead], paging: { next: 'https://fixture.invalid/ignore', cursors: { after: 'page-2' } } }
      : { data: [lead, { ...lead, id: secondLead }] };
@@ -420,7 +421,8 @@ suite('hybrid receipts reuse existing PostgreSQL checkpoint transaction',()=>{
    const result = await submit(formId);
    expect(result.statusCode, result.body).toBe(201);
    const receipt = result.json();
-   expect(receipt).toMatchObject({ disposition: 'stored', checkpoint: 1, completeness: 'UNKNOWN' });
+   expect(receipt).toMatchObject({ disposition: 'stored', checkpoint: 1, completeness: 'UNKNOWN',
+    nativeObservationSummary: { firstSeen: 1, seenBefore: 0 } });
    expect((await submit(formId)).json()).toMatchObject({ disposition: 'duplicate', receiptId: receipt.receiptId });
    expect((await submit(formId, false)).statusCode).toBe(401);
    expect(requests).toHaveLength(1);
@@ -453,7 +455,9 @@ suite('hybrid receipts reuse existing PostgreSQL checkpoint transaction',()=>{
    const recovery = await recover();
    expect(recovery.statusCode, recovery.body).toBe(201);
    const recovered = recovery.json();
-   expect(recovered).toMatchObject({ disposition: 'stored', checkpoint: 1, completeness: 'UNKNOWN' });
+   expect(recovered).toMatchObject({ disposition: 'stored', checkpoint: 1, completeness: 'UNKNOWN',
+    nativeObservationSummary: { firstSeen: 0, seenBefore: 1 } });
+   expect(recovered.receiptId).not.toBe(receipt.receiptId);
    expect((await recover('2026-11-03T00:00:00.000Z')).json()).toMatchObject({ disposition: 'duplicate', receiptId: recovered.receiptId });
    expect((await submit(formId)).json()).toMatchObject({ disposition: 'duplicate', receiptId: recovered.receiptId });
    expect(requests).toHaveLength(3);
@@ -487,6 +491,7 @@ suite('hybrid receipts reuse existing PostgreSQL checkpoint transaction',()=>{
    const observed = await discover();
    expect(observed.statusCode, observed.body).toBe(201);
    const observation = observed.json();
+   expect(observation.nativeObservationSummary).toEqual({ firstSeen: 1, seenBefore: 1 });
    expect((await discover()).json()).toMatchObject({ disposition: 'duplicate', receiptId: observation.receiptId });
    expect((await discover('2026-11-03T00:00:00.000Z')).statusCode).toBe(409);
    expect(requests.length - startCount).toBe(2);
@@ -501,12 +506,22 @@ suite('hybrid receipts reuse existing PostgreSQL checkpoint transaction',()=>{
    expect(capped.json().completeness).toBe('UNKNOWN');
    const capRow = (await db.query('SELECT metadata FROM integration_receipt WHERE id=$1', [capped.json().receiptId])).rows[0];
    expect(capRow.metadata.observation.facts.pageScan).toBe('PAGE_LIMIT_REACHED');
+   recoveryMode = 'changed-native';
+   await new Promise(resolve => setTimeout(resolve, 1010));
+   const conflicting = await discover(undefined, 3);
+   expect(conflicting.statusCode, conflicting.body).toBe(409);
+   expect(conflicting.json()).toEqual({ code: 'NATIVE_OBSERVATION_CONFLICT' });
+   const identities = await db.query(`SELECT new_value FROM audit_record WHERE workspace_id=$1
+     AND entity_type='meta-lead-native-observation'`, [workspace]);
+   expect(identities.rows.map(row => row.new_value.receiptId).sort()).toEqual([receipt.receiptId, observation.receiptId].sort());
+   expect((await db.query('SELECT checkpoint::int AS value FROM integration_enrollment WHERE id=$1',
+    [discovery.enrollmentId])).rows[0].value).toBe(2);
   } finally {
    await app?.close();
    emulator.closeAllConnections();
    await new Promise<void>(resolve => emulator.close(() => resolve()));
    vi.unstubAllEnvs();
   }
- });
+ }, 15_000);
  it('applies enrollment and issuing-membership revocation to the next receipt',async()=>{const grant=await service.enrollAsPrincipal(ctx(),{connectionId:scopes[1].connectionId});await service.revokeAsPrincipal(ctx(),{enrollmentId:grant.enrollmentId});await expect(service.appendHybrid('Bearer '+grant.token,observation(grant,1))).rejects.toMatchObject({code:'ENROLLMENT_INACTIVE'});const next=await service.enrollAsPrincipal(ctx(),{connectionId:scopes[2].connectionId});await members.revoke({workspaceId:workspace,issuer,subject});await expect(service.appendHybrid('Bearer '+next.token,observation(next,2))).rejects.toMatchObject({code:'ENROLLMENT_PRINCIPAL_INACTIVE'});});
 });

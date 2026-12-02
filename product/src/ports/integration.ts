@@ -86,6 +86,7 @@ export interface ReceiptAck {
     disposition: 'stored' | 'duplicate';
     checkpoint: number;
     continuity: 'UNKNOWN';
+    nativeObservationSummary?: { readonly firstSeen: number; readonly seenBefore: number };
 }
 export class IntegrationError extends Error {
     constructor(readonly code: string, readonly status: number) { super(code); }

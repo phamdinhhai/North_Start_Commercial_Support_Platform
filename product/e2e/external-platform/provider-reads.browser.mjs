@@ -104,6 +104,10 @@ const emulator = createServer(async (request, response) => {
       url.searchParams.get('access_token') === 'meta-fixture-history' && url.searchParams.get('platform') === 'messenger') {
     return send({ data: [{ id: 't_history' }] });
   }
+  if (pathname === '/v27.0/900/leads' && request.method === 'GET' &&
+      url.searchParams.get('access_token') === 'meta-fixture-forms' && !url.search.includes('field_data')) {
+    return send({ data: [{ id: '901', form_id: '900', created_time: '2026-11-03T10:30:00+0000' }] });
+  }
   const item = cases.find(entry => pathname === entry.path && request.method === entry.method);
   if (!item) return response.writeHead(404).end();
   if (request.method === 'POST') {
@@ -124,6 +128,11 @@ const appEnv = {
   PANCAKE_TAG_FIXTURE_ENABLED: 'true', PANCAKE_TAG_FIXTURE_JSON: JSON.stringify({
     workspaceId: managed.workspaceId, connectionId: managed.connectionId, pageId, conversationId, tagRef: 'fixture-follow-up',
   }),
+  META_LEAD_ADS_FIXTURES_JSON: JSON.stringify([{
+    workspaceId: 'qa-browser-a', connectionId: 'fixture-browser-meta-lead-forms', accountId: '789', pageId: '789',
+    formId: '900', baseUrl, expiresAt: '2099-01-01T00:00:00Z',
+    accessToken: 'meta-fixture-forms', appSecret: 'meta-lead-webhook-fixture-' + opaque(),
+  }]),
   EXTERNAL_OAUTH_FIXTURE_JSON: JSON.stringify({
     authorizeUrl: baseUrl + '/authorize', redirectUri: baseUrl + '/callback', tokenUrl: baseUrl + '/token',
     clientId: 'oauth-fixture-browser', pancakeReadBaseUrl: baseUrl + '/',
@@ -235,6 +244,17 @@ try {
     return state.enrollments.map(item => [item.providerSurface, item.delivery.receiptCount]).sort();
   });
   assert.deepEqual(counts, expectedSurfaces.map(surface => [surface, 1]).sort());
+  await chooser.selectOption('fixture-browser-meta-lead-forms');
+  await page.getByLabel('Từ ngày UTC').fill('2026-11-02');
+  await page.getByLabel('Đến trước ngày UTC').fill('2026-11-05');
+  await page.getByRole('button', { name: 'Tìm lead theo form' }).click();
+  const leadStatus = page.getByRole('status').filter({ hasText: 'Receipt' });
+  await expect(leadStatus).toContainText('UNKNOWN · Mới 1 · Đã thấy 0');
+  await page.getByLabel('Từ ngày UTC').fill('2026-11-01');
+  // The fixture connection has a one-second provider admission cadence.
+  await new Promise(resolve => setTimeout(resolve, 1_010));
+  await page.getByRole('button', { name: 'Tìm lead theo form' }).click();
+  await expect(leadStatus).toContainText('UNKNOWN · Mới 0 · Đã thấy 1');
   const governedStatus = active => active.getByRole('status').filter({ hasText: 'Đề xuất' });
   const governedId = active => active.getByLabel('Mã đề xuất');
   await page.getByRole('button', { name: 'Tạo đề xuất gắn thẻ' }).click();
@@ -289,7 +309,8 @@ try {
   await expect(foreign.getByRole('button', { name: 'Tạo đề xuất gắn thẻ' })).toHaveCount(0);
   assert.equal(await foreign.evaluate(async path => (await fetch(path)).status, proposalPath), 404);
   console.log(JSON.stringify({ result: 'PASS', synthetic: true, providerCalls: calls, receipts: counts,
-    managedOAuthReadAndRevoke: true, managedOAuthSurvivedProcessRestart: true, governedTagVerified: true, foreignWorkspaceDenied: true }));
+    managedOAuthReadAndRevoke: true, managedOAuthSurvivedProcessRestart: true, governedTagVerified: true,
+    metaFormDiscoveryCrossEnrollment: true, foreignWorkspaceDenied: true }));
 } catch (error) {
   console.error(error instanceof Error ? error.message : 'Provider browser fixture failed');
   console.error(log);
