@@ -93,3 +93,15 @@ Runtime `d53595c79924a96c49cf2b59347ba8fa31d34987`. These additions are scoped t
 | Zalo OA | Read bounded follower page count | H `zalo-oa` with signed offset/count, configured fixture token and adapted MIT `UserResource::followers`. | M4 synthetic adapter and PG receipt. Follower identities remain outside the output and historical coverage is unknown. |
 
 [Exact-SHA handoff](../../delivery/external-managed-acquisition-handoff.md)
+
+## Channel pack at `9e8a326ad9999cd096d8e3158489e057695e1cd5`
+
+| Provider/API product | Operation | Runtime and credential | Result and gap |
+| --- | --- | --- | --- |
+| Pancake Conversations | Explicit no-seed technical history and receipt rehydration | Existing bounded loopback reader, signed enrollment, current active source and technical receipt store | M4 synthetic. No Lead or other commercial mutation in acquisition/reconciliation. Core admission and attachment remain separate work. |
+| Messenger | Inbound, echo, reply references, delivery/read markers and scoped history comparison | Signed fixture, server-owned participant/thread mapping and existing history read under the same scoped enrollment | M4 synthetic based on Nest/PG16.16. Watermarks and absent history observations leave message delivery unknown. |
+| Zalo OA | Inbound, echo, delivery/read and bounded media metadata | Raw-byte OA MAC freshness check, exact OA/profile enrollment and technical receipt | M4 synthetic based on Nest/PG16.16. Official authorization and response semantics remain unverified. |
+| Zalo OA | Customer-service reply payload construction | Test-gated transport-free `zaloOaSyntheticReplyRequest` | M4 for payload construction only. No governed dispatch or effect readback is installed. |
+| Meta Lead Ads | Qualification-facing observation list | Signed configured Page/form enrollment with first-receipt provenance query | M4 synthetic based on Nest/PG16.16. Up to 100 observations with unknown provider completeness and no canonical qualification status. |
+
+[Exact-SHA channel handoff](../../delivery/external-channel-packs-handoff.md)
