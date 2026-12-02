@@ -43,6 +43,12 @@ const cases = [
   { providerSurface: 'meta-lead-forms', accountId: '789', target: { formId: 'fixture-900' },
     accessToken: 'meta-fixture-forms', path: '/v27.0/789/leadgen_forms', method: 'GET',
     result: { data: [{ id: '900', page_id: '789' }] } },
+  { providerSurface: 'meta-page-conversations', accountId: '987', target: { conversationId: 'fixture-t_browser' },
+    accessToken: 'meta-fixture-conversations', path: '/v27.0/987/conversations', method: 'GET',
+    result: { data: [{ id: 't_browser' }] } },
+  { providerSurface: 'meta-page-message-history', accountId: '988', target: { conversationId: 'fixture-t_history' },
+    accessToken: 'meta-fixture-history', path: '/v27.0/t_history/messages', method: 'GET',
+    result: { data: [{ id: 'm_browser' }] } },
   { providerSurface: 'google-ads-ad-groups', accountId: '9999999999', target: { adGroupId: 'fixture-222', campaignId: 'fixture-111' },
     accessToken: 'google-fixture-browser', developerToken: 'google-dev-fixture-browser',
     path: '/v25/customers/9999999999/googleAds:search', method: 'POST',
@@ -88,6 +94,10 @@ const emulator = createServer(async (request, response) => {
     }
     calls.push(managed.providerSurface);
     return send({ success: true, page_id: pageId, conversation_id: conversationId });
+  }
+  if (pathname === '/v27.0/988/conversations' && request.method === 'GET' &&
+      url.searchParams.get('access_token') === 'meta-fixture-history' && url.searchParams.get('platform') === 'messenger') {
+    return send({ data: [{ id: 't_history' }] });
   }
   const item = cases.find(entry => pathname === entry.path && request.method === entry.method);
   if (!item) return response.writeHead(404).end();

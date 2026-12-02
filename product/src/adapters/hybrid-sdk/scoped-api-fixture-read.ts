@@ -1,10 +1,10 @@
-import { IntegrationError, apiFixtureTarget, matchesApiFixtureTarget, type IntegrationScope } from '../../ports/integration';
+import { IntegrationError, apiFixtureTarget, isMetaPageMessagingSurface, matchesApiFixtureTarget, type IntegrationScope } from '../../ports/integration';
 import type { HybridFixtureReader } from '../../ports/hybrid-fixture-reader';
 import { TikTokMarketingConnector, TikTokReadError } from '../tiktok-marketing/tiktok-marketing-connector';
 import { PancakePosOrders, PancakePosReadError } from '../pancake-pos/pancake-pos-orders';
 import { GoogleAdsReadConnector } from './google-ads-reader';
 import { ZaloOaReadConnector } from './zalo-oa-reader';
-import { MetaLeadFormReadConnector, SdkReadError } from './sdk-connectors';
+import { MetaLeadFormReadConnector, MetaMessengerReadConnector, SdkReadError } from './sdk-connectors';
 
 interface FixtureConnection {
   readonly baseUrl: string;
@@ -69,6 +69,23 @@ async function readProvider(
 ): ReturnType<HybridFixtureReader['read']> {
   const targetKey = apiFixtureTarget[scope.providerSurface];
   const fixtureId = scope.target?.[targetKey];
+  if (isMetaPageMessagingSurface(scope.providerSurface)) {
+    if (scope.accountId !== scope.pageId || !scope.target || !matchesApiFixtureTarget(scope.providerSurface, scope.target)) {
+      throw new IntegrationError('TARGET_SCOPE_MISMATCH', 403);
+    }
+    const connector = new MetaMessengerReadConnector(connection.baseUrl, connection.accessToken, scope.pageId);
+    const conversationId = await findScopedRow((after: string | undefined) => connector.readConversations(after),
+      id => id === scope.target!.conversationId.slice('fixture-'.length), beforeDispatch);
+    const native = { accountId: scope.accountId, conversationId: scope.target.conversationId };
+    if (scope.providerSurface === 'meta-page-conversations') return { native };
+    await beforeDispatch();
+    const page = await connector.readMessageIds(conversationId);
+    return { native, facts: {
+      messageCount: page.records.length,
+      morePages: String(page.next !== null),
+      messages: Object.fromEntries(page.records.map(id => [id, 'observed'])),
+    } };
+  }
   const providerResourceId = /^fixture-([1-9]\d{0,19})$/u.exec(fixtureId ?? '')?.[1];
   const adGroups = scope.providerSurface === 'google-ads-ad-groups';
   if (!fixtureId || !providerResourceId || !scope.target || !matchesApiFixtureTarget(scope.providerSurface, scope.target)) {

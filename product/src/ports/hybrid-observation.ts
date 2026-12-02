@@ -3,7 +3,7 @@
  * envelope, not a CommercialEvent, Lead, Customer, or provider mutation.
  * Real-data admission remains disabled; all current callers must use fixtures.
  */
-export type HybridProvider = 'pancake' | 'meta_ads' | 'hubspot' | 'tiktok_marketing' | 'google_ads' | 'pancake_pos' | 'zalo_oa' | 'meta_lead_ads';
+export type HybridProvider = 'pancake' | 'meta_ads' | 'hubspot' | 'tiktok_marketing' | 'google_ads' | 'pancake_pos' | 'zalo_oa' | 'meta_lead_ads' | 'meta_page_messaging';
 export type ObservationAuthority = 'browser_dom' | 'browser_network' | 'official_api' | 'official_webhook' | 'user_export';
 export type ObservationTrust = 'UNVERIFIED' | 'AUTHENTICATED_TRANSPORT' | 'PROVIDER_OBSERVED';
 export interface HybridNativeIdentity {
@@ -80,7 +80,7 @@ export function reconcileHybridSources(
   };
 }
 const authorities: readonly ObservationAuthority[] = ['browser_dom', 'browser_network', 'official_api', 'official_webhook', 'user_export'];
-const providers: readonly HybridProvider[] = ['pancake', 'meta_ads', 'hubspot', 'tiktok_marketing', 'google_ads', 'pancake_pos', 'zalo_oa', 'meta_lead_ads'];
+const providers: readonly HybridProvider[] = ['pancake', 'meta_ads', 'hubspot', 'tiktok_marketing', 'google_ads', 'pancake_pos', 'zalo_oa', 'meta_lead_ads', 'meta_page_messaging'];
 const objectTypes: readonly HybridNativeIdentity['objectType'][] = ['conversation', 'message', 'campaign', 'adset', 'ad', 'contact', 'company', 'deal', 'order', 'oa', 'lead', 'adGroup', 'shop', 'form'];
 const text = (v: unknown, max = 256): v is string => typeof v === 'string' && v.length > 0 && v.length <= max && !/[\x00-\x1f\x7f]/u.test(v);
 const iso = (v: unknown): v is string => typeof v === 'string' && Number.isFinite(Date.parse(v));

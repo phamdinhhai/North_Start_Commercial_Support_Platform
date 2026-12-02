@@ -29,6 +29,7 @@ function loopback(base:string) {
 const prefixes: Record<IntegrationScope['providerSurface'], string> = {
  'hubspot-crm': 'hs', 'meta-ads': 'meta', 'pancake-conversations': 'pancake',
  'pancake-pos': 'pancake-pos', 'tiktok-marketing': 'tiktok', 'google-ads': 'google', 'zalo-oa': 'zalo',
+ 'meta-page-conversations': 'meta', 'meta-page-message-history': 'meta',
  'meta-lead-ads': 'meta', 'meta-lead-forms': 'meta',
  'tiktok-campaigns': 'tiktok', 'tiktok-ad-groups': 'tiktok', 'tiktok-ads': 'tiktok',
  'google-ads-ad-groups': 'google', 'pancake-pos-orders': 'pancake-pos',

@@ -13,7 +13,7 @@ export interface IntegrationScope {
 export const integrationProviderSurfaces = [
     'pancake-conversations', 'meta-ads', 'hubspot-crm', 'tiktok-marketing', 'google-ads', 'pancake-pos', 'zalo-oa', 'meta-lead-ads',
     'tiktok-campaigns', 'tiktok-ad-groups', 'tiktok-ads', 'google-ads-ad-groups', 'pancake-pos-orders',
-    'meta-lead-forms',
+    'meta-lead-forms', 'meta-page-conversations', 'meta-page-message-history',
 ] as const;
 export type IntegrationProviderSurface = typeof integrationProviderSurfaces[number];
 
@@ -24,6 +24,8 @@ export const apiFixtureTarget = {
     'zalo-oa': 'oaId',
     'meta-lead-ads': 'leadId',
     'meta-lead-forms': 'formId',
+    'meta-page-conversations': 'conversationId',
+    'meta-page-message-history': 'conversationId',
     'tiktok-campaigns': 'campaignId',
     'tiktok-ad-groups': 'adGroupId',
     'tiktok-ads': 'adId',
@@ -38,8 +40,16 @@ export function matchesApiFixtureTarget(
     const keys = surface === 'tiktok-ads' ? 'adGroupId,adId,campaignId'
         : surface === 'tiktok-ad-groups' || surface === 'google-ads-ad-groups'
             ? 'adGroupId,campaignId' : apiFixtureTarget[surface];
+    if (isMetaPageMessagingSurface(surface)) {
+        return Object.keys(target).join() === 'conversationId' &&
+            typeof target.conversationId === 'string' && /^fixture-t_[A-Za-z0-9_-]{1,100}$/u.test(target.conversationId);
+    }
     return Object.keys(target).sort().join() === keys &&
         Object.values(target).every(value => typeof value === 'string' && /^fixture-[1-9]\d{0,19}$/u.test(value));
+}
+
+export function isMetaPageMessagingSurface(surface: IntegrationProviderSurface): boolean {
+    return surface === 'meta-page-conversations' || surface === 'meta-page-message-history';
 }
 
 export function isApiFixtureSurface(surface: IntegrationProviderSurface): surface is keyof typeof apiFixtureTarget {

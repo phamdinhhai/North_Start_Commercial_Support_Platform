@@ -42,6 +42,55 @@ function safeError(error:unknown):never {
 }
 
 const graphObjectId = (id: unknown): id is string => typeof id === 'string' && /^[1-9]\d{0,19}$/u.test(id);
+const messengerThreadId = (id: unknown): id is string => typeof id === 'string' && /^t_[A-Za-z0-9_-]{1,100}$/u.test(id);
+const messengerMessageId = (id: unknown): id is string => typeof id === 'string' && /^m_[A-Za-z0-9_-]{1,100}$/u.test(id);
+
+/**
+ * Page.getConversations and UnifiedThread.getMessages from the installed Meta Business SDK.
+ * Use the SDK's API transport with a fixed relay so that provider pagination links cannot change the origin.
+ */
+export class MetaMessengerReadConnector {
+  private readonly api: FacebookAdsApi;
+  private readonly baseUrl: string;
+
+  constructor(baseUrl: string, accessToken: string, private readonly pageId: string) {
+    if (!graphObjectId(pageId) || !fixtureToken(accessToken, 'meta')) throw new Error('META_SCOPE_INVALID');
+    this.baseUrl = validBase(baseUrl);
+    this.api = new FacebookAdsApi(accessToken, 'en_US', false);
+  }
+
+  readConversations(after?: string) {
+    return this.readPage([this.pageId, 'conversations'], { platform: 'messenger' }, messengerThreadId, after);
+  }
+
+  readMessageIds(threadId: string) {
+    if (!messengerThreadId(threadId)) throw new Error('META_SCOPE_INVALID');
+    return this.readPage([threadId, 'messages'], {}, messengerMessageId);
+  }
+
+  private async readPage(path: string[], filter: Record<string, string>, validateId: (id: unknown) => id is string, after?: string) {
+    if (after !== undefined && !validCursor(after)) throw new Error('META_CURSOR_INVALID');
+    const limit = 25;
+    const params = { ...filter, fields: 'id', limit, ...(after === undefined ? {} : { after }) };
+    let value: { data?: { id?: unknown }[]; paging?: { next?: unknown; cursors?: { after?: unknown } } };
+    try {
+      value = await withBoundedFixtureRelay(this.baseUrl, base =>
+        this.api.call('GET', path, params, {}, false, base)) as typeof value;
+    } catch (error) {
+      return safeError(error);
+    }
+    if (!Array.isArray(value?.data) || value.data.length > limit) throw new Error('META_SCHEMA_INVALID');
+    const records = value.data.map(record => {
+      if (!validateId(record?.id)) throw new Error('META_SCHEMA_INVALID');
+      return record.id;
+    });
+    if (new Set(records).size !== records.length) throw new Error('META_SCHEMA_INVALID');
+    if (value.paging?.next === undefined) return { records, next: null };
+    const next = value.paging.cursors?.after;
+    if (typeof value.paging.next !== 'string' || !value.paging.next || !validCursor(next)) throw new Error('META_SCHEMA_INVALID');
+    return { records, next };
+  }
+}
 
 /** Page.getLeadGenForms uses this read edge. Keep pagination on the configured relay. */
 export class MetaLeadFormReadConnector {

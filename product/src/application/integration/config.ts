@@ -1,5 +1,5 @@
 import {
-    integrationProviderSurfaces, IntegrationError, isApiFixtureSurface, matchesApiFixtureTarget,
+    integrationProviderSurfaces, IntegrationError, isApiFixtureSurface, isMetaPageMessagingSurface, matchesApiFixtureTarget,
     type IntegrationProviderSurface, type IntegrationScope,
 } from '../../ports/integration';
 
@@ -84,7 +84,7 @@ function allowlist(env: NodeJS.ProcessEnv): IntegrationScope[] {
         if (surface !== undefined && !integrationProviderSurfaces.includes(surface)) return misconfigured();
         if (surface && isApiFixtureSurface(surface)) {
             if (!isObject(e.target) || !matchesApiFixtureTarget(surface, e.target)) return misconfigured();
-            if (surface === 'meta-lead-forms' && (e.accountId !== e.pageId || !/^[1-9]\d{0,19}$/u.test(String(e.pageId)))) return misconfigured();
+            if ((surface === 'meta-lead-forms' || isMetaPageMessagingSurface(surface)) && (e.accountId !== e.pageId || !/^[1-9]\d{0,19}$/u.test(String(e.pageId)))) return misconfigured();
         } else if (e.target !== undefined && (!isObject(e.target) || Object.keys(e.target).some(k => !['pageId', 'conversationId', 'campaignId', 'adsetId', 'adId', 'contactId', 'companyId', 'dealId'].includes(k)) || Object.values(e.target).some(v => !isId(v)))) return misconfigured();
         return canonicalScope(e as unknown as IntegrationScope);
     });
