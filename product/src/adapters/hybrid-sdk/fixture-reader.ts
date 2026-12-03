@@ -11,9 +11,16 @@ interface Config {
  workspaceId:string; connectionId:string; accountId:string; baseUrl:string;
  accessToken:string; expiresAt:string; currency?:string; timezone?:string; revoked?:boolean;
  developerToken?:string; reportDate?:string;
+ pancakePageHistory?: { readonly currentCount?: number };
 }
 const id=(v:unknown):v is string=>typeof v==='string'&&/^[A-Za-z0-9_-]{1,256}$/u.test(v);
 const object=(v:unknown)=>v&&typeof v==='object'&&!Array.isArray(v)?v as Record<string,unknown>:null;
+function validPageHistoryProbe(value: unknown): boolean {
+ const probe = object(value);
+ if (!probe || Object.keys(probe).some(key => key !== 'currentCount')) return false;
+ const count = probe.currentCount;
+ return count === undefined || (typeof count === 'number' && Number.isSafeInteger(count) && count >= 0);
+}
 function fixtureLabels(label: unknown) {
  if (label === undefined) return undefined;
  if (typeof label !== 'string' || !/^fixture-[A-Za-z0-9_-]{1,64}$/u.test(label)) throw new Error('FABRICATED_FACT_REQUIRED');
@@ -53,6 +60,8 @@ export class ConfiguredHybridFixtureReader implements HybridFixtureReader {
        (v.reportDate !== undefined && (typeof v.reportDate !== 'string' || !/^\d{4}-\d{2}-\d{2}$/u.test(v.reportDate)))) {
     throw new Error('HYBRID_FIXTURE_CONFIG_INVALID');
    }
+   if (v.pancakePageHistory !== undefined && (!v.accessToken.startsWith('pancake-fixture') ||
+       !validPageHistoryProbe(v.pancakePageHistory))) throw new Error('HYBRID_FIXTURE_CONFIG_INVALID');
    if (v.accessToken.startsWith('tiktok-fixture') && ((v.currency !== undefined && (typeof v.currency !== 'string' || !/^[A-Z]{3}$/u.test(v.currency))) ||
        (v.timezone !== undefined && (typeof v.timezone !== 'string' || !/^[A-Za-z0-9_+\-/]{1,64}$/u.test(v.timezone))) ||
        (v.currency === undefined) !== (v.timezone === undefined))) {
@@ -137,7 +146,8 @@ export class ConfiguredHybridFixtureReader implements HybridFixtureReader {
   if(scope.providerSurface==='pancake-conversations') {
    await recheck();
    if(!c.accessToken.startsWith('pancake-fixture')||!target.pageId||!target.conversationId)throw new Error('CREDENTIAL_CLASS_MISMATCH');
-   return this.readPancake(scope, c.baseUrl, c.accessToken, false, technicalHistory);
+   return this.readPancake(scope, c.baseUrl, c.accessToken, false, technicalHistory,
+    technicalHistory ? c.pancakePageHistory : undefined);
   }
   if(scope.providerSurface==='meta-ads') {
    if(!target.campaignId)throw new Error('META_SCOPE_MISMATCH');
@@ -194,28 +204,46 @@ export class ConfiguredHybridFixtureReader implements HybridFixtureReader {
   throw new IntegrationError('PROVIDER_SEARCH_INCOMPLETE',409);
  }
 
- private readPancake(scope: IntegrationScope, baseUrl: string, accessToken: string, managed: boolean, technicalHistory: boolean) {
+ private readPancake(scope: IntegrationScope, baseUrl: string, accessToken: string, managed: boolean, technicalHistory: boolean,
+  pageHistoryProbe?: Config['pancakePageHistory']) {
   const target = scope.target!;
   if (!id(target.pageId) || !id(target.conversationId) ||
-      !target.pageId.startsWith('fixture-') || !target.conversationId.startsWith('fixture-')) {
+      !target.pageId.startsWith('fixture-') || !target.conversationId.startsWith('fixture-') ||
+      (pageHistoryProbe && (scope.pageId !== target.pageId || scope.accountId !== target.pageId))) {
    throw new IntegrationError('PROVIDER_OPERATION_SCOPE_MISMATCH', 403);
   }
   return withBoundedFixtureRelay(baseUrl, async base => {
    const endpoint = new URL(`/api/public_api/v1/pages/${target.pageId}/conversations/${target.conversationId}/messages`, base);
    // Managed OAuth fixtures use the simulator's Authorization header to keep tokens out of URLs.
    if (!managed) endpoint.searchParams.set('page_access_token', accessToken);
-   const response = await fetch(endpoint, {
-    ...(managed ? { headers: { authorization: `Bearer ${accessToken}` } } : {}),
-    redirect: 'error', signal: AbortSignal.timeout(2500),
-   });
-   if (!response.ok) throw new Error('PANCAKE_READ_REJECTED');
-   const value = object(await response.json());
-   if (value?.success !== true || value.page_id !== target.pageId || value.conversation_id !== target.conversationId) {
+   if (pageHistoryProbe?.currentCount !== undefined) {
+    endpoint.searchParams.set('current_count', String(pageHistoryProbe.currentCount));
+   }
+   let value: ReturnType<typeof object>;
+   try {
+    const response = await fetch(endpoint, {
+     ...(managed ? { headers: { authorization: `Bearer ${accessToken}` } } : {}),
+     redirect: 'error', signal: AbortSignal.timeout(2500),
+    });
+    if (!response.ok) {
+     await response.body?.cancel().catch(() => undefined);
+     throw new Error('PANCAKE_READ_REJECTED');
+    }
+    const decoded: unknown = await response.json();
+    if (pageHistoryProbe && JSON.stringify(decoded)?.includes(accessToken)) throw new Error('PANCAKE_CREDENTIAL_ECHO');
+    value = object(decoded);
+   } catch (error) {
+    if (!pageHistoryProbe) throw error;
+    throw new IntegrationError('PROVIDER_RESPONSE_INVALID', 502);
+   }
+   if (value?.success !== true || value.conversation_id !== target.conversationId ||
+       (value.page_id !== target.pageId && (!pageHistoryProbe || value.page_id !== undefined))) {
     throw new Error('PANCAKE_SCOPE_MISMATCH');
    }
    const native = { accountId: scope.accountId, pageId: target.pageId, conversationId: target.conversationId };
    if (!technicalHistory) return { native, ...fixtureFacts(value.fixture_label) };
-   try { return { native, facts: { ...pancakeHistoryFacts(value, native) } }; }
+   // The Page API documents a positional request, without a continuation field or watermark.
+   try { return { native, facts: { ...pancakeHistoryFacts(pageHistoryProbe ? { messages: value.messages } : value, native) } }; }
    catch { throw new IntegrationError('PROVIDER_RESPONSE_INVALID', 502); }
   });
  }

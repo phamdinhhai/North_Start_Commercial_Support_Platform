@@ -8,7 +8,8 @@ export async function withBoundedFixtureRelay<T>(base:string, operation:(base:st
  const relay=createServer((incoming,outgoing)=>{
   if(incoming.method!=='GET'||!incoming.url?.startsWith('/')||incoming.url.startsWith('//')){outgoing.writeHead(400).end();return;}
   let settled=false; const deadline=setTimeout(()=>{if(!settled)upstream.destroy(new Error('TIMEOUT'));},2000);
-  const upstream=request({hostname:'127.0.0.1',port:destination.port,path:incoming.url,method:'GET',headers:{authorization:incoming.headers.authorization??'',accept:'application/json'}},response=>{
+  const upstream=request({hostname:'127.0.0.1',port:destination.port,path:incoming.url,method:'GET',
+   headers:{accept:'application/json',...(incoming.headers.authorization ? {authorization:incoming.headers.authorization} : {})}},response=>{
    if((response.statusCode??0)>=300&&(response.statusCode??0)<400){response.destroy();outgoing.writeHead(502).end('{"error":"REDIRECT_REJECTED"}');return;}
    const chunks:Buffer[]=[];let bytes=0;
    response.on('data',(chunk:Buffer)=>{bytes+=chunk.length;if(bytes>1024*1024){response.destroy();outgoing.writeHead(502).end('{"error":"RESPONSE_TOO_LARGE"}');}else chunks.push(chunk);});
