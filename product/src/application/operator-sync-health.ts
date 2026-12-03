@@ -15,11 +15,15 @@ function state(row: SyncHealthSource): OperatorSyncState {
   return row.status === 'active' ? 'SYNCING' : 'DISABLED';
 }
 function visible(row: SyncHealthSource, observedAt: string, canControl: boolean) {
-  const operatorControl = canControl && row.status === 'paused' ? 'resume'
+  const operatorControl = canControl && row.accessState === 'RECOVERY_READY' ? 'recover'
+    : canControl && row.status === 'paused' ? 'resume'
     : canControl && (row.status === 'active' || row.status === 'degraded') ? 'pause' : null;
   return {
     streamId: row.id, connectionId: row.connectionId, provider: row.provider, mode: row.mode,
     state: state(row), completed: row.completed, cursorVersion: row.cursorVersion, operatorControl,
+    canRevoke: canControl && row.accessState !== 'ADMINISTRATIVELY_REVOKED' && row.accessState !== 'SOURCE_REVOKED' &&
+      (row.status !== 'revoked' || row.accessState === 'RECOVERY_READY' || row.accessState === 'RECONNECT_REQUIRED'),
+    accessState:row.accessState??null,configuredCadenceMs:row.configuredCadenceMs??null,nextScheduledAt:row.nextScheduledAt??null,
     lastAttemptedAt: row.lastAttemptedAt, lastCommittedAt: row.lastCommittedAt,
     lastObservationCommittedAt: row.lastObservationCommittedAt ?? null,
     retryCount: row.retryCount, nextRetryAt: row.nextRetryAt, failureCode: row.failureCode,
@@ -45,10 +49,10 @@ export class OperatorSyncHealthQuery {
     return { classification:'OPERATIONAL_SYNC_TELEMETRY_NOT_COMMERCIAL_EVIDENCE' as const, workspaceId:c.workspaceId,
       observedAt:page.observedAt, completeness:'UNKNOWN' as const, items:page.items.filter(x=>x.workspaceId===c.workspaceId).slice(0,SYNC_HEALTH_LIMIT).map(x=>visible(x,page.observedAt,c.role==='admin')), truncated:page.truncated };
   }
-  async command(ctx: AuthContext|null, streamId: string, action: 'pause'|'resume'|'revoke') {
+  async command(ctx: AuthContext|null, streamId: string, action: 'pause'|'resume'|'revoke'|'recover') {
     if (!this.enabled) throw new HealthError('HEALTH_UNAVAILABLE',404);
     const c=this.auth(ctx); if(c.role!=='admin') throw new HealthError('FORBIDDEN',403);
-    if(!text(streamId) || !/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(streamId) || !['pause','resume','revoke'].includes(action)) throw new HealthError('INPUT_INVALID',400);
+    if(!text(streamId) || !/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(streamId) || !['pause','resume','revoke','recover'].includes(action)) throw new HealthError('INPUT_INVALID',400);
     try { await this.control.control(c.workspaceId,streamId,action,c.userId); } catch { throw new HealthError('CONTROL_UNAVAILABLE',503); }
     return {streamId, action, accepted:true, asynchronous:true};
   }

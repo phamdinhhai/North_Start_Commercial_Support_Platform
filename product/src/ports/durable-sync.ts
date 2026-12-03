@@ -30,5 +30,5 @@ export interface SyncCheckpointStore<Observation = SourceObservation> {
  releaseLease(workspaceId:string,id:string,token:string):Promise<void>;
  commitPage(workspaceId:string,id:string,token:string,page:SyncPage<Observation>,rescan?:boolean,credentialFence?:ProviderReadCredentialFence):Promise<SyncPageResult>;
  recordFailure(workspaceId:string,id:string,token:string,failure:SyncFailure,nextRetryAt:string|null):Promise<void>;
- control(workspaceId:string,id:string,action:'pause'|'resume'|'revoke',actorId:string):Promise<void>;
+ control(workspaceId:string,id:string,action:'pause'|'resume'|'revoke'|'recover',actorId:string):Promise<void>;
 }

@@ -12,7 +12,7 @@ export class OperatorSyncHealthController {
  @Post(':id/control') @Header('Cache-Control','no-store') command(@Headers()h:Record<string,string|undefined>,@Param('id')id:string,@Body()body:unknown){
   return this.run(h,c=>{
    if(!body||typeof body!=='object'||Array.isArray(body)||Object.keys(body).join()!=='action')throw new SyncHealthError('INPUT_INVALID',400);
-   return this.query.command(c,id,(body as {action:'pause'|'resume'|'revoke'}).action);
+   return this.query.command(c,id,(body as {action:'pause'|'resume'|'revoke'|'recover'}).action);
   });
  }
 }

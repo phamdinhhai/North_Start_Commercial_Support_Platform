@@ -5,7 +5,7 @@ import {FixtureReadBudget} from '../../ports/fixture-read-budget';
 import {HubSpotReadConnector, MetaAdsReadConnector} from './sdk-connectors';
 import {withBoundedFixtureRelay} from './bounded-fixture-relay';
 import {readScopedApiFixture} from './scoped-api-fixture-read';
-import {normalizePancakeOccurredAt} from '../../ports/pancake-message-sighting';
+import {pancakeHistoryFacts} from '../../ports/pancake-message-sighting';
 
 interface Config {
  workspaceId:string; connectionId:string; accountId:string; baseUrl:string;
@@ -209,32 +209,9 @@ export class ConfiguredHybridFixtureReader implements HybridFixtureReader {
     throw new Error('PANCAKE_SCOPE_MISMATCH');
    }
    const native = { accountId: scope.accountId, pageId: target.pageId, conversationId: target.conversationId };
-   return { native, ...(technicalHistory ? { facts: pancakeHistoryFacts(value, native) } : fixtureFacts(value.fixture_label)) };
+   if (!technicalHistory) return { native, ...fixtureFacts(value.fixture_label) };
+   try { return { native, facts: { ...pancakeHistoryFacts(value, native) } }; }
+   catch { throw new IntegrationError('PROVIDER_RESPONSE_INVALID', 502); }
   });
  }
-}
-
-function pancakeHistoryFacts(value: Record<string, unknown>, native: { pageId: string; conversationId: string }) {
- const { messages, next_cursor: next } = value;
- if (!Array.isArray(messages) || messages.length > 100 ||
-     (next !== undefined && next !== null && (typeof next !== 'string' || !/^[\w.=-]{1,1024}$/u.test(next)))) {
-  throw new IntegrationError('PROVIDER_RESPONSE_INVALID', 502);
- }
- const facts = new Map<string, Readonly<Record<string, string>>>();
- const observedAt = new Date().toISOString();
- for (const item of messages) {
-  const message = object(item);
-  if (!message || typeof message.id !== 'string' || !/^fixture-[\w-]{1,128}$/u.test(message.id) ||
-      message.page_id !== native.pageId || message.conversation_id !== native.conversationId ||
-      (message.is_removed !== undefined && typeof message.is_removed !== 'boolean') || facts.has(message.id)) {
-   throw new IntegrationError('PROVIDER_RESPONSE_INVALID', 502);
-  }
-  const occurredAt = normalizePancakeOccurredAt(message.inserted_at);
-  facts.set(message.id, {
-   observedAt,
-   ...(occurredAt ? { occurredAt } : {}),
-   lifecycle: message.is_removed === true ? 'deletion-labelled' : 'upsert-observed',
-  });
- }
- return { messages: Object.fromEntries(facts), continuation: typeof next === 'string' ? 'PRESENT' : 'UNKNOWN' };
 }

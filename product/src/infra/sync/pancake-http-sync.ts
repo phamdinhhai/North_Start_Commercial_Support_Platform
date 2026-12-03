@@ -3,6 +3,7 @@ import type { ProviderCredentialStore, ProviderServicePrincipal, ResolvedProvide
 import type { CheckHybridEnrollment, ManagedFixtureCredential } from '../../ports/hybrid-fixture-reader';
 import { IntegrationError, type IntegrationScope } from '../../ports/integration';
 import type { TransportResponse } from '../../ports/provider-transport';
+import { pancakeHistoryFacts, type PancakeHistoryFacts } from '../../ports/pancake-message-sighting';
 import { SourceIntegrationError, type SourceObservation } from '../../ports/source-observation';
 import { boundedResponseText } from '../auth/bounded-response';
 
@@ -20,6 +21,8 @@ const fixtureId = /^fixture-[\w-]{1,128}$/u;
 const cursorToken = /^[\w.=-]{1,1024}$/u;
 const invalidPage = { status: 'page', page: null } as const;
 const digest = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex');
+type ParsePage = (value: unknown, cursor: string | null, pageId: string, conversationId: string, cursorPrefix: string) => TransportResponse;
+export type ScheduledPancakeHistory = { readonly facts: PancakeHistoryFacts; readonly observedAt: string };
 
 function object(value: unknown): Record<string, unknown> {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('PANCAKE_PAGE_INVALID');
@@ -83,7 +86,7 @@ export function createPancakeHttpSyncRequest(
       throw new SourceIntegrationError('CREDENTIAL_REVOKED', 403);
     }
     return credential;
-  }, decode, false, env);
+  }, (value,cursor,page,conversation,prefix) => parsePage(value,cursor,page,conversation,prefix,decode), false, env);
 }
 
 /** Uses the existing managed OAuth reader after the worker has claimed its due lease. */
@@ -92,9 +95,29 @@ export function createManagedPancakeHttpSyncRequest(target: Omit<PancakeSimulato
   env: NodeJS.ProcessEnv = process.env) {
   const scope: IntegrationScope = { workspaceId: target.workspaceId, connectionId: target.connectionId, accountId: target.pageId,
     providerSurface: 'pancake-conversations', pageId: target.pageId, target: { pageId: target.pageId, conversationId: target.conversationId } };
+  return managedRequest(scope,credentials,check,(value,cursor,page,conversation,prefix) =>
+    parsePage(value,cursor,page,conversation,prefix,decode),env);
+}
+
+export function createManagedPancakeTechnicalRequest(scope: IntegrationScope, credentials: ManagedFixtureCredential,
+  check: CheckHybridEnrollment, env: NodeJS.ProcessEnv) {
+  return managedRequest(scope,credentials,check,(value,cursor,pageId,conversationId,cursorPrefix) => {
+    const page = object(value);
+    if (page.success!==true || page.page_id!==pageId || page.conversation_id!==conversationId || page.next_cursor===undefined) return invalidPage;
+    const observedAt = new Date().toISOString();
+    const facts = pancakeHistoryFacts(page,{pageId,conversationId},observedAt);
+    const nextCursor = page.next_cursor===null ? null : cursorPrefix+String(page.next_cursor);
+    return {status:'page',page:{pageKey:cursorPrefix+digest(cursor),nextCursor,completed:nextCursor===null,
+      observations:[{facts,observedAt} satisfies ScheduledPancakeHistory]}};
+  },env);
+}
+
+function managedRequest(scope: IntegrationScope, credentials: ManagedFixtureCredential, check: CheckHybridEnrollment,
+  parse: ParsePage, env: NodeJS.ProcessEnv) {
   const baseUrl = credentials.endpoint(scope);
-  if (!baseUrl) throw new SourceIntegrationError('SYNC_CONNECTION_BINDING_INVALID', 403);
-  return createRequest({ ...target, baseUrl }, async () => {
+  if (!baseUrl || !scope.target?.conversationId) throw new SourceIntegrationError('SYNC_CONNECTION_BINDING_INVALID', 403);
+  return createRequest({ workspaceId:scope.workspaceId,connectionId:scope.connectionId,pageId:scope.pageId,
+    conversationId:scope.target.conversationId,baseUrl }, async () => {
     try {
       return await credentials.resolve(scope, check);
     } catch (error) {
@@ -102,11 +125,11 @@ export function createManagedPancakeHttpSyncRequest(target: Omit<PancakeSimulato
       if (error instanceof IntegrationError && [401, 403, 404].includes(error.status)) throw new SourceIntegrationError('CREDENTIAL_REVOKED', 403);
       throw error;
     }
-  }, decode, true, env);
+  }, parse, true, env);
 }
 
 function createRequest(target: PancakeSimulatorTarget, resolve: () => Promise<ResolvedProviderCredential>,
-  decode: (fixture: unknown) => SourceObservation, managed: boolean, env: NodeJS.ProcessEnv):
+  parse: ParsePage, managed: boolean, env: NodeJS.ProcessEnv):
   (cursor: string | null, signal: AbortSignal) => Promise<TransportResponse> {
   if (env.PANCAKE_HTTP_SYNC_FIXTURE_ENABLED !== 'true' || env.DEPLOYMENT_MODE !== 'test' || env.NODE_ENV === 'production') {
     throw new SourceIntegrationError('PANCAKE_HTTP_SYNC_FIXTURE_DISABLED', 404);
@@ -150,7 +173,7 @@ function createRequest(target: PancakeSimulatorTarget, resolve: () => Promise<Re
     try {
       const page: unknown = JSON.parse(await boundedResponseText(response, MAX_RESPONSE_BYTES));
       if (JSON.stringify(page).includes(credential.secret)) return invalidPage;
-      const parsed = parsePage(page, cursor, pageId, conversationId, cursorPrefix, decode);
+      const parsed = parse(page, cursor, pageId, conversationId, cursorPrefix);
       return managed && parsed.status === 'page'
         ? { ...parsed, credentialFence: { credentialId: credential.credentialId, version: credential.version } } : parsed;
     } catch {

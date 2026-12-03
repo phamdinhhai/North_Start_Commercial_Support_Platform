@@ -2,6 +2,7 @@ import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
 const invalid = () => { throw new Error('FIXTURE_CONFIGURATION_INVALID'); };
+let stage='configuration';
 
 function configuration(env) {
   if (env.DEPLOYMENT_MODE !== 'test' || env.NODE_ENV === 'production' ||
@@ -9,7 +10,7 @@ function configuration(env) {
       !env.CONTENT_DIGEST_KEYS_JSON) invalid();
   const database = new URL(env.TEST_DATABASE_URL ?? 'invalid:');
   if (!['postgresql:', 'postgres:'].includes(database.protocol) || database.hostname !== '127.0.0.1' ||
-      !database.port || !/^\/qa_pancake_schedule_[a-z0-9_]{1,32}$/.test(database.pathname) ||
+      !database.port || !/^\/(?:qa_pancake_schedule_[a-z0-9_]{1,32}|qa_external_[a-f0-9]{18})$/.test(database.pathname) ||
       database.search || database.hash) invalid();
   const raw = env.PANCAKE_SCHEDULE_TARGETS_JSON;
   if (!raw || Buffer.byteLength(raw) > 16_384) invalid();
@@ -20,10 +21,14 @@ function configuration(env) {
     const keys = target && Object.keys(target).sort().join();
     const managed = target && Object.hasOwn(target, 'actorId');
     const shapes = managed ? ['actorId,cadenceMs,connectionId,conversationId,pageId,streamId,workspaceId',
+      'actorId,cadenceMs,connectionId,conversationId,pageId,rescanCompleted,streamId,technicalEnrollmentToken,workspaceId',
       'actorId,cadenceMs,connectionId,conversationId,pageId,rescanCompleted,streamId,workspaceId']
       : ['baseUrl,cadenceMs,connectionId,conversationId,pageId,secret,streamId,workspaceId',
         'baseUrl,cadenceMs,connectionId,conversationId,pageId,rescanCompleted,secret,streamId,workspaceId'];
     if (!target || !shapes.includes(keys) ||
+        (Object.hasOwn(target,'technicalEnrollmentToken') && (env.PANCAKE_TECHNICAL_SCHEDULE_FIXTURE_ENABLED!=='true' ||
+          env.DATABASE_URL || target.rescanCompleted !== true || typeof target.technicalEnrollmentToken !== 'string' ||
+          target.technicalEnrollmentToken.length > 4096)) ||
         (target.rescanCompleted !== undefined && typeof target.rescanCompleted !== 'boolean') ||
         typeof target.workspaceId !== 'string' || !/^fixture-[\w-]{1,128}$/.test(target.workspaceId) ||
         !uuid.test(target.connectionId) || !uuid.test(target.streamId) ||
@@ -50,7 +55,7 @@ async function main() {
   const {installContentDigester} = require('../dist/ports/content-digester-runtime.js');
   const {configuredContentDigester} = require('../dist/infra/crypto/configured-content-digester.js');
   installContentDigester(configuredContentDigester(process.env));
-  const db = new PostgresService({connectionString: database.href, max: 2,
+  const db = new PostgresService({connectionString: database.href, max: 1,
     connectionTimeoutMillis: 1_000, query_timeout: 3_000, statement_timeout: 2_000});
   const credentials = new TestOnlyProviderCredentialStore('test', true);
   const checkpoints = authorize => new PgSyncCheckpointStore(db, admitSyncObservation, authorize);
@@ -62,6 +67,7 @@ async function main() {
     process.exit(2);
   }, runMs + 5_000);
   try {
+    stage='custody';
     let managedReader, members;
     if (targets.some(target => target.actorId)) {
       const {PgFixtureCredentialPersistence} = require('../dist/infra/auth/pg-fixture-credential-persistence.js');
@@ -73,15 +79,34 @@ async function main() {
         ...process.env, PILOT_STORE_MODE: 'postgres', DATABASE_URL: database.href,
       });
       managedReader = new SyntheticProviderOAuthService(oauthConfig, new TestOnlyProviderCredentialStore('test', true, persistence),
-        new LoopbackSyntheticOAuthExchange(oauthConfig)).managedReader;
+        new LoopbackSyntheticOAuthExchange(oauthConfig),process.env).managedReader;
       if (!managedReader) invalid();
       members = new PgMembershipStore(db);
     }
     const jobs = [];
     for (const target of targets) {
-      const {workspaceId, connectionId, pageId, streamId, cadenceMs, secret, actorId} = target;
+      stage='stream';
+      const {workspaceId, connectionId, pageId, conversationId, streamId, cadenceMs, secret, actorId} = target;
       const stream = await checkpoints(async () => { throw new Error('FIXTURE_READ_ONLY'); }).getStream(workspaceId, streamId);
       if (!stream || stream.connectionId !== connectionId || stream.provider !== 'pancake' || stream.accountId !== pageId) invalid();
+      if (target.technicalEnrollmentToken) {
+        stage='technical-binding';
+        const {verify} = require('../dist/application/integration/token.js');
+        const {loadConfig} = require('../dist/application/integration/config.js');
+        const {configurePancakeTechnicalScheduledFixture} = require('../dist/infra/sync/pg-pancake-technical-scheduled-fixture.js');
+        const {receiptEnvelope} = require('../dist/application/integration/hybrid-envelope.js');
+        const grant=verify('Bearer '+target.technicalEnrollmentToken,loadConfig(process.env));
+        if (grant.scope.workspaceId!==workspaceId || grant.scope.connectionId!==connectionId ||
+            grant.scope.pageId!==pageId || grant.scope.target?.conversationId!==conversationId) invalid();
+        stage='technical-adapter';
+        const pancakeTechnical=configurePancakeTechnicalScheduledFixture(db,grant,actorId,managedReader,{
+          admit:admitSyncObservation,envelope:(e,u)=>receiptEnvelope(e,u,'official_api'),
+        });
+        stage='technical-cadence';
+        await pancakeTechnical.store.configureCadence(workspaceId,streamId,cadenceMs);
+        jobs.push({streamId,cadenceMs,rescanCompleted:true,pancakeTechnical});
+        continue;
+      }
       if (actorId) {
         const check = async () => {
           const active = await members.listActive(actorId);
@@ -109,6 +134,7 @@ async function main() {
       credentials,
     });
     const statuses = new Map();
+    stage='scheduler';
     await worker.run(abort.signal, 100, result => {
       if (statuses.get(result.streamId) !== result.status) console.log(JSON.stringify(result));
       statuses.set(result.streamId, result.status);
@@ -125,7 +151,10 @@ async function main() {
 
 try {
   await main();
-} catch {
-  console.error('SCHEDULED_FIXTURE_RUN_FAILED');
+} catch(error) {
+  const category=error?.code??error?.message;
+  console.error('SCHEDULED_FIXTURE_RUN_FAILED',stage,
+    typeof category==='string'&&/^[A-Z0-9_]{1,60}$/u.test(category)?category:'UNKNOWN',
+    typeof error?.message==='string'&&/^[A-Z0-9_]{1,80}$/u.test(error.message)?error.message:'');
   process.exitCode = 1;
 }
