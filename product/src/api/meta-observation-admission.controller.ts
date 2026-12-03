@@ -26,12 +26,13 @@ export class MetaObservationAdmissionController {
         !Number.isSafeInteger(value.expectedLeadVersion) || typeof value.idempotencyKey !== 'string' || value.idempotencyKey.length < 1 || value.idempotencyKey.length > 256) {
         throw new HttpException({ code: 'INPUT_INVALID' }, 400);
       }
+      const observation = await this.intake.readMetaLeadQualification(headers.authorization, value.formId, value.nativeLeadId);
       const resolved = await this.intake.resolveMetaLeadSyntheticContact(headers.authorization, value.formId, value.nativeLeadId, value.receiptId);
-      if (resolved.provenance.workspaceId !== ctx.workspaceId) throw new HttpException({ code: 'EVIDENCE_NOT_RELATED' }, 422);
+      if (resolved.provenance.workspaceId !== ctx.workspaceId || resolved.provenance.nativeObservationId !== observation.nativeObservationId) throw new HttpException({ code: 'EVIDENCE_NOT_RELATED' }, 422);
       const record = await this.admissions.admit(ctx.userId, {
         workspaceId: ctx.workspaceId, leadId: value.leadId, nativeObservationId: resolved.provenance.nativeObservationId,
         providerLeadId: value.nativeLeadId, receiptId: value.receiptId, pageId: resolved.provenance.pageId, formId: value.formId,
-        sourceCapturedAt: new Date().toISOString(), observedAt: new Date().toISOString(), expectedLeadVersion: value.expectedLeadVersion as number,
+        sourceCapturedAt: observation.createdAt, observedAt: observation.firstSeenAt, expectedLeadVersion: value.expectedLeadVersion as number,
         idempotencyKey: value.idempotencyKey,
       });
       return { record, contactKind: resolved.kind, contactProvenance: resolved.provenance };
