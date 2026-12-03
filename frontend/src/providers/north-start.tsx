@@ -3,7 +3,7 @@ import {HttpError,type AuthProvider,type DataProvider} from 'ra-core';
 
 export interface Session {authenticated:boolean;csrfToken?:string;loginAvailable?:boolean;syntheticOnly?:boolean;sourceIntegration?:boolean;context?:{workspaceId:string;userId:string;role:string;displayName?:string}}
 export interface LeadRecord {id:string;leadId:string;displayName:string;status:string;ownerUserId?:string;version:number;isSynthetic?:boolean;currentContext?:string|null;[key:string]:unknown}
-export interface LeadDetail {version:number;isSynthetic:boolean;currentContext:string|null|{text:string};lead:{id:string;displayName:string;status:string;owner?:string;handoffRecipient?:string};workItems:Array<{id:string;action:string;status:string;actor:string;dueAt?:string;completionEvidence:string}>;outcomes:Array<{id:string;value:string;actor:string;reason:string;timestamp:string;assertionStatus?:string}>}
+export interface LeadDetail {version:number;isSynthetic:boolean;sourceEnvelopeId?:string;currentContext:string|null|{text:string};lead:{id:string;displayName:string;status:string;owner?:string;handoffRecipient?:string};workItems:Array<{id:string;action:string;status:string;actor:string;dueAt?:string;completionEvidence:string}>;outcomes:Array<{id:string;value:string;actor:string;reason:string;timestamp:string;assertionStatus?:string}>}
 let current:Session={authenticated:false};let generation=0;
 const changed=()=>window.dispatchEvent(new Event('north-start-session'));
 const identity=(s:Session)=>[s.authenticated,s.context?.workspaceId,s.context?.userId,s.context?.role].join(':');

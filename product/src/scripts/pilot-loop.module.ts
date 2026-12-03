@@ -32,6 +32,8 @@ import { DataLifecycleController } from '../api/data-lifecycle.controller';
 import { DATA_LIFECYCLE_STORE, DataLifecycleError, type DataLifecycleStore } from '../ports/data-lifecycle';
 import { PgDataLifecycleStore } from '../infra/data-lifecycle/pg-data-lifecycle.store';
 import { ContactAttemptController } from '../api/contact-attempt.controller';
+import { PgQualificationStore } from '../infra/postgres/pg-qualification.store';
+import { QUALIFICATION_STORE, type QualificationStore } from '../ports/qualification';
 import { ContactAttemptService } from '../application/pilot/contact-attempt.service';
 import { CONTACT_ATTEMPT_STORE, type ContactAttemptStore } from '../ports/contact-attempt';
 import { PgContactAttemptStore } from '../infra/postgres/pg-contact-attempt.store';
@@ -181,6 +183,8 @@ import type { DistributionFeatureConfig } from '../domain/distribution/distribut
     },
     PgPilotStore,
     InMemoryPilotStore,
+    PgQualificationStore,
+    { provide: QUALIFICATION_STORE, inject: [PgQualificationStore], useFactory: (store: PgQualificationStore): QualificationStore => store },
     {
       provide: PilotLoopService,
       inject: [PILOT_STORE, ManualAdapter, SYNTHETIC_PILOT_MODE],

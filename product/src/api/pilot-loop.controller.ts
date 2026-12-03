@@ -14,6 +14,7 @@ import {
   NotFoundException,
   ForbiddenException,
   Inject,
+  Optional,
 } from '@nestjs/common';
 import { AUTH_CONTEXT_RESOLVER, type AuthContext, type AuthContextResolver, type AuthRequestLike } from '../ports/auth';
 import { LEAD_ACCESS_POLICY, type LeadAccessPolicy } from '../ports/rbac';
@@ -33,6 +34,7 @@ import {
 } from './pilot-validation';
 import type { LeadId } from '../domain/lead/lead';
 import type { PilotQueueQuery, WorkStatus } from '../ports/pilot-loop.types';
+import { QUALIFICATION_STORE, type QualificationInput, type QualificationStore } from '../ports/qualification';
 
 /**
  * P0 pilot HTTP surface — education B2C loop (T3-03/T3-04 wiring).
@@ -96,6 +98,7 @@ export class PilotLoopController {
     @Inject(AUTH_CONTEXT_RESOLVER) private readonly auth: AuthContextResolver,
     @Inject(LEAD_ACCESS_POLICY) private readonly rbac: LeadAccessPolicy,
     @Inject(PilotLoopService) private readonly loop: PilotLoopService,
+    @Optional() @Inject(QUALIFICATION_STORE) private readonly qualificationStore: QualificationStore | undefined = undefined,
   ) {}
 
   @Post('scenarios')
@@ -161,6 +164,46 @@ export class PilotLoopController {
     } catch (err) {
       throw toHttpException(err);
     }
+  }
+
+  @Get('leads/:leadId/qualification')
+  async qualification(@Headers() headers: Record<string, string | undefined>, @Param('leadId') leadId: string) {
+    try {
+      const ctx = this.authCtx(headers);
+      this.checkLeadId(leadId);
+      await this.authorizedView(ctx, leadId);
+      if (!this.qualificationStore) throw new HttpException({ code: 'QUALIFICATION_UNAVAILABLE' }, 503);
+      return { item: await this.qualificationStore.latest(ctx.workspaceId, leadId), completeness: 'UNKNOWN' as const };
+    } catch (err) { throw toHttpException(err); }
+  }
+
+  @Post('leads/:leadId/qualification')
+  async qualificationDecision(
+    @Headers() headers: Record<string, string | undefined>, @Param('leadId') leadId: string, @Body() body: unknown,
+  ) {
+    try {
+      const ctx = this.mutationCtx(headers);
+      this.checkLeadId(leadId);
+      const state = await this.authorizedView(ctx, leadId);
+      if (!this.qualificationStore) throw new HttpException({ code: 'QUALIFICATION_UNAVAILABLE' }, 503);
+      if (!body || typeof body !== 'object' || Array.isArray(body)) throw new HttpException({ code: 'INPUT_INVALID' }, 400);
+      const value = body as Record<string, unknown>;
+      const allowed = ['nativeObservationId','providerLeadId','sourceEvidenceRef','contactKind','contactValue','contactValidity','requirements','decision','expectedLeadVersion','idempotencyKey'];
+      if (!Object.keys(value).every(key => allowed.includes(key)) ||
+          !['nativeObservationId','providerLeadId','sourceEvidenceRef','contactKind','contactValidity','decision','expectedLeadVersion','idempotencyKey'].every(key => key in value) ||
+          typeof value.nativeObservationId !== 'string' || value.nativeObservationId.length < 1 || value.nativeObservationId.length > 256 ||
+          typeof value.providerLeadId !== 'string' || value.providerLeadId.length < 1 || value.providerLeadId.length > 256 ||
+          typeof value.sourceEvidenceRef !== 'string' || !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/iu.test(value.sourceEvidenceRef) ||
+          !['phone','email','unknown'].includes(String(value.contactKind)) || !['valid','invalid','unknown'].includes(String(value.contactValidity)) ||
+          !['qualified','rejected','deferred'].includes(String(value.decision)) || !Number.isSafeInteger(value.expectedLeadVersion) ||
+          value.expectedLeadVersion !== state.version || typeof value.idempotencyKey !== 'string' || value.idempotencyKey.length < 1 || value.idempotencyKey.length > 256 ||
+          (value.contactKind === 'unknown' ? value.contactValue !== undefined : typeof value.contactValue !== 'string' || !value.contactValue.trim()) ||
+          (value.requirements !== undefined && (typeof value.requirements !== 'string' || value.requirements.length > 2000))) {
+        throw new HttpException({ code: 'INPUT_INVALID' }, 400);
+      }
+      const record = await this.qualificationStore.record(ctx.workspaceId, leadId, ctx.userId, value as unknown as QualificationInput);
+      return { record, leadVersion: state.version, association: 'EXPLICIT_EXISTING_LEAD' as const };
+    } catch (err) { throw toHttpException(err); }
   }
 
   @Post('leads/:leadId/handoff')
@@ -376,6 +419,7 @@ export class PilotLoopController {
       isSynthetic: state.envelope?.isSynthetic ?? null,
       currentContext: state.contextRevisions?.at(-1)?.text ?? state.handoff?.context ?? null,
       lead: { id: state.lead.id, status: state.lead.status, workspaceId: state.lead.workspaceId, displayName: state.lead.displayName, owner: state.ownerUserId, handoffRecipient: state.handoffRecipient },
+      sourceEnvelopeId: state.sourceEnvelopeId,
       handoff: state.handoff ? { id: state.handoff.id, context: state.handoff.context, evidenceRefs: state.handoff.evidenceRefs } : undefined,
       workItems: state.workItems.map((w) => ({
         id: w.id,
