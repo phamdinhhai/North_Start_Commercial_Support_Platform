@@ -4,7 +4,7 @@ Generated from Git on 2026-12-03. Historical reports retain their original evide
 
 | Label | Exact commit | Tree | Parent or relationship |
 | --- | --- | --- | --- |
-| Current External qualification candidate | `5b8a5429f0bf54193bd2b77ea5262badfc738997` | `831b2d3d514341c10536cb8c07336e2a19c6ab28` | child of `56f31b4c01883acf56c7b7602eca7d7681567ad0` |
+| Current External qualification candidate | `cbe4d6a64a0dd4d8340391fc7e506edc150a5974` | `039085267957d4292e76105f4df4a01fffa01691` | child of `5b8a5429f0bf54193bd2b77ea5262badfc738997` |
 | Earlier owner-acknowledged handoff | `81746140eb53e67772c0c57afd95b5fd4aee0d86` | `b7a080fbfce56fa32f855329aae30757a0c1afb2` | child of `d57f24550e578d2c4b527e77900162d40fa6e4f0` |
 | External implementation baseline | `e90878887adaa9ab90dffada9d14563c90bc8f27` | `770eb822c7cabfa53076affcf5620a9f45bef202` | child of `dedff2a51df968e346d3ccb065cc6a94a422a462` |
 | Continuity verification record | `cfb4dc6c094988778e22b8b60abe53a4e807b809` | `1c010808cf291f3a8986b1f18758fd441b5bcddc` | child of `e90878887adaa9ab90dffada9d14563c90bc8f27` |
