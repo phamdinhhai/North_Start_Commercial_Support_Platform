@@ -396,7 +396,7 @@ export function makePolicy(overrides: Partial<DistributionPolicy> = {}): Distrib
   };
 }
 
-export function makeHarness(opts: { enabled?: boolean; ttlSeconds?: number; kid?: string } = {}) {
+export function makeHarness(opts: { enabled?: boolean; ttlSeconds?: number; kid?: string; qualificationRequired?: boolean; qualificationDecision?: 'qualified' | 'rejected' | 'deferred' } = {}) {
   const store = new TransactionalMemoryDistributionStore();
   const memberships = new LiveMembershipStub();
   memberships.grant('admin-1', WS, 'admin');
@@ -436,12 +436,15 @@ export function makeHarness(opts: { enabled?: boolean; ttlSeconds?: number; kid?
     store,
     contentDigester: digester,
   });
+  const qualificationStore = opts.qualificationRequired ? { latest: vi.fn(async () => opts.qualificationDecision ? { decision: opts.qualificationDecision } as never : undefined) } : undefined;
   const commandService = new DistributionProposalCommandService({
     proposals,
     pilotStore,
     config,
+    qualificationStore,
+    qualificationRequired: opts.qualificationRequired,
     clock: () => EVAL_AT,
   });
 
-  return { store, memberships, leads, pilotStore, proposals, commandService };
+  return { store, memberships, leads, pilotStore, proposals, qualificationStore, commandService };
 }
