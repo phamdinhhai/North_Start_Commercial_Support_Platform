@@ -2,6 +2,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import { PostgresService } from './postgres.service';
 import type { ContentDigester } from '../../ports/content-digester';
+import { versionedDigest } from '../../domain/content-digest/versioned-content-digest';
 import type { MetaObservationAdmissionInput, MetaObservationAdmissionRecord, MetaObservationAdmissionStore } from '../../ports/meta-observation-admission';
 import { PilotDomainError } from '../../ports/pilot-loop.types';
 
@@ -24,7 +25,7 @@ export class PgMetaObservationAdmissionStore implements MetaObservationAdmission
       if (conflicting.rows[0]) throw new PilotDomainError('IDEMPOTENCY_CONFLICT', 409, 'observation is already admitted with another intent');
       const envelopeId = randomUUID();
       const rawPayload = { pageId: input.pageId, formId: input.formId, providerLeadId: input.providerLeadId, receiptId: input.receiptId };
-      const digest = this.digester.digest(input.workspaceId, 'envelope', JSON.stringify(rawPayload));
+      const digest = versionedDigest(this.digester, input.workspaceId, 'envelope', JSON.stringify(rawPayload));
       await tx.query(`INSERT INTO commercial_envelope(id,schema_version,workspace_id,connection,external_record_id,external_event_type,source_captured_at,raw_payload,raw_payload_hash,raw_payload_digest,mapping_status,is_synthetic,acquisition_mode,acquisition_source) VALUES($1,1,$2,'meta-lead-ads',$3,'lead_observation',$4,$5::jsonb,$6,$7::jsonb,'mapped',true,'automatic_observation','system')`, [envelopeId, input.workspaceId, input.nativeObservationId, input.observedAt, JSON.stringify(rawPayload), digest.value, JSON.stringify(digest)]);
       const admissionId = randomUUID();
       const result = await tx.query<Record<string, unknown>>(`INSERT INTO pilot_meta_observation_admission(id,lead_id,workspace_id,commercial_envelope_id,native_observation_id,provider_lead_id,receipt_id,actor,idempotency_key) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id,lead_id,workspace_id,commercial_envelope_id,native_observation_id,provider_lead_id,receipt_id,actor,recorded_at`, [admissionId, input.leadId, input.workspaceId, envelopeId, input.nativeObservationId, input.providerLeadId, input.receiptId, actor, input.idempotencyKey]);
