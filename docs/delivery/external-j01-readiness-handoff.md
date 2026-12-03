@@ -50,3 +50,9 @@ Tested Core `fe3dab00fcf04ebea9a8f0de55bd04194a6c53b5`, helper blob `878ed8e4eaf
 ## TikTok reporting preparation
 
 The existing TikTok SDK-derived request now uses an explicit versioned advertiser-local campaign query shape. The executable sink contract preserves the native integer and decimal strings, units, currency, timezone, scope, observation time and credential version. It distinguishes exact delivery replay, delivery-key collision, repeated observations, same-key metric revisions, immutable scope/context conflicts and different query identity. Numeric comparison is exact and retains the original provider strings. Completeness remains `UNKNOWN`. No new upstream dependency was adopted. Core's additive typed schema remains required before durable recurrence.
+
+## Exact follow-up verification
+
+The J01 readiness candidate is `1393ad8af8b47ebc8d0c9c19b6b85b8c959c0f6e` with product tree `9cb787727eb3eab0dbe3e11a16bf486df78da2f2`. It is a direct descendant of the fixed handoff `4d2923126e0795da28847df5a59bfa70696c4ce3`, which itself descends from `fe276a46d861b1c01e1b27ae1e79dc3ee5f6fd49`. The follow-up passed typecheck, strict architecture, changed-source ESLint, and 64 focused tests across nine suites. Evidence is `D:/AI-for-Enterprise/ns-ep-1202/j01-1393ad8-focused.log` for the six primary suites, plus the final nine-suite focused run. No PostgreSQL or live-provider acceptance was run.
+
+Core `fe3dab00fcf04ebea9a8f0de55bd04194a6c53b5` remains clean at inspection. Merge base is `81746140eb53e67772c0c57afd95b5fd4aee0d86`; changed-path overlap is zero. The corrected Core lane helper preserves the winner marker under the race test. Its token and partial-marker gaps remain open. Closeout measured C 2.81 GiB, D 13.85 GiB and 1.36 GiB RAM available, with 93 worktrees. The retained marker, PostgreSQL PID and loopback listener were absent.
