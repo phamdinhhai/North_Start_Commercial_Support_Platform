@@ -32,3 +32,7 @@ In the Core registry at `95fc682`, `pancake-webhook.integration.spec.ts`, `manag
 The shared helper at `95fc682` is unchanged from `fe3dab0`, so the published ownership failures still block the retained lane. Rerun the published scratch cases when Core provides a corrected helper. The Core schema still ends at qualification migration 030. The TikTok reporting contract remains pending the agreed additive typed-provider schema.
 
 Historical evidence remains attached to its tested product tree. The 38 focused tests belong to `f5a57344f81182812a07ea5c379f95398a568a3d` and product tree `8e69347259587bee4aada13abfc30144a8b97dd1`. The earlier 64-test checkpoint is `1393ad8af8b47ebc8d0c9c19b6b85b8c959c0f6e` and product tree `9cb787727eb3eab0dbe3e11a16bf486df78da2f2`.
+
+## Exact lightweight verification
+
+Candidate `82717471e6991ef0731f72d41c986de39722eaf1` has product tree `30c64027fb78d07ecdf20f9fdba2397f954e5e07` and descends from `f5a57344f81182812a07ea5c379f95398a568a3d`. Changed-source ESLint and five focused tests passed across the Page-token probe and parity suite. Typecheck and strict architecture also passed at this checkout. This verification used no PostgreSQL, Chromium, live provider, or external credentials. Closeout measured C 8.62 GiB, D 13.85 GiB, and 0.92 GiB available RAM. The retained PostgreSQL marker, PID, and listener were absent.
