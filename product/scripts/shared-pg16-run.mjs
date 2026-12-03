@@ -27,6 +27,9 @@ if (exec(process.execPath, [lane, 'acquire']) !== 0) throw new Error('Failed to 
 let token = '';
 let started = false;
 let lifecycleSafe = false;
+let testPassed = false;
+let cleanupVerified = false;
+let shutdownVerified = false;
 try {
   if (existsSync(join(pgData, 'postmaster.pid')) || await portBusy(55445)) throw new Error('Foreign or pre-existing PostgreSQL instance detected');
   const state = JSON.parse(readFileSync(join(pgRoot, '.shared-pg16-verification-lane', 'owner.json'), 'utf8'));
@@ -36,14 +39,19 @@ try {
   started = true;
   if (!existsSync(join(pgData, 'postmaster.pid')) || !(await portBusy(55445))) throw new Error('PG16 startup identity is uncertain; reservation retained');
   const focusedResult = exec(process.execPath, [focused, ...suites], { ...env, CI: 'true', NS_EXTERNAL_PG_ADMIN_URL: 'postgresql://postgres@127.0.0.1:55445/postgres' });
-  if (focusedResult !== 0) throw new Error('Focused PostgreSQL runner failed');
-  lifecycleSafe = true;
+  testPassed = focusedResult === 0;
+  cleanupVerified = focusedResult !== 2;
+  if (!testPassed) console.error('PRODUCT_TEST_FAILED: teardown will still be verified before release');
 } finally {
   if (started) {
     const stop = exec(pgCtl, ['-D', pgData, '-w', 'stop', '-m', 'fast'], { ...baseEnv, NS_PG16_LANE_TOKEN: token });
-    if (stop !== 0 || existsSync(join(pgData, 'postmaster.pid')) || await portBusy(55445)) lifecycleSafe = false;
+    shutdownVerified = stop === 0 && !existsSync(join(pgData, 'postmaster.pid')) && !(await portBusy(55445));
   }
-  if (lifecycleSafe && token) exec(process.execPath, [lane, 'release'], { ...baseEnv, NS_PG16_LANE_TOKEN: token });
-  else console.error('RECOVERY_REQUIRED: reservation retained because lifecycle cleanup is uncertain');
+  lifecycleSafe = cleanupVerified && shutdownVerified;
+  if (lifecycleSafe && token) {
+    const released = exec(process.execPath, [lane, 'release'], { ...baseEnv, NS_PG16_LANE_TOKEN: token });
+    if (released !== 0) { lifecycleSafe = false; console.error('RECOVERY_REQUIRED: reservation release failed'); }
+  } else console.error('RECOVERY_REQUIRED: reservation retained because lifecycle cleanup is uncertain');
 }
 if (!lifecycleSafe) process.exitCode = 2;
+if (!testPassed && lifecycleSafe) process.exitCode = 1;

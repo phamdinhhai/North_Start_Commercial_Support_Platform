@@ -21,6 +21,13 @@ if (!['postgresql:', 'postgres:'].includes(url.protocol) || url.hostname !== '12
   throw new Error('An explicitly ported IPv4 loopback PostgreSQL maintenance database is required');
 }
 
+const laneOwner = process.env.NS_PG16_LANE_OWNER;
+const laneCandidate = process.env.NS_PG16_LANE_CANDIDATE_SHA;
+const laneToken = process.env.NS_PG16_LANE_TOKEN;
+if (!laneOwner || !laneCandidate || !laneToken) throw new Error('A guarded shared PG16 lane owner, candidate and token are required');
+const laneScript = join(root, 'scripts/shared-pg16-lane.mjs');
+const laneCheck = spawnSync(process.execPath, [laneScript, 'heartbeat'], { cwd: root, env: process.env, stdio: 'inherit', windowsHide: true });
+if (laneCheck.status !== 0) throw new Error('Shared PG16 lane ownership was not verified before database operations');
 const admin = new Client({ connectionString: url.href, connectionTimeoutMillis: 3000 });
 try {
   await admin.connect();
