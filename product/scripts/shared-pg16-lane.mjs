@@ -41,7 +41,9 @@ if (command === 'status') {
       acquiredAt: new Date().toISOString(), heartbeatAt: new Date().toISOString(),
       leaseExpiresAt: new Date(Date.now() + leaseMs).toISOString(), generatedDatabases: [], cleanupAuthority: owner });
   } catch (error) {
-    await rm(lockDir, { recursive: true, force: true }).catch(() => undefined);
+    // EEXIST means another run owns (or is initializing) the marker. Never remove it.
+    // Only the creator may clean up a failure after mkdir succeeded.
+    if (error?.code !== 'EEXIST') await rm(lockDir, { recursive: true, force: true }).catch(() => undefined);
     throw new Error('Verification lane acquisition lost atomic race', { cause: error });
   }
   process.stdout.write(`ACQUIRED ${owner} ${candidateSha}\n`);

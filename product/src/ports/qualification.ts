@@ -11,9 +11,10 @@ export interface QualificationRecord {
   readonly providerLeadId: string;
   readonly sourceEvidenceRef: string;
   readonly contactKind: QualificationContactKind;
-  readonly contactValue?: string;
+  readonly contactAvailable: boolean;
+  readonly contactValueDigest?: string;
+  readonly requirementsDigest?: string;
   readonly contactValidity: QualificationContactValidity;
-  readonly requirements?: string;
   readonly decision: QualificationDecision;
   readonly expectedLeadVersion: number;
   readonly idempotencyKey: string;
@@ -25,9 +26,11 @@ export interface QualificationInput {
   readonly providerLeadId: string;
   readonly sourceEvidenceRef: string;
   readonly contactKind: QualificationContactKind;
+  /** Transient human-declared value; the store digests it and never persists it. */
   readonly contactValue?: string;
-  readonly contactValidity: QualificationContactValidity;
+  /** Transient human-declared requirement; the store digests it and never persists it. */
   readonly requirements?: string;
+  readonly contactValidity: QualificationContactValidity;
   readonly decision: QualificationDecision;
   readonly expectedLeadVersion: number;
   readonly idempotencyKey: string;

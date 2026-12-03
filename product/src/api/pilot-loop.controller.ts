@@ -194,10 +194,12 @@ export class PilotLoopController {
           typeof value.nativeObservationId !== 'string' || value.nativeObservationId.length < 1 || value.nativeObservationId.length > 256 ||
           typeof value.providerLeadId !== 'string' || value.providerLeadId.length < 1 || value.providerLeadId.length > 256 ||
           typeof value.sourceEvidenceRef !== 'string' || !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/iu.test(value.sourceEvidenceRef) ||
-          !['phone','email','unknown'].includes(String(value.contactKind)) || !['valid','invalid','unknown'].includes(String(value.contactValidity)) ||
-          !['qualified','rejected','deferred'].includes(String(value.decision)) || !Number.isSafeInteger(value.expectedLeadVersion) ||
+          typeof value.contactKind !== 'string' || !['phone','email','unknown'].includes(value.contactKind) ||
+          typeof value.contactValidity !== 'string' || !['valid','invalid','unknown'].includes(value.contactValidity) ||
+          typeof value.decision !== 'string' || !['qualified','rejected','deferred'].includes(value.decision) || !Number.isSafeInteger(value.expectedLeadVersion) ||
           value.expectedLeadVersion !== state.version || typeof value.idempotencyKey !== 'string' || value.idempotencyKey.length < 1 || value.idempotencyKey.length > 256 ||
-          (value.contactKind === 'unknown' ? value.contactValue !== undefined : typeof value.contactValue !== 'string' || !value.contactValue.trim()) ||
+          (value.contactKind === 'unknown' ? value.contactValue !== undefined : typeof value.contactValue !== 'string' || value.contactValue.length < 1 || value.contactValue.length > 320 || !value.contactValue.trim()) ||
+          (value.contactKind === 'unknown' && value.contactValidity !== 'unknown') ||
           (value.requirements !== undefined && (typeof value.requirements !== 'string' || value.requirements.length > 2000))) {
         throw new HttpException({ code: 'INPUT_INVALID' }, 400);
       }

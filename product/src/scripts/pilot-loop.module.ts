@@ -184,7 +184,7 @@ import type { DistributionFeatureConfig } from '../domain/distribution/distribut
     PgPilotStore,
     InMemoryPilotStore,
     PgQualificationStore,
-    { provide: QUALIFICATION_STORE, inject: [PgQualificationStore], useFactory: (store: PgQualificationStore): QualificationStore => store },
+    { provide: QUALIFICATION_STORE, inject: [PostgresService], useFactory: (db: PostgresService): QualificationStore => new PgQualificationStore(db, contentDigester()) },
     {
       provide: PilotLoopService,
       inject: [PILOT_STORE, ManualAdapter, SYNTHETIC_PILOT_MODE],
