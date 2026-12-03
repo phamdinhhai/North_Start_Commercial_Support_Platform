@@ -29,6 +29,7 @@ export function LeadQualificationPanel({ leadId, version, sourceEvidenceRef }: {
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [proposal, setProposal] = useState<ProposalResult>();
+  const qualificationIntent = current?.item ? `${current.item.nativeObservationId}-${current.item.decision}-${current.item.recordedAt}` : undefined;
 
   useEffect(() => {
     let active = true;
@@ -67,7 +68,7 @@ export function LeadQualificationPanel({ leadId, version, sourceEvidenceRef }: {
     try {
       const result = await northStart.request<ProposalResult>('/v1/distribution/proposals', {
         method: 'POST', redirectOnForbidden: false,
-        body: JSON.stringify({ leadId, idempotencyKey: `qualification-distribution-${leadId}-${version}` }),
+        body: JSON.stringify({ leadId, idempotencyKey: `qualification-distribution-${leadId}-${qualificationIntent}` }),
       });
       setProposal(result);
     } catch (cause: any) { setError(cause?.message ?? 'Không thể tạo đề xuất phân phối.'); }

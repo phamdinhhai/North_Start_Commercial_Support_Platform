@@ -239,12 +239,13 @@ import type { DistributionFeatureConfig } from '../domain/distribution/distribut
     },
     {
       provide: DistributionProposalCommandService,
-      inject: [PersistentDistributionProposalService, PILOT_STORE, DISTRIBUTION_FEATURE_CONFIG],
+      inject: [PersistentDistributionProposalService, PILOT_STORE, DISTRIBUTION_FEATURE_CONFIG, QUALIFICATION_STORE],
       useFactory: (
         proposals: PersistentDistributionProposalService,
         pilotStore: PilotLoopStore,
         config: DistributionFeatureConfig,
-      ) => new DistributionProposalCommandService({ proposals, pilotStore, config }),
+        qualificationStore: QualificationStore,
+      ) => new DistributionProposalCommandService({ proposals, pilotStore, config, qualificationStore }),
     },
     { provide: PilotClosureService, inject: [PILOT_STORE, LEAD_ACCESS_POLICY, PILOT_ASSIGNEE_DIRECTORY],
       useFactory: (store: PilotLoopStore, policy: LeadAccessPolicy, directory: PilotAssigneeDirectory) =>

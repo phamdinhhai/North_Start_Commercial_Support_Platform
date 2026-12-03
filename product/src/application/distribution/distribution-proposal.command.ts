@@ -12,6 +12,7 @@ import type {
   ProposalStaleDetectionResult,
 } from '../../ports/distribution';
 import type { PilotLoopStore } from '../../ports/pilot-loop.store';
+import type { QualificationStore } from '../../ports/qualification';
 import type { LeadId } from '../../domain/lead/lead';
 import {
   PersistentDistributionProposalService,
@@ -50,6 +51,7 @@ export interface DistributionProposalOrchestratorDeps {
   readonly proposals: PersistentDistributionProposalService;
   readonly pilotStore: Pick<PilotLoopStore, 'load'>;
   readonly config?: DistributionFeatureConfig;
+  readonly qualificationStore?: Pick<QualificationStore, 'latest'>;
   readonly clock?: () => Date;
 }
 
@@ -191,6 +193,10 @@ export class DistributionProposalCommandService {
       };
     }
 
+    if (this.deps.qualificationStore) {
+      const qualification = await this.deps.qualificationStore.latest(command.auth.workspaceId, command.leadId);
+      if (qualification?.decision !== 'qualified') return { kind: 'refused', code: 'LEAD_STATE_INELIGIBLE', reason: 'Lead lacks an authoritative qualified decision.' };
+    }
     const snapshot = await this.loadAuthoritativeLeadSnapshot(
       command.auth.workspaceId,
       command.leadId,
@@ -290,6 +296,10 @@ export class DistributionProposalCommandService {
       };
     }
 
+    if (this.deps.qualificationStore) {
+      const qualification = await this.deps.qualificationStore.latest(command.auth.workspaceId, command.leadId);
+      if (qualification?.decision !== 'qualified') return { kind: 'refused', code: 'LEAD_STATE_INELIGIBLE', reason: 'Lead lacks an authoritative qualified decision.' };
+    }
     const snapshot = await this.loadAuthoritativeLeadSnapshot(
       command.auth.workspaceId,
       command.leadId,
