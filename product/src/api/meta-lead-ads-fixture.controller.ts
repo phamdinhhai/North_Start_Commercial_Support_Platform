@@ -133,7 +133,9 @@ export class MetaLeadAdsFixtureController {
           return {
             native: { accountId: scope.accountId, leadId: leadAlias },
             facts: { providerResourceId: lead.leadId, formId: lead.formId, createdAt: lead.createdAt, deliverySource: 'SIGNED_WEBHOOK',
-              ...(lead.submittedContactFields ? { submittedContactFields: lead.submittedContactFields } : {}) },
+              ...(lead.submittedContactFields ? { submittedContactFields: lead.submittedContactFields } : {}),
+              ...(fixture.syntheticContactFields && lead.syntheticEmailFixture
+                ? { syntheticEmailFixture: lead.syntheticEmailFixture } : {}) },
           };
         },
       }, fixture.formId);

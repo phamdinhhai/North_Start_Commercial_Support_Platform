@@ -1,4 +1,5 @@
-import { MetaLeadAdsReadError, type MetaLeadAdsObservation, type MetaLeadAdsScope, type MetaSubmittedContactFields } from '../../ports/meta-lead-ads-fixture';
+import { META_J02_EMAIL_FIXTURE, META_J02_FIXTURE_EMAIL, MetaLeadAdsReadError, type MetaLeadAdsObservation,
+  type MetaLeadAdsScope, type MetaSubmittedContactFields } from '../../ports/meta-lead-ads-fixture';
 import { withBoundedFixtureRelay } from '../hybrid-sdk/bounded-fixture-relay';
 import { validateSdkEndpoint } from '../hybrid-sdk/sdk-connectors';
 import { verifyMetaSignature } from '../provider-contracts/meta-signature';
@@ -22,10 +23,11 @@ function validId(value: unknown): value is string {
   return typeof value === 'string' && providerId.test(value);
 }
 
-function contactFields(value: unknown): MetaSubmittedContactFields {
-  if (value === undefined) return {};
+function contactFields(value: unknown): Pick<MetaLeadAdsObservation, 'submittedContactFields' | 'syntheticEmailFixture'> {
+  if (value === undefined) return { submittedContactFields: {} };
   if (!Array.isArray(value) || value.length > 32) throw new MetaLeadAdsReadError('INVALID_RESPONSE');
   const fields: Partial<Record<'email' | 'phone_number', 'PRESENT' | 'EMPTY'>> = {};
+  let fixtureEmail = false;
   for (const item of value) {
     const row = record(item, 'INVALID_RESPONSE');
     if (row.name !== 'email' && row.name !== 'phone_number') continue;
@@ -34,8 +36,9 @@ function contactFields(value: unknown): MetaSubmittedContactFields {
       throw new MetaLeadAdsReadError('INVALID_RESPONSE');
     }
     fields[row.name] = row.values.some(entry => entry.trim().length > 0) ? 'PRESENT' : 'EMPTY';
+    if (row.name === 'email') fixtureEmail = row.values.length === 1 && row.values[0] === META_J02_FIXTURE_EMAIL;
   }
-  return fields;
+  return { submittedContactFields: fields, ...(fixtureEmail ? { syntheticEmailFixture: META_J02_EMAIL_FIXTURE } : {}) };
 }
 
 function responseTimestamp(value: unknown): string {
@@ -265,6 +268,6 @@ export class MetaLeadAdsConnector {
       throw new MetaLeadAdsReadError('SCOPE_MISMATCH');
     }
     return { pageId: this.pageId, formId: this.formId, leadId, createdAt: responseTimestamp(lead.created_time),
-      ...(this.syntheticContactFields ? { submittedContactFields: contactFields(lead.field_data) } : {}) };
+      ...(this.syntheticContactFields ? contactFields(lead.field_data) : {}) };
   }
 }

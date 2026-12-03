@@ -1,7 +1,7 @@
 import { createHash, randomUUID, timingSafeEqual } from 'node:crypto';
 import type { AuthContext } from '../../ports/auth';
 import { zaloOaFixtureOperation, type Enrollment, type EnrollmentActor, type IntegrationScope, type IntegrationStore } from '../../ports/integration';
-import { fail, isId, isObject, loadConfig, type IntakeConfig } from './config';
+import { allowsSyntheticMetaContact, fail, isId, isObject, loadConfig, type IntakeConfig } from './config';
 import { CAPABILITY, sign, verify } from './token';
 import { validateUpload } from './upload-validation';
 import { validateHybridUpload } from './hybrid-upload';
@@ -14,7 +14,7 @@ import { PANCAKE_MESSAGE_DELIVERY_LIMIT, PANCAKE_TECHNICAL_HISTORY, type Pancake
     pancakeQualificationFacts, PANCAKE_J01_CONTACT_MESSAGE, type PancakeTechnicalReceiptReference } from '../../ports/pancake-message-sighting';
 import { MESSENGER_WEBHOOK_OBSERVATION, messengerMessageId, type MessengerEvent } from '../../ports/messenger-observation';
 import { reconcileMessengerReceipts } from './messenger-reconciliation';
-import { META_QUALIFICATION_LIMIT } from '../../ports/meta-lead-ads-fixture';
+import { META_J02_EMAIL_FIXTURE, META_J02_FIXTURE_EMAIL, META_QUALIFICATION_LIMIT } from '../../ports/meta-lead-ads-fixture';
 export { validateUpload } from './upload-validation';
 
 const TTL_MS = 900000;
@@ -349,7 +349,7 @@ export class IntegrationIntake {
             qualificationFacts: pancakeQualificationFacts(receipt) };
     }
 
-    async readMetaLeadQualification(auth: unknown, formId: string, leadId: string) {
+    private async loadMetaLeadQualification(auth: unknown, formId: string, leadId: string) {
         const claim = this.requireMetaForm(auth, formId);
         const { scope } = claim;
         if (!/^[1-9]\d{0,19}$/u.test(leadId)) return fail('SCOPE_MISMATCH', 403);
@@ -358,6 +358,27 @@ export class IntegrationIntake {
         if (!observation) return fail('OBSERVATION_NOT_FOUND', 404);
         return { workspaceId: scope.workspaceId, readerConnectionId: scope.connectionId,
             authority: 'SYNTHETIC_PROVIDER_OBSERVATION' as const, ...observation };
+    }
+    async readMetaLeadQualification(auth: unknown, formId: string, leadId: string) {
+        const observation = await this.loadMetaLeadQualification(auth, formId, leadId);
+        const enabled = allowsSyntheticMetaContact(this.env);
+        return { ...observation, deliveries: observation.deliveries.map(({ syntheticEmailFixture, ...delivery }) => ({
+            ...delivery, ...(enabled && observation.contactFieldAvailability.email === 'PRESENT' &&
+                !observation.deliveryHistoryTruncated && syntheticEmailFixture === META_J02_EMAIL_FIXTURE
+                ? { syntheticContactReference: delivery.receiptId } : {}),
+        })) };
+    }
+    /** Internal fixture resolver. A technical receipt still requires Core evidence admission. */
+    async resolveMetaLeadSyntheticContact(auth: unknown, formId: string, leadId: string, receiptId: string) {
+        if (!allowsSyntheticMetaContact(this.env)) return fail('HYBRID_DISABLED', 404);
+        const observation = await this.readMetaLeadQualification(auth, formId, leadId);
+        const delivery = observation.deliveries.find(row => row.receiptId === receiptId &&
+            row.syntheticContactReference === receiptId && row.source === 'SIGNED_WEBHOOK');
+        if (!delivery) return fail('OBSERVATION_NOT_FOUND', 404);
+        return { kind: 'email' as const, value: META_J02_FIXTURE_EMAIL, provenance: {
+            workspaceId: observation.workspaceId, pageId: observation.pageId, formId, leadId,
+            nativeObservationId: observation.nativeObservationId, receiptId, source: 'SIGNED_WEBHOOK' as const,
+        } };
     }
     async listMetaLeadQualifications(auth: unknown, formId: string) {
         const claim = this.requireMetaForm(auth, formId);

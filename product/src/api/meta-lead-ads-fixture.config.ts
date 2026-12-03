@@ -1,5 +1,5 @@
 import { IntegrationError, type IntegrationScope } from '../ports/integration';
-import { isId, isObject } from '../application/integration/config';
+import { allowsSyntheticMetaContact, isId, isObject } from '../application/integration/config';
 import type { MetaLeadAdsScope } from '../ports/meta-lead-ads-fixture';
 
 const configurationError = () => new IntegrationError('META_LEAD_ADS_FIXTURE_CONFIG_INVALID', 503);
@@ -55,8 +55,7 @@ export function resolveMetaLeadAdsFixture(raw: string | undefined, scope: Integr
   const entry = bindings[0];
   if (!entry || Date.parse(entry.expiresAt) <= Date.now()) throw unavailable();
   if (entry.syntheticContactFields && (scope.providerSurface !== 'meta-lead-ads' ||
-    process.env.DEPLOYMENT_MODE !== 'test' || process.env.NODE_ENV !== 'test' ||
-    /^(prod|production|pilot)$/iu.test((process.env.APP_MODE ?? '').trim()))) throw configurationError();
+    !allowsSyntheticMetaContact(process.env))) throw configurationError();
   return {
     baseUrl: entry.baseUrl, accessToken: entry.accessToken, pageId: entry.pageId, formId: entry.formId,
     appSecret: Buffer.from(entry.appSecret, 'utf8'),

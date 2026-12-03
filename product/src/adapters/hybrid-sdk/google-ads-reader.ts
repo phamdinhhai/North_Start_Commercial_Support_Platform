@@ -23,7 +23,8 @@ type GoogleAdsSdk = typeof GoogleAdsNamespace;
 export interface GoogleAdsFixtureConfig {
   readonly baseUrl: string;
   readonly accessToken: string;
-  readonly developerToken: string;
+  /** Legacy synthetic fixture option for the pinned SDK. */
+  readonly developerToken?: string;
   readonly customerId: string;
 }
 
@@ -143,11 +144,12 @@ function fixtureFetch(baseUrl: string, customerId: string): typeof fetch {
   return async (input, init) => {
     const request = new Request(input, init);
     if (request.url !== expected || request.method !== 'POST') throw new Error('GOOGLE_ADS_OPERATION_NOT_ALLOWED');
+    const legacyFixtureToken = request.headers.get('developer-token');
     const response = await fetch(destination, {
       method: 'POST',
       headers: {
         authorization: request.headers.get('authorization') ?? '',
-        'developer-token': request.headers.get('developer-token') ?? '',
+        ...(legacyFixtureToken ? { 'developer-token': legacyFixtureToken } : {}),
         'content-type': 'application/json',
       },
       body: await request.text(),
@@ -167,7 +169,8 @@ export class GoogleAdsReadConnector {
   constructor(config: GoogleAdsFixtureConfig) {
     if (typeof config.customerId !== 'string' || !CUSTOMER_ID.test(config.customerId)) throw new Error('GOOGLE_ADS_SCOPE_INVALID');
     if (typeof config.accessToken !== 'string' || !FIXTURE_ACCESS_TOKEN.test(config.accessToken)
-      || typeof config.developerToken !== 'string' || !FIXTURE_DEVELOPER_TOKEN.test(config.developerToken)) {
+      || (config.developerToken !== undefined &&
+        (typeof config.developerToken !== 'string' || !FIXTURE_DEVELOPER_TOKEN.test(config.developerToken)))) {
       throw new Error('FABRICATED_FIXTURE_TOKEN_REQUIRED');
     }
     this.customerId = config.customerId;
@@ -175,7 +178,8 @@ export class GoogleAdsReadConnector {
     this.clientOptions = {
       apiVersion: 'v25',
       getAccessToken: () => accessToken,
-      developerToken: config.developerToken,
+      // OpenPromo 0.13.0 requires the option. The relay omits its empty header.
+      developerToken: config.developerToken ?? '',
       fetch: fixtureFetch(validateSdkEndpoint(config.baseUrl), config.customerId),
       retry: { maxRetries: 0 },
     };

@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { IntegrationError, type IntegrationScope, type Upload } from '../../ports/integration';
 import type { SqlExecutor } from '../postgres/postgres.service';
-import { META_QUALIFICATION_LIMIT, type MetaLeadQualificationListItem, type MetaLeadQualificationObservation,
+import { META_J02_EMAIL_FIXTURE, META_QUALIFICATION_LIMIT, type MetaLeadQualificationListItem, type MetaLeadQualificationObservation,
   type MetaSubmittedContactFields } from '../../ports/meta-lead-ads-fixture';
 
 const nativeId = /^[1-9]\d{0,19}$/u;
@@ -88,7 +88,7 @@ export async function readMetaLeadQualification(tx: SqlExecutor, scope: Integrat
   const limit = 100;
   const { rows } = await tx.query<{
     id: string; connection_id: string; capture_id: string; received_at: Date; created_at: string; source: string | null;
-    contact_fields: unknown;
+    contact_fields: unknown; email_fixture: string | null;
   }>(`SELECT r.id,e.scope->>'connectionId' AS connection_id,r.capture_id,r.received_at,
     CASE WHEN e.scope->>'providerSurface'='meta-lead-forms' THEN r.metadata->'observation'->'facts'->'leads'->>$4
       ELSE r.metadata #>> '{observation,facts,createdAt}' END AS created_at,
@@ -96,7 +96,10 @@ export async function readMetaLeadQualification(tx: SqlExecutor, scope: Integrat
       ELSE r.metadata #>> '{observation,facts,deliverySource}' END AS source,
     CASE WHEN e.scope->>'providerSurface'='meta-lead-ads'
       AND r.metadata #>> '{observation,facts,deliverySource}'='SIGNED_WEBHOOK'
-      THEN r.metadata #> '{observation,facts,submittedContactFields}' END AS contact_fields
+      THEN r.metadata #> '{observation,facts,submittedContactFields}' END AS contact_fields,
+    CASE WHEN e.scope->>'providerSurface'='meta-lead-ads'
+      AND r.metadata #>> '{observation,facts,deliverySource}'='SIGNED_WEBHOOK'
+      THEN r.metadata #>> '{observation,facts,syntheticEmailFixture}' END AS email_fixture
     FROM integration_receipt r JOIN integration_enrollment e ON e.id=r.enrollment_id
     WHERE e.scope @> jsonb_build_object('workspaceId',$1::text,'pageId',$2::text)
       AND r.metadata #>> '{observation,sourceAuthority}'='synthetic_fixture'
@@ -124,7 +127,9 @@ export async function readMetaLeadQualification(tx: SqlExecutor, scope: Integrat
     deliveries: sightings.map(({ row, fields }) => ({ receiptId: row.id, connectionId: row.connection_id, captureId: row.capture_id,
       receivedAt: row.received_at.toISOString(), source: row.source === 'FORM_DISCOVERY' || row.source === 'SIGNED_WEBHOOK' ||
         row.source === 'KNOWN_LEAD_RECOVERY' ? row.source : 'UNKNOWN',
-      ...(Object.keys(fields).length ? { submittedContactFields: fields } : {}) })),
+      ...(Object.keys(fields).length ? { submittedContactFields: fields } : {}),
+      ...(fields.email === 'PRESENT' && row.email_fixture === META_J02_EMAIL_FIXTURE
+        ? { syntheticEmailFixture: META_J02_EMAIL_FIXTURE } : {}) })),
     deliveryHistoryTruncated: rows.length > limit,
     timestampAgreement: conflict ? 'CONFLICT_IN_INSPECTED_DELIVERIES'
       : inspected.length > 1 ? 'MATCHED_IN_INSPECTED_DELIVERIES' : 'UNKNOWN',

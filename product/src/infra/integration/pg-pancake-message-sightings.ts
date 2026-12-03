@@ -99,6 +99,10 @@ export async function readPancakeTechnicalReceipt(tx: SqlExecutor, scope: Integr
       CASE WHEN webhook THEN observation #>> '{facts,hasText}' END AS "hasText",
       CASE WHEN webhook AND observation #>> '{facts,contactFixture}'='SYNTHETIC_EMAIL_PROVIDED'
         THEN 'SYNTHETIC_EMAIL_PROVIDED' END AS "contactFixture",
+      CASE WHEN NOT webhook THEN observation->'facts'->'messages'->$3->>'channel' END AS "channel",
+      CASE WHEN NOT webhook THEN observation->'facts'->'messages'->$3->>'phoneDetection' END AS "phoneDetection",
+      CASE WHEN NOT webhook THEN observation->'facts'->'messages'->$3->>'attachmentPresence' END AS "attachmentPresence",
+      CASE WHEN NOT webhook THEN observation->'facts'->'messages'->$3->>'parentCommentId' END AS "parentCommentId",
       CASE WHEN webhook THEN 'webhook' ELSE 'history' END AS delivery FROM matched`,
   [ref.receiptId, JSON.stringify(scope), ref.messageId, PANCAKE_TECHNICAL_HISTORY, scope.target?.conversationId]);
   return row && { ...row, receiptStore: 'integration_receipt', recordedAt: row.recordedAt.toISOString() };

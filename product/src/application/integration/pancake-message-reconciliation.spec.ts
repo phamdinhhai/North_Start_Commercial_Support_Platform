@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { reconcilePancakeMessages } from './pancake-message-reconciliation';
-import { pancakeQualificationFacts, type PancakeMessageSighting } from '../../ports/pancake-message-sighting';
+import { pancakeHistoryFacts, pancakeQualificationFacts, type PancakeMessageSighting } from '../../ports/pancake-message-sighting';
 
 const target = { pageId: 'fixture-page', conversationId: 'fixture-conversation' };
 const webhook: PancakeMessageSighting = {
@@ -13,6 +13,20 @@ const history: PancakeMessageSighting = {
 };
 
 describe('Pancake technical message reconciliation', () => {
+  it('reduces documented history fields to narrow J01 metadata', () => {
+    const observed = pancakeHistoryFacts({ messages: [{ id: 'fixture-comment', page_id: target.pageId,
+      conversation_id: target.conversationId, type: 'COMMENT', parent_id: 'fixture-parent-comment',
+      has_phone: true, phone_info: [{ phone_number: 'private-fixture-number' }],
+      attachments: [{ url: 'fixture-private-url' }], from: { name: 'private-fixture-name' },
+    }] }, target, history.observedAt, true);
+    expect(observed.messages['fixture-comment']).toEqual({ observedAt: history.observedAt, lifecycle: 'upsert-observed',
+      channel: 'COMMENT', parentCommentId: 'fixture-parent-comment', phoneDetection: 'DETECTED', attachmentPresence: 'PRESENT' });
+    expect(pancakeQualificationFacts({ ...history, ...observed.messages['fixture-comment'] })).toMatchObject({
+      senderRole: 'UNKNOWN', direction: 'UNKNOWN', echo: 'UNKNOWN', replyToMessageId: 'UNKNOWN',
+      contactPresence: 'UNKNOWN', phoneDetection: 'DETECTED', attachmentMetadata: 'PRESENT',
+      provenance: { historyMetadata: 'HISTORY_MESSAGE_FIELDS' },
+    });
+  });
   it('does not treat text presence or missing history metadata as a contact fact', () => {
     const original = { receiptStore: 'integration_receipt', originalEnrollmentId: 'fixture-enrollment',
       payloadDigest: 'fixture-digest' } as const;

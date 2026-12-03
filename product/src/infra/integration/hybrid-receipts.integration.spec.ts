@@ -10,6 +10,7 @@ import {Migrator,loadMigrations} from '../postgres/migrator';
 import {PgMembershipStore} from '../membership/pg-membership.store';
 import {PgIntegrationStore} from './pg-integration.store';
 import {IntegrationIntake} from '../../application/integration/intake';
+import {META_J02_FIXTURE_EMAIL} from '../../ports/meta-lead-ads-fixture';
 const suite=process.env.TEST_DATABASE_URL?describe:describe.skip;
 suite('hybrid receipts reuse existing PostgreSQL checkpoint transaction',()=>{
  let db:PostgresService,members:PgMembershipStore,service:IntegrationIntake,actor:string;
@@ -380,7 +381,7 @@ suite('hybrid receipts reuse existing PostgreSQL checkpoint transaction',()=>{
    requests.push(request.url ?? '');
    const url = new URL(request.url ?? '/', 'http://localhost');
    const lead = { id: leadId, form_id: formId, created_time: '2026-11-03T10:30:00+0000',
-    field_data: [{ name: 'email', values: ['fixture-private@example.invalid'] },
+    field_data: [{ name: 'email', values: [META_J02_FIXTURE_EMAIL] },
      { name: 'phone_number', values: [] }, { name: 'custom-private-question', values: ['fixture-private-answer'] }] };
    let payload: unknown = lead;
    if (url.pathname.endsWith('/leads')) {
@@ -450,7 +451,7 @@ suite('hybrid receipts reuse existing PostgreSQL checkpoint transaction',()=>{
    expect(readback.json()).toMatchObject({ observations: [{ fixture: true, native: { system: 'meta_lead_ads' },
     payload: { facts: { providerResourceId: leadId, formId, createdAt: '2026-11-03T10:30:00.000Z' } } }] });
    const row = (await db.query('SELECT metadata FROM integration_receipt WHERE id=$1', [receipt.receiptId])).rows[0];
-   expect(JSON.stringify(row)).not.toContain('fixture-private@example.invalid');
+   expect(JSON.stringify(row)).not.toContain(META_J02_FIXTURE_EMAIL);
    const changedForm = '4567890123456789';
    vi.stubEnv('META_LEAD_ADS_FIXTURES_JSON', config.META_LEAD_ADS_FIXTURES_JSON.replace(formId, changedForm));
    expect((await submit(changedForm)).statusCode).toBe(409);
@@ -479,7 +480,7 @@ suite('hybrid receipts reuse existing PostgreSQL checkpoint transaction',()=>{
    expect(requests).toHaveLength(3);
    expect(requests.slice(1).every(request => request.startsWith('/v27.0/' + formId + '/leads?') && !request.includes('field_data'))).toBe(true);
    const recoveryRow = (await db.query('SELECT metadata FROM integration_receipt WHERE id=$1', [recovered.receiptId])).rows[0];
-   expect(JSON.stringify(recoveryRow)).not.toContain('fixture-private@example.invalid');
+   expect(JSON.stringify(recoveryRow)).not.toContain(META_J02_FIXTURE_EMAIL);
    receiptInput = { ...receiptInput, captureId: 'fixture-bounded-miss', sequence: 2 };
    recoveryMode = 'partial';
    await new Promise(resolve => setTimeout(resolve, 1010));
@@ -517,10 +518,19 @@ suite('hybrid receipts reuse existing PostgreSQL checkpoint transaction',()=>{
     completeness: 'UNKNOWN', deliveryHistoryTruncated: false, timestampAgreement: 'MATCHED_IN_INSPECTED_DELIVERIES',
     contactFieldAvailability: { email: 'PRESENT', phone_number: 'EMPTY' }, conflictingContactFields: [],
     deliveries: [{ receiptId: receipt.receiptId, source: 'SIGNED_WEBHOOK',
+     syntheticContactReference: receipt.receiptId,
      submittedContactFields: { email: 'PRESENT', phone_number: 'EMPTY' } },
      { receiptId: recovered.receiptId, source: 'KNOWN_LEAD_RECOVERY' },
      { receiptId: observation.receiptId, source: 'FORM_DISCOVERY' }] });
-   expect(timeline.body).not.toContain('fixture-private@example.invalid');
+   expect(timeline.body).not.toContain(META_J02_FIXTURE_EMAIL);
+   const resolveContact = (id: string, receiptId: string) =>
+    intake.resolveMetaLeadSyntheticContact('Bearer ' + discovery.token, formId, id, receiptId);
+   await expect(resolveContact(leadId, receipt.receiptId)).resolves.toMatchObject({
+    kind: 'email', value: META_J02_FIXTURE_EMAIL, provenance: { workspaceId: workspace, pageId, formId, leadId,
+     nativeObservationId: timeline.json().nativeObservationId, receiptId: receipt.receiptId, source: 'SIGNED_WEBHOOK' },
+   });
+   await expect(resolveContact(secondLead, receipt.receiptId)).rejects.toMatchObject({ code: 'OBSERVATION_NOT_FOUND' });
+   await expect(resolveContact(leadId, recovered.receiptId)).rejects.toMatchObject({ code: 'OBSERVATION_NOT_FOUND' });
    expect(JSON.stringify(row) + timeline.body).not.toMatch(/custom-private-question|fixture-private-answer/u);
    expect((await qualification(secondLead)).json().contactFieldAvailability).toEqual({ email: 'UNKNOWN', phone_number: 'UNKNOWN' });
    const listing = (token = discovery.token) => http.inject({ method: 'GET',
@@ -530,7 +540,7 @@ suite('hybrid receipts reuse existing PostgreSQL checkpoint transaction',()=>{
    expect(listed.json()).toMatchObject({ workspaceId: workspace, pageId, formId, completeness: 'UNKNOWN', truncated: false,
     items: [{ leadId, firstReceiptId: receipt.receiptId, nativeObservationId: timeline.json().nativeObservationId },
      { leadId: secondLead, firstReceiptId: observation.receiptId }] });
-   expect(listed.body).not.toContain('fixture-private@example.invalid');
+   expect(listed.body).not.toContain(META_J02_FIXTURE_EMAIL);
    expect((await listing(recoveredGrant.token)).statusCode).toBe(403);
    expect((await qualification('999999')).statusCode).toBe(404);
    expect((await qualification(leadId, recoveredGrant.token)).statusCode).toBe(403);
@@ -540,7 +550,7 @@ suite('hybrid receipts reuse existing PostgreSQL checkpoint transaction',()=>{
    const discoveryRow = (await db.query('SELECT metadata FROM integration_receipt WHERE id=$1', [observation.receiptId])).rows[0];
    expect(discoveryRow.metadata.observation.facts).toMatchObject({ formId, pageScan: 'EDGE_EXHAUSTED',
     leads: { [leadId]: '2026-11-03T10:30:00.000Z', [secondLead]: '2026-11-03T10:30:00.000Z' } });
-   expect(JSON.stringify(discoveryRow)).not.toContain('fixture-private@example.invalid');
+   expect(JSON.stringify(discoveryRow)).not.toContain(META_J02_FIXTURE_EMAIL);
    recoveryMode = 'partial';
    await new Promise(resolve => setTimeout(resolve, 1010));
    const capped = await discover(undefined, 2);

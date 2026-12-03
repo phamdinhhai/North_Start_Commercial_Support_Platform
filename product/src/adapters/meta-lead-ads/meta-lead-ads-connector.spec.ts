@@ -3,6 +3,7 @@ import { createServer, type Server, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { MetaLeadAdsConnector } from './meta-lead-ads-connector';
+import { META_J02_EMAIL_FIXTURE, META_J02_FIXTURE_EMAIL } from '../../ports/meta-lead-ads-fixture';
 
 const pageId = '1234567890123456';
 const formId = '2345678901234567';
@@ -75,8 +76,15 @@ describe('Meta Lead Ads signed fixture retrieval', () => {
     const payload = body();
     const observations = await connector.readSignedWebhook(payload, signature(payload));
     expect(observations[0].submittedContactFields).toEqual({ email: 'PRESENT', phone_number: 'EMPTY' });
+    expect(observations[0].syntheticEmailFixture).toBeUndefined();
     expect(requests[0].url.searchParams.get('fields')).toContain('field_data');
     expect(JSON.stringify(observations)).not.toMatch(/learner@example.invalid|custom-fixture-answer|fixture-private-answer/u);
+    respond = response => reply(response, { ...providerResult,
+      field_data: [{ name: 'email', values: [META_J02_FIXTURE_EMAIL] }],
+    });
+    const [fixture] = await connector.readSignedWebhook(payload, signature(payload));
+    expect(fixture.syntheticEmailFixture).toBe(META_J02_EMAIL_FIXTURE);
+    expect(JSON.stringify(fixture)).not.toContain(META_J02_FIXTURE_EMAIL);
     respond = response => reply(response, { ...providerResult, field_data: undefined });
     expect((await connector.readSignedWebhook(payload, signature(payload)))[0].submittedContactFields).toEqual({});
   });

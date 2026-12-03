@@ -4,6 +4,7 @@ import { IntegrationIntake } from './intake';
 import { issuerSecretPathAllowed } from './config';
 import type { AuthContext } from '../../ports/auth';
 import type { EnrollmentActor, IntegrationStore } from '../../ports/integration';
+import { META_J02_EMAIL_FIXTURE, META_J02_FIXTURE_EMAIL, type MetaLeadQualificationObservation } from '../../ports/meta-lead-ads-fixture';
 
 const secret = () => randomBytes(32).toString('base64url');
 const [k1, k2, issuer] = [secret(), secret(), secret()];
@@ -25,6 +26,42 @@ const b64 = (v: unknown) => Buffer.from(JSON.stringify(v)).toString('base64url')
 const header = (token: string) => JSON.parse(Buffer.from(token.split('.')[0], 'base64url').toString());
 
 describe('principal-authenticated enrollment issuance', () => {
+    it('resolves the fabricated J02 contact only from the selected signed receipt and form scope', async () => {
+        const pageId = '101', formId = '202', leadId = '303';
+        const scope = { workspaceId: 'ws-a', connectionId: 'fixture-form', pageId, accountId: pageId,
+            providerSurface: 'meta-lead-forms', target: { formId: 'fixture-' + formId } } as const;
+        const env: NodeJS.ProcessEnv = { ...base, NODE_ENV: 'test', HYBRID_FIXTURE_ENABLED: 'true', AIL_SCOPE_ALLOWLIST: JSON.stringify([scope]) };
+        const seen = '2026-12-03T00:00:00.000Z';
+        const receiptId = '00000000-0000-4000-8000-000000000001';
+        const observation: MetaLeadQualificationObservation = {
+            pageId, formId, leadId, createdAt: seen, nativeObservationId: 'fixture-native', firstSeenAt: seen,
+            firstReceiptId: receiptId, deliveryHistoryTruncated: false, timestampAgreement: 'UNKNOWN', completeness: 'UNKNOWN',
+            contactFieldAvailability: { email: 'PRESENT', phone_number: 'UNKNOWN' }, conflictingContactFields: [],
+            deliveries: [{ receiptId, connectionId: 'fixture-webhook', captureId: 'fixture-capture', receivedAt: seen,
+                source: 'SIGNED_WEBHOOK', submittedContactFields: { email: 'PRESENT' }, syntheticEmailFixture: META_J02_EMAIL_FIXTURE }],
+        };
+        const lookup = vi.fn<NonNullable<IntegrationStore['readMetaLeadQualification']>>()
+            .mockImplementation(async (_claim, _form, lead) => lead === leadId ? observation : undefined);
+        const svc = new IntegrationIntake({ ...setup().store, readMetaLeadQualification: lookup }, env);
+        const grant = await svc.enrollAsPrincipal(who('admin'), { connectionId: scope.connectionId });
+        const auth = 'Bearer ' + grant.token;
+        const view = await svc.readMetaLeadQualification(auth, formId, leadId);
+        expect(view.deliveries[0].syntheticContactReference).toBe(receiptId);
+        expect(JSON.stringify(view)).not.toContain(META_J02_FIXTURE_EMAIL);
+        await expect(svc.resolveMetaLeadSyntheticContact(auth, formId, leadId, receiptId)).resolves.toEqual({
+            kind: 'email', value: META_J02_FIXTURE_EMAIL, provenance: { workspaceId: 'ws-a', pageId, formId, leadId,
+                nativeObservationId: observation.nativeObservationId, receiptId, source: 'SIGNED_WEBHOOK' },
+        });
+        await expect(svc.resolveMetaLeadSyntheticContact(auth, '999', leadId, receiptId)).rejects.toMatchObject({ code: 'SCOPE_MISMATCH' });
+        await expect(svc.resolveMetaLeadSyntheticContact(auth, formId, '999', receiptId)).rejects.toMatchObject({ code: 'OBSERVATION_NOT_FOUND' });
+        await expect(svc.resolveMetaLeadSyntheticContact(auth, formId, leadId, 'another-receipt')).rejects.toMatchObject({ code: 'OBSERVATION_NOT_FOUND' });
+        lookup.mockResolvedValueOnce({ ...observation, deliveryHistoryTruncated: true });
+        await expect(svc.resolveMetaLeadSyntheticContact(auth, formId, leadId, receiptId)).rejects.toMatchObject({ code: 'OBSERVATION_NOT_FOUND' });
+        for (const mode of ['pilot', 'production', 'live']) {
+            env.APP_MODE = mode;
+            await expect(svc.resolveMetaLeadSyntheticContact(auth, formId, leadId, receiptId)).rejects.toMatchObject({ code: 'HYBRID_DISABLED' });
+        }
+    });
     it('ADR-006: denies unauthenticated, manager, sales, viewer and demo principals before persistence', async () => {
         const { svc, store } = make();
         await expect(svc.enrollAsPrincipal(null, {})).rejects.toMatchObject({ status: 401 });

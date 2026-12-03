@@ -88,9 +88,8 @@ export class ConfiguredHybridFixtureReader implements HybridFixtureReader {
    if (surface === 'meta-ads') return Object.keys(target).join() === 'campaignId' && Boolean(config.currency && config.timezone);
    if (surface === 'zalo-oa') return target.oaId === `fixture-${scope.accountId}`;
    if (surface === 'pancake-pos-orders' || surface === 'pancake-pos-product-variations') return target.shopId === `fixture-${scope.accountId}`;
-   return (!['google-ads', 'google-ads-ad-groups'].includes(surface) || Boolean(config.developerToken)) &&
-     (surface !== 'tiktok-marketing' || Boolean(config.reportDate) &&
-       (config.currency === undefined) === (config.timezone === undefined));
+   return surface !== 'tiktok-marketing' || Boolean(config.reportDate) &&
+       (config.currency === undefined) === (config.timezone === undefined);
   } catch {
    return false;
   }
@@ -216,7 +215,7 @@ export class ConfiguredHybridFixtureReader implements HybridFixtureReader {
    }
    const native = { accountId: scope.accountId, pageId: target.pageId, conversationId: target.conversationId };
    if (!technicalHistory) return { native, ...fixtureFacts(value.fixture_label) };
-   try { return { native, facts: { ...pancakeHistoryFacts(value, native) } }; }
+   try { return { native, facts: { ...pancakeHistoryFacts(value, native, undefined, true) } }; }
    catch { throw new IntegrationError('PROVIDER_RESPONSE_INVALID', 502); }
   });
  }

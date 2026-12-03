@@ -38,7 +38,8 @@ suite('Pancake message webhook fixture', () => {
       res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({
         success: true, page_id: pageId, conversation_id: conversationId, next_cursor: 'fixture-continuation',
         messages: [{ id: 'fixture-native-message', page_id: pageId, conversation_id: wrongScope ? 'fixture-other' : conversationId,
-          inserted_at: providerTime, message: 'fixture-history-private', sender: 'fixture-private-sender' },
+          inserted_at: providerTime, message: 'fixture-history-private', from: { name: 'fixture-private-sender' },
+          type: 'INBOX', has_phone: false, attachments: [] },
           { id: 'fixture-second-message', page_id: pageId, conversation_id: conversationId }],
       }));
     });
@@ -114,12 +115,15 @@ suite('Pancake message webhook fixture', () => {
         receipt: { receiptId: history.json().receiptId, captureId: 'fixture-history-2',
           originalEnrollmentId: enrollment.enrollmentId, payloadDigest: expect.stringMatching(/^[a-f0-9]{64}$/u), delivery: 'history' },
         qualificationFacts: { textPresence: 'UNKNOWN', contactPresence: 'UNKNOWN',
-          provenance: { receiptId: history.json().receiptId, delivery: 'history', textPresence: 'UNKNOWN' } },
+          channel: 'INBOX', phoneDetection: 'NOT_DETECTED', attachmentMetadata: 'ABSENT', parentCommentId: null,
+          provenance: { receiptId: history.json().receiptId, delivery: 'history', textPresence: 'UNKNOWN',
+            historyMetadata: 'HISTORY_MESSAGE_FIELDS' } },
       });
       const webhookObservation = await resolveReceipt(webhook.json().receiptId, 'fixture-native-message');
       expect(webhookObservation.qualificationFacts).toEqual({
         senderRole: 'UNKNOWN', direction: 'UNKNOWN', echo: 'UNKNOWN', textPresence: 'PRESENT',
-        contactPresence: 'PRESENT', replyToMessageId: 'UNKNOWN', attachmentMetadata: 'UNKNOWN',
+        contactPresence: 'PRESENT', replyToMessageId: 'UNKNOWN', channel: 'UNKNOWN', parentCommentId: null,
+        phoneDetection: 'UNKNOWN', attachmentMetadata: 'UNKNOWN',
         provenance: { receiptId: webhook.json().receiptId, delivery: 'webhook', textPresence: 'WEBHOOK_HAS_TEXT',
           contactPresence: 'SIGNED_J01_EMAIL_FIXTURE' },
       });

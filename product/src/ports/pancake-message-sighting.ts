@@ -1,16 +1,23 @@
 export const PANCAKE_TECHNICAL_HISTORY = 'pancake:technical-history-v1';
 
+type PancakeHistoryMetadata = {
+  readonly channel?: 'INBOX' | 'COMMENT';
+  readonly phoneDetection?: 'DETECTED' | 'NOT_DETECTED';
+  readonly attachmentPresence?: 'PRESENT' | 'ABSENT';
+  readonly parentCommentId?: string;
+};
+
 export interface PancakeHistoryFacts {
   readonly messages: Readonly<Record<string, {
     readonly observedAt: string;
     readonly occurredAt?: string;
     readonly lifecycle: PancakeMessageSighting['lifecycle'];
-  }>>;
+  } & PancakeHistoryMetadata>>;
   readonly continuation: 'PRESENT' | 'UNKNOWN';
 }
 
 export function pancakeHistoryFacts(value: Record<string, unknown>, native: { pageId: string; conversationId: string },
-  observedAt = new Date().toISOString()): PancakeHistoryFacts {
+  observedAt = new Date().toISOString(), includeQualificationMetadata = false): PancakeHistoryFacts {
   const { messages, next_cursor: next } = value;
   if (!Array.isArray(messages) || messages.length > 100 ||
       (next !== undefined && next !== null && (typeof next !== 'string' || !/^[\w.=-]{1,1024}$/u.test(next)))) {
@@ -27,9 +34,20 @@ export function pancakeHistoryFacts(value: Record<string, unknown>, native: { pa
     }
     const occurredAt = normalizePancakeOccurredAt(message.inserted_at);
     facts.set(message.id, { observedAt, ...(occurredAt ? { occurredAt } : {}),
-      lifecycle: message.is_removed === true ? 'deletion-labelled' : 'upsert-observed' });
+      lifecycle: message.is_removed === true ? 'deletion-labelled' : 'upsert-observed',
+      ...(includeQualificationMetadata && message.is_removed !== true ? historyMetadata(message) : {}) });
   }
   return { messages:Object.fromEntries(facts), continuation:typeof next === 'string' ? 'PRESENT' : 'UNKNOWN' };
+}
+
+function historyMetadata(message: Record<string, unknown>): PancakeHistoryMetadata {
+  return {
+    ...(message.type === 'INBOX' || message.type === 'COMMENT' ? { channel: message.type } : {}),
+    ...(typeof message.has_phone === 'boolean' ? { phoneDetection: message.has_phone ? 'DETECTED' : 'NOT_DETECTED' } : {}),
+    ...(Array.isArray(message.attachments) ? { attachmentPresence: message.attachments.length > 0 ? 'PRESENT' : 'ABSENT' } : {}),
+    ...(message.type === 'COMMENT' && typeof message.parent_id === 'string' && message.parent_id !== message.id &&
+      /^fixture-[\w-]{1,128}$/u.test(message.parent_id) ? { parentCommentId: message.parent_id } : {}),
+  };
 }
 
 export interface PancakeTechnicalReceiptReference {
@@ -37,7 +55,7 @@ export interface PancakeTechnicalReceiptReference {
   readonly messageId: string;
 }
 
-export interface PancakeTechnicalReceipt extends PancakeMessageSighting {
+export interface PancakeTechnicalReceipt extends PancakeMessageSighting, PancakeHistoryMetadata {
   readonly receiptStore: 'integration_receipt';
   readonly originalEnrollmentId: string;
   readonly payloadDigest: string;
@@ -55,29 +73,38 @@ export interface PancakeMessageQualificationFacts {
   readonly textPresence: 'PRESENT' | 'ABSENT' | 'UNKNOWN';
   readonly contactPresence: 'PRESENT' | 'UNKNOWN';
   readonly replyToMessageId: 'UNKNOWN';
-  readonly attachmentMetadata: 'UNKNOWN';
+  readonly channel: 'INBOX' | 'COMMENT' | 'UNKNOWN';
+  readonly parentCommentId: string | null;
+  readonly phoneDetection: 'DETECTED' | 'NOT_DETECTED' | 'UNKNOWN';
+  readonly attachmentMetadata: 'PRESENT' | 'ABSENT' | 'UNKNOWN';
   readonly provenance: {
     readonly receiptId: string;
     readonly delivery: PancakeMessageSighting['delivery'];
     readonly textPresence: 'WEBHOOK_HAS_TEXT' | 'UNKNOWN';
     readonly contactPresence: 'SIGNED_J01_EMAIL_FIXTURE' | 'UNKNOWN';
+    readonly historyMetadata?: 'HISTORY_MESSAGE_FIELDS';
   };
 }
 
 /** Presence of text does not establish contact, sender, or evidence eligibility. */
 export function pancakeQualificationFacts(receipt: Pick<PancakeTechnicalReceipt,
-  'receiptId' | 'delivery' | 'hasText' | 'contactFixture' | 'lifecycle'>): PancakeMessageQualificationFacts {
+  'receiptId' | 'delivery' | 'hasText' | 'contactFixture' | 'lifecycle' | keyof PancakeHistoryMetadata>): PancakeMessageQualificationFacts {
   const hasText = receipt.delivery === 'webhook' ? receipt.hasText : null;
   const textPresence = hasText === 'yes' ? 'PRESENT' : hasText === 'no' ? 'ABSENT' : 'UNKNOWN';
   const hasFixtureContact = receipt.delivery === 'webhook' && receipt.lifecycle === 'upsert-observed' &&
     textPresence === 'PRESENT' && receipt.contactFixture === 'SYNTHETIC_EMAIL_PROVIDED';
+  const history = receipt.delivery === 'history' && receipt.lifecycle === 'upsert-observed' ? receipt : undefined;
   return {
     senderRole: 'UNKNOWN', direction: 'UNKNOWN', echo: 'UNKNOWN', textPresence,
     contactPresence: hasFixtureContact ? 'PRESENT' : 'UNKNOWN',
-    replyToMessageId: 'UNKNOWN', attachmentMetadata: 'UNKNOWN',
+    replyToMessageId: 'UNKNOWN', channel: history?.channel ?? 'UNKNOWN',
+    parentCommentId: history?.parentCommentId ?? null, phoneDetection: history?.phoneDetection ?? 'UNKNOWN',
+    attachmentMetadata: history?.attachmentPresence ?? 'UNKNOWN',
     provenance: { receiptId: receipt.receiptId, delivery: receipt.delivery,
       textPresence: textPresence === 'UNKNOWN' ? 'UNKNOWN' : 'WEBHOOK_HAS_TEXT',
-      contactPresence: hasFixtureContact ? 'SIGNED_J01_EMAIL_FIXTURE' : 'UNKNOWN' },
+      contactPresence: hasFixtureContact ? 'SIGNED_J01_EMAIL_FIXTURE' : 'UNKNOWN',
+      ...(history && (history.channel || history.parentCommentId || history.phoneDetection || history.attachmentPresence)
+        ? { historyMetadata: 'HISTORY_MESSAGE_FIELDS' } : {}) },
   };
 }
 
