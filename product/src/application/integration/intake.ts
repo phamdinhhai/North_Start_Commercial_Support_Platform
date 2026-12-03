@@ -12,7 +12,7 @@ import type {SourceObservation} from '../../ports/source-observation';
 import { reconcilePancakeMessages } from './pancake-message-reconciliation';
 import { PANCAKE_MESSAGE_DELIVERY_LIMIT, PANCAKE_TECHNICAL_HISTORY, type PancakeMessageReconciliation,
     type PancakeTechnicalReceiptReference } from '../../ports/pancake-message-sighting';
-import { MESSENGER_WEBHOOK_OBSERVATION, type MessengerEvent } from '../../ports/messenger-observation';
+import { MESSENGER_WEBHOOK_OBSERVATION, messengerMessageId, type MessengerEvent } from '../../ports/messenger-observation';
 import { reconcileMessengerReceipts } from './messenger-reconciliation';
 import { META_QUALIFICATION_LIMIT } from '../../ports/meta-lead-ads-fixture';
 export { validateUpload } from './upload-validation';
@@ -372,13 +372,24 @@ export class IntegrationIntake {
         return claim;
     }
     async reconcileMessenger(auth: unknown) {
+        return this.readMessenger(auth);
+    }
+    async messengerMessageContext(auth: unknown, messageId: string) {
+        if (!messengerMessageId(messageId)) return fail('INPUT_INVALID', 400);
+        const context = await this.readMessenger(auth, messageId);
+        return { workspaceId:context.workspaceId, connectionId:context.connectionId, pageId:context.pageId,
+            conversationId:context.conversationId, authority:context.authority, verification:context.verification,
+            completeness:context.completeness, coverage:{ ...context.coverage, basis:'MATCHING_COMMITTED_DELIVERIES' as const },
+            messageId, message:context.messages.find(row => row.messageId === messageId) ?? null };
+    }
+    private async readMessenger(auth: unknown, messageId?: string) {
         const claim = this.hybridClaim(auth);
         if (claim.scope.providerSurface !== 'meta-page-message-history' || claim.scope.accountId !== claim.scope.pageId ||
             !claim.scope.target?.conversationId) {
             return fail('PROVIDER_OPERATION_SCOPE_MISMATCH', 403);
         }
         if (!this.store.readMessengerReceipts) return fail('HYBRID_READ_UNAVAILABLE', 503);
-        const receipts = await this.store.readMessengerReceipts(claim);
+        const receipts = await this.store.readMessengerReceipts(claim, messageId);
         return { workspaceId: claim.scope.workspaceId, connectionId: claim.scope.connectionId,
             pageId: claim.scope.pageId, conversationId: claim.scope.target.conversationId,
             ...reconcileMessengerReceipts(receipts) };

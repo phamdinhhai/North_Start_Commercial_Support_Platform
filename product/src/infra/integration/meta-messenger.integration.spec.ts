@@ -190,9 +190,23 @@ suite('Scoped messaging channel fixtures', () => {
     });
     expect(view.body).not.toMatch(/private-event-text|never-fetch|fixture-messenger-participant/u);
     expect((await reconciliation(foreignScope)).json()).toMatchObject({ messages: [], markers: [] });
+    const message = (id: string, enrollment = history) => app!.inject({ method: 'GET',
+      url: '/v1/hybrid/messenger/messages/' + encodeURIComponent(id), headers: { authorization: 'Bearer ' + enrollment.token } });
+    const detail = await message('m_observed');
+    expect(detail.statusCode).toBe(200);
+    expect(detail.json()).toMatchObject({ messageId:'m_observed', completeness:'UNKNOWN',
+      coverage:{ basis:'MATCHING_COMMITTED_DELIVERIES', truncated:false },
+      message:{ presence:'matched', deliveryState:'UNKNOWN', webhook:[
+        { fact:{ replyToMessageId:'m_earlier' } }, { fact:{ replyToMessageId:'m_earlier' } },
+      ] } });
+    expect(detail.body).not.toMatch(/m_echo|private-event-text|never-fetch|fixture-messenger-participant/u);
+    expect((await message('m_observed',foreignScope)).json()).toMatchObject({ message:null, completeness:'UNKNOWN' });
+    expect((await message('m_missing')).json()).toMatchObject({ message:null, completeness:'UNKNOWN' });
+    expect((await message('invalid-id')).statusCode).toBe(400);
     await app!.get(IntegrationIntake).revokeAsPrincipal({ workspaceId, userId: actor, role: 'admin', isDemo: false },
       { enrollmentId: history.enrollmentId });
     expect((await reconciliation()).statusCode).toBe(401);
+    expect((await message('m_observed')).statusCode).toBe(401);
     expect((await submit(inbound, 6)).statusCode).toBe(401);
     vi.stubEnv('MESSENGER_WEBHOOK_FIXTURE_ENABLED', 'false');
     expect((await submit(inbound, 6)).statusCode).toBe(404);

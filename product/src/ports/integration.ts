@@ -152,5 +152,5 @@ export interface IntegrationStore {
         ref: PancakeTechnicalReceiptReference): Promise<PancakeTechnicalReceipt | undefined>;
     readMetaLeadQualification?(enrollment: Enrollment, formId: string, leadId: string): Promise<MetaLeadQualificationObservation | undefined>;
     listMetaLeadQualifications?(enrollment: Enrollment, formId: string): Promise<readonly MetaLeadQualificationListItem[]>;
-    readMessengerReceipts?(enrollment: Enrollment): Promise<readonly MessengerReceipt[]>;
+    readMessengerReceipts?(enrollment: Enrollment, messageId?: string): Promise<readonly MessengerReceipt[]>;
 }

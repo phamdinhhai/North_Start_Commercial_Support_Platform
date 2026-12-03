@@ -22,3 +22,7 @@ Status recorded on the External branch `candidate/external-interoperability-2026
 5. Approve the candidate provider and fields for a future read-only pilot.
 
 These decisions affect schema authority, custody, migrations, CI and release gates. No live provider access or consequential operation is enabled by this register.
+
+## Current technical expansion record
+
+TikTok now has executable advertiser-context, local-day, currency, unit and provenance normalization in `TikTokMarketingConnector` and `ConfiguredHybridFixtureReader`. Durable recurring persistence remains blocked until Core owns a typed provider stream migration. The official MCP interoperability slice is isolated under `product/scripts/mcp-interop`, uses `@modelcontextprotocol/sdk@1.32.2`, npm integrity `sha512-SWsVtH/0vULSQStoZ6xxH2K09Li8fXYTMC64ZeogCdpZ3XSi1eCPOByV1OpuJxuI3OcmHhosDWYyii07tpPsLw==`, retains the MIT notice and has an independent client test. The product root lockfile and application runtime remain unchanged.

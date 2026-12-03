@@ -165,12 +165,31 @@ export class TikTokMarketingConnector {
   }
 
   async discoverAdvertiser(): Promise<{ advertiserId: string }> {
-    const data = await this.get(advertiserInfo([this.advertiserId], this.accessToken, ['advertiser_id']));
-    if (!Array.isArray(data.list)) throw new TikTokReadError('INVALID_RESPONSE');
-    if (data.list.length !== 1 || record(data.list[0]).advertiser_id !== this.advertiserId) {
-      throw new TikTokReadError('SCOPE_MISMATCH');
-    }
+    await this.readAdvertiser(['advertiser_id']);
     return { advertiserId: this.advertiserId };
+  }
+
+  async readReportingContext(): Promise<{ currency: string; timezone: string }> {
+    const { currency, timezone } = await this.readAdvertiser(['advertiser_id', 'currency', 'timezone']);
+    if (typeof currency !== 'string' || !/^[A-Z]{3}$/u.test(currency) ||
+        typeof timezone !== 'string' || !/^[A-Za-z0-9_+\-/]{1,64}$/u.test(timezone)) {
+      throw new TikTokReadError('INVALID_RESPONSE');
+    }
+    try {
+      new Intl.DateTimeFormat('en', { timeZone: timezone });
+    } catch {
+      throw new TikTokReadError('INVALID_RESPONSE');
+    }
+    return { currency, timezone };
+  }
+
+  private async readAdvertiser(fields: readonly string[]) {
+    const data = await this.get(advertiserInfo([this.advertiserId], this.accessToken, fields));
+    if (!Array.isArray(data.list)) throw new TikTokReadError('INVALID_RESPONSE');
+    if (data.list.length !== 1) throw new TikTokReadError('SCOPE_MISMATCH');
+    const advertiser = record(data.list[0]);
+    if (advertiser.advertiser_id !== this.advertiserId) throw new TikTokReadError('SCOPE_MISMATCH');
+    return advertiser;
   }
 
   async readCampaignPage(input: { page?: number; campaignId?: string } = {}): Promise<TikTokInventoryPage<TikTokCampaign>> {

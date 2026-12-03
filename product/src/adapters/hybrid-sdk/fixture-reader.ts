@@ -53,6 +53,11 @@ export class ConfiguredHybridFixtureReader implements HybridFixtureReader {
        (v.reportDate !== undefined && (typeof v.reportDate !== 'string' || !/^\d{4}-\d{2}-\d{2}$/u.test(v.reportDate)))) {
     throw new Error('HYBRID_FIXTURE_CONFIG_INVALID');
    }
+   if (v.accessToken.startsWith('tiktok-fixture') && ((v.currency !== undefined && (typeof v.currency !== 'string' || !/^[A-Z]{3}$/u.test(v.currency))) ||
+       (v.timezone !== undefined && (typeof v.timezone !== 'string' || !/^[A-Za-z0-9_+\-/]{1,64}$/u.test(v.timezone))) ||
+       (v.currency === undefined) !== (v.timezone === undefined))) {
+    throw new Error('HYBRID_FIXTURE_CONFIG_INVALID');
+   }
    loopback(v.baseUrl);
    const key=JSON.stringify([v.workspaceId,v.connectionId]);
    if(seen.has(key))throw new Error('DUPLICATE_CREDENTIAL_SCOPE');
@@ -84,7 +89,8 @@ export class ConfiguredHybridFixtureReader implements HybridFixtureReader {
    if (surface === 'zalo-oa') return target.oaId === `fixture-${scope.accountId}`;
    if (surface === 'pancake-pos-orders' || surface === 'pancake-pos-product-variations') return target.shopId === `fixture-${scope.accountId}`;
    return (!['google-ads', 'google-ads-ad-groups'].includes(surface) || Boolean(config.developerToken)) &&
-     (surface !== 'tiktok-marketing' || Boolean(config.reportDate));
+     (surface !== 'tiktok-marketing' || Boolean(config.reportDate) &&
+       (config.currency === undefined) === (config.timezone === undefined));
   } catch {
    return false;
   }

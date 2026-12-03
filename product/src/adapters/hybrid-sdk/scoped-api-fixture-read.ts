@@ -12,6 +12,8 @@ interface FixtureConnection {
   readonly managedBearer?: boolean;
   readonly developerToken?: string;
   readonly reportDate?: string;
+  readonly currency?: string;
+  readonly timezone?: string;
 }
 
 type ProviderReadScope = IntegrationScope & {
@@ -240,11 +242,24 @@ async function readProvider(
   }
   const reportDate = connection.reportDate;
   if (!reportDate) throw new IntegrationError('PROVIDER_REPORT_DATE_REQUIRED', 503);
+  let context: Awaited<ReturnType<TikTokMarketingConnector['readReportingContext']>> | undefined;
+  if (connection.currency !== undefined || connection.timezone !== undefined) {
+    if (!connection.currency || !connection.timezone) throw new IntegrationError('PROVIDER_REPORT_CONTEXT_REQUIRED', 503);
+    await beforeDispatch();
+    context = await connector.readReportingContext();
+    if (context.currency !== connection.currency || context.timezone !== connection.timezone) {
+      throw new IntegrationError('PROVIDER_REPORT_CONTEXT_MISMATCH', 502);
+    }
+  }
   const row = await findScopedRow(async (queryPage: number | undefined) => {
     const page = await connector.readReportPage({ startDate: reportDate, endDate: reportDate, page: queryPage });
     return { records: page.records, next: page.nextPage };
   }, record => record.campaignId === providerResourceId && record.date === reportDate, beforeDispatch);
   return { native, facts: {
     providerResourceId: row.campaignId, reportDate, impressions: row.impressions, clicks: row.clicks, spend: row.spend,
+    ...(context ? { ...context, reportingFacts: {
+      period: 'ADVERTISER_LOCAL_DAY', impressionsUnit: 'COUNT', clicksUnit: 'COUNT', spendUnit: 'CURRENCY_MAJOR_DECIMAL',
+      apiProduct: 'TIKTOK_MARKETING_BASIC_REPORT_V1_3', completeness: 'UNKNOWN',
+    } } : {}),
   } };
 }
