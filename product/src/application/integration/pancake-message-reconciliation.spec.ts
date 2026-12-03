@@ -78,6 +78,19 @@ describe('Pancake technical message reconciliation', () => {
     });
   });
 
+  it('distinguishes an empty original text from an omitted original while dropping deleted content facts', () => {
+    const message = { id: 'fixture-original', page_id: target.pageId, conversation_id: target.conversationId };
+    const facts = pancakeHistoryFacts({ messages: [
+      { ...message, original_message: '   ' },
+      { ...message, id: 'fixture-omitted', message: 'rendered text' },
+      { ...message, id: 'fixture-deleted', is_removed: true, original_message: 'private fixture text' },
+    ] }, target, history.observedAt);
+    expect(facts.messages['fixture-original'].originalTextAvailability).toBe('EMPTY');
+    expect(facts.messages['fixture-omitted'].originalTextAvailability).toBeUndefined();
+    expect(facts.messages['fixture-deleted'].originalTextAvailability).toBeUndefined();
+    expect(JSON.stringify(facts)).not.toMatch(/private fixture text|rendered text/u);
+  });
+
   it('reports conflicting provider facts even without a history sighting', () => {
     const result = reconcilePancakeMessages(target, [webhook, { ...webhook, lifecycle: 'deletion-labelled',
       receiptId: 'revision-conflict', occurredAt: '2026-12-02T00:00:00.000001Z' }]);

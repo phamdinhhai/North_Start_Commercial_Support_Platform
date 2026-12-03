@@ -122,7 +122,7 @@ suite('Pancake message webhook fixture', () => {
       });
       const webhookObservation = await resolveReceipt(webhook.json().receiptId, 'fixture-native-message');
       expect(webhookObservation.qualificationFacts).toEqual({
-        senderRole: 'UNKNOWN', direction: 'UNKNOWN', echo: 'UNKNOWN', textPresence: 'PRESENT',
+        senderRole: 'UNKNOWN', direction: 'UNKNOWN', echo: 'UNKNOWN', textPresence: 'PRESENT', originalTextAvailability: 'UNKNOWN',
         contactPresence: 'PRESENT', contactOrigin: 'UNKNOWN', replyToMessageId: 'UNKNOWN', channel: 'INBOX', parentCommentId: null,
         phoneDetection: 'DETECTED', attachmentMetadata: 'ABSENT',
         provenance: { receiptId: webhook.json().receiptId, delivery: 'webhook', textPresence: 'WEBHOOK_HAS_TEXT',

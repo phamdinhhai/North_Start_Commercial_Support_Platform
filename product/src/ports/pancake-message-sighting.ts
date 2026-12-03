@@ -4,6 +4,7 @@ export type PancakeMessageMetadata = {
   readonly channel?: 'INBOX' | 'COMMENT';
   readonly phoneDetection?: 'DETECTED' | 'NOT_DETECTED';
   readonly attachmentPresence?: 'PRESENT' | 'ABSENT';
+  readonly originalTextAvailability?: 'PRESENT' | 'EMPTY';
   readonly parentCommentId?: string;
 };
 
@@ -14,6 +15,8 @@ export function pancakeMessageMetadata(message: Record<string, unknown>): Pancak
     ...(message.type === 'INBOX' || message.type === 'COMMENT' ? { channel: message.type } : {}),
     ...(typeof message.has_phone === 'boolean' ? { phoneDetection: message.has_phone ? 'DETECTED' : 'NOT_DETECTED' } : {}),
     ...(Array.isArray(message.attachments) ? { attachmentPresence: message.attachments.length > 0 ? 'PRESENT' : 'ABSENT' } : {}),
+    ...(typeof message.original_message === 'string'
+      ? { originalTextAvailability: message.original_message.trim() ? 'PRESENT' : 'EMPTY' } : {}),
     ...(message.type === 'COMMENT' && typeof message.parent_id === 'string' && message.parent_id !== message.id &&
       commentId.test(message.parent_id) ? { parentCommentId: message.parent_id } : {}),
   };
@@ -26,6 +29,8 @@ export function readPancakeMessageMetadata(value: unknown, messageId: string): P
     ...(facts.channel === 'INBOX' || facts.channel === 'COMMENT' ? { channel: facts.channel } : {}),
     ...(facts.phoneDetection === 'DETECTED' || facts.phoneDetection === 'NOT_DETECTED' ? { phoneDetection: facts.phoneDetection } : {}),
     ...(facts.attachmentPresence === 'PRESENT' || facts.attachmentPresence === 'ABSENT' ? { attachmentPresence: facts.attachmentPresence } : {}),
+    ...(facts.originalTextAvailability === 'PRESENT' || facts.originalTextAvailability === 'EMPTY'
+      ? { originalTextAvailability: facts.originalTextAvailability } : {}),
     ...(facts.channel === 'COMMENT' && typeof facts.parentCommentId === 'string' && facts.parentCommentId !== messageId &&
       commentId.test(facts.parentCommentId) ? { parentCommentId: facts.parentCommentId } : {}),
   };
@@ -90,6 +95,7 @@ export interface PancakeMessageQualificationFacts {
   readonly direction: 'UNKNOWN';
   readonly echo: 'UNKNOWN';
   readonly textPresence: 'PRESENT' | 'ABSENT' | 'UNKNOWN';
+  readonly originalTextAvailability: 'PRESENT' | 'EMPTY' | 'UNKNOWN';
   readonly contactPresence: 'PRESENT' | 'UNKNOWN';
   readonly contactOrigin: 'UNKNOWN';
   readonly replyToMessageId: 'UNKNOWN';
@@ -117,9 +123,11 @@ export function pancakeQualificationFacts(receipt: Pick<PancakeTechnicalReceipt,
     textPresence === 'PRESENT' && (receipt.contactFixture === 'SYNTHETIC_EMAIL_PROVIDED' ||
       receipt.contactFixture === 'SYNTHETIC_EVENING_CLASS_INQUIRY');
   const facts = receipt.lifecycle === 'upsert-observed' ? receipt : undefined;
-  const hasMetadata = Boolean(facts && (facts.channel || facts.parentCommentId || facts.phoneDetection || facts.attachmentPresence));
+  const hasMetadata = Boolean(facts && (facts.channel || facts.parentCommentId || facts.phoneDetection ||
+    facts.attachmentPresence || facts.originalTextAvailability));
   return {
     senderRole: 'UNKNOWN', direction: 'UNKNOWN', echo: 'UNKNOWN', textPresence,
+    originalTextAvailability: facts?.originalTextAvailability ?? 'UNKNOWN',
     contactPresence: hasFixtureContact ? 'PRESENT' : 'UNKNOWN', contactOrigin: 'UNKNOWN',
     replyToMessageId: 'UNKNOWN', channel: facts?.channel ?? 'UNKNOWN',
     parentCommentId: facts?.parentCommentId ?? null, phoneDetection: facts?.phoneDetection ?? 'UNKNOWN',

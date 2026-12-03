@@ -29,6 +29,7 @@ export function reconcilePancakeMessages(target: { pageId: string; conversationI
     const metadataAgreement = {
       channel: agreement(deliveries, item => item.channel), phoneDetection: agreement(deliveries, item => item.phoneDetection),
       attachmentPresence: agreement(deliveries, item => item.attachmentPresence), parentCommentId: agreement(deliveries, item => item.parentCommentId),
+      originalTextAvailability: agreement(deliveries, item => item.originalTextAvailability),
     };
     return {
       identity: { ...target, messageId },

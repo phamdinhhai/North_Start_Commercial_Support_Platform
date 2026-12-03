@@ -47,7 +47,7 @@ describe('Pancake technical acquisition parity', () => {
       PANCAKE_WEBHOOK_FIXTURE_ENABLED: 'true', PANCAKE_WEBHOOK_FIXTURE_SECRET: secret };
     try {
       for (const [name, value] of Object.entries(env)) vi.stubEnv(name, value);
-      const expected = { channel: 'COMMENT', phoneDetection: 'DETECTED', attachmentPresence: 'PRESENT',
+      const expected = { channel: 'COMMENT', phoneDetection: 'DETECTED', attachmentPresence: 'PRESENT', originalTextAvailability: 'PRESENT',
         parentCommentId: 'fixture-parent' };
       const reader = new ConfiguredHybridFixtureReader(JSON.stringify([
         { ...scope, baseUrl, accessToken: staticToken, expiresAt: '2099-01-01T00:00:00Z' },

@@ -7,6 +7,7 @@ The technical paths use one message metadata contract. The signed webhook verifi
 | Fact | Meaning in the fixture contract |
 | --- | --- |
 | Message type | `INBOX` or `COMMENT` from the individual message. |
+| `original_message` | Nonblank original text reports `PRESENT`. An explicit blank string reports `EMPTY`, and an omitted or unsupported value stays `UNKNOWN`. Only availability is persisted. The rendered `message` field does not establish original text availability. |
 | Provider and observation time | Provider `inserted_at` and transport observation time are separate. A capture can contain multiple messages. |
 | `has_phone` | Provider phone detection on this message. `false` reports `NOT_DETECTED`, while an omitted field contributes no fact. A phone value, ownership, permission and consent remain unknown. |
 | `attachments` | Presence or explicit absence from an array. Attachment URLs, values and content remain outside the receipt. |
@@ -46,6 +47,8 @@ Credential custody is out of band. Application creation, provider reviews, permi
 ## Shared-lane follow-up for Core
 
 Tested Core `fe3dab00fcf04ebea9a8f0de55bd04194a6c53b5`, helper blob `878ed8e4eafaad8e11934aa99251853ec7842810`, against two Node processes and a unique disposable scratch root. The paused loser hit `EEXIST`, winner exit was `0`, loser exit was `1`, the published winning state survived, and a foreign owner release exited `1`. A same-owner/candidate heartbeat with a different reservation token still exited `0`. A partial or interrupted-release marker with no `owner.json` reported `AVAILABLE` even though acquisition exited `1`. The remaining ownership contract needs tokens for heartbeat and release, truthful incomplete status, and lifecycle enforcement by the owner. This test did not start or stop PostgreSQL and removed its scratch files after completion.
+
+A second injected-failure reproduction confirmed cleanup is still unsafe. The faulted loser observed the marker absent, paused before `mkdir`, then raised `EACCES` while the winner acquired and published `owner.json`. The winner exited `0`, the loser exited `1`, and both winner marker and owner state were deleted by the loser's non-`EEXIST` cleanup path. Cleanup needs proof of successful directory creation plus a reservation token or equivalent compare-and-delete. Error-code filtering alone does not establish ownership.
 
 ## TikTok reporting preparation
 
