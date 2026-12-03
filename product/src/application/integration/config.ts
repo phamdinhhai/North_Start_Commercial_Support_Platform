@@ -123,3 +123,7 @@ export function loadConfig(env: NodeJS.ProcessEnv): IntakeConfig {
     const active = keys.find((k): k is SigningKey & { secret: string } => k.state === 'active' && !!k.secret)!;
     return { issuer, keys, active, scopes: allowlist(env) };
 }
+export function allowsSyntheticMetaContact(env: NodeJS.ProcessEnv): boolean {
+    const appMode = (env.APP_MODE ?? '').trim().toLowerCase();
+    return env.DEPLOYMENT_MODE === 'test' && env.NODE_ENV === 'test' && (appMode === '' || appMode === 'test');
+}

@@ -7,6 +7,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { AppModule } from '../../app.module';
 import { IntegrationIntake } from '../../application/integration/intake';
 import { decodePancakeSynthetic, PANCAKE_SYNTHETIC_FIXTURE } from '../../adapters/pancake-synthetic/pancake-synthetic';
+import { PANCAKE_J01_CONTACT_MESSAGE } from '../../ports/pancake-message-sighting';
 import { admitSyncObservation } from '../../application/durable-sync/admission';
 import { runPancakeSyntheticSync } from '../../application/durable-sync/pancake-fixture-sync';
 import { TestOnlyProviderCredentialStore } from '../../application/provider-credentials/test-only-credential-store';
@@ -37,7 +38,8 @@ suite('Pancake message webhook fixture', () => {
       res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({
         success: true, page_id: pageId, conversation_id: conversationId, next_cursor: 'fixture-continuation',
         messages: [{ id: 'fixture-native-message', page_id: pageId, conversation_id: wrongScope ? 'fixture-other' : conversationId,
-          inserted_at: providerTime, message: 'fixture-history-private', sender: 'fixture-private-sender' },
+          inserted_at: providerTime, message: 'fixture-history-private', from: { name: 'fixture-private-sender' },
+          type: 'INBOX', has_phone: false, attachments: [] },
           { id: 'fixture-second-message', page_id: pageId, conversation_id: conversationId }],
       }));
     });
@@ -56,7 +58,8 @@ suite('Pancake message webhook fixture', () => {
       const baseUrl = 'http://127.0.0.1:' + (provider.address() as AddressInfo).port + '/';
       const env = { DEPLOYMENT_MODE: 'test', AIL_RESEARCH_ENABLED: 'true', AIL_SCOPE_ALLOWLIST: JSON.stringify([scope]),
         AIL_SIGNING_SECRET: randomBytes(32).toString('hex'), HYBRID_FIXTURE_ENABLED: 'true', AUTH_MODE: 'legacy', PILOT_STORE_MODE: 'memory',
-        PANCAKE_WEBHOOK_FIXTURE_ENABLED: 'true', PANCAKE_WEBHOOK_FIXTURE_SECRET: secret, PANCAKE_TECHNICAL_HISTORY_ENABLED: 'true' };
+        PANCAKE_WEBHOOK_FIXTURE_ENABLED: 'true', PANCAKE_WEBHOOK_FIXTURE_SECRET: secret, PANCAKE_TECHNICAL_HISTORY_ENABLED: 'true',
+        PANCAKE_J01_CONTACT_FIXTURE_ENABLED: 'true' };
       for (const [key, value] of Object.entries(env)) vi.stubEnv(key, value);
       const reader = new ConfiguredHybridFixtureReader(JSON.stringify([{ ...scope, baseUrl, accessToken: token, expiresAt: '2099-01-01T00:00:00Z' }]));
       const composition = await Test.createTestingModule({ imports: [AppModule] })
@@ -82,7 +85,7 @@ suite('Pancake message webhook fixture', () => {
       fixture.payload.page_id = pageId;
       fixture.payload.data.conversation.id = conversationId;
       Object.assign(fixture.payload.data.message, { id: 'fixture-native-message', page_id: pageId, conversation_id: conversationId,
-        inserted_at: providerTime, message: 'fixture-webhook-private' });
+        inserted_at: providerTime, message: PANCAKE_J01_CONTACT_MESSAGE });
       const raw = Buffer.from(JSON.stringify(fixture));
       const webhook = await app.inject({ method: 'POST', url: '/v1/hybrid/pancake/webhook',
         headers: { ...headers, 'x-pancake-signature': 'sha256=' + createHmac('sha256', secret).update(raw).digest('hex') },
@@ -104,14 +107,29 @@ suite('Pancake message webhook fixture', () => {
           { receiptId: webhook.json().receiptId, receiptStore: 'integration_receipt', delivery: 'webhook' },
           { receiptId: history.json().receiptId, receiptStore: 'integration_receipt', delivery: 'history' },
         ] }, { identity: { messageId: 'fixture-second-message' }, status: 'history_only', unknownFacts: ['occurredAt'] }] });
-      expect(view.body).not.toMatch(/fixture-private-sender|fixture-(?:history|webhook)-private|fixture-continuation/u);
+      expect(view.body).not.toMatch(/fixture-private-sender|fixture-history-private|fixture-continuation|learner@example.invalid/u);
       const resolveReceipt = (receiptId: string, messageId: string) =>
         app!.get(IntegrationIntake).resolvePancakeTechnicalReceipt(headers.authorization, { receiptId, messageId });
       await expect(resolveReceipt(history.json().receiptId, 'fixture-native-message')).resolves.toMatchObject({
         workspaceId, connectionId: connection.id, pageId, conversationId, completeness: 'UNKNOWN',
         receipt: { receiptId: history.json().receiptId, captureId: 'fixture-history-2',
           originalEnrollmentId: enrollment.enrollmentId, payloadDigest: expect.stringMatching(/^[a-f0-9]{64}$/u), delivery: 'history' },
+        qualificationFacts: { textPresence: 'UNKNOWN', contactPresence: 'UNKNOWN',
+          channel: 'INBOX', phoneDetection: 'NOT_DETECTED', attachmentMetadata: 'ABSENT', parentCommentId: null,
+          provenance: { receiptId: history.json().receiptId, delivery: 'history', textPresence: 'UNKNOWN',
+            historyMetadata: 'HISTORY_MESSAGE_FIELDS' } },
       });
+      const webhookObservation = await resolveReceipt(webhook.json().receiptId, 'fixture-native-message');
+      expect(webhookObservation.qualificationFacts).toEqual({
+        senderRole: 'UNKNOWN', direction: 'UNKNOWN', echo: 'UNKNOWN', textPresence: 'PRESENT',
+        contactPresence: 'PRESENT', replyToMessageId: 'UNKNOWN', channel: 'UNKNOWN', parentCommentId: null,
+        phoneDetection: 'UNKNOWN', attachmentMetadata: 'UNKNOWN',
+        provenance: { receiptId: webhook.json().receiptId, delivery: 'webhook', textPresence: 'WEBHOOK_HAS_TEXT',
+          contactPresence: 'SIGNED_J01_EMAIL_FIXTURE' },
+      });
+      expect(JSON.stringify(webhookObservation)).not.toContain('learner@example.invalid');
+      const persisted = await db.query('SELECT metadata FROM integration_receipt WHERE id=$1', [webhook.json().receiptId]);
+      expect(JSON.stringify(persisted.rows)).not.toContain('learner@example.invalid');
       await expect(resolveReceipt(webhook.json().receiptId, 'fixture-second-message'))
         .rejects.toMatchObject({ code: 'OBSERVATION_NOT_FOUND' });
       expect(await counts()).toEqual(before);

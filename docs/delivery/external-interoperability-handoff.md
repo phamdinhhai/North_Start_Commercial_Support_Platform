@@ -29,3 +29,9 @@ At `614b9b9`, product typecheck, lint and strict architecture passed, alongside 
 Final closeout measured C 9.74 GiB free, D 13.86 GiB free and 1.70 GiB available RAM, compared with C 10.04 GiB, D 13.90 GiB and 3.04 GiB at wave start. These are host-wide readings. The 93 worktrees were retained. The isolated interoperability package installed 95 dependencies. External reused the existing worktree and retained server. The runner created and dropped three isolated databases. Existing application dependencies, donor sources and providers were unchanged. The cluster PID file and listener were absent, with zero External-owned verification processes.
 
 Core owns the decision on additive stream/source/credential schema and official CI. Owner authorization is required before a live pilot for a named workspace/account, an approved provider permission, retained fields and a stop plan.
+
+## Current Design Partner journey slice
+
+The external candidate now provides a server-owned J01 Pancake qualification projection. Native message identity, receipt and delivery provenance, observed and occurrence time and text presence are available. The approved fabricated J01 sentence can expose only `contactPresence=PRESENT` under a test-only feature gate. Sender, direction, echo, reply and attachment facts remain `UNKNOWN`. Technical receipts cannot be attached directly to a Lead and no canonical entity is created.
+
+The J02 Meta qualification view keeps native Lead, Page/form, first-seen, delivery, timestamp conflict and bounded completeness facts. A test-only synthetic contact-field probe reduces the approved fixture to `email` and `phone_number` availability markers. It never retains submitted values or unknown custom fields. Production and live-provider configurations reject the probe.

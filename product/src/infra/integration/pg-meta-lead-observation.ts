@@ -1,14 +1,24 @@
 import { createHash } from 'node:crypto';
 import { IntegrationError, type IntegrationScope, type Upload } from '../../ports/integration';
 import type { SqlExecutor } from '../postgres/postgres.service';
-import { META_QUALIFICATION_LIMIT, type MetaLeadQualificationListItem, type MetaLeadQualificationObservation } from '../../ports/meta-lead-ads-fixture';
+import { META_J02_EMAIL_FIXTURE, META_QUALIFICATION_LIMIT, type MetaLeadQualificationListItem, type MetaLeadQualificationObservation,
+  type MetaSubmittedContactFields } from '../../ports/meta-lead-ads-fixture';
 
 const nativeId = /^[1-9]\d{0,19}$/u;
 const indexed = 'meta-lead-native-observation';
+const contactFields = ['email', 'phone_number'] as const;
 
 function record(value: unknown): Record<string, unknown> | undefined {
   return value !== null && typeof value === 'object' && !Array.isArray(value)
     ? value as Record<string, unknown> : undefined;
+}
+
+function readContactFields(raw: unknown): MetaSubmittedContactFields {
+  const fields = record(raw);
+  return Object.fromEntries(contactFields.flatMap(name => {
+    const value = fields?.[name];
+    return value === 'PRESENT' || value === 'EMPTY' ? [[name, value]] : [];
+  }));
 }
 
 function reference(scope: IntegrationScope, formId: string, leadId: string) {
@@ -78,11 +88,18 @@ export async function readMetaLeadQualification(tx: SqlExecutor, scope: Integrat
   const limit = 100;
   const { rows } = await tx.query<{
     id: string; connection_id: string; capture_id: string; received_at: Date; created_at: string; source: string | null;
+    contact_fields: unknown; email_fixture: string | null;
   }>(`SELECT r.id,e.scope->>'connectionId' AS connection_id,r.capture_id,r.received_at,
     CASE WHEN e.scope->>'providerSurface'='meta-lead-forms' THEN r.metadata->'observation'->'facts'->'leads'->>$4
       ELSE r.metadata #>> '{observation,facts,createdAt}' END AS created_at,
     CASE WHEN e.scope->>'providerSurface'='meta-lead-forms' THEN 'FORM_DISCOVERY'
-      ELSE r.metadata #>> '{observation,facts,deliverySource}' END AS source
+      ELSE r.metadata #>> '{observation,facts,deliverySource}' END AS source,
+    CASE WHEN e.scope->>'providerSurface'='meta-lead-ads'
+      AND r.metadata #>> '{observation,facts,deliverySource}'='SIGNED_WEBHOOK'
+      THEN r.metadata #> '{observation,facts,submittedContactFields}' END AS contact_fields,
+    CASE WHEN e.scope->>'providerSurface'='meta-lead-ads'
+      AND r.metadata #>> '{observation,facts,deliverySource}'='SIGNED_WEBHOOK'
+      THEN r.metadata #>> '{observation,facts,syntheticEmailFixture}' END AS email_fixture
     FROM integration_receipt r JOIN integration_enrollment e ON e.id=r.enrollment_id
     WHERE e.scope @> jsonb_build_object('workspaceId',$1::text,'pageId',$2::text)
       AND r.metadata #>> '{observation,sourceAuthority}'='synthetic_fixture'
@@ -96,16 +113,29 @@ export async function readMetaLeadQualification(tx: SqlExecutor, scope: Integrat
     ORDER BY r.received_at,r.id LIMIT $5`, [scope.workspaceId, scope.pageId, formId, leadId, limit + 1]);
   const inspected = rows.slice(0, limit);
   const conflict = inspected.some(row => row.created_at !== first.created_at);
+  const sightings = inspected.map(row => ({ row, fields: readContactFields(row.contact_fields) }));
+  const conflictingContactFields: (keyof MetaSubmittedContactFields)[] = [];
+  const availability = (key: keyof MetaSubmittedContactFields) => {
+    const known = new Set(sightings.map(({ fields }) => fields[key]));
+    known.delete(undefined);
+    if (known.size > 1) conflictingContactFields.push(key);
+    return known.size === 1 ? known.values().next().value ?? 'UNKNOWN' : 'UNKNOWN';
+  };
   return {
     nativeObservationId, leadId, formId, pageId: scope.pageId, createdAt: first.created_at,
     firstSeenAt: first.first_seen.toISOString(), firstReceiptId: first.receipt_id,
-    deliveries: inspected.map(row => ({ receiptId: row.id, connectionId: row.connection_id, captureId: row.capture_id,
+    deliveries: sightings.map(({ row, fields }) => ({ receiptId: row.id, connectionId: row.connection_id, captureId: row.capture_id,
       receivedAt: row.received_at.toISOString(), source: row.source === 'FORM_DISCOVERY' || row.source === 'SIGNED_WEBHOOK' ||
-        row.source === 'KNOWN_LEAD_RECOVERY' ? row.source : 'UNKNOWN' })),
+        row.source === 'KNOWN_LEAD_RECOVERY' ? row.source : 'UNKNOWN',
+      ...(Object.keys(fields).length ? { submittedContactFields: fields } : {}),
+      ...(fields.email === 'PRESENT' && row.email_fixture === META_J02_EMAIL_FIXTURE
+        ? { syntheticEmailFixture: META_J02_EMAIL_FIXTURE } : {}) })),
     deliveryHistoryTruncated: rows.length > limit,
     timestampAgreement: conflict ? 'CONFLICT_IN_INSPECTED_DELIVERIES'
       : inspected.length > 1 ? 'MATCHED_IN_INSPECTED_DELIVERIES' : 'UNKNOWN',
     completeness: 'UNKNOWN',
+    contactFieldAvailability: { email: availability('email'), phone_number: availability('phone_number') },
+    conflictingContactFields,
   };
 }
 

@@ -7,6 +7,12 @@ The retained fixture cluster is owned by External and is available for Core's ex
 - Clients `pgsql/bin/psql.exe`, `createdb.exe`, `pg_dump.exe` and `pg_restore.exe` from PostgreSQL 16.16.
 - Cluster `data`, with loopback only on `127.0.0.1:55445`. Evidence and temporary products use `wave5-temp` on D.
 
+## Host reservation before startup
+
+Core owns the shared helper at `product/scripts/shared-pg16-lane.mjs`. As observed at `c547ffe5e6ee4176e80d3730a26452976c04ca13`, its acquisition error handler can remove the winner's marker if another process wins `mkdir`. The helper needs to separate failed `mkdir` from failed state initialization and leave an incomplete reservation blocking acquisition until the initiating owner can resolve it. A missing owner file must report an incomplete reservation while the directory exists. Heartbeat expiry carries no stop or cleanup authority.
+
+After Core lands the correction, reserve the lane using `NS_PG16_LANE_OWNER` with a unique run ID, `NS_PG16_LANE_CANDIDATE_SHA` with the exact candidate and `node scripts/shared-pg16-lane.mjs acquire`. Run the commands below only with the reservation held. Keep the same reservation through serial PostgreSQL and Chromium work. After owned runtime and database teardown, release it with the same owner, candidate and `node scripts/shared-pg16-lane.mjs release`.
+
 ## Run an immutable candidate
 
 Run from the verified candidate's `product/` directory with the existing Node 22 and dependencies available. Build first when enabling worker assertions. Capture `git rev-parse HEAD` in the run log. Use one heavyweight lane at a time and do builds and Chromium serially with suite execution.

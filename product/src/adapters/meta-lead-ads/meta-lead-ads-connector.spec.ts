@@ -3,6 +3,7 @@ import { createServer, type Server, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { MetaLeadAdsConnector } from './meta-lead-ads-connector';
+import { META_J02_EMAIL_FIXTURE, META_J02_FIXTURE_EMAIL } from '../../ports/meta-lead-ads-fixture';
 
 const pageId = '1234567890123456';
 const formId = '2345678901234567';
@@ -64,6 +65,28 @@ describe('Meta Lead Ads signed fixture retrieval', () => {
     expect(requests[0].url.pathname).toBe(`/v27.0/${leadId}`);
     expect(Object.fromEntries(requests[0].url.searchParams)).toEqual({ fields: 'id,created_time,form_id' });
     expect(requests[0].authorization).toBe(`Bearer ${accessToken}`);
+  });
+
+  it('supports the explicitly enabled synthetic contact-field probe without retaining values', async () => {
+    connector = new MetaLeadAdsConnector({ baseUrl, accessToken, appSecret, pageId, formId, syntheticContactFields: true });
+    respond = response => reply(response, { ...providerResult, field_data: [
+      { name: 'email', values: ['learner@example.invalid'] }, { name: 'phone_number', values: [' '] },
+      { name: 'custom-fixture-answer', values: ['fixture-private-answer'] },
+    ] });
+    const payload = body();
+    const observations = await connector.readSignedWebhook(payload, signature(payload));
+    expect(observations[0].submittedContactFields).toEqual({ email: 'PRESENT', phone_number: 'EMPTY' });
+    expect(observations[0].syntheticEmailFixture).toBeUndefined();
+    expect(requests[0].url.searchParams.get('fields')).toContain('field_data');
+    expect(JSON.stringify(observations)).not.toMatch(/learner@example.invalid|custom-fixture-answer|fixture-private-answer/u);
+    respond = response => reply(response, { ...providerResult,
+      field_data: [{ name: 'email', values: [META_J02_FIXTURE_EMAIL] }],
+    });
+    const [fixture] = await connector.readSignedWebhook(payload, signature(payload));
+    expect(fixture.syntheticEmailFixture).toBe(META_J02_EMAIL_FIXTURE);
+    expect(JSON.stringify(fixture)).not.toContain(META_J02_FIXTURE_EMAIL);
+    respond = response => reply(response, { ...providerResult, field_data: undefined });
+    expect((await connector.readSignedWebhook(payload, signature(payload)))[0].submittedContactFields).toEqual({});
   });
 
   it('fails closed before retrieval for tampered bytes, invalid envelopes and mixed scopes', async () => {

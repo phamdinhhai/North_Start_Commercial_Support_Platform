@@ -182,7 +182,7 @@ async function readProvider(
 
   if (scope.providerSurface === 'google-ads' || adGroups) {
     const connector = new GoogleAdsReadConnector({
-      baseUrl, accessToken, customerId: scope.accountId, developerToken: connection.developerToken ?? '',
+      baseUrl, accessToken, customerId: scope.accountId, developerToken: connection.developerToken,
     });
     if (adGroups) {
       const campaign = /^fixture-([1-9]\d{0,19})$/u.exec(scope.target.campaignId)?.[1];

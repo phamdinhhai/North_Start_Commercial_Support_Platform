@@ -18,7 +18,8 @@ describe('Google Ads OpenPromo fixture connector', () => {
   let server: Server | undefined;
   const requests: Array<{ query: string; pageToken?: string }> = [];
 
-  async function emulate(respond: (body: { pageToken?: string }) => { status?: number; data: unknown; location?: string }) {
+  async function emulate(respond: (body: { pageToken?: string }) => { status?: number; data: unknown; location?: string },
+    legacyHeader = true) {
     server = createServer(async (request, response) => {
       const chunks: Buffer[] = [];
       for await (const chunk of request) chunks.push(Buffer.from(chunk));
@@ -27,7 +28,7 @@ describe('Google Ads OpenPromo fixture connector', () => {
       const matchingRequest = request.method === 'POST'
         && request.url === '/v25/customers/1234567890/googleAds:search'
         && request.headers.authorization === 'Bearer google-fixture-access'
-        && request.headers['developer-token'] === config.developerToken
+        && request.headers['developer-token'] === (legacyHeader ? config.developerToken : undefined)
         && request.headers['login-customer-id'] === undefined;
       const fixture = matchingRequest ? respond(body) : { status: 400, data: {} };
       response.writeHead(fixture.status ?? 200, {
@@ -124,6 +125,12 @@ describe('Google Ads OpenPromo fixture connector', () => {
     const connector = new GoogleAdsReadConnector({ ...config, baseUrl });
     await expect(connector.readAdGroupPage({ campaignId: '42 OR 1 = 1' })).rejects.toThrow('GOOGLE_ADS_SCOPE_INVALID');
     expect(requests).toHaveLength(0);
+  });
+
+  it('reads a scoped report without developer-token configuration or header', async () => {
+    const baseUrl = await emulate(() => ({ data: { results: [row] } }), false);
+    const connector = new GoogleAdsReadConnector({ baseUrl, accessToken: config.accessToken, customerId: config.customerId });
+    await expect(connector.readPage({ campaignId: '42' })).resolves.toMatchObject({ records: [{ campaignId: '42' }] });
   });
 
   it('rejects non-fixture credentials, external egress, invalid resource inputs and cursor controls', async () => {

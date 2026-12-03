@@ -138,6 +138,20 @@ describe('Meta Lead Ads fixture HTTP route', () => {
     expect(requests).toHaveLength(0);
   });
 
+  it('limits the contact-field probe to opted-in synthetic test deployments', async () => {
+    const [binding] = JSON.parse(process.env.META_LEAD_ADS_FIXTURES_JSON!);
+    vi.stubEnv('META_LEAD_ADS_FIXTURES_JSON', JSON.stringify([{ ...binding, syntheticContactFields: true }]));
+    vi.stubEnv('DEPLOYMENT_MODE', 'test');
+    vi.stubEnv('APP_MODE', 'pilot');
+    expect((await submit()).statusCode).toBe(503);
+    expect(requests).toHaveLength(0);
+    vi.stubEnv('APP_MODE', 'test');
+    const response = await submit();
+    expect(response.statusCode).toBe(201);
+    expect(response.json().observation.facts.submittedContactFields).toEqual({ email: 'PRESENT' });
+    expect(response.body).not.toContain('fixture@example.com');
+  });
+
   it('lets intake deny inactive principals or replay a receipt without starting the reader', async () => {
     invoke.mockRejectedValueOnce(new IntegrationError('ENROLLMENT_PRINCIPAL_INACTIVE', 401));
     expect((await submit()).json()).toEqual({ code: 'ENROLLMENT_PRINCIPAL_INACTIVE' });
