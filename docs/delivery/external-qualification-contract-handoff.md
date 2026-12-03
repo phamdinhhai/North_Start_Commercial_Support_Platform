@@ -24,3 +24,17 @@ Separate the `mkdir` collision from state initialization. The loser must leave t
 Read-only attribution used bounded directory scans, skipped all reparse points and queried Docker inventory. C was 3.77 GiB free at opening, then recovered to 8.74 GiB without an External cleanup. D stayed at 13.86 GiB and available RAM measured approximately 2.25–2.30 GiB. The host Docker WSL disk measured 59.674 GiB and was active. Docker reported 40.37 GB in images, 4.57 GB in volumes and 975.8 MB in container storage. The system-managed C page file measured 11,859 MiB at opening and 11,706 MiB later. The Docker file length was steady across the observed recovery. These facts identify large host-wide allocations but do not attribute the full earlier 5.93 GiB decline without a before snapshot. The retained External PG fixture measured 1.094 GiB on D, and the External checkout and retained verification evidence are on D. The bounded C scans found no comparable new External allocation.
 
 Docker images, volumes, active containers, system-managed virtual memory and shared tool caches require review by their actual owners. Aggregate reclaimable Docker estimates do not establish safe retirement candidates or immediate NTFS recovery. No pruning, dependency installation, worktree removal, PostgreSQL operation or Chromium execution was performed.
+
+## Exact verification
+
+| Checkpoint | Commit | Product tree |
+| --- | --- | --- |
+| Prior implementation | `c8e7da47a52cc9aaf1e4bcead2366f0c20ae1478` | `a7b03adf07207510f14ec12311e7b802ecb16a52` |
+| Prior test-complete source | `db4f215e7e02d62e35b772fe31c1f7c07483b813` | `855910edfc2f110db69b8b54358f4ee943026db1` |
+| Prior 32-test verification checkout | `5b8a5429f0bf54193bd2b77ea5262badfc738997` | `855910edfc2f110db69b8b54358f4ee943026db1` |
+| Fixed handoff | `fe276a46d861b1c01e1b27ae1e79dc3ee5f6fd49` | `855910edfc2f110db69b8b54358f4ee943026db1` |
+| Follow-up implementation and verification checkout | `e3a3bb0f37fd01ff2702039e3b62e4a0ccf553cb` | `bd45d0c0d8e895fced730ccda537dd832743218c` |
+
+The follow-up passed TypeScript typecheck, strict architecture, changed-source ESLint and 48 focused Vitest tests across five suites. The log is `D:/AI-for-Enterprise/ns-ep-pg16-1202/qualification-e3a3bb0-focused.log`. The earlier 32-test log remains `design-partner-db4f215-verified.log` in the same evidence root. The expanded PostgreSQL suites were compiled but have no execution verdict. No live provider traffic or integrated business acceptance was exercised.
+
+Closeout measured C 8.75 GiB, D 13.86 GiB and 0.76 GiB available RAM, with 93 worktrees. The retained marker, PostgreSQL PID and loopback listener were absent. Core's committed comparison at `9a61d5235f467bb24b06a1fbbf6d1ad490d089ea` showed zero changed-path overlap from merge base `81746140eb53e67772c0c57afd95b5fd4aee0d86`. Heavy verification remains pending because measured RAM and the shared ownership contract are inadequate.
