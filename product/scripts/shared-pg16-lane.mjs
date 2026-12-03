@@ -22,9 +22,17 @@ async function readState() {
   catch (error) { if (error?.code === 'ENOENT') return undefined; throw error; }
 }
 async function withLifecycleMutex(fn) {
-  try { await mkdir(mutexDir, { recursive: false }); }
+  const mutexToken = randomBytes(24).toString('hex');
+  try { await mkdir(mutexDir, { recursive: false }); await writeFile(resolve(mutexDir, 'token'), mutexToken + '\n', { flag: 'wx' }); }
   catch { throw new Error('Verification lane lifecycle is BLOCKED by another or interrupted transition'); }
-  try { return await fn(); } finally { await rmdir(mutexDir).catch(() => undefined); }
+  try { return await fn(); }
+  finally {
+    const current = await readFile(resolve(mutexDir, 'token'), 'utf8').catch(() => '');
+    if (current.trim() === mutexToken) {
+      await unlink(resolve(mutexDir, 'token')).catch(() => undefined);
+      await rmdir(mutexDir).catch(() => undefined);
+    }
+  }
 }
 async function requireOwner(state) {
   if (!owner || !candidateSha) throw new Error('Owner and candidate SHA are required');
@@ -41,11 +49,13 @@ async function writeState(state) {
 if (command === 'status') {
   if (existsSync(mutexDir)) { process.stdout.write(JSON.stringify({ state: 'BLOCKED', reason: 'lifecycle_transition_incomplete' }) + '\n'); process.exitCode = 2; }
   else if (!existsSync(lockDir)) process.stdout.write('{"state":"AVAILABLE"}\n');
-  else {
+  else await withLifecycleMutex(async () => {
     const state = await readState();
-    if (!state || !(await readFile(tokenFile, 'utf8').catch(() => '')).trim()) { process.stdout.write('{"state":"BLOCKED","reason":"incomplete_reservation"}\n'); process.exitCode = 2; }
-    else process.stdout.write(JSON.stringify(state) + '\n');
-  }
+    const token = (await readFile(tokenFile, 'utf8').catch(() => '')).trim();
+    if (!state || !token || state.token !== token || state.state !== 'ACTIVE' || typeof state.owner !== 'string' || typeof state.candidateSha !== 'string') {
+      process.stdout.write('{"state":"BLOCKED","reason":"inconsistent_or_incomplete_reservation"}\n'); process.exitCode = 2;
+    } else process.stdout.write(JSON.stringify(state) + '\n');
+  });
 } else if (command === 'acquire') {
   if (!owner || !candidateSha) throw new Error('NS_PG16_LANE_OWNER and NS_PG16_LANE_CANDIDATE_SHA are required');
   await withLifecycleMutex(async () => {

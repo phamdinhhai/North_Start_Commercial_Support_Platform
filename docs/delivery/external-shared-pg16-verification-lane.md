@@ -11,7 +11,7 @@ The retained fixture cluster is owned by External and is available for Core's ex
 
 Core owns the shared helper at `product/scripts/shared-pg16-lane.mjs`. As observed at `c547ffe5e6ee4176e80d3730a26452976c04ca13`, its acquisition error handler can remove the winner's marker if another process wins `mkdir`. The helper needs to separate failed `mkdir` from failed state initialization and leave an incomplete reservation blocking acquisition until the initiating owner can resolve it. A missing owner file must report an incomplete reservation while the directory exists. Heartbeat expiry carries no stop or cleanup authority.
 
-After Core lands the correction, reserve the lane using `NS_PG16_LANE_OWNER` with a unique run ID, `NS_PG16_LANE_CANDIDATE_SHA` with the exact candidate and `node scripts/shared-pg16-lane.mjs acquire`. Run the commands below only with the reservation held. Keep the same reservation through serial PostgreSQL and Chromium work. After owned runtime and database teardown, release it with the same owner, candidate and `node scripts/shared-pg16-lane.mjs release`.
+The canonical supported lifecycle is `node scripts/shared-pg16-run.mjs <suite...>` with `NS_PG16_LANE_CANDIDATE_SHA` set to the immutable candidate. It owns reservation, PostgreSQL startup, the existing disposable runner, teardown and reservation release as one lifecycle. Do not invoke retained-cluster `pg_ctl`, the focused runner, or release commands independently. The lane helper remains the diagnostic and ownership primitive used by the canonical runner.
 
 ## Run an immutable candidate
 
