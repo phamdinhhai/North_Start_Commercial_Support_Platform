@@ -58,6 +58,7 @@ const requiredSuites = [
   'src/infra/distribution/distribution-idempotency-edges-pg.integration.spec.ts',
   'src/infra/distribution/distribution-routing-consistency-pg.integration.spec.ts',
   'src/infra/postgres/qualification.integration.spec.ts',
+  'src/infra/postgres/meta-observation-admission.integration.spec.ts',
 ];
 
 /** Every PostgreSQL suite on disk must be required, so a new suite can never be silently skipped. */

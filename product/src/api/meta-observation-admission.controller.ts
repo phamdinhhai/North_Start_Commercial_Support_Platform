@@ -1,0 +1,44 @@
+import { Body, Controller, Headers, HttpException, Inject, Post } from '@nestjs/common';
+import { IntegrationIntake } from '../application/integration/intake';
+import { AUTH_CONTEXT_RESOLVER, type AuthContextResolver } from '../ports/auth';
+import { META_OBSERVATION_ADMISSION_STORE, type MetaObservationAdmissionStore } from '../ports/meta-observation-admission';
+import { PilotDomainError } from '../ports/pilot-loop.types';
+
+@Controller('pilot/meta-observation-admissions')
+export class MetaObservationAdmissionController {
+  constructor(@Inject(AUTH_CONTEXT_RESOLVER) private readonly auth: AuthContextResolver,
+    @Inject(IntegrationIntake) private readonly intake: IntegrationIntake,
+    @Inject(META_OBSERVATION_ADMISSION_STORE) private readonly admissions: MetaObservationAdmissionStore) {}
+
+  @Post()
+  async admit(@Headers() headers: Record<string, string | undefined>, @Body() body: unknown) {
+    try {
+      const ctx = this.auth.resolve({ headers });
+      if (!ctx || ctx.isDemo || !['admin', 'manager', 'sales'].includes(ctx.role)) throw new HttpException({ code: 'FORBIDDEN' }, 403);
+      if (!body || typeof body !== 'object' || Array.isArray(body)) throw new HttpException({ code: 'INPUT_INVALID' }, 400);
+      const value = body as Record<string, unknown>;
+      const required = ['formId','nativeLeadId','receiptId','leadId','expectedLeadVersion','idempotencyKey'];
+      if (!required.every(key => key in value) || Object.keys(value).some(key => !required.includes(key)) ||
+        typeof value.formId !== 'string' || !/^[1-9]\d{0,19}$/u.test(value.formId) ||
+        typeof value.nativeLeadId !== 'string' || !/^[1-9]\d{0,19}$/u.test(value.nativeLeadId) ||
+        typeof value.receiptId !== 'string' || !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/iu.test(value.receiptId) ||
+        typeof value.leadId !== 'string' || !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/iu.test(value.leadId) ||
+        !Number.isSafeInteger(value.expectedLeadVersion) || typeof value.idempotencyKey !== 'string' || value.idempotencyKey.length < 1 || value.idempotencyKey.length > 256) {
+        throw new HttpException({ code: 'INPUT_INVALID' }, 400);
+      }
+      const resolved = await this.intake.resolveMetaLeadSyntheticContact(headers.authorization, value.formId, value.nativeLeadId, value.receiptId);
+      if (resolved.provenance.workspaceId !== ctx.workspaceId) throw new HttpException({ code: 'EVIDENCE_NOT_RELATED' }, 422);
+      const record = await this.admissions.admit(ctx.userId, {
+        workspaceId: ctx.workspaceId, leadId: value.leadId, nativeObservationId: resolved.provenance.nativeObservationId,
+        providerLeadId: value.nativeLeadId, receiptId: value.receiptId, pageId: resolved.provenance.pageId, formId: value.formId,
+        sourceCapturedAt: new Date().toISOString(), observedAt: new Date().toISOString(), expectedLeadVersion: value.expectedLeadVersion as number,
+        idempotencyKey: value.idempotencyKey,
+      });
+      return { record, contactKind: resolved.kind, contactProvenance: resolved.provenance };
+    } catch (error) {
+      if (error instanceof HttpException) throw error;
+      if (error instanceof PilotDomainError) throw new HttpException({ code: error.code, message: error.message }, error.status);
+      throw new HttpException({ code: 'META_ADMISSION_UNAVAILABLE' }, 503);
+    }
+  }
+}

@@ -33,6 +33,8 @@ import { DATA_LIFECYCLE_STORE, DataLifecycleError, type DataLifecycleStore } fro
 import { PgDataLifecycleStore } from '../infra/data-lifecycle/pg-data-lifecycle.store';
 import { ContactAttemptController } from '../api/contact-attempt.controller';
 import { PgQualificationStore } from '../infra/postgres/pg-qualification.store';
+import { PgMetaObservationAdmissionStore } from '../infra/postgres/pg-meta-observation-admission.store';
+import { META_OBSERVATION_ADMISSION_STORE, type MetaObservationAdmissionStore } from '../ports/meta-observation-admission';
 import { QUALIFICATION_STORE, type QualificationStore } from '../ports/qualification';
 import { ContactAttemptService } from '../application/pilot/contact-attempt.service';
 import { CONTACT_ATTEMPT_STORE, type ContactAttemptStore } from '../ports/contact-attempt';
@@ -185,6 +187,7 @@ import type { DistributionFeatureConfig } from '../domain/distribution/distribut
     InMemoryPilotStore,
     PgQualificationStore,
     { provide: QUALIFICATION_STORE, inject: [PostgresService], useFactory: (db: PostgresService): QualificationStore => new PgQualificationStore(db, contentDigester()) },
+    { provide: META_OBSERVATION_ADMISSION_STORE, inject: [PostgresService], useFactory: (db: PostgresService): MetaObservationAdmissionStore => new PgMetaObservationAdmissionStore(db, contentDigester()) },
     {
       provide: PilotLoopService,
       inject: [PILOT_STORE, ManualAdapter, SYNTHETIC_PILOT_MODE],

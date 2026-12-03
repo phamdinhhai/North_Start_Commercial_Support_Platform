@@ -56,6 +56,7 @@ import { HybridObservationController } from './api/hybrid-observation.controller
 import { HYBRID_FIXTURE_READER } from './ports/hybrid-fixture-reader';
 import { ConfiguredHybridFixtureReader } from './adapters/hybrid-sdk/fixture-reader';
 import { MetaLeadAdsFixtureController } from './api/meta-lead-ads-fixture.controller';
+import { MetaObservationAdmissionController } from './api/meta-observation-admission.controller';
 import { META_LEAD_ADS_FIXTURE_FACTORY, type MetaLeadAdsFixtureFactory } from './ports/meta-lead-ads-fixture';
 import { MetaLeadAdsConnector } from './adapters/meta-lead-ads/meta-lead-ads-connector';
 import { SyntheticProviderOAuthController } from './api/synthetic-provider-oauth.controller';
@@ -109,7 +110,7 @@ function operatorTagComposition(db: PostgresService, members: MembershipReader, 
 /** Composition root for the manual pilot loop and health delivery. */
 @Module({
   imports: [HealthModule, PilotLoopModule, OidcAuthModule],
-  controllers: [OperatorClientController, IntegrationController, HybridObservationController, PancakeWebhookController, MetaLeadAdsFixtureController, SyntheticProviderOAuthController, ConnectorHealthController, MembershipController, BrowserSessionController, SourceIntegrationController, SourceContinuityController, OperatorSyncHealthController, OperatorTagFixtureController],
+  controllers: [OperatorClientController, IntegrationController, HybridObservationController, PancakeWebhookController, MetaLeadAdsFixtureController, MetaObservationAdmissionController, SyntheticProviderOAuthController, ConnectorHealthController, MembershipController, BrowserSessionController, SourceIntegrationController, SourceContinuityController, OperatorSyncHealthController, OperatorTagFixtureController],
   providers: [
     {provide:OperatorSyncHealthQuery,inject:[PostgresService,SOURCE_SYNTHETIC_MODE,ATTENTION_STORE],useFactory:(db:PostgresService,enabled:boolean,attentionStore:PgAttentionStore)=>{
       const receiptObserver=createAttentionReceiptIntakeObserver({enabled:attentionFeatureMode(),attentionStore,digester:()=>contentDigester()});

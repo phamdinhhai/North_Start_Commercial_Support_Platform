@@ -25,7 +25,10 @@ export class PgQualificationStore implements QualificationStore {
         'SELECT version,source_envelope_id FROM lead WHERE id=$1 AND workspace_id=$2 FOR UPDATE', [leadId, workspaceId]);
       if (!lead.rows[0]) throw new PilotDomainError('LEAD_NOT_FOUND', 404, 'lead not found');
       if (lead.rows[0].version !== input.expectedLeadVersion) throw new PilotDomainError('STALE_VERSION', 409, 'lead version is stale');
-      if (lead.rows[0].source_envelope_id !== input.sourceEvidenceRef) throw new PilotDomainError('EVIDENCE_NOT_RELATED', 422, 'qualification evidence is not the Lead source evidence');
+      if (lead.rows[0].source_envelope_id !== input.sourceEvidenceRef) {
+        const admitted = await tx.query('SELECT 1 FROM pilot_meta_observation_admission WHERE workspace_id=$1 AND lead_id=$2 AND commercial_envelope_id=$3', [workspaceId, leadId, input.sourceEvidenceRef]);
+        if (!admitted.rows[0]) throw new PilotDomainError('EVIDENCE_NOT_RELATED', 422, 'qualification evidence is not related to this Lead');
+      }
       const observed = await tx.query<{ count: number }>(
         `SELECT count(*)::int AS count FROM audit_record a
            JOIN integration_receipt r ON r.id=(a.new_value->>'receiptId')::uuid
