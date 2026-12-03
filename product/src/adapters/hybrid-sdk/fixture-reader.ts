@@ -5,7 +5,7 @@ import {FixtureReadBudget} from '../../ports/fixture-read-budget';
 import {HubSpotReadConnector, MetaAdsReadConnector} from './sdk-connectors';
 import {withBoundedFixtureRelay} from './bounded-fixture-relay';
 import {readScopedApiFixture} from './scoped-api-fixture-read';
-import {normalizePancakeOccurredAt} from '../../ports/pancake-message-sighting';
+import {pancakeHistoryFacts} from '../../ports/pancake-message-sighting';
 
 interface Config {
  workspaceId:string; connectionId:string; accountId:string; baseUrl:string;
@@ -53,6 +53,11 @@ export class ConfiguredHybridFixtureReader implements HybridFixtureReader {
        (v.reportDate !== undefined && (typeof v.reportDate !== 'string' || !/^\d{4}-\d{2}-\d{2}$/u.test(v.reportDate)))) {
     throw new Error('HYBRID_FIXTURE_CONFIG_INVALID');
    }
+   if (v.accessToken.startsWith('tiktok-fixture') && ((v.currency !== undefined && (typeof v.currency !== 'string' || !/^[A-Z]{3}$/u.test(v.currency))) ||
+       (v.timezone !== undefined && (typeof v.timezone !== 'string' || !/^[A-Za-z0-9_+\-/]{1,64}$/u.test(v.timezone))) ||
+       (v.currency === undefined) !== (v.timezone === undefined))) {
+    throw new Error('HYBRID_FIXTURE_CONFIG_INVALID');
+   }
    loopback(v.baseUrl);
    const key=JSON.stringify([v.workspaceId,v.connectionId]);
    if(seen.has(key))throw new Error('DUPLICATE_CREDENTIAL_SCOPE');
@@ -84,7 +89,8 @@ export class ConfiguredHybridFixtureReader implements HybridFixtureReader {
    if (surface === 'zalo-oa') return target.oaId === `fixture-${scope.accountId}`;
    if (surface === 'pancake-pos-orders' || surface === 'pancake-pos-product-variations') return target.shopId === `fixture-${scope.accountId}`;
    return (!['google-ads', 'google-ads-ad-groups'].includes(surface) || Boolean(config.developerToken)) &&
-     (surface !== 'tiktok-marketing' || Boolean(config.reportDate));
+     (surface !== 'tiktok-marketing' || Boolean(config.reportDate) &&
+       (config.currency === undefined) === (config.timezone === undefined));
   } catch {
    return false;
   }
@@ -209,32 +215,9 @@ export class ConfiguredHybridFixtureReader implements HybridFixtureReader {
     throw new Error('PANCAKE_SCOPE_MISMATCH');
    }
    const native = { accountId: scope.accountId, pageId: target.pageId, conversationId: target.conversationId };
-   return { native, ...(technicalHistory ? { facts: pancakeHistoryFacts(value, native) } : fixtureFacts(value.fixture_label)) };
+   if (!technicalHistory) return { native, ...fixtureFacts(value.fixture_label) };
+   try { return { native, facts: { ...pancakeHistoryFacts(value, native) } }; }
+   catch { throw new IntegrationError('PROVIDER_RESPONSE_INVALID', 502); }
   });
  }
-}
-
-function pancakeHistoryFacts(value: Record<string, unknown>, native: { pageId: string; conversationId: string }) {
- const { messages, next_cursor: next } = value;
- if (!Array.isArray(messages) || messages.length > 100 ||
-     (next !== undefined && next !== null && (typeof next !== 'string' || !/^[\w.=-]{1,1024}$/u.test(next)))) {
-  throw new IntegrationError('PROVIDER_RESPONSE_INVALID', 502);
- }
- const facts = new Map<string, Readonly<Record<string, string>>>();
- const observedAt = new Date().toISOString();
- for (const item of messages) {
-  const message = object(item);
-  if (!message || typeof message.id !== 'string' || !/^fixture-[\w-]{1,128}$/u.test(message.id) ||
-      message.page_id !== native.pageId || message.conversation_id !== native.conversationId ||
-      (message.is_removed !== undefined && typeof message.is_removed !== 'boolean') || facts.has(message.id)) {
-   throw new IntegrationError('PROVIDER_RESPONSE_INVALID', 502);
-  }
-  const occurredAt = normalizePancakeOccurredAt(message.inserted_at);
-  facts.set(message.id, {
-   observedAt,
-   ...(occurredAt ? { occurredAt } : {}),
-   lifecycle: message.is_removed === true ? 'deletion-labelled' : 'upsert-observed',
-  });
- }
- return { messages: Object.fromEntries(facts), continuation: typeof next === 'string' ? 'PRESENT' : 'UNKNOWN' };
 }

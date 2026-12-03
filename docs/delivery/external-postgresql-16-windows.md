@@ -1,5 +1,7 @@
 # Disposable PostgreSQL 16 on Windows
 
+For the retained shared cluster, use the [Core verification lane](external-shared-pg16-verification-lane.md). The fresh-cluster examples below preserve historical setup and verification instructions.
+
 This setup runs North Star's existing database integration gate and its synthetic archive rehearsal without Docker. The cluster binds to IPv4 loopback. Use a dedicated directory and unused port with fixture data only. The examples use a local `postgres` role and trust authentication inside the disposable cluster.
 
 - Server artifact `@embedded-postgres/windows-x64@16.16.0-beta.19` from npm, SHA-512 integrity `sha512-gZaGX69jDQLBTVfw0NjgmsJvMVSkdaS24z/jXRgfpQX4oiQ2KGIGsxEpAleCGGYC7ZxWEZcAo7yGHhE0IXGQhg==`. It contains `initdb.exe`, `pg_ctl.exe` and `postgres.exe` under `package/native/bin`. The running server reports PostgreSQL 16.16 and ICU provider `i`. [npm artifact](https://www.npmjs.com/package/@embedded-postgres/windows-x64/v/16.16.0-beta.19)

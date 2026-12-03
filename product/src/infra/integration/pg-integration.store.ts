@@ -82,7 +82,7 @@ export class PgIntegrationStore implements IntegrationStore {
             return listMetaLeadQualifications(tx, e.scope, formId);
         });
     }
-    async readMessengerReceipts(e: Enrollment): Promise<readonly MessengerReceipt[]> {
+    async readMessengerReceipts(e: Enrollment, messageId?: string): Promise<readonly MessengerReceipt[]> {
         return this.db.withTransaction(async tx => {
             await this.requireHybridActive(tx, e);
             const { rows } = await tx.query<Omit<MessengerReceipt, 'recordedAt'> & { recordedAt: Date }>(`SELECT
@@ -94,8 +94,14 @@ export class PgIntegrationStore implements IntegrationStore {
                 AND r.metadata #>> '{observation,hybridEnvelope,native,system}'='meta_page_messaging'
                 AND ((r.metadata #>> '{observation,method}'='official-api' AND r.metadata #>> '{observation,operationKey}' IS NULL)
                   OR (r.metadata #>> '{observation,method}'='official-webhook' AND r.metadata #>> '{observation,operationKey}'=$2))
+                AND ($4::text IS NULL
+                  OR (r.metadata #>> '{observation,method}'='official-api'
+                    AND r.metadata #>> ARRAY['observation','facts','messages',$4]='observed')
+                  OR (r.metadata #>> '{observation,method}'='official-webhook'
+                    AND r.metadata #>> '{observation,facts,messageId}'=$4
+                    AND r.metadata #>> '{observation,facts,kind}' IN ('INBOUND_MESSAGE','MESSAGE_ECHO')))
               ORDER BY r.received_at,r.id LIMIT $3`,
-            [JSON.stringify(e.scope), MESSENGER_WEBHOOK_OBSERVATION, MESSENGER_RECEIPT_LIMIT + 1]);
+            [JSON.stringify(e.scope), MESSENGER_WEBHOOK_OBSERVATION, MESSENGER_RECEIPT_LIMIT + 1, messageId ?? null]);
             return rows.map(row => ({ ...row, recordedAt: row.recordedAt.toISOString() }));
         });
     }

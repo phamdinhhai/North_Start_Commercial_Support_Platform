@@ -117,3 +117,12 @@ Executable changes at `58588d867c3071738f71f6ecae4c4a6fd505fbc1`. The verificati
 | Messenger | Reconcile webhook evidence with bounded conversation history | Existing Meta SDK Page/UnifiedThread edges now inspect up to three pages and deduplicate native message IDs. Existing Chatwoot parser supplies webhook facts. | Signed Page/thread grant and scoped reader. Nest/PG16.16 and loopback Graph verified replay, later-page reconciliation and watermarks. | History beyond the bound, durable cursor continuation, individual read, governed send and effect observation. |
 
 Historical completeness remains `UNKNOWN`. These operations are verified with synthetic authority. [Continuous acquisition handoff](../../delivery/external-continuous-context-handoff.md)
+
+## Managed continuity, recovery and contextual tools
+
+| Provider/API product | Operation | Runtime and evidence | Remaining gap |
+| --- | --- | --- | --- |
+| Pancake Conversations | Managed technical no-seed recurrence | Dedicated `sync.pancake-technical.bound` purpose, existing managed scheduler/custody, fenced receipt/page/checkpoint transaction, webhook/history reconciliation, reconnect recovery and standalone worker. | Provider-native watermark, live authorization and Core admission. |
+| Pancake POS | Scoped MCP-compatible order lookup | Real stdio JSON-RPC initialize, tool discovery and call delegating to the existing scoped POS endpoint. One provider GET, duplicate replay, revocation and zero Lead rows in isolated PG. | Official SDK adoption, managed POS custody and hosted CI. |
+| Zalo OA | Governed reply simulation | HMAC-bound recipient/draft, current context check, synthetic dispatch and independent effect observation through existing GovernedActionService ports. | Live OA dispatch, effect semantics and normal Core composition. |
+| Sync Operations | Explicit reconnect/recovery | Backend cadence, next-run, access classification and `recover` control. Administrative revoke stays terminal. | Core UI convergence, hosted registry and operator policy acceptance. |

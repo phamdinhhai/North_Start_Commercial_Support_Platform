@@ -57,21 +57,25 @@ interface SyncHealth {
   readonly lag: 'UNKNOWN';
   readonly completeness: 'UNKNOWN';
   readonly replayAvailability: 'AUTHORIZED_PAGE_KEY_REPLAY_ONLY';
-  readonly operatorControl?: 'pause' | 'resume' | null;
+  readonly operatorControl?: 'pause' | 'resume' | 'recover' | null;
+  readonly canRevoke?: boolean;
+  readonly accessState?: string | null;
+  readonly configuredCadenceMs?: number | null;
+  readonly nextScheduledAt?: string | null;
 }
 
 function SyncHealthRow({ stream, onRefresh }: { stream: SyncHealth; onRefresh: () => void }) {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
   const action = stream.operatorControl;
-  async function control() {
-    if (!action || pending) return;
+  async function control(command: 'pause' | 'resume' | 'recover' | 'revoke') {
+    if (pending || (command === 'revoke' && (!stream.canRevoke || !window.confirm('Thu hồi vĩnh viễn luồng đồng bộ này?')))) return;
     const session = northStart.generation;
     setPending(true);
     setError('');
     try {
       await northStart.request('/v1/source-integrations/sync-health/' + encodeURIComponent(stream.streamId) + '/control', {
-        method: 'POST', body: JSON.stringify({ action }), redirectOnForbidden: false,
+        method: 'POST', body: JSON.stringify({ action: command }), redirectOnForbidden: false,
       });
       if (session === northStart.generation) onRefresh();
     } catch (cause) {
@@ -84,6 +88,12 @@ function SyncHealthRow({ stream, onRefresh }: { stream: SyncHealth; onRefresh: (
     <div className="mb-3 rounded-lg border p-3">
       <p className="text-sm font-semibold">{stream.provider} · {stream.state}</p>
       <dl className="mt-2 space-y-1 break-words text-xs text-muted-foreground">
+        {stream.configuredCadenceMs != null &&
+          <div><dt className="inline font-medium">Chu kỳ đã cấu hình </dt><dd className="inline">{stream.configuredCadenceMs / 1000} s</dd></div>}
+        {stream.nextScheduledAt &&
+          <div><dt className="inline font-medium">Lịch chạy sớm nhất </dt><dd className="inline">{stream.nextScheduledAt}</dd></div>}
+        {stream.accessState &&
+          <div><dt className="inline font-medium">Trạng thái quyền </dt><dd className="inline">{stream.accessState}</dd></div>}
         <div><dt className="inline font-medium">Lần thử gần nhất </dt><dd className="inline">{stream.lastAttemptedAt ?? 'UNKNOWN'}</dd></div>
         <div><dt className="inline font-medium">Commit gần nhất </dt><dd className="inline">{stream.lastCommittedAt ?? 'UNKNOWN'}</dd></div>
         <div><dt className="inline font-medium">Ghi nhận quan sát gần nhất </dt><dd className="inline">{stream.lastObservationCommittedAt ?? 'UNKNOWN'}</dd></div>
@@ -97,9 +107,11 @@ function SyncHealthRow({ stream, onRefresh }: { stream: SyncHealth; onRefresh: (
       <p className="mt-2 text-xs text-muted-foreground">
         Receipt {stream.localReceiptCount ?? 'UNKNOWN'} · Quarantine {stream.quarantineCount ?? 'UNKNOWN'} · Gap {stream.gapStatus}
       </p>
-      {action && <Button type="button" variant="outline" size="sm" className="mt-3" disabled={pending} onClick={() => { void control(); }}>
-        {action === 'pause' ? 'Tạm dừng' : 'Tiếp tục'}
+      {action && <Button type="button" variant="outline" size="sm" className="mt-3" disabled={pending} onClick={() => { void control(action); }}>
+        {{pause:'Tạm dừng', resume:'Tiếp tục', recover:'Khôi phục sau khi kết nối lại'}[action]}
       </Button>}
+      {stream.canRevoke && <Button type="button" variant="outline" size="sm" className="ml-2 mt-3" disabled={pending}
+        onClick={() => { void control('revoke'); }}>Thu hồi luồng</Button>}
       {error && <div className="mt-2"><ErrorNotice message={error} /></div>}
     </div>
   );

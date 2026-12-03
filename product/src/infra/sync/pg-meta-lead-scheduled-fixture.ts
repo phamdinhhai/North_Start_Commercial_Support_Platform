@@ -6,7 +6,7 @@ import { SourceIntegrationError } from '../../ports/source-observation';
 import type { DurablePageRequest, SyncLease, SyncObservationAdmission, SyncStream } from '../../ports/durable-sync';
 import { PgIntegrationStore } from '../integration/pg-integration.store';
 import type { PostgresService, SqlExecutor } from '../postgres/postgres.service';
-import { PgSyncCheckpointStore, type PgTechnicalSync } from './pg-sync-checkpoint.store';
+import { PgSyncCheckpointStore, requireStreamPurpose, type PgTechnicalSync } from './pg-sync-checkpoint.store';
 
 const DAY = 86_400_000;
 const PAGE_LIMIT = 3;
@@ -70,29 +70,10 @@ export function configureMetaLeadScheduledFixture(db: PostgresService, enrollmen
       if (actor.userId !== actorId) return fail('CREDENTIAL_REVOKED', 403);
     } catch (error) { return sourceError(error); }
   };
-  const binding = JSON.stringify({ enrollmentId: enrollment.id, connectionId: scope.connectionId, pageId: scope.pageId, formId });
-  async function bindingRows(tx: SqlExecutor, stream: SyncStream) {
-    if (stream.workspaceId !== scope.workspaceId || stream.connectionId !== scope.connectionId ||
-        stream.provider !== 'meta-page' || stream.accountId !== scope.pageId) return fail('SYNC_CONNECTION_BINDING_INVALID', 403);
-    return tx.query<{ matches: boolean }>(`SELECT new_value=$3::jsonb AS matches FROM audit_record
-      WHERE workspace_id=$1 AND entity_id=$2 AND entity_type='sync-stream' AND event_type='sync.meta-lead.bound'`,
-    [stream.workspaceId, stream.id, binding]);
-  }
-  async function requireBinding(tx: SqlExecutor, stream: SyncStream) {
-    const result = await bindingRows(tx, stream);
-    if (result.rowCount !== 1 || !result.rows[0].matches) return fail('SYNC_CONNECTION_BINDING_INVALID', 403);
-  }
+  const binding = { event:'sync.meta-lead.bound', provider:'meta-page', connectionId:scope.connectionId,
+    identity:{ enrollmentId:enrollment.id, connectionId:scope.connectionId, pageId:scope.pageId, formId } } as const;
   const technical: PgTechnicalSync<MetaPage> = {
-    permission, connectionId: scope.connectionId, lockEnrollment, requireBinding,
-    async bind(tx, stream) {
-      const result = await bindingRows(tx, stream);
-      if (result.rowCount) return requireBinding(tx, stream);
-      if (stream.cursorVersion !== 0 || stream.lastAttemptedAt !== null || stream.status !== 'active') {
-        return fail('SYNC_CONNECTION_BINDING_INVALID', 403);
-      }
-      await tx.query(`INSERT INTO audit_record(entity_type,entity_id,workspace_id,actor,event_type,new_value)
-        VALUES('sync-stream',$1,$2,$3,'sync.meta-lead.bound',$4::jsonb)`, [stream.id,stream.workspaceId,actorId,binding]);
-    },
+    permission, binding, lockEnrollment,
     async accept(tx, stream, page) {
       const observation = page.observations[0];
       if (page.observations.length !== 1 || !observation || !Array.isArray(observation.leads) || observation.leads.length > 25) {
@@ -136,7 +117,7 @@ export function configureMetaLeadScheduledFixture(db: PostgresService, enrollmen
   const store = new PgSyncCheckpointStore(db, ports.admit, { managedActorId:actorId, technical });
   const request: DurablePageRequest = async (_cursor, signal, lease) => {
     try {
-      const progress = await openWindow(db, lease, now, requireBinding);
+      const progress = await openWindow(db, lease, now, (tx, stream) => requireStreamPurpose(tx,stream,binding));
       const credential = await managed.resolve(scope, async () => {
         const actor = await integration.assertHybridActive(enrollment);
         return actor.userId === actorId ? actor : undefined;

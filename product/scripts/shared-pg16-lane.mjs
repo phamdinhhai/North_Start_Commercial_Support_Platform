@@ -1,4 +1,4 @@
-import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rename, rm, rmdir, unlink, writeFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { randomBytes } from 'node:crypto';
 import { resolve } from 'node:path';
@@ -52,7 +52,8 @@ if (command === 'status') {
     await writeState({ ...state, heartbeatAt: new Date().toISOString(), leaseExpiresAt: new Date(Date.now() + leaseMs).toISOString() });
     process.stdout.write('HEARTBEAT\n');
   } else {
-    await rm(lockDir, { recursive: true, force: false });
+    await unlink(stateFile);
+    await rmdir(lockDir);
     process.stdout.write('RELEASED\n');
   }
 }

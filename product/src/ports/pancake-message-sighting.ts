@@ -1,5 +1,37 @@
 export const PANCAKE_TECHNICAL_HISTORY = 'pancake:technical-history-v1';
 
+export interface PancakeHistoryFacts {
+  readonly messages: Readonly<Record<string, {
+    readonly observedAt: string;
+    readonly occurredAt?: string;
+    readonly lifecycle: PancakeMessageSighting['lifecycle'];
+  }>>;
+  readonly continuation: 'PRESENT' | 'UNKNOWN';
+}
+
+export function pancakeHistoryFacts(value: Record<string, unknown>, native: { pageId: string; conversationId: string },
+  observedAt = new Date().toISOString()): PancakeHistoryFacts {
+  const { messages, next_cursor: next } = value;
+  if (!Array.isArray(messages) || messages.length > 100 ||
+      (next !== undefined && next !== null && (typeof next !== 'string' || !/^[\w.=-]{1,1024}$/u.test(next)))) {
+    throw new Error('PANCAKE_HISTORY_INVALID');
+  }
+  const facts = new Map<string, PancakeHistoryFacts['messages'][string]>();
+  for (const item of messages as unknown[]) {
+    const message = item as Record<string, unknown>;
+    if (!message || typeof message !== 'object' || Array.isArray(message) || typeof message.id !== 'string' ||
+        !/^fixture-[\w-]{1,128}$/u.test(message.id) || message.page_id !== native.pageId ||
+        message.conversation_id !== native.conversationId ||
+        (message.is_removed !== undefined && typeof message.is_removed !== 'boolean') || facts.has(message.id)) {
+      throw new Error('PANCAKE_HISTORY_INVALID');
+    }
+    const occurredAt = normalizePancakeOccurredAt(message.inserted_at);
+    facts.set(message.id, { observedAt, ...(occurredAt ? { occurredAt } : {}),
+      lifecycle: message.is_removed === true ? 'deletion-labelled' : 'upsert-observed' });
+  }
+  return { messages:Object.fromEntries(facts), continuation:typeof next === 'string' ? 'PRESENT' : 'UNKNOWN' };
+}
+
 export interface PancakeTechnicalReceiptReference {
   readonly receiptId: string;
   readonly messageId: string;
