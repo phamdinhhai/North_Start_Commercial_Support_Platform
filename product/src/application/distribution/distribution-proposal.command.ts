@@ -52,6 +52,7 @@ export interface DistributionProposalOrchestratorDeps {
   readonly pilotStore: Pick<PilotLoopStore, 'load'>;
   readonly config?: DistributionFeatureConfig;
   readonly qualificationStore?: Pick<QualificationStore, 'latest'>;
+  readonly qualificationRequired?: boolean;
   readonly clock?: () => Date;
 }
 
@@ -193,7 +194,7 @@ export class DistributionProposalCommandService {
       };
     }
 
-    if (this.deps.qualificationStore) {
+    if (this.deps.qualificationRequired && this.deps.qualificationStore) {
       const qualification = await this.deps.qualificationStore.latest(command.auth.workspaceId, command.leadId);
       if (qualification?.decision !== 'qualified') return { kind: 'refused', code: 'LEAD_STATE_INELIGIBLE', reason: 'Lead lacks an authoritative qualified decision.' };
     }
@@ -296,7 +297,7 @@ export class DistributionProposalCommandService {
       };
     }
 
-    if (this.deps.qualificationStore) {
+    if (this.deps.qualificationRequired && this.deps.qualificationStore) {
       const qualification = await this.deps.qualificationStore.latest(command.auth.workspaceId, command.leadId);
       if (qualification?.decision !== 'qualified') return { kind: 'refused', code: 'LEAD_STATE_INELIGIBLE', reason: 'Lead lacks an authoritative qualified decision.' };
     }

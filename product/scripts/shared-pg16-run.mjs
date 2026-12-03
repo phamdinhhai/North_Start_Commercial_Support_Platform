@@ -1,40 +1,49 @@
 import { spawnSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { randomBytes } from 'node:crypto';
+import net from 'node:net';
 
 const productRoot = fileURLToPath(new URL('../', import.meta.url));
 const lane = join(productRoot, 'scripts/shared-pg16-lane.mjs');
+const focused = join(productRoot, 'scripts/external-focused-pg.mjs');
 const pgRoot = process.env.NS_PG16_LANE_ROOT ?? 'D:/AI-for-Enterprise/ns-ep-pg16-1202';
 const pgCtl = join(pgRoot, 'package/native/bin/pg_ctl.exe');
 const pgData = join(pgRoot, 'data');
 const suites = process.argv.slice(2);
-if (!suites.length) throw new Error('Pass PostgreSQL integration suite paths');
 const owner = process.env.NS_PG16_LANE_OWNER ?? `core-run-${randomBytes(6).toString('hex')}`;
-const candidateSha = process.env.NS_PG16_LANE_CANDIDATE_SHA ?? process.env.GIT_COMMIT ?? 'unknown-candidate';
-const env = { ...process.env, NS_PG16_LANE_ROOT: pgRoot, NS_PG16_LANE_OWNER: owner, NS_PG16_LANE_CANDIDATE_SHA: candidateSha };
+const candidateSha = process.env.NS_PG16_LANE_CANDIDATE_SHA;
+if (!candidateSha || !/^[0-9a-f]{40}$/u.test(candidateSha)) throw new Error('NS_PG16_LANE_CANDIDATE_SHA must be an immutable full SHA');
+if (!suites.length) throw new Error('Pass PostgreSQL integration suite paths');
+const baseEnv = { ...process.env, NS_PG16_LANE_ROOT: pgRoot, NS_PG16_LANE_OWNER: owner, NS_PG16_LANE_CANDIDATE_SHA: candidateSha };
+function exec(file, args, env = baseEnv) { const result = spawnSync(file, args, { cwd: productRoot, env, stdio: 'inherit', windowsHide: true }); if (result.error) throw result.error; return result.status ?? 1; }
+function git(args) { const result = spawnSync('git', args, { cwd: productRoot, encoding: 'utf8', windowsHide: true }); if (result.status !== 0) throw new Error('Git candidate verification failed'); return result.stdout.trim(); }
+function portBusy(port) { return new Promise(resolve => { const socket = net.createConnection({ host: '127.0.0.1', port }); socket.once('connect', () => { socket.destroy(); resolve(true); }); socket.once('error', () => resolve(false)); }); }
+const actual = git(['rev-parse', 'HEAD']);
+if (actual !== candidateSha) throw new Error(`Candidate mismatch: expected ${candidateSha}, checkout is ${actual}`);
+if (git(['status', '--porcelain'])) throw new Error('Candidate checkout is dirty');
+if (exec(process.execPath, [lane, 'acquire']) !== 0) throw new Error('Failed to acquire shared verification lane');
 let token = '';
-function run(command, extra = {}) {
-  const result = spawnSync(process.execPath, [lane, command], { cwd: productRoot, env: { ...env, ...extra, ...(token ? { NS_PG16_LANE_TOKEN: token } : {}) }, stdio: 'inherit', windowsHide: true });
-  if (result.error) throw result.error;
-  return result.status ?? 1;
-}
-if (run('acquire') !== 0) throw new Error('Failed to acquire shared verification lane');
+let started = false;
+let lifecycleSafe = false;
 try {
-  const statePath = join(pgRoot, '.shared-pg16-verification-lane', 'owner.json');
-  const state = JSON.parse(readFileSync(statePath, 'utf8'));
+  if (existsSync(join(pgData, 'postmaster.pid')) || await portBusy(55445)) throw new Error('Foreign or pre-existing PostgreSQL instance detected');
+  const state = JSON.parse(readFileSync(join(pgRoot, '.shared-pg16-verification-lane', 'owner.json'), 'utf8'));
   token = state.token;
-  const start = spawnSync(pgCtl, ['-D', pgData, '-l', join(pgRoot, `shared-pg16-${candidateSha}.log`), '-o', '-p 55445 -h 127.0.0.1', '-w', 'start'], { cwd: productRoot, env, stdio: 'inherit', windowsHide: true });
-  if (start.status !== 0) throw new Error('PG16 startup failed');
-  try {
-    const focused = spawnSync(process.execPath, [join(productRoot, 'scripts/external-focused-pg.mjs'), ...suites], { cwd: productRoot, env: { ...env, NS_EXTERNAL_PG_ADMIN_URL: 'postgresql://postgres@127.0.0.1:55445/postgres' }, stdio: 'inherit', windowsHide: true, timeout: 300_000 });
-    if (focused.error) throw focused.error;
-    if (focused.status !== 0) throw new Error('Focused PostgreSQL runner failed');
-  } finally {
-    const stop = spawnSync(pgCtl, ['-D', pgData, '-w', 'stop', '-m', 'fast'], { cwd: productRoot, env, stdio: 'inherit', windowsHide: true });
-    if (stop.status !== 0) throw new Error('PG16 shutdown failed');
-  }
+  const env = { ...baseEnv, NS_PG16_LANE_TOKEN: token };
+  if (exec(pgCtl, ['-D', pgData, '-l', join(pgRoot, `shared-pg16-${candidateSha}.log`), '-o', '-p 55445 -h 127.0.0.1', '-w', 'start'], env) !== 0) throw new Error('PG16 startup failed; reservation retained for recovery');
+  started = true;
+  if (!existsSync(join(pgData, 'postmaster.pid')) || !(await portBusy(55445))) throw new Error('PG16 startup identity is uncertain; reservation retained');
+  const focusedResult = exec(process.execPath, [focused, ...suites], { ...env, CI: 'true', NS_EXTERNAL_PG_ADMIN_URL: 'postgresql://postgres@127.0.0.1:55445/postgres' });
+  if (focusedResult !== 0) throw new Error('Focused PostgreSQL runner failed');
+  lifecycleSafe = true;
 } finally {
-  run('release');
+  if (started) {
+    const stop = exec(pgCtl, ['-D', pgData, '-w', 'stop', '-m', 'fast'], { ...baseEnv, NS_PG16_LANE_TOKEN: token });
+    if (stop !== 0 || existsSync(join(pgData, 'postmaster.pid')) || await portBusy(55445)) lifecycleSafe = false;
+  }
+  if (lifecycleSafe && token) exec(process.execPath, [lane, 'release'], { ...baseEnv, NS_PG16_LANE_TOKEN: token });
+  else console.error('RECOVERY_REQUIRED: reservation retained because lifecycle cleanup is uncertain');
 }
+if (!lifecycleSafe) process.exitCode = 2;

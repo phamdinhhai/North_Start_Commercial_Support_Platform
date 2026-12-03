@@ -245,7 +245,7 @@ import type { DistributionFeatureConfig } from '../domain/distribution/distribut
         pilotStore: PilotLoopStore,
         config: DistributionFeatureConfig,
         qualificationStore: QualificationStore,
-      ) => new DistributionProposalCommandService({ proposals, pilotStore, config, qualificationStore }),
+      ) => new DistributionProposalCommandService({ proposals, pilotStore, config, qualificationStore, qualificationRequired: process.env.J02_DISTRIBUTION_QUALIFICATION_REQUIRED === 'true' }),
     },
     { provide: PilotClosureService, inject: [PILOT_STORE, LEAD_ACCESS_POLICY, PILOT_ASSIGNEE_DIRECTORY],
       useFactory: (store: PilotLoopStore, policy: LeadAccessPolicy, directory: PilotAssigneeDirectory) =>
