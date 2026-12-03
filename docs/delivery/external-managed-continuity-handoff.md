@@ -1,6 +1,6 @@
 # Managed no-seed continuity and bounded contextual tools
 
-Candidate branch `candidate/external-managed-continuity-20261202`. The implementation is prepared from `dedff2a51df968e346d3ccb065cc6a94d2937a4b`. Core was observed at `9479f0f7b6244e8e8d2b82778d72333266b20a24`, with `dedff2a` as the merge base. Core changes were limited to its workflow, CI, settings and pilot files. No shared-path overlap was found at this comparison. No rebase, merge or release promotion was performed.
+Candidate branch `candidate/external-managed-continuity-20261202`. The implementation commit is `e90878887adaa9ab90dffada9d14563c90bc8f27`, with cumulative handoff `cfb4dc6c094988778e22b8b60abe53a4e807b809`. Core was observed at `9479f0f7b6244e8e8d2b82778d72333266b20a24`, with `dedff2a` as the merge base. Core changes were limited to its workflow, CI, settings and pilot files. No shared-path overlap was found at this comparison. No rebase, merge or release promotion was performed.
 
 ## Delivered
 
@@ -32,11 +32,11 @@ The real stdio integration test is `src/infra/integration/pancake-pos-mcp.integr
 
 | Scope | Result | Artifact |
 | --- | --- | --- |
-| Typecheck, build, strict architecture and lint | PASS | Product command logs in the current verification lane |
+| Typecheck, build, strict architecture and lint | PASS at `cfb4dc6` | `D:/AI-for-Enterprise/ns-ep-pg16-1202/continuity-cfb4dc6-checks.log` |
 | Frontend typecheck and build | PASS | Frontend command logs in the current verification lane |
-| Managed Pancake technical continuity and standalone worker | PASS, one PG16.16 isolated suite | `D:/AI-for-Enterprise/ns-ep-pg16-1202/continuity-pancake-process.log` |
+| Managed Pancake technical continuity and standalone worker | PASS, one PG16.16 isolated suite | `D:/AI-for-Enterprise/ns-ep-pg16-1202/final-continuity-pg.log` |
 | Existing managed Pancake and Meta scheduler regression | PASS on prior immutable implementation | `D:/AI-for-Enterprise/ns-ep-pg16-1202/continuity-pg-dev.log` |
-| Scoped MCP stdio integration | PASS when run with an isolated database | `D:/AI-for-Enterprise/ns-ep-pg16-1202/continuity-mcp-dev.log` |
+| Scoped MCP stdio integration | PASS when run with an isolated database | `D:/AI-for-Enterprise/ns-ep-pg16-1202/final-continuity-pg.log` |
 | POS Chromium workflow | Previously PASS at `173125c`. No new browser run was required for this backend-only transport wave. | `wave5-temp/north-pos-context-kb4SqA/verification.json` |
 
 The full Core gate, hosted CI registration, live-provider verification, official MCP SDK adoption, managed POS custody, canonical context attachment and production readiness remain open. The new frontend fields need Core review before merge. No migration was added. The technical Pancake stream continues to use the existing `sync_stream` table and capability tag under an explicit purpose fence. A future distinct typed stream requires shared migration ownership.
