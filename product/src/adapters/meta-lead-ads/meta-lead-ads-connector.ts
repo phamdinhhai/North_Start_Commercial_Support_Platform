@@ -1,4 +1,4 @@
-import { MetaLeadAdsReadError, type MetaLeadAdsObservation, type MetaLeadAdsScope } from '../../ports/meta-lead-ads-fixture';
+import { MetaLeadAdsReadError, type MetaLeadAdsObservation, type MetaLeadAdsScope, type MetaSubmittedContactFields } from '../../ports/meta-lead-ads-fixture';
 import { withBoundedFixtureRelay } from '../hybrid-sdk/bounded-fixture-relay';
 import { validateSdkEndpoint } from '../hybrid-sdk/sdk-connectors';
 import { verifyMetaSignature } from '../provider-contracts/meta-signature';
@@ -22,6 +22,22 @@ function validId(value: unknown): value is string {
   return typeof value === 'string' && providerId.test(value);
 }
 
+function contactFields(value: unknown): MetaSubmittedContactFields {
+  if (value === undefined) return {};
+  if (!Array.isArray(value) || value.length > 32) throw new MetaLeadAdsReadError('INVALID_RESPONSE');
+  const fields: Partial<Record<'email' | 'phone_number', 'PRESENT' | 'EMPTY'>> = {};
+  for (const item of value) {
+    const row = record(item, 'INVALID_RESPONSE');
+    if (row.name !== 'email' && row.name !== 'phone_number') continue;
+    if (fields[row.name] !== undefined || !Array.isArray(row.values) || row.values.length > 8 ||
+        row.values.some(entry => typeof entry !== 'string' || entry.length > 320)) {
+      throw new MetaLeadAdsReadError('INVALID_RESPONSE');
+    }
+    fields[row.name] = row.values.some(entry => entry.trim().length > 0) ? 'PRESENT' : 'EMPTY';
+  }
+  return fields;
+}
+
 function responseTimestamp(value: unknown): string {
   const day = typeof value === 'string' ? isoTimestamp.exec(value)?.[1] : undefined;
   if (!day || typeof value !== 'string') throw new MetaLeadAdsReadError('INVALID_RESPONSE');
@@ -41,6 +57,7 @@ export class MetaLeadAdsConnector {
   private readonly accessToken: string;
   private readonly pageId: string;
   private readonly formId: string;
+  private readonly syntheticContactFields?: true;
   private readonly api?: FacebookAdsApi;
 
   constructor(scope: MetaLeadAdsScope) {
@@ -51,6 +68,7 @@ export class MetaLeadAdsConnector {
     }
     if (!validId(scope.pageId) || !validId(scope.formId) || typeof scope.accessToken !== 'string' ||
       !(scope.managedBearer ? managedToken : fixtureToken).test(scope.accessToken) ||
+      (scope.syntheticContactFields === true && scope.managedBearer === true) ||
       ((!scope.managedBearer || scope.appSecret !== undefined) &&
         (!(scope.appSecret instanceof Uint8Array) || scope.appSecret.byteLength < 16 || scope.appSecret.byteLength > 128))) {
       throw new MetaLeadAdsReadError('INVALID_CONFIG');
@@ -59,6 +77,7 @@ export class MetaLeadAdsConnector {
     this.accessToken = scope.accessToken;
     this.pageId = scope.pageId;
     this.formId = scope.formId;
+    this.syntheticContactFields = scope.syntheticContactFields;
     if (!scope.managedBearer) this.api = new FacebookAdsApi(this.accessToken, 'en_US', false);
   }
 
@@ -218,7 +237,7 @@ export class MetaLeadAdsConnector {
   }
 
   private async readLead(base: string, leadId: string): Promise<MetaLeadAdsObservation> {
-    const request = getLead({ leadId, accessToken: this.accessToken });
+    const request = getLead({ leadId, accessToken: this.accessToken, syntheticContactFields: this.syntheticContactFields });
     const url = new URL(`/${graphVersion}${request.path}`, base);
     url.search = new URLSearchParams(request.query).toString();
     const response = await fetch(url, {
@@ -245,6 +264,7 @@ export class MetaLeadAdsConnector {
       (lead.page_id !== undefined && lead.page_id !== this.pageId)) {
       throw new MetaLeadAdsReadError('SCOPE_MISMATCH');
     }
-    return { pageId: this.pageId, formId: this.formId, leadId, createdAt: responseTimestamp(lead.created_time) };
+    return { pageId: this.pageId, formId: this.formId, leadId, createdAt: responseTimestamp(lead.created_time),
+      ...(this.syntheticContactFields ? { submittedContactFields: contactFields(lead.field_data) } : {}) };
   }
 }

@@ -380,7 +380,8 @@ suite('hybrid receipts reuse existing PostgreSQL checkpoint transaction',()=>{
    requests.push(request.url ?? '');
    const url = new URL(request.url ?? '/', 'http://localhost');
    const lead = { id: leadId, form_id: formId, created_time: '2026-11-03T10:30:00+0000',
-    field_data: [{ name: 'email', values: ['fixture-private@example.invalid'] }] };
+    field_data: [{ name: 'email', values: ['fixture-private@example.invalid'] },
+     { name: 'phone_number', values: [] }, { name: 'custom-private-question', values: ['fixture-private-answer'] }] };
    let payload: unknown = lead;
    if (url.pathname.endsWith('/leads')) {
     const next = url.searchParams.get('after') ?? 'page-1';
@@ -402,6 +403,7 @@ suite('hybrid receipts reuse existing PostgreSQL checkpoint transaction',()=>{
     workspaceId: workspace, connectionId: binding.connectionId, accountId: binding.accountId, pageId, formId,
     baseUrl: 'http://127.0.0.1:' + (emulator.address() as AddressInfo).port,
     accessToken: 'meta-fixture-lead-http', appSecret, expiresAt: '2099-01-01T00:00:00Z',
+    ...(binding === scope ? { syntheticContactFields: true } : {}),
    }))),
   };
   for (const [name, value] of Object.entries(config)) vi.stubEnv(name, value);
@@ -440,7 +442,7 @@ suite('hybrid receipts reuse existing PostgreSQL checkpoint transaction',()=>{
    expect((await submit(formId)).json()).toMatchObject({ disposition: 'duplicate', receiptId: receipt.receiptId });
    expect((await submit(formId, false)).statusCode).toBe(401);
    expect(requests).toHaveLength(1);
-   expect(requests[0]).not.toContain('field_data');
+   expect(requests[0]).toContain('field_data');
    const generic = await http.inject({ method: 'POST', url: '/v1/hybrid/provider-read',
     headers, payload: receiptInput });
    expect(generic.json()).toEqual({ code: 'PROVIDER_OPERATION_SCOPE_MISMATCH' });
@@ -513,10 +515,14 @@ suite('hybrid receipts reuse existing PostgreSQL checkpoint transaction',()=>{
    expect(timeline.json()).toMatchObject({ workspaceId: workspace, pageId, formId, leadId,
     readerConnectionId: discoveryScope.connectionId, firstReceiptId: receipt.receiptId,
     completeness: 'UNKNOWN', deliveryHistoryTruncated: false, timestampAgreement: 'MATCHED_IN_INSPECTED_DELIVERIES',
-    deliveries: [{ receiptId: receipt.receiptId, source: 'SIGNED_WEBHOOK' },
+    contactFieldAvailability: { email: 'PRESENT', phone_number: 'EMPTY' }, conflictingContactFields: [],
+    deliveries: [{ receiptId: receipt.receiptId, source: 'SIGNED_WEBHOOK',
+     submittedContactFields: { email: 'PRESENT', phone_number: 'EMPTY' } },
      { receiptId: recovered.receiptId, source: 'KNOWN_LEAD_RECOVERY' },
      { receiptId: observation.receiptId, source: 'FORM_DISCOVERY' }] });
    expect(timeline.body).not.toContain('fixture-private@example.invalid');
+   expect(JSON.stringify(row) + timeline.body).not.toMatch(/custom-private-question|fixture-private-answer/u);
+   expect((await qualification(secondLead)).json().contactFieldAvailability).toEqual({ email: 'UNKNOWN', phone_number: 'UNKNOWN' });
    const listing = (token = discovery.token) => http.inject({ method: 'GET',
     url: '/v1/hybrid/meta-lead-ads/fixture/observations', headers: { authorization: 'Bearer ' + token } });
    const listed = await listing();

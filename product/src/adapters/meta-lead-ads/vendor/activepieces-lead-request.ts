@@ -11,18 +11,19 @@ type ReadRequest = {
   readonly headers: { readonly authorization: string };
 };
 
-// The Community piece fetches the lead ID with these fields. Keep the
-// metadata subset and send the token in the header for the fixture ingress.
+// Keep the metadata subset by default. The opted-in synthetic probe reduces
+// field_data to availability before passing it beyond the connector.
 const LEAD_FIELDS = 'id,created_time,form_id';
 
-export function getLead({ leadId, accessToken }: {
+export function getLead({ leadId, accessToken, syntheticContactFields }: {
   readonly leadId: string;
   readonly accessToken: string;
+  readonly syntheticContactFields?: true;
 }): ReadRequest {
   return {
     method: 'GET',
     path: `/${leadId}`,
-    query: { fields: LEAD_FIELDS },
+    query: { fields: syntheticContactFields ? LEAD_FIELDS + ',field_data' : LEAD_FIELDS },
     headers: { authorization: `Bearer ${accessToken}` },
   };
 }

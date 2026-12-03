@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { reconcilePancakeMessages } from './pancake-message-reconciliation';
-import type { PancakeMessageSighting } from '../../ports/pancake-message-sighting';
+import { pancakeQualificationFacts, type PancakeMessageSighting } from '../../ports/pancake-message-sighting';
 
 const target = { pageId: 'fixture-page', conversationId: 'fixture-conversation' };
 const webhook: PancakeMessageSighting = {
@@ -13,6 +13,26 @@ const history: PancakeMessageSighting = {
 };
 
 describe('Pancake technical message reconciliation', () => {
+  it('does not treat text presence or missing history metadata as a contact fact', () => {
+    const original = { receiptStore: 'integration_receipt', originalEnrollmentId: 'fixture-enrollment',
+      payloadDigest: 'fixture-digest' } as const;
+    expect(pancakeQualificationFacts({ ...original, ...webhook, hasText: 'yes' })).toMatchObject({
+      textPresence: 'PRESENT', contactPresence: 'UNKNOWN',
+      provenance: { receiptId: webhook.receiptId, textPresence: 'WEBHOOK_HAS_TEXT' },
+    });
+    expect(pancakeQualificationFacts({ ...original, ...webhook, hasText: 'no' })).toMatchObject({
+      textPresence: 'ABSENT', contactPresence: 'UNKNOWN',
+    });
+    expect(pancakeQualificationFacts({ ...original, ...history })).toMatchObject({
+      textPresence: 'UNKNOWN', contactPresence: 'UNKNOWN',
+      provenance: { receiptId: history.receiptId, textPresence: 'UNKNOWN' },
+    });
+    const fixture = { ...webhook, hasText: 'yes', contactFixture: 'SYNTHETIC_EMAIL_PROVIDED' } as const;
+    expect(pancakeQualificationFacts(fixture)).toMatchObject({ contactPresence: 'PRESENT',
+      provenance: { contactPresence: 'SIGNED_J01_EMAIL_FIXTURE' } });
+    expect(pancakeQualificationFacts({ ...fixture, lifecycle: 'deletion-labelled' }).contactPresence).toBe('UNKNOWN');
+  });
+
   it('collapses out-of-order and repeated sightings while preserving original delivery provenance', () => {
     const repeated = { ...webhook, receiptId: 'another-receipt' };
     const result = reconcilePancakeMessages(target, [history, webhook, repeated]);

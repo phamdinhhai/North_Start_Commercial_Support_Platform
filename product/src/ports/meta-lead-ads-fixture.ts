@@ -7,13 +7,17 @@ export interface MetaLeadAdsScope {
   readonly formId: string;
   readonly appSecret?: Uint8Array;
   readonly managedBearer?: boolean;
+  readonly syntheticContactFields?: true;
 }
+
+export type MetaSubmittedContactFields = Readonly<Partial<Record<'email' | 'phone_number', 'PRESENT' | 'EMPTY'>>>;
 
 export interface MetaLeadAdsObservation {
   readonly pageId: string;
   readonly formId: string;
   readonly leadId: string;
   readonly createdAt: string;
+  readonly submittedContactFields?: MetaSubmittedContactFields;
 }
 
 export interface MetaLeadQualificationObservation extends MetaLeadAdsObservation {
@@ -26,10 +30,13 @@ export interface MetaLeadQualificationObservation extends MetaLeadAdsObservation
     readonly captureId: string;
     readonly receivedAt: string;
     readonly source: 'FORM_DISCOVERY' | 'SIGNED_WEBHOOK' | 'KNOWN_LEAD_RECOVERY' | 'UNKNOWN';
+    readonly submittedContactFields?: MetaSubmittedContactFields;
   }[];
   readonly deliveryHistoryTruncated: boolean;
   readonly timestampAgreement: 'MATCHED_IN_INSPECTED_DELIVERIES' | 'CONFLICT_IN_INSPECTED_DELIVERIES' | 'UNKNOWN';
   readonly completeness: 'UNKNOWN';
+  readonly contactFieldAvailability: Readonly<Record<keyof MetaSubmittedContactFields, 'PRESENT' | 'EMPTY' | 'UNKNOWN'>>;
+  readonly conflictingContactFields: readonly (keyof MetaSubmittedContactFields)[];
 }
 
 export type MetaLeadQualificationListItem = Pick<MetaLeadQualificationObservation,

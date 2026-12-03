@@ -66,6 +66,21 @@ describe('Meta Lead Ads signed fixture retrieval', () => {
     expect(requests[0].authorization).toBe(`Bearer ${accessToken}`);
   });
 
+  it('supports the explicitly enabled synthetic contact-field probe without retaining values', async () => {
+    connector = new MetaLeadAdsConnector({ baseUrl, accessToken, appSecret, pageId, formId, syntheticContactFields: true });
+    respond = response => reply(response, { ...providerResult, field_data: [
+      { name: 'email', values: ['learner@example.invalid'] }, { name: 'phone_number', values: [' '] },
+      { name: 'custom-fixture-answer', values: ['fixture-private-answer'] },
+    ] });
+    const payload = body();
+    const observations = await connector.readSignedWebhook(payload, signature(payload));
+    expect(observations[0].submittedContactFields).toEqual({ email: 'PRESENT', phone_number: 'EMPTY' });
+    expect(requests[0].url.searchParams.get('fields')).toContain('field_data');
+    expect(JSON.stringify(observations)).not.toMatch(/learner@example.invalid|custom-fixture-answer|fixture-private-answer/u);
+    respond = response => reply(response, { ...providerResult, field_data: undefined });
+    expect((await connector.readSignedWebhook(payload, signature(payload)))[0].submittedContactFields).toEqual({});
+  });
+
   it('fails closed before retrieval for tampered bytes, invalid envelopes and mixed scopes', async () => {
     const payload = body();
     await expect(connector.readSignedWebhook(Buffer.concat([payload, Buffer.from(' ')]), signature(payload)))

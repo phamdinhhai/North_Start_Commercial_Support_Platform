@@ -41,6 +41,44 @@ export interface PancakeTechnicalReceipt extends PancakeMessageSighting {
   readonly receiptStore: 'integration_receipt';
   readonly originalEnrollmentId: string;
   readonly payloadDigest: string;
+  readonly contactFixture?: 'SYNTHETIC_EMAIL_PROVIDED' | null;
+}
+
+/** Explicit J01 fixture body. The technical receipt stores only its availability fact. */
+export const PANCAKE_J01_CONTACT_MESSAGE = 'For the fabricated J01 inquiry, my contact email is learner@example.invalid.';
+
+/** J01 facts from a single committed delivery. An unretained fact stays UNKNOWN. */
+export interface PancakeMessageQualificationFacts {
+  readonly senderRole: 'UNKNOWN';
+  readonly direction: 'UNKNOWN';
+  readonly echo: 'UNKNOWN';
+  readonly textPresence: 'PRESENT' | 'ABSENT' | 'UNKNOWN';
+  readonly contactPresence: 'PRESENT' | 'UNKNOWN';
+  readonly replyToMessageId: 'UNKNOWN';
+  readonly attachmentMetadata: 'UNKNOWN';
+  readonly provenance: {
+    readonly receiptId: string;
+    readonly delivery: PancakeMessageSighting['delivery'];
+    readonly textPresence: 'WEBHOOK_HAS_TEXT' | 'UNKNOWN';
+    readonly contactPresence: 'SIGNED_J01_EMAIL_FIXTURE' | 'UNKNOWN';
+  };
+}
+
+/** Presence of text does not establish contact, sender, or evidence eligibility. */
+export function pancakeQualificationFacts(receipt: Pick<PancakeTechnicalReceipt,
+  'receiptId' | 'delivery' | 'hasText' | 'contactFixture' | 'lifecycle'>): PancakeMessageQualificationFacts {
+  const hasText = receipt.delivery === 'webhook' ? receipt.hasText : null;
+  const textPresence = hasText === 'yes' ? 'PRESENT' : hasText === 'no' ? 'ABSENT' : 'UNKNOWN';
+  const hasFixtureContact = receipt.delivery === 'webhook' && receipt.lifecycle === 'upsert-observed' &&
+    textPresence === 'PRESENT' && receipt.contactFixture === 'SYNTHETIC_EMAIL_PROVIDED';
+  return {
+    senderRole: 'UNKNOWN', direction: 'UNKNOWN', echo: 'UNKNOWN', textPresence,
+    contactPresence: hasFixtureContact ? 'PRESENT' : 'UNKNOWN',
+    replyToMessageId: 'UNKNOWN', attachmentMetadata: 'UNKNOWN',
+    provenance: { receiptId: receipt.receiptId, delivery: receipt.delivery,
+      textPresence: textPresence === 'UNKNOWN' ? 'UNKNOWN' : 'WEBHOOK_HAS_TEXT',
+      contactPresence: hasFixtureContact ? 'SIGNED_J01_EMAIL_FIXTURE' : 'UNKNOWN' },
+  };
 }
 
 /** Narrow technical evidence. For scheduled acquisition, the source receipt is

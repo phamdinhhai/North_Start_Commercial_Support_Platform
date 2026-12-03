@@ -20,8 +20,10 @@ interface FixtureConfig extends Omit<MetaLeadAdsScope, 'appSecret'> {
 
 function configuredScope(value: unknown): FixtureConfig {
   if (!isObject(value)) throw configurationError();
-  const { workspaceId, connectionId, accountId, pageId, formId, expiresAt, baseUrl, accessToken, appSecret } = value;
-  if (Object.keys(value).sort().join() !== keys || !isId(workspaceId) || !isId(connectionId) ||
+  const { workspaceId, connectionId, accountId, pageId, formId, expiresAt, baseUrl, accessToken, appSecret,
+    syntheticContactFields } = value;
+  const expectedKeys = [...keys.split(','), ...(syntheticContactFields === true ? ['syntheticContactFields'] : [])].sort().join();
+  if (Object.keys(value).sort().join() !== expectedKeys || !isId(workspaceId) || !isId(connectionId) ||
     typeof accountId !== 'string' || !providerId.test(accountId) ||
     typeof pageId !== 'string' || !providerId.test(pageId) ||
     typeof formId !== 'string' || !providerId.test(formId) ||
@@ -30,7 +32,8 @@ function configuredScope(value: unknown): FixtureConfig {
     typeof appSecret !== 'string' || !secret.test(appSecret)) {
     throw configurationError();
   }
-  return { workspaceId, connectionId, accountId, pageId, formId, expiresAt, baseUrl, accessToken, appSecret };
+  return { workspaceId, connectionId, accountId, pageId, formId, expiresAt, baseUrl, accessToken, appSecret,
+    ...(syntheticContactFields === true ? { syntheticContactFields } : {}) };
 }
 
 /** Server-side fixture credentials remain outside the signed client envelope. */
@@ -51,8 +54,12 @@ export function resolveMetaLeadAdsFixture(raw: string | undefined, scope: Integr
   if (bindings.length > 1) throw configurationError();
   const entry = bindings[0];
   if (!entry || Date.parse(entry.expiresAt) <= Date.now()) throw unavailable();
+  if (entry.syntheticContactFields && (scope.providerSurface !== 'meta-lead-ads' ||
+    process.env.DEPLOYMENT_MODE !== 'test' || process.env.NODE_ENV !== 'test' ||
+    /^(prod|production|pilot)$/iu.test((process.env.APP_MODE ?? '').trim()))) throw configurationError();
   return {
     baseUrl: entry.baseUrl, accessToken: entry.accessToken, pageId: entry.pageId, formId: entry.formId,
     appSecret: Buffer.from(entry.appSecret, 'utf8'),
+    ...(entry.syntheticContactFields ? { syntheticContactFields: entry.syntheticContactFields } : {}),
   };
 }
