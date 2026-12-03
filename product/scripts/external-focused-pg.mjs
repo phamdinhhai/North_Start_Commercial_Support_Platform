@@ -1,6 +1,7 @@
 import { spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { existsSync, mkdtempSync, readFileSync, rmdirSync, unlinkSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { existsSync, mkdtempSync, readFileSync, rmdirSync, unlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -24,7 +25,8 @@ if (!['postgresql:', 'postgres:'].includes(url.protocol) || url.hostname !== '12
 const laneOwner = process.env.NS_PG16_LANE_OWNER;
 const laneCandidate = process.env.NS_PG16_LANE_CANDIDATE_SHA;
 const laneToken = process.env.NS_PG16_LANE_TOKEN;
-if (!laneOwner || !laneCandidate || !laneToken) throw new Error('A guarded shared PG16 lane owner, candidate and token are required');
+const runId = process.env.NS_PG16_RUN_ID;
+if (!laneOwner || !laneCandidate || !laneToken || !runId) throw new Error('A guarded shared PG16 lane owner, candidate, token and run ID are required');
 const laneScript = join(root, 'scripts/shared-pg16-lane.mjs');
 const laneCheck = spawnSync(process.execPath, [laneScript, 'heartbeat'], { cwd: root, env: process.env, stdio: 'inherit', windowsHide: true });
 if (laneCheck.status !== 0) throw new Error('Shared PG16 lane ownership was not verified before database operations');
@@ -32,6 +34,7 @@ const outcomeFile = process.env.NS_PG16_CLEANUP_OUTCOME;
 if (!outcomeFile) throw new Error('A guarded cleanup outcome path is required');
 let testPassed = true;
 let cleanupVerified = true;
+let fatalError = null;
 const admin = new Client({ connectionString: url.href, connectionTimeoutMillis: 3000 });
 try {
   await admin.connect();
@@ -54,13 +57,24 @@ try {
           '--no-file-parallelism', '--reporter=default', '--reporter=json', '--outputFile.json=' + output],
         { cwd: root, stdio: 'inherit', timeout: 300_000, windowsHide: true,
           env: { ...process.env, CI: 'true', TEST_DATABASE_URL: isolated.href } });
-        if (run.error) throw run.error;
-        if (run.status !== 0) testPassed = false;
-        const result = JSON.parse(readFileSync(output, 'utf8'));
-        const assertions = result.testResults?.[0]?.assertionResults;
-        if (!result.success || result.testResults?.length !== 1 ||
-            !assertions?.length || assertions.some(test => test.status !== 'passed')) {
-          throw new Error('All tests in an isolated suite must pass without skips: ' + suite);
+        if (run.error) {
+          testPassed = false;
+          cleanupVerified = false;
+          fatalError = run.error;
+        } else {
+          if (run.status !== 0) testPassed = false;
+          try {
+            const result = JSON.parse(readFileSync(output, 'utf8'));
+            const assertions = result.testResults?.[0]?.assertionResults;
+            if (!result.success || result.testResults?.length !== 1 ||
+                !assertions?.length || assertions.some(test => test.status !== 'passed')) {
+              testPassed = false;
+            }
+          } catch (error) {
+            testPassed = false;
+            cleanupVerified = false;
+            fatalError = error;
+          }
         }
       } finally {
         if (existsSync(output)) unlinkSync(output);
@@ -69,14 +83,32 @@ try {
     } finally {
       try { await admin.query('DROP DATABASE ' + name); }
       catch { cleanupVerified = false; }
-      const result = await admin.query('SELECT 1 FROM pg_database WHERE datname=$1', [name]);
-      if (result.rowCount) cleanupVerified = false;
-      console.log('Dropped ' + name);
+      try {
+        const result = await admin.query('SELECT 1 FROM pg_database WHERE datname=$1', [name]);
+        if (result.rowCount) cleanupVerified = false;
+        else console.log('Dropped ' + name);
+      } catch (error) {
+        cleanupVerified = false;
+        fatalError ??= error;
+      }
     }
   }
+} catch (error) {
+  testPassed = false;
+  cleanupVerified = false;
+  fatalError = error;
 } finally {
-  await admin.end();
-  const outcome = { version: 1, owner: laneOwner, candidateSha: laneCandidate, testPassed, cleanupVerified };
-  require('node:fs').writeFileSync(outcomeFile, JSON.stringify(outcome) + '\n', { flag: 'w' });
+  await admin.end().catch((error) => { cleanupVerified = false; fatalError ??= error; });
+  const outcome = {
+    version: 2,
+    runId,
+    owner: laneOwner,
+    candidateSha: laneCandidate,
+    tokenDigest: createHash('sha256').update(laneToken).digest('hex'),
+    testPassed,
+    cleanupVerified,
+  };
+  writeFileSync(outcomeFile, JSON.stringify(outcome) + '\n', { flag: 'w' });
+  if (fatalError) console.error('FOCUSED_RUNNER_ERROR:', fatalError);
   if (!testPassed || !cleanupVerified) process.exitCode = cleanupVerified ? 1 : 2;
 }

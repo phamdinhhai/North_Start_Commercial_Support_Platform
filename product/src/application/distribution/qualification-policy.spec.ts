@@ -12,6 +12,18 @@ describe('J02 qualification-scoped Distribution policy', () => {
       expect(result).toMatchObject({ kind: 'refused', code: 'LEAD_STATE_INELIGIBLE' });
     }
   });
+  it('fails closed when enabled policy has no authoritative qualification store', async () => {
+    const h = makeHarness({ qualificationRequired: true });
+    const service = new (await import('./distribution-proposal.command')).DistributionProposalCommandService({
+      proposals: h.proposals,
+      pilotStore: h.pilotStore,
+      config: { enabled: true, proposalTtlSeconds: 1800 },
+      qualificationRequired: true,
+    });
+    const result = await service.generateForLead({ auth: manager, leadId: LEAD_A, idempotencyKey: 'j02-no-authority', evaluatedAt: EVAL_AT });
+    expect(result).toMatchObject({ kind: 'refused', code: 'LEAD_STATE_INELIGIBLE' });
+  });
+
   it('allows a current qualified decision and preserves legacy workflows when policy is off', async () => {
     const qualified = makeHarness({ qualificationRequired: true, qualificationDecision: 'qualified' });
     await qualified.commandService.recordPolicyRevision({ auth: { ...manager, userId: 'admin-1', role: 'admin' }, policy: (await import('./distribution-proposal.command.test-helpers')).makePolicy() });

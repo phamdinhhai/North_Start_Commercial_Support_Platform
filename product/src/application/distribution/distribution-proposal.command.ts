@@ -194,7 +194,8 @@ export class DistributionProposalCommandService {
       };
     }
 
-    if (this.deps.qualificationRequired && this.deps.qualificationStore) {
+    if (this.deps.qualificationRequired) {
+      if (!this.deps.qualificationStore) return { kind: 'refused', code: 'LEAD_STATE_INELIGIBLE', reason: 'Authoritative qualification is unavailable.' };
       const qualification = await this.deps.qualificationStore.latest(command.auth.workspaceId, command.leadId);
       if (qualification?.decision !== 'qualified') return { kind: 'refused', code: 'LEAD_STATE_INELIGIBLE', reason: 'Lead lacks an authoritative qualified decision.' };
     }
@@ -297,7 +298,8 @@ export class DistributionProposalCommandService {
       };
     }
 
-    if (this.deps.qualificationRequired && this.deps.qualificationStore) {
+    if (this.deps.qualificationRequired) {
+      if (!this.deps.qualificationStore) return { kind: 'refused', code: 'LEAD_STATE_INELIGIBLE', reason: 'Authoritative qualification is unavailable.' };
       const qualification = await this.deps.qualificationStore.latest(command.auth.workspaceId, command.leadId);
       if (qualification?.decision !== 'qualified') return { kind: 'refused', code: 'LEAD_STATE_INELIGIBLE', reason: 'Lead lacks an authoritative qualified decision.' };
     }
