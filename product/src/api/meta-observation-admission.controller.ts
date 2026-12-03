@@ -1,4 +1,4 @@
-import { Body, Controller, Headers, HttpException, Inject, Post } from '@nestjs/common';
+import { Body, Controller, Get, Headers, HttpException, Inject, Post } from '@nestjs/common';
 import { IntegrationIntake } from '../application/integration/intake';
 import { AUTH_CONTEXT_RESOLVER, type AuthContextResolver } from '../ports/auth';
 import { META_OBSERVATION_ADMISSION_STORE, type MetaObservationAdmissionStore } from '../ports/meta-observation-admission';
@@ -9,6 +9,18 @@ export class MetaObservationAdmissionController {
   constructor(@Inject(AUTH_CONTEXT_RESOLVER) private readonly auth: AuthContextResolver,
     @Inject(IntegrationIntake) private readonly intake: IntegrationIntake,
     @Inject(META_OBSERVATION_ADMISSION_STORE) private readonly admissions: MetaObservationAdmissionStore) {}
+
+  @Get('observations')
+  async observations(@Headers() headers: Record<string, string | undefined>) {
+    const ctx = this.auth.resolve({ headers });
+    if (!ctx || ctx.isDemo || !['admin', 'manager', 'sales'].includes(ctx.role)) throw new HttpException({ code: 'FORBIDDEN' }, 403);
+    if (process.env.DEPLOYMENT_MODE !== 'test' || process.env.NODE_ENV !== 'test' || !process.env.NS_J02_META_REVIEW_TOKEN) throw new HttpException({ code: 'META_ADMISSION_DISABLED' }, 404);
+    const grant = 'Bearer ' + process.env.NS_J02_META_REVIEW_TOKEN;
+    const formId = process.env.NS_J02_META_FORM_ID;
+    if (!formId) throw new HttpException({ code: 'META_ADMISSION_DISABLED' }, 404);
+    const page = await this.intake.listMetaLeadQualifications(grant, formId);
+    return { formId, items: page.items.map(item => ({ ...item, formId })), completeness: page.completeness };
+  }
 
   @Post()
   async admit(@Headers() headers: Record<string, string | undefined>, @Body() body: unknown) {
