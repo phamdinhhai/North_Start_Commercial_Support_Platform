@@ -66,6 +66,3 @@ The optional Pancake and Meta process assertions require `npm run build` for the
 
 Preserve logs and teardown results and return the lane with zero owned processes, absent PID/listener, and no generated databases. Record failures with their exact SHA. Only the session that started the cluster should stop it, using the PID from its startup. If the port is already listening, treat it as owned until the session owner confirms release. Historical evidence remains in `final-continuity-pg.log`, `final-continuity-regression.log` and `wave5-temp/north-pos-context-kb4SqA/verification.json`.
 
-## Shared lane ownership
-
-Core's atomic lane helper and focused test are at `c547ffe5e6ee4176e80d3730a26452976c04ca13`. The helper must preserve a winner's marker if a concurrent initialization fails. A missing owner file inside an existing marker is an incomplete reservation and carries no stop or cleanup authority. Core should correct this edge before using the retained cluster. The External checkout leaves the cluster stopped and does not claim the lane.
