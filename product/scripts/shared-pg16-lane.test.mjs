@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { mkdir } from 'node:fs/promises';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
@@ -32,5 +33,19 @@ test('shared PG16 lane atomically reserves ownership and refuses foreign release
     assert.equal(state.candidateSha, 'candidate-sha');
     assert.match(await run('release', root, 'core:test', 'candidate-sha', state.token), /RELEASED/);
     assert.equal(await run('status', root, '', ''), '{"state":"AVAILABLE"}');
+  } finally { await rm(root, { recursive: true, force: true }); }
+});
+
+test('shared PG16 lane fails closed on incomplete markers', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'north-pg-lane-partial-'));
+  try {
+    await mkdir(join(root, '.shared-pg16-verification-lane'), { recursive: true });
+    const status = await new Promise(resolve => {
+      const child = spawn(process.execPath, [script, 'status'], { env: { ...process.env, NS_PG16_LANE_ROOT: root }, stdio: ['ignore', 'pipe', 'ignore'] });
+      let output = ''; child.stdout.on('data', chunk => { output += chunk; }); child.on('close', code => resolve({ code, output }));
+    });
+    assert.equal(status.code, 2);
+    assert.match(status.output, /BLOCKED/);
+    await assert.rejects(run('acquire', root, 'new-owner', 'candidate-sha'), /already reserved or incomplete/);
   } finally { await rm(root, { recursive: true, force: true }); }
 });

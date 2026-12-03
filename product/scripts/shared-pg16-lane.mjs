@@ -5,6 +5,7 @@ import { resolve } from 'node:path';
 
 const root = resolve(process.env.NS_PG16_LANE_ROOT ?? 'D:/AI-for-Enterprise/ns-ep-pg16-1202');
 const lockDir = resolve(root, '.shared-pg16-verification-lane');
+const mutexDir = resolve(root, '.shared-pg16-verification-lifecycle');
 const stateFile = resolve(lockDir, 'owner.json');
 const tokenFile = resolve(lockDir, 'reservation.token');
 const command = process.argv[2];
@@ -20,11 +21,16 @@ async function readState() {
   try { return JSON.parse(await readFile(stateFile, 'utf8')); }
   catch (error) { if (error?.code === 'ENOENT') return undefined; throw error; }
 }
+async function withLifecycleMutex(fn) {
+  try { await mkdir(mutexDir, { recursive: false }); }
+  catch { throw new Error('Verification lane lifecycle is BLOCKED by another or interrupted transition'); }
+  try { return await fn(); } finally { await rmdir(mutexDir).catch(() => undefined); }
+}
 async function requireOwner(state) {
   if (!owner || !candidateSha) throw new Error('Owner and candidate SHA are required');
   const token = process.env.NS_PG16_LANE_TOKEN;
   const stored = await readFile(tokenFile, 'utf8').catch(() => '');
-  if (!token || !state || state.owner !== owner || state.candidateSha !== candidateSha || stored.trim() !== token) throw new Error('Verification lane is owned by another run');
+  if (!token || !state || state.owner !== owner || state.candidateSha !== candidateSha || stored.trim() !== token || state.token !== token) throw new Error('Verification lane is owned by another run');
 }
 async function writeState(state) {
   const temp = `${stateFile}.${process.pid}.${randomBytes(6).toString('hex')}.tmp`;
@@ -33,37 +39,42 @@ async function writeState(state) {
 }
 
 if (command === 'status') {
-  const state = await readState();
-  process.stdout.write(JSON.stringify(state ?? { state: 'AVAILABLE' }) + '\n');
+  if (existsSync(mutexDir)) { process.stdout.write(JSON.stringify({ state: 'BLOCKED', reason: 'lifecycle_transition_incomplete' }) + '\n'); process.exitCode = 2; }
+  else if (!existsSync(lockDir)) process.stdout.write('{"state":"AVAILABLE"}\n');
+  else {
+    const state = await readState();
+    if (!state || !(await readFile(tokenFile, 'utf8').catch(() => '')).trim()) { process.stdout.write('{"state":"BLOCKED","reason":"incomplete_reservation"}\n'); process.exitCode = 2; }
+    else process.stdout.write(JSON.stringify(state) + '\n');
+  }
 } else if (command === 'acquire') {
   if (!owner || !candidateSha) throw new Error('NS_PG16_LANE_OWNER and NS_PG16_LANE_CANDIDATE_SHA are required');
-  if (existsSync(lockDir)) throw new Error('Verification lane is already reserved; missing heartbeat does not authorize termination');
-  let created = false;
-  const token = randomBytes(24).toString('hex');
-  try {
+  await withLifecycleMutex(async () => {
+    if (existsSync(lockDir)) throw new Error('Verification lane is already reserved or incomplete');
+    const token = randomBytes(24).toString('hex');
     await mkdir(lockDir, { recursive: false });
-    created = true;
-    await writeFile(tokenFile, token + '\n', { flag: 'wx' });
-    await writeState({ state: 'ACTIVE', owner, candidateSha, resource, pid: process.pid, token,
-      acquiredAt: new Date().toISOString(), heartbeatAt: new Date().toISOString(),
-      leaseExpiresAt: new Date(Date.now() + leaseMs).toISOString(), generatedDatabases: [], cleanupAuthority: owner });
-  } catch (error) {
-    // EEXIST means another run owns (or is initializing) the marker. Never remove it.
-    // Only the creator may clean up a failure after mkdir succeeded.
-    if (created) await rm(lockDir, { recursive: true, force: true }).catch(() => undefined);
-    throw new Error('Verification lane acquisition lost atomic race', { cause: error });
-  }
-  process.stdout.write(`ACQUIRED ${owner} ${candidateSha}\n`);
+    try {
+      await writeFile(tokenFile, token + '\n', { flag: 'wx' });
+      await writeState({ state: 'ACTIVE', owner, candidateSha, resource, pid: process.pid, token,
+        acquiredAt: new Date().toISOString(), heartbeatAt: new Date().toISOString(),
+        leaseExpiresAt: new Date(Date.now() + leaseMs).toISOString(), generatedDatabases: [], cleanupAuthority: owner });
+    } catch (error) {
+      // The marker is now incomplete. Never remove it after an uncertain write failure.
+      throw new Error('Verification lane initialization is INCOMPLETE; manual owner recovery required', { cause: error });
+    }
+    process.stdout.write(`ACQUIRED ${owner} ${candidateSha}\n`);
+  });
 } else {
-  const state = await readState();
-  await requireOwner(state);
-  if (command === 'heartbeat') {
-    await writeState({ ...state, heartbeatAt: new Date().toISOString(), leaseExpiresAt: new Date(Date.now() + leaseMs).toISOString() });
-    process.stdout.write('HEARTBEAT\n');
-  } else {
-    await unlink(stateFile);
-    await unlink(tokenFile);
-    await rmdir(lockDir);
-    process.stdout.write('RELEASED\n');
-  }
+  await withLifecycleMutex(async () => {
+    const state = await readState();
+    await requireOwner(state);
+    if (command === 'heartbeat') {
+      await writeState({ ...state, heartbeatAt: new Date().toISOString(), leaseExpiresAt: new Date(Date.now() + leaseMs).toISOString() });
+      process.stdout.write('HEARTBEAT\n');
+    } else {
+      await unlink(stateFile);
+      await unlink(tokenFile);
+      await rmdir(lockDir);
+      process.stdout.write('RELEASED\n');
+    }
+  });
 }
