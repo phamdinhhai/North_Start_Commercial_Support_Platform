@@ -91,7 +91,33 @@ suite('scoped Pancake POS MCP transport',()=>{
       expect(JSON.stringify(stored)).not.toContain('fixture-private-mcp-marker');
       const replay=(await call()).result;
       expect(replay.structuredContent).toMatchObject({receiptId:stored.structuredContent.receiptId,disposition:'duplicate'});
-      await intake.revokeAsPrincipal(ctx,{enrollmentId:grant.enrollmentId});
+      const revoke = () => intake.revokeAsPrincipal(ctx,{enrollmentId:grant.enrollmentId});
+      if (process.env.NS_EXTERNAL_MCP_SDK_VERIFICATION === 'true') {
+        const { connectPosFixtureClient } = await import('../../../scripts/mcp-interop/pos-client.mjs');
+        const sdkClient = await connectPosFixtureClient(spawnEnv);
+        const pid = sdkClient.pid;
+        expect(pid).toEqual(expect.any(Number));
+        try {
+          expect(sdkClient.serverVersion).toMatchObject({name:'north-start-pancake-pos'});
+          expect(sdkClient.serverCapabilities).toMatchObject({tools:{}});
+          expect((await sdkClient.list()).tools).toEqual([expect.objectContaining({name:'lookup_pancake_pos_order',
+            inputSchema:expect.objectContaining({additionalProperties:false}),
+            outputSchema:expect.objectContaining({additionalProperties:false})})]);
+          await expect(sdkClient.invoke('lookup_pancake_pos_order',{...args,orderId:'43'})).rejects.toMatchObject({code:-32602});
+          await expect(sdkClient.invoke('arbitrary_http',args)).rejects.toMatchObject({code:-32602});
+          expect(await sdkClient.invoke('lookup_pancake_pos_order',args)).toMatchObject({isError:false,
+            structuredContent:{...replay.structuredContent}});
+          await revoke();
+          expect(await sdkClient.invoke('lookup_pancake_pos_order',args)).toMatchObject({isError:true,
+            content:[{type:'text',text:'AUTHORIZATION_UNAVAILABLE'}]});
+        } finally {
+          await sdkClient.close();
+        }
+        expect(() => process.kill(pid!,0)).toThrow(/ESRCH/u);
+        console.log('Official MCP TypeScript SDK 1.32.2 client negotiated stdio, validated schemas and verified durable replay and revocation');
+      } else {
+        await revoke();
+      }
       expect((await call()).result).toEqual({isError:true,content:[{type:'text',text:'AUTHORIZATION_UNAVAILABLE'}]});
       expect(requests).toBe(1);
       expect((await db.query('SELECT id FROM integration_receipt WHERE enrollment_id=$1',[grant.enrollmentId])).rowCount).toBe(1);
