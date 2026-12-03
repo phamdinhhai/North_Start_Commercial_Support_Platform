@@ -49,3 +49,13 @@ The existing `sync_stream` table and capability tag remain in use with exact pur
 ## Resource disposition
 
 The existing `ns-ep-1202` checkout and retained PG16.16 distribution were reused. No worktree, donor clone, dependency installation or live provider was added. The one heavy lane was serial. Generated databases were provisioned and dropped by `external-focused-pg.mjs`. Preserve the dirty OAuth checkout, retained Companion evidence, protected refs and the untracked Core audit text.
+
+## Interoperability and additional provider work
+
+The official SDK experiment is isolated under `product/scripts/mcp-interop`. It pins `@modelcontextprotocol/sdk@1.32.2` in a separate package and lockfile, retains the upstream MIT notice, passes `npm audit --omit=dev --audit-level=high`, and uses `pos-client.test.mjs` to drive the existing POS stdio server through the official SDK client. The product root package and lockfile remain unchanged. This is a dependency-isolated interoperability result, not adoption of a general tool runtime.
+
+TikTok report reads now validate advertiser currency/timezone context, local-day period, native count and decimal-currency units, and provenance fields while preserving `UNKNOWN` completeness. The focused connector and reader tests pass. Durable recurring TikTok persistence is blocked by the current `sync_stream` provider check and source/credential schema. A migration is required before a third durable stream.
+
+Messenger now exposes a bounded message-context route under the existing signed history enrollment. It filters committed history/webhook deliveries to one native message ID, retains reply-reference context, preserves UNKNOWN delivery state, and refuses foreign or revoked enrollments. The normal governed reply composition remains Core-owned.
+
+Core has local uncommitted changes in `frontend/src/modules/integrations/IntegrationsPage.tsx`. External did not edit that worktree or the shared UI again. The current path comparison has zero committed overlap and one local UI hotspot for controlled convergence.
