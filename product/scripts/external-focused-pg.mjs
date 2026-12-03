@@ -28,6 +28,10 @@ if (!laneOwner || !laneCandidate || !laneToken) throw new Error('A guarded share
 const laneScript = join(root, 'scripts/shared-pg16-lane.mjs');
 const laneCheck = spawnSync(process.execPath, [laneScript, 'heartbeat'], { cwd: root, env: process.env, stdio: 'inherit', windowsHide: true });
 if (laneCheck.status !== 0) throw new Error('Shared PG16 lane ownership was not verified before database operations');
+const outcomeFile = process.env.NS_PG16_CLEANUP_OUTCOME;
+if (!outcomeFile) throw new Error('A guarded cleanup outcome path is required');
+let testPassed = true;
+let cleanupVerified = true;
 const admin = new Client({ connectionString: url.href, connectionTimeoutMillis: 3000 });
 try {
   await admin.connect();
@@ -51,7 +55,7 @@ try {
         { cwd: root, stdio: 'inherit', timeout: 300_000, windowsHide: true,
           env: { ...process.env, CI: 'true', TEST_DATABASE_URL: isolated.href } });
         if (run.error) throw run.error;
-        if (run.status !== 0) throw new Error('Failed isolated suite ' + suite);
+        if (run.status !== 0) testPassed = false;
         const result = JSON.parse(readFileSync(output, 'utf8'));
         const assertions = result.testResults?.[0]?.assertionResults;
         if (!result.success || result.testResults?.length !== 1 ||
@@ -63,12 +67,16 @@ try {
         rmdirSync(directory);
       }
     } finally {
-      await admin.query('DROP DATABASE ' + name);
+      try { await admin.query('DROP DATABASE ' + name); }
+      catch { cleanupVerified = false; }
       const result = await admin.query('SELECT 1 FROM pg_database WHERE datname=$1', [name]);
-      if (result.rowCount) throw new Error('Disposable test database still present: ' + name);
+      if (result.rowCount) cleanupVerified = false;
       console.log('Dropped ' + name);
     }
   }
 } finally {
   await admin.end();
+  const outcome = { version: 1, owner: laneOwner, candidateSha: laneCandidate, testPassed, cleanupVerified };
+  require('node:fs').writeFileSync(outcomeFile, JSON.stringify(outcome) + '\n', { flag: 'w' });
+  if (!testPassed || !cleanupVerified) process.exitCode = cleanupVerified ? 1 : 2;
 }

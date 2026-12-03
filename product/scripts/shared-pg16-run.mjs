@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, unlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { randomBytes } from 'node:crypto';
@@ -8,6 +8,7 @@ import net from 'node:net';
 const productRoot = fileURLToPath(new URL('../', import.meta.url));
 const lane = join(productRoot, 'scripts/shared-pg16-lane.mjs');
 const focused = join(productRoot, 'scripts/external-focused-pg.mjs');
+const cleanupOutcome = join(pgRoot, `shared-pg16-${candidateSha}-cleanup.json`);
 const pgRoot = process.env.NS_PG16_LANE_ROOT ?? 'D:/AI-for-Enterprise/ns-ep-pg16-1202';
 const pgCtl = join(pgRoot, 'package/native/bin/pg_ctl.exe');
 const pgData = join(pgRoot, 'data');
@@ -38,9 +39,10 @@ try {
   if (exec(pgCtl, ['-D', pgData, '-l', join(pgRoot, `shared-pg16-${candidateSha}.log`), '-o', '-p 55445 -h 127.0.0.1', '-w', 'start'], env) !== 0) throw new Error('PG16 startup failed; reservation retained for recovery');
   started = true;
   if (!existsSync(join(pgData, 'postmaster.pid')) || !(await portBusy(55445))) throw new Error('PG16 startup identity is uncertain; reservation retained');
-  const focusedResult = exec(process.execPath, [focused, ...suites], { ...env, CI: 'true', NS_EXTERNAL_PG_ADMIN_URL: 'postgresql://postgres@127.0.0.1:55445/postgres' });
+  const focusedResult = exec(process.execPath, [focused, ...suites], { ...env, CI: 'true', NS_EXTERNAL_PG_ADMIN_URL: 'postgresql://postgres@127.0.0.1:55445/postgres', NS_PG16_CLEANUP_OUTCOME: cleanupOutcome });
   testPassed = focusedResult === 0;
-  cleanupVerified = focusedResult !== 2;
+  const outcome = existsSync(cleanupOutcome) ? JSON.parse(readFileSync(cleanupOutcome, 'utf8')) : undefined;
+  cleanupVerified = Boolean(outcome && outcome.owner === owner && outcome.candidateSha === candidateSha && outcome.cleanupVerified === true);
   if (!testPassed) console.error('PRODUCT_TEST_FAILED: teardown will still be verified before release');
 } finally {
   if (started) {
@@ -55,3 +57,4 @@ try {
 }
 if (!lifecycleSafe) process.exitCode = 2;
 if (!testPassed && lifecycleSafe) process.exitCode = 1;
+if (existsSync(cleanupOutcome)) unlinkSync(cleanupOutcome);
