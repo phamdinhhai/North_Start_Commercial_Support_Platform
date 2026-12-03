@@ -26,8 +26,10 @@ export class MetaObservationAdmissionController {
         !Number.isSafeInteger(value.expectedLeadVersion) || typeof value.idempotencyKey !== 'string' || value.idempotencyKey.length < 1 || value.idempotencyKey.length > 256) {
         throw new HttpException({ code: 'INPUT_INVALID' }, 400);
       }
-      const observation = await this.intake.readMetaLeadQualification(headers.authorization, value.formId, value.nativeLeadId);
-      const resolved = await this.intake.resolveMetaLeadSyntheticContact(headers.authorization, value.formId, value.nativeLeadId, value.receiptId);
+      if (process.env.DEPLOYMENT_MODE !== 'test' || process.env.NODE_ENV !== 'test' || !process.env.NS_J02_META_REVIEW_TOKEN) throw new HttpException({ code: 'META_ADMISSION_DISABLED' }, 404);
+      const providerGrant = 'Bearer ' + process.env.NS_J02_META_REVIEW_TOKEN;
+      const observation = await this.intake.readMetaLeadQualification(providerGrant, value.formId, value.nativeLeadId);
+      const resolved = await this.intake.resolveMetaLeadSyntheticContact(providerGrant, value.formId, value.nativeLeadId, value.receiptId);
       if (resolved.provenance.workspaceId !== ctx.workspaceId || resolved.provenance.nativeObservationId !== observation.nativeObservationId) throw new HttpException({ code: 'EVIDENCE_NOT_RELATED' }, 422);
       const record = await this.admissions.admit(ctx.userId, {
         workspaceId: ctx.workspaceId, leadId: value.leadId, nativeObservationId: resolved.provenance.nativeObservationId,
