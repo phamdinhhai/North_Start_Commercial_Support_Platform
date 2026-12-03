@@ -8,7 +8,7 @@ Candidate branch `candidate/external-managed-continuity-20261202`. The implement
 
 `configurePancakeTechnicalScheduledFixture` uses the existing managed credential reader, scheduler, lease, page ledger, checkpoint and `PgIntegrationStore.appendInTx`. A Pancake technical stream is bound by an immutable `sync.pancake-technical.bound` audit record containing the enrollment, connection, Page and conversation. Meta retains its separate `sync.meta-lead.bound` purpose. A legacy native stream cannot claim either technical purpose.
 
-Provider history is normalized through `pancakeHistoryFacts`. Text, raw payload and provider cursor are discarded. The durable page stores only native message metadata, observed and occurred times, lifecycle and continuation classification. It accepts overlapping deliveries and the existing reconciliation groups the same native message across webhook and history receipts. Completeness remains `UNKNOWN`.
+Provider history is normalized through `pancakeHistoryFacts`. The technical receipt omits text, raw payload and cursor. The restricted checkpoint and ledger retain scoped simulator continuation for restart. The receipt stores native message metadata, observed and occurred times, lifecycle and continuation classification. The existing reconciliation groups the same native message across overlapping webhook and history receipts. Completeness remains `UNKNOWN`.
 
 The focused PG16.16 scenario verifies managed refresh, two-page continuation, same-scope webhook/history matching, replay, one-client transactions, lease expiry, stale credential rejection, injected rollback, revoked credential, reconnect to a newer credential version, explicit recovery, administrative revoke, exact stream-purpose isolation, zero Lead/Customer/native-intake/Commercial Envelope/Attention/Handoff/WorkItem creation, and standalone worker continuation. The latest successful run is recorded in `D:/AI-for-Enterprise/ns-ep-pg16-1202/continuity-pancake-process.log` with one isolated database dropped by the runner.
 
@@ -32,14 +32,19 @@ The real stdio integration test is `src/infra/integration/pancake-pos-mcp.integr
 
 | Scope | Result | Artifact |
 | --- | --- | --- |
-| Typecheck, build, strict architecture and lint | PASS at `cfb4dc6` | `D:/AI-for-Enterprise/ns-ep-pg16-1202/continuity-cfb4dc6-checks.log` |
-| Frontend typecheck and build | PASS | Frontend command logs in the current verification lane |
+| Product typecheck, strict architecture, lint and 35 focused tests | PASS at `cfb4dc6` | `D:/AI-for-Enterprise/ns-ep-pg16-1202/continuity-cfb4dc6-checks.log` |
+| Product and frontend builds, frontend typecheck and 14 contracts | PASS on the same source tree | Local checkout verification |
 | Managed Pancake technical continuity and standalone worker | PASS, one PG16.16 isolated suite | `D:/AI-for-Enterprise/ns-ep-pg16-1202/final-continuity-pg.log` |
-| Existing managed Pancake and Meta scheduler regression | PASS on prior immutable implementation | `D:/AI-for-Enterprise/ns-ep-pg16-1202/continuity-pg-dev.log` |
+| Existing managed Pancake and Meta scheduler regression | PASS on `cfb4dc6` alongside Messenger/Zalo regression | `D:/AI-for-Enterprise/ns-ep-pg16-1202/final-continuity-pg.log` |
+| Operator health and checkpoint regression | PASS on `cfb4dc6`, final catalog check reports zero generated databases | `D:/AI-for-Enterprise/ns-ep-pg16-1202/final-continuity-regression.log` |
 | Scoped MCP stdio integration | PASS when run with an isolated database | `D:/AI-for-Enterprise/ns-ep-pg16-1202/final-continuity-pg.log` |
 | POS Chromium workflow | Previously PASS at `173125c`. No new browser run was required for this backend-only transport wave. | `wave5-temp/north-pos-context-kb4SqA/verification.json` |
 
-The full Core gate, hosted CI registration, live-provider verification, official MCP SDK adoption, managed POS custody, canonical context attachment and production readiness remain open. The new frontend fields need Core review before merge. No migration was added. The technical Pancake stream continues to use the existing `sync_stream` table and capability tag under an explicit purpose fence. A future distinct typed stream requires shared migration ownership.
+Six isolated PostgreSQL 16.16 suites passed 24 tests with zero skips. The full Core gate, live-provider verification, official MCP SDK integration, managed POS custody, canonical context attachment and production readiness remain open. Core already registers the existing managed scheduler, health and checkpoint suites. Core still needs to register `pancake-technical-schedule.integration.spec.ts` and `pancake-pos-mcp.integration.spec.ts`. The standalone Pancake worker rehearsal uses built product output and `NS_EXTERNAL_PANCAKE_PROCESS_VERIFICATION=true`.
+
+The new frontend fields need Core review before merge. Reconnect uses the existing synthetic OAuth API. The new Workspace control handles explicit post-reconnect recovery. Cadence is set by the provisioned worker and rendered separately from retry deadline. Guided reconnect, interactive cadence editing and browser acceptance of these controls remain open. The Zalo simulation runs through the existing governed service in a focused test composition. Managed OA entitlement, normal Core composition and independent live-provider readback remain open.
+
+The existing `sync_stream` table and capability tag remain in use with exact purpose fences. The next schema change should give native message intake, Pancake technical history and Meta form acquisition explicit typed purposes with an active resource binding. Core must agree on ownership and migration numbering before a schema change. No additional authorization is required for the committed synthetic scope. Actual live operation requires a separately authorized provider, account, permissions, retention policy and effect contract.
 
 ## Resource disposition
 
