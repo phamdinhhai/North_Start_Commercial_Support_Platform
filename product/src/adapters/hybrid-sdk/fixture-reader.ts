@@ -215,7 +215,7 @@ export class ConfiguredHybridFixtureReader implements HybridFixtureReader {
    }
    const native = { accountId: scope.accountId, pageId: target.pageId, conversationId: target.conversationId };
    if (!technicalHistory) return { native, ...fixtureFacts(value.fixture_label) };
-   try { return { native, facts: { ...pancakeHistoryFacts(value, native, undefined, true) } }; }
+   try { return { native, facts: { ...pancakeHistoryFacts(value, native) } }; }
    catch { throw new IntegrationError('PROVIDER_RESPONSE_INVALID', 502); }
   });
  }

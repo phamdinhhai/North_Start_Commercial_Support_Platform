@@ -1,4 +1,13 @@
-import { normalizePancakeOccurredAt, type PancakeMessageReconciliation, type PancakeMessageSighting } from '../../ports/pancake-message-sighting';
+import { normalizePancakeOccurredAt, type PancakeMessageReconciliation,
+  type PancakeMessageSighting } from '../../ports/pancake-message-sighting';
+
+function agreement<Value>(deliveries: readonly PancakeMessageSighting[], read: (item: PancakeMessageSighting) => Value | undefined) {
+  const values = new Set(deliveries.filter(item => item.lifecycle === 'upsert-observed').map(read));
+  values.delete(undefined);
+  const value = values.values().next().value;
+  if (values.size > 1) return { status: 'DISAGREEMENT' } as const;
+  return value === undefined ? { status: 'UNKNOWN' } as const : { status: 'OBSERVED', value } as const;
+}
 
 /** One technical view per native message in a single authorized conversation. */
 export function reconcilePancakeMessages(target: { pageId: string; conversationId: string }, sightings: readonly PancakeMessageSighting[]) {
@@ -17,6 +26,10 @@ export function reconcilePancakeMessages(target: { pageId: string; conversationI
     const conflictingFacts: ('occurredAt' | 'lifecycle')[] = [];
     if (times.size > 1) conflictingFacts.push('occurredAt');
     if (lifecycles.size > 1) conflictingFacts.push('lifecycle');
+    const metadataAgreement = {
+      channel: agreement(deliveries, item => item.channel), phoneDetection: agreement(deliveries, item => item.phoneDetection),
+      attachmentPresence: agreement(deliveries, item => item.attachmentPresence), parentCommentId: agreement(deliveries, item => item.parentCommentId),
+    };
     return {
       identity: { ...target, messageId },
       presence,
@@ -26,6 +39,7 @@ export function reconcilePancakeMessages(target: { pageId: string; conversationI
       conflictingFacts,
       unknownFacts: times.size === 0 ? ['occurredAt'] : [],
       deliveries,
+      ...(Object.values(metadataAgreement).some(field => field.status !== 'UNKNOWN') ? { metadataAgreement } : {}),
     };
   });
   items.sort((a, b) => {

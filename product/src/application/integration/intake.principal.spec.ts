@@ -5,6 +5,7 @@ import { issuerSecretPathAllowed } from './config';
 import type { AuthContext } from '../../ports/auth';
 import type { EnrollmentActor, IntegrationStore } from '../../ports/integration';
 import { META_J02_EMAIL_FIXTURE, META_J02_FIXTURE_EMAIL, type MetaLeadQualificationObservation } from '../../ports/meta-lead-ads-fixture';
+import { PANCAKE_J01_CONVERSATION_FIXTURE, type PancakeTechnicalReceipt } from '../../ports/pancake-message-sighting';
 
 const secret = () => randomBytes(32).toString('base64url');
 const [k1, k2, issuer] = [secret(), secret(), secret()];
@@ -26,6 +27,38 @@ const b64 = (v: unknown) => Buffer.from(JSON.stringify(v)).toString('base64url')
 const header = (token: string) => JSON.parse(Buffer.from(token.split('.')[0], 'base64url').toString());
 
 describe('principal-authenticated enrollment issuance', () => {
+    it('resolves only the signed synthetic J01 scenario bound to the selected technical receipt', async () => {
+        const scope = { workspaceId: 'ws-a', connectionId: 'fixture-pancake', pageId: 'fixture-page', accountId: 'fixture-page',
+            providerSurface: 'pancake-conversations', target: { pageId: 'fixture-page', conversationId: 'fixture-conversation' } } as const;
+        const env: NodeJS.ProcessEnv = { ...base, NODE_ENV: 'test', HYBRID_FIXTURE_ENABLED: 'true',
+            PANCAKE_J01_CONTACT_FIXTURE_ENABLED: 'true', AIL_SCOPE_ALLOWLIST: JSON.stringify([scope]) };
+        const receipt: PancakeTechnicalReceipt = { receiptId: '00000000-0000-4000-8000-000000000001', messageId: 'fixture-message',
+            receiptStore: 'integration_receipt', originalEnrollmentId: 'fixture-enrollment', payloadDigest: 'fixture-digest',
+            captureId: 'fixture-capture', observedAt: '2026-12-03T01:00:00Z', occurredAt: null, lifecycle: 'upsert-observed',
+            delivery: 'webhook', hasText: 'yes', contactFixture: 'SYNTHETIC_EVENING_CLASS_INQUIRY' };
+        const lookup = vi.fn<NonNullable<IntegrationStore['readPancakeTechnicalReceipt']>>().mockImplementation(
+            async (_enrollment, ref) => ref.messageId === receipt.messageId && ref.receiptId === receipt.receiptId ? receipt : undefined,
+        );
+        const svc = new IntegrationIntake({ ...setup().store, readPancakeTechnicalReceipt: lookup }, env);
+        const grant = await svc.enrollAsPrincipal(who('admin'), { connectionId: scope.connectionId });
+        const auth = 'Bearer ' + grant.token;
+        const ref = { receiptId: receipt.receiptId, messageId: receipt.messageId };
+        const technical = await svc.resolvePancakeTechnicalReceipt(auth, ref);
+        expect(JSON.stringify(technical)).not.toContain(PANCAKE_J01_CONVERSATION_FIXTURE.contact.value);
+        await expect(svc.resolvePancakeSyntheticConversation(auth, ref)).resolves.toMatchObject({
+            ...PANCAKE_J01_CONVERSATION_FIXTURE, contactOrigin: 'UNKNOWN', senderRole: 'UNKNOWN', direction: 'UNKNOWN',
+            provenance: { ...ref, workspaceId: 'ws-a', pageId: scope.pageId, conversationId: scope.target.conversationId,
+                source: 'SIGNED_SYNTHETIC_WEBHOOK' },
+        });
+        await expect(svc.resolvePancakeSyntheticConversation(auth, { ...ref, messageId: 'fixture-other' }))
+            .rejects.toMatchObject({ code: 'OBSERVATION_NOT_FOUND' });
+        lookup.mockResolvedValueOnce({ ...receipt, delivery: 'history' });
+        await expect(svc.resolvePancakeSyntheticConversation(auth, ref)).rejects.toMatchObject({ code: 'OBSERVATION_NOT_FOUND' });
+        for (const mode of ['pilot', 'production', 'live']) {
+            env.APP_MODE = mode;
+            await expect(svc.resolvePancakeSyntheticConversation(auth, ref)).rejects.toMatchObject({ code: 'HYBRID_DISABLED' });
+        }
+    });
     it('resolves the fabricated J02 contact only from the selected signed receipt and form scope', async () => {
         const pageId = '101', formId = '202', leadId = '303';
         const scope = { workspaceId: 'ws-a', connectionId: 'fixture-form', pageId, accountId: pageId,

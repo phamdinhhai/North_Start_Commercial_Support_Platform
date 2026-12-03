@@ -11,7 +11,8 @@ import type {HybridFixtureReader} from '../../ports/hybrid-fixture-reader';
 import type {SourceObservation} from '../../ports/source-observation';
 import { reconcilePancakeMessages } from './pancake-message-reconciliation';
 import { PANCAKE_MESSAGE_DELIVERY_LIMIT, PANCAKE_TECHNICAL_HISTORY, type PancakeMessageReconciliation,
-    pancakeQualificationFacts, PANCAKE_J01_CONTACT_MESSAGE, type PancakeTechnicalReceiptReference } from '../../ports/pancake-message-sighting';
+    readPancakeMessageMetadata, pancakeQualificationFacts, PANCAKE_J01_CONTACT_MESSAGE, PANCAKE_J01_CONVERSATION_FIXTURE,
+    type PancakeMessageMetadata, type PancakeTechnicalReceiptReference } from '../../ports/pancake-message-sighting';
 import { MESSENGER_WEBHOOK_OBSERVATION, messengerMessageId, type MessengerEvent } from '../../ports/messenger-observation';
 import { reconcileMessengerReceipts } from './messenger-reconciliation';
 import { META_J02_EMAIL_FIXTURE, META_J02_FIXTURE_EMAIL, META_QUALIFICATION_LIMIT } from '../../ports/meta-lead-ads-fixture';
@@ -23,6 +24,12 @@ const equal = (a: string, b: string) => Buffer.byteLength(a) === Buffer.byteLeng
 // Actor ids may be IdP subjects or emails; only bound length and refuse control characters.
 const actorId = (v: unknown): v is string => typeof v === 'string' && v.length > 0 && v.length <= 256 && !/[\x00-\x1f\x7f]/.test(v);
 const ISSUER_ACTOR: EnrollmentActor = { issuance: 'issuer-secret', actorId: 'issuer-secret', role: null };
+
+function allowsPancakeConversationFixture(env: NodeJS.ProcessEnv): boolean {
+    const mode = (env.APP_MODE ?? '').trim().toLowerCase();
+    return env.PANCAKE_J01_CONTACT_FIXTURE_ENABLED === 'true' && env.DEPLOYMENT_MODE === 'test' &&
+        env.NODE_ENV === 'test' && (mode === '' || mode === 'test');
+}
 
 export class IntegrationIntake {
     constructor(private readonly store: IntegrationStore, private readonly env: NodeJS.ProcessEnv = process.env) { }
@@ -161,7 +168,8 @@ export class IntegrationIntake {
         if(!claim.scope.target||Object.values(claim.scope.target).some(v=>!v.startsWith('fixture-')))return fail('FIXTURE_TARGET_REQUIRED',403);
         return claim;
     }
-    async appendPancakeWebhook(auth: unknown, input: { enrollmentId: string; captureId: string; sequence: number }, event: SourceObservation) {
+    async appendPancakeWebhook(auth: unknown, input: { enrollmentId: string; captureId: string; sequence: number },
+        event: SourceObservation, metadata: PancakeMessageMetadata = {}) {
         const claim = this.hybridClaim(auth);
         if (input.enrollmentId !== claim.id || !isId(input.captureId) || !Number.isSafeInteger(input.sequence) || input.sequence < 1) return fail('INPUT_INVALID');
         const { scope } = claim;
@@ -174,19 +182,24 @@ export class IntegrationIntake {
         }
         const facts = { lifecycle: event.lifecycle, occurredAt: event.occurredAt,
             hasText: event.rawPayload.utterance.length > 0 ? 'yes' : 'no',
-            ...(this.env.PANCAKE_J01_CONTACT_FIXTURE_ENABLED === 'true' && this.env.DEPLOYMENT_MODE === 'test' &&
-                this.env.NODE_ENV === 'test' && !/^(prod|production|pilot)$/iu.test((this.env.APP_MODE ?? '').trim()) &&
+            ...(allowsPancakeConversationFixture(this.env) &&
                 event.lifecycle === 'upsert-observed' && event.rawPayload.utterance === PANCAKE_J01_CONTACT_MESSAGE
                 ? { contactFixture: 'SYNTHETIC_EMAIL_PROVIDED' as const } : {}) };
+        const messageFacts = { ...facts,
+            ...(event.lifecycle === 'upsert-observed' ? readPancakeMessageMetadata(metadata, native.messageId!) : {}),
+            ...(allowsPancakeConversationFixture(this.env) && event.lifecycle === 'upsert-observed' &&
+                event.rawPayload.utterance === PANCAKE_J01_CONVERSATION_FIXTURE.message
+                ? { contactFixture: 'SYNTHETIC_EVENING_CLASS_INQUIRY' } : {}) };
         const observation: Record<string, unknown> = {
             method: 'official-webhook', fixture: true, sourceAuthority: 'synthetic_fixture',
-            externalObjectId: native.messageId, observedAt: event.observedAt, facts,
+            externalObjectId: native.messageId, observedAt: event.observedAt, facts: messageFacts, pancakeMessageFactsVersion: 2,
         };
         const upload = { captureId: input.captureId, sequence: input.sequence, pageId: scope.pageId, observation };
         observation.hybridEnvelope = receiptEnvelope(claim, upload, 'official_webhook');
-        // The replay fingerprint covers the minimized observation, with no content-derived digest.
-        const fingerprint = createHash('sha256').update(JSON.stringify(['official-webhook', input.sequence, native.messageId, facts])).digest('hex');
-        return this.store.append(claim, upload, fingerprint);
+        const identity = ['official-webhook', input.sequence, native.messageId];
+        const legacy = createHash('sha256').update(JSON.stringify([...identity, facts])).digest('hex');
+        const fingerprint = createHash('sha256').update(JSON.stringify([...identity, 2, messageFacts])).digest('hex');
+        return this.store.append(claim, upload, fingerprint, undefined, legacy);
     }
     async appendMessengerWebhook(auth: unknown, input: ChannelWebhookCapture,
         decode: (scope: IntegrationScope) => MessengerEvent) {
@@ -290,7 +303,9 @@ export class IntegrationIntake {
         const result=await reader.read(claim.scope, beforeDispatch);
         if(result.native.accountId!==claim.scope.accountId||Object.entries(claim.scope.target!).some(([k,v])=>result.native[k]!==v))return fail('TARGET_SCOPE_MISMATCH',403);
         if (metaLeadFormId !== undefined && result.facts?.formId !== metaLeadFormId) return fail('TARGET_SCOPE_MISMATCH',403);
-        const upload={captureId:body.captureId,sequence:body.sequence as number,pageId:claim.scope.pageId,observation:{method:'official-api',fixture:true,sourceAuthority:'synthetic_fixture',observedAt:new Date().toISOString(),native:result.native,...(result.facts?{facts:result.facts}:{}),...(operationKey ? {operationKey}:{}),hybridEnvelope:{} as HybridObservationEnvelope}};
+        const upload={captureId:body.captureId,sequence:body.sequence as number,pageId:claim.scope.pageId,observation:{method:'official-api',fixture:true,sourceAuthority:'synthetic_fixture',observedAt:new Date().toISOString(),native:result.native,...(result.facts?{facts:result.facts}:{}),...(operationKey ? {operationKey}:{}),
+            ...(operationKey === PANCAKE_TECHNICAL_HISTORY ? { acquisition: 'ON_DEMAND_HISTORY' } : {}),
+            hybridEnvelope:{} as HybridObservationEnvelope}};
         upload.observation.hybridEnvelope=receiptEnvelope(claim,upload,'official_api');
         // A provider read is identified by the signed scope and the client request.
         // If two workers read concurrently, the first committed observation wins.
@@ -316,7 +331,7 @@ export class IntegrationIntake {
             scope.pageId !== scope.accountId || target.pageId !== scope.pageId) {
             return fail('PROVIDER_OPERATION_SCOPE_MISMATCH', 403);
         }
-        return target;
+        return { pageId: target.pageId, conversationId: target.conversationId };
     }
 
     async reconcilePancakeMessageHistory(auth: unknown, technicalOnly = false): Promise<PancakeMessageReconciliation> {
@@ -339,7 +354,7 @@ export class IntegrationIntake {
         const target = this.requirePancakeMessageTarget(claim.scope);
         if (!isObject(ref) || Object.keys(ref).sort().join() !== 'messageId,receiptId' ||
             typeof ref.receiptId !== 'string' || !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/u.test(ref.receiptId) ||
-            !isId(ref.messageId) || !ref.messageId.startsWith('fixture-')) return fail('INPUT_INVALID');
+            !isId(ref.messageId) || !/^(?:fixture|synthetic)-/u.test(ref.messageId)) return fail('INPUT_INVALID');
         if (!this.store.readPancakeTechnicalReceipt) return fail('HYBRID_READ_UNAVAILABLE', 503);
         const receipt = await this.store.readPancakeTechnicalReceipt(claim, ref);
         if (!receipt) return fail('OBSERVATION_NOT_FOUND', 404);
@@ -347,6 +362,22 @@ export class IntegrationIntake {
             ...target, authority: 'SYNTHETIC_PROVIDER_OBSERVATION' as const, completeness: 'UNKNOWN' as const,
             verification: 'UNVERIFIED' as const, schemaVersion: 1 as const, receipt,
             qualificationFacts: pancakeQualificationFacts(receipt) };
+    }
+
+    /** Internal validation fixture. No submitted provider text or contact value is persisted. */
+    async resolvePancakeSyntheticConversation(auth: unknown, ref: PancakeTechnicalReceiptReference) {
+        if (!allowsPancakeConversationFixture(this.env)) return fail('HYBRID_DISABLED', 404);
+        const { workspaceId, connectionId, pageId, conversationId, receipt, qualificationFacts } =
+            await this.resolvePancakeTechnicalReceipt(auth, ref);
+        if (receipt.delivery !== 'webhook' || receipt.lifecycle !== 'upsert-observed' ||
+            receipt.contactFixture !== 'SYNTHETIC_EVENING_CLASS_INQUIRY' || qualificationFacts.contactPresence !== 'PRESENT') {
+            return fail('OBSERVATION_NOT_FOUND', 404);
+        }
+        return { ...PANCAKE_J01_CONVERSATION_FIXTURE, contactReference: { receiptId: receipt.receiptId, messageId: receipt.messageId },
+            senderRole: 'UNKNOWN' as const, direction: 'UNKNOWN' as const, contactOrigin: 'UNKNOWN' as const,
+            provenance: { workspaceId, connectionId, pageId, conversationId, messageId: receipt.messageId,
+                receiptId: receipt.receiptId, observedAt: receipt.observedAt, occurredAt: receipt.occurredAt,
+                originalEnrollmentId: receipt.originalEnrollmentId, source: 'SIGNED_SYNTHETIC_WEBHOOK' as const } };
     }
 
     private async loadMetaLeadQualification(auth: unknown, formId: string, leadId: string) {

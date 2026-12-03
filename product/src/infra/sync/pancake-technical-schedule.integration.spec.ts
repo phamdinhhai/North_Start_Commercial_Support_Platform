@@ -64,6 +64,7 @@ suite('managed Pancake technical schedule and recovery', () => {
         return reply({success:true,page_id:pageId,conversation_id:conversationId,next_cursor:multi&&!continued?'fixture-next':null,
           messages:['fixture-first',...(continued?['fixture-second']:[])].map(id=>({
             id,page_id:pageId,conversation_id:conversationId,observed_at:before,inserted_at:before,message:'fabricated-private-marker',
+            type:'INBOX',has_phone:true,attachments:[{ url:'fabricated-private-attachment' }],
           }))});
       } catch { res.destroy(); }
     });
@@ -185,7 +186,9 @@ suite('managed Pancake technical schedule and recovery', () => {
       const history=reconciliation.items.find(item=>item.identity.messageId==='fixture-first')!.deliveries.filter(item=>item.delivery==='history');
       expect(history).toHaveLength(3);
       expect(await intake().resolvePancakeTechnicalReceipt('Bearer '+grant.token,{receiptId:history[0].receiptId,messageId:'fixture-first'}))
-        .toMatchObject({receipt:{receiptId:history[0].receiptId}});
+        .toMatchObject({receipt:{receiptId:history[0].receiptId,acquisition:'MANAGED_RECURRING_HISTORY'},
+          qualificationFacts:{channel:'INBOX',phoneDetection:'DETECTED',attachmentMetadata:'PRESENT',
+            provenance:{historyMetadata:'HISTORY_MESSAGE_FIELDS',acquisition:'MANAGED_RECURRING_HISTORY'}}});
       expect(JSON.stringify((await db.query('SELECT metadata FROM integration_receipt WHERE enrollment_id=ANY($1::uuid[])',
         [[grant.enrollmentId,inbound.enrollmentId]])).rows)).not.toContain('fabricated-private-marker');
       await db.query(`CREATE FUNCTION fixture_pancake_rollback() RETURNS trigger LANGUAGE plpgsql AS $$

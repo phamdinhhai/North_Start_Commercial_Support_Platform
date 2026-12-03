@@ -1,7 +1,22 @@
 import { IntegrationError, type IntegrationScope } from '../../ports/integration';
 import { PANCAKE_MESSAGE_DELIVERY_LIMIT, PANCAKE_TECHNICAL_HISTORY, type BoundedPancakeMessageSightings,
-  type PancakeMessageSighting, type PancakeTechnicalReceipt, type PancakeTechnicalReceiptReference } from '../../ports/pancake-message-sighting';
+  readPancakeMessageMetadata, type PancakeMessageSighting, type PancakeTechnicalReceipt,
+  type PancakeTechnicalReceiptReference } from '../../ports/pancake-message-sighting';
 import type { SqlExecutor } from '../postgres/postgres.service';
+
+type SightingRow = Omit<PancakeMessageSighting, 'recordedAt' | 'acquisition'> & {
+  recordedAt: Date;
+  acquisition: string | null;
+  facts: unknown;
+};
+
+function hydrateSighting<Row extends SightingRow>({ facts, acquisition, ...row }: Row) {
+  const source: PancakeMessageSighting['acquisition'] =
+    acquisition === 'ON_DEMAND_HISTORY' || acquisition === 'MANAGED_RECURRING_HISTORY' || acquisition === 'SIGNED_WEBHOOK'
+    ? acquisition : undefined;
+  return { ...row, recordedAt: row.recordedAt.toISOString(),
+    ...(source ? { acquisition: source } : {}), ...readPancakeMessageMetadata(facts, row.messageId) };
+}
 
 export async function requireActivePancakeSource(tx: SqlExecutor, scope: IntegrationScope): Promise<void> {
   const binding = [scope.workspaceId, scope.connectionId, scope.pageId];
@@ -14,7 +29,7 @@ export async function requireActivePancakeSource(tx: SqlExecutor, scope: Integra
 export async function readPancakeMessageSightings(tx: SqlExecutor, scope: IntegrationScope, technicalOnly: boolean): Promise<BoundedPancakeMessageSightings> {
   await requireActivePancakeSource(tx, scope);
   const binding = [scope.workspaceId, scope.connectionId, scope.pageId];
-  const result = await tx.query<Omit<PancakeMessageSighting, 'recordedAt'> & { recordedAt: Date }>(
+  const result = await tx.query<SightingRow>(
     `SELECT * FROM (
       (SELECT r.id::text AS "receiptId", r.capture_id AS "captureId",
         r.metadata #>> '{observation,hybridEnvelope,native,objectId}' AS "messageId",
@@ -22,6 +37,7 @@ export async function readPancakeMessageSightings(tx: SqlExecutor, scope: Integr
         r.metadata #>> '{observation,facts,occurredAt}' AS "occurredAt",
         r.metadata #>> '{observation,facts,lifecycle}' AS lifecycle,
         r.metadata #>> '{observation,facts,hasText}' AS "hasText",
+        r.metadata #> '{observation,facts}' AS facts, 'SIGNED_WEBHOOK' AS acquisition,
         r.received_at AS "recordedAt", 'webhook' AS delivery, 'integration_receipt' AS "receiptStore"
        FROM integration_receipt r JOIN integration_enrollment e ON e.id=r.enrollment_id
        WHERE e.scope=$1::jsonb AND r.metadata #>> '{observation,sourceAuthority}'='synthetic_fixture'
@@ -33,6 +49,7 @@ export async function readPancakeMessageSightings(tx: SqlExecutor, scope: Integr
       (SELECT r.receipt_id AS "receiptId", NULL::text AS "captureId", r.message_id AS "messageId",
         r.observation->>'observedAt' AS "observedAt", r.observation->>'occurredAt' AS "occurredAt",
         r.observation->>'lifecycle' AS lifecycle, NULL::text AS "hasText",
+        NULL::jsonb AS facts, NULL::text AS acquisition,
         r.created_at AS "recordedAt", 'history' AS delivery, 'source_receipt' AS "receiptStore"
        FROM source_receipt r WHERE NOT $7::boolean AND r.workspace_id=$2 AND r.connection_id::text=$3 AND r.native_system='pancake'
          AND r.page_id=$4 AND r.conversation_id=$5 AND r.receipt_id LIKE 'pancake-http:%'
@@ -47,8 +64,9 @@ export async function readPancakeMessageSightings(tx: SqlExecutor, scope: Integr
       (SELECT r.id::text AS "receiptId", r.capture_id AS "captureId",
         message.key AS "messageId", message.value->>'observedAt' AS "observedAt",
         message.value->>'occurredAt' AS "occurredAt", message.value->>'lifecycle' AS lifecycle,
-        NULL::text AS "hasText", r.received_at AS "recordedAt", 'history' AS delivery,
-        'integration_receipt' AS "receiptStore"
+        NULL::text AS "hasText", message.value AS facts,
+        r.metadata #>> '{observation,acquisition}' AS acquisition,
+        r.received_at AS "recordedAt", 'history' AS delivery, 'integration_receipt' AS "receiptStore"
        FROM integration_receipt r JOIN integration_enrollment e ON e.id=r.enrollment_id
        CROSS JOIN LATERAL jsonb_each(CASE WHEN jsonb_typeof(r.metadata #> '{observation,facts,messages}')='object'
          THEN r.metadata #> '{observation,facts,messages}' ELSE '{}'::jsonb END) AS message
@@ -67,14 +85,15 @@ export async function readPancakeMessageSightings(tx: SqlExecutor, scope: Integr
       ORDER BY r.received_at DESC,r.id DESC LIMIT 1`, [JSON.stringify(scope), PANCAKE_TECHNICAL_HISTORY]) : undefined;
   return { truncated: result.rows.length > PANCAKE_MESSAGE_DELIVERY_LIMIT,
     ...(technicalOnly ? { providerContinuation: continuation?.rows[0]?.present ? 'PRESENT' : 'UNKNOWN' } : {}),
-    deliveries: result.rows.slice(0, PANCAKE_MESSAGE_DELIVERY_LIMIT).map(row => ({ ...row, recordedAt: row.recordedAt.toISOString() })) };
+    deliveries: result.rows.slice(0, PANCAKE_MESSAGE_DELIVERY_LIMIT).map(hydrateSighting) };
 }
 
 /** Rehydrate one selected technical message independently of the reconciliation display cap. */
 export async function readPancakeTechnicalReceipt(tx: SqlExecutor, scope: IntegrationScope,
   ref: PancakeTechnicalReceiptReference): Promise<PancakeTechnicalReceipt | undefined> {
   await requireActivePancakeSource(tx, scope);
-  const { rows: [row] } = await tx.query<Omit<PancakeTechnicalReceipt, 'recordedAt' | 'receiptStore'> & { recordedAt: Date }>(`
+  const { rows: [row] } = await tx.query<SightingRow & Pick<PancakeTechnicalReceipt,
+    'originalEnrollmentId' | 'payloadDigest' | 'contactFixture'>>(`
     WITH matched AS (
       SELECT r.id,r.capture_id,r.received_at,e.id AS enrollment_id,r.metadata->'observation' AS observation,
         r.metadata #>> '{observation,method}'='official-webhook' AS webhook
@@ -97,13 +116,11 @@ export async function readPancakeTechnicalReceipt(tx: SqlExecutor, scope: Integr
       CASE WHEN webhook THEN observation #>> '{facts,lifecycle}'
         ELSE observation->'facts'->'messages'->$3->>'lifecycle' END AS lifecycle,
       CASE WHEN webhook THEN observation #>> '{facts,hasText}' END AS "hasText",
-      CASE WHEN webhook AND observation #>> '{facts,contactFixture}'='SYNTHETIC_EMAIL_PROVIDED'
-        THEN 'SYNTHETIC_EMAIL_PROVIDED' END AS "contactFixture",
-      CASE WHEN NOT webhook THEN observation->'facts'->'messages'->$3->>'channel' END AS "channel",
-      CASE WHEN NOT webhook THEN observation->'facts'->'messages'->$3->>'phoneDetection' END AS "phoneDetection",
-      CASE WHEN NOT webhook THEN observation->'facts'->'messages'->$3->>'attachmentPresence' END AS "attachmentPresence",
-      CASE WHEN NOT webhook THEN observation->'facts'->'messages'->$3->>'parentCommentId' END AS "parentCommentId",
+      CASE WHEN webhook THEN observation->'facts' ELSE observation->'facts'->'messages'->$3 END AS facts,
+      CASE WHEN webhook THEN 'SIGNED_WEBHOOK' ELSE observation->>'acquisition' END AS acquisition,
+      CASE WHEN webhook AND observation #>> '{facts,contactFixture}' IN ('SYNTHETIC_EMAIL_PROVIDED','SYNTHETIC_EVENING_CLASS_INQUIRY')
+        THEN observation #>> '{facts,contactFixture}' END AS "contactFixture",
       CASE WHEN webhook THEN 'webhook' ELSE 'history' END AS delivery FROM matched`,
   [ref.receiptId, JSON.stringify(scope), ref.messageId, PANCAKE_TECHNICAL_HISTORY, scope.target?.conversationId]);
-  return row && { ...row, receiptStore: 'integration_receipt', recordedAt: row.recordedAt.toISOString() };
+  return row && { ...hydrateSighting(row), receiptStore: 'integration_receipt' };
 }

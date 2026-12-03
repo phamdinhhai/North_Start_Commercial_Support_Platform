@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { IntegrationError, managedFixtureReadRule, type Enrollment, type Upload } from '../../ports/integration';
 import type { ManagedFixtureCredential } from '../../ports/hybrid-fixture-reader';
 import type { SyncObservationAdmission } from '../../ports/durable-sync';
-import { PANCAKE_TECHNICAL_HISTORY, normalizePancakeOccurredAt } from '../../ports/pancake-message-sighting';
+import { PANCAKE_TECHNICAL_HISTORY, normalizePancakeOccurredAt, readPancakeMessageMetadata } from '../../ports/pancake-message-sighting';
 import { SourceIntegrationError } from '../../ports/source-observation';
 import { PgIntegrationStore } from '../integration/pg-integration.store';
 import type { PostgresService } from '../postgres/postgres.service';
@@ -57,7 +57,8 @@ export function configurePancakeTechnicalScheduledFixture(db: PostgresService, e
           if (!/^fixture-[\w-]{1,128}$/u.test(id) || !item || item.observedAt !== observedAt ||
               !['upsert-observed','deletion-labelled'].includes(item.lifecycle)) return fail('SYNC_PAGE_INVALID',400);
           const occurredAt = normalizePancakeOccurredAt(item.occurredAt);
-          return [id,{observedAt,...(occurredAt ? {occurredAt} : {}),lifecycle:item.lifecycle}];
+          return [id,{observedAt,...(occurredAt ? {occurredAt} : {}),lifecycle:item.lifecycle,
+            ...(item.lifecycle === 'upsert-observed' ? readPancakeMessageMetadata(item,id) : {})}];
         }));
       } catch { return fail('SYNC_PAGE_INVALID',400); }
       const ids = Object.keys(messages);
@@ -71,7 +72,8 @@ export function configurePancakeTechnicalScheduledFixture(db: PostgresService, e
       if (!Number.isSafeInteger(sequence) || sequence < 1) return fail('SYNC_PAGE_INVALID',400);
       const upload: Upload = {captureId:'fixture-pancake-sync-'+stream.id+'-'+(stream.cursorVersion+1),sequence,
         pageId:scope.pageId,observation:{fixture:true,sourceAuthority:'synthetic_fixture',method:'official-api',
-          operationKey:PANCAKE_TECHNICAL_HISTORY,observedAt,facts:{messages,continuation:facts.continuation}}};
+          operationKey:PANCAKE_TECHNICAL_HISTORY,acquisition:'MANAGED_RECURRING_HISTORY',
+          observedAt,facts:{messages,continuation:facts.continuation}}};
       upload.observation.hybridEnvelope = ports.envelope(enrollment,upload);
       try {
         const ack = await integration.appendInTx(tx,enrollment,upload,hash([upload.captureId,upload.observation.facts]));

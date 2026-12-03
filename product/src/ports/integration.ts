@@ -142,7 +142,8 @@ export interface RevocationRequest extends EnrollmentActor {
 export interface IntegrationStore {
     enroll(value: Enrollment, audit: IssuanceAudit): Promise<void>;
     revoke(id: string, request: RevocationRequest): Promise<void>;
-    append(enrollment: Enrollment, upload: Upload, fingerprint: string, credentialFence?: ProviderReadCredentialFence): Promise<ReceiptAck>;
+    append(enrollment: Enrollment, upload: Upload, fingerprint: string, credentialFence?: ProviderReadCredentialFence,
+        legacyPancakeWebhookFingerprint?: string): Promise<ReceiptAck>;
     assertHybridActive?(enrollment: Enrollment): Promise<AuthContext | void>;
     readHybrid?(enrollment: Enrollment, acrossConnection?: boolean): Promise<readonly (Upload & {readonly receiptId?: string; readonly fingerprint?: string})[]>;
     findHybridCapture?(enrollment: Enrollment, captureId: string): Promise<(Upload & {readonly receiptId: string; readonly fingerprint: string}) | undefined>;

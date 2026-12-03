@@ -1,4 +1,5 @@
 import { advertiserInfo, inventoryGet, reportIntegratedGet, type TikTokGetRequest } from './vendor/tiktok-business-request';
+import { TIKTOK_CAMPAIGN_REPORT_QUERY } from './tiktok-report-observation';
 
 const pageSize = 100;
 const maxPage = 1000;
@@ -264,14 +265,15 @@ export class TikTokMarketingConnector {
       throw new TikTokReadError('INVALID_REPORT_INPUT');
     }
     this.checkPage(page);
-    const data = await this.get(reportIntegratedGet('BASIC', this.accessToken, {
+    const query = TIKTOK_CAMPAIGN_REPORT_QUERY;
+    const data = await this.get(reportIntegratedGet(query.reportType, this.accessToken, {
       page,
       pageSize,
       advertiserId: this.advertiserId,
-      serviceType: 'AUCTION',
-      dataLevel: 'AUCTION_CAMPAIGN',
-      dimensions: ['campaign_id', 'stat_time_day'],
-      metrics: ['impressions', 'clicks', 'spend'],
+      serviceType: query.serviceType,
+      dataLevel: query.dataLevel,
+      dimensions: query.dimensions,
+      metrics: query.metrics,
       startDate,
       endDate,
     }));

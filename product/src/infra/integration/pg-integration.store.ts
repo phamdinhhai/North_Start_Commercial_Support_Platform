@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { isDeepStrictEqual } from 'node:util';
 import { PostgresService, type SqlExecutor } from '../postgres/postgres.service';
 import { IntegrationError, managedFixtureReadRule, type Enrollment, type Upload, type ReceiptAck, type IntegrationStore, type IssuanceAudit, type RevocationRequest } from '../../ports/integration';
 import type { AuthContext } from '../../ports/auth';
@@ -125,10 +126,12 @@ export class PgIntegrationStore implements IntegrationStore {
             await tx.query(AUDIT_SQL, [ENTITY, id, row.rows[0].workspace_id, request.actorId, JSON.stringify(detail), 'integration.enrollment.revoked', null]);
         });
     }
-    async append(e: Enrollment, u: Upload, fingerprint: string, credentialFence?: ProviderReadCredentialFence): Promise<ReceiptAck> {
-        return this.db.withTransaction(tx => this.appendInTx(tx, e, u, fingerprint, credentialFence));
+    async append(e: Enrollment, u: Upload, fingerprint: string, credentialFence?: ProviderReadCredentialFence,
+        legacyPancakeWebhookFingerprint?: string): Promise<ReceiptAck> {
+        return this.db.withTransaction(tx => this.appendInTx(tx, e, u, fingerprint, credentialFence, legacyPancakeWebhookFingerprint));
     }
-    async appendInTx(tx: SqlExecutor, e: Enrollment, u: Upload, fingerprint: string, credentialFence?: ProviderReadCredentialFence): Promise<ReceiptAck> {
+    async appendInTx(tx: SqlExecutor, e: Enrollment, u: Upload, fingerprint: string, credentialFence?: ProviderReadCredentialFence,
+        legacyPancakeWebhookFingerprint?: string): Promise<ReceiptAck> {
             // Row lock serializes checkpoint, receipt and revocation; clock_timestamp observes lock wait.
             const r = await tx.query<{
                 scope: Enrollment['scope'];
@@ -153,10 +156,25 @@ export class PgIntegrationStore implements IntegrationStore {
                 id: string;
                 fingerprint: string;
                 native_summary: ReceiptAck['nativeObservationSummary'] | null;
-            }>(`SELECT id,fingerprint,metadata->'observation'->'nativeObservationSummary' AS native_summary
+                legacy_pancake_webhook: boolean | null;
+                facts: unknown;
+            }>(`SELECT id,fingerprint,metadata->'observation'->'nativeObservationSummary' AS native_summary,
+              metadata->'observation'->'facts' AS facts,
+              metadata #>> '{observation,method}'='official-webhook'
+              AND (metadata->'observation'->>'pancakeMessageFactsVersion') IS NULL AS legacy_pancake_webhook
               FROM integration_receipt WHERE enrollment_id=$1 AND capture_id=$2`, [e.id, u.captureId]);
             if (existing.rows[0]) {
-                if (existing.rows[0].fingerprint !== fingerprint)
+                const prior = existing.rows[0];
+                const priorFacts = prior.facts !== null && typeof prior.facts === 'object' && !Array.isArray(prior.facts)
+                    ? prior.facts as Record<string, unknown> : {};
+                const incomingFacts = u.observation.facts !== null && typeof u.observation.facts === 'object' &&
+                    !Array.isArray(u.observation.facts) ? u.observation.facts as Record<string, unknown> : {};
+                const legacyFactsMatch = Object.entries(priorFacts).every(([key, value]) =>
+                    isDeepStrictEqual(incomingFacts[key], value));
+                const matchesLegacy = e.scope.providerSurface === 'pancake-conversations' &&
+                    u.observation.method === 'official-webhook' && prior.legacy_pancake_webhook &&
+                    prior.fingerprint === legacyPancakeWebhookFingerprint && legacyFactsMatch;
+                if (prior.fingerprint !== fingerprint && !matchesLegacy)
                     throw new IntegrationError('RECEIPT_CONFLICT', 409);
                 const summary = existing.rows[0].native_summary;
                 return { captureId: u.captureId, sequence: u.sequence, enrollmentId: e.id, receiptId: existing.rows[0].id, disposition: 'duplicate', checkpoint: Number(row.checkpoint), continuity: 'UNKNOWN',

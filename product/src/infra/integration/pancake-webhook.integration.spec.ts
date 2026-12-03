@@ -7,7 +7,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { AppModule } from '../../app.module';
 import { IntegrationIntake } from '../../application/integration/intake';
 import { decodePancakeSynthetic, PANCAKE_SYNTHETIC_FIXTURE } from '../../adapters/pancake-synthetic/pancake-synthetic';
-import { PANCAKE_J01_CONTACT_MESSAGE } from '../../ports/pancake-message-sighting';
+import { PANCAKE_J01_CONVERSATION_FIXTURE } from '../../ports/pancake-message-sighting';
 import { admitSyncObservation } from '../../application/durable-sync/admission';
 import { runPancakeSyntheticSync } from '../../application/durable-sync/pancake-fixture-sync';
 import { TestOnlyProviderCredentialStore } from '../../application/provider-credentials/test-only-credential-store';
@@ -85,7 +85,7 @@ suite('Pancake message webhook fixture', () => {
       fixture.payload.page_id = pageId;
       fixture.payload.data.conversation.id = conversationId;
       Object.assign(fixture.payload.data.message, { id: 'fixture-native-message', page_id: pageId, conversation_id: conversationId,
-        inserted_at: providerTime, message: PANCAKE_J01_CONTACT_MESSAGE });
+        inserted_at: providerTime, message: PANCAKE_J01_CONVERSATION_FIXTURE.message, type: 'INBOX', has_phone: true, attachments: [] });
       const raw = Buffer.from(JSON.stringify(fixture));
       const webhook = await app.inject({ method: 'POST', url: '/v1/hybrid/pancake/webhook',
         headers: { ...headers, 'x-pancake-signature': 'sha256=' + createHmac('sha256', secret).update(raw).digest('hex') },
@@ -103,9 +103,10 @@ suite('Pancake message webhook fixture', () => {
       const view = await reconcile();
       expect(view.statusCode, view.body).toBe(200);
       expect(view.json()).toMatchObject({ completeness: 'UNKNOWN', coverage: { inspected: 3, providerContinuation: 'PRESENT' },
-        items: [{ identity: { messageId: 'fixture-native-message' }, status: 'matched', deliveries: [
-          { receiptId: webhook.json().receiptId, receiptStore: 'integration_receipt', delivery: 'webhook' },
-          { receiptId: history.json().receiptId, receiptStore: 'integration_receipt', delivery: 'history' },
+        items: [{ identity: { messageId: 'fixture-native-message' }, status: 'matched',
+          metadataAgreement: { phoneDetection: { status: 'DISAGREEMENT' } }, deliveries: [
+          { receiptId: webhook.json().receiptId, receiptStore: 'integration_receipt', delivery: 'webhook', acquisition: 'SIGNED_WEBHOOK' },
+          { receiptId: history.json().receiptId, receiptStore: 'integration_receipt', delivery: 'history', acquisition: 'ON_DEMAND_HISTORY' },
         ] }, { identity: { messageId: 'fixture-second-message' }, status: 'history_only', unknownFacts: ['occurredAt'] }] });
       expect(view.body).not.toMatch(/fixture-private-sender|fixture-history-private|fixture-continuation|learner@example.invalid/u);
       const resolveReceipt = (receiptId: string, messageId: string) =>
@@ -122,14 +123,18 @@ suite('Pancake message webhook fixture', () => {
       const webhookObservation = await resolveReceipt(webhook.json().receiptId, 'fixture-native-message');
       expect(webhookObservation.qualificationFacts).toEqual({
         senderRole: 'UNKNOWN', direction: 'UNKNOWN', echo: 'UNKNOWN', textPresence: 'PRESENT',
-        contactPresence: 'PRESENT', replyToMessageId: 'UNKNOWN', channel: 'UNKNOWN', parentCommentId: null,
-        phoneDetection: 'UNKNOWN', attachmentMetadata: 'UNKNOWN',
+        contactPresence: 'PRESENT', contactOrigin: 'UNKNOWN', replyToMessageId: 'UNKNOWN', channel: 'INBOX', parentCommentId: null,
+        phoneDetection: 'DETECTED', attachmentMetadata: 'ABSENT',
         provenance: { receiptId: webhook.json().receiptId, delivery: 'webhook', textPresence: 'WEBHOOK_HAS_TEXT',
-          contactPresence: 'SIGNED_J01_EMAIL_FIXTURE' },
+          contactPresence: 'SIGNED_J01_CONVERSATION_FIXTURE', webhookMetadata: 'WEBHOOK_MESSAGE_FIELDS', acquisition: 'SIGNED_WEBHOOK' },
       });
-      expect(JSON.stringify(webhookObservation)).not.toContain('learner@example.invalid');
+      const ref = { receiptId: webhook.json().receiptId, messageId: 'fixture-native-message' };
+      const resolveContext = () => app!.get(IntegrationIntake).resolvePancakeSyntheticConversation(headers.authorization, ref);
+      await expect(resolveContext()).resolves.toMatchObject({ ...PANCAKE_J01_CONVERSATION_FIXTURE,
+        provenance: { workspaceId, pageId, conversationId, ...ref } });
+      expect(JSON.stringify(webhookObservation)).not.toContain(PANCAKE_J01_CONVERSATION_FIXTURE.contact.value);
       const persisted = await db.query('SELECT metadata FROM integration_receipt WHERE id=$1', [webhook.json().receiptId]);
-      expect(JSON.stringify(persisted.rows)).not.toContain('learner@example.invalid');
+      expect(JSON.stringify(persisted.rows)).not.toContain(PANCAKE_J01_CONVERSATION_FIXTURE.contact.value);
       await expect(resolveReceipt(webhook.json().receiptId, 'fixture-second-message'))
         .rejects.toMatchObject({ code: 'OBSERVATION_NOT_FOUND' });
       expect(await counts()).toEqual(before);
@@ -141,6 +146,7 @@ suite('Pancake message webhook fixture', () => {
       expect((await acquire()).statusCode).toBe(403);
       await expect(resolveReceipt(history.json().receiptId, 'fixture-native-message'))
         .rejects.toMatchObject({ code: 'SOURCE_CONNECTION_UNAVAILABLE' });
+      await expect(resolveContext()).rejects.toMatchObject({ code: 'SOURCE_CONNECTION_UNAVAILABLE' });
       expect((await db.query('SELECT id FROM integration_receipt WHERE enrollment_id=$1', [enrollment.enrollmentId])).rowCount).toBe(2);
     } finally {
       await app?.close();

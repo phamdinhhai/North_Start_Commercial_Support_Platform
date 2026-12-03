@@ -18,7 +18,7 @@ describe('Pancake technical message reconciliation', () => {
       conversation_id: target.conversationId, type: 'COMMENT', parent_id: 'fixture-parent-comment',
       has_phone: true, phone_info: [{ phone_number: 'private-fixture-number' }],
       attachments: [{ url: 'fixture-private-url' }], from: { name: 'private-fixture-name' },
-    }] }, target, history.observedAt, true);
+    }] }, target, history.observedAt);
     expect(observed.messages['fixture-comment']).toEqual({ observedAt: history.observedAt, lifecycle: 'upsert-observed',
       channel: 'COMMENT', parentCommentId: 'fixture-parent-comment', phoneDetection: 'DETECTED', attachmentPresence: 'PRESENT' });
     expect(pancakeQualificationFacts({ ...history, ...observed.messages['fixture-comment'] })).toMatchObject({
@@ -63,6 +63,18 @@ describe('Pancake technical message reconciliation', () => {
     expect(result.items[1].occurredAt).toBe(history.occurredAt);
     expect(reconcilePancakeMessages(target, [{ ...webhook, occurredAt: null }]).items[0]).toMatchObject({
       presence: 'webhook_only', occurredAt: null, unknownFacts: ['occurredAt'], conflictingFacts: [],
+    });
+  });
+
+  it('keeps mixed acquisition deliveries and distinguishes disagreement from missing facts', () => {
+    const recurring = { ...history, acquisition: 'MANAGED_RECURRING_HISTORY' as const, phoneDetection: 'DETECTED' as const };
+    const onDemand = { ...history, acquisition: 'ON_DEMAND_HISTORY' as const, receiptId: 'receipt-on-demand',
+      channel: 'INBOX' as const, phoneDetection: 'NOT_DETECTED' as const };
+    const signed = { ...webhook, acquisition: 'SIGNED_WEBHOOK' as const, channel: 'INBOX' as const };
+    expect(reconcilePancakeMessages(target, [signed, onDemand, recurring]).items[0]).toMatchObject({
+      status: 'matched', metadataAgreement: { channel: { status: 'OBSERVED', value: 'INBOX' },
+        phoneDetection: { status: 'DISAGREEMENT' }, attachmentPresence: { status: 'UNKNOWN' } },
+      deliveries: [signed, onDemand, recurring],
     });
   });
 
