@@ -1,0 +1,28 @@
+﻿import { describe, expect, it } from 'vitest';
+import { MetaObservationAdmissionController } from './meta-observation-admission.controller';
+
+const auth = { resolve: () => ({ workspaceId: 'workspace-a', userId: 'manager-a', role: 'manager' as const, isDemo: false }) };
+const observations = { listMetaLeadQualifications: async () => ({ workspaceId: 'workspace-b', items: [], completeness: 'UNKNOWN' as const }) };
+const admissions = { admit: async () => { throw new Error('not used'); }, find: async () => undefined };
+
+describe('Meta observation review workspace authority', () => {
+  it('rejects a provider grant whose workspace differs from the operator workspace', async () => {
+    const old = process.env.NS_J02_META_REVIEW_TOKEN;
+    const oldMode = process.env.DEPLOYMENT_MODE;
+    const oldNode = process.env.NODE_ENV;
+    const oldForm = process.env.NS_J02_META_FORM_ID;
+    process.env.NS_J02_META_REVIEW_TOKEN = 'fixture-grant';
+    process.env.NS_J02_META_FORM_ID = '202';
+    process.env.DEPLOYMENT_MODE = 'test';
+    process.env.NODE_ENV = 'test';
+    try {
+      const controller = new MetaObservationAdmissionController(auth, observations as never, admissions as never);
+      await expect(controller.observations({ authorization: 'operator' })).rejects.toMatchObject({ status: 422, response: { code: 'EVIDENCE_NOT_RELATED' } });
+    } finally {
+      for (const [key, value] of [['NS_J02_META_REVIEW_TOKEN', old], ['NS_J02_META_FORM_ID', oldForm], ['DEPLOYMENT_MODE', oldMode], ['NODE_ENV', oldNode]] as const) {
+        if (value === undefined) delete process.env[key]; else process.env[key] = value;
+      }
+    }
+  });
+});
+

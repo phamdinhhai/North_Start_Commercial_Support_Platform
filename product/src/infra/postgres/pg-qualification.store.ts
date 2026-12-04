@@ -25,11 +25,19 @@ export class PgQualificationStore implements QualificationStore {
         'SELECT version,source_envelope_id FROM lead WHERE id=$1 AND workspace_id=$2 FOR UPDATE', [leadId, workspaceId]);
       if (!lead.rows[0]) throw new PilotDomainError('LEAD_NOT_FOUND', 404, 'lead not found');
       if (lead.rows[0].version !== input.expectedLeadVersion) throw new PilotDomainError('STALE_VERSION', 409, 'lead version is stale');
-      if (lead.rows[0].source_envelope_id !== input.sourceEvidenceRef) {
-        const admitted = await tx.query('SELECT 1 FROM pilot_meta_observation_admission WHERE workspace_id=$1 AND lead_id=$2 AND commercial_envelope_id=$3', [workspaceId, leadId, input.sourceEvidenceRef]);
-        if (!admitted.rows[0]) throw new PilotDomainError('EVIDENCE_NOT_RELATED', 422, 'qualification evidence is not related to this Lead');
+      const admitted = await tx.query<{ native_observation_id: string; provider_lead_id: string }>(`SELECT a.native_observation_id,a.provider_lead_id FROM pilot_meta_observation_admission a
+          JOIN integration_receipt r ON r.id=a.receipt_id
+          WHERE a.workspace_id=$1 AND a.lead_id=$2 AND a.commercial_envelope_id=$3
+            AND (r.metadata #>> '{observation,facts,providerResourceId}'=$5
+              OR r.metadata->'observation'->'facts'->'leads' ? $5)`, [workspaceId, leadId, input.sourceEvidenceRef, input.nativeObservationId, input.providerLeadId]);
+      const admittedObservation = Boolean(admitted.rows[0]);
+      if (admittedObservation && (admitted.rows[0].native_observation_id !== input.nativeObservationId || admitted.rows[0].provider_lead_id !== input.providerLeadId)) {
+        throw new PilotDomainError('EVIDENCE_NOT_RELATED', 422, 'qualification evidence is not related to this observation');
       }
-      const observed = await tx.query<{ count: number }>(
+      if (!admittedObservation && lead.rows[0].source_envelope_id !== input.sourceEvidenceRef) {
+        throw new PilotDomainError('EVIDENCE_NOT_RELATED', 422, 'qualification evidence is not related to this Lead');
+      }
+      const observed = admittedObservation ? { rows: [{ count: 1 }] } : await tx.query<{ count: number }>(
         `SELECT count(*)::int AS count FROM audit_record a
            JOIN integration_receipt r ON r.id=(a.new_value->>'receiptId')::uuid
           WHERE a.workspace_id=$1 AND a.entity_type='meta-lead-native-observation' AND a.entity_id=$2

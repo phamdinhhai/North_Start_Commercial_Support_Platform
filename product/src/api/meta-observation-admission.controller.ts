@@ -19,6 +19,7 @@ export class MetaObservationAdmissionController {
     const formId = process.env.NS_J02_META_FORM_ID;
     if (!formId) throw new HttpException({ code: 'META_ADMISSION_DISABLED' }, 404);
     const page = await this.intake.listMetaLeadQualifications(grant, formId);
+    if (page.workspaceId !== ctx.workspaceId) throw new HttpException({ code: 'EVIDENCE_NOT_RELATED' }, 422);
     return { formId, items: page.items.map(item => ({ ...item, formId })), completeness: page.completeness };
   }
 
