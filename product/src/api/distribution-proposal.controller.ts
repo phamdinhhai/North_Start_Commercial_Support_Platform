@@ -58,7 +58,9 @@ export class DistributionProposalController {
       ...(input.productId !== undefined ? { productId: input.productId } : {}),
       ...(input.branchId !== undefined ? { branchId: input.branchId } : {}),
       ...(input.ttlSeconds !== undefined ? { ttlSeconds: input.ttlSeconds as number } : {}),
-      ...(input.workflow !== undefined ? { workflow: input.workflow as 'j02' | 'manual' | 'legacy' | 'pancake' } : {}),
+      // Existing clients remain legacy by default. J02 callers must opt into its
+      // qualification authority explicitly at this boundary.
+      workflow: (input.workflow ?? 'legacy') as 'j02' | 'manual' | 'legacy' | 'pancake',
     });
     if (outcome.kind === 'refused') {
       throw new HttpException({ code: outcome.code, message: outcome.reason }, REFUSAL_STATUS[outcome.code] ?? 409);

@@ -57,6 +57,7 @@ describe('DistributionProposalController HTTP boundary', () => {
       idempotencyKey: 'proposal-request-1',
       productId: 'fixture-product',
       ttlSeconds: 300,
+      workflow: 'legacy',
     });
   });
 
