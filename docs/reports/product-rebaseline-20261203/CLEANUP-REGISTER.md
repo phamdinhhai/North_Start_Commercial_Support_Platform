@@ -2,21 +2,28 @@
 
 ## Early safe cleanup completed
 
-Date 2026-12-03. Ownership was External historical attribution and no active process referenced the paths. Each path was checked as a normal directory, not a reparse point. The following generated artifacts were removed:
+Date 2026-12-04. Cleanup targeted only clean .claude/worktrees task worktrees with no staged, unstaged, or untracked source changes. Each generated directory was checked as a normal directory and symlink/reparse points were rejected. Source files, package manifests, lockfiles, branches, evidence, and worktree registrations were retained.
 
-| Path | Reason | Bytes measured before removal |
-| --- | --- | ---: |
-| \`D:/AI-for-Enterprise/ns-ext-tk-ops/product/.tmp\` | Reproducible generated temporary output | 9,013,334 |
-| \`D:/AI-for-Enterprise/ns-ext-tk-ops/product/dist\` | Reproducible build output | 7,495,589 |
-| \`D:/AI-for-Enterprise/ns-ext-tk-ops/product/test-results\` | Empty test-result output | 45 |
+The generated-artifact pass removed 136 directories and measured 17,059,227,126 bytes before removal. Removed classes were node_modules, product/node_modules, frontend/node_modules, product/dist, frontend/dist, product/.tmp, and product/test-results.
 
-Measured total removed: **16,508,968 bytes**. The worktrees remain intact. No source, branch, evidence, dependency installation, credential, database, Docker resource, or remote ref was removed.
+A prior pass removed 16,508,968 bytes from two owned historical provider worktrees. Total measured generated-artifact recovery is 17,075,736,094 bytes.
 
-## Preserved items
+## Before and after resources
 
-The C1 matrices, audit inventory, Core recovery snapshot, External recovery snapshot, retained handoff worktrees, and donor provenance remain preserved. Unknown-owner worktrees, node modules, caches, Docker resources, and database volumes remain HOLD.
+| Measurement | Before pass | After pass |
+| --- | ---: | ---: |
+| C free | 4.70 GiB | 5.63 GiB |
+| D free | 9.57 GiB | 28.92 GiB |
+| Available RAM | 3.25 GiB | 2.43 GiB |
+| Worktrees | 93 | 93 |
+| Dirty worktrees | 28 | 28 |
+| PostgreSQL retained marker | absent | absent |
+| PostgreSQL listener 55445 | absent | absent |
 
-## Post-consolidation cleanup
+The D-drive increase is the measured host result. The worktree count and source topology are unchanged.
 
-No branch or worktree is yet eligible for removal. The Core handover worktree remains required until integration acceptance and recovery conditions are established.
+## Branch and worktree cleanup
 
+No branch or worktree was removed in this pass. Clean task worktrees remain recoverable with source and branch refs intact. The Core handover, integration worktree, main checkout, External handoff, dirty OAuth worktree, and private recovery snapshots remain preserved.
+
+The next removal pass may target only a clean, owner-established, duplicate worktree after checking active assignments and its branch ref. Protected refs, remote branches, credentials, database volumes, and unknown-owner assets remain HOLD.
