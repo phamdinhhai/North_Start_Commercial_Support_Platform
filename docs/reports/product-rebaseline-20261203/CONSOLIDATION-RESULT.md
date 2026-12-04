@@ -36,8 +36,9 @@ The public resolver contracts remain unchanged. Raw contact values remain outsid
 - Registry validation PASS.
 - Affected provider, J02, qualification and distribution tests PASS. Full product suite last completed with 1,819 passing tests and one parallel Google Ads timeout. The isolated Google Ads rerun passed 18/18. Subsequent workflow-fencing regression passed 78 tests across 14 files.
 - Product and frontend typechecks pass. Frontend build and contract tests pass.
+- Hosted CI run `47286180787` executed on the pushed candidate. Browser operator and frontend build/contract jobs passed. Product unit/domain checks passed, then isolated PostgreSQL integration stopped in the existing Attention suite with two failures: `Asia/Saigon` timezone catalog expectation and an `OPEN_SCHEDULED` versus `BREACHING` lifecycle expectation. This is fresh runtime evidence and does not establish full PostgreSQL or J02-A acceptance.
 - PostgreSQL, authenticated browser, full J02-A journey, C1, live-provider and production acceptance remain open.
 
 ## Remaining limitations
 
-The eligible-receipt query, migration 032 and Ads store still require PostgreSQL integration evidence. J02-A still needs Nest HTTP/OIDC/CSRF, PostgreSQL, React interaction, handoff, RecipientAcceptance, ContactAttempt, WorkItem and manager review in one synthetic journey. J02-B remains a separate backlog package. Hosted CI is defined but has not been invoked from this session.
+The eligible-receipt query, migration 032 and Ads store still require PostgreSQL integration evidence after the Attention blocker is resolved or independently bounded. J02-A still needs Nest HTTP/OIDC/CSRF, PostgreSQL, React interaction, handoff, RecipientAcceptance, ContactAttempt, WorkItem and manager review in one synthetic journey. J02-B remains a separate backlog package. Hosted CI is now invoked, with the exact failed suite retained above.
