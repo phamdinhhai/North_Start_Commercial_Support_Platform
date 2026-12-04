@@ -41,11 +41,12 @@ export class DistributionProposalController {
       throw new HttpException({ code: 'INVALID_INPUT' }, 400);
     }
     const input = body as Record<string, unknown>;
-    if (Object.keys(input).some(key => !['leadId', 'idempotencyKey', 'productId', 'branchId', 'ttlSeconds'].includes(key)) ||
+    if (Object.keys(input).some(key => !['leadId', 'idempotencyKey', 'productId', 'branchId', 'ttlSeconds', 'workflow'].includes(key)) ||
       typeof input.leadId !== 'string' || !UUID_RE.test(input.leadId) ||
       typeof input.idempotencyKey !== 'string' || input.idempotencyKey.length === 0 || input.idempotencyKey.length > 256 ||
       (input.productId !== undefined && typeof input.productId !== 'string') ||
       (input.branchId !== undefined && typeof input.branchId !== 'string') ||
+      (input.workflow !== undefined && (typeof input.workflow !== 'string' || !['j02', 'manual', 'legacy', 'pancake'].includes(input.workflow))) ||
       (input.ttlSeconds !== undefined && (!Number.isSafeInteger(input.ttlSeconds) || (input.ttlSeconds as number) < 1))) {
       throw new HttpException({ code: 'INVALID_INPUT' }, 400);
     }
@@ -57,6 +58,7 @@ export class DistributionProposalController {
       ...(input.productId !== undefined ? { productId: input.productId } : {}),
       ...(input.branchId !== undefined ? { branchId: input.branchId } : {}),
       ...(input.ttlSeconds !== undefined ? { ttlSeconds: input.ttlSeconds as number } : {}),
+      ...(input.workflow !== undefined ? { workflow: input.workflow as 'j02' | 'manual' | 'legacy' | 'pancake' } : {}),
     });
     if (outcome.kind === 'refused') {
       throw new HttpException({ code: outcome.code, message: outcome.reason }, REFUSAL_STATUS[outcome.code] ?? 409);

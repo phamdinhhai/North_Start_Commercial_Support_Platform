@@ -32,4 +32,11 @@ describe('J02 qualification-scoped Distribution policy', () => {
     await legacy.commandService.recordPolicyRevision({ auth: { ...manager, userId: 'admin-1', role: 'admin' }, policy: (await import('./distribution-proposal.command.test-helpers')).makePolicy() });
     expect((await legacy.commandService.generateForLead({ auth: manager, leadId: LEAD_A, productId: 'prod-ielts', branchId: 'hcm-q1', idempotencyKey: 'legacy-no-qualification', evaluatedAt: EVAL_AT })).kind).toBe('proposed');
   });
+
+  it('uses workflow classification so non-J02 paths bypass the J02 gate in the same deployment', async () => {
+    const h = makeHarness({ qualificationRequired: true, qualificationDecision: undefined });
+    await h.commandService.recordPolicyRevision({ auth: { ...manager, userId: 'admin-1', role: 'admin' }, policy: (await import('./distribution-proposal.command.test-helpers')).makePolicy() });
+    expect((await h.commandService.generateForLead({ auth: manager, leadId: LEAD_A, productId: 'prod-ielts', branchId: 'hcm-q1', workflow: 'manual', idempotencyKey: 'manual-same-deploy', evaluatedAt: EVAL_AT })).kind).toBe('proposed');
+    expect((await h.commandService.generateForLead({ auth: manager, leadId: LEAD_A, productId: 'prod-ielts', branchId: 'hcm-q1', workflow: 'j02', idempotencyKey: 'j02-same-deploy', evaluatedAt: EVAL_AT })).kind).toBe('refused');
+  });
 });
