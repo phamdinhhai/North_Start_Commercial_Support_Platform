@@ -1,14 +1,14 @@
 ﻿# Canonical baseline record
 
-Status is PROPOSED INTEGRATION CANDIDATE — NOT ACCEPTED.
+Status is ACTIVE DEVELOPMENT BASELINE — TECHNICAL ACCEPTANCE PARTIAL, BUSINESS ACCEPTANCE OPEN.
 
 ## Exact candidate
 
 - Branch integration/product-rebaseline-20261203
-- Commit 8405ee83f66d9e5fe56e5f46233ba36911634c60
-- Commit tree 015f9620cba8db9c9330c6d59ab3ea267e9587ba
-- Product tree 945bdeab3129fac1918603d34558933d88f2e8c0
-- Frontend tree 84f4dc5e99b81eac4409bc488f4f49d6a2722658
+- Commit 3d409021d543609b3514015cf463867c72d63e21
+- Commit tree 2026509f3b2057a95195acd232e478cdc4d68b8d
+- Product tree 6aadecdd1309bd57714ed941001b361fd462ca72
+- Frontend tree 52b5dc0e5841145b115d6d424bfd2e0f198f8e20
 
 ## Source lineage
 
@@ -16,7 +16,7 @@ Core handover 7e5b3129784c608991f5fc44b87e76e1f9e31dbb is the base. External han
 
 ## Accepted scope of this baseline
 
-The candidate contains source-level Core commercial foundations, the bounded J01 Pancake technical acquisition lineage, Meta observation admission, qualification and proposal guards, existing role and evidence authorities, and the existing frontend surfaces. Focused source verification passes and the synthetic frontend shell preview are recorded in the consolidation and preview reports.
+The candidate contains source-level Core commercial foundations, the bounded J01 Pancake technical acquisition lineage, Meta observation admission, authoritative J02 workflow qualification fencing, additive migration 032 typed Ads reporting, qualification and proposal guards, existing role and evidence authorities, and the existing frontend surfaces. Focused source verification passes and the synthetic frontend shell preview are recorded in the consolidation and preview reports.
 
 ## Explicit exclusions
 
@@ -24,4 +24,4 @@ This is not PostgreSQL acceptance, integrated commercial journey acceptance, liv
 
 ## Required next gate
 
-Run an independent full candidate review after the P0 commercial seams are corrected. Use an eligible isolated PostgreSQL and browser environment. Keep the retained shared lane disabled until its ownership and lifecycle gate is closed.
+Run PostgreSQL migration/store acceptance and the continuous J02-A browser journey in an eligible isolated environment. Keep the retained shared lane disabled until its ownership and lifecycle gate is closed.

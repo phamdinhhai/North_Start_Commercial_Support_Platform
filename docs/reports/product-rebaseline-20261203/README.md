@@ -1,6 +1,6 @@
 # North Star product rebaseline
 
-This package is the read-only Audit Preview for the 2026-12-03 unified product takeover. It records the state observed before consolidation. No branch was merged, no worktree was deleted, and no retained runtime was started.
+This package began as the read-only Audit Preview for the 2026-12-03 unified product takeover. The current records below are maintained as the active development baseline. Historical inventory and preview claims retain their original candidate scope.
 
 | Document | Purpose |
 | --- | --- |
@@ -10,9 +10,9 @@ This package is the read-only Audit Preview for the 2026-12-03 unified product t
 | [REPOSITORY-BRANCH-INVENTORY.md](REPOSITORY-BRANCH-INVENTORY.md) | Branch and ancestry findings |
 | [WORKTREE-INVENTORY.md](WORKTREE-INVENTORY.md) | Worktree ownership and disposition |
 | [CONSOLIDATION-PLAN.md](CONSOLIDATION-PLAN.md) | Proposed integration sequence |
-| [CONSOLIDATION-RESULT.md](CONSOLIDATION-RESULT.md) | Execution status, currently not started |
+| [CONSOLIDATION-RESULT.md](CONSOLIDATION-RESULT.md) | Current integration, verification and business-acceptance status |
 | [CLEANUP-REGISTER.md](CLEANUP-REGISTER.md) | Cleanup decisions, currently no removals |
-| [CANONICAL-BASELINE.md](CANONICAL-BASELINE.md) | Baseline decision, currently draft |
+| [CANONICAL-BASELINE.md](CANONICAL-BASELINE.md) | Current active development baseline and acceptance boundaries |
 | [PRODUCT-BACKLOG.md](PRODUCT-BACKLOG.md) | Outcome-oriented backlog |
 | [PRODUCT-ROADMAP.md](PRODUCT-ROADMAP.md) | Rebaseline roadmap |
 | [OWNER-DECISION-REGISTER.md](OWNER-DECISION-REGISTER.md) | Material decisions and gates |
