@@ -1,27 +1,23 @@
-# Product Preview Report
+﻿# Product Preview Report
 
-## Available surfaces
+## Executed preview
 
-The frontend source at Core handover `7e5b312` exposes login and session handling, overview, Inbox, Leads, Sales pipeline, tasks, Ads, Commercial Intelligence, integrations, reports, settings, Lead detail, qualification, source association, handoff, acceptance, contact attempts, outcomes, and manager exceptions.
+Date 2026-12-04. Candidate \`878c5e2f8c70d12449e023e2a2ff7a221ce98e67\` was served from the existing frontend build with Vite preview on \`127.0.0.1:4174\`. The preview used no backend, no PostgreSQL, no provider, and no customer data. Browser was Chromium headless at 1440x900.
 
-The workspace explicitly labels synthetic-only behavior and prevents direct provider messaging from the visible surfaces. The data provider uses same-origin `/v1` requests, CSRF headers for mutations, stale-session generation checks, cursor pagination, and denied routes.
+Evidence screenshot: \`D:/AI-for-Enterprise/ns-product-rebaseline-20261203/product-preview-login-1440.png\`.
 
-## Usability findings from source and preserved evidence
+## Observed behavior
 
-- Marketing can inspect synthetic Ads fixtures and chart data. The Ads page does not read durable provider reporting projections.
-- Sales can inspect a Lead and use separate context, handoff, acceptance, task, contact-attempt, outcome, and follow-up commands. The complete provider-to-Sales journey is not demonstrated in one preview.
-- Managers can inspect reports and manager exceptions. Qualification and distribution remain dependent on exact source and policy state.
-- Administrators can inspect integrations and settings. Provider authorization and credential custody remain synthetic or test-scoped.
-- Integration operators have source and health surfaces, but current lifecycle controls and canonical runner acceptance remain open.
+- Application shell loaded HTTP 200 at \`/v1/app/\`.
+- Login page rendered the North Start identity, synthetic-only sandbox notice, OIDC explanation, login action, and role guidance.
+- Static assets and fonts loaded successfully.
+- \`/v1/auth/session\` returned HTTP 404 because no backend was started. The UI displayed an invalid-response banner and remained on the login surface.
+- No authenticated workspace, role-specific route, API mutation, database read, provider read, or browser companion operation was exercised.
 
-## Preview execution
+## Role coverage
 
-No new preview server or Chromium session was started. Host RAM was approximately 3.54 GiB at the latest inventory and unrelated Node, Docker and WSL processes were active. Existing browser evidence was preserved as historical evidence. A safe preview requires an isolated synthetic backend, a measured resource lane, and a named process owner.
+Marketing, Sales, Manager, and Integration workspace behavior requires an authorized synthetic backend and session issuer. The source exposes routes for Leads, Inbox, Pipeline, Tasks, Ads, Intelligence, Integrations, Reports, and Settings. Their runtime behavior remains unverified in this preview.
 
-## Known dead ends
+## Preview disposition
 
-- J02-A browser admission expects a contact value from a response that intentionally returns only bounded contact kind and provenance.
-- Observation selection may choose a first receipt while the resolver requires the eligible signed receipt.
-- The J02 observation queue requires caller and grant workspace alignment to be verified in the consolidated candidate.
-- Ads navigation is functional at the fixture level but does not establish durable Ads acquisition intelligence.
-
+The frontend shell is technically renderable. The product preview is **PARTIAL**. The exact blocker for authenticated role preview is the absent backend/session endpoint. Starting the Nest backend requires a separately owned synthetic runtime and measured process lane. No retained PostgreSQL or provider access is authorized by this report.
