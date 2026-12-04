@@ -18,7 +18,9 @@ CREATE TABLE ads_reporting_observation (
   context_digest jsonb NOT NULL,
   completeness text NOT NULL CHECK (completeness IN ('complete','partial','unknown')),
   observed_at timestamptz NOT NULL DEFAULT now(),
-  UNIQUE (workspace_id, connection_id, provider, purpose, native_resource_id, period_start, period_end, query_shape, dimensions)
+  UNIQUE (workspace_id, connection_id, provider, purpose, native_resource_id, period_start, period_end, query_shape, dimensions),
+  FOREIGN KEY (workspace_id, connection_id) REFERENCES source_connection(workspace_id, id),
+  CHECK (period_end >= period_start)
 );
 CREATE TABLE ads_reporting_delivery (
   id uuid PRIMARY KEY,
@@ -47,3 +49,11 @@ CREATE TABLE ads_reporting_context_conflict (
   detected_at timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX ads_reporting_observation_scope ON ads_reporting_observation(workspace_id, provider, period_start, period_end);
+CREATE TRIGGER immutable_ads_reporting_observation BEFORE UPDATE OR DELETE ON ads_reporting_observation FOR EACH ROW EXECUTE FUNCTION protect_source_history();
+CREATE TRIGGER no_truncate_ads_reporting_observation BEFORE TRUNCATE ON ads_reporting_observation FOR EACH STATEMENT EXECUTE FUNCTION protect_source_history();
+CREATE TRIGGER immutable_ads_reporting_delivery BEFORE UPDATE OR DELETE ON ads_reporting_delivery FOR EACH ROW EXECUTE FUNCTION protect_source_history();
+CREATE TRIGGER no_truncate_ads_reporting_delivery BEFORE TRUNCATE ON ads_reporting_delivery FOR EACH STATEMENT EXECUTE FUNCTION protect_source_history();
+CREATE TRIGGER immutable_ads_reporting_metric_revision BEFORE UPDATE OR DELETE ON ads_reporting_metric_revision FOR EACH ROW EXECUTE FUNCTION protect_source_history();
+CREATE TRIGGER no_truncate_ads_reporting_metric_revision BEFORE TRUNCATE ON ads_reporting_metric_revision FOR EACH STATEMENT EXECUTE FUNCTION protect_source_history();
+CREATE TRIGGER immutable_ads_reporting_context_conflict BEFORE UPDATE OR DELETE ON ads_reporting_context_conflict FOR EACH ROW EXECUTE FUNCTION protect_source_history();
+CREATE TRIGGER no_truncate_ads_reporting_context_conflict BEFORE TRUNCATE ON ads_reporting_context_conflict FOR EACH STATEMENT EXECUTE FUNCTION protect_source_history();
