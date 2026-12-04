@@ -1,40 +1,35 @@
 ﻿# Consolidation result
 
-Status is INTEGRATED CANDIDATE CREATED — NOT BUSINESS ACCEPTED.
+Status is INTEGRATED CANDIDATE WITH P0 J02-A SEAM CORRECTIONS — NOT BUSINESS ACCEPTED.
 
 ## Candidate
 
-- Branch `integration/product-rebaseline-20261203`
-- Commit `5bb88ea90185060a4f753c3aefe78a178fa2a1f2`
-- Product and frontend tree identities are recorded in the canonical baseline.
+- Branch integration/product-rebaseline-20261203
+- Commit 5677c98aa73e24b9b08b62f00c4ad8489e20674f
+- Product tree 074b2157c3d6588663ba979c243288e9258dbded
+- Frontend tree a61e69fd9753c92b75864e27263385ae34ba8216
 
-## Integrated packages
+## New P0 capability
 
-The Core handover `7e5b312` is the base. The five approved External commits were cherry-picked without conflicts.
+The Meta J02-A seam now:
 
-| Source | Result |
-| --- | --- |
-| `1393ad8` | `214deba` |
-| `a0d1a8f` | `6f77d10` |
-| `f5a5734` | `e75a232` |
-| `8271747` | `86c1382` |
-| `0300ca9` | `d46a3aa` |
-| Audit and registers | `5bb88ea` |
+- Rejects review-queue results when the server-held provider grant workspace differs from the authenticated operator workspace.
+- Adds a protected server-side contact resolution endpoint with operator workspace and test-only grant checks.
+- Projects an eligible signed receipt separately from first-seen receipt selection.
+- Uses the eligible receipt in the CRM qualification flow.
+- Persists provider creation time as commercial envelope source-capture time.
+- Checks admitted envelope, native observation, and provider Lead identity together on the admission-backed qualification path.
 
-No migration, frontend, or dependency-lockfile conflict occurred. Migrations 001–031 remain unchanged. The J01 technical acquisition and Pancake provider contract are now source-integrated with Core qualification and Meta admission foundations.
+The public resolver contracts remain unchanged. Raw contact values remain outside technical receipts and general audit records.
 
 ## Verification
 
-- Product TypeScript typecheck PASS.
-- Frontend TypeScript typecheck PASS.
-- Architecture tests PASS, 10 tests.
-- Provider and J01 focused tests PASS, 15 tests.
-- Qualification and Distribution focused tests PASS, 26 tests.
-- Registry validation PASS, including 39 provider capabilities, 36 protocol evidence records, 53 repositories, 27 reusable assets, 7 decisions, and 10 proposals.
-- PostgreSQL, browser, full integrated, C1, live-provider, and commercial journey acceptance remain unexecuted.
+- Product typecheck PASS.
+- Frontend typecheck PASS.
+- Registry validation PASS.
+- Affected provider, J02, qualification and distribution tests PASS, 37 tests across 7 files.
+- PostgreSQL, authenticated browser, full J02-A journey, C1, live-provider and production acceptance remain open.
 
 ## Remaining limitations
 
-The candidate still has the registered P0 commercial defects. These include caller/grant workspace alignment for the observation queue, exact admission tuple binding, source-capture versus first-seen chronology, eligible receipt selection, the protected contact-resolution UI seam, discovery-first observation coverage, J02-A/J02-B separation, and full J01/J02 journey acceptance.
-
-The canonical runner remains unresolved for retained-cluster operations. No retained cluster or database was started.
+The new eligible-receipt query and exact tuple behavior still require PostgreSQL integration evidence. J02-A still needs Nest HTTP/OIDC/CSRF, PostgreSQL, React interaction, handoff, RecipientAcceptance, ContactAttempt, WorkItem and manager review in one synthetic journey. J02-B remains a separate backlog package.
