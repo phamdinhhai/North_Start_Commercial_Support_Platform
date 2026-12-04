@@ -160,9 +160,15 @@ export class DistributionProposalCommandService {
   }
 
   private async qualificationRequiredFor(workspaceId: string, leadId: string, workflow: DistributionWorkflow | undefined) {
-    const authoritativeJ02 = this.deps.workflowAuthority
-      ? await this.deps.workflowAuthority.isJ02Lead(workspaceId, leadId)
-      : undefined;
+    let authoritativeJ02: boolean | undefined;
+    if (this.deps.workflowAuthority) {
+      try {
+        authoritativeJ02 = await this.deps.workflowAuthority.isJ02Lead(workspaceId, leadId);
+      } catch {
+        // An unavailable classifier cannot safely accept a client downgrade.
+        return true;
+      }
+    }
     return requiresQualification(workflow, this.deps.qualificationRequired, authoritativeJ02);
   }
 

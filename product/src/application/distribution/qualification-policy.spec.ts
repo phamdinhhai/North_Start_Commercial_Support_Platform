@@ -55,4 +55,16 @@ describe('J02 qualification-scoped Distribution policy', () => {
       expect(result).toMatchObject({ kind: 'refused', code: 'LEAD_STATE_INELIGIBLE' });
     }
   });
+
+  it('fails closed when authoritative workflow classification is unavailable', async () => {
+    const h = makeHarness({ qualificationRequired: false });
+    const service = new (await import('./distribution-proposal.command')).DistributionProposalCommandService({
+      proposals: h.proposals,
+      pilotStore: h.pilotStore,
+      config: { enabled: true, proposalTtlSeconds: 1800 },
+      workflowAuthority: { isJ02Lead: async () => { throw new Error('classifier unavailable'); } },
+    });
+    const result = await service.generateForLead({ auth: manager, leadId: LEAD_A, workflow: 'manual', idempotencyKey: 'classifier-unavailable', evaluatedAt: EVAL_AT });
+    expect(result).toMatchObject({ kind: 'refused', code: 'LEAD_STATE_INELIGIBLE' });
+  });
 });
