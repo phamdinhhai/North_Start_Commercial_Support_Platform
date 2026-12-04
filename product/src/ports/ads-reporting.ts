@@ -1,0 +1,15 @@
+export type AdsReportingProvider = 'tiktok-ads' | 'google-ads' | 'meta-ads';
+export interface AdsReportingObservationInput {
+  readonly workspaceId: string; readonly connectionId: string; readonly provider: AdsReportingProvider;
+  readonly credentialVersion: number; readonly nativeResourceId: string; readonly advertiserScope: string;
+  readonly periodStart: string; readonly periodEnd: string; readonly accountTimezone: string;
+  readonly currency: string; readonly units: string; readonly queryShape: string;
+  readonly dimensions: Record<string, unknown>; readonly metrics: Record<string, unknown>;
+  readonly contextDigest: Record<string, unknown>; readonly completeness: 'complete'|'partial'|'unknown';
+}
+export interface AdsReportingObservation extends AdsReportingObservationInput { readonly id: string; readonly observedAt: string; }
+export interface AdsReportingStore {
+  record(input: AdsReportingObservationInput): Promise<AdsReportingObservation>;
+  recordDelivery(observationId: string, workspaceId: string, nativeDeliveryId: string, provenance?: Record<string, unknown>): Promise<{ duplicate: boolean }>;
+  revise(observationId: string, metrics: Record<string, unknown>, contextDigest: Record<string, unknown>): Promise<{ revision: number; conflict: boolean }>;
+}

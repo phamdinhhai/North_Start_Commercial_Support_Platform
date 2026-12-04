@@ -1,0 +1,1 @@
+DROP TABLE IF EXISTS ads_reporting_context_conflict, ads_reporting_metric_revision, ads_reporting_delivery, ads_reporting_observation;
