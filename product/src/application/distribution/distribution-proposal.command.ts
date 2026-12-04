@@ -53,6 +53,10 @@ export interface DistributionProposalOrchestratorDeps {
   readonly config?: DistributionFeatureConfig;
   readonly qualificationStore?: Pick<QualificationStore, 'latest'>;
   readonly qualificationRequired?: boolean;
+  /** Server-side commercial context used to prevent client workflow downgrades. */
+  readonly workflowAuthority?: {
+    isJ02Lead(workspaceId: string, leadId: string): Promise<boolean>;
+  };
   readonly clock?: () => Date;
 }
 
@@ -136,10 +140,10 @@ const AUTHORIZED_ROLES = new Set<AuthContext['role']>(['admin', 'manager']);
 
 export type DistributionWorkflow = 'j02' | 'manual' | 'legacy' | 'pancake';
 
-function requiresQualification(workflow: DistributionWorkflow | undefined, configured: boolean | undefined): boolean {
+function requiresQualification(workflow: DistributionWorkflow | undefined, configured: boolean | undefined, authoritativeJ02: boolean | undefined): boolean {
   // The deployment setting remains a compatibility default for existing internal callers.
   // HTTP callers must classify their workflow explicitly, so J02 and legacy paths can coexist.
-  return workflow === 'j02' || (workflow === undefined && configured === true);
+  return authoritativeJ02 === true || workflow === 'j02' || (workflow === undefined && configured === true);
 }
 
 function isNonEmptyBounded(value: unknown, maxLen: number): value is string {
@@ -153,6 +157,13 @@ export class DistributionProposalCommandService {
   constructor(private readonly deps: DistributionProposalOrchestratorDeps) {
     this.config = deps.config ?? DEFAULT_DISTRIBUTION_FEATURE_CONFIG;
     this.clock = deps.clock ?? (() => new Date());
+  }
+
+  private async qualificationRequiredFor(workspaceId: string, leadId: string, workflow: DistributionWorkflow | undefined) {
+    const authoritativeJ02 = this.deps.workflowAuthority
+      ? await this.deps.workflowAuthority.isJ02Lead(workspaceId, leadId)
+      : undefined;
+    return requiresQualification(workflow, this.deps.qualificationRequired, authoritativeJ02);
   }
 
   /**
@@ -207,7 +218,7 @@ export class DistributionProposalCommandService {
       };
     }
 
-    if (requiresQualification(command.workflow, this.deps.qualificationRequired)) {
+    if (await this.qualificationRequiredFor(command.auth.workspaceId, command.leadId, command.workflow)) {
       if (!this.deps.qualificationStore) return { kind: 'refused', code: 'LEAD_STATE_INELIGIBLE', reason: 'Authoritative qualification is unavailable.' };
       const qualification = await this.deps.qualificationStore.latest(command.auth.workspaceId, command.leadId);
       if (qualification?.decision !== 'qualified') return { kind: 'refused', code: 'LEAD_STATE_INELIGIBLE', reason: 'Lead lacks an authoritative qualified decision.' };
@@ -262,6 +273,11 @@ export class DistributionProposalCommandService {
     }
 
     const evaluatedAt = command.evaluatedAt ?? this.clock();
+    if (await this.qualificationRequiredFor(command.auth.workspaceId, command.lead.leadId, command.workflow)) {
+      if (!this.deps.qualificationStore) return { kind: 'refused', code: 'LEAD_STATE_INELIGIBLE', reason: 'Authoritative qualification is unavailable.' };
+      const qualification = await this.deps.qualificationStore.latest(command.auth.workspaceId, command.lead.leadId);
+      if (qualification?.decision !== 'qualified') return { kind: 'refused', code: 'LEAD_STATE_INELIGIBLE', reason: 'Lead lacks an authoritative qualified decision.' };
+    }
     const delegated: PersistentProposeDistributionCommand = {
       workspaceId: command.auth.workspaceId,
       idempotencyKey: command.idempotencyKey,
@@ -296,6 +312,7 @@ export class DistributionProposalCommandService {
         reason: 'Distribution re-evaluation inputs are missing or invalid.',
       };
     }
+
     if (command.regenerateIfInactive && !isNonEmptyBounded(command.reproposalIdempotencyKey, 256)) {
       return {
         kind: 'refused',
@@ -313,7 +330,7 @@ export class DistributionProposalCommandService {
       };
     }
 
-    if (requiresQualification(command.workflow, this.deps.qualificationRequired)) {
+    if (await this.qualificationRequiredFor(command.auth.workspaceId, command.leadId, command.workflow)) {
       if (!this.deps.qualificationStore) return { kind: 'refused', code: 'LEAD_STATE_INELIGIBLE', reason: 'Authoritative qualification is unavailable.' };
       const qualification = await this.deps.qualificationStore.latest(command.auth.workspaceId, command.leadId);
       if (qualification?.decision !== 'qualified') return { kind: 'refused', code: 'LEAD_STATE_INELIGIBLE', reason: 'Lead lacks an authoritative qualified decision.' };

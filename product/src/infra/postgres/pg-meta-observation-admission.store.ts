@@ -13,6 +13,10 @@ export class PgMetaObservationAdmissionStore implements MetaObservationAdmission
     const result = await this.db.query<Record<string, unknown>>(`SELECT id,lead_id,workspace_id,commercial_envelope_id,native_observation_id,provider_lead_id,receipt_id,actor,recorded_at FROM pilot_meta_observation_admission WHERE workspace_id=$1 AND lead_id=$2 AND native_observation_id=$3`, [workspaceId, leadId, nativeObservationId]);
     return result.rows[0] ? this.map(result.rows[0]) : undefined;
   }
+  async hasLeadAdmission(workspaceId: string, leadId: string) {
+    const result = await this.db.query('SELECT 1 FROM pilot_meta_observation_admission WHERE workspace_id=$1 AND lead_id=$2 LIMIT 1', [workspaceId, leadId]);
+    return result.rows.length > 0;
+  }
   async admit(actor: string, input: MetaObservationAdmissionInput) {
     return this.db.withTransaction(async tx => {
       const lead = await tx.query<{ version: number; owner_user_id: string | null }>('SELECT version,owner_user_id FROM lead WHERE id=$1 AND workspace_id=$2 FOR UPDATE', [input.leadId, input.workspaceId]);

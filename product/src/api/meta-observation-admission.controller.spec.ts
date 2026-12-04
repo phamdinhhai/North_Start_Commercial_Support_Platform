@@ -6,7 +6,7 @@ const observations = {
   listMetaLeadQualifications: async () => ({ workspaceId: 'workspace-b', items: [], completeness: 'UNKNOWN' as const }),
   resolveMetaLeadSyntheticContact: async () => ({ kind: 'email' as const, value: 'fixture@example.invalid', provenance: { workspaceId: 'workspace-a', nativeObservationId: 'native', receiptId: '00000000-0000-4000-8000-000000000001' } }),
 };
-const admissions = { admit: async () => { throw new Error('not used'); }, find: async () => ({ receiptId: '00000000-0000-4000-8000-000000000001' }) };
+const admissions = { admit: async () => { throw new Error('not used'); }, find: async () => ({ receiptId: '00000000-0000-4000-8000-000000000001' }), hasLeadAdmission: async () => true };
 
 describe('Meta observation review workspace authority', () => {
   it('rejects a provider grant whose workspace differs from the operator workspace', async () => {

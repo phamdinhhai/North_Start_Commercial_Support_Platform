@@ -25,5 +25,6 @@ export interface MetaObservationAdmissionRecord {
 export interface MetaObservationAdmissionStore {
   admit(actor: string, input: MetaObservationAdmissionInput): Promise<MetaObservationAdmissionRecord>;
   find(workspaceId: string, leadId: string, nativeObservationId: string): Promise<MetaObservationAdmissionRecord | undefined>;
+  hasLeadAdmission(workspaceId: string, leadId: string): Promise<boolean>;
 }
 export const META_OBSERVATION_ADMISSION_STORE = Symbol('META_OBSERVATION_ADMISSION_STORE');

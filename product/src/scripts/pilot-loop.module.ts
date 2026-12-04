@@ -238,13 +238,16 @@ import type { DistributionFeatureConfig } from '../domain/distribution/distribut
     },
     {
       provide: DistributionProposalCommandService,
-      inject: [PersistentDistributionProposalService, PILOT_STORE, DISTRIBUTION_FEATURE_CONFIG, QUALIFICATION_STORE],
+      inject: [PersistentDistributionProposalService, PILOT_STORE, DISTRIBUTION_FEATURE_CONFIG, QUALIFICATION_STORE, META_OBSERVATION_ADMISSION_STORE],
       useFactory: (
         proposals: PersistentDistributionProposalService,
         pilotStore: PilotLoopStore,
         config: DistributionFeatureConfig,
         qualificationStore: QualificationStore,
-      ) => new DistributionProposalCommandService({ proposals, pilotStore, config, qualificationStore, qualificationRequired: process.env.J02_DISTRIBUTION_QUALIFICATION_REQUIRED === 'true' }),
+        admissions: MetaObservationAdmissionStore,
+      ) => new DistributionProposalCommandService({ proposals, pilotStore, config, qualificationStore,
+        qualificationRequired: process.env.J02_DISTRIBUTION_QUALIFICATION_REQUIRED === 'true',
+        workflowAuthority: { isJ02Lead: (workspaceId, leadId) => admissions.hasLeadAdmission(workspaceId, leadId) } }),
     },
     { provide: PilotClosureService, inject: [PILOT_STORE, LEAD_ACCESS_POLICY, PILOT_ASSIGNEE_DIRECTORY],
       useFactory: (store: PilotLoopStore, policy: LeadAccessPolicy, directory: PilotAssigneeDirectory) =>

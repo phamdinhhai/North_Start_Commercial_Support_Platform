@@ -39,4 +39,20 @@ describe('J02 qualification-scoped Distribution policy', () => {
     expect((await h.commandService.generateForLead({ auth: manager, leadId: LEAD_A, productId: 'prod-ielts', branchId: 'hcm-q1', workflow: 'manual', idempotencyKey: 'manual-same-deploy', evaluatedAt: EVAL_AT })).kind).toBe('proposed');
     expect((await h.commandService.generateForLead({ auth: manager, leadId: LEAD_A, productId: 'prod-ielts', branchId: 'hcm-q1', workflow: 'j02', idempotencyKey: 'j02-same-deploy', evaluatedAt: EVAL_AT })).kind).toBe('refused');
   });
+
+  it('cannot downgrade an authoritative J02 Lead with a client workflow hint or omission', async () => {
+    const h = makeHarness({ qualificationRequired: true });
+    const service = new (await import('./distribution-proposal.command')).DistributionProposalCommandService({
+      proposals: h.proposals,
+      pilotStore: h.pilotStore,
+      config: { enabled: true, proposalTtlSeconds: 1800 },
+      qualificationRequired: true,
+      qualificationStore: h.qualificationStore,
+      workflowAuthority: { isJ02Lead: async () => true },
+    });
+    for (const workflow of ['manual', 'legacy', 'pancake', undefined] as const) {
+      const result = await service.generateForLead({ auth: manager, leadId: LEAD_A, ...(workflow ? { workflow } : {}), idempotencyKey: 'authoritative-j02-' + String(workflow), evaluatedAt: EVAL_AT });
+      expect(result).toMatchObject({ kind: 'refused', code: 'LEAD_STATE_INELIGIBLE' });
+    }
+  });
 });
