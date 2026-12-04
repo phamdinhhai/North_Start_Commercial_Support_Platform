@@ -44,7 +44,9 @@ export interface MetaLeadQualificationObservation extends MetaLeadAdsObservation
 }
 
 export type MetaLeadQualificationListItem = Pick<MetaLeadQualificationObservation,
-  'leadId' | 'createdAt' | 'nativeObservationId' | 'firstSeenAt' | 'firstReceiptId'>;
+  'leadId' | 'createdAt' | 'nativeObservationId' | 'firstSeenAt' | 'firstReceiptId'> & {
+  readonly eligibleReceiptId?: string;
+};
 export const META_QUALIFICATION_LIMIT = 100;
 
 export type MetaLeadAdsFixtureFactory = (scope: MetaLeadAdsScope) => {

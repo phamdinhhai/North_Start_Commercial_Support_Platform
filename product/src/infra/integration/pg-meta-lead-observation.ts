@@ -143,10 +143,19 @@ export async function readMetaLeadQualification(tx: SqlExecutor, scope: Integrat
 export async function listMetaLeadQualifications(tx: SqlExecutor, scope: IntegrationScope, formId: string):
   Promise<readonly MetaLeadQualificationListItem[]> {
   const { rows } = await tx.query<{ leads: unknown; lead_id: string | null; created_at: string;
-    id: string; first_seen: Date; receipt_id: string }>(`
+    id: string; first_seen: Date; receipt_id: string; eligible_receipt_id: string | null }>(`
     SELECT CASE WHEN e.scope->>'providerSurface'='meta-lead-forms' THEN r.metadata #> '{observation,facts,leads}' END AS leads,
       r.metadata #>> '{observation,facts,providerResourceId}' AS lead_id,
-      a.new_value->>'createdAt' AS created_at, a.entity_id AS id, a.timestamp AS first_seen, r.id AS receipt_id
+      a.new_value->>'createdAt' AS created_at, a.entity_id AS id, a.timestamp AS first_seen, r.id AS receipt_id,
+      (SELECT r2.id FROM audit_record a2 JOIN integration_receipt r2 ON r2.id::text=a2.new_value->>'receiptId'
+        JOIN integration_enrollment e2 ON e2.id=r2.enrollment_id
+        WHERE a2.workspace_id=$1 AND a2.entity_type=$2 AND a2.entity_id=a.entity_id AND a2.event_type='integration.meta-lead.observed'
+          AND e2.scope @> jsonb_build_object('workspaceId',$1::text,'pageId',$3::text)
+          AND r2.metadata #>> '{observation,sourceAuthority}'='synthetic_fixture'
+          AND r2.metadata #>> '{observation,method}'='official-webhook'
+          AND r2.metadata #>> '{observation,facts,formId}'=$4
+          AND r2.metadata #>> '{observation,facts,deliverySource}'='SIGNED_WEBHOOK'
+        ORDER BY r2.received_at,r2.id LIMIT 1) AS eligible_receipt_id
     FROM audit_record a
     JOIN integration_receipt r ON r.id::text=a.new_value->>'receiptId'
     JOIN integration_enrollment e ON e.id=r.enrollment_id
@@ -166,6 +175,7 @@ export async function listMetaLeadQualifications(tx: SqlExecutor, scope: Integra
     const leadId = candidates.find(id => id && nativeId.test(id) && reference(scope, formId, id) === row.id);
     if (!leadId) throw new IntegrationError('OBSERVATION_UNAVAILABLE', 503);
     return { leadId, createdAt: row.created_at, nativeObservationId: row.id,
-      firstSeenAt: row.first_seen.toISOString(), firstReceiptId: row.receipt_id };
+      firstSeenAt: row.first_seen.toISOString(), firstReceiptId: row.receipt_id,
+      ...(row.eligible_receipt_id ? { eligibleReceiptId: row.eligible_receipt_id } : {}) };
   });
 }

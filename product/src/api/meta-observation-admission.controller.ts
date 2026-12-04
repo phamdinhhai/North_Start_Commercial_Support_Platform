@@ -57,4 +57,22 @@ export class MetaObservationAdmissionController {
       throw new HttpException({ code: 'META_ADMISSION_UNAVAILABLE' }, 503);
     }
   }
+
+  @Post('contact')
+  async contact(@Headers() headers: Record<string, string | undefined>, @Body() body: unknown) {
+    const ctx = this.auth.resolve({ headers });
+    if (!ctx || ctx.isDemo || !['admin', 'manager', 'sales'].includes(ctx.role)) throw new HttpException({ code: 'FORBIDDEN' }, 403);
+    if (!body || typeof body !== 'object' || Array.isArray(body)) throw new HttpException({ code: 'INPUT_INVALID' }, 400);
+    const value = body as Record<string, unknown>;
+    if (Object.keys(value).sort().join() !== 'formId,nativeLeadId,receiptId' ||
+      typeof value.formId !== 'string' || !/^[1-9]\d{0,19}$/u.test(value.formId) ||
+      typeof value.nativeLeadId !== 'string' || !/^[1-9]\d{0,19}$/u.test(value.nativeLeadId) ||
+      typeof value.receiptId !== 'string' || !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/iu.test(value.receiptId)) {
+      throw new HttpException({ code: 'INPUT_INVALID' }, 400);
+    }
+    if (process.env.DEPLOYMENT_MODE !== 'test' || process.env.NODE_ENV !== 'test' || !process.env.NS_J02_META_REVIEW_TOKEN) throw new HttpException({ code: 'META_ADMISSION_DISABLED' }, 404);
+    const resolved = await this.intake.resolveMetaLeadSyntheticContact('Bearer ' + process.env.NS_J02_META_REVIEW_TOKEN, value.formId, value.nativeLeadId, value.receiptId);
+    if (resolved.provenance.workspaceId !== ctx.workspaceId) throw new HttpException({ code: 'EVIDENCE_NOT_RELATED' }, 422);
+    return { kind: resolved.kind, value: resolved.value, provenance: resolved.provenance };
+  }
 }
