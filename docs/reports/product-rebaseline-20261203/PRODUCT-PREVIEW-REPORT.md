@@ -2,7 +2,7 @@
 
 ## Executed preview
 
-Date 2026-12-04. Candidate \`878c5e2f8c70d12449e023e2a2ff7a221ce98e67\` was served from the existing frontend build with Vite preview on \`127.0.0.1:4174\`. The preview used no backend, no PostgreSQL, no provider, and no customer data. Browser was Chromium headless at 1440x900.
+Date 2026-12-04. Candidate \`878c5e2f8c70d12449e023e2a2ff7a221ce98d67\` was served from the existing frontend build with Vite preview on \`127.0.0.1:4174\`. The preview used no backend, no PostgreSQL, no provider, and no customer data. Browser was Chromium headless at 1440x900.
 
 Evidence screenshot: \`D:/AI-for-Enterprise/ns-product-rebaseline-20261203/product-preview-login-1440.png\`.
 
@@ -21,3 +21,4 @@ Marketing, Sales, Manager, and Integration workspace behavior requires an author
 ## Preview disposition
 
 The frontend shell is technically renderable. The product preview is **PARTIAL**. The exact blocker for authenticated role preview is the absent backend/session endpoint. Starting the Nest backend requires a separately owned synthetic runtime and measured process lane. No retained PostgreSQL or provider access is authorized by this report.
+
