@@ -185,7 +185,6 @@ import type { DistributionFeatureConfig } from '../domain/distribution/distribut
     },
     PgPilotStore,
     InMemoryPilotStore,
-    PgQualificationStore,
     { provide: QUALIFICATION_STORE, inject: [PostgresService], useFactory: (db: PostgresService): QualificationStore => new PgQualificationStore(db, contentDigester()) },
     { provide: META_OBSERVATION_ADMISSION_STORE, inject: [PostgresService], useFactory: (db: PostgresService): MetaObservationAdmissionStore => new PgMetaObservationAdmissionStore(db, contentDigester()) },
     {

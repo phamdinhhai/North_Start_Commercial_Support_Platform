@@ -56,7 +56,7 @@ export function LeadQualificationPanel({ leadId, version, sourceEvidenceRef }: {
       setAdmission(admitted);
       const contact = await northStart.request<ProtectedContact>('/v1/pilot/meta-observation-admissions/contact', {
         method: 'POST', redirectOnForbidden: false,
-        body: JSON.stringify({ formId: observation.formId, nativeLeadId: observation.leadId, receiptId: admitted.record.receiptId }),
+        body: JSON.stringify({ formId: observation.formId, nativeLeadId: observation.leadId, leadId, receiptId: admitted.record.receiptId }),
       });
       const result = await northStart.request<{ record: QualificationRecord }>('/v1/pilot/leads/' + encodeURIComponent(leadId) + '/qualification', {
         method: 'POST', redirectOnForbidden: false,

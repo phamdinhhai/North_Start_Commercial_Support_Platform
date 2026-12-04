@@ -6,7 +6,7 @@ const observations = {
   listMetaLeadQualifications: async () => ({ workspaceId: 'workspace-b', items: [], completeness: 'UNKNOWN' as const }),
   resolveMetaLeadSyntheticContact: async () => ({ kind: 'email' as const, value: 'fixture@example.invalid', provenance: { workspaceId: 'workspace-a', nativeObservationId: 'native', receiptId: '00000000-0000-4000-8000-000000000001' } }),
 };
-const admissions = { admit: async () => { throw new Error('not used'); }, find: async () => undefined };
+const admissions = { admit: async () => { throw new Error('not used'); }, find: async () => ({ receiptId: '00000000-0000-4000-8000-000000000001' }) };
 
 describe('Meta observation review workspace authority', () => {
   it('rejects a provider grant whose workspace differs from the operator workspace', async () => {
@@ -36,7 +36,7 @@ describe('Meta observation review workspace authority', () => {
     try {
       const controller = new MetaObservationAdmissionController(auth, observations as never, admissions as never);
       await expect(controller.contact({ authorization: 'operator' }, {
-        formId: '202', nativeLeadId: '303', receiptId: '00000000-0000-4000-8000-000000000001',
+        formId: '202', nativeLeadId: '303', leadId: '00000000-0000-4000-8000-000000000002', receiptId: '00000000-0000-4000-8000-000000000001',
       })).resolves.toMatchObject({ kind: 'email', value: 'fixture@example.invalid', provenance: { workspaceId: 'workspace-a' } });
     } finally {
       for (const key of ['NS_J02_META_REVIEW_TOKEN', 'DEPLOYMENT_MODE', 'NODE_ENV']) {
