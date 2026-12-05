@@ -38,6 +38,7 @@ The public resolver contracts remain unchanged. Raw contact values remain outsid
 - Google Ads now has a bounded `GoogleAdsReportingIngestService` that consumes the existing scoped synthetic reader, normalizes campaign rows into typed observations, preserves null metrics and UNKNOWN completeness, writes delivery provenance, and returns the provider cursor. Scheduler/lease composition is still open.
 - Migration 033 adds read-only Ads provider authority for Google, TikTok and Meta Ads, extends credential/provider contracts, preserves shared custody, and records an `ads_provider_binding` purpose/scope boundary. Existing Pancake and Meta Page source behavior remains constrained to their current services.
 - Reporting connection creation now accepts reporting routes for Ads providers while preserving synthetic source routes for Pancake and Meta Page. Credential custody and read-only capability admission accept the typed Ads identities.
+- Commit `c97f4ec` adds an executable J02-A Nest/Fastify runtime checkpoint. It probes `/health/readiness` and reports PostgreSQL, OIDC and CSRF status without fabricating commercial outcomes. The checkpoint passes as an explicit blocked report because the current AppModule still lacks an OIDC verifier and CSRF hook.
 
 ## Verification
 
