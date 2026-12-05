@@ -5,9 +5,9 @@ Status is ACTIVE DEVELOPMENT BASELINE — TECHNICAL ACCEPTANCE PARTIAL, BUSINESS
 ## Exact candidate
 
 - Branch integration/product-rebaseline-20261203
-- Current development HEAD `36ef48d68322dac219e2d0e17ca11361573a6431`
-- Current commit tree `796028762bb6bd01290edc8def85c051bf789230`
-- Current product tree `676faec17e2e2de3503bac218fda4cddc497bce4`
+- Current development HEAD `381bfce8548a5628a7c442edd3e2e3605df9ab92`
+- Current commit tree `74bcf75fe34b36384ba3bf5ccaaffbd2603eaeb7`
+- Current product tree `188ab096f753d86834a28aea29a2d703c18161d0`
 - Current frontend tree `9261e0bbe6029a8afb0b2916acb404cf2d32b0bb`
 - Hosted technical candidate `2ffecae` with run `47491401499`
 
@@ -22,6 +22,10 @@ The candidate contains Core commercial foundations, bounded J01 Pancake acquisit
 ## Explicit exclusions
 
 This is not integrated J02-A business acceptance, live-provider authorization, local C1 acceptance, production readiness or release promotion. No automatic Lead creation, Customer merge, responsibility mutation, revenue inference or live external effect is enabled. Migration 033 and focused Ads/J02 PostgreSQL acceptance passed hosted CI.
+
+## Current delivery correction
+
+Commit `381bfce` adds the real Nest composition endpoint for synthetic credential-bound Google Ads acquisition. It is locally typechecked and covered by bridge and managed-reader tests. Hosted run `47500826293` remains historical failure evidence because its PostgreSQL gate did not include the managed Google suite. A fresh hosted run is required before technical acceptance transfers to this descendant.
 
 ## Required next gate
 
