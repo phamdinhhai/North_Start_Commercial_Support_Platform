@@ -91,6 +91,13 @@ export function managedFixtureReadRule(scope: IntegrationScope) {
     if (scope.providerSurface === 'meta-page-message-history' && matchesApiFixtureTarget(scope.providerSurface, scope.target)) {
         return { provider: 'meta-page', permission: 'pages_messaging' } as const;
     }
+    if ((scope.providerSurface === 'google-ads' || scope.providerSurface === 'google-ads-ad-groups') &&
+        /^d{10}$/u.test(scope.accountId) &&
+        (scope.providerSurface === 'google-ads'
+            ? Boolean(scope.target.campaignId && /^fixture-[1-9]\d{0,19}$/u.test(scope.target.campaignId))
+            : Boolean(scope.target.campaignId && scope.target.adGroupId && /^fixture-[1-9]\d{0,19}$/u.test(scope.target.campaignId) && /^fixture-[1-9]\d{0,19}$/u.test(scope.target.adGroupId)))) {
+        return { provider: 'google-ads', permission: 'ads.reporting.read' } as const;
+    }
     return undefined;
 }
 
