@@ -44,6 +44,7 @@ export class GoogleAdsReportingApplicationService {
             records: [{
               customerId: input.advertiserScope,
               campaignId: nativeCampaignId,
+              campaignName: typeof facts.campaignName === 'string' ? facts.campaignName : null,
               currencyCode: currency,
               impressions: typeof facts.impressions === 'string' ? facts.impressions : null,
               clicks: typeof facts.clicks === 'string' ? facts.clicks : null,
