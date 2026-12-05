@@ -5,11 +5,11 @@ Status is ACTIVE DEVELOPMENT BASELINE — TECHNICAL ACCEPTANCE PARTIAL, BUSINESS
 ## Exact candidate
 
 - Branch integration/product-rebaseline-20261203
-- Latest implementation candidate `c9807d5c37cb74b4a89bdc0b986354bd614e8a15`
-- Latest hosted-verification descendant `cdd653d5a69464f57a68e368e88c2a28ad62352d`
-- Current commit tree `5008c3f910db777801539a41543968e03fee793d`
-- Current product tree `188ab096f753d86834a28aea29a2d703c18161d0`
-- Current frontend tree `9261e0bbe6029a8afb0b2916acb404cf2d32b0bb`
+- Latest implementation candidate `a95770bfdfea81b15201a201d243a251000b006d`
+- Latest hosted-tested candidate `a95770bfdfea81b15201a201d243a251000b006d`
+- Latest implementation commit tree `acdfd2f1af1ab6981e495f23f75073b129dc3543`
+- Latest product tree `81113a067b154d60d252d0ad8fc09cf69e947712`
+- Latest frontend tree `b7b0f2ab15c701817ba6166e4a27c54a63b0374f`
 - Hosted technical candidate `2ffecae` with run `47491401499`
 - Fresh hosted verification candidate `dab3804a8b3f44c0b2639ed31f46d77c6fed1975` with run `47514894170`, all four jobs passing.
 
@@ -32,6 +32,8 @@ Commit `381bfce` adds the real Nest composition endpoint for synthetic credentia
 The endpoint has since been executed locally through Nest HTTP and disposable PostgreSQL. Exact replay and changed metrics produced a durable current projection and append-only metric revision. The Ads Workspace now labels provider-backed rows and preserves campaign display identity. J02-A.1 signed Meta acquisition and receipt readback pass on the existing integration path. J02-A.2 admission and the continuous downstream journey remain open.
 
 Hosted run `47519491888` passed all four jobs on the descendant after these corrections. It does not establish continuous J02-A or production acceptance.
+
+Hosted run `47546999120` passed all four jobs after authenticated Google Ads browser acceptance was added. The browser evidence covers OAuth/CSRF, acquisition 201, durable reporting readback, campaign identity and Ads Workspace rendering. It does not establish continuous J02-A or production acceptance.
 
 ## Required next gate
 

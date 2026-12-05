@@ -5,18 +5,19 @@ Status is ACTIVE DEVELOPMENT BASELINE WITH COMMERCIAL FENCING AND ADS VERTICAL S
 ## Candidate
 
 - Branch integration/product-rebaseline-20261203
-- Latest implementation candidate `c9807d5c37cb74b4a89bdc0b986354bd614e8a15`
-- Latest documentation descendant submitted for hosted verification `cdd653d5a69464f57a68e368e88c2a28ad62352d`
+- Latest implementation candidate `a95770bfdfea81b15201a201d243a251000b006d`
+- Latest hosted-tested candidate `a95770bfdfea81b15201a201d243a251000b006d`
 - Hosted CI tested commit `6011376a71b1a996fb86833fc486cda5601af7ad`
 - Fresh hosted CI run `47514894170` passed all four jobs on tested SHA `dab3804a8b3f44c0b2639ed31f46d77c6fed1975`.
 - Fresh hosted CI run `47519491888` passed all four jobs on tested SHA `cdd653d5a69464f57a68e368e88c2a28ad62352d` after the durable persistence fence, campaign identity and J01 context changes.
+- Fresh hosted CI run `47546999120` passed all four jobs on tested SHA `a95770bfdfea81b15201a201d243a251000b006d` after authenticated Google browser acceptance was added.
 - Hosted CI run `47466296212`
 - Latest hosted CI run `47471957049` passed all four jobs on documentation descendant `6fe4cdc5e3bf1ffb04e508a6af16ba03fa483014`; executable product/frontend trees are unchanged from the tested Ads candidate.
 - Latest hosted CI run `47479527544` passed all four jobs on the current Google ingestion documentation descendant `8441d07`.
 - Latest hosted CI run `47491401499` passed all four jobs after migration 033 provider-authority implementation, with focused J02/Ads PostgreSQL acceptance passing.
-- Current commit tree `5008c3f910db777801539a41543968e03fee793d`
-- Current product tree `188ab096f753d86834a28aea29a2d703c18161d0`
-- Current frontend tree `9261e0bbe6029a8afb0b2916acb404cf2d32b0bb`
+- Latest implementation commit tree `acdfd2f1af1ab6981e495f23f75073b129dc3543`
+- Latest product tree `81113a067b154d60d252d0ad8fc09cf69e947712`
+- Latest frontend tree `b7b0f2ab15c701817ba6166e4a27c54a63b0374f`
 
 ## Latest verification disposition
 
@@ -56,6 +57,7 @@ The public resolver contracts remain unchanged. Raw contact values remain outsid
 - Commit `381bfce` supplies that application-level bridge. It is synthetic and read-only, with no live provider access or advertising mutation. Recurring scheduler, lease, page-ledger and checkpoint composition remains open.
 - Commit `915724a` binds durable reporting persistence to the active Ads provider binding, source connection and current synthetic credential version. Commit `7c6caef` preserves Google campaign display identity in typed dimensions. Commit `c9807d5` updates Ads Workspace durable-row labeling and campaign display while keeping fixture rows separate.
 - J02-A.1 executed the existing signed Meta Lead Ads flow on disposable PostgreSQL with 12/12 tests passing. Evidence includes signed delivery 201, forged signature 401, wrong form 403, discovery 201, durable observation/reconciliation readback 200, foreign workspace denial 403, replay conflict 409 and revoked enrollment 401. J02-A.2 admission still requires a real Lead seed and the existing admission command. No M5 claim is made.
+- Hosted browser acceptance now covers Google OAuth/CSRF, acquisition HTTP 201, durable reporting HTTP 200, native campaign identity, Ads Workspace rendering and screenshot capture. Durable rows remain separate from fixture rows.
 
 ## Verification
 
@@ -65,10 +67,10 @@ The public resolver contracts remain unchanged. Raw contact values remain outsid
 - Affected provider, J02, qualification and distribution tests PASS. Full product suite last completed with 1,819 passing tests and one parallel Google Ads timeout. The isolated Google Ads rerun passed 18/18. Subsequent workflow-fencing regression passed 78 tests across 14 files.
 - Product and frontend typechecks pass. Frontend build and contract tests pass.
 - Historical hosted CI run `47286180787` stopped at the Attention suite with two failures. Those failures were corrected and superseded by passing run `47466296212`.
-- PostgreSQL technical gates now pass on fresh run `47514894170`. Local endpoint-level Google acquisition readback and the bounded J01 protected conversation-context package are now implemented and verified. The full J02-A journey, authenticated Ads screenshot evidence, C1, live-provider and production acceptance remain open.
+- PostgreSQL technical gates and authenticated Google browser acceptance now pass on fresh run `47546999120`. Local endpoint-level Google acquisition readback and the bounded J01 protected conversation-context package are implemented and verified. The full J02-A journey, C1, live-provider and production acceptance remain open.
 
 ## Remaining limitations
 
 Hosted CI run `47466296212` passed all four jobs on its tested candidate. Hosted run `47500826293` was a later registration failure, with the product tests themselves reporting 1,826 passing tests before the gate stopped. Fresh run `47514894170` passes all four jobs on `dab3804`. This is durable technical evidence, not continuous J02-A business acceptance.
 
-The Attention failures were independent. PostgreSQL timezone lookup now canonicalizes the accepted `Asia/Saigon` alias to `Asia/Ho_Chi_Minh`, and the acceptance fixture uses an injected deterministic clock so lifecycle assertions do not depend on wall time. Qualification SQL now binds the native observation explicitly and the Ads fixture supplies the required active connection status. The Google bridge and durable persistence fence now execute locally through Nest HTTP and PostgreSQL, while recurring scheduler/lease execution remains open. J02-A.1 passes with the signed Meta evidence chain. J02-A.2 still needs a real Lead seed and admission command, followed by Qualification, Distribution, Handoff, RecipientAcceptance, ContactAttempt, WorkItem, manager review and React browser acceptance. The bounded J01 protected context endpoint is implemented. The local `tabs-layout` History harness remains a reproducible harness failure while hosted browser acceptance stays passing.
+The Attention failures were independent. PostgreSQL timezone lookup now canonicalizes the accepted `Asia/Saigon` alias to `Asia/Ho_Chi_Minh`, and the acceptance fixture uses an injected deterministic clock so lifecycle assertions do not depend on wall time. Qualification SQL now binds the native observation explicitly and the Ads fixture supplies the required active connection status. The Google bridge and durable persistence fence execute through Nest HTTP, PostgreSQL and authenticated hosted browser acceptance, while recurring scheduler/lease execution remains open. J02-A.1 passes with the signed Meta evidence chain. J02-A.2 admission passes HTTP 201, while Qualification returns `422 EVIDENCE_NOT_RELATED` because the seeded Lead lacks the source envelope/evidence pointer linked to the Meta admission. The bounded J01 protected context endpoint is implemented. The local `tabs-layout` History harness remains a reproducible harness failure while hosted browser acceptance stays passing.
