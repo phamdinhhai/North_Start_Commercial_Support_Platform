@@ -53,7 +53,8 @@ integration('R4.16.4 Attention PostgreSQL 16 integration (ATT-PG-01..04)', () =>
     db = new PostgresService({ connectionString: targetUrl(dbName), max: 6, ...limits });
     await new Migrator(db, loadMigrations()).up();
     await db.query('INSERT INTO workspace(id, name) VALUES ($1,$2)', [wsId, 'WS 1']);
-    store = new PgAttentionStore(db);
+    // Keep lifecycle assertions deterministic while production uses the real clock.
+    store = new PgAttentionStore(db, () => new Date('2026-12-04T03:10:00.000Z'));
     tzValidator = new PgTimezoneValidator(db);
     sourceStore = new PgSourceIntegrationStore(db);
   }, 45_000);

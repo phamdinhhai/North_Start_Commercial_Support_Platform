@@ -68,7 +68,7 @@ export interface ObserveReceiptInTxOptions {
 }
 
 export class PgAttentionStore implements AttentionStore {
-  constructor(private readonly db: PostgresService) {}
+  constructor(private readonly db: PostgresService, private readonly now: () => Date = () => new Date()) {}
 
   async listObligations(
     ctx: AuthContext,
@@ -139,7 +139,7 @@ export class PgAttentionStore implements AttentionStore {
     }
 
     const activePolicy = await loadActivePolicyTx(tx, ctx.workspaceId);
-    const nowIso = new Date().toISOString();
+    const nowIso = this.now().toISOString();
     const staffActorId =
       options.staffEventActorId !== undefined ? options.staffEventActorId : ctx.userId;
 
@@ -260,7 +260,7 @@ export class PgAttentionStore implements AttentionStore {
       await persistObligation(tx, locked, transition.obligation);
       await insertAttentionEvents(tx, transition.events, capturedAt);
 
-      const nowIso = new Date().toISOString();
+      const nowIso = this.now().toISOString();
       const result: AttentionCommandResult = {
         obligation: toObligationView(transition.obligation, nowIso),
         events: transition.events,
@@ -344,7 +344,7 @@ export class PgAttentionStore implements AttentionStore {
         throw new ConversationAttentionError('CONCURRENT_UPDATE', 409, `Expected revision ${input.expectedRevision}, actual ${locked.revision}`);
       }
 
-      const nowIso = new Date().toISOString();
+      const nowIso = this.now().toISOString();
       let nextObligation: AttentionObligation;
       const emittedEvents: AttentionDomainEvent[] = [];
       try {

@@ -21,7 +21,7 @@ export class PgTimezoneValidator implements TimezoneCatalogProbe {
     }
     const result = await this.db.query<{ name: string }>(
       'SELECT name FROM pg_timezone_names WHERE name = $1 LIMIT 1',
-      [domainCheck.timezone],
+      [domainCheck.canonicalTimezone],
     );
     return result.rows.length === 1;
   }

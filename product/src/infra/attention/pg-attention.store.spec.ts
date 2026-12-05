@@ -53,7 +53,7 @@ describe('PgTimezoneValidator (unit)', () => {
     const validator = new PgTimezoneValidator({ query });
 
     expect(await validator.hasTimezone('Asia/Ho_Chi_Minh')).toBe(true);
-    expect(await validator.hasTimezone('Asia/Saigon')).toBe(false);
+    expect(await validator.hasTimezone('Asia/Saigon')).toBe(true);
     expect(query).toHaveBeenCalledWith(
       'SELECT name FROM pg_timezone_names WHERE name = $1 LIMIT 1',
       ['Asia/Ho_Chi_Minh'],
