@@ -5,11 +5,12 @@ Status is ACTIVE DEVELOPMENT BASELINE WITH COMMERCIAL FENCING AND ADS VERTICAL S
 ## Candidate
 
 - Branch integration/product-rebaseline-20261203
-- Current development HEAD `ddbf47ef339edc7e492b3f77286d97b4f88ac2f` (Ads projection delivery)
+- Current development HEAD `36ef48d68322dac219e2d0e17ca11361573a6431`
 - Hosted CI tested commit `6011376a71b1a996fb86833fc486cda5601af7ad`
 - Hosted CI run `47466296212`
 - Latest hosted CI run `47471957049` passed all four jobs on documentation descendant `6fe4cdc5e3bf1ffb04e508a6af16ba03fa483014`; executable product/frontend trees are unchanged from the tested Ads candidate.
 - Latest hosted CI run `47479527544` passed all four jobs on the current Google ingestion documentation descendant `8441d07`.
+- Latest hosted CI run `47491401499` passed all four jobs after migration 033 provider-authority implementation, with focused J02/Ads PostgreSQL acceptance passing.
 - Current commit tree ba620b1c95d1fb0aeffd3dbd9655d576bb511449
 - Current product tree 11c49850e5b8c39cb9c40b1be481eac5f5668ceb
 - Current frontend tree 887558571d638ee757a0beee78289918b60b5753
@@ -51,4 +52,4 @@ The public resolver contracts remain unchanged. Raw contact values remain outsid
 
 Hosted CI run `47466296212` passed all four jobs on the current candidate. The focused commercial job executed five isolated PostgreSQL suites with 16 passing tests covering Meta admission, qualification, Distribution and Ads reporting. The full product job also passed its registered PostgreSQL gate after the bounded Attention fixes. This is durable technical acceptance evidence, not continuous J02-A business acceptance.
 
-The Attention failures were independent. PostgreSQL timezone lookup now canonicalizes the accepted `Asia/Saigon` alias to `Asia/Ho_Chi_Minh`, and the acceptance fixture uses an injected deterministic clock so lifecycle assertions do not depend on wall time. Qualification SQL now binds the native observation explicitly and the Ads fixture supplies the required active connection status. J02-A still needs a single Meta Form-to-Sales Nest HTTP/OIDC/CSRF and React journey through handoff, RecipientAcceptance, ContactAttempt, WorkItem and manager review. Ads still needs application composition for credential-bound provider acquisition and recurring scheduler/lease execution before its durable projection can replace fixture rows. Migration 033 now removes the provider-contract blocker. J02-B remains a separate backlog package. The local `tabs-layout` History harness remains a reproducible harness failure while hosted browser acceptance stays passing.
+The Attention failures were independent. PostgreSQL timezone lookup now canonicalizes the accepted `Asia/Saigon` alias to `Asia/Ho_Chi_Minh`, and the acceptance fixture uses an injected deterministic clock so lifecycle assertions do not depend on wall time. Qualification SQL now binds the native observation explicitly and the Ads fixture supplies the required active connection status. J02-A still needs a single Meta Form-to-Sales Nest HTTP/OIDC/CSRF and React journey through handoff, RecipientAcceptance, ContactAttempt, WorkItem and manager review. Ads now has additive provider authority, but still needs credential-bound application composition and recurring scheduler/lease execution before its durable projection can replace fixture rows. J02-B remains a separate backlog package. The local `tabs-layout` History harness remains a reproducible harness failure while hosted browser acceptance stays passing.
