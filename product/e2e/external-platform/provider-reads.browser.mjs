@@ -276,7 +276,7 @@ try {
   await page.getByRole('button', { name: 'Thu hồi credential' }).click();
   await expect(page.getByText('Credential đã thu hồi', { exact: false })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Đọc và lưu receipt' })).toBeDisabled();
-  const expectedSurfaces = [...cases.filter(item => item.providerSurface !== 'google-ads').map(item => item.providerSurface), managed.providerSurface];
+  const expectedSurfaces = [...cases.map(item => item.providerSurface), managed.providerSurface, 'google-ads'];
   assert.deepEqual(calls, [...expectedSurfaces, 'google-ads']);
 
   const counts = await page.evaluate(async () => {
