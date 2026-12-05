@@ -64,8 +64,13 @@ export class GoogleAdsReportingIngestService {
         contextDigest: input.contextDigest,
         completeness: page.completeness.toLowerCase() as 'unknown',
       };
-      const observation = await this.store.record(observationInput);
       const deliveryId = `${input.advertiserScope}:${row.customerId}:${row.campaignId}:${input.periodStart}:${input.periodEnd}:${createHash('sha256').update(JSON.stringify(observationInput.metrics)).digest('hex')}`;
+      if (this.store.recordWithDelivery) {
+        const observation = await this.store.recordWithDelivery(observationInput, deliveryId, { provider: 'google-ads', queryShape: input.queryShape });
+        observations.push(observation);
+        continue;
+      }
+      const observation = await this.store.record(observationInput);
       const delivery = await this.store.recordDelivery(observation.id, input.workspaceId, deliveryId,
         { provider: 'google-ads', queryShape: input.queryShape });
       if (delivery.duplicate) {
