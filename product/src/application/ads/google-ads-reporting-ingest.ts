@@ -1,5 +1,6 @@
 import type { AdsReportingObservation, AdsReportingObservationInput, AdsReportingStore } from '../../ports/ads-reporting';
 import { isDeepStrictEqual } from 'node:util';
+import { createHash } from 'node:crypto';
 
 export interface GoogleAdsReportingRow {
   readonly customerId: string;
@@ -64,12 +65,16 @@ export class GoogleAdsReportingIngestService {
         completeness: page.completeness.toLowerCase() as 'unknown',
       };
       const observation = await this.store.record(observationInput);
+      const deliveryId = `${input.advertiserScope}:${row.customerId}:${row.campaignId}:${input.periodStart}:${input.periodEnd}:${createHash('sha256').update(JSON.stringify(observationInput.metrics)).digest('hex')}`;
+      const delivery = await this.store.recordDelivery(observation.id, input.workspaceId, deliveryId,
+        { provider: 'google-ads', queryShape: input.queryShape });
+      if (delivery.duplicate) {
+        observations.push(observation);
+        continue;
+      }
       if (!isDeepStrictEqual(observation.metrics, observationInput.metrics)) {
         await this.store.revise(observation.id, observationInput.metrics, observationInput.contextDigest);
       }
-      await this.store.recordDelivery(observation.id, input.workspaceId,
-        `${input.advertiserScope}:${row.customerId}:${row.campaignId}:${input.periodStart}:${input.periodEnd}`,
-        { provider: 'google-ads', queryShape: input.queryShape });
       observations.push(observation);
     }
     return { observations, nextCursor: page.nextCursor, completeness: page.completeness };

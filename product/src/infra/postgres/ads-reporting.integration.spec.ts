@@ -47,6 +47,23 @@ suite('typed Ads reporting PostgreSQL persistence', () => {
     await expect(db.query('UPDATE ads_reporting_metric_revision SET revision=revision WHERE observation_id=$1', [observation.id])).rejects.toThrow('append-only');
   });
 
+  it('keeps metric revisions minimal across repeated and returning values', async () => {
+    const observation = await store.record({ ...base, nativeResourceId: 'customer-revision-lifecycle' });
+    await expect(store.revise(observation.id, { costMicros: '1200000' }, base.contextDigest)).resolves.toEqual({ revision: 0, conflict: false });
+    await expect(store.revise(observation.id, { costMicros: '2' }, base.contextDigest)).resolves.toEqual({ revision: 1, conflict: false });
+    await expect(store.revise(observation.id, { costMicros: '2' }, base.contextDigest)).resolves.toEqual({ revision: 1, conflict: false });
+    await expect(store.revise(observation.id, { costMicros: '1200000' }, base.contextDigest)).resolves.toEqual({ revision: 2, conflict: false });
+    const projection = await store.list(workspaceId, { provider: 'google-ads' });
+    expect(projection.find(item => item.id === observation.id)?.latestMetrics).toEqual({ costMicros: '1200000' });
+  });
+
+  it('rejects a changed payload for an existing delivery identity without adding a revision', async () => {
+    const observation = await store.record({ ...base, nativeResourceId: 'customer-delivery-conflict' });
+    await expect(store.recordDelivery(observation.id, workspaceId, 'delivery-conflict', { payload: 'A' })).resolves.toEqual({ duplicate: false });
+    await expect(store.recordDelivery(observation.id, workspaceId, 'delivery-conflict', { payload: 'B' })).rejects.toThrow('DELIVERY_PAYLOAD_CONFLICT');
+    expect((await db.query('SELECT count(*)::int AS count FROM ads_reporting_metric_revision WHERE observation_id=$1', [observation.id])).rows[0].count).toBe(0);
+  });
+
   it('enforces scope, provider and period constraints', async () => {
     await expect(store.record({ ...base, nativeResourceId: 'customer/125', periodEnd: '2026-11-30' })).rejects.toThrow();
     await expect(store.record({ ...base, nativeResourceId: 'customer/126', provider: 'facebook-ads' as never })).rejects.toThrow();

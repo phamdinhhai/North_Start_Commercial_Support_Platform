@@ -5,22 +5,23 @@ import type { AdsReportingObservation, AdsReportingObservationInput, AdsReportin
 export class PgAdsReportingStore implements AdsReportingStore {
   constructor(private readonly db: PostgresService) {}
   async record(input: AdsReportingObservationInput): Promise<AdsReportingObservation> {
-    const authority = await this.db.query<{ credential_version: number }>(`SELECT b.credential_version
+    return this.db.withTransaction(async tx => {
+    const authority = await tx.query<{ credential_version: number }>(`SELECT b.credential_version
       FROM ads_provider_binding b
       JOIN source_connection c ON c.workspace_id=b.workspace_id AND c.id=b.connection_id AND c.status='active'
       JOIN synthetic_provider_credential v ON v.workspace_id=b.workspace_id AND v.connection_id=b.connection_id
         AND v.provider=b.provider AND v.version=b.credential_version AND v.revoked_at IS NULL AND v.expires_at>clock_timestamp()
       WHERE b.workspace_id=$1 AND b.connection_id=$2 AND b.provider=$3 AND b.purpose='acquisition-reporting'
-        AND b.advertiser_scope=$4 AND b.credential_version=$5`,
+        AND b.advertiser_scope=$4 AND b.credential_version=$5 FOR SHARE OF b, c, v`,
       [input.workspaceId,input.connectionId,input.provider,input.advertiserScope,input.credentialVersion]);
     if (authority.rows.length !== 1) throw new Error('CREDENTIAL_FENCE_CONFLICT');
     const id = randomUUID();
-    const r = await this.db.query<Record<string, unknown>>(`INSERT INTO ads_reporting_observation
+    const r = await tx.query<Record<string, unknown>>(`INSERT INTO ads_reporting_observation
       (id,workspace_id,connection_id,provider,purpose,credential_version,native_resource_id,advertiser_scope,period_start,period_end,account_timezone,currency,units,query_shape,dimensions,metrics,context_digest,completeness)
       VALUES ($1,$2,$3,$4,'acquisition-reporting',$5,$6,$7,$8,$9,$10,$11,$12,$13,$14::jsonb,$15::jsonb,$16::jsonb,$17)
       ON CONFLICT (workspace_id,connection_id,provider,purpose,native_resource_id,period_start,period_end,query_shape,dimensions) DO NOTHING RETURNING *`,
       [id,input.workspaceId,input.connectionId,input.provider,input.credentialVersion,input.nativeResourceId,input.advertiserScope,input.periodStart,input.periodEnd,input.accountTimezone,input.currency,input.units,input.queryShape,JSON.stringify(input.dimensions),JSON.stringify(input.metrics),JSON.stringify(input.contextDigest),input.completeness]);
-    const row = r.rows[0] ?? (await this.db.query<Record<string, unknown>>(`SELECT * FROM ads_reporting_observation
+    const row = r.rows[0] ?? (await tx.query<Record<string, unknown>>(`SELECT * FROM ads_reporting_observation
       WHERE workspace_id=$1 AND connection_id=$2 AND provider=$3 AND purpose='acquisition-reporting'
         AND native_resource_id=$4 AND period_start=$5 AND period_end=$6 AND query_shape=$7 AND dimensions=$8::jsonb`,
       [input.workspaceId,input.connectionId,input.provider,input.nativeResourceId,input.periodStart,input.periodEnd,input.queryShape,JSON.stringify(input.dimensions)])).rows[0];
@@ -30,6 +31,7 @@ export class PgAdsReportingStore implements AdsReportingStore {
       units: String(row.units), queryShape: String(row.query_shape), dimensions: row.dimensions as Record<string, unknown>, metrics: row.metrics as Record<string, unknown>,
       contextDigest: row.context_digest as Record<string, unknown>, completeness: row.completeness as AdsReportingObservationInput['completeness'],
       observedAt: new Date(String(row.observed_at)).toISOString() };
+    });
   }
   async recordDelivery(observationId:string, workspaceId:string, nativeDeliveryId:string, provenance:Record<string,unknown>={}) {
     return this.db.withTransaction(async tx => {
@@ -39,18 +41,24 @@ export class PgAdsReportingStore implements AdsReportingStore {
         ON CONFLICT (workspace_id,native_delivery_id) DO NOTHING`,
         [randomUUID(), observationId, workspaceId, nativeDeliveryId, JSON.stringify(provenance)]);
       if (inserted.rowCount === 1) return {duplicate:false};
-      const existing = await tx.query('SELECT 1 FROM ads_reporting_delivery WHERE workspace_id=$1 AND native_delivery_id=$2',[workspaceId,nativeDeliveryId]);
-      if (existing.rows.length) return {duplicate:true};
+      const existing = await tx.query<{provenance:Record<string,unknown>}>('SELECT provenance FROM ads_reporting_delivery WHERE workspace_id=$1 AND native_delivery_id=$2 FOR UPDATE',[workspaceId,nativeDeliveryId]);
+      if (existing.rows.length) {
+        if (JSON.stringify(existing.rows[0].provenance) !== JSON.stringify(provenance)) throw new Error('DELIVERY_PAYLOAD_CONFLICT');
+        return {duplicate:true};
+      }
       throw new Error('OBSERVATION_NOT_FOUND');
     });
   }
   async revise(observationId:string, metrics:Record<string,unknown>, contextDigest:Record<string,unknown>) {
     return this.db.withTransaction(async tx => {
-    const current=await tx.query<{context_digest:Record<string,unknown>; revision:number; conflict:boolean}>(`SELECT context_digest,
+    const current=await tx.query<{context_digest:Record<string,unknown>; latest_metrics:Record<string,unknown>; revision:number; conflict:boolean}>(`SELECT context_digest,
+      COALESCE((SELECT metrics FROM ads_reporting_metric_revision WHERE observation_id=$1 ORDER BY revision DESC LIMIT 1),metrics) AS latest_metrics,
       COALESCE((SELECT max(revision) FROM ads_reporting_metric_revision WHERE observation_id=$1),0)::int revision,
       context_digest IS DISTINCT FROM $2::jsonb AS conflict
       FROM ads_reporting_observation WHERE id=$1 FOR UPDATE`,[observationId,JSON.stringify(contextDigest)]);
-    if(!current.rows[0]) throw new Error('OBSERVATION_NOT_FOUND'); const conflict=current.rows[0].conflict; const revision=current.rows[0].revision+1;
+    if(!current.rows[0]) throw new Error('OBSERVATION_NOT_FOUND');
+    if (JSON.stringify(current.rows[0].latest_metrics) === JSON.stringify(metrics)) return { revision: current.rows[0].revision, conflict: false };
+    const conflict=current.rows[0].conflict; const revision=current.rows[0].revision+1;
     await tx.query('INSERT INTO ads_reporting_metric_revision(id,observation_id,revision,metrics,context_digest) VALUES($1,$2,$3,$4::jsonb,$5::jsonb)',[randomUUID(),observationId,revision,JSON.stringify(metrics),JSON.stringify(contextDigest)]);
     if(conflict) await tx.query('INSERT INTO ads_reporting_context_conflict(id,observation_id,expected_context,actual_context) VALUES($1,$2,$3::jsonb,$4::jsonb)',[randomUUID(),observationId,JSON.stringify(current.rows[0].context_digest),JSON.stringify(contextDigest)]);
     return {revision,conflict};

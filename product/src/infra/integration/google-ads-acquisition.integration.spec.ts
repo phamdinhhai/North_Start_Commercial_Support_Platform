@@ -88,7 +88,7 @@ suite('Google Ads acquisition through Nest and PostgreSQL', () => {
     expect(read.statusCode).toBe(200);
     expect(read.json()).toMatchObject({ attribution: 'UNKNOWN', revenue: 'UNKNOWN', items: [{ nativeResourceId: `customers/${accountId}/campaigns/42`, currency: 'USD', units: 'micros', completeness: 'unknown', latestMetrics: { impressions: '9', clicks: null, costMicros: '1200' }, revision: expect.any(Number) }] });
     expect((await db.query('SELECT count(*)::int AS count FROM ads_reporting_observation WHERE workspace_id=$1', [workspaceId])).rows[0].count).toBe(1);
-    expect((await db.query('SELECT count(*)::int AS count FROM ads_reporting_delivery WHERE workspace_id=$1', [workspaceId])).rows[0].count).toBe(1);
+    expect((await db.query('SELECT count(*)::int AS count FROM ads_reporting_delivery WHERE workspace_id=$1', [workspaceId])).rows[0].count).toBe(2);
   });
 
   it('denies a revoked managed credential before provider dispatch', async () => {
