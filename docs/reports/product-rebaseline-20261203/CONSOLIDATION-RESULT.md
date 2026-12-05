@@ -8,6 +8,7 @@ Status is ACTIVE DEVELOPMENT BASELINE WITH COMMERCIAL FENCING AND ADS VERTICAL S
 - Current development HEAD `ddbf47ef339edc7e492b3f77286d97b4f88ac2f` (Ads projection delivery)
 - Hosted CI tested commit `6011376a71b1a996fb86833fc486cda5601af7ad`
 - Hosted CI run `47466296212`
+- Latest hosted CI run `47471957049` passed all four jobs on documentation descendant `6fe4cdc5e3bf1ffb04e508a6af16ba03fa483014`; executable product/frontend trees are unchanged from the tested Ads candidate.
 - Current commit tree ba620b1c95d1fb0aeffd3dbd9655d576bb511449
 - Current product tree 11c49850e5b8c39cb9c40b1be481eac5f5668ceb
 - Current frontend tree 887558571d638ee757a0beee78289918b60b5753
