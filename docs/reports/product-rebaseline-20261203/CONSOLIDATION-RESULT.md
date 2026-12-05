@@ -29,7 +29,7 @@ The public resolver contracts remain unchanged. Raw contact values remain outsid
 - Protected contact association checks the admitted Lead, workspace, native observation and selected receipt.
 - Distribution qualification is authoritative for admitted J02 Leads. Manual, legacy and Pancake workflows remain available in the same deployment. Classifier failure fails closed.
 - Migration 032 adds typed Meta, TikTok and Google reporting observations, deliveries, append-only metric revisions and immutable-context conflicts.
-- Reporting delivery and revision writes are transaction-fenced. PostgreSQL runtime acceptance remains pending.
+- Reporting delivery and revision writes are transaction-fenced. Migration 032 and the Ads store passed focused PostgreSQL acceptance in hosted CI run `47466296212`.
 
 ## Verification
 
@@ -38,7 +38,7 @@ The public resolver contracts remain unchanged. Raw contact values remain outsid
 - Registry validation PASS.
 - Affected provider, J02, qualification and distribution tests PASS. Full product suite last completed with 1,819 passing tests and one parallel Google Ads timeout. The isolated Google Ads rerun passed 18/18. Subsequent workflow-fencing regression passed 78 tests across 14 files.
 - Product and frontend typechecks pass. Frontend build and contract tests pass.
-- Hosted CI run `47286180787` executed on the pushed candidate. Browser operator and frontend build/contract jobs passed. Product unit/domain checks passed, then isolated PostgreSQL integration stopped in the existing Attention suite with two failures: `Asia/Saigon` timezone catalog expectation and an `OPEN_SCHEDULED` versus `BREACHING` lifecycle expectation. This is fresh runtime evidence and does not establish full PostgreSQL or J02-A acceptance.
+- Historical hosted CI run `47286180787` stopped at the Attention suite with two failures. Those failures were corrected and superseded by passing run `47466296212`.
 - PostgreSQL, authenticated browser, full J02-A journey, C1, live-provider and production acceptance remain open.
 
 ## Remaining limitations
