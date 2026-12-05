@@ -7,6 +7,7 @@ const GOOGLE_ADS_ORIGIN = 'https://googleads.googleapis.com';
 const CUSTOMER_ID = /^\d{10}$/u;
 const INTEGER = /^(0|[1-9]\d{0,18})$/u;
 const FIXTURE_ACCESS_TOKEN = /^google-fixture(?:-[A-Za-z0-9_-]{1,128})?$/u;
+const MANAGED_FIXTURE_ACCESS_TOKEN = /^oauth-fixture-[A-Za-z0-9_-]{43}$/u;
 const FIXTURE_DEVELOPER_TOKEN = /^google-dev-fixture(?:-[A-Za-z0-9_-]{1,128})?$/u;
 // Google documents customer as an attributed campaign resource. The SDK's GAQL
 // builder currently omits attributed resources from its campaign field union.
@@ -170,7 +171,7 @@ export class GoogleAdsReadConnector {
 
   constructor(config: GoogleAdsFixtureConfig) {
     if (typeof config.customerId !== 'string' || !CUSTOMER_ID.test(config.customerId)) throw new Error('GOOGLE_ADS_SCOPE_INVALID');
-    if (typeof config.accessToken !== 'string' || !FIXTURE_ACCESS_TOKEN.test(config.accessToken)
+    if (typeof config.accessToken !== 'string' || (!FIXTURE_ACCESS_TOKEN.test(config.accessToken) && !MANAGED_FIXTURE_ACCESS_TOKEN.test(config.accessToken))
       || (config.developerToken !== undefined &&
         (typeof config.developerToken !== 'string' || !FIXTURE_DEVELOPER_TOKEN.test(config.developerToken)))) {
       throw new Error('FABRICATED_FIXTURE_TOKEN_REQUIRED');
