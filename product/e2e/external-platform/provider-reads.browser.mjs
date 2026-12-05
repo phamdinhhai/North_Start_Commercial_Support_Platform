@@ -286,7 +286,8 @@ try {
     const state = await response.json();
     return state.enrollments.map(item => [item.providerSurface, item.delivery.receiptCount]).sort();
   });
-  assert.deepEqual(counts, expectedSurfaces.map(surface => [surface, 1]).sort());
+  const expectedCounts = [...expectedSurfaces, 'google-ads'];
+  assert.deepEqual(counts, expectedCounts.map(surface => [surface, 1]).sort());
   await chooser.selectOption('fixture-browser-meta-lead-forms');
   await page.getByLabel('Từ ngày UTC').fill('2026-11-02');
   await page.getByLabel('Đến trước ngày UTC').fill('2026-11-05');
