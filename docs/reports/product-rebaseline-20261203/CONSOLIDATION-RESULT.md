@@ -5,11 +5,12 @@ Status is ACTIVE DEVELOPMENT BASELINE WITH COMMERCIAL FENCING AND ADS VERTICAL S
 ## Candidate
 
 - Branch integration/product-rebaseline-20261203
-- Current development HEAD `eaca066a533cefe39874474b6357e8b3aebd391f` (documentation descendant)
+- Current development HEAD `ddbf47ef339edc7e492b3f77286d97b4f88ac2f` (Ads projection delivery)
 - Hosted CI tested commit `6011376a71b1a996fb86833fc486cda5601af7ad`
 - Hosted CI run `47466296212`
-- Current product tree 506adf1f4f89f89ea3d98c8873be162a32e5e594
-- Frontend tree 52b5dc0e5841145b115d6d424bfd2e0f198f8e20
+- Current commit tree ba620b1c95d1fb0aeffd3dbd9655d576bb511449
+- Current product tree 11c49850e5b8c39cb9c40b1be481eac5f5668ceb
+- Current frontend tree 887558571d638ee757a0beee78289918b60b5753
 
 ## New P0 capability
 
@@ -30,6 +31,7 @@ The public resolver contracts remain unchanged. Raw contact values remain outsid
 - Distribution qualification is authoritative for admitted J02 Leads. Manual, legacy and Pancake workflows remain available in the same deployment. Classifier failure fails closed.
 - Migration 032 adds typed Meta, TikTok and Google reporting observations, deliveries, append-only metric revisions and immutable-context conflicts.
 - Reporting delivery and revision writes are transaction-fenced. Migration 032 and the Ads store passed focused PostgreSQL acceptance in hosted CI run `47466296212`.
+- Ads now exposes an authenticated workspace-scoped `GET /v1/ads/reporting` projection with provider and period filters, current metric revision selection, and explicit UNKNOWN attribution/revenue. The Ads page reads the durable projection status while preserving clearly labeled fixture rows until provider acquisition is connected.
 
 ## Verification
 
@@ -45,4 +47,4 @@ The public resolver contracts remain unchanged. Raw contact values remain outsid
 
 Hosted CI run `47466296212` passed all four jobs on the current candidate. The focused commercial job executed five isolated PostgreSQL suites with 16 passing tests covering Meta admission, qualification, Distribution and Ads reporting. The full product job also passed its registered PostgreSQL gate after the bounded Attention fixes. This is durable technical acceptance evidence, not continuous J02-A business acceptance.
 
-The Attention failures were independent. PostgreSQL timezone lookup now canonicalizes the accepted `Asia/Saigon` alias to `Asia/Ho_Chi_Minh`, and the acceptance fixture uses an injected deterministic clock so lifecycle assertions do not depend on wall time. Qualification SQL now binds the native observation explicitly and the Ads fixture supplies the required active connection status. J02-A still needs Nest HTTP/OIDC/CSRF, React interaction, handoff, RecipientAcceptance, ContactAttempt, WorkItem and manager review in one synthetic journey. J02-B remains a separate backlog package.
+The Attention failures were independent. PostgreSQL timezone lookup now canonicalizes the accepted `Asia/Saigon` alias to `Asia/Ho_Chi_Minh`, and the acceptance fixture uses an injected deterministic clock so lifecycle assertions do not depend on wall time. Qualification SQL now binds the native observation explicitly and the Ads fixture supplies the required active connection status. J02-A still needs a single Meta Form-to-Sales Nest HTTP/OIDC/CSRF and React journey through handoff, RecipientAcceptance, ContactAttempt, WorkItem and manager review. Ads still needs a provider adapter/acquisition scheduler before its durable projection can replace fixture rows. J02-B remains a separate backlog package.
