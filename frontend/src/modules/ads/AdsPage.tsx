@@ -1,8 +1,9 @@
 /** Coherent read-only adaptation of upstream Overview.jsx + PerformanceTable.
  * Authentication, API calls and optimization controls intentionally not imported. */
-import {useMemo,useState} from 'react';
+import {useEffect,useMemo,useState} from 'react';
 import {BarChart3,Eye,MousePointer2,Search,ShieldCheck,Wallet,X} from 'lucide-react';
 import {BarChart,Bar,Cell,XAxis,YAxis,CartesianGrid,Tooltip,ResponsiveContainer} from 'recharts';
+import {northStart} from '@/providers/north-start';
 import PerformanceTable,{type PerformanceColumn} from './PerformanceTable';
 import {campaignFixtures,filterCampaigns,fixtureWindow,platformLabels,spendByPlatform,summarizeCampaigns,type CampaignSummary,type AdPlatform} from './fixtures';
 const money=(value:number)=>new Intl.NumberFormat('vi-VN',{style:'currency',currency:'USD'}).format(value);
@@ -15,6 +16,8 @@ const columns:PerformanceColumn[]=[
   {key:'spend',label:'Chi tiêu (USD)',numeric:true,format:v=>money(Number(v))},
 ];
 export function AdsPage(){
+  const [durableCount,setDurableCount]=useState<number|null>(null);
+  useEffect(()=>{let active=true;void northStart.request<{items:unknown[]}>('/v1/ads/reporting').then(data=>{if(active)setDurableCount(data.items.length)}).catch(()=>{if(active)setDurableCount(null)});return()=>{active=false}},[]);
   const [platform,setPlatform]=useState('all'),[since,setSince]=useState(fixtureWindow.since),[until,setUntil]=useState(fixtureWindow.until),[search,setSearch]=useState(''),[selectedId,setSelectedId]=useState<string|null>(null);
   const rows=useMemo(()=>summarizeCampaigns(filterCampaigns(campaignFixtures,platform,since,until,search)),[platform,since,until,search]);
   const distribution=useMemo(()=>spendByPlatform(rows),[rows]);
@@ -22,6 +25,7 @@ export function AdsPage(){
   const stats=[{label:'Chi tiêu mô phỏng',value:money(rows.reduce((n,r)=>n+r.spend,0)),icon:Wallet},{label:'Lượt hiển thị mô phỏng',value:count(rows.reduce((n,r)=>n+r.impressions,0)),icon:Eye},{label:'Lượt nhấp mô phỏng',value:count(rows.reduce((n,r)=>n+r.clicks,0)),icon:MousePointer2},{label:'Attribution / Doanh thu',value:'UNKNOWN',icon:ShieldCheck}];
   const select=(row:CampaignSummary)=>setSelectedId(row.id);
   return <section className="space-y-6" aria-label="Quảng cáo và chiến dịch">
+    {durableCount!==null&&<div className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-950" role="status">Reporting durable theo workspace: {durableCount} observation. Attribution và revenue vẫn UNKNOWN.</div>}
     <header className="flex flex-wrap items-start justify-between gap-3"><div><p className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">Marketing workspace</p><h1 className="mt-1 text-2xl font-semibold tracking-tight">Quảng cáo & chiến dịch</h1><p className="mt-2 text-sm text-muted-foreground">Hiệu suất đa nền tảng · Đọc dữ liệu, giữ nguyên nguồn và đơn vị.</p></div><span className="rounded-full bg-amber-100 px-3 py-1 text-xs font-semibold text-amber-900">FABRICATED · PREVIEW ONLY</span></header>
     <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950" role="note"><strong>Đây là dữ liệu hoàn toàn giả lập.</strong> Không có tài khoản quảng cáo được kết nối. Không có API provider được gọi; không thay đổi ngân sách hoặc chiến dịch. Số liệu này chưa được lưu vào báo cáo North Start.</div>
     <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">{stats.map(stat=><div key={stat.label} className="rounded-xl border border-border bg-card p-5 shadow-sm"><div className="mb-4 flex items-center justify-between"><span className="text-sm text-muted-foreground">{stat.label}</span><stat.icon size={18} className="text-primary" aria-hidden="true"/></div><p className="text-2xl font-semibold tabular-nums">{stat.value}</p><p className="mt-1 text-xs text-muted-foreground">{stat.value==='UNKNOWN'?'Không suy diễn kết quả thương mại':'Trong bộ lọc đang chọn · dữ liệu mẫu'}</p></div>)}</div>

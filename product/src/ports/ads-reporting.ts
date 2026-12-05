@@ -8,8 +8,14 @@ export interface AdsReportingObservationInput {
   readonly contextDigest: Record<string, unknown>; readonly completeness: 'complete'|'partial'|'unknown';
 }
 export interface AdsReportingObservation extends AdsReportingObservationInput { readonly id: string; readonly observedAt: string; }
+export interface AdsReportingProjection extends AdsReportingObservation {
+  readonly latestMetrics: Record<string, unknown>;
+  readonly revision: number;
+  readonly freshness: 'current' | 'unknown';
+}
 export interface AdsReportingStore {
   record(input: AdsReportingObservationInput): Promise<AdsReportingObservation>;
   recordDelivery(observationId: string, workspaceId: string, nativeDeliveryId: string, provenance?: Record<string, unknown>): Promise<{ duplicate: boolean }>;
   revise(observationId: string, metrics: Record<string, unknown>, contextDigest: Record<string, unknown>): Promise<{ revision: number; conflict: boolean }>;
+  list(workspaceId: string, options?: { readonly provider?: AdsReportingProvider; readonly periodStart?: string; readonly periodEnd?: string }): Promise<readonly AdsReportingProjection[]>;
 }

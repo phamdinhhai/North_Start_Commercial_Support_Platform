@@ -70,6 +70,9 @@ import { PgAttentionStore } from './infra/attention/pg-attention.store';
 import { attentionFeatureMode } from './infra/attention/attention-feature-mode';
 import { createAttentionReceiptIntakeObserver } from './infra/attention/attention-receipt-intake-observer';
 import { contentDigester } from './ports/content-digester-runtime';
+import { AdsReportingController } from './api/ads-reporting.controller';
+import { ADS_REPORTING_STORE } from './ports/ads-reporting-token';
+import { PgAdsReportingStore } from './infra/postgres/pg-ads-reporting.store';
 
 const OPERATOR_TAG_COMPOSITION = Symbol('OPERATOR_TAG_COMPOSITION');
 
@@ -110,8 +113,9 @@ function operatorTagComposition(db: PostgresService, members: MembershipReader, 
 /** Composition root for the manual pilot loop and health delivery. */
 @Module({
   imports: [HealthModule, PilotLoopModule, OidcAuthModule],
-  controllers: [OperatorClientController, IntegrationController, HybridObservationController, PancakeWebhookController, MetaLeadAdsFixtureController, MetaObservationAdmissionController, SyntheticProviderOAuthController, ConnectorHealthController, MembershipController, BrowserSessionController, SourceIntegrationController, SourceContinuityController, OperatorSyncHealthController, OperatorTagFixtureController],
+  controllers: [OperatorClientController, IntegrationController, HybridObservationController, PancakeWebhookController, MetaLeadAdsFixtureController, MetaObservationAdmissionController, SyntheticProviderOAuthController, ConnectorHealthController, MembershipController, BrowserSessionController, SourceIntegrationController, SourceContinuityController, OperatorSyncHealthController, OperatorTagFixtureController, AdsReportingController],
   providers: [
+    { provide: ADS_REPORTING_STORE, inject: [PostgresService], useFactory: (db: PostgresService) => new PgAdsReportingStore(db) },
     {provide:OperatorSyncHealthQuery,inject:[PostgresService,SOURCE_SYNTHETIC_MODE,ATTENTION_STORE],useFactory:(db:PostgresService,enabled:boolean,attentionStore:PgAttentionStore)=>{
       const receiptObserver=createAttentionReceiptIntakeObserver({enabled:attentionFeatureMode(),attentionStore,digester:()=>contentDigester()});
       return new OperatorSyncHealthQuery(new PgOperatorSyncHealthReader(db),new PgSyncCheckpointStore(db,admitSyncObservation,async()=>{throw new SourceIntegrationError('WORKER_NOT_CONFIGURED',403);},receiptObserver),enabled);

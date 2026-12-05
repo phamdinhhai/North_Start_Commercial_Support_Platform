@@ -37,4 +37,19 @@ export class PgAdsReportingStore implements AdsReportingStore {
     return {revision,conflict};
     });
   }
+  async list(workspaceId: string, options: { readonly provider?: AdsReportingObservationInput['provider']; readonly periodStart?: string; readonly periodEnd?: string } = {}) {
+    const values: unknown[] = [workspaceId];
+    const filters = ['o.workspace_id=$1'];
+    if (options.provider) { values.push(options.provider); filters.push(`o.provider=$${values.length}`); }
+    if (options.periodStart) { values.push(options.periodStart); filters.push(`o.period_start >= $${values.length}`); }
+    if (options.periodEnd) { values.push(options.periodEnd); filters.push(`o.period_end <= $${values.length}`); }
+    const result = await this.db.query<Record<string, unknown>>(`SELECT o.*,COALESCE(r.metrics,o.metrics) AS latest_metrics,
+      COALESCE(r.revision,0)::int AS revision FROM ads_reporting_observation o
+      LEFT JOIN LATERAL (SELECT metrics,revision FROM ads_reporting_metric_revision WHERE observation_id=o.id ORDER BY revision DESC LIMIT 1) r ON true
+      WHERE ${filters.join(' AND ')} ORDER BY o.period_start DESC,o.observed_at DESC,o.id DESC LIMIT 100`, values);
+    return result.rows.map(row => ({
+      id: String(row.id), workspaceId: String(row.workspace_id), connectionId: String(row.connection_id), provider: row.provider as AdsReportingObservationInput['provider'],
+      credentialVersion: Number(row.credential_version), nativeResourceId: String(row.native_resource_id), advertiserScope: String(row.advertiser_scope), periodStart: String(row.period_start), periodEnd: String(row.period_end), accountTimezone: String(row.account_timezone), currency: String(row.currency), units: String(row.units), queryShape: String(row.query_shape), dimensions: row.dimensions as Record<string, unknown>, metrics: row.metrics as Record<string, unknown>, contextDigest: row.context_digest as Record<string, unknown>, completeness: row.completeness as AdsReportingObservationInput['completeness'], observedAt: new Date(String(row.observed_at)).toISOString(), latestMetrics: row.latest_metrics as Record<string, unknown>, revision: Number(row.revision), freshness: 'current' as const,
+    }));
+  }
 }
