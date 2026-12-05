@@ -168,6 +168,55 @@ jobs:
       - name: E2E HTTP smoke
         run: npm run test:e2e
 
+  focused-commercial:
+    name: Focused J02 and typed Ads PostgreSQL acceptance
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: north_focused
+          POSTGRES_PASSWORD: focused_ci_only
+          POSTGRES_DB: north_focused_ci
+        ports:
+          - 127.0.0.1:5432:5432
+        options: >-
+          --health-cmd "pg_isready -U north_focused -d north_focused_ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    defaults:
+      run:
+        working-directory: product
+    env:
+      CI: 'true'
+      TEST_DATABASE_URL: postgresql://north_focused:focused_ci_only@127.0.0.1:5432/north_focused_ci
+      DEPLOYMENT_MODE: test
+      NODE_ENV: test
+      PILOT_STORE_MODE: memory
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: product/package-lock.json
+      - name: Install locked dependencies
+        run: npm ci
+      - name: Typecheck focused candidate
+        run: npm run typecheck
+      - name: Run focused J02 and Ads PostgreSQL suites
+        run: >-
+          npx vitest run --no-file-parallelism
+          src/infra/postgres/meta-observation-admission.integration.spec.ts
+          src/infra/postgres/qualification.integration.spec.ts
+          src/infra/distribution/distribution-pg.integration.spec.ts
+          src/infra/distribution/distribution-authority-pg.integration.spec.ts
+          src/infra/postgres/ads-reporting.integration.spec.ts
+
   browser:
     name: Browser operator workflow
     runs-on: ubuntu-24.04
