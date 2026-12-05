@@ -117,13 +117,18 @@ const emulator = createServer(async (request, response) => {
       url.searchParams.get('access_token') === 'meta-fixture-forms' && !url.search.includes('field_data')) {
     return send({ data: [{ id: '901', form_id: '900', created_time: '2026-11-03T10:30:00+0000' }] });
   }
-  const item = cases.find(entry => pathname === entry.path && request.method === entry.method);
-  if (!item) return response.writeHead(404).end();
+  let googleCampaign = false;
+  let requestBody;
   if (request.method === 'POST') {
     let body = '';
     for await (const chunk of request) body += chunk;
-    if (!JSON.parse(body).query.includes('campaign.id = 111')) return response.writeHead(400).end();
+    requestBody = JSON.parse(body);
+    if (!requestBody.query.includes('campaign.id = 111')) return response.writeHead(400).end();
+    googleCampaign = !requestBody.query.includes('ad_group.id');
   }
+  const item = cases.find(entry => pathname === entry.path && request.method === entry.method &&
+    (!googleCampaign || entry.providerSurface === 'google-ads'));
+  if (!item) return response.writeHead(404).end();
   calls.push(item.providerSurface);
   return response.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(item.result));
 });
