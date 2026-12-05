@@ -23,6 +23,8 @@ export interface SyntheticOAuthConfig {
   readonly connections: readonly ProviderConnectionIdentity[];
   readonly pancakeReadBaseUrl?: string;
   readonly metaPageReadBaseUrl?: string;
+  /** Loopback-only Google Ads Search emulator used by the synthetic authority. */
+  readonly googleAdsReadBaseUrl?: string;
 }
 
 export class SyntheticOAuthError extends Error {

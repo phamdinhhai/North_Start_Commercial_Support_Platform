@@ -64,7 +64,7 @@ export class SyntheticProviderOAuthService {
       this.configured.set(key, { ...connection, scopes: [...connection.scopes] });
     }
     const endpoints = new Map<ProviderConnectionIdentity['provider'], string>();
-    for (const [provider, baseUrl] of [['pancake', config.pancakeReadBaseUrl], ['meta-page', config.metaPageReadBaseUrl]] as const) {
+    for (const [provider, baseUrl] of [['pancake', config.pancakeReadBaseUrl], ['meta-page', config.metaPageReadBaseUrl], ['google-ads', config.googleAdsReadBaseUrl]] as const) {
       if (baseUrl === undefined) continue;
       const endpoint = fixtureOAuthUrl(`${baseUrl}fixture-validation`);
       if (endpoint.pathname !== '/fixture-validation') throw new SyntheticOAuthError('OAUTH_CONFIGURATION_INVALID', 503);

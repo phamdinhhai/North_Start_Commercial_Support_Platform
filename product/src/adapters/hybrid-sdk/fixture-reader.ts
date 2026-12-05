@@ -3,6 +3,7 @@ import type {CheckHybridEnrollment, HybridFixtureReader, ManagedFixtureCredentia
 import type {AuthContext} from '../../ports/auth';
 import {FixtureReadBudget} from '../../ports/fixture-read-budget';
 import {HubSpotReadConnector, MetaAdsReadConnector} from './sdk-connectors';
+import {GoogleAdsReadConnector} from './google-ads-reader';
 import {withBoundedFixtureRelay} from './bounded-fixture-relay';
 import {readScopedApiFixture} from './scoped-api-fixture-read';
 import {pancakeHistoryFacts} from '../../ports/pancake-message-sighting';
@@ -130,6 +131,25 @@ export class ConfiguredHybridFixtureReader implements HybridFixtureReader {
     return { ...result, credentialFence };
    }
    if (scope.providerSurface === 'meta-lead-forms') throw new IntegrationError('PROVIDER_OPERATION_SCOPE_MISMATCH', 403);
+   if (scope.providerSurface === 'google-ads' || scope.providerSurface === 'google-ads-ad-groups') {
+    const target = scope.target;
+    const campaignId = target?.campaignId?.replace(/^fixture-/u, '');
+    if (!/^\d{1,19}$/u.test(scope.accountId) || !campaignId || !/^\d{1,19}$/u.test(campaignId)) {
+      throw new IntegrationError('PROVIDER_OPERATION_SCOPE_MISMATCH', 403);
+    }
+    const connector = new GoogleAdsReadConnector({ baseUrl, accessToken: credential.secret, customerId: scope.accountId });
+    await recheck();
+    const page = scope.providerSurface === 'google-ads-ad-groups'
+      ? await connector.readAdGroupPage({ campaignId })
+      : await connector.readPage({ campaignId });
+    const row = page.records[0];
+    if (!row) throw new IntegrationError('PROVIDER_OPERATION_SCOPE_MISMATCH', 403);
+    return { native: { accountId: scope.accountId, campaignId: row.campaignId }, facts: {
+      currency: row.currencyCode, impressions: row.impressions, clicks: row.clicks, costMicros: row.costMicros,
+      ...(scope.providerSurface === 'google-ads-ad-groups' ? { adGroupId: (row as { adGroupId: string }).adGroupId } : {}),
+      completeness: page.completeness,
+    }, credentialFence };
+   }
    await recheck();
    const result = await this.readPancake(scope, baseUrl, credential.secret, true, technicalHistory);
    return { ...result, credentialFence };
