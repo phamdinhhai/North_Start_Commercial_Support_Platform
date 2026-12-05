@@ -5,8 +5,8 @@ Status is ACTIVE DEVELOPMENT BASELINE — TECHNICAL ACCEPTANCE PARTIAL, BUSINESS
 ## Exact candidate
 
 - Branch integration/product-rebaseline-20261203
-- Current development HEAD `381bfce8548a5628a7c442edd3e2e3605df9ab92`
-- Current commit tree `8fb37506752b719e2614a49f00cf1fe2f7c64108`
+- Current development HEAD `f2e432e0891f7e3fc454c77be035a2762575f837`
+- Current commit tree `5008c3f910db777801539a41543968e03fee793d`
 - Current product tree `188ab096f753d86834a28aea29a2d703c18161d0`
 - Current frontend tree `9261e0bbe6029a8afb0b2916acb404cf2d32b0bb`
 - Hosted technical candidate `2ffecae` with run `47491401499`

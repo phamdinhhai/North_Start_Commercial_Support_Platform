@@ -5,14 +5,14 @@ Status is ACTIVE DEVELOPMENT BASELINE WITH COMMERCIAL FENCING AND ADS VERTICAL S
 ## Candidate
 
 - Branch integration/product-rebaseline-20261203
-- Current development HEAD `381bfce8548a5628a7c442edd3e2e3605df9ab92`
+- Current development HEAD `f2e432e0891f7e3fc454c77be035a2762575f837`
 - Hosted CI tested commit `6011376a71b1a996fb86833fc486cda5601af7ad`
 - Fresh hosted CI run `47514894170` passed all four jobs on tested SHA `dab3804a8b3f44c0b2639ed31f46d77c6fed1975`.
 - Hosted CI run `47466296212`
 - Latest hosted CI run `47471957049` passed all four jobs on documentation descendant `6fe4cdc5e3bf1ffb04e508a6af16ba03fa483014`; executable product/frontend trees are unchanged from the tested Ads candidate.
 - Latest hosted CI run `47479527544` passed all four jobs on the current Google ingestion documentation descendant `8441d07`.
 - Latest hosted CI run `47491401499` passed all four jobs after migration 033 provider-authority implementation, with focused J02/Ads PostgreSQL acceptance passing.
-- Current commit tree `8fb37506752b719e2614a49f00cf1fe2f7c64108`
+- Current commit tree `5008c3f910db777801539a41543968e03fee793d`
 - Current product tree `188ab096f753d86834a28aea29a2d703c18161d0`
 - Current frontend tree `9261e0bbe6029a8afb0b2916acb404cf2d32b0bb`
 
