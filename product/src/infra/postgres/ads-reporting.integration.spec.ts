@@ -1,0 +1,54 @@
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { randomUUID } from 'node:crypto';
+import { Migrator, loadMigrations } from './migrator';
+import { PostgresService } from './postgres.service';
+import { PgAdsReportingStore } from './pg-ads-reporting.store';
+import type { AdsReportingObservationInput } from '../../ports/ads-reporting';
+
+const suite = process.env.TEST_DATABASE_URL ? describe : describe.skip;
+suite('typed Ads reporting PostgreSQL persistence', () => {
+  let db: PostgresService;
+  let store: PgAdsReportingStore;
+  const workspaceId = 'ads-reporting-' + randomUUID();
+  const connectionId = randomUUID();
+  const base: AdsReportingObservationInput = {
+    workspaceId, connectionId, provider: 'google-ads', credentialVersion: 3,
+    nativeResourceId: 'customer/123', advertiserScope: 'customer/123',
+    periodStart: '2026-12-01', periodEnd: '2026-12-01', accountTimezone: 'Asia/Ho_Chi_Minh',
+    currency: 'VND', units: 'micros', queryShape: 'campaign-day-v1',
+    dimensions: { campaignId: 'cmp-1' }, metrics: { costMicros: '1200000' },
+    contextDigest: { kid: 'test', value: 'ctx-1' }, completeness: 'complete',
+  };
+
+  beforeAll(async () => {
+    db = new PostgresService({ connectionString: process.env.TEST_DATABASE_URL });
+    await new Migrator(db, loadMigrations()).up();
+    await db.query('INSERT INTO workspace(id,name) VALUES($1,$2)', [workspaceId, 'Ads reporting test']);
+    await db.query("INSERT INTO source_connection(id,workspace_id,provider,route,page_id) VALUES($1,$2,'meta-page','meta-page-synthetic','fixture-page')", [connectionId, workspaceId]);
+    store = new PgAdsReportingStore(db);
+  });
+  afterAll(async () => { await db?.onModuleDestroy(); });
+
+  it('persists observations and deduplicates exact delivery replay', async () => {
+    const observation = await store.record(base);
+    expect(observation.id).toBeTruthy();
+    await expect(store.recordDelivery(observation.id, workspaceId, 'delivery-1', { receiptId: 'r1' })).resolves.toEqual({ duplicate: false });
+    await expect(store.recordDelivery(observation.id, workspaceId, 'delivery-1', { receiptId: 'r1' })).resolves.toEqual({ duplicate: true });
+    expect((await db.query('SELECT count(*)::int AS count FROM ads_reporting_delivery WHERE observation_id=$1', [observation.id])).rows[0].count).toBe(1);
+  });
+
+  it('records append-only revisions and immutable-context conflicts', async () => {
+    const observation = await store.record({ ...base, nativeResourceId: 'customer/124' });
+    await expect(store.revise(observation.id, { costMicros: '2' }, base.contextDigest)).resolves.toEqual({ revision: 1, conflict: false });
+    await expect(store.revise(observation.id, { costMicros: '3' }, { kid: 'test', value: 'ctx-2' })).resolves.toEqual({ revision: 2, conflict: true });
+    expect((await db.query('SELECT count(*)::int AS count FROM ads_reporting_context_conflict WHERE observation_id=$1', [observation.id])).rows[0].count).toBe(1);
+    await expect(db.query('UPDATE ads_reporting_metric_revision SET revision=revision WHERE observation_id=$1', [observation.id])).rejects.toThrow('append-only');
+  });
+
+  it('enforces scope, provider and period constraints', async () => {
+    await expect(store.record({ ...base, nativeResourceId: 'customer/125', periodEnd: '2026-11-30' })).rejects.toThrow();
+    await expect(store.record({ ...base, nativeResourceId: 'customer/126', provider: 'facebook-ads' as never })).rejects.toThrow();
+    await expect(store.recordDelivery(randomUUID(), workspaceId, 'orphan-delivery')).rejects.toThrow('OBSERVATION_NOT_FOUND');
+    await expect(db.query('UPDATE ads_reporting_observation SET currency=currency WHERE workspace_id=$1', [workspaceId])).rejects.toThrow('append-only');
+  });
+});
