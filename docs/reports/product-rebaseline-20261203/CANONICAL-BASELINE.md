@@ -10,6 +10,7 @@ Status is ACTIVE DEVELOPMENT BASELINE — TECHNICAL ACCEPTANCE PARTIAL, BUSINESS
 - Current product tree `188ab096f753d86834a28aea29a2d703c18161d0`
 - Current frontend tree `9261e0bbe6029a8afb0b2916acb404cf2d32b0bb`
 - Hosted technical candidate `2ffecae` with run `47491401499`
+- Fresh hosted verification candidate `dab3804a8b3f44c0b2639ed31f46d77c6fed1975` with run `47514894170`, all four jobs passing.
 
 ## Source lineage
 
@@ -25,7 +26,7 @@ This is not integrated J02-A business acceptance, live-provider authorization, l
 
 ## Current delivery correction
 
-Commit `381bfce` adds the real Nest composition endpoint for synthetic credential-bound Google Ads acquisition. It is locally typechecked and covered by bridge and managed-reader tests. Hosted run `47500826293` remains historical failure evidence because its PostgreSQL gate did not include the managed Google suite. A fresh hosted run is required before technical acceptance transfers to this descendant.
+Commit `381bfce` adds the real Nest composition endpoint for synthetic credential-bound Google Ads acquisition. It is locally typechecked and covered by bridge and managed-reader tests. Hosted run `47500826293` remains historical registration-failure evidence. Fresh run `47514894170` passes all four hosted jobs on documentation descendant `dab3804`, while endpoint-level Google campaign readback and continuous J02-A business acceptance remain unverified.
 
 ## Required next gate
 

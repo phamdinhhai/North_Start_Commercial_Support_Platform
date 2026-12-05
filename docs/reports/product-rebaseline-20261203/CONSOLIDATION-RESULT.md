@@ -7,6 +7,7 @@ Status is ACTIVE DEVELOPMENT BASELINE WITH COMMERCIAL FENCING AND ADS VERTICAL S
 - Branch integration/product-rebaseline-20261203
 - Current development HEAD `381bfce8548a5628a7c442edd3e2e3605df9ab92`
 - Hosted CI tested commit `6011376a71b1a996fb86833fc486cda5601af7ad`
+- Fresh hosted CI run `47514894170` passed all four jobs on tested SHA `dab3804a8b3f44c0b2639ed31f46d77c6fed1975`.
 - Hosted CI run `47466296212`
 - Latest hosted CI run `47471957049` passed all four jobs on documentation descendant `6fe4cdc5e3bf1ffb04e508a6af16ba03fa483014`; executable product/frontend trees are unchanged from the tested Ads candidate.
 - Latest hosted CI run `47479527544` passed all four jobs on the current Google ingestion documentation descendant `8441d07`.
@@ -20,6 +21,7 @@ Status is ACTIVE DEVELOPMENT BASELINE WITH COMMERCIAL FENCING AND ADS VERTICAL S
 - Hosted run `47500826293` tested `f4ee6242979135784941fcc8e4ddf9e9a810d6ff` and failed only at the PostgreSQL registration gate because `src/adapters/hybrid-sdk/google-ads-managed.integration.spec.ts` was not listed in `scripts/ci-integration.mjs`. React, focused J02/Ads PostgreSQL and browser operator jobs passed. The missing suite is now registered in commit `381bfce8548a5628a7c442edd3e2e3605df9ab92`.
 - Commit `381bfce` adds the authenticated `POST /v1/ads/reporting/acquire` application bridge. It resolves an active Google reporting connection, dispatches through the managed reader, requires the credential fence, normalizes nullable campaign facts, persists through `GoogleAdsReportingIngestService` and the existing `PgAdsReportingStore`, and keeps the existing reporting GET/UI projection as the readback path.
 - The bridge has local typecheck, lint, registry, managed-reader, ingest and bridge unit verification. Hosted application acceptance and durable PostgreSQL execution of the new endpoint remain pending a fresh run.
+- Fresh run `47514894170` passed the full registered product PostgreSQL gate, focused J02/Ads PostgreSQL gate, browser operator job and React frontend job. The run verifies repository and integration gates after the bridge and suite-registration correction. It does not by itself execute the new Google acquisition endpoint or establish continuous J02-A business acceptance.
 
 ## New P0 capability
 
@@ -57,10 +59,10 @@ The public resolver contracts remain unchanged. Raw contact values remain outsid
 - Affected provider, J02, qualification and distribution tests PASS. Full product suite last completed with 1,819 passing tests and one parallel Google Ads timeout. The isolated Google Ads rerun passed 18/18. Subsequent workflow-fencing regression passed 78 tests across 14 files.
 - Product and frontend typechecks pass. Frontend build and contract tests pass.
 - Historical hosted CI run `47286180787` stopped at the Attention suite with two failures. Those failures were corrected and superseded by passing run `47466296212`.
-- PostgreSQL, authenticated browser, full J02-A journey, C1, live-provider and production acceptance remain open.
+- PostgreSQL technical gates now pass on fresh run `47514894170`. Authenticated product-specific Google acquisition readback, the full J02-A journey, C1, live-provider and production acceptance remain open.
 
 ## Remaining limitations
 
-Hosted CI run `47466296212` passed all four jobs on its tested candidate. Hosted run `47500826293` is a later failure at suite registration, with the product tests themselves reporting 1,826 passing tests before the gate stopped. This is durable technical evidence, not continuous J02-A business acceptance.
+Hosted CI run `47466296212` passed all four jobs on its tested candidate. Hosted run `47500826293` was a later registration failure, with the product tests themselves reporting 1,826 passing tests before the gate stopped. Fresh run `47514894170` passes all four jobs on `dab3804`. This is durable technical evidence, not continuous J02-A business acceptance.
 
 The Attention failures were independent. PostgreSQL timezone lookup now canonicalizes the accepted `Asia/Saigon` alias to `Asia/Ho_Chi_Minh`, and the acceptance fixture uses an injected deterministic clock so lifecycle assertions do not depend on wall time. Qualification SQL now binds the native observation explicitly and the Ads fixture supplies the required active connection status. The Google bridge now executes credential-bound synthetic reads and persists the durable projection, with fresh hosted endpoint acceptance still pending. J02-A still needs a single Meta Form-to-Sales Nest HTTP/OIDC/CSRF and React journey through handoff, RecipientAcceptance, ContactAttempt, WorkItem and manager review. Recurring Ads scheduler/lease execution and J02-B remain separate backlog packages. The local `tabs-layout` History harness remains a reproducible harness failure while hosted browser acceptance stays passing.
