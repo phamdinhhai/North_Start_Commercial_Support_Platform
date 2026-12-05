@@ -1,11 +1,11 @@
-﻿import type {ProviderCapabilityAdmission,ProviderCapabilityEvidence} from '../../ports/provider-capability-admission';
+import type {ProviderCapabilityAdmission,ProviderCapabilityEvidence} from '../../ports/provider-capability-admission';
 import {admissionRank,PROVIDER_ADMISSION_ORDER} from '../../ports/provider-capability-admission';
 const fail=(code:string):never=>{throw new Error(`PROVIDER_ADMISSION_INVALID:${code}`);};
 /** Read projection of server-owned evidence, never transport authentication or network permission. */
 export function buildProviderAdmission(evidence:readonly ProviderCapabilityEvidence[]):ProviderCapabilityAdmission{
  if(!Array.isArray(evidence)||evidence.length===0||evidence.length>100)fail('EVIDENCE_BOUND');
  const first=evidence[0];
- if(!first||!['pancake','meta-page'].includes(first.provider)||!first.capability||first.capability.length>128)fail('IDENTITY');
+ if(!first||!['pancake','meta-page','google-ads','tiktok-ads','meta-ads'].includes(first.provider)||!first.capability||first.capability.length>128)fail('IDENTITY');
  for(const e of evidence){
   if(e.provider!==first.provider||e.capability!==first.capability||!e.evidenceId||e.evidenceId.length>256||
    !Number.isFinite(Date.parse(e.recordedAt))||admissionRank(e.stage)<0)fail('MIXED_SCOPE');

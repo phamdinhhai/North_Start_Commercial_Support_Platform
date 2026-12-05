@@ -1,4 +1,4 @@
-﻿export type ProviderId='pancake'|'meta-page';
+export type ProviderId='pancake'|'meta-page'|'google-ads'|'tiktok-ads'|'meta-ads';
 export type ProviderAdmissionStage='RESEARCHED'|'CONTRACT_PREPARED'|'OFFLINE_VERIFIED'|'CREDENTIALS_CONFIGURED'|'ACCOUNT_RIGHTS_VERIFIED'|'AUTHORIZED_SANDBOX_READY'|'AUTHORIZED_SANDBOX_VERIFIED'|'LIVE_READ_ONLY_APPROVED'|'PRODUCTION_APPROVED';
 export type CredentialBackend='NONE'|'TEST_ONLY'|'VAULT_REFERENCE';
 export interface ProviderCapabilityEvidence {

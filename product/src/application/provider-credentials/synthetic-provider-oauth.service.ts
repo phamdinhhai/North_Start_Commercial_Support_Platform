@@ -53,7 +53,7 @@ export class SyntheticProviderOAuthService {
     }
     for (const connection of config.connections) {
       if (!connection || !isId(connection.workspaceId) || !isId(connection.connectionId) || !isId(connection.accountId)
-        || !['meta-page', 'pancake'].includes(connection.provider) || !Array.isArray(connection.scopes)
+        || !['meta-page', 'pancake', 'google-ads', 'tiktok-ads', 'meta-ads'].includes(connection.provider) || !Array.isArray(connection.scopes)
         || connection.scopes.length < 1 || connection.scopes.length > 32
         || connection.scopes.some((scope: unknown) => typeof scope !== 'string' || !SCOPE.test(scope))
         || new Set(connection.scopes).size !== connection.scopes.length) {

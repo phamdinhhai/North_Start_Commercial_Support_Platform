@@ -25,6 +25,12 @@ describe('R4.12 test-only provider credential boundary', () => {
     await expect(store.configure({ ...admin, role: 'sales' }, identity, secret)).rejects.toMatchObject({ code: 'FORBIDDEN' });
     await expect(store.configure({ ...admin, isDemo: true }, identity, secret)).rejects.toMatchObject({ code: 'FORBIDDEN' });
   });
+  it('accepts a read-only Google Ads reporting identity without granting write authority', async () => {
+    const store = new TestOnlyProviderCredentialStore('test', true);
+    const metadata = await store.configure(admin, { workspaceId: admin.workspaceId, connectionId: 'google-connection', provider: 'google-ads', accountId: 'customers/1234567890', scopes: ['ads.reporting.read'] }, secret);
+    expect(metadata.provider).toBe('google-ads');
+    expect((await store.issuePrincipal(admin, metadata.credentialId)).capability).toBe('read');
+  });
   it('binds service principal to workspace/provider/account and keeps human authority separate', async () => {
     const store = new TestOnlyProviderCredentialStore('test', true); const metadata = await store.configure(admin, identity, secret);
     const principal = await store.issuePrincipal(admin, metadata.credentialId);

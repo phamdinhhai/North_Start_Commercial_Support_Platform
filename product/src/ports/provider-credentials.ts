@@ -3,11 +3,13 @@ import type { AuthContext } from './auth';
 /** Provider connection lifecycle; these states never imply live authorization by themselves. */
 export type CredentialState = 'CONFIGURED' | 'AUTHORIZATION_PENDING' | 'AUTHORIZED_SANDBOX' | 'REVOKED' | 'DISABLED';
 export type CredentialMode = 'TEST_ONLY' | 'VAULT_REFERENCE';
+/** Canonical provider connection identities. Ads providers are read-only reporting scopes. */
+export type ProviderConnectionProvider = 'pancake' | 'meta-page' | 'google-ads' | 'tiktok-ads' | 'meta-ads';
 
 export interface ProviderConnectionIdentity {
   readonly workspaceId: string;
   readonly connectionId: string;
-  readonly provider: 'pancake' | 'meta-page';
+  readonly provider: ProviderConnectionProvider;
   readonly accountId: string;
   readonly scopes: readonly string[];
 }

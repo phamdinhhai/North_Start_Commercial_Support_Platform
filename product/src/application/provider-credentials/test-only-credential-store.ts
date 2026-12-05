@@ -215,7 +215,7 @@ export class TestOnlyProviderCredentialStore implements ProviderCredentialStore 
   private admin(ctx: AuthContext): void { this.guard();if (!ctx?.userId || !ctx.workspaceId || ctx.isDemo || ctx.role !== 'admin') throw new ProviderCredentialError('FORBIDDEN', 403); }
   private key(workspaceId: string, connectionId: string): string { return `${workspaceId}\u0000${connectionId}`; }
   private identity(input: ProviderConnectionIdentity): void {
-    if (!input || !idOk(input.workspaceId) || !idOk(input.connectionId) || !idOk(input.accountId) || !['pancake', 'meta-page'].includes(input.provider) || !Array.isArray(input.scopes) || !input.scopes.length || input.scopes.length > 32 || input.scopes.some(scope => typeof scope !== 'string' || !SCOPE.test(scope))) this.invalid();
+    if (!input || !idOk(input.workspaceId) || !idOk(input.connectionId) || !idOk(input.accountId) || !['pancake', 'meta-page', 'google-ads', 'tiktok-ads', 'meta-ads'].includes(input.provider) || !Array.isArray(input.scopes) || !input.scopes.length || input.scopes.length > 32 || input.scopes.some(scope => typeof scope !== 'string' || !SCOPE.test(scope))) this.invalid();
   }
   private expiry(value: string | null | undefined): void { if (value !== null && value !== undefined && (!/^(?:19|20|21)\d{2}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?Z$/.test(value) || !Number.isFinite(Date.parse(value)) || new Date(value).toISOString().slice(0,19)!==value.slice(0,19))) this.invalid(); }
   private invalid(): never { throw new ProviderCredentialError('INPUT_INVALID', 400); }
