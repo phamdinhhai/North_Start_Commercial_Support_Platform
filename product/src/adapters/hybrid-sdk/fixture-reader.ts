@@ -145,8 +145,11 @@ export class ConfiguredHybridFixtureReader implements HybridFixtureReader {
     const row = page.records[0];
     if (!row) throw new IntegrationError('PROVIDER_OPERATION_SCOPE_MISMATCH', 403);
     return { native: { accountId: scope.accountId, campaignId: row.campaignId }, facts: {
-      currency: row.currencyCode, impressions: row.impressions, clicks: row.clicks, costMicros: row.costMicros,
-      ...(scope.providerSurface === 'google-ads-ad-groups' ? { adGroupId: (row as { adGroupId: string }).adGroupId } : {}),
+      currency: row.currencyCode,
+      ...(row.impressions !== null ? { impressions: row.impressions } : {}),
+      ...(row.clicks !== null ? { clicks: row.clicks } : {}),
+      ...(row.costMicros !== null ? { costMicros: row.costMicros } : {}),
+      ...(scope.providerSurface === 'google-ads-ad-groups' ? { adGroupId: (row as unknown as { adGroupId: string }).adGroupId } : {}),
       completeness: page.completeness,
     }, credentialFence };
    }

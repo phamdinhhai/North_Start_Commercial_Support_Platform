@@ -29,7 +29,7 @@ describe('credential-bound Google Ads Nest composition', () => {
       owns: value => value.connectionId === 'conn',
       supports: () => true,
       status: async () => ({ state: 'READY', credentialId: 'cred-1', version: 3, expiresAt: '2099-01-01T00:00:00Z', scopes: ['ads.read'] }),
-      resolve: async () => ({ credentialId: 'cred-1', version: 3, secret: 'google-fixture-token', expiresAt: '2099-01-01T00:00:00Z' }),
+      resolve: async () => ({ workspaceId: 'ws', connectionId: 'conn', provider: 'google-ads', accountId: '1234567890', scopes: ['ads.read'], credentialId: 'cred-1', version: 3, secret: 'google-fixture-token', expiresAt: '2099-01-01T00:00:00Z' }),
       verify: async () => { verified++; },
     });
     await expect(reader.read(scope)).resolves.toEqual(expect.objectContaining({ native: { accountId: '1234567890', campaignId: '42' }, credentialFence: { credentialId: 'cred-1', version: 3 } }));
