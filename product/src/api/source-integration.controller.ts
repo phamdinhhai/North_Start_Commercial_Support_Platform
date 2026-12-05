@@ -96,4 +96,13 @@ export class SourceIntegrationController {
       return this.service.conversations(ctx, { ...(q.limit !== undefined ? {limit:Number(q.limit)}:{}), ...(q.cursor !== undefined ? {cursor:q.cursor}:{}), ...(q.conversationId !== undefined ? {conversationId:q.conversationId}:{}), ...(q.pageId !== undefined ? {pageId:q.pageId}: {}) });
     });
   }
+  @Get('conversations/:conversationId/context') @Header('Cache-Control', 'no-store') context(@Headers() h: Record<string,string|undefined>, @Param('conversationId') conversationId: string) {
+    return this.run(h, async ctx => {
+      if (!/^[A-Za-z0-9:_./-]{1,256}$/u.test(conversationId)) throw new SourceIntegrationError('INPUT_INVALID', 400);
+      const page = await this.service.conversations(ctx, { conversationId, limit: 1 });
+      const item = page.items[0];
+      if (!item || item.conversationId !== conversationId) throw new SourceIntegrationError('CONVERSATION_NOT_FOUND', 404);
+      return { item, completeness: 'UNKNOWN' as const, verification: 'UNVERIFIED' as const };
+    });
+  }
 }
