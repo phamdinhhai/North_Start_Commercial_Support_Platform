@@ -41,4 +41,6 @@ The public resolver contracts remain unchanged. Raw contact values remain outsid
 
 ## Remaining limitations
 
-The eligible-receipt query, migration 032 and Ads store still require PostgreSQL integration evidence after the Attention blocker is resolved or independently bounded. J02-A still needs Nest HTTP/OIDC/CSRF, PostgreSQL, React interaction, handoff, RecipientAcceptance, ContactAttempt, WorkItem and manager review in one synthetic journey. J02-B remains a separate backlog package. Hosted CI is now invoked, with the exact failed suite retained above.
+Hosted CI run `47466296212` passed all four jobs on the current candidate. The focused commercial job executed five isolated PostgreSQL suites with 16 passing tests covering Meta admission, qualification, Distribution and Ads reporting. The full product job also passed its registered PostgreSQL gate after the bounded Attention fixes. This is durable technical acceptance evidence, not continuous J02-A business acceptance.
+
+The Attention failures were independent. PostgreSQL timezone lookup now canonicalizes the accepted `Asia/Saigon` alias to `Asia/Ho_Chi_Minh`, and the acceptance fixture uses an injected deterministic clock so lifecycle assertions do not depend on wall time. Qualification SQL now binds the native observation explicitly and the Ads fixture supplies the required active connection status. J02-A still needs Nest HTTP/OIDC/CSRF, React interaction, handoff, RecipientAcceptance, ContactAttempt, WorkItem and manager review in one synthetic journey. J02-B remains a separate backlog package.
