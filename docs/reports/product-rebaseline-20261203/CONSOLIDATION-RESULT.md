@@ -39,6 +39,8 @@ The public resolver contracts remain unchanged. Raw contact values remain outsid
 - Migration 033 adds read-only Ads provider authority for Google, TikTok and Meta Ads, extends credential/provider contracts, preserves shared custody, and records an `ads_provider_binding` purpose/scope boundary. Existing Pancake and Meta Page source behavior remains constrained to their current services.
 - Reporting connection creation now accepts reporting routes for Ads providers while preserving synthetic source routes for Pancake and Meta Page. Credential custody and read-only capability admission accept the typed Ads identities.
 - Commit `c97f4ec` adds an executable J02-A Nest/Fastify runtime checkpoint. It probes `/health/readiness` and reports PostgreSQL, OIDC and CSRF status without fabricating commercial outcomes. The checkpoint passes as an explicit blocked report because the current AppModule still lacks an OIDC verifier and CSRF hook.
+- Fresh hosted CI run `47499839768` passed all four jobs after the provider-authority and J02 runtime-checkpoint changes. Focused PostgreSQL suites passed. The J02 checkpoint itself remains blocked at OIDC verifier and CSRF hook, as reported by its executable test.
+- Commits `60394ba`, `b458e6c` and `559e432` add credential-bound synthetic Google Ads managed reads, a fencing integration test and typed nullable reporting facts. The reader dispatch now enforces workspace/connection/provider scope and credential fences. Durable ingestion still requires the application-level bridge from this managed reader to `GoogleAdsReportingIngestService`.
 
 ## Verification
 
