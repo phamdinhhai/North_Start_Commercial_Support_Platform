@@ -5,8 +5,10 @@ Status is ACTIVE DEVELOPMENT BASELINE WITH COMMERCIAL FENCING AND ADS VERTICAL S
 ## Candidate
 
 - Branch integration/product-rebaseline-20261203
-- Commit 3d409021d543609b3514015cf463867c72d63e21
-- Product tree 6aadecdd1309bd57714ed941001b361fd462ca72
+- Current development HEAD `eaca066a533cefe39874474b6357e8b3aebd391f` (documentation descendant)
+- Hosted CI tested commit `6011376a71b1a996fb86833fc486cda5601af7ad`
+- Hosted CI run `47466296212`
+- Current product tree 506adf1f4f89f89ea3d98c8873be162a32e5e594
 - Frontend tree 52b5dc0e5841145b115d6d424bfd2e0f198f8e20
 
 ## New P0 capability
