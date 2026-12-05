@@ -5,9 +5,11 @@ Status is ACTIVE DEVELOPMENT BASELINE WITH COMMERCIAL FENCING AND ADS VERTICAL S
 ## Candidate
 
 - Branch integration/product-rebaseline-20261203
-- Current development HEAD `c9807d5c37cb74b4a89bdc0b986354bd614e8a15`
+- Latest implementation candidate `c9807d5c37cb74b4a89bdc0b986354bd614e8a15`
+- Latest documentation descendant submitted for hosted verification `cdd653d5a69464f57a68e368e88c2a28ad62352d`
 - Hosted CI tested commit `6011376a71b1a996fb86833fc486cda5601af7ad`
 - Fresh hosted CI run `47514894170` passed all four jobs on tested SHA `dab3804a8b3f44c0b2639ed31f46d77c6fed1975`.
+- Fresh hosted CI run `47519491888` passed all four jobs on tested SHA `cdd653d5a69464f57a68e368e88c2a28ad62352d` after the durable persistence fence, campaign identity and J01 context changes.
 - Hosted CI run `47466296212`
 - Latest hosted CI run `47471957049` passed all four jobs on documentation descendant `6fe4cdc5e3bf1ffb04e508a6af16ba03fa483014`; executable product/frontend trees are unchanged from the tested Ads candidate.
 - Latest hosted CI run `47479527544` passed all four jobs on the current Google ingestion documentation descendant `8441d07`.
@@ -22,6 +24,7 @@ Status is ACTIVE DEVELOPMENT BASELINE WITH COMMERCIAL FENCING AND ADS VERTICAL S
 - Commit `381bfce` adds the authenticated `POST /v1/ads/reporting/acquire` application bridge. It resolves an active Google reporting connection, dispatches through the managed reader, requires the credential fence, normalizes nullable campaign facts, persists through `GoogleAdsReportingIngestService` and the existing `PgAdsReportingStore`, and keeps the existing reporting GET/UI projection as the readback path.
 - The bridge has local typecheck, lint, registry, managed-reader, ingest and bridge unit verification. The fresh hosted run verifies the registered PostgreSQL gate, while endpoint-level Google acquisition readback remains pending a dedicated application scenario.
 - Fresh run `47514894170` passed the full registered product PostgreSQL gate, focused J02/Ads PostgreSQL gate, browser operator job and React frontend job. The run verifies repository and integration gates after the bridge and suite-registration correction. It does not by itself execute the new Google acquisition endpoint or establish continuous J02-A business acceptance.
+- Fresh run `47519491888` also passed the full registered product PostgreSQL gate, focused J02/Ads PostgreSQL gate, browser operator job and React frontend job on the submitted descendant.
 - Local isolated application acceptance now executes the endpoint through Nest HTTP and PostgreSQL. Three synthetic acquisitions covered exact replay and changed metrics. GET `/v1/ads/reporting` returned the durable Google campaign row with `customers/1234567890/campaigns/42`, USD/micros, nullable clicks, UNKNOWN completeness, attribution and revenue. Persistence fencing rejects a revoked or superseded credential before the reporting write. The test is registered as `src/infra/integration/google-ads-acquisition.integration.spec.ts`.
 
 ## New P0 capability
