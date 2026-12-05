@@ -24,7 +24,7 @@ suite('typed Ads reporting PostgreSQL persistence', () => {
     db = new PostgresService({ connectionString: process.env.TEST_DATABASE_URL });
     await new Migrator(db, loadMigrations()).up();
     await db.query('INSERT INTO workspace(id,name) VALUES($1,$2)', [workspaceId, 'Ads reporting test']);
-    await db.query("INSERT INTO source_connection(id,workspace_id,provider,route,page_id) VALUES($1,$2,'meta-page','meta-page-synthetic','fixture-page')", [connectionId, workspaceId]);
+    await db.query("INSERT INTO source_connection(id,workspace_id,provider,route,page_id,status) VALUES($1,$2,'meta-page','meta-page-synthetic','fixture-page','active')", [connectionId, workspaceId]);
     store = new PgAdsReportingStore(db);
   });
   afterAll(async () => { await db?.onModuleDestroy(); });

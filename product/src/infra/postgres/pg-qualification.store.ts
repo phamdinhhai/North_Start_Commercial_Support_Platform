@@ -28,8 +28,9 @@ export class PgQualificationStore implements QualificationStore {
       const admitted = await tx.query<{ native_observation_id: string; provider_lead_id: string }>(`SELECT a.native_observation_id,a.provider_lead_id FROM pilot_meta_observation_admission a
           JOIN integration_receipt r ON r.id=a.receipt_id
           WHERE a.workspace_id=$1 AND a.lead_id=$2 AND a.commercial_envelope_id=$3
-            AND (r.metadata #>> '{observation,facts,providerResourceId}'=$5
-              OR r.metadata->'observation'->'facts'->'leads' ? $5)`, [workspaceId, leadId, input.sourceEvidenceRef, input.nativeObservationId, input.providerLeadId]);
+            AND a.native_observation_id=$5
+            AND (r.metadata #>> '{observation,facts,providerResourceId}'=$4
+              OR r.metadata->'observation'->'facts'->'leads' ? $4)`, [workspaceId, leadId, input.sourceEvidenceRef, input.providerLeadId, input.nativeObservationId]);
       const admittedObservation = Boolean(admitted.rows[0]);
       if (admittedObservation && (admitted.rows[0].native_observation_id !== input.nativeObservationId || admitted.rows[0].provider_lead_id !== input.providerLeadId)) {
         throw new PilotDomainError('EVIDENCE_NOT_RELATED', 422, 'qualification evidence is not related to this observation');
