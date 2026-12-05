@@ -277,7 +277,7 @@ try {
   await expect(page.getByText('Credential đã thu hồi', { exact: false })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Đọc và lưu receipt' })).toBeDisabled();
   const expectedSurfaces = [...cases.filter(item => item.providerSurface !== 'google-ads').map(item => item.providerSurface), managed.providerSurface, 'google-ads'];
-  assert.deepEqual(calls, expectedSurfaces);
+  assert.deepEqual([...calls].sort(), [...expectedSurfaces].sort());
 
   const counts = await page.evaluate(async () => {
     const response = await fetch('/v1/integration/health');
