@@ -11,6 +11,8 @@ import {PgMembershipStore} from '../membership/pg-membership.store';
 import {PgIntegrationStore} from './pg-integration.store';
 import {IntegrationIntake} from '../../application/integration/intake';
 import {META_J02_FIXTURE_EMAIL} from '../../ports/meta-lead-ads-fixture';
+import { AUTH_CONTEXT_RESOLVER } from '../../ports/auth';
+import { PilotLoopService } from '../../application/pilot/pilot-loop.service';
 const suite=process.env.TEST_DATABASE_URL?describe:describe.skip;
 suite('hybrid receipts reuse existing PostgreSQL checkpoint transaction',()=>{
  let db:PostgresService,members:PgMembershipStore,service:IntegrationIntake,actor:string;
@@ -399,7 +401,9 @@ suite('hybrid receipts reuse existing PostgreSQL checkpoint transaction',()=>{
   });
   await new Promise<void>(resolve => emulator.listen(0, '127.0.0.1', resolve));
   const config = {
-   ...env, AIL_SCOPE_ALLOWLIST: JSON.stringify([scope, discoveryScope]), PILOT_STORE_MODE: 'memory',
+   ...env, AIL_SCOPE_ALLOWLIST: JSON.stringify([scope, discoveryScope]), PILOT_STORE_MODE: 'postgres', DATABASE_URL: process.env.TEST_DATABASE_URL,
+   AUTH_MODE: 'oidc', OIDC_ISSUER: issuer, OIDC_JWKS_URI: issuer + '/jwks', OIDC_AUDIENCE: 'j02-test',
+   SOURCE_INTEGRATION_SYNTHETIC_ENABLED: 'true',
    META_LEAD_ADS_FIXTURES_JSON: JSON.stringify([scope, discoveryScope].map(binding => ({
     workspaceId: workspace, connectionId: binding.connectionId, accountId: binding.accountId, pageId, formId,
     baseUrl: 'http://127.0.0.1:' + (emulator.address() as AddressInfo).port,
@@ -413,6 +417,7 @@ suite('hybrid receipts reuse existing PostgreSQL checkpoint transaction',()=>{
    const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
     .overrideProvider(PostgresService)
     .useValue(new PostgresService({ connectionString: process.env.TEST_DATABASE_URL }))
+    .overrideProvider(AUTH_CONTEXT_RESOLVER).useValue({ resolve: () => ctx() })
     .compile();
    app = moduleRef.createNestApplication<NestFastifyApplication>(new FastifyAdapter(), { logger: false });
    app.setGlobalPrefix('v1');
@@ -523,6 +528,23 @@ suite('hybrid receipts reuse existing PostgreSQL checkpoint transaction',()=>{
      { receiptId: recovered.receiptId, source: 'KNOWN_LEAD_RECOVERY' },
      { receiptId: observation.receiptId, source: 'FORM_DISCOVERY' }] });
    expect(timeline.body).not.toContain(META_J02_FIXTURE_EMAIL);
+   // J02-A.2: create the initial existing Lead through the real pilot command,
+   // then admit the already acquired native observation through the HTTP authority.
+   const seed = await app.get(PilotLoopService).ingestScenario({
+    workspaceId: workspace, ownerUserId: actor, displayName: 'Synthetic existing Lead',
+    utterance: 'Interested in the synthetic offer', speaker: 'customer', connection: 'meta',
+    externalRecordId: randomUUID(), isSynthetic: true,
+   });
+   const version = (await db.query<{ version: number }>('SELECT version FROM lead WHERE id=$1', [seed.lead.id])).rows[0].version;
+   vi.stubEnv('NS_J02_META_REVIEW_TOKEN', discovery.token);
+   vi.stubEnv('NS_J02_META_FORM_ID', formId);
+   const admission = await http.inject({ method: 'POST', url: '/v1/pilot/meta-observation-admissions',
+    headers: { authorization: 'Bearer synthetic-operator' }, payload: {
+     formId, nativeLeadId: leadId, receiptId: receipt.receiptId, leadId: seed.lead.id,
+     expectedLeadVersion: version, idempotencyKey: 'j02-a2-' + receipt.receiptId,
+    } });
+   expect(admission.statusCode, admission.body).toBe(201);
+   expect(admission.json()).toMatchObject({ record: { leadId: seed.lead.id, receiptId: receipt.receiptId } });
    const resolveContact = (id: string, receiptId: string) =>
     intake.resolveMetaLeadSyntheticContact('Bearer ' + discovery.token, formId, id, receiptId);
    await expect(resolveContact(leadId, receipt.receiptId)).resolves.toMatchObject({
