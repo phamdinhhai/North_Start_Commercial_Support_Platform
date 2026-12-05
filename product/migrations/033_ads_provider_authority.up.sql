@@ -4,6 +4,9 @@
 ALTER TABLE source_connection DROP CONSTRAINT IF EXISTS source_connection_provider_check;
 ALTER TABLE source_connection ADD CONSTRAINT source_connection_provider_check
   CHECK (provider IN ('pancake','meta-page','google-ads','tiktok-ads','meta-ads'));
+ALTER TABLE source_connection DROP CONSTRAINT IF EXISTS source_connection_check;
+ALTER TABLE source_connection ADD CONSTRAINT source_connection_check
+  CHECK (route = provider || '-synthetic' OR route IN ('google-ads-reporting','tiktok-ads-reporting','meta-ads-reporting'));
 
 ALTER TABLE synthetic_provider_credential DROP CONSTRAINT IF EXISTS synthetic_provider_credential_provider_check;
 ALTER TABLE synthetic_provider_credential ADD CONSTRAINT synthetic_provider_credential_provider_check
