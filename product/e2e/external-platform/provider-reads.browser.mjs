@@ -4,6 +4,7 @@ import { once } from 'node:events';
 import { spawn } from 'node:child_process';
 import { createServer } from 'node:http';
 import { fileURLToPath } from 'node:url';
+import { mkdirSync } from 'node:fs';
 import { chromium, expect } from '@playwright/test';
 import { Client } from 'pg';
 import { validateRootDatabase } from '../../scripts/hybrid-browser/durable-e2e-policy.mjs';
@@ -22,6 +23,9 @@ const managed = {
 };
 const opaque = () => randomBytes(32).toString('base64url');
 const managedToken = 'oauth-fixture-' + opaque();
+const googleToken = 'oauth-fixture-' + opaque();
+const googleConnectionId = randomUUID();
+const googleAccountId = '9999999999';
 const pendingCodes = new Map();
 const cases = [
   { providerSurface: 'meta-ads', accountId: 'act_12345', target: { campaignId: 'fixture-111' },
@@ -75,7 +79,7 @@ const emulator = createServer(async (request, response) => {
   if (pathname === '/authorize' && request.method === 'GET') {
     if (url.searchParams.get('code_challenge_method') !== 'S256') return response.writeHead(400).end();
     const code = 'oauth-fixture-' + opaque();
-    pendingCodes.set(code, url.searchParams.get('code_challenge'));
+    pendingCodes.set(code, { challenge: url.searchParams.get('code_challenge'), scope: url.searchParams.get('scope') });
     const redirect = new URL('/callback', baseUrl);
     redirect.search = new URLSearchParams({ code, state: url.searchParams.get('state') }).toString();
     return response.writeHead(302, { location: redirect.toString() }).end();
@@ -85,13 +89,14 @@ const emulator = createServer(async (request, response) => {
     for await (const chunk of request) body += chunk;
     const form = new URLSearchParams(body);
     const code = form.get('code');
-    const challenge = pendingCodes.get(code);
+    const pending = pendingCodes.get(code);
     pendingCodes.delete(code);
-    if (!challenge || challenge !== createHash('sha256').update(form.get('code_verifier') ?? '').digest('base64url')) {
+    if (!pending || pending.challenge !== createHash('sha256').update(form.get('code_verifier') ?? '').digest('base64url')) {
       return response.writeHead(400).end();
     }
-    return send({ token_type: 'Bearer', expires_in: 600, access_token: managedToken,
-      scope: 'messages.read', account_id: pageId });
+    const google = pending.scope === 'ads.reporting.read';
+    return send({ token_type: 'Bearer', expires_in: 600, access_token: google ? googleToken : managedToken,
+      scope: google ? 'ads.reporting.read' : 'messages.read', account_id: google ? googleAccountId : pageId });
   }
   if (pathname === `/api/public_api/v1/pages/${pageId}/conversations/${conversationId}/messages`) {
     if (request.method !== 'GET' || url.search || request.headers.authorization !== 'Bearer ' + managedToken) {
@@ -135,9 +140,11 @@ const appEnv = {
   }]),
   EXTERNAL_OAUTH_FIXTURE_JSON: JSON.stringify({
     authorizeUrl: baseUrl + '/authorize', redirectUri: baseUrl + '/callback', tokenUrl: baseUrl + '/token',
-    clientId: 'oauth-fixture-browser', pancakeReadBaseUrl: baseUrl + '/',
-    connections: [{ workspaceId: managed.workspaceId, connectionId: managed.connectionId,
-      provider: 'pancake', accountId: pageId, scopes: ['messages.read'] }],
+    clientId: 'oauth-fixture-browser', pancakeReadBaseUrl: baseUrl + '/', googleAdsReadBaseUrl: baseUrl + '/',
+    connections: [
+      { workspaceId: managed.workspaceId, connectionId: managed.connectionId, provider: 'pancake', accountId: pageId, scopes: ['messages.read'] },
+      { workspaceId: managed.workspaceId, connectionId: googleConnectionId, provider: 'google-ads', accountId: googleAccountId, scopes: ['ads.reporting.read'] },
+    ],
   }),
   HYBRID_API_FIXTURES_JSON: JSON.stringify(cases.map(item => ({
     ...scope(item), baseUrl, expiresAt: '2099-01-01T00:00:00Z', accessToken: item.accessToken,
@@ -185,6 +192,10 @@ try {
     await seed.connect();
     await seed.query(`INSERT INTO source_connection (id,workspace_id,provider,route,page_id,status)
       VALUES($1,$2,'pancake','pancake-synthetic',$3,'active')`, [managed.connectionId, managed.workspaceId, pageId]);
+    await seed.query(`INSERT INTO source_connection (id,workspace_id,provider,route,page_id,status)
+      VALUES($1,$2,'google-ads','google-ads-reporting',$3,'active')`, [googleConnectionId, managed.workspaceId, googleAccountId]);
+    await seed.query(`INSERT INTO ads_provider_binding (workspace_id,connection_id,provider,purpose,advertiser_scope,credential_version)
+      VALUES($1,$2,'google-ads','acquisition-reporting',$3,1)`, [managed.workspaceId, googleConnectionId, googleAccountId]);
   } finally {
     await seed.end();
   }
@@ -218,6 +229,27 @@ try {
   const status = await oauth('callback', { state: params.get('state'), code: params.get('code') });
   assert.equal(status.state, 'CONFIGURED');
   assert.ok(!JSON.stringify(status).includes(managedToken));
+  const googleStart = await oauth('start', { connectionId: googleConnectionId });
+  const googleApproval = await fetch(googleStart.authorizationUrl, { redirect: 'manual' });
+  assert.equal(googleApproval.status, 302);
+  const googleParams = new URL(googleApproval.headers.get('location')).searchParams;
+  const googleStatus = await oauth('callback', { state: googleParams.get('state'), code: googleParams.get('code') });
+  assert.equal(googleStatus.state, 'CONFIGURED');
+  const googleAcquisition = await page.evaluate(async connectionId => {
+    const session = await (await fetch('/v1/auth/session')).json();
+    const response = await fetch('/v1/ads/reporting/acquire', { method: 'POST', credentials: 'same-origin',
+      headers: { 'content-type': 'application/json', 'X-CSRF-Token': session.csrfToken },
+      body: JSON.stringify({ connectionId, campaignIds: ['111'], periodStart: '2026-11-01', periodEnd: '2026-11-20', accountTimezone: 'Asia/Ho_Chi_Minh', queryShape: 'campaign.metrics.v1' }) });
+    return { status: response.status, body: await response.json() };
+  }, googleConnectionId);
+  assert.equal(googleAcquisition.status, 201, JSON.stringify(googleAcquisition.body));
+  await page.goto(web + '/v1/app/#/ads');
+  await expect(page.getByRole('heading', { name: 'Provider-backed observations' })).toBeVisible();
+  mkdirSync('artifacts', { recursive: true });
+  await page.screenshot({ path: 'artifacts/google-ads-durable-reporting.png', fullPage: true });
+  const googleReporting = await page.evaluate(async () => (await (await fetch('/v1/ads/reporting?provider=google-ads')).json()));
+  assert.equal(googleReporting.items.length, 1);
+  assert.equal(googleReporting.items[0].nativeResourceId, 'customers/9999999999/campaigns/111');
   const stopped = once(originalBackend, 'exit');
   originalBackend.kill();
   await stopped;
