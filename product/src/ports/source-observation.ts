@@ -3,7 +3,8 @@ import type { CommercialEnvelope } from '../domain/envelope/envelope';
 
 /** ADR-005/007: fabricated source evidence only; never a verified provider event. */
 export type SourceProvider = 'pancake' | 'meta-page' | 'google-ads' | 'tiktok-ads' | 'meta-ads';
-export type SourceRoute = 'pancake-synthetic' | 'meta-page-synthetic' | 'google-ads-synthetic' | 'tiktok-ads-synthetic' | 'meta-ads-synthetic';
+export type SourceRoute = 'pancake-synthetic' | 'meta-page-synthetic' | 'google-ads-synthetic' | 'tiktok-ads-synthetic' | 'meta-ads-synthetic'
+  | 'google-ads-reporting' | 'tiktok-ads-reporting' | 'meta-ads-reporting';
 export interface SourceObservation {
   readonly schemaVersion: 1;
   readonly provider: SourceProvider;

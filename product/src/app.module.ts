@@ -53,7 +53,7 @@ import { SOURCE_SYNTHETIC_MODE } from './ports/source-fixture-decoder';
 import { SourceIntegrationError } from './ports/source-observation';
 import { PancakeWebhookController } from './api/pancake-webhook.controller';
 import { HybridObservationController } from './api/hybrid-observation.controller';
-import { HYBRID_FIXTURE_READER } from './ports/hybrid-fixture-reader';
+import { HYBRID_FIXTURE_READER, type HybridFixtureReader } from './ports/hybrid-fixture-reader';
 import { ConfiguredHybridFixtureReader } from './adapters/hybrid-sdk/fixture-reader';
 import { MetaLeadAdsFixtureController } from './api/meta-lead-ads-fixture.controller';
 import { MetaObservationAdmissionController } from './api/meta-observation-admission.controller';
@@ -72,7 +72,10 @@ import { createAttentionReceiptIntakeObserver } from './infra/attention/attentio
 import { contentDigester } from './ports/content-digester-runtime';
 import { AdsReportingController } from './api/ads-reporting.controller';
 import { ADS_REPORTING_STORE } from './ports/ads-reporting-token';
+import type { AdsReportingStore } from './ports/ads-reporting';
 import { PgAdsReportingStore } from './infra/postgres/pg-ads-reporting.store';
+import { GoogleAdsAcquisitionController } from './api/google-ads-acquisition.controller';
+import { GoogleAdsReportingApplicationService } from './application/ads/google-ads-reporting-application';
 
 const OPERATOR_TAG_COMPOSITION = Symbol('OPERATOR_TAG_COMPOSITION');
 
@@ -113,9 +116,10 @@ function operatorTagComposition(db: PostgresService, members: MembershipReader, 
 /** Composition root for the manual pilot loop and health delivery. */
 @Module({
   imports: [HealthModule, PilotLoopModule, OidcAuthModule],
-  controllers: [OperatorClientController, IntegrationController, HybridObservationController, PancakeWebhookController, MetaLeadAdsFixtureController, MetaObservationAdmissionController, SyntheticProviderOAuthController, ConnectorHealthController, MembershipController, BrowserSessionController, SourceIntegrationController, SourceContinuityController, OperatorSyncHealthController, OperatorTagFixtureController, AdsReportingController],
+  controllers: [OperatorClientController, IntegrationController, HybridObservationController, PancakeWebhookController, MetaLeadAdsFixtureController, MetaObservationAdmissionController, SyntheticProviderOAuthController, ConnectorHealthController, MembershipController, BrowserSessionController, SourceIntegrationController, SourceContinuityController, OperatorSyncHealthController, OperatorTagFixtureController, AdsReportingController, GoogleAdsAcquisitionController],
   providers: [
     { provide: ADS_REPORTING_STORE, inject: [PostgresService], useFactory: (db: PostgresService) => new PgAdsReportingStore(db) },
+    { provide: GoogleAdsReportingApplicationService, inject: [HYBRID_FIXTURE_READER, ADS_REPORTING_STORE], useFactory: (reader: HybridFixtureReader, store: AdsReportingStore) => new GoogleAdsReportingApplicationService(reader, store) },
     {provide:OperatorSyncHealthQuery,inject:[PostgresService,SOURCE_SYNTHETIC_MODE,ATTENTION_STORE],useFactory:(db:PostgresService,enabled:boolean,attentionStore:PgAttentionStore)=>{
       const receiptObserver=createAttentionReceiptIntakeObserver({enabled:attentionFeatureMode(),attentionStore,digester:()=>contentDigester()});
       return new OperatorSyncHealthQuery(new PgOperatorSyncHealthReader(db),new PgSyncCheckpointStore(db,admitSyncObservation,async()=>{throw new SourceIntegrationError('WORKER_NOT_CONFIGURED',403);},receiptObserver),enabled);
