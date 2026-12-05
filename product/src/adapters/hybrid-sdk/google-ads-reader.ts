@@ -10,7 +10,7 @@ const FIXTURE_ACCESS_TOKEN = /^google-fixture(?:-[A-Za-z0-9_-]{1,128})?$/u;
 const FIXTURE_DEVELOPER_TOKEN = /^google-dev-fixture(?:-[A-Za-z0-9_-]{1,128})?$/u;
 // Google documents customer as an attributed campaign resource. The SDK's GAQL
 // builder currently omits attributed resources from its campaign field union.
-const CUSTOMER_CAMPAIGN_FIELDS = 'customer.id, customer.currency_code, campaign.id';
+const CUSTOMER_CAMPAIGN_FIELDS = 'customer.id, customer.currency_code, campaign.id, campaign.name';
 const METRIC_FIELDS = 'metrics.impressions, metrics.clicks, metrics.cost_micros';
 const CAMPAIGN_QUERY = 'SELECT ' + CUSTOMER_CAMPAIGN_FIELDS + ', ' + METRIC_FIELDS + ' FROM campaign';
 const AD_GROUP_QUERY = 'SELECT ' + CUSTOMER_CAMPAIGN_FIELDS + ', ad_group.id, ad_group.status, '
@@ -31,6 +31,7 @@ export interface GoogleAdsFixtureConfig {
 export interface GoogleAdsCampaignMetric {
   readonly customerId: string;
   readonly campaignId: string;
+  readonly campaignName?: string;
   readonly currencyCode: string;
   readonly impressions: string | null;
   readonly clicks: string | null;
@@ -59,7 +60,7 @@ function int64(value: unknown): value is string {
 }
 
 function metric(value: unknown): string | null {
-  if (value === undefined) return null;
+  if (value === undefined || value === null) return null;
   if (!int64(value)) throw new Error('GOOGLE_ADS_SCHEMA_INVALID');
   return value;
 }
@@ -94,6 +95,7 @@ function parseCampaignRow(value: unknown, customerId: string, campaignId?: strin
   return {
     customerId,
     campaignId: campaign.id,
+    ...(typeof campaign.name === 'string' ? { campaignName: campaign.name } : {}),
     currencyCode: customer.currencyCode,
     impressions: metric(metrics.impressions),
     clicks: metric(metrics.clicks),

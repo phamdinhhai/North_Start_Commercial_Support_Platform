@@ -5,12 +5,31 @@ import type { AdsReportingObservation, AdsReportingObservationInput, AdsReportin
 export class PgAdsReportingStore implements AdsReportingStore {
   constructor(private readonly db: PostgresService) {}
   async record(input: AdsReportingObservationInput): Promise<AdsReportingObservation> {
+    const authority = await this.db.query<{ credential_version: number }>(`SELECT b.credential_version
+      FROM ads_provider_binding b
+      JOIN source_connection c ON c.workspace_id=b.workspace_id AND c.id=b.connection_id AND c.status='active'
+      JOIN synthetic_provider_credential v ON v.workspace_id=b.workspace_id AND v.connection_id=b.connection_id
+        AND v.provider=b.provider AND v.version=b.credential_version AND v.revoked_at IS NULL AND v.expires_at>clock_timestamp()
+      WHERE b.workspace_id=$1 AND b.connection_id=$2 AND b.provider=$3 AND b.purpose='acquisition-reporting'
+        AND b.advertiser_scope=$4 AND b.credential_version=$5`,
+      [input.workspaceId,input.connectionId,input.provider,input.advertiserScope,input.credentialVersion]);
+    if (authority.rows.length !== 1) throw new Error('CREDENTIAL_FENCE_CONFLICT');
     const id = randomUUID();
     const r = await this.db.query<Record<string, unknown>>(`INSERT INTO ads_reporting_observation
       (id,workspace_id,connection_id,provider,purpose,credential_version,native_resource_id,advertiser_scope,period_start,period_end,account_timezone,currency,units,query_shape,dimensions,metrics,context_digest,completeness)
-      VALUES ($1,$2,$3,$4,'acquisition-reporting',$5,$6,$7,$8,$9,$10,$11,$12,$13,$14::jsonb,$15::jsonb,$16::jsonb,$17) RETURNING *`,
+      VALUES ($1,$2,$3,$4,'acquisition-reporting',$5,$6,$7,$8,$9,$10,$11,$12,$13,$14::jsonb,$15::jsonb,$16::jsonb,$17)
+      ON CONFLICT (workspace_id,connection_id,provider,purpose,native_resource_id,period_start,period_end,query_shape,dimensions) DO NOTHING RETURNING *`,
       [id,input.workspaceId,input.connectionId,input.provider,input.credentialVersion,input.nativeResourceId,input.advertiserScope,input.periodStart,input.periodEnd,input.accountTimezone,input.currency,input.units,input.queryShape,JSON.stringify(input.dimensions),JSON.stringify(input.metrics),JSON.stringify(input.contextDigest),input.completeness]);
-    const row = r.rows[0]; return {...input,id:String(row.id),observedAt:new Date(String(row.observed_at)).toISOString()};
+    const row = r.rows[0] ?? (await this.db.query<Record<string, unknown>>(`SELECT * FROM ads_reporting_observation
+      WHERE workspace_id=$1 AND connection_id=$2 AND provider=$3 AND purpose='acquisition-reporting'
+        AND native_resource_id=$4 AND period_start=$5 AND period_end=$6 AND query_shape=$7 AND dimensions=$8::jsonb`,
+      [input.workspaceId,input.connectionId,input.provider,input.nativeResourceId,input.periodStart,input.periodEnd,input.queryShape,JSON.stringify(input.dimensions)])).rows[0];
+    if (!row) throw new Error('OBSERVATION_NOT_FOUND');
+    return { ...input, id: String(row.id), credentialVersion: Number(row.credential_version), advertiserScope: String(row.advertiser_scope),
+      periodStart: String(row.period_start), periodEnd: String(row.period_end), accountTimezone: String(row.account_timezone), currency: String(row.currency),
+      units: String(row.units), queryShape: String(row.query_shape), dimensions: row.dimensions as Record<string, unknown>, metrics: row.metrics as Record<string, unknown>,
+      contextDigest: row.context_digest as Record<string, unknown>, completeness: row.completeness as AdsReportingObservationInput['completeness'],
+      observedAt: new Date(String(row.observed_at)).toISOString() };
   }
   async recordDelivery(observationId:string, workspaceId:string, nativeDeliveryId:string, provenance:Record<string,unknown>={}) {
     return this.db.withTransaction(async tx => {

@@ -1,8 +1,10 @@
 import type { AdsReportingObservation, AdsReportingObservationInput, AdsReportingStore } from '../../ports/ads-reporting';
+import { isDeepStrictEqual } from 'node:util';
 
 export interface GoogleAdsReportingRow {
   readonly customerId: string;
   readonly campaignId: string;
+  readonly campaignName?: string | null;
   readonly currencyCode: string;
   readonly impressions: string | null;
   readonly clicks: string | null;
@@ -56,12 +58,15 @@ export class GoogleAdsReportingIngestService {
         currency: row.currencyCode,
         units: 'micros',
         queryShape: input.queryShape,
-        dimensions: { customerId: row.customerId, campaignId: row.campaignId },
+        dimensions: { customerId: row.customerId, campaignId: row.campaignId, ...(typeof row.campaignName === 'string' ? { campaignName: row.campaignName } : {}) },
         metrics: { impressions: row.impressions, clicks: row.clicks, costMicros: row.costMicros },
         contextDigest: input.contextDigest,
         completeness: page.completeness.toLowerCase() as 'unknown',
       };
       const observation = await this.store.record(observationInput);
+      if (!isDeepStrictEqual(observation.metrics, observationInput.metrics)) {
+        await this.store.revise(observation.id, observationInput.metrics, observationInput.contextDigest);
+      }
       await this.store.recordDelivery(observation.id, input.workspaceId,
         `${input.advertiserScope}:${row.customerId}:${row.campaignId}:${input.periodStart}:${input.periodEnd}`,
         { provider: 'google-ads', queryShape: input.queryShape });

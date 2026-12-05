@@ -24,8 +24,9 @@ suite('typed Ads reporting PostgreSQL persistence', () => {
     db = new PostgresService({ connectionString: process.env.TEST_DATABASE_URL });
     await new Migrator(db, loadMigrations()).up();
     await db.query('INSERT INTO workspace(id,name) VALUES($1,$2)', [workspaceId, 'Ads reporting test']);
-    await db.query("INSERT INTO source_connection(id,workspace_id,provider,route,page_id,status) VALUES($1,$2,'google-ads','google-ads-reporting','customers/1234567890','active')", [connectionId, workspaceId]);
-    await db.query("INSERT INTO ads_provider_binding(workspace_id,connection_id,provider,purpose,advertiser_scope,credential_version) VALUES($1,$2,'google-ads','acquisition-reporting','customers/1234567890',3)", [workspaceId, connectionId]);
+    await db.query("INSERT INTO source_connection(id,workspace_id,provider,route,page_id,status) VALUES($1,$2,'google-ads','google-ads-reporting','customer/123','active')", [connectionId, workspaceId]);
+    await db.query("INSERT INTO ads_provider_binding(workspace_id,connection_id,provider,purpose,advertiser_scope,credential_version) VALUES($1,$2,'google-ads','acquisition-reporting','customer/123',3)", [workspaceId, connectionId]);
+    await db.query("INSERT INTO synthetic_provider_credential(workspace_id,connection_id,credential_id,provider,account_id,scopes,version,expires_at,rotated_at,ciphertext) VALUES($1,$2,$3,'google-ads','customer/123',ARRAY['ads.read'],3,'2099-01-01T00:00:00Z',now(),repeat('x',32)::bytea)", [workspaceId, connectionId, randomUUID()]);
     store = new PgAdsReportingStore(db);
   });
   afterAll(async () => { await db?.onModuleDestroy(); });

@@ -146,6 +146,7 @@ export class ConfiguredHybridFixtureReader implements HybridFixtureReader {
     if (!row) throw new IntegrationError('PROVIDER_OPERATION_SCOPE_MISMATCH', 403);
     return { native: { accountId: scope.accountId, campaignId: row.campaignId }, facts: {
       currency: row.currencyCode,
+      ...(row.campaignName === null ? {} : { campaignName: row.campaignName }),
       ...(row.impressions !== null ? { impressions: row.impressions } : {}),
       ...(row.clicks !== null ? { clicks: row.clicks } : {}),
       ...(row.costMicros !== null ? { costMicros: row.costMicros } : {}),
