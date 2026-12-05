@@ -5,7 +5,7 @@ Status is ACTIVE DEVELOPMENT BASELINE — TECHNICAL ACCEPTANCE PARTIAL, BUSINESS
 ## Exact candidate
 
 - Branch integration/product-rebaseline-20261203
-- Current development HEAD `f2e432e0891f7e3fc454c77be035a2762575f837`
+- Current development HEAD `c9807d5c37cb74b4a89bdc0b986354bd614e8a15`
 - Current commit tree `5008c3f910db777801539a41543968e03fee793d`
 - Current product tree `188ab096f753d86834a28aea29a2d703c18161d0`
 - Current frontend tree `9261e0bbe6029a8afb0b2916acb404cf2d32b0bb`
@@ -27,6 +27,8 @@ This is not integrated J02-A business acceptance, live-provider authorization, l
 ## Current delivery correction
 
 Commit `381bfce` adds the real Nest composition endpoint for synthetic credential-bound Google Ads acquisition. It is locally typechecked and covered by bridge and managed-reader tests. Hosted run `47500826293` remains historical registration-failure evidence. Fresh run `47514894170` passes all four hosted jobs on documentation descendant `dab3804`, while endpoint-level Google campaign readback and continuous J02-A business acceptance remain unverified.
+
+The endpoint has since been executed locally through Nest HTTP and disposable PostgreSQL. Exact replay and changed metrics produced a durable current projection and append-only metric revision. The Ads Workspace now labels provider-backed rows and preserves campaign display identity. J02-A.1 signed Meta acquisition and receipt readback pass on the existing integration path. J02-A.2 admission and the continuous downstream journey remain open.
 
 ## Required next gate
 
