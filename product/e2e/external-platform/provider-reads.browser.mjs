@@ -131,6 +131,7 @@ await new Promise(resolve => emulator.listen(0, '127.0.0.1', resolve));
 const baseUrl = 'http://127.0.0.1:' + emulator.address().port;
 const appEnv = {
   ...process.env, QA_CONTROL_SECRET: randomBytes(32).toString('hex'),
+  PILOT_STORE_MODE: 'postgres', DATABASE_URL: dbTarget.href,
   AIL_RESEARCH_ENABLED: 'true', HYBRID_FIXTURE_ENABLED: 'true',
   AIL_SIGNING_SECRET: randomBytes(32).toString('hex'), AIL_SCOPE_ALLOWLIST: JSON.stringify([...cases.map(scope), managed]),
   EXTERNAL_OAUTH_FIXTURE_ENABLED: 'true', EXTERNAL_OAUTH_FIXTURE_CUSTODY_KEY: randomBytes(32).toString('base64'),
