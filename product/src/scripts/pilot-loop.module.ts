@@ -83,6 +83,17 @@ import {
   type DistributionPersistenceStore,
 } from '../ports/distribution';
 import type { DistributionFeatureConfig } from '../domain/distribution/distribution.types';
+import { KnowledgeController } from '../api/knowledge.controller';
+import { KnowledgeService } from '../application/knowledge/knowledge.service';
+import { PgKnowledgeStore } from '../infra/knowledge/pg-knowledge.store';
+import { InMemoryKnowledgeStore } from '../infra/knowledge/in-memory-knowledge.store';
+import { resolveKnowledgeFeatureConfig } from '../infra/knowledge/knowledge-feature-config';
+import {
+  KNOWLEDGE_FEATURE_CONFIG,
+  KNOWLEDGE_STORE,
+  type KnowledgeFeatureConfig,
+  type KnowledgeStore,
+} from '../ports/knowledge';
 
 /**
  * P0 pilot loop module (PH3 T3-03/T3-04 wiring + education B2C candidate flow).
@@ -93,7 +104,7 @@ import type { DistributionFeatureConfig } from '../domain/distribution/distribut
  */
 @Module({
   imports: [PostgresModule],
-  controllers: [PilotLoopController, PilotClosureController, FeedbackTelemetryController, LearningController, LeadExportController, DataLifecycleController, ContactAttemptController, AssertionDeliveryController, ManagerExceptionsController, AttentionController, DistributionReadController, DistributionProposalController],
+  controllers: [PilotLoopController, PilotClosureController, FeedbackTelemetryController, LearningController, LeadExportController, DataLifecycleController, ContactAttemptController, AssertionDeliveryController, ManagerExceptionsController, AttentionController, DistributionReadController, DistributionProposalController, KnowledgeController],
   providers: [
     { provide: TIMEZONE_CATALOG_PROBE, inject: [PostgresService], useFactory: (db: PostgresService) => new PgTimezoneValidator(db) },
     { provide: ATTENTION_STORE, inject: [PostgresService], useFactory: (db: PostgresService) => new PgAttentionStore(db) },
@@ -252,9 +263,22 @@ import type { DistributionFeatureConfig } from '../domain/distribution/distribut
     { provide: PilotClosureService, inject: [PILOT_STORE, LEAD_ACCESS_POLICY, PILOT_ASSIGNEE_DIRECTORY],
       useFactory: (store: PilotLoopStore, policy: LeadAccessPolicy, directory: PilotAssigneeDirectory) =>
         new PilotClosureService(store, policy, contentDigester(), directory) },
+    { provide: KNOWLEDGE_FEATURE_CONFIG, useFactory: (): KnowledgeFeatureConfig => resolveKnowledgeFeatureConfig() },
+    {
+      provide: KNOWLEDGE_STORE,
+      inject: [PostgresService],
+      useFactory: (db: PostgresService): KnowledgeStore =>
+        resolvePilotStoreMode() === 'postgres' ? new PgKnowledgeStore(db) : new InMemoryKnowledgeStore(),
+    },
+    {
+      provide: KnowledgeService,
+      inject: [KNOWLEDGE_STORE, KNOWLEDGE_FEATURE_CONFIG],
+      useFactory: (store: KnowledgeStore, config: KnowledgeFeatureConfig) =>
+        new KnowledgeService(store, contentDigester(), config),
+    },
   ],
   // Shared with the integration controller so enrollment issuance uses the same resolver
   // (whatever AuthContextResolver this module binds, e.g. a future OIDC resolver).
-  exports: [AUTH_CONTEXT_RESOLVER, SYNTHETIC_PILOT_MODE, SOURCE_SYNTHETIC_MODE, ATTENTION_STORE, DISTRIBUTION_FEATURE_CONFIG, DISTRIBUTION_STORE, PersistentDistributionProposalService, DistributionProposalCommandService, DistributionReadService, SourceIntegrationService, SourceContinuityService, LinkedSourceEvidenceQuery, META_OBSERVATION_ADMISSION_STORE],
+  exports: [AUTH_CONTEXT_RESOLVER, SYNTHETIC_PILOT_MODE, SOURCE_SYNTHETIC_MODE, ATTENTION_STORE, DISTRIBUTION_FEATURE_CONFIG, DISTRIBUTION_STORE, PersistentDistributionProposalService, DistributionProposalCommandService, DistributionReadService, SourceIntegrationService, SourceContinuityService, LinkedSourceEvidenceQuery, META_OBSERVATION_ADMISSION_STORE, KNOWLEDGE_FEATURE_CONFIG, KNOWLEDGE_STORE, KnowledgeService],
 })
 export class PilotLoopModule {}
