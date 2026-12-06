@@ -64,6 +64,8 @@ const requiredSuites = [
   'src/infra/postgres/ads-reporting.integration.spec.ts',
   'src/adapters/hybrid-sdk/google-ads-managed.integration.spec.ts',
   'src/infra/integration/google-ads-acquisition.integration.spec.ts',
+  'src/adapters/hybrid-sdk/tiktok-ads-managed.integration.spec.ts',
+  'src/infra/integration/tiktok-ads-acquisition.integration.spec.ts',
 ];
 
 /** Every PostgreSQL suite on disk must be required, so a new suite can never be silently skipped. */

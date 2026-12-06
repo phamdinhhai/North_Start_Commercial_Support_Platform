@@ -4,6 +4,7 @@ import type {AuthContext} from '../../ports/auth';
 import {FixtureReadBudget} from '../../ports/fixture-read-budget';
 import {HubSpotReadConnector, MetaAdsReadConnector} from './sdk-connectors';
 import {GoogleAdsReadConnector} from './google-ads-reader';
+import {TikTokMarketingConnector, TikTokReadError} from '../tiktok-marketing/tiktok-marketing-connector';
 import {withBoundedFixtureRelay} from './bounded-fixture-relay';
 import {readScopedApiFixture} from './scoped-api-fixture-read';
 import {pancakeHistoryFacts} from '../../ports/pancake-message-sighting';
@@ -197,6 +198,62 @@ export class ConfiguredHybridFixtureReader implements HybridFixtureReader {
       ...(scope.providerSurface === 'google-ads-ad-groups' ? { adGroupId: (row as unknown as { adGroupId: string }).adGroupId } : {}),
       completeness: page.completeness,
     }, credentialFence };
+   }
+   if (scope.providerSurface === 'tiktok-marketing') {
+    const target = scope.target;
+    const targetKeys = target ? Object.keys(target).sort().join(',') : '';
+    const campaignId = target?.campaignId?.replace(/^fixture-/u, '');
+    const reportDate = target?.reportDate;
+    const validDate = typeof reportDate === 'string' && /^\d{4}-\d{2}-\d{2}$/u.test(reportDate) &&
+      Number.isFinite(Date.parse(reportDate)) && new Date(Date.parse(reportDate)).toISOString().slice(0, 10) === reportDate;
+    if (scope.accountId !== scope.pageId || targetKeys !== 'campaignId,reportDate' ||
+        !/^\d{1,24}$/u.test(scope.accountId) || !campaignId || !/^[1-9]\d{0,19}$/u.test(campaignId) || !validDate) {
+      throw new IntegrationError('PROVIDER_OPERATION_SCOPE_MISMATCH', 403);
+    }
+    try {
+      const connector = new TikTokMarketingConnector(baseUrl, credential.secret, scope.accountId);
+      await recheck();
+      const context = await connector.readReportingContext();
+      const visited = new Set<number>();
+      const deadline = Date.now() + 7_500;
+      let nextPage: number | null = 1;
+      for (let pageCount = 0; pageCount < 25; pageCount++) {
+        await recheck();
+        if (Date.now() >= deadline) throw new IntegrationError('PROVIDER_SEARCH_INCOMPLETE', 409);
+        const page = await connector.readReportPage({ startDate: reportDate, endDate: reportDate, page: nextPage });
+        const matched = page.records.find(row => row.campaignId === campaignId && row.date === reportDate);
+        if (matched) {
+          return {
+            native: { accountId: scope.accountId, campaignId: matched.campaignId },
+            facts: {
+              providerResourceId: matched.campaignId,
+              reportDate: matched.date,
+              impressions: matched.impressions,
+              clicks: matched.clicks,
+              spend: matched.spend,
+              currency: context.currency,
+              timezone: context.timezone,
+              completeness: 'UNKNOWN',
+            },
+            credentialFence,
+          };
+        }
+        if (page.nextPage === null) throw new IntegrationError('PROVIDER_TARGET_NOT_FOUND', 404);
+        if (visited.has(page.nextPage)) throw new IntegrationError('PROVIDER_PAGINATION_INVALID', 502);
+        visited.add(page.nextPage);
+        nextPage = page.nextPage;
+      }
+      throw new IntegrationError('PROVIDER_SEARCH_INCOMPLETE', 409);
+    } catch (error) {
+      if (error instanceof TikTokReadError) {
+        if (error.code === 'RATE_LIMITED') throw new IntegrationError('PROVIDER_RATE_LIMITED', 429);
+        if (error.code === 'AUTH_EXPIRED') throw new IntegrationError('PROVIDER_CREDENTIAL_EXPIRED', 403);
+        if (error.code === 'FORBIDDEN') throw new IntegrationError('PROVIDER_ACCESS_DENIED', 403);
+        if (error.code === 'PROVIDER_UNAVAILABLE') throw new IntegrationError('PROVIDER_UNAVAILABLE', 503);
+        if (error.code === 'PAGINATION_LIMIT') throw new IntegrationError('PROVIDER_SEARCH_INCOMPLETE', 409);
+      }
+      throw error;
+    }
    }
    await recheck();
    const result = await this.readPancake(scope, baseUrl, credential.secret, true, technicalHistory);

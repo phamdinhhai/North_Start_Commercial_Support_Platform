@@ -69,6 +69,7 @@ export class SyntheticProviderOAuthService {
       ['meta-page', config.metaPageReadBaseUrl],
       ['google-ads', config.googleAdsReadBaseUrl],
       ['meta-ads', config.metaAdsReadBaseUrl],
+      ['tiktok-ads', config.tiktokAdsReadBaseUrl],
     ] as const) {
       if (baseUrl === undefined) continue;
       const endpoint = fixtureOAuthUrl(`${baseUrl}fixture-validation`);

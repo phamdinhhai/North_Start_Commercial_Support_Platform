@@ -81,6 +81,12 @@ export function metaLeadFormPermission(scope: IntegrationScope): string | undefi
     return formId ? 'leadads.form:' + formId + '.read' : undefined;
 }
 
+function isValidIsoDay(value: unknown): value is string {
+    if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/u.test(value)) return false;
+    const parsed = Date.parse(value);
+    return Number.isFinite(parsed) && new Date(parsed).toISOString().slice(0, 10) === value;
+}
+
 export function managedFixtureReadRule(scope: IntegrationScope) {
     const form = metaLeadFormPermission(scope);
     if (form) return { provider: 'meta-page', permission: form } as const;
@@ -96,6 +102,15 @@ export function managedFixtureReadRule(scope: IntegrationScope) {
         scope.accountId === scope.pageId &&
         Boolean(scope.target?.campaignId && /^fixture-[1-9]\d{0,19}$/u.test(scope.target.campaignId))) {
         return { provider: 'meta-ads', permission: 'ads_read' } as const;
+    }
+    if (scope.providerSurface === 'tiktok-marketing' &&
+        scope.accountId === scope.pageId &&
+        /^\d{1,24}$/u.test(scope.accountId) &&
+        scope.target !== undefined) {
+        const targetKeys = Object.keys(scope.target).sort().join(',');
+        const validCampaign = typeof scope.target.campaignId === 'string' && /^fixture-[1-9]\d{0,19}$/u.test(scope.target.campaignId);
+        const validDate = targetKeys === 'campaignId' || (targetKeys === 'campaignId,reportDate' && isValidIsoDay(scope.target.reportDate));
+        if (validCampaign && validDate) return { provider: 'tiktok-ads', permission: 'ads.reporting.read' } as const;
     }
     if (scope.accountId !== scope.pageId || !scope.target?.conversationId) return undefined;
     if (scope.providerSurface === 'pancake-conversations' && scope.target.pageId === scope.accountId) {

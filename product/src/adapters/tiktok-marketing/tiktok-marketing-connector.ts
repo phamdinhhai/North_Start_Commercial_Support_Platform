@@ -7,6 +7,7 @@ const maxResponseBytes = 1024 * 1024;
 const dayMs = 24 * 60 * 60 * 1000;
 const providerId = /^\d{1,24}$/u;
 const fixtureToken = /^tiktok-fixture-[A-Za-z0-9_-]{1,96}$/u;
+const managedFixtureToken = /^oauth-fixture-[A-Za-z0-9_-]{32,256}$/u;
 const dayPattern = /^\d{4}-\d{2}-\d{2}$/u;
 const countPattern = /^\d{1,20}$/u;
 const spendPattern = /^\d{1,20}(?:\.\d{1,12})?$/u;
@@ -159,8 +160,9 @@ export class TikTokMarketingConnector {
     private readonly advertiserId: string,
   ) {
     this.base = checkedLoopback(baseUrl);
-    if (typeof accessToken !== 'string' || typeof advertiserId !== 'string' ||
-      !fixtureToken.test(accessToken) || !providerId.test(advertiserId)) {
+    const validToken = typeof accessToken === 'string' &&
+      (fixtureToken.test(accessToken) || (managedFixtureToken.test(accessToken) && !accessToken.startsWith('oauth-fixture-refresh-')));
+    if (!validToken || typeof advertiserId !== 'string' || !providerId.test(advertiserId)) {
       throw new TikTokReadError('INVALID_SCOPE');
     }
   }

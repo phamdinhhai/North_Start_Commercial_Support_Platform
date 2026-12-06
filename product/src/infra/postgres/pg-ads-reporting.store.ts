@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { isDeepStrictEqual } from 'node:util';
 import { PostgresService } from './postgres.service';
 import type { AdsReportingObservation, AdsReportingObservationInput, AdsReportingStore } from '../../ports/ads-reporting';
 
@@ -10,16 +11,18 @@ export class PgAdsReportingStore implements AdsReportingStore {
       if (!authority.rowCount) throw new Error('CREDENTIAL_FENCE_CONFLICT');
       const existing = await tx.query<Record<string, unknown>>('SELECT o.*,d.provenance,COALESCE((SELECT metrics FROM ads_reporting_metric_revision WHERE observation_id=o.id ORDER BY revision DESC LIMIT 1),o.metrics) latest_metrics,COALESCE((SELECT max(revision) FROM ads_reporting_metric_revision WHERE observation_id=o.id),0)::int revision FROM ads_reporting_observation o JOIN ads_reporting_delivery d ON d.observation_id=o.id WHERE d.workspace_id=$1 AND d.native_delivery_id=$2 FOR UPDATE', [input.workspaceId,nativeDeliveryId]);
       if (existing.rows[0]) {
-        if (JSON.stringify(existing.rows[0].provenance) !== JSON.stringify(provenance)) throw new Error('DELIVERY_PAYLOAD_CONFLICT');
+        if (!isDeepStrictEqual(existing.rows[0].provenance, provenance)) throw new Error('DELIVERY_PAYLOAD_CONFLICT');
         return this.mapObservation(existing.rows[0]);
       }
       const id=randomUUID();
       const inserted=await tx.query<Record<string,unknown>>(`INSERT INTO ads_reporting_observation (id,workspace_id,connection_id,provider,purpose,credential_version,native_resource_id,advertiser_scope,period_start,period_end,account_timezone,currency,units,query_shape,dimensions,metrics,context_digest,completeness) VALUES ($1,$2,$3,$4,'acquisition-reporting',$5,$6,$7,$8,$9,$10,$11,$12,$13,$14::jsonb,$15::jsonb,$16::jsonb,$17) ON CONFLICT (workspace_id,connection_id,provider,purpose,native_resource_id,period_start,period_end,query_shape,dimensions) DO NOTHING RETURNING *`,[id,input.workspaceId,input.connectionId,input.provider,input.credentialVersion,input.nativeResourceId,input.advertiserScope,input.periodStart,input.periodEnd,input.accountTimezone,input.currency,input.units,input.queryShape,JSON.stringify(input.dimensions),JSON.stringify(input.metrics),JSON.stringify(input.contextDigest),input.completeness]);
       const row=inserted.rows[0]??(await tx.query<Record<string,unknown>>('SELECT * FROM ads_reporting_observation WHERE workspace_id=$1 AND connection_id=$2 AND provider=$3 AND native_resource_id=$4 AND period_start=$5 AND period_end=$6 AND query_shape=$7 AND dimensions=$8::jsonb FOR UPDATE',[input.workspaceId,input.connectionId,input.provider,input.nativeResourceId,input.periodStart,input.periodEnd,input.queryShape,JSON.stringify(input.dimensions)])).rows[0];
       await tx.query('INSERT INTO ads_reporting_delivery(id,observation_id,workspace_id,native_delivery_id,provenance) VALUES($1,$2,$3,$4,$5::jsonb)',[randomUUID(),row.id,input.workspaceId,nativeDeliveryId,JSON.stringify(provenance)]);
-      if (JSON.stringify(row.metrics) !== JSON.stringify(input.metrics)) {
+      if (!isDeepStrictEqual(row.metrics, input.metrics)) {
         const latest=await tx.query<{metrics:Record<string,unknown>;revision:number}>('SELECT COALESCE((SELECT metrics FROM ads_reporting_metric_revision WHERE observation_id=$1 ORDER BY revision DESC LIMIT 1),$2::jsonb) metrics,COALESCE((SELECT max(revision) FROM ads_reporting_metric_revision WHERE observation_id=$1),0)::int revision',[row.id,JSON.stringify(row.metrics)]);
-        if (JSON.stringify(latest.rows[0].metrics) !== JSON.stringify(input.metrics)) await tx.query('INSERT INTO ads_reporting_metric_revision(id,observation_id,revision,metrics,context_digest) VALUES($1,$2,$3,$4::jsonb,$5::jsonb)',[randomUUID(),row.id,latest.rows[0].revision+1,JSON.stringify(input.metrics),JSON.stringify(input.contextDigest)]);
+        if (!isDeepStrictEqual(latest.rows[0].metrics, input.metrics)) {
+          await tx.query('INSERT INTO ads_reporting_metric_revision(id,observation_id,revision,metrics,context_digest) VALUES($1,$2,$3,$4::jsonb,$5::jsonb)',[randomUUID(),row.id,latest.rows[0].revision+1,JSON.stringify(input.metrics),JSON.stringify(input.contextDigest)]);
+        }
       }
       return this.mapObservation(row);
     });
@@ -64,7 +67,7 @@ export class PgAdsReportingStore implements AdsReportingStore {
       if (inserted.rowCount === 1) return {duplicate:false};
       const existing = await tx.query<{provenance:Record<string,unknown>}>('SELECT provenance FROM ads_reporting_delivery WHERE workspace_id=$1 AND native_delivery_id=$2 FOR UPDATE',[workspaceId,nativeDeliveryId]);
       if (existing.rows.length) {
-        if (JSON.stringify(existing.rows[0].provenance) !== JSON.stringify(provenance)) throw new Error('DELIVERY_PAYLOAD_CONFLICT');
+        if (!isDeepStrictEqual(existing.rows[0].provenance, provenance)) throw new Error('DELIVERY_PAYLOAD_CONFLICT');
         return {duplicate:true};
       }
       throw new Error('OBSERVATION_NOT_FOUND');
@@ -78,7 +81,7 @@ export class PgAdsReportingStore implements AdsReportingStore {
       context_digest IS DISTINCT FROM $2::jsonb AS conflict
       FROM ads_reporting_observation WHERE id=$1 FOR UPDATE`,[observationId,JSON.stringify(contextDigest)]);
     if(!current.rows[0]) throw new Error('OBSERVATION_NOT_FOUND');
-    if (JSON.stringify(current.rows[0].latest_metrics) === JSON.stringify(metrics)) return { revision: current.rows[0].revision, conflict: false };
+    if (isDeepStrictEqual(current.rows[0].latest_metrics, metrics)) return { revision: current.rows[0].revision, conflict: false };
     const conflict=current.rows[0].conflict; const revision=current.rows[0].revision+1;
     await tx.query('INSERT INTO ads_reporting_metric_revision(id,observation_id,revision,metrics,context_digest) VALUES($1,$2,$3,$4::jsonb,$5::jsonb)',[randomUUID(),observationId,revision,JSON.stringify(metrics),JSON.stringify(contextDigest)]);
     if(conflict) await tx.query('INSERT INTO ads_reporting_context_conflict(id,observation_id,expected_context,actual_context) VALUES($1,$2,$3::jsonb,$4::jsonb)',[randomUUID(),observationId,JSON.stringify(current.rows[0].context_digest),JSON.stringify(contextDigest)]);
