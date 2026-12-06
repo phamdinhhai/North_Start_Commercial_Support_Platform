@@ -399,15 +399,19 @@
       "category": "agent-tooling",
       "url": "https://github.com/modelcontextprotocol/typescript-sdk",
       "github_matrix_ref": "gh.mcp-ts-sdk",
-      "license": "GitHub NOASSERTION (UNVERIFIED)",
-      "adoption_decision": "DEFER",
+      "license": "MIT (verified in @modelcontextprotocol/sdk@1.32.2)",
+      "adoption_decision": "ADAPT",
       "approved_dependency": false,
-      "rationale": "Would be the implementation SDK for a narrow read-only MCP surface; not needed for LVP.",
+      "rationale": "Adopted bounded JSON-RPC stdio framing (BoundedStdioReadBuffer), protocol version/error constants, and SEP-986 tool-name validation from @modelcontextprotocol/sdk@1.32.2 into product/src/adapters/mcp-sdk without adding Express/Hono/Zod transitive runtime dependencies to product/package.json; full SDK client stays isolated in product/scripts/mcp-interop.",
       "architecture_fit": "Modular monolith (NestJS + Fastify) with PostgreSQL as the single durable store; no Kafka/Redis/Temporal unless a measured need is approved.",
-      "revisit_trigger": "Same as MCP servers.",
-      "evidence_level": "README_CLAIM",
+      "revisit_trigger": "Promotion of the full @modelcontextprotocol/sdk runtime into product/package.json if a hosted MCP server surface is approved.",
+      "evidence_level": "SYNTHETIC_TESTED",
       "artifact_refs": [
-        "https://modelcontextprotocol.io/specification/2026-07-28/basic/authorization"
+        "product/src/adapters/mcp-sdk/PROVENANCE.md",
+        "product/src/adapters/mcp-sdk/LICENSE.mcp-typescript-sdk.txt",
+        "product/src/adapters/mcp-sdk/mcp-protocol-framing.ts",
+        "product/src/adapters/mcp-sdk/mcp-protocol-framing.spec.ts",
+        "product/scripts/mcp-interop/pos-client.test.mjs"
       ]
     },
     {

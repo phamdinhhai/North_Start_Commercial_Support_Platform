@@ -1580,22 +1580,38 @@
       "owner": "modelcontextprotocol",
       "repo": "typescript-sdk",
       "official_provider_repo": false,
-      "pinned_sha": "919bb8ea88b6e10e72c2f8b6218fad4cfdc40b2c",
-      "pin_kind": "LS_REMOTE_HEAD_SNAPSHOT",
-      "sha_verification": "GIT_LS_REMOTE_HEAD_2026-11-18",
+      "pinned_sha": "3b73021a0a2272c0c04c3917bcdb03398b3ec63f",
+      "pin_kind": "INSPECTION_PIN",
+      "sha_verification": "GITHUB_API_COMMIT_LOOKUP_2026-12-03",
       "pinned_commit_date": null,
       "current_head_2026_11_18": "919bb8ea88b6e10e72c2f8b6218fad4cfdc40b2c",
-      "license": "GitHub NOASSERTION; UNVERIFIED file read",
-      "github_license_spdx": "NOASSERTION",
+      "prior_pins": [
+        {
+          "sha": "919bb8ea88b6e10e72c2f8b6218fad4cfdc40b2c",
+          "note": "Initial ls-remote HEAD snapshot on 2026-11-18"
+        }
+      ],
+      "license": "MIT (LICENSE file verified in @modelcontextprotocol/sdk@1.32.2)",
+      "github_license_spdx": "MIT",
       "archived": false,
       "pushed_at": "2026-11-10T14:38:41Z",
-      "inspected_paths": [],
-      "implemented_capability": "MCP TypeScript SDK",
-      "verdict": "REFERENCE",
-      "verdict_reason": "Candidate if a narrow read-only MCP surface is approved; not approved now.",
-      "evidence_level": "README_CLAIM",
+      "inspected_paths": [
+        "LICENSE",
+        "package.json",
+        "src/shared/stdio.ts",
+        "src/shared/toolNameValidation.ts",
+        "src/types.ts"
+      ],
+      "implemented_capability": "MCP TypeScript SDK (@modelcontextprotocol/sdk@1.32.2) — stdio JSON-RPC framing, SEP-986 tool-name validation, and official client interop",
+      "verdict": "ADAPT",
+      "verdict_reason": "ADAPT bounded JSON-RPC stdio ReadBuffer framing, protocol constants, and SEP-986 tool-name validation into product/src/adapters/mcp-sdk without adding Express/Hono/Zod runtime dependencies to product/package.json; full SDK client remains isolated in product/scripts/mcp-interop.",
+      "evidence_level": "SYNTHETIC_TESTED",
       "artifact_refs": [
-        "https://modelcontextprotocol.io/"
+        "product/src/adapters/mcp-sdk/PROVENANCE.md",
+        "product/src/adapters/mcp-sdk/LICENSE.mcp-typescript-sdk.txt",
+        "product/src/adapters/mcp-sdk/mcp-protocol-framing.ts",
+        "product/src/adapters/mcp-sdk/mcp-protocol-framing.spec.ts",
+        "product/scripts/mcp-interop/package.json"
       ],
       "approved_dependency": false
     },
