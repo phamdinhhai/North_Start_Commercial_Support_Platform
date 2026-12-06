@@ -4,7 +4,7 @@ import { createLead } from '../../domain/lead/lead';
 import { contentDigester } from '../../ports/content-digester-runtime';
 import type { ContentDigest } from '../../ports/content-digester';
 import type { AuthContext } from '../../ports/auth';
-import { SourceIntegrationError, type SourceConnection, type SourceEvidence, type SourceEvidencePageOptions, type SourceIntegrationStore, type SourceObservation, type SourceReceipt, type SourceConversationPage } from '../../ports/source-observation';
+import { SourceIntegrationError, type SourceConnection, type SourceEvidence, type SourceEvidencePageOptions, type SourceIntegrationStore, type SourceObservation, type SourceReceipt, type SourceConversationPage, type SourceConversationQuery } from '../../ports/source-observation';
 import { encodeEvidenceCursor, evidencePageRequest } from './evidence-cursor';
 import { PostgresService, type SqlExecutor } from '../postgres/postgres.service';
 import { toEnvelope, type EnvelopeDbRow } from '../postgres/repositories/pilot-persistence.types';
@@ -155,16 +155,21 @@ export class PgSourceIntegrationStore implements SourceIntegrationStore {
         nextCursor:rows.rows.length>limit && last?encodeEvidenceCursor(workspaceId,leadId,{time:last.cursor_time,id:last.id}):null};
     });
   }
-  async conversationPage(workspaceId:string,actorId:string,options:SourceEvidencePageOptions & {conversationId?:string;pageId?:string;actorRole?:AuthContext['role']}={}):Promise<SourceConversationPage> {
+  async conversationPage(workspaceId:string,actorId:string,options:SourceConversationQuery={}):Promise<SourceConversationPage> {
     const limit=Math.min(Math.max(options.limit??20,1),100);
     const actorRole=options.actorRole;
     if(!actorRole || !['admin','manager','sales','viewer'].includes(actorRole)) return fail('FORBIDDEN',403);
-    const cursorScope=JSON.stringify([workspaceId,actorId,actorRole,options.conversationId??null,options.pageId??null]);
+    if(options.connectionId!==undefined&&!uuid(options.connectionId)) return fail('INPUT_INVALID',400);
+    const nativeSystem=options.provider===undefined?undefined:options.provider==='pancake'?'pancake':options.provider==='meta-page'?'meta':null;
+    if(options.provider!==undefined&&nativeSystem===null) return fail('INPUT_INVALID',400);
+    const cursorScope=JSON.stringify([workspaceId,actorId,actorRole,options.conversationId??null,options.pageId??null,options.connectionId??null,options.provider??null]);
     let position:null|{time:string;id:string}=null;
     if(options.cursor){try{const parsed=JSON.parse(Buffer.from(options.cursor,'base64url').toString('utf8'));if(parsed.scope!==cursorScope||typeof parsed.time!=='string'||typeof parsed.id!=='string')return fail('INPUT_INVALID',400);position=parsed;}catch{return fail('INPUT_INVALID',400);}}
     const args:any[]=[workspaceId,actorRole,actorId],where=['r.workspace_id=$1','r.conversation_id IS NOT NULL',`($2 IN ('admin','manager') OR ((l.owner_user_id=$3 OR EXISTS (SELECT 1 FROM pilot_work_item aw WHERE aw.workspace_id=r.workspace_id AND aw.lead_id=l.id AND aw.actor=$3 AND aw.status IN ('proposed','accepted','open','awaiting-external'))) AND (COALESCE(sl.action,'') <> 'link' OR origin_l.owner_user_id=$3 OR EXISTS (SELECT 1 FROM pilot_work_item ow WHERE ow.workspace_id=r.workspace_id AND ow.lead_id=origin_l.id AND ow.actor=$3 AND ow.status IN ('proposed','accepted','open','awaiting-external')))))`];
     if(options.conversationId){args.push(options.conversationId);where.push(`r.conversation_id=$${args.length}`);}
     if(options.pageId){args.push(options.pageId);where.push(`r.page_id=$${args.length}`);}
+    if(options.connectionId){args.push(options.connectionId);where.push(`r.connection_id=$${args.length}::uuid`);}
+    if(nativeSystem){args.push(nativeSystem);where.push(`r.native_system=$${args.length}`);}
     const baseWhere=where.join(' AND ');const cursorWhere=position?`AND (k.sort_time,k.sort_id)>($${args.length+1}::timestamptz,$${args.length+2}::uuid)`:'';
     if(position)args.push(position.time,position.id);
     const conversationLimitParam=args.length+1;args.push(limit+1);

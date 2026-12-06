@@ -39,7 +39,7 @@ window.mountSyntheticSources = ({container, request, openLead, createConnection,
   refresh.onclick = load; load();
   return () => {active = false; generation++; container.replaceChildren();};
 };
-window.renderSourceEvidence = (container, data, nextPage) => {
+window.renderSourceEvidence = (container, data, nextPage, inspectConversation) => {
   container.replaceChildren();
   const heading = document.createElement('h3'); heading.textContent = 'Source observations: synthetic, UNVERIFIED; completeness UNKNOWN'; container.append(heading);
   for (const item of data.items) {
@@ -57,9 +57,55 @@ window.renderSourceEvidence = (container, data, nextPage) => {
       '\nLifecycle label: ' + o.lifecycle + ' (history observation; not current provider truth)' +
       '\nReconciliation: ' + item.receipt.disposition + '\nEvidence: ' + e.envelopeId + '\nOriginal captured text: ' + e.rawPayload.utterance;
     container.append(block);
+    if (inspectConversation && o.native.conversationId) {
+      const inspect = document.createElement('button');
+      inspect.type = 'button';
+      inspect.textContent = 'Inspect protected conversation context';
+      inspect.onclick = () => inspectConversation({
+        conversationId: o.native.conversationId,
+        connectionId: item.receipt.connectionId,
+        pageId: o.native.pageId,
+        provider: o.provider,
+      });
+      container.append(inspect);
+    }
   }
   if (!data.items.length) {const p = document.createElement('p'); p.textContent = 'No admitted source observation for this lead. Source linkage UNKNOWN.'; container.append(p);}
   if (data.possiblyTruncated) {const p = document.createElement('p'); p.textContent = 'This page is bounded; completeness remains UNKNOWN.'; container.append(p);}
   if (data.nextCursor && nextPage) {const b=document.createElement('button');b.type='button';b.id='source-next-page';b.textContent='Next source observations';b.onclick=()=>{b.disabled=true;nextPage(data.nextCursor);};container.append(b);}
+};
+window.renderProtectedConversationContext = (container, data) => {
+  container.replaceChildren();
+  const item = data && data.item;
+  if (!item || data.completeness !== 'UNKNOWN' || data.verification !== 'UNVERIFIED') {
+    const p = document.createElement('p');
+    p.textContent = 'Protected conversation context unavailable or untrusted provenance.';
+    container.append(p);
+    return;
+  }
+  const heading = document.createElement('h3');
+  heading.textContent = 'Protected conversation context (read-only; sending disabled)';
+  const summary = document.createElement('pre');
+  summary.textContent = 'Conversation: ' + item.conversationId +
+    '\nConnection: ' + item.connectionId +
+    '\nProvider: ' + (item.provider || 'UNKNOWN') +
+    '\nPage: ' + (item.pageId || 'UNKNOWN') +
+    '\nVerification: ' + data.verification +
+    '\nCompleteness: ' + data.completeness +
+    '\nCustomer / Sender identity: UNKNOWN (never inferred)' +
+    '\nSending: disabled (read-only projection)' +
+    '\nHistory limit: ' + (item.messageHistoryLimit ?? 100) +
+    (item.messageHistoryTruncated ? ' (truncated)' : ' (completeness UNKNOWN)');
+  container.append(heading, summary);
+  for (const m of item.messages || []) {
+    const line = document.createElement('pre');
+    line.textContent = 'Speaker claim: ' + (m.speaker || 'unknown') +
+      '\nObserved: ' + (m.observedAt || 'UNKNOWN') +
+      '\nReceipt: ' + (m.receiptId || 'UNKNOWN') +
+      '\nMessage: ' + (m.messageId || 'UNKNOWN') +
+      '\nVerification: ' + (m.verification || 'UNVERIFIED') + ' | Completeness: ' + (m.completeness || 'UNKNOWN') +
+      '\nUtterance: ' + (m.utterance ?? 'UNKNOWN — message content not present in evidence');
+    container.append(line);
+  }
 };
 `;

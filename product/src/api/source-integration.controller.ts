@@ -96,13 +96,34 @@ export class SourceIntegrationController {
       return this.service.conversations(ctx, { ...(q.limit !== undefined ? {limit:Number(q.limit)}:{}), ...(q.cursor !== undefined ? {cursor:q.cursor}:{}), ...(q.conversationId !== undefined ? {conversationId:q.conversationId}:{}), ...(q.pageId !== undefined ? {pageId:q.pageId}: {}) });
     });
   }
-  @Get('conversations/:conversationId/context') @Header('Cache-Control', 'no-store') context(@Headers() h: Record<string,string|undefined>, @Param('conversationId') conversationId: string) {
+  @Get('conversations/:conversationId/context') @Header('Cache-Control', 'no-store') context(
+    @Headers() h: Record<string,string|undefined>,
+    @Param('conversationId') conversationId: string,
+    @Query() q: Record<string,string|undefined> = {},
+  ) {
     return this.run(h, async ctx => {
       if (!/^[A-Za-z0-9:_./-]{1,256}$/u.test(conversationId)) throw new SourceIntegrationError('INPUT_INVALID', 400);
-      const page = await this.service.conversations(ctx, { conversationId, limit: 1 });
-      const item = page.items[0];
-      if (!item || item.conversationId !== conversationId) throw new SourceIntegrationError('CONVERSATION_NOT_FOUND', 404);
-      return { item, completeness: 'UNKNOWN' as const, verification: 'UNVERIFIED' as const };
+      if (Object.keys(q).some(k => !['connectionId', 'pageId', 'provider'].includes(k))) {
+        throw new SourceIntegrationError('INPUT_INVALID', 400);
+      }
+      if (q.connectionId !== undefined) this.id(q.connectionId);
+      if (q.pageId !== undefined && (typeof q.pageId !== 'string' || !q.pageId || q.pageId.length > 256 || /[\x00-\x1f\x7f]/.test(q.pageId))) {
+        throw new SourceIntegrationError('INPUT_INVALID', 400);
+      }
+      if (q.provider !== undefined && q.provider !== 'pancake' && q.provider !== 'meta-page') {
+        throw new SourceIntegrationError('INPUT_INVALID', 400);
+      }
+      const page = await this.service.conversations(ctx, {
+        conversationId,
+        limit: 2,
+        ...(q.connectionId !== undefined ? { connectionId: q.connectionId } : {}),
+        ...(q.pageId !== undefined ? { pageId: q.pageId } : {}),
+        ...(q.provider !== undefined ? { provider: q.provider } : {}),
+      });
+      const matches = page.items.filter(candidate => candidate.conversationId === conversationId);
+      if (!matches.length) throw new SourceIntegrationError('CONVERSATION_NOT_FOUND', 404);
+      if (matches.length > 1 || page.nextCursor !== null) throw new SourceIntegrationError('CONVERSATION_SCOPE_AMBIGUOUS', 409);
+      return { item: matches[0], completeness: 'UNKNOWN' as const, verification: 'UNVERIFIED' as const };
     });
   }
 }

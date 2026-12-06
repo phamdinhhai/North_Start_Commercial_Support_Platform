@@ -254,3 +254,71 @@ test('tabs component matches data-orientation attribute values for horizontal st
   assert.match(tabs, /group-data-\[orientation=vertical\]\/tabs:justify-start/);
   assert.doesNotMatch(tabs, /\b(?:group-)?data-(?:horizontal|vertical)(?:\/|:)/);
 });
+
+test('protected conversation context helper enforces scoped path, provenance labels, and fail-closed errors', async () => {
+  const helper = await import(new URL('../src/modules/inbox/protected-conversation-context.ts', import.meta.url));
+  const connectionId = '00000000-0000-4000-8000-000000000001';
+  const path = helper.buildProtectedConversationContextPath({
+    conversationId: 'conv-1',
+    connectionId,
+    pageId: 'page-1',
+    provider: 'pancake',
+  });
+  assert.equal(
+    path,
+    `/v1/source-integrations/conversations/conv-1/context?connectionId=${connectionId}&pageId=page-1&provider=pancake`,
+  );
+  assert.throws(() => helper.buildProtectedConversationContextPath({ conversationId: 'bad id' }), /CONVERSATION_ID_INVALID/);
+
+  const valid = {
+    item: {
+      canonicalId: `["ws","${connectionId}","pancake","page-1","conv-1"]`,
+      conversationId: 'conv-1',
+      connectionId,
+      pageId: 'page-1',
+      provider: 'pancake',
+      messages: [],
+      completeness: 'UNKNOWN',
+      verification: 'UNVERIFIED',
+    },
+    completeness: 'UNKNOWN',
+    verification: 'UNVERIFIED',
+  };
+  assert.deepEqual(
+    helper.validateProtectedConversationContext(valid, {
+      conversationId: 'conv-1',
+      canonicalId: valid.item.canonicalId,
+      connectionId,
+    }),
+    valid,
+  );
+  assert.throws(
+    () => helper.validateProtectedConversationContext({ ...valid, verification: 'VERIFIED' }),
+    /UNTRUSTED_CONTEXT_PROVENANCE/,
+  );
+  assert.throws(
+    () => helper.validateProtectedConversationContext(valid, { conversationId: 'other-conv' }),
+    /CONVERSATION_SCOPE_MISMATCH/,
+  );
+  assert.throws(
+    () => helper.validateProtectedConversationContext(valid, { connectionId: '00000000-0000-4000-8000-000000000002' }),
+    /CONVERSATION_SCOPE_MISMATCH/,
+  );
+  assert.match(helper.formatProtectedConversationContextError({ status: 403 }), /không có quyền/i);
+  assert.match(helper.formatProtectedConversationContextError({ status: 409, body: { code: 'CONVERSATION_SCOPE_AMBIGUOUS' } }), /trộn ngữ cảnh/i);
+});
+
+test('native conversation panel exposes read-only protected conversation context without identity inference or sending', () => {
+  const panel = readFileSync(resolve(root, 'src/modules/inbox/NativeConversationPanel.tsx'), 'utf8');
+  const helper = readFileSync(resolve(root, 'src/modules/inbox/protected-conversation-context.ts'), 'utf8');
+  assert.match(helper, /\/v1\/source-integrations\/conversations\/\$\{encodeURIComponent\(conversationId\)\}\/context/);
+  assert.match(panel, /buildProtectedConversationContextPath/);
+  assert.match(panel, /validateProtectedConversationContext/);
+  assert.match(panel, /formatProtectedConversationContextError/);
+  assert.match(panel, /data-testid="protected-conversation-context"/);
+  assert.match(panel, /redirectOnForbidden:\s*false/);
+  assert.match(panel, /Chỉ đọc · Gửi tin bị khóa/);
+  assert.match(panel, /Customer \/ Sender identity/);
+  assert.match(panel, /UNKNOWN \(không suy diễn danh tính từ receipt\)/);
+  assert.doesNotMatch(panel, /method:\s*['"]POST['"]|\/send\b|\/messages\b/i);
+});

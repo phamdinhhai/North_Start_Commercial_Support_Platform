@@ -195,19 +195,31 @@ export const OPERATOR_SCRIPT = String.raw`
         button(a, 'reload-lead', 'Reload lead', () => openLead(selected.id));
         button(a, 'edit-context', 'Edit context', () => basic('Append context revision', '/context', 'context_edited', [['context-text', 'Context', 'textarea', true, d.currentContext?.text || ''], ['reason', 'Reason', 'textarea']], () => ({ text: v('context-text'), reason: v('reason') })));
         button(a, 'evidence', 'View original evidence', () => read('evidence', 'evidence_viewed'));
-        if (session.sourceIntegration) button(a, 'source-evidence', 'Inspect source observations', async () => {
-            const id = selected.id, generation = epoch;
-            let pageEpoch=0;
-            const page=async cursor=>{const ticket=++pageEpoch;try {
-                const data = await request('/v1/source-integrations/leads/' + id + '/evidence' + (cursor?'?cursor='+encodeURIComponent(cursor):''));
-                if (generation === epoch && ticket === pageEpoch && window.renderSourceEvidence) window.renderSourceEvidence($('read-view'), data,page);
-            } catch (e) { if (generation === epoch) msg('context-status', err(e), true); }};
-            await page();
-        });
         if (session.sourceIntegration) {
+            const inspectConversation = async target => {
+                const generation = epoch;
+                try {
+                    const q = new URLSearchParams();
+                    if (target.connectionId) q.set('connectionId', target.connectionId);
+                    if (target.pageId) q.set('pageId', target.pageId);
+                    if (target.provider === 'pancake' || target.provider === 'meta-page') q.set('provider', target.provider);
+                    const query = q.toString();
+                    const data = await request('/v1/source-integrations/conversations/' + encodeURIComponent(target.conversationId) + '/context' + (query ? '?' + query : ''));
+                    if (generation === epoch && window.renderProtectedConversationContext) window.renderProtectedConversationContext($('read-view'), data);
+                } catch (e) { if (generation === epoch) msg('context-status', err(e), true); }
+            };
+            button(a, 'source-evidence', 'Inspect source observations', async () => {
+                const id = selected.id, generation = epoch;
+                let pageEpoch=0;
+                const page=async cursor=>{const ticket=++pageEpoch;try {
+                    const data = await request('/v1/source-integrations/leads/' + id + '/evidence' + (cursor?'?cursor='+encodeURIComponent(cursor):''));
+                    if (generation === epoch && ticket === pageEpoch && window.renderSourceEvidence) window.renderSourceEvidence($('read-view'), data, page, inspectConversation);
+                } catch (e) { if (generation === epoch) msg('context-status', err(e), true); }};
+                await page();
+            });
             button(a,'linked-source-evidence','Inspect human-linked evidence',async()=>{const id=selected.id,generation=epoch;
                 try{const data=await request('/v1/source-integrations/leads/'+id+'/linked-evidence');
-                    if(generation===epoch&&window.renderSourceEvidence){window.renderSourceEvidence($('read-view'),data);const p=document.createElement('p');p.textContent='Human-confirmed context association only. Source is still synthetic / UNVERIFIED; no Customer or Lead identity merge.';$('read-view').prepend(p);}}
+                    if(generation===epoch&&window.renderSourceEvidence){window.renderSourceEvidence($('read-view'),data,undefined,inspectConversation);const p=document.createElement('p');p.textContent='Human-confirmed context association only. Source is still synthetic / UNVERIFIED; no Customer or Lead identity merge.';$('read-view').prepend(p);}}
                 catch(e){if(generation===epoch)msg('context-status',err(e),true);}});
             button(a,'source-link-history','View source link history',async()=>{const id=selected.id,generation=epoch;try{const data=await request('/v1/source-integrations/leads/'+id+'/source-links');if(generation===epoch){$('read-view').replaceChildren();const pre=document.createElement('pre');pre.textContent='Human linkage claims / rejected / unknown; source remains UNVERIFIED\n'+JSON.stringify(data,null,2);$('read-view').append(pre);}}catch(e){if(generation===epoch)msg('context-status',err(e),true);}});
             if(session.context?.role==='admin')button(a,'link-source-receipt','Associate source evidence with this episode',()=>dialog('Human evidence context association (no identity merge)',()=>{

@@ -66,10 +66,17 @@ export interface SourceConversationMessage { readonly messageId: string | null; 
 export interface SourceConversationLead { readonly leadId: string; readonly displayName: string; readonly status: string }
 export interface SourceConversation { readonly canonicalId: string; readonly conversationId: string; readonly connectionId: string; readonly pageId: string | null; readonly provider: SourceProvider | null; readonly messages: readonly SourceConversationMessage[]; readonly associatedLeads?: readonly SourceConversationLead[]; readonly associationState?: 'known' | 'none' | 'partial'; readonly messageHistoryLimit?: number; readonly messageHistoryTruncated?: boolean; readonly completeness: 'UNKNOWN'; readonly verification: 'UNVERIFIED' }
 export interface SourceConversationPage { readonly items: readonly SourceConversation[]; readonly nextCursor: string | null }
+export interface SourceConversationQuery extends SourceEvidencePageOptions {
+  readonly conversationId?: string;
+  readonly pageId?: string;
+  readonly connectionId?: string;
+  readonly provider?: SourceProvider;
+  readonly actorRole?: AuthContext['role'];
+}
 export interface SourceIntegrationStore {
   getConnection?(workspaceId: string, id: string): Promise<SourceConnection | null>;
   evidencePage?(workspaceId: string, leadId: string, actorId: string, options?: SourceEvidencePageOptions): Promise<SourceEvidencePage>;
-  conversationPage?(workspaceId: string, actorId: string, options?: SourceEvidencePageOptions & { readonly conversationId?: string; readonly pageId?: string; readonly actorRole?: AuthContext['role'] }): Promise<SourceConversationPage>;
+  conversationPage?(workspaceId: string, actorId: string, options?: SourceConversationQuery): Promise<SourceConversationPage>;
   createConnection(ctx: AuthContext, input: Pick<SourceConnection, 'provider' | 'route' | 'pageId'>): Promise<SourceConnection>;
   revokeConnection(ctx: AuthContext, id: string): Promise<SourceConnection>;
   listConnections(workspaceId: string): Promise<readonly SourceConnection[]>;
