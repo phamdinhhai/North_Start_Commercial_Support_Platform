@@ -156,7 +156,7 @@ function operatorTagComposition(db: PostgresService, members: MembershipReader, 
       } catch {
         throw new SyntheticOAuthError('OAUTH_CONFIGURATION_INVALID', 503);
       }
-      const persistence = config.pancakeReadBaseUrl !== undefined || config.metaPageReadBaseUrl !== undefined || config.googleAdsReadBaseUrl !== undefined || process.env.EXTERNAL_OAUTH_FIXTURE_CUSTODY_KEY
+      const persistence = config.pancakeReadBaseUrl !== undefined || config.metaPageReadBaseUrl !== undefined || config.googleAdsReadBaseUrl !== undefined || config.metaAdsReadBaseUrl !== undefined || process.env.EXTERNAL_OAUTH_FIXTURE_CUSTODY_KEY
         ? new PgFixtureCredentialPersistence(db)
         : undefined;
       return new SyntheticProviderOAuthService(config, new TestOnlyProviderCredentialStore(DEPLOYMENT_MODE!, true, persistence),

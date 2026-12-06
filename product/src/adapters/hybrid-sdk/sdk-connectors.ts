@@ -175,12 +175,16 @@ export class HubSpotReadConnector {
 
 /** Official Meta Business SDK read path. Writes are deliberately absent. */
 export class MetaAdsReadConnector {
-  private readonly api:FacebookAdsApi;
+  private readonly api?:FacebookAdsApi;
   private readonly baseUrl:string;
-  constructor(baseUrl:string, accessToken:string, private readonly accountId:string, private readonly currency:string, private readonly timezone:string) {
+  constructor(baseUrl:string, private readonly accessToken:string, private readonly accountId:string, private readonly currency:string, private readonly timezone:string, private readonly managedBearer = false) {
     if (!/^act_[A-Za-z0-9]+$/u.test(accountId) || !/^[A-Z]{3}$/u.test(currency) || !timezone || timezone.length > 128 || /[\x00-\x1f\x7f]/u.test(timezone)) throw new Error('META_SCOPE_INVALID');
-    if (!fixtureToken(accessToken,'meta')) throw new Error('FABRICATED_FIXTURE_TOKEN_REQUIRED');
-    this.baseUrl=validBase(baseUrl); this.api=new FacebookAdsApi(accessToken,'en_US',false);
+    const validToken = managedBearer
+      ? /^oauth-fixture-[A-Za-z0-9_-]{32,256}$/u.test(accessToken) && !accessToken.startsWith('oauth-fixture-refresh-')
+      : fixtureToken(accessToken,'meta');
+    if (!validToken) throw new Error('FABRICATED_FIXTURE_TOKEN_REQUIRED');
+    this.baseUrl=validBase(baseUrl);
+    if (!managedBearer) this.api=new FacebookAdsApi(accessToken,'en_US',false);
   }
   async insights(dateStart:string,dateStop:string,after?:string):Promise<MetaInsight[]> {
     return (await this.readPage(dateStart,dateStop,after)).records;
@@ -191,7 +195,14 @@ export class MetaAdsReadConnector {
     if (after !== undefined && !validCursor(after)) throw new Error('META_CURSOR_INVALID');
     const params:Record<string,unknown> = {level:'campaign',fields:'campaign_id,campaign_name,account_id,account_currency,date_start,date_stop,impressions,spend',time_range:JSON.stringify({since:dateStart,until:dateStop}),...(after !== undefined ? {after} : {})};
     let value:{data?:Array<Record<string,unknown>>;paging?:{cursors?:{after?:unknown}}};
-    try{value=await withBoundedFixtureRelay(this.baseUrl,baseUrl=>this.api.call('GET',[this.accountId,'insights'],params,{},false,baseUrl)) as typeof value;}catch(error){return safeError(error);}
+    try{value=await withBoundedFixtureRelay(this.baseUrl,async baseUrl=>{
+      if (this.api) return this.api.call('GET',[this.accountId,'insights'],params,{},false,baseUrl);
+      const endpoint = new URL([FacebookAdsApi.VERSION, this.accountId, 'insights'].join('/'), baseUrl + '/');
+      for (const [key, item] of Object.entries(params)) endpoint.searchParams.set(key, String(item));
+      const response = await fetch(endpoint, { headers: { authorization: 'Bearer ' + this.accessToken }, redirect: 'error', signal: AbortSignal.timeout(2500) });
+      if (!response.ok) throw { status: response.status };
+      return response.json();
+    }) as typeof value;}catch(error){return safeError(error);}
     if (!Array.isArray(value?.data)||value.data.length>100) throw new Error('META_SCHEMA_INVALID');
     const cursor=value.paging?.cursors?.after??null;
     if(cursor!==null&&!validCursor(cursor))throw new Error('META_SCHEMA_INVALID');

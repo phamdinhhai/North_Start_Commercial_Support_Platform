@@ -64,7 +64,12 @@ export class SyntheticProviderOAuthService {
       this.configured.set(key, { ...connection, scopes: [...connection.scopes] });
     }
     const endpoints = new Map<ProviderConnectionIdentity['provider'], string>();
-    for (const [provider, baseUrl] of [['pancake', config.pancakeReadBaseUrl], ['meta-page', config.metaPageReadBaseUrl], ['google-ads', config.googleAdsReadBaseUrl]] as const) {
+    for (const [provider, baseUrl] of [
+      ['pancake', config.pancakeReadBaseUrl],
+      ['meta-page', config.metaPageReadBaseUrl],
+      ['google-ads', config.googleAdsReadBaseUrl],
+      ['meta-ads', config.metaAdsReadBaseUrl],
+    ] as const) {
       if (baseUrl === undefined) continue;
       const endpoint = fixtureOAuthUrl(`${baseUrl}fixture-validation`);
       if (endpoint.pathname !== '/fixture-validation') throw new SyntheticOAuthError('OAUTH_CONFIGURATION_INVALID', 503);
@@ -208,7 +213,7 @@ export class SyntheticProviderOAuthService {
     const rule = managedFixtureReadRule(scope);
     if (!rule || binding?.provider !== rule.provider || binding.accountId !== scope.accountId ||
         !binding.scopes.includes(rule.permission)) return undefined;
-    if (metaLeadFormPermission(scope) && binding.scopes.length !== 1) return undefined;
+    if ((metaLeadFormPermission(scope) || rule.provider === 'meta-ads') && binding.scopes.length !== 1) return undefined;
     return binding;
   }
 

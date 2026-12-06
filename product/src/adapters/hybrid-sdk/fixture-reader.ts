@@ -1,5 +1,5 @@
 import {IntegrationError, isApiFixtureSurface, type IntegrationScope} from '../../ports/integration';
-import type {CheckHybridEnrollment, HybridFixtureReader, ManagedFixtureCredential} from '../../ports/hybrid-fixture-reader';
+import type {CheckHybridEnrollment, HybridFixtureReadContext, HybridFixtureReader, ManagedFixtureCredential} from '../../ports/hybrid-fixture-reader';
 import type {AuthContext} from '../../ports/auth';
 import {FixtureReadBudget} from '../../ports/fixture-read-budget';
 import {HubSpotReadConnector, MetaAdsReadConnector} from './sdk-connectors';
@@ -108,14 +108,14 @@ export class ConfiguredHybridFixtureReader implements HybridFixtureReader {
   if (this.managed?.supports(scope)) return this.managed.status(ctx, scope);
   return undefined;
  }
- read(scope:IntegrationScope, beforeDispatch?: CheckHybridEnrollment):ReturnType<HybridFixtureReader['read']> {
-  return this.readFixture(scope, beforeDispatch, false);
+ read(scope:IntegrationScope, beforeDispatch?: CheckHybridEnrollment, context?: HybridFixtureReadContext):ReturnType<HybridFixtureReader['read']> {
+  return this.readFixture(scope, beforeDispatch, false, context);
  }
  readPancakeTechnicalHistory(scope:IntegrationScope, beforeDispatch?: CheckHybridEnrollment) {
   if (scope.providerSurface !== 'pancake-conversations') throw new IntegrationError('PROVIDER_OPERATION_SCOPE_MISMATCH', 403);
   return this.readFixture(scope, beforeDispatch, true);
  }
- private async readFixture(scope:IntegrationScope, beforeDispatch: CheckHybridEnrollment | undefined, technicalHistory: boolean):ReturnType<HybridFixtureReader['read']> {
+ private async readFixture(scope:IntegrationScope, beforeDispatch: CheckHybridEnrollment | undefined, technicalHistory: boolean, context?: HybridFixtureReadContext):ReturnType<HybridFixtureReader['read']> {
   if (scope.providerSurface === 'meta-lead-ads') throw new IntegrationError('PROVIDER_OPERATION_SCOPE_MISMATCH', 403);
   if (this.managed?.owns(scope)) {
    this.budget.consume(scope);
@@ -131,6 +131,50 @@ export class ConfiguredHybridFixtureReader implements HybridFixtureReader {
     return { ...result, credentialFence };
    }
    if (scope.providerSurface === 'meta-lead-forms') throw new IntegrationError('PROVIDER_OPERATION_SCOPE_MISMATCH', 403);
+   if (scope.providerSurface === 'meta-ads') {
+    const campaignId = scope.target?.campaignId;
+    if (!/^act_[1-9]\d{0,19}$/u.test(scope.accountId) || !campaignId || !/^fixture-[1-9]\d{0,19}$/u.test(campaignId)) {
+      throw new IntegrationError('PROVIDER_OPERATION_SCOPE_MISMATCH', 403);
+    }
+    const currency = context?.currency;
+    const timezone = context?.accountTimezone;
+    const periodStart = context?.periodStart;
+    const periodEnd = context?.periodEnd;
+    if (!currency || !timezone || !periodStart || !periodEnd) {
+      throw new IntegrationError('PROVIDER_OPERATION_SCOPE_MISMATCH', 403);
+    }
+    const connector = new MetaAdsReadConnector(baseUrl, credential.secret, scope.accountId, currency, timezone, true);
+    const bareCampaignId = campaignId.replace(/^fixture-/u, '');
+    let after: string | undefined;
+    const cursors = new Set<string>();
+    const deadline = Date.now() + 7_500;
+    for (let pageNumber = 0; pageNumber < 25; pageNumber++) {
+      await recheck();
+      if (Date.now() >= deadline) throw new IntegrationError('PROVIDER_SEARCH_INCOMPLETE', 409);
+      const page = await connector.readPage(periodStart, periodEnd, after);
+      const row = page.records.find(v => v.campaignId === campaignId || v.campaignId === bareCampaignId);
+      if (row) return {
+        native: { accountId: row.accountId, campaignId: row.campaignId! },
+        facts: {
+          ...(typeof row.campaignName === 'string' ? { campaignName: row.campaignName } : {}),
+          dateStart: row.dateStart,
+          dateStop: row.dateStop,
+          impressions: row.impressions,
+          spend: row.spendDecimal,
+          currency: row.currency,
+          timezone: row.timezone,
+          reportingFacts: { ...row.reportingFacts },
+          completeness: page.completeness,
+        },
+        credentialFence,
+      };
+      if (page.nextCursor === null) throw new Error('META_SCOPE_MISMATCH');
+      if (cursors.has(page.nextCursor)) throw new Error('META_PAGINATION_INVALID');
+      cursors.add(page.nextCursor);
+      after = page.nextCursor;
+    }
+    throw new IntegrationError('PROVIDER_SEARCH_INCOMPLETE', 409);
+   }
    if (scope.providerSurface === 'google-ads' || scope.providerSurface === 'google-ads-ad-groups') {
     const target = scope.target;
     const campaignId = target?.campaignId?.replace(/^fixture-/u, '');

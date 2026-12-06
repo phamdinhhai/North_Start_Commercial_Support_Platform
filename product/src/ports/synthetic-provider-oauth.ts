@@ -25,6 +25,8 @@ export interface SyntheticOAuthConfig {
   readonly metaPageReadBaseUrl?: string;
   /** Loopback-only Google Ads Search emulator used by the synthetic authority. */
   readonly googleAdsReadBaseUrl?: string;
+  /** Loopback-only Meta Ads Insights emulator used by the synthetic authority. */
+  readonly metaAdsReadBaseUrl?: string;
 }
 
 export class SyntheticOAuthError extends Error {

@@ -22,11 +22,18 @@ export interface ManagedFixtureCredential {
   verify(scope: IntegrationScope, credential: ProviderReadCredentialFence, check?: CheckHybridEnrollment): Promise<void>;
 }
 
+export interface HybridFixtureReadContext {
+  readonly periodStart?: string;
+  readonly periodEnd?: string;
+  readonly accountTimezone?: string;
+  readonly currency?: string;
+}
+
 /** Only the composition root supplies this reader; clients cannot submit API authority. */
 export interface HybridFixtureReader {
   supports?(scope: IntegrationScope): boolean;
   credentialStatus?(ctx: AuthContext, scope: IntegrationScope): Promise<ManagedFixtureCredentialView | undefined>;
-  read(scope: IntegrationScope, beforeDispatch?: CheckHybridEnrollment): Promise<{
+  read(scope: IntegrationScope, beforeDispatch?: CheckHybridEnrollment, context?: HybridFixtureReadContext): Promise<{
     native: Readonly<Record<string, string>>;
     facts?: HybridFixtureFacts;
     credentialFence?: ProviderReadCredentialFence;

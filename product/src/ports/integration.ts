@@ -91,6 +91,12 @@ export function managedFixtureReadRule(scope: IntegrationScope) {
             : Boolean(scope.target?.campaignId && scope.target?.adGroupId && /^fixture-[1-9]\d{0,19}$/u.test(scope.target.campaignId) && /^fixture-[1-9]\d{0,19}$/u.test(scope.target.adGroupId)))) {
         return { provider: 'google-ads', permission: 'ads.reporting.read' } as const;
     }
+    if (scope.providerSurface === 'meta-ads' &&
+        /^act_[1-9]\d{0,19}$/u.test(scope.accountId) &&
+        scope.accountId === scope.pageId &&
+        Boolean(scope.target?.campaignId && /^fixture-[1-9]\d{0,19}$/u.test(scope.target.campaignId))) {
+        return { provider: 'meta-ads', permission: 'ads_read' } as const;
+    }
     if (scope.accountId !== scope.pageId || !scope.target?.conversationId) return undefined;
     if (scope.providerSurface === 'pancake-conversations' && scope.target.pageId === scope.accountId) {
         return { provider: 'pancake', permission: 'messages.read' } as const;
