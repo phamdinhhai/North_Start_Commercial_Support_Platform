@@ -25,16 +25,16 @@ export class PgQualificationStore implements QualificationStore {
         'SELECT version,source_envelope_id FROM lead WHERE id=$1 AND workspace_id=$2 FOR UPDATE', [leadId, workspaceId]);
       if (!lead.rows[0]) throw new PilotDomainError('LEAD_NOT_FOUND', 404, 'lead not found');
       if (lead.rows[0].version !== input.expectedLeadVersion) throw new PilotDomainError('STALE_VERSION', 409, 'lead version is stale');
-      const admitted = await tx.query<{ native_observation_id: string; provider_lead_id: string }>(`SELECT a.native_observation_id,a.provider_lead_id FROM pilot_meta_observation_admission a
+      const admitted = await tx.query<{ native_observation_id: string; provider_lead_id: string; commercial_envelope_id: string }>(`SELECT a.native_observation_id,a.provider_lead_id,a.commercial_envelope_id FROM pilot_meta_observation_admission a
           JOIN integration_receipt r ON r.id=a.receipt_id
-          WHERE a.workspace_id=$1 AND a.lead_id=$2 AND a.commercial_envelope_id=$3
-            AND a.native_observation_id=$5
+          WHERE a.workspace_id=$1 AND a.lead_id=$2 AND a.native_observation_id=$5
             AND (r.metadata #>> '{observation,facts,providerResourceId}'=$4
               OR r.metadata->'observation'->'facts'->'leads' ? $4)`, [workspaceId, leadId, input.sourceEvidenceRef, input.providerLeadId, input.nativeObservationId]);
       const admittedObservation = Boolean(admitted.rows[0]);
       if (admittedObservation && (admitted.rows[0].native_observation_id !== input.nativeObservationId || admitted.rows[0].provider_lead_id !== input.providerLeadId)) {
         throw new PilotDomainError('EVIDENCE_NOT_RELATED', 422, 'qualification evidence is not related to this observation');
       }
+      const effectiveEvidenceRef = admittedObservation ? admitted.rows[0].commercial_envelope_id : input.sourceEvidenceRef;
       if (!admittedObservation && lead.rows[0].source_envelope_id !== input.sourceEvidenceRef) {
         throw new PilotDomainError('EVIDENCE_NOT_RELATED', 422, 'qualification evidence is not related to this Lead');
       }
@@ -65,7 +65,7 @@ export class PgQualificationStore implements QualificationStore {
           (id,lead_id,workspace_id,actor,native_observation_id,provider_lead_id,source_evidence_ref,contact_kind,contact_available,contact_value_digest,contact_validity,requirements_digest,decision,expected_lead_version,idempotency_key)
          VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)
          RETURNING id,lead_id,workspace_id,actor,native_observation_id,provider_lead_id,source_evidence_ref,contact_kind,contact_available,contact_value_digest,contact_validity,requirements_digest,decision,expected_lead_version,idempotency_key,recorded_at`,
-        [id, leadId, workspaceId, actor, input.nativeObservationId, input.providerLeadId, input.sourceEvidenceRef, input.contactKind,
+        [id, leadId, workspaceId, actor, input.nativeObservationId, input.providerLeadId, effectiveEvidenceRef, input.contactKind,
           contactAvailable, contactValueDigest ? `${contactValueDigest.kid}:${contactValueDigest.value}` : null, input.contactValidity,
           requirementsDigest ? `${requirementsDigest.kid}:${requirementsDigest.value}` : null, input.decision, input.expectedLeadVersion, input.idempotencyKey]);
       await tx.query(
