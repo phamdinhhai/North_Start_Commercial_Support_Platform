@@ -19,7 +19,7 @@ export class SourceIntegrationService {
     const reportingProvider = ['google-ads','tiktok-ads','meta-ads'].includes(input?.provider as string);
     const validRoute = reportingProvider ? input.route === `${input.provider}-reporting` : input.route === `${input.provider}-synthetic`;
     if (!input || Object.keys(input).sort().join() !== 'pageId,provider,route' ||
-      !['pancake','meta-page','google-ads','tiktok-ads','meta-ads'].includes(input.provider) || !validRoute ||
+      !['pancake','meta-page','zalo-personal','google-ads','tiktok-ads','meta-ads'].includes(input.provider) || !validRoute ||
       typeof input.pageId !== 'string' || !input.pageId || input.pageId.length > 256 || /[\x00-\x1f\x7f]/.test(input.pageId))
       throw new SourceIntegrationError('INPUT_INVALID',400);
     return this.store.createConnection(ctx,input);

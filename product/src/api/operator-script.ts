@@ -69,8 +69,8 @@ export const OPERATOR_SCRIPT = String.raw`
         root.hidden = !(session.authenticated && session.sourceIntegration && session.context?.role === 'admin');
         if (!root.hidden && window.mountSyntheticSources) sourceCleanup = window.mountSyntheticSources({container: root, request, openLead,
             createConnection: () => dialog('Create synthetic source connection', () => {
-                choices('source-provider', 'Provider fixture', [['pancake', 'Pancake synthetic'], ['meta-page', 'Meta Page synthetic']]);
-                field('source-page', 'Transport page ID', 'text', true, 'synthetic-page-1');
+                choices('source-provider', 'Provider fixture', [['pancake', 'Pancake synthetic'], ['meta-page', 'Meta Page synthetic'], ['zalo-personal', 'Zalo Personal synthetic']]);
+                field('source-page', 'Transport page/account ID', 'text', true, 'synthetic-page-1');
             }, async () => {
                 const provider = v('source-provider');
                 const result = await request('/v1/source-integrations/connections', {method:'POST', body:JSON.stringify({provider, route:provider + '-synthetic', pageId:v('source-page')})});
@@ -202,7 +202,7 @@ export const OPERATOR_SCRIPT = String.raw`
                     const q = new URLSearchParams();
                     if (target.connectionId) q.set('connectionId', target.connectionId);
                     if (target.pageId) q.set('pageId', target.pageId);
-                    if (target.provider === 'pancake' || target.provider === 'meta-page') q.set('provider', target.provider);
+                    if (target.provider === 'pancake' || target.provider === 'meta-page' || target.provider === 'zalo-personal') q.set('provider', target.provider);
                     const query = q.toString();
                     const data = await request('/v1/source-integrations/conversations/' + encodeURIComponent(target.conversationId) + '/context' + (query ? '?' + query : ''));
                     if (generation === epoch && window.renderProtectedConversationContext) window.renderProtectedConversationContext($('read-view'), data);

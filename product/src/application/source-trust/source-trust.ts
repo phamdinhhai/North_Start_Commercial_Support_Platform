@@ -17,7 +17,9 @@ export function assertSyntheticSourceAdmission(o: SourceTrustObservation, contex
 /** Declared Pancake-to-Meta mapping is permitted only as a fabricated candidate. */
 export function assertSyntheticNativeIdentity(o: SourceTrustObservation): void {
   const n = o.native;
-  if ((o.provider === 'meta-page' && (n.system === 'pancake' || (n.pageId !== null && n.pageId !== o.accountId))) ||
+  if ((o.provider === 'meta-page' && (n.system === 'pancake' || n.system === 'zalo-personal' || (n.pageId !== null && n.pageId !== o.accountId))) ||
+      (o.provider === 'pancake' && n.system === 'zalo-personal') ||
+      (o.provider === 'zalo-personal' && ((n.system !== null && n.system !== 'zalo-personal') || (n.pageId !== null && n.pageId !== o.accountId))) ||
       (n.revision !== null && n.eventId === null)) {
     throw new SourceIntegrationError('SOURCE_NATIVE_INVALID', 400);
   }

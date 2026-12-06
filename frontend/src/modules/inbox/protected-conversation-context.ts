@@ -63,7 +63,7 @@ export function buildProtectedConversationContextPath(target: {
   if (typeof target.pageId === 'string' && target.pageId.trim()) {
     params.set('pageId', target.pageId.trim());
   }
-  if (target.provider === 'pancake' || target.provider === 'meta-page') {
+  if (target.provider === 'pancake' || target.provider === 'meta-page' || target.provider === 'zalo-personal') {
     params.set('provider', target.provider);
   }
   const query = params.toString();

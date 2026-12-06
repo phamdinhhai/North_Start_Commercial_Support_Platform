@@ -92,8 +92,21 @@ export class SourceIntegrationController {
   }
   @Get('conversations') @Header('Cache-Control', 'no-store') conversations(@Headers() h: Record<string,string|undefined>, @Query() q: Record<string,string|undefined>) {
     return this.run(h, ctx => {
-      if (Object.keys(q).some(k => !['limit','cursor','conversationId','pageId'].includes(k)) || (q.limit !== undefined && (!Number.isInteger(Number(q.limit)) || Number(q.limit)<1 || Number(q.limit)>100)) || (q.cursor !== undefined && q.cursor.length > 2048)) throw new SourceIntegrationError('INPUT_INVALID',400);
-      return this.service.conversations(ctx, { ...(q.limit !== undefined ? {limit:Number(q.limit)}:{}), ...(q.cursor !== undefined ? {cursor:q.cursor}:{}), ...(q.conversationId !== undefined ? {conversationId:q.conversationId}:{}), ...(q.pageId !== undefined ? {pageId:q.pageId}: {}) });
+      if (Object.keys(q).some(k => !['limit','cursor','conversationId','pageId','connectionId','provider'].includes(k)) ||
+        (q.limit !== undefined && (!Number.isInteger(Number(q.limit)) || Number(q.limit)<1 || Number(q.limit)>100)) ||
+        (q.cursor !== undefined && q.cursor.length > 2048)) throw new SourceIntegrationError('INPUT_INVALID',400);
+      if (q.connectionId !== undefined) this.id(q.connectionId);
+      if (q.provider !== undefined && q.provider !== 'pancake' && q.provider !== 'meta-page' && q.provider !== 'zalo-personal') {
+        throw new SourceIntegrationError('INPUT_INVALID', 400);
+      }
+      return this.service.conversations(ctx, {
+        ...(q.limit !== undefined ? {limit:Number(q.limit)}:{}),
+        ...(q.cursor !== undefined ? {cursor:q.cursor}:{}),
+        ...(q.conversationId !== undefined ? {conversationId:q.conversationId}:{}),
+        ...(q.pageId !== undefined ? {pageId:q.pageId}: {}),
+        ...(q.connectionId !== undefined ? {connectionId:q.connectionId}: {}),
+        ...(q.provider !== undefined ? {provider:q.provider}: {}),
+      });
     });
   }
   @Get('conversations/:conversationId/context') @Header('Cache-Control', 'no-store') context(
@@ -110,7 +123,7 @@ export class SourceIntegrationController {
       if (q.pageId !== undefined && (typeof q.pageId !== 'string' || !q.pageId || q.pageId.length > 256 || /[\x00-\x1f\x7f]/.test(q.pageId))) {
         throw new SourceIntegrationError('INPUT_INVALID', 400);
       }
-      if (q.provider !== undefined && q.provider !== 'pancake' && q.provider !== 'meta-page') {
+      if (q.provider !== undefined && q.provider !== 'pancake' && q.provider !== 'meta-page' && q.provider !== 'zalo-personal') {
         throw new SourceIntegrationError('INPUT_INVALID', 400);
       }
       const page = await this.service.conversations(ctx, {

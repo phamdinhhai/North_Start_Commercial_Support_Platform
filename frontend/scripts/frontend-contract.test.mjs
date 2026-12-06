@@ -268,6 +268,16 @@ test('protected conversation context helper enforces scoped path, provenance lab
     path,
     `/v1/source-integrations/conversations/conv-1/context?connectionId=${connectionId}&pageId=page-1&provider=pancake`,
   );
+  const zaloPath = helper.buildProtectedConversationContextPath({
+    conversationId: 'zalo-thread-1',
+    connectionId,
+    pageId: 'zalo-acct-1',
+    provider: 'zalo-personal',
+  });
+  assert.equal(
+    zaloPath,
+    `/v1/source-integrations/conversations/zalo-thread-1/context?connectionId=${connectionId}&pageId=zalo-acct-1&provider=zalo-personal`,
+  );
   assert.throws(() => helper.buildProtectedConversationContextPath({ conversationId: 'bad id' }), /CONVERSATION_ID_INVALID/);
 
   const valid = {

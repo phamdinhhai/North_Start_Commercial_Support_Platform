@@ -67,4 +67,58 @@ describe('synthetic source trust adversarial boundary', () => {
     }
     expect(lines).toHaveLength(2);
   });
+  it('isolates zalo-personal native identity from pancake/meta-page and refuses cross-provider system spoofing', () => {
+    const zaloConn: SourceConnection = {
+      id: 'local-zalo',
+      workspaceId: 'workspace-a',
+      provider: 'zalo-personal',
+      route: 'zalo-personal-synthetic',
+      pageId: 'zalo-acct-a',
+      status: 'active',
+      health: 'SYNTHETIC_ONLY',
+    };
+    const zaloObs: SourceObservation = {
+      ...observation(),
+      provider: 'zalo-personal',
+      route: 'zalo-personal-synthetic',
+      accountId: 'zalo-acct-a',
+      native: {
+        system: 'zalo-personal',
+        pageId: 'zalo-acct-a',
+        conversationId: 'zalo-thread-a',
+        messageId: 'zalo-msg-a',
+        eventId: null,
+        revision: null,
+      },
+    };
+    expect(projectSourceTrust(zaloObs, { workspaceId: 'workspace-a', connection: zaloConn })).toMatchObject({
+      authority: 'LOCAL_SYNTHETIC_FIXTURE',
+      verification: 'UNVERIFIED',
+      nativeMapping: 'USER_ASSERTED_CANDIDATE',
+      providerAttestation: 'NOT_AVAILABLE',
+    });
+    for (const badNative of [
+      { ...zaloObs.native, system: 'meta' as const },
+      { ...zaloObs.native, system: 'pancake' as const },
+      { ...zaloObs.native, pageId: 'other-zalo-acct' },
+    ]) {
+      expect(() => assertSyntheticNativeIdentity({ ...zaloObs, native: badNative })).toThrow('SOURCE_NATIVE_INVALID');
+    }
+    expect(() =>
+      assertSyntheticNativeIdentity({
+        ...observation(),
+        provider: 'pancake',
+        route: 'pancake-synthetic',
+        native: { ...observation().native, system: 'zalo-personal' },
+      }),
+    ).toThrow('SOURCE_NATIVE_INVALID');
+    expect(() =>
+      assertSyntheticNativeIdentity({
+        ...observation(),
+        provider: 'meta-page',
+        route: 'meta-page-synthetic',
+        native: { ...observation().native, system: 'zalo-personal' },
+      }),
+    ).toThrow('SOURCE_NATIVE_INVALID');
+  });
 });

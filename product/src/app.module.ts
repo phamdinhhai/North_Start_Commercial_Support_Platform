@@ -43,6 +43,7 @@ import { SourceFixtureIntake } from './application/source-integration/fixture-in
 import { SOURCE_FIXTURE_DECODER, type SourceFixtureDecoder } from './ports/source-fixture-decoder';
 import { decodePancakeSynthetic, PANCAKE_SYNTHETIC_FIXTURE } from './adapters/pancake-synthetic/pancake-synthetic';
 import { decodeMetaSynthetic, META_SYNTHETIC_FIXTURE } from './adapters/meta-synthetic/meta-page-fixture';
+import { decodeZaloPersonalSynthetic, ZALO_PERSONAL_SYNTHETIC_FIXTURE } from './adapters/zalo-personal-synthetic/zalo-personal-fixture';
 import { SourceContinuityController } from './api/source-continuity.controller';
 import { OperatorSyncHealthController } from './api/operator-sync-health.controller';
 import { OperatorSyncHealthQuery } from './application/operator-sync-health';
@@ -131,8 +132,18 @@ function operatorTagComposition(db: PostgresService, members: MembershipReader, 
       return new OperatorSyncHealthQuery(new PgOperatorSyncHealthReader(db),new PgSyncCheckpointStore(db,admitSyncObservation,async()=>{throw new SourceIntegrationError('WORKER_NOT_CONFIGURED',403);},receiptObserver),enabled);
     }},
     { provide: SOURCE_FIXTURE_DECODER, useValue: {
-      decode: (provider, input) => provider === 'pancake' ? decodePancakeSynthetic(input) : decodeMetaSynthetic(input),
-      example: provider => structuredClone(provider === 'pancake' ? PANCAKE_SYNTHETIC_FIXTURE : META_SYNTHETIC_FIXTURE),
+      decode: (provider, input) => {
+        if (provider === 'pancake') return decodePancakeSynthetic(input);
+        if (provider === 'meta-page') return decodeMetaSynthetic(input);
+        if (provider === 'zalo-personal') return decodeZaloPersonalSynthetic(input);
+        throw new SourceIntegrationError('SOURCE_SCHEMA_INVALID', 400);
+      },
+      example: provider => {
+        if (provider === 'pancake') return structuredClone(PANCAKE_SYNTHETIC_FIXTURE);
+        if (provider === 'meta-page') return structuredClone(META_SYNTHETIC_FIXTURE);
+        if (provider === 'zalo-personal') return structuredClone(ZALO_PERSONAL_SYNTHETIC_FIXTURE);
+        throw new SourceIntegrationError('SOURCE_SCHEMA_INVALID', 400);
+      },
     } satisfies SourceFixtureDecoder },
     { provide: SourceFixtureIntake, inject: [SourceIntegrationService, SOURCE_FIXTURE_DECODER],
       useFactory: (service: SourceIntegrationService, decoder: SourceFixtureDecoder) => new SourceFixtureIntake(service, decoder) },

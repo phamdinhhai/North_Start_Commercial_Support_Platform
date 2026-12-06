@@ -83,6 +83,7 @@ describe('Migrator — PH3 T3-08', () => {
       '031_meta_observation_admission',
       '032_typed_provider_reporting',
       '033_ads_provider_authority',
+      '034_zalo_personal_source_authority',
     ]);
     expect(files.every((m) => m.up.length > 0 && m.down.length > 0)).toBe(true);
 

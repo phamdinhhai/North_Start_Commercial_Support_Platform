@@ -2,9 +2,10 @@ import type { AuthContext } from './auth';
 import type { CommercialEnvelope } from '../domain/envelope/envelope';
 
 /** ADR-005/007: fabricated source evidence only; never a verified provider event. */
-export type SourceProvider = 'pancake' | 'meta-page' | 'google-ads' | 'tiktok-ads' | 'meta-ads';
-export type SourceRoute = 'pancake-synthetic' | 'meta-page-synthetic' | 'google-ads-synthetic' | 'tiktok-ads-synthetic' | 'meta-ads-synthetic'
+export type SourceProvider = 'pancake' | 'meta-page' | 'zalo-personal' | 'google-ads' | 'tiktok-ads' | 'meta-ads';
+export type SourceRoute = 'pancake-synthetic' | 'meta-page-synthetic' | 'zalo-personal-synthetic' | 'google-ads-synthetic' | 'tiktok-ads-synthetic' | 'meta-ads-synthetic'
   | 'google-ads-reporting' | 'tiktok-ads-reporting' | 'meta-ads-reporting';
+export type SourceNativeSystem = 'meta' | 'pancake' | 'zalo-personal';
 export interface SourceObservation {
   readonly schemaVersion: 1;
   readonly provider: SourceProvider;
@@ -17,7 +18,7 @@ export interface SourceObservation {
   readonly verification: 'UNVERIFIED';
   readonly receiptId: string;
   readonly native: {
-    readonly system: 'meta' | 'pancake' | null;
+    readonly system: SourceNativeSystem | null;
     readonly pageId: string | null;
     readonly conversationId: string | null;
     readonly messageId: string | null;
