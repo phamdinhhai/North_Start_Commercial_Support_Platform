@@ -21,6 +21,9 @@ interface CredentialRow {
 const ACCESS = /^oauth-fixture-[A-Za-z0-9_-]{32,256}$/u;
 const REFRESH = /^oauth-fixture-refresh-[A-Za-z0-9_-]{32,256}$/u;
 const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/u;
+const ADS_PROVIDERS = new Set<FixtureCredentialEntry['provider']>(['google-ads', 'tiktok-ads', 'meta-ads']);
+const ADS_REPORTING_PURPOSE = 'acquisition-reporting';
+const isAdsProvider = (provider: FixtureCredentialEntry['provider']): boolean => ADS_PROVIDERS.has(provider);
 const unavailable = () => new ProviderCredentialError('CREDENTIAL_UNAVAILABLE', 503);
 
 export class PgFixtureCredentialPersistence implements FixtureCredentialPersistence {
@@ -53,10 +56,51 @@ export class PgFixtureCredentialPersistence implements FixtureCredentialPersiste
 
   private async requireSource(tx: SqlExecutor, binding: ProviderConnectionIdentity) {
     if (!UUID.test(binding.connectionId)) throw new ProviderCredentialError('CREDENTIAL_SCOPE_MISMATCH', 403);
+    const expectedRoute = isAdsProvider(binding.provider) ? `${binding.provider}-reporting` : `${binding.provider}-synthetic`;
     const source = await tx.query(`SELECT id FROM source_connection WHERE workspace_id=$1 AND id=$2
-      AND provider=$3 AND page_id=$4 AND status='active' FOR SHARE`,
-    [binding.workspaceId, binding.connectionId, binding.provider, binding.accountId]);
+      AND provider=$3 AND route=$4 AND page_id=$5 AND status='active' FOR SHARE`,
+    [binding.workspaceId, binding.connectionId, binding.provider, expectedRoute, binding.accountId]);
     if (!source.rowCount) throw new ProviderCredentialError('CREDENTIAL_SCOPE_MISMATCH', 403);
+  }
+
+  private async syncAdsBinding(tx: SqlExecutor, next: FixtureCredentialEntry) {
+    if (!isAdsProvider(next.provider) || next.state === 'REVOKED') return;
+    if (!next.accountId || next.accountId.length > 256 || !Number.isSafeInteger(next.version) || next.version < 1) {
+      throw new ProviderCredentialError('CREDENTIAL_SCOPE_MISMATCH', 403);
+    }
+    const existing = await tx.query<{ provider: string; purpose: string; advertiser_scope: string; credential_version: number }>(
+      `SELECT provider, purpose, advertiser_scope, credential_version
+        FROM ads_provider_binding
+        WHERE workspace_id=$1 AND connection_id=$2
+        FOR UPDATE`,
+      [next.workspaceId, next.connectionId],
+    );
+    const row = existing.rows[0];
+    if (!row) {
+      const inserted = await tx.query(
+        `INSERT INTO ads_provider_binding (workspace_id, connection_id, provider, purpose, advertiser_scope, credential_version)
+          VALUES ($1, $2, $3, $4, $5, $6)
+          ON CONFLICT (workspace_id, connection_id) DO NOTHING`,
+        [next.workspaceId, next.connectionId, next.provider, ADS_REPORTING_PURPOSE, next.accountId, next.version],
+      );
+      if (inserted.rowCount !== 1) throw new ProviderCredentialError('CREDENTIAL_VERSION_CONFLICT', 409);
+      return;
+    }
+    if (row.provider !== next.provider || row.purpose !== ADS_REPORTING_PURPOSE || row.advertiser_scope !== next.accountId) {
+      throw new ProviderCredentialError('CREDENTIAL_SCOPE_MISMATCH', 403);
+    }
+    if (row.credential_version > next.version) {
+      throw new ProviderCredentialError('CREDENTIAL_VERSION_CONFLICT', 409);
+    }
+    if (row.credential_version < next.version) {
+      const updated = await tx.query(
+        `UPDATE ads_provider_binding SET credential_version=$6
+          WHERE workspace_id=$1 AND connection_id=$2 AND provider=$3 AND purpose=$4
+            AND advertiser_scope=$5 AND credential_version=$7`,
+        [next.workspaceId, next.connectionId, next.provider, ADS_REPORTING_PURPOSE, next.accountId, next.version, row.credential_version],
+      );
+      if (updated.rowCount !== 1) throw new ProviderCredentialError('CREDENTIAL_VERSION_CONFLICT', 409);
+    }
   }
 
   private async find(workspaceId: string, id: string, column: 'connection_id' | 'credential_id', includeSecret = true): Promise<FixtureCredentialEntry | undefined> {
@@ -107,6 +151,7 @@ export class PgFixtureCredentialPersistence implements FixtureCredentialPersiste
         if (current.rows[0]?.revoked_at) throw new ProviderCredentialError('CREDENTIAL_REVOKED', 403);
         throw new ProviderCredentialError('CREDENTIAL_VERSION_CONFLICT', 409);
       }
+      if (sealed) await this.syncAdsBinding(tx, next);
       await this.audit(tx, actor, next, action);
     });
   }
