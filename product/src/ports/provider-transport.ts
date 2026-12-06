@@ -1,10 +1,10 @@
-import type { ProviderReadCredentialFence } from './provider-credentials';
+import type { ProviderConnectionProvider, ProviderReadCredentialFence } from './provider-credentials';
 
 /** ADR-007: offline synthetic rehearsal only; never register in an HTTP module. */
 export interface OfflineConnection {
   readonly mode: 'offline-synthetic';
   readonly connectionId: string;
-  readonly provider: 'pancake' | 'meta-page';
+  readonly provider: ProviderConnectionProvider;
   readonly accountId: string;
 }
 export interface TransportPage {

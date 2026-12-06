@@ -1,16 +1,18 @@
 import type {SourceObservation,SourceReceipt} from './source-observation';
 import type {SourceConnection} from './source-observation';
-import type {ProviderReadCredentialFence} from './provider-credentials';
+import type {ProviderConnectionProvider,ProviderReadCredentialFence} from './provider-credentials';
 import type {TransportResponse} from './provider-transport';
+export type SyncProvider = ProviderConnectionProvider;
+export type SyncCapability = 'synthetic-messages' | 'ads-reporting';
 export type SyncObservationAdmission=(value:unknown,workspaceId:string,connection:SourceConnection)=>SourceObservation;
 /** Current server credential binding; callback must not perform network/pool acquisition. */
-export type SyncCommitAuthorization=(binding:{workspaceId:string;connectionId:string;provider:'pancake'|'meta-page';accountId:string})=>Promise<void>;
+export type SyncCommitAuthorization=(binding:{workspaceId:string;connectionId:string;provider:SyncProvider;accountId:string})=>Promise<void>;
 export type SyncStatus='active'|'paused'|'revoked'|'degraded'|'blocked';
 export type SyncFailure='AUTH_REVOKED'|'RATE_LIMITED'|'TIMEOUT'|'SCHEMA_INVALID'|'GAP_DETECTED'|'DATABASE_UNAVAILABLE'|'RETRY_EXHAUSTED';
 /** No token or plaintext credential belongs in this state or diagnostic projection. */
 export interface SyncStream {
- readonly id:string; readonly workspaceId:string; readonly connectionId:string; readonly provider:'pancake'|'meta-page'; readonly accountId:string;
- readonly capability:'synthetic-messages'; readonly mode:'offline-synthetic'; readonly status:SyncStatus;
+ readonly id:string; readonly workspaceId:string; readonly connectionId:string; readonly provider:SyncProvider; readonly accountId:string;
+ readonly capability:SyncCapability; readonly mode:'offline-synthetic'; readonly status:SyncStatus;
  readonly cursor:string|null; readonly completed:boolean; readonly cursorVersion:number; readonly schemaVersion:1;
  readonly lastAttemptedAt:string|null; readonly lastCommittedAt:string|null; readonly retryCount:number; readonly pageCount:number;
  readonly nextRetryAt:string|null; readonly failureCode:SyncFailure|null; readonly gapStatus:'UNKNOWN'|'NONE'|'DETECTED';
