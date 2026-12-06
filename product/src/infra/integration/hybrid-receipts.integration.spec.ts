@@ -545,6 +545,31 @@ suite('hybrid receipts reuse existing PostgreSQL checkpoint transaction',()=>{
     } });
    expect(admission.statusCode, admission.body).toBe(201);
    expect(admission.json()).toMatchObject({ record: { leadId: seed.lead.id, receiptId: receipt.receiptId } });
+   const admittedRecord = admission.json().record as { commercialEnvelopeId: string; nativeObservationId: string };
+   const admittedContact = await http.inject({ method: 'POST', url: '/v1/pilot/meta-observation-admissions/contact',
+    headers: { authorization: 'Bearer synthetic-operator' }, payload: {
+     formId, nativeLeadId: leadId, leadId: seed.lead.id, receiptId: receipt.receiptId,
+    } });
+   expect(admittedContact.statusCode, admittedContact.body).toBe(201);
+   expect(admittedContact.json()).toMatchObject({ kind: 'email', value: META_J02_FIXTURE_EMAIL });
+   const qualified = await http.inject({ method: 'POST', url: `/v1/pilot/leads/${seed.lead.id}/qualification`,
+    headers: { authorization: 'Bearer synthetic-operator' }, payload: {
+     nativeObservationId: admittedRecord.nativeObservationId, providerLeadId: leadId,
+     sourceEvidenceRef: admittedRecord.commercialEnvelopeId, contactKind: admittedContact.json().kind,
+     contactValue: admittedContact.json().value, contactValidity: 'valid',
+     requirements: 'Synthetic education qualification', decision: 'qualified',
+     expectedLeadVersion: version, idempotencyKey: 'j02-a2-qual-' + receipt.receiptId,
+    } });
+   expect(qualified.statusCode, qualified.body).toBe(201);
+   expect(qualified.json()).toMatchObject({
+    association: 'EXPLICIT_EXISTING_LEAD', leadVersion: version,
+    record: { leadId: seed.lead.id, sourceEvidenceRef: admittedRecord.commercialEnvelopeId,
+     nativeObservationId: admittedRecord.nativeObservationId, providerLeadId: leadId, decision: 'qualified' },
+   });
+   const latestQualification = await http.inject({ method: 'GET', url: `/v1/pilot/leads/${seed.lead.id}/qualification`,
+    headers: { authorization: 'Bearer synthetic-operator' } });
+   expect(latestQualification.statusCode, latestQualification.body).toBe(200);
+   expect(latestQualification.json()).toEqual({ item: qualified.json().record, completeness: 'UNKNOWN' });
    const resolveContact = (id: string, receiptId: string) =>
     intake.resolveMetaLeadSyntheticContact('Bearer ' + discovery.token, formId, id, receiptId);
    await expect(resolveContact(leadId, receipt.receiptId)).resolves.toMatchObject({
