@@ -129,7 +129,10 @@ function normalizeRow(
     contextDigest,
     completeness: 'unknown',
   };
-  const nativeDeliveryId = `${target.advertiserScope}:${row.customerId}:${row.campaignId}:${target.periodStart}:${target.periodEnd}:${createHash('sha256').update(JSON.stringify(metrics)).digest('hex')}`;
+  const payloadHash = createHash('sha256')
+    .update(JSON.stringify({ queryShape: target.queryShape, currency: row.currencyCode, accountTimezone: target.accountTimezone, dimensions, metrics }))
+    .digest('hex');
+  const nativeDeliveryId = `google-ads:${target.connectionId}:${target.advertiserScope}:${row.customerId}:${row.campaignId}:${target.periodStart}:${target.periodEnd}:${payloadHash}`;
   return { observation, nativeDeliveryId };
 }
 

@@ -64,6 +64,46 @@ suite('typed Ads reporting PostgreSQL persistence', () => {
     expect((await db.query('SELECT count(*)::int AS count FROM ads_reporting_metric_revision WHERE observation_id=$1', [observation.id])).rows[0].count).toBe(0);
   });
 
+  it('handles atomic recordWithDelivery A->A, A->B, A->B->B, A->B->A, context conflict, and duplicate delivery conflict', async () => {
+    const slice = { ...base, nativeResourceId: 'customer-atomic-lifecycle' };
+    const metricsA = { costMicros: '1200000' };
+    const metricsB = { costMicros: '2500000' };
+    const provenance = { provider: 'google-ads', queryShape: slice.queryShape };
+
+    const first = await store.recordWithDelivery({ ...slice, metrics: metricsA }, 'atomic-del-1', provenance);
+    expect(first.metrics).toEqual(metricsA);
+    const repeatA = await store.recordWithDelivery({ ...slice, metrics: metricsA }, 'atomic-del-2', provenance);
+    expect(repeatA.id).toBe(first.id);
+    expect(repeatA.metrics).toEqual(metricsA);
+    const toB = await store.recordWithDelivery({ ...slice, metrics: metricsB }, 'atomic-del-3', provenance);
+    expect(toB.metrics).toEqual(metricsB);
+    const repeatB = await store.recordWithDelivery({ ...slice, metrics: metricsB }, 'atomic-del-4', provenance);
+    expect(repeatB.metrics).toEqual(metricsB);
+    const backToA = await store.recordWithDelivery({ ...slice, metrics: metricsA }, 'atomic-del-5', provenance);
+    expect(backToA.metrics).toEqual(metricsA);
+
+    const projection = await store.list(workspaceId, { provider: 'google-ads' });
+    expect(projection.find(item => item.id === first.id)).toMatchObject({ latestMetrics: metricsA, revision: 2 });
+
+    await expect(
+      store.recordWithDelivery({ ...slice, metrics: metricsB }, 'atomic-del-3', { provider: 'google-ads', queryShape: 'other' }),
+    ).rejects.toThrow('DELIVERY_PAYLOAD_CONFLICT');
+
+    await store.recordWithDelivery(
+      { ...slice, metrics: metricsA, contextDigest: { kid: 'test', value: 'ctx-drifted' } },
+      'atomic-del-6',
+      provenance,
+    );
+    expect((await db.query('SELECT count(*)::int AS count FROM ads_reporting_context_conflict WHERE observation_id=$1', [first.id])).rows[0].count).toBe(1);
+    expect((await db.query('SELECT count(*)::int AS count FROM ads_reporting_metric_revision WHERE observation_id=$1', [first.id])).rows[0].count).toBe(2);
+  });
+
+  it('rejects superseded or revoked credentials in shared transaction authority', async () => {
+    await expect(
+      store.recordWithDelivery({ ...base, nativeResourceId: 'customer-stale-version', credentialVersion: 2 }, 'stale-ver-del', {}),
+    ).rejects.toThrow('CREDENTIAL_FENCE_CONFLICT');
+  });
+
   it('enforces scope, provider and period constraints', async () => {
     await expect(store.record({ ...base, nativeResourceId: 'customer/125', periodEnd: '2026-11-30' })).rejects.toThrow();
     await expect(store.record({ ...base, nativeResourceId: 'customer/126', provider: 'facebook-ads' as never })).rejects.toThrow();

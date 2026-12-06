@@ -90,7 +90,10 @@ export class MetaAdsReportingApplicationService {
       contextDigest,
       completeness: 'unknown',
     };
-    const deliveryId = `${input.advertiserScope}:${bareCampaignId}:${input.periodStart}:${input.periodEnd}:${createHash('sha256').update(JSON.stringify(metrics)).digest('hex')}`;
+    const payloadHash = createHash('sha256')
+      .update(JSON.stringify({ queryShape: observation.queryShape, currency: facts.currency, accountTimezone: input.accountTimezone, dimensions, metrics }))
+      .digest('hex');
+    const deliveryId = `meta-ads:${input.connectionId}:${input.advertiserScope}:${bareCampaignId}:${input.periodStart}:${input.periodEnd}:${payloadHash}`;
     const provenance = { provider: 'meta-ads', queryShape: observation.queryShape };
     if (this.store.recordWithDelivery) {
       return this.store.recordWithDelivery(observation, deliveryId, provenance);
