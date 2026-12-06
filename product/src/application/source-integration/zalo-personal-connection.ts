@@ -5,10 +5,7 @@ import {
   type SourceConversationPage,
   type SourceReceipt,
 } from '../../ports/source-observation';
-import {
-  decodeZaloPersonalSynthetic,
-  ZALO_PERSONAL_SYNTHETIC_FIXTURE,
-} from '../../adapters/zalo-personal-synthetic/zalo-personal-fixture';
+import type { ZaloPersonalFixtureDecoder } from '../../ports/zalo-personal-fixture';
 import type { SourceIntegrationService } from './source-integration.service';
 
 export interface ZaloPersonalConnectionHealth {
@@ -56,7 +53,7 @@ const SAFE_CONVERSATION_ID_RE = /^[A-Za-z0-9:_./-]{1,256}$/u;
  *   delegated to shared source-integration storage and authorization.
  */
 export class ZaloPersonalConnectionService {
-  constructor(private readonly sources: SourceIntegrationService) {}
+  constructor(private readonly sources: SourceIntegrationService, private readonly fixture: ZaloPersonalFixtureDecoder) {}
 
   async createConnection(ctx: AuthContext, accountId: string): Promise<SourceConnection> {
     if (typeof accountId !== 'string' || !accountId.trim() || accountId.length > 256 || /[\x00-\x1f\x7f]/u.test(accountId)) {
@@ -97,7 +94,9 @@ export class ZaloPersonalConnectionService {
 
   async exampleFixture(ctx: AuthContext, connectionId: string) {
     const connection = await this.requireActiveZaloPersonalConnection(ctx, connectionId);
-    const fixture = structuredClone(ZALO_PERSONAL_SYNTHETIC_FIXTURE);
+    const fixture = structuredClone(this.fixture.example) as {
+      payload: { accountId: string; message: { recipientId: string } };
+    };
     fixture.payload.accountId = connection.pageId;
     fixture.payload.message.recipientId = connection.pageId;
     return {
@@ -117,7 +116,7 @@ export class ZaloPersonalConnectionService {
     }
     let observation;
     try {
-      observation = decodeZaloPersonalSynthetic(input.fixture, connection.pageId);
+      observation = this.fixture.decode(input.fixture, connection.pageId);
     } catch (error) {
       if (error instanceof Error && error.message === 'ACCOUNT_MISMATCH') {
         throw new SourceIntegrationError('SOURCE_SCOPE_MISMATCH', 403);

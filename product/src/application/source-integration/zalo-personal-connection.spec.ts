@@ -7,7 +7,7 @@ import type {
   SourceObservation,
   SourceReceipt,
 } from '../../ports/source-observation';
-import { ZALO_PERSONAL_SYNTHETIC_FIXTURE } from '../../adapters/zalo-personal-synthetic/zalo-personal-fixture';
+import { decodeZaloPersonalSynthetic, ZALO_PERSONAL_SYNTHETIC_FIXTURE } from '../../adapters/zalo-personal-synthetic/zalo-personal-fixture';
 import { SourceIntegrationService } from './source-integration.service';
 import { ZaloPersonalConnectionService } from './zalo-personal-connection';
 
@@ -104,7 +104,10 @@ function setup(options: {
     })),
   } satisfies SourceIntegrationStore;
   const sourceService = new SourceIntegrationService(store, vi.fn(), options.enabled ?? true);
-  const service = new ZaloPersonalConnectionService(sourceService);
+  const service = new ZaloPersonalConnectionService(sourceService, {
+    example: ZALO_PERSONAL_SYNTHETIC_FIXTURE,
+    decode: decodeZaloPersonalSynthetic,
+  });
   return { store, sourceService, service };
 }
 

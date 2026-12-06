@@ -5,7 +5,7 @@ import { Migrator, loadMigrations } from '../postgres/migrator';
 import { PgSourceIntegrationStore } from './pg-source-integration.store';
 import { SourceIntegrationService } from '../../application/source-integration/source-integration.service';
 import { ZaloPersonalConnectionService } from '../../application/source-integration/zalo-personal-connection';
-import { ZALO_PERSONAL_SYNTHETIC_FIXTURE } from '../../adapters/zalo-personal-synthetic/zalo-personal-fixture';
+import { decodeZaloPersonalSynthetic, ZALO_PERSONAL_SYNTHETIC_FIXTURE } from '../../adapters/zalo-personal-synthetic/zalo-personal-fixture';
 import { installContentDigester } from '../../ports/content-digester-runtime';
 import { configuredContentDigester } from '../crypto/configured-content-digester';
 import type { AuthContext } from '../../ports/auth';
@@ -44,7 +44,10 @@ suite('durable synthetic Zalo Personal connection slice (PostgreSQL)', () => {
     installContentDigester(configuredContentDigester({ NODE_ENV: 'test' }));
     store = new PgSourceIntegrationStore(db);
     sourceService = new SourceIntegrationService(store, async () => undefined, true);
-    zaloService = new ZaloPersonalConnectionService(sourceService);
+    zaloService = new ZaloPersonalConnectionService(sourceService, {
+      example: ZALO_PERSONAL_SYNTHETIC_FIXTURE,
+      decode: decodeZaloPersonalSynthetic,
+    });
   });
 
   afterAll(async () => {
