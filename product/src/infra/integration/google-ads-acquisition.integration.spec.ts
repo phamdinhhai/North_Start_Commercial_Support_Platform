@@ -19,6 +19,8 @@ suite('Google Ads acquisition through Nest and PostgreSQL', () => {
   let provider: Server;
   let baseUrl = '';
   let impressions = '7';
+  let timeZone = 'Asia/Ho_Chi_Minh';
+  const queries: string[] = [];
   let revoked = false;
   let budgetTime = 0;
   let dispatchCount = 0;
@@ -48,8 +50,12 @@ suite('Google Ads acquisition through Nest and PostgreSQL', () => {
         response.writeHead(403).end(); return;
       }
       dispatchCount++;
+      const chunks: Buffer[] = [];
+      for await (const chunk of request) chunks.push(Buffer.from(chunk));
+      const parsed = JSON.parse(Buffer.concat(chunks).toString('utf8')) as { query: string };
+      queries.push(parsed.query);
       response.setHeader('content-type', 'application/json');
-      response.end(JSON.stringify({ results: [{ customer: { id: accountId, currencyCode: 'USD' }, campaign: { id: '42' }, metrics: { impressions, clicks: null, costMicros: '1200' } }] }));
+      response.end(JSON.stringify({ results: [{ customer: { id: accountId, currencyCode: 'USD', timeZone }, campaign: { id: '42' }, metrics: { impressions, clicks: null, costMicros: '1200' } }] }));
     });
     await new Promise<void>(resolve => provider.listen(0, '127.0.0.1', resolve));
     baseUrl = `http://127.0.0.1:${(provider.address() as { port: number }).port}`;
@@ -87,11 +93,31 @@ suite('Google Ads acquisition through Nest and PostgreSQL', () => {
     budgetTime += 1_000;
     const revised = await acquire();
     expect(revised.statusCode, JSON.stringify(revised.json())).toBe(201);
+    const expectedQuery = "SELECT customer.id, customer.currency_code, campaign.id, campaign.name, customer.time_zone, metrics.impressions, metrics.clicks, metrics.cost_micros FROM campaign WHERE campaign.id = 42 AND segments.date BETWEEN '2026-12-01' AND '2026-12-01'";
+    expect(queries).toEqual([expectedQuery, expectedQuery, expectedQuery]);
     const read = await app.inject({ method: 'GET', url: `/v1/ads/reporting?provider=google-ads&periodStart=2026-12-01&periodEnd=2026-12-01` });
     expect(read.statusCode).toBe(200);
     expect(read.json()).toMatchObject({ attribution: 'UNKNOWN', revenue: 'UNKNOWN', items: [{ nativeResourceId: `customers/${accountId}/campaigns/42`, currency: 'USD', units: 'micros', completeness: 'unknown', latestMetrics: { impressions: '9', clicks: null, costMicros: '1200' }, revision: expect.any(Number) }] });
     expect((await db.query('SELECT count(*)::int AS count FROM ads_reporting_observation WHERE workspace_id=$1', [workspaceId])).rows[0].count).toBe(1);
     expect((await db.query('SELECT count(*)::int AS count FROM ads_reporting_delivery WHERE workspace_id=$1', [workspaceId])).rows[0].count).toBe(2);
+  });
+
+  it('rejects provider timezone disagreement without writing observations or deliveries', async () => {
+    timeZone = 'UTC';
+    budgetTime += 1_000;
+    try {
+      const response = await app.inject({ method: 'POST', url: '/v1/ads/reporting/acquire', payload: {
+        connectionId, campaignIds: ['42'], periodStart: '2026-12-02', periodEnd: '2026-12-03',
+        accountTimezone: 'Asia/Ho_Chi_Minh', queryShape: 'campaign.metrics.v1',
+      } });
+      expect(response.statusCode).toBe(502);
+      expect(response.json()).toEqual({ code: 'PROVIDER_RESPONSE_INVALID' });
+      expect(queries.at(-1)).toContain("segments.date BETWEEN '2026-12-02' AND '2026-12-03'");
+      expect((await db.query('SELECT count(*)::int AS count FROM ads_reporting_observation WHERE workspace_id=$1', [workspaceId])).rows[0].count).toBe(1);
+      expect((await db.query('SELECT count(*)::int AS count FROM ads_reporting_delivery WHERE workspace_id=$1', [workspaceId])).rows[0].count).toBe(2);
+    } finally {
+      timeZone = 'Asia/Ho_Chi_Minh';
+    }
   });
 
   it('denies a revoked managed credential before provider dispatch', async () => {

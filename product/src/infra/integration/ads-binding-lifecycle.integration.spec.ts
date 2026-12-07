@@ -87,7 +87,7 @@ suite('Ads provider binding lifecycle through OAuth, custody rotation, and Postg
           reportingDispatches++;
           return send({
             results: [{
-              customer: { id: accountId, currencyCode: 'USD' },
+              customer: { id: accountId, currencyCode: 'USD', timeZone: 'Asia/Ho_Chi_Minh' },
               campaign: { id: '42' },
               metrics: { impressions, clicks: '2', costMicros: '1500' },
             }],

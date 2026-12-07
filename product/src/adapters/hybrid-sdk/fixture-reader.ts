@@ -182,15 +182,48 @@ export class ConfiguredHybridFixtureReader implements HybridFixtureReader {
    if (scope.providerSurface === 'google-ads' || scope.providerSurface === 'google-ads-ad-groups') {
     const target = scope.target;
     if (scope.accountId !== scope.pageId || !/^\d{10}$/u.test(scope.accountId) ||
-        !target || !matchesApiFixtureTarget(scope.providerSurface, target)) {
+        !target || !matchesApiFixtureTarget(scope.providerSurface, target) ||
+        credential.provider !== 'google-ads' || credential.accountId !== scope.accountId ||
+        credential.workspaceId !== scope.workspaceId || credential.connectionId !== scope.connectionId) {
       throw new IntegrationError('PROVIDER_OPERATION_SCOPE_MISMATCH', 403);
     }
     const campaignId = target.campaignId.slice('fixture-'.length);
     const adGroupId = scope.providerSurface === 'google-ads-ad-groups'
       ? target.adGroupId.slice('fixture-'.length)
       : undefined;
+    const { periodStart, periodEnd, accountTimezone } = context ?? {};
+    if (context && (adGroupId !== undefined || !periodStart || !periodEnd || !accountTimezone)) {
+      throw new IntegrationError('PROVIDER_OPERATION_SCOPE_MISMATCH', 403);
+    }
     const connector = new GoogleAdsReadConnector({ baseUrl, accessToken: credential.secret, customerId: scope.accountId });
     await recheck();
+    if (periodStart && periodEnd && accountTimezone) {
+      const page = await connector.readCampaignPeriodPage({ campaignId, periodStart, periodEnd, accountTimezone }).catch(error => {
+        if (error instanceof Error && /^GOOGLE_ADS_(SCOPE_MISMATCH|SCHEMA_INVALID|CURSOR_REPEATED)$/u.test(error.message)) {
+          throw new IntegrationError('PROVIDER_RESPONSE_INVALID', 502);
+        }
+        throw error;
+      });
+      // This query requests one unsegmented campaign aggregate. Multiple rows or a continuation cannot
+      // be treated as a single complete aggregate. The recurring path handles paged snapshots separately.
+      const row = page.records[0];
+      if (page.records.length !== 1 || page.nextCursor !== null || !row) {
+        throw new IntegrationError('PROVIDER_RESPONSE_INVALID', 502);
+      }
+      await recheck();
+      return {
+        native: { accountId: row.customerId, campaignId: row.campaignId },
+        facts: {
+          periodStart, periodEnd, timezone: accountTimezone, currency: row.currencyCode,
+          ...(row.campaignName !== undefined ? { campaignName: row.campaignName } : {}),
+          ...(row.impressions !== null ? { impressions: row.impressions } : {}),
+          ...(row.clicks !== null ? { clicks: row.clicks } : {}),
+          ...(row.costMicros !== null ? { costMicros: row.costMicros } : {}),
+          completeness: page.completeness,
+        },
+        credentialFence,
+      };
+    }
     const page = scope.providerSurface === 'google-ads-ad-groups'
       ? await connector.readAdGroupPage({ campaignId, adGroupId })
       : await connector.readPage({ campaignId });

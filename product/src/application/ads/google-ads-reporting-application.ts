@@ -33,14 +33,16 @@ export class GoogleAdsReportingApplicationService {
         providerSurface: 'google-ads' as const,
         target: { campaignId: `fixture-${campaignId}` },
       };
-      const result = await this.reader.read(scope, async () => input.actor);
+      const { periodStart, periodEnd, accountTimezone } = input;
+      const result = await this.reader.read(scope, async () => input.actor, { periodStart, periodEnd, accountTimezone });
       const fence = result.credentialFence;
       if (!fence) throw new Error('CREDENTIAL_FENCE_REQUIRED');
       const nativeCampaignId = result.native.campaignId?.replace(/^fixture-/u, '');
-      if (!nativeCampaignId) throw new Error('PROVIDER_RESPONSE_INVALID');
       const facts = result.facts ?? {};
       const currency = typeof facts.currency === 'string' ? facts.currency : undefined;
-      if (!currency) throw new Error('PROVIDER_RESPONSE_INVALID');
+      if (result.native.accountId !== input.advertiserScope || nativeCampaignId !== campaignId ||
+          facts.periodStart !== periodStart || facts.periodEnd !== periodEnd || facts.timezone !== accountTimezone ||
+          !currency) throw new Error('PROVIDER_RESPONSE_INVALID');
       const reader: GoogleAdsReportingReader = {
         async readPage() {
           return {
