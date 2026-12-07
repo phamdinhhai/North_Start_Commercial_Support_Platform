@@ -64,8 +64,12 @@ const requiredSuites = [
   'src/infra/postgres/ads-reporting.integration.spec.ts',
   'src/adapters/hybrid-sdk/google-ads-managed.integration.spec.ts',
   'src/infra/integration/google-ads-acquisition.integration.spec.ts',
+  'src/infra/integration/ads-binding-lifecycle.integration.spec.ts',
+  'src/adapters/hybrid-sdk/meta-ads-managed.integration.spec.ts',
+  'src/infra/integration/meta-ads-acquisition.integration.spec.ts',
   'src/adapters/hybrid-sdk/tiktok-ads-managed.integration.spec.ts',
   'src/infra/integration/tiktok-ads-acquisition.integration.spec.ts',
+  'src/infra/source-integration/zalo-personal.integration.spec.ts',
   'src/infra/knowledge/knowledge-pg.integration.spec.ts',
 ];
 
