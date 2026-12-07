@@ -8,8 +8,11 @@ import {
   buildAttentionRestoreObservation,
   seedAttentionFixtures,
   seedDistributionFixtures,
+  seedOperationalRestoreFixtures,
+  seedAndVerifyOperationalRestoreFixtures,
   seedResearchCaptureFixtures,
   validateRestoreTarget,
+  verifyOperationalRestoreFixtures,
   verifyRestoredAttention,
   verifyRestoredDistribution,
   verifyRestoredResearchCapture,
@@ -235,6 +238,82 @@ describe('restore-rehearsal migration 027 distribution safeguards', () => {
         appendOnlyGuardsEnforced: true,
         truncateTriggersEnforced: true,
         capacityPreserved: true,
+      });
+    } finally {
+      await db.query(`DROP SCHEMA IF EXISTS ${schema} CASCADE`);
+      await db.onModuleDestroy();
+    }
+  });
+});
+
+describe('restore-rehearsal operational custody & sync safeguards (§10)', () => {
+  it('includes browser_session, browser_login_transaction, connector_credential, integration_sync_job, and integration_sync_schedule in RESTORE_TABLES', () => {
+    for (const table of [
+      'browser_session',
+      'browser_login_transaction',
+      'connector_credential',
+      'integration_sync_job',
+      'integration_sync_schedule',
+    ]) {
+      assert.ok(RESTORE_TABLES.includes(table), `Missing ${table} in RESTORE_TABLES`);
+    }
+    assert.equal(typeof seedOperationalRestoreFixtures, 'function');
+    assert.equal(typeof verifyOperationalRestoreFixtures, 'function');
+    assert.equal(typeof seedAndVerifyOperationalRestoreFixtures, 'function');
+  });
+
+  it('rejects backup archive containing any operational plaintext secret', async () => {
+    const leaked = 'restore-page-tok-k1-leaked-plaintext';
+    await assert.rejects(
+      () => verifyOperationalRestoreFixtures(
+        {},
+        { sensitive: [leaked] },
+        { archiveBytes: Buffer.from(`dump header ${leaked} trailer`, 'utf8') },
+      ),
+      /plaintext secret/i,
+    );
+  });
+
+  it('seeds and verifies browser_session, rotated k2,k1 connector_credential, revocation, sync job idempotency/recovery, and paused schedule hold on isolated PostgreSQL', async (t) => {
+    const dbUrl = process.env.TEST_DATABASE_URL;
+    if (!dbUrl) {
+      t.skip('TEST_DATABASE_URL not set');
+      return;
+    }
+    const { PostgresService } = require('../dist/infra/postgres/postgres.service.js');
+    const { Migrator, loadMigrations } = require('../dist/infra/postgres/migrator.js');
+    const { PgMembershipStore } = require('../dist/infra/membership/pg-membership.store.js');
+
+    const schema = `restore_ops_test_${randomUUID().replaceAll('-', '')}`;
+    const bootstrap = new PostgresService({ connectionString: dbUrl });
+    try {
+      await bootstrap.query(`CREATE SCHEMA ${schema}`);
+    } finally {
+      await bootstrap.onModuleDestroy();
+    }
+
+    const db = new PostgresService({ connectionString: dbUrl, options: `-c search_path=${schema}` });
+    try {
+      await new Migrator(db, loadMigrations()).up();
+      const workspaceId = RESEARCH_CAPTURE_SCOPE.workspaceId;
+      await db.query('INSERT INTO workspace(id, name) VALUES ($1, $2)', [workspaceId, 'Restore operational §10 test']);
+      const admin = await new PgMembershipStore(db).grant({
+        workspaceId,
+        issuer: 'https://synthetic.invalid',
+        subject: 'restore-ops-admin',
+        baseRole: 'admin',
+      });
+      const actor = { workspaceId, userId: admin.userId, role: 'admin', isDemo: false };
+      const result = await seedAndVerifyOperationalRestoreFixtures(db, { workspaceId, actor });
+      assert.deepEqual(result, {
+        browserSessionDecrypted: true,
+        wrongSessionKeyDenied: true,
+        historicalK1DecryptedUnderK2K1: true,
+        revokedCredentialPreserved: true,
+        syncJobIdempotencyAndConflictPreserved: true,
+        syncJobExpiredLeaseRecovered: true,
+        syncScheduleHeldPausedPostRestore: true,
+        plaintextAbsentFromArchive: true,
       });
     } finally {
       await db.query(`DROP SCHEMA IF EXISTS ${schema} CASCADE`);

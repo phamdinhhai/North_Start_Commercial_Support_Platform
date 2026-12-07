@@ -1,0 +1,141 @@
+import { mkdirSync, renameSync, writeFileSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
+import { NestFactory } from '@nestjs/core';
+import { AppModule } from '../app.module';
+import { RECURRING_SYNC_WORKER_SERVICE } from '../ports/integration-sync-schedule';
+import type {
+  RecurringSyncWorkerService,
+  WorkerTickSummary,
+} from '../application/integration/recurring-sync-worker.service';
+
+const DEFAULT_POLL_MS = 30_000;
+const MIN_POLL_MS = 1_000;
+const DEFAULT_BATCH_LIMIT = 10;
+
+interface WorkerHeartbeatState {
+  readonly pid: number;
+  readonly workerId: string;
+  readonly startedAt: string;
+  readonly lastTickAt: string | null;
+  readonly lastSummary: WorkerTickSummary | null;
+  readonly pollMs: number;
+  readonly status: 'running' | 'stopped';
+}
+
+function parsePollMs(raw: string | undefined): number {
+  const parsed = Number.parseInt(raw ?? '', 10);
+  if (!Number.isSafeInteger(parsed) || parsed < MIN_POLL_MS) return DEFAULT_POLL_MS;
+  return parsed;
+}
+
+function resolveHeartbeatPath(): string {
+  const override = process.env.SYNC_WORKER_STATE_PATH?.trim();
+  if (override) return resolve(override);
+  return resolve(process.cwd(), '.runtime-local', 'worker-state.json');
+}
+
+function writeHeartbeat(filePath: string, state: WorkerHeartbeatState): void {
+  mkdirSync(dirname(filePath), { recursive: true, mode: 0o700 });
+  const tempPath = `${filePath}.${process.pid}.tmp`;
+  writeFileSync(tempPath, JSON.stringify(state, null, 2) + '\n', { mode: 0o600, encoding: 'utf8' });
+  renameSync(tempPath, filePath);
+}
+
+/**
+ * Standalone managed recurring sync worker entrypoint (§8.2–8.3).
+ * Boots Nest application context without HTTP listener, executes periodic ticks
+ * via RecurringSyncWorkerService, writes secret-free heartbeat JSON, and exits
+ * cleanly on SIGINT/SIGTERM (or after one tick when `--once` is supplied).
+ */
+async function main(): Promise<void> {
+  const once = process.argv.includes('--once');
+  const pollMs = parsePollMs(process.env.SYNC_WORKER_POLL_MS);
+  const workerId = (process.env.SYNC_WORKER_ID?.trim() || `sync-worker-${process.pid}`).slice(0, 96);
+  const statePath = resolveHeartbeatPath();
+  const startedAt = new Date().toISOString();
+
+  const app = await NestFactory.createApplicationContext(AppModule, {
+    logger: ['error', 'warn'],
+  });
+  const worker = app.get<RecurringSyncWorkerService>(RECURRING_SYNC_WORKER_SERVICE);
+
+  let stopping = false;
+  let timer: NodeJS.Timeout | null = null;
+  let inFlight: Promise<void> | null = null;
+  let lastTickAt: string | null = null;
+  let lastSummary: WorkerTickSummary | null = null;
+
+  const publish = (status: 'running' | 'stopped'): void => {
+    writeHeartbeat(statePath, {
+      pid: process.pid,
+      workerId,
+      startedAt,
+      lastTickAt,
+      lastSummary,
+      pollMs,
+      status,
+    });
+  };
+
+  const executeTick = async (): Promise<void> => {
+    try {
+      const summary = await worker.runTick(workerId, DEFAULT_BATCH_LIMIT);
+      lastTickAt = summary.tickedAt;
+      lastSummary = summary;
+      publish('running');
+      console.log(
+        `[sync-worker] tick workerId=${workerId} recovered=${summary.recoveredLeases} claimed=${summary.claimedSchedules} completed=${summary.completed} failed=${summary.failed} pausedForReauth=${summary.pausedForReauth} skipped=${summary.skipped}`,
+      );
+    } catch (error) {
+      const message = error instanceof Error ? error.name : 'UnknownError';
+      console.error(`[sync-worker] tick failed (${message})`);
+      publish('running');
+    }
+  };
+
+  const shutdown = async (signal: string): Promise<void> => {
+    if (stopping) return;
+    stopping = true;
+    if (timer) {
+      clearTimeout(timer);
+      timer = null;
+    }
+    console.log(`[sync-worker] shutting down on ${signal}...`);
+    if (inFlight) await inFlight.catch(() => undefined);
+    publish('stopped');
+    await app.close();
+  };
+
+  process.once('SIGINT', () => {
+    void shutdown('SIGINT').finally(() => process.exit(0));
+  });
+  process.once('SIGTERM', () => {
+    void shutdown('SIGTERM').finally(() => process.exit(0));
+  });
+
+  publish('running');
+
+  if (once) {
+    await executeTick();
+    publish('stopped');
+    await app.close();
+    return;
+  }
+
+  const loop = (): void => {
+    if (stopping) return;
+    inFlight = executeTick().finally(() => {
+      inFlight = null;
+      if (!stopping) {
+        timer = setTimeout(loop, pollMs);
+      }
+    });
+  };
+
+  loop();
+}
+
+main().catch((err: unknown) => {
+  console.error(`[sync-worker] fatal: ${err instanceof Error ? err.message : String(err)}`);
+  process.exitCode = 1;
+});

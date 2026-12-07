@@ -32,6 +32,8 @@ export const RESTORE_TABLES = Object.freeze([
   'attention_obligation', 'attention_event', 'attention_command', 'attention_sla_policy_revision', 'attention_sla_policy',
   'distribution_policy_revision', 'distribution_policy_active', 'distribution_capacity_bucket',
   'distribution_proposal', 'distribution_audit',
+  'browser_session', 'browser_login_transaction', 'connector_credential',
+  'integration_sync_job', 'integration_sync_schedule',
   'audit_record',
 ]);
 
@@ -132,6 +134,112 @@ export async function verifyRestoredResearchCapture(restoredDb, { digester, ciph
   const postPurgeRead = await store.read(expiredSelector, 'synthetic-restore-auditor');
   if (postPurgeRead.status !== 'not_found') throw new Error('Restored expired research capture row survived purge');
   return { liveDecrypted: true, expiredReadDenied: true, triggersEnforced: true, purgedCount: purge.purgedCount, remainingExpiredCount: purge.remainingExpiredCount };
+}
+
+/** Seeds §10 operational custody & sync fixtures (browser_session, connector_credential, sync job, sync schedule). */
+export async function seedOperationalRestoreFixtures(db, { workspaceId = RESEARCH_CAPTURE_SCOPE.workspaceId, actor, nowMs = Date.now() }) {
+  const require = createRequire(import.meta.url);
+  const { PgSourceIntegrationStore } = require('../dist/infra/source-integration/pg-source-integration.store.js');
+  const { PgBrowserSessionStore } = require('../dist/infra/auth/pg-browser-session.store.js');
+  const { PgCredentialBroker } = require('../dist/infra/integration/pg-credential-broker.js');
+  const { PgIntegrationSyncJobStore } = require('../dist/infra/sync/pg-integration-sync-job.store.js');
+  const { PgIntegrationSyncScheduleStore } = require('../dist/infra/sync/pg-integration-sync-schedule.store.js');
+
+  const sessionKey = randomBytes(32), k1KeyB64 = randomBytes(32).toString('base64'), k2KeyB64 = randomBytes(32).toString('base64');
+  const accessToken = `restore-oidc-access-${randomBytes(18).toString('hex')}`, csrfToken = `restore-csrf-${randomBytes(12).toString('hex')}`;
+  const pkceVerifier = `restore-pkce-${randomBytes(18).toString('hex')}`, activePageToken = `restore-page-tok-k1-${randomBytes(18).toString('hex')}`;
+  const revokedPageToken = `restore-page-tok-rev-${randomBytes(18).toString('hex')}`;
+  const idDigest = createHash('sha256').update(`sid:${randomUUID()}`).digest('hex');
+  const stateDigest = createHash('sha256').update(`st:${randomUUID()}`).digest('hex');
+  const bindingDigest = createHash('sha256').update(`bd:${randomUUID()}`).digest('hex');
+
+  const browserStore = new PgBrowserSessionStore(db, sessionKey);
+  await browserStore.saveSession({ idDigest, workspaceId, accessToken, csrfToken, expiresAt: nowMs + 3_600_000 }, nowMs, 50);
+  await browserStore.saveTransaction({ stateDigest, bindingDigest, verifier: pkceVerifier, nonce: 'restore-nonce', workspaceId, returnTo: '/v1/app/', expiresAt: nowMs + 600_000 }, nowMs, 50);
+
+  const sourceStore = new PgSourceIntegrationStore(db);
+  const activeConn = await sourceStore.createConnection(actor, { provider: 'pancake', route: 'pancake-synthetic', pageId: 'restore-op-active-page' });
+  const revokedConn = await sourceStore.createConnection(actor, { provider: 'pancake', route: 'pancake-synthetic', pageId: 'restore-op-revoked-page' });
+
+  const brokerK1 = new PgCredentialBroker(db, { CREDENTIAL_CUSTODY_KEYRING: `k1:${k1KeyB64}` }, () => new Date(nowMs));
+  await brokerK1.store(actor, { workspaceId, connectionId: activeConn.id, connectorId: 'pancake-page-token-api', resourceId: activeConn.pageId, bundle: { strategy: 'page-access-token', pageId: activeConn.pageId, pageAccessToken: activePageToken, baseUrl: 'http://127.0.0.1:49999' }, allowedCapabilities: ['read', 'validate', 'sync'], allowedExecutionModes: ['synthetic'] });
+  await brokerK1.store(actor, { workspaceId, connectionId: revokedConn.id, connectorId: 'pancake-page-token-api', resourceId: revokedConn.pageId, bundle: { strategy: 'page-access-token', pageId: revokedConn.pageId, pageAccessToken: revokedPageToken, baseUrl: 'http://127.0.0.1:49999' }, allowedCapabilities: ['read', 'sync'], allowedExecutionModes: ['synthetic'] });
+  await brokerK1.revoke(actor, revokedConn.id);
+
+  const jobStore = new PgIntegrationSyncJobStore(db, () => new Date(nowMs));
+  const completedJob = await jobStore.createOrReplayJob({ workspaceId, connectionId: activeConn.id, provider: 'pancake', connectorId: 'pancake-page-token-api', mode: 'initial', executionMode: 'synthetic', idempotencyKey: 'restore-op-idem-1', requestFingerprint: 'fp-restore-initial', requestedBy: actor.userId });
+  const lease1 = await jobStore.claimLease(workspaceId, completedJob.job.syncJobId, 'restore-seed-worker', 30_000);
+  await jobStore.completeJob(workspaceId, completedJob.job.syncJobId, lease1.leaseToken, { state: 'COMPLETED', connectorId: 'pancake-page-token-api', credentialVersion: 1, counts: { pagesProcessed: 1, recordsAcquired: 2, recordsPersisted: 2, newlyAdmitted: 2, duplicates: 0, failedRecords: 0 }, completeness: 'UNKNOWN', nextAction: 'Restore fixture sync completed.' });
+  const expiredJob = await jobStore.createOrReplayJob({ workspaceId, connectionId: revokedConn.id, provider: 'pancake', connectorId: 'pancake-page-token-api', mode: 'scheduled', executionMode: 'synthetic', idempotencyKey: 'restore-op-expired-1', requestFingerprint: 'fp-restore-expired', requestedBy: 'worker:crashed' });
+  await jobStore.claimLease(workspaceId, expiredJob.job.syncJobId, 'worker:crashed', 5_000);
+
+  const scheduleStore = new PgIntegrationSyncScheduleStore(db, () => new Date(nowMs));
+  await scheduleStore.upsertSchedule({ workspaceId, connectionId: activeConn.id, connectorId: 'pancake-page-token-api', intervalSeconds: 300, maxBackoffSeconds: 1800, managedActorId: actor.userId, actorId: actor.userId, nextRunAt: new Date(nowMs - 60_000).toISOString() });
+  await scheduleStore.pauseSchedule(workspaceId, activeConn.id, 'RESTORE_RECOVERY_HOLD', 'system:restore-quarantine');
+
+  return {
+    workspaceId, actor, nowMs, sessionKey, k1KeyB64, k2KeyB64, idDigest, stateDigest, accessToken, csrfToken, pkceVerifier,
+    activeConn, revokedConn, activePageToken, completedJobId: completedJob.job.syncJobId, expiredJobId: expiredJob.job.syncJobId,
+    sensitive: [accessToken, csrfToken, pkceVerifier, activePageToken, revokedPageToken, k1KeyB64, k2KeyB64],
+  };
+}
+
+/** Verifies §10 restored ciphertext, rotated k2,k1 decrypt, revocation, job idempotency/recovery, and paused schedule hold. */
+export async function verifyOperationalRestoreFixtures(db, fixture, { archiveBytes = null, decodedArchive = null } = {}) {
+  for (const secret of fixture.sensitive) {
+    if (archiveBytes?.includes(secret) || decodedArchive?.includes(secret)) throw new Error('Unexpected operational plaintext secret found in backup archive');
+  }
+  const require = createRequire(import.meta.url);
+  const { PgBrowserSessionStore } = require('../dist/infra/auth/pg-browser-session.store.js');
+  const { PgCredentialBroker } = require('../dist/infra/integration/pg-credential-broker.js');
+  const { PgIntegrationSyncJobStore } = require('../dist/infra/sync/pg-integration-sync-job.store.js');
+  const { PgIntegrationSyncScheduleStore } = require('../dist/infra/sync/pg-integration-sync-schedule.store.js');
+  const checkTimeMs = fixture.nowMs + 30_000;
+  const sessionStore = new PgBrowserSessionStore(db, fixture.sessionKey);
+  const restoredSession = await sessionStore.getSession(fixture.idDigest, checkTimeMs);
+  if (!restoredSession || restoredSession.accessToken !== fixture.accessToken || restoredSession.csrfToken !== fixture.csrfToken) throw new Error('Restored browser_session failed authenticated decryption');
+  let wrongKeyDenied = false;
+  try { await new PgBrowserSessionStore(db, randomBytes(32)).getSession(fixture.idDigest, checkTimeMs); } catch { wrongKeyDenied = true; }
+  if (!wrongKeyDenied) throw new Error('Restored browser_session accepted wrong encryption key');
+  const tx = await sessionStore.consumeTransaction(fixture.stateDigest, checkTimeMs);
+  if (!tx || tx.verifier !== fixture.pkceVerifier) throw new Error('Restored browser_login_transaction failed PKCE decrypt');
+
+  const rotatedBroker = new PgCredentialBroker(db, { CREDENTIAL_CUSTODY_KEYRING: `k2:${fixture.k2KeyB64},k1:${fixture.k1KeyB64}` }, () => new Date(checkTimeMs));
+  const resolved = await rotatedBroker.resolve({ workspaceId: fixture.workspaceId, connectionId: fixture.activeConn.id, connectorId: 'pancake-page-token-api', resourceId: fixture.activeConn.pageId, capability: 'sync', executionMode: 'synthetic', connectionStatus: 'active' });
+  if (resolved.bundle.pageAccessToken !== fixture.activePageToken || resolved.metadata.keyId !== 'k1') throw new Error('Historical k1 connector_credential failed decryption under rotated k2,k1 keyring');
+
+  const revRow = (await db.query('SELECT state, revoked_at, ciphertext FROM connector_credential WHERE workspace_id = $1 AND connection_id = $2::uuid', [fixture.workspaceId, fixture.revokedConn.id])).rows[0];
+  if (!revRow || revRow.state !== 'revoked' || !revRow.revoked_at || revRow.ciphertext !== null) throw new Error('Restored connector_credential did not preserve revoked tombstone');
+  let revokedDenied = false;
+  try { await rotatedBroker.resolve({ workspaceId: fixture.workspaceId, connectionId: fixture.revokedConn.id, connectorId: 'pancake-page-token-api', resourceId: fixture.revokedConn.pageId, capability: 'sync', executionMode: 'synthetic', connectionStatus: 'active' }); }
+  catch (err) { revokedDenied = err?.code === 'CREDENTIAL_REVOKED'; }
+  if (!revokedDenied) throw new Error('Restored revoked connector_credential did not deny resolve');
+
+  const jobStore = new PgIntegrationSyncJobStore(db, () => new Date(checkTimeMs));
+  const replayed = await jobStore.createOrReplayJob({ workspaceId: fixture.workspaceId, connectionId: fixture.activeConn.id, provider: 'pancake', connectorId: 'pancake-page-token-api', mode: 'initial', executionMode: 'synthetic', idempotencyKey: 'restore-op-idem-1', requestFingerprint: 'fp-restore-initial', requestedBy: fixture.actor.userId });
+  if (!replayed.replay || replayed.job.syncJobId !== fixture.completedJobId) throw new Error('Restored integration_sync_job idempotency replay failed');
+  let conflict409 = false;
+  try { await jobStore.createOrReplayJob({ workspaceId: fixture.workspaceId, connectionId: fixture.activeConn.id, provider: 'pancake', connectorId: 'pancake-page-token-api', mode: 'manual', executionMode: 'synthetic', idempotencyKey: 'restore-op-idem-1', requestFingerprint: 'fp-restore-conflicting', requestedBy: fixture.actor.userId }); }
+  catch (err) { conflict409 = err?.code === 'IDEMPOTENCY_CONFLICT' && err?.status === 409; }
+  if (!conflict409) throw new Error('Restored integration_sync_job did not enforce 409 IDEMPOTENCY_CONFLICT');
+  const recovered = await jobStore.recoverExpiredLeases(new Date(checkTimeMs));
+  if (!recovered.some((j) => j.syncJobId === fixture.expiredJobId && j.state === 'RETRY_SCHEDULED' && j.errorCode === 'LEASE_EXPIRED')) throw new Error('Restored integration_sync_job failed expired-lease recovery');
+
+  const scheduleStore = new PgIntegrationSyncScheduleStore(db, () => new Date(checkTimeMs));
+  const sched = await scheduleStore.getSchedule(fixture.workspaceId, fixture.activeConn.id);
+  const due = await scheduleStore.claimDueSchedules(new Date(checkTimeMs + 86_400_000), 20);
+  if (!sched?.paused || sched.pauseReason !== 'RESTORE_RECOVERY_HOLD' || due.some((s) => s.connectionId === fixture.activeConn.id)) throw new Error('Restored integration_sync_schedule was not held in paused state post-restore');
+
+  return {
+    browserSessionDecrypted: true, wrongSessionKeyDenied: true, historicalK1DecryptedUnderK2K1: true,
+    revokedCredentialPreserved: true, syncJobIdempotencyAndConflictPreserved: true, syncJobExpiredLeaseRecovered: true,
+    syncScheduleHeldPausedPostRestore: true, plaintextAbsentFromArchive: true,
+  };
+}
+
+/** Single-call helper for seeding and verifying §10 operational restore fixtures. */
+export async function seedAndVerifyOperationalRestoreFixtures(db, options) {
+  return verifyOperationalRestoreFixtures(db, await seedOperationalRestoreFixtures(db, options));
 }
 
 export async function runRestoreRehearsal(env = process.env) {
@@ -244,6 +352,7 @@ export async function runRestoreRehearsal(env = process.env) {
     });
     const distributionFixture = await seedDistributionFixtures(source, { digester: contentDigester(), workspaceId: ctx.workspaceId });
     const credentialFixture = await seedFixtureCredentialArchive(source, urlFor(sourceName));
+    const operationalFixture = await seedOperationalRestoreFixtures(source, { workspaceId: ctx.workspaceId, actor: credentialFixture.actor });
 
     const expected = await snapshot(source);
     const began = performance.now();
@@ -254,7 +363,8 @@ export async function runRestoreRehearsal(env = process.env) {
       windowsHide: true, timeout: 120000, maxBuffer: 16 * 1024 * 1024,
     });
     if (decoded.error || decoded.status !== 0 || !Buffer.isBuffer(decoded.stdout)) throw new Error('Synthetic archive decoding failed');
-    if (credentialFixture.sensitive.some(value => archiveBytes.includes(value) || decoded.stdout.includes(value))) {
+    const allSensitive = [...credentialFixture.sensitive, ...operationalFixture.sensitive];
+    if (allSensitive.some(value => archiveBytes.includes(value) || decoded.stdout.includes(value))) {
       throw new Error('Unexpected plaintext credential in synthetic archive');
     }
     decoded.stdout.fill(0);
@@ -298,6 +408,7 @@ export async function runRestoreRehearsal(env = process.env) {
       digester: contentDigester(), ...distributionFixture,
     });
     const credentialAfterRestore = await verifyFixtureCredentialArchive(restored, urlFor(restoredName), credentialFixture);
+    const operationalAfterRestore = await verifyOperationalRestoreFixtures(restored, operationalFixture, { archiveBytes });
 
     return {
       result: 'PASS',
@@ -310,6 +421,7 @@ export async function runRestoreRehearsal(env = process.env) {
       attentionAfterRestore,
       distributionAfterRestore,
       credentialAfterRestore: { ...credentialAfterRestore, plaintextAbsentFromArchive: true },
+      operationalAfterRestore,
       tables: actual,
       archiveSha256: createHash('sha256').update(archiveBytes).digest('hex'),
       restoreMs,
