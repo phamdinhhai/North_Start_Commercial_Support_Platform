@@ -434,3 +434,37 @@ test('ConnectionJobsPanel renders authoritative durable job states, real counts,
   assert.match(integrationsPage, /import\s+\{\s*ConnectionJobsPanel/);
   assert.match(integrationsPage, /<ConnectionJobsPanel/);
 });
+
+test('ConnectionJobsPanel exposes recurring schedule controls and guards local-companion connectors (§8.4)', () => {
+  const panel = readFileSync(resolve(root, 'src/modules/integrations/ConnectionJobsPanel.tsx'), 'utf8');
+  assert.match(panel, /\/v1\/integrations\/connections\/\$\{encodeURIComponent\(connectionId\)\}\/schedule/);
+  assert.match(panel, /method:\s*'PUT'|mutateSchedule\(scheduleBase,\s*'PUT'/);
+  assert.match(panel, /\$\{scheduleBase\}\/pause/);
+  assert.match(panel, /\$\{scheduleBase\}\/resume/);
+  for (const preset of ["'5 phút'", "'15 phút'", "'60 phút'", "'6 giờ'"]) {
+    assert.ok(panel.includes(preset), `missing schedule preset ${preset}`);
+  }
+  for (const field of ['Đang bật', 'Đang tạm dừng', 'Chưa lên lịch', 'lastRunAt', 'nextRunAt', 'consecutiveFailures', 'pauseReason']) {
+    assert.ok(panel.includes(field), `missing schedule field/label ${field}`);
+  }
+  assert.match(panel, /cause instanceof HttpError && cause\.status === 404/);
+  assert.match(panel, /runtimeLocation\s*=\s*'server'/);
+  assert.match(panel, /if\s*\(runtimeLocation === 'local-companion'\)/);
+  assert.match(panel, /data-testid="companion-schedule-notice"/);
+  assert.match(panel, /máy trạm cục bộ đang trực tuyến/);
+});
+
+test('SettingsPage distinguishes BFF logout from Keycloak SSO logout without revoking external provider credentials (§11)', () => {
+  const settings = readFileSync(resolve(root, 'src/modules/settings/SettingsPage.tsx'), 'utf8');
+  assert.match(settings, /data-testid="logout-boundary-card"/);
+  assert.match(settings, /Đăng xuất phiên North Start \(BFF\)/);
+  assert.match(settings, /POST \/v1\/auth\/logout/);
+  assert.match(settings, /run\('logout'\)/);
+  assert.match(settings, /Đăng xuất hoàn toàn khỏi Keycloak SSO/);
+  assert.match(settings, /northStart\.request<SsoLogoutResponse>\('\/v1\/auth\/logout-sso'/);
+  assert.match(settings, /method:\s*'POST'/);
+  assert.match(settings, /ssoRedirectUrl/);
+  assert.match(settings, /parsed\.protocol === 'https:' \|\| parsed\.protocol === 'http:'/);
+  assert.match(settings, /return '\/v1\/app\/'/);
+  assert.match(settings, /Đăng xuất người dùng không thu hồi kết nối nhà cung cấp bên ngoài\./);
+});

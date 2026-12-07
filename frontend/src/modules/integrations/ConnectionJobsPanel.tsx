@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { ExternalLink, History, RefreshCw, RotateCcw } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { CalendarClock, ExternalLink, History, Pause, Play, RefreshCw, RotateCcw } from 'lucide-react';
 import { Link } from 'react-router';
 import { HttpError } from 'ra-core';
 import { Badge } from '@/components/ui/badge';
@@ -14,17 +14,60 @@ import type {
   IntegrationSyncTriggerMode,
 } from '@/api/types';
 
+export type ConnectorRuntimeLocation = 'server' | 'local-companion';
+
+export interface ConnectionScheduleRecord {
+  readonly enabled?: boolean;
+  readonly paused?: boolean;
+  readonly state?: string;
+  readonly intervalMinutes?: number | null;
+  readonly intervalSeconds?: number | null;
+  readonly lastRunAt?: string | null;
+  readonly nextRunAt?: string | null;
+  readonly consecutiveFailures?: number;
+  readonly pauseReason?: string | null;
+}
+
 export interface ConnectionJobsSummary {
   readonly id: string;
   readonly provider: string;
   readonly route: string;
   readonly pageId: string;
   readonly status: 'active' | 'revoked';
+  readonly runtimeLocation?: ConnectorRuntimeLocation;
   readonly delivery?: {
     readonly receiptCount: number;
     readonly quarantineCount: number;
     readonly lastReceiptAt: string | null;
   };
+}
+
+const SCHEDULE_PRESETS = [
+  { label: '5 phút', minutes: 5 },
+  { label: '15 phút', minutes: 15 },
+  { label: '60 phút', minutes: 60 },
+  { label: '6 giờ', minutes: 360 },
+] as const;
+
+type ScheduleStatus = 'enabled' | 'paused' | 'unscheduled';
+
+const SCHEDULE_STATUS_LABELS: Readonly<Record<ScheduleStatus, string>> = {
+  enabled: 'Đang bật',
+  paused: 'Đang tạm dừng',
+  unscheduled: 'Chưa lên lịch',
+};
+
+function resolveScheduleStatus(schedule: ConnectionScheduleRecord | null): ScheduleStatus {
+  if (!schedule) return 'unscheduled';
+  if (schedule.paused || schedule.state === 'PAUSED' || schedule.enabled === false) return 'paused';
+  return 'enabled';
+}
+
+function resolveScheduleIntervalMinutes(schedule: ConnectionScheduleRecord | null): number | null {
+  if (!schedule) return null;
+  if (typeof schedule.intervalMinutes === 'number' && schedule.intervalMinutes > 0) return schedule.intervalMinutes;
+  if (typeof schedule.intervalSeconds === 'number' && schedule.intervalSeconds > 0) return Math.round(schedule.intervalSeconds / 60);
+  return null;
 }
 
 export const SYNC_JOB_STATE_LABELS: Readonly<Record<IntegrationSyncJobState, string>> = {
@@ -40,15 +83,10 @@ export const SYNC_JOB_STATE_LABELS: Readonly<Record<IntegrationSyncJobState, str
 };
 
 const RETRYABLE_STATES: ReadonlySet<IntegrationSyncJobState> = new Set([
-  'FAILED',
-  'RETRY_SCHEDULED',
-  'REAUTHORIZATION_REQUIRED',
-  'PARTIAL',
+  'FAILED', 'RETRY_SCHEDULED', 'REAUTHORIZATION_REQUIRED', 'PARTIAL',
 ]);
 
-function badgeVariantForState(
-  state: IntegrationSyncJobState,
-): 'default' | 'secondary' | 'destructive' | 'outline' {
+function badgeVariantForState(state: IntegrationSyncJobState): 'default' | 'secondary' | 'destructive' | 'outline' {
   if (state === 'COMPLETED') return 'secondary';
   if (state === 'FAILED' || state === 'REAUTHORIZATION_REQUIRED') return 'destructive';
   if (state === 'RUNNING' || state === 'QUEUED' || state === 'REQUESTED') return 'default';
@@ -56,30 +94,18 @@ function badgeVariantForState(
 }
 
 export function destinationForProvider(provider: string): { readonly label: string; readonly to: string } {
-  if (provider === 'google-ads' || provider === 'meta-ads' || provider === 'tiktok-ads') {
-    return { label: 'Mở Quảng cáo & Chiến dịch', to: '/ads' };
-  }
-  if (provider === 'meta-lead-ads' || provider === 'hubspot') {
-    return { label: 'Mở CRM · Khách tiềm năng', to: '/leads' };
-  }
+  if (provider === 'google-ads' || provider === 'meta-ads' || provider === 'tiktok-ads') return { label: 'Mở Quảng cáo & Chiến dịch', to: '/ads' };
+  if (provider === 'meta-lead-ads' || provider === 'hubspot') return { label: 'Mở CRM · Khách tiềm năng', to: '/leads' };
   return { label: 'Mở Hộp thư đa kênh', to: '/inbox' };
 }
 
 export function formatSyncJobError(cause: unknown): string {
   if (cause instanceof HttpError) {
     const code = typeof cause.body?.code === 'string' ? cause.body.code : '';
-    if (cause.status === 403 && code === 'PROVIDER_EXECUTION_DISABLED') {
-      return '403 PROVIDER_EXECUTION_DISABLED: Thực thi nhà cung cấp đang tắt trong môi trường này.';
-    }
-    if (cause.status === 409 && code === 'REAUTHORIZATION_REQUIRED') {
-      return '409 REAUTHORIZATION_REQUIRED: Kết nối cần được cấp quyền lại trước khi đồng bộ.';
-    }
-    if (cause.status === 409 && code === 'IDEMPOTENCY_CONFLICT') {
-      return '409 IDEMPOTENCY_CONFLICT: Khóa đồng bộ đã được dùng với tham số khác.';
-    }
-    if (cause.status === 501 && code === 'SYNC_NOT_SUPPORTED') {
-      return '501 SYNC_NOT_SUPPORTED: Kết nối này chưa có bộ thực thi đồng bộ trực tiếp được hỗ trợ.';
-    }
+    if (cause.status === 403 && code === 'PROVIDER_EXECUTION_DISABLED') return '403 PROVIDER_EXECUTION_DISABLED: Thực thi nhà cung cấp đang tắt trong môi trường này.';
+    if (cause.status === 409 && code === 'REAUTHORIZATION_REQUIRED') return '409 REAUTHORIZATION_REQUIRED: Kết nối cần được cấp quyền lại trước khi đồng bộ.';
+    if (cause.status === 409 && code === 'IDEMPOTENCY_CONFLICT') return '409 IDEMPOTENCY_CONFLICT: Khóa đồng bộ đã được dùng với tham số khác.';
+    if (cause.status === 501 && code === 'SYNC_NOT_SUPPORTED') return '501 SYNC_NOT_SUPPORTED: Kết nối này chưa có bộ thực thi đồng bộ trực tiếp được hỗ trợ.';
     return cause.message || 'Không thể kích hoạt đồng bộ.';
   }
   return cause instanceof Error ? cause.message : 'Lỗi mạng khi kích hoạt đồng bộ.';
@@ -98,15 +124,136 @@ function JobCountsSummary({ job }: { readonly job: IntegrationSyncJobRecord }) {
   );
 }
 
+function ConnectionScheduleSection({
+  connectionId, connectionStatus, runtimeLocation, revision,
+}: {
+  readonly connectionId: string;
+  readonly connectionStatus: 'active' | 'revoked';
+  readonly runtimeLocation: ConnectorRuntimeLocation;
+  readonly revision: number;
+}) {
+  const [schedule, setSchedule] = useState<ConnectionScheduleRecord | null>(null);
+  const [loading, setLoading] = useState(runtimeLocation === 'server');
+  const [busy, setBusy] = useState(false);
+  const [scheduleError, setScheduleError] = useState('');
+  const scheduleBase = `/v1/integrations/connections/${encodeURIComponent(connectionId)}/schedule`;
+
+  useEffect(() => {
+    if (runtimeLocation === 'local-companion') return;
+    let alive = true;
+    const controller = new AbortController();
+    const ticket = northStart.generation;
+    setLoading(true);
+    setScheduleError('');
+    northStart
+      .request<ConnectionScheduleRecord>(scheduleBase, { signal: controller.signal, redirectOnForbidden: false })
+      .then((data) => { if (alive && ticket === northStart.generation) setSchedule(data); })
+      .catch((cause: unknown) => {
+        if (!alive || ticket !== northStart.generation) return;
+        if (cause instanceof DOMException && cause.name === 'AbortError') return;
+        if (cause instanceof HttpError && cause.status === 404) { setSchedule(null); return; }
+        setScheduleError(cause instanceof Error ? cause.message : 'Không thể tải lịch đồng bộ định kỳ.');
+      })
+      .finally(() => { if (alive && ticket === northStart.generation) setLoading(false); });
+    return () => { alive = false; controller.abort(); };
+  }, [scheduleBase, runtimeLocation, revision]);
+
+  if (runtimeLocation === 'local-companion') {
+    return (
+      <div className="mt-2.5 rounded-md border border-amber-200 bg-amber-50/70 px-2.5 py-2 text-xs text-amber-950" data-testid="companion-schedule-notice">
+        <p className="font-medium">Không hỗ trợ lịch đồng bộ nền phía máy chủ (Local Companion)</p>
+        <p className="mt-0.5">
+          Kết nối Local Companion yêu cầu máy trạm cục bộ đang trực tuyến và không thể chạy đồng bộ định kỳ nền liên tục trên máy chủ.
+        </p>
+      </div>
+    );
+  }
+
+  const status = resolveScheduleStatus(schedule);
+  const activeMinutes = resolveScheduleIntervalMinutes(schedule);
+
+  async function mutateSchedule(path: string, method: 'PUT' | 'POST', body: string, fallbackError: string) {
+    if (busy || connectionStatus !== 'active') return;
+    const ticket = northStart.generation;
+    setBusy(true);
+    setScheduleError('');
+    try {
+      const updated = await northStart.request<ConnectionScheduleRecord>(path, { method, body, redirectOnForbidden: false });
+      if (ticket === northStart.generation) setSchedule(updated);
+    } catch (cause) {
+      if (ticket === northStart.generation) setScheduleError(cause instanceof Error ? cause.message : fallbackError);
+    } finally {
+      if (ticket === northStart.generation) setBusy(false);
+    }
+  }
+
+  return (
+    <div className="mt-2.5 rounded-md border bg-muted/30 px-2.5 py-2 text-xs" data-testid="connection-schedule-panel">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span className="inline-flex items-center gap-1.5 font-medium text-foreground">
+          <CalendarClock className="size-3.5" aria-hidden="true" />
+          Lịch đồng bộ định kỳ{activeMinutes ? ` · Mỗi ${activeMinutes === 360 ? '6 giờ' : `${activeMinutes} phút`}` : ''}
+        </span>
+        <Badge variant={status === 'enabled' ? 'secondary' : 'outline'}>
+          {loading ? 'Đang tải…' : SCHEDULE_STATUS_LABELS[status]}
+        </Badge>
+      </div>
+      {connectionStatus === 'active' && (
+        <div className="mt-2 flex flex-wrap items-center gap-1.5">
+          {SCHEDULE_PRESETS.map((preset) => (
+            <Button
+              key={preset.minutes}
+              type="button"
+              size="sm"
+              variant={activeMinutes === preset.minutes && status !== 'unscheduled' ? 'default' : 'outline'}
+              disabled={busy}
+              onClick={() => void mutateSchedule(scheduleBase, 'PUT', JSON.stringify({ intervalMinutes: preset.minutes }), 'Không thể cập nhật lịch đồng bộ.')}
+            >
+              {preset.label}
+            </Button>
+          ))}
+          {status === 'enabled' && (
+            <Button type="button" size="sm" variant="outline" disabled={busy}
+              onClick={() => void mutateSchedule(`${scheduleBase}/pause`, 'POST', '{}', 'Không thể tạm dừng lịch đồng bộ.')}>
+              <Pause className="mr-1 size-3" aria-hidden="true" /> Tạm dừng lịch
+            </Button>
+          )}
+          {status === 'paused' && (
+            <Button type="button" size="sm" variant="outline" disabled={busy}
+              onClick={() => void mutateSchedule(`${scheduleBase}/resume`, 'POST', '{}', 'Không thể tiếp tục lịch đồng bộ.')}>
+              <Play className="mr-1 size-3" aria-hidden="true" /> Tiếp tục lịch
+            </Button>
+          )}
+        </div>
+      )}
+      <dl className="mt-2 grid gap-1 text-muted-foreground sm:grid-cols-2">
+        <div><dt className="inline font-medium text-foreground">Chạy gần nhất: </dt><dd className="inline">{schedule?.lastRunAt ?? 'Chưa có'}</dd></div>
+        <div><dt className="inline font-medium text-foreground">Chạy tiếp theo: </dt><dd className="inline">{schedule?.nextRunAt ?? 'Chưa lên lịch'}</dd></div>
+        <div><dt className="inline font-medium text-foreground">Lỗi liên tiếp: </dt><dd className="inline">{schedule?.consecutiveFailures ?? 0}</dd></div>
+        {schedule?.pauseReason && (
+          <div><dt className="inline font-medium text-foreground">Lý do tạm dừng: </dt><dd className="inline text-destructive">{schedule.pauseReason}</dd></div>
+        )}
+      </dl>
+      {scheduleError && <div className="mt-2"><ErrorNotice message={scheduleError} /></div>}
+    </div>
+  );
+}
+
 export function ConnectionJobsPanel({
   connection,
   revision = 0,
+  runtimeLocation = 'server',
   onSynced,
 }: {
   readonly connection: ConnectionJobsSummary;
   readonly revision?: number;
+  readonly runtimeLocation?: ConnectorRuntimeLocation;
   readonly onSynced: () => void;
 }) {
+  const effectiveRuntimeLocation: ConnectorRuntimeLocation =
+    runtimeLocation === 'local-companion' || connection.runtimeLocation === 'local-companion'
+      ? 'local-companion'
+      : 'server';
   const [localRevision, setLocalRevision] = useState(0);
   const [pendingMode, setPendingMode] = useState<IntegrationSyncTriggerMode | null>(null);
   const [lastTriggered, setLastTriggered] = useState<IntegrationSyncResponse | null>(null);
@@ -188,55 +335,28 @@ export function ConnectionJobsPanel({
 
       <div className="mt-2.5 flex flex-wrap items-center gap-2">
         {connection.status === 'active' && isInitial && (
-          <Button
-            type="button"
-            variant="default"
-            size="sm"
-            disabled={pendingMode !== null}
-            onClick={() => void runSync('initial')}
-          >
+          <Button type="button" variant="default" size="sm" disabled={pendingMode !== null} onClick={() => void runSync('initial')}>
             <RefreshCw className="mr-1.5 size-3.5" aria-hidden="true" />
             {pendingMode === 'initial' ? 'Đang đồng bộ ban đầu…' : 'Đồng bộ ban đầu'}
           </Button>
         )}
         {connection.status === 'active' && canRetryLatest && (
-          <Button
-            type="button"
-            variant="default"
-            size="sm"
-            disabled={pendingMode !== null}
-            onClick={() => void runSync('manual')}
-          >
+          <Button type="button" variant="default" size="sm" disabled={pendingMode !== null} onClick={() => void runSync('manual')}>
             <RotateCcw className="mr-1.5 size-3.5" aria-hidden="true" />
             {pendingMode === 'manual' ? 'Đang thử lại…' : 'Thử lại đồng bộ'}
           </Button>
         )}
         {connection.status === 'active' && !isInitial && (
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            disabled={pendingMode !== null}
-            onClick={() => void runSync('manual')}
-          >
+          <Button type="button" variant="outline" size="sm" disabled={pendingMode !== null} onClick={() => void runSync('manual')}>
             <RefreshCw className="mr-1.5 size-3.5" aria-hidden="true" />
             {pendingMode === 'manual' ? 'Đang gửi…' : 'Đồng bộ ngay'}
           </Button>
         )}
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          disabled={jobs.loading}
-          onClick={() => setLocalRevision((value) => value + 1)}
-        >
+        <Button type="button" variant="outline" size="sm" disabled={jobs.loading} onClick={() => setLocalRevision((value) => value + 1)}>
           <History className="mr-1.5 size-3.5" aria-hidden="true" />
           Làm mới lịch sử
         </Button>
-        <Link
-          to={destination.to}
-          className="inline-flex items-center gap-1 rounded-md border px-2.5 py-1.5 text-xs font-medium text-foreground hover:bg-muted"
-        >
+        <Link to={destination.to} className="inline-flex items-center gap-1 rounded-md border px-2.5 py-1.5 text-xs font-medium text-foreground hover:bg-muted">
           <ExternalLink className="size-3.5" aria-hidden="true" />
           {destination.label}
         </Link>
@@ -245,16 +365,12 @@ export function ConnectionJobsPanel({
       <dl className="mt-2.5 grid gap-1 text-xs text-muted-foreground sm:grid-cols-2">
         <div>
           <dt className="inline font-medium text-foreground">Thành công gần nhất: </dt>
-          <dd className="inline">
-            {latestSuccessful ? latestSuccessful.finishedAt ?? latestSuccessful.requestedAt : 'Chưa có'}
-          </dd>
+          <dd className="inline">{latestSuccessful ? latestSuccessful.finishedAt ?? latestSuccessful.requestedAt : 'Chưa có'}</dd>
         </div>
         <div>
           <dt className="inline font-medium text-foreground">Thất bại gần nhất: </dt>
           <dd className="inline">
-            {latestFailed
-              ? `${latestFailed.finishedAt ?? latestFailed.requestedAt}${latestFailed.errorCode ? ` (${latestFailed.errorCode})` : ''}`
-              : 'Chưa có'}
+            {latestFailed ? `${latestFailed.finishedAt ?? latestFailed.requestedAt}${latestFailed.errorCode ? ` (${latestFailed.errorCode})` : ''}` : 'Chưa có'}
           </dd>
         </div>
       </dl>
@@ -296,6 +412,13 @@ export function ConnectionJobsPanel({
           <ErrorNotice message={jobs.error} />
         </div>
       )}
+
+      <ConnectionScheduleSection
+        connectionId={connection.id}
+        connectionStatus={connection.status}
+        runtimeLocation={effectiveRuntimeLocation}
+        revision={revision + localRevision}
+      />
 
       {items.length > 0 && (
         <details
