@@ -1,28 +1,10 @@
 import type { AuthContext, MembershipReader } from '../../ports/auth';
 import { IntegrationError, type IntegrationScope } from '../../ports/integration';
 import type { ResolvedProviderCredential } from '../../ports/provider-credentials';
-import { McpRuntimeError, type McpAuthorizationAuthority, type McpProviderBinding, type McpToolInvocationResult, type McpTransportTarget } from '../../ports/mcp-runtime';
+import { McpRuntimeError, type McpAuthorizationAuthority, type McpProviderBinding } from '../../ports/mcp-runtime';
+import type { AdsMcpBinding, AdsMcpProvider, AdsMcpProviderAdapter } from '../../ports/ads-mcp';
 import type { McpRuntimeService } from './mcp-runtime.service';
 import { assertResponseSize, assertSyntheticRuntimeEnabled } from './mcp-policy';
-
-export const MCP_ADS_ADAPTERS = Symbol('MCP_ADS_ADAPTERS');
-export type AdsMcpProvider = 'google-ads' | 'meta-ads' | 'tiktok-ads';
-
-/** Trusted, reviewed code only. No URL, command, args, or account comes from the HTTP client. */
-export interface AdsMcpProviderAdapter {
-  readonly provider: AdsMcpProvider;
-  readonly tool: string;
-  transport(credential: ResolvedProviderCredential): McpTransportTarget;
-  argumentsFor(accountId: string): Readonly<Record<string, unknown>>;
-  /** Reject mismatched account or invalid output. Return explicitly selected, public fields. */
-  project(result: McpToolInvocationResult, accountId: string): Readonly<Record<string, unknown>>;
-}
-
-export interface AdsMcpBinding {
-  readonly provider: AdsMcpProvider;
-  readonly accountId: string;
-  readonly credentialVersion: number;
-}
 
 export interface AdsMcpDependencies {
   readonly adapters: readonly AdsMcpProviderAdapter[];

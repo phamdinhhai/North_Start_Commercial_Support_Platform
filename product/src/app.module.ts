@@ -1,5 +1,6 @@
 import { IntegrationController } from './api/integration.controller';
 import { isDeepStrictEqual } from 'node:util';
+import { resolve } from 'node:path';
 import { IntegrationIntake } from './application/integration/intake';
 import { PgIntegrationStore } from './infra/integration/pg-integration.store';
 import { PostgresService } from './infra/postgres/postgres.service';
@@ -82,8 +83,34 @@ import { MetaAdsReportingApplicationService } from './application/ads/meta-ads-r
 import { TikTokAdsAcquisitionController } from './api/tiktok-ads-acquisition.controller';
 import { TikTokAdsReportingApplicationService } from './application/ads/tiktok-ads-reporting-application';
 import { AdsMcpController } from './api/ads-mcp.controller';
-import { AdsMcpApplicationService, MCP_ADS_ADAPTERS } from './application/mcp/ads-mcp-application.service';
-import { composeAdsMcp } from './infra/mcp/ads-mcp.composition';
+import { AdsMcpApplicationService } from './application/mcp/ads-mcp-application.service';
+import { MCP_ADS_ADAPTERS, type AdsMcpProviderAdapter } from './ports/ads-mcp';
+import { McpRuntimeError } from './ports/mcp-runtime';
+import { PgAdsMcpAuthority } from './infra/mcp/pg-ads-mcp-authority';
+import { McpRuntimeService } from './application/mcp/mcp-runtime.service';
+import { BoundedJsonSchemaValidator, BoundedMcpTransportFactory, DonorMcpToolNameChecker } from './adapters/mcp-sdk/mcp-client-transport';
+import { googleAdsDonorAdapter } from './adapters/mcp-sdk/google-ads-donor.adapter';
+import { isSyntheticRuntimeAllowed, validateLoopbackEndpoint } from './application/mcp/mcp-policy';
+
+export function composeAdsMcp(
+  db: PostgresService, membership: MembershipReader,
+  oauth: SyntheticProviderOAuthService | null, adapters: readonly AdsMcpProviderAdapter[],
+): AdsMcpApplicationService {
+  const allowedStdioRoots = [resolve(process.cwd(), 'scripts', 'mcp-interop')];
+  const transportFactory = new BoundedMcpTransportFactory({ allowedStdioRoots });
+  const schemaValidator = new BoundedJsonSchemaValidator();
+  const toolNameChecker = new DonorMcpToolNameChecker();
+  const pg = new PgAdsMcpAuthority(db);
+  return new AdsMcpApplicationService({
+    adapters: oauth?.managedReader ? adapters : [], membership,
+    binding: pg.binding.bind(pg),
+    credential(scope, actor) {
+      if (!oauth?.managedReader?.supports(scope)) throw new McpRuntimeError('MCP_FORBIDDEN', 403);
+      return oauth.managedReader.resolve(scope, async () => actor);
+    },
+    runtime: authority => new McpRuntimeService({ authority, provenance: pg, transportFactory, schemaValidator, toolNameChecker, allowedStdioRoots }),
+  });
+}
 
 const OPERATOR_TAG_COMPOSITION = Symbol('OPERATOR_TAG_COMPOSITION');
 
@@ -126,7 +153,11 @@ function operatorTagComposition(db: PostgresService, members: MembershipReader, 
   imports: [HealthModule, PilotLoopModule, OidcAuthModule],
   controllers: [OperatorClientController, IntegrationController, HybridObservationController, PancakeWebhookController, MetaLeadAdsFixtureController, MetaObservationAdmissionController, SyntheticProviderOAuthController, ConnectorHealthController, MembershipController, BrowserSessionController, SourceIntegrationController, SourceContinuityController, OperatorSyncHealthController, OperatorTagFixtureController, AdsReportingController, GoogleAdsAcquisitionController, MetaAdsAcquisitionController, TikTokAdsAcquisitionController, AdsMcpController],
   providers: [
-    { provide: MCP_ADS_ADAPTERS, useValue: [] },
+    { provide: MCP_ADS_ADAPTERS, useFactory: () => {
+      const endpoint = process.env.NORTHSTAR_DONOR_GOOGLE_MCP_URL;
+      return endpoint && isSyntheticRuntimeAllowed() && process.env.AUTH_MODE === 'oidc'
+        ? [googleAdsDonorAdapter(validateLoopbackEndpoint(endpoint))] : [];
+    } },
     { provide: AdsMcpApplicationService,
       inject: [PostgresService, MEMBERSHIP_STORE, SYNTHETIC_PROVIDER_OAUTH, MCP_ADS_ADAPTERS], useFactory: composeAdsMcp },
     { provide: ADS_REPORTING_STORE, inject: [PostgresService], useFactory: (db: PostgresService) => new PgAdsReportingStore(db) },

@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
-import { AdsMcpApplicationService, type AdsMcpBinding, type AdsMcpProviderAdapter } from './ads-mcp-application.service';
+import { AdsMcpApplicationService } from './ads-mcp-application.service';
+import type { AdsMcpBinding, AdsMcpProviderAdapter } from '../../ports/ads-mcp';
 import { McpRuntimeService } from './mcp-runtime.service';
 import { BoundedJsonSchemaValidator, BoundedMcpTransportFactory } from '../../adapters/mcp-sdk/mcp-client-transport';
 import { startSyntheticStreamableHttpMcpServer } from '../../adapters/mcp-sdk/synthetic-mcp-server.helper';
