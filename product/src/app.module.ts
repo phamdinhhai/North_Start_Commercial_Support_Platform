@@ -81,6 +81,9 @@ import { MetaAdsAcquisitionController } from './api/meta-ads-acquisition.control
 import { MetaAdsReportingApplicationService } from './application/ads/meta-ads-reporting-application';
 import { TikTokAdsAcquisitionController } from './api/tiktok-ads-acquisition.controller';
 import { TikTokAdsReportingApplicationService } from './application/ads/tiktok-ads-reporting-application';
+import { AdsMcpController } from './api/ads-mcp.controller';
+import { AdsMcpApplicationService, MCP_ADS_ADAPTERS } from './application/mcp/ads-mcp-application.service';
+import { composeAdsMcp } from './infra/mcp/ads-mcp.composition';
 
 const OPERATOR_TAG_COMPOSITION = Symbol('OPERATOR_TAG_COMPOSITION');
 
@@ -121,8 +124,11 @@ function operatorTagComposition(db: PostgresService, members: MembershipReader, 
 /** Composition root for the manual pilot loop and health delivery. */
 @Module({
   imports: [HealthModule, PilotLoopModule, OidcAuthModule],
-  controllers: [OperatorClientController, IntegrationController, HybridObservationController, PancakeWebhookController, MetaLeadAdsFixtureController, MetaObservationAdmissionController, SyntheticProviderOAuthController, ConnectorHealthController, MembershipController, BrowserSessionController, SourceIntegrationController, SourceContinuityController, OperatorSyncHealthController, OperatorTagFixtureController, AdsReportingController, GoogleAdsAcquisitionController, MetaAdsAcquisitionController, TikTokAdsAcquisitionController],
+  controllers: [OperatorClientController, IntegrationController, HybridObservationController, PancakeWebhookController, MetaLeadAdsFixtureController, MetaObservationAdmissionController, SyntheticProviderOAuthController, ConnectorHealthController, MembershipController, BrowserSessionController, SourceIntegrationController, SourceContinuityController, OperatorSyncHealthController, OperatorTagFixtureController, AdsReportingController, GoogleAdsAcquisitionController, MetaAdsAcquisitionController, TikTokAdsAcquisitionController, AdsMcpController],
   providers: [
+    { provide: MCP_ADS_ADAPTERS, useValue: [] },
+    { provide: AdsMcpApplicationService,
+      inject: [PostgresService, MEMBERSHIP_STORE, SYNTHETIC_PROVIDER_OAUTH, MCP_ADS_ADAPTERS], useFactory: composeAdsMcp },
     { provide: ADS_REPORTING_STORE, inject: [PostgresService], useFactory: (db: PostgresService) => new PgAdsReportingStore(db) },
     { provide: GoogleAdsReportingApplicationService, inject: [HYBRID_FIXTURE_READER, ADS_REPORTING_STORE], useFactory: (reader: HybridFixtureReader, store: AdsReportingStore) => new GoogleAdsReportingApplicationService(reader, store) },
     { provide: MetaAdsReportingApplicationService, inject: [HYBRID_FIXTURE_READER, ADS_REPORTING_STORE], useFactory: (reader: HybridFixtureReader, store: AdsReportingStore) => new MetaAdsReportingApplicationService(reader, store) },
