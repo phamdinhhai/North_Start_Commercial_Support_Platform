@@ -4,6 +4,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { ErrorNotice, PageTitle } from '@/app/shared';
 import { useSessionActions } from '@/app/useSessionActions';
 import { roleLabel, useSession } from '@/providers/north-start';
+import { WorkspaceMembersPanel } from './WorkspaceMembersPanel';
 
 export function SettingsPage() {
   const { session } = useSession();
@@ -12,14 +13,15 @@ export function SettingsPage() {
     ['Không gian làm việc', session.context?.workspaceId],
     ['Người dùng', session.context?.displayName ?? session.context?.userId],
     ['Vai trò', roleLabel(session.context?.role)],
-    ['Phương thức đăng nhập', session.runtime?.authMode === 'oidc' ? 'OpenID Connect' : session.runtime?.authMode ?? 'OpenID Connect'],
+    ['Phương thức đăng nhập', session.runtime?.authMode ?? 'OpenID Connect'],
     ['Phiên bản hệ thống', session.runtime ? `${session.runtime.version}${session.runtime.buildSha ? ` (${session.runtime.buildSha})` : ''}` : 'Chưa xác định'],
-    ['Chế độ vận hành', session.runtime?.deploymentMode ?? (session.syntheticOnly ? 'isolated' : 'Chưa xác định')],
+    ['Chế độ vận hành', session.runtime?.deploymentMode ?? 'Chưa xác định'],
+    ['Chế độ kết nối nền tảng', session.runtime?.providerExecutionMode ?? 'Chưa xác định'],
   ];
   return (
     <>
       <PageTitle title="Cài đặt không gian làm việc" />
-      <Card className="max-w-2xl shadow-panel">
+      <Card className="max-w-3xl shadow-panel">
         <CardHeader><CardTitle>Phiên và danh tính</CardTitle></CardHeader>
         <CardContent>
           <ErrorNotice message={error} />
@@ -35,6 +37,7 @@ export function SettingsPage() {
           </div>
         </CardContent>
       </Card>
+      <WorkspaceMembersPanel />
     </>
   );
 }

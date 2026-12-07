@@ -134,10 +134,11 @@ function EnrollmentRows({ enrollments }: { enrollments: readonly EnrollmentHealt
 
 export function IntegrationsPage() {
   const { generation, session } = useSession();
+  const [catalogRevision, setCatalogRevision] = useState(0);
   return <>
-    <PageTitle title="Trung tâm tích hợp" description="Chọn nền tảng để xem phạm vi dữ liệu và yêu cầu kết nối." />
-    <ProviderCatalog key={generation} />
-    {session.sourceIntegration && <WorkspaceIntegrations key={generation} />}
+    <PageTitle title="Trung tâm tích hợp" description="Chọn nền tảng để thiết lập kết nối, kiểm tra điều kiện và theo dõi đồng bộ dữ liệu." />
+    <ProviderCatalog key={generation} onConnected={() => setCatalogRevision(v => v + 1)} />
+    {session.sourceIntegration && <WorkspaceIntegrations key={`${generation}-${catalogRevision}`} />}
   </>;
 }
 
