@@ -105,7 +105,7 @@ export async function assertAdsAvailabilityStates(page, url) {
     await expect(page.getByRole('status').filter({ hasText: 'Loading provider reporting' })).toBeVisible();
   } finally {
     release();
-    await page.unroute(reporting, holdReporting);
+    await page.unrouteAll({ behavior: 'wait' });
   }
   await expect(page.getByRole('status').filter({ hasText: 'No provider observations in this workspace.' })).toBeVisible();
 

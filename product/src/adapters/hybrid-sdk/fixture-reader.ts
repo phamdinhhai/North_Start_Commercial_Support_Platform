@@ -48,8 +48,8 @@ const prefixes: Record<IntegrationScope['providerSurface'], string> = {
 /** Server-owned fixture config; never accepts provider endpoints or credentials from a client. */
 export class ConfiguredHybridFixtureReader implements HybridFixtureReader {
  private readonly configs:Config[];
- private readonly budget = new FixtureReadBudget();
- constructor(raw:string|undefined=process.env.HYBRID_API_FIXTURES_JSON, private readonly managed?: ManagedFixtureCredential) {
+ constructor(raw:string|undefined=process.env.HYBRID_API_FIXTURES_JSON, private readonly managed?: ManagedFixtureCredential,
+  private readonly budget = new FixtureReadBudget()) {
   let parsed:unknown;
   try{parsed=raw?JSON.parse(raw):[];}catch{throw new Error('HYBRID_FIXTURE_CONFIG_INVALID');}
   if((raw?.length??0)>32768||!Array.isArray(parsed)||parsed.length>25)throw new Error('HYBRID_FIXTURE_CONFIG_INVALID');

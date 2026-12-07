@@ -1,12 +1,12 @@
 import { createServer, type Server } from 'node:http';
 import { randomUUID } from 'node:crypto';
-import { setTimeout as delay } from 'node:timers/promises';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { FastifyAdapter, type NestFastifyApplication } from '@nestjs/platform-fastify';
 import { Test } from '@nestjs/testing';
 import { AppModule } from '../../app.module';
 import { AUTH_CONTEXT_RESOLVER } from '../../ports/auth';
 import { HYBRID_FIXTURE_READER } from '../../ports/hybrid-fixture-reader';
+import { FixtureReadBudget } from '../../ports/fixture-read-budget';
 import { SOURCE_SYNTHETIC_MODE } from '../../ports/source-fixture-decoder';
 import { ConfiguredHybridFixtureReader } from '../../adapters/hybrid-sdk/fixture-reader';
 import { Migrator, loadMigrations } from '../postgres/migrator';
@@ -20,6 +20,8 @@ suite('Google Ads acquisition through Nest and PostgreSQL', () => {
   let baseUrl = '';
   let impressions = '7';
   let revoked = false;
+  let budgetTime = 0;
+  let dispatchCount = 0;
   const workspaceId = `google-http-${randomUUID()}`;
   const connectionId = randomUUID();
   const accountId = '1234567890';
@@ -40,11 +42,12 @@ suite('Google Ads acquisition through Nest and PostgreSQL', () => {
     await db.query('INSERT INTO workspace(id,name) VALUES($1,$1)', [workspaceId]);
     await db.query("INSERT INTO source_connection(id,workspace_id,provider,route,page_id,status) VALUES($1,$2,'google-ads','google-ads-reporting',$3,'active')", [connectionId, workspaceId, accountId]);
     await db.query("INSERT INTO ads_provider_binding(workspace_id,connection_id,provider,purpose,advertiser_scope,credential_version) VALUES($1,$2,'google-ads','acquisition-reporting',$3,4)", [workspaceId, connectionId, accountId]);
-    await db.query("INSERT INTO synthetic_provider_credential(workspace_id,connection_id,credential_id,provider,account_id,scopes,version,expires_at,rotated_at,ciphertext) VALUES($1,$2,$3,'google-ads',$4,ARRAY['ads.read'],4,'2099-01-01T00:00:00Z',now(),repeat('x',32)::bytea)", [workspaceId, connectionId, randomUUID(), accountId]);
+    await db.query("INSERT INTO synthetic_provider_credential(workspace_id,connection_id,credential_id,provider,account_id,scopes,version,expires_at,rotated_at,ciphertext) VALUES($1,$2,$3,'google-ads',$4,ARRAY['ads.reporting.read'],4,'2099-01-01T00:00:00Z',now(),repeat('x',32)::bytea)", [workspaceId, connectionId, randomUUID(), accountId]);
     provider = createServer(async (request, response) => {
       if (request.method !== 'POST' || request.url !== `/v25/customers/${accountId}/googleAds:search` || request.headers.authorization !== 'Bearer google-fixture-token') {
         response.writeHead(403).end(); return;
       }
+      dispatchCount++;
       response.setHeader('content-type', 'application/json');
       response.end(JSON.stringify({ results: [{ customer: { id: accountId, currencyCode: 'USD' }, campaign: { id: '42' }, metrics: { impressions, clicks: null, costMicros: '1200' } }] }));
     });
@@ -54,11 +57,11 @@ suite('Google Ads acquisition through Nest and PostgreSQL', () => {
       endpoint: () => baseUrl,
       owns: (scope: { workspaceId: string; connectionId: string }) => scope.workspaceId === workspaceId && scope.connectionId === connectionId,
       supports: () => true,
-      status: async () => ({ state: 'READY' as const, credentialId: 'credential-1', version: 4, expiresAt: '2099-01-01T00:00:00Z', scopes: ['ads.read'] }),
-      resolve: async () => ({ workspaceId, connectionId, provider: 'google-ads' as const, accountId, scopes: ['ads.read'], credentialId: 'credential-1', version: 4, secret: 'google-fixture-token', expiresAt: '2099-01-01T00:00:00Z' }),
+      status: async () => ({ state: 'READY' as const, credentialId: 'credential-1', version: 4, expiresAt: '2099-01-01T00:00:00Z', scopes: ['ads.reporting.read'] }),
+      resolve: async () => ({ workspaceId, connectionId, provider: 'google-ads' as const, accountId, scopes: ['ads.reporting.read'], credentialId: 'credential-1', version: 4, secret: 'google-fixture-token', expiresAt: '2099-01-01T00:00:00Z' }),
       verify: async () => { if (revoked) throw new Error('CREDENTIAL_REVOKED'); },
     };
-    const reader = new ConfiguredHybridFixtureReader(undefined, managed);
+    const reader = new ConfiguredHybridFixtureReader(undefined, managed, new FixtureReadBudget(() => budgetTime));
     const module = await Test.createTestingModule({ imports: [AppModule] })
       .overrideProvider(AUTH_CONTEXT_RESOLVER).useValue({ resolve: () => ctx })
       .overrideProvider(HYBRID_FIXTURE_READER).useValue(reader)
@@ -77,11 +80,11 @@ suite('Google Ads acquisition through Nest and PostgreSQL', () => {
     const acquire = async () => app.inject({ method: 'POST', url: '/v1/ads/reporting/acquire', payload });
     const first = await acquire();
     expect(first.statusCode, JSON.stringify(first.json())).toBe(201);
-    await delay(1_010);
+    budgetTime += 1_000;
     const second = await acquire();
     expect(second.statusCode, JSON.stringify(second.json())).toBe(201);
     impressions = '9';
-    await delay(1_010);
+    budgetTime += 1_000;
     const revised = await acquire();
     expect(revised.statusCode, JSON.stringify(revised.json())).toBe(201);
     const read = await app.inject({ method: 'GET', url: `/v1/ads/reporting?provider=google-ads&periodStart=2026-12-01&periodEnd=2026-12-01` });
@@ -92,9 +95,12 @@ suite('Google Ads acquisition through Nest and PostgreSQL', () => {
   });
 
   it('denies a revoked managed credential before provider dispatch', async () => {
+    const dispatchesBefore = dispatchCount;
     revoked = true;
+    budgetTime += 1_000;
     const response = await app.inject({ method: 'POST', url: '/v1/ads/reporting/acquire', payload: { connectionId, campaignIds: ['42'], periodStart: '2026-12-02', periodEnd: '2026-12-02', accountTimezone: 'Asia/Ho_Chi_Minh', queryShape: 'campaign.metrics.v1' } });
     expect(response.statusCode).toBe(503);
+    expect(dispatchCount).toBe(dispatchesBefore);
     revoked = false;
   });
 });

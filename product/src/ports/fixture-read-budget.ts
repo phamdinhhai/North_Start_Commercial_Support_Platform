@@ -4,7 +4,9 @@ import { IntegrationError, type IntegrationScope } from './integration';
 export class FixtureReadBudget {
   private readonly entries = new Map<string, { start: number; last: number; count: number }>();
 
-  consume(scope: Pick<IntegrationScope, 'workspaceId' | 'connectionId'>, now = Date.now()) {
+  constructor(private readonly now: () => number = Date.now) {}
+
+  consume(scope: Pick<IntegrationScope, 'workspaceId' | 'connectionId'>, now = this.now()) {
     for (const [key, entry] of this.entries) {
       if (now - entry.start >= 60_000) this.entries.delete(key);
     }
