@@ -120,7 +120,9 @@ def build_mcp(provider, donor, account, token):
     def read_meta_campaign_report(account_id: str) -> CampaignReport:
         """Return one synthetic campaign Insights row via the pinned Meta donor."""
         check_scope(account_id)
-        return meta_report(donor, account)
+        report = meta_report(donor, account)
+        print("NORTHSTAR_META_DONOR_TOOL_EXECUTED", flush=True)
+        return report
 
     async def read_tiktok_campaign_report(account_id: str) -> CampaignReport:
         """Return one synthetic campaign BASIC report row via the pinned TikTok donor."""
