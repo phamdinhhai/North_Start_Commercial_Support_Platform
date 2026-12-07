@@ -45,8 +45,10 @@ describe('governed draft HTTP', () => {
     const conversationPage = vi.fn(async (workspace: string, actor: string) => ({
       items: workspace === sales.workspaceId && actor === sales.userId ? [item] : [], nextCursor: null,
     }));
+    const recordConversationContextAccess = vi.fn(async () => undefined);
     const service = new ConversationDraftService(
-      new SourceIntegrationService({ conversationPage } as unknown as SourceIntegrationStore, vi.fn(), true), knowledge, enabled);
+      new SourceIntegrationService({ conversationPage, recordConversationContextAccess } as unknown as SourceIntegrationStore,
+        vi.fn(), true), knowledge, enabled);
     const module = await Test.createTestingModule({
       controllers: [ConversationDraftController],
       providers: [
@@ -62,11 +64,11 @@ describe('governed draft HTTP', () => {
     const submit = (authorization: string, payload: object = scope) => app!.inject({
       url: '/v1/assist/reply-draft', method: 'POST', headers: { authorization }, payload,
     });
-    return { document, knowledge, conversationPage, submit };
+    return { document, knowledge, conversationPage, recordConversationContextAccess, submit };
   }
 
   it('generates an extractive draft from a visible conversation and current workspace sources', async () => {
-    const { document, submit, conversationPage } = await boot();
+    const { document, submit, conversationPage, recordConversationContextAccess } = await boot();
     const result = await submit('sales');
     expect(result.statusCode).toBe(200);
     expect(result.headers['cache-control']).toBe('no-store');
@@ -80,6 +82,7 @@ describe('governed draft HTTP', () => {
     expect(result.body).not.toContain('Internal note');
     expect(conversationPage).toHaveBeenCalledWith(sales.workspaceId, sales.userId,
       { ...scope, provider: 'pancake', actorRole: 'sales', limit: 2 });
+    expect(recordConversationContextAccess).toHaveBeenCalledWith(sales, { ...scope, provider: 'pancake' }, 2);
   });
 
   it('denies unauthorized scope and returns no draft after the only source is tombstoned', async () => {

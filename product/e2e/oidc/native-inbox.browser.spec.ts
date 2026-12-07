@@ -49,11 +49,6 @@ test('authorized J01 context is audited and cleared in React and the legacy oper
   expect(intake.status, 'write protected fixture receipt').toBe(201);
   const contextRoute = '/v1/source-integrations/conversations/' + nativeId + '/context';
   const path = contextRoute + '?' + new URLSearchParams({ connectionId, pageId, provider: 'pancake' });
-  const unverifiedDraft = await api(page, '/v1/assist/reply-draft', { method: 'POST',
-    body: JSON.stringify({ connectionId, conversationId: nativeId, pageId }) });
-  expect(unverifiedDraft).toMatchObject({
-    status: 200, body: { status: 'INSUFFICIENT_CONTEXT', draft: null, sources: [] },
-  });
   const protectedContext = page.getByTestId('protected-conversation-context');
   const inspect = page.getByTestId('inspect-protected-context-' + nativeId);
   const baseURL = new URL('/v1/', page.url()).href;
@@ -122,6 +117,14 @@ test('authorized J01 context is audited and cleared in React and the legacy oper
       await expect(legacyView).toContainText(protectedText);
     });
 
+    await test.step('Draft refuses sender inference from the Pancake receipt', async () => {
+      const unverifiedDraft = await api(page, '/v1/assist/reply-draft', { method: 'POST',
+        body: JSON.stringify({ connectionId, conversationId: nativeId, pageId }) });
+      expect(unverifiedDraft).toMatchObject({
+        status: 200, body: { status: 'INSUFFICIENT_CONTEXT', draft: null, sources: [] },
+      });
+    });
+
     await test.step('Revocation clears React and legacy context and adds no success audit', async () => {
       expect((await api(page, '/v1/source-integrations/connections/' + connectionId + '/revoke', {
         method: 'POST', body: '{}',
@@ -136,7 +139,7 @@ test('authorized J01 context is audited and cleared in React and the legacy oper
         "SELECT count(*)::int AS count FROM audit_record WHERE entity_id=$1 AND event_type='source.conversation_context.accessed'",
         [connectionId],
       );
-      expect(afterDenials.rows[0].count).toBe(2);
+      expect(afterDenials.rows[0].count).toBe(3);
     });
   } finally {
     await db.end();
@@ -252,6 +255,10 @@ test('OIDC draft cites the current PostgreSQL knowledge revision without mutatin
       expect(await draft(other), account).toEqual({ status: 404, body: { code: 'CONVERSATION_NOT_FOUND' } });
     }
     expect(await state()).toEqual(before);
+    const audit = await db.query(`SELECT new_value FROM audit_record
+      WHERE workspace_id='qa-browser-a' AND entity_id=$1 AND event_type='source.conversation_context.accessed'`,
+    [scope.connectionId]);
+    expect(audit.rows).toEqual([{ new_value: { conversationId: scope.conversationId, pageId: scope.pageId, provider: 'pancake', count: 1 } }]);
     expect((await api(page, '/v1/source-integrations/connections/' + scope.connectionId + '/revoke', {
       method: 'POST', body: '{}',
     })).status).toBe(201);

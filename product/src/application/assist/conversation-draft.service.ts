@@ -21,7 +21,7 @@ function scopeFromBody(body: unknown) {
 /** Bounded local extractive assistant. The return value cannot dispatch or mutate any domain record. */
 export class ConversationDraftService {
   constructor(
-    private readonly source: Pick<SourceIntegrationService, 'conversations'>,
+    private readonly source: Pick<SourceIntegrationService, 'protectedConversation'>,
     private readonly knowledge: Pick<KnowledgeService, 'search'>,
     private readonly enabled: boolean,
   ) {}
@@ -33,12 +33,11 @@ export class ConversationDraftService {
       throw new SourceIntegrationError('FORBIDDEN', 403);
     }
     const scope = scopeFromBody(body);
-    const page = await this.source.conversations(actor, { ...scope, limit: 2 });
-    const candidates = page.items.filter(item => item.connectionId === scope.connectionId &&
-      item.pageId === scope.pageId && item.conversationId === scope.conversationId && item.provider === scope.provider);
-    if (candidates.length > 1 || page.nextCursor) throw new SourceIntegrationError('CONVERSATION_SCOPE_AMBIGUOUS', 409);
-    const context = candidates[0];
-    if (!context) throw new SourceIntegrationError('CONVERSATION_NOT_FOUND', 404);
+    const { item: context } = await this.source.protectedConversation(actor, scope);
+    if (context.connectionId !== scope.connectionId || context.pageId !== scope.pageId ||
+        context.conversationId !== scope.conversationId || context.provider !== scope.provider) {
+      throw new SourceIntegrationError('CONVERSATION_NOT_FOUND', 404);
+    }
 
     const inquiry = [...context.messages].reverse().find(message =>
       message.speaker === 'customer' && typeof message.utterance === 'string' && message.utterance.trim() !== '');
