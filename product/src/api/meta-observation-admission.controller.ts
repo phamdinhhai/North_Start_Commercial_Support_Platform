@@ -72,7 +72,7 @@ export class MetaObservationAdmissionController {
     }
     if (!/^[1-9]\d{0,19}$/u.test(nativeLeadId)) throw new HttpException({ code: 'INPUT_INVALID' }, 400);
     try {
-      const item = await this.intake.readMetaLeadQualification('Bearer ' + token, formId, nativeLeadId);
+      const item = await this.intake.readMetaLeadQualification('Bearer ' + token, formId, nativeLeadId, ctx.workspaceId);
       if (item.workspaceId !== ctx.workspaceId || item.formId !== formId || item.leadId !== nativeLeadId) {
         throw new HttpException({ code: 'OBSERVATION_NOT_FOUND' }, 404);
       }

@@ -68,7 +68,7 @@ describe('Meta pre-Lead evidence review HTTP', () => {
         deliveryHistoryTruncated: false, completeness: 'UNKNOWN', identityResolution: 'UNKNOWN',
         deliveries: [{ receiptId, source: 'SIGNED_WEBHOOK', receivedAt: firstSeenAt, syntheticContactReferenceAvailable: true }],
       });
-      expect(readMetaLeadQualification).toHaveBeenLastCalledWith('Bearer fixture-grant', '202', '303');
+      expect(readMetaLeadQualification).toHaveBeenLastCalledWith('Bearer fixture-grant', '202', '303', 'workspace-a');
       expect((await request('foreign')).statusCode).toBe(404);
       readMetaLeadQualification.mockRejectedValueOnce(new IntegrationError('ENROLLMENT_REVOKED', 403));
       expect((await request('manager')).json()).toMatchObject({ code: 'ENROLLMENT_REVOKED' });

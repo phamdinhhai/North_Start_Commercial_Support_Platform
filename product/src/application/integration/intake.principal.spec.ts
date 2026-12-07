@@ -78,7 +78,10 @@ describe('principal-authenticated enrollment issuance', () => {
         const svc = new IntegrationIntake({ ...setup().store, readMetaLeadQualification: lookup }, env);
         const grant = await svc.enrollAsPrincipal(who('admin'), { connectionId: scope.connectionId });
         const auth = 'Bearer ' + grant.token;
-        const view = await svc.readMetaLeadQualification(auth, formId, leadId);
+        await expect(svc.readMetaLeadQualification(auth, formId, leadId, 'ws-foreign'))
+            .rejects.toMatchObject({ code: 'OBSERVATION_NOT_FOUND' });
+        expect(lookup).not.toHaveBeenCalled();
+        const view = await svc.readMetaLeadQualification(auth, formId, leadId, scope.workspaceId);
         expect(view.deliveries[0].syntheticContactReference).toBe(receiptId);
         expect(JSON.stringify(view)).not.toContain(META_J02_FIXTURE_EMAIL);
         await expect(svc.resolveMetaLeadSyntheticContact(auth, formId, leadId, receiptId)).resolves.toEqual({

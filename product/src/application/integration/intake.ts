@@ -380,9 +380,12 @@ export class IntegrationIntake {
                 originalEnrollmentId: receipt.originalEnrollmentId, source: 'SIGNED_SYNTHETIC_WEBHOOK' as const } };
     }
 
-    private async loadMetaLeadQualification(auth: unknown, formId: string, leadId: string) {
+    private async loadMetaLeadQualification(auth: unknown, formId: string, leadId: string, expectedWorkspaceId?: string) {
         const claim = this.requireMetaForm(auth, formId);
         const { scope } = claim;
+        if (expectedWorkspaceId !== undefined && scope.workspaceId !== expectedWorkspaceId) {
+            return fail('OBSERVATION_NOT_FOUND', 404);
+        }
         if (!/^[1-9]\d{0,19}$/u.test(leadId)) return fail('SCOPE_MISMATCH', 403);
         if (!this.store.readMetaLeadQualification) return fail('HYBRID_READ_UNAVAILABLE', 503);
         const observation = await this.store.readMetaLeadQualification(claim, formId, leadId);
@@ -390,8 +393,8 @@ export class IntegrationIntake {
         return { workspaceId: scope.workspaceId, readerConnectionId: scope.connectionId,
             authority: 'SYNTHETIC_PROVIDER_OBSERVATION' as const, ...observation };
     }
-    async readMetaLeadQualification(auth: unknown, formId: string, leadId: string) {
-        const observation = await this.loadMetaLeadQualification(auth, formId, leadId);
+    async readMetaLeadQualification(auth: unknown, formId: string, leadId: string, expectedWorkspaceId?: string) {
+        const observation = await this.loadMetaLeadQualification(auth, formId, leadId, expectedWorkspaceId);
         const enabled = allowsSyntheticMetaContact(this.env);
         return { ...observation, deliveries: observation.deliveries.map(({ syntheticEmailFixture, ...delivery }) => ({
             ...delivery, ...(enabled && observation.contactFieldAvailability.email === 'PRESENT' &&
