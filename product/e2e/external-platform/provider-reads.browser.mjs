@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { once } from 'node:events';
+import { setTimeout as wait } from 'node:timers/promises';
 import { spawn } from 'node:child_process';
 import { createServer } from 'node:http';
 import { fileURLToPath } from 'node:url';
@@ -8,6 +9,8 @@ import { mkdirSync } from 'node:fs';
 import { chromium, expect } from '@playwright/test';
 import { Client } from 'pg';
 import { validateRootDatabase } from '../../scripts/hybrid-browser/durable-e2e-policy.mjs';
+import { acquireManagedAds, assertManagedAdsRows, readManagedAds, reportingFixtures, serveManagedAds } from './managed-ads.browser.mjs';
+import { verifyKnowledgeBrowser } from './knowledge.browser.mjs';
 
 const product = fileURLToPath(new URL('../../', import.meta.url));
 const frontend = fileURLToPath(new URL('../../../frontend/', import.meta.url));
@@ -26,6 +29,13 @@ const managedToken = 'oauth-fixture-' + opaque();
 const googleToken = 'oauth-fixture-' + opaque();
 const googleConnectionId = randomUUID();
 const googleAccountId = '9999999999';
+const adsFixtures = reportingFixtures(() => 'oauth-fixture-' + opaque());
+const oauthFixtures = [
+  { ...managed, provider: 'pancake', scopes: ['messages.read'], token: managedToken },
+  { connectionId: googleConnectionId, provider: 'google-ads', accountId: googleAccountId, scopes: ['ads.reporting.read'], token: googleToken },
+  ...adsFixtures,
+];
+const authorizationTargets = new Map();
 const pendingCodes = new Map();
 const cases = [
   { providerSurface: 'meta-ads', accountId: 'act_12345', target: { campaignId: 'fixture-111' },
@@ -76,16 +86,21 @@ const scope = item => ({
   providerSurface: item.providerSurface, accountId: item.accountId, pageId: item.accountId, target: item.target,
 });
 const calls = [];
+const adsCalls = [];
 const emulator = createServer(async (request, response) => {
   const url = new URL(request.url ?? '/', 'http://localhost');
   const { pathname } = url;
   const send = value => response.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(value));
   if (pathname === '/authorize' && request.method === 'GET') {
     if (url.searchParams.get('code_challenge_method') !== 'S256') return response.writeHead(400).end();
+    const state = url.searchParams.get('state');
+    const fixture = authorizationTargets.get(state);
+    authorizationTargets.delete(state);
+    if (!fixture || url.searchParams.get('scope') !== fixture.scopes.join(' ')) return response.writeHead(400).end();
     const code = 'oauth-fixture-' + opaque();
-    pendingCodes.set(code, { challenge: url.searchParams.get('code_challenge'), scope: url.searchParams.get('scope') });
+    pendingCodes.set(code, { challenge: url.searchParams.get('code_challenge'), fixture });
     const redirect = new URL('/callback', baseUrl);
-    redirect.search = new URLSearchParams({ code, state: url.searchParams.get('state') }).toString();
+    redirect.search = new URLSearchParams({ code, state }).toString();
     return response.writeHead(302, { location: redirect.toString() }).end();
   }
   if (pathname === '/token' && request.method === 'POST') {
@@ -98,10 +113,10 @@ const emulator = createServer(async (request, response) => {
     if (!pending || pending.challenge !== createHash('sha256').update(form.get('code_verifier') ?? '').digest('base64url')) {
       return response.writeHead(400).end();
     }
-    const google = pending.scope === 'ads.reporting.read';
-    return send({ token_type: 'Bearer', expires_in: 600, access_token: google ? googleToken : managedToken,
-      scope: google ? 'ads.reporting.read' : 'messages.read', account_id: google ? googleAccountId : pageId });
+    const { token, scopes, accountId } = pending.fixture;
+    return send({ token_type: 'Bearer', expires_in: 600, access_token: token, scope: scopes.join(' '), account_id: accountId });
   }
+  if (serveManagedAds(adsFixtures, adsCalls, request, url, response)) return;
   if (pathname === `/api/public_api/v1/pages/${pageId}/conversations/${conversationId}/messages`) {
     if (request.method !== 'GET' || url.search || request.headers.authorization !== 'Bearer ' + managedToken) {
       return response.writeHead(403).end();
@@ -137,6 +152,7 @@ const baseUrl = 'http://127.0.0.1:' + emulator.address().port;
 const appEnv = {
   ...process.env, QA_CONTROL_SECRET: randomBytes(32).toString('hex'),
   PILOT_STORE_MODE: 'postgres', DATABASE_URL: dbTarget.href,
+  KNOWLEDGE_ENABLED: 'true',
   AIL_RESEARCH_ENABLED: 'true', HYBRID_FIXTURE_ENABLED: 'true',
   AIL_SIGNING_SECRET: randomBytes(32).toString('hex'), AIL_SCOPE_ALLOWLIST: JSON.stringify([...cases.map(scope), managed]),
   EXTERNAL_OAUTH_FIXTURE_ENABLED: 'true', EXTERNAL_OAUTH_FIXTURE_CUSTODY_KEY: randomBytes(32).toString('base64'),
@@ -151,10 +167,9 @@ const appEnv = {
   EXTERNAL_OAUTH_FIXTURE_JSON: JSON.stringify({
     authorizeUrl: baseUrl + '/authorize', redirectUri: baseUrl + '/callback', tokenUrl: baseUrl + '/token',
     clientId: 'oauth-fixture-browser', pancakeReadBaseUrl: baseUrl + '/', googleAdsReadBaseUrl: baseUrl + '/',
-    connections: [
-      { workspaceId: managed.workspaceId, connectionId: managed.connectionId, provider: 'pancake', accountId: pageId, scopes: ['messages.read'] },
-      { workspaceId: managed.workspaceId, connectionId: googleConnectionId, provider: 'google-ads', accountId: googleAccountId, scopes: ['ads.reporting.read'] },
-    ],
+    metaAdsReadBaseUrl: baseUrl + '/', tiktokAdsReadBaseUrl: baseUrl + '/',
+    connections: oauthFixtures.map(({ connectionId, provider, accountId, scopes }) =>
+      ({ workspaceId: managed.workspaceId, connectionId, provider, accountId, scopes })),
   }),
   HYBRID_API_FIXTURES_JSON: JSON.stringify(cases.map(item => ({
     ...scope(item), baseUrl, expiresAt: '2099-01-01T00:00:00Z', accessToken: item.accessToken,
@@ -200,12 +215,11 @@ try {
   const seed = new Client({ connectionString: dbTarget.href });
   try {
     await seed.connect();
-    await seed.query(`INSERT INTO source_connection (id,workspace_id,provider,route,page_id,status)
-      VALUES($1,$2,'pancake','pancake-synthetic',$3,'active')`, [managed.connectionId, managed.workspaceId, pageId]);
-    await seed.query(`INSERT INTO source_connection (id,workspace_id,provider,route,page_id,status)
-      VALUES($1,$2,'google-ads','google-ads-reporting',$3,'active')`, [googleConnectionId, managed.workspaceId, googleAccountId]);
-    await seed.query(`INSERT INTO ads_provider_binding (workspace_id,connection_id,provider,purpose,advertiser_scope,credential_version)
-      VALUES($1,$2,'google-ads','acquisition-reporting',$3,1)`, [managed.workspaceId, googleConnectionId, googleAccountId]);
+    for (const { connectionId, provider, accountId } of oauthFixtures) {
+      const route = provider === 'pancake' ? 'pancake-synthetic' : `${provider}-reporting`;
+      await seed.query(`INSERT INTO source_connection (id,workspace_id,provider,route,page_id,status)
+        VALUES($1,$2,$3,$4,$5,'active')`, [connectionId, managed.workspaceId, provider, route, accountId]);
+    }
   } finally {
     await seed.end();
   }
@@ -232,19 +246,19 @@ try {
     if (result.status !== 201) throw Error('OAuth fixture request failed');
     return result.json();
   }, { action, payload });
-  const startFlow = await oauth('start', { connectionId: managed.connectionId });
-  const approval = await fetch(startFlow.authorizationUrl, { redirect: 'manual' });
-  assert.equal(approval.status, 302);
-  const params = new URL(approval.headers.get('location')).searchParams;
-  const status = await oauth('callback', { state: params.get('state'), code: params.get('code') });
-  assert.equal(status.state, 'CONFIGURED');
-  assert.ok(!JSON.stringify(status).includes(managedToken));
-  const googleStart = await oauth('start', { connectionId: googleConnectionId });
-  const googleApproval = await fetch(googleStart.authorizationUrl, { redirect: 'manual' });
-  assert.equal(googleApproval.status, 302);
-  const googleParams = new URL(googleApproval.headers.get('location')).searchParams;
-  const googleStatus = await oauth('callback', { state: googleParams.get('state'), code: googleParams.get('code') });
-  assert.equal(googleStatus.state, 'CONFIGURED');
+  const credentials = new Map();
+  for (const fixture of oauthFixtures) {
+    const start = await oauth('start', { connectionId: fixture.connectionId });
+    const state = new URL(start.authorizationUrl).searchParams.get('state');
+    authorizationTargets.set(state, fixture);
+    const approval = await fetch(start.authorizationUrl, { redirect: 'manual' });
+    assert.equal(approval.status, 302, fixture.provider);
+    const params = new URL(approval.headers.get('location')).searchParams;
+    const status = await oauth('callback', { state: params.get('state'), code: params.get('code') });
+    assert.equal(status.state, 'CONFIGURED', fixture.provider);
+    assert.ok(!JSON.stringify(status).includes(fixture.token));
+    credentials.set(fixture.provider, status.credentialId);
+  }
   const googleAcquisition = await page.evaluate(async connectionId => {
     const session = await (await fetch('/v1/auth/session')).json();
     const response = await fetch('/v1/ads/reporting/acquire', { method: 'POST', credentials: 'same-origin',
@@ -260,6 +274,19 @@ try {
   const googleReporting = await page.evaluate(async () => (await (await fetch('/v1/ads/reporting?provider=google-ads')).json()));
   assert.equal(googleReporting.items.length, 1);
   assert.equal(googleReporting.items[0].nativeResourceId, 'customers/9999999999/campaigns/111');
+  const adsObservationIds = new Map();
+  for (const fixture of adsFixtures) {
+    assert.deepEqual(await readManagedAds(page, fixture), []);
+    const wrongProvider = await acquireManagedAds(page, fixture, googleConnectionId);
+    assert.equal(wrongProvider.status, 403, JSON.stringify(wrongProvider));
+    const acquired = await acquireManagedAds(page, fixture);
+    assert.equal(acquired.status, 201, JSON.stringify(acquired));
+    await page.reload();
+    adsObservationIds.set(fixture.provider, await assertManagedAdsRows(page, fixture));
+    await page.screenshot({ path: `artifacts/${fixture.provider}-durable-reporting.png`, fullPage: true });
+  }
+  const expectedAdsCalls = adsFixtures.flatMap(item => item.dispatches);
+  assert.deepEqual(adsCalls, expectedAdsCalls);
   const stopped = once(originalBackend, 'exit');
   originalBackend.kill();
   await stopped;
@@ -269,6 +296,16 @@ try {
   await ready(backend + '/v1/operator');
   assert.equal(await page.evaluate(async () => (await (await fetch('/v1/auth/session')).json()).authenticated), false);
   await openIntegrations(page, 'admin');
+  const replayReadyAt = new Map();
+  for (const fixture of adsFixtures) {
+    const replayed = await acquireManagedAds(page, fixture);
+    assert.equal(replayed.status, 201, JSON.stringify(replayed));
+    const rows = await readManagedAds(page, fixture);
+    assert.deepEqual(rows.map(row => [row.id, row.revision]), [[adsObservationIds.get(fixture.provider), 0]]);
+    // The shared provider budget admits one request per connection per second.
+    replayReadyAt.set(fixture.provider, performance.now() + 1_000);
+  }
+  assert.deepEqual(adsCalls, [...expectedAdsCalls, ...expectedAdsCalls]);
   await chooser.selectOption(managed.connectionId);
   await expect(page.getByText('Credential OAuth đang hoạt động', { exact: false })).toBeVisible();
   await page.getByRole('button', { name: 'Đọc và lưu receipt' }).click();
@@ -352,9 +389,25 @@ try {
   await expect(foreign.getByRole('button', { name: 'Đọc và lưu receipt' })).toHaveCount(0);
   await expect(foreign.getByRole('button', { name: 'Tạo đề xuất gắn thẻ' })).toHaveCount(0);
   assert.equal(await foreign.evaluate(async path => (await fetch(path)).status, proposalPath), 404);
+  await verifyKnowledgeBrowser(page, foreign);
+  for (const fixture of adsFixtures) {
+    assert.deepEqual(await readManagedAds(foreign, fixture), []);
+    const foreignAcquisition = await acquireManagedAds(foreign, fixture);
+    assert.equal(foreignAcquisition.status, 404, JSON.stringify(foreignAcquisition));
+    const revoked = await oauth('revoke', { credentialId: credentials.get(fixture.provider) });
+    assert.equal(revoked.state, 'REVOKED');
+    const remaining = replayReadyAt.get(fixture.provider) - performance.now();
+    if (remaining > 0) await wait(Math.ceil(remaining));
+    const revokedAcquisition = await acquireManagedAds(page, fixture);
+    assert.equal(revokedAcquisition.status, 403, JSON.stringify(revokedAcquisition));
+    assert.equal(revokedAcquisition.body.code, 'CREDENTIAL_UNAVAILABLE');
+    assert.deepEqual((await readManagedAds(page, fixture)).map(row => row.id), [adsObservationIds.get(fixture.provider)]);
+  }
+  assert.deepEqual(adsCalls, [...expectedAdsCalls, ...expectedAdsCalls]);
   console.log(JSON.stringify({ result: 'PASS', synthetic: true, providerCalls: calls, receipts: counts,
     managedOAuthReadAndRevoke: true, managedOAuthSurvivedProcessRestart: true, governedTagVerified: true,
-    metaFormDiscoveryCrossEnrollment: true, foreignWorkspaceDenied: true }));
+    metaFormDiscoveryCrossEnrollment: true, foreignWorkspaceDenied: true, knowledgeBrowser: true,
+    managedAdsObservationIds: Object.fromEntries(adsObservationIds), managedAdsDispatches: adsCalls }));
 } catch (error) {
   console.error(error instanceof Error ? error.message : 'Provider browser fixture failed');
   console.error(log);

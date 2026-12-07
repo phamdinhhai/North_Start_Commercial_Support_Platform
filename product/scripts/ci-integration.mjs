@@ -16,6 +16,7 @@ const requiredSuites = [
   'src/infra/sync/fabricated-delivery.integration.spec.ts',
   'src/infra/observability/operator-health.qa.integration.spec.ts',
   'src/infra/sync/sync-checkpoint.integration.spec.ts',
+  'src/infra/sync/pg-ads-sync.integration.spec.ts',
   'src/infra/sync/managed-pancake-schedule.integration.spec.ts',
   'src/infra/sync/pancake-technical-schedule.integration.spec.ts',
   'src/infra/source-continuity/linked-evidence-reader.integration.spec.ts',
@@ -84,6 +85,10 @@ export function unregisteredSuites(root = productRoot, required = requiredSuites
 async function main() {
   const missing = unregisteredSuites();
   if (missing.length) throw new Error(`Unregistered PostgreSQL suites: ${missing.join(', ')}`);
+  if (process.argv.includes('--check-registration')) {
+    console.log(`PostgreSQL suite registration: ${requiredSuites.length} required suites`);
+    return;
+  }
   if (process.env.CI !== 'true') throw new Error('This gate requires CI=true');
   if (!process.env.TEST_DATABASE_URL) throw new Error('TEST_DATABASE_URL is required');
   const url = new URL(process.env.TEST_DATABASE_URL);

@@ -354,6 +354,7 @@ jobs:
           path: |
             product/playwright-report
             product/test-results
+            product/artifacts/*-ads-durable-reporting.png
           retention-days: 7
           if-no-files-found: warn
       - name: Upload browser server diagnostics
