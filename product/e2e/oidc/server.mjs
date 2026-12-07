@@ -1,9 +1,10 @@
-﻿import 'reflect-metadata';
+import 'reflect-metadata';
 import { randomBytes } from 'node:crypto';
 import { createRequire } from 'node:module';
 import { createServer } from 'node:http';
 import { NestFactory } from '@nestjs/core';
 import { FastifyAdapter } from '@nestjs/platform-fastify';
+import { j02BrowserMeta, startJ02BrowserFixture } from './j02-browser-fixture.mjs';
 import { startIdp } from './fixture-idp.mjs';
 import { registerFrontend } from '../../scripts/pilot/frontend.mjs';
 
@@ -25,6 +26,10 @@ const { configuredContentDigester } = require('../../dist/infra/crypto/configure
 installContentDigester(configuredContentDigester(process.env));
 const { PostgresService } = require('../../dist/infra/postgres/postgres.service.js');
 const { Migrator, loadMigrations } = require('../../dist/infra/postgres/migrator.js');
+const j02Fixture = process.env.COMMERCIAL_CONTINUITY_E2E === 'true'
+  ? await startJ02BrowserFixture(process.env.QA_J02_WEBHOOK_SECRET,
+      require('../../dist/ports/meta-lead-ads-fixture.js').META_J02_FIXTURE_EMAIL)
+  : undefined;
 const { AppModule } = require('../../dist/app.module.js');
 const { MEMBERSHIP_STORE } = require('../../dist/ports/auth.js');
 const { BROWSER_SESSION } = require('../../dist/ports/browser-session.js');
@@ -44,9 +49,18 @@ async function start() {
 }
 await start();
 const members = app.get(MEMBERSHIP_STORE);
-for (const account of ['owner', 'recipient', 'viewer', 'bystander', 'foreign', 'admin'])
-  await members.grant({ workspaceId: account === 'foreign' ? 'qa-browser-b' : 'qa-browser-a', issuer, subject: account,
+for (const account of ['owner', 'recipient', 'viewer', 'bystander', 'foreign', 'admin']) {
+  const membership = await members.grant({ workspaceId: account === 'foreign' ? 'qa-browser-b' : 'qa-browser-a', issuer, subject: account,
     baseRole: account === 'viewer' ? 'viewer' : account === 'admin' ? 'admin' : account === 'bystander' ? 'manager' : 'sales' });
+  if (account === 'admin' && j02Fixture) {
+    const { IntegrationIntake } = require('../../dist/application/integration/intake.js');
+    const review = await app.get(IntegrationIntake).enrollAsPrincipal({
+      workspaceId: membership.workspaceId, userId: membership.userId, role: membership.baseRole, isDemo: false,
+    }, { connectionId: j02BrowserMeta.formConnectionId });
+    process.env.NS_J02_META_REVIEW_TOKEN = review.token;
+    process.env.NS_J02_META_FORM_ID = j02BrowserMeta.formId;
+  }
+}
 // Loopback-only runner control. Never returns credentials, tokens or session identifiers.
 const control = createServer(async (req, res) => {
   if (req.method !== 'POST' || !['/restart', '/expire-sessions'].includes(req.url) || req.headers['x-qa-control'] !== process.env.QA_CONTROL_SECRET) { res.writeHead(403); return res.end(); }
@@ -58,5 +72,5 @@ const control = createServer(async (req, res) => {
   await app.close(); await start(); res.end('restarted');
 });
 await new Promise(resolve => control.listen(3412, '127.0.0.1', resolve));
-async function close() { await app.close(); await db.onModuleDestroy(); idp.close(); control.close(); process.exit(0); }
+async function close() { await app.close(); await db.onModuleDestroy(); await j02Fixture?.close(); idp.close(); control.close(); process.exit(0); }
 process.on('SIGTERM', close); process.on('SIGINT', close);
