@@ -91,6 +91,7 @@ const scope = item => ({
 });
 const calls = [];
 const adsCalls = [];
+let googleManagedCalls = 0;
 const emulator = createServer(async (request, response) => {
   const url = new URL(request.url ?? '/', 'http://localhost');
   if (serveMetaFormBrowserFixture(request, url, response)) return;
@@ -144,6 +145,14 @@ const emulator = createServer(async (request, response) => {
     for await (const chunk of request) body += chunk;
     requestBody = JSON.parse(body);
     if (!requestBody.query.includes('campaign.id = 111')) return response.writeHead(400).end();
+    if (request.headers.authorization === 'Bearer ' + googleToken) {
+      googleManagedCalls++;
+      if (pathname !== `/v25/customers/${googleAccountId}/googleAds:search` ||
+          !requestBody.query.includes('customer.time_zone') ||
+          !requestBody.query.includes("segments.date BETWEEN '2026-11-01' AND '2026-11-20'")) return response.writeHead(403).end();
+      return send({ results: [{ customer: { id: googleAccountId, currencyCode: 'USD', timeZone: 'Asia/Ho_Chi_Minh' },
+        campaign: { id: '111', name: 'Browser Durable Campaign' }, metrics: { impressions: '42', clicks: null, costMicros: '1200' } }] });
+    }
     googleCampaign = !requestBody.query.includes('ad_group.id');
   }
   const item = cases.find(entry => pathname === entry.path && request.method === entry.method &&
@@ -331,7 +340,7 @@ try {
   await expect(page.getByRole('button', { name: 'Đọc và lưu receipt' })).toBeDisabled();
   const expectedSurfaces = [...cases.filter(item => item.providerSurface !== 'google-ads').map(item => item.providerSurface), managed.providerSurface];
   for (const surface of expectedSurfaces) assert.ok(calls.includes(surface), `missing provider dispatch ${surface}`);
-  assert.ok(calls.includes('google-ads'), 'missing durable Google acquisition dispatch');
+  assert.equal(googleManagedCalls, 1, 'durable Google acquisition dispatches once with the requested reporting period');
 
   const counts = await page.evaluate(async () => {
     const response = await fetch('/v1/integration/health');

@@ -104,6 +104,24 @@ suite('typed Ads reporting PostgreSQL persistence', () => {
     ).rejects.toThrow('CREDENTIAL_FENCE_CONFLICT');
   });
 
+  it('rejects an active connection or credential whose account no longer matches the binding', async () => {
+    const replacement = 'customer/foreign';
+    await db.query('UPDATE source_connection SET page_id=$3 WHERE workspace_id=$1 AND id=$2', [workspaceId, connectionId, replacement]);
+    try {
+      await expect(store.record(base)).rejects.toThrow('CREDENTIAL_FENCE_CONFLICT');
+    } finally {
+      await db.query('UPDATE source_connection SET page_id=$3 WHERE workspace_id=$1 AND id=$2', [workspaceId, connectionId, base.advertiserScope]);
+    }
+    await db.query('UPDATE synthetic_provider_credential SET account_id=$3 WHERE workspace_id=$1 AND connection_id=$2', [workspaceId, connectionId, replacement]);
+    try {
+      await expect(store.recordWithDelivery(base, 'foreign-credential-delivery')).rejects.toThrow('CREDENTIAL_FENCE_CONFLICT');
+    } finally {
+      await db.query('UPDATE synthetic_provider_credential SET account_id=$3 WHERE workspace_id=$1 AND connection_id=$2', [workspaceId, connectionId, base.advertiserScope]);
+    }
+    const delivery = await db.query('SELECT id FROM ads_reporting_delivery WHERE workspace_id=$1 AND native_delivery_id=$2', [workspaceId, 'foreign-credential-delivery']);
+    expect(delivery.rowCount).toBe(0);
+  });
+
   it('enforces scope, provider and period constraints', async () => {
     await expect(store.record({ ...base, nativeResourceId: 'customer/125', periodEnd: '2026-11-30' })).rejects.toThrow();
     await expect(store.record({ ...base, nativeResourceId: 'customer/126', provider: 'facebook-ads' as never })).rejects.toThrow();

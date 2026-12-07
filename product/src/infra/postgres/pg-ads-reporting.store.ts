@@ -33,8 +33,9 @@ export class PgAdsReportingStore implements AdsReportingStore {
       `SELECT b.credential_version
         FROM ads_provider_binding b
         JOIN source_connection c ON c.workspace_id=b.workspace_id AND c.id=b.connection_id AND c.status='active'
+          AND c.provider=b.provider AND c.page_id=b.advertiser_scope AND c.route=b.provider || '-reporting'
         JOIN synthetic_provider_credential v ON v.workspace_id=b.workspace_id AND v.connection_id=b.connection_id
-          AND v.provider=b.provider AND v.version=b.credential_version
+          AND v.provider=b.provider AND v.account_id=b.advertiser_scope AND v.version=b.credential_version
           AND v.revoked_at IS NULL AND v.expires_at>clock_timestamp()
         WHERE b.workspace_id=$1 AND b.connection_id=$2 AND b.provider=$3
           AND b.purpose='acquisition-reporting' AND b.advertiser_scope=$4 AND b.credential_version=$5
@@ -187,8 +188,10 @@ export class PgAdsReportingStore implements AdsReportingStore {
     const authority = await tx.query<{ credential_version: number }>(`SELECT b.credential_version
       FROM ads_provider_binding b
       JOIN source_connection c ON c.workspace_id=b.workspace_id AND c.id=b.connection_id AND c.status='active'
+        AND c.provider=b.provider AND c.page_id=b.advertiser_scope AND c.route=b.provider || '-reporting'
       JOIN synthetic_provider_credential v ON v.workspace_id=b.workspace_id AND v.connection_id=b.connection_id
-        AND v.provider=b.provider AND v.version=b.credential_version AND v.revoked_at IS NULL AND v.expires_at>clock_timestamp()
+        AND v.provider=b.provider AND v.account_id=b.advertiser_scope AND v.version=b.credential_version
+        AND v.revoked_at IS NULL AND v.expires_at>clock_timestamp()
       WHERE b.workspace_id=$1 AND b.connection_id=$2 AND b.provider=$3 AND b.purpose='acquisition-reporting'
         AND b.advertiser_scope=$4 AND b.credential_version=$5 FOR SHARE OF b, c, v`,
       [input.workspaceId,input.connectionId,input.provider,input.advertiserScope,input.credentialVersion]);

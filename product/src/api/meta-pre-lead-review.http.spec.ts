@@ -6,6 +6,7 @@ import { PilotClosureService } from '../application/pilot/pilot-closure.service'
 import { AUTH_CONTEXT_RESOLVER } from '../ports/auth';
 import { IntegrationError } from '../ports/integration';
 import { META_OBSERVATION_ADMISSION_STORE } from '../ports/meta-observation-admission';
+import { QUALIFICATION_STORE } from '../ports/qualification';
 import { MetaObservationAdmissionController } from './meta-observation-admission.controller';
 
 describe('Meta pre-Lead evidence review HTTP', () => {
@@ -42,6 +43,7 @@ describe('Meta pre-Lead evidence review HTTP', () => {
           { provide: IntegrationIntake, useValue: { readMetaLeadQualification } },
           { provide: META_OBSERVATION_ADMISSION_STORE, useValue: { admit } },
           { provide: PilotClosureService, useValue: {} },
+          { provide: QUALIFICATION_STORE, useValue: {} },
         ],
       }).compile();
       app = module.createNestApplication<NestFastifyApplication>(new FastifyAdapter(), { logger: false });
