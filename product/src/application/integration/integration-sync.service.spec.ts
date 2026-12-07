@@ -13,12 +13,14 @@ import {
   type PancakeHttpFetcher,
 } from './pancake-token-connector.service';
 import type { AuthContext } from '../../ports/auth';
+import { InMemoryIntegrationSyncJobStore, type ConnectorSyncDispatcherPort } from '../../ports/integration-sync';
 import { SourceIntegrationError, type SourceConnection, type SourceReceipt } from '../../ports/source-observation';
 
 const CONNECTION_ID = '11111111-1111-4111-8111-111111111111';
 const SECRET_TOKEN = 'pk_sync_dispatch_secret_12345678';
 const SYNTHETIC_BASE = 'http://127.0.0.1:49165';
 const admin: AuthContext = { workspaceId: 'ws-a', userId: 'u-admin', role: 'admin', isDemo: false };
+const otherAdmin: AuthContext = { workspaceId: 'ws-b', userId: 'u-other', role: 'admin', isDemo: false };
 
 function makeConnection(overrides: Partial<SourceConnection> = {}): SourceConnection {
   return {
@@ -99,12 +101,14 @@ describe('IntegrationSyncService', () => {
   it('fails explicitly with 501 SYNC_NOT_SUPPORTED for unsupported connectors instead of fabricating QUEUED', async () => {
     const connection = vi.fn().mockResolvedValue(makeConnection({ provider: 'google-ads' }));
     const dispatcher = new CompositeConnectorSyncDispatcher([]);
+    const store = new InMemoryIntegrationSyncJobStore(() => new Date('2026-12-07T10:00:00.000Z'));
     const service = new IntegrationSyncService(
       { connection },
       null,
       () => ({ deploymentMode: 'test', providerExecutionMode: 'synthetic', liveProvidersAuthorized: false }),
       () => new Date('2026-12-07T10:00:00.000Z'),
       dispatcher,
+      store,
     );
 
     await expect(service.triggerSync(admin, CONNECTION_ID, {
@@ -114,11 +118,15 @@ describe('IntegrationSyncService', () => {
       code: 'SYNC_NOT_SUPPORTED',
       status: 501,
     });
+
+    const history = await service.listJobs(admin, CONNECTION_ID);
+    expect(history.items).toHaveLength(0);
   });
 
-  it('dispatches Pancake page-access-token connections to actual syncConversations and supports idempotent replay', async () => {
-    const fixedDate = new Date('2026-12-07T10:00:00.000Z');
-    const broker = new AesGcmCredentialBroker(randomBytes(32), () => fixedDate);
+  it('dispatches Pancake page-access-token connections, persists structured counts, and enforces durable idempotency & conflicts', async () => {
+    let currentTime = new Date('2026-12-07T10:00:00.000Z');
+    const now = () => currentTime;
+    const broker = new AesGcmCredentialBroker(randomBytes(32), now);
     let storedConn: SourceConnection | null = null;
     const seenReceipts = new Set<string>();
 
@@ -184,7 +192,7 @@ describe('IntegrationSyncService', () => {
       liveProvidersAuthorized: false,
     });
 
-    const pancakeConnector = new PancakeTokenConnectorService(source, broker, fetcher, runtime, () => fixedDate);
+    const pancakeConnector = new PancakeTokenConnectorService(source, broker, fetcher, runtime, now);
     await pancakeConnector.validateAndConnect(admin, {
       pageId: 'page-sync-1',
       pageAccessToken: SECRET_TOKEN,
@@ -195,7 +203,8 @@ describe('IntegrationSyncService', () => {
     const dispatcher = new CompositeConnectorSyncDispatcher([
       new PancakeTokenSyncHandler(pancakeConnector, broker),
     ]);
-    const service = new IntegrationSyncService(source, null, runtime, () => fixedDate, dispatcher);
+    const store = new InMemoryIntegrationSyncJobStore(now);
+    const service = new IntegrationSyncService(source, null, runtime, now, dispatcher, store);
 
     const first = await service.triggerSync(admin, CONNECTION_ID, {
       idempotencyKey: 'sync-key-1',
@@ -211,10 +220,20 @@ describe('IntegrationSyncService', () => {
     expect(first.executionMode).toBe('synthetic');
     expect(first.completeness).toBe('UNKNOWN');
     expect(first.recordsAcquired).toBe(2);
+    expect(first.counts).toEqual({
+      pagesProcessed: 1,
+      recordsAcquired: 2,
+      recordsPersisted: 2,
+      newlyAdmitted: 2,
+      duplicates: 0,
+      failedRecords: 0,
+    });
+    expect(first.attemptCount).toBe(1);
     expect(first.idempotentReplay).toBe(false);
     expect(first.requestedAt).toBe('2026-12-07T10:00:00.000Z');
     expect(JSON.stringify(first)).not.toContain(SECRET_TOKEN);
 
+    // Same key + same mode -> durable replay
     const replay = await service.triggerSync(admin, CONNECTION_ID, {
       idempotencyKey: 'sync-key-1',
       mode: 'initial',
@@ -223,6 +242,177 @@ describe('IntegrationSyncService', () => {
     expect(replay.syncJobId).toBe(first.syncJobId);
     expect(replay.idempotentReplay).toBe(true);
     expect(replay.recordsAcquired).toBe(2);
+
+    // Same key + different mode -> 409 IDEMPOTENCY_CONFLICT
+    await expect(service.triggerSync(admin, CONNECTION_ID, {
+      idempotencyKey: 'sync-key-1',
+      mode: 'manual',
+    })).rejects.toMatchObject({
+      code: 'IDEMPOTENCY_CONFLICT',
+      status: 409,
+    });
+
+    // Fresh manual sync with new key -> runs again and reports 2 duplicates, 0 newly admitted
+    currentTime = new Date('2026-12-07T10:05:00.000Z');
+    const second = await service.triggerSync(admin, CONNECTION_ID, {
+      idempotencyKey: 'sync-key-2',
+      mode: 'manual',
+    });
+    expect(syncSpy).toHaveBeenCalledTimes(2);
+    expect(second.syncJobId).not.toBe(first.syncJobId);
+    expect(second.counts).toEqual({
+      pagesProcessed: 1,
+      recordsAcquired: 2,
+      recordsPersisted: 2,
+      newlyAdmitted: 0,
+      duplicates: 2,
+      failedRecords: 0,
+    });
+
+    const jobList = await service.listJobs(admin, CONNECTION_ID);
+    expect(jobList.items).toHaveLength(2);
+    expect(jobList.items[0].syncJobId).toBe(second.syncJobId);
+    expect(jobList.latestSuccessful?.syncJobId).toBe(second.syncJobId);
+    expect(jobList.latestFailed).toBeNull();
+
+    // Cross-workspace GET isolation -> 404
+    await expect(service.getJob(otherAdmin, first.syncJobId)).rejects.toMatchObject({
+      code: 'SYNC_JOB_NOT_FOUND',
+      status: 404,
+    });
+    await expect(service.listJobs(otherAdmin, CONNECTION_ID)).rejects.toMatchObject({
+      code: 'CONNECTION_NOT_FOUND',
+      status: 404,
+    });
+  });
+
+  it('does not let historical DEGRADED or BLOCKED stream health suppress a fresh retry sync (§7)', async () => {
+    const connection = vi.fn().mockResolvedValue(makeConnection({
+      provider: 'pancake',
+      route: 'pancake-synthetic',
+      delivery: { receiptCount: 99, quarantineCount: 0, lastReceiptAt: '2026-12-06T00:00:00.000Z' },
+    }));
+    const dispatch = vi.fn<ConnectorSyncDispatcherPort['dispatch']>().mockResolvedValue({
+      connectorId: PANCAKE_PAGE_TOKEN_CONNECTOR_ID,
+      state: 'COMPLETED',
+      recordsAcquired: 3,
+      counts: {
+        pagesProcessed: 1,
+        recordsAcquired: 3,
+        recordsPersisted: 3,
+        newlyAdmitted: 1,
+        duplicates: 2,
+        failedRecords: 0,
+      },
+      completeness: 'UNKNOWN',
+      nextAction: 'Đã đồng bộ 1 bản ghi hội thoại mới từ Pancake.',
+    });
+
+    for (const historicalState of ['DEGRADED', 'BLOCKED'] as const) {
+      const store = new InMemoryIntegrationSyncJobStore(() => new Date('2026-12-07T11:00:00.000Z'));
+      const service = new IntegrationSyncService(
+        { connection },
+        { report: vi.fn().mockResolvedValue({ items: [{ connectionId: CONNECTION_ID, state: historicalState, localReceiptCount: 99 }] }) },
+        () => ({ deploymentMode: 'test', providerExecutionMode: 'synthetic', liveProvidersAuthorized: false }),
+        () => new Date('2026-12-07T11:00:00.000Z'),
+        { dispatch },
+        store,
+      );
+
+      const result = await service.triggerSync(admin, CONNECTION_ID, { mode: 'manual' });
+      expect(result.state).toBe('COMPLETED');
+      // Must reflect THIS execution's count (3), NEVER historical receipt count (99)
+      expect(result.recordsAcquired).toBe(3);
+      expect(result.counts?.newlyAdmitted).toBe(1);
+      expect(result.counts?.duplicates).toBe(2);
+    }
+    expect(dispatch).toHaveBeenCalledTimes(2);
+  });
+
+  it('reuses an active unexpired RUNNING job instead of launching duplicate concurrent work', async () => {
+    let currentTime = new Date('2026-12-07T12:00:00.000Z');
+    const now = () => currentTime;
+    const store = new InMemoryIntegrationSyncJobStore(now);
+
+    const created = await store.createOrReplayJob({
+      workspaceId: admin.workspaceId,
+      connectionId: CONNECTION_ID,
+      provider: 'pancake',
+      mode: 'manual',
+      executionMode: 'synthetic',
+      idempotencyKey: 'in-flight-1',
+      requestFingerprint: 'fp-1',
+      requestedBy: admin.userId,
+    });
+    const lease = await store.claimLease(admin.workspaceId, created.job.syncJobId, 'worker-1', 60_000);
+    expect(lease).not.toBeNull();
+
+    const dispatch = vi.fn();
+    const service = new IntegrationSyncService(
+      { connection: vi.fn().mockResolvedValue(makeConnection({ provider: 'pancake', route: 'pancake-synthetic' })) },
+      null,
+      () => ({ deploymentMode: 'test', providerExecutionMode: 'synthetic', liveProvidersAuthorized: false }),
+      now,
+      { dispatch },
+      store,
+    );
+
+    const concurrent = await service.triggerSync(admin, CONNECTION_ID, {
+      idempotencyKey: 'in-flight-2',
+      mode: 'manual',
+    });
+    expect(concurrent.syncJobId).toBe(created.job.syncJobId);
+    expect(concurrent.state).toBe('RUNNING');
+    expect(concurrent.idempotentReplay).toBe(true);
+    expect(dispatch).not.toHaveBeenCalled();
+  });
+
+  it('enforces stale worker lease fencing and supports crash recovery via recoverExpiredLeases', async () => {
+    let currentTime = new Date('2026-12-07T12:00:00.000Z');
+    const now = () => currentTime;
+    const store = new InMemoryIntegrationSyncJobStore(now);
+
+    const { job } = await store.createOrReplayJob({
+      workspaceId: admin.workspaceId,
+      connectionId: CONNECTION_ID,
+      provider: 'pancake',
+      mode: 'initial',
+      executionMode: 'synthetic',
+      idempotencyKey: 'crash-1',
+      requestFingerprint: 'fp-crash',
+      requestedBy: admin.userId,
+    });
+
+    const lease1 = await store.claimLease(admin.workspaceId, job.syncJobId, 'worker-1', 10_000);
+    expect(lease1?.job.attemptCount).toBe(1);
+    // Active lease blocks a second worker from stealing it
+    expect(await store.claimLease(admin.workspaceId, job.syncJobId, 'worker-2', 10_000)).toBeNull();
+
+    // Advance clock past lease expiration -> crash recovery moves to RETRY_SCHEDULED
+    currentTime = new Date('2026-12-07T12:00:20.000Z');
+    const recovered = await store.recoverExpiredLeases(currentTime);
+    expect(recovered).toHaveLength(1);
+    expect(recovered[0].state).toBe('RETRY_SCHEDULED');
+    expect(recovered[0].errorCode).toBe('LEASE_EXPIRED');
+
+    // Stale worker-1 attempts to complete with expired lease token -> 409 SYNC_LEASE_CONFLICT
+    await expect(store.completeJob(admin.workspaceId, job.syncJobId, lease1!.leaseToken, {
+      state: 'COMPLETED',
+      counts: { pagesProcessed: 1, recordsAcquired: 1, recordsPersisted: 1, newlyAdmitted: 1, duplicates: 0, failedRecords: 0 },
+      nextAction: 'stale write',
+    })).rejects.toMatchObject({ code: 'SYNC_LEASE_CONFLICT', status: 409 });
+
+    // Worker-2 claims the recovered job and finishes cleanly
+    const lease2 = await store.claimLease(admin.workspaceId, job.syncJobId, 'worker-2', 30_000);
+    expect(lease2?.job.attemptCount).toBe(2);
+    const done = await store.completeJob(admin.workspaceId, job.syncJobId, lease2!.leaseToken, {
+      state: 'COMPLETED',
+      counts: { pagesProcessed: 1, recordsAcquired: 5, recordsPersisted: 5, newlyAdmitted: 5, duplicates: 0, failedRecords: 0 },
+      nextAction: 'Recovered and completed.',
+    });
+    expect(done.state).toBe('COMPLETED');
+    expect(done.attemptCount).toBe(2);
+    expect(done.counts.recordsAcquired).toBe(5);
   });
 
   it('does not dispatch plain pancake connections without page-access-token credentials (fails with 501 SYNC_NOT_SUPPORTED)', async () => {
@@ -246,8 +436,9 @@ describe('IntegrationSyncService', () => {
     expect(syncConversations).not.toHaveBeenCalled();
   });
 
-  it('maps revoked Pancake token errors from handler to 409 REAUTHORIZATION_REQUIRED', async () => {
-    const broker = new AesGcmCredentialBroker(randomBytes(32));
+  it('maps revoked Pancake token errors to 409 REAUTHORIZATION_REQUIRED and records durable job failure', async () => {
+    const fixedDate = new Date('2026-12-07T10:00:00.000Z');
+    const broker = new AesGcmCredentialBroker(randomBytes(32), () => fixedDate);
     await broker.store(admin, {
       workspaceId: admin.workspaceId,
       connectionId: CONNECTION_ID,
@@ -270,50 +461,25 @@ describe('IntegrationSyncService', () => {
         broker,
       ),
     ]);
+    const store = new InMemoryIntegrationSyncJobStore(() => fixedDate);
     const service = new IntegrationSyncService(
       { connection: vi.fn().mockResolvedValue(makeConnection({ provider: 'pancake', route: 'pancake-synthetic', pageId: 'page-1' })) },
       null,
       () => ({ deploymentMode: 'test', providerExecutionMode: 'synthetic', liveProvidersAuthorized: false }),
-      () => new Date('2026-12-07T10:00:00.000Z'),
+      () => fixedDate,
       dispatcher,
+      store,
     );
 
     await expect(service.triggerSync(admin, CONNECTION_ID, { mode: 'manual' })).rejects.toMatchObject({
       code: 'REAUTHORIZATION_REQUIRED',
       status: 409,
     });
-  });
 
-  it('reflects observed sync health states honestly (RUNNING, FAILED, REAUTHORIZATION_REQUIRED)', async () => {
-    const connection = vi.fn().mockResolvedValue(makeConnection({ provider: 'pancake', route: 'pancake-synthetic', delivery: undefined }));
-
-    const runningService = new IntegrationSyncService(
-      { connection },
-      { report: vi.fn().mockResolvedValue({ items: [{ connectionId: CONNECTION_ID, state: 'SYNCING', localReceiptCount: 12 }] }) },
-      () => ({ deploymentMode: 'pilot', providerExecutionMode: 'live', liveProvidersAuthorized: true }),
-    );
-    const running = await runningService.triggerSync(admin, CONNECTION_ID, { mode: 'manual' });
-    expect(running.state).toBe('RUNNING');
-    expect(running.executionMode).toBe('live');
-    expect(running.recordsAcquired).toBe(12);
-    expect(running.completeness).toBe('UNKNOWN');
-
-    const degradedService = new IntegrationSyncService(
-      { connection },
-      { report: vi.fn().mockResolvedValue({ items: [{ connectionId: CONNECTION_ID, state: 'DEGRADED', localReceiptCount: 3 }] }) },
-      () => ({ deploymentMode: 'test', providerExecutionMode: 'synthetic', liveProvidersAuthorized: false }),
-    );
-    const failed = await degradedService.triggerSync(admin, CONNECTION_ID);
-    expect(failed.state).toBe('FAILED');
-    expect(failed.recordsAcquired).toBe(3);
-
-    const pendingAuthService = new IntegrationSyncService(
-      { connection },
-      { report: vi.fn().mockResolvedValue({ items: [{ connectionId: CONNECTION_ID, state: 'AUTHORIZATION_PENDING', localReceiptCount: null }] }) },
-      () => ({ deploymentMode: 'test', providerExecutionMode: 'synthetic', liveProvidersAuthorized: false }),
-    );
-    const reauth = await pendingAuthService.triggerSync(admin, CONNECTION_ID);
-    expect(reauth.state).toBe('REAUTHORIZATION_REQUIRED');
-    expect(reauth.recordsAcquired).toBeNull();
+    const jobs = await service.listJobs(admin, CONNECTION_ID);
+    expect(jobs.items).toHaveLength(1);
+    expect(jobs.items[0].state).toBe('REAUTHORIZATION_REQUIRED');
+    expect(jobs.items[0].errorCode).toBe('REAUTHORIZATION_REQUIRED');
+    expect(jobs.latestFailed?.syncJobId).toBe(jobs.items[0].syncJobId);
   });
 });

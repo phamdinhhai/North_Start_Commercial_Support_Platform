@@ -381,3 +381,56 @@ test('buildLoginHref preserves legitimate encoded identifiers and hash queries w
     );
   }
 });
+
+test('ConnectionJobsPanel renders authoritative durable job states, real counts, retry, and destination link without fabricated percentages', () => {
+  const panel = readFileSync(resolve(root, 'src/modules/integrations/ConnectionJobsPanel.tsx'), 'utf8');
+  const types = readFileSync(resolve(root, 'src/api/types.ts'), 'utf8');
+  const integrationsPage = readFileSync(resolve(root, 'src/modules/integrations/IntegrationsPage.tsx'), 'utf8');
+
+  // Durable job readback and trigger endpoints
+  assert.match(panel, /\/v1\/integrations\/connections\/\$\{encodeURIComponent\(connection\.id\)\}\/jobs\?limit=10/);
+  assert.match(panel, /\/v1\/integrations\/connections\/\$\{encodeURIComponent\(connection\.id\)\}\/sync/);
+  assert.match(panel, /data-testid="connection-sync-jobs"/);
+
+  // All 9 authoritative job states defined in types and mapped in Vietnamese labels
+  for (const state of [
+    'REQUESTED',
+    'QUEUED',
+    'RUNNING',
+    'PARTIAL',
+    'COMPLETED',
+    'FAILED',
+    'RETRY_SCHEDULED',
+    'REAUTHORIZATION_REQUIRED',
+    'PAUSED',
+  ]) {
+    assert.match(types, new RegExp(`'${state}'`));
+    assert.match(panel, new RegExp(`\\b${state}:`));
+  }
+
+  // Real counts, completeness, last successful/failed timestamps, and retry after prior failed/degraded job
+  assert.match(panel, /job\.counts\.pagesProcessed/);
+  assert.match(panel, /job\.counts\.recordsAcquired/);
+  assert.match(panel, /job\.counts\.newlyAdmitted/);
+  assert.match(panel, /job\.counts\.duplicates/);
+  assert.match(panel, /job\.counts\.failedRecords/);
+  assert.match(panel, /job\.completeness/);
+  assert.match(panel, /latestSuccessful/);
+  assert.match(panel, /latestFailed/);
+  assert.match(panel, /Thử lại đồng bộ/);
+  assert.match(panel, /Đồng bộ ban đầu/);
+  assert.match(panel, /IDEMPOTENCY_CONFLICT/);
+  assert.match(panel, /REAUTHORIZATION_REQUIRED/);
+  assert.match(panel, /SYNC_NOT_SUPPORTED/);
+
+  // Destination navigation link (Pancake -> /inbox)
+  assert.match(panel, /Mở Hộp thư đa kênh/);
+  assert.match(panel, /to:\s*'\/inbox'/);
+
+  // Must NEVER fabricate progress percentages or progress bars
+  assert.doesNotMatch(panel, /\b\d+%|progressPercent|progressBar/i);
+
+  // IntegrationsPage wires ConnectionJobsPanel
+  assert.match(integrationsPage, /import\s+\{\s*ConnectionJobsPanel/);
+  assert.match(integrationsPage, /<ConnectionJobsPanel/);
+});

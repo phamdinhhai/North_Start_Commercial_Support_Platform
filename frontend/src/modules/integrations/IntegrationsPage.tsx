@@ -6,6 +6,8 @@ import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { ErrorNotice, PageTitle, useRemote } from '@/app/shared';
 import { northStart, NorthStartPermissionProvider, useSession } from '@/providers/north-start';
+import type { IntegrationSyncResponse } from '@/api/types';
+import { ConnectionJobsPanel, type ConnectionJobsSummary } from './ConnectionJobsPanel';
 import { SyntheticProviderReadPanel } from './SyntheticProviderReadPanel';
 import { GovernedTagFixturePanel } from './GovernedTagFixturePanel';
 import { MetaLeadQualificationPanel } from './MetaLeadQualificationPanel';
@@ -43,25 +45,6 @@ interface ConnectorHealthReport {
   readonly workspaceId: string;
   readonly enrollments: readonly EnrollmentHealth[];
   readonly truncated: boolean;
-}
-
-interface SourceConnectionSummary {
-  readonly id: string;
-  readonly provider: string;
-  readonly route: string;
-  readonly pageId: string;
-  readonly status: 'active' | 'revoked';
-  readonly delivery?: { readonly receiptCount: number; readonly quarantineCount: number; readonly lastReceiptAt: string | null };
-}
-
-interface IntegrationSyncResponse {
-  readonly syncJobId: string;
-  readonly connectionId: string;
-  readonly state: 'QUEUED' | 'RUNNING' | 'COMPLETED' | 'FAILED' | 'REAUTHORIZATION_REQUIRED';
-  readonly executionMode: 'disabled' | 'synthetic' | 'live';
-  readonly completeness: 'UNKNOWN';
-  readonly recordsAcquired: number | null;
-  readonly nextAction: string;
 }
 
 interface SyncHealth {
@@ -103,77 +86,6 @@ function formatSyncFailure(cause: unknown): string {
     return cause.message || 'Không thể kích hoạt đồng bộ.';
   }
   return cause instanceof Error ? cause.message : 'Lỗi mạng khi kích hoạt đồng bộ.';
-}
-
-function ActiveConnectionRow({
-  connection,
-  onSynced,
-}: {
-  readonly connection: SourceConnectionSummary;
-  readonly onSynced: () => void;
-}) {
-  const [pending, setPending] = useState(false);
-  const [result, setResult] = useState<IntegrationSyncResponse | null>(null);
-  const [error, setError] = useState('');
-
-  async function syncNow() {
-    if (pending || connection.status !== 'active') return;
-    const ticket = northStart.generation;
-    setPending(true);
-    setError('');
-    try {
-      const response = await northStart.request<IntegrationSyncResponse>(
-        `/v1/integrations/connections/${encodeURIComponent(connection.id)}/sync`,
-        {
-          method: 'POST',
-          body: JSON.stringify({
-            idempotencyKey: crypto.randomUUID(),
-            mode: 'manual',
-          }),
-          redirectOnForbidden: false,
-        },
-      );
-      if (ticket === northStart.generation) {
-        setResult(response);
-        onSynced();
-      }
-    } catch (cause) {
-      if (ticket === northStart.generation) setError(formatSyncFailure(cause));
-    } finally {
-      if (ticket === northStart.generation) setPending(false);
-    }
-  }
-
-  return (
-    <div className="mb-3 rounded-lg border p-3">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <p className="text-sm font-semibold">{connection.provider} · {connection.pageId}</p>
-          <p className="text-xs text-muted-foreground">
-            Mã kết nối {connection.id.slice(0, 8)}… · Bản ghi đã nhận: {connection.delivery?.receiptCount ?? 'UNKNOWN'}
-          </p>
-        </div>
-        <div className="flex items-center gap-2">
-          <Badge variant={connection.status === 'active' ? 'secondary' : 'outline'}>
-            {connection.status === 'active' ? 'Đang hoạt động' : 'Đã thu hồi'}
-          </Badge>
-          {connection.status === 'active' && (
-            <Button type="button" variant="outline" size="sm" disabled={pending} onClick={() => void syncNow()}>
-              <RefreshCw className="mr-1.5 size-3.5" aria-hidden="true" />
-              {pending ? 'Đang gửi…' : 'Đồng bộ ngay'}
-            </Button>
-          )}
-        </div>
-      </div>
-      {result && (
-        <p className="mt-2 rounded-md bg-muted/50 px-2.5 py-1.5 text-xs text-foreground">
-          Trạng thái: <strong>{result.state}</strong> · Chế độ: <strong>{result.executionMode}</strong>
-          {' · '}Bản ghi: <strong>{result.recordsAcquired ?? 'UNKNOWN'}</strong> (độ đầy đủ {result.completeness}). {result.nextAction}
-        </p>
-      )}
-      {error && <div className="mt-2"><ErrorNotice message={error} /></div>}
-    </div>
-  );
 }
 
 function SyncHealthRow({
@@ -317,7 +229,7 @@ function WorkspaceIntegrations() {
   const sync = useRemote<{ workspaceId: string; items: readonly SyncHealth[]; truncated: boolean }>(
     manage ? '/v1/source-integrations/sync-health' : null, receiptRevision);
   const syncReport = manage && sync.data?.workspaceId === session.context?.workspaceId ? sync.data : undefined;
-  const connections = useRemote<{ items: readonly SourceConnectionSummary[] }>(
+  const connections = useRemote<{ items: readonly ConnectionJobsSummary[] }>(
     admin ? '/v1/source-integrations/connections' : null, receiptRevision);
   const hybrid = useRemote<ConnectorHealthReport>(manage ? '/v1/integration/health' : null, receiptRevision);
   const report = manage && hybrid.data?.workspaceId === session.context?.workspaceId ? hybrid.data : undefined;
@@ -373,9 +285,10 @@ function WorkspaceIntegrations() {
                 : connections.loading ? <p className="text-sm text-muted-foreground">Đang tải danh sách kết nối…</p>
                   : (connections.data?.items ?? []).length > 0
                     ? (connections.data?.items ?? []).map(connection => (
-                      <ActiveConnectionRow
+                      <ConnectionJobsPanel
                         key={connection.id}
                         connection={connection}
+                        revision={receiptRevision}
                         onSynced={() => setReceiptRevision(value => value + 1)}
                       />
                     ))

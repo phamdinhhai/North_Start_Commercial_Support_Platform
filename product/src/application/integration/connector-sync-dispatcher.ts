@@ -5,9 +5,10 @@ import {
   type ConnectorSyncDispatcherPort,
   type ConnectorSyncDispatchOutcome,
   type ConnectorSyncHandler,
+  type IntegrationSyncExecutionMode,
+  type IntegrationSyncJobCounts,
   type IntegrationSyncMode,
 } from '../../ports/integration-sync';
-import type { ProviderExecutionMode } from '../../ports/runtime-policy';
 import type { SourceConnection } from '../../ports/source-observation';
 import {
   PANCAKE_PAGE_TOKEN_CONNECTOR_ID,
@@ -50,12 +51,23 @@ export class PancakeTokenSyncHandler implements ConnectorSyncHandler {
     connection: SourceConnection,
   ): Promise<ConnectorSyncDispatchOutcome> {
     try {
+      const metadata = await this.broker.inspect(ctx, connection.id);
       const synced = await this.connector.syncConversations(ctx, connection.id);
-      const recordsAcquired = synced.acquiredReceipts;
+      const counts: IntegrationSyncJobCounts = {
+        pagesProcessed: 1,
+        recordsAcquired: synced.fetchedConversations,
+        recordsPersisted: synced.receipts.length,
+        newlyAdmitted: synced.acquiredReceipts,
+        duplicates: synced.duplicateReceipts,
+        failedRecords: 0,
+      };
       return {
         connectorId: this.connectorId,
         state: 'COMPLETED',
-        recordsAcquired,
+        recordsAcquired: synced.fetchedConversations,
+        counts,
+        completeness: synced.completeness,
+        credentialVersion: metadata?.credentialVersion ?? null,
         nextAction: synced.acquiredReceipts > 0
           ? `Đã đồng bộ ${synced.acquiredReceipts} bản ghi hội thoại mới (${synced.duplicateReceipts} bản ghi trùng) từ Pancake; mở Hộp thư đa kênh để kiểm tra.`
           : synced.duplicateReceipts > 0
@@ -99,10 +111,19 @@ export class PancakeTokenSyncHandler implements ConnectorSyncHandler {
 export class CompositeConnectorSyncDispatcher implements ConnectorSyncDispatcherPort {
   constructor(private readonly handlers: readonly ConnectorSyncHandler[]) {}
 
+  async canHandle(ctx: AuthContext, connection: SourceConnection): Promise<boolean> {
+    for (const handler of this.handlers) {
+      if (await handler.canHandle(ctx, connection)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   async dispatch(
     ctx: AuthContext,
     connection: SourceConnection,
-    request: { readonly mode: IntegrationSyncMode; readonly executionMode: Exclude<ProviderExecutionMode, 'disabled'> },
+    request: { readonly mode: IntegrationSyncMode; readonly executionMode: IntegrationSyncExecutionMode },
   ): Promise<ConnectorSyncDispatchOutcome | null> {
     for (const handler of this.handlers) {
       if (await handler.canHandle(ctx, connection)) {
