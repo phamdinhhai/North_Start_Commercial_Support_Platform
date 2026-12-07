@@ -44,17 +44,19 @@ export function DurableAdsReporting({ state }: { state: ReportingState }) {
       <span className="text-xs text-muted-foreground">Authorized synthetic reporting · {state.rows.length} observations</span>
     </div>
     <div className="mt-4 overflow-x-auto">
-      <table className="w-full min-w-[960px] text-sm">
+      <table className="w-full min-w-[760px] text-sm">
         <thead className="bg-muted/50 text-muted-foreground"><tr>
-          {['Provider', 'Campaign', 'Native resource', 'Period / timezone', 'Currency / units', 'Impressions', 'Clicks', 'Spend'].map(name =>
+          {['Provider', 'Campaign / native resource', 'Period / timezone', 'Currency / units', 'Impressions', 'Clicks', 'Spend'].map(name =>
             <th key={name} scope="col" className="px-3 py-2 text-left font-medium">{name}</th>,
           )}
         </tr></thead>
         <tbody className="divide-y divide-border">
           {state.rows.map(row => <tr key={row.id}>
-            <td className="px-3 py-3">{row.provider}</td>
-            <td className="px-3 py-3">{row.dimensions.campaignName ?? 'UNKNOWN'}</td>
-            <td className="px-3 py-3 font-mono text-xs">{row.nativeResourceId}</td>
+            <td className="whitespace-nowrap px-3 py-3">{row.provider}</td>
+            <td className="px-3 py-3">
+              <div>{row.dimensions.campaignName ?? 'UNKNOWN'}</div>
+              <div className="break-all font-mono text-xs text-muted-foreground">{row.nativeResourceId}</div>
+            </td>
             <td className="px-3 py-3">
               <div className="whitespace-nowrap">{row.periodStart} → {row.periodEnd}</div>
               <div className="text-xs text-muted-foreground">{row.accountTimezone}</div>

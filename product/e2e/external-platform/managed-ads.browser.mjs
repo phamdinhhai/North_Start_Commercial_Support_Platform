@@ -91,6 +91,8 @@ export async function assertManagedAdsRows(page, fixture) {
   await expect(rendered).toContainText(fixture.metrics.spend);
   await expect(rendered.getByRole('cell', { name: fixture.metrics.impressions, exact: true })).toBeVisible();
   await expect(rendered.getByRole('cell', { name: fixture.metrics.clicks ?? 'UNKNOWN', exact: true })).toBeVisible();
+  const spend = rendered.getByRole('cell', { name: fixture.metrics.spend, exact: true });
+  await expect(spend).toBeInViewport();
   return row.id;
 }
 
