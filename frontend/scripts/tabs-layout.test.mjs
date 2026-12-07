@@ -79,6 +79,11 @@ test('LeadDetail horizontal Tabs stacks above EvidenceHistory/SourceAssociationP
       res.end(JSON.stringify({ items: [], truth: {} }));
       return;
     }
+    if (url === '/v1/pilot/leads/lead-1/qualification' || url === '/v1/pilot/meta-observation-admissions/observations') {
+      res.writeHead(200, { 'content-type': 'application/json' });
+      res.end(JSON.stringify(url.endsWith('/qualification') ? { completeness: 'UNKNOWN' } : { items: [] }));
+      return;
+    }
     if (url === '/v1/pilot/leads/lead-1/timeline' || url === '/v1/pilot/leads/lead-1/evidence') {
       res.writeHead(200, { 'content-type': 'application/json' });
       res.end(JSON.stringify({ items: [{ id: 'ev-1', summary: 'payload_' + 'x'.repeat(80) }] }));
@@ -116,6 +121,11 @@ test('LeadDetail horizontal Tabs stacks above EvidenceHistory/SourceAssociationP
       res.end(JSON.stringify({ items: [{ leadId: 'lead-2', displayName: 'Target Lead', ownerUserId: 'admin-1' }] }));
       return;
     }
+    if (url.startsWith('/v1/') && !url.startsWith('/v1/app/')) {
+      res.writeHead(404, { 'content-type': 'application/json' });
+      res.end(JSON.stringify({ code: 'UNEXPECTED_FIXTURE_ROUTE' }));
+      return;
+    }
     let rel = url.startsWith('/v1/app/') ? url.slice('/v1/app/'.length) : 'index.html';
     if (!rel || !existsSync(join(distDir, rel))) rel = 'index.html';
     const file = join(distDir, rel);
@@ -138,6 +148,7 @@ test('LeadDetail horizontal Tabs stacks above EvidenceHistory/SourceAssociationP
   ], { stdio: 'ignore' });
 
   let ws;
+  const trace = [];
   try {
     let wsUrl;
     for (let i = 0; i < 40; i++) {
@@ -161,6 +172,18 @@ test('LeadDetail horizontal Tabs stacks above EvidenceHistory/SourceAssociationP
         pending.delete(m.id);
         if (m.error) fail(new Error(m.error.message)); else ok(m.result);
       }
+      if (m.method === 'Network.responseReceived') {
+        const { url, status } = m.params.response;
+        if (url.startsWith(`http://127.0.0.1:${port}/`)) trace.push({ url: new URL(url).pathname, status });
+      }
+      if (m.method === 'Network.loadingFailed') trace.push({ networkError: m.params.errorText });
+      if (m.method === 'Runtime.exceptionThrown') {
+        const { text, exception } = m.params.exceptionDetails;
+        trace.push({ exception: exception?.description ?? text });
+      }
+      if (m.method === 'Runtime.consoleAPICalled' && ['error', 'warning'].includes(m.params.type)) {
+        trace.push({ console: m.params.type, message: m.params.args.map(value => value.description ?? value.value) });
+      }
     };
     const send = (method, params = {}) => new Promise((resolve, reject) => {
       const id = ++msgId;
@@ -172,6 +195,7 @@ test('LeadDetail horizontal Tabs stacks above EvidenceHistory/SourceAssociationP
       return r.result.value;
     };
 
+    await Promise.all([send('Runtime.enable'), send('Network.enable')]);
     await send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
     await send('Page.navigate', { url: `http://127.0.0.1:${port}/v1/app/#/leads/lead-1/show` });
 
@@ -186,7 +210,11 @@ test('LeadDetail horizontal Tabs stacks above EvidenceHistory/SourceAssociationP
       if (foundHistoryTab) break;
       await new Promise((r) => setTimeout(r, 150));
     }
-    assert.equal(foundHistoryTab, true, 'History tab button must render and be clickable');
+    if (!foundHistoryTab) {
+      const dom = await evalJs(`({ path: location.hash, title: document.title, text: document.body.innerText.slice(0, 1000),
+        tabs: [...document.querySelectorAll('[role="tab"]')].map(el => ({ label: el.textContent, selected: el.getAttribute('aria-selected') })) })`);
+      assert.fail(`History tab button must render and be clickable. ${JSON.stringify({ dom, trace })}`);
+    }
 
     // Wait for SourceAssociationPanel links and evidence to render and verify history tab is active
     let panelReady = false;

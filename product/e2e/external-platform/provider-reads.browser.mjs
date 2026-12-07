@@ -11,6 +11,7 @@ import { Client } from 'pg';
 import { validateRootDatabase } from '../../scripts/hybrid-browser/durable-e2e-policy.mjs';
 import { acquireManagedAds, assertAdsAvailabilityStates, assertManagedAdsRows, readManagedAds, reportingFixtures, serveManagedAds } from './managed-ads.browser.mjs';
 import { verifyKnowledgeBrowser } from './knowledge.browser.mjs';
+import { serveMetaFormBrowserFixture, verifyMetaBrowserContext } from './meta-context.browser.mjs';
 
 const product = fileURLToPath(new URL('../../', import.meta.url));
 const frontend = fileURLToPath(new URL('../../../frontend/', import.meta.url));
@@ -89,6 +90,7 @@ const calls = [];
 const adsCalls = [];
 const emulator = createServer(async (request, response) => {
   const url = new URL(request.url ?? '/', 'http://localhost');
+  if (serveMetaFormBrowserFixture(request, url, response)) return;
   const { pathname } = url;
   const send = value => response.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(value));
   if (pathname === '/authorize' && request.method === 'GET') {
@@ -330,12 +332,15 @@ try {
   });
   const expectedCounts = [...expectedSurfaces, 'google-ads'];
   assert.deepEqual(counts, expectedCounts.map(surface => [surface, 1]).sort());
-  await chooser.selectOption('fixture-browser-meta-lead-forms');
-  await page.getByLabel('Từ ngày UTC').fill('2026-11-02');
-  await page.getByLabel('Đến trước ngày UTC').fill('2026-11-05');
-  await page.getByRole('button', { name: 'Tìm lead theo form' }).click();
+  const metaBrowserDb = new Client({ connectionString: dbTarget.href });
+  let metaBrowserContext;
+  try {
+    await metaBrowserDb.connect();
+    metaBrowserContext = await verifyMetaBrowserContext({ browser, admin: page, emulatorOrigin: baseUrl, database: metaBrowserDb });
+  } finally {
+    await metaBrowserDb.end();
+  }
   const leadStatus = page.getByRole('status').filter({ hasText: 'Receipt' });
-  await expect(leadStatus).toContainText('UNKNOWN · Mới 1 · Đã thấy 0');
   await page.getByLabel('Từ ngày UTC').fill('2026-11-01');
   // The fixture connection has a one-second provider admission cadence.
   await new Promise(resolve => setTimeout(resolve, 1_010));
@@ -411,7 +416,7 @@ try {
   assert.deepEqual(adsCalls, [...expectedAdsCalls, ...expectedAdsCalls]);
   console.log(JSON.stringify({ result: 'PASS', synthetic: true, providerCalls: calls, receipts: counts,
     managedOAuthReadAndRevoke: true, managedOAuthSurvivedProcessRestart: true, governedTagVerified: true,
-    metaFormDiscoveryCrossEnrollment: true, foreignWorkspaceDenied: true, knowledgeBrowser: true,
+    metaFormDiscoveryCrossEnrollment: true, metaBrowserContext, foreignWorkspaceDenied: true, knowledgeBrowser: true,
     managedAdsObservationIds: Object.fromEntries(adsObservationIds), managedAdsDispatches: adsCalls }));
 } catch (error) {
   console.error(error instanceof Error ? error.message : 'Provider browser fixture failed');

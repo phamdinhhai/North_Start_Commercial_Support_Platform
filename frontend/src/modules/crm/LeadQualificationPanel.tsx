@@ -37,7 +37,10 @@ export function LeadQualificationPanel({ leadId, version, sourceEvidenceRef }: {
     Promise.all([
       northStart.request<QualificationResponse>('/v1/pilot/leads/' + encodeURIComponent(leadId) + '/qualification'),
       northStart.request<{ items: Observation[] }>('/v1/pilot/meta-observation-admissions/observations'),
-    ]).then(([qualification, queue]) => { if (active) { setCurrent(qualification); setObservations(queue.items); } })
+    ]).then(([qualification, queue]) => {
+      if (!Array.isArray(queue?.items)) throw new Error('QUALIFICATION_OBSERVATIONS_UNAVAILABLE');
+      if (active) { setCurrent(qualification); setObservations(queue.items); }
+    })
       .catch(cause => { if (active) setError(cause instanceof Error ? cause.message : 'QUALIFICATION_UNAVAILABLE'); });
     return () => { active = false; };
   }, [leadId, version]);
