@@ -93,6 +93,7 @@ import { PgAdsMcpAuthority } from './infra/mcp/pg-ads-mcp-authority';
 import { McpRuntimeService } from './application/mcp/mcp-runtime.service';
 import { BoundedJsonSchemaValidator, BoundedMcpTransportFactory, DonorMcpToolNameChecker } from './adapters/mcp-sdk/mcp-client-transport';
 import { googleAdsDonorAdapter } from './adapters/mcp-sdk/google-ads-donor.adapter';
+import { metaTikTokDonorAdapter } from './adapters/mcp-sdk/meta-tiktok-donor.adapter';
 import { isSyntheticRuntimeAllowed, validateLoopbackEndpoint } from './application/mcp/mcp-policy';
 
 export function composeAdsMcp(
@@ -161,9 +162,15 @@ function operatorTagComposition(db: PostgresService, members: MembershipReader, 
         new ConversationDraftService(source, knowledge, process.env.CONVERSATION_DRAFT_FIXTURE_ENABLED === 'true'
           && process.env.AUTH_MODE === 'oidc' && isSyntheticRuntimeAllowed()) },
     { provide: MCP_ADS_ADAPTERS, useFactory: () => {
-      const endpoint = process.env.NORTHSTAR_DONOR_GOOGLE_MCP_URL;
-      return endpoint && isSyntheticRuntimeAllowed() && process.env.AUTH_MODE === 'oidc'
-        ? [googleAdsDonorAdapter(validateLoopbackEndpoint(endpoint))] : [];
+      if (!isSyntheticRuntimeAllowed() || process.env.AUTH_MODE !== 'oidc') return [];
+      const google = process.env.NORTHSTAR_DONOR_GOOGLE_MCP_URL;
+      const meta = process.env.NORTHSTAR_DONOR_META_MCP_URL;
+      const tiktok = process.env.NORTHSTAR_DONOR_TIKTOK_MCP_URL;
+      return [
+        ...(google ? [googleAdsDonorAdapter(validateLoopbackEndpoint(google))] : []),
+        ...(meta ? [metaTikTokDonorAdapter('meta-ads', validateLoopbackEndpoint(meta))] : []),
+        ...(tiktok ? [metaTikTokDonorAdapter('tiktok-ads', validateLoopbackEndpoint(tiktok))] : []),
+      ];
     } },
     { provide: AdsMcpApplicationService,
       inject: [PostgresService, MEMBERSHIP_STORE, SYNTHETIC_PROVIDER_OAUTH, MCP_ADS_ADAPTERS], useFactory: composeAdsMcp },

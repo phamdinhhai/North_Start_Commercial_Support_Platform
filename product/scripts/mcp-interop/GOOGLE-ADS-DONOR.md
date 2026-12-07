@@ -8,6 +8,6 @@ To exercise the Nest product routes:
 
 1. From `product/`, install the requirements into a disposable Python 3.12 environment and run `npm run build`.
 2. Set `NORTHSTAR_DONOR_GOOGLE_ACCOUNT` to an arbitrary synthetic ten-digit account, `NORTHSTAR_DONOR_GOOGLE_TOKEN` to a synthetic `oauth-fixture-` token with 32–256 URL-safe suffix characters, and `NORTHSTAR_DONOR_GOOGLE_PORT` to an unused port. Run `python scripts/mcp-interop/google_ads_donor_fixture.py`.
-3. In another shell with the same synthetic account and token, set `DEPLOYMENT_MODE=test` and `NORTHSTAR_DONOR_GOOGLE_MCP_URL=http://127.0.0.1:<port>/mcp`. Run `node scripts/mcp-interop/google-ads-product-acceptance.cjs`. Stop the fixture when done.
+3. In another shell with the same synthetic account and token, set `DEPLOYMENT_MODE=test` and `NORTHSTAR_DONOR_GOOGLE_MCP_URL=http://127.0.0.1:<port>/mcp`. Run `node scripts/mcp-interop/ads-product-acceptance.cjs google-ads`. Stop the fixture when done.
 
 The probe uses real Nest routes, runtime, MCP transport and donor execution with controlled membership, credential and PostgreSQL boundary doubles. Full application startup adds the existing OIDC mode and managed OAuth fixture configuration; the adapter is disabled without explicit test/local endpoint configuration. The probe is not hosted PostgreSQL, real provider, or browser acceptance.
