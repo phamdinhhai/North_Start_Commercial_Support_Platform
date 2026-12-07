@@ -190,16 +190,17 @@ export class MetaAdsReadConnector {
     return (await this.readPage(dateStart,dateStop,after)).records;
   }
   /** Single bounded SDK page only; no claim about permanent history completeness. */
-  async readPage(dateStart:string,dateStop:string,after?:string):Promise<MetaReadPage> {
+  async readPage(dateStart:string,dateStop:string,after?:string,scope?:{campaignId:string;signal:AbortSignal}):Promise<MetaReadPage> {
     if (!validCalendarDate(dateStart) || !validCalendarDate(dateStop) || dateStart > dateStop) throw new Error('DATE_RANGE_INVALID');
     if (after !== undefined && !validCursor(after)) throw new Error('META_CURSOR_INVALID');
-    const params:Record<string,unknown> = {level:'campaign',fields:'campaign_id,campaign_name,account_id,account_currency,date_start,date_stop,impressions,spend',time_range:JSON.stringify({since:dateStart,until:dateStop}),...(after !== undefined ? {after} : {})};
+    if (scope && !/^[1-9]\d{0,19}$/u.test(scope.campaignId)) throw new Error('META_SCOPE_INVALID');
+    const params:Record<string,unknown> = {level:'campaign',fields:'campaign_id,campaign_name,account_id,account_currency,date_start,date_stop,impressions,spend',time_range:JSON.stringify({since:dateStart,until:dateStop}),...(after !== undefined ? {after} : {}),...(scope ? {filtering:JSON.stringify([{field:'campaign.id',operator:'IN',value:[scope.campaignId]}])} : {})};
     let value:{data?:Array<Record<string,unknown>>;paging?:{cursors?:{after?:unknown}}};
     try{value=await withBoundedFixtureRelay(this.baseUrl,async baseUrl=>{
       if (this.api) return this.api.call('GET',[this.accountId,'insights'],params,{},false,baseUrl);
       const endpoint = new URL([FacebookAdsApi.VERSION, this.accountId, 'insights'].join('/'), baseUrl + '/');
       for (const [key, item] of Object.entries(params)) endpoint.searchParams.set(key, String(item));
-      const response = await fetch(endpoint, { headers: { authorization: 'Bearer ' + this.accessToken }, redirect: 'error', signal: AbortSignal.timeout(2500) });
+      const response = await fetch(endpoint, { headers: { authorization: 'Bearer ' + this.accessToken }, redirect: 'error', signal: scope ? AbortSignal.any([scope.signal,AbortSignal.timeout(2500)]) : AbortSignal.timeout(2500) });
       if (!response.ok) throw { status: response.status };
       return response.json();
     }) as typeof value;}catch(error){return safeError(error);}
@@ -209,6 +210,7 @@ export class MetaAdsReadConnector {
     const records=value.data.map(row=>{
       if(!row||typeof row!=='object'||Array.isArray(row))throw new Error('META_SCHEMA_INVALID');
       if(String(row.account_id)!==this.accountId.slice(4)||row.account_currency!==this.currency)throw new Error('META_SCOPE_MISMATCH');
+      if(scope && row.campaign_id!==scope.campaignId)throw new Error('META_SCOPE_MISMATCH');
       const impressions = decimalText(row.impressions);
       const spendDecimal = decimalText(row.spend);
       if(!validCalendarDate(String(row.date_start))||!validCalendarDate(String(row.date_stop))||impressions.includes('.')||!Number.isSafeInteger(Number(impressions)))throw new Error('META_SCHEMA_INVALID');

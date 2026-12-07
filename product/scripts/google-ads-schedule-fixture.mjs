@@ -5,18 +5,22 @@ const invalid = () => { throw Error('GOOGLE_ADS_SCHEDULE_FIXTURE_CONFIGURATION_I
 const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/iu;
 
 async function main(env) {
+  const provider = env.ADS_SCHEDULE_PROVIDER ?? 'google-ads';
+  if (!['google-ads', 'meta-ads'].includes(provider)) invalid();
+  const meta = provider === 'meta-ads';
+  const setting = field => env[(meta ? 'META_ADS_SCHEDULE_' : 'GOOGLE_ADS_SCHEDULE_') + field];
   if (env.NODE_ENV !== 'test' || env.DEPLOYMENT_MODE !== 'test' || env.APP_MODE ||
-      env.GOOGLE_ADS_SCHEDULE_FIXTURE_ENABLED !== 'true' || env.EXTERNAL_OAUTH_FIXTURE_ENABLED !== 'true' ||
+      setting('FIXTURE_ENABLED') !== 'true' || env.EXTERNAL_OAUTH_FIXTURE_ENABLED !== 'true' ||
       env.DATABASE_URL || !env.CONTENT_DIGEST_KEYS_JSON) invalid();
   const database = new URL(env.TEST_DATABASE_URL ?? 'invalid:');
   if (!['postgresql:', 'postgres:'].includes(database.protocol) || database.hostname !== '127.0.0.1' ||
       !database.port || ['55432', '55445'].includes(database.port) ||
       !/^\/qa_external_[a-f0-9]{18}$/u.test(database.pathname) || database.search || database.hash) invalid();
-  const actorId = env.GOOGLE_ADS_SCHEDULE_ACTOR_ID;
-  const connectionId = env.GOOGLE_ADS_SCHEDULE_CONNECTION_ID;
-  const runMs = Number(env.GOOGLE_ADS_SCHEDULE_RUN_MS ?? 15_000);
+  const actorId = setting('ACTOR_ID');
+  const connectionId = setting('CONNECTION_ID');
+  const runMs = Number(setting('RUN_MS') ?? 15_000);
   const raw = env.EXTERNAL_OAUTH_FIXTURE_JSON;
-  const workspaceId = env.GOOGLE_ADS_SCHEDULE_WORKSPACE_ID;
+  const workspaceId = setting('WORKSPACE_ID');
   if (!uuid.test(connectionId ?? '') || !uuid.test(actorId ?? '') ||
       !workspaceId || workspaceId.length > 256 ||
       !Number.isSafeInteger(runMs) || runMs < 100 || runMs > 60_000 || !raw || Buffer.byteLength(raw) > 32_768) invalid();
@@ -31,7 +35,8 @@ async function main(env) {
   const { SyntheticProviderOAuthService } = require('../dist/application/provider-credentials/synthetic-provider-oauth.service.js');
   const { LoopbackSyntheticOAuthExchange } = require('../dist/infra/auth/loopback-synthetic-oauth-exchange.js');
   const { GoogleAdsReadConnector } = require('../dist/adapters/hybrid-sdk/google-ads-reader.js');
-  const { configurePgGoogleAdsSchedule } = require('../dist/infra/sync/pg-google-ads-scheduled-fixture.js');
+  const { MetaAdsReadConnector } = require('../dist/adapters/hybrid-sdk/sdk-connectors.js');
+  const { configurePgGoogleAdsSchedule, configurePgMetaAdsSchedule } = require('../dist/infra/sync/pg-google-ads-scheduled-fixture.js');
   const { createPancakeScheduledAcquisition } = require('../dist/application/durable-sync/pancake-scheduled-acquisition.js');
   installContentDigester(configuredContentDigester(env));
   const db = new PostgresService({ connectionString: database.href, max: 2, connectionTimeoutMillis: 1000,
@@ -43,12 +48,19 @@ async function main(env) {
     const managed = new SyntheticProviderOAuthService(oauth, new TestOnlyProviderCredentialStore('test', true, custody),
       new LoopbackSyntheticOAuthExchange(oauth), env).managedReader;
     if (!managed) invalid();
-    const target = await configurePgGoogleAdsSchedule(db, new PgMembershipStore(db), managed, {
-      workspaceId, connectionId, actorId, advertiserScope: env.GOOGLE_ADS_SCHEDULE_CUSTOMER_ID ?? '',
-      campaignId: env.GOOGLE_ADS_SCHEDULE_CAMPAIGN_ID ?? '', periodStart: env.GOOGLE_ADS_SCHEDULE_PERIOD_START ?? '',
-      periodEnd: env.GOOGLE_ADS_SCHEDULE_PERIOD_END ?? '', accountTimezone: env.GOOGLE_ADS_SCHEDULE_TIMEZONE ?? '',
-      cadenceMs: Number(env.GOOGLE_ADS_SCHEDULE_CADENCE_MS),
-    }, env, input => new GoogleAdsReadConnector(input).readCampaignPeriodPage(input));
+    const members = new PgMembershipStore(db);
+    const config = {
+      workspaceId, connectionId, actorId, advertiserScope: setting('CUSTOMER_ID') ?? '',
+      campaignId: setting('CAMPAIGN_ID') ?? '', periodStart: setting('PERIOD_START') ?? '',
+      periodEnd: setting('PERIOD_END') ?? '', accountTimezone: setting('TIMEZONE') ?? '',
+      cadenceMs: Number(setting('CADENCE_MS')),
+    };
+    const target = meta
+      ? await configurePgMetaAdsSchedule(db, members, managed, { ...config, currency: setting('CURRENCY') ?? '' },
+        env, input => new MetaAdsReadConnector(input.baseUrl, input.accessToken, input.accountId, input.currency, input.timezone, true)
+          .readPage(input.periodStart, input.periodEnd, input.pageToken, input))
+      : await configurePgGoogleAdsSchedule(db, members, managed, config, env,
+        input => new GoogleAdsReadConnector(input).readCampaignPeriodPage(input));
     const scheduler = createPancakeScheduledAcquisition([target], undefined, env);
     let last;
     await scheduler.run(abort.signal, 100, result => {

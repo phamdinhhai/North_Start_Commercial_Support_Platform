@@ -38,10 +38,12 @@ export interface GoogleAdsRecurringSyncTarget {
   readonly credentialId?: string;
 }
 
-export interface GoogleAdsRecurringSyncObservation {
+export interface AdsRecurringSyncObservation {
   readonly observation: AdsReportingObservationInput;
   readonly nativeDeliveryId: string;
 }
+
+export type GoogleAdsRecurringSyncObservation = AdsRecurringSyncObservation;
 
 export interface GoogleAdsRecurringSyncPorts {
   readonly reader: GoogleAdsRecurringReader;

@@ -1,7 +1,7 @@
 import { canonicalizePayload } from '../../domain/envelope/envelope';
 import { contentDigester } from '../../ports/content-digester-runtime';
 import type {
-  GoogleAdsRecurringSyncObservation, GoogleAdsRecurringSyncTarget,
+  AdsRecurringSyncObservation, GoogleAdsRecurringSyncTarget,
 } from '../../ports/google-ads-recurring-sync';
 import type { ProviderReadCredentialFence } from '../../ports/provider-credentials';
 import { SourceIntegrationError } from '../../ports/source-observation';
@@ -15,7 +15,16 @@ type Scope = Pick<GoogleAdsRecurringSyncTarget, 'workspaceId' | 'connectionId' |
 const reject = (code: string, status: number): never => { throw new SourceIntegrationError(code, status); };
 
 export function createPgGoogleAdsCheckpointStore(db: PostgresService, actorId: string, scope: Scope) {
-  const { workspaceId, connectionId, advertiserScope, periodStart, periodEnd, accountTimezone, queryShape, campaignId } = scope;
+  return createPgAdsCheckpointStore(db, actorId, 'google-ads', scope);
+}
+
+export function createPgMetaAdsCheckpointStore(db: PostgresService, actorId: string, scope: Scope & { campaignId: string; currency: string }) {
+  return createPgAdsCheckpointStore(db, actorId, 'meta-ads', scope);
+}
+
+function createPgAdsCheckpointStore(db: PostgresService, actorId: string, provider: 'google-ads' | 'meta-ads',
+  scope: Scope & { currency?: string }) {
+  const { workspaceId, connectionId, advertiserScope, periodStart, periodEnd, accountTimezone, queryShape, campaignId, currency } = scope;
   const reports = new PgAdsReportingStore(db);
 
   // Stream creation checks the current canonical binding. The page transaction checks
@@ -24,25 +33,25 @@ export function createPgGoogleAdsCheckpointStore(db: PostgresService, actorId: s
     const result = await tx.query(`SELECT b.credential_version FROM ads_provider_binding b
       JOIN source_connection c ON c.id=b.connection_id AND c.workspace_id=b.workspace_id
       WHERE b.workspace_id=$1 AND b.connection_id=$2 AND b.advertiser_scope=$3
-        AND b.provider='google-ads' AND b.purpose='acquisition-reporting'
-        AND c.provider=b.provider AND c.page_id=b.advertiser_scope AND c.route='google-ads-reporting'
-        AND c.status='active' ${fence ? 'AND b.credential_version=$4 FOR SHARE OF b' : ''}`,
-      fence ? [workspaceId, connectionId, advertiserScope, fence.version] : [workspaceId, connectionId, advertiserScope]);
+        AND b.provider=$4 AND b.purpose='acquisition-reporting'
+        AND c.provider=b.provider AND c.page_id=b.advertiser_scope AND c.route=b.provider || '-reporting'
+        AND c.status='active' ${fence ? 'AND b.credential_version=$5 FOR SHARE OF b' : ''}`,
+      fence ? [workspaceId, connectionId, advertiserScope, provider, fence.version] : [workspaceId, connectionId, advertiserScope, provider]);
     if (!result.rowCount) reject('SYNC_CONNECTION_BINDING_INVALID', 403);
   }
 
-  const technical: PgTechnicalSync<GoogleAdsRecurringSyncObservation> = {
+  const technical: PgTechnicalSync<AdsRecurringSyncObservation> = {
     binding: {
-      event: 'sync.google-ads.bound', provider: 'google-ads', connectionId,
-      identity: { workspaceId, accountId: advertiserScope, periodStart, periodEnd, accountTimezone, queryShape, ...(campaignId ? { campaignId } : {}) },
+      event: provider === 'google-ads' ? 'sync.google-ads.bound' : 'sync.meta-ads.bound', provider, connectionId,
+      identity: { workspaceId, accountId: advertiserScope, periodStart, periodEnd, accountTimezone, queryShape, ...(campaignId ? { campaignId } : {}), ...(currency ? { currency } : {}) },
     },
-    permission: 'ads.reporting.read',
+    permission: provider === 'google-ads' ? 'ads.reporting.read' : 'ads_read',
     lockEnrollment: async tx => requireBinding(tx),
     lockCredentialBinding: (tx, fence) => requireBinding(tx, fence),
     async accept(tx, stream, page, fence) {
       if (!fence) return reject('CREDENTIAL_REVOKED', 403);
       if (stream.workspaceId !== workspaceId || stream.connectionId !== connectionId
-          || stream.provider !== 'google-ads' || stream.capability !== 'ads-reporting'
+          || stream.provider !== provider || stream.capability !== 'ads-reporting'
           || stream.accountId !== advertiserScope) {
         return reject('SYNC_CONNECTION_BINDING_INVALID', 403);
       }
@@ -51,8 +60,9 @@ export function createPgGoogleAdsCheckpointStore(db: PostgresService, actorId: s
       for (const row of page.observations) {
         const input = row?.observation;
         if (!input || input.workspaceId !== workspaceId || input.connectionId !== connectionId
-            || input.provider !== 'google-ads' || input.advertiserScope !== advertiserScope
-            || (campaignId && input.nativeResourceId !== `customers/${advertiserScope}/campaigns/${campaignId}`)
+            || input.provider !== provider || input.advertiserScope !== advertiserScope
+            || (campaignId && input.nativeResourceId !== (provider === 'google-ads' ? `customers/${advertiserScope}/campaigns/${campaignId}` : `${advertiserScope}/campaigns/${campaignId}`))
+            || (currency && input.currency !== currency)
             || input.periodStart !== periodStart || input.periodEnd !== periodEnd
             || input.accountTimezone !== accountTimezone || input.queryShape !== queryShape
             || input.credentialVersion !== fence.version || input.contextDigest.credentialId !== fence.credentialId
