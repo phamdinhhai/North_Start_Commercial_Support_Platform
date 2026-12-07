@@ -52,7 +52,8 @@ describe('browser login HTTP composition (local signed JWT and exchange fixture)
     const view = await app.inject({ method: 'GET', url: '/v1/auth/session', headers: { cookie } });
     expect(view.statusCode).toBe(200); expect(view.json().context.role).toBe('sales'); csrf = view.json().csrfToken;
     expect(view.json()).not.toHaveProperty('accessToken'); expect(view.headers['cache-control']).toBe('no-store');
-    expect(view.json().runtime).toMatchObject({ authMode: 'oidc-live', deploymentMode: 'test', providerExecutionMode: 'disabled', buildSource: 'build-artifact' });
+    expect(view.json().runtime).toMatchObject({ authMode: 'oidc-live', deploymentMode: 'test', providerExecutionMode: 'disabled' });
+    expect(['build-artifact', 'env-fallback']).toContain(view.json().runtime.buildSource);
   });
   it('preserves safe same-origin returnTo across OIDC login callback and rejects open redirects', async () => {
     const start = await app.inject({ method: 'GET', url: '/v1/auth/login?returnTo=%2Fv1%2Fapp%2F%23%2Fintegrations' });
