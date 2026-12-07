@@ -48,7 +48,31 @@ export const subjectLabel=(s:Session)=>s.context?.displayName??roleLabel(s.conte
 export const NorthStartPermissionProvider={canManage:(s:Session)=>['admin','manager'].includes(s.context?.role??''),canWrite:(s:Session)=>s.context?.role==='sales',canAdmin:(s:Session)=>s.context?.role==='admin'};
 export const NorthStartResourceMapper={lead:(value:any):LeadRecord=>({...value,id:value.leadId??value.id}),detail:(value:LeadDetail)=>({...value.lead,id:value.lead.id,detail:value})};
 export function buildLoginHref(hash = typeof window !== 'undefined' ? window.location.hash : ''): string {
-  const safeHash = /^#\/[A-Za-z0-9/_:-]{0,256}$/.test(hash) && !hash.includes('..') && hash !== '#/access-denied' ? hash : '';
+  const safeHash = (() => {
+    if (!hash || !hash.startsWith('#/') || hash.length > 512 || hash === '#/access-denied') return '';
+    if (/[\u0000- \u007f\\]/.test(hash) || hash.includes('//') || hash.indexOf('#', 1) !== -1) return '';
+    const body = hash.slice(1);
+    const qIdx = body.indexOf('?');
+    if (qIdx !== body.lastIndexOf('?')) return '';
+    const hashPath = qIdx === -1 ? body : body.slice(0, qIdx);
+    const hashQuery = qIdx === -1 ? undefined : body.slice(qIdx + 1);
+    if (
+      !/^\/[A-Za-z0-9/_.%:-]{0,256}$/.test(hashPath)
+      || hashPath.includes('..')
+      || /%2e/i.test(hashPath)
+      || /%2f/i.test(hashPath)
+      || hashPath === '/access-denied'
+    ) {
+      return '';
+    }
+    if (
+      hashQuery !== undefined
+      && (!/^[A-Za-z0-9_=&.%+-]{0,256}$/.test(hashQuery) || hashQuery.includes('..') || /%2e/i.test(hashQuery) || /%2f/i.test(hashQuery))
+    ) {
+      return '';
+    }
+    return hash;
+  })();
   return `/v1/auth/login?returnTo=${encodeURIComponent('/v1/app/' + safeHash)}`;
 }
 export const NorthStartAuthProvider:AuthProvider={login:async()=>{window.location.assign(buildLoginHref());},logout:northStart.logout,checkAuth:async()=>{if(!current.authenticated)throw new Error('ÄÄƒng nháº­p láº¡i.');},checkError:async error=>{if(error.status===401)throw error;},getIdentity:async()=>({id:current.context?.userId??'unknown',fullName:subjectLabel(current)}),getPermissions:async()=>current.context?.role,canAccess:async({action})=>action==='list'||action==='show'||NorthStartPermissionProvider.canWrite(current)};

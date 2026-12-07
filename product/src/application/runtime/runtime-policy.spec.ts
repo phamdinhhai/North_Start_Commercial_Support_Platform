@@ -84,5 +84,30 @@ describe('resolveRuntimeClassification — explicit dimensions & fail-closed mat
       DEPLOYMENT_MODE: 'pilot',
       AUTH_MODE: 'legacy',
     })).toThrow(RuntimePolicyError);
+
+    // Staging + loopback fixture IdP
+    expect(() => resolveRuntimeClassification({
+      DEPLOYMENT_MODE: 'staging',
+      AUTH_MODE: 'oidc',
+      OIDC_ISSUER: 'http://127.0.0.1:3411',
+    })).toThrow(RuntimePolicyError);
+
+    // Production + synthetic fixtures flag without explicit PROVIDER_EXECUTION_MODE
+    expect(() => resolveRuntimeClassification({
+      DEPLOYMENT_MODE: 'production',
+      AUTH_MODE: 'oidc',
+      OIDC_ISSUER: 'https://id.northstart.example/realms/north-start',
+      SOURCE_INTEGRATION_SYNTHETIC_ENABLED: 'true',
+    })).toThrow(RuntimePolicyError);
+
+    // Unsupported deployment mode or provider execution mode
+    expect(() => resolveRuntimeClassification({
+      DEPLOYMENT_MODE: 'unknown-mode',
+    })).toThrow(RuntimePolicyError);
+
+    expect(() => resolveRuntimeClassification({
+      DEPLOYMENT_MODE: 'development',
+      PROVIDER_EXECUTION_MODE: 'magic',
+    })).toThrow(RuntimePolicyError);
   });
 });

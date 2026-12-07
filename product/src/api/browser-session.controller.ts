@@ -6,7 +6,7 @@ import { SOURCE_SYNTHETIC_MODE } from '../ports/source-fixture-decoder';
 import { DISTRIBUTION_FEATURE_CONFIG } from '../ports/distribution';
 import type { DistributionFeatureConfig } from '../domain/distribution/distribution.types';
 import { BUILD_IDENTITY, type BuildIdentity } from '../ports/runtime-policy';
-import { resolveRuntimeClassification } from '../application/runtime/runtime-policy';
+import { resolveRuntimeClassification, RuntimePolicyError } from '../application/runtime/runtime-policy';
 
 interface SessionReply { header(name: string, value: string | readonly string[]): SessionReply; code(status: number): SessionReply; send(body?: unknown): unknown }
 @Controller('auth')
@@ -19,36 +19,39 @@ export class BrowserSessionController {
     @Optional() @Inject(BUILD_IDENTITY) private readonly buildIdentity?: BuildIdentity) {}
 
   @Get('login')
-  login(
+  async login(
     @Query('workspace') workspace: string | undefined,
     @Query('returnTo') returnTo: string | undefined,
     @Res() reply: SessionReply,
   ) {
-    try { return this.redirect(reply, this.sessions.begin(workspace, returnTo)); } catch (error) { throw this.failure(error); }
+    try {
+      const started = this.sessions.beginAsync
+        ? await this.sessions.beginAsync(workspace, returnTo)
+        : this.sessions.begin(workspace, returnTo);
+      return this.redirect(reply, started);
+    } catch (error) { throw this.failure(error); }
   }
   @Get('callback')
   async callback(@Query() query: { code?: string; state?: string; error?: string }, @Headers() headers: Record<string, string | undefined>, @Res() reply: SessionReply) {
     try { return this.redirect(reply, await this.sessions.complete(query, headers)); } catch (error) { throw this.failure(error); }
   }
   @Get('session')
-  session(@Headers() headers: Record<string, string | undefined>, @Res() reply: SessionReply) {
+  async session(@Headers() headers: Record<string, string | undefined>, @Res() reply: SessionReply) {
     let classification;
     try {
       classification = resolveRuntimeClassification(process.env);
-    } catch {
-      classification = {
-        deploymentMode: 'development',
-        identityMode: process.env.AUTH_MODE === 'oidc' ? 'oidc-live' : 'legacy',
-        providerExecutionMode: 'disabled',
-        dataClassification: this.syntheticOnly ? 'synthetic' : 'real',
-        syntheticOnly: this.syntheticOnly,
-        liveProvidersAuthorized: false,
-      } as const;
+    } catch (error) {
+      const code = error instanceof RuntimePolicyError ? error.code : 'RUNTIME_POLICY_INVALID';
+      throw new HttpException({ code, message: 'Runtime policy classification failed.' }, 503);
     }
     const buildSha = this.buildIdentity?.buildSha?.slice(0, 12)
       ?? ((process.env.APP_BUILD_SHA ?? process.env.GITHUB_SHA ?? '').trim().slice(0, 12) || undefined);
+    const context = this.auth.resolve({ headers });
+    const view = this.sessions.viewAsync
+      ? await this.sessions.viewAsync(headers, context)
+      : this.sessions.view(headers, context);
     return reply.header('Cache-Control', 'no-store').send({
-      ...this.sessions.view(headers, this.auth.resolve({ headers })),
+      ...view,
       syntheticOnly: this.syntheticOnly,
       sourceIntegration: this.sourceIntegration,
       distributionEnabled: Boolean(this.distributionConfig?.enabled),
@@ -65,8 +68,11 @@ export class BrowserSessionController {
     });
   }
   @Post('logout')
-  logout(@Headers() headers: Record<string, string | undefined>, @Res() reply: SessionReply) {
-    return reply.header('Cache-Control', 'no-store').header('Set-Cookie', this.sessions.logout(headers)).code(204).send();
+  async logout(@Headers() headers: Record<string, string | undefined>, @Res() reply: SessionReply) {
+    const cookie = this.sessions.logoutAsync
+      ? await this.sessions.logoutAsync(headers)
+      : this.sessions.logout(headers);
+    return reply.header('Cache-Control', 'no-store').header('Set-Cookie', cookie).code(204).send();
   }
   private redirect(reply: SessionReply, result: { location: string; cookies: readonly string[] }) {
     return reply.header('Cache-Control', 'no-store').header('Referrer-Policy', 'no-referrer')

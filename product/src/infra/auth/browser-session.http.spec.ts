@@ -99,4 +99,20 @@ describe('browser login HTTP composition (local signed JWT and exchange fixture)
       headers: { cookie, origin: config.origin, 'x-csrf-token': csrf } })).statusCode).toBe(204);
     expect((await app.inject({ method: 'GET', url: '/v1/pilot/queue', headers: { cookie } })).statusCode).toBe(401);
   });
+  it('fails closed with 503 on /v1/auth/session when runtime policy classification is forbidden', async () => {
+    const prevDeployment = process.env.DEPLOYMENT_MODE;
+    const prevProvider = process.env.PROVIDER_EXECUTION_MODE;
+    try {
+      process.env.DEPLOYMENT_MODE = 'test';
+      process.env.PROVIDER_EXECUTION_MODE = 'live';
+      const denied = await app.inject({ method: 'GET', url: '/v1/auth/session' });
+      expect(denied.statusCode).toBe(503);
+      expect(denied.json().code).toBe('LIVE_PROVIDER_FORBIDDEN');
+    } finally {
+      if (prevDeployment === undefined) delete process.env.DEPLOYMENT_MODE;
+      else process.env.DEPLOYMENT_MODE = prevDeployment;
+      if (prevProvider === undefined) delete process.env.PROVIDER_EXECUTION_MODE;
+      else process.env.PROVIDER_EXECUTION_MODE = prevProvider;
+    }
+  });
 });

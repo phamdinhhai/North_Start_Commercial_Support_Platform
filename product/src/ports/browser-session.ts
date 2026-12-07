@@ -12,13 +12,43 @@ export interface BrowserSessionView {
 export interface BrowserLoginStart { readonly location: string; readonly cookies: readonly string[] }
 export type BrowserSessionPreparation = { readonly kind: 'none' | 'session' }
   | { readonly kind: 'rejected'; readonly status: 400 | 401 | 403; readonly code: string };
+export interface BrowserSessionRecord {
+  readonly idDigest: string;
+  readonly workspaceId: string;
+  readonly accessToken: string;
+  readonly csrfToken: string;
+  readonly expiresAt: number;
+}
+
+export interface BrowserLoginTransactionRecord {
+  readonly stateDigest: string;
+  readonly bindingDigest: string;
+  readonly verifier: string;
+  readonly nonce: string;
+  readonly expiresAt: number;
+  readonly workspaceId?: string;
+  readonly returnTo?: string;
+}
+
+export interface BrowserSessionStore {
+  saveTransaction(tx: BrowserLoginTransactionRecord, nowMs: number, maxPending: number): Promise<void>;
+  consumeTransaction(stateDigest: string, nowMs: number): Promise<BrowserLoginTransactionRecord | undefined>;
+  saveSession(session: BrowserSessionRecord, nowMs: number, maxActive: number): Promise<void>;
+  getSession(idDigest: string, nowMs: number): Promise<BrowserSessionRecord | undefined>;
+  revokeSession(idDigest: string, nowMs: number): Promise<void>;
+}
+
 export interface BrowserSessionPort {
   readonly enabled: boolean;
   begin(workspace?: string, returnTo?: string): BrowserLoginStart;
+  beginAsync?(workspace?: string, returnTo?: string): Promise<BrowserLoginStart>;
   complete(query: { code?: string; state?: string; error?: string }, headers: BrowserHeaders): Promise<BrowserLoginStart>;
   prepare(headers: BrowserHeaders, method: string): BrowserSessionPreparation;
+  prepareAsync?(headers: BrowserHeaders, method: string): Promise<BrowserSessionPreparation>;
   view(headers: BrowserHeaders, context: AuthContext | null): BrowserSessionView;
+  viewAsync?(headers: BrowserHeaders, context: AuthContext | null): Promise<BrowserSessionView>;
   logout(headers: BrowserHeaders): string;
+  logoutAsync?(headers: BrowserHeaders): Promise<string>;
 }
 export const BROWSER_SESSION = Symbol('BROWSER_SESSION');
 export class BrowserSessionError extends Error {

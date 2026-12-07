@@ -1,15 +1,38 @@
 import { randomBytes, createHash } from 'node:crypto';
-import { BrowserSessionError, type BrowserHeaders, type BrowserSessionPort, type BrowserSessionPreparation } from '../../ports/browser-session';
+import {
+  BrowserSessionError,
+  type BrowserHeaders,
+  type BrowserLoginStart,
+  type BrowserSessionPort,
+  type BrowserSessionPreparation,
+  type BrowserSessionStore,
+  type BrowserSessionView,
+} from '../../ports/browser-session';
 import type { AuthContext } from '../../ports/auth';
 import { developmentTokensAllowed, type BrowserSessionConfig } from './browser-session-config';
 import { codeExchange, digestOpaque, equalOpaque, type BrowserCodeExchange } from './browser-session-protocol';
 import type { OidcAuthenticator } from './oidc-authenticator';
 
-interface LoginTransaction { readonly binding: string; readonly verifier: string; readonly nonce: string; readonly expires: number; readonly workspace?: string; readonly returnTo?: string }
-interface Session { readonly token: string; readonly csrf: string; readonly expires: number; readonly workspace: string }
+interface LoginTransaction {
+  readonly binding: string;
+  readonly verifier: string;
+  readonly nonce: string;
+  readonly expires: number;
+  readonly workspace?: string;
+  readonly returnTo?: string;
+}
+interface Session {
+  readonly token: string;
+  readonly csrf: string;
+  readonly expires: number;
+  readonly workspace: string;
+}
+
 const opaque = () => randomBytes(32).toString('base64url');
 const OPAQUE = /^[A-Za-z0-9_-]{43}$/;
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
+const MAX_PENDING_TRANSACTIONS = 200;
+const MAX_ACTIVE_SESSIONS = 1000;
 export const SESSION_COOKIE = 'north_session';
 export const LOGIN_COOKIE = 'north_login';
 
@@ -54,69 +77,241 @@ export function sanitizeReturnTo(value?: string): string | undefined {
   throw new BrowserSessionError('RETURN_TO_INVALID');
 }
 
-/** Process-local sessions for the single-instance LVP. Membership is still verified on every request. */
+/**
+ * Browser OIDC session service. Uses process-local Maps when no durable `BrowserSessionStore`
+ * is provided (backward-compatible synchronous return values for unit/memory tests), or delegates
+ * to the durable async store (e.g. `PgBrowserSessionStore`) when wired with PostgreSQL.
+ * Membership is still verified on every request.
+ */
 export class BrowserSessionService implements BrowserSessionPort {
   private readonly transactions = new Map<string, LoginTransaction>();
   private readonly sessions = new Map<string, Session>();
   private readonly exchange: BrowserCodeExchange | null;
   readonly enabled: boolean;
 
-  constructor(private readonly config: BrowserSessionConfig | null, private readonly authenticator: OidcAuthenticator | null,
-    exchange?: BrowserCodeExchange, private readonly now: () => number = Date.now) {
+  constructor(
+    private readonly config: BrowserSessionConfig | null,
+    private readonly authenticator: OidcAuthenticator | null,
+    exchange?: BrowserCodeExchange,
+    private readonly now: () => number = Date.now,
+    private readonly store?: BrowserSessionStore | null,
+  ) {
     this.enabled = config !== null && authenticator !== null;
     this.exchange = config ? exchange ?? codeExchange(config) : null;
   }
 
-  begin(workspace?: string, returnTo?: string) {
-    const config = this.requireConfig(); this.prune();
-    if (workspace !== undefined && !/^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/.test(workspace)) throw new BrowserSessionError('WORKSPACE_INVALID');
-    const safeReturnTo = sanitizeReturnTo(returnTo);
-    if (this.transactions.size >= 200) throw new BrowserSessionError('LOGIN_BUSY', 429);
-    const state = opaque(), binding = opaque(), verifier = opaque(), nonce = opaque();
-    this.transactions.set(digestOpaque(state), { binding: digestOpaque(binding), verifier, nonce,
-      expires: this.now() + 5 * 60_000, ...(workspace ? { workspace } : {}), ...(safeReturnTo ? { returnTo: safeReturnTo } : {}) });
-    const target = new URL(config.authorizationEndpoint);
-    target.search = new URLSearchParams({ response_type: 'code', client_id: config.clientId, redirect_uri: config.redirectUri,
-      scope: 'openid', state, nonce, code_challenge_method: 'S256', code_challenge: createHash('sha256').update(verifier).digest('base64url') }).toString();
-    return { location: target.href, cookies: [this.cookie(LOGIN_COOKIE, binding, 300)] };
+  begin(workspace?: string, returnTo?: string): BrowserLoginStart {
+    const config = this.requireConfig();
+    if (this.store) {
+      throw new BrowserSessionError('DURABLE_STORE_REQUIRES_ASYNC', 503);
+    }
+    const { state, binding, verifier, nonce, stateDigest, bindingDigest, safeReturnTo, nowMs, expires } =
+      this.prepareLoginStart(workspace, returnTo);
+    this.prune();
+    if (this.transactions.size >= MAX_PENDING_TRANSACTIONS) throw new BrowserSessionError('LOGIN_BUSY', 429);
+    this.transactions.set(stateDigest, {
+      binding: bindingDigest,
+      verifier,
+      nonce,
+      expires,
+      ...(workspace ? { workspace } : {}),
+      ...(safeReturnTo ? { returnTo: safeReturnTo } : {}),
+    });
+    return this.buildLoginStart(config, state, binding, verifier, nonce);
   }
 
-  async complete(query: { code?: string; state?: string; error?: string }, headers: BrowserHeaders) {
-    const config = this.requireConfig(); this.prune();
+  async beginAsync(workspace?: string, returnTo?: string): Promise<BrowserLoginStart> {
+    if (!this.store) return this.begin(workspace, returnTo);
+    const config = this.requireConfig();
+    const { state, binding, verifier, nonce, stateDigest, bindingDigest, safeReturnTo, nowMs, expires } =
+      this.prepareLoginStart(workspace, returnTo);
+    await this.store.saveTransaction(
+      {
+        stateDigest,
+        bindingDigest,
+        verifier,
+        nonce,
+        expiresAt: expires,
+        ...(workspace ? { workspaceId: workspace } : {}),
+        ...(safeReturnTo ? { returnTo: safeReturnTo } : {}),
+      },
+      nowMs,
+      MAX_PENDING_TRANSACTIONS,
+    );
+    return this.buildLoginStart(config, state, binding, verifier, nonce);
+  }
+
+  async complete(query: { code?: string; state?: string; error?: string }, headers: BrowserHeaders): Promise<BrowserLoginStart> {
+    const config = this.requireConfig();
+    const nowMs = this.now();
     const state = typeof query.state === 'string' && OPAQUE.test(query.state) ? query.state : '';
-    const key = digestOpaque(state), transaction = this.transactions.get(key);
-    this.transactions.delete(key); // One attempt only, including failed token exchanges.
+    const key = digestOpaque(state);
+
+    let transaction: LoginTransaction | undefined;
+    if (this.store) {
+      const stored = state ? await this.store.consumeTransaction(key, nowMs) : undefined;
+      if (stored) {
+        transaction = {
+          binding: stored.bindingDigest,
+          verifier: stored.verifier,
+          nonce: stored.nonce,
+          expires: stored.expiresAt,
+          ...(stored.workspaceId ? { workspace: stored.workspaceId } : {}),
+          ...(stored.returnTo ? { returnTo: stored.returnTo } : {}),
+        };
+      }
+    } else {
+      this.prune();
+      transaction = this.transactions.get(key);
+      this.transactions.delete(key); // One attempt only, including failed token exchanges.
+    }
+
     const binding = cookieValue(headers, LOGIN_COOKIE);
-    if (!transaction || !binding || !equalOpaque(transaction.binding, digestOpaque(binding)) || transaction.expires <= this.now() ||
+    if (!transaction || !binding || !equalOpaque(transaction.binding, digestOpaque(binding)) || transaction.expires <= nowMs ||
         query.error !== undefined || typeof query.code !== 'string' || query.code.length < 1 || query.code.length > 2048 ||
-        /[\u0000-\u0020\u007f]/.test(query.code)) throw new BrowserSessionError('LOGIN_STATE_INVALID', 401);
+        /[\u0000- \u007f]/.test(query.code)) {
+      throw new BrowserSessionError('LOGIN_STATE_INVALID', 401);
+    }
+
     let tokens;
     try { tokens = await this.exchange!(query.code, transaction.verifier, transaction.nonce); }
     catch { throw new BrowserSessionError('LOGIN_EXCHANGE_FAILED', 401); }
-    const decision = await this.authenticator!.authenticate({ authorization: `Bearer ${tokens.accessToken}`,
-      ...(transaction.workspace ? { 'x-workspace-id': transaction.workspace } : {}) });
+
+    const decision = await this.authenticator!.authenticate({
+      authorization: `Bearer ${tokens.accessToken}`,
+      ...(transaction.workspace ? { 'x-workspace-id': transaction.workspace } : {}),
+    });
     if (decision.kind !== 'authenticated') throw new BrowserSessionError('LOGIN_MEMBERSHIP_REQUIRED', 403);
-    if (this.sessions.size >= 1000) throw new BrowserSessionError('LOGIN_BUSY', 429);
-    const expires = Math.min(tokens.expiresAt, this.now() + 900_000);
-    if (expires <= this.now()) throw new BrowserSessionError('LOGIN_EXPIRED', 401);
-    // Retire this browser's previous session only after a fully verified replacement exists.
+
+    const afterNow = this.now();
+    const expires = Math.min(tokens.expiresAt, afterNow + 900_000);
+    if (expires <= afterNow) throw new BrowserSessionError('LOGIN_EXPIRED', 401);
+
     const previousId = cookieValue(headers, SESSION_COOKIE);
-    if (previousId) this.sessions.delete(digestOpaque(previousId));
     const id = opaque();
-    this.sessions.set(digestOpaque(id), { token: tokens.accessToken, csrf: opaque(), expires, workspace: decision.context.workspaceId });
+    const csrf = opaque();
+
+    if (this.store) {
+      // Save the verified replacement first, then revoke the previous session so failed writes never lose the old session.
+      await this.store.saveSession(
+        {
+          idDigest: digestOpaque(id),
+          workspaceId: decision.context.workspaceId,
+          accessToken: tokens.accessToken,
+          csrfToken: csrf,
+          expiresAt: expires,
+        },
+        afterNow,
+        MAX_ACTIVE_SESSIONS,
+      );
+      if (previousId) await this.store.revokeSession(digestOpaque(previousId), afterNow);
+    } else {
+      if (this.sessions.size >= MAX_ACTIVE_SESSIONS) throw new BrowserSessionError('LOGIN_BUSY', 429);
+      // Retire this browser's previous session only after a fully verified replacement exists.
+      if (previousId) this.sessions.delete(digestOpaque(previousId));
+      this.sessions.set(digestOpaque(id), {
+        token: tokens.accessToken,
+        csrf,
+        expires,
+        workspace: decision.context.workspaceId,
+      });
+    }
+
     const destination = transaction.returnTo ?? '/v1/operator';
-    return { location: `${config.origin}${destination}`, cookies: [this.cookie(LOGIN_COOKIE, '', 0),
-      this.cookie(SESSION_COOKIE, id, Math.max(1, Math.floor((expires - this.now()) / 1000)))] };
+    return {
+      location: `${config.origin}${destination}`,
+      cookies: [
+        this.cookie(LOGIN_COOKIE, '', 0),
+        this.cookie(SESSION_COOKIE, id, Math.max(1, Math.floor((expires - afterNow) / 1000))),
+      ],
+    };
   }
 
   prepare(headers: BrowserHeaders, method: string): BrowserSessionPreparation {
+    if (!this.enabled) return { kind: 'none' };
+    if (this.store) {
+      throw new BrowserSessionError('DURABLE_STORE_REQUIRES_ASYNC', 503);
+    }
+    const id = cookieValue(headers, SESSION_COOKIE);
+    if (!id && typeof headers.cookie === 'string' && headers.cookie.split(';').some(part => part.trim().startsWith(`${SESSION_COOKIE}=`))) {
+      return { kind: 'rejected', status: 400, code: 'SESSION_COOKIE_INVALID' };
+    }
+    if (!id) return { kind: 'none' };
+    return this.applyPreparedSession(headers, method, this.lookup(id));
+  }
+
+  async prepareAsync(headers: BrowserHeaders, method: string): Promise<BrowserSessionPreparation> {
+    if (!this.store) return this.prepare(headers, method);
     if (!this.enabled) return { kind: 'none' };
     const id = cookieValue(headers, SESSION_COOKIE);
     if (!id && typeof headers.cookie === 'string' && headers.cookie.split(';').some(part => part.trim().startsWith(`${SESSION_COOKIE}=`))) {
       return { kind: 'rejected', status: 400, code: 'SESSION_COOKIE_INVALID' };
     }
     if (!id) return { kind: 'none' };
-    const session = this.lookup(id);
+    const record = await this.store.getSession(digestOpaque(id), this.now());
+    const session: Session | undefined = record
+      ? { token: record.accessToken, csrf: record.csrfToken, expires: record.expiresAt, workspace: record.workspaceId }
+      : undefined;
+    return this.applyPreparedSession(headers, method, session);
+  }
+
+  view(headers: BrowserHeaders, context: AuthContext | null): BrowserSessionView {
+    if (this.store) {
+      throw new BrowserSessionError('DURABLE_STORE_REQUIRES_ASYNC', 503);
+    }
+    const id = cookieValue(headers, SESSION_COOKIE);
+    const session = id ? this.lookup(id) : undefined;
+    return this.buildView(session, context);
+  }
+
+  async viewAsync(headers: BrowserHeaders, context: AuthContext | null): Promise<BrowserSessionView> {
+    if (!this.store) return this.view(headers, context);
+    const id = cookieValue(headers, SESSION_COOKIE);
+    if (!id) return this.buildView(undefined, context);
+    const record = await this.store.getSession(digestOpaque(id), this.now());
+    const session: Session | undefined = record
+      ? { token: record.accessToken, csrf: record.csrfToken, expires: record.expiresAt, workspace: record.workspaceId }
+      : undefined;
+    return this.buildView(session, context);
+  }
+
+  logout(headers: BrowserHeaders): string {
+    if (this.store) {
+      throw new BrowserSessionError('DURABLE_STORE_REQUIRES_ASYNC', 503);
+    }
+    const id = cookieValue(headers, SESSION_COOKIE);
+    if (id) this.sessions.delete(digestOpaque(id));
+    return this.cookie(SESSION_COOKIE, '', 0);
+  }
+
+  async logoutAsync(headers: BrowserHeaders): Promise<string> {
+    if (!this.store) return this.logout(headers);
+    const id = cookieValue(headers, SESSION_COOKIE);
+    if (id) await this.store.revokeSession(digestOpaque(id), this.now());
+    return this.cookie(SESSION_COOKIE, '', 0);
+  }
+
+  private prepareLoginStart(workspace?: string, returnTo?: string) {
+    if (workspace !== undefined && !/^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/.test(workspace)) {
+      throw new BrowserSessionError('WORKSPACE_INVALID');
+    }
+    const safeReturnTo = sanitizeReturnTo(returnTo);
+    const state = opaque(), binding = opaque(), verifier = opaque(), nonce = opaque();
+    const nowMs = this.now();
+    return {
+      state,
+      binding,
+      verifier,
+      nonce,
+      stateDigest: digestOpaque(state),
+      bindingDigest: digestOpaque(binding),
+      safeReturnTo,
+      nowMs,
+      expires: nowMs + 5 * 60_000,
+    };
+  }
+
+  private applyPreparedSession(headers: BrowserHeaders, method: string, session: Session | undefined): BrowserSessionPreparation {
     if (!session) return { kind: 'rejected', status: 401, code: 'SESSION_EXPIRED' };
     if (headers.authorization !== undefined || headers['x-demo-workspace'] !== undefined ||
         (headers['x-workspace-id'] !== undefined && headers['x-workspace-id'] !== session.workspace)) {
@@ -131,18 +326,42 @@ export class BrowserSessionService implements BrowserSessionPort {
     return { kind: 'session' };
   }
 
-  view(headers: BrowserHeaders, context: AuthContext | null) {
-    const id = cookieValue(headers, SESSION_COOKIE), session = id ? this.lookup(id) : undefined;
-    if (!session || !context || context.workspaceId !== session.workspace) return { authenticated: false, loginAvailable: this.enabled,
-      devTokensAllowed: developmentTokensAllowed() };
-    return { authenticated: true, loginAvailable: this.enabled, context: { ...context }, csrfToken: session.csrf,
-      expiresAt: new Date(session.expires).toISOString() };
+  private buildView(session: Session | undefined, context: AuthContext | null): BrowserSessionView {
+    if (!session || !context || context.workspaceId !== session.workspace) {
+      return {
+        authenticated: false,
+        loginAvailable: this.enabled,
+        devTokensAllowed: developmentTokensAllowed(),
+      };
+    }
+    return {
+      authenticated: true,
+      loginAvailable: this.enabled,
+      context: { ...context },
+      csrfToken: session.csrf,
+      expiresAt: new Date(session.expires).toISOString(),
+    };
   }
 
-  logout(headers: BrowserHeaders): string {
-    const id = cookieValue(headers, SESSION_COOKIE);
-    if (id) this.sessions.delete(digestOpaque(id));
-    return this.cookie(SESSION_COOKIE, '', 0);
+  private buildLoginStart(
+    config: BrowserSessionConfig,
+    state: string,
+    binding: string,
+    verifier: string,
+    nonce: string,
+  ): BrowserLoginStart {
+    const target = new URL(config.authorizationEndpoint);
+    target.search = new URLSearchParams({
+      response_type: 'code',
+      client_id: config.clientId,
+      redirect_uri: config.redirectUri,
+      scope: 'openid',
+      state,
+      nonce,
+      code_challenge_method: 'S256',
+      code_challenge: createHash('sha256').update(verifier).digest('base64url'),
+    }).toString();
+    return { location: target.href, cookies: [this.cookie(LOGIN_COOKIE, binding, 300)] };
   }
 
   private lookup(id: string) {

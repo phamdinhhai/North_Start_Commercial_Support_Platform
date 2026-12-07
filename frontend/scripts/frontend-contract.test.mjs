@@ -332,3 +332,37 @@ test('native conversation panel exposes read-only protected conversation context
   assert.match(panel, /UNKNOWN \(không suy diễn danh tính từ receipt\)/);
   assert.doesNotMatch(panel, /method:\s*['"]POST['"]|\/send\b|\/messages\b/i);
 });
+
+test('buildLoginHref preserves legitimate encoded identifiers and hash queries while blocking traversal and access-denied', () => {
+  const provider = readFileSync(resolve(root, 'src/providers/north-start.tsx'), 'utf8');
+  const fnMatch = provider.match(/export function buildLoginHref[\s\S]*?\n\}/);
+  assert.ok(fnMatch, 'buildLoginHref must exist in north-start.tsx');
+  const buildLoginHref = new Function(
+    'hash',
+    fnMatch[0]
+      .replace(/^export function buildLoginHref\([^)]*\):\s*string\s*\{/, '')
+      .replace(/\}$/, ''),
+  );
+  assert.equal(
+    buildLoginHref('#/leads/lead-123%3Aabc/show?tab=history'),
+    `/v1/auth/login?returnTo=${encodeURIComponent('/v1/app/#/leads/lead-123%3Aabc/show?tab=history')}`,
+  );
+  assert.equal(
+    buildLoginHref('#/integrations'),
+    `/v1/auth/login?returnTo=${encodeURIComponent('/v1/app/#/integrations')}`,
+  );
+  for (const blocked of [
+    '#/access-denied',
+    '#/../secret',
+    '#/%2e%2e/secret',
+    '#/%2fsecret',
+    '#//evil.example',
+    '#/leads/1?x=..',
+  ]) {
+    assert.equal(
+      buildLoginHref(blocked),
+      `/v1/auth/login?returnTo=${encodeURIComponent('/v1/app/')}`,
+      `expected blocked hash ${blocked} to fall back to /v1/app/`,
+    );
+  }
+});

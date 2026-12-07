@@ -10,9 +10,10 @@ import { OidcAuthenticator, type OidcDecision } from './oidc-authenticator';
 import { loadOidcConfig, resolveAuthMode } from './oidc-config';
 import { OidcTokenVerifier } from './oidc-token-verifier';
 import { VerifiedContextRegistry } from './verified-context-registry';
-import { BROWSER_SESSION, type BrowserSessionPort } from '../../ports/browser-session';
+import { BROWSER_SESSION, type BrowserSessionPort, type BrowserSessionStore } from '../../ports/browser-session';
 import { BrowserSessionService } from './browser-session.service';
 import { loadBrowserSessionConfig } from './browser-session-config';
+import { PgBrowserSessionStore, resolveBrowserSessionEncryptionKey } from './pg-browser-session.store';
 
 /**
  * OIDC wiring (AUTH_MODE=oidc; default legacy = no behaviour change).
@@ -74,8 +75,19 @@ export function earlyReply(decision: OidcDecision): { status: number; body: Reco
       inject: [MEMBERSHIP_STORE],
       useFactory: (store: MembershipStore) => createOidcAuthenticator(store),
     },
-    { provide: BROWSER_SESSION, inject: [OIDC_AUTHENTICATOR], useFactory: (auth: OidcAuthenticator | null) =>
-      new BrowserSessionService(loadBrowserSessionConfig(), auth) },
+    {
+      provide: BROWSER_SESSION,
+      inject: [OIDC_AUTHENTICATOR, PostgresService],
+      useFactory: (auth: OidcAuthenticator | null, db: PostgresService) => {
+        const config = loadBrowserSessionConfig();
+        let store: BrowserSessionStore | null = null;
+        if (config && auth && resolvePilotStoreMode() === 'postgres') {
+          const key = resolveBrowserSessionEncryptionKey();
+          if (key) store = new PgBrowserSessionStore(db, key);
+        }
+        return new BrowserSessionService(config, auth, undefined, Date.now, store);
+      },
+    },
   ],
   exports: [VERIFIED_CONTEXT_LOOKUP, MEMBERSHIP_STORE, MEMBERSHIP_ADMIN_CONFIG, BROWSER_SESSION],
 })
@@ -100,7 +112,11 @@ export class OidcAuthModule implements NestModule {
           /^\/v1\/app\/assets\/[A-Za-z0-9._-]+$/.test(pathOnly));
       const loginRoute = appShellRoute || ['/v1/auth/login', '/v1/auth/callback', '/auth/login', '/auth/callback', '/v1/operator', '/operator']
         .includes(pathOnly);
-      const prepared = loginRoute ? { kind: 'none' as const } : this.sessions.prepare(request.raw.headers, request.method);
+      const prepared = loginRoute
+        ? { kind: 'none' as const }
+        : this.sessions.prepareAsync
+          ? await this.sessions.prepareAsync(request.raw.headers, request.method)
+          : this.sessions.prepare(request.raw.headers, request.method);
       const sessionRead = request.method === 'GET' && ['/v1/auth/session', '/auth/session'].includes(pathOnly);
       if (prepared.kind === 'rejected') {
         if (sessionRead) return reply.header('Cache-Control', 'no-store').send({ authenticated: false, loginAvailable: this.sessions.enabled });
