@@ -13,6 +13,7 @@ describe('IntegrationCatalogService', () => {
       { id: 'c-2', workspaceId: 'ws-a', provider: 'meta-ads', route: 'meta-ads-reporting', pageId: 'act_1', status: 'active' },
       { id: 'c-3', workspaceId: 'ws-a', provider: 'meta-page', route: 'meta-page-synthetic', pageId: 'p-1', status: 'revoked' },
       { id: 'c-4', workspaceId: 'ws-a', provider: 'pancake', route: 'pancake-synthetic', pageId: 'pk-1', status: 'active' },
+      { id: 'c-5', workspaceId: 'ws-a', provider: 'hubspot', route: 'hubspot-private-app', pageId: '45678901', status: 'active' },
     ]);
     const service = new IntegrationCatalogService(
       { listConnections },
@@ -31,6 +32,7 @@ describe('IntegrationCatalogService', () => {
     expect(catalog.providers.find(p => p.id === 'google-ads')?.activeConnectionCount).toBe(1);
     expect(catalog.providers.find(p => p.id === 'meta')?.activeConnectionCount).toBe(1);
     expect(catalog.providers.find(p => p.id === 'pancake')?.activeConnectionCount).toBe(1);
+    expect(catalog.providers.find(p => p.id === 'hubspot')?.activeConnectionCount).toBe(1);
     expect(catalog.providers.find(p => p.id === 'zalo-personal')?.status).toBe('RESTRICTED');
     expect(catalog.providers.find(p => p.id === 'zalo-personal')?.capabilities.authMethod).toBe('unofficial-session');
   });
@@ -124,12 +126,59 @@ describe('IntegrationCatalogService', () => {
     const pancakePos = byId.get('pancake')?.connectors.find(c => c.connectorId === 'pancake-pos-api');
     expect(pancakePos).toMatchObject({
       authStrategies: ['api-key'],
-      blockerClass: 'ENGINEERING_INCOMPLETE',
-      lifecycleStage: 'implemented',
+      implemented: true,
+      syntheticVerified: true,
+      liveVerified: false,
+      blockerClass: 'OWNER_AUTHORIZATION_REQUIRED',
+      lifecycleStage: 'composed',
       productDestination: 'crm-context',
-      connectEndpoint: null,
-      syncExecutable: false,
+      connectEndpoint: '/v1/integrations/connectors/pancake-pos/connect',
+      syncExecutable: true,
     });
+
+    const hubspotPrivateApp = byId.get('hubspot')?.connectors.find(c => c.connectorId === 'hubspot-private-app');
+    expect(hubspotPrivateApp).toMatchObject({
+      authStrategies: ['private-app-token'],
+      implemented: true,
+      syntheticVerified: true,
+      liveVerified: false,
+      blockerClass: 'OWNER_AUTHORIZATION_REQUIRED',
+      lifecycleStage: 'composed',
+      productDestination: 'crm-context',
+      connectEndpoint: '/v1/integrations/connectors/hubspot-private-app/connect',
+      syncExecutable: true,
+    });
+
+    const metaSystemUser = byId.get('meta')?.connectors.find(c => c.connectorId === 'meta-system-user-token');
+    expect(metaSystemUser).toMatchObject({
+      authStrategies: ['system-user-token'],
+      implemented: true,
+      syntheticVerified: true,
+      liveVerified: false,
+      blockerClass: 'OWNER_AUTHORIZATION_REQUIRED',
+      lifecycleStage: 'composed',
+      productDestination: 'ads',
+      connectEndpoint: '/v1/integrations/connectors/meta-system-user/connect',
+      syncExecutable: true,
+    });
+
+    const uncomposedIds = new Set([
+      'meta-ads-oauth',
+      'meta-lead-ads-oauth',
+      'google-ads-oauth',
+      'google-ads-mcp',
+      'google-ads-service-account',
+      'tiktok-ads-oauth',
+      'zalo-oa-oauth',
+      'zalo-personal-companion',
+      'hubspot-oauth',
+    ]);
+    for (const connector of catalog.providers.flatMap(p => p.connectors)) {
+      if (uncomposedIds.has(connector.connectorId)) {
+        expect(connector.syncExecutable).toBe(false);
+        expect(connector.connectEndpoint).toBeNull();
+      }
+    }
 
     const zaloPersonal = byId.get('zalo-personal')?.connectors[0];
     expect(zaloPersonal).toMatchObject({

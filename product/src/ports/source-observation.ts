@@ -2,12 +2,13 @@ import type { AuthContext } from './auth';
 import type { CommercialEnvelope } from '../domain/envelope/envelope';
 
 /** ADR-005/007: synthetic fixtures and authorized live read-only observations; never a verified provider attestation. */
-export type SourceProvider = 'pancake' | 'meta-page' | 'zalo-personal' | 'google-ads' | 'tiktok-ads' | 'meta-ads';
+export type SourceProvider = 'pancake' | 'meta-page' | 'zalo-personal' | 'google-ads' | 'tiktok-ads' | 'meta-ads' | 'hubspot';
 export type SourceRoute =
   | 'pancake-synthetic' | 'meta-page-synthetic' | 'zalo-personal-synthetic'
-  | 'google-ads-synthetic' | 'tiktok-ads-synthetic' | 'meta-ads-synthetic'
+  | 'google-ads-synthetic' | 'tiktok-ads-synthetic' | 'meta-ads-synthetic' | 'hubspot-synthetic'
   | 'google-ads-reporting' | 'tiktok-ads-reporting' | 'meta-ads-reporting'
-  | 'pancake-page-api';
+  | 'google-ads-live' | 'tiktok-ads-live' | 'meta-ads-live'
+  | 'pancake-page-api' | 'pancake-pos-api' | 'hubspot-private-app';
 export type SourceAuthority = 'synthetic_fixture' | 'authorized_live_api';
 export type SourceConnectionHealth = 'SYNTHETIC_ONLY' | 'LIVE_READ_ONLY';
 export type SourceNativeSystem = 'meta' | 'pancake' | 'zalo-personal';

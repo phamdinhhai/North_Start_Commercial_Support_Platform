@@ -22,15 +22,20 @@ export class SourceIntegrationService {
   }
   async createConnection(ctx: AuthContext, input: Pick<SourceConnection, 'provider' | 'route' | 'pageId'>) {
     this.admin(ctx);
-    const reportingProvider = ['google-ads','tiktok-ads','meta-ads'].includes(input?.provider as string);
-    const validRoute = reportingProvider
-      ? input.route === `${input.provider}-reporting`
-      : input.route === `${input.provider}-synthetic` || (input.provider === 'pancake' && input.route === 'pancake-page-api');
+    const provider = input?.provider as string;
+    const adsProvider = ['google-ads', 'tiktok-ads', 'meta-ads'].includes(provider);
+    const validRoute = adsProvider
+      ? input.route === `${provider}-reporting` || input.route === `${provider}-live` || input.route === `${provider}-synthetic`
+      : provider === 'pancake'
+        ? input.route === 'pancake-synthetic' || input.route === 'pancake-page-api' || input.route === 'pancake-pos-api'
+        : provider === 'hubspot'
+          ? input.route === 'hubspot-synthetic' || input.route === 'hubspot-private-app'
+          : input.route === `${provider}-synthetic`;
     if (!input || Object.keys(input).sort().join() !== 'pageId,provider,route' ||
-      !['pancake','meta-page','zalo-personal','google-ads','tiktok-ads','meta-ads'].includes(input.provider) || !validRoute ||
+      !['pancake', 'meta-page', 'zalo-personal', 'google-ads', 'tiktok-ads', 'meta-ads', 'hubspot'].includes(provider) || !validRoute ||
       typeof input.pageId !== 'string' || !input.pageId || input.pageId.length > 256 || /[\x00-\x1f\x7f]/.test(input.pageId))
       throw new SourceIntegrationError('INPUT_INVALID',400);
-    const isLiveRoute = input.provider === 'pancake' && input.route === 'pancake-page-api';
+    const isLiveRoute = ['pancake-page-api', 'pancake-pos-api', 'hubspot-private-app', 'google-ads-live', 'tiktok-ads-live', 'meta-ads-live'].includes(input.route);
     if (isLiveRoute && !this.allowedModes.live) throw new SourceIntegrationError('SOURCE_SCOPE_MISMATCH', 403);
     if (!isLiveRoute && !this.allowedModes.synthetic) throw new SourceIntegrationError('SOURCE_SCOPE_MISMATCH', 403);
     return this.store.createConnection(ctx,input);

@@ -9,6 +9,9 @@ import { ADS_CONNECTORS, caps } from './connector-registry-ads';
 export const DEFAULT_COMPOSED_CONNECTOR_IDS: ReadonlySet<string> = new Set([
   'pancake-page-token-api',
   'pancake-remote-mcp',
+  'pancake-pos-api',
+  'hubspot-private-app',
+  'meta-system-user-token',
 ]);
 
 const PANCAKE_CONNECTORS: readonly ConnectorManifest[] = [
@@ -149,16 +152,24 @@ const PANCAKE_CONNECTORS: readonly ConnectorManifest[] = [
         placeholder: 'pos_key_...',
         helperText: 'Khóa API của cửa hàng trong Pancake POS (chỉ dùng cho tác vụ đọc & đối soát).',
       },
+      {
+        name: 'baseUrl',
+        label: 'Pancake POS API Origin',
+        type: 'url',
+        required: false,
+        placeholder: 'http://127.0.0.1:49154',
+        helperText: 'Tùy chọn: chỉ định origin hợp lệ (loopback http://127.0.0.1 trong môi trường synthetic hoặc https://pos.pages.fm khi chạy live).',
+      },
     ],
     status: 'CONFIGURATION_REQUIRED',
     implemented: true,
     syntheticVerified: true,
     liveVerified: false,
-    blockerClass: 'ENGINEERING_INCOMPLETE',
-    lifecycleStage: 'implemented',
+    blockerClass: 'OWNER_AUTHORIZATION_REQUIRED',
+    lifecycleStage: 'composed',
     productDestination: 'crm-context',
-    connectEndpoint: null,
-    syncExecutable: false,
+    connectEndpoint: '/v1/integrations/connectors/pancake-pos/connect',
+    syncExecutable: true,
     officialAdminUrl: 'https://pos.pages.fm',
     capabilities: caps('provider-api-key', {
       resourceDiscovery: true,
@@ -324,18 +335,30 @@ const HUBSPOT_CONNECTORS: readonly ConnectorManifest[] = [
         placeholder: 'pat-na1-...',
         helperText: 'Token chỉ đọc tạo trong Settings → Integrations → Private Apps (không được ghi log).',
       },
+      {
+        name: 'baseUrl',
+        label: 'HubSpot API Origin',
+        type: 'url',
+        required: false,
+        placeholder: 'http://127.0.0.1:49153',
+        helperText: 'Tùy chọn: chỉ định origin hợp lệ (loopback http://127.0.0.1 trong môi trường synthetic hoặc https://api.hubapi.com khi chạy live).',
+      },
     ],
     status: 'CONFIGURATION_REQUIRED',
     implemented: true,
     syntheticVerified: true,
     liveVerified: false,
-    blockerClass: 'CONFIGURATION_REQUIRED',
-    lifecycleStage: 'implemented',
+    blockerClass: 'OWNER_AUTHORIZATION_REQUIRED',
+    lifecycleStage: 'composed',
     productDestination: 'crm-context',
-    connectEndpoint: null,
-    syncExecutable: false,
+    connectEndpoint: '/v1/integrations/connectors/hubspot-private-app/connect',
+    syncExecutable: true,
     officialAdminUrl: 'https://app.hubspot.com/',
-    capabilities: caps('provider-api-key'),
+    capabilities: caps('provider-api-key', {
+      resourceDiscovery: true,
+      initialSync: true,
+      incrementalSync: true,
+    }),
     prerequisites: [
       'Tạo HubSpot Private App chỉ đọc trong portal thử nghiệm',
       'Bật luồng lưu trữ bí mật kết nối live trên máy chủ trước khi nhập token thật',
@@ -350,6 +373,10 @@ export const CONNECTOR_REGISTRY: Readonly<Record<IntegrationCatalogProviderId, r
   'zalo-personal': ZALO_PERSONAL_CONNECTORS,
   hubspot: HUBSPOT_CONNECTORS,
 };
+
+export const ALL_CONNECTOR_MANIFESTS: readonly ConnectorManifest[] = Object.freeze(
+  Object.values(CONNECTOR_REGISTRY).flat(),
+);
 
 /**
  * Composition-time executable registry projector (§11 & §4.4).

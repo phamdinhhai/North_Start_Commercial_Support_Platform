@@ -86,4 +86,17 @@ describe('synthetic source application boundary',()=>{
     expect(view.trust.origin).toBe('EXTERNAL_PROVIDER_API');
     expect(view.trust.verification).toBe('UNVERIFIED');
   });
+  it('admits 043 hubspot, pancake-pos-api, and live ads routes while enforcing synthetic/live mode separation', async () => {
+    const s = { ...store(), createConnection: vi.fn(async (_c, input) => ({ id: 'c-new', workspaceId: 'synthetic', ...input, status: 'active' as const, health: 'LIVE_READ_ONLY' as const })) };
+    const both = new SourceIntegrationService(s, vi.fn(), true, { synthetic: true, live: true });
+    await expect(both.createConnection(ctx, { provider: 'hubspot', route: 'hubspot-private-app', pageId: '45678901' })).resolves.toMatchObject({ provider: 'hubspot', route: 'hubspot-private-app' });
+    await expect(both.createConnection(ctx, { provider: 'hubspot', route: 'hubspot-synthetic', pageId: '45678901' })).resolves.toMatchObject({ provider: 'hubspot', route: 'hubspot-synthetic' });
+    await expect(both.createConnection(ctx, { provider: 'pancake', route: 'pancake-pos-api', pageId: 'shop-1' })).resolves.toMatchObject({ provider: 'pancake', route: 'pancake-pos-api' });
+    await expect(both.createConnection(ctx, { provider: 'meta-ads', route: 'meta-ads-live', pageId: 'act_1' })).resolves.toMatchObject({ provider: 'meta-ads', route: 'meta-ads-live' });
+    await expect(both.createConnection(ctx, { provider: 'hubspot', route: 'pancake-pos-api', pageId: '45678901' })).rejects.toMatchObject({ code: 'INPUT_INVALID', status: 400 });
+
+    const synthOnly = new SourceIntegrationService(s, vi.fn(), true, { synthetic: true, live: false });
+    await expect(synthOnly.createConnection(ctx, { provider: 'hubspot', route: 'hubspot-private-app', pageId: '45678901' })).rejects.toMatchObject({ code: 'SOURCE_SCOPE_MISMATCH', status: 403 });
+    await expect(synthOnly.createConnection(ctx, { provider: 'meta-ads', route: 'meta-ads-live', pageId: 'act_1' })).rejects.toMatchObject({ code: 'SOURCE_SCOPE_MISMATCH', status: 403 });
+  });
 });
