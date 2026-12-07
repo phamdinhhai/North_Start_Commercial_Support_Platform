@@ -9,7 +9,7 @@ import { mkdirSync } from 'node:fs';
 import { chromium, expect } from '@playwright/test';
 import { Client } from 'pg';
 import { validateRootDatabase } from '../../scripts/hybrid-browser/durable-e2e-policy.mjs';
-import { acquireManagedAds, assertManagedAdsRows, readManagedAds, reportingFixtures, serveManagedAds } from './managed-ads.browser.mjs';
+import { acquireManagedAds, assertAdsAvailabilityStates, assertManagedAdsRows, readManagedAds, reportingFixtures, serveManagedAds } from './managed-ads.browser.mjs';
 import { verifyKnowledgeBrowser } from './knowledge.browser.mjs';
 
 const product = fileURLToPath(new URL('../../', import.meta.url));
@@ -259,6 +259,7 @@ try {
     assert.ok(!JSON.stringify(status).includes(fixture.token));
     credentials.set(fixture.provider, status.credentialId);
   }
+  await assertAdsAvailabilityStates(page, web + '/v1/app/#/ads');
   const googleAcquisition = await page.evaluate(async connectionId => {
     const session = await (await fetch('/v1/auth/session')).json();
     const response = await fetch('/v1/ads/reporting/acquire', { method: 'POST', credentials: 'same-origin',
@@ -267,8 +268,12 @@ try {
     return { status: response.status, body: await response.json() };
   }, googleConnectionId);
   assert.equal(googleAcquisition.status, 201, JSON.stringify(googleAcquisition.body));
-  await page.goto(web + '/v1/app/#/ads');
+  await page.reload();
   await expect(page.getByRole('heading', { name: 'Provider-backed observations' })).toBeVisible();
+  const googleRow = page.getByRole('region', { name: 'Durable reporting rows' }).getByRole('row')
+    .filter({ hasText: 'customers/9999999999/campaigns/111' });
+  await expect(googleRow).toContainText('Browser Durable Campaign');
+  await expect(googleRow.getByRole('cell', { name: 'UNKNOWN', exact: true })).toBeVisible();
   mkdirSync('artifacts', { recursive: true });
   await page.screenshot({ path: 'artifacts/google-ads-durable-reporting.png', fullPage: true });
   const googleReporting = await page.evaluate(async () => (await (await fetch('/v1/ads/reporting?provider=google-ads')).json()));

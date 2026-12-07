@@ -3,6 +3,15 @@ import { isDeepStrictEqual } from 'node:util';
 import { PostgresService, type SqlExecutor } from './postgres.service';
 import type { AdsReportingObservation, AdsReportingObservationInput, AdsReportingStore } from '../../ports/ads-reporting';
 
+function reportingDay(value: unknown): string {
+  if (!(value instanceof Date)) return String(value);
+  // pg decodes a DATE as local midnight. Keep its calendar day across process time zones.
+  const year = String(value.getFullYear()).padStart(4, '0');
+  const month = String(value.getMonth() + 1).padStart(2, '0');
+  const day = String(value.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+
 export class PgAdsReportingStore implements AdsReportingStore {
   constructor(private readonly db: PostgresService) {}
 
@@ -160,8 +169,8 @@ export class PgAdsReportingStore implements AdsReportingStore {
       credentialVersion: Number(row.credential_version),
       nativeResourceId: String(row.native_resource_id),
       advertiserScope: String(row.advertiser_scope),
-      periodStart: String(row.period_start),
-      periodEnd: String(row.period_end),
+      periodStart: reportingDay(row.period_start),
+      periodEnd: reportingDay(row.period_end),
       accountTimezone: String(row.account_timezone),
       currency: String(row.currency),
       units: String(row.units),
@@ -196,7 +205,7 @@ export class PgAdsReportingStore implements AdsReportingStore {
       [input.workspaceId,input.connectionId,input.provider,input.nativeResourceId,input.periodStart,input.periodEnd,input.queryShape,JSON.stringify(input.dimensions)])).rows[0];
     if (!row) throw new Error('OBSERVATION_NOT_FOUND');
     return { ...input, id: String(row.id), credentialVersion: Number(row.credential_version), advertiserScope: String(row.advertiser_scope),
-      periodStart: String(row.period_start), periodEnd: String(row.period_end), accountTimezone: String(row.account_timezone), currency: String(row.currency),
+      periodStart: reportingDay(row.period_start), periodEnd: reportingDay(row.period_end), accountTimezone: String(row.account_timezone), currency: String(row.currency),
       units: String(row.units), queryShape: String(row.query_shape), dimensions: row.dimensions as Record<string, unknown>, metrics: row.metrics as Record<string, unknown>,
       contextDigest: row.context_digest as Record<string, unknown>, completeness: row.completeness as AdsReportingObservationInput['completeness'],
       observedAt: new Date(String(row.observed_at)).toISOString() };
@@ -253,7 +262,7 @@ export class PgAdsReportingStore implements AdsReportingStore {
       WHERE ${filters.join(' AND ')} ORDER BY o.period_start DESC,o.observed_at DESC,o.id DESC LIMIT 100`, values);
     return result.rows.map(row => ({
       id: String(row.id), workspaceId: String(row.workspace_id), connectionId: String(row.connection_id), provider: row.provider as AdsReportingObservationInput['provider'],
-      credentialVersion: Number(row.credential_version), nativeResourceId: String(row.native_resource_id), advertiserScope: String(row.advertiser_scope), periodStart: String(row.period_start), periodEnd: String(row.period_end), accountTimezone: String(row.account_timezone), currency: String(row.currency), units: String(row.units), queryShape: String(row.query_shape), dimensions: row.dimensions as Record<string, unknown>, metrics: row.metrics as Record<string, unknown>, contextDigest: row.context_digest as Record<string, unknown>, completeness: row.completeness as AdsReportingObservationInput['completeness'], observedAt: new Date(String(row.observed_at)).toISOString(), latestMetrics: row.latest_metrics as Record<string, unknown>, revision: Number(row.revision), freshness: 'current' as const,
+      credentialVersion: Number(row.credential_version), nativeResourceId: String(row.native_resource_id), advertiserScope: String(row.advertiser_scope), periodStart: reportingDay(row.period_start), periodEnd: reportingDay(row.period_end), accountTimezone: String(row.account_timezone), currency: String(row.currency), units: String(row.units), queryShape: String(row.query_shape), dimensions: row.dimensions as Record<string, unknown>, metrics: row.metrics as Record<string, unknown>, contextDigest: row.context_digest as Record<string, unknown>, completeness: row.completeness as AdsReportingObservationInput['completeness'], observedAt: new Date(String(row.observed_at)).toISOString(), latestMetrics: row.latest_metrics as Record<string, unknown>, revision: Number(row.revision), freshness: 'current' as const,
     }));
   }
 }

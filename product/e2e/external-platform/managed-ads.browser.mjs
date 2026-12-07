@@ -87,6 +87,34 @@ export async function assertManagedAdsRows(page, fixture) {
   await expect(rendered).toContainText(fixture.name ?? 'UNKNOWN');
   await expect(rendered).toContainText('USD / currency-major-decimal');
   await expect(rendered).toContainText(reportDate);
+  await expect(rendered).toContainText(timezone);
   await expect(rendered).toContainText(fixture.metrics.spend);
+  await expect(rendered.getByRole('cell', { name: fixture.metrics.impressions, exact: true })).toBeVisible();
+  await expect(rendered.getByRole('cell', { name: fixture.metrics.clicks ?? 'UNKNOWN', exact: true })).toBeVisible();
   return row.id;
+}
+
+export async function assertAdsAvailabilityStates(page, url) {
+  const reporting = '**/v1/ads/reporting';
+  let release;
+  const held = new Promise(resolve => { release = resolve; });
+  const holdReporting = async route => { await held; await route.continue(); };
+  await page.route(reporting, holdReporting);
+  try {
+    await page.goto(url);
+    await expect(page.getByRole('status').filter({ hasText: 'Loading provider reporting' })).toBeVisible();
+  } finally {
+    release();
+    await page.unroute(reporting, holdReporting);
+  }
+  await expect(page.getByRole('status').filter({ hasText: 'No provider observations in this workspace.' })).toBeVisible();
+
+  const failReporting = route => route.fulfill({ status: 503, json: { code: 'REPORTING_UNAVAILABLE' } });
+  await page.route(reporting, failReporting);
+  try {
+    await page.reload();
+    await expect(page.getByRole('alert').filter({ hasText: 'Provider reporting is unavailable.' })).toBeVisible();
+  } finally {
+    await page.unroute(reporting, failReporting);
+  }
 }
