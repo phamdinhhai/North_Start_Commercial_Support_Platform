@@ -45,6 +45,10 @@
     "runtime:restart": "node scripts/runtime-ctl.mjs restart",
     "runtime:status": "node scripts/runtime-ctl.mjs status",
     "runtime:verify": "node scripts/runtime-ctl.mjs verify",
+    "runtime:worker:start": "node scripts/runtime-ctl.mjs worker-start",
+    "runtime:worker:stop": "node scripts/runtime-ctl.mjs worker-stop",
+    "sync:worker": "node dist/scripts/sync-worker.js",
+    "sync:worker:once": "node dist/scripts/sync-worker.js --once",
     "test:runtime-ctl": "node --test scripts/runtime-ctl.test.mjs"
   },
   "dependencies": {

@@ -111,6 +111,9 @@ import {
   type ConnectorSyncDispatcherPort,
   type IntegrationSyncJobStorePort,
 } from './ports/integration-sync';
+import { ALL_CONNECTOR_MANIFESTS } from './application/integration/connector-registry';
+import { validateConnectorRegistryComposition, type ValidatedConnectorComposition } from './ports/connector-factory';
+import { LIVE_ADS_AUTHORITY, PgLiveAdsAuthority } from './infra/integration/pg-live-ads-authority';
 import { PancakeTokenConnectorController } from './api/pancake-token-connector.controller';
 import {
   PANCAKE_PAGE_TOKEN_CONNECTOR_ID,
@@ -124,9 +127,40 @@ import {
   PancakeMcpConnectorService,
   PancakeMcpSyncHandler,
 } from './application/integration/pancake-mcp-connector.service';
+import { HubSpotPrivateAppConnectorController } from './api/hubspot-private-app-connector.controller';
+import {
+  HUBSPOT_PRIVATE_APP_CONNECTOR_ID,
+  HUBSPOT_PRIVATE_APP_CONNECTOR_SERVICE,
+  HubSpotPrivateAppConnectorService,
+  HubSpotPrivateAppSyncHandler,
+} from './application/integration/hubspot-private-app-connector.service';
+import { PancakePosConnectorController } from './api/pancake-pos-connector.controller';
+import {
+  PANCAKE_POS_CONNECTOR_ID,
+  PANCAKE_POS_CONNECTOR_SERVICE,
+  PancakePosConnectorService,
+  PancakePosSyncHandler,
+} from './application/integration/pancake-pos-connector.service';
+import { MetaSystemUserConnectorController } from './api/meta-system-user-connector.controller';
+import {
+  META_SYSTEM_USER_CONNECTOR_ID,
+  META_SYSTEM_USER_CONNECTOR_SERVICE,
+  MetaSystemUserConnectorService,
+  MetaSystemUserSyncHandler,
+} from './application/integration/meta-system-user-connector.service';
+import { IntegrationSyncScheduleController } from './api/integration-sync-schedule.controller';
+import { RecurringSyncWorkerService } from './application/integration/recurring-sync-worker.service';
+import { createIntegrationSyncScheduleStore } from './infra/sync/pg-integration-sync-schedule.store';
+import {
+  INTEGRATION_SYNC_SCHEDULE_STORE,
+  RECURRING_SYNC_WORKER_SERVICE,
+  type IntegrationSyncScheduleStorePort,
+} from './ports/integration-sync-schedule';
 import { createCredentialBroker } from './infra/integration/credential-broker.factory';
 import { createIntegrationSyncJobStore } from './infra/sync/sync-job-store.factory';
 import { CREDENTIAL_BROKER, type CredentialBrokerPort } from './ports/connector-credential-bundle';
+
+const VALIDATED_CONNECTOR_COMPOSITION = Symbol('VALIDATED_CONNECTOR_COMPOSITION');
 import { BUILD_IDENTITY } from './ports/runtime-policy';
 import { resolveRuntimeClassification } from './application/runtime/runtime-policy';
 import { loadBuildIdentity } from './infra/runtime/build-identity';
@@ -191,82 +225,47 @@ function operatorTagComposition(db: PostgresService, members: MembershipReader, 
 /** Composition root for the manual pilot loop and health delivery. */
 @Module({
   imports: [HealthModule, PilotLoopModule, OidcAuthModule],
-  controllers: [ConversationDraftController, OperatorClientController, IntegrationController, IntegrationCatalogController, IntegrationSyncController, PancakeTokenConnectorController, PancakeMcpConnectorController, HybridObservationController, PancakeWebhookController, MetaLeadAdsFixtureController, MetaObservationAdmissionController, SyntheticProviderOAuthController, ConnectorHealthController, MembershipController, BrowserSessionController, SourceIntegrationController, SourceContinuityController, OperatorSyncHealthController, OperatorTagFixtureController, AdsReportingController, GoogleAdsAcquisitionController, MetaAdsAcquisitionController, TikTokAdsAcquisitionController, AdsMcpController],
+  controllers: [ConversationDraftController, OperatorClientController, IntegrationController, IntegrationCatalogController, IntegrationSyncController, IntegrationSyncScheduleController, PancakeTokenConnectorController, PancakeMcpConnectorController, PancakePosConnectorController, HubSpotPrivateAppConnectorController, MetaSystemUserConnectorController, HybridObservationController, PancakeWebhookController, MetaLeadAdsFixtureController, MetaObservationAdmissionController, SyntheticProviderOAuthController, ConnectorHealthController, MembershipController, BrowserSessionController, SourceIntegrationController, SourceContinuityController, OperatorSyncHealthController, OperatorTagFixtureController, AdsReportingController, GoogleAdsAcquisitionController, MetaAdsAcquisitionController, TikTokAdsAcquisitionController, AdsMcpController],
   providers: [
     { provide: BUILD_IDENTITY, useFactory: () => loadBuildIdentity(process.env) },
-    {
-      provide: CREDENTIAL_BROKER,
-      inject: [PostgresService],
-      useFactory: (db: PostgresService): CredentialBrokerPort =>
-        createCredentialBroker(db, process.env),
-    },
-    {
-      provide: PANCAKE_TOKEN_CONNECTOR_SERVICE,
-      inject: [SourceIntegrationService, CREDENTIAL_BROKER],
-      useFactory: (sources: SourceIntegrationService, broker: CredentialBrokerPort) =>
-        new PancakeTokenConnectorService(sources, broker),
-    },
-    {
-      provide: PANCAKE_MCP_CONNECTOR_SERVICE,
-      inject: [SourceIntegrationService, CREDENTIAL_BROKER],
-      useFactory: (sources: SourceIntegrationService, broker: CredentialBrokerPort) =>
-        new PancakeMcpConnectorService(sources, broker),
-    },
-    {
-      provide: CONNECTOR_SYNC_DISPATCHER,
-      inject: [PANCAKE_TOKEN_CONNECTOR_SERVICE, PANCAKE_MCP_CONNECTOR_SERVICE, CREDENTIAL_BROKER],
-      useFactory: (
-        pancakeConnector: PancakeTokenConnectorService,
-        pancakeMcpConnector: PancakeMcpConnectorService,
-        broker: CredentialBrokerPort,
-      ) =>
-        new CompositeConnectorSyncDispatcher([
-          new PancakeTokenSyncHandler(pancakeConnector, broker),
-          new PancakeMcpSyncHandler(pancakeMcpConnector, broker),
-        ]),
-    },
-    {
-      provide: INTEGRATION_SYNC_JOB_STORE,
-      inject: [PostgresService],
-      useFactory: (db: PostgresService): IntegrationSyncJobStorePort =>
-        createIntegrationSyncJobStore(db, process.env),
-    },
-    {
-      provide: INTEGRATION_SYNC_SERVICE,
-      inject: [
-        SourceIntegrationService,
-        OperatorSyncHealthQuery,
-        CONNECTOR_SYNC_DISPATCHER,
-        INTEGRATION_SYNC_JOB_STORE,
-      ],
-      useFactory: (
-        sources: SourceIntegrationService,
-        health: OperatorSyncHealthQuery,
-        dispatcher: ConnectorSyncDispatcherPort,
-        jobStore: IntegrationSyncJobStorePort,
-      ) => new IntegrationSyncService(sources, health, undefined, undefined, dispatcher, jobStore),
-    },
-    {
-      provide: INTEGRATION_CATALOG_SERVICE,
-      inject: [PostgresService],
-      useFactory: (db: PostgresService) => {
+    { provide: CREDENTIAL_BROKER, inject: [PostgresService], useFactory: (db: PostgresService): CredentialBrokerPort => createCredentialBroker(db, process.env) },
+    { provide: LIVE_ADS_AUTHORITY, inject: [PostgresService], useFactory: (db: PostgresService) => new PgLiveAdsAuthority(db) },
+    { provide: PANCAKE_TOKEN_CONNECTOR_SERVICE, inject: [SourceIntegrationService, CREDENTIAL_BROKER], useFactory: (s: SourceIntegrationService, b: CredentialBrokerPort) => new PancakeTokenConnectorService(s, b) },
+    { provide: PANCAKE_MCP_CONNECTOR_SERVICE, inject: [SourceIntegrationService, CREDENTIAL_BROKER], useFactory: (s: SourceIntegrationService, b: CredentialBrokerPort) => new PancakeMcpConnectorService(s, b) },
+    { provide: HUBSPOT_PRIVATE_APP_CONNECTOR_SERVICE, inject: [SourceIntegrationService, CREDENTIAL_BROKER], useFactory: (s: SourceIntegrationService, b: CredentialBrokerPort) => new HubSpotPrivateAppConnectorService(s, b) },
+    { provide: PANCAKE_POS_CONNECTOR_SERVICE, inject: [SourceIntegrationService, CREDENTIAL_BROKER], useFactory: (s: SourceIntegrationService, b: CredentialBrokerPort) => new PancakePosConnectorService(s, b) },
+    { provide: META_SYSTEM_USER_CONNECTOR_SERVICE, inject: [SourceIntegrationService, CREDENTIAL_BROKER, LIVE_ADS_AUTHORITY],
+      useFactory: (s: SourceIntegrationService, b: CredentialBrokerPort, liveAds: PgLiveAdsAuthority) =>
+        new MetaSystemUserConnectorService(s, b, undefined, undefined, undefined,
+          resolvePilotStoreMode() === 'postgres' ? {
+            bindReportingAccount: (ctx, input) => liveAds.bindReportingAccount(null, ctx, input),
+            revokeBinding: (ctx, id) => liveAds.revokeBinding(ctx, id),
+          } : null) },
+    { provide: VALIDATED_CONNECTOR_COMPOSITION,
+      inject: [PANCAKE_TOKEN_CONNECTOR_SERVICE, PANCAKE_MCP_CONNECTOR_SERVICE, PANCAKE_POS_CONNECTOR_SERVICE, HUBSPOT_PRIVATE_APP_CONNECTOR_SERVICE, META_SYSTEM_USER_CONNECTOR_SERVICE, CREDENTIAL_BROKER],
+      useFactory: (pk: PancakeTokenConnectorService, pkMcp: PancakeMcpConnectorService, pkPos: PancakePosConnectorService, hs: HubSpotPrivateAppConnectorService, metaSu: MetaSystemUserConnectorService, b: CredentialBrokerPort): ValidatedConnectorComposition =>
+        validateConnectorRegistryComposition(ALL_CONNECTOR_MANIFESTS, [
+          { connectorId: PANCAKE_PAGE_TOKEN_CONNECTOR_ID, providerId: 'pancake', authStrategy: 'page-access-token', connectEndpoint: '/v1/integrations/connectors/pancake-token/connect', productDestination: 'inbox', syncHandler: new PancakeTokenSyncHandler(pk, b) },
+          { connectorId: PANCAKE_REMOTE_MCP_CONNECTOR_ID, providerId: 'pancake', authStrategy: 'mcp-token', connectEndpoint: '/v1/integrations/pancake-mcp/connect', productDestination: 'inbox', syncHandler: new PancakeMcpSyncHandler(pkMcp, b) },
+          { connectorId: PANCAKE_POS_CONNECTOR_ID, providerId: 'pancake', authStrategy: 'api-key', connectEndpoint: '/v1/integrations/connectors/pancake-pos/connect', productDestination: 'crm-context', syncHandler: new PancakePosSyncHandler(pkPos, b) },
+          { connectorId: HUBSPOT_PRIVATE_APP_CONNECTOR_ID, providerId: 'hubspot', authStrategy: 'private-app-token', connectEndpoint: '/v1/integrations/connectors/hubspot-private-app/connect', productDestination: 'crm-context', syncHandler: new HubSpotPrivateAppSyncHandler(hs, b) },
+          { connectorId: META_SYSTEM_USER_CONNECTOR_ID, providerId: 'meta', authStrategy: 'system-user-token', connectEndpoint: '/v1/integrations/connectors/meta-system-user/connect', productDestination: 'ads', syncHandler: new MetaSystemUserSyncHandler(metaSu, b) },
+        ]) },
+    { provide: CONNECTOR_SYNC_DISPATCHER, inject: [VALIDATED_CONNECTOR_COMPOSITION], useFactory: (c: ValidatedConnectorComposition) => new CompositeConnectorSyncDispatcher(c.syncHandlers) },
+    { provide: INTEGRATION_SYNC_JOB_STORE, inject: [PostgresService], useFactory: (db: PostgresService): IntegrationSyncJobStorePort => createIntegrationSyncJobStore(db, process.env) },
+    { provide: INTEGRATION_SYNC_SCHEDULE_STORE, inject: [PostgresService], useFactory: (db: PostgresService): IntegrationSyncScheduleStorePort => createIntegrationSyncScheduleStore(db, process.env) },
+    { provide: INTEGRATION_SYNC_SERVICE, inject: [SourceIntegrationService, OperatorSyncHealthQuery, CONNECTOR_SYNC_DISPATCHER, INTEGRATION_SYNC_JOB_STORE],
+      useFactory: (s: SourceIntegrationService, h: OperatorSyncHealthQuery, d: ConnectorSyncDispatcherPort, j: IntegrationSyncJobStorePort) => new IntegrationSyncService(s, h, undefined, undefined, d, j) },
+    { provide: RECURRING_SYNC_WORKER_SERVICE, inject: [SourceIntegrationService, CONNECTOR_SYNC_DISPATCHER, INTEGRATION_SYNC_JOB_STORE, INTEGRATION_SYNC_SCHEDULE_STORE, CREDENTIAL_BROKER],
+      useFactory: (s: SourceIntegrationService, d: ConnectorSyncDispatcherPort, j: IntegrationSyncJobStorePort, sch: IntegrationSyncScheduleStorePort, b: CredentialBrokerPort) =>
+        new RecurringSyncWorkerService(s, d, j, sch, b) },
+    { provide: INTEGRATION_CATALOG_SERVICE, inject: [PostgresService, VALIDATED_CONNECTOR_COMPOSITION],
+      useFactory: (db: PostgresService, composition: ValidatedConnectorComposition) => {
         let runtime;
-        try {
-          runtime = resolveRuntimeClassification(process.env);
-        } catch {
-          runtime = {
-            deploymentMode: 'development' as const,
-            providerExecutionMode: 'disabled' as const,
-            liveProvidersAuthorized: false,
-          };
-        }
-        return new IntegrationCatalogService(
-          resolvePilotStoreMode() === 'postgres' ? new PgSourceIntegrationStore(db) : null,
-          runtime,
-          new Set([PANCAKE_PAGE_TOKEN_CONNECTOR_ID, PANCAKE_REMOTE_MCP_CONNECTOR_ID]),
-        );
-      },
-    },
+        try { runtime = resolveRuntimeClassification(process.env); }
+        catch { runtime = { deploymentMode: 'development' as const, providerExecutionMode: 'disabled' as const, liveProvidersAuthorized: false }; }
+        return new IntegrationCatalogService(resolvePilotStoreMode() === 'postgres' ? new PgSourceIntegrationStore(db) : null, runtime, composition.composedConnectorIds);
+      } },
     { provide: ConversationDraftService, inject: [SourceIntegrationService, KnowledgeService],
       useFactory: (source: SourceIntegrationService, knowledge: KnowledgeService) =>
         new ConversationDraftService(source, knowledge, process.env.CONVERSATION_DRAFT_FIXTURE_ENABLED === 'true'

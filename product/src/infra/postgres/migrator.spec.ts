@@ -92,6 +92,8 @@ describe('Migrator — PH3 T3-08', () => {
       '040_connector_credentials',
       '041_live_source_authority_and_credential_keyring',
       '042_integration_sync_jobs',
+      '043_live_ads_and_connector_authority',
+      '044_integration_sync_schedules',
     ]);
     expect(files.every((m) => m.up.length > 0 && m.down.length > 0)).toBe(true);
 

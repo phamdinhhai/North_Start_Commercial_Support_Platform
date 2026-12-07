@@ -24,7 +24,8 @@
       "directAccessGrantsEnabled": false,
       "serviceAccountsEnabled": false,
       "attributes": {
-        "pkce.code.challenge.method": "S256"
+        "pkce.code.challenge.method": "S256",
+        "post.logout.redirect.uris": "http://127.0.0.1:3000/v1/app/*##http://localhost:3000/v1/app/*"
       },
       "redirectUris": [
         "http://127.0.0.1:3000/v1/auth/callback",

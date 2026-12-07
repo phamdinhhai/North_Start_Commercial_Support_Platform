@@ -124,7 +124,7 @@ export class OidcAuthModule implements NestModule {
       }
       // A revoked membership must not prevent destruction of a valid CSRF-protected browser session.
       if (prepared.kind === 'session' && request.method === 'POST' &&
-          ['/v1/auth/logout', '/auth/logout'].includes(request.url.split('?')[0])) return;
+          ['/v1/auth/logout', '/auth/logout', '/v1/auth/logout-sso', '/auth/logout-sso'].includes(request.url.split('?')[0])) return;
       let decision: OidcDecision;
       try {
         decision = await authenticator.authenticate(request.raw.headers);
