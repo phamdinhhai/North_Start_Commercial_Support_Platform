@@ -63,9 +63,14 @@ suite('PgCredentialBroker PostgreSQL integration (migration 040)', () => {
       allowedExecutionModes: ['synthetic'],
     });
     expect(stored.credentialVersion).toBe(1);
+    expect(stored.keyId).toBe('k1');
+    expect(stored.algorithmVersion).toBe('aes-256-gcm-v1');
 
-    // Fresh broker instance with same key reads durable ciphertext from PostgreSQL
-    const secondBroker = new PgCredentialBroker(db, key);
+    // Fresh broker instance with rotated keyring (k2 active, k1 historical) decrypts k1 row and re-seals under k2 on rotate
+    const key2 = randomBytes(32);
+    const secondBroker = new PgCredentialBroker(db, {
+      CREDENTIAL_CUSTODY_KEYRING: `k2:${key2.toString('base64')},k1:${key.toString('base64')}`,
+    });
     const lease = await secondBroker.resolve<PageAccessTokenBundle>({
       workspaceId,
       connectionId: conn.id,
@@ -84,6 +89,7 @@ suite('PgCredentialBroker PostgreSQL integration (migration 040)', () => {
       1,
     );
     expect(rotated.credentialVersion).toBe(2);
+    expect(rotated.keyId).toBe('k2');
 
     const revoked = await secondBroker.revoke(adminCtx, conn.id);
     expect(revoked.state).toBe('revoked');

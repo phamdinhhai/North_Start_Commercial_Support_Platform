@@ -41,7 +41,7 @@ function makeInMemorySource() {
           route: input.route,
           pageId: input.pageId,
           status: 'active',
-          health: 'SYNTHETIC_ONLY',
+          health: input.route === 'pancake-page-api' ? 'LIVE_READ_ONLY' : 'SYNTHETIC_ONLY',
         };
         connections.set(conn.id, conn);
         return conn;
@@ -370,6 +370,79 @@ describe('PancakeTokenConnectorService', () => {
     await expect(connector.syncConversations(adminCtx, CONNECTION_ID, { limit: 5 })).rejects.toMatchObject({
       code: 'PROVIDER_RESPONSE_INVALID',
       status: 502,
+    });
+  });
+
+  it('connects and syncs in live mode using default https://pages.fm, pancake-page-api route, authorized_live_api authority, and rejects route/mode crossover', async () => {
+    const { service: source, connections, observations } = makeInMemorySource();
+    const broker = new AesGcmCredentialBroker(randomBytes(32), () => new Date('2026-12-07T03:00:00.000Z'));
+    const fetcher = vi.fn<PancakeHttpFetcher>(async (url) => {
+      if (new URL(url).searchParams.get('current_count') === '1') {
+        return { status: 200, ok: true, json: async () => ({ success: true, conversations: [] }) };
+      }
+      return {
+        status: 200,
+        ok: true,
+        json: async () => ({
+          success: true,
+          conversations: [{
+            id: 'conv-live-1',
+            page_id: 'page-live-vn',
+            customer_name: 'Tran Thi B',
+            messages: [
+              { id: 'msg-live-1', message: 'Tu van giup minh voi', from: { id: 'cust-live' }, inserted_at: '2026-12-07T02:59:00Z' },
+            ],
+          }],
+        }),
+      };
+    });
+
+    const liveConnector = new PancakeTokenConnectorService(
+      source,
+      broker,
+      fetcher,
+      makeRuntime('live'),
+      () => new Date('2026-12-07T03:00:00.000Z'),
+    );
+
+    // Ordinary live users do not supply baseUrl — defaults to https://pages.fm
+    const connected = await liveConnector.validateAndConnect(adminCtx, {
+      pageId: 'page-live-vn',
+      pageAccessToken: SECRET_TOKEN,
+    });
+    expect(connected.executionMode).toBe('live');
+    expect(connections.get(CONNECTION_ID)?.route).toBe('pancake-page-api');
+    expect(connections.get(CONNECTION_ID)?.health).toBe('LIVE_READ_ONLY');
+    expect(fetcher.mock.calls[0][0]).toMatch(/^https:\/\/pages\.fm\/api\/public_api\/v1\/pages\/page-live-vn\/conversations\?/);
+
+    const synced = await liveConnector.syncConversations(adminCtx, CONNECTION_ID, { limit: 5 });
+    expect(synced.executionMode).toBe('live');
+    expect(synced.acquiredReceipts).toBe(1);
+    expect(observations).toHaveLength(1);
+    expect(observations[0]).toMatchObject({
+      provider: 'pancake',
+      route: 'pancake-page-api',
+      synthetic: false,
+      sourceAuthority: 'authorized_live_api',
+      verification: 'UNVERIFIED',
+    });
+
+    // Crossover rejection: syncing a live pancake-page-api connection in synthetic mode -> 403 PROVIDER_EXECUTION_DISABLED
+    const synthConnector = new PancakeTokenConnectorService(source, broker, fetcher, makeRuntime('synthetic'));
+    await expect(synthConnector.syncConversations(adminCtx, CONNECTION_ID, { limit: 5 })).rejects.toMatchObject({
+      code: 'PROVIDER_EXECUTION_DISABLED',
+      status: 403,
+    });
+
+    // Crossover rejection: syncing a pancake-synthetic connection in live mode -> 403 PROVIDER_EXECUTION_DISABLED
+    connections.set(CONNECTION_ID, {
+      ...connections.get(CONNECTION_ID)!,
+      route: 'pancake-synthetic',
+      health: 'SYNTHETIC_ONLY',
+    });
+    await expect(liveConnector.syncConversations(adminCtx, CONNECTION_ID, { limit: 5 })).rejects.toMatchObject({
+      code: 'PROVIDER_EXECUTION_DISABLED',
+      status: 403,
     });
   });
 });

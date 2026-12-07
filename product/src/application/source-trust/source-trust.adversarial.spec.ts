@@ -3,7 +3,13 @@ import type { SourceConnection, SourceObservation } from '../../ports/source-obs
 import type { SourceTrustObservation } from '../../ports/source-trust';
 import { validateSourceObservation } from '../source-integration/validation';
 import { JsonLogger } from '../../infra/observability/json-logger';
-import { assertSyntheticSourceAdmission, assertSyntheticNativeIdentity, projectSourceTrust } from './source-trust';
+import {
+  assertLiveSourceAdmission,
+  assertSourceAdmission,
+  assertSyntheticNativeIdentity,
+  assertSyntheticSourceAdmission,
+  projectSourceTrust,
+} from './source-trust';
 
 const connection: SourceConnection = { id: 'local', workspaceId: 'workspace-a', provider: 'meta-page',
   route: 'meta-page-synthetic', pageId: 'page-a', status: 'active', health: 'SYNTHETIC_ONLY' };
@@ -119,6 +125,82 @@ describe('synthetic source trust adversarial boundary', () => {
         route: 'meta-page-synthetic',
         native: { ...observation().native, system: 'zalo-personal' },
       }),
+    ).toThrow('SOURCE_NATIVE_INVALID');
+  });
+
+  it('projects authorized_live_api honestly as UNVERIFIED and strictly forbids synthetic/live crossover', () => {
+    const liveConn: SourceConnection = {
+      id: 'live-pk',
+      workspaceId: 'workspace-a',
+      provider: 'pancake',
+      route: 'pancake-page-api',
+      pageId: 'page-live-1',
+      status: 'active',
+      health: 'LIVE_READ_ONLY',
+    };
+    const synthConn: SourceConnection = {
+      id: 'synth-pk',
+      workspaceId: 'workspace-a',
+      provider: 'pancake',
+      route: 'pancake-synthetic',
+      pageId: 'page-live-1',
+      status: 'active',
+      health: 'SYNTHETIC_ONLY',
+    };
+    const liveObs: SourceObservation = {
+      ...observation(),
+      provider: 'pancake',
+      route: 'pancake-page-api',
+      accountId: 'page-live-1',
+      synthetic: false,
+      sourceAuthority: 'authorized_live_api',
+      native: {
+        system: 'pancake',
+        pageId: 'page-live-1',
+        conversationId: 'conv-live-1',
+        messageId: 'msg-live-1',
+        eventId: null,
+        revision: null,
+      },
+    };
+    const synthObs: SourceObservation = {
+      ...observation(),
+      provider: 'pancake',
+      route: 'pancake-synthetic',
+      accountId: 'page-live-1',
+      synthetic: true,
+      sourceAuthority: 'synthetic_fixture',
+    };
+
+    expect(projectSourceTrust(liveObs, { workspaceId: 'workspace-a', connection: liveConn })).toEqual({
+      sourceAuthority: 'authorized_live_api',
+      verification: 'UNVERIFIED',
+      admission: 'SERVER_BOUND_LIVE',
+      authority: 'AUTHORIZED_PROVIDER_API',
+      transportIdentity: 'AUTHORIZED_CONNECTOR_API',
+      origin: 'EXTERNAL_PROVIDER_API',
+      nativeMapping: 'USER_ASSERTED_CANDIDATE',
+      providerAttestation: 'NOT_AVAILABLE',
+      independentVerification: 'NOT_AVAILABLE',
+    });
+
+    // Strict crossover refusal in both directions
+    expect(() => assertSourceAdmission(liveObs, { workspaceId: 'workspace-a', connection: synthConn })).toThrow('SOURCE_SCOPE_MISMATCH');
+    expect(() => assertSourceAdmission(synthObs, { workspaceId: 'workspace-a', connection: liveConn })).toThrow('SOURCE_TRUST_INVALID');
+    expect(() =>
+      assertLiveSourceAdmission({ ...liveObs, synthetic: true }, { workspaceId: 'workspace-a', connection: liveConn }),
+    ).toThrow('SOURCE_TRUST_INVALID');
+    expect(() =>
+      assertLiveSourceAdmission(
+        { ...liveObs, native: { ...liveObs.native, system: 'meta' } },
+        { workspaceId: 'workspace-a', connection: liveConn },
+      ),
+    ).toThrow('SOURCE_NATIVE_INVALID');
+    expect(() =>
+      assertLiveSourceAdmission(
+        { ...liveObs, native: { ...liveObs.native, pageId: 'foreign-page' } },
+        { workspaceId: 'workspace-a', connection: liveConn },
+      ),
     ).toThrow('SOURCE_NATIVE_INVALID');
   });
 });

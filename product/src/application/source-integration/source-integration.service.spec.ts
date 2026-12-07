@@ -1,5 +1,5 @@
 import { describe,it,expect,vi } from 'vitest';
-import { SourceIntegrationService } from './source-integration.service';
+import { SourceIntegrationService, sourceEvidenceView } from './source-integration.service';
 import { validateSourceObservation } from './validation';
 import type { SourceIntegrationStore,SourceObservation } from '../../ports/source-observation';
 import type { AuthContext } from '../../ports/auth';
@@ -49,5 +49,41 @@ describe('synthetic source application boundary',()=>{
     const s={...store(),conversationPage:vi.fn().mockResolvedValue({items:[{conversationId:'conv-1',connectionId:'connection-1',pageId:'page-1',provider:'pancake',messages:[{messageId:'m-1',conversationId:'conv-1',pageId:'page-1',observedAt:'2026-01-01T00:00:00.000Z',utterance:null,speaker:'unknown',receiptId:'r-1',verification:'UNVERIFIED',completeness:'UNKNOWN'}],completeness:'UNKNOWN',verification:'UNVERIFIED'}],nextCursor:null})};
     const result=await new SourceIntegrationService(s,vi.fn(),true).conversations(ctx,{limit:2});
     expect(s.conversationPage).toHaveBeenCalledWith('synthetic','admin',{limit:2,actorRole:'admin'});expect(result.items[0].messages[0].utterance).toBeNull();expect(result.items[0].verification).toBe('UNVERIFIED');
+  });
+  it('admits live pancake-page-api connections & observations while rejecting synthetic/live crossover and preserving envelope.isSynthetic',async()=>{
+    const liveConn={id:'c-live',workspaceId:'synthetic',provider:'pancake' as const,route:'pancake-page-api' as const,pageId:'p-live',status:'active' as const,health:'LIVE_READ_ONLY' as const};
+    const synthConn={id:'c-synth',workspaceId:'synthetic',provider:'pancake' as const,route:'pancake-synthetic' as const,pageId:'p-live',status:'active' as const,health:'SYNTHETIC_ONLY' as const};
+    const s={...store(),createConnection:vi.fn().mockResolvedValue(liveConn),getConnection:vi.fn(async(_ws:string,id:string)=>id==='c-live'?liveConn:synthConn)};
+    const service=new SourceIntegrationService(s,vi.fn(),true);
+
+    await expect(service.createConnection(ctx,{provider:'pancake',route:'pancake-page-api',pageId:'p-live'})).resolves.toMatchObject({route:'pancake-page-api',health:'LIVE_READ_ONLY'});
+    await expect(service.createConnection(ctx,{provider:'meta-page',route:'pancake-page-api',pageId:'p-live'})).rejects.toMatchObject({code:'INPUT_INVALID',status:400});
+
+    const liveObs:SourceObservation={...observation(),provider:'pancake',route:'pancake-page-api',accountId:'p-live',synthetic:false,sourceAuthority:'authorized_live_api',native:{system:'pancake',pageId:'p-live',conversationId:'conv-1',messageId:'m-1',eventId:null,revision:null}};
+    expect(validateSourceObservation(liveObs).synthetic).toBe(false);
+    for(const mismatch of [
+      {...liveObs,synthetic:true},
+      {...liveObs,sourceAuthority:'synthetic_fixture'},
+      {...liveObs,route:'pancake-synthetic'},
+      {...observation(),synthetic:false},
+      {...observation(),sourceAuthority:'authorized_live_api'},
+    ])expect(()=>validateSourceObservation(mismatch)).toThrow('INPUT_INVALID');
+
+    await service.intake(ctx,'c-live',liveObs);
+    expect(s.intake).toHaveBeenLastCalledWith(ctx,'c-live',liveObs,{claimResponsibility:false});
+
+    // Crossover rejections
+    await expect(service.intake(ctx,'c-synth',liveObs)).rejects.toMatchObject({code:'SOURCE_SCOPE_MISMATCH',status:403});
+    await expect(service.intake(ctx,'c-live',{...observation(),accountId:'p-live'})).rejects.toMatchObject({code:'SOURCE_TRUST_INVALID',status:400});
+
+    const view=sourceEvidenceView({
+      receipt:{receiptId:'r',connectionId:'c-live',leadId:'l',envelopeId:'e',disposition:'stored',quarantineReason:null,verification:'UNVERIFIED',completeness:'UNKNOWN'},
+      observation:liveObs,
+      envelope:{envelopeId:'e' as never,schemaVersion:1,workspaceId:'synthetic',connection:'c-live',externalRecordId:'r',externalEventType:'upsert-observed',sourceCapturedAt:'2026-11-20T00:00:00Z',ingestedAt:'2026-11-20T00:00:00Z',rawPayload:{utterance:'hi',speaker:'customer'},rawPayloadHash:'h',mappingStatus:'mapped',isSynthetic:false,acquisitionMode:'automatic_observation',acquisitionSource:'system'},
+    });
+    expect(view.envelope.isSynthetic).toBe(false);
+    expect(view.trust.sourceAuthority).toBe('authorized_live_api');
+    expect(view.trust.origin).toBe('EXTERNAL_PROVIDER_API');
+    expect(view.trust.verification).toBe('UNVERIFIED');
   });
 });

@@ -16,7 +16,10 @@ export type ConnectorAuthStrategy =
   | 'system-user-token'
   | 'private-app-token'
   | 'oauth2-bundle'
-  | 'service-account';
+  | 'service-account'
+  | 'mcp-token';
+
+export type CredentialAlgorithmVersion = 'aes-256-gcm-v1';
 
 export type ConnectorCredentialState = 'active' | 'rotated' | 'revoked' | 'expired';
 
@@ -67,13 +70,21 @@ export interface ServiceAccountBundle {
   readonly scopes: readonly string[];
 }
 
+export interface McpTokenBundle {
+  readonly strategy: 'mcp-token';
+  readonly mcpServerUrl: string;
+  readonly mcpToken: string;
+  readonly pageId: string;
+}
+
 export type ConnectorCredentialBundle =
   | PageAccessTokenBundle
   | ApiKeyBundle
   | SystemUserTokenBundle
   | PrivateAppTokenBundle
   | OAuth2CredentialBundle
-  | ServiceAccountBundle;
+  | ServiceAccountBundle
+  | McpTokenBundle;
 
 /** Secret-free credential metadata safe to return in API responses and audit entries. */
 export interface ConnectorCredentialMetadata {
@@ -90,6 +101,8 @@ export interface ConnectorCredentialMetadata {
   readonly rotatedAt: string;
   readonly revokedAt: string | null;
   readonly expiresAt: string | null;
+  readonly keyId?: string;
+  readonly algorithmVersion?: CredentialAlgorithmVersion;
 }
 
 export interface CredentialBrokerStoreInput {

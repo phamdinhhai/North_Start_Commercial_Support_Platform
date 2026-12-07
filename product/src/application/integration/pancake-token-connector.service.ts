@@ -121,8 +121,9 @@ export class PancakeTokenConnectorService {
 
     await probePancakeEndpoint(this.fetcher, baseUrl, pageId, token);
 
+    const route: SourceConnection['route'] = executionMode === 'live' ? 'pancake-page-api' : 'pancake-synthetic';
     const connection = await this.callSource(() =>
-      this.source.createConnection(actor, { provider: 'pancake', route: 'pancake-synthetic', pageId }),
+      this.source.createConnection(actor, { provider: 'pancake', route, pageId }),
     );
     const bundle: PageAccessTokenBundle = { strategy: 'page-access-token', pageId, pageAccessToken: token, baseUrl };
     const allowedCapabilities: readonly ConnectorCapability[] = ['read', 'validate', 'sync'];
@@ -162,6 +163,7 @@ export class PancakeTokenConnectorService {
     }
 
     const connection = await this.loadActivePancakeConnection(actor, connectionId);
+    this.assertConnectionExecutionMode(connection, executionMode);
     const existingBaseUrl = await this.resolveExistingBaseUrl(actor, connection, executionMode);
     const baseUrl = resolveAllowedPancakeBaseUrl(executionMode, input?.baseUrl ?? existingBaseUrl);
 
@@ -236,6 +238,7 @@ export class PancakeTokenConnectorService {
     }
 
     const connection = await this.loadActivePancakeConnection(actor, connectionId);
+    const route = this.assertConnectionExecutionMode(connection, executionMode);
     let lease: ResolvedCredentialLease<PageAccessTokenBundle>;
     try {
       lease = await this.broker.resolve<PageAccessTokenBundle>({
@@ -268,10 +271,10 @@ export class PancakeTokenConnectorService {
       const observation: SourceObservation = {
         schemaVersion: 1,
         provider: 'pancake',
-        route: 'pancake-synthetic',
+        route,
         accountId: connection.pageId,
-        synthetic: true,
-        sourceAuthority: 'synthetic_fixture',
+        synthetic: executionMode !== 'live',
+        sourceAuthority: executionMode === 'live' ? 'authorized_live_api' : 'synthetic_fixture',
         completeness: 'UNKNOWN',
         verification: 'UNVERIFIED',
         receiptId: deterministicPancakeReceiptId(connection.pageId, msg.conversationId, msg.messageId),
@@ -362,6 +365,21 @@ export class PancakeTokenConnectorService {
     }
   }
 
+  private assertConnectionExecutionMode(
+    connection: SourceConnection,
+    executionMode: Exclude<ProviderExecutionMode, 'disabled'>,
+  ): 'pancake-page-api' | 'pancake-synthetic' {
+    const expectedRoute = executionMode === 'live' ? 'pancake-page-api' : 'pancake-synthetic';
+    if (connection.route !== expectedRoute) {
+      throw new PancakeTokenConnectorError(
+        'PROVIDER_EXECUTION_DISABLED',
+        403,
+        'Connection route does not match active execution mode',
+      );
+    }
+    return expectedRoute;
+  }
+
   private async loadActivePancakeConnection(actor: AuthContext, connectionId: string): Promise<SourceConnection> {
     const connection = await this.callSource(() => this.source.connection(actor, connectionId));
     if (connection.workspaceId !== actor.workspaceId || connection.provider !== 'pancake') {
@@ -404,7 +422,12 @@ export class PancakeTokenConnectorService {
         if (error.code === 'SOURCE_INTEGRATION_DISABLED') throw new PancakeTokenConnectorError('SOURCE_INTEGRATION_DISABLED', 404);
         if (error.code === 'UNAUTHORIZED') throw new PancakeTokenConnectorError('UNAUTHORIZED', 401);
         if (error.code === 'FORBIDDEN') throw new PancakeTokenConnectorError('FORBIDDEN', 403);
-        if (error.code === 'INPUT_INVALID') throw new PancakeTokenConnectorError('INPUT_INVALID', 400);
+        if (error.code === 'INPUT_INVALID' || error.code === 'SOURCE_TRUST_INVALID' || error.code === 'SOURCE_NATIVE_INVALID') {
+          throw new PancakeTokenConnectorError('INPUT_INVALID', 400);
+        }
+        if (error.code === 'SOURCE_SCOPE_MISMATCH') {
+          throw new PancakeTokenConnectorError('PROVIDER_EXECUTION_DISABLED', 403);
+        }
       }
       throw new PancakeTokenConnectorError('PROVIDER_UNAVAILABLE', 503);
     }

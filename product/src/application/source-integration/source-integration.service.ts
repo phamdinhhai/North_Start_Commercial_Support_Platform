@@ -1,7 +1,7 @@
 import type { AuthContext } from '../../ports/auth';
 import { SourceIntegrationError, type SourceConnection, type SourceIntegrationStore, type SourceEvidencePageOptions, type SourceEvidence, type SourceConversationPage, type SourceConversationQuery } from '../../ports/source-observation';
 import { validateSourceObservation } from './validation';
-import { assertSyntheticNativeIdentity, assertSyntheticSourceAdmission, projectSourceTrust } from '../source-trust/source-trust';
+import { assertSourceAdmission, assertSourceNativeIdentity, projectSourceTrust } from '../source-trust/source-trust';
 
 /** ADR-006/007: explicit admin simulation, no transport credentials or live capabilities. */
 export class SourceIntegrationService {
@@ -17,7 +17,9 @@ export class SourceIntegrationService {
   async createConnection(ctx: AuthContext, input: Pick<SourceConnection, 'provider' | 'route' | 'pageId'>) {
     this.admin(ctx);
     const reportingProvider = ['google-ads','tiktok-ads','meta-ads'].includes(input?.provider as string);
-    const validRoute = reportingProvider ? input.route === `${input.provider}-reporting` : input.route === `${input.provider}-synthetic`;
+    const validRoute = reportingProvider
+      ? input.route === `${input.provider}-reporting`
+      : input.route === `${input.provider}-synthetic` || (input.provider === 'pancake' && input.route === 'pancake-page-api');
     if (!input || Object.keys(input).sort().join() !== 'pageId,provider,route' ||
       !['pancake','meta-page','zalo-personal','google-ads','tiktok-ads','meta-ads'].includes(input.provider) || !validRoute ||
       typeof input.pageId !== 'string' || !input.pageId || input.pageId.length > 256 || /[\x00-\x1f\x7f]/.test(input.pageId))
@@ -37,9 +39,9 @@ export class SourceIntegrationService {
     this.admin(ctx);
     if (!options || Object.keys(options).join() !== 'claimResponsibility' || typeof options.claimResponsibility !== 'boolean') throw new SourceIntegrationError('INPUT_INVALID',400);
     const observation=validateSourceObservation(value);
-    assertSyntheticNativeIdentity(observation);
+    assertSourceNativeIdentity(observation);
     const connection=await this.connection(ctx,connectionId);
-    assertSyntheticSourceAdmission(observation,{workspaceId:ctx.workspaceId,connection});
+    assertSourceAdmission(observation,{workspaceId:ctx.workspaceId,connection});
     return this.store.intake(ctx,connectionId,observation,options);
   }
   async evidence(ctx: AuthContext, leadId: string, options: SourceEvidencePageOptions = {}) {
@@ -74,7 +76,7 @@ export class SourceIntegrationService {
 export function sourceEvidenceView({receipt,observation,envelope}:SourceEvidence) {
     return {receipt,observation,trust:projectSourceTrust(observation),envelope:{
       envelopeId:envelope.envelopeId,connection:envelope.connection,externalRecordId:envelope.externalRecordId,
-      sourceCapturedAt:envelope.sourceCapturedAt,ingestedAt:envelope.ingestedAt,isSynthetic:true,
+      sourceCapturedAt:envelope.sourceCapturedAt,ingestedAt:envelope.ingestedAt,isSynthetic:envelope.isSynthetic,
       acquisitionMode:envelope.acquisitionMode,acquisitionSource:envelope.acquisitionSource,
       rawPayload:{utterance:(envelope.rawPayload as SourceRaw).utterance,speaker:(envelope.rawPayload as SourceRaw).speaker},
     }};

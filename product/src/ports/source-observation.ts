@@ -1,10 +1,15 @@
 import type { AuthContext } from './auth';
 import type { CommercialEnvelope } from '../domain/envelope/envelope';
 
-/** ADR-005/007: fabricated source evidence only; never a verified provider event. */
+/** ADR-005/007: synthetic fixtures and authorized live read-only observations; never a verified provider attestation. */
 export type SourceProvider = 'pancake' | 'meta-page' | 'zalo-personal' | 'google-ads' | 'tiktok-ads' | 'meta-ads';
-export type SourceRoute = 'pancake-synthetic' | 'meta-page-synthetic' | 'zalo-personal-synthetic' | 'google-ads-synthetic' | 'tiktok-ads-synthetic' | 'meta-ads-synthetic'
-  | 'google-ads-reporting' | 'tiktok-ads-reporting' | 'meta-ads-reporting';
+export type SourceRoute =
+  | 'pancake-synthetic' | 'meta-page-synthetic' | 'zalo-personal-synthetic'
+  | 'google-ads-synthetic' | 'tiktok-ads-synthetic' | 'meta-ads-synthetic'
+  | 'google-ads-reporting' | 'tiktok-ads-reporting' | 'meta-ads-reporting'
+  | 'pancake-page-api';
+export type SourceAuthority = 'synthetic_fixture' | 'authorized_live_api';
+export type SourceConnectionHealth = 'SYNTHETIC_ONLY' | 'LIVE_READ_ONLY';
 export type SourceNativeSystem = 'meta' | 'pancake' | 'zalo-personal';
 export interface SourceObservation {
   readonly schemaVersion: 1;
@@ -12,8 +17,8 @@ export interface SourceObservation {
   readonly route: SourceRoute;
   /** Transport page/account binding; native original identity can refer to a different page namespace. */
   readonly accountId: string;
-  readonly synthetic: true;
-  readonly sourceAuthority: 'synthetic_fixture';
+  readonly synthetic: boolean;
+  readonly sourceAuthority: SourceAuthority;
   readonly completeness: 'UNKNOWN' | 'partial';
   readonly verification: 'UNVERIFIED';
   readonly receiptId: string;
@@ -42,7 +47,7 @@ export interface SourceConnection {
   readonly route: SourceRoute;
   readonly pageId: string;
   readonly status: 'active' | 'revoked';
-  readonly health: 'SYNTHETIC_ONLY';
+  readonly health: SourceConnectionHealth;
   /** Local persistence receipts only; never a provider cursor or successful sync. */
   readonly delivery?: { readonly receiptCount: number; readonly quarantineCount: number; readonly lastReceiptAt: string | null };
 }
