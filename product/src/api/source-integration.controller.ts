@@ -126,17 +126,12 @@ export class SourceIntegrationController {
       if (q.provider !== undefined && q.provider !== 'pancake' && q.provider !== 'meta-page' && q.provider !== 'zalo-personal') {
         throw new SourceIntegrationError('INPUT_INVALID', 400);
       }
-      const page = await this.service.conversations(ctx, {
+      return this.service.protectedConversation(ctx, {
         conversationId,
-        limit: 2,
         ...(q.connectionId !== undefined ? { connectionId: q.connectionId } : {}),
         ...(q.pageId !== undefined ? { pageId: q.pageId } : {}),
         ...(q.provider !== undefined ? { provider: q.provider } : {}),
       });
-      const matches = page.items.filter(candidate => candidate.conversationId === conversationId);
-      if (!matches.length) throw new SourceIntegrationError('CONVERSATION_NOT_FOUND', 404);
-      if (matches.length > 1 || page.nextCursor !== null) throw new SourceIntegrationError('CONVERSATION_SCOPE_AMBIGUOUS', 409);
-      return { item: matches[0], completeness: 'UNKNOWN' as const, verification: 'UNVERIFIED' as const };
     });
   }
 }

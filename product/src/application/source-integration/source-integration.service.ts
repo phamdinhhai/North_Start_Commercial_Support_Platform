@@ -51,6 +51,17 @@ export class SourceIntegrationService {
       nextCursor:page.nextCursor,possiblyTruncated:page.nextCursor!==null || (!this.store.evidencePage&&page.items.length===100),
       verification:'UNVERIFIED' as const,completeness:'UNKNOWN' as const};
   }
+  async protectedConversation(ctx: AuthContext, options: Omit<SourceConversationQuery, 'actorRole' | 'cursor' | 'limit'> & { conversationId: string }) {
+    const page = await this.conversations(ctx, { ...options, limit: 2 });
+    const matches = page.items.filter(candidate => candidate.conversationId === options.conversationId);
+    if (!matches.length) throw new SourceIntegrationError('CONVERSATION_NOT_FOUND', 404);
+    if (matches.length > 1 || page.nextCursor !== null) throw new SourceIntegrationError('CONVERSATION_SCOPE_AMBIGUOUS', 409);
+    if (!this.store.recordConversationContextAccess) throw new SourceIntegrationError('CONVERSATION_READ_UNAVAILABLE', 503);
+    const item = matches[0];
+    const { conversationId, connectionId, pageId, provider } = item;
+    await this.store.recordConversationContextAccess(ctx, { conversationId, connectionId, pageId, provider }, item.messages.length);
+    return { item, completeness: 'UNKNOWN' as const, verification: 'UNVERIFIED' as const };
+  }
   async conversations(ctx: AuthContext, options: Omit<SourceConversationQuery, 'actorRole'> = {}): Promise<SourceConversationPage> {
     this.gate();
     if (!ctx?.workspaceId || !ctx.userId) throw new SourceIntegrationError('UNAUTHORIZED', 401);

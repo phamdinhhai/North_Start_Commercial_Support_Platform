@@ -120,6 +120,7 @@ describe('Zalo Personal synthetic HTTP + readback slice', () => {
       async evidence() {
         return [];
       },
+      async recordConversationContextAccess() {},
       async conversationPage(workspaceId, _actorId, options = {}) {
         const grouped = new Map<string, SourceConversation>();
         for (const { obs, receipt } of receipts.values()) {

@@ -198,6 +198,9 @@ export const OPERATOR_SCRIPT = String.raw`
         if (session.sourceIntegration) {
             const inspectConversation = async target => {
                 const generation = epoch;
+                const view = $('read-view');
+                view.replaceChildren();
+                msg('context-status', 'Loading protected conversation context.');
                 try {
                     const q = new URLSearchParams();
                     if (target.connectionId) q.set('connectionId', target.connectionId);
@@ -205,7 +208,10 @@ export const OPERATOR_SCRIPT = String.raw`
                     if (target.provider === 'pancake' || target.provider === 'meta-page' || target.provider === 'zalo-personal') q.set('provider', target.provider);
                     const query = q.toString();
                     const data = await request('/v1/source-integrations/conversations/' + encodeURIComponent(target.conversationId) + '/context' + (query ? '?' + query : ''));
-                    if (generation === epoch && window.renderProtectedConversationContext) window.renderProtectedConversationContext($('read-view'), data);
+                    if (generation === epoch && window.renderProtectedConversationContext) {
+                        window.renderProtectedConversationContext(view, data);
+                        msg('context-status', 'Protected conversation context loaded.');
+                    }
                 } catch (e) { if (generation === epoch) msg('context-status', err(e), true); }
             };
             button(a, 'source-evidence', 'Inspect source observations', async () => {

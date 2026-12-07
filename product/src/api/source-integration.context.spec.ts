@@ -43,6 +43,7 @@ describe('protected Pancake conversation context', () => {
     nextCursor?: string | null;
   } = {}) {
     const store = {
+      recordConversationContextAccess: vi.fn().mockResolvedValue(undefined),
       conversationPage: vi.fn().mockResolvedValue({
         items: options.items ?? [conversation],
         nextCursor: options.nextCursor ?? null,
@@ -90,6 +91,9 @@ describe('protected Pancake conversation context', () => {
       limit: 2,
       actorRole: 'sales',
     });
+    expect(store.recordConversationContextAccess).toHaveBeenCalledWith(ctx, {
+      conversationId: 'conversation-1', connectionId: connectionA, pageId: 'page-1', provider: 'pancake',
+    }, 1);
   });
 
   it('denies unauthenticated callers and fails closed when source integration is disabled', async () => {
@@ -113,13 +117,14 @@ describe('protected Pancake conversation context', () => {
   });
 
   it('returns 404 when no authorized conversation exists in caller scope', async () => {
-    await boot({ items: [] });
+    const { store } = await boot({ items: [] });
     const response = await app.inject({
       method: 'GET',
       url: '/v1/source-integrations/conversations/conversation-1/context',
     });
     expect(response.statusCode).toBe(404);
     expect(response.json()).toEqual({ code: 'CONVERSATION_NOT_FOUND' });
+    expect(store.recordConversationContextAccess).not.toHaveBeenCalled();
   });
 
   it('refuses ambiguous native conversationId matches across connections instead of merging or guessing', async () => {

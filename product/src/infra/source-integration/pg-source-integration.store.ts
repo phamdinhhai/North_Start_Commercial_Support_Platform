@@ -159,6 +159,18 @@ export class PgSourceIntegrationStore implements SourceIntegrationStore {
         nextCursor:rows.rows.length>limit && last?encodeEvidenceCursor(workspaceId,leadId,{time:last.cursor_time,id:last.id}):null};
     });
   }
+  async recordConversationContextAccess(ctx: AuthContext, scope: { conversationId: string; connectionId: string; pageId: string | null; provider: string | null }, count: number): Promise<void> {
+    await this.db.withTransaction(async tx => {
+      const connection = await tx.query(
+        "SELECT id FROM source_connection WHERE workspace_id=$1 AND id=$2 AND status='active' FOR SHARE",
+        [ctx.workspaceId, scope.connectionId],
+      );
+      if (!connection.rowCount) return fail('CONVERSATION_NOT_FOUND',404);
+      await audit(tx,ctx,scope.connectionId,'source.conversation_context.accessed',{
+        conversationId:scope.conversationId,pageId:scope.pageId,provider:scope.provider,count,
+      });
+    });
+  }
   async conversationPage(workspaceId:string,actorId:string,options:SourceConversationQuery={}):Promise<SourceConversationPage> {
     const limit=Math.min(Math.max(options.limit??20,1),100);
     const actorRole=options.actorRole;
