@@ -16,7 +16,7 @@ import {
 export function NativeConversationPanel() {
   const { generation } = useSession();
   const [items, setItems] = useState<ProtectedConversationItem[]>([]);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [cursor, setCursor] = useState<string | null>(null);
   const [hasMore, setHasMore] = useState(false);
@@ -49,15 +49,27 @@ export function NativeConversationPanel() {
       if (next) q.set('cursor', next);
       const page = await northStart.request<{ items: ProtectedConversationItem[]; nextCursor: string | null }>(
         '/v1/source-integrations/conversations?' + q,
+        { redirectOnForbidden: false },
       );
       if (token !== listEpoch.current) return;
       setItems(next ? prev => [...prev, ...page.items] : page.items);
       setCursor(page.nextCursor);
       setHasMore(Boolean(page.nextCursor));
-    } catch (e: any) {
+    } catch (e: unknown) {
       if (token === listEpoch.current) {
-        setError(e?.message ?? 'Không thể đọc conversation native.');
-        if (!next) setItems([]);
+        const status = e && typeof e === 'object' && 'status' in e ? e.status : undefined;
+        const unavailable = status === 401 || status === 403 || status === 404;
+        setError(status === 403
+          ? 'Bạn không có quyền xem danh sách hội thoại.'
+          : status === 404
+            ? 'Hộp thư chưa khả dụng. Liên hệ quản trị viên của không gian làm việc.'
+            : 'Không thể tải hội thoại. Hãy làm mới để thử lại.');
+        if (!next || unavailable) {
+          setItems([]);
+          setCursor(null);
+          setHasMore(false);
+          resetProtectedContext();
+        }
       }
     } finally {
       if (token === listEpoch.current) setLoading(false);
@@ -118,27 +130,27 @@ export function NativeConversationPanel() {
 
   return (
     <Card>
-      <CardHeader className="flex-row items-center justify-between">
+      <CardHeader className="flex-row flex-wrap items-center justify-between gap-2">
         <CardTitle className="flex items-center gap-2 text-base">
           <Database className="size-4" />
-          Conversation native từ receipt
+          Hội thoại đã lưu
         </CardTitle>
         <Button size="sm" variant="outline" onClick={() => void load()} disabled={loading}>
           <RefreshCw className={loading ? 'mr-2 size-4 animate-spin' : 'mr-2 size-4'} />
           Làm mới
         </Button>
       </CardHeader>
-      <CardContent>
+      <CardContent aria-busy={loading}>
         <p className="mb-4 text-sm text-muted-foreground">
-          Đọc từ PostgreSQL source receipts; không phải Chatwoot runtime và không tự tạo Lead, Customer hay assignment.
+          Xem hội thoại và bản ghi nguồn trong phạm vi bạn có quyền truy cập.
         </p>
         {error ? (
           <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-800">
             {error}
           </p>
-        ) : !items.length && !loading ? (
-          <p className="py-10 text-center text-sm text-muted-foreground">
-            Chưa có conversation native trong phạm vi workspace.
+        ) : !items.length ? (
+          <p role="status" className="py-10 text-center text-sm text-muted-foreground">
+            {loading ? 'Đang tải hội thoại…' : 'Chưa có hội thoại trong phạm vi bạn có quyền truy cập.'}
           </p>
         ) : (
           <>
@@ -148,16 +160,16 @@ export function NativeConversationPanel() {
                 return (
                   <article
                     key={item.canonicalId}
-                    className={`rounded-xl border p-4 ${isSelected ? 'border-primary bg-primary/5' : ''}`}
+                    className={`min-w-0 rounded-xl border p-4 ${isSelected ? 'border-primary bg-primary/5' : ''}`}
                   >
-                    <div className="flex items-start justify-between gap-3">
-                      <div>
+                    <div className="flex flex-wrap items-start justify-between gap-3">
+                      <div className="min-w-0 break-words">
                         <h3 className="font-semibold">{item.conversationId}</h3>
                         <p className="mt-1 text-xs text-muted-foreground">
-                          {item.provider ?? 'UNKNOWN'} · Page {item.pageId ?? 'UNKNOWN'}
+                          {item.provider ?? 'UNKNOWN'} · Trang {item.pageId ?? 'UNKNOWN'}
                         </p>
                       </div>
-                      <div className="flex items-center gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
                         <Badge variant="outline">{item.verification}</Badge>
                         <Button
                           type="button"
@@ -174,7 +186,7 @@ export function NativeConversationPanel() {
                     <div className="mt-4 space-y-2">
                       {item.messages.map((m, i) => (
                         <div key={`${m.receiptId}-${i}`} className="rounded-lg bg-muted/50 p-3 text-sm">
-                          <p>{m.utterance ?? 'UNKNOWN — message content not present in evidence'}</p>
+                          <p className="whitespace-pre-wrap break-words">{m.utterance ?? 'Bản ghi không có nội dung tin nhắn.'}</p>
                           <p className="mt-2 text-[11px] text-muted-foreground">
                             {m.speaker} · {m.observedAt} · {m.completeness}
                           </p>
@@ -186,7 +198,7 @@ export function NativeConversationPanel() {
                       Authority UNVERIFIED · completeness UNKNOWN
                     </p>
                     <div className="mt-4 border-t pt-3" data-testid="conversation-leads">
-                      <p className="text-xs font-semibold text-muted-foreground">Accessible Leads</p>
+                      <p className="text-xs font-semibold text-muted-foreground">Lead được phép truy cập</p>
                       {item.associatedLeads?.length ? (
                         <div className="mt-2 space-y-1">
                           {item.associatedLeads.map(lead => (
@@ -204,16 +216,16 @@ export function NativeConversationPanel() {
                       ) : (
                         <p className="mt-1 text-xs text-muted-foreground">
                           {item.associationState === 'partial'
-                            ? 'Only Leads within your authorized scope are shown.'
-                            : 'No confirmed Lead association is available in your authorized scope.'}
+                            ? 'Chỉ hiển thị Lead trong phạm vi bạn được phép truy cập.'
+                            : 'Chưa có liên kết Lead đã xác nhận trong phạm vi bạn được phép truy cập.'}
                         </p>
                       )}
                     </div>
                     <p className="mt-2 text-xs text-amber-700">
-                      Lịch sử message tối đa {item.messageHistoryLimit ?? 100} bản ghi cho mỗi conversation; completeness
+                      Hiển thị tối đa {item.messageHistoryLimit ?? 100} bản ghi mỗi hội thoại; completeness
                       vẫn UNKNOWN và{' '}
                       {item.messageHistoryTruncated
-                        ? 'đã có thêm message chưa hiển thị.'
+                        ? 'còn bản ghi chưa hiển thị.'
                         : 'chưa chứng minh là toàn bộ lịch sử.'}
                     </p>
                   </article>
@@ -222,7 +234,7 @@ export function NativeConversationPanel() {
             </div>
             {hasMore && (
               <Button className="mt-5" variant="outline" onClick={() => void load(cursor)} disabled={loading}>
-                {loading ? 'Đang tải…' : 'Tải thêm conversation'}
+                {loading ? 'Đang tải…' : 'Tải thêm hội thoại'}
               </Button>
             )}
           </>
@@ -241,8 +253,7 @@ export function NativeConversationPanel() {
                   Ngữ cảnh hội thoại được bảo vệ (chỉ đọc)
                 </h3>
                 <p className="mt-1 text-xs text-muted-foreground">
-                  Chỉ đọc từ endpoint được cấp quyền theo workspace và quyền hiện tại. Không suy diễn danh tính Customer,
-                  không tạo Lead, không gửi tin nhắn.
+                  Chỉ hiển thị nội dung bạn có quyền đọc trong không gian làm việc hiện tại.
                 </p>
               </div>
               <div className="flex items-center gap-2">
@@ -311,11 +322,11 @@ export function NativeConversationPanel() {
                   {contextItem.messages.map((message, index) => (
                     <div key={`${message.receiptId}-${index}`} className="rounded-lg border bg-background p-3 text-sm">
                       <p className="whitespace-pre-wrap">
-                        {message.utterance ?? 'UNKNOWN — message content not present in evidence'}
+                        {message.utterance ?? 'Bản ghi không có nội dung tin nhắn.'}
                       </p>
                       <p className="mt-2 break-all text-[11px] text-muted-foreground">
-                        Speaker claim: {message.speaker} · Observed: {message.observedAt} · Receipt: {message.receiptId}{' '}
-                        · Message: {message.messageId ?? 'UNKNOWN'} · {message.verification} · {message.completeness}
+                        Người nói theo bản ghi: {message.speaker} · Thời điểm ghi nhận: {message.observedAt} · Mã bản ghi: {message.receiptId}{' '}
+                        · Mã tin nhắn: {message.messageId ?? 'UNKNOWN'} · {message.verification} · {message.completeness}
                       </p>
                     </div>
                   ))}

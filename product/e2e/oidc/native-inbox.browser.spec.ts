@@ -69,7 +69,7 @@ test('authorized J01 context is audited and cleared in React and the legacy oper
   try {
     await test.step('React renders the signed-in protected context', async () => {
       await page.goto('app/#/inbox');
-      await page.getByRole('button', { name: /Conversation native/ }).click();
+      await page.getByTestId('inbox-conversations').click();
       await protectedRead(page, () => inspect.click(), 200);
       await expect(protectedContext).toContainText(protectedText);
       await expect(protectedContext).toContainText('UNVERIFIED');
@@ -187,7 +187,7 @@ test('React Native Inbox renders persisted synthetic intake with canonical ident
   await page.goto('app/');
   await page.getByText('Hộp thư đa kênh', { exact: true }).click();
   await expect(page.getByTestId('inbox-page')).toBeVisible({ timeout: 15000 });
-  await page.getByRole('button', { name: /Conversation native/ }).click();
+  await page.getByTestId('inbox-conversations').click();
   await expect(page.getByRole('heading', { name: 'react-conversation-1', exact: true })).toBeVisible();
   await expect(page.locator('[data-testid="inbox-page"] article')).toHaveCount(50);
   await page.getByRole('button', { name: /Tải thêm conversation/ }).click();

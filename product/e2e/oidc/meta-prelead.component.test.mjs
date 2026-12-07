@@ -28,7 +28,8 @@ test('Marketing review renders only scoped receipt metadata and clears it on a d
       const { pathname } = new URL(route.request().url());
       const api = (json, status = 200) => route.fulfill({ status, json });
       if (pathname === '/v1/auth/session') return api({
-        authenticated: true, csrfToken: 'fixture', context: { workspaceId: 'fixture-workspace', userId: 'm', role: 'manager' },
+        authenticated: true, csrfToken: 'fixture', sourceIntegration: true,
+        context: { workspaceId: 'fixture-workspace', userId: 'm', role: 'manager' },
       });
       if (pathname === queue) {
         requests.push([route.request().method(), pathname]);

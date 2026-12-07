@@ -206,14 +206,14 @@ test('Inbox native mode loads protected conversation context read-only and handl
     let clickedNative = false;
     for (let i = 0; i < 40; i++) {
       clickedNative = await evalJs(`(() => {
-        const btn = [...document.querySelectorAll('button')].find(el => el.textContent.includes('Conversation native'));
+        const btn = document.querySelector('[data-testid="inbox-conversations"]');
         if (btn) { btn.click(); return true; }
         return false;
       })()`);
       if (clickedNative) break;
       await new Promise((r) => setTimeout(r, 150));
     }
-    assert.equal(clickedNative, true, 'Conversation native button must render');
+    assert.equal(clickedNative, true, 'Inbox conversations button must render');
 
     let clickedInspect = false;
     for (let i = 0; i < 40; i++) {

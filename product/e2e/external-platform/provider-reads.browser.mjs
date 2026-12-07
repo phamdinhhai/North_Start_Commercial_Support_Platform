@@ -313,11 +313,11 @@ try {
   }, googleConnectionId);
   assert.equal(googleAcquisition.status, 201, JSON.stringify(googleAcquisition.body));
   await page.reload();
-  await expect(page.getByRole('heading', { name: 'Provider-backed observations' })).toBeVisible();
-  const googleRow = page.getByRole('region', { name: 'Durable reporting rows' }).getByRole('row')
+  await expect(page.getByRole('heading', { name: 'Báo cáo chiến dịch' })).toBeVisible();
+  const googleRow = page.getByTestId('ads-reporting').getByRole('row')
     .filter({ hasText: 'customers/9999999999/campaigns/111' });
   await expect(googleRow).toContainText('Browser Durable Campaign');
-  await expect(googleRow.getByRole('cell', { name: 'UNKNOWN', exact: true })).toBeVisible();
+  await expect(googleRow.getByRole('cell', { name: 'Chưa có dữ liệu', exact: true })).toBeVisible();
   mkdirSync('artifacts', { recursive: true });
   await page.screenshot({ path: 'artifacts/google-ads-durable-reporting.png', fullPage: true });
   const googleReporting = await page.evaluate(async () => (await (await fetch('/v1/ads/reporting?provider=google-ads')).json()));

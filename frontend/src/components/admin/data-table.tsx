@@ -271,7 +271,7 @@ const isPromise = (value: any): value is Promise<any> =>
 const DataTableEmpty = () => {
   return (
     <Alert>
-      <AlertDescription>No results found.</AlertDescription>
+      <AlertDescription>Không tìm thấy kết quả.</AlertDescription>
     </Alert>
   );
 };

@@ -1,11 +1,99 @@
 /** Adapted from Atomic CRM components/admin/layout.tsx and app-sidebar.tsx (MIT). */
-import {Suspense,type ReactNode} from 'react';
-import {Link,useLocation} from 'react-router';
-import {Compass,LayoutDashboard,MessagesSquare,Users,KanbanSquare,ListChecks,ChartNoAxesCombined,ScanLine,BookOpen,Plug,BarChart3,Settings,LogOut,RefreshCw,ShieldCheck} from 'lucide-react';
-import {SidebarProvider,SidebarTrigger,Sidebar,SidebarHeader,SidebarContent,SidebarGroup,SidebarGroupContent,SidebarMenu,SidebarMenuItem,SidebarMenuButton,SidebarFooter,useSidebar} from '@/components/ui/sidebar';
-import {Button} from '@/components/ui/button';
-import {Badge} from '@/components/ui/badge';
-import {useSession,NorthStartPermissionProvider,subjectLabel} from '@/providers/north-start';
-const navigation=[['/','Tổng quan',LayoutDashboard],['/inbox','Hộp thư đa kênh',MessagesSquare],['/leads','CRM · Khách tiềm năng',Users],['/pipeline','Tiến độ Sales',KanbanSquare],['/tasks','Công việc & Theo dõi',ListChecks],['/ads','Quảng cáo & Chiến dịch',ChartNoAxesCombined],['/knowledge','Kho tri thức',BookOpen],['/intelligence','Commercial Intelligence',ScanLine],['/integrations','Trung tâm tích hợp',Plug],['/reports','Báo cáo & Phân tích',BarChart3],['/settings','Cài đặt',Settings]] as const;
-function AppSidebar(){const {pathname}=useLocation();const {setOpenMobile}=useSidebar();return <Sidebar variant="floating" collapsible="icon"><SidebarHeader className="pb-5 pt-4"><Link to="/" className="flex items-center gap-3 px-2"><span className="grid size-9 shrink-0 place-items-center rounded-xl bg-teal-800 text-white"><Compass className="size-5"/></span><span className="group-data-[collapsible=icon]:hidden"><strong className="block text-lg tracking-tight">North Start</strong><span className="text-[10px] uppercase tracking-[.18em] text-muted-foreground">Commercial workspace</span></span></Link></SidebarHeader><SidebarContent><SidebarGroup><p className="mb-3 px-2 text-[10px] font-semibold uppercase tracking-[.16em] text-muted-foreground group-data-[collapsible=icon]:hidden">Không gian làm việc</p><SidebarGroupContent><SidebarMenu>{navigation.map(([to,label,Icon])=><SidebarMenuItem key={to}><SidebarMenuButton className="h-10" isActive={to==='/'?pathname==='/':pathname.startsWith(to)} tooltip={label} render={<Link to={to} onClick={()=>setOpenMobile(false)}/>}><Icon className="size-4"/><span>{label}</span></SidebarMenuButton></SidebarMenuItem>)}</SidebarMenu></SidebarGroupContent></SidebarGroup></SidebarContent><SidebarFooter><div className="rounded-xl border bg-white p-3 text-xs text-muted-foreground group-data-[collapsible=icon]:hidden"><div className="mb-2 flex items-center gap-2 font-semibold text-teal-800"><ShieldCheck className="size-4"/> Sandbox an toàn</div>Dữ liệu giả lập. Không kết nối khách hàng thật. Không gửi tin nhắn ra nhà cung cấp.</div></SidebarFooter></Sidebar>;}
-export function Layout({children}:{children?:ReactNode}){const {session,refresh,logout}=useSession();const {pathname}=useLocation();const title=navigation.find(([path])=>path==='/'?pathname==='/':pathname.startsWith(path))?.[1]??'Chi tiết hồ sơ';return <SidebarProvider><AppSidebar/><main className="ml-auto flex h-svh w-full min-w-0 flex-col peer-data-[state=expanded]:md:w-[calc(100%-var(--sidebar-width))] peer-data-[state=collapsed]:md:w-[calc(100%-var(--sidebar-width-icon)-1rem)]"><header className="flex h-16 shrink-0 items-center gap-3 border-b bg-white px-4 md:px-7"><SidebarTrigger/><div className="min-w-0 flex-1"><p className="text-[10px] uppercase tracking-widest text-muted-foreground">North Start / Workspace</p><p className="truncate text-sm font-semibold">{title}</p></div><Badge variant="outline" className="hidden sm:inline-flex">SYNTHETIC ONLY</Badge><Button size="icon" variant="ghost" title="Làm mới phiên" onClick={()=>void refresh()}><RefreshCw/></Button><div className="hidden border-l pl-4 text-right sm:block"><p className="text-xs font-semibold">{subjectLabel(session)}</p><p className="text-[11px] text-muted-foreground">{session.context?.role} · {NorthStartPermissionProvider.canManage(session)?'Quản lý':'Thành viên'}</p></div><Button size="icon" variant="ghost" title="Đăng xuất" onClick={()=>void logout()}><LogOut/></Button></header><div className="flex-1 overflow-auto p-4 md:p-7"><Suspense fallback={<p>Đang tải workspace…</p>}>{children}</Suspense></div></main></SidebarProvider>;}
+import { Suspense, type ReactNode } from 'react';
+import { Link, useLocation } from 'react-router';
+import {
+  BarChart3, BookOpen, ChartNoAxesCombined, Compass, KanbanSquare, LayoutDashboard,
+  ListChecks, LogOut, MessagesSquare, Plug, RefreshCw, ScanLine, Settings, Users,
+} from 'lucide-react';
+import {
+  SidebarProvider, SidebarTrigger, Sidebar, SidebarHeader, SidebarContent, SidebarGroup,
+  SidebarGroupContent, SidebarMenu, SidebarMenuItem, SidebarMenuButton, useSidebar,
+} from '@/components/ui/sidebar';
+import { Button } from '@/components/ui/button';
+import { Badge } from '@/components/ui/badge';
+import { useSession, subjectLabel } from '@/providers/north-start';
+import { useSessionActions } from './useSessionActions';
+
+const navigation = [
+  ['/', 'Tổng quan', LayoutDashboard],
+  ['/inbox', 'Hộp thư đa kênh', MessagesSquare],
+  ['/leads', 'CRM · Khách tiềm năng', Users],
+  ['/pipeline', 'Tiến độ bán hàng', KanbanSquare],
+  ['/tasks', 'Công việc & Theo dõi', ListChecks],
+  ['/ads', 'Quảng cáo & Chiến dịch', ChartNoAxesCombined],
+  ['/knowledge', 'Kho tri thức', BookOpen],
+  ['/intelligence', 'Thông tin thương mại', ScanLine],
+  ['/integrations', 'Trung tâm tích hợp', Plug],
+  ['/reports', 'Báo cáo & Phân tích', BarChart3],
+  ['/settings', 'Cài đặt', Settings],
+] as const;
+
+function matches(pathname: string, path: string) {
+  return pathname === path || (path !== '/' && pathname.startsWith(path + '/'));
+}
+
+function AppSidebar() {
+  const { pathname } = useLocation();
+  const { setOpenMobile } = useSidebar();
+  return (
+    <Sidebar variant="floating" collapsible="icon">
+      <SidebarHeader className="pb-5 pt-4">
+        <Link to="/" aria-label="North Start · Tổng quan" className="flex items-center gap-3 px-2">
+          <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-primary text-primary-foreground">
+            <Compass className="size-5" />
+          </span>
+          <strong className="text-lg tracking-tight group-data-[collapsible=icon]:hidden">North Start</strong>
+        </Link>
+      </SidebarHeader>
+      <SidebarContent>
+        <SidebarGroup>
+          <SidebarGroupContent>
+            <nav aria-label="Điều hướng chính">
+              <SidebarMenu>
+                {navigation.map(([to, label, Icon]) => {
+                  const active = matches(pathname, to);
+                  return <SidebarMenuItem key={to}>
+                    <SidebarMenuButton className="h-10" isActive={active} tooltip={label}
+                      render={<Link to={to} aria-current={active ? 'page' : undefined} onClick={() => setOpenMobile(false)} />}>
+                      <Icon className="size-4" /><span>{label}</span>
+                    </SidebarMenuButton>
+                  </SidebarMenuItem>;
+                })}
+              </SidebarMenu>
+            </nav>
+          </SidebarGroupContent>
+        </SidebarGroup>
+      </SidebarContent>
+    </Sidebar>
+  );
+}
+
+export function Layout({ children }: { children?: ReactNode }) {
+  const { session } = useSession();
+  const { pathname } = useLocation();
+  const { pending, error, run } = useSessionActions();
+  const title = navigation.find(([path]) => matches(pathname, path))?.[1] ?? 'Chi tiết hồ sơ';
+  return (
+    <SidebarProvider>
+      <AppSidebar />
+      <main className="ml-auto flex h-svh w-full min-w-0 flex-col peer-data-[state=expanded]:md:w-[calc(100%-var(--sidebar-width))] peer-data-[state=collapsed]:md:w-[calc(100%-var(--sidebar-width-icon)-1rem)]">
+        <header className="flex h-16 shrink-0 items-center gap-3 border-b bg-card px-page">
+          <SidebarTrigger aria-label="Bật hoặc tắt điều hướng" />
+          <p className="min-w-0 flex-1 truncate text-sm font-semibold">{title}</p>
+          {session.syntheticOnly && <Badge variant="outline" className="hidden sm:inline-flex">Dữ liệu giả lập</Badge>}
+          <Button size="icon" variant="ghost" title="Làm mới phiên" aria-label="Làm mới phiên" disabled={pending} onClick={() => void run('refresh')}>
+            <RefreshCw />
+          </Button>
+          <p className="hidden max-w-44 truncate border-l pl-4 text-right text-xs font-semibold sm:block">{subjectLabel(session)}</p>
+          <Button size="icon" variant="ghost" title="Đăng xuất" aria-label="Đăng xuất" disabled={pending} onClick={() => void run('logout')}>
+            <LogOut />
+          </Button>
+        </header>
+        {error && <p role="alert" className="border-b bg-red-50 px-page py-3 text-sm text-red-800">{error}</p>}
+        <div className="flex-1 overflow-auto p-page">
+          <Suspense fallback={<p role="status">Đang tải…</p>}>{children}</Suspense>
+        </div>
+      </main>
+    </SidebarProvider>
+  );
+}

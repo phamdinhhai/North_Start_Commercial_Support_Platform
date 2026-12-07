@@ -4,7 +4,7 @@ import {ArrowUpRight, BarChart3} from 'lucide-react';
 import {Card, CardHeader, CardContent, CardTitle} from '@/components/ui/card';
 import {Button} from '@/components/ui/button';
 import {PageTitle, useRemote, ErrorNotice, EmptyState} from '@/app/shared';
-import {northStart, useSession, NorthStartPermissionProvider} from '@/providers/north-start';
+import {northStart, useSession, NorthStartPermissionProvider, workspaceClassification} from '@/providers/north-start';
 
 interface ManagerException {
   leadId: string;
@@ -70,7 +70,10 @@ function observationTime(timestamp: string) {
 export function ReportsPage({intelligence = false}: {intelligence?: boolean}) {
   const {session} = useSession();
   const allowed = NorthStartPermissionProvider.canManage(session);
-  const [classification, setClassification] = useState<Classification>('synthetic');
+  const initialClassification = workspaceClassification(session);
+  const [selectedClassification, setClassification] = useState<Classification>(initialClassification);
+  const isolated = initialClassification === 'synthetic';
+  const classification = isolated ? selectedClassification : initialClassification;
   const [category, setCategory] = useState<ExceptionCategory>('all');
   const [cursors, setCursors] = useState<(string | undefined)[]>([undefined]);
   const pageNumber = cursors.length;
@@ -80,7 +83,7 @@ export function ReportsPage({intelligence = false}: {intelligence?: boolean}) {
   useEffect(() => {
     setCursors([undefined]);
   }, [classification, category, sessionKey]);
-  const title = intelligence ? 'Commercial Intelligence' : 'Báo cáo vận hành';
+  const title = intelligence ? 'Thông tin thương mại' : 'Báo cáo vận hành';
   const description = intelligence
     ? 'Xem bằng chứng và ngữ cảnh cần đối chiếu trong hồ sơ. Doanh thu chưa được xác minh.'
     : 'Xem công việc quá hạn, bàn giao đang chờ và thông tin còn thiếu.';
@@ -94,6 +97,7 @@ export function ReportsPage({intelligence = false}: {intelligence?: boolean}) {
           cursor={cursor}
           pageNumber={pageNumber}
           classification={classification}
+          showClassification={isolated}
           category={category}
           onClassificationChange={value => {
             setCursors([undefined]);
@@ -113,6 +117,7 @@ function ExceptionPage({
   cursor,
   pageNumber,
   classification,
+  showClassification,
   category,
   onClassificationChange,
   onCategoryChange,
@@ -122,6 +127,7 @@ function ExceptionPage({
   cursor?: string;
   pageNumber: number;
   classification: Classification;
+  showClassification: boolean;
   category: ExceptionCategory;
   onClassificationChange: (value: Classification) => void;
   onCategoryChange: (value: ExceptionCategory) => void;
@@ -156,15 +162,15 @@ function ExceptionPage({
     <CardHeader>
       <CardTitle className="flex items-center gap-2 text-base"><BarChart3 className="size-4"/>Ngoại lệ cần xem xét</CardTitle>
       <div className="mt-3 flex flex-wrap gap-4 text-sm">
-        <label className="flex items-center gap-2">
+        {showClassification && <label className="flex items-center gap-2">
           <span className="font-medium">Phân loại dữ liệu</span>
           <select value={classification} onChange={event => onClassificationChange(event.target.value as Classification)} aria-label="Phân loại dữ liệu" className="rounded-md border bg-background px-2 py-1">
-            <option value="real">Real</option>
-            <option value="synthetic">Synthetic</option>
-            <option value="unknown">Unknown</option>
+            <option value="real">Dữ liệu vận hành</option>
+            <option value="synthetic">Dữ liệu giả lập</option>
+            <option value="unknown">Chưa xác định</option>
             <option value="all">Tất cả</option>
           </select>
-        </label>
+        </label>}
         <label className="flex items-center gap-2">
           <span className="font-medium">Nhóm ngoại lệ</span>
           <select value={category} onChange={event => onCategoryChange(event.target.value as ExceptionCategory)} aria-label="Nhóm ngoại lệ" className="rounded-md border bg-background px-2 py-1">

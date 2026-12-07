@@ -82,15 +82,15 @@ export async function assertManagedAdsRows(page, fixture) {
   }
   assert.deepEqual(row.latestMetrics, fixture.metrics);
   assert.equal(row.contextDigest.provider, fixture.provider);
-  const rendered = page.getByRole('region', { name: 'Durable reporting rows' }).getByRole('row')
+  const rendered = page.getByTestId('ads-reporting').getByRole('row')
     .filter({ hasText: fixture.nativeResourceId });
-  await expect(rendered).toContainText(fixture.name ?? 'UNKNOWN');
+  await expect(rendered).toContainText(fixture.name ?? 'Chưa có dữ liệu');
   await expect(rendered).toContainText('USD / currency-major-decimal');
   await expect(rendered).toContainText(reportDate);
   await expect(rendered).toContainText(timezone);
   await expect(rendered).toContainText(fixture.metrics.spend);
   await expect(rendered.getByRole('cell', { name: fixture.metrics.impressions, exact: true })).toBeVisible();
-  await expect(rendered.getByRole('cell', { name: fixture.metrics.clicks ?? 'UNKNOWN', exact: true })).toBeVisible();
+  await expect(rendered.getByRole('cell', { name: fixture.metrics.clicks ?? 'Chưa có dữ liệu', exact: true })).toBeVisible();
   const spend = rendered.getByRole('cell', { name: fixture.metrics.spend, exact: true });
   await expect(spend).toBeInViewport();
   return row.id;
@@ -104,18 +104,18 @@ export async function assertAdsAvailabilityStates(page, url) {
   await page.route(reporting, holdReporting);
   try {
     await page.goto(url);
-    await expect(page.getByRole('status').filter({ hasText: 'Loading provider reporting' })).toBeVisible();
+    await expect(page.getByTestId('ads-reporting-loading')).toBeVisible();
   } finally {
     release();
     await page.unrouteAll({ behavior: 'wait' });
   }
-  await expect(page.getByRole('status').filter({ hasText: 'No provider observations in this workspace.' })).toBeVisible();
+  await expect(page.getByTestId('ads-reporting-empty')).toBeVisible();
 
   const failReporting = route => route.fulfill({ status: 503, json: { code: 'REPORTING_UNAVAILABLE' } });
   await page.route(reporting, failReporting);
   try {
     await page.reload();
-    await expect(page.getByRole('alert').filter({ hasText: 'Provider reporting is unavailable.' })).toBeVisible();
+    await expect(page.getByTestId('ads-reporting-error')).toBeVisible();
   } finally {
     await page.unroute(reporting, failReporting);
   }

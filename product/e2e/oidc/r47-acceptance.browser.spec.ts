@@ -27,6 +27,35 @@ async function edit(page: Page, text: string) {
   await page.locator('#reason').fill('Invented QA correction');
 }
 
+test('React logout reports an unconfirmed failure and retry revokes the browser session', async ({ page, context, request }) => {
+  await login(page, 'owner');
+  const cookie = (await context.cookies()).find(item => item.name === 'north_session');
+  expect(cookie).toBeDefined();
+  await page.goto('app/#/leads');
+  const logout = page.getByRole('button', { name: 'Đăng xuất', exact: true }).first();
+  const unavailable = (route: import('@playwright/test').Route) => route.fulfill({
+    status: 503, json: { code: 'AUDIT_UNAVAILABLE' },
+  });
+  await page.route('**/v1/auth/logout', unavailable);
+  await logout.click();
+  await expect(page.getByRole('alert').filter({ hasText: 'Chưa thể xác nhận đã đăng xuất.' })).toHaveText('Chưa thể xác nhận đã đăng xuất. Hãy thử lại.');
+  await expect(page.getByRole('heading', { name: 'Khách tiềm năng' })).toBeVisible();
+  expect(await page.evaluate(async () => (await (await fetch('/v1/auth/session')).json()).authenticated)).toBe(true);
+
+  await page.unroute('**/v1/auth/logout', unavailable);
+  await page.goto('app/#/ads');
+  const [revoked] = await Promise.all([
+    page.waitForResponse(response => response.url().endsWith('/v1/auth/logout') && response.request().method() === 'POST'),
+    logout.click(),
+  ]);
+  expect(revoked.status()).toBe(204);
+  await expect(page.getByRole('heading', { name: 'Đăng nhập', exact: true })).toBeVisible();
+  expect((await request.get('pilot/leads', { headers: { cookie: cookie!.name + '=' + cookie!.value } })).status()).toBe(401);
+  await page.goBack();
+  await expect(page.getByRole('heading', { name: 'Đăng nhập', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Khách tiềm năng' })).toHaveCount(0);
+});
+
 test('actual OIDC expired session recovers in another tab, explicit retry and concurrent 409 preserve draft', async ({ page, context, request }) => {
   let contextWrites = 0;
   page.on('request', r => { if (r.method() === 'POST' && /\/leads\/[^/]+\/context$/.test(new URL(r.url()).pathname)) contextWrites++; });

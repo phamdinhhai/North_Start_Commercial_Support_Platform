@@ -100,7 +100,7 @@ test("React commercial continuity opens persisted Conversation and authorized Le
   const expectedUtterance = visibleConversation.messages[0].utterance;
 
   await page.goto("app/#/inbox");
-  await page.getByRole("button", { name: /Conversation native/ }).click();
+  await page.getByTestId("inbox-conversations").click();
   await expect(page.getByTestId("inbox-page")).toBeVisible();
   await expect(
     page.getByRole("heading", { name: conversationId, exact: true }),

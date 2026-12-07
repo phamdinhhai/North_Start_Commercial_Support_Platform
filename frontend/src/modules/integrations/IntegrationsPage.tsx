@@ -8,6 +8,7 @@ import { SyntheticProviderReadPanel } from './SyntheticProviderReadPanel';
 import { GovernedTagFixturePanel } from './GovernedTagFixturePanel';
 import { MetaLeadQualificationPanel } from './MetaLeadQualificationPanel';
 import { MetaPreLeadReview } from './MetaPreLeadReview';
+import { ProviderCatalog } from './ProviderCatalog';
 
 const apiSurfaceNames: ReadonlyMap<string, string> = new Map([
   ['tiktok-marketing', 'TikTok Marketing'],
@@ -18,8 +19,8 @@ const apiSurfaceNames: ReadonlyMap<string, string> = new Map([
   ['tiktok-campaigns', 'TikTok Campaigns'],
   ['tiktok-ad-groups', 'TikTok Ad Groups'],
   ['tiktok-ads', 'TikTok Ads'],
-  ['meta-page-conversations', 'Meta Messenger ? H?i tho?i'],
-  ['meta-page-message-history', 'Meta Messenger ? L?ch s? tin nh?n'],
+  ['meta-page-conversations', 'Meta Messenger · Hội thoại'],
+  ['meta-page-message-history', 'Meta Messenger · Lịch sử tin nhắn'],
   ['meta-lead-forms', 'Meta Lead Forms'],
   ['google-ads-ad-groups', 'Google Ads Ad Groups'],
   ['pancake-pos-orders', 'Pancake POS Orders'],
@@ -132,8 +133,12 @@ function EnrollmentRows({ enrollments }: { enrollments: readonly EnrollmentHealt
 }
 
 export function IntegrationsPage() {
-  const { generation } = useSession();
-  return <WorkspaceIntegrations key={generation} />;
+  const { generation, session } = useSession();
+  return <>
+    <PageTitle title="Trung tâm tích hợp" description="Chọn nền tảng để xem phạm vi dữ liệu và yêu cầu kết nối." />
+    <ProviderCatalog key={generation} />
+    {session.sourceIntegration && <WorkspaceIntegrations key={generation} />}
+  </>;
 }
 
 function WorkspaceIntegrations() {
@@ -165,7 +170,7 @@ function WorkspaceIntegrations() {
 
   return (
     <>
-      <PageTitle title="Trung tâm tích hợp" description="Theo dõi luồng đồng bộ, enrollment và receipt trong workspace." />
+      <h2 className="mb-3 text-base font-semibold">Vận hành môi trường cách ly</h2>
       {admin && session.context && <SyntheticProviderReadPanel
         workspaceId={session.context.workspaceId} onReceipt={() => setReceiptRevision(value => value + 1)} />}
       {admin && session.context && <GovernedTagFixturePanel key={session.context.workspaceId + ':' + session.context.userId} />}

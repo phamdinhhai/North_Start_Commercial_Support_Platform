@@ -2,7 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Link, useSearchParams } from 'react-router';
 import { Button } from '@/components/ui/button';
-import { northStart, NorthStartPermissionProvider, useSession } from '@/providers/north-start';
+import { northStart, NorthStartPermissionProvider, useSession, workspaceClassification } from '@/providers/north-start';
 
 type Source = { sourceKind: string; sourceSystem: string; sourceRef: string; capturedAt: string };
 type Retention = { mode: string; ttlSeconds?: number; expiresAt?: string };
@@ -125,7 +125,7 @@ export function KnowledgePage() {
     queryKey: [...prefix, 'search', query], enabled: Boolean(query) && list.isSuccess,
     queryFn: ({ signal }) => read<{ hits: Hit[] }>('/search?' + new URLSearchParams({ q: query }), signal),
   });
-  const canManage = NorthStartPermissionProvider.canManage(session);
+  const canManage = NorthStartPermissionProvider.canManage(session) && workspaceClassification(session) === 'synthetic';
   const doc = detail.isError ? undefined : detail.data;
   const expired = Boolean(doc?.retention.expiresAt && Date.parse(doc.retention.expiresAt) <= Date.now());
   const saved = (documentId: string, version: number) => {
