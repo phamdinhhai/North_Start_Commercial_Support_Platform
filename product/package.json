@@ -39,7 +39,13 @@
     "test:registry": "node --test scripts/registry-validation.test.mjs",
     "architecture:check": "node scripts/check-architecture.mjs --report",
     "architecture:check:strict": "node scripts/check-architecture.mjs",
-    "test:ail:research": "node --test scripts/ail/facebook-research-summary.test.mjs scripts/ail/facebook-tag-research-policy.test.mjs scripts/ail/websocket-fault-probe.test.mjs scripts/ail/research-capture-gate.test.mjs"
+    "test:ail:research": "node --test scripts/ail/facebook-research-summary.test.mjs scripts/ail/facebook-tag-research-policy.test.mjs scripts/ail/websocket-fault-probe.test.mjs scripts/ail/research-capture-gate.test.mjs",
+    "runtime:start": "node scripts/runtime-ctl.mjs start",
+    "runtime:stop": "node scripts/runtime-ctl.mjs stop",
+    "runtime:restart": "node scripts/runtime-ctl.mjs restart",
+    "runtime:status": "node scripts/runtime-ctl.mjs status",
+    "runtime:verify": "node scripts/runtime-ctl.mjs verify",
+    "test:runtime-ctl": "node --test scripts/runtime-ctl.test.mjs"
   },
   "dependencies": {
     "@hubspot/api-client": "14.1.3",
