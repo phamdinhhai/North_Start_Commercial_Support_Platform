@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { ArrowLeft, ArrowRight, CheckCircle2, ExternalLink, Plug, RefreshCw, ShieldAlert } from 'lucide-react';
 import { Link } from 'react-router';
+import { HttpError } from 'ra-core';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
@@ -8,6 +9,54 @@ import { Label } from '@/components/ui/label';
 import { ErrorNotice } from '@/app/shared';
 import { northStart, NorthStartPermissionProvider, useSession } from '@/providers/north-start';
 import type { ProviderCatalogEntry } from './ProviderCatalog';
+
+interface IntegrationSyncResult {
+  readonly syncJobId: string;
+  readonly connectionId: string;
+  readonly provider: string;
+  readonly mode: 'initial' | 'manual';
+  readonly state: 'QUEUED' | 'RUNNING' | 'COMPLETED' | 'FAILED' | 'REAUTHORIZATION_REQUIRED';
+  readonly executionMode: 'disabled' | 'synthetic' | 'live';
+  readonly completeness: 'UNKNOWN';
+  readonly recordsAcquired: number | null;
+  readonly idempotentReplay: boolean;
+  readonly requestedAt: string;
+  readonly nextAction: string;
+}
+
+const syncStateLabel: Readonly<Record<IntegrationSyncResult['state'], string>> = {
+  QUEUED: 'Đã xếp hàng (QUEUED)',
+  RUNNING: 'Đang chạy (RUNNING)',
+  COMPLETED: 'Hoàn tất (COMPLETED)',
+  FAILED: 'Thất bại (FAILED)',
+  REAUTHORIZATION_REQUIRED: 'Cần cấp quyền lại (REAUTHORIZATION_REQUIRED)',
+};
+
+const executionModeLabel: Readonly<Record<IntegrationSyncResult['executionMode'], string>> = {
+  disabled: 'Tắt (disabled)',
+  synthetic: 'Môi trường cách ly (synthetic)',
+  live: 'Trực tiếp (live)',
+};
+
+function formatSyncError(cause: unknown): string {
+  if (cause instanceof HttpError) {
+    const code = typeof cause.body?.code === 'string' ? cause.body.code : '';
+    if (cause.status === 403 && code === 'PROVIDER_EXECUTION_DISABLED') {
+      return '403 PROVIDER_EXECUTION_DISABLED: Môi trường hiện tại đang tắt thực thi nhà cung cấp. Bật PROVIDER_EXECUTION_MODE hoặc liên hệ quản trị hạ tầng rồi thử lại.';
+    }
+    if (cause.status === 403) {
+      return `403 ${code || 'FORBIDDEN'}: Cần quyền Quản trị viên (Admin) ở phiên không phải demo để khởi tạo đồng bộ.`;
+    }
+    if (cause.status === 409 && code === 'REAUTHORIZATION_REQUIRED') {
+      return '409 REAUTHORIZATION_REQUIRED: Kết nối đã bị thu hồi hoặc hết hiệu lực. Cần cấp quyền lại trước khi đồng bộ.';
+    }
+    if (cause.status === 409) {
+      return `409 ${code || 'CONFLICT'}: Không thể đồng bộ kết nối ở trạng thái hiện tại.`;
+    }
+    return cause.message || 'Không thể khởi tạo đồng bộ.';
+  }
+  return cause instanceof Error ? cause.message : 'Lỗi mạng khi gọi đồng bộ. Vui lòng thử lại.';
+}
 
 const destinationRouteByModule: Readonly<Record<string, string>> = {
   'Quảng cáo & Chiến dịch': '/ads',
@@ -74,7 +123,8 @@ export function ConnectWizard({ provider, environment, onClose, onConnected }: C
   const [step, setStep] = useState<WizardStep>('prerequisites');
   const [accountId, setAccountId] = useState(syntheticProfile?.placeholder ?? '');
   const [createdConnectionId, setCreatedConnectionId] = useState<string | null>(null);
-  const [syncMessage, setSyncMessage] = useState('');
+  const [syncIdempotencyKey, setSyncIdempotencyKey] = useState<string>(() => crypto.randomUUID());
+  const [syncResult, setSyncResult] = useState<IntegrationSyncResult | null>(null);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
 
@@ -96,6 +146,8 @@ export function ConnectWizard({ provider, environment, onClose, onConnected }: C
         redirectOnForbidden: false,
       });
       setCreatedConnectionId(created.id);
+      setSyncIdempotencyKey(crypto.randomUUID());
+      setSyncResult(null);
       onConnected();
       setStep('sync');
     } catch (cause) {
@@ -105,17 +157,30 @@ export function ConnectWizard({ provider, environment, onClose, onConnected }: C
     }
   }
 
-  async function checkSyncStatus() {
+  async function triggerInitialSync() {
+    if (!createdConnectionId) {
+      setError('Chưa xác định được mã kết nối để khởi tạo đồng bộ.');
+      return;
+    }
     setPending(true);
     setError('');
     try {
-      const report = await northStart.request<{ items: readonly unknown[] }>('/v1/source-integrations/sync-health', {
-        redirectOnForbidden: false,
-      });
-      setSyncMessage(`Đã kiểm tra trạng thái đồng bộ (${report.items.length} luồng đang theo dõi trong workspace).`);
+      const result = await northStart.request<IntegrationSyncResult>(
+        `/v1/integrations/connections/${encodeURIComponent(createdConnectionId)}/sync`,
+        {
+          method: 'POST',
+          body: JSON.stringify({
+            idempotencyKey: syncIdempotencyKey,
+            mode: 'initial',
+          }),
+          redirectOnForbidden: false,
+        },
+      );
+      setSyncResult(result);
+      onConnected();
       setStep('done');
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Chưa thể kiểm tra trạng thái đồng bộ.');
+      setError(formatSyncError(cause));
     } finally {
       setPending(false);
     }
@@ -214,11 +279,12 @@ export function ConnectWizard({ provider, environment, onClose, onConnected }: C
             Đã tạo kết nối thành công {createdConnectionId ? `(${createdConnectionId.slice(0, 8)}…)` : ''}.
           </p>
           <p className="text-xs text-muted-foreground">
-            Kết nối chưa tự động coi là đã đồng bộ cho đến khi hệ thống kiểm tra và ghi nhận dữ liệu thực tế từ nguồn.
+            Kết nối chưa tự động coi là đã đồng bộ cho đến khi máy chủ ghi nhận yêu cầu đồng bộ và dữ liệu thực tế từ nguồn.
           </p>
           <div className="flex flex-wrap gap-2">
-            <Button type="button" size="sm" disabled={pending} onClick={() => void checkSyncStatus()}>
-              <RefreshCw className="mr-1 size-4" /> {pending ? 'Đang kiểm tra…' : 'Kiểm tra trạng thái đồng bộ'}
+            <Button type="button" size="sm" disabled={pending} onClick={() => void triggerInitialSync()}>
+              <RefreshCw className="mr-1 size-4" />
+              {pending ? 'Đang khởi tạo đồng bộ…' : error ? 'Thử khởi tạo đồng bộ lại' : 'Khởi tạo đồng bộ'}
             </Button>
           </div>
         </div>
@@ -230,7 +296,33 @@ export function ConnectWizard({ provider, environment, onClose, onConnected }: C
             <CheckCircle2 className="size-4" aria-hidden="true" />
             Kết nối đã sẵn sàng trong Trung tâm tích hợp.
           </p>
-          {syncMessage && <p className="text-xs text-muted-foreground">{syncMessage}</p>}
+          {syncResult && (
+            <dl className="grid gap-2 rounded-lg border bg-muted/30 p-3 text-xs sm:grid-cols-2">
+              <div>
+                <dt className="text-muted-foreground">Trạng thái tác vụ</dt>
+                <dd className="font-semibold text-foreground">{syncStateLabel[syncResult.state]}</dd>
+              </div>
+              <div>
+                <dt className="text-muted-foreground">Chế độ thực thi</dt>
+                <dd className="font-semibold text-foreground">{executionModeLabel[syncResult.executionMode]}</dd>
+              </div>
+              <div>
+                <dt className="text-muted-foreground">Bản ghi đã ghi nhận</dt>
+                <dd className="font-semibold text-foreground">
+                  {syncResult.recordsAcquired === null ? 'UNKNOWN' : syncResult.recordsAcquired}
+                  {' · '}Độ đầy đủ {syncResult.completeness}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-muted-foreground">Mã tác vụ</dt>
+                <dd className="font-mono text-[11px] text-foreground">{syncResult.syncJobId}</dd>
+              </div>
+              <div className="sm:col-span-2">
+                <dt className="text-muted-foreground">Bước tiếp theo</dt>
+                <dd className="text-foreground">{syncResult.nextAction}</dd>
+              </div>
+            </dl>
+          )}
           <div className="flex flex-wrap gap-2 pt-1">
             {provider.destinationModules.map(mod => {
               const route = destinationRouteByModule[mod];
