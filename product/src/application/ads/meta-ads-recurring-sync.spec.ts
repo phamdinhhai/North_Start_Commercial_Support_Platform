@@ -46,4 +46,3 @@ describe('Meta recurring scoped page', () => {
     },
   );
 });
-
