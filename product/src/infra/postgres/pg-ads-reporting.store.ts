@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
-import { PostgresService } from './postgres.service';
+import { PostgresService, type SqlExecutor } from './postgres.service';
 import type { AdsReportingObservation, AdsReportingObservationInput, AdsReportingStore } from '../../ports/ads-reporting';
 
 export class PgAdsReportingStore implements AdsReportingStore {
@@ -11,94 +11,93 @@ export class PgAdsReportingStore implements AdsReportingStore {
     nativeDeliveryId: string,
     provenance: Record<string, unknown> = {},
   ): Promise<AdsReportingObservation> {
-    return this.db.withTransaction(async tx => {
-      const authority = await tx.query(
-        `SELECT b.credential_version
-          FROM ads_provider_binding b
-          JOIN source_connection c ON c.workspace_id=b.workspace_id AND c.id=b.connection_id AND c.status='active'
-          JOIN synthetic_provider_credential v ON v.workspace_id=b.workspace_id AND v.connection_id=b.connection_id
-            AND v.provider=b.provider AND v.version=b.credential_version
-            AND v.revoked_at IS NULL AND v.expires_at>clock_timestamp()
-          WHERE b.workspace_id=$1 AND b.connection_id=$2 AND b.provider=$3
-            AND b.purpose='acquisition-reporting' AND b.advertiser_scope=$4 AND b.credential_version=$5
-          FOR SHARE OF b, c, v`,
-        [input.workspaceId, input.connectionId, input.provider, input.advertiserScope, input.credentialVersion],
+    return this.db.withTransaction(async tx => (await this.recordWithDeliveryInTx(tx, input, nativeDeliveryId, provenance)).observation);
+  }
+
+  async recordWithDeliveryInTx(
+    tx: SqlExecutor,
+    input: AdsReportingObservationInput,
+    nativeDeliveryId: string,
+    provenance: Record<string, unknown> = {},
+  ): Promise<{ observation: AdsReportingObservation; duplicate: boolean }> {
+    const authority = await tx.query(
+      `SELECT b.credential_version
+        FROM ads_provider_binding b
+        JOIN source_connection c ON c.workspace_id=b.workspace_id AND c.id=b.connection_id AND c.status='active'
+        JOIN synthetic_provider_credential v ON v.workspace_id=b.workspace_id AND v.connection_id=b.connection_id
+          AND v.provider=b.provider AND v.version=b.credential_version
+          AND v.revoked_at IS NULL AND v.expires_at>clock_timestamp()
+        WHERE b.workspace_id=$1 AND b.connection_id=$2 AND b.provider=$3
+          AND b.purpose='acquisition-reporting' AND b.advertiser_scope=$4 AND b.credential_version=$5
+        FOR SHARE OF b, c, v`,
+      [input.workspaceId, input.connectionId, input.provider, input.advertiserScope, input.credentialVersion],
+    );
+    if (authority.rows.length !== 1) throw new Error('CREDENTIAL_FENCE_CONFLICT');
+
+    const existing = await this.findExistingDelivery(tx, input.workspaceId, nativeDeliveryId);
+    if (existing) {
+      if (!this.matchesExistingDelivery(existing, input, provenance)) throw new Error('DELIVERY_PAYLOAD_CONFLICT');
+      return { observation: this.mapObservation(existing, existing.latest_metrics as Record<string, unknown>), duplicate: true };
+    }
+
+    const id = randomUUID();
+    const inserted = await tx.query<Record<string, unknown>>(
+      `INSERT INTO ads_reporting_observation
+        (id,workspace_id,connection_id,provider,purpose,credential_version,native_resource_id,advertiser_scope,period_start,period_end,account_timezone,currency,units,query_shape,dimensions,metrics,context_digest,completeness)
+        VALUES ($1,$2,$3,$4,'acquisition-reporting',$5,$6,$7,$8,$9,$10,$11,$12,$13,$14::jsonb,$15::jsonb,$16::jsonb,$17)
+        ON CONFLICT (workspace_id,connection_id,provider,purpose,native_resource_id,period_start,period_end,query_shape,dimensions)
+        DO NOTHING RETURNING *`,
+      [
+        id, input.workspaceId, input.connectionId, input.provider, input.credentialVersion,
+        input.nativeResourceId, input.advertiserScope, input.periodStart, input.periodEnd,
+        input.accountTimezone, input.currency, input.units, input.queryShape,
+        JSON.stringify(input.dimensions), JSON.stringify(input.metrics),
+        JSON.stringify(input.contextDigest), input.completeness,
+      ],
+    );
+    const row = inserted.rows[0] ?? (await tx.query<Record<string, unknown>>(
+      `SELECT * FROM ads_reporting_observation
+        WHERE workspace_id=$1 AND connection_id=$2 AND provider=$3 AND purpose='acquisition-reporting'
+          AND native_resource_id=$4 AND period_start=$5 AND period_end=$6 AND query_shape=$7 AND dimensions=$8::jsonb
+        FOR UPDATE`,
+      [
+        input.workspaceId, input.connectionId, input.provider, input.nativeResourceId,
+        input.periodStart, input.periodEnd, input.queryShape, JSON.stringify(input.dimensions),
+      ],
+    )).rows[0];
+    if (!row) throw new Error('OBSERVATION_NOT_FOUND');
+
+    const deliveryInserted = await tx.query(
+      `INSERT INTO ads_reporting_delivery(id,observation_id,workspace_id,native_delivery_id,provenance)
+        VALUES($1,$2,$3,$4,$5::jsonb)
+        ON CONFLICT (workspace_id,native_delivery_id) DO NOTHING`,
+      [randomUUID(), row.id, input.workspaceId, nativeDeliveryId, JSON.stringify(provenance)],
+    );
+    if (deliveryInserted.rowCount !== 1) {
+      const concurrent = await this.findExistingDelivery(tx, input.workspaceId, nativeDeliveryId);
+      if (!concurrent) throw new Error('OBSERVATION_NOT_FOUND');
+      if (!this.matchesExistingDelivery(concurrent, input, provenance)) throw new Error('DELIVERY_PAYLOAD_CONFLICT');
+      return { observation: this.mapObservation(concurrent, concurrent.latest_metrics as Record<string, unknown>), duplicate: true };
+    }
+
+    if (inserted.rows[0]) {
+      return { observation: this.mapObservation(row), duplicate: false };
+    }
+
+    const latest = await tx.query<{ metrics: Record<string, unknown>; revision: number }>(
+      `SELECT
+        COALESCE((SELECT metrics FROM ads_reporting_metric_revision WHERE observation_id=$1 ORDER BY revision DESC LIMIT 1),$2::jsonb) AS metrics,
+        COALESCE((SELECT max(revision) FROM ads_reporting_metric_revision WHERE observation_id=$1),0)::int AS revision`,
+      [row.id, JSON.stringify(row.metrics)],
+    );
+    const currentMetrics = latest.rows[0].metrics;
+    const contextConflict = !isDeepStrictEqual(row.context_digest, input.contextDigest);
+    if (!isDeepStrictEqual(currentMetrics, input.metrics)) {
+      await tx.query(
+        `INSERT INTO ads_reporting_metric_revision(id,observation_id,revision,metrics,context_digest)
+          VALUES($1,$2,$3,$4::jsonb,$5::jsonb)`,
+        [randomUUID(), row.id, latest.rows[0].revision + 1, JSON.stringify(input.metrics), JSON.stringify(input.contextDigest)],
       );
-      if (authority.rows.length !== 1) throw new Error('CREDENTIAL_FENCE_CONFLICT');
-
-      const existing = await this.findExistingDelivery(tx, input.workspaceId, nativeDeliveryId);
-      if (existing) {
-        if (!this.matchesExistingDelivery(existing, input, provenance)) throw new Error('DELIVERY_PAYLOAD_CONFLICT');
-        return this.mapObservation(existing, existing.latest_metrics as Record<string, unknown>);
-      }
-
-      const id = randomUUID();
-      const inserted = await tx.query<Record<string, unknown>>(
-        `INSERT INTO ads_reporting_observation
-          (id,workspace_id,connection_id,provider,purpose,credential_version,native_resource_id,advertiser_scope,period_start,period_end,account_timezone,currency,units,query_shape,dimensions,metrics,context_digest,completeness)
-          VALUES ($1,$2,$3,$4,'acquisition-reporting',$5,$6,$7,$8,$9,$10,$11,$12,$13,$14::jsonb,$15::jsonb,$16::jsonb,$17)
-          ON CONFLICT (workspace_id,connection_id,provider,purpose,native_resource_id,period_start,period_end,query_shape,dimensions)
-          DO NOTHING RETURNING *`,
-        [
-          id, input.workspaceId, input.connectionId, input.provider, input.credentialVersion,
-          input.nativeResourceId, input.advertiserScope, input.periodStart, input.periodEnd,
-          input.accountTimezone, input.currency, input.units, input.queryShape,
-          JSON.stringify(input.dimensions), JSON.stringify(input.metrics),
-          JSON.stringify(input.contextDigest), input.completeness,
-        ],
-      );
-      const row = inserted.rows[0] ?? (await tx.query<Record<string, unknown>>(
-        `SELECT * FROM ads_reporting_observation
-          WHERE workspace_id=$1 AND connection_id=$2 AND provider=$3 AND purpose='acquisition-reporting'
-            AND native_resource_id=$4 AND period_start=$5 AND period_end=$6 AND query_shape=$7 AND dimensions=$8::jsonb
-          FOR UPDATE`,
-        [
-          input.workspaceId, input.connectionId, input.provider, input.nativeResourceId,
-          input.periodStart, input.periodEnd, input.queryShape, JSON.stringify(input.dimensions),
-        ],
-      )).rows[0];
-      if (!row) throw new Error('OBSERVATION_NOT_FOUND');
-
-      const deliveryInserted = await tx.query(
-        `INSERT INTO ads_reporting_delivery(id,observation_id,workspace_id,native_delivery_id,provenance)
-          VALUES($1,$2,$3,$4,$5::jsonb)
-          ON CONFLICT (workspace_id,native_delivery_id) DO NOTHING`,
-        [randomUUID(), row.id, input.workspaceId, nativeDeliveryId, JSON.stringify(provenance)],
-      );
-      if (deliveryInserted.rowCount !== 1) {
-        const concurrent = await this.findExistingDelivery(tx, input.workspaceId, nativeDeliveryId);
-        if (!concurrent) throw new Error('OBSERVATION_NOT_FOUND');
-        if (!this.matchesExistingDelivery(concurrent, input, provenance)) throw new Error('DELIVERY_PAYLOAD_CONFLICT');
-        return this.mapObservation(concurrent, concurrent.latest_metrics as Record<string, unknown>);
-      }
-
-      if (inserted.rows[0]) {
-        return this.mapObservation(row);
-      }
-
-      const latest = await tx.query<{ metrics: Record<string, unknown>; revision: number }>(
-        `SELECT
-          COALESCE((SELECT metrics FROM ads_reporting_metric_revision WHERE observation_id=$1 ORDER BY revision DESC LIMIT 1),$2::jsonb) AS metrics,
-          COALESCE((SELECT max(revision) FROM ads_reporting_metric_revision WHERE observation_id=$1),0)::int AS revision`,
-        [row.id, JSON.stringify(row.metrics)],
-      );
-      const currentMetrics = latest.rows[0].metrics;
-      const contextConflict = !isDeepStrictEqual(row.context_digest, input.contextDigest);
-      if (!isDeepStrictEqual(currentMetrics, input.metrics)) {
-        await tx.query(
-          `INSERT INTO ads_reporting_metric_revision(id,observation_id,revision,metrics,context_digest)
-            VALUES($1,$2,$3,$4::jsonb,$5::jsonb)`,
-          [randomUUID(), row.id, latest.rows[0].revision + 1, JSON.stringify(input.metrics), JSON.stringify(input.contextDigest)],
-        );
-        if (contextConflict) {
-          await tx.query(
-            `INSERT INTO ads_reporting_context_conflict(id,observation_id,expected_context,actual_context)
-              VALUES($1,$2,$3::jsonb,$4::jsonb)`,
-            [randomUUID(), row.id, JSON.stringify(row.context_digest), JSON.stringify(input.contextDigest)],
-          );
-        }
-        return this.mapObservation(row, input.metrics);
-      }
       if (contextConflict) {
         await tx.query(
           `INSERT INTO ads_reporting_context_conflict(id,observation_id,expected_context,actual_context)
@@ -106,8 +105,16 @@ export class PgAdsReportingStore implements AdsReportingStore {
           [randomUUID(), row.id, JSON.stringify(row.context_digest), JSON.stringify(input.contextDigest)],
         );
       }
-      return this.mapObservation(row, currentMetrics);
-    });
+      return { observation: this.mapObservation(row, input.metrics), duplicate: false };
+    }
+    if (contextConflict) {
+      await tx.query(
+        `INSERT INTO ads_reporting_context_conflict(id,observation_id,expected_context,actual_context)
+          VALUES($1,$2,$3::jsonb,$4::jsonb)`,
+        [randomUUID(), row.id, JSON.stringify(row.context_digest), JSON.stringify(input.contextDigest)],
+      );
+    }
+    return { observation: this.mapObservation(row, currentMetrics), duplicate: false };
   }
 
   private matchesExistingDelivery(

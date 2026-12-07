@@ -8,12 +8,12 @@ import {PgSourceIntegrationStore} from '../source-integration/pg-source-integrat
 import type {SourceReceiptIntakeObserver} from '../attention/attention-receipt-intake-observer';
 import {PostgresService,type SqlExecutor} from '../postgres/postgres.service';
 import type {ProviderReadCredentialFence} from '../../ports/provider-credentials';
-type Row={id:string;workspace_id:string;connection_id:string;provider:'pancake'|'meta-page';account_id:string;capability:'synthetic-messages';mode:'offline-synthetic';status:SyncStream['status'];cursor:string|null;completed:boolean;cursor_version:number;schema_version:1;last_attempted_at:Date|string|null;last_committed_at:Date|string|null;retry_count:number;next_retry_at:Date|string|null;failure_code:SyncFailure|null;gap_status:SyncStream['gapStatus'];lease_owner:string|null;lease_token:string|null;lease_until:Date|string|null;page_count:number};
+type Row={id:string;workspace_id:string;connection_id:string;provider:SyncStream['provider'];account_id:string;capability:SyncStream['capability'];mode:'offline-synthetic';status:SyncStream['status'];cursor:string|null;completed:boolean;cursor_version:number;schema_version:1;last_attempted_at:Date|string|null;last_committed_at:Date|string|null;retry_count:number;next_retry_at:Date|string|null;failure_code:SyncFailure|null;gap_status:SyncStream['gapStatus'];lease_owner:string|null;lease_token:string|null;lease_until:Date|string|null;page_count:number};
 const iso=(v:Date|string|null)=>v===null?null:new Date(v).toISOString();
 const map=(r:Row):SyncStream=>({id:r.id,workspaceId:r.workspace_id,connectionId:r.connection_id,provider:r.provider,accountId:r.account_id,capability:r.capability,mode:r.mode,status:r.status,cursor:r.cursor,completed:r.completed,cursorVersion:r.cursor_version,schemaVersion:1,lastAttemptedAt:iso(r.last_attempted_at),lastCommittedAt:iso(r.last_committed_at),retryCount:r.retry_count,nextRetryAt:iso(r.next_retry_at),failureCode:r.failure_code,gapStatus:r.gap_status,leaseOwner:r.lease_owner,leaseUntil:iso(r.lease_until),pageCount:r.page_count});
 const fail=(code:string,status=409):never=>{throw new SourceIntegrationError(code,status);};
 const cursor=(v:unknown)=>v===null||typeof v==='string'&&v.length>0&&v.length<=4096&&!/[\x00-\x1f\x7f]/.test(v);
-const technicalEvents = ['sync.meta-lead.bound','sync.pancake-technical.bound'] as const;
+const technicalEvents = ['sync.meta-lead.bound','sync.pancake-technical.bound','sync.google-ads.bound'] as const;
 type TechnicalBinding = {
  readonly event: typeof technicalEvents[number];
  readonly provider: SyncStream['provider'];
@@ -24,7 +24,8 @@ export interface PgTechnicalSync<Observation> {
  readonly binding: TechnicalBinding;
  readonly permission: string;
  lockEnrollment(tx: SqlExecutor): Promise<void>;
- accept(tx: SqlExecutor, stream: SyncStream, page: SyncPage<Observation>): Promise<{ accepted: number; duplicates: number }>;
+ lockCredentialBinding?(tx: SqlExecutor, fence: ProviderReadCredentialFence): Promise<void>;
+ accept(tx: SqlExecutor, stream: SyncStream, page: SyncPage<Observation>, fence?: ProviderReadCredentialFence): Promise<{ accepted: number; duplicates: number }>;
 }
 
 function streamPurposeSql(stream: string, offset: number) {
@@ -32,7 +33,7 @@ function streamPurposeSql(stream: string, offset: number) {
    ELSE count(*)=1 AND bool_and(a.event_type=$${offset} AND a.new_value=$${offset+1}::jsonb)
        AND ${stream}.provider=$${offset+2} AND ${stream}.connection_id::text=$${offset+3} END
    FROM audit_record a WHERE a.workspace_id=${stream}.workspace_id AND a.entity_id=${stream}.id::text
-     AND a.entity_type='sync-stream' AND a.event_type IN ('sync.meta-lead.bound','sync.pancake-technical.bound'))`;
+     AND a.entity_type='sync-stream' AND a.event_type IN ('sync.meta-lead.bound','sync.pancake-technical.bound','sync.google-ads.bound'))`;
 }
 
 function bindingValues(binding?: TechnicalBinding) {
@@ -52,16 +53,19 @@ export class PgSyncCheckpointStore<Observation = import('../../ports/source-obse
   return this.db.withTransaction(async tx=>{
    const technical=this.technical;
    const newId=randomUUID();
+   if(typeof this.authorize!=='function'&&technical?.binding.event==='sync.google-ads.bound') {
+    await requireManagedActor(tx,workspaceId,this.authorize.managedActorId);
+   }
    await technical?.lockEnrollment(tx);
    const r=await tx.query<Row>(`INSERT INTO sync_stream(id,workspace_id,connection_id,provider,account_id,capability,mode,status)
-    SELECT $1,c.workspace_id,c.id,c.provider,c.page_id,'synthetic-messages','offline-synthetic','active' FROM source_connection c
-    WHERE c.workspace_id=$2 AND c.id=$3::uuid AND c.status='active'
-    ON CONFLICT(workspace_id,connection_id,capability) DO UPDATE SET updated_at=now() RETURNING *`,[newId,workspaceId,connectionId]);
+    SELECT $1,c.workspace_id,c.id,c.provider,c.page_id,$4,'offline-synthetic','active' FROM source_connection c
+    WHERE c.workspace_id=$2 AND c.id=$3::uuid AND c.status='active' AND CASE WHEN $4='ads-reporting' THEN c.provider='google-ads' ELSE c.provider IN ('pancake','meta-page') END
+    ON CONFLICT(workspace_id,connection_id,capability) DO UPDATE SET updated_at=now() RETURNING *`,[newId,workspaceId,connectionId,technical?.binding.event==='sync.google-ads.bound'?'ads-reporting':'synthetic-messages']);
    if(!r.rows[0])return fail('SYNC_CONNECTION_NOT_FOUND',404);
    const stream=map(r.rows[0]);
    if(technical&&stream.id===newId){
     const {binding}=technical;
-    if(stream.provider!==binding.provider||stream.connectionId!==binding.connectionId||stream.accountId!==binding.identity.pageId)return fail('SYNC_CONNECTION_BINDING_INVALID',403);
+    if(stream.provider!==binding.provider||stream.connectionId!==binding.connectionId||stream.accountId!==(binding.identity.accountId??binding.identity.pageId))return fail('SYNC_CONNECTION_BINDING_INVALID',403);
     await tx.query(`INSERT INTO audit_record(entity_type,entity_id,workspace_id,actor,event_type,new_value)
       VALUES('sync-stream',$1,$2,$3,$4,$5::jsonb)`,[stream.id,workspaceId,
       typeof this.authorize==='function'?'':this.authorize.managedActorId,binding.event,JSON.stringify(binding.identity)]);
@@ -119,7 +123,7 @@ export class PgSyncCheckpointStore<Observation = import('../../ports/source-obse
    await technical?.lockEnrollment(tx);
    if(typeof this.authorize!=='function')await requireManagedActor(tx,w,this.authorize.managedActorId);
    // Match intake/revocation lock order: source connection first, then stream.
-   const c=(await tx.query<{id:string;provider:'pancake'|'meta-page';route:'pancake-synthetic'|'meta-page-synthetic';page_id:string;status:'active'|'revoked'}>(`SELECT c.* FROM source_connection c JOIN sync_stream s ON s.workspace_id=c.workspace_id AND s.connection_id=c.id WHERE s.workspace_id=$1 AND s.id=$2::uuid FOR UPDATE OF c`,[w,id])).rows[0];
+   const c=(await tx.query<{id:string;provider:SyncStream['provider'];route:'pancake-synthetic'|'meta-page-synthetic';page_id:string;status:'active'|'revoked'}>(`SELECT c.* FROM source_connection c JOIN sync_stream s ON s.workspace_id=c.workspace_id AND s.connection_id=c.id WHERE s.workspace_id=$1 AND s.id=$2::uuid FOR UPDATE OF c`,[w,id])).rows[0];
    if(!c)return fail('SYNC_STREAM_NOT_FOUND',404);if(c.status!=='active')return fail('CONNECTION_REVOKED',403);
    const s=(await tx.query<Row & {lease_valid:boolean}>('SELECT *,lease_until>clock_timestamp() AS lease_valid FROM sync_stream WHERE workspace_id=$1 AND id=$2::uuid FOR UPDATE',[w,id])).rows[0];
    if(!['active','degraded'].includes(s.status))return fail('SYNC_STREAM_NOT_ACTIVE');
@@ -128,6 +132,7 @@ export class PgSyncCheckpointStore<Observation = import('../../ports/source-obse
    if(typeof this.authorize!=='function'){
     if(!credentialFence || c.provider!==(technical?.binding.provider??'pancake'))return fail('CREDENTIAL_REVOKED',403);
     await requireManagedCredential(tx,w,c.id,c.page_id,credentialFence,c.provider,technical?.permission??'messages.read',!!technical);
+    await technical?.lockCredentialBinding?.(tx,credentialFence);
     await requireUnexpiredLease(tx,w,id,token);
    }else{
     if(credentialFence)return fail('SYNC_PAGE_INVALID',400);
@@ -150,8 +155,9 @@ export class PgSyncCheckpointStore<Observation = import('../../ports/source-obse
    const receipts:SourceReceipt[]=[];
    let accepted=0,duplicates=0;
    if(technical){
-    ({accepted,duplicates}=await technical.accept(tx,map(s),page));
+    ({accepted,duplicates}=await technical.accept(tx,map(s),page,credentialFence));
    }else{
+   if(c.provider!=='pancake'&&c.provider!=='meta-page')return fail('SYNC_CONNECTION_BINDING_INVALID',403);
    const sameTx=new PgSourceIntegrationStore({withTransaction:<T>(fn:(executor:SqlExecutor)=>Promise<T>)=>fn(tx)} as PostgresService,this.receiptObserver);
    const firstObservations = rescan ? await tx.query<{ receipt_id: string; observed_at: string }>(
     `SELECT receipt_id, observation->>'observedAt' AS observed_at FROM source_receipt
@@ -220,9 +226,9 @@ export class PgSyncCheckpointStore<Observation = import('../../ports/source-obse
    const status=action==='pause'?'paused':action==='resume'?'active':'revoked';
    const r=await tx.query(`UPDATE sync_stream SET status=$3,failure_code=CASE WHEN $3='revoked' THEN 'AUTH_REVOKED' ELSE NULL END,
     lease_owner=NULL,lease_token=NULL,lease_until=NULL,updated_at=now()
-    WHERE workspace_id=$1 AND id=$2::uuid AND (status<>'revoked' OR ($3='revoked' AND NOT EXISTS(
+    WHERE workspace_id=$1 AND id=$2::uuid AND (capability<>'ads-reporting' OR $4::boolean) AND (status<>'revoked' OR ($3='revoked' AND NOT EXISTS(
       SELECT 1 FROM audit_record a WHERE a.workspace_id=$1 AND a.entity_id=sync_stream.id::text AND a.entity_type='sync-stream'
-       AND a.event_type='sync.control' AND a.new_value->>'action'='revoke'))) RETURNING id`,[w,id,status]);
+       AND a.event_type='sync.control' AND a.new_value->>'action'='revoke'))) RETURNING id`,[w,id,status,technical?.binding.event==='sync.google-ads.bound']);
    if(!r.rowCount)return fail('SYNC_STREAM_NOT_FOUND',404);
    await tx.query(`INSERT INTO audit_record(entity_type,entity_id,workspace_id,actor,event_type,new_value)
     VALUES('sync-stream',$1,$2,$3,'sync.control',$4::jsonb)`,[id,w,actorId,JSON.stringify({action})]);
@@ -275,7 +281,7 @@ async function requireManagedActor(tx:SqlExecutor,workspaceId:string,userId:stri
 }
 
 async function requireManagedCredential(tx:SqlExecutor,workspaceId:string,connectionId:string,accountId:string,fence:ProviderReadCredentialFence,
- provider:'pancake'|'meta-page',permission:string,exactScope:boolean){
+ provider:SyncStream['provider'],permission:string,exactScope:boolean){
  if(!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/iu.test(fence.credentialId)||
   !Number.isSafeInteger(fence.version)||fence.version<1)return fail('CREDENTIAL_REVOKED',403);
  const {rows:[row]}=await tx.query<{version:number;revoked_at:Date|null;unexpired:boolean}>(`SELECT version,revoked_at,expires_at>clock_timestamp() AS unexpired
