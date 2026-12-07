@@ -405,6 +405,7 @@ jobs:
             product/test-results
             product/artifacts/*-ads-durable-reporting.png
             product/artifacts/google-ads-mcp-dependencies.json
+            product/artifacts/commercial-continuity/**/j02-*.png
           retention-days: 7
           if-no-files-found: warn
       - name: Upload browser server diagnostics
