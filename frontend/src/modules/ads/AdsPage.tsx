@@ -1,45 +1,51 @@
-/** Coherent read-only adaptation of upstream Overview.jsx + PerformanceTable.
- * Authentication, API calls and optimization controls intentionally not imported. */
-import {useMemo,useState} from 'react';
-import {BarChart3,Eye,MousePointer2,Search,ShieldCheck,Wallet,X} from 'lucide-react';
-import {BarChart,Bar,Cell,XAxis,YAxis,CartesianGrid,Tooltip,ResponsiveContainer} from 'recharts';
-import {DurableAdsReporting,useDurableAdsReporting} from './DurableAdsReporting';
-import PerformanceTable,{type PerformanceColumn} from './PerformanceTable';
-import {campaignFixtures,filterCampaigns,fixtureWindow,platformLabels,spendByPlatform,summarizeCampaigns,type CampaignSummary,type AdPlatform} from './fixtures';
-const money=(value:number)=>new Intl.NumberFormat('vi-VN',{style:'currency',currency:'USD'}).format(value);
-const count=(value:number)=>new Intl.NumberFormat('vi-VN').format(value);
-const columns:PerformanceColumn[]=[
-  {key:'platform',label:'Nền tảng',format:v=>platformLabels[v as AdPlatform]},
-  {key:'campaignName',label:'Chiến dịch'},
-  {key:'impressions',label:'Hiển thị',numeric:true,format:v=>count(Number(v))},
-  {key:'clicks',label:'Nhấp chuột',numeric:true,format:v=>count(Number(v))},
-  {key:'spend',label:'Chi tiêu (USD)',numeric:true,format:v=>money(Number(v))},
-];
-export function AdsPage(){
-  const reporting=useDurableAdsReporting();
-  const durableRows=reporting.status==='ready'?reporting.rows:[];
-  const [platform,setPlatform]=useState('all'),[since,setSince]=useState(fixtureWindow.since),[until,setUntil]=useState(fixtureWindow.until),[search,setSearch]=useState(''),[selectedId,setSelectedId]=useState<string|null>(null);
-  const rows=useMemo(()=>summarizeCampaigns(filterCampaigns(campaignFixtures,platform,since,until,search)),[platform,since,until,search]);
-  const distribution=useMemo(()=>spendByPlatform(rows),[rows]);
-  const selected=rows.find(row=>row.id===selectedId);
-  const stats=[{label:'Chi tiêu mô phỏng',value:money(rows.reduce((n,r)=>n+r.spend,0)),icon:Wallet},{label:'Lượt hiển thị mô phỏng',value:count(rows.reduce((n,r)=>n+r.impressions,0)),icon:Eye},{label:'Lượt nhấp mô phỏng',value:count(rows.reduce((n,r)=>n+r.clicks,0)),icon:MousePointer2},{label:'Attribution / Doanh thu',value:'UNKNOWN',icon:ShieldCheck}];
-  const select=(row:CampaignSummary)=>setSelectedId(row.id);
-  return <section className="space-y-6" aria-label="Quảng cáo và chiến dịch">
-    <header className="flex flex-wrap items-start justify-between gap-3"><div><p className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">Marketing workspace</p><h1 className="mt-1 text-2xl font-semibold tracking-tight">Quảng cáo & chiến dịch</h1><p className="mt-2 text-sm text-muted-foreground">Hiệu suất đa nền tảng · Đọc dữ liệu, giữ nguyên nguồn và đơn vị.</p></div><span className="rounded-full bg-amber-100 px-3 py-1 text-xs font-semibold text-amber-900">FABRICATED · PREVIEW ONLY</span></header>
-    <DurableAdsReporting state={reporting}/>
-    <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">{stats.map(stat=><div key={stat.label} className="rounded-xl border border-border bg-card p-5 shadow-sm"><div className="mb-4 flex items-center justify-between"><span className="text-sm text-muted-foreground">{stat.label}</span><stat.icon size={18} className="text-primary" aria-hidden="true"/></div><p className="text-2xl font-semibold tabular-nums">{stat.value}</p><p className="mt-1 text-xs text-muted-foreground">{stat.value==='UNKNOWN'?'Không suy diễn kết quả thương mại':'Trong bộ lọc đang chọn · dữ liệu mẫu'}</p></div>)}</div>
-    <div className="rounded-xl border border-border bg-card p-4 shadow-sm"><div className="flex flex-wrap items-end gap-3">
-      <label className="min-w-40 flex-1 text-xs font-medium text-muted-foreground">Nền tảng<select aria-label="Nền tảng quảng cáo" value={platform} onChange={e=>{setPlatform(e.target.value);setSelectedId(null);}} className="mt-1 h-10 w-full rounded-md border border-input bg-background px-3 text-sm text-foreground"><option value="all">Tất cả nền tảng</option>{Object.entries(platformLabels).map(([value,label])=><option key={value} value={value}>{label}</option>)}</select></label>
-      <label className="text-xs font-medium text-muted-foreground">Từ ngày<input aria-label="Quảng cáo từ ngày" type="date" value={since} onChange={e=>setSince(e.target.value)} className="mt-1 block h-10 rounded-md border border-input bg-background px-3 text-sm text-foreground"/></label>
-      <label className="text-xs font-medium text-muted-foreground">Đến ngày<input aria-label="Quảng cáo đến ngày" type="date" value={until} onChange={e=>setUntil(e.target.value)} className="mt-1 block h-10 rounded-md border border-input bg-background px-3 text-sm text-foreground"/></label>
-      <label className="min-w-48 flex-1 text-xs font-medium text-muted-foreground">Tìm chiến dịch<div className="relative mt-1"><Search size={16} className="absolute left-3 top-3 text-muted-foreground" aria-hidden="true"/><input aria-label="Tìm chiến dịch" value={search} onChange={e=>setSearch(e.target.value)} placeholder="Tên hoặc native ID…" className="h-10 w-full rounded-md border border-input bg-background pl-9 pr-3 text-sm text-foreground"/></div></label>
-    </div><p className="mt-3 text-xs text-muted-foreground">Cửa sổ mẫu: 14–20/11/2026 · USD · UTC do fixture cấu hình, không phải timezone provider xác nhận.</p>{since>until&&<p className="mt-2 text-sm text-destructive" role="alert">Ngày bắt đầu phải trước hoặc bằng ngày kết thúc.</p>}</div>
-    <div className="grid gap-5 xl:grid-cols-[minmax(0,2fr)_minmax(240px,1fr)]">
-      <div className="min-w-0 rounded-xl border border-border bg-card p-5 shadow-sm"><h2 className="mb-1 font-semibold">Phân bổ chi tiêu mô phỏng</h2><p className="mb-5 text-xs text-muted-foreground">Cùng đơn vị USD · không phải ROI hay doanh thu</p>{distribution.length?<ResponsiveContainer width="100%" height={230}><BarChart data={distribution} accessibilityLayer><CartesianGrid strokeDasharray="3 3" vertical={false}/><XAxis dataKey="platform" tick={{fontSize:12}}/><YAxis tickFormatter={v=>`$${v}`} tick={{fontSize:12}}/><Tooltip formatter={value=>[money(Number(value)),'Chi tiêu giả lập']}/><Bar dataKey="spend" name="Chi tiêu giả lập" radius={[5,5,0,0]}>{distribution.map(entry=><Cell key={entry.platform} fill={entry.fill}/>)}</Bar></BarChart></ResponsiveContainer>:<div className="flex h-56 items-center justify-center text-sm text-muted-foreground">Không có số liệu trong bộ lọc này.</div>}</div>
-      <div className="rounded-xl border border-border bg-card p-5 shadow-sm"><div className="flex items-center gap-2"><BarChart3 size={18} className="text-primary"/><h2 className="font-semibold">Chất lượng nguồn</h2></div><dl className="mt-5 space-y-4 text-sm">{[['Kết nối provider',durableRows.length>0?'AUTHORIZED_SYNTHETIC':'UNKNOWN'],['Nguồn quan sát',durableRows.length>0?'DURABLE_REPORTING':'UNKNOWN'],['Đầy đủ dữ liệu',durableRows.length>0?String(durableRows[0]?.completeness??'UNKNOWN').toUpperCase():'UNKNOWN'],['Attribution','UNKNOWN'],['Doanh thu xác minh','UNKNOWN']].map(([label,value])=><div key={label} className="flex justify-between gap-3"><dt className="text-muted-foreground">{label}</dt><dd className="text-right font-mono text-xs font-medium">{value}</dd></div>)}</dl><p className="mt-5 border-t border-border pt-4 text-xs leading-relaxed text-muted-foreground">Provider facts retain source, period, currency and units. Attribution and revenue remain UNKNOWN.</p></div>
-    </div>
-    <div className="space-y-3"><div className="flex items-center justify-between"><h2 className="font-semibold">Chiến dịch <span className="ml-1 text-sm text-muted-foreground">({rows.length})</span></h2><span className="text-xs text-muted-foreground">Sắp xếp bằng tiêu đề cột</span></div><PerformanceTable rows={rows} columns={columns} renderActions={row=><button type="button" onClick={()=>select(row)} className="rounded-md border border-input px-3 py-1.5 text-xs font-medium hover:bg-muted" aria-label={`Chi tiết ${row.campaignName}`}>Xem</button>}/></div>
-    {selected&&<div className="rounded-xl border border-primary/30 bg-card p-5 shadow-sm" role="region" aria-label="Chi tiết chiến dịch"><div className="flex items-start justify-between gap-3"><div><p className="text-xs font-medium text-primary">{platformLabels[selected.platform]} · FABRICATED</p><h2 className="mt-1 font-semibold">{selected.campaignName}</h2></div><button type="button" onClick={()=>setSelectedId(null)} aria-label="Đóng chi tiết chiến dịch" className="rounded p-1 hover:bg-muted"><X size={18}/></button></div><dl className="mt-4 grid gap-4 text-sm sm:grid-cols-2 lg:grid-cols-4">{[['Account ID',selected.accountId],['Campaign ID',selected.campaignId],['Reporting window',`${selected.dateStart} → ${selected.dateStop}`],['Quyền thao tác','READ_ONLY / PREVIEW']].map(([label,value])=><div key={label}><dt className="text-xs text-muted-foreground">{label}</dt><dd className="mt-1 break-all font-mono text-xs">{value}</dd></div>)}</dl><p className="mt-4 text-xs text-muted-foreground">Currency: USD (fabricated field). Timezone: UTC (caller-supplied fixture). Đơn vị: impressions/clicks = count, spend = currency.</p><button type="button" disabled title="Provider mutation chưa được Owner cho phép" className="mt-4 cursor-not-allowed rounded-md bg-muted px-3 py-2 text-xs text-muted-foreground">Chỉnh sửa chiến dịch — bị khóa</button></div>}
+import { useState, type FormEvent } from 'react';
+import { DurableAdsReporting, reportingProviders, type ReportingFilters, type ReportingProvider } from './DurableAdsReporting';
+
+const fieldClass = 'h-10 w-full rounded-md border border-input bg-background px-3 text-sm text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary';
+
+export function AdsPage() {
+  const [provider, setProvider] = useState<ReportingProvider | ''>('');
+  const [periodStart, setPeriodStart] = useState('');
+  const [periodEnd, setPeriodEnd] = useState('');
+  const [filters, setFilters] = useState<ReportingFilters>({});
+  const invalidDates = Boolean(periodStart && periodEnd && periodStart > periodEnd);
+
+  function applyFilters(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (invalidDates) return;
+    setFilters({
+      ...(provider ? { provider } : {}),
+      ...(periodStart ? { periodStart } : {}),
+      ...(periodEnd ? { periodEnd } : {}),
+    });
+  }
+
+  return <section className="min-w-0 space-y-5" aria-labelledby="ads-title">
+    <header>
+      <h1 id="ads-title" className="text-2xl font-semibold tracking-tight">Quảng cáo và chiến dịch</h1>
+      <p className="mt-2 text-sm text-muted-foreground">Xem hiệu suất chiến dịch theo nền tảng, kỳ báo cáo và đơn vị gốc.</p>
+    </header>
+    <form onSubmit={applyFilters} aria-label="Bộ lọc báo cáo" className="rounded-xl border border-border bg-card p-4">
+      <div className="grid items-end gap-3 sm:grid-cols-2 xl:grid-cols-[2fr_1fr_1fr_auto]">
+        <label className="grid gap-1 text-sm font-medium">Nền tảng
+          <select className={fieldClass} value={provider} onChange={e => setProvider(e.target.value as ReportingProvider | '')}>
+            <option value="">Tất cả nền tảng</option>
+            {Object.entries(reportingProviders).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+          </select>
+        </label>
+        <label className="grid gap-1 text-sm font-medium">Từ ngày
+          <input className={fieldClass} type="date" value={periodStart} onChange={e => setPeriodStart(e.target.value)} />
+        </label>
+        <label className="grid gap-1 text-sm font-medium">Đến ngày
+          <input className={fieldClass} type="date" value={periodEnd} onChange={e => setPeriodEnd(e.target.value)}
+            aria-invalid={invalidDates} aria-describedby={invalidDates ? 'ads-date-error' : undefined} />
+        </label>
+        <button type="submit" disabled={invalidDates} className="h-10 rounded-md bg-primary px-4 text-sm font-semibold text-primary-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:opacity-50">Áp dụng</button>
+      </div>
+      {invalidDates && <p id="ads-date-error" role="alert" className="mt-2 text-sm text-destructive">Ngày kết thúc phải bằng hoặc sau ngày bắt đầu.</p>}
+    </form>
+    <DurableAdsReporting filters={filters} />
   </section>;
 }
+
 export default AdsPage;
