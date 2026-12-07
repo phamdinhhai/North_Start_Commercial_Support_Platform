@@ -1,41 +1,34 @@
 # Product Reality Audit — North Start Commercial Support Platform
 
-**Date:** 2026-12-07
+**Updated:** 2026-12-07 (Reconciled from initial Wave 0 baseline `4e7ba38` to verified candidate `9bdbcfe`)
 **Audited branch:** `candidate/integrated-ads-j02-j01`
-**Audited HEAD:** `4e7ba38fed19b1b675782d6a0c806fd5171568d3`
-**CI-tested executable SHA:** `db446ee4f8801deff6184f31141adb1a894d9e6b` (executable `product/` and `frontend/` trees identical to `4e7ba38`)
+**Verified HEAD:** `9bdbcfe7fd52fa90543359af8db4c0673b31bd81`
+**Hosted CI:** Run [`47815480419`](https://github.com/phamdinhhai/North_Start_Commercial_Support_Platform/actions/runs/47815480419) — **SUCCESS (4/4 jobs, 67/67 PG suites, 0 skips)**
 
 ## 1. Executive Reality Assessment
 
-North Start has strong isolated technical and synthetic foundations (38 migrations, OIDC PKCE/CSRF BFF, PostgreSQL persistence, Ads reporting for Google/Meta/TikTok, J01/J02 commercial flows, Knowledge Base, AI draft assistance, MCP donors), **but it does not yet deliver a commercial-grade self-service product experience for a business user**.
+All P0 authentication shell, session durability, Integration Center catalog, live data foundation, credential custody, and durable sync job defects identified in the initial `4e7ba38` audit have been **resolved and verified** in `9bdbcfe`:
 
-Specifically, two P0 product experience gaps directly block normal Owner operation:
+- **Real Local Runtime Active (Gate A — PASS):** `http://127.0.0.1:3000/v1/app/` serves the exact compiled `9bdbcfe` backend + React bundle over isolated PostgreSQL 16 (`:55460/north_start_op`, 42 migrations) and self-hosted Keycloak `26.1.4` (`:8081`). Verified `6/6` in real Chromium.
+- **Live Data Foundation & Credential Custody Closed (Gate D — PASS):** Legitimate live read-only Pancake source authority (`pancake-page-api` / `authorized_live_api`, migration `041`) is strictly isolated from `synthetic_fixture`; `PgCredentialBroker` (`040`/`041`) supports multi-key `CredentialKeyring` rotation and historical ciphertext decryption with zero silent downgrade to in-memory storage.
+- **Durable Synchronization & Health Separation Closed (Gate C — PASS Synthetic PG16):** `integration_sync_job` (`042`) provides DB-backed idempotency (`409 IDEMPOTENCY_CONFLICT`), worker lease fencing, crash recovery, wall-clock poll deduplication, Inbox readback, and UI job history (`ConnectionJobsPanel.tsx`). Historical `DEGRADED`/`BLOCKED` stream health no longer suppresses new retries.
+- **Executable Multi-Auth Registry & Pancake Remote MCP Wired (Gate B — PASS):** `GET /v1/integrations/catalog` validates `syncExecutable` and `blockerClass` at composition time; `ConnectWizard` supports live Step 2 credential entry for both `pancake-page-token-api` (with `baseUrl` hidden in live mode) and `pancake-remote-mcp` while keeping `liveVerified: false` honest and clearing secrets on submit/cancel/close.
 
-1. **Authentication UX & Expired-Session Handling (Wave 1 — P0):**
-   - `frontend/src/app/LoginPage.tsx` opens `/v1/auth/login` in a new tab (`window.open(..., '_blank', 'noopener')`), forcing the user through a separate tab and then requiring a manual button click (`"Tôi đã đăng nhập — mở workspace"`) to return to the app.
-   - `product/src/infra/auth/browser-session.service.ts` hardcodes the post-callback redirect to `${config.origin}/v1/operator` (the legacy technical operator HTML page) rather than returning the user to `/v1/app/` or their originally requested safe route.
-   - `product/src/infra/auth/oidc-auth.module.ts` only exempts `/v1/operator`, `/v1/auth/login`, and `/v1/auth/callback` from `SESSION_EXPIRED` rejection, so navigating to `/v1/app/` or `/v1/app/*` with an expired `north_session` cookie returns a raw HTTP `401 SESSION_EXPIRED` JSON response instead of loading the React login shell cleanly.
-   - `product/src/infra/auth/browser-session.service.ts` stores sessions in an in-memory `Map` (max 15 min, lost on process restart, single-instance only).
-   - No live real IdP (Keycloak/Auth0/Okta/Google Workspace OIDC) is configured in local runtime; local preview launches `product/e2e/oidc/fixture-idp.mjs` (a loopback fixture account selector).
+## 2. Defect Closure & Remaining Gaps
 
-2. **Integration Center & Live External Platform Enablement (Wave 2 & Wave 3 — P0):**
-   - `frontend/src/modules/integrations/ProviderCatalog.tsx` is a static hardcoded 7-provider list (`Meta`, `Google Ads`, `TikTok Ads`, `Pancake`, `Zalo OA`, `Zalo cá nhân`, `HubSpot`) with no backend capability registry, no real Connect button, no Connect Wizard, and every provider displaying `"Chưa xác minh kết nối trực tiếp"`.
-   - `frontend/src/modules/integrations/IntegrationsPage.tsx` renders technical isolated-environment panels (`SyntheticProviderReadPanel`, `MetaLeadQualificationPanel`, `Đọc API synthetic`, `Browser Companion` with `P3 SEND_UNRESOLVED`) as the primary workspace surface when `sourceIntegration` is enabled.
-   - `product/src/api/synthetic-provider-oauth.controller.ts` (`/v1/integration/oauth-fixture/*`) is fixture-only and disabled in `production`. No production provider OAuth app configuration, live resource discovery, or user-facing Connect Wizard exists yet.
-   - No live external provider credentials or approved provider apps are provisioned in this environment.
-
-## 2. Defect Classification
-
-| Area | Defect | Severity | Classification |
-|---|---|---|---|
-| Auth | `GET /v1/app/` with expired `north_session` cookie returns raw `401 SESSION_EXPIRED` JSON instead of loading React login shell | P0 | Engineering (fixing in Wave 1) |
-| Auth | React `LoginPage` uses `window.open('/v1/auth/login', '_blank')` + manual `"Tôi đã đăng nhập"` confirmation instead of same-tab redirect with safe `returnTo` | P0 | Engineering (fixing in Wave 1) |
-| Auth | `/v1/auth/callback` hardcodes redirect to `/v1/operator` instead of safe `/v1/app/` return path | P0 | Engineering (fixing in Wave 1) |
-| Auth | Sessions stored in process-local `Map` (lost on restart, no refresh flow, single-instance) | P0 | Engineering + Architecture decision |
-| Auth | Local runtime uses Loopback fixture IdP; no real OIDC IdP configured | P0 | Infrastructure / Owner IdP decision |
-| Integration Center | `ProviderCatalog` is static frontend data; no server-authoritative capability registry API | P0 | Engineering (fixing in Wave 2) |
-| Integration Center | No user-facing Connect Wizard (select provider -> prerequisites -> authorize -> discover -> select resources -> sync) | P0 | Engineering (Wave 2) |
-| External Platform | No live provider apps/credentials provisioned for Meta, Google, TikTok, Pancake, Zalo OA, HubSpot | P0 | Owner / Provider approval blocker |
-| Runtime Identity | Product UI / About / Settings does not expose safe build & runtime identity (branch/commit/mode/auth mode) | P1 | Engineering (fixing in Wave 0/1) |
-| UX / Perf | Slow-network LCP 4.15–4.90s on Overview/Integrations/Ads (target <= 2.5s) | P1 | Engineering (Wave 6) |
-| Commercial / Core | Continuous live-provider data flow into Inbox/CRM/Ads/Sales/Manager not yet verified with real accounts | P0 (L4) | Depends on Wave 2 + Wave 3 live creds |
+| Area | Finding | Severity | Status on `9bdbcfe` | Evidence / Notes |
+|---|---|---|---|---|
+| Auth | `GET /v1/app/` expired cookie returned raw `401 SESSION_EXPIRED` | P0 | **CLOSED** (`08c98bc`) | Live Chromium 6/6 + CI `47815480419` |
+| Auth | `LoginPage` opened new tab + manual confirmation | P0 | **CLOSED** (`08c98bc`) | Same-tab OIDC PKCE + `sanitizeReturnTo` verified |
+| Auth | `/v1/auth/callback` hardcoded `/v1/operator` | P0 | **CLOSED** (`08c98bc`) | Safe same-origin `/v1/app/` redirect verified |
+| Auth | Sessions stored in in-memory `Map` | P0 | **CLOSED** (`db456b6`) | `039_browser_sessions` AES-256-GCM durable store |
+| Auth | Local runtime used fixture IdP only | P0 | **CLOSED** (`2227fb2`, `40e229b`) | Self-hosted Keycloak `26.1.4` on `:8081` verified |
+| Custody | Silent `storeMode='memory'` fallback & single-key only | P0 | **CLOSED** (`59fdf4e`, `9bdbcfe`) | Fail-closed `createCredentialBroker` + `CredentialKeyring` (`041`) |
+| Live Data | Pancake sync hardcoded `pancake-synthetic` / `synthetic_fixture` | P0 | **CLOSED** (`59fdf4e`, `ec9b431`) | `pancake-page-api` + `authorized_live_api` + `liveSourceMode` |
+| Sync | Process-local idempotency, fabricated `syncJobId`, `DEGRADED` blocking retry, wall-clock `RECEIPT_COLLISION` | P0 | **CLOSED** (`3853086`, `9bdbcfe`) | `042_integration_sync_jobs` + Gate C 9/9 PASS |
+| Integration UI | Static `ProviderCatalog`, no Connect Wizard, live Step 2 blocked | P0 | **CLOSED** (`bad0877`, `20ed84a`, `9bdbcfe`) | Server-authoritative catalog + Live ConnectWizard verified 6/6 |
+| Runtime Identity | Product UI / CLI did not verify build SHA parity | P1 | **CLOSED** (`2227fb2`, `bd75844`) | `SettingsPage` + `npm run runtime:verify` (`matchesHead=true`) |
+| External Platform | `0/7` providers authorized & verified with real live credentials | P0 (Gate E) | **OPEN (External Blocker)** | Awaits Owner-provisioned Pancake token / external apps |
+| Auth / Ops | Local logout does not trigger RP-initiated Keycloak SSO logout | P1 (Gate F) | **OPEN** | Local BFF session revoked + `401` enforced; IdP SSO logout pending |
+| Ops / Sync | Recurring sync worker is `on-demand-only`; `restore-rehearsal.mjs` does not yet explicitly hash `040`/`041`/`042` tables | P1 (Gate F) | **OPEN** | Durable job & credential persistence verified in PG16 suites |
+| UX / Perf | Slow-network LCP 4.15–4.90s & WCAG AA audit | P1 | **OPEN** | Scheduled for UX optimization wave |

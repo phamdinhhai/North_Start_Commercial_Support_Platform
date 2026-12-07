@@ -1,17 +1,15 @@
 # Live Enablement Register — North Start External Platforms & Identity
 
-**Date:** 2026-12-07
-**Security rule:** Never paste secrets, client secrets, developer tokens, or session cookies into chat. Provision all secrets via deployment environment / secret manager only.
+**Date:** 2026-12-07 (Reconciled to `9bdbcfe7fd52fa90543359af8db4c0673b31bd81`; see also `OWNER-LIVE-ENABLEMENT-MATRIX.md` for full 14-connector detail)
+**Security rule:** Never paste secrets, client secrets, developer tokens, or session cookies into chat. Provision all secrets via deployment environment / secret manager or directly in the live browser ConnectWizard.
 
-## 1. Identity Provider (Real User Login — Wave 1)
+## 1. Identity Provider (Real User Login — Wave 1: **ACTIVE LOCALLY**)
 
 | Item | Detail |
 |---|---|
-| What North Start implements | Standard OIDC Authorization Code + PKCE (S256), JWKS verification, state/nonce binding, HttpOnly SameSite=Lax cookie BFF, CSRF + Origin protection, per-request server-side workspace membership & RBAC. |
-| What is independently completable | Same-tab login, safe `returnTo` redirect, expired-session recovery to login shell, durable session storage, member administration UI. |
-| Owner / Infrastructure prerequisite | Select real OIDC IdP (e.g., Keycloak self-hosted, Auth0, Clerk, Okta, or Google Workspace OIDC) + HTTPS deployment origin. |
-| Required config (via secret manager / env) | `AUTH_MODE=oidc`, `OIDC_BROWSER_ENABLED=true`, `OIDC_BROWSER_ORIGIN=https://<domain>`, `OIDC_ISSUER`, `OIDC_AUDIENCE`, `OIDC_JWKS_URI`, `OIDC_AUTHORIZATION_ENDPOINT`, `OIDC_TOKEN_ENDPOINT`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` (if confidential client). |
-| Blocker type | Infrastructure + Owner IdP decision. |
+| What North Start implements | Standard OIDC Authorization Code + PKCE (S256), JWKS verification, state/nonce binding, HttpOnly SameSite=Lax cookie BFF, CSRF + Origin protection, durable AES-256-GCM PostgreSQL session store (`039_browser_sessions`), per-request server-side workspace membership & RBAC, `WorkspaceMembersPanel` in Settings. |
+| Verified local real IdP | Self-hosted **Keycloak `26.1.4`** (`ns-op-kc-keycloak-1`, `http://127.0.0.1:8081/realms/north-start`, `north-start-sub` mapper) verified 6/6 in live Chromium on `http://127.0.0.1:3000/v1/app/`. |
+| Remaining Pilot/Prod prerequisite | Production HTTPS deployment origin + TLS-terminated Keycloak (`docker-compose.pilot.yml`) or chosen enterprise OIDC IdP + RP-initiated SSO logout. |
 
 ## 2. External Provider Families (Wave 3)
 
@@ -20,12 +18,13 @@
 | **Google Ads** | `@openpromo/google-ads` GAQL reader, OAuth custody, `ads_provider_binding`, durable reporting, recurring worker, Google Ads MCP donor, Ads Workspace UI | Google Cloud OAuth 2.0 client + Google Ads Developer Token (Test or Basic/Standard access) + designated test/pilot Customer ID (and Manager ID if MCC) | Yes (Google Cloud OAuth consent + Google Ads API Center developer token) | `https://www.googleapis.com/auth/adwords` (adapter enforces read-only GAQL) | `https://<domain>/v1/integrations/oauth/google-ads/callback` | Owner authorization + Provider approval |
 | **Meta (Ads, Pages, Lead Ads, Messenger)** | Facebook Business SDK, Graph Insights, Lead Forms, Messenger reader, signed webhook handler, recurring Ads worker, GoMarble MCP donor, Ads Workspace + Inbox + J02 | Meta Developer App + designated Business/Ad Account/Page/Lead Form + App Roles/Review | Yes (Meta App Review & Business Verification required for production Lead/Messenger/Ads scopes) | Ads: `ads_read`; Pages/Leads: `pages_show_list`, `leads_retrieval`, `pages_manage_metadata`; Messenger: `pages_messaging` (strictly separated per purpose) | `https://<domain>/v1/integrations/oauth/meta/callback` | Owner authorization + Provider approval |
 | **TikTok Ads** | TikTok Business API v1.3 request adapter, OAuth custody, advertiser binding, durable reporting, recurring worker, `ysntony` MCP donor, Ads Workspace UI | TikTok for Business Developer App + authorized Advertiser ID | Yes (TikTok Marketing API App approval) | Reporting read scope (`ads.reporting.read` / TikTok Marketing API report permission) | `https://<domain>/v1/integrations/oauth/tiktok-ads/callback` | Owner authorization + Provider approval |
-| **Pancake** | Conversation reader, POS reader + MCP donor, webhook signature verifier, recurring sync worker, MV3 Browser Companion, governed tag fixture | Confirmed official Pancake integration method for target Page/Shop + API key or OAuth credentials | Depends on Pancake partner/API access | Page conversation read; POS order/product read (outbound send & write remain disabled) | Per Pancake integration method | Owner authorization + Provider access |
+| **Pancake** | **Executable live-ready (`pancake-page-token-api` & `pancake-remote-mcp`)**: `pancake-page-api` live route (`041`), `PgCredentialBroker` keyring (`040`/`041`), durable `integration_sync_job` (`042`), live ConnectWizard Step 2 + `ConnectionJobsPanel`, POS reader + MCP donor, webhook verifier, MV3 Companion | Designated Pancake Page ID + read-only Page Access Token (via `https://developer.pancake.biz/` / Page Settings) — **no OAuth app registration required** | Not required for Direct Page Access Token | Read-only Page conversation & message history (outbound send & write remain disabled) | N/A (direct token submitted in Integration Center UI) | **`OWNER_AUTHORIZATION_REQUIRED`** (engineering complete; shortest legitimate live path) |
 | **Zalo OA** | OA reader, MAC-verified webhook parser, reply contract (disabled) | Zalo Developer App + Zalo Official Account (OA) admin consent + HTTPS webhook endpoint | Yes (Zalo App & OA tier/review) | OA info & read scopes per approved OA package | `https://<domain>/v1/integrations/oauth/zalo-oa/callback` | Owner authorization + Provider approval + potential OA package cost |
 | **Zalo Personal** | Offline `zca-js` message model + clean-room synthetic intake/readback slice (`034_zalo_personal_source_authority`) | Policy decision on unofficial personal-account session methods (account ban risk; no official personal inbox API) | N/A (unofficial) | N/A — cannot be represented as official OAuth | N/A | Business policy + Provider ToS risk |
 | **HubSpot** | Official `@hubspot/api-client` SDK dependency & synthetic contact reader | HubSpot Developer Public App or designated Portal Private App | Yes (Public App or Portal Admin install) | `crm.objects.contacts.read`, `crm.objects.companies.read`, `crm.objects.deals.read` (read-only first) | `https://<domain>/v1/integrations/oauth/hubspot/callback` | Owner authorization |
 
 ## 3. Recommended First Live Vertical Slice
 
-1. **Google Ads (Read-Only Reporting)** or **Meta Ads Insights (Read-Only Reporting)** — whichever the Owner already has an active developer app and test ad account for, because both already have full end-to-end PostgreSQL reporting, credential fencing, recurring workers, and Ads Workspace UI.
-2. **HubSpot (Read-Only Portal Contacts/Deals)** — fast enablement if Owner has a HubSpot sandbox/portal private app or OAuth app.
+1. **Pancake Direct Page Access Token (`pancake-page-token-api` — Shortest Legitimate Live Path for Inbox):** All North Start engineering (live source authority `041`, durable keyring custody `040`/`041`, durable sync jobs `042`, live ConnectWizard Step 2, `ConnectionJobsPanel`, and live `:3000` runtime in `PROVIDER_EXECUTION_MODE=live`) is complete and verified. Owner only needs to enter a designated read-only Page ID + Page Access Token directly in Integration Center.
+2. **Google Ads (Read-Only Reporting)** or **Meta Ads Insights (Read-Only Reporting):** Recommended #1 Ads reporting slice once Owner provisions OAuth client, Developer Token / Business App, and a designated read-only test account.
+3. **Pancake Official Remote MCP (`pancake-remote-mcp`):** Wired in backend & ConnectWizard with strict read-only tool allowlist; ready to test once official live MCP endpoint/token is confirmed.

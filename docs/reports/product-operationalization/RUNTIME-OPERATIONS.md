@@ -1,6 +1,7 @@
 # North Start Local Product Runtime Operations Runbook
 
 **Owner Track:** Track A — Reproducible Product Runtime (Directive §3)
+**Verified Candidate:** `9bdbcfe7fd52fa90543359af8db4c0673b31bd81` (Hosted CI `47815480419` — 4/4 SUCCESS; `/v1/app/` mounted directly in `product/src/main.ts`)
 **Controller:** `product/scripts/runtime-ctl.mjs`
 **Unit Tests:** `product/scripts/runtime-ctl.test.mjs`
 **Local State Directory (gitignored):** `product/.runtime-local/` (`runtime.env`, `state.json`, `server.log`)
@@ -13,7 +14,7 @@
 |---|---|---|---|
 | North Start Backend + Web BFF | `node dist/main.js` (managed PID) | `127.0.0.1:3000` | API (`/v1/*`), OIDC BFF (`/v1/auth/*`), Health (`/health/readiness` or `/v1/health/ready`), React App Shell (`/v1/app/`) |
 | Self-Hosted OIDC IdP (Keycloak `26.1.4`) | `ns-op-kc-keycloak-1` | `127.0.0.1:8081` | Realm `north-start`, PKCE S256 client `north-start-web`, audience `north-start-api` |
-| Isolated Operational PostgreSQL 16 | `ns-op-pg-55460` | `127.0.0.1:55460` | Database `north_start_op`, user `north_start` (all schema migrations `001`–`040+`) |
+| Isolated Operational PostgreSQL 16 | `ns-op-pg-55460` | `127.0.0.1:55460` | Database `north_start_op`, user `north_start` (all schema migrations `001`–`042`) |
 
 ### Strict Safety Guardrails (Enforced in Code)
 
@@ -131,8 +132,8 @@ After creating the user, retrieve its `id` (`sub` UUID) via `kcadm.sh get users 
 
 ---
 
-## 5. Known Endpoint & Asset Serving Notes (Inspected at `4695b37`)
+## 5. Endpoint & Asset Serving Notes (Verified at `9bdbcfe`)
 
-1. **Readiness Endpoint Compatibility:** `product/src/api/health.controller.ts` registers `@Get('readiness')` under `@Controller('health')` and `product/src/main.ts` excludes `['health', 'health/readiness', 'v1/health', 'v1/health/readiness']` from global prefix `v1` (serving `/health` and `/health/readiness`). `runtime-ctl.mjs` probes `['/v1/health/ready', '/v1/health/readiness', '/health/readiness']` in order so it works with both current `main.ts` and any `/v1/health/ready` alias.
-2. **Frontend `/v1/app/` Mounting:** At base commit `4695b37`, `product/src/main.ts` does not yet invoke `registerFrontend` (defined in `product/scripts/pilot/frontend.mjs` for `../frontend/dist`). `runtime:start` and `runtime:verify` intentionally require HTTP 200 on `/v1/app/` and will fail loudly with the exact HTTP status if `dist/main.js` does not mount the built React shell.
+1. **Readiness Endpoint Compatibility:** `product/src/api/health.controller.ts` registers `@Get('readiness')` under `@Controller('health')` and `product/src/main.ts` excludes `['health', 'health/readiness', 'v1/health', 'v1/health/readiness']` from global prefix `v1` (serving `/health` and `/health/readiness`). `runtime-ctl.mjs` probes `['/v1/health/ready', '/v1/health/readiness', '/health/readiness']` in order.
+2. **Frontend `/v1/app/` Mounting (Resolved in `ec9b431`):** `product/src/main.ts` invokes `registerFrontendApp()` (`product/src/infra/http/register-frontend.ts`) to serve `../frontend/dist` at `/v1/app/` with `Cache-Control: no-store`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, and strict CSP. `runtime:start` and `runtime:verify` assert HTTP 200 on `/v1/app/`.
 3. **Runtime Identity Inspection:** `GET /v1/auth/session` returns safe runtime metadata (`deploymentMode`, `authMode`, `providerExecutionMode`, `dataClassification`, `buildSource`, `buildSha`, `builtAt`) with `Cache-Control: no-store`. `runtime:verify` compares both `dist/build-identity.json` and live `/v1/auth/session` `buildSha` against `git rev-parse HEAD`.

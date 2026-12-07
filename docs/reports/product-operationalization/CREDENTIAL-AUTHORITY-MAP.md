@@ -23,7 +23,8 @@
 1. **Zero Silent Custody Downgrade (§5.1):**
    - `createCredentialBroker(db, env)` (`product/src/infra/integration/credential-broker.factory.ts`) replaces the legacy `try { resolvePilotStoreMode() } catch { storeMode = 'memory' }` pattern in `app.module.ts`.
    - Any malformed `DATABASE_URL`, missing PostgreSQL config when `PILOT_STORE_MODE=postgres` / `PILOT_STORE=postgres`, or unset store mode fails closed with `CredentialBrokerError('CREDENTIAL_UNAVAILABLE', 503)`.
-   - `providerExecutionMode === 'live'` or `deploymentMode ∈ {'pilot', 'staging', 'production'}` strictly requires `storeMode === 'postgres'` AND an explicit strict custody keyring (`allowEphemeralTestFallback: false`).
+   - `providerExecutionMode === 'live'` or `deploymentMode ∈ {'pilot', 'staging', 'production'}` strictly requires `storeMode === 'postgres'` AND an explicit strict custody keyring (`allowEphemeralTestFallback: false`) at startup.
+   - In non-live `development`/`local` PostgreSQL runs where no custody key env var is supplied (e.g. non-connector E2E/browser suites), `createCredentialBroker` returns `UnavailableCredentialBroker` (never downgrading to in-memory storage or random keys; every broker operation fails closed with `503 CREDENTIAL_UNAVAILABLE`).
 
 2. **Strict Segregation Between Fixture OAuth (`029`) and Live Connector Custody (`040`+`041`):**
    - `synthetic_provider_credential` (`PgFixtureCredentialPersistence`) is hard-fenced to loopback fixture tokens (`oauth-fixture-*`) and `DEPLOYMENT_MODE ∈ {'local','test'}`. It **MUST NEVER** be repurposed for live Pancake, live Ads, or live CRM tokens.

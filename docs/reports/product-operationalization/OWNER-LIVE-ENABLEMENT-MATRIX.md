@@ -1,6 +1,7 @@
 # Consolidated Owner Live Enablement Matrix (§17)
 
 **Date:** 2026-12-07
+**Verified Candidate:** `9bdbcfe7fd52fa90543359af8db4c0673b31bd81` (Hosted CI [`47815480419`](https://github.com/phamdinhhai/North_Start_Commercial_Support_Platform/actions/runs/47815480419) — 4/4 SUCCESS; live runtime active at `http://127.0.0.1:3000/v1/app/`)
 **Scope:** Single authoritative engineering-vs-owner enablement reference across all 7 provider families and all 14 registered connectors in `product/src/application/integration/connector-registry.ts` and `connector-registry-ads.ts`.
 **Supersedes / Consolidates:** Operational view over `PROVIDER-ENABLEMENT-PACKET.md` and `LIVE-ENABLEMENT-REGISTER.md`, aligned directly to the executable registry contract (`validateExecutableRegistry()`).
 
