@@ -16,8 +16,12 @@ export class BrowserSessionController {
     @Optional() @Inject(DISTRIBUTION_FEATURE_CONFIG) private readonly distributionConfig?: DistributionFeatureConfig) {}
 
   @Get('login')
-  login(@Query('workspace') workspace: string | undefined, @Res() reply: SessionReply) {
-    try { return this.redirect(reply, this.sessions.begin(workspace)); } catch (error) { throw this.failure(error); }
+  login(
+    @Query('workspace') workspace: string | undefined,
+    @Query('returnTo') returnTo: string | undefined,
+    @Res() reply: SessionReply,
+  ) {
+    try { return this.redirect(reply, this.sessions.begin(workspace, returnTo)); } catch (error) { throw this.failure(error); }
   }
   @Get('callback')
   async callback(@Query() query: { code?: string; state?: string; error?: string }, @Headers() headers: Record<string, string | undefined>, @Res() reply: SessionReply) {
@@ -25,11 +29,20 @@ export class BrowserSessionController {
   }
   @Get('session')
   session(@Headers() headers: Record<string, string | undefined>, @Res() reply: SessionReply) {
+    const authMode = process.env.AUTH_MODE === 'oidc' ? 'oidc' : 'legacy';
+    const deploymentMode = process.env.DEPLOYMENT_MODE ?? (process.env.NODE_ENV === 'production' ? 'production' : 'local');
+    const buildSha = (process.env.APP_BUILD_SHA ?? process.env.GITHUB_SHA ?? '').trim().slice(0, 12) || undefined;
     return reply.header('Cache-Control', 'no-store').send({
       ...this.sessions.view(headers, this.auth.resolve({ headers })),
       syntheticOnly: this.syntheticOnly,
       sourceIntegration: this.sourceIntegration,
       distributionEnabled: Boolean(this.distributionConfig?.enabled),
+      runtime: {
+        version: process.env.npm_package_version ?? '0.1.0',
+        deploymentMode,
+        authMode,
+        ...(buildSha ? { buildSha } : {}),
+      },
     });
   }
   @Post('logout')

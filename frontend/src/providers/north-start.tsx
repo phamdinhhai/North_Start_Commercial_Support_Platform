@@ -1,7 +1,8 @@
 ﻿import {createContext,useContext,useEffect,useState,type ReactNode} from 'react';
 import {HttpError,type AuthProvider,type DataProvider} from 'ra-core';
 
-export interface Session {authenticated:boolean;csrfToken?:string;loginAvailable?:boolean;syntheticOnly?:boolean;sourceIntegration?:boolean;context?:{workspaceId:string;userId:string;role:string;displayName?:string}}
+export interface RuntimeIdentity {version:string;deploymentMode:string;authMode:string;buildSha?:string}
+export interface Session {authenticated:boolean;csrfToken?:string;loginAvailable?:boolean;syntheticOnly?:boolean;sourceIntegration?:boolean;runtime?:RuntimeIdentity;context?:{workspaceId:string;userId:string;role:string;displayName?:string}}
 export interface LeadRecord {id:string;leadId:string;displayName:string;status:string;ownerUserId?:string;version:number;isSynthetic?:boolean;currentContext?:string|null;[key:string]:unknown}
 export interface LeadDetail {version:number;isSynthetic:boolean;sourceEnvelopeId?:string;currentContext:string|null|{text:string};lead:{id:string;displayName:string;status:string;owner?:string;handoffRecipient?:string};workItems:Array<{id:string;action:string;status:string;actor:string;dueAt?:string;completionEvidence:string}>;outcomes:Array<{id:string;value:string;actor:string;reason:string;timestamp:string;assertionStatus?:string}>}
 let current:Session={authenticated:false};let generation=0;
@@ -46,7 +47,11 @@ export const roleLabel=(role?:string)=>({sales:'Sales',manager:'Manager',admin:'
 export const subjectLabel=(s:Session)=>s.context?.displayName??roleLabel(s.context?.role);
 export const NorthStartPermissionProvider={canManage:(s:Session)=>['admin','manager'].includes(s.context?.role??''),canWrite:(s:Session)=>s.context?.role==='sales',canAdmin:(s:Session)=>s.context?.role==='admin'};
 export const NorthStartResourceMapper={lead:(value:any):LeadRecord=>({...value,id:value.leadId??value.id}),detail:(value:LeadDetail)=>({...value.lead,id:value.lead.id,detail:value})};
-export const NorthStartAuthProvider:AuthProvider={login:async()=>{window.open('/v1/auth/login','_blank','noopener');},logout:northStart.logout,checkAuth:async()=>{if(!current.authenticated)throw new Error('ÄÄƒng nháº­p láº¡i.');},checkError:async error=>{if(error.status===401)throw error;},getIdentity:async()=>({id:current.context?.userId??'unknown',fullName:subjectLabel(current)}),getPermissions:async()=>current.context?.role,canAccess:async({action})=>action==='list'||action==='show'||NorthStartPermissionProvider.canWrite(current)};
+export function buildLoginHref(hash = typeof window !== 'undefined' ? window.location.hash : ''): string {
+  const safeHash = /^#\/[A-Za-z0-9/_:-]{0,256}$/.test(hash) && !hash.includes('..') && hash !== '#/access-denied' ? hash : '';
+  return `/v1/auth/login?returnTo=${encodeURIComponent('/v1/app/' + safeHash)}`;
+}
+export const NorthStartAuthProvider:AuthProvider={login:async()=>{window.location.assign(buildLoginHref());},logout:northStart.logout,checkAuth:async()=>{if(!current.authenticated)throw new Error('ÄÄƒng nháº­p láº¡i.');},checkError:async error=>{if(error.status===401)throw error;},getIdentity:async()=>({id:current.context?.userId??'unknown',fullName:subjectLabel(current)}),getPermissions:async()=>current.context?.role,canAccess:async({action})=>action==='list'||action==='show'||NorthStartPermissionProvider.canWrite(current)};
 const cursors=new Map<string,string>();
 export const NorthStartDataProvider:DataProvider={
  getList:async(resource,params)=>{if(resource!=='leads')throw new HttpError('Unsupported resource',404);const page=params.pagination?.page??1;const limit=params.pagination?.perPage??25;const search=typeof params.filter?.q==='string'?params.filter.q.trim():'';const classification=workspaceClassification(current);const key=identity(current)+':'+classification+':'+limit+':'+search+':';const after=page===1?undefined:cursors.get(key+page);if(page>1&&!after)throw new HttpError('Cursor required',400);const result=await northStart.request<{items:LeadRecord[];nextCursor?:string}>('/v1/pilot/leads?classification='+classification+'&limit='+limit+(search.length>=2?'&search='+encodeURIComponent(search):'')+(after?'&after='+encodeURIComponent(after):''));if(result.nextCursor)cursors.set(key+(page+1),result.nextCursor);return {data:result.items.map(NorthStartResourceMapper.lead) as any,pageInfo:{hasNextPage:!!result.nextCursor,hasPreviousPage:page>1}};},

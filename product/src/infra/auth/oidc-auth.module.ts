@@ -93,11 +93,14 @@ export class OidcAuthModule implements NestModule {
     const authenticator = this.authenticator;
     if (!authenticator) return; // legacy mode: no hook, no behaviour change
     this.adapterHost.httpAdapter.getInstance().addHook('onRequest', async (request, reply) => {
-      // Login must remain reachable when the browser has an expired session cookie.
-      const loginRoute = ['/v1/auth/login', '/v1/auth/callback', '/auth/login', '/auth/callback', '/v1/operator', '/operator']
-        .includes(request.url.split('?')[0]);
+      // Login and frontend app shell routes must remain reachable when the browser has an expired session cookie.
+      const pathOnly = request.url.split('?')[0];
+      const appShellRoute = request.method === 'GET' &&
+        (pathOnly === '/v1/app' || pathOnly === '/v1/app/' || pathOnly.startsWith('/v1/app/'));
+      const loginRoute = appShellRoute || ['/v1/auth/login', '/v1/auth/callback', '/auth/login', '/auth/callback', '/v1/operator', '/operator']
+        .includes(pathOnly);
       const prepared = loginRoute ? { kind: 'none' as const } : this.sessions.prepare(request.raw.headers, request.method);
-      const sessionRead = request.method === 'GET' && ['/v1/auth/session', '/auth/session'].includes(request.url.split('?')[0]);
+      const sessionRead = request.method === 'GET' && ['/v1/auth/session', '/auth/session'].includes(pathOnly);
       if (prepared.kind === 'rejected') {
         if (sessionRead) return reply.header('Cache-Control', 'no-store').send({ authenticated: false, loginAvailable: this.sessions.enabled });
         return reply.code(prepared.status).send({ code: prepared.code, message: 'Session request refused.' });

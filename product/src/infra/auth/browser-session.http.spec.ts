@@ -49,6 +49,23 @@ describe('browser login HTTP composition (local signed JWT and exchange fixture)
     const view = await app.inject({ method: 'GET', url: '/v1/auth/session', headers: { cookie } });
     expect(view.statusCode).toBe(200); expect(view.json().context.role).toBe('sales'); csrf = view.json().csrfToken;
     expect(view.json()).not.toHaveProperty('accessToken'); expect(view.headers['cache-control']).toBe('no-store');
+    expect(view.json().runtime).toMatchObject({ authMode: 'oidc', deploymentMode: 'test' });
+  });
+  it('preserves safe same-origin returnTo across OIDC login callback and rejects open redirects', async () => {
+    const start = await app.inject({ method: 'GET', url: '/v1/auth/login?returnTo=%2Fv1%2Fapp%2F%23%2Fintegrations' });
+    expect(start.statusCode).toBe(302);
+    const url = new URL(String(start.headers.location));
+    const loginCookie = start.cookies.find(c => c.name === 'north_login')!;
+    const callback = await app.inject({
+      method: 'GET',
+      url: `/v1/auth/callback?state=${url.searchParams.get('state')}&code=fixture-code`,
+      headers: { cookie: `north_login=${loginCookie.value}` },
+    });
+    expect(callback.statusCode).toBe(302);
+    expect(callback.headers.location).toBe(`${config.origin}/v1/app/#/integrations`);
+    const bad = await app.inject({ method: 'GET', url: '/v1/auth/login?returnTo=https%3A%2F%2Fevil.invalid' });
+    expect(bad.statusCode).toBe(400);
+    expect(bad.json().code).toBe('RETURN_TO_INVALID');
   });
   it('requires Origin+CSRF on actual pilot mutation and authenticates cookie reads', async () => {
     const payload = { displayName: 'Synthetic fixture', utterance: 'Synthetic message', speaker: 'customer', connection: 'manual', externalRecordId: 'browser-session-http', isSynthetic: true };
@@ -61,6 +78,9 @@ describe('browser login HTTP composition (local signed JWT and exchange fixture)
   it('keeps login shell available after session loss and rejects duplicate/malformed cookies', async () => {
     const expired = `north_session=${'z'.repeat(43)}`;
     expect((await app.inject({ method: 'GET', url: '/v1/operator', headers: { cookie: expired } })).statusCode).toBe(200);
+    // Direct app navigation with an expired cookie must not fail with raw 401 SESSION_EXPIRED in the OIDC hook.
+    const appShell = await app.inject({ method: 'GET', url: '/v1/app/', headers: { cookie: expired } });
+    expect(appShell.statusCode).not.toBe(401);
     expect((await app.inject({ method: 'GET', url: '/v1/auth/session', headers: { cookie: expired } })).json()).toMatchObject({ authenticated: false, loginAvailable: true });
     expect((await app.inject({ method: 'GET', url: '/v1/pilot/queue', headers: { cookie: expired } })).statusCode).toBe(401);
     expect((await app.inject({ method: 'POST', url: '/v1/auth/logout', headers: { cookie: `${cookie}; ${cookie}` } })).statusCode).toBe(400);

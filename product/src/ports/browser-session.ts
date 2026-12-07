@@ -14,7 +14,7 @@ export type BrowserSessionPreparation = { readonly kind: 'none' | 'session' }
   | { readonly kind: 'rejected'; readonly status: 400 | 401 | 403; readonly code: string };
 export interface BrowserSessionPort {
   readonly enabled: boolean;
-  begin(workspace?: string): BrowserLoginStart;
+  begin(workspace?: string, returnTo?: string): BrowserLoginStart;
   complete(query: { code?: string; state?: string; error?: string }, headers: BrowserHeaders): Promise<BrowserLoginStart>;
   prepare(headers: BrowserHeaders, method: string): BrowserSessionPreparation;
   view(headers: BrowserHeaders, context: AuthContext | null): BrowserSessionView;

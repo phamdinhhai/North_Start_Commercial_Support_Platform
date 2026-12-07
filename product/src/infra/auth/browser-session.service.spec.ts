@@ -127,4 +127,26 @@ describe('R4 browser sessions', () => {
     expect(() => loadBrowserSessionConfig({ ...env, AUTH_MODE: 'legacy' })).toThrow();
     expect(() => loadBrowserSessionConfig({ ...env, OIDC_BROWSER_ORIGIN: `${config.origin}/evil` })).toThrow();
   });
+  it('supports safe same-origin returnTo paths for React app deep links and rejects open redirects', async () => {
+    const f = await fixture();
+    const start = f.service.begin(undefined, '/v1/app/#/integrations');
+    const url = new URL(start.location);
+    const completed = await f.service.complete(
+      { state: url.searchParams.get('state')!, code: 'authorized-code' },
+      { cookie: pair(start.cookies[0]) },
+    );
+    expect(completed.location).toBe(`${config.origin}/v1/app/#/integrations`);
+
+    for (const malicious of [
+      'https://evil.example/phish',
+      '//evil.example/phish',
+      '/v1/app/../pilot/leads',
+      '/v1/app/#/../secret',
+      '/v1/app/?token=1',
+      '/v1/pilot/leads',
+      '/v1/app/#a#b',
+    ]) {
+      expect(() => f.service.begin(undefined, malicious)).toThrow('RETURN_TO_INVALID');
+    }
+  });
 });

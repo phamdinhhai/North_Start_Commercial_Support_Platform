@@ -5,13 +5,47 @@ import { developmentTokensAllowed, type BrowserSessionConfig } from './browser-s
 import { codeExchange, digestOpaque, equalOpaque, type BrowserCodeExchange } from './browser-session-protocol';
 import type { OidcAuthenticator } from './oidc-authenticator';
 
-interface LoginTransaction { readonly binding: string; readonly verifier: string; readonly nonce: string; readonly expires: number; readonly workspace?: string }
+interface LoginTransaction { readonly binding: string; readonly verifier: string; readonly nonce: string; readonly expires: number; readonly workspace?: string; readonly returnTo?: string }
 interface Session { readonly token: string; readonly csrf: string; readonly expires: number; readonly workspace: string }
 const opaque = () => randomBytes(32).toString('base64url');
 const OPAQUE = /^[A-Za-z0-9_-]{43}$/;
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
 export const SESSION_COOKIE = 'north_session';
 export const LOGIN_COOKIE = 'north_login';
+
+/**
+ * Only allow safe same-origin North Start app or operator return paths to prevent open redirects.
+ * Accepts `/v1/operator`, `/v1/app`, `/v1/app/`, `/v1/app/#/...` (no scheme, protocol-relative `//`,
+ * backslash, control characters, or path traversal).
+ */
+export function sanitizeReturnTo(value?: string): string | undefined {
+  if (value === undefined || value === '') return undefined;
+  if (typeof value !== 'string' || value.length > 512 || /[\u0000- \u007f\\]/.test(value)) {
+    throw new BrowserSessionError('RETURN_TO_INVALID');
+  }
+  if (!value.startsWith('/') || value.startsWith('//')) {
+    throw new BrowserSessionError('RETURN_TO_INVALID');
+  }
+  const [pathPart, hashPart] = value.split('#', 2);
+  if (value.indexOf('#') !== value.lastIndexOf('#')) {
+    throw new BrowserSessionError('RETURN_TO_INVALID');
+  }
+  if (pathPart.includes('?') || pathPart.includes('..')) {
+    throw new BrowserSessionError('RETURN_TO_INVALID');
+  }
+  if (pathPart === '/v1/operator') {
+    if (hashPart !== undefined) throw new BrowserSessionError('RETURN_TO_INVALID');
+    return '/v1/operator';
+  }
+  if (pathPart === '/v1/app' || pathPart === '/v1/app/') {
+    if (hashPart === undefined) return '/v1/app/';
+    if (!/^\/[A-Za-z0-9/_:-]{0,256}$/.test(hashPart) || hashPart.includes('..')) {
+      throw new BrowserSessionError('RETURN_TO_INVALID');
+    }
+    return `/v1/app/#${hashPart}`;
+  }
+  throw new BrowserSessionError('RETURN_TO_INVALID');
+}
 
 /** Process-local sessions for the single-instance LVP. Membership is still verified on every request. */
 export class BrowserSessionService implements BrowserSessionPort {
@@ -26,13 +60,14 @@ export class BrowserSessionService implements BrowserSessionPort {
     this.exchange = config ? exchange ?? codeExchange(config) : null;
   }
 
-  begin(workspace?: string) {
+  begin(workspace?: string, returnTo?: string) {
     const config = this.requireConfig(); this.prune();
     if (workspace !== undefined && !/^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/.test(workspace)) throw new BrowserSessionError('WORKSPACE_INVALID');
+    const safeReturnTo = sanitizeReturnTo(returnTo);
     if (this.transactions.size >= 200) throw new BrowserSessionError('LOGIN_BUSY', 429);
     const state = opaque(), binding = opaque(), verifier = opaque(), nonce = opaque();
     this.transactions.set(digestOpaque(state), { binding: digestOpaque(binding), verifier, nonce,
-      expires: this.now() + 5 * 60_000, ...(workspace ? { workspace } : {}) });
+      expires: this.now() + 5 * 60_000, ...(workspace ? { workspace } : {}), ...(safeReturnTo ? { returnTo: safeReturnTo } : {}) });
     const target = new URL(config.authorizationEndpoint);
     target.search = new URLSearchParams({ response_type: 'code', client_id: config.clientId, redirect_uri: config.redirectUri,
       scope: 'openid', state, nonce, code_challenge_method: 'S256', code_challenge: createHash('sha256').update(verifier).digest('base64url') }).toString();
@@ -62,7 +97,8 @@ export class BrowserSessionService implements BrowserSessionPort {
     if (previousId) this.sessions.delete(digestOpaque(previousId));
     const id = opaque();
     this.sessions.set(digestOpaque(id), { token: tokens.accessToken, csrf: opaque(), expires, workspace: decision.context.workspaceId });
-    return { location: `${config.origin}/v1/operator`, cookies: [this.cookie(LOGIN_COOKIE, '', 0),
+    const destination = transaction.returnTo ?? '/v1/operator';
+    return { location: `${config.origin}${destination}`, cookies: [this.cookie(LOGIN_COOKIE, '', 0),
       this.cookie(SESSION_COOKIE, id, Math.max(1, Math.floor((expires - this.now()) / 1000)))] };
   }
 

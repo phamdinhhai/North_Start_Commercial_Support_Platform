@@ -12,7 +12,9 @@ export function SettingsPage() {
     ['Không gian làm việc', session.context?.workspaceId],
     ['Người dùng', session.context?.displayName ?? session.context?.userId],
     ['Vai trò', roleLabel(session.context?.role)],
-    ['Phương thức đăng nhập', 'OpenID Connect'],
+    ['Phương thức đăng nhập', session.runtime?.authMode === 'oidc' ? 'OpenID Connect' : session.runtime?.authMode ?? 'OpenID Connect'],
+    ['Phiên bản hệ thống', session.runtime ? `${session.runtime.version}${session.runtime.buildSha ? ` (${session.runtime.buildSha})` : ''}` : 'Chưa xác định'],
+    ['Chế độ vận hành', session.runtime?.deploymentMode ?? (session.syntheticOnly ? 'isolated' : 'Chưa xác định')],
   ];
   return (
     <>
