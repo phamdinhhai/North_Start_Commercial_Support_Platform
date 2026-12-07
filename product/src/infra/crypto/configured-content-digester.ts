@@ -13,9 +13,17 @@ class EphemeralKeyring extends InMemoryWorkspaceKeyring {
 
 /** Keys arrive only from server configuration; error messages never include configuration values. */
 export function configuredContentDigester(env: NodeJS.ProcessEnv): ContentDigester {
+  const mode = (env.DEPLOYMENT_MODE ?? env.APP_MODE ?? env.NODE_ENV ?? '').trim().toLowerCase();
+  const providerMode = (env.PROVIDER_EXECUTION_MODE ?? '').trim().toLowerCase();
+  const isProtectedDeployment = mode === 'pilot' || mode === 'staging' || mode === 'stage' || mode === 'production' || mode === 'prod';
+  if (env.CONTENT_DIGEST_EPHEMERAL === 'true' && (providerMode === 'live' || isProtectedDeployment || env.NODE_ENV === 'production')) {
+    throw new Error('content_digest_keys_required');
+  }
   const encoded = env.CONTENT_DIGEST_KEYS_JSON;
   if (!encoded) {
-    const mode = (env.DEPLOYMENT_MODE ?? env.APP_MODE ?? env.NODE_ENV ?? '').toLowerCase();
+    if (providerMode === 'live' || isProtectedDeployment) {
+      throw new Error('content_digest_keys_required');
+    }
     if (env.NODE_ENV !== 'production' && (mode === 'test' ||
         (['local', 'development', 'dev', 'demo'].includes(mode) && env.CONTENT_DIGEST_EPHEMERAL === 'true'))) {
       return createHmacContentDigester(new EphemeralKeyring());

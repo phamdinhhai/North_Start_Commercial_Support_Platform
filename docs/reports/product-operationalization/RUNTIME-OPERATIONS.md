@@ -89,7 +89,12 @@ When `product/.runtime-local/runtime.env` does not exist, `runtime:start` genera
 
 ## 4. Safe Keycloak User Bootstrap & Password Reset (`:8081`)
 
-Keycloak runs in container `ns-op-kc-keycloak-1` importing `product/infra/keycloak/realm-north-start.json`. Never commit or echo passwords to logs or chat.
+Keycloak runs in container `ns-op-kc-keycloak-1` importing `product/infra/keycloak/realm-north-start.json`. Never commit, echo, or pass plaintext passwords through shell variables, container environment variables (`docker exec -e`), or CLI arguments (`--password` / `--new-password`), which expose secrets in process tables (`/proc/<pid>/cmdline`), shell memory, and inspection output.
+
+### Version & CVE Gate Before Non-Local Use
+
+- Local runtime pins Keycloak `26.1.4` strictly for loopback development (`127.0.0.1:8081`).
+- **Mandatory pre-staging/pre-production check:** Before any non-local, pilot-server, staging, or production deployment, verify the pinned Keycloak `26.1.4` image against current maintained Keycloak releases and published security advisories/CVEs, and upgrade to a currently supported release behind HTTPS TLS termination.
 
 ### Verify OIDC Discovery (Secret-Free)
 
@@ -97,38 +102,41 @@ Keycloak runs in container `ns-op-kc-keycloak-1` importing `product/infra/keyclo
 Invoke-WebRequest -UseBasicParsing -Uri 'http://127.0.0.1:8081/realms/north-start/.well-known/openid-configuration' | Select-Object StatusCode
 ```
 
-### Create or Reset a Local User Safely via `kcadm.sh`
+### Preferred Workflow: Interactive Keycloak Admin Console
 
-Prompt interactively for credentials so passwords never appear in command history or transcripts:
+1. Open the local Admin Console directly in your browser: `http://127.0.0.1:8081/admin/`
+2. Sign in interactively using the local Keycloak admin credentials (entered directly in the browser form, never in chat or terminal args).
+3. Switch to realm `north-start` (top-left realm selector).
+4. Under **Users** -> **Add user**, create the local operator account (set **Username**, **Email**, **Email verified = On**, **Enabled = On**).
+5. Open the user's **Credentials** tab -> **Set password** interactively (choose **Temporary = Off** if no first-login rotation is needed, or **On** to force an interactive change on first sign-in).
+6. Copy the user's **ID** (`sub` UUID) from the user overview page.
+
+### Alternative CLI Workflow: Interactive `kcadm.sh` Prompt (No Plaintext Env / CLI Args)
+
+If using `kcadm.sh` inside `ns-op-kc-keycloak-1`, attach an interactive TTY (`docker exec -it`) and omit `--password` / `--new-password` so `kcadm.sh` prompts directly on stdin without putting secrets in process arguments or environment variables:
 
 ```powershell
-$kcAdminUser = Read-Host 'Keycloak admin username'
-$kcAdminPass = Read-Host 'Keycloak admin password' -AsSecureString
-$kcAdminPlain = [Runtime.InteropServices.Marshal]::PtrToStringAuto(
-  [Runtime.InteropServices.Marshal]::SecureStringToBSTR($kcAdminPass)
-)
+# 1. Authenticate interactively (kcadm.sh prompts for password on TTY stdin)
+docker exec -it ns-op-kc-keycloak-1 /opt/keycloak/bin/kcadm.sh config credentials `
+  --server http://127.0.0.1:8081 --realm master --user admin
 
-# Authenticate kcadm inside the container (credentials passed via env/stdin, not CLI args)
-docker exec -e KC_ADMIN_USER=$kcAdminUser -e KC_ADMIN_PASS=$kcAdminPlain ns-op-kc-keycloak-1 `
-  sh -c '/opt/keycloak/bin/kcadm.sh config credentials --server http://127.0.0.1:8081 --realm master --user "$KC_ADMIN_USER" --password "$KC_ADMIN_PASS"'
-
-# Create user in realm north-start (replace username/email as needed)
+# 2. Create user in realm north-start (secret-free metadata only)
 docker exec ns-op-kc-keycloak-1 /opt/keycloak/bin/kcadm.sh create users -r north-start `
   -s username=operator.local -s email=operator.local@example.test -s emailVerified=true -s enabled=true
 
-# Set or reset password safely via prompt (never inline in scripts)
-$userPass = Read-Host 'New local operator password' -AsSecureString
-$userPlain = [Runtime.InteropServices.Marshal]::PtrToStringAuto(
-  [Runtime.InteropServices.Marshal]::SecureStringToBSTR($userPass)
-)
-docker exec -e NS_USER_PASS=$userPlain ns-op-kc-keycloak-1 `
-  sh -c '/opt/keycloak/bin/kcadm.sh set-password -r north-start --username operator.local --new-password "$NS_USER_PASS"'
+# 3. Set or reset password interactively (omit --new-password so kcadm.sh prompts on TTY stdin)
+docker exec -it ns-op-kc-keycloak-1 /opt/keycloak/bin/kcadm.sh set-password `
+  -r north-start --username operator.local
 
-# Clear plaintext variables from current shell session
-Remove-Variable kcAdminPlain, userPlain -ErrorAction SilentlyContinue
+# 4. Read the user's id (sub UUID) for North Start workspace membership pre-grant
+docker exec ns-op-kc-keycloak-1 /opt/keycloak/bin/kcadm.sh get users `
+  -r north-start -q username=operator.local --fields id,username,email
+
+# 5. Mandatory cleanup: remove cached kcadm admin tokens after administrative work
+docker exec ns-op-kc-keycloak-1 rm -f /opt/keycloak/.keycloak/kcadm.config ~/.keycloak/kcadm.config
 ```
 
-After creating the user, retrieve its `id` (`sub` UUID) via `kcadm.sh get users -r north-start -q username=operator.local --fields id,username,email` and grant workspace membership in North Start (`POST /v1/workspace/memberships` or Settings -> Quản lý thành viên). External IdP roles are never treated as North Start workspace roles.
+After creating the user, grant workspace membership in North Start (`POST /v1/workspace/memberships` or Settings -> Quản lý thành viên) using the verified `(iss, sub)` identity. External IdP roles are never treated as North Start workspace roles, and RP-initiated SSO logout (`POST /v1/auth/logout-sso`) terminates the North Start BFF session and redirects to Keycloak end-session without revoking external provider connections.
 
 ---
 

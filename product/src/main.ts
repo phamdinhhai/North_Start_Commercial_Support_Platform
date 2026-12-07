@@ -24,10 +24,11 @@ async function bootstrap() {
   app.setGlobalPrefix('v1', { exclude: ['health', 'health/readiness', 'v1/health', 'v1/health/readiness'] });
   const frontendMounted = registerFrontendApp(app.getHttpAdapter().getInstance());
 
+  const host = process.env.HOST?.trim() || '127.0.0.1';
   const port = parseInt(process.env.PORT ?? '3000', 10);
-  await app.listen(port, '0.0.0.0');
+  await app.listen(port, host);
 
-  logger.log(`[NOSC] listening on :${port} (frontend=${frontendMounted ? '/v1/app/' : 'unmounted'})`, 'Bootstrap');
+  logger.log(`[NOSC] listening on http://${host}:${port} (frontend=${frontendMounted ? '/v1/app/' : 'unmounted'})`, 'Bootstrap');
 }
 
 bootstrap();

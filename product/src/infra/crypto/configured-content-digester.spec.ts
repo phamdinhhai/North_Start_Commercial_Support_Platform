@@ -36,6 +36,68 @@ describe('R4 server-held digest configuration', () => {
     expect(() => d.digest('foreign', 'message', 'ok')).toThrow('digest_key_unavailable');
     for (const rows of [[{ ...entry, activeKid: 'absent' }], [entry, entry], [{ ...entry, keys: [{ kid: 'new', secretBase64: 'YQ==' }] }]]) expect(() => configuredContentDigester(env(rows))).toThrow('invalid_content_digest_key_configuration');
   });
+
+  it('rejects CONTENT_DIGEST_EPHEMERAL=true whenever PROVIDER_EXECUTION_MODE=live or deployment is pilot/staging/production (§3.2)', () => {
+    const durableEntry = {
+      workspaceId: 'ws-live',
+      activeKid: 'k2',
+      keys: [
+        { kid: 'k1', secretBase64: randomBytes(32).toString('base64') },
+        { kid: 'k2', secretBase64: randomBytes(32).toString('base64') },
+      ],
+    };
+    const durableJson = JSON.stringify([durableEntry]);
+
+    for (const env of [
+      { NODE_ENV: 'development', DEPLOYMENT_MODE: 'local', PROVIDER_EXECUTION_MODE: 'live', CONTENT_DIGEST_EPHEMERAL: 'true' },
+      { NODE_ENV: 'development', DEPLOYMENT_MODE: 'local', PROVIDER_EXECUTION_MODE: 'live' },
+      { NODE_ENV: 'development', DEPLOYMENT_MODE: 'local', PROVIDER_EXECUTION_MODE: 'live', CONTENT_DIGEST_EPHEMERAL: 'true', CONTENT_DIGEST_KEYS_JSON: durableJson },
+      { NODE_ENV: 'development', DEPLOYMENT_MODE: 'pilot', CONTENT_DIGEST_EPHEMERAL: 'true' },
+      { NODE_ENV: 'development', DEPLOYMENT_MODE: 'staging', CONTENT_DIGEST_EPHEMERAL: 'true' },
+      { NODE_ENV: 'development', DEPLOYMENT_MODE: 'production', CONTENT_DIGEST_EPHEMERAL: 'true' },
+      { NODE_ENV: 'development', DEPLOYMENT_MODE: 'staging', CONTENT_DIGEST_EPHEMERAL: 'true', CONTENT_DIGEST_KEYS_JSON: durableJson },
+    ]) {
+      expect(() => configuredContentDigester(env)).toThrow('content_digest_keys_required');
+    }
+  });
+
+  it('verifies both current and rotated historical kid receipts in live mode and preserves UNKNOWN when key is absent', () => {
+    const k1Secret = randomBytes(32).toString('base64');
+    const k2Secret = randomBytes(32).toString('base64');
+    // Process 1: initially running on k1
+    const process1 = configuredContentDigester({
+      DEPLOYMENT_MODE: 'local',
+      PROVIDER_EXECUTION_MODE: 'live',
+      CONTENT_DIGEST_KEYS_JSON: JSON.stringify([
+        { workspaceId: 'ws-live', activeKid: 'k1', keys: [{ kid: 'k1', secretBase64: k1Secret }] },
+      ]),
+    });
+    const historicalReceipt = process1.digest('ws-live', 'receipt', 'live-receipt-payload-v1');
+    expect(historicalReceipt.kid).toBe('k1');
+
+    // Process 2 (after restart + key rotation): k2 active, k1 retained for verification
+    const process2 = configuredContentDigester({
+      DEPLOYMENT_MODE: 'local',
+      PROVIDER_EXECUTION_MODE: 'live',
+      CONTENT_DIGEST_KEYS_JSON: JSON.stringify([
+        {
+          workspaceId: 'ws-live',
+          activeKid: 'k2',
+          keys: [
+            { kid: 'k1', secretBase64: k1Secret },
+            { kid: 'k2', secretBase64: k2Secret },
+          ],
+        },
+      ]),
+    });
+    const currentReceipt = process2.digest('ws-live', 'receipt', 'live-receipt-payload-v2');
+    expect(currentReceipt.kid).toBe('k2');
+    expect(process2.matches('ws-live', 'receipt', 'live-receipt-payload-v1', historicalReceipt)).toBe(true);
+    expect(process2.matches('ws-live', 'receipt', 'tampered', historicalReceipt)).toBe(false);
+    expect(process2.matches('ws-live', 'receipt', 'live-receipt-payload-v2', currentReceipt)).toBe(true);
+    expect(process2.matches('ws-live', 'receipt', 'live-receipt-payload-v1', { ...historicalReceipt, kid: 'k0-retired' })).toBe('UNKNOWN');
+    expect(process2.matches('ws-other', 'receipt', 'live-receipt-payload-v1', historicalReceipt)).toBe('UNKNOWN');
+  });
 });
 
 describe('R4 customer-content digests and immutable compatibility', () => {

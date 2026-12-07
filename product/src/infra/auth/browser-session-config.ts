@@ -6,6 +6,7 @@ export interface BrowserSessionConfig {
   readonly origin: string;
   readonly authorizationEndpoint: string;
   readonly tokenEndpoint: string;
+  readonly endSessionEndpoint?: string;
   readonly clientId: string;
   readonly redirectUri: string;
   readonly secure: boolean;
@@ -37,6 +38,34 @@ export function loadBrowserSessionConfig(env: NodeJS.ProcessEnv = process.env): 
   if (authorization.search || token.search) throw new Error('OIDC browser endpoints must not contain query parameters');
   const clientId = env.OIDC_CLIENT_ID ?? '';
   if (!/^[A-Za-z0-9._:-]{1,200}$/.test(clientId)) throw new Error('Invalid OIDC_CLIENT_ID');
-  return Object.freeze({ oidc: loadOidcConfig(env), origin: origin.origin, authorizationEndpoint: authorization.href,
-    tokenEndpoint: token.href, clientId, redirectUri: `${origin.origin}/v1/auth/callback`, secure: origin.protocol === 'https:' });
+  const oidc = loadOidcConfig(env);
+  const issuerUrl = new URL(oidc.issuer);
+  let endSessionEndpoint: string | undefined;
+  const rawEndSession = (env.OIDC_END_SESSION_ENDPOINT ?? '').trim();
+  if (rawEndSession) {
+    const endSession = endpoint('OIDC_END_SESSION_ENDPOINT');
+    if (endSession.search) throw new Error('OIDC browser endpoints must not contain query parameters');
+    if (endSession.origin !== issuerUrl.origin) {
+      throw new Error('OIDC_END_SESSION_ENDPOINT must match OIDC_ISSUER origin');
+    }
+    endSessionEndpoint = endSession.href;
+  } else {
+    const normalizedPath = issuerUrl.pathname.replace(/\/+$/, '');
+    if (/\/realms\/[A-Za-z0-9._-]+$/.test(normalizedPath)) {
+      const derived = new URL(`${issuerUrl.origin}${normalizedPath}/protocol/openid-connect/logout`);
+      if (derived.origin === issuerUrl.origin) {
+        endSessionEndpoint = derived.href;
+      }
+    }
+  }
+  return Object.freeze({
+    oidc,
+    origin: origin.origin,
+    authorizationEndpoint: authorization.href,
+    tokenEndpoint: token.href,
+    ...(endSessionEndpoint ? { endSessionEndpoint } : {}),
+    clientId,
+    redirectUri: `${origin.origin}/v1/auth/callback`,
+    secure: origin.protocol === 'https:',
+  });
 }

@@ -12,7 +12,9 @@ export type RuntimeDeploymentMode =
   | 'staging'
   | 'production';
 
-export type IdentityExecutionMode = 'oidc-live' | 'oidc-fixture' | 'legacy';
+export type IdentityExecutionMode = 'legacy' | 'oidc-fixture' | 'oidc-local-idp' | 'oidc-live';
+
+export type TransportSecurityMode = 'loopback-http-local-only' | 'https-required';
 
 export type ProviderExecutionMode = 'disabled' | 'synthetic' | 'live';
 
@@ -28,6 +30,8 @@ export interface BuildIdentity {
 export interface RuntimeClassification {
   readonly deploymentMode: RuntimeDeploymentMode;
   readonly identityMode: IdentityExecutionMode;
+  readonly transportSecurity: TransportSecurityMode;
+  readonly fixtureIdentityAllowed: boolean;
   readonly providerExecutionMode: ProviderExecutionMode;
   readonly dataClassification: RuntimeDataClassification;
   readonly syntheticOnly: boolean;

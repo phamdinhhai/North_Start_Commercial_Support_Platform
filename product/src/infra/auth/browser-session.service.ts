@@ -3,6 +3,7 @@ import {
   BrowserSessionError,
   type BrowserHeaders,
   type BrowserLoginStart,
+  type BrowserRedirectResult,
   type BrowserSessionPort,
   type BrowserSessionPreparation,
   type BrowserSessionStore,
@@ -88,6 +89,7 @@ export class BrowserSessionService implements BrowserSessionPort {
   private readonly sessions = new Map<string, Session>();
   private readonly exchange: BrowserCodeExchange | null;
   readonly enabled: boolean;
+  readonly ssoLogoutAvailable: boolean;
 
   constructor(
     private readonly config: BrowserSessionConfig | null,
@@ -97,6 +99,7 @@ export class BrowserSessionService implements BrowserSessionPort {
     private readonly store?: BrowserSessionStore | null,
   ) {
     this.enabled = config !== null && authenticator !== null;
+    this.ssoLogoutAvailable = Boolean(this.enabled && config?.endSessionEndpoint);
     this.exchange = config ? exchange ?? codeExchange(config) : null;
   }
 
@@ -291,6 +294,53 @@ export class BrowserSessionService implements BrowserSessionPort {
     return this.cookie(SESSION_COOKIE, '', 0);
   }
 
+  /**
+   * RP-Initiated SSO logout (§11): validates same-origin + session CSRF token, revokes ONLY
+   * the local North Start BFF session (never revoking external provider connections), clears
+   * session cookies, and builds an IdP end_session redirect URL without ever exposing access tokens.
+   */
+  async logoutSso(headers: BrowserHeaders): Promise<BrowserRedirectResult> {
+    const id = cookieValue(headers, SESSION_COOKIE);
+    if (!id && typeof headers.cookie === 'string' && headers.cookie.split(';').some(part => part.trim().startsWith(`${SESSION_COOKIE}=`))) {
+      throw new BrowserSessionError('SESSION_COOKIE_INVALID', 400);
+    }
+    if (this.config) {
+      if (headers.origin !== this.config.origin) {
+        throw new BrowserSessionError('CSRF_REQUIRED', 403);
+      }
+      if (id) {
+        const session = this.store
+          ? await this.store.getSession(digestOpaque(id), this.now()).then((r) => (
+            r ? { token: r.accessToken, csrf: r.csrfToken, expires: r.expiresAt, workspace: r.workspaceId } : undefined
+          ))
+          : this.lookup(id);
+        if (session && (typeof headers['x-csrf-token'] !== 'string' || !equalOpaque(session.csrf, headers['x-csrf-token']))) {
+          throw new BrowserSessionError('CSRF_REQUIRED', 403);
+        }
+      }
+    }
+    const clearSessionCookie = await this.logoutAsync(headers);
+    const cookies = [clearSessionCookie, this.cookie(LOGIN_COOKIE, '', 0)];
+    const postLogoutRedirectUri = this.config ? `${this.config.origin}/v1/app/` : '/v1/app/';
+    if (this.config?.endSessionEndpoint) {
+      const target = new URL(this.config.endSessionEndpoint);
+      target.search = new URLSearchParams({
+        client_id: this.config.clientId,
+        post_logout_redirect_uri: postLogoutRedirectUri,
+      }).toString();
+      return {
+        location: target.href,
+        cookies,
+        ssoEndSessionSupported: true,
+      };
+    }
+    return {
+      location: postLogoutRedirectUri,
+      cookies,
+      ssoEndSessionSupported: false,
+    };
+  }
+
   private prepareLoginStart(workspace?: string, returnTo?: string) {
     if (workspace !== undefined && !/^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/.test(workspace)) {
       throw new BrowserSessionError('WORKSPACE_INVALID');
@@ -331,12 +381,14 @@ export class BrowserSessionService implements BrowserSessionPort {
       return {
         authenticated: false,
         loginAvailable: this.enabled,
+        ssoLogoutAvailable: this.ssoLogoutAvailable,
         devTokensAllowed: developmentTokensAllowed(),
       };
     }
     return {
       authenticated: true,
       loginAvailable: this.enabled,
+      ssoLogoutAvailable: this.ssoLogoutAvailable,
       context: { ...context },
       csrfToken: session.csrf,
       expiresAt: new Date(session.expires).toISOString(),

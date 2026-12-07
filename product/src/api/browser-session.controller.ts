@@ -59,6 +59,8 @@ export class BrowserSessionController {
         version: this.buildIdentity?.version ?? process.env.npm_package_version ?? '0.1.0',
         deploymentMode: classification.deploymentMode,
         authMode: classification.identityMode,
+        transportSecurity: classification.transportSecurity,
+        fixtureIdentityAllowed: classification.fixtureIdentityAllowed,
         providerExecutionMode: classification.providerExecutionMode,
         dataClassification: classification.dataClassification,
         buildSource: this.buildIdentity?.source ?? 'env-fallback',
@@ -72,14 +74,44 @@ export class BrowserSessionController {
     const cookie = this.sessions.logoutAsync
       ? await this.sessions.logoutAsync(headers)
       : this.sessions.logout(headers);
-    return reply.header('Cache-Control', 'no-store').header('Set-Cookie', cookie).code(204).send();
+    return reply
+      .header('Cache-Control', 'no-store')
+      .header('X-OIDC-End-Session-Supported', String(Boolean(this.sessions.ssoLogoutAvailable)))
+      .header('Set-Cookie', cookie)
+      .code(204)
+      .send();
+  }
+  @Post('logout-sso')
+  async logoutSso(@Headers() headers: Record<string, string | undefined>, @Res() reply: SessionReply) {
+    try {
+      const result = this.sessions.logoutSso
+        ? await this.sessions.logoutSso(headers)
+        : {
+          location: '/v1/app/',
+          cookies: [this.sessions.logoutAsync ? await this.sessions.logoutAsync(headers) : this.sessions.logout(headers)],
+          ssoEndSessionSupported: false,
+        };
+      return reply
+        .header('Cache-Control', 'no-store')
+        .header('Referrer-Policy', 'no-referrer')
+        .header('X-OIDC-End-Session-Supported', String(result.ssoEndSessionSupported))
+        .header('Set-Cookie', result.cookies)
+        .code(200)
+        .send({
+          loggedOut: true,
+          ssoRedirectUrl: result.ssoEndSessionSupported ? result.location : null,
+          redirectUrl: result.location,
+        });
+    } catch (error) {
+      throw this.failure(error, 'Session logout could not be completed.');
+    }
   }
   private redirect(reply: SessionReply, result: { location: string; cookies: readonly string[] }) {
     return reply.header('Cache-Control', 'no-store').header('Referrer-Policy', 'no-referrer')
       .header('Set-Cookie', result.cookies).header('Location', result.location).code(302).send();
   }
-  private failure(error: unknown) {
-    return new HttpException({ code: error instanceof BrowserSessionError ? error.code : 'LOGIN_UNAVAILABLE', message: 'Sign in could not be completed.' },
+  private failure(error: unknown, message = 'Sign in could not be completed.') {
+    return new HttpException({ code: error instanceof BrowserSessionError ? error.code : 'LOGIN_UNAVAILABLE', message },
       error instanceof BrowserSessionError ? error.status : 503);
   }
 }

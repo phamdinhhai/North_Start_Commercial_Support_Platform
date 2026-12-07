@@ -3,6 +3,7 @@ import type {
   ProviderExecutionMode,
   RuntimeClassification,
   RuntimeDeploymentMode,
+  TransportSecurityMode,
 } from '../../ports/runtime-policy';
 
 export class RuntimePolicyError extends Error {
@@ -36,15 +37,24 @@ export function resolveIdentityExecutionMode(
   }
   const issuer = (env.OIDC_ISSUER ?? '').trim();
   const isLoopbackIssuer = /^http:\/\/(?:127\.0\.0\.1|localhost|\[::1\])(?::\d+)?(?:\/|$)/i.test(issuer);
-  const explicitFixture = env.OIDC_FIXTURE_IDP === 'true' || isLoopbackIssuer;
+  const explicitFixture = env.OIDC_FIXTURE_IDP === 'true';
   if (explicitFixture) {
     if (deploymentMode === 'production' || deploymentMode === 'staging') {
       throw new RuntimePolicyError(
         'FIXTURE_IDENTITY_FORBIDDEN',
-        `Loopback/fixture identity provider is forbidden in ${deploymentMode} mode`,
+        `Fixture identity provider is forbidden in ${deploymentMode} mode`,
       );
     }
     return 'oidc-fixture';
+  }
+  if (isLoopbackIssuer) {
+    if (deploymentMode === 'production' || deploymentMode === 'staging') {
+      throw new RuntimePolicyError(
+        'LOCAL_IDP_FORBIDDEN',
+        `Loopback HTTP identity provider is forbidden in ${deploymentMode} mode`,
+      );
+    }
+    return 'oidc-local-idp';
   }
   return 'oidc-live';
 }
@@ -94,6 +104,19 @@ export function resolveRuntimeClassification(env: NodeJS.ProcessEnv = process.en
   const identityMode = resolveIdentityExecutionMode(deploymentMode, env);
   const providerExecutionMode = resolveProviderExecutionMode(deploymentMode, env);
 
+  // §3.1 hard rule: explicit fixture identity providers MUST NEVER access live external provider data.
+  if (identityMode === 'oidc-fixture' && providerExecutionMode === 'live') {
+    throw new RuntimePolicyError(
+      'FIXTURE_IDENTITY_LIVE_FORBIDDEN',
+      'Fixture identity provider (OIDC_FIXTURE_IDP=true) is forbidden when PROVIDER_EXECUTION_MODE=live',
+    );
+  }
+
+  const transportSecurity: TransportSecurityMode = identityMode === 'oidc-live'
+    ? 'https-required'
+    : 'loopback-http-local-only';
+  const fixtureIdentityAllowed = identityMode === 'oidc-fixture';
+
   const syntheticOnly = providerExecutionMode === 'synthetic'
     || deploymentMode === 'test'
     || deploymentMode === 'sandbox'
@@ -107,6 +130,8 @@ export function resolveRuntimeClassification(env: NodeJS.ProcessEnv = process.en
   return Object.freeze({
     deploymentMode,
     identityMode,
+    transportSecurity,
+    fixtureIdentityAllowed,
     providerExecutionMode,
     dataClassification,
     syntheticOnly,

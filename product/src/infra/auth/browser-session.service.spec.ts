@@ -152,4 +152,99 @@ describe('R4 browser sessions', () => {
       expect(() => f.service.begin(undefined, malicious)).toThrow('RETURN_TO_INVALID');
     }
   });
+
+  it('derives or validates OIDC endSessionEndpoint against issuer origin (§11)', () => {
+    const baseEnv = {
+      OIDC_BROWSER_ENABLED: 'true',
+      AUTH_MODE: 'oidc',
+      DEPLOYMENT_MODE: 'local',
+      OIDC_BROWSER_ORIGIN: 'http://127.0.0.1:3000',
+      OIDC_ISSUER: 'http://127.0.0.1:8081/realms/north-start',
+      OIDC_JWKS_URI: 'http://127.0.0.1:8081/realms/north-start/protocol/openid-connect/certs',
+      OIDC_AUTHORIZATION_ENDPOINT: 'http://127.0.0.1:8081/realms/north-start/protocol/openid-connect/auth',
+      OIDC_TOKEN_ENDPOINT: 'http://127.0.0.1:8081/realms/north-start/protocol/openid-connect/token',
+      OIDC_CLIENT_ID: 'north-start-web',
+      OIDC_AUDIENCE: 'north-start-api',
+    };
+    const derived = loadBrowserSessionConfig(baseEnv);
+    expect(derived?.endSessionEndpoint).toBe('http://127.0.0.1:8081/realms/north-start/protocol/openid-connect/logout');
+
+    const explicit = loadBrowserSessionConfig({
+      ...baseEnv,
+      OIDC_END_SESSION_ENDPOINT: 'http://127.0.0.1:8081/realms/north-start/custom-logout',
+    });
+    expect(explicit?.endSessionEndpoint).toBe('http://127.0.0.1:8081/realms/north-start/custom-logout');
+
+    const nonRealm = loadBrowserSessionConfig({
+      ...baseEnv,
+      OIDC_ISSUER: 'http://127.0.0.1:8081/oauth',
+    });
+    expect(nonRealm?.endSessionEndpoint).toBeUndefined();
+
+    expect(() => loadBrowserSessionConfig({
+      ...baseEnv,
+      OIDC_END_SESSION_ENDPOINT: 'https://evil.example/logout',
+    })).toThrow('OIDC_END_SESSION_ENDPOINT must match OIDC_ISSUER origin');
+
+    expect(() => loadBrowserSessionConfig({
+      ...baseEnv,
+      OIDC_END_SESSION_ENDPOINT: 'http://127.0.0.1:8081/logout?next=https://evil.example',
+    })).toThrow('OIDC browser endpoints must not contain query parameters');
+  });
+
+  it('enforces CSRF on logoutSso, revokes only local session, and redirects cleanly without leaking tokens (§11)', async () => {
+    const ssoConfig: BrowserSessionConfig = {
+      ...config,
+      endSessionEndpoint: 'http://127.0.0.1:8081/realms/north-start/protocol/openid-connect/logout',
+    };
+    const members = new InMemoryMembershipStore();
+    const membership = await members.grant({ workspaceId: 'ws-a', issuer: ssoConfig.oidc.issuer, subject: 'alice', baseRole: 'sales' });
+    const auth = new OidcAuthenticator({
+      verify: async (token) => (token === 'verified-test-access'
+        ? { ok: true, principal: { issuer: ssoConfig.oidc.issuer, subject: 'alice' } }
+        : { ok: false, reason: 'signature' }),
+    }, members);
+    const now = Date.now();
+    const exchange = vi.fn(async () => ({ accessToken: 'verified-test-access', subject: 'alice', expiresAt: now + 300_000 }));
+    const service = new BrowserSessionService(ssoConfig, auth, exchange, () => now);
+    expect(service.ssoLogoutAvailable).toBe(true);
+
+    const begin = service.begin();
+    const completed = await service.complete(
+      { state: new URL(begin.location).searchParams.get('state')!, code: 'auth-code' },
+      { cookie: pair(begin.cookies[0]) },
+    );
+    const sessionCookie = pair(completed.cookies[1]);
+    const ctx: AuthContext = { workspaceId: 'ws-a', userId: membership.userId, role: 'sales', isDemo: false };
+    const csrf = service.view({ cookie: sessionCookie }, ctx).csrfToken!;
+
+    // Cross-origin or missing/wrong CSRF fails closed and does NOT revoke the session
+    await expect(service.logoutSso({ cookie: sessionCookie })).rejects.toMatchObject({ code: 'CSRF_REQUIRED', status: 403 });
+    await expect(service.logoutSso({ cookie: sessionCookie, origin: 'https://evil.invalid', 'x-csrf-token': csrf }))
+      .rejects.toMatchObject({ code: 'CSRF_REQUIRED', status: 403 });
+    await expect(service.logoutSso({ cookie: sessionCookie, origin: ssoConfig.origin, 'x-csrf-token': 'wrong-csrf' }))
+      .rejects.toMatchObject({ code: 'CSRF_REQUIRED', status: 403 });
+    expect(service.prepare({ cookie: sessionCookie }, 'GET')).toEqual({ kind: 'session' });
+
+    // Valid CSRF revokes local session and builds safe RP-initiated logout redirect
+    const ssoResult = await service.logoutSso({ cookie: sessionCookie, origin: ssoConfig.origin, 'x-csrf-token': csrf });
+    expect(ssoResult.ssoEndSessionSupported).toBe(true);
+    expect(ssoResult.cookies.some(c => c.startsWith('north_session=;') && c.includes('Max-Age=0'))).toBe(true);
+    expect(ssoResult.cookies.some(c => c.startsWith('north_login=;') && c.includes('Max-Age=0'))).toBe(true);
+    const redirect = new URL(ssoResult.location);
+    expect(`${redirect.origin}${redirect.pathname}`).toBe(ssoConfig.endSessionEndpoint);
+    expect(redirect.searchParams.get('client_id')).toBe(ssoConfig.clientId);
+    expect(redirect.searchParams.get('post_logout_redirect_uri')).toBe(`${ssoConfig.origin}/v1/app/`);
+    expect(ssoResult.location).not.toContain('verified-test-access');
+    expect(service.prepare({ cookie: sessionCookie }, 'GET')).toMatchObject({ code: 'SESSION_EXPIRED' });
+
+    // Without endSessionEndpoint, logoutSso falls back cleanly to ${origin}/v1/app/
+    const f = await fixture();
+    expect(f.service.ssoLogoutAvailable).toBe(false);
+    const localCsrf = f.service.view({ cookie: f.cookie }, f.ctx).csrfToken!;
+    const fallback = await f.service.logoutSso({ cookie: f.cookie, origin: config.origin, 'x-csrf-token': localCsrf });
+    expect(fallback.ssoEndSessionSupported).toBe(false);
+    expect(fallback.location).toBe(`${config.origin}/v1/app/`);
+    expect(f.service.prepare({ cookie: f.cookie }, 'GET')).toMatchObject({ code: 'SESSION_EXPIRED' });
+  });
 });
