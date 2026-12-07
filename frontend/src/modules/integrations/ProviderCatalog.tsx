@@ -13,17 +13,18 @@ const providers = [
 ] as const;
 
 export function ProviderCatalog() {
-  const [selected, setSelected] = useState<(typeof providers)[number]>();
+  const [selected, setSelected] = useState<string>();
 
   return (
     <section aria-labelledby="provider-catalog-title" className="mb-7">
       <h2 id="provider-catalog-title" className="mb-3 text-base font-semibold">Nền tảng</h2>
-      <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+      <ul className="grid items-start gap-3 sm:grid-cols-2 xl:grid-cols-3">
         {providers.map(provider => (
           <li key={provider.id}>
-            <button type="button" aria-pressed={selected?.id === provider.id}
-              onClick={() => setSelected(provider)}
-              className="flex h-full w-full items-start gap-3 rounded-xl border bg-card p-4 text-left shadow-panel hover:border-primary aria-pressed:border-primary aria-pressed:bg-accent">
+            <button type="button" aria-pressed={selected === provider.id}
+              aria-controls={selected === provider.id ? 'selected-provider-detail' : undefined}
+              onClick={() => setSelected(current => current === provider.id ? undefined : provider.id)}
+              className="flex w-full items-start gap-3 rounded-xl border bg-card p-4 text-left shadow-panel hover:border-primary aria-pressed:border-primary aria-pressed:bg-accent">
               <Plug aria-hidden="true" className="mt-1 size-4 shrink-0 text-primary" />
               <span className="min-w-0 flex-1">
                 <span className="block text-sm font-semibold">{provider.name}</span>
@@ -31,18 +32,19 @@ export function ProviderCatalog() {
               </span>
               <ArrowRight aria-hidden="true" className="mt-1 size-4 shrink-0 text-muted-foreground" />
             </button>
+            {selected === provider.id && <section id="selected-provider-detail"
+              aria-labelledby="selected-provider-title" aria-live="polite"
+              className="mt-2 rounded-xl border bg-card p-4 shadow-panel">
+              <div className="flex flex-wrap items-center gap-3">
+                <h3 id="selected-provider-title" className="font-semibold">{provider.name}</h3>
+                <Badge variant="outline">Chưa xác minh kết nối trực tiếp</Badge>
+              </div>
+              <p className="mt-3 text-sm text-muted-foreground">Kết nối trực tiếp chưa khả dụng trong môi trường này.</p>
+              <p className="mt-2 text-sm"><span className="font-medium">Yêu cầu kết nối.</span> {provider.requirements}</p>
+            </section>}
           </li>
         ))}
       </ul>
-      {selected && <section aria-labelledby="selected-provider-title" aria-live="polite"
-        className="mt-4 rounded-xl border bg-card p-5 shadow-panel">
-        <div className="flex flex-wrap items-center gap-3">
-          <h3 id="selected-provider-title" className="font-semibold">{selected.name}</h3>
-          <Badge variant="outline">Chưa xác minh kết nối trực tiếp</Badge>
-        </div>
-        <p className="mt-3 text-sm text-muted-foreground">Kết nối trực tiếp chưa khả dụng trong môi trường này.</p>
-        <p className="mt-2 text-sm"><span className="font-medium">Yêu cầu kết nối.</span> {selected.requirements}</p>
-      </section>}
     </section>
   );
 }

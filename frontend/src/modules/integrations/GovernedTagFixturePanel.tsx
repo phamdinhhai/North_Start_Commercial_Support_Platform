@@ -95,7 +95,9 @@ export function GovernedTagFixturePanel() {
     }
   }
 
-  if (!target) return null;
+  if (available.loading) return <p role="status" className="text-sm text-muted-foreground">Đang kiểm tra công cụ gắn thẻ…</p>;
+  if (available.error) return <p role="alert" className="text-sm text-muted-foreground">Công cụ gắn thẻ hiện không khả dụng.</p>;
+  if (!target) return <p role="status" className="text-sm text-muted-foreground">Chưa có cấu hình gắn thẻ trong không gian làm việc này.</p>;
   return (
     <Card className="mb-6">
       <CardHeader><CardTitle className="text-base">Mô phỏng gắn thẻ hội thoại Pancake</CardTitle></CardHeader>

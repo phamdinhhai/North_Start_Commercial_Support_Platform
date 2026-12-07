@@ -390,6 +390,8 @@ try {
   await expect(leadStatus).toContainText('UNKNOWN · Mới 0 · Đã thấy 1');
   const governedStatus = active => active.getByRole('status').filter({ hasText: 'Đề xuất' });
   const governedId = active => active.getByLabel('Mã đề xuất');
+  const openTagTools = active => active.getByText('Công cụ gắn thẻ Pancake', { exact: true }).click();
+  await openTagTools(page);
   await page.getByRole('button', { name: 'Tạo đề xuất gắn thẻ' }).click();
   await expect(governedStatus(page)).toHaveText('Đề xuất · PROPOSED');
   const proposalId = await governedId(page).inputValue();
@@ -407,6 +409,7 @@ try {
   }, proposalPath), 403);
   const reviewer = await browser.newPage();
   await openIntegrations(reviewer, 'recipient');
+  await openTagTools(reviewer);
   await governedId(reviewer).fill(proposalId);
   await reviewer.getByRole('button', { name: 'Mở đề xuất' }).click();
   await expect(governedStatus(reviewer)).toHaveText('Đề xuất · PREVIEWED');
@@ -439,6 +442,8 @@ try {
   });
   assert.deepEqual(other, [{ workspaceId: 'qa-browser-b', count: 0 }, { workspaceId: 'qa-browser-b', count: 0 }]);
   await expect(foreign.getByRole('button', { name: 'Đọc và lưu receipt' })).toHaveCount(0);
+  await openTagTools(foreign);
+  await expect(foreign.getByRole('status').filter({ hasText: 'Chưa có cấu hình gắn thẻ' })).toBeVisible();
   await expect(foreign.getByRole('button', { name: 'Tạo đề xuất gắn thẻ' })).toHaveCount(0);
   assert.equal(await foreign.evaluate(async path => (await fetch(path)).status, proposalPath), 404);
   await verifyKnowledgeBrowser(page, foreign);

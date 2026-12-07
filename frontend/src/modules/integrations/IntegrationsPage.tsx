@@ -146,6 +146,7 @@ function WorkspaceIntegrations() {
   const manage = NorthStartPermissionProvider.canManage(session);
   const admin = NorthStartPermissionProvider.canAdmin(session);
   const [receiptRevision, setReceiptRevision] = useState(0);
+  const [showTagTools, setShowTagTools] = useState(false);
   const sync = useRemote<{ workspaceId: string; items: readonly SyncHealth[]; truncated: boolean }>(
     manage ? '/v1/source-integrations/sync-health' : null, receiptRevision);
   const syncReport = manage && sync.data?.workspaceId === session.context?.workspaceId ? sync.data : undefined;
@@ -173,7 +174,11 @@ function WorkspaceIntegrations() {
       <h2 className="mb-3 text-base font-semibold">Vận hành môi trường cách ly</h2>
       {admin && session.context && <SyntheticProviderReadPanel
         workspaceId={session.context.workspaceId} onReceipt={() => setReceiptRevision(value => value + 1)} />}
-      {admin && session.context && <GovernedTagFixturePanel key={session.context.workspaceId + ':' + session.context.userId} />}
+      {admin && <details className="mb-6 rounded-xl border bg-card p-4"
+        onToggle={event => setShowTagTools(event.currentTarget.open)}>
+        <summary className="cursor-pointer text-sm font-semibold">Công cụ gắn thẻ Pancake</summary>
+        {showTagTools && <div className="mt-3"><GovernedTagFixturePanel /></div>}
+      </details>}
       {manage && <MetaPreLeadReview receiptRevision={receiptRevision} />}
       {admin && session.context && <MetaLeadQualificationPanel workspaceId={session.context.workspaceId} />}
       <div className="mb-6 grid gap-4 md:grid-cols-2 xl:grid-cols-4">
