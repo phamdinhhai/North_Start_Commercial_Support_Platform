@@ -2,7 +2,7 @@
 
 Status is ACTIVE DEVELOPMENT BASELINE — TECHNICAL ACCEPTANCE PARTIAL, BUSINESS ACCEPTANCE OPEN.
 
-The [parallel delivery register](EXECUTION-REGISTER-20261207.md) records current implementation and hosted test identities. The remote integration branch was fast-forwarded to `109630fd44df467d4c7d9fdb105f184d08de66ff` after all four jobs passed in run `47749792808`. The older accepted Google on-demand baseline is preserved below for lineage.
+The [parallel delivery register](EXECUTION-REGISTER-20261207.md) records current implementation and hosted test identities. The remote integration branch was fast-forwarded to `f59b156e6c13b5d5af41e13a8473a3c824fb0a7d` after all four jobs passed in run `47751654298`. That candidate verifies synthetic Ads on-demand and recurring reads, all three pinned Ads MCP donors, and the J02 HTTP and React handoff journey. The older Google on-demand baseline is preserved below for lineage.
 
 ## Previous accepted Google on-demand baseline
 
@@ -26,7 +26,7 @@ The candidate contains Core commercial foundations, bounded J01 Pancake acquisit
 
 This is not integrated J02-A business acceptance, live-provider authorization, local C1 acceptance, production readiness or release promotion. No automatic Lead creation, Customer merge, responsibility mutation, revenue inference or live external effect is enabled. Migration 033 and focused Ads/J02 PostgreSQL acceptance passed hosted CI.
 
-## Current delivery correction
+## Historical Google delivery corrections
 
 Commit `381bfce` adds the real Nest composition endpoint for synthetic credential-bound Google Ads acquisition. It is locally typechecked and covered by bridge and managed-reader tests. Hosted run `47500826293` remains historical registration-failure evidence. Fresh run `47514894170` passes all four hosted jobs on documentation descendant `dab3804`, while endpoint-level Google campaign readback and continuous J02-A business acceptance remain unverified.
 
@@ -36,6 +36,6 @@ Hosted run `47519491888` passed all four jobs on the descendant after these corr
 
 Hosted run `47546999120` passed all four jobs after authenticated Google Ads browser acceptance was added. The browser evidence covers OAuth/CSRF, acquisition 201, durable reporting readback, campaign identity and Ads Workspace rendering. It does not establish continuous J02-A or production acceptance.
 
-## Required next gate
+## Remaining acceptance boundaries
 
-Complete credential-bound Google on-demand composition and the continuous J02-A browser journey in an eligible isolated environment. Keep the retained shared lane disabled until its ownership and lifecycle gate is closed.
+J02's Distribution proposal for an already-owned Lead is refused under the current ownership policy. The verified path continues through human handoff and recipient acceptance. Full M5, live-provider access, local C1, and production acceptance remain open. The retained local PostgreSQL lane remains disabled pending C1.
