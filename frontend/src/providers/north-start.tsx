@@ -7,7 +7,15 @@ export interface LeadRecord {id:string;leadId:string;displayName:string;status:s
 export interface LeadDetail {version:number;isSynthetic:boolean;sourceEnvelopeId?:string;currentContext:string|null|{text:string};lead:{id:string;displayName:string;status:string;owner?:string;handoffRecipient?:string};workItems:Array<{id:string;action:string;status:string;actor:string;dueAt?:string;completionEvidence:string}>;outcomes:Array<{id:string;value:string;actor:string;reason:string;timestamp:string;assertionStatus?:string}>}
 let current:Session={authenticated:false};let generation=0;
 const changed=()=>window.dispatchEvent(new Event('north-start-session'));
-const identity=(s:Session)=>[s.authenticated,s.context?.workspaceId,s.context?.userId,s.context?.role].join(':');
+export const sessionIdentity=(s:Session)=>[
+  Boolean(s.authenticated),
+  s.context?.workspaceId ?? '',
+  s.context?.userId ?? '',
+  s.context?.role ?? '',
+  Boolean(s.syntheticOnly),
+  Boolean(s.sourceIntegration),
+].join(':');
+const identity=sessionIdentity;
 export interface NorthStartRequestOptions extends RequestInit {redirectOnForbidden?:boolean}
 export const northStart={
  get session(){return current;},get generation(){return generation;},

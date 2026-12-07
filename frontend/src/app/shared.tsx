@@ -1,7 +1,35 @@
 import {useEffect,useState,type ReactNode} from 'react';
 import {northStart,useSession} from '@/providers/north-start';
 import {Badge} from '@/components/ui/badge';
-export function useRemote<T>(path:string|null,revision=0){const {generation}=useSession();const [state,setState]=useState<{data?:T;error?:string;loading:boolean}>({loading:true});useEffect(()=>{let alive=true;const controller=new AbortController();setState(prev=>({data:prev.data,loading:true}));if(!path){setState({loading:false});return;}northStart.request<T>(path,{signal:controller.signal}).then(data=>{if(alive)setState({data,loading:false});}).catch(e=>{if(alive)setState(prev=>({data:prev.data,error:e.message,loading:false}));});return()=>{alive=false;controller.abort();};},[path,revision,generation]);return state;}
+import {
+  beginRemoteLoad,
+  resolveRemoteError,
+  resolveRemoteSuccess,
+  selectVisibleRemoteState,
+  type RemoteState,
+} from './remote-state';
+
+export function useRemote<T>(path:string|null,revision=0){
+  const {generation}=useSession();
+  const [state,setState]=useState<RemoteState<T>>(()=>({loading:Boolean(path)}));
+  useEffect(()=>{
+    let alive=true;
+    const controller=new AbortController();
+    setState(prev=>beginRemoteLoad(prev,path,generation));
+    if(!path){
+      return()=>{alive=false;controller.abort();};
+    }
+    northStart.request<T>(path,{signal:controller.signal})
+      .then(data=>{
+        if(alive)setState(resolveRemoteSuccess(data,path,generation));
+      })
+      .catch(e=>{
+        if(alive)setState(resolveRemoteError<T>(e,path,generation));
+      });
+    return()=>{alive=false;controller.abort();};
+  },[path,revision,generation]);
+  return selectVisibleRemoteState(state,path,generation);
+}
 export function PageTitle({eyebrow,title,description,action}:{eyebrow?:string;title:string;description?:string;action?:ReactNode}){return <div className="mb-7 flex flex-wrap items-end justify-between gap-4"><div>{eyebrow&&<p className="mb-2 text-xs font-semibold uppercase tracking-wide text-primary">{eyebrow}</p>}<h1 className="break-words text-2xl font-semibold tracking-tight md:text-3xl">{title}</h1>{description&&<p className="mt-2 max-w-2xl text-sm leading-6 text-muted-foreground">{description}</p>}</div>{action}</div>;}
 export function StatusBadge({value}:{value:string}){const good=['completed','Won','accepted'].includes(value);return <Badge variant="outline" className={good?'border-teal-200 bg-teal-50 text-teal-800':'bg-slate-50 text-slate-600'}>{value}</Badge>;}
 export function EmptyState({title,children}:{title:string;children?:ReactNode}){return <div className="rounded-xl border border-dashed bg-white p-10 text-center"><h3 className="font-semibold">{title}</h3><div className="mt-2 text-sm text-muted-foreground">{children}</div></div>;}

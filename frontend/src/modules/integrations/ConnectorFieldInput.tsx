@@ -94,6 +94,20 @@ export function initialFieldValues(
   return values;
 }
 
+export function clearSecretFieldValues(
+  connector: ConnectorManifest | undefined,
+  fieldValues: Readonly<Record<string, string>>,
+): Record<string, string> {
+  const cleared: Record<string, string> = { ...fieldValues };
+  if (!connector) return cleared;
+  for (const field of connector.fields) {
+    if (field.type === 'secret') {
+      cleared[field.name] = '';
+    }
+  }
+  return cleared;
+}
+
 export function resolveAccountId(
   connector: ConnectorManifest | undefined,
   syntheticProfile: SyntheticProfile | undefined,
