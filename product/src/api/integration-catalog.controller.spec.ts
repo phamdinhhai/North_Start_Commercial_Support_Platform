@@ -34,6 +34,14 @@ describe('IntegrationCatalogController', () => {
     expect(listSpy).toHaveBeenCalledWith({ workspaceId: 'ws-prod', userId: 'u-1', role: 'manager', isDemo: false });
     expect(result.workspaceId).toBe('ws-prod');
     expect(result.providers).toHaveLength(7);
+    expect(result.providers.every(p => p.connectors.length >= 1)).toBe(true);
+    const pancake = result.providers.find(p => p.id === 'pancake');
+    expect(pancake?.connectors.map(c => c.connectorId)).toEqual([
+      'pancake-page-token-api',
+      'pancake-remote-mcp',
+      'pancake-pos-api',
+    ]);
+    expect(pancake?.connectors.every(c => c.liveVerified === false)).toBe(true);
     expect(HttpException).toBeDefined();
   });
 });

@@ -15,6 +15,76 @@ export type ProviderAvailabilityStatus =
   | 'TEMPORARILY_UNAVAILABLE'
   | 'RESTRICTED';
 
+export type AuthStrategyType =
+  | 'oauth2-auth-code'
+  | 'oauth2-pkce'
+  | 'api-key'
+  | 'page-access-token'
+  | 'system-user-token'
+  | 'service-account'
+  | 'developer-token-bundle'
+  | 'private-app-token'
+  | 'unofficial-session'
+  | 'mcp-token';
+
+export type ExecutionMechanism =
+  | 'rest-api'
+  | 'graph-api'
+  | 'official-sdk'
+  | 'community-sdk'
+  | 'remote-mcp'
+  | 'local-mcp'
+  | 'browser-companion'
+  | 'webhook';
+
+export interface ConnectorFieldOption {
+  readonly value: string;
+  readonly label: string;
+}
+
+export interface ConnectorFieldSchema {
+  readonly name: string;
+  readonly label: string;
+  readonly type: 'text' | 'secret' | 'url' | 'select';
+  readonly required: boolean;
+  readonly placeholder: string;
+  readonly helperText: string;
+  readonly options?: readonly ConnectorFieldOption[];
+}
+
+export interface ProviderCapabilities {
+  readonly authMethod: 'oauth2' | 'provider-api-key' | 'unofficial-session';
+  readonly accountDiscovery: boolean;
+  readonly resourceDiscovery: boolean;
+  readonly initialSync: boolean;
+  readonly incrementalSync: boolean;
+  readonly webhooks: boolean;
+  readonly historicalBackfill: boolean;
+  readonly read: boolean;
+  readonly write: boolean;
+  readonly reauthorization: boolean;
+  readonly disconnection: boolean;
+  readonly credentialRefresh: boolean;
+}
+
+export interface ConnectorManifest {
+  readonly connectorId: string;
+  readonly providerId: string;
+  readonly displayName: string;
+  readonly version: string;
+  readonly official: boolean;
+  readonly authStrategies: readonly AuthStrategyType[];
+  readonly executionMechanisms: readonly ExecutionMechanism[];
+  readonly runtimeLocation: 'server' | 'local-companion';
+  readonly fields: readonly ConnectorFieldSchema[];
+  readonly status: ProviderAvailabilityStatus;
+  readonly implemented: boolean;
+  readonly syntheticVerified: boolean;
+  readonly liveVerified: boolean;
+  readonly capabilities: ProviderCapabilities;
+  readonly prerequisites: readonly string[];
+}
+
 export interface ProviderCatalogEntry {
   readonly id: string;
   readonly name: string;
@@ -27,6 +97,7 @@ export interface ProviderCatalogEntry {
   readonly requirementsSummary: string;
   readonly missingPrerequisites: readonly string[];
   readonly nextAction: string;
+  readonly connectors?: readonly ConnectorManifest[];
 }
 
 export interface IntegrationCatalogResponse {
@@ -36,7 +107,7 @@ export interface IntegrationCatalogResponse {
   readonly completeness: 'UNKNOWN';
 }
 
-const statusLabels: Readonly<Record<ProviderAvailabilityStatus, string>> = {
+export const statusLabels: Readonly<Record<ProviderAvailabilityStatus, string>> = {
   NOT_IMPLEMENTED: 'Chưa hỗ trợ',
   CONFIGURATION_REQUIRED: 'Cần cấu hình hệ thống',
   PROVIDER_APPROVAL_REQUIRED: 'Cần ứng dụng & xét duyệt nền tảng',
@@ -46,15 +117,42 @@ const statusLabels: Readonly<Record<ProviderAvailabilityStatus, string>> = {
   RESTRICTED: 'Bị giới hạn chính sách',
 };
 
+export const authStrategyLabels: Readonly<Record<AuthStrategyType, string>> = {
+  'oauth2-auth-code': 'OAuth 2.0 (Auth Code)',
+  'oauth2-pkce': 'OAuth 2.0 (PKCE)',
+  'api-key': 'API Key',
+  'page-access-token': 'Page Access Token',
+  'system-user-token': 'System User Token',
+  'service-account': 'Service Account',
+  'developer-token-bundle': 'Developer Token',
+  'private-app-token': 'Private App Token',
+  'unofficial-session': 'Phiên không chính thức',
+  'mcp-token': 'MCP Token',
+};
+
+export const executionMechanismLabels: Readonly<Record<ExecutionMechanism, string>> = {
+  'rest-api': 'REST API',
+  'graph-api': 'Graph API',
+  'official-sdk': 'Official SDK',
+  'community-sdk': 'Community SDK',
+  'remote-mcp': 'Remote MCP',
+  'local-mcp': 'Local MCP',
+  'browser-companion': 'Browser Companion',
+  webhook: 'Webhook',
+};
+
 export function ProviderCatalog({ onConnected }: { readonly onConnected?: () => void } = {}) {
   const { session } = useSession();
   const [selected, setSelected] = useState<string>();
-  const [wizardProviderId, setWizardProviderId] = useState<string>();
+  const [wizardState, setWizardState] = useState<{
+    readonly providerId: string;
+    readonly connectorId?: string;
+  }>();
   const [revision, setRevision] = useState(0);
   const catalog = useRemote<IntegrationCatalogResponse>('/v1/integrations/catalog', revision);
   const verified = catalog.data?.workspaceId === session.context?.workspaceId ? catalog.data : undefined;
   const providers = verified?.providers ?? [];
-  const wizardProvider = providers.find(item => item.id === wizardProviderId);
+  const wizardProvider = providers.find(item => item.id === wizardState?.providerId);
 
   return (
     <section aria-labelledby="provider-catalog-title" className="mb-7">
@@ -79,6 +177,7 @@ export function ProviderCatalog({ onConnected }: { readonly onConnected?: () => 
           <ul className="grid items-start gap-3 sm:grid-cols-2 xl:grid-cols-3">
             {providers.map(provider => {
               const isSelected = selected === provider.id;
+              const connectors = provider.connectors ?? [];
               return (
                 <li key={provider.id}>
                   <button
@@ -94,6 +193,9 @@ export function ProviderCatalog({ onConnected }: { readonly onConnected?: () => 
                         <span className="text-sm font-semibold">{provider.name}</span>
                         {provider.activeConnectionCount > 0 && (
                           <Badge variant="secondary">{provider.activeConnectionCount} kết nối</Badge>
+                        )}
+                        {connectors.length > 1 && (
+                          <Badge variant="outline">{connectors.length} phương thức</Badge>
                         )}
                       </span>
                       <span className="mt-1 block text-sm leading-5 text-muted-foreground">{provider.scopeSummary}</span>
@@ -121,6 +223,58 @@ export function ProviderCatalog({ onConnected }: { readonly onConnected?: () => 
                           {provider.destinationModules.join(' · ')}
                         </p>
                       )}
+                      {connectors.length > 0 && (
+                        <div className="mt-3 space-y-2">
+                          <p className="text-xs font-medium text-foreground">
+                            Phương thức tích hợp khả dụng ({connectors.length})
+                          </p>
+                          <ul className="space-y-2">
+                            {connectors.map(connector => (
+                              <li
+                                key={connector.connectorId}
+                                className="rounded-lg border bg-muted/20 p-2.5 text-xs"
+                              >
+                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                  <span className="font-semibold text-foreground">{connector.displayName}</span>
+                                  <div className="flex flex-wrap items-center gap-1">
+                                    <Badge variant={connector.official ? 'secondary' : 'outline'}>
+                                      {connector.official ? 'Chính thức' : 'Không chính thức'}
+                                    </Badge>
+                                    <Badge variant="outline">
+                                      {connector.liveVerified
+                                        ? 'Đã xác minh live'
+                                        : connector.syntheticVerified
+                                          ? 'Đã kiểm chứng cách ly'
+                                          : connector.implemented
+                                            ? 'Đã triển khai'
+                                            : 'Chưa triển khai'}
+                                    </Badge>
+                                  </div>
+                                </div>
+                                <p className="mt-1 text-muted-foreground">
+                                  Xác thực: {connector.authStrategies.map(s => authStrategyLabels[s]).join(' + ')}
+                                  {' · '}Cơ chế: {connector.executionMechanisms.map(m => executionMechanismLabels[m]).join(' · ')}
+                                  {' · '}Vị trí: {connector.runtimeLocation === 'local-companion' ? 'Local Companion' : 'Máy chủ'}
+                                </p>
+                                <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+                                  <span className="text-muted-foreground">{statusLabels[connector.status]}</span>
+                                  <Button
+                                    type="button"
+                                    size="sm"
+                                    variant="outline"
+                                    onClick={() => setWizardState({
+                                      providerId: provider.id,
+                                      connectorId: connector.connectorId,
+                                    })}
+                                  >
+                                    Chọn phương thức này
+                                  </Button>
+                                </div>
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
+                      )}
                       {provider.missingPrerequisites.length > 0 && (
                         <div className="mt-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-950">
                           <p className="flex items-center gap-1.5 font-semibold">
@@ -141,7 +295,10 @@ export function ProviderCatalog({ onConnected }: { readonly onConnected?: () => 
                         <Button
                           type="button"
                           size="sm"
-                          onClick={() => setWizardProviderId(provider.id)}
+                          onClick={() => setWizardState({
+                            providerId: provider.id,
+                            connectorId: connectors[0]?.connectorId,
+                          })}
                         >
                           {provider.liveConnectable
                             ? `Kết nối ${provider.name}`
@@ -162,9 +319,11 @@ export function ProviderCatalog({ onConnected }: { readonly onConnected?: () => 
           </ul>
           {wizardProvider && verified && (
             <ConnectWizard
+              key={`${wizardProvider.id}:${wizardState?.connectorId ?? 'default'}`}
               provider={wizardProvider}
+              initialConnectorId={wizardState?.connectorId}
               environment={verified.environment}
-              onClose={() => setWizardProviderId(undefined)}
+              onClose={() => setWizardState(undefined)}
               onConnected={() => {
                 setRevision(v => v + 1);
                 onConnected?.();

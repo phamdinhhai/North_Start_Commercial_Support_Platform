@@ -8,7 +8,20 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { ErrorNotice } from '@/app/shared';
 import { northStart, NorthStartPermissionProvider, useSession } from '@/providers/north-start';
-import type { ProviderCatalogEntry } from './ProviderCatalog';
+import {
+  authStrategyLabels,
+  executionMechanismLabels,
+  statusLabels,
+  type ConnectorManifest,
+  type ProviderCatalogEntry,
+} from './ProviderCatalog';
+import {
+  ConnectorFieldInput,
+  initialFieldValues,
+  resolveAccountId,
+  syntheticProfileByConnector,
+  syntheticProfileByProvider,
+} from './ConnectorFieldInput';
 
 interface IntegrationSyncResult {
   readonly syncJobId: string;
@@ -64,73 +77,73 @@ const destinationRouteByModule: Readonly<Record<string, string>> = {
   'CRM · Khách tiềm năng': '/leads',
 };
 
-const syntheticConnectionDefaults: Readonly<Record<string, {
-  readonly provider: string;
-  readonly route: string;
-  readonly accountLabel: string;
-  readonly placeholder: string;
-}>> = {
-  meta: {
-    provider: 'meta-ads',
-    route: 'meta-ads-reporting',
-    accountLabel: 'Mã tài khoản quảng cáo Meta (act_...)',
-    placeholder: 'act_1000001',
-  },
-  'google-ads': {
-    provider: 'google-ads',
-    route: 'google-ads-reporting',
-    accountLabel: 'Google Ads Customer ID (10 chữ số)',
-    placeholder: '1234567890',
-  },
-  tiktok: {
-    provider: 'tiktok-ads',
-    route: 'tiktok-ads-reporting',
-    accountLabel: 'TikTok Advertiser ID',
-    placeholder: '7000000001',
-  },
-  pancake: {
-    provider: 'pancake',
-    route: 'pancake-synthetic',
-    accountLabel: 'Mã Trang Pancake',
-    placeholder: 'page-demo-1',
-  },
-  'zalo-personal': {
-    provider: 'zalo-personal',
-    route: 'zalo-personal-synthetic',
-    accountLabel: 'Mã tài khoản Zalo thử nghiệm',
-    placeholder: 'zalo-acct-1',
-  },
-};
-
 type WizardStep = 'prerequisites' | 'configure' | 'sync' | 'done';
 
 export interface ConnectWizardProps {
   readonly provider: ProviderCatalogEntry;
+  readonly initialConnectorId?: string;
   readonly environment: 'isolated-synthetic' | 'pilot' | 'production';
   readonly onClose: () => void;
   readonly onConnected: () => void;
 }
 
-export function ConnectWizard({ provider, environment, onClose, onConnected }: ConnectWizardProps) {
+export function ConnectWizard({
+  provider,
+  initialConnectorId,
+  environment,
+  onClose,
+  onConnected,
+}: ConnectWizardProps) {
   const { session } = useSession();
   const isAdmin = NorthStartPermissionProvider.canAdmin(session);
-  const syntheticProfile = syntheticConnectionDefaults[provider.id];
+  const connectors = provider.connectors ?? [];
+  const defaultConnector = connectors.find(c => c.connectorId === initialConnectorId) ?? connectors[0];
+
+  const [selectedConnectorId, setSelectedConnectorId] = useState<string | undefined>(defaultConnector?.connectorId);
+  const selectedConnector = connectors.find(c => c.connectorId === selectedConnectorId) ?? defaultConnector;
+
+  const syntheticProfile = selectedConnector
+    ? syntheticProfileByConnector[selectedConnector.connectorId]
+    : syntheticProfileByProvider[provider.id];
+
+  const connectorSyntheticReady = selectedConnector
+    ? selectedConnector.implemented && selectedConnector.syntheticVerified && Boolean(syntheticProfile)
+    : Boolean(syntheticProfile);
+
   const canCreateSyntheticConnection = environment === 'isolated-synthetic'
     && Boolean(session.sourceIntegration)
     && isAdmin
-    && Boolean(syntheticProfile);
+    && connectorSyntheticReady;
+
+  const connectorLiveReady = selectedConnector
+    ? selectedConnector.liveVerified && selectedConnector.status === 'AVAILABLE' && provider.liveConnectable
+    : provider.liveConnectable;
 
   const [step, setStep] = useState<WizardStep>('prerequisites');
-  const [accountId, setAccountId] = useState(syntheticProfile?.placeholder ?? '');
+  const [fieldValues, setFieldValues] = useState<Record<string, string>>(
+    () => initialFieldValues(selectedConnector, syntheticProfile),
+  );
   const [createdConnectionId, setCreatedConnectionId] = useState<string | null>(null);
   const [syncIdempotencyKey, setSyncIdempotencyKey] = useState<string>(() => crypto.randomUUID());
   const [syncResult, setSyncResult] = useState<IntegrationSyncResult | null>(null);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
 
+  function selectConnector(next: ConnectorManifest) {
+    setSelectedConnectorId(next.connectorId);
+    const nextProfile = syntheticProfileByConnector[next.connectorId];
+    setFieldValues(initialFieldValues(next, nextProfile));
+    setError('');
+  }
+
+  function updateField(name: string, value: string) {
+    setFieldValues(current => ({ ...current, [name]: value }));
+  }
+
   async function createConnection() {
-    if (!syntheticProfile || !accountId.trim()) {
-      setError('Vui lòng nhập mã tài khoản hợp lệ.');
+    const accountId = resolveAccountId(selectedConnector, syntheticProfile, fieldValues);
+    if (!syntheticProfile || !accountId) {
+      setError('Vui lòng nhập đầy đủ mã tài khoản / định danh bắt buộc.');
       return;
     }
     setPending(true);
@@ -141,13 +154,22 @@ export function ConnectWizard({ provider, environment, onClose, onConnected }: C
         body: JSON.stringify({
           provider: syntheticProfile.provider,
           route: syntheticProfile.route,
-          pageId: accountId.trim(),
+          pageId: accountId,
         }),
         redirectOnForbidden: false,
       });
       setCreatedConnectionId(created.id);
       setSyncIdempotencyKey(crypto.randomUUID());
       setSyncResult(null);
+      if (selectedConnector) {
+        setFieldValues(current => {
+          const cleared: Record<string, string> = { ...current };
+          for (const field of selectedConnector.fields) {
+            if (field.type === 'secret') cleared[field.name] = '';
+          }
+          return cleared;
+        });
+      }
       onConnected();
       setStep('sync');
     } catch (cause) {
@@ -186,19 +208,26 @@ export function ConnectWizard({ provider, environment, onClose, onConnected }: C
     }
   }
 
+  const activePrerequisites = selectedConnector?.prerequisites.length
+    ? selectedConnector.prerequisites
+    : provider.missingPrerequisites;
+
   return (
     <section
       aria-labelledby="connect-wizard-title"
       className="mt-4 rounded-xl border-2 border-primary/40 bg-card p-5 shadow-panel"
     >
       <div className="flex flex-wrap items-center justify-between gap-3 border-b pb-3">
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <Plug className="size-4 text-primary" aria-hidden="true" />
           <h3 id="connect-wizard-title" className="text-base font-semibold">
             Trình hướng dẫn kết nối · {provider.name}
           </h3>
+          {selectedConnector && (
+            <Badge variant="secondary">{selectedConnector.displayName}</Badge>
+          )}
           <Badge variant="outline">
-            {step === 'prerequisites' && 'Bước 1/4 · Điều kiện'}
+            {step === 'prerequisites' && 'Bước 1/4 · Phương thức & Điều kiện'}
             {step === 'configure' && 'Bước 2/4 · Tài khoản & Nguồn'}
             {step === 'sync' && 'Bước 3/4 · Khởi tạo đồng bộ'}
             {step === 'done' && 'Bước 4/4 · Hoàn tất'}
@@ -210,24 +239,79 @@ export function ConnectWizard({ provider, environment, onClose, onConnected }: C
       {error && <div className="mt-3"><ErrorNotice message={error} /></div>}
 
       {step === 'prerequisites' && (
-        <div className="mt-4 space-y-3 text-sm">
+        <div className="mt-4 space-y-4 text-sm">
+          {connectors.length > 0 && (
+            <div className="space-y-2">
+              <p className="text-xs font-semibold text-foreground">
+                {connectors.length > 1
+                  ? 'Chọn phương thức kết nối & xác thực'
+                  : 'Phương thức kết nối & xác thực'}
+              </p>
+              <div className="grid gap-2 sm:grid-cols-2" role="radiogroup" aria-label="Phương thức kết nối">
+                {connectors.map(connector => {
+                  const active = connector.connectorId === selectedConnector?.connectorId;
+                  return (
+                    <button
+                      key={connector.connectorId}
+                      type="button"
+                      role="radio"
+                      aria-checked={active}
+                      onClick={() => selectConnector(connector)}
+                      className={`rounded-lg border p-3 text-left text-xs transition ${
+                        active ? 'border-primary bg-accent/60' : 'bg-background hover:border-primary/60'
+                      }`}
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-1.5">
+                        <span className="font-semibold text-foreground">{connector.displayName}</span>
+                        <Badge variant={connector.official ? 'secondary' : 'outline'}>
+                          {connector.official ? 'Chính thức' : 'Không chính thức'}
+                        </Badge>
+                      </div>
+                      <p className="mt-1 text-muted-foreground">
+                        {connector.authStrategies.map(s => authStrategyLabels[s]).join(' + ')}
+                        {' · '}
+                        {connector.executionMechanisms.map(m => executionMechanismLabels[m]).join(' · ')}
+                      </p>
+                      <p className="mt-1 text-muted-foreground">
+                        Trạng thái: {statusLabels[connector.status]}
+                        {' · '}
+                        {connector.liveVerified
+                          ? 'Sẵn sàng live'
+                          : connector.syntheticVerified
+                            ? 'Đã kiểm chứng cách ly'
+                            : connector.implemented
+                              ? 'Đã triển khai'
+                              : 'Chưa triển khai'}
+                      </p>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
           <p className="text-muted-foreground">{provider.requirementsSummary}</p>
-          {provider.missingPrerequisites.length > 0 && (
+
+          {activePrerequisites.length > 0 && (
             <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-950">
               <p className="flex items-center gap-1.5 font-semibold">
                 <ShieldAlert className="size-4 shrink-0" aria-hidden="true" />
-                Điều kiện cần cho kết nối live chưa hoàn tất
+                {selectedConnector && !selectedConnector.implemented
+                  ? 'Phương thức này chưa sẵn sàng thực thi trong môi trường hiện tại'
+                  : 'Điều kiện cần cho kết nối live chưa hoàn tất'}
               </p>
               <ul className="mt-2 list-disc space-y-1 pl-4">
-                {provider.missingPrerequisites.map(item => <li key={item}>{item}</li>)}
+                {activePrerequisites.map(item => <li key={item}>{item}</li>)}
               </ul>
             </div>
           )}
+
           <p className="text-xs text-muted-foreground">
             <span className="font-medium text-foreground">Hành động khuyến nghị:</span> {provider.nextAction}
           </p>
+
           <div className="flex flex-wrap items-center gap-2 pt-2">
-            {provider.liveConnectable ? (
+            {connectorLiveReady ? (
               <Button type="button" size="sm" onClick={() => setStep('configure')}>
                 Tiếp tục cấp quyền live <ArrowRight className="ml-1 size-4" />
               </Button>
@@ -239,7 +323,9 @@ export function ConnectWizard({ provider, environment, onClose, onConnected }: C
               <p className="text-xs text-muted-foreground">
                 {!isAdmin
                   ? 'Cần quyền Quản trị viên (Admin) của không gian làm việc để thiết lập kết nối.'
-                  : 'Cần quản trị hạ tầng cấu hình ứng dụng nhà cung cấp trước khi bắt đầu kết nối trực tiếp.'}
+                  : selectedConnector && !selectedConnector.implemented
+                    ? 'Phương thức đã chọn chưa triển khai runtime thực thi. Hãy chọn phương thức đã kiểm chứng ở trên hoặc liên hệ quản trị hạ tầng.'
+                    : 'Cần quản trị hạ tầng cấu hình ứng dụng nhà cung cấp trước khi bắt đầu kết nối trực tiếp.'}
               </p>
             )}
           </div>
@@ -249,18 +335,42 @@ export function ConnectWizard({ provider, environment, onClose, onConnected }: C
       {step === 'configure' && syntheticProfile && (
         <div className="mt-4 space-y-4 text-sm">
           <p className="text-xs text-muted-foreground">
-            Tạo kết nối thuộc không gian làm việc hiện tại cho nền tảng <strong>{provider.name}</strong>.
+            Tạo kết nối thuộc không gian làm việc hiện tại cho nền tảng <strong>{provider.name}</strong>
+            {selectedConnector ? ` (${selectedConnector.displayName})` : ''}.
             Mọi quyền truy cập được giới hạn chỉ đọc trong phạm vi tài khoản đã chọn.
           </p>
-          <div className="max-w-md space-y-1.5">
-            <Label htmlFor="wizard-account-id">{syntheticProfile.accountLabel}</Label>
-            <Input
-              id="wizard-account-id"
-              value={accountId}
-              onChange={event => setAccountId(event.target.value)}
-              placeholder={syntheticProfile.placeholder}
-            />
-          </div>
+          {selectedConnector && selectedConnector.fields.length > 0 ? (
+            <div className="space-y-3">
+              {selectedConnector.fields.map(field => {
+                const secretInSynthetic = field.type === 'secret' && environment === 'isolated-synthetic';
+                return (
+                  <div key={field.name}>
+                    <ConnectorFieldInput
+                      field={field}
+                      value={fieldValues[field.name] ?? ''}
+                      onChange={next => updateField(field.name, next)}
+                      disabled={pending || secretInSynthetic}
+                    />
+                    {secretInSynthetic && (
+                      <p className="mt-1 text-xs text-amber-800">
+                        Môi trường cách ly không thu thập bí mật live; chỉ định danh tài khoản được gửi để tạo kết nối thử nghiệm.
+                      </p>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          ) : (
+            <div className="max-w-md space-y-1.5">
+              <Label htmlFor="wizard-account-id">{syntheticProfile.accountLabel}</Label>
+              <Input
+                id="wizard-account-id"
+                value={fieldValues.accountId ?? ''}
+                onChange={event => updateField('accountId', event.target.value)}
+                placeholder={syntheticProfile.placeholder}
+              />
+            </div>
+          )}
           <div className="flex flex-wrap gap-2">
             <Button type="button" variant="outline" size="sm" onClick={() => setStep('prerequisites')}>
               <ArrowLeft className="mr-1 size-4" /> Quay lại

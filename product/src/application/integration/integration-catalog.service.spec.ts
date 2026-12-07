@@ -56,4 +56,82 @@ describe('IntegrationCatalogService', () => {
     const catalog = await service.list(admin);
     expect(catalog.environment).toBe('pilot');
   });
+
+  it('exposes multi-connector manifests with distinct auth strategies and truthful verification flags', async () => {
+    const service = new IntegrationCatalogService(null, {
+      deploymentMode: 'test',
+      providerExecutionMode: 'synthetic',
+      liveProvidersAuthorized: false,
+    });
+    const catalog = await service.list(admin);
+
+    const byId = new Map(catalog.providers.map(p => [p.id, p]));
+
+    expect(byId.get('pancake')?.connectors.map(c => c.connectorId)).toEqual([
+      'pancake-page-token-api',
+      'pancake-remote-mcp',
+      'pancake-pos-api',
+    ]);
+    expect(byId.get('meta')?.connectors.map(c => c.connectorId)).toEqual([
+      'meta-ads-oauth',
+      'meta-system-user-token',
+      'meta-lead-ads-oauth',
+    ]);
+    expect(byId.get('google-ads')?.connectors.map(c => c.connectorId)).toEqual([
+      'google-ads-oauth',
+      'google-ads-service-account',
+    ]);
+    expect(byId.get('tiktok')?.connectors.map(c => c.connectorId)).toEqual(['tiktok-ads-oauth']);
+    expect(byId.get('zalo-oa')?.connectors.map(c => c.connectorId)).toEqual(['zalo-oa-oauth']);
+    expect(byId.get('zalo-personal')?.connectors.map(c => c.connectorId)).toEqual(['zalo-personal-companion']);
+    expect(byId.get('hubspot')?.connectors.map(c => c.connectorId)).toEqual([
+      'hubspot-oauth',
+      'hubspot-private-app',
+    ]);
+
+    const pancakePage = byId.get('pancake')?.connectors.find(c => c.connectorId === 'pancake-page-token-api');
+    expect(pancakePage?.authStrategies).toEqual(['page-access-token']);
+    expect(pancakePage?.executionMechanisms).toContain('rest-api');
+    expect(pancakePage?.implemented).toBe(true);
+    expect(pancakePage?.syntheticVerified).toBe(true);
+    expect(pancakePage?.liveVerified).toBe(false);
+
+    const pancakeMcp = byId.get('pancake')?.connectors.find(c => c.connectorId === 'pancake-remote-mcp');
+    expect(pancakeMcp?.authStrategies).toEqual(['mcp-token']);
+    expect(pancakeMcp?.executionMechanisms).toEqual(['remote-mcp']);
+    expect(pancakeMcp?.implemented).toBe(false);
+    expect(pancakeMcp?.syntheticVerified).toBe(false);
+    expect(pancakeMcp?.liveVerified).toBe(false);
+
+    const pancakePos = byId.get('pancake')?.connectors.find(c => c.connectorId === 'pancake-pos-api');
+    expect(pancakePos?.authStrategies).toEqual(['api-key']);
+    expect(pancakePos?.executionMechanisms).toContain('rest-api');
+
+    const zaloPersonal = byId.get('zalo-personal')?.connectors[0];
+    expect(zaloPersonal?.official).toBe(false);
+    expect(zaloPersonal?.authStrategies).toEqual(['unofficial-session']);
+    expect(zaloPersonal?.runtimeLocation).toBe('local-companion');
+
+    const allConnectors = catalog.providers.flatMap(p => p.connectors);
+    const uniqueIds = new Set(allConnectors.map(c => c.connectorId));
+    expect(uniqueIds.size).toBe(allConnectors.length);
+
+    for (const connector of allConnectors) {
+      expect(connector.liveVerified).toBe(false);
+      expect(connector.version).toMatch(/^\d+\.\d+\.\d+$/);
+      expect(connector.authStrategies.length).toBeGreaterThan(0);
+      expect(connector.executionMechanisms.length).toBeGreaterThan(0);
+      expect(connector.prerequisites.length).toBeGreaterThan(0);
+      if (!connector.implemented) {
+        expect(connector.syntheticVerified).toBe(false);
+        expect(connector.liveVerified).toBe(false);
+      }
+      for (const field of connector.fields) {
+        expect(['text', 'secret', 'url', 'select']).toContain(field.type);
+        if (field.type === 'select') {
+          expect(field.options?.length ?? 0).toBeGreaterThan(0);
+        }
+      }
+    }
+  });
 });

@@ -18,6 +18,61 @@ export type ProviderAvailabilityStatus =
   | 'TEMPORARILY_UNAVAILABLE'
   | 'RESTRICTED';
 
+export type AuthStrategyType =
+  | 'oauth2-auth-code'
+  | 'oauth2-pkce'
+  | 'api-key'
+  | 'page-access-token'
+  | 'system-user-token'
+  | 'service-account'
+  | 'developer-token-bundle'
+  | 'private-app-token'
+  | 'unofficial-session'
+  | 'mcp-token';
+
+export type ExecutionMechanism =
+  | 'rest-api'
+  | 'graph-api'
+  | 'official-sdk'
+  | 'community-sdk'
+  | 'remote-mcp'
+  | 'local-mcp'
+  | 'browser-companion'
+  | 'webhook';
+
+export interface ConnectorFieldOption {
+  readonly value: string;
+  readonly label: string;
+}
+
+export interface ConnectorFieldSchema {
+  readonly name: string;
+  readonly label: string;
+  readonly type: 'text' | 'secret' | 'url' | 'select';
+  readonly required: boolean;
+  readonly placeholder: string;
+  readonly helperText: string;
+  readonly options?: readonly ConnectorFieldOption[];
+}
+
+export interface ConnectorManifest {
+  readonly connectorId: string;
+  readonly providerId: IntegrationCatalogProviderId;
+  readonly displayName: string;
+  readonly version: string;
+  readonly official: boolean;
+  readonly authStrategies: readonly AuthStrategyType[];
+  readonly executionMechanisms: readonly ExecutionMechanism[];
+  readonly runtimeLocation: 'server' | 'local-companion';
+  readonly fields: readonly ConnectorFieldSchema[];
+  readonly status: ProviderAvailabilityStatus;
+  readonly implemented: boolean;
+  readonly syntheticVerified: boolean;
+  readonly liveVerified: boolean;
+  readonly capabilities: ProviderCapabilities;
+  readonly prerequisites: readonly string[];
+}
+
 export interface ProviderCapabilities {
   readonly authMethod: 'oauth2' | 'provider-api-key' | 'unofficial-session';
   readonly accountDiscovery: boolean;
@@ -46,6 +101,7 @@ export interface ProviderCatalogEntry {
   readonly requirementsSummary: string;
   readonly missingPrerequisites: readonly string[];
   readonly nextAction: string;
+  readonly connectors: readonly ConnectorManifest[];
 }
 
 export interface IntegrationCatalogResponse {
