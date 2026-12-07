@@ -368,8 +368,30 @@ jobs:
           mkdir -p artifacts
           "$donor_venv/bin/python" -m pip --disable-pip-version-check list --format=json > artifacts/google-ads-mcp-dependencies.json
           printf 'QA_GOOGLE_ADS_DONOR_PYTHON=%s\n' "$donor_venv/bin/python" >> "$GITHUB_ENV"
-      - name: External synthetic provider and governed interaction journey
+      - name: Fetch pinned Meta Ads MCP donor outside the Product checkout
+        id: meta_ads_mcp_donor
         if: ${{ !cancelled() && steps.google_ads_mcp_donor.outcome == 'success' }}
+        shell: bash
+        run: |
+          set -eu
+          donor_checkout="$RUNNER_TEMP/meta-ads-mcp-donor"
+          git init -q "$donor_checkout"
+          git -C "$donor_checkout" fetch --depth=1 https://github.com/gomarble-ai/facebook-ads-mcp-server.git a3b555a12dff5b888b172ef9113dd1f36d69e525
+          git -C "$donor_checkout" checkout --detach FETCH_HEAD
+          printf 'QA_META_ADS_DONOR_CHECKOUT=%s\n' "$donor_checkout" >> "$GITHUB_ENV"
+      - name: Fetch pinned TikTok Ads MCP donor outside the Product checkout
+        id: tiktok_ads_mcp_donor
+        if: ${{ !cancelled() && steps.meta_ads_mcp_donor.outcome == 'success' }}
+        shell: bash
+        run: |
+          set -eu
+          donor_checkout="$RUNNER_TEMP/tiktok-ads-mcp-donor"
+          git init -q "$donor_checkout"
+          git -C "$donor_checkout" fetch --depth=1 https://github.com/ysntony/tiktok-ads-mcp.git 18d0a6418bf462a1b3a67ad369cbd4a7819e8013
+          git -C "$donor_checkout" checkout --detach FETCH_HEAD
+          printf 'QA_TIKTOK_ADS_DONOR_CHECKOUT=%s\n' "$donor_checkout" >> "$GITHUB_ENV"
+      - name: External synthetic provider and governed interaction journey
+        if: ${{ !cancelled() && steps.tiktok_ads_mcp_donor.outcome == 'success' }}
         run: npm run test:external-browser
         env:
           QA_DATABASE_URL: postgresql://north_browser:browser_ci_only@127.0.0.1:5432/qa_browser_external_ci

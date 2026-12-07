@@ -12,7 +12,9 @@ import { validateRootDatabase } from '../../scripts/hybrid-browser/durable-e2e-p
 import { acquireManagedAds, assertAdsAvailabilityStates, assertManagedAdsRows, readManagedAds, reportingFixtures, serveManagedAds } from './managed-ads.browser.mjs';
 import { verifyKnowledgeBrowser } from './knowledge.browser.mjs';
 import { serveMetaFormBrowserFixture, verifyMetaBrowserContext } from './meta-context.browser.mjs';
-import { startGoogleAdsDonor, verifyGoogleAdsDonor, verifyGoogleAdsDonorDenied } from '../../scripts/mcp-interop/google-ads-durable.browser.mjs';
+import { startGoogleAdsDonor, verifyGoogleAdsDonor, verifyGoogleAdsDonorDenied,
+  startMetaAdsDonor, verifyMetaAdsDonor, verifyMetaAdsDonorDenied,
+  startTikTokAdsDonor, verifyTikTokAdsDonor, verifyTikTokAdsDonorDenied } from '../../scripts/mcp-interop/google-ads-durable.browser.mjs';
 
 const product = fileURLToPath(new URL('../../', import.meta.url));
 const frontend = fileURLToPath(new URL('../../../frontend/', import.meta.url));
@@ -21,7 +23,11 @@ const web = 'http://127.0.0.1:5174';
 const dbTarget = validateRootDatabase(process.env.QA_DATABASE_URL, process.env.DATABASE_URL);
 if (!/^\/qa_browser_[a-z0-9_]+$/.test(dbTarget.pathname)) throw new Error('Expected a disposable browser fixture database');
 const donorPython = process.env.QA_GOOGLE_ADS_DONOR_PYTHON;
-if (process.env.CI === 'true' && !donorPython) throw new Error('Hosted external acceptance requires the pinned Google MCP donor environment');
+const metaDonorCheckout = process.env.QA_META_ADS_DONOR_CHECKOUT;
+const tiktokDonorCheckout = process.env.QA_TIKTOK_ADS_DONOR_CHECKOUT;
+if (process.env.CI === 'true' && (!donorPython || !metaDonorCheckout || !tiktokDonorCheckout)) {
+  throw new Error('Hosted acceptance requires the three pinned Ads MCP donors');
+}
 const pageId = 'fixture-browser-managed-page';
 const conversationId = 'fixture-browser-managed-conversation';
 const managed = {
@@ -34,6 +40,8 @@ const googleToken = 'oauth-fixture-' + opaque();
 const googleConnectionId = randomUUID();
 const googleAccountId = '9999999999';
 const adsFixtures = reportingFixtures(() => 'oauth-fixture-' + opaque());
+const metaAds = adsFixtures.find(fixture => fixture.provider === 'meta-ads');
+const tiktokAds = adsFixtures.find(fixture => fixture.provider === 'tiktok-ads');
 const oauthFixtures = [
   { ...managed, provider: 'pancake', scopes: ['messages.read'], token: managedToken },
   { connectionId: googleConnectionId, provider: 'google-ads', accountId: googleAccountId, scopes: ['ads.reporting.read'], token: googleToken },
@@ -222,10 +230,22 @@ async function openIntegrations(page, account) {
 
 let browser;
 let donor;
+let metaDonor;
+let tiktokDonor;
 try {
   if (donorPython) {
     donor = await startGoogleAdsDonor({ python: donorPython, accountId: googleAccountId, token: googleToken, cwd: product });
     appEnv.NORTHSTAR_DONOR_GOOGLE_MCP_URL = donor.endpointUrl;
+  }
+  if (donorPython && metaDonorCheckout) {
+    metaDonor = await startMetaAdsDonor({ python: donorPython, checkout: metaDonorCheckout,
+      accountId: metaAds.accountId, token: metaAds.token, cwd: product });
+    appEnv.NORTHSTAR_DONOR_META_MCP_URL = metaDonor.endpointUrl;
+  }
+  if (donorPython && tiktokDonorCheckout) {
+    tiktokDonor = await startTikTokAdsDonor({ python: donorPython, checkout: tiktokDonorCheckout,
+      accountId: tiktokAds.accountId, token: tiktokAds.token, cwd: product });
+    appEnv.NORTHSTAR_DONOR_TIKTOK_MCP_URL = tiktokDonor.endpointUrl;
   }
   const originalBackend = start(['e2e/r412/server.mjs'], product, appEnv);
   start(['node_modules/vite/bin/vite.js', '--host', '127.0.0.1', '--port', '5174'], frontend,
@@ -279,6 +299,10 @@ try {
     credentials.set(fixture.provider, status.credentialId);
   }
   const googleMcpProvenance = donor && await verifyGoogleAdsDonor({ page, connectionId: googleConnectionId, accountId: googleAccountId, dbTarget, donor });
+  const metaMcpProvenance = metaDonor && await verifyMetaAdsDonor({ page, connectionId: metaAds.connectionId,
+    accountId: metaAds.accountId, dbTarget, donor: metaDonor });
+  const tiktokMcpProvenance = tiktokDonor && await verifyTikTokAdsDonor({ page, connectionId: tiktokAds.connectionId,
+    accountId: tiktokAds.accountId, dbTarget, donor: tiktokDonor });
   await assertAdsAvailabilityStates(page, web + '/v1/app/#/ads');
   const googleAcquisition = await page.evaluate(async connectionId => {
     const session = await (await fetch('/v1/auth/session')).json();
@@ -434,10 +458,14 @@ try {
   assert.deepEqual(adsCalls, [...expectedAdsCalls, ...expectedAdsCalls]);
   const googleMcp = donor && await verifyGoogleAdsDonorDenied({ page, foreign, connectionId: googleConnectionId,
     dbTarget, provenanceId: googleMcpProvenance, donor, revoke: () => oauth('revoke', { credentialId: credentials.get('google-ads') }) });
+  const metaMcp = metaDonor && await verifyMetaAdsDonorDenied({ page, foreign, connectionId: metaAds.connectionId,
+    dbTarget, provenanceId: metaMcpProvenance, donor: metaDonor });
+  const tiktokMcp = tiktokDonor && await verifyTikTokAdsDonorDenied({ page, foreign, connectionId: tiktokAds.connectionId,
+    dbTarget, provenanceId: tiktokMcpProvenance, donor: tiktokDonor });
   console.log(JSON.stringify({ result: 'PASS', synthetic: true, providerCalls: calls, receipts: counts,
     managedOAuthReadAndRevoke: true, managedOAuthSurvivedProcessRestart: true, governedTagVerified: true,
     metaFormDiscoveryCrossEnrollment: true, metaBrowserContext, foreignWorkspaceDenied: true, knowledgeBrowser: true,
-    managedAdsObservationIds: Object.fromEntries(adsObservationIds), managedAdsDispatches: adsCalls, googleMcp }));
+    managedAdsObservationIds: Object.fromEntries(adsObservationIds), managedAdsDispatches: adsCalls, googleMcp, metaMcp, tiktokMcp }));
 } catch (error) {
   console.error(error instanceof Error ? error.message : 'Provider browser fixture failed');
   console.error(log);
@@ -445,7 +473,7 @@ try {
 } finally {
   await browser?.close();
   for (const child of children) child.kill();
-  await donor?.close();
+  await Promise.all([donor?.close(), metaDonor?.close(), tiktokDonor?.close()]);
   emulator.closeAllConnections();
   await new Promise(resolve => emulator.close(resolve));
 }
