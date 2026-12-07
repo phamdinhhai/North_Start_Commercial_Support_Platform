@@ -1,8 +1,8 @@
 # Execution Register — Product Operationalization
 
-**Active branch:** `candidate/integrated-ads-j02-j01`  
-**Worktree:** `D:/AI-for-Enterprise/ns-integrated-candidate`  
-**Starting HEAD:** `4e7ba38fed19b1b675782d6a0c806fd5171568d3`  
+**Active branch:** `candidate/integrated-ads-j02-j01`
+**Worktree:** `D:/AI-for-Enterprise/ns-integrated-candidate`
+**Starting HEAD:** `4e7ba38fed19b1b675782d6a0c806fd5171568d3`
 **Last migration allocated:** `038_tiktok_ads_sync_stream` (Leader centrally allocates `039+`)
 
 | Task ID | Lane | Priority | Deliverable | Status | Owned Modules | Verification |

@@ -1,6 +1,6 @@
 # Product Journey Register — North Start
 
-**Baseline:** `candidate/integrated-ads-j02-j01` (`4e7ba38` -> operationalization wave)  
+**Baseline:** `candidate/integrated-ads-j02-j01` (`4e7ba38` -> operationalization wave)
 **Maturity scale:** `L0` Research · `L1` Technical Implementation · `L2` Integrated Synthetic Verification · `L3` Complete Product Journey Ready · `L4` Authorized Live Verification · `L5` Operational Readiness
 
 | ID | Journey | Persona | Current Maturity | Synthetic Evidence | Live Status | Remaining Blocker | Owner |

@@ -1,8 +1,8 @@
 # Product Reality Audit — North Start Commercial Support Platform
 
-**Date:** 2026-12-07  
-**Audited branch:** `candidate/integrated-ads-j02-j01`  
-**Audited HEAD:** `4e7ba38fed19b1b675782d6a0c806fd5171568d3`  
+**Date:** 2026-12-07
+**Audited branch:** `candidate/integrated-ads-j02-j01`
+**Audited HEAD:** `4e7ba38fed19b1b675782d6a0c806fd5171568d3`
 **CI-tested executable SHA:** `db446ee4f8801deff6184f31141adb1a894d9e6b` (executable `product/` and `frontend/` trees identical to `4e7ba38`)
 
 ## 1. Executive Reality Assessment

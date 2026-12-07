@@ -1,6 +1,6 @@
 # Live Enablement Register — North Start External Platforms & Identity
 
-**Date:** 2026-12-07  
+**Date:** 2026-12-07
 **Security rule:** Never paste secrets, client secrets, developer tokens, or session cookies into chat. Provision all secrets via deployment environment / secret manager only.
 
 ## 1. Identity Provider (Real User Login — Wave 1)
