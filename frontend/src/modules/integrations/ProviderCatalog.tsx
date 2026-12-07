@@ -72,7 +72,7 @@ export function ProviderCatalog({ onConnected }: { readonly onConnected?: () => 
       </div>
       {catalog.error ? (
         <ErrorNotice message={catalog.error} />
-      ) : catalog.loading ? (
+      ) : catalog.loading && !verified ? (
         <p role="status" className="text-sm text-muted-foreground">Đang tải danh mục nền tảng…</p>
       ) : (
         <>

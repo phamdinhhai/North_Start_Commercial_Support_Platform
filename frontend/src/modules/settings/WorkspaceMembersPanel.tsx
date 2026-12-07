@@ -12,8 +12,9 @@ interface MembershipRecord {
   readonly id: string;
   readonly workspaceId: string;
   readonly userId: string;
-  readonly issuer: string;
-  readonly subject: string;
+  readonly issuer?: string;
+  readonly subject?: string;
+  readonly identity?: { readonly issuer?: string; readonly subject?: string };
   readonly baseRole: 'admin' | 'manager' | 'sales' | 'viewer';
   readonly status: 'active' | 'revoked';
 }
@@ -31,10 +32,13 @@ export function WorkspaceMembersPanel() {
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
 
-  const members = useRemote<{ items: readonly MembershipRecord[] }>(
+  const members = useRemote<readonly MembershipRecord[] | { items?: readonly MembershipRecord[] }>(
     isAdmin ? '/v1/workspace/memberships?status=active' : null,
     revision,
   );
+  const memberItems: readonly MembershipRecord[] = Array.isArray(members.data)
+    ? members.data
+    : (members.data && 'items' in members.data ? members.data.items ?? [] : []);
 
   if (!isAdmin) return null;
 
@@ -157,20 +161,23 @@ export function WorkspaceMembersPanel() {
           </h3>
           {members.error ? (
             <ErrorNotice message={members.error} />
-          ) : members.loading ? (
+          ) : members.loading && memberItems.length === 0 ? (
             <p className="text-sm text-muted-foreground">Đang tải danh sách thành viên…</p>
-          ) : members.data?.items.length ? (
+          ) : memberItems.length > 0 ? (
             <ul className="divide-y rounded-lg border">
-              {members.data.items.map(item => (
+              {memberItems.map(item => {
+                const displaySubject = item.identity?.subject ?? item.subject ?? item.userId;
+                const displayIssuer = item.identity?.issuer ?? item.issuer ?? '';
+                return (
                 <li key={item.id} className="flex flex-wrap items-center justify-between gap-3 p-3 text-sm">
                   <div className="min-w-0">
-                    <p className="font-medium break-all">{item.subject}</p>
-                    <p className="text-xs text-muted-foreground break-all">{item.issuer}</p>
+                    <p className="font-medium break-all">{displaySubject}</p>
+                    {displayIssuer && <p className="text-xs text-muted-foreground break-all">{displayIssuer}</p>}
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
                     <Badge variant="outline">{roleLabel(item.baseRole)}</Badge>
                     <select
-                      aria-label={`Đổi vai trò cho ${item.subject}`}
+                      aria-label={`Đổi vai trò cho ${displaySubject}`}
                       value={item.baseRole}
                       disabled={pending}
                       onChange={e => void changeRole(item.id, e.target.value as MembershipRecord['baseRole'])}
@@ -183,13 +190,14 @@ export function WorkspaceMembersPanel() {
                       variant="outline"
                       size="sm"
                       disabled={pending}
-                      onClick={() => void revokeMember(item.id, item.subject)}
+                      onClick={() => void revokeMember(item.id, displaySubject)}
                     >
                       Thu hồi
                     </Button>
                   </div>
                 </li>
-              ))}
+                );
+              })}
             </ul>
           ) : (
             <p className="text-sm text-muted-foreground">Chưa có thành viên nào trong danh sách.</p>

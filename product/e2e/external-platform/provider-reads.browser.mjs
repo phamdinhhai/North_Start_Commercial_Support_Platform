@@ -227,7 +227,8 @@ async function openIntegrations(page, account) {
   await page.goto(web + '/v1/app/');
   await page.locator('a[href*=integrations]').first().click();
   const diagnostics = page.locator('summary', { hasText: 'Chẩn đoán & Công cụ môi trường cách ly' });
-  if (await diagnostics.count()) await diagnostics.first().click();
+  await diagnostics.first().waitFor({ timeout: 10000 });
+  await diagnostics.first().click();
 }
 
 let browser;
