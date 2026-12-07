@@ -113,7 +113,7 @@ test('Marketing connects a signed Meta receipt to an existing Lead and records Q
   await test.step('Respect Distribution refusal and carry admitted evidence through Sales and Manager review', async () => {
     const [proposal] = await Promise.all([
       mutation('/v1/distribution/proposals'),
-      marketing.getByRole('button', { name: 'T?o ?? xu?t ph?n ph?i' }).click(),
+      marketing.getByRole('button', { name: 'Tạo đề xuất phân phối' }).click(),
     ]);
     expect(proposal.status()).toBe(409);
     expect(await proposal.json()).toMatchObject({ code: 'EXISTING_OWNER_PRESENT' });
@@ -131,59 +131,59 @@ test('Marketing connects a signed Meta receipt to an existing Lead and records Q
         await dialog.locator('#reason').fill(reason);
         const [response] = await Promise.all([
           active.waitForResponse(item => new URL(item.url()).pathname === path && item.request().method() === 'POST'),
-          dialog.getByRole('button', { name: 'Ghi nh?n', exact: true }).click(),
+          dialog.getByRole('button', { name: 'Ghi nhận', exact: true }).click(),
         ]);
         expect(response.status(), path).toBe(201);
         await expect(dialog).toHaveCount(0);
         return { request: response.request().postDataJSON(), result: await response.json() };
       };
-      await page.getByRole('button', { name: 'B?n giao Sales' }).click();
+      await page.getByRole('button', { name: 'Bàn giao Sales' }).click();
       const handoffDialog = page.getByRole('dialog');
       await handoffDialog.locator('#recipient').selectOption(salesIdentity.userId);
       const commercialContext = 'Grade 6 English evening class; confirm available times.';
       await handoffDialog.locator('#context').fill(commercialContext);
       await handoffDialog.locator('#action').fill('Confirm suitable class time');
-      await expect(handoffDialog.getByRole('checkbox', { name: /D?n b?ng ch?ng Meta/ })).toBeChecked();
+      await expect(handoffDialog.getByRole('checkbox', { name: /Dẫn bằng chứng Meta/ })).toBeChecked();
       const handoff = await submitDialog(page, leadPath + '/commands/handoff', 'Send signed observation evidence to named Sales recipient.');
       expect(handoff.request.evidenceRef).toBe(admission.commercialEnvelopeId);
       expect(handoff.result).toMatchObject({ recipient: salesIdentity.userId, leadStatus: 'New' });
 
       await sales.goto('app/#/leads/' + leadId + '/show');
-      await sales.getByRole('tab', { name: /C?ng vi?c/ }).click();
-      await sales.getByRole('button', { name: 'Nh?n b?n giao' }).click();
+      await sales.getByRole('tab', { name: /Công việc/ }).click();
+      await sales.getByRole('button', { name: 'Nhận bàn giao' }).click();
       const accepted = await submitDialog(sales, leadPath + '/commands/accept', 'Accepted responsibility by the named recipient.');
       expect(accepted.result).toMatchObject({ workItemId: handoff.result.workItemId, owner: salesIdentity.userId });
-      await sales.getByRole('tab', { name: 'Ng? c?nh', exact: true }).click();
+      await sales.getByRole('tab', { name: 'Ngữ cảnh', exact: true }).click();
       await expect(sales.getByText(commercialContext, { exact: true })).toBeVisible();
-      const salesContact = sales.getByRole('region', { name: 'Li?n h? Sales ???c b?o v?' });
+      const salesContact = sales.getByRole('region', { name: 'Liên hệ Sales được bảo vệ' });
       const [contextRead] = await Promise.all([
         sales.waitForResponse(item => new URL(item.url()).pathname === '/v1/pilot/meta-observation-admissions/contact'
           && item.request().method() === 'POST'),
-        salesContact.getByRole('button', { name: 'Xem li?n h? gi? l?p' }).click(),
+        salesContact.getByRole('button', { name: 'Xem liên hệ giả lập' }).click(),
       ]);
       expect(contextRead.status()).toBe(201);
       const resolved = await contextRead.json();
       expect(resolved.provenance).toMatchObject({ receiptId: observed.body.receiptId, source: 'SIGNED_WEBHOOK' });
       await expect(salesContact).toContainText(resolved.value);
       await expect(salesContact).toContainText(observed.body.receiptId);
-      await salesContact.getByRole('button', { name: '?n li?n h? gi? l?p' }).click();
+      await salesContact.getByRole('button', { name: 'Ẩn liên hệ giả lập' }).click();
       await expect(salesContact).not.toContainText(resolved.value);
 
-      await sales.getByRole('button', { name: 'B?t ??u li?n h?' }).click();
+      await sales.getByRole('button', { name: 'Bắt đầu liên hệ' }).click();
       await submitDialog(sales, leadPath + '/commands/advance', 'Begin contact follow-up.');
-      await sales.getByRole('button', { name: 'Ghi nh?n li?n h?' }).click();
+      await sales.getByRole('button', { name: 'Ghi nhận liên hệ' }).click();
       const contactDialog = sales.getByRole('dialog');
       await contactDialog.locator('#channel').selectOption('email');
       await contactDialog.locator('#claimedResult').selectOption('no-answer');
       await contactDialog.locator('#followUpImplication').fill('Check alternative session times.');
       const attempt = await submitDialog(sales, leadPath + '/contact-attempts', 'Record the synthetic human claim.');
       expect(attempt.request.evidenceRef).toBe(admission.commercialEnvelopeId);
-      await sales.getByRole('button', { name: 'Chuy?n sang theo d?i' }).click();
+      await sales.getByRole('button', { name: 'Chuyển sang theo dõi' }).click();
       await submitDialog(sales, leadPath + '/commands/advance', 'Continue the follow-up.');
-      await sales.getByRole('button', { name: 'T?o c?ng vi?c' }).click();
+      await sales.getByRole('button', { name: 'Tạo công việc' }).click();
       await sales.getByRole('dialog').locator('#action').fill('Share available English class times');
       const work = await submitDialog(sales, leadPath + '/next-actions', 'Follow-up after the recorded contact claim.');
-      await sales.getByRole('tab', { name: /C?ng vi?c/ }).click();
+      await sales.getByRole('tab', { name: /Công việc/ }).click();
       await expect(sales.getByText('Share available English class times', { exact: true })).toBeVisible();
       await testInfo.attach('j02-sales-follow-up', { body: await sales.screenshot(), contentType: 'image/png' });
 
@@ -191,8 +191,8 @@ test('Marketing connects a signed Meta receipt to an existing Lead and records Q
       await j02SignIn(manager, 'bystander');
       await manager.goto('app/#/leads/' + leadId + '/show');
       await expect(manager.getByRole('heading', { name: leadName })).toBeVisible();
-      await expect(manager.getByRole('button', { name: 'B?n giao Sales' })).toBeDisabled();
-      await manager.getByRole('tab', { name: /L?ch s?/ }).click();
+      await expect(manager.getByRole('button', { name: 'Bàn giao Sales' })).toBeDisabled();
+      await manager.getByRole('tab', { name: /Lịch sử/ }).click();
       const audit = manager.locator('pre').first();
       await expect(audit).toContainText('contact_attempt_recorded');
       await expect(audit).toContainText(work.result.workItemId);
