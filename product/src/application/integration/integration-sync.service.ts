@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { AuthContext } from '../../ports/auth';
 import {
   IntegrationSyncError,
+  type ConnectorSyncDispatcherPort,
   type IntegrationSyncJobState,
   type IntegrationSyncMode,
   type IntegrationSyncRequest,
@@ -31,9 +32,10 @@ export interface IntegrationSyncHealthReader {
 }
 
 /**
- * Server-authoritative integration sync trigger (EP-SYNC).
+ * Server-authoritative integration sync trigger (EP-SYNC / UIF-C08).
  * Enforces runtime policy, admin-only non-demo access, workspace-scoped connection
- * status, and honest job state without fabricating live sync success or percentages.
+ * status, and dispatches to concrete connector sync handlers; unsupported connectors
+ * fail explicitly with 501 SYNC_NOT_SUPPORTED instead of fabricating QUEUED.
  */
 export class IntegrationSyncService {
   private readonly idempotencyCache = new Map<string, IntegrationSyncResponse>();
@@ -46,6 +48,7 @@ export class IntegrationSyncService {
       'deploymentMode' | 'providerExecutionMode' | 'liveProvidersAuthorized'
     > = () => resolveRuntimeClassification(),
     private readonly now: () => Date = () => new Date(),
+    private readonly dispatcher: ConnectorSyncDispatcherPort | null = null,
   ) {}
 
   async triggerSync(
@@ -134,13 +137,35 @@ export class IntegrationSyncService {
     }
 
     const observedStream = await this.lookupSyncHealth(ctx, connectionId);
-    const { state, recordsAcquired, nextAction } = this.deriveHonestOutcome(connection, observedStream, runtime.providerExecutionMode, mode);
+    const observedOutcome = this.deriveObservedHealthOutcome(connection, observedStream);
+
+    let state: IntegrationSyncJobState;
+    let recordsAcquired: number | null;
+    let nextAction: string;
+    let connectorId: string | undefined;
+
+    if (observedOutcome) {
+      ({ state, recordsAcquired, nextAction } = observedOutcome);
+    } else {
+      const dispatched = this.dispatcher
+        ? await this.dispatcher.dispatch(ctx, connection, { mode, executionMode: runtime.providerExecutionMode })
+        : null;
+      if (!dispatched) {
+        throw new IntegrationSyncError(
+          'SYNC_NOT_SUPPORTED',
+          501,
+          `Kết nối ${connection.provider} chưa có bộ thực thi đồng bộ trực tiếp được hỗ trợ.`,
+        );
+      }
+      ({ connectorId, state, recordsAcquired, nextAction } = dispatched);
+    }
 
     const response: IntegrationSyncResponse = {
       syncJobId: randomUUID(),
       connectionId: connection.id,
       workspaceId: ctx.workspaceId,
       provider: connection.provider,
+      ...(connectorId ? { connectorId } : {}),
       mode,
       state,
       executionMode: runtime.providerExecutionMode,
@@ -175,19 +200,18 @@ export class IntegrationSyncService {
     }
   }
 
-  private deriveHonestOutcome(
+  private deriveObservedHealthOutcome(
     connection: SourceConnection,
     stream: IntegrationSyncHealthItem | null,
-    executionMode: RuntimeClassification['providerExecutionMode'],
-    mode: IntegrationSyncMode,
   ): {
     readonly state: IntegrationSyncJobState;
     readonly recordsAcquired: number | null;
     readonly nextAction: string;
-  } {
-    const recordsAcquired = stream?.localReceiptCount ?? connection.delivery?.receiptCount ?? null;
+  } | null {
+    if (!stream) return null;
+    const recordsAcquired = stream.localReceiptCount ?? connection.delivery?.receiptCount ?? null;
 
-    if (stream?.state === 'REVOKED' || stream?.state === 'AUTHORIZATION_PENDING') {
+    if (stream.state === 'REVOKED' || stream.state === 'AUTHORIZATION_PENDING') {
       return {
         state: 'REAUTHORIZATION_REQUIRED',
         recordsAcquired,
@@ -195,7 +219,7 @@ export class IntegrationSyncService {
       };
     }
 
-    if (stream?.state === 'BLOCKED' || stream?.state === 'DEGRADED') {
+    if (stream.state === 'BLOCKED' || stream.state === 'DEGRADED') {
       return {
         state: 'FAILED',
         recordsAcquired,
@@ -203,7 +227,7 @@ export class IntegrationSyncService {
       };
     }
 
-    if (stream?.state === 'SYNCING') {
+    if (stream.state === 'SYNCING') {
       return {
         state: 'RUNNING',
         recordsAcquired,
@@ -211,20 +235,6 @@ export class IntegrationSyncService {
       };
     }
 
-    if (executionMode === 'synthetic') {
-      return {
-        state: 'QUEUED',
-        recordsAcquired,
-        nextAction: mode === 'initial'
-          ? 'Đã ghi nhận yêu cầu đồng bộ khởi tạo trong môi trường cách ly (synthetic). Nạp dữ liệu kiểm thử hoặc kiểm tra trạng thái luồng để xem bản ghi.'
-          : 'Đã ghi nhận yêu cầu đồng bộ thủ công trong môi trường cách ly (synthetic). Không tự động tạo dữ liệu thật.',
-      };
-    }
-
-    return {
-      state: 'QUEUED',
-      recordsAcquired,
-      nextAction: 'Đã ghi nhận yêu cầu đồng bộ; theo dõi trạng thái luồng và dữ liệu thực tế tại mô-đun đích.',
-    };
+    return null;
   }
 }

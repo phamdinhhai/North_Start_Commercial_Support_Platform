@@ -120,13 +120,14 @@ describe('AesGcmCredentialBroker', () => {
     const meta = await broker.store(adminCtx, {
       workspaceId: adminCtx.workspaceId,
       connectionId: CONNECTION_ID,
-      connectorId: 'pancake-token',
+      connectorId: 'pancake-page-token-api',
       resourceId: 'page-101',
       bundle,
       allowedCapabilities: ['read', 'validate', 'sync'],
       allowedExecutionModes: ['synthetic'],
     });
     expect(meta.credentialVersion).toBe(1);
+    expect(meta.connectorId).toBe('pancake-page-token-api');
     expect(meta.authStrategy).toBe('page-access-token');
     expect(JSON.stringify(meta)).not.toContain(SECRET_TOKEN);
     expect(JSON.stringify(await broker.inspect(adminCtx, CONNECTION_ID))).not.toContain(SECRET_TOKEN);
@@ -134,7 +135,7 @@ describe('AesGcmCredentialBroker', () => {
     const baseReq = {
       workspaceId: adminCtx.workspaceId,
       connectionId: CONNECTION_ID,
-      connectorId: 'pancake-token',
+      connectorId: 'pancake-page-token-api',
       resourceId: 'page-101',
       capability: 'sync' as const,
       executionMode: 'synthetic' as const,
@@ -235,6 +236,8 @@ describe('PancakeTokenConnectorService', () => {
       validatedAt: '2026-12-07T01:00:00.000Z',
     });
     expect(JSON.stringify(result)).not.toContain(SECRET_TOKEN);
+    const inspected = await broker.inspect(adminCtx, CONNECTION_ID);
+    expect(inspected?.connectorId).toBe('pancake-page-token-api');
 
     const [calledUrl, init] = fetcher.mock.calls[0];
     expect(calledUrl).toBe(`${SYNTHETIC_BASE}/api/public_api/v1/pages/page-vn-01/conversations?page_access_token=${SECRET_TOKEN}&current_count=1`);

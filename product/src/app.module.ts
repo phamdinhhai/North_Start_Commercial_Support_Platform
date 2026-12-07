@@ -100,7 +100,15 @@ import { IntegrationCatalogService } from './application/integration/integration
 import { INTEGRATION_CATALOG_SERVICE } from './ports/integration-catalog';
 import { IntegrationSyncController } from './api/integration-sync.controller';
 import { IntegrationSyncService } from './application/integration/integration-sync.service';
-import { INTEGRATION_SYNC_SERVICE } from './ports/integration-sync';
+import {
+  CompositeConnectorSyncDispatcher,
+  PancakeTokenSyncHandler,
+} from './application/integration/connector-sync-dispatcher';
+import {
+  CONNECTOR_SYNC_DISPATCHER,
+  INTEGRATION_SYNC_SERVICE,
+  type ConnectorSyncDispatcherPort,
+} from './ports/integration-sync';
 import { PancakeTokenConnectorController } from './api/pancake-token-connector.controller';
 import {
   AesGcmCredentialBroker,
@@ -200,10 +208,19 @@ function operatorTagComposition(db: PostgresService, members: MembershipReader, 
         new PancakeTokenConnectorService(sources, broker),
     },
     {
+      provide: CONNECTOR_SYNC_DISPATCHER,
+      inject: [PANCAKE_TOKEN_CONNECTOR_SERVICE, CREDENTIAL_BROKER],
+      useFactory: (pancakeConnector: PancakeTokenConnectorService, broker: CredentialBrokerPort) =>
+        new CompositeConnectorSyncDispatcher([new PancakeTokenSyncHandler(pancakeConnector, broker)]),
+    },
+    {
       provide: INTEGRATION_SYNC_SERVICE,
-      inject: [SourceIntegrationService, OperatorSyncHealthQuery],
-      useFactory: (sources: SourceIntegrationService, health: OperatorSyncHealthQuery) =>
-        new IntegrationSyncService(sources, health),
+      inject: [SourceIntegrationService, OperatorSyncHealthQuery, CONNECTOR_SYNC_DISPATCHER],
+      useFactory: (
+        sources: SourceIntegrationService,
+        health: OperatorSyncHealthQuery,
+        dispatcher: ConnectorSyncDispatcherPort,
+      ) => new IntegrationSyncService(sources, health, undefined, undefined, dispatcher),
     },
     {
       provide: INTEGRATION_CATALOG_SERVICE,

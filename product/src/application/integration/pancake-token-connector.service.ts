@@ -36,8 +36,9 @@ export {
 } from './pancake-token-http';
 
 export const PANCAKE_TOKEN_CONNECTOR_SERVICE = Symbol('PANCAKE_TOKEN_CONNECTOR_SERVICE');
+export const PANCAKE_PAGE_TOKEN_CONNECTOR_ID = 'pancake-page-token-api';
 
-const CONNECTOR_ID = 'pancake-token';
+const CONNECTOR_ID = PANCAKE_PAGE_TOKEN_CONNECTOR_ID;
 const UUID_RE = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const PAGE_ID_RE = /^[A-Za-z0-9._:-]{1,128}$/;
 const TOKEN_MIN_LENGTH = 8;

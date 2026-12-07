@@ -92,6 +92,7 @@ describe('IntegrationCatalogService', () => {
     const pancakePage = byId.get('pancake')?.connectors.find(c => c.connectorId === 'pancake-page-token-api');
     expect(pancakePage?.authStrategies).toEqual(['page-access-token']);
     expect(pancakePage?.executionMechanisms).toContain('rest-api');
+    expect(pancakePage?.fields.map(f => f.name)).toEqual(['pageId', 'pageAccessToken', 'baseUrl']);
     expect(pancakePage?.implemented).toBe(true);
     expect(pancakePage?.syntheticVerified).toBe(true);
     expect(pancakePage?.liveVerified).toBe(false);

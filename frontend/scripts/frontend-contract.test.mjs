@@ -212,6 +212,21 @@ test('source association authority guards admin mutations by owner and fails clo
   assert.match(notOwnerMessage, /403 NOT_OWNER/);
 });
 
+test('ConnectWizard aligns Pancake page-access-token connect and sync contract with secret safety', () => {
+  const wizard = readFileSync(resolve(root, 'src/modules/integrations/ConnectWizard.tsx'), 'utf8');
+  const integrationsPage = readFileSync(resolve(root, 'src/modules/integrations/IntegrationsPage.tsx'), 'utf8');
+  assert.match(wizard, /PANCAKE_PAGE_TOKEN_CONNECTOR_ID\s*=\s*'pancake-page-token-api'/);
+  assert.match(wizard, /\/v1\/integrations\/connectors\/pancake-token\/connect/);
+  assert.match(wizard, /pageAccessToken/);
+  assert.match(wizard, /baseUrl/);
+  assert.match(wizard, /clearSecretFields\(selectedConnector\)/);
+  assert.match(wizard, /\/v1\/integrations\/connections\/\$\{encodeURIComponent\(createdConnectionId\)\}\/sync/);
+  assert.match(wizard, /SYNC_NOT_SUPPORTED/);
+  assert.match(integrationsPage, /SYNC_NOT_SUPPORTED/);
+  assert.doesNotMatch(wizard, /localStorage|sessionStorage/);
+});
+
+
 test('source association panel wires owner guard and keeps 403 NOT_OWNER inline without generic access-denied redirect', () => {
   const panel = readFileSync(resolve(root, 'src/modules/crm/SourceAssociationPanel.tsx'), 'utf8');
   const detail = readFileSync(resolve(root, 'src/modules/crm/LeadDetail.tsx'), 'utf8');

@@ -97,6 +97,9 @@ function formatSyncFailure(cause: unknown): string {
     if (cause.status === 409 && code === 'REAUTHORIZATION_REQUIRED') {
       return '409 REAUTHORIZATION_REQUIRED: Kết nối cần được cấp quyền lại trước khi đồng bộ.';
     }
+    if (cause.status === 501 && code === 'SYNC_NOT_SUPPORTED') {
+      return '501 SYNC_NOT_SUPPORTED: Kết nối này chưa có bộ thực thi đồng bộ trực tiếp được hỗ trợ.';
+    }
     return cause.message || 'Không thể kích hoạt đồng bộ.';
   }
   return cause instanceof Error ? cause.message : 'Lỗi mạng khi kích hoạt đồng bộ.';

@@ -3,22 +3,34 @@ import { HttpException } from '@nestjs/common';
 import { IntegrationSyncController } from './integration-sync.controller';
 import { IntegrationSyncService } from '../application/integration/integration-sync.service';
 import type { AuthContextResolver } from '../ports/auth';
+import type { ConnectorSyncDispatcherPort } from '../ports/integration-sync';
 import type { SourceConnection } from '../ports/source-observation';
 
 const CONNECTION_ID = '22222222-2222-4222-8222-222222222222';
 const activeConnection: SourceConnection = {
   id: CONNECTION_ID,
   workspaceId: 'ws-prod',
-  provider: 'meta-ads',
-  route: 'meta-ads-reporting',
-  pageId: 'act_1001',
+  provider: 'pancake',
+  route: 'pancake-synthetic',
+  pageId: 'page-1001',
   status: 'active',
   health: 'SYNTHETIC_ONLY',
   delivery: { receiptCount: 2, quarantineCount: 0, lastReceiptAt: null },
 };
 
 describe('IntegrationSyncController', () => {
-  const makeService = (providerExecutionMode: 'disabled' | 'synthetic' | 'live' = 'synthetic', conn = activeConnection) =>
+  const makeService = (
+    providerExecutionMode: 'disabled' | 'synthetic' | 'live' = 'synthetic',
+    conn = activeConnection,
+    dispatcher: ConnectorSyncDispatcherPort | null = {
+      dispatch: vi.fn().mockResolvedValue({
+        connectorId: 'pancake-page-token-api',
+        state: 'COMPLETED',
+        recordsAcquired: 2,
+        nextAction: 'Đã đồng bộ 2 bản ghi hội thoại mới từ Pancake.',
+      }),
+    },
+  ) =>
     new IntegrationSyncService(
       { connection: vi.fn().mockResolvedValue(conn) },
       null,
@@ -27,6 +39,8 @@ describe('IntegrationSyncController', () => {
         providerExecutionMode,
         liveProvidersAuthorized: providerExecutionMode === 'live',
       }),
+      undefined,
+      dispatcher,
     );
 
   it('rejects unauthenticated (401), non-admin (403), and demo (403) callers', async () => {
@@ -56,7 +70,7 @@ describe('IntegrationSyncController', () => {
     await expect(controller.trigger({}, CONNECTION_ID, ['not-an-object'])).rejects.toMatchObject({ status: 400 });
   });
 
-  it('maps 403 PROVIDER_EXECUTION_DISABLED and 409 REAUTHORIZATION_REQUIRED to HttpException', async () => {
+  it('maps 403 PROVIDER_EXECUTION_DISABLED, 409 REAUTHORIZATION_REQUIRED, and 501 SYNC_NOT_SUPPORTED to HttpException', async () => {
     const auth: AuthContextResolver = {
       resolve: () => ({ workspaceId: 'ws-prod', userId: 'u-a', role: 'admin', isDemo: false }),
     };
@@ -75,10 +89,21 @@ describe('IntegrationSyncController', () => {
       status: 409,
       response: expect.objectContaining({ code: 'REAUTHORIZATION_REQUIRED' }),
     });
+
+    const unsupportedController = new IntegrationSyncController(
+      auth,
+      makeService('synthetic', { ...activeConnection, provider: 'meta-ads', route: 'meta-ads-reporting' }, {
+        dispatch: vi.fn().mockResolvedValue(null),
+      }),
+    );
+    await expect(unsupportedController.trigger({}, CONNECTION_ID, { mode: 'initial' })).rejects.toMatchObject({
+      status: 501,
+      response: expect.objectContaining({ code: 'SYNC_NOT_SUPPORTED' }),
+    });
     expect(HttpException).toBeDefined();
   });
 
-  it('triggers honest idempotent sync for authorized admin caller', async () => {
+  it('triggers dispatched idempotent sync for authorized admin caller', async () => {
     const service = makeService('synthetic');
     const spy = vi.spyOn(service, 'triggerSync');
     const auth: AuthContextResolver = {
@@ -96,7 +121,8 @@ describe('IntegrationSyncController', () => {
       CONNECTION_ID,
       { idempotencyKey: 'wizard-1', mode: 'initial' },
     );
-    expect(first.state).toBe('QUEUED');
+    expect(first.state).toBe('COMPLETED');
+    expect(first.connectorId).toBe('pancake-page-token-api');
     expect(first.executionMode).toBe('synthetic');
     expect(first.completeness).toBe('UNKNOWN');
     expect(first.recordsAcquired).toBe(2);
