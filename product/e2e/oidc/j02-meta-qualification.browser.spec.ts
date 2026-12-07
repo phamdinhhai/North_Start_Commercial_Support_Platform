@@ -84,6 +84,11 @@ test('Marketing connects a signed Meta receipt to an existing Lead and records Q
   await marketing.getByLabel('Customer requirement / reason').fill('Parent requests Grade 6 English evening class.');
   const mutation = (relative: string) => page.waitForResponse(response =>
     new URL(response.url()).pathname === relative && response.request().method() === 'POST');
+  const capture = async (active: Page, name: string) => {
+    const path = testInfo.outputPath(name + '.png');
+    await active.screenshot({ path });
+    await testInfo.attach(name, { path, contentType: 'image/png' });
+  };
   const [admitted, protectedContact, qualified] = await Promise.all([
     mutation('/v1/pilot/meta-observation-admissions'),
     mutation('/v1/pilot/meta-observation-admissions/contact'),
@@ -112,7 +117,7 @@ test('Marketing connects a signed Meta receipt to an existing Lead and records Q
   const after = await j02Api(page, leadPath);
   expect(after.body).toMatchObject({ sourceEnvelopeId: before.body.sourceEnvelopeId, lead: { id: leadId, status: 'New' }, workItems: [], outcomes: [] });
   expect((await j02Api(page, leadPath + '/qualification')).body).toEqual({ item: qualification, completeness: 'UNKNOWN' });
-  await testInfo.attach('j02-marketing-qualification', { body: await page.screenshot(), contentType: 'image/png' });
+  await capture(page, 'j02-marketing-qualification');
 
   await test.step('Respect Distribution refusal and carry admitted evidence through Sales and Manager review', async () => {
     const [proposal] = await Promise.all([
@@ -189,7 +194,7 @@ test('Marketing connects a signed Meta receipt to an existing Lead and records Q
       const work = await submitDialog(sales, leadPath + '/next-actions', 'Follow-up after the recorded contact claim.');
       await sales.getByRole('tab', { name: /Công việc/ }).click();
       await expect(sales.getByText('Share available English class times', { exact: true })).toBeVisible();
-      await testInfo.attach('j02-sales-follow-up', { body: await sales.screenshot(), contentType: 'image/png' });
+      await capture(sales, 'j02-sales-follow-up');
 
       const manager = await managerContext.newPage();
       await j02SignIn(manager, 'bystander');
@@ -208,7 +213,7 @@ test('Marketing connects a signed Meta receipt to an existing Lead and records Q
       expect(contactHistory).toMatchObject({ items: [expect.objectContaining({ id: attempt.result.attemptId, evidenceRef: admission.commercialEnvelopeId, assertionStatus: 'claimed' })],
         truth: { revenueAttribution: { status: 'unknown' } },
       });
-      await testInfo.attach('j02-manager-review', { body: await manager.screenshot(), contentType: 'image/png' });
+      await capture(manager, 'j02-manager-review');
     } finally {
       await salesContext.close();
       await managerContext.close();
