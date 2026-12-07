@@ -1,3 +1,5 @@
+import { runTikTokAdsRecurringSync } from '../ads/tiktok-ads-recurring-sync';
+import type { ScheduledTikTokAdsTarget } from '../../ports/tiktok-ads-recurring-sync';
 import { runMetaAdsRecurringSync } from '../ads/meta-ads-recurring-sync';
 import type { ScheduledMetaAdsTarget } from '../../ports/meta-ads-recurring-sync';
 import type { ScheduledGoogleAdsTarget } from '../../ports/google-ads-recurring-sync';
@@ -45,12 +47,12 @@ type ScheduledOutcome = { readonly streamId: string; readonly status: string };
 
 /** Fixture scheduler. The existing stream is the job and the checkpoint lease is the dispatch fence. */
 export function createPancakeScheduledAcquisition<Observation = never, PancakeObservation = never>(targets: readonly (
-  ScheduledPancakeTarget | ScheduledMetaLeadTarget<Observation> | ScheduledPancakeTechnicalTarget<PancakeObservation> | ScheduledGoogleAdsTarget | ScheduledMetaAdsTarget)[],
+  ScheduledPancakeTarget | ScheduledMetaLeadTarget<Observation> | ScheduledPancakeTechnicalTarget<PancakeObservation> | ScheduledGoogleAdsTarget | ScheduledMetaAdsTarget | ScheduledTikTokAdsTarget)[],
   ports: (PancakeSyncPorts & { readonly managedCheckpointStore?: (actorId: string) => SyncCheckpointStore }) | undefined,
   env: NodeJS.ProcessEnv = process.env) {
   if (env.DEPLOYMENT_MODE !== 'test' || env.NODE_ENV === 'production' ||
       /^(prod|production|pilot)$/iu.test((env.APP_MODE ?? '').trim()) ||
-      targets.some(job => 'metaAds' in job ? env.META_ADS_SCHEDULE_FIXTURE_ENABLED !== 'true' : 'googleAds' in job ? env.GOOGLE_ADS_SCHEDULE_FIXTURE_ENABLED !== 'true'
+      targets.some(job => 'tiktokAds' in job ? env.TIKTOK_ADS_SCHEDULE_FIXTURE_ENABLED !== 'true' : 'metaAds' in job ? env.META_ADS_SCHEDULE_FIXTURE_ENABLED !== 'true' : 'googleAds' in job ? env.GOOGLE_ADS_SCHEDULE_FIXTURE_ENABLED !== 'true'
         : 'metaLead' in job ? env.META_LEAD_SCHEDULE_FIXTURE_ENABLED !== 'true' : env.PANCAKE_SCHEDULE_FIXTURE_ENABLED !== 'true')) {
     throw new SourceIntegrationError('PANCAKE_SCHEDULE_FIXTURE_DISABLED', 404);
   }
@@ -67,7 +69,7 @@ export function createPancakeScheduledAcquisition<Observation = never, PancakeOb
     if ('googleAds' in target && target.googleAds.target.streamId !== streamId) {
       throw new SourceIntegrationError('INPUT_INVALID', 400);
     }
-    if (!('metaAds' in target) && !('googleAds' in target) && !('metaLead' in target) && !('pancakeTechnical' in target) && (!ports || ('managed' in target && !ports.managedCheckpointStore))) {
+    if (!('tiktokAds' in target) && !('metaAds' in target) && !('googleAds' in target) && !('metaLead' in target) && !('pancakeTechnical' in target) && (!ports || ('managed' in target && !ports.managedCheckpointStore))) {
       throw new SourceIntegrationError('INPUT_INVALID', 400);
     }
     ids.add(streamId);
@@ -83,7 +85,11 @@ export function createPancakeScheduledAcquisition<Observation = never, PancakeOb
         let status: string;
         try {
           const recurring = { maxPages: 1, maxItems: 100, minIntervalMs: cadenceMs, rescanCompleted };
-          const outcome = 'metaAds' in job
+          const outcome = 'tiktokAds' in job
+            ? await runTikTokAdsRecurringSync(job, owner, {
+              ...recurring, requestTimeoutMs: 5_000, leaseMs: 12_000, maxElapsedMs: 6_000,
+            })
+            : 'metaAds' in job
             ? await runMetaAdsRecurringSync(job, owner, {
               ...recurring, requestTimeoutMs: 5_000, leaseMs: 12_000, maxElapsedMs: 6_000,
             })

@@ -22,6 +22,8 @@ export interface TikTokCampaignReportRow {
 }
 
 export interface TikTokReportInput {
+  readonly campaignId?: string;
+  readonly signal?: AbortSignal;
   readonly startDate: string;
   readonly endDate: string;
   readonly page?: number;
@@ -172,8 +174,8 @@ export class TikTokMarketingConnector {
     return { advertiserId: this.advertiserId };
   }
 
-  async readReportingContext(): Promise<{ currency: string; timezone: string }> {
-    const { currency, timezone } = await this.readAdvertiser(['advertiser_id', 'currency', 'timezone']);
+  async readReportingContext(signal?: AbortSignal): Promise<{ currency: string; timezone: string }> {
+    const { currency, timezone } = await this.readAdvertiser(['advertiser_id', 'currency', 'timezone'], signal);
     if (typeof currency !== 'string' || !/^[A-Z]{3}$/u.test(currency) ||
         typeof timezone !== 'string' || !/^[A-Za-z0-9_+\-/]{1,64}$/u.test(timezone)) {
       throw new TikTokReadError('INVALID_RESPONSE');
@@ -186,8 +188,8 @@ export class TikTokMarketingConnector {
     return { currency, timezone };
   }
 
-  private async readAdvertiser(fields: readonly string[]) {
-    const data = await this.get(advertiserInfo([this.advertiserId], this.accessToken, fields));
+  private async readAdvertiser(fields: readonly string[], signal?: AbortSignal) {
+    const data = await this.get(advertiserInfo([this.advertiserId], this.accessToken, fields), signal);
     if (!Array.isArray(data.list)) throw new TikTokReadError('INVALID_RESPONSE');
     if (data.list.length !== 1) throw new TikTokReadError('SCOPE_MISMATCH');
     const advertiser = record(data.list[0]);
@@ -260,9 +262,9 @@ export class TikTokMarketingConnector {
   }
 
   async readReportPage(input: TikTokReportInput): Promise<TikTokReportPage> {
-    const { startDate, endDate } = input;
+    const { startDate, endDate, campaignId, signal } = input;
     const page = input.page ?? 1;
-    if (!isoDay(startDate) || !isoDay(endDate) || startDate > endDate ||
+    if ((campaignId !== undefined && !providerId.test(campaignId)) || !isoDay(startDate) || !isoDay(endDate) || startDate > endDate ||
       Date.parse(endDate) - Date.parse(startDate) >= 31 * dayMs) {
       throw new TikTokReadError('INVALID_REPORT_INPUT');
     }
@@ -277,10 +279,23 @@ export class TikTokMarketingConnector {
       dimensions: query.dimensions,
       metrics: query.metrics,
       startDate,
-      endDate,
-    }));
+      endDate, campaignId,
+    }), signal);
 
-    return this.responsePage(data, page, row => this.readReportRow(row, startDate, endDate));
+    return this.responsePage(data, page, row => {
+      const report = this.readReportRow(row, startDate, endDate);
+      if (campaignId !== undefined && report.campaignId !== campaignId) throw new TikTokReadError('SCOPE_MISMATCH');
+      return report;
+    });
+  }
+
+  async readScopedDailyReportPage(input: { campaignId: string; date: string; page: number; signal: AbortSignal; currency: string; timezone: string }) {
+    const context = await this.readReportingContext(input.signal);
+    if (context.currency !== input.currency || context.timezone !== input.timezone) throw new TikTokReadError('SCOPE_MISMATCH');
+    input.signal.throwIfAborted();
+    const page = await this.readReportPage({ startDate: input.date, endDate: input.date,
+      page: input.page, campaignId: input.campaignId, signal: input.signal });
+    return { ...page, ...context };
   }
 
   private checkPage(page: number): void {
@@ -331,7 +346,7 @@ export class TikTokMarketingConnector {
     };
   }
 
-  private async get(request: TikTokGetRequest): Promise<Record<string, unknown>> {
+  private async get(request: TikTokGetRequest, signal?: AbortSignal): Promise<Record<string, unknown>> {
     const url = new URL(request.path, this.base);
     url.search = new URLSearchParams(request.query).toString();
     try {
@@ -339,7 +354,7 @@ export class TikTokMarketingConnector {
         method: 'GET',
         headers: { ...request.headers, accept: 'application/json' },
         redirect: 'error',
-        signal: AbortSignal.timeout(2500),
+        signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(2500)]) : AbortSignal.timeout(2500),
       });
       if (!response.ok) {
         await response.body?.cancel();

@@ -87,6 +87,26 @@ describe('TikTok Marketing fixture connector', () => {
     expect(requests[2].url.searchParams.get('page')).toBe('2');
   });
 
+  it('pushes the exact campaign filter to TikTok recurring report and rejects filter violations', async () => {
+    respond = (response, request) => {
+      if (request.url.pathname === advertiserPath) {
+        sendJson(response, { code: 0, data: { list: [{ advertiser_id: advertiserId, currency: 'USD', timezone: 'UTC' }] } });
+      } else {
+        sendJson(response, report(1, 1));
+      }
+    };
+    const scoped = { campaignId, date: '2026-11-02', page: 1, signal: new AbortController().signal, currency: 'USD', timezone: 'UTC' };
+    await expect(connector.readScopedDailyReportPage(scoped)).resolves.toMatchObject({
+      timezone: 'UTC', currency: 'USD', records: [{ campaignId, spend: '19.75000000' }],
+    });
+    expect(JSON.parse(requests[1].url.searchParams.get('filtering') ?? '')).toEqual([
+      { field_name: 'campaign_ids', filter_type: 'IN', filter_value: JSON.stringify([campaignId]) },
+    ]);
+    await expect(connector.readScopedDailyReportPage({ ...scoped, campaignId: '42' })).rejects.toMatchObject({ code: 'SCOPE_MISMATCH' });
+    await expect(connector.readScopedDailyReportPage({ ...scoped, currency: 'EUR' })).rejects.toMatchObject({ code: 'SCOPE_MISMATCH' });
+    expect(requests.filter(r => r.url.pathname === reportPath)).toHaveLength(2);
+  });
+
   it('rejects a foreign advertiser, foreign report row and data outside the requested interval', async () => {
     respond = response => sendJson(response, { code: 0, data: { list: [{ advertiser_id: '123' }] } });
     await expect(connector.discoverAdvertiser()).rejects.toMatchObject({ code: 'SCOPE_MISMATCH' });

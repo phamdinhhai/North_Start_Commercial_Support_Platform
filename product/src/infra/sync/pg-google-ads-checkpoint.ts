@@ -22,7 +22,11 @@ export function createPgMetaAdsCheckpointStore(db: PostgresService, actorId: str
   return createPgAdsCheckpointStore(db, actorId, 'meta-ads', scope);
 }
 
-function createPgAdsCheckpointStore(db: PostgresService, actorId: string, provider: 'google-ads' | 'meta-ads',
+export function createPgTikTokAdsCheckpointStore(db: PostgresService, actorId: string, scope: Scope & { campaignId: string; currency: string }) {
+  return createPgAdsCheckpointStore(db, actorId, 'tiktok-ads', scope);
+}
+
+function createPgAdsCheckpointStore(db: PostgresService, actorId: string, provider: 'google-ads' | 'meta-ads' | 'tiktok-ads',
   scope: Scope & { currency?: string }) {
   const { workspaceId, connectionId, advertiserScope, periodStart, periodEnd, accountTimezone, queryShape, campaignId, currency } = scope;
   const reports = new PgAdsReportingStore(db);
@@ -42,10 +46,10 @@ function createPgAdsCheckpointStore(db: PostgresService, actorId: string, provid
 
   const technical: PgTechnicalSync<AdsRecurringSyncObservation> = {
     binding: {
-      event: provider === 'google-ads' ? 'sync.google-ads.bound' : 'sync.meta-ads.bound', provider, connectionId,
+      event: provider === 'google-ads' ? 'sync.google-ads.bound' : provider === 'meta-ads' ? 'sync.meta-ads.bound' : 'sync.tiktok-ads.bound', provider, connectionId,
       identity: { workspaceId, accountId: advertiserScope, periodStart, periodEnd, accountTimezone, queryShape, ...(campaignId ? { campaignId } : {}), ...(currency ? { currency } : {}) },
     },
-    permission: provider === 'google-ads' ? 'ads.reporting.read' : 'ads_read',
+    permission: provider === 'meta-ads' ? 'ads_read' : 'ads.reporting.read',
     lockEnrollment: async tx => requireBinding(tx),
     lockCredentialBinding: (tx, fence) => requireBinding(tx, fence),
     async accept(tx, stream, page, fence) {
@@ -61,7 +65,7 @@ function createPgAdsCheckpointStore(db: PostgresService, actorId: string, provid
         const input = row?.observation;
         if (!input || input.workspaceId !== workspaceId || input.connectionId !== connectionId
             || input.provider !== provider || input.advertiserScope !== advertiserScope
-            || (campaignId && input.nativeResourceId !== (provider === 'google-ads' ? `customers/${advertiserScope}/campaigns/${campaignId}` : `${advertiserScope}/campaigns/${campaignId}`))
+            || (campaignId && input.nativeResourceId !== (provider === 'google-ads' ? `customers/${advertiserScope}/campaigns/${campaignId}` : provider === 'meta-ads' ? `${advertiserScope}/campaigns/${campaignId}` : `advertisers/${advertiserScope}/campaigns/${campaignId}`))
             || (currency && input.currency !== currency)
             || input.periodStart !== periodStart || input.periodEnd !== periodEnd
             || input.accountTimezone !== accountTimezone || input.queryShape !== queryShape

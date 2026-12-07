@@ -31,6 +31,7 @@ export function reportIntegratedGet(
     metrics: readonly string[];
     startDate: string;
     endDate: string;
+    campaignId?: string;
   },
 ): TikTokGetRequest {
   return {
@@ -46,6 +47,8 @@ export function reportIntegratedGet(
       metrics: buildCollectionParam(opts.metrics),
       start_date: opts.startDate,
       end_date: opts.endDate,
+      ...(opts.campaignId ? { filtering: JSON.stringify([{ field_name: 'campaign_ids', filter_type: 'IN',
+        filter_value: JSON.stringify([opts.campaignId]) }]) } : {}),
     },
     headers: { 'Access-Token': accessToken },
   };

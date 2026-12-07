@@ -1,3 +1,4 @@
+import { TikTokMarketingConnector } from '../../adapters/tiktok-marketing/tiktok-marketing-connector';
 import { MetaAdsReadConnector } from '../../adapters/hybrid-sdk/sdk-connectors';
 import { GoogleAdsReadConnector } from '../../adapters/hybrid-sdk/google-ads-reader';
 import { createServer } from 'node:http';
@@ -7,7 +8,7 @@ import { SyntheticProviderOAuthService } from '../../application/provider-creden
 import { TestOnlyProviderCredentialStore } from '../../application/provider-credentials/test-only-credential-store';
 import { LoopbackSyntheticOAuthExchange } from '../auth/loopback-synthetic-oauth-exchange';
 import { PgFixtureCredentialPersistence } from '../auth/pg-fixture-credential-persistence';
-import { configurePgGoogleAdsSchedule, configurePgMetaAdsSchedule } from './pg-google-ads-scheduled-fixture';
+import { configurePgGoogleAdsSchedule, configurePgMetaAdsSchedule, configurePgTikTokAdsSchedule } from './pg-google-ads-scheduled-fixture';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { runGoogleAdsRecurringSync } from '../../application/ads/google-ads-recurring-sync';
@@ -27,9 +28,9 @@ suite('Google Ads recurring PostgreSQL checkpoint', () => {
   });
   afterAll(async () => db?.onModuleDestroy());
 
-  async function fixture(configure?: (f: { workspaceId: string; connectionId: string; advertiserScope: string; actorId: string; credentialId: string }) => Promise<void>, provider: 'google-ads' | 'meta-ads' = 'google-ads') {
+  async function fixture(configure?: (f: { workspaceId: string; connectionId: string; advertiserScope: string; actorId: string; credentialId: string }) => Promise<void>, provider: 'google-ads' | 'meta-ads' | 'tiktok-ads' = 'google-ads') {
     const workspaceId = 'ads-sync-' + randomUUID();
-    const advertiserScope = provider === 'google-ads' ? '1234567890' : 'act_1234567890';
+    const advertiserScope = provider === 'meta-ads' ? 'act_1234567890' : '1234567890';
     const credentialId = randomUUID();
     await db.query('INSERT INTO workspace(id,name) VALUES($1,$1)', [workspaceId]);
     const admin = await new PgMembershipStore(db).grant({
@@ -37,7 +38,7 @@ suite('Google Ads recurring PostgreSQL checkpoint', () => {
     });
     const { id: connectionId } = await new PgSourceIntegrationStore(db).createConnection({
       workspaceId, userId: admin.userId, role: 'admin', isDemo: false,
-    }, { provider, route: provider === 'google-ads' ? 'google-ads-reporting' : 'meta-ads-reporting', pageId: advertiserScope });
+    }, { provider, route: `${provider}-reporting`, pageId: advertiserScope });
 
     // Synthetic initial authority for a persistence-boundary test; provider dispatch
     // is covered by the existing managed Google HTTP and browser acceptance.
@@ -209,6 +210,81 @@ suite('Google Ads recurring PostgreSQL checkpoint', () => {
           metrics: { impressions: '0', spend: '1234567890123.123456789012' } }]);
       }, 'meta-ads');
     } finally {
+      emulator.closeAllConnections();
+      await new Promise<void>(resolve => emulator.close(() => resolve()));
+    }
+  }, 12000);
+
+  it('persists a campaign-filtered TikTok report through shared scheduler and checkpoint', async () => {
+    const secret = 'oauth-fixture-' + randomBytes(32).toString('base64url');
+    const calls: string[] = [];
+    const emulator = createServer((request, response) => {
+      const url = new URL(request.url ?? '/', 'http://127.0.0.1');
+      calls.push(url.pathname);
+      if (request.method !== 'GET' || request.headers['access-token'] !== secret) {
+        response.writeHead(403).end();
+        return;
+      }
+      response.setHeader('content-type', 'application/json');
+      if (url.pathname.endsWith('/advertiser/info/')) {
+        response.end(JSON.stringify({ code: 0, data: { list: [{ advertiser_id: '1234567890', currency: 'USD', timezone: 'UTC' }] } }));
+        return;
+      }
+      const boundFilter = JSON.stringify([{ field_name: 'campaign_ids', filter_type: 'IN', filter_value: '["42"]' }]);
+      if (!url.pathname.endsWith('/report/integrated/get/') || url.searchParams.get('filtering') !== boundFilter ||
+          url.searchParams.get('advertiser_id') !== '1234567890' || url.searchParams.get('start_date') !== '2026-12-01' ||
+          url.searchParams.get('end_date') !== '2026-12-01') {
+        response.writeHead(403).end();
+        return;
+      }
+      response.end(JSON.stringify({ code: 0, data: { page_info: { page: 1, page_size: 100, total_page: 1 }, list: [{
+        dimensions: { campaign_id: '42', stat_time_day: '2026-12-01 00:00:00' },
+        metrics: { impressions: '9007199254740993', clicks: '0', spend: '23.121234567890' },
+      }] } }));
+    });
+    await new Promise<void>(resolve => emulator.listen(0, '127.0.0.1', resolve));
+    const origin = 'http://127.0.0.1:' + (emulator.address() as AddressInfo).port;
+    const env: NodeJS.ProcessEnv = {
+      DEPLOYMENT_MODE: 'test', NODE_ENV: 'test', TIKTOK_ADS_SCHEDULE_FIXTURE_ENABLED: 'true',
+      EXTERNAL_OAUTH_FIXTURE_ENABLED: 'true', PILOT_STORE_MODE: 'postgres',
+      DATABASE_URL: process.env.TEST_DATABASE_URL, EXTERNAL_OAUTH_FIXTURE_CUSTODY_KEY: randomBytes(32).toString('base64'),
+    };
+    const stop = new AbortController();
+    const timeout = setTimeout(() => stop.abort(), 7000);
+    try {
+      await fixture(async ({ workspaceId, connectionId, advertiserScope, actorId, credentialId }) => {
+        const binding = { workspaceId, connectionId, provider: 'tiktok-ads' as const,
+          accountId: advertiserScope, scopes: ['ads.reporting.read'] };
+        const custody = new PgFixtureCredentialPersistence(db, env);
+        const created = new Date();
+        await custody.save({ workspaceId, userId: actorId, role: 'admin', isDemo: false }, {
+          ...binding, mode: 'TEST_ONLY', state: 'CONFIGURED', credentialId, version: 1, secret,
+          expiresAt: new Date(created.getTime() + 60_000).toISOString(), rotatedAt: created.toISOString(), revokedAt: null,
+        }, undefined, 'configured');
+        const oauth = { clientId: 'oauth-fixture-tiktok-scheduler', tokenUrl: origin + '/token',
+          authorizeUrl: origin + '/authorize', redirectUri: origin + '/callback', tiktokAdsReadBaseUrl: origin + '/', connections: [binding] };
+        const job = await configurePgTikTokAdsSchedule(db, new PgMembershipStore(db),
+          new SyntheticProviderOAuthService(oauth, new TestOnlyProviderCredentialStore('test', true, custody),
+            new LoopbackSyntheticOAuthExchange(oauth), env).managedReader!, {
+            workspaceId, connectionId, advertiserScope, actorId, campaignId: '42', cadenceMs: 100,
+            periodStart: '2026-12-01', periodEnd: '2026-12-01', accountTimezone: 'UTC', currency: 'USD',
+          }, env, input => new TikTokMarketingConnector(input.baseUrl, input.accessToken, input.advertiserId).readScopedDailyReportPage(input));
+        const statuses: string[] = [];
+        await createPancakeScheduledAcquisition([job], undefined, env).run(stop.signal, 50, ({ status }) => {
+          statuses.push(status);
+          stop.abort();
+        });
+        expect(statuses).toEqual(['complete']);
+        expect(calls).toEqual(['/open_api/v1.3/advertiser/info/', '/open_api/v1.3/report/integrated/get/']);
+        expect(await job.tiktokAds.store.getStream(workspaceId, job.streamId)).toMatchObject({
+          cursorVersion: 1, completed: true, gapStatus: 'UNKNOWN',
+        });
+        expect((await db.query('SELECT native_resource_id,metrics FROM ads_reporting_observation WHERE workspace_id=$1', [workspaceId])).rows)
+          .toEqual([{ native_resource_id: 'advertisers/1234567890/campaigns/42',
+            metrics: { impressions: '9007199254740993', clicks: '0', spend: '23.121234567890' } }]);
+      }, 'tiktok-ads');
+    } finally {
+      clearTimeout(timeout);
       emulator.closeAllConnections();
       await new Promise<void>(resolve => emulator.close(() => resolve()));
     }

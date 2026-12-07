@@ -6,9 +6,10 @@ const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/iu;
 
 async function main(env) {
   const provider = env.ADS_SCHEDULE_PROVIDER ?? 'google-ads';
-  if (!['google-ads', 'meta-ads'].includes(provider)) invalid();
+  if (!['google-ads', 'meta-ads', 'tiktok-ads'].includes(provider)) invalid();
   const meta = provider === 'meta-ads';
-  const setting = field => env[(meta ? 'META_ADS_SCHEDULE_' : 'GOOGLE_ADS_SCHEDULE_') + field];
+  const tiktok = provider === 'tiktok-ads';
+  const setting = field => env[(tiktok ? 'TIKTOK_ADS_SCHEDULE_' : meta ? 'META_ADS_SCHEDULE_' : 'GOOGLE_ADS_SCHEDULE_') + field];
   if (env.NODE_ENV !== 'test' || env.DEPLOYMENT_MODE !== 'test' || env.APP_MODE ||
       setting('FIXTURE_ENABLED') !== 'true' || env.EXTERNAL_OAUTH_FIXTURE_ENABLED !== 'true' ||
       env.DATABASE_URL || !env.CONTENT_DIGEST_KEYS_JSON) invalid();
@@ -36,7 +37,8 @@ async function main(env) {
   const { LoopbackSyntheticOAuthExchange } = require('../dist/infra/auth/loopback-synthetic-oauth-exchange.js');
   const { GoogleAdsReadConnector } = require('../dist/adapters/hybrid-sdk/google-ads-reader.js');
   const { MetaAdsReadConnector } = require('../dist/adapters/hybrid-sdk/sdk-connectors.js');
-  const { configurePgGoogleAdsSchedule, configurePgMetaAdsSchedule } = require('../dist/infra/sync/pg-google-ads-scheduled-fixture.js');
+  const { TikTokMarketingConnector } = require('../dist/adapters/tiktok-marketing/tiktok-marketing-connector.js');
+  const { configurePgGoogleAdsSchedule, configurePgMetaAdsSchedule, configurePgTikTokAdsSchedule } = require('../dist/infra/sync/pg-google-ads-scheduled-fixture.js');
   const { createPancakeScheduledAcquisition } = require('../dist/application/durable-sync/pancake-scheduled-acquisition.js');
   installContentDigester(configuredContentDigester(env));
   const db = new PostgresService({ connectionString: database.href, max: 2, connectionTimeoutMillis: 1000,
@@ -55,7 +57,10 @@ async function main(env) {
       periodEnd: setting('PERIOD_END') ?? '', accountTimezone: setting('TIMEZONE') ?? '',
       cadenceMs: Number(setting('CADENCE_MS')),
     };
-    const target = meta
+    const target = tiktok
+      ? await configurePgTikTokAdsSchedule(db, members, managed, { ...config, currency: setting('CURRENCY') ?? '' },
+        env, input => new TikTokMarketingConnector(input.baseUrl, input.accessToken, input.advertiserId).readScopedDailyReportPage(input))
+      : meta
       ? await configurePgMetaAdsSchedule(db, members, managed, { ...config, currency: setting('CURRENCY') ?? '' },
         env, input => new MetaAdsReadConnector(input.baseUrl, input.accessToken, input.accountId, input.currency, input.timezone, true)
           .readPage(input.periodStart, input.periodEnd, input.pageToken, input))

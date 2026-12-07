@@ -87,6 +87,7 @@ describe('Migrator — PH3 T3-08', () => {
       '035_workspace_knowledge',
       '036_ads_sync_stream',
       '037_meta_ads_sync_stream',
+      '038_tiktok_ads_sync_stream',
     ]);
     expect(files.every((m) => m.up.length > 0 && m.down.length > 0)).toBe(true);
 

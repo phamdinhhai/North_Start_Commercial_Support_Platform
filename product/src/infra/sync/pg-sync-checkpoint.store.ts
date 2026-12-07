@@ -13,8 +13,8 @@ const iso=(v:Date|string|null)=>v===null?null:new Date(v).toISOString();
 const map=(r:Row):SyncStream=>({id:r.id,workspaceId:r.workspace_id,connectionId:r.connection_id,provider:r.provider,accountId:r.account_id,capability:r.capability,mode:r.mode,status:r.status,cursor:r.cursor,completed:r.completed,cursorVersion:r.cursor_version,schemaVersion:1,lastAttemptedAt:iso(r.last_attempted_at),lastCommittedAt:iso(r.last_committed_at),retryCount:r.retry_count,nextRetryAt:iso(r.next_retry_at),failureCode:r.failure_code,gapStatus:r.gap_status,leaseOwner:r.lease_owner,leaseUntil:iso(r.lease_until),pageCount:r.page_count});
 const fail=(code:string,status=409):never=>{throw new SourceIntegrationError(code,status);};
 const cursor=(v:unknown)=>v===null||typeof v==='string'&&v.length>0&&v.length<=4096&&!/[\x00-\x1f\x7f]/.test(v);
-const technicalEvents = ['sync.meta-lead.bound','sync.pancake-technical.bound','sync.google-ads.bound','sync.meta-ads.bound'] as const;
-const isAdsEvent = (event?: typeof technicalEvents[number]) => event === 'sync.google-ads.bound' || event === 'sync.meta-ads.bound';
+const technicalEvents = ['sync.meta-lead.bound','sync.pancake-technical.bound','sync.google-ads.bound','sync.meta-ads.bound','sync.tiktok-ads.bound'] as const;
+const isAdsEvent = (event?: typeof technicalEvents[number]) => event === 'sync.google-ads.bound' || event === 'sync.meta-ads.bound' || event === 'sync.tiktok-ads.bound';
 type TechnicalBinding = {
  readonly event: typeof technicalEvents[number];
  readonly provider: SyncStream['provider'];
@@ -34,7 +34,7 @@ function streamPurposeSql(stream: string, offset: number) {
    ELSE count(*)=1 AND bool_and(a.event_type=$${offset} AND a.new_value=$${offset+1}::jsonb)
        AND ${stream}.provider=$${offset+2} AND ${stream}.connection_id::text=$${offset+3} END
    FROM audit_record a WHERE a.workspace_id=${stream}.workspace_id AND a.entity_id=${stream}.id::text
-     AND a.entity_type='sync-stream' AND a.event_type IN ('sync.meta-lead.bound','sync.pancake-technical.bound','sync.google-ads.bound','sync.meta-ads.bound'))`;
+     AND a.entity_type='sync-stream' AND a.event_type IN ('sync.meta-lead.bound','sync.pancake-technical.bound','sync.google-ads.bound','sync.meta-ads.bound','sync.tiktok-ads.bound'))`;
 }
 
 function bindingValues(binding?: TechnicalBinding) {
