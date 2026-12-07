@@ -6,6 +6,8 @@ import { PgSourceIntegrationStore } from './pg-source-integration.store';
 import { SourceIntegrationService } from '../../application/source-integration/source-integration.service';
 import { ZaloPersonalConnectionService } from '../../application/source-integration/zalo-personal-connection';
 import { decodeZaloPersonalSynthetic, ZALO_PERSONAL_SYNTHETIC_FIXTURE } from '../../adapters/zalo-personal-synthetic/zalo-personal-fixture';
+import { projectSyntheticZcaMessage } from '../../adapters/zalo-personal-synthetic/zca-message.fixture';
+import { zcaUserMessage } from '../../adapters/zalo-personal-synthetic/zca-message.test-support';
 import { installContentDigester } from '../../ports/content-digester-runtime';
 import { configuredContentDigester } from '../crypto/configured-content-digester';
 import type { AuthContext } from '../../ports/auth';
@@ -68,6 +70,7 @@ suite('durable synthetic Zalo Personal connection slice (PostgreSQL)', () => {
     fixture.receiptId = `zalo-rcpt-${randomUUID()}`;
     fixture.payload.accountId = 'zalo-personal-acct-1';
     fixture.payload.threadId = 'zalo-thread-shared';
+    fixture.payload.message.senderId = 'zalo-thread-shared';
     fixture.payload.message.msgId = `zalo-msg-${randomUUID()}`;
     fixture.payload.message.recipientId = 'zalo-personal-acct-1';
 
@@ -113,14 +116,31 @@ suite('durable synthetic Zalo Personal connection slice (PostgreSQL)', () => {
       }),
     ).rejects.toMatchObject({ code: 'RECEIPT_COLLISION', status: 409 });
 
-    // Same native message with new receiptId aligns to same Lead instead of creating a duplicate Lead.
-    const secondReceipt = structuredClone(fixture) as Record<string, any>;
-    secondReceipt.receiptId = `zalo-rcpt-${randomUUID()}`;
+    // Exercise the original zca-js UserMessage model on the existing native
+    // identity; this intake must link a receipt without creating another Lead.
+    const donorReceiptId = `zalo-zca-${randomUUID()}`;
+    const message = fixture.payload.message;
+    const donorEvent = zcaUserMessage(conn.pageId, {
+      uidFrom: message.senderId, idTo: '0', msgType: 'webchat',
+      msgId: message.msgId, cliMsgId: message.cliMsgId,
+      ts: String(message.sentAtMs), content: message.text,
+    });
+    const donorFixture = projectSyntheticZcaMessage(donorEvent, {
+      synthetic: true, accountId: conn.pageId, receiptId: donorReceiptId,
+      displayName: fixture.displayName, observedAt: fixture.observedAt,
+    });
     const aligned = await zaloService.intakeIncomingMessage(admin, conn.id, {
-      fixture: secondReceipt,
+      fixture: donorFixture,
       claimResponsibility: false,
     });
     expect(aligned).toMatchObject({ disposition: 'object_aligned', leadId: first.leadId });
+    const storedDonor = await db.query(
+      'SELECT 1 FROM source_receipt WHERE workspace_id=$1 AND receipt_id=$2',
+      [admin.workspaceId, donorReceiptId],
+    );
+    expect(storedDonor.rowCount).toBe(1);
+    const leads = await db.query('SELECT id FROM lead WHERE workspace_id=$1', [admin.workspaceId]);
+    expect(leads.rows).toEqual([{ id: first.leadId }]);
 
     // Missing native messageId quarantines without retaining raw text.
     const quarantinedFixture = structuredClone(fixture) as Record<string, any>;
