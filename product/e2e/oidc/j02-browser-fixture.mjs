@@ -21,7 +21,7 @@ export function signJ02BrowserDelivery(appSecret) {
 }
 
 export async function startJ02BrowserFixture(appSecret, contactEmail) {
-  if (!/^[a-f0-9]{64}$/u.test(appSecret ?? '')) throw new Error('J02 browser signing fixture unavailable');
+  if (!/^meta-lead-webhook-fixture-[a-f0-9]{64}$/u.test(appSecret ?? '')) throw new Error('J02 browser signing fixture unavailable');
   const { workspaceId, pageId, formId, providerLeadId, leadConnectionId, formConnectionId, accountId, createdAt } = j02BrowserMeta;
   const lead = { id: providerLeadId, form_id: formId, created_time: createdAt };
   const accessToken = 'meta-fixture-' + randomBytes(32).toString('hex');
@@ -44,11 +44,11 @@ export async function startJ02BrowserFixture(appSecret, contactEmail) {
     { workspaceId, pageId, connectionId: formConnectionId, accountId: pageId, providerSurface: 'meta-lead-forms', target: { formId: 'fixture-' + formId } },
   ];
   Object.assign(process.env, {
-    AIL_RESEARCH_ENABLED: 'true', HYBRID_FIXTURE_ENABLED: 'true', DISTRIBUTION_ENABLED: 'true',
+    APP_MODE: 'test', AIL_RESEARCH_ENABLED: 'true', HYBRID_FIXTURE_ENABLED: 'true', DISTRIBUTION_ENABLED: 'true',
     AIL_SIGNING_SECRET: randomBytes(32).toString('hex'), AIL_SCOPE_ALLOWLIST: JSON.stringify(bindings),
-    META_LEAD_ADS_FIXTURES_JSON: JSON.stringify(bindings.map(binding => ({
-      ...binding, formId, baseUrl, accessToken, appSecret, expiresAt: '2099-01-01T00:00:00Z',
-      ...(binding.connectionId === leadConnectionId ? { syntheticContactFields: true } : {}),
+    META_LEAD_ADS_FIXTURES_JSON: JSON.stringify(bindings.map(({ connectionId, accountId: bindingAccount }) => ({
+      workspaceId, pageId, connectionId, accountId: bindingAccount, formId, baseUrl, accessToken, appSecret, expiresAt: '2099-01-01T00:00:00Z',
+      ...(connectionId === leadConnectionId ? { syntheticContactFields: true } : {}),
     }))),
   });
   return { close: () => new Promise(resolve => { server.closeAllConnections(); server.close(resolve); }) };

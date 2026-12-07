@@ -27,6 +27,10 @@ export async function j02Api(page: Page, path: string, body?: object, transport?
   }, { path, body, transport });
 }
 
+function codeLabel(body: { code?: unknown } | null | undefined): string {
+  return typeof body?.code === 'string' && /^[A-Z][A-Z0-9_]{1,96}$/u.test(body.code) ? body.code : 'NO_ERROR_CODE';
+}
+
 test.skip(!process.env.COMMERCIAL_CONTINUITY_E2E, 'run with playwright.commercial-continuity.config.ts');
 
 test('Marketing connects a signed Meta receipt to an existing Lead and records Qualification in React', async ({ page, browser }, testInfo) => {
@@ -36,7 +40,7 @@ test('Marketing connects a signed Meta receipt to an existing Lead and records Q
   if (!secret) throw new Error('J02 webhook fixture was not provisioned');
   const enroll = async (connectionId: string) => {
     const grant = await j02Api(page, '/v1/integration/enrollments', { connectionId });
-    expect(grant.status, 'Authenticated provider enrollment').toBe(201);
+    expect(grant.status, 'Authenticated provider enrollment: ' + codeLabel(grant.body)).toBe(201);
     return grant.body;
   };
   const signedGrant = await enroll(leadConnectionId);
@@ -45,15 +49,15 @@ test('Marketing connects a signed Meta receipt to an existing Lead and records Q
     enrollmentId: signedGrant.enrollmentId, captureId: 'j02-browser-signed-' + crypto.randomUUID(),
     sequence: 1, payloadBase64: delivery.payloadBase64,
   }, { bearer: signedGrant.token, signature: delivery.signature });
-  expect(observed.status, 'Signed provider delivery').toBe(201);
+  expect(observed.status, 'Signed provider delivery: ' + codeLabel(observed.body)).toBe(201);
   expect(observed.body).toMatchObject({ disposition: 'stored', completeness: 'UNKNOWN' });
 
   const formGrant = await enroll(formConnectionId);
   const discovery = await j02Api(page, '/v1/hybrid/meta-lead-ads/fixture/discover', {
     enrollmentId: formGrant.enrollmentId, captureId: 'j02-browser-discover-' + crypto.randomUUID(),
-    sequence: 1, since: '2026-11-02T00:00:00Z', until: '2026-11-05T00:00:00Z',
+    sequence: 1, since: '2026-11-02T00:00:00.000Z', until: '2026-11-05T00:00:00.000Z',
   }, { bearer: formGrant.token });
-  expect(discovery.status, 'Scoped form discovery').toBe(201);
+  expect(discovery.status, 'Scoped form discovery: ' + codeLabel(discovery.body)).toBe(201);
   expect(discovery.body).toMatchObject({ disposition: 'stored', completeness: 'UNKNOWN' });
   expect(discovery.body.receiptId).not.toBe(observed.body.receiptId);
 
