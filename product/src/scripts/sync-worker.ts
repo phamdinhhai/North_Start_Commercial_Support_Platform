@@ -2,6 +2,8 @@ import { mkdirSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { NestFactory } from '@nestjs/core';
 import { AppModule } from '../app.module';
+import { installContentDigester } from '../ports/content-digester-runtime';
+import { configuredContentDigester } from '../infra/crypto/configured-content-digester';
 import { RECURRING_SYNC_WORKER_SERVICE } from '../ports/integration-sync-schedule';
 import type {
   RecurringSyncWorkerService,
@@ -53,6 +55,9 @@ async function main(): Promise<void> {
   const workerId = (process.env.SYNC_WORKER_ID?.trim() || `sync-worker-${process.pid}`).slice(0, 96);
   const statePath = resolveHeartbeatPath();
   const startedAt = new Date().toISOString();
+
+  // ADR-009 / §3.2: install configured content digester before Nest context bootstrap.
+  installContentDigester(configuredContentDigester(process.env));
 
   const app = await NestFactory.createApplicationContext(AppModule, {
     logger: ['error', 'warn'],
