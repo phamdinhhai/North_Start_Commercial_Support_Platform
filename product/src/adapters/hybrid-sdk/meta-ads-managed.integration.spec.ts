@@ -165,6 +165,8 @@ describe('credential-bound Meta Ads managed dispatch and permission separation',
 
     expect(managedFixtureReadRule(adsScope)).toEqual({ provider: 'meta-ads', permission: 'ads_read' });
     expect(managedFixtureReadRule(adsScopeWithMessagingConn)).toBeUndefined();
+    expect(managedFixtureReadRule({ ...adsScope, target: { campaignId: 'fixture-42', extra: 'fixture-1' } })).toBeUndefined();
+    expect(managedFixtureReadRule({ ...adsScope, pageId: 'act_99999' })).toBeUndefined();
     expect(oauth.managedReader!.supports(adsScope)).toBe(true);
     // Bundled Meta Ads + Page/Messaging scope is refused.
     expect(oauth.managedReader!.supports(adsScopeWithBundledConn)).toBe(false);

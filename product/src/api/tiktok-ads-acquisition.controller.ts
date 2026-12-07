@@ -49,8 +49,7 @@ export class TikTokAdsAcquisitionController {
           typeof value.queryShape !== 'string' || value.queryShape.length < 1 || value.queryShape.length > 2048 ||
           CONTROL_CHARS.test(value.queryShape) ||
           !isIsoDay(value.reportDate) || !isIanaTimezone(value.accountTimezone) ||
-          !Array.isArray(value.campaignIds) || value.campaignIds.length < 1 || value.campaignIds.length > 100 ||
-          new Set(value.campaignIds).size !== value.campaignIds.length ||
+          !Array.isArray(value.campaignIds) || value.campaignIds.length !== 1 ||
           value.campaignIds.some(id => typeof id !== 'string' || !CAMPAIGN_ID.test(id))) {
         throw new HttpException({ code: 'INPUT_INVALID' }, 400);
       }
@@ -74,7 +73,7 @@ export class TikTokAdsAcquisitionController {
       if (error instanceof SourceIntegrationError || error instanceof IntegrationError) {
         throw new HttpException({ code: error.code }, error.status);
       }
-      throw new HttpException({ code: error instanceof Error ? error.message : 'ADS_ACQUISITION_UNAVAILABLE' }, 503);
+      throw new HttpException({ code: 'ADS_ACQUISITION_UNAVAILABLE' }, 503);
     }
   }
 }

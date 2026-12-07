@@ -133,6 +133,35 @@ describe('Google Ads OpenPromo fixture connector', () => {
     await expect(connector.readPage({ campaignId: '42' })).resolves.toMatchObject({ records: [{ campaignId: '42' }] });
   });
 
+  it('accepts managed OAuth tokens across the 32..256 suffix range while rejecting refresh or out-of-range tokens', async () => {
+    const token32 = 'oauth-fixture-' + 'a'.repeat(32);
+    const token256 = 'oauth-fixture-' + 'b'.repeat(256);
+    const shortToken = 'oauth-fixture-' + 'c'.repeat(31);
+    const longToken = 'oauth-fixture-' + 'd'.repeat(257);
+    const refreshToken = 'oauth-fixture-refresh-' + 'r'.repeat(40);
+    const baseUrl = await emulate(() => ({ data: { results: [row] } }), false);
+    expect(() => new GoogleAdsReadConnector({ baseUrl, accessToken: token32, customerId: config.customerId })).not.toThrow();
+    expect(() => new GoogleAdsReadConnector({ baseUrl, accessToken: token256, customerId: config.customerId })).not.toThrow();
+    for (const bad of [shortToken, longToken, refreshToken]) {
+      expect(() => new GoogleAdsReadConnector({ baseUrl, accessToken: bad, customerId: config.customerId }))
+        .toThrow('FABRICATED_FIXTURE_TOKEN_REQUIRED');
+    }
+  });
+
+  it('filters ad-group queries by requested adGroupId and fails closed on mismatched ad-group rows', async () => {
+    const baseUrl = await emulate(() => ({
+      data: { results: [{ ...row, adGroup: { id: '777', status: 'ENABLED' } }] },
+    }));
+    const connector = new GoogleAdsReadConnector({ ...config, baseUrl });
+    const matched = await connector.readAdGroupPage({ campaignId: '42', adGroupId: '777' });
+    expect(matched.records).toHaveLength(1);
+    expect(matched.records[0].adGroupId).toBe('777');
+    expect(requests[0].query).toMatch(/ FROM ad_group WHERE campaign\.id = 42 AND ad_group\.id = 777$/u);
+
+    await expect(connector.readAdGroupPage({ campaignId: '42', adGroupId: '888' })).rejects.toThrow('GOOGLE_ADS_SCOPE_MISMATCH');
+    await expect(connector.readAdGroupPage({ campaignId: '42', adGroupId: '0' })).rejects.toThrow('GOOGLE_ADS_SCOPE_INVALID');
+  });
+
   it('rejects non-fixture credentials, external egress, invalid resource inputs and cursor controls', async () => {
     const baseUrl = await emulate(() => ({ data: {} }));
     expect(() => new GoogleAdsReadConnector({ ...config, baseUrl: 'https://googleads.googleapis.com' }))

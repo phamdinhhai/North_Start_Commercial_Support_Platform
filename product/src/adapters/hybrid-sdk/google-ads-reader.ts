@@ -7,7 +7,7 @@ const GOOGLE_ADS_ORIGIN = 'https://googleads.googleapis.com';
 const CUSTOMER_ID = /^\d{10}$/u;
 const INTEGER = /^(0|[1-9]\d{0,18})$/u;
 const FIXTURE_ACCESS_TOKEN = /^google-fixture(?:-[A-Za-z0-9_-]{1,128})?$/u;
-const MANAGED_FIXTURE_ACCESS_TOKEN = /^oauth-fixture-[A-Za-z0-9_-]{43}$/u;
+const MANAGED_FIXTURE_ACCESS_TOKEN = /^oauth-fixture-(?!refresh-)[A-Za-z0-9_-]{32,256}$/u;
 const FIXTURE_DEVELOPER_TOKEN = /^google-dev-fixture(?:-[A-Za-z0-9_-]{1,128})?$/u;
 // Google documents customer as an attributed campaign resource. The SDK's GAQL
 // builder currently omits attributed resources from its campaign field union.
@@ -111,9 +111,10 @@ function adGroupStatus(value: unknown): AdGroupStatus | null {
   return status;
 }
 
-function parseAdGroupRow(value: unknown, customerId: string, campaignId: string): GoogleAdsAdGroupMetric {
+function parseAdGroupRow(value: unknown, customerId: string, campaignId: string, adGroupId?: string): GoogleAdsAdGroupMetric {
   const adGroup = record(record(value)?.adGroup);
   if (!adGroup || !int64(adGroup.id) || adGroup.id === '0') throw new Error('GOOGLE_ADS_SCHEMA_INVALID');
+  if (adGroupId !== undefined && adGroup.id !== adGroupId) throw new Error('GOOGLE_ADS_SCOPE_MISMATCH');
   return { ...parseCampaignRow(value, customerId, campaignId), adGroupId: adGroup.id, status: adGroupStatus(adGroup.status) };
 }
 
@@ -196,10 +197,15 @@ export class GoogleAdsReadConnector {
     return parsePage(response, pageToken, row => parseCampaignRow(row, this.customerId, campaignId));
   }
 
-  async readAdGroupPage({ campaignId, pageToken }: { campaignId: string; pageToken?: string }): Promise<GoogleAdsReadPage<GoogleAdsAdGroupMetric>> {
-    if (!int64(campaignId) || campaignId === '0') throw new Error('GOOGLE_ADS_SCOPE_INVALID');
-    const response = await this.search(AD_GROUP_QUERY + campaignId, pageToken);
-    return parsePage(response, pageToken, row => parseAdGroupRow(row, this.customerId, campaignId));
+  async readAdGroupPage({ campaignId, adGroupId, pageToken }: { campaignId: string; adGroupId?: string; pageToken?: string }): Promise<GoogleAdsReadPage<GoogleAdsAdGroupMetric>> {
+    if (!int64(campaignId) || campaignId === '0' || (adGroupId !== undefined && (!int64(adGroupId) || adGroupId === '0'))) {
+      throw new Error('GOOGLE_ADS_SCOPE_INVALID');
+    }
+    const query = adGroupId === undefined
+      ? AD_GROUP_QUERY + campaignId
+      : AD_GROUP_QUERY + campaignId + ' AND ad_group.id = ' + adGroupId;
+    const response = await this.search(query, pageToken);
+    return parsePage(response, pageToken, row => parseAdGroupRow(row, this.customerId, campaignId, adGroupId));
   }
 
   private async search(query: string, pageToken?: string): Promise<unknown> {

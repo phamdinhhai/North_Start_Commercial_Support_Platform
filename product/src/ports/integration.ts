@@ -91,16 +91,19 @@ export function managedFixtureReadRule(scope: IntegrationScope) {
     const form = metaLeadFormPermission(scope);
     if (form) return { provider: 'meta-page', permission: form } as const;
     if ((scope.providerSurface === 'google-ads' || scope.providerSurface === 'google-ads-ad-groups') &&
+        scope.accountId === scope.pageId &&
         /^\d{10}$/u.test(scope.accountId) &&
-        (scope.providerSurface === 'google-ads'
-            ? Boolean(scope.target?.campaignId && /^fixture-[1-9]\d{0,19}$/u.test(scope.target.campaignId))
-            : Boolean(scope.target?.campaignId && scope.target?.adGroupId && /^fixture-[1-9]\d{0,19}$/u.test(scope.target.campaignId) && /^fixture-[1-9]\d{0,19}$/u.test(scope.target.adGroupId)))) {
+        scope.target !== undefined &&
+        matchesApiFixtureTarget(scope.providerSurface, scope.target)) {
         return { provider: 'google-ads', permission: 'ads.reporting.read' } as const;
     }
     if (scope.providerSurface === 'meta-ads' &&
         /^act_[1-9]\d{0,19}$/u.test(scope.accountId) &&
         scope.accountId === scope.pageId &&
-        Boolean(scope.target?.campaignId && /^fixture-[1-9]\d{0,19}$/u.test(scope.target.campaignId))) {
+        scope.target !== undefined &&
+        Object.keys(scope.target).join() === 'campaignId' &&
+        typeof scope.target.campaignId === 'string' &&
+        /^fixture-[1-9]\d{0,19}$/u.test(scope.target.campaignId)) {
         return { provider: 'meta-ads', permission: 'ads_read' } as const;
     }
     if (scope.providerSurface === 'tiktok-marketing' &&

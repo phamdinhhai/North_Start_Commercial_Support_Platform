@@ -51,6 +51,7 @@ describe('MetaAdsAcquisitionController', () => {
       { ...validBody, periodStart: '2026-12-06', periodEnd: '2026-12-05' },
       { ...validBody, periodStart: '2026-02-30' },
       { ...validBody, accountTimezone: 'UTC\nInjected' },
+      { ...validBody, accountTimezone: 'Mars/Olympus' },
       { ...validBody, campaignId: '42' },
     ]) {
       await expect(adminController.acquire({}, invalid)).rejects.toMatchObject({ status: 400 });
@@ -60,12 +61,19 @@ describe('MetaAdsAcquisitionController', () => {
     expect(acquisition.acquire).not.toHaveBeenCalled();
   });
 
-  it('preserves IntegrationError HTTP status codes from managed credential checks', async () => {
+  it('preserves IntegrationError HTTP status codes and returns opaque 503 for unexpected errors', async () => {
     const controller = new MetaAdsAcquisitionController(
       { resolve: () => admin } as never,
       { connection: vi.fn(async () => ({ id: 'conn-meta-1', workspaceId: 'ws-a', provider: 'meta-ads', route: 'meta-ads-reporting', pageId: 'act_12345', status: 'active' })) } as never,
       { acquire: vi.fn(async () => { throw new IntegrationError('CREDENTIAL_SCOPE_MISMATCH', 403); }) } as never,
     );
     await expect(controller.acquire({}, validBody)).rejects.toMatchObject({ status: 403, response: { code: 'CREDENTIAL_SCOPE_MISMATCH' } });
+
+    const unexpected = new MetaAdsAcquisitionController(
+      { resolve: () => admin } as never,
+      { connection: vi.fn(async () => ({ id: 'conn-meta-1', workspaceId: 'ws-a', provider: 'meta-ads', route: 'meta-ads-reporting', pageId: 'act_12345', status: 'active' })) } as never,
+      { acquire: vi.fn(async () => { throw new Error('internal database detail'); }) } as never,
+    );
+    await expect(unexpected.acquire({}, validBody)).rejects.toMatchObject({ status: 503, response: { code: 'ADS_ACQUISITION_UNAVAILABLE' } });
   });
 });

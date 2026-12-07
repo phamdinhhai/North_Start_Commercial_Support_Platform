@@ -1,4 +1,4 @@
-import {IntegrationError, isApiFixtureSurface, type IntegrationScope} from '../../ports/integration';
+import {IntegrationError, isApiFixtureSurface, matchesApiFixtureTarget, type IntegrationScope} from '../../ports/integration';
 import type {CheckHybridEnrollment, HybridFixtureReadContext, HybridFixtureReader, ManagedFixtureCredential} from '../../ports/hybrid-fixture-reader';
 import type {AuthContext} from '../../ports/auth';
 import {FixtureReadBudget} from '../../ports/fixture-read-budget';
@@ -133,8 +133,11 @@ export class ConfiguredHybridFixtureReader implements HybridFixtureReader {
    }
    if (scope.providerSurface === 'meta-lead-forms') throw new IntegrationError('PROVIDER_OPERATION_SCOPE_MISMATCH', 403);
    if (scope.providerSurface === 'meta-ads') {
-    const campaignId = scope.target?.campaignId;
-    if (!/^act_[1-9]\d{0,19}$/u.test(scope.accountId) || !campaignId || !/^fixture-[1-9]\d{0,19}$/u.test(campaignId)) {
+    const target = scope.target;
+    const campaignId = target?.campaignId;
+    if (scope.accountId !== scope.pageId || !/^act_[1-9]\d{0,19}$/u.test(scope.accountId) ||
+        !target || Object.keys(target).join() !== 'campaignId' ||
+        !campaignId || !/^fixture-[1-9]\d{0,19}$/u.test(campaignId)) {
       throw new IntegrationError('PROVIDER_OPERATION_SCOPE_MISMATCH', 403);
     }
     const currency = context?.currency;
@@ -178,26 +181,40 @@ export class ConfiguredHybridFixtureReader implements HybridFixtureReader {
    }
    if (scope.providerSurface === 'google-ads' || scope.providerSurface === 'google-ads-ad-groups') {
     const target = scope.target;
-    const campaignId = target?.campaignId?.replace(/^fixture-/u, '');
-    if (!/^\d{1,19}$/u.test(scope.accountId) || !campaignId || !/^\d{1,19}$/u.test(campaignId)) {
+    if (scope.accountId !== scope.pageId || !/^\d{10}$/u.test(scope.accountId) ||
+        !target || !matchesApiFixtureTarget(scope.providerSurface, target)) {
       throw new IntegrationError('PROVIDER_OPERATION_SCOPE_MISMATCH', 403);
     }
+    const campaignId = target.campaignId.slice('fixture-'.length);
+    const adGroupId = scope.providerSurface === 'google-ads-ad-groups'
+      ? target.adGroupId.slice('fixture-'.length)
+      : undefined;
     const connector = new GoogleAdsReadConnector({ baseUrl, accessToken: credential.secret, customerId: scope.accountId });
     await recheck();
     const page = scope.providerSurface === 'google-ads-ad-groups'
-      ? await connector.readAdGroupPage({ campaignId })
+      ? await connector.readAdGroupPage({ campaignId, adGroupId })
       : await connector.readPage({ campaignId });
-    const row = page.records[0];
+    const row = scope.providerSurface === 'google-ads-ad-groups'
+      ? page.records.find(record => (record as unknown as { adGroupId: string }).adGroupId === adGroupId)
+      : page.records.find(record => record.campaignId === campaignId);
     if (!row) throw new IntegrationError('PROVIDER_OPERATION_SCOPE_MISMATCH', 403);
-    return { native: { accountId: scope.accountId, campaignId: row.campaignId }, facts: {
-      currency: row.currencyCode,
-      ...(row.campaignName === null ? {} : { campaignName: row.campaignName }),
-      ...(row.impressions !== null ? { impressions: row.impressions } : {}),
-      ...(row.clicks !== null ? { clicks: row.clicks } : {}),
-      ...(row.costMicros !== null ? { costMicros: row.costMicros } : {}),
-      ...(scope.providerSurface === 'google-ads-ad-groups' ? { adGroupId: (row as unknown as { adGroupId: string }).adGroupId } : {}),
-      completeness: page.completeness,
-    }, credentialFence };
+    return {
+      native: {
+        accountId: scope.accountId,
+        campaignId: row.campaignId,
+        ...(adGroupId !== undefined ? { adGroupId } : {}),
+      },
+      facts: {
+        currency: row.currencyCode,
+        ...(row.campaignName === null || row.campaignName === undefined ? {} : { campaignName: row.campaignName }),
+        ...(row.impressions !== null ? { impressions: row.impressions } : {}),
+        ...(row.clicks !== null ? { clicks: row.clicks } : {}),
+        ...(row.costMicros !== null ? { costMicros: row.costMicros } : {}),
+        ...(scope.providerSurface === 'google-ads-ad-groups' ? { adGroupId: (row as unknown as { adGroupId: string }).adGroupId } : {}),
+        completeness: page.completeness,
+      },
+      credentialFence,
+    };
    }
    if (scope.providerSurface === 'tiktok-marketing') {
     const target = scope.target;

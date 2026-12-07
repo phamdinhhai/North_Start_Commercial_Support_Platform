@@ -8,6 +8,18 @@ import { MetaAdsReportingApplicationService } from '../application/ads/meta-ads-
 const validCalendarDate = (value: string): boolean =>
   /^\d{4}-\d{2}-\d{2}$/u.test(value) && Number.isFinite(Date.parse(value)) && new Date(value).toISOString().slice(0, 10) === value;
 
+const TIMEZONE = /^[A-Za-z0-9_+\-/]{1,64}$/u;
+
+function isIanaTimezone(value: unknown): value is string {
+  if (typeof value !== 'string' || !TIMEZONE.test(value)) return false;
+  try {
+    new Intl.DateTimeFormat('en', { timeZone: value });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 @Controller('ads/reporting')
 export class MetaAdsAcquisitionController {
   constructor(
@@ -27,7 +39,7 @@ export class MetaAdsAcquisitionController {
           typeof value.connectionId !== 'string' || !value.connectionId || value.connectionId.length > 256 ||
           typeof value.campaignId !== 'string' || !/^fixture-[1-9]\d{0,19}$/u.test(value.campaignId) ||
           typeof value.currency !== 'string' || !/^[A-Z]{3}$/u.test(value.currency) ||
-          typeof value.accountTimezone !== 'string' || !/^[A-Za-z0-9_+\-/]{1,64}$/u.test(value.accountTimezone) ||
+          !isIanaTimezone(value.accountTimezone) ||
           typeof value.periodStart !== 'string' || typeof value.periodEnd !== 'string' ||
           !validCalendarDate(value.periodStart) || !validCalendarDate(value.periodEnd) || value.periodStart > value.periodEnd) {
         throw new HttpException({ code: 'INPUT_INVALID' }, 400);
@@ -53,7 +65,7 @@ export class MetaAdsAcquisitionController {
       if (error instanceof SourceIntegrationError || error instanceof IntegrationError) {
         throw new HttpException({ code: error.code }, error.status);
       }
-      throw new HttpException({ code: error instanceof Error ? error.message : 'ADS_ACQUISITION_UNAVAILABLE' }, 503);
+      throw new HttpException({ code: 'ADS_ACQUISITION_UNAVAILABLE' }, 503);
     }
   }
 }

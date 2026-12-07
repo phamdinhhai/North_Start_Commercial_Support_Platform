@@ -20,6 +20,9 @@ export class GoogleAdsReportingApplicationService {
   constructor(private readonly reader: HybridFixtureReader, private readonly store: AdsReportingStore) {}
 
   async acquire(input: GoogleAdsAcquisitionInput) {
+    if (!Array.isArray(input.campaignIds) || input.campaignIds.length !== 1) {
+      throw new Error('INPUT_INVALID');
+    }
     const observations = [];
     for (const campaignId of input.campaignIds) {
       const scope = {

@@ -144,8 +144,7 @@ export class TikTokAdsReportingApplicationService {
         typeof input.connectionId !== 'string' || input.connectionId.length < 1 || input.connectionId.length > 256 ||
         CONTROL_CHARS.test(input.connectionId) ||
         !ADVERTISER_ID.test(input.advertiserScope) ||
-        !Array.isArray(input.campaignIds) || input.campaignIds.length < 1 || input.campaignIds.length > 100 ||
-        new Set(input.campaignIds).size !== input.campaignIds.length ||
+        !Array.isArray(input.campaignIds) || input.campaignIds.length !== 1 ||
         input.campaignIds.some(id => typeof id !== 'string' || !CAMPAIGN_ID.test(id)) ||
         !isIsoDay(input.reportDate) || !isIanaTimezone(input.accountTimezone) ||
         typeof input.queryShape !== 'string' || input.queryShape.length < 1 || input.queryShape.length > 2048 ||

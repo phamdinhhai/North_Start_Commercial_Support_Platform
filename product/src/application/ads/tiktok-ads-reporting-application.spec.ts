@@ -137,6 +137,7 @@ describe('TikTok Ads reporting acquisition', () => {
     await expect(service.acquire({ ...baseInput, reportDate: '2026-02-30' })).rejects.toThrow('INPUT_INVALID');
     await expect(service.acquire({ ...baseInput, accountTimezone: 'Not/A_Zone' })).rejects.toThrow('INPUT_INVALID');
     await expect(service.acquire({ ...baseInput, campaignIds: ['123', '123'] })).rejects.toThrow('INPUT_INVALID');
+    await expect(service.acquire({ ...baseInput, campaignIds: ['123', '456'] })).rejects.toThrow('INPUT_INVALID');
     await expect(service.acquire({ ...baseInput, workspaceId: 'other-ws' })).rejects.toThrow('INPUT_INVALID');
     expect(reader.read).not.toHaveBeenCalled();
   });

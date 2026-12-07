@@ -45,7 +45,15 @@ describe('TikTokAdsAcquisitionController', () => {
     await expect(adminController.acquire({}, { ...validBody, reportDate: '2026-02-30' })).rejects.toMatchObject({ status: 400 });
     await expect(adminController.acquire({}, { ...validBody, accountTimezone: 'Mars/Olympus' })).rejects.toMatchObject({ status: 400 });
     await expect(adminController.acquire({}, { ...validBody, campaignIds: ['123', '123'] })).rejects.toMatchObject({ status: 400 });
+    await expect(adminController.acquire({}, { ...validBody, campaignIds: ['123', '456'] })).rejects.toMatchObject({ status: 400 });
     await expect(adminController.acquire({}, validBody)).rejects.toMatchObject({ status: 403 });
     expect(acquisition.acquire).not.toHaveBeenCalled();
+
+    const unexpected = new TikTokAdsAcquisitionController(
+      { resolve: () => admin },
+      { connection: vi.fn(async () => ({ id: 'conn-tt-1', workspaceId: 'ws-a', provider: 'tiktok-ads', route: 'tiktok-ads-reporting', pageId: '456', status: 'active' })) } as never,
+      { acquire: vi.fn(async () => { throw new Error('internal failure detail'); }) } as never,
+    );
+    await expect(unexpected.acquire({}, validBody)).rejects.toMatchObject({ status: 503, response: { code: 'ADS_ACQUISITION_UNAVAILABLE' } });
   });
 });
