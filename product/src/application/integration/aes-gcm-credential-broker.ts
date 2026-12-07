@@ -1,4 +1,4 @@
-import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
+import { randomBytes } from 'node:crypto';
 import type { AuthContext } from '../../ports/auth';
 import {
   CredentialBrokerError,
@@ -10,72 +10,8 @@ import {
   type ResolvedCredentialLease,
 } from '../../ports/connector-credential-bundle';
 
-const BASE64_32_BYTES_RE = /^[A-Za-z0-9+/]{43}=$/u;
-
-export interface DeriveCustodyKeyOptions {
-  /**
-   * Explicitly allow generating an ephemeral 32-byte key when no custody key env var is set.
-   * Only honored in `test` deployment mode; non-test modes always fail closed.
-   */
-  readonly allowEphemeralTestFallback?: boolean;
-}
-
-/**
- * Computes canonical AES-256-GCM AAD binding ciphertext to credential metadata.
- * Shared across in-memory and PostgreSQL credential brokers.
- */
-export function buildCredentialAad(metadata: ConnectorCredentialMetadata): Buffer {
-  return Buffer.from(
-    JSON.stringify([
-      'connector-credential-bundle/v1',
-      metadata.workspaceId,
-      metadata.connectionId,
-      metadata.connectorId,
-      metadata.authStrategy,
-      metadata.resourceId,
-      metadata.credentialVersion,
-    ]),
-    'utf8',
-  );
-}
-
-/** Seals a credential bundle with AES-256-GCM using a 96-bit random nonce and metadata AAD. */
-export function sealCredentialBundle(
-  key: Buffer,
-  metadata: ConnectorCredentialMetadata,
-  bundle: ConnectorCredentialBundle,
-): Buffer {
-  const nonce = randomBytes(12);
-  const cipher = createCipheriv('aes-256-gcm', key, nonce);
-  cipher.setAAD(buildCredentialAad(metadata));
-  const plaintext = Buffer.from(JSON.stringify(bundle), 'utf8');
-  const ciphertext = Buffer.concat([cipher.update(plaintext), cipher.final()]);
-  const authTag = cipher.getAuthTag();
-  return Buffer.concat([nonce, authTag, ciphertext]);
-}
-
-/** Opens an AES-256-GCM sealed credential bundle, failing closed on any tamper or mismatch. */
-export function openCredentialBundle(
-  key: Buffer,
-  metadata: ConnectorCredentialMetadata,
-  sealed: Buffer,
-): ConnectorCredentialBundle {
-  try {
-    if (sealed.length < 29) {
-      throw new Error('sealed payload truncated');
-    }
-    const nonce = sealed.subarray(0, 12);
-    const authTag = sealed.subarray(12, 28);
-    const ciphertext = sealed.subarray(28);
-    const decipher = createDecipheriv('aes-256-gcm', key, nonce);
-    decipher.setAAD(buildCredentialAad(metadata));
-    decipher.setAuthTag(authTag);
-    const raw = Buffer.concat([decipher.update(ciphertext), decipher.final()]).toString('utf8');
-    return JSON.parse(raw) as ConnectorCredentialBundle;
-  } catch {
-    throw new CredentialBrokerError('CREDENTIAL_UNAVAILABLE', 503);
-  }
-}
+import { openCredentialBundle, sealCredentialBundle } from '../../ports/connector-credential-crypto';
+export { deriveCustodyKeyFromEnv, parseStrictCustodyKey } from '../../ports/connector-credential-crypto';
 
 interface SealedCredentialRecord {
   metadata: ConnectorCredentialMetadata;
@@ -251,56 +187,4 @@ export class AesGcmCredentialBroker implements CredentialBrokerPort {
   private open(metadata: ConnectorCredentialMetadata, sealed: Buffer): ConnectorCredentialBundle {
     return openCredentialBundle(this.#key, metadata, sealed);
   }
-}
-
-function isTestDeploymentMode(env: NodeJS.ProcessEnv): boolean {
-  const mode = (env.DEPLOYMENT_MODE ?? env.APP_MODE ?? env.NODE_ENV ?? '').trim().toLowerCase();
-  return mode === 'test';
-}
-
-/**
- * Parses a strict canonical base64-encoded 32-byte AES-256-GCM custody key.
- * Rejects non-canonical base64, wrong lengths, and arbitrary passphrases (no silent SHA-256).
- */
-export function parseStrictCustodyKey(raw: string | undefined): Buffer {
-  const trimmed = raw?.trim() ?? '';
-  if (!trimmed || !BASE64_32_BYTES_RE.test(trimmed)) {
-    throw new CredentialBrokerError(
-      'CREDENTIAL_UNAVAILABLE',
-      503,
-      'Custody key must be a canonical base64-encoded 32-byte value',
-    );
-  }
-  const decoded = Buffer.from(trimmed, 'base64');
-  if (decoded.length !== 32 || decoded.toString('base64') !== trimmed) {
-    throw new CredentialBrokerError(
-      'CREDENTIAL_UNAVAILABLE',
-      503,
-      'Custody key must be a canonical base64-encoded 32-byte value',
-    );
-  }
-  return decoded;
-}
-
-/**
- * Resolves the 32-byte AES-256-GCM custody key from `PANCAKE_TOKEN_CUSTODY_KEY` or `CREDENTIAL_CUSTODY_KEY`.
- * Fails closed when unset or malformed, unless `allowEphemeralTestFallback: true` is explicitly passed
- * AND the runtime is in `test` mode.
- */
-export function deriveCustodyKeyFromEnv(
-  env: NodeJS.ProcessEnv = process.env,
-  options: DeriveCustodyKeyOptions = {},
-): Buffer {
-  const configured = env.PANCAKE_TOKEN_CUSTODY_KEY ?? env.CREDENTIAL_CUSTODY_KEY;
-  if (configured !== undefined && configured.trim().length > 0) {
-    return parseStrictCustodyKey(configured);
-  }
-  if (options.allowEphemeralTestFallback && isTestDeploymentMode(env)) {
-    return randomBytes(32);
-  }
-  throw new CredentialBrokerError(
-    'CREDENTIAL_UNAVAILABLE',
-    503,
-    'Missing required 32-byte base64 custody key (PANCAKE_TOKEN_CUSTODY_KEY or CREDENTIAL_CUSTODY_KEY)',
-  );
 }

@@ -12,11 +12,7 @@ import {
   type ResolvedCredentialLease,
 } from '../../ports/connector-credential-bundle';
 import type { ProviderExecutionMode } from '../../ports/runtime-policy';
-import {
-  deriveCustodyKeyFromEnv,
-  openCredentialBundle,
-  sealCredentialBundle,
-} from '../../application/integration/aes-gcm-credential-broker';
+import { deriveCustodyKeyFromEnv, openCredentialBundle, sealCredentialBundle } from '../../ports/connector-credential-crypto';
 import type { PostgresService, SqlExecutor } from '../postgres/postgres.service';
 
 const UUID_RE = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/iu;
