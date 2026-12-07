@@ -49,6 +49,11 @@ test('authorized J01 context is audited and cleared in React and the legacy oper
   expect(intake.status, 'write protected fixture receipt').toBe(201);
   const contextRoute = '/v1/source-integrations/conversations/' + nativeId + '/context';
   const path = contextRoute + '?' + new URLSearchParams({ connectionId, pageId, provider: 'pancake' });
+  const unverifiedDraft = await api(page, '/v1/assist/reply-draft', { method: 'POST',
+    body: JSON.stringify({ connectionId, conversationId: nativeId, pageId }) });
+  expect(unverifiedDraft).toMatchObject({
+    status: 200, body: { status: 'INSUFFICIENT_CONTEXT', draft: null, sources: [] },
+  });
   const protectedContext = page.getByTestId('protected-conversation-context');
   const inspect = page.getByTestId('inspect-protected-context-' + nativeId);
   const baseURL = new URL('/v1/', page.url()).href;
@@ -188,4 +193,71 @@ test('React Native Inbox renders persisted synthetic intake with canonical ident
   await expect(page.getByText(/completeness vẫn UNKNOWN/).first()).toBeVisible();
   await expect(page.locator('[data-testid="inbox-page"] article')).toHaveCount(56);
 
+});
+
+test('OIDC draft cites the current PostgreSQL knowledge revision without mutating commercial state', async ({ page, browser, request }) => {
+  const seeded = await request.post('http://127.0.0.1:3412/seed-draft', {
+    headers: { 'x-qa-control': process.env.QA_CONTROL_SECRET ?? '' },
+  });
+  expect(seeded.status()).toBe(201);
+  const scope = await seeded.json();
+  await signIn(page, 'admin');
+  const topic = 'moonstonepayment';
+  const ingest = (expectedRevision: number, content: string) => api(page, '/v1/knowledge/documents', {
+    method: 'POST',
+    body: JSON.stringify({ externalKey: 'draft-fixture', expectedRevision, title: 'Draft fixture policy', content,
+      isSynthetic: true, provenance: { sourceKind: 'synthetic_fixture', sourceSystem: 'native-inbox-qa',
+        sourceRef: 'draft-policy', capturedAt: new Date().toISOString() } }),
+  });
+  expect((await ingest(0, topic + ' was previously available.')).status).toBe(201);
+  const currentText = topic + ' is available only after registration.';
+  const revised = await ingest(1, currentText);
+  expect(revised.status).toBe(201);
+  const document = revised.body.document;
+  const draft = (actor: Page, body: object = scope) => api(actor, '/v1/assist/reply-draft', {
+    method: 'POST', body: JSON.stringify(body),
+  });
+  const db = new Client({ connectionString: process.env.QA_DATABASE_URL,
+    connectionTimeoutMillis: 5_000, query_timeout: 5_000, options: '-c default_transaction_read_only=on' });
+  await db.connect();
+  const baseURL = new URL('/v1/', page.url()).href;
+  const contexts: import('@playwright/test').BrowserContext[] = [];
+  const state = async () => (await db.query(`SELECT
+    (SELECT count(*)::int FROM lead) AS leads,
+    (SELECT count(*)::int FROM source_receipt) AS receipts,
+    (SELECT count(*)::int FROM pilot_work_item) AS work_items,
+    (SELECT count(*)::int FROM commercial_event) AS events`)).rows;
+  try {
+    const before = await state();
+    const withoutCsrf = await api(page, '/v1/assist/reply-draft', {
+      method: 'POST', body: JSON.stringify(scope), headers: { 'X-CSRF-Token': 'invalid' },
+    });
+    expect(withoutCsrf.status).toBe(403);
+    const generated = await draft(page);
+    expect(generated).toMatchObject({ status: 200, body: {
+      status: 'DRAFT_AVAILABLE', review: 'REQUIRES_HUMAN_REVIEW', completeness: 'UNKNOWN',
+      conversation: { ...scope, receiptId: 'governed-draft-receipt', verification: 'UNVERIFIED' },
+      sources: [{ documentId: document.documentId, revisionId: document.currentRevisionId, revisionNumber: 2,
+        href: '/v1/knowledge/documents/' + document.documentId }],
+    } });
+    expect(generated.body.draft).toContain(currentText);
+    expect(generated.body.draft).not.toContain('previously');
+    expect((await api(page, generated.body.sources[0].href)).status).toBe(200);
+    expect((await draft(page, { ...scope, pageId: 'wrong-draft-page' })).status).toBe(404);
+    for (const account of ['foreign', 'owner']) {
+      const context = await browser.newContext({ baseURL });
+      contexts.push(context);
+      const other = await context.newPage();
+      await signIn(other, account);
+      expect(await draft(other), account).toEqual({ status: 404, body: { code: 'CONVERSATION_NOT_FOUND' } });
+    }
+    expect(await state()).toEqual(before);
+    expect((await api(page, '/v1/source-integrations/connections/' + scope.connectionId + '/revoke', {
+      method: 'POST', body: '{}',
+    })).status).toBe(201);
+    expect(await draft(page)).toEqual({ status: 404, body: { code: 'CONVERSATION_NOT_FOUND' } });
+  } finally {
+    await db.end();
+    await Promise.allSettled(contexts.map(context => context.close()));
+  }
 });
