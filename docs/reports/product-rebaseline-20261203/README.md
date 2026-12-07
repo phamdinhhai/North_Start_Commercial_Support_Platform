@@ -11,6 +11,7 @@ This package began as the read-only Audit Preview for the 2026-12-03 unified pro
 | [WORKTREE-INVENTORY.md](WORKTREE-INVENTORY.md) | Worktree ownership and disposition |
 | [CONSOLIDATION-PLAN.md](CONSOLIDATION-PLAN.md) | Proposed integration sequence |
 | [CONSOLIDATION-RESULT.md](CONSOLIDATION-RESULT.md) | Current integration, verification and business-acceptance status |
+| [EXECUTION-REGISTER-20261207.md](EXECUTION-REGISTER-20261207.md) | Integrated implementation, exact hosted candidates, current verification and assignment status |
 | [CLEANUP-REGISTER.md](CLEANUP-REGISTER.md) | Cleanup decisions, currently no removals |
 | [CANONICAL-BASELINE.md](CANONICAL-BASELINE.md) | Current active development baseline and acceptance boundaries |
 | [PRODUCT-BACKLOG.md](PRODUCT-BACKLOG.md) | Outcome-oriented backlog |

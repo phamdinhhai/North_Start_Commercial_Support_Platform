@@ -12,6 +12,7 @@ import { validateRootDatabase } from '../../scripts/hybrid-browser/durable-e2e-p
 import { acquireManagedAds, assertAdsAvailabilityStates, assertManagedAdsRows, readManagedAds, reportingFixtures, serveManagedAds } from './managed-ads.browser.mjs';
 import { verifyKnowledgeBrowser } from './knowledge.browser.mjs';
 import { serveMetaFormBrowserFixture, verifyMetaBrowserContext } from './meta-context.browser.mjs';
+import { startGoogleAdsDonor, verifyGoogleAdsDonor, verifyGoogleAdsDonorDenied } from '../../scripts/mcp-interop/google-ads-durable.browser.mjs';
 
 const product = fileURLToPath(new URL('../../', import.meta.url));
 const frontend = fileURLToPath(new URL('../../../frontend/', import.meta.url));
@@ -19,6 +20,8 @@ const backend = 'http://127.0.0.1:3440';
 const web = 'http://127.0.0.1:5174';
 const dbTarget = validateRootDatabase(process.env.QA_DATABASE_URL, process.env.DATABASE_URL);
 if (!/^\/qa_browser_[a-z0-9_]+$/.test(dbTarget.pathname)) throw new Error('Expected a disposable browser fixture database');
+const donorPython = process.env.QA_GOOGLE_ADS_DONOR_PYTHON;
+if (process.env.CI === 'true' && !donorPython) throw new Error('Hosted external acceptance requires the pinned Google MCP donor environment');
 const pageId = 'fixture-browser-managed-page';
 const conversationId = 'fixture-browser-managed-conversation';
 const managed = {
@@ -209,7 +212,12 @@ async function openIntegrations(page, account) {
 }
 
 let browser;
+let donor;
 try {
+  if (donorPython) {
+    donor = await startGoogleAdsDonor({ python: donorPython, accountId: googleAccountId, token: googleToken, cwd: product });
+    appEnv.NORTHSTAR_DONOR_GOOGLE_MCP_URL = donor.endpointUrl;
+  }
   const originalBackend = start(['e2e/r412/server.mjs'], product, appEnv);
   start(['node_modules/vite/bin/vite.js', '--host', '127.0.0.1', '--port', '5174'], frontend,
     { ...process.env, NORTH_START_BACKEND_URL: backend });
@@ -261,6 +269,7 @@ try {
     assert.ok(!JSON.stringify(status).includes(fixture.token));
     credentials.set(fixture.provider, status.credentialId);
   }
+  const googleMcpProvenance = donor && await verifyGoogleAdsDonor({ page, connectionId: googleConnectionId, accountId: googleAccountId, dbTarget, donor });
   await assertAdsAvailabilityStates(page, web + '/v1/app/#/ads');
   const googleAcquisition = await page.evaluate(async connectionId => {
     const session = await (await fetch('/v1/auth/session')).json();
@@ -414,10 +423,12 @@ try {
     assert.deepEqual((await readManagedAds(page, fixture)).map(row => row.id), [adsObservationIds.get(fixture.provider)]);
   }
   assert.deepEqual(adsCalls, [...expectedAdsCalls, ...expectedAdsCalls]);
+  const googleMcp = donor && await verifyGoogleAdsDonorDenied({ page, foreign, connectionId: googleConnectionId,
+    dbTarget, provenanceId: googleMcpProvenance, donor, revoke: () => oauth('revoke', { credentialId: credentials.get('google-ads') }) });
   console.log(JSON.stringify({ result: 'PASS', synthetic: true, providerCalls: calls, receipts: counts,
     managedOAuthReadAndRevoke: true, managedOAuthSurvivedProcessRestart: true, governedTagVerified: true,
     metaFormDiscoveryCrossEnrollment: true, metaBrowserContext, foreignWorkspaceDenied: true, knowledgeBrowser: true,
-    managedAdsObservationIds: Object.fromEntries(adsObservationIds), managedAdsDispatches: adsCalls }));
+    managedAdsObservationIds: Object.fromEntries(adsObservationIds), managedAdsDispatches: adsCalls, googleMcp }));
 } catch (error) {
   console.error(error instanceof Error ? error.message : 'Provider browser fixture failed');
   console.error(log);
@@ -425,6 +436,7 @@ try {
 } finally {
   await browser?.close();
   for (const child of children) child.kill();
+  await donor?.close();
   emulator.closeAllConnections();
   await new Promise(resolve => emulator.close(resolve));
 }

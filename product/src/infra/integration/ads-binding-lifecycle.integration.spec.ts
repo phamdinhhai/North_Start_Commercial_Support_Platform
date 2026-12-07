@@ -1,12 +1,12 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { createServer, type IncomingMessage } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { setTimeout as delay } from 'node:timers/promises';
 import { FastifyAdapter, type NestFastifyApplication } from '@nestjs/platform-fastify';
 import { Test } from '@nestjs/testing';
 import { exportJWK, generateKeyPair, SignJWT } from 'jose';
 import { describe, expect, it, vi } from 'vitest';
 import { AppModule } from '../../app.module';
+import { FixtureReadBudget } from '../../ports/fixture-read-budget';
 import { PgAdsReportingStore } from '../postgres/pg-ads-reporting.store';
 import { PgMembershipStore } from '../membership/pg-membership.store';
 import { loadMigrations, Migrator } from '../postgres/migrator';
@@ -38,6 +38,7 @@ suite('Ads provider binding lifecycle through OAuth, custody rotation, and Postg
     let authCodeCount = 0;
     let activeBearer = firstToken;
     let impressions = '11';
+    let reportingDispatches = 0;
 
     const provider = createServer(async (request, response) => {
       try {
@@ -83,6 +84,7 @@ suite('Ads provider binding lifecycle through OAuth, custody rotation, and Postg
         }
         if (request.method === 'POST' && url.pathname === `/v25/customers/${accountId}/googleAds:search`
             && request.headers.authorization === `Bearer ${activeBearer}`) {
+          reportingDispatches++;
           return send({
             results: [{
               customer: { id: accountId, currencyCode: 'USD' },
@@ -98,6 +100,11 @@ suite('Ads provider binding lifecycle through OAuth, custody rotation, and Postg
     });
 
     let app: NestFastifyApplication | undefined;
+    let budgetTime = 0;
+    const consume = FixtureReadBudget.prototype.consume;
+    const budget = vi.spyOn(FixtureReadBudget.prototype, 'consume').mockImplementation(function (this: FixtureReadBudget, scope) {
+      consume.call(this, scope, budgetTime);
+    });
     try {
       await new Promise<void>(resolve => provider.listen(0, '127.0.0.1', resolve));
       const issuer = 'http://127.0.0.1:' + (provider.address() as AddressInfo).port;
@@ -230,7 +237,7 @@ suite('Ads provider binding lifecycle through OAuth, custody rotation, and Postg
       )).rows).toEqual([{ credential_version: 2 }]);
 
       impressions = '19';
-      await delay(1_010);
+      budgetTime += 1_000;
       const secondAcquire = await post('ads/reporting/acquire', acquirePayload('2026-12-02'));
       expect(secondAcquire.status, JSON.stringify(secondAcquire.payload)).toBe(201);
       expect(secondAcquire.payload.observations[0]).toMatchObject({ credentialVersion: 2, metrics: { impressions: '19', clicks: '2', costMicros: '1500' } });
@@ -261,9 +268,10 @@ suite('Ads provider binding lifecycle through OAuth, custody rotation, and Postg
       expect(revoked.status, JSON.stringify(revoked.payload)).toBe(201);
       expect(revoked.payload).toMatchObject({ state: 'REVOKED', version: 2 });
 
-      await delay(1_010);
+      budgetTime += 1_000;
       const deniedAcquire = await post('ads/reporting/acquire', acquirePayload('2026-12-03'));
-      expect(deniedAcquire.status).toBe(503);
+      expect(deniedAcquire).toMatchObject({ status: 403, payload: { code: 'CREDENTIAL_UNAVAILABLE' } });
+      expect(reportingDispatches).toBe(2);
 
       // 4. Re-authorizing after revocation advances both credential and ads_provider_binding to v3.
       const reconnected = await authorize();
@@ -275,15 +283,17 @@ suite('Ads provider binding lifecycle through OAuth, custody rotation, and Postg
       )).rows).toEqual([{ credential_version: 3 }]);
 
       impressions = '27';
-      await delay(1_010);
+      budgetTime += 1_000;
       const thirdAcquire = await post('ads/reporting/acquire', acquirePayload('2026-12-03'));
       expect(thirdAcquire.status, JSON.stringify(thirdAcquire.payload)).toBe(201);
       expect(thirdAcquire.payload.observations[0]).toMatchObject({ credentialVersion: 3, metrics: { impressions: '27', clicks: '2', costMicros: '1500' } });
+      expect(reportingDispatches).toBe(3);
     } finally {
       await app?.close();
       await db.onModuleDestroy();
       provider.closeAllConnections();
       await new Promise<void>(resolve => provider.close(() => resolve()));
+      budget.mockRestore();
       vi.unstubAllEnvs();
     }
   }, 25_000);

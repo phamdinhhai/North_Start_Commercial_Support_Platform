@@ -269,6 +269,7 @@ jobs:
       - name: Install Chromium and Linux dependencies
         run: npx playwright install --with-deps chromium
       - name: Build React application for product browser acceptance
+        id: build_browser_frontend
         working-directory: frontend
         run: npm ci && npm run build
       - name: Select ephemeral browser port
@@ -301,12 +302,15 @@ jobs:
         env:
           QA_DATABASE_URL: postgresql://north_browser:browser_ci_only@127.0.0.1:5432/qa_browser_native_inbox_ci
       - name: Create dedicated commercial continuity acceptance database
+        id: commercial_browser_db
+        if: ${{ !cancelled() && steps.build_browser_frontend.outcome == 'success' }}
         run: >-
           node -e "const {Client}=require('pg'); const c=new Client({connectionString:process.env.QA_COMMERCIAL_ADMIN_URL});
           (async()=>{await c.connect();try{await c.query('CREATE DATABASE qa_browser_commercial_continuity_ci');}finally{await c.end();}})().catch(()=>process.exit(1));"
         env:
           QA_COMMERCIAL_ADMIN_URL: postgresql://north_browser:browser_ci_only@127.0.0.1:5432/postgres
       - name: React commercial continuity acceptance journey
+        if: ${{ !cancelled() && steps.commercial_browser_db.outcome == 'success' }}
         run: npx playwright test --config playwright.commercial-continuity.config.ts
         env:
           QA_DATABASE_URL: postgresql://north_browser:browser_ci_only@127.0.0.1:5432/qa_browser_commercial_continuity_ci
@@ -345,12 +349,27 @@ jobs:
         env:
           QA_DATABASE_URL: postgresql://north_browser:browser_ci_only@127.0.0.1:5432/qa_browser_r412_ci
       - name: Create separate External provider acceptance database
+        id: external_browser_db
+        if: ${{ !cancelled() && steps.build_browser_frontend.outcome == 'success' }}
         run: >-
           node -e "const {Client}=require('pg'); const c=new Client({connectionString:process.env.QA_EXTERNAL_ADMIN_URL});
           (async()=>{await c.connect();try{await c.query('CREATE DATABASE qa_browser_external_ci');}finally{await c.end();}})().catch(()=>process.exit(1));"
         env:
           QA_EXTERNAL_ADMIN_URL: postgresql://north_browser:browser_ci_only@127.0.0.1:5432/postgres
+      - name: Install pinned Google Ads MCP donor in isolated Python environment
+        id: google_ads_mcp_donor
+        if: ${{ !cancelled() && steps.external_browser_db.outcome == 'success' }}
+        shell: bash
+        run: |
+          set -eu
+          donor_venv="$RUNNER_TEMP/north-ads-donor"
+          python3.12 -m venv "$donor_venv"
+          "$donor_venv/bin/python" -m pip --disable-pip-version-check install -r scripts/mcp-interop/google-ads-donor.requirements.txt
+          mkdir -p artifacts
+          "$donor_venv/bin/python" -m pip --disable-pip-version-check list --format=json > artifacts/google-ads-mcp-dependencies.json
+          printf 'QA_GOOGLE_ADS_DONOR_PYTHON=%s\n' "$donor_venv/bin/python" >> "$GITHUB_ENV"
       - name: External synthetic provider and governed interaction journey
+        if: ${{ !cancelled() && steps.google_ads_mcp_donor.outcome == 'success' }}
         run: npm run test:external-browser
         env:
           QA_DATABASE_URL: postgresql://north_browser:browser_ci_only@127.0.0.1:5432/qa_browser_external_ci
@@ -363,6 +382,7 @@ jobs:
             product/playwright-report
             product/test-results
             product/artifacts/*-ads-durable-reporting.png
+            product/artifacts/google-ads-mcp-dependencies.json
           retention-days: 7
           if-no-files-found: warn
       - name: Upload browser server diagnostics

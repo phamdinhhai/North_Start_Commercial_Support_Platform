@@ -2,14 +2,15 @@
 
 Status is ACTIVE DEVELOPMENT BASELINE — TECHNICAL ACCEPTANCE PARTIAL, BUSINESS ACCEPTANCE OPEN.
 
-## Exact candidate
+The [parallel delivery register](EXECUTION-REGISTER-20261207.md) records post-baseline implementation and hosted test identities. The integration branch below retains the baseline until the candidate passes the consolidation gate.
+
+## Accepted baseline candidate
 
 - Branch integration/product-rebaseline-20261203
-- Latest implementation candidate `a95770bfdfea81b15201a201d243a251000b006d`
-- Latest hosted-tested candidate `a95770bfdfea81b15201a201d243a251000b006d`
-- Latest implementation commit tree `acdfd2f1af1ab6981e495f23f75073b129dc3543`
-- Latest product tree `81113a067b154d60d252d0ad8fc09cf69e947712`
-- Latest frontend tree `b7b0f2ab15c701817ba6166e4a27c54a63b0374f`
+- Baseline implementation and hosted-tested candidate `a95770bfdfea81b15201a201d243a251000b006d`
+- Baseline implementation commit tree `acdfd2f1af1ab6981e495f23f75073b129dc3543`
+- Baseline product tree `81113a067b154d60d252d0ad8fc09cf69e947712`
+- Baseline frontend tree `b7b0f2ab15c701817ba6166e4a27c54a63b0374f`
 - Hosted technical candidate `2ffecae` with run `47491401499`
 - Fresh hosted verification candidate `dab3804a8b3f44c0b2639ed31f46d77c6fed1975` with run `47514894170`, all four jobs passing.
 

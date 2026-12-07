@@ -2,7 +2,9 @@
 
 Status is ACTIVE DEVELOPMENT BASELINE WITH COMMERCIAL FENCING AND ADS VERTICAL SLICE — NOT BUSINESS ACCEPTED.
 
-## Candidate
+The [parallel delivery register](EXECUTION-REGISTER-20261207.md) records current candidate progress and the exact hosted-tested commits. The following entries preserve pre-candidate verification history.
+
+## Historical candidates
 
 - Branch integration/product-rebaseline-20261203
 - Latest implementation candidate `a95770bfdfea81b15201a201d243a251000b006d`
