@@ -53,7 +53,8 @@ export async function configurePgGoogleAdsSchedule(
     return { workspaceId: config.workspaceId, userId: config.actorId, role: 'admin', isDemo: false };
   };
   const current = await managed.status(await check(), scope);
-  if (current.state !== 'READY' && current.state !== 'EXPIRED') throw new SourceIntegrationError('CREDENTIAL_REVOKED', 403);
+  if ((current.state !== 'READY' && current.state !== 'EXPIRED') ||
+      current.scopes.length !== 1 || current.scopes[0] !== 'ads.reporting.read') throw new SourceIntegrationError('CREDENTIAL_REVOKED', 403);
   const targetScope = { ...config, queryShape: 'campaign.metrics.period.v25' };
   const store = createPgGoogleAdsCheckpointStore(db, config.actorId, targetScope);
   const stream = await store.createStream(config.workspaceId, config.connectionId);
@@ -69,6 +70,14 @@ export async function configurePgGoogleAdsSchedule(
             const credential = await managed.resolve(scope, check);
             const credentialFence = { credentialId: credential.credentialId, version: credential.version };
             await managed.verify(scope, credentialFence, check);
+            const binding = await db.query(`SELECT 1 FROM ads_provider_binding
+              WHERE workspace_id=$1 AND connection_id=$2 AND provider='google-ads'
+                AND purpose='acquisition-reporting' AND advertiser_scope=$3 AND credential_version=$4`,
+            [config.workspaceId, config.connectionId, config.advertiserScope, credentialFence.version]);
+            if (credential.provider !== 'google-ads' || credential.accountId !== config.advertiserScope ||
+                credential.scopes.length !== 1 || credential.scopes[0] !== 'ads.reporting.read' || !binding.rowCount) {
+              throw new SourceIntegrationError('SYNC_CONNECTION_BINDING_INVALID', 403);
+            }
             signal.throwIfAborted();
             const page = await readPeriodPage({
               baseUrl: endpoint, accessToken: credential.secret, customerId: config.advertiserScope, signal,
