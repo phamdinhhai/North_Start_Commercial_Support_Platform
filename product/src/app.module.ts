@@ -101,6 +101,14 @@ import { INTEGRATION_CATALOG_SERVICE } from './ports/integration-catalog';
 import { IntegrationSyncController } from './api/integration-sync.controller';
 import { IntegrationSyncService } from './application/integration/integration-sync.service';
 import { INTEGRATION_SYNC_SERVICE } from './ports/integration-sync';
+import { PancakeTokenConnectorController } from './api/pancake-token-connector.controller';
+import {
+  AesGcmCredentialBroker,
+  deriveCustodyKeyFromEnv,
+  PANCAKE_TOKEN_CONNECTOR_SERVICE,
+  PancakeTokenConnectorService,
+} from './application/integration/pancake-token-connector.service';
+import { CREDENTIAL_BROKER, type CredentialBrokerPort } from './ports/connector-credential-bundle';
 import { BUILD_IDENTITY } from './ports/runtime-policy';
 import { resolveRuntimeClassification } from './application/runtime/runtime-policy';
 import { loadBuildIdentity } from './infra/runtime/build-identity';
@@ -165,9 +173,19 @@ function operatorTagComposition(db: PostgresService, members: MembershipReader, 
 /** Composition root for the manual pilot loop and health delivery. */
 @Module({
   imports: [HealthModule, PilotLoopModule, OidcAuthModule],
-  controllers: [ConversationDraftController, OperatorClientController, IntegrationController, IntegrationCatalogController, IntegrationSyncController, HybridObservationController, PancakeWebhookController, MetaLeadAdsFixtureController, MetaObservationAdmissionController, SyntheticProviderOAuthController, ConnectorHealthController, MembershipController, BrowserSessionController, SourceIntegrationController, SourceContinuityController, OperatorSyncHealthController, OperatorTagFixtureController, AdsReportingController, GoogleAdsAcquisitionController, MetaAdsAcquisitionController, TikTokAdsAcquisitionController, AdsMcpController],
+  controllers: [ConversationDraftController, OperatorClientController, IntegrationController, IntegrationCatalogController, IntegrationSyncController, PancakeTokenConnectorController, HybridObservationController, PancakeWebhookController, MetaLeadAdsFixtureController, MetaObservationAdmissionController, SyntheticProviderOAuthController, ConnectorHealthController, MembershipController, BrowserSessionController, SourceIntegrationController, SourceContinuityController, OperatorSyncHealthController, OperatorTagFixtureController, AdsReportingController, GoogleAdsAcquisitionController, MetaAdsAcquisitionController, TikTokAdsAcquisitionController, AdsMcpController],
   providers: [
     { provide: BUILD_IDENTITY, useFactory: () => loadBuildIdentity(process.env) },
+    {
+      provide: CREDENTIAL_BROKER,
+      useFactory: () => new AesGcmCredentialBroker(deriveCustodyKeyFromEnv(process.env)),
+    },
+    {
+      provide: PANCAKE_TOKEN_CONNECTOR_SERVICE,
+      inject: [SourceIntegrationService, CREDENTIAL_BROKER],
+      useFactory: (sources: SourceIntegrationService, broker: CredentialBrokerPort) =>
+        new PancakeTokenConnectorService(sources, broker),
+    },
     {
       provide: INTEGRATION_SYNC_SERVICE,
       inject: [SourceIntegrationService, OperatorSyncHealthQuery],
