@@ -1,4 +1,4 @@
-﻿import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import { j02BrowserMeta, signJ02BrowserDelivery } from './j02-browser-fixture.mjs';
 
 export async function j02SignIn(page: Page, account: string) {
@@ -29,7 +29,7 @@ export async function j02Api(page: Page, path: string, body?: object, transport?
 
 test.skip(!process.env.COMMERCIAL_CONTINUITY_E2E, 'run with playwright.commercial-continuity.config.ts');
 
-test('Marketing connects a signed Meta receipt to an existing Lead and records Qualification in React', async ({ page }, testInfo) => {
+test('Marketing connects a signed Meta receipt to an existing Lead and records Qualification in React', async ({ page, browser }, testInfo) => {
   await j02SignIn(page, 'admin');
   const { leadConnectionId, formConnectionId, providerLeadId, formId } = j02BrowserMeta;
   const secret = process.env.QA_J02_WEBHOOK_SECRET;
@@ -109,4 +109,105 @@ test('Marketing connects a signed Meta receipt to an existing Lead and records Q
   expect(after.body).toMatchObject({ sourceEnvelopeId: before.body.sourceEnvelopeId, lead: { id: leadId, status: 'New' }, workItems: [], outcomes: [] });
   expect((await j02Api(page, leadPath + '/qualification')).body).toEqual({ item: qualification, completeness: 'UNKNOWN' });
   await testInfo.attach('j02-marketing-qualification', { body: await page.screenshot(), contentType: 'image/png' });
+
+  await test.step('Respect Distribution refusal and carry admitted evidence through Sales and Manager review', async () => {
+    const [proposal] = await Promise.all([
+      mutation('/v1/distribution/proposals'),
+      marketing.getByRole('button', { name: 'T?o ?? xu?t ph?n ph?i' }).click(),
+    ]);
+    expect(proposal.status()).toBe(409);
+    expect(await proposal.json()).toMatchObject({ code: 'EXISTING_OWNER_PRESENT' });
+    await expect(marketing).toContainText(/already has|existing owner|EXISTING_OWNER_PRESENT/i);
+
+    const baseURL = new URL('/v1/', page.url()).href;
+    const salesContext = await browser.newContext({ baseURL });
+    const managerContext = await browser.newContext({ baseURL });
+    try {
+      const sales = await salesContext.newPage();
+      await j02SignIn(sales, 'recipient');
+      const salesIdentity = (await j02Api(sales, '/v1/auth/session')).body.context;
+      const submitDialog = async (active: Page, path: string, reason: string) => {
+        const dialog = active.getByRole('dialog');
+        await dialog.locator('#reason').fill(reason);
+        const [response] = await Promise.all([
+          active.waitForResponse(item => new URL(item.url()).pathname === path && item.request().method() === 'POST'),
+          dialog.getByRole('button', { name: 'Ghi nh?n', exact: true }).click(),
+        ]);
+        expect(response.status(), path).toBe(201);
+        await expect(dialog).toHaveCount(0);
+        return { request: response.request().postDataJSON(), result: await response.json() };
+      };
+      await page.getByRole('button', { name: 'B?n giao Sales' }).click();
+      const handoffDialog = page.getByRole('dialog');
+      await handoffDialog.locator('#recipient').selectOption(salesIdentity.userId);
+      const commercialContext = 'Grade 6 English evening class; confirm available times.';
+      await handoffDialog.locator('#context').fill(commercialContext);
+      await handoffDialog.locator('#action').fill('Confirm suitable class time');
+      await expect(handoffDialog.getByRole('checkbox', { name: /D?n b?ng ch?ng Meta/ })).toBeChecked();
+      const handoff = await submitDialog(page, leadPath + '/commands/handoff', 'Send signed observation evidence to named Sales recipient.');
+      expect(handoff.request.evidenceRef).toBe(admission.commercialEnvelopeId);
+      expect(handoff.result).toMatchObject({ recipient: salesIdentity.userId, leadStatus: 'New' });
+
+      await sales.goto('app/#/leads/' + leadId + '/show');
+      await sales.getByRole('tab', { name: /C?ng vi?c/ }).click();
+      await sales.getByRole('button', { name: 'Nh?n b?n giao' }).click();
+      const accepted = await submitDialog(sales, leadPath + '/commands/accept', 'Accepted responsibility by the named recipient.');
+      expect(accepted.result).toMatchObject({ workItemId: handoff.result.workItemId, owner: salesIdentity.userId });
+      await sales.getByRole('tab', { name: 'Ng? c?nh', exact: true }).click();
+      await expect(sales.getByText(commercialContext, { exact: true })).toBeVisible();
+      const salesContact = sales.getByRole('region', { name: 'Li?n h? Sales ???c b?o v?' });
+      const [contextRead] = await Promise.all([
+        sales.waitForResponse(item => new URL(item.url()).pathname === '/v1/pilot/meta-observation-admissions/contact'
+          && item.request().method() === 'POST'),
+        salesContact.getByRole('button', { name: 'Xem li?n h? gi? l?p' }).click(),
+      ]);
+      expect(contextRead.status()).toBe(201);
+      const resolved = await contextRead.json();
+      expect(resolved.provenance).toMatchObject({ receiptId: observed.body.receiptId, source: 'SIGNED_WEBHOOK' });
+      await expect(salesContact).toContainText(resolved.value);
+      await expect(salesContact).toContainText(observed.body.receiptId);
+      await salesContact.getByRole('button', { name: '?n li?n h? gi? l?p' }).click();
+      await expect(salesContact).not.toContainText(resolved.value);
+
+      await sales.getByRole('button', { name: 'B?t ??u li?n h?' }).click();
+      await submitDialog(sales, leadPath + '/commands/advance', 'Begin contact follow-up.');
+      await sales.getByRole('button', { name: 'Ghi nh?n li?n h?' }).click();
+      const contactDialog = sales.getByRole('dialog');
+      await contactDialog.locator('#channel').selectOption('email');
+      await contactDialog.locator('#claimedResult').selectOption('no-answer');
+      await contactDialog.locator('#followUpImplication').fill('Check alternative session times.');
+      const attempt = await submitDialog(sales, leadPath + '/contact-attempts', 'Record the synthetic human claim.');
+      expect(attempt.request.evidenceRef).toBe(admission.commercialEnvelopeId);
+      await sales.getByRole('button', { name: 'Chuy?n sang theo d?i' }).click();
+      await submitDialog(sales, leadPath + '/commands/advance', 'Continue the follow-up.');
+      await sales.getByRole('button', { name: 'T?o c?ng vi?c' }).click();
+      await sales.getByRole('dialog').locator('#action').fill('Share available English class times');
+      const work = await submitDialog(sales, leadPath + '/next-actions', 'Follow-up after the recorded contact claim.');
+      await sales.getByRole('tab', { name: /C?ng vi?c/ }).click();
+      await expect(sales.getByText('Share available English class times', { exact: true })).toBeVisible();
+      await testInfo.attach('j02-sales-follow-up', { body: await sales.screenshot(), contentType: 'image/png' });
+
+      const manager = await managerContext.newPage();
+      await j02SignIn(manager, 'bystander');
+      await manager.goto('app/#/leads/' + leadId + '/show');
+      await expect(manager.getByRole('heading', { name: leadName })).toBeVisible();
+      await expect(manager.getByRole('button', { name: 'B?n giao Sales' })).toBeDisabled();
+      await manager.getByRole('tab', { name: /L?ch s?/ }).click();
+      const audit = manager.locator('pre').first();
+      await expect(audit).toContainText('contact_attempt_recorded');
+      await expect(audit).toContainText(work.result.workItemId);
+      const finalLead = (await j02Api(manager, leadPath)).body;
+      expect(finalLead).toMatchObject({ sourceEnvelopeId: before.body.sourceEnvelopeId, lead: { id: leadId, owner: salesIdentity.userId },
+        handoff: { evidenceRefs: [expect.objectContaining({ envelopeId: admission.commercialEnvelopeId })] }, outcomes: [],
+      });
+      const contactHistory = (await j02Api(manager, leadPath + '/contact-attempts')).body;
+      expect(contactHistory).toMatchObject({ items: [expect.objectContaining({ id: attempt.result.attemptId, evidenceRef: admission.commercialEnvelopeId, assertionStatus: 'claimed' })],
+        truth: { revenueAttribution: { status: 'unknown' } },
+      });
+      await testInfo.attach('j02-manager-review', { body: await manager.screenshot(), contentType: 'image/png' });
+    } finally {
+      await salesContext.close();
+      await managerContext.close();
+    }
+  });
 });

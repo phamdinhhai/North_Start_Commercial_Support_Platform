@@ -5,6 +5,7 @@ import { northStart } from '@/providers/north-start';
 
 interface QualificationRecord {
   readonly decision: 'qualified' | 'rejected' | 'deferred';
+  readonly sourceEvidenceRef: string;
   readonly contactKind: string;
   readonly contactValidity: string;
   readonly nativeObservationId: string;
@@ -18,7 +19,7 @@ interface AdmissionResult { readonly record: { readonly commercialEnvelopeId: st
 interface ProtectedContact { readonly kind: 'email'; readonly value: string; readonly provenance: { readonly workspaceId: string; readonly nativeObservationId: string; readonly receiptId: string } }
 
 /** Existing-Lead qualification projection. Technical provider IDs are never entered by hand here. */
-export function LeadQualificationPanel({ leadId, version, sourceEvidenceRef }: { leadId: string; version: number; sourceEvidenceRef?: string }) {
+export function LeadQualificationPanel({ leadId, version, sourceEvidenceRef, onQualified }: { leadId: string; version: number; sourceEvidenceRef?: string; onQualified: () => void }) {
   const [current, setCurrent] = useState<QualificationResponse>();
   const [observations, setObservations] = useState<Observation[]>([]);
   const [selectedObservation, setSelectedObservation] = useState('');
@@ -65,7 +66,7 @@ export function LeadQualificationPanel({ leadId, version, sourceEvidenceRef }: {
         method: 'POST', redirectOnForbidden: false,
         body: JSON.stringify({ nativeObservationId: admitted.record.nativeObservationId, providerLeadId: admitted.record.providerLeadId, sourceEvidenceRef: admitted.record.commercialEnvelopeId, contactKind: contact.kind, contactValue: contact.value, contactValidity: 'valid', ...(requirements.trim() ? { requirements: requirements.trim() } : {}), decision, expectedLeadVersion: version, idempotencyKey: `qualification-${leadId}-${admitted.record.nativeObservationId}-${decision}` }),
       });
-      setCurrent({ item: result.record, completeness: 'UNKNOWN' }); setNotice('Đã admission và ghi nhận qualification. Chưa tự phân bổ hoặc bàn giao.');
+      setCurrent({ item: result.record, completeness: 'UNKNOWN' }); onQualified(); setNotice('Đã admission và ghi nhận qualification. Chưa tự phân bổ hoặc bàn giao.');
     } catch (cause: any) { setError(cause?.message ?? 'Không thể admission/qualification observation.'); }
     finally { setBusy(false); }
   }
@@ -76,7 +77,7 @@ export function LeadQualificationPanel({ leadId, version, sourceEvidenceRef }: {
     try {
       const result = await northStart.request<ProposalResult>('/v1/distribution/proposals', {
         method: 'POST', redirectOnForbidden: false,
-        body: JSON.stringify({ leadId, idempotencyKey: `qualification-distribution-${leadId}-${qualificationIntent}` }),
+        body: JSON.stringify({ leadId, workflow: 'j02', idempotencyKey: `qualification-distribution-${leadId}-${qualificationIntent}` }),
       });
       setProposal(result);
     } catch (cause: any) { setError(cause?.message ?? 'Không thể tạo đề xuất phân phối.'); }
