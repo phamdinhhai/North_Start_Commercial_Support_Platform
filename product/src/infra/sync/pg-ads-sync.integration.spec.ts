@@ -1,4 +1,13 @@
-import { randomUUID } from 'node:crypto';
+import { GoogleAdsReadConnector } from '../../adapters/hybrid-sdk/google-ads-reader';
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { createPancakeScheduledAcquisition } from '../../application/durable-sync/pancake-scheduled-acquisition';
+import { SyntheticProviderOAuthService } from '../../application/provider-credentials/synthetic-provider-oauth.service';
+import { TestOnlyProviderCredentialStore } from '../../application/provider-credentials/test-only-credential-store';
+import { LoopbackSyntheticOAuthExchange } from '../auth/loopback-synthetic-oauth-exchange';
+import { PgFixtureCredentialPersistence } from '../auth/pg-fixture-credential-persistence';
+import { configurePgGoogleAdsSchedule } from './pg-google-ads-scheduled-fixture';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { runGoogleAdsRecurringSync } from '../../application/ads/google-ads-recurring-sync';
 import { PgMembershipStore } from '../membership/pg-membership.store';
@@ -17,7 +26,7 @@ suite('Google Ads recurring PostgreSQL checkpoint', () => {
   });
   afterAll(async () => db?.onModuleDestroy());
 
-  async function fixture() {
+  async function fixture(configure?: (f: { workspaceId: string; connectionId: string; advertiserScope: string; actorId: string; credentialId: string }) => Promise<void>) {
     const workspaceId = 'ads-sync-' + randomUUID();
     const advertiserScope = '1234567890';
     const credentialId = randomUUID();
@@ -31,7 +40,8 @@ suite('Google Ads recurring PostgreSQL checkpoint', () => {
 
     // Synthetic initial authority for a persistence-boundary test; provider dispatch
     // is covered by the existing managed Google HTTP and browser acceptance.
-    await db.withTransaction(async tx => {
+    if (configure) await configure({ workspaceId, connectionId, advertiserScope, actorId: admin.userId, credentialId });
+    else await db.withTransaction(async tx => {
       await tx.query(`INSERT INTO synthetic_provider_credential
         (workspace_id,connection_id,credential_id,provider,account_id,scopes,version,expires_at,rotated_at,ciphertext)
         VALUES($1,$2,$3,'google-ads',$4,ARRAY['ads.reporting.read'],1,now()+interval '1 hour',now(),$5)`,
@@ -45,8 +55,8 @@ suite('Google Ads recurring PostgreSQL checkpoint', () => {
       accountTimezone: 'UTC', queryShape: 'campaign.metrics.v25',
     };
     const makeStore = () => createPgGoogleAdsCheckpointStore(db, admin.userId, scope);
-    const stream = await makeStore().createStream(workspaceId, connectionId);
-    const target = { ...scope, streamId: stream.id, credentialVersion: 1, credentialId };
+    const stream = configure ? undefined : await makeStore().createStream(workspaceId, connectionId);
+    const target = { ...scope, streamId: stream?.id ?? '', credentialVersion: 1, credentialId };
     const options = { maxPages: 1, maxItems: 100, requestTimeoutMs: 5000, leaseMs: 10000 };
     const fence = { credentialId, version: 1 };
     const row = (campaignId: string) => ({
@@ -60,8 +70,73 @@ suite('Google Ads recurring PostgreSQL checkpoint', () => {
         (SELECT count(*)::int FROM sync_page_commit WHERE workspace_id=$1) AS ledger`, [workspaceId]);
       expect(result.rows[0]).toEqual({ reports, deliveries: reports, ledger });
     };
-    return { workspaceId, connectionId, stream, makeStore, target, options, fence, row, verifyCounts };
+    return { workspaceId, connectionId, stream: stream!, makeStore, target, options, fence, row, verifyCounts };
   }
+
+  it('dispatches the existing scheduler through managed Google custody and persists its provider response', async () => {
+    const secret = 'oauth-fixture-' + randomBytes(32).toString('base64url');
+    const requests: string[] = [];
+    const emulator = createServer(async (request, response) => {
+      const chunks: Buffer[] = [];
+      for await (const chunk of request) chunks.push(Buffer.from(chunk));
+      const { query } = JSON.parse(Buffer.concat(chunks).toString()) as { query: string };
+      requests.push(query);
+      if (request.headers.authorization !== 'Bearer ' + secret ||
+          request.url !== '/v25/customers/1234567890/googleAds:search' ||
+          !query.includes("campaign.id = 42 AND segments.date BETWEEN '2026-12-01' AND '2026-12-01'")) {
+        response.writeHead(403).end();
+        return;
+      }
+      response.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({
+        results: [{ customer: { id: '1234567890', currencyCode: 'USD', timeZone: 'UTC' },
+          campaign: { id: '42', name: 'Scheduled fixture campaign' }, metrics: { impressions: '19', costMicros: '0' } }],
+      }));
+    });
+    await new Promise<void>(resolve => emulator.listen(0, '127.0.0.1', resolve));
+    const origin = 'http://127.0.0.1:' + (emulator.address() as AddressInfo).port;
+    const env: NodeJS.ProcessEnv = {
+      DEPLOYMENT_MODE: 'test', NODE_ENV: 'test', GOOGLE_ADS_SCHEDULE_FIXTURE_ENABLED: 'true',
+      EXTERNAL_OAUTH_FIXTURE_ENABLED: 'true', PILOT_STORE_MODE: 'postgres',
+      DATABASE_URL: process.env.TEST_DATABASE_URL, EXTERNAL_OAUTH_FIXTURE_CUSTODY_KEY: randomBytes(32).toString('base64'),
+    };
+    const lifecycle = new AbortController();
+    const deadline = setTimeout(() => lifecycle.abort(), 7000);
+    try {
+      await fixture(async ({ workspaceId, connectionId, advertiserScope, actorId, credentialId }) => {
+        const binding = { workspaceId, connectionId, provider: 'google-ads' as const,
+          accountId: advertiserScope, scopes: ['ads.reporting.read'] };
+        const custody = new PgFixtureCredentialPersistence(db, env);
+        const created = new Date();
+        await custody.save({ workspaceId, userId: actorId, role: 'admin', isDemo: false }, {
+          ...binding, mode: 'TEST_ONLY', state: 'CONFIGURED', credentialId, version: 1, secret,
+          expiresAt: new Date(created.getTime() + 60_000).toISOString(), rotatedAt: created.toISOString(), revokedAt: null,
+        }, undefined, 'configured');
+        const oauthConfig = { clientId: 'oauth-fixture-scheduler', tokenUrl: origin + '/token',
+          authorizeUrl: origin + '/authorize', redirectUri: origin + '/callback',
+          googleAdsReadBaseUrl: origin + '/', connections: [binding] };
+        const managed = new SyntheticProviderOAuthService(oauthConfig, new TestOnlyProviderCredentialStore('test', true, custody),
+          new LoopbackSyntheticOAuthExchange(oauthConfig), env).managedReader!;
+        const job = await configurePgGoogleAdsSchedule(db, new PgMembershipStore(db), managed, {
+          workspaceId, connectionId, advertiserScope, actorId, campaignId: '42', cadenceMs: 100,
+          periodStart: '2026-12-01', periodEnd: '2026-12-01', accountTimezone: 'UTC',
+        }, env, input => new GoogleAdsReadConnector(input).readCampaignPeriodPage(input));
+        const statuses: string[] = [];
+        await createPancakeScheduledAcquisition([job], undefined, env).run(lifecycle.signal, 50, status => {
+          statuses.push(status.status);
+          lifecycle.abort();
+        });
+        expect(statuses).toEqual(['complete']);
+        expect(requests).toHaveLength(1);
+        const reports = await db.query('SELECT native_resource_id,metrics FROM ads_reporting_observation WHERE workspace_id=$1', [workspaceId]);
+        expect(reports.rows).toEqual([{ native_resource_id: 'customers/1234567890/campaigns/42',
+          metrics: { impressions: '19', clicks: null, costMicros: '0' } }]);
+      });
+    } finally {
+      clearTimeout(deadline);
+      emulator.closeAllConnections();
+      await new Promise<void>(resolve => emulator.close(() => resolve()));
+    }
+  }, 12000);
 
   it('fences simultaneous workers and resumes a persisted cursor from a new store', async () => {
     const f = await fixture();

@@ -79,6 +79,22 @@ describe('Google Ads OpenPromo fixture connector', () => {
     expect(requests[1]).toEqual({ query: requests[0].query, pageToken: 'opaque_token+/=' });
   });
 
+  it('scopes recurring reads to the explicit campaign and period and rejects a different timezone', async () => {
+    const baseUrl = await emulate(() => ({
+      data: { results: [{ ...row, customer: { ...row.customer, timeZone: 'Asia/Saigon' } }] },
+    }));
+    const connector = new GoogleAdsReadConnector({ ...config, baseUrl });
+    const period = { campaignId: '42', periodStart: '2026-12-01', periodEnd: '2026-12-02' };
+    await expect(connector.readCampaignPeriodPage({ ...period, accountTimezone: 'Asia/Saigon' }))
+      .resolves.toMatchObject({ completeness: 'UNKNOWN', records: [{ campaignId: '42' }] });
+    expect(requests[0]?.query).toContain("campaign.id = 42 AND segments.date BETWEEN '2026-12-01' AND '2026-12-02'");
+    await expect(connector.readCampaignPeriodPage({ ...period, accountTimezone: 'UTC' }))
+      .rejects.toThrow('GOOGLE_ADS_SCOPE_MISMATCH');
+    await expect(connector.readCampaignPeriodPage({ ...period, periodStart: '2026-11-31', accountTimezone: 'UTC' }))
+      .rejects.toThrow('GOOGLE_ADS_SCOPE_INVALID');
+    expect(requests).toHaveLength(2);
+  });
+
   it('executes scoped ad-group GAQL through the same SDK transport and resumes the returned page token', async () => {
     const baseUrl = await emulate(body => ({
       data: body.pageToken === 'group-page-2'

@@ -27,6 +27,7 @@ export interface GoogleAdsFixtureConfig {
   /** Legacy synthetic fixture option for the pinned SDK. */
   readonly developerToken?: string;
   readonly customerId: string;
+  readonly signal?: AbortSignal;
 }
 
 export interface GoogleAdsCampaignMetric {
@@ -142,7 +143,7 @@ async function boundedResponse(response: Response): Promise<Response> {
   }
 }
 
-function fixtureFetch(baseUrl: string, customerId: string): typeof fetch {
+function fixtureFetch(baseUrl: string, customerId: string, signal?: AbortSignal): typeof fetch {
   const expected = GOOGLE_ADS_ORIGIN + '/v25/customers/' + customerId + '/googleAds:search';
   const destination = new URL('/v25/customers/' + customerId + '/googleAds:search', baseUrl);
   return async (input, init) => {
@@ -158,7 +159,7 @@ function fixtureFetch(baseUrl: string, customerId: string): typeof fetch {
       },
       body: await request.text(),
       redirect: 'error',
-      signal: AbortSignal.timeout(2500),
+      signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(2500)]) : AbortSignal.timeout(2500),
     });
     return boundedResponse(response);
   };
@@ -184,7 +185,7 @@ export class GoogleAdsReadConnector {
       getAccessToken: () => accessToken,
       // OpenPromo 0.13.0 requires the option. The relay omits its empty header.
       developerToken: config.developerToken ?? '',
-      fetch: fixtureFetch(validateSdkEndpoint(config.baseUrl), config.customerId),
+      fetch: fixtureFetch(validateSdkEndpoint(config.baseUrl), config.customerId, config.signal),
       retry: { maxRetries: 0 },
     };
   }
@@ -195,6 +196,23 @@ export class GoogleAdsReadConnector {
     const query = campaignId === undefined ? CAMPAIGN_QUERY : CAMPAIGN_QUERY + ' WHERE campaign.id = ' + campaignId;
     const response = await this.search(query, pageToken);
     return parsePage(response, pageToken, row => parseCampaignRow(row, this.customerId, campaignId));
+  }
+
+  async readCampaignPeriodPage({ campaignId, periodStart, periodEnd, accountTimezone, pageToken }: {
+    campaignId: string; periodStart: string; periodEnd: string; accountTimezone: string; pageToken?: string;
+  }): Promise<GoogleAdsReadPage> {
+    const day = (value: string) => /^\d{4}-\d{2}-\d{2}$/u.test(value) &&
+      Number.isFinite(Date.parse(value)) && new Date(value).toISOString().slice(0, 10) === value;
+    if (!int64(campaignId) || campaignId === '0' || !day(periodStart) || !day(periodEnd) || periodStart > periodEnd) {
+      throw new Error('GOOGLE_ADS_SCOPE_INVALID');
+    }
+    const query = 'SELECT ' + CUSTOMER_CAMPAIGN_FIELDS + ', customer.time_zone, ' + METRIC_FIELDS
+      + ' FROM campaign WHERE campaign.id = ' + campaignId
+      + " AND segments.date BETWEEN '" + periodStart + "' AND '" + periodEnd + "'";
+    return parsePage(await this.search(query, pageToken), pageToken, row => {
+      if (record(record(row)?.customer)?.timeZone !== accountTimezone) throw new Error('GOOGLE_ADS_SCOPE_MISMATCH');
+      return parseCampaignRow(row, this.customerId, campaignId);
+    });
   }
 
   async readAdGroupPage({ campaignId, adGroupId, pageToken }: { campaignId: string; adGroupId?: string; pageToken?: string }): Promise<GoogleAdsReadPage<GoogleAdsAdGroupMetric>> {

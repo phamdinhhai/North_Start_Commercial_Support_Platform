@@ -1,3 +1,5 @@
+import type { ScheduledGoogleAdsTarget } from '../../ports/google-ads-recurring-sync';
+import { runGoogleAdsRecurringSync } from '../ads/google-ads-recurring-sync';
 import { randomUUID } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
 import { runPancakeSyntheticSync, type PancakeSyncPorts } from './pancake-fixture-sync';
@@ -41,12 +43,13 @@ type ScheduledOutcome = { readonly streamId: string; readonly status: string };
 
 /** Fixture scheduler. The existing stream is the job and the checkpoint lease is the dispatch fence. */
 export function createPancakeScheduledAcquisition<Observation = never, PancakeObservation = never>(targets: readonly (
-  ScheduledPancakeTarget | ScheduledMetaLeadTarget<Observation> | ScheduledPancakeTechnicalTarget<PancakeObservation>)[],
+  ScheduledPancakeTarget | ScheduledMetaLeadTarget<Observation> | ScheduledPancakeTechnicalTarget<PancakeObservation> | ScheduledGoogleAdsTarget)[],
   ports: (PancakeSyncPorts & { readonly managedCheckpointStore?: (actorId: string) => SyncCheckpointStore }) | undefined,
   env: NodeJS.ProcessEnv = process.env) {
   if (env.DEPLOYMENT_MODE !== 'test' || env.NODE_ENV === 'production' ||
       /^(prod|production|pilot)$/iu.test((env.APP_MODE ?? '').trim()) ||
-      targets.some(job => 'metaLead' in job ? env.META_LEAD_SCHEDULE_FIXTURE_ENABLED !== 'true' : env.PANCAKE_SCHEDULE_FIXTURE_ENABLED !== 'true')) {
+      targets.some(job => 'googleAds' in job ? env.GOOGLE_ADS_SCHEDULE_FIXTURE_ENABLED !== 'true'
+        : 'metaLead' in job ? env.META_LEAD_SCHEDULE_FIXTURE_ENABLED !== 'true' : env.PANCAKE_SCHEDULE_FIXTURE_ENABLED !== 'true')) {
     throw new SourceIntegrationError('PANCAKE_SCHEDULE_FIXTURE_DISABLED', 404);
   }
   const ids = new Set<string>();
@@ -59,7 +62,10 @@ export function createPancakeScheduledAcquisition<Observation = never, PancakeOb
         (rescanCompleted !== undefined && typeof rescanCompleted !== 'boolean')) {
       throw new SourceIntegrationError('INPUT_INVALID', 400);
     }
-    if (!('metaLead' in target) && !('pancakeTechnical' in target) && (!ports || ('managed' in target && !ports.managedCheckpointStore))) {
+    if ('googleAds' in target && target.googleAds.target.streamId !== streamId) {
+      throw new SourceIntegrationError('INPUT_INVALID', 400);
+    }
+    if (!('googleAds' in target) && !('metaLead' in target) && !('pancakeTechnical' in target) && (!ports || ('managed' in target && !ports.managedCheckpointStore))) {
       throw new SourceIntegrationError('INPUT_INVALID', 400);
     }
     ids.add(streamId);
@@ -75,7 +81,11 @@ export function createPancakeScheduledAcquisition<Observation = never, PancakeOb
         let status: string;
         try {
           const recurring = { maxPages: 1, maxItems: 100, minIntervalMs: cadenceMs, rescanCompleted };
-          const outcome = 'metaLead' in job ? await runManaged(job.streamId, job.cadenceMs, true,
+          const outcome = 'googleAds' in job
+            ? await runGoogleAdsRecurringSync(job.googleAds.target, owner, {
+              ...recurring, requestTimeoutMs: 5_000, leaseMs: 12_000, maxElapsedMs: 6_000,
+            }, job.googleAds.ports)
+            : 'metaLead' in job ? await runManaged(job.streamId, job.cadenceMs, true,
             job.metaLead, job.metaLead.request, job.metaLead.store, owner, 'meta-page')
             : 'pancakeTechnical' in job ? await runManaged(job.streamId, job.cadenceMs, true,
               job.pancakeTechnical, job.pancakeTechnical.request, job.pancakeTechnical.store, owner, 'pancake')

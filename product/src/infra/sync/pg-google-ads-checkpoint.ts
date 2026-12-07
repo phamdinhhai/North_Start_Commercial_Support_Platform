@@ -2,7 +2,7 @@ import { canonicalizePayload } from '../../domain/envelope/envelope';
 import { contentDigester } from '../../ports/content-digester-runtime';
 import type {
   GoogleAdsRecurringSyncObservation, GoogleAdsRecurringSyncTarget,
-} from '../../application/ads/google-ads-recurring-sync';
+} from '../../ports/google-ads-recurring-sync';
 import type { ProviderReadCredentialFence } from '../../ports/provider-credentials';
 import { SourceIntegrationError } from '../../ports/source-observation';
 import { PgAdsReportingStore } from '../postgres/pg-ads-reporting.store';
@@ -10,12 +10,12 @@ import type { PostgresService, SqlExecutor } from '../postgres/postgres.service'
 import { PgSyncCheckpointStore, type PgTechnicalSync } from './pg-sync-checkpoint.store';
 
 type Scope = Pick<GoogleAdsRecurringSyncTarget, 'workspaceId' | 'connectionId' | 'advertiserScope'
-  | 'periodStart' | 'periodEnd' | 'accountTimezone' | 'queryShape'>;
+  | 'periodStart' | 'periodEnd' | 'accountTimezone' | 'queryShape'> & { readonly campaignId?: string };
 
 const reject = (code: string, status: number): never => { throw new SourceIntegrationError(code, status); };
 
 export function createPgGoogleAdsCheckpointStore(db: PostgresService, actorId: string, scope: Scope) {
-  const { workspaceId, connectionId, advertiserScope, periodStart, periodEnd, accountTimezone, queryShape } = scope;
+  const { workspaceId, connectionId, advertiserScope, periodStart, periodEnd, accountTimezone, queryShape, campaignId } = scope;
   const reports = new PgAdsReportingStore(db);
 
   // Stream creation checks the current canonical binding. The page transaction checks
@@ -34,7 +34,7 @@ export function createPgGoogleAdsCheckpointStore(db: PostgresService, actorId: s
   const technical: PgTechnicalSync<GoogleAdsRecurringSyncObservation> = {
     binding: {
       event: 'sync.google-ads.bound', provider: 'google-ads', connectionId,
-      identity: { workspaceId, accountId: advertiserScope, periodStart, periodEnd, accountTimezone, queryShape },
+      identity: { workspaceId, accountId: advertiserScope, periodStart, periodEnd, accountTimezone, queryShape, ...(campaignId ? { campaignId } : {}) },
     },
     permission: 'ads.reporting.read',
     lockEnrollment: async tx => requireBinding(tx),
@@ -52,6 +52,7 @@ export function createPgGoogleAdsCheckpointStore(db: PostgresService, actorId: s
         const input = row?.observation;
         if (!input || input.workspaceId !== workspaceId || input.connectionId !== connectionId
             || input.provider !== 'google-ads' || input.advertiserScope !== advertiserScope
+            || (campaignId && input.nativeResourceId !== `customers/${advertiserScope}/campaigns/${campaignId}`)
             || input.periodStart !== periodStart || input.periodEnd !== periodEnd
             || input.accountTimezone !== accountTimezone || input.queryShape !== queryShape
             || input.credentialVersion !== fence.version || input.contextDigest.credentialId !== fence.credentialId

@@ -1,11 +1,18 @@
 import { createHash } from 'node:crypto';
-import type { DurablePageRequest, SyncCheckpointStore, SyncLease } from '../../ports/durable-sync';
+import type { DurablePageRequest } from '../../ports/durable-sync';
 import type { AdsReportingObservationInput } from '../../ports/ads-reporting';
-import type { ProviderReadCredentialFence } from '../../ports/provider-credentials';
 import type { TransportResponse } from '../../ports/provider-transport';
 import { SourceIntegrationError } from '../../ports/source-observation';
 import { runDurableOfflineSync, type DurableSyncOptions } from '../durable-sync/offline-sync';
-import type { GoogleAdsReportingRow } from './google-ads-reporting-ingest';
+import type {
+  GoogleAdsRecurringCampaignRow, GoogleAdsRecurringReader, GoogleAdsRecurringSyncObservation,
+  GoogleAdsRecurringSyncPorts, GoogleAdsRecurringSyncTarget,
+} from '../../ports/google-ads-recurring-sync';
+
+export type {
+  GoogleAdsRecurringPage, GoogleAdsRecurringReader, GoogleAdsRecurringSyncObservation,
+  GoogleAdsRecurringSyncPorts, GoogleAdsRecurringSyncTarget,
+} from '../../ports/google-ads-recurring-sync';
 
 const CUSTOMER_ID = /^\d{10}$/u;
 const CAMPAIGN_ID = /^[1-9]\d{0,18}$/u;
@@ -15,43 +22,6 @@ const TIMEZONE = /^[A-Za-z0-9_+\-/]{1,64}$/u;
 const CURSOR_TOKEN = /^[\x21-\x7e]{1,4096}$/u;
 const INTEGER = /^(0|[1-9]\d{0,18})$/u;
 const MAX_ROWS_PER_PAGE = 100;
-
-export interface GoogleAdsRecurringPage {
-  readonly records: readonly GoogleAdsReportingRow[];
-  readonly nextCursor: string | null;
-  readonly completeness: 'UNKNOWN';
-  readonly credentialFence?: ProviderReadCredentialFence;
-}
-
-export interface GoogleAdsRecurringReader {
-  readPage(
-    input: { readonly pageToken?: string; readonly signal: AbortSignal; readonly lease: SyncLease },
-  ): Promise<GoogleAdsRecurringPage>;
-}
-
-export interface GoogleAdsRecurringSyncTarget {
-  readonly workspaceId: string;
-  readonly connectionId: string;
-  readonly streamId: string;
-  readonly advertiserScope: string;
-  readonly periodStart: string;
-  readonly periodEnd: string;
-  readonly accountTimezone: string;
-  readonly queryShape: string;
-  readonly credentialVersion: number;
-  readonly credentialId?: string;
-}
-
-export interface GoogleAdsRecurringSyncObservation {
-  readonly observation: AdsReportingObservationInput;
-  readonly nativeDeliveryId: string;
-}
-
-export interface GoogleAdsRecurringSyncPorts {
-  readonly reader: GoogleAdsRecurringReader;
-  readonly store: SyncCheckpointStore<GoogleAdsRecurringSyncObservation>;
-  readonly authorizeFetch: () => Promise<void>;
-}
 
 export type GoogleAdsRecurringSyncOptions = Omit<DurableSyncOptions, 'authorizeFetch'>;
 
@@ -76,7 +46,7 @@ function validTarget(target: GoogleAdsRecurringSyncTarget): boolean {
 
 function normalizeRow(
   target: GoogleAdsRecurringSyncTarget,
-  row: GoogleAdsReportingRow,
+  row: GoogleAdsRecurringCampaignRow,
   credentialVersion: number,
   credentialId: string | undefined,
 ): GoogleAdsRecurringSyncObservation | null {
