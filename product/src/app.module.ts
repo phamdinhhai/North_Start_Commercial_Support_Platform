@@ -98,6 +98,9 @@ import { isSyntheticRuntimeAllowed, validateLoopbackEndpoint } from './applicati
 import { IntegrationCatalogController } from './api/integration-catalog.controller';
 import { IntegrationCatalogService } from './application/integration/integration-catalog.service';
 import { INTEGRATION_CATALOG_SERVICE } from './ports/integration-catalog';
+import { BUILD_IDENTITY } from './ports/runtime-policy';
+import { resolveRuntimeClassification } from './application/runtime/runtime-policy';
+import { loadBuildIdentity } from './infra/runtime/build-identity';
 import { resolvePilotStoreMode } from './infra/postgres/postgres.service';
 
 export function composeAdsMcp(
@@ -161,16 +164,26 @@ function operatorTagComposition(db: PostgresService, members: MembershipReader, 
   imports: [HealthModule, PilotLoopModule, OidcAuthModule],
   controllers: [ConversationDraftController, OperatorClientController, IntegrationController, IntegrationCatalogController, HybridObservationController, PancakeWebhookController, MetaLeadAdsFixtureController, MetaObservationAdmissionController, SyntheticProviderOAuthController, ConnectorHealthController, MembershipController, BrowserSessionController, SourceIntegrationController, SourceContinuityController, OperatorSyncHealthController, OperatorTagFixtureController, AdsReportingController, GoogleAdsAcquisitionController, MetaAdsAcquisitionController, TikTokAdsAcquisitionController, AdsMcpController],
   providers: [
+    { provide: BUILD_IDENTITY, useFactory: () => loadBuildIdentity(process.env) },
     {
       provide: INTEGRATION_CATALOG_SERVICE,
       inject: [PostgresService],
-      useFactory: (db: PostgresService) => new IntegrationCatalogService(
-        resolvePilotStoreMode() === 'postgres' ? new PgSourceIntegrationStore(db) : null,
-        {
-          deploymentMode: process.env.DEPLOYMENT_MODE ?? (process.env.NODE_ENV === 'production' ? 'production' : 'local'),
-          syntheticOnly: process.env.SOURCE_INTEGRATION_SYNTHETIC_ENABLED === 'true' || process.env.DEPLOYMENT_MODE !== 'production',
-        },
-      ),
+      useFactory: (db: PostgresService) => {
+        let runtime;
+        try {
+          runtime = resolveRuntimeClassification(process.env);
+        } catch {
+          runtime = {
+            deploymentMode: 'development' as const,
+            providerExecutionMode: 'disabled' as const,
+            liveProvidersAuthorized: false,
+          };
+        }
+        return new IntegrationCatalogService(
+          resolvePilotStoreMode() === 'postgres' ? new PgSourceIntegrationStore(db) : null,
+          runtime,
+        );
+      },
     },
     { provide: ConversationDraftService, inject: [SourceIntegrationService, KnowledgeService],
       useFactory: (source: SourceIntegrationService, knowledge: KnowledgeService) =>

@@ -129,19 +129,22 @@ describe('R4 browser sessions', () => {
   });
   it('supports safe same-origin returnTo paths for React app deep links and rejects open redirects', async () => {
     const f = await fixture();
-    const start = f.service.begin(undefined, '/v1/app/#/integrations');
-    const url = new URL(start.location);
-    const completed = await f.service.complete(
-      { state: url.searchParams.get('state')!, code: 'authorized-code' },
-      { cookie: pair(start.cookies[0]) },
-    );
-    expect(completed.location).toBe(`${config.origin}/v1/app/#/integrations`);
+    for (const valid of ['/v1/app/', '/v1/app/#/integrations', '/v1/app/#/leads/lead-123%3Aabc/show?tab=history']) {
+      const start = f.service.begin(undefined, valid);
+      const url = new URL(start.location);
+      const completed = await f.service.complete(
+        { state: url.searchParams.get('state')!, code: 'authorized-code' },
+        { cookie: pair(start.cookies[0]) },
+      );
+      expect(completed.location).toBe(`${config.origin}${valid}`);
+    }
 
     for (const malicious of [
       'https://evil.example/phish',
       '//evil.example/phish',
       '/v1/app/../pilot/leads',
       '/v1/app/#/../secret',
+      '/v1/app/#/%2e%2e/secret',
       '/v1/app/?token=1',
       '/v1/pilot/leads',
       '/v1/app/#a#b',

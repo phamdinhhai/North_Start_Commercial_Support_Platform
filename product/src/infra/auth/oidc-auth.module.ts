@@ -93,10 +93,11 @@ export class OidcAuthModule implements NestModule {
     const authenticator = this.authenticator;
     if (!authenticator) return; // legacy mode: no hook, no behaviour change
     this.adapterHost.httpAdapter.getInstance().addHook('onRequest', async (request, reply) => {
-      // Login and frontend app shell routes must remain reachable when the browser has an expired session cookie.
+      // Only the React app shell and its static asset directory are exempt from expired-session rejection.
       const pathOnly = request.url.split('?')[0];
       const appShellRoute = request.method === 'GET' &&
-        (pathOnly === '/v1/app' || pathOnly === '/v1/app/' || pathOnly.startsWith('/v1/app/'));
+        (pathOnly === '/v1/app' || pathOnly === '/v1/app/' || pathOnly === '/v1/app/index.html' ||
+          /^\/v1\/app\/assets\/[A-Za-z0-9._-]+$/.test(pathOnly));
       const loginRoute = appShellRoute || ['/v1/auth/login', '/v1/auth/callback', '/auth/login', '/auth/callback', '/v1/operator', '/operator']
         .includes(pathOnly);
       const prepared = loginRoute ? { kind: 'none' as const } : this.sessions.prepare(request.raw.headers, request.method);

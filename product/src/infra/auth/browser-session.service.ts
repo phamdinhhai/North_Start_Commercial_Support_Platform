@@ -39,7 +39,14 @@ export function sanitizeReturnTo(value?: string): string | undefined {
   }
   if (pathPart === '/v1/app' || pathPart === '/v1/app/') {
     if (hashPart === undefined) return '/v1/app/';
-    if (!/^\/[A-Za-z0-9/_:-]{0,256}$/.test(hashPart) || hashPart.includes('..')) {
+    const [hashPath, hashQuery] = hashPart.split('?', 2);
+    if (hashPart.indexOf('?') !== hashPart.lastIndexOf('?')) {
+      throw new BrowserSessionError('RETURN_TO_INVALID');
+    }
+    if (!/^\/[A-Za-z0-9/_.%:-]{0,256}$/.test(hashPath) || hashPath.includes('..') || /%2e/i.test(hashPath) || /%2f/i.test(hashPath)) {
+      throw new BrowserSessionError('RETURN_TO_INVALID');
+    }
+    if (hashQuery !== undefined && (!/^[A-Za-z0-9_=&.%+-]{0,256}$/.test(hashQuery) || hashQuery.includes('..'))) {
       throw new BrowserSessionError('RETURN_TO_INVALID');
     }
     return `/v1/app/#${hashPart}`;

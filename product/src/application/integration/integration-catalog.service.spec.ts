@@ -12,7 +12,10 @@ describe('IntegrationCatalogService', () => {
       { id: 'c-3', workspaceId: 'ws-a', provider: 'meta-page', route: 'meta-page-synthetic', pageId: 'p-1', status: 'revoked' },
       { id: 'c-4', workspaceId: 'ws-a', provider: 'pancake', route: 'pancake-synthetic', pageId: 'pk-1', status: 'active' },
     ]);
-    const service = new IntegrationCatalogService({ listConnections }, { deploymentMode: 'test', syntheticOnly: true });
+    const service = new IntegrationCatalogService(
+      { listConnections },
+      { deploymentMode: 'test', providerExecutionMode: 'synthetic', liveProvidersAuthorized: false },
+    );
     const catalog = await service.list(admin);
 
     expect(listConnections).toHaveBeenCalledWith('ws-a');
@@ -31,12 +34,26 @@ describe('IntegrationCatalogService', () => {
   });
 
   it('works cleanly with no backing store in memory mode and distinguishes production environment', async () => {
-    const service = new IntegrationCatalogService(null, { deploymentMode: 'production', syntheticOnly: false });
+    const service = new IntegrationCatalogService(null, {
+      deploymentMode: 'production',
+      providerExecutionMode: 'disabled',
+      liveProvidersAuthorized: false,
+    });
     const catalog = await service.list(admin);
 
     expect(catalog.environment).toBe('production');
     expect(catalog.providers).toHaveLength(7);
     expect(catalog.providers.every(p => p.activeConnectionCount === 0)).toBe(true);
     expect(catalog.providers.every(p => p.missingPrerequisites.length > 0)).toBe(true);
+  });
+
+  it('distinguishes pilot with liveProvidersAuthorized=true from isolated-synthetic', async () => {
+    const service = new IntegrationCatalogService(null, {
+      deploymentMode: 'pilot',
+      providerExecutionMode: 'live',
+      liveProvidersAuthorized: true,
+    });
+    const catalog = await service.list(admin);
+    expect(catalog.environment).toBe('pilot');
   });
 });

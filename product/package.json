@@ -9,7 +9,7 @@
   },
   "scripts": {
     "dev": "nest start --watch",
-    "build": "nest build",
+    "build": "nest build && node scripts/write-build-identity.mjs",
     "start": "node dist/main",
     "start:prod": "node dist/main",
     "typecheck": "tsc --noEmit",

@@ -5,6 +5,7 @@ import type {
   IntegrationCatalogResponse,
   ProviderCatalogEntry,
 } from '../../ports/integration-catalog';
+import type { RuntimeClassification } from '../../ports/runtime-policy';
 
 const PROVIDER_MAP: Readonly<Record<string, IntegrationCatalogProviderId>> = {
   'meta-page': 'meta',
@@ -15,20 +16,15 @@ const PROVIDER_MAP: Readonly<Record<string, IntegrationCatalogProviderId>> = {
   'zalo-personal': 'zalo-personal',
 };
 
-export interface IntegrationCatalogEnv {
-  readonly deploymentMode: string;
-  readonly syntheticOnly: boolean;
-}
-
 /**
  * Server-authoritative provider capability catalog for Integration Center.
  * Reports exact availability, prerequisites, and active workspace connections
- * without fabricating live-provider readiness.
+ * from explicit runtime classification without conflating non-production with synthetic.
  */
 export class IntegrationCatalogService {
   constructor(
     private readonly sources: Pick<SourceIntegrationStore, 'listConnections'> | null,
-    private readonly env: IntegrationCatalogEnv,
+    private readonly runtime: Pick<RuntimeClassification, 'deploymentMode' | 'providerExecutionMode' | 'liveProvidersAuthorized'>,
   ) {}
 
   async list(ctx: AuthContext): Promise<IntegrationCatalogResponse> {
@@ -43,9 +39,9 @@ export class IntegrationCatalogService {
     }
 
     const environment: IntegrationCatalogResponse['environment'] =
-      this.env.deploymentMode === 'production'
+      this.runtime.deploymentMode === 'production'
         ? 'production'
-        : this.env.deploymentMode === 'pilot' && !this.env.syntheticOnly
+        : this.runtime.liveProvidersAuthorized
           ? 'pilot'
           : 'isolated-synthetic';
 

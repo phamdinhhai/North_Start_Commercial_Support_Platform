@@ -5,7 +5,11 @@ import { IntegrationCatalogService } from '../application/integration/integratio
 import type { AuthContextResolver } from '../ports/auth';
 
 describe('IntegrationCatalogController', () => {
-  const service = new IntegrationCatalogService(null, { deploymentMode: 'test', syntheticOnly: true });
+  const service = new IntegrationCatalogService(null, {
+    deploymentMode: 'test',
+    providerExecutionMode: 'synthetic',
+    liveProvidersAuthorized: false,
+  });
 
   it('rejects unauthenticated requests with 401 and demo sessions with 403', async () => {
     const unauth: AuthContextResolver = { resolve: () => null };

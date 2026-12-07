@@ -31,7 +31,10 @@ beforeAll(async () => {
   const module = await Test.createTestingModule({ imports: [AppModule] }).overrideProvider(OIDC_AUTHENTICATOR).useValue(auth)
     .overrideProvider(MEMBERSHIP_STORE).useValue(members).overrideProvider(BROWSER_SESSION).useValue(sessions).compile();
   app = module.createNestApplication<NestFastifyApplication>(new FastifyAdapter(), { logger: false });
-  app.setGlobalPrefix('v1'); await app.init(); await app.getHttpAdapter().getInstance().ready();
+  app.setGlobalPrefix('v1');
+  // Mount a minimal React shell route on /v1/app/ to positively verify 200 HTML delivery under expired cookies.
+  app.getHttpAdapter().getInstance().get('/v1/app/', (_req, reply) => reply.type('text/html').send('<div id="root"></div>'));
+  await app.init(); await app.getHttpAdapter().getInstance().ready();
 }, 20000);
 afterAll(async () => {
   try { await app?.close(); } finally { for (const k of envKeys) { if (previous[k] === undefined) delete process.env[k]; else process.env[k] = previous[k]; } }
@@ -49,7 +52,7 @@ describe('browser login HTTP composition (local signed JWT and exchange fixture)
     const view = await app.inject({ method: 'GET', url: '/v1/auth/session', headers: { cookie } });
     expect(view.statusCode).toBe(200); expect(view.json().context.role).toBe('sales'); csrf = view.json().csrfToken;
     expect(view.json()).not.toHaveProperty('accessToken'); expect(view.headers['cache-control']).toBe('no-store');
-    expect(view.json().runtime).toMatchObject({ authMode: 'oidc', deploymentMode: 'test' });
+    expect(view.json().runtime).toMatchObject({ authMode: 'oidc-live', deploymentMode: 'test', providerExecutionMode: 'disabled', buildSource: 'build-artifact' });
   });
   it('preserves safe same-origin returnTo across OIDC login callback and rejects open redirects', async () => {
     const start = await app.inject({ method: 'GET', url: '/v1/auth/login?returnTo=%2Fv1%2Fapp%2F%23%2Fintegrations' });
@@ -78,9 +81,12 @@ describe('browser login HTTP composition (local signed JWT and exchange fixture)
   it('keeps login shell available after session loss and rejects duplicate/malformed cookies', async () => {
     const expired = `north_session=${'z'.repeat(43)}`;
     expect((await app.inject({ method: 'GET', url: '/v1/operator', headers: { cookie: expired } })).statusCode).toBe(200);
-    // Direct app navigation with an expired cookie must not fail with raw 401 SESSION_EXPIRED in the OIDC hook.
+    // Direct app navigation with an expired cookie positively returns 200 HTML shell,
+    // while non-asset /v1/app/* subpaths and protected APIs continue rejecting with 401 SESSION_EXPIRED.
     const appShell = await app.inject({ method: 'GET', url: '/v1/app/', headers: { cookie: expired } });
-    expect(appShell.statusCode).not.toBe(401);
+    expect(appShell.statusCode).toBe(200);
+    expect(appShell.body).toContain('id="root"');
+    expect((await app.inject({ method: 'GET', url: '/v1/app/internal-secret', headers: { cookie: expired } })).statusCode).toBe(401);
     expect((await app.inject({ method: 'GET', url: '/v1/auth/session', headers: { cookie: expired } })).json()).toMatchObject({ authenticated: false, loginAvailable: true });
     expect((await app.inject({ method: 'GET', url: '/v1/pilot/queue', headers: { cookie: expired } })).statusCode).toBe(401);
     expect((await app.inject({ method: 'POST', url: '/v1/auth/logout', headers: { cookie: `${cookie}; ${cookie}` } })).statusCode).toBe(400);
