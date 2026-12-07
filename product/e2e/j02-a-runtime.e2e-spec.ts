@@ -16,6 +16,7 @@ import { Migrator, loadMigrations } from '../src/infra/postgres/migrator';
 import { PostgresService } from '../src/infra/postgres/postgres.service';
 import { MEMBERSHIP_STORE, type MembershipStore } from '../src/ports/auth';
 import { BROWSER_SESSION } from '../src/ports/browser-session';
+import { verifyJ02Downstream, type JourneyActor } from './j02-a-downstream';
 import { META_J02_FIXTURE_EMAIL } from '../src/ports/meta-lead-ads-fixture';
 
 type Check = { status: 'verified' | 'blocked'; detail: string };
@@ -37,13 +38,13 @@ const ENV_KEYS = [
   'AIL_SIGNING_SECRET', 'AIL_SIGNING_KEYS', 'AIL_WORKSPACE_ID', 'AIL_CONNECTION_ID',
   'AIL_ACCOUNT_ID', 'AIL_PAGE_ID', 'AIL_SCOPE_ALLOWLIST', 'HYBRID_FIXTURE_ENABLED',
   'META_LEAD_ADS_FIXTURES_JSON', 'NS_J02_META_REVIEW_TOKEN', 'NS_J02_META_FORM_ID',
-  'SOURCE_INTEGRATION_SYNTHETIC_ENABLED',
+  'SOURCE_INTEGRATION_SYNTHETIC_ENABLED', 'DISTRIBUTION_ENABLED',
 ] as const;
 
 const SESSION_ORIGIN = 'http://127.0.0.1:3100';
 
 export const J02_A_HOSTED_PREREQUISITES = Object.freeze([
-  'TEST_DATABASE_URL pointing to a reachable PostgreSQL 16 database with migrations 001..031 applied (or creatable by Migrator)',
+  'TEST_DATABASE_URL pointing to a reachable PostgreSQL 16 database with the current migration registry applied (or creatable by Migrator)',
   'AUTH_MODE=oidc with signed asymmetric JWT verification (OidcTokenVerifier + JWKS) and server-side MembershipStore',
   'BrowserSessionService enabled with Origin + X-CSRF-Token enforcement on mutating /v1/pilot/* routes',
   'Synthetic Meta Lead Ads fixture opt-in (DEPLOYMENT_MODE=test, NODE_ENV=test, AIL_RESEARCH_ENABLED=true, HYBRID_FIXTURE_ENABLED=true)',
@@ -149,6 +150,7 @@ async function bootOidcSessionApp(options: { workspaceId: string; subject: strin
   const config = browserSessionConfig(options.clientId);
   const key = await createTestKey(options.kid);
   const signedBearer = await mintToken(key, { sub: options.subject });
+  const exchange = new Map([[options.subject, signedBearer]]);
   const unsignedDevToken = Buffer.from(
     JSON.stringify({ workspaceId: options.workspaceId, userId: 'forged', role: 'admin' }),
   ).toString('base64');
@@ -167,11 +169,12 @@ async function bootOidcSessionApp(options: { workspaceId: string; subject: strin
     .useFactory({
       inject: [OIDC_AUTHENTICATOR],
       factory: (auth: OidcAuthenticator) =>
-        new BrowserSessionService(config, auth, async () => ({
-          accessToken: signedBearer,
-          subject: options.subject,
-          expiresAt: Date.now() + 300_000,
-        })),
+        new BrowserSessionService(config, auth, async (code) => {
+          const accessToken = exchange.get(code);
+          if (!accessToken) throw new Error('unknown synthetic authorization code');
+          exchange.delete(code);
+          return { accessToken, subject: code, expiresAt: Date.now() + 300_000 };
+        }),
     })
     .compile();
 
@@ -187,22 +190,31 @@ async function bootOidcSessionApp(options: { workspaceId: string; subject: strin
   await app.init();
   await app.getHttpAdapter().getInstance().ready();
 
-  const start = await app.inject({ method: 'GET', url: '/v1/auth/login' });
-  expect(start.statusCode).toBe(302);
-  const redirect = new URL(String(start.headers.location));
-  const loginCookie = start.cookies.find((c) => c.name === 'north_login')!;
-  const callback = await app.inject({
-    method: 'GET',
-    url: `/v1/auth/callback?state=${redirect.searchParams.get('state')}&code=j02-runtime-code`,
-    headers: { cookie: `north_login=${loginCookie.value}` },
-  });
-  expect(callback.statusCode).toBe(302);
-  const sessionCookie = `north_session=${callback.cookies.find((c) => c.name === 'north_session')!.value}`;
-  const view = await app.inject({ method: 'GET', url: '/v1/auth/session', headers: { cookie: sessionCookie } });
-  expect(view.statusCode).toBe(200);
-  const sessionBody = view.json() as { authenticated?: boolean; csrfToken?: string };
-  expect(sessionBody.authenticated).toBe(true);
-  return { app, actorUserId: granted.userId, signedBearer, unsignedDevToken, sessionCookie, csrfToken: sessionBody.csrfToken! };
+  async function signIn(subject: string, baseRole: 'admin' | 'manager' | 'sales', grant?: { userId: string }): Promise<JourneyActor> {
+    const membership = grant ?? await moduleRef.get<MembershipStore>(MEMBERSHIP_STORE).grant({
+      workspaceId: options.workspaceId, issuer: config.oidc.issuer, subject, baseRole,
+    });
+    if (!exchange.has(subject)) exchange.set(subject, await mintToken(key, { sub: subject }));
+    const start = await app.inject({ method: 'GET', url: '/v1/auth/login' });
+    expect(start.statusCode).toBe(302);
+    const redirect = new URL(String(start.headers.location));
+    const loginCookie = start.cookies.find((c) => c.name === 'north_login')!;
+    const callback = await app.inject({
+      method: 'GET',
+      url: '/v1/auth/callback?' + new URLSearchParams({ state: redirect.searchParams.get('state')!, code: subject }),
+      headers: { cookie: `north_login=${loginCookie.value}` },
+    });
+    expect(callback.statusCode).toBe(302);
+    const sessionCookie = `north_session=${callback.cookies.find((c) => c.name === 'north_session')!.value}`;
+    const view = await app.inject({ method: 'GET', url: '/v1/auth/session', headers: { cookie: sessionCookie } });
+    expect(view.statusCode).toBe(200);
+    const sessionBody = view.json();
+    expect(sessionBody).toMatchObject({ authenticated: true, context: { workspaceId: options.workspaceId, userId: membership.userId, role: baseRole } });
+    expect(sessionBody.csrfToken).toEqual(expect.any(String));
+    return { userId: membership.userId, sessionCookie, csrfToken: sessionBody.csrfToken };
+  }
+  const operator = await signIn(options.subject, 'admin', granted);
+  return { app, actorUserId: operator.userId, ...operator, signedBearer, unsignedDevToken, signIn };
 }
 
 describe('J02-A HTTP runtime probe (Nest + OIDC + CSRF without PostgreSQL)', () => {
@@ -284,7 +296,7 @@ pgSuite('J02-A hosted runtime journey (Nest + PostgreSQL + OIDC + CSRF + Meta ad
 
     const oidc = testConfig();
     Object.assign(process.env, {
-      DEPLOYMENT_MODE: 'test', NODE_ENV: 'test', APP_MODE: 'test',
+      DEPLOYMENT_MODE: 'test', NODE_ENV: 'test', APP_MODE: 'test', DISTRIBUTION_ENABLED: 'true',
       PILOT_STORE_MODE: 'postgres', DATABASE_URL: process.env.TEST_DATABASE_URL,
       AUTH_MODE: 'oidc', OIDC_ISSUER: oidc.issuer, OIDC_AUDIENCE: oidc.audiences.join(','), OIDC_JWKS_URI: oidc.jwksUri,
       AIL_RESEARCH_ENABLED: 'true', HYBRID_FIXTURE_ENABLED: 'true',
@@ -319,7 +331,7 @@ pgSuite('J02-A hosted runtime journey (Nest + PostgreSQL + OIDC + CSRF + Meta ad
     }
   });
 
-  it('acquires synthetic Meta evidence, admits over OIDC+CSRF HTTP, and qualifies using admitted envelope and direct provenance without fabricating outcomes', async () => {
+  it('carries admitted Meta evidence through qualification, human handoff, Sales execution and Manager review', async () => {
     const report = await probeJ02ARuntime(runtime.app, runtime);
     expect(report.runtime).toBe('started');
     expect(report.postgres.status).toBe('verified');
@@ -484,6 +496,16 @@ pgSuite('J02-A hosted runtime journey (Nest + PostgreSQL + OIDC + CSRF + Meta ad
     expect(directQualRes.json()).toMatchObject({
       association: 'EXPLICIT_EXISTING_LEAD',
       record: { leadId: directLeadId, sourceEvidenceRef: directView.sourceEnvelopeId, decision: 'deferred', contactAvailable: false },
+    });
+
+    await verifyJ02Downstream({
+      app: runtime.app, origin: SESSION_ORIGIN, leadId, leadVersion: leadBefore.version,
+      originalEnvelopeId: leadBefore.sourceEnvelopeId, admittedEnvelopeId: admission.record.commercialEnvelopeId,
+      contactPayload: { formId, nativeLeadId: providerLeadId, leadId, receiptId: acquisition.receiptId },
+      operator: runtime,
+      recipient: await runtime.signIn('j02-recipient', 'sales'),
+      manager: await runtime.signIn('j02-manager', 'manager'),
+      bystander: await runtime.signIn('j02-bystander', 'sales'),
     });
 
     const intake = runtime.app.get(IntegrationIntake);

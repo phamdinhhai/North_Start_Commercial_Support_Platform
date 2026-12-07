@@ -2,6 +2,9 @@
 import { MetaObservationAdmissionController } from './meta-observation-admission.controller';
 
 const auth = { resolve: () => ({ workspaceId: 'workspace-a', userId: 'manager-a', role: 'manager' as const, isDemo: false }) };
+import { PilotDomainError } from '../ports/pilot-loop.types';
+
+const allowLead = { view: async () => undefined };
 const observations = {
   listMetaLeadQualifications: async () => ({ workspaceId: 'workspace-b', items: [], completeness: 'UNKNOWN' as const }),
   resolveMetaLeadSyntheticContact: async () => ({ kind: 'email' as const, value: 'fixture@example.invalid', provenance: { workspaceId: 'workspace-a', nativeObservationId: 'native', receiptId: '00000000-0000-4000-8000-000000000001' } }),
@@ -19,11 +22,36 @@ describe('Meta observation review workspace authority', () => {
     process.env.DEPLOYMENT_MODE = 'test';
     process.env.NODE_ENV = 'test';
     try {
-      const controller = new MetaObservationAdmissionController(auth, observations as never, admissions as never);
+      const controller = new MetaObservationAdmissionController(auth, observations as never, admissions as never, allowLead as never);
       await expect(controller.observations({ authorization: 'operator' })).rejects.toMatchObject({ status: 422, response: { code: 'EVIDENCE_NOT_RELATED' } });
     } finally {
       for (const [key, value] of [['NS_J02_META_REVIEW_TOKEN', old], ['NS_J02_META_FORM_ID', oldForm], ['DEPLOYMENT_MODE', oldMode], ['NODE_ENV', oldNode]] as const) {
         if (value === undefined) delete process.env[key]; else process.env[key] = value;
+      }
+    }
+  });
+
+  it('denies a same-workspace Sales actor without Lead access before contact resolution', async () => {
+    const old = { ...process.env };
+    Object.assign(process.env, { NS_J02_META_REVIEW_TOKEN: 'fixture-grant', DEPLOYMENT_MODE: 'test', NODE_ENV: 'test' });
+    let providerReads = 0;
+    try {
+      const sales = { resolve: () => ({ ...auth.resolve(), role: 'sales' as const }) };
+      const controller = new MetaObservationAdmissionController(sales, {
+        ...observations, resolveMetaLeadSyntheticContact: async () => {
+          providerReads++;
+          return observations.resolveMetaLeadSyntheticContact();
+        },
+      } as never, admissions as never, { view: async () => {
+        throw new PilotDomainError('LEAD_ACCESS_DENIED', 403, 'forbidden');
+      } } as never);
+      await expect(controller.contact({}, {
+        formId: '202', nativeLeadId: '303', leadId: '00000000-0000-4000-8000-000000000002', receiptId: '00000000-0000-4000-8000-000000000001',
+      })).rejects.toMatchObject({ status: 403, response: { code: 'LEAD_ACCESS_DENIED' } });
+      expect(providerReads).toBe(0);
+    } finally {
+      for (const key of ['NS_J02_META_REVIEW_TOKEN', 'DEPLOYMENT_MODE', 'NODE_ENV']) {
+        if (old[key] === undefined) delete process.env[key]; else process.env[key] = old[key];
       }
     }
   });
@@ -34,7 +62,7 @@ describe('Meta observation review workspace authority', () => {
     process.env.DEPLOYMENT_MODE = 'test';
     process.env.NODE_ENV = 'test';
     try {
-      const controller = new MetaObservationAdmissionController(auth, observations as never, admissions as never);
+      const controller = new MetaObservationAdmissionController(auth, observations as never, admissions as never, allowLead as never);
       await expect(controller.contact({ authorization: 'operator' }, {
         formId: '202', nativeLeadId: '303', leadId: '00000000-0000-4000-8000-000000000002', receiptId: '00000000-0000-4000-8000-000000000001',
       })).resolves.toMatchObject({ kind: 'email', value: 'fixture@example.invalid', provenance: { workspaceId: 'workspace-a' } });

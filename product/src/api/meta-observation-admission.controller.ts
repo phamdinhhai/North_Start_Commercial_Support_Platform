@@ -1,14 +1,16 @@
-import { Body, Controller, Get, Headers, HttpException, Inject, Post } from '@nestjs/common';
+import { Body, Controller, Get, Header, Headers, HttpException, Inject, Post } from '@nestjs/common';
 import { IntegrationIntake } from '../application/integration/intake';
 import { AUTH_CONTEXT_RESOLVER, type AuthContextResolver } from '../ports/auth';
 import { META_OBSERVATION_ADMISSION_STORE, type MetaObservationAdmissionStore } from '../ports/meta-observation-admission';
 import { PilotDomainError } from '../ports/pilot-loop.types';
+import { PilotClosureService } from '../application/pilot/pilot-closure.service';
 
 @Controller('pilot/meta-observation-admissions')
 export class MetaObservationAdmissionController {
   constructor(@Inject(AUTH_CONTEXT_RESOLVER) private readonly auth: AuthContextResolver,
     @Inject(IntegrationIntake) private readonly intake: IntegrationIntake,
-    @Inject(META_OBSERVATION_ADMISSION_STORE) private readonly admissions: MetaObservationAdmissionStore) {}
+    @Inject(META_OBSERVATION_ADMISSION_STORE) private readonly admissions: MetaObservationAdmissionStore,
+    @Inject(PilotClosureService) private readonly leads: PilotClosureService) {}
 
   @Get('observations')
   async observations(@Headers() headers: Record<string, string | undefined>) {
@@ -58,6 +60,7 @@ export class MetaObservationAdmissionController {
     }
   }
 
+  @Header('Cache-Control', 'no-store')
   @Post('contact')
   async contact(@Headers() headers: Record<string, string | undefined>, @Body() body: unknown) {
     const ctx = this.auth.resolve({ headers });
@@ -72,6 +75,12 @@ export class MetaObservationAdmissionController {
       throw new HttpException({ code: 'INPUT_INVALID' }, 400);
     }
     if (process.env.DEPLOYMENT_MODE !== 'test' || process.env.NODE_ENV !== 'test' || !process.env.NS_J02_META_REVIEW_TOKEN) throw new HttpException({ code: 'META_ADMISSION_DISABLED' }, 404);
+    try {
+      await this.leads.view(ctx, value.leadId);
+    } catch (error) {
+      if (error instanceof PilotDomainError) throw new HttpException({ code: error.code }, error.status);
+      throw new HttpException({ code: 'META_ADMISSION_UNAVAILABLE' }, 503);
+    }
     const resolved = await this.intake.resolveMetaLeadSyntheticContact('Bearer ' + process.env.NS_J02_META_REVIEW_TOKEN, value.formId, value.nativeLeadId, value.receiptId);
     if (resolved.provenance.workspaceId !== ctx.workspaceId) throw new HttpException({ code: 'EVIDENCE_NOT_RELATED' }, 422);
     const admitted = await this.admissions.find(ctx.workspaceId, value.leadId, resolved.provenance.nativeObservationId);
