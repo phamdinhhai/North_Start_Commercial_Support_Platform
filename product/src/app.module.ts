@@ -108,6 +108,7 @@ import {
   PANCAKE_TOKEN_CONNECTOR_SERVICE,
   PancakeTokenConnectorService,
 } from './application/integration/pancake-token-connector.service';
+import { PgCredentialBroker } from './infra/integration/pg-credential-broker';
 import { CREDENTIAL_BROKER, type CredentialBrokerPort } from './ports/connector-credential-bundle';
 import { BUILD_IDENTITY } from './ports/runtime-policy';
 import { resolveRuntimeClassification } from './application/runtime/runtime-policy';
@@ -178,7 +179,19 @@ function operatorTagComposition(db: PostgresService, members: MembershipReader, 
     { provide: BUILD_IDENTITY, useFactory: () => loadBuildIdentity(process.env) },
     {
       provide: CREDENTIAL_BROKER,
-      useFactory: () => new AesGcmCredentialBroker(deriveCustodyKeyFromEnv(process.env)),
+      inject: [PostgresService],
+      useFactory: (db: PostgresService): CredentialBrokerPort => {
+        let storeMode: 'postgres' | 'memory' = 'memory';
+        try {
+          storeMode = resolvePilotStoreMode(process.env);
+        } catch {
+          storeMode = 'memory';
+        }
+        const key = deriveCustodyKeyFromEnv(process.env, { allowEphemeralTestFallback: true });
+        return storeMode === 'postgres'
+          ? new PgCredentialBroker(db, key)
+          : new AesGcmCredentialBroker(key);
+      },
     },
     {
       provide: PANCAKE_TOKEN_CONNECTOR_SERVICE,

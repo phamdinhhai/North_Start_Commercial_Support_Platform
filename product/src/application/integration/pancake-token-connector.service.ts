@@ -100,7 +100,9 @@ export interface PancakeTokenConnectorSourcePort {
 export class PancakeTokenConnectorService {
   constructor(
     private readonly source: PancakeTokenConnectorSourcePort | SourceIntegrationService,
-    private readonly broker: CredentialBrokerPort = new AesGcmCredentialBroker(deriveCustodyKeyFromEnv()),
+    private readonly broker: CredentialBrokerPort = new AesGcmCredentialBroker(
+      deriveCustodyKeyFromEnv(process.env, { allowEphemeralTestFallback: true }),
+    ),
     private readonly fetcher: PancakeHttpFetcher = defaultPancakeFetcher,
     private readonly resolveRuntime: () => Pick<
       RuntimeClassification,
