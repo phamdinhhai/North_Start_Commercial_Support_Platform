@@ -1,4 +1,4 @@
-import { Controller, Get, Post, Body, Headers, Param, Query, Inject, HttpException } from '@nestjs/common';
+import { Controller, Get, Post, Body, Headers, Param, Query, Inject, Header, HttpCode, HttpException } from '@nestjs/common';
 import { AUTH_CONTEXT_RESOLVER, type AuthContextResolver } from '../ports/auth';
 import { PilotClosureService, type ClosureInput } from '../application/pilot/pilot-closure.service';
 import { PilotDomainError } from '../ports/pilot-loop.types';
@@ -20,6 +20,16 @@ function command(body:unknown,operation:string):ClosureInput{
  const allowed=['expectedVersion','idempotencyKey','reason',...(operation==='advance'?['to']:operation==='handoff'?['context','proposedAction','responsibleParty','origin','dueAt','recipientUserId','evidenceRef']:operation==='accept'?['workId']:operation==='outcome'?['value']:operation==='context'?['text']:operation==='create'?['action','dueAt']:operation==='reopen'?['dueAt']:operation==='reschedule'?['newDueAt']:operation==='correct'?['value']:['evidence','evidenceRef','occurredAt','declaration','confirmed'])];
  if(Object.keys(b).some(k=>!allowed.includes(k)))invalid('unexpected field');return b as ClosureInput;
 }
+function workflowCommand(body: unknown, action: 'tick' | 'resume'): ClosureInput {
+ if (!body || typeof body !== 'object' || Array.isArray(body)) invalid('body must be object');
+ const b = body as Record<string, unknown>;
+ const fields = Object.keys(b).sort().join(',');
+ if (fields !== (action === 'tick' ? 'expectedVersion,idempotencyKey' : 'evidenceRef,expectedVersion,idempotencyKey') ||
+     !Number.isSafeInteger(b.expectedVersion) || Number(b.expectedVersion) < 1 ||
+     typeof b.idempotencyKey !== 'string' || !/^[A-Za-z0-9:_-]{1,128}$/u.test(b.idempotencyKey) ||
+     (action === 'resume' && (typeof b.evidenceRef !== 'string' || !UUID.test(b.evidenceRef)))) invalid('invalid workflow command');
+ return b as ClosureInput;
+}
 @Controller('pilot')
 export class PilotClosureController{
  constructor(@Inject(AUTH_CONTEXT_RESOLVER)private readonly auth:AuthContextResolver,@Inject(PilotClosureService)private readonly closure:PilotClosureService){}
@@ -34,6 +44,19 @@ export class PilotClosureController{
  @Post('leads/:leadId/next-actions/:workId/reopen')reopen(@Headers()h:Record<string,string|undefined>,@Param('leadId')lead:string,@Param('workId')work:string,@Body()b:unknown){return this.run(h,c=>this.closure.execute(c,id(lead),'reopen',command(b,'reopen'),id(work)));}
  @Post('leads/:leadId/next-actions/:workId/complete')complete(@Headers()h:Record<string,string|undefined>,@Param('leadId')lead:string,@Param('workId')work:string,@Body()b:unknown){return this.run(h,c=>this.closure.execute(c,id(lead),'complete',command(b,'complete'),id(work)));}
  @Post('leads/:leadId/next-actions/:workId/reschedule')reschedule(@Headers()h:Record<string,string|undefined>,@Param('leadId')lead:string,@Param('workId')work:string,@Body()b:unknown){return this.run(h,c=>this.closure.execute(c,id(lead),'reschedule',command(b,'reschedule'),id(work)));}
+ @Post('leads/:leadId/next-actions/:workId/external-workflow/:action')
+ @HttpCode(200)
+ @Header('Cache-Control', 'no-store')
+ workflow(@Headers() h: Record<string,string|undefined>, @Param('leadId') lead: string,
+  @Param('workId') work: string, @Param('action') action: string, @Body() body: unknown) {
+   return this.run(h, c => {
+     if (process.env.EXTERNAL_WORKFLOW_FIXTURE_ENABLED !== 'true' ||
+       process.env.DEPLOYMENT_MODE !== 'test' ||
+       [process.env.NODE_ENV, process.env.APP_MODE].some(mode => /^(prod|production|pilot)$/iu.test(mode?.trim() ?? ''))) throw new HttpException({code:'WORKFLOW_DISABLED'},404);
+     if (action !== 'tick' && action !== 'resume') return invalid('unknown workflow action');
+     return this.closure.execute(c,id(lead),'external-workflow-'+action,workflowCommand(body,action),id(work));
+   });
+ }
  @Post('leads/:leadId/outcomes/:outcomeId/correct')correct(@Headers()h:Record<string,string|undefined>,@Param('leadId')lead:string,@Param('outcomeId')outcome:string,@Body()b:unknown){return this.run(h,c=>this.closure.execute(c,id(lead),'correct',command(b,'correct'),id(outcome)));}
  @Post('leads/:leadId/commands/handoff')handoff(@Headers()h:Record<string,string|undefined>,@Param('leadId')lead:string,@Body()b:unknown){return this.run(h,c=>this.closure.execute(c,id(lead),'handoff',command(b,'handoff')));}
  @Post('leads/:leadId/commands/accept')accept(@Headers()h:Record<string,string|undefined>,@Param('leadId')lead:string,@Body()b:unknown){return this.run(h,c=>this.closure.execute(c,id(lead),'accept',command(b,'accept')));}

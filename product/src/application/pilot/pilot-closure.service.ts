@@ -8,14 +8,15 @@ import { isSynthetic } from '../../ports/pilot-closure';
 import { PilotDomainError, PilotStaleVersionError, type PilotLoopState, type AuditDraft } from '../../ports/pilot-loop.types';
 import type { LeadId } from '../../domain/lead/lead';
 import { requirePilotLeadAccess } from './lead-access';
-import { requireOwner, requireWork } from './work-mutation-policy';
+import { CLOSED_BY_ENDPOINT, requireMutableWork, requireOwner, requireWork } from './work-mutation-policy';
 import { PilotLoopService } from './pilot-loop.service';
 
 export interface ClosureInput { expectedVersion: number; idempotencyKey: string; [key: string]: unknown }
 /** ADR-006 owner rules, I-05 append history; no new commercial state transitions. */
 export class PilotClosureService {
   constructor(private readonly store: PilotLoopStore, private readonly policy: LeadAccessPolicy,
-    private readonly digester: ContentDigester, private readonly directory?: PilotAssigneeDirectory) {}
+    private readonly digester: ContentDigester, private readonly directory?: PilotAssigneeDirectory,
+    private readonly now: () => number = Date.now) {}
 
   async view(ctx: AuthContext, leadId: string): Promise<PilotLoopState> {
     const state = await this.store.load(leadId);
@@ -68,6 +69,24 @@ export class PilotClosureService {
     if (s.version !== input.expectedVersion) throw new PilotStaleVersionError(leadId,input.expectedVersion,s.version ?? 0);
     const digest = this.digester.digest(ctx.workspaceId,'command',content);
     let result: Record<string,unknown> = {};
+    const workflowTick = operation === 'external-workflow-tick';
+    const workflowResume = operation === 'external-workflow-resume';
+    if (workflowTick || workflowResume) {
+      if (!isSynthetic(s)) throw new PilotDomainError('LEAD_ACCESS_DENIED',403,'synthetic workflow only');
+      const item = requireMutableWork(s, resourceId!, ctx.userId, 'advance external work workflow',
+        workflowTick ? CLOSED_BY_ENDPOINT.unobserved : CLOSED_BY_ENDPOINT.complete);
+      if (item.responsibleParty !== 'external') {
+        throw new PilotDomainError('NOT_EXTERNAL_EXPECTATION',422,'workflow requires an external expectation');
+      }
+      if (workflowTick) {
+        if (item.status === 'awaiting-external') return { version: s.version, workItemId: item.id, workflowState: 'WAITING_FOR_EVIDENCE' };
+        const dueAt = item.dueAt === undefined ? NaN : Date.parse(item.dueAt);
+        if (!Number.isFinite(dueAt)) return { version: s.version, workItemId: item.id, workflowState: 'DUE_TIME_UNKNOWN' };
+        if (this.now() < dueAt) return { version: s.version, workItemId: item.id, workflowState: 'NOT_DUE' };
+      } else if (item.status !== 'awaiting-external') {
+        throw new PilotDomainError('INPUT_INVALID',409,'work must be waiting for evidence before resume');
+      }
+    }
     const save = async (next: PilotLoopState, audits: readonly AuditDraft[]) => {
       if (next.version !== input.expectedVersion) throw new PilotStaleVersionError(leadId,input.expectedVersion,next.version ?? 0);
       result = {version:input.expectedVersion + 1,...(operation === 'context' ? {revision:next.contextRevisions!.at(-1)}
@@ -76,6 +95,7 @@ export class PilotClosureService {
         : operation === 'advance' ? {leadStatus:next.lead.status}
         : operation === 'outcome' ? {outcomeId:next.outcomes.at(-1)?.id,leadStatus:next.lead.status,assertionStatus:next.outcomes.at(-1)?.assertionStatus}
         : operation === 'correct' ? {outcomeId:next.outcomes.at(-1)!.id,supersedesOutcomeId:resourceId}
+        : workflowTick || workflowResume ? {workItemId:resourceId,workflowState:workflowTick?'WAITING_FOR_EVIDENCE':'RESUMED_WITH_OBSERVED_EVIDENCE'}
         : {workItemId:operation === 'complete' ? resourceId : next.workItems.at(-1)!.id,...(resourceId && operation !== 'complete' ? {supersedesWorkId:resourceId} : {})})};
       try { return await this.store.save({...next,closureCommands:[...(s.closureCommands ?? []),{idempotencyKey:input.idempotencyKey,actor:ctx.userId,operation,digest,result:operation==='context'?{version:result.version,revisionId:next.contextRevisions!.at(-1)!.id}:result}]},audits); } catch(error) {
         if(error instanceof PilotStaleVersionError) {
@@ -107,6 +127,10 @@ export class PilotClosureService {
       if (old && (old.status !== 'completed' || old.actor !== ctx.userId || s.workItems.some(w => w.supersedesWorkId === old.id))) throw new PilotDomainError('WORK_ALREADY_CLOSED',409,'only an assigned completed item without successor can be reopened');
       const work = {id:randomUUID(),leadId:s.lead.id,workspaceId:ctx.workspaceId,action:old?.action ?? input.action as string,responsibleParty:old?.responsibleParty ?? 'internal' as const,origin:old?.origin ?? 'explicit-request' as const,status:'open' as const,completionEvidence:'absent' as const,occurredAt:'unknown',recordedAt:new Date().toISOString(),actor:ctx.userId,reason,...(input.dueAt ? {dueAt:input.dueAt as string} : {}),...(old ? {supersedesWorkId:old.id} : {})};
       await save({...s,workItems:[...s.workItems,work]},[{entityType:'commercial-event',entityId:work.id,workspaceId:ctx.workspaceId,actor:ctx.userId,eventType:old ? 'work_reopened' : 'work_created',newValue:JSON.stringify(work),reason}]);
+    } else if (workflowTick) {
+      await loop.markExternalUnobserved(leadId as LeadId,{workId:resourceId!,actor:ctx.userId});
+    } else if (workflowResume) {
+      await loop.completeWork(leadId as LeadId,{workId:resourceId!,actor:ctx.userId,evidence:'observed',evidenceRef:input.evidenceRef as string});
     } else if (operation === 'complete') {
       await loop.completeWork(leadId as LeadId,{...input,workId:resourceId!,actor:ctx.userId} as unknown as Parameters<PilotLoopService['completeWork']>[1]);
     } else if (operation === 'reschedule') {

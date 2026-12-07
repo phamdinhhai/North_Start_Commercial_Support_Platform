@@ -37,4 +37,43 @@ suite('R4 workflow PostgreSQL CAS and append history',()=>{
    await expect(new PgPilotStore(db).leads({workspaceId:searchWorkspace,actorId:'owner',actorRole:'sales',classification:'synthetic',limit:25,after:page.nextCursor})).rejects.toMatchObject({code:'INPUT_INVALID'});
  });
 
+ it('resumes a durable external wait only with related observed evidence, then replays',async()=>{
+   const store=new PgPilotStore(db);
+   const adapter=new ManualAdapter();
+   const digester=configuredContentDigester({NODE_ENV:'test'});
+   const directory={list:async()=>[{userId:'owner',role:'sales'}]};
+   const start=Date.parse('2026-01-01T00:00:00Z');
+   let now=start;
+   const service=new PilotClosureService(store,new RbacService(),digester,directory,()=>now);
+   const input={workspaceId,ownerUserId:'owner',displayName:'External workflow fixture',utterance:'fixture',speaker:'staff' as const,
+     connection:'manual',externalRecordId:randomUUID(),isSynthetic:true};
+   const proofLoop=new PilotLoopService(store,{ingest:proof=>adapter.ingest({...proof,acquisitionMode:'automatic_observation',acquisitionSource:'system'})});
+   const proof=await proofLoop.ingestScenario(input);
+   const original=await new PilotLoopService(store,adapter).ingestScenario({...input,externalRecordId:randomUUID(),speaker:'customer'});
+   const leadId=original.lead.id;
+   const dueAt=new Date(start+1000).toISOString();
+   const proposed=await service.execute(actor,leadId,'handoff',{expectedVersion:1,idempotencyKey:'handoff',
+     proposedAction:'Confirm fixture completion',context:'fixture',reason:'fixture',responsibleParty:'external',
+     origin:'explicit-request',recipientUserId:'owner',dueAt,evidenceRef:proof.sourceEnvelopeId!});
+   const workId=proposed.workItemId as string;
+   await service.execute(actor,leadId,'accept',{expectedVersion:2,idempotencyKey:'accept',workId,reason:'accept'});
+   await expect(service.execute(actor,leadId,'external-workflow-tick',{expectedVersion:3,idempotencyKey:'tick'},workId))
+     .resolves.toMatchObject({workflowState:'NOT_DUE',version:3});
+   now=start+1000;
+   const tick={expectedVersion:3,idempotencyKey:'tick'};
+   const results=await Promise.all([1,2].map(()=>service.execute(actor,leadId,'external-workflow-tick',tick,workId)));
+   expect(results).toEqual([results[0],results[0]]);
+   expect(results[0]).toMatchObject({workflowState:'WAITING_FOR_EVIDENCE',version:4});
+
+   const rebootedStore=new PgPilotStore(db);
+   const rebooted=new PilotClosureService(rebootedStore,new RbacService(),digester);
+   const resume={expectedVersion:4,idempotencyKey:'resume',evidenceRef:proof.sourceEnvelopeId!};
+   await expect(rebooted.execute(actor,leadId,'external-workflow-resume',{...resume,evidenceRef:original.sourceEnvelopeId!},workId))
+     .rejects.toMatchObject({code:'EVIDENCE_NOT_ACTION_PROOF'});
+   const resumed=await rebooted.execute(actor,leadId,'external-workflow-resume',resume,workId);
+   expect(resumed).toMatchObject({workflowState:'RESUMED_WITH_OBSERVED_EVIDENCE',version:5});
+   await expect(rebooted.execute(actor,leadId,'external-workflow-resume',resume,workId)).resolves.toEqual(resumed);
+   expect((await rebootedStore.load(leadId))?.workItems[0]).toMatchObject({status:'completed',completionEvidence:'observed',evidenceRef:proof.sourceEnvelopeId});
+   expect((await rebootedStore.history(leadId)).filter(x=>['external_no_observation','work_completed'].includes(x.eventType))).toHaveLength(2);
+ });
 });
