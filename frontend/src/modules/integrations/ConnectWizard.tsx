@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, ArrowRight, CheckCircle2, ExternalLink, Plug, RefreshCw, ShieldAlert } from 'lucide-react';
 import { Link } from 'react-router';
 import { HttpError } from 'ra-core';
@@ -16,6 +16,7 @@ import {
   type ProviderCatalogEntry,
 } from './ProviderCatalog';
 import {
+  clearSecretFieldValues,
   ConnectorFieldInput,
   initialFieldValues,
   resolveAccountId,
@@ -165,22 +166,35 @@ export function ConnectWizard({
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
 
+  const mountedRef = useRef(true);
+  const asyncEpochRef = useRef(0);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      asyncEpochRef.current += 1;
+    };
+  }, []);
+
+  function isCurrentAsyncRun(ticket: number, epoch: number): boolean {
+    return mountedRef.current && ticket === northStart.generation && epoch === asyncEpochRef.current;
+  }
+
   function clearSecretFields(connector: ConnectorManifest | undefined) {
-    if (!connector) return;
-    setFieldValues(current => {
-      const cleared: Record<string, string> = { ...current };
-      for (const field of connector.fields) {
-        if (field.type === 'secret') cleared[field.name] = '';
-      }
-      return cleared;
-    });
+    setFieldValues(current => clearSecretFieldValues(connector, current));
+  }
+
+  function clearSecrets() {
+    clearSecretFields(selectedConnector);
   }
 
   function selectConnector(next: ConnectorManifest) {
+    asyncEpochRef.current += 1;
     setSelectedConnectorId(next.connectorId);
     const nextProfile = syntheticProfileByConnector[next.connectorId];
     setFieldValues(initialFieldValues(next, nextProfile));
     setValidatedConnection(null);
+    setPending(false);
     setError('');
   }
 
@@ -189,11 +203,21 @@ export function ConnectWizard({
   }
 
   function handleClose() {
-    clearSecretFields(selectedConnector);
+    asyncEpochRef.current += 1;
+    clearSecrets();
     onClose();
   }
 
+  function handleBackToPrerequisites() {
+    asyncEpochRef.current += 1;
+    clearSecrets();
+    setPending(false);
+    setError('');
+    setStep('prerequisites');
+  }
+
   async function createConnection() {
+    if (pending) return;
     if (isPancakeTokenConnector) {
       const pageId = (fieldValues.pageId ?? '').trim();
       const pageAccessToken = (fieldValues.pageAccessToken ?? '').trim();
@@ -202,6 +226,8 @@ export function ConnectWizard({
         setError('Vui lòng nhập đầy đủ Page ID và Pancake Page Access Token.');
         return;
       }
+      const ticket = northStart.generation;
+      const epoch = asyncEpochRef.current;
       setPending(true);
       setError('');
       try {
@@ -217,6 +243,7 @@ export function ConnectWizard({
             redirectOnForbidden: false,
           },
         );
+        if (!isCurrentAsyncRun(ticket, epoch)) return;
         setCreatedConnectionId(connected.connectionId);
         setValidatedConnection(connected);
         setSyncIdempotencyKey(crypto.randomUUID());
@@ -225,10 +252,13 @@ export function ConnectWizard({
         onConnected();
         setStep('sync');
       } catch (cause) {
+        if (!isCurrentAsyncRun(ticket, epoch)) return;
         clearSecretFields(selectedConnector);
         setError(formatConnectError(cause));
       } finally {
-        setPending(false);
+        if (isCurrentAsyncRun(ticket, epoch)) {
+          setPending(false);
+        }
       }
       return;
     }
@@ -238,6 +268,8 @@ export function ConnectWizard({
       setError('Vui lòng nhập đầy đủ mã tài khoản / định danh bắt buộc.');
       return;
     }
+    const ticket = northStart.generation;
+    const epoch = asyncEpochRef.current;
     setPending(true);
     setError('');
     try {
@@ -250,6 +282,7 @@ export function ConnectWizard({
         }),
         redirectOnForbidden: false,
       });
+      if (!isCurrentAsyncRun(ticket, epoch)) return;
       setCreatedConnectionId(created.id);
       setValidatedConnection(null);
       setSyncIdempotencyKey(crypto.randomUUID());
@@ -258,17 +291,24 @@ export function ConnectWizard({
       onConnected();
       setStep('sync');
     } catch (cause) {
+      if (!isCurrentAsyncRun(ticket, epoch)) return;
+      clearSecrets();
       setError(formatConnectError(cause));
     } finally {
-      setPending(false);
+      if (isCurrentAsyncRun(ticket, epoch)) {
+        setPending(false);
+      }
     }
   }
 
   async function triggerInitialSync() {
+    if (pending) return;
     if (!createdConnectionId) {
       setError('Chưa xác định được mã kết nối để khởi tạo đồng bộ.');
       return;
     }
+    const ticket = northStart.generation;
+    const epoch = asyncEpochRef.current;
     setPending(true);
     setError('');
     try {
@@ -283,15 +323,24 @@ export function ConnectWizard({
           redirectOnForbidden: false,
         },
       );
+      if (!isCurrentAsyncRun(ticket, epoch)) return;
       setSyncResult(result);
       onConnected();
       setStep('done');
     } catch (cause) {
+      if (!isCurrentAsyncRun(ticket, epoch)) return;
       setError(formatSyncError(cause));
     } finally {
-      setPending(false);
+      if (isCurrentAsyncRun(ticket, epoch)) {
+        setPending(false);
+      }
     }
   }
+
+  const canConfigureConnection = isAdmin && (
+    (isPancakeTokenConnector && (connectorLiveReady || canCreateSyntheticConnection))
+    || (canCreateSyntheticConnection && Boolean(syntheticProfile))
+  );
 
   const activePrerequisites = selectedConnector?.prerequisites.length
     ? selectedConnector.prerequisites
@@ -417,77 +466,106 @@ export function ConnectWizard({
         </div>
       )}
 
-      {step === 'configure' && syntheticProfile && (
-        <div className="mt-4 space-y-4 text-sm">
-          <p className="text-xs text-muted-foreground">
-            Tạo kết nối thuộc không gian làm việc hiện tại cho nền tảng <strong>{provider.name}</strong>
-            {selectedConnector ? ` (${selectedConnector.displayName})` : ''}.
-            Mọi quyền truy cập được giới hạn chỉ đọc trong phạm vi tài khoản đã chọn.
-          </p>
-          {selectedConnector && selectedConnector.fields.length > 0 ? (
-            <form
-              className="space-y-3"
-              onSubmit={event => {
-                event.preventDefault();
-                void createConnection();
-              }}
-            >
-              {selectedConnector.fields.map(field => {
-                const secretInSynthetic = field.type === 'secret'
-                  && environment === 'isolated-synthetic'
-                  && !isPancakeTokenConnector;
-                return (
-                  <div key={field.name}>
-                    <ConnectorFieldInput
-                      field={field}
-                      value={fieldValues[field.name] ?? ''}
-                      onChange={next => updateField(field.name, next)}
-                      disabled={pending || secretInSynthetic}
-                    />
-                    {secretInSynthetic && (
-                      <p className="mt-1 text-xs text-amber-800">
-                        Môi trường cách ly không thu thập bí mật live; chỉ định danh tài khoản được gửi để tạo kết nối thử nghiệm.
-                      </p>
-                    )}
-                    {field.type === 'secret' && isPancakeTokenConnector && (
-                      <p className="mt-1 text-xs text-muted-foreground">
-                        Token chỉ được gửi một lần tới máy chủ để kiểm tra chỉ đọc và mã hóa AES-256-GCM; sẽ tự xóa khỏi biểu mẫu ngay sau khi gửi.
-                      </p>
-                    )}
-                  </div>
-                );
-              })}
-              <div className="flex flex-wrap gap-2 pt-1">
-                <Button type="button" variant="outline" size="sm" onClick={() => setStep('prerequisites')}>
-                  <ArrowLeft className="mr-1 size-4" /> Quay lại
-                </Button>
-                <Button type="submit" size="sm" disabled={pending}>
-                  {pending ? 'Đang tạo kết nối…' : 'Xác nhận & Tạo kết nối'} <ArrowRight className="ml-1 size-4" />
-                </Button>
-              </div>
-            </form>
-          ) : (
-            <>
-              <div className="max-w-md space-y-1.5">
-                <Label htmlFor="wizard-account-id">{syntheticProfile.accountLabel}</Label>
-                <Input
-                  id="wizard-account-id"
-                  value={fieldValues.accountId ?? ''}
-                  onChange={event => updateField('accountId', event.target.value)}
-                  placeholder={syntheticProfile.placeholder}
-                />
-              </div>
-              <div className="flex flex-wrap gap-2">
-                <Button type="button" variant="outline" size="sm" onClick={() => setStep('prerequisites')}>
-                  <ArrowLeft className="mr-1 size-4" /> Quay lại
-                </Button>
-                <Button type="button" size="sm" disabled={pending} onClick={() => void createConnection()}>
-                  {pending ? 'Đang tạo kết nối…' : 'Xác nhận & Tạo kết nối'} <ArrowRight className="ml-1 size-4" />
-                </Button>
-              </div>
-            </>
-          )}
-        </div>
+      {step === 'configure' && (
+        canConfigureConnection ? (
+          <div className="mt-4 space-y-4 text-sm">
+            <p className="text-xs text-muted-foreground">
+              Tạo kết nối thuộc không gian làm việc hiện tại cho nền tảng <strong>{provider.name}</strong>
+              {selectedConnector ? ` (${selectedConnector.displayName})` : ''}.
+              Mọi quyền truy cập được giới hạn chỉ đọc trong phạm vi tài khoản đã chọn.
+            </p>
+            {selectedConnector && selectedConnector.fields.length > 0 ? (
+              <form
+                className="space-y-3"
+                onSubmit={event => {
+                  event.preventDefault();
+                  void createConnection();
+                }}
+              >
+                {selectedConnector.fields.map(field => {
+                  const secretInSynthetic = field.type === 'secret'
+                    && environment === 'isolated-synthetic'
+                    && !isPancakeTokenConnector;
+                  return (
+                    <div key={field.name}>
+                      <ConnectorFieldInput
+                        field={field}
+                        value={fieldValues[field.name] ?? ''}
+                        onChange={next => updateField(field.name, next)}
+                        disabled={pending || secretInSynthetic}
+                      />
+                      {secretInSynthetic && (
+                        <p className="mt-1 text-xs text-amber-800">
+                          Môi trường cách ly không thu thập bí mật live; chỉ định danh tài khoản được gửi để tạo kết nối thử nghiệm.
+                        </p>
+                      )}
+                      {field.type === 'secret' && isPancakeTokenConnector && (
+                        <p className="mt-1 text-xs text-muted-foreground">
+                          Token chỉ được gửi một lần tới máy chủ để kiểm tra chỉ đọc và mã hóa AES-256-GCM; sẽ tự xóa khỏi biểu mẫu ngay sau khi gửi.
+                        </p>
+                      )}
+                    </div>
+                  );
+                })}
+                <div className="flex flex-wrap gap-2 pt-1">
+                  <Button type="button" variant="outline" size="sm" onClick={handleBackToPrerequisites}>
+                    <ArrowLeft className="mr-1 size-4" /> Quay lại
+                  </Button>
+                  <Button type="submit" size="sm" disabled={pending}>
+                    {pending ? 'Đang tạo kết nối…' : 'Xác nhận & Tạo kết nối'} <ArrowRight className="ml-1 size-4" />
+                  </Button>
+                </div>
+              </form>
+            ) : syntheticProfile ? (
+              <>
+                <div className="max-w-md space-y-1.5">
+                  <Label htmlFor="wizard-account-id">{syntheticProfile.accountLabel}</Label>
+                  <Input
+                    id="wizard-account-id"
+                    value={fieldValues.accountId ?? ''}
+                    onChange={event => updateField('accountId', event.target.value)}
+                    placeholder={syntheticProfile.placeholder}
+                  />
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <Button type="button" variant="outline" size="sm" onClick={handleBackToPrerequisites}>
+                    <ArrowLeft className="mr-1 size-4" /> Quay lại
+                  </Button>
+                  <Button type="button" size="sm" disabled={pending} onClick={() => void createConnection()}>
+                    {pending ? 'Đang tạo kết nối…' : 'Xác nhận & Tạo kết nối'} <ArrowRight className="ml-1 size-4" />
+                  </Button>
+                </div>
+              </>
+            ) : null}
+          </div>
+        ) : (
+          <div className="mt-4 space-y-4 text-sm" data-testid="connect-wizard-live-fallback">
+            <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-950">
+              <p className="flex items-center gap-1.5 font-semibold">
+                <ShieldAlert className="size-4 shrink-0" aria-hidden="true" />
+                Luồng cấu hình kết nối trực tiếp (live) chưa mở trong trình hướng dẫn này
+              </p>
+              <p className="mt-1.5 leading-5">
+                {!isAdmin
+                  ? 'Cần quyền Quản trị viên (Admin) của không gian làm việc để thiết lập kết nối nhà cung cấp.'
+                  : connectorLiveReady
+                    ? `Phương thức ${selectedConnector?.displayName ?? provider.name} yêu cầu luồng cấp quyền live riêng trên máy chủ. Không thu thập bí mật hoặc tạo kết nối thử nghiệm tại bước này.`
+                    : 'Môi trường hiện tại không hỗ trợ tạo kết nối cho phương thức đã chọn. Hãy quay lại bước điều kiện để kiểm tra trạng thái cấu hình.'}
+              </p>
+            </div>
+            <p className="text-xs text-muted-foreground">
+              <span className="font-medium text-foreground">Hành động khuyến nghị:</span> {provider.nextAction}
+            </p>
+            <div className="flex flex-wrap gap-2">
+              <Button type="button" variant="outline" size="sm" onClick={handleBackToPrerequisites}>
+                <ArrowLeft className="mr-1 size-4" /> Quay lại
+              </Button>
+              <Button type="button" variant="ghost" size="sm" onClick={handleClose}>
+                Đóng
+              </Button>
+            </div>
+          </div>
+        )
       )}
 
       {step === 'sync' && (
