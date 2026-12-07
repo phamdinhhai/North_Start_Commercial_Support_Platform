@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { CredentialBrokerError } from '../../ports/connector-credential-bundle';
 import { AesGcmCredentialBroker } from '../../ports/connector-credential-crypto';
 import type { PostgresService } from '../postgres/postgres.service';
-import { createCredentialBroker } from './credential-broker.factory';
+import { createCredentialBroker, UnavailableCredentialBroker } from './credential-broker.factory';
 import { PgCredentialBroker } from './pg-credential-broker';
 
 const KEY_1 = randomBytes(32).toString('base64');
@@ -159,5 +159,18 @@ describe('createCredentialBroker (fail-closed §5.1)', () => {
       CREDENTIAL_CUSTODY_KEY: KEY_1,
     });
     expect(devMemory).toBeInstanceOf(AesGcmCredentialBroker);
+  });
+
+  it('returns UnavailableCredentialBroker (never memory downgrade) in non-live local postgres without custody key', async () => {
+    const broker = createCredentialBroker(stubDb, {
+      DEPLOYMENT_MODE: 'local',
+      PILOT_STORE_MODE: 'postgres',
+      PROVIDER_EXECUTION_MODE: 'synthetic',
+      DATABASE_URL: VALID_PG_URL,
+    });
+    expect(broker).toBeInstanceOf(UnavailableCredentialBroker);
+    await expect(
+      broker.inspect({ workspaceId: 'ws-1', userId: 'u-1', role: 'admin', isDemo: false }, '00000000-0000-4000-8000-000000000001'),
+    ).rejects.toMatchObject({ code: 'CREDENTIAL_UNAVAILABLE', status: 503 });
   });
 });

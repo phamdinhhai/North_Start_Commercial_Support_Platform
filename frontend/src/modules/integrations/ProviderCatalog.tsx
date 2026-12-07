@@ -67,6 +67,14 @@ export interface ProviderCapabilities {
   readonly credentialRefresh: boolean;
 }
 
+export type ConnectorBlockerClass =
+  | 'ENGINEERING_INCOMPLETE'
+  | 'CONFIGURATION_REQUIRED'
+  | 'PROVIDER_APPROVAL_REQUIRED'
+  | 'OWNER_AUTHORIZATION_REQUIRED'
+  | 'LIVE_VERIFICATION_REQUIRED'
+  | 'OPERATIONALLY_READY';
+
 export interface ConnectorManifest {
   readonly connectorId: string;
   readonly providerId: string;
@@ -83,6 +91,12 @@ export interface ConnectorManifest {
   readonly liveVerified: boolean;
   readonly capabilities: ProviderCapabilities;
   readonly prerequisites: readonly string[];
+  readonly blockerClass?: ConnectorBlockerClass;
+  readonly lifecycleStage?: string;
+  readonly productDestination?: string;
+  readonly connectEndpoint?: string | null;
+  readonly syncExecutable?: boolean;
+  readonly officialAdminUrl?: string;
 }
 
 export interface ProviderCatalogEntry {

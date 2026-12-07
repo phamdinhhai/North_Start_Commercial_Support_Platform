@@ -71,7 +71,8 @@ export class PgSourceIntegrationStore implements SourceIntegrationStore {
       if(c.provider!==o.provider || c.route!==o.route || c.page_id!==o.accountId)return fail('SOURCE_SCOPE_MISMATCH',403);
       const isLiveConnection = c.route === 'pancake-page-api';
       if(isLiveConnection !== (!o.synthetic && o.sourceAuthority === 'authorized_live_api'))return fail('SOURCE_SCOPE_MISMATCH',403);
-      const serialized=canonicalizePayload(o);
+      const { observedAt: _observedAt, ...stableForDigest } = o;
+      const serialized=canonicalizePayload(stableForDigest);
       const prior=(await tx.query<ReceiptRow>('SELECT * FROM source_receipt WHERE workspace_id=$1 AND connection_id=$2 AND receipt_id=$3',[ctx.workspaceId,c.id,o.receiptId])).rows[0];
       if(prior) {
         if(contentDigester().matches(ctx.workspaceId,'receipt',serialized,prior.receipt_digest)!==true)return fail('RECEIPT_COLLISION');

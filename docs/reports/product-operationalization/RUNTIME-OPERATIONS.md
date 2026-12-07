@@ -1,8 +1,8 @@
 # North Start Local Product Runtime Operations Runbook
 
-**Owner Track:** Track A — Reproducible Product Runtime (Directive §3)  
-**Controller:** `product/scripts/runtime-ctl.mjs`  
-**Unit Tests:** `product/scripts/runtime-ctl.test.mjs`  
+**Owner Track:** Track A — Reproducible Product Runtime (Directive §3)
+**Controller:** `product/scripts/runtime-ctl.mjs`
+**Unit Tests:** `product/scripts/runtime-ctl.test.mjs`
 **Local State Directory (gitignored):** `product/.runtime-local/` (`runtime.env`, `state.json`, `server.log`)
 
 ---

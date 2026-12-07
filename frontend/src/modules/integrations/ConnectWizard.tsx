@@ -25,11 +25,12 @@ import {
 } from './ConnectorFieldInput';
 
 const PANCAKE_PAGE_TOKEN_CONNECTOR_ID = 'pancake-page-token-api';
+const PANCAKE_REMOTE_MCP_CONNECTOR_ID = 'pancake-remote-mcp';
 
 interface PancakeTokenConnectResult {
   readonly connectionId: string;
   readonly provider: 'pancake';
-  readonly authStrategy: 'page-access-token';
+  readonly authStrategy: 'page-access-token' | 'mcp-token';
   readonly pageId: string;
   readonly credentialVersion: number;
   readonly status: 'active' | 'revoked';
@@ -137,6 +138,8 @@ export function ConnectWizard({
   const [selectedConnectorId, setSelectedConnectorId] = useState<string | undefined>(defaultConnector?.connectorId);
   const selectedConnector = connectors.find(c => c.connectorId === selectedConnectorId) ?? defaultConnector;
   const isPancakeTokenConnector = selectedConnector?.connectorId === PANCAKE_PAGE_TOKEN_CONNECTOR_ID;
+  const isPancakeMcpConnector = selectedConnector?.connectorId === PANCAKE_REMOTE_MCP_CONNECTOR_ID;
+  const isDirectCredentialConnector = isPancakeTokenConnector || isPancakeMcpConnector;
 
   const syntheticProfile = selectedConnector
     ? syntheticProfileByConnector[selectedConnector.connectorId]
@@ -154,6 +157,18 @@ export function ConnectWizard({
   const connectorLiveReady = selectedConnector
     ? selectedConnector.liveVerified && selectedConnector.status === 'AVAILABLE' && provider.liveConnectable
     : provider.liveConnectable;
+
+  const connectorLiveConfigurable = environment !== 'isolated-synthetic'
+    && Boolean(session.sourceIntegration)
+    && isAdmin
+    && Boolean(selectedConnector?.implemented)
+    && Boolean(selectedConnector?.syncExecutable)
+    && Boolean(selectedConnector?.connectEndpoint)
+    && (
+      selectedConnector?.blockerClass === 'OWNER_AUTHORIZATION_REQUIRED'
+      || selectedConnector?.blockerClass === 'LIVE_VERIFICATION_REQUIRED'
+      || selectedConnector?.blockerClass === 'OPERATIONALLY_READY'
+    );
 
   const [step, setStep] = useState<WizardStep>('prerequisites');
   const [fieldValues, setFieldValues] = useState<Record<string, string>>(
@@ -221,7 +236,7 @@ export function ConnectWizard({
     if (isPancakeTokenConnector) {
       const pageId = (fieldValues.pageId ?? '').trim();
       const pageAccessToken = (fieldValues.pageAccessToken ?? '').trim();
-      const baseUrl = (fieldValues.baseUrl ?? '').trim();
+      const baseUrl = environment === 'isolated-synthetic' ? (fieldValues.baseUrl ?? '').trim() : '';
       if (!pageId || !pageAccessToken) {
         setError('Vui lòng nhập đầy đủ Page ID và Pancake Page Access Token.');
         return;
@@ -232,7 +247,7 @@ export function ConnectWizard({
       setError('');
       try {
         const connected = await northStart.request<PancakeTokenConnectResult>(
-          '/v1/integrations/connectors/pancake-token/connect',
+          selectedConnector?.connectEndpoint || '/v1/integrations/connectors/pancake-token/connect',
           {
             method: 'POST',
             body: JSON.stringify({
@@ -240,6 +255,47 @@ export function ConnectWizard({
               pageAccessToken,
               ...(baseUrl ? { baseUrl } : {}),
             }),
+            redirectOnForbidden: false,
+          },
+        );
+        if (!isCurrentAsyncRun(ticket, epoch)) return;
+        setCreatedConnectionId(connected.connectionId);
+        setValidatedConnection(connected);
+        setSyncIdempotencyKey(crypto.randomUUID());
+        setSyncResult(null);
+        clearSecretFields(selectedConnector);
+        onConnected();
+        setStep('sync');
+      } catch (cause) {
+        if (!isCurrentAsyncRun(ticket, epoch)) return;
+        clearSecretFields(selectedConnector);
+        setError(formatConnectError(cause));
+      } finally {
+        if (isCurrentAsyncRun(ticket, epoch)) {
+          setPending(false);
+        }
+      }
+      return;
+    }
+
+    if (isPancakeMcpConnector) {
+      const pageId = (fieldValues.pageId ?? '').trim();
+      const mcpServerUrl = (fieldValues.mcpServerUrl ?? '').trim();
+      const mcpToken = (fieldValues.mcpToken ?? '').trim();
+      if (!pageId || !mcpServerUrl || !mcpToken) {
+        setError('Vui lòng nhập đầy đủ Page ID, Pancake Remote MCP URL và MCP Access Token.');
+        return;
+      }
+      const ticket = northStart.generation;
+      const epoch = asyncEpochRef.current;
+      setPending(true);
+      setError('');
+      try {
+        const connected = await northStart.request<PancakeTokenConnectResult>(
+          selectedConnector?.connectEndpoint || '/v1/integrations/pancake-mcp/connect',
+          {
+            method: 'POST',
+            body: JSON.stringify({ pageId, mcpServerUrl, mcpToken }),
             redirectOnForbidden: false,
           },
         );
@@ -338,7 +394,7 @@ export function ConnectWizard({
   }
 
   const canConfigureConnection = isAdmin && (
-    (isPancakeTokenConnector && (connectorLiveReady || canCreateSyntheticConnection))
+    (isDirectCredentialConnector && (connectorLiveReady || connectorLiveConfigurable || canCreateSyntheticConnection))
     || (canCreateSyntheticConnection && Boolean(syntheticProfile))
   );
 
@@ -449,6 +505,10 @@ export function ConnectWizard({
               <Button type="button" size="sm" onClick={() => setStep('configure')}>
                 Tiếp tục cấp quyền live <ArrowRight className="ml-1 size-4" />
               </Button>
+            ) : connectorLiveConfigurable ? (
+              <Button type="button" size="sm" onClick={() => setStep('configure')}>
+                Tiếp tục nhập thông tin xác thực live <ArrowRight className="ml-1 size-4" />
+              </Button>
             ) : canCreateSyntheticConnection ? (
               <Button type="button" size="sm" onClick={() => setStep('configure')}>
                 Tiếp tục thiết lập kết nối môi trường cách ly <ArrowRight className="ml-1 size-4" />
@@ -482,10 +542,12 @@ export function ConnectWizard({
                   void createConnection();
                 }}
               >
-                {selectedConnector.fields.map(field => {
+                {selectedConnector.fields
+                  .filter(field => !(isPancakeTokenConnector && environment !== 'isolated-synthetic' && field.name === 'baseUrl'))
+                  .map(field => {
                   const secretInSynthetic = field.type === 'secret'
                     && environment === 'isolated-synthetic'
-                    && !isPancakeTokenConnector;
+                    && !isDirectCredentialConnector;
                   return (
                     <div key={field.name}>
                       <ConnectorFieldInput
@@ -499,7 +561,7 @@ export function ConnectWizard({
                           Môi trường cách ly không thu thập bí mật live; chỉ định danh tài khoản được gửi để tạo kết nối thử nghiệm.
                         </p>
                       )}
-                      {field.type === 'secret' && isPancakeTokenConnector && (
+                      {field.type === 'secret' && isDirectCredentialConnector && (
                         <p className="mt-1 text-xs text-muted-foreground">
                           Token chỉ được gửi một lần tới máy chủ để kiểm tra chỉ đọc và mã hóa AES-256-GCM; sẽ tự xóa khỏi biểu mẫu ngay sau khi gửi.
                         </p>

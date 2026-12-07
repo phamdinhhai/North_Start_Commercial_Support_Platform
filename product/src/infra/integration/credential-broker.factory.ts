@@ -1,7 +1,40 @@
 import {
   CredentialBrokerError,
+  type ConnectorCredentialBundle,
+  type ConnectorCredentialMetadata,
   type CredentialBrokerPort,
+  type CredentialBrokerResolveRequest,
+  type CredentialBrokerStoreInput,
+  type ResolvedCredentialLease,
 } from '../../ports/connector-credential-bundle';
+
+/**
+ * Explicitly unavailable Connector custody capability (§5.1).
+ * Returned ONLY in non-live local/dev PostgreSQL runs when no custody key is configured,
+ * allowing unrelated platform capabilities to boot while failing every connector credential
+ * operation closed with 503 CREDENTIAL_UNAVAILABLE (never downgrading to memory or random keys).
+ */
+export class UnavailableCredentialBroker implements CredentialBrokerPort {
+  constructor(private readonly reason: string) {}
+  private unavailable(): never {
+    throw new CredentialBrokerError('CREDENTIAL_UNAVAILABLE', 503, this.reason);
+  }
+  async store(_ctx: never, _input: CredentialBrokerStoreInput): Promise<ConnectorCredentialMetadata> { return this.unavailable(); }
+  async rotate(): Promise<ConnectorCredentialMetadata> { return this.unavailable(); }
+  async revoke(): Promise<ConnectorCredentialMetadata> { return this.unavailable(); }
+  async inspect(): Promise<ConnectorCredentialMetadata | null> { return this.unavailable(); }
+  async resolve<T extends ConnectorCredentialBundle = ConnectorCredentialBundle>(
+    _request: CredentialBrokerResolveRequest,
+  ): Promise<ResolvedCredentialLease<T>> { return this.unavailable(); }
+}
+
+function hasExplicitCustodyKeyEnv(env: NodeJS.ProcessEnv): boolean {
+  return Boolean(
+    env.CREDENTIAL_CUSTODY_KEYRING?.trim()
+    || env.PANCAKE_TOKEN_CUSTODY_KEY?.trim()
+    || env.CREDENTIAL_CUSTODY_KEY?.trim(),
+  );
+}
 import {
   AesGcmCredentialBroker,
   parseCustodyKeyringFromEnv,
@@ -129,6 +162,11 @@ export function createCredentialBroker(
   }
 
   if (storeMode === 'postgres') {
+    if (!hasExplicitCustodyKeyEnv(env)) {
+      return new UnavailableCredentialBroker(
+        'Missing required 32-byte base64 custody key for PostgreSQL connector credential custody',
+      );
+    }
     const keyring = parseCustodyKeyringFromEnv(env, { allowEphemeralTestFallback: false });
     return new PgCredentialBroker(db, keyring);
   }
