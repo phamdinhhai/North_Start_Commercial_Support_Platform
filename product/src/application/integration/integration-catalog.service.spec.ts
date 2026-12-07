@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import { IntegrationCatalogService } from './integration-catalog.service';
+import { CONNECTOR_REGISTRY, validateExecutableRegistry } from './connector-registry';
 import type { AuthContext } from '../../ports/auth';
+import type { ConnectorManifest } from '../../ports/integration-catalog';
 
 const admin: AuthContext = { workspaceId: 'ws-a', userId: 'u-1', role: 'admin', isDemo: false };
 
@@ -57,7 +59,7 @@ describe('IntegrationCatalogService', () => {
     expect(catalog.environment).toBe('pilot');
   });
 
-  it('exposes multi-connector manifests with distinct auth strategies and truthful verification flags', async () => {
+  it('exposes multi-connector executable manifests with truthful lifecycle, destination, and blocker metadata', async () => {
     const service = new IntegrationCatalogService(null, {
       deploymentMode: 'test',
       providerExecutionMode: 'synthetic',
@@ -79,6 +81,7 @@ describe('IntegrationCatalogService', () => {
     ]);
     expect(byId.get('google-ads')?.connectors.map(c => c.connectorId)).toEqual([
       'google-ads-oauth',
+      'google-ads-mcp',
       'google-ads-service-account',
     ]);
     expect(byId.get('tiktok')?.connectors.map(c => c.connectorId)).toEqual(['tiktok-ads-oauth']);
@@ -90,28 +93,53 @@ describe('IntegrationCatalogService', () => {
     ]);
 
     const pancakePage = byId.get('pancake')?.connectors.find(c => c.connectorId === 'pancake-page-token-api');
-    expect(pancakePage?.authStrategies).toEqual(['page-access-token']);
-    expect(pancakePage?.executionMechanisms).toContain('rest-api');
-    expect(pancakePage?.fields.map(f => f.name)).toEqual(['pageId', 'pageAccessToken', 'baseUrl']);
-    expect(pancakePage?.implemented).toBe(true);
-    expect(pancakePage?.syntheticVerified).toBe(true);
-    expect(pancakePage?.liveVerified).toBe(false);
+    expect(pancakePage).toMatchObject({
+      authStrategies: ['page-access-token'],
+      implemented: true,
+      syntheticVerified: true,
+      liveVerified: false,
+      blockerClass: 'OWNER_AUTHORIZATION_REQUIRED',
+      lifecycleStage: 'composed',
+      productDestination: 'inbox',
+      connectEndpoint: '/v1/integrations/connectors/pancake-token/connect',
+      syncExecutable: true,
+      officialAdminUrl: 'https://pages.fm',
+    });
 
     const pancakeMcp = byId.get('pancake')?.connectors.find(c => c.connectorId === 'pancake-remote-mcp');
-    expect(pancakeMcp?.authStrategies).toEqual(['mcp-token']);
-    expect(pancakeMcp?.executionMechanisms).toEqual(['remote-mcp']);
-    expect(pancakeMcp?.implemented).toBe(false);
-    expect(pancakeMcp?.syntheticVerified).toBe(false);
-    expect(pancakeMcp?.liveVerified).toBe(false);
+    expect(pancakeMcp).toMatchObject({
+      authStrategies: ['mcp-token'],
+      executionMechanisms: ['remote-mcp'],
+      implemented: true,
+      syntheticVerified: true,
+      liveVerified: false,
+      blockerClass: 'OWNER_AUTHORIZATION_REQUIRED',
+      lifecycleStage: 'composed',
+      productDestination: 'inbox',
+      connectEndpoint: '/v1/integrations/pancake-mcp/connect',
+      syncExecutable: true,
+      officialAdminUrl: 'https://docs.pancake.biz/pancake/st-f12/st-p3?lang=vi',
+    });
 
     const pancakePos = byId.get('pancake')?.connectors.find(c => c.connectorId === 'pancake-pos-api');
-    expect(pancakePos?.authStrategies).toEqual(['api-key']);
-    expect(pancakePos?.executionMechanisms).toContain('rest-api');
+    expect(pancakePos).toMatchObject({
+      authStrategies: ['api-key'],
+      blockerClass: 'ENGINEERING_INCOMPLETE',
+      lifecycleStage: 'implemented',
+      productDestination: 'crm-context',
+      connectEndpoint: null,
+      syncExecutable: false,
+    });
 
     const zaloPersonal = byId.get('zalo-personal')?.connectors[0];
-    expect(zaloPersonal?.official).toBe(false);
-    expect(zaloPersonal?.authStrategies).toEqual(['unofficial-session']);
-    expect(zaloPersonal?.runtimeLocation).toBe('local-companion');
+    expect(zaloPersonal).toMatchObject({
+      official: false,
+      authStrategies: ['unofficial-session'],
+      runtimeLocation: 'local-companion',
+      blockerClass: 'ENGINEERING_INCOMPLETE',
+      syncExecutable: false,
+      connectEndpoint: null,
+    });
 
     const allConnectors = catalog.providers.flatMap(p => p.connectors);
     const uniqueIds = new Set(allConnectors.map(c => c.connectorId));
@@ -123,9 +151,15 @@ describe('IntegrationCatalogService', () => {
       expect(connector.authStrategies.length).toBeGreaterThan(0);
       expect(connector.executionMechanisms.length).toBeGreaterThan(0);
       expect(connector.prerequisites.length).toBeGreaterThan(0);
+      expect(connector.officialAdminUrl).toMatch(/^https:\/\//);
+      expect(['inbox', 'ads', 'leads', 'crm-context']).toContain(connector.productDestination);
       if (!connector.implemented) {
         expect(connector.syntheticVerified).toBe(false);
         expect(connector.liveVerified).toBe(false);
+        expect(connector.blockerClass).toBe('ENGINEERING_INCOMPLETE');
+        expect(connector.lifecycleStage).toBe('research');
+        expect(connector.syncExecutable).toBe(false);
+        expect(connector.connectEndpoint).toBeNull();
       }
       for (const field of connector.fields) {
         expect(['text', 'secret', 'url', 'select']).toContain(field.type);
@@ -134,5 +168,73 @@ describe('IntegrationCatalogService', () => {
         }
       }
     }
+  });
+
+  it('projects syncExecutable, connectEndpoint, and blockerClass honestly from composedConnectorIds', async () => {
+    const onlyTokenService = new IntegrationCatalogService(
+      null,
+      { deploymentMode: 'test', providerExecutionMode: 'synthetic', liveProvidersAuthorized: false },
+      new Set(['pancake-page-token-api']),
+    );
+    const catalog = await onlyTokenService.list(admin);
+    const pancake = catalog.providers.find(p => p.id === 'pancake')!;
+
+    const pageToken = pancake.connectors.find(c => c.connectorId === 'pancake-page-token-api')!;
+    expect(pageToken.syncExecutable).toBe(true);
+    expect(pageToken.lifecycleStage).toBe('composed');
+    expect(pageToken.blockerClass).toBe('OWNER_AUTHORIZATION_REQUIRED');
+    expect(pageToken.connectEndpoint).toBe('/v1/integrations/connectors/pancake-token/connect');
+
+    const remoteMcp = pancake.connectors.find(c => c.connectorId === 'pancake-remote-mcp')!;
+    expect(remoteMcp.syncExecutable).toBe(false);
+    expect(remoteMcp.lifecycleStage).toBe('implemented');
+    expect(remoteMcp.blockerClass).toBe('ENGINEERING_INCOMPLETE');
+    expect(remoteMcp.connectEndpoint).toBeNull();
+  });
+
+  it('validateExecutableRegistry never lets unimplemented or uncomposed connectors lie about readiness', () => {
+    const base = CONNECTOR_REGISTRY.pancake[0];
+    const dishonestUnimplemented: ConnectorManifest = {
+      ...base,
+      connectorId: 'fake-unimplemented',
+      implemented: false,
+      syntheticVerified: true,
+      liveVerified: true,
+      blockerClass: 'OWNER_AUTHORIZATION_REQUIRED',
+      lifecycleStage: 'composed',
+      connectEndpoint: '/v1/integrations/fake/connect',
+      syncExecutable: true,
+    };
+    const dishonestOperationalUnverified: ConnectorManifest = {
+      ...base,
+      connectorId: 'composed-unverified',
+      implemented: true,
+      liveVerified: false,
+      blockerClass: 'OPERATIONALLY_READY',
+      lifecycleStage: 'implemented',
+      syncExecutable: false,
+    };
+
+    const projected = validateExecutableRegistry(
+      [dishonestUnimplemented, dishonestOperationalUnverified],
+      new Set(['fake-unimplemented', 'composed-unverified']),
+    );
+
+    expect(projected[0]).toMatchObject({
+      connectorId: 'fake-unimplemented',
+      implemented: false,
+      syntheticVerified: false,
+      liveVerified: false,
+      blockerClass: 'ENGINEERING_INCOMPLETE',
+      lifecycleStage: 'research',
+      connectEndpoint: null,
+      syncExecutable: false,
+    });
+    expect(projected[1]).toMatchObject({
+      connectorId: 'composed-unverified',
+      blockerClass: 'LIVE_VERIFICATION_REQUIRED',
+      lifecycleStage: 'composed',
+      syncExecutable: true,
+    });
   });
 });

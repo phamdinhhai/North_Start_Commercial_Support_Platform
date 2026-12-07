@@ -1,8 +1,15 @@
 import type {
+  ConnectorBlockerClass,
+  ConnectorLifecycleStage,
   ConnectorManifest,
   IntegrationCatalogProviderId,
 } from '../../ports/integration-catalog';
 import { ADS_CONNECTORS, caps } from './connector-registry-ads';
+
+export const DEFAULT_COMPOSED_CONNECTOR_IDS: ReadonlySet<string> = new Set([
+  'pancake-page-token-api',
+  'pancake-remote-mcp',
+]);
 
 const PANCAKE_CONNECTORS: readonly ConnectorManifest[] = [
   {
@@ -44,6 +51,12 @@ const PANCAKE_CONNECTORS: readonly ConnectorManifest[] = [
     implemented: true,
     syntheticVerified: true,
     liveVerified: false,
+    blockerClass: 'OWNER_AUTHORIZATION_REQUIRED',
+    lifecycleStage: 'composed',
+    productDestination: 'inbox',
+    connectEndpoint: '/v1/integrations/connectors/pancake-token/connect',
+    syncExecutable: true,
+    officialAdminUrl: 'https://pages.fm',
     capabilities: caps('provider-api-key', {
       resourceDiscovery: true,
       initialSync: true,
@@ -92,16 +105,22 @@ const PANCAKE_CONNECTORS: readonly ConnectorManifest[] = [
       },
     ],
     status: 'CONFIGURATION_REQUIRED',
-    implemented: false,
-    syntheticVerified: false,
+    implemented: true,
+    syntheticVerified: true,
     liveVerified: false,
+    blockerClass: 'OWNER_AUTHORIZATION_REQUIRED',
+    lifecycleStage: 'composed',
+    productDestination: 'inbox',
+    connectEndpoint: '/v1/integrations/pancake-mcp/connect',
+    syncExecutable: true,
+    officialAdminUrl: 'https://docs.pancake.biz/pancake/st-f12/st-p3?lang=vi',
     capabilities: caps('provider-api-key', {
       resourceDiscovery: true,
       initialSync: true,
     }),
     prerequisites: [
-      'Xác nhận endpoint HTTPS chính thức và MCP Access Token từ tài khoản Pancake',
-      'Hoàn tất triển khai phiên kết nối Pancake Remote MCP trên máy chủ với egress allowlist',
+      'Cấp Pancake Remote MCP URL chính thức (https://mcp.pancake.vn, https://pages.fm hoặc https://pos.pages.fm) và MCP Access Token chỉ đọc',
+      'Bật chế độ thực thi live đã phê duyệt và xác nhận quyền truy cập Trang mục tiêu',
     ],
   },
   {
@@ -135,6 +154,12 @@ const PANCAKE_CONNECTORS: readonly ConnectorManifest[] = [
     implemented: true,
     syntheticVerified: true,
     liveVerified: false,
+    blockerClass: 'ENGINEERING_INCOMPLETE',
+    lifecycleStage: 'implemented',
+    productDestination: 'crm-context',
+    connectEndpoint: null,
+    syncExecutable: false,
+    officialAdminUrl: 'https://pos.pages.fm',
     capabilities: caps('provider-api-key', {
       resourceDiscovery: true,
       initialSync: true,
@@ -173,6 +198,12 @@ const ZALO_OA_CONNECTORS: readonly ConnectorManifest[] = [
     implemented: true,
     syntheticVerified: true,
     liveVerified: false,
+    blockerClass: 'PROVIDER_APPROVAL_REQUIRED',
+    lifecycleStage: 'implemented',
+    productDestination: 'inbox',
+    connectEndpoint: null,
+    syncExecutable: false,
+    officialAdminUrl: 'https://developers.zalo.me/apps',
     capabilities: caps('oauth2', { webhooks: true, credentialRefresh: true }),
     prerequisites: [
       'Cấu hình Zalo App, domain callback HTTPS và OA Secret Key',
@@ -217,6 +248,12 @@ const ZALO_PERSONAL_CONNECTORS: readonly ConnectorManifest[] = [
     implemented: true,
     syntheticVerified: true,
     liveVerified: false,
+    blockerClass: 'ENGINEERING_INCOMPLETE',
+    lifecycleStage: 'implemented',
+    productDestination: 'inbox',
+    connectEndpoint: null,
+    syncExecutable: false,
+    officialAdminUrl: 'https://oa.zalo.me/manage/',
     capabilities: caps('unofficial-session', { reauthorization: false }),
     prerequisites: [
       'Bị giới hạn chính sách: Zalo không cung cấp OAuth/API chính thức cho tài khoản cá nhân',
@@ -249,6 +286,12 @@ const HUBSPOT_CONNECTORS: readonly ConnectorManifest[] = [
     implemented: false,
     syntheticVerified: false,
     liveVerified: false,
+    blockerClass: 'ENGINEERING_INCOMPLETE',
+    lifecycleStage: 'research',
+    productDestination: 'crm-context',
+    connectEndpoint: null,
+    syncExecutable: false,
+    officialAdminUrl: 'https://developers.hubspot.com/',
     capabilities: caps('oauth2', { credentialRefresh: true }),
     prerequisites: [
       'Cấu hình HubSpot Public/OAuth App (Client ID / Client Secret) cấp hệ thống',
@@ -286,6 +329,12 @@ const HUBSPOT_CONNECTORS: readonly ConnectorManifest[] = [
     implemented: true,
     syntheticVerified: true,
     liveVerified: false,
+    blockerClass: 'CONFIGURATION_REQUIRED',
+    lifecycleStage: 'implemented',
+    productDestination: 'crm-context',
+    connectEndpoint: null,
+    syncExecutable: false,
+    officialAdminUrl: 'https://app.hubspot.com/',
     capabilities: caps('provider-api-key'),
     prerequisites: [
       'Tạo HubSpot Private App chỉ đọc trong portal thử nghiệm',
@@ -301,3 +350,71 @@ export const CONNECTOR_REGISTRY: Readonly<Record<IntegrationCatalogProviderId, r
   'zalo-personal': ZALO_PERSONAL_CONNECTORS,
   hubspot: HUBSPOT_CONNECTORS,
 };
+
+/**
+ * Composition-time executable registry projector (§11 & §4.4).
+ *
+ * Guarantees truthful catalog metadata against the concrete set of composed
+ * connector handlers:
+ * - Unimplemented connectors (`implemented === false`) are ALWAYS forced to
+ *   `blockerClass: 'ENGINEERING_INCOMPLETE'`, `lifecycleStage: 'research'`,
+ *   `connectEndpoint: null`, and `syncExecutable: false`.
+ * - Connectors not present in `composedConnectorIds` NEVER advertise
+ *   `syncExecutable: true`, a live `connectEndpoint`, `lifecycleStage: 'composed'`,
+ *   or `OWNER_AUTHORIZATION_REQUIRED` / `LIVE_VERIFICATION_REQUIRED` / `OPERATIONALLY_READY`.
+ */
+export function validateExecutableRegistry(
+  manifests: readonly ConnectorManifest[],
+  composedConnectorIds: ReadonlySet<string>,
+): readonly ConnectorManifest[] {
+  return manifests.map((manifest) => {
+    if (!manifest.implemented) {
+      return {
+        ...manifest,
+        syntheticVerified: false,
+        liveVerified: false,
+        blockerClass: 'ENGINEERING_INCOMPLETE',
+        lifecycleStage: 'research',
+        connectEndpoint: null,
+        syncExecutable: false,
+      };
+    }
+
+    const isComposed = composedConnectorIds.has(manifest.connectorId);
+    const canSync =
+      manifest.capabilities.initialSync ||
+      manifest.capabilities.incrementalSync ||
+      manifest.capabilities.historicalBackfill;
+    const syncExecutable = isComposed && canSync;
+
+    let lifecycleStage: ConnectorLifecycleStage = manifest.lifecycleStage;
+    if (!isComposed) {
+      lifecycleStage = 'implemented';
+    } else if (manifest.liveVerified) {
+      lifecycleStage = 'verified';
+    } else if (lifecycleStage === 'research' || lifecycleStage === 'implemented') {
+      lifecycleStage = 'composed';
+    }
+
+    let blockerClass: ConnectorBlockerClass = manifest.blockerClass;
+    if (!isComposed) {
+      if (
+        blockerClass === 'OWNER_AUTHORIZATION_REQUIRED' ||
+        blockerClass === 'LIVE_VERIFICATION_REQUIRED' ||
+        blockerClass === 'OPERATIONALLY_READY'
+      ) {
+        blockerClass = 'ENGINEERING_INCOMPLETE';
+      }
+    } else if (!manifest.liveVerified && blockerClass === 'OPERATIONALLY_READY') {
+      blockerClass = 'LIVE_VERIFICATION_REQUIRED';
+    }
+
+    return {
+      ...manifest,
+      blockerClass,
+      lifecycleStage,
+      connectEndpoint: isComposed ? manifest.connectEndpoint : null,
+      syncExecutable,
+    };
+  });
+}

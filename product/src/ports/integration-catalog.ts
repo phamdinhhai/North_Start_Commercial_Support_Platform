@@ -40,6 +40,28 @@ export type ExecutionMechanism =
   | 'browser-companion'
   | 'webhook';
 
+export type ConnectorBlockerClass =
+  | 'ENGINEERING_INCOMPLETE'
+  | 'CONFIGURATION_REQUIRED'
+  | 'PROVIDER_APPROVAL_REQUIRED'
+  | 'OWNER_AUTHORIZATION_REQUIRED'
+  | 'LIVE_VERIFICATION_REQUIRED'
+  | 'OPERATIONALLY_READY';
+
+export type ConnectorLifecycleStage =
+  | 'research'
+  | 'implemented'
+  | 'composed'
+  | 'configured'
+  | 'authorized'
+  | 'verified';
+
+export type ConnectorProductDestination =
+  | 'inbox'
+  | 'ads'
+  | 'leads'
+  | 'crm-context';
+
 export interface ConnectorFieldOption {
   readonly value: string;
   readonly label: string;
@@ -69,6 +91,12 @@ export interface ConnectorManifest {
   readonly implemented: boolean;
   readonly syntheticVerified: boolean;
   readonly liveVerified: boolean;
+  readonly blockerClass: ConnectorBlockerClass;
+  readonly lifecycleStage: ConnectorLifecycleStage;
+  readonly productDestination: ConnectorProductDestination;
+  readonly connectEndpoint: string | null;
+  readonly syncExecutable: boolean;
+  readonly officialAdminUrl: string;
   readonly capabilities: ProviderCapabilities;
   readonly prerequisites: readonly string[];
 }

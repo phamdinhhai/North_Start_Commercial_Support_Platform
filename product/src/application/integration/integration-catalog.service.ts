@@ -6,7 +6,11 @@ import type {
   ProviderCatalogEntry,
 } from '../../ports/integration-catalog';
 import type { RuntimeClassification } from '../../ports/runtime-policy';
-import { CONNECTOR_REGISTRY } from './connector-registry';
+import {
+  CONNECTOR_REGISTRY,
+  DEFAULT_COMPOSED_CONNECTOR_IDS,
+  validateExecutableRegistry,
+} from './connector-registry';
 
 const PROVIDER_MAP: Readonly<Record<string, IntegrationCatalogProviderId>> = {
   'meta-page': 'meta',
@@ -26,6 +30,7 @@ export class IntegrationCatalogService {
   constructor(
     private readonly sources: Pick<SourceIntegrationStore, 'listConnections'> | null,
     private readonly runtime: Pick<RuntimeClassification, 'deploymentMode' | 'providerExecutionMode' | 'liveProvidersAuthorized'>,
+    private readonly composedConnectorIds: ReadonlySet<string> = DEFAULT_COMPOSED_CONNECTOR_IDS,
   ) {}
 
   async list(ctx: AuthContext): Promise<IntegrationCatalogResponse> {
@@ -76,7 +81,7 @@ export class IntegrationCatalogService {
           'Chưa hoàn tất App Review / xác minh quyền đọc trên tài khoản Meta thật',
         ],
         nextAction: 'Cấu hình Meta App cấp hệ thống và cấp quyền đọc cho tài khoản thử nghiệm.',
-        connectors: CONNECTOR_REGISTRY.meta,
+        connectors: validateExecutableRegistry(CONNECTOR_REGISTRY.meta, this.composedConnectorIds),
       },
       {
         id: 'google-ads',
@@ -107,7 +112,7 @@ export class IntegrationCatalogService {
           'Chưa cấp Google Ads Developer Token và Customer ID thử nghiệm',
         ],
         nextAction: 'Cấu hình OAuth Client và Developer Token trong kho bí mật triển khai.',
-        connectors: CONNECTOR_REGISTRY['google-ads'],
+        connectors: validateExecutableRegistry(CONNECTOR_REGISTRY['google-ads'], this.composedConnectorIds),
       },
       {
         id: 'tiktok',
@@ -138,7 +143,7 @@ export class IntegrationCatalogService {
           'Chưa có phê duyệt quyền đọc báo cáo trên tài khoản Advertiser thật',
         ],
         nextAction: 'Đăng ký và phê duyệt ứng dụng TikTok Marketing API cấp hệ thống.',
-        connectors: CONNECTOR_REGISTRY.tiktok,
+        connectors: validateExecutableRegistry(CONNECTOR_REGISTRY.tiktok, this.composedConnectorIds),
       },
       {
         id: 'pancake',
@@ -168,7 +173,7 @@ export class IntegrationCatalogService {
           'Chưa cấu hình khóa/phương thức kết nối Pancake chính thức cho Trang hoặc cửa hàng',
         ],
         nextAction: 'Xác nhận phương thức tích hợp Pancake và cấp quyền đọc cho Trang thử nghiệm.',
-        connectors: CONNECTOR_REGISTRY.pancake,
+        connectors: validateExecutableRegistry(CONNECTOR_REGISTRY.pancake, this.composedConnectorIds),
       },
       {
         id: 'zalo-oa',
@@ -199,7 +204,7 @@ export class IntegrationCatalogService {
           'Chưa xác nhận trạng thái xét duyệt ứng dụng và gói OA',
         ],
         nextAction: 'Cấu hình Zalo App, domain HTTPS và quyền quản trị OA thử nghiệm.',
-        connectors: CONNECTOR_REGISTRY['zalo-oa'],
+        connectors: validateExecutableRegistry(CONNECTOR_REGISTRY['zalo-oa'], this.composedConnectorIds),
       },
       {
         id: 'zalo-personal',
@@ -229,7 +234,7 @@ export class IntegrationCatalogService {
           'Bị giới hạn chính sách: tài khoản cá nhân không có API/OAuth chính thức và có rủi ro khóa tài khoản',
         ],
         nextAction: 'Ưu tiên Zalo OA cho vận hành doanh nghiệp hoặc phê duyệt riêng chính sách phiên Zalo cá nhân.',
-        connectors: CONNECTOR_REGISTRY['zalo-personal'],
+        connectors: validateExecutableRegistry(CONNECTOR_REGISTRY['zalo-personal'], this.composedConnectorIds),
       },
       {
         id: 'hubspot',
@@ -259,7 +264,7 @@ export class IntegrationCatalogService {
           'Chưa cấu hình HubSpot App và portal thử nghiệm cho kết nối trực tiếp',
         ],
         nextAction: 'Cấu hình ứng dụng HubSpot chỉ đọc cho portal thử nghiệm.',
-        connectors: CONNECTOR_REGISTRY.hubspot,
+        connectors: validateExecutableRegistry(CONNECTOR_REGISTRY.hubspot, this.composedConnectorIds),
       },
     ];
 
