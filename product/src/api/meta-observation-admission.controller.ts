@@ -1,9 +1,10 @@
-import { Body, Controller, Get, Header, Headers, HttpException, Inject, Post } from '@nestjs/common';
+import { Body, Controller, Get, Header, Headers, HttpException, Inject, Param, Post } from '@nestjs/common';
 import { IntegrationIntake } from '../application/integration/intake';
 import { AUTH_CONTEXT_RESOLVER, type AuthContextResolver } from '../ports/auth';
 import { META_OBSERVATION_ADMISSION_STORE, type MetaObservationAdmissionStore } from '../ports/meta-observation-admission';
 import { PilotDomainError } from '../ports/pilot-loop.types';
 import { PilotClosureService } from '../application/pilot/pilot-closure.service';
+import { IntegrationError } from '../ports/integration';
 
 @Controller('pilot/meta-observation-admissions')
 export class MetaObservationAdmissionController {
@@ -56,6 +57,42 @@ export class MetaObservationAdmissionController {
     } catch (error) {
       if (error instanceof HttpException) throw error;
       if (error instanceof PilotDomainError) throw new HttpException({ code: error.code, message: error.message }, error.status);
+      throw new HttpException({ code: 'META_ADMISSION_UNAVAILABLE' }, 503);
+    }
+  }
+
+  @Get('observations/:nativeLeadId')
+  @Header('Cache-Control', 'no-store')
+  async review(@Headers() headers: Record<string, string | undefined>, @Param('nativeLeadId') nativeLeadId: string) {
+    const ctx = this.auth.resolve({ headers });
+    if (!ctx || ctx.isDemo || !['admin', 'manager'].includes(ctx.role)) throw new HttpException({ code: 'FORBIDDEN' }, 403);
+    const { DEPLOYMENT_MODE, NODE_ENV, NS_J02_META_REVIEW_TOKEN: token, NS_J02_META_FORM_ID: formId } = process.env;
+    if (DEPLOYMENT_MODE !== 'test' || NODE_ENV !== 'test' || !token || !formId) {
+      throw new HttpException({ code: 'META_ADMISSION_DISABLED' }, 404);
+    }
+    if (!/^[1-9]\d{0,19}$/u.test(nativeLeadId)) throw new HttpException({ code: 'INPUT_INVALID' }, 400);
+    try {
+      const item = await this.intake.readMetaLeadQualification('Bearer ' + token, formId, nativeLeadId);
+      if (item.workspaceId !== ctx.workspaceId || item.formId !== formId || item.leadId !== nativeLeadId) {
+        throw new HttpException({ code: 'OBSERVATION_NOT_FOUND' }, 404);
+      }
+      return {
+        formId, nativeLeadId, nativeObservationId: item.nativeObservationId,
+        sourceCapturedAt: item.createdAt, firstSeenAt: item.firstSeenAt,
+        contactFieldAvailability: item.contactFieldAvailability,
+        conflictingContactFields: item.conflictingContactFields,
+        timestampAgreement: item.timestampAgreement,
+        deliveryHistoryTruncated: item.deliveryHistoryTruncated,
+        deliveries: item.deliveries.map(delivery => ({
+          receiptId: delivery.receiptId, receivedAt: delivery.receivedAt, source: delivery.source,
+          syntheticContactReferenceAvailable: delivery.source === 'SIGNED_WEBHOOK' &&
+            delivery.syntheticContactReference === delivery.receiptId,
+        })),
+        identityResolution: 'UNKNOWN', completeness: item.completeness,
+      };
+    } catch (error) {
+      if (error instanceof HttpException) throw error;
+      if (error instanceof IntegrationError) throw new HttpException({ code: error.code }, error.status);
       throw new HttpException({ code: 'META_ADMISSION_UNAVAILABLE' }, 503);
     }
   }
