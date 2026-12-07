@@ -1,0 +1,372 @@
+import { randomBytes } from 'node:crypto';
+import { describe, expect, it, vi } from 'vitest';
+import type { AuthContext } from '../../ports/auth';
+import { CredentialBrokerError, type PageAccessTokenBundle } from '../../ports/connector-credential-bundle';
+import type { ProviderExecutionMode } from '../../ports/runtime-policy';
+import type { SourceConnection, SourceObservation, SourceReceipt } from '../../ports/source-observation';
+import { SourceIntegrationService } from '../source-integration/source-integration.service';
+import {
+  AesGcmCredentialBroker,
+  PancakeTokenConnectorError,
+  PancakeTokenConnectorService,
+  resolveAllowedPancakeBaseUrl,
+  type PancakeHttpFetcher,
+  type PancakeTokenConnectorSourcePort,
+} from './pancake-token-connector.service';
+
+const CONNECTION_ID = '11111111-1111-4111-8111-111111111111';
+const SECRET_TOKEN = 'pk_secret_page_token_9f8e7d6c5b4a3210';
+const ROTATED_TOKEN = 'pk_secret_page_token_rotated_12345678';
+const SYNTHETIC_BASE = 'http://127.0.0.1:49152';
+
+const adminCtx: AuthContext = {
+  workspaceId: 'ws-alpha',
+  userId: 'user-admin-1',
+  role: 'admin',
+  isDemo: false,
+};
+
+function makeInMemorySource() {
+  const connections = new Map<string, SourceConnection>();
+  const receipts = new Map<string, SourceReceipt>();
+  const observations: SourceObservation[] = [];
+
+  const service = new SourceIntegrationService(
+    {
+      async createConnection(ctx, input) {
+        const conn: SourceConnection = {
+          id: CONNECTION_ID,
+          workspaceId: ctx.workspaceId,
+          provider: input.provider,
+          route: input.route,
+          pageId: input.pageId,
+          status: 'active',
+          health: 'SYNTHETIC_ONLY',
+        };
+        connections.set(conn.id, conn);
+        return conn;
+      },
+      async revokeConnection(ctx, id) {
+        const existing = connections.get(id);
+        if (!existing || existing.workspaceId !== ctx.workspaceId) throw new Error('not found');
+        const revoked: SourceConnection = { ...existing, status: 'revoked' };
+        connections.set(id, revoked);
+        return revoked;
+      },
+      async listConnections(workspaceId) {
+        return [...connections.values()].filter((c) => c.workspaceId === workspaceId);
+      },
+      async getConnection(workspaceId, id) {
+        const found = connections.get(id);
+        return found && found.workspaceId === workspaceId ? found : null;
+      },
+      async intake(_ctx, connectionId, observation) {
+        const key = `${connectionId}:${observation.receiptId}`;
+        if (receipts.has(key)) {
+          return {
+            receiptId: observation.receiptId,
+            connectionId,
+            leadId: 'lead-1',
+            envelopeId: 'env-1',
+            disposition: 'receipt_duplicate',
+            quarantineReason: null,
+            verification: 'UNVERIFIED',
+            completeness: 'UNKNOWN',
+          };
+        }
+        observations.push(observation);
+        const receipt: SourceReceipt = {
+          receiptId: observation.receiptId,
+          connectionId,
+          leadId: 'lead-1',
+          envelopeId: `env-${observations.length}`,
+          disposition: 'stored',
+          quarantineReason: null,
+          verification: 'UNVERIFIED',
+          completeness: 'UNKNOWN',
+        };
+        receipts.set(key, receipt);
+        return receipt;
+      },
+      async evidence() {
+        return [];
+      },
+    },
+    async () => ({}),
+    true,
+  );
+
+  return { service, connections, receipts, observations };
+}
+
+function makeRuntime(mode: ProviderExecutionMode) {
+  return () => ({
+    deploymentMode: mode === 'live' ? ('pilot' as const) : ('test' as const),
+    providerExecutionMode: mode,
+    liveProvidersAuthorized: mode === 'live',
+  });
+}
+
+describe('AesGcmCredentialBroker', () => {
+  it('seals bundles with AES-256-GCM, returns secret-free metadata, and enforces scope/capability/mode/revocation', async () => {
+    const broker = new AesGcmCredentialBroker(randomBytes(32), () => new Date('2026-12-07T00:00:00.000Z'));
+    const bundle: PageAccessTokenBundle = {
+      strategy: 'page-access-token',
+      pageId: 'page-101',
+      pageAccessToken: SECRET_TOKEN,
+      baseUrl: SYNTHETIC_BASE,
+    };
+
+    const meta = await broker.store(adminCtx, {
+      workspaceId: adminCtx.workspaceId,
+      connectionId: CONNECTION_ID,
+      connectorId: 'pancake-token',
+      resourceId: 'page-101',
+      bundle,
+      allowedCapabilities: ['read', 'validate', 'sync'],
+      allowedExecutionModes: ['synthetic'],
+    });
+    expect(meta.credentialVersion).toBe(1);
+    expect(meta.authStrategy).toBe('page-access-token');
+    expect(JSON.stringify(meta)).not.toContain(SECRET_TOKEN);
+    expect(JSON.stringify(await broker.inspect(adminCtx, CONNECTION_ID))).not.toContain(SECRET_TOKEN);
+
+    const baseReq = {
+      workspaceId: adminCtx.workspaceId,
+      connectionId: CONNECTION_ID,
+      connectorId: 'pancake-token',
+      resourceId: 'page-101',
+      capability: 'sync' as const,
+      executionMode: 'synthetic' as const,
+      connectionStatus: 'active' as const,
+    };
+    const lease = await broker.resolve<PageAccessTokenBundle>(baseReq);
+    expect(lease.bundle.pageAccessToken).toBe(SECRET_TOKEN);
+
+    await expect(broker.resolve({ ...baseReq, workspaceId: 'ws-other' })).rejects.toMatchObject({ code: 'CREDENTIAL_NOT_FOUND' });
+    await expect(broker.resolve({ ...baseReq, connectorId: 'other' })).rejects.toMatchObject({ code: 'CREDENTIAL_SCOPE_MISMATCH' });
+    await expect(broker.resolve({ ...baseReq, resourceId: 'page-999' })).rejects.toMatchObject({ code: 'CREDENTIAL_SCOPE_MISMATCH' });
+    await expect(broker.resolve({ ...baseReq, capability: 'write' })).rejects.toMatchObject({ code: 'CREDENTIAL_CAPABILITY_DENIED' });
+    await expect(broker.resolve({ ...baseReq, executionMode: 'live' })).rejects.toMatchObject({ code: 'CREDENTIAL_EXECUTION_MODE_DENIED' });
+    await expect(broker.resolve({ ...baseReq, connectionStatus: 'revoked' })).rejects.toMatchObject({ code: 'CREDENTIAL_CONNECTION_INACTIVE' });
+
+    const revoked = await broker.revoke(adminCtx, CONNECTION_ID);
+    expect(revoked.state).toBe('revoked');
+    await expect(broker.resolve(baseReq)).rejects.toThrow(CredentialBrokerError);
+  });
+});
+
+describe('resolveAllowedPancakeBaseUrl (SSRF protection)', () => {
+  it('allows only loopback http://127.0.0.1 in synthetic mode', () => {
+    expect(resolveAllowedPancakeBaseUrl('synthetic', 'http://127.0.0.1:4123')).toBe('http://127.0.0.1:4123');
+    expect(() => resolveAllowedPancakeBaseUrl('synthetic')).toThrow(PancakeTokenConnectorError);
+    expect(() => resolveAllowedPancakeBaseUrl('synthetic', 'https://pages.fm')).toThrow(PancakeTokenConnectorError);
+    expect(() => resolveAllowedPancakeBaseUrl('synthetic', 'http://169.254.169.254')).toThrow(PancakeTokenConnectorError);
+    expect(() => resolveAllowedPancakeBaseUrl('synthetic', 'http://localhost:4123')).toThrow(PancakeTokenConnectorError);
+    expect(() => resolveAllowedPancakeBaseUrl('synthetic', 'http://127.0.0.1:4123/evil')).toThrow(PancakeTokenConnectorError);
+  });
+
+  it('allows only official HTTPS Pancake origins in live mode', () => {
+    expect(resolveAllowedPancakeBaseUrl('live')).toBe('https://pages.fm');
+    expect(resolveAllowedPancakeBaseUrl('live', 'https://pos.pages.fm')).toBe('https://pos.pages.fm');
+    expect(resolveAllowedPancakeBaseUrl('live', 'https://api.pancake.vn')).toBe('https://api.pancake.vn');
+    expect(() => resolveAllowedPancakeBaseUrl('live', 'http://127.0.0.1:8080')).toThrow(PancakeTokenConnectorError);
+    expect(() => resolveAllowedPancakeBaseUrl('live', 'https://evil.pages.fm.attacker.test')).toThrow(PancakeTokenConnectorError);
+    expect(() => resolveAllowedPancakeBaseUrl('live', 'http://pages.fm')).toThrow(PancakeTokenConnectorError);
+    expect(() => resolveAllowedPancakeBaseUrl('live', 'https://user:pass@pages.fm')).toThrow(PancakeTokenConnectorError);
+  });
+});
+
+describe('PancakeTokenConnectorService', () => {
+  it('enforces admin-only non-demo auth and fails closed with 403 PROVIDER_EXECUTION_DISABLED when disabled', async () => {
+    const { service: source } = makeInMemorySource();
+    const fetcher = vi.fn<PancakeHttpFetcher>();
+    const disabledService = new PancakeTokenConnectorService(
+      source,
+      new AesGcmCredentialBroker(randomBytes(32)),
+      fetcher,
+      makeRuntime('disabled'),
+    );
+
+    await expect(
+      disabledService.validateAndConnect(null, { pageId: 'page-1', pageAccessToken: SECRET_TOKEN }),
+    ).rejects.toMatchObject({ code: 'UNAUTHORIZED', status: 401 });
+    await expect(
+      disabledService.validateAndConnect({ ...adminCtx, role: 'sales' }, { pageId: 'page-1', pageAccessToken: SECRET_TOKEN }),
+    ).rejects.toMatchObject({ code: 'FORBIDDEN', status: 403 });
+    await expect(
+      disabledService.validateAndConnect({ ...adminCtx, isDemo: true }, { pageId: 'page-1', pageAccessToken: SECRET_TOKEN }),
+    ).rejects.toMatchObject({ code: 'FORBIDDEN', status: 403 });
+    await expect(
+      disabledService.validateAndConnect(adminCtx, { pageId: 'page-1', pageAccessToken: SECRET_TOKEN, baseUrl: SYNTHETIC_BASE }),
+    ).rejects.toMatchObject({ code: 'PROVIDER_EXECUTION_DISABLED', status: 403 });
+    expect(fetcher).not.toHaveBeenCalled();
+  });
+
+  it('validates token against bounded read-only endpoint, stores AES-256-GCM bundle, and returns secret-free metadata', async () => {
+    const { service: source } = makeInMemorySource();
+    const broker = new AesGcmCredentialBroker(randomBytes(32), () => new Date('2026-12-07T01:00:00.000Z'));
+    const fetcher = vi.fn<PancakeHttpFetcher>().mockResolvedValue({
+      status: 200,
+      ok: true,
+      json: async () => ({ success: true, conversations: [] }),
+    });
+    const connector = new PancakeTokenConnectorService(
+      source,
+      broker,
+      fetcher,
+      makeRuntime('synthetic'),
+      () => new Date('2026-12-07T01:00:00.000Z'),
+    );
+
+    const result = await connector.validateAndConnect(adminCtx, {
+      pageId: 'page-vn-01',
+      pageAccessToken: SECRET_TOKEN,
+      baseUrl: SYNTHETIC_BASE,
+    });
+    expect(result).toEqual({
+      connectionId: CONNECTION_ID,
+      provider: 'pancake',
+      authStrategy: 'page-access-token',
+      pageId: 'page-vn-01',
+      credentialVersion: 1,
+      status: 'active',
+      executionMode: 'synthetic',
+      validatedAt: '2026-12-07T01:00:00.000Z',
+    });
+    expect(JSON.stringify(result)).not.toContain(SECRET_TOKEN);
+
+    const [calledUrl, init] = fetcher.mock.calls[0];
+    expect(calledUrl).toBe(`${SYNTHETIC_BASE}/api/public_api/v1/pages/page-vn-01/conversations?page_access_token=${SECRET_TOKEN}&current_count=1`);
+    expect(init.method).toBe('GET');
+    expect(init.redirect).toBe('error');
+  });
+
+  it('rejects invalid tokens or secret-echoing provider responses without leaking the token', async () => {
+    const { service: source } = makeInMemorySource();
+    const rejectFetcher = vi.fn<PancakeHttpFetcher>().mockResolvedValue({
+      status: 401,
+      ok: false,
+      json: async () => ({ error: `invalid token ${SECRET_TOKEN}` }),
+    });
+    const connector = new PancakeTokenConnectorService(source, new AesGcmCredentialBroker(randomBytes(32)), rejectFetcher, makeRuntime('live'));
+    const err = await connector.validateAndConnect(adminCtx, { pageId: 'page-live-1', pageAccessToken: SECRET_TOKEN }).catch((e) => e);
+    expect(err).toBeInstanceOf(PancakeTokenConnectorError);
+    expect(err.code).toBe('TOKEN_VALIDATION_FAILED');
+    expect(err.status).toBe(401);
+    expect(err.message).not.toContain(SECRET_TOKEN);
+
+    const echoFetcher = vi.fn<PancakeHttpFetcher>().mockResolvedValue({
+      status: 200,
+      ok: true,
+      json: async () => ({ success: true, debug: SECRET_TOKEN }),
+    });
+    const echoConnector = new PancakeTokenConnectorService(source, new AesGcmCredentialBroker(randomBytes(32)), echoFetcher, makeRuntime('live'));
+    await expect(
+      echoConnector.validateAndConnect(adminCtx, { pageId: 'page-live-1', pageAccessToken: SECRET_TOKEN }),
+    ).rejects.toMatchObject({ code: 'PROVIDER_RESPONSE_INVALID', status: 502 });
+  });
+
+  it('supports rotateToken, syncConversations with Inbox intake + deduplication, and revoke', async () => {
+    const { service: source, observations } = makeInMemorySource();
+    const broker = new AesGcmCredentialBroker(randomBytes(32), () => new Date('2026-12-07T02:00:00.000Z'));
+    const fetcher = vi.fn<PancakeHttpFetcher>(async (url) => {
+      if (new URL(url).searchParams.get('current_count') === '1') {
+        return { status: 200, ok: true, json: async () => ({ success: true, conversations: [] }) };
+      }
+      return {
+        status: 200,
+        ok: true,
+        json: async () => ({
+          success: true,
+          conversations: [{
+            id: 'conv-100',
+            page_id: 'page-vn-01',
+            customer_name: 'Nguyen Van A',
+            messages: [
+              { id: 'msg-1', message: 'Cho minh hoi gia goi Enterprise', from: { id: 'cust-1' }, inserted_at: '2026-12-07T01:55:00Z' },
+              { id: 'msg-2', message: 'Da em gui bang gia ngay a', from: { id: 'page-vn-01' }, inserted_at: '2026-12-07T01:56:00Z' },
+            ],
+          }],
+        }),
+      };
+    });
+
+    const connector = new PancakeTokenConnectorService(
+      source,
+      broker,
+      fetcher,
+      makeRuntime('synthetic'),
+      () => new Date('2026-12-07T02:00:00.000Z'),
+    );
+
+    const connected = await connector.validateAndConnect(adminCtx, {
+      pageId: 'page-vn-01',
+      pageAccessToken: SECRET_TOKEN,
+      baseUrl: SYNTHETIC_BASE,
+    });
+    expect(connected.credentialVersion).toBe(1);
+
+    await expect(
+      connector.rotateToken(adminCtx, CONNECTION_ID, { pageAccessToken: ROTATED_TOKEN, expectedVersion: 99 }),
+    ).rejects.toMatchObject({ code: 'CREDENTIAL_VERSION_CONFLICT', status: 409 });
+
+    const rotated = await connector.rotateToken(adminCtx, CONNECTION_ID, { pageAccessToken: ROTATED_TOKEN, expectedVersion: 1 });
+    expect(rotated.credentialVersion).toBe(2);
+    expect(JSON.stringify(rotated)).not.toContain(ROTATED_TOKEN);
+
+    const firstSync = await connector.syncConversations(adminCtx, CONNECTION_ID, { limit: 10 });
+    expect(firstSync.fetchedConversations).toBe(1);
+    expect(firstSync.acquiredReceipts).toBe(2);
+    expect(firstSync.duplicateReceipts).toBe(0);
+    expect(firstSync.completeness).toBe('UNKNOWN');
+    expect(observations).toHaveLength(2);
+    expect(observations[0].native.conversationId).toBe('conv-100');
+    expect(observations[0].rawPayload.speaker).toBe('customer');
+    expect(observations[1].rawPayload.speaker).toBe('staff');
+    expect(JSON.stringify(observations)).not.toContain(ROTATED_TOKEN);
+
+    const syncCallUrl = fetcher.mock.calls.find(([u]) => u.includes('current_count=10'))?.[0];
+    expect(syncCallUrl).toContain(`page_access_token=${ROTATED_TOKEN}`);
+
+    const secondSync = await connector.syncConversations(adminCtx, CONNECTION_ID, { limit: 10 });
+    expect(secondSync.acquiredReceipts).toBe(0);
+    expect(secondSync.duplicateReceipts).toBe(2);
+
+    const revoked = await connector.revoke(adminCtx, CONNECTION_ID);
+    expect(revoked.status).toBe('revoked');
+    await expect(connector.syncConversations(adminCtx, CONNECTION_ID)).rejects.toMatchObject({
+      code: 'CONNECTION_REVOKED',
+      status: 409,
+    });
+  });
+
+  it('rejects foreign page_id returned by upstream provider during sync', async () => {
+    const { service: source } = makeInMemorySource();
+    const fetcher = vi.fn<PancakeHttpFetcher>(async (url) => {
+      if (new URL(url).searchParams.get('current_count') === '1') {
+        return { status: 200, ok: true, json: async () => ({ success: true, conversations: [] }) };
+      }
+      return {
+        status: 200,
+        ok: true,
+        json: async () => ({
+          success: true,
+          conversations: [{ id: 'conv-foreign', page_id: 'foreign-page-999', snippet: 'hi' }],
+        }),
+      };
+    });
+
+    const connector = new PancakeTokenConnectorService(
+      source as PancakeTokenConnectorSourcePort,
+      new AesGcmCredentialBroker(randomBytes(32)),
+      fetcher,
+      makeRuntime('synthetic'),
+    );
+    await connector.validateAndConnect(adminCtx, { pageId: 'page-vn-01', pageAccessToken: SECRET_TOKEN, baseUrl: SYNTHETIC_BASE });
+    await expect(connector.syncConversations(adminCtx, CONNECTION_ID, { limit: 5 })).rejects.toMatchObject({
+      code: 'PROVIDER_RESPONSE_INVALID',
+      status: 502,
+    });
+  });
+});
