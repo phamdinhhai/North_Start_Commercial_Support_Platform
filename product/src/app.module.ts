@@ -95,6 +95,10 @@ import { BoundedJsonSchemaValidator, BoundedMcpTransportFactory, DonorMcpToolNam
 import { googleAdsDonorAdapter } from './adapters/mcp-sdk/google-ads-donor.adapter';
 import { metaTikTokDonorAdapter } from './adapters/mcp-sdk/meta-tiktok-donor.adapter';
 import { isSyntheticRuntimeAllowed, validateLoopbackEndpoint } from './application/mcp/mcp-policy';
+import { IntegrationCatalogController } from './api/integration-catalog.controller';
+import { IntegrationCatalogService } from './application/integration/integration-catalog.service';
+import { INTEGRATION_CATALOG_SERVICE } from './ports/integration-catalog';
+import { resolvePilotStoreMode } from './infra/postgres/postgres.service';
 
 export function composeAdsMcp(
   db: PostgresService, membership: MembershipReader,
@@ -155,8 +159,19 @@ function operatorTagComposition(db: PostgresService, members: MembershipReader, 
 /** Composition root for the manual pilot loop and health delivery. */
 @Module({
   imports: [HealthModule, PilotLoopModule, OidcAuthModule],
-  controllers: [ConversationDraftController, OperatorClientController, IntegrationController, HybridObservationController, PancakeWebhookController, MetaLeadAdsFixtureController, MetaObservationAdmissionController, SyntheticProviderOAuthController, ConnectorHealthController, MembershipController, BrowserSessionController, SourceIntegrationController, SourceContinuityController, OperatorSyncHealthController, OperatorTagFixtureController, AdsReportingController, GoogleAdsAcquisitionController, MetaAdsAcquisitionController, TikTokAdsAcquisitionController, AdsMcpController],
+  controllers: [ConversationDraftController, OperatorClientController, IntegrationController, IntegrationCatalogController, HybridObservationController, PancakeWebhookController, MetaLeadAdsFixtureController, MetaObservationAdmissionController, SyntheticProviderOAuthController, ConnectorHealthController, MembershipController, BrowserSessionController, SourceIntegrationController, SourceContinuityController, OperatorSyncHealthController, OperatorTagFixtureController, AdsReportingController, GoogleAdsAcquisitionController, MetaAdsAcquisitionController, TikTokAdsAcquisitionController, AdsMcpController],
   providers: [
+    {
+      provide: INTEGRATION_CATALOG_SERVICE,
+      inject: [PostgresService],
+      useFactory: (db: PostgresService) => new IntegrationCatalogService(
+        resolvePilotStoreMode() === 'postgres' ? new PgSourceIntegrationStore(db) : null,
+        {
+          deploymentMode: process.env.DEPLOYMENT_MODE ?? (process.env.NODE_ENV === 'production' ? 'production' : 'local'),
+          syntheticOnly: process.env.SOURCE_INTEGRATION_SYNTHETIC_ENABLED === 'true' || process.env.DEPLOYMENT_MODE !== 'production',
+        },
+      ),
+    },
     { provide: ConversationDraftService, inject: [SourceIntegrationService, KnowledgeService],
       useFactory: (source: SourceIntegrationService, knowledge: KnowledgeService) =>
         new ConversationDraftService(source, knowledge, process.env.CONVERSATION_DRAFT_FIXTURE_ENABLED === 'true'

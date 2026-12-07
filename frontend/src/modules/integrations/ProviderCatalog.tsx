@@ -1,50 +1,155 @@
 import { useState } from 'react';
-import { ArrowRight, Plug } from 'lucide-react';
+import { ArrowRight, CheckCircle2, Plug, ShieldAlert } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { ErrorNotice, useRemote } from '@/app/shared';
+import { useSession } from '@/providers/north-start';
 
-const providers = [
-  { id: 'meta', name: 'Meta', scope: 'Báo cáo quảng cáo, biểu mẫu khách tiềm năng và hội thoại Trang', requirements: 'Ứng dụng Meta và quyền trên tài khoản quảng cáo hoặc Trang cần kết nối. Một số quyền yêu cầu Meta xét duyệt.' },
-  { id: 'google-ads', name: 'Google Ads', scope: 'Tài khoản quảng cáo và báo cáo chiến dịch', requirements: 'Ứng dụng OAuth, mã nhà phát triển Google Ads và quyền đọc trên tài khoản quảng cáo.' },
-  { id: 'tiktok', name: 'TikTok Ads', scope: 'Tài khoản nhà quảng cáo và báo cáo chiến dịch', requirements: 'Ứng dụng TikTok Business được cấp quyền báo cáo và tài khoản nhà quảng cáo đã cấp quyền.' },
-  { id: 'pancake', name: 'Pancake', scope: 'Hội thoại, đơn hàng và danh mục sản phẩm', requirements: 'Quyền trên Trang hoặc cửa hàng Pancake và phương thức tích hợp được Pancake hỗ trợ.' },
-  { id: 'zalo-oa', name: 'Zalo OA', scope: 'Tài khoản Official Account và hội thoại', requirements: 'Ứng dụng Zalo, quyền quản trị OA và quyền tương ứng với tính năng cần dùng.' },
-  { id: 'zalo-personal', name: 'Zalo cá nhân', scope: 'Hội thoại thuộc tài khoản được cấp quyền', requirements: 'Cần phương thức kết nối được phê duyệt và quy trình bảo vệ phiên tài khoản.' },
-  { id: 'hubspot', name: 'HubSpot', scope: 'Danh bạ và cơ hội kinh doanh', requirements: 'Ứng dụng HubSpot có quyền đọc và người có quyền cài đặt ứng dụng vào tài khoản cần kết nối.' },
-] as const;
+export type ProviderAvailabilityStatus =
+  | 'NOT_IMPLEMENTED'
+  | 'CONFIGURATION_REQUIRED'
+  | 'PROVIDER_APPROVAL_REQUIRED'
+  | 'AVAILABLE'
+  | 'AUTHORIZATION_REQUIRED'
+  | 'TEMPORARILY_UNAVAILABLE'
+  | 'RESTRICTED';
+
+export interface ProviderCatalogEntry {
+  readonly id: string;
+  readonly name: string;
+  readonly scopeSummary: string;
+  readonly status: ProviderAvailabilityStatus;
+  readonly liveConnectable: boolean;
+  readonly syntheticVerified: boolean;
+  readonly activeConnectionCount: number;
+  readonly destinationModules: readonly string[];
+  readonly requirementsSummary: string;
+  readonly missingPrerequisites: readonly string[];
+  readonly nextAction: string;
+}
+
+export interface IntegrationCatalogResponse {
+  readonly workspaceId: string;
+  readonly environment: 'isolated-synthetic' | 'pilot' | 'production';
+  readonly providers: readonly ProviderCatalogEntry[];
+  readonly completeness: 'UNKNOWN';
+}
+
+const statusLabels: Readonly<Record<ProviderAvailabilityStatus, string>> = {
+  NOT_IMPLEMENTED: 'Chưa hỗ trợ',
+  CONFIGURATION_REQUIRED: 'Cần cấu hình hệ thống',
+  PROVIDER_APPROVAL_REQUIRED: 'Cần ứng dụng & xét duyệt nền tảng',
+  AVAILABLE: 'Sẵn sàng kết nối',
+  AUTHORIZATION_REQUIRED: 'Cần cấp quyền tài khoản',
+  TEMPORARILY_UNAVAILABLE: 'Tạm thời không khả dụng',
+  RESTRICTED: 'Bị giới hạn chính sách',
+};
 
 export function ProviderCatalog() {
+  const { session } = useSession();
   const [selected, setSelected] = useState<string>();
+  const catalog = useRemote<IntegrationCatalogResponse>('/v1/integrations/catalog');
+  const verified = catalog.data?.workspaceId === session.context?.workspaceId ? catalog.data : undefined;
+  const providers = verified?.providers ?? [];
 
   return (
     <section aria-labelledby="provider-catalog-title" className="mb-7">
-      <h2 id="provider-catalog-title" className="mb-3 text-base font-semibold">Nền tảng</h2>
-      <ul className="grid items-start gap-3 sm:grid-cols-2 xl:grid-cols-3">
-        {providers.map(provider => (
-          <li key={provider.id}>
-            <button type="button" aria-pressed={selected === provider.id}
-              aria-controls={selected === provider.id ? 'selected-provider-detail' : undefined}
-              onClick={() => setSelected(current => current === provider.id ? undefined : provider.id)}
-              className="flex w-full items-start gap-3 rounded-xl border bg-card p-4 text-left shadow-panel hover:border-primary aria-pressed:border-primary aria-pressed:bg-accent">
-              <Plug aria-hidden="true" className="mt-1 size-4 shrink-0 text-primary" />
-              <span className="min-w-0 flex-1">
-                <span className="block text-sm font-semibold">{provider.name}</span>
-                <span className="mt-1 block text-sm leading-5 text-muted-foreground">{provider.scope}</span>
-              </span>
-              <ArrowRight aria-hidden="true" className="mt-1 size-4 shrink-0 text-muted-foreground" />
-            </button>
-            {selected === provider.id && <section id="selected-provider-detail"
-              aria-labelledby="selected-provider-title" aria-live="polite"
-              className="mt-2 rounded-xl border bg-card p-4 shadow-panel">
-              <div className="flex flex-wrap items-center gap-3">
-                <h3 id="selected-provider-title" className="font-semibold">{provider.name}</h3>
-                <Badge variant="outline">Chưa xác minh kết nối trực tiếp</Badge>
-              </div>
-              <p className="mt-3 text-sm text-muted-foreground">Kết nối trực tiếp chưa khả dụng trong môi trường này.</p>
-              <p className="mt-2 text-sm"><span className="font-medium">Yêu cầu kết nối.</span> {provider.requirements}</p>
-            </section>}
-          </li>
-        ))}
-      </ul>
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <h2 id="provider-catalog-title" className="text-base font-semibold">Khám phá nền tảng</h2>
+        {verified && (
+          <Badge variant="outline">
+            {verified.environment === 'production'
+              ? 'Môi trường vận hành'
+              : verified.environment === 'pilot'
+                ? 'Môi trường pilot'
+                : 'Môi trường cách ly · Chưa bật kết nối live'}
+          </Badge>
+        )}
+      </div>
+      {catalog.error ? (
+        <ErrorNotice message={catalog.error} />
+      ) : catalog.loading ? (
+        <p role="status" className="text-sm text-muted-foreground">Đang tải danh mục nền tảng…</p>
+      ) : (
+        <ul className="grid items-start gap-3 sm:grid-cols-2 xl:grid-cols-3">
+          {providers.map(provider => {
+            const isSelected = selected === provider.id;
+            return (
+              <li key={provider.id}>
+                <button
+                  type="button"
+                  aria-pressed={isSelected}
+                  aria-controls={isSelected ? 'selected-provider-detail' : undefined}
+                  onClick={() => setSelected(current => (current === provider.id ? undefined : provider.id))}
+                  className="flex w-full items-start gap-3 rounded-xl border bg-card p-4 text-left shadow-panel hover:border-primary aria-pressed:border-primary aria-pressed:bg-accent"
+                >
+                  <Plug aria-hidden="true" className="mt-1 size-4 shrink-0 text-primary" />
+                  <span className="min-w-0 flex-1">
+                    <span className="flex flex-wrap items-center gap-2">
+                      <span className="text-sm font-semibold">{provider.name}</span>
+                      {provider.activeConnectionCount > 0 && (
+                        <Badge variant="secondary">{provider.activeConnectionCount} kết nối</Badge>
+                      )}
+                    </span>
+                    <span className="mt-1 block text-sm leading-5 text-muted-foreground">{provider.scopeSummary}</span>
+                    <span className="mt-2 block text-xs text-muted-foreground">
+                      {statusLabels[provider.status]}
+                    </span>
+                  </span>
+                  <ArrowRight aria-hidden="true" className="mt-1 size-4 shrink-0 text-muted-foreground" />
+                </button>
+                {isSelected && (
+                  <section
+                    id="selected-provider-detail"
+                    aria-labelledby="selected-provider-title"
+                    aria-live="polite"
+                    className="mt-2 rounded-xl border bg-card p-4 shadow-panel"
+                  >
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h3 id="selected-provider-title" className="font-semibold">{provider.name}</h3>
+                      <Badge variant="outline">{statusLabels[provider.status]}</Badge>
+                    </div>
+                    <p className="mt-2 text-sm text-muted-foreground">{provider.requirementsSummary}</p>
+                    {provider.destinationModules.length > 0 && (
+                      <p className="mt-2 text-xs text-muted-foreground">
+                        <span className="font-medium text-foreground">Phân hệ sử dụng dữ liệu:</span>{' '}
+                        {provider.destinationModules.join(' · ')}
+                      </p>
+                    )}
+                    {provider.missingPrerequisites.length > 0 && (
+                      <div className="mt-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-950">
+                        <p className="flex items-center gap-1.5 font-semibold">
+                          <ShieldAlert className="size-3.5 shrink-0" aria-hidden="true" />
+                          Điều kiện cần trước khi kết nối trực tiếp
+                        </p>
+                        <ul className="mt-1.5 list-disc space-y-1 pl-4">
+                          {provider.missingPrerequisites.map(item => (
+                            <li key={item}>{item}</li>
+                          ))}
+                        </ul>
+                      </div>
+                    )}
+                    <p className="mt-3 text-xs text-muted-foreground">
+                      <span className="font-medium text-foreground">Bước tiếp theo:</span> {provider.nextAction}
+                    </p>
+                    <div className="mt-3 flex flex-wrap items-center gap-2">
+                      <Button type="button" size="sm" disabled={!provider.liveConnectable}>
+                        {provider.liveConnectable ? `Kết nối ${provider.name}` : 'Chưa thể kết nối trực tiếp'}
+                      </Button>
+                      {provider.syntheticVerified && (
+                        <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
+                          <CheckCircle2 className="size-3.5 text-emerald-600" aria-hidden="true" />
+                          Đã kiểm chứng kỹ thuật trong môi trường cách ly
+                        </span>
+                      )}
+                    </div>
+                  </section>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      )}
     </section>
   );
 }
