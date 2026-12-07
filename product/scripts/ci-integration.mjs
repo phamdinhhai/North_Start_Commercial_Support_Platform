@@ -74,6 +74,7 @@ const requiredSuites = [
   'src/infra/knowledge/knowledge-pg.integration.spec.ts',
   'src/infra/auth/browser-session-pg.integration.spec.ts',
   'src/infra/integration/pg-credential-broker.integration.spec.ts',
+  'src/infra/sync/pg-integration-sync-job.integration.spec.ts',
 ];
 
 /** Every PostgreSQL suite on disk must be required, so a new suite can never be silently skipped. */

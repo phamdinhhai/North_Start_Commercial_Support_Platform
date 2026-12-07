@@ -156,7 +156,8 @@ export class PancakeMcpConnectorService {
     const mcpToken = this.validateToken(input?.mcpToken);
 
     await this.probeMcpServer(mcpServerUrl, mcpToken);
-    const connection = await this.callSource(() => this.source.createConnection(actor, { provider: 'pancake', route: 'pancake-synthetic', pageId }));
+    const route = executionMode === 'live' ? 'pancake-page-api' : 'pancake-synthetic';
+    const connection = await this.callSource(() => this.source.createConnection(actor, { provider: 'pancake', route, pageId }));
     const bundle: PancakeMcpCredentialBundle = { strategy: 'api-key', apiKey: mcpToken, accountId: pageId, resourceId: pageId, baseUrl: mcpServerUrl };
     const allowedCapabilities: readonly ConnectorCapability[] = ['read', 'validate', 'sync'];
     const metadata = await this.broker.store(actor, {
@@ -236,6 +237,10 @@ export class PancakeMcpConnectorService {
     }
     const toolName = assertAllowedPancakeMcpTool(input.toolName ?? 'list_conversations');
     const connection = await this.loadActiveConnection(actor, connectionId);
+    const expectedRoute = executionMode === 'live' ? 'pancake-page-api' : 'pancake-synthetic';
+    if (connection.route !== expectedRoute) {
+      throw new PancakeMcpConnectorError('PROVIDER_EXECUTION_DISABLED', 403, 'Connection source authority does not match runtime execution mode');
+    }
     const lease = await this.resolveLease(actor, connection, 'sync', executionMode);
     const mcpServerUrl = resolveAllowedPancakeMcpUrl(executionMode, lease.bundle.baseUrl);
     const result = await this.jsonRpcCall(mcpServerUrl, lease.bundle.apiKey, 'tools/call', { name: toolName, arguments: { page_id: connection.pageId, limit } });
@@ -248,8 +253,10 @@ export class PancakeMcpConnectorService {
 
     for (const msg of normalizeConversations(rawConversations, connection.pageId)) {
       const observation: SourceObservation = {
-        schemaVersion: 1, provider: 'pancake', route: 'pancake-synthetic', accountId: connection.pageId,
-        synthetic: true, sourceAuthority: 'synthetic_fixture', completeness: 'UNKNOWN', verification: 'UNVERIFIED',
+        schemaVersion: 1, provider: 'pancake', route: expectedRoute, accountId: connection.pageId,
+        synthetic: executionMode !== 'live',
+        sourceAuthority: executionMode === 'live' ? 'authorized_live_api' : 'synthetic_fixture',
+        completeness: 'UNKNOWN', verification: 'UNVERIFIED',
         receiptId: `pk-mcp-${createHash('sha256').update(`${connection.pageId}\0${msg.conversationId}\0${msg.messageId}`, 'utf8').digest('hex').slice(0, 32)}`,
         native: { system: 'pancake', pageId: connection.pageId, conversationId: msg.conversationId, messageId: msg.messageId, eventId: null, revision: null },
         observedAt, occurredAt: msg.occurredAt, lifecycle: 'upsert-observed', displayName: msg.displayName,
@@ -377,6 +384,14 @@ export class PancakeMcpSyncHandler implements ConnectorSyncHandler {
       const synced = await this.connector.syncConversations(ctx, connection.id);
       return {
         connectorId: this.connectorId, state: 'COMPLETED', recordsAcquired: synced.acquiredReceipts,
+        counts: {
+          pagesProcessed: 1,
+          recordsAcquired: synced.fetchedConversations,
+          recordsPersisted: synced.receipts.length,
+          newlyAdmitted: synced.acquiredReceipts,
+          duplicates: synced.duplicateReceipts,
+          failedRecords: 0,
+        },
         nextAction: `Đã đồng bộ ${synced.acquiredReceipts} bản ghi hội thoại mới (${synced.duplicateReceipts} trùng) qua Pancake Remote MCP; độ đầy đủ vẫn là UNKNOWN.`,
       };
     } catch (error) {

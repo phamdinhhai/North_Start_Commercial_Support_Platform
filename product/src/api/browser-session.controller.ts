@@ -53,7 +53,7 @@ export class BrowserSessionController {
     return reply.header('Cache-Control', 'no-store').send({
       ...view,
       syntheticOnly: this.syntheticOnly,
-      sourceIntegration: this.sourceIntegration,
+      sourceIntegration: this.sourceIntegration || classification.providerExecutionMode === 'live',
       distributionEnabled: Boolean(this.distributionConfig?.enabled),
       runtime: {
         version: this.buildIdentity?.version ?? process.env.npm_package_version ?? '0.1.0',

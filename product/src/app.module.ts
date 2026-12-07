@@ -106,17 +106,26 @@ import {
 } from './application/integration/connector-sync-dispatcher';
 import {
   CONNECTOR_SYNC_DISPATCHER,
+  INTEGRATION_SYNC_JOB_STORE,
   INTEGRATION_SYNC_SERVICE,
   type ConnectorSyncDispatcherPort,
+  type IntegrationSyncJobStorePort,
 } from './ports/integration-sync';
 import { PancakeTokenConnectorController } from './api/pancake-token-connector.controller';
 import {
-  AesGcmCredentialBroker,
-  deriveCustodyKeyFromEnv,
+  PANCAKE_PAGE_TOKEN_CONNECTOR_ID,
   PANCAKE_TOKEN_CONNECTOR_SERVICE,
   PancakeTokenConnectorService,
 } from './application/integration/pancake-token-connector.service';
-import { PgCredentialBroker } from './infra/integration/pg-credential-broker';
+import { PancakeMcpConnectorController } from './api/pancake-mcp-connector.controller';
+import {
+  PANCAKE_MCP_CONNECTOR_SERVICE,
+  PANCAKE_REMOTE_MCP_CONNECTOR_ID,
+  PancakeMcpConnectorService,
+  PancakeMcpSyncHandler,
+} from './application/integration/pancake-mcp-connector.service';
+import { createCredentialBroker } from './infra/integration/credential-broker.factory';
+import { createIntegrationSyncJobStore } from './infra/sync/sync-job-store.factory';
 import { CREDENTIAL_BROKER, type CredentialBrokerPort } from './ports/connector-credential-bundle';
 import { BUILD_IDENTITY } from './ports/runtime-policy';
 import { resolveRuntimeClassification } from './application/runtime/runtime-policy';
@@ -182,24 +191,14 @@ function operatorTagComposition(db: PostgresService, members: MembershipReader, 
 /** Composition root for the manual pilot loop and health delivery. */
 @Module({
   imports: [HealthModule, PilotLoopModule, OidcAuthModule],
-  controllers: [ConversationDraftController, OperatorClientController, IntegrationController, IntegrationCatalogController, IntegrationSyncController, PancakeTokenConnectorController, HybridObservationController, PancakeWebhookController, MetaLeadAdsFixtureController, MetaObservationAdmissionController, SyntheticProviderOAuthController, ConnectorHealthController, MembershipController, BrowserSessionController, SourceIntegrationController, SourceContinuityController, OperatorSyncHealthController, OperatorTagFixtureController, AdsReportingController, GoogleAdsAcquisitionController, MetaAdsAcquisitionController, TikTokAdsAcquisitionController, AdsMcpController],
+  controllers: [ConversationDraftController, OperatorClientController, IntegrationController, IntegrationCatalogController, IntegrationSyncController, PancakeTokenConnectorController, PancakeMcpConnectorController, HybridObservationController, PancakeWebhookController, MetaLeadAdsFixtureController, MetaObservationAdmissionController, SyntheticProviderOAuthController, ConnectorHealthController, MembershipController, BrowserSessionController, SourceIntegrationController, SourceContinuityController, OperatorSyncHealthController, OperatorTagFixtureController, AdsReportingController, GoogleAdsAcquisitionController, MetaAdsAcquisitionController, TikTokAdsAcquisitionController, AdsMcpController],
   providers: [
     { provide: BUILD_IDENTITY, useFactory: () => loadBuildIdentity(process.env) },
     {
       provide: CREDENTIAL_BROKER,
       inject: [PostgresService],
-      useFactory: (db: PostgresService): CredentialBrokerPort => {
-        let storeMode: 'postgres' | 'memory' = 'memory';
-        try {
-          storeMode = resolvePilotStoreMode(process.env);
-        } catch {
-          storeMode = 'memory';
-        }
-        const key = deriveCustodyKeyFromEnv(process.env, { allowEphemeralTestFallback: true });
-        return storeMode === 'postgres'
-          ? new PgCredentialBroker(db, key)
-          : new AesGcmCredentialBroker(key);
-      },
+      useFactory: (db: PostgresService): CredentialBrokerPort =>
+        createCredentialBroker(db, process.env),
     },
     {
       provide: PANCAKE_TOKEN_CONNECTOR_SERVICE,
@@ -208,19 +207,44 @@ function operatorTagComposition(db: PostgresService, members: MembershipReader, 
         new PancakeTokenConnectorService(sources, broker),
     },
     {
+      provide: PANCAKE_MCP_CONNECTOR_SERVICE,
+      inject: [SourceIntegrationService, CREDENTIAL_BROKER],
+      useFactory: (sources: SourceIntegrationService, broker: CredentialBrokerPort) =>
+        new PancakeMcpConnectorService(sources, broker),
+    },
+    {
       provide: CONNECTOR_SYNC_DISPATCHER,
-      inject: [PANCAKE_TOKEN_CONNECTOR_SERVICE, CREDENTIAL_BROKER],
-      useFactory: (pancakeConnector: PancakeTokenConnectorService, broker: CredentialBrokerPort) =>
-        new CompositeConnectorSyncDispatcher([new PancakeTokenSyncHandler(pancakeConnector, broker)]),
+      inject: [PANCAKE_TOKEN_CONNECTOR_SERVICE, PANCAKE_MCP_CONNECTOR_SERVICE, CREDENTIAL_BROKER],
+      useFactory: (
+        pancakeConnector: PancakeTokenConnectorService,
+        pancakeMcpConnector: PancakeMcpConnectorService,
+        broker: CredentialBrokerPort,
+      ) =>
+        new CompositeConnectorSyncDispatcher([
+          new PancakeTokenSyncHandler(pancakeConnector, broker),
+          new PancakeMcpSyncHandler(pancakeMcpConnector, broker),
+        ]),
+    },
+    {
+      provide: INTEGRATION_SYNC_JOB_STORE,
+      inject: [PostgresService],
+      useFactory: (db: PostgresService): IntegrationSyncJobStorePort =>
+        createIntegrationSyncJobStore(db, process.env),
     },
     {
       provide: INTEGRATION_SYNC_SERVICE,
-      inject: [SourceIntegrationService, OperatorSyncHealthQuery, CONNECTOR_SYNC_DISPATCHER],
+      inject: [
+        SourceIntegrationService,
+        OperatorSyncHealthQuery,
+        CONNECTOR_SYNC_DISPATCHER,
+        INTEGRATION_SYNC_JOB_STORE,
+      ],
       useFactory: (
         sources: SourceIntegrationService,
         health: OperatorSyncHealthQuery,
         dispatcher: ConnectorSyncDispatcherPort,
-      ) => new IntegrationSyncService(sources, health, undefined, undefined, dispatcher),
+        jobStore: IntegrationSyncJobStorePort,
+      ) => new IntegrationSyncService(sources, health, undefined, undefined, dispatcher, jobStore),
     },
     {
       provide: INTEGRATION_CATALOG_SERVICE,
@@ -239,6 +263,7 @@ function operatorTagComposition(db: PostgresService, members: MembershipReader, 
         return new IntegrationCatalogService(
           resolvePilotStoreMode() === 'postgres' ? new PgSourceIntegrationStore(db) : null,
           runtime,
+          new Set([PANCAKE_PAGE_TOKEN_CONNECTOR_ID, PANCAKE_REMOTE_MCP_CONNECTOR_ID]),
         );
       },
     },

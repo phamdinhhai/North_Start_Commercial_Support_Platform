@@ -90,6 +90,8 @@ describe('Migrator — PH3 T3-08', () => {
       '038_tiktok_ads_sync_stream',
       '039_browser_sessions',
       '040_connector_credentials',
+      '041_live_source_authority_and_credential_keyring',
+      '042_integration_sync_jobs',
     ]);
     expect(files.every((m) => m.up.length > 0 && m.down.length > 0)).toBe(true);
 

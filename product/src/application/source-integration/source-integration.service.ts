@@ -3,11 +3,17 @@ import { SourceIntegrationError, type SourceConnection, type SourceIntegrationSt
 import { validateSourceObservation } from './validation';
 import { assertSourceAdmission, assertSourceNativeIdentity, projectSourceTrust } from '../source-trust/source-trust';
 
-/** ADR-006/007: explicit admin simulation, no transport credentials or live capabilities. */
+export interface SourceIntegrationAllowedModes {
+  readonly synthetic: boolean;
+  readonly live: boolean;
+}
+
+/** ADR-006/007: workspace-scoped source integration supporting strict synthetic vs authorized live separation. */
 export class SourceIntegrationService {
   constructor(private readonly store: SourceIntegrationStore,
     private readonly authorizeLead: (ctx: AuthContext, leadId: string) => Promise<unknown>,
-    private readonly enabled = false) {}
+    private readonly enabled = false,
+    private readonly allowedModes: SourceIntegrationAllowedModes = { synthetic: true, live: true }) {}
   private gate() { if (!this.enabled) throw new SourceIntegrationError('SOURCE_INTEGRATION_DISABLED', 404); }
   private admin(ctx: AuthContext) {
     this.gate();
@@ -24,6 +30,9 @@ export class SourceIntegrationService {
       !['pancake','meta-page','zalo-personal','google-ads','tiktok-ads','meta-ads'].includes(input.provider) || !validRoute ||
       typeof input.pageId !== 'string' || !input.pageId || input.pageId.length > 256 || /[\x00-\x1f\x7f]/.test(input.pageId))
       throw new SourceIntegrationError('INPUT_INVALID',400);
+    const isLiveRoute = input.provider === 'pancake' && input.route === 'pancake-page-api';
+    if (isLiveRoute && !this.allowedModes.live) throw new SourceIntegrationError('SOURCE_SCOPE_MISMATCH', 403);
+    if (!isLiveRoute && !this.allowedModes.synthetic) throw new SourceIntegrationError('SOURCE_SCOPE_MISMATCH', 403);
     return this.store.createConnection(ctx,input);
   }
   async revokeConnection(ctx: AuthContext, id: string) { this.admin(ctx); return this.store.revokeConnection(ctx,id); }
@@ -39,6 +48,8 @@ export class SourceIntegrationService {
     this.admin(ctx);
     if (!options || Object.keys(options).join() !== 'claimResponsibility' || typeof options.claimResponsibility !== 'boolean') throw new SourceIntegrationError('INPUT_INVALID',400);
     const observation=validateSourceObservation(value);
+    if (observation.synthetic && !this.allowedModes.synthetic) throw new SourceIntegrationError('SOURCE_SCOPE_MISMATCH', 403);
+    if (!observation.synthetic && !this.allowedModes.live) throw new SourceIntegrationError('SOURCE_SCOPE_MISMATCH', 403);
     assertSourceNativeIdentity(observation);
     const connection=await this.connection(ctx,connectionId);
     assertSourceAdmission(observation,{workspaceId:ctx.workspaceId,connection});
