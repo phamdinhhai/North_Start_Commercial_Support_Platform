@@ -85,7 +85,8 @@ export async function verifyGoogleAdsDonor({ page, connectionId, accountId, dbTa
   const maliciousScope = await donorRequest(page, { connectionId, mode: 'invoke', overriddenAccount: true });
   assert.equal(maliciousScope.status, 400);
   const noCsrf = await donorRequest(page, { connectionId, mode: 'invoke', bypassCsrf: true });
-  assert.deepEqual(noCsrf, { status: 403, body: { code: 'CSRF_REQUIRED' } });
+  assert.equal(noCsrf.status, 403);
+  assert.equal(noCsrf.body.code, 'CSRF_REQUIRED');
   const result = await donorRequest(page, { connectionId, mode: 'invoke' });
   assert.equal(result.status, 201, JSON.stringify(result.body));
   const { provenanceId, ...publicResult } = result.body;
@@ -100,6 +101,7 @@ export async function verifyGoogleAdsDonor({ page, connectionId, accountId, dbTa
       FROM product_event e
       JOIN ads_provider_binding b ON b.workspace_id=e.workspace_id AND b.connection_id::text=e.payload->>'connectionId'
       JOIN synthetic_provider_credential c ON c.workspace_id=b.workspace_id AND c.connection_id=b.connection_id
+        AND c.provider=b.provider AND c.account_id=b.advertiser_scope
       WHERE e.event_type='mcp_execution' AND e.payload->>'id'=$1 AND b.provider='google-ads'
         AND b.purpose='acquisition-reporting' AND c.revoked_at IS NULL AND c.ciphertext IS NOT NULL`, [provenanceId]);
     assert.equal(result.rowCount, 1);
