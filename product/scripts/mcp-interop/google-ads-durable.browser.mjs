@@ -1,0 +1,132 @@
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { createInterface } from 'node:readline';
+import { fileURLToPath } from 'node:url';
+import { Client } from 'pg';
+
+const donorScript = fileURLToPath(new URL('./google_ads_donor_fixture.py', import.meta.url));
+const tool = 'read_google_campaign_report';
+
+/** Own one loopback donor subprocess. Uvicorn selects the port; no race to reserve and rebind it. */
+export async function startGoogleAdsDonor({ python, accountId, token, cwd }) {
+  assert.ok(python, 'The durable MCP acceptance lane requires a configured Python executable');
+  assert.match(accountId, /^\d{10}$/u);
+  assert.match(token, /^oauth-fixture-[A-Za-z0-9_-]{32,256}$/u);
+  const processEnv = Object.fromEntries(Object.entries(process.env)
+    .filter(([key]) => /^(SystemRoot|Path|Temp|Tmp|Lang|LC_ALL)$/iu.test(key)));
+  const child = spawn(python, ['-I', '-u', donorScript], {
+    cwd, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'],
+    env: { ...processEnv, NORTHSTAR_DONOR_GOOGLE_ACCOUNT: accountId,
+      NORTHSTAR_DONOR_GOOGLE_TOKEN: token, NORTHSTAR_DONOR_GOOGLE_PORT: '0' },
+  });
+  const lines = [createInterface({ input: child.stdout }), createInterface({ input: child.stderr })];
+  let dispatched = 0;
+  let log = '';
+  let closeChild;
+  const exited = new Promise(resolve => child.once('close', resolve));
+  const close = () => {
+    if (!closeChild) {
+      child.kill();
+      closeChild = exited.then(() => lines.forEach(reader => reader.close()));
+    }
+    return closeChild;
+  };
+  try {
+    const endpointUrl = await new Promise((resolve, reject) => {
+      const timeout = setTimeout(() => reject(new Error('Google MCP donor startup timed out: ' + log)), 30_000);
+      const finish = callback => value => { clearTimeout(timeout); callback(value); };
+      const ok = finish(resolve);
+      const fail = finish(reject);
+      child.once('error', fail);
+      child.once('close', code => fail(new Error(`Google MCP donor exited (${code}): ${log}`)));
+      for (const reader of lines) {
+        reader.on('line', line => {
+          if (line === 'NORTHSTAR_GOOGLE_DONOR_TOOL_EXECUTED') dispatched++;
+          log = (log + line.split(token).join('[redacted]') + '\n').slice(-4000);
+          const ready = /Uvicorn running on http:\/\/127\.0\.0\.1:(\d+)/u.exec(line);
+          if (ready) ok(`http://127.0.0.1:${ready[1]}/mcp`);
+        });
+      }
+    });
+    return { endpointUrl, close, dispatchCount: () => dispatched };
+  } catch (error) {
+    await close();
+    throw error;
+  }
+}
+
+async function donorRequest(page, { connectionId, mode, bypassCsrf = false, overriddenAccount = false }) {
+  return page.evaluate(async ({ connectionId, mode, bypassCsrf, overriddenAccount, tool }) => {
+    const session = await (await fetch('/v1/auth/session')).json();
+    const response = await fetch('/v1/ads/mcp/' + connectionId + '/' + mode, mode === 'tools' ? {} : {
+      method: 'POST', credentials: 'same-origin',
+      headers: { 'content-type': 'application/json', ...(!bypassCsrf && { 'X-CSRF-Token': session.csrfToken }) },
+      body: JSON.stringify({ tool, ...(overriddenAccount && { customer_id: '0000000000' }) }),
+    });
+    return { status: response.status, body: await response.json() };
+  }, { connectionId, mode, bypassCsrf, overriddenAccount, tool });
+}
+
+async function durableRead(dbTarget, query) {
+  const target = new URL(dbTarget);
+  assert.ok(target.hostname === '127.0.0.1' && /^\/qa_browser_[a-z0-9_]+$/u.test(target.pathname), 'Disposable browser database required');
+  const db = new Client({ connectionString: target.href });
+  try {
+    await db.connect();
+    return await query(db);
+  } finally {
+    await db.end();
+  }
+}
+
+export async function verifyGoogleAdsDonor({ page, connectionId, accountId, dbTarget, donor }) {
+  const tools = await donorRequest(page, { connectionId, mode: 'tools' });
+  assert.deepEqual(tools, { status: 200, body: { provider: 'google-ads', connectionId, tools: [tool] } });
+  const maliciousScope = await donorRequest(page, { connectionId, mode: 'invoke', overriddenAccount: true });
+  assert.equal(maliciousScope.status, 400);
+  const noCsrf = await donorRequest(page, { connectionId, mode: 'invoke', bypassCsrf: true });
+  assert.deepEqual(noCsrf, { status: 403, body: { code: 'CSRF_REQUIRED' } });
+  const result = await donorRequest(page, { connectionId, mode: 'invoke' });
+  assert.equal(result.status, 201, JSON.stringify(result.body));
+  const { provenanceId, ...publicResult } = result.body;
+  assert.match(provenanceId, /^[0-9a-f-]{36}$/u);
+  assert.deepEqual(publicResult, {
+    provider: 'google-ads', connectionId, tool, authority: 'SYNTHETIC_MCP_READ', completeness: 'UNKNOWN',
+    data: { customerId: accountId, campaignId: '42', campaignName: 'Donor Campaign', impressions: '0', costMicros: '9007199254740993' },
+  });
+  assert.equal(donor.dispatchCount(), 1, 'Exactly one authorized donor tool invocation must have executed');
+  await durableRead(dbTarget, async db => {
+    const result = await db.query(`SELECT e.workspace_id, e.payload, b.advertiser_scope, b.credential_version, c.version
+      FROM product_event e
+      JOIN ads_provider_binding b ON b.workspace_id=e.workspace_id AND b.connection_id::text=e.payload->>'connectionId'
+      JOIN synthetic_provider_credential c ON c.workspace_id=b.workspace_id AND c.connection_id=b.connection_id
+      WHERE e.event_type='mcp_execution' AND e.payload->>'id'=$1 AND b.provider='google-ads'
+        AND b.purpose='acquisition-reporting' AND c.revoked_at IS NULL AND c.ciphertext IS NOT NULL`, [provenanceId]);
+    assert.equal(result.rowCount, 1);
+    const row = result.rows[0];
+    assert.equal(row.workspace_id, 'qa-browser-a');
+    assert.equal(row.advertiser_scope, accountId);
+    assert.equal(row.credential_version, row.version);
+    assert.match(row.payload.actorId, /^[0-9a-f-]{36}$/u);
+    assert.deepEqual(row.payload, {
+      id: provenanceId, bindingId: connectionId, providerId: 'google-ads', connectionId,
+      actorId: row.payload.actorId, actorRole: 'admin', action: 'invoke', outcome: 'allowed', toolName: tool, completeness: 'UNKNOWN',
+    });
+  });
+  return provenanceId;
+}
+
+export async function verifyGoogleAdsDonorDenied({ page, foreign, connectionId, dbTarget, provenanceId, donor, revoke }) {
+  assert.equal((await donorRequest(foreign, { connectionId, mode: 'invoke' })).status, 403);
+  assert.equal((await revoke()).state, 'REVOKED');
+  const revoked = await donorRequest(page, { connectionId, mode: 'invoke' });
+  assert.deepEqual(revoked, { status: 403, body: { code: 'MCP_FORBIDDEN' } });
+  assert.equal(donor.dispatchCount(), 1, 'Foreign and revoked requests must not dispatch');
+  await durableRead(dbTarget, async db => {
+    const { rows } = await db.query(`SELECT payload->>'id' AS provenance
+      FROM product_event WHERE event_type='mcp_execution' AND payload->>'connectionId'=$1
+        AND payload->>'action'='invoke' AND payload->>'outcome'='allowed'`, [connectionId]);
+    assert.deepEqual(rows, [{ provenance: provenanceId }]);
+  });
+  return { provenanceId, dispatches: donor.dispatchCount(), foreignWorkspaceDenied: true, revokedCredentialDenied: true };
+}

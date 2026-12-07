@@ -65,13 +65,15 @@ def read_google_campaign_report(customer_id: str) -> CampaignReport:
     if len(rows) != 1:
         raise ToolError("Unexpected fixture output")
     row = rows[0]
-    return CampaignReport(
+    report = CampaignReport(
         customerId=customer_id,
         campaignId=str(row["campaign.id"]),
         campaignName=row["campaign.name"],
         impressions=str(row["metrics.impressions"]),
         costMicros=str(row["metrics.cost_micros"]),
     )
+    print("NORTHSTAR_GOOGLE_DONOR_TOOL_EXECUTED", flush=True)
+    return report
 
 
 tool = Tool.from_function(
