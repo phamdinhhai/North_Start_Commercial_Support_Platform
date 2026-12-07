@@ -1,3 +1,6 @@
+import { ConversationDraftController } from './api/conversation-draft.controller';
+import { ConversationDraftService } from './application/assist/conversation-draft.service';
+import { KnowledgeService } from './application/knowledge/knowledge.service';
 import { IntegrationController } from './api/integration.controller';
 import { isDeepStrictEqual } from 'node:util';
 import { resolve } from 'node:path';
@@ -151,8 +154,12 @@ function operatorTagComposition(db: PostgresService, members: MembershipReader, 
 /** Composition root for the manual pilot loop and health delivery. */
 @Module({
   imports: [HealthModule, PilotLoopModule, OidcAuthModule],
-  controllers: [OperatorClientController, IntegrationController, HybridObservationController, PancakeWebhookController, MetaLeadAdsFixtureController, MetaObservationAdmissionController, SyntheticProviderOAuthController, ConnectorHealthController, MembershipController, BrowserSessionController, SourceIntegrationController, SourceContinuityController, OperatorSyncHealthController, OperatorTagFixtureController, AdsReportingController, GoogleAdsAcquisitionController, MetaAdsAcquisitionController, TikTokAdsAcquisitionController, AdsMcpController],
+  controllers: [ConversationDraftController, OperatorClientController, IntegrationController, HybridObservationController, PancakeWebhookController, MetaLeadAdsFixtureController, MetaObservationAdmissionController, SyntheticProviderOAuthController, ConnectorHealthController, MembershipController, BrowserSessionController, SourceIntegrationController, SourceContinuityController, OperatorSyncHealthController, OperatorTagFixtureController, AdsReportingController, GoogleAdsAcquisitionController, MetaAdsAcquisitionController, TikTokAdsAcquisitionController, AdsMcpController],
   providers: [
+    { provide: ConversationDraftService, inject: [SourceIntegrationService, KnowledgeService],
+      useFactory: (source: SourceIntegrationService, knowledge: KnowledgeService) =>
+        new ConversationDraftService(source, knowledge, process.env.CONVERSATION_DRAFT_FIXTURE_ENABLED === 'true'
+          && process.env.AUTH_MODE === 'oidc' && isSyntheticRuntimeAllowed()) },
     { provide: MCP_ADS_ADAPTERS, useFactory: () => {
       const endpoint = process.env.NORTHSTAR_DONOR_GOOGLE_MCP_URL;
       return endpoint && isSyntheticRuntimeAllowed() && process.env.AUTH_MODE === 'oidc'
