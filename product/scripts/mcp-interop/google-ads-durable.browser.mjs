@@ -18,12 +18,22 @@ const providers = {
     tool: 'read_meta_campaign_report', accountArg: 'account_id',
     report: accountId => ({ accountId, campaignId: '61', reportDate: '2026-01-02', impressions: '0', spend: null, currency: 'USD' }),
   },
+  tiktok: {
+    script: './meta_tiktok_donor_fixture.py', marker: 'NORTHSTAR_TIKTOK_DONOR_TOOL_EXECUTED',
+    provider: 'tiktok-ads', account: /^\d{1,24}$/u, env: 'NORTHSTAR_DONOR_ADS',
+    tool: 'read_tiktok_campaign_report', accountArg: 'account_id',
+    report: accountId => ({ accountId, campaignId: '62', reportDate: '2026-01-02', impressions: null, spend: '12.340001', currency: null }),
+  },
 };
 
 export const startGoogleAdsDonor = input => startAdsDonor(providers.google, input);
 export const startMetaAdsDonor = input => {
   assert.ok(input.checkout, 'The durable Meta MCP acceptance lane requires the pinned donor checkout');
   return startAdsDonor(providers.meta, input);
+};
+export const startTikTokAdsDonor = input => {
+  assert.ok(input.checkout, 'The durable TikTok MCP acceptance lane requires the pinned donor checkout');
+  return startAdsDonor(providers.tiktok, input);
 };
 
 /** Own one loopback donor subprocess. Uvicorn selects the port; no race to reserve and rebind it. */
@@ -101,6 +111,7 @@ async function durableRead(dbTarget, query) {
 
 export const verifyGoogleAdsDonor = input => verifyAdsDonor(providers.google, input);
 export const verifyMetaAdsDonor = input => verifyAdsDonor(providers.meta, input);
+export const verifyTikTokAdsDonor = input => verifyAdsDonor(providers.tiktok, input);
 
 async function verifyAdsDonor(config, { page, connectionId, accountId, dbTarget, donor }) {
   const { provider, tool } = config;
@@ -144,6 +155,7 @@ async function verifyAdsDonor(config, { page, connectionId, accountId, dbTarget,
 
 export const verifyGoogleAdsDonorDenied = input => verifyAdsDonorDenied(providers.google, input);
 export const verifyMetaAdsDonorDenied = input => verifyAdsDonorDenied(providers.meta, input);
+export const verifyTikTokAdsDonorDenied = input => verifyAdsDonorDenied(providers.tiktok, input);
 
 async function verifyAdsDonorDenied(config, { page, foreign, connectionId, dbTarget, provenanceId, donor, revoke }) {
   assert.equal((await donorRequest(config, foreign, { connectionId, mode: 'invoke' })).status, 403);

@@ -127,7 +127,9 @@ def build_mcp(provider, donor, account, token):
     async def read_tiktok_campaign_report(account_id: str) -> CampaignReport:
         """Return one synthetic campaign BASIC report row via the pinned TikTok donor."""
         check_scope(account_id)
-        return await tiktok_report(donor, account)
+        report = await tiktok_report(donor, account)
+        print("NORTHSTAR_TIKTOK_DONOR_TOOL_EXECUTED", flush=True)
+        return report
 
     mcp = FastMCP(f"North Star {provider} donor fixture")
     tool = Tool.from_function(
