@@ -2,9 +2,9 @@
 
 Status is ACTIVE DEVELOPMENT BASELINE — TECHNICAL ACCEPTANCE PARTIAL, BUSINESS ACCEPTANCE OPEN.
 
-The [parallel delivery register](EXECUTION-REGISTER-20261207.md) records post-baseline implementation and hosted test identities. The integration branch below retains the baseline until the candidate passes the consolidation gate.
+The [parallel delivery register](EXECUTION-REGISTER-20261207.md) records current implementation and hosted test identities. The remote integration branch was fast-forwarded to `109630fd44df467d4c7d9fdb105f184d08de66ff` after all four jobs passed in run `47749792808`. The older accepted Google on-demand baseline is preserved below for lineage.
 
-## Accepted baseline candidate
+## Previous accepted Google on-demand baseline
 
 - Branch integration/product-rebaseline-20261203
 - Baseline implementation and hosted-tested candidate `a95770bfdfea81b15201a201d243a251000b006d`
