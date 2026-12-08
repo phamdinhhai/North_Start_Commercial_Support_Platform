@@ -188,12 +188,20 @@ export function InboxLeadIntakeDrawer({
                       Phát hiện {result.duplicateCandidates.length} hồ sơ có thể trùng (I-06 — không tự gộp)
                     </p>
                     <ul className="mt-1.5 space-y-1">
-                      {result.duplicateCandidates.map(c => (
-                        <li key={c.leadId} className="flex items-center justify-between gap-2">
-                          <span>{c.displayName ?? c.leadId}</span>
-                          <Link to={`/leads/${encodeURIComponent(c.leadId)}/show`} className="underline">Kiểm tra</Link>
-                        </li>
-                      ))}
+                      {result.duplicateCandidates.map((c, idx) => {
+                        const cid = c.leadId ?? c.entityId ?? `candidate-${idx}`;
+                        const isLeadCandidate = c.entityType !== 'customer' && Boolean(c.leadId ?? c.entityId);
+                        return (
+                          <li key={`${c.entityType ?? 'lead'}-${cid}-${idx}`} className="flex items-center justify-between gap-2">
+                            <span>{c.displayName ?? cid}</span>
+                            {isLeadCandidate ? (
+                              <Link to={`/leads/${encodeURIComponent(cid)}/show`} className="underline">Kiểm tra</Link>
+                            ) : (
+                              <Link to="/customers" className="underline">Khách hàng 360</Link>
+                            )}
+                          </li>
+                        );
+                      })}
                     </ul>
                   </div>
                 )}

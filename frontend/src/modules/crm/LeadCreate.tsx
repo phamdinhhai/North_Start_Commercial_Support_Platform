@@ -15,18 +15,11 @@ import { EmptyState, ErrorNotice, PageTitle } from '@/app/shared';
 import { northStart, NorthStartPermissionProvider, useSession, workspaceClassification } from '@/providers/north-start';
 import type { CrmIntakeResponse } from '@/api/crm-types';
 import { CsvLeadImportCard } from './CsvLeadImportCard';
-
-const SOURCE_CHANNELS = [
-  ['walk_in', 'Trực tiếp tại trung tâm'],
-  ['phone_inbound', 'Hotline / Điện thoại đến'],
-  ['facebook_messenger', 'Facebook / Messenger'],
-  ['zalo', 'Zalo'],
-  ['website_form', 'Biểu mẫu Website'],
-  ['meta_lead_ads', 'Meta Lead Ads'],
-  ['tiktok_lead', 'TikTok Lead'],
-  ['referral', 'Giới thiệu từ học viên / phụ huynh'],
-  ['other', 'Kênh khác'],
-] as const;
+import {
+  buildManualLeadIntakePayload,
+  CRM_SOURCE_CHANNELS,
+  type CrmSourceChannelValue,
+} from './crm-payload-contracts';
 
 function SyntheticLeadCreate() {
   return (
@@ -79,7 +72,7 @@ function RealLeadIntakeForm() {
   const [displayName, setDisplayName] = useState('');
   const [phone, setPhone] = useState('');
   const [email, setEmail] = useState('');
-  const [sourceChannel, setSourceChannel] = useState('walk_in');
+  const [sourceChannel, setSourceChannel] = useState<CrmSourceChannelValue>('walk_in');
   const [utterance, setUtterance] = useState('');
   const [currentLevel, setCurrentLevel] = useState('');
   const [targetCourse, setTargetCourse] = useState('');
@@ -104,35 +97,25 @@ function RealLeadIntakeForm() {
   async function submitIntake(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (pending) return;
-    const trimmedName = displayName.trim();
-    if (!trimmedName) {
-      setError('Vui lòng nhập họ tên học viên / khách tiềm năng.');
-      return;
-    }
 
-    const customFields: Record<string, string> = {};
-    if (currentLevel.trim()) customFields.current_level = currentLevel.trim();
-    if (targetCourse.trim()) customFields.target_course = targetCourse.trim();
-    if (learningGoal.trim()) customFields.learning_goal = learningGoal.trim();
-    if (preferredSchedule.trim()) customFields.preferred_schedule = preferredSchedule.trim();
-    if (expectedStartDate.trim()) customFields.expected_start_date = expectedStartDate.trim();
-
-    const parsedValue = expectedValueMinor.trim() ? Number(expectedValueMinor.trim()) : undefined;
-    if (createDeal && expectedValueMinor.trim() && (!Number.isFinite(parsedValue) || (parsedValue ?? -1) < 0)) {
-      setError('Giá trị học phí dự kiến (VND) phải là số không âm.');
-      return;
-    }
-
-    const payload: Record<string, unknown> = {
-      intakeMode: 'manual_capture',
-      displayName: trimmedName,
+    const built = buildManualLeadIntakePayload({
+      displayName,
       sourceChannel,
-      ...(phone.trim() ? { phone: phone.trim() } : {}),
-      ...(email.trim() ? { email: email.trim() } : {}),
-      ...(utterance.trim() ? { utterance: utterance.trim() } : {}),
-      ...(Object.keys(customFields).length > 0 ? { customFields } : {}),
-      ...(createDeal ? { createDeal: true, ...(parsedValue !== undefined ? { expectedValueMinor: Math.round(parsedValue) } : {}) } : {}),
-    };
+      phone,
+      email,
+      utterance,
+      currentLevel,
+      targetCourse,
+      learningGoal,
+      preferredSchedule,
+      expectedStartDate,
+      createDeal,
+      expectedValueMinor,
+    });
+    if (!built.ok) {
+      setError(built.error);
+      return;
+    }
 
     const token = ++epochRef.current;
     const ticket = northStart.generation;
@@ -142,7 +125,7 @@ function RealLeadIntakeForm() {
     try {
       const created = await northStart.request<CrmIntakeResponse>('/v1/crm/intake', {
         method: 'POST',
-        body: JSON.stringify(payload),
+        body: JSON.stringify(built.payload),
         redirectOnForbidden: false,
       });
       if (token !== epochRef.current || ticket !== northStart.generation) return;
@@ -229,18 +212,30 @@ function RealLeadIntakeForm() {
                 <CardContent className="space-y-2 text-xs text-amber-950">
                   <p>Phát hiện {result.duplicateCandidates.length} hồ sơ có dấu hiệu trùng lặp. Hãy rà soát thủ công trước khi liên kết Customer 360:</p>
                   <ul className="space-y-1.5">
-                    {result.duplicateCandidates.map(candidate => (
-                      <li key={candidate.leadId} className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-amber-200 bg-white px-3 py-2">
-                        <span>
-                          <strong>{candidate.displayName || candidate.leadId}</strong>
-                          {candidate.phone ? ` · ${candidate.phone}` : ''}
-                          {candidate.matchReason ? ` · ${candidate.matchReason}` : ''}
-                        </span>
-                        <Link to={`/leads/${encodeURIComponent(candidate.leadId)}/show`} className="font-medium text-primary underline">
-                          Kiểm tra hồ sơ
-                        </Link>
-                      </li>
-                    ))}
+                    {result.duplicateCandidates.map((candidate, idx) => {
+                      const candidateId = candidate.leadId ?? candidate.entityId ?? `candidate-${idx}`;
+                      const isLeadCandidate = candidate.entityType !== 'customer' && Boolean(candidate.leadId ?? candidate.entityId);
+                      const matchedContact = candidate.phone ?? candidate.maskedValue ?? '';
+                      const matchLabel = candidate.matchReason ?? (candidate.matchKind ? `Trùng ${candidate.matchKind}` : '');
+                      return (
+                        <li key={`${candidate.entityType ?? 'lead'}-${candidateId}-${idx}`} className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-amber-200 bg-white px-3 py-2">
+                          <span>
+                            <strong>{candidate.displayName || candidateId}</strong>
+                            {matchedContact ? ` · ${matchedContact}` : ''}
+                            {matchLabel ? ` · ${matchLabel}` : ''}
+                          </span>
+                          {isLeadCandidate ? (
+                            <Link to={`/leads/${encodeURIComponent(candidateId)}/show`} className="font-medium text-primary underline">
+                              Kiểm tra hồ sơ
+                            </Link>
+                          ) : (
+                            <Link to="/customers" className="font-medium text-primary underline">
+                              Mở Khách hàng 360
+                            </Link>
+                          )}
+                        </li>
+                      );
+                    })}
                   </ul>
                 </CardContent>
               </Card>
@@ -262,8 +257,13 @@ function RealLeadIntakeForm() {
                     </div>
                     <div className="grid gap-1.5">
                       <Label htmlFor="intake-source-channel">Kênh tiếp nhận</Label>
-                      <select id="intake-source-channel" value={sourceChannel} onChange={e => setSourceChannel(e.target.value)} className="h-10 rounded-md border bg-background px-3 text-sm">
-                        {SOURCE_CHANNELS.map(([val, label]) => <option key={val} value={val}>{label}</option>)}
+                      <select
+                        id="intake-source-channel"
+                        value={sourceChannel}
+                        onChange={e => setSourceChannel(e.target.value as CrmSourceChannelValue)}
+                        className="h-10 rounded-md border bg-background px-3 text-sm"
+                      >
+                        {CRM_SOURCE_CHANNELS.map(([val, label]) => <option key={val} value={val}>{label}</option>)}
                       </select>
                     </div>
                     <div className="grid gap-1.5">
@@ -277,8 +277,8 @@ function RealLeadIntakeForm() {
                   </div>
 
                   <div className="grid gap-1.5">
-                    <Label htmlFor="intake-utterance">Nội dung trao đổi / Nhu cầu ban đầu</Label>
-                    <Textarea id="intake-utterance" rows={3} value={utterance} onChange={e => setUtterance(e.target.value)} placeholder="Ghi nhận nguyên văn yêu cầu tư vấn của học viên hoặc phụ huynh..." />
+                    <Label htmlFor="intake-utterance">Nội dung trao đổi / Nhu cầu ban đầu *</Label>
+                    <Textarea id="intake-utterance" required rows={3} value={utterance} onChange={e => setUtterance(e.target.value)} placeholder="Ghi nhận nguyên văn yêu cầu tư vấn của học viên hoặc phụ huynh..." />
                   </div>
 
                   <div className="rounded-lg border bg-muted/20 p-4">

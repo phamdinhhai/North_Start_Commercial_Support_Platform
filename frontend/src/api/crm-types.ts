@@ -1,8 +1,11 @@
 /** Native CRM (Configurable Pipelines, Cockpit, Reporting, Customer 360), Dashboard Summary, and Discovery API contracts. */
 
 export interface CrmDuplicateCandidate {
-  readonly leadId: string; readonly displayName?: string; readonly status?: string;
-  readonly phone?: string | null; readonly matchField?: string; readonly matchReason?: string; readonly customerId?: string | null;
+  readonly leadId?: string; readonly entityType?: 'customer' | 'lead'; readonly entityId?: string;
+  readonly displayName?: string; readonly status?: string; readonly phone?: string | null;
+  readonly maskedValue?: string | null; readonly matchKind?: 'phone' | 'email' | string;
+  readonly matchField?: string; readonly matchReason?: string; readonly customerId?: string | null;
+  readonly autoMerged?: false;
 }
 
 export interface EducationCustomFields {
@@ -384,6 +387,11 @@ export interface CrmCustomerLinkedLead {
   readonly reason?: string;
 }
 
+export interface CrmCustomerContactPoint {
+  readonly id?: string; readonly kind: 'phone' | 'email' | 'zalo' | 'facebook' | 'other';
+  readonly maskedValue?: string; readonly value?: string; readonly isPrimary?: boolean;
+}
+
 export interface CrmCustomerRecord {
   readonly customerId?: string;
   readonly id?: string;
@@ -391,6 +399,7 @@ export interface CrmCustomerRecord {
   readonly phone?: string | null;
   readonly email?: string | null;
   readonly channels?: readonly CrmCustomerChannel[];
+  readonly contactPoints?: readonly CrmCustomerContactPoint[];
   readonly linkedLeads?: readonly CrmCustomerLinkedLead[];
   readonly linkedLeadIds?: readonly string[];
   readonly notes?: string | null;

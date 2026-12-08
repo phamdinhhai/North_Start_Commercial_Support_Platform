@@ -32,6 +32,7 @@ test('App and LeadCreate enable governed real lead intake for admin/manager/sale
   const provider = readFileSync(resolve(root, 'src/providers/north-start.tsx'), 'utf8');
   const leadList = readFileSync(resolve(root, 'src/modules/crm/LeadList.tsx'), 'utf8');
   const leadCreate = readFileSync(resolve(root, 'src/modules/crm/LeadCreate.tsx'), 'utf8');
+  const crmContracts = readFileSync(resolve(root, 'src/modules/crm/crm-payload-contracts.ts'), 'utf8');
   const csvCard = readFileSync(resolve(root, 'src/modules/crm/CsvLeadImportCard.tsx'), 'utf8');
 
   assert.match(provider, /canIntake:\(s:Session\)=>\[['"]admin['"],['"]manager['"],['"]sales['"]\]\.includes/);
@@ -41,9 +42,10 @@ test('App and LeadCreate enable governed real lead intake for admin/manager/sale
   assert.match(leadList, /canCreate = NorthStartPermissionProvider\.canIntake\(session\)/);
 
   assert.match(leadCreate, /\/v1\/crm\/intake/);
-  assert.match(leadCreate, /intakeMode:\s*'manual_capture'/);
+  assert.match(leadCreate, /buildManualLeadIntakePayload/);
+  assert.match(crmContracts, /intakeMode:\s*'manual_capture'/);
   for (const field of ['current_level', 'target_course', 'learning_goal', 'preferred_schedule', 'expected_start_date']) {
-    assert.ok(leadCreate.includes(field), `LeadCreate must include Education field ${field}`);
+    assert.ok(crmContracts.includes(field), `LeadCreate payload contract must include Education field ${field}`);
   }
   assert.match(leadCreate, /createDeal/);
   assert.match(leadCreate, /expectedValueMinor/);

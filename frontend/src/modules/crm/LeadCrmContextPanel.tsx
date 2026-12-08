@@ -144,14 +144,24 @@ export function LeadCrmContextPanel({ leadId, revision }: { readonly leadId: str
               Cảnh báo hồ sơ có thể trùng ({duplicates.length}) — I-06 không tự động gộp
             </p>
             <ul className="mt-2 space-y-1">
-              {duplicates.map(candidate => (
-                <li key={candidate.leadId} className="flex flex-wrap items-center justify-between gap-2">
-                  <span>{candidate.displayName ?? candidate.leadId}{candidate.phone ? ` · ${candidate.phone}` : ''}</span>
-                  <Link to={`/leads/${encodeURIComponent(candidate.leadId)}/show`} className="font-medium underline">
-                    Xem hồ sơ
-                  </Link>
-                </li>
-              ))}
+              {duplicates.map((candidate, idx) => {
+                const candidateId = candidate.leadId ?? candidate.entityId ?? `candidate-${idx}`;
+                const isLeadCandidate = candidate.entityType !== 'customer' && Boolean(candidate.leadId ?? candidate.entityId);
+                return (
+                  <li key={`${candidate.entityType ?? 'lead'}-${candidateId}-${idx}`} className="flex flex-wrap items-center justify-between gap-2">
+                    <span>{candidate.displayName ?? candidateId}{candidate.phone || candidate.maskedValue ? ` · ${candidate.phone ?? candidate.maskedValue}` : ''}</span>
+                    {isLeadCandidate ? (
+                      <Link to={`/leads/${encodeURIComponent(candidateId)}/show`} className="font-medium underline">
+                        Xem hồ sơ
+                      </Link>
+                    ) : (
+                      <Link to="/customers" className="font-medium underline">
+                        Khách hàng 360
+                      </Link>
+                    )}
+                  </li>
+                );
+              })}
             </ul>
           </div>
         )}
