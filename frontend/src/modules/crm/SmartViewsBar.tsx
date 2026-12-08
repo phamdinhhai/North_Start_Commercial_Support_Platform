@@ -38,7 +38,9 @@ export function matchesLeadSmartView(
   const statuses = Array.isArray(filters.statuses) ? (filters.statuses as string[]) : null;
   const includeUnassigned = Boolean(filters.includeUnassigned);
   if (statuses && statuses.length > 0) {
-    const statusMatch = statuses.includes(lead.status);
+    const normalizeStatus = (value: string) => (value === 'Follow-up' ? 'FollowUp' : value);
+    const normalizedLeadStatus = normalizeStatus(lead.status);
+    const statusMatch = statuses.some(s => normalizeStatus(s) === normalizedLeadStatus);
     const unassignedMatch = includeUnassigned && !lead.ownerUserId;
     if (!statusMatch && !unassignedMatch) return false;
   }
@@ -291,7 +293,8 @@ export function SmartViewsBar({
                   <option value="New">New</option>
                   <option value="Accepted">Accepted</option>
                   <option value="Contacting">Contacting</option>
-                  <option value="Follow-up">Follow-up</option>
+                  <option value="FollowUp">FollowUp</option>
+                  <option value="Follow-up">Follow-up (legacy)</option>
                   <option value="Unknown">Unknown</option>
                   <option value="Won">Won</option>
                   <option value="Lost">Lost</option>

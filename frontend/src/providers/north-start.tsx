@@ -22,13 +22,13 @@ export interface NorthStartRequestOptions extends RequestInit {redirectOnForbidd
 export const northStart={
  get session(){return current;},get generation(){return generation;},
  async request<T=any>(path:string,init:NorthStartRequestOptions={}):Promise<T>{
-  if(!path.startsWith('/v1/')||path.startsWith('//'))throw new Error('Chá»‰ cho phĂ©p API North Start cĂ¹ng origin.');
+  if(!path.startsWith('/v1/')||path.startsWith('//'))throw new Error('Chỉ cho phép API North Start cùng origin.');
   const {redirectOnForbidden=true,...fetchInit}=init;
   const ticket=generation;const mutation=fetchInit.method&&fetchInit.method!=='GET';
   const response=await fetch(path,{...fetchInit,cache:'no-store',credentials:'same-origin',redirect:'error',headers:{...(mutation?{'Content-Type':'application/json','X-CSRF-Token':current.csrfToken??''}:{}),...fetchInit.headers}});
-  const body=response.status===204?null:await response.json().catch(()=>({code:'INVALID_RESPONSE',message:'Pháº£n há»“i khĂ´ng há»£p lá»‡.'}));
-  if(ticket!==generation)throw new HttpError('PhiĂªn hoáº·c workspace Ä‘Ă£ thay Ä‘á»•i.',409,{code:'STALE_SESSION'});
-  if(!response.ok){if(response.status===401){current={authenticated:false,loginAvailable:true};generation++;changed();}else if(response.status===403&&redirectOnForbidden){window.location.hash='#/access-denied';generation++;changed();}throw new HttpError(body?.message??body?.code??'YĂªu cáº§u khĂ´ng thĂ nh cĂ´ng.',response.status,body);}
+  const body=response.status===204?null:await response.json().catch(()=>({code:'INVALID_RESPONSE',message:'Phản hồi không hợp lệ.'}));
+  if(ticket!==generation)throw new HttpError('Phiên hoặc workspace đã thay đổi.',409,{code:'STALE_SESSION'});
+  if(!response.ok){if(response.status===401){current={authenticated:false,loginAvailable:true};generation++;changed();}else if(response.status===403&&redirectOnForbidden){window.location.hash='#/access-denied';generation++;changed();}throw new HttpError(body?.message??body?.code??'Yêu cầu không thành công.',response.status,body);}
   return body as T;
  },
  async refresh(){const fresh=await northStart.request<Session>('/v1/auth/session');if(identity(fresh)!==identity(current))generation++;current=fresh;changed();return fresh;},
@@ -49,7 +49,7 @@ export const northStart={
  async command(leadId:string,version:number,path:string,body:Record<string,unknown>,operationKey=crypto.randomUUID()){return northStart.request('/v1/pilot/leads/'+encodeURIComponent(leadId)+path,{method:'POST',body:JSON.stringify({...body,expectedVersion:version,idempotencyKey:operationKey})});},
 };
 const SessionContext=createContext({session:current,generation:0,refresh:northStart.refresh,logout:northStart.logout});
-export function SessionProvider({children}:{children:ReactNode}){const [state,setState]=useState({session:current,generation});const [loading,setLoading]=useState(true);const [error,setError]=useState('');useEffect(()=>{const update=()=>setState({session:current,generation});const refresh=()=>{void northStart.refresh().catch(e=>setError(e.message)).finally(()=>setLoading(false));};window.addEventListener('north-start-session',update);window.addEventListener('focus',refresh);refresh();return()=>{window.removeEventListener('north-start-session',update);window.removeEventListener('focus',refresh);};},[]);if(loading)return <div className="grid min-h-screen place-items-center">Äang kiá»ƒm tra phiĂªn North Startâ€¦</div>;return <SessionContext.Provider value={{...state,refresh:northStart.refresh,logout:northStart.logout}}>{error&&<p role="alert" className="bg-amber-50 p-2 text-center text-sm">{error}</p>}{children}</SessionContext.Provider>;}
+export function SessionProvider({children}:{children:ReactNode}){const [state,setState]=useState({session:current,generation});const [loading,setLoading]=useState(true);const [error,setError]=useState('');useEffect(()=>{const update=()=>setState({session:current,generation});const refresh=()=>{void northStart.refresh().catch(e=>setError(e.message)).finally(()=>setLoading(false));};window.addEventListener('north-start-session',update);window.addEventListener('focus',refresh);refresh();return()=>{window.removeEventListener('north-start-session',update);window.removeEventListener('focus',refresh);};},[]);if(loading)return <div className="grid min-h-screen place-items-center">Đang kiểm tra phiên North Start…</div>;return <SessionContext.Provider value={{...state,refresh:northStart.refresh,logout:northStart.logout}}>{error&&<p role="alert" className="bg-amber-50 p-2 text-center text-sm">{error}</p>}{children}</SessionContext.Provider>;}
 export const useSession=()=>useContext(SessionContext);
 export const workspaceClassification = (session: Session): 'synthetic' | 'real' => {
   if (session.syntheticOnly) return 'synthetic';
@@ -91,7 +91,7 @@ export function buildLoginHref(hash = typeof window !== 'undefined' ? window.loc
   })();
   return `/v1/auth/login?returnTo=${encodeURIComponent('/v1/app/' + safeHash)}`;
 }
-export const NorthStartAuthProvider:AuthProvider={login:async()=>{window.location.assign(buildLoginHref());},logout:northStart.logout,checkAuth:async()=>{if(!current.authenticated)throw new Error('ÄÄƒng nháº­p láº¡i.');},checkError:async error=>{if(error.status===401)throw error;},getIdentity:async()=>({id:current.context?.userId??'unknown',fullName:subjectLabel(current)}),getPermissions:async()=>current.context?.role,canAccess:async({action})=>action==='list'||action==='show'||(action==='create'?NorthStartPermissionProvider.canIntake(current):NorthStartPermissionProvider.canWrite(current))};
+export const NorthStartAuthProvider:AuthProvider={login:async()=>{window.location.assign(buildLoginHref());},logout:northStart.logout,checkAuth:async()=>{if(!current.authenticated)throw new Error('Đăng nhập lại.');},checkError:async error=>{if(error.status===401)throw error;},getIdentity:async()=>({id:current.context?.userId??'unknown',fullName:subjectLabel(current)}),getPermissions:async()=>current.context?.role,canAccess:async({action})=>action==='list'||action==='show'||(action==='create'?NorthStartPermissionProvider.canIntake(current):NorthStartPermissionProvider.canWrite(current))};
 const cursors=new Map<string,string>();
 export const NorthStartDataProvider:DataProvider={
  getList:async(resource,params)=>{if(resource!=='leads')throw new HttpError('Unsupported resource',404);const page=params.pagination?.page??1;const limit=params.pagination?.perPage??25;const search=typeof params.filter?.q==='string'?params.filter.q.trim():'';const classification=workspaceClassification(current);const key=identity(current)+':'+classification+':'+limit+':'+search+':';const after=page===1?undefined:cursors.get(key+page);if(page>1&&!after)throw new HttpError('Cursor required',400);const result=await northStart.request<{items:LeadRecord[];nextCursor?:string}>('/v1/pilot/leads?classification='+classification+'&limit='+limit+(search.length>=2?'&search='+encodeURIComponent(search):'')+(after?'&after='+encodeURIComponent(after):''));if(result.nextCursor)cursors.set(key+(page+1),result.nextCursor);return {data:result.items.map(NorthStartResourceMapper.lead) as any,pageInfo:{hasNextPage:!!result.nextCursor,hasPreviousPage:page>1}};},
@@ -99,5 +99,5 @@ export const NorthStartDataProvider:DataProvider={
  getMany:async(_resource,params)=>({data:await Promise.all(params.ids.map(async id=>NorthStartResourceMapper.detail(await northStart.request<LeadDetail>('/v1/pilot/leads/'+encodeURIComponent(id))))) as any}),
  getManyReference:async()=>({data:[],total:0}),
  create:async(_resource,params)=>{const result=await northStart.request<{leadId:string}>('/v1/pilot/scenarios',{method:'POST',body:JSON.stringify(params.data)});return {data:{...params.data,id:result.leadId} as any};},
- update:async()=>{throw new HttpError('DĂ¹ng hĂ nh Ä‘á»™ng cĂ³ phiĂªn báº£n vĂ  kiá»ƒm toĂ¡n.',405);},updateMany:async()=>{throw new HttpError('KhĂ´ng cho phĂ©p sá»­a hĂ ng loáº¡t.',405);},delete:async()=>{throw new HttpError('KhĂ´ng cho phĂ©p xĂ³a Lead.',405);},deleteMany:async()=>{throw new HttpError('KhĂ´ng cho phĂ©p xĂ³a Lead.',405);},
+ update:async()=>{throw new HttpError('Dùng hành động có phiên bản và kiểm toán.',405);},updateMany:async()=>{throw new HttpError('Không cho phép sửa hàng loạt.',405);},delete:async()=>{throw new HttpError('Không cho phép xóa Lead.',405);},deleteMany:async()=>{throw new HttpError('Không cho phép xóa Lead.',405);},
 };
