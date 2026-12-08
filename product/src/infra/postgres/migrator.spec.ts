@@ -94,6 +94,9 @@ describe('Migrator — PH3 T3-08', () => {
       '042_integration_sync_jobs',
       '043_live_ads_and_connector_authority',
       '044_integration_sync_schedules',
+      '045_native_crm_core_and_education_profile',
+      '046_priority_connectors_live_authority',
+      '047_real_knowledge_governance_and_dashboard',
     ]);
     expect(files.every((m) => m.up.length > 0 && m.down.length > 0)).toBe(true);
 

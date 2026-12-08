@@ -77,6 +77,8 @@ const requiredSuites = [
   'src/infra/integration/pg-live-ads-authority.integration.spec.ts',
   'src/infra/sync/pg-integration-sync-job.integration.spec.ts',
   'src/infra/sync/pg-integration-sync-schedule.integration.spec.ts',
+  'src/infra/crm/pg-native-crm.store.integration.spec.ts',
+  'src/infra/dashboard/pg-dashboard-summary.reader.integration.spec.ts',
 ];
 
 /** Every PostgreSQL suite on disk must be required, so a new suite can never be silently skipped. */

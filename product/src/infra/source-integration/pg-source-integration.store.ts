@@ -12,8 +12,9 @@ import type { SourceReceiptIntakeObserver } from '../attention/attention-receipt
 
 type ConnectionRow = {id:string;workspace_id:string;provider:SourceConnection['provider'];route:SourceConnection['route'];page_id:string;status:SourceConnection['status']};
 type ReceiptRow = {id:string;connection_id:string;receipt_id:string;lead_id:string|null;envelope_id:string|null;disposition:Exclude<SourceReceipt['disposition'],'receipt_duplicate'>;quarantine_reason:SourceReceipt['quarantineReason'];observation:Omit<SourceObservation,'rawPayload'>;receipt_digest:ContentDigest;event_id:string|null;revision:string|null};
+const LIVE_SOURCE_ROUTES = new Set<SourceConnection['route']>(['pancake-page-api', 'meta-page-api', 'zalo-personal-companion']);
 const connectionHealth = (route: SourceConnection['route']): SourceConnection['health'] =>
-  route === 'pancake-page-api' ? 'LIVE_READ_ONLY' : 'SYNTHETIC_ONLY';
+  LIVE_SOURCE_ROUTES.has(route) ? 'LIVE_READ_ONLY' : 'SYNTHETIC_ONLY';
 const connection = (r:ConnectionRow):SourceConnection => ({id:r.id,workspaceId:r.workspace_id,provider:r.provider,route:r.route,pageId:r.page_id,status:r.status,health:connectionHealth(r.route)});
 const receipt = (r:ReceiptRow, duplicate=false):SourceReceipt => ({receiptId:r.receipt_id,connectionId:r.connection_id,leadId:r.lead_id,envelopeId:r.envelope_id,disposition:duplicate?'receipt_duplicate':r.disposition,quarantineReason:r.quarantine_reason,verification:'UNVERIFIED',completeness:'UNKNOWN'});
 const fail = (code:string,status=409):never=>{throw new SourceIntegrationError(code,status);};
@@ -69,7 +70,7 @@ export class PgSourceIntegrationStore implements SourceIntegrationStore {
       if(!c)return fail('CONNECTION_NOT_FOUND',404);
       if(c.status!=='active')return fail('CONNECTION_REVOKED',403);
       if(c.provider!==o.provider || c.route!==o.route || c.page_id!==o.accountId)return fail('SOURCE_SCOPE_MISMATCH',403);
-      const isLiveConnection = c.route === 'pancake-page-api';
+      const isLiveConnection = LIVE_SOURCE_ROUTES.has(c.route);
       if(isLiveConnection !== (!o.synthetic && o.sourceAuthority === 'authorized_live_api'))return fail('SOURCE_SCOPE_MISMATCH',403);
       const { observedAt: _observedAt, ...stableForDigest } = o;
       const serialized=canonicalizePayload(stableForDigest);

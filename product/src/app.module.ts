@@ -21,6 +21,8 @@ class OperatorClientController {
 }
 import { HealthModule } from './scripts/health.module';
 import { PilotLoopModule } from './scripts/pilot-loop.module';
+import { NativeCrmModule } from './scripts/native-crm.module';
+import { DashboardSummaryModule } from './scripts/dashboard-summary.module';
 import { ConnectorHealthController } from './api/connector-health.controller';
 import { ConnectorHealthQuery } from './application/observability/connector-health';
 import { JsonLogger } from './infra/observability/json-logger';
@@ -148,6 +150,34 @@ import {
   MetaSystemUserConnectorService,
   MetaSystemUserSyncHandler,
 } from './application/integration/meta-system-user-connector.service';
+import { MetaAdsOAuthConnectorController } from './api/meta-ads-oauth-connector.controller';
+import {
+  META_ADS_OAUTH_CONNECTOR_ID,
+  META_ADS_OAUTH_CONNECTOR_SERVICE,
+  MetaAdsOAuthConnectorService,
+  MetaAdsOAuthSyncHandler,
+} from './application/integration/meta-ads-oauth-connector.service';
+import { MetaLeadAdsConnectorController } from './api/meta-lead-ads-connector.controller';
+import {
+  META_LEAD_ADS_CONNECTOR_ID,
+  META_LEAD_ADS_CONNECTOR_SERVICE,
+  MetaLeadAdsConnectorService,
+  MetaLeadAdsSyncHandler,
+} from './application/integration/meta-lead-ads-connector.service';
+import { TikTokAdsConnectorController } from './api/tiktok-ads-connector.controller';
+import {
+  TIKTOK_ADS_CONNECTOR_ID,
+  TIKTOK_ADS_CONNECTOR_SERVICE,
+  TikTokAdsConnectorService,
+  TikTokAdsSyncHandler,
+} from './application/integration/tiktok-ads-connector.service';
+import { ZaloPersonalCompanionConnectorController } from './api/zalo-personal-companion-connector.controller';
+import {
+  ZALO_PERSONAL_COMPANION_CONNECTOR_ID,
+  ZALO_PERSONAL_COMPANION_CONNECTOR_SERVICE,
+  ZaloPersonalCompanionConnectorService,
+  ZaloPersonalCompanionSyncHandler,
+} from './application/integration/zalo-personal-companion-connector.service';
 import { IntegrationSyncScheduleController } from './api/integration-sync-schedule.controller';
 import { RecurringSyncWorkerService } from './application/integration/recurring-sync-worker.service';
 import { createIntegrationSyncScheduleStore } from './infra/sync/pg-integration-sync-schedule.store';
@@ -224,8 +254,8 @@ function operatorTagComposition(db: PostgresService, members: MembershipReader, 
 
 /** Composition root for the manual pilot loop and health delivery. */
 @Module({
-  imports: [HealthModule, PilotLoopModule, OidcAuthModule],
-  controllers: [ConversationDraftController, OperatorClientController, IntegrationController, IntegrationCatalogController, IntegrationSyncController, IntegrationSyncScheduleController, PancakeTokenConnectorController, PancakeMcpConnectorController, PancakePosConnectorController, HubSpotPrivateAppConnectorController, MetaSystemUserConnectorController, HybridObservationController, PancakeWebhookController, MetaLeadAdsFixtureController, MetaObservationAdmissionController, SyntheticProviderOAuthController, ConnectorHealthController, MembershipController, BrowserSessionController, SourceIntegrationController, SourceContinuityController, OperatorSyncHealthController, OperatorTagFixtureController, AdsReportingController, GoogleAdsAcquisitionController, MetaAdsAcquisitionController, TikTokAdsAcquisitionController, AdsMcpController],
+  imports: [HealthModule, PilotLoopModule, OidcAuthModule, NativeCrmModule, DashboardSummaryModule],
+  controllers: [ConversationDraftController, OperatorClientController, IntegrationController, IntegrationCatalogController, IntegrationSyncController, IntegrationSyncScheduleController, PancakeTokenConnectorController, PancakeMcpConnectorController, PancakePosConnectorController, HubSpotPrivateAppConnectorController, MetaSystemUserConnectorController, MetaAdsOAuthConnectorController, MetaLeadAdsConnectorController, TikTokAdsConnectorController, ZaloPersonalCompanionConnectorController, HybridObservationController, PancakeWebhookController, MetaLeadAdsFixtureController, MetaObservationAdmissionController, SyntheticProviderOAuthController, ConnectorHealthController, MembershipController, BrowserSessionController, SourceIntegrationController, SourceContinuityController, OperatorSyncHealthController, OperatorTagFixtureController, AdsReportingController, GoogleAdsAcquisitionController, MetaAdsAcquisitionController, TikTokAdsAcquisitionController, AdsMcpController],
   providers: [
     { provide: BUILD_IDENTITY, useFactory: () => loadBuildIdentity(process.env) },
     { provide: CREDENTIAL_BROKER, inject: [PostgresService], useFactory: (db: PostgresService): CredentialBrokerPort => createCredentialBroker(db, process.env) },
@@ -241,15 +271,37 @@ function operatorTagComposition(db: PostgresService, members: MembershipReader, 
             bindReportingAccount: (ctx, input) => liveAds.bindReportingAccount(null, ctx, input),
             revokeBinding: (ctx, id) => liveAds.revokeBinding(ctx, id),
           } : null) },
+    { provide: META_ADS_OAUTH_CONNECTOR_SERVICE, inject: [SourceIntegrationService, CREDENTIAL_BROKER, LIVE_ADS_AUTHORITY],
+      useFactory: (s: SourceIntegrationService, b: CredentialBrokerPort, liveAds: PgLiveAdsAuthority) =>
+        new MetaAdsOAuthConnectorService(s, b, undefined, undefined, undefined,
+          resolvePilotStoreMode() === 'postgres' ? {
+            bindReportingAccount: (ctx, input) => liveAds.bindReportingAccount(null, ctx, input),
+            revokeBinding: (ctx, id) => liveAds.revokeBinding(ctx, id),
+          } : null) },
+    { provide: META_LEAD_ADS_CONNECTOR_SERVICE, inject: [SourceIntegrationService, CREDENTIAL_BROKER],
+      useFactory: (s: SourceIntegrationService, b: CredentialBrokerPort) => new MetaLeadAdsConnectorService(s, b) },
+    { provide: TIKTOK_ADS_CONNECTOR_SERVICE, inject: [SourceIntegrationService, CREDENTIAL_BROKER, LIVE_ADS_AUTHORITY],
+      useFactory: (s: SourceIntegrationService, b: CredentialBrokerPort, liveAds: PgLiveAdsAuthority) =>
+        new TikTokAdsConnectorService(s, b, undefined, undefined, undefined,
+          resolvePilotStoreMode() === 'postgres' ? {
+            bindReportingAccount: (ctx, input) => liveAds.bindReportingAccount(null, ctx, input),
+            revokeBinding: (ctx, id) => liveAds.revokeBinding(ctx, id),
+          } : null) },
+    { provide: ZALO_PERSONAL_COMPANION_CONNECTOR_SERVICE, inject: [SourceIntegrationService, CREDENTIAL_BROKER],
+      useFactory: (s: SourceIntegrationService, b: CredentialBrokerPort) => new ZaloPersonalCompanionConnectorService(s, b) },
     { provide: VALIDATED_CONNECTOR_COMPOSITION,
-      inject: [PANCAKE_TOKEN_CONNECTOR_SERVICE, PANCAKE_MCP_CONNECTOR_SERVICE, PANCAKE_POS_CONNECTOR_SERVICE, HUBSPOT_PRIVATE_APP_CONNECTOR_SERVICE, META_SYSTEM_USER_CONNECTOR_SERVICE, CREDENTIAL_BROKER],
-      useFactory: (pk: PancakeTokenConnectorService, pkMcp: PancakeMcpConnectorService, pkPos: PancakePosConnectorService, hs: HubSpotPrivateAppConnectorService, metaSu: MetaSystemUserConnectorService, b: CredentialBrokerPort): ValidatedConnectorComposition =>
+      inject: [PANCAKE_TOKEN_CONNECTOR_SERVICE, PANCAKE_MCP_CONNECTOR_SERVICE, PANCAKE_POS_CONNECTOR_SERVICE, HUBSPOT_PRIVATE_APP_CONNECTOR_SERVICE, META_SYSTEM_USER_CONNECTOR_SERVICE, META_ADS_OAUTH_CONNECTOR_SERVICE, META_LEAD_ADS_CONNECTOR_SERVICE, TIKTOK_ADS_CONNECTOR_SERVICE, ZALO_PERSONAL_COMPANION_CONNECTOR_SERVICE, CREDENTIAL_BROKER],
+      useFactory: (pk: PancakeTokenConnectorService, pkMcp: PancakeMcpConnectorService, pkPos: PancakePosConnectorService, hs: HubSpotPrivateAppConnectorService, metaSu: MetaSystemUserConnectorService, metaAds: MetaAdsOAuthConnectorService, metaLead: MetaLeadAdsConnectorService, tiktokAds: TikTokAdsConnectorService, zaloCmp: ZaloPersonalCompanionConnectorService, b: CredentialBrokerPort): ValidatedConnectorComposition =>
         validateConnectorRegistryComposition(ALL_CONNECTOR_MANIFESTS, [
           { connectorId: PANCAKE_PAGE_TOKEN_CONNECTOR_ID, providerId: 'pancake', authStrategy: 'page-access-token', connectEndpoint: '/v1/integrations/connectors/pancake-token/connect', productDestination: 'inbox', syncHandler: new PancakeTokenSyncHandler(pk, b) },
           { connectorId: PANCAKE_REMOTE_MCP_CONNECTOR_ID, providerId: 'pancake', authStrategy: 'mcp-token', connectEndpoint: '/v1/integrations/pancake-mcp/connect', productDestination: 'inbox', syncHandler: new PancakeMcpSyncHandler(pkMcp, b) },
           { connectorId: PANCAKE_POS_CONNECTOR_ID, providerId: 'pancake', authStrategy: 'api-key', connectEndpoint: '/v1/integrations/connectors/pancake-pos/connect', productDestination: 'crm-context', syncHandler: new PancakePosSyncHandler(pkPos, b) },
           { connectorId: HUBSPOT_PRIVATE_APP_CONNECTOR_ID, providerId: 'hubspot', authStrategy: 'private-app-token', connectEndpoint: '/v1/integrations/connectors/hubspot-private-app/connect', productDestination: 'crm-context', syncHandler: new HubSpotPrivateAppSyncHandler(hs, b) },
           { connectorId: META_SYSTEM_USER_CONNECTOR_ID, providerId: 'meta', authStrategy: 'system-user-token', connectEndpoint: '/v1/integrations/connectors/meta-system-user/connect', productDestination: 'ads', syncHandler: new MetaSystemUserSyncHandler(metaSu, b) },
+          { connectorId: META_ADS_OAUTH_CONNECTOR_ID, providerId: 'meta', authStrategy: 'oauth2-auth-code', connectEndpoint: '/v1/integrations/connectors/meta-ads/connect', productDestination: 'ads', syncHandler: new MetaAdsOAuthSyncHandler(metaAds, b) },
+          { connectorId: META_LEAD_ADS_CONNECTOR_ID, providerId: 'meta', authStrategy: 'page-access-token', connectEndpoint: '/v1/integrations/connectors/meta-lead-ads/connect', productDestination: 'leads', syncHandler: new MetaLeadAdsSyncHandler(metaLead, b) },
+          { connectorId: TIKTOK_ADS_CONNECTOR_ID, providerId: 'tiktok', authStrategy: 'oauth2-auth-code', connectEndpoint: '/v1/integrations/connectors/tiktok-ads/connect', productDestination: 'ads', syncHandler: new TikTokAdsSyncHandler(tiktokAds, b) },
+          { connectorId: ZALO_PERSONAL_COMPANION_CONNECTOR_ID, providerId: 'zalo-personal', authStrategy: 'unofficial-session', connectEndpoint: '/v1/integrations/connectors/zalo-personal-companion/connect', productDestination: 'inbox', syncHandler: new ZaloPersonalCompanionSyncHandler(zaloCmp, b) },
         ]) },
     { provide: CONNECTOR_SYNC_DISPATCHER, inject: [VALIDATED_CONNECTOR_COMPOSITION], useFactory: (c: ValidatedConnectorComposition) => new CompositeConnectorSyncDispatcher(c.syncHandlers) },
     { provide: INTEGRATION_SYNC_JOB_STORE, inject: [PostgresService], useFactory: (db: PostgresService): IntegrationSyncJobStorePort => createIntegrationSyncJobStore(db, process.env) },
