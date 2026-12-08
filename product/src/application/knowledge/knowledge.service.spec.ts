@@ -22,7 +22,12 @@ function makeFixture(overrides: Record<string, unknown> = {}) {
   };
 }
 
-function setup(options?: { enabled?: boolean; syntheticOnly?: boolean; nowMs?: number }) {
+function setup(options?: {
+  enabled?: boolean;
+  syntheticOnly?: boolean;
+  allowRealDocuments?: boolean;
+  nowMs?: number;
+}) {
   let currentMs = options?.nowMs ?? Date.parse('2026-12-06T02:00:00.000Z');
   const clock = () => new Date(currentMs);
   const keyring = new InMemoryWorkspaceKeyring();
@@ -33,7 +38,11 @@ function setup(options?: { enabled?: boolean; syntheticOnly?: boolean; nowMs?: n
   const service = new KnowledgeService(
     store,
     digester,
-    { enabled: options?.enabled ?? true, syntheticOnly: options?.syntheticOnly ?? true },
+    {
+      enabled: options?.enabled ?? true,
+      syntheticOnly: options?.syntheticOnly ?? true,
+      ...(options?.allowRealDocuments !== undefined ? { allowRealDocuments: options.allowRealDocuments } : {}),
+    },
     clock,
   );
   return {
@@ -254,5 +263,156 @@ describe('KB-01 KnowledgeService — RBAC, revisions, provenance, lexical search
 
     await expect(service.tombstoneDocument(alphaAdmin, realDoc.document.documentId, { reason: 'attempted delete' }))
       .rejects.toMatchObject({ code: 'DELETION_POLICY_BLOCKED', status: 422 });
+  });
+
+  it('enables KB-02 governed real business documents with approval lifecycle, effective window, and category/status filtering', async () => {
+    const { service, store, advanceSeconds } = setup({
+      syntheticOnly: true,
+      allowRealDocuments: true,
+      nowMs: Date.parse('2026-12-06T10:00:00.000Z'),
+    });
+
+    // Real docs still reject synthetic_ttl_tombstone and synthetic_fixture provenance
+    await expect(
+      service.ingestDocument(alphaAdmin, {
+        externalKey: 'kb/real-ttl-blocked',
+        title: 'Invalid TTL Real Doc',
+        content: 'Real tuition policy cannot use synthetic TTL.',
+        isSynthetic: false,
+        category: 'tuition_policy',
+        provenance: {
+          sourceKind: 'workspace_authored',
+          sourceSystem: 'ops-console',
+          sourceRef: 'tuition-2026',
+          capturedAt: '2026-12-06T09:00:00.000Z',
+        },
+        retention: { mode: 'synthetic_ttl_tombstone', ttlSeconds: 300 },
+      }),
+    ).rejects.toMatchObject({ code: 'DELETION_POLICY_BLOCKED', status: 422 });
+
+    await expect(
+      service.ingestDocument(alphaAdmin, {
+        externalKey: 'kb/real-bad-source',
+        title: 'Bad Provenance Real Doc',
+        content: 'Real document cannot claim synthetic_fixture sourceKind.',
+        isSynthetic: false,
+        provenance: {
+          sourceKind: 'synthetic_fixture',
+          sourceSystem: 'ops-console',
+          sourceRef: 'bad-1',
+          capturedAt: '2026-12-06T09:00:00.000Z',
+        },
+      }),
+    ).rejects.toMatchObject({ code: 'INPUT_INVALID', status: 400 });
+
+    // Invalid effective window (effectiveUntil <= effectiveFrom) rejected
+    await expect(
+      service.ingestDocument(alphaAdmin, {
+        externalKey: 'kb/real-bad-window',
+        title: 'Bad Window',
+        content: 'Window end must be after start.',
+        isSynthetic: false,
+        category: 'course_catalog',
+        effectiveFrom: '2026-12-10T00:00:00.000Z',
+        effectiveUntil: '2026-12-09T00:00:00.000Z',
+        provenance: {
+          sourceKind: 'approved_manual',
+          sourceSystem: 'handbook',
+          sourceRef: 'cat-1',
+          capturedAt: '2026-12-06T09:00:00.000Z',
+        },
+      }),
+    ).rejects.toMatchObject({ code: 'INPUT_INVALID', status: 400 });
+
+    // Ingest draft real document with workspace_authored + retain_indefinitely + future effective window
+    const draft = await service.ingestDocument(alphaManager, {
+      externalKey: 'kb/real-ielts-catalog',
+      title: 'IELTS 2026 Course Catalog',
+      content: 'IELTS Intensive Cohort AlphaUniqueCatalogToken starts January with 12-week coaching.',
+      isSynthetic: false,
+      category: 'course_catalog',
+      approvalStatus: 'draft',
+      effectiveFrom: '2026-12-06T11:00:00.000Z',
+      effectiveUntil: '2026-12-06T13:00:00.000Z',
+      provenance: {
+        sourceKind: 'workspace_authored',
+        sourceSystem: 'ops-console',
+        sourceRef: 'catalog-2026-v1',
+        capturedAt: '2026-12-06T09:30:00.000Z',
+      },
+      retention: { mode: 'retain_indefinitely' },
+    });
+    expect(draft.document.category).toBe('course_catalog');
+    expect(draft.document.approvalStatus).toBe('draft');
+    expect(draft.document.approvedBy).toBeNull();
+    expect(draft.document.approvedAt).toBeNull();
+
+    // Draft is excluded from grounded search
+    expect((await service.search(alphaSales, { query: 'AlphaUniqueCatalogToken' })).hits).toHaveLength(0);
+
+    // Sales and viewer cannot approve (403); stale expectedRevision fails (409)
+    await expect(
+      service.approveDocument(alphaSales, draft.document.documentId, { expectedRevision: 1 }),
+    ).rejects.toMatchObject({ code: 'FORBIDDEN', status: 403 });
+    await expect(
+      service.approveDocument(alphaViewer, draft.document.documentId, { expectedRevision: 1 }),
+    ).rejects.toMatchObject({ code: 'FORBIDDEN', status: 403 });
+    await expect(
+      service.approveDocument(alphaAdmin, draft.document.documentId, { expectedRevision: 2 }),
+    ).rejects.toMatchObject({ code: 'REVISION_CONFLICT', status: 409 });
+
+    // Manager approves draft -> records approvedBy/approvedAt + append-only audit entry
+    const approved = await service.approveDocument(alphaManager, draft.document.documentId, {
+      expectedRevision: 1,
+      note: 'Reviewed against 2026 academic schedule',
+    });
+    expect(approved.transitioned).toBe(true);
+    expect(approved.document.approvalStatus).toBe('approved');
+    expect(approved.document.approvedBy).toBe(alphaManager.userId);
+    expect(approved.document.approvedAt).toBe('2026-12-06T10:00:00.000Z');
+    expect(
+      store.listAuditForWorkspace('ws-alpha').some(
+        (a) => a.eventType === 'KNOWLEDGE_DOCUMENT_APPROVED' && a.reason === 'Reviewed against 2026 academic schedule',
+      ),
+    ).toBe(true);
+
+    // Still excluded before effectiveFrom (10:00 < 11:00)
+    expect((await service.search(alphaSales, { query: 'AlphaUniqueCatalogToken' })).hits).toHaveLength(0);
+
+    // Advance into effective window (11:30) -> visible to search!
+    advanceSeconds(90 * 60);
+    const activeHits = await service.search(alphaSales, { query: 'AlphaUniqueCatalogToken' });
+    expect(activeHits.hits).toHaveLength(1);
+    expect(activeHits.hits[0].documentId).toBe(draft.document.documentId);
+
+    // Advance past effectiveUntil (13:30) -> excluded from search!
+    advanceSeconds(120 * 60);
+    expect((await service.search(alphaSales, { query: 'AlphaUniqueCatalogToken' })).hits).toHaveLength(0);
+
+    // Category and approvalStatus filtering on listDocuments
+    await service.ingestDocument(alphaAdmin, {
+      externalKey: 'kb/real-sales-sop',
+      title: 'Sales Discovery SOP',
+      content: 'Use structured qualification checklist before handoff.',
+      isSynthetic: false,
+      category: 'sop',
+      approvalStatus: 'draft',
+      provenance: {
+        sourceKind: 'approved_manual',
+        sourceSystem: 'sop-repo',
+        sourceRef: 'sop-1',
+        capturedAt: '2026-12-06T09:00:00.000Z',
+      },
+    });
+    const catalogApproved = await service.listDocuments(alphaSales, {
+      category: 'course_catalog',
+      approvalStatus: 'approved',
+    });
+    expect(catalogApproved.items.map((d) => d.externalKey)).toEqual(['kb/real-ielts-catalog']);
+    const draftSops = await service.listDocuments(alphaSales, {
+      category: 'sop',
+      approvalStatus: 'draft',
+    });
+    expect(draftSops.items.map((d) => d.externalKey)).toEqual(['kb/real-sales-sop']);
   });
 });

@@ -192,4 +192,70 @@ suite('KB-01 workspace-scoped knowledge PostgreSQL integration', () => {
     const down = loadMigrations().find((m) => m.version === '035_workspace_knowledge')!.down;
     await expect(db.withTransaction((tx) => tx.query(down))).rejects.toThrow('cannot roll back nonempty knowledge history');
   });
+
+  it('persists KB-02 governed real documents, approval audit, effective-window SQL search gating, and append-only revisions', async () => {
+    const keyring = new InMemoryWorkspaceKeyring();
+    keyring.rotate(wsAlpha, 'kb-alpha-k2', Buffer.alloc(32, 33));
+    const governedService = new KnowledgeService(
+      store,
+      createHmacContentDigester(keyring),
+      { enabled: true, syntheticOnly: true, allowRealDocuments: true },
+      () => new Date(nowMs),
+    );
+
+    const effectiveFrom = new Date(nowMs + 60_000).toISOString();
+    const effectiveUntil = new Date(nowMs + 180_000).toISOString();
+    const draft = await governedService.ingestDocument(alphaAdmin, {
+      externalKey: 'kb/pg-real-tuition',
+      title: 'Official IELTS Tuition Policy',
+      content: 'Official policy token RealPgTuitionToken404 applies to 2026 enrollments.',
+      isSynthetic: false,
+      expectedRevision: 0,
+      category: 'tuition_policy',
+      approvalStatus: 'draft',
+      effectiveFrom,
+      effectiveUntil,
+      provenance: {
+        sourceKind: 'workspace_authored',
+        sourceSystem: 'admin-portal',
+        sourceRef: 'tuition-2026-v1',
+        capturedAt: '2026-12-06T05:00:00.000Z',
+      },
+      retention: { mode: 'retain_indefinitely' },
+    });
+    expect(draft.document.approvalStatus).toBe('draft');
+    expect((await governedService.search(alphaSales, { query: 'RealPgTuitionToken404' })).hits).toHaveLength(0);
+
+    const approved = await governedService.approveDocument(alphaAdmin, draft.document.documentId, {
+      expectedRevision: 1,
+      note: 'Finance verified',
+    });
+    expect(approved.transitioned).toBe(true);
+    expect(approved.document.approvalStatus).toBe('approved');
+    expect(approved.document.approvedBy).toBe(alphaAdmin.userId);
+
+    // Before effectiveFrom -> excluded
+    expect((await governedService.search(alphaSales, { query: 'RealPgTuitionToken404' })).hits).toHaveLength(0);
+    // Inside effective window -> included
+    nowMs += 120_000;
+    expect((await governedService.search(alphaSales, { query: 'RealPgTuitionToken404' })).hits).toHaveLength(1);
+    // After effectiveUntil -> excluded
+    nowMs += 120_000;
+    expect((await governedService.search(alphaSales, { query: 'RealPgTuitionToken404' })).hits).toHaveLength(0);
+
+    // Filter by category + approvalStatus in PostgreSQL
+    const filtered = await governedService.listDocuments(alphaSales, {
+      category: 'tuition_policy',
+      approvalStatus: 'approved',
+    });
+    expect(filtered.items.some((d) => d.documentId === draft.document.documentId)).toBe(true);
+
+    // Audit row exists for KNOWLEDGE_DOCUMENT_APPROVED
+    const approvalAudit = await db.query<{ event_type: string; reason: string | null }>(
+      `SELECT event_type, reason FROM audit_record
+        WHERE workspace_id = $1 AND entity_type = 'knowledge-document' AND entity_id = $2 AND event_type = 'KNOWLEDGE_DOCUMENT_APPROVED'`,
+      [wsAlpha, draft.document.documentId],
+    );
+    expect(approvalAudit.rows).toEqual([{ event_type: 'KNOWLEDGE_DOCUMENT_APPROVED', reason: 'Finance verified' }]);
+  });
 });

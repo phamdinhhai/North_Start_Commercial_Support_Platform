@@ -5,11 +5,16 @@ import { InMemoryKnowledgeStore } from '../infra/knowledge/in-memory-knowledge.s
 import type { AuthContext } from '../ports/auth';
 import { KnowledgeController } from './knowledge.controller';
 
-function createController(ctx: AuthContext | null, enabled = true) {
+function createController(ctx: AuthContext | null, enabled = true, allowRealDocuments = false) {
   const keyring = new InMemoryWorkspaceKeyring();
   keyring.rotate('ws-alpha', 'kid-1', Buffer.alloc(32, 7));
   const store = new InMemoryKnowledgeStore(() => new Date('2026-12-06T04:00:00.000Z'));
-  const service = new KnowledgeService(store, createHmacContentDigester(keyring), { enabled, syntheticOnly: true });
+  const service = new KnowledgeService(
+    store,
+    createHmacContentDigester(keyring),
+    { enabled, syntheticOnly: true, ...(allowRealDocuments ? { allowRealDocuments: true } : {}) },
+    () => new Date('2026-12-06T04:00:00.000Z'),
+  );
   return {
     controller: new KnowledgeController({ resolve: () => ctx }, service),
     service,
@@ -73,5 +78,49 @@ describe('KB-01 KnowledgeController HTTP boundary', () => {
     const tombstoned = await controller.tombstone({}, ingested.document.documentId, { reason: 'cleanup fixture' });
     expect(tombstoned.document.status).toBe('tombstoned');
     expect((await controller.search({}, { q: 'installment schedules' })).hits).toHaveLength(0);
+  });
+
+  it('supports KB-02 real document draft ingest, category/approvalStatus list filters, and POST /documents/:id/approve', async () => {
+    const { controller } = createController(admin, true, true);
+    const created = await controller.ingest({}, {
+      externalKey: 'kb/real-tuition-guide',
+      title: 'Tuition Policy 2026',
+      content: 'Official tuition policy covers installment plan TuitionRealToken88.',
+      isSynthetic: false,
+      expectedRevision: 0,
+      category: 'tuition_policy',
+      approvalStatus: 'draft',
+      effectiveFrom: '2026-12-06T00:00:00.000Z',
+      effectiveUntil: '2026-12-31T00:00:00.000Z',
+      provenance: {
+        sourceKind: 'workspace_authored',
+        sourceSystem: 'admin-portal',
+        sourceRef: 'policy-2026',
+        capturedAt: '2026-12-06T03:00:00.000Z',
+      },
+    });
+    expect(created.document.approvalStatus).toBe('draft');
+    expect(created.document.category).toBe('tuition_policy');
+
+    // Draft hidden from search, visible when filtering by approvalStatus=draft
+    expect((await controller.search({}, { q: 'TuitionRealToken88' })).hits).toHaveLength(0);
+    const drafts = await controller.list({}, { category: 'tuition_policy', approvalStatus: 'draft' });
+    expect(drafts.items).toHaveLength(1);
+
+    // Approve via HTTP endpoint -> now visible in grounded search
+    const approved = await controller.approve({}, created.document.documentId, {
+      expectedRevision: 1,
+      note: 'Approved by ops admin',
+    });
+    expect(approved.transitioned).toBe(true);
+    expect(approved.document.approvalStatus).toBe('approved');
+    expect(approved.document.approvedBy).toBe(admin.userId);
+    expect((await controller.search({}, { q: 'TuitionRealToken88' })).hits).toHaveLength(1);
+
+    // Reject unknown query param on list
+    await expect(controller.list({}, { approvalStatus: 'invalid_state' })).rejects.toMatchObject({
+      status: 400,
+      response: { code: 'INPUT_INVALID' },
+    });
   });
 });

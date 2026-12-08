@@ -22,9 +22,25 @@ export const KNOWLEDGE_SOURCE_KINDS = [
   'playbook',
   'faq',
   'policy_doc',
+  'workspace_authored',
+  'approved_manual',
 ] as const;
 
 export type KnowledgeSourceKind = (typeof KNOWLEDGE_SOURCE_KINDS)[number];
+
+export const KNOWLEDGE_CATEGORIES = [
+  'course_catalog',
+  'tuition_policy',
+  'faq',
+  'sales_playbook',
+  'sop',
+  'general',
+] as const;
+
+export type KnowledgeCategory = (typeof KNOWLEDGE_CATEGORIES)[number];
+
+export const KNOWLEDGE_APPROVAL_STATUSES = ['draft', 'approved'] as const;
+export type KnowledgeApprovalStatus = (typeof KNOWLEDGE_APPROVAL_STATUSES)[number];
 
 export const KNOWLEDGE_DOCUMENT_STATUSES = ['active', 'tombstoned'] as const;
 export type KnowledgeDocumentStatus = (typeof KNOWLEDGE_DOCUMENT_STATUSES)[number];
@@ -80,6 +96,12 @@ export interface KnowledgeRevisionSummary {
   readonly chunkerVersion: typeof KNOWLEDGE_CHUNKER_VERSION;
   readonly chunkCount: number;
   readonly isSynthetic: boolean;
+  readonly category: KnowledgeCategory;
+  readonly approvalStatus: KnowledgeApprovalStatus;
+  readonly approvedBy: string | null;
+  readonly approvedAt: string | null;
+  readonly effectiveFrom: string | null;
+  readonly effectiveUntil: string | null;
   readonly provenance: KnowledgeSourceProvenance;
   readonly retention: KnowledgeRetentionPolicy;
   readonly createdBy: string;
@@ -94,6 +116,12 @@ export interface KnowledgeDocumentView {
   readonly currentRevisionId: string;
   readonly currentRevisionNumber: number;
   readonly isSynthetic: boolean;
+  readonly category: KnowledgeCategory;
+  readonly approvalStatus: KnowledgeApprovalStatus;
+  readonly approvedBy: string | null;
+  readonly approvedAt: string | null;
+  readonly effectiveFrom: string | null;
+  readonly effectiveUntil: string | null;
   readonly title: string;
   readonly provenance: KnowledgeSourceProvenance;
   readonly retention: KnowledgeRetentionPolicy;

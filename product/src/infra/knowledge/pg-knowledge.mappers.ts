@@ -1,6 +1,8 @@
 import type { ContentDigest } from '../../ports/content-digester';
 import type {
   KNOWLEDGE_CHUNKER_VERSION,
+  KnowledgeApprovalStatus,
+  KnowledgeCategory,
   KnowledgeDocumentStatus,
   KnowledgeDocumentView,
   KnowledgeRetentionMode,
@@ -17,6 +19,12 @@ export interface KnowledgeDocumentJoinRow {
   readonly external_key: string;
   readonly status: KnowledgeDocumentStatus;
   readonly is_synthetic: boolean;
+  readonly category: KnowledgeCategory;
+  readonly approval_status: KnowledgeApprovalStatus;
+  readonly approved_by: string | null;
+  readonly approved_at: Date | string | null;
+  readonly effective_from: Date | string | null;
+  readonly effective_until: Date | string | null;
   readonly current_revision_id: string;
   readonly current_revision_number: number;
   readonly retention_mode: KnowledgeRetentionMode;
@@ -48,6 +56,12 @@ export interface KnowledgeRevisionRow {
   readonly chunker_version: typeof KNOWLEDGE_CHUNKER_VERSION;
   readonly chunk_count: number;
   readonly is_synthetic: boolean;
+  readonly category: KnowledgeCategory;
+  readonly approval_status: KnowledgeApprovalStatus;
+  readonly approved_by: string | null;
+  readonly approved_at: Date | string | null;
+  readonly effective_from: Date | string | null;
+  readonly effective_until: Date | string | null;
   readonly source_kind: KnowledgeSourceKind;
   readonly source_system: string;
   readonly source_ref: string;
@@ -82,6 +96,8 @@ export interface KnowledgeCandidateRow {
 
 export const KNOWLEDGE_DOC_SELECT = `
   SELECT d.id, d.workspace_id, d.external_key, d.status, d.is_synthetic,
+         d.category, d.approval_status, d.approved_by, d.approved_at,
+         d.effective_from, d.effective_until,
          d.current_revision_id, d.current_revision_number,
          d.retention_mode, d.retention_ttl_seconds, d.expires_at,
          d.tombstoned_at, d.tombstoned_by, d.tombstone_reason,
@@ -93,6 +109,80 @@ export const KNOWLEDGE_DOC_SELECT = `
       ON r.workspace_id = d.workspace_id
      AND r.document_id = d.id
      AND r.id = d.current_revision_id`;
+
+export const KNOWLEDGE_INSERT_DOC_SQL = `
+  INSERT INTO knowledge_document (
+    id, workspace_id, external_key, status, is_synthetic,
+    category, approval_status, approved_by, approved_at, effective_from, effective_until,
+    current_revision_id, current_revision_number,
+    retention_mode, retention_ttl_seconds, expires_at, created_by
+  ) VALUES (
+    $1, $2, $3, 'active', $4,
+    $5, $6, $7, $8::timestamptz, $9::timestamptz, $10::timestamptz,
+    $11, $12,
+    $13, $14, $15::timestamptz, $16
+  )`;
+
+export const KNOWLEDGE_INSERT_REV_SQL = `
+  INSERT INTO knowledge_revision (
+    id, workspace_id, document_id, revision_number, supersedes_revision_id,
+    title, content, content_digest, chunker_version, chunk_count,
+    is_synthetic, category, approval_status, approved_by, approved_at, effective_from, effective_until,
+    source_kind, source_system, source_ref, source_uri,
+    source_captured_at, source_author,
+    retention_mode, retention_ttl_seconds, expires_at, created_by
+  ) VALUES (
+    $1, $2, $3, $4, $5,
+    $6, $7, $8::jsonb, $9, $10,
+    $11, $12, $13, $14, $15::timestamptz, $16::timestamptz, $17::timestamptz,
+    $18, $19, $20, $21,
+    $22::timestamptz, $23,
+    $24, $25, $26::timestamptz, $27
+  ) RETURNING *`;
+
+export const KNOWLEDGE_INSERT_CHUNK_SQL = `
+  INSERT INTO knowledge_chunk (
+    id, workspace_id, document_id, revision_id, revision_number,
+    chunk_index, start_offset, end_offset, content, normalized_tokens, token_count
+  ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10::text[], $11)`;
+
+export const KNOWLEDGE_UPDATE_DOC_REVISION_SQL = `
+  UPDATE knowledge_document
+     SET current_revision_id = $3,
+         current_revision_number = $4,
+         category = $5,
+         approval_status = $6,
+         approved_by = $7,
+         approved_at = $8::timestamptz,
+         effective_from = $9::timestamptz,
+         effective_until = $10::timestamptz,
+         retention_mode = $11,
+         retention_ttl_seconds = $12,
+         expires_at = $13::timestamptz,
+         updated_at = transaction_timestamp()
+   WHERE workspace_id = $1 AND id = $2`;
+
+export const KNOWLEDGE_LIST_REVISIONS_SQL = `
+  SELECT id, workspace_id, document_id, revision_number, supersedes_revision_id,
+         title, content_digest, chunker_version, chunk_count, is_synthetic,
+         category, approval_status, approved_by, approved_at, effective_from, effective_until,
+         source_kind, source_system, source_ref, source_uri,
+         source_captured_at, source_author,
+         retention_mode, retention_ttl_seconds, expires_at, created_by, created_at
+    FROM knowledge_revision
+   WHERE workspace_id = $1 AND document_id = $2
+   ORDER BY revision_number DESC`;
+
+export const KNOWLEDGE_CANDIDATE_SELECT = `
+  SELECT d.id AS document_id, d.external_key, r.title, r.id AS revision_id, r.revision_number,
+         c.id AS chunk_id, c.chunk_index, c.content, c.normalized_tokens,
+         r.is_synthetic, r.source_kind, r.source_system, r.source_ref, r.source_uri,
+         r.source_captured_at, r.source_author
+    FROM knowledge_document d
+    JOIN knowledge_revision r
+      ON r.workspace_id = d.workspace_id AND r.document_id = d.id AND r.id = d.current_revision_id
+    JOIN knowledge_chunk c
+      ON c.workspace_id = r.workspace_id AND c.document_id = r.document_id AND c.revision_id = r.id`;
 
 function toIso(value: Date | string): string {
   return value instanceof Date ? value.toISOString() : new Date(value).toISOString();
@@ -137,6 +227,12 @@ export function mapKnowledgeDocument(row: KnowledgeDocumentJoinRow): KnowledgeDo
     currentRevisionId: String(row.current_revision_id),
     currentRevisionNumber: Number(row.current_revision_number),
     isSynthetic: Boolean(row.is_synthetic),
+    category: row.category ?? 'general',
+    approvalStatus: row.approval_status ?? 'approved',
+    approvedBy: row.approved_by ?? null,
+    approvedAt: row.approved_at ? toIso(row.approved_at) : null,
+    effectiveFrom: row.effective_from ? toIso(row.effective_from) : null,
+    effectiveUntil: row.effective_until ? toIso(row.effective_until) : null,
     title: String(row.title),
     provenance: mapKnowledgeProvenance(row),
     retention: mapKnowledgeRetention(row),
@@ -161,6 +257,12 @@ export function mapKnowledgeRevision(row: KnowledgeRevisionRow): KnowledgeRevisi
     chunkerVersion: row.chunker_version,
     chunkCount: Number(row.chunk_count),
     isSynthetic: Boolean(row.is_synthetic),
+    category: row.category ?? 'general',
+    approvalStatus: row.approval_status ?? 'approved',
+    approvedBy: row.approved_by ?? null,
+    approvedAt: row.approved_at ? toIso(row.approved_at) : null,
+    effectiveFrom: row.effective_from ? toIso(row.effective_from) : null,
+    effectiveUntil: row.effective_until ? toIso(row.effective_until) : null,
     provenance: mapKnowledgeProvenance(row),
     retention: mapKnowledgeRetention(row),
     createdBy: String(row.created_by),
@@ -181,5 +283,67 @@ export function mapKnowledgeCandidate(row: KnowledgeCandidateRow): LexicalCandid
     normalizedTokens: Array.isArray(row.normalized_tokens) ? row.normalized_tokens.map(String) : [],
     isSynthetic: Boolean(row.is_synthetic),
     provenance: mapKnowledgeProvenance(row),
+  };
+}
+
+export function buildKnowledgeListQuery(
+  workspaceId: string,
+  query: {
+    readonly status?: KnowledgeDocumentStatus;
+    readonly sourceKind?: KnowledgeSourceKind;
+    readonly category?: KnowledgeCategory;
+    readonly approvalStatus?: KnowledgeApprovalStatus;
+    readonly includeExpired?: boolean;
+    readonly limit?: number;
+  },
+): { readonly sql: string; readonly values: unknown[] } {
+  const values: unknown[] = [workspaceId];
+  const filters = ['d.workspace_id = $1'];
+  if (query.status) {
+    values.push(query.status);
+    filters.push(`d.status = $${values.length}`);
+  }
+  if (query.sourceKind) {
+    values.push(query.sourceKind);
+    filters.push(`r.source_kind = $${values.length}`);
+  }
+  if (query.category) {
+    values.push(query.category);
+    filters.push(`d.category = $${values.length}`);
+  }
+  if (query.approvalStatus) {
+    values.push(query.approvalStatus);
+    filters.push(`d.approval_status = $${values.length}`);
+  }
+  if (!query.includeExpired) {
+    filters.push('(d.expires_at IS NULL OR d.expires_at > clock_timestamp())');
+  }
+  values.push(query.limit ?? 50);
+  return {
+    sql: `${KNOWLEDGE_DOC_SELECT} WHERE ${filters.join(' AND ')} ORDER BY d.updated_at DESC, d.id ASC LIMIT $${values.length}`,
+    values,
+  };
+}
+
+export function buildKnowledgeCandidatesQuery(
+  workspaceId: string,
+  options: { readonly sourceKind?: KnowledgeSourceKind; readonly asOfIso: string },
+): { readonly sql: string; readonly values: unknown[] } {
+  const values: unknown[] = [workspaceId, options.asOfIso];
+  const filters = [
+    'd.workspace_id = $1',
+    `d.status = 'active'`,
+    `d.approval_status = 'approved'`,
+    '(d.expires_at IS NULL OR d.expires_at > $2::timestamptz)',
+    '(d.effective_from IS NULL OR d.effective_from <= $2::timestamptz)',
+    '(d.effective_until IS NULL OR d.effective_until > $2::timestamptz)',
+  ];
+  if (options.sourceKind) {
+    values.push(options.sourceKind);
+    filters.push(`r.source_kind = $${values.length}`);
+  }
+  return {
+    sql: `${KNOWLEDGE_CANDIDATE_SELECT} WHERE ${filters.join(' AND ')} ORDER BY d.id ASC, c.chunk_index ASC`,
+    values,
   };
 }

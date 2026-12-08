@@ -2,13 +2,14 @@ import type { KnowledgeFeatureConfig } from '../../ports/knowledge';
 import { resolveDeploymentMode } from '../postgres/postgres.service';
 
 /**
- * Resolves KB-01 feature configuration from environment variables.
+ * Resolves KB-01 / KB-02 feature configuration from environment variables.
  *
  * Guardrails:
  * - Disabled by default (ADR-007 / LG-1): unset or `false` returns `enabled: false`.
  * - Synthetic-only by default (`KNOWLEDGE_SYNTHETIC_ONLY` defaults to `true`).
- * - Disabling synthetic-only requires explicit opt-in and is still rejected in production unless
- *   a future ADR authorizes real-document ingestion.
+ * - Real business documents require explicit opt-in via `KNOWLEDGE_ALLOW_REAL_DOCUMENTS=true`;
+ *   disabling `KNOWLEDGE_SYNTHETIC_ONLY` without explicit real-document opt-in remains blocked
+ *   in production.
  */
 export function resolveKnowledgeFeatureConfig(env: NodeJS.ProcessEnv = process.env): KnowledgeFeatureConfig {
   const rawEnabled = env.KNOWLEDGE_ENABLED ?? '';
@@ -23,9 +24,24 @@ export function resolveKnowledgeFeatureConfig(env: NodeJS.ProcessEnv = process.e
   }
   const syntheticOnly = rawSyntheticOnly === '' ? true : rawSyntheticOnly === 'true';
 
-  if (enabled && !syntheticOnly && (env.NODE_ENV === 'production' || resolveDeploymentMode(env) === 'production')) {
+  const rawAllowReal = env.KNOWLEDGE_ALLOW_REAL_DOCUMENTS ?? '';
+  if (rawAllowReal !== '' && rawAllowReal !== 'false' && rawAllowReal !== 'true') {
+    throw new Error('INVALID_KNOWLEDGE_ALLOW_REAL_DOCUMENTS');
+  }
+  const allowRealDocuments = rawAllowReal === 'true';
+
+  if (
+    enabled &&
+    !syntheticOnly &&
+    !allowRealDocuments &&
+    (env.NODE_ENV === 'production' || resolveDeploymentMode(env) === 'production')
+  ) {
     throw new Error('KNOWLEDGE_NON_SYNTHETIC_NOT_AUTHORIZED');
   }
 
-  return Object.freeze({ enabled, syntheticOnly });
+  return Object.freeze(
+    allowRealDocuments
+      ? { enabled, syntheticOnly, allowRealDocuments: true }
+      : { enabled, syntheticOnly },
+  );
 }

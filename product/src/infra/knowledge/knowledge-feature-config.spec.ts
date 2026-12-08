@@ -36,4 +36,27 @@ describe('resolveKnowledgeFeatureConfig', () => {
       resolveKnowledgeFeatureConfig({ KNOWLEDGE_ENABLED: 'true', DEPLOYMENT_MODE: 'test' }),
     ).toEqual({ enabled: true, syntheticOnly: true });
   });
+
+  it('supports KB-02 explicit allowRealDocuments opt-in and validates env flag', () => {
+    expect(() =>
+      resolveKnowledgeFeatureConfig({ KNOWLEDGE_ALLOW_REAL_DOCUMENTS: 'yes' }),
+    ).toThrow('INVALID_KNOWLEDGE_ALLOW_REAL_DOCUMENTS');
+
+    expect(
+      resolveKnowledgeFeatureConfig({
+        KNOWLEDGE_ENABLED: 'true',
+        KNOWLEDGE_ALLOW_REAL_DOCUMENTS: 'true',
+        NODE_ENV: 'production',
+      }),
+    ).toEqual({ enabled: true, syntheticOnly: true, allowRealDocuments: true });
+
+    expect(
+      resolveKnowledgeFeatureConfig({
+        KNOWLEDGE_ENABLED: 'true',
+        KNOWLEDGE_SYNTHETIC_ONLY: 'false',
+        KNOWLEDGE_ALLOW_REAL_DOCUMENTS: 'true',
+        DEPLOYMENT_MODE: 'production',
+      }),
+    ).toEqual({ enabled: true, syntheticOnly: false, allowRealDocuments: true });
+  });
 });

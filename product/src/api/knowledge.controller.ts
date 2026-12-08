@@ -1,11 +1,16 @@
 import { Body, Controller, Get, Header, Headers, HttpCode, HttpException, Inject, Param, Post, Query } from '@nestjs/common';
 import { RouteConfig } from '@nestjs/platform-fastify';
 import { KnowledgeService } from '../application/knowledge/knowledge.service';
-import type { KnowledgeDocumentStatus, KnowledgeSourceKind } from '../domain/knowledge/knowledge';
+import type {
+  KnowledgeApprovalStatus,
+  KnowledgeCategory,
+  KnowledgeDocumentStatus,
+  KnowledgeSourceKind,
+} from '../domain/knowledge/knowledge';
 import { AUTH_CONTEXT_RESOLVER, type AuthContext, type AuthContextResolver } from '../ports/auth';
 import { KnowledgeError } from '../ports/knowledge';
 
-const ALLOWED_LIST_KEYS = new Set(['status', 'sourceKind', 'includeExpired', 'limit']);
+const ALLOWED_LIST_KEYS = new Set(['status', 'sourceKind', 'category', 'approvalStatus', 'includeExpired', 'limit']);
 const ALLOWED_SEARCH_KEYS = new Set(['q', 'sourceKind', 'limit']);
 
 /**
@@ -75,6 +80,8 @@ export class KnowledgeController {
       return this.service.listDocuments(ctx, {
         ...(query.status ? { status: query.status as KnowledgeDocumentStatus } : {}),
         ...(query.sourceKind ? { sourceKind: query.sourceKind as KnowledgeSourceKind } : {}),
+        ...(query.category ? { category: query.category as KnowledgeCategory } : {}),
+        ...(query.approvalStatus ? { approvalStatus: query.approvalStatus as KnowledgeApprovalStatus } : {}),
         ...(includeExpiredRaw !== undefined ? { includeExpired: includeExpiredRaw === 'true' } : {}),
         ...(limit !== undefined ? { limit } : {}),
       });
@@ -111,6 +118,18 @@ export class KnowledgeController {
         ...(limit !== undefined ? { limit } : {}),
       });
     });
+  }
+
+  @Post('documents/:id/approve')
+  @HttpCode(200)
+  @Header('Cache-Control', 'no-store')
+  @RouteConfig({ bodyLimit: 8192 })
+  approve(
+    @Headers() headers: Record<string, string | undefined>,
+    @Param('id') id: string,
+    @Body() body: unknown,
+  ) {
+    return this.run(headers, (ctx) => this.service.approveDocument(ctx, id, body));
   }
 
   @Post('documents/:id/tombstone')
