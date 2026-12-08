@@ -13,11 +13,23 @@ import {
   type WorkflowWorkspaceRulesView,
 } from '../../domain/automation/workflow-automation';
 import type {
+  CancelGovernedActionInput,
+  CreateGovernedActionInput,
+  CreateGovernedActionResult,
+  ListGovernedActionsOptions,
   PersistAutomationRunInput,
+  ResolveGovernedActionInput,
   SaveWorkspaceRulesInput,
   WorkflowAutomationStore,
 } from '../../ports/workflow-automation';
+import type { WorkflowGovernedActionRecord } from '../../domain/automation/workflow-governed-action';
 import type { PostgresService, SqlExecutor } from '../postgres/postgres.service';
+import {
+  pgCancelGovernedAction,
+  pgCreateInternalWorkItemAction,
+  pgListGovernedActions,
+  pgResolveGovernedAction,
+} from './pg-workflow-actions';
 import { evaluateBoundedRule } from './pg-workflow-evaluators';
 
 interface WorkspaceStateRow {
@@ -411,5 +423,26 @@ export class PgWorkflowAutomationStore implements WorkflowAutomationStore {
         }),
       ),
     );
+  }
+
+  createInternalWorkItemAction(
+    input: CreateGovernedActionInput,
+  ): Promise<CreateGovernedActionResult> {
+    return pgCreateInternalWorkItemAction(this.db, input);
+  }
+
+  listGovernedActions(
+    workspaceId: string,
+    options?: ListGovernedActionsOptions,
+  ): Promise<readonly WorkflowGovernedActionRecord[]> {
+    return pgListGovernedActions(this.db, workspaceId, options);
+  }
+
+  resolveGovernedAction(input: ResolveGovernedActionInput): Promise<WorkflowGovernedActionRecord> {
+    return pgResolveGovernedAction(this.db, input);
+  }
+
+  cancelGovernedAction(input: CancelGovernedActionInput): Promise<WorkflowGovernedActionRecord> {
+    return pgCancelGovernedAction(this.db, input);
   }
 }

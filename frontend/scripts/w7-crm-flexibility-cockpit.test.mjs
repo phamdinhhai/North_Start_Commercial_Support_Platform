@@ -274,11 +274,18 @@ test('W8-C2 §§8, 9, 10, 12: Field Archive/Restore, Contextual Mandatory + Type
   assert.match(onboarding, /Không yêu cầu CRM ngoài|Không cần CRM ngoài/);
 
   assert.match(members, /member-display-name/);
-  assert.match(members, /member-login-identifier/);
+  assert.match(members, /invite-email-input/);
+  assert.match(members, /\/v1\/workspace\/invitations/);
+  assert.match(members, /create-invitation-btn/);
+  assert.match(members, /issued-invite-token/);
+  assert.match(members, /workspace-invitations-list/);
+  assert.match(members, /revoke-invitation-/);
   assert.match(members, /advanced-oidc-details/);
-  assert.match(members, /Cấu hình định danh OIDC nâng cao/);
+  assert.match(members, /direct-oidc-grant-form/);
   assert.match(members, /\/v1\/workspace\/memberships/);
-  assert.match(members, /issuer:\s*resolvedIssuer,\s*subject:\s*resolvedSubject,\s*baseRole/);
+  assert.match(members, /issuer:\s*explicitIssuer,\s*subject:\s*explicitSubject,\s*baseRole:\s*directRole/);
+  assert.doesNotMatch(members, /customSubject\.trim\(\)\s*\|\|\s*loginIdentifier\.trim\(\)/);
+  assert.doesNotMatch(members, /Để trống để dùng Email/);
 
   // §12 2-Tier Distribution Policy Admin UI
   assert.match(distTab, /DistributionPolicyPanel/);

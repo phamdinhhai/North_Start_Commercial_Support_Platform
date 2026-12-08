@@ -159,4 +159,83 @@ describe('WorkflowAutomationController HTTP', () => {
       ).statusCode,
     ).toBe(400);
   });
+
+  it('serves GET /v1/automation/actions and POST /v1/automation/actions/:findingId/(resolve|cancel) with RBAC and validation', async () => {
+    const { app: server } = await boot();
+
+    const evalRes = await server.inject({
+      method: 'POST',
+      url: '/v1/automation/evaluate',
+      headers: { authorization: 'admin' },
+      payload: { dryRun: false },
+    });
+    expect(evalRes.statusCode).toBe(200);
+    const findingId = evalRes.json().findings[0].id as string;
+
+    const actionsRes = await server.inject({
+      method: 'GET',
+      url: '/v1/automation/actions?status=open&limit=10',
+      headers: { authorization: 'manager' },
+    });
+    expect(actionsRes.statusCode).toBe(200);
+    expect(actionsRes.headers['cache-control']).toBe('no-store');
+    expect(actionsRes.json()).toMatchObject({
+      workerTopology: 'single_worker_verified',
+    });
+    expect(actionsRes.json().items).toHaveLength(1);
+    expect(actionsRes.json().items[0]).toMatchObject({
+      findingId,
+      actionType: 'CREATE_INTERNAL_WORK_ITEM',
+      status: 'open',
+      serviceIdentity: 'system:workflow-automation',
+    });
+
+    // Deny sales & malformed payload
+    expect(
+      (
+        await server.inject({
+          method: 'POST',
+          url: `/v1/automation/actions/${findingId}/resolve`,
+          headers: { authorization: 'sales' },
+          payload: { resolutionEvidence: 'done' },
+        })
+      ).statusCode,
+    ).toBe(403);
+    expect(
+      (
+        await server.inject({
+          method: 'POST',
+          url: `/v1/automation/actions/${findingId}/resolve`,
+          headers: { authorization: 'manager' },
+          payload: { resolutionEvidence: '' },
+        })
+      ).statusCode,
+    ).toBe(400);
+
+    // Resolve with evidence
+    const resolveRes = await server.inject({
+      method: 'POST',
+      url: `/v1/automation/actions/${findingId}/resolve`,
+      headers: { authorization: 'manager' },
+      payload: { resolutionEvidence: 'Đã phân công Sales A tiếp nhận Lead.' },
+    });
+    expect(resolveRes.statusCode).toBe(200);
+    expect(resolveRes.headers['cache-control']).toBe('no-store');
+    expect(resolveRes.json()).toMatchObject({
+      findingId,
+      status: 'resolved',
+      resolvedBy: 'mgr-a',
+      resolutionEvidence: 'Đã phân công Sales A tiếp nhận Lead.',
+    });
+
+    // Cancelling an already-resolved action returns 409 ACTION_ALREADY_TERMINAL
+    const cancelConflict = await server.inject({
+      method: 'POST',
+      url: `/v1/automation/actions/${findingId}/cancel`,
+      headers: { authorization: 'admin' },
+      payload: { reason: 'Duplicate check' },
+    });
+    expect(cancelConflict.statusCode).toBe(409);
+    expect(cancelConflict.json()).toEqual({ code: 'ACTION_ALREADY_TERMINAL' });
+  });
 });

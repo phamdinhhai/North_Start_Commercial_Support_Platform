@@ -317,7 +317,136 @@ describe('WorkflowAutomationService (NCB-WF-01)', () => {
     const nextWindow = await service.runScheduledEvaluationTick(undefined, { idempotencyWindowMs: 60_000 });
     expect(nextWindow.evaluated).toBe(1);
     expect(nextWindow.skippedIdempotent).toBe(0);
+    expect(nextWindow.workerTopology).toBe('single_worker_verified');
     expect(evaluator).toHaveBeenCalledTimes(2);
     expect((await service.listRuns(admin)).items).toHaveLength(2);
+  });
+
+  it('completes governed CREATE_INTERNAL_WORK_ITEM lifecycle with idempotency across retries/restarts, kill-switch halt, resolution, and cancellation (§15, GR06-F07)', async () => {
+    let nowMs = Date.parse('2026-12-08T10:00:10.000Z');
+    const clock = () => new Date(nowMs);
+    const overdueFindings = (workspaceId: string): WorkflowFindingDraft[] => [
+      {
+        ruleKey: 'OVERDUE_WORKITEM_ESCALATION',
+        targetEntityType: 'work_item',
+        targetEntityId: 'work-overdue-1',
+        leadId: `${workspaceId}-lead-overdue-1`,
+        dedupKey: buildFindingDedupKey('OVERDUE_WORKITEM_ESCALATION', 'work_item', 'work-overdue-1'),
+        severity: 'critical',
+        summary: 'Công việc nội bộ quá hạn 45 phút.',
+        recommendedAction: 'Liên hệ khách hàng ngay và cập nhật bằng chứng xử lý.',
+      },
+      {
+        ruleKey: 'UNASSIGNED_LEAD_ALERT',
+        targetEntityType: 'lead',
+        targetEntityId: `${workspaceId}-lead-unassigned-2`,
+        dedupKey: buildFindingDedupKey('UNASSIGNED_LEAD_ALERT', 'lead', `${workspaceId}-lead-unassigned-2`),
+        severity: 'warning',
+        summary: 'Lead quá hạn chưa phân công 40 phút.',
+        recommendedAction: 'Phân công nhân sự Sales.',
+      },
+    ];
+
+    const store = new InMemoryWorkflowAutomationStore((ws) => overdueFindings(ws), clock);
+    const worker1 = new WorkflowAutomationService(store, clock);
+
+    await worker1.updateRules(admin, {
+      killSwitchActive: false,
+      rules: [
+        { ruleKey: 'OVERDUE_WORKITEM_ESCALATION', enabled: true, thresholdMinutes: 30, severity: 'critical' },
+      ],
+    });
+
+    // Dry-run MUST NOT create durable governed actions
+    await worker1.evaluate(admin, { dryRun: true });
+    expect((await worker1.listActions(admin)).items).toHaveLength(0);
+
+    // 1. Live scheduled tick creates durable internal follow-up WorkItems with full provenance
+    const tick1 = await worker1.runScheduledEvaluationTick(undefined, { idempotencyWindowMs: 60_000 });
+    expect(tick1.workerTopology).toBe('single_worker_verified');
+    expect(tick1.actionsCreated).toBe(2);
+    expect(tick1.actionsReplayed).toBe(0);
+
+    const listed1 = await worker1.listActions(manager);
+    expect(listed1.workerTopology).toBe('single_worker_verified');
+    expect(listed1.items).toHaveLength(2);
+    const overdueAction = listed1.items.find((a) => a.ruleKey === 'OVERDUE_WORKITEM_ESCALATION')!;
+    const unassignedAction = listed1.items.find((a) => a.ruleKey === 'UNASSIGNED_LEAD_ALERT')!;
+    expect(overdueAction).toMatchObject({
+      actionType: 'CREATE_INTERNAL_WORK_ITEM',
+      status: 'open',
+      leadId: 'ws-a-lead-overdue-1',
+      serviceIdentity: 'system:workflow-automation',
+      workerTopology: 'single_worker_verified',
+    });
+    expect(overdueAction.ruleVersion).toContain('v1:OVERDUE_WORKITEM_ESCALATION:30m:critical:custom@');
+    expect(overdueAction.capabilities).toEqual([
+      'workflow_automation:evaluate',
+      'workflow_automation:create_internal_work_item',
+    ]);
+
+    // 2. Retry & simulated worker restart within SAME windowBucket NEVER creates duplicates
+    nowMs = Date.parse('2026-12-08T10:00:25.000Z');
+    const restartedWorker = new WorkflowAutomationService(store, clock);
+    const tickAfterRestart = await restartedWorker.runScheduledEvaluationTick(undefined, {
+      idempotencyWindowMs: 60_000,
+    });
+    expect(tickAfterRestart.skippedIdempotent).toBe(1);
+    expect(tickAfterRestart.actionsCreated).toBe(0);
+
+    // Manual live evaluate in the SAME windowBucket also replays idempotently (zero duplicate WorkItems!)
+    await restartedWorker.evaluate(admin, { dryRun: false });
+    expect((await restartedWorker.listActions(admin)).items).toHaveLength(2);
+
+    // 3. Operator resolution with evidence + terminal state guard + cross-workspace isolation
+    await expect(
+      restartedWorker.resolveAction(foreignAdmin, overdueAction.findingId, {
+        resolutionEvidence: 'Cross-workspace attempt',
+      }),
+    ).rejects.toMatchObject({ code: 'ACTION_NOT_FOUND', status: 404 });
+
+    const resolved = await restartedWorker.resolveAction(manager, overdueAction.findingId, {
+      resolutionEvidence: 'Đã gọi lại khách hàng và xác nhận lịch học tối thứ 4.',
+    });
+    expect(resolved).toMatchObject({
+      status: 'resolved',
+      resolvedBy: manager.userId,
+      resolutionEvidence: 'Đã gọi lại khách hàng và xác nhận lịch học tối thứ 4.',
+    });
+    await expect(
+      restartedWorker.cancelAction(admin, overdueAction.findingId, { reason: 'Too late' }),
+    ).rejects.toMatchObject({ code: 'ACTION_ALREADY_TERMINAL', status: 409 });
+
+    // 4. Operator cancellation with reason + terminal state guard
+    const cancelled = await restartedWorker.cancelAction(admin, unassignedAction.findingId, {
+      reason: 'Lead trùng lặp đã được chuyển cho quản lý kiểm tra.',
+    });
+    expect(cancelled).toMatchObject({
+      status: 'cancelled',
+      cancelledBy: admin.userId,
+      cancellationReason: 'Lead trùng lặp đã được chuyển cho quản lý kiểm tra.',
+    });
+    await expect(
+      restartedWorker.resolveAction(admin, unassignedAction.findingId, {
+        resolutionEvidence: 'Should fail',
+      }),
+    ).rejects.toMatchObject({ code: 'ACTION_ALREADY_TERMINAL', status: 409 });
+
+    // 5. Kill-switch halts evaluation & refuses new action creation in next window
+    nowMs = Date.parse('2026-12-08T10:02:00.000Z');
+    await restartedWorker.updateRules(admin, { killSwitchActive: true });
+    const killedTick = await restartedWorker.runScheduledEvaluationTick(['ws-a'], {
+      idempotencyWindowMs: 60_000,
+    });
+    expect(killedTick.skippedKillSwitch).toBe(1);
+    expect(killedTick.actionsCreated).toBe(0);
+    expect((await restartedWorker.listActions(admin)).items).toHaveLength(2);
+    expect(store.listAudits('ws-a').map((a) => a.eventType)).toEqual(
+      expect.arrayContaining([
+        'workflow_automation_action_created',
+        'workflow_automation_action_resolved',
+        'workflow_automation_action_cancelled',
+      ]),
+    );
   });
 });

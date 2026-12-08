@@ -1,10 +1,18 @@
 import { randomUUID } from 'node:crypto';
-import { previewWorkspaceConfigImpact } from '../../domain/crm/crm-governance.policy';
+import {
+  previewWorkspaceConfigImpact,
+  validateStageExitMandatoryFields,
+  type UnknownExceptionInputValue,
+} from '../../domain/crm/crm-governance.policy';
 import type {
+  CrmDeal,
+  CrmIdentityCandidateStatus,
   CrmIntakeMode,
   CrmIntakeResult,
+  CrmPipelineStageDefinition,
   CrmProductCatalogItem,
   CrmSourceChannel,
+  CrmSubStatusCategory,
   CrmWorkspaceProfile,
 } from '../../domain/crm/crm.types';
 import { resolvePipeline } from '../../domain/crm/education-profile';
@@ -44,9 +52,127 @@ export interface SaveProfileHelperDeps {
   readonly getProfile: (ctx: AuthContext) => Promise<CrmWorkspaceProfile>;
 }
 
+export interface IdentityCandidatePersistenceDiagnostic {
+  readonly workspaceId: string;
+  readonly leadId: string;
+  readonly matchedEntityType: 'customer' | 'lead';
+  readonly matchedEntityId: string;
+  readonly matchKind: 'phone' | 'email';
+  readonly errorName: string;
+  readonly recordedAt: string;
+}
+
+export function assertExpectedConfigVersion(
+  currentProfile: Pick<CrmWorkspaceProfile, 'configVersion'>,
+  expectedConfigVersion?: number,
+): void {
+  if (expectedConfigVersion === undefined) return;
+  const currentVersion = currentProfile.configVersion ?? 1;
+  if (expectedConfigVersion !== currentVersion) {
+    throw new NativeCrmError(
+      'CONFIG_VERSION_CONFLICT',
+      409,
+      `Stale workspace config revision: expected v${expectedConfigVersion}, current is v${currentVersion}`,
+      { expectedConfigVersion, currentConfigVersion: currentVersion },
+    );
+  }
+}
+
 /**
- * Governed workspace profile save with Impact Preview guard (409 when active deals occupy
- * removed stages) and append-only config version snapshot when `opsStore` is wired (I-05).
+ * Authoritative backend enforcement for `mandatoryContext` (`stage_exit` and `outcome`)
+ * plus stage-level `mandatoryFieldsOnExit` during `moveDealStage` (§9 / GR03-F01).
+ * Archived fields (`deprecated: true`) are strictly exempt from future enforcement while
+ * preserving all previously stored values on existing deals/leads untouched.
+ */
+export function validateMoveDealMandatoryContext(params: {
+  readonly profile: CrmWorkspaceProfile;
+  readonly existingDeal: CrmDeal;
+  readonly currentStage: CrmPipelineStageDefinition | null;
+  readonly targetStage: CrmPipelineStageDefinition;
+  readonly mergedFields: Readonly<Record<string, unknown>>;
+  readonly nextSubStatusCategory?: CrmSubStatusCategory;
+  readonly unknownExceptions?: Readonly<Record<string, UnknownExceptionInputValue>>;
+}): Readonly<Record<string, string>> {
+  const { profile, existingDeal, currentStage, targetStage, mergedFields, nextSubStatusCategory, unknownExceptions } = params;
+  const deprecatedKeys = new Set(profile.customFields.filter((f) => f.deprecated === true).map((f) => f.key));
+  const usedExceptions: Record<string, string> = {};
+  const stageChanged = targetStage.key !== existingDeal.stageKey;
+  const effectiveSubStatus = nextSubStatusCategory ?? existingDeal.subStatusCategory ?? 'active';
+  const isActiveTransition =
+    stageChanged && (existingDeal.subStatusCategory ?? 'active') !== 'cancel' && effectiveSubStatus !== 'cancel';
+
+  // 1. Existing stage-level mandatoryFieldsOnExit (422, exempting archived/deprecated fields)
+  if (currentStage && stageChanged) {
+    const activeExitKeys = (currentStage.mandatoryFieldsOnExit ?? []).filter((k) => !deprecatedKeys.has(k));
+    const stageCheck = validateStageExitMandatoryFields(
+      { key: currentStage.key, label: currentStage.label, mandatoryFieldsOnExit: activeExitKeys },
+      mergedFields,
+      unknownExceptions,
+    );
+    if (!stageCheck.ok) {
+      throw new NativeCrmError('MANDATORY_EXIT_FIELDS_MISSING', 422, stageCheck.message, {
+        missingFieldKeys: stageCheck.missingFieldKeys,
+        invalidUnknownExceptionKeys: stageCheck.invalidUnknownExceptionKeys,
+        stageKey: existingDeal.stageKey,
+      });
+    }
+    Object.assign(usedExceptions, stageCheck.usedUnknownExceptions);
+  }
+
+  // 2. Authoritative customField mandatoryContext === 'stage_exit' (400 MANDATORY_FIELD_MISSING)
+  if (isActiveTransition) {
+    const stageExitKeys = profile.customFields
+      .filter((f) => !f.deprecated && f.mandatoryContext === 'stage_exit')
+      .map((f) => f.key);
+    if (stageExitKeys.length > 0) {
+      const check = validateStageExitMandatoryFields(
+        { key: existingDeal.stageKey, label: currentStage?.label ?? existingDeal.stageKey, mandatoryFieldsOnExit: stageExitKeys },
+        mergedFields,
+        unknownExceptions,
+      );
+      if (!check.ok) {
+        throw new NativeCrmError(
+          'MANDATORY_FIELD_MISSING',
+          400,
+          `Missing mandatory stage_exit custom field(s): ${check.missingFieldKeys.join(', ')}`,
+          { missingFieldKeys: check.missingFieldKeys, mandatoryContext: 'stage_exit', stageKey: existingDeal.stageKey },
+        );
+      }
+      Object.assign(usedExceptions, check.usedUnknownExceptions);
+    }
+  }
+
+  // 3. Authoritative customField mandatoryContext === 'outcome' when entering Won or Lost stage (400 MANDATORY_FIELD_MISSING)
+  const isOutcomeStage = targetStage.canonicalStateHint === 'Won' || targetStage.canonicalStateHint === 'Lost';
+  if (stageChanged && isOutcomeStage) {
+    const outcomeKeys = profile.customFields
+      .filter((f) => !f.deprecated && f.mandatoryContext === 'outcome')
+      .map((f) => f.key);
+    if (outcomeKeys.length > 0) {
+      const check = validateStageExitMandatoryFields(
+        { key: targetStage.key, label: targetStage.label, mandatoryFieldsOnExit: outcomeKeys },
+        mergedFields,
+        unknownExceptions,
+      );
+      if (!check.ok) {
+        throw new NativeCrmError(
+          'MANDATORY_FIELD_MISSING',
+          400,
+          `Missing mandatory outcome custom field(s): ${check.missingFieldKeys.join(', ')}`,
+          { missingFieldKeys: check.missingFieldKeys, mandatoryContext: 'outcome', targetStageKey: targetStage.key },
+        );
+      }
+      Object.assign(usedExceptions, check.usedUnknownExceptions);
+    }
+  }
+
+  return Object.freeze(usedExceptions);
+}
+
+/**
+ * Governed workspace profile save with optimistic config version guard (409 on stale revision),
+ * Impact Preview guard (409 when active deals occupy removed stages), and append-only config
+ * version snapshot when `opsStore` is wired (I-05).
  */
 export async function executeSaveWorkspaceProfile(
   deps: SaveProfileHelperDeps,
@@ -58,6 +184,7 @@ export async function executeSaveWorkspaceProfile(
     deps.getProfile(authed),
     deps.store.listDeals(authed.workspaceId),
   ]);
+  assertExpectedConfigVersion(currentProfile, validated.expectedConfigVersion);
   const activeDeals = allDeals.filter((d) => d.subStatusCategory !== 'cancel');
   const impact = previewWorkspaceConfigImpact(currentProfile, validated, activeDeals);
   if (!impact.safeToPublish) {
@@ -115,6 +242,7 @@ export interface LeadIntakeHelperDeps {
   readonly getProfile: (ctx: AuthContext) => Promise<CrmWorkspaceProfile>;
   readonly resolveIsSynthetic: (ctx: AuthContext) => boolean;
   readonly identityGraphStore?: IdentityGraphStore | null;
+  readonly onCandidatePersistenceFailure?: (diagnostic: IdentityCandidatePersistenceDiagnostic) => void;
 }
 
 /**
@@ -184,6 +312,8 @@ export async function executeLeadIntakeFlow(
     excludeLeadId: state.lead.id,
   });
 
+  let recordedCandidates = 0;
+  let candidatePersistenceFailures = 0;
   if (duplicateCandidates.length > 0 && deps.identityGraphStore) {
     for (const cand of duplicateCandidates) {
       try {
@@ -199,14 +329,34 @@ export async function executeLeadIntakeFlow(
           rationale: `Duplicate ${cand.matchKind} match (${cand.maskedValue}) observed during ${input.intakeMode} intake`,
           evidenceRefs: [`lead:${state.lead.id}`],
         });
+        recordedCandidates += 1;
       } catch (err: unknown) {
         // Observation-only candidate queue recording must never block governed Lead intake (I-06/ID-1),
-        // but emit a secret-free/PII-free diagnostic so failed persistence is observable for reconciliation.
-        const errorName = err instanceof Error ? err.name : 'UnknownError';
-        console.warn(`[crm-intake] identity candidate persistence deferred (workspace=${authed.workspaceId}, lead=${state.lead.id}, error=${errorName})`);
+        // but record an inspectable PII-free/secret-free diagnostic + explicit intake warning status
+        // so failed persistence is never silently lost (GR02-F08 / §12).
+        candidatePersistenceFailures += 1;
+        const diagnostic: IdentityCandidatePersistenceDiagnostic = Object.freeze({
+          workspaceId: authed.workspaceId,
+          leadId: state.lead.id,
+          matchedEntityType: cand.entityType,
+          matchedEntityId: cand.entityId,
+          matchKind: cand.matchKind,
+          errorName: err instanceof Error ? err.name : 'UnknownError',
+          recordedAt: new Date().toISOString(),
+        });
+        deps.onCandidatePersistenceFailure?.(diagnostic);
+        console.warn(JSON.stringify({ event: 'crm_intake_identity_candidate_deferred', ...diagnostic }));
       }
     }
   }
+  const identityCandidateStatus: CrmIdentityCandidateStatus =
+    duplicateCandidates.length === 0
+      ? 'none'
+      : candidatePersistenceFailures > 0
+        ? 'deferred_error'
+        : recordedCandidates > 0
+          ? 'recorded'
+          : 'none';
 
   let dealId: string | null = null;
   if (input.createDeal) {
@@ -234,5 +384,13 @@ export async function executeLeadIntakeFlow(
     dealId = deal.id;
   }
 
-  return Object.freeze({ leadId: state.lead.id, status: state.lead.status, isSynthetic, dealId, duplicateCandidates });
+  return Object.freeze({
+    leadId: state.lead.id,
+    status: state.lead.status,
+    isSynthetic,
+    dealId,
+    duplicateCandidates,
+    identityCandidateStatus,
+    candidatePersistenceFailures,
+  });
 }

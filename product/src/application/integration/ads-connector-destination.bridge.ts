@@ -1,30 +1,19 @@
 /**
- * Ads Destination Convergence Bridge (§4 / W8-A2).
+ * Ads Destination Convergence Bridge (§4-§6 / W8-B3).
  *
- * Bridges all 6 UIF Ads Connectors (`meta-ads-oauth`, `meta-system-user-token`,
- * `google-ads-oauth`, `google-ads-mcp`, `google-ads-service-account`,
- * `tiktok-ads-oauth`) to the existing canonical `AdsReportingStore` without
- * creating synthetic credentials, competing tables, or fabricated metrics.
- *
- * Strictly separates:
- * - Campaign discovery metadata -> `acquisition_preview` / `fetch_only` (0 persisted)
- * - Typed reporting observations (real period + currency + metrics) -> durable
- *   `AdsReportingStore` persistence + post-persistence checkpoint watermark advancement.
+ * Bridges all 6 UIF Ads Connectors to the canonical `AdsReportingStore` with:
+ * - Strict discovery preview vs typed reporting observation separation
+ * - Stable `dimensions: { entityLevel, nativeResourceId }` decoupled from display metadata
+ * - Append-only metric revision & context conflict recording via `store.revise`
+ * - Post-persistence checkpoint advancement ONLY when `failedRecords === 0`
  */
 
 import { createHash } from 'node:crypto';
-import type {
-  AdsReportingObservationInput,
-  AdsReportingProvider,
-  AdsReportingStore,
-} from '../../ports/ads-reporting';
+import { isDeepStrictEqual } from 'node:util';
+import type { AdsReportingObservationInput, AdsReportingProvider, AdsReportingStore } from '../../ports/ads-reporting';
 import type { ConnectorCheckpointStorePort } from '../../ports/connector-destination';
 import type { ProviderExecutionMode } from '../../ports/runtime-policy';
-import {
-  canAdvanceSyncCheckpoint,
-  classifyConnectorSyncOutcome,
-  type ConnectorSyncOutcome,
-} from './connector-sync-outcome';
+import { canAdvanceSyncCheckpoint, classifyConnectorSyncOutcome, type ConnectorSyncOutcome } from './connector-sync-outcome';
 
 export type SupportedAdsConnectorId =
   | 'meta-ads-oauth'
@@ -45,6 +34,7 @@ export interface AdsBridgePersistInput {
   readonly rows: readonly unknown[];
   readonly accountCurrency?: string | null;
   readonly accountTimezone?: string | null;
+  readonly attributionContext?: string | Record<string, unknown> | null;
   readonly queryShape: string;
   readonly syncedAt: string;
 }
@@ -55,6 +45,8 @@ export interface AdsBridgePersistResult {
   readonly recordsPersisted: number;
   readonly newlyAdmitted: number;
   readonly duplicates: number;
+  readonly revisedObservations: number;
+  readonly contextConflicts: number;
   readonly failedRecords: number;
   readonly syncOutcome: ConnectorSyncOutcome;
   readonly cursorWatermark: string | null;
@@ -78,6 +70,16 @@ const TIKTOK_METRIC_KEYS = ['impressions', 'clicks', 'spend', 'conversion', 'con
 
 const isRecord = (v: unknown): v is Record<string, unknown> => Boolean(v) && typeof v === 'object' && !Array.isArray(v);
 
+function canonicalize(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(canonicalize);
+  if (!isRecord(value)) return value;
+  const out: Record<string, unknown> = {};
+  for (const key of Object.keys(value).sort()) {
+    if (value[key] !== undefined) out[key] = canonicalize(value[key]);
+  }
+  return out;
+}
+
 function validIsoDay(raw: unknown): string | null {
   if (typeof raw !== 'string') return null;
   const candidate = raw.trim().slice(0, 10);
@@ -97,6 +99,12 @@ function validId(raw: unknown): string | null {
   if (typeof raw !== 'string') return null;
   const trimmed = raw.trim();
   return SAFE_ID_RE.test(trimmed) ? trimmed : null;
+}
+
+function safeDisplayText(raw: unknown, maxLen: number): string | null {
+  if (typeof raw !== 'string') return null;
+  const cleaned = raw.replace(/[\x00-\x1f\x7f]/g, '').trim().slice(0, maxLen);
+  return cleaned.length > 0 ? cleaned : null;
 }
 
 function parseFiniteMetric(raw: unknown): number | null {
@@ -127,19 +135,25 @@ function resolveTimezone(rowTz: unknown, accountTz: string | null | undefined): 
   return 'UNKNOWN';
 }
 
+function resolveAttributionContext(
+  rawRow: Record<string, unknown>,
+  fallback: string | Record<string, unknown> | null | undefined,
+): string | Record<string, unknown> | null {
+  const candidate = rawRow.attribution_setting ?? rawRow.attributionContext ?? rawRow.attribution_window ?? fallback;
+  if (typeof candidate === 'string') return safeDisplayText(candidate, 128);
+  if (isRecord(candidate)) return canonicalize(candidate) as Record<string, unknown>;
+  return null;
+}
+
 function buildDeliveryId(
   connectorId: string,
   connectionId: string,
   nativeResourceId: string,
   periodStart: string,
   periodEnd: string,
-  dimensions: Record<string, unknown>,
-  metrics: Record<string, unknown>,
+  payload: Record<string, unknown>,
 ): string {
-  const digest = createHash('sha256')
-    .update(JSON.stringify({ dimensions, metrics }), 'utf8')
-    .digest('hex')
-    .slice(0, 20);
+  const digest = createHash('sha256').update(JSON.stringify(canonicalize(payload)), 'utf8').digest('hex').slice(0, 24);
   return `uif-ads:${connectorId}:${connectionId}:${nativeResourceId}:${periodStart}:${periodEnd}:${digest}`;
 }
 
@@ -151,9 +165,10 @@ function parseReportingRow(ctx: AdsBridgePersistInput, rawRow: unknown): ParsedR
   let periodEnd: string | null = null;
   let currency: string | null = null;
   let units = 'provider-native';
-  let dimensions: Record<string, unknown> = {};
   let metrics: Record<string, number> | null = null;
   let rowTimezone: unknown = null;
+  let campaignName: string | null = null;
+  let campaignStatus: string | null = null;
 
   if (ctx.provider === 'meta-ads') {
     const campaignId = validId(rawRow.campaign_id);
@@ -165,10 +180,8 @@ function parseReportingRow(ctx: AdsBridgePersistInput, rawRow: unknown): ParsedR
     rowTimezone = rawRow.account_timezone ?? rawRow.timezone;
     nativeResourceId = `${ctx.advertiserScope}/campaigns/${campaignId}`;
     units = 'meta-standard';
-    dimensions = {
-      campaignId,
-      ...(typeof rawRow.campaign_name === 'string' ? { campaignName: rawRow.campaign_name.slice(0, 128) } : {}),
-    };
+    campaignName = safeDisplayText(rawRow.campaign_name, 128);
+    campaignStatus = safeDisplayText(rawRow.campaign_status ?? rawRow.effective_status, 32);
   } else if (ctx.provider === 'google-ads') {
     const campaign = isRecord(rawRow.campaign) ? rawRow.campaign : null;
     const segments = isRecord(rawRow.segments) ? rawRow.segments : null;
@@ -184,11 +197,8 @@ function parseReportingRow(ctx: AdsBridgePersistInput, rawRow: unknown): ParsedR
     rowTimezone = customer?.timeZone ?? customer?.time_zone ?? rawRow.accountTimezone;
     nativeResourceId = `customers/${ctx.advertiserScope}/campaigns/${campaignId}`;
     units = metrics && ('costMicros' in metrics || 'cost_micros' in metrics) ? 'cost_micros' : 'google-ads-standard';
-    dimensions = {
-      campaignId,
-      ...(typeof campaign?.name === 'string' ? { campaignName: campaign.name.slice(0, 128) } : {}),
-      ...(typeof campaign?.status === 'string' ? { campaignStatus: campaign.status.slice(0, 32) } : {}),
-    };
+    campaignName = safeDisplayText(campaign?.name, 128);
+    campaignStatus = safeDisplayText(campaign?.status, 32);
   } else {
     const dimObj = isRecord(rawRow.dimensions) ? rawRow.dimensions : rawRow;
     const metricObj = isRecord(rawRow.metrics) ? rawRow.metrics : rawRow;
@@ -199,20 +209,27 @@ function parseReportingRow(ctx: AdsBridgePersistInput, rawRow: unknown): ParsedR
     periodEnd = validIsoDay(rawRow.periodEnd ?? rawRow.end_date) ?? statDay;
     currency = validCurrency(rawRow.currency ?? dimObj.currency ?? ctx.accountCurrency);
     metrics = extractMetrics(metricObj, TIKTOK_METRIC_KEYS);
-    rowTimezone = rawRow.account_timezone ?? rawRow.timezone;
+    rowTimezone = rawRow.account_timezone ?? rawRow.timezone ?? dimObj.timezone;
     nativeResourceId = `advertisers/${ctx.advertiserScope}/campaigns/${campaignId}`;
     units = 'tiktok-standard';
-    dimensions = {
-      campaignId,
-      ...(typeof (dimObj.campaign_name ?? rawRow.campaign_name) === 'string'
-        ? { campaignName: String(dimObj.campaign_name ?? rawRow.campaign_name).slice(0, 128) }
-        : {}),
-    };
+    campaignName = safeDisplayText(dimObj.campaign_name ?? rawRow.campaign_name, 128);
+    campaignStatus = safeDisplayText(dimObj.campaign_status ?? rawRow.campaign_status, 32);
   }
 
-  if (!nativeResourceId || !periodStart || !periodEnd || periodEnd < periodStart || !currency || !metrics) {
-    return null;
-  }
+  if (!nativeResourceId || !periodStart || !periodEnd || periodEnd < periodStart || !currency || !metrics) return null;
+
+  const accountTimezone = resolveTimezone(rowTimezone, ctx.accountTimezone);
+  const attributionContext = resolveAttributionContext(rawRow, ctx.attributionContext);
+  const dimensions: Record<string, unknown> = { entityLevel: 'campaign', nativeResourceId };
+  const contextDigest: Record<string, unknown> = {
+    connectorId: ctx.connectorId,
+    executionMode: ctx.executionMode,
+    currency,
+    accountTimezone,
+    units,
+    attributionState: 'UNKNOWN',
+    ...(attributionContext !== null ? { attributionContext } : {}),
+  };
 
   const input: AdsReportingObservationInput = {
     workspaceId: ctx.workspaceId,
@@ -223,42 +240,61 @@ function parseReportingRow(ctx: AdsBridgePersistInput, rawRow: unknown): ParsedR
     advertiserScope: ctx.advertiserScope,
     periodStart,
     periodEnd,
-    accountTimezone: resolveTimezone(rowTimezone, ctx.accountTimezone),
+    accountTimezone,
     currency,
     units,
     queryShape: ctx.queryShape,
     dimensions,
     metrics,
-    contextDigest: {
-      connectorId: ctx.connectorId,
-      executionMode: ctx.executionMode,
-      credentialVersion: ctx.credentialVersion,
-      attributionState: 'UNKNOWN',
-    },
+    contextDigest,
     completeness: 'unknown',
   };
 
-  const nativeDeliveryId = buildDeliveryId(
-    ctx.connectorId,
-    ctx.connectionId,
-    nativeResourceId,
-    periodStart,
-    periodEnd,
-    dimensions,
-    metrics,
-  );
-  const provenance = {
+  const provenance: Record<string, unknown> = {
     via: 'uif-ads-connector-bridge',
     connectorId: ctx.connectorId,
     executionMode: ctx.executionMode,
     attributionState: 'UNKNOWN',
+    ...(campaignName ? { campaignName } : {}),
+    ...(campaignStatus ? { campaignStatus } : {}),
   };
+
+  const nativeDeliveryId = buildDeliveryId(ctx.connectorId, ctx.connectionId, nativeResourceId, periodStart, periodEnd, {
+    dimensions,
+    metrics,
+    contextDigest,
+    provenance,
+  });
   return { input, nativeDeliveryId, provenance };
 }
 
 function isAuthFenceError(error: unknown): boolean {
   const msg = error instanceof Error ? error.message : String(error ?? '');
   return msg.includes('CREDENTIAL_FENCE_CONFLICT') || msg.includes('BINDING_NOT_FOUND') || msg.includes('CREDENTIAL_REVOKED');
+}
+
+function emptyResult(
+  recordsFetched: number,
+  syncOutcome: ConnectorSyncOutcome,
+  cursorWatermark: string | null,
+  destinationConfigured: boolean,
+  mode: AdsBridgePersistResult['mode'],
+): AdsBridgePersistResult {
+  return {
+    recordsFetched,
+    reportingRowsDetected: 0,
+    recordsPersisted: 0,
+    newlyAdmitted: 0,
+    duplicates: 0,
+    revisedObservations: 0,
+    contextConflicts: 0,
+    failedRecords: 0,
+    syncOutcome,
+    cursorWatermark,
+    checkpointAdvanced: false,
+    destinationConfigured,
+    mode,
+  };
 }
 
 export class AdsConnectorDestinationBridge {
@@ -274,12 +310,7 @@ export class AdsConnectorDestinationBridge {
     advertiserScope: string,
   ): Promise<string | null> {
     if (!this.checkpoints) return null;
-    const cp = await this.checkpoints.getCheckpoint({
-      workspaceId,
-      connectionId,
-      connectorId,
-      resourceScope: advertiserScope,
-    });
+    const cp = await this.checkpoints.getCheckpoint({ workspaceId, connectionId, connectorId, resourceScope: advertiserScope });
     return cp?.cursorWatermark ?? null;
   }
 
@@ -287,57 +318,26 @@ export class AdsConnectorDestinationBridge {
     const recordsFetched = ctx.rows.length;
 
     if (!this.store) {
-      return {
+      return emptyResult(
         recordsFetched,
-        reportingRowsDetected: 0,
-        recordsPersisted: 0,
-        newlyAdmitted: 0,
-        duplicates: 0,
-        failedRecords: 0,
-        syncOutcome: classifyConnectorSyncOutcome({
-          state: 'COMPLETED',
-          destinationConfigured: false,
-          recordsFetched,
-          recordsPersisted: 0,
-          newlyAdmitted: 0,
-        }),
-        cursorWatermark: null,
-        checkpointAdvanced: false,
-        destinationConfigured: false,
-        mode: 'unconfigured_destination',
-      };
+        classifyConnectorSyncOutcome({ state: 'COMPLETED', destinationConfigured: false, recordsFetched, recordsPersisted: 0, newlyAdmitted: 0 }),
+        null,
+        false,
+        'unconfigured_destination',
+      );
     }
 
     if (recordsFetched === 0) {
       const prior = await this.readCheckpointWatermark(ctx.workspaceId, ctx.connectionId, ctx.connectorId, ctx.advertiserScope);
-      return {
-        recordsFetched: 0,
-        reportingRowsDetected: 0,
-        recordsPersisted: 0,
-        newlyAdmitted: 0,
-        duplicates: 0,
-        failedRecords: 0,
-        syncOutcome: 'empty_provider_result',
-        cursorWatermark: prior,
-        checkpointAdvanced: false,
-        destinationConfigured: true,
-        mode: 'empty',
-      };
+      return emptyResult(0, 'empty_provider_result', prior, true, 'empty');
     }
 
-    const parsedRows = ctx.rows
-      .map((row) => parseReportingRow(ctx, row))
-      .filter((row): row is ParsedReportingRow => row !== null);
+    const parsedRows = ctx.rows.map((row) => parseReportingRow(ctx, row)).filter((row): row is ParsedReportingRow => row !== null);
 
     if (parsedRows.length === 0) {
-      return {
+      return emptyResult(
         recordsFetched,
-        reportingRowsDetected: 0,
-        recordsPersisted: 0,
-        newlyAdmitted: 0,
-        duplicates: 0,
-        failedRecords: 0,
-        syncOutcome: classifyConnectorSyncOutcome({
+        classifyConnectorSyncOutcome({
           state: 'COMPLETED',
           destinationConfigured: true,
           previewOnly: true,
@@ -345,16 +345,17 @@ export class AdsConnectorDestinationBridge {
           recordsPersisted: 0,
           newlyAdmitted: 0,
         }),
-        cursorWatermark: null,
-        checkpointAdvanced: false,
-        destinationConfigured: true,
-        mode: 'campaign_discovery_preview',
-      };
+        null,
+        true,
+        'campaign_discovery_preview',
+      );
     }
 
     let recordsPersisted = 0;
     let newlyAdmitted = 0;
     let duplicates = 0;
+    let revisedObservations = 0;
+    let contextConflicts = 0;
     let failedRecords = 0;
     let reauthRequired = false;
     let maxPeriodEnd: string | null = null;
@@ -362,26 +363,24 @@ export class AdsConnectorDestinationBridge {
     for (const parsed of parsedRows) {
       try {
         const observation = await this.store.record(parsed.input);
-        const delivery = await this.store.recordDelivery(
-          observation.id,
-          parsed.input.workspaceId,
-          parsed.nativeDeliveryId,
-          parsed.provenance,
-        );
+        const delivery = await this.store.recordDelivery(observation.id, parsed.input.workspaceId, parsed.nativeDeliveryId, parsed.provenance);
         recordsPersisted += 1;
         if (delivery.duplicate) {
           duplicates += 1;
         } else {
+          const metricsChanged = !isDeepStrictEqual(observation.metrics, parsed.input.metrics);
+          const contextChanged = !isDeepStrictEqual(observation.contextDigest, parsed.input.contextDigest);
+          if (metricsChanged || contextChanged) {
+            const rev = await this.store.revise(observation.id, parsed.input.metrics, parsed.input.contextDigest);
+            if (metricsChanged && rev.revision > 0) revisedObservations += 1;
+            if (rev.conflict) contextConflicts += 1;
+          }
           newlyAdmitted += 1;
         }
-        if (maxPeriodEnd === null || parsed.input.periodEnd > maxPeriodEnd) {
-          maxPeriodEnd = parsed.input.periodEnd;
-        }
+        if (maxPeriodEnd === null || parsed.input.periodEnd > maxPeriodEnd) maxPeriodEnd = parsed.input.periodEnd;
       } catch (error) {
         failedRecords += 1;
-        if (isAuthFenceError(error)) {
-          reauthRequired = true;
-        }
+        if (isAuthFenceError(error)) reauthRequired = true;
       }
     }
 
@@ -397,22 +396,12 @@ export class AdsConnectorDestinationBridge {
 
     let cursorWatermark: string | null = null;
     let checkpointAdvanced = false;
-    if (canAdvanceSyncCheckpoint(syncOutcome) && maxPeriodEnd !== null) {
+    if (failedRecords === 0 && canAdvanceSyncCheckpoint(syncOutcome) && maxPeriodEnd !== null) {
       cursorWatermark = `${ctx.provider}:period:${maxPeriodEnd}`;
       if (this.checkpoints) {
         await this.checkpoints.advanceCheckpoint(
-          {
-            workspaceId: ctx.workspaceId,
-            connectionId: ctx.connectionId,
-            connectorId: ctx.connectorId,
-            resourceScope: ctx.advertiserScope,
-          },
-          {
-            cursorWatermark,
-            recordsPersistedDelta: newlyAdmitted,
-            syncOutcome,
-            updatedAt: ctx.syncedAt,
-          },
+          { workspaceId: ctx.workspaceId, connectionId: ctx.connectionId, connectorId: ctx.connectorId, resourceScope: ctx.advertiserScope },
+          { cursorWatermark, cursorStrategy: 'reporting_window', recordsPersistedDelta: newlyAdmitted, syncOutcome, updatedAt: ctx.syncedAt },
         );
         checkpointAdvanced = true;
       }
@@ -424,6 +413,8 @@ export class AdsConnectorDestinationBridge {
       recordsPersisted,
       newlyAdmitted,
       duplicates,
+      revisedObservations,
+      contextConflicts,
       failedRecords,
       syncOutcome,
       cursorWatermark,
@@ -442,7 +433,7 @@ export function formatAdsSyncNextAction(connectorLabel: string, result: AdsBridg
     return `Khám phá chiến dịch chỉ đọc (chưa có dữ liệu báo cáo kỳ/tiền tệ/chỉ số để lưu vào AdsReportingStore, recordsPersisted=0/${result.recordsFetched}, outcome=${result.syncOutcome}): đã đọc ${result.recordsFetched} chiến dịch ${connectorLabel} (phân bổ MM-1 giữ nguyên UNKNOWN); độ đầy đủ là UNKNOWN.`;
   }
   if (result.syncOutcome === 'persisted_new_records') {
-    return `Đã đồng bộ bền vững ${result.newlyAdmitted} bản ghi báo cáo mới (${result.duplicates} trùng, recordsPersisted=${result.recordsPersisted}/${result.recordsFetched}, outcome=${result.syncOutcome}) từ ${connectorLabel} vào AdsReportingStore (phân bổ MM-1 giữ nguyên UNKNOWN); độ đầy đủ là UNKNOWN.`;
+    return `Đã đồng bộ bền vững ${result.newlyAdmitted} bản ghi báo cáo mới (${result.revisedObservations} cập nhật chỉ số, ${result.duplicates} trùng, recordsPersisted=${result.recordsPersisted}/${result.recordsFetched}, outcome=${result.syncOutcome}) từ ${connectorLabel} vào AdsReportingStore (phân bổ MM-1 giữ nguyên UNKNOWN); độ đầy đủ là UNKNOWN.`;
   }
   if (result.syncOutcome === 'replayed_no_new_records') {
     return `Không có bản ghi báo cáo mới (${result.duplicates} bản ghi trùng đã được đối chiếu, recordsPersisted=${result.recordsPersisted}/${result.recordsFetched}, outcome=${result.syncOutcome}) từ ${connectorLabel}; phân bổ MM-1 giữ nguyên UNKNOWN.`;

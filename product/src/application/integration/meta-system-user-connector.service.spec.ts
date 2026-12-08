@@ -1,7 +1,10 @@
 import { randomBytes } from 'node:crypto';
 import { describe, expect, it, vi } from 'vitest';
+import type { AdsReportingObservation, AdsReportingStore } from '../../ports/ads-reporting';
 import type { AuthContext } from '../../ports/auth';
+import { InMemoryConnectorCheckpointStore } from '../../ports/connector-destination';
 import type { SourceConnection } from '../../ports/source-observation';
+import { AdsConnectorDestinationBridge } from './ads-connector-destination.bridge';
 import { AesGcmCredentialBroker } from './aes-gcm-credential-broker';
 import {
   META_SYSTEM_USER_CONNECTOR_ID,
@@ -193,5 +196,74 @@ describe('MetaSystemUserConnectorService', () => {
     await expect(
       service.validateAndConnect(adminCtx, { adAccountId: 'act_1000001', systemUserToken: TOKEN_V1, baseUrl: SYNTHETIC_URL }),
     ).rejects.toMatchObject({ code: 'TOKEN_VALIDATION_FAILED', status: 401 });
+  });
+
+  it('persists protocol-faithful /insights reporting rows and classifies discovery-only fallback truthfully', async () => {
+    const observations: AdsReportingObservation[] = [];
+    const store: AdsReportingStore = {
+      record: vi.fn(async (input) => {
+        const created: AdsReportingObservation = { ...input, id: `obs-${observations.length + 1}`, observedAt: '2026-12-08T01:00:00.000Z' };
+        observations.push(created);
+        return created;
+      }),
+      recordDelivery: vi.fn(async () => ({ duplicate: false })),
+      revise: vi.fn(async () => ({ revision: 1, conflict: false })),
+      list: vi.fn(async () => []),
+    };
+    const bridge = new AdsConnectorDestinationBridge(store, new InMemoryConnectorCheckpointStore());
+    const { source, broker, recorder } = makeHarness('live', true);
+    const fetcher = vi.fn<MetaGraphHttpFetcher>(async (url) => {
+      if (url.includes('/insights')) {
+        expect(url).toContain('level=campaign');
+        expect(url).toContain('time_increment=1');
+        expect(url).toContain('account_currency');
+        return {
+          status: 200,
+          ok: true,
+          json: async () => ({
+            data: [
+              {
+                campaign_id: 'cmp-201',
+                campaign_name: 'SysUser Q4',
+                date_start: '2026-12-07',
+                date_stop: '2026-12-07',
+                account_currency: 'VND',
+                impressions: '900',
+                clicks: '33',
+                spend: '120000',
+                reach: '800',
+              },
+            ],
+          }),
+        };
+      }
+      if (url.includes('/campaigns')) {
+        return { status: 200, ok: true, json: async () => ({ data: [{ id: 'cmp-201', name: 'SysUser Q4', status: 'ACTIVE' }] }) };
+      }
+      return { status: 200, ok: true, json: async () => ({ id: 'act_1000001', name: 'North Start Ads', currency: 'VND' }) };
+    });
+
+    const service = new MetaSystemUserConnectorService(
+      source, broker, fetcher,
+      () => ({ deploymentMode: 'pilot', providerExecutionMode: 'live', liveProvidersAuthorized: true }),
+      () => new Date('2026-12-08T01:00:00.000Z'),
+      recorder,
+      bridge,
+    );
+    await service.validateAndConnect(adminCtx, { adAccountId: '1000001', systemUserToken: TOKEN_V1 });
+    const synced = await service.syncInsights(adminCtx, CONNECTION_ID, { limit: 10 });
+    expect(synced.persistence.recordsPersisted).toBe(1);
+    expect(synced.syncOutcome).toBe('persisted_new_records');
+    expect(synced.persistence.mode).toBe('reporting_observations');
+    expect(observations).toHaveLength(1);
+
+    fetcher.mockImplementation(async (url) => {
+      if (url.includes('/insights')) return { status: 200, ok: true, json: async () => ({ data: [] }) };
+      return { status: 200, ok: true, json: async () => ({ data: [{ id: 'cmp-201', name: 'SysUser Q4', status: 'ACTIVE' }] }) };
+    });
+    const preview = await service.syncInsights(adminCtx, CONNECTION_ID, { limit: 10 });
+    expect(preview.persistence.recordsPersisted).toBe(0);
+    expect(preview.persistence.mode).toBe('campaign_discovery_preview');
+    expect(preview.syncOutcome).toBe('acquisition_preview');
   });
 });

@@ -272,7 +272,7 @@ export class GoogleAdsMcpConnectorService {
       name: toolName,
       arguments: {
         customer_id: connection.pageId,
-        query: `SELECT campaign.id, campaign.name, campaign.status FROM campaign LIMIT ${limit}`,
+        query: `SELECT campaign.id, campaign.name, campaign.status, segments.date, customer.currency_code, customer.time_zone, metrics.impressions, metrics.clicks, metrics.cost_micros, metrics.conversions FROM campaign LIMIT ${limit}`,
         limit,
       },
     });

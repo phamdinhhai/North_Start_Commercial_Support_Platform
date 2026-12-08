@@ -1,7 +1,10 @@
 import { randomBytes } from 'node:crypto';
 import { describe, expect, it, vi } from 'vitest';
+import type { AdsReportingObservation, AdsReportingStore } from '../../ports/ads-reporting';
 import type { AuthContext } from '../../ports/auth';
+import { InMemoryConnectorCheckpointStore } from '../../ports/connector-destination';
 import type { SourceConnection } from '../../ports/source-observation';
+import { AdsConnectorDestinationBridge } from './ads-connector-destination.bridge';
 import { AesGcmCredentialBroker } from './aes-gcm-credential-broker';
 import type { GoogleAdsConnectorSourcePort, GoogleAdsHttpFetcher, GoogleAdsLiveBindingRecorder } from './google-ads-oauth-connector.service';
 import {
@@ -135,5 +138,85 @@ describe('GoogleAdsMcpConnectorService', () => {
     const revoked = await service.revoke(adminCtx, CONNECTION_ID);
     expect(revoked.status).toBe('revoked');
     expect(recorder!.revokeBinding).toHaveBeenCalledWith(adminCtx, CONNECTION_ID);
+  });
+
+  it('sends protocol-faithful GAQL reporting query over MCP tools/call, persists reporting rows, and classifies discovery-only rows truthfully', async () => {
+    const observations: AdsReportingObservation[] = [];
+    const store: AdsReportingStore = {
+      record: vi.fn(async (input) => {
+        const created: AdsReportingObservation = { ...input, id: `obs-${observations.length + 1}`, observedAt: '2026-12-08T02:00:00.000Z' };
+        observations.push(created);
+        return created;
+      }),
+      recordDelivery: vi.fn(async () => ({ duplicate: false })),
+      revise: vi.fn(async () => ({ revision: 1, conflict: false })),
+      list: vi.fn(async () => []),
+    };
+    const bridge = new AdsConnectorDestinationBridge(store, new InMemoryConnectorCheckpointStore());
+    const { source, broker, recorder } = makeHarness('live', true);
+    let capturedQuery = '';
+    const fetcher = vi.fn<GoogleAdsHttpFetcher>(async (_url, init) => {
+      const req = JSON.parse(init.body) as { method: string; id: string; params?: { arguments?: { query?: string } } };
+      if (req.method === 'tools/list') {
+        return {
+          status: 200,
+          ok: true,
+          json: async () => ({ jsonrpc: '2.0', id: req.id, result: { tools: [{ name: 'search', annotations: { readOnlyHint: true } }] } }),
+        };
+      }
+      capturedQuery = req.params?.arguments?.query ?? '';
+      return {
+        status: 200,
+        ok: true,
+        json: async () => ({
+          jsonrpc: '2.0',
+          id: req.id,
+          result: {
+            structuredContent: {
+              results: [
+                {
+                  campaign: { id: 'mcp-c1', name: 'MCP Search', status: 'ENABLED' },
+                  segments: { date: '2026-12-07' },
+                  customer: { currencyCode: 'USD', timeZone: 'UTC' },
+                  metrics: { impressions: '640', clicks: '28', costMicros: '2100000', conversions: '3' },
+                },
+              ],
+            },
+          },
+        }),
+      };
+    });
+
+    const service = new GoogleAdsMcpConnectorService(
+      source, broker, fetcher,
+      () => ({ deploymentMode: 'pilot', providerExecutionMode: 'live', liveProvidersAuthorized: true }),
+      () => new Date('2026-12-08T02:00:00.000Z'),
+      recorder,
+      bridge,
+    );
+    await service.validateAndConnect(adminCtx, { customerId: '1234567890', mcpServerUrl: LIVE_URL, mcpToken: TOKEN_V1 });
+    const synced = await service.syncCampaigns(adminCtx, CONNECTION_ID, { limit: 10, toolName: 'search' });
+    expect(capturedQuery).toContain('segments.date');
+    expect(capturedQuery).toContain('customer.currency_code');
+    expect(capturedQuery).toContain('customer.time_zone');
+    expect(capturedQuery).toContain('metrics.conversions');
+    expect(synced.persistence.recordsPersisted).toBe(1);
+    expect(synced.syncOutcome).toBe('persisted_new_records');
+    expect(synced.persistence.mode).toBe('reporting_observations');
+    expect(observations).toHaveLength(1);
+
+    fetcher.mockResolvedValueOnce({
+      status: 200,
+      ok: true,
+      json: async () => ({
+        jsonrpc: '2.0',
+        id: 'ns-gads-tools/call',
+        result: { structuredContent: { results: [{ campaign: { id: 'mcp-c2', name: 'Discovery Only', status: 'PAUSED' } }] } },
+      }),
+    });
+    const preview = await service.syncCampaigns(adminCtx, CONNECTION_ID, { limit: 10, toolName: 'search' });
+    expect(preview.persistence.recordsPersisted).toBe(0);
+    expect(preview.persistence.mode).toBe('campaign_discovery_preview');
+    expect(preview.syncOutcome).toBe('acquisition_preview');
   });
 });

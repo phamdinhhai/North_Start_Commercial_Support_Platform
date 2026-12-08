@@ -42,6 +42,7 @@ import {
   validateUpsertBranchBody,
 } from './crm-operations.validation';
 import type { NativeCrmService, RuntimeDataClassifier } from './native-crm.service';
+import { assertExpectedConfigVersion } from './native-crm-profile-and-intake';
 import { assertUuid, validateSaveProfileBody } from './native-crm.validation';
 
 export type { BulkDistributionProposalResult };
@@ -259,6 +260,7 @@ export class CrmOperationsService {
       this.nativeCrm.getProfile(authed),
       this.crmStore.listDeals(authed.workspaceId),
     ]);
+    assertExpectedConfigVersion(currentProfile, validated.expectedConfigVersion);
     const activeDeals = allDeals.filter((d) => d.subStatusCategory !== 'cancel');
     const impact = previewWorkspaceConfigImpact(currentProfile, validated, activeDeals);
     if (!impact.safeToPublish) {

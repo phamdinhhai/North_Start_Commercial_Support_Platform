@@ -11,11 +11,18 @@ import {
   type WorkflowSeverity,
   type WorkflowWorkspaceRulesView,
 } from '../../domain/automation/workflow-automation';
-import type {
-  PersistAutomationRunInput,
-  SaveWorkspaceRulesInput,
-  WorkflowAutomationStore,
+import {
+  WorkflowAutomationError,
+  type CancelGovernedActionInput,
+  type CreateGovernedActionInput,
+  type CreateGovernedActionResult,
+  type ListGovernedActionsOptions,
+  type PersistAutomationRunInput,
+  type ResolveGovernedActionInput,
+  type SaveWorkspaceRulesInput,
+  type WorkflowAutomationStore,
 } from '../../ports/workflow-automation';
+import type { WorkflowGovernedActionRecord } from '../../domain/automation/workflow-governed-action';
 
 export interface InMemoryAutomationAuditEntry {
   readonly id: string;
@@ -43,6 +50,8 @@ interface WorkspaceAutomationMemory {
   updatedAt: string | null;
   readonly rules: Map<WorkflowRuleKey, StoredRuleOverride>;
   readonly runs: WorkflowEvaluationRunRecord[];
+  readonly actionsByFindingId: Map<string, WorkflowGovernedActionRecord>;
+  readonly actionFindingIdByIdempotencyKey: Map<string, string>;
 }
 
 export type InMemoryCandidateEvaluator = (
@@ -73,6 +82,8 @@ export class InMemoryWorkflowAutomationStore implements WorkflowAutomationStore 
         updatedAt: null,
         rules: new Map(),
         runs: [],
+        actionsByFindingId: new Map(),
+        actionFindingIdByIdempotencyKey: new Map(),
       };
       this.workspaces.set(workspaceId, state);
     }
@@ -224,5 +235,164 @@ export class InMemoryWorkflowAutomationStore implements WorkflowAutomationStore 
     return [...state.runs]
       .sort((a, b) => b.startedAt.localeCompare(a.startedAt) || b.runId.localeCompare(a.runId))
       .slice(0, limit);
+  }
+
+  async createInternalWorkItemAction(
+    input: CreateGovernedActionInput,
+  ): Promise<CreateGovernedActionResult> {
+    const state = this.ensureWorkspace(input.workspaceId);
+    const existingFindingId = state.actionFindingIdByIdempotencyKey.get(input.idempotencyKey);
+    if (existingFindingId) {
+      const existing = state.actionsByFindingId.get(existingFindingId);
+      if (existing) {
+        return Object.freeze({ created: false, action: existing });
+      }
+    }
+
+    const action: WorkflowGovernedActionRecord = Object.freeze({
+      actionId: randomUUID(),
+      findingId: input.findingId,
+      runId: input.runId,
+      workspaceId: input.workspaceId,
+      actionType: input.actionType,
+      status: 'open',
+      ruleId: input.ruleId,
+      ruleKey: input.ruleKey,
+      ruleVersion: input.ruleVersion,
+      leadId: input.leadId,
+      targetEntityType: input.targetEntityType,
+      targetEntityId: input.targetEntityId,
+      windowBucket: input.windowBucket,
+      idempotencyKey: input.idempotencyKey,
+      serviceIdentity: input.serviceIdentity,
+      capabilities: Object.freeze([...input.capabilities]),
+      workerTopology: input.workerTopology,
+      title: input.title,
+      summary: input.summary,
+      recommendedAction: input.recommendedAction,
+      createdAt: input.createdAtIso,
+      resolvedAt: null,
+      resolvedBy: null,
+      resolutionEvidence: null,
+      cancelledAt: null,
+      cancelledBy: null,
+      cancellationReason: null,
+    });
+
+    state.actionsByFindingId.set(action.findingId, action);
+    state.actionFindingIdByIdempotencyKey.set(action.idempotencyKey, action.findingId);
+    this.audits.push({
+      id: randomUUID(),
+      workspaceId: input.workspaceId,
+      actor: input.serviceIdentity,
+      eventType: 'workflow_automation_action_created',
+      newValue: action,
+      timestamp: input.createdAtIso,
+    });
+
+    return Object.freeze({ created: true, action });
+  }
+
+  async listGovernedActions(
+    workspaceId: string,
+    options: ListGovernedActionsOptions = {},
+  ): Promise<readonly WorkflowGovernedActionRecord[]> {
+    const state = this.workspaces.get(workspaceId);
+    if (!state) return [];
+    const limit = options.limit ?? 50;
+    const filtered = [...state.actionsByFindingId.values()].filter(
+      (item) => options.status === undefined || item.status === options.status,
+    );
+    return Object.freeze(
+      filtered
+        .sort((a, b) => b.createdAt.localeCompare(a.createdAt) || b.actionId.localeCompare(a.actionId))
+        .slice(0, limit),
+    );
+  }
+
+  async resolveGovernedAction(
+    input: ResolveGovernedActionInput,
+  ): Promise<WorkflowGovernedActionRecord> {
+    const state = this.workspaces.get(input.workspaceId);
+    const existing = state?.actionsByFindingId.get(input.findingId);
+    if (!existing) {
+      throw new WorkflowAutomationError('ACTION_NOT_FOUND', 404, 'Governed automation action not found');
+    }
+    if (existing.status !== 'open') {
+      throw new WorkflowAutomationError(
+        'ACTION_ALREADY_TERMINAL',
+        409,
+        `Governed action is already ${existing.status}`,
+      );
+    }
+
+    const resolved: WorkflowGovernedActionRecord = Object.freeze({
+      ...existing,
+      status: 'resolved',
+      resolvedAt: input.resolvedAtIso,
+      resolvedBy: input.actorId,
+      resolutionEvidence: input.resolutionEvidence,
+    });
+    state!.actionsByFindingId.set(input.findingId, resolved);
+    this.audits.push({
+      id: randomUUID(),
+      workspaceId: input.workspaceId,
+      actor: input.actorId,
+      eventType: 'workflow_automation_action_resolved',
+      previousValue: { status: existing.status, actionId: existing.actionId },
+      newValue: {
+        actionId: resolved.actionId,
+        findingId: resolved.findingId,
+        status: resolved.status,
+        resolutionEvidence: resolved.resolutionEvidence,
+        resolvedBy: resolved.resolvedBy,
+        resolvedAt: resolved.resolvedAt,
+      },
+      timestamp: input.resolvedAtIso,
+    });
+    return resolved;
+  }
+
+  async cancelGovernedAction(
+    input: CancelGovernedActionInput,
+  ): Promise<WorkflowGovernedActionRecord> {
+    const state = this.workspaces.get(input.workspaceId);
+    const existing = state?.actionsByFindingId.get(input.findingId);
+    if (!existing) {
+      throw new WorkflowAutomationError('ACTION_NOT_FOUND', 404, 'Governed automation action not found');
+    }
+    if (existing.status !== 'open') {
+      throw new WorkflowAutomationError(
+        'ACTION_ALREADY_TERMINAL',
+        409,
+        `Governed action is already ${existing.status}`,
+      );
+    }
+
+    const cancelled: WorkflowGovernedActionRecord = Object.freeze({
+      ...existing,
+      status: 'cancelled',
+      cancelledAt: input.cancelledAtIso,
+      cancelledBy: input.actorId,
+      cancellationReason: input.reason,
+    });
+    state!.actionsByFindingId.set(input.findingId, cancelled);
+    this.audits.push({
+      id: randomUUID(),
+      workspaceId: input.workspaceId,
+      actor: input.actorId,
+      eventType: 'workflow_automation_action_cancelled',
+      previousValue: { status: existing.status, actionId: existing.actionId },
+      newValue: {
+        actionId: cancelled.actionId,
+        findingId: cancelled.findingId,
+        status: cancelled.status,
+        cancellationReason: cancelled.cancellationReason,
+        cancelledBy: cancelled.cancelledBy,
+        cancelledAt: cancelled.cancelledAt,
+      },
+      timestamp: input.cancelledAtIso,
+    });
+    return cancelled;
   }
 }

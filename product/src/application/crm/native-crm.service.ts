@@ -1,7 +1,4 @@
-import {
-  evaluateDealRotting,
-  validateStageExitMandatoryFields,
-} from '../../domain/crm/crm-governance.policy';
+import { evaluateDealRotting } from '../../domain/crm/crm-governance.policy';
 import type {
   CrmCsvCommitResult,
   CrmCsvPreviewResult,
@@ -41,9 +38,11 @@ import {
   validateUnlinkLeadBody,
 } from './native-crm-entities.validation';
 import {
+  type IdentityCandidatePersistenceDiagnostic,
   type InternalIntakeInput,
   executeLeadIntakeFlow,
   executeSaveWorkspaceProfile,
+  validateMoveDealMandatoryContext,
 } from './native-crm-profile-and-intake';
 import {
   assertUuid,
@@ -65,6 +64,8 @@ export interface CrmDealsListWithRottingResult extends CrmDealsListResult {
  * I-09 (lead-scoped RBAC), and CE-1 (deal stages never mutate canonical Lead state).
  */
 export class NativeCrmService {
+  private readonly candidateFailureDiagnostics: IdentityCandidatePersistenceDiagnostic[] = [];
+
   constructor(
     private readonly store: NativeCrmStore,
     private readonly pilotLoop: PilotLoopService,
@@ -156,19 +157,22 @@ export class NativeCrmService {
     return this.executeLeadIntake(authed, validated);
   }
 
+  getCandidatePersistenceDiagnostics(): readonly IdentityCandidatePersistenceDiagnostic[] {
+    return Object.freeze([...this.candidateFailureDiagnostics]);
+  }
+
+  private recordCandidateFailure(diagnostic: IdentityCandidatePersistenceDiagnostic): void {
+    if (this.candidateFailureDiagnostics.length >= 200) this.candidateFailureDiagnostics.shift();
+    this.candidateFailureDiagnostics.push(diagnostic);
+  }
+
   private executeLeadIntake(authed: AuthContext, input: InternalIntakeInput): Promise<CrmIntakeResult> {
-    return executeLeadIntakeFlow(
-      {
-        store: this.store,
-        pilotLoop: this.pilotLoop,
-        rbac: this.rbac,
-        getProfile: (c) => this.getProfile(c),
-        resolveIsSynthetic: (c) => this.resolveIsSynthetic(c),
-        identityGraphStore: this.identityGraphStore,
-      },
-      authed,
-      input,
-    );
+    return executeLeadIntakeFlow({
+      store: this.store, pilotLoop: this.pilotLoop, rbac: this.rbac,
+      getProfile: (c) => this.getProfile(c), resolveIsSynthetic: (c) => this.resolveIsSynthetic(c),
+      identityGraphStore: this.identityGraphStore,
+      onCandidatePersistenceFailure: (diag) => this.recordCandidateFailure(diag),
+    }, authed, input);
   }
 
   async previewCsvImport(ctx: AuthContext | null, body: unknown): Promise<CrmCsvPreviewResult> {
@@ -442,28 +446,20 @@ export class NativeCrmService {
     await this.requireAccessibleLead(authed, existing.leadId);
 
     const profile = await this.getProfile(authed);
-    if (!findPipelineStage(profile, existing.pipelineId, validated.stageKey)) {
-      throw new NativeCrmError(
-        'STAGE_NOT_FOUND',
-        400,
-        `Stage '${validated.stageKey}' does not exist in pipeline '${existing.pipelineId}'`,
-      );
+    const targetStage = findPipelineStage(profile, existing.pipelineId, validated.stageKey);
+    if (!targetStage) {
+      throw new NativeCrmError('STAGE_NOT_FOUND', 400, `Stage '${validated.stageKey}' does not exist in pipeline '${existing.pipelineId}'`);
     }
-
-    let usedUnknownExceptions: Readonly<Record<string, string>> = {};
-    const currentStage = findPipelineStage(profile, existing.pipelineId, existing.stageKey);
-    if (currentStage && validated.stageKey !== existing.stageKey) {
-      const mergedFields = { ...existing.customFieldValues, ...(validated.customFieldUpdates ?? {}) };
-      const check = validateStageExitMandatoryFields(currentStage, mergedFields, validated.unknownExceptions);
-      if (!check.ok) {
-        throw new NativeCrmError('MANDATORY_EXIT_FIELDS_MISSING', 422, check.message, {
-          missingFieldKeys: check.missingFieldKeys,
-          invalidUnknownExceptionKeys: check.invalidUnknownExceptionKeys,
-          stageKey: existing.stageKey,
-        });
-      }
-      usedUnknownExceptions = check.usedUnknownExceptions;
-    }
+    const leadExt = await this.store.getLeadExtensionRecord(authed.workspaceId, existing.leadId);
+    const mergedFields = {
+      ...(leadExt?.extension.customFieldValues ?? {}), ...existing.customFieldValues, ...(validated.customFieldUpdates ?? {}),
+    };
+    const usedUnknownExceptions = validateMoveDealMandatoryContext({
+      profile, existingDeal: existing,
+      currentStage: findPipelineStage(profile, existing.pipelineId, existing.stageKey),
+      targetStage, mergedFields, nextSubStatusCategory: validated.subStatusCategory,
+      unknownExceptions: validated.unknownExceptions,
+    });
 
     const result = await this.store.moveDealStage({
       workspaceId: authed.workspaceId,

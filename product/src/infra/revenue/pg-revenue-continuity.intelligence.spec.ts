@@ -10,6 +10,7 @@ import type { SqlExecutor } from '../postgres/postgres.service';
 import {
   FALLBACK_WON_STAGE_KEYS,
   queryRevenueIntelligence,
+  resolveEffectiveWonStageKeys,
   resolveWorkspaceWonStageKeys,
 } from './pg-revenue-continuity.intelligence';
 
@@ -331,5 +332,161 @@ describe('resolveWorkspaceWonStageKeys (W8-G-01 / GR03-F02)', () => {
       roasStatus: 'UNKNOWN',
     });
     expect(report.disclosures.revenueRule).toBe(VERIFIED_REVENUE_RULE);
+  });
+
+  it('§16 resolveEffectiveWonStageKeys excludes repurposed non-Won stages while keeping retired historical Won stages', () => {
+    // v1 had stage_x (Won), retired_win_v1 (Won), and stage_y (Won)
+    const v1 = [
+      {
+        id: 'pipe',
+        stages: [
+          { key: 'stage_x', canonicalStateHint: 'Won', stageKind: 'won' },
+          { key: 'retired_win_v1', canonicalStateHint: 'Won', stageKind: 'won' },
+          { key: 'stage_y', canonicalStateHint: 'Won', stageKind: 'won' },
+        ],
+      },
+    ];
+    // v2 repurposed stage_y to Lost before retiring it in v3
+    const v2 = [
+      {
+        id: 'pipe',
+        stages: [
+          { key: 'stage_x', canonicalStateHint: 'Won', stageKind: 'won' },
+          { key: 'stage_y', canonicalStateHint: 'Lost', stageKind: 'lost' },
+        ],
+      },
+    ];
+    // v3 (current) repurposed stage_x to Qualified (non-Won) and defines current_won_v3 (Won)
+    const currentV3 = [
+      {
+        id: 'pipe',
+        stages: [
+          { key: 'stage_x', canonicalStateHint: 'Contacting', stageKind: 'open' },
+          { key: 'current_won_v3', canonicalStateHint: 'Won', stageKind: 'won' },
+        ],
+      },
+    ];
+
+    // Snapshots passed newest-to-oldest: [v2, v1]
+    const resolved = resolveEffectiveWonStageKeys(currentV3, [v2, v1]);
+    expect(resolved.usedFallback).toBe(false);
+    expect(resolved.stageKeys).toEqual(['current_won_v3', 'retired_win_v1']);
+    expect(resolved.stageKeys).not.toContain('stage_x'); // repurposed to non-Won in current
+    expect(resolved.stageKeys).not.toContain('stage_y'); // latest historical definition in v2 was Lost
+  });
+
+  it('§16 numerical verification: current Won + retired historical Won counted, repurposed non-Won & corrected outcome excluded, claimed != verified revenue', async () => {
+    const now = new Date('2026-12-08T00:00:00.000Z');
+    // Simulated deals table in workspace:
+    // - d1: stage='current_won_v2' (current Won -> COUNTED)
+    // - d2: stage='retired_won_v1' (retired historical Won -> COUNTED)
+    // - d3: stage='repurposed_stage' (was Won in v1, repurposed to Qualified in v2 -> NOT counted)
+    // - d4: stage='lost_closed' (outcome corrected from Won to Lost -> NOT counted)
+    const deals = [
+      { id: 'd1', channel: 'meta', stage_key: 'current_won_v2' },
+      { id: 'd2', channel: 'meta', stage_key: 'retired_won_v1' },
+      { id: 'd3', channel: 'meta', stage_key: 'repurposed_stage' },
+      { id: 'd4', channel: 'meta', stage_key: 'lost_closed' },
+    ];
+    let queriedVersionOrderDesc = false;
+    let passedWonKeys: readonly string[] = [];
+
+    const mockDb: SqlExecutor = {
+      async query<T extends QueryResultRow = QueryResultRow>(
+        text: string,
+        params?: readonly unknown[],
+      ): Promise<QueryResult<T>> {
+        if (text.includes('FROM crm_workspace_profile')) {
+          return okResult([
+            {
+              pipelines: [
+                {
+                  id: 'p1',
+                  stages: [
+                    { key: 'repurposed_stage', canonicalStateHint: 'Contacting', stageKind: 'open' },
+                    { key: 'current_won_v2', canonicalStateHint: 'Won', stageKind: 'won' },
+                    { key: 'lost_closed', canonicalStateHint: 'Lost', stageKind: 'lost' },
+                  ],
+                },
+              ],
+            } as unknown as T,
+          ]);
+        }
+        if (text.includes('FROM crm_workspace_config_version')) {
+          queriedVersionOrderDesc = /ORDER BY version DESC/i.test(text);
+          return okResult([
+            {
+              pipelines: [
+                {
+                  id: 'p1',
+                  stages: [
+                    { key: 'repurposed_stage', canonicalStateHint: 'Won', stageKind: 'won' },
+                    { key: 'retired_won_v1', canonicalStateHint: 'Won', stageKind: 'won' },
+                  ],
+                },
+              ],
+            } as unknown as T,
+          ]);
+        }
+        if (text.includes('FROM crm_deal d') && text.includes('AS won_deals')) {
+          passedWonKeys = (params?.[2] as readonly string[]) ?? [];
+          const wonSet = new Set(passedWonKeys);
+          const wonDeals = deals.filter((d) => wonSet.has(d.stage_key)).length;
+          return okResult([{ channel: 'meta', deals: deals.length, won_deals: wonDeals, leads_with_deal: 4 } as unknown as T]);
+        }
+        if (text.includes('FROM crm_order')) {
+          return okResult([
+            {
+              id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+              workspace_id: 'ws-eff-won',
+              lead_id: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+              deal_id: 'd1',
+              customer_id: null,
+              external_order_ref: 'ORD-EFF-1',
+              source_system: 'native_crm',
+              order_status: 'confirmed',
+              gross_amount_minor: '5000000',
+              currency: 'VND',
+              notes: null,
+              created_by: 'sales-1',
+              created_at: now,
+              updated_at: now,
+            } as unknown as T,
+          ]);
+        }
+        if (text.includes('FROM crm_payment_evidence')) {
+          return okResult([
+            {
+              id: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc',
+              workspace_id: 'ws-eff-won',
+              order_id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+              entry_kind: 'payment',
+              amount_minor: '5000000',
+              currency: 'VND',
+              payment_method: 'bank_transfer',
+              verification_status: 'claimed',
+              evidence_ref: 'slip-uncorroborated',
+              recorded_by: 'sales-1',
+              verified_by: null,
+              verified_at: null,
+              occurred_at: null,
+              version: 1,
+              created_at: now,
+            } as unknown as T,
+          ]);
+        }
+        return okResult([]);
+      },
+    };
+
+    const report = await queryRevenueIntelligence(mockDb, { workspaceId: 'ws-eff-won', window: 'all', now });
+    expect(queriedVersionOrderDesc).toBe(true);
+    expect(passedWonKeys).toEqual(['current_won_v2', 'retired_won_v1']);
+    expect(report.funnelLeakage.dealsWon).toBe(2); // ONLY d1 + d2; d3 (repurposed) & d4 (outcome corrected) excluded
+    expect(report.currencyTotals[0]).toMatchObject({
+      currency: 'VND',
+      claimedPaymentsMinor: 5_000_000,
+      verifiedRevenueMinor: 0, // claimed != verified revenue (ADR-008)
+    });
   });
 });

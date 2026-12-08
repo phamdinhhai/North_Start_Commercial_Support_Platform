@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { AuthContext } from '../../ports/auth';
 import { InMemoryConnectorCheckpointStore } from '../../ports/connector-destination';
+import { InMemoryPosOrderObservationStore } from '../../ports/pos-order-observation';
 import type { SourceConnection, SourceObservation, SourceReceipt } from '../../ports/source-observation';
 import {
   PANCAKE_POS_ORDER_REVENUE_STATUS,
@@ -185,5 +186,70 @@ describe('PancakePosDestinationBridge (§5 / ADR-008)', () => {
       verifiedRevenueMutated: false,
     });
     expect(await bridge.readCheckpointWatermark('ws-pos', connection.id, 'pancake-pos-api', 'shop-1001')).toBeNull();
+  });
+
+  it('persists typed POS orders directly into PosOrderObservationStorePort with zero synthetic source_receipt rows (§7 / ADR-008)', async () => {
+    const posStore = new InMemoryPosOrderObservationStore(() => new Date('2026-12-08T02:00:00.000Z'));
+    const checkpoints = new InMemoryConnectorCheckpointStore();
+    const bridge = new PancakePosDestinationBridge(posStore, checkpoints);
+
+    const first = await bridge.persistOrderBatch({
+      actor: adminCtx,
+      connection,
+      connectorId: 'pancake-pos-api',
+      shopId: 'shop-1001',
+      executionMode: 'live',
+      orders: [
+        {
+          id: 'ord-typed-1',
+          status_name: 'paid',
+          total_price: 1500000,
+          currency: 'VND',
+          is_paid: true,
+          customer_id: 'cust-77',
+          customer_name: 'Le Minh C',
+          line_items: [{ sku: 'SKU-01', product_name: 'Starter Kit', quantity: 2, unit_price: 750000 }],
+          updated_at: '2026-12-08T01:20:00Z',
+        },
+        {
+          id: 'ord-typed-2',
+          status_name: 'refunded',
+          total_price: 500000,
+          refund_amount: 500000,
+          currency: 'VND',
+          customer_id: 'cust-88',
+          customer_name: 'Pham Thi D',
+          updated_at: '2026-12-08T01:50:00Z',
+        },
+      ],
+      customersCount: 2,
+      syncedAt: '2026-12-08T02:00:00.000Z',
+    });
+
+    expect(first).toMatchObject({
+      recordsPersisted: 2,
+      newlyAdmitted: 2,
+      duplicates: 0,
+      receipts: [],
+      verifiedRevenueMutated: false,
+      syncOutcome: 'persisted_new_records',
+      cursorWatermark: '2026-12-08T01:50:00.000Z',
+      checkpointAdvanced: true,
+    });
+    const saved = await posStore.listOrders('ws-pos');
+    expect(saved).toHaveLength(2);
+    expect(saved[0]).toMatchObject({
+      externalOrderId: 'ord-typed-2',
+      paymentStatus: 'UNVERIFIED_REFUND_OBSERVATION',
+      refundAmountMinor: 500000,
+      verifiedRevenueMutated: false,
+    });
+    expect(saved[1]).toMatchObject({
+      externalOrderId: 'ord-typed-1',
+      paymentStatus: 'UNVERIFIED_PAYMENT_OBSERVATION',
+      totalAmountMinor: 1500000,
+      lineItems: [{ sku: 'SKU-01', productName: 'Starter Kit', quantity: 2, unitPriceMinor: 750000 }],
+      verifiedRevenueMutated: false,
+    });
   });
 });

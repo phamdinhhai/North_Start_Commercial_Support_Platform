@@ -126,11 +126,13 @@ async function evaluateOverdueWorkItems(
 ): Promise<WorkflowFindingDraft[]> {
   const res = await db.query<{
     id: string;
+    lead_id: string;
     action: string;
     actor: string;
     overdue_minutes: number;
   }>(
     `SELECT w.id::text AS id,
+            w.lead_id::text AS lead_id,
             w.action,
             w.actor,
             GREATEST(0, FLOOR(EXTRACT(EPOCH FROM ($2::timestamptz - w.due_at)) / 60))::int AS overdue_minutes
@@ -155,6 +157,7 @@ async function evaluateOverdueWorkItems(
     ruleKey: rule.ruleKey,
     targetEntityType: 'work_item',
     targetEntityId: row.id,
+    leadId: row.lead_id,
     dedupKey: buildFindingDedupKey(rule.ruleKey, 'work_item', row.id),
     severity: rule.severity,
     summary: sanitizeFindingText(

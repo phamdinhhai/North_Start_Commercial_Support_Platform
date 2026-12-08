@@ -1,5 +1,11 @@
-import { decodeProtectedHeader, errors, jwtVerify } from 'jose';
-import type { AccessTokenVerifier, TokenRejectionReason, TokenVerification } from '../../ports/auth';
+import { decodeProtectedHeader, errors, jwtVerify, type JWTPayload } from 'jose';
+import type {
+  AccessTokenVerifier,
+  IdentityClaimVerification,
+  TokenRejectionReason,
+  TokenVerification,
+  VerifiedIdentityClaims,
+} from '../../ports/auth';
 import type { OidcConfig } from './oidc-config';
 import { JwksUnavailableError, type JwksKeyStore } from './jwks-key-store';
 
@@ -30,6 +36,44 @@ export class OidcTokenVerifier implements AccessTokenVerifier {
   ) {}
 
   async verify(token: string): Promise<TokenVerification> {
+    const result = await this.verifyPayload(token);
+    if (!result.ok) return result;
+    return { ok: true, principal: { issuer: this.config.issuer, subject: result.subject } };
+  }
+
+  /**
+   * Cryptographically verifies an OIDC token using identical algorithm/JWKS/issuer/audience/lifetime
+   * rules as `verify()`, additionally surfacing optional `email` / `email_verified` claims solely
+   * for invitation acceptance binding (GR02-F05). Never grants roles or workspace authority.
+   */
+  async verifyIdentityClaims(token: string): Promise<IdentityClaimVerification> {
+    const result = await this.verifyPayload(token);
+    if (!result.ok) return result;
+    const rawEmail = result.payload.email;
+    const email =
+      typeof rawEmail === 'string' &&
+      rawEmail.trim().length > 0 &&
+      rawEmail.length <= 320 &&
+      !CONTROL_CHARS.test(rawEmail)
+        ? rawEmail.trim()
+        : undefined;
+    const emailVerified =
+      typeof result.payload.email_verified === 'boolean' ? result.payload.email_verified : undefined;
+    const identity: VerifiedIdentityClaims = {
+      issuer: this.config.issuer,
+      subject: result.subject,
+      ...(email !== undefined ? { email } : {}),
+      ...(emailVerified !== undefined ? { emailVerified } : {}),
+    };
+    return { ok: true, identity };
+  }
+
+  private async verifyPayload(
+    token: string,
+  ): Promise<
+    | { readonly ok: true; readonly subject: string; readonly payload: JWTPayload }
+    | { readonly ok: false; readonly reason: TokenRejectionReason }
+  > {
     if (typeof token !== 'string' || token.length === 0) return reject('malformed');
     if (token.length > MAX_TOKEN_BYTES) return reject('too_large');
     if (token.split('.').length !== 3) return reject('malformed');
@@ -65,14 +109,14 @@ export class OidcTokenVerifier implements AccessTokenVerifier {
           exp - nowSeconds > MAX_ACCESS_TOKEN_LIFETIME_SECONDS + this.config.clockSkewSeconds) {
         return reject('lifetime');
       }
-      return { ok: true, principal: { issuer: this.config.issuer, subject } };
+      return { ok: true, subject, payload };
     } catch (error) {
       return reject(classify(error));
     }
   }
 }
 
-function reject(reason: TokenRejectionReason): TokenVerification {
+function reject(reason: TokenRejectionReason): { readonly ok: false; readonly reason: TokenRejectionReason } {
   return { ok: false, reason };
 }
 

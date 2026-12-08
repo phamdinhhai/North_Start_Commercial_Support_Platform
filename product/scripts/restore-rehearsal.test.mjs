@@ -340,15 +340,15 @@ describe('restore-rehearsal Wave 3–7 schema coverage (GR08-F03)', () => {
     return tables;
   }
 
-  it('includes every table created by migrations 030–052 in RESTORE_TABLES', () => {
-    const wave3To7Tables = extractCreatedTables(30, 52);
-    assert.ok(wave3To7Tables.length > 0, 'Expected migrations 030–052 to define tables');
-    for (const table of wave3To7Tables) {
-      assert.ok(RESTORE_TABLES.includes(table), `Missing Wave 3–7 table ${table} in RESTORE_TABLES`);
+  it('includes every table created by migrations 030–053 in RESTORE_TABLES', () => {
+    const wave3To8Tables = extractCreatedTables(30, 53);
+    assert.ok(wave3To8Tables.length > 0, 'Expected migrations 030–053 to define tables');
+    for (const table of wave3To8Tables) {
+      assert.ok(RESTORE_TABLES.includes(table), `Missing Wave 3–8 table ${table} in RESTORE_TABLES`);
     }
   });
 
-  it('explicitly covers all CRM, knowledge, automation, revenue, identity graph, and Wave 7 tables without duplicates', () => {
+  it('explicitly covers all CRM, knowledge, automation, revenue, identity graph, and Wave 7/8 tables without duplicates', () => {
     const expectedExplicit = [
       'pilot_lead_qualification',
       'pilot_meta_observation_admission',
@@ -384,6 +384,9 @@ describe('restore-rehearsal Wave 3–7 schema coverage (GR08-F03)', () => {
       'crm_workspace_config_version',
       'crm_branch',
       'crm_smart_view',
+      'connector_sync_checkpoint',
+      'workspace_invitation',
+      'pos_order_observation',
     ];
     for (const table of expectedExplicit) {
       assert.ok(RESTORE_TABLES.includes(table), `Missing ${table} in RESTORE_TABLES`);

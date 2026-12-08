@@ -71,8 +71,9 @@ export const FALLBACK_WON_STAGE_KEYS: readonly string[] = Object.freeze([
   'l8_completed_won',
 ]);
 
-function collectWonStageKeysFromPipelines(pipelines: unknown, keys: Set<string>): void {
-  if (!Array.isArray(pipelines)) return;
+function collectStageClassifications(pipelines: unknown): Map<string, boolean> {
+  const stageWonMap = new Map<string, boolean>();
+  if (!Array.isArray(pipelines)) return stageWonMap;
   for (const pipeline of pipelines) {
     if (!pipeline || typeof pipeline !== 'object') continue;
     const stages = (pipeline as { readonly stages?: unknown }).stages;
@@ -86,49 +87,72 @@ function collectWonStageKeysFromPipelines(pipelines: unknown, keys: Set<string>)
       };
       const rawKey = typeof record.key === 'string' ? record.key.trim() : '';
       if (!rawKey) continue;
-      const hint =
-        typeof record.canonicalStateHint === 'string' ? record.canonicalStateHint.trim() : '';
-      const kind =
-        typeof record.stageKind === 'string' ? record.stageKind.trim().toLowerCase() : '';
-      if (hint === 'Won' || kind === 'won') {
-        keys.add(rawKey);
-      }
+      const hint = typeof record.canonicalStateHint === 'string' ? record.canonicalStateHint.trim() : '';
+      const kind = typeof record.stageKind === 'string' ? record.stageKind.trim().toLowerCase() : '';
+      const isWon = hint === 'Won' || kind === 'won';
+      stageWonMap.set(rawKey, (stageWonMap.get(rawKey) ?? false) || isWon);
     }
   }
+  return stageWonMap;
 }
 
 /**
- * Resolves exact won stage keys across BOTH the workspace's current `crm_workspace_profile.pipelines`
- * and historical `crm_workspace_config_version.pipelines` snapshots (`pipelines[].stages[]` where
- * `canonicalStateHint === 'Won'` or `stageKind === 'won'`, including archived/renamed stages).
- * Falls back strictly to exact `FALLBACK_WON_STAGE_KEYS` (never wildcard `LIKE '%_won'`) when
- * neither current nor historical snapshots configure any Won stage.
+ * Resolves effective Won stage keys across current `crm_workspace_profile.pipelines` and
+ * historical `crm_workspace_config_version.pipelines` snapshots (ordered newest-to-oldest).
+ *
+ * §16 Effective Historical Won Semantics:
+ * - Current Won stages are always included.
+ * - A historical Won stage key `k` is included ONLY when `k` is retired (NOT currently defined
+ *   as a non-Won stage in `currentPipelines`) AND its newest historical definition was Won.
+ * - Repurposing a formerly-Won stage key `X` to a non-Won stage (e.g. `Qualified`/`Contacting`)
+ *   immediately excludes `X` so active deals in `X` are NEVER falsely classified as Won.
  */
-export function resolveWorkspaceWonStageKeys(
-  pipelines: unknown,
-  historicalPipelines: readonly unknown[] = [],
+export function resolveEffectiveWonStageKeys(
+  currentPipelines: unknown,
+  historicalSnapshots: readonly unknown[] = [],
 ): {
   readonly stageKeys: readonly string[];
   readonly usedFallback: boolean;
 } {
-  const keys = new Set<string>();
-  collectWonStageKeysFromPipelines(pipelines, keys);
-  for (const snapshot of historicalPipelines) {
-    collectWonStageKeysFromPipelines(snapshot, keys);
+  const currentDefined = collectStageClassifications(currentPipelines);
+  const latestSeen = new Map<string, boolean>(currentDefined);
+  const effectiveWonKeys = new Set<string>();
+  const currentNonWonKeys = new Set<string>();
+
+  for (const [key, isWon] of currentDefined.entries()) {
+    if (isWon) effectiveWonKeys.add(key);
+    else currentNonWonKeys.add(key);
   }
 
-  if (keys.size === 0) {
+  for (const snapshot of historicalSnapshots) {
+    const snapshotStages = collectStageClassifications(snapshot);
+    for (const [key, isWon] of snapshotStages.entries()) {
+      if (latestSeen.has(key)) continue;
+      latestSeen.set(key, isWon);
+      if (isWon && !currentNonWonKeys.has(key)) {
+        effectiveWonKeys.add(key);
+      }
+    }
+  }
+
+  if (effectiveWonKeys.size === 0) {
+    const safeFallback = FALLBACK_WON_STAGE_KEYS.filter((k) => !currentNonWonKeys.has(k));
     return Object.freeze({
-      stageKeys: FALLBACK_WON_STAGE_KEYS,
+      stageKeys: safeFallback.length === FALLBACK_WON_STAGE_KEYS.length
+        ? FALLBACK_WON_STAGE_KEYS
+        : Object.freeze(safeFallback),
       usedFallback: true,
     });
   }
 
   return Object.freeze({
-    stageKeys: Object.freeze([...keys]),
+    stageKeys: Object.freeze([...effectiveWonKeys]),
     usedFallback: false,
   });
 }
+
+/** Backward-compatible alias for `resolveEffectiveWonStageKeys`. */
+export const resolveWorkspaceWonStageKeys = resolveEffectiveWonStageKeys;
 
 function resolveWindowCutoff(window: RevenueIntelligenceWindow, now: Date): Date | null {
   if (window === 'all') return null;
@@ -238,11 +262,11 @@ export async function queryRevenueIntelligence(
       `SELECT pipelines
          FROM crm_workspace_config_version
         WHERE workspace_id = $1
-        ORDER BY version ASC`,
+        ORDER BY version DESC`,
       [query.workspaceId],
     ),
   ]);
-  const { stageKeys: wonStageKeys } = resolveWorkspaceWonStageKeys(
+  const { stageKeys: wonStageKeys } = resolveEffectiveWonStageKeys(
     profileRes.rows[0]?.pipelines,
     versionRes.rows.map((row) => row.pipelines),
   );

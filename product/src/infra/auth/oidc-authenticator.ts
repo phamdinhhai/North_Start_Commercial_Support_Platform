@@ -1,4 +1,5 @@
 import type { AccessTokenVerifier, AuthContext, MembershipReader, TokenRejectionReason } from '../../ports/auth';
+import type { VerifiedIdentityResolver, VerifiedInvitationIdentity } from '../../ports/workspace-invitation';
 
 /**
  * Turns a verified access token into an AuthContext using SERVER-SIDE principals + membership only.
@@ -37,8 +38,26 @@ function single(value: HeaderValue): string | undefined | null {
   return typeof value === 'string' ? value : null; // repeated header → ambiguous → null
 }
 
-export class OidcAuthenticator {
+export class OidcAuthenticator implements VerifiedIdentityResolver {
   constructor(private readonly verifier: AccessTokenVerifier, private readonly memberships: MembershipReader) {}
+
+  /**
+   * Resolves a cryptographically verified OIDC identity directly from the request Bearer token
+   * WITHOUT requiring prior workspace membership (used solely for employee invitation acceptance).
+   */
+  async resolveVerifiedIdentity(headers: Record<string, HeaderValue>): Promise<VerifiedInvitationIdentity | null> {
+    const authorization = single(headers['authorization']);
+    if (!authorization || !/^Bearer [^\s]+$/.test(authorization)) return null;
+    const token = authorization.slice('Bearer '.length);
+    if (this.verifier.verifyIdentityClaims) {
+      const verified = await this.verifier.verifyIdentityClaims(token);
+      if (!verified.ok) return null;
+      return Object.freeze({ ...verified.identity });
+    }
+    const verified = await this.verifier.verify(token);
+    if (!verified.ok) return null;
+    return Object.freeze({ issuer: verified.principal.issuer, subject: verified.principal.subject });
+  }
 
   async authenticate(headers: Record<string, HeaderValue>): Promise<OidcDecision> {
     const authorization = single(headers['authorization']);

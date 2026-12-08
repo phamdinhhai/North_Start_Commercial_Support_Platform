@@ -244,14 +244,11 @@ export class MetaSystemUserConnectorService {
     const lease = await this.resolveLease(actor, connection, 'sync', executionMode);
     const baseUrl = resolveAllowedMetaGraphBaseUrl(executionMode, lease.bundle.baseUrl);
 
-    const url = new URL(`/${META_GRAPH_VERSION}/${encodeURIComponent(connection.pageId)}/insights`, baseUrl);
-    url.searchParams.set('fields', 'campaign_id,campaign_name,impressions,clicks,spend,date_start,date_stop');
-    url.searchParams.set('limit', String(limit));
-    const payload = await this.executeBoundedGet(url.toString(), lease.bundle.systemUserToken);
-    if (!isRecord(payload) || !Array.isArray(payload.data)) {
-      throw new MetaSystemUserConnectorError('PROVIDER_RESPONSE_INVALID', 502, 'Meta insights response missing data array');
-    }
-    const rows = payload.data.slice(0, limit);
+    const insightRows = await this.fetchCampaignInsights(baseUrl, connection.pageId, lease.bundle.systemUserToken, limit);
+    const rows = insightRows.length > 0
+      ? insightRows
+      : await this.fetchCampaignDiscovery(baseUrl, connection.pageId, lease.bundle.systemUserToken, limit);
+    const queryShape = insightRows.length > 0 ? 'meta_ads.system_user.insights' : 'meta_ads.system_user.campaigns';
     const syncedAt = this.now().toISOString();
     const persistence = await this.destinationBridge.persistBatch({
       workspaceId: actor.workspaceId,
@@ -263,7 +260,7 @@ export class MetaSystemUserConnectorService {
       executionMode,
       rows,
       accountCurrency: lease.bundle.currency ?? null,
-      queryShape: 'meta_ads.system_user.insights',
+      queryShape,
       syncedAt,
     });
     return {
@@ -272,6 +269,30 @@ export class MetaSystemUserConnectorService {
       attributionState: 'UNKNOWN', adMutationsAttempted: 0, completeness: 'UNKNOWN', syncedAt,
       persistence, syncOutcome: persistence.syncOutcome, cursorWatermark: persistence.cursorWatermark,
     };
+  }
+
+  private async fetchCampaignInsights(baseUrl: string, adAccountId: string, token: string, limit: number): Promise<unknown[]> {
+    const url = new URL(`/${META_GRAPH_VERSION}/${encodeURIComponent(adAccountId)}/insights`, baseUrl);
+    url.searchParams.set('level', 'campaign');
+    url.searchParams.set('time_increment', '1');
+    url.searchParams.set('fields', 'campaign_id,campaign_name,date_start,date_stop,account_currency,impressions,clicks,spend,reach,cpc,cpm,ctr');
+    url.searchParams.set('limit', String(limit));
+    const payload = await this.executeBoundedGet(url.toString(), token);
+    if (!isRecord(payload) || !Array.isArray(payload.data)) {
+      throw new MetaSystemUserConnectorError('PROVIDER_RESPONSE_INVALID', 502, 'Meta insights response missing data array');
+    }
+    return payload.data.slice(0, limit);
+  }
+
+  private async fetchCampaignDiscovery(baseUrl: string, adAccountId: string, token: string, limit: number): Promise<unknown[]> {
+    const url = new URL(`/${META_GRAPH_VERSION}/${encodeURIComponent(adAccountId)}/campaigns`, baseUrl);
+    url.searchParams.set('fields', 'id,name,status,effective_status,objective');
+    url.searchParams.set('limit', String(limit));
+    const payload = await this.executeBoundedGet(url.toString(), token);
+    if (!isRecord(payload) || !Array.isArray(payload.data)) {
+      throw new MetaSystemUserConnectorError('PROVIDER_RESPONSE_INVALID', 502, 'Meta campaigns response missing data array');
+    }
+    return payload.data.slice(0, limit);
   }
 
   private async probeAdAccount(baseUrl: string, adAccountId: string, token: string): Promise<{ readonly name: string | null; readonly currency: string | null }> {

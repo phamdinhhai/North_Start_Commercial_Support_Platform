@@ -243,9 +243,24 @@ describe('GoogleAdsServiceAccountConnectorService (§13 / W8-E)', () => {
     expect((await source.connection(adminCtx, CONNECTION_ID)).route).toBe('google-ads-synthetic');
 
     const synced = await service.syncCampaigns(adminCtx, CONNECTION_ID);
+    const searchCall = fetcher.mock.calls.find(([u]) => u.includes('googleAds:search'));
+    expect(searchCall?.[1].body).toContain('segments.date');
+    expect(searchCall?.[1].body).toContain('customer.currency_code');
+    expect(searchCall?.[1].body).toContain('customer.time_zone');
+    expect(searchCall?.[1].body).toContain('metrics.conversions');
     expect(synced.syncOutcome).toBe('persisted_new_records');
+    expect(synced.persistence.recordsPersisted).toBe(1);
+    expect(synced.persistence.mode).toBe('reporting_observations');
     expect(synced.cursorWatermark).toBe('google-ads:period:2026-12-07');
     expect(observations).toHaveLength(1);
+
+    // Discovery-only response -> campaign_discovery_preview without fabricating date/currency
+    fetcher.mockImplementationOnce(async () => ({ status: 200, ok: true, json: async () => ({ access_token: EXCHANGED_ACCESS_TOKEN }) }))
+      .mockImplementationOnce(async () => ({ status: 200, ok: true, json: async () => ({ results: [{ campaign: { id: 'cmp-10', name: 'No Metrics', status: 'PAUSED' } }] }) }));
+    const preview = await service.syncCampaigns(adminCtx, CONNECTION_ID);
+    expect(preview.persistence.recordsPersisted).toBe(0);
+    expect(preview.persistence.mode).toBe('campaign_discovery_preview');
+    expect(preview.syncOutcome).toBe('acquisition_preview');
 
     fetcher.mockResolvedValueOnce({ status: 401, ok: false, json: async () => ({ error: 'invalid_grant' }) });
     await expect(service.syncCampaigns(adminCtx, CONNECTION_ID)).rejects.toMatchObject({

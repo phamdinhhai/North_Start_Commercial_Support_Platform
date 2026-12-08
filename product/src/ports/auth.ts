@@ -54,8 +54,19 @@ export type TokenVerification =
   | { readonly ok: true; readonly principal: VerifiedPrincipal }
   | { readonly ok: false; readonly reason: TokenRejectionReason };
 
+export interface VerifiedIdentityClaims extends VerifiedPrincipal {
+  readonly email?: string;
+  readonly emailVerified?: boolean;
+}
+
+export type IdentityClaimVerification =
+  | { readonly ok: true; readonly identity: VerifiedIdentityClaims }
+  | { readonly ok: false; readonly reason: TokenRejectionReason };
+
 export interface AccessTokenVerifier {
   verify(token: string): Promise<TokenVerification>;
+  /** Optional verified identity claim extraction for employee invitation acceptance (GR02-F05). */
+  verifyIdentityClaims?(token: string): Promise<IdentityClaimVerification>;
 }
 
 export type MembershipStatus = 'active' | 'revoked';

@@ -43,6 +43,14 @@ import { ALL_CONNECTOR_MANIFESTS } from '../application/integration/connector-re
 import { validateConnectorRegistryComposition, type ValidatedConnectorComposition } from '../ports/connector-factory';
 import { LIVE_ADS_AUTHORITY, PgLiveAdsAuthority } from '../infra/integration/pg-live-ads-authority';
 import { PgLiveAdsReportingAdapter } from '../infra/integration/pg-live-ads-reporting.adapter';
+import { PgConnectorCheckpointStore } from '../infra/sync/pg-connector-checkpoint.store';
+import { PgPosOrderObservationStore } from '../infra/crm/pg-pos-order-observation.store';
+import {
+  InMemoryPosOrderObservationStore,
+  POS_ORDER_OBSERVATION_STORE,
+  type PosOrderObservationStorePort,
+} from '../ports/pos-order-observation';
+import { PosOrderContextController } from '../api/pos-order-context.controller';
 import { createCredentialBroker } from '../infra/integration/credential-broker.factory';
 import { createIntegrationSyncJobStore } from '../infra/sync/sync-job-store.factory';
 import { CREDENTIAL_BROKER, type CredentialBrokerPort } from '../ports/connector-credential-bundle';
@@ -87,6 +95,11 @@ import { GOOGLE_ADS_MCP_CONNECTOR_ID, GOOGLE_ADS_MCP_CONNECTOR_SERVICE, GoogleAd
 import { GoogleAdsServiceAccountConnectorController } from '../api/google-ads-service-account-connector.controller';
 import { GOOGLE_ADS_SA_CONNECTOR_ID, GOOGLE_ADS_SA_CONNECTOR_SERVICE, GoogleAdsServiceAccountConnectorService, GoogleAdsServiceAccountSyncHandler } from '../application/integration/google-ads-service-account-connector.service';
 import { OperatorSyncHealthController } from '../api/operator-sync-health.controller';
+import { OAuthAuthorizationFlowController } from '../api/oauth-authorization-flow.controller';
+import {
+  OAUTH_AUTHORIZATION_FLOW_SERVICE,
+  OAuthAuthorizationFlowService,
+} from '../application/integration/oauth-authorization-flow';
 
 const VALIDATED_CONNECTOR_COMPOSITION = Symbol('VALIDATED_CONNECTOR_COMPOSITION');
 
@@ -106,6 +119,7 @@ function liveAdsRecorder(liveAds: PgLiveAdsAuthority) {
   imports: [PostgresModule, PilotLoopModule],
   controllers: [
     IntegrationCatalogController, IntegrationSyncController, IntegrationSyncScheduleController, OperatorSyncHealthController,
+    OAuthAuthorizationFlowController, PosOrderContextController,
     PancakeTokenConnectorController, PancakeMcpConnectorController, PancakePosConnectorController,
     HubSpotPrivateAppConnectorController, HubSpotOAuthConnectorController,
     MetaSystemUserConnectorController, MetaAdsOAuthConnectorController, MetaLeadAdsConnectorController,
@@ -115,7 +129,19 @@ function liveAdsRecorder(liveAds: PgLiveAdsAuthority) {
   providers: [
     { provide: CREDENTIAL_BROKER, inject: [PostgresService], useFactory: (db: PostgresService): CredentialBrokerPort => createCredentialBroker(db, process.env) },
     { provide: LIVE_ADS_AUTHORITY, inject: [PostgresService], useFactory: (db: PostgresService) => new PgLiveAdsAuthority(db) },
-    { provide: CONNECTOR_CHECKPOINT_STORE, useFactory: (): ConnectorCheckpointStorePort => new InMemoryConnectorCheckpointStore() },
+    { provide: OAUTH_AUTHORIZATION_FLOW_SERVICE, useFactory: () => new OAuthAuthorizationFlowService({ env: process.env }) },
+    {
+      provide: CONNECTOR_CHECKPOINT_STORE,
+      inject: [PostgresService],
+      useFactory: (db: PostgresService): ConnectorCheckpointStorePort =>
+        resolvePilotStoreMode() === 'postgres' ? new PgConnectorCheckpointStore(db) : new InMemoryConnectorCheckpointStore(),
+    },
+    {
+      provide: POS_ORDER_OBSERVATION_STORE,
+      inject: [PostgresService],
+      useFactory: (db: PostgresService): PosOrderObservationStorePort =>
+        resolvePilotStoreMode() === 'postgres' ? new PgPosOrderObservationStore(db) : new InMemoryPosOrderObservationStore(),
+    },
     {
       provide: LIVE_ADS_REPORTING_STORE,
       inject: [PostgresService],
@@ -130,9 +156,9 @@ function liveAdsRecorder(liveAds: PgLiveAdsAuthority) {
     },
     {
       provide: PANCAKE_POS_DESTINATION_BRIDGE,
-      inject: [SourceIntegrationService, CONNECTOR_CHECKPOINT_STORE],
-      useFactory: (source: SourceIntegrationService, checkpoints: ConnectorCheckpointStorePort) =>
-        new PancakePosDestinationBridge(resolvePilotStoreMode() === 'postgres' ? source : null, checkpoints),
+      inject: [POS_ORDER_OBSERVATION_STORE, CONNECTOR_CHECKPOINT_STORE],
+      useFactory: (posOrderStore: PosOrderObservationStorePort, checkpoints: ConnectorCheckpointStorePort) =>
+        new PancakePosDestinationBridge(null, checkpoints, resolvePilotStoreMode() === 'postgres' ? posOrderStore : null),
     },
     { provide: OperatorSyncHealthQuery, inject: [PostgresService, SOURCE_OPERATIONAL_MODE, ATTENTION_STORE],
       useFactory: (db: PostgresService, enabled: boolean, attentionStore: PgAttentionStore) => {
@@ -206,11 +232,12 @@ function liveAdsRecorder(liveAds: PgLiveAdsAuthority) {
   ],
   exports: [
     CREDENTIAL_BROKER, LIVE_ADS_AUTHORITY, LIVE_ADS_REPORTING_STORE,
-    CONNECTOR_CHECKPOINT_STORE, ADS_CONNECTOR_DESTINATION_BRIDGE, PANCAKE_POS_DESTINATION_BRIDGE,
+    CONNECTOR_CHECKPOINT_STORE, POS_ORDER_OBSERVATION_STORE,
+    ADS_CONNECTOR_DESTINATION_BRIDGE, PANCAKE_POS_DESTINATION_BRIDGE,
     CONNECTOR_SYNC_DISPATCHER,
     INTEGRATION_SYNC_JOB_STORE, INTEGRATION_SYNC_SCHEDULE_STORE,
     INTEGRATION_SYNC_SERVICE, RECURRING_SYNC_WORKER_SERVICE,
-    INTEGRATION_CATALOG_SERVICE, OperatorSyncHealthQuery,
+    INTEGRATION_CATALOG_SERVICE, OAUTH_AUTHORIZATION_FLOW_SERVICE, OperatorSyncHealthQuery,
   ],
 })
 export class ConnectorsModule {}

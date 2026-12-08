@@ -76,4 +76,24 @@ export class AiSalesCopilotController {
   ) {
     return this.run(headers, (ctx) => this.service.analyzeLead(ctx, body));
   }
+
+  @Post('corrections')
+  @HttpCode(201)
+  @Header('Cache-Control', 'no-store')
+  @RouteConfig({ bodyLimit: 16_384 })
+  recordCorrection(
+    @Headers() headers: Record<string, string | undefined>,
+    @Body() body: unknown,
+  ) {
+    return this.run(headers, (ctx) => {
+      if (!body || typeof body !== 'object' || Array.isArray(body)) {
+        throw new AiSalesCopilotError('INPUT_INVALID', 400);
+      }
+      const { leadId, ...rest } = body as Record<string, unknown>;
+      if (typeof leadId !== 'string') {
+        throw new AiSalesCopilotError('INPUT_INVALID', 400);
+      }
+      return this.service.recordCorrection(ctx, leadId, rest);
+    });
+  }
 }

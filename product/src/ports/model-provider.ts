@@ -15,7 +15,10 @@ import type { AuthContext } from './auth';
 
 export const MODEL_PROVIDER = Symbol('MODEL_PROVIDER');
 
-export type ModelGenerationMode = 'DETERMINISTIC_RULES' | 'MODEL_ASSISTED';
+export type ModelGenerationMode =
+  | 'DETERMINISTIC_RULES'
+  | 'MODEL_ASSISTED'
+  | 'MODEL_ASSISTED_TEST_DOUBLE';
 
 export type ModelTaskPurpose =
   | 'copilot_analysis'
@@ -151,3 +154,44 @@ export const DISABLED_MODEL_PROVIDER: ModelProvider = Object.freeze({
     );
   },
 });
+
+export const COPILOT_CORRECTION_STORE = Symbol('COPILOT_CORRECTION_STORE');
+
+export interface RecordCopilotCorrectionInput {
+  readonly workspaceId: string;
+  readonly leadId: string;
+  readonly actorUserId: string;
+  readonly originalDraft: string;
+  readonly correctedDraft: string;
+  readonly generationMode: ModelGenerationMode;
+  readonly reason: string | null;
+  readonly sourceDocumentIds: readonly string[];
+  readonly correlationId: string | null;
+  readonly recordedAtIso: string;
+}
+
+export interface CopilotCorrectionRecord {
+  readonly correctionId: string;
+  readonly workspaceId: string;
+  readonly leadId: string;
+  readonly actorUserId: string;
+  readonly originalDraft: string;
+  readonly correctedDraft: string;
+  readonly generationMode: ModelGenerationMode;
+  readonly reason: string | null;
+  readonly sourceDocumentIds: readonly string[];
+  readonly correlationId: string | null;
+  readonly recordedAt: string;
+  readonly review: 'HUMAN_CORRECTED_DRAFT_RECORDED';
+  readonly autoSendForbidden: true;
+  readonly commercialStateMutated: false;
+}
+
+/**
+ * Append-only audit sink for human corrections of Copilot drafts (I-03 / I-05).
+ * Never mutates Lead, Customer, Handoff, Outcome, WorkItem, or sends outbound messages.
+ */
+export interface CopilotCorrectionStore {
+  recordCorrection(input: RecordCopilotCorrectionInput): Promise<CopilotCorrectionRecord>;
+  listCorrectionsForLead(workspaceId: string, leadId: string): Promise<readonly CopilotCorrectionRecord[]>;
+}

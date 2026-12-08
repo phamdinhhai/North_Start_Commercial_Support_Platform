@@ -174,7 +174,7 @@ export class GoogleAdsOAuthConnectorService {
     const accessToken = this.validateSecret(input?.accessToken, 'accessToken', 4096);
     const baseUrl = resolveAllowedGoogleAdsBaseUrl(executionMode, input?.baseUrl);
 
-    await this.executeGaqlSearch(baseUrl, customerId, accessToken, developerToken, loginCustomerId, 1);
+    await this.executeGaqlSearch(baseUrl, customerId, accessToken, developerToken, loginCustomerId, 1, 'discovery');
     const route: SourceConnection['route'] = executionMode === 'live' ? 'google-ads-live' : 'google-ads-synthetic';
     const connection = await this.callSource(() => this.source.createConnection(actor, { provider: 'google-ads', route, pageId: customerId }));
     const bundle: GoogleAdsOAuthStoredBundle = {
@@ -214,7 +214,7 @@ export class GoogleAdsOAuthConnectorService {
     const loginCustomerId = input?.loginCustomerId !== undefined
       ? this.validateOptionalLoginCustomerId(input.loginCustomerId)
       : lease.bundle.loginCustomerId;
-    await this.executeGaqlSearch(baseUrl, connection.pageId, accessToken, developerToken, loginCustomerId, 1);
+    await this.executeGaqlSearch(baseUrl, connection.pageId, accessToken, developerToken, loginCustomerId, 1, 'discovery');
 
     const nextBundle: GoogleAdsOAuthStoredBundle = {
       strategy: 'oauth2-bundle', accessToken, tokenType: 'Bearer', scopes: GOOGLE_ADS_READ_SCOPES,
@@ -265,7 +265,7 @@ export class GoogleAdsOAuthConnectorService {
     const lease = await this.resolveLease(actor, connection, 'sync', executionMode);
     const baseUrl = resolveAllowedGoogleAdsBaseUrl(executionMode, lease.bundle.baseUrl);
     const rows = (await this.executeGaqlSearch(
-      baseUrl, connection.pageId, lease.bundle.accessToken, lease.bundle.developerToken, lease.bundle.loginCustomerId, limit,
+      baseUrl, connection.pageId, lease.bundle.accessToken, lease.bundle.developerToken, lease.bundle.loginCustomerId, limit, 'reporting',
     )).slice(0, limit);
     const syncedAt = this.now().toISOString();
     const persistence = await this.destinationBridge.persistBatch({
@@ -290,6 +290,7 @@ export class GoogleAdsOAuthConnectorService {
 
   private async executeGaqlSearch(
     baseUrl: string, customerId: string, accessToken: string, developerToken: string, loginCustomerId: string | null, limit: number,
+    queryMode: 'discovery' | 'reporting' = 'reporting',
   ): Promise<unknown[]> {
     const url = new URL(`/${GOOGLE_ADS_API_VERSION}/customers/${encodeURIComponent(customerId)}/googleAds:search`, baseUrl);
     const headers: Record<string, string> = {
@@ -300,6 +301,10 @@ export class GoogleAdsOAuthConnectorService {
     };
     if (loginCustomerId) headers['login-customer-id'] = loginCustomerId;
 
+    const query = queryMode === 'discovery'
+      ? `SELECT campaign.id, campaign.name, campaign.status FROM campaign LIMIT ${limit}`
+      : `SELECT campaign.id, campaign.name, campaign.status, segments.date, customer.currency_code, customer.time_zone, metrics.impressions, metrics.clicks, metrics.cost_micros, metrics.conversions FROM campaign LIMIT ${limit}`;
+
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), DEFAULT_TIMEOUT_MS);
     let response: GoogleAdsHttpResponse;
@@ -307,9 +312,7 @@ export class GoogleAdsOAuthConnectorService {
       response = await this.fetcher(url.toString(), {
         method: 'POST',
         headers,
-        body: JSON.stringify({
-          query: `SELECT campaign.id, campaign.name, campaign.status, metrics.impressions, metrics.clicks, metrics.cost_micros FROM campaign LIMIT ${limit}`,
-        }),
+        body: JSON.stringify({ query }),
         redirect: 'error',
         signal: controller.signal,
       });

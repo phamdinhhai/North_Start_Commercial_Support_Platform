@@ -224,12 +224,16 @@ export interface CrmDealsListResult {
   readonly stages: readonly CrmPipelineStageDefinition[];
 }
 
+export type CrmIdentityCandidateStatus = 'recorded' | 'deferred_error' | 'none';
+
 export interface CrmIntakeResult {
   readonly leadId: string;
   readonly status: string;
   readonly isSynthetic: boolean;
   readonly dealId: string | null;
   readonly duplicateCandidates: readonly CrmDuplicateCandidate[];
+  readonly identityCandidateStatus?: CrmIdentityCandidateStatus;
+  readonly candidatePersistenceFailures?: number;
 }
 
 export interface CrmCsvPreviewRow {

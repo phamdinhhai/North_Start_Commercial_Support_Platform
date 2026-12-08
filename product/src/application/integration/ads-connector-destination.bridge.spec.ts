@@ -279,4 +279,100 @@ describe('AdsConnectorDestinationBridge (§4)', () => {
     expect(reauth.syncOutcome).toBe('reauthorization_required');
     expect(reauth.checkpointAdvanced).toBe(false);
   });
+
+  it('revises metrics on late updates, keeps campaign renames deduplicated in stable dimensions, and records currency/attribution context conflicts (§5)', async () => {
+    const observations: AdsReportingObservation[] = [];
+    const deliveries = new Set<string>();
+    const revisions: Array<{ observationId: string; metrics: Record<string, unknown>; contextDigest: Record<string, unknown> }> = [];
+    const conflicts: Array<{ observationId: string; expected: Record<string, unknown>; actual: Record<string, unknown> }> = [];
+
+    const store: AdsReportingStore = {
+      record: vi.fn(async (input) => {
+        const existing = observations.find(
+          (o) =>
+            o.workspaceId === input.workspaceId &&
+            o.connectionId === input.connectionId &&
+            o.nativeResourceId === input.nativeResourceId &&
+            o.periodStart === input.periodStart &&
+            o.periodEnd === input.periodEnd &&
+            JSON.stringify(o.dimensions) === JSON.stringify(input.dimensions),
+        );
+        if (existing) {
+          const latestRev = [...revisions].reverse().find((r) => r.observationId === existing.id);
+          return latestRev ? { ...existing, metrics: latestRev.metrics } : existing;
+        }
+        const created: AdsReportingObservation = { ...input, id: `obs-${observations.length + 1}`, observedAt: '2026-12-08T10:00:00.000Z' };
+        observations.push(created);
+        return created;
+      }),
+      recordDelivery: vi.fn(async (_obsId, workspaceId, nativeDeliveryId) => {
+        const key = `${workspaceId}:${nativeDeliveryId}`;
+        const duplicate = deliveries.has(key);
+        deliveries.add(key);
+        return { duplicate };
+      }),
+      revise: vi.fn(async (observationId, metrics, contextDigest) => {
+        const base = observations.find((o) => o.id === observationId)!;
+        const latestRev = [...revisions].reverse().find((r) => r.observationId === observationId);
+        const currentMetrics = latestRev ? latestRev.metrics : base.metrics;
+        const conflict = JSON.stringify(base.contextDigest) !== JSON.stringify(contextDigest);
+        if (conflict) conflicts.push({ observationId, expected: base.contextDigest, actual: contextDigest });
+        if (JSON.stringify(currentMetrics) === JSON.stringify(metrics)) {
+          return { revision: revisions.filter((r) => r.observationId === observationId).length, conflict };
+        }
+        revisions.push({ observationId, metrics, contextDigest });
+        return { revision: revisions.filter((r) => r.observationId === observationId).length, conflict };
+      }),
+      list: vi.fn(async () => []),
+    };
+
+    const bridge = new AdsConnectorDestinationBridge(store, new InMemoryConnectorCheckpointStore());
+    const baseBatch = {
+      workspaceId: 'ws-rev',
+      connectionId: '33333333-3333-4333-8333-333333333301',
+      connectorId: 'meta-ads-oauth' as const,
+      provider: 'meta-ads' as const,
+      advertiserScope: 'act_7001',
+      credentialVersion: 1,
+      executionMode: 'live' as const,
+      queryShape: 'meta_ads.oauth.insights.daily',
+      syncedAt: '2026-12-08T10:00:00.000Z',
+    };
+
+    // 1. Initial observation
+    const first = await bridge.persistBatch({
+      ...baseBatch,
+      rows: [{ campaign_id: 'c-rev', campaign_name: 'Launch Original', date_start: '2026-12-07', date_stop: '2026-12-07', account_currency: 'USD', impressions: '100', clicks: '5', spend: '10.00' }],
+    });
+    expect(first).toMatchObject({ newlyAdmitted: 1, duplicates: 0, revisedObservations: 0, contextConflicts: 0 });
+    expect(observations).toHaveLength(1);
+    expect(observations[0]!.dimensions).toEqual({ entityLevel: 'campaign', nativeResourceId: 'act_7001/campaigns/c-rev' });
+
+    // 2. Campaign rename only -> NO duplicate observation row, NO spurious revision or conflict
+    const renamed = await bridge.persistBatch({
+      ...baseBatch,
+      rows: [{ campaign_id: 'c-rev', campaign_name: 'Launch Renamed Winner', date_start: '2026-12-07', date_stop: '2026-12-07', account_currency: 'USD', impressions: '100', clicks: '5', spend: '10.00' }],
+    });
+    expect(observations).toHaveLength(1);
+    expect(renamed).toMatchObject({ revisedObservations: 0, contextConflicts: 0 });
+
+    // 3. Late conversion / spend update -> store.revise() called, revisedObservations=1
+    const revised = await bridge.persistBatch({
+      ...baseBatch,
+      rows: [{ campaign_id: 'c-rev', campaign_name: 'Launch Renamed Winner', date_start: '2026-12-07', date_stop: '2026-12-07', account_currency: 'USD', impressions: '120', clicks: '7', spend: '14.50' }],
+    });
+    expect(observations).toHaveLength(1);
+    expect(revised).toMatchObject({ revisedObservations: 1, contextConflicts: 0 });
+    expect(revisions).toHaveLength(1);
+    expect(revisions[0]!.metrics).toMatchObject({ spend: 14.5, impressions: 120, clicks: 7 });
+
+    // 4. Currency context drift -> contextConflicts=1
+    const conflicted = await bridge.persistBatch({
+      ...baseBatch,
+      rows: [{ campaign_id: 'c-rev', campaign_name: 'Launch Renamed Winner', date_start: '2026-12-07', date_stop: '2026-12-07', account_currency: 'EUR', impressions: '120', clicks: '7', spend: '14.50' }],
+    });
+    expect(observations).toHaveLength(1);
+    expect(conflicted).toMatchObject({ contextConflicts: 1 });
+    expect(conflicts).toHaveLength(1);
+  });
 });

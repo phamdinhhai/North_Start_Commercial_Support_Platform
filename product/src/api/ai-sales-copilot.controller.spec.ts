@@ -221,4 +221,40 @@ describe('AiSalesCopilotController HTTP', () => {
       ).statusCode,
     ).toBe(404);
   });
+
+  it('serves POST /v1/copilot/corrections with Lead-scoped RBAC, validation, and audited I-03 response', async () => {
+    const { app: server, leadId } = await boot();
+    const validPayload = {
+      leadId,
+      originalDraft: 'Bản nháp AI đề xuất ban đầu.',
+      correctedDraft: 'Bản nháp tư vấn viên đã hiệu chỉnh trước khi gửi thủ công.',
+      generationMode: 'MODEL_ASSISTED_TEST_DOUBLE',
+      reason: 'Bổ sung tên khóa học cụ thể',
+    };
+
+    const ok = await server.inject({
+      method: 'POST',
+      url: '/v1/copilot/corrections',
+      headers: { authorization: 'salesA' },
+      payload: validPayload,
+    });
+    expect(ok.statusCode).toBe(201);
+    expect(ok.headers['cache-control']).toBe('no-store');
+    expect(ok.json()).toMatchObject({
+      leadId,
+      workspaceId: 'ws-a',
+      actorUserId: 'sales-a',
+      generationMode: 'MODEL_ASSISTED_TEST_DOUBLE',
+      review: 'HUMAN_CORRECTED_DRAFT_RECORDED',
+      autoSendForbidden: true,
+      commercialStateMutated: false,
+    });
+
+    // RBAC & Lead-scope isolation
+    expect((await server.inject({ method: 'POST', url: '/v1/copilot/corrections', payload: validPayload })).statusCode).toBe(401);
+    expect((await server.inject({ method: 'POST', url: '/v1/copilot/corrections', headers: { authorization: 'viewer' }, payload: validPayload })).statusCode).toBe(403);
+    expect((await server.inject({ method: 'POST', url: '/v1/copilot/corrections', headers: { authorization: 'salesB' }, payload: validPayload })).statusCode).toBe(403);
+    expect((await server.inject({ method: 'POST', url: '/v1/copilot/corrections', headers: { authorization: 'foreign' }, payload: validPayload })).statusCode).toBe(404);
+    expect((await server.inject({ method: 'POST', url: '/v1/copilot/corrections', headers: { authorization: 'salesA' }, payload: { ...validPayload, workspaceId: 'ws-b' } })).statusCode).toBe(400);
+  });
 });

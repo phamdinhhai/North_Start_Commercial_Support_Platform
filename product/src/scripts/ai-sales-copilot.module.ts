@@ -6,11 +6,22 @@ import { KnowledgeService } from '../application/knowledge/knowledge.service';
 import { PilotLoopService } from '../application/pilot/pilot-loop.service';
 import { SourceIntegrationService } from '../application/source-integration/source-integration.service';
 import { AuditStore } from '../infra/audit/audit-store';
+import {
+  InMemoryCopilotCorrectionStore,
+  PgCopilotCorrectionStore,
+} from '../infra/assist/copilot-correction-audit.store';
+import { createConfiguredModelProvider } from '../infra/assist/http-model-provider';
 import { InMemoryPilotStore } from '../infra/pilot/in-memory-pilot.store';
 import { PgPilotStore } from '../infra/postgres/pg-pilot.store';
 import { PostgresModule } from '../infra/postgres/postgres.module';
-import { resolvePilotStoreMode } from '../infra/postgres/postgres.service';
+import { PostgresService, resolvePilotStoreMode } from '../infra/postgres/postgres.service';
 import { RbacService } from '../infra/rbac/rbac.service';
+import {
+  COPILOT_CORRECTION_STORE,
+  MODEL_PROVIDER,
+  type CopilotCorrectionStore,
+  type ModelProvider,
+} from '../ports/model-provider';
 import { PILOT_STORE, type PilotLoopStore } from '../ports/pilot-loop.store';
 import { SYNTHETIC_PILOT_MODE } from '../ports/pilot-mode';
 import { LEAD_ACCESS_POLICY, type LeadAccessPolicy } from '../ports/rbac';
@@ -48,6 +59,18 @@ import { PilotLoopModule } from './pilot-loop.module';
         new PilotLoopService(store, adapter, syntheticOnly),
     },
     {
+      provide: MODEL_PROVIDER,
+      useFactory: (): ModelProvider => createConfiguredModelProvider(process.env),
+    },
+    {
+      provide: COPILOT_CORRECTION_STORE,
+      inject: [PostgresService],
+      useFactory: (db: PostgresService): CopilotCorrectionStore =>
+        resolvePilotStoreMode() === 'postgres'
+          ? new PgCopilotCorrectionStore(db)
+          : new InMemoryCopilotCorrectionStore(),
+    },
+    {
       provide: AiSalesCopilotService,
       inject: [
         SourceIntegrationService,
@@ -55,6 +78,8 @@ import { PilotLoopModule } from './pilot-loop.module';
         PilotLoopService,
         LEAD_ACCESS_POLICY,
         SYNTHETIC_PILOT_MODE,
+        MODEL_PROVIDER,
+        COPILOT_CORRECTION_STORE,
       ],
       useFactory: (
         source: SourceIntegrationService,
@@ -62,6 +87,8 @@ import { PilotLoopModule } from './pilot-loop.module';
         pilotLoop: PilotLoopService,
         leadAccessPolicy: LeadAccessPolicy,
         syntheticWorkspace: boolean,
+        modelProvider: ModelProvider,
+        correctionStore: CopilotCorrectionStore,
       ) =>
         new AiSalesCopilotService(
           source,
@@ -69,9 +96,13 @@ import { PilotLoopModule } from './pilot-loop.module';
           pilotLoop,
           leadAccessPolicy,
           syntheticWorkspace,
+          undefined,
+          undefined,
+          modelProvider,
+          correctionStore,
         ),
     },
   ],
-  exports: [AiSalesCopilotService],
+  exports: [AiSalesCopilotService, MODEL_PROVIDER, COPILOT_CORRECTION_STORE],
 })
 export class AiSalesCopilotModule {}

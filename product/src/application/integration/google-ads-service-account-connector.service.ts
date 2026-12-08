@@ -334,7 +334,7 @@ export class GoogleAdsServiceAccountConnectorService {
         method: 'POST',
         headers,
         body: JSON.stringify({
-          query: `SELECT campaign.id, campaign.name, campaign.status, metrics.impressions, metrics.clicks, metrics.cost_micros FROM campaign LIMIT ${limit}`,
+          query: `SELECT campaign.id, campaign.name, campaign.status, segments.date, customer.currency_code, customer.time_zone, metrics.impressions, metrics.clicks, metrics.cost_micros, metrics.conversions FROM campaign LIMIT ${limit}`,
         }),
         redirect: 'error',
         signal: controller.signal,

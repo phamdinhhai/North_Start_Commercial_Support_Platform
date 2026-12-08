@@ -2,8 +2,16 @@ import { Global, Inject, Logger, Module, type NestModule } from '@nestjs/common'
 import { HttpAdapterHost } from '@nestjs/core';
 import type { FastifyAdapter } from '@nestjs/platform-fastify';
 import { MEMBERSHIP_ADMIN_CONFIG, MEMBERSHIP_STORE, VERIFIED_CONTEXT_LOOKUP, type MembershipAdminConfig, type MembershipStore } from '../../ports/auth';
+import {
+  VERIFIED_IDENTITY_RESOLVER,
+  WORKSPACE_INVITATION_STORE,
+  type VerifiedIdentityResolver,
+  type WorkspaceInvitationStorePort,
+} from '../../ports/workspace-invitation';
 import { InMemoryMembershipStore } from '../membership/in-memory-membership.store';
+import { InMemoryWorkspaceInvitationStore } from '../membership/in-memory-workspace-invitation.store';
 import { PgMembershipStore } from '../membership/pg-membership.store';
+import { PgWorkspaceInvitationStore } from '../membership/pg-workspace-invitation.store';
 import { PostgresService, resolvePilotStoreMode } from '../postgres/postgres.service';
 import { httpJwksFetcher, JwksKeyStore } from './jwks-key-store';
 import { OidcAuthenticator, type OidcDecision } from './oidc-authenticator';
@@ -71,9 +79,24 @@ export function earlyReply(decision: OidcDecision): { status: number; body: Reco
     },
     { provide: MEMBERSHIP_ADMIN_CONFIG, useFactory: () => membershipAdminConfig() },
     {
+      provide: WORKSPACE_INVITATION_STORE,
+      inject: [PostgresService],
+      useFactory: (db: PostgresService): WorkspaceInvitationStorePort => {
+        if (resolveAuthMode() !== 'oidc') return new InMemoryWorkspaceInvitationStore();
+        return resolvePilotStoreMode() === 'postgres'
+          ? new PgWorkspaceInvitationStore(db)
+          : new InMemoryWorkspaceInvitationStore();
+      },
+    },
+    {
       provide: OIDC_AUTHENTICATOR,
       inject: [MEMBERSHIP_STORE],
       useFactory: (store: MembershipStore) => createOidcAuthenticator(store),
+    },
+    {
+      provide: VERIFIED_IDENTITY_RESOLVER,
+      inject: [OIDC_AUTHENTICATOR],
+      useFactory: (auth: OidcAuthenticator | null): VerifiedIdentityResolver | null => auth,
     },
     {
       provide: BROWSER_SESSION,
@@ -89,7 +112,14 @@ export function earlyReply(decision: OidcDecision): { status: number; body: Reco
       },
     },
   ],
-  exports: [VERIFIED_CONTEXT_LOOKUP, MEMBERSHIP_STORE, MEMBERSHIP_ADMIN_CONFIG, BROWSER_SESSION],
+  exports: [
+    VERIFIED_CONTEXT_LOOKUP,
+    MEMBERSHIP_STORE,
+    MEMBERSHIP_ADMIN_CONFIG,
+    WORKSPACE_INVITATION_STORE,
+    VERIFIED_IDENTITY_RESOLVER,
+    BROWSER_SESSION,
+  ],
 })
 export class OidcAuthModule implements NestModule {
   private readonly logger = new Logger(OidcAuthModule.name);
@@ -138,6 +168,11 @@ export class OidcAuthModule implements NestModule {
         return;
       }
       if (decision.kind === 'unauthenticated') this.logger.debug(`OIDC rejected: ${decision.reason}`);
+      // Invitation acceptance authenticates directly via verified OIDC identity without requiring
+      // prior membership in the target workspace (GR02-F05).
+      const inviteAcceptRoute = request.method === 'POST' &&
+        ['/v1/workspace/invitations/accept', '/workspace/invitations/accept'].includes(pathOnly);
+      if (inviteAcceptRoute) return;
       const early = earlyReply(decision);
       if (early) return reply.code(early.status).send(early.body);
     });

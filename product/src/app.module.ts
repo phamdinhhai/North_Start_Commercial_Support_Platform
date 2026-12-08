@@ -40,6 +40,7 @@ import { HTTP_METRICS_READER } from './ports/http-metrics';
 import { REQUEST_ANNOTATOR } from './ports/request-context';
 import { OidcAuthModule } from './infra/auth/oidc-auth.module';
 import { MembershipController } from './api/membership.controller';
+import { WorkspaceInvitationController } from './api/workspace-invitation.controller';
 import { BrowserSessionController } from './api/browser-session.controller';
 import { AssertionDeliveryRunner } from './infra/governed-action/assertion-delivery.runner';
 import { SourceIntegrationController } from './api/source-integration.controller';
@@ -155,7 +156,7 @@ function operatorTagComposition(db: PostgresService, members: MembershipReader, 
 /** Composition root for the manual pilot loop and health delivery. */
 @Module({
   imports: [HealthModule, PilotLoopModule, OidcAuthModule, NativeCrmModule, DashboardSummaryModule, AiSalesCopilotModule, WorkflowAutomationModule, RevenueContinuityModule, ConnectorsModule],
-  controllers: [ConversationDraftController, OperatorClientController, IntegrationController, HybridObservationController, PancakeWebhookController, MetaLeadAdsFixtureController, MetaObservationAdmissionController, SyntheticProviderOAuthController, ConnectorHealthController, MetricsController, MembershipController, BrowserSessionController, SourceIntegrationController, SourceContinuityController, OperatorTagFixtureController, AdsReportingController, GoogleAdsAcquisitionController, MetaAdsAcquisitionController, TikTokAdsAcquisitionController, AdsMcpController],
+  controllers: [ConversationDraftController, OperatorClientController, IntegrationController, HybridObservationController, PancakeWebhookController, MetaLeadAdsFixtureController, MetaObservationAdmissionController, SyntheticProviderOAuthController, ConnectorHealthController, MetricsController, MembershipController, WorkspaceInvitationController, BrowserSessionController, SourceIntegrationController, SourceContinuityController, OperatorTagFixtureController, AdsReportingController, GoogleAdsAcquisitionController, MetaAdsAcquisitionController, TikTokAdsAcquisitionController, AdsMcpController],
   providers: [
     { provide: BUILD_IDENTITY, useFactory: () => loadBuildIdentity(process.env) },
     { provide: ConversationDraftService, inject: [SourceIntegrationService, KnowledgeService],

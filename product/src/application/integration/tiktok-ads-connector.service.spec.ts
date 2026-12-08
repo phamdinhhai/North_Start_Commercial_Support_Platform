@@ -1,7 +1,10 @@
 import { randomBytes } from 'node:crypto';
 import { describe, expect, it, vi } from 'vitest';
+import type { AdsReportingObservation, AdsReportingStore } from '../../ports/ads-reporting';
 import type { AuthContext } from '../../ports/auth';
+import { InMemoryConnectorCheckpointStore } from '../../ports/connector-destination';
 import type { SourceConnection } from '../../ports/source-observation';
+import { AdsConnectorDestinationBridge } from './ads-connector-destination.bridge';
 import { AesGcmCredentialBroker } from './aes-gcm-credential-broker';
 import {
   TIKTOK_ADS_CONNECTOR_ID,
@@ -174,5 +177,73 @@ describe('TikTokAdsConnectorService', () => {
     });
     expect(connected.liveBindingRecorded).toBe(false);
     expect(recorder!.bindReportingAccount).not.toHaveBeenCalled();
+  });
+
+  it('fetches /open_api/v1.3/report/integrated/get/ reporting rows, persists them, and falls back truthfully to campaign_discovery_preview when report is empty', async () => {
+    const observations: AdsReportingObservation[] = [];
+    const store: AdsReportingStore = {
+      record: vi.fn(async (input) => {
+        const created: AdsReportingObservation = { ...input, id: `obs-${observations.length + 1}`, observedAt: '2026-12-08T01:00:00.000Z' };
+        observations.push(created);
+        return created;
+      }),
+      recordDelivery: vi.fn(async () => ({ duplicate: false })),
+      revise: vi.fn(async () => ({ revision: 1, conflict: false })),
+      list: vi.fn(async () => []),
+    };
+    const bridge = new AdsConnectorDestinationBridge(store, new InMemoryConnectorCheckpointStore());
+    const { source, broker, recorder } = makeHarness('live', true);
+    const fetcher = vi.fn<TikTokAdsHttpFetcher>(async (url) => {
+      if (url.includes('/open_api/v1.3/report/integrated/get/')) {
+        const parsed = new URL(url);
+        expect(parsed.searchParams.get('dimensions')).toBe(JSON.stringify(['campaign_id', 'stat_time_day']));
+        expect(parsed.searchParams.get('metrics')).toBe(JSON.stringify(['impressions', 'clicks', 'spend', 'conversion', 'cpc', 'cpm', 'ctr']));
+        return {
+          status: 200,
+          ok: true,
+          json: async () => ({
+            code: 0,
+            message: 'OK',
+            data: {
+              currency: 'VND',
+              timezone: 'Asia/Ho_Chi_Minh',
+              list: [
+                {
+                  dimensions: { campaign_id: 'tt-c1', stat_time_day: '2026-12-07 00:00:00', campaign_name: 'TikTok Launch' },
+                  metrics: { impressions: '1200', clicks: '45', spend: '350000', conversion: '6', cpc: '7777.78', cpm: '291666.67', ctr: '3.75' },
+                },
+              ],
+            },
+          }),
+        };
+      }
+      return { status: 200, ok: true, json: async () => ({ code: 0, message: 'OK', data: { list: [{ campaign_id: 'tt-c1', campaign_name: 'TikTok Launch' }] } }) };
+    });
+
+    const service = new TikTokAdsConnectorService(
+      source, broker, fetcher,
+      () => ({ deploymentMode: 'pilot', providerExecutionMode: 'live', liveProvidersAuthorized: true }),
+      () => new Date('2026-12-08T01:00:00.000Z'),
+      recorder,
+      bridge,
+    );
+    await service.validateAndConnect(adminCtx, { advertiserId: '7000000001', accessToken: TOKEN_V1 });
+    const synced = await service.syncCampaigns(adminCtx, CONNECTION_ID, { limit: 10 });
+    expect(synced.persistence.recordsPersisted).toBe(1);
+    expect(synced.syncOutcome).toBe('persisted_new_records');
+    expect(synced.persistence.mode).toBe('reporting_observations');
+    expect(synced.cursorWatermark).toBe('tiktok-ads:period:2026-12-07');
+    expect(observations).toHaveLength(1);
+
+    fetcher.mockImplementation(async (url) => {
+      if (url.includes('/open_api/v1.3/report/integrated/get/')) {
+        return { status: 200, ok: true, json: async () => ({ code: 0, message: 'OK', data: { list: [] } }) };
+      }
+      return { status: 200, ok: true, json: async () => ({ code: 0, message: 'OK', data: { list: [{ campaign_id: 'tt-c1', campaign_name: 'TikTok Launch' }] } }) };
+    });
+    const preview = await service.syncCampaigns(adminCtx, CONNECTION_ID, { limit: 10 });
+    expect(preview.persistence.recordsPersisted).toBe(0);
+    expect(preview.persistence.mode).toBe('campaign_discovery_preview');
+    expect(preview.syncOutcome).toBe('acquisition_preview');
   });
 });

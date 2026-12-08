@@ -329,6 +329,19 @@ jobs:
         run: npx playwright test --config playwright.native-crm.config.ts
         env:
           QA_DATABASE_URL: postgresql://north_browser:browser_ci_only@127.0.0.1:5432/qa_browser_native_crm_ci
+      - name: Create dedicated UI-only Native CRM acceptance database
+        id: native_crm_ui_only_browser_db
+        if: ${{ !cancelled() && steps.build_browser_frontend.outcome == 'success' }}
+        run: >-
+          node -e "const {Client}=require('pg'); const c=new Client({connectionString:process.env.QA_NATIVE_CRM_UI_ONLY_ADMIN_URL});
+          (async()=>{await c.connect();try{await c.query('CREATE DATABASE qa_browser_native_crm_ui_only_ci');}finally{await c.end();}})().catch(()=>process.exit(1));"
+        env:
+          QA_NATIVE_CRM_UI_ONLY_ADMIN_URL: postgresql://north_browser:browser_ci_only@127.0.0.1:5432/postgres
+      - name: Mandatory UI-only Native CRM business lifecycle (Manager + Sales + RBAC, zero API fallback)
+        if: ${{ !cancelled() && steps.native_crm_ui_only_browser_db.outcome == 'success' }}
+        run: npx playwright test --config playwright.native-crm-ui-only.config.ts
+        env:
+          QA_DATABASE_URL: postgresql://north_browser:browser_ci_only@127.0.0.1:5432/qa_browser_native_crm_ui_only_ci
       - name: Create separate synthetic source acceptance database
         run: >-
           node -e "const {Client}=require('pg'); const c=new Client({connectionString:process.env.QA_SOURCE_ADMIN_URL});

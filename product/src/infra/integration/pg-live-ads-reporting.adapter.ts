@@ -49,17 +49,22 @@ export class PgLiveAdsReportingAdapter implements AdsReportingStore {
         ],
       );
       const row = inserted.rows[0] ?? (await tx.query<Record<string, unknown>>(
-        `SELECT * FROM ads_reporting_observation
-          WHERE workspace_id = $1 AND connection_id = $2::uuid AND provider = $3
-            AND purpose = 'acquisition-reporting' AND native_resource_id = $4
-            AND period_start = $5 AND period_end = $6 AND query_shape = $7 AND dimensions = $8::jsonb`,
+        `SELECT o.*,
+           COALESCE(
+             (SELECT metrics FROM ads_reporting_metric_revision WHERE observation_id = o.id ORDER BY revision DESC LIMIT 1),
+             o.metrics
+           ) AS latest_metrics
+           FROM ads_reporting_observation o
+          WHERE o.workspace_id = $1 AND o.connection_id = $2::uuid AND o.provider = $3
+            AND o.purpose = 'acquisition-reporting' AND o.native_resource_id = $4
+            AND o.period_start = $5 AND o.period_end = $6 AND o.query_shape = $7 AND o.dimensions = $8::jsonb`,
         [
           input.workspaceId, input.connectionId, input.provider, input.nativeResourceId,
           input.periodStart, input.periodEnd, input.queryShape, JSON.stringify(input.dimensions),
         ],
       )).rows[0];
       if (!row) throw new Error('OBSERVATION_NOT_FOUND');
-      return this.mapObservation(row);
+      return this.mapObservation(row, (row.latest_metrics as Record<string, unknown> | undefined) ?? undefined);
     });
   }
 
@@ -189,7 +194,7 @@ export class PgLiveAdsReportingAdapter implements AdsReportingStore {
     }
   }
 
-  private mapObservation(row: Record<string, unknown>): AdsReportingObservation {
+  private mapObservation(row: Record<string, unknown>, overrideMetrics?: Record<string, unknown>): AdsReportingObservation {
     return {
       id: String(row.id),
       workspaceId: String(row.workspace_id),
@@ -205,7 +210,7 @@ export class PgLiveAdsReportingAdapter implements AdsReportingStore {
       units: String(row.units),
       queryShape: String(row.query_shape),
       dimensions: row.dimensions as Record<string, unknown>,
-      metrics: row.metrics as Record<string, unknown>,
+      metrics: overrideMetrics ?? (row.metrics as Record<string, unknown>),
       contextDigest: row.context_digest as Record<string, unknown>,
       completeness: row.completeness as AdsReportingObservationInput['completeness'],
       observedAt: new Date(String(row.observed_at)).toISOString(),

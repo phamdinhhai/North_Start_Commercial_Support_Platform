@@ -108,6 +108,7 @@ export interface ValidatedProfileInput {
   readonly branchesEnabled?: boolean;
   readonly slaRottingDefaults?: CrmSlaRottingDefaults;
   readonly changeSummary?: string | null;
+  readonly expectedConfigVersion?: number;
 }
 
 function parseReasonList(raw: unknown, field: string): readonly string[] | undefined {
@@ -210,6 +211,14 @@ export function validateSaveProfileBody(body: unknown): ValidatedProfileInput {
     });
   }
   const changeSummary = optionalCleanString(obj.changeSummary, 'changeSummary', 1000, true);
+  let expectedConfigVersion: number | undefined;
+  if (obj.expectedConfigVersion !== undefined && obj.expectedConfigVersion !== null) {
+    const ver = Number(obj.expectedConfigVersion);
+    if (!Number.isSafeInteger(ver) || ver < 1) {
+      throw new NativeCrmError('PROFILE_INVALID', 400, 'expectedConfigVersion must be a positive integer');
+    }
+    expectedConfigVersion = ver;
+  }
 
   if (!Array.isArray(obj.customFields) || obj.customFields.length > 50) {
     throw new NativeCrmError('PROFILE_INVALID', 400, 'customFields must be an array of up to 50 fields');
@@ -312,6 +321,7 @@ export function validateSaveProfileBody(body: unknown): ValidatedProfileInput {
     ...(branchesEnabled !== undefined ? { branchesEnabled } : {}),
     ...(slaRottingDefaults !== undefined ? { slaRottingDefaults } : {}),
     ...(changeSummary !== null ? { changeSummary } : {}),
+    ...(expectedConfigVersion !== undefined ? { expectedConfigVersion } : {}),
   });
 }
 
@@ -471,7 +481,10 @@ export function normalizeCustomFieldValuesForIntake(
   }
   const missing = fieldDefinitions.filter((f) => isCustomFieldRequiredAtIntake(f) && !(f.key in out)).map((f) => f.key);
   if (missing.length > 0) {
-    throw new NativeCrmError('INPUT_INVALID', 400, `Missing required intake custom field(s): ${missing.join(', ')}`);
+    throw new NativeCrmError('INPUT_INVALID', 400, `Missing required intake custom field(s): ${missing.join(', ')}`, {
+      missingFieldKeys: missing,
+      mandatoryContext: 'intake',
+    });
   }
   return Object.freeze(out);
 }

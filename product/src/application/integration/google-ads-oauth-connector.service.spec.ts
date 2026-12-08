@@ -1,7 +1,10 @@
 import { randomBytes } from 'node:crypto';
 import { describe, expect, it, vi } from 'vitest';
+import type { AdsReportingObservation, AdsReportingStore } from '../../ports/ads-reporting';
 import type { AuthContext } from '../../ports/auth';
+import { InMemoryConnectorCheckpointStore } from '../../ports/connector-destination';
 import type { SourceConnection } from '../../ports/source-observation';
+import { AdsConnectorDestinationBridge } from './ads-connector-destination.bridge';
 import { AesGcmCredentialBroker } from './aes-gcm-credential-broker';
 import {
   GOOGLE_ADS_OAUTH_CONNECTOR_ID,
@@ -145,5 +148,72 @@ describe('GoogleAdsOAuthConnectorService', () => {
     fetcher.mockResolvedValueOnce({ status: 401, ok: false, json: async () => ({ error: { status: 'UNAUTHENTICATED' } }) });
     await expect(service.rotateToken(adminCtx, CONNECTION_ID, { accessToken: ACCESS_V2 }))
       .rejects.toMatchObject({ code: 'TOKEN_VALIDATION_FAILED', status: 401 });
+  });
+
+  it('selects segments.date + customer.currency_code + metrics.conversions in reporting GAQL, persists reporting rows, and classifies discovery-only rows truthfully', async () => {
+    const observations: AdsReportingObservation[] = [];
+    const store: AdsReportingStore = {
+      record: vi.fn(async (input) => {
+        const created: AdsReportingObservation = { ...input, id: `obs-${observations.length + 1}`, observedAt: '2026-12-08T02:00:00.000Z' };
+        observations.push(created);
+        return created;
+      }),
+      recordDelivery: vi.fn(async () => ({ duplicate: false })),
+      revise: vi.fn(async () => ({ revision: 1, conflict: false })),
+      list: vi.fn(async () => []),
+    };
+    const bridge = new AdsConnectorDestinationBridge(store, new InMemoryConnectorCheckpointStore());
+    const { source, broker, recorder } = makeHarness('live', true);
+    const queries: string[] = [];
+    const fetcher = vi.fn<GoogleAdsHttpFetcher>(async (_url, init) => {
+      const parsed = JSON.parse(init.body) as { query: string };
+      queries.push(parsed.query);
+      if (parsed.query.endsWith('LIMIT 1')) {
+        return { status: 200, ok: true, json: async () => ({ results: [{ campaign: { id: 'c-1', name: 'Search', status: 'ENABLED' } }] }) };
+      }
+      return {
+        status: 200,
+        ok: true,
+        json: async () => ({
+          results: [
+            {
+              campaign: { id: 'c-1', name: 'Search Brand', status: 'ENABLED' },
+              segments: { date: '2026-12-07' },
+              customer: { currencyCode: 'USD', timeZone: 'America/Los_Angeles' },
+              metrics: { impressions: '500', clicks: '25', costMicros: '1850000', conversions: '4' },
+            },
+          ],
+        }),
+      };
+    });
+
+    const service = new GoogleAdsOAuthConnectorService(
+      source, broker, fetcher,
+      () => ({ deploymentMode: 'pilot', providerExecutionMode: 'live', liveProvidersAuthorized: true }),
+      () => new Date('2026-12-08T02:00:00.000Z'),
+      recorder,
+      bridge,
+    );
+    await service.validateAndConnect(adminCtx, { customerId: '1234567890', developerToken: DEV_TOKEN, accessToken: ACCESS_V1 });
+    const synced = await service.syncCampaigns(adminCtx, CONNECTION_ID, { limit: 10 });
+    expect(queries[1]).toContain('segments.date');
+    expect(queries[1]).toContain('customer.currency_code');
+    expect(queries[1]).toContain('customer.time_zone');
+    expect(queries[1]).toContain('metrics.conversions');
+    expect(synced.persistence.recordsPersisted).toBe(1);
+    expect(synced.syncOutcome).toBe('persisted_new_records');
+    expect(synced.persistence.mode).toBe('reporting_observations');
+    expect(observations).toHaveLength(1);
+
+    // Discovery-only rows (missing segments.date / currency) -> campaign_discovery_preview with 0 persisted
+    fetcher.mockResolvedValueOnce({
+      status: 200,
+      ok: true,
+      json: async () => ({ results: [{ campaign: { id: 'c-2', name: 'Draft Only', status: 'PAUSED' } }] }),
+    });
+    const preview = await service.syncCampaigns(adminCtx, CONNECTION_ID, { limit: 10 });
+    expect(preview.persistence.recordsPersisted).toBe(0);
+    expect(preview.persistence.mode).toBe('campaign_discovery_preview');
+    expect(preview.syncOutcome).toBe('acquisition_preview');
   });
 });

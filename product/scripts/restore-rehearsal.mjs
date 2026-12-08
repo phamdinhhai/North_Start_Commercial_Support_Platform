@@ -52,6 +52,8 @@ export const RESTORE_TABLES = Object.freeze([
   'crm_identity_link_record', 'crm_identity_unlink_record',
   // Migration 052: Wave 7 CRM flexibility & governance
   'crm_workspace_config_version', 'crm_branch', 'crm_smart_view',
+  // Migration 053: Wave 8 Batch 3 durable checkpoints, invitations & typed POS order context
+  'connector_sync_checkpoint', 'workspace_invitation', 'pos_order_observation',
   'audit_record',
 ]);
 

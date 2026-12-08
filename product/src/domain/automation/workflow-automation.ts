@@ -133,6 +133,7 @@ export interface WorkflowFindingDraft {
   readonly ruleKey: WorkflowRuleKey;
   readonly targetEntityType: WorkflowTargetEntityType;
   readonly targetEntityId: string;
+  readonly leadId?: string | null;
   readonly dedupKey: string;
   readonly severity: WorkflowSeverity;
   readonly summary: string;
