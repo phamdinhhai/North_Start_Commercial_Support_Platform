@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { ErrorNotice, useRemote } from '@/app/shared';
 import { northStart, useSession } from '@/providers/north-start';
 import {
@@ -15,6 +16,7 @@ import {
   type CrmBranch,
   type CrmCockpitLayoutPreset,
   type CrmConfigImpactPreview,
+  type CrmCustomFieldDefinition,
   type CrmProfileResponse,
   type CrmStarterKitDefinition,
   type CrmWorkspaceConfigVersionRecord,
@@ -45,6 +47,7 @@ export function CrmWorkspaceConfigPanel() {
   const [layoutPreset, setLayoutPreset] = useState<CrmCockpitLayoutPreset>('standard_cockpit');
   const [activePipelineId, setActivePipelineId] = useState('');
   const [draftStages, setDraftStages] = useState<EditableStage[]>([]);
+  const [draftCustomFields, setDraftCustomFields] = useState<CrmCustomFieldDefinition[]>([]);
   const [changeSummary, setChangeSummary] = useState('');
   const [impactPreview, setImpactPreview] = useState<CrmConfigImpactPreview | null>(null);
 
@@ -60,7 +63,6 @@ export function CrmWorkspaceConfigPanel() {
   const versions = useRemote<{ items?: CrmWorkspaceConfigVersionRecord[] }>(canView ? '/v1/crm/profile/versions' : null, revision);
 
   const pipelines = useMemo(() => resolveProfilePipelines(profile.data), [profile.data]);
-  const customFields = useMemo(() => resolveProfileCustomFields(profile.data), [profile.data]);
   const kitItems = starterKits.data?.items ?? [];
   const branchItems = branches.data?.items ?? [];
   const versionItems = versions.data?.items ?? [];
@@ -75,6 +77,7 @@ export function CrmWorkspaceConfigPanel() {
     if (!profile.data) return;
     setBranchesEnabled(Boolean(profile.data.branchesEnabled));
     setLayoutPreset(profile.data.layoutPreset ?? 'standard_cockpit');
+    setDraftCustomFields([...resolveProfileCustomFields(profile.data)]);
     const resolved = resolveProfilePipelines(profile.data);
     const chosen = resolved.find(p => p.id === activePipelineId) ?? resolved.find(p => p.isDefault) ?? resolved[0];
     if (chosen) {
@@ -98,6 +101,43 @@ export function CrmWorkspaceConfigPanel() {
     setImpactPreview(null);
   }
 
+  function addStage(stage: EditableStage) {
+    setDraftStages(prev => [...prev, { ...stage, order: prev.length + 1 }]);
+    setImpactPreview(null);
+  }
+
+  function removeStage(idx: number) {
+    setDraftStages(prev => (prev.length <= 1 ? prev : prev.filter((_, i) => i !== idx)));
+    setImpactPreview(null);
+  }
+
+  function moveStage(idx: number, direction: -1 | 1) {
+    setDraftStages(prev => {
+      const target = idx + direction;
+      if (target < 0 || target >= prev.length) return prev;
+      const next = [...prev];
+      const [moved] = next.splice(idx, 1);
+      next.splice(target, 0, moved);
+      return next.map((s, i) => ({ ...s, order: i + 1 }));
+    });
+    setImpactPreview(null);
+  }
+
+  function addCustomField(field: CrmCustomFieldDefinition) {
+    setDraftCustomFields(prev => [...prev, field]);
+    setImpactPreview(null);
+  }
+
+  function updateCustomField(idx: number, patch: Partial<CrmCustomFieldDefinition>) {
+    setDraftCustomFields(prev => prev.map((f, i) => (i === idx ? { ...f, ...patch } : f)));
+    setImpactPreview(null);
+  }
+
+  function removeCustomField(idx: number) {
+    setDraftCustomFields(prev => prev.filter((_, i) => i !== idx));
+    setImpactPreview(null);
+  }
+
   function buildProfilePayload() {
     const p = profile.data;
     const updatedPipelines = pipelines.map(pipe => ({
@@ -105,12 +145,17 @@ export function CrmWorkspaceConfigPanel() {
       name: pipe.name,
       stages: (pipe.id === activePipelineId ? draftStages : toEditableStages(pipe)).map(parseEditableStage),
     }));
-    const normalizedFields = customFields.map(f => ({
+    const normalizedFields = draftCustomFields.map(f => ({
       key: f.key,
-      label: f.label,
+      label: f.label.trim() || f.key,
       type: f.type && ['text', 'select', 'date', 'number', 'boolean'].includes(f.type) ? f.type : 'text',
       required: Boolean(f.required),
       ...(f.type === 'select' && f.options?.length ? { options: f.options } : {}),
+      ...(f.tier ? { tier: f.tier } : {}),
+      ...(f.sensitivity ? { sensitivity: f.sensitivity } : {}),
+      ...(f.reportEligible !== undefined ? { reportEligible: f.reportEligible } : {}),
+      ...(f.deprecated !== undefined ? { deprecated: f.deprecated } : {}),
+      ...(f.defaultVisibleInCockpit !== undefined ? { defaultVisibleInCockpit: f.defaultVisibleInCockpit } : {}),
     }));
     return {
       profileKey: p?.profileKey ?? p?.templateKey ?? 'education_default',
@@ -258,17 +303,6 @@ export function CrmWorkspaceConfigPanel() {
         <p className="text-xs text-muted-foreground">
           Cấu hình quy trình theo 3 cấp độ tăng dần — ẩn hoàn toàn với tài khoản Sales thông thường để giảm tải nhận thức.
         </p>
-        <div className="flex flex-wrap gap-2 pt-1" role="tablist" aria-label="3 cấp cấu hình Native CRM">
-          <Button type="button" size="sm" variant={tier === 'tier1' ? 'default' : 'outline'} onClick={() => setTier('tier1')} data-testid="crm-config-tier1-tab">
-            <Rocket className="mr-1.5 size-3.5" /> Cấp 1 · Thiết lập cơ bản
-          </Button>
-          <Button type="button" size="sm" variant={tier === 'tier2' ? 'default' : 'outline'} onClick={() => setTier('tier2')} data-testid="crm-config-tier2-tab">
-            <Layers className="mr-1.5 size-3.5" /> Cấp 2 · Cấu hình nghiệp vụ
-          </Button>
-          <Button type="button" size="sm" variant={tier === 'tier3' ? 'default' : 'outline'} onClick={() => setTier('tier3')} data-testid="crm-config-tier3-tab">
-            <ShieldCheck className="mr-1.5 size-3.5" /> Cấp 3 · Quản trị nâng cao
-          </Button>
-        </div>
       </CardHeader>
 
       <CardContent className="space-y-4">
@@ -278,8 +312,20 @@ export function CrmWorkspaceConfigPanel() {
           {profile.loading && <p className="text-xs text-muted-foreground">Đang tải cấu hình Native CRM…</p>}
         </div>
 
-        {tier === 'tier1' && (
-          <div className="space-y-4" data-testid="crm-config-tier1-panel">
+        <Tabs value={tier} onValueChange={v => setTier(v as ConfigTier)}>
+          <TabsList aria-label="3 cấp cấu hình Native CRM" className="flex-wrap">
+            <TabsTrigger value="tier1" data-testid="crm-config-tier1-tab">
+              <Rocket className="mr-1.5 size-3.5" /> Cấp 1 · Thiết lập cơ bản
+            </TabsTrigger>
+            <TabsTrigger value="tier2" data-testid="crm-config-tier2-tab">
+              <Layers className="mr-1.5 size-3.5" /> Cấp 2 · Cấu hình nghiệp vụ
+            </TabsTrigger>
+            <TabsTrigger value="tier3" data-testid="crm-config-tier3-tab">
+              <ShieldCheck className="mr-1.5 size-3.5" /> Cấp 3 · Quản trị nâng cao
+            </TabsTrigger>
+          </TabsList>
+
+          <TabsContent value="tier1" className="mt-4 space-y-4" data-testid="crm-config-tier1-panel">
             {isAdmin && (
               <div className="space-y-3 rounded-lg border p-4">
                 <h3 className="text-sm font-semibold">Bộ khởi tạo theo ngành (Business Starter Kits)</h3>
@@ -336,32 +382,36 @@ export function CrmWorkspaceConfigPanel() {
                     <Input value={branchCode} onChange={e => setBranchCode(e.target.value)} placeholder="Mã (VD: HCM_Q1)" required className="h-8 text-xs" />
                     <Input value={branchName} onChange={e => setBranchName(e.target.value)} placeholder="Tên chi nhánh / cơ sở *" required className="h-8 text-xs sm:col-span-2" />
                     <div className="flex gap-1.5">
-                      <Input value={branchTz} onChange={e => setBranchTz(e.target.value)} placeholder="Asia/Ho_Chi_Minh" className="h-8 text-xs hidden" />
+                      <Input value={branchTz} onChange={e => setBranchTz(e.target.value)} placeholder="Asia/Ho_Chi_Minh" className="hidden h-8 text-xs" />
                       <Button type="submit" size="sm" className="h-8 w-full text-xs" disabled={busy} data-testid="add-branch-btn">Thêm chi nhánh</Button>
                     </div>
                   </form>
                 </div>
               )}
             </div>
-          </div>
-        )}
+          </TabsContent>
 
-        {tier === 'tier2' && (
-          <CrmConfigBusinessTier
-            isAdmin={isAdmin}
-            layoutPreset={layoutPreset}
-            pipelines={pipelines}
-            activePipelineId={activePipelineId}
-            draftStages={draftStages}
-            customFields={customFields}
-            onLayoutPresetChange={preset => { setLayoutPreset(preset); setImpactPreview(null); }}
-            onPipelineSelect={selectPipelineForEdit}
-            onStageFieldChange={updateStageField}
-          />
-        )}
+          <TabsContent value="tier2" className="mt-4">
+            <CrmConfigBusinessTier
+              isAdmin={isAdmin}
+              layoutPreset={layoutPreset}
+              pipelines={pipelines}
+              activePipelineId={activePipelineId}
+              draftStages={draftStages}
+              customFields={draftCustomFields}
+              onLayoutPresetChange={preset => { setLayoutPreset(preset); setImpactPreview(null); }}
+              onPipelineSelect={selectPipelineForEdit}
+              onStageFieldChange={updateStageField}
+              onAddStage={addStage}
+              onRemoveStage={removeStage}
+              onMoveStage={moveStage}
+              onAddCustomField={addCustomField}
+              onUpdateCustomField={updateCustomField}
+              onRemoveCustomField={removeCustomField}
+            />
+          </TabsContent>
 
-        {tier === 'tier3' && (
-          <div className="space-y-4" data-testid="crm-config-tier3-panel">
+          <TabsContent value="tier3" className="mt-4 space-y-4" data-testid="crm-config-tier3-panel">
             {isAdmin && (
               <div className="space-y-3 rounded-lg border p-4">
                 <h3 className="text-sm font-semibold">Kiểm tra tác động &amp; Phát hành phiên bản (Non-Destructive Governance)</h3>
@@ -427,8 +477,8 @@ export function CrmWorkspaceConfigPanel() {
                 <p className="text-muted-foreground">Chưa có lịch sử phiên bản phát hành nào được ghi nhận.</p>
               )}
             </div>
-          </div>
-        )}
+          </TabsContent>
+        </Tabs>
       </CardContent>
     </Card>
   );

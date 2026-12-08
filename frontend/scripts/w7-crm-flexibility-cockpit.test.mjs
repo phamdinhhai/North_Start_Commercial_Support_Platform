@@ -123,6 +123,7 @@ test('W7 components have zero unconditional empty or loading role="status" regre
     'src/modules/crm/LeadList.tsx',
     'src/modules/settings/CommercialFunnelReportsPanel.tsx',
     'src/modules/settings/CrmConfigBusinessTier.tsx',
+    'src/modules/settings/CrmCustomFieldsEditor.tsx',
     'src/modules/settings/CrmWorkspaceConfigPanel.tsx',
     'src/modules/settings/SettingsPage.tsx',
   ];
@@ -133,5 +134,61 @@ test('W7 components have zero unconditional empty or loading role="status" regre
     assert.ok(lineCount < 500, `${rel} has ${lineCount} lines (must be < 500)`);
     assert.doesNotMatch(content, /<div[^>]*role="status"/, `${rel} must not use <div role="status">`);
     assert.doesNotMatch(content, /loading\s*&&\s*<[^>]*role="status"/, `${rel} must not use role="status" for loading indicators`);
+  }
+});
+
+test('W8-C-01 & W8-C-02: Structured Flexibility UI (custom fields + stage reorder/add/remove), dynamic LeadCreate, and ARIA fixes', () => {
+  const businessTier = read('src/modules/settings/CrmConfigBusinessTier.tsx');
+  const fieldsEditor = read('src/modules/settings/CrmCustomFieldsEditor.tsx');
+  const configPanel = read('src/modules/settings/CrmWorkspaceConfigPanel.tsx');
+  const leadCreate = read('src/modules/crm/LeadCreate.tsx');
+
+  // Custom field add/edit/remove controls
+  assert.match(businessTier, /CrmCustomFieldsEditor/);
+  assert.match(fieldsEditor, /new-custom-field-key/);
+  assert.match(fieldsEditor, /new-custom-field-label/);
+  assert.match(fieldsEditor, /new-custom-field-type/);
+  assert.match(fieldsEditor, /new-custom-field-required/);
+  assert.match(fieldsEditor, /new-custom-field-options/);
+  assert.match(fieldsEditor, /add-custom-field-btn/);
+  assert.match(fieldsEditor, /remove-custom-field-/);
+
+  // Pipeline stage add/remove/reorder controls wired into draftStages & preview-impact
+  assert.match(businessTier, /move-stage-up-/);
+  assert.match(businessTier, /move-stage-down-/);
+  assert.match(businessTier, /remove-stage-/);
+  assert.match(businessTier, /add-stage-btn/);
+  assert.match(configPanel, /draftCustomFields/);
+  assert.match(configPanel, /onAddStage=\{addStage\}/);
+  assert.match(configPanel, /onRemoveStage=\{removeStage\}/);
+  assert.match(configPanel, /onMoveStage=\{moveStage\}/);
+  assert.match(configPanel, /onAddCustomField=\{addCustomField\}/);
+  assert.match(configPanel, /onRemoveCustomField=\{removeCustomField\}/);
+
+  // Dynamic LeadCreate custom fields from /v1/crm/profile with fallback & intact intake contract
+  assert.match(leadCreate, /\/v1\/crm\/profile/);
+  assert.match(leadCreate, /resolveProfileCustomFields/);
+  assert.match(leadCreate, /DynamicCustomFieldInput/);
+  assert.match(leadCreate, /dynamic-custom-fields-section/);
+  assert.match(leadCreate, /customFieldValues/);
+  assert.doesNotMatch(leadCreate, /edu-current-level/);
+
+  // GR07-F03 ARIA fixes: proper Tabs primitives (no raw <div role="tablist"> + plain Button) and matched Label htmlFor -> id
+  assert.doesNotMatch(configPanel, /<div[^>]*role="tablist"/);
+  assert.doesNotMatch(leadCreate, /<div[^>]*role="tablist"/);
+  assert.match(configPanel, /TabsList/);
+  assert.match(configPanel, /TabsTrigger/);
+  assert.match(configPanel, /TabsContent/);
+  assert.match(leadCreate, /TabsList/);
+  assert.match(leadCreate, /TabsTrigger/);
+  assert.match(leadCreate, /TabsContent/);
+
+  // Every <Label ...> in CrmConfigBusinessTier & CrmCustomFieldsEditor must declare htmlFor
+  for (const [fileName, src] of [['CrmConfigBusinessTier.tsx', businessTier], ['CrmCustomFieldsEditor.tsx', fieldsEditor]]) {
+    const labels = [...src.matchAll(/<Label\b([^>]*)>/g)];
+    assert.ok(labels.length > 0, `${fileName} must contain Label elements`);
+    for (const m of labels) {
+      assert.match(m[1], /htmlFor=/, `${fileName} has <Label> missing htmlFor: ${m[0]}`);
+    }
   }
 });

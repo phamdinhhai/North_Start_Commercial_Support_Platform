@@ -36,6 +36,7 @@ export interface ManualLeadIntakeFormInput {
   readonly phone?: string;
   readonly email?: string;
   readonly utterance: string;
+  readonly customFieldValues?: Readonly<Record<string, unknown>>;
   readonly currentLevel?: string;
   readonly targetCourse?: string;
   readonly learningGoal?: string;
@@ -52,7 +53,7 @@ export interface ManualLeadIntakePayload {
   readonly utterance: string;
   readonly phone?: string;
   readonly email?: string;
-  readonly customFieldValues?: Readonly<Record<string, string>>;
+  readonly customFieldValues?: Readonly<Record<string, unknown>>;
   readonly createDeal?: true;
   readonly expectedValueMinor?: number;
 }
@@ -72,7 +73,18 @@ export function buildManualLeadIntakePayload(
     return { ok: false, error: 'Kênh tiếp nhận không hợp lệ.' };
   }
 
-  const customFieldValues: Record<string, string> = {};
+  const customFieldValues: Record<string, unknown> = {};
+  if (input.customFieldValues) {
+    for (const [k, v] of Object.entries(input.customFieldValues)) {
+      if (v === undefined || v === null) continue;
+      if (typeof v === 'string') {
+        const trimmed = v.trim();
+        if (trimmed !== '') customFieldValues[k] = trimmed;
+      } else {
+        customFieldValues[k] = v;
+      }
+    }
+  }
   if (input.currentLevel?.trim()) customFieldValues.current_level = input.currentLevel.trim();
   if (input.targetCourse?.trim()) customFieldValues.target_course = input.targetCourse.trim();
   if (input.learningGoal?.trim()) customFieldValues.learning_goal = input.learningGoal.trim();
