@@ -109,6 +109,106 @@ test('session identity includes syntheticOnly and sourceIntegration capability f
     sessionIdentity({ ...base, syntheticOnly: false }),
     'undefined and false flags should normalize consistently',
   );
+  assert.notEqual(
+    sessionIdentity({ ...base, syntheticOnly: false, sourceIntegration: true, runtime: { dataClassification: 'real', providerExecutionMode: 'live' } }),
+    sessionIdentity({ ...base, syntheticOnly: false, sourceIntegration: true, runtime: { dataClassification: 'synthetic', providerExecutionMode: 'synthetic' } }),
+    'changing runtime dataClassification / providerExecutionMode must rotate session identity for cache safety',
+  );
+});
+
+test('workspaceClassification returns real for live sourceIntegration with runtime.dataClassification=real and preserves syntheticOnly semantics (GR05-F06)', () => {
+  const provider = readFileSync(resolve(root, 'src/providers/north-start.tsx'), 'utf8');
+  const fnMatch = provider.match(/export const workspaceClassification\s*=\s*\(session:\s*Session\)(?::\s*[^=]+)?\s*=>\s*\{[\s\S]*?\n\};/);
+  assert.ok(fnMatch, 'workspaceClassification must exist in north-start.tsx');
+  const body = fnMatch[0]
+    .replace(/^export const workspaceClassification\s*=\s*\(session:\s*Session\)(?::\s*[^=]+)?\s*=>\s*\{/, '')
+    .replace(/\n\};$/, '');
+  const workspaceClassification = new Function('session', body);
+
+  // Live mode with sourceIntegration=true and runtime.dataClassification='real' MUST be 'real'
+  assert.equal(
+    workspaceClassification({
+      authenticated: true,
+      syntheticOnly: false,
+      sourceIntegration: true,
+      runtime: {
+        version: '0.1.0',
+        deploymentMode: 'pilot',
+        authMode: 'oidc-live',
+        providerExecutionMode: 'live',
+        dataClassification: 'real',
+      },
+    }),
+    'real',
+  );
+
+  // Live mode with providerExecutionMode='live' even if dataClassification is omitted MUST be 'real'
+  assert.equal(
+    workspaceClassification({
+      authenticated: true,
+      syntheticOnly: false,
+      sourceIntegration: true,
+      runtime: {
+        version: '0.1.0',
+        deploymentMode: 'pilot',
+        authMode: 'oidc-live',
+        providerExecutionMode: 'live',
+      },
+    }),
+    'real',
+  );
+
+  // syntheticOnly=true MUST ALWAYS stay 'synthetic' even if runtime metadata disagrees
+  assert.equal(
+    workspaceClassification({
+      authenticated: true,
+      syntheticOnly: true,
+      sourceIntegration: true,
+      runtime: {
+        version: '0.1.0',
+        deploymentMode: 'pilot',
+        authMode: 'oidc-live',
+        providerExecutionMode: 'live',
+        dataClassification: 'real',
+      },
+    }),
+    'synthetic',
+  );
+
+  // runtime.dataClassification='synthetic' MUST return 'synthetic'
+  assert.equal(
+    workspaceClassification({
+      authenticated: true,
+      syntheticOnly: false,
+      sourceIntegration: true,
+      runtime: {
+        version: '0.1.0',
+        deploymentMode: 'development',
+        authMode: 'oidc-fixture',
+        providerExecutionMode: 'synthetic',
+        dataClassification: 'synthetic',
+      },
+    }),
+    'synthetic',
+  );
+
+  // Legacy/minimal session without runtime metadata preserves sourceIntegration fallback
+  assert.equal(
+    workspaceClassification({
+      authenticated: true,
+      syntheticOnly: false,
+      sourceIntegration: true,
+    }),
+    'synthetic',
+  );
+  assert.equal(
+    workspaceClassification({
+      authenticated: true,
+      syntheticOnly: false,
+      sourceIntegration: false,
+    }),
+    'real',
+  );
 });
 
 test('ConnectWizard hardens async generation checks, secret clearing, and non-blank live configure step', () => {

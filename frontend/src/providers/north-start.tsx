@@ -14,6 +14,8 @@ export const sessionIdentity=(s:Session)=>[
   s.context?.role ?? '',
   Boolean(s.syntheticOnly),
   Boolean(s.sourceIntegration),
+  s.runtime?.dataClassification ?? '',
+  s.runtime?.providerExecutionMode ?? '',
 ].join(':');
 const identity=sessionIdentity;
 export interface NorthStartRequestOptions extends RequestInit {redirectOnForbidden?:boolean}
@@ -49,8 +51,14 @@ export const northStart={
 const SessionContext=createContext({session:current,generation:0,refresh:northStart.refresh,logout:northStart.logout});
 export function SessionProvider({children}:{children:ReactNode}){const [state,setState]=useState({session:current,generation});const [loading,setLoading]=useState(true);const [error,setError]=useState('');useEffect(()=>{const update=()=>setState({session:current,generation});const refresh=()=>{void northStart.refresh().catch(e=>setError(e.message)).finally(()=>setLoading(false));};window.addEventListener('north-start-session',update);window.addEventListener('focus',refresh);refresh();return()=>{window.removeEventListener('north-start-session',update);window.removeEventListener('focus',refresh);};},[]);if(loading)return <div className="grid min-h-screen place-items-center">Äang kiá»ƒm tra phiĂªn North Startâ€¦</div>;return <SessionContext.Provider value={{...state,refresh:northStart.refresh,logout:northStart.logout}}>{error&&<p role="alert" className="bg-amber-50 p-2 text-center text-sm">{error}</p>}{children}</SessionContext.Provider>;}
 export const useSession=()=>useContext(SessionContext);
-export const workspaceClassification = (session: Session) =>
-  session.syntheticOnly || session.sourceIntegration ? 'synthetic' : 'real';
+export const workspaceClassification = (session: Session): 'synthetic' | 'real' => {
+  if (session.syntheticOnly) return 'synthetic';
+  if (session.runtime?.dataClassification === 'synthetic') return 'synthetic';
+  if (session.runtime?.dataClassification === 'real') return 'real';
+  if (session.runtime?.providerExecutionMode === 'synthetic') return 'synthetic';
+  if (session.runtime?.providerExecutionMode === 'live') return 'real';
+  return session.sourceIntegration ? 'synthetic' : 'real';
+};
 export const roleLabel=(role?:string)=>({sales:'Sales',manager:'Manager',admin:'Admin',viewer:'Viewer'}[role??'']??'Workspace member');
 export const subjectLabel=(s:Session)=>s.context?.displayName??roleLabel(s.context?.role);
 export const NorthStartPermissionProvider={canManage:(s:Session)=>['admin','manager'].includes(s.context?.role??''),canWrite:(s:Session)=>s.context?.role==='sales',canIntake:(s:Session)=>['admin','manager','sales'].includes(s.context?.role??''),canAdmin:(s:Session)=>s.context?.role==='admin'};
