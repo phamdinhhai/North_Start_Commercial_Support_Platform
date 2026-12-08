@@ -19,10 +19,12 @@ import { AesGcmCredentialBroker, deriveCustodyKeyFromEnv } from './aes-gcm-crede
 import {
   defaultPancakeFetcher,
   deterministicPancakeReceiptId,
+  discoverPancakePages,
   fetchPancakeConversations,
   PancakeTokenConnectorError,
   probePancakeEndpoint,
   resolveAllowedPancakeBaseUrl,
+  type DiscoveredPancakePage,
   type PancakeHttpFetcher,
 } from './pancake-token-http';
 
@@ -30,6 +32,7 @@ export { AesGcmCredentialBroker, deriveCustodyKeyFromEnv } from './aes-gcm-crede
 export {
   PancakeTokenConnectorError,
   resolveAllowedPancakeBaseUrl,
+  type DiscoveredPancakePage,
   type PancakeHttpFetcher,
   type PancakeHttpResponse,
   type PancakeTokenConnectorErrorCode,
@@ -42,8 +45,17 @@ const CONNECTOR_ID = PANCAKE_PAGE_TOKEN_CONNECTOR_ID;
 const UUID_RE = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const PAGE_ID_RE = /^[A-Za-z0-9._:-]{1,128}$/;
 const TOKEN_MIN_LENGTH = 8;
-const TOKEN_MAX_LENGTH = 2048;
+const TOKEN_MAX_LENGTH = 4096;
 const MAX_CONVERSATIONS_PER_SYNC = 100;
+
+export interface DiscoverPancakePagesInput {
+  readonly accessToken: string;
+  readonly baseUrl?: string;
+}
+
+export interface PancakePageDiscoveryResult {
+  readonly pages: readonly DiscoveredPancakePage[];
+}
 
 export interface ConnectPancakeTokenInput {
   readonly pageId: string;
@@ -111,6 +123,15 @@ export class PancakeTokenConnectorService {
     > = () => resolveRuntimeClassification(),
     private readonly now: () => Date = () => new Date(),
   ) {}
+
+  async discoverPages(ctx: AuthContext | null, input: DiscoverPancakePagesInput): Promise<PancakePageDiscoveryResult> {
+    this.requireAdmin(ctx);
+    const executionMode = this.requireExecutionMode();
+    const token = this.validateToken(input?.accessToken);
+    const baseUrl = resolveAllowedPancakeBaseUrl(executionMode, input?.baseUrl);
+    const pages = await discoverPancakePages(this.fetcher, baseUrl, token);
+    return { pages };
+  }
 
   async validateAndConnect(ctx: AuthContext | null, input: ConnectPancakeTokenInput): Promise<PancakeTokenConnectionResult> {
     const actor = this.requireAdmin(ctx);

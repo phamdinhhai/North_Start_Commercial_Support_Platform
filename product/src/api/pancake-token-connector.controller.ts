@@ -5,12 +5,15 @@ import {
   PancakeTokenConnectorError,
   PancakeTokenConnectorService,
   type ConnectPancakeTokenInput,
+  type DiscoverPancakePagesInput,
   type PancakeConversationSyncResult,
+  type PancakePageDiscoveryResult,
   type PancakeTokenConnectionResult,
   type RotatePancakeTokenInput,
   type SyncPancakeConversationsInput,
 } from '../application/integration/pancake-token-connector.service';
 
+const DISCOVER_ALLOWED_KEYS = new Set(['accessToken', 'baseUrl']);
 const CONNECT_ALLOWED_KEYS = new Set(['pageId', 'pageAccessToken', 'baseUrl']);
 const ROTATE_ALLOWED_KEYS = new Set(['pageAccessToken', 'baseUrl', 'expectedVersion']);
 const SYNC_ALLOWED_KEYS = new Set(['limit']);
@@ -21,6 +24,18 @@ export class PancakeTokenConnectorController {
     @Inject(AUTH_CONTEXT_RESOLVER) private readonly auth: AuthContextResolver,
     @Inject(PANCAKE_TOKEN_CONNECTOR_SERVICE) private readonly connector: PancakeTokenConnectorService,
   ) {}
+
+  @Post('discover-pages')
+  @Header('Cache-Control', 'no-store')
+  async discoverPages(
+    @Headers() headers: Record<string, string | undefined>,
+    @Body() body: unknown,
+  ): Promise<PancakePageDiscoveryResult> {
+    return this.execute(headers, async (ctx) => {
+      const input = this.parseDiscoverBody(body);
+      return this.connector.discoverPages(ctx, input);
+    });
+  }
 
   @Post('connect')
   @Header('Cache-Control', 'no-store')
@@ -89,6 +104,20 @@ export class PancakeTokenConnectorController {
       }
     }
     return record;
+  }
+
+  private parseDiscoverBody(body: unknown): DiscoverPancakePagesInput {
+    const record = this.assertObject(body, DISCOVER_ALLOWED_KEYS);
+    if (typeof record.accessToken !== 'string' || !record.accessToken.trim()) {
+      throw new PancakeTokenConnectorError('INPUT_INVALID', 400, 'accessToken must be a non-empty string');
+    }
+    if (record.baseUrl !== undefined && typeof record.baseUrl !== 'string') {
+      throw new PancakeTokenConnectorError('INPUT_INVALID', 400, 'baseUrl must be a string');
+    }
+    return {
+      accessToken: record.accessToken,
+      ...(record.baseUrl !== undefined ? { baseUrl: record.baseUrl } : {}),
+    };
   }
 
   private parseConnectBody(body: unknown): ConnectPancakeTokenInput {

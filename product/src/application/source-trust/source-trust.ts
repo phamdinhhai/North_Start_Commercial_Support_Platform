@@ -1,7 +1,17 @@
 import { SourceIntegrationError, type SourceRoute } from '../../ports/source-observation';
 import type { SourceAdmissionContext, SourceTrustObservation, SourceTrustProjection, SyntheticSourceAdmission } from '../../ports/source-trust';
 
-const LIVE_SOURCE_ROUTES = new Set<SourceRoute>(['pancake-page-api']);
+const LIVE_SOURCE_ROUTES = new Set<SourceRoute>(['pancake-page-api', 'meta-page-api', 'zalo-personal-companion']);
+const LIVE_PROVIDER_ROUTE: Readonly<Record<string, SourceRoute>> = {
+  pancake: 'pancake-page-api',
+  'meta-page': 'meta-page-api',
+  'zalo-personal': 'zalo-personal-companion',
+};
+const LIVE_PROVIDER_NATIVE_SYSTEM: Readonly<Record<string, 'pancake' | 'meta' | 'zalo-personal'>> = {
+  pancake: 'pancake',
+  'meta-page': 'meta',
+  'zalo-personal': 'zalo-personal',
+};
 
 export function isLiveSourceRoute(route: string): boolean {
   return LIVE_SOURCE_ROUTES.has(route as SourceRoute);
@@ -28,8 +38,9 @@ export function assertLiveSourceAdmission(o: SourceTrustObservation, context: So
   if (o.synthetic !== false || o.sourceAuthority !== 'authorized_live_api' || o.verification !== 'UNVERIFIED') {
     throw new SourceIntegrationError('SOURCE_TRUST_INVALID', 400);
   }
-  if (c.provider !== o.provider || c.route !== o.route || c.route !== 'pancake-page-api' ||
-      o.provider !== 'pancake' || c.pageId !== o.accountId) {
+  const expectedRoute = LIVE_PROVIDER_ROUTE[o.provider];
+  if (!expectedRoute || c.provider !== o.provider || c.route !== o.route || c.route !== expectedRoute ||
+      c.pageId !== o.accountId) {
     throw new SourceIntegrationError('SOURCE_SCOPE_MISMATCH', 403);
   }
   assertLiveNativeIdentity(o);
@@ -58,11 +69,12 @@ export function assertSyntheticNativeIdentity(o: SourceTrustObservation): void {
   }
 }
 
-/** Live Pancake API observations must match the authorized Pancake page scope. */
+/** Live authorized API/companion observations must match their authorized provider page/account scope. */
 export function assertLiveNativeIdentity(o: SourceTrustObservation): void {
   const n = o.native;
-  if (o.provider !== 'pancake' ||
-      (n.system !== null && n.system !== 'pancake') ||
+  const expectedSystem = LIVE_PROVIDER_NATIVE_SYSTEM[o.provider];
+  if (!expectedSystem ||
+      (n.system !== null && n.system !== expectedSystem) ||
       (n.pageId !== null && n.pageId !== o.accountId) ||
       (n.revision !== null && n.eventId === null)) {
     throw new SourceIntegrationError('SOURCE_NATIVE_INVALID', 400);

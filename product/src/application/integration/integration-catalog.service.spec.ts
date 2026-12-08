@@ -1,7 +1,13 @@
 import { describe, expect, it, vi } from 'vitest';
 import { IntegrationCatalogService } from './integration-catalog.service';
-import { CONNECTOR_REGISTRY, validateExecutableRegistry } from './connector-registry';
+import {
+  ALL_CONNECTOR_MANIFESTS,
+  CONNECTOR_REGISTRY,
+  DEFAULT_COMPOSED_CONNECTOR_IDS,
+  validateExecutableRegistry,
+} from './connector-registry';
 import type { AuthContext } from '../../ports/auth';
+import { validateConnectorRegistryComposition } from '../../ports/connector-factory';
 import type { ConnectorManifest } from '../../ports/integration-catalog';
 
 const admin: AuthContext = { workspaceId: 'ws-a', userId: 'u-1', role: 'admin', isDemo: false };
@@ -162,15 +168,50 @@ describe('IntegrationCatalogService', () => {
       syncExecutable: true,
     });
 
+    const metaAdsOAuth = byId.get('meta')?.connectors.find(c => c.connectorId === 'meta-ads-oauth');
+    expect(metaAdsOAuth).toMatchObject({
+      authStrategies: ['oauth2-auth-code'],
+      implemented: true,
+      syntheticVerified: true,
+      liveVerified: false,
+      blockerClass: 'OWNER_AUTHORIZATION_REQUIRED',
+      lifecycleStage: 'composed',
+      productDestination: 'ads',
+      connectEndpoint: '/v1/integrations/connectors/meta-ads/connect',
+      syncExecutable: true,
+    });
+
+    const metaLeadAds = byId.get('meta')?.connectors.find(c => c.connectorId === 'meta-lead-ads-oauth');
+    expect(metaLeadAds).toMatchObject({
+      authStrategies: ['oauth2-auth-code', 'page-access-token'],
+      implemented: true,
+      syntheticVerified: true,
+      liveVerified: false,
+      blockerClass: 'OWNER_AUTHORIZATION_REQUIRED',
+      lifecycleStage: 'composed',
+      productDestination: 'leads',
+      connectEndpoint: '/v1/integrations/connectors/meta-lead-ads/connect',
+      syncExecutable: true,
+    });
+
+    const tiktokAds = byId.get('tiktok')?.connectors.find(c => c.connectorId === 'tiktok-ads-oauth');
+    expect(tiktokAds).toMatchObject({
+      authStrategies: ['oauth2-auth-code'],
+      implemented: true,
+      syntheticVerified: true,
+      liveVerified: false,
+      blockerClass: 'OWNER_AUTHORIZATION_REQUIRED',
+      lifecycleStage: 'composed',
+      productDestination: 'ads',
+      connectEndpoint: '/v1/integrations/connectors/tiktok-ads/connect',
+      syncExecutable: true,
+    });
+
     const uncomposedIds = new Set([
-      'meta-ads-oauth',
-      'meta-lead-ads-oauth',
       'google-ads-oauth',
       'google-ads-mcp',
       'google-ads-service-account',
-      'tiktok-ads-oauth',
       'zalo-oa-oauth',
-      'zalo-personal-companion',
       'hubspot-oauth',
     ]);
     for (const connector of catalog.providers.flatMap(p => p.connectors)) {
@@ -185,9 +226,11 @@ describe('IntegrationCatalogService', () => {
       official: false,
       authStrategies: ['unofficial-session'],
       runtimeLocation: 'local-companion',
-      blockerClass: 'ENGINEERING_INCOMPLETE',
-      syncExecutable: false,
-      connectEndpoint: null,
+      status: 'CONFIGURATION_REQUIRED',
+      blockerClass: 'OWNER_AUTHORIZATION_REQUIRED',
+      lifecycleStage: 'composed',
+      syncExecutable: true,
+      connectEndpoint: '/v1/integrations/connectors/zalo-personal-companion/connect',
     });
 
     const allConnectors = catalog.providers.flatMap(p => p.connectors);
@@ -285,5 +328,26 @@ describe('IntegrationCatalogService', () => {
       lifecycleStage: 'composed',
       syncExecutable: true,
     });
+  });
+
+  it('validates all 9 DEFAULT_COMPOSED_CONNECTOR_IDS against validateConnectorRegistryComposition with zero drift', () => {
+    const stubHandler = (connectorId: string) => ({
+      connectorId,
+      canHandle: () => false,
+      execute: async () => ({ connectorId, state: 'COMPLETED' as const, recordsAcquired: 0, nextAction: 'ok' }),
+    });
+    const composed = validateConnectorRegistryComposition(ALL_CONNECTOR_MANIFESTS, [
+      { connectorId: 'pancake-page-token-api', providerId: 'pancake', authStrategy: 'page-access-token', connectEndpoint: '/v1/integrations/connectors/pancake-token/connect', productDestination: 'inbox', syncHandler: stubHandler('pancake-page-token-api') },
+      { connectorId: 'pancake-remote-mcp', providerId: 'pancake', authStrategy: 'mcp-token', connectEndpoint: '/v1/integrations/pancake-mcp/connect', productDestination: 'inbox', syncHandler: stubHandler('pancake-remote-mcp') },
+      { connectorId: 'pancake-pos-api', providerId: 'pancake', authStrategy: 'api-key', connectEndpoint: '/v1/integrations/connectors/pancake-pos/connect', productDestination: 'crm-context', syncHandler: stubHandler('pancake-pos-api') },
+      { connectorId: 'hubspot-private-app', providerId: 'hubspot', authStrategy: 'private-app-token', connectEndpoint: '/v1/integrations/connectors/hubspot-private-app/connect', productDestination: 'crm-context', syncHandler: stubHandler('hubspot-private-app') },
+      { connectorId: 'meta-system-user-token', providerId: 'meta', authStrategy: 'system-user-token', connectEndpoint: '/v1/integrations/connectors/meta-system-user/connect', productDestination: 'ads', syncHandler: stubHandler('meta-system-user-token') },
+      { connectorId: 'meta-ads-oauth', providerId: 'meta', authStrategy: 'oauth2-auth-code', connectEndpoint: '/v1/integrations/connectors/meta-ads/connect', productDestination: 'ads', syncHandler: stubHandler('meta-ads-oauth') },
+      { connectorId: 'meta-lead-ads-oauth', providerId: 'meta', authStrategy: 'page-access-token', connectEndpoint: '/v1/integrations/connectors/meta-lead-ads/connect', productDestination: 'leads', syncHandler: stubHandler('meta-lead-ads-oauth') },
+      { connectorId: 'tiktok-ads-oauth', providerId: 'tiktok', authStrategy: 'oauth2-auth-code', connectEndpoint: '/v1/integrations/connectors/tiktok-ads/connect', productDestination: 'ads', syncHandler: stubHandler('tiktok-ads-oauth') },
+      { connectorId: 'zalo-personal-companion', providerId: 'zalo-personal', authStrategy: 'unofficial-session', connectEndpoint: '/v1/integrations/connectors/zalo-personal-companion/connect', productDestination: 'inbox', syncHandler: stubHandler('zalo-personal-companion') },
+    ]);
+    expect(composed.composedConnectorIds).toEqual(DEFAULT_COMPOSED_CONNECTOR_IDS);
+    expect(composed.syncHandlers).toHaveLength(9);
   });
 });
