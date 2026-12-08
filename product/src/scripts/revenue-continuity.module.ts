@@ -1,0 +1,75 @@
+import { Module } from '@nestjs/common';
+import { ManualAdapter } from '../adapters/manual/manual-adapter';
+import { RevenueContinuityController } from '../api/revenue-continuity.controller';
+import { PilotLoopService } from '../application/pilot/pilot-loop.service';
+import { RevenueContinuityService } from '../application/revenue/revenue-continuity.service';
+import { AuditStore } from '../infra/audit/audit-store';
+import { InMemoryPilotStore } from '../infra/pilot/in-memory-pilot.store';
+import { PgPilotStore } from '../infra/postgres/pg-pilot.store';
+import { PostgresModule } from '../infra/postgres/postgres.module';
+import { PostgresService, resolvePilotStoreMode } from '../infra/postgres/postgres.service';
+import { RbacService } from '../infra/rbac/rbac.service';
+import { createRevenueContinuityStore } from '../infra/revenue/pg-revenue-continuity.store';
+import { PILOT_STORE, type PilotLoopStore } from '../ports/pilot-loop.store';
+import { SYNTHETIC_PILOT_MODE } from '../ports/pilot-mode';
+import { LEAD_ACCESS_POLICY, type LeadAccessPolicy } from '../ports/rbac';
+import {
+  REVENUE_CONTINUITY_SERVICE,
+  REVENUE_CONTINUITY_STORE,
+  type RevenueContinuityStore,
+} from '../ports/revenue-continuity';
+import { PilotLoopModule } from './pilot-loop.module';
+
+/**
+ * Self-contained NestJS module for Closed-Loop Revenue Continuity,
+ * Order/Payment Evidence & Multi-Model Attribution (M4 / J08).
+ *
+ * Leader Agent imports `RevenueContinuityModule` into `AppModule.imports` and registers
+ * `'scripts/revenue-continuity.module.ts'` in `COMPOSITION_ROOTS` of `scripts/check-architecture.mjs`.
+ * - Reuses `AUTH_CONTEXT_RESOLVER` and `SYNTHETIC_PILOT_MODE` exported by `PilotLoopModule`
+ *   and global `PostgresService` from `PostgresModule`.
+ * - Fail-closed durable store selection: PostgreSQL in pilot/staging/production; in-memory
+ *   only for local/test/sandbox runs.
+ */
+@Module({
+  imports: [PostgresModule, PilotLoopModule],
+  controllers: [RevenueContinuityController],
+  providers: [
+    RbacService,
+    { provide: LEAD_ACCESS_POLICY, useExisting: RbacService },
+    AuditStore,
+    ManualAdapter,
+    PgPilotStore,
+    InMemoryPilotStore,
+    {
+      provide: PILOT_STORE,
+      inject: [PgPilotStore, InMemoryPilotStore],
+      useFactory: (pg: PgPilotStore, mem: InMemoryPilotStore): PilotLoopStore =>
+        resolvePilotStoreMode() === 'postgres' ? pg : mem,
+    },
+    {
+      provide: PilotLoopService,
+      inject: [PILOT_STORE, ManualAdapter, SYNTHETIC_PILOT_MODE],
+      useFactory: (store: PilotLoopStore, adapter: ManualAdapter, syntheticOnly: boolean) =>
+        new PilotLoopService(store, adapter, syntheticOnly),
+    },
+    {
+      provide: REVENUE_CONTINUITY_STORE,
+      inject: [PostgresService],
+      useFactory: (db: PostgresService): RevenueContinuityStore =>
+        createRevenueContinuityStore(db, process.env),
+    },
+    {
+      provide: RevenueContinuityService,
+      inject: [REVENUE_CONTINUITY_STORE, PilotLoopService, LEAD_ACCESS_POLICY],
+      useFactory: (
+        store: RevenueContinuityStore,
+        pilotLoop: PilotLoopService,
+        rbac: LeadAccessPolicy,
+      ) => new RevenueContinuityService(store, pilotLoop, rbac),
+    },
+    { provide: REVENUE_CONTINUITY_SERVICE, useExisting: RevenueContinuityService },
+  ],
+  exports: [REVENUE_CONTINUITY_STORE, REVENUE_CONTINUITY_SERVICE, RevenueContinuityService],
+})
+export class RevenueContinuityModule {}

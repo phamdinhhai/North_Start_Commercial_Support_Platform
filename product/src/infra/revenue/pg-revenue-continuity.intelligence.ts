@@ -1,0 +1,373 @@
+import {
+  computeCurrencyTotals,
+  computeFunnelLeakage,
+  mapAdsProviderToChannel,
+  normalizeChannelName,
+  parseAdSpendToMinor,
+  resolveIntelligenceCompleteness,
+  resolveRoasStatus,
+} from '../../domain/revenue/revenue-calculator';
+import {
+  ATTRIBUTION_MODEL_VERSION,
+  DEFAULT_ATTRIBUTION_WINDOW_DAYS,
+  VERIFIED_REVENUE_RULE,
+  type AcquisitionToRevenueRow,
+  type AttributionRecord,
+  type CrmPaymentEvidence,
+  type OrderWithPaymentsAndRevenue,
+  type RevenueIntelligenceReport,
+  type RevenueIntelligenceWindow,
+  type StatusOccurrenceRow,
+} from '../../domain/revenue/revenue.types';
+import type { RevenueIntelligenceStoreQuery } from '../../ports/revenue-continuity';
+import type { SqlExecutor } from '../postgres/postgres.service';
+import {
+  assembleOrderWithRevenue,
+  mapAttributionRecord,
+  mapOrder,
+  mapPaymentEvidence,
+  type AttributionRecordRow,
+  type CrmOrderRow,
+  type CrmPaymentEvidenceRow,
+} from './pg-revenue-continuity.mappers';
+
+interface LeadChannelRow {
+  readonly channel: string;
+  readonly leads: number;
+  readonly unassigned: number;
+}
+
+interface DealChannelRow {
+  readonly channel: string;
+  readonly deals: number;
+  readonly won_deals: number;
+  readonly leads_with_deal: number;
+}
+
+interface StatusOccurrenceDbRow {
+  readonly stage_key: string;
+  readonly distinct_leads: number;
+  readonly total_transitions: number;
+  readonly currently_in_stage: number;
+}
+
+interface AdsSpendDbRow {
+  readonly provider: string;
+  readonly currency: string;
+  readonly completeness: 'complete' | 'partial' | 'unknown';
+  readonly metrics: Record<string, unknown> | null;
+}
+
+function resolveWindowCutoff(window: RevenueIntelligenceWindow, now: Date): Date | null {
+  if (window === 'all') return null;
+  const days = window === '7d' ? 7 : 30;
+  return new Date(now.getTime() - days * 24 * 60 * 60 * 1000);
+}
+
+function addCurrencyAmount(target: Record<string, number>, currency: string, delta: number): void {
+  if (delta === 0) return;
+  target[currency] = (target[currency] ?? 0) + delta;
+}
+
+/**
+ * Queries workspace-scoped Revenue Intelligence in PostgreSQL (ADR-008, I-08).
+ * Strictly enforces:
+ * - Only corroborated payments minus corroborated refunds count as verified revenue.
+ * - Currencies are NEVER summed across different ISO currency codes.
+ * - Unknown / incomplete spend or uncorroborated orders keep ROAS & completeness honest.
+ */
+export async function queryRevenueIntelligence(
+  db: SqlExecutor,
+  query: RevenueIntelligenceStoreQuery,
+): Promise<RevenueIntelligenceReport> {
+  const now = query.now ?? new Date();
+  const cutoff = resolveWindowCutoff(query.window, now);
+  const cutoffIso = cutoff ? cutoff.toISOString() : null;
+  const cutoffDate = cutoff ? cutoff.toISOString().slice(0, 10) : null;
+
+  // 1. Orders in window + payments + latest ADR-008 attribution record per order
+  const orderRes = await db.query<CrmOrderRow>(
+    `SELECT * FROM crm_order
+      WHERE workspace_id = $1
+        AND ($2::timestamptz IS NULL OR created_at >= $2::timestamptz)
+      ORDER BY created_at DESC, id DESC`,
+    [query.workspaceId, cutoffIso],
+  );
+  const orders = orderRes.rows.map(mapOrder);
+  const orderIds = orders.map((o) => o.id);
+
+  const paymentsByOrder = new Map<string, CrmPaymentEvidence[]>();
+  const latestAttrByOrder = new Map<string, AttributionRecord>();
+
+  if (orderIds.length > 0) {
+    const payRes = await db.query<CrmPaymentEvidenceRow>(
+      `SELECT * FROM crm_payment_evidence
+        WHERE workspace_id = $1
+          AND order_id = ANY($2::uuid[])
+        ORDER BY created_at ASC, id ASC`,
+      [query.workspaceId, orderIds],
+    );
+    for (const row of payRes.rows) {
+      const mapped = mapPaymentEvidence(row);
+      const list = paymentsByOrder.get(mapped.orderId) ?? [];
+      list.push(mapped);
+      paymentsByOrder.set(mapped.orderId, list);
+    }
+
+    const attrRes = await db.query<AttributionRecordRow>(
+      `SELECT DISTINCT ON (order_id) *
+         FROM attribution_record
+        WHERE workspace_id = $1
+          AND order_id = ANY($2::uuid[])
+          AND model_version = $3
+        ORDER BY order_id, computed_at DESC, id DESC`,
+      [query.workspaceId, orderIds, ATTRIBUTION_MODEL_VERSION],
+    );
+    for (const row of attrRes.rows) {
+      const mapped = mapAttributionRecord(row);
+      latestAttrByOrder.set(mapped.orderId, mapped);
+    }
+  }
+
+  const enrichedOrders: OrderWithPaymentsAndRevenue[] = orders.map((order) =>
+    assembleOrderWithRevenue(
+      order,
+      paymentsByOrder.get(order.id) ?? [],
+      latestAttrByOrder.get(order.id) ?? null,
+    ),
+  );
+
+  const currencyTotals = computeCurrencyTotals(enrichedOrders);
+
+  // 2. Lead counts by source_channel (falling back to 'unknown')
+  const leadChannelRes = await db.query<LeadChannelRow>(
+    `SELECT COALESCE(ext.source_channel, 'unknown') AS channel,
+            COUNT(*)::int AS leads,
+            COUNT(*) FILTER (WHERE l.owner_user_id IS NULL OR btrim(l.owner_user_id) = '')::int AS unassigned
+       FROM lead l
+       LEFT JOIN crm_lead_extension ext
+         ON ext.workspace_id = l.workspace_id
+        AND ext.lead_id = l.id
+      WHERE l.workspace_id = $1
+        AND ($2::timestamptz IS NULL OR l.created_at >= $2::timestamptz)
+      GROUP BY COALESCE(ext.source_channel, 'unknown')`,
+    [query.workspaceId, cutoffIso],
+  );
+
+  // 3. Deal counts by channel
+  const dealChannelRes = await db.query<DealChannelRow>(
+    `SELECT COALESCE(ext.source_channel, 'unknown') AS channel,
+            COUNT(d.id)::int AS deals,
+            COUNT(d.id) FILTER (
+              WHERE d.stage_key = 'enrolled_won' OR d.stage_key = 'won' OR d.stage_key LIKE '%_won'
+            )::int AS won_deals,
+            COUNT(DISTINCT d.lead_id)::int AS leads_with_deal
+       FROM crm_deal d
+       LEFT JOIN crm_lead_extension ext
+         ON ext.workspace_id = d.workspace_id
+        AND ext.lead_id = d.lead_id
+      WHERE d.workspace_id = $1
+        AND ($2::timestamptz IS NULL OR d.created_at >= $2::timestamptz)
+      GROUP BY COALESCE(ext.source_channel, 'unknown')`,
+    [query.workspaceId, cutoffIso],
+  );
+
+  // 4. Status occurrence from crm_deal_stage_history & crm_deal
+  const statusRes = await db.query<StatusOccurrenceDbRow>(
+    `WITH stage_hist AS (
+       SELECT h.to_stage_key AS stage_key,
+              COUNT(DISTINCT d.lead_id)::int AS distinct_leads,
+              COUNT(*)::int AS total_transitions
+         FROM crm_deal_stage_history h
+         JOIN crm_deal d
+           ON d.workspace_id = h.workspace_id
+          AND d.id = h.deal_id
+        WHERE h.workspace_id = $1
+          AND ($2::timestamptz IS NULL OR h.recorded_at >= $2::timestamptz)
+        GROUP BY h.to_stage_key
+     ),
+     current_stage AS (
+       SELECT d.stage_key,
+              COUNT(*)::int AS currently_in_stage,
+              COUNT(DISTINCT d.lead_id)::int AS current_leads
+         FROM crm_deal d
+        WHERE d.workspace_id = $1
+          AND ($2::timestamptz IS NULL OR d.created_at >= $2::timestamptz)
+        GROUP BY d.stage_key
+     )
+     SELECT COALESCE(sh.stage_key, cs.stage_key) AS stage_key,
+            GREATEST(COALESCE(sh.distinct_leads, 0), COALESCE(cs.current_leads, 0))::int AS distinct_leads,
+            COALESCE(sh.total_transitions, 0)::int AS total_transitions,
+            COALESCE(cs.currently_in_stage, 0)::int AS currently_in_stage
+       FROM stage_hist sh
+       FULL OUTER JOIN current_stage cs ON cs.stage_key = sh.stage_key
+      ORDER BY stage_key ASC`,
+    [query.workspaceId, cutoffIso],
+  );
+
+  // 5. Observed ad spend from ads_reporting_observation (latest revision metrics)
+  const adsSpendRes = await db.query<AdsSpendDbRow>(
+    `SELECT o.provider,
+            o.currency,
+            o.completeness,
+            COALESCE(r.metrics, o.metrics) AS metrics
+       FROM ads_reporting_observation o
+       LEFT JOIN LATERAL (
+         SELECT mr.metrics
+           FROM ads_reporting_metric_revision mr
+          WHERE mr.observation_id = o.id
+          ORDER BY mr.revision DESC
+          LIMIT 1
+       ) r ON true
+      WHERE o.workspace_id = $1
+        AND ($2::date IS NULL OR o.period_end >= $2::date)`,
+    [query.workspaceId, cutoffDate],
+  );
+
+  // Assemble channel rollup (acquisitionToRevenue)
+  interface ChannelAccumulator {
+    leads: number;
+    deals: number;
+    wonDeals: number;
+    corroboratedOrders: number;
+    lastTouchVerifiedByCurrency: Record<string, number>;
+    firstTouchVerifiedByCurrency: Record<string, number>;
+    adSpendByCurrency: Record<string, number>;
+    hasIncompleteSpend: boolean;
+  }
+
+  const channels = new Map<string, ChannelAccumulator>();
+  const ensureChannel = (raw: string): ChannelAccumulator => {
+    const key = normalizeChannelName(raw);
+    let acc = channels.get(key);
+    if (!acc) {
+      acc = {
+        leads: 0,
+        deals: 0,
+        wonDeals: 0,
+        corroboratedOrders: 0,
+        lastTouchVerifiedByCurrency: {},
+        firstTouchVerifiedByCurrency: {},
+        adSpendByCurrency: {},
+        hasIncompleteSpend: false,
+      };
+      channels.set(key, acc);
+    }
+    return acc;
+  };
+
+  let totalLeads = 0;
+  let unassignedLeads = 0;
+  for (const row of leadChannelRes.rows) {
+    const acc = ensureChannel(row.channel);
+    acc.leads += Number(row.leads);
+    totalLeads += Number(row.leads);
+    unassignedLeads += Number(row.unassigned);
+  }
+
+  let leadsWithDeal = 0;
+  let dealsWon = 0;
+  for (const row of dealChannelRes.rows) {
+    const acc = ensureChannel(row.channel);
+    acc.deals += Number(row.deals);
+    acc.wonDeals += Number(row.won_deals);
+    leadsWithDeal += Number(row.leads_with_deal);
+    dealsWon += Number(row.won_deals);
+  }
+
+  let hasObservedAdSpend = false;
+  let hasIncompleteAdSpend = false;
+  for (const row of adsSpendRes.rows) {
+    const channel = mapAdsProviderToChannel(row.provider);
+    const acc = ensureChannel(channel);
+    const spendMinor = parseAdSpendToMinor(row.metrics, row.currency);
+    if (spendMinor > 0) {
+      hasObservedAdSpend = true;
+      addCurrencyAmount(acc.adSpendByCurrency, row.currency.toUpperCase(), spendMinor);
+    }
+    if (row.completeness !== 'complete') {
+      acc.hasIncompleteSpend = true;
+      hasIncompleteAdSpend = true;
+    }
+  }
+
+  const distinctOrderLeadIds = new Set<string>();
+  let ordersCorroborated = 0;
+  for (const order of enrichedOrders) {
+    distinctOrderLeadIds.add(order.leadId);
+    if (order.verifiedRevenueStatus !== 'CORROBORATED') continue;
+    ordersCorroborated += 1;
+
+    const lastChannel = normalizeChannelName(order.latestAttribution?.lastQualifyingChannel ?? 'unknown');
+    const firstChannel = normalizeChannelName(order.latestAttribution?.firstTouchChannel ?? lastChannel);
+
+    const lastAcc = ensureChannel(lastChannel);
+    lastAcc.corroboratedOrders += 1;
+    addCurrencyAmount(lastAcc.lastTouchVerifiedByCurrency, order.currency, order.verifiedRevenueMinor);
+
+    const firstAcc = ensureChannel(firstChannel);
+    addCurrencyAmount(firstAcc.firstTouchVerifiedByCurrency, order.currency, order.verifiedRevenueMinor);
+  }
+
+  const acquisitionToRevenue: AcquisitionToRevenueRow[] = [...channels.entries()]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([channel, acc]) =>
+      Object.freeze({
+        channel,
+        leads: acc.leads,
+        deals: acc.deals,
+        wonDeals: acc.wonDeals,
+        corroboratedOrders: acc.corroboratedOrders,
+        lastTouchVerifiedByCurrency: Object.freeze({ ...acc.lastTouchVerifiedByCurrency }),
+        firstTouchVerifiedByCurrency: Object.freeze({ ...acc.firstTouchVerifiedByCurrency }),
+        adSpendByCurrency: Object.freeze({ ...acc.adSpendByCurrency }),
+        roasStatus: resolveRoasStatus(
+          acc.lastTouchVerifiedByCurrency,
+          acc.adSpendByCurrency,
+          acc.hasIncompleteSpend,
+        ),
+      }),
+    );
+
+  const funnelLeakage = computeFunnelLeakage({
+    totalLeads,
+    unassignedLeads,
+    leadsWithDeal,
+    dealsWon,
+    ordersCreated: enrichedOrders.length,
+    ordersCorroborated,
+    leadsWithOrder: distinctOrderLeadIds.size,
+  });
+
+  const statusOccurrence: StatusOccurrenceRow[] = statusRes.rows.map((row) =>
+    Object.freeze({
+      stageKey: row.stage_key,
+      distinctLeads: Number(row.distinct_leads),
+      totalTransitions: Number(row.total_transitions),
+      currentlyInStage: Number(row.currently_in_stage),
+    }),
+  );
+
+  const completeness = resolveIntelligenceCompleteness({
+    ordersCreated: enrichedOrders.length,
+    uncorroboratedOrders: enrichedOrders.length - ordersCorroborated,
+    hasObservedAdSpend,
+    hasIncompleteAdSpend,
+  });
+
+  return Object.freeze({
+    window: query.window,
+    modelVersion: ATTRIBUTION_MODEL_VERSION,
+    attributionWindowDays: DEFAULT_ATTRIBUTION_WINDOW_DAYS,
+    generatedAt: now.toISOString(),
+    currencyTotals,
+    acquisitionToRevenue,
+    funnelLeakage,
+    statusOccurrence,
+    disclosures: Object.freeze({
+      completeness,
+      revenueRule: VERIFIED_REVENUE_RULE,
+      mixedCurrencySummed: false,
+    }),
+  });
+}
