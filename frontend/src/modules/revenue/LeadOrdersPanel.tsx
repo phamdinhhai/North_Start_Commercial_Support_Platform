@@ -1,7 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { CheckCircle2, PlusCircle, Receipt, ShieldCheck } from 'lucide-react';
-import { HttpError } from 'ra-core';
-import { Badge } from '@/components/ui/badge';
+import { PlusCircle, Receipt } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -9,16 +7,14 @@ import { Label } from '@/components/ui/label';
 import { ErrorNotice } from '@/app/shared';
 import { northStart, NorthStartPermissionProvider, useSession } from '@/providers/north-start';
 import {
-  formatDateTimeVi,
-  formatMoneyMinor,
   type RevenueOrderRecord,
+  type RevenueOrderSourceSystem,
+  type RevenuePaymentEntryKind,
+  type RevenuePaymentMethod,
   type RevenuePaymentRecord,
 } from '@/api/w4-types';
-
-function isCorroborated(payment: RevenuePaymentRecord): boolean {
-  const status = String(payment.corroborationStatus ?? payment.verificationStatus ?? 'claimed').toLowerCase();
-  return status === 'corroborated' || status === 'verified';
-}
+import { LeadOrderCard } from './LeadOrderCard';
+import { buildCorroboratePaymentPayload, buildRecordPaymentPayload } from './revenue-contract';
 
 export function LeadOrdersPanel({ leadId, revision }: { readonly leadId: string; readonly revision: number }) {
   const { session, generation } = useSession();
@@ -35,15 +31,20 @@ export function LeadOrdersPanel({ leadId, revision }: { readonly leadId: string;
   // Create order form
   const [showOrderForm, setShowOrderForm] = useState(false);
   const [grossAmount, setGrossAmount] = useState('');
-  const [sourceSystem, setSourceSystem] = useState<'native_crm' | 'pancake_pos'>('native_crm');
+  const [sourceSystem, setSourceSystem] = useState<RevenueOrderSourceSystem>('native_crm');
   const [externalOrderRef, setExternalOrderRef] = useState('');
 
   // Append payment form
   const [paymentOrderId, setPaymentOrderId] = useState<string | null>(null);
-  const [entryKind, setEntryKind] = useState<'deposit' | 'payment' | 'refund'>('deposit');
+  const [entryKind, setEntryKind] = useState<RevenuePaymentEntryKind>('payment');
   const [paymentAmount, setPaymentAmount] = useState('');
-  const [paymentMethod, setPaymentMethod] = useState('bank_transfer');
+  const [paymentMethod, setPaymentMethod] = useState<RevenuePaymentMethod>('bank_transfer');
   const [evidenceRef, setEvidenceRef] = useState('');
+
+  // Corroborate payment form (manager/admin)
+  const [corroboratingPaymentId, setCorroboratingPaymentId] = useState<string | null>(null);
+  const [corroborateEvidenceRef, setCorroborateEvidenceRef] = useState('');
+  const [corroborateNote, setCorroborateNote] = useState('');
 
   const epochRef = useRef(0);
 
@@ -57,25 +58,24 @@ export function LeadOrdersPanel({ leadId, revision }: { readonly leadId: string;
     setNotice('');
     setShowOrderForm(false);
     setPaymentOrderId(null);
+    setCorroboratingPaymentId(null);
+    setCorroborateEvidenceRef('');
+    setCorroborateNote('');
 
     if (!leadId) return () => { alive = false; controller.abort(); };
 
     northStart
-      .request<{ items?: RevenueOrderRecord[]; orders?: RevenueOrderRecord[] }>(
+      .request<{ items?: RevenueOrderRecord[] }>(
         `/v1/revenue/orders?leadId=${encodeURIComponent(leadId)}`,
         { signal: controller.signal, redirectOnForbidden: false },
       )
       .then(resp => {
         if (!alive || token !== epochRef.current) return;
-        setOrders(resp.items ?? resp.orders ?? []);
+        setOrders(resp.items ?? []);
       })
-      .catch(cause => {
+      .catch(() => {
         if (!alive || token !== epochRef.current) return;
-        if (cause instanceof HttpError && (cause.status === 404 || cause.status === 403)) {
-          setUnavailable(true);
-        } else {
-          setUnavailable(true);
-        }
+        setUnavailable(true);
       });
 
     return () => {
@@ -126,7 +126,7 @@ export function LeadOrdersPanel({ leadId, revision }: { readonly leadId: string;
     }
   }
 
-  async function submitPayment(event: FormEvent<HTMLFormElement>, orderId: string) {
+  async function submitPayment(event: FormEvent<HTMLFormElement>, order: RevenueOrderRecord) {
     event.preventDefault();
     if (busy || !canCreate) return;
     const amountMinor = Math.round(Number(paymentAmount));
@@ -138,6 +138,14 @@ export function LeadOrdersPanel({ leadId, revision }: { readonly leadId: string;
       setError('Vui lòng nhập mã chứng từ / tham chiếu giao dịch.');
       return;
     }
+    const orderId = order.id;
+    const payload = buildRecordPaymentPayload({
+      order,
+      entryKind,
+      amountMinor,
+      paymentMethod,
+      evidenceRef,
+    });
     const token = ++epochRef.current;
     const ticket = northStart.generation;
     setBusy(`pay-${orderId}`);
@@ -146,12 +154,7 @@ export function LeadOrdersPanel({ leadId, revision }: { readonly leadId: string;
     try {
       await northStart.request(`/v1/revenue/orders/${encodeURIComponent(orderId)}/payments`, {
         method: 'POST',
-        body: JSON.stringify({
-          entryKind,
-          amountMinor,
-          paymentMethod,
-          evidenceRef: evidenceRef.trim(),
-        }),
+        body: JSON.stringify(payload),
         redirectOnForbidden: false,
       });
       if (token !== epochRef.current || ticket !== northStart.generation) return;
@@ -168,8 +171,31 @@ export function LeadOrdersPanel({ leadId, revision }: { readonly leadId: string;
     }
   }
 
-  async function corroboratePayment(paymentId: string) {
+  function openCorroborateForm(payment: RevenuePaymentRecord) {
+    if (corroboratingPaymentId === payment.id) {
+      setCorroboratingPaymentId(null);
+      setCorroborateEvidenceRef('');
+      setCorroborateNote('');
+      return;
+    }
+    setError('');
+    setCorroboratingPaymentId(payment.id);
+    setCorroborateEvidenceRef(payment.evidenceRef || '');
+    setCorroborateNote('');
+  }
+
+  async function submitCorroborate(event: FormEvent<HTMLFormElement>, paymentId: string) {
+    event.preventDefault();
     if (busy || !canCorroborate) return;
+    const trimmedEvidence = corroborateEvidenceRef.trim();
+    if (!trimmedEvidence) {
+      setError('Vui lòng nhập mã chứng từ đối soát (evidenceRef) trước khi xác minh.');
+      return;
+    }
+    const payload = buildCorroboratePaymentPayload({
+      evidenceRef: trimmedEvidence,
+      note: corroborateNote,
+    });
     const token = ++epochRef.current;
     const ticket = northStart.generation;
     setBusy(`corroborate-${paymentId}`);
@@ -178,10 +204,13 @@ export function LeadOrdersPanel({ leadId, revision }: { readonly leadId: string;
     try {
       await northStart.request(`/v1/revenue/payments/${encodeURIComponent(paymentId)}/corroborate`, {
         method: 'POST',
-        body: JSON.stringify({}),
+        body: JSON.stringify(payload),
         redirectOnForbidden: false,
       });
       if (token !== epochRef.current || ticket !== northStart.generation) return;
+      setCorroboratingPaymentId(null);
+      setCorroborateEvidenceRef('');
+      setCorroborateNote('');
       setNotice('Đã xác minh đối soát chứng từ thanh toán -> ghi nhận vào Doanh thu xác minh & Versioned Attribution (ADR-008).');
       setLocalRevision(v => v + 1);
     } catch (cause: any) {
@@ -248,11 +277,12 @@ export function LeadOrdersPanel({ leadId, revision }: { readonly leadId: string;
                 <select
                   id="order-source-system"
                   value={sourceSystem}
-                  onChange={e => setSourceSystem(e.target.value as 'native_crm' | 'pancake_pos')}
+                  onChange={e => setSourceSystem(e.target.value as RevenueOrderSourceSystem)}
                   className="h-9 rounded-md border bg-background px-2.5 text-xs"
                 >
                   <option value="native_crm">native_crm (Native CRM)</option>
                   <option value="pancake_pos">pancake_pos (Pancake POS)</option>
+                  <option value="external_crm">external_crm (External CRM)</option>
                 </select>
               </div>
               <div className="grid gap-1">
@@ -278,153 +308,34 @@ export function LeadOrdersPanel({ leadId, revision }: { readonly leadId: string;
           <p className="text-muted-foreground">Chưa có đơn ghi danh khóa học nào cho hồ sơ này.</p>
         ) : (
           <div className="space-y-3">
-            {orders.map(order => {
-              const payments = order.payments ?? [];
-              const currency = order.currency || 'VND';
-              return (
-                <div key={order.orderId} className="rounded-lg border p-3.5 space-y-3" data-testid={`order-card-${order.orderId}`}>
-                  <div className="flex flex-wrap items-start justify-between gap-2">
-                    <div>
-                      <p className="text-sm font-semibold">
-                        Đơn #{order.externalOrderRef || order.orderId.slice(0, 8)} · {formatMoneyMinor(order.grossAmountMinor, currency)}
-                      </p>
-                      <p className="mt-0.5 text-muted-foreground">
-                        Nguồn: {order.sourceSystem} · Tạo lúc: {formatDateTimeVi(order.createdAt)}
-                      </p>
-                    </div>
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <Badge variant="outline">{currency}</Badge>
-                      {canCreate && (
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="outline"
-                          aria-expanded={paymentOrderId === order.orderId}
-                          onClick={() => setPaymentOrderId(paymentOrderId === order.orderId ? null : order.orderId)}
-                          data-testid={`toggle-payment-form-${order.orderId}`}
-                        >
-                          + Ghi nhận thanh toán / hoàn tiền
-                        </Button>
-                      )}
-                    </div>
-                  </div>
-
-                  {paymentOrderId === order.orderId && canCreate && (
-                    <form
-                      className="space-y-2.5 rounded-md border bg-muted/20 p-3"
-                      onSubmit={event => void submitPayment(event, order.orderId)}
-                      data-testid="append-payment-form"
-                    >
-                      <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
-                        <div className="grid gap-1">
-                          <Label htmlFor={`pay-kind-${order.orderId}`} className="text-xs">Loại bút toán</Label>
-                          <select
-                            id={`pay-kind-${order.orderId}`}
-                            value={entryKind}
-                            onChange={e => setEntryKind(e.target.value as 'deposit' | 'payment' | 'refund')}
-                            className="h-9 rounded-md border bg-background px-2 text-xs"
-                          >
-                            <option value="deposit">Đặt cọc (deposit)</option>
-                            <option value="payment">Thanh toán (payment)</option>
-                            <option value="refund">Hoàn tiền (refund)</option>
-                          </select>
-                        </div>
-                        <div className="grid gap-1">
-                          <Label htmlFor={`pay-amount-${order.orderId}`} className="text-xs">Số tiền ({currency}) *</Label>
-                          <Input
-                            id={`pay-amount-${order.orderId}`}
-                            type="number"
-                            min={1}
-                            required
-                            value={paymentAmount}
-                            onChange={e => setPaymentAmount(e.target.value)}
-                            placeholder="VD: 3000000"
-                          />
-                        </div>
-                        <div className="grid gap-1">
-                          <Label htmlFor={`pay-method-${order.orderId}`} className="text-xs">Phương thức</Label>
-                          <select
-                            id={`pay-method-${order.orderId}`}
-                            value={paymentMethod}
-                            onChange={e => setPaymentMethod(e.target.value)}
-                            className="h-9 rounded-md border bg-background px-2 text-xs"
-                          >
-                            <option value="bank_transfer">Chuyển khoản ngân hàng</option>
-                            <option value="cash">Tiền mặt</option>
-                            <option value="card">Thẻ / POS</option>
-                            <option value="ewallet">Ví điện tử</option>
-                          </select>
-                        </div>
-                        <div className="grid gap-1">
-                          <Label htmlFor={`pay-evidence-${order.orderId}`} className="text-xs">Mã chứng từ / UNC *</Label>
-                          <Input
-                            id={`pay-evidence-${order.orderId}`}
-                            required
-                            value={evidenceRef}
-                            onChange={e => setEvidenceRef(e.target.value)}
-                            placeholder="VD: FT261208-0099"
-                          />
-                        </div>
-                      </div>
-                      <div className="flex justify-end gap-2">
-                        <Button type="button" size="sm" variant="ghost" onClick={() => setPaymentOrderId(null)}>Hủy</Button>
-                        <Button type="submit" size="sm" disabled={busy === `pay-${order.orderId}`}>
-                          {busy === `pay-${order.orderId}` ? 'Đang ghi…' : 'Ghi nhận bút toán'}
-                        </Button>
-                      </div>
-                    </form>
-                  )}
-
-                  {payments.length > 0 ? (
-                    <ul className="space-y-2 border-t pt-2.5">
-                      {payments.map(payment => {
-                        const verified = isCorroborated(payment);
-                        return (
-                          <li
-                            key={payment.paymentId}
-                            className="flex flex-wrap items-center justify-between gap-2 rounded-md border bg-background p-2.5"
-                          >
-                            <div className="min-w-0">
-                              <p className="font-semibold">
-                                {payment.entryKind.toUpperCase()} · {formatMoneyMinor(payment.amountMinor, payment.currency || currency)}
-                              </p>
-                              <p className="mt-0.5 text-[11px] text-muted-foreground">
-                                Phương thức: {payment.paymentMethod ?? 'UNKNOWN'} · Chứng từ: {payment.evidenceRef ?? 'UNKNOWN'}
-                              </p>
-                            </div>
-                            <div className="flex flex-wrap items-center gap-2">
-                              {verified ? (
-                                <Badge variant="outline" className="border-emerald-300 bg-emerald-50 text-emerald-900" data-testid="payment-status-corroborated">
-                                  <CheckCircle2 className="mr-1 size-3" /> Corroborated (Đã xác minh)
-                                </Badge>
-                              ) : (
-                                <Badge variant="outline" className="border-amber-300 bg-amber-50 text-amber-950" data-testid="payment-status-claimed">
-                                  Claimed (Chưa xác minh -&gt; Revenue: UNKNOWN)
-                                </Badge>
-                              )}
-                              {!verified && canCorroborate && (
-                                <Button
-                                  type="button"
-                                  size="sm"
-                                  disabled={busy === `corroborate-${payment.paymentId}`}
-                                  onClick={() => void corroboratePayment(payment.paymentId)}
-                                  data-testid={`corroborate-payment-${payment.paymentId}`}
-                                >
-                                  <ShieldCheck className="mr-1.5 size-3.5" />
-                                  {busy === `corroborate-${payment.paymentId}` ? 'Đang đối soát…' : 'Xác minh đối soát chứng từ'}
-                                </Button>
-                              )}
-                            </div>
-                          </li>
-                        );
-                      })}
-                    </ul>
-                  ) : (
-                    <p className="border-t pt-2 text-muted-foreground">Chưa có bút toán cọc/thanh toán cho đơn này.</p>
-                  )}
-                </div>
-              );
-            })}
+            {orders.map(order => (
+              <LeadOrderCard
+                key={order.id}
+                order={order}
+                canCreate={canCreate}
+                canCorroborate={canCorroborate}
+                busy={busy}
+                paymentFormOpen={paymentOrderId === order.id}
+                entryKind={entryKind}
+                paymentAmount={paymentAmount}
+                paymentMethod={paymentMethod}
+                evidenceRef={evidenceRef}
+                corroboratingPaymentId={corroboratingPaymentId}
+                corroborateEvidenceRef={corroborateEvidenceRef}
+                corroborateNote={corroborateNote}
+                onTogglePaymentForm={() => setPaymentOrderId(paymentOrderId === order.id ? null : order.id)}
+                onEntryKindChange={setEntryKind}
+                onPaymentAmountChange={setPaymentAmount}
+                onPaymentMethodChange={setPaymentMethod}
+                onEvidenceRefChange={setEvidenceRef}
+                onSubmitPayment={event => void submitPayment(event, order)}
+                onOpenCorroborate={openCorroborateForm}
+                onCorroborateEvidenceRefChange={setCorroborateEvidenceRef}
+                onCorroborateNoteChange={setCorroborateNote}
+                onCloseCorroborate={() => setCorroboratingPaymentId(null)}
+                onSubmitCorroborate={(event, paymentId) => void submitCorroborate(event, paymentId)}
+              />
+            ))}
           </div>
         )}
       </CardContent>

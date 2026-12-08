@@ -226,13 +226,21 @@ export interface AutomationRunRecord {
   readonly summary?: string;
 }
 
-export interface CurrencyRevenueSummary {
+export type RevenueOrderSourceSystem = 'native_crm' | 'pancake_pos' | 'external_crm';
+export type RevenuePaymentEntryKind = 'payment' | 'refund';
+export type RevenuePaymentMethod = 'bank_transfer' | 'cash' | 'card' | 'cod' | 'other';
+export type RevenuePaymentVerificationStatus = 'claimed' | 'corroborated' | 'disputed';
+export type RevenueVerifiedStatus = 'CORROBORATED' | 'UNKNOWN';
+export type RevenueRoasStatus = 'COMPUTED' | 'UNKNOWN';
+export type RevenueCompleteness = 'COMPLETE' | 'PARTIAL' | 'UNKNOWN';
+
+export interface CurrencyRevenueTotal {
   readonly currency: string;
-  readonly totalOrders: number;
-  readonly grossOrderAmountMinor: number;
-  readonly pendingPaymentsMinor: number;
+  readonly grossOrdersMinor: number;
+  readonly claimedPaymentsMinor: number;
   readonly verifiedRevenueMinor: number;
-  readonly refundsMinor: number;
+  readonly refundedMinor: number;
+  readonly corroboratedOrdersCount: number;
   readonly uncorroboratedOrdersCount: number;
 }
 
@@ -240,78 +248,106 @@ export interface AcquisitionToRevenueRow {
   readonly channel: string;
   readonly leads: number;
   readonly deals: number;
-  readonly won: number;
-  readonly verifiedOrders: number;
-  readonly currency?: string;
-  readonly lastTouchRevenueMinor?: number | null;
-  readonly firstTouchRevenueMinor?: number | null;
-  readonly adSpendMinor?: number | null;
-  readonly roas?: number | null;
-  readonly lastTouchRoas?: number | null;
-  readonly firstTouchRoas?: number | null;
+  readonly wonDeals: number;
+  readonly corroboratedOrders: number;
+  readonly lastTouchVerifiedByCurrency: Readonly<Record<string, number>>;
+  readonly firstTouchVerifiedByCurrency: Readonly<Record<string, number>>;
+  readonly adSpendByCurrency: Readonly<Record<string, number>>;
+  readonly roasStatus: RevenueRoasStatus;
 }
 
-export interface FunnelLeakageMetric {
-  readonly stage: string;
-  readonly label?: string;
-  readonly count: number;
-  readonly dropOffCount?: number;
-  readonly conversionRate?: number | null;
+export interface FunnelLeakageReport {
+  readonly totalLeads: number;
+  readonly unassignedLeads: number;
+  readonly leadsWithDeal: number;
+  readonly dealsWon: number;
+  readonly ordersCreated: number;
+  readonly ordersCorroborated: number;
+  readonly conversionLeadToOrderPct: number | null;
+  readonly conversionOrderToVerifiedPct: number | null;
 }
 
-export interface StatusOccurrenceCohortRow {
-  readonly status: string;
-  readonly occurredLeadCount: number;
-  readonly currentLeadCount?: number;
-  readonly sharePercent?: number | null;
+export interface StatusOccurrenceRow {
+  readonly stageKey: string;
+  readonly distinctLeads: number;
+  readonly totalTransitions: number;
+  readonly currentlyInStage: number;
+}
+
+export interface RevenueIntelligenceDisclosures {
+  readonly completeness: RevenueCompleteness;
+  readonly revenueRule: 'ONLY_CORROBORATED_PAYMENTS_MINUS_REFUNDS' | string;
+  readonly mixedCurrencySummed: false;
 }
 
 export interface RevenueIntelligenceResponse {
-  readonly window?: '7d' | '30d' | 'all';
-  readonly generatedAt?: string;
-  readonly completeness?: string;
-  readonly revenueDefinition?: string;
-  readonly attributionModels?: readonly string[];
-  readonly currencies?: readonly CurrencyRevenueSummary[];
-  readonly byCurrency?: readonly CurrencyRevenueSummary[];
-  readonly acquisitionToRevenue?: readonly AcquisitionToRevenueRow[];
-  readonly channels?: readonly AcquisitionToRevenueRow[];
-  readonly funnelLeakage?: readonly FunnelLeakageMetric[];
-  readonly statusOccurrenceCohort?: readonly StatusOccurrenceCohortRow[];
-  readonly disclosures?: readonly string[];
+  readonly window: '7d' | '30d' | 'all';
+  readonly modelVersion: string;
+  readonly attributionWindowDays: number;
+  readonly generatedAt: string;
+  readonly currencyTotals: readonly CurrencyRevenueTotal[];
+  readonly acquisitionToRevenue: readonly AcquisitionToRevenueRow[];
+  readonly funnelLeakage: FunnelLeakageReport;
+  readonly statusOccurrence: readonly StatusOccurrenceRow[];
+  readonly disclosures: RevenueIntelligenceDisclosures;
+}
+
+export interface RevenueAttributionRecord {
+  readonly id: string;
+  readonly workspaceId: string;
+  readonly orderId: string;
+  readonly leadId: string;
+  readonly modelVersion: string;
+  readonly lastQualifyingChannel: string;
+  readonly firstTouchChannel: string;
+  readonly campaignRef: string | null;
+  readonly windowDays: number;
+  readonly corroboratedRevenueMinor: number;
+  readonly currency: string;
+  readonly status: 'attributed' | 'unknown';
+  readonly unknownReason: string | null;
+  readonly computedAt: string;
 }
 
 export interface RevenuePaymentRecord {
-  readonly paymentId: string;
+  readonly id: string;
+  readonly workspaceId?: string;
   readonly orderId: string;
-  readonly entryKind: 'deposit' | 'payment' | 'refund' | string;
+  readonly entryKind: RevenuePaymentEntryKind;
   readonly amountMinor: number;
   readonly currency: string;
-  readonly paymentMethod?: string;
-  readonly evidenceRef?: string;
-  readonly verificationStatus?: 'claimed' | 'corroborated' | string;
-  readonly corroborationStatus?: 'claimed' | 'corroborated' | string;
-  readonly corroboratedAt?: string | null;
-  readonly corroboratedBy?: string | null;
-  readonly attributionRecordId?: string | null;
-  readonly createdAt?: string;
+  readonly paymentMethod: RevenuePaymentMethod;
+  readonly verificationStatus: RevenuePaymentVerificationStatus;
+  readonly evidenceRef: string;
   readonly recordedBy?: string;
+  readonly verifiedBy?: string | null;
+  readonly verifiedAt?: string | null;
+  readonly occurredAt?: string | null;
+  readonly version?: number;
+  readonly createdAt?: string;
 }
 
 export interface RevenueOrderRecord {
-  readonly orderId: string;
+  readonly id: string;
+  readonly workspaceId?: string;
   readonly leadId: string;
+  readonly dealId?: string | null;
+  readonly customerId?: string | null;
+  readonly externalOrderRef?: string | null;
+  readonly sourceSystem: RevenueOrderSourceSystem | string;
+  readonly orderStatus?: string;
   readonly grossAmountMinor: number;
   readonly currency: string;
-  readonly sourceSystem: 'native_crm' | 'pancake_pos' | string;
-  readonly externalOrderRef?: string | null;
-  readonly status?: string;
+  readonly notes?: string | null;
+  readonly claimedNetMinor?: number;
   readonly verifiedRevenueMinor?: number;
-  readonly claimedPaymentsMinor?: number;
-  readonly refundsMinor?: number;
-  readonly payments?: readonly RevenuePaymentRecord[];
-  readonly createdAt?: string;
+  readonly verifiedRevenueStatus?: RevenueVerifiedStatus;
+  readonly unknownReason?: string | null;
+  readonly payments: readonly RevenuePaymentRecord[];
+  readonly latestAttribution?: RevenueAttributionRecord | null;
   readonly createdBy?: string;
+  readonly createdAt?: string;
+  readonly updatedAt?: string;
 }
 
 export function formatMoneyMinor(minor: number | null | undefined, currency = 'VND'): string {
@@ -328,6 +364,27 @@ export function formatMoneyMinor(minor: number | null | undefined, currency = 'V
   } catch {
     return `${new Intl.NumberFormat('vi-VN').format(major)} ${normalizedCurrency}`;
   }
+}
+
+export function formatCurrencyRecord(record: Readonly<Record<string, number>> | null | undefined): string {
+  if (!record) return 'UNKNOWN';
+  const entries = Object.entries(record)
+    .filter(([, amount]) => typeof amount === 'number' && Number.isFinite(amount) && amount !== 0)
+    .sort(([a], [b]) => a.localeCompare(b));
+  if (entries.length === 0) return 'UNKNOWN';
+  return entries.map(([currency, amount]) => formatMoneyMinor(amount, currency)).join(' · ');
+}
+
+export function formatChannelRoas(row: Pick<AcquisitionToRevenueRow, 'roasStatus' | 'lastTouchVerifiedByCurrency' | 'adSpendByCurrency'>): string {
+  if (row.roasStatus !== 'COMPUTED') return 'UNKNOWN';
+  const ratios = Object.entries(row.adSpendByCurrency)
+    .filter(([currency, spend]) => spend > 0 && (row.lastTouchVerifiedByCurrency[currency] ?? 0) > 0)
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([currency, spend]) => {
+      const revenue = row.lastTouchVerifiedByCurrency[currency]!;
+      return `${(revenue / spend).toFixed(2)}x (${currency})`;
+    });
+  return ratios.length > 0 ? ratios.join(' · ') : 'UNKNOWN';
 }
 
 export function formatDateTimeVi(iso: string | null | undefined): string {

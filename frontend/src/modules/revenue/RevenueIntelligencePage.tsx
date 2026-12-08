@@ -6,12 +6,16 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { EmptyState, ErrorNotice, PageTitle } from '@/app/shared';
 import { northStart, useSession } from '@/providers/north-start';
 import {
+  formatChannelRoas,
+  formatCurrencyRecord,
   formatDateTimeVi,
   formatMoneyMinor,
   type AcquisitionToRevenueRow,
-  type CurrencyRevenueSummary,
+  type CurrencyRevenueTotal,
   type RevenueIntelligenceResponse,
+  type StatusOccurrenceRow,
 } from '@/api/w4-types';
+import { buildFunnelStages } from './revenue-contract';
 
 type RevenueWindow = '7d' | '30d' | 'all';
 
@@ -20,11 +24,6 @@ const WINDOW_OPTIONS: ReadonlyArray<readonly [RevenueWindow, string]> = [
   ['30d', '30 ngày'],
   ['all', 'Toàn bộ'],
 ];
-
-function formatRoas(value: number | null | undefined): string {
-  if (typeof value !== 'number' || !Number.isFinite(value)) return 'UNKNOWN';
-  return `${value.toFixed(2)}x`;
-}
 
 export function RevenueIntelligencePage() {
   const { generation } = useSession();
@@ -73,12 +72,12 @@ export function RevenueIntelligencePage() {
     };
   }, [windowKey, revision, generation]);
 
-  const currencies: readonly CurrencyRevenueSummary[] = data?.currencies ?? data?.byCurrency ?? [];
-  const channels: readonly AcquisitionToRevenueRow[] = data?.acquisitionToRevenue ?? data?.channels ?? [];
-  const funnel = data?.funnelLeakage ?? [];
-  const cohort = data?.statusOccurrenceCohort ?? [];
-  const completeness = data?.completeness ?? 'UNKNOWN';
-  const definition = data?.revenueDefinition ?? 'ONLY_CORROBORATED_PAYMENTS_MINUS_REFUNDS';
+  const currencies: readonly CurrencyRevenueTotal[] = data?.currencyTotals ?? [];
+  const channels: readonly AcquisitionToRevenueRow[] = data?.acquisitionToRevenue ?? [];
+  const funnelStages = buildFunnelStages(data?.funnelLeakage);
+  const cohort: readonly StatusOccurrenceRow[] = data?.statusOccurrence ?? [];
+  const completeness = data?.disclosures?.completeness ?? 'UNKNOWN';
+  const revenueRule = data?.disclosures?.revenueRule ?? 'ONLY_CORROBORATED_PAYMENTS_MINUS_REFUNDS';
 
   return (
     <div className="space-y-6" data-testid="revenue-intelligence-page">
@@ -119,7 +118,7 @@ export function RevenueIntelligencePage() {
           <ShieldCheck className="mt-0.5 size-4 shrink-0 text-teal-700" />
           <p className="leading-5">
             <strong>Công bố minh bạch:</strong> completeness: <code>{completeness}</code> · Quy tắc tính doanh thu:{' '}
-            <code>{definition}</code>. Các đơn/thanh toán chưa đối soát chứng từ giữ trạng thái <strong>UNKNOWN</strong>;{' '}
+            <code>{revenueRule}</code>. Các đơn/thanh toán chưa đối soát chứng từ giữ trạng thái <strong>UNKNOWN</strong>;{' '}
             <em>Won</em> do nhân sự ghi nhận là claim, không tự động trở thành doanh thu xác minh.
           </p>
         </div>
@@ -129,7 +128,7 @@ export function RevenueIntelligencePage() {
       </div>
 
       <ErrorNotice message={error} />
-      <div role="status" aria-live="polite">
+      <div aria-live="polite" aria-atomic="true">
         {loading && <p className="text-sm text-muted-foreground">Đang tải dữ liệu Revenue Intelligence…</p>}
       </div>
 
@@ -145,49 +144,54 @@ export function RevenueIntelligencePage() {
           </EmptyState>
         ) : (
           <div className="space-y-4">
-            {currencies.map(row => (
-              <Card key={row.currency} data-testid={`currency-card-${row.currency}`}>
-                <CardHeader className="flex-row items-center justify-between pb-3">
-                  <CardTitle className="text-sm font-semibold">Tiền tệ: {row.currency}</CardTitle>
-                  <Badge variant="outline">{row.totalOrders} đơn hàng</Badge>
-                </CardHeader>
-                <CardContent className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
-                  <div className="rounded-lg border p-3">
-                    <p className="text-[11px] text-muted-foreground">Tổng đơn hàng</p>
-                    <p className="mt-1 text-base font-semibold tabular-nums">{row.totalOrders}</p>
-                    <p className="mt-0.5 text-[11px] text-muted-foreground">
-                      Giá trị gộp: {formatMoneyMinor(row.grossOrderAmountMinor, row.currency)}
-                    </p>
-                  </div>
-                  <div className="rounded-lg border border-amber-200 bg-amber-50/40 p-3">
-                    <p className="text-[11px] text-amber-900">Thanh toán chờ đối soát</p>
-                    <p className="mt-1 text-base font-semibold tabular-nums text-amber-950">
-                      {formatMoneyMinor(row.pendingPaymentsMinor, row.currency)}
-                    </p>
-                    <p className="mt-0.5 text-[11px] text-amber-900/80">Claimed · Chưa tính doanh thu</p>
-                  </div>
-                  <div className="rounded-lg border border-emerald-200 bg-emerald-50/50 p-3">
-                    <p className="text-[11px] font-medium text-emerald-900">Doanh thu đã xác minh (Verified Revenue)</p>
-                    <p className="mt-1 text-base font-semibold tabular-nums text-emerald-950">
-                      {formatMoneyMinor(row.verifiedRevenueMinor, row.currency)}
-                    </p>
-                    <p className="mt-0.5 text-[11px] text-emerald-900/80">Đã đối soát trừ hoàn tiền</p>
-                  </div>
-                  <div className="rounded-lg border p-3">
-                    <p className="text-[11px] text-muted-foreground">Hoàn tiền (Refunds)</p>
-                    <p className="mt-1 text-base font-semibold tabular-nums">
-                      {formatMoneyMinor(row.refundsMinor, row.currency)}
-                    </p>
-                    <p className="mt-0.5 text-[11px] text-muted-foreground">Bút toán ghi giảm append-only</p>
-                  </div>
-                  <div className="rounded-lg border bg-slate-50 p-3">
-                    <p className="text-[11px] text-muted-foreground">Đơn chưa đối soát (UNKNOWN)</p>
-                    <p className="mt-1 text-base font-semibold tabular-nums">{row.uncorroboratedOrdersCount}</p>
-                    <p className="mt-0.5 text-[11px] text-muted-foreground">Thiếu chứng từ xác minh</p>
-                  </div>
-                </CardContent>
-              </Card>
-            ))}
+            {currencies.map(row => {
+              const totalOrders = row.corroboratedOrdersCount + row.uncorroboratedOrdersCount;
+              return (
+                <Card key={row.currency} data-testid={`currency-card-${row.currency}`}>
+                  <CardHeader className="flex-row items-center justify-between pb-3">
+                    <CardTitle className="text-sm font-semibold">Tiền tệ: {row.currency}</CardTitle>
+                    <Badge variant="outline">{totalOrders} đơn hàng</Badge>
+                  </CardHeader>
+                  <CardContent className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+                    <div className="rounded-lg border p-3">
+                      <p className="text-[11px] text-muted-foreground">Tổng đơn hàng</p>
+                      <p className="mt-1 text-base font-semibold tabular-nums">{totalOrders}</p>
+                      <p className="mt-0.5 text-[11px] text-muted-foreground">
+                        Giá trị gộp: {formatMoneyMinor(row.grossOrdersMinor, row.currency)}
+                      </p>
+                    </div>
+                    <div className="rounded-lg border border-amber-200 bg-amber-50/40 p-3">
+                      <p className="text-[11px] text-amber-900">Thanh toán chờ đối soát</p>
+                      <p className="mt-1 text-base font-semibold tabular-nums text-amber-950">
+                        {formatMoneyMinor(row.claimedPaymentsMinor, row.currency)}
+                      </p>
+                      <p className="mt-0.5 text-[11px] text-amber-900/80">Claimed · Chưa tính doanh thu</p>
+                    </div>
+                    <div className="rounded-lg border border-emerald-200 bg-emerald-50/50 p-3">
+                      <p className="text-[11px] font-medium text-emerald-900">Doanh thu đã xác minh (Verified Revenue)</p>
+                      <p className="mt-1 text-base font-semibold tabular-nums text-emerald-950">
+                        {formatMoneyMinor(row.verifiedRevenueMinor, row.currency)}
+                      </p>
+                      <p className="mt-0.5 text-[11px] text-emerald-900/80">
+                        {row.corroboratedOrdersCount} đơn đã đối soát (trừ hoàn tiền)
+                      </p>
+                    </div>
+                    <div className="rounded-lg border p-3">
+                      <p className="text-[11px] text-muted-foreground">Hoàn tiền (Refunds)</p>
+                      <p className="mt-1 text-base font-semibold tabular-nums">
+                        {formatMoneyMinor(row.refundedMinor, row.currency)}
+                      </p>
+                      <p className="mt-0.5 text-[11px] text-muted-foreground">Bút toán ghi giảm append-only</p>
+                    </div>
+                    <div className="rounded-lg border bg-slate-50 p-3">
+                      <p className="text-[11px] text-muted-foreground">Đơn chưa đối soát (UNKNOWN)</p>
+                      <p className="mt-1 text-base font-semibold tabular-nums">{row.uncorroboratedOrdersCount}</p>
+                      <p className="mt-0.5 text-[11px] text-muted-foreground">Thiếu chứng từ xác minh</p>
+                    </div>
+                  </CardContent>
+                </Card>
+              );
+            })}
           </div>
         )}
       </section>
@@ -225,30 +229,24 @@ export function RevenueIntelligencePage() {
                   </tr>
                 </thead>
                 <tbody className="divide-y">
-                  {channels.map(row => {
-                    const curr = row.currency ?? 'VND';
-                    return (
-                      <tr key={`${row.channel}-${curr}`}>
-                        <td className="py-2.5 pr-3 font-medium">
-                          {row.channel}
-                          {row.currency && <span className="ml-1.5 text-[11px] text-muted-foreground">({row.currency})</span>}
-                        </td>
-                        <td className="py-2.5 pr-3 text-right tabular-nums">{row.leads}</td>
-                        <td className="py-2.5 pr-3 text-right tabular-nums">{row.deals}</td>
-                        <td className="py-2.5 pr-3 text-right tabular-nums">{row.won}</td>
-                        <td className="py-2.5 pr-3 text-right tabular-nums font-medium">{row.verifiedOrders}</td>
-                        <td className="py-2.5 pr-3 text-right tabular-nums font-semibold text-emerald-900">
-                          {formatMoneyMinor(row.lastTouchRevenueMinor, curr)}
-                        </td>
-                        <td className="py-2.5 pr-3 text-right tabular-nums">
-                          {formatMoneyMinor(row.firstTouchRevenueMinor, curr)}
-                        </td>
-                        <td className="py-2.5 text-right tabular-nums">
-                          {formatRoas(row.roas ?? row.lastTouchRoas)}
-                        </td>
-                      </tr>
-                    );
-                  })}
+                  {channels.map(row => (
+                    <tr key={row.channel}>
+                      <td className="py-2.5 pr-3 font-medium">{row.channel}</td>
+                      <td className="py-2.5 pr-3 text-right tabular-nums">{row.leads}</td>
+                      <td className="py-2.5 pr-3 text-right tabular-nums">{row.deals}</td>
+                      <td className="py-2.5 pr-3 text-right tabular-nums">{row.wonDeals}</td>
+                      <td className="py-2.5 pr-3 text-right tabular-nums font-medium">{row.corroboratedOrders}</td>
+                      <td className="py-2.5 pr-3 text-right tabular-nums font-semibold text-emerald-900">
+                        {formatCurrencyRecord(row.lastTouchVerifiedByCurrency)}
+                      </td>
+                      <td className="py-2.5 pr-3 text-right tabular-nums">
+                        {formatCurrencyRecord(row.firstTouchVerifiedByCurrency)}
+                      </td>
+                      <td className="py-2.5 text-right tabular-nums">
+                        {formatChannelRoas(row)}
+                      </td>
+                    </tr>
+                  ))}
                 </tbody>
               </table>
             </div>
@@ -265,22 +263,22 @@ export function RevenueIntelligencePage() {
             </CardTitle>
           </CardHeader>
           <CardContent>
-            {funnel.length === 0 ? (
+            {funnelStages.length === 0 ? (
               <p className="text-xs text-muted-foreground">Chưa đủ dữ liệu phễu chuyển đổi (trạng thái: UNKNOWN).</p>
             ) : (
               <ul className="space-y-2.5 text-xs">
-                {funnel.map(stage => (
-                  <li key={stage.stage} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border p-3">
+                {funnelStages.map(stage => (
+                  <li key={stage.key} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border p-3">
                     <div>
-                      <p className="font-semibold">{stage.label ?? stage.stage}</p>
-                      {typeof stage.dropOffCount === 'number' && (
-                        <p className="mt-0.5 text-muted-foreground">Rò rỉ / dừng lại: {stage.dropOffCount}</p>
+                      <p className="font-semibold">{stage.label}</p>
+                      {stage.note && (
+                        <p className="mt-0.5 text-muted-foreground">{stage.note}</p>
                       )}
                     </div>
                     <div className="flex items-center gap-2">
                       <Badge variant="secondary" className="tabular-nums">{stage.count}</Badge>
-                      {typeof stage.conversionRate === 'number' && (
-                        <Badge variant="outline" className="tabular-nums">{Math.round(stage.conversionRate * 100)}%</Badge>
+                      {typeof stage.ratePct === 'number' && (
+                        <Badge variant="outline" className="tabular-nums">{stage.ratePct}%</Badge>
                       )}
                     </div>
                   </li>
@@ -307,15 +305,17 @@ export function RevenueIntelligencePage() {
                     <tr className="border-b text-muted-foreground">
                       <th scope="col" className="py-2 pr-3 font-medium">Trạng thái</th>
                       <th scope="col" className="py-2 pr-3 font-medium text-right">Từng đạt trạng thái</th>
+                      <th scope="col" className="py-2 pr-3 font-medium text-right">Lượt chuyển</th>
                       <th scope="col" className="py-2 font-medium text-right">Hiện tại</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y">
                     {cohort.map(row => (
-                      <tr key={row.status}>
-                        <td className="py-2 pr-3 font-medium">{row.status}</td>
-                        <td className="py-2 pr-3 text-right tabular-nums font-semibold">{row.occurredLeadCount}</td>
-                        <td className="py-2 text-right tabular-nums text-muted-foreground">{row.currentLeadCount ?? '—'}</td>
+                      <tr key={row.stageKey}>
+                        <td className="py-2 pr-3 font-medium">{row.stageKey}</td>
+                        <td className="py-2 pr-3 text-right tabular-nums font-semibold">{row.distinctLeads}</td>
+                        <td className="py-2 pr-3 text-right tabular-nums text-muted-foreground">{row.totalTransitions}</td>
+                        <td className="py-2 text-right tabular-nums text-muted-foreground">{row.currentlyInStage}</td>
                       </tr>
                     ))}
                   </tbody>

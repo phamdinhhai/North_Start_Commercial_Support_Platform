@@ -82,6 +82,7 @@ test('Operations Center routes, sidebar RBAC, and Distribution/Attention/Automat
 test('Revenue Intelligence page replaces /intelligence route cleanly with currency-safe cards, ADR-008 table, and NCB-SASHI-03 cohort', () => {
   const app = readFileSync(resolve(root, 'src/App.tsx'), 'utf8');
   const revPage = readFileSync(resolve(root, 'src/modules/revenue/RevenueIntelligencePage.tsx'), 'utf8');
+  const w4Types = readFileSync(resolve(root, 'src/api/w4-types.ts'), 'utf8');
 
   assert.match(app, /<Route path="\/intelligence" element=\{<RevenueIntelligencePage \/>\} \/>/);
   assert.match(app, /<Route path="\/reports" element=\{<ReportsPage \/>\} \/>/);
@@ -99,10 +100,33 @@ test('Revenue Intelligence page replaces /intelligence route cleanly with curren
   assert.match(revPage, /NCB-SASHI-03/);
   assert.match(revPage, /ONLY_CORROBORATED_PAYMENTS_MINUS_REFUNDS/);
   assert.match(revPage, /UNKNOWN/);
+
+  // Backend RevenueIntelligenceReport contract alignment (GRAND-REVIEW P0-1)
+  assert.match(revPage, /data\?\.currencyTotals/);
+  assert.match(revPage, /data\?\.statusOccurrence/);
+  assert.match(revPage, /data\?\.disclosures\?\.completeness/);
+  assert.match(revPage, /data\?\.disclosures\?\.revenueRule/);
+  assert.match(revPage, /row\.grossOrdersMinor/);
+  assert.match(revPage, /row\.claimedPaymentsMinor/);
+  assert.match(revPage, /row\.refundedMinor/);
+  assert.match(revPage, /row\.corroboratedOrdersCount/);
+  assert.match(revPage, /row\.wonDeals/);
+  assert.match(revPage, /row\.corroboratedOrders/);
+  assert.match(revPage, /row\.lastTouchVerifiedByCurrency/);
+  assert.match(revPage, /row\.firstTouchVerifiedByCurrency/);
+  assert.match(revPage, /formatChannelRoas\(row\)/);
+  assert.match(revPage, /row\.stageKey/);
+  assert.match(revPage, /row\.distinctLeads/);
+  assert.match(revPage, /row\.totalTransitions/);
+  assert.match(revPage, /row\.currentlyInStage/);
+  assert.doesNotMatch(revPage, /data\?\.currencies|data\?\.byCurrency|data\?\.channels|data\?\.statusOccurrenceCohort|data\?\.revenueDefinition/);
+  assert.doesNotMatch(w4Types, /statusOccurrenceCohort|grossOrderAmountMinor|pendingPaymentsMinor|refundsMinor/);
 });
 
 test('LeadOrdersPanel supports order creation, payment/refund append, manager/admin corroboration, and silent 404 in LeadDetail', () => {
   const panel = readFileSync(resolve(root, 'src/modules/revenue/LeadOrdersPanel.tsx'), 'utf8');
+  const orderCard = readFileSync(resolve(root, 'src/modules/revenue/LeadOrderCard.tsx'), 'utf8');
+  const w4Types = readFileSync(resolve(root, 'src/api/w4-types.ts'), 'utf8');
   const leadDetail = readFileSync(resolve(root, 'src/modules/crm/LeadDetail.tsx'), 'utf8');
 
   assert.match(leadDetail, /import \{LeadOrdersPanel\} from '@\/modules\/revenue\/LeadOrdersPanel'/);
@@ -116,8 +140,117 @@ test('LeadOrdersPanel supports order creation, payment/refund append, manager/ad
   assert.match(panel, /NorthStartPermissionProvider\.canManage\(session\)/);
   assert.match(panel, /native_crm/);
   assert.match(panel, /pancake_pos/);
-  assert.match(panel, /Xác minh đối soát chứng từ/);
-  assert.match(panel, /Claimed \(Chưa xác minh -&gt; Revenue: UNKNOWN\)/);
-  assert.match(panel, /Corroborated \(Đã xác minh\)/);
+  assert.match(panel, /external_crm/);
   assert.match(panel, /if \(unavailable \|\| orders === null\) return null;/);
+
+  // Order & payment identifiers match backend CrmOrder.id / CrmPaymentEvidence.id (GRAND-REVIEW P0-1)
+  assert.match(panel, /key=\{order\.id\}/);
+  assert.match(panel, /const orderId = order\.id;/);
+  assert.match(orderCard, /data-testid=\{`order-card-\$\{order\.id\}`\}/);
+  assert.match(orderCard, /key=\{payment\.id\}/);
+  assert.match(orderCard, /data-testid=\{`corroborate-payment-\$\{payment\.id\}`\}/);
+  assert.doesNotMatch(panel, /order\.orderId|payment\.paymentId/);
+  assert.doesNotMatch(orderCard, /order\.orderId|payment\.paymentId/);
+
+  // Payment entryKind & paymentMethod strictly match backend validators (no 'deposit' or 'ewallet')
+  assert.match(panel, /useState<RevenuePaymentEntryKind>\('payment'\)/);
+  assert.doesNotMatch(panel, /'deposit'|'ewallet'/);
+  assert.doesNotMatch(orderCard, /value="deposit"|value="ewallet"/);
+  assert.doesNotMatch(w4Types, /'deposit'/);
+  assert.match(orderCard, /value="payment"/);
+  assert.match(orderCard, /value="refund"/);
+  assert.match(orderCard, /value="bank_transfer"/);
+  assert.match(orderCard, /value="cod"/);
+  assert.match(orderCard, /value="other"/);
+
+  // Corroborate sends required evidenceRef (not empty `{}`)
+  assert.match(panel, /buildCorroboratePaymentPayload/);
+  assert.doesNotMatch(panel, /body:\s*JSON\.stringify\(\{\}\)/);
+  assert.match(orderCard, /Xác minh đối soát chứng từ/);
+  assert.match(orderCard, /corroborate-payment-form-/);
+  assert.match(orderCard, /Claimed \(Chưa xác minh -&gt; Revenue: UNKNOWN\)/);
+  assert.match(orderCard, /Corroborated \(Đã xác minh\)/);
+});
+
+test('Revenue contract helpers build backend-valid payment/corroborate payloads and format RevenueIntelligenceReport accurately', async () => {
+  const contract = await import(new URL('../src/modules/revenue/revenue-contract.ts', import.meta.url));
+  const w4 = await import(new URL('../src/api/w4-types.ts', import.meta.url));
+
+  // Payment payload includes currency from order and trims evidenceRef
+  const paymentPayload = contract.buildRecordPaymentPayload({
+    order: { currency: 'vnd' },
+    entryKind: 'payment',
+    amountMinor: 3000000.4,
+    paymentMethod: 'bank_transfer',
+    evidenceRef: '  FT261208-0099  ',
+  });
+  assert.deepEqual(paymentPayload, {
+    entryKind: 'payment',
+    amountMinor: 3000000,
+    currency: 'VND',
+    paymentMethod: 'bank_transfer',
+    evidenceRef: 'FT261208-0099',
+  });
+  assert.deepEqual([...contract.REVENUE_PAYMENT_ENTRY_KINDS], ['payment', 'refund']);
+  assert.deepEqual([...contract.REVENUE_PAYMENT_METHODS], ['bank_transfer', 'cash', 'card', 'cod', 'other']);
+
+  // Corroborate payload requires evidenceRef and includes optional note only when non-empty
+  assert.deepEqual(
+    contract.buildCorroboratePaymentPayload({ evidenceRef: '  BANK-STMT-01  ', note: '   ' }),
+    { evidenceRef: 'BANK-STMT-01' },
+  );
+  assert.deepEqual(
+    contract.buildCorroboratePaymentPayload({ evidenceRef: 'BANK-STMT-01', note: '  Matched bank statement  ' }),
+    { evidenceRef: 'BANK-STMT-01', note: 'Matched bank statement' },
+  );
+
+  // FunnelLeakageReport object maps cleanly to display stages
+  assert.deepEqual(contract.buildFunnelStages({
+    totalLeads: 0,
+    unassignedLeads: 0,
+    leadsWithDeal: 0,
+    dealsWon: 0,
+    ordersCreated: 0,
+    ordersCorroborated: 0,
+    conversionLeadToOrderPct: null,
+    conversionOrderToVerifiedPct: null,
+  }), []);
+
+  const stages = contract.buildFunnelStages({
+    totalLeads: 10,
+    unassignedLeads: 2,
+    leadsWithDeal: 6,
+    dealsWon: 3,
+    ordersCreated: 2,
+    ordersCorroborated: 1,
+    conversionLeadToOrderPct: 20,
+    conversionOrderToVerifiedPct: 50,
+  });
+  assert.equal(stages.length, 5);
+  assert.equal(stages[0].count, 10);
+  assert.match(stages[0].note, /2/);
+  assert.equal(stages[3].ratePct, 20);
+  assert.equal(stages[4].count, 1);
+  assert.equal(stages[4].ratePct, 50);
+
+  // Currency-safe channel revenue & honest ROAS formatting
+  assert.equal(w4.formatCurrencyRecord({}), 'UNKNOWN');
+  const formattedMulti = w4.formatCurrencyRecord({ VND: 5000000, USD: 12000 });
+  assert.match(formattedMulti, /·/);
+  assert.equal(
+    w4.formatChannelRoas({
+      roasStatus: 'UNKNOWN',
+      lastTouchVerifiedByCurrency: { VND: 5000000 },
+      adSpendByCurrency: { VND: 1000000 },
+    }),
+    'UNKNOWN',
+  );
+  assert.equal(
+    w4.formatChannelRoas({
+      roasStatus: 'COMPUTED',
+      lastTouchVerifiedByCurrency: { VND: 5000000 },
+      adSpendByCurrency: { VND: 1000000 },
+    }),
+    '5.00x (VND)',
+  );
 });
