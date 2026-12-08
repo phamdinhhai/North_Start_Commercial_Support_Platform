@@ -316,7 +316,7 @@ export class PancakePosSyncHandler implements ConnectorSyncHandler {
         connectorId: this.connectorId, state: 'COMPLETED', recordsAcquired: synced.totalRecordsAcquired,
         counts: { pagesProcessed: 2, recordsAcquired: synced.totalRecordsAcquired, recordsPersisted: 0, newlyAdmitted: 0, duplicates: 0, failedRecords: 0 },
         completeness: synced.completeness, credentialVersion: meta?.credentialVersion ?? null,
-        nextAction: `Đã đọc ${synced.ordersCount} đơn hàng và ${synced.customersCount} khách hàng từ Pancake POS (chỉ đọc, không tự xác thực doanh thu); độ đầy đủ là UNKNOWN.`,
+        nextAction: `Chỉ đọc/đếm (chưa lưu DB đích, recordsPersisted=0/${synced.totalRecordsAcquired}): đã đọc ${synced.ordersCount} đơn hàng và ${synced.customersCount} khách hàng từ Pancake POS (không tự xác thực doanh thu); độ đầy đủ là UNKNOWN.`,
       };
     } catch (error) {
       const mapped = error instanceof PancakePosConnectorError ? SYNC_ERROR_MAP[error.code] : undefined;

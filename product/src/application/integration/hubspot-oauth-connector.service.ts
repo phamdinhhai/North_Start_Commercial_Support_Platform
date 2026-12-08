@@ -10,6 +10,11 @@ import { resolveRuntimeClassification } from '../runtime/runtime-policy';
 import type { SourceIntegrationService } from '../source-integration/source-integration.service';
 import { AesGcmCredentialBroker, deriveCustodyKeyFromEnv } from './aes-gcm-credential-broker';
 import {
+  ExternalCrmObservationNormalizer,
+  type CrmObservationDiagnostic,
+  type NormalizedHubSpotCrmObservation,
+} from './external-crm-observation-normalizer';
+import {
   defaultHubSpotFetcher,
   type HubSpotConnectorSourcePort,
   type HubSpotHttpFetcher,
@@ -62,7 +67,15 @@ export interface HubSpotOAuthCrmSyncResult {
   readonly contactLeadEquivalent: false;
   /** I-06 / ADR-013 (ID-2) — No automatic canonical merge or CRM overwrite is ever performed. */
   readonly canonicalMergeApplied: false;
-  readonly crmWritesAttempted: 0; readonly completeness: 'UNKNOWN'; readonly syncedAt: string;
+  /** I-05 / ADR-013 Part D — External deletions are quarantined, never delete canonical records. */
+  readonly canonicalDeletionApplied: false;
+  readonly crmWritesAttempted: 0;
+  readonly normalizedObservations: readonly NormalizedHubSpotCrmObservation[];
+  readonly normalizationDiagnostics: readonly CrmObservationDiagnostic[];
+  readonly invalidRecords: number;
+  readonly duplicateRecords: number;
+  readonly recordsPersisted: 0;
+  readonly completeness: 'UNKNOWN'; readonly syncedAt: string;
 }
 interface HubSpotOAuthStoredBundle extends OAuth2CredentialBundle {
   readonly portalId: string;
@@ -119,6 +132,7 @@ export class HubSpotOAuthConnectorService {
     private readonly fetcher: HubSpotHttpFetcher = defaultHubSpotFetcher,
     private readonly resolveRuntime: () => Pick<RuntimeClassification, 'deploymentMode' | 'providerExecutionMode' | 'liveProvidersAuthorized'> = () => resolveRuntimeClassification(),
     private readonly now: () => Date = () => new Date(),
+    private readonly normalizer: ExternalCrmObservationNormalizer = new ExternalCrmObservationNormalizer(),
   ) {}
 
   async validateAndConnect(ctx: AuthContext | null, input: ConnectHubSpotOAuthInput): Promise<HubSpotOAuthConnectionResult> {
@@ -196,17 +210,37 @@ export class HubSpotOAuthConnectorService {
     const baseUrl = resolveAllowedHubSpotOAuthBaseUrl(executionMode, lease.bundle.baseUrl);
     const token = lease.bundle.accessToken;
 
-    const [contactsCount, companiesCount, dealsCount] = await Promise.all([
-      this.fetchObjectCount(baseUrl, token, 'contacts', limit),
-      this.fetchObjectCount(baseUrl, token, 'companies', limit),
-      this.fetchObjectCount(baseUrl, token, 'deals', limit),
+    const [contacts, companies, deals] = await Promise.all([
+      this.fetchObjectRows(baseUrl, token, 'contacts', limit),
+      this.fetchObjectRows(baseUrl, token, 'companies', limit),
+      this.fetchObjectRows(baseUrl, token, 'deals', limit),
     ]);
+    const syncedAt = this.now().toISOString();
+    const normalized = this.normalizer.normalizeHubSpotBatch({
+      workspaceId: actor.workspaceId,
+      connectionId: connection.id,
+      portalId: connection.pageId,
+      connectorId: HUBSPOT_OAUTH_CONNECTOR_ID,
+      observedAt: syncedAt,
+      contacts,
+      companies,
+      deals,
+    });
+    const contactsCount = contacts.length;
+    const companiesCount = companies.length;
+    const dealsCount = deals.length;
     return {
       connectionId: connection.id, provider: 'hubspot', connectorId: HUBSPOT_OAUTH_CONNECTOR_ID,
       portalId: connection.pageId, executionMode, contactsCount, companiesCount, dealsCount,
       totalRecordsAcquired: contactsCount + companiesCount + dealsCount,
       fieldAuthority: 'external_observed', contactLeadEquivalent: false, canonicalMergeApplied: false,
-      crmWritesAttempted: 0, completeness: 'UNKNOWN', syncedAt: this.now().toISOString(),
+      canonicalDeletionApplied: false, crmWritesAttempted: 0,
+      normalizedObservations: normalized.observations,
+      normalizationDiagnostics: normalized.diagnostics,
+      invalidRecords: normalized.invalidCount,
+      duplicateRecords: normalized.duplicateCount,
+      recordsPersisted: 0,
+      completeness: 'UNKNOWN', syncedAt,
     };
   }
 
@@ -219,14 +253,14 @@ export class HubSpotOAuthConnectorService {
     }
   }
 
-  private async fetchObjectCount(baseUrl: string, token: string, objectType: 'contacts' | 'companies' | 'deals', limit: number): Promise<number> {
+  private async fetchObjectRows(baseUrl: string, token: string, objectType: 'contacts' | 'companies' | 'deals', limit: number): Promise<unknown[]> {
     const url = new URL(`/crm/v3/objects/${objectType}`, baseUrl);
     url.searchParams.set('limit', String(limit));
     const payload = await this.executeBoundedGet(url.toString(), token);
     if (!isRecord(payload) || !Array.isArray(payload.results)) {
       throw new HubSpotOAuthConnectorError('PROVIDER_RESPONSE_INVALID', 502, `HubSpot ${objectType} response missing results array`);
     }
-    return Math.min(payload.results.length, limit);
+    return payload.results.slice(0, limit);
   }
 
   private async executeBoundedGet(url: string, token: string): Promise<unknown> {
@@ -331,9 +365,16 @@ export class HubSpotOAuthSyncHandler implements ConnectorSyncHandler {
       const synced = await this.connector.syncCrmContext(ctx, connection.id);
       return {
         connectorId: this.connectorId, state: 'COMPLETED', recordsAcquired: synced.totalRecordsAcquired,
-        counts: { pagesProcessed: 3, recordsAcquired: synced.totalRecordsAcquired, recordsPersisted: 0, newlyAdmitted: 0, duplicates: 0, failedRecords: 0 },
+        counts: {
+          pagesProcessed: 3,
+          recordsAcquired: synced.totalRecordsAcquired,
+          recordsPersisted: synced.recordsPersisted,
+          newlyAdmitted: 0,
+          duplicates: synced.duplicateRecords,
+          failedRecords: synced.invalidRecords,
+        },
         completeness: synced.completeness, credentialVersion: meta?.credentialVersion ?? null,
-        nextAction: `Đã đọc ${synced.contactsCount} danh bạ, ${synced.companiesCount} công ty, ${synced.dealsCount} cơ hội qua HubSpot OAuth (chỉ đọc, fieldAuthority=external_observed, không tự hợp nhất theo ADR-013/ID-2); độ đầy đủ là UNKNOWN.`,
+        nextAction: `Chỉ đọc/đếm & chuẩn hóa ADR-013 (chưa lưu DB đích, recordsPersisted=0/${synced.totalRecordsAcquired}): đã đọc ${synced.contactsCount} danh bạ, ${synced.companiesCount} công ty, ${synced.dealsCount} cơ hội qua HubSpot OAuth (fieldAuthority=external_observed, không tự hợp nhất theo ADR-013/ID-2); độ đầy đủ là UNKNOWN.`,
       };
     } catch (error) {
       const mapped = error instanceof HubSpotOAuthConnectorError ? SYNC_ERROR_MAP[error.code] : undefined;

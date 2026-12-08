@@ -361,7 +361,7 @@ export class MetaSystemUserSyncHandler implements ConnectorSyncHandler {
         connectorId: this.connectorId, state: 'COMPLETED', recordsAcquired: synced.insightsCount,
         counts: { pagesProcessed: 1, recordsAcquired: synced.insightsCount, recordsPersisted: 0, newlyAdmitted: 0, duplicates: 0, failedRecords: 0 },
         completeness: synced.completeness, credentialVersion: meta?.credentialVersion ?? null,
-        nextAction: `Đã đọc ${synced.insightsCount} dòng báo cáo chiến dịch Meta Ads (chỉ đọc, phân bổ MM-1 giữ nguyên UNKNOWN); độ đầy đủ là UNKNOWN.`,
+        nextAction: `Chỉ đọc/đếm (chưa lưu vào kho đích AdsReportingStore, recordsPersisted=0/${synced.insightsCount}): đã đọc ${synced.insightsCount} dòng báo cáo chiến dịch Meta Ads (phân bổ MM-1 giữ nguyên UNKNOWN); độ đầy đủ là UNKNOWN.`,
       };
     } catch (error) {
       const mapped = error instanceof MetaSystemUserConnectorError ? SYNC_ERROR_MAP[error.code] : undefined;

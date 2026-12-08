@@ -392,7 +392,7 @@ export class GoogleAdsMcpSyncHandler implements ConnectorSyncHandler {
         connectorId: this.connectorId, state: 'COMPLETED', recordsAcquired: synced.campaignsCount,
         counts: { pagesProcessed: 1, recordsAcquired: synced.campaignsCount, recordsPersisted: 0, newlyAdmitted: 0, duplicates: 0, failedRecords: 0 },
         completeness: synced.completeness, credentialVersion: meta?.credentialVersion ?? null,
-        nextAction: `Đã đọc ${synced.campaignsCount} chiến dịch qua Google Ads MCP (chỉ đọc, phân bổ MM-1 giữ nguyên UNKNOWN); độ đầy đủ là UNKNOWN.`,
+        nextAction: `Chỉ đọc/đếm (chưa lưu vào kho đích AdsReportingStore, recordsPersisted=0/${synced.campaignsCount}): đã đọc ${synced.campaignsCount} chiến dịch qua Google Ads MCP (phân bổ MM-1 giữ nguyên UNKNOWN); độ đầy đủ là UNKNOWN.`,
       };
     } catch (error) {
       const mapped = error instanceof GoogleAdsMcpConnectorError ? SYNC_ERROR_MAP[error.code] : undefined;
