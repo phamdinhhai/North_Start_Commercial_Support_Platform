@@ -54,10 +54,11 @@ function SearchableTable() {
 
 export function LeadList() {
   const { session } = useSession();
-  const canCreate = workspaceClassification(session) === 'synthetic' && NorthStartPermissionProvider.canWrite(session);
+  const canCreate = NorthStartPermissionProvider.canIntake(session);
+  const isReal = workspaceClassification(session) === 'real';
   return <>
     <PageTitle title="Khách tiềm năng" description="Xem các hồ sơ bạn được cấp quyền truy cập."
-      action={canCreate && <Button render={<Link to="/leads/create" />}><Plus /> Tạo Lead</Button>} />
+      action={canCreate && <Button render={<Link to="/leads/create" />} data-testid="lead-create-link"><Plus /> {isReal ? 'Tiếp nhận Lead' : 'Tạo Lead'}</Button>} />
     <List perPage={25} sort={{ field: 'id', order: 'ASC' }} disableBreadcrumb title={false} actions={false} exporter={false} storeKey={false}>
       <SearchableTable />
     </List>

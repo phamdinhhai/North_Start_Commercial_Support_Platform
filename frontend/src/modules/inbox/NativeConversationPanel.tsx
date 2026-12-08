@@ -12,6 +12,7 @@ import {
   type ProtectedConversationContextResponse,
   type ProtectedConversationItem,
 } from './protected-conversation-context';
+import { InboxLeadIntakeDrawer } from './InboxLeadIntakeDrawer';
 
 export function NativeConversationPanel() {
   const { generation } = useSession();
@@ -349,6 +350,11 @@ export function NativeConversationPanel() {
                     </div>
                   </div>
                 ) : null}
+
+                <InboxLeadIntakeDrawer
+                  conversation={contextItem}
+                  onCreated={() => void openProtectedContext(contextItem)}
+                />
 
                 <p className="rounded-lg bg-amber-50 p-3 text-xs leading-relaxed text-amber-900">
                   Giới hạn {contextItem.messageHistoryLimit ?? 100} bản ghi ·{' '}
