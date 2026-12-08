@@ -1,6 +1,6 @@
 # Education and Training business profile
 
-**Status:** Proposed design partner profile  
+**Status:** Proposed design partner profile
 **Use:** Seed configuration for an authorized pilot after Pkg-01 and Pkg-02 approval
 
 ## Pipeline

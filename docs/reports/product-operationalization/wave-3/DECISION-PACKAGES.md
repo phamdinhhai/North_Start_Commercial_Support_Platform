@@ -1,8 +1,8 @@
 # Wave 3 decision packages
 
-**Status:** Draft for Product, Data, Trust and Architecture approval  
-**Prepared:** 2026-12-08  
-**Baseline:** cce9a86dbd8  
+**Status:** Draft for Product, Data, Trust and Architecture approval
+**Prepared:** 2026-12-08
+**Baseline:** cce9a86dbd8
 
 These packages respond to the Owner's request to prepare four decisions. They do not amend canonical documents or close an open decision. Implementation may prepare contracts, fixtures and read-only screens behind feature flags, but cannot enable a new canonical state, identity merge, or external CRM authority until the corresponding package is approved.
 
