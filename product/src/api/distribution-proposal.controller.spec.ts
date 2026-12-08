@@ -7,10 +7,24 @@ import { DistributionProposalController } from './distribution-proposal.controll
 
 const leadId = '00000000-0000-4000-8000-000000000001';
 const manager: AuthContext = { workspaceId: 'ws-1', userId: 'manager-1', role: 'manager', isDemo: false };
+const sales: AuthContext = { workspaceId: 'ws-1', userId: 'sales-1', role: 'sales', isDemo: false };
+const validPolicyBody = {
+  policyId: 'pol-default',
+  revision: 1,
+  active: true,
+  priority: 10,
+  overlapResolution: 'explicit_priority',
+  capacityScope: 'per_recipient',
+  fairnessStrategy: 'round_robin',
+  dailyCapacityLimit: 10,
+  eligibleRoles: ['sales'],
+  criteria: { productIds: ['prod-1'] },
+  candidates: [{ userId: 'sales-1' }],
+};
 
 describe('DistributionProposalController HTTP boundary', () => {
   let app: NestFastifyApplication;
-  const commands = { generateForLead: vi.fn() };
+  const commands = { generateForLead: vi.fn(), recordPolicyRevision: vi.fn() };
 
   afterEach(async () => { await app?.close(); vi.clearAllMocks(); });
 
@@ -79,5 +93,55 @@ describe('DistributionProposalController HTTP boundary', () => {
     const response = await app.inject({ method: 'POST', url: '/distribution/proposals', payload: { leadId, idempotencyKey: 'proposal-request-3' } });
     expect(response.statusCode).toBe(404);
     expect(response.json()).toMatchObject({ code: 'DISTRIBUTION_DISABLED' });
+  });
+
+  it('validates and delegates POST /distribution/policies for admin/manager and enforces fail-closed guards (GR03-F01)', async () => {
+    await setup(null);
+    const unauthed = await app.inject({ method: 'POST', url: '/distribution/policies', payload: validPolicyBody });
+    expect(unauthed.statusCode).toBe(401);
+
+    await app.close();
+    await setup(sales);
+    const forbidden = await app.inject({ method: 'POST', url: '/distribution/policies', payload: validPolicyBody });
+    expect(forbidden.statusCode).toBe(403);
+    expect(commands.recordPolicyRevision).not.toHaveBeenCalled();
+
+    await app.close();
+    await setup(manager);
+    const invalid = await app.inject({
+      method: 'POST',
+      url: '/distribution/policies',
+      payload: { ...validPolicyBody, eligibleRoles: ['viewer'] },
+    });
+    expect(invalid.statusCode).toBe(400);
+    expect(commands.recordPolicyRevision).not.toHaveBeenCalled();
+
+    commands.recordPolicyRevision.mockResolvedValueOnce({
+      kind: 'refused',
+      code: 'DISTRIBUTION_DISABLED',
+      reason: 'disabled',
+    });
+    const disabled = await app.inject({
+      method: 'POST',
+      url: '/distribution/policies',
+      payload: validPolicyBody,
+    });
+    expect(disabled.statusCode).toBe(404);
+
+    commands.recordPolicyRevision.mockResolvedValueOnce({
+      kind: 'recorded',
+      policy: { ...validPolicyBody, workspaceId: manager.workspaceId },
+    });
+    const recorded = await app.inject({
+      method: 'POST',
+      url: '/distribution/policies',
+      payload: validPolicyBody,
+    });
+    expect(recorded.statusCode).toBe(201);
+    expect(recorded.json()).toMatchObject({ kind: 'recorded', policy: { policyId: 'pol-default', workspaceId: 'ws-1' } });
+    expect(commands.recordPolicyRevision).toHaveBeenLastCalledWith({
+      auth: manager,
+      policy: { ...validPolicyBody, workspaceId: manager.workspaceId },
+    });
   });
 });

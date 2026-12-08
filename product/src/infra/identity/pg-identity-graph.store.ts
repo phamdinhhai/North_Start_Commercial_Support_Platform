@@ -22,12 +22,16 @@ import type { PostgresService, SqlExecutor } from '../postgres/postgres.service'
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-function extractTypedUuidRefs(refs: readonly string[]): {
+export function extractTypedUuidRefs(refs: readonly string[]): {
   readonly customerIds: readonly string[];
   readonly leadIds: readonly string[];
+  readonly organizationIds: readonly string[];
+  readonly contactPointIds: readonly string[];
 } {
   const customerIds: string[] = [];
   const leadIds: string[] = [];
+  const organizationIds: string[] = [];
+  const contactPointIds: string[] = [];
   for (const raw of refs) {
     const trimmed = raw.trim();
     const idx = trimmed.indexOf(':');
@@ -37,17 +41,26 @@ function extractTypedUuidRefs(refs: readonly string[]): {
     if (!UUID_RE.test(id)) continue;
     if (prefix === 'customer') customerIds.push(id);
     else if (prefix === 'lead') leadIds.push(id);
+    else if (prefix === 'organization') organizationIds.push(id);
+    else if (prefix === 'contact_point') contactPointIds.push(id);
   }
-  return { customerIds, leadIds };
+  return { customerIds, leadIds, organizationIds, contactPointIds };
 }
 
-async function detectDownstreamReferences(
+export async function detectDownstreamReferences(
   exec: SqlExecutor,
   workspaceId: string,
   refs: readonly string[],
 ): Promise<boolean> {
-  const { customerIds, leadIds } = extractTypedUuidRefs(refs);
-  if (customerIds.length === 0 && leadIds.length === 0) return false;
+  const { customerIds, leadIds, organizationIds, contactPointIds } = extractTypedUuidRefs(refs);
+  if (
+    customerIds.length === 0 &&
+    leadIds.length === 0 &&
+    organizationIds.length === 0 &&
+    contactPointIds.length === 0
+  ) {
+    return false;
+  }
   const res = await exec.query<{ exists_ref: boolean }>(
     `SELECT (
        EXISTS (
@@ -73,8 +86,22 @@ async function detectDownstreamReferences(
             AND ((cardinality($2::uuid[]) > 0 AND customer_id = ANY($2::uuid[]))
               OR (cardinality($3::uuid[]) > 0 AND lead_id = ANY($3::uuid[])))
        )
+       OR EXISTS (
+         SELECT 1 FROM crm_customer_organization_link
+          WHERE workspace_id = $1
+            AND cardinality($4::uuid[]) > 0 AND organization_id = ANY($4::uuid[])
+       )
+       OR EXISTS (
+         SELECT 1 FROM crm_contact_point cp
+          WHERE cp.workspace_id = $1
+            AND cardinality($5::uuid[]) > 0 AND cp.id = ANY($5::uuid[])
+            AND (
+              EXISTS (SELECT 1 FROM crm_deal d WHERE d.workspace_id = $1 AND d.customer_id = cp.customer_id)
+              OR EXISTS (SELECT 1 FROM crm_order o WHERE o.workspace_id = $1 AND o.customer_id = cp.customer_id)
+            )
+       )
      ) AS exists_ref`,
-    [workspaceId, customerIds, leadIds],
+    [workspaceId, customerIds, leadIds, organizationIds, contactPointIds],
   );
   return Boolean(res.rows[0]?.exists_ref);
 }
@@ -414,6 +441,15 @@ export class PgIdentityGraphStore implements IdentityGraphStore {
       );
       if (!updated.rows[0]) return null;
 
+      const row = updated.rows[0];
+      const txDownstream = await detectDownstreamReferences(tx, input.workspaceId, [
+        String(row.source_entity_ref),
+        String(row.target_entity_ref),
+      ]);
+      const effectiveAlertCode =
+        input.emittedAlertCode ??
+        (Boolean(row.has_downstream_reference) || txDownstream ? 'IDENTITY_LINK_REVERSED_REVIEW' : null);
+
       const unlinkId = randomUUID();
       const unlinkRes = await tx.query<Record<string, unknown>>(
         `INSERT INTO crm_identity_unlink_record (
@@ -428,7 +464,7 @@ export class PgIdentityGraphStore implements IdentityGraphStore {
           input.actorUserId,
           input.reason,
           input.evidenceRef,
-          input.emittedAlertCode,
+          effectiveAlertCode,
         ],
       );
       await tx.query(
@@ -440,13 +476,13 @@ export class PgIdentityGraphStore implements IdentityGraphStore {
           input.actorUserId,
           JSON.stringify({
             unlinkId,
-            emittedAlertCode: input.emittedAlertCode,
+            emittedAlertCode: effectiveAlertCode,
             physicalDeletionPerformed: false,
           }),
           input.reason,
         ],
       );
-      return { link: mapLink(updated.rows[0]), unlinkRecord: mapUnlink(unlinkRes.rows[0]) };
+      return { link: mapLink(row), unlinkRecord: mapUnlink(unlinkRes.rows[0]) };
     });
   }
 }

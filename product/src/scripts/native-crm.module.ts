@@ -76,14 +76,21 @@ import { PilotLoopModule } from './pilot-loop.module';
         createCrmOperationsStore(db, nativeStore, process.env),
     },
     {
+      provide: IDENTITY_GRAPH_STORE,
+      inject: [PostgresService],
+      useFactory: (db: PostgresService): IdentityGraphStore | null =>
+        resolvePilotStoreMode() === 'postgres' ? new PgIdentityGraphStore(db) : null,
+    },
+    {
       provide: NativeCrmService,
-      inject: [NATIVE_CRM_STORE, PilotLoopService, LEAD_ACCESS_POLICY, CRM_OPERATIONS_STORE],
+      inject: [NATIVE_CRM_STORE, PilotLoopService, LEAD_ACCESS_POLICY, CRM_OPERATIONS_STORE, IDENTITY_GRAPH_STORE],
       useFactory: (
         store: NativeCrmStore,
         pilotLoop: PilotLoopService,
         rbac: LeadAccessPolicy,
         opsStore: CrmOperationsStore,
-      ) => new NativeCrmService(store, pilotLoop, rbac, undefined, opsStore),
+        identityGraphStore: IdentityGraphStore | null,
+      ) => new NativeCrmService(store, pilotLoop, rbac, undefined, opsStore, undefined, identityGraphStore),
     },
     { provide: NATIVE_CRM_SERVICE, useExisting: NativeCrmService },
     {
@@ -115,12 +122,6 @@ import { PilotLoopModule } from './pilot-loop.module';
       ),
     },
     { provide: CRM_OPERATIONS_SERVICE, useExisting: CrmOperationsService },
-    {
-      provide: IDENTITY_GRAPH_STORE,
-      inject: [PostgresService],
-      useFactory: (db: PostgresService): IdentityGraphStore | null =>
-        resolvePilotStoreMode() === 'postgres' ? new PgIdentityGraphStore(db) : null,
-    },
     {
       provide: IDENTITY_GRAPH_SERVICE,
       inject: [IDENTITY_GRAPH_STORE],

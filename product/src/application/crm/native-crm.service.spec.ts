@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { ManualAdapter } from '../../adapters/manual/manual-adapter';
 import type { LeadId } from '../../domain/lead/lead';
 import { AuditStore } from '../../infra/audit/audit-store';
@@ -6,6 +6,7 @@ import { InMemoryNativeCrmStore } from '../../infra/crm/in-memory-native-crm.sto
 import { InMemoryPilotStore } from '../../infra/pilot/in-memory-pilot.store';
 import { RbacService } from '../../infra/rbac/rbac.service';
 import type { AuthContext } from '../../ports/auth';
+import type { IdentityGraphStore } from '../../ports/identity-graph';
 import { NativeCrmError } from '../../ports/native-crm';
 import { PilotLoopService } from '../pilot/pilot-loop.service';
 import { NativeCrmService } from './native-crm.service';
@@ -398,5 +399,81 @@ describe('NativeCrmService — Canonical Invariants & Education Profile', () => 
     await expect(service.getCustomer(viewerA, cust1.customer.id)).rejects.toMatchObject({ code: 'FORBIDDEN', status: 403 });
     await expect(service.listCustomers(demoViewer)).rejects.toMatchObject({ code: 'FORBIDDEN', status: 403 });
     await expect(service.getCustomer(demoViewer, cust1.customer.id)).rejects.toMatchObject({ code: 'FORBIDDEN', status: 403 });
+  });
+
+  it('records observation-only IdentityCandidate entries on intake when duplicates are found without blocking intake (GR02-F04)', async () => {
+    const crmStore = new InMemoryNativeCrmStore();
+    const auditStore = new AuditStore();
+    const pilotStore = new InMemoryPilotStore(auditStore);
+    const pilotLoop = new PilotLoopService(pilotStore, new ManualAdapter(), false);
+    const rbac = new RbacService();
+    const recordCandidate = vi.fn().mockRejectedValueOnce(new Error('transient store failure')).mockResolvedValue({
+      id: 'cand-1',
+      workspaceId: WS_A,
+      sourceEntityType: 'lead',
+      sourceEntityId: 'lead-x',
+      matchedEntityType: 'customer',
+      matchedEntityId: 'cust-x',
+      matchSignal: 'phone_hmac_exact',
+      evidenceTier: 'inferred',
+      windowDays: 7,
+      confidence: 0.9,
+      rationale: 'match',
+      evidenceRefs: [],
+      status: 'pending_review',
+      dismissReasonCode: null,
+      dismissNote: null,
+      reviewedBy: null,
+      reviewedAt: null,
+      createdAt: '2026-12-08T00:00:00Z',
+      autoMerged: false as const,
+    });
+    const identityGraphStore = { recordCandidate } as unknown as IdentityGraphStore;
+    const service = new NativeCrmService(
+      crmStore,
+      pilotLoop,
+      rbac,
+      () => ({ dataClassification: 'real' }),
+      undefined,
+      undefined,
+      identityGraphStore,
+    );
+
+    const existing = await service.createCustomer(salesA1, {
+      displayName: 'Phạm Thu Hà',
+      phone: '0977111222',
+    });
+
+    // First intake: recordCandidate throws, intake still succeeds (non-blocking)
+    const firstIntake = await service.intakeLead(salesA1, {
+      intakeMode: 'manual_capture',
+      displayName: 'Thu Hà hỏi lớp N3',
+      utterance: 'Cho mình hỏi học phí N3',
+      sourceChannel: 'zalo',
+      phone: '+84 977-111-222',
+    });
+    expect(firstIntake.duplicateCandidates).toHaveLength(1);
+    expect(recordCandidate).toHaveBeenCalledTimes(1);
+    expect(recordCandidate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        workspaceId: WS_A,
+        sourceEntityType: 'lead',
+        sourceEntityId: firstIntake.leadId,
+        matchedEntityType: 'customer',
+        matchedEntityId: existing.customer.id,
+        matchSignal: 'phone_hmac_exact',
+      }),
+    );
+
+    // Second intake: recordCandidate succeeds and does not auto-merge
+    const secondIntake = await service.intakeLead(salesA1, {
+      intakeMode: 'manual_capture',
+      displayName: 'Thu Hà hỏi lại',
+      utterance: 'Hỏi thêm lịch học',
+      sourceChannel: 'pancake',
+      phone: '0977111222',
+    });
+    expect(secondIntake.duplicateCandidates.length).toBeGreaterThanOrEqual(1);
+    expect(recordCandidate.mock.calls.length).toBeGreaterThanOrEqual(2);
   });
 });

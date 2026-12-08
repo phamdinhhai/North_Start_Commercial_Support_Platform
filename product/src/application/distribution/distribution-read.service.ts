@@ -4,6 +4,7 @@ import type {
   CandidateEvaluation,
   CapacityScope,
   DistributionFeatureConfig,
+  DistributionPolicy,
   DistributionProposal,
   DistributionProposalStatus,
   FairnessStrategy,
@@ -358,6 +359,15 @@ export class DistributionReadService {
       hasMore,
       ...(hasMore && page.length > 0 ? { nextAfter: page.at(-1)!.proposalId } : {}),
     };
+  }
+
+  async listPolicies(ctx: AuthContext): Promise<{ readonly items: readonly DistributionPolicy[] }> {
+    this.assertEnabledAndAuthenticated(ctx);
+    if (!SUPERVISORY_ROLES.has(ctx.role)) {
+      throw new DistributionReadError('FORBIDDEN', 403);
+    }
+    const items = await this.deps.store.listActivePolicies(ctx.workspaceId);
+    return { items };
   }
 
   async get(ctx: AuthContext, proposalId: string): Promise<DistributionProposalView> {

@@ -11,6 +11,7 @@ import { resolvePipeline } from '../../domain/crm/education-profile';
 import { UNKNOWN_SENTINEL } from '../../domain/unknown-states/unknown-states';
 import type { AuthContext } from '../../ports/auth';
 import type { CrmOperationsStore } from '../../ports/crm-operations';
+import type { IdentityGraphStore } from '../../ports/identity-graph';
 import { NativeCrmError, type NativeCrmStore } from '../../ports/native-crm';
 import type { LeadAccessPolicy } from '../../ports/rbac';
 import { requirePilotLeadAccess } from '../pilot/lead-access';
@@ -113,6 +114,7 @@ export interface LeadIntakeHelperDeps {
   readonly rbac: LeadAccessPolicy;
   readonly getProfile: (ctx: AuthContext) => Promise<CrmWorkspaceProfile>;
   readonly resolveIsSynthetic: (ctx: AuthContext) => boolean;
+  readonly identityGraphStore?: IdentityGraphStore | null;
 }
 
 /**
@@ -178,6 +180,27 @@ export async function executeLeadIntakeFlow(
     emailNormalized: input.emailNormalized,
     excludeLeadId: state.lead.id,
   });
+
+  if (duplicateCandidates.length > 0 && deps.identityGraphStore) {
+    for (const cand of duplicateCandidates) {
+      try {
+        await deps.identityGraphStore.recordCandidate({
+          workspaceId: authed.workspaceId,
+          sourceEntityType: 'lead',
+          sourceEntityId: state.lead.id,
+          matchedEntityType: cand.entityType,
+          matchedEntityId: cand.entityId,
+          matchSignal: cand.matchKind === 'phone' ? 'phone_hmac_exact' : 'email_exact',
+          windowDays: 7,
+          confidence: 0.9,
+          rationale: `Duplicate ${cand.matchKind} match (${cand.maskedValue}) observed during ${input.intakeMode} intake`,
+          evidenceRefs: [`lead:${state.lead.id}`],
+        });
+      } catch {
+        // Observation-only candidate queue recording must never block governed Lead intake (I-06/ID-1).
+      }
+    }
+  }
 
   let dealId: string | null = null;
   if (input.createDeal) {

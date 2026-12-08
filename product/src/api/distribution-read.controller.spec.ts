@@ -286,4 +286,48 @@ describe('DistributionReadController HTTP boundary', () => {
     expect(OPERATOR_CLIENT_HTML).toContain('id="distribution-proposals"');
     expect(OPERATOR_CLIENT_HTML).toContain(OPERATOR_DISTRIBUTION_SCRIPT);
   });
+
+  it('lists active policies on GET /distribution/policies for admin/manager and denies sales/disabled (GR03-F01)', async () => {
+    const disabledRes = await disabledApp.inject({
+      method: 'GET',
+      url: '/distribution/policies',
+      headers: { authorization: 'manager:mgr-1' },
+    });
+    expect(disabledRes.statusCode).toBe(404);
+    expect(disabledRes.json()).toMatchObject({ code: 'DISTRIBUTION_DISABLED' });
+
+    const salesRes = await app.inject({
+      method: 'GET',
+      url: '/distribution/policies',
+      headers: { authorization: 'sales:sales-1' },
+    });
+    expect(salesRes.statusCode).toBe(403);
+    expect(salesRes.json()).toMatchObject({ code: 'FORBIDDEN' });
+
+    vi.mocked(store.listActivePolicies).mockResolvedValueOnce([
+      {
+        policyId: 'pol-1',
+        workspaceId: WS,
+        revision: 1,
+        active: true,
+        priority: 1,
+        overlapResolution: 'explicit_priority',
+        capacityScope: 'per_recipient',
+        fairnessStrategy: 'round_robin',
+        dailyCapacityLimit: 10,
+        eligibleRoles: ['sales'],
+        criteria: {},
+        candidates: [{ userId: 'sales-1' }],
+      },
+    ]);
+    const okRes = await app.inject({
+      method: 'GET',
+      url: '/distribution/policies',
+      headers: { authorization: 'manager:mgr-1' },
+    });
+    expect(okRes.statusCode).toBe(200);
+    expect(okRes.headers['cache-control']).toBe('no-store');
+    expect(okRes.json().items).toHaveLength(1);
+    expect(store.listActivePolicies).toHaveBeenCalledWith(WS);
+  });
 });

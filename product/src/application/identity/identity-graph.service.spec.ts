@@ -9,6 +9,12 @@ import type {
 } from '../../ports/identity-graph';
 import { IdentityGraphAppError, IdentityGraphService } from './identity-graph.service';
 import { IdentityAssociationError } from '../../domain/identity/identity-association-adr012';
+import {
+  detectDownstreamReferences,
+  extractTypedUuidRefs,
+  PgIdentityGraphStore,
+} from '../../infra/identity/pg-identity-graph.store';
+import type { PostgresService } from '../../infra/postgres/postgres.service';
 
 function makeAuth(role: AuthContext['role'], workspaceId = 'ws-edu'): AuthContext {
   return { userId: `user-${role}`, workspaceId, role, isDemo: false };
@@ -238,5 +244,94 @@ describe('IdentityGraphService (ADR-012)', () => {
     });
     expect(store.hasActiveDownstreamReferences).toHaveBeenCalledWith('ws-edu', ['customer:c1', 'customer:c2']);
     expect(undone.unlinkRecord.emittedAlertCode).toBe('IDENTITY_LINK_REVERSED_REVIEW');
+  });
+
+  it('extracts organization and contact_point typed UUIDs and detects downstream refs inside unlink tx (GR08-F07)', async () => {
+    const custId = '11111111-1111-4111-8111-111111111111';
+    const leadId = '22222222-2222-4222-8222-222222222222';
+    const orgId = '33333333-3333-4333-8333-333333333333';
+    const cpId = '44444444-4444-4444-8444-444444444444';
+    expect(
+      extractTypedUuidRefs([
+        `customer:${custId}`,
+        `lead:${leadId}`,
+        `organization:${orgId}`,
+        `contact_point:${cpId}`,
+        'customer:not-a-uuid',
+      ]),
+    ).toEqual({
+      customerIds: [custId],
+      leadIds: [leadId],
+      organizationIds: [orgId],
+      contactPointIds: [cpId],
+    });
+
+    const query = vi.fn().mockResolvedValue({ rows: [{ exists_ref: true }] });
+    const hasRefs = await detectDownstreamReferences({ query } as unknown as PostgresService, 'ws-edu', [
+      `organization:${orgId}`,
+      `contact_point:${cpId}`,
+    ]);
+    expect(hasRefs).toBe(true);
+    expect(query).toHaveBeenCalledWith(
+      expect.stringContaining('crm_customer_organization_link'),
+      ['ws-edu', [], [], [orgId], [cpId]],
+    );
+    expect(query.mock.calls[0]?.[0]).toContain('crm_contact_point');
+
+    const linkId = '55555555-5555-4555-8555-555555555555';
+    const txQuery = vi
+      .fn()
+      .mockResolvedValueOnce({
+        rows: [
+          {
+            id: linkId,
+            workspace_id: 'ws-edu',
+            link_type: 'contact_point_shared_attachment',
+            source_entity_ref: `contact_point:${cpId}`,
+            target_entity_ref: `organization:${orgId}`,
+            evidence_tier: 'known',
+            evidence_refs: ['ev:1'],
+            reason: 'Confirmed',
+            actor_user_id: 'user-manager',
+            has_downstream_reference: false,
+            status: 'unlinked',
+            created_at: '2026-12-08T07:02:00Z',
+          },
+        ],
+      })
+      .mockResolvedValueOnce({ rows: [{ exists_ref: true }] })
+      .mockResolvedValueOnce({
+        rows: [
+          {
+            id: '66666666-6666-4666-8666-666666666666',
+            workspace_id: 'ws-edu',
+            target_link_id: linkId,
+            actor_user_id: 'user-manager',
+            reason: 'Undo with concurrent deal',
+            evidence_ref: 'ev:2',
+            emitted_alert_code: 'IDENTITY_LINK_REVERSED_REVIEW',
+            unlinked_at: '2026-12-08T07:05:00Z',
+          },
+        ],
+      })
+      .mockResolvedValueOnce({ rows: [] });
+    const pgStore = new PgIdentityGraphStore({
+      withTransaction: async (fn: (tx: { query: typeof txQuery }) => Promise<unknown>) => fn({ query: txQuery }),
+    } as unknown as PostgresService);
+
+    const unlinked = await pgStore.unlinkIdentityLink({
+      workspaceId: 'ws-edu',
+      targetLinkId: linkId,
+      actorUserId: 'user-manager',
+      reason: 'Undo with concurrent deal',
+      evidenceRef: 'ev:2',
+      emittedAlertCode: null,
+    });
+    expect(unlinked?.unlinkRecord.emittedAlertCode).toBe('IDENTITY_LINK_REVERSED_REVIEW');
+    expect(txQuery).toHaveBeenNthCalledWith(
+      2,
+      expect.stringContaining('crm_contact_point'),
+      ['ws-edu', [], [], [orgId], [cpId]],
+    );
   });
 });

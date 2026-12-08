@@ -20,7 +20,7 @@ const ALLOWED_STATUSES = new Set<DistributionProposalStatus>(['proposed', 'expir
  * - Strict query/UUID/cursor allowlist validation; rejects unknown/forged params (e.g. workspaceId).
  * - `Cache-Control: no-store` on all responses; sanitized error bodies.
  */
-@Controller('distribution/proposals')
+@Controller('distribution')
 export class DistributionReadController {
   constructor(
     @Inject(AUTH_CONTEXT_RESOLVER) private readonly auth: AuthContextResolver,
@@ -54,7 +54,18 @@ export class DistributionReadController {
     throw new HttpException({ code: 'DISTRIBUTION_UNAVAILABLE', message: 'Distribution visibility is temporarily unavailable.' }, 503);
   }
 
-  @Get()
+  @Get('policies')
+  @Header('Cache-Control', 'no-store')
+  async listPolicies(@Headers() headers: Record<string, string | undefined>) {
+    try {
+      const ctx = this.authenticate(headers);
+      return await this.service.listPolicies(ctx);
+    } catch (err) {
+      this.mapError(err);
+    }
+  }
+
+  @Get('proposals')
   @Header('Cache-Control', 'no-store')
   async list(
     @Headers() headers: Record<string, string | undefined>,
@@ -101,7 +112,7 @@ export class DistributionReadController {
     }
   }
 
-  @Get(':id')
+  @Get('proposals/:id')
   @Header('Cache-Control', 'no-store')
   async get(
     @Headers() headers: Record<string, string | undefined>,

@@ -26,6 +26,7 @@ import {
 import type { LeadId } from '../../domain/lead/lead';
 import type { AuthContext } from '../../ports/auth';
 import type { CrmOperationsStore } from '../../ports/crm-operations';
+import type { IdentityGraphStore } from '../../ports/identity-graph';
 import { NativeCrmError, type NativeCrmStore } from '../../ports/native-crm';
 import type { LeadAccessPolicy } from '../../ports/rbac';
 import { canViewPilotLead } from '../pilot/lead-access';
@@ -71,6 +72,7 @@ export class NativeCrmService {
     private readonly classifyRuntime: RuntimeDataClassifier = () => resolveRuntimeClassification(process.env),
     private readonly opsStore?: CrmOperationsStore,
     private readonly now: () => Date = () => new Date(),
+    private readonly identityGraphStore?: IdentityGraphStore | null,
   ) {}
 
   private requireAuth(ctx: AuthContext | null): AuthContext {
@@ -162,6 +164,7 @@ export class NativeCrmService {
         rbac: this.rbac,
         getProfile: (c) => this.getProfile(c),
         resolveIsSynthetic: (c) => this.resolveIsSynthetic(c),
+        identityGraphStore: this.identityGraphStore,
       },
       authed,
       input,
