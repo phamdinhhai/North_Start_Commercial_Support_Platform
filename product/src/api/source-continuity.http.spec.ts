@@ -5,20 +5,22 @@ import {SourceContinuityController} from './source-continuity.controller';
 import {SourceContinuityService} from '../application/source-continuity/source-continuity.service';
 import {LinkedSourceEvidenceQuery} from '../application/source-continuity/linked-source-evidence';
 import {AUTH_CONTEXT_RESOLVER,type AuthContext} from '../ports/auth';
-import {SOURCE_SYNTHETIC_MODE} from '../ports/source-fixture-decoder';
+import {SOURCE_OPERATIONAL_MODE,SOURCE_SYNTHETIC_MODE} from '../ports/source-fixture-decoder';
 import {SourceIntegrationError} from '../ports/source-observation';
 
 describe('R4.11 continuity HTTP boundary',()=>{
  let app:NestFastifyApplication;
  const id='00000000-0000-4000-8000-000000000001';
  const admin:AuthContext={workspaceId:'qa',userId:'admin',role:'admin',isDemo:false};
- async function setup(ctx:AuthContext|null=admin,enabled=true){
+ async function setup(ctx:AuthContext|null=admin,enabled=true,operationalEnabled?:boolean){
+  const operational=operationalEnabled??enabled;
   const store={command:vi.fn(),list:vi.fn().mockResolvedValue([]),current:vi.fn().mockResolvedValue(null),linkedReceipts:vi.fn().mockResolvedValue([])};
   const read=vi.fn().mockResolvedValue(undefined),mutate=vi.fn().mockResolvedValue(undefined);
-  const continuity=new SourceContinuityService(store,mutate,read,{} as never,enabled);
+  const continuity=new SourceContinuityService(store,mutate,read,{} as never,operational);
   const reader={read:vi.fn()};
   const module=await Test.createTestingModule({controllers:[SourceContinuityController],providers:[
    {provide:AUTH_CONTEXT_RESOLVER,useValue:{resolve:()=>ctx}}, {provide:SOURCE_SYNTHETIC_MODE,useValue:enabled},
+   ...(operationalEnabled!==undefined?[{provide:SOURCE_OPERATIONAL_MODE,useValue:operationalEnabled}]:[]),
    {provide:SourceContinuityService,useValue:continuity},{provide:LinkedSourceEvidenceQuery,useValue:new LinkedSourceEvidenceQuery(continuity,reader)},
   ]}).compile();
   app=module.createNestApplication<NestFastifyApplication>(new FastifyAdapter(),{logger:false});
@@ -61,5 +63,12 @@ describe('R4.11 continuity HTTP boundary',()=>{
   const {store}=await setup({...admin,role});
   const r=await app.inject({method:'POST',url:`/source-integrations/leads/${id}/source-links`,payload:{}});
   expect(r.statusCode).toBe(403);expect(store.command).not.toHaveBeenCalled();
+ });
+ it('enables continuity routes in live operational mode when synthetic mode is disabled',async()=>{
+  const {store}=await setup(admin,false,true);
+  const links=await app.inject({url:`/source-integrations/leads/${id}/source-links`});
+  expect(links.statusCode).toBe(200);expect(store.list).toHaveBeenCalled();
+  const ev=await app.inject({url:`/source-integrations/leads/${id}/linked-evidence`});
+  expect(ev.statusCode).toBe(200);expect(store.linkedReceipts).toHaveBeenCalled();
  });
 });

@@ -5,7 +5,7 @@ import { SourceIntegrationController } from './source-integration.controller';
 import { SourceIntegrationService } from '../application/source-integration/source-integration.service';
 import { SourceFixtureIntake } from '../application/source-integration/fixture-intake';
 import { AUTH_CONTEXT_RESOLVER, type AuthContext } from '../ports/auth';
-import { SOURCE_SYNTHETIC_MODE } from '../ports/source-fixture-decoder';
+import { SOURCE_OPERATIONAL_MODE, SOURCE_SYNTHETIC_MODE } from '../ports/source-fixture-decoder';
 import type { SourceIntegrationStore } from '../ports/source-observation';
 
 describe('protected Pancake conversation context', () => {
@@ -39,9 +39,12 @@ describe('protected Pancake conversation context', () => {
   async function boot(options: {
     auth?: AuthContext | null;
     enabled?: boolean;
+    operationalEnabled?: boolean;
     items?: unknown[];
     nextCursor?: string | null;
   } = {}) {
+    const syntheticEnabled = options.enabled ?? true;
+    const operational = options.operationalEnabled ?? syntheticEnabled;
     const store = {
       recordConversationContextAccess: vi.fn().mockResolvedValue(undefined),
       conversationPage: vi.fn().mockResolvedValue({
@@ -49,14 +52,15 @@ describe('protected Pancake conversation context', () => {
         nextCursor: options.nextCursor ?? null,
       }),
     } as unknown as SourceIntegrationStore;
-    const service = new SourceIntegrationService(store, vi.fn(), options.enabled ?? true);
+    const service = new SourceIntegrationService(store, vi.fn(), operational);
     const module = await Test.createTestingModule({
       controllers: [SourceIntegrationController],
       providers: [
         { provide: AUTH_CONTEXT_RESOLVER, useValue: { resolve: () => (options.auth === undefined ? ctx : options.auth) } },
         { provide: SourceIntegrationService, useValue: service },
         { provide: SourceFixtureIntake, useValue: {} },
-        { provide: SOURCE_SYNTHETIC_MODE, useValue: options.enabled ?? true },
+        { provide: SOURCE_SYNTHETIC_MODE, useValue: syntheticEnabled },
+        ...(options.operationalEnabled !== undefined ? [{ provide: SOURCE_OPERATIONAL_MODE, useValue: options.operationalEnabled }] : []),
       ],
     }).compile();
     app = module.createNestApplication<NestFastifyApplication>(new FastifyAdapter(), { logger: false });
@@ -161,5 +165,35 @@ describe('protected Pancake conversation context', () => {
       expect(response.json()).toEqual({ code: 'INPUT_INVALID' });
     }
     expect(store.conversationPage).not.toHaveBeenCalled();
+  });
+
+  it('supports zalo-oa provider and base64-encoded conversationId (+, =) in live operational mode', async () => {
+    const base64Id = 'dGhyZWFkKzEyMw==';
+    const zaloConversation = {
+      ...conversation,
+      canonicalId: `["workspace-a","${connectionA}","zalo-oa","oa-1","${base64Id}"]`,
+      conversationId: base64Id,
+      pageId: 'oa-1',
+      provider: 'zalo-oa' as const,
+    };
+    const { store } = await boot({ enabled: false, operationalEnabled: true, items: [zaloConversation] });
+    const response = await app.inject({
+      method: 'GET',
+      url: `/v1/source-integrations/conversations/${encodeURIComponent(base64Id)}/context?connectionId=${connectionA}&pageId=oa-1&provider=zalo-oa`,
+    });
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toMatchObject({
+      item: { conversationId: base64Id, provider: 'zalo-oa', pageId: 'oa-1' },
+      completeness: 'UNKNOWN',
+      verification: 'UNVERIFIED',
+    });
+    expect(store.conversationPage).toHaveBeenCalledWith('workspace-a', 'sales-a', {
+      conversationId: base64Id,
+      connectionId: connectionA,
+      pageId: 'oa-1',
+      provider: 'zalo-oa',
+      limit: 2,
+      actorRole: 'sales',
+    });
   });
 });

@@ -38,6 +38,7 @@ describe('BrowserSessionController — §3.1 runtime identity & §11 RP-initiate
     'OIDC_ISSUER',
     'OIDC_FIXTURE_IDP',
     'PROVIDER_EXECUTION_MODE',
+    'PILOT_STORE_MODE',
   ] as const;
   const savedEnv = Object.fromEntries(envKeys.map((k) => [k, process.env[k]]));
 
@@ -183,5 +184,43 @@ describe('BrowserSessionController — §3.1 runtime identity & §11 RP-initiate
       && error.getStatus() === 503
       && (error.getResponse() as { code: string }).code === 'FIXTURE_IDENTITY_LIVE_FORBIDDEN'
     ));
+  });
+
+  it('aligns sourceIntegration session flag with authoritative liveSourceMode / SOURCE_OPERATIONAL_MODE', async () => {
+    const sessions: BrowserSessionPort = {
+      enabled: true,
+      ssoLogoutAvailable: true,
+      begin: vi.fn(),
+      complete: vi.fn(),
+      prepare: vi.fn(),
+      view: vi.fn(() => ({ authenticated: false, loginAvailable: true, ssoLogoutAvailable: true })),
+      logout: vi.fn(),
+    };
+
+    // Live provider mode WITHOUT postgres store -> sourceIntegration must be false
+    process.env.DEPLOYMENT_MODE = 'local';
+    process.env.AUTH_MODE = 'oidc';
+    process.env.OIDC_ISSUER = 'http://127.0.0.1:8081/realms/north-start';
+    process.env.PROVIDER_EXECUTION_MODE = 'live';
+    process.env.PILOT_STORE_MODE = 'memory';
+    delete process.env.OIDC_FIXTURE_IDP;
+
+    const noPgController = new BrowserSessionController(sessions, createAuthResolver(), false, false);
+    const spy1 = createReplySpy();
+    await noPgController.session({}, spy1.reply);
+    expect((spy1.getResult().body as { sourceIntegration: boolean }).sourceIntegration).toBe(false);
+
+    // Live provider mode WITH OIDC + postgres -> sourceIntegration is true
+    process.env.PILOT_STORE_MODE = 'postgres';
+    const livePgController = new BrowserSessionController(sessions, createAuthResolver(), false, false);
+    const spy2 = createReplySpy();
+    await livePgController.session({}, spy2.reply);
+    expect((spy2.getResult().body as { sourceIntegration: boolean }).sourceIntegration).toBe(true);
+
+    // Explicitly injected SOURCE_OPERATIONAL_MODE takes precedence
+    const explicitFalseController = new BrowserSessionController(sessions, createAuthResolver(), false, false, undefined, undefined, false);
+    const spy3 = createReplySpy();
+    await explicitFalseController.session({}, spy3.reply);
+    expect((spy3.getResult().body as { sourceIntegration: boolean }).sourceIntegration).toBe(false);
   });
 });

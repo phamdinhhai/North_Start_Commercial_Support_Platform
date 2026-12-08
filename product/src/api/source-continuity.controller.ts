@@ -1,6 +1,6 @@
-import {Body,Controller,Get,Header,Headers,HttpException,Inject,Param,Post,Query} from '@nestjs/common';
+import {Body,Controller,Get,Header,Headers,HttpException,Inject,Optional,Param,Post,Query} from '@nestjs/common';
 import {AUTH_CONTEXT_RESOLVER,type AuthContextResolver} from '../ports/auth';
-import {SOURCE_SYNTHETIC_MODE} from '../ports/source-fixture-decoder';
+import {SOURCE_OPERATIONAL_MODE,SOURCE_SYNTHETIC_MODE} from '../ports/source-fixture-decoder';
 import {SourceIntegrationError} from '../ports/source-observation';
 import {PilotDomainError} from '../ports/pilot-loop.types';
 import {SourceContinuityService} from '../application/source-continuity/source-continuity.service';
@@ -10,10 +10,11 @@ export class SourceContinuityController{
   constructor(@Inject(AUTH_CONTEXT_RESOLVER)private readonly auth:AuthContextResolver,
     @Inject(SOURCE_SYNTHETIC_MODE)private readonly enabled:boolean,
     @Inject(SourceContinuityService)private readonly continuity:SourceContinuityService,
-    @Inject(LinkedSourceEvidenceQuery)private readonly linked:LinkedSourceEvidenceQuery){}
+    @Inject(LinkedSourceEvidenceQuery)private readonly linked:LinkedSourceEvidenceQuery,
+    @Optional()@Inject(SOURCE_OPERATIONAL_MODE)private readonly operationalEnabled?:boolean){}
   private async run<T>(h:Record<string,string|undefined>,id:string,op:(ctx:NonNullable<ReturnType<AuthContextResolver['resolve']>>)=>Promise<T>){
     try{
-      if(!this.enabled)throw new SourceIntegrationError('SOURCE_INTEGRATION_DISABLED',404);
+      if(!(this.operationalEnabled??this.enabled))throw new SourceIntegrationError('SOURCE_INTEGRATION_DISABLED',404);
       const ctx=this.auth.resolve({headers:h});if(!ctx)throw new SourceIntegrationError('UNAUTHORIZED',401);
       if(!/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id))throw new SourceIntegrationError('INPUT_INVALID',400);
       return await op(ctx);

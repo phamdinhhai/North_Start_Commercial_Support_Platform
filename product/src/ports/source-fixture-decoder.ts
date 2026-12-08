@@ -6,3 +6,4 @@ export interface SourceFixtureDecoder {
 }
 export const SOURCE_FIXTURE_DECODER = Symbol('SOURCE_FIXTURE_DECODER');
 export const SOURCE_SYNTHETIC_MODE = Symbol('SOURCE_SYNTHETIC_MODE');
+export const SOURCE_OPERATIONAL_MODE = Symbol('SOURCE_OPERATIONAL_MODE');

@@ -1,7 +1,7 @@
 import { Body, Controller, Get, Header, Headers, HttpException, Inject, Optional, Param, Post, Query } from '@nestjs/common';
 import { RouteConfig } from '@nestjs/platform-fastify';
 import { AUTH_CONTEXT_RESOLVER, type AuthContextResolver } from '../ports/auth';
-import { SOURCE_SYNTHETIC_MODE } from '../ports/source-fixture-decoder';
+import { SOURCE_OPERATIONAL_MODE, SOURCE_SYNTHETIC_MODE } from '../ports/source-fixture-decoder';
 import { SourceIntegrationError, type SourceConnection } from '../ports/source-observation';
 import { SourceIntegrationService } from '../application/source-integration/source-integration.service';
 import { SourceFixtureIntake } from '../application/source-integration/fixture-intake';
@@ -15,10 +15,16 @@ export class SourceIntegrationController {
     @Inject(SourceIntegrationService) private readonly service: SourceIntegrationService,
     @Inject(SourceFixtureIntake) private readonly fixtures: SourceFixtureIntake,
     @Inject(SOURCE_SYNTHETIC_MODE) private readonly enabled: boolean,
-    @Optional() @Inject(SourceGovernedProposalService) private readonly proposals?: SourceGovernedProposalService) {}
-  private async run<T>(headers: Record<string, string | undefined>, operation: (ctx: NonNullable<ReturnType<AuthContextResolver['resolve']>>) => Promise<T>) {
+    @Optional() @Inject(SourceGovernedProposalService) private readonly proposals?: SourceGovernedProposalService,
+    @Optional() @Inject(SOURCE_OPERATIONAL_MODE) private readonly operationalEnabled?: boolean) {}
+  private async run<T>(
+    headers: Record<string, string | undefined>,
+    operation: (ctx: NonNullable<ReturnType<AuthContextResolver['resolve']>>) => Promise<T>,
+    mode: 'synthetic' | 'operational' = 'synthetic',
+  ) {
     try {
-      if (!this.enabled) throw new SourceIntegrationError('SOURCE_INTEGRATION_DISABLED', 404);
+      const active = mode === 'operational' ? (this.operationalEnabled ?? this.enabled) : this.enabled;
+      if (!active) throw new SourceIntegrationError('SOURCE_INTEGRATION_DISABLED', 404);
       const ctx = this.auth.resolve({ headers });
       if (!ctx) throw new SourceIntegrationError('UNAUTHORIZED', 401);
       return await operation(ctx);
@@ -34,7 +40,7 @@ export class SourceIntegrationController {
     return value;
   }
   @Get('connections') @Header('Cache-Control', 'no-store') list(@Headers() h: Record<string, string | undefined>) {
-    return this.run(h, async ctx => ({ items: await this.service.listConnections(ctx), limit: 100, completeness: 'UNKNOWN' }));
+    return this.run(h, async ctx => ({ items: await this.service.listConnections(ctx), limit: 100, completeness: 'UNKNOWN' }), 'operational');
   }
   @Post('connections') @Header('Cache-Control', 'no-store') create(@Headers() h: Record<string, string | undefined>, @Body() body: Pick<SourceConnection, 'provider' | 'route' | 'pageId'>) {
     return this.run(h, ctx => this.service.createConnection(ctx, body));
@@ -43,7 +49,7 @@ export class SourceIntegrationController {
     return this.run(h, ctx => {
       if (!body || typeof body !== 'object' || Array.isArray(body) || Object.keys(body).length) throw new SourceIntegrationError('INPUT_INVALID', 400);
       return this.service.revokeConnection(ctx, this.id(id));
-    });
+    }, 'operational');
   }
   @Get('connections/:id/example') @Header('Cache-Control', 'no-store') example(@Headers() h: Record<string, string | undefined>, @Param('id') id: string) {
     return this.run(h, ctx => this.fixtures.example(ctx, this.id(id)));
@@ -88,7 +94,7 @@ export class SourceIntegrationController {
       if(Object.keys(q).some(k=>!['limit','cursor'].includes(k)) || (q.limit!==undefined&&(!Number.isInteger(Number(q.limit))||Number(q.limit)<1||Number(q.limit)>100)) ||
         (q.cursor!==undefined&&(typeof q.cursor!=='string'||q.cursor.length>2048))) throw new SourceIntegrationError('INPUT_INVALID',400);
       return this.service.evidence(ctx, this.id(id),{...(q.limit!==undefined?{limit:Number(q.limit)}:{}),...(q.cursor!==undefined?{cursor:q.cursor}:{})});
-    });
+    }, 'operational');
   }
   @Get('conversations') @Header('Cache-Control', 'no-store') conversations(@Headers() h: Record<string,string|undefined>, @Query() q: Record<string,string|undefined>) {
     return this.run(h, ctx => {
@@ -96,7 +102,7 @@ export class SourceIntegrationController {
         (q.limit !== undefined && (!Number.isInteger(Number(q.limit)) || Number(q.limit)<1 || Number(q.limit)>100)) ||
         (q.cursor !== undefined && q.cursor.length > 2048)) throw new SourceIntegrationError('INPUT_INVALID',400);
       if (q.connectionId !== undefined) this.id(q.connectionId);
-      if (q.provider !== undefined && q.provider !== 'pancake' && q.provider !== 'meta-page' && q.provider !== 'zalo-personal') {
+      if (q.provider !== undefined && q.provider !== 'pancake' && q.provider !== 'meta-page' && q.provider !== 'zalo-personal' && q.provider !== 'zalo-oa') {
         throw new SourceIntegrationError('INPUT_INVALID', 400);
       }
       return this.service.conversations(ctx, {
@@ -107,7 +113,7 @@ export class SourceIntegrationController {
         ...(q.connectionId !== undefined ? {connectionId:q.connectionId}: {}),
         ...(q.provider !== undefined ? {provider:q.provider}: {}),
       });
-    });
+    }, 'operational');
   }
   @Get('conversations/:conversationId/context') @Header('Cache-Control', 'no-store') context(
     @Headers() h: Record<string,string|undefined>,
@@ -115,7 +121,7 @@ export class SourceIntegrationController {
     @Query() q: Record<string,string|undefined> = {},
   ) {
     return this.run(h, async ctx => {
-      if (!/^[A-Za-z0-9:_./-]{1,256}$/u.test(conversationId)) throw new SourceIntegrationError('INPUT_INVALID', 400);
+      if (!/^[A-Za-z0-9:_./+=-]{1,256}$/u.test(conversationId)) throw new SourceIntegrationError('INPUT_INVALID', 400);
       if (Object.keys(q).some(k => !['connectionId', 'pageId', 'provider'].includes(k))) {
         throw new SourceIntegrationError('INPUT_INVALID', 400);
       }
@@ -123,7 +129,7 @@ export class SourceIntegrationController {
       if (q.pageId !== undefined && (typeof q.pageId !== 'string' || !q.pageId || q.pageId.length > 256 || /[\x00-\x1f\x7f]/.test(q.pageId))) {
         throw new SourceIntegrationError('INPUT_INVALID', 400);
       }
-      if (q.provider !== undefined && q.provider !== 'pancake' && q.provider !== 'meta-page' && q.provider !== 'zalo-personal') {
+      if (q.provider !== undefined && q.provider !== 'pancake' && q.provider !== 'meta-page' && q.provider !== 'zalo-personal' && q.provider !== 'zalo-oa') {
         throw new SourceIntegrationError('INPUT_INVALID', 400);
       }
       return this.service.protectedConversation(ctx, {
@@ -132,6 +138,6 @@ export class SourceIntegrationController {
         ...(q.pageId !== undefined ? { pageId: q.pageId } : {}),
         ...(q.provider !== undefined ? { provider: q.provider } : {}),
       });
-    });
+    }, 'operational');
   }
 }

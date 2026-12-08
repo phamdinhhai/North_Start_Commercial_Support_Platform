@@ -1,3 +1,5 @@
+import { resolveRuntimeClassification } from '../../application/runtime/runtime-policy';
+
 /** ADR-007: never admit real provider traffic by enabling a fabricated fixture surface. */
 export function syntheticSourceMode(env: NodeJS.ProcessEnv = process.env): boolean {
   const value = env.SOURCE_INTEGRATION_SYNTHETIC_ENABLED ?? '';
@@ -10,15 +12,27 @@ export function syntheticSourceMode(env: NodeJS.ProcessEnv = process.env): boole
 }
 
 /**
- * Authorized live source-integration mode (§4.2).
- * Enabled only when PROVIDER_EXECUTION_MODE=live with OIDC auth and durable PostgreSQL storage,
- * and strictly incompatible with synthetic fixtures or test/sandbox deployments.
+ * Authoritative live operational source-integration predicate (§3.1 / §4.2).
+ * Enabled only when runtime classification authorizes live providers AND
+ * AUTH_MODE=oidc AND PILOT_STORE_MODE=postgres. Rejects fixture IdP and mixed modes
+ * (both fail closed via resolveRuntimeClassification).
  */
 export function liveSourceMode(env: NodeJS.ProcessEnv = process.env): boolean {
-  const mode = (env.PROVIDER_EXECUTION_MODE ?? '').trim().toLowerCase();
-  if (mode !== 'live') return false;
-  const deployment = (env.DEPLOYMENT_MODE ?? env.APP_MODE ?? env.NODE_ENV ?? 'local').trim().toLowerCase();
-  if (deployment === 'test' || deployment === 'sandbox' || deployment === 'demo') return false;
-  if (env.SOURCE_INTEGRATION_SYNTHETIC_ENABLED === 'true' || env.EXTERNAL_OAUTH_FIXTURE_ENABLED === 'true') return false;
-  return env.AUTH_MODE === 'oidc' && env.PILOT_STORE_MODE === 'postgres';
+  let classification;
+  try {
+    classification = resolveRuntimeClassification(env);
+  } catch {
+    return false;
+  }
+  if (!classification.liveProvidersAuthorized) return false;
+  if ((env.AUTH_MODE ?? '').trim().toLowerCase() !== 'oidc') return false;
+  return (env.PILOT_STORE_MODE ?? '').trim().toLowerCase() === 'postgres';
+}
+
+/**
+ * Operational source-integration surface predicate: active in either authorized synthetic
+ * fixture mode or authorized live operational mode, never in disabled/invalid/mixed modes.
+ */
+export function operationalSourceMode(env: NodeJS.ProcessEnv = process.env): boolean {
+  return syntheticSourceMode(env) || liveSourceMode(env);
 }

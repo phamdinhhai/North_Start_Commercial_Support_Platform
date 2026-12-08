@@ -52,7 +52,7 @@ import { syntheticPilotOnly } from '../infra/pilot/synthetic-pilot-mode';
 import { SourceIntegrationService } from '../application/source-integration/source-integration.service';
 import { PgSourceIntegrationStore } from '../infra/source-integration/pg-source-integration.store';
 import { SourceIntegrationError, type SourceIntegrationStore } from '../ports/source-observation';
-import { SOURCE_SYNTHETIC_MODE } from '../ports/source-fixture-decoder';
+import { SOURCE_OPERATIONAL_MODE, SOURCE_SYNTHETIC_MODE } from '../ports/source-fixture-decoder';
 import { liveSourceMode, syntheticSourceMode } from '../infra/source-integration/synthetic-source-mode';
 import { requirePilotLeadAccess } from '../application/pilot/lead-access';
 import type { LeadId } from '../domain/lead/lead';
@@ -113,8 +113,8 @@ import {
         new ConversationAttentionService(store, async (ctx, leadId) => {
           requirePilotLeadAccess(ctx, await loop.get(leadId as LeadId), policy);
         }, contentDigester(), timezoneProbe, attentionFeatureMode()) },
-    {provide:SourceContinuityService,inject:[PostgresService,PilotLoopService,LEAD_ACCESS_POLICY,SOURCE_SYNTHETIC_MODE],
-      useFactory:(db:PostgresService,loop:PilotLoopService,policy:LeadAccessPolicy,enabled:boolean)=>{
+    {provide:SourceContinuityService,inject:[PostgresService,PilotLoopService,LEAD_ACCESS_POLICY,SOURCE_OPERATIONAL_MODE],
+      useFactory:(db:PostgresService,loop:PilotLoopService,policy:LeadAccessPolicy,operationalEnabled:boolean)=>{
         const read=async(ctx:Parameters<typeof requirePilotLeadAccess>[0],id:string)=>{requirePilotLeadAccess(ctx,await loop.get(id as LeadId),policy);};
         const mutate:SourceLinkAuthorization=async(ctx,id,locked)=>{
           if(locked){
@@ -124,14 +124,19 @@ import {
           const state=await loop.get(id as LeadId);requirePilotLeadAccess(ctx,state,policy);requireOwner(state!,ctx.userId,'associate source evidence');
         };
         const linkObserver = createAttentionSourceLinkReconciler({ enabled: attentionFeatureMode() });
-        return new SourceContinuityService(new PgSourceEpisodeLinkStore(db, linkObserver),mutate,read,contentDigester(),enabled || liveSourceMode());
+        return new SourceContinuityService(new PgSourceEpisodeLinkStore(db, linkObserver),mutate,read,contentDigester(),operationalEnabled);
       }},
     {provide:LinkedSourceEvidenceQuery,inject:[SourceContinuityService,PostgresService],
       useFactory:(continuity:SourceContinuityService,db:PostgresService)=>new LinkedSourceEvidenceQuery(continuity,new PgLinkedSourceEvidenceReader(db))},
     { provide: SOURCE_SYNTHETIC_MODE, useFactory: () => syntheticSourceMode() },
-    { provide: SourceIntegrationService, inject: [PostgresService, PilotLoopService, LEAD_ACCESS_POLICY, SOURCE_SYNTHETIC_MODE, ATTENTION_STORE],
-      useFactory: (db: PostgresService, loop: PilotLoopService, policy: LeadAccessPolicy, enabled: boolean, attentionStore: PgAttentionStore) => {
-        const liveEnabled = liveSourceMode();
+    {
+      provide: SOURCE_OPERATIONAL_MODE,
+      inject: [SOURCE_SYNTHETIC_MODE],
+      useFactory: (syntheticEnabled: boolean) => syntheticEnabled || liveSourceMode(process.env),
+    },
+    { provide: SourceIntegrationService, inject: [PostgresService, PilotLoopService, LEAD_ACCESS_POLICY, SOURCE_SYNTHETIC_MODE, SOURCE_OPERATIONAL_MODE, ATTENTION_STORE],
+      useFactory: (db: PostgresService, loop: PilotLoopService, policy: LeadAccessPolicy, syntheticEnabled: boolean, operationalEnabled: boolean, attentionStore: PgAttentionStore) => {
+        const liveEnabled = liveSourceMode(process.env);
         const unavailable = async (): Promise<never> => { throw new SourceIntegrationError('DURABLE_STORAGE_REQUIRED', 503); };
         const receiptObserver = resolvePilotStoreMode() === 'postgres'
           ? createAttentionReceiptIntakeObserver({
@@ -145,7 +150,7 @@ import {
         };
         return new SourceIntegrationService(store, async (ctx, id) => {
           requirePilotLeadAccess(ctx, await loop.get(id as LeadId), policy);
-        }, enabled || liveEnabled, { synthetic: enabled, live: liveEnabled });
+        }, operationalEnabled, { synthetic: syntheticEnabled, live: liveEnabled });
       } },
     { provide: SYNTHETIC_PILOT_MODE, useFactory: () => syntheticPilotOnly() },
     { provide: ManagerExceptionsService, inject: [PostgresService], useFactory: (db: PostgresService) =>
@@ -280,6 +285,6 @@ import {
   ],
   // Shared with the integration controller so enrollment issuance uses the same resolver
   // (whatever AuthContextResolver this module binds, e.g. a future OIDC resolver).
-  exports: [PilotClosureService, QUALIFICATION_STORE, AUTH_CONTEXT_RESOLVER, SYNTHETIC_PILOT_MODE, SOURCE_SYNTHETIC_MODE, ATTENTION_STORE, DISTRIBUTION_FEATURE_CONFIG, DISTRIBUTION_STORE, PersistentDistributionProposalService, DistributionProposalCommandService, DistributionReadService, SourceIntegrationService, SourceContinuityService, LinkedSourceEvidenceQuery, META_OBSERVATION_ADMISSION_STORE, KNOWLEDGE_FEATURE_CONFIG, KNOWLEDGE_STORE, KnowledgeService],
+  exports: [PilotClosureService, QUALIFICATION_STORE, AUTH_CONTEXT_RESOLVER, SYNTHETIC_PILOT_MODE, SOURCE_SYNTHETIC_MODE, SOURCE_OPERATIONAL_MODE, ATTENTION_STORE, DISTRIBUTION_FEATURE_CONFIG, DISTRIBUTION_STORE, PersistentDistributionProposalService, DistributionProposalCommandService, DistributionReadService, SourceIntegrationService, SourceContinuityService, LinkedSourceEvidenceQuery, META_OBSERVATION_ADMISSION_STORE, KNOWLEDGE_FEATURE_CONFIG, KNOWLEDGE_STORE, KnowledgeService],
 })
 export class PilotLoopModule {}

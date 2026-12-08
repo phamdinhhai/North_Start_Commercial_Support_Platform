@@ -8,7 +8,7 @@ import { OperatorSyncHealthQuery } from '../application/operator-sync-health';
 import { PgOperatorSyncHealthReader } from '../infra/observability/pg-operator-sync-health.reader';
 import { PgSyncCheckpointStore } from '../infra/sync/pg-sync-checkpoint.store';
 import { admitSyncObservation } from '../application/durable-sync/admission';
-import { SOURCE_SYNTHETIC_MODE } from '../ports/source-fixture-decoder';
+import { SOURCE_OPERATIONAL_MODE } from '../ports/source-fixture-decoder';
 import { SourceIntegrationError } from '../ports/source-observation';
 import { ATTENTION_STORE } from '../ports/conversation-attention';
 import { PgAttentionStore } from '../infra/attention/pg-attention.store';
@@ -103,7 +103,7 @@ function liveAdsRecorder(liveAds: PgLiveAdsAuthority) {
   providers: [
     { provide: CREDENTIAL_BROKER, inject: [PostgresService], useFactory: (db: PostgresService): CredentialBrokerPort => createCredentialBroker(db, process.env) },
     { provide: LIVE_ADS_AUTHORITY, inject: [PostgresService], useFactory: (db: PostgresService) => new PgLiveAdsAuthority(db) },
-    { provide: OperatorSyncHealthQuery, inject: [PostgresService, SOURCE_SYNTHETIC_MODE, ATTENTION_STORE],
+    { provide: OperatorSyncHealthQuery, inject: [PostgresService, SOURCE_OPERATIONAL_MODE, ATTENTION_STORE],
       useFactory: (db: PostgresService, enabled: boolean, attentionStore: PgAttentionStore) => {
         const receiptObserver = createAttentionReceiptIntakeObserver({ enabled: attentionFeatureMode(), attentionStore, digester: () => contentDigester() });
         return new OperatorSyncHealthQuery(new PgOperatorSyncHealthReader(db), new PgSyncCheckpointStore(db, admitSyncObservation, async () => { throw new SourceIntegrationError('WORKER_NOT_CONFIGURED', 403); }, receiptObserver), enabled);

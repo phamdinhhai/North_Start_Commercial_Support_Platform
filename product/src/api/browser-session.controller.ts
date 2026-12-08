@@ -2,11 +2,12 @@ import { Controller, Get, Headers, HttpException, Inject, Optional, Post, Query,
 import { BROWSER_SESSION, BrowserSessionError, type BrowserSessionPort } from '../ports/browser-session';
 import { AUTH_CONTEXT_RESOLVER, type AuthContextResolver } from '../ports/auth';
 import { SYNTHETIC_PILOT_MODE } from '../ports/pilot-mode';
-import { SOURCE_SYNTHETIC_MODE } from '../ports/source-fixture-decoder';
+import { SOURCE_OPERATIONAL_MODE, SOURCE_SYNTHETIC_MODE } from '../ports/source-fixture-decoder';
 import { DISTRIBUTION_FEATURE_CONFIG } from '../ports/distribution';
 import type { DistributionFeatureConfig } from '../domain/distribution/distribution.types';
 import { BUILD_IDENTITY, type BuildIdentity } from '../ports/runtime-policy';
 import { resolveRuntimeClassification, RuntimePolicyError } from '../application/runtime/runtime-policy';
+import { liveSourceMode } from '../infra/source-integration/synthetic-source-mode';
 
 interface SessionReply { header(name: string, value: string | readonly string[]): SessionReply; code(status: number): SessionReply; send(body?: unknown): unknown }
 @Controller('auth')
@@ -16,7 +17,8 @@ export class BrowserSessionController {
     @Optional() @Inject(SYNTHETIC_PILOT_MODE) private readonly syntheticOnly = false,
     @Optional() @Inject(SOURCE_SYNTHETIC_MODE) private readonly sourceIntegration = false,
     @Optional() @Inject(DISTRIBUTION_FEATURE_CONFIG) private readonly distributionConfig?: DistributionFeatureConfig,
-    @Optional() @Inject(BUILD_IDENTITY) private readonly buildIdentity?: BuildIdentity) {}
+    @Optional() @Inject(BUILD_IDENTITY) private readonly buildIdentity?: BuildIdentity,
+    @Optional() @Inject(SOURCE_OPERATIONAL_MODE) private readonly sourceOperational?: boolean) {}
 
   @Get('login')
   async login(
@@ -50,10 +52,13 @@ export class BrowserSessionController {
     const view = this.sessions.viewAsync
       ? await this.sessions.viewAsync(headers, context)
       : this.sessions.view(headers, context);
+    const sourceIntegration = this.sourceOperational !== undefined
+      ? this.sourceOperational
+      : (this.sourceIntegration || liveSourceMode(process.env));
     return reply.header('Cache-Control', 'no-store').send({
       ...view,
       syntheticOnly: this.syntheticOnly,
-      sourceIntegration: this.sourceIntegration || classification.providerExecutionMode === 'live',
+      sourceIntegration,
       distributionEnabled: Boolean(this.distributionConfig?.enabled),
       runtime: {
         version: this.buildIdentity?.version ?? process.env.npm_package_version ?? '0.1.0',

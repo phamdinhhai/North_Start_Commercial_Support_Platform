@@ -5,7 +5,7 @@ import { SourceIntegrationController } from './source-integration.controller';
 import { SourceIntegrationService } from '../application/source-integration/source-integration.service';
 import { SourceFixtureIntake } from '../application/source-integration/fixture-intake';
 import { AUTH_CONTEXT_RESOLVER, type AuthContext } from '../ports/auth';
-import { SOURCE_SYNTHETIC_MODE } from '../ports/source-fixture-decoder';
+import { SOURCE_OPERATIONAL_MODE, SOURCE_SYNTHETIC_MODE } from '../ports/source-fixture-decoder';
 import { SourceIntegrationError, type SourceIntegrationStore } from '../ports/source-observation';
 
 describe('source HTTP authorization and errors', () => {
@@ -13,16 +13,19 @@ describe('source HTTP authorization and errors', () => {
   const id = '00000000-0000-4000-8000-000000000001';
   const admin: AuthContext = { workspaceId: 'local-a', userId: 'admin', role: 'admin', isDemo: false };
   const connection = { id, workspaceId: 'local-a', provider: 'pancake' as const, route: 'pancake-synthetic' as const, pageId: 'p', status: 'active' as const, health: 'SYNTHETIC_ONLY' as const };
-  async function setup(ctx: AuthContext | null = admin, enabled = true) {
+  async function setup(ctx: AuthContext | null = admin, enabled = true, operationalEnabled?: boolean) {
+    const operational = operationalEnabled ?? enabled;
     const store = { listConnections: vi.fn().mockResolvedValue([connection]), createConnection: vi.fn().mockResolvedValue(connection),
-      revokeConnection: vi.fn(), intake: vi.fn(), evidence: vi.fn(), conversationPage: vi.fn().mockResolvedValue({items:[],nextCursor:null}) } satisfies SourceIntegrationStore;
+      revokeConnection: vi.fn().mockResolvedValue({ ...connection, status: 'revoked' }), intake: vi.fn(), evidence: vi.fn().mockResolvedValue([]),
+      conversationPage: vi.fn().mockResolvedValue({items:[],nextCursor:null}) } satisfies SourceIntegrationStore;
     const authorize = vi.fn().mockRejectedValue(new SourceIntegrationError('LEAD_NOT_FOUND', 404));
-    const service = new SourceIntegrationService(store, authorize, enabled);
+    const service = new SourceIntegrationService(store, authorize, operational, { synthetic: enabled, live: operational && !enabled });
     const decoder = { decode: vi.fn(() => { throw new Error('private token raw details'); }), example: () => ({ synthetic: true }) };
     const fixture = new SourceFixtureIntake(service, decoder);
     const module = await Test.createTestingModule({ controllers: [SourceIntegrationController], providers: [
       { provide: AUTH_CONTEXT_RESOLVER, useValue: { resolve: () => ctx } }, { provide: SourceIntegrationService, useValue: service },
       { provide: SourceFixtureIntake, useValue: fixture }, { provide: SOURCE_SYNTHETIC_MODE, useValue: enabled },
+      ...(operationalEnabled !== undefined ? [{ provide: SOURCE_OPERATIONAL_MODE, useValue: operationalEnabled }] : []),
     ] }).compile();
     app = module.createNestApplication<NestFastifyApplication>(new FastifyAdapter(), { logger: false });
     app.setGlobalPrefix('v1'); await app.init(); await app.getHttpAdapter().getInstance().ready();
@@ -76,5 +79,39 @@ describe('source HTTP authorization and errors', () => {
     const res = await app.inject({ method: 'GET', url: '/v1/source-integrations/conversations?limit=2' });
     expect(res.statusCode).toBe(401);
     expect(store.conversationPage).not.toHaveBeenCalled();
+  });
+
+  it('opens operational endpoints in live operational mode while keeping synthetic fixture endpoints gated closed (404)', async () => {
+    const { store, decoder, authorize } = await setup(admin, false, true);
+    authorize.mockResolvedValueOnce(undefined);
+
+    const listRes = await app.inject({ method: 'GET', url: '/v1/source-integrations/connections' });
+    expect(listRes.statusCode).toBe(200);
+
+    const revokeRes = await app.inject({ method: 'POST', url: `/v1/source-integrations/connections/${id}/revoke`, payload: {} });
+    expect(revokeRes.statusCode).toBe(201);
+    expect(store.revokeConnection).toHaveBeenCalledWith(admin, id);
+
+    const evidenceRes = await app.inject({ method: 'GET', url: `/v1/source-integrations/leads/${id}/evidence` });
+    expect(evidenceRes.statusCode).toBe(200);
+
+    const convRes = await app.inject({ method: 'GET', url: '/v1/source-integrations/conversations?provider=zalo-oa&limit=5' });
+    expect(convRes.statusCode).toBe(200);
+    expect(store.conversationPage).toHaveBeenCalledWith('local-a', 'admin', { limit: 5, provider: 'zalo-oa', actorRole: 'admin' });
+
+    // Synthetic-only fixture endpoints must stay closed (404) when synthetic mode is off
+    for (const req of [
+      { method: 'POST' as const, url: '/v1/source-integrations/connections', payload: { provider: 'pancake', route: 'pancake-synthetic', pageId: 'p' } },
+      { method: 'GET' as const, url: `/v1/source-integrations/connections/${id}/example` },
+      { method: 'POST' as const, url: `/v1/source-integrations/connections/${id}/observations`, payload: { fixture: {}, claimResponsibility: false } },
+      { method: 'POST' as const, url: `/v1/source-integrations/connections/${id}/governed-tag-proposals`, payload: { fixture: {}, requestKey: 'k', rationale: 'r', tagRef: 't' } },
+    ]) {
+      const blocked = await app.inject(req);
+      expect(blocked.statusCode).toBe(404);
+      expect(blocked.json()).toEqual({ code: 'SOURCE_INTEGRATION_DISABLED' });
+    }
+    expect(store.createConnection).not.toHaveBeenCalled();
+    expect(decoder.decode).not.toHaveBeenCalled();
+    expect(store.intake).not.toHaveBeenCalled();
   });
 });
