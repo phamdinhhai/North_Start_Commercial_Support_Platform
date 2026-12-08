@@ -22,4 +22,3 @@ The register separates source presence from current consolidated acceptance. Mat
 | Knowledge, AI and workflow automation | Learning APIs and governed draft boundaries | M1–M2 | Productized retrieval, prompts, wait/resume and human handover |
 | Frontend workspace | Login, overview, inbox, CRM, tasks, integrations, Ads, reports and settings | M3 | Role-complete preview and continuous journey |
 | Verification and operations | CI registry, focused runners, C1 evidence and handover artifacts | M3, C1 unresolved | Canonical safe runner and integrated acceptance |
-

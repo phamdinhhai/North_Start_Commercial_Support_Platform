@@ -21,4 +21,3 @@ Marketing, Sales, Manager, and Integration workspace behavior requires an author
 ## Preview disposition
 
 The frontend shell is technically renderable. The product preview is **PARTIAL**. The exact blocker for authenticated role preview is the absent backend/session endpoint. Starting the Nest backend requires a separately owned synthetic runtime and measured process lane. No retained PostgreSQL or provider access is authorized by this report.
-

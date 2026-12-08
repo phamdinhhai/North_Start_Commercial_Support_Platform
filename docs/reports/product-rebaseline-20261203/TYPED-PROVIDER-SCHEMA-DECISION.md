@@ -23,4 +23,3 @@ Initial read-only sources are TikTok Ads and Google Ads. TikTok uses advertiser-
 ## Gate
 
 Implementation begins after the integrated candidate passes the applicable commercial integrity review and Core schema compatibility checks. No migration file, durable worker, credential store, or scheduler was added in this checkpoint.
-

@@ -1,9 +1,9 @@
 # Wave 7 Product Acceptance Matrix (§15 Verification Charter)
 
-**Date:** 2026-12-08  
-**Branch:** `candidate/integrated-ads-j02-j01`  
-**Scope:** Wave 7 — Structured Flexibility, Opinionated Defaults & Progressive Complexity (`CAP-W7-01..10`)  
-**Governing Sources:** `docs/canonical/DOMAIN_INVARIANTS.md` (`I-01..I-12`), `ADR-005..013`, [PRODUCT_DESIGN_DOCTRINE.md](file:///D:/AI-for-Enterprise/ns-integrated-candidate/docs/north-star/PRODUCT_DESIGN_DOCTRINE.md), [CAPABILITY_DESIGN_DECISION_REGISTER.md](file:///D:/AI-for-Enterprise/ns-integrated-candidate/docs/architecture/CAPABILITY_DESIGN_DECISION_REGISTER.md), and baseline [PRODUCT-JOURNEY-REGISTER.md](file:///D:/AI-for-Enterprise/ns-integrated-candidate/docs/reports/product-operationalization/PRODUCT-JOURNEY-REGISTER.md).
+**Date:** 2026-12-08
+**Branch:** `candidate/integrated-ads-j02-j01`
+**Scope:** Wave 7 — Structured Flexibility, Opinionated Defaults & Progressive Complexity (`CAP-W7-01..10`)
+**Governing Sources:** `docs/canonical/DOMAIN_INVARIANTS.md` (`I-01..I-12`), `ADR-005..013`, [PRODUCT_DESIGN_DOCTRINE.md](docs/north-star/PRODUCT_DESIGN_DOCTRINE.md), [CAPABILITY_DESIGN_DECISION_REGISTER.md](docs/architecture/CAPABILITY_DESIGN_DECISION_REGISTER.md), and baseline [PRODUCT-JOURNEY-REGISTER.md](docs/reports/product-operationalization/PRODUCT-JOURNEY-REGISTER.md).
 
 ---
 

@@ -1,8 +1,8 @@
 # Capability Design Decision Register — Wave 7 (§13 Governance)
 
-**Owner:** Product & Architecture  
-**Status:** Normative Architecture Register (Tier 2 — operationalizes `PRODUCT_DESIGN_DOCTRINE.md`)  
-**Date:** 2026-12-08  
+**Owner:** Product & Architecture
+**Status:** Normative Architecture Register (Tier 2 — operationalizes `PRODUCT_DESIGN_DOCTRINE.md`)
+**Date:** 2026-12-08
 **Canonical & ADR Anchors:** `I-01..I-12` (`docs/canonical/DOMAIN_INVARIANTS.md`), `ADR-005..013`, `045_native_crm_core_and_education_profile`, `048_workflow_automation_and_copilot`, `049_revenue_orders_payments_attribution`, `051_adr012_organization_and_identity_graph`.
 
 ---

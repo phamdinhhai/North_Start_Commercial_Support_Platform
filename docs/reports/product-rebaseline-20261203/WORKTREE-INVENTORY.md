@@ -14,4 +14,3 @@ The full porcelain listing is preserved in `inventory/worktrees.txt`. No worktre
 ## Cleanup rule
 
 Every task worktree requires a clean-state check, owner confirmation, untracked-file review, unique-commit review, evidence preservation, and a recovery reference before normal `git worktree remove`. Forced removal is prohibited for this audit.
-

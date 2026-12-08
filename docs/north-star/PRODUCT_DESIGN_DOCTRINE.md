@@ -1,9 +1,9 @@
 # Product Design Doctrine — Structured Flexibility, Opinionated Defaults & Progressive Complexity
 
-**Owner:** Product & Architecture  
-**Status:** Active Operational Doctrine (Tier 2 — Strategic / Product Design)  
-**Effective Date:** 2026-12-08  
-**Authority Hierarchy:** Subordinate to Tier 1 `docs/canonical/DOMAIN_INVARIANTS.md` (`I-01..I-12`) and `docs/canonical/OPEN_DECISIONS.md`. Operationalizes `ADR-005..013` and `docs/north-star/NORTH_STAR.md`.  
+**Owner:** Product & Architecture
+**Status:** Active Operational Doctrine (Tier 2 — Strategic / Product Design)
+**Effective Date:** 2026-12-08
+**Authority Hierarchy:** Subordinate to Tier 1 `docs/canonical/DOMAIN_INVARIANTS.md` (`I-01..I-12`) and `docs/canonical/OPEN_DECISIONS.md`. Operationalizes `ADR-005..013` and `docs/north-star/NORTH_STAR.md`.
 **Implementation Grounding:** `045_native_crm_core_and_education_profile`, `048_workflow_automation_and_copilot`, `049_revenue_orders_payments_attribution`, `051_adr012_organization_and_identity_graph`.
 
 ---
@@ -154,8 +154,8 @@ Reporting APIs and dashboards **must never blend** estimated pipeline value with
 ## 12. Doctrine Acceptance Criteria
 
 A Wave 7 capability or UI surface conforms to this doctrine only when:
-1. It is explicitly classified across Layers 1–5 and registered with all 10 governance fields in [CAPABILITY_DESIGN_DECISION_REGISTER.md](file:///D:/AI-for-Enterprise/ns-integrated-candidate/docs/architecture/CAPABILITY_DESIGN_DECISION_REGISTER.md).
+1. It is explicitly classified across Layers 1–5 and registered with all 10 governance fields in [CAPABILITY_DESIGN_DECISION_REGISTER.md](docs/architecture/CAPABILITY_DESIGN_DECISION_REGISTER.md).
 2. Zero Layer 1 invariants (`I-01..I-12`) or ADR boundaries (`ADR-005..013`) are relaxed or made toggleable.
 3. Everyday Sales operators encounter zero admin clutter (`Tier 1–3` progressive disclosure enforced in UI and API RBAC).
 4. Every contextual mandatory field supports an honest, auditable `UNKNOWN` exception (`I-08`, `I-12`).
-5. All 7 realistic business journeys and quantitative UX targets pass in [WAVE7-PRODUCT-ACCEPTANCE-MATRIX.md](file:///D:/AI-for-Enterprise/ns-integrated-candidate/docs/reports/product-operationalization/wave-7/WAVE7-PRODUCT-ACCEPTANCE-MATRIX.md).
+5. All 7 realistic business journeys and quantitative UX targets pass in [WAVE7-PRODUCT-ACCEPTANCE-MATRIX.md](docs/reports/product-operationalization/wave-7/WAVE7-PRODUCT-ACCEPTANCE-MATRIX.md).

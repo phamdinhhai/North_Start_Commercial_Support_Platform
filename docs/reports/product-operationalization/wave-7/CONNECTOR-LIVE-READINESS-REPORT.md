@@ -1,10 +1,10 @@
 # Wave 7 Live Provider Operational Readiness & Connector Parity Report (W7-F)
 
-**Date:** 2026-12-08  
-**Branch:** `candidate/integrated-ads-j02-j01`  
-**Owner Doctrine Basis:** §15 (*"Continue live provider delivery and operational readiness in parallel"*)  
-**Automated Verifier:** [verify-connector-live-readiness.mjs](file:///D:/AI-for-Enterprise/ns-integrated-candidate/product/scripts/verify-connector-live-readiness.mjs)  
-**Regression Test Suite:** [verify-connector-live-readiness.test.mjs](file:///D:/AI-for-Enterprise/ns-integrated-candidate/product/scripts/verify-connector-live-readiness.test.mjs)
+**Date:** 2026-12-08
+**Branch:** `candidate/integrated-ads-j02-j01`
+**Owner Doctrine Basis:** §15 (*"Continue live provider delivery and operational readiness in parallel"*)
+**Automated Verifier:** [verify-connector-live-readiness.mjs](product/scripts/verify-connector-live-readiness.mjs)
+**Regression Test Suite:** [verify-connector-live-readiness.test.mjs](product/scripts/verify-connector-live-readiness.test.mjs)
 
 > **ZERO-SECRET-LEAK RULE:** Never paste, commit, or echo real API keys, tokens, PEM private keys, OIDC secrets, or `DATABASE_URL` passwords in chat, logs, or reports. All workspace credentials are submitted once over HTTPS Admin endpoints (`Cache-Control: no-store`) and sealed via AES-256-GCM PostgreSQL custody (`PgCredentialBroker`).
 
