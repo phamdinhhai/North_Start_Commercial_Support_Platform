@@ -3,7 +3,7 @@ import { Suspense, type ReactNode } from 'react';
 import { Link, useLocation } from 'react-router';
 import {
   BarChart3, BookOpen, ChartNoAxesCombined, Compass, ContactRound, KanbanSquare, LayoutDashboard,
-  ListChecks, LogOut, MessagesSquare, Plug, RefreshCw, ScanLine, Settings, Users,
+  ListChecks, LogOut, MessagesSquare, Plug, RefreshCw, ScanLine, Settings, SlidersHorizontal, Users,
 } from 'lucide-react';
 import {
   SidebarProvider, SidebarTrigger, Sidebar, SidebarHeader, SidebarContent, SidebarGroup,
@@ -11,7 +11,7 @@ import {
 } from '@/components/ui/sidebar';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
-import { useSession, subjectLabel } from '@/providers/north-start';
+import { NorthStartPermissionProvider, useSession, subjectLabel } from '@/providers/north-start';
 import { useSessionActions } from './useSessionActions';
 
 const navigation = [
@@ -23,6 +23,7 @@ const navigation = [
   ['/tasks', 'Công việc & Theo dõi', ListChecks],
   ['/ads', 'Quảng cáo & Chiến dịch', ChartNoAxesCombined],
   ['/knowledge', 'Kho tri thức', BookOpen],
+  ['/operations', 'Điều hành & SLA', SlidersHorizontal],
   ['/intelligence', 'Thông tin thương mại', ScanLine],
   ['/integrations', 'Trung tâm tích hợp', Plug],
   ['/reports', 'Báo cáo & Phân tích', BarChart3],
@@ -34,8 +35,11 @@ function matches(pathname: string, path: string) {
 }
 
 function AppSidebar() {
+  const { session } = useSession();
+  const canManage = NorthStartPermissionProvider.canManage(session);
   const { pathname } = useLocation();
   const { setOpenMobile } = useSidebar();
+  const visibleNavigation = navigation.filter(([to]) => to !== '/operations' || canManage);
   return (
     <Sidebar variant="floating" collapsible="icon">
       <SidebarHeader className="pb-5 pt-4">
@@ -51,7 +55,7 @@ function AppSidebar() {
           <SidebarGroupContent>
             <nav aria-label="Điều hướng chính">
               <SidebarMenu>
-                {navigation.map(([to, label, Icon]) => {
+                {visibleNavigation.map(([to, label, Icon]) => {
                   const active = matches(pathname, to);
                   return <SidebarMenuItem key={to}>
                     <SidebarMenuButton className="h-10" isActive={active} tooltip={label}
