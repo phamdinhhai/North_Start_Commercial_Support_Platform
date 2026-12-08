@@ -101,11 +101,11 @@ suite('PgWorkflowAutomationStore PostgreSQL integration (migration 048)', () => 
          chronology_status, deadline_status, due_at, is_synthetic
        )
        VALUES (
-         $1, $2, $3, 'pancake', 'page-wf-1', 'conv-sla-1', 'pancake:page-wf-1:conv-sla-1',
-         'lead', 'lead:' || $4::text, $4, $5, 1, 'BREACHING',
+         $1::uuid, $2, $3::uuid, 'pancake', 'page-wf-1', 'conv-sla-1', 'pancake:page-wf-1:conv-sla-1',
+         'lead', $7, $4::uuid, $5::uuid, 1, 'BREACHING',
          'ORDERED', 'COMPUTED', $6::timestamptz, true
        )`,
-      [obligationId, workspaceId, connectionId, assignedLeadId, randomUUID(), oldTime],
+      [obligationId, workspaceId, connectionId, assignedLeadId, randomUUID(), oldTime, `lead:${assignedLeadId}`],
     );
 
     // 4. Collect findings across all 5 rules (external work item MUST NOT be flagged!)
