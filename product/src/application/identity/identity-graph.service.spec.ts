@@ -92,6 +92,7 @@ function makeMockStore(): IdentityGraphStore {
     createIdentityLink: vi.fn(async (input): Promise<IdentityLinkRecordView> => ({
       id: linkId,
       ...input,
+      hasDownstreamReference: true,
       evidenceTier: 'known',
       status: 'active',
       createdAt: '2026-12-08T07:02:00Z',
@@ -101,6 +102,7 @@ function makeMockStore(): IdentityGraphStore {
     getIdentityLink: vi.fn(async (ws, id): Promise<IdentityLinkRecordView | null> =>
       ws === 'ws-edu' && id === linkId ? sampleLink : null,
     ),
+    hasActiveDownstreamReferences: vi.fn(async () => true),
     unlinkIdentityLink: vi.fn(async (input) => ({
       link: { ...sampleLink, id: input.targetLinkId, status: 'unlinked' as const },
       unlinkRecord: {
@@ -171,5 +173,70 @@ describe('IdentityGraphService (ADR-012)', () => {
     });
     expect(dismissed.status).toBe('dismissed');
     expect(dismissed.dismissReasonCode).toBe('SHARED_GUARDIAN_PHONE');
+  });
+
+  it('denies sales, viewer, and demo roles from enumerating workspace identity records (GR08-F07)', async () => {
+    const store = makeMockStore();
+    const svc = new IdentityGraphService(store);
+    const orgId = randomUUID();
+    const deniedContexts: AuthContext[] = [
+      makeAuth('sales'),
+      makeAuth('viewer'),
+      { userId: 'demo-admin', workspaceId: 'ws-edu', role: 'admin', isDemo: true },
+    ];
+
+    for (const ctx of deniedContexts) {
+      await expect(svc.listOrganizations(ctx)).rejects.toMatchObject({ code: 'FORBIDDEN', status: 403 });
+      await expect(svc.listOrganizationLinks(ctx, orgId)).rejects.toMatchObject({ code: 'FORBIDDEN', status: 403 });
+      await expect(svc.listCandidates(ctx)).rejects.toMatchObject({ code: 'FORBIDDEN', status: 403 });
+      await expect(svc.listIdentityLinks(ctx)).rejects.toMatchObject({ code: 'FORBIDDEN', status: 403 });
+    }
+    await expect(
+      svc.createOrganization(
+        { userId: 'demo-admin', workspaceId: 'ws-edu', role: 'admin', isDemo: true },
+        { displayName: 'Demo Org', organizationKind: 'household' },
+      ),
+    ).rejects.toMatchObject({ code: 'FORBIDDEN', status: 403 });
+  });
+
+  it('ignores client-supplied hasDownstreamReference:false and derives downstream alerts server-side (GR08-F07)', async () => {
+    const store = makeMockStore();
+    const linkNoStoredFlag: IdentityLinkRecordView = {
+      id: randomUUID(),
+      workspaceId: 'ws-edu',
+      linkType: 'customer_household_guardian_link',
+      sourceEntityRef: 'customer:c1',
+      targetEntityRef: 'customer:c2',
+      evidenceTier: 'known',
+      evidenceRefs: ['ev:1'],
+      reason: 'Confirmed',
+      actorUserId: 'user-manager',
+      hasDownstreamReference: false,
+      status: 'active',
+      createdAt: '2026-12-08T07:02:00Z',
+      autoMerged: false,
+    };
+    store.getIdentityLink = vi.fn(async () => linkNoStoredFlag);
+    store.hasActiveDownstreamReferences = vi.fn(async () => true);
+
+    const svc = new IdentityGraphService(store);
+    await svc.createIdentityLink(makeAuth('manager'), {
+      linkType: 'customer_household_guardian_link',
+      sourceEntityRef: 'customer:c1',
+      targetEntityRef: 'customer:c2',
+      evidenceRefs: ['ev:1'],
+      reason: 'Client attempted to spoof false',
+      hasDownstreamReference: false,
+    });
+    expect(store.createIdentityLink).toHaveBeenCalledWith(
+      expect.not.objectContaining({ hasDownstreamReference: false }),
+    );
+
+    const undone = await svc.unlinkIdentityLink(makeAuth('manager'), linkNoStoredFlag.id, {
+      reason: 'Undo after downstream deal created',
+      evidenceRef: 'audit:99',
+    });
+    expect(store.hasActiveDownstreamReferences).toHaveBeenCalledWith('ws-edu', ['customer:c1', 'customer:c2']);
+    expect(undone.unlinkRecord.emittedAlertCode).toBe('IDENTITY_LINK_REVERSED_REVIEW');
   });
 });

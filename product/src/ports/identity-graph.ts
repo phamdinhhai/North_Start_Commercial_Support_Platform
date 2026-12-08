@@ -133,7 +133,6 @@ export interface CreateIdentityLinkStoreInput {
   readonly evidenceRefs: readonly string[];
   readonly reason: string;
   readonly actorUserId: string;
-  readonly hasDownstreamReference: boolean;
 }
 
 export interface IdentityGraphStore {
@@ -154,6 +153,10 @@ export interface IdentityGraphStore {
   createIdentityLink(input: CreateIdentityLinkStoreInput): Promise<IdentityLinkRecordView>;
   listIdentityLinks(workspaceId: string, status?: 'active' | 'unlinked'): Promise<readonly IdentityLinkRecordView[]>;
   getIdentityLink(workspaceId: string, linkId: string): Promise<IdentityLinkRecordView | null>;
+  hasActiveDownstreamReferences?(
+    workspaceId: string,
+    refs: readonly string[],
+  ): Promise<boolean>;
   unlinkIdentityLink(input: {
     readonly workspaceId: string;
     readonly targetLinkId: string;

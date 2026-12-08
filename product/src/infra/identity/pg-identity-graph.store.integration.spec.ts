@@ -123,9 +123,9 @@ suite('PgIdentityGraphStore PostgreSQL integration (migration 051 — ADR-012)',
       evidenceRefs: ['receipt:r-1'],
       reason: 'Verified guardian household association',
       actorUserId: adminA,
-      hasDownstreamReference: true,
     });
     expect(link.status).toBe('active');
+    expect(link.hasDownstreamReference).toBe(false);
     expect(await store.getIdentityLink(wsB, link.id)).toBeNull();
 
     // Physical DELETE on crm_identity_link_record is strictly prohibited by DB trigger

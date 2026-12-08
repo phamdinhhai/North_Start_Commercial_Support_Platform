@@ -36,6 +36,14 @@ function requireAuth(ctx: AuthContext | null): AuthContext {
   return ctx;
 }
 
+function requireAdminOrManager(ctx: AuthContext | null): AuthContext {
+  const auth = requireAuth(ctx);
+  if (auth.isDemo || (auth.role !== 'admin' && auth.role !== 'manager')) {
+    throw new IdentityGraphAppError('FORBIDDEN', 403, 'Admin or manager role required');
+  }
+  return auth;
+}
+
 function asObj(body: unknown): Record<string, unknown> {
   if (!body || typeof body !== 'object' || Array.isArray(body)) {
     throw new IdentityGraphAppError('INPUT_INVALID', 400, 'Request body must be a JSON object');
@@ -87,14 +95,14 @@ export class IdentityGraphService {
   }
 
   async listOrganizations(ctx: AuthContext | null): Promise<readonly CrmOrganization[]> {
-    const auth = requireAuth(ctx);
+    const auth = requireAdminOrManager(ctx);
     return this.durableStore().listOrganizations(auth.workspaceId);
   }
 
   async createOrganization(ctx: AuthContext | null, body: unknown): Promise<CrmOrganization> {
     const auth = requireAuth(ctx);
-    if (auth.role === 'viewer') {
-      throw new IdentityGraphAppError('FORBIDDEN', 403, 'Viewer cannot create organizations');
+    if (auth.isDemo || auth.role === 'viewer') {
+      throw new IdentityGraphAppError('FORBIDDEN', 403, 'Viewer or demo sessions cannot create organizations');
     }
     const obj = asObj(body);
     const displayName = requireText(obj.displayName, 'displayName', 200);
@@ -121,7 +129,7 @@ export class IdentityGraphService {
     ctx: AuthContext | null,
     organizationId: string,
   ): Promise<readonly CustomerOrganizationLinkRecord[]> {
-    const auth = requireAuth(ctx);
+    const auth = requireAdminOrManager(ctx);
     const orgId = requireUuid(organizationId, 'organizationId');
     const org = await this.durableStore().getOrganization(auth.workspaceId, orgId);
     if (!org) throw new IdentityGraphAppError('NOT_FOUND', 404, 'Organization not found');
@@ -134,7 +142,7 @@ export class IdentityGraphService {
     body: unknown,
   ): Promise<CustomerOrganizationLinkRecord> {
     const auth = requireAuth(ctx);
-    if (auth.role !== 'admin' && auth.role !== 'manager') {
+    if (auth.isDemo || (auth.role !== 'admin' && auth.role !== 'manager')) {
       throw new IdentityGraphAppError('UNAUTHORIZED_ACTOR', 403, 'Admin or manager role required');
     }
     const orgId = requireUuid(organizationId, 'organizationId');
@@ -167,7 +175,7 @@ export class IdentityGraphService {
     ctx: AuthContext | null,
     status?: string,
   ): Promise<readonly IdentityCandidateRecord[]> {
-    const auth = requireAuth(ctx);
+    const auth = requireAdminOrManager(ctx);
     const validStatus =
       status === 'pending_review' || status === 'linked' || status === 'dismissed' ? status : undefined;
     return this.durableStore().listCandidates(auth.workspaceId, validStatus);
@@ -179,6 +187,9 @@ export class IdentityGraphService {
     body: unknown,
   ): Promise<IdentityCandidateRecord> {
     const auth = requireAuth(ctx);
+    if (auth.isDemo) {
+      throw new IdentityGraphAppError('FORBIDDEN', 403, 'Demo sessions cannot dismiss identity candidates');
+    }
     const id = requireUuid(candidateId, 'candidateId');
     const obj = asObj(body);
     const reasonCode = validateCandidateDismiss({
@@ -201,13 +212,16 @@ export class IdentityGraphService {
     ctx: AuthContext | null,
     status?: string,
   ): Promise<readonly IdentityLinkRecordView[]> {
-    const auth = requireAuth(ctx);
+    const auth = requireAdminOrManager(ctx);
     const validStatus = status === 'active' || status === 'unlinked' ? status : undefined;
     return this.durableStore().listIdentityLinks(auth.workspaceId, validStatus);
   }
 
   async createIdentityLink(ctx: AuthContext | null, body: unknown): Promise<IdentityLinkRecordView> {
     const auth = requireAuth(ctx);
+    if (auth.isDemo) {
+      throw new IdentityGraphAppError('FORBIDDEN', 403, 'Demo sessions cannot create identity links');
+    }
     const obj = asObj(body);
     const evidenceRefs = Array.isArray(obj.evidenceRefs)
       ? obj.evidenceRefs.filter((v): v is string => typeof v === 'string')
@@ -232,7 +246,6 @@ export class IdentityGraphService {
       evidenceRefs: validated.evidenceRefs,
       reason: validated.reason,
       actorUserId: auth.userId,
-      hasDownstreamReference: obj.hasDownstreamReference === true,
     });
   }
 
@@ -242,10 +255,21 @@ export class IdentityGraphService {
     body: unknown,
   ): Promise<{ readonly link: IdentityLinkRecordView; readonly unlinkRecord: IdentityUnlinkRecordView }> {
     const auth = requireAuth(ctx);
+    if (auth.isDemo) {
+      throw new IdentityGraphAppError('FORBIDDEN', 403, 'Demo sessions cannot unlink identity links');
+    }
     const id = requireUuid(linkId, 'linkId');
-    const existing = await this.durableStore().getIdentityLink(auth.workspaceId, id);
+    const store = this.durableStore();
+    const existing = await store.getIdentityLink(auth.workspaceId, id);
     if (!existing) throw new IdentityGraphAppError('NOT_FOUND', 404, 'Identity link not found');
 
+    // GR08-F07: Re-evaluate downstream references server-side at unlink time as well as creation time.
+    const liveDownstream = store.hasActiveDownstreamReferences
+      ? await store.hasActiveDownstreamReferences(auth.workspaceId, [
+          existing.sourceEntityRef,
+          existing.targetEntityRef,
+        ])
+      : false;
     const obj = asObj(body);
     const validated = validateIdentityUnlink({
       actorWorkspaceId: auth.workspaceId,
@@ -254,7 +278,7 @@ export class IdentityGraphService {
       currentStatus: existing.status,
       reason: typeof obj.reason === 'string' ? obj.reason : null,
       evidenceRef: typeof obj.evidenceRef === 'string' ? obj.evidenceRef : null,
-      hasDownstreamReference: existing.hasDownstreamReference,
+      hasDownstreamReference: existing.hasDownstreamReference || liveDownstream,
     });
 
     const result = await this.durableStore().unlinkIdentityLink({

@@ -18,7 +18,66 @@ import type {
   IdentityUnlinkRecordView,
   RecordIdentityCandidateInput,
 } from '../../ports/identity-graph';
-import type { PostgresService } from '../postgres/postgres.service';
+import type { PostgresService, SqlExecutor } from '../postgres/postgres.service';
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function extractTypedUuidRefs(refs: readonly string[]): {
+  readonly customerIds: readonly string[];
+  readonly leadIds: readonly string[];
+} {
+  const customerIds: string[] = [];
+  const leadIds: string[] = [];
+  for (const raw of refs) {
+    const trimmed = raw.trim();
+    const idx = trimmed.indexOf(':');
+    if (idx <= 0) continue;
+    const prefix = trimmed.slice(0, idx).toLowerCase();
+    const id = trimmed.slice(idx + 1).trim();
+    if (!UUID_RE.test(id)) continue;
+    if (prefix === 'customer') customerIds.push(id);
+    else if (prefix === 'lead') leadIds.push(id);
+  }
+  return { customerIds, leadIds };
+}
+
+async function detectDownstreamReferences(
+  exec: SqlExecutor,
+  workspaceId: string,
+  refs: readonly string[],
+): Promise<boolean> {
+  const { customerIds, leadIds } = extractTypedUuidRefs(refs);
+  if (customerIds.length === 0 && leadIds.length === 0) return false;
+  const res = await exec.query<{ exists_ref: boolean }>(
+    `SELECT (
+       EXISTS (
+         SELECT 1 FROM crm_deal
+          WHERE workspace_id = $1
+            AND ((cardinality($2::uuid[]) > 0 AND customer_id = ANY($2::uuid[]))
+              OR (cardinality($3::uuid[]) > 0 AND lead_id = ANY($3::uuid[])))
+       )
+       OR EXISTS (
+         SELECT 1 FROM crm_order
+          WHERE workspace_id = $1
+            AND ((cardinality($2::uuid[]) > 0 AND customer_id = ANY($2::uuid[]))
+              OR (cardinality($3::uuid[]) > 0 AND lead_id = ANY($3::uuid[])))
+       )
+       OR EXISTS (
+         SELECT 1 FROM handoff
+          WHERE workspace_id = $1
+            AND cardinality($3::uuid[]) > 0 AND lead_id = ANY($3::uuid[])
+       )
+       OR EXISTS (
+         SELECT 1 FROM crm_customer_lead_link
+          WHERE workspace_id = $1
+            AND ((cardinality($2::uuid[]) > 0 AND customer_id = ANY($2::uuid[]))
+              OR (cardinality($3::uuid[]) > 0 AND lead_id = ANY($3::uuid[])))
+       )
+     ) AS exists_ref`,
+    [workspaceId, customerIds, leadIds],
+  );
+  return Boolean(res.rows[0]?.exists_ref);
+}
 
 function iso(v: Date | string): string {
   return v instanceof Date ? v.toISOString() : String(v);
@@ -264,9 +323,17 @@ export class PgIdentityGraphStore implements IdentityGraphStore {
     return res.rows[0] ? mapCandidate(res.rows[0]) : null;
   }
 
+  async hasActiveDownstreamReferences(workspaceId: string, refs: readonly string[]): Promise<boolean> {
+    return detectDownstreamReferences(this.db, workspaceId, refs);
+  }
+
   async createIdentityLink(input: CreateIdentityLinkStoreInput): Promise<IdentityLinkRecordView> {
     return this.db.withTransaction(async (tx) => {
       const id = randomUUID();
+      const hasDownstreamReference = await detectDownstreamReferences(tx, input.workspaceId, [
+        input.sourceEntityRef,
+        input.targetEntityRef,
+      ]);
       const res = await tx.query<Record<string, unknown>>(
         `INSERT INTO crm_identity_link_record (
            id, workspace_id, link_type, source_entity_ref, target_entity_ref,
@@ -283,7 +350,7 @@ export class PgIdentityGraphStore implements IdentityGraphStore {
           JSON.stringify(input.evidenceRefs),
           input.reason,
           input.actorUserId,
-          input.hasDownstreamReference,
+          hasDownstreamReference,
         ],
       );
       await tx.query(
@@ -293,7 +360,11 @@ export class PgIdentityGraphStore implements IdentityGraphStore {
           id,
           input.workspaceId,
           input.actorUserId,
-          JSON.stringify({ linkType: input.linkType, evidenceRefs: input.evidenceRefs }),
+          JSON.stringify({
+            linkType: input.linkType,
+            evidenceRefs: input.evidenceRefs,
+            hasDownstreamReference,
+          }),
           input.reason,
         ],
       );
