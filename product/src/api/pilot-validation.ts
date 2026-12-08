@@ -90,7 +90,7 @@ const PARTIES: readonly ResponsibleParty[] = ['internal', 'external'];
 const ORIGINS: readonly WorkOrigin[] = ['explicit-request', 'explicit-commitment', 'policy-sla', 'inferred'];
 const EVIDENCE: readonly CompletionEvidence[] = ['observed', 'declared', 'inferred', 'absent', 'conflicted'];
 const OUTCOMES = ['Won', 'Lost', 'Unknown'] as const;
-const STAGES = ['Contacting', 'Follow-up'] as const;
+const STAGES = ['Contacting', 'Follow-up', 'FollowUp'] as const;
 
 export function validateIntakeBody(body: RawBody): BoundaryError[] {
   const out: BoundaryError[] = [];

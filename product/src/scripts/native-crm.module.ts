@@ -1,15 +1,23 @@
 import { Module } from '@nestjs/common';
 import { ManualAdapter } from '../adapters/manual/manual-adapter';
+import { IdentityGraphController } from '../api/identity-graph.controller';
 import { NativeCrmController } from '../api/native-crm.controller';
+import { IdentityGraphService } from '../application/identity/identity-graph.service';
 import { NativeCrmService } from '../application/crm/native-crm.service';
 import { PilotLoopService } from '../application/pilot/pilot-loop.service';
 import { AuditStore } from '../infra/audit/audit-store';
 import { createNativeCrmStore } from '../infra/crm/pg-native-crm.store';
+import { PgIdentityGraphStore } from '../infra/identity/pg-identity-graph.store';
 import { InMemoryPilotStore } from '../infra/pilot/in-memory-pilot.store';
 import { PgPilotStore } from '../infra/postgres/pg-pilot.store';
 import { PostgresModule } from '../infra/postgres/postgres.module';
 import { PostgresService, resolvePilotStoreMode } from '../infra/postgres/postgres.service';
 import { RbacService } from '../infra/rbac/rbac.service';
+import {
+  IDENTITY_GRAPH_SERVICE,
+  IDENTITY_GRAPH_STORE,
+  type IdentityGraphStore,
+} from '../ports/identity-graph';
 import { NATIVE_CRM_SERVICE, NATIVE_CRM_STORE, type NativeCrmStore } from '../ports/native-crm';
 import { PILOT_STORE, type PilotLoopStore } from '../ports/pilot-loop.store';
 import { SYNTHETIC_PILOT_MODE } from '../ports/pilot-mode';
@@ -27,7 +35,7 @@ import { PilotLoopModule } from './pilot-loop.module';
  */
 @Module({
   imports: [PostgresModule, PilotLoopModule],
-  controllers: [NativeCrmController],
+  controllers: [NativeCrmController, IdentityGraphController],
   providers: [
     RbacService,
     { provide: LEAD_ACCESS_POLICY, useExisting: RbacService },
@@ -59,7 +67,26 @@ import { PilotLoopModule } from './pilot-loop.module';
         new NativeCrmService(store, pilotLoop, rbac),
     },
     { provide: NATIVE_CRM_SERVICE, useExisting: NativeCrmService },
+    {
+      provide: IDENTITY_GRAPH_STORE,
+      inject: [PostgresService],
+      useFactory: (db: PostgresService): IdentityGraphStore | null =>
+        resolvePilotStoreMode() === 'postgres' ? new PgIdentityGraphStore(db) : null,
+    },
+    {
+      provide: IDENTITY_GRAPH_SERVICE,
+      inject: [IDENTITY_GRAPH_STORE],
+      useFactory: (store: IdentityGraphStore | null) => new IdentityGraphService(store),
+    },
+    { provide: IdentityGraphService, useExisting: IDENTITY_GRAPH_SERVICE },
   ],
-  exports: [NATIVE_CRM_STORE, NATIVE_CRM_SERVICE, NativeCrmService],
+  exports: [
+    NATIVE_CRM_STORE,
+    NATIVE_CRM_SERVICE,
+    NativeCrmService,
+    IDENTITY_GRAPH_STORE,
+    IDENTITY_GRAPH_SERVICE,
+    IdentityGraphService,
+  ],
 })
 export class NativeCrmModule {}

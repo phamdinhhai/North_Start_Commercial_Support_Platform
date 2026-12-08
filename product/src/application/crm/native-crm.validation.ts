@@ -24,7 +24,7 @@ export const CURRENCY_RE = /^[A-Z]{3}$/;
 const OPERATING_MODES = new Set<CrmOperatingMode>(['native_crm', 'crm_connected']);
 const FIELD_TYPES = new Set<CrmCustomFieldType>(['text', 'select', 'date', 'number', 'boolean']);
 const CANONICAL_HINTS = new Set<CrmCanonicalStateHint>([
-  'New', 'Accepted', 'Contacting', 'Follow-up', 'Won', 'Lost', 'Unknown',
+  'New', 'Accepted', 'Contacting', 'FollowUp', 'Follow-up', 'Won', 'Lost', 'Unknown',
 ]);
 const INTAKE_MODES = new Set<CrmIntakeMode>(['manual_capture', 'conversation_link']);
 const SOURCE_CHANNELS = new Set<CrmSourceChannel>([

@@ -12,7 +12,7 @@ export type CrmOperatingMode = 'native_crm' | 'crm_connected';
 
 export type CrmCustomFieldType = 'text' | 'select' | 'date' | 'number' | 'boolean';
 
-export type CrmCanonicalStateHint = 'New' | 'Accepted' | 'Contacting' | 'Follow-up' | 'Won' | 'Lost' | 'Unknown';
+export type CrmCanonicalStateHint = 'New' | 'Accepted' | 'Contacting' | 'FollowUp' | 'Follow-up' | 'Won' | 'Lost' | 'Unknown';
 
 export interface CrmCustomFieldDefinition {
   readonly key: string;

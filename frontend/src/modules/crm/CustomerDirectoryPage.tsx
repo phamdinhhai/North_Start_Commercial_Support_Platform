@@ -10,6 +10,7 @@ import { Label } from '@/components/ui/label';
 import { EmptyState, ErrorNotice, PageTitle, StatusBadge, useRemote } from '@/app/shared';
 import { northStart, NorthStartPermissionProvider, useSession, workspaceClassification, type LeadRecord } from '@/providers/north-start';
 import type { CrmCustomerChannel, CrmCustomerLinkedLead, CrmCustomerRecord } from '@/api/crm-types';
+import { OrganizationIdentityPanel } from './OrganizationIdentityPanel';
 
 function resolveCustomerId(customer: CrmCustomerRecord): string {
   return customer.customerId ?? customer.id ?? '';
@@ -264,6 +265,8 @@ export function CustomerDirectoryPage() {
           })}
         </div>
       )}
+
+      <OrganizationIdentityPanel revision={revision} />
 
       {createOpen && (
         <Dialog open onOpenChange={open => { if (!open && !busy) setCreateOpen(false); }}>

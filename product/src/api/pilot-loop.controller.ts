@@ -258,14 +258,15 @@ export class PilotLoopController {
   async advance(
     @Headers() headers: Record<string, string | undefined>,
     @Param('leadId') leadId: string,
-    @Body() body: { to: 'Contacting' | 'Follow-up'; reason: string },
+    @Body() body: { to: 'Contacting' | 'Follow-up' | 'FollowUp'; reason: string },
   ) {
     try {
       const ctx = this.mutationCtx(headers);
       check(validateAdvanceBody(body), body);
       this.checkLeadId(leadId);
       await this.authorizedView(ctx, leadId);
-      const state = await this.loop.advance(leadId as LeadId, { to: body.to, actor: ctx.userId, reason: body.reason });
+      const normalizedTo: 'Contacting' | 'Follow-up' = body.to === 'FollowUp' ? 'Follow-up' : body.to;
+      const state = await this.loop.advance(leadId as LeadId, { to: normalizedTo, actor: ctx.userId, reason: body.reason });
       return { leadStatus: state.lead.status };
     } catch (err) {
       throw toHttpException(err);
