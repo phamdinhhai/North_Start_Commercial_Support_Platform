@@ -22,6 +22,8 @@ const SettingsPage = lazy(() => import('@/modules/settings/SettingsPage').then(m
 const InboxPage = lazy(() => import('@/modules/inbox/InboxPage'));
 const AdsPage = lazy(() => import('@/modules/ads/AdsPage'));
 const KnowledgePage = lazy(() => import('@/modules/knowledge/KnowledgePage').then(module => ({ default: module.KnowledgePage })));
+const OperationsCenterPage = lazy(() => import('@/modules/operations/OperationsCenterPage').then(module => ({ default: module.OperationsCenterPage })));
+const RevenueIntelligencePage = lazy(() => import('@/modules/revenue/RevenueIntelligencePage').then(module => ({ default: module.RevenueIntelligencePage })));
 
 function Workspace(){const {session,generation}=useSession();return session.authenticated?<WorkspaceAdmin key={generation}/>:<LoginPage/>;}
 function WorkspaceAdmin() {
@@ -46,7 +48,8 @@ function WorkspaceAdmin() {
         <Route path="/tasks" element={<TasksPage />} />
         <Route path="/ads" element={<AdsPage />} />
         <Route path="/knowledge" element={<KnowledgePage />} />
-        <Route path="/intelligence" element={<ReportsPage intelligence />} />
+        <Route path="/operations" element={<OperationsCenterPage />} />
+        <Route path="/intelligence" element={<RevenueIntelligencePage />} />
         <Route path="/integrations" element={<IntegrationsPage />} />
         <Route path="/reports" element={<ReportsPage />} />
         <Route path="/settings" element={<SettingsPage />} />

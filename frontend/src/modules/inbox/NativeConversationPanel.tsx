@@ -13,6 +13,7 @@ import {
   type ProtectedConversationItem,
 } from './protected-conversation-context';
 import { InboxLeadIntakeDrawer } from './InboxLeadIntakeDrawer';
+import { AiCopilotPanel } from '@/modules/assist/AiCopilotPanel';
 
 export function NativeConversationPanel() {
   const { generation } = useSession();
@@ -354,6 +355,14 @@ export function NativeConversationPanel() {
                 <InboxLeadIntakeDrawer
                   conversation={contextItem}
                   onCreated={() => void openProtectedContext(contextItem)}
+                />
+
+                <AiCopilotPanel
+                  mode="conversation"
+                  connectionId={contextItem.connectionId}
+                  conversationId={contextItem.conversationId}
+                  pageId={contextItem.pageId}
+                  provider={contextItem.provider}
                 />
 
                 <p className="rounded-lg bg-amber-50 p-3 text-xs leading-relaxed text-amber-900">
