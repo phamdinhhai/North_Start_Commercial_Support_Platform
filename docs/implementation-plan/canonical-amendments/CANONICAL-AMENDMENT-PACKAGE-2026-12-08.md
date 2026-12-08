@@ -191,4 +191,4 @@ Append the following rows under `## Resolved decisions (supersession log)`:
 - [x] **Owner Signature (`Phạm Đình Hải`):** Approved `ADR-010`, `ADR-011` (Gate #A), `ADR-012`, `ADR-013`, and `CAP-2026-12-08` on `2026-12-08`.
 - [x] **Apply Canonical Amendments:** Exact edits from §§1–5 applied to `docs/canonical/**` and `docs/north-star/NORTH_STAR.md` in an Owner-authorized commit.
 - [x] **Flip ADR Statuses:** Updated `ADR-010..013` status lines from `Proposed` to `Accepted — Owner approval (Phạm Đình Hải) 2026-12-08`.
-- [ ] **Code Seam Cleanup:** Replace remaining legacy `// OPEN: CE-1`, `// OPEN: ID-1`, `// OPEN: ID-2` comments with `// ADR-011`, `// ADR-012`, `// ADR-013` as corresponding modules are updated and verified by tests.
+- [x] **Code Seam Cleanup:** Replaced all 53 remaining legacy `// OPEN: CE-1`, `// OPEN: ID-1`, `// OPEN: ID-2` comments across `product/src/**` with `ADR-011`, `ADR-012`, `ADR-013` references (verified with tests and strict architecture check).

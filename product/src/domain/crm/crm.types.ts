@@ -22,7 +22,7 @@ export interface CrmCustomFieldDefinition {
   readonly options?: readonly string[];
 }
 
-// OPEN: CE-1 — see ADR-011 — Deal stages carry a canonicalStateHint for operator guidance only; moving a Deal stage never mutates canonical Lead status.
+// ADR-011 (CE-1) — Deal stages carry a canonicalStateHint for operator guidance only; moving a Deal stage never mutates canonical Lead status.
 export interface CrmPipelineStageDefinition {
   readonly key: string;
   readonly label: string;
@@ -100,7 +100,7 @@ export interface CrmCustomer {
   readonly updatedAt: string;
 }
 
-// OPEN: ID-1 — see ADR-012 — Customer-Lead association is manual, evidence-backed, append-audited, and reversible.
+// ADR-012 (ID-1) — Customer-Lead association is manual, evidence-backed, append-audited, and reversible.
 export type CrmCustomerLeadLinkAction = 'link' | 'unlink';
 
 export interface CrmCustomerLeadLinkRecord {
@@ -140,7 +140,7 @@ export interface CrmLeadExtension {
   readonly updatedAt: string;
 }
 
-// OPEN: ID-1 — see ADR-012 — NCB-SASHI-02 duplicate candidate observation only; NEVER auto-merge.
+// ADR-012 (ID-1) — NCB-SASHI-02 duplicate candidate observation only; NEVER auto-merge.
 export interface CrmDuplicateCandidate {
   readonly entityType: 'customer' | 'lead';
   readonly entityId: string;

@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { LeadId } from '../lead/lead';
 
-// OPEN: CE-1 — outcome affects lead state transition to Won/Lost/Unknown
+// ADR-011 (CE-1) — outcome affects lead state transition to Won/Lost/Unknown
 
 /** Outcome ID — stable, immutable. */
 export type OutcomeId = string & { readonly __brand: 'OutcomeId' };

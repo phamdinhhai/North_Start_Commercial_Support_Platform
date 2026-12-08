@@ -4,7 +4,7 @@
  * Guardrails:
  *   - I-01 / I-07: Customer != Lead; native conversation IDs never become LeadId.
  *   - I-08 / I-12: Explicit UNKNOWN states and reasons; never fabricate timestamps.
- *   - OPEN: CE-1 — see ADR-001. AttentionLifecycleState is strictly an operational conversation
+ *   - ADR-011 (CE-1). AttentionLifecycleState is strictly an operational conversation
  *     attention state, NEVER a canonical CE-1 Commercial State.
  */
 
@@ -30,7 +30,7 @@ export interface LeadScope {
 
 /**
  * Operational conversation-attention lifecycle states.
- * // OPEN: CE-1 — see ADR-001 (not a CE-1 Commercial State; never mutates lead.status or ownership)
+ * // ADR-011 (CE-1) (not a CE-1 Commercial State; never mutates lead.status or ownership)
  */
 export const ATTENTION_LIFECYCLE_STATES = [
   'OPEN_UNSCHEDULED',
@@ -282,11 +282,11 @@ export function isActiveAttentionState(state: AttentionLifecycleState): boolean 
  * Attention transitions must never be mapped to Lead Commercial State transitions.
  */
 export function assertNoCe1CommercialStateMutation(attemptedLeadStatusMutation: unknown): void {
-  // OPEN: CE-1 — see ADR-001
+  // ADR-011 (CE-1)
   if (attemptedLeadStatusMutation !== undefined && attemptedLeadStatusMutation !== null) {
     throw new AttentionDomainError(
       'CE1_TRANSITION_FORBIDDEN',
-      'Conversation Attention cannot mutate Lead commercial status (OPEN: CE-1 — see ADR-001)',
+      'Conversation Attention cannot mutate Lead commercial status (ADR-011 (CE-1))',
     );
   }
 }

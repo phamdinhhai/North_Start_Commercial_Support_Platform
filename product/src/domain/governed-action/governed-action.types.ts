@@ -16,7 +16,7 @@
  * ADR-005 (resolves CE-2) — a governed action is NOT a Commercial Assertion. AI proposals must
  * cite a draft inferred CommercialEvent with evidence (R2-P-01); a verified outcome only yields
  * an `observed` AssertionEnvelope (R2-P-02).
- * OPEN: CE-1 — action outcomes never move Commercial State; transitions stay with ADR-001.
+ * ADR-011 (CE-1) — action outcomes never move Commercial State; transitions stay with ADR-001.
  */
 
 export type ActionState =

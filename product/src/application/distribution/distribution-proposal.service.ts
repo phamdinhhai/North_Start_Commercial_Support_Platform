@@ -261,7 +261,7 @@ export class DistributionProposalService {
       };
     }
 
-    // OPEN: CE-1 — see ADR-001: check read-only state eligibility without mutating Lead state.
+    // ADR-011 (CE-1): check read-only state eligibility without mutating Lead state.
     if (!isLeadStatusEligibleForProposal(normalizedCommand.lead.status)) {
       return {
         kind: 'refused',

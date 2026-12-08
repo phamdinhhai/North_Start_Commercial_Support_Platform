@@ -7,7 +7,7 @@ import type { ContactAttemptInput,ContactAttemptStore,ContactAttemptReceipt } fr
 import { PilotDomainError,PilotStaleVersionError } from '../../ports/pilot-loop.types';
 import { requirePilotLeadAccess } from './lead-access';
 import { requireOwner } from './work-mutation-policy';
-/** ADR-005: human claims only. OPEN: CE-1 ? no state transition or implicit next action. */
+/** ADR-005: human claims only. ADR-011 (CE-1) ? no state transition or implicit next action. */
 export class ContactAttemptService {
  constructor(private readonly store:PilotLoopStore,private readonly policy:LeadAccessPolicy,
  private readonly digester:ContentDigester,private readonly attempts:ContactAttemptStore){}

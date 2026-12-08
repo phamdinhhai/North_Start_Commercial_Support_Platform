@@ -429,7 +429,7 @@ function WorkspaceIntegrations() {
                         Experimental AIL telemetry disabled (normal in live mode) · Đo lường thử nghiệm AIL đang tắt trong chế độ live.
                       </p>
                     ) : hybridState.error ? <ErrorNotice message={hybridState.error} />
-                      : hybridState.loading ? <p role="status" aria-live="polite" className="text-sm text-muted-foreground">Đang tải receipt…</p>
+                      : hybridState.loading ? <p aria-live="polite" className="text-sm text-muted-foreground">Đang tải receipt…</p>
                         : !report ? <p className="text-sm text-muted-foreground">Trạng thái báo cáo UNKNOWN.</p>
                           : <>
                             <p className="text-sm text-muted-foreground">Dữ liệu thử nghiệm. Kết nối live chưa được xác minh.</p>
@@ -463,7 +463,7 @@ function WorkspaceIntegrations() {
                     ) : hybridState.error ? (
                       <div className="mt-3"><ErrorNotice message={hybridState.error} /></div>
                     ) : hybridState.loading ? (
-                      <p role="status" aria-live="polite" className="mt-3 text-sm text-muted-foreground">Đang tải receipt…</p>
+                      <p aria-live="polite" className="mt-3 text-sm text-muted-foreground">Đang tải receipt…</p>
                     ) : report ? <>
                       <p className="mt-3 text-sm text-muted-foreground">Các enrollment có thể dùng Browser Companion. Tổng receipt tính theo enrollment.</p>
                       {browserEnrollments.length

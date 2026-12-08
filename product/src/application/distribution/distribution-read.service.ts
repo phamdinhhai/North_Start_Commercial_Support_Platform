@@ -47,7 +47,7 @@ export interface DistributionProposalFairnessView {
  *
  * Guardrails:
  * - Proposal-only (DIST-POL-04 / I-03 / I-09): read-only visibility; never mutates Lead ownership
- *   or Lead commercial state (OPEN: CE-1 — see ADR-001).
+ *   or Lead commercial state (ADR-011 (CE-1)).
  * - I-08: expired/stale/missing-disclosure states are surfaced explicitly (`UNKNOWN` when absent/unparseable).
  * - Internal idempotency keys and HMAC request digests are never exposed on the read surface.
  */

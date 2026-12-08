@@ -1,6 +1,6 @@
 import type { Lead, LeadStatus } from './lead';
 
-// OPEN: CE-1 — see ADR-001 — interim: New→Accepted→Contacting→Follow-up→Won/Lost+Unknown
+// ADR-011 (CE-1) — interim: New→Accepted→Contacting→Follow-up→Won/Lost+Unknown
 // Hypothesis state machine — NOT frozen. Abort if transition exceeds frozen boundary.
 
 /** Valid transitions for the LVP hypothesis state machine (CE-1 interim, ADR-001). */
@@ -48,7 +48,7 @@ export function transitionLead(
 ): { lead: Lead; transition: LeadTransition } {
   if (!canTransition(lead.status, input.to)) {
     throw new Error(
-      `Invalid transition: ${lead.status} → ${input.to} — exceeds frozen boundary (OPEN: CE-1 — see ADR-001)`,
+      `Invalid transition: ${lead.status} → ${input.to} — exceeds frozen boundary (ADR-011 (CE-1))`,
     );
   }
   if (!input.actor) throw new Error('actor is required');

@@ -8,7 +8,7 @@ import type { ActionEvent, ActionProposal, Verification } from './governed-actio
 /**
  * ADR-005 R2-P-02 — a verified governed-action outcome becomes an `observed` AssertionEnvelope
  * that can be cited as evidence. It is NEVER a Commercial State or Outcome change.
- * OPEN: CE-1 — moving Commercial State stays with human action / the CE-1 transition policy.
+ * ADR-011 (CE-1) — moving Commercial State stays with human action / the CE-1 transition policy.
  *
  * ADR-009 (A-02) — `verification.evidence` is unrestricted JSON and may carry customer content
  * (message text, telephone number, order code). Its digest is computed via the server-held,

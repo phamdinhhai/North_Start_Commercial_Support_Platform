@@ -4,7 +4,7 @@ import type { LeadId } from '../lead/lead';
 
 // ADR-005 (resolves CE-2) — Commercial Assertion umbrella: CommercialEvent = the `inferred`
 // assertion; AssertionEnvelope = observed/claimed/imported/user_confirmed. Shared AssertionId + provenance.
-// OPEN: CE-1 — see ADR-001 — event types are hypothesis, not frozen enum; no transition table here.
+// ADR-011 (CE-1) — event types are hypothesis, not frozen enum; no transition table here.
 
 /** CommercialEvent ID — stable, immutable. */
 export type CommercialEventId = string & { readonly __brand: 'CommercialEventId' };
@@ -27,7 +27,7 @@ export type CommercialEventType =
   | 'LOST'
   /**
    * ADR-005 R2-P-02 — a provider readback observed the effect (or non-effect) of a verified
-   * governed action. Evidence only: it never moves Commercial State (OPEN: CE-1).
+   * governed action. Evidence only: it never moves Commercial State (ADR-011 (CE-1)).
    */
   | 'ACTION_OUTCOME_OBSERVED';
 

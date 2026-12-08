@@ -106,7 +106,7 @@ export function Layout({ children }: { children?: ReactNode }) {
             <LogOut aria-hidden="true" />
           </Button>
         </header>
-        <div role="status" aria-live="polite" className="sr-only">
+        <div aria-live="polite" aria-atomic="true" className="sr-only">
           {pending ? 'Đang cập nhật phiên làm việc…' : ''}
         </div>
         {error && <p role="alert" aria-live="assertive" className="border-b bg-red-50 px-page py-3 text-sm text-red-800">{error}</p>}

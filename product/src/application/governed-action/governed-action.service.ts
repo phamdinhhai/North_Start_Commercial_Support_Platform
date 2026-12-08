@@ -390,7 +390,7 @@ export class GovernedActionService {
 
   /**
    * ADR-005 R2-P-02 + ADR-009 (A-02): a provider-observed verified outcome becomes an `observed` AssertionEnvelope
-   * with a server-derived workspace/purpose-keyed HMAC digest. OPEN: CE-1 — evidence only; never moves Commercial State.
+   * with a server-derived workspace/purpose-keyed HMAC digest. ADR-011 (CE-1) — evidence only; never moves Commercial State.
    */
   private buildObservedOutcomeAssertion(t: Transition) {
     if (this.deps.outcomeAssertionsEnabled === false) return undefined;

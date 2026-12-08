@@ -128,7 +128,7 @@ integration('R4.16.4 Attention receipt-intake wiring PG16 (W-01..W-07, W-09, W-1
     );
     expect(eventCount.rows[0].n).toBe(eventsBeforeReplay.rows.length);
 
-    // OPEN: CE-1 — lead status and ownership untouched.
+    // ADR-011 (CE-1) — lead status and ownership untouched.
     const lead = await h.db.query<{ status: string; owner_user_id: string | null }>(
       'SELECT status, owner_user_id FROM lead WHERE id = $1::uuid',
       [r.leadId],

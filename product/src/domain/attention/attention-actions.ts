@@ -204,7 +204,7 @@ const DISPOSITION_REASON_CODES: Readonly<Record<ReconciliationDisposition, strin
  *   - I-08: `hold_unknown` clears `RECONCILIATION_REQUIRED` into honest `UNKNOWN` (`RECONCILIATION_HELD_UNKNOWN`);
  *     `recompute_deadline` fails closed when chronology is `UNKNOWN`.
  *   - ATT-POL-04: `archive_superseded` transitions to `CLOSED_ARCHIVED` without advancing `lastHumanCloseAt`.
- *   - OPEN: CE-1 — see ADR-001 (never mutates lead.status, ownerUserId, Handoff, or WorkItem).
+ *   - ADR-011 (CE-1) (never mutates lead.status, ownerUserId, Handoff, or WorkItem).
  */
 export function resolveAttentionReconciliation(input: {
   readonly obligation: AttentionObligation;
@@ -331,7 +331,7 @@ export interface AttentionManagerExceptionProjection {
  *   - I-08: `UNKNOWN` or `OPEN_UNSCHEDULED` obligations without a computed dueAt never project as
  *     breaching; `CLOSED_HUMAN` and `CLOSED_ARCHIVED` never project as active breaches or pending
  *     reconciliation.
- *   - OPEN: CE-1 — see ADR-001 (operational observation only; never mutates Lead state or resolves).
+ *   - ADR-011 (CE-1) (operational observation only; never mutates Lead state or resolves).
  */
 export function evaluateLeadAttentionExceptionFlags(
   leadId: string,

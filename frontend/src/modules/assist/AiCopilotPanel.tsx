@@ -193,7 +193,7 @@ export function AiCopilotPanel(props: AiCopilotPanelProps) {
       </CardHeader>
 
       <CardContent className="space-y-4 text-sm" aria-busy={loading}>
-        <div role="status" aria-live="polite" className="sr-only">
+        <div aria-live="polite" aria-atomic="true" className="sr-only">
           {copied
             ? 'Đã sao chép nháp phản hồi vào bộ nhớ tạm.'
             : loading

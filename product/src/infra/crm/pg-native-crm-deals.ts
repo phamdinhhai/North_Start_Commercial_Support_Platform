@@ -119,7 +119,7 @@ export async function createDealTx(
   });
 }
 
-// OPEN: CE-1 — see ADR-011 — Updates crm_deal + crm_deal_stage_history ONLY; never mutates canonical lead.status.
+// ADR-011 (CE-1) — Updates crm_deal + crm_deal_stage_history ONLY; never mutates canonical lead.status.
 export async function moveDealStageTx(
   db: TransactionRunner & SqlExecutor,
   input: MoveDealStageStoreInput,

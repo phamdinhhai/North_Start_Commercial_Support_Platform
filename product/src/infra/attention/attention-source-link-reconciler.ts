@@ -11,7 +11,7 @@
  *   - I-01 / I-07: Never mutates immutable `attention_obligation` scope/identity columns.
  *   - I-05: Append-only `AssociationScopeReconciled` events + atomic `audit_record` entries;
  *     never copies or alters `last_human_close_at` watermarks or historical evidence.
- *   - OPEN: CE-1 — see ADR-001. Never mutates `lead.status`, `owner_user_id`, or `handoff`.
+ *   - ADR-011 (CE-1). Never mutates `lead.status`, `owner_user_id`, or `handoff`.
  *   - Lock ordering: Caller (`PgSourceEpisodeLinkStore.command`) already holds `source_receipt FOR UPDATE`
  *     and sorted `lead FOR UPDATE`. This observer locks affected obligations in deterministic `id ASC`
  *     order (`FOR UPDATE`) and skips advisory scope locks to prevent lock-inversion deadlocks with

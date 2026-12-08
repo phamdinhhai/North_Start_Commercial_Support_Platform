@@ -236,7 +236,7 @@ integration('R4.16.4 Attention PostgreSQL 16 integration (ATT-PG-01..04)', () =>
     expect(closed.obligation.lifecycleState).toBe('CLOSED_HUMAN');
     expect(closed.obligation.lastHumanCloseAt).toBe('2026-12-04T03:15:00.000Z');
 
-    // OPEN: CE-1 — lead commercial status untouched
+    // ADR-011 (CE-1) — lead commercial status untouched
     const leadRow = await db.query<{ status: string; owner_user_id: string | null }>(
       'SELECT status, owner_user_id FROM lead WHERE id = $1::uuid', [leadId],
     );

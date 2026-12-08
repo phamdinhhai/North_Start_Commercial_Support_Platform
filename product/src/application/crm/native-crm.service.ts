@@ -217,7 +217,7 @@ export class NativeCrmService {
       actorId: authed.userId,
     });
 
-    // OPEN: ID-1 — see ADR-012 — NCB-SASHI-02 duplicate candidate observation ONLY; zero auto-merge!
+    // ADR-012 (ID-1) — NCB-SASHI-02 duplicate candidate observation ONLY; zero auto-merge!
     const duplicateCandidates = await this.store.findDuplicateCandidates(authed.workspaceId, {
       phoneNormalized: input.phoneNormalized,
       emailNormalized: input.emailNormalized,
@@ -285,7 +285,7 @@ export class NativeCrmService {
     return detail;
   }
 
-  // OPEN: ID-1 — see ADR-012 — Manual customer-lead link requires admin/manager + reason + evidenceRef.
+  // ADR-012 (ID-1) — Manual customer-lead link requires admin/manager + reason + evidenceRef.
   async linkCustomerLead(
     ctx: AuthContext | null,
     customerId: string,
@@ -306,7 +306,7 @@ export class NativeCrmService {
     return { link };
   }
 
-  // OPEN: ID-1 — see ADR-012 — Append-audited reversible unlink (I-05).
+  // ADR-012 (ID-1) — Append-audited reversible unlink (I-05).
   async unlinkCustomerLead(
     ctx: AuthContext | null,
     customerId: string,
@@ -422,7 +422,7 @@ export class NativeCrmService {
     return { deal };
   }
 
-  // OPEN: CE-1 — see ADR-011 — Moving a Deal stage updates crm_deal + crm_deal_stage_history ONLY without mutating canonical Lead status.
+  // ADR-011 (CE-1) — Moving a Deal stage updates crm_deal + crm_deal_stage_history ONLY without mutating canonical Lead status.
   async moveDealStage(
     ctx: AuthContext | null,
     dealId: string,

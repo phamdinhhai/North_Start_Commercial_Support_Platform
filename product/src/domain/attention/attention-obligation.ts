@@ -7,7 +7,7 @@
  *     or mutate Commercial State.
  *   - I-05: Every transition returns an immutable next projection + append-only domain event(s).
  *   - I-08 / I-12: Chronology gaps and unsequenced ties surface explicit UNKNOWN.
- *   - OPEN: CE-1 — see ADR-001 (never mutates lead.status or ownership).
+ *   - ADR-011 (CE-1) (never mutates lead.status or ownership).
  */
 
 import {

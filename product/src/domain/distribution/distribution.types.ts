@@ -10,7 +10,7 @@ import type { LeadId, LeadStatus } from '../lead/lead';
  * - ADR-006 (PM-1): base roles only (`admin | manager | sales | viewer`), fail-closed
  *   active membership checks, `viewer` is read-only and never eligible as a recipient.
  * - ADR-009: request idempotency digests are workspace-scoped keyed HMAC-SHA256.
- * - OPEN: CE-1 — see ADR-001: commercial state machine is not frozen here and is never mutated.
+ * - ADR-011 (CE-1): commercial state machine is not frozen here and is never mutated.
  */
 
 export type DistributionRole = 'admin' | 'manager' | 'sales' | 'viewer';
@@ -126,7 +126,7 @@ export interface DistributionPolicy {
 
 /**
  * Immutable read-only snapshot of a Lead evaluated for distribution.
- * OPEN: CE-1 — see ADR-001: Distribution never mutates `status` or ownership.
+ * ADR-011 (CE-1): Distribution never mutates `status` or ownership.
  */
 export interface DistributionLeadSnapshot {
   readonly leadId: LeadId;

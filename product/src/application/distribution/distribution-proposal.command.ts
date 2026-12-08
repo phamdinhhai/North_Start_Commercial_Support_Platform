@@ -36,7 +36,7 @@ import {
  * Guardrails:
  * - Disabled by default (ADR-007 / LG-1): fails closed with `DISTRIBUTION_DISABLED` when off.
  * - Proposal-only (DIST-POL-04 / I-03 / I-09): zero RecipientAcceptance, zero Lead ownership or
- *   responsibility mutation, zero CE-1 state transition (OPEN: CE-1 — see ADR-001), zero provider
+ *   responsibility mutation, zero CE-1 state transition (ADR-011 (CE-1)), zero provider
  *   calls, and no second authority over Lead/Work/Ownership state.
  * - ADR-006 (PM-1): requires non-demo authenticated `admin` or `manager` context AND delegates live
  *   workspace membership/role verification to `PersistentDistributionProposalService` on every call.

@@ -8,7 +8,7 @@
  *     idempotent command snapshots so revoked/reassigned actors fail closed.
  *   - Atomic `audit_record` writes in the same transaction (`I-05`); zero PII/utterance/reason text
  *     in `audit_record.new_value` (`ADR-009`).
- *   - OPEN: CE-1 — see ADR-001. Never updates `lead.status`, `owner_user_id`, or `handoff`.
+ *   - ADR-011 (CE-1). Never updates `lead.status`, `owner_user_id`, or `handoff`.
  */
 
 import { randomUUID } from 'node:crypto';

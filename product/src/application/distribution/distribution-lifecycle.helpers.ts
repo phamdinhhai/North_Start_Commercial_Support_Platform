@@ -142,7 +142,7 @@ export interface DetectStaleProposalCommand {
  * - Rejects stale snapshots (`LEAD_SNAPSHOT_STALE`) if the caller supplied `leadVersion` or
  *   `status`/`existingOwnerUserId` facts that diverge from the locked authoritative row (for `propose`),
  *   or projects the authoritative locked row's `status`/`ownerUserId`/`version` (for stale re-evaluation).
- * - Never mutates `lead` ownership or CE-1 status (DIST-POL-04 / OPEN: CE-1).
+ * - Never mutates `lead` ownership or CE-1 status (DIST-POL-04 / ADR-011 (CE-1)).
  */
 export async function resolveAuthoritativeLeadSnapshot(
   tx: DistributionTransaction,

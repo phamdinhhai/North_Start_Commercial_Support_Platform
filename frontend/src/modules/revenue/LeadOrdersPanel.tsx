@@ -219,8 +219,8 @@ export function LeadOrdersPanel({ leadId, revision }: { readonly leadId: string;
       </CardHeader>
       <CardContent className="space-y-4 text-xs" aria-busy={busy !== null}>
         <ErrorNotice message={error} />
-        <div role="status" aria-live="polite">
-          {notice && <p className="rounded-lg border border-teal-200 bg-teal-50 p-3 text-teal-950">{notice}</p>}
+        <div aria-live="polite" aria-atomic="true">
+          {notice && <p role="status" className="rounded-lg border border-teal-200 bg-teal-50 p-3 text-teal-950">{notice}</p>}
         </div>
 
         {showOrderForm && canCreate && (

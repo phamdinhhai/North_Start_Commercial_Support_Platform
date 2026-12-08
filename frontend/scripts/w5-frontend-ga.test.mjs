@@ -81,4 +81,20 @@ test('W5-4 IntegrationsPage surfaces AIL disabled state consistently across metr
   // Both metric tiles show Tắt (Live) when disabled.
   const disabledMetricLabels = page.match(/hybridState\.disabled \? 'Tắt \(Live\)'/g) ?? [];
   assert.equal(disabledMetricLabels.length, 2, 'Both AIL diagnostic metric tiles must surface Tắt (Live) when disabled');
+
+  // Loading receipt placeholders use aria-live without competing role="status" so strict E2E Receipt status locators stay unambiguous.
+  assert.doesNotMatch(page, /<p[^>]*role="status"[^>]*>Đang tải receipt…<\/p>/);
+});
+
+test('W5-4 live regions preserve aria-live announcements without empty unconditional role="status" wrappers', () => {
+  const layout = readFileSync(resolve(root, 'src/app/Layout.tsx'), 'utf8');
+  const copilot = readFileSync(resolve(root, 'src/modules/assist/AiCopilotPanel.tsx'), 'utf8');
+  const orders = readFileSync(resolve(root, 'src/modules/revenue/LeadOrdersPanel.tsx'), 'utf8');
+
+  assert.match(layout, /<div aria-live="polite" aria-atomic="true" className="sr-only">/);
+  assert.doesNotMatch(layout, /<div role="status" aria-live="polite" className="sr-only">/);
+  assert.match(copilot, /<div aria-live="polite" aria-atomic="true" className="sr-only">/);
+  assert.doesNotMatch(copilot, /<div role="status" aria-live="polite" className="sr-only">/);
+  assert.match(orders, /<div aria-live="polite" aria-atomic="true">/);
+  assert.doesNotMatch(orders, /<div role="status" aria-live="polite">/);
 });

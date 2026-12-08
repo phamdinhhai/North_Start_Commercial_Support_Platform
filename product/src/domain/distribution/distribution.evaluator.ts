@@ -16,13 +16,13 @@ import type {
  * for R4.16.4 proposal-only Lead Distribution.
  *
  * - No I/O, no clock reads, no random IDs, no Lead/owner mutations.
- * - OPEN: CE-1 — see ADR-001: only checks read-only LeadStatus eligibility (`New` / `Unknown`);
+ * - ADR-011 (CE-1): only checks read-only LeadStatus eligibility (`New` / `Unknown`);
  *   never transitions Lead state.
  * - ADR-006 (PM-1): enforces base roles (`admin | manager | sales | viewer`), rejects `viewer`
  *   as a recipient, and fails closed on missing/revoked/cross-workspace membership.
  */
 
-// OPEN: CE-1 — see ADR-001 — proposal-only distribution does not transition Lead state and
+// ADR-011 (CE-1) — proposal-only distribution does not transition Lead state and
 // only evaluates unassigned Leads in non-terminal pre-acceptance states.
 const ELIGIBLE_LEAD_STATUSES: ReadonlySet<DistributionLeadSnapshot['status']> = new Set(['New', 'Unknown']);
 

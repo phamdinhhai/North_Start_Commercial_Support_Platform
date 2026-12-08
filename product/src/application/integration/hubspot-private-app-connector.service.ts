@@ -48,9 +48,9 @@ export interface HubSpotCrmSyncResult {
   readonly connectionId: string; readonly provider: 'hubspot'; readonly connectorId: typeof HUBSPOT_PRIVATE_APP_CONNECTOR_ID;
   readonly portalId: string; readonly executionMode: Exclude<ProviderExecutionMode, 'disabled'>;
   readonly contactsCount: number; readonly companiesCount: number; readonly dealsCount: number; readonly totalRecordsAcquired: number;
-  /** I-10 / OPEN: ID-2 — CRM contacts are never treated as canonical Lead equivalents. */
+  /** I-10 / ADR-013 (ID-2) — CRM contacts are never treated as canonical Lead equivalents. */
   readonly contactLeadEquivalent: false;
-  /** I-06 / OPEN: ID-2 — No automatic canonical merge or CRM overwrite is ever performed. */
+  /** I-06 / ADR-013 (ID-2) — No automatic canonical merge or CRM overwrite is ever performed. */
   readonly canonicalMergeApplied: false;
   readonly crmWritesAttempted: 0; readonly completeness: 'UNKNOWN'; readonly syncedAt: string;
 }
@@ -108,7 +108,7 @@ function parseSafeUrl(raw: string): URL {
   try { return new URL(raw); } catch { throw new HubSpotPrivateAppConnectorError('BASE_URL_NOT_ALLOWED', 400, 'Invalid baseUrl format'); }
 }
 
-/** Read-only HubSpot Private App Connector Service (§7, I-10 / OPEN: ID-2). */
+/** Read-only HubSpot Private App Connector Service (§7, I-10 / ADR-013 (ID-2)). */
 export class HubSpotPrivateAppConnectorService {
   constructor(
     private readonly source: HubSpotConnectorSourcePort | SourceIntegrationService,

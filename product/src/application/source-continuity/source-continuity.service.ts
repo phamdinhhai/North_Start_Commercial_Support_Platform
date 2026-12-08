@@ -3,7 +3,7 @@ import type {ContentDigester} from '../../ports/content-digester';
 import {SourceIntegrationError} from '../../ports/source-observation';
 import type {SourceEpisodeLinkInput,SourceEpisodeLinkStore,SourceLinkAuthorization} from '../../ports/source-episode-link';
 const uuid=(v:unknown)=>typeof v==='string'&&/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(v);
-/** I-06/07: explicit evidence-context associations only; OPEN: ID-1, no identity merge. */
+/** I-06/07: explicit evidence-context associations only; ADR-012 (ID-1), no identity merge. */
 export class SourceContinuityService {
  constructor(private readonly store:SourceEpisodeLinkStore,private readonly authorizeMutation:SourceLinkAuthorization,
  private readonly authorizeRead:SourceLinkAuthorization,private readonly digester:ContentDigester,private readonly enabled=false){}

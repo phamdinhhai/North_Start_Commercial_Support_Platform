@@ -10,7 +10,7 @@
  *   - ADR-007: gated behind explicit server feature flag (`enabled = false` default).
  *   - ADR-009: command idempotency payloads are canonicalized for keyed `ContentDigester`
  *     (`purpose = "command"`) without exposing raw digests or customer message text.
- *   - OPEN: CE-1 — see ADR-001. Service never mutates `lead.status`, `ownerUserId`, or Handoff.
+ *   - ADR-011 (CE-1). Service never mutates `lead.status`, `ownerUserId`, or Handoff.
  */
 
 import type { AuthContext } from '../../ports/auth';

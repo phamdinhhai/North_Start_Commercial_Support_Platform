@@ -60,7 +60,7 @@ export type { DetectStaleProposalCommand, ExpireProposalsCommand };
  * Guardrails:
  * - Disabled by default (ADR-007 / LG-1): `DEFAULT_DISTRIBUTION_FEATURE_CONFIG.enabled === false`.
  * - Proposal-only (DIST-POL-04 / I-03 / I-09): NEVER mutates Lead ownership or Lead status.
- * - OPEN: CE-1 — see ADR-001: checks read-only LeadStatus eligibility (`New` / `Unknown`).
+ * - ADR-011 (CE-1): checks read-only LeadStatus eligibility (`New` / `Unknown`).
  * - ADR-006 (PM-1): enforces live membership/role checks for actors and candidates; `viewer`
  *   is never eligible as a recipient; revocation takes effect immediately.
  * - ADR-009: request idempotency digests are workspace-scoped keyed HMAC-SHA256; retired key
@@ -246,7 +246,7 @@ export class PersistentDistributionProposalService {
         return this.auditRefusal(tx, normalizedCommand, 'EXISTING_OWNER_PRESENT',
           'Lead already has an owner; proposal-only distribution does not overwrite ownership.');
       }
-      // OPEN: CE-1 — see ADR-001: check read-only state eligibility without mutating Lead state.
+      // ADR-011 (CE-1): check read-only state eligibility without mutating Lead state.
       if (!isLeadStatusEligibleForProposal(effectiveLead.status)) {
         return this.auditRefusal(tx, normalizedCommand, 'LEAD_STATE_INELIGIBLE',
           `Lead status '${effectiveLead.status}' is not eligible for initial distribution proposal.`);

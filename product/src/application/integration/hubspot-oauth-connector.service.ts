@@ -56,11 +56,11 @@ export interface HubSpotOAuthCrmSyncResult {
   readonly connectionId: string; readonly provider: 'hubspot'; readonly connectorId: typeof HUBSPOT_OAUTH_CONNECTOR_ID;
   readonly portalId: string; readonly executionMode: Exclude<ProviderExecutionMode, 'disabled'>;
   readonly contactsCount: number; readonly companiesCount: number; readonly dealsCount: number; readonly totalRecordsAcquired: number;
-  /** ADR-013 / OPEN: ID-2 — External CRM fields remain explicitly observed-only, never authoritative over native CRM. */
+  /** ADR-013 (ID-2) — External CRM fields remain explicitly observed-only, never authoritative over native CRM. */
   readonly fieldAuthority: 'external_observed';
-  /** I-10 / OPEN: ID-2 — CRM contacts are never treated as canonical Lead equivalents. */
+  /** I-10 / ADR-013 (ID-2) — CRM contacts are never treated as canonical Lead equivalents. */
   readonly contactLeadEquivalent: false;
-  /** I-06 / OPEN: ID-2 — No automatic canonical merge or CRM overwrite is ever performed. */
+  /** I-06 / ADR-013 (ID-2) — No automatic canonical merge or CRM overwrite is ever performed. */
   readonly canonicalMergeApplied: false;
   readonly crmWritesAttempted: 0; readonly completeness: 'UNKNOWN'; readonly syncedAt: string;
 }
@@ -111,7 +111,7 @@ function parseSafeUrl(raw: string): URL {
   try { return new URL(raw); } catch { throw new HubSpotOAuthConnectorError('BASE_URL_NOT_ALLOWED', 400, 'Invalid baseUrl format'); }
 }
 
-/** Read-only HubSpot OAuth 2.0 Connector Service (ADR-013, I-10 / OPEN: ID-2). */
+/** Read-only HubSpot OAuth 2.0 Connector Service (ADR-013, I-10 / ADR-013 (ID-2)). */
 export class HubSpotOAuthConnectorService {
   constructor(
     private readonly source: HubSpotConnectorSourcePort | SourceIntegrationService,

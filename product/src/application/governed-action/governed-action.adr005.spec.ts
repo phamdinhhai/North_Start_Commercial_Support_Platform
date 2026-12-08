@@ -230,6 +230,6 @@ describe('ADR-005 R2-P-02 — a verified outcome emits an observed AssertionEnve
     const offenders = owned.filter((f) => /lead\/lead-state|domain\/outcome|pilot-loop\.store|pilot-loop\.service/.test(readFileSync(f, 'utf8')))
       .map((f) => relative(SRC, f).split(sep).join('/'));
     expect(offenders).toEqual([]);
-    expect(readFileSync(resolve(SRC, 'application/governed-action/governed-action.service.ts'), 'utf8')).toMatch(/OPEN: CE-1/);
+    expect(readFileSync(resolve(SRC, 'application/governed-action/governed-action.service.ts'), 'utf8')).toMatch(/ADR-011/);
   });
 });

@@ -15,7 +15,7 @@ import {
   type CrmCustomerRow,
 } from './pg-native-crm.mappers';
 
-// OPEN: ID-1 — see ADR-012 — Append-only manual customer-lead association (I-05, I-06).
+// ADR-012 (ID-1) — Append-only manual customer-lead association (I-05, I-06).
 export async function linkCustomerLeadTx(
   db: TransactionRunner & SqlExecutor,
   input: LinkCustomerLeadStoreInput,
@@ -96,7 +96,7 @@ export async function linkCustomerLeadTx(
   });
 }
 
-// OPEN: ID-1 — see ADR-012 — Append-only reversible unlink (I-05).
+// ADR-012 (ID-1) — Append-only reversible unlink (I-05).
 export async function unlinkCustomerLeadTx(
   db: TransactionRunner & SqlExecutor,
   input: UnlinkCustomerLeadStoreInput,

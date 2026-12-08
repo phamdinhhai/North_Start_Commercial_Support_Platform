@@ -60,7 +60,7 @@ export const EDUCATION_DEFAULT_CUSTOM_FIELDS: readonly CrmCustomFieldDefinition[
   }),
 ]);
 
-// OPEN: CE-1 — see ADR-011 — Configurable Education admissions stages; canonicalStateHint is informational only.
+// ADR-011 (CE-1) — Configurable Education admissions stages; canonicalStateHint is informational only.
 export const EDUCATION_DEFAULT_STAGES: readonly CrmPipelineStageDefinition[] = Object.freeze([
   Object.freeze({
     key: 'inquiry_received',
