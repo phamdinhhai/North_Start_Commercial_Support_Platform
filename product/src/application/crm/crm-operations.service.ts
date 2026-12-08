@@ -24,6 +24,7 @@ import type { AuthContext } from '../../ports/auth';
 import type { CrmOperationsStore } from '../../ports/crm-operations';
 import { NativeCrmError, type NativeCrmStore } from '../../ports/native-crm';
 import type { LeadAccessPolicy } from '../../ports/rbac';
+import type { DistributionProposalCommandService } from '../distribution/distribution-proposal.command';
 import type { PilotLoopService } from '../pilot/pilot-loop.service';
 import { resolveRuntimeClassification } from '../runtime/runtime-policy';
 import {
@@ -79,6 +80,7 @@ export class CrmOperationsService {
     private readonly rbac: LeadAccessPolicy,
     private readonly classifyRuntime: RuntimeDataClassifier = () => resolveRuntimeClassification(process.env),
     private readonly now: () => Date = () => new Date(),
+    private readonly distributionCommands: Pick<DistributionProposalCommandService, 'generateForLead'> | null = null,
   ) {}
 
   private requireAuth(ctx: AuthContext | null): AuthContext {
@@ -115,6 +117,7 @@ export class CrmOperationsService {
       pilotLoop: this.pilotLoop,
       rbac: this.rbac,
       resolveIsSynthetic: (ctx) => this.resolveIsSynthetic(ctx),
+      distributionCommands: this.distributionCommands,
     };
   }
 

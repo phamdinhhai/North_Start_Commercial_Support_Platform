@@ -5,6 +5,7 @@ import { IdentityGraphController } from '../api/identity-graph.controller';
 import { NativeCrmController } from '../api/native-crm.controller';
 import { CrmOperationsService } from '../application/crm/crm-operations.service';
 import { NativeCrmService } from '../application/crm/native-crm.service';
+import { DistributionProposalCommandService } from '../application/distribution/distribution-proposal.command';
 import { IdentityGraphService } from '../application/identity/identity-graph.service';
 import { PilotLoopService } from '../application/pilot/pilot-loop.service';
 import { AuditStore } from '../infra/audit/audit-store';
@@ -93,6 +94,7 @@ import { PilotLoopModule } from './pilot-loop.module';
         NativeCrmService,
         PilotLoopService,
         LEAD_ACCESS_POLICY,
+        DistributionProposalCommandService,
       ],
       useFactory: (
         crmStore: NativeCrmStore,
@@ -100,7 +102,17 @@ import { PilotLoopModule } from './pilot-loop.module';
         nativeCrm: NativeCrmService,
         pilotLoop: PilotLoopService,
         rbac: LeadAccessPolicy,
-      ) => new CrmOperationsService(crmStore, opsStore, nativeCrm, pilotLoop, rbac),
+        distributionCommands: DistributionProposalCommandService,
+      ) => new CrmOperationsService(
+        crmStore,
+        opsStore,
+        nativeCrm,
+        pilotLoop,
+        rbac,
+        undefined,
+        undefined,
+        distributionCommands,
+      ),
     },
     { provide: CRM_OPERATIONS_SERVICE, useExisting: CrmOperationsService },
     {

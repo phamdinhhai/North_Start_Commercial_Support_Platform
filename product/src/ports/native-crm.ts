@@ -43,6 +43,7 @@ export type NativeCrmErrorCode =
   | 'BRANCH_NOT_FOUND'
   | 'STARTER_KIT_NOT_FOUND'
   | 'SMART_VIEW_NOT_FOUND'
+  | 'DISTRIBUTION_DISABLED'
   | 'CRM_STORAGE_UNAVAILABLE';
 
 export class NativeCrmError extends Error {

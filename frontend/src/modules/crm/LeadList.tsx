@@ -90,7 +90,11 @@ function SearchableTable() {
     try {
       const res = await northStart.request<CrmBulkOperationResult>('/v1/crm/bulk/distribution-proposals', {
         method: 'POST',
-        body: JSON.stringify({ leadIds: selectedLeadIds, reason: bulkReason.trim() }),
+        body: JSON.stringify({
+          leadIds: selectedLeadIds,
+          note: bulkReason.trim(),
+          idempotencyKey: `ui-bulk-dist:${crypto.randomUUID()}`,
+        }),
         redirectOnForbidden: false,
       });
       if (ticket !== northStart.generation) return;

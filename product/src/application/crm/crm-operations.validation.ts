@@ -169,12 +169,31 @@ export function validateBulkDistributionProposalBody(body: unknown): {
   readonly leadIds: readonly string[];
   readonly targetOwnerUserId: string | null;
   readonly note: string | null;
+  readonly idempotencyPrefix: string | null;
+  readonly workflow: 'j02' | 'manual' | 'legacy' | 'pancake';
+  readonly productId?: string;
+  readonly branchId?: string;
 } {
   const obj = asRecord(body);
   const leadIds = validateUuidBatch(obj.leadIds, 'leadIds', 50);
   const targetOwnerUserId = optionalCleanString(obj.targetOwnerUserId, 'targetOwnerUserId', 128);
   const note = optionalCleanString(obj.note, 'note', 1000, true);
-  return Object.freeze({ leadIds, targetOwnerUserId, note });
+  const idempotencyPrefix = optionalCleanString(obj.idempotencyKey ?? obj.idempotencyPrefix, 'idempotencyKey', 128);
+  const rawWorkflow = obj.workflow === undefined ? 'manual' : obj.workflow;
+  if (rawWorkflow !== 'j02' && rawWorkflow !== 'manual' && rawWorkflow !== 'legacy' && rawWorkflow !== 'pancake') {
+    throw new NativeCrmError('INPUT_INVALID', 400, 'workflow must be j02, manual, legacy, or pancake');
+  }
+  const productId = optionalCleanString(obj.productId, 'productId', 128) ?? undefined;
+  const branchId = optionalCleanString(obj.branchId, 'branchId', 128) ?? undefined;
+  return Object.freeze({
+    leadIds,
+    targetOwnerUserId,
+    note,
+    idempotencyPrefix,
+    workflow: rawWorkflow,
+    ...(productId !== undefined ? { productId } : {}),
+    ...(branchId !== undefined ? { branchId } : {}),
+  });
 }
 
 export function validateFunnelReportQuery(

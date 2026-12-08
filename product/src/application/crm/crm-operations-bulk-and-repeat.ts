@@ -22,7 +22,20 @@ import {
 import type { NativeCrmService } from './native-crm.service';
 import { assertUuid } from './native-crm.validation';
 
+import type { DistributionOutcome } from '../../domain/distribution/distribution.types';
+import type { DistributionProposalCommandService } from '../distribution/distribution-proposal.command';
+
+export interface BulkDistributionProposalItemResult {
+  readonly targetId: string;
+  readonly ok: boolean;
+  readonly proposalId?: string;
+  readonly proposedUserId?: string;
+  readonly errorCode?: string;
+  readonly errorMessage?: string;
+}
+
 export interface BulkDistributionProposalResult extends CrmBulkOperationResult {
+  readonly results: readonly BulkDistributionProposalItemResult[];
   readonly responsibilityChanged: false;
   readonly governanceNotice: string;
 }
@@ -34,6 +47,7 @@ export interface CrmBulkAndRepeatDeps {
   readonly pilotLoop: PilotLoopService;
   readonly rbac: LeadAccessPolicy;
   readonly resolveIsSynthetic: (ctx: AuthContext) => boolean;
+  readonly distributionCommands?: Pick<DistributionProposalCommandService, 'generateForLead'> | null;
 }
 
 /**
@@ -88,7 +102,10 @@ export async function executeBulkMoveDealStage(
 
 /**
  * Governed bulk Lead distribution proposal (max 50).
- * Proposal intent is append-audited ONLY — never accepted responsibility and never mutates Lead ownership.
+ * GR03-F01: Delegates each eligible Lead to `DistributionProposalCommandService.generateForLead`
+ * so real `distribution_proposal` rows are created with policy/capacity/idempotency/audit guards.
+ * Fails closed with `DISTRIBUTION_DISABLED` when the Distribution engine is not composed or disabled.
+ * Proposal generation NEVER mutates Lead ownership or accepted responsibility (I-03 / DIST-POL-04).
  */
 export async function executeBulkProposeDistribution(
   deps: CrmBulkAndRepeatDeps,
@@ -96,12 +113,16 @@ export async function executeBulkProposeDistribution(
   body: unknown,
 ): Promise<BulkDistributionProposalResult> {
   const validated = validateBulkDistributionProposalBody(body);
-  const results: {
-    readonly targetId: string;
-    readonly ok: boolean;
-    readonly errorCode?: string;
-    readonly errorMessage?: string;
-  }[] = [];
+  if (!deps.distributionCommands) {
+    throw new NativeCrmError(
+      'DISTRIBUTION_DISABLED',
+      503,
+      'Distribution engine is unavailable or disabled (DISTRIBUTION_ENABLED=false); no proposals were created.',
+    );
+  }
+
+  const batchPrefix = validated.idempotencyPrefix ?? `bulk-dist:${randomUUID()}`;
+  const results: BulkDistributionProposalItemResult[] = [];
   let succeededCount = 0;
   let failedCount = 0;
 
@@ -117,15 +138,56 @@ export async function executeBulkProposeDistribution(
       results.push(Object.freeze({ targetId: leadId, ok: false, errorCode: 'LEAD_ACCESS_DENIED', errorMessage: 'Access to this lead is denied' }));
       continue;
     }
-    await deps.opsStore.recordDistributionProposalIntent({
-      workspaceId: authed.workspaceId,
-      leadId,
-      targetOwnerUserId: validated.targetOwnerUserId,
-      note: validated.note,
-      actorId: authed.userId,
+
+    const outcome: DistributionOutcome = await deps.distributionCommands.generateForLead({
+      auth: authed,
+      idempotencyKey: `${batchPrefix}:${leadId}`,
+      leadId: leadId as LeadId,
+      workflow: validated.workflow,
+      ...(validated.productId !== undefined ? { productId: validated.productId } : {}),
+      ...(validated.branchId !== undefined ? { branchId: validated.branchId } : {}),
     });
-    succeededCount += 1;
-    results.push(Object.freeze({ targetId: leadId, ok: true }));
+
+    if (outcome.kind === 'proposed') {
+      await deps.opsStore.recordDistributionProposalIntent({
+        workspaceId: authed.workspaceId,
+        leadId,
+        targetOwnerUserId: outcome.proposal.proposedRecipientUserId,
+        note: validated.note,
+        actorId: authed.userId,
+      });
+      succeededCount += 1;
+      results.push(
+        Object.freeze({
+          targetId: leadId,
+          ok: true,
+          proposalId: outcome.proposal.proposalId,
+          proposedUserId: outcome.proposal.proposedRecipientUserId,
+        }),
+      );
+      continue;
+    }
+
+    if (outcome.kind === 'replayed_inactive') {
+      failedCount += 1;
+      results.push(
+        Object.freeze({
+          targetId: leadId,
+          ok: false,
+          proposalId: outcome.proposal.proposalId,
+          errorCode: 'PROPOSAL_REPLAYED_INACTIVE',
+          errorMessage: `Existing proposal replayed in inactive status '${outcome.inactiveStatus}'.`,
+        }),
+      );
+      continue;
+    }
+
+    if (outcome.code === 'DISTRIBUTION_DISABLED') {
+      throw new NativeCrmError('DISTRIBUTION_DISABLED', 503, outcome.reason);
+    }
+
+    failedCount += 1;
+    results.push(Object.freeze({ targetId: leadId, ok: false, errorCode: outcome.code, errorMessage: outcome.reason }));
   }
 
   return Object.freeze({
@@ -136,7 +198,7 @@ export async function executeBulkProposeDistribution(
     results,
     responsibilityChanged: false,
     governanceNotice:
-      'Distribution proposal intent recorded in audit log only. A proposal is NEVER accepted responsibility and never mutates Lead ownership.',
+      'Distribution proposals persisted via DistributionProposalCommandService. A proposal is NEVER accepted responsibility and never mutates Lead ownership.',
   });
 }
 

@@ -13,6 +13,8 @@ import { InMemoryNativeCrmStore } from '../../infra/crm/in-memory-native-crm.sto
 import { InMemoryPilotStore } from '../../infra/pilot/in-memory-pilot.store';
 import { RbacService } from '../../infra/rbac/rbac.service';
 import type { AuthContext } from '../../ports/auth';
+import type { DistributionOutcome } from '../../domain/distribution/distribution.types';
+import type { DistributionProposalCommandService } from '../distribution/distribution-proposal.command';
 import { PilotLoopService } from '../pilot/pilot-loop.service';
 import { CrmOperationsService } from './crm-operations.service';
 import { NativeCrmService } from './native-crm.service';
@@ -26,7 +28,53 @@ const salesA1: AuthContext = { workspaceId: WS_A, userId: 'u-sales-a1', role: 's
 const salesA2: AuthContext = { workspaceId: WS_A, userId: 'u-sales-a2', role: 'sales', isDemo: false };
 const adminB: AuthContext = { workspaceId: WS_B, userId: 'u-admin-b', role: 'admin', isDemo: false };
 
-function makeHarness(fixedNowIso = '2026-06-15T10:00:00.000Z') {
+function makeStubDistributionCommands(
+  handler?: (leadId: LeadId) => DistributionOutcome,
+): Pick<DistributionProposalCommandService, 'generateForLead'> {
+  return {
+    async generateForLead(cmd) {
+      if (handler) return handler(cmd.leadId);
+      const proposalId = randomUUID();
+      return {
+        kind: 'proposed',
+        replayed: false,
+        proposal: {
+          proposalId,
+          idempotencyKey: cmd.idempotencyKey,
+          requestDigest: 'stub-digest',
+          workspaceId: cmd.auth.workspaceId,
+          leadId: cmd.leadId,
+          proposedRecipientUserId: salesA2.userId,
+          proposedByActorId: cmd.auth.userId,
+          policyId: 'pol-default',
+          policyRevision: 1,
+          bucketKey: 'day:2026-06-15',
+          dayKey: '2026-06-15',
+          status: 'proposed',
+          requiresRecipientAcceptance: true,
+          ownershipMutated: false,
+          leadStateMutated: false,
+          fairnessDisclosure: {
+            strategy: 'round_robin',
+            policyId: 'pol-default',
+            policyRevision: 1,
+            capacityScope: 'per_policy',
+            bucketKey: 'day:2026-06-15',
+            tieBreaker: 'user_id_lexicographical',
+            selectedUserId: salesA2.userId,
+            candidateEvaluations: [],
+          },
+          createdAt: '2026-06-15T10:00:00.000Z',
+        },
+      };
+    },
+  };
+}
+
+function makeHarness(
+  fixedNowIso = '2026-06-15T10:00:00.000Z',
+  distributionCommands: Pick<DistributionProposalCommandService, 'generateForLead'> | null = makeStubDistributionCommands(),
+) {
   const crmStore = new InMemoryNativeCrmStore();
   const opsStore = new InMemoryCrmOperationsStore(crmStore);
   const pilotStore = new InMemoryPilotStore(new AuditStore());
@@ -35,7 +83,16 @@ function makeHarness(fixedNowIso = '2026-06-15T10:00:00.000Z') {
   const classify = () => ({ dataClassification: 'real' as const });
   const now = () => new Date(fixedNowIso);
   const nativeCrm = new NativeCrmService(crmStore, pilotLoop, rbac, classify, opsStore, now);
-  const ops = new CrmOperationsService(crmStore, opsStore, nativeCrm, pilotLoop, rbac, classify, now);
+  const ops = new CrmOperationsService(
+    crmStore,
+    opsStore,
+    nativeCrm,
+    pilotLoop,
+    rbac,
+    classify,
+    now,
+    distributionCommands,
+  );
   return { crmStore, opsStore, pilotLoop, nativeCrm, ops };
 }
 
@@ -399,16 +456,77 @@ describe('Wave 7 — 7 Canonical Business Journeys (Owner Doctrine §15)', () =>
     expect(bulkMove.failedCount).toBe(1);
     expect((await pilotLoop.get(l1.leadId as LeadId))?.lead.status).toBe('New');
 
-    // Bulk distribution proposal NEVER mutates lead ownership (responsibilityChanged: false)
+    // Bulk distribution proposal delegates to DistributionProposalCommandService and NEVER mutates lead ownership (GR03-F01)
     const proposal = await ops.bulkProposeDistribution(managerA, {
       leadIds: [l1.leadId, l2.leadId],
-      targetOwnerUserId: salesA2.userId,
       note: 'Rebalance morning shift queue',
     });
     expect(proposal.responsibilityChanged).toBe(false);
     expect(proposal.succeededCount).toBe(2);
+    expect(proposal.results.every((r) => r.ok && typeof r.proposalId === 'string' && r.proposedUserId === salesA2.userId)).toBe(true);
     expect(opsStore.distributionProposalAudits).toHaveLength(2);
     expect((await pilotLoop.get(l1.leadId as LeadId))?.ownerUserId).toBe(salesA1.userId);
+
+    // Fails closed with 503 DISTRIBUTION_DISABLED when Distribution engine is unavailable (GR03-F01)
+    const disabledHarness = makeHarness('2026-06-15T10:00:00.000Z', null);
+    await expect(
+      disabledHarness.ops.bulkProposeDistribution(managerA, {
+        leadIds: [l1.leadId],
+        note: 'Should fail closed without fabricating proposals',
+      }),
+    ).rejects.toMatchObject({ code: 'DISTRIBUTION_DISABLED', status: 503 });
+
+    // Partial refusal handling: eligible lead succeeds while ineligible lead returns explicit refusal code
+    const partialHarness = makeHarness('2026-06-15T10:00:00.000Z', makeStubDistributionCommands((leadId) => {
+      if (leadId === l2.leadId) {
+        return { kind: 'refused', code: 'NO_ELIGIBLE_RECIPIENT', reason: 'All recipients at capacity' };
+      }
+      return {
+        kind: 'proposed',
+        replayed: false,
+        proposal: {
+          proposalId: randomUUID(),
+          idempotencyKey: `k:${leadId}`,
+          requestDigest: 'd',
+          workspaceId: WS_A,
+          leadId,
+          proposedRecipientUserId: salesA2.userId,
+          proposedByActorId: managerA.userId,
+          policyId: 'pol-1',
+          policyRevision: 1,
+          bucketKey: 'day:2026-06-15',
+          dayKey: '2026-06-15',
+          status: 'proposed',
+          requiresRecipientAcceptance: true,
+          ownershipMutated: false,
+          leadStateMutated: false,
+          fairnessDisclosure: {
+            strategy: 'round_robin',
+            policyId: 'pol-1',
+            policyRevision: 1,
+            capacityScope: 'per_policy',
+            bucketKey: 'day:2026-06-15',
+            tieBreaker: 'user_id_lexicographical',
+            selectedUserId: salesA2.userId,
+            candidateEvaluations: [],
+          },
+          createdAt: '2026-06-15T10:00:00.000Z',
+        },
+      };
+    }));
+    const pLead1 = await partialHarness.nativeCrm.intakeLead(salesA1, {
+      intakeMode: 'manual_capture',
+      displayName: 'Partial Bulk 1',
+      utterance: 'Tư vấn N5',
+      sourceChannel: 'zalo',
+    });
+    const partialRes = await partialHarness.ops.bulkProposeDistribution(managerA, {
+      leadIds: [pLead1.leadId, l2.leadId],
+      note: 'Partial batch test',
+    });
+    expect(partialRes.succeededCount).toBe(1);
+    expect(partialRes.failedCount).toBe(1);
+    expect(partialRes.results[1]?.errorCode).toBe('LEAD_NOT_FOUND');
 
     // Max 50 batch guard enforced with 400 INPUT_INVALID
     const fiftyOneIds = Array.from({ length: 51 }, () => randomUUID());
