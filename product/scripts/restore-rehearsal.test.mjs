@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { randomBytes, randomUUID } from 'node:crypto';
+import { readdirSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
+import { resolve } from 'node:path';
 import { describe, it } from 'node:test';
 import {
   RESEARCH_CAPTURE_SCOPE,
@@ -318,6 +320,81 @@ describe('restore-rehearsal operational custody & sync safeguards (§10)', () =>
     } finally {
       await db.query(`DROP SCHEMA IF EXISTS ${schema} CASCADE`);
       await db.onModuleDestroy();
+    }
+  });
+});
+
+describe('restore-rehearsal Wave 3–7 schema coverage (GR08-F03)', () => {
+  const migrationsDir = resolve(import.meta.dirname, '..', 'migrations');
+
+  function extractCreatedTables(minMigration, maxMigration) {
+    const tables = [];
+    for (const file of readdirSync(migrationsDir).filter((f) => f.endsWith('.up.sql')).sort()) {
+      const num = Number.parseInt(file.slice(0, 3), 10);
+      if (Number.isNaN(num) || num < minMigration || num > maxMigration) continue;
+      const sql = readFileSync(resolve(migrationsDir, file), 'utf8');
+      for (const match of sql.matchAll(/CREATE\s+TABLE(?:\s+IF\s+NOT\s+EXISTS)?\s+(?:public\.)?"?([a-zA-Z0-9_]+)"?/gi)) {
+        tables.push(match[1]);
+      }
+    }
+    return tables;
+  }
+
+  it('includes every table created by migrations 030–052 in RESTORE_TABLES', () => {
+    const wave3To7Tables = extractCreatedTables(30, 52);
+    assert.ok(wave3To7Tables.length > 0, 'Expected migrations 030–052 to define tables');
+    for (const table of wave3To7Tables) {
+      assert.ok(RESTORE_TABLES.includes(table), `Missing Wave 3–7 table ${table} in RESTORE_TABLES`);
+    }
+  });
+
+  it('explicitly covers all CRM, knowledge, automation, revenue, identity graph, and Wave 7 tables without duplicates', () => {
+    const expectedExplicit = [
+      'pilot_lead_qualification',
+      'pilot_meta_observation_admission',
+      'ads_reporting_observation',
+      'ads_reporting_delivery',
+      'ads_reporting_metric_revision',
+      'ads_reporting_context_conflict',
+      'ads_provider_binding',
+      'live_ads_provider_binding',
+      'knowledge_document',
+      'knowledge_revision',
+      'knowledge_chunk',
+      'crm_workspace_profile',
+      'crm_product_catalog',
+      'crm_customer',
+      'crm_contact_point',
+      'crm_customer_lead_link',
+      'crm_lead_extension',
+      'crm_deal',
+      'crm_deal_stage_history',
+      'workflow_automation_workspace_state',
+      'workflow_automation_rule',
+      'workflow_automation_run',
+      'workflow_automation_finding',
+      'crm_order',
+      'crm_payment_evidence',
+      'attribution_record',
+      'crm_organization',
+      'crm_customer_organization_link',
+      'crm_identity_candidate',
+      'crm_identity_link_record',
+      'crm_identity_unlink_record',
+      'crm_workspace_config_version',
+      'crm_branch',
+      'crm_smart_view',
+    ];
+    for (const table of expectedExplicit) {
+      assert.ok(RESTORE_TABLES.includes(table), `Missing ${table} in RESTORE_TABLES`);
+    }
+    assert.equal(new Set(RESTORE_TABLES).size, RESTORE_TABLES.length, 'RESTORE_TABLES must not contain duplicate table entries');
+  });
+
+  it('keeps RESTORE_TABLES frozen and valid SQL identifiers', () => {
+    assert.ok(Object.isFrozen(RESTORE_TABLES), 'RESTORE_TABLES must be frozen');
+    for (const table of RESTORE_TABLES) {
+      assert.match(table, /^[a-z][a-z0-9_]*$/, `Invalid table identifier in RESTORE_TABLES: ${table}`);
     }
   });
 });

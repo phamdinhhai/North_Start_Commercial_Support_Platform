@@ -1,7 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { verifyFrontendBuildArtifacts } from './verify-build-artifacts.mjs';
 
 const root = resolve(import.meta.dirname, '..');
 
@@ -97,4 +99,49 @@ test('W5-4 live regions preserve aria-live announcements without empty unconditi
   assert.doesNotMatch(copilot, /<div role="status" aria-live="polite" className="sr-only">/);
   assert.match(orders, /<div aria-live="polite" aria-atomic="true">/);
   assert.doesNotMatch(orders, /<div role="status" aria-live="polite">/);
+});
+
+test('§20 verifyFrontendBuildArtifacts unconditionally enforces dist/assets, vendor chunks, and valid build-identity.json', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'north-fe-verify-'));
+  try {
+    // Missing dist fails closed.
+    assert.throws(() => verifyFrontendBuildArtifacts(dir), /Missing frontend build output directory/);
+
+    // Missing vendor chunks fails closed.
+    mkdirSync(join(dir, 'dist', 'assets'), { recursive: true });
+    writeFileSync(join(dir, 'dist', 'index.html'), '<div id="root"></div>', 'utf8');
+    writeFileSync(join(dir, 'dist', 'assets', 'vendor-react-abc123.js'), '// react', 'utf8');
+    assert.throws(() => verifyFrontendBuildArtifacts(dir), /Missing required vendor chunk vendor-admin/);
+
+    // Missing build-identity.json fails closed.
+    writeFileSync(join(dir, 'dist', 'assets', 'vendor-admin-def456.js'), '// admin', 'utf8');
+    writeFileSync(join(dir, 'dist', 'assets', 'vendor-ui-ghi789.js'), '// ui', 'utf8');
+    assert.throws(() => verifyFrontendBuildArtifacts(dir), /Missing frontend build identity artifact/);
+
+    // Invalid build-identity.json fails closed.
+    writeFileSync(join(dir, 'dist', 'build-identity.json'), JSON.stringify({ version: '0.1.0', source: 'wrong' }), 'utf8');
+    assert.throws(() => verifyFrontendBuildArtifacts(dir), /indexHtmlSha256/);
+
+    // Complete valid build passes and returns matched vendor chunks + build identity.
+    writeFileSync(
+      join(dir, 'dist', 'build-identity.json'),
+      JSON.stringify({
+        version: '0.1.0',
+        buildSha: 'a'.repeat(40),
+        indexHtmlSha256: 'b'.repeat(64),
+        assetCount: 4,
+        builtAt: '2026-12-08T00:00:00.000Z',
+        source: 'build-artifact',
+      }),
+      'utf8',
+    );
+    const result = verifyFrontendBuildArtifacts(dir);
+    assert.equal(result.ok, true);
+    assert.equal(result.vendorChunks['vendor-react'], 'vendor-react-abc123.js');
+    assert.equal(result.vendorChunks['vendor-admin'], 'vendor-admin-def456.js');
+    assert.equal(result.vendorChunks['vendor-ui'], 'vendor-ui-ghi789.js');
+    assert.equal(result.buildIdentity.source, 'build-artifact');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

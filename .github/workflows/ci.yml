@@ -38,6 +38,8 @@ jobs:
         run: node ../product/scripts/ui-evidence-packager.test.mjs
       - name: Frontend production build
         run: npm run build
+      - name: Verify frontend build artifacts and vendor chunks
+        run: npm run verify:build-artifacts
       - name: Frontend build smoke server
         run: |
           npx vite preview --host 127.0.0.1 > frontend-preview.log 2>&1 &

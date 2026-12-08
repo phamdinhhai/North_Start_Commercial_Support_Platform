@@ -32,8 +32,26 @@ export const RESTORE_TABLES = Object.freeze([
   'attention_obligation', 'attention_event', 'attention_command', 'attention_sla_policy_revision', 'attention_sla_policy',
   'distribution_policy_revision', 'distribution_policy_active', 'distribution_capacity_bucket',
   'distribution_proposal', 'distribution_audit',
+  // Migrations 030–035: lead qualification, Meta admission, typed ads reporting, knowledge base
+  'pilot_lead_qualification', 'pilot_meta_observation_admission',
+  'ads_reporting_observation', 'ads_reporting_delivery', 'ads_reporting_metric_revision', 'ads_reporting_context_conflict',
+  'ads_provider_binding',
+  'knowledge_document', 'knowledge_revision', 'knowledge_chunk',
+  // Migrations 039–044: operational custody, live ads authority, sync jobs & schedules
   'browser_session', 'browser_login_transaction', 'connector_credential',
-  'integration_sync_job', 'integration_sync_schedule',
+  'integration_sync_job', 'live_ads_provider_binding', 'integration_sync_schedule',
+  // Migration 045: native CRM core & education profile
+  'crm_workspace_profile', 'crm_product_catalog', 'crm_customer', 'crm_contact_point',
+  'crm_customer_lead_link', 'crm_lead_extension', 'crm_deal', 'crm_deal_stage_history',
+  // Migration 048: workflow automation & copilot
+  'workflow_automation_workspace_state', 'workflow_automation_rule', 'workflow_automation_run', 'workflow_automation_finding',
+  // Migration 049: revenue orders, payment evidence & attribution
+  'crm_order', 'crm_payment_evidence', 'attribution_record',
+  // Migration 051: ADR-012 organization & identity graph
+  'crm_organization', 'crm_customer_organization_link', 'crm_identity_candidate',
+  'crm_identity_link_record', 'crm_identity_unlink_record',
+  // Migration 052: Wave 7 CRM flexibility & governance
+  'crm_workspace_config_version', 'crm_branch', 'crm_smart_view',
   'audit_record',
 ]);
 
