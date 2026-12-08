@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { mapSyntheticCrmExternalIds, type RawCrmMapping } from './crm-external-id-mapper';
+import {
+  adaptFieldAuthorityForRead,
+  mapSyntheticCrmExternalIds,
+  type FieldAuthority,
+  type RawCrmMapping,
+} from './crm-external-id-mapper';
 
 const base: RawCrmMapping = {
   workspaceId: 'workspace-a',
@@ -38,10 +43,63 @@ describe('synthetic CRM external-ID mapper', () => {
       sourceEvidenceId: 'env-crm-001',
       contactLeadEquivalent: false,
       canonicalMergeApplied: false,
+      canonicalDeletionApplied: false,
+      externalProjectionStale: false,
       relationState: 'active',
       isSynthetic: true,
       provenance: 'synthetic-read-only',
     });
+  });
+
+  it('preserves canonical ADR-013 fieldAuthority values directly', () => {
+    const authorities: readonly FieldAuthority[] = [
+      'north_start_authoritative',
+      'external_observed',
+      'unknown',
+    ];
+    const rows: RawCrmMapping[] = authorities.map((fieldAuthority, idx) => ({
+      ...base,
+      fieldName: `field_${idx}`,
+      fieldAuthority,
+    }));
+    const result = mapSyntheticCrmExternalIds('workspace-a', rows);
+    expect(result.diagnostics).toEqual([]);
+    expect(result.mappings.map((m) => m.fieldAuthority)).toEqual([
+      'north_start_authoritative',
+      'external_observed',
+      'unknown',
+    ]);
+  });
+
+  it('adapts legacy spike fieldAuthority tokens through explicit read adapter and rejects unknown tokens fail-closed', () => {
+    expect(adaptFieldAuthorityForRead(undefined)).toBe('unknown');
+    expect(adaptFieldAuthorityForRead('north-star')).toBe('north_start_authoritative');
+    expect(adaptFieldAuthorityForRead('provider')).toBe('external_observed');
+    expect(adaptFieldAuthorityForRead('north_start_authoritative')).toBe('north_start_authoritative');
+    expect(adaptFieldAuthorityForRead('external_observed')).toBe('external_observed');
+    expect(adaptFieldAuthorityForRead('unknown')).toBe('unknown');
+    expect(adaptFieldAuthorityForRead('crm_wins')).toBeNull();
+    expect(adaptFieldAuthorityForRead(123)).toBeNull();
+
+    const result = mapSyntheticCrmExternalIds('workspace-a', [
+      { ...base, fieldName: 'lead_id', fieldAuthority: 'north-star' },
+      { ...base, fieldName: 'dealstage', fieldAuthority: 'provider' },
+      { ...base, fieldName: 'bad_field', fieldAuthority: 'crm_wins' as unknown as RawCrmMapping['fieldAuthority'] },
+    ]);
+    expect(result.diagnostics).toEqual(['MALFORMED_INPUT']);
+    expect(result.mappings).toHaveLength(2);
+    expect(result.mappings[0].fieldAuthority).toBe('north_start_authoritative');
+    expect(result.mappings[1].fieldAuthority).toBe('external_observed');
+  });
+
+  it('treats canonical and legacy equivalent fieldAuthority rows as duplicates rather than conflicts', () => {
+    const result = mapSyntheticCrmExternalIds('workspace-a', [
+      { ...base, fieldAuthority: 'external_observed' },
+      { ...base, fieldAuthority: 'provider' },
+    ]);
+    expect(result.mappings).toHaveLength(1);
+    expect(result.mappings[0].fieldAuthority).toBe('external_observed');
+    expect(result.diagnostics).toEqual(['DUPLICATE_MAPPING']);
   });
 
   it('preserves non-equivalence when multiple leads link to the same external CRM contact across distinct lead records or objects', () => {
@@ -59,7 +117,7 @@ describe('synthetic CRM external-ID mapper', () => {
     expect(result.mappings.every((m) => m.contactLeadEquivalent === false)).toBe(true);
   });
 
-  it('surfaces external object merge without applying automatic canonical Lead merge (I-06 / ID-1)', () => {
+  it('surfaces external object merge without applying automatic canonical Lead merge (I-06 / ADR-012 / ADR-013)', () => {
     const result = mapSyntheticCrmExternalIds('workspace-a', [{
       ...base,
       externalId: 'contact-duplicate-2',
@@ -72,7 +130,43 @@ describe('synthetic CRM external-ID mapper', () => {
       relationState: 'merged',
       mergedIntoExternalId: 'contact-101',
       canonicalMergeApplied: false,
+      canonicalDeletionApplied: false,
+      externalProjectionStale: false,
       contactLeadEquivalent: false,
+    });
+  });
+
+  it('quarantines external object deletion with EXTERNAL_OBJECT_DELETED and marks projection stale without deleting canonical records (I-05 / I-12 / ADR-013)', () => {
+    const softDeleted = mapSyntheticCrmExternalIds('workspace-a', [{
+      ...base,
+      fieldAuthority: 'external_observed',
+      externalDeleted: true,
+      deletedAt: '2026-12-08T10:00:00Z',
+      sourceEvidenceId: 'env-crm-delete-1',
+    }]);
+    expect(softDeleted.diagnostics).toEqual(['EXTERNAL_OBJECT_DELETED']);
+    expect(softDeleted.mappings[0]).toMatchObject({
+      internalLeadId: 'lead-001',
+      fieldAuthority: 'external_observed',
+      relationState: 'deleted',
+      externalDeleted: true,
+      deletedAt: '2026-12-08T10:00:00Z',
+      externalProjectionStale: true,
+      canonicalDeletionApplied: false,
+      canonicalMergeApplied: false,
+      contactLeadEquivalent: false,
+    });
+
+    const timestampOnlyDelete = mapSyntheticCrmExternalIds('workspace-a', [{
+      ...base,
+      deletedAt: '2026-12-08T11:00:00Z',
+      sourceEvidenceId: 'env-crm-delete-2',
+    }]);
+    expect(timestampOnlyDelete.diagnostics).toEqual(['EXTERNAL_OBJECT_DELETED']);
+    expect(timestampOnlyDelete.mappings[0]).toMatchObject({
+      relationState: 'deleted',
+      externalProjectionStale: true,
+      canonicalDeletionApplied: false,
     });
   });
 
@@ -129,10 +223,12 @@ describe('synthetic CRM external-ID mapper', () => {
     expect(result.diagnostics).toEqual([]);
   });
 
-  it('rejects malformed records (missing evidence ref or self-merge) and cross-workspace records', () => {
+  it('rejects malformed records (missing evidence ref, self-merge, contradictory deletion flags) and cross-workspace records', () => {
     const result = mapSyntheticCrmExternalIds('workspace-a', [
       { ...base, sourceEvidenceId: '   ' },
       { ...base, mergedIntoExternalId: base.externalId },
+      { ...base, deletedAt: '   ' },
+      { ...base, externalDeleted: false, deletedAt: '2026-12-08T12:00:00Z' },
       { ...base, workspaceId: 'workspace:b' },
     ]);
     expect(result.mappings).toEqual([]);
