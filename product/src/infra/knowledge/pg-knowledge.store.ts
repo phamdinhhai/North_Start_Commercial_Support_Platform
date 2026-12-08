@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import {
   KNOWLEDGE_CHUNKER_VERSION,
+  type KnowledgeApprovalStatus,
   type KnowledgeDocumentStatus,
   type KnowledgeDocumentView,
   type KnowledgeRevisionSummary,
@@ -9,6 +10,7 @@ import {
 } from '../../domain/knowledge/knowledge';
 import {
   KnowledgeError,
+  type KnowledgeApproveResult,
   type KnowledgeIngestResult,
   type KnowledgeListQuery,
   type KnowledgePersistRevisionInput,
@@ -20,6 +22,13 @@ import type { TransactionRunner } from '../postgres/migrator';
 import type { SqlExecutor } from '../postgres/postgres.service';
 import {
   KNOWLEDGE_DOC_SELECT,
+  KNOWLEDGE_INSERT_CHUNK_SQL,
+  KNOWLEDGE_INSERT_DOC_SQL,
+  KNOWLEDGE_INSERT_REV_SQL,
+  KNOWLEDGE_LIST_REVISIONS_SQL,
+  KNOWLEDGE_UPDATE_DOC_REVISION_SQL,
+  buildKnowledgeCandidatesQuery,
+  buildKnowledgeListQuery,
   mapKnowledgeCandidate,
   mapKnowledgeDocument,
   mapKnowledgeRevision,
@@ -29,7 +38,7 @@ import {
 } from './pg-knowledge.mappers';
 
 /**
- * PostgreSQL store for KB-01 workspace-scoped knowledge.
+ * PostgreSQL store for KB-01 / KB-02 workspace-scoped knowledge.
  * Every mutation writes an atomic `audit_record` row inside the same transaction (I-05, QA-35).
  */
 export class PgKnowledgeStore implements KnowledgeStore {
@@ -104,108 +113,34 @@ export class PgKnowledgeStore implements KnowledgeStore {
       const expiresAt = input.retention.expiresAt ?? null;
 
       if (!existing) {
-        await tx.query(
-          `INSERT INTO knowledge_document (
-             id, workspace_id, external_key, status, is_synthetic,
-             current_revision_id, current_revision_number,
-             retention_mode, retention_ttl_seconds, expires_at, created_by
-           ) VALUES ($1, $2, $3, 'active', $4, $5, $6, $7, $8, $9::timestamptz, $10)`,
-          [
-            documentId,
-            input.workspaceId,
-            input.externalKey,
-            input.isSynthetic,
-            revisionId,
-            nextRevisionNumber,
-            input.retention.mode,
-            retentionTtl,
-            expiresAt,
-            input.actorId,
-          ],
-        );
+        await tx.query(KNOWLEDGE_INSERT_DOC_SQL, [
+          documentId, input.workspaceId, input.externalKey, input.isSynthetic,
+          input.category, input.approvalStatus, input.approvedBy, input.approvedAt, input.effectiveFrom, input.effectiveUntil,
+          revisionId, nextRevisionNumber, input.retention.mode, retentionTtl, expiresAt, input.actorId,
+        ]);
       }
 
-      const revRes = await tx.query<KnowledgeRevisionRow>(
-        `INSERT INTO knowledge_revision (
-           id, workspace_id, document_id, revision_number, supersedes_revision_id,
-           title, content, content_digest, chunker_version, chunk_count,
-           is_synthetic, source_kind, source_system, source_ref, source_uri,
-           source_captured_at, source_author,
-           retention_mode, retention_ttl_seconds, expires_at, created_by
-         ) VALUES (
-           $1, $2, $3, $4, $5,
-           $6, $7, $8::jsonb, $9, $10,
-           $11, $12, $13, $14, $15,
-           $16::timestamptz, $17,
-           $18, $19, $20::timestamptz, $21
-         ) RETURNING *`,
-        [
-          revisionId,
-          input.workspaceId,
-          documentId,
-          nextRevisionNumber,
-          supersedesRevisionId,
-          input.title,
-          input.content,
-          JSON.stringify(input.contentDigest),
-          KNOWLEDGE_CHUNKER_VERSION,
-          input.chunks.length,
-          input.isSynthetic,
-          input.provenance.sourceKind,
-          input.provenance.sourceSystem,
-          input.provenance.sourceRef,
-          input.provenance.sourceUri ?? null,
-          input.provenance.capturedAt,
-          input.provenance.author ?? null,
-          input.retention.mode,
-          retentionTtl,
-          expiresAt,
-          input.actorId,
-        ],
-      );
+      const revRes = await tx.query<KnowledgeRevisionRow>(KNOWLEDGE_INSERT_REV_SQL, [
+        revisionId, input.workspaceId, documentId, nextRevisionNumber, supersedesRevisionId,
+        input.title, input.content, JSON.stringify(input.contentDigest), KNOWLEDGE_CHUNKER_VERSION, input.chunks.length,
+        input.isSynthetic, input.category, input.approvalStatus, input.approvedBy, input.approvedAt, input.effectiveFrom, input.effectiveUntil,
+        input.provenance.sourceKind, input.provenance.sourceSystem, input.provenance.sourceRef, input.provenance.sourceUri ?? null,
+        input.provenance.capturedAt, input.provenance.author ?? null, input.retention.mode, retentionTtl, expiresAt, input.actorId,
+      ]);
 
       for (const chunk of input.chunks) {
-        await tx.query(
-          `INSERT INTO knowledge_chunk (
-             id, workspace_id, document_id, revision_id, revision_number,
-             chunk_index, start_offset, end_offset, content, normalized_tokens, token_count
-           ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10::text[], $11)`,
-          [
-            randomUUID(),
-            input.workspaceId,
-            documentId,
-            revisionId,
-            nextRevisionNumber,
-            chunk.chunkIndex,
-            chunk.startOffset,
-            chunk.endOffset,
-            chunk.content,
-            chunk.normalizedTokens,
-            chunk.tokenCount,
-          ],
-        );
+        await tx.query(KNOWLEDGE_INSERT_CHUNK_SQL, [
+          randomUUID(), input.workspaceId, documentId, revisionId, nextRevisionNumber,
+          chunk.chunkIndex, chunk.startOffset, chunk.endOffset, chunk.content, chunk.normalizedTokens, chunk.tokenCount,
+        ]);
       }
 
       if (existing) {
-        await tx.query(
-          `UPDATE knowledge_document
-              SET current_revision_id = $3,
-                  current_revision_number = $4,
-                  retention_mode = $5,
-                  retention_ttl_seconds = $6,
-                  expires_at = $7::timestamptz,
-                  updated_at = transaction_timestamp()
-            WHERE workspace_id = $1 AND id = $2`,
-          [
-            input.workspaceId,
-            documentId,
-            revisionId,
-            nextRevisionNumber,
-            input.retention.mode,
-            retentionTtl,
-            expiresAt,
-          ],
-        );
+        await tx.query(KNOWLEDGE_UPDATE_DOC_REVISION_SQL, [
+          input.workspaceId, documentId, revisionId, nextRevisionNumber,
+          input.category, input.approvalStatus, input.approvedBy, input.approvedAt, input.effectiveFrom, input.effectiveUntil,
+          input.retention.mode, retentionTtl, expiresAt,
+        ]);
       }
 
       const docRes = await tx.query<KnowledgeDocumentJoinRow>(
@@ -232,6 +167,10 @@ export class PgKnowledgeStore implements KnowledgeStore {
           contentDigest: input.contentDigest,
           chunkCount: input.chunks.length,
           isSynthetic: input.isSynthetic,
+          category: input.category,
+          approvalStatus: input.approvalStatus,
+          effectiveFrom: input.effectiveFrom,
+          effectiveUntil: input.effectiveUntil,
           sourceKind: input.provenance.sourceKind,
           sourceSystem: input.provenance.sourceSystem,
           sourceRef: input.provenance.sourceRef,
@@ -252,43 +191,13 @@ export class PgKnowledgeStore implements KnowledgeStore {
   }
 
   async listDocuments(workspaceId: string, query: KnowledgeListQuery = {}): Promise<readonly KnowledgeDocumentView[]> {
-    const values: unknown[] = [workspaceId];
-    const filters = ['d.workspace_id = $1'];
-    if (query.status) {
-      values.push(query.status);
-      filters.push(`d.status = $${values.length}`);
-    }
-    if (query.sourceKind) {
-      values.push(query.sourceKind);
-      filters.push(`r.source_kind = $${values.length}`);
-    }
-    if (!query.includeExpired) {
-      filters.push('(d.expires_at IS NULL OR d.expires_at > clock_timestamp())');
-    }
-    values.push(query.limit ?? 50);
-
-    const res = await this.db.query<KnowledgeDocumentJoinRow>(
-      `${KNOWLEDGE_DOC_SELECT}
-        WHERE ${filters.join(' AND ')}
-        ORDER BY d.updated_at DESC, d.id ASC
-        LIMIT $${values.length}`,
-      values,
-    );
+    const built = buildKnowledgeListQuery(workspaceId, query);
+    const res = await this.db.query<KnowledgeDocumentJoinRow>(built.sql, built.values);
     return res.rows.map(mapKnowledgeDocument);
   }
 
   async listRevisions(workspaceId: string, documentId: string): Promise<readonly KnowledgeRevisionSummary[]> {
-    const res = await this.db.query<KnowledgeRevisionRow>(
-      `SELECT id, workspace_id, document_id, revision_number, supersedes_revision_id,
-              title, content_digest, chunker_version, chunk_count, is_synthetic,
-              source_kind, source_system, source_ref, source_uri,
-              source_captured_at, source_author,
-              retention_mode, retention_ttl_seconds, expires_at, created_by, created_at
-         FROM knowledge_revision
-        WHERE workspace_id = $1 AND document_id = $2
-        ORDER BY revision_number DESC`,
-      [workspaceId, documentId],
-    );
+    const res = await this.db.query<KnowledgeRevisionRow>(KNOWLEDGE_LIST_REVISIONS_SQL, [workspaceId, documentId]);
     return res.rows.map(mapKnowledgeRevision);
   }
 
@@ -296,33 +205,86 @@ export class PgKnowledgeStore implements KnowledgeStore {
     workspaceId: string,
     options: { readonly sourceKind?: KnowledgeSourceKind; readonly asOfIso: string },
   ): Promise<{ readonly asOf: string; readonly candidates: readonly LexicalCandidateChunk[] }> {
-    const values: unknown[] = [workspaceId, options.asOfIso];
-    const filters = [
-      'd.workspace_id = $1',
-      `d.status = 'active'`,
-      '(d.expires_at IS NULL OR d.expires_at > $2::timestamptz)',
-    ];
-    if (options.sourceKind) {
-      values.push(options.sourceKind);
-      filters.push(`r.source_kind = $${values.length}`);
-    }
-
-    const res = await this.db.query<KnowledgeCandidateRow>(
-      `SELECT d.id AS document_id, d.external_key, r.title, r.id AS revision_id, r.revision_number,
-              c.id AS chunk_id, c.chunk_index, c.content, c.normalized_tokens,
-              r.is_synthetic, r.source_kind, r.source_system, r.source_ref, r.source_uri,
-              r.source_captured_at, r.source_author
-         FROM knowledge_document d
-         JOIN knowledge_revision r
-           ON r.workspace_id = d.workspace_id AND r.document_id = d.id AND r.id = d.current_revision_id
-         JOIN knowledge_chunk c
-           ON c.workspace_id = r.workspace_id AND c.document_id = r.document_id AND c.revision_id = r.id
-        WHERE ${filters.join(' AND ')}
-        ORDER BY d.id ASC, c.chunk_index ASC`,
-      values,
-    );
-
+    const built = buildKnowledgeCandidatesQuery(workspaceId, options);
+    const res = await this.db.query<KnowledgeCandidateRow>(built.sql, built.values);
     return { asOf: options.asOfIso, candidates: res.rows.map(mapKnowledgeCandidate) };
+  }
+
+  async approveDocument(input: {
+    readonly workspaceId: string;
+    readonly documentId: string;
+    readonly actorId: string;
+    readonly expectedRevision: number;
+    readonly approvedAtIso: string;
+    readonly note?: string;
+  }): Promise<KnowledgeApproveResult> {
+    return this.db.withTransaction(async (tx) => {
+      const existingRes = await tx.query<{
+        id: string;
+        status: KnowledgeDocumentStatus;
+        approval_status: KnowledgeApprovalStatus;
+        current_revision_id: string;
+        current_revision_number: number;
+      }>(
+        `SELECT id, status, approval_status, current_revision_id, current_revision_number
+           FROM knowledge_document
+          WHERE workspace_id = $1 AND id = $2
+          FOR UPDATE`,
+        [input.workspaceId, input.documentId],
+      );
+      const existing = existingRes.rows[0];
+      if (!existing) throw new KnowledgeError('NOT_FOUND', 404);
+      if (existing.status === 'tombstoned') {
+        throw new KnowledgeError('REVISION_CONFLICT', 409, 'Cannot approve a tombstoned document.');
+      }
+      if (Number(existing.current_revision_number) !== input.expectedRevision) {
+        throw new KnowledgeError('REVISION_CONFLICT', 409);
+      }
+
+      const transitioned = existing.approval_status === 'draft';
+      if (transitioned) {
+        await tx.query(
+          `UPDATE knowledge_document
+              SET approval_status = 'approved',
+                  approved_by = $3,
+                  approved_at = $4::timestamptz,
+                  updated_at = $4::timestamptz
+            WHERE workspace_id = $1 AND id = $2`,
+          [input.workspaceId, input.documentId, input.actorId, input.approvedAtIso],
+        );
+        await this.audit(tx, {
+          workspaceId: input.workspaceId,
+          entityId: input.documentId,
+          actorId: input.actorId,
+          eventType: 'KNOWLEDGE_DOCUMENT_APPROVED',
+          previousValue: {
+            approvalStatus: existing.approval_status,
+            currentRevisionId: existing.current_revision_id,
+            currentRevisionNumber: Number(existing.current_revision_number),
+          },
+          newValue: {
+            approvalStatus: 'approved',
+            currentRevisionId: existing.current_revision_id,
+            currentRevisionNumber: Number(existing.current_revision_number),
+            approvedBy: input.actorId,
+            approvedAt: input.approvedAtIso,
+          },
+          reason: input.note,
+        });
+      }
+
+      const docRes = await tx.query<KnowledgeDocumentJoinRow>(
+        `${KNOWLEDGE_DOC_SELECT} WHERE d.workspace_id = $1 AND d.id = $2`,
+        [input.workspaceId, input.documentId],
+      );
+      const document = mapKnowledgeDocument(docRes.rows[0]);
+      return {
+        document,
+        approvedRevisionId: document.currentRevisionId,
+        approvedRevisionNumber: document.currentRevisionNumber,
+        transitioned,
+      };
+    });
   }
 
   async tombstoneDocument(input: {

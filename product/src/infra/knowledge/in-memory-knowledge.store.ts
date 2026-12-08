@@ -9,6 +9,7 @@ import {
 } from '../../domain/knowledge/knowledge';
 import {
   KnowledgeError,
+  type KnowledgeApproveResult,
   type KnowledgeIngestResult,
   type KnowledgeListQuery,
   type KnowledgePersistRevisionInput,
@@ -97,6 +98,12 @@ export class InMemoryKnowledgeStore implements KnowledgeStore {
       chunkerVersion: KNOWLEDGE_CHUNKER_VERSION,
       chunkCount: input.chunks.length,
       isSynthetic: input.isSynthetic,
+      category: input.category,
+      approvalStatus: input.approvalStatus,
+      approvedBy: input.approvedBy,
+      approvedAt: input.approvedAt,
+      effectiveFrom: input.effectiveFrom,
+      effectiveUntil: input.effectiveUntil,
       provenance: { ...input.provenance },
       retention: { ...input.retention },
       createdBy: input.actorId,
@@ -125,6 +132,12 @@ export class InMemoryKnowledgeStore implements KnowledgeStore {
       currentRevisionId: revisionId,
       currentRevisionNumber: revisionNumber,
       isSynthetic: input.isSynthetic,
+      category: input.category,
+      approvalStatus: input.approvalStatus,
+      approvedBy: input.approvedBy,
+      approvedAt: input.approvedAt,
+      effectiveFrom: input.effectiveFrom,
+      effectiveUntil: input.effectiveUntil,
       title: input.title,
       provenance: { ...input.provenance },
       retention: { ...input.retention },
@@ -166,6 +179,10 @@ export class InMemoryKnowledgeStore implements KnowledgeStore {
         contentDigest: input.contentDigest,
         chunkCount: input.chunks.length,
         isSynthetic: input.isSynthetic,
+        category: input.category,
+        approvalStatus: input.approvalStatus,
+        effectiveFrom: input.effectiveFrom,
+        effectiveUntil: input.effectiveUntil,
         provenance: input.provenance,
         retention: input.retention,
       },
@@ -189,6 +206,8 @@ export class InMemoryKnowledgeStore implements KnowledgeStore {
         if (doc.workspaceId !== workspaceId) return false;
         if (query.status && doc.status !== query.status) return false;
         if (query.sourceKind && doc.provenance.sourceKind !== query.sourceKind) return false;
+        if (query.category && doc.category !== query.category) return false;
+        if (query.approvalStatus && doc.approvalStatus !== query.approvalStatus) return false;
         if (!query.includeExpired && doc.retention.expiresAt && Date.parse(doc.retention.expiresAt) <= nowMs) {
           return false;
         }
@@ -216,7 +235,10 @@ export class InMemoryKnowledgeStore implements KnowledgeStore {
       const doc = stored.document;
       if (doc.workspaceId !== workspaceId) continue;
       if (doc.status !== 'active') continue;
+      if (doc.approvalStatus !== 'approved') continue;
       if (doc.retention.expiresAt && Date.parse(doc.retention.expiresAt) <= asOfMs) continue;
+      if (doc.effectiveFrom && Date.parse(doc.effectiveFrom) > asOfMs) continue;
+      if (doc.effectiveUntil && Date.parse(doc.effectiveUntil) <= asOfMs) continue;
       if (options.sourceKind && doc.provenance.sourceKind !== options.sourceKind) continue;
 
       const chunks = stored.chunksByRevision.get(doc.currentRevisionId) ?? [];
@@ -238,6 +260,64 @@ export class InMemoryKnowledgeStore implements KnowledgeStore {
     }
 
     return { asOf: options.asOfIso, candidates };
+  }
+
+  async approveDocument(input: {
+    readonly workspaceId: string;
+    readonly documentId: string;
+    readonly actorId: string;
+    readonly expectedRevision: number;
+    readonly approvedAtIso: string;
+    readonly note?: string;
+  }): Promise<KnowledgeApproveResult> {
+    const stored = this.docsById.get(input.documentId);
+    if (!stored || stored.document.workspaceId !== input.workspaceId) {
+      throw new KnowledgeError('NOT_FOUND', 404);
+    }
+    if (stored.document.status === 'tombstoned') {
+      throw new KnowledgeError('REVISION_CONFLICT', 409, 'Cannot approve a tombstoned document.');
+    }
+    if (stored.document.currentRevisionNumber !== input.expectedRevision) {
+      throw new KnowledgeError('REVISION_CONFLICT', 409);
+    }
+
+    const transitioned = stored.document.approvalStatus === 'draft';
+    if (transitioned) {
+      const previousApproval = stored.document.approvalStatus;
+      stored.document = Object.freeze({
+        ...stored.document,
+        approvalStatus: 'approved',
+        approvedBy: input.actorId,
+        approvedAt: input.approvedAtIso,
+        updatedAt: input.approvedAtIso,
+      });
+      this.recordAudit({
+        entityId: input.documentId,
+        workspaceId: input.workspaceId,
+        actor: input.actorId,
+        eventType: 'KNOWLEDGE_DOCUMENT_APPROVED',
+        previousValue: {
+          approvalStatus: previousApproval,
+          currentRevisionId: stored.document.currentRevisionId,
+          currentRevisionNumber: stored.document.currentRevisionNumber,
+        },
+        newValue: {
+          approvalStatus: 'approved',
+          currentRevisionId: stored.document.currentRevisionId,
+          currentRevisionNumber: stored.document.currentRevisionNumber,
+          approvedBy: input.actorId,
+          approvedAt: input.approvedAtIso,
+        },
+        reason: input.note,
+      });
+    }
+
+    return {
+      document: stored.document,
+      approvedRevisionId: stored.document.currentRevisionId,
+      approvedRevisionNumber: stored.document.currentRevisionNumber,
+      transitioned,
+    };
   }
 
   async tombstoneDocument(input: {

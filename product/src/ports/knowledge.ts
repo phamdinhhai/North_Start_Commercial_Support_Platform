@@ -7,6 +7,8 @@
 
 import type { ContentDigest } from './content-digester';
 import type {
+  KnowledgeApprovalStatus,
+  KnowledgeCategory,
   KnowledgeChunkDraft,
   KnowledgeDocumentStatus,
   KnowledgeDocumentView,
@@ -45,6 +47,8 @@ export interface KnowledgeFeatureConfig {
   readonly enabled: boolean;
   /** Default true in KB-01: restricts ingestion to synthetic fixtures only. */
   readonly syntheticOnly: boolean;
+  /** KB-02 opt-in: enables governed real business knowledge documents when true (defaults to false). */
+  readonly allowRealDocuments?: boolean;
 }
 
 export interface KnowledgeIngestInput {
@@ -54,6 +58,10 @@ export interface KnowledgeIngestInput {
   readonly isSynthetic: boolean;
   /** Optimistic concurrency guard: 0 for a new document, or currentRevisionNumber when appending a revision. */
   readonly expectedRevision?: number;
+  readonly category?: KnowledgeCategory;
+  readonly approvalStatus?: KnowledgeApprovalStatus;
+  readonly effectiveFrom?: string | null;
+  readonly effectiveUntil?: string | null;
   readonly provenance: KnowledgeSourceProvenance;
   readonly retention?: KnowledgeRetentionPolicy;
 }
@@ -67,9 +75,27 @@ export interface KnowledgePersistRevisionInput {
   readonly contentDigest: ContentDigest;
   readonly isSynthetic: boolean;
   readonly expectedRevision?: number;
+  readonly category: KnowledgeCategory;
+  readonly approvalStatus: KnowledgeApprovalStatus;
+  readonly approvedBy: string | null;
+  readonly approvedAt: string | null;
+  readonly effectiveFrom: string | null;
+  readonly effectiveUntil: string | null;
   readonly provenance: KnowledgeSourceProvenance;
   readonly retention: KnowledgeRetentionPolicy;
   readonly chunks: readonly KnowledgeChunkDraft[];
+}
+
+export interface KnowledgeApproveInput {
+  readonly expectedRevision: number;
+  readonly note?: string;
+}
+
+export interface KnowledgeApproveResult {
+  readonly document: KnowledgeDocumentView;
+  readonly approvedRevisionId: string;
+  readonly approvedRevisionNumber: number;
+  readonly transitioned: boolean;
 }
 
 export interface KnowledgeIngestResult {
@@ -81,6 +107,8 @@ export interface KnowledgeIngestResult {
 export interface KnowledgeListQuery {
   readonly status?: KnowledgeDocumentStatus;
   readonly sourceKind?: KnowledgeSourceKind;
+  readonly category?: KnowledgeCategory;
+  readonly approvalStatus?: KnowledgeApprovalStatus;
   readonly includeExpired?: boolean;
   readonly limit?: number;
 }
@@ -128,6 +156,14 @@ export interface KnowledgeStore {
     workspaceId: string,
     options: { readonly sourceKind?: KnowledgeSourceKind; readonly asOfIso: string },
   ): Promise<{ readonly asOf: string; readonly candidates: readonly LexicalCandidateChunk[] }>;
+  approveDocument(input: {
+    readonly workspaceId: string;
+    readonly documentId: string;
+    readonly actorId: string;
+    readonly expectedRevision: number;
+    readonly approvedAtIso: string;
+    readonly note?: string;
+  }): Promise<KnowledgeApproveResult>;
   tombstoneDocument(input: {
     readonly workspaceId: string;
     readonly documentId: string;

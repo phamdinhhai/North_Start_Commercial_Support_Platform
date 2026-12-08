@@ -18,6 +18,8 @@
 import type { AuthContext, AuthRole } from '../../ports/auth';
 import type { ContentDigester } from '../../ports/content-digester';
 import {
+  KNOWLEDGE_APPROVAL_STATUSES,
+  KNOWLEDGE_CATEGORIES,
   KNOWLEDGE_DOCUMENT_STATUSES,
   KNOWLEDGE_RETENTION_MODES,
   KNOWLEDGE_RETRIEVAL_MODE,
@@ -30,6 +32,8 @@ import {
   chunkKnowledgeText,
   rankLexicalChunks,
   uniqueQueryTerms,
+  type KnowledgeApprovalStatus,
+  type KnowledgeCategory,
   type KnowledgeDocumentStatus,
   type KnowledgeRetentionMode,
   type KnowledgeRetentionPolicy,
@@ -38,6 +42,7 @@ import {
 } from '../../domain/knowledge/knowledge';
 import {
   KnowledgeError,
+  type KnowledgeApproveResult,
   type KnowledgeFeatureConfig,
   type KnowledgeIngestInput,
   type KnowledgeIngestResult,
@@ -54,6 +59,8 @@ const WRITE_ROLES = new Set<AuthRole>(['admin', 'manager']);
 const LIFECYCLE_ROLES = new Set<AuthRole>(['admin']);
 
 const SOURCE_KIND_SET = new Set<string>(KNOWLEDGE_SOURCE_KINDS);
+const CATEGORY_SET = new Set<string>(KNOWLEDGE_CATEGORIES);
+const APPROVAL_STATUS_SET = new Set<string>(KNOWLEDGE_APPROVAL_STATUSES);
 const STATUS_SET = new Set<string>(KNOWLEDGE_DOCUMENT_STATUSES);
 const RETENTION_MODE_SET = new Set<string>(KNOWLEDGE_RETENTION_MODES);
 
@@ -61,23 +68,12 @@ const EXTERNAL_KEY_RE = /^[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$/;
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const CONTROL_CHAR_RE = /[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/;
 const ALLOWED_INGEST_KEYS = new Set([
-  'externalKey',
-  'title',
-  'content',
-  'isSynthetic',
-  'expectedRevision',
-  'provenance',
-  'retention',
+  'externalKey', 'title', 'content', 'isSynthetic', 'expectedRevision',
+  'category', 'approvalStatus', 'effectiveFrom', 'effectiveUntil', 'provenance', 'retention',
 ]);
-const ALLOWED_PROVENANCE_KEYS = new Set([
-  'sourceKind',
-  'sourceSystem',
-  'sourceRef',
-  'sourceUri',
-  'capturedAt',
-  'author',
-]);
+const ALLOWED_PROVENANCE_KEYS = new Set(['sourceKind', 'sourceSystem', 'sourceRef', 'sourceUri', 'capturedAt', 'author']);
 const ALLOWED_RETENTION_KEYS = new Set(['mode', 'ttlSeconds']);
+const ALLOWED_APPROVE_KEYS = new Set(['expectedRevision', 'note']);
 const ALLOWED_TOMBSTONE_KEYS = new Set(['reason', 'expectedRevision']);
 
 function hasValidIdentity(value: unknown): value is string {
@@ -194,7 +190,22 @@ export class KnowledgeService {
     return { mode, ttlSeconds, expiresAt };
   }
 
-  private parseIngest(body: unknown, now: Date): KnowledgeIngestInput & { readonly retention: KnowledgeRetentionPolicy } {
+  private parseOptionalTimestamp(value: unknown): string | null {
+    if (value === undefined || value === null) return null;
+    if (!isIsoTimestamp(value)) throw new KnowledgeError('INPUT_INVALID', 400);
+    return new Date(value).toISOString();
+  }
+
+  private parseIngest(
+    body: unknown,
+    now: Date,
+  ): KnowledgeIngestInput & {
+    readonly category: KnowledgeCategory;
+    readonly approvalStatus: KnowledgeApprovalStatus;
+    readonly effectiveFrom: string | null;
+    readonly effectiveUntil: string | null;
+    readonly retention: KnowledgeRetentionPolicy;
+  } {
     const obj = assertObjectWithKeys(body, ALLOWED_INGEST_KEYS);
     if (
       typeof obj.externalKey !== 'string' ||
@@ -219,7 +230,8 @@ export class KnowledgeService {
     if (typeof obj.isSynthetic !== 'boolean') {
       throw new KnowledgeError('INPUT_INVALID', 400);
     }
-    if (this.config.syntheticOnly && !obj.isSynthetic) {
+    const realDocumentsAllowed = !this.config.syntheticOnly || this.config.allowRealDocuments === true;
+    if (!realDocumentsAllowed && !obj.isSynthetic) {
       throw new KnowledgeError(
         'SYNTHETIC_ONLY_REQUIRED',
         422,
@@ -231,13 +243,29 @@ export class KnowledgeService {
         throw new KnowledgeError('INPUT_INVALID', 400);
       }
     }
+    const category = obj.category === undefined ? 'general' : obj.category;
+    if (typeof category !== 'string' || !CATEGORY_SET.has(category)) {
+      throw new KnowledgeError('INPUT_INVALID', 400);
+    }
+    const approvalStatus = obj.approvalStatus === undefined ? 'approved' : obj.approvalStatus;
+    if (typeof approvalStatus !== 'string' || !APPROVAL_STATUS_SET.has(approvalStatus)) {
+      throw new KnowledgeError('INPUT_INVALID', 400);
+    }
+    const effectiveFrom = this.parseOptionalTimestamp(obj.effectiveFrom);
+    const effectiveUntil = this.parseOptionalTimestamp(obj.effectiveUntil);
+    if (effectiveFrom && effectiveUntil && Date.parse(effectiveUntil) <= Date.parse(effectiveFrom)) {
+      throw new KnowledgeError('INPUT_INVALID', 400);
+    }
     const provenance = this.parseProvenance(obj.provenance);
-    if (this.config.syntheticOnly && provenance.sourceKind !== 'synthetic_fixture') {
+    if (!realDocumentsAllowed && provenance.sourceKind !== 'synthetic_fixture') {
       throw new KnowledgeError(
         'SYNTHETIC_ONLY_REQUIRED',
         422,
         'synthetic_fixture provenance is required while syntheticOnly mode is active.',
       );
+    }
+    if (!obj.isSynthetic && provenance.sourceKind === 'synthetic_fixture') {
+      throw new KnowledgeError('INPUT_INVALID', 400);
     }
     const retention = this.parseRetention(obj.retention, obj.isSynthetic, now);
     return {
@@ -246,6 +274,10 @@ export class KnowledgeService {
       content: normalizedContent,
       isSynthetic: obj.isSynthetic,
       ...(obj.expectedRevision !== undefined ? { expectedRevision: Number(obj.expectedRevision) } : {}),
+      category: category as KnowledgeCategory,
+      approvalStatus: approvalStatus as KnowledgeApprovalStatus,
+      effectiveFrom,
+      effectiveUntil,
       provenance,
       retention,
     };
@@ -266,19 +298,15 @@ export class KnowledgeService {
       provenance: input.provenance,
     });
     const contentDigest = this.digester.digest(actor.workspaceId, 'envelope', digestPayload);
+    const approvedBy = input.approvalStatus === 'approved' ? actor.userId : null;
+    const approvedAt = input.approvalStatus === 'approved' ? now.toISOString() : null;
 
     return this.store.ingestRevision({
-      workspaceId: actor.workspaceId,
-      actorId: actor.userId,
-      externalKey: input.externalKey,
-      title: input.title,
-      content: input.content,
-      contentDigest,
-      isSynthetic: input.isSynthetic,
-      expectedRevision: input.expectedRevision,
-      provenance: input.provenance,
-      retention: input.retention,
-      chunks,
+      workspaceId: actor.workspaceId, actorId: actor.userId, externalKey: input.externalKey,
+      title: input.title, content: input.content, contentDigest, isSynthetic: input.isSynthetic,
+      expectedRevision: input.expectedRevision, category: input.category, approvalStatus: input.approvalStatus,
+      approvedBy, approvedAt, effectiveFrom: input.effectiveFrom, effectiveUntil: input.effectiveUntil,
+      provenance: input.provenance, retention: input.retention, chunks,
     });
   }
 
@@ -299,6 +327,12 @@ export class KnowledgeService {
     if (query.sourceKind !== undefined && !SOURCE_KIND_SET.has(query.sourceKind)) {
       throw new KnowledgeError('INPUT_INVALID', 400);
     }
+    if (query.category !== undefined && !CATEGORY_SET.has(query.category)) {
+      throw new KnowledgeError('INPUT_INVALID', 400);
+    }
+    if (query.approvalStatus !== undefined && !APPROVAL_STATUS_SET.has(query.approvalStatus)) {
+      throw new KnowledgeError('INPUT_INVALID', 400);
+    }
     const limit = query.limit ?? 50;
     if (!Number.isInteger(limit) || limit < 1 || limit > 100) {
       throw new KnowledgeError('INPUT_INVALID', 400);
@@ -306,6 +340,8 @@ export class KnowledgeService {
     const items = await this.store.listDocuments(actor.workspaceId, {
       ...(query.status ? { status: query.status as KnowledgeDocumentStatus } : {}),
       ...(query.sourceKind ? { sourceKind: query.sourceKind as KnowledgeSourceKind } : {}),
+      ...(query.category ? { category: query.category as KnowledgeCategory } : {}),
+      ...(query.approvalStatus ? { approvalStatus: query.approvalStatus as KnowledgeApprovalStatus } : {}),
       ...(query.includeExpired !== undefined ? { includeExpired: Boolean(query.includeExpired) } : {}),
       limit,
     });
@@ -360,6 +396,30 @@ export class KnowledgeService {
       hits,
       completeness: 'UNKNOWN',
     };
+  }
+
+  async approveDocument(
+    ctx: AuthContext | null,
+    documentId: string,
+    body: unknown,
+  ): Promise<KnowledgeApproveResult> {
+    const actor = this.authorize(ctx, WRITE_ROLES);
+    const id = this.validateUuid(documentId);
+    const obj = assertObjectWithKeys(body, ALLOWED_APPROVE_KEYS);
+    if (!Number.isInteger(obj.expectedRevision) || Number(obj.expectedRevision) < 1 || Number(obj.expectedRevision) >= 2_147_483_647) {
+      throw new KnowledgeError('INPUT_INVALID', 400);
+    }
+    if (obj.note !== undefined && !isSafeString(obj.note, 1, 256)) {
+      throw new KnowledgeError('INPUT_INVALID', 400);
+    }
+    return this.store.approveDocument({
+      workspaceId: actor.workspaceId,
+      documentId: id,
+      actorId: actor.userId,
+      expectedRevision: Number(obj.expectedRevision),
+      approvedAtIso: this.clock().toISOString(),
+      ...(obj.note !== undefined ? { note: obj.note.trim() } : {}),
+    });
   }
 
   async tombstoneDocument(
