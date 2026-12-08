@@ -15,7 +15,7 @@ export type LiveAdsAuthorityErrorCode =
 const UUID_RE = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/iu;
 const ALLOWED_PROVIDERS: ReadonlySet<string> = new Set<LiveAdsProvider>(['google-ads', 'meta-ads', 'tiktok-ads']);
 const ALLOWED_AUTH_STRATEGIES: ReadonlySet<string> = new Set<ConnectorAuthStrategy>([
-  'oauth2-bundle', 'service-account', 'system-user-token',
+  'oauth2-bundle', 'service-account', 'system-user-token', 'mcp-token',
 ]);
 const ALLOWED_EXECUTION_MODES: ReadonlySet<string> = new Set<LiveAdsExecutionMode>(['synthetic', 'live']);
 const ENTITY_TYPE = 'live-ads-provider-binding';
@@ -196,7 +196,7 @@ export class PgLiveAdsAuthority {
           AND v.connector_id = b.connector_id AND v.resource_id = b.account_scope
           AND v.credential_version = b.credential_version AND v.state = 'active'
           AND v.revoked_at IS NULL AND (v.expires_at IS NULL OR v.expires_at > clock_timestamp())
-          AND v.auth_strategy IN ('oauth2-bundle', 'service-account', 'system-user-token')
+          AND v.auth_strategy IN ('oauth2-bundle', 'service-account', 'system-user-token', 'mcp-token')
           AND 'read' = ANY(v.allowed_capabilities) AND b.execution_mode = ANY(v.allowed_execution_modes)
         WHERE b.workspace_id = $1 AND b.connection_id = $2::uuid
           AND b.purpose = 'acquisition-reporting' AND b.status = 'active' AND b.revoked_at IS NULL`,

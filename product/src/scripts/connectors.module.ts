@@ -1,0 +1,183 @@
+import { Module } from '@nestjs/common';
+import { PostgresModule } from '../infra/postgres/postgres.module';
+import { PostgresService, resolvePilotStoreMode } from '../infra/postgres/postgres.service';
+import { PilotLoopModule } from './pilot-loop.module';
+import { SourceIntegrationService } from '../application/source-integration/source-integration.service';
+import { PgSourceIntegrationStore } from '../infra/source-integration/pg-source-integration.store';
+import { OperatorSyncHealthQuery } from '../application/operator-sync-health';
+import { PgOperatorSyncHealthReader } from '../infra/observability/pg-operator-sync-health.reader';
+import { PgSyncCheckpointStore } from '../infra/sync/pg-sync-checkpoint.store';
+import { admitSyncObservation } from '../application/durable-sync/admission';
+import { SOURCE_SYNTHETIC_MODE } from '../ports/source-fixture-decoder';
+import { SourceIntegrationError } from '../ports/source-observation';
+import { ATTENTION_STORE } from '../ports/conversation-attention';
+import { PgAttentionStore } from '../infra/attention/pg-attention.store';
+import { attentionFeatureMode } from '../infra/attention/attention-feature-mode';
+import { createAttentionReceiptIntakeObserver } from '../infra/attention/attention-receipt-intake-observer';
+import { contentDigester } from '../ports/content-digester-runtime';
+import { IntegrationCatalogController } from '../api/integration-catalog.controller';
+import { IntegrationCatalogService } from '../application/integration/integration-catalog.service';
+import { INTEGRATION_CATALOG_SERVICE } from '../ports/integration-catalog';
+import { IntegrationSyncController } from '../api/integration-sync.controller';
+import { IntegrationSyncService } from '../application/integration/integration-sync.service';
+import { IntegrationSyncScheduleController } from '../api/integration-sync-schedule.controller';
+import { RecurringSyncWorkerService } from '../application/integration/recurring-sync-worker.service';
+import { createIntegrationSyncScheduleStore } from '../infra/sync/pg-integration-sync-schedule.store';
+import {
+  INTEGRATION_SYNC_SCHEDULE_STORE,
+  RECURRING_SYNC_WORKER_SERVICE,
+  type IntegrationSyncScheduleStorePort,
+} from '../ports/integration-sync-schedule';
+import {
+  CompositeConnectorSyncDispatcher,
+  PancakeTokenSyncHandler,
+} from '../application/integration/connector-sync-dispatcher';
+import {
+  CONNECTOR_SYNC_DISPATCHER,
+  INTEGRATION_SYNC_JOB_STORE,
+  INTEGRATION_SYNC_SERVICE,
+  type ConnectorSyncDispatcherPort,
+  type IntegrationSyncJobStorePort,
+} from '../ports/integration-sync';
+import { ALL_CONNECTOR_MANIFESTS } from '../application/integration/connector-registry';
+import { validateConnectorRegistryComposition, type ValidatedConnectorComposition } from '../ports/connector-factory';
+import { LIVE_ADS_AUTHORITY, PgLiveAdsAuthority } from '../infra/integration/pg-live-ads-authority';
+import { createCredentialBroker } from '../infra/integration/credential-broker.factory';
+import { createIntegrationSyncJobStore } from '../infra/sync/sync-job-store.factory';
+import { CREDENTIAL_BROKER, type CredentialBrokerPort } from '../ports/connector-credential-bundle';
+import { resolveRuntimeClassification } from '../application/runtime/runtime-policy';
+import { PancakeTokenConnectorController } from '../api/pancake-token-connector.controller';
+import { PANCAKE_PAGE_TOKEN_CONNECTOR_ID, PANCAKE_TOKEN_CONNECTOR_SERVICE, PancakeTokenConnectorService } from '../application/integration/pancake-token-connector.service';
+import { PancakeMcpConnectorController } from '../api/pancake-mcp-connector.controller';
+import { PANCAKE_MCP_CONNECTOR_SERVICE, PANCAKE_REMOTE_MCP_CONNECTOR_ID, PancakeMcpConnectorService, PancakeMcpSyncHandler } from '../application/integration/pancake-mcp-connector.service';
+import { PancakePosConnectorController } from '../api/pancake-pos-connector.controller';
+import { PANCAKE_POS_CONNECTOR_ID, PANCAKE_POS_CONNECTOR_SERVICE, PancakePosConnectorService, PancakePosSyncHandler } from '../application/integration/pancake-pos-connector.service';
+import { HubSpotPrivateAppConnectorController } from '../api/hubspot-private-app-connector.controller';
+import { HUBSPOT_PRIVATE_APP_CONNECTOR_ID, HUBSPOT_PRIVATE_APP_CONNECTOR_SERVICE, HubSpotPrivateAppConnectorService, HubSpotPrivateAppSyncHandler } from '../application/integration/hubspot-private-app-connector.service';
+import { HubSpotOAuthConnectorController } from '../api/hubspot-oauth-connector.controller';
+import { HUBSPOT_OAUTH_CONNECTOR_ID, HUBSPOT_OAUTH_CONNECTOR_SERVICE, HubSpotOAuthConnectorService, HubSpotOAuthSyncHandler } from '../application/integration/hubspot-oauth-connector.service';
+import { MetaSystemUserConnectorController } from '../api/meta-system-user-connector.controller';
+import { META_SYSTEM_USER_CONNECTOR_ID, META_SYSTEM_USER_CONNECTOR_SERVICE, MetaSystemUserConnectorService, MetaSystemUserSyncHandler } from '../application/integration/meta-system-user-connector.service';
+import { MetaAdsOAuthConnectorController } from '../api/meta-ads-oauth-connector.controller';
+import { META_ADS_OAUTH_CONNECTOR_ID, META_ADS_OAUTH_CONNECTOR_SERVICE, MetaAdsOAuthConnectorService, MetaAdsOAuthSyncHandler } from '../application/integration/meta-ads-oauth-connector.service';
+import { MetaLeadAdsConnectorController } from '../api/meta-lead-ads-connector.controller';
+import { META_LEAD_ADS_CONNECTOR_ID, META_LEAD_ADS_CONNECTOR_SERVICE, MetaLeadAdsConnectorService, MetaLeadAdsSyncHandler } from '../application/integration/meta-lead-ads-connector.service';
+import { TikTokAdsConnectorController } from '../api/tiktok-ads-connector.controller';
+import { TIKTOK_ADS_CONNECTOR_ID, TIKTOK_ADS_CONNECTOR_SERVICE, TikTokAdsConnectorService, TikTokAdsSyncHandler } from '../application/integration/tiktok-ads-connector.service';
+import { ZaloPersonalCompanionConnectorController } from '../api/zalo-personal-companion-connector.controller';
+import { ZALO_PERSONAL_COMPANION_CONNECTOR_ID, ZALO_PERSONAL_COMPANION_CONNECTOR_SERVICE, ZaloPersonalCompanionConnectorService, ZaloPersonalCompanionSyncHandler } from '../application/integration/zalo-personal-companion-connector.service';
+import { ZaloOaConnectorController } from '../api/zalo-oa-connector.controller';
+import { ZALO_OA_CONNECTOR_ID, ZALO_OA_CONNECTOR_SERVICE, ZaloOaConnectorService, ZaloOaSyncHandler } from '../application/integration/zalo-oa-connector.service';
+import { GoogleAdsOAuthConnectorController } from '../api/google-ads-oauth-connector.controller';
+import { GOOGLE_ADS_OAUTH_CONNECTOR_ID, GOOGLE_ADS_OAUTH_CONNECTOR_SERVICE, GoogleAdsOAuthConnectorService, GoogleAdsOAuthSyncHandler } from '../application/integration/google-ads-oauth-connector.service';
+import { GoogleAdsMcpConnectorController } from '../api/google-ads-mcp-connector.controller';
+import { GOOGLE_ADS_MCP_CONNECTOR_ID, GOOGLE_ADS_MCP_CONNECTOR_SERVICE, GoogleAdsMcpConnectorService, GoogleAdsMcpSyncHandler } from '../application/integration/google-ads-mcp-connector.service';
+import { GoogleAdsServiceAccountConnectorController } from '../api/google-ads-service-account-connector.controller';
+import { GOOGLE_ADS_SA_CONNECTOR_ID, GOOGLE_ADS_SA_CONNECTOR_SERVICE, GoogleAdsServiceAccountConnectorService, GoogleAdsServiceAccountSyncHandler } from '../application/integration/google-ads-service-account-connector.service';
+import { OperatorSyncHealthController } from '../api/operator-sync-health.controller';
+
+const VALIDATED_CONNECTOR_COMPOSITION = Symbol('VALIDATED_CONNECTOR_COMPOSITION');
+
+function liveAdsRecorder(liveAds: PgLiveAdsAuthority) {
+  return resolvePilotStoreMode() === 'postgres'
+    ? {
+        bindReportingAccount: (ctx: Parameters<PgLiveAdsAuthority['bindReportingAccount']>[1], input: Parameters<PgLiveAdsAuthority['bindReportingAccount']>[2]) =>
+          liveAds.bindReportingAccount(null, ctx, input),
+        revokeBinding: (ctx: Parameters<PgLiveAdsAuthority['revokeBinding']>[0], id: string) =>
+          liveAds.revokeBinding(ctx, id),
+      }
+    : null;
+}
+
+/** Composes all 14/14 executable connectors, credential custody, durable sync jobs, schedules, and catalog. */
+@Module({
+  imports: [PostgresModule, PilotLoopModule],
+  controllers: [
+    IntegrationCatalogController, IntegrationSyncController, IntegrationSyncScheduleController, OperatorSyncHealthController,
+    PancakeTokenConnectorController, PancakeMcpConnectorController, PancakePosConnectorController,
+    HubSpotPrivateAppConnectorController, HubSpotOAuthConnectorController,
+    MetaSystemUserConnectorController, MetaAdsOAuthConnectorController, MetaLeadAdsConnectorController,
+    TikTokAdsConnectorController, ZaloPersonalCompanionConnectorController, ZaloOaConnectorController,
+    GoogleAdsOAuthConnectorController, GoogleAdsMcpConnectorController, GoogleAdsServiceAccountConnectorController,
+  ],
+  providers: [
+    { provide: CREDENTIAL_BROKER, inject: [PostgresService], useFactory: (db: PostgresService): CredentialBrokerPort => createCredentialBroker(db, process.env) },
+    { provide: LIVE_ADS_AUTHORITY, inject: [PostgresService], useFactory: (db: PostgresService) => new PgLiveAdsAuthority(db) },
+    { provide: OperatorSyncHealthQuery, inject: [PostgresService, SOURCE_SYNTHETIC_MODE, ATTENTION_STORE],
+      useFactory: (db: PostgresService, enabled: boolean, attentionStore: PgAttentionStore) => {
+        const receiptObserver = createAttentionReceiptIntakeObserver({ enabled: attentionFeatureMode(), attentionStore, digester: () => contentDigester() });
+        return new OperatorSyncHealthQuery(new PgOperatorSyncHealthReader(db), new PgSyncCheckpointStore(db, admitSyncObservation, async () => { throw new SourceIntegrationError('WORKER_NOT_CONFIGURED', 403); }, receiptObserver), enabled);
+      } },
+    { provide: PANCAKE_TOKEN_CONNECTOR_SERVICE, inject: [SourceIntegrationService, CREDENTIAL_BROKER], useFactory: (s: SourceIntegrationService, b: CredentialBrokerPort) => new PancakeTokenConnectorService(s, b) },
+    { provide: PANCAKE_MCP_CONNECTOR_SERVICE, inject: [SourceIntegrationService, CREDENTIAL_BROKER], useFactory: (s: SourceIntegrationService, b: CredentialBrokerPort) => new PancakeMcpConnectorService(s, b) },
+    { provide: PANCAKE_POS_CONNECTOR_SERVICE, inject: [SourceIntegrationService, CREDENTIAL_BROKER], useFactory: (s: SourceIntegrationService, b: CredentialBrokerPort) => new PancakePosConnectorService(s, b) },
+    { provide: HUBSPOT_PRIVATE_APP_CONNECTOR_SERVICE, inject: [SourceIntegrationService, CREDENTIAL_BROKER], useFactory: (s: SourceIntegrationService, b: CredentialBrokerPort) => new HubSpotPrivateAppConnectorService(s, b) },
+    { provide: HUBSPOT_OAUTH_CONNECTOR_SERVICE, inject: [SourceIntegrationService, CREDENTIAL_BROKER], useFactory: (s: SourceIntegrationService, b: CredentialBrokerPort) => new HubSpotOAuthConnectorService(s, b) },
+    { provide: META_SYSTEM_USER_CONNECTOR_SERVICE, inject: [SourceIntegrationService, CREDENTIAL_BROKER, LIVE_ADS_AUTHORITY], useFactory: (s: SourceIntegrationService, b: CredentialBrokerPort, la: PgLiveAdsAuthority) => new MetaSystemUserConnectorService(s, b, undefined, undefined, undefined, liveAdsRecorder(la)) },
+    { provide: META_ADS_OAUTH_CONNECTOR_SERVICE, inject: [SourceIntegrationService, CREDENTIAL_BROKER, LIVE_ADS_AUTHORITY], useFactory: (s: SourceIntegrationService, b: CredentialBrokerPort, la: PgLiveAdsAuthority) => new MetaAdsOAuthConnectorService(s, b, undefined, undefined, undefined, liveAdsRecorder(la)) },
+    { provide: META_LEAD_ADS_CONNECTOR_SERVICE, inject: [SourceIntegrationService, CREDENTIAL_BROKER], useFactory: (s: SourceIntegrationService, b: CredentialBrokerPort) => new MetaLeadAdsConnectorService(s, b) },
+    { provide: TIKTOK_ADS_CONNECTOR_SERVICE, inject: [SourceIntegrationService, CREDENTIAL_BROKER, LIVE_ADS_AUTHORITY], useFactory: (s: SourceIntegrationService, b: CredentialBrokerPort, la: PgLiveAdsAuthority) => new TikTokAdsConnectorService(s, b, undefined, undefined, undefined, liveAdsRecorder(la)) },
+    { provide: ZALO_PERSONAL_COMPANION_CONNECTOR_SERVICE, inject: [SourceIntegrationService, CREDENTIAL_BROKER], useFactory: (s: SourceIntegrationService, b: CredentialBrokerPort) => new ZaloPersonalCompanionConnectorService(s, b) },
+    { provide: ZALO_OA_CONNECTOR_SERVICE, inject: [SourceIntegrationService, CREDENTIAL_BROKER], useFactory: (s: SourceIntegrationService, b: CredentialBrokerPort) => new ZaloOaConnectorService(s, b) },
+    { provide: GOOGLE_ADS_OAUTH_CONNECTOR_SERVICE, inject: [SourceIntegrationService, CREDENTIAL_BROKER, LIVE_ADS_AUTHORITY], useFactory: (s: SourceIntegrationService, b: CredentialBrokerPort, la: PgLiveAdsAuthority) => new GoogleAdsOAuthConnectorService(s, b, undefined, undefined, undefined, liveAdsRecorder(la)) },
+    { provide: GOOGLE_ADS_MCP_CONNECTOR_SERVICE, inject: [SourceIntegrationService, CREDENTIAL_BROKER, LIVE_ADS_AUTHORITY], useFactory: (s: SourceIntegrationService, b: CredentialBrokerPort, la: PgLiveAdsAuthority) => new GoogleAdsMcpConnectorService(s, b, undefined, undefined, undefined, liveAdsRecorder(la)) },
+    { provide: GOOGLE_ADS_SA_CONNECTOR_SERVICE, inject: [SourceIntegrationService, CREDENTIAL_BROKER, LIVE_ADS_AUTHORITY], useFactory: (s: SourceIntegrationService, b: CredentialBrokerPort, la: PgLiveAdsAuthority) => new GoogleAdsServiceAccountConnectorService(s, b, undefined, undefined, undefined, liveAdsRecorder(la)) },
+    {
+      provide: VALIDATED_CONNECTOR_COMPOSITION,
+      inject: [
+        PANCAKE_TOKEN_CONNECTOR_SERVICE, PANCAKE_MCP_CONNECTOR_SERVICE, PANCAKE_POS_CONNECTOR_SERVICE,
+        HUBSPOT_PRIVATE_APP_CONNECTOR_SERVICE, HUBSPOT_OAUTH_CONNECTOR_SERVICE,
+        META_SYSTEM_USER_CONNECTOR_SERVICE, META_ADS_OAUTH_CONNECTOR_SERVICE, META_LEAD_ADS_CONNECTOR_SERVICE,
+        TIKTOK_ADS_CONNECTOR_SERVICE, ZALO_PERSONAL_COMPANION_CONNECTOR_SERVICE, ZALO_OA_CONNECTOR_SERVICE,
+        GOOGLE_ADS_OAUTH_CONNECTOR_SERVICE, GOOGLE_ADS_MCP_CONNECTOR_SERVICE, GOOGLE_ADS_SA_CONNECTOR_SERVICE,
+        CREDENTIAL_BROKER,
+      ],
+      useFactory: (
+        pk: PancakeTokenConnectorService, pkMcp: PancakeMcpConnectorService, pkPos: PancakePosConnectorService,
+        hs: HubSpotPrivateAppConnectorService, hsOAuth: HubSpotOAuthConnectorService,
+        metaSu: MetaSystemUserConnectorService, metaAds: MetaAdsOAuthConnectorService, metaLead: MetaLeadAdsConnectorService,
+        tiktokAds: TikTokAdsConnectorService, zaloCmp: ZaloPersonalCompanionConnectorService, zaloOa: ZaloOaConnectorService,
+        gadsOAuth: GoogleAdsOAuthConnectorService, gadsMcp: GoogleAdsMcpConnectorService, gadsSa: GoogleAdsServiceAccountConnectorService,
+        b: CredentialBrokerPort,
+      ): ValidatedConnectorComposition =>
+        validateConnectorRegistryComposition(ALL_CONNECTOR_MANIFESTS, [
+          { connectorId: PANCAKE_PAGE_TOKEN_CONNECTOR_ID, providerId: 'pancake', authStrategy: 'page-access-token', connectEndpoint: '/v1/integrations/connectors/pancake-token/connect', productDestination: 'inbox', syncHandler: new PancakeTokenSyncHandler(pk, b) },
+          { connectorId: PANCAKE_REMOTE_MCP_CONNECTOR_ID, providerId: 'pancake', authStrategy: 'mcp-token', connectEndpoint: '/v1/integrations/pancake-mcp/connect', productDestination: 'inbox', syncHandler: new PancakeMcpSyncHandler(pkMcp, b) },
+          { connectorId: PANCAKE_POS_CONNECTOR_ID, providerId: 'pancake', authStrategy: 'api-key', connectEndpoint: '/v1/integrations/connectors/pancake-pos/connect', productDestination: 'crm-context', syncHandler: new PancakePosSyncHandler(pkPos, b) },
+          { connectorId: HUBSPOT_PRIVATE_APP_CONNECTOR_ID, providerId: 'hubspot', authStrategy: 'private-app-token', connectEndpoint: '/v1/integrations/connectors/hubspot-private-app/connect', productDestination: 'crm-context', syncHandler: new HubSpotPrivateAppSyncHandler(hs, b) },
+          { connectorId: HUBSPOT_OAUTH_CONNECTOR_ID, providerId: 'hubspot', authStrategy: 'oauth2-auth-code', connectEndpoint: '/v1/integrations/connectors/hubspot-oauth/connect', productDestination: 'crm-context', syncHandler: new HubSpotOAuthSyncHandler(hsOAuth, b) },
+          { connectorId: META_SYSTEM_USER_CONNECTOR_ID, providerId: 'meta', authStrategy: 'system-user-token', connectEndpoint: '/v1/integrations/connectors/meta-system-user/connect', productDestination: 'ads', syncHandler: new MetaSystemUserSyncHandler(metaSu, b) },
+          { connectorId: META_ADS_OAUTH_CONNECTOR_ID, providerId: 'meta', authStrategy: 'oauth2-auth-code', connectEndpoint: '/v1/integrations/connectors/meta-ads/connect', productDestination: 'ads', syncHandler: new MetaAdsOAuthSyncHandler(metaAds, b) },
+          { connectorId: META_LEAD_ADS_CONNECTOR_ID, providerId: 'meta', authStrategy: 'page-access-token', connectEndpoint: '/v1/integrations/connectors/meta-lead-ads/connect', productDestination: 'leads', syncHandler: new MetaLeadAdsSyncHandler(metaLead, b) },
+          { connectorId: TIKTOK_ADS_CONNECTOR_ID, providerId: 'tiktok', authStrategy: 'oauth2-auth-code', connectEndpoint: '/v1/integrations/connectors/tiktok-ads/connect', productDestination: 'ads', syncHandler: new TikTokAdsSyncHandler(tiktokAds, b) },
+          { connectorId: ZALO_PERSONAL_COMPANION_CONNECTOR_ID, providerId: 'zalo-personal', authStrategy: 'unofficial-session', connectEndpoint: '/v1/integrations/connectors/zalo-personal-companion/connect', productDestination: 'inbox', syncHandler: new ZaloPersonalCompanionSyncHandler(zaloCmp, b) },
+          { connectorId: ZALO_OA_CONNECTOR_ID, providerId: 'zalo-oa', authStrategy: 'oauth2-auth-code', connectEndpoint: '/v1/integrations/connectors/zalo-oa/connect', productDestination: 'inbox', syncHandler: new ZaloOaSyncHandler(zaloOa, b) },
+          { connectorId: GOOGLE_ADS_OAUTH_CONNECTOR_ID, providerId: 'google-ads', authStrategy: 'oauth2-auth-code', connectEndpoint: '/v1/integrations/connectors/google-ads-oauth/connect', productDestination: 'ads', syncHandler: new GoogleAdsOAuthSyncHandler(gadsOAuth, b) },
+          { connectorId: GOOGLE_ADS_MCP_CONNECTOR_ID, providerId: 'google-ads', authStrategy: 'mcp-token', connectEndpoint: '/v1/integrations/connectors/google-ads-mcp/connect', productDestination: 'ads', syncHandler: new GoogleAdsMcpSyncHandler(gadsMcp, b) },
+          { connectorId: GOOGLE_ADS_SA_CONNECTOR_ID, providerId: 'google-ads', authStrategy: 'service-account', connectEndpoint: '/v1/integrations/connectors/google-ads-sa/connect', productDestination: 'ads', syncHandler: new GoogleAdsServiceAccountSyncHandler(gadsSa, b) },
+        ]),
+    },
+    { provide: CONNECTOR_SYNC_DISPATCHER, inject: [VALIDATED_CONNECTOR_COMPOSITION], useFactory: (c: ValidatedConnectorComposition) => new CompositeConnectorSyncDispatcher(c.syncHandlers) },
+    { provide: INTEGRATION_SYNC_JOB_STORE, inject: [PostgresService], useFactory: (db: PostgresService): IntegrationSyncJobStorePort => createIntegrationSyncJobStore(db, process.env) },
+    { provide: INTEGRATION_SYNC_SCHEDULE_STORE, inject: [PostgresService], useFactory: (db: PostgresService): IntegrationSyncScheduleStorePort => createIntegrationSyncScheduleStore(db, process.env) },
+    { provide: INTEGRATION_SYNC_SERVICE, inject: [SourceIntegrationService, OperatorSyncHealthQuery, CONNECTOR_SYNC_DISPATCHER, INTEGRATION_SYNC_JOB_STORE],
+      useFactory: (s: SourceIntegrationService, h: OperatorSyncHealthQuery, d: ConnectorSyncDispatcherPort, j: IntegrationSyncJobStorePort) => new IntegrationSyncService(s, h, undefined, undefined, d, j) },
+    { provide: RECURRING_SYNC_WORKER_SERVICE, inject: [SourceIntegrationService, CONNECTOR_SYNC_DISPATCHER, INTEGRATION_SYNC_JOB_STORE, INTEGRATION_SYNC_SCHEDULE_STORE, CREDENTIAL_BROKER],
+      useFactory: (s: SourceIntegrationService, d: ConnectorSyncDispatcherPort, j: IntegrationSyncJobStorePort, sch: IntegrationSyncScheduleStorePort, b: CredentialBrokerPort) =>
+        new RecurringSyncWorkerService(s, d, j, sch, b) },
+    { provide: INTEGRATION_CATALOG_SERVICE, inject: [PostgresService, VALIDATED_CONNECTOR_COMPOSITION],
+      useFactory: (db: PostgresService, composition: ValidatedConnectorComposition) => {
+        let runtime;
+        try { runtime = resolveRuntimeClassification(process.env); }
+        catch { runtime = { deploymentMode: 'development' as const, providerExecutionMode: 'disabled' as const, liveProvidersAuthorized: false }; }
+        return new IntegrationCatalogService(resolvePilotStoreMode() === 'postgres' ? new PgSourceIntegrationStore(db) : null, runtime, composition.composedConnectorIds);
+      } },
+  ],
+  exports: [
+    CREDENTIAL_BROKER, LIVE_ADS_AUTHORITY, CONNECTOR_SYNC_DISPATCHER,
+    INTEGRATION_SYNC_JOB_STORE, INTEGRATION_SYNC_SCHEDULE_STORE,
+    INTEGRATION_SYNC_SERVICE, RECURRING_SYNC_WORKER_SERVICE,
+    INTEGRATION_CATALOG_SERVICE, OperatorSyncHealthQuery,
+  ],
+})
+export class ConnectorsModule {}

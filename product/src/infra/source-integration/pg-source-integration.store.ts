@@ -12,16 +12,16 @@ import type { SourceReceiptIntakeObserver } from '../attention/attention-receipt
 
 type ConnectionRow = {id:string;workspace_id:string;provider:SourceConnection['provider'];route:SourceConnection['route'];page_id:string;status:SourceConnection['status']};
 type ReceiptRow = {id:string;connection_id:string;receipt_id:string;lead_id:string|null;envelope_id:string|null;disposition:Exclude<SourceReceipt['disposition'],'receipt_duplicate'>;quarantine_reason:SourceReceipt['quarantineReason'];observation:Omit<SourceObservation,'rawPayload'>;receipt_digest:ContentDigest;event_id:string|null;revision:string|null};
-const LIVE_SOURCE_ROUTES = new Set<SourceConnection['route']>(['pancake-page-api', 'meta-page-api', 'zalo-personal-companion']);
+const LIVE_SOURCE_ROUTES = new Set<SourceConnection['route']>(['pancake-page-api', 'meta-page-api', 'zalo-personal-companion', 'zalo-oa-api']);
 const connectionHealth = (route: SourceConnection['route']): SourceConnection['health'] =>
   LIVE_SOURCE_ROUTES.has(route) ? 'LIVE_READ_ONLY' : 'SYNTHETIC_ONLY';
 const connection = (r:ConnectionRow):SourceConnection => ({id:r.id,workspaceId:r.workspace_id,provider:r.provider,route:r.route,pageId:r.page_id,status:r.status,health:connectionHealth(r.route)});
 const receipt = (r:ReceiptRow, duplicate=false):SourceReceipt => ({receiptId:r.receipt_id,connectionId:r.connection_id,leadId:r.lead_id,envelopeId:r.envelope_id,disposition:duplicate?'receipt_duplicate':r.disposition,quarantineReason:r.quarantine_reason,verification:'UNVERIFIED',completeness:'UNKNOWN'});
 const fail = (code:string,status=409):never=>{throw new SourceIntegrationError(code,status);};
 const providerToNativeSystem = (provider?: SourceConnection['provider']) =>
-  provider === 'pancake' ? 'pancake' : provider === 'meta-page' ? 'meta' : provider === 'zalo-personal' ? 'zalo-personal' : null;
+  provider === 'pancake' ? 'pancake' : provider === 'meta-page' ? 'meta' : provider === 'zalo-personal' ? 'zalo-personal' : provider === 'zalo-oa' ? 'zalo-oa' : null;
 const nativeSystemToProvider = (system: string | null | undefined): SourceConnection['provider'] | null =>
-  system === 'pancake' ? 'pancake' : system === 'meta' ? 'meta-page' : system === 'zalo-personal' ? 'zalo-personal' : null;
+  system === 'pancake' ? 'pancake' : system === 'meta' ? 'meta-page' : system === 'zalo-personal' ? 'zalo-personal' : system === 'zalo-oa' ? 'zalo-oa' : null;
 const uuid = (value:string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
 async function audit(tx:SqlExecutor,ctx:AuthContext,id:string,event:string,value:unknown) {
   await tx.query(`INSERT INTO audit_record(entity_type,entity_id,workspace_id,actor,event_type,new_value) VALUES('source-integration',$1,$2,$3,$4,$5::jsonb)`,[id,ctx.workspaceId,ctx.userId,event,JSON.stringify(value)]);

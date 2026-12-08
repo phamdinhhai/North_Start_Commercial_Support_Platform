@@ -14,7 +14,9 @@ const COMPOSITION_ROOTS = new Set([
   'app.module.ts', 'main.ts', 'scripts/migrate.ts',
   'scripts/pilot-loop.module.ts', 'scripts/health.module.ts',
   'scripts/sync-worker.ts', 'scripts/native-crm.module.ts',
-  'scripts/dashboard-summary.module.ts',
+  'scripts/dashboard-summary.module.ts', 'scripts/ai-sales-copilot.module.ts',
+  'scripts/workflow-automation.module.ts', 'scripts/revenue-continuity.module.ts',
+  'scripts/connectors.module.ts',
 ]);
 const OUTER = ['api', 'infra', 'application', 'adapters', 'legacy-application', 'legacy-api', 'composition-root'];
 const RULES = Object.freeze({

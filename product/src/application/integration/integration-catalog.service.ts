@@ -18,6 +18,7 @@ const PROVIDER_MAP: Readonly<Record<string, IntegrationCatalogProviderId>> = {
   'google-ads': 'google-ads',
   'tiktok-ads': 'tiktok',
   pancake: 'pancake',
+  'zalo-oa': 'zalo-oa',
   'zalo-personal': 'zalo-personal',
   hubspot: 'hubspot',
 };
