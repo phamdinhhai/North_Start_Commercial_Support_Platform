@@ -6,8 +6,7 @@ import { SOURCE_OPERATIONAL_MODE, SOURCE_SYNTHETIC_MODE } from '../ports/source-
 import { DISTRIBUTION_FEATURE_CONFIG } from '../ports/distribution';
 import type { DistributionFeatureConfig } from '../domain/distribution/distribution.types';
 import { BUILD_IDENTITY, type BuildIdentity } from '../ports/runtime-policy';
-import { resolveRuntimeClassification, RuntimePolicyError } from '../application/runtime/runtime-policy';
-import { liveSourceMode } from '../infra/source-integration/synthetic-source-mode';
+import { liveSourceMode, resolveRuntimeClassification, RuntimePolicyError } from '../application/runtime/runtime-policy';
 
 interface SessionReply { header(name: string, value: string | readonly string[]): SessionReply; code(status: number): SessionReply; send(body?: unknown): unknown }
 @Controller('auth')

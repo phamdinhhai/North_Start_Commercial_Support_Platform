@@ -138,3 +138,32 @@ export function resolveRuntimeClassification(env: NodeJS.ProcessEnv = process.en
     liveProvidersAuthorized,
   });
 }
+
+/**
+ * Authoritative live operational source-integration predicate (§3.1 / §4.2).
+ * Enabled only when runtime classification authorizes live providers AND
+ * AUTH_MODE=oidc AND PILOT_STORE_MODE=postgres. Rejects fixture IdP and mixed modes
+ * (both fail closed via resolveRuntimeClassification).
+ */
+export function liveSourceMode(env: NodeJS.ProcessEnv = process.env): boolean {
+  let classification: RuntimeClassification;
+  try {
+    classification = resolveRuntimeClassification(env);
+  } catch {
+    return false;
+  }
+  if (!classification.liveProvidersAuthorized) return false;
+  if ((env.AUTH_MODE ?? '').trim().toLowerCase() !== 'oidc') return false;
+  return (env.PILOT_STORE_MODE ?? '').trim().toLowerCase() === 'postgres';
+}
+
+/**
+ * Operational source-integration surface predicate: active in either authorized synthetic
+ * fixture mode or authorized live operational mode, never in disabled/invalid/mixed modes.
+ */
+export function operationalSourceMode(
+  syntheticEnabled: boolean,
+  env: NodeJS.ProcessEnv = process.env,
+): boolean {
+  return syntheticEnabled || liveSourceMode(env);
+}

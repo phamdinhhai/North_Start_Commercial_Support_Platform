@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { liveSourceMode, operationalSourceMode, syntheticSourceMode } from './synthetic-source-mode';
+import { syntheticSourceMode } from './synthetic-source-mode';
+import { liveSourceMode, operationalSourceMode } from '../../application/runtime/runtime-policy';
 
 describe('synthetic source enablement', () => {
   const allowed = { SOURCE_INTEGRATION_SYNTHETIC_ENABLED: 'true', DEPLOYMENT_MODE: 'test', AUTH_MODE: 'oidc', PILOT_STORE_MODE: 'postgres', NODE_ENV: 'test' };
@@ -25,7 +26,7 @@ describe('liveSourceMode & operationalSourceMode — unified authoritative predi
 
   it('authorizes live operational mode for pilot/staging/production/local with OIDC + postgres and non-fixture IdP', () => {
     expect(liveSourceMode(validLivePilot)).toBe(true);
-    expect(operationalSourceMode(validLivePilot)).toBe(true);
+    expect(operationalSourceMode(syntheticSourceMode(validLivePilot), validLivePilot)).toBe(true);
 
     expect(liveSourceMode({
       ...validLivePilot,
@@ -77,6 +78,6 @@ describe('liveSourceMode & operationalSourceMode — unified authoritative predi
     };
     expect(syntheticSourceMode(syntheticEnv)).toBe(true);
     expect(liveSourceMode(syntheticEnv)).toBe(false);
-    expect(operationalSourceMode(syntheticEnv)).toBe(true);
+    expect(operationalSourceMode(syntheticSourceMode(syntheticEnv), syntheticEnv)).toBe(true);
   });
 });

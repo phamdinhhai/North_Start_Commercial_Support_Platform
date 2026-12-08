@@ -53,7 +53,8 @@ import { SourceIntegrationService } from '../application/source-integration/sour
 import { PgSourceIntegrationStore } from '../infra/source-integration/pg-source-integration.store';
 import { SourceIntegrationError, type SourceIntegrationStore } from '../ports/source-observation';
 import { SOURCE_OPERATIONAL_MODE, SOURCE_SYNTHETIC_MODE } from '../ports/source-fixture-decoder';
-import { liveSourceMode, syntheticSourceMode } from '../infra/source-integration/synthetic-source-mode';
+import { syntheticSourceMode } from '../infra/source-integration/synthetic-source-mode';
+import { liveSourceMode, operationalSourceMode } from '../application/runtime/runtime-policy';
 import { requirePilotLeadAccess } from '../application/pilot/lead-access';
 import type { LeadId } from '../domain/lead/lead';
 import { SourceContinuityService } from '../application/source-continuity/source-continuity.service';
@@ -132,7 +133,7 @@ import {
     {
       provide: SOURCE_OPERATIONAL_MODE,
       inject: [SOURCE_SYNTHETIC_MODE],
-      useFactory: (syntheticEnabled: boolean) => syntheticEnabled || liveSourceMode(process.env),
+      useFactory: (syntheticEnabled: boolean) => operationalSourceMode(syntheticEnabled, process.env),
     },
     { provide: SourceIntegrationService, inject: [PostgresService, PilotLoopService, LEAD_ACCESS_POLICY, SOURCE_SYNTHETIC_MODE, SOURCE_OPERATIONAL_MODE, ATTENTION_STORE],
       useFactory: (db: PostgresService, loop: PilotLoopService, policy: LeadAccessPolicy, syntheticEnabled: boolean, operationalEnabled: boolean, attentionStore: PgAttentionStore) => {
