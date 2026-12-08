@@ -1,0 +1,103 @@
+# North Start Commercial Support Platform — Production SLO Alert Rule Template
+#
+# IMPORTANT — TELEMETRY SOURCE BOUNDARY (NOT YET WIRED TO AN HTTP /metrics ENDPOINT):
+# By architectural decision (see product/src/infra/observability/http-metrics.ts), North Start
+# does NOT expose a cross-tenant HTTP /metrics endpoint. Instead, the backend emits:
+#   - Structured JSON access logs (`event: "http.request"`, fields: method, route, status, durationMs)
+#   - Periodic counter snapshots (`event: "metrics.snapshot"`, fields: requests, authFailures, intakeRejections)
+#   - Readiness probe at GET /health/readiness
+#   - Sync worker heartbeat JSON at SYNC_WORKER_STATE_PATH (/var/run/north-start/worker-state.json)
+#
+# These PromQL rules are a log-pipeline / external-exporter contract template. They require an
+# operator-deployed log-to-metric exporter (e.g. Vector / Promtail / Fluent Bit -> Prometheus)
+# and blackbox/file exporter mapping those emitted signals onto the metric names below before
+# Prometheus alerting can be considered live.
+
+groups:
+  - name: north-start-production-slo
+    interval: 30s
+    rules:
+      - alert: HighHttpErrorRate
+        expr: |
+          (
+            sum(rate(north_start_http_requests_total{status=~"5.."}[5m]))
+            /
+            clamp_min(sum(rate(north_start_http_requests_total[5m])), 1)
+          ) > 0.02
+        for: 5m
+        labels:
+          severity: critical
+          service: north-start-api
+          slo: availability
+        annotations:
+          summary: "North Start API HTTP 5xx error rate exceeds 2% over 5m"
+          description: "5xx error ratio is {{ $value | humanizePercentage }} (SLO threshold: 2% over 5m). Derived from http.request / metrics.snapshot structured logs."
+          runbook: "docs/reports/product-operationalization/RUNTIME-OPERATIONS.md"
+
+      - alert: HighP95Latency
+        expr: |
+          histogram_quantile(
+            0.95,
+            sum(rate(north_start_http_request_duration_ms_bucket[5m])) by (le)
+          ) > 1000
+        for: 5m
+        labels:
+          severity: warning
+          service: north-start-api
+          slo: latency
+        annotations:
+          summary: "North Start API p95 request latency exceeds 1000ms over 5m"
+          description: "Observed p95 HTTP latency is {{ $value }}ms (SLO threshold: 1000ms over 5m). Derived from http.request durationMs log field."
+          runbook: "docs/reports/product-operationalization/RUNTIME-OPERATIONS.md"
+
+      - alert: SyncWorkerHeartbeatStale
+        expr: |
+          (time() - north_start_sync_worker_last_heartbeat_timestamp_seconds) > 120
+        for: 2m
+        labels:
+          severity: critical
+          service: north-start-sync-worker
+          slo: sync-continuity
+        annotations:
+          summary: "Recurring sync worker heartbeat is stale (> 120s)"
+          description: "Worker {{ $labels.worker_id }} has not emitted a tick heartbeat for {{ $value }}s. Derived from SYNC_WORKER_STATE_PATH heartbeat file."
+          runbook: "docs/reports/product-operationalization/RUNTIME-OPERATIONS.md"
+
+      - alert: DatabaseReadinessDown
+        expr: |
+          north_start_readiness_db_up == 0
+        for: 1m
+        labels:
+          severity: critical
+          service: north-start-postgres
+          slo: availability
+        annotations:
+          summary: "PostgreSQL readiness probe failed"
+          description: "API /health/readiness reports database dependency down for > 1m."
+          runbook: "docs/reports/product-operationalization/RUNTIME-OPERATIONS.md"
+
+      - alert: AuthFailureSpike
+        expr: |
+          sum(rate(north_start_http_requests_total{status=~"401|403"}[5m])) > 10
+        for: 5m
+        labels:
+          severity: warning
+          service: north-start-auth
+          slo: security
+        annotations:
+          summary: "Elevated 401/403 authentication or RBAC authorization failures"
+          description: "Auth/RBAC failure rate is {{ $value }} req/s over 5m; check Keycloak availability, token clock skew, or credential abuse."
+          runbook: "docs/reports/product-operationalization/KEY-RETIREMENT-POLICY.md"
+
+      - alert: OutboundKillSwitchTriggered
+        expr: |
+          north_start_outbound_kill_switch_active == 1
+        for: 0m
+        labels:
+          severity: critical
+          service: north-start-automation
+          slo: safety-guardrail
+        annotations:
+          summary: "Outbound kill-switch (NCB-PROV-03) has been activated"
+          description: "Workspace {{ $labels.workspace_id }} activated the outbound kill-switch; all outbound automation/provider dispatches are halted pending operator review."
+          runbook: "docs/reports/product-operationalization/PRE-LIVE-PREFLIGHT.md"

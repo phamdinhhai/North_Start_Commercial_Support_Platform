@@ -49,7 +49,8 @@
     "runtime:worker:stop": "node scripts/runtime-ctl.mjs worker-stop",
     "sync:worker": "node dist/scripts/sync-worker.js",
     "sync:worker:once": "node dist/scripts/sync-worker.js --once",
-    "test:runtime-ctl": "node --test scripts/runtime-ctl.test.mjs"
+    "test:runtime-ctl": "node --test scripts/runtime-ctl.test.mjs",
+    "test:prod-infra": "node --test scripts/production-infra.test.mjs"
   },
   "dependencies": {
     "@hubspot/api-client": "14.1.3",

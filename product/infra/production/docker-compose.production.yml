@@ -1,0 +1,277 @@
+# North Start Commercial Support Platform — Production HTTPS/TLS Topology Baseline
+# Status: Configuration & validation baseline ONLY (NOT deploy-ready without external image,
+#         secret manager, CVE-reviewed Keycloak realm with HTTPS redirectUris, and DR rehearsal).
+#
+# Usage:
+#   cp .env.production.example .env.production && chmod 600 .env.production
+#   # Build immutable image from repo root:
+#   #   docker build -f product/infra/production/Dockerfile -t <registry>/north-start-api:<sha> .
+#   # Fill all required secrets in .env.production (never commit)
+#   # Run schema migrations once before starting traffic:
+#   #   docker compose --env-file .env.production -f docker-compose.production.yml run --rm --no-deps migrate
+#   docker compose --env-file .env.production -f docker-compose.production.yml up -d
+
+services:
+  caddy:
+    image: caddy:2.8.4-alpine
+    container_name: north-star-caddy
+    restart: unless-stopped
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    cap_add:
+      - NET_BIND_SERVICE
+    environment:
+      APP_DOMAIN: ${APP_DOMAIN:?Set APP_DOMAIN (e.g. app.example.com)}
+      IDP_DOMAIN: ${IDP_DOMAIN:?Set IDP_DOMAIN (e.g. id.example.com)}
+      ACME_EMAIL: ${ACME_EMAIL:?Set ACME_EMAIL for TLS certificate notifications}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    tmpfs:
+      - /tmp:noexec,nosuid,size=32m
+    depends_on:
+      api:
+        condition: service_healthy
+      keycloak:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget --no-verbose --tries=1 --spider http://127.0.0.1:2019/config/ || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    networks:
+      - edge
+      - internal
+
+  migrate:
+    image: ${NORTH_START_IMAGE:?Set NORTH_START_IMAGE to a built immutable application image}
+    container_name: north-star-migrate
+    profiles: ["ops"]
+    restart: "no"
+    user: "1000:1000"
+    working_dir: /workspace/product
+    command: ["node", "dist/scripts/migrate.js", "up"]
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    environment:
+      NODE_ENV: production
+      DATABASE_URL: ${DATABASE_URL:?Set DATABASE_URL (PostgreSQL connection URL)}
+    tmpfs:
+      - /tmp:noexec,nosuid,size=32m
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - internal
+
+  api:
+    image: ${NORTH_START_IMAGE:?Set NORTH_START_IMAGE to a built immutable application image}
+    container_name: north-star-api
+    restart: unless-stopped
+    user: "1000:1000"
+    working_dir: /workspace/product
+    command: ["node", "dist/main.js"]
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    expose:
+      - "3000"
+    environment:
+      NODE_ENV: production
+      DEPLOYMENT_MODE: ${DEPLOYMENT_MODE:?Set DEPLOYMENT_MODE=production}
+      PILOT_STORE_MODE: ${PILOT_STORE_MODE:-postgres}
+      PROVIDER_EXECUTION_MODE: ${PROVIDER_EXECUTION_MODE:?Set PROVIDER_EXECUTION_MODE=live}
+      HOST: "0.0.0.0"
+      PORT: "3000"
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      DATABASE_URL: ${DATABASE_URL:?Set DATABASE_URL (PostgreSQL connection URL)}
+      AUTH_MODE: oidc
+      OIDC_BROWSER_ENABLED: "true"
+      OIDC_BROWSER_ORIGIN: https://${APP_DOMAIN:?Set APP_DOMAIN}
+      OIDC_ISSUER: https://${IDP_DOMAIN:?Set IDP_DOMAIN}/realms/north-start
+      OIDC_AUDIENCE: ${OIDC_AUDIENCE:-north-start-api}
+      OIDC_JWKS_URI: https://${IDP_DOMAIN:?Set IDP_DOMAIN}/realms/north-start/protocol/openid-connect/certs
+      OIDC_AUTHORIZATION_ENDPOINT: https://${IDP_DOMAIN:?Set IDP_DOMAIN}/realms/north-start/protocol/openid-connect/auth
+      OIDC_TOKEN_ENDPOINT: https://${IDP_DOMAIN:?Set IDP_DOMAIN}/realms/north-start/protocol/openid-connect/token
+      OIDC_CLIENT_ID: ${OIDC_CLIENT_ID:-north-start-web}
+      CREDENTIAL_CUSTODY_KEYRING: ${CREDENTIAL_CUSTODY_KEYRING:?Set CREDENTIAL_CUSTODY_KEYRING}
+      CONTENT_DIGEST_KEYS_JSON: ${CONTENT_DIGEST_KEYS_JSON:?Set CONTENT_DIGEST_KEYS_JSON}
+      BROWSER_SESSION_ENCRYPTION_KEY: ${BROWSER_SESSION_ENCRYPTION_KEY:?Set BROWSER_SESSION_ENCRYPTION_KEY}
+      OBS_METRICS_LOG_INTERVAL_MS: ${OBS_METRICS_LOG_INTERVAL_MS:-60000}
+    tmpfs:
+      - /tmp:noexec,nosuid,size=128m
+      - /workspace/product/.runtime-local:noexec,nosuid,size=32m
+    depends_on:
+      postgres:
+        condition: service_healthy
+      keycloak:
+        condition: service_healthy
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:3000/health/readiness').then((r) => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    networks:
+      - internal
+      - egress
+
+  sync-worker:
+    image: ${NORTH_START_IMAGE:?Set NORTH_START_IMAGE to a built immutable application image}
+    container_name: north-star-sync-worker
+    restart: unless-stopped
+    user: "1000:1000"
+    working_dir: /workspace/product
+    command: ["node", "dist/scripts/sync-worker.js"]
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    environment:
+      NODE_ENV: production
+      DEPLOYMENT_MODE: ${DEPLOYMENT_MODE:?Set DEPLOYMENT_MODE=production}
+      PILOT_STORE_MODE: ${PILOT_STORE_MODE:-postgres}
+      PROVIDER_EXECUTION_MODE: ${PROVIDER_EXECUTION_MODE:?Set PROVIDER_EXECUTION_MODE=live}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      DATABASE_URL: ${DATABASE_URL:?Set DATABASE_URL (PostgreSQL connection URL)}
+      CREDENTIAL_CUSTODY_KEYRING: ${CREDENTIAL_CUSTODY_KEYRING:?Set CREDENTIAL_CUSTODY_KEYRING}
+      CONTENT_DIGEST_KEYS_JSON: ${CONTENT_DIGEST_KEYS_JSON:?Set CONTENT_DIGEST_KEYS_JSON}
+      BROWSER_SESSION_ENCRYPTION_KEY: ${BROWSER_SESSION_ENCRYPTION_KEY:?Set BROWSER_SESSION_ENCRYPTION_KEY}
+      SYNC_WORKER_POLL_MS: ${SYNC_WORKER_POLL_MS:-30000}
+      SYNC_WORKER_ID: ${SYNC_WORKER_ID:-sync-worker-prod-1}
+      SYNC_WORKER_STATE_PATH: /var/run/north-start/worker-state.json
+      OBS_METRICS_LOG_INTERVAL_MS: ${OBS_METRICS_LOG_INTERVAL_MS:-60000}
+    tmpfs:
+      - /tmp:noexec,nosuid,size=64m
+      - /var/run/north-start:noexec,nosuid,size=16m
+    depends_on:
+      postgres:
+        condition: service_healthy
+      api:
+        condition: service_healthy
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "const fs=require('node:fs');const s=JSON.parse(fs.readFileSync('/var/run/north-start/worker-state.json','utf8'));const ts=Date.parse(s.lastTickAt||s.startedAt);if(s.status!=='running'||!Number.isFinite(ts)||(Date.now()-ts)>120000)process.exit(1);"
+        ]
+      interval: 20s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+    networks:
+      - internal
+      - egress
+
+  postgres:
+    image: postgres:16-alpine
+    container_name: north-star-pg-prod
+    restart: unless-stopped
+    command:
+      - postgres
+      - -c
+      - wal_level=replica
+      - -c
+      - archive_mode=on
+      - -c
+      - max_wal_senders=4
+      - -c
+      - archive_command=test ! -f /backups/wal/%f && mkdir -p /backups/wal && cp %p /backups/wal/%f
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:?Set POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER:?Set POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
+      KC_DB_NAME: ${KC_DB_NAME:?Set KC_DB_NAME}
+      KC_DB_USERNAME: ${KC_DB_USERNAME:?Set KC_DB_USERNAME}
+      KC_DB_PASSWORD: ${KC_DB_PASSWORD:?Set KC_DB_PASSWORD}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - pgbackups:/backups
+      - ./init-keycloak-db.sh:/docker-entrypoint-initdb.d/01-init-keycloak-db.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:?Set POSTGRES_USER} -d ${POSTGRES_DB:?Set POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 15s
+    networks:
+      - internal
+
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.1.4
+    container_name: north-star-keycloak-prod
+    restart: unless-stopped
+    # Note: --import-realm is required for first-boot realm import; stock image is not pre-built
+    # for --optimized. Before production cutover, replace localhost redirectUris/webOrigins in
+    # realm config and audit Keycloak 26.1.4 against current CVEs (see RUNTIME-OPERATIONS.md §4).
+    command:
+      - start
+      - --import-realm
+      - --proxy-headers=xforwarded
+    environment:
+      KC_DB: postgres
+      KC_DB_URL: ${KC_DB_URL:?Set KC_DB_URL (PostgreSQL JDBC URL)}
+      KC_DB_USERNAME: ${KC_DB_USERNAME:?Set KC_DB_USERNAME}
+      KC_DB_PASSWORD: ${KC_DB_PASSWORD:?Set KC_DB_PASSWORD}
+      KC_HOSTNAME: https://${IDP_DOMAIN:?Set IDP_DOMAIN}
+      KC_HOSTNAME_STRICT: "true"
+      KC_HTTP_ENABLED: "true"
+      KC_PROXY_HEADERS: xforwarded
+      KC_BOOTSTRAP_ADMIN_USERNAME: ${KC_BOOTSTRAP_ADMIN_USERNAME:?Set KC_BOOTSTRAP_ADMIN_USERNAME}
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KC_BOOTSTRAP_ADMIN_PASSWORD:?Set KC_BOOTSTRAP_ADMIN_PASSWORD}
+      KC_HEALTH_ENABLED: "true"
+      KC_METRICS_ENABLED: "true"
+    volumes:
+      - ../keycloak/realm-north-start.json:/opt/keycloak/data/import/realm-north-start.json:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "exec 3<>/dev/tcp/127.0.0.1/9000 && printf 'GET /health/ready HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n' >&3 && grep -q '200 OK' <&3"
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 45s
+    networks:
+      - internal
+
+volumes:
+  pgdata:
+  pgbackups:
+  caddy_data:
+  caddy_config:
+
+networks:
+  edge:
+    driver: bridge
+  egress:
+    driver: bridge
+  internal:
+    driver: bridge
+    internal: true

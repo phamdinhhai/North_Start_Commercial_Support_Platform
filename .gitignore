@@ -8,6 +8,12 @@
 .env
 .env.local
 .env.*.local
+.env.production
+.env.production.*
+!.env.production.example
+product/infra/production/.env.production
+product/infra/production/.env.production.*
+!product/infra/production/.env.production.example
 # Local operational runtime state and generated env (never commit)
 /product/.runtime-local/
 # Local provider sessions and credentials
