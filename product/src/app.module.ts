@@ -28,6 +28,7 @@ import { WorkflowAutomationModule } from './scripts/workflow-automation.module';
 import { RevenueContinuityModule } from './scripts/revenue-continuity.module';
 import { ConnectorsModule } from './scripts/connectors.module';
 import { ConnectorHealthController } from './api/connector-health.controller';
+import { MetricsController } from './api/metrics.controller';
 import { ConnectorHealthQuery } from './application/observability/connector-health';
 import { JsonLogger } from './infra/observability/json-logger';
 import { HttpMetrics } from './infra/observability/http-metrics';
@@ -35,6 +36,7 @@ import { MetricsReporter, RequestContextInterceptor, registerHttpObservability, 
 import { PgConnectorHealthReader } from './infra/observability/pg-connector-health.reader';
 import { AlsRequestAnnotator } from './infra/observability/request-context';
 import { CONNECTOR_HEALTH_READER, type ConnectorHealthReader } from './ports/connector-health';
+import { HTTP_METRICS_READER } from './ports/http-metrics';
 import { REQUEST_ANNOTATOR } from './ports/request-context';
 import { OidcAuthModule } from './infra/auth/oidc-auth.module';
 import { MembershipController } from './api/membership.controller';
@@ -153,7 +155,7 @@ function operatorTagComposition(db: PostgresService, members: MembershipReader, 
 /** Composition root for the manual pilot loop and health delivery. */
 @Module({
   imports: [HealthModule, PilotLoopModule, OidcAuthModule, NativeCrmModule, DashboardSummaryModule, AiSalesCopilotModule, WorkflowAutomationModule, RevenueContinuityModule, ConnectorsModule],
-  controllers: [ConversationDraftController, OperatorClientController, IntegrationController, HybridObservationController, PancakeWebhookController, MetaLeadAdsFixtureController, MetaObservationAdmissionController, SyntheticProviderOAuthController, ConnectorHealthController, MembershipController, BrowserSessionController, SourceIntegrationController, SourceContinuityController, OperatorTagFixtureController, AdsReportingController, GoogleAdsAcquisitionController, MetaAdsAcquisitionController, TikTokAdsAcquisitionController, AdsMcpController],
+  controllers: [ConversationDraftController, OperatorClientController, IntegrationController, HybridObservationController, PancakeWebhookController, MetaLeadAdsFixtureController, MetaObservationAdmissionController, SyntheticProviderOAuthController, ConnectorHealthController, MetricsController, MembershipController, BrowserSessionController, SourceIntegrationController, SourceContinuityController, OperatorTagFixtureController, AdsReportingController, GoogleAdsAcquisitionController, MetaAdsAcquisitionController, TikTokAdsAcquisitionController, AdsMcpController],
   providers: [
     { provide: BUILD_IDENTITY, useFactory: () => loadBuildIdentity(process.env) },
     { provide: ConversationDraftService, inject: [SourceIntegrationService, KnowledgeService],
@@ -225,6 +227,7 @@ function operatorTagComposition(db: PostgresService, members: MembershipReader, 
     // Observability (operational telemetry only; never commercial evidence).
     { provide: JsonLogger, useFactory: () => new JsonLogger() },
     HttpMetrics,
+    { provide: HTTP_METRICS_READER, useExisting: HttpMetrics },
     { provide: MetricsReporter, inject: [JsonLogger, HttpMetrics], useFactory: (logger: JsonLogger, metrics: HttpMetrics) => new MetricsReporter(logger, metrics) },
     { provide: APP_INTERCEPTOR, useClass: RequestContextInterceptor },
     { provide: REQUEST_ANNOTATOR, useClass: AlsRequestAnnotator },

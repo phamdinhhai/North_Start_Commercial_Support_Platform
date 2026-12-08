@@ -1,6 +1,6 @@
 import { Injectable, type CallHandler, type ExecutionContext, type NestInterceptor, type OnModuleDestroy } from '@nestjs/common';
 import { Observable } from 'rxjs';
-import { HttpMetrics } from './http-metrics';
+import { HttpMetrics, bindActiveHttpMetrics } from './http-metrics';
 import type { JsonLogger } from './json-logger';
 import {
   REQUEST_ID_HEADER, bindRequestContext, contextForRaw, createRequestContext, runWithRequestContext,
@@ -36,6 +36,7 @@ export function routeTemplate(request: HookRequest): string {
  * - onResponse: one structured `http.request` line and bounded counters.
  */
 export function registerHttpObservability(host: HookHost, logger: JsonLogger, metrics: HttpMetrics): void {
+  bindActiveHttpMetrics(metrics);
   host.addHook('onRequest', (request, reply, done) => {
     const ctx = createRequestContext(request.headers[REQUEST_ID_HEADER]);
     bindRequestContext(request.raw, ctx);
@@ -48,6 +49,7 @@ export function registerHttpObservability(host: HookHost, logger: JsonLogger, me
       const route = routeTemplate(request);
       metrics.record(request.method, route, reply.statusCode);
       const durationMs = ctx ? Number(process.hrtime.bigint() - ctx.startedAt) / 1e6 : undefined;
+      if (durationMs !== undefined) metrics.recordLatency(durationMs);
       logger.event(reply.statusCode >= 500 ? 'error' : reply.statusCode >= 400 ? 'warn' : 'log', {
         event: 'http.request', requestId: ctx?.requestId, workspaceId: ctx?.workspaceId,
         method: request.method, route, status: reply.statusCode, durationMs,
