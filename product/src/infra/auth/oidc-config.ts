@@ -1,5 +1,15 @@
 import type { AuthMode } from '../../ports/auth';
+import { resolveAuthMode as resolvePortAuthMode } from '../../ports/auth-mode';
 import { resolveDeploymentMode } from '../postgres/postgres.service';
+
+export function resolveAuthMode(env: NodeJS.ProcessEnv = process.env): AuthMode {
+  try {
+    return resolvePortAuthMode(env);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'unsupported AUTH_MODE';
+    throw new OidcConfigError(message.replace(/^AUTH_MODE configuration invalid:\s*/u, ''));
+  }
+}
 
 /**
  * Experimental OIDC configuration (AUTH_MODE=oidc). Every validation failure throws so that
@@ -33,12 +43,6 @@ export class OidcConfigError extends Error {
   }
 }
 
-export function resolveAuthMode(env: NodeJS.ProcessEnv = process.env): AuthMode {
-  const raw = (env.AUTH_MODE ?? '').trim().toLowerCase();
-  if (raw === '' || raw === 'legacy' || raw === 'stub') return 'legacy';
-  if (raw === 'oidc') return 'oidc';
-  throw new OidcConfigError(`unsupported AUTH_MODE '${raw.slice(0, 32)}'`);
-}
 
 function integerInRange(env: NodeJS.ProcessEnv, name: string, fallback: number, min: number, max: number): number {
   const raw = env[name]?.trim();

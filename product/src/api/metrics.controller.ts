@@ -15,7 +15,7 @@ import {
   type SloSummary,
 } from '../ports/http-metrics';
 import { REQUEST_ANNOTATOR, type RequestAnnotator } from '../ports/request-context';
-import { resolveAuthMode } from '../infra/auth/oidc-config';
+import { resolveAuthMode } from '../ports/auth-mode';
 
 const OPS_REQUIRED_ROLES: ReadonlySet<AuthRole> = new Set(['admin']);
 const ALLOWED_FORMATS = new Set(['json', 'prometheus']);
