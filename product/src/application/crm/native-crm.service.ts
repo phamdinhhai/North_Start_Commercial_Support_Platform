@@ -178,13 +178,51 @@ export class NativeCrmService {
     return commitCsvImportBatch(this.store, authed.workspaceId, body, (row) => this.executeLeadIntake(authed, row));
   }
 
-  // 4. Customer 360 & Reversible Manual Association
+  private async canAccessLeadId(
+    authed: AuthContext,
+    leadId: string,
+    cache?: Map<string, boolean>,
+  ): Promise<boolean> {
+    const cached = cache?.get(leadId);
+    if (cached !== undefined) return cached;
+    const state = await this.pilotLoop.get(leadId as LeadId);
+    const allowed = Boolean(state && state.lead.workspaceId === authed.workspaceId && canViewPilotLead(authed, state, this.rbac));
+    cache?.set(leadId, allowed);
+    return allowed;
+  }
+
+  private async canSalesAccessCustomer(authed: AuthContext, detail: CrmCustomerDetail, cache: Map<string, boolean>): Promise<boolean> {
+    const candidateLeadIds = new Set<string>([...detail.linkedLeadIds, ...detail.deals.map((d) => d.leadId)]);
+    for (const leadId of candidateLeadIds) {
+      if (await this.canAccessLeadId(authed, leadId, cache)) return true;
+    }
+    return false;
+  }
+
+  // 4. Customer 360 & Reversible Manual Association (ADR-006 + I-09 Lead-scoped RBAC)
   async listCustomers(
     ctx: AuthContext | null,
     options?: { readonly search?: string; readonly limit?: number },
   ): Promise<{ readonly items: readonly CrmCustomer[] }> {
-    const authed = this.requireRoles(ctx, ['admin', 'manager']);
-    return { items: await this.store.listCustomers(authed.workspaceId, options) };
+    const authed = this.requireRoles(ctx, ['admin', 'manager', 'sales']);
+    if (authed.role === 'admin' || authed.role === 'manager') {
+      return { items: await this.store.listCustomers(authed.workspaceId, options) };
+    }
+    const requestedLimit = Math.max(1, Math.min(200, options?.limit ?? 50));
+    const candidates = await this.store.listCustomers(authed.workspaceId, {
+      ...(options?.search !== undefined ? { search: options.search } : {}),
+      limit: 200,
+    });
+    const leadCache = new Map<string, boolean>();
+    const visible: CrmCustomer[] = [];
+    for (const customer of candidates) {
+      if (visible.length >= requestedLimit) break;
+      const detail = await this.store.getCustomerDetail(authed.workspaceId, customer.id);
+      if (detail && (await this.canSalesAccessCustomer(authed, detail, leadCache))) {
+        visible.push(customer);
+      }
+    }
+    return { items: visible };
   }
 
   async createCustomer(ctx: AuthContext | null, body: unknown): Promise<CrmCustomerDetail> {
@@ -194,11 +232,30 @@ export class NativeCrmService {
   }
 
   async getCustomer(ctx: AuthContext | null, customerId: string): Promise<CrmCustomerDetail> {
-    const authed = this.requireRoles(ctx, ['admin', 'manager']);
+    const authed = this.requireRoles(ctx, ['admin', 'manager', 'sales']);
     assertUuid(customerId, 'customerId');
     const detail = await this.store.getCustomerDetail(authed.workspaceId, customerId);
     if (!detail) throw new NativeCrmError('CUSTOMER_NOT_FOUND', 404, 'Customer not found');
-    return detail;
+    if (authed.role === 'admin' || authed.role === 'manager') {
+      return detail;
+    }
+    const leadCache = new Map<string, boolean>();
+    if (!(await this.canSalesAccessCustomer(authed, detail, leadCache))) {
+      throw new NativeCrmError('LEAD_ACCESS_DENIED', 403, 'Access to this customer is denied');
+    }
+    const visibleLeadIds: string[] = [];
+    for (const leadId of detail.linkedLeadIds) {
+      if (await this.canAccessLeadId(authed, leadId, leadCache)) visibleLeadIds.push(leadId);
+    }
+    const visibleDeals: CrmDeal[] = [];
+    for (const deal of detail.deals) {
+      if (await this.canAccessLeadId(authed, deal.leadId, leadCache)) visibleDeals.push(deal);
+    }
+    return Object.freeze({
+      ...detail,
+      linkedLeadIds: visibleLeadIds,
+      deals: visibleDeals,
+    });
   }
 
   // ADR-012 (ID-1) — Manual customer-lead link requires admin/manager + reason + evidenceRef.

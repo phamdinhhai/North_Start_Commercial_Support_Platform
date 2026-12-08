@@ -423,6 +423,28 @@ describe('Wave 7 — 7 Canonical Business Journeys (Owner Doctrine §15)', () =>
     expect(priorHistory.items).toHaveLength(2);
     expect((await pilotLoop.get(firstLead.leadId as LeadId))?.lead.status).toBe('New');
     expect((await pilotLoop.get(repeat.newLeadId as LeadId))?.lead.status).toBe('New');
+
+    // GR02-F07: Repeat-Purchase episode succeeds when existing Customer has NO prior Deal (parentDealId omitted)
+    const freshCustomer = await nativeCrm.createCustomer(salesA1, {
+      displayName: 'Phạm Gia Hân',
+      phone: '0918777666',
+    });
+    const noPriorRepeat = await ops.createRepeatPurchaseEpisode(salesA1, freshCustomer.customer.id, {
+      episodeKind: 'renewal',
+      title: 'Gia Hân — Gia hạn lộ trình mới',
+      expectedValueMinor: 6_200_000,
+      reason: 'Khách hàng cũ quay lại đăng ký mới chưa có Deal trước đó',
+    });
+    expect(noPriorRepeat.parentDealId).toBeNull();
+    expect(noPriorRepeat.newDeal.parentDealId).toBeNull();
+    expect(noPriorRepeat.newDeal.customerId).toBe(freshCustomer.customer.id);
+    expect(noPriorRepeat.newDeal.episodeKind).toBe('renewal');
+    expect(noPriorRepeat.priorDealPreserved).toBe(true);
+    expect(noPriorRepeat.autoMerged).toBe(false);
+    expect((await pilotLoop.get(noPriorRepeat.newLeadId as LeadId))?.lead.status).toBe('New');
+    const freshDetail = await nativeCrm.getCustomer(salesA1, freshCustomer.customer.id);
+    expect(freshDetail.linkedLeadIds).toEqual([noPriorRepeat.newLeadId]);
+    expect(freshDetail.deals.map((d) => d.id)).toEqual([noPriorRepeat.newDeal.id]);
   });
 
   it('W7-J07: executes controlled bulk stage moves and bulk distribution proposals (responsibilityChanged=false, max 50 guard)', async () => {

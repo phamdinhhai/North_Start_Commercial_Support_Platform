@@ -470,7 +470,7 @@ export interface CrmBulkOperationResult {
 /** I-06 & ADR-012: Repeat-purchase episode creates a new Deal/Lead without auto-merging Customer or overwriting prior Deals. */
 export interface CrmRepeatPurchaseResult {
   readonly customerId: string;
-  readonly parentDealId: string;
+  readonly parentDealId: string | null;
   readonly newLeadId: string;
   readonly newDeal: CrmDeal;
   readonly episodeKind: Exclude<CrmEpisodeKind, 'initial'>;

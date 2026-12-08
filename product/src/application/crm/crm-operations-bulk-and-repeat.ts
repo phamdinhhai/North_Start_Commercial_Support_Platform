@@ -228,16 +228,15 @@ export async function executeCreateRepeatPurchaseEpisode(
     }
   } else {
     parentDeal = customerDetail.deals[0] ?? null;
-    if (!parentDeal) {
-      throw new NativeCrmError('INPUT_INVALID', 400, 'parentDealId is required when customer has no prior deal');
-    }
   }
 
-  // Enforce I-09 lead-scoped access on the referenced parent deal's lead
-  const parentLeadState = await deps.pilotLoop.get(parentDeal.leadId as LeadId);
-  if (parentLeadState && parentLeadState.lead.workspaceId === authed.workspaceId) {
-    if (!canViewPilotLead(authed, parentLeadState, deps.rbac)) {
-      throw new NativeCrmError('LEAD_ACCESS_DENIED', 403, 'Access to parent deal lead is denied');
+  // Enforce I-09 lead-scoped access on the referenced parent deal's lead when a parent deal exists
+  if (parentDeal) {
+    const parentLeadState = await deps.pilotLoop.get(parentDeal.leadId as LeadId);
+    if (parentLeadState && parentLeadState.lead.workspaceId === authed.workspaceId) {
+      if (!canViewPilotLead(authed, parentLeadState, deps.rbac)) {
+        throw new NativeCrmError('LEAD_ACCESS_DENIED', 403, 'Access to parent deal lead is denied');
+      }
     }
   }
 
@@ -246,13 +245,13 @@ export async function executeCreateRepeatPurchaseEpisode(
     product = await deps.crmStore.getCatalogItem(authed.workspaceId, validated.productId);
     if (!product) throw new NativeCrmError('PRODUCT_NOT_FOUND', 404, 'Product not found in workspace catalog');
   }
-  const effectiveBranchId = validated.branchId ?? parentDeal.branchId ?? null;
+  const effectiveBranchId = validated.branchId ?? parentDeal?.branchId ?? null;
   if (effectiveBranchId && !(await deps.opsStore.getBranch(authed.workspaceId, effectiveBranchId))) {
     throw new NativeCrmError('BRANCH_NOT_FOUND', 404, 'Referenced branchId not found in workspace');
   }
 
   const profile = await deps.nativeCrm.getProfile(authed);
-  const pipeline = resolvePipeline(profile, validated.pipelineId ?? parentDeal.pipelineId);
+  const pipeline = resolvePipeline(profile, validated.pipelineId ?? parentDeal?.pipelineId);
   const initialStage = pipeline?.stages[0];
   if (!pipeline || !initialStage) {
     throw new NativeCrmError('PIPELINE_NOT_FOUND', 404, 'Pipeline or initial stage not found in workspace profile');
@@ -264,7 +263,9 @@ export async function executeCreateRepeatPurchaseEpisode(
     : `${customerDetail.customer.displayName} (${validated.episodeKind})`;
   const utterance =
     validated.utterance ??
-    `Repeat episode (${validated.episodeKind}) from deal ${parentDeal.id} for customer ${customerDetail.customer.displayName}`;
+    (parentDeal
+      ? `Repeat episode (${validated.episodeKind}) from deal ${parentDeal.id} for customer ${customerDetail.customer.displayName}`
+      : `Repeat episode (${validated.episodeKind}) for customer ${customerDetail.customer.displayName}`);
 
   // I-07 & I-12: Brand-new immutable canonical Lead ingested through PilotLoopService
   const newLeadState = await deps.pilotLoop.ingestScenario(
@@ -301,12 +302,16 @@ export async function executeCreateRepeatPurchaseEpisode(
   });
 
   // I-01/I-05/I-06: Explicit evidence-backed append-only customer-lead link (never auto-merge)
+  const defaultReason = parentDeal
+    ? `Repeat-purchase episode (${validated.episodeKind}) from prior deal ${parentDeal.id}`
+    : `Repeat-purchase episode (${validated.episodeKind}) for customer ${customerId}`;
+  const evidenceRef = parentDeal ? `repeat-episode:${parentDeal.id}` : `repeat-episode:customer:${customerId}`;
   await deps.crmStore.linkCustomerLead({
     workspaceId: authed.workspaceId,
     customerId,
     leadId: newLeadState.lead.id,
-    reason: validated.reason ?? `Repeat-purchase episode (${validated.episodeKind}) from prior deal ${parentDeal.id}`,
-    evidenceRef: `repeat-episode:${parentDeal.id}`,
+    reason: validated.reason ?? defaultReason,
+    evidenceRef,
     actorId: authed.userId,
   });
 
@@ -319,19 +324,21 @@ export async function executeCreateRepeatPurchaseEpisode(
     stageKey: initialStage.key,
     title: validated.title ?? leadDisplayName,
     expectedValueMinor: validated.expectedValueMinor ?? product?.priceMinor ?? 0,
-    currency: validated.currency ?? product?.currency ?? parentDeal.currency,
+    currency: validated.currency ?? product?.currency ?? parentDeal?.currency ?? 'VND',
     customFieldValues: validated.customFieldValues,
     actorId: authed.userId,
-    reason: `repeat-purchase episode (${validated.episodeKind}) from deal ${parentDeal.id}`,
+    reason: parentDeal
+      ? `repeat-purchase episode (${validated.episodeKind}) from deal ${parentDeal.id}`
+      : `repeat-purchase episode (${validated.episodeKind}) for customer ${customerId}`,
     branchId: effectiveBranchId,
     episodeKind: validated.episodeKind,
-    parentDealId: parentDeal.id,
+    parentDealId: parentDeal?.id ?? null,
     configVersion: profile.configVersion ?? 1,
   });
 
   return Object.freeze({
     customerId,
-    parentDealId: parentDeal.id,
+    parentDealId: parentDeal?.id ?? null,
     newLeadId: newLeadState.lead.id,
     newDeal,
     episodeKind: validated.episodeKind,

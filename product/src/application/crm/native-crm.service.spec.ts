@@ -336,4 +336,67 @@ describe('NativeCrmService — Canonical Invariants & Education Profile', () => 
     });
     expect(result.isSynthetic).toBe(true);
   });
+
+  it('enforces I-09 Lead-scoped Customer 360 access for sales while preserving admin/manager full visibility and denying viewer/demo', async () => {
+    const { service } = makeHarness('real');
+
+    const cust1 = await service.createCustomer(adminA, { displayName: 'Khách hàng Sales 1', phone: '0901111222' });
+    const cust2 = await service.createCustomer(adminA, { displayName: 'Khách hàng Sales 2', phone: '0902222333' });
+    const unlinkedCust = await service.createCustomer(adminA, { displayName: 'Khách hàng chưa gắn Lead', phone: '0903333444' });
+
+    const lead1 = await service.intakeLead(salesA1, {
+      intakeMode: 'manual_capture',
+      displayName: 'Lead của Sales 1',
+      utterance: 'Tư vấn N4',
+      sourceChannel: 'zalo',
+      createDeal: true,
+    });
+    const lead2 = await service.intakeLead(salesA2, {
+      intakeMode: 'manual_capture',
+      displayName: 'Lead của Sales 2',
+      utterance: 'Tư vấn N3',
+      sourceChannel: 'hotline',
+      createDeal: true,
+    });
+
+    await service.linkCustomerLead(managerA, cust1.customer.id, {
+      leadId: lead1.leadId,
+      reason: 'Matched verified caller',
+      evidenceRef: 'call-rec-01',
+    });
+    await service.linkCustomerLead(managerA, cust2.customer.id, {
+      leadId: lead2.leadId,
+      reason: 'Matched verified caller',
+      evidenceRef: 'call-rec-02',
+    });
+
+    // Sales 1 sees only cust1 in listCustomers and can open cust1 Customer 360
+    const sales1List = await service.listCustomers(salesA1);
+    expect(sales1List.items.map((c) => c.id)).toEqual([cust1.customer.id]);
+    const cust1Detail = await service.getCustomer(salesA1, cust1.customer.id);
+    expect(cust1Detail.customer.id).toBe(cust1.customer.id);
+    expect(cust1Detail.linkedLeadIds).toEqual([lead1.leadId]);
+
+    // Sales 1 is denied (403) on unrelated cust2 and unlinked customer
+    await expect(service.getCustomer(salesA1, cust2.customer.id)).rejects.toMatchObject({
+      code: 'LEAD_ACCESS_DENIED',
+      status: 403,
+    });
+    await expect(service.getCustomer(salesA1, unlinkedCust.customer.id)).rejects.toMatchObject({
+      code: 'LEAD_ACCESS_DENIED',
+      status: 403,
+    });
+
+    // Admin & manager retain full workspace visibility across all 3 customers
+    expect((await service.listCustomers(adminA)).items).toHaveLength(3);
+    expect((await service.listCustomers(managerA)).items).toHaveLength(3);
+    expect((await service.getCustomer(managerA, cust2.customer.id)).customer.id).toBe(cust2.customer.id);
+
+    // Viewer and demo remain restricted (403) per ADR-006
+    const demoViewer: AuthContext = { workspaceId: 'demo:ws-edu-a', userId: 'u-demo', role: 'viewer', isDemo: true };
+    await expect(service.listCustomers(viewerA)).rejects.toMatchObject({ code: 'FORBIDDEN', status: 403 });
+    await expect(service.getCustomer(viewerA, cust1.customer.id)).rejects.toMatchObject({ code: 'FORBIDDEN', status: 403 });
+    await expect(service.listCustomers(demoViewer)).rejects.toMatchObject({ code: 'FORBIDDEN', status: 403 });
+    await expect(service.getCustomer(demoViewer, cust1.customer.id)).rejects.toMatchObject({ code: 'FORBIDDEN', status: 403 });
+  });
 });
