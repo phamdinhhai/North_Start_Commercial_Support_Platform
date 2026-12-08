@@ -81,6 +81,7 @@ const requiredSuites = [
   'src/infra/dashboard/pg-dashboard-summary.reader.integration.spec.ts',
   'src/infra/automation/pg-workflow-automation.store.integration.spec.ts',
   'src/infra/revenue/pg-revenue-continuity.store.integration.spec.ts',
+  'src/infra/security/multi-tenant-isolation.integration.spec.ts',
 ];
 
 /** Every PostgreSQL suite on disk must be required, so a new suite can never be silently skipped. */

@@ -34,7 +34,7 @@ suite('Multi-Tenant Workspace Isolation PostgreSQL integration (Wave 3 + Wave 4 
     knowledgeStore = new PgKnowledgeStore(db);
     workflowStore = new PgWorkflowAutomationStore(db);
     revenueStore = new PgRevenueContinuityStore(db);
-  });
+  }, 60_000);
 
   afterAll(async () => {
     await db?.onModuleDestroy();
