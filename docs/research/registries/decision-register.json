@@ -9,7 +9,7 @@
     {
       "id": "CE-1",
       "title": "Commercial Event to Commercial State transition table",
-      "status": "OPEN",
+      "status": "RESOLVED_BY_ADR",
       "impact": "core/state",
       "current_guardrail": "Keep the lead state graph as an interim hypothesis; reject transitions outside its documented boundary.",
       "next_evidence": [
@@ -21,7 +21,13 @@
         "Product",
         "Data"
       ],
-      "source": "docs/canonical/OPEN_DECISIONS.md#CE-1"
+      "source": "docs/canonical/OPEN_DECISIONS.md#CE-1",
+      "resolution": {
+        "adr": "docs/implementation-plan/decisions/ADR-011-ce1-commercial-state-and-configurable-pipelines.md",
+        "decided_on": "2026-12-08",
+        "decided_by": "Phạm Đình Hải (repository owner)",
+        "canonical": "docs/canonical/OPEN_DECISIONS.md#resolved-decisions-supersession-log"
+      }
     },
     {
       "id": "CE-2",
@@ -72,7 +78,7 @@
     {
       "id": "ID-1",
       "title": "Identity merge thresholds and undo mechanics",
-      "status": "OPEN",
+      "status": "RESOLVED_BY_ADR",
       "impact": "identity/access-trust",
       "current_guardrail": "No automatic merge; Customer and Lead remain distinct and reversible evidence-backed linkage is required.",
       "next_evidence": [
@@ -86,12 +92,18 @@
         "Data",
         "Trust"
       ],
-      "source": "docs/canonical/OPEN_DECISIONS.md#ID-1"
+      "source": "docs/canonical/OPEN_DECISIONS.md#ID-1",
+      "resolution": {
+        "adr": "docs/implementation-plan/decisions/ADR-012-id1-identity-association-and-reversible-linking.md",
+        "decided_on": "2026-12-08",
+        "decided_by": "Phạm Đình Hải (repository owner)",
+        "canonical": "docs/canonical/OPEN_DECISIONS.md#resolved-decisions-supersession-log"
+      }
     },
     {
       "id": "ID-2",
       "title": "External CRM field and schema mapping",
-      "status": "OPEN",
+      "status": "RESOLVED_BY_ADR",
       "impact": "integration-boundary",
       "current_guardrail": "CRM adapters cannot own canonical commercial semantics; no production mapping is assumed.",
       "next_evidence": [
@@ -103,7 +115,13 @@
         "Engineering",
         "Product"
       ],
-      "source": "docs/canonical/OPEN_DECISIONS.md#ID-2"
+      "source": "docs/canonical/OPEN_DECISIONS.md#ID-2",
+      "resolution": {
+        "adr": "docs/implementation-plan/decisions/ADR-013-id2-external-crm-dual-mode-field-authority.md",
+        "decided_on": "2026-12-08",
+        "decided_by": "Phạm Đình Hải (repository owner)",
+        "canonical": "docs/canonical/OPEN_DECISIONS.md#resolved-decisions-supersession-log"
+      }
     },
     {
       "id": "PM-1",

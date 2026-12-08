@@ -59,10 +59,9 @@ Tất cả invariant trong `docs/canonical/DOMAIN_INVARIANTS.md`. Code PHẢI en
 
 ## Open Decisions (DO NOT RESOLVE)
 
-3 canonical open decisions còn lại trong `docs/canonical/OPEN_DECISIONS.md`:
-CE-1 (state machine), ID-1 (merge thresholds), ID-2 (CRM mapping)
+0 canonical open decisions còn lại trong `docs/canonical/OPEN_DECISIONS.md` (tất cả 7 quyết định canonical `CE-1`, `CE-2`, `MM-1`, `ID-1`, `ID-2`, `PM-1`, `LG-1` đã được Repository Owner ký duyệt qua `ADR-005..008` và `ADR-010..013`).
 
-> Code comment `// OPEN: CE-1 — see ADR-001` tại các seam. Abort nếu privilege/transition vượt frozen boundary.
+> Mọi quyết định mới phát sinh ngoài các ADR đã duyệt PHẢI ghi RFC và chờ Owner approval — không tự ý suy diễn hoặc vượt ranh giới invariant `I-01…I-12`. Cite ADR tại các seam tương ứng (ví dụ `// ADR-006`, `// ADR-011`).
 
 ### Resolved 2026-11-18 (owner approval — follow the ADR, do not re-open)
 
@@ -70,10 +69,19 @@ CE-1 (state machine), ID-1 (merge thresholds), ID-2 (CRM mapping)
 |---|---|---|
 | CE-2 | ADR-005 | `CommercialEvent` = inferred assertion only; observed/claimed/imported → `AssertionEnvelope`; technical records are not assertions; AI action proposals need a draft CE + evidence |
 | PM-1 | ADR-006 | Enforce the capability matrix over the 4 existing roles; no new roles; admin-only for connector credentials, membership and high-risk actions |
-| LG-1 | ADR-007 | Only the LVP loop is active scope; foundations flag-off + synthetic; outbound capabilities only in test fixtures until a per-capability gate |
-| MM-1 | ADR-008 | LVP keeps Revenue Attribution `UNKNOWN`; attribution records are versioned, credit ≠ causation; conversion export gated |
+| LG-1 | ADR-007 | Phase-gated scope; foundations flag-off + contract-tested; outbound/consequential provider capabilities remain per-capability gated (§1 active scope evolved 2026-12-08 by `ADR-010`) |
+| MM-1 | ADR-008 | Versioned, multi-model `AttributionRecord` (`adr008-v1` last/first touch, 30d window); uncorroborated revenue stays `UNKNOWN`; credit ≠ causation; conversion export gated |
 
-Also accepted: ADR-009 (keyed content digests; no body-derived hashes from the browser; no raw frame retention by default). Cite the ADR at resolved seams (e.g. `// ADR-006`).
+### Resolved 2026-12-08 (owner approval — `CAP-2026-12-08`, follow the ADR, do not re-open)
+
+| ID | ADR (`docs/implementation-plan/decisions/`) | Rule for agents |
+|---|---|---|
+| LG-1 (§1) | ADR-010 | Dual-Mode AI-native CRM & Commercial Operations Platform (Native CRM Mode with default `education_training` profile + optional CRM-connected Mode); authorizes governed Real Lead Intake & Approved Knowledge Base (`KB-02`); preserves `ADR-007` §§2–5 provider capability gates |
+| CE-1 | ADR-011 | Freezes 7-state canonical `CommercialState` (`New`, `Accepted`, `Contacting`, `FollowUp`, `Won`, `Lost`, `Unknown`), deterministic transition matrix (`AI_MUTATION_FORBIDDEN`, append-only terminal corrections), and separation of configurable pipeline stages via advisory `canonicalStateHint` |
+| ID-1 | ADR-012 | Enforces 6-entity separation (`Customer ≠ ContactPoint ≠ ExternalIdentity ≠ Organization ≠ Lead ≠ Deal`), `Known`/`Inferred`/`Unknown` evidence tiers, zero auto-merge, workspace-scoped HMAC duplicate-phone candidates (`NCB-SASHI-02`), manual `admin`/`manager` link + reversible append-only `Unlink / Undo` |
+| ID-2 | ADR-013 | Dual-Mode CRM field authority (`north_start_authoritative`, `external_observed`, `unknown`), HubSpot first ADAPT target, immutable internal Lead ID, external merge/reparenting/delete diagnostic quarantine (`canonicalMergeApplied: false`), AGPL embedding rejected |
+
+Also accepted: ADR-009 (keyed content digests; no body-derived hashes from the browser; no raw frame retention by default). Cite the ADR at resolved seams (e.g. `// ADR-006`, `// ADR-011`).
 
 ## Code Standards
 

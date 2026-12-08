@@ -1,7 +1,7 @@
 # ADR-010 — Operational Scope Expansion and Dual-Mode AI-Native CRM (Supersedes ADR-007 §1)
 
 **Date:** 2026-12-08
-**Status:** Proposed — Drafted per Product Owner Strategic Scope Expansion Directive (pending Owner signature & canonical amendment package `CANONICAL-AMENDMENT-PACKAGE-2026-12-08.md`)
+**Status:** Accepted — Owner approval (`Phạm Đình Hải`) 2026-12-08; applied via `CANONICAL-AMENDMENT-PACKAGE-2026-12-08.md`
 **Supersedes:** `ADR-007` §1 (active product scope layer only). `ADR-007` §§2–5 (platform foundation hygiene, outbound/consequential deny-all capability gate, Pancake official API order, private API prohibition) remain **in full force**.
 **Related:** `I-01..I-12` · `ADR-005`, `ADR-006`, `ADR-007`, `ADR-008`, `ADR-009`, `ADR-011`, `ADR-012`, `ADR-013` · `PRODUCT_CONSTITUTION.md` · `NORTH_STAR.md` §§15, 30, 31, 36 · `CANONICAL-AMENDMENT-PACKAGE-2026-12-08.md`
 

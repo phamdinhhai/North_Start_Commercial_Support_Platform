@@ -1,7 +1,7 @@
 # ADR-012 — ID-1: Identity Association Policy, Duplicate-Contact Signals and Reversible Linking (Resolves ID-1)
 
 **Date:** 2026-12-08
-**Status:** Proposed — ID-1 Decision Package (pending Product / Data / Trust / Security review & Owner signature)
+**Status:** Accepted — Owner approval (`Phạm Đình Hải`) 2026-12-08 (resolves `ID-1`)
 **Resolves:** `OPEN_DECISIONS.md` `ID-1` (closes RFC `docs/reports/decision-demand-2026-11-13/rfcs/ID-1.md`; unblocks `NCB-SASHI-02`)
 **Related:** `I-01`, `I-05`, `I-06`, `I-07`, `I-08`, `I-09`, `I-12` · `ADR-005`, `ADR-006`, `ADR-009`, `ADR-010`, `ADR-013` · `IDENTITY_MODEL.md` · `NCB-SASHI-02`
 

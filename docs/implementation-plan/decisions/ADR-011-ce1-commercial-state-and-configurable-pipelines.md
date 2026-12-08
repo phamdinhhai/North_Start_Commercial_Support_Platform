@@ -1,7 +1,7 @@
 # ADR-011 — CE-1: Canonical CommercialState Transition Matrix and Configurable Pipelines (Resolves CE-1; Supersedes ADR-001 §1)
 
 **Date:** 2026-12-08
-**Status:** Proposed — CE-1 Decision Package (pending Human Gate #A & Owner signature)
+**Status:** Accepted — Owner approval (`Phạm Đình Hải`) 2026-12-08 (Human Gate #A approved; resolves `CE-1`)
 **Resolves:** `OPEN_DECISIONS.md` `CE-1` (supersedes `ADR-001` §1 interim hypothesis; closes RFC `docs/reports/decision-demand-2026-11-13/rfcs/CE-1.md`)
 **Related:** `I-01`, `I-03`, `I-04`, `I-05`, `I-07`, `I-08`, `I-09`, `I-12` · `ADR-005`, `ADR-006`, `ADR-010`, `ADR-013` · `COMMERCIAL_EVENT_MODEL.md` · `product/src/domain/lead/lead-state.ts`
 

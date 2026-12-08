@@ -1,7 +1,7 @@
 # ADR-013 — ID-2: External CRM Integration Contract and Dual-Mode Object/Field Authority Matrix (Resolves ID-2)
 
 **Date:** 2026-12-08
-**Status:** Proposed — ID-2 Decision Package (pending Engineering / Product / Architecture / Security review & Owner signature)
+**Status:** Accepted — Owner approval (`Phạm Đình Hải`) 2026-12-08 (resolves `ID-2`)
 **Resolves:** `OPEN_DECISIONS.md` `ID-2` (closes RFC `docs/reports/decision-demand-2026-11-13/rfcs/ID-2.md`)
 **Related:** `I-01`, `I-02`, `I-05`, `I-06`, `I-07`, `I-08`, `I-09`, `I-10`, `I-11`, `I-12` · `ADR-005`, `ADR-006`, `ADR-007`, `ADR-008`, `ADR-010`, `ADR-011`, `ADR-012` · `INTEGRATION_PRINCIPLES.md` · `docs/reports/decision-demand-2026-11-13/research/crm-domain-integration-report.md` · `product/src/adapters/decision-demand/crm-external-id-mapper.ts`
 

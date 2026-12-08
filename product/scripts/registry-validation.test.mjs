@@ -4,7 +4,7 @@ import { afterEach, test } from 'node:test';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
-import { validateRegistries, validateConsolidatedRegistries, CONSOLIDATED_FILES, RegistryValidationError } from './registry-validation.mjs';
+import { validateRegistries, validateConsolidatedRegistries, checkDecisionStatus, CONSOLIDATED_FILES, RegistryValidationError } from './registry-validation.mjs';
 
 const roots = [];
 async function fixture(mutator) {
@@ -191,20 +191,30 @@ test('rejects secret-like strings and stale taxonomy in consolidated registries'
 });
 
 test('decision status mirrors the canonical supersession log, never the registry itself', async () => {
-  // CE-1 is still open in canonical: a registry may not self-declare it resolved.
+  // An open canonical decision (absent from supersession log) may never self-declare resolved.
+  assert.throws(
+    () => checkDecisionStatus(
+      { id: 'CE-1', status: 'RESOLVED_BY_ADR', resolution: { adr: 'docs/implementation-plan/decisions/ADR-005-ce2-commercial-assertion-scope.md', decided_on: '2026-11-18' } },
+      new Map(),
+      fileURLToPath(new URL('../../docs', import.meta.url)),
+      'decision CE-1',
+    ),
+    (error) => error instanceof RegistryValidationError && /CE-1: must remain OPEN/.test(error.message),
+  );
+  // CE-1, PM-1, ID-1, ID-2 are resolved in canonical: each must cite its exact canonical ADR.
   invalidConsolidated(await consolidated((r) => update(r, 'decision-register.json', (x) => {
-    const row = x.decisions.find((d) => d.id === 'CE-1');
-    row.status = 'RESOLVED_BY_ADR';
-    row.resolution = { adr: 'docs/implementation-plan/decisions/ADR-005-ce2-commercial-assertion-scope.md', decided_on: '2026-11-18' };
-  })), /CE-1: must remain OPEN/);
-  // PM-1 is resolved in canonical: it must cite exactly the canonical ADR.
+    x.decisions.find((d) => d.id === 'CE-1').resolution.adr = 'docs/implementation-plan/decisions/ADR-005-ce2-commercial-assertion-scope.md';
+  })), /CE-1: resolution.adr must be/);
   invalidConsolidated(await consolidated((r) => update(r, 'decision-register.json', (x) => {
     x.decisions.find((d) => d.id === 'PM-1').resolution.adr = 'docs/implementation-plan/decisions/ADR-005-ce2-commercial-assertion-scope.md';
   })), /PM-1: resolution.adr must be/);
-  // Reverting a canonically resolved row to OPEN is also inconsistent.
+  // Reverting any canonically resolved row to OPEN is inconsistent.
   invalidConsolidated(await consolidated((r) => update(r, 'decision-register.json', (x) => {
     x.decisions.find((d) => d.id === 'MM-1').status = 'OPEN';
   })), /MM-1: canonical resolved it/);
+  invalidConsolidated(await consolidated((r) => update(r, 'decision-register.json', (x) => {
+    x.decisions.find((d) => d.id === 'ID-2').status = 'OPEN';
+  })), /ID-2: canonical resolved it/);
   // Generic ACCEPTED remains forbidden anywhere in the register.
   invalidConsolidated(await consolidated((r) => update(r, 'decision-register.json', (x) => {
     x.decisions.find((d) => d.id === 'ID-1').status = 'ACCEPTED';

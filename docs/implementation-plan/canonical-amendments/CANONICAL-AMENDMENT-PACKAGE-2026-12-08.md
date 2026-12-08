@@ -1,7 +1,7 @@
 # Canonical Amendment Package — 2026-12-08
 
 **Package ID:** `CAP-2026-12-08`
-**Status:** `PROPOSED — READY FOR OWNER SIGNATURE`
+**Status:** `ACCEPTED & APPLIED — Owner approval (Phạm Đình Hải) 2026-12-08`
 **Prepared by:** Governance & Canonical Decision Architecture (Branch `w3/gov`)
 **Target Owner Sign-Off:** Product Lead / Repository Owner (`Phạm Đình Hải`)
 **Governing ADRs:** `ADR-010`, `ADR-011`, `ADR-012`, `ADR-013`
@@ -188,7 +188,7 @@ Append the following rows under `## Resolved decisions (supersession log)`:
 
 ## 6. Owner Sign-Off & Application Checklist
 
-- [ ] **Owner Signature (`Phạm Đình Hải`):** Approve `ADR-010`, `ADR-011` (Gate #A), `ADR-012`, `ADR-013`, and `CAP-2026-12-08`.
-- [ ] **Apply Canonical Amendments:** Commit exact edits from §§1–5 above to `docs/canonical/**` and `docs/north-star/NORTH_STAR.md` in an Owner-authorized commit.
-- [ ] **Flip ADR Statuses:** Update `ADR-010..013` status lines from `Proposed` to `Accepted — Owner approval (Phạm Đình Hải) YYYY-MM-DD`.
-- [ ] **Code Seam Cleanup:** Replace `// OPEN: CE-1`, `// OPEN: ID-1`, `// OPEN: ID-2` comments with `// ADR-011`, `// ADR-012`, `// ADR-013` as corresponding modules are updated and verified by tests.
+- [x] **Owner Signature (`Phạm Đình Hải`):** Approved `ADR-010`, `ADR-011` (Gate #A), `ADR-012`, `ADR-013`, and `CAP-2026-12-08` on `2026-12-08`.
+- [x] **Apply Canonical Amendments:** Exact edits from §§1–5 applied to `docs/canonical/**` and `docs/north-star/NORTH_STAR.md` in an Owner-authorized commit.
+- [x] **Flip ADR Statuses:** Updated `ADR-010..013` status lines from `Proposed` to `Accepted — Owner approval (Phạm Đình Hải) 2026-12-08`.
+- [ ] **Code Seam Cleanup:** Replace remaining legacy `// OPEN: CE-1`, `// OPEN: ID-1`, `// OPEN: ID-2` comments with `// ADR-011`, `// ADR-012`, `// ADR-013` as corresponding modules are updated and verified by tests.

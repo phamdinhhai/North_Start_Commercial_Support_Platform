@@ -20,7 +20,7 @@
     {
       "id": "CE-1",
       "title": "Commercial Event to Commercial State transition table",
-      "status": "OPEN",
+      "status": "RESOLVED_BY_ADR",
       "impact": "core/state",
       "current_guardrail": "Keep the lead state graph as an interim hypothesis (product/src/domain/lead/lead-state.ts); research receipts/checkpoints cannot create commercial stages.",
       "next_evidence": [
@@ -38,7 +38,13 @@
         "docs/reports/unified-execution-2026-11-16/decisions.md"
       ],
       "related_proposals": [],
-      "resolution_rule": "Only a human RFC/gate recorded in docs/canonical may change this status; this registry cannot."
+      "resolution_rule": "Only a human RFC/gate recorded in docs/canonical may change this status; this registry cannot.",
+      "resolution": {
+        "adr": "docs/implementation-plan/decisions/ADR-011-ce1-commercial-state-and-configurable-pipelines.md",
+        "decided_on": "2026-12-08",
+        "decided_by": "Phạm Đình Hải (repository owner)",
+        "canonical": "docs/canonical/OPEN_DECISIONS.md#resolved-decisions-supersession-log"
+      }
     },
     {
       "id": "CE-2",
@@ -105,7 +111,7 @@
     {
       "id": "ID-1",
       "title": "Identity merge thresholds and undo mechanics",
-      "status": "OPEN",
+      "status": "RESOLVED_BY_ADR",
       "impact": "identity/access-trust",
       "current_guardrail": "No automatic merge. PSID/IGSID/Zalo OA follower IDs/CRM contact IDs/Pancake customer IDs remain namespaced external references.",
       "next_evidence": [
@@ -125,12 +131,18 @@
         "docs/research/registry-2026-11-18/provider-capability-registry.json"
       ],
       "related_proposals": [],
-      "resolution_rule": "Only a human RFC/gate recorded in docs/canonical may change this status; this registry cannot."
+      "resolution_rule": "Only a human RFC/gate recorded in docs/canonical may change this status; this registry cannot.",
+      "resolution": {
+        "adr": "docs/implementation-plan/decisions/ADR-012-id1-identity-association-and-reversible-linking.md",
+        "decided_on": "2026-12-08",
+        "decided_by": "Phạm Đình Hải (repository owner)",
+        "canonical": "docs/canonical/OPEN_DECISIONS.md#resolved-decisions-supersession-log"
+      }
     },
     {
       "id": "ID-2",
       "title": "External CRM field and schema mapping",
-      "status": "OPEN",
+      "status": "RESOLVED_BY_ADR",
       "impact": "integration-boundary",
       "current_guardrail": "CRM adapters resolve external references only; no production field mapping for Twenty/HubSpot/Salesforce/Chatwoot is assumed.",
       "next_evidence": [
@@ -151,7 +163,13 @@
         "P-2026-11-18-07",
         "P-2026-11-18-09"
       ],
-      "resolution_rule": "Only a human RFC/gate recorded in docs/canonical may change this status; this registry cannot."
+      "resolution_rule": "Only a human RFC/gate recorded in docs/canonical may change this status; this registry cannot.",
+      "resolution": {
+        "adr": "docs/implementation-plan/decisions/ADR-013-id2-external-crm-dual-mode-field-authority.md",
+        "decided_on": "2026-12-08",
+        "decided_by": "Phạm Đình Hải (repository owner)",
+        "canonical": "docs/canonical/OPEN_DECISIONS.md#resolved-decisions-supersession-log"
+      }
     },
     {
       "id": "PM-1",
