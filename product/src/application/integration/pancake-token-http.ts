@@ -3,7 +3,11 @@ import type { ProviderExecutionMode } from '../../ports/runtime-policy';
 
 const DEFAULT_LIVE_BASE_URL = 'https://pages.fm';
 const ALLOWED_LIVE_ORIGINS = new Set(['https://pages.fm', 'https://pos.pages.fm', 'https://api.pancake.vn']);
+const JWT_TOKEN_RE = /^eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/;
 const MAX_MESSAGES_PER_CONVERSATION = 50;
+const MAX_THREAD_MESSAGE_FETCHES = 10;
+const THREAD_MESSAGES_LIMIT = 20;
+const MAX_DISCOVERED_PAGES = 200;
 const MAX_UTTERANCE_LENGTH = 4096;
 const DEFAULT_TIMEOUT_MS = 10_000;
 
@@ -50,10 +54,25 @@ export interface NormalizedPancakeMessage {
   readonly displayName: string;
 }
 
+export interface DiscoveredPancakePage {
+  readonly pageId: string;
+  readonly name: string;
+  readonly platform: string | null;
+  readonly connected: boolean;
+  readonly isActivated: boolean;
+  readonly shopId: string | null;
+}
+
+type PancakeEndpointStrategy = 'account-jwt' | 'page-token';
+
 export const defaultPancakeFetcher: PancakeHttpFetcher = async (url, init) => {
   const response = await fetch(url, init);
   return { status: response.status, ok: response.ok, json: () => response.json() };
 };
+
+export function isJwtToken(token: string): boolean {
+  return JWT_TOKEN_RE.test(token);
+}
 
 /**
  * Validates and normalizes the Pancake base URL according to runtime execution mode.
@@ -100,22 +119,65 @@ function parseSafeUrl(raw: string): URL {
   }
 }
 
+export async function discoverPancakePages(
+  fetcher: PancakeHttpFetcher,
+  baseUrl: string,
+  accessToken: string,
+): Promise<DiscoveredPancakePage[]> {
+  const url = new URL('/api/v1/pages', baseUrl);
+  url.searchParams.set('access_token', accessToken);
+  const payload = await executeBoundedGet(fetcher, url.toString(), accessToken);
+  if (!isRecord(payload)) {
+    throw new PancakeTokenConnectorError('PROVIDER_RESPONSE_INVALID', 502);
+  }
+  if (payload.success === false) {
+    throw new PancakeTokenConnectorError('TOKEN_VALIDATION_FAILED', 401, 'Pancake rejected the provided access token');
+  }
+
+  const categorized = isRecord(payload.categorized) ? payload.categorized : null;
+  const fromActivated = Boolean(categorized && Array.isArray(categorized.activated));
+  const rawPages = fromActivated
+    ? (categorized!.activated as unknown[])
+    : Array.isArray(payload.pages)
+      ? payload.pages
+      : Array.isArray(payload.data)
+        ? payload.data
+        : null;
+  if (!rawPages) {
+    throw new PancakeTokenConnectorError('PROVIDER_RESPONSE_INVALID', 502, 'Pancake pages response missing page list');
+  }
+
+  const pages: DiscoveredPancakePage[] = [];
+  for (const item of rawPages.slice(0, MAX_DISCOVERED_PAGES)) {
+    if (!isRecord(item)) continue;
+    const pageId = extractSafeId(item.id ?? item.page_id);
+    if (!pageId) continue;
+    const rawName = typeof item.name === 'string' ? item.name : typeof item.page_name === 'string' ? item.page_name : pageId;
+    const name = sanitizeText(rawName, 128) || pageId;
+    const platform = typeof item.platform === 'string' ? sanitizeText(item.platform, 64) || null : null;
+    const connected = typeof item.connected === 'boolean'
+      ? item.connected
+      : typeof item.is_connected === 'boolean'
+        ? item.is_connected
+        : false;
+    const isActivated = typeof item.is_activated === 'boolean'
+      ? item.is_activated
+      : typeof item.isActivated === 'boolean'
+        ? item.isActivated
+        : fromActivated;
+    const shopId = extractSafeId(item.shop_id ?? item.shopId);
+    pages.push({ pageId, name, platform, connected, isActivated, shopId });
+  }
+  return pages;
+}
+
 export async function probePancakeEndpoint(
   fetcher: PancakeHttpFetcher,
   baseUrl: string,
   pageId: string,
   token: string,
 ): Promise<void> {
-  const url = new URL(`/api/public_api/v1/pages/${encodeURIComponent(pageId)}/conversations`, baseUrl);
-  url.searchParams.set('page_access_token', token);
-  url.searchParams.set('current_count', '1');
-  const payload = await executeBoundedGet(fetcher, url.toString(), token);
-  if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
-    throw new PancakeTokenConnectorError('PROVIDER_RESPONSE_INVALID', 502);
-  }
-  if ((payload as Record<string, unknown>).success === false) {
-    throw new PancakeTokenConnectorError('TOKEN_VALIDATION_FAILED', 401, 'Pancake rejected the provided token');
-  }
+  await fetchConversationsPayloadWithFallback(fetcher, baseUrl, pageId, token, 1);
 }
 
 export async function fetchPancakeConversations(
@@ -125,18 +187,7 @@ export async function fetchPancakeConversations(
   token: string,
   limit: number,
 ): Promise<{ conversationCount: number; messages: NormalizedPancakeMessage[] }> {
-  const url = new URL(`/api/public_api/v1/pages/${encodeURIComponent(pageId)}/conversations`, baseUrl);
-  url.searchParams.set('page_access_token', token);
-  url.searchParams.set('current_count', String(limit));
-
-  const payload = await executeBoundedGet(fetcher, url.toString(), token);
-  if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
-    throw new PancakeTokenConnectorError('PROVIDER_RESPONSE_INVALID', 502);
-  }
-  const record = payload as Record<string, unknown>;
-  if (record.success === false) {
-    throw new PancakeTokenConnectorError('TOKEN_VALIDATION_FAILED', 401, 'Pancake rejected the stored token');
-  }
+  const { record, strategy } = await fetchConversationsPayloadWithFallback(fetcher, baseUrl, pageId, token, limit);
   const rawConversations = Array.isArray(record.conversations)
     ? record.conversations
     : Array.isArray(record.data) ? record.data : null;
@@ -144,40 +195,38 @@ export async function fetchPancakeConversations(
 
   const bounded = rawConversations.slice(0, limit);
   const messages: NormalizedPancakeMessage[] = [];
+  let threadFetchCount = 0;
+
   for (const item of bounded) {
-    if (!item || typeof item !== 'object' || Array.isArray(item)) continue;
-    const conv = item as Record<string, unknown>;
-    const convId = extractSafeId(conv.id ?? conv.conversation_id);
+    if (!isRecord(item)) continue;
+    const convId = extractSafeId(item.id ?? item.conversation_id);
     if (!convId) continue;
-    if ((extractSafeId(conv.page_id) ?? pageId) !== pageId) {
+    if ((extractSafeId(item.page_id) ?? pageId) !== pageId) {
       throw new PancakeTokenConnectorError('PROVIDER_RESPONSE_INVALID', 502, 'Foreign page_id in response');
     }
-    const displayName = extractDisplayName(conv, convId);
-    const rawMsgs = Array.isArray(conv.messages) ? conv.messages.slice(0, MAX_MESSAGES_PER_CONVERSATION) : [];
-    if (rawMsgs.length > 0) {
-      for (const rawMsg of rawMsgs) {
-        if (!rawMsg || typeof rawMsg !== 'object' || Array.isArray(rawMsg)) continue;
-        const m = rawMsg as Record<string, unknown>;
-        const msgId = extractSafeId(m.id ?? m.message_id);
-        if (!msgId) continue;
-        messages.push({
-          messageId: msgId,
-          conversationId: convId,
-          pageId,
-          utterance: extractUtterance(m.message ?? m.original_message ?? m.snippet),
-          speaker: extractSpeaker(m, pageId),
-          occurredAt: normalizeTimestamp(m.inserted_at ?? m.updated_at ?? conv.updated_at),
-          displayName,
-        });
+    const displayName = extractDisplayName(item, convId);
+    const inlineMsgs = Array.isArray(item.messages) ? item.messages.slice(0, MAX_MESSAGES_PER_CONVERSATION) : [];
+    let resolvedMsgs = inlineMsgs;
+
+    if (resolvedMsgs.length === 0 && strategy === 'account-jwt' && threadFetchCount < MAX_THREAD_MESSAGE_FETCHES) {
+      const customerId = extractCustomerId(item);
+      if (customerId) {
+        threadFetchCount += 1;
+        resolvedMsgs = await fetchThreadMessagesGracefully(fetcher, baseUrl, pageId, convId, customerId, token);
       }
+    }
+
+    const normalizedThread = normalizeConversationMessages(resolvedMsgs, convId, pageId, displayName, item.updated_at);
+    if (normalizedThread.length > 0) {
+      messages.push(...normalizedThread);
     } else {
       messages.push({
-        messageId: extractSafeId(conv.last_message_id) ?? `conv-head:${convId}`,
+        messageId: extractSafeId(item.last_message_id) ?? `conv-head:${convId}`,
         conversationId: convId,
         pageId,
-        utterance: extractUtterance(conv.snippet ?? conv.last_message),
+        utterance: extractUtterance(item.snippet ?? item.last_message),
         speaker: 'customer',
-        occurredAt: normalizeTimestamp(conv.updated_at ?? conv.inserted_at),
+        occurredAt: normalizeTimestamp(item.updated_at ?? item.inserted_at),
         displayName,
       });
     }
@@ -187,6 +236,110 @@ export async function fetchPancakeConversations(
 
 export function deterministicPancakeReceiptId(pageId: string, conversationId: string, messageId: string): string {
   return `pk-tok-${createHash('sha256').update(`${pageId}\0${conversationId}\0${messageId}`, 'utf8').digest('hex').slice(0, 32)}`;
+}
+
+async function fetchConversationsPayloadWithFallback(
+  fetcher: PancakeHttpFetcher,
+  baseUrl: string,
+  pageId: string,
+  token: string,
+  limit: number,
+): Promise<{ record: Record<string, unknown>; strategy: PancakeEndpointStrategy }> {
+  const strategies: readonly PancakeEndpointStrategy[] = isJwtToken(token)
+    ? ['account-jwt', 'page-token']
+    : ['page-token', 'account-jwt'];
+  let lastAuthError: PancakeTokenConnectorError | null = null;
+
+  for (const strategy of strategies) {
+    try {
+      const url = buildConversationsUrl(baseUrl, pageId, token, limit, strategy);
+      const payload = await executeBoundedGet(fetcher, url, token);
+      if (!isRecord(payload)) {
+        throw new PancakeTokenConnectorError('PROVIDER_RESPONSE_INVALID', 502);
+      }
+      if (payload.success === false) {
+        throw new PancakeTokenConnectorError('TOKEN_VALIDATION_FAILED', 401, 'Pancake rejected the provided token');
+      }
+      return { record: payload, strategy };
+    } catch (error) {
+      if (error instanceof PancakeTokenConnectorError && error.code === 'TOKEN_VALIDATION_FAILED') {
+        lastAuthError = error;
+        continue;
+      }
+      throw error;
+    }
+  }
+  throw lastAuthError ?? new PancakeTokenConnectorError('TOKEN_VALIDATION_FAILED', 401, 'Pancake rejected the provided token');
+}
+
+function buildConversationsUrl(
+  baseUrl: string,
+  pageId: string,
+  token: string,
+  limit: number,
+  strategy: PancakeEndpointStrategy,
+): string {
+  const path = strategy === 'account-jwt'
+    ? `/api/v1/pages/${encodeURIComponent(pageId)}/conversations`
+    : `/api/public_api/v1/pages/${encodeURIComponent(pageId)}/conversations`;
+  const url = new URL(path, baseUrl);
+  url.searchParams.set(strategy === 'account-jwt' ? 'access_token' : 'page_access_token', token);
+  url.searchParams.set('current_count', String(limit));
+  return url.toString();
+}
+
+async function fetchThreadMessagesGracefully(
+  fetcher: PancakeHttpFetcher,
+  baseUrl: string,
+  pageId: string,
+  convId: string,
+  customerId: string,
+  token: string,
+): Promise<unknown[]> {
+  try {
+    const url = new URL(
+      `/api/v1/pages/${encodeURIComponent(pageId)}/conversations/${encodeURIComponent(convId)}/messages`,
+      baseUrl,
+    );
+    url.searchParams.set('access_token', token);
+    url.searchParams.set('customer_id', customerId);
+    url.searchParams.set('current_count', String(THREAD_MESSAGES_LIMIT));
+    const payload = await executeBoundedGet(fetcher, url.toString(), token);
+    if (!isRecord(payload) || payload.success === false) return [];
+    const list = Array.isArray(payload.messages)
+      ? payload.messages
+      : Array.isArray(payload.data)
+        ? payload.data
+        : [];
+    return list.slice(0, MAX_MESSAGES_PER_CONVERSATION);
+  } catch {
+    return [];
+  }
+}
+
+function normalizeConversationMessages(
+  rawMsgs: readonly unknown[],
+  convId: string,
+  pageId: string,
+  displayName: string,
+  convUpdatedAt: unknown,
+): NormalizedPancakeMessage[] {
+  const normalized: NormalizedPancakeMessage[] = [];
+  for (const rawMsg of rawMsgs) {
+    if (!isRecord(rawMsg)) continue;
+    const msgId = extractSafeId(rawMsg.id ?? rawMsg.message_id);
+    if (!msgId) continue;
+    normalized.push({
+      messageId: msgId,
+      conversationId: convId,
+      pageId,
+      utterance: extractUtterance(rawMsg.message ?? rawMsg.original_message ?? rawMsg.snippet),
+      speaker: extractSpeaker(rawMsg, pageId),
+      occurredAt: normalizeTimestamp(rawMsg.inserted_at ?? rawMsg.updated_at ?? convUpdatedAt),
+      displayName,
+    });
+  }
+  return normalized;
 }
 
 async function executeBoundedGet(fetcher: PancakeHttpFetcher, url: string, token: string): Promise<unknown> {
@@ -206,7 +359,7 @@ async function executeBoundedGet(fetcher: PancakeHttpFetcher, url: string, token
     clearTimeout(timer);
   }
   if (response.status === 401 || response.status === 403) {
-    throw new PancakeTokenConnectorError('TOKEN_VALIDATION_FAILED', 401, 'Pancake rejected the page access token');
+    throw new PancakeTokenConnectorError('TOKEN_VALIDATION_FAILED', 401, 'Pancake rejected the provided token');
   }
   if (!response.ok) {
     throw new PancakeTokenConnectorError('PROVIDER_UNAVAILABLE', 502, `Pancake endpoint returned HTTP ${response.status}`);
@@ -224,17 +377,34 @@ async function executeBoundedGet(fetcher: PancakeHttpFetcher, url: string, token
 }
 
 function extractSafeId(value: unknown): string | null {
+  if (typeof value === 'number' && Number.isSafeInteger(value)) return String(value);
   if (typeof value !== 'string') return null;
   const trimmed = value.trim();
   return !trimmed || trimmed.length > 200 || /[\x00-\x1f\x7f]/.test(trimmed) ? null : trimmed;
 }
 
+function extractCustomerId(conv: Record<string, unknown>): string | null {
+  if (Array.isArray(conv.customers) && conv.customers.length > 0 && isRecord(conv.customers[0])) {
+    const firstId = extractSafeId(conv.customers[0].id);
+    if (firstId) return firstId;
+  }
+  return extractSafeId(conv.customer_id);
+}
+
 function extractDisplayName(conv: Record<string, unknown>, convId: string): string {
-  const from = conv.from && typeof conv.from === 'object' && !Array.isArray(conv.from)
-    ? (conv.from as Record<string, unknown>).name : undefined;
+  const firstCustomerName =
+    Array.isArray(conv.customers) && conv.customers.length > 0 && isRecord(conv.customers[0]) && typeof conv.customers[0].name === 'string'
+      ? conv.customers[0].name
+      : undefined;
+  const from = isRecord(conv.from) && typeof conv.from.name === 'string' ? conv.from.name : undefined;
   const candidate = typeof conv.customer_name === 'string'
-    ? conv.customer_name : typeof from === 'string' ? from : `Pancake ${convId}`;
-  return candidate.replace(/[\x00-\x1f\x7f]/g, '').trim().slice(0, 128) || `Pancake ${convId}`;
+    ? conv.customer_name
+    : firstCustomerName ?? from ?? `Pancake ${convId}`;
+  return sanitizeText(candidate, 128) || `Pancake ${convId}`;
+}
+
+function sanitizeText(value: string, maxLen: number): string {
+  return value.replace(/[\x00-\x1f\x7f]/g, '').trim().slice(0, maxLen);
 }
 
 function extractUtterance(value: unknown): string {
@@ -242,7 +412,7 @@ function extractUtterance(value: unknown): string {
 }
 
 function extractSpeaker(msg: Record<string, unknown>, pageId: string): 'customer' | 'staff' | 'unknown' {
-  const from = msg.from && typeof msg.from === 'object' && !Array.isArray(msg.from) ? (msg.from as Record<string, unknown>) : null;
+  const from = isRecord(msg.from) ? msg.from : null;
   if (from && typeof from.id === 'string') return from.id === pageId ? 'staff' : 'customer';
   if (msg.is_from_page === true) return 'staff';
   if (msg.is_from_page === false) return 'customer';
@@ -253,4 +423,8 @@ function normalizeTimestamp(value: unknown): string | null {
   if (typeof value !== 'string') return null;
   const ms = Date.parse(value);
   return Number.isFinite(ms) ? new Date(ms).toISOString() : null;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 }

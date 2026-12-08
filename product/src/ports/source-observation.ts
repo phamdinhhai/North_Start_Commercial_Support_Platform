@@ -8,7 +8,7 @@ export type SourceRoute =
   | 'google-ads-synthetic' | 'tiktok-ads-synthetic' | 'meta-ads-synthetic' | 'hubspot-synthetic'
   | 'google-ads-reporting' | 'tiktok-ads-reporting' | 'meta-ads-reporting'
   | 'google-ads-live' | 'tiktok-ads-live' | 'meta-ads-live'
-  | 'pancake-page-api' | 'pancake-pos-api' | 'hubspot-private-app';
+  | 'pancake-page-api' | 'pancake-pos-api' | 'meta-page-api' | 'zalo-personal-companion' | 'hubspot-private-app';
 export type SourceAuthority = 'synthetic_fixture' | 'authorized_live_api';
 export type SourceConnectionHealth = 'SYNTHETIC_ONLY' | 'LIVE_READ_ONLY';
 export type SourceNativeSystem = 'meta' | 'pancake' | 'zalo-personal';

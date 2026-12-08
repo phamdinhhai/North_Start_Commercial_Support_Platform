@@ -8,7 +8,11 @@ export function validateSourceObservation(v: unknown): SourceObservation {
   const fail = (): never => {throw new SourceIntegrationError('INPUT_INVALID',400);};
   if (!object(v) || !keys(v,'accountId,completeness,displayName,lifecycle,native,observedAt,occurredAt,provider,rawPayload,receiptId,route,schemaVersion,sourceAuthority,synthetic,verification')) return fail();
   const isSyntheticValid = v.synthetic === true && v.sourceAuthority === 'synthetic_fixture' && v.route === `${v.provider}-synthetic`;
-  const isLiveValid = v.synthetic === false && v.sourceAuthority === 'authorized_live_api' && v.provider === 'pancake' && v.route === 'pancake-page-api';
+  const isLiveValid = v.synthetic === false && v.sourceAuthority === 'authorized_live_api' && (
+    (v.provider === 'pancake' && v.route === 'pancake-page-api') ||
+    (v.provider === 'meta-page' && v.route === 'meta-page-api') ||
+    (v.provider === 'zalo-personal' && v.route === 'zalo-personal-companion')
+  );
   if (v.schemaVersion !== 1 || (!isSyntheticValid && !isLiveValid) || v.verification !== 'UNVERIFIED' ||
     !['UNKNOWN','partial'].includes(v.completeness as string) || !['pancake','meta-page','zalo-personal'].includes(v.provider as string) ||
     !id(v.accountId) || !id(v.receiptId) || !id(v.displayName) || !time(v.observedAt) ||

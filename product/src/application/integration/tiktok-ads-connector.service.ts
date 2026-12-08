@@ -1,0 +1,371 @@
+import type { AuthContext } from '../../ports/auth';
+import {
+  CredentialBrokerError, type ConnectorCapability, type CredentialBrokerPort,
+  type OAuth2CredentialBundle, type ResolvedCredentialLease,
+} from '../../ports/connector-credential-bundle';
+import { IntegrationSyncError, type ConnectorSyncDispatchOutcome, type ConnectorSyncHandler } from '../../ports/integration-sync';
+import type { ProviderExecutionMode, RuntimeClassification } from '../../ports/runtime-policy';
+import { SourceIntegrationError, type SourceConnection } from '../../ports/source-observation';
+import { resolveRuntimeClassification } from '../runtime/runtime-policy';
+import type { SourceIntegrationService } from '../source-integration/source-integration.service';
+import { AesGcmCredentialBroker, deriveCustodyKeyFromEnv } from './aes-gcm-credential-broker';
+
+export const TIKTOK_ADS_CONNECTOR_SERVICE = Symbol('TIKTOK_ADS_CONNECTOR_SERVICE');
+export const TIKTOK_ADS_CONNECTOR_ID = 'tiktok-ads-oauth';
+
+const DEFAULT_LIVE_BASE_URL = 'https://business-api.tiktok.com';
+const ALLOWED_LIVE_ORIGINS: ReadonlySet<string> = new Set([DEFAULT_LIVE_BASE_URL]);
+const TIKTOK_READ_SCOPES: readonly string[] = ['campaign.read', 'report.read'];
+const UUID_RE = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+const ADVERTISER_ID_RE = /^[A-Za-z0-9._:-]{1,128}$/;
+const MAX_CAMPAIGNS_PER_SYNC = 100;
+const DEFAULT_TIMEOUT_MS = 10_000;
+
+export type TikTokAdsConnectorErrorCode =
+  | 'UNAUTHORIZED' | 'FORBIDDEN' | 'INPUT_INVALID' | 'PROVIDER_EXECUTION_DISABLED'
+  | 'BASE_URL_NOT_ALLOWED' | 'TOKEN_VALIDATION_FAILED' | 'CONNECTION_NOT_FOUND'
+  | 'CONNECTION_REVOKED' | 'CREDENTIAL_REVOKED' | 'CREDENTIAL_VERSION_CONFLICT'
+  | 'PROVIDER_UNAVAILABLE' | 'PROVIDER_RESPONSE_INVALID' | 'SOURCE_INTEGRATION_DISABLED';
+
+export class TikTokAdsConnectorError extends Error {
+  constructor(readonly code: TikTokAdsConnectorErrorCode, readonly status: number, message?: string) {
+    super(message ?? code);
+    this.name = 'TikTokAdsConnectorError';
+  }
+}
+
+export interface TikTokAdsHttpResponse { readonly status: number; readonly ok: boolean; readonly json: () => Promise<unknown>; }
+export type TikTokAdsHttpFetcher = (url: string, init: { readonly method: 'GET'; readonly headers: Record<string, string>; readonly redirect: 'error'; readonly signal?: AbortSignal }) => Promise<TikTokAdsHttpResponse>;
+export interface TikTokLiveAdsBindingRecorder {
+  bindReportingAccount(ctx: AuthContext, input: {
+    readonly connectionId: string; readonly provider: 'tiktok-ads'; readonly connectorId: string;
+    readonly accountScope: string; readonly credentialVersion: number;
+    readonly executionMode: Exclude<ProviderExecutionMode, 'disabled'>;
+  }): Promise<unknown>;
+  revokeBinding?(ctx: AuthContext, connectionId: string): Promise<unknown>;
+}
+export interface ConnectTikTokAdsInput { readonly advertiserId: string; readonly accessToken: string; readonly baseUrl?: string; }
+export interface RotateTikTokAdsInput { readonly accessToken: string; readonly baseUrl?: string; readonly expectedVersion?: number; }
+export interface SyncTikTokAdsInput { readonly limit?: number; }
+export interface TikTokAdsConnectionResult {
+  readonly connectionId: string; readonly provider: 'tiktok-ads'; readonly connectorId: typeof TIKTOK_ADS_CONNECTOR_ID;
+  readonly authStrategy: 'oauth2-bundle'; readonly advertiserId: string; readonly credentialVersion: number;
+  readonly status: 'active' | 'revoked'; readonly executionMode: Exclude<ProviderExecutionMode, 'disabled'>;
+  readonly liveBindingRecorded: boolean; readonly validatedAt: string;
+}
+export interface TikTokAdsCampaignSyncResult {
+  readonly connectionId: string; readonly provider: 'tiktok-ads'; readonly connectorId: typeof TIKTOK_ADS_CONNECTOR_ID;
+  readonly advertiserId: string; readonly executionMode: Exclude<ProviderExecutionMode, 'disabled'>;
+  readonly campaignsCount: number;
+  /** OPEN: MM-1 — Attribution remains explicitly UNKNOWN; never inferred from campaign reporting. */
+  readonly attributionState: 'UNKNOWN';
+  readonly adMutationsAttempted: 0; readonly completeness: 'UNKNOWN'; readonly syncedAt: string;
+}
+export interface TikTokAdsConnectorSourcePort {
+  createConnection(ctx: AuthContext, input: Pick<SourceConnection, 'provider' | 'route' | 'pageId'>): Promise<SourceConnection>;
+  connection(ctx: AuthContext, id: string): Promise<SourceConnection>;
+  revokeConnection(ctx: AuthContext, id: string): Promise<SourceConnection>;
+}
+interface TikTokAdsStoredBundle extends OAuth2CredentialBundle {
+  readonly advertiserId: string;
+  readonly baseUrl: string;
+}
+
+const BROKER_ERROR_MAP: Readonly<Record<string, [TikTokAdsConnectorErrorCode, number]>> = {
+  CREDENTIAL_REVOKED: ['CREDENTIAL_REVOKED', 403], CREDENTIAL_CONNECTION_INACTIVE: ['CREDENTIAL_REVOKED', 403],
+  CREDENTIAL_VERSION_CONFLICT: ['CREDENTIAL_VERSION_CONFLICT', 409], CREDENTIAL_NOT_FOUND: ['CONNECTION_NOT_FOUND', 404],
+  FORBIDDEN: ['FORBIDDEN', 403], CREDENTIAL_SCOPE_MISMATCH: ['FORBIDDEN', 403],
+  CREDENTIAL_CAPABILITY_DENIED: ['FORBIDDEN', 403], CREDENTIAL_EXECUTION_MODE_DENIED: ['PROVIDER_EXECUTION_DISABLED', 403],
+};
+const SOURCE_ERROR_MAP: Readonly<Record<string, [TikTokAdsConnectorErrorCode, number]>> = {
+  CONNECTION_NOT_FOUND: ['CONNECTION_NOT_FOUND', 404], CONNECTION_REVOKED: ['CONNECTION_REVOKED', 409],
+  SOURCE_INTEGRATION_DISABLED: ['SOURCE_INTEGRATION_DISABLED', 404], UNAUTHORIZED: ['UNAUTHORIZED', 401],
+  FORBIDDEN: ['FORBIDDEN', 403], INPUT_INVALID: ['INPUT_INVALID', 400], SOURCE_SCOPE_MISMATCH: ['PROVIDER_EXECUTION_DISABLED', 403],
+};
+const SYNC_ERROR_MAP: Readonly<Record<string, [IntegrationSyncError['code'], number]>> = {
+  CREDENTIAL_REVOKED: ['REAUTHORIZATION_REQUIRED', 409], CONNECTION_REVOKED: ['REAUTHORIZATION_REQUIRED', 409],
+  TOKEN_VALIDATION_FAILED: ['REAUTHORIZATION_REQUIRED', 409], PROVIDER_EXECUTION_DISABLED: ['PROVIDER_EXECUTION_DISABLED', 403],
+  UNAUTHORIZED: ['UNAUTHORIZED', 401], FORBIDDEN: ['FORBIDDEN', 403],
+  CONNECTION_NOT_FOUND: ['CONNECTION_NOT_FOUND', 404], SOURCE_INTEGRATION_DISABLED: ['SOURCE_INTEGRATION_DISABLED', 404],
+};
+
+export const defaultTikTokAdsFetcher: TikTokAdsHttpFetcher = async (url, init) => {
+  const res = await fetch(url, init);
+  return { status: res.status, ok: res.ok, json: () => res.json() };
+};
+
+/** SSRF-safe TikTok Marketing API origin allowlist (live: https://business-api.tiktok.com; synthetic: loopback). */
+export function resolveAllowedTikTokAdsBaseUrl(executionMode: Exclude<ProviderExecutionMode, 'disabled'>, rawBaseUrl?: string): string {
+  const candidate = rawBaseUrl?.trim();
+  if (executionMode === 'synthetic') {
+    if (!candidate) throw new TikTokAdsConnectorError('BASE_URL_NOT_ALLOWED', 400, 'baseUrl must be loopback http://127.0.0.1 in synthetic mode');
+    const parsed = parseSafeUrl(candidate);
+    if (parsed.protocol !== 'http:' || (parsed.hostname !== '127.0.0.1' && parsed.hostname !== 'localhost') ||
+      parsed.username || parsed.password || parsed.search || parsed.hash || (parsed.pathname !== '/' && parsed.pathname !== '')) {
+      throw new TikTokAdsConnectorError('BASE_URL_NOT_ALLOWED', 400, 'Synthetic mode only allows loopback http://127.0.0.1 or http://localhost');
+    }
+    return parsed.origin;
+  }
+  const parsed = parseSafeUrl(candidate || DEFAULT_LIVE_BASE_URL);
+  if (parsed.protocol !== 'https:' || parsed.username || parsed.password || parsed.search || parsed.hash ||
+    (parsed.pathname !== '/' && parsed.pathname !== '') || !ALLOWED_LIVE_ORIGINS.has(parsed.origin)) {
+    throw new TikTokAdsConnectorError('BASE_URL_NOT_ALLOWED', 400, 'Live mode only allows https://business-api.tiktok.com');
+  }
+  return parsed.origin;
+}
+
+function parseSafeUrl(raw: string): URL {
+  try { return new URL(raw); } catch { throw new TikTokAdsConnectorError('BASE_URL_NOT_ALLOWED', 400, 'Invalid baseUrl format'); }
+}
+
+/** Read-only TikTok Marketing API OAuth 2.0 Connector Service. */
+export class TikTokAdsConnectorService {
+  constructor(
+    private readonly source: TikTokAdsConnectorSourcePort | SourceIntegrationService,
+    private readonly broker: CredentialBrokerPort = new AesGcmCredentialBroker(deriveCustodyKeyFromEnv(process.env, { allowEphemeralTestFallback: true })),
+    private readonly fetcher: TikTokAdsHttpFetcher = defaultTikTokAdsFetcher,
+    private readonly resolveRuntime: () => Pick<RuntimeClassification, 'deploymentMode' | 'providerExecutionMode' | 'liveProvidersAuthorized'> = () => resolveRuntimeClassification(),
+    private readonly now: () => Date = () => new Date(),
+    private readonly bindingRecorder: TikTokLiveAdsBindingRecorder | null = null,
+  ) {}
+
+  async validateAndConnect(ctx: AuthContext | null, input: ConnectTikTokAdsInput): Promise<TikTokAdsConnectionResult> {
+    const actor = this.requireAdmin(ctx);
+    const executionMode = this.requireExecutionMode();
+    const advertiserId = this.validateAdvertiserId(input?.advertiserId);
+    const token = this.validateToken(input?.accessToken);
+    const baseUrl = resolveAllowedTikTokAdsBaseUrl(executionMode, input?.baseUrl);
+
+    await this.probeCampaigns(baseUrl, advertiserId, token);
+    const route: SourceConnection['route'] = executionMode === 'live' ? 'tiktok-ads-live' : 'tiktok-ads-synthetic';
+    const connection = await this.callSource(() => this.source.createConnection(actor, { provider: 'tiktok-ads', route, pageId: advertiserId }));
+    const bundle: TikTokAdsStoredBundle = {
+      strategy: 'oauth2-bundle', accessToken: token, tokenType: 'Bearer', scopes: TIKTOK_READ_SCOPES,
+      expiresAt: null, advertiserId, baseUrl,
+    };
+    const allowedCapabilities: readonly ConnectorCapability[] = ['read', 'validate', 'sync'];
+    const metadata = await this.broker.store(actor, {
+      workspaceId: actor.workspaceId, connectionId: connection.id, connectorId: TIKTOK_ADS_CONNECTOR_ID,
+      resourceId: advertiserId, bundle, allowedCapabilities, allowedExecutionModes: [executionMode],
+    });
+    const recordLiveBinding = Boolean(this.bindingRecorder && executionMode === 'live');
+    if (recordLiveBinding && this.bindingRecorder) {
+      await this.bindingRecorder.bindReportingAccount(actor, {
+        connectionId: connection.id, provider: 'tiktok-ads', connectorId: TIKTOK_ADS_CONNECTOR_ID,
+        accountScope: advertiserId, credentialVersion: metadata.credentialVersion, executionMode,
+      });
+    }
+    return this.connectionResult(connection.id, advertiserId, metadata.credentialVersion, 'active', executionMode, recordLiveBinding, metadata.rotatedAt);
+  }
+
+  async rotateToken(ctx: AuthContext | null, connectionId: string, input: RotateTikTokAdsInput): Promise<TikTokAdsConnectionResult> {
+    const actor = this.requireAdmin(ctx);
+    const executionMode = this.requireExecutionMode();
+    this.validateConnectionId(connectionId);
+    const token = this.validateToken(input?.accessToken);
+    if (input?.expectedVersion !== undefined && (!Number.isSafeInteger(input.expectedVersion) || input.expectedVersion < 1)) {
+      throw new TikTokAdsConnectorError('INPUT_INVALID', 400, 'expectedVersion must be a positive integer');
+    }
+    const connection = await this.loadActiveConnection(actor, connectionId);
+    this.assertConnectionExecutionMode(connection, executionMode);
+    const lease = await this.resolveLease(actor, connection, 'validate', executionMode);
+    const baseUrl = resolveAllowedTikTokAdsBaseUrl(executionMode, input?.baseUrl ?? lease.bundle.baseUrl);
+    await this.probeCampaigns(baseUrl, connection.pageId, token);
+
+    const nextBundle: TikTokAdsStoredBundle = {
+      strategy: 'oauth2-bundle', accessToken: token, tokenType: 'Bearer', scopes: TIKTOK_READ_SCOPES,
+      expiresAt: null, advertiserId: connection.pageId, baseUrl,
+    };
+    let metadata;
+    try { metadata = await this.broker.rotate(actor, connection.id, nextBundle, input?.expectedVersion); }
+    catch (error) { throw this.mapBrokerError(error); }
+    const recordLiveBinding = Boolean(this.bindingRecorder && executionMode === 'live');
+    if (recordLiveBinding && this.bindingRecorder) {
+      await this.bindingRecorder.bindReportingAccount(actor, {
+        connectionId: connection.id, provider: 'tiktok-ads', connectorId: TIKTOK_ADS_CONNECTOR_ID,
+        accountScope: connection.pageId, credentialVersion: metadata.credentialVersion, executionMode,
+      });
+    }
+    return this.connectionResult(connection.id, connection.pageId, metadata.credentialVersion, 'active', executionMode, recordLiveBinding, metadata.rotatedAt);
+  }
+
+  async revoke(ctx: AuthContext | null, connectionId: string): Promise<TikTokAdsConnectionResult> {
+    const actor = this.requireAdmin(ctx);
+    const executionMode = this.requireExecutionMode();
+    this.validateConnectionId(connectionId);
+    const connection = await this.callSource(() => this.source.connection(actor, connectionId));
+    if (connection.workspaceId !== actor.workspaceId || connection.provider !== 'tiktok-ads') {
+      throw new TikTokAdsConnectorError('CONNECTION_NOT_FOUND', 404);
+    }
+    let credentialVersion = 0;
+    try { credentialVersion = (await this.broker.revoke(actor, connection.id)).credentialVersion; }
+    catch (error) { if (!(error instanceof CredentialBrokerError && error.code === 'CREDENTIAL_NOT_FOUND')) throw this.mapBrokerError(error); }
+    if (this.bindingRecorder?.revokeBinding) {
+      try { await this.bindingRecorder.revokeBinding(actor, connection.id); }
+      catch (error) { if ((error as { code?: string })?.code !== 'BINDING_NOT_FOUND') throw new TikTokAdsConnectorError('PROVIDER_UNAVAILABLE', 503); }
+    }
+    await this.callSource(() => this.source.revokeConnection(actor, connection.id));
+    return this.connectionResult(connection.id, connection.pageId, credentialVersion, 'revoked', executionMode, false, this.now().toISOString());
+  }
+
+  async syncCampaigns(ctx: AuthContext | null, connectionId: string, input: SyncTikTokAdsInput = {}): Promise<TikTokAdsCampaignSyncResult> {
+    const actor = this.requireAdmin(ctx);
+    const executionMode = this.requireExecutionMode();
+    this.validateConnectionId(connectionId);
+    const limit = input.limit ?? 20;
+    if (!Number.isSafeInteger(limit) || limit < 1 || limit > MAX_CAMPAIGNS_PER_SYNC) {
+      throw new TikTokAdsConnectorError('INPUT_INVALID', 400, `limit must be between 1 and ${MAX_CAMPAIGNS_PER_SYNC}`);
+    }
+    const connection = await this.loadActiveConnection(actor, connectionId);
+    this.assertConnectionExecutionMode(connection, executionMode);
+    const lease = await this.resolveLease(actor, connection, 'sync', executionMode);
+    const baseUrl = resolveAllowedTikTokAdsBaseUrl(executionMode, lease.bundle.baseUrl);
+
+    const list = await this.fetchCampaignList(baseUrl, connection.pageId, lease.bundle.accessToken, limit);
+    return {
+      connectionId: connection.id, provider: 'tiktok-ads', connectorId: TIKTOK_ADS_CONNECTOR_ID,
+      advertiserId: connection.pageId, executionMode, campaignsCount: Math.min(list.length, limit),
+      attributionState: 'UNKNOWN', adMutationsAttempted: 0, completeness: 'UNKNOWN', syncedAt: this.now().toISOString(),
+    };
+  }
+
+  private async probeCampaigns(baseUrl: string, advertiserId: string, token: string): Promise<void> {
+    await this.fetchCampaignList(baseUrl, advertiserId, token, 1);
+  }
+
+  private async fetchCampaignList(baseUrl: string, advertiserId: string, token: string, pageSize: number): Promise<unknown[]> {
+    const url = new URL('/open_api/v1.3/campaign/get/', baseUrl);
+    url.searchParams.set('advertiser_id', advertiserId);
+    url.searchParams.set('page_size', String(pageSize));
+    const payload = await this.executeBoundedGet(url.toString(), token);
+    if (!isRecord(payload)) throw new TikTokAdsConnectorError('PROVIDER_RESPONSE_INVALID', 502, 'Invalid TikTok API payload');
+    if (typeof payload.code === 'number' && payload.code !== 0) {
+      if (isTikTokAuthCode(payload.code)) {
+        throw new TikTokAdsConnectorError('TOKEN_VALIDATION_FAILED', 401, 'TikTok Marketing API rejected the access token');
+      }
+      throw new TikTokAdsConnectorError('PROVIDER_RESPONSE_INVALID', 502, 'TikTok Marketing API returned an error response');
+    }
+    const data = isRecord(payload.data) ? payload.data : null;
+    const list = data && Array.isArray(data.list) ? data.list : null;
+    if (!list) throw new TikTokAdsConnectorError('PROVIDER_RESPONSE_INVALID', 502, 'TikTok campaign response missing data.list array');
+    return list;
+  }
+
+  private async executeBoundedGet(url: string, token: string): Promise<unknown> {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), DEFAULT_TIMEOUT_MS);
+    let response: TikTokAdsHttpResponse;
+    try {
+      response = await this.fetcher(url, {
+        method: 'GET', headers: { accept: 'application/json', 'Access-Token': token },
+        redirect: 'error', signal: controller.signal,
+      });
+    } catch { throw new TikTokAdsConnectorError('PROVIDER_UNAVAILABLE', 502, 'Unable to reach TikTok Marketing API endpoint'); }
+    finally { clearTimeout(timer); }
+    if (response.status === 401 || response.status === 403) throw new TikTokAdsConnectorError('TOKEN_VALIDATION_FAILED', 401, 'TikTok Marketing API rejected the access token');
+    if (!response.ok) throw new TikTokAdsConnectorError('PROVIDER_UNAVAILABLE', 502, `TikTok Marketing API returned HTTP ${response.status}`);
+    let payload: unknown;
+    try { payload = await response.json(); } catch { throw new TikTokAdsConnectorError('PROVIDER_RESPONSE_INVALID', 502, 'Invalid JSON from TikTok Marketing API'); }
+    if (JSON.stringify(payload).includes(token)) throw new TikTokAdsConnectorError('PROVIDER_RESPONSE_INVALID', 502, 'Provider response failed safety check');
+    return payload;
+  }
+
+  private requireAdmin(ctx: AuthContext | null): AuthContext {
+    if (!ctx?.workspaceId || !ctx.userId) throw new TikTokAdsConnectorError('UNAUTHORIZED', 401);
+    if (ctx.isDemo || ctx.role !== 'admin') throw new TikTokAdsConnectorError('FORBIDDEN', 403);
+    return ctx;
+  }
+  private requireExecutionMode(): Exclude<ProviderExecutionMode, 'disabled'> {
+    try {
+      const runtime = this.resolveRuntime();
+      if (runtime.providerExecutionMode === 'disabled') throw new TikTokAdsConnectorError('PROVIDER_EXECUTION_DISABLED', 403, 'Provider execution is disabled');
+      return runtime.providerExecutionMode;
+    } catch (error) {
+      if (error instanceof TikTokAdsConnectorError) throw error;
+      throw new TikTokAdsConnectorError('PROVIDER_EXECUTION_DISABLED', 403, 'Runtime classification failed closed');
+    }
+  }
+  private validateAdvertiserId(advertiserId: unknown): string {
+    if (typeof advertiserId !== 'string' || !ADVERTISER_ID_RE.test(advertiserId.trim())) {
+      throw new TikTokAdsConnectorError('INPUT_INVALID', 400, 'advertiserId must be a valid identifier');
+    }
+    return advertiserId.trim();
+  }
+  private validateToken(token: unknown): string {
+    if (typeof token !== 'string' || token.trim().length < 8 || token.trim().length > 4096 || /[\s\x00-\x1f\x7f]/.test(token.trim())) {
+      throw new TikTokAdsConnectorError('INPUT_INVALID', 400, 'accessToken format is invalid');
+    }
+    return token.trim();
+  }
+  private validateConnectionId(connectionId: unknown): void {
+    if (typeof connectionId !== 'string' || !UUID_RE.test(connectionId)) throw new TikTokAdsConnectorError('INPUT_INVALID', 400, 'connectionId must be a valid UUID');
+  }
+  private assertConnectionExecutionMode(connection: SourceConnection, executionMode: Exclude<ProviderExecutionMode, 'disabled'>): void {
+    const expectedRoute = executionMode === 'live' ? 'tiktok-ads-live' : 'tiktok-ads-synthetic';
+    if (connection.route !== expectedRoute) throw new TikTokAdsConnectorError('PROVIDER_EXECUTION_DISABLED', 403, 'Connection route does not match active execution mode');
+  }
+  private async loadActiveConnection(actor: AuthContext, connectionId: string): Promise<SourceConnection> {
+    const connection = await this.callSource(() => this.source.connection(actor, connectionId));
+    if (connection.workspaceId !== actor.workspaceId || connection.provider !== 'tiktok-ads') throw new TikTokAdsConnectorError('CONNECTION_NOT_FOUND', 404);
+    if (connection.status !== 'active') throw new TikTokAdsConnectorError('CONNECTION_REVOKED', 409, 'Connection has been revoked');
+    return connection;
+  }
+  private async resolveLease(actor: AuthContext, connection: SourceConnection, capability: ConnectorCapability, executionMode: Exclude<ProviderExecutionMode, 'disabled'>): Promise<ResolvedCredentialLease<TikTokAdsStoredBundle>> {
+    try {
+      return await this.broker.resolve<TikTokAdsStoredBundle>({
+        workspaceId: actor.workspaceId, connectionId: connection.id, connectorId: TIKTOK_ADS_CONNECTOR_ID,
+        resourceId: connection.pageId, capability, executionMode, connectionStatus: connection.status,
+      });
+    } catch (error) { throw this.mapBrokerError(error); }
+  }
+  private async callSource<T>(fn: () => Promise<T>): Promise<T> {
+    try { return await fn(); } catch (error) {
+      const mapped = error instanceof SourceIntegrationError ? SOURCE_ERROR_MAP[error.code] : undefined;
+      if (mapped) throw new TikTokAdsConnectorError(mapped[0], mapped[1]);
+      throw new TikTokAdsConnectorError('PROVIDER_UNAVAILABLE', 503);
+    }
+  }
+  private mapBrokerError(error: unknown): TikTokAdsConnectorError {
+    const mapped = error instanceof CredentialBrokerError ? BROKER_ERROR_MAP[error.code] : undefined;
+    return mapped ? new TikTokAdsConnectorError(mapped[0], mapped[1]) : new TikTokAdsConnectorError('PROVIDER_UNAVAILABLE', 503);
+  }
+  private connectionResult(connectionId: string, advertiserId: string, credentialVersion: number, status: 'active' | 'revoked', executionMode: Exclude<ProviderExecutionMode, 'disabled'>, liveBindingRecorded: boolean, validatedAt: string): TikTokAdsConnectionResult {
+    return { connectionId, provider: 'tiktok-ads', connectorId: TIKTOK_ADS_CONNECTOR_ID, authStrategy: 'oauth2-bundle', advertiserId, credentialVersion, status, executionMode, liveBindingRecorded, validatedAt };
+  }
+}
+
+export class TikTokAdsSyncHandler implements ConnectorSyncHandler {
+  readonly connectorId = TIKTOK_ADS_CONNECTOR_ID;
+  constructor(
+    private readonly connector: Pick<TikTokAdsConnectorService, 'syncCampaigns'>,
+    private readonly broker: Pick<CredentialBrokerPort, 'inspect'>,
+  ) {}
+
+  async canHandle(ctx: AuthContext, connection: SourceConnection): Promise<boolean> {
+    if (connection.provider !== 'tiktok-ads') return false;
+    const meta = await this.broker.inspect(ctx, connection.id);
+    return meta !== null && meta.connectorId === this.connectorId && meta.authStrategy === 'oauth2-bundle';
+  }
+
+  async execute(ctx: AuthContext, connection: SourceConnection): Promise<ConnectorSyncDispatchOutcome> {
+    try {
+      const meta = await this.broker.inspect(ctx, connection.id);
+      const synced = await this.connector.syncCampaigns(ctx, connection.id);
+      return {
+        connectorId: this.connectorId, state: 'COMPLETED', recordsAcquired: synced.campaignsCount,
+        counts: { pagesProcessed: 1, recordsAcquired: synced.campaignsCount, recordsPersisted: 0, newlyAdmitted: 0, duplicates: 0, failedRecords: 0 },
+        completeness: synced.completeness, credentialVersion: meta?.credentialVersion ?? null,
+        nextAction: `Đã đọc ${synced.campaignsCount} chiến dịch TikTok Ads (chỉ đọc, phân bổ MM-1 giữ nguyên UNKNOWN); độ đầy đủ là UNKNOWN.`,
+      };
+    } catch (error) {
+      const mapped = error instanceof TikTokAdsConnectorError ? SYNC_ERROR_MAP[error.code] : undefined;
+      if (mapped) throw new IntegrationSyncError(mapped[0], mapped[1], (error as Error).message);
+      throw new IntegrationSyncError('SYNC_UNAVAILABLE', 503);
+    }
+  }
+}
+
+function isTikTokAuthCode(code: number): boolean {
+  return (code >= 40100 && code <= 40199) || code === 40001 || code === 40002;
+}
+const isRecord = (v: unknown): v is Record<string, unknown> => Boolean(v) && typeof v === 'object' && !Array.isArray(v);

@@ -182,4 +182,35 @@ describe('PancakeTokenConnectorController', () => {
     expect(synced.completeness).toBe('UNKNOWN');
     expect(JSON.stringify(synced)).not.toContain(TOKEN_V2);
   });
+
+  it('discovers pages via POST discover-pages with admin auth, strict key validation, and secret-free output', async () => {
+    const { controller, fetcher } = makeController('synthetic');
+    fetcher.mockResolvedValueOnce({
+      status: 200,
+      ok: true,
+      json: async () => ({
+        pages: [{ id: 'p-10', name: 'Shop A', platform: 'facebook', connected: true, is_activated: true, shop_id: 's-1' }],
+      }),
+    });
+
+    const res = await controller.discoverPages(
+      { authorization: 'Bearer admin' },
+      { accessToken: TOKEN_V1, baseUrl: SYNTHETIC_BASE },
+    );
+    expect(res).toEqual({
+      pages: [{ pageId: 'p-10', name: 'Shop A', platform: 'facebook', connected: true, isActivated: true, shopId: 's-1' }],
+    });
+    expect(JSON.stringify(res)).not.toContain(TOKEN_V1);
+
+    await expect(
+      controller.discoverPages({}, { accessToken: TOKEN_V1, extra: true }),
+    ).rejects.toMatchObject({ status: 400 });
+
+    const salesCtrl = makeController('synthetic', {
+      resolve: () => ({ workspaceId: 'ws-prod', userId: 'u-sales', role: 'sales', isDemo: false }),
+    }).controller;
+    await expect(
+      salesCtrl.discoverPages({}, { accessToken: TOKEN_V1, baseUrl: SYNTHETIC_BASE }),
+    ).rejects.toMatchObject({ status: 403 });
+  });
 });
