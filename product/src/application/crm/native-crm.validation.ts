@@ -4,6 +4,7 @@ import type {
   CrmCockpitLayoutPreset,
   CrmCustomFieldDefinition,
   CrmCustomFieldType,
+  CrmFieldMandatoryContext,
   CrmFieldSensitivity,
   CrmFieldTier,
   CrmIntakeMode,
@@ -14,7 +15,7 @@ import type {
   CrmSourceChannel,
   CrmStageSubStatusReasons,
 } from '../../domain/crm/crm.types';
-import { EDUCATION_PROFILE_KEY } from '../../domain/crm/education-profile';
+import { STARTER_KIT_GENERAL_SALES_KEY } from '../../domain/crm/starter-kits';
 import { NativeCrmError } from '../../ports/native-crm';
 
 export const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -26,6 +27,9 @@ const OPERATING_MODES = new Set<CrmOperatingMode>(['native_crm', 'crm_connected'
 const FIELD_TYPES = new Set<CrmCustomFieldType>(['text', 'select', 'date', 'number', 'boolean']);
 const FIELD_TIERS = new Set<CrmFieldTier>(['system', 'standard', 'custom']);
 const FIELD_SENSITIVITIES = new Set<CrmFieldSensitivity>(['public', 'internal', 'pii']);
+const FIELD_MANDATORY_CONTEXTS = new Set<CrmFieldMandatoryContext>([
+  'none', 'intake', 'qualification', 'stage_exit', 'action', 'outcome',
+]);
 const LAYOUT_PRESETS = new Set<CrmCockpitLayoutPreset>([
   'standard_cockpit', 'telesales_high_velocity', 'consultative_b2b',
 ]);
@@ -164,7 +168,7 @@ export function validateSaveProfileBody(body: unknown): ValidatedProfileInput {
     throw new NativeCrmError('PROFILE_INVALID', 400, 'operatingMode must be native_crm or crm_connected');
   }
   const profileKey =
-    obj.profileKey === undefined ? EDUCATION_PROFILE_KEY : assertCleanString(obj.profileKey, 'profileKey', 1, 64);
+    obj.profileKey === undefined ? STARTER_KIT_GENERAL_SALES_KEY : assertCleanString(obj.profileKey, 'profileKey', 1, 64);
   if (!KEY_RE.test(profileKey)) {
     throw new NativeCrmError('PROFILE_INVALID', 400, 'profileKey must be alphanumeric with _ or -');
   }
@@ -243,6 +247,12 @@ export function validateSaveProfileBody(body: unknown): ValidatedProfileInput {
         throw new NativeCrmError('PROFILE_INVALID', 400, `Invalid customField sensitivity for ${key}`);
       }
       meta.sensitivity = f.sensitivity;
+    }
+    if (f.mandatoryContext !== undefined) {
+      if (typeof f.mandatoryContext !== 'string' || !FIELD_MANDATORY_CONTEXTS.has(f.mandatoryContext as CrmFieldMandatoryContext)) {
+        throw new NativeCrmError('PROFILE_INVALID', 400, `Invalid customField mandatoryContext for ${key}`);
+      }
+      meta.mandatoryContext = f.mandatoryContext;
     }
     if (f.reportEligible !== undefined) meta.reportEligible = Boolean(f.reportEligible);
     if (f.deprecated !== undefined) meta.deprecated = Boolean(f.deprecated);
@@ -415,21 +425,53 @@ export function validateIntakeBody(body: unknown): ValidatedIntakeInput {
 
   return Object.freeze({
     intakeMode: intakeMode as 'manual_capture' | 'conversation_link',
-    displayName,
-    utterance,
-    sourceChannel: sourceChannel as CrmSourceChannel,
-    externalRecordId,
-    conversationId,
-    connectionId,
-    phoneNormalized: phone?.normalizedValue ?? null,
-    phoneMasked: phone?.maskedValue ?? null,
-    emailNormalized: email?.normalizedValue ?? null,
-    emailMasked: email?.maskedValue ?? null,
-    customFieldValues,
-    createDeal,
-    productId,
-    expectedValueMinor,
-    currency,
-    branchId,
+    displayName, utterance, sourceChannel: sourceChannel as CrmSourceChannel,
+    externalRecordId, conversationId, connectionId,
+    phoneNormalized: phone?.normalizedValue ?? null, phoneMasked: phone?.maskedValue ?? null,
+    emailNormalized: email?.normalizedValue ?? null, emailMasked: email?.maskedValue ?? null,
+    customFieldValues, createDeal, productId, expectedValueMinor, currency, branchId,
   });
+}
+
+export function isCustomFieldRequiredAtIntake(
+  field: Pick<CrmCustomFieldDefinition, 'required' | 'mandatoryContext' | 'deprecated'>,
+): boolean {
+  if (field.deprecated) return false;
+  return field.mandatoryContext !== undefined ? field.mandatoryContext === 'intake' : Boolean(field.required);
+}
+
+/** §9.2/§9.3/I-08: Preserve boolean false & numeric 0 strictly distinct from absent/UNKNOWN; enforce intake-only mandatory fields. */
+export function normalizeCustomFieldValuesForIntake(
+  rawValues: Readonly<Record<string, unknown>>,
+  fieldDefinitions: readonly CrmCustomFieldDefinition[],
+): Readonly<Record<string, unknown>> {
+  const byKey = new Map(fieldDefinitions.map((f) => [f.key, f]));
+  const out: Record<string, unknown> = {};
+  for (const [key, raw] of Object.entries(rawValues)) {
+    if (raw === undefined || raw === null) continue;
+    const def = byKey.get(key);
+    if (def?.type === 'boolean') {
+      if (raw === '') continue;
+      if (typeof raw === 'boolean') out[key] = raw;
+      else if (raw === 'true' || raw === 'false') out[key] = raw === 'true';
+      else throw new NativeCrmError('INPUT_INVALID', 400, `Custom field '${key}' must be boolean (true/false)`);
+    } else if (def?.type === 'number') {
+      const n = typeof raw === 'string' ? (raw.trim() === '' ? null : Number(raw.trim())) : (typeof raw === 'number' ? raw : NaN);
+      if (n === null) continue;
+      if (!Number.isFinite(n)) throw new NativeCrmError('INPUT_INVALID', 400, `Custom field '${key}' must be a finite number`);
+      out[key] = n;
+    } else if (typeof raw === 'string') {
+      if (raw.trim() !== '') out[key] = raw.trim();
+    } else if (typeof raw === 'number') {
+      if (!Number.isFinite(raw)) throw new NativeCrmError('INPUT_INVALID', 400, `Custom field '${key}' must be finite`);
+      out[key] = raw;
+    } else {
+      out[key] = raw;
+    }
+  }
+  const missing = fieldDefinitions.filter((f) => isCustomFieldRequiredAtIntake(f) && !(f.key in out)).map((f) => f.key);
+  if (missing.length > 0) {
+    throw new NativeCrmError('INPUT_INVALID', 400, `Missing required intake custom field(s): ${missing.join(', ')}`);
+  }
+  return Object.freeze(out);
 }

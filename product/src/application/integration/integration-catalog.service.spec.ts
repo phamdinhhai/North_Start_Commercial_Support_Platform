@@ -414,4 +414,21 @@ describe('IntegrationCatalogService', () => {
     expect(composed.syncHandlers).toHaveLength(14);
     expect(ALL_CONNECTOR_MANIFESTS).toHaveLength(14);
   });
+
+  it('enforces GR05-F03 webhook manifest honesty: never overclaims live webhook ingress when fixture-gated or unimplemented', async () => {
+    const service = new IntegrationCatalogService(null, {
+      deploymentMode: 'production',
+      providerExecutionMode: 'disabled',
+      liveProvidersAuthorized: false,
+    });
+    const catalog = await service.list(admin);
+
+    for (const provider of catalog.providers) {
+      expect(provider.capabilities.webhooks).toBe(false);
+      for (const connector of provider.connectors) {
+        expect(connector.capabilities.webhooks).toBe(false);
+        expect(connector.executionMechanisms).not.toContain('webhook');
+      }
+    }
+  });
 });

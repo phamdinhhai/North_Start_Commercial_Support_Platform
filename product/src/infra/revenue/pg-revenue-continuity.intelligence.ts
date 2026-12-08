@@ -71,39 +71,50 @@ export const FALLBACK_WON_STAGE_KEYS: readonly string[] = Object.freeze([
   'l8_completed_won',
 ]);
 
+function collectWonStageKeysFromPipelines(pipelines: unknown, keys: Set<string>): void {
+  if (!Array.isArray(pipelines)) return;
+  for (const pipeline of pipelines) {
+    if (!pipeline || typeof pipeline !== 'object') continue;
+    const stages = (pipeline as { readonly stages?: unknown }).stages;
+    if (!Array.isArray(stages)) continue;
+    for (const stage of stages) {
+      if (!stage || typeof stage !== 'object') continue;
+      const record = stage as {
+        readonly key?: unknown;
+        readonly canonicalStateHint?: unknown;
+        readonly stageKind?: unknown;
+      };
+      const rawKey = typeof record.key === 'string' ? record.key.trim() : '';
+      if (!rawKey) continue;
+      const hint =
+        typeof record.canonicalStateHint === 'string' ? record.canonicalStateHint.trim() : '';
+      const kind =
+        typeof record.stageKind === 'string' ? record.stageKind.trim().toLowerCase() : '';
+      if (hint === 'Won' || kind === 'won') {
+        keys.add(rawKey);
+      }
+    }
+  }
+}
+
 /**
- * Resolves won stage keys from a workspace's `crm_workspace_profile.pipelines` JSONB
- * (`pipelines[].stages[]` where `canonicalStateHint === 'Won'` or `stageKind === 'won'`),
- * falling back to `FALLBACK_WON_STAGE_KEYS` when no profile or no won stages are configured.
+ * Resolves exact won stage keys across BOTH the workspace's current `crm_workspace_profile.pipelines`
+ * and historical `crm_workspace_config_version.pipelines` snapshots (`pipelines[].stages[]` where
+ * `canonicalStateHint === 'Won'` or `stageKind === 'won'`, including archived/renamed stages).
+ * Falls back strictly to exact `FALLBACK_WON_STAGE_KEYS` (never wildcard `LIKE '%_won'`) when
+ * neither current nor historical snapshots configure any Won stage.
  */
-export function resolveWorkspaceWonStageKeys(pipelines: unknown): {
+export function resolveWorkspaceWonStageKeys(
+  pipelines: unknown,
+  historicalPipelines: readonly unknown[] = [],
+): {
   readonly stageKeys: readonly string[];
   readonly usedFallback: boolean;
 } {
   const keys = new Set<string>();
-  if (Array.isArray(pipelines)) {
-    for (const pipeline of pipelines) {
-      if (!pipeline || typeof pipeline !== 'object') continue;
-      const stages = (pipeline as { readonly stages?: unknown }).stages;
-      if (!Array.isArray(stages)) continue;
-      for (const stage of stages) {
-        if (!stage || typeof stage !== 'object') continue;
-        const record = stage as {
-          readonly key?: unknown;
-          readonly canonicalStateHint?: unknown;
-          readonly stageKind?: unknown;
-        };
-        const rawKey = typeof record.key === 'string' ? record.key.trim() : '';
-        if (!rawKey) continue;
-        const hint =
-          typeof record.canonicalStateHint === 'string' ? record.canonicalStateHint.trim() : '';
-        const kind =
-          typeof record.stageKind === 'string' ? record.stageKind.trim().toLowerCase() : '';
-        if (hint === 'Won' || kind === 'won') {
-          keys.add(rawKey);
-        }
-      }
-    }
+  collectWonStageKeysFromPipelines(pipelines, keys);
+  for (const snapshot of historicalPipelines) {
+    collectWonStageKeysFromPipelines(snapshot, keys);
   }
 
   if (keys.size === 0) {
@@ -215,22 +226,32 @@ export async function queryRevenueIntelligence(
     [query.workspaceId, cutoffIso],
   );
 
-  // 3. Deal counts by channel (resolving won stage keys from workspace profile with safe fallback)
-  const profileRes = await db.query<WorkspaceProfilePipelinesRow>(
-    `SELECT pipelines
-       FROM crm_workspace_profile
-      WHERE workspace_id = $1`,
-    [query.workspaceId],
+  // 3. Deal counts by channel — exact stage-key matching across current profile AND historical config versions (W8-G2)
+  const [profileRes, versionRes] = await Promise.all([
+    db.query<WorkspaceProfilePipelinesRow>(
+      `SELECT pipelines
+         FROM crm_workspace_profile
+        WHERE workspace_id = $1`,
+      [query.workspaceId],
+    ),
+    db.query<WorkspaceProfilePipelinesRow>(
+      `SELECT pipelines
+         FROM crm_workspace_config_version
+        WHERE workspace_id = $1
+        ORDER BY version ASC`,
+      [query.workspaceId],
+    ),
+  ]);
+  const { stageKeys: wonStageKeys } = resolveWorkspaceWonStageKeys(
+    profileRes.rows[0]?.pipelines,
+    versionRes.rows.map((row) => row.pipelines),
   );
-  const { stageKeys: wonStageKeys, usedFallback: wonUsesSuffixFallback } =
-    resolveWorkspaceWonStageKeys(profileRes.rows[0]?.pipelines);
 
   const dealChannelRes = await db.query<DealChannelRow>(
     `SELECT COALESCE(ext.source_channel, 'unknown') AS channel,
             COUNT(d.id)::int AS deals,
             COUNT(d.id) FILTER (
               WHERE d.stage_key = ANY($3::text[])
-                 OR ($4::boolean AND d.stage_key LIKE '%_won')
             )::int AS won_deals,
             COUNT(DISTINCT d.lead_id)::int AS leads_with_deal
        FROM crm_deal d
@@ -240,7 +261,7 @@ export async function queryRevenueIntelligence(
       WHERE d.workspace_id = $1
         AND ($2::timestamptz IS NULL OR d.created_at >= $2::timestamptz)
       GROUP BY COALESCE(ext.source_channel, 'unknown')`,
-    [query.workspaceId, cutoffIso, [...wonStageKeys], wonUsesSuffixFallback],
+    [query.workspaceId, cutoffIso, [...wonStageKeys]],
   );
 
   // 4. Status occurrence from crm_deal_stage_history & crm_deal

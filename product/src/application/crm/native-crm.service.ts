@@ -19,10 +19,10 @@ import type {
   CrmWorkspaceProfile,
 } from '../../domain/crm/crm.types';
 import {
-  createDefaultEducationProfile,
   findPipelineStage,
   resolvePipeline,
 } from '../../domain/crm/education-profile';
+import { createDefaultWorkspaceProfile } from '../../domain/crm/starter-kits';
 import type { LeadId } from '../../domain/lead/lead';
 import type { AuthContext } from '../../ports/auth';
 import type { CrmOperationsStore } from '../../ports/crm-operations';
@@ -109,11 +109,11 @@ export class NativeCrmService {
     return state;
   }
 
-  // 1. Workspace Business Profile (Education/Training default)
+  // 1. Workspace Business Profile (industry-neutral general_sales_default fallback per CAP-W7-03 & ADR-010)
   async getProfile(ctx: AuthContext | null): Promise<CrmWorkspaceProfile> {
     const authed = this.requireAuth(ctx);
     const saved = await this.store.getWorkspaceProfile(authed.workspaceId);
-    return saved ?? createDefaultEducationProfile(authed.workspaceId);
+    return saved ?? createDefaultWorkspaceProfile(authed.workspaceId);
   }
 
   async saveProfile(ctx: AuthContext | null, body: unknown): Promise<CrmWorkspaceProfile> {

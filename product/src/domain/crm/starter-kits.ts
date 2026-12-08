@@ -280,3 +280,27 @@ export function materializeStarterKitProfile(
     slaRottingDefaults: kit.slaRottingDefaults,
   });
 }
+
+/**
+ * Industry-neutral default workspace profile (CAP-W7-03 & ADR-010 2026-12-08 Addendum).
+ * Any workspace without a saved profile override operates immediately on `general_sales_default`.
+ */
+export function createDefaultWorkspaceProfile(workspaceId: string): CrmWorkspaceProfile {
+  const kit = GENERAL_SALES_STARTER_KIT;
+  return Object.freeze({
+    workspaceId,
+    profileKey: kit.key,
+    starterKitKey: kit.key,
+    displayName: kit.displayName,
+    operatingMode: 'native_crm',
+    customFields: kit.customFields,
+    pipelines: kit.pipelines,
+    isDefault: true,
+    updatedBy: null,
+    updatedAt: null,
+    configVersion: 1,
+    layoutPreset: kit.layoutPreset,
+    branchesEnabled: kit.branchesEnabled,
+    slaRottingDefaults: kit.slaRottingDefaults,
+  });
+}

@@ -33,14 +33,14 @@ const viewerA: AuthContext = { workspaceId: WS_A, userId: 'u-viewer', role: 'vie
 const adminB: AuthContext = { workspaceId: WS_B, userId: 'u-admin-b', role: 'admin', isDemo: false };
 
 describe('NativeCrmService — Canonical Invariants & Education Profile', () => {
-  it('defaults to education_training profile and restricts profile updates to admin only', async () => {
+  it('defaults to industry-neutral general_sales_default profile (§9.4) and restricts profile updates to admin only', async () => {
     const { service } = makeHarness();
 
     const defaultProfile = await service.getProfile(viewerA);
-    expect(defaultProfile.profileKey).toBe('education_training');
+    expect(defaultProfile.profileKey).toBe('general_sales_default');
     expect(defaultProfile.operatingMode).toBe('native_crm');
-    expect(defaultProfile.pipelines[0]?.id).toBe('edu-admissions-default');
-    expect(defaultProfile.pipelines[0]?.stages).toHaveLength(6);
+    expect(defaultProfile.pipelines[0]?.id).toBe('general-sales-default');
+    expect(defaultProfile.pipelines[0]?.stages).toHaveLength(5);
 
     await expect(
       service.saveProfile(managerA, {
@@ -135,7 +135,7 @@ describe('NativeCrmService — Canonical Invariants & Education Profile', () => 
     const context = await service.getLeadContext(salesA1, intake.leadId);
     expect(context.linkedCustomer).toBeNull();
     expect(context.deals).toHaveLength(1);
-    expect(context.deals[0]?.stageKey).toBe('inquiry_received');
+    expect(context.deals[0]?.stageKey).toBe('new_inquiry');
     expect(context.deals[0]?.expectedValueMinor).toBe(4_500_000);
   });
 
@@ -237,24 +237,24 @@ describe('NativeCrmService — Canonical Invariants & Education Profile', () => 
     // Sales 1 listDeals sees ONLY their own lead's deal; Manager sees both!
     const sales1Deals = await service.listDeals(salesA1);
     expect(sales1Deals.items.map((d) => d.leadId)).toEqual([lead1.leadId]);
-    expect(sales1Deals.stages).toHaveLength(6);
+    expect(sales1Deals.stages).toHaveLength(5);
 
     const managerDeals = await service.listDeals(managerA);
     expect(managerDeals.items).toHaveLength(2);
 
     // Sales 2 cannot move Sales 1's deal stage (403)
     await expect(
-      service.moveDealStage(salesA2, lead1.dealId!, { stageKey: 'level_assessment' }),
+      service.moveDealStage(salesA2, lead1.dealId!, { stageKey: 'qualified' }),
     ).rejects.toMatchObject({ code: 'LEAD_ACCESS_DENIED', status: 403 });
 
     // Sales 1 moves Deal stage -> updates crm_deal + appends history WITHOUT mutating canonical Lead status (CE-1!)
     const moved = await service.moveDealStage(salesA1, lead1.dealId!, {
-      stageKey: 'course_counseling',
+      stageKey: 'proposal_sent',
       reason: 'Đã làm bài test đầu vào, gửi lộ trình N3',
     });
-    expect(moved.deal.stageKey).toBe('course_counseling');
-    expect(moved.historyEntry.fromStageKey).toBe('inquiry_received');
-    expect(moved.historyEntry.toStageKey).toBe('course_counseling');
+    expect(moved.deal.stageKey).toBe('proposal_sent');
+    expect(moved.historyEntry.fromStageKey).toBe('new_inquiry');
+    expect(moved.historyEntry.toStageKey).toBe('proposal_sent');
     expect(moved.canonicalStateMutated).toBe(false);
 
     const canonicalAfterMove = await pilotLoop.get(lead1.leadId as LeadId);

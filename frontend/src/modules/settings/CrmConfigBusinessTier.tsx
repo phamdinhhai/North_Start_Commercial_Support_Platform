@@ -81,6 +81,7 @@ export function CrmConfigBusinessTier({
   activePipelineId,
   draftStages,
   customFields,
+  savedCustomFieldKeys,
   onLayoutPresetChange,
   onPipelineSelect,
   onStageFieldChange,
@@ -97,6 +98,7 @@ export function CrmConfigBusinessTier({
   readonly activePipelineId: string;
   readonly draftStages: readonly EditableStage[];
   readonly customFields: readonly CrmCustomFieldDefinition[];
+  readonly savedCustomFieldKeys: ReadonlySet<string>;
   readonly onLayoutPresetChange: (preset: CrmCockpitLayoutPreset) => void;
   readonly onPipelineSelect: (pipelineId: string) => void;
   readonly onStageFieldChange: (idx: number, field: keyof EditableStage, value: string) => void;
@@ -344,6 +346,7 @@ export function CrmConfigBusinessTier({
       <CrmCustomFieldsEditor
         isAdmin={isAdmin}
         customFields={customFields}
+        savedFieldKeys={savedCustomFieldKeys}
         onAddField={onAddCustomField}
         onUpdateField={onUpdateCustomField}
         onRemoveField={onRemoveCustomField}

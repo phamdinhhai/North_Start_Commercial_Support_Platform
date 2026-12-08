@@ -155,6 +155,7 @@ describe('W8-A (GR05-F01) ExternalCrmObservationNormalizer & Truthful Sync Count
     await metaService.validateAndConnect(adminCtx, { adAccountId: 'act_1001', accessToken: 'EAA_meta_secret_v1', baseUrl: SYNTHETIC_URL });
     const metaOutcome = await new MetaAdsOAuthSyncHandler(metaService, broker).execute(adminCtx, metaSource.getConn());
     expect(metaOutcome.counts).toMatchObject({ recordsAcquired: 2, recordsPersisted: 0, newlyAdmitted: 0 });
+    expect(metaOutcome.syncOutcome).toBe('fetch_only');
     expect(metaOutcome.nextAction).toContain('recordsPersisted=0/2');
 
     const gadsSource = makeSource('google-ads', 'google-ads-synthetic', '1234567890', '66666666-6666-4666-8666-666666666602');
@@ -172,6 +173,7 @@ describe('W8-A (GR05-F01) ExternalCrmObservationNormalizer & Truthful Sync Count
     });
     const gadsOutcome = await new GoogleAdsOAuthSyncHandler(gadsService, broker).execute(adminCtx, gadsSource.getConn());
     expect(gadsOutcome.counts).toMatchObject({ recordsAcquired: 1, recordsPersisted: 0, newlyAdmitted: 0 });
+    expect(gadsOutcome.syncOutcome).toBe('fetch_only');
     expect(gadsOutcome.nextAction).toContain('recordsPersisted=0/1');
 
     const ttSource = makeSource('tiktok-ads', 'tiktok-ads-synthetic', '70000001', '66666666-6666-4666-8666-666666666603');
@@ -184,6 +186,7 @@ describe('W8-A (GR05-F01) ExternalCrmObservationNormalizer & Truthful Sync Count
     await ttService.validateAndConnect(adminCtx, { advertiserId: '70000001', accessToken: 'tt_oauth_secret_v1', baseUrl: SYNTHETIC_URL });
     const ttOutcome = await new TikTokAdsSyncHandler(ttService, broker).execute(adminCtx, ttSource.getConn());
     expect(ttOutcome.counts).toMatchObject({ recordsAcquired: 3, recordsPersisted: 0, newlyAdmitted: 0 });
+    expect(ttOutcome.syncOutcome).toBe('fetch_only');
     expect(ttOutcome.nextAction).toContain('recordsPersisted=0/3');
   });
 });

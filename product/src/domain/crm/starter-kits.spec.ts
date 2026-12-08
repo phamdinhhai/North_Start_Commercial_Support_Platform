@@ -6,6 +6,7 @@ import {
   STARTER_KIT_B2B_CONSULTATIVE_KEY,
   STARTER_KIT_EDUCATION_SASHI_KEY,
   STARTER_KIT_GENERAL_SALES_KEY,
+  createDefaultWorkspaceProfile,
   getStarterKit,
   listStarterKits,
   materializeStarterKitProfile,
@@ -120,6 +121,19 @@ describe('CRM Domain — Wave 7 Layer 3 Versioned Starter Kits', () => {
     expect(profile?.pipelines[0].id).toBe('b2b-consultative-default');
 
     expect(materializeStarterKitProfile('ws-1', 'unknown-kit')).toBeNull();
+  });
+
+  it('creates industry-neutral general_sales_default via createDefaultWorkspaceProfile (§9.4 / CAP-W7-03)', () => {
+    const profile = createDefaultWorkspaceProfile('ws-default-01');
+    expect(profile.workspaceId).toBe('ws-default-01');
+    expect(profile.profileKey).toBe(STARTER_KIT_GENERAL_SALES_KEY);
+    expect(profile.starterKitKey).toBe(STARTER_KIT_GENERAL_SALES_KEY);
+    expect(profile.operatingMode).toBe('native_crm');
+    expect(profile.isDefault).toBe(true);
+    expect(profile.branchesEnabled).toBe(false);
+    expect(profile.pipelines[0]?.id).toBe('general-sales-default');
+    expect(profile.pipelines[0]?.stages).toHaveLength(5);
+    expect(profile.pipelines[0]?.stages.every((s) => s.levelCode === null)).toBe(true);
   });
 
   it('keeps all starter kit definitions frozen (immutable pure domain artifacts)', () => {

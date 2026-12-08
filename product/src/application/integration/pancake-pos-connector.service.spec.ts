@@ -1,8 +1,10 @@
 import { randomBytes } from 'node:crypto';
 import { describe, expect, it, vi } from 'vitest';
 import type { AuthContext } from '../../ports/auth';
-import type { SourceConnection } from '../../ports/source-observation';
+import type { SourceConnection, SourceObservation, SourceReceipt } from '../../ports/source-observation';
+import { InMemoryConnectorCheckpointStore } from '../../ports/connector-destination';
 import { AesGcmCredentialBroker } from './aes-gcm-credential-broker';
+import { PancakePosDestinationBridge } from './pancake-pos-destination.bridge';
 import {
   PANCAKE_POS_CONNECTOR_ID,
   PancakePosConnectorService,
@@ -139,5 +141,89 @@ describe('PancakePosConnectorService', () => {
     live.fetcher.mockResolvedValueOnce({ status: 200, ok: true, json: async () => ({ success: false }) });
     await expect(live.service.rotateApiKey(adminCtx, CONNECTION_ID, { posApiKey: KEY_V2 }))
       .rejects.toMatchObject({ code: 'TOKEN_VALIDATION_FAILED', status: 401 });
+  });
+
+  it('persists POS orders through PancakePosDestinationBridge with ADR-008 UNVERIFIED_ORDER_OBSERVATION and advances updated_at checkpoint post-persistence', async () => {
+    const stored: SourceObservation[] = [];
+    const seen = new Set<string>();
+    const checkpoints = new InMemoryConnectorCheckpointStore();
+    const bridge = new PancakePosDestinationBridge(
+      {
+        intake: vi.fn(async (_ctx, connectionId, obs): Promise<SourceReceipt> => {
+          const dup = seen.has(obs.receiptId);
+          seen.add(obs.receiptId);
+          if (!dup) stored.push(obs);
+          return {
+            receiptId: obs.receiptId,
+            connectionId,
+            leadId: null,
+            envelopeId: `env-${stored.length}`,
+            disposition: dup ? 'receipt_duplicate' : 'stored',
+            quarantineReason: null,
+            verification: 'UNVERIFIED',
+            completeness: 'UNKNOWN',
+          };
+        }),
+      },
+      checkpoints,
+    );
+
+    let conn: SourceConnection | null = null;
+    const source: PancakePosConnectorSourcePort = {
+      createConnection: vi.fn(async (ctx, input) => {
+        conn = {
+          id: CONNECTION_ID, workspaceId: ctx.workspaceId, provider: input.provider,
+          route: input.route, pageId: input.pageId, status: 'active', health: 'SYNTHETIC_ONLY',
+        };
+        return conn;
+      }),
+      connection: vi.fn(async () => conn!),
+      revokeConnection: vi.fn(async () => ({ ...conn!, status: 'revoked' as const })),
+    };
+    const fetcher = vi.fn<PancakePosHttpFetcher>(async (url) => {
+      if (url.includes('/orders')) {
+        return {
+          status: 200,
+          ok: true,
+          json: async () => ({
+            success: true,
+            data: [
+              { id: 'ord-10', status_name: 'new', total_price: 550000, currency: 'VND', updated_at: '2026-12-07T08:30:00Z' },
+              { id: 'ord-11', status_name: 'confirmed', total_price: 900000, currency: 'VND', updated_at: '2026-12-07T08:45:00Z' },
+            ],
+          }),
+        };
+      }
+      return { status: 200, ok: true, json: async () => ({ success: true, data: [{ id: 'cust-1' }] }) };
+    });
+
+    const broker = new AesGcmCredentialBroker(randomBytes(32), () => new Date('2026-12-07T09:00:00.000Z'));
+    const service = new PancakePosConnectorService(
+      source, broker, fetcher,
+      () => ({ deploymentMode: 'test', providerExecutionMode: 'synthetic', liveProvidersAuthorized: false }),
+      () => new Date('2026-12-07T09:00:00.000Z'),
+      bridge,
+    );
+    const handler = new PancakePosSyncHandler(service, broker);
+
+    await service.validateAndConnect(adminCtx, { shopId: 'shop-1001', posApiKey: KEY_V1, baseUrl: SYNTHETIC_URL });
+    const first = await handler.execute(adminCtx, conn!);
+    expect(first).toMatchObject({
+      connectorId: PANCAKE_POS_CONNECTOR_ID,
+      state: 'COMPLETED',
+      syncOutcome: 'persisted_new_records',
+      cursorWatermark: '2026-12-07T08:45:00.000Z',
+      counts: expect.objectContaining({ recordsPersisted: 2, newlyAdmitted: 2, duplicates: 0 }),
+    });
+    expect(stored).toHaveLength(2);
+    expect(stored[0].rawPayload.original).toMatchObject({
+      revenueStatus: 'UNVERIFIED_ORDER_OBSERVATION',
+      verifiedRevenueMutated: false,
+    });
+
+    // Second sync passes updated_at_min watermark and classifies replay honestly
+    const second = await handler.execute(adminCtx, conn!);
+    expect(second.syncOutcome).toBe('replayed_no_new_records');
+    expect(fetcher.mock.calls.some(([u]) => u.includes('updated_at_min=2026-12-07T08%3A45%3A00.000Z'))).toBe(true);
   });
 });

@@ -215,6 +215,34 @@ export class PgWorkflowAutomationStore implements WorkflowAutomationStore {
     });
   }
 
+  async listWorkspacesWithActiveRules(): Promise<readonly string[]> {
+    const res = await this.db.query<{ readonly workspace_id: string }>(
+      `SELECT candidate.workspace_id
+         FROM (
+           SELECT workspace_id FROM workflow_automation_workspace_state
+           UNION
+           SELECT workspace_id FROM workflow_automation_rule
+         ) candidate
+         LEFT JOIN workflow_automation_workspace_state ws
+           ON ws.workspace_id = candidate.workspace_id
+        WHERE COALESCE(ws.kill_switch_active, false) = false
+          AND (
+            EXISTS (
+              SELECT 1 FROM workflow_automation_rule r
+               WHERE r.workspace_id = candidate.workspace_id
+                 AND r.enabled = true
+            )
+            OR (
+              SELECT COUNT(*)::int FROM workflow_automation_rule r
+               WHERE r.workspace_id = candidate.workspace_id
+                 AND r.enabled = false
+            ) < 5
+          )
+        ORDER BY candidate.workspace_id ASC`,
+    );
+    return Object.freeze(res.rows.map((row) => row.workspace_id));
+  }
+
   async collectFindings(
     workspaceId: string,
     enabledRules: readonly WorkflowRuleConfig[],

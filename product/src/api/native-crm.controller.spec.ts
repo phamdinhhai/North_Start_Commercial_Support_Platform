@@ -45,7 +45,7 @@ const hdr = (token?: string): Record<string, string | undefined> =>
   token ? { authorization: `Bearer ${token}` } : {};
 
 describe('NativeCrmController HTTP surface (/v1/crm/...)', () => {
-  it('rejects unauthenticated requests with 401 and returns default Education profile', async () => {
+  it('rejects unauthenticated requests with 401 and returns industry-neutral general_sales_default profile', async () => {
     const { controller } = makeController();
 
     await expect(controller.getProfile(hdr())).rejects.toSatisfy(
@@ -53,9 +53,9 @@ describe('NativeCrmController HTTP surface (/v1/crm/...)', () => {
     );
 
     const profile = await controller.getProfile(hdr('tok-viewer'));
-    expect(profile.profileKey).toBe('education_training');
+    expect(profile.profileKey).toBe('general_sales_default');
     expect(profile.operatingMode).toBe('native_crm');
-    expect(profile.pipelines[0]?.stages).toHaveLength(6);
+    expect(profile.pipelines[0]?.stages).toHaveLength(5);
   });
 
   it('runs end-to-end Education catalog -> intake -> customer link/unlink -> deal stage flow', async () => {
@@ -111,10 +111,10 @@ describe('NativeCrmController HTTP surface (/v1/crm/...)', () => {
 
     // 6. Move deal stage (CE-1: canonical state untouched)
     const moved = await controller.moveDealStage(hdr('tok-sales-1'), intake.dealId!, {
-      stageKey: 'awaiting_enrollment',
-      reason: 'Học viên hẹn đóng học phí cuối tuần',
+      stageKey: 'proposal_sent',
+      reason: 'Đã gửi đề xuất lộ trình & học phí cho khách hàng',
     });
-    expect(moved.deal.stageKey).toBe('awaiting_enrollment');
+    expect(moved.deal.stageKey).toBe('proposal_sent');
     expect(moved.canonicalStateMutated).toBe(false);
 
     // 7. Reject unknown query parameters cleanly with 400

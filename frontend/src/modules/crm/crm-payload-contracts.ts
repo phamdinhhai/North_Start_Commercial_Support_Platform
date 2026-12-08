@@ -37,6 +37,14 @@ export interface ManualLeadIntakeFormInput {
   readonly email?: string;
   readonly utterance: string;
   readonly customFieldValues?: Readonly<Record<string, unknown>>;
+  readonly customFieldDefs?: ReadonlyArray<{
+    readonly key: string;
+    readonly label?: string;
+    readonly type?: string;
+    readonly required?: boolean;
+    readonly mandatoryContext?: 'none' | 'intake' | 'qualification' | 'stage_exit' | 'action' | 'outcome';
+    readonly deprecated?: boolean;
+  }>;
   readonly currentLevel?: string;
   readonly targetCourse?: string;
   readonly learningGoal?: string;
@@ -73,11 +81,32 @@ export function buildManualLeadIntakePayload(
     return { ok: false, error: 'Kênh tiếp nhận không hợp lệ.' };
   }
 
+  const defByKey = new Map((input.customFieldDefs ?? []).map(d => [d.key, d]));
   const customFieldValues: Record<string, unknown> = {};
   if (input.customFieldValues) {
     for (const [k, v] of Object.entries(input.customFieldValues)) {
       if (v === undefined || v === null) continue;
-      if (typeof v === 'string') {
+      const def = defByKey.get(k);
+      if (def?.type === 'boolean') {
+        if (v === '' || (typeof v === 'string' && v.trim() === '')) continue;
+        if (v === true || v === 'true') customFieldValues[k] = true;
+        else if (v === false || v === 'false') customFieldValues[k] = false;
+        else return { ok: false, error: `Trường "${def.label ?? k}" chỉ nhận giá trị Có, Không hoặc Chưa rõ (UNKNOWN).` };
+      } else if (def?.type === 'number') {
+        if (typeof v === 'string') {
+          const trimmed = v.trim();
+          if (trimmed === '') continue;
+          const num = Number(trimmed);
+          if (!Number.isFinite(num)) {
+            return { ok: false, error: `Trường "${def.label ?? k}" phải là một số hợp lệ.` };
+          }
+          customFieldValues[k] = num;
+        } else if (typeof v === 'number' && Number.isFinite(v)) {
+          customFieldValues[k] = v;
+        } else {
+          return { ok: false, error: `Trường "${def.label ?? k}" phải là một số hợp lệ.` };
+        }
+      } else if (typeof v === 'string') {
         const trimmed = v.trim();
         if (trimmed !== '') customFieldValues[k] = trimmed;
       } else {
@@ -90,6 +119,14 @@ export function buildManualLeadIntakePayload(
   if (input.learningGoal?.trim()) customFieldValues.learning_goal = input.learningGoal.trim();
   if (input.preferredSchedule?.trim()) customFieldValues.preferred_schedule = input.preferredSchedule.trim();
   if (input.expectedStartDate?.trim()) customFieldValues.expected_start_date = input.expectedStartDate.trim();
+
+  for (const def of input.customFieldDefs ?? []) {
+    if (def.deprecated) continue;
+    const requiredAtIntake = def.mandatoryContext !== undefined ? def.mandatoryContext === 'intake' : Boolean(def.required);
+    if (requiredAtIntake && !(def.key in customFieldValues)) {
+      return { ok: false, error: `Vui lòng điền trường bắt buộc khi tiếp nhận: ${def.label ?? def.key}.` };
+    }
+  }
 
   const rawValue = input.expectedValueMinor?.trim() ?? '';
   const parsedValue = rawValue ? Number(rawValue) : undefined;

@@ -8,6 +8,7 @@ import { useSessionActions } from '@/app/useSessionActions';
 import { northStart, roleLabel, useSession } from '@/providers/north-start';
 import { CrmWorkspaceConfigPanel } from './CrmWorkspaceConfigPanel';
 import { WorkspaceMembersPanel } from './WorkspaceMembersPanel';
+import { WorkspaceOnboardingCard } from './WorkspaceOnboardingCard';
 
 interface SsoLogoutResponse {
   readonly ssoRedirectUrl?: string | null;
@@ -73,6 +74,7 @@ export function SettingsPage() {
   return (
     <>
       <PageTitle title="Cài đặt không gian làm việc" />
+      <WorkspaceOnboardingCard />
       <Card className="max-w-3xl shadow-panel">
         <CardHeader><CardTitle>Phiên và danh tính</CardTitle></CardHeader>
         <CardContent>

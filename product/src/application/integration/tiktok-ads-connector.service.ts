@@ -3,11 +3,19 @@ import {
   CredentialBrokerError, type ConnectorCapability, type CredentialBrokerPort,
   type OAuth2CredentialBundle, type ResolvedCredentialLease,
 } from '../../ports/connector-credential-bundle';
-import { IntegrationSyncError, type ConnectorSyncDispatchOutcome, type ConnectorSyncHandler } from '../../ports/integration-sync';
+import {
+  IntegrationSyncError, type ConnectorSyncDispatchOutcome,
+  type ConnectorSyncHandler, type ConnectorSyncOutcome,
+} from '../../ports/integration-sync';
 import type { ProviderExecutionMode, RuntimeClassification } from '../../ports/runtime-policy';
 import { SourceIntegrationError, type SourceConnection } from '../../ports/source-observation';
 import { resolveRuntimeClassification } from '../runtime/runtime-policy';
 import type { SourceIntegrationService } from '../source-integration/source-integration.service';
+import {
+  AdsConnectorDestinationBridge,
+  formatAdsSyncNextAction,
+  type AdsBridgePersistResult,
+} from './ads-connector-destination.bridge';
 import { AesGcmCredentialBroker, deriveCustodyKeyFromEnv } from './aes-gcm-credential-broker';
 
 export const TIKTOK_ADS_CONNECTOR_SERVICE = Symbol('TIKTOK_ADS_CONNECTOR_SERVICE');
@@ -60,6 +68,9 @@ export interface TikTokAdsCampaignSyncResult {
   /** OPEN: MM-1 — Attribution remains explicitly UNKNOWN; never inferred from campaign reporting. */
   readonly attributionState: 'UNKNOWN';
   readonly adMutationsAttempted: 0; readonly completeness: 'UNKNOWN'; readonly syncedAt: string;
+  readonly persistence: AdsBridgePersistResult;
+  readonly syncOutcome: ConnectorSyncOutcome;
+  readonly cursorWatermark: string | null;
 }
 export interface TikTokAdsConnectorSourcePort {
   createConnection(ctx: AuthContext, input: Pick<SourceConnection, 'provider' | 'route' | 'pageId'>): Promise<SourceConnection>;
@@ -120,6 +131,8 @@ function parseSafeUrl(raw: string): URL {
 
 /** Read-only TikTok Marketing API OAuth 2.0 Connector Service. */
 export class TikTokAdsConnectorService {
+  private readonly destinationBridge: AdsConnectorDestinationBridge;
+
   constructor(
     private readonly source: TikTokAdsConnectorSourcePort | SourceIntegrationService,
     private readonly broker: CredentialBrokerPort = new AesGcmCredentialBroker(deriveCustodyKeyFromEnv(process.env, { allowEphemeralTestFallback: true })),
@@ -127,7 +140,10 @@ export class TikTokAdsConnectorService {
     private readonly resolveRuntime: () => Pick<RuntimeClassification, 'deploymentMode' | 'providerExecutionMode' | 'liveProvidersAuthorized'> = () => resolveRuntimeClassification(),
     private readonly now: () => Date = () => new Date(),
     private readonly bindingRecorder: TikTokLiveAdsBindingRecorder | null = null,
-  ) {}
+    destinationBridge: AdsConnectorDestinationBridge | null = null,
+  ) {
+    this.destinationBridge = destinationBridge ?? new AdsConnectorDestinationBridge(null, null);
+  }
 
   async validateAndConnect(ctx: AuthContext | null, input: ConnectTikTokAdsInput): Promise<TikTokAdsConnectionResult> {
     const actor = this.requireAdmin(ctx);
@@ -221,11 +237,25 @@ export class TikTokAdsConnectorService {
     const lease = await this.resolveLease(actor, connection, 'sync', executionMode);
     const baseUrl = resolveAllowedTikTokAdsBaseUrl(executionMode, lease.bundle.baseUrl);
 
-    const list = await this.fetchCampaignList(baseUrl, connection.pageId, lease.bundle.accessToken, limit);
+    const list = (await this.fetchCampaignList(baseUrl, connection.pageId, lease.bundle.accessToken, limit)).slice(0, limit);
+    const syncedAt = this.now().toISOString();
+    const persistence = await this.destinationBridge.persistBatch({
+      workspaceId: actor.workspaceId,
+      connectionId: connection.id,
+      connectorId: TIKTOK_ADS_CONNECTOR_ID,
+      provider: 'tiktok-ads',
+      advertiserScope: connection.pageId,
+      credentialVersion: lease.metadata.credentialVersion,
+      executionMode,
+      rows: list,
+      queryShape: 'tiktok_ads.oauth.campaigns',
+      syncedAt,
+    });
     return {
       connectionId: connection.id, provider: 'tiktok-ads', connectorId: TIKTOK_ADS_CONNECTOR_ID,
-      advertiserId: connection.pageId, executionMode, campaignsCount: Math.min(list.length, limit),
-      attributionState: 'UNKNOWN', adMutationsAttempted: 0, completeness: 'UNKNOWN', syncedAt: this.now().toISOString(),
+      advertiserId: connection.pageId, executionMode, campaignsCount: list.length,
+      attributionState: 'UNKNOWN', adMutationsAttempted: 0, completeness: 'UNKNOWN', syncedAt,
+      persistence, syncOutcome: persistence.syncOutcome, cursorWatermark: persistence.cursorWatermark,
     };
   }
 
@@ -351,11 +381,21 @@ export class TikTokAdsSyncHandler implements ConnectorSyncHandler {
     try {
       const meta = await this.broker.inspect(ctx, connection.id);
       const synced = await this.connector.syncCampaigns(ctx, connection.id);
+      const p = synced.persistence;
+      const state = p.syncOutcome === 'partial_persistence'
+        ? 'PARTIAL'
+        : p.syncOutcome === 'reauthorization_required'
+          ? 'REAUTHORIZATION_REQUIRED'
+          : 'COMPLETED';
       return {
-        connectorId: this.connectorId, state: 'COMPLETED', recordsAcquired: synced.campaignsCount,
-        counts: { pagesProcessed: 1, recordsAcquired: synced.campaignsCount, recordsPersisted: 0, newlyAdmitted: 0, duplicates: 0, failedRecords: 0 },
+        connectorId: this.connectorId, state, recordsAcquired: synced.campaignsCount,
+        counts: {
+          pagesProcessed: 1, recordsAcquired: synced.campaignsCount, recordsPersisted: p.recordsPersisted,
+          newlyAdmitted: p.newlyAdmitted, duplicates: p.duplicates, failedRecords: p.failedRecords,
+        },
         completeness: synced.completeness, credentialVersion: meta?.credentialVersion ?? null,
-        nextAction: `Chỉ đọc/đếm (chưa lưu vào kho đích AdsReportingStore, recordsPersisted=0/${synced.campaignsCount}): đã đọc ${synced.campaignsCount} chiến dịch TikTok Ads (phân bổ MM-1 giữ nguyên UNKNOWN); độ đầy đủ là UNKNOWN.`,
+        syncOutcome: synced.syncOutcome, cursorWatermark: synced.cursorWatermark,
+        nextAction: formatAdsSyncNextAction('TikTok Ads', p),
       };
     } catch (error) {
       const mapped = error instanceof TikTokAdsConnectorError ? SYNC_ERROR_MAP[error.code] : undefined;

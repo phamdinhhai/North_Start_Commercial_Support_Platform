@@ -150,6 +150,18 @@ export class InMemoryWorkflowAutomationStore implements WorkflowAutomationStore 
     return updated;
   }
 
+  async listWorkspacesWithActiveRules(): Promise<readonly string[]> {
+    const active: string[] = [];
+    for (const [workspaceId, state] of this.workspaces.entries()) {
+      if (state.killSwitchActive) continue;
+      const effectiveRules = buildDefaultWorkspaceRules(workspaceId, state.rules);
+      if (effectiveRules.some((rule) => rule.enabled)) {
+        active.push(workspaceId);
+      }
+    }
+    return Object.freeze(active.sort((a, b) => a.localeCompare(b)));
+  }
+
   async collectFindings(
     workspaceId: string,
     enabledRules: readonly WorkflowRuleConfig[],

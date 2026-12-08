@@ -3,11 +3,19 @@ import {
   CredentialBrokerError, type ConnectorCapability, type CredentialBrokerPort,
   type McpTokenBundle, type ResolvedCredentialLease,
 } from '../../ports/connector-credential-bundle';
-import { IntegrationSyncError, type ConnectorSyncDispatchOutcome, type ConnectorSyncHandler } from '../../ports/integration-sync';
+import {
+  IntegrationSyncError, type ConnectorSyncDispatchOutcome,
+  type ConnectorSyncHandler, type ConnectorSyncOutcome,
+} from '../../ports/integration-sync';
 import type { ProviderExecutionMode, RuntimeClassification } from '../../ports/runtime-policy';
 import { SourceIntegrationError, type SourceConnection } from '../../ports/source-observation';
 import { resolveRuntimeClassification } from '../runtime/runtime-policy';
 import type { SourceIntegrationService } from '../source-integration/source-integration.service';
+import {
+  AdsConnectorDestinationBridge,
+  formatAdsSyncNextAction,
+  type AdsBridgePersistResult,
+} from './ads-connector-destination.bridge';
 import { AesGcmCredentialBroker, deriveCustodyKeyFromEnv } from './aes-gcm-credential-broker';
 import {
   defaultGoogleAdsFetcher,
@@ -72,6 +80,9 @@ export interface GoogleAdsMcpSyncResult {
   /** OPEN: MM-1 — Attribution remains explicitly UNKNOWN; never inferred from MCP reporting. */
   readonly attributionState: 'UNKNOWN';
   readonly adMutationsAttempted: 0; readonly completeness: 'UNKNOWN'; readonly syncedAt: string;
+  readonly persistence: AdsBridgePersistResult;
+  readonly syncOutcome: ConnectorSyncOutcome;
+  readonly cursorWatermark: string | null;
 }
 
 const BROKER_ERROR_MAP: Readonly<Record<string, [GoogleAdsMcpConnectorErrorCode, number]>> = {
@@ -129,6 +140,8 @@ export function assertAllowedGoogleAdsMcpTool(
 
 /** Governed read-only Google Ads MCP Connector Service. */
 export class GoogleAdsMcpConnectorService {
+  private readonly destinationBridge: AdsConnectorDestinationBridge;
+
   constructor(
     private readonly source: GoogleAdsConnectorSourcePort | SourceIntegrationService,
     private readonly broker: CredentialBrokerPort = new AesGcmCredentialBroker(deriveCustodyKeyFromEnv(process.env, { allowEphemeralTestFallback: true })),
@@ -136,7 +149,10 @@ export class GoogleAdsMcpConnectorService {
     private readonly resolveRuntime: () => Pick<RuntimeClassification, 'deploymentMode' | 'providerExecutionMode' | 'liveProvidersAuthorized'> = () => resolveRuntimeClassification(),
     private readonly now: () => Date = () => new Date(),
     private readonly bindingRecorder: GoogleAdsLiveBindingRecorder | null = null,
-  ) {}
+    destinationBridge: AdsConnectorDestinationBridge | null = null,
+  ) {
+    this.destinationBridge = destinationBridge ?? new AdsConnectorDestinationBridge(null, null);
+  }
 
   async validateAndConnect(ctx: AuthContext | null, input: ConnectGoogleAdsMcpInput): Promise<GoogleAdsMcpConnectionResult> {
     const actor = this.requireAdmin(ctx);
@@ -262,10 +278,24 @@ export class GoogleAdsMcpConnectorService {
     });
     if (result.isError === true) throw new GoogleAdsMcpConnectorError('PROVIDER_UNAVAILABLE', 502, 'Google Ads MCP tool returned an error');
     const rows = extractCampaignRowsFromMcpResult(result).slice(0, limit);
+    const syncedAt = this.now().toISOString();
+    const persistence = await this.destinationBridge.persistBatch({
+      workspaceId: actor.workspaceId,
+      connectionId: connection.id,
+      connectorId: GOOGLE_ADS_MCP_CONNECTOR_ID,
+      provider: 'google-ads',
+      advertiserScope: connection.pageId,
+      credentialVersion: lease.metadata.credentialVersion,
+      executionMode,
+      rows,
+      queryShape: `google_ads.mcp.${toolName}`,
+      syncedAt,
+    });
     return {
       connectionId: connection.id, provider: 'google-ads', connectorId: GOOGLE_ADS_MCP_CONNECTOR_ID,
       customerId: connection.pageId, toolName, executionMode, campaignsCount: rows.length,
-      attributionState: 'UNKNOWN', adMutationsAttempted: 0, completeness: 'UNKNOWN', syncedAt: this.now().toISOString(),
+      attributionState: 'UNKNOWN', adMutationsAttempted: 0, completeness: 'UNKNOWN', syncedAt,
+      persistence, syncOutcome: persistence.syncOutcome, cursorWatermark: persistence.cursorWatermark,
     };
   }
 
@@ -388,11 +418,21 @@ export class GoogleAdsMcpSyncHandler implements ConnectorSyncHandler {
     try {
       const meta = await this.broker.inspect(ctx, connection.id);
       const synced = await this.connector.syncCampaigns(ctx, connection.id);
+      const p = synced.persistence;
+      const state = p.syncOutcome === 'partial_persistence'
+        ? 'PARTIAL'
+        : p.syncOutcome === 'reauthorization_required'
+          ? 'REAUTHORIZATION_REQUIRED'
+          : 'COMPLETED';
       return {
-        connectorId: this.connectorId, state: 'COMPLETED', recordsAcquired: synced.campaignsCount,
-        counts: { pagesProcessed: 1, recordsAcquired: synced.campaignsCount, recordsPersisted: 0, newlyAdmitted: 0, duplicates: 0, failedRecords: 0 },
+        connectorId: this.connectorId, state, recordsAcquired: synced.campaignsCount,
+        counts: {
+          pagesProcessed: 1, recordsAcquired: synced.campaignsCount, recordsPersisted: p.recordsPersisted,
+          newlyAdmitted: p.newlyAdmitted, duplicates: p.duplicates, failedRecords: p.failedRecords,
+        },
         completeness: synced.completeness, credentialVersion: meta?.credentialVersion ?? null,
-        nextAction: `Chỉ đọc/đếm (chưa lưu vào kho đích AdsReportingStore, recordsPersisted=0/${synced.campaignsCount}): đã đọc ${synced.campaignsCount} chiến dịch qua Google Ads MCP (phân bổ MM-1 giữ nguyên UNKNOWN); độ đầy đủ là UNKNOWN.`,
+        syncOutcome: synced.syncOutcome, cursorWatermark: synced.cursorWatermark,
+        nextAction: formatAdsSyncNextAction('Google Ads MCP', p),
       };
     } catch (error) {
       const mapped = error instanceof GoogleAdsMcpConnectorError ? SYNC_ERROR_MAP[error.code] : undefined;

@@ -7,6 +7,11 @@ import { InMemoryPilotStore } from '../../infra/pilot/in-memory-pilot.store';
 import { RbacService } from '../../infra/rbac/rbac.service';
 import type { AuthContext } from '../../ports/auth';
 import {
+  DISABLED_MODEL_PROVIDER,
+  ModelProviderError,
+  assertModelRequestContext,
+} from '../../ports/model-provider';
+import {
   SourceIntegrationError,
   type SourceConversation,
   type SourceIntegrationStore,
@@ -304,5 +309,137 @@ describe('AiSalesCopilotService 4-Tier (J05, I-03 draft-only)', () => {
     const after = await pilotLoop.get(created.lead.id);
     expect(after?.lead.status).toBe(created.lead.status);
     expect(after?.workItems).toHaveLength(created.workItems.length);
+  });
+
+  it('uses industry-neutral phrasing by default and for B2B/generic profiles while supporting education profiles explicitly (W8-F2)', async () => {
+    const { knowledge, clock } = await setupKnowledge({ syntheticOnly: false, allowRealDocuments: true });
+    await knowledge.ingestDocument(admin, {
+      externalKey: 'b2b-pricing',
+      title: 'Bảng báo giá gói Enterprise SaaS',
+      content: 'Gói Enterprise SaaS báo giá từ 25.000.000đ/tháng, triển khai trong 2 tuần kèm hỗ trợ SLA 24/7.',
+      isSynthetic: false,
+      category: 'general',
+      approvalStatus: 'approved',
+      provenance: { sourceKind: 'policy_doc', sourceSystem: 'b2b-kb', sourceRef: 'saas-2026', capturedAt: clock().toISOString() },
+    });
+
+    const b2bConv: SourceConversation = {
+      canonicalId: 'canon-b2b',
+      connectionId: CONN_ID,
+      conversationId: 'conv-b2b-1',
+      pageId: 'page-b2b',
+      provider: 'pancake',
+      completeness: 'UNKNOWN',
+      verification: 'UNVERIFIED',
+      messages: [
+        {
+          messageId: 'm-b2b-1',
+          conversationId: 'conv-b2b-1',
+          pageId: 'page-b2b',
+          receiptId: 'rcpt-b2b-1',
+          speaker: 'customer',
+          utterance: 'Bên mình cần báo giá gói Enterprise SaaS và thời gian triển khai cho 50 nhân sự.',
+          observedAt: '2026-12-08T04:55:00.000Z',
+          verification: 'UNVERIFIED',
+          completeness: 'UNKNOWN',
+        },
+      ],
+    };
+
+    const source = new SourceIntegrationService(
+      {
+        conversationPage: vi.fn(async () => ({ items: [b2bConv], nextCursor: null })),
+        recordConversationContextAccess: vi.fn(async () => undefined),
+        evidence: vi.fn(async () => []),
+      } as unknown as SourceIntegrationStore,
+      vi.fn(),
+      true,
+    );
+    const pilotLoop = new PilotLoopService(new InMemoryPilotStore(new AuditStore()), new ManualAdapter(), false);
+    const service = new AiSalesCopilotService(source, knowledge, pilotLoop, new RbacService(), false, clock);
+
+    const defaultRes = await service.analyzeConversation(salesA, {
+      connectionId: CONN_ID,
+      conversationId: 'conv-b2b-1',
+      pageId: 'page-b2b',
+    });
+    expect(defaultRes.replyDraft).toContain('tài liệu chính thức của chúng tôi');
+    expect(defaultRes.replyDraft).not.toContain('trung tâm');
+
+    const b2bRes = await service.analyzeConversation(salesA, {
+      connectionId: CONN_ID,
+      conversationId: 'conv-b2b-1',
+      pageId: 'page-b2b',
+      workspaceProfileKey: 'b2b_consultative_sales',
+    });
+
+    expect(b2bRes.draftStatus).toBe('DRAFT_AVAILABLE');
+    expect(b2bRes.replyDraft).toContain('tài liệu chính thức của chúng tôi');
+    expect(b2bRes.replyDraft).not.toContain('trung tâm');
+    expect(b2bRes.replyDraft).not.toContain('lịch học');
+    expect(b2bRes.nextBestAction.label).not.toContain('học phí');
+    expect(b2bRes.nextBestAction.label).not.toContain('lịch khai giảng');
+    expect(b2bRes.nextBestAction.label).toContain('báo giá');
+
+    const eduRes = await service.analyzeConversation(salesA, {
+      connectionId: CONN_ID,
+      conversationId: 'conv-b2b-1',
+      pageId: 'page-b2b',
+      workspaceProfileKey: 'education_telesales_sashi',
+    });
+    expect(eduRes.replyDraft).toContain('tài liệu chính thức của trung tâm');
+    expect(eduRes.nextBestAction.label).toContain('học phí');
+  });
+
+  it('enforces governed ModelProvider port boundaries with fail-closed zero-cost default (W8-F2)', async () => {
+    expect(DISABLED_MODEL_PROVIDER.isEnabled()).toBe(false);
+
+    expect(() =>
+      assertModelRequestContext({
+        auth: { workspaceId: 'ws-edu', userId: 'demo-1', role: 'admin', isDemo: true },
+        workspaceId: 'ws-edu',
+        correlationId: 'corr-1',
+        purpose: 'reply_draft',
+        timeoutMs: 5_000,
+        requireEvidenceCitations: true,
+        draftOnly: true,
+      }),
+    ).toThrow(ModelProviderError);
+
+    expect(() =>
+      assertModelRequestContext({
+        auth: admin,
+        workspaceId: 'ws-other',
+        correlationId: 'corr-2',
+        purpose: 'reply_draft',
+        timeoutMs: 5_000,
+        requireEvidenceCitations: true,
+        draftOnly: true,
+      }),
+    ).toThrow(ModelProviderError);
+
+    await expect(
+      DISABLED_MODEL_PROVIDER.generateStructured({
+        context: {
+          auth: salesA,
+          workspaceId: salesA.workspaceId,
+          correlationId: 'corr-3',
+          purpose: 'copilot_analysis',
+          timeoutMs: 5_000,
+          maxOutputTokens: 512,
+          maxCostMicroUsd: 10_000,
+          requireEvidenceCitations: true,
+          draftOnly: true,
+        },
+        systemPrompt: 'Draft only',
+        userPrompt: 'Summarize',
+        evidence: [],
+        outputContract: {
+          schemaId: 'copilot.v1',
+          schemaVersion: '1',
+          parse: (raw) => raw as { summary: string },
+        },
+      }),
+    ).rejects.toMatchObject({ code: 'MODEL_DISABLED', status: 503 });
   });
 });

@@ -80,7 +80,7 @@ async function main(): Promise<void> {
   const automationWorkspaces = automationEnabled
     ? parseAutomationWorkspaces(process.env.WORKFLOW_AUTOMATION_WORKER_WORKSPACES)
     : [];
-  const workflowAutomation = automationEnabled && automationWorkspaces.length > 0
+  const workflowAutomation = automationEnabled
     ? app.get(WorkflowAutomationService, { strict: false })
     : null;
 
@@ -120,11 +120,14 @@ async function main(): Promise<void> {
     if (workflowAutomation) {
       try {
         const autoSummary = await workflowAutomation.runScheduledEvaluationTick(
-          automationWorkspaces,
-          `system:sync-worker:${workerId}`,
+          automationWorkspaces.length > 0 ? automationWorkspaces : undefined,
+          {
+            workerActorId: `system:workflow-automation:${workerId}`,
+            idempotencyWindowMs: pollMs,
+          },
         );
         console.log(
-          `[sync-worker] workflow-automation total=${autoSummary.totalWorkspaces} evaluated=${autoSummary.evaluated} skippedKillSwitch=${autoSummary.skippedKillSwitch} failed=${autoSummary.failed}`,
+          `[sync-worker] workflow-automation discovery=${autoSummary.discoveryMode} total=${autoSummary.totalWorkspaces} evaluated=${autoSummary.evaluated} skippedKillSwitch=${autoSummary.skippedKillSwitch} skippedIdempotent=${autoSummary.skippedIdempotent} failed=${autoSummary.failed}`,
         );
       } catch (error) {
         const message = error instanceof Error ? error.name : 'UnknownError';

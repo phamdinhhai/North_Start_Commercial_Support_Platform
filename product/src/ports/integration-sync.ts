@@ -10,6 +10,18 @@ export type IntegrationSyncMode = IntegrationSyncTriggerMode | 'scheduled';
 export type IntegrationSyncExecutionMode = Exclude<ProviderExecutionMode, 'disabled'>;
 export type IntegrationSyncCompleteness = 'UNKNOWN' | 'PARTIAL' | 'COMPLETE';
 
+/** Truthful semantic synchronization outcome classification (§6). */
+export type ConnectorSyncOutcome =
+  | 'persisted_new_records'
+  | 'replayed_no_new_records'
+  | 'empty_provider_result'
+  | 'acquisition_preview'
+  | 'fetch_only'
+  | 'unsupported_destination'
+  | 'partial_persistence'
+  | 'retryable_failure'
+  | 'reauthorization_required';
+
 export type IntegrationSyncJobState =
   | 'REQUESTED'
   | 'QUEUED'
@@ -87,6 +99,8 @@ export interface IntegrationSyncResponse {
   readonly startedAt?: string | null;
   readonly finishedAt?: string | null;
   readonly errorCode?: string | null;
+  readonly syncOutcome?: ConnectorSyncOutcome;
+  readonly cursorWatermark?: string | null;
 }
 
 export interface ConnectorSyncDispatchOutcome {
@@ -102,6 +116,8 @@ export interface ConnectorSyncDispatchOutcome {
   readonly credentialVersion?: number | null;
   readonly errorCode?: string | null;
   readonly nextRetryAt?: string | null;
+  readonly syncOutcome?: ConnectorSyncOutcome;
+  readonly cursorWatermark?: string | null;
 }
 
 /** Dispatches generic `/v1/integrations/connections/:connectionId/sync` triggers to concrete connectors. */

@@ -150,4 +150,145 @@ suite('PgIdentityGraphStore PostgreSQL integration (migration 051 — ADR-012)',
       db.query('DELETE FROM crm_identity_unlink_record WHERE id = $1', [undone!.unlinkRecord.id]),
     ).rejects.toThrow(/append-only/);
   });
+
+  it('detects downstream organization/deal/external_identity refs and enforces atomic single-winner concurrent unlink across two PG connections (GR08-F07)', async () => {
+    const adminA = 'idg-race-admin';
+    const db2 = new PostgresService({ connectionString: process.env.TEST_DATABASE_URL });
+    const store2 = new PgIdentityGraphStore(db2);
+
+    try {
+      const leadId = randomUUID();
+      await db.query(
+        `INSERT INTO lead (id, workspace_id, display_name, status, owner_user_id)
+         VALUES ($1, $2, 'Concurrent Unlink Lead', 'New', $3)`,
+        [leadId, wsA, adminA],
+      );
+
+      const customer = await crmStore.createCustomer({
+        workspaceId: wsA,
+        displayName: 'Trần Văn Hùng',
+        notes: 'Customer for concurrent unlink race test',
+        customFields: {},
+        contactPoints: [
+          { kind: 'phone', normalizedValue: '+84977111222', maskedValue: '+8497***222', isPrimary: true },
+        ],
+        actorId: adminA,
+      });
+
+      const org = await store.createOrganization({
+        workspaceId: wsA,
+        displayName: 'Công ty Cổ phần Alpha',
+        organizationKind: 'corporate_sponsor',
+        notes: null,
+        customFields: {},
+        actorId: adminA,
+      });
+
+      await store.appendCustomerOrgLink({
+        workspaceId: wsA,
+        organizationId: org.id,
+        customerId: customer.customer.id,
+        relationshipRole: 'employee',
+        action: 'link',
+        reason: 'Confirmed corporate sponsor employee',
+        evidenceRef: 'contract:alpha-1',
+        actorId: adminA,
+      });
+
+      // Bare org membership without deals/orders must NOT false-positive
+      expect(await store.hasActiveDownstreamReferences(wsA, [`organization:${org.id}`])).toBe(false);
+
+      // Create active IdentityLinkRecord BEFORE downstream deal exists (stored flag starts false)
+      const activeLink = await store.createIdentityLink({
+        workspaceId: wsA,
+        linkType: 'customer_household_guardian_link',
+        sourceEntityRef: `organization:${org.id}`,
+        targetEntityRef: `customer:${customer.customer.id}`,
+        evidenceRefs: ['contract:alpha-1'],
+        reason: 'Initial verified sponsor association',
+        actorUserId: adminA,
+      });
+      expect(activeLink.hasDownstreamReference).toBe(false);
+
+      // Now attach a downstream crm_deal and conversation link to the customer/lead
+      const deal = await crmStore.createDeal({
+        workspaceId: wsA,
+        leadId,
+        customerId: customer.customer.id,
+        productId: null,
+        pipelineId: 'edu-admissions-default',
+        stageKey: 'inquiry_received',
+        title: 'Alpha Corporate Package',
+        expectedValueMinor: 12_000_000,
+        currency: 'VND',
+        customFieldValues: {},
+        actorId: adminA,
+      });
+      await crmStore.upsertLeadExtension({
+        workspaceId: wsA,
+        leadId,
+        intakeMode: 'conversation_link',
+        sourceChannel: 'pancake',
+        conversationId: 'conv-alpha-race-75',
+        connectionId: null,
+        phoneNormalized: null,
+        phoneMasked: null,
+        emailNormalized: null,
+        emailMasked: null,
+        customFieldValues: {},
+        isSynthetic: false,
+        actorId: adminA,
+      });
+
+      expect(await store.hasActiveDownstreamReferences(wsA, [`organization:${org.id}`])).toBe(true);
+      expect(await store.hasActiveDownstreamReferences(wsA, [`deal:${deal.id}`])).toBe(true);
+      expect(await store.hasActiveDownstreamReferences(wsA, ['external_identity:conv-alpha-race-75'])).toBe(true);
+      expect(await store.hasActiveDownstreamReferences(wsB, [`organization:${org.id}`])).toBe(false);
+
+      // Race two independent PostgreSQL connections attempting to unlink the same active link simultaneously
+      const [res1, res2] = await Promise.all([
+        store.unlinkIdentityLink({
+          workspaceId: wsA,
+          targetLinkId: activeLink.id,
+          actorUserId: 'manager-conn-1',
+          reason: 'Concurrent reversal attempt 1',
+          evidenceRef: 'ticket:race-1',
+          emittedAlertCode: null,
+        }),
+        store2.unlinkIdentityLink({
+          workspaceId: wsA,
+          targetLinkId: activeLink.id,
+          actorUserId: 'manager-conn-2',
+          reason: 'Concurrent reversal attempt 2',
+          evidenceRef: 'ticket:race-2',
+          emittedAlertCode: null,
+        }),
+      ]);
+
+      const winners = [res1, res2].filter((r): r is NonNullable<typeof r> => r !== null);
+      const losers = [res1, res2].filter((r) => r === null);
+      expect(winners).toHaveLength(1);
+      expect(losers).toHaveLength(1);
+      expect(winners[0].link.status).toBe('unlinked');
+      expect(winners[0].unlinkRecord.emittedAlertCode).toBe(IDENTITY_LINK_REVERSED_ALERT);
+      expect(winners[0].unlinkRecord.physicalDeletionPerformed).toBe(false);
+
+      // Verify exactly 1 unlink record and 1 audit record exist in PostgreSQL (zero double-unlink)
+      const unlinkRows = await db.query<{ emitted_alert_code: string | null }>(
+        `SELECT emitted_alert_code FROM crm_identity_unlink_record
+          WHERE workspace_id = $1 AND target_link_id = $2`,
+        [wsA, activeLink.id],
+      );
+      expect(unlinkRows.rows).toEqual([{ emitted_alert_code: IDENTITY_LINK_REVERSED_ALERT }]);
+
+      const auditRows = await db.query<{ id: string }>(
+        `SELECT id FROM audit_record
+          WHERE workspace_id = $1 AND entity_id = $2 AND event_type = 'IDENTITY_LINK_UNLINKED'`,
+        [wsA, activeLink.id],
+      );
+      expect(auditRows.rows).toHaveLength(1);
+    } finally {
+      await db2.onModuleDestroy();
+    }
+  });
 });

@@ -31,7 +31,7 @@ const PANCAKE_CONNECTORS: readonly ConnectorManifest[] = [
     version: '1.0.0',
     official: true,
     authStrategies: ['page-access-token'],
-    executionMechanisms: ['rest-api', 'webhook'],
+    executionMechanisms: ['rest-api'],
     runtimeLocation: 'server',
     fields: [
       {
@@ -73,7 +73,7 @@ const PANCAKE_CONNECTORS: readonly ConnectorManifest[] = [
       resourceDiscovery: true,
       initialSync: true,
       incrementalSync: true,
-      webhooks: true,
+      webhooks: false,
       historicalBackfill: true,
     }),
     prerequisites: [
@@ -142,7 +142,7 @@ const PANCAKE_CONNECTORS: readonly ConnectorManifest[] = [
     version: '1.0.0',
     official: true,
     authStrategies: ['api-key'],
-    executionMechanisms: ['rest-api', 'webhook'],
+    executionMechanisms: ['rest-api'],
     runtimeLocation: 'server',
     fields: [
       {
@@ -184,12 +184,12 @@ const PANCAKE_CONNECTORS: readonly ConnectorManifest[] = [
       resourceDiscovery: true,
       initialSync: true,
       incrementalSync: true,
-      webhooks: true,
+      webhooks: false,
       historicalBackfill: true,
     }),
     prerequisites: [
       'Cấp Pancake POS Shop ID và API Key chỉ đọc cho cửa hàng thử nghiệm',
-      'Xác nhận webhook đơn hàng POS và bật kho lưu trữ bí mật kết nối live',
+      'Bật kho lưu trữ bí mật kết nối live và cấu hình đồng bộ chỉ đọc qua REST API',
     ],
   },
 ];
@@ -198,11 +198,11 @@ const ZALO_OA_CONNECTORS: readonly ConnectorManifest[] = [
   {
     connectorId: 'zalo-oa-oauth',
     providerId: 'zalo-oa',
-    displayName: 'Zalo Official Account · OAuth 2.0 (PKCE) + Webhook',
+    displayName: 'Zalo Official Account · OAuth 2.0 (PKCE)',
     version: '1.0.0',
     official: true,
     authStrategies: ['oauth2-pkce', 'oauth2-auth-code'],
-    executionMechanisms: ['rest-api', 'webhook'],
+    executionMechanisms: ['rest-api'],
     runtimeLocation: 'server',
     fields: [
       { name: 'oaId', label: 'Zalo Official Account ID', type: 'text', required: true, placeholder: '2345678901234567890', helperText: 'Mã Official Account đã xác thực doanh nghiệp và kích hoạt gói phù hợp.' },
@@ -219,10 +219,10 @@ const ZALO_OA_CONNECTORS: readonly ConnectorManifest[] = [
     connectEndpoint: '/v1/integrations/connectors/zalo-oa/connect',
     syncExecutable: true,
     officialAdminUrl: 'https://developers.zalo.me/apps',
-    capabilities: caps('oauth2', { resourceDiscovery: true, initialSync: true, incrementalSync: true, webhooks: true, credentialRefresh: true }),
+    capabilities: caps('oauth2', { resourceDiscovery: true, initialSync: true, incrementalSync: true, webhooks: false, credentialRefresh: true }),
     prerequisites: [
       'Cấu hình Zalo App, domain callback HTTPS và OA Secret Key',
-      'Hoàn tất xét duyệt Zalo App và xác nhận gói OA hỗ trợ webhook hội thoại',
+      'Hoàn tất xét duyệt Zalo App và xác nhận gói OA hỗ trợ truy vấn hội thoại chỉ đọc qua REST API',
     ],
   },
 ];

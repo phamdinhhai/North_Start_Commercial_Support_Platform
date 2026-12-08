@@ -7,6 +7,7 @@ import type { KnowledgeService } from '../knowledge/knowledge.service';
 import { requirePilotLeadAccess } from '../pilot/lead-access';
 import type { PilotLoopService } from '../pilot/pilot-loop.service';
 import type { SourceIntegrationService } from '../source-integration/source-integration.service';
+import { getCopilotPhrasing, type CopilotPhrasingTemplate } from './copilot-phrasing';
 
 export type CopilotProvider = 'pancake' | 'meta-page' | 'zalo-personal' | 'zalo-oa';
 export type CopilotEvidenceTier = 'Confirmed' | 'Inferred' | 'Unknown';
@@ -79,8 +80,8 @@ interface NormalizedUtterance {
 
 const ALLOWED_ROLES = new Set<AuthRole>(['admin', 'manager', 'sales']);
 const ALLOWED_PROVIDERS = new Set<string>(['pancake', 'meta-page', 'zalo-personal', 'zalo-oa']);
-const ALLOWED_CONVERSATION_KEYS = new Set(['connectionId', 'conversationId', 'pageId', 'provider']);
-const ALLOWED_LEAD_KEYS = new Set(['leadId']);
+const ALLOWED_CONVERSATION_KEYS = new Set(['connectionId', 'conversationId', 'pageId', 'provider', 'workspaceProfileKey']);
+const ALLOWED_LEAD_KEYS = new Set(['leadId', 'workspaceProfileKey']);
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const IDENTIFIER_RE = /^[A-Za-z0-9=+\/_.:-]{1,256}$/;
 const CONTROL_CHAR_RE = /[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/;
@@ -210,7 +211,23 @@ export class AiSalesCopilotService {
     private readonly leadAccessPolicy: LeadAccessPolicy,
     private readonly syntheticWorkspace = false,
     private readonly clock: () => Date = () => new Date(),
+    private readonly defaultWorkspaceProfileKey?: string,
   ) {}
+
+  private resolveProfileKey(rawProfileKey: unknown): string | null {
+    if (rawProfileKey === undefined || rawProfileKey === null) {
+      return this.defaultWorkspaceProfileKey ?? null;
+    }
+    if (
+      typeof rawProfileKey !== 'string' ||
+      rawProfileKey.trim().length === 0 ||
+      rawProfileKey.length > 64 ||
+      CONTROL_CHAR_RE.test(rawProfileKey)
+    ) {
+      throw new AiSalesCopilotError('INPUT_INVALID', 400);
+    }
+    return rawProfileKey.trim();
+  }
 
   private authorize(actor: AuthContext | null | undefined): AuthContext {
     if (!actor || !hasValidIdentity(actor.workspaceId) || !hasValidIdentity(actor.userId)) {
@@ -232,6 +249,7 @@ export class AiSalesCopilotService {
     const record = this.parseObject(body, ALLOWED_CONVERSATION_KEYS);
     const { connectionId, conversationId, pageId } = record;
     const provider = record.provider === undefined ? 'pancake' : record.provider;
+    const workspaceProfileKey = this.resolveProfileKey(record.workspaceProfileKey);
     if (
       typeof connectionId !== 'string' || !UUID_RE.test(connectionId) ||
       typeof conversationId !== 'string' || !IDENTIFIER_RE.test(conversationId) ||
@@ -256,13 +274,14 @@ export class AiSalesCopilotService {
       mode: 'CONVERSATION_ANALYSIS',
       subject: { connectionId, conversationId, pageId, provider, verification: context.verification },
       utterances, truncated: Boolean(context.messageHistoryTruncated),
-      hasOverdueWork: false, leadDisplayName: null, leadStatus: null,
+      hasOverdueWork: false, leadDisplayName: null, leadStatus: null, workspaceProfileKey,
     });
   }
 
   async analyzeLead(actor: AuthContext | null, body: unknown): Promise<CopilotAnalysisResult> {
     const auth = this.authorize(actor);
     const record = this.parseObject(body, ALLOWED_LEAD_KEYS);
+    const workspaceProfileKey = this.resolveProfileKey(record.workspaceProfileKey);
     if (typeof record.leadId !== 'string' || !UUID_RE.test(record.leadId)) throw new AiSalesCopilotError('INPUT_INVALID', 400);
     const leadId = record.leadId;
     const state = await this.pilotLoop.get(leadId as LeadId);
@@ -311,7 +330,7 @@ export class AiSalesCopilotService {
     return this.buildFourTierAnalysis(auth, {
       mode: 'LEAD_ANALYSIS',
       subject: { leadId: leadState.lead.id, displayName: leadState.lead.displayName, status: leadState.lead.status, envelopeId: leadState.sourceEnvelopeId ?? null },
-      utterances, truncated: false, hasOverdueWork, leadDisplayName: leadState.lead.displayName, leadStatus: leadState.lead.status,
+      utterances, truncated: false, hasOverdueWork, leadDisplayName: leadState.lead.displayName, leadStatus: leadState.lead.status, workspaceProfileKey,
     });
   }
 
@@ -325,9 +344,11 @@ export class AiSalesCopilotService {
       readonly hasOverdueWork: boolean;
       readonly leadDisplayName: string | null;
       readonly leadStatus: string | null;
+      readonly workspaceProfileKey: string | null;
     },
   ): Promise<CopilotAnalysisResult> {
     const { utterances } = input;
+    const phrasing = getCopilotPhrasing(input.workspaceProfileKey);
     const customerCount = utterances.filter((u) => u.speaker === 'customer').length;
     const staffCount = utterances.filter((u) => u.speaker === 'staff').length;
     const unknownCount = utterances.length - customerCount - staffCount;
@@ -351,7 +372,7 @@ export class AiSalesCopilotService {
       advisoryOnly: true,
       fields: Object.freeze({ current_level: levelNeed.value, target_course: courseNeed.value, learning_goal: goalNeed.value, preferred_schedule: scheduleNeed.value }),
     });
-    const nextBestAction = this.recommendNextBestAction(utterances, latestCustomer, extractedNeeds, objections, input.hasOverdueWork);
+    const nextBestAction = this.recommendNextBestAction(utterances, latestCustomer, extractedNeeds, objections, input.hasOverdueWork, phrasing);
 
     // Tier 3: Real-KB Grounded Reply Draft & Handoff Brief
     const terms = latestCustomer?.text.slice(0, 500).match(/[\p{L}\p{N}]{2,32}/gu)?.slice(0, 10).join(' ').slice(0, 256).trim();
@@ -373,9 +394,9 @@ export class AiSalesCopilotService {
         })));
         if (sources.length > 0) {
           draftStatus = 'DRAFT_AVAILABLE';
-          replyDraft = 'Chào anh/chị, cảm ơn anh/chị đã quan tâm. Dưới đây là thông tin tham khảo từ tài liệu chính thức của trung tâm:\n\n' +
+          replyDraft = phrasing.draftIntro +
             sources.map((src, idx) => `[${idx + 1}] ${src.title}: ${src.excerpt}`).join('\n\n') +
-            '\n\nAnh/chị vui lòng phản hồi để tư vấn viên hỗ trợ lộ trình và lịch học phù hợp nhất.';
+            phrasing.draftOutro;
         } else {
           draftStatus = 'NO_SUPPORTED_KNOWLEDGE';
         }
@@ -404,6 +425,7 @@ export class AiSalesCopilotService {
     needs: readonly CopilotExtractedNeed[],
     objections: readonly CopilotObjection[],
     hasOverdueWork: boolean,
+    phrasing: CopilotPhrasingTemplate,
   ): CopilotNextBestAction {
     const last = utterances.length > 0 ? utterances[utterances.length - 1] : null;
     const lastMs = last?.observedAt ? Date.parse(last.observedAt) : Number.NaN;
@@ -417,20 +439,20 @@ export class AiSalesCopilotService {
     }
     const corpus = utterances.filter((u) => u.speaker === 'customer').map((u) => u.text).join(' ');
     if (/đặt\s*cọc|đóng\s*cọc|giữ\s*chỗ|chuyển\s*khoản|đăng\s*ký\s*(ngay|luôn|học)|deposit|enroll/iu.test(corpus)) {
-      return { actionCode: 'FOLLOW_UP_DEPOSIT', label: 'Theo sát xác nhận đăng ký & giữ chỗ', rationale: 'Khách hàng thể hiện tín hiệu sẵn sàng đăng ký hoặc hỏi quy trình giữ chỗ/đặt cọc.' };
+      return { actionCode: 'FOLLOW_UP_DEPOSIT', label: phrasing.depositLabel, rationale: phrasing.depositRationale };
     }
-    if (objections.some((o) => o.kind === 'tuition' || o.kind === 'schedule') || /học\s*phí|lịch\s*khai\s*giảng|lịch\s*học|trả\s*góp|tuition|schedule/iu.test(corpus)) {
-      return { actionCode: 'SEND_TUITION_AND_SCHEDULE', label: 'Gửi bảng học phí & lịch khai giảng phù hợp', rationale: 'Khách hàng đang quan tâm hoặc còn băn khoăn về học phí và khung giờ học.' };
+    if (objections.some((o) => o.kind === 'tuition' || o.kind === 'schedule') || /học\s*phí|lịch\s*khai\s*giảng|lịch\s*học|trả\s*góp|tuition|schedule|price|fee|báo\s*giá/iu.test(corpus)) {
+      return { actionCode: 'SEND_TUITION_AND_SCHEDULE', label: phrasing.pricingScheduleLabel, rationale: phrasing.pricingScheduleRationale };
     }
     const course = needs.find((n) => n.field === 'courseInterest')?.value;
     const level = needs.find((n) => n.field === 'levelSignal')?.value;
     const goal = needs.find((n) => n.field === 'goalSignal')?.value;
     if (/test\s*đầu\s*vào|kiểm\s*tra\s*trình\s*độ|xếp\s*lớp|placement/iu.test(corpus) || ((course || goal) && (!level || level === 'Beginner / Mất gốc'))) {
       return {
-        actionCode: 'BOOK_LEVEL_TEST', label: 'Đề xuất đặt lịch kiểm tra trình độ đầu vào',
-        rationale: latestCustomer ? 'Khách hàng đã có định hướng khóa học/mục tiêu nhưng cần đánh giá trình độ để xếp lớp chính xác.' : 'Cần xác nhận trình độ hiện tại để đề xuất lộ trình học.',
+        actionCode: 'BOOK_LEVEL_TEST', label: phrasing.assessmentLabel,
+        rationale: latestCustomer ? phrasing.assessmentRationaleWithInquiry : phrasing.assessmentRationaleFallback,
       };
     }
-    return { actionCode: 'CLARIFY_NEEDS', label: 'Khai thác thêm mục tiêu, trình độ và lịch học mong muốn', rationale: 'Chưa đủ tín hiệu xác nhận về khóa học, trình độ hoặc thời gian học phù hợp.' };
+    return { actionCode: 'CLARIFY_NEEDS', label: phrasing.clarifyLabel, rationale: phrasing.clarifyRationale };
   }
 }

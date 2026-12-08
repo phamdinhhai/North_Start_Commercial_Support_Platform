@@ -53,6 +53,11 @@ export interface WorkflowAutomationStore {
   getWorkspaceRules(workspaceId: string): Promise<WorkflowWorkspaceRulesView>;
   saveWorkspaceRules(input: SaveWorkspaceRulesInput): Promise<WorkflowWorkspaceRulesView>;
   /**
+   * Server-authoritative discovery of workspaces with active automation rules
+   * (killSwitchActive = false and at least 1 enabled bounded rule).
+   */
+  listWorkspacesWithActiveRules(): Promise<readonly string[]>;
+  /**
    * Evaluates the enabled bounded rules against live workspace records (read-only).
    * Never mutates commercial entities or dispatches external messages (I-03).
    */

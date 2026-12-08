@@ -1,14 +1,21 @@
-import { createPrivateKey, createSign } from 'node:crypto';
 import type { AuthContext } from '../../ports/auth';
 import {
   CredentialBrokerError, type ConnectorCapability, type CredentialBrokerPort,
   type ResolvedCredentialLease, type ServiceAccountBundle,
 } from '../../ports/connector-credential-bundle';
-import { IntegrationSyncError, type ConnectorSyncDispatchOutcome, type ConnectorSyncHandler } from '../../ports/integration-sync';
+import {
+  IntegrationSyncError, type ConnectorSyncDispatchOutcome,
+  type ConnectorSyncHandler, type ConnectorSyncOutcome,
+} from '../../ports/integration-sync';
 import type { ProviderExecutionMode, RuntimeClassification } from '../../ports/runtime-policy';
 import { SourceIntegrationError, type SourceConnection } from '../../ports/source-observation';
 import { resolveRuntimeClassification } from '../runtime/runtime-policy';
 import type { SourceIntegrationService } from '../source-integration/source-integration.service';
+import {
+  AdsConnectorDestinationBridge,
+  formatAdsSyncNextAction,
+  type AdsBridgePersistResult,
+} from './ads-connector-destination.bridge';
 import { AesGcmCredentialBroker, deriveCustodyKeyFromEnv } from './aes-gcm-credential-broker';
 import {
   defaultGoogleAdsFetcher,
@@ -18,6 +25,13 @@ import {
   type GoogleAdsHttpResponse,
   type GoogleAdsLiveBindingRecorder,
 } from './google-ads-oauth-connector.service';
+import {
+  exchangeGoogleAdsSaAccessToken,
+  GoogleAdsSaProtocolError,
+  resolveGoogleAdsSaTokenEndpoint,
+  validateGoogleAdsSaDeveloperToken,
+  validateGoogleAdsSaPrivateKey,
+} from './google-ads-sa-auth';
 
 export const GOOGLE_ADS_SA_CONNECTOR_SERVICE = Symbol('GOOGLE_ADS_SA_CONNECTOR_SERVICE');
 export const GOOGLE_ADS_SA_CONNECTOR_ID = 'google-ads-service-account';
@@ -29,7 +43,6 @@ const GOOGLE_ADS_READ_SCOPES: readonly string[] = ['https://www.googleapis.com/a
 const UUID_RE = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const EMAIL_RE = /^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/;
 const PROJECT_ID_RE = /^[a-z][a-z0-9-]{4,61}[a-z0-9]$/;
-const PEM_RE = /^-----BEGIN (?:RSA )?PRIVATE KEY-----\n([A-Za-z0-9+/=\n]{16,})\n-----END (?:RSA )?PRIVATE KEY-----$/;
 const MAX_CAMPAIGNS_PER_SYNC = 100;
 const DEFAULT_TIMEOUT_MS = 10_000;
 
@@ -48,10 +61,12 @@ export class GoogleAdsServiceAccountConnectorError extends Error {
 
 export interface ConnectGoogleAdsServiceAccountInput {
   readonly customerId: string; readonly clientEmail: string; readonly projectId: string;
-  readonly privateKeyPem: string; readonly baseUrl?: string;
+  readonly privateKeyPem: string; readonly developerToken?: string;
+  readonly loginCustomerId?: string; readonly baseUrl?: string;
 }
 export interface RotateGoogleAdsServiceAccountInput {
   readonly privateKeyPem: string; readonly clientEmail?: string; readonly projectId?: string;
+  readonly developerToken?: string; readonly loginCustomerId?: string;
   readonly baseUrl?: string; readonly expectedVersion?: number;
 }
 export interface SyncGoogleAdsServiceAccountInput { readonly limit?: number; }
@@ -69,9 +84,14 @@ export interface GoogleAdsServiceAccountSyncResult {
   /** OPEN: MM-1 — Attribution remains explicitly UNKNOWN; never inferred from ad reporting. */
   readonly attributionState: 'UNKNOWN';
   readonly adMutationsAttempted: 0; readonly completeness: 'UNKNOWN'; readonly syncedAt: string;
+  readonly persistence: AdsBridgePersistResult;
+  readonly syncOutcome: ConnectorSyncOutcome;
+  readonly cursorWatermark: string | null;
 }
 interface GoogleAdsSaStoredBundle extends ServiceAccountBundle {
   readonly customerId: string;
+  readonly developerToken: string;
+  readonly loginCustomerId: string | null;
   readonly baseUrl: string;
 }
 
@@ -93,24 +113,16 @@ const SYNC_ERROR_MAP: Readonly<Record<string, [IntegrationSyncError['code'], num
   CONNECTION_NOT_FOUND: ['CONNECTION_NOT_FOUND', 404], SOURCE_INTEGRATION_DISABLED: ['SOURCE_INTEGRATION_DISABLED', 404],
 };
 
-/** Validates PEM structure without ever logging or echoing the private key material. */
+/** Validates PEM structure & cryptographic key parsing without echoing private key material. */
 export function validateServiceAccountPem(raw: unknown): string {
-  if (typeof raw !== 'string') {
-    throw new GoogleAdsServiceAccountConnectorError('INPUT_INVALID', 400, 'privateKeyPem must be a PEM-formatted private key string');
-  }
-  const normalized = raw.replace(/\r\n/g, '\n').replace(/\\n/g, '\n').trim();
-  if (normalized.length < 64 || normalized.length > 16384 || /[\x00-\x09\x0b-\x1f\x7f]/.test(normalized)) {
+  try {
+    return validateGoogleAdsSaPrivateKey(raw);
+  } catch (error) {
+    if (error instanceof GoogleAdsSaProtocolError) {
+      throw new GoogleAdsServiceAccountConnectorError(error.code, error.status, error.message);
+    }
     throw new GoogleAdsServiceAccountConnectorError('INPUT_INVALID', 400, 'privateKeyPem format is invalid');
   }
-  const match = PEM_RE.exec(normalized);
-  if (!match) {
-    throw new GoogleAdsServiceAccountConnectorError('INPUT_INVALID', 400, 'privateKeyPem must contain valid BEGIN/END PRIVATE KEY markers');
-  }
-  const body = match[1]!.replace(/\n/g, '');
-  if (body.length < 16 || !/^[A-Za-z0-9+/]+=*$/.test(body)) {
-    throw new GoogleAdsServiceAccountConnectorError('INPUT_INVALID', 400, 'privateKeyPem body must be valid base64');
-  }
-  return normalized;
 }
 
 /** SSRF-safe Google Ads Service Account origin allowlist (live: https://googleads.googleapis.com; synthetic: loopback). */
@@ -137,8 +149,10 @@ function parseSafeUrl(raw: string): URL {
   try { return new URL(raw); } catch { throw new GoogleAdsServiceAccountConnectorError('BASE_URL_NOT_ALLOWED', 400, 'Invalid baseUrl format'); }
 }
 
-/** Read-only Google Ads Service Account Connector Service. */
+/** Read-only Google Ads Service Account Connector Service with OAuth2 JWT-bearer exchange & developer-token header enforcement. */
 export class GoogleAdsServiceAccountConnectorService {
+  private readonly destinationBridge: AdsConnectorDestinationBridge;
+
   constructor(
     private readonly source: GoogleAdsConnectorSourcePort | SourceIntegrationService,
     private readonly broker: CredentialBrokerPort = new AesGcmCredentialBroker(deriveCustodyKeyFromEnv(process.env, { allowEphemeralTestFallback: true })),
@@ -146,7 +160,11 @@ export class GoogleAdsServiceAccountConnectorService {
     private readonly resolveRuntime: () => Pick<RuntimeClassification, 'deploymentMode' | 'providerExecutionMode' | 'liveProvidersAuthorized'> = () => resolveRuntimeClassification(),
     private readonly now: () => Date = () => new Date(),
     private readonly bindingRecorder: GoogleAdsLiveBindingRecorder | null = null,
-  ) {}
+    destinationBridge: AdsConnectorDestinationBridge | null = null,
+    private readonly resolveDeveloperToken: () => string | undefined = () => process.env.GOOGLE_ADS_DEVELOPER_TOKEN,
+  ) {
+    this.destinationBridge = destinationBridge ?? new AdsConnectorDestinationBridge(null, null);
+  }
 
   async validateAndConnect(ctx: AuthContext | null, input: ConnectGoogleAdsServiceAccountInput): Promise<GoogleAdsServiceAccountConnectionResult> {
     const actor = this.requireAdmin(ctx);
@@ -155,15 +173,15 @@ export class GoogleAdsServiceAccountConnectorService {
     const clientEmail = this.validateEmail(input?.clientEmail);
     const projectId = this.validateProjectId(input?.projectId);
     const privateKeyPem = validateServiceAccountPem(input?.privateKeyPem);
+    const developerToken = this.validateDeveloperToken(input?.developerToken ?? this.resolveDeveloperToken());
+    const loginCustomerId = this.validateOptionalLoginCustomerId(input?.loginCustomerId);
     const baseUrl = resolveAllowedGoogleAdsSaBaseUrl(executionMode, input?.baseUrl);
-
-    if (executionMode === 'live') this.assertCryptographicPrivateKey(privateKeyPem);
 
     const route: SourceConnection['route'] = executionMode === 'live' ? 'google-ads-live' : 'google-ads-synthetic';
     const connection = await this.callSource(() => this.source.createConnection(actor, { provider: 'google-ads', route, pageId: customerId }));
     const bundle: GoogleAdsSaStoredBundle = {
       strategy: 'service-account', clientEmail, privateKeyPem, projectId,
-      scopes: GOOGLE_ADS_READ_SCOPES, customerId, baseUrl,
+      scopes: GOOGLE_ADS_READ_SCOPES, customerId, developerToken, loginCustomerId, baseUrl,
     };
     const allowedCapabilities: readonly ConnectorCapability[] = ['read', 'validate', 'sync'];
     const metadata = await this.broker.store(actor, {
@@ -188,18 +206,23 @@ export class GoogleAdsServiceAccountConnectorService {
     if (input?.expectedVersion !== undefined && (!Number.isSafeInteger(input.expectedVersion) || input.expectedVersion < 1)) {
       throw new GoogleAdsServiceAccountConnectorError('INPUT_INVALID', 400, 'expectedVersion must be a positive integer');
     }
-    if (executionMode === 'live') this.assertCryptographicPrivateKey(privateKeyPem);
 
     const connection = await this.loadActiveConnection(actor, connectionId);
     this.assertConnectionExecutionMode(connection, executionMode);
     const lease = await this.resolveLease(actor, connection, 'validate', executionMode);
     const clientEmail = input?.clientEmail !== undefined ? this.validateEmail(input.clientEmail) : lease.bundle.clientEmail;
     const projectId = input?.projectId !== undefined ? this.validateProjectId(input.projectId) : lease.bundle.projectId;
+    const developerToken = this.validateDeveloperToken(
+      input?.developerToken ?? lease.bundle.developerToken ?? this.resolveDeveloperToken(),
+    );
+    const loginCustomerId = input?.loginCustomerId !== undefined
+      ? this.validateOptionalLoginCustomerId(input.loginCustomerId)
+      : lease.bundle.loginCustomerId ?? null;
     const baseUrl = resolveAllowedGoogleAdsSaBaseUrl(executionMode, input?.baseUrl ?? lease.bundle.baseUrl);
 
     const nextBundle: GoogleAdsSaStoredBundle = {
       strategy: 'service-account', clientEmail, privateKeyPem, projectId,
-      scopes: GOOGLE_ADS_READ_SCOPES, customerId: connection.pageId, baseUrl,
+      scopes: GOOGLE_ADS_READ_SCOPES, customerId: connection.pageId, developerToken, loginCustomerId, baseUrl,
     };
     let metadata;
     try { metadata = await this.broker.rotate(actor, connection.id, nextBundle, input?.expectedVersion); }
@@ -245,12 +268,26 @@ export class GoogleAdsServiceAccountConnectorService {
     this.assertConnectionExecutionMode(connection, executionMode);
     const lease = await this.resolveLease(actor, connection, 'sync', executionMode);
     const baseUrl = resolveAllowedGoogleAdsSaBaseUrl(executionMode, lease.bundle.baseUrl);
-    const rows = await this.executeBoundedSearch(baseUrl, connection.pageId, lease.bundle, executionMode, limit);
+    const rows = (await this.executeBoundedSearch(baseUrl, connection.pageId, lease.bundle, executionMode, limit)).slice(0, limit);
+    const syncedAt = this.now().toISOString();
+    const persistence = await this.destinationBridge.persistBatch({
+      workspaceId: actor.workspaceId,
+      connectionId: connection.id,
+      connectorId: GOOGLE_ADS_SA_CONNECTOR_ID,
+      provider: 'google-ads',
+      advertiserScope: connection.pageId,
+      credentialVersion: lease.metadata.credentialVersion,
+      executionMode,
+      rows,
+      queryShape: 'google_ads.service_account.campaign_search',
+      syncedAt,
+    });
 
     return {
       connectionId: connection.id, provider: 'google-ads', connectorId: GOOGLE_ADS_SA_CONNECTOR_ID,
-      customerId: connection.pageId, executionMode, campaignsCount: Math.min(rows.length, limit),
-      attributionState: 'UNKNOWN', adMutationsAttempted: 0, completeness: 'UNKNOWN', syncedAt: this.now().toISOString(),
+      customerId: connection.pageId, executionMode, campaignsCount: rows.length,
+      attributionState: 'UNKNOWN', adMutationsAttempted: 0, completeness: 'UNKNOWN', syncedAt,
+      persistence, syncOutcome: persistence.syncOutcome, cursorWatermark: persistence.cursorWatermark,
     };
   }
 
@@ -258,15 +295,36 @@ export class GoogleAdsServiceAccountConnectorService {
     baseUrl: string, customerId: string, bundle: GoogleAdsSaStoredBundle,
     executionMode: Exclude<ProviderExecutionMode, 'disabled'>, limit: number,
   ): Promise<unknown[]> {
+    const developerToken = this.validateDeveloperToken(bundle.developerToken ?? this.resolveDeveloperToken());
+    validateServiceAccountPem(bundle.privateKeyPem);
+    const tokenEndpoint = resolveGoogleAdsSaTokenEndpoint(executionMode, baseUrl);
+    let accessToken: string;
+    try {
+      accessToken = await exchangeGoogleAdsSaAccessToken({
+        fetcher: this.fetcher,
+        clientEmail: bundle.clientEmail,
+        privateKeyPem: bundle.privateKeyPem,
+        scopes: bundle.scopes,
+        tokenEndpoint,
+        now: this.now,
+        timeoutMs: DEFAULT_TIMEOUT_MS,
+      });
+    } catch (error) {
+      if (error instanceof GoogleAdsSaProtocolError) {
+        throw new GoogleAdsServiceAccountConnectorError(error.code, error.status, error.message);
+      }
+      throw new GoogleAdsServiceAccountConnectorError('TOKEN_VALIDATION_FAILED', 401, 'Service account OAuth2 token exchange failed');
+    }
+
     const url = new URL(`/${GOOGLE_ADS_API_VERSION}/customers/${encodeURIComponent(customerId)}/googleAds:search`, baseUrl);
     const headers: Record<string, string> = {
       accept: 'application/json',
       'content-type': 'application/json',
-      'x-goog-service-account-email': bundle.clientEmail,
+      authorization: `Bearer ${accessToken}`,
+      'developer-token': developerToken,
       'x-goog-user-project': bundle.projectId,
     };
-    const jwt = this.trySignJwtAssertion(bundle, executionMode);
-    if (jwt) headers.authorization = `Bearer ${jwt}`;
+    if (bundle.loginCustomerId) headers['login-customer-id'] = bundle.loginCustomerId;
 
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), DEFAULT_TIMEOUT_MS);
@@ -276,7 +334,7 @@ export class GoogleAdsServiceAccountConnectorService {
         method: 'POST',
         headers,
         body: JSON.stringify({
-          query: `SELECT campaign.id, campaign.name, campaign.status, metrics.impressions, metrics.clicks FROM campaign LIMIT ${limit}`,
+          query: `SELECT campaign.id, campaign.name, campaign.status, metrics.impressions, metrics.clicks, metrics.cost_micros FROM campaign LIMIT ${limit}`,
         }),
         redirect: 'error',
         signal: controller.signal,
@@ -285,13 +343,19 @@ export class GoogleAdsServiceAccountConnectorService {
     finally { clearTimeout(timer); }
 
     if (response.status === 401 || response.status === 403) {
-      throw new GoogleAdsServiceAccountConnectorError('TOKEN_VALIDATION_FAILED', 401, 'Google Ads API rejected the service account assertion');
+      throw new GoogleAdsServiceAccountConnectorError('TOKEN_VALIDATION_FAILED', 401, 'Google Ads API rejected the exchanged access token or developer token');
     }
     if (!response.ok) throw new GoogleAdsServiceAccountConnectorError('PROVIDER_UNAVAILABLE', 502, `Google Ads API returned HTTP ${response.status}`);
     let payload: unknown;
     try { payload = await response.json(); } catch { throw new GoogleAdsServiceAccountConnectorError('PROVIDER_RESPONSE_INVALID', 502, 'Invalid JSON from Google Ads API'); }
     const serialized = JSON.stringify(payload);
-    if (serialized.includes(bundle.privateKeyPem) || serialized.includes('BEGIN PRIVATE KEY') || serialized.includes('BEGIN RSA PRIVATE KEY')) {
+    if (
+      serialized.includes(bundle.privateKeyPem) ||
+      serialized.includes(developerToken) ||
+      serialized.includes(accessToken) ||
+      serialized.includes('BEGIN PRIVATE KEY') ||
+      serialized.includes('BEGIN RSA PRIVATE KEY')
+    ) {
       throw new GoogleAdsServiceAccountConnectorError('PROVIDER_RESPONSE_INVALID', 502, 'Provider response failed safety check');
     }
     if (!isRecord(payload)) throw new GoogleAdsServiceAccountConnectorError('PROVIDER_RESPONSE_INVALID', 502, 'Google Ads search response must be a JSON object');
@@ -307,36 +371,21 @@ export class GoogleAdsServiceAccountConnectorService {
     return payload.results;
   }
 
-  private assertCryptographicPrivateKey(pem: string): void {
-    try { createPrivateKey(pem); }
-    catch { throw new GoogleAdsServiceAccountConnectorError('TOKEN_VALIDATION_FAILED', 401, 'Service account private key could not be loaded'); }
-  }
-
-  private trySignJwtAssertion(bundle: GoogleAdsSaStoredBundle, executionMode: Exclude<ProviderExecutionMode, 'disabled'>): string | null {
+  private validateDeveloperToken(raw: unknown): string {
     try {
-      const key = createPrivateKey(bundle.privateKeyPem);
-      const iat = Math.floor(this.now().getTime() / 1000);
-      const header = Buffer.from(JSON.stringify({ alg: 'RS256', typ: 'JWT' })).toString('base64url');
-      const claims = Buffer.from(JSON.stringify({
-        iss: bundle.clientEmail,
-        scope: bundle.scopes.join(' '),
-        aud: 'https://oauth2.googleapis.com/token',
-        iat,
-        exp: iat + 300,
-      })).toString('base64url');
-      const signingInput = `${header}.${claims}`;
-      const signer = createSign('RSA-SHA256');
-      signer.update(signingInput);
-      signer.end();
-      return `${signingInput}.${signer.sign(key).toString('base64url')}`;
-    } catch {
-      if (executionMode === 'live') {
-        throw new GoogleAdsServiceAccountConnectorError('TOKEN_VALIDATION_FAILED', 401, 'Unable to sign service account JWT assertion');
+      return validateGoogleAdsSaDeveloperToken(raw);
+    } catch (error) {
+      if (error instanceof GoogleAdsSaProtocolError) {
+        throw new GoogleAdsServiceAccountConnectorError(error.code, error.status, error.message);
       }
-      return null;
+      throw new GoogleAdsServiceAccountConnectorError('INPUT_INVALID', 400, 'developerToken format is invalid');
     }
   }
-
+  private validateOptionalLoginCustomerId(raw: unknown): string | null {
+    if (raw === undefined || raw === null || raw === '') return null;
+    try { return normalizeGoogleAdsCustomerId(raw, 'loginCustomerId'); }
+    catch { throw new GoogleAdsServiceAccountConnectorError('INPUT_INVALID', 400, 'loginCustomerId must contain exactly 10 digits'); }
+  }
   private requireAdmin(ctx: AuthContext | null): AuthContext {
     if (!ctx?.workspaceId || !ctx.userId) throw new GoogleAdsServiceAccountConnectorError('UNAUTHORIZED', 401);
     if (ctx.isDemo || ctx.role !== 'admin') throw new GoogleAdsServiceAccountConnectorError('FORBIDDEN', 403);
@@ -422,11 +471,21 @@ export class GoogleAdsServiceAccountSyncHandler implements ConnectorSyncHandler 
     try {
       const meta = await this.broker.inspect(ctx, connection.id);
       const synced = await this.connector.syncCampaigns(ctx, connection.id);
+      const p = synced.persistence;
+      const state = p.syncOutcome === 'partial_persistence'
+        ? 'PARTIAL'
+        : p.syncOutcome === 'reauthorization_required'
+          ? 'REAUTHORIZATION_REQUIRED'
+          : 'COMPLETED';
       return {
-        connectorId: this.connectorId, state: 'COMPLETED', recordsAcquired: synced.campaignsCount,
-        counts: { pagesProcessed: 1, recordsAcquired: synced.campaignsCount, recordsPersisted: 0, newlyAdmitted: 0, duplicates: 0, failedRecords: 0 },
+        connectorId: this.connectorId, state, recordsAcquired: synced.campaignsCount,
+        counts: {
+          pagesProcessed: 1, recordsAcquired: synced.campaignsCount, recordsPersisted: p.recordsPersisted,
+          newlyAdmitted: p.newlyAdmitted, duplicates: p.duplicates, failedRecords: p.failedRecords,
+        },
         completeness: synced.completeness, credentialVersion: meta?.credentialVersion ?? null,
-        nextAction: `Chỉ đọc/đếm (chưa lưu vào kho đích AdsReportingStore, recordsPersisted=0/${synced.campaignsCount}): đã đọc ${synced.campaignsCount} chiến dịch Google Ads Service Account (phân bổ MM-1 giữ nguyên UNKNOWN); độ đầy đủ là UNKNOWN.`,
+        syncOutcome: synced.syncOutcome, cursorWatermark: synced.cursorWatermark,
+        nextAction: formatAdsSyncNextAction('Google Ads Service Account', p),
       };
     } catch (error) {
       const mapped = error instanceof GoogleAdsServiceAccountConnectorError ? SYNC_ERROR_MAP[error.code] : undefined;

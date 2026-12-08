@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   ADR012_ENTITY_PRIMITIVES,
+  IDENTITY_DUPLICATE_POLICY_DEFAULTS,
+  IDENTITY_DUPLICATE_SCORE_SEMANTICS,
   IDENTITY_LINK_REVERSED_ALERT,
   IdentityAssociationError,
   assertZeroAutoMerge,
@@ -31,6 +33,18 @@ describe('ADR-012 ID-1 Identity Association & Reversible Linking Policy', () => 
     ]);
     expect(assertZeroAutoMerge({ confidence: 1.0 }).autoMergePermitted).toBe(false);
     expectCode(() => assertZeroAutoMerge({ autoMergeRequested: true, confidence: 1.0 }), 'AUTO_MERGE_FORBIDDEN');
+  });
+
+  it('governs duplicate candidate scoring explicitly as heuristic signal tier, never measured probability', () => {
+    expect(Object.isFrozen(IDENTITY_DUPLICATE_POLICY_DEFAULTS)).toBe(true);
+    expect(IDENTITY_DUPLICATE_POLICY_DEFAULTS).toEqual({
+      windowDays: 7,
+      signalStrengthScore: 0.9,
+      scoreSemantics: IDENTITY_DUPLICATE_SCORE_SEMANTICS,
+    });
+    expect(IDENTITY_DUPLICATE_POLICY_DEFAULTS.scoreSemantics).toBe(
+      'heuristic_signal_tier_not_measured_probability',
+    );
   });
 
   it('enforces admin/manager authority, closed linkType, workspace isolation, and mandatory evidence + reason', () => {

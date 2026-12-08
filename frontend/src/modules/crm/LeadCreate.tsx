@@ -15,6 +15,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { EmptyState, ErrorNotice, PageTitle, useRemote } from '@/app/shared';
 import { northStart, NorthStartPermissionProvider, useSession, workspaceClassification } from '@/providers/north-start';
 import {
+  isCustomFieldRequiredAtIntake,
   resolveProfileCustomFields,
   type CrmCustomFieldDefinition,
   type CrmIntakeResponse,
@@ -76,23 +77,34 @@ function DynamicCustomFieldInput({
   onChange,
 }: {
   readonly field: CrmCustomFieldDefinition;
-  readonly value: string | boolean;
-  readonly onChange: (nextValue: string | boolean) => void;
+  readonly value: string;
+  readonly onChange: (nextValue: string) => void;
 }) {
   const inputId = `cf-intake-${field.key}`;
-  const labelText = field.required ? `${field.label} *` : field.label;
+  const requiredAtIntake = isCustomFieldRequiredAtIntake(field);
+  const labelText = requiredAtIntake ? `${field.label} *` : field.label;
+  const downstreamHint =
+    field.mandatoryContext && field.mandatoryContext !== 'none' && field.mandatoryContext !== 'intake'
+      ? 'Bắt buộc ở bước sau — không ép khi tiếp nhận'
+      : null;
 
   if (field.type === 'boolean') {
     return (
-      <div className="flex items-center gap-2 pt-5">
-        <input
+      <div className="grid gap-1.5">
+        <Label htmlFor={inputId}>{labelText}</Label>
+        <select
           id={inputId}
-          type="checkbox"
-          checked={Boolean(value)}
-          onChange={e => onChange(e.target.checked)}
+          required={requiredAtIntake}
+          value={value}
+          onChange={e => onChange(e.target.value)}
+          className="h-10 rounded-md border bg-background px-3 text-sm"
           data-testid={`intake-cf-${field.key}`}
-        />
-        <Label htmlFor={inputId} className="text-sm font-normal">{labelText}</Label>
+        >
+          <option value="">Chưa rõ (UNKNOWN)</option>
+          <option value="true">Có</option>
+          <option value="false">Không</option>
+        </select>
+        {downstreamHint && <p className="text-[11px] text-muted-foreground">{downstreamHint}</p>}
       </div>
     );
   }
@@ -103,8 +115,8 @@ function DynamicCustomFieldInput({
         <Label htmlFor={inputId}>{labelText}</Label>
         <select
           id={inputId}
-          required={Boolean(field.required)}
-          value={typeof value === 'string' ? value : ''}
+          required={requiredAtIntake}
+          value={value}
           onChange={e => onChange(e.target.value)}
           className="h-10 rounded-md border bg-background px-3 text-sm"
           data-testid={`intake-cf-${field.key}`}
@@ -114,6 +126,7 @@ function DynamicCustomFieldInput({
             <option key={opt} value={opt}>{opt}</option>
           ))}
         </select>
+        {downstreamHint && <p className="text-[11px] text-muted-foreground">{downstreamHint}</p>}
       </div>
     );
   }
@@ -125,12 +138,13 @@ function DynamicCustomFieldInput({
       <Input
         id={inputId}
         type={inputType}
-        required={Boolean(field.required)}
-        value={typeof value === 'string' ? value : ''}
+        required={requiredAtIntake}
+        value={value}
         onChange={e => onChange(e.target.value)}
         placeholder={field.placeholder ?? `Nhập ${field.label.toLowerCase()}...`}
         data-testid={`intake-cf-${field.key}`}
       />
+      {downstreamHint && <p className="text-[11px] text-muted-foreground">{downstreamHint}</p>}
     </div>
   );
 }
@@ -151,7 +165,7 @@ function RealLeadIntakeForm() {
   const [email, setEmail] = useState('');
   const [sourceChannel, setSourceChannel] = useState<CrmSourceChannelValue>('walk_in');
   const [utterance, setUtterance] = useState('');
-  const [customFieldValues, setCustomFieldValues] = useState<Record<string, string | boolean>>({});
+  const [customFieldValues, setCustomFieldValues] = useState<Record<string, string>>({});
   const [createDeal, setCreateDeal] = useState(false);
   const [expectedValueMinor, setExpectedValueMinor] = useState('');
 
@@ -178,6 +192,7 @@ function RealLeadIntakeForm() {
       email,
       utterance,
       customFieldValues,
+      customFieldDefs: activeCustomFields,
       createDeal,
       expectedValueMinor,
     });
@@ -334,7 +349,7 @@ function RealLeadIntakeForm() {
                       <DynamicCustomFieldInput
                         key={field.key}
                         field={field}
-                        value={customFieldValues[field.key] ?? (field.type === 'boolean' ? false : '')}
+                        value={customFieldValues[field.key] ?? ''}
                         onChange={nextVal => setCustomFieldValues(prev => ({ ...prev, [field.key]: nextVal }))}
                       />
                     ))}

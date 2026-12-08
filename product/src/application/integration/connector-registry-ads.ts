@@ -151,11 +151,11 @@ export const ADS_CONNECTORS: {
     {
       connectorId: 'meta-lead-ads-oauth',
       providerId: 'meta',
-      displayName: 'Meta Lead Ads & Page · OAuth 2.0 + Webhook',
+      displayName: 'Meta Lead Ads · Leadgen Forms (OAuth 2.0 / Graph API)',
       version: '1.0.0',
       official: true,
       authStrategies: ['oauth2-auth-code', 'page-access-token'],
-      executionMechanisms: ['graph-api', 'webhook'],
+      executionMechanisms: ['graph-api'],
       runtimeLocation: 'server',
       fields: [
         {
@@ -164,7 +164,7 @@ export const ADS_CONNECTORS: {
           type: 'text',
           required: true,
           placeholder: '109876543210987',
-          helperText: 'Mã Trang Facebook sở hữu biểu mẫu Lead Ads và hội thoại Messenger.',
+          helperText: 'Mã Trang Facebook sở hữu biểu mẫu Meta Lead Ads (leadgen_forms).',
         },
         {
           name: 'pageAccessToken',
@@ -172,7 +172,7 @@ export const ADS_CONNECTORS: {
           type: 'secret',
           required: true,
           placeholder: 'EAA...',
-          helperText: 'Page Access Token có quyền đọc hội thoại Trang chỉ đọc (không được ghi log).',
+          helperText: 'Page Access Token có quyền leads_retrieval và pages_read_engagement chỉ đọc (tách biệt pages_messaging, không ghi log).',
         },
         {
           name: 'baseUrl',
@@ -197,13 +197,13 @@ export const ADS_CONNECTORS: {
         resourceDiscovery: true,
         initialSync: true,
         incrementalSync: true,
-        webhooks: true,
+        webhooks: false,
         historicalBackfill: true,
         credentialRefresh: true,
       }),
       prerequisites: [
-        'Cấu hình Meta App, webhook verify token và endpoint HTTPS công khai',
-        'Hoàn tất App Review với quyền leads_retrieval và pages_read_engagement',
+        'Cấu hình Meta App và cấp Page Access Token chỉ đọc cho biểu mẫu Leadgen Forms',
+        'Hoàn tất App Review với quyền leads_retrieval và pages_read_engagement (không dùng pages_messaging)',
       ],
     },
   ],

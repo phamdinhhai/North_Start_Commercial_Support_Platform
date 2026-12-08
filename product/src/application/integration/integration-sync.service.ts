@@ -63,6 +63,7 @@ function normalizeDispatchCounts(outcome: ConnectorSyncDispatchOutcome): Integra
 function jobRecordToResponse(
   job: IntegrationSyncJobRecord,
   idempotentReplay: boolean,
+  extras?: { readonly syncOutcome?: ConnectorSyncDispatchOutcome['syncOutcome']; readonly cursorWatermark?: string | null },
 ): IntegrationSyncResponse {
   return {
     syncJobId: job.syncJobId,
@@ -83,6 +84,8 @@ function jobRecordToResponse(
     startedAt: job.startedAt,
     finishedAt: job.finishedAt,
     errorCode: job.errorCode,
+    ...(extras?.syncOutcome !== undefined ? { syncOutcome: extras.syncOutcome } : {}),
+    ...(extras?.cursorWatermark !== undefined ? { cursorWatermark: extras.cursorWatermark } : {}),
   };
 }
 
@@ -241,7 +244,10 @@ export class IntegrationSyncService {
             nextAction: dispatched.nextAction,
           },
         );
-        return jobRecordToResponse(finished, false);
+        return jobRecordToResponse(finished, false, {
+          syncOutcome: dispatched.syncOutcome,
+          cursorWatermark: dispatched.cursorWatermark,
+        });
       }
 
       if (
@@ -264,7 +270,10 @@ export class IntegrationSyncService {
             nextAction: dispatched.nextAction,
           },
         );
-        return jobRecordToResponse(failed, false);
+        return jobRecordToResponse(failed, false, {
+          syncOutcome: dispatched.syncOutcome,
+          cursorWatermark: dispatched.cursorWatermark,
+        });
       }
 
       // Async RUNNING connector: lease stays held until worker completes or expires.

@@ -246,24 +246,31 @@ describe('IdentityGraphService (ADR-012)', () => {
     expect(undone.unlinkRecord.emittedAlertCode).toBe('IDENTITY_LINK_REVERSED_REVIEW');
   });
 
-  it('extracts organization and contact_point typed UUIDs and detects downstream refs inside unlink tx (GR08-F07)', async () => {
+  it('extracts organization, contact_point, deal, and external_identity refs and detects downstream refs inside unlink tx (GR08-F07)', async () => {
     const custId = '11111111-1111-4111-8111-111111111111';
     const leadId = '22222222-2222-4222-8222-222222222222';
     const orgId = '33333333-3333-4333-8333-333333333333';
     const cpId = '44444444-4444-4444-8444-444444444444';
+    const dealId = '77777777-7777-4777-8777-777777777777';
+    const extId = 'pancake:page-1:conv-99';
     expect(
       extractTypedUuidRefs([
         `customer:${custId}`,
         `lead:${leadId}`,
         `organization:${orgId}`,
         `contact_point:${cpId}`,
+        `deal:${dealId}`,
+        `external_identity:${extId}`,
         'customer:not-a-uuid',
+        'deal:not-a-uuid',
       ]),
     ).toEqual({
       customerIds: [custId],
       leadIds: [leadId],
       organizationIds: [orgId],
       contactPointIds: [cpId],
+      dealIds: [dealId],
+      externalIdentityIds: [extId],
     });
 
     const query = vi.fn().mockResolvedValue({ rows: [{ exists_ref: true }] });
@@ -274,9 +281,24 @@ describe('IdentityGraphService (ADR-012)', () => {
     expect(hasRefs).toBe(true);
     expect(query).toHaveBeenCalledWith(
       expect.stringContaining('crm_customer_organization_link'),
-      ['ws-edu', [], [], [orgId], [cpId]],
+      ['ws-edu', [], [], [orgId], [cpId], [], []],
     );
     expect(query.mock.calls[0]?.[0]).toContain('crm_contact_point');
+    expect(query.mock.calls[0]?.[0]).toContain('source_episode_link');
+
+    const dealExtQuery = vi.fn().mockResolvedValue({ rows: [{ exists_ref: true }] });
+    expect(
+      await detectDownstreamReferences({ query: dealExtQuery } as unknown as PostgresService, 'ws-edu', [
+        `deal:${dealId}`,
+        `external_identity:${extId}`,
+      ]),
+    ).toBe(true);
+    expect(dealExtQuery).toHaveBeenCalledWith(
+      expect.stringContaining('source_episode_link'),
+      ['ws-edu', [], [], [], [], [dealId], [extId]],
+    );
+    expect(dealExtQuery.mock.calls[0]?.[0]).toContain('crm_deal');
+    expect(dealExtQuery.mock.calls[0]?.[0]).toContain('crm_order');
 
     const linkId = '55555555-5555-4555-8555-555555555555';
     const txQuery = vi
@@ -331,7 +353,7 @@ describe('IdentityGraphService (ADR-012)', () => {
     expect(txQuery).toHaveBeenNthCalledWith(
       2,
       expect.stringContaining('crm_contact_point'),
-      ['ws-edu', [], [], [orgId], [cpId]],
+      ['ws-edu', [], [], [orgId], [cpId], [], []],
     );
   });
 });

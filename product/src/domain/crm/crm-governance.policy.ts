@@ -230,10 +230,26 @@ export function previewWorkspaceConfigImpact(
     }
   }
 
-  const nextFieldKeys = new Set(proposedProfile.customFields.map((f) => f.key));
-  const removedCustomFieldKeys = currentProfile.customFields.filter((f) => !nextFieldKeys.has(f.key)).map((f) => f.key);
+  const nextFieldMap = new Map(proposedProfile.customFields.map((f) => [f.key, f]));
+  const removedCustomFieldKeys = currentProfile.customFields
+    .filter((f) => !nextFieldMap.has(f.key))
+    .map((f) => f.key);
+  const deprecatedCustomFieldKeys = currentProfile.customFields
+    .filter((cur) => {
+      const next = nextFieldMap.get(cur.key);
+      return Boolean(next && next.deprecated === true && cur.deprecated !== true);
+    })
+    .map((f) => f.key);
+
+  if (deprecatedCustomFieldKeys.length > 0) {
+    warnings.push(
+      `Custom field(s) archived/deprecated (non-destructive): ${deprecatedCustomFieldKeys.join(', ')} (hidden from new intake; historical values, reports, and saved views remain intact).`,
+    );
+  }
   if (removedCustomFieldKeys.length > 0) {
-    warnings.push(`Custom field(s) removed from active schema: ${removedCustomFieldKeys.join(', ')} (historical JSON values remain preserved).`);
+    warnings.push(
+      `HISTORICAL COMPATIBILITY WARNING: Previously published custom field(s) removed from schema: ${removedCustomFieldKeys.join(', ')}. Prefer archiving (deprecated: true) so historical values, reports, and saved views retain schema metadata.`,
+    );
   }
   if (currentProfile.branchesEnabled === true && proposedProfile.branchesEnabled === false) {
     warnings.push('Branch scoping is being disabled; existing branch assignments remain stored on leads/deals.');
@@ -248,6 +264,7 @@ export function previewWorkspaceConfigImpact(
     addedMandatoryFields,
     changedRottingThresholds,
     removedCustomFieldKeys,
+    deprecatedCustomFieldKeys,
     warnings,
   };
 }

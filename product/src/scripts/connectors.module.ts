@@ -42,9 +42,21 @@ import {
 import { ALL_CONNECTOR_MANIFESTS } from '../application/integration/connector-registry';
 import { validateConnectorRegistryComposition, type ValidatedConnectorComposition } from '../ports/connector-factory';
 import { LIVE_ADS_AUTHORITY, PgLiveAdsAuthority } from '../infra/integration/pg-live-ads-authority';
+import { PgLiveAdsReportingAdapter } from '../infra/integration/pg-live-ads-reporting.adapter';
 import { createCredentialBroker } from '../infra/integration/credential-broker.factory';
 import { createIntegrationSyncJobStore } from '../infra/sync/sync-job-store.factory';
 import { CREDENTIAL_BROKER, type CredentialBrokerPort } from '../ports/connector-credential-bundle';
+import type { AdsReportingStore } from '../ports/ads-reporting';
+import {
+  ADS_CONNECTOR_DESTINATION_BRIDGE,
+  CONNECTOR_CHECKPOINT_STORE,
+  InMemoryConnectorCheckpointStore,
+  LIVE_ADS_REPORTING_STORE,
+  PANCAKE_POS_DESTINATION_BRIDGE,
+  type ConnectorCheckpointStorePort,
+} from '../ports/connector-destination';
+import { AdsConnectorDestinationBridge } from '../application/integration/ads-connector-destination.bridge';
+import { PancakePosDestinationBridge } from '../application/integration/pancake-pos-destination.bridge';
 import { resolveRuntimeClassification } from '../application/runtime/runtime-policy';
 import { PancakeTokenConnectorController } from '../api/pancake-token-connector.controller';
 import { PANCAKE_PAGE_TOKEN_CONNECTOR_ID, PANCAKE_TOKEN_CONNECTOR_SERVICE, PancakeTokenConnectorService } from '../application/integration/pancake-token-connector.service';
@@ -103,6 +115,25 @@ function liveAdsRecorder(liveAds: PgLiveAdsAuthority) {
   providers: [
     { provide: CREDENTIAL_BROKER, inject: [PostgresService], useFactory: (db: PostgresService): CredentialBrokerPort => createCredentialBroker(db, process.env) },
     { provide: LIVE_ADS_AUTHORITY, inject: [PostgresService], useFactory: (db: PostgresService) => new PgLiveAdsAuthority(db) },
+    { provide: CONNECTOR_CHECKPOINT_STORE, useFactory: (): ConnectorCheckpointStorePort => new InMemoryConnectorCheckpointStore() },
+    {
+      provide: LIVE_ADS_REPORTING_STORE,
+      inject: [PostgresService],
+      useFactory: (db: PostgresService): AdsReportingStore | null =>
+        resolvePilotStoreMode() === 'postgres' ? new PgLiveAdsReportingAdapter(db) : null,
+    },
+    {
+      provide: ADS_CONNECTOR_DESTINATION_BRIDGE,
+      inject: [LIVE_ADS_REPORTING_STORE, CONNECTOR_CHECKPOINT_STORE],
+      useFactory: (store: AdsReportingStore | null, checkpoints: ConnectorCheckpointStorePort) =>
+        new AdsConnectorDestinationBridge(store, checkpoints),
+    },
+    {
+      provide: PANCAKE_POS_DESTINATION_BRIDGE,
+      inject: [SourceIntegrationService, CONNECTOR_CHECKPOINT_STORE],
+      useFactory: (source: SourceIntegrationService, checkpoints: ConnectorCheckpointStorePort) =>
+        new PancakePosDestinationBridge(resolvePilotStoreMode() === 'postgres' ? source : null, checkpoints),
+    },
     { provide: OperatorSyncHealthQuery, inject: [PostgresService, SOURCE_OPERATIONAL_MODE, ATTENTION_STORE],
       useFactory: (db: PostgresService, enabled: boolean, attentionStore: PgAttentionStore) => {
         const receiptObserver = createAttentionReceiptIntakeObserver({ enabled: attentionFeatureMode(), attentionStore, digester: () => contentDigester() });
@@ -110,18 +141,18 @@ function liveAdsRecorder(liveAds: PgLiveAdsAuthority) {
       } },
     { provide: PANCAKE_TOKEN_CONNECTOR_SERVICE, inject: [SourceIntegrationService, CREDENTIAL_BROKER], useFactory: (s: SourceIntegrationService, b: CredentialBrokerPort) => new PancakeTokenConnectorService(s, b) },
     { provide: PANCAKE_MCP_CONNECTOR_SERVICE, inject: [SourceIntegrationService, CREDENTIAL_BROKER], useFactory: (s: SourceIntegrationService, b: CredentialBrokerPort) => new PancakeMcpConnectorService(s, b) },
-    { provide: PANCAKE_POS_CONNECTOR_SERVICE, inject: [SourceIntegrationService, CREDENTIAL_BROKER], useFactory: (s: SourceIntegrationService, b: CredentialBrokerPort) => new PancakePosConnectorService(s, b) },
+    { provide: PANCAKE_POS_CONNECTOR_SERVICE, inject: [SourceIntegrationService, CREDENTIAL_BROKER, PANCAKE_POS_DESTINATION_BRIDGE], useFactory: (s: SourceIntegrationService, b: CredentialBrokerPort, posBridge: PancakePosDestinationBridge) => new PancakePosConnectorService(s, b, undefined, undefined, undefined, posBridge) },
     { provide: HUBSPOT_PRIVATE_APP_CONNECTOR_SERVICE, inject: [SourceIntegrationService, CREDENTIAL_BROKER], useFactory: (s: SourceIntegrationService, b: CredentialBrokerPort) => new HubSpotPrivateAppConnectorService(s, b) },
     { provide: HUBSPOT_OAUTH_CONNECTOR_SERVICE, inject: [SourceIntegrationService, CREDENTIAL_BROKER], useFactory: (s: SourceIntegrationService, b: CredentialBrokerPort) => new HubSpotOAuthConnectorService(s, b) },
-    { provide: META_SYSTEM_USER_CONNECTOR_SERVICE, inject: [SourceIntegrationService, CREDENTIAL_BROKER, LIVE_ADS_AUTHORITY], useFactory: (s: SourceIntegrationService, b: CredentialBrokerPort, la: PgLiveAdsAuthority) => new MetaSystemUserConnectorService(s, b, undefined, undefined, undefined, liveAdsRecorder(la)) },
-    { provide: META_ADS_OAUTH_CONNECTOR_SERVICE, inject: [SourceIntegrationService, CREDENTIAL_BROKER, LIVE_ADS_AUTHORITY], useFactory: (s: SourceIntegrationService, b: CredentialBrokerPort, la: PgLiveAdsAuthority) => new MetaAdsOAuthConnectorService(s, b, undefined, undefined, undefined, liveAdsRecorder(la)) },
-    { provide: META_LEAD_ADS_CONNECTOR_SERVICE, inject: [SourceIntegrationService, CREDENTIAL_BROKER], useFactory: (s: SourceIntegrationService, b: CredentialBrokerPort) => new MetaLeadAdsConnectorService(s, b) },
-    { provide: TIKTOK_ADS_CONNECTOR_SERVICE, inject: [SourceIntegrationService, CREDENTIAL_BROKER, LIVE_ADS_AUTHORITY], useFactory: (s: SourceIntegrationService, b: CredentialBrokerPort, la: PgLiveAdsAuthority) => new TikTokAdsConnectorService(s, b, undefined, undefined, undefined, liveAdsRecorder(la)) },
+    { provide: META_SYSTEM_USER_CONNECTOR_SERVICE, inject: [SourceIntegrationService, CREDENTIAL_BROKER, LIVE_ADS_AUTHORITY, ADS_CONNECTOR_DESTINATION_BRIDGE], useFactory: (s: SourceIntegrationService, b: CredentialBrokerPort, la: PgLiveAdsAuthority, adsBridge: AdsConnectorDestinationBridge) => new MetaSystemUserConnectorService(s, b, undefined, undefined, undefined, liveAdsRecorder(la), adsBridge) },
+    { provide: META_ADS_OAUTH_CONNECTOR_SERVICE, inject: [SourceIntegrationService, CREDENTIAL_BROKER, LIVE_ADS_AUTHORITY, ADS_CONNECTOR_DESTINATION_BRIDGE], useFactory: (s: SourceIntegrationService, b: CredentialBrokerPort, la: PgLiveAdsAuthority, adsBridge: AdsConnectorDestinationBridge) => new MetaAdsOAuthConnectorService(s, b, undefined, undefined, undefined, liveAdsRecorder(la), adsBridge) },
+    { provide: META_LEAD_ADS_CONNECTOR_SERVICE, inject: [SourceIntegrationService, CREDENTIAL_BROKER, CONNECTOR_CHECKPOINT_STORE], useFactory: (s: SourceIntegrationService, b: CredentialBrokerPort, cp: ConnectorCheckpointStorePort) => new MetaLeadAdsConnectorService(s, b, undefined, undefined, undefined, cp) },
+    { provide: TIKTOK_ADS_CONNECTOR_SERVICE, inject: [SourceIntegrationService, CREDENTIAL_BROKER, LIVE_ADS_AUTHORITY, ADS_CONNECTOR_DESTINATION_BRIDGE], useFactory: (s: SourceIntegrationService, b: CredentialBrokerPort, la: PgLiveAdsAuthority, adsBridge: AdsConnectorDestinationBridge) => new TikTokAdsConnectorService(s, b, undefined, undefined, undefined, liveAdsRecorder(la), adsBridge) },
     { provide: ZALO_PERSONAL_COMPANION_CONNECTOR_SERVICE, inject: [SourceIntegrationService, CREDENTIAL_BROKER], useFactory: (s: SourceIntegrationService, b: CredentialBrokerPort) => new ZaloPersonalCompanionConnectorService(s, b) },
     { provide: ZALO_OA_CONNECTOR_SERVICE, inject: [SourceIntegrationService, CREDENTIAL_BROKER], useFactory: (s: SourceIntegrationService, b: CredentialBrokerPort) => new ZaloOaConnectorService(s, b) },
-    { provide: GOOGLE_ADS_OAUTH_CONNECTOR_SERVICE, inject: [SourceIntegrationService, CREDENTIAL_BROKER, LIVE_ADS_AUTHORITY], useFactory: (s: SourceIntegrationService, b: CredentialBrokerPort, la: PgLiveAdsAuthority) => new GoogleAdsOAuthConnectorService(s, b, undefined, undefined, undefined, liveAdsRecorder(la)) },
-    { provide: GOOGLE_ADS_MCP_CONNECTOR_SERVICE, inject: [SourceIntegrationService, CREDENTIAL_BROKER, LIVE_ADS_AUTHORITY], useFactory: (s: SourceIntegrationService, b: CredentialBrokerPort, la: PgLiveAdsAuthority) => new GoogleAdsMcpConnectorService(s, b, undefined, undefined, undefined, liveAdsRecorder(la)) },
-    { provide: GOOGLE_ADS_SA_CONNECTOR_SERVICE, inject: [SourceIntegrationService, CREDENTIAL_BROKER, LIVE_ADS_AUTHORITY], useFactory: (s: SourceIntegrationService, b: CredentialBrokerPort, la: PgLiveAdsAuthority) => new GoogleAdsServiceAccountConnectorService(s, b, undefined, undefined, undefined, liveAdsRecorder(la)) },
+    { provide: GOOGLE_ADS_OAUTH_CONNECTOR_SERVICE, inject: [SourceIntegrationService, CREDENTIAL_BROKER, LIVE_ADS_AUTHORITY, ADS_CONNECTOR_DESTINATION_BRIDGE], useFactory: (s: SourceIntegrationService, b: CredentialBrokerPort, la: PgLiveAdsAuthority, adsBridge: AdsConnectorDestinationBridge) => new GoogleAdsOAuthConnectorService(s, b, undefined, undefined, undefined, liveAdsRecorder(la), adsBridge) },
+    { provide: GOOGLE_ADS_MCP_CONNECTOR_SERVICE, inject: [SourceIntegrationService, CREDENTIAL_BROKER, LIVE_ADS_AUTHORITY, ADS_CONNECTOR_DESTINATION_BRIDGE], useFactory: (s: SourceIntegrationService, b: CredentialBrokerPort, la: PgLiveAdsAuthority, adsBridge: AdsConnectorDestinationBridge) => new GoogleAdsMcpConnectorService(s, b, undefined, undefined, undefined, liveAdsRecorder(la), adsBridge) },
+    { provide: GOOGLE_ADS_SA_CONNECTOR_SERVICE, inject: [SourceIntegrationService, CREDENTIAL_BROKER, LIVE_ADS_AUTHORITY, ADS_CONNECTOR_DESTINATION_BRIDGE], useFactory: (s: SourceIntegrationService, b: CredentialBrokerPort, la: PgLiveAdsAuthority, adsBridge: AdsConnectorDestinationBridge) => new GoogleAdsServiceAccountConnectorService(s, b, undefined, undefined, undefined, liveAdsRecorder(la), adsBridge) },
     {
       provide: VALIDATED_CONNECTOR_COMPOSITION,
       inject: [
@@ -174,7 +205,9 @@ function liveAdsRecorder(liveAds: PgLiveAdsAuthority) {
       } },
   ],
   exports: [
-    CREDENTIAL_BROKER, LIVE_ADS_AUTHORITY, CONNECTOR_SYNC_DISPATCHER,
+    CREDENTIAL_BROKER, LIVE_ADS_AUTHORITY, LIVE_ADS_REPORTING_STORE,
+    CONNECTOR_CHECKPOINT_STORE, ADS_CONNECTOR_DESTINATION_BRIDGE, PANCAKE_POS_DESTINATION_BRIDGE,
+    CONNECTOR_SYNC_DISPATCHER,
     INTEGRATION_SYNC_JOB_STORE, INTEGRATION_SYNC_SCHEDULE_STORE,
     INTEGRATION_SYNC_SERVICE, RECURRING_SYNC_WORKER_SERVICE,
     INTEGRATION_CATALOG_SERVICE, OperatorSyncHealthQuery,

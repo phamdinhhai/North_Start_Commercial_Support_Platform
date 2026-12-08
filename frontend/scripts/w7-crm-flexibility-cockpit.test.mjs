@@ -126,6 +126,10 @@ test('W7 components have zero unconditional empty or loading role="status" regre
     'src/modules/settings/CrmCustomFieldsEditor.tsx',
     'src/modules/settings/CrmWorkspaceConfigPanel.tsx',
     'src/modules/settings/SettingsPage.tsx',
+    'src/modules/settings/WorkspaceOnboardingCard.tsx',
+    'src/modules/settings/WorkspaceMembersPanel.tsx',
+    'src/modules/operations/DistributionCenterTab.tsx',
+    'src/modules/operations/DistributionPolicyPanel.tsx',
   ];
 
   for (const rel of w7Files) {
@@ -191,4 +195,103 @@ test('W8-C-01 & W8-C-02: Structured Flexibility UI (custom fields + stage reorde
       assert.match(m[1], /htmlFor=/, `${fileName} has <Label> missing htmlFor: ${m[0]}`);
     }
   }
+});
+
+test('W8-C2 §§8, 9, 10, 12: Field Archive/Restore, Contextual Mandatory + Typed Honesty, Guided Onboarding, Friendly Invite & 2-Tier Distribution Policy UI', async () => {
+  const fieldsEditor = read('src/modules/settings/CrmCustomFieldsEditor.tsx');
+  const configPanel = read('src/modules/settings/CrmWorkspaceConfigPanel.tsx');
+  const leadCreate = read('src/modules/crm/LeadCreate.tsx');
+  const crmTypes = read('src/api/crm-types.ts');
+  const settings = read('src/modules/settings/SettingsPage.tsx');
+  const onboarding = read('src/modules/settings/WorkspaceOnboardingCard.tsx');
+  const members = read('src/modules/settings/WorkspaceMembersPanel.tsx');
+  const distTab = read('src/modules/operations/DistributionCenterTab.tsx');
+  const distPolicy = read('src/modules/operations/DistributionPolicyPanel.tsx');
+
+  // §9.1 Non-destructive Archive / Restore for published custom fields
+  assert.match(fieldsEditor, /archive-custom-field-/);
+  assert.match(fieldsEditor, /restore-custom-field-/);
+  assert.match(fieldsEditor, /deprecated:\s*true/);
+  assert.match(fieldsEditor, /deprecated:\s*false/);
+  assert.match(configPanel, /savedCustomFieldKeys/);
+  assert.match(configPanel, /deprecatedCustomFieldKeys/);
+
+  // §9.2 & §9.3 Contextual mandatoryContext & Tri-state boolean + zero-preserving number
+  assert.match(crmTypes, /CrmFieldMandatoryContext/);
+  assert.match(crmTypes, /isCustomFieldRequiredAtIntake/);
+  assert.match(crmTypes, /general-sales-default/);
+  assert.match(leadCreate, /isCustomFieldRequiredAtIntake/);
+  assert.match(leadCreate, /Chưa rõ \(UNKNOWN\)/);
+  assert.match(leadCreate, /value="true"/);
+  assert.match(leadCreate, /value="false"/);
+  assert.doesNotMatch(leadCreate, /field\.type === 'boolean' \? false : ''/);
+
+  // Runtime contract check on buildManualLeadIntakePayload for tri-state boolean, zero number, & contextual mandatory
+  const contracts = await import(new URL('../src/modules/crm/crm-payload-contracts.ts', import.meta.url));
+  const typedDefs = [
+    { key: 'intake_code', label: 'Intake Code', type: 'text', required: true, mandatoryContext: 'intake' },
+    { key: 'exit_only', label: 'Exit Only', type: 'text', required: true, mandatoryContext: 'stage_exit' },
+    { key: 'has_voucher', label: 'Has Voucher', type: 'boolean', required: false, mandatoryContext: 'none' },
+    { key: 'unknown_flag', label: 'Unknown Flag', type: 'boolean', required: false, mandatoryContext: 'none' },
+    { key: 'seat_count', label: 'Seat Count', type: 'number', required: false, mandatoryContext: 'none' },
+  ];
+  const missingIntake = contracts.buildManualLeadIntakePayload({
+    displayName: 'Test Lead',
+    sourceChannel: 'website',
+    utterance: 'Need quote',
+    customFieldValues: {},
+    customFieldDefs: typedDefs,
+  });
+  assert.equal(missingIntake.ok, false);
+
+  const validTyped = contracts.buildManualLeadIntakePayload({
+    displayName: 'Test Lead',
+    sourceChannel: 'website',
+    utterance: 'Need quote',
+    customFieldValues: {
+      intake_code: 'SRC-1',
+      has_voucher: 'false',
+      unknown_flag: '',
+      seat_count: '0',
+    },
+    customFieldDefs: typedDefs,
+  });
+  assert.equal(validTyped.ok, true);
+  assert.deepEqual(validTyped.payload.customFieldValues, {
+    intake_code: 'SRC-1',
+    has_voucher: false,
+    seat_count: 0,
+  });
+  assert.equal('unknown_flag' in validTyped.payload.customFieldValues, false);
+
+  // §10 Guided First-Time Onboarding & Non-Technical Member Invite
+  assert.match(settings, /WorkspaceOnboardingCard/);
+  assert.match(onboarding, /workspace-onboarding-card/);
+  assert.match(onboarding, /onboarding-step-1/);
+  assert.match(onboarding, /onboarding-step-2/);
+  assert.match(onboarding, /onboarding-step-3/);
+  assert.match(onboarding, /onboarding-step-4/);
+  assert.match(onboarding, /Không yêu cầu CRM ngoài|Không cần CRM ngoài/);
+
+  assert.match(members, /member-display-name/);
+  assert.match(members, /member-login-identifier/);
+  assert.match(members, /advanced-oidc-details/);
+  assert.match(members, /Cấu hình định danh OIDC nâng cao/);
+  assert.match(members, /\/v1\/workspace\/memberships/);
+  assert.match(members, /issuer:\s*resolvedIssuer,\s*subject:\s*resolvedSubject,\s*baseRole/);
+
+  // §12 2-Tier Distribution Policy Admin UI
+  assert.match(distTab, /DistributionPolicyPanel/);
+  assert.match(distPolicy, /\/v1\/distribution\/policies/);
+  assert.match(distPolicy, /dist-strategy-\$\{val\}/);
+  assert.match(distPolicy, /'round_robin'/);
+  assert.match(distPolicy, /'lowest_load'/);
+  assert.match(distPolicy, /'manager_order'/);
+  assert.match(distPolicy, /useState\('30'\)/);
+  assert.match(distPolicy, /DIST-POL-04/);
+  assert.match(distPolicy, /distribution-policy-advanced/);
+  assert.match(distPolicy, /capacityScope/);
+  assert.match(distPolicy, /overlapResolution/);
+  assert.match(distPolicy, /eligibleRoles/);
+  assert.match(distPolicy, /criteria/);
 });

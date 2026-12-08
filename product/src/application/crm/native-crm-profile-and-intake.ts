@@ -16,7 +16,7 @@ import { NativeCrmError, type NativeCrmStore } from '../../ports/native-crm';
 import type { LeadAccessPolicy } from '../../ports/rbac';
 import { requirePilotLeadAccess } from '../pilot/lead-access';
 import type { PilotLoopService } from '../pilot/pilot-loop.service';
-import { validateSaveProfileBody } from './native-crm.validation';
+import { normalizeCustomFieldValuesForIntake, validateSaveProfileBody } from './native-crm.validation';
 
 export interface InternalIntakeInput {
   readonly intakeMode: CrmIntakeMode;
@@ -134,6 +134,9 @@ export async function executeLeadIntakeFlow(
     }
   }
 
+  const profile = await deps.getProfile(authed);
+  const normalizedCustomFields = normalizeCustomFieldValuesForIntake(input.customFieldValues, profile.customFields);
+
   const isSynthetic = deps.resolveIsSynthetic(authed);
   const connection = input.connectionId ?? `crm-${input.sourceChannel}`;
   const externalRecordId = input.externalRecordId ?? randomUUID();
@@ -168,7 +171,7 @@ export async function executeLeadIntakeFlow(
     phoneMasked: input.phoneMasked,
     emailNormalized: input.emailNormalized,
     emailMasked: input.emailMasked,
-    customFieldValues: input.customFieldValues,
+    customFieldValues: normalizedCustomFields,
     isSynthetic,
     actorId: authed.userId,
     branchId: input.branchId ?? null,
@@ -207,7 +210,6 @@ export async function executeLeadIntakeFlow(
 
   let dealId: string | null = null;
   if (input.createDeal) {
-    const profile = await deps.getProfile(authed);
     const pipeline = resolvePipeline(profile);
     const initialStage = pipeline?.stages[0];
     if (!pipeline || !initialStage) {
@@ -220,10 +222,10 @@ export async function executeLeadIntakeFlow(
       productId: product?.id ?? null,
       pipelineId: pipeline.id,
       stageKey: initialStage.key,
-      title: product ? `${input.displayName} — ${product.name}` : `${input.displayName} — Tư vấn khóa học`,
+      title: product ? `${input.displayName} — ${product.name}` : `${input.displayName} — Deal`,
       expectedValueMinor: input.expectedValueMinor ?? product?.priceMinor ?? 0,
       currency: input.currency ?? product?.currency ?? 'VND',
-      customFieldValues: input.customFieldValues,
+      customFieldValues: normalizedCustomFields,
       actorId: authed.userId,
       reason: 'initial deal created during governed lead intake',
       branchId: input.branchId ?? null,

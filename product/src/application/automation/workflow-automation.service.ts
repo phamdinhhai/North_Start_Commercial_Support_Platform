@@ -17,15 +17,33 @@ import {
 } from '../../ports/workflow-automation';
 
 const OPERATOR_ROLES = new Set<AuthRole>(['admin', 'manager']);
-const WORKER_TRIGGERED_BY = 'system:workflow-automation-worker';
+export const WORKFLOW_AUTOMATION_SERVICE_USER_ID = 'system:workflow-automation' as const;
+export const DEFAULT_TICK_IDEMPOTENCY_WINDOW_MS = 60_000;
 const CONTROL_CHAR_RE = /[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/;
 const ALLOWED_UPDATE_KEYS = new Set(['killSwitchActive', 'rules']);
 const ALLOWED_RULE_PATCH_KEYS = new Set(['ruleKey', 'enabled', 'thresholdMinutes', 'severity']);
 const ALLOWED_EVALUATE_KEYS = new Set(['dryRun']);
 
+/**
+ * Capability-scoped internal service context used by scheduled evaluation ticks.
+ * Explicitly distinct from human `AuthContext` — carries ONLY `workflow_automation:evaluate`
+ * and a `system:` service identity (never a forged human admin session).
+ */
+export interface WorkflowAutomationServiceContext {
+  readonly kind: 'internal_service';
+  readonly workspaceId: string;
+  readonly userId: string;
+  readonly capabilities: readonly ['workflow_automation:evaluate'];
+}
+
+export interface ScheduledEvaluationTickOptions {
+  readonly workerActorId?: string;
+  readonly idempotencyWindowMs?: number;
+}
+
 export interface ScheduledWorkspaceTickOutcome {
   readonly workspaceId: string;
-  readonly status: 'evaluated' | 'skipped_kill_switch' | 'failed';
+  readonly status: 'evaluated' | 'skipped_kill_switch' | 'skipped_idempotent' | 'failed';
   readonly runId: string | null;
   readonly evaluatedRules: number;
   readonly findingsCount: number;
@@ -34,11 +52,25 @@ export interface ScheduledWorkspaceTickOutcome {
 
 export interface ScheduledEvaluationTickSummary {
   readonly tickedAt: string;
+  readonly discoveryMode: 'server_authoritative' | 'explicit_override';
+  readonly actorId: string;
   readonly totalWorkspaces: number;
   readonly evaluated: number;
   readonly skippedKillSwitch: number;
+  readonly skippedIdempotent: number;
   readonly failed: number;
   readonly results: readonly ScheduledWorkspaceTickOutcome[];
+}
+
+function tickOutcome(
+  workspaceId: string,
+  status: ScheduledWorkspaceTickOutcome['status'],
+  runId: string | null = null,
+  evaluatedRules = 0,
+  findingsCount = 0,
+  errorCode: string | null = null,
+): ScheduledWorkspaceTickOutcome {
+  return Object.freeze({ workspaceId, status, runId, evaluatedRules, findingsCount, errorCode });
 }
 
 function hasValidIdentity(value: unknown): value is string {
@@ -69,6 +101,8 @@ function assertObjectWithKeys(value: unknown, allowedKeys: ReadonlySet<string>):
  * - Kill switch immediately halts evaluation (0 rules evaluated, 0 findings).
  */
 export class WorkflowAutomationService {
+  private readonly inFlightTickWindows = new Set<string>();
+
   constructor(
     private readonly store: WorkflowAutomationStore,
     private readonly clock: () => Date = () => new Date(),
@@ -172,49 +206,60 @@ export class WorkflowAutomationService {
   async evaluate(ctx: AuthContext | null, body: unknown): Promise<WorkflowEvaluationRunRecord> {
     const actor = this.authorize(ctx);
     const { dryRun } = this.parseEvaluateBody(body);
+    return this.executeEvaluation(actor.workspaceId, actor.userId, dryRun, false);
+  }
+
+  private createInternalServiceContext(
+    workspaceId: string,
+    workerActorId?: string,
+  ): WorkflowAutomationServiceContext {
+    const trimmed = typeof workerActorId === 'string' ? workerActorId.trim() : '';
+    const userId =
+      hasValidIdentity(trimmed) && trimmed.startsWith('system:')
+        ? trimmed
+        : WORKFLOW_AUTOMATION_SERVICE_USER_ID;
+    return Object.freeze({
+      kind: 'internal_service' as const,
+      workspaceId,
+      userId,
+      capabilities: Object.freeze(['workflow_automation:evaluate'] as const),
+    });
+  }
+
+  private async executeEvaluation(
+    workspaceId: string,
+    triggeredBy: string,
+    dryRun: boolean,
+    recheckKillSwitchBeforePersist: boolean,
+  ): Promise<WorkflowEvaluationRunRecord> {
     const startedAtIso = this.clock().toISOString();
-    const config = await this.store.getWorkspaceRules(actor.workspaceId);
+    const config = await this.store.getWorkspaceRules(workspaceId);
 
     if (config.killSwitchActive) {
-      const completedAtIso = this.clock().toISOString();
-      if (dryRun) {
-        return Object.freeze({
-          runId: randomUUID(),
-          workspaceId: actor.workspaceId,
-          triggeredBy: actor.userId,
-          dryRun: true,
-          killSwitchActive: true,
-          evaluatedRules: 0,
-          findingsCount: 0,
-          startedAt: startedAtIso,
-          completedAt: completedAtIso,
-          findings: Object.freeze([]),
-        });
-      }
-      return this.store.recordRun({
-        workspaceId: actor.workspaceId,
-        triggeredBy: actor.userId,
-        dryRun: false,
-        killSwitchActive: true,
-        evaluatedRules: 0,
-        startedAtIso,
-        completedAtIso,
-        findings: [],
-      });
+      return this.finalizeKillSwitchRun(workspaceId, triggeredBy, dryRun, startedAtIso);
     }
 
     const enabledRules = config.rules.filter((rule) => rule.enabled);
     const findings = deduplicateFindings(
-      await this.store.collectFindings(actor.workspaceId, enabledRules, startedAtIso),
+      await this.store.collectFindings(workspaceId, enabledRules, startedAtIso),
     );
+
+    // Mid-tick kill-switch protection: re-verify before persisting findings (W8-F2)
+    if (recheckKillSwitchBeforePersist) {
+      const latestConfig = await this.store.getWorkspaceRules(workspaceId);
+      if (latestConfig.killSwitchActive) {
+        return this.finalizeKillSwitchRun(workspaceId, triggeredBy, dryRun, startedAtIso);
+      }
+    }
+
     const completedAtIso = this.clock().toISOString();
 
     if (dryRun) {
       const previewRunId = randomUUID();
       return Object.freeze({
         runId: previewRunId,
-        workspaceId: actor.workspaceId,
-        triggeredBy: actor.userId,
+        workspaceId,
+        triggeredBy,
         dryRun: true,
         killSwitchActive: false,
         evaluatedRules: enabledRules.length,
@@ -226,7 +271,7 @@ export class WorkflowAutomationService {
             Object.freeze({
               id: randomUUID(),
               runId: previewRunId,
-              workspaceId: actor.workspaceId,
+              workspaceId,
               ...draft,
               createdAt: completedAtIso,
             }),
@@ -236,14 +281,47 @@ export class WorkflowAutomationService {
     }
 
     return this.store.recordRun({
-      workspaceId: actor.workspaceId,
-      triggeredBy: actor.userId,
+      workspaceId,
+      triggeredBy,
       dryRun: false,
       killSwitchActive: false,
       evaluatedRules: enabledRules.length,
       startedAtIso,
       completedAtIso,
       findings,
+    });
+  }
+
+  private async finalizeKillSwitchRun(
+    workspaceId: string,
+    triggeredBy: string,
+    dryRun: boolean,
+    startedAtIso: string,
+  ): Promise<WorkflowEvaluationRunRecord> {
+    const completedAtIso = this.clock().toISOString();
+    if (dryRun) {
+      return Object.freeze({
+        runId: randomUUID(),
+        workspaceId,
+        triggeredBy,
+        dryRun: true,
+        killSwitchActive: true,
+        evaluatedRules: 0,
+        findingsCount: 0,
+        startedAt: startedAtIso,
+        completedAt: completedAtIso,
+        findings: Object.freeze([]),
+      });
+    }
+    return this.store.recordRun({
+      workspaceId,
+      triggeredBy,
+      dryRun: false,
+      killSwitchActive: true,
+      evaluatedRules: 0,
+      startedAtIso,
+      completedAtIso,
+      findings: [],
     });
   }
 
@@ -261,84 +339,120 @@ export class WorkflowAutomationService {
   }
 
   /**
-   * Opt-in internal periodic worker tick (GR06-F07).
+   * Opt-in internal periodic worker tick (GR06-F07, W8-F2).
    *
-   * Evaluates each unique valid workspace ID independently with `dryRun: false` under a
-   * dedicated internal worker actor (`system:workflow-automation-worker`).
-   * - Respects `killSwitchActive`: skips finding collection without error.
-   * - Per-workspace error isolation: a failure in one workspace never aborts the tick.
-   * - Strictly I-03 advisory-only: delegates to `evaluate()` which only persists bounded findings.
+   * - Supports server-authoritative workspace discovery (`store.listWorkspacesWithActiveRules()`)
+   *   when `workspaceIds` is omitted or empty, instead of relying only on ENV configuration.
+   * - Runs under a capability-scoped internal service context (`system:workflow-automation`).
+   * - Enforces per-window idempotency, pre-tick + mid-tick kill-switch protection, and
+   *   append-only run history recording with strict I-03 advisory-only boundaries.
    */
   async runScheduledEvaluationTick(
-    workspaceIds: readonly string[],
-    workerActorId = WORKER_TRIGGERED_BY,
+    workspaceIds?: readonly string[],
+    workerActorIdOrOptions?: string | ScheduledEvaluationTickOptions,
   ): Promise<ScheduledEvaluationTickSummary> {
-    const tickedAt = this.clock().toISOString();
-    const actorId = hasValidIdentity(workerActorId) ? workerActorId.trim() : WORKER_TRIGGERED_BY;
+    const tickNow = this.clock();
+    const tickedAt = tickNow.toISOString();
+    const options: ScheduledEvaluationTickOptions =
+      typeof workerActorIdOrOptions === 'string'
+        ? { workerActorId: workerActorIdOrOptions }
+        : (workerActorIdOrOptions ?? {});
+    const windowMs = Math.max(
+      1_000,
+      Math.floor(options.idempotencyWindowMs ?? DEFAULT_TICK_IDEMPOTENCY_WINDOW_MS),
+    );
+    const windowBucket = Math.floor(tickNow.getTime() / windowMs);
+    const sampleCtx = this.createInternalServiceContext('__discovery__', options.workerActorId);
+
+    const hasExplicitWorkspaces = Array.isArray(workspaceIds) && workspaceIds.length > 0;
+    const discoveryMode = hasExplicitWorkspaces ? 'explicit_override' : 'server_authoritative';
+    const rawWorkspaces = hasExplicitWorkspaces
+      ? workspaceIds
+      : await this.store.listWorkspacesWithActiveRules();
     const uniqueWorkspaces = Array.from(
-      new Set(workspaceIds.map((id) => id.trim()).filter((id) => hasValidIdentity(id))),
+      new Set(rawWorkspaces.map((id) => id.trim()).filter((id) => hasValidIdentity(id))),
     );
 
     const results: ScheduledWorkspaceTickOutcome[] = [];
     let evaluated = 0;
     let skippedKillSwitch = 0;
+    let skippedIdempotent = 0;
     let failed = 0;
 
     for (const workspaceId of uniqueWorkspaces) {
+      const inFlightKey = `${workspaceId}:${windowBucket}`;
+      if (this.inFlightTickWindows.has(inFlightKey)) {
+        skippedIdempotent += 1;
+        results.push(tickOutcome(workspaceId, 'skipped_idempotent'));
+        continue;
+      }
+
+      this.inFlightTickWindows.add(inFlightKey);
       try {
-        const internalCtx: AuthContext = {
-          workspaceId,
-          userId: actorId,
-          role: 'admin',
-          isDemo: false,
-        };
-        const run = await this.evaluate(internalCtx, { dryRun: false });
+        const serviceCtx = this.createInternalServiceContext(workspaceId, options.workerActorId);
+        const config = await this.store.getWorkspaceRules(serviceCtx.workspaceId);
+        const recentRuns = await this.store.listRuns(serviceCtx.workspaceId, 5);
+        const sameWindowScheduledRun = recentRuns.find(
+          (run) =>
+            !run.dryRun &&
+            run.triggeredBy.startsWith('system:') &&
+            Math.floor(Date.parse(run.startedAt) / windowMs) === windowBucket,
+        );
+
+        if (config.killSwitchActive) {
+          const existingKillRun =
+            sameWindowScheduledRun?.killSwitchActive ? sameWindowScheduledRun : null;
+          const run =
+            existingKillRun ??
+            (await this.finalizeKillSwitchRun(
+              serviceCtx.workspaceId,
+              serviceCtx.userId,
+              false,
+              this.clock().toISOString(),
+            ));
+          skippedKillSwitch += 1;
+          results.push(tickOutcome(workspaceId, 'skipped_kill_switch', run.runId));
+          continue;
+        }
+
+        if (sameWindowScheduledRun && !sameWindowScheduledRun.killSwitchActive) {
+          skippedIdempotent += 1;
+          results.push(tickOutcome(workspaceId, 'skipped_idempotent', sameWindowScheduledRun.runId));
+          continue;
+        }
+
+        const run = await this.executeEvaluation(
+          serviceCtx.workspaceId,
+          serviceCtx.userId,
+          false,
+          true,
+        );
         if (run.killSwitchActive) {
           skippedKillSwitch += 1;
-          results.push(
-            Object.freeze({
-              workspaceId,
-              status: 'skipped_kill_switch',
-              runId: run.runId,
-              evaluatedRules: 0,
-              findingsCount: 0,
-              errorCode: null,
-            }),
-          );
+          results.push(tickOutcome(workspaceId, 'skipped_kill_switch', run.runId));
         } else {
           evaluated += 1;
           results.push(
-            Object.freeze({
-              workspaceId,
-              status: 'evaluated',
-              runId: run.runId,
-              evaluatedRules: run.evaluatedRules,
-              findingsCount: run.findingsCount,
-              errorCode: null,
-            }),
+            tickOutcome(workspaceId, 'evaluated', run.runId, run.evaluatedRules, run.findingsCount),
           );
         }
       } catch (error) {
         failed += 1;
         const errorCode = error instanceof WorkflowAutomationError ? error.code : 'AUTOMATION_UNAVAILABLE';
-        results.push(
-          Object.freeze({
-            workspaceId,
-            status: 'failed',
-            runId: null,
-            evaluatedRules: 0,
-            findingsCount: 0,
-            errorCode,
-          }),
-        );
+        results.push(tickOutcome(workspaceId, 'failed', null, 0, 0, errorCode));
+      } finally {
+        this.inFlightTickWindows.delete(inFlightKey);
       }
     }
 
     return Object.freeze({
       tickedAt,
+      discoveryMode,
+      actorId: sampleCtx.userId,
       totalWorkspaces: uniqueWorkspaces.length,
       evaluated,
       skippedKillSwitch,
+      skippedIdempotent,
       failed,
       results: Object.freeze(results),
     });

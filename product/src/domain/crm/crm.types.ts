@@ -13,6 +13,7 @@ export type CrmCustomFieldType = 'text' | 'select' | 'date' | 'number' | 'boolea
 export type CrmCanonicalStateHint = 'New' | 'Accepted' | 'Contacting' | 'FollowUp' | 'Follow-up' | 'Won' | 'Lost' | 'Unknown';
 export type CrmFieldTier = 'system' | 'standard' | 'custom';
 export type CrmFieldSensitivity = 'public' | 'internal' | 'pii';
+export type CrmFieldMandatoryContext = 'none' | 'intake' | 'qualification' | 'stage_exit' | 'action' | 'outcome';
 export type CrmSubStatusCategory = 'active' | 'delay' | 'cancel';
 export type CrmCockpitLayoutPreset = 'standard_cockpit' | 'telesales_high_velocity' | 'consultative_b2b';
 export type CrmEpisodeKind = 'initial' | 'repeat_purchase' | 'renewal';
@@ -27,6 +28,7 @@ export interface CrmCustomFieldDefinition {
   readonly label: string;
   readonly type: CrmCustomFieldType;
   readonly required?: boolean;
+  readonly mandatoryContext?: CrmFieldMandatoryContext;
   readonly options?: readonly string[];
   readonly tier?: CrmFieldTier;
   readonly sensitivity?: CrmFieldSensitivity;
@@ -299,6 +301,7 @@ export interface CrmConfigImpactPreview {
   readonly addedMandatoryFields: readonly { readonly pipelineId: string; readonly stageKey: string; readonly addedFieldKeys: readonly string[] }[];
   readonly changedRottingThresholds: readonly { readonly pipelineId: string; readonly stageKey: string; readonly fromDays: number | null; readonly toDays: number | null }[];
   readonly removedCustomFieldKeys: readonly string[];
+  readonly deprecatedCustomFieldKeys: readonly string[];
   readonly warnings: readonly string[];
 }
 

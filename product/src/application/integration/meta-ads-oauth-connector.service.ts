@@ -3,11 +3,19 @@ import {
   CredentialBrokerError, type ConnectorCapability, type CredentialBrokerPort,
   type OAuth2CredentialBundle, type ResolvedCredentialLease,
 } from '../../ports/connector-credential-bundle';
-import { IntegrationSyncError, type ConnectorSyncDispatchOutcome, type ConnectorSyncHandler } from '../../ports/integration-sync';
+import {
+  IntegrationSyncError, type ConnectorSyncDispatchOutcome,
+  type ConnectorSyncHandler, type ConnectorSyncOutcome,
+} from '../../ports/integration-sync';
 import type { ProviderExecutionMode, RuntimeClassification } from '../../ports/runtime-policy';
 import { SourceIntegrationError, type SourceConnection } from '../../ports/source-observation';
 import { resolveRuntimeClassification } from '../runtime/runtime-policy';
 import type { SourceIntegrationService } from '../source-integration/source-integration.service';
+import {
+  AdsConnectorDestinationBridge,
+  formatAdsSyncNextAction,
+  type AdsBridgePersistResult,
+} from './ads-connector-destination.bridge';
 import { AesGcmCredentialBroker, deriveCustodyKeyFromEnv } from './aes-gcm-credential-broker';
 import type { LiveAdsBindingRecorder, MetaGraphHttpFetcher, MetaGraphHttpResponse } from './meta-system-user-connector.service';
 
@@ -53,6 +61,9 @@ export interface MetaAdsCampaignSyncResult {
   /** OPEN: MM-1 — Attribution remains explicitly UNKNOWN; never inferred from ad reporting. */
   readonly attributionState: 'UNKNOWN';
   readonly adMutationsAttempted: 0; readonly completeness: 'UNKNOWN'; readonly syncedAt: string;
+  readonly persistence: AdsBridgePersistResult;
+  readonly syncOutcome: ConnectorSyncOutcome;
+  readonly cursorWatermark: string | null;
 }
 export interface MetaAdsOAuthConnectorSourcePort {
   createConnection(ctx: AuthContext, input: Pick<SourceConnection, 'provider' | 'route' | 'pageId'>): Promise<SourceConnection>;
@@ -121,6 +132,8 @@ function parseSafeUrl(raw: string): URL {
 
 /** Read-only Meta Ads OAuth 2.0 Connector Service. */
 export class MetaAdsOAuthConnectorService {
+  private readonly destinationBridge: AdsConnectorDestinationBridge;
+
   constructor(
     private readonly source: MetaAdsOAuthConnectorSourcePort | SourceIntegrationService,
     private readonly broker: CredentialBrokerPort = new AesGcmCredentialBroker(deriveCustodyKeyFromEnv(process.env, { allowEphemeralTestFallback: true })),
@@ -128,7 +141,10 @@ export class MetaAdsOAuthConnectorService {
     private readonly resolveRuntime: () => Pick<RuntimeClassification, 'deploymentMode' | 'providerExecutionMode' | 'liveProvidersAuthorized'> = () => resolveRuntimeClassification(),
     private readonly now: () => Date = () => new Date(),
     private readonly bindingRecorder: LiveAdsBindingRecorder | null = null,
-  ) {}
+    destinationBridge: AdsConnectorDestinationBridge | null = null,
+  ) {
+    this.destinationBridge = destinationBridge ?? new AdsConnectorDestinationBridge(null, null);
+  }
 
   async validateAndConnect(ctx: AuthContext | null, input: ConnectMetaAdsOAuthInput): Promise<MetaAdsOAuthConnectionResult> {
     const actor = this.requireAdmin(ctx);
@@ -231,10 +247,25 @@ export class MetaAdsOAuthConnectorService {
     if (!isRecord(payload) || !Array.isArray(payload.data)) {
       throw new MetaAdsOAuthConnectorError('PROVIDER_RESPONSE_INVALID', 502, 'Meta campaigns response missing data array');
     }
+    const rows = payload.data.slice(0, limit);
+    const syncedAt = this.now().toISOString();
+    const persistence = await this.destinationBridge.persistBatch({
+      workspaceId: actor.workspaceId,
+      connectionId: connection.id,
+      connectorId: META_ADS_OAUTH_CONNECTOR_ID,
+      provider: 'meta-ads',
+      advertiserScope: connection.pageId,
+      credentialVersion: lease.metadata.credentialVersion,
+      executionMode,
+      rows,
+      queryShape: 'meta_ads.oauth.campaigns',
+      syncedAt,
+    });
     return {
       connectionId: connection.id, provider: 'meta-ads', connectorId: META_ADS_OAUTH_CONNECTOR_ID,
-      adAccountId: connection.pageId, executionMode, campaignsCount: Math.min(payload.data.length, limit),
-      attributionState: 'UNKNOWN', adMutationsAttempted: 0, completeness: 'UNKNOWN', syncedAt: this.now().toISOString(),
+      adAccountId: connection.pageId, executionMode, campaignsCount: rows.length,
+      attributionState: 'UNKNOWN', adMutationsAttempted: 0, completeness: 'UNKNOWN', syncedAt,
+      persistence, syncOutcome: persistence.syncOutcome, cursorWatermark: persistence.cursorWatermark,
     };
   }
 
@@ -352,11 +383,21 @@ export class MetaAdsOAuthSyncHandler implements ConnectorSyncHandler {
     try {
       const meta = await this.broker.inspect(ctx, connection.id);
       const synced = await this.connector.syncCampaigns(ctx, connection.id);
+      const p = synced.persistence;
+      const state = p.syncOutcome === 'partial_persistence'
+        ? 'PARTIAL'
+        : p.syncOutcome === 'reauthorization_required'
+          ? 'REAUTHORIZATION_REQUIRED'
+          : 'COMPLETED';
       return {
-        connectorId: this.connectorId, state: 'COMPLETED', recordsAcquired: synced.campaignsCount,
-        counts: { pagesProcessed: 1, recordsAcquired: synced.campaignsCount, recordsPersisted: 0, newlyAdmitted: 0, duplicates: 0, failedRecords: 0 },
+        connectorId: this.connectorId, state, recordsAcquired: synced.campaignsCount,
+        counts: {
+          pagesProcessed: 1, recordsAcquired: synced.campaignsCount, recordsPersisted: p.recordsPersisted,
+          newlyAdmitted: p.newlyAdmitted, duplicates: p.duplicates, failedRecords: p.failedRecords,
+        },
         completeness: synced.completeness, credentialVersion: meta?.credentialVersion ?? null,
-        nextAction: `Chỉ đọc/đếm (chưa lưu vào kho đích AdsReportingStore, recordsPersisted=0/${synced.campaignsCount}): đã đọc ${synced.campaignsCount} chiến dịch Meta Ads OAuth (phân bổ MM-1 giữ nguyên UNKNOWN); độ đầy đủ là UNKNOWN.`,
+        syncOutcome: synced.syncOutcome, cursorWatermark: synced.cursorWatermark,
+        nextAction: formatAdsSyncNextAction('Meta Ads OAuth', p),
       };
     } catch (error) {
       const mapped = error instanceof MetaAdsOAuthConnectorError ? SYNC_ERROR_MAP[error.code] : undefined;

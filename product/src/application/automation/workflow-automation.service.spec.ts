@@ -5,7 +5,10 @@ import {
 } from '../../domain/automation/workflow-automation';
 import { InMemoryWorkflowAutomationStore } from '../../infra/automation/in-memory-workflow-automation.store';
 import type { AuthContext } from '../../ports/auth';
-import { WorkflowAutomationService } from './workflow-automation.service';
+import {
+  WORKFLOW_AUTOMATION_SERVICE_USER_ID,
+  WorkflowAutomationService,
+} from './workflow-automation.service';
 
 const admin: AuthContext = { workspaceId: 'ws-a', userId: 'admin-a', role: 'admin', isDemo: false };
 const manager: AuthContext = { workspaceId: 'ws-a', userId: 'mgr-a', role: 'manager', isDemo: false };
@@ -190,5 +193,131 @@ describe('WorkflowAutomationService (NCB-WF-01)', () => {
     expect(runsA.items).toHaveLength(1);
     expect(runsA.items[0].triggeredBy).toBe('system:sync-worker:w1');
     expect(runsA.items[0].dryRun).toBe(false);
+  });
+
+  it('discovers active workspaces server-authoritatively when workspaceIds is unset and uses capability-scoped service identity (W8-F2)', async () => {
+    const clock = () => new Date('2026-12-08T07:00:00.000Z');
+    const evaluator = vi.fn((workspaceId: string) => makeSampleFindings(workspaceId));
+    const store = new InMemoryWorkflowAutomationStore(evaluator, clock);
+    const service = new WorkflowAutomationService(store, clock);
+
+    // ws-a: active (customized rule enabled)
+    await service.updateRules(admin, {
+      killSwitchActive: false,
+      rules: [{ ruleKey: 'UNASSIGNED_LEAD_ALERT', enabled: true, thresholdMinutes: 20, severity: 'warning' }],
+    });
+    // ws-b: killSwitchActive -> must NOT be discovered as active
+    await service.updateRules(foreignAdmin, { killSwitchActive: true });
+    // ws-c: all 5 rules explicitly disabled -> must NOT be discovered as active
+    await service.updateRules(
+      { workspaceId: 'ws-c', userId: 'admin-c', role: 'admin', isDemo: false },
+      {
+        killSwitchActive: false,
+        rules: [
+          { ruleKey: 'UNASSIGNED_LEAD_ALERT', enabled: false, thresholdMinutes: 30, severity: 'warning' },
+          { ruleKey: 'UNACCEPTED_HANDOFF_REMINDER', enabled: false, thresholdMinutes: 30, severity: 'warning' },
+          { ruleKey: 'OVERDUE_WORKITEM_ESCALATION', enabled: false, thresholdMinutes: 30, severity: 'warning' },
+          { ruleKey: 'ATTENTION_SLA_BREACH_ESCALATION', enabled: false, thresholdMinutes: 30, severity: 'warning' },
+          { ruleKey: 'SYNC_SCHEDULE_DEGRADED_ALERT', enabled: false, thresholdMinutes: 30, severity: 'warning' },
+        ],
+      },
+    );
+
+    const discovered = await store.listWorkspacesWithActiveRules();
+    expect(discovered).toEqual(['ws-a']);
+
+    // Omit workspaceIds & actor -> server-authoritative discovery + default system:workflow-automation identity
+    const summary = await service.runScheduledEvaluationTick();
+    expect(summary.discoveryMode).toBe('server_authoritative');
+    expect(summary.actorId).toBe(WORKFLOW_AUTOMATION_SERVICE_USER_ID);
+    expect(summary.totalWorkspaces).toBe(1);
+    expect(summary.evaluated).toBe(1);
+    expect(summary.skippedKillSwitch).toBe(0);
+    expect(summary.skippedIdempotent).toBe(0);
+    expect(summary.failed).toBe(0);
+
+    const runsA = await service.listRuns(admin);
+    expect(runsA.items).toHaveLength(1);
+    expect(runsA.items[0].triggeredBy).toBe('system:workflow-automation');
+    expect(runsA.items[0].findingsCount).toBe(1);
+
+    // Non-system actor spoof attempt must fall back to capability-scoped service identity
+    const nextClock = () => new Date('2026-12-08T07:05:00.000Z');
+    const svc2 = new WorkflowAutomationService(store, nextClock);
+    const spoofed = await svc2.runScheduledEvaluationTick(undefined, 'human-admin-spoof');
+    expect(spoofed.actorId).toBe(WORKFLOW_AUTOMATION_SERVICE_USER_ID);
+  });
+
+  it('protects against kill-switch activation mid-tick without persisting collected findings (W8-F2)', async () => {
+    const clock = () => new Date('2026-12-08T08:00:00.000Z');
+    let serviceRef: WorkflowAutomationService | null = null;
+
+    const store = new InMemoryWorkflowAutomationStore(async (workspaceId) => {
+      // Simulate operator flipping killSwitchActive=true while rule evaluation is in flight!
+      if (workspaceId === 'ws-a' && serviceRef) {
+        await serviceRef.updateRules(admin, { killSwitchActive: true });
+      }
+      return makeSampleFindings(workspaceId);
+    }, clock);
+    const service = new WorkflowAutomationService(store, clock);
+    serviceRef = service;
+
+    await service.updateRules(admin, { killSwitchActive: false });
+    const summary = await service.runScheduledEvaluationTick();
+
+    expect(summary.evaluated).toBe(0);
+    expect(summary.skippedKillSwitch).toBe(1);
+    expect(summary.results[0]).toMatchObject({
+      workspaceId: 'ws-a',
+      status: 'skipped_kill_switch',
+      evaluatedRules: 0,
+      findingsCount: 0,
+      errorCode: null,
+    });
+
+    const runs = await service.listRuns(admin);
+    expect(runs.items).toHaveLength(1);
+    expect(runs.items[0].killSwitchActive).toBe(true);
+    expect(runs.items[0].findingsCount).toBe(0);
+    expect(runs.items[0].findings).toEqual([]);
+  });
+
+  it('enforces per-window duplicate-tick idempotency across repeated and concurrent ticks (W8-F2)', async () => {
+    let nowMs = Date.parse('2026-12-08T09:00:10.000Z');
+    const clock = () => new Date(nowMs);
+    const evaluator = vi.fn(async (workspaceId: string) => {
+      await Promise.resolve();
+      return makeSampleFindings(workspaceId);
+    });
+    const store = new InMemoryWorkflowAutomationStore(evaluator, clock);
+    const service = new WorkflowAutomationService(store, clock);
+
+    await service.updateRules(admin, { killSwitchActive: false });
+
+    // 1. Concurrent duplicate ticks in the same 60s window: only ONE evaluates
+    const [concurrent1, concurrent2] = await Promise.all([
+      service.runScheduledEvaluationTick(undefined, { idempotencyWindowMs: 60_000 }),
+      service.runScheduledEvaluationTick(undefined, { idempotencyWindowMs: 60_000 }),
+    ]);
+    expect(concurrent1.evaluated + concurrent2.evaluated).toBe(1);
+    expect(concurrent1.skippedIdempotent + concurrent2.skippedIdempotent).toBe(1);
+    expect(evaluator).toHaveBeenCalledTimes(1);
+
+    // 2. Sequential duplicate tick 20s later (still inside same 09:00 window): skipped idempotently
+    nowMs = Date.parse('2026-12-08T09:00:30.000Z');
+    const dup = await service.runScheduledEvaluationTick(undefined, { idempotencyWindowMs: 60_000 });
+    expect(dup.evaluated).toBe(0);
+    expect(dup.skippedIdempotent).toBe(1);
+    expect(dup.results[0].status).toBe('skipped_idempotent');
+    expect(evaluator).toHaveBeenCalledTimes(1);
+    expect((await service.listRuns(admin)).items).toHaveLength(1);
+
+    // 3. Advance clock into next 60s window (09:01:05): evaluates cleanly again
+    nowMs = Date.parse('2026-12-08T09:01:05.000Z');
+    const nextWindow = await service.runScheduledEvaluationTick(undefined, { idempotencyWindowMs: 60_000 });
+    expect(nextWindow.evaluated).toBe(1);
+    expect(nextWindow.skippedIdempotent).toBe(0);
+    expect(evaluator).toHaveBeenCalledTimes(2);
+    expect((await service.listRuns(admin)).items).toHaveLength(2);
   });
 });

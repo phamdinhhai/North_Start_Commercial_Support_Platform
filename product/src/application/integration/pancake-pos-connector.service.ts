@@ -3,12 +3,21 @@ import {
   CredentialBrokerError, type ApiKeyBundle, type ConnectorCapability,
   type CredentialBrokerPort, type ResolvedCredentialLease,
 } from '../../ports/connector-credential-bundle';
-import { IntegrationSyncError, type ConnectorSyncDispatchOutcome, type ConnectorSyncHandler } from '../../ports/integration-sync';
+import {
+  IntegrationSyncError, type ConnectorSyncDispatchOutcome,
+  type ConnectorSyncHandler, type ConnectorSyncOutcome,
+} from '../../ports/integration-sync';
 import type { ProviderExecutionMode, RuntimeClassification } from '../../ports/runtime-policy';
-import { SourceIntegrationError, type SourceConnection } from '../../ports/source-observation';
+import { SourceIntegrationError, type SourceConnection, type SourceReceipt } from '../../ports/source-observation';
 import { resolveRuntimeClassification } from '../runtime/runtime-policy';
 import type { SourceIntegrationService } from '../source-integration/source-integration.service';
 import { AesGcmCredentialBroker, deriveCustodyKeyFromEnv } from './aes-gcm-credential-broker';
+import {
+  formatPancakePosSyncNextAction,
+  PANCAKE_POS_ORDER_REVENUE_STATUS,
+  PancakePosDestinationBridge,
+  type PancakePosBridgePersistResult,
+} from './pancake-pos-destination.bridge';
 
 export const PANCAKE_POS_CONNECTOR_SERVICE = Symbol('PANCAKE_POS_CONNECTOR_SERVICE');
 export const PANCAKE_POS_CONNECTOR_ID = 'pancake-pos-api';
@@ -47,14 +56,23 @@ export interface PancakePosSyncResult {
   readonly connectionId: string; readonly provider: 'pancake'; readonly connectorId: typeof PANCAKE_POS_CONNECTOR_ID;
   readonly shopId: string; readonly executionMode: Exclude<ProviderExecutionMode, 'disabled'>;
   readonly ordersCount: number; readonly customersCount: number; readonly totalRecordsAcquired: number;
-  /** I-03/I-04/I-08 — POS orders/drafts are NEVER auto-converted to verified revenue. */
+  /** I-03/I-04/I-08/ADR-008 — POS orders/drafts are NEVER auto-converted to verified revenue. */
   readonly revenueAutoVerified: false;
+  readonly revenueStatus: typeof PANCAKE_POS_ORDER_REVENUE_STATUS;
+  readonly verifiedRevenueMutated: false;
   readonly posWritesAttempted: 0; readonly completeness: 'UNKNOWN'; readonly syncedAt: string;
+  readonly recordsPersisted: number;
+  readonly newlyAdmitted: number;
+  readonly duplicateReceipts: number;
+  readonly persistence: PancakePosBridgePersistResult;
+  readonly syncOutcome: ConnectorSyncOutcome;
+  readonly cursorWatermark: string | null;
 }
 export interface PancakePosConnectorSourcePort {
   createConnection(ctx: AuthContext, input: Pick<SourceConnection, 'provider' | 'route' | 'pageId'>): Promise<SourceConnection>;
   connection(ctx: AuthContext, id: string): Promise<SourceConnection>;
   revokeConnection(ctx: AuthContext, id: string): Promise<SourceConnection>;
+  intake?(ctx: AuthContext, connectionId: string, value: unknown, options?: { readonly claimResponsibility: boolean }): Promise<SourceReceipt>;
 }
 interface PancakePosStoredBundle extends ApiKeyBundle { readonly shopId: string; readonly baseUrl: string; }
 
@@ -107,13 +125,18 @@ function parseSafeUrl(raw: string): URL {
 
 /** Read-only Pancake POS Shop API Key Connector Service (§7). */
 export class PancakePosConnectorService {
+  private readonly destinationBridge: PancakePosDestinationBridge;
+
   constructor(
     private readonly source: PancakePosConnectorSourcePort | SourceIntegrationService,
     private readonly broker: CredentialBrokerPort = new AesGcmCredentialBroker(deriveCustodyKeyFromEnv(process.env, { allowEphemeralTestFallback: true })),
     private readonly fetcher: PancakePosHttpFetcher = defaultPancakePosFetcher,
     private readonly resolveRuntime: () => Pick<RuntimeClassification, 'deploymentMode' | 'providerExecutionMode' | 'liveProvidersAuthorized'> = () => resolveRuntimeClassification(),
     private readonly now: () => Date = () => new Date(),
-  ) {}
+    destinationBridge: PancakePosDestinationBridge | null = null,
+  ) {
+    this.destinationBridge = destinationBridge ?? new PancakePosDestinationBridge(null, null);
+  }
 
   async validateAndConnect(ctx: AuthContext | null, input: ConnectPancakePosInput): Promise<PancakePosConnectionResult> {
     const actor = this.requireAdmin(ctx);
@@ -184,15 +207,36 @@ export class PancakePosConnectorService {
     const baseUrl = resolveAllowedPancakePosBaseUrl(executionMode, lease.bundle.baseUrl);
     const apiKey = lease.bundle.apiKey;
 
-    const [ordersCount, customersCount] = await Promise.all([
-      this.fetchResourceCount(baseUrl, connection.pageId, apiKey, 'orders', limit),
-      this.fetchResourceCount(baseUrl, connection.pageId, apiKey, 'customers', limit),
+    const priorWatermark = await this.destinationBridge.readCheckpointWatermark(
+      actor.workspaceId,
+      connection.id,
+      PANCAKE_POS_CONNECTOR_ID,
+      connection.pageId,
+    );
+    const [orders, customers] = await Promise.all([
+      this.fetchResourceItems(baseUrl, connection.pageId, apiKey, 'orders', limit, priorWatermark),
+      this.fetchResourceItems(baseUrl, connection.pageId, apiKey, 'customers', limit, null),
     ]);
+    const syncedAt = this.now().toISOString();
+    const persistence = await this.destinationBridge.persistOrderBatch({
+      actor,
+      connection,
+      connectorId: PANCAKE_POS_CONNECTOR_ID,
+      shopId: connection.pageId,
+      executionMode,
+      orders,
+      customersCount: customers.length,
+      syncedAt,
+    });
     return {
       connectionId: connection.id, provider: 'pancake', connectorId: PANCAKE_POS_CONNECTOR_ID,
-      shopId: connection.pageId, executionMode, ordersCount, customersCount,
-      totalRecordsAcquired: ordersCount + customersCount, revenueAutoVerified: false,
-      posWritesAttempted: 0, completeness: 'UNKNOWN', syncedAt: this.now().toISOString(),
+      shopId: connection.pageId, executionMode, ordersCount: orders.length, customersCount: customers.length,
+      totalRecordsAcquired: orders.length + customers.length, revenueAutoVerified: false,
+      revenueStatus: persistence.revenueStatus, verifiedRevenueMutated: false,
+      posWritesAttempted: 0, completeness: 'UNKNOWN', syncedAt,
+      recordsPersisted: persistence.recordsPersisted, newlyAdmitted: persistence.newlyAdmitted,
+      duplicateReceipts: persistence.duplicates, persistence,
+      syncOutcome: persistence.syncOutcome, cursorWatermark: persistence.cursorWatermark,
     };
   }
 
@@ -205,16 +249,26 @@ export class PancakePosConnectorService {
     if (payload.success === false) throw new PancakePosConnectorError('TOKEN_VALIDATION_FAILED', 401, 'Pancake POS rejected the shop API key');
   }
 
-  private async fetchResourceCount(baseUrl: string, shopId: string, apiKey: string, resource: 'orders' | 'customers', limit: number): Promise<number> {
+  private async fetchResourceItems(
+    baseUrl: string,
+    shopId: string,
+    apiKey: string,
+    resource: 'orders' | 'customers',
+    limit: number,
+    updatedAfter: string | null,
+  ): Promise<unknown[]> {
     const url = new URL(`/api/v1/shops/${encodeURIComponent(shopId)}/${resource}`, baseUrl);
     url.searchParams.set('page_size', String(limit));
+    if (resource === 'orders' && updatedAfter) {
+      url.searchParams.set('updated_at_min', updatedAfter);
+    }
     url.searchParams.set('api_key', apiKey);
     const payload = await this.executeBoundedGet(url.toString(), apiKey);
     if (!isRecord(payload)) throw new PancakePosConnectorError('PROVIDER_RESPONSE_INVALID', 502, `Invalid Pancake POS ${resource} payload`);
     if (payload.success === false) throw new PancakePosConnectorError('TOKEN_VALIDATION_FAILED', 401, 'Pancake POS rejected the stored API key');
     const items = Array.isArray(payload.data) ? payload.data : Array.isArray(payload[resource]) ? (payload[resource] as unknown[]) : null;
     if (!items) throw new PancakePosConnectorError('PROVIDER_RESPONSE_INVALID', 502, `Pancake POS ${resource} response missing array`);
-    return Math.min(items.length, limit);
+    return items.slice(0, limit);
   }
 
   private async executeBoundedGet(url: string, apiKey: string): Promise<unknown> {
@@ -312,11 +366,17 @@ export class PancakePosSyncHandler implements ConnectorSyncHandler {
     try {
       const meta = await this.broker.inspect(ctx, connection.id);
       const synced = await this.connector.syncShopContext(ctx, connection.id);
+      const p = synced.persistence;
+      const state = p.syncOutcome === 'partial_persistence' ? 'PARTIAL' : 'COMPLETED';
       return {
-        connectorId: this.connectorId, state: 'COMPLETED', recordsAcquired: synced.totalRecordsAcquired,
-        counts: { pagesProcessed: 2, recordsAcquired: synced.totalRecordsAcquired, recordsPersisted: 0, newlyAdmitted: 0, duplicates: 0, failedRecords: 0 },
+        connectorId: this.connectorId, state, recordsAcquired: synced.totalRecordsAcquired,
+        counts: {
+          pagesProcessed: 2, recordsAcquired: synced.totalRecordsAcquired, recordsPersisted: p.recordsPersisted,
+          newlyAdmitted: p.newlyAdmitted, duplicates: p.duplicates, failedRecords: p.failedRecords,
+        },
         completeness: synced.completeness, credentialVersion: meta?.credentialVersion ?? null,
-        nextAction: `Chỉ đọc/đếm (chưa lưu DB đích, recordsPersisted=0/${synced.totalRecordsAcquired}): đã đọc ${synced.ordersCount} đơn hàng và ${synced.customersCount} khách hàng từ Pancake POS (không tự xác thực doanh thu); độ đầy đủ là UNKNOWN.`,
+        syncOutcome: synced.syncOutcome, cursorWatermark: synced.cursorWatermark,
+        nextAction: formatPancakePosSyncNextAction(p),
       };
     } catch (error) {
       const mapped = error instanceof PancakePosConnectorError ? SYNC_ERROR_MAP[error.code] : undefined;

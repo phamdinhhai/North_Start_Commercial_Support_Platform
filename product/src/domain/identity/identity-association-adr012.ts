@@ -84,6 +84,19 @@ export class IdentityAssociationError extends Error {
 
 export const IDENTITY_LINK_REVERSED_ALERT = 'IDENTITY_LINK_REVERSED_REVIEW' as const;
 
+export const IDENTITY_DUPLICATE_SCORE_SEMANTICS =
+  'heuristic_signal_tier_not_measured_probability' as const;
+
+/**
+ * Explicit governance defaults for duplicate-contact candidate observation (ADR-012 / §11).
+ * `signalStrengthScore` is a heuristic signal tier — NEVER a calibrated or measured match probability.
+ */
+export const IDENTITY_DUPLICATE_POLICY_DEFAULTS = Object.freeze({
+  windowDays: 7,
+  signalStrengthScore: 0.9,
+  scoreSemantics: IDENTITY_DUPLICATE_SCORE_SEMANTICS,
+});
+
 const LINK_AUTHORIZED_ROLES: ReadonlySet<IdentityActorRole> = new Set(['admin', 'manager']);
 
 function nonEmpty(value?: string | null): string | null {

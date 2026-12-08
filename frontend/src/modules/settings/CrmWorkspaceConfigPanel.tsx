@@ -11,22 +11,11 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { ErrorNotice, useRemote } from '@/app/shared';
 import { northStart, useSession } from '@/providers/north-start';
 import {
-  resolveProfileCustomFields,
-  resolveProfilePipelines,
-  type CrmBranch,
-  type CrmCockpitLayoutPreset,
-  type CrmConfigImpactPreview,
-  type CrmCustomFieldDefinition,
-  type CrmProfileResponse,
-  type CrmStarterKitDefinition,
-  type CrmWorkspaceConfigVersionRecord,
+  resolveProfileCustomFields, resolveProfilePipelines,
+  type CrmBranch, type CrmCockpitLayoutPreset, type CrmConfigImpactPreview, type CrmCustomFieldDefinition,
+  type CrmProfileResponse, type CrmStarterKitDefinition, type CrmWorkspaceConfigVersionRecord,
 } from '@/api/crm-types';
-import {
-  CrmConfigBusinessTier,
-  parseEditableStage,
-  toEditableStages,
-  type EditableStage,
-} from './CrmConfigBusinessTier';
+import { CrmConfigBusinessTier, parseEditableStage, toEditableStages, type EditableStage } from './CrmConfigBusinessTier';
 
 type ConfigTier = 'tier1' | 'tier2' | 'tier3';
 
@@ -63,15 +52,12 @@ export function CrmWorkspaceConfigPanel() {
   const versions = useRemote<{ items?: CrmWorkspaceConfigVersionRecord[] }>(canView ? '/v1/crm/profile/versions' : null, revision);
 
   const pipelines = useMemo(() => resolveProfilePipelines(profile.data), [profile.data]);
+  const savedCustomFieldKeys = useMemo(() => new Set(resolveProfileCustomFields(profile.data).map(f => f.key)), [profile.data]);
   const kitItems = starterKits.data?.items ?? [];
   const branchItems = branches.data?.items ?? [];
   const versionItems = versions.data?.items ?? [];
 
-  useEffect(() => {
-    setError('');
-    setNotice('');
-    setImpactPreview(null);
-  }, [generation]);
+  useEffect(() => { setError(''); setNotice(''); setImpactPreview(null); }, [generation]);
 
   useEffect(() => {
     if (!profile.data) return;
@@ -134,7 +120,15 @@ export function CrmWorkspaceConfigPanel() {
   }
 
   function removeCustomField(idx: number) {
-    setDraftCustomFields(prev => prev.filter((_, i) => i !== idx));
+    setDraftCustomFields(prev => {
+      const target = prev[idx];
+      if (!target) return prev;
+      // §9.1: Never silently destroy a published field; archive (deprecated: true) instead.
+      if (savedCustomFieldKeys.has(target.key)) {
+        return prev.map((f, i) => (i === idx ? { ...f, deprecated: true } : f));
+      }
+      return prev.filter((_, i) => i !== idx);
+    });
     setImpactPreview(null);
   }
 
@@ -149,7 +143,8 @@ export function CrmWorkspaceConfigPanel() {
       key: f.key,
       label: f.label.trim() || f.key,
       type: f.type && ['text', 'select', 'date', 'number', 'boolean'].includes(f.type) ? f.type : 'text',
-      required: Boolean(f.required),
+      required: f.mandatoryContext !== undefined ? f.mandatoryContext === 'intake' : Boolean(f.required),
+      ...(f.mandatoryContext ? { mandatoryContext: f.mandatoryContext } : {}),
       ...(f.type === 'select' && f.options?.length ? { options: f.options } : {}),
       ...(f.tier ? { tier: f.tier } : {}),
       ...(f.sensitivity ? { sensitivity: f.sensitivity } : {}),
@@ -173,65 +168,49 @@ export function CrmWorkspaceConfigPanel() {
   async function applyStarterKit(kitKey: string) {
     if (!isAdmin || busy || !kitKey) return;
     const ticket = northStart.generation;
-    setBusy(true);
-    setError('');
-    setNotice('');
+    setBusy(true); setError(''); setNotice('');
     try {
       await northStart.request('/v1/crm/starter-kits/apply', {
         method: 'POST',
         body: JSON.stringify({
-          starterKitKey: kitKey,
-          seedCatalog: true,
-          seedSmartViews: true,
+          starterKitKey: kitKey, seedCatalog: true, seedSmartViews: true,
           changeSummary: `Áp dụng Starter Kit ${kitKey} từ Cài đặt quản trị`,
         }),
         redirectOnForbidden: false,
       });
       if (ticket !== northStart.generation) return;
       setNotice(`Đã áp dụng Starter Kit "${kitKey}" thành phiên bản cấu hình mới (có lưu lịch sử kiểm toán).`);
-      setImpactPreview(null);
-      setRevision(v => v + 1);
+      setImpactPreview(null); setRevision(v => v + 1);
     } catch (cause: any) {
       if (ticket !== northStart.generation) return;
       if (cause?.status === 409 && cause?.body?.details?.impact) {
-        setImpactPreview(cause.body.details.impact as CrmConfigImpactPreview);
-        setTier('tier3');
+        setImpactPreview(cause.body.details.impact as CrmConfigImpactPreview); setTier('tier3');
       }
       setError(cause?.message || 'Không thể áp dụng Starter Kit.');
-    } finally {
-      if (ticket === northStart.generation) setBusy(false);
-    }
+    } finally { if (ticket === northStart.generation) setBusy(false); }
   }
 
   async function addBranch(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (busy || !branchCode.trim() || !branchName.trim()) return;
     const ticket = northStart.generation;
-    setBusy(true);
-    setError('');
-    setNotice('');
+    setBusy(true); setError(''); setNotice('');
     try {
       await northStart.request('/v1/crm/branches', {
         method: 'POST',
         body: JSON.stringify({
-          code: branchCode.trim().toUpperCase(),
-          name: branchName.trim(),
-          timezone: branchTz.trim() || 'Asia/Ho_Chi_Minh',
-          active: true,
+          code: branchCode.trim().toUpperCase(), name: branchName.trim(),
+          timezone: branchTz.trim() || 'Asia/Ho_Chi_Minh', active: true,
         }),
         redirectOnForbidden: false,
       });
       if (ticket !== northStart.generation) return;
-      setBranchCode('');
-      setBranchName('');
-      setNotice('Đã thêm Chi nhánh / Cơ sở mới vào Workspace.');
-      setRevision(v => v + 1);
+      setBranchCode(''); setBranchName('');
+      setNotice('Đã thêm Chi nhánh / Cơ sở mới vào Workspace.'); setRevision(v => v + 1);
     } catch (cause: any) {
       if (ticket !== northStart.generation) return;
       setError(cause?.message || 'Không thể thêm Chi nhánh / Cơ sở.');
-    } finally {
-      if (ticket === northStart.generation) setBusy(false);
-    }
+    } finally { if (ticket === northStart.generation) setBusy(false); }
   }
 
   async function runImpactPreview() {
@@ -288,7 +267,7 @@ export function CrmWorkspaceConfigPanel() {
   }
 
   return (
-    <Card className="mt-6 max-w-4xl shadow-panel" data-testid="crm-workspace-config-panel">
+    <Card id="crm-workspace-config" className="mt-6 max-w-4xl shadow-panel" data-testid="crm-workspace-config-panel">
       <CardHeader className="space-y-2">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <CardTitle className="flex items-center gap-2 text-base">
@@ -399,6 +378,7 @@ export function CrmWorkspaceConfigPanel() {
               activePipelineId={activePipelineId}
               draftStages={draftStages}
               customFields={draftCustomFields}
+              savedCustomFieldKeys={savedCustomFieldKeys}
               onLayoutPresetChange={preset => { setLayoutPreset(preset); setImpactPreview(null); }}
               onPipelineSelect={selectPipelineForEdit}
               onStageFieldChange={updateStageField}
@@ -443,6 +423,11 @@ export function CrmWorkspaceConfigPanel() {
                           </li>
                         ))}
                       </ul>
+                    )}
+                    {(impactPreview.deprecatedCustomFieldKeys?.length ?? 0) > 0 && (
+                      <p className="text-teal-900">
+                        Lưu trữ không phá hủy (deprecated): <strong>{impactPreview.deprecatedCustomFieldKeys!.join(', ')}</strong> (dữ liệu lịch sử &amp; báo cáo giữ nguyên).
+                      </p>
                     )}
                     {impactPreview.warnings.length > 0 && (
                       <ul className="list-disc pl-5 text-amber-900">

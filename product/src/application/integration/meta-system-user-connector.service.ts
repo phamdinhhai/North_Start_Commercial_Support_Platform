@@ -3,11 +3,19 @@ import {
   CredentialBrokerError, type ConnectorCapability, type CredentialBrokerPort,
   type ResolvedCredentialLease, type SystemUserTokenBundle,
 } from '../../ports/connector-credential-bundle';
-import { IntegrationSyncError, type ConnectorSyncDispatchOutcome, type ConnectorSyncHandler } from '../../ports/integration-sync';
+import {
+  IntegrationSyncError, type ConnectorSyncDispatchOutcome,
+  type ConnectorSyncHandler, type ConnectorSyncOutcome,
+} from '../../ports/integration-sync';
 import type { ProviderExecutionMode, RuntimeClassification } from '../../ports/runtime-policy';
 import { SourceIntegrationError, type SourceConnection } from '../../ports/source-observation';
 import { resolveRuntimeClassification } from '../runtime/runtime-policy';
 import type { SourceIntegrationService } from '../source-integration/source-integration.service';
+import {
+  AdsConnectorDestinationBridge,
+  formatAdsSyncNextAction,
+  type AdsBridgePersistResult,
+} from './ads-connector-destination.bridge';
 import { AesGcmCredentialBroker, deriveCustodyKeyFromEnv } from './aes-gcm-credential-broker';
 
 export const META_SYSTEM_USER_CONNECTOR_SERVICE = Symbol('META_SYSTEM_USER_CONNECTOR_SERVICE');
@@ -63,13 +71,20 @@ export interface MetaInsightsSyncResult {
   /** OPEN: MM-1 — Attribution remains explicitly UNKNOWN; never inferred from insights. */
   readonly attributionState: 'UNKNOWN';
   readonly adMutationsAttempted: 0; readonly completeness: 'UNKNOWN'; readonly syncedAt: string;
+  readonly persistence: AdsBridgePersistResult;
+  readonly syncOutcome: ConnectorSyncOutcome;
+  readonly cursorWatermark: string | null;
 }
 export interface MetaSystemUserConnectorSourcePort {
   createConnection(ctx: AuthContext, input: Pick<SourceConnection, 'provider' | 'route' | 'pageId'>): Promise<SourceConnection>;
   connection(ctx: AuthContext, id: string): Promise<SourceConnection>;
   revokeConnection(ctx: AuthContext, id: string): Promise<SourceConnection>;
 }
-interface MetaSystemUserStoredBundle extends SystemUserTokenBundle { readonly adAccountId: string; readonly baseUrl: string; }
+interface MetaSystemUserStoredBundle extends SystemUserTokenBundle {
+  readonly adAccountId: string;
+  readonly baseUrl: string;
+  readonly currency?: string | null;
+}
 
 const BROKER_ERROR_MAP: Readonly<Record<string, [MetaSystemUserConnectorErrorCode, number]>> = {
   CREDENTIAL_REVOKED: ['CREDENTIAL_REVOKED', 403], CREDENTIAL_CONNECTION_INACTIVE: ['CREDENTIAL_REVOKED', 403],
@@ -129,6 +144,8 @@ function parseSafeUrl(raw: string): URL {
 
 /** Read-only Meta Business System User Token Connector Service (§5, §7). */
 export class MetaSystemUserConnectorService {
+  private readonly destinationBridge: AdsConnectorDestinationBridge;
+
   constructor(
     private readonly source: MetaSystemUserConnectorSourcePort | SourceIntegrationService,
     private readonly broker: CredentialBrokerPort = new AesGcmCredentialBroker(deriveCustodyKeyFromEnv(process.env, { allowEphemeralTestFallback: true })),
@@ -136,7 +153,10 @@ export class MetaSystemUserConnectorService {
     private readonly resolveRuntime: () => Pick<RuntimeClassification, 'deploymentMode' | 'providerExecutionMode' | 'liveProvidersAuthorized'> = () => resolveRuntimeClassification(),
     private readonly now: () => Date = () => new Date(),
     private readonly bindingRecorder: LiveAdsBindingRecorder | null = null,
-  ) {}
+    destinationBridge: AdsConnectorDestinationBridge | null = null,
+  ) {
+    this.destinationBridge = destinationBridge ?? new AdsConnectorDestinationBridge(null, null);
+  }
 
   async validateAndConnect(ctx: AuthContext | null, input: ConnectMetaSystemUserInput): Promise<MetaSystemUserConnectionResult> {
     const actor = this.requireAdmin(ctx);
@@ -149,7 +169,7 @@ export class MetaSystemUserConnectorService {
     const probed = await this.probeAdAccount(baseUrl, adAccountId, token);
     const route: SourceConnection['route'] = executionMode === 'live' ? 'meta-ads-live' : 'meta-ads-reporting';
     const connection = await this.callSource(() => this.source.createConnection(actor, { provider: 'meta-ads', route, pageId: adAccountId }));
-    const bundle: MetaSystemUserStoredBundle = { strategy: 'system-user-token', systemUserToken: token, businessId, scopes: META_READ_SCOPES, adAccountId, baseUrl };
+    const bundle: MetaSystemUserStoredBundle = { strategy: 'system-user-token', systemUserToken: token, businessId, scopes: META_READ_SCOPES, adAccountId, baseUrl, currency: probed.currency };
     const allowedCapabilities: readonly ConnectorCapability[] = ['read', 'validate', 'sync'];
     const metadata = await this.broker.store(actor, {
       workspaceId: actor.workspaceId, connectionId: connection.id, connectorId: META_SYSTEM_USER_CONNECTOR_ID,
@@ -179,7 +199,7 @@ export class MetaSystemUserConnectorService {
     const businessId = input?.businessId !== undefined ? this.validateOptionalBusinessId(input.businessId) : lease.bundle.businessId;
     const probed = await this.probeAdAccount(baseUrl, connection.pageId, token);
 
-    const nextBundle: MetaSystemUserStoredBundle = { strategy: 'system-user-token', systemUserToken: token, businessId, scopes: META_READ_SCOPES, adAccountId: connection.pageId, baseUrl };
+    const nextBundle: MetaSystemUserStoredBundle = { strategy: 'system-user-token', systemUserToken: token, businessId, scopes: META_READ_SCOPES, adAccountId: connection.pageId, baseUrl, currency: probed.currency ?? lease.bundle.currency ?? null };
     let metadata;
     try { metadata = await this.broker.rotate(actor, connection.id, nextBundle, input?.expectedVersion); }
     catch (error) { throw this.mapBrokerError(error); }
@@ -231,10 +251,26 @@ export class MetaSystemUserConnectorService {
     if (!isRecord(payload) || !Array.isArray(payload.data)) {
       throw new MetaSystemUserConnectorError('PROVIDER_RESPONSE_INVALID', 502, 'Meta insights response missing data array');
     }
+    const rows = payload.data.slice(0, limit);
+    const syncedAt = this.now().toISOString();
+    const persistence = await this.destinationBridge.persistBatch({
+      workspaceId: actor.workspaceId,
+      connectionId: connection.id,
+      connectorId: META_SYSTEM_USER_CONNECTOR_ID,
+      provider: 'meta-ads',
+      advertiserScope: connection.pageId,
+      credentialVersion: lease.metadata.credentialVersion,
+      executionMode,
+      rows,
+      accountCurrency: lease.bundle.currency ?? null,
+      queryShape: 'meta_ads.system_user.insights',
+      syncedAt,
+    });
     return {
       connectionId: connection.id, provider: 'meta-ads', connectorId: META_SYSTEM_USER_CONNECTOR_ID,
-      adAccountId: connection.pageId, executionMode, insightsCount: Math.min(payload.data.length, limit),
-      attributionState: 'UNKNOWN', adMutationsAttempted: 0, completeness: 'UNKNOWN', syncedAt: this.now().toISOString(),
+      adAccountId: connection.pageId, executionMode, insightsCount: rows.length,
+      attributionState: 'UNKNOWN', adMutationsAttempted: 0, completeness: 'UNKNOWN', syncedAt,
+      persistence, syncOutcome: persistence.syncOutcome, cursorWatermark: persistence.cursorWatermark,
     };
   }
 
@@ -357,11 +393,21 @@ export class MetaSystemUserSyncHandler implements ConnectorSyncHandler {
     try {
       const meta = await this.broker.inspect(ctx, connection.id);
       const synced = await this.connector.syncInsights(ctx, connection.id);
+      const p = synced.persistence;
+      const state = p.syncOutcome === 'partial_persistence'
+        ? 'PARTIAL'
+        : p.syncOutcome === 'reauthorization_required'
+          ? 'REAUTHORIZATION_REQUIRED'
+          : 'COMPLETED';
       return {
-        connectorId: this.connectorId, state: 'COMPLETED', recordsAcquired: synced.insightsCount,
-        counts: { pagesProcessed: 1, recordsAcquired: synced.insightsCount, recordsPersisted: 0, newlyAdmitted: 0, duplicates: 0, failedRecords: 0 },
+        connectorId: this.connectorId, state, recordsAcquired: synced.insightsCount,
+        counts: {
+          pagesProcessed: 1, recordsAcquired: synced.insightsCount, recordsPersisted: p.recordsPersisted,
+          newlyAdmitted: p.newlyAdmitted, duplicates: p.duplicates, failedRecords: p.failedRecords,
+        },
         completeness: synced.completeness, credentialVersion: meta?.credentialVersion ?? null,
-        nextAction: `Chỉ đọc/đếm (chưa lưu vào kho đích AdsReportingStore, recordsPersisted=0/${synced.insightsCount}): đã đọc ${synced.insightsCount} dòng báo cáo chiến dịch Meta Ads (phân bổ MM-1 giữ nguyên UNKNOWN); độ đầy đủ là UNKNOWN.`,
+        syncOutcome: synced.syncOutcome, cursorWatermark: synced.cursorWatermark,
+        nextAction: formatAdsSyncNextAction('Meta Ads System User', p),
       };
     } catch (error) {
       const mapped = error instanceof MetaSystemUserConnectorError ? SYNC_ERROR_MAP[error.code] : undefined;

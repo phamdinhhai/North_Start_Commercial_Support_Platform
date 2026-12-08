@@ -52,6 +52,8 @@ suite('PgWorkflowAutomationStore PostgreSQL integration (migration 048)', () => 
       updatedAtIso: nowIso,
     });
     expect(saved.rules.find((r) => r.ruleKey === 'UNASSIGNED_LEAD_ALERT')?.isCustomized).toBe(true);
+    expect(await store.listWorkspacesWithActiveRules()).toContain(workspaceId);
+    expect(await store.listWorkspacesWithActiveRules()).not.toContain(foreignWorkspaceId);
 
     // 3. Seed live fixtures across all 5 rule sources
     const unassignedLeadId = randomUUID();

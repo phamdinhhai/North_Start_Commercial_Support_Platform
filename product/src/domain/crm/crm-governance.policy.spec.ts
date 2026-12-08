@@ -247,6 +247,33 @@ describe('CRM Governance Policy — Wave 7 Pure Domain Logic', () => {
         { pipelineId: 'edu-telesales-sashi', stageKey: 'l1_contacted', fromDays: 2, toDays: 1 },
       ]);
       expect(preview.removedCustomFieldKeys).toEqual(['preferred_schedule']);
+      expect(preview.deprecatedCustomFieldKeys).toEqual([]);
+      expect(preview.warnings.some((w) => w.includes('HISTORICAL COMPATIBILITY WARNING'))).toBe(true);
+    });
+
+    it('reports deprecated custom fields as non-destructive in deprecatedCustomFieldKeys without hard removal warning (§9.1)', () => {
+      const archivedFields = baseProfile.customFields.map((f) =>
+        f.key === 'preferred_schedule' ? { ...f, deprecated: true } : f,
+      );
+
+      const preview = previewWorkspaceConfigImpact(
+        baseProfile,
+        {
+          pipelines: baseProfile.pipelines,
+          customFields: archivedFields,
+          layoutPreset: baseProfile.layoutPreset,
+          branchesEnabled: baseProfile.branchesEnabled,
+          slaRottingDefaults: baseProfile.slaRottingDefaults,
+          starterKitKey: baseProfile.starterKitKey,
+        },
+        [],
+      );
+
+      expect(preview.safeToPublish).toBe(true);
+      expect(preview.deprecatedCustomFieldKeys).toEqual(['preferred_schedule']);
+      expect(preview.removedCustomFieldKeys).toEqual([]);
+      expect(preview.warnings.some((w) => w.includes('archived/deprecated (non-destructive)'))).toBe(true);
+      expect(preview.warnings.some((w) => w.includes('HISTORICAL COMPATIBILITY WARNING'))).toBe(false);
     });
   });
 

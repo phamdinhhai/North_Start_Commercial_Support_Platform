@@ -11,6 +11,7 @@ import {
   type DistributionProposalListResponse,
   type DistributionProposalView,
 } from '@/api/w4-types';
+import { DistributionPolicyPanel } from './DistributionPolicyPanel';
 
 type StatusFilter = 'all' | 'proposed' | 'expired' | 'stale';
 
@@ -97,6 +98,8 @@ export function DistributionCenterTab() {
         </div>
       </div>
 
+      <DistributionPolicyPanel />
+
       <div className="grid gap-4 sm:grid-cols-3">
         <Card>
           <CardContent className="p-4">
@@ -155,7 +158,9 @@ export function DistributionCenterTab() {
         </CardHeader>
         <CardContent aria-busy={loading}>
           <ErrorNotice message={error} />
-          {loading && !error && <p role="status" aria-live="polite" className="py-6 text-sm text-muted-foreground">Đang tải danh sách đề xuất phân bổ…</p>}
+          <div aria-live="polite" aria-atomic="true">
+            {loading && !error && <p className="py-6 text-sm text-muted-foreground">Đang tải danh sách đề xuất phân bổ…</p>}
+          </div>
           {!loading && !error && items.length === 0 && (
             <EmptyState title="Chưa có đề xuất phân bổ nào">
               Bạn có thể tạo đề xuất phân bổ từ trang Báo cáo & Ngoại lệ quản lý mà không làm thay đổi trách nhiệm tự động.

@@ -52,33 +52,26 @@ export interface CrmPipelineStage {
 }
 
 export interface CrmPipelineDefinition {
-  readonly id: string;
-  readonly name: string;
-  readonly description?: string;
-  readonly isDefault?: boolean;
-  readonly stages: readonly CrmPipelineStage[];
+  readonly id: string; readonly name: string; readonly description?: string;
+  readonly isDefault?: boolean; readonly stages: readonly CrmPipelineStage[];
 }
-
+export type CrmFieldMandatoryContext = 'none' | 'intake' | 'qualification' | 'stage_exit' | 'action' | 'outcome';
 export interface CrmCustomFieldDefinition {
-  readonly key: string;
-  readonly label: string;
-  readonly type?: string;
-  readonly required?: boolean;
-  readonly options?: readonly string[];
-  readonly placeholder?: string;
-  readonly tier?: 'system' | 'standard' | 'custom';
-  readonly sensitivity?: 'public' | 'internal' | 'pii';
-  readonly reportEligible?: boolean;
-  readonly deprecated?: boolean;
-  readonly defaultVisibleInCockpit?: boolean;
+  readonly key: string; readonly label: string; readonly type?: string; readonly required?: boolean;
+  readonly mandatoryContext?: CrmFieldMandatoryContext; readonly options?: readonly string[];
+  readonly placeholder?: string; readonly tier?: 'system' | 'standard' | 'custom';
+  readonly sensitivity?: 'public' | 'internal' | 'pii'; readonly reportEligible?: boolean;
+  readonly deprecated?: boolean; readonly defaultVisibleInCockpit?: boolean;
 }
-
+export function isCustomFieldRequiredAtIntake(
+  field: Pick<CrmCustomFieldDefinition, 'required' | 'mandatoryContext' | 'deprecated'>,
+): boolean {
+  if (field.deprecated) return false;
+  return field.mandatoryContext !== undefined ? field.mandatoryContext === 'intake' : Boolean(field.required);
+}
 export interface CrmSlaRottingDefaults {
-  readonly warningRatio?: number;
-  readonly defaultRottingDays?: number;
-  readonly warningThresholdRatio?: number;
-  readonly defaultRottingAfterDays?: number;
-  readonly [key: string]: unknown;
+  readonly warningRatio?: number; readonly defaultRottingDays?: number;
+  readonly warningThresholdRatio?: number; readonly defaultRottingAfterDays?: number; readonly [key: string]: unknown;
 }
 
 export interface CrmProfileResponse {
@@ -146,51 +139,30 @@ export interface CrmStarterKitDefinition {
 }
 
 export interface CrmConfigImpactStageRemoval {
-  readonly pipelineId: string;
-  readonly stageKey: string;
-  readonly stageLabel: string;
-  readonly affectedDealCount: number;
-  readonly affectedDealIds: readonly string[];
+  readonly pipelineId: string; readonly stageKey: string; readonly stageLabel: string;
+  readonly affectedDealCount: number; readonly affectedDealIds: readonly string[];
 }
-
 export interface CrmConfigImpactPreview {
-  readonly safeToPublish: boolean;
-  readonly nextConfigVersion: number;
+  readonly safeToPublish: boolean; readonly nextConfigVersion: number;
   readonly removedStagesWithActiveDeals: readonly CrmConfigImpactStageRemoval[];
   readonly removedEmptyStages: readonly { readonly pipelineId: string; readonly stageKey: string }[];
   readonly renamedStages: readonly { readonly pipelineId: string; readonly stageKey: string; readonly fromLabel: string; readonly toLabel: string }[];
   readonly addedMandatoryFields: readonly { readonly pipelineId: string; readonly stageKey: string; readonly addedFieldKeys: readonly string[] }[];
   readonly changedRottingThresholds: readonly { readonly pipelineId: string; readonly stageKey: string; readonly fromDays: number | null; readonly toDays: number | null }[];
-  readonly removedCustomFieldKeys: readonly string[];
+  readonly removedCustomFieldKeys: readonly string[]; readonly deprecatedCustomFieldKeys?: readonly string[];
   readonly warnings: readonly string[];
 }
-
 export interface CrmWorkspaceConfigVersionRecord {
-  readonly id?: string;
-  readonly workspaceId?: string;
-  readonly version?: number;
-  readonly configVersion?: number;
-  readonly starterKitKey?: string | null;
-  readonly displayName?: string;
-  readonly operatingMode?: 'native_crm' | 'crm_connected';
-  readonly layoutPreset?: CrmCockpitLayoutPreset;
-  readonly branchesEnabled?: boolean;
-  readonly changeSummary?: string | null;
+  readonly id?: string; readonly workspaceId?: string; readonly version?: number; readonly configVersion?: number;
+  readonly starterKitKey?: string | null; readonly displayName?: string; readonly operatingMode?: 'native_crm' | 'crm_connected';
+  readonly layoutPreset?: CrmCockpitLayoutPreset; readonly branchesEnabled?: boolean; readonly changeSummary?: string | null;
   readonly impactPreview?: CrmConfigImpactPreview | Readonly<Record<string, unknown>>;
-  readonly actorUserId?: string;
-  readonly publishedBy?: string;
-  readonly publishedAt?: string;
-  readonly createdAt?: string;
-  readonly summary?: string;
-  readonly reason?: string;
+  readonly actorUserId?: string; readonly publishedBy?: string; readonly publishedAt?: string;
+  readonly createdAt?: string; readonly summary?: string; readonly reason?: string;
 }
-
 export interface CrmDealRottingStatus {
-  readonly isRotting: boolean;
-  readonly isWarning: boolean;
-  readonly daysInStage: number;
-  readonly rottingAfterDays: number | null;
-  readonly ratio: number | null;
+  readonly isRotting: boolean; readonly isWarning: boolean; readonly daysInStage: number;
+  readonly rottingAfterDays: number | null; readonly ratio: number | null;
 }
 
 export interface CrmDealStageHistoryEntry {
@@ -439,6 +411,17 @@ export interface DiscoveredPancakePage {
   readonly username?: string | null;
 }
 
+export const DEFAULT_GENERAL_SALES_STAGES: readonly CrmPipelineStage[] = [
+  { key: 'new_inquiry', label: 'New Inquiry', order: 1, probabilityPct: 10, rottingAfterDays: 2, canonicalStateHint: 'New' },
+  { key: 'qualified', label: 'Qualified', order: 2, probabilityPct: 35, rottingAfterDays: 4, canonicalStateHint: 'Contacting' },
+  { key: 'proposal_sent', label: 'Proposal Sent', order: 3, probabilityPct: 65, rottingAfterDays: 7, mandatoryFieldsOnExit: ['expected_budget'], canonicalStateHint: 'Follow-up' },
+  { key: 'won_claimed', label: 'Won (Claimed)', order: 4, probabilityPct: 100, rottingAfterDays: null, isTerminal: true, canonicalStateHint: 'Won' },
+  { key: 'lost_closed', label: 'Lost / Closed', order: 5, probabilityPct: 0, rottingAfterDays: null, isTerminal: true, canonicalStateHint: 'Lost' },
+];
+export const DEFAULT_GENERAL_SALES_FIELDS: readonly CrmCustomFieldDefinition[] = [
+  { key: 'expected_budget', label: 'Expected Budget', type: 'number', required: false, mandatoryContext: 'stage_exit' },
+  { key: 'decision_timeline', label: 'Decision Timeline', type: 'select', required: false, options: ['Immediate (< 2 weeks)', 'This Month', 'This Quarter', 'Exploring / Later'] },
+];
 export const DEFAULT_EDUCATION_STAGES: readonly CrmPipelineStage[] = [
   { key: 'inquiry_received', label: 'Tiếp nhận tư vấn', order: 1, probabilityPct: 10, rottingAfterDays: 3, canonicalStateHint: 'Accepted' },
   { key: 'level_assessment', label: 'Kiểm tra đầu vào', order: 2, probabilityPct: 25, rottingAfterDays: 5, canonicalStateHint: 'Contacting' },
@@ -447,47 +430,35 @@ export const DEFAULT_EDUCATION_STAGES: readonly CrmPipelineStage[] = [
   { key: 'enrolled_won', label: 'Đã ghi danh (Won)', order: 5, probabilityPct: 100, rottingAfterDays: null, isTerminal: true, canonicalStateHint: 'Won' },
   { key: 'deferred_lost', label: 'Tạm hoãn / Không đăng ký', order: 6, probabilityPct: 0, rottingAfterDays: null, isTerminal: true, canonicalStateHint: 'Lost' },
 ];
-
 export const EDUCATION_FIELD_LABELS: Readonly<Record<string, string>> = {
-  current_level: 'Trình độ hiện tại',
-  target_course: 'Khóa học mục tiêu',
-  learning_goal: 'Mục tiêu học tập',
-  preferred_schedule: 'Lịch học mong muốn',
-  expected_start_date: 'Dự kiến khai giảng',
+  current_level: 'Trình độ hiện tại', target_course: 'Khóa học mục tiêu', learning_goal: 'Mục tiêu học tập',
+  preferred_schedule: 'Lịch học mong muốn', expected_start_date: 'Dự kiến khai giảng',
 };
-
 export const LAYOUT_PRESET_LABELS: Readonly<Record<CrmCockpitLayoutPreset, string>> = {
   standard_cockpit: 'Chuẩn cân bằng (Standard Cockpit)',
   telesales_high_velocity: 'Telesales tốc độ cao (High-Velocity)',
   consultative_b2b: 'Tư vấn chuyên sâu (Consultative B2B)',
 };
-
 export function resolveProfilePipelines(profile?: CrmProfileResponse | null): readonly CrmPipelineDefinition[] {
   if (profile?.pipelines?.length) return profile.pipelines;
   if (profile?.stages?.length) {
     return [{ id: profile.profileKey ?? profile.templateKey ?? 'default', name: profile.displayName ?? profile.templateName ?? 'Pipeline mặc định', isDefault: true, stages: profile.stages }];
   }
-  return [{ id: 'education_default', name: 'Pipeline Giáo dục & Đào tạo', isDefault: true, stages: DEFAULT_EDUCATION_STAGES }];
+  return [{ id: 'general-sales-default', name: 'Standard Sales Pipeline', isDefault: true, stages: DEFAULT_GENERAL_SALES_STAGES }];
 }
-
 export function resolveProfileStages(profile?: CrmProfileResponse | null, pipelineId?: string | null): readonly CrmPipelineStage[] {
   if (profile?.pipelines?.length) {
-    const matched = pipelineId
-      ? profile.pipelines.find(p => p.id === pipelineId)
-      : (profile.pipelines.find(p => p.isDefault) ?? profile.pipelines[0]);
+    const matched = pipelineId ? profile.pipelines.find(p => p.id === pipelineId) : (profile.pipelines.find(p => p.isDefault) ?? profile.pipelines[0]);
     const target = matched ?? profile.pipelines[0];
     if (target?.stages?.length) return target.stages;
   }
-  if (profile?.stages?.length) return profile.stages;
-  return DEFAULT_EDUCATION_STAGES;
+  return profile?.stages?.length ? profile.stages : DEFAULT_GENERAL_SALES_STAGES;
 }
-
 export function resolveProfileCustomFields(profile?: CrmProfileResponse | null): readonly CrmCustomFieldDefinition[] {
   if (profile?.customFields?.length) return profile.customFields;
   if (profile?.customFieldDefinitions?.length) return profile.customFieldDefinitions;
-  return Object.entries(EDUCATION_FIELD_LABELS).map(([key, label]) => ({ key, label, type: 'text' }));
+  return DEFAULT_GENERAL_SALES_FIELDS;
 }
-
 export function formatVnd(minor: number | null | undefined): string {
   if (typeof minor !== 'number' || !Number.isFinite(minor)) return 'UNKNOWN';
   return new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND', maximumFractionDigits: 0 }).format(minor);

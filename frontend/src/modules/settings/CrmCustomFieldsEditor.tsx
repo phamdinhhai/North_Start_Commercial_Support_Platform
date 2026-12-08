@@ -1,13 +1,22 @@
 import { useState } from 'react';
-import { Plus, Trash2 } from 'lucide-react';
+import { Archive, Plus, RotateCcw, Trash2 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import type { CrmCustomFieldDefinition } from '@/api/crm-types';
+import type { CrmCustomFieldDefinition, CrmFieldMandatoryContext } from '@/api/crm-types';
 
 const CUSTOM_FIELD_TYPES = ['text', 'number', 'select', 'date', 'boolean'] as const;
 type CustomFieldType = (typeof CUSTOM_FIELD_TYPES)[number];
+
+const MANDATORY_CONTEXT_OPTIONS: ReadonlyArray<readonly [CrmFieldMandatoryContext, string]> = [
+  ['none', 'Không bắt buộc'],
+  ['intake', 'Khi tiếp nhận (Intake)'],
+  ['qualification', 'Đánh giá nhu cầu'],
+  ['stage_exit', 'Khi rời giai đoạn'],
+  ['action', 'Trước hành động'],
+  ['outcome', 'Khi chốt kết quả'],
+];
 
 const KEY_PATTERN = /^[a-z0-9][a-z0-9_-]{0,63}$/i;
 
@@ -21,12 +30,14 @@ function parseOptionsText(raw: string): string[] {
 export function CrmCustomFieldsEditor({
   isAdmin,
   customFields,
+  savedFieldKeys,
   onAddField,
   onUpdateField,
   onRemoveField,
 }: {
   readonly isAdmin: boolean;
   readonly customFields: readonly CrmCustomFieldDefinition[];
+  readonly savedFieldKeys: ReadonlySet<string>;
   readonly onAddField: (field: CrmCustomFieldDefinition) => void;
   readonly onUpdateField: (idx: number, patch: Partial<CrmCustomFieldDefinition>) => void;
   readonly onRemoveField: (idx: number) => void;
@@ -34,7 +45,7 @@ export function CrmCustomFieldsEditor({
   const [newKey, setNewKey] = useState('');
   const [newLabel, setNewLabel] = useState('');
   const [newType, setNewType] = useState<CustomFieldType>('text');
-  const [newRequired, setNewRequired] = useState(false);
+  const [newMandatoryContext, setNewMandatoryContext] = useState<CrmFieldMandatoryContext>('none');
   const [newOptionsText, setNewOptionsText] = useState('');
   const [fieldError, setFieldError] = useState('');
 
@@ -65,13 +76,15 @@ export function CrmCustomFieldsEditor({
       key,
       label,
       type: newType,
-      required: newRequired,
+      required: newMandatoryContext === 'intake',
+      mandatoryContext: newMandatoryContext,
+      deprecated: false,
       ...(options ? { options } : {}),
     });
     setNewKey('');
     setNewLabel('');
     setNewType('text');
-    setNewRequired(false);
+    setNewMandatoryContext('none');
     setNewOptionsText('');
   }
 
@@ -87,24 +100,28 @@ export function CrmCustomFieldsEditor({
           const currentType = (field.type && CUSTOM_FIELD_TYPES.includes(field.type as CustomFieldType)
             ? field.type
             : 'text') as CustomFieldType;
+          const currentContext: CrmFieldMandatoryContext = field.mandatoryContext ?? (field.required ? 'intake' : 'none');
+          const isSavedField = savedFieldKeys.has(field.key);
+          const isDeprecated = Boolean(field.deprecated);
           const labelId = `cf-${field.key}-label`;
           const typeId = `cf-${field.key}-type`;
-          const reqId = `cf-${field.key}-required`;
+          const ctxId = `cf-${field.key}-mandatory-context`;
           const optsId = `cf-${field.key}-options`;
 
           return (
             <div
               key={field.key}
-              className="grid gap-2 rounded-md border bg-muted/20 p-2.5 sm:grid-cols-12 sm:items-end"
+              className={`grid gap-2 rounded-md border p-2.5 sm:grid-cols-12 sm:items-end ${isDeprecated ? 'border-dashed bg-muted/40 opacity-75' : 'bg-muted/20'}`}
               data-testid={`custom-field-row-${field.key}`}
             >
               <div className="sm:col-span-3">
-                <Label htmlFor={labelId} className="text-[10px] text-muted-foreground">
-                  Nhãn ({field.key})
+                <Label htmlFor={labelId} className="flex flex-wrap items-center gap-1.5 text-[10px] text-muted-foreground">
+                  <span>Nhãn ({field.key})</span>
+                  {isDeprecated && <Badge variant="outline" className="text-[10px]">Đã lưu trữ</Badge>}
                 </Label>
                 <Input
                   id={labelId}
-                  disabled={!isAdmin}
+                  disabled={!isAdmin || isDeprecated}
                   value={field.label}
                   onChange={e => onUpdateField(idx, { label: e.target.value })}
                   className="mt-0.5 h-8 text-xs"
@@ -115,7 +132,7 @@ export function CrmCustomFieldsEditor({
                 <Label htmlFor={typeId} className="text-[10px] text-muted-foreground">Loại</Label>
                 <select
                   id={typeId}
-                  disabled={!isAdmin}
+                  disabled={!isAdmin || isDeprecated}
                   value={currentType}
                   onChange={e => {
                     const nextType = e.target.value as CustomFieldType;
@@ -132,7 +149,7 @@ export function CrmCustomFieldsEditor({
                 </select>
               </div>
 
-              <div className="sm:col-span-4">
+              <div className="sm:col-span-3">
                 {currentType === 'select' ? (
                   <>
                     <Label htmlFor={optsId} className="text-[10px] text-muted-foreground">
@@ -140,7 +157,7 @@ export function CrmCustomFieldsEditor({
                     </Label>
                     <Input
                       id={optsId}
-                      disabled={!isAdmin}
+                      disabled={!isAdmin || isDeprecated}
                       value={(field.options ?? []).join(', ')}
                       onChange={e => onUpdateField(idx, { options: parseOptionsText(e.target.value) })}
                       placeholder="VD: Sáng, Chiều, Tối"
@@ -149,35 +166,75 @@ export function CrmCustomFieldsEditor({
                   </>
                 ) : (
                   <p className="pb-1.5 text-[11px] text-muted-foreground">
-                    {field.tier ? `Cấp: ${field.tier}` : 'Trường tùy chỉnh'}
+                    {isDeprecated
+                      ? 'Ẩn khi tạo mới · Dữ liệu lịch sử & báo cáo được giữ nguyên'
+                      : field.tier ? `Cấp: ${field.tier}` : 'Trường tùy chỉnh'}
                   </p>
                 )}
               </div>
 
-              <div className="flex items-center gap-2 pb-1 sm:col-span-2">
-                <input
-                  id={reqId}
-                  type="checkbox"
-                  disabled={!isAdmin}
-                  checked={Boolean(field.required)}
-                  onChange={e => onUpdateField(idx, { required: e.target.checked })}
-                />
-                <Label htmlFor={reqId} className="text-xs font-normal">Bắt buộc</Label>
+              <div className="sm:col-span-2">
+                <Label htmlFor={ctxId} className="text-[10px] text-muted-foreground">Bối cảnh bắt buộc</Label>
+                <select
+                  id={ctxId}
+                  disabled={!isAdmin || isDeprecated}
+                  value={currentContext}
+                  onChange={e => {
+                    const nextCtx = e.target.value as CrmFieldMandatoryContext;
+                    onUpdateField(idx, { mandatoryContext: nextCtx, required: nextCtx === 'intake' });
+                  }}
+                  className="mt-0.5 h-8 w-full rounded-md border bg-background px-2 text-xs"
+                  data-testid={`custom-field-mandatory-context-${field.key}`}
+                >
+                  {MANDATORY_CONTEXT_OPTIONS.map(([val, text]) => (
+                    <option key={val} value={val}>{text}</option>
+                  ))}
+                </select>
               </div>
 
-              <div className="flex justify-end sm:col-span-1">
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="ghost"
-                  disabled={!isAdmin}
-                  onClick={() => onRemoveField(idx)}
-                  aria-label={`Xóa trường ${field.label}`}
-                  data-testid={`remove-custom-field-${field.key}`}
-                  className="h-8 px-2 text-red-700 hover:bg-red-50 hover:text-red-800"
-                >
-                  <Trash2 className="size-3.5" />
-                </Button>
+              <div className="flex justify-end sm:col-span-2">
+                {isSavedField ? (
+                  isDeprecated ? (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      disabled={!isAdmin}
+                      onClick={() => onUpdateField(idx, { deprecated: false })}
+                      aria-label={`Khôi phục trường ${field.label}`}
+                      data-testid={`restore-custom-field-${field.key}`}
+                      className="h-8 px-2 text-xs text-teal-800 hover:bg-teal-50"
+                    >
+                      <RotateCcw className="mr-1 size-3.5" /> Khôi phục
+                    </Button>
+                  ) : (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="ghost"
+                      disabled={!isAdmin}
+                      onClick={() => onUpdateField(idx, { deprecated: true })}
+                      aria-label={`Lưu trữ trường ${field.label}`}
+                      data-testid={`archive-custom-field-${field.key}`}
+                      className="h-8 px-2 text-xs text-amber-800 hover:bg-amber-50"
+                    >
+                      <Archive className="mr-1 size-3.5" /> Lưu trữ
+                    </Button>
+                  )
+                ) : (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    disabled={!isAdmin}
+                    onClick={() => onRemoveField(idx)}
+                    aria-label={`Xóa bản nháp trường ${field.label}`}
+                    data-testid={`remove-custom-field-${field.key}`}
+                    className="h-8 px-2 text-xs text-red-700 hover:bg-red-50 hover:text-red-800"
+                  >
+                    <Trash2 className="mr-1 size-3.5" /> Xóa nháp
+                  </Button>
+                )}
               </div>
             </div>
           );
@@ -225,21 +282,35 @@ export function CrmCustomFieldsEditor({
                 ))}
               </select>
             </div>
+            <div className="sm:col-span-2">
+              <Label htmlFor="new-cf-mandatory-context" className="text-[10px] text-muted-foreground">Bối cảnh bắt buộc</Label>
+              <select
+                id="new-cf-mandatory-context"
+                value={newMandatoryContext}
+                onChange={e => setNewMandatoryContext(e.target.value as CrmFieldMandatoryContext)}
+                className="mt-0.5 h-8 w-full rounded-md border bg-background px-2 text-xs"
+                data-testid="new-custom-field-mandatory-context"
+              >
+                {MANDATORY_CONTEXT_OPTIONS.map(([val, text]) => (
+                  <option key={val} value={val}>{text}</option>
+                ))}
+              </select>
+            </div>
             <div className="flex items-center gap-2 pb-1.5 sm:col-span-2">
               <input
                 id="new-cf-required"
                 type="checkbox"
-                checked={newRequired}
-                onChange={e => setNewRequired(e.target.checked)}
+                checked={newMandatoryContext === 'intake'}
+                onChange={e => setNewMandatoryContext(e.target.checked ? 'intake' : 'none')}
                 data-testid="new-custom-field-required"
               />
-              <Label htmlFor="new-cf-required" className="text-xs font-normal">Bắt buộc</Label>
+              <Label htmlFor="new-cf-required" className="text-xs font-normal">Bắt buộc khi tạo</Label>
             </div>
-            <div className="sm:col-span-2">
+            <div className="sm:col-span-12 sm:flex sm:justify-end">
               <Button
                 type="button"
                 size="sm"
-                className="h-8 w-full text-xs"
+                className="h-8 text-xs"
                 disabled={customFields.length >= 50}
                 onClick={handleAddField}
                 data-testid="add-custom-field-btn"

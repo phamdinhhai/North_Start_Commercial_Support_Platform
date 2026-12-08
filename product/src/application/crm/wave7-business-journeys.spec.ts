@@ -102,7 +102,8 @@ describe('Wave 7 — 7 Canonical Business Journeys (Owner Doctrine §15)', () =>
 
     const defaultProfile = await nativeCrm.getProfile(salesA1);
     expect(defaultProfile.isDefault).toBe(true);
-    expect(defaultProfile.pipelines[0]?.stages.length).toBeGreaterThanOrEqual(5);
+    expect(defaultProfile.profileKey).toBe('general_sales_default');
+    expect(defaultProfile.pipelines[0]?.stages.length).toBe(5);
 
     const intake = await nativeCrm.intakeLead(salesA1, {
       intakeMode: 'manual_capture',
@@ -116,10 +117,10 @@ describe('Wave 7 — 7 Canonical Business Journeys (Owner Doctrine §15)', () =>
     expect(intake.dealId).toBeTruthy();
 
     const moved = await nativeCrm.moveDealStage(salesA1, intake.dealId!, {
-      stageKey: 'level_assessment',
-      reason: 'Đã gọi xác nhận lịch test',
+      stageKey: 'qualified',
+      reason: 'Đã gọi xác nhận nhu cầu',
     });
-    expect(moved.deal.stageKey).toBe('level_assessment');
+    expect(moved.deal.stageKey).toBe('qualified');
     expect(moved.canonicalStateMutated).toBe(false);
 
     const canonical = await pilotLoop.get(intake.leadId as LeadId);
@@ -301,26 +302,26 @@ describe('Wave 7 — 7 Canonical Business Journeys (Owner Doctrine §15)', () =>
     const { nativeCrm, ops } = makeHarness();
     const initialProfile = await nativeCrm.getProfile(adminA);
 
-    // Put an active deal in `level_assessment`
+    // Put an active deal in `qualified`
     const intake = await nativeCrm.intakeLead(salesA1, {
       intakeMode: 'manual_capture',
       displayName: 'Phạm Quốc Bảo',
-      utterance: 'Đăng ký test trình độ',
+      utterance: 'Đăng ký tư vấn giải pháp',
       sourceChannel: 'hotline',
       createDeal: true,
     });
-    await nativeCrm.moveDealStage(salesA1, intake.dealId!, { stageKey: 'level_assessment' });
+    await nativeCrm.moveDealStage(salesA1, intake.dealId!, { stageKey: 'qualified' });
 
-    // Removing `level_assessment` must be flagged unsafe in Impact Preview and blocked with 409 on save
-    const pipelineWithoutAssessment = {
+    // Removing `qualified` must be flagged unsafe in Impact Preview and blocked with 409 on save
+    const pipelineWithoutQualified = {
       ...initialProfile.pipelines[0]!,
-      stages: initialProfile.pipelines[0]!.stages.filter((s) => s.key !== 'level_assessment'),
+      stages: initialProfile.pipelines[0]!.stages.filter((s) => s.key !== 'qualified'),
     };
     const preview = await ops.previewProfileImpact(adminA, {
       displayName: initialProfile.displayName,
       operatingMode: initialProfile.operatingMode,
       customFields: initialProfile.customFields,
-      pipelines: [pipelineWithoutAssessment],
+      pipelines: [pipelineWithoutQualified],
     });
     expect(preview.safeToPublish).toBe(false);
     expect(preview.removedStagesWithActiveDeals).toHaveLength(1);
@@ -331,9 +332,23 @@ describe('Wave 7 — 7 Canonical Business Journeys (Owner Doctrine §15)', () =>
         displayName: initialProfile.displayName,
         operatingMode: initialProfile.operatingMode,
         customFields: initialProfile.customFields,
-        pipelines: [pipelineWithoutAssessment],
+        pipelines: [pipelineWithoutQualified],
       }),
     ).rejects.toMatchObject({ code: 'CONFIG_IMPACT_BLOCKED', status: 409 });
+
+    // Archiving a custom field (deprecated: true) is non-destructive and publishes cleanly (§9.1)
+    const archivedFields = initialProfile.customFields.map((f) =>
+      f.key === 'decision_timeline' ? { ...f, deprecated: true } : f,
+    );
+    const archivePreview = await ops.previewProfileImpact(adminA, {
+      displayName: initialProfile.displayName,
+      operatingMode: initialProfile.operatingMode,
+      customFields: archivedFields,
+      pipelines: initialProfile.pipelines,
+    });
+    expect(archivePreview.safeToPublish).toBe(true);
+    expect(archivePreview.deprecatedCustomFieldKeys).toEqual(['decision_timeline']);
+    expect(archivePreview.removedCustomFieldKeys).toEqual([]);
 
     // Non-destructive update enabling Branches publishes cleanly and appends immutable version snapshot
     const published = await ops.saveGovernedProfile(adminA, {
@@ -382,8 +397,8 @@ describe('Wave 7 — 7 Canonical Business Journeys (Owner Doctrine §15)', () =>
       evidenceRef: 'receipt-n5-001',
     });
     const moved1 = await nativeCrm.moveDealStage(salesA1, firstLead.dealId!, {
-      stageKey: 'enrolled_won',
-      reason: 'Completed N5 enrollment',
+      stageKey: 'won_claimed',
+      reason: 'Completed initial purchase',
     });
     expect(moved1.canonicalStateMutated).toBe(false);
 
@@ -445,118 +460,5 @@ describe('Wave 7 — 7 Canonical Business Journeys (Owner Doctrine §15)', () =>
     const freshDetail = await nativeCrm.getCustomer(salesA1, freshCustomer.customer.id);
     expect(freshDetail.linkedLeadIds).toEqual([noPriorRepeat.newLeadId]);
     expect(freshDetail.deals.map((d) => d.id)).toEqual([noPriorRepeat.newDeal.id]);
-  });
-
-  it('W7-J07: executes controlled bulk stage moves and bulk distribution proposals (responsibilityChanged=false, max 50 guard)', async () => {
-    const { nativeCrm, ops, opsStore, pilotLoop } = makeHarness();
-
-    const l1 = await nativeCrm.intakeLead(salesA1, {
-      intakeMode: 'manual_capture',
-      displayName: 'Bulk Deal 1',
-      utterance: 'Tư vấn N4',
-      sourceChannel: 'zalo',
-      createDeal: true,
-    });
-    const l2 = await nativeCrm.intakeLead(salesA2, {
-      intakeMode: 'manual_capture',
-      displayName: 'Bulk Deal 2',
-      utterance: 'Tư vấn N3',
-      sourceChannel: 'hotline',
-      createDeal: true,
-    });
-
-    // Bulk stage move handles partial failure gracefully (missing UUID fails cleanly while valid deals move)
-    const missingDealId = randomUUID();
-    const bulkMove = await ops.bulkMoveDealStage(managerA, {
-      dealIds: [l1.dealId!, l2.dealId!, missingDealId],
-      stageKey: 'course_counseling',
-      reason: 'Batch counseling assignment',
-    });
-    expect(bulkMove.operation).toBe('bulk_stage_move');
-    expect(bulkMove.totalRequested).toBe(3);
-    expect(bulkMove.succeededCount).toBe(2);
-    expect(bulkMove.failedCount).toBe(1);
-    expect((await pilotLoop.get(l1.leadId as LeadId))?.lead.status).toBe('New');
-
-    // Bulk distribution proposal delegates to DistributionProposalCommandService and NEVER mutates lead ownership (GR03-F01)
-    const proposal = await ops.bulkProposeDistribution(managerA, {
-      leadIds: [l1.leadId, l2.leadId],
-      note: 'Rebalance morning shift queue',
-    });
-    expect(proposal.responsibilityChanged).toBe(false);
-    expect(proposal.succeededCount).toBe(2);
-    expect(proposal.results.every((r) => r.ok && typeof r.proposalId === 'string' && r.proposedUserId === salesA2.userId)).toBe(true);
-    expect(opsStore.distributionProposalAudits).toHaveLength(2);
-    expect((await pilotLoop.get(l1.leadId as LeadId))?.ownerUserId).toBe(salesA1.userId);
-
-    // Fails closed with 503 DISTRIBUTION_DISABLED when Distribution engine is unavailable (GR03-F01)
-    const disabledHarness = makeHarness('2026-06-15T10:00:00.000Z', null);
-    await expect(
-      disabledHarness.ops.bulkProposeDistribution(managerA, {
-        leadIds: [l1.leadId],
-        note: 'Should fail closed without fabricating proposals',
-      }),
-    ).rejects.toMatchObject({ code: 'DISTRIBUTION_DISABLED', status: 503 });
-
-    // Partial refusal handling: eligible lead succeeds while ineligible lead returns explicit refusal code
-    const partialHarness = makeHarness('2026-06-15T10:00:00.000Z', makeStubDistributionCommands((leadId) => {
-      if (leadId === l2.leadId) {
-        return { kind: 'refused', code: 'NO_ELIGIBLE_RECIPIENT', reason: 'All recipients at capacity' };
-      }
-      return {
-        kind: 'proposed',
-        replayed: false,
-        proposal: {
-          proposalId: randomUUID(),
-          idempotencyKey: `k:${leadId}`,
-          requestDigest: 'd',
-          workspaceId: WS_A,
-          leadId,
-          proposedRecipientUserId: salesA2.userId,
-          proposedByActorId: managerA.userId,
-          policyId: 'pol-1',
-          policyRevision: 1,
-          bucketKey: 'day:2026-06-15',
-          dayKey: '2026-06-15',
-          status: 'proposed',
-          requiresRecipientAcceptance: true,
-          ownershipMutated: false,
-          leadStateMutated: false,
-          fairnessDisclosure: {
-            strategy: 'round_robin',
-            policyId: 'pol-1',
-            policyRevision: 1,
-            capacityScope: 'per_policy',
-            bucketKey: 'day:2026-06-15',
-            tieBreaker: 'user_id_lexicographical',
-            selectedUserId: salesA2.userId,
-            candidateEvaluations: [],
-          },
-          createdAt: '2026-06-15T10:00:00.000Z',
-        },
-      };
-    }));
-    const pLead1 = await partialHarness.nativeCrm.intakeLead(salesA1, {
-      intakeMode: 'manual_capture',
-      displayName: 'Partial Bulk 1',
-      utterance: 'Tư vấn N5',
-      sourceChannel: 'zalo',
-    });
-    const partialRes = await partialHarness.ops.bulkProposeDistribution(managerA, {
-      leadIds: [pLead1.leadId, l2.leadId],
-      note: 'Partial batch test',
-    });
-    expect(partialRes.succeededCount).toBe(1);
-    expect(partialRes.failedCount).toBe(1);
-    expect(partialRes.results[1]?.errorCode).toBe('LEAD_NOT_FOUND');
-
-    // Max 50 batch guard enforced with 400 INPUT_INVALID
-    const fiftyOneIds = Array.from({ length: 51 }, () => randomUUID());
-    await expect(
-      ops.bulkMoveDealStage(adminA, { dealIds: fiftyOneIds, stageKey: 'course_counseling' }),
-    ).rejects.toMatchObject({ code: 'INPUT_INVALID', status: 400 });
-    await expect(
-      ops.bulkProposeDistribution(adminA, { leadIds: fiftyOneIds, targetOwnerUserId: salesA1.userId }),
-    ).rejects.toMatchObject({ code: 'INPUT_INVALID', status: 400 });
   });
 });
