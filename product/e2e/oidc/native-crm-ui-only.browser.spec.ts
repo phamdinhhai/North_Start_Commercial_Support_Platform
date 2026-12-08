@@ -276,6 +276,7 @@ test("Mandatory UI-only Native CRM business lifecycle across Manager, Sales, and
     await manager.page.locator("#repeat-episode-reason").fill("Khach hang gia han chu ky tiep theo");
     await manager.page.getByTestId("repeat-episode-submit-btn").click();
     await expect(manager.page.getByTestId("repeat-episode-dialog")).toBeHidden();
+    await expect(statusBanner).not.toContainText(firstEpisodeLeadId);
     const secondEpisodeLeadId = (await statusBanner.innerText()).match(/Lead\s+([0-9a-f-]{36})/i)?.[1] ?? "";
     expect(secondEpisodeLeadId).toMatch(/^[0-9a-f-]{36}$/i);
     expect(secondEpisodeLeadId).not.toBe(firstEpisodeLeadId);

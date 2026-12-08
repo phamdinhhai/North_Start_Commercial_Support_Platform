@@ -161,24 +161,62 @@ export async function listCustomersQuery(
 ): Promise<readonly CrmCustomer[]> {
   const limit = Math.max(1, Math.min(200, options?.limit ?? 50));
   const search = options?.search?.trim();
-  if (search) {
-    const res = await db.query<CrmCustomerRow>(
-      `SELECT * FROM crm_customer
-        WHERE workspace_id = $1 AND lower(display_name) LIKE '%' || $2 || '%'
-        ORDER BY created_at DESC, id ASC
-        LIMIT $3`,
-      [workspaceId, search.toLowerCase(), limit],
-    );
-    return res.rows.map(mapCustomer);
+  const res = search
+    ? await db.query<CrmCustomerRow>(
+        `SELECT * FROM crm_customer
+          WHERE workspace_id = $1 AND lower(display_name) LIKE '%' || $2 || '%'
+          ORDER BY created_at DESC, id ASC
+          LIMIT $3`,
+        [workspaceId, search.toLowerCase(), limit],
+      )
+    : await db.query<CrmCustomerRow>(
+        `SELECT * FROM crm_customer
+          WHERE workspace_id = $1
+          ORDER BY created_at DESC, id ASC
+          LIMIT $2`,
+        [workspaceId, limit],
+      );
+  const customers = res.rows.map(mapCustomer);
+  if (customers.length === 0) return customers;
+
+  const customerIds = customers.map((c) => c.id);
+  const [cpRes, linkRes] = await Promise.all([
+    db.query<CrmContactPointRow>(
+      `SELECT * FROM crm_contact_point
+        WHERE workspace_id = $1 AND customer_id = ANY($2::uuid[])
+        ORDER BY is_primary DESC, created_at ASC, id ASC`,
+      [workspaceId, customerIds],
+    ),
+    db.query<{ customer_id: string; lead_id: string; action: 'link' | 'unlink' }>(
+      `SELECT DISTINCT ON (customer_id, lead_id) customer_id, lead_id, action
+         FROM crm_customer_lead_link
+        WHERE workspace_id = $1 AND customer_id = ANY($2::uuid[])
+        ORDER BY customer_id, lead_id, recorded_at DESC, id DESC`,
+      [workspaceId, customerIds],
+    ),
+  ]);
+
+  const cpByCustomer = new Map<string, ReturnType<typeof mapContactPoint>[]>();
+  for (const row of cpRes.rows) {
+    const list = cpByCustomer.get(row.customer_id) ?? [];
+    list.push(mapContactPoint(row));
+    cpByCustomer.set(row.customer_id, list);
   }
-  const res = await db.query<CrmCustomerRow>(
-    `SELECT * FROM crm_customer
-      WHERE workspace_id = $1
-      ORDER BY created_at DESC, id ASC
-      LIMIT $2`,
-    [workspaceId, limit],
+  const leadsByCustomer = new Map<string, string[]>();
+  for (const row of linkRes.rows) {
+    if (row.action !== 'link') continue;
+    const list = leadsByCustomer.get(row.customer_id) ?? [];
+    list.push(row.lead_id);
+    leadsByCustomer.set(row.customer_id, list);
+  }
+
+  return customers.map((customer) =>
+    Object.freeze({
+      ...customer,
+      contactPoints: Object.freeze(cpByCustomer.get(customer.id) ?? []),
+      linkedLeadIds: Object.freeze(leadsByCustomer.get(customer.id) ?? []),
+    }),
   );
-  return res.rows.map(mapCustomer);
 }
 
 export async function createCustomerTx(

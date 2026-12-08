@@ -238,10 +238,21 @@ export class InMemoryNativeCrmStore implements NativeCrmStore {
   ): Promise<readonly CrmCustomer[]> {
     const search = options?.search?.trim().toLowerCase();
     const limit = Math.max(1, Math.min(200, options?.limit ?? 50));
-    return [...this.customers.values()]
+    const list = [...this.customers.values()]
       .filter((c) => c.workspaceId === workspaceId && (!search || c.displayName.toLowerCase().includes(search)))
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt) || a.id.localeCompare(b.id))
       .slice(0, limit);
+    return list.map((customer) => {
+      const contactPoints = this.contactPoints
+        .filter((cp) => cp.workspaceId === workspaceId && cp.customerId === customer.id)
+        .map(stripNormalized);
+      const latestByLead = new Map<string, CrmCustomerLeadLinkRecord>();
+      for (const rec of this.links.filter((l) => l.workspaceId === workspaceId && l.customerId === customer.id).slice().reverse()) {
+        if (!latestByLead.has(rec.leadId)) latestByLead.set(rec.leadId, rec);
+      }
+      const linkedLeadIds = [...latestByLead.entries()].filter(([, r]) => r.action === 'link').map(([id]) => id);
+      return Object.freeze({ ...customer, contactPoints: Object.freeze(contactPoints), linkedLeadIds: Object.freeze(linkedLeadIds) });
+    });
   }
 
   async createCustomer(input: CreateCustomerStoreInput): Promise<CrmCustomerDetail> {
