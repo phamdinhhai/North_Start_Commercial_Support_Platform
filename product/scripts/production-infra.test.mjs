@@ -123,6 +123,7 @@ describe('W5-3 production-infra validation baseline', () => {
       'KC_BOOTSTRAP_ADMIN_USERNAME',
       'KC_BOOTSTRAP_ADMIN_PASSWORD',
       'AUTH_MODE',
+      'PUBLIC_BASE_URL',
       'OIDC_BROWSER_ENABLED',
       'OIDC_BROWSER_ORIGIN',
       'OIDC_ISSUER',
@@ -160,6 +161,14 @@ describe('W5-3 production-infra validation baseline', () => {
     ]) {
       assert.match(envVars.get(secretKey), /REPLACE_WITH_/, `${secretKey} must remain a REPLACE_WITH_* placeholder`);
     }
+
+    // Production transport contract: API compose block and .env.production.example must expose HTTPS public origin
+    const compose = readFileSync(composePath, 'utf8');
+    const apiBlock = compose.split(/^  api:/m)[1].split(/^  sync-worker:/m)[0];
+    assert.match(apiBlock, /PUBLIC_BASE_URL:\s*https:\/\/\$\{APP_DOMAIN:\?/);
+    assert.match(apiBlock, /OIDC_BROWSER_ORIGIN:\s*https:\/\/\$\{APP_DOMAIN:\?/);
+    assert.match(envVars.get('PUBLIC_BASE_URL'), /^https:\/\//);
+    assert.equal(envVars.get('PUBLIC_BASE_URL'), envVars.get('OIDC_BROWSER_ORIGIN'));
   });
 
   it('keeps prometheus-alerts.yml runbook paths valid and does not reference non-existent /v1/ops/metrics', () => {

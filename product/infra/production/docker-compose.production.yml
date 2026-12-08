@@ -99,6 +99,7 @@ services:
       LOG_LEVEL: ${LOG_LEVEL:-info}
       DATABASE_URL: ${DATABASE_URL:?Set DATABASE_URL (PostgreSQL connection URL)}
       AUTH_MODE: oidc
+      PUBLIC_BASE_URL: https://${APP_DOMAIN:?Set APP_DOMAIN}
       OIDC_BROWSER_ENABLED: "true"
       OIDC_BROWSER_ORIGIN: https://${APP_DOMAIN:?Set APP_DOMAIN}
       OIDC_ISSUER: https://${IDP_DOMAIN:?Set IDP_DOMAIN}/realms/north-start

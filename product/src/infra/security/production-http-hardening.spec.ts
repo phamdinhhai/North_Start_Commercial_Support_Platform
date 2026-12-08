@@ -34,6 +34,18 @@ describe('production-http-hardening', () => {
         PUBLIC_BASE_URL: 'https://crm.northstart.example',
       }),
     ).not.toThrow();
+    expect(() =>
+      validateProductionTransportConfig({
+        DEPLOYMENT_MODE: 'production',
+        OIDC_BROWSER_ORIGIN: 'https://app.northstart.example',
+      }),
+    ).not.toThrow();
+    expect(() =>
+      validateProductionTransportConfig({
+        DEPLOYMENT_MODE: 'production',
+        OIDC_REDIRECT_URI: 'https://app.northstart.example/v1/auth/callback',
+      }),
+    ).not.toThrow();
     expect(() => validateProductionTransportConfig({ DEPLOYMENT_MODE: 'production' })).toThrow(
       TransportSecurityConfigError,
     );
@@ -43,6 +55,18 @@ describe('production-http-hardening', () => {
         PUBLIC_BASE_URL: 'http://crm.northstart.example',
       }),
     ).toThrow(/https:\/\//);
+    expect(() =>
+      validateProductionTransportConfig({
+        DEPLOYMENT_MODE: 'production',
+        OIDC_BROWSER_ORIGIN: 'http://app.northstart.example',
+      }),
+    ).toThrow(/https:\/\//);
+    expect(() =>
+      validateProductionTransportConfig({
+        DEPLOYMENT_MODE: 'production',
+        PUBLIC_BASE_URL: 'https://user:pass@crm.northstart.example',
+      }),
+    ).toThrow(/credentials or fragment/);
     expect(() =>
       validateProductionTransportConfig({
         DEPLOYMENT_MODE: 'production',

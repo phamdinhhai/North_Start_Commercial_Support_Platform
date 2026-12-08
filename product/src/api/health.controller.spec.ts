@@ -1,45 +1,21 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { HealthController } from './health.controller';
-import { PostgresReadinessProbe } from '../infra/postgres/postgres-readiness.probe';
+import { PostgresReadinessProbe, resolveRequiredMigrations } from '../infra/postgres/postgres-readiness.probe';
+import { loadMigrations } from '../infra/postgres/migrator';
 
 const originalEnv = { ...process.env };
 afterEach(() => {
   process.env = { ...originalEnv };
 });
 
+const allMigrationVersions = loadMigrations().map((m) => m.version);
+const latestMigrationVersion = allMigrationVersions[allMigrationVersions.length - 1];
+
 const db = {
   healthCheck: vi.fn(async () => ({ ok: true, latencyMs: 3 })),
-  query: vi.fn(async () => ({ rows: [
-      { version: '001_domain' },
-      { version: '002_telemetry_feedback' },
-      { version: '003_pilot_loop' },
-      { version: '004_envelope_workspace_scope' },
-      { version: '005_workspace_consistency' },
-      { version: '006_pilot_ingest_command' },
-      { version: '007_evidence_acquisition' },
-      { version: '008_integration_receipts' },
-      { version: '009_work_completion_provenance' },
-      { version: '010_workspace_membership' },
-      { version: '011_governed_actions' },
-      { version: '012_content_digest' },
-      { version: '013_pilot_closure' },
-      { version: '014_assertion_delivery' },
-      { version: '015_data_lifecycle' },
-      { version: '016_contact_attempt' },
-      { version: '017_assertion_ops' },
-      { version: '018_source_integration' },
-      { version: '019_source_receipt_lookup_indexes' },
-      { version: '020_source_episode_link' },
-      { version: '021_source_link_receipt_guard' },
-      { version: '022_sync_stream' },
-      { version: '023_fabricated_delivery' },
-      { version: '024_research_capture_receipts' },
-      { version: '025_attention_obligation' },
-      { version: '026_attention_sla_policy' },
-      { version: '027_distribution_proposals' },
-      { version: '028_attention_reconciliation_resolution' },
-      { version: '029_synthetic_provider_credentials' },
-  ] })),
+  query: vi.fn(async () => ({
+    rows: allMigrationVersions.map((version) => ({ version })),
+  })),
 };
 const controller = new HealthController(new PostgresReadinessProbe(db as never));
 
@@ -73,8 +49,12 @@ describe('HealthController', () => {
     expect(db.healthCheck).not.toHaveBeenCalled();
   });
 
-  it('checks PostgreSQL connectivity and every migration required by the current application', async () => {
+  it('checks PostgreSQL connectivity and every migration up to full loadMigrations() head', async () => {
     process.env = { DEPLOYMENT_MODE: 'pilot', DATABASE_URL: 'postgres://local/db' };
+    expect(resolveRequiredMigrations()).toEqual(allMigrationVersions);
+    expect(allMigrationVersions.length).toBeGreaterThanOrEqual(52);
+    expect(latestMigrationVersion).toBe('052_wave7_crm_flexibility_and_governance');
+
     const ready = await controller.readiness();
     expect(ready.checks).toEqual({
       store: { status: 'ok', mode: 'postgres', durable: true },
@@ -83,17 +63,7 @@ describe('HealthController', () => {
     });
     expect(db.query).toHaveBeenCalledWith(
       'SELECT version FROM schema_migrations WHERE version = ANY($1::text[])',
-      [[
-        '001_domain', '002_telemetry_feedback', '003_pilot_loop',
-        '004_envelope_workspace_scope', '005_workspace_consistency',
-        '006_pilot_ingest_command', '007_evidence_acquisition',
-        '008_integration_receipts', '009_work_completion_provenance', '010_workspace_membership',
-        '011_governed_actions', '012_content_digest', '013_pilot_closure', '014_assertion_delivery', '015_data_lifecycle', '016_contact_attempt', '017_assertion_ops',
-        '018_source_integration', '019_source_receipt_lookup_indexes', '020_source_episode_link',
-        '021_source_link_receipt_guard', '022_sync_stream', '023_fabricated_delivery', '024_research_capture_receipts',
-        '025_attention_obligation', '026_attention_sla_policy', '027_distribution_proposals', '028_attention_reconciliation_resolution',
-        '029_synthetic_provider_credentials',
-      ]],
+      [allMigrationVersions],
     );
   });
 
@@ -106,23 +76,50 @@ describe('HealthController', () => {
     });
   });
 
-  it.each(['018_source_integration', '019_source_receipt_lookup_indexes', '020_source_episode_link',
-    '021_source_link_receipt_guard', '022_sync_stream', '023_fabricated_delivery', '024_research_capture_receipts',
-    '025_attention_obligation', '026_attention_sla_policy', '027_distribution_proposals', '028_attention_reconciliation_resolution',
-    '029_synthetic_provider_credentials'])('refuses readiness when consolidated integration migration %s is absent', async missing => {
+  it('returns 503 when database is only migrated through legacy 029 head (missing post-029 migrations)', async () => {
     process.env = { DEPLOYMENT_MODE: 'pilot', DATABASE_URL: 'postgres://local/db' };
-    const complete=await db.query();
-    db.query.mockResolvedValueOnce({rows:complete.rows.filter(row=>row.version!==missing)});
-    await expect(controller.readiness()).rejects.toMatchObject({status:503,response:{checks:{migrations:{status:'not_ready'}}}});
+    const through029 = allMigrationVersions.filter((v) => Number(v.slice(0, 3)) <= 29);
+    db.query.mockResolvedValueOnce({ rows: through029.map((version) => ({ version })) });
+    await expect(controller.readiness()).rejects.toMatchObject({
+      status: 503,
+      response: { checks: { database: { status: 'ok' }, migrations: { status: 'not_ready' } } },
+    });
   });
 
-  it('does not accept the latest migration marker without its prerequisites', async () => {
+  it.each([
+    '018_source_integration',
+    '029_synthetic_provider_credentials',
+    '030_lead_qualification',
+    '045_native_crm_core_and_education_profile',
+    '051_adr012_organization_and_identity_graph',
+    '052_wave7_crm_flexibility_and_governance',
+  ])('refuses readiness when required migration %s is absent', async (missing) => {
     process.env = { DEPLOYMENT_MODE: 'pilot', DATABASE_URL: 'postgres://local/db' };
-    db.query.mockResolvedValueOnce({ rows: [{ version: '007_evidence_acquisition' }] });
+    const complete = await db.query();
+    db.query.mockResolvedValueOnce({ rows: complete.rows.filter((row) => row.version !== missing) });
     await expect(controller.readiness()).rejects.toMatchObject({
       status: 503,
       response: { checks: { migrations: { status: 'not_ready' } } },
     });
+  });
+
+  it('does not accept the latest migration marker without its prerequisites', async () => {
+    process.env = { DEPLOYMENT_MODE: 'pilot', DATABASE_URL: 'postgres://local/db' };
+    db.query.mockResolvedValueOnce({ rows: [{ version: latestMigrationVersion }] });
+    await expect(controller.readiness()).rejects.toMatchObject({
+      status: 503,
+      response: { checks: { migrations: { status: 'not_ready' } } },
+    });
+  });
+
+  it('fails closed when no required migrations are discovered', async () => {
+    process.env = { DEPLOYMENT_MODE: 'pilot', DATABASE_URL: 'postgres://local/db' };
+    const emptyController = new HealthController(new PostgresReadinessProbe(db as never, []));
+    await expect(emptyController.readiness()).rejects.toMatchObject({
+      status: 503,
+      response: { checks: { database: { status: 'ok' }, migrations: { status: 'not_ready' } } },
+    });
+    expect(db.query).not.toHaveBeenCalled();
   });
 
   it('returns 503 when schema_migrations is absent', async () => {

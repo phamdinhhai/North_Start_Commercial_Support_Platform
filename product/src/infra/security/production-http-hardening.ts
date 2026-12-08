@@ -50,18 +50,30 @@ export function validateProductionTransportConfig(env: NodeJS.ProcessEnv = proce
   const mode = (env.DEPLOYMENT_MODE ?? '').trim().toLowerCase();
   if (mode !== 'production') return;
 
-  const publicUrl = (env.PUBLIC_BASE_URL ?? env.OIDC_REDIRECT_URI ?? '').trim();
+  const publicUrl = (
+    env.PUBLIC_BASE_URL ??
+    env.OIDC_BROWSER_ORIGIN ??
+    env.OIDC_REDIRECT_URI ??
+    ''
+  ).trim();
   if (!publicUrl) {
-    throw new TransportSecurityConfigError('PUBLIC_BASE_URL or OIDC_REDIRECT_URI must be configured in production');
+    throw new TransportSecurityConfigError(
+      'PUBLIC_BASE_URL, OIDC_BROWSER_ORIGIN, or OIDC_REDIRECT_URI must be configured in production',
+    );
   }
   let parsed: URL;
   try {
     parsed = new URL(publicUrl);
   } catch {
-    throw new TransportSecurityConfigError('PUBLIC_BASE_URL / OIDC_REDIRECT_URI is not a valid URL');
+    throw new TransportSecurityConfigError(
+      'PUBLIC_BASE_URL / OIDC_BROWSER_ORIGIN / OIDC_REDIRECT_URI is not a valid URL',
+    );
   }
   if (parsed.protocol !== 'https:') {
     throw new TransportSecurityConfigError(`production public URL must use https:// (got ${parsed.protocol})`);
+  }
+  if (parsed.username || parsed.password || parsed.hash) {
+    throw new TransportSecurityConfigError('production public URL must not contain credentials or fragment');
   }
   if ((env.COOKIE_SECURE ?? '').trim().toLowerCase() === 'false') {
     throw new TransportSecurityConfigError('COOKIE_SECURE=false is forbidden in production');

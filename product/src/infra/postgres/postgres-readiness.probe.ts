@@ -1,42 +1,22 @@
-import { Inject, Injectable, ServiceUnavailableException } from '@nestjs/common';
+import { Inject, Injectable, Optional, ServiceUnavailableException } from '@nestjs/common';
 import { PostgresService, resolvePilotStoreMode } from './postgres.service';
+import { loadMigrations } from './migrator';
 import type { ReadinessProbe, ReadinessResponse } from '../../ports/readiness';
 
-const REQUIRED_MIGRATIONS = [
-  '001_domain',
-  '002_telemetry_feedback',
-  '003_pilot_loop',
-  '004_envelope_workspace_scope',
-  '005_workspace_consistency',
-  '006_pilot_ingest_command',
-  '007_evidence_acquisition',
-  '008_integration_receipts',
-  '009_work_completion_provenance',
-  '010_workspace_membership',
-  '011_governed_actions',
-  '012_content_digest',
-  '013_pilot_closure',
-  '014_assertion_delivery',
-  '015_data_lifecycle',
-  '016_contact_attempt',
-  '017_assertion_ops',
-  '018_source_integration',
-  '019_source_receipt_lookup_indexes',
-  '020_source_episode_link',
-  '021_source_link_receipt_guard',
-  '022_sync_stream',
-  '023_fabricated_delivery',
-  '024_research_capture_receipts',
-  '025_attention_obligation',
-  '026_attention_sla_policy',
-  '027_distribution_proposals',
-  '028_attention_reconciliation_resolution',
-  '029_synthetic_provider_credentials',
-] as const;
+export function resolveRequiredMigrations(): readonly string[] {
+  return loadMigrations().map((migration) => migration.version);
+}
 
 @Injectable()
 export class PostgresReadinessProbe implements ReadinessProbe {
-  constructor(@Inject(PostgresService) private readonly postgres: PostgresService) {}
+  private readonly requiredMigrations: readonly string[];
+
+  constructor(
+    @Inject(PostgresService) private readonly postgres: PostgresService,
+    @Optional() requiredMigrations?: readonly string[],
+  ) {
+    this.requiredMigrations = requiredMigrations ?? resolveRequiredMigrations();
+  }
 
   async readiness(): Promise<ReadinessResponse> {
     const timestamp = new Date().toISOString();
@@ -61,11 +41,14 @@ export class PostgresReadinessProbe implements ReadinessProbe {
     try {
       const check = await this.withTimeout(this.postgres.healthCheck(), 1_000);
       checks.database = { status: 'ok', latencyMs: check.latencyMs };
+      if (this.requiredMigrations.length === 0) {
+        throw new Error('No required migrations discovered');
+      }
       const versions = await this.withTimeout(
-        this.postgres.query<{ version: string }>('SELECT version FROM schema_migrations WHERE version = ANY($1::text[])', [REQUIRED_MIGRATIONS]),
+        this.postgres.query<{ version: string }>('SELECT version FROM schema_migrations WHERE version = ANY($1::text[])', [this.requiredMigrations]),
         1_000,
       );
-      if (REQUIRED_MIGRATIONS.every((version) => versions.rows.some((row) => row.version === version))) {
+      if (this.requiredMigrations.every((requiredVersion) => versions.rows.some((row) => row.version === requiredVersion))) {
         checks.migrations = { status: 'ok' };
         return { status: 'ok', version, timestamp, checks };
       }
