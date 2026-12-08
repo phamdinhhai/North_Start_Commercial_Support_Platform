@@ -43,7 +43,7 @@ export interface ProtectedConversationContextError {
   readonly body?: { readonly code?: string; readonly message?: string };
 }
 
-const SAFE_CONVERSATION_ID = /^[A-Za-z0-9:_./-]{1,256}$/u;
+const SAFE_CONVERSATION_ID = /^[A-Za-z0-9:_./+=-]{1,256}$/u;
 const SAFE_UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
 export function buildProtectedConversationContextPath(target: {
@@ -53,7 +53,7 @@ export function buildProtectedConversationContextPath(target: {
   readonly provider?: string | null;
 }): string {
   const conversationId = target.conversationId.trim();
-  if (!SAFE_CONVERSATION_ID.test(conversationId)) {
+  if (!SAFE_CONVERSATION_ID.test(conversationId) || conversationId.includes('..')) {
     throw new Error('CONVERSATION_ID_INVALID');
   }
   const params = new URLSearchParams();

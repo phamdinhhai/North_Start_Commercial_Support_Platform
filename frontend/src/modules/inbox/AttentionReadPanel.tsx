@@ -3,7 +3,7 @@ import { AlertCircle, Clock, RefreshCw } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { northStart, useSession } from '@/providers/north-start';
+import { northStart, NorthStartPermissionProvider, useSession } from '@/providers/north-start';
 
 interface AttentionItem {
   obligationId: string;
@@ -22,7 +22,9 @@ interface AttentionItem {
 
 /** Read-only Attention obligations panel; fails closed when disabled or unauthorized. */
 export function AttentionReadPanel() {
-  const { generation } = useSession();
+  const { session, generation } = useSession();
+  const canOperate = NorthStartPermissionProvider.canIntake(session);
+  const canReconcile = NorthStartPermissionProvider.canManage(session);
   const [items, setItems] = useState<AttentionItem[]>([]);
   const [loading, setLoading] = useState(false);
   const [notice, setNotice] = useState('');
@@ -107,9 +109,9 @@ export function AttentionReadPanel() {
               <Badge variant="outline">{item.effectiveLifecycleState}</Badge>
               <Badge variant="outline">{item.verification}</Badge>
               <Badge variant="outline">{item.completeness}</Badge>
-              {item.lifecycleState !== 'ARCHIVED' && <Button size="sm" variant="outline" disabled={busyId === item.obligationId} onClick={() => void mutate(item, 'archive', { reason: 'operator-archive' })}>Lưu trữ</Button>}
-              {item.lifecycleState === 'ARCHIVED' && <Button size="sm" variant="outline" disabled={busyId === item.obligationId} onClick={() => void mutate(item, 'reopen', { reason: 'operator-reopen' })}>Mở lại</Button>}
-              {item.deadlineStatus === 'RECONCILIATION_REQUIRED' && <Button size="sm" variant="outline" disabled={busyId === item.obligationId} onClick={() => setResolution({ obligationId: item.obligationId, eventId: '', reason: '', disposition: 'hold_unknown' })}>Xử lý đối chiếu</Button>}
+              {canOperate && item.lifecycleState !== 'ARCHIVED' && <Button size="sm" variant="outline" disabled={busyId === item.obligationId} onClick={() => void mutate(item, 'archive', { reason: 'operator-archive' })}>Lưu trữ</Button>}
+              {canOperate && item.lifecycleState === 'ARCHIVED' && <Button size="sm" variant="outline" disabled={busyId === item.obligationId} onClick={() => void mutate(item, 'reopen', { reason: 'operator-reopen' })}>Mở lại</Button>}
+              {canReconcile && item.deadlineStatus === 'RECONCILIATION_REQUIRED' && <Button size="sm" variant="outline" disabled={busyId === item.obligationId} onClick={() => setResolution({ obligationId: item.obligationId, eventId: '', reason: '', disposition: 'hold_unknown' })}>Xử lý đối chiếu</Button>}
             </div>
             {resolution?.obligationId === item.obligationId && <div className="mt-3 grid gap-2 rounded-lg bg-muted/50 p-3">
               <label className="text-xs">Cách xử lý đối chiếu<select className="mt-1 w-full rounded border px-2 py-1" value={resolution.disposition} onChange={event => setResolution({ ...resolution, disposition: event.target.value as typeof resolution.disposition })}><option value="hold_unknown">Giữ UNKNOWN</option><option value="recompute_deadline">Tính lại hạn</option><option value="archive_superseded">Lưu trữ đã thay thế</option></select></label>

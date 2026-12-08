@@ -53,7 +53,7 @@ export const workspaceClassification = (session: Session) =>
   session.syntheticOnly || session.sourceIntegration ? 'synthetic' : 'real';
 export const roleLabel=(role?:string)=>({sales:'Sales',manager:'Manager',admin:'Admin',viewer:'Viewer'}[role??'']??'Workspace member');
 export const subjectLabel=(s:Session)=>s.context?.displayName??roleLabel(s.context?.role);
-export const NorthStartPermissionProvider={canManage:(s:Session)=>['admin','manager'].includes(s.context?.role??''),canWrite:(s:Session)=>s.context?.role==='sales',canAdmin:(s:Session)=>s.context?.role==='admin'};
+export const NorthStartPermissionProvider={canManage:(s:Session)=>['admin','manager'].includes(s.context?.role??''),canWrite:(s:Session)=>s.context?.role==='sales',canIntake:(s:Session)=>['admin','manager','sales'].includes(s.context?.role??''),canAdmin:(s:Session)=>s.context?.role==='admin'};
 export const NorthStartResourceMapper={lead:(value:any):LeadRecord=>({...value,id:value.leadId??value.id}),detail:(value:LeadDetail)=>({...value.lead,id:value.lead.id,detail:value})};
 export function buildLoginHref(hash = typeof window !== 'undefined' ? window.location.hash : ''): string {
   const safeHash = (() => {
@@ -83,7 +83,7 @@ export function buildLoginHref(hash = typeof window !== 'undefined' ? window.loc
   })();
   return `/v1/auth/login?returnTo=${encodeURIComponent('/v1/app/' + safeHash)}`;
 }
-export const NorthStartAuthProvider:AuthProvider={login:async()=>{window.location.assign(buildLoginHref());},logout:northStart.logout,checkAuth:async()=>{if(!current.authenticated)throw new Error('ÄÄƒng nháº­p láº¡i.');},checkError:async error=>{if(error.status===401)throw error;},getIdentity:async()=>({id:current.context?.userId??'unknown',fullName:subjectLabel(current)}),getPermissions:async()=>current.context?.role,canAccess:async({action})=>action==='list'||action==='show'||NorthStartPermissionProvider.canWrite(current)};
+export const NorthStartAuthProvider:AuthProvider={login:async()=>{window.location.assign(buildLoginHref());},logout:northStart.logout,checkAuth:async()=>{if(!current.authenticated)throw new Error('ÄÄƒng nháº­p láº¡i.');},checkError:async error=>{if(error.status===401)throw error;},getIdentity:async()=>({id:current.context?.userId??'unknown',fullName:subjectLabel(current)}),getPermissions:async()=>current.context?.role,canAccess:async({action})=>action==='list'||action==='show'||(action==='create'?NorthStartPermissionProvider.canIntake(current):NorthStartPermissionProvider.canWrite(current))};
 const cursors=new Map<string,string>();
 export const NorthStartDataProvider:DataProvider={
  getList:async(resource,params)=>{if(resource!=='leads')throw new HttpError('Unsupported resource',404);const page=params.pagination?.page??1;const limit=params.pagination?.perPage??25;const search=typeof params.filter?.q==='string'?params.filter.q.trim():'';const classification=workspaceClassification(current);const key=identity(current)+':'+classification+':'+limit+':'+search+':';const after=page===1?undefined:cursors.get(key+page);if(page>1&&!after)throw new HttpError('Cursor required',400);const result=await northStart.request<{items:LeadRecord[];nextCursor?:string}>('/v1/pilot/leads?classification='+classification+'&limit='+limit+(search.length>=2?'&search='+encodeURIComponent(search):'')+(after?'&after='+encodeURIComponent(after):''));if(result.nextCursor)cursors.set(key+(page+1),result.nextCursor);return {data:result.items.map(NorthStartResourceMapper.lead) as any,pageInfo:{hasNextPage:!!result.nextCursor,hasPreviousPage:page>1}};},

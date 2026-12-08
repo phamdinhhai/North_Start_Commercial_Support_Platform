@@ -2,7 +2,7 @@
 import { Suspense, type ReactNode } from 'react';
 import { Link, useLocation } from 'react-router';
 import {
-  BarChart3, BookOpen, ChartNoAxesCombined, Compass, KanbanSquare, LayoutDashboard,
+  BarChart3, BookOpen, ChartNoAxesCombined, Compass, ContactRound, KanbanSquare, LayoutDashboard,
   ListChecks, LogOut, MessagesSquare, Plug, RefreshCw, ScanLine, Settings, Users,
 } from 'lucide-react';
 import {
@@ -18,6 +18,7 @@ const navigation = [
   ['/', 'Tổng quan', LayoutDashboard],
   ['/inbox', 'Hộp thư đa kênh', MessagesSquare],
   ['/leads', 'CRM · Khách tiềm năng', Users],
+  ['/customers', 'Khách hàng 360', ContactRound],
   ['/pipeline', 'Tiến độ bán hàng', KanbanSquare],
   ['/tasks', 'Công việc & Theo dõi', ListChecks],
   ['/ads', 'Quảng cáo & Chiến dịch', ChartNoAxesCombined],

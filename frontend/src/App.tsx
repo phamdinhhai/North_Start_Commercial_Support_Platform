@@ -3,7 +3,7 @@ import {lazy,useEffect,useMemo} from 'react';
 import {CoreAdminContext,CoreAdminUI,CustomRoutes,Resource,memoryStore} from 'ra-core';
 import {QueryClient} from '@tanstack/react-query';
 import {Route} from 'react-router';
-import {SessionProvider,useSession,NorthStartDataProvider,NorthStartAuthProvider,workspaceClassification} from '@/providers/north-start';
+import {SessionProvider,useSession,NorthStartDataProvider,NorthStartAuthProvider,NorthStartPermissionProvider} from '@/providers/north-start';
 import {i18nProvider} from '@/lib/i18nProvider';
 import {Layout} from '@/app/Layout';
 import {LoginPage} from '@/app/LoginPage';
@@ -13,6 +13,8 @@ import {EmptyState} from '@/app/shared';
 const LeadList = lazy(() => import('@/modules/crm/LeadList').then(module => ({ default: module.LeadList })));
 const LeadCreate = lazy(() => import('@/modules/crm/LeadCreate').then(module => ({ default: module.LeadCreate })));
 const LeadDetail = lazy(() => import('@/modules/crm/LeadDetail').then(module => ({ default: module.LeadDetail })));
+const CustomerDirectoryPage = lazy(() => import('@/modules/crm/CustomerDirectoryPage').then(module => ({ default: module.CustomerDirectoryPage })));
+const EducationPipelinePage = lazy(() => import('@/modules/crm/EducationPipelinePage').then(module => ({ default: module.EducationPipelinePage })));
 const TasksPage = lazy(() => import('@/modules/tasks/TasksPage').then(module => ({ default: module.TasksPage })));
 const IntegrationsPage = lazy(() => import('@/modules/integrations/IntegrationsPage').then(module => ({ default: module.IntegrationsPage })));
 const ReportsPage = lazy(() => import('@/modules/settings/ReportsPage').then(module => ({ default: module.ReportsPage })));
@@ -33,13 +35,14 @@ function WorkspaceAdmin() {
     queryClient={queryClient} store={store} i18nProvider={i18nProvider}>
     <CoreAdminUI layout={Layout} dashboard={Overview} disableTelemetry loginPage={LoginPage}>
       <Resource name="leads" options={{ label: 'Khách tiềm năng' }} list={LeadList} show={LeadDetail}
-        create={workspaceClassification(session) === 'synthetic' ? LeadCreate : undefined} />
+        create={NorthStartPermissionProvider.canIntake(session) ? LeadCreate : undefined} />
       <CustomRoutes>
         <Route path="/access-denied" element={<EmptyState title="Bạn không có quyền truy cập">
           Chọn mục được phép trong menu hoặc đăng nhập đúng tài khoản.
         </EmptyState>} />
         <Route path="/inbox" element={<InboxPage />} />
-        <Route path="/pipeline" element={<TasksPage board />} />
+        <Route path="/customers" element={<CustomerDirectoryPage />} />
+        <Route path="/pipeline" element={<EducationPipelinePage />} />
         <Route path="/tasks" element={<TasksPage />} />
         <Route path="/ads" element={<AdsPage />} />
         <Route path="/knowledge" element={<KnowledgePage />} />

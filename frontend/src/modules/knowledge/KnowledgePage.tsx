@@ -1,8 +1,13 @@
 import { useState, type FormEvent } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { CheckCircle2 } from 'lucide-react';
 import { Link, useSearchParams } from 'react-router';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { northStart, NorthStartPermissionProvider, useSession, workspaceClassification } from '@/providers/north-start';
+
+type KnowledgeCategory = 'course_catalog' | 'tuition_policy' | 'faq' | 'sales_playbook' | 'sop' | 'general';
+type KnowledgeApprovalStatus = 'approved' | 'draft';
 
 type Source = { sourceKind: string; sourceSystem: string; sourceRef: string; capturedAt: string };
 type Retention = { mode: string; ttlSeconds?: number; expiresAt?: string };
@@ -10,9 +15,20 @@ type Document = {
   documentId: string; externalKey: string; title: string; currentRevisionNumber: number;
   status: 'active' | 'tombstoned'; isSynthetic: boolean; provenance: Source;
   retention: Retention; tombstonedAt: string | null;
+  category?: KnowledgeCategory | string;
+  approvalStatus?: KnowledgeApprovalStatus | string;
 };
 type Revision = { revisionId: string; revisionNumber: number; title: string; createdAt: string; provenance: Source; retention: Retention };
 type Hit = { chunkId: string; documentId: string; revisionId: string; revisionNumber: number; title: string; snippet: string; provenance: Source; isSynthetic: boolean };
+
+const CATEGORY_LABELS: Readonly<Record<KnowledgeCategory, string>> = {
+  course_catalog: 'Danh mục khóa học',
+  tuition_policy: 'Chính sách học phí',
+  faq: 'Câu hỏi thường gặp (FAQ)',
+  sales_playbook: 'Kịch bản tư vấn Sales',
+  sop: 'Quy trình vận hành (SOP)',
+  general: 'Tài liệu chung',
+};
 
 const base = '/v1/knowledge';
 const field = 'w-full rounded-md border bg-background px-3 py-2';
@@ -47,9 +63,16 @@ const retentionLabel = (retention: Retention) => retention.expiresAt
   ? 'Hết hạn: ' + dateLabel(retention.expiresAt)
   : 'Lưu giữ vô thời hạn';
 
-function Editor({ document, onSaved }: { document?: Document; onSaved: (id: string, revision: number) => void }) {
+function Editor({
+  document,
+  isSyntheticMode,
+  onSaved,
+}: {
+  document?: Document;
+  isSyntheticMode: boolean;
+  onSaved: (id: string, revision: number) => void;
+}) {
   const [validation, setValidation] = useState('');
-  // Keep the version the operator began editing, even if a query refreshes in the background.
   const [expectedRevision] = useState(document?.currentRevisionNumber ?? 0);
   const save = useMutation({
     mutationFn: (payload: object) => northStart.request<{ document: Document; revision: Revision }>(base + '/documents', {
@@ -68,28 +91,85 @@ function Editor({ document, onSaved }: { document?: Document; onSaved: (id: stri
       return;
     }
     setValidation('');
-    const ttl = String(fields.get('ttl') ?? '');
+
+    if (isSyntheticMode) {
+      const ttl = String(fields.get('ttl') ?? '');
+      save.mutate({
+        externalKey: document?.externalKey ?? fields.get('key'),
+        title: String(fields.get('title') ?? '').trim(),
+        content,
+        isSynthetic: true,
+        expectedRevision,
+        provenance: {
+          sourceKind: 'synthetic_fixture',
+          sourceSystem: 'north-start-workspace',
+          sourceRef: String(fields.get('sourceRef') ?? '').trim(),
+          capturedAt: new Date().toISOString(),
+        },
+        retention: ttl ? { mode: 'synthetic_ttl_tombstone', ttlSeconds: Number(ttl) } : { mode: 'retain_indefinitely' },
+      });
+      return;
+    }
+
+    const category = String(fields.get('category') ?? 'general') as KnowledgeCategory;
+    const approvalStatus = String(fields.get('approvalStatus') ?? 'approved') as KnowledgeApprovalStatus;
     save.mutate({
       externalKey: document?.externalKey ?? fields.get('key'),
-      title: String(fields.get('title') ?? '').trim(), content, isSynthetic: true, expectedRevision,
+      title: String(fields.get('title') ?? '').trim(),
+      content,
+      isSynthetic: false,
+      expectedRevision,
+      category,
+      approvalStatus,
       provenance: {
-        sourceKind: 'synthetic_fixture', sourceSystem: 'north-start-workspace',
-        sourceRef: String(fields.get('sourceRef') ?? '').trim(), capturedAt: new Date().toISOString(),
+        sourceKind: 'workspace_authored',
+        sourceSystem: 'north-start-workspace',
+        sourceRef: String(fields.get('sourceRef') ?? '').trim(),
+        capturedAt: new Date().toISOString(),
       },
-      retention: ttl ? { mode: 'synthetic_ttl_tombstone', ttlSeconds: Number(ttl) } : { mode: 'retain_indefinitely' },
+      retention: { mode: 'retain_indefinitely' },
     });
   }
 
-  return <form onSubmit={submit} className="space-y-3 border-t pt-4">
-    <h3 className="font-semibold">{document ? 'Thêm phiên bản' : 'Tạo tài liệu giả lập'}</h3>
-    <p className="text-sm text-muted-foreground">Chỉ nhập nội dung giả lập. Phiên bản cũ được lưu trong lịch sử.</p>
+  return <form onSubmit={submit} className="space-y-3 border-t pt-4" data-testid="knowledge-editor-form">
+    <h3 className="font-semibold">
+      {document ? 'Thêm phiên bản mới' : isSyntheticMode ? 'Tạo tài liệu giả lập' : 'Tạo tài liệu tri thức thật'}
+    </h3>
+    <p className="text-sm text-muted-foreground">
+      {isSyntheticMode
+        ? 'Chỉ nhập nội dung giả lập. Phiên bản cũ được lưu trong lịch sử.'
+        : 'Tài liệu được kiểm toán và lưu giữ vô thời hạn cho tư vấn viên & AI nháp (I-03). Phiên bản cũ luôn được bảo toàn.'}
+    </p>
     {document ? <p className="text-sm">Phiên bản cơ sở: {expectedRevision}</p>
       : <label className="block">Mã tài liệu<input className={field} name="key" required maxLength={128} pattern="[A-Za-z0-9][A-Za-z0-9._:\/\-]{0,127}" title="Chữ cái, chữ số hoặc dấu . _ : / -" /></label>}
     <label className="block">Tiêu đề<input className={field} name="title" defaultValue={document?.title} maxLength={200} required /></label>
+    {!isSyntheticMode && (
+      <div className="grid gap-3 sm:grid-cols-2">
+        <label className="block">
+          Danh mục tài liệu
+          <select className={field} name="category" defaultValue={document?.category ?? 'course_catalog'}>
+            {(Object.entries(CATEGORY_LABELS) as Array<[KnowledgeCategory, string]>).map(([val, label]) => (
+              <option key={val} value={val}>{label}</option>
+            ))}
+          </select>
+        </label>
+        <label className="block">
+          Trạng thái phê duyệt
+          <select className={field} name="approvalStatus" defaultValue={document?.approvalStatus ?? 'approved'}>
+            <option value="approved">Đã phê duyệt (approved)</option>
+            <option value="draft">Bản nháp (draft)</option>
+          </select>
+        </label>
+      </div>
+    )}
     <label className="block">Tham chiếu nguồn<input className={field} name="sourceRef" defaultValue={document?.provenance.sourceRef} maxLength={256} required /></label>
     <label className="block">Nội dung mới<textarea className={field} name="content" rows={6} required maxLength={65536} /></label>
-    <label className="block">Thời gian lưu (giây)<input className={field} name="ttl" type="number" min={1} max={604800} step={1} defaultValue={document?.retention.ttlSeconds} /></label>
-    <p className="text-sm text-muted-foreground">Để trống để giữ vô thời hạn. Khi hết hạn, nội dung bị loại khỏi tìm kiếm; lịch sử được giữ.</p>
+    {isSyntheticMode && (
+      <>
+        <label className="block">Thời gian lưu (giây)<input className={field} name="ttl" type="number" min={1} max={604800} step={1} defaultValue={document?.retention.ttlSeconds} /></label>
+        <p className="text-sm text-muted-foreground">Để trống để giữ vô thời hạn. Khi hết hạn, nội dung bị loại khỏi tìm kiếm; lịch sử được giữ.</p>
+      </>
+    )}
     {validation && <p role="alert">{validation}</p>}
     {save.error && <ErrorMessage error={save.error} />}
     <Button type="submit" disabled={save.isPending}>{save.isPending ? 'Đang lưu…' : 'Lưu tài liệu'}</Button>
@@ -107,7 +187,9 @@ export function KnowledgePage() {
   const [showHistory, setShowHistory] = useState(false);
   const [notice, setNotice] = useState('');
   const [editorEpoch, setEditorEpoch] = useState(0);
+  const isSyntheticMode = workspaceClassification(session) === 'synthetic';
   const prefix = ['knowledge', generation] as const;
+
   const list = useQuery({
     queryKey: [...prefix, 'list', showHistory],
     queryFn: ({ signal }) => read<{ items: Document[]; limit: number }>(
@@ -125,9 +207,24 @@ export function KnowledgePage() {
     queryKey: [...prefix, 'search', query], enabled: Boolean(query) && list.isSuccess,
     queryFn: ({ signal }) => read<{ hits: Hit[] }>('/search?' + new URLSearchParams({ q: query }), signal),
   });
-  const canManage = NorthStartPermissionProvider.canManage(session) && workspaceClassification(session) === 'synthetic';
+
+  const approve = useMutation({
+    mutationFn: (documentId: string) => northStart.request<Document>(
+      `${base}/documents/${encodeURIComponent(documentId)}/approve`,
+      { method: 'POST', body: '{}', redirectOnForbidden: false },
+    ),
+    onSuccess: () => {
+      setNotice('Đã phê duyệt tài liệu tri thức.');
+      void client.invalidateQueries({ queryKey: prefix });
+    },
+  });
+
+  const canManage = NorthStartPermissionProvider.canManage(session);
   const doc = detail.isError ? undefined : detail.data;
   const expired = Boolean(doc?.retention.expiresAt && Date.parse(doc.retention.expiresAt) <= Date.now());
+  const canEditDoc = Boolean(
+    canManage && doc && doc.status === 'active' && !expired && (!isSyntheticMode || doc.isSynthetic),
+  );
   const saved = (documentId: string, version: number) => {
     setNotice('Đã lưu phiên bản ' + version + '.');
     setEditorEpoch((value) => value + 1);
@@ -136,10 +233,14 @@ export function KnowledgePage() {
     setParams({ document: documentId });
   };
 
-  return <div className="mx-auto max-w-6xl space-y-5">
-    <header><h1 className="text-2xl font-semibold">Kho tri thức</h1>
-      <p className="text-sm text-muted-foreground">Tài liệu và nguồn tham chiếu của không gian làm việc.</p></header>
-    {notice && <p role="status">{notice}</p>}
+  return <div className="mx-auto max-w-6xl space-y-5" data-testid="knowledge-page">
+    <header>
+      <h1 className="text-2xl font-semibold">Kho tri thức</h1>
+      <p className="text-sm text-muted-foreground">
+        Tài liệu khóa học, chính sách học phí, FAQ, SOP và nguồn tham chiếu có phê duyệt của không gian làm việc.
+      </p>
+    </header>
+    {notice && <p role="status" className="rounded-lg border border-teal-200 bg-teal-50 p-3 text-sm text-teal-900">{notice}</p>}
     {list.isPending && <p role="status">Đang tải tài liệu…</p>}
     {list.isError && <ErrorMessage error={list.error} retry={() => void list.refetch()} />}
     {list.isSuccess && <>
@@ -165,22 +266,54 @@ export function KnowledgePage() {
       <div className="grid gap-4 md:grid-cols-[1fr_2fr]">
         <section className={panel} aria-label="Danh sách tài liệu">
           <h2 className="font-semibold">Tài liệu</h2>
-          <label className="block"><input type="checkbox" checked={showHistory} onChange={(event) => setShowHistory(event.target.checked)} /> Bao gồm tài liệu hết hạn và đã ngừng sử dụng</label>
-          {!list.data.items.length && <p>Không có tài liệu trong danh sách này.</p>}
+          <label className="block text-sm"><input type="checkbox" checked={showHistory} onChange={(event) => setShowHistory(event.target.checked)} /> Bao gồm tài liệu hết hạn và đã ngừng sử dụng</label>
+          {!list.data.items.length && <p className="text-sm text-muted-foreground">Không có tài liệu trong danh sách này.</p>}
           {!!list.data.items.length && <ul className="space-y-2">{list.data.items.map((item) =>
-            <li key={item.documentId}><Link className="break-words underline" aria-current={id === item.documentId ? 'page' : undefined} to={documentLink(item.documentId)}>{item.title}</Link>
-              <p className="text-xs text-muted-foreground">Phiên bản {item.currentRevisionNumber}{item.isSynthetic && ' · Giả lập'}</p>
+            <li key={item.documentId} className="rounded-lg border p-2.5">
+              <Link className="break-words text-sm font-medium underline" aria-current={id === item.documentId ? 'page' : undefined} to={documentLink(item.documentId)}>{item.title}</Link>
+              <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+                <span>Phiên bản {item.currentRevisionNumber}</span>
+                {item.isSynthetic && <Badge variant="outline">Giả lập</Badge>}
+                {item.category && <Badge variant="outline">{CATEGORY_LABELS[item.category as KnowledgeCategory] ?? item.category}</Badge>}
+                {item.approvalStatus && <Badge variant={item.approvalStatus === 'approved' ? 'secondary' : 'outline'}>{item.approvalStatus === 'approved' ? 'Đã phê duyệt' : 'Bản nháp'}</Badge>}
+              </div>
             </li>)}</ul>}
           {list.data.items.length === list.data.limit && <p className="text-sm">Hiển thị tối đa {list.data.limit} tài liệu. Dùng tìm kiếm để tìm nội dung.</p>}
-          {canManage && <Link className="block underline" to="/knowledge">Tạo tài liệu mới</Link>}
+          {canManage && <Link className="block text-sm font-medium text-primary underline" to="/knowledge">Tạo tài liệu mới</Link>}
         </section>
         <section className={panel} aria-label="Chi tiết tài liệu">
-          {!id && (canManage ? <Editor key={'new-' + editorEpoch} onSaved={saved} /> : <p>Chọn một tài liệu để xem chi tiết.</p>)}
+          {!id && (canManage ? <Editor key={'new-' + editorEpoch} isSyntheticMode={isSyntheticMode} onSaved={saved} /> : <p>Chọn một tài liệu để xem chi tiết.</p>)}
           {id && detail.isPending && <p role="status">Đang tải chi tiết…</p>}
           {id && detail.isError && <ErrorMessage error={detail.error} retry={() => void detail.refetch()} />}
           {doc && <>
-            <h2 className="break-words text-xl font-semibold">{doc.title}</h2>
-            <p className="text-sm">Phiên bản {doc.currentRevisionNumber}{doc.isSynthetic && ' · Giả lập'}</p>
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <h2 className="break-words text-xl font-semibold">{doc.title}</h2>
+                <div className="mt-1.5 flex flex-wrap gap-1.5">
+                  <Badge variant="outline">Phiên bản {doc.currentRevisionNumber}</Badge>
+                  {doc.isSynthetic && <Badge variant="outline">Giả lập</Badge>}
+                  {doc.category && <Badge variant="outline">{CATEGORY_LABELS[doc.category as KnowledgeCategory] ?? doc.category}</Badge>}
+                  {doc.approvalStatus && (
+                    <Badge variant={doc.approvalStatus === 'approved' ? 'secondary' : 'outline'}>
+                      {doc.approvalStatus === 'approved' ? 'Đã phê duyệt' : 'Bản nháp'}
+                    </Badge>
+                  )}
+                </div>
+              </div>
+              {canManage && !isSyntheticMode && doc.status === 'active' && !expired && doc.approvalStatus !== 'approved' && (
+                <Button
+                  type="button"
+                  size="sm"
+                  disabled={approve.isPending}
+                  onClick={() => approve.mutate(doc.documentId)}
+                  data-testid="approve-knowledge-doc"
+                >
+                  <CheckCircle2 className="mr-1.5 size-4" />
+                  {approve.isPending ? 'Đang phê duyệt…' : 'Phê duyệt tài liệu'}
+                </Button>
+              )}
+            </div>
+            {approve.error && <ErrorMessage error={approve.error} />}
             <p className="break-words text-sm">{sourceLabel(doc.provenance)}</p>
             <p className="text-sm">{retentionLabel(doc.retention)}</p>
             {(expired || doc.status === 'tombstoned') && <p>Đã ngừng tìm kiếm; lịch sử vẫn được lưu.</p>}
@@ -192,12 +325,14 @@ export function KnowledgePage() {
                 <strong>Phiên bản {item.revisionNumber} · {item.title}</strong>{revision === item.revisionId && ' · Nguồn kết quả'}
                 <p className="break-words">{sourceLabel(item.provenance)} · {dateLabel(item.createdAt)}</p>
               </li>)}</ol> : <p>Chưa có lịch sử phiên bản.</p>)}
-            {canManage && doc.isSynthetic && doc.status === 'active' && !expired &&
-              <Editor key={doc.documentId + ':' + editorEpoch} document={doc} onSaved={saved} />}
-            {canManage && doc.isSynthetic && doc.status === 'active' && !expired &&
+            {canEditDoc && (
+              <Editor key={doc.documentId + ':' + editorEpoch} document={doc} isSyntheticMode={isSyntheticMode} onSaved={saved} />
+            )}
+            {canEditDoc && (
               <Button variant="outline" onClick={() => void detail.refetch().then((result) => {
                 if (result.isSuccess) setEditorEpoch((value) => value + 1);
-              })}>Tải phiên bản mới nhất và xóa nội dung đang nhập</Button>}
+              })}>Tải phiên bản mới nhất và xóa nội dung đang nhập</Button>
+            )}
           </>}
         </section>
       </div>
