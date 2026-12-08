@@ -37,8 +37,11 @@ export interface CopilotSourceCitation {
   readonly documentId: string; readonly revisionNumber: number;
   readonly title: string; readonly excerpt: string; readonly href: string;
 }
+export type CopilotGenerationMode = 'DETERMINISTIC_RULES' | 'MODEL_ASSISTED';
+
 export interface CopilotAnalysisResult {
   readonly mode: 'CONVERSATION_ANALYSIS' | 'LEAD_ANALYSIS';
+  readonly generationMode: 'DETERMINISTIC_RULES';
   readonly subject: Record<string, string | null>;
   readonly summary: string;
   readonly speakerBreakdown: { readonly customer: number; readonly staff: number; readonly unknown: number; readonly total: number };
@@ -386,7 +389,8 @@ export class AiSalesCopilotService {
     const handoffBrief = `[Bàn giao tham khảo — I-03 Draft-Only] ${summary} Tín hiệu nhu cầu: ${confirmed || 'Chưa đủ dữ liệu (UNKNOWN)'}. Băn khoăn: ${objections.length > 0 ? objections.map((o) => o.kind).join(', ') : 'Chưa ghi nhận'}. Đề xuất tiếp theo: ${nextBestAction.label} (${nextBestAction.actionCode}). Nguồn tri thức trích dẫn: ${sources.length}.`;
 
     return Object.freeze({
-      mode: input.mode, subject: Object.freeze(input.subject), summary,
+      mode: input.mode, generationMode: 'DETERMINISTIC_RULES' as const,
+      subject: Object.freeze(input.subject), summary,
       speakerBreakdown: Object.freeze({ customer: customerCount, staff: staffCount, unknown: unknownCount, total: utterances.length }),
       latestCustomerInquiry, extractedNeeds, objections, suggestedQualification, nextBestAction,
       draftStatus, replyDraft, handoffBrief, sources,

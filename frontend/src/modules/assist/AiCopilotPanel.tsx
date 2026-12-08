@@ -9,6 +9,7 @@ import { northStart, NorthStartPermissionProvider, useSession } from '@/provider
 import type {
   CopilotAnalysisResponse,
   CopilotDraftStatus,
+  CopilotGenerationMode,
   CopilotNeedField,
   CopilotObjectionKind,
   EpistemicStatus,
@@ -52,6 +53,11 @@ const DRAFT_STATUS_LABELS: Readonly<Record<CopilotDraftStatus, string>> = {
   DRAFT_AVAILABLE: 'Nháp từ Kho tri thức',
   NO_SUPPORTED_KNOWLEDGE: 'Chưa có tài liệu KB khớp',
   INSUFFICIENT_CONTEXT: 'Chưa đủ ngữ cảnh hội thoại',
+};
+
+const GENERATION_MODE_LABELS: Readonly<Record<CopilotGenerationMode, string>> = {
+  DETERMINISTIC_RULES: 'Quy tắc xác định + Kho tri thức (không dùng LLM)',
+  MODEL_ASSISTED: 'Mô hình AI hỗ trợ (I-03 Draft-only)',
 };
 
 const EPISTEMIC_BADGE_CLASSES: Readonly<Record<EpistemicStatus, string>> = {
@@ -182,6 +188,13 @@ export function AiCopilotPanel(props: AiCopilotPanelProps) {
               Chỉ tạo nháp — cần nhân sự xem xét, không tự gửi
             </Badge>
             <Badge variant="outline">I-03 · Draft-only</Badge>
+            <Badge
+              variant="outline"
+              className="border-slate-300 bg-slate-50 text-slate-700"
+              data-testid="copilot-generation-mode-badge"
+            >
+              {GENERATION_MODE_LABELS[analysis?.generationMode ?? 'DETERMINISTIC_RULES']}
+            </Badge>
           </div>
         </div>
         <Button

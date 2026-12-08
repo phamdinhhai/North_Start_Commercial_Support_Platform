@@ -140,4 +140,55 @@ describe('WorkflowAutomationService (NCB-WF-01)', () => {
     expect(runs.items).toHaveLength(1);
     expect(runs.items[0].killSwitchActive).toBe(true);
   });
+
+  it('runs scheduled worker tick across workspaces with kill-switch skip and per-workspace error isolation (GR06-F07)', async () => {
+    const evaluator = vi.fn((workspaceId: string) => {
+      if (workspaceId === 'ws-broken') {
+        throw new Error('DB timeout');
+      }
+      return makeSampleFindings(workspaceId);
+    });
+    const store = new InMemoryWorkflowAutomationStore(evaluator);
+    const service = new WorkflowAutomationService(store, () => new Date('2026-12-08T06:00:00.000Z'));
+
+    // Activate kill switch on ws-paused
+    await service.updateRules(
+      { workspaceId: 'ws-paused', userId: 'admin-paused', role: 'admin', isDemo: false },
+      { killSwitchActive: true },
+    );
+
+    const summary = await service.runScheduledEvaluationTick(
+      ['ws-a', 'ws-paused', 'ws-broken', 'ws-a', '   '],
+      'system:sync-worker:w1',
+    );
+
+    expect(summary.totalWorkspaces).toBe(3);
+    expect(summary.evaluated).toBe(1);
+    expect(summary.skippedKillSwitch).toBe(1);
+    expect(summary.failed).toBe(1);
+
+    const byWs = Object.fromEntries(summary.results.map((r) => [r.workspaceId, r]));
+    expect(byWs['ws-a']).toMatchObject({
+      status: 'evaluated',
+      evaluatedRules: 5,
+      findingsCount: 1,
+      errorCode: null,
+    });
+    expect(byWs['ws-paused']).toMatchObject({
+      status: 'skipped_kill_switch',
+      evaluatedRules: 0,
+      findingsCount: 0,
+      errorCode: null,
+    });
+    expect(byWs['ws-broken']).toMatchObject({
+      status: 'failed',
+      runId: null,
+      errorCode: 'AUTOMATION_UNAVAILABLE',
+    });
+
+    const runsA = await service.listRuns(admin);
+    expect(runsA.items).toHaveLength(1);
+    expect(runsA.items[0].triggeredBy).toBe('system:sync-worker:w1');
+    expect(runsA.items[0].dryRun).toBe(false);
+  });
 });

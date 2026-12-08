@@ -144,6 +144,7 @@ describe('AiSalesCopilotService 4-Tier (J05, I-03 draft-only)', () => {
     });
 
     expect(result.mode).toBe('CONVERSATION_ANALYSIS');
+    expect(result.generationMode).toBe('DETERMINISTIC_RULES');
     expect(result.review).toBe('REQUIRES_HUMAN_REVIEW');
     expect(result.autoSendForbidden).toBe(true);
     expect(result.completeness).toBe('UNKNOWN');
@@ -293,6 +294,7 @@ describe('AiSalesCopilotService 4-Tier (J05, I-03 draft-only)', () => {
     // Owner salesA succeeds
     const result = await service.analyzeLead(salesA, { leadId: created.lead.id });
     expect(result.mode).toBe('LEAD_ANALYSIS');
+    expect(result.generationMode).toBe('DETERMINISTIC_RULES');
     expect(result.nextBestAction.actionCode).toBe('FOLLOW_UP_DEPOSIT');
     expect(result.draftStatus).toBe('DRAFT_AVAILABLE');
     expect(result.replyDraft).toContain('đặt cọc giữ chỗ');

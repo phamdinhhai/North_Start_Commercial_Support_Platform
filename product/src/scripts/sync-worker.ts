@@ -9,6 +9,7 @@ import type {
   RecurringSyncWorkerService,
   WorkerTickSummary,
 } from '../application/integration/recurring-sync-worker.service';
+import { WorkflowAutomationService } from '../application/automation/workflow-automation.service';
 
 const DEFAULT_POLL_MS = 30_000;
 const MIN_POLL_MS = 1_000;
@@ -28,6 +29,18 @@ function parsePollMs(raw: string | undefined): number {
   const parsed = Number.parseInt(raw ?? '', 10);
   if (!Number.isSafeInteger(parsed) || parsed < MIN_POLL_MS) return DEFAULT_POLL_MS;
   return parsed;
+}
+
+function parseAutomationWorkspaces(raw: string | undefined): readonly string[] {
+  if (!raw) return [];
+  return Array.from(
+    new Set(
+      raw
+        .split(',')
+        .map((item) => item.trim())
+        .filter((item) => item.length > 0),
+    ),
+  );
 }
 
 function resolveHeartbeatPath(): string {
@@ -63,6 +76,13 @@ async function main(): Promise<void> {
     logger: ['error', 'warn'],
   });
   const worker = app.get<RecurringSyncWorkerService>(RECURRING_SYNC_WORKER_SERVICE);
+  const automationEnabled = process.env.WORKFLOW_AUTOMATION_WORKER_ENABLED === 'true';
+  const automationWorkspaces = automationEnabled
+    ? parseAutomationWorkspaces(process.env.WORKFLOW_AUTOMATION_WORKER_WORKSPACES)
+    : [];
+  const workflowAutomation = automationEnabled && automationWorkspaces.length > 0
+    ? app.get(WorkflowAutomationService, { strict: false })
+    : null;
 
   let stopping = false;
   let timer: NodeJS.Timeout | null = null;
@@ -95,6 +115,21 @@ async function main(): Promise<void> {
       const message = error instanceof Error ? error.name : 'UnknownError';
       console.error(`[sync-worker] tick failed (${message})`);
       publish('running');
+    }
+
+    if (workflowAutomation) {
+      try {
+        const autoSummary = await workflowAutomation.runScheduledEvaluationTick(
+          automationWorkspaces,
+          `system:sync-worker:${workerId}`,
+        );
+        console.log(
+          `[sync-worker] workflow-automation total=${autoSummary.totalWorkspaces} evaluated=${autoSummary.evaluated} skippedKillSwitch=${autoSummary.skippedKillSwitch} failed=${autoSummary.failed}`,
+        );
+      } catch (error) {
+        const message = error instanceof Error ? error.name : 'UnknownError';
+        console.error(`[sync-worker] workflow-automation tick failed (${message})`);
+      }
     }
   };
 

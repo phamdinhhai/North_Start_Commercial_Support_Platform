@@ -69,8 +69,11 @@ export interface CopilotSpeakerBreakdown {
   readonly total: number;
 }
 
+export type CopilotGenerationMode = 'DETERMINISTIC_RULES' | 'MODEL_ASSISTED';
+
 export interface CopilotAnalysisResponse {
   readonly mode: 'CONVERSATION_ANALYSIS' | 'LEAD_ANALYSIS';
+  readonly generationMode?: CopilotGenerationMode;
   readonly subject: Readonly<Record<string, string | null>>;
   readonly summary: string;
   readonly speakerBreakdown: CopilotSpeakerBreakdown;
