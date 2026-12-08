@@ -1,47 +1,56 @@
-# GRAND-REVIEW-01 — Consolidated Findings Register
+# GRAND-REVIEW-01 — Consolidated Findings Register (Reconciled)
 
-**Baseline:** candidate `a857e422fff33b5e224d7e8e7f37c02644dcdc54`
-**Evidence policy:** source-inspected findings are not runtime-verified until reproduced by HTTP/browser/PG evidence.
+**Immutable Review Reference Baseline:** `a857e422fff33b5e224d7e8e7f37c02644dcdc54` (CI `#48028051186`)
+**Current Execution Candidate:** `36a28d8a09378ee8ea2dcdc39d16572c9cca1f82` (CI `#48053054440` & `#48053046378` — 4/4 PASS)
+**Lifecycle Values:** `DISCOVERED` | `REPRODUCED` | `FIX_ASSIGNED` | `FIX_IMPLEMENTED` | `FIX_INTEGRATED` | `REGRESSION_VERIFIED` | `PRODUCT_VERIFIED` | `CLOSED`
 
-## Critical P0 findings
+> Historical discovery baseline `a857e42` is preserved verbatim. Each finding records its original discovery baseline, remediation SHA, verification evidence, and residual scope.
 
-| ID | Capability | Observed defect | Evidence class | Disposition |
-|---|---|---|---|---|
-| GR02-F01 | Revenue continuity / Journey I | Revenue UI reads `orderId`/`paymentId` while backend returns `id`; payment payload omits required currency/evidence and uses invalid `deposit` entry kind; intelligence response shape differs. | Source-inspected, deterministic contract mismatch | Fix lane assigned |
-| GR02-F02 | Native CRM intake / Journey B | Lead intake source channels/custom field key/utterance and Customer contact/link payloads do not match backend validators/RBAC. | Source-inspected, deterministic contract mismatch | Fix lane assigned |
-| GR02-F03 / GR10-F01 | ADR-011 CE-1 | `commercial-state-adr011.ts` is unit-tested but not called by runtime Pilot command path; legacy transition engine remains active. | Source-inspected, contradicted completion claim | Wiring lane assigned |
-| GR03-F01 | Distribution / Journey D | Bulk proposal endpoint writes audit only and does not create real distribution proposals; policy CRUD is missing/feature-disabled by default. | Source-inspected | Separate implementation required |
-| GR06-F01 | AI Copilot / Journey H | Frontend reads keys different from backend (`extractedNeeds`, `nextBestAction`, `suggestedQualification`). | Source-inspected, deterministic contract mismatch | Fix lane assigned |
-| GR06-F02 | Workflow automation | Frontend sends wrong rule payload keys and misreads runs/findings; save path returns 400. | Source-inspected, deterministic contract mismatch | Fix lane assigned |
-| GR06-F03 | Knowledge approval / Journey H | UI approve mutation sends `{}` while backend requires `expectedRevision`. | Source-inspected, deterministic contract mismatch | Fix lane assigned |
-| GR05-F01 | External sync | 9/14 composed connectors fetch/count but do not persist normalized data to product destinations. | Source-inspected | Do not claim destination completeness; design admission lanes |
-| GR05-F06 | Live/synthetic classification | `sourceIntegration=true` is conflated with synthetic classification in frontend live mode. | Source-inspected, deterministic | Fix lane assigned |
-| GR08-F01 | Production transport | Production hardening requires `PUBLIC_BASE_URL`/`OIDC_REDIRECT_URI` absent from production env baseline; boot crash likely. | Source-inspected, falsifiable at boot | Ops fix lane |
+---
 
-## High P1 findings
+## 1. Critical P0 Findings
 
-| ID | Area | Finding | Evidence class | Disposition |
-|---|---|---|---|---|
-| GR02-F04 | Identity graph | Durable identity candidate queue is not populated by intake/import; contact-point HMAC requirement needs verification. | Source-inspected | Implement after P0 contracts |
-| GR02-F05 | Onboarding | No guided onboarding; raw OIDC issuer/subject required for team membership. | Source-inspected | UX/identity lane |
-| GR02-F06 / GR07-F01 | Flexibility | Settings cannot add/edit custom fields or add/remove stages; intake hardcodes Education fields. | Source-inspected | P1 UX lane |
-| GR02-F07 | Retention | Repeat episode fails for customers without prior Deal; sales Customer 360 access is blocked. | Source-inspected | P1 CRM/RBAC lane |
-| GR02-F08 | Data model | Legacy `crm_customer_lead_link` and ADR-012 identity link tables overlap; list queries contain N+1 ownership checks. | Source-inspected | Architecture/data decision |
-| GR03-F02 | Operations | Attention/Distribution feature flags default off and Wave 6/7 journeys lack browser E2E. | Source-inspected | Runtime/E2E lane |
-| GR05-F02 | Provider auth | OAuth connectors are token-paste roadmap only; Google SA protocol incomplete; Meta Lead Ads path reads Messenger conversations. | Source-inspected | Provider-specific lanes, no live claim |
-| GR05-F03 | Webhooks | Manifests advertise webhooks while ingress is fixture-gated. | Source-inspected | Downgrade claims or implement ingress |
-| GR05-F04 | Sync | Connector pulls do not persist provider cursors/checkpoints; recurring sync can miss high-volume records. | Source-inspected | Sync cursor design |
-| GR06-F04 | AI | Copilot is deterministic regex/template only; no model boundary, evaluation, cost or prompt governance. | Source-inspected | Mark generation mode honestly; later model RFC |
-| GR06-F07 | Automation | Bounded automation is manual HTTP only; no worker tick/outbox/action bridge. | Source-inspected | P1 automation lane |
-| GR08-F02 | Readiness | Probe hardcodes migrations 001–029 while current head is 052. | Source-inspected | P1 ops fix |
-| GR08-F03 | Restore | Restore rehearsal omits Wave 3–7 tables/triggers. | Source-inspected | P1 ops fix |
-| GR08-F07 | Identity security | Identity graph list scope is broad and `hasDownstreamReference` trusts client flag. | Source-inspected | P1 security fix |
-| GR07-F04 | UX | Lead outcome gate omits canonical `FollowUp`; synthetic copy appears on real leads; Meta qualification panel overmounts. | Source-inspected | P0/P1 frontend lane |
+| ID | Capability | Original Defect (`a857e42`) | Fix SHA | Verification Evidence | Disposition | Residual Scope |
+|---|---|---|---|---|---|---|
+| **GR02-F01** | Revenue continuity / Journey I | Revenue UI read `orderId`/`paymentId` vs backend `id`; invalid `deposit` entryKind, missing `currency`/`evidenceRef`, wrong intelligence keys. | `3b103ee` | Frontend `57/57` contracts, backend revenue unit specs, CI `#48053054440` | `REGRESSION_VERIFIED` | Browser E2E Journey I pending (`W8-B`) |
+| **GR02-F02** | Native CRM intake & linking / Journey B | `LeadCreate` sourceChannel/utterance/customFields and `CustomerDirectoryPage` channels/evidenceRef/RBAC mismatched backend validators. | `29d9e9f` | `p0-2-crm-payload-rbac.test.mjs`, `57/57` contracts, CI `#48053054440` | `REGRESSION_VERIFIED` | Browser E2E Journey B pending (`W8-B`) |
+| **GR02-F03 / GR10-F01** | ADR-011 CE-1 | `commercial-state-adr011.ts` was unit-tested dead code, not called by runtime Pilot command path. | `98e76d0` | `253/253` Pilot/ADR-011 specs, CI `#48053054440` | `REGRESSION_VERIFIED` | Audit-record vs dedicated ledger evaluation (`W8-G`) |
+| **GR03-F01** | Distribution bulk / Journey D | `POST /v1/crm/bulk/distribution-proposals` wrote audit only and `LeadList.tsx` sent `reason` instead of `note`. | `32f084f` | `wave7-business-journeys.spec.ts`, `57/57` contracts, CI `#48053054440` | `REGRESSION_VERIFIED` *(partial)* | Distribution Policy CRUD HTTP/UI & `DIST-POL-01..04` remain (`W8-D`) |
+| **GR05-F01** | External sync destinations | 9/14 composed connectors (6 Ads, 2 HubSpot, 1 Pancake POS) fetch/count only (`recordsPersisted: 0`) without destination persistence. | — | Confirmed via §7 Reachability Matrix | `FIX_ASSIGNED` (`W8-A`) | Wire Ads -> `PgAdsReportingStore`, HubSpot -> ADR-013 store, POS -> order context |
+| **GR05-F06** | Live/synthetic classification | Frontend `workspaceClassification` treated `sourceIntegration=true` in live mode as `'synthetic'`. | `330296a` | `uif-c06-session-wizard.test.mjs`, CI `#48053054440` | `REGRESSION_VERIFIED` | Local browser check with live `/v1/auth/session` pending (`W8-0`) |
+| **GR06-F01** | AI Copilot / Journey H | `AiCopilotPanel` read mismatched keys (`extractedNeeds`, `nextBestAction`, `suggestedQualification`). | `b31a725` | `w4-copilot-ops-revenue.test.mjs`, CI `#48053054440` | `REGRESSION_VERIFIED` | Browser E2E Journey H & deterministic-only disclosure (`W8-B`/`W8-F`) |
+| **GR06-F02** | Workflow automation | `WorkflowAutomationTab` sent invalid rule keys (400 on save) and misread runs/findings. | `b31a725` | `w4-copilot-ops-revenue.test.mjs`, CI `#48053054440` | `REGRESSION_VERIFIED` | Periodic worker tick still missing (`GR06-F07`, `W8-F`) |
+| **GR06-F03** | Knowledge approval / Journey H | `KnowledgePage` approve sent `{}` while backend required `expectedRevision`. | `b31a725` | `w3-native-crm-ux.test.mjs`, CI `#48053054440` | `REGRESSION_VERIFIED` | Real KB Playwright E2E pending (`W8-B`) |
+| **GR08-F01** | Production transport | `validateProductionTransportConfig` required `PUBLIC_BASE_URL`/`OIDC_REDIRECT_URI` absent from compose/`.env.production.example`. | `a8edbe5` | `production-http-hardening.spec.ts`, `production-infra.test.mjs` `8/8` | `REGRESSION_VERIFIED` | Production remains `NO-GO` pending external staging infra (`W8-H`) |
 
-## Evidence limitations
+---
 
-- Candidate CI is strong but does not prove every journey is browser-complete.
-- Local Product, Keycloak and isolated PostgreSQL were unavailable during baseline review.
-- Connector parity is static contract parity, not live provider execution.
-- Unit/PG test presence is not proof of runtime composition; GR10-F01 demonstrates this directly.
-- Main worktree was dirty/mid-cherry-pick and was not modified.
+## 2. High P1 & Medium P2 Findings
+
+| ID | Area | Original Defect (`a857e42`) | Fix SHA | Verification Evidence | Disposition | Next Action |
+|---|---|---|---|---|---|---|
+| **GR02-F04** | Identity graph | Intake/CSV do not populate durable `crm_identity_candidate` queue; contact-point HMAC needs audit. | — | Source-inspected | `FIX_ASSIGNED` (`W8-D`) | Persist candidates on intake/CSV with HMAC digest |
+| **GR02-F05 / GR07-F02** | Onboarding | No guided onboarding; `WorkspaceMembersPanel` requires raw OIDC `issuer`/`sub`. | — | Source-inspected | `FIX_ASSIGNED` (`W8-C`) | Guided onboarding checklist + safe invite flow |
+| **GR02-F06 / GR07-F01** | Structured flexibility | Settings cannot add/edit custom fields or add/remove stages; `LeadCreate` hardcodes 5 Education fields. | — | Source-inspected | `FIX_ASSIGNED` (`W8-C`) | Add custom-field & stage CRUD + dynamic `LeadCreate` |
+| **GR02-F07** | Retention / Journey E | Repeat episode failed without prior Deal; `sales` blocked from Customer 360. | `33aa78a` | `wave7-business-journeys.spec.ts`, `native-crm.service.spec.ts`, CI `#48053054440` | `REGRESSION_VERIFIED` | Browser E2E Journey E (`W8-B`) |
+| **GR02-F08** | Data convergence | Overlapping `crm_customer_lead_link` vs `crm_identity_link_record`; N+1 Lead ownership checks. | — | Source-inspected | `DISCOVERED` (`W8-D`) | Reconcile link authority & batch ownership SQL |
+| **GR03-F02** | Operations & Revenue SQL | Attention/Distribution default OFF; `won_deals` SQL misses `won_claimed`; no Wave 6/7 Playwright E2E. | — | Source-inspected | `FIX_ASSIGNED` (`W8-G`/`W8-D`) | Fix `won_deals` SQL (`W8-G`); policy package `DIST-POL`/`ATT-POL` (`W8-D`) |
+| **GR05-F02** | Multi-auth & protocol | 6 OAuth connectors token-paste only; Google Ads SA skips OAuth2 exchange + `developer-token`; Meta Lead Ads reads Messenger. | — | Source-inspected | `FIX_ASSIGNED` (`W8-E`) | Fix Google SA + Meta Lead Ads scope; plan OAuth2 redirect |
+| **GR05-F03** | Webhooks | Manifests advertise `webhooks: true` while ingress is fixture-gated. | — | Source-inspected | `FIX_ASSIGNED` (`W8-E`) | Downgrade manifest declarations or build verified ingress |
+| **GR05-F04** | Incremental sync | 0/14 connectors persist provider cursors/checkpoints. | — | Source-inspected | `FIX_ASSIGNED` (`W8-A`) | Wire provider-specific checkpoints on `integration_sync_schedule` |
+| **GR06-F04** | AI reality | Copilot is deterministic Education regex/lexical only; no LLM provider boundary/eval. | — | Source-inspected | `FIX_ASSIGNED` (`W8-F`) | Explicit `generationMode` + governed `ModelProvider` RFC |
+| **GR06-F07** | Automation worker | Bounded automation is manual HTTP only; no `sync-worker` periodic tick. | — | Source-inspected | `FIX_ASSIGNED` (`W8-F`) | Wire periodic workspace evaluation into `sync-worker` |
+| **GR07-F03** | Accessibility | Invalid `role="tablist"` on plain buttons; unassociated labels in `CrmConfigBusinessTier`; unconditional `role="status"`. | — | Source-inspected | `FIX_ASSIGNED` (`W8-C`) | Fix ARIA tablists, labels, live regions |
+| **GR07-F04 / F05** | Frontend UX & UTF-8 | Mojibake in `north-start.tsx`; `LeadDetail` blocked `FollowUp` outcome & hardcoded synthetic copy. | `7a9307d` | `w6-adr011-adr012.test.mjs`, `57/57` contracts, CI `#48053054440` | `REGRESSION_VERIFIED` | Local browser spot-check (`W8-0`) |
+| **GR08-F02** | Readiness probe | `PostgresReadinessProbe` hardcoded migrations `001..029` instead of `001..052`. | `a8edbe5` | `health.controller.spec.ts`, CI `#48053054440` | `CLOSED` | None |
+| **GR08-F03** | Restore coverage | `RESTORE_TABLES` omitted Wave 3–7 tables (`030..052`). | `6bdbd54` | `restore-rehearsal.test.mjs` + CI `#48053054440` disposable PG16 restore PASS | `REGRESSION_VERIFIED` | Production off-host DR remains `NO-GO` (`W8-H`) |
+| **GR08-F07** | Identity authority | Broad `sales`/`viewer` list scope; client-supplied `hasDownstreamReference` trusted. | `108e2a9` | `identity-graph.service.spec.ts` `8/8`, CI `#48053054440` | `REGRESSION_VERIFIED` *(residual)* | QA noted `extractTypedUuidRefs` only checks `customer:`/`lead:` — audit all 5 link types & unlink concurrency (`W8-D`) |
+| **GR-§20** | Post-build CI gate | Conditional `dist/assets` check in pre-build contract test needed mandatory post-build CI enforcement. | `6bdbd54` | `verify-build-artifacts.mjs` + `.github/workflows/ci.yml` PASS in `#48053054440` | `CLOSED` | None |
+
+---
+
+## 3. Evidence Limitations
+
+- Local Product/Keycloak/PostgreSQL runtime (`:3000`, `:8081`, `:55460`) remains offline due to Docker Desktop / host disk pressure (`GR-E` remains **BLOCKED**).
+- `REGRESSION_VERIFIED` findings with frontend contract tests still require live HTTP + Playwright browser verification (`PRODUCT_JOURNEY_VERIFIED`) in `W8-B`.
+- Authorized live provider verification (`LIVE_VERIFIED`) and Production cutover (`OPERATIONAL_VERIFIED`) remain **0/14** and **NO-GO**.
