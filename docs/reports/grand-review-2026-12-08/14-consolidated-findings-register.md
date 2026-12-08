@@ -1,6 +1,6 @@
 # GRAND-REVIEW-01 — Consolidated Findings Register
 
-**Baseline:** candidate `a857e422fff33b5e224d7e8e7f37c02644dcdc54`  
+**Baseline:** candidate `a857e422fff33b5e224d7e8e7f37c02644dcdc54`
 **Evidence policy:** source-inspected findings are not runtime-verified until reproduced by HTTP/browser/PG evidence.
 
 ## Critical P0 findings

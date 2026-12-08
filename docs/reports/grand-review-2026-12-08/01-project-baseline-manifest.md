@@ -1,6 +1,6 @@
 # GRAND-REVIEW-01 — Project Baseline Manifest
 
-**Baseline date:** 2026-12-08  
+**Baseline date:** 2026-12-08
 **Evidence class:** independently inspected / source and CI verified
 
 ## Immutable review reference
