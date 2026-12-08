@@ -3,8 +3,10 @@ import {Link} from 'react-router';
 import {ArrowUpRight, BarChart3} from 'lucide-react';
 import {Card, CardHeader, CardContent, CardTitle} from '@/components/ui/card';
 import {Button} from '@/components/ui/button';
+import {Tabs, TabsContent, TabsList, TabsTrigger} from '@/components/ui/tabs';
 import {PageTitle, useRemote, ErrorNotice, EmptyState} from '@/app/shared';
 import {northStart, useSession, NorthStartPermissionProvider, workspaceClassification} from '@/providers/north-start';
+import {CommercialFunnelReportsPanel} from './CommercialFunnelReportsPanel';
 
 interface ManagerException {
   leadId: string;
@@ -76,6 +78,7 @@ export function ReportsPage({intelligence = false}: {intelligence?: boolean}) {
   const classification = isolated ? selectedClassification : initialClassification;
   const [category, setCategory] = useState<ExceptionCategory>('all');
   const [cursors, setCursors] = useState<(string | undefined)[]>([undefined]);
+  const [activeTab, setActiveTab] = useState<'funnel' | 'exceptions'>('funnel');
   const pageNumber = cursors.length;
   const cursor = cursors.at(-1);
   const sessionKey = [session.context?.workspaceId, session.context?.userId, session.context?.role].join(':');
@@ -92,24 +95,35 @@ export function ReportsPage({intelligence = false}: {intelligence?: boolean}) {
     <PageTitle title={title} description={description}/>
     {!allowed
       ? <EmptyState title="Cần quyền Manager hoặc Admin">Dữ liệu ngoại lệ chỉ dành cho quản lý.</EmptyState>
-      : <ExceptionPage
-          key={classification + ':' + (cursor ?? 'first')}
-          cursor={cursor}
-          pageNumber={pageNumber}
-          classification={classification}
-          showClassification={isolated}
-          category={category}
-          onClassificationChange={value => {
-            setCursors([undefined]);
-            setClassification(value);
-          }}
-          onCategoryChange={value => {
-            setCursors([undefined]);
-            setCategory(value);
-          }}
-          onPrevious={() => setCursors(previous => previous.length > 1 ? previous.slice(0, -1) : previous)}
-          onNext={next => setCursors(previous => previous.includes(next) ? previous : [...previous, next])}
-        />}
+      : <Tabs value={activeTab} onValueChange={v => setActiveTab(String(v) as 'funnel' | 'exceptions')} className="space-y-5">
+          <TabsList>
+            <TabsTrigger value="funnel" data-testid="reports-tab-funnel">4 Báo cáo Phễu thương mại (Native CRM)</TabsTrigger>
+            <TabsTrigger value="exceptions" data-testid="reports-tab-exceptions">Ngoại lệ vận hành (Manager Exceptions)</TabsTrigger>
+          </TabsList>
+          <TabsContent value="funnel">
+            <CommercialFunnelReportsPanel />
+          </TabsContent>
+          <TabsContent value="exceptions">
+            <ExceptionPage
+              key={classification + ':' + (cursor ?? 'first')}
+              cursor={cursor}
+              pageNumber={pageNumber}
+              classification={classification}
+              showClassification={isolated}
+              category={category}
+              onClassificationChange={value => {
+                setCursors([undefined]);
+                setClassification(value);
+              }}
+              onCategoryChange={value => {
+                setCursors([undefined]);
+                setCategory(value);
+              }}
+              onPrevious={() => setCursors(previous => previous.length > 1 ? previous.slice(0, -1) : previous)}
+              onNext={next => setCursors(previous => previous.includes(next) ? previous : [...previous, next])}
+            />
+          </TabsContent>
+        </Tabs>}
   </>;
 }
 

@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { ContactRound, ExternalLink, Link2, Plus, RefreshCw, Search, Unlink2 } from 'lucide-react';
+import { ContactRound, ExternalLink, Link2, Plus, RefreshCcw, RefreshCw, Search, Unlink2 } from 'lucide-react';
 import { Link } from 'react-router';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -9,8 +9,9 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { EmptyState, ErrorNotice, PageTitle, StatusBadge, useRemote } from '@/app/shared';
 import { northStart, NorthStartPermissionProvider, useSession, workspaceClassification, type LeadRecord } from '@/providers/north-start';
-import type { CrmCustomerChannel, CrmCustomerLinkedLead, CrmCustomerRecord } from '@/api/crm-types';
+import type { CrmCustomerChannel, CrmCustomerLinkedLead, CrmCustomerRecord, CrmRepeatPurchaseResult } from '@/api/crm-types';
 import { OrganizationIdentityPanel } from './OrganizationIdentityPanel';
+import { RepeatEpisodeDialog } from './RepeatEpisodeDialog';
 
 function resolveCustomerId(customer: CrmCustomerRecord): string {
   return customer.customerId ?? customer.id ?? '';
@@ -24,6 +25,7 @@ export function CustomerDirectoryPage() {
   const [search, setSearch] = useState('');
   const [createOpen, setCreateOpen] = useState(false);
   const [linkDialog, setLinkDialog] = useState<{ customer: CrmCustomerRecord; mode: 'link' | 'unlink'; leadId?: string } | null>(null);
+  const [repeatCustomer, setRepeatCustomer] = useState<CrmCustomerRecord | null>(null);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
@@ -39,6 +41,7 @@ export function CustomerDirectoryPage() {
   useEffect(() => {
     setCreateOpen(false);
     setLinkDialog(null);
+    setRepeatCustomer(null);
     setNotice('');
     setError('');
     setBusy(false);
@@ -189,20 +192,34 @@ export function CustomerDirectoryPage() {
                     <p className="mt-1 font-mono text-xs text-muted-foreground">{customerId}</p>
                   </div>
                   {canIntake && (
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="outline"
-                      onClick={() => {
-                        setError('');
-                        setTargetLeadId('');
-                        setLinkReason('');
-                        setLinkDialog({ customer, mode: 'link' });
-                      }}
-                      data-testid={`link-lead-btn-${customerId}`}
-                    >
-                      <Link2 className="mr-1.5 size-3.5" /> Liên kết Lead
-                    </Button>
+                    <div className="flex flex-wrap gap-1.5">
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        onClick={() => {
+                          setError('');
+                          setRepeatCustomer(customer);
+                        }}
+                        data-testid={`repeat-episode-btn-${customerId}`}
+                      >
+                        <RefreshCcw className="mr-1.5 size-3.5" /> Tạo cơ hội tái mua / gia hạn
+                      </Button>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        onClick={() => {
+                          setError('');
+                          setTargetLeadId('');
+                          setLinkReason('');
+                          setLinkDialog({ customer, mode: 'link' });
+                        }}
+                        data-testid={`link-lead-btn-${customerId}`}
+                      >
+                        <Link2 className="mr-1.5 size-3.5" /> Liên kết Lead
+                      </Button>
+                    </div>
                   )}
                 </CardHeader>
                 <CardContent className="space-y-4 text-sm">
@@ -353,6 +370,22 @@ export function CustomerDirectoryPage() {
             </form>
           </DialogContent>
         </Dialog>
+      )}
+      {repeatCustomer && (
+        <RepeatEpisodeDialog
+          customer={repeatCustomer}
+          onClose={() => setRepeatCustomer(null)}
+          onCreated={(result: CrmRepeatPurchaseResult) => {
+            const createdLeadId = result.newLeadId ?? result.leadId ?? 'UNKNOWN';
+            const createdDealId = result.newDeal?.id ?? result.newDeal?.dealId ?? result.dealId ?? null;
+            const kindLabel = result.episodeKind === 'renewal' ? 'gia hạn' : 'tái mua';
+            setNotice(
+              `Đã khởi tạo cơ hội ${kindLabel} mới (Lead ${createdLeadId}${createdDealId ? ` · Deal ${createdDealId}` : ''}) cho ${repeatCustomer.displayName}. Lịch sử mua cũ được bảo toàn, không tự động gộp hồ sơ (I-01/I-06/I-07).`,
+            );
+            setRepeatCustomer(null);
+            setRevision(v => v + 1);
+          }}
+        />
       )}
     </div>
   );

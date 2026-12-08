@@ -1,4 +1,5 @@
 import type {
+  CrmCockpitLayoutPreset,
   CrmContactPoint,
   CrmContactPointKind,
   CrmCustomFieldDefinition,
@@ -7,12 +8,15 @@ import type {
   CrmCustomerLeadLinkRecord,
   CrmDeal,
   CrmDealStageHistoryEntry,
+  CrmEpisodeKind,
   CrmIntakeMode,
   CrmLeadExtension,
   CrmOperatingMode,
   CrmPipelineDefinition,
   CrmProductCatalogItem,
+  CrmSlaRottingDefaults,
   CrmSourceChannel,
+  CrmSubStatusCategory,
   CrmWorkspaceProfile,
 } from '../../domain/crm/crm.types';
 import type { CrmLeadExtensionRecord } from '../../ports/native-crm';
@@ -33,6 +37,11 @@ export interface CrmWorkspaceProfileRow {
   updated_by: string;
   created_at: Date | string;
   updated_at: Date | string;
+  starter_kit_key?: string;
+  config_version?: number;
+  layout_preset?: CrmCockpitLayoutPreset;
+  branches_enabled?: boolean;
+  sla_rotting_defaults?: CrmSlaRottingDefaults;
 }
 
 export interface CrmProductCatalogRow {
@@ -102,6 +111,7 @@ export interface CrmLeadExtensionRow {
   created_by: string;
   created_at: Date | string;
   updated_at: Date | string;
+  branch_id?: string | null;
 }
 
 export interface CrmDealRow {
@@ -119,6 +129,12 @@ export interface CrmDealRow {
   created_by: string;
   created_at: Date | string;
   updated_at: Date | string;
+  sub_status_category?: CrmSubStatusCategory;
+  sub_status_reason?: string | null;
+  stage_entered_at?: Date | string;
+  branch_id?: string | null;
+  episode_kind?: CrmEpisodeKind;
+  parent_deal_id?: string | null;
 }
 
 export interface CrmDealStageHistoryRow {
@@ -131,6 +147,11 @@ export interface CrmDealStageHistoryRow {
   reason: string | null;
   actor_id: string;
   recorded_at: Date | string;
+  from_sub_status_category?: CrmSubStatusCategory | null;
+  to_sub_status_category?: CrmSubStatusCategory;
+  to_sub_status_reason?: string | null;
+  config_version?: number;
+  unknown_exceptions?: Record<string, string>;
 }
 
 export function mapWorkspaceProfile(row: CrmWorkspaceProfileRow): CrmWorkspaceProfile {
@@ -144,6 +165,11 @@ export function mapWorkspaceProfile(row: CrmWorkspaceProfileRow): CrmWorkspacePr
     isDefault: false,
     updatedBy: row.updated_by,
     updatedAt: toIso(row.updated_at),
+    starterKitKey: row.starter_kit_key ?? row.profile_key,
+    configVersion: typeof row.config_version === 'number' ? row.config_version : 1,
+    layoutPreset: row.layout_preset ?? 'standard_cockpit',
+    branchesEnabled: Boolean(row.branches_enabled),
+    slaRottingDefaults: row.sla_rotting_defaults ?? {},
   });
 }
 
@@ -220,6 +246,7 @@ export function mapLeadExtension(row: CrmLeadExtensionRow): CrmLeadExtension {
     createdBy: row.created_by,
     createdAt: toIso(row.created_at),
     updatedAt: toIso(row.updated_at),
+    branchId: row.branch_id ?? null,
   });
 }
 
@@ -247,6 +274,12 @@ export function mapDeal(row: CrmDealRow): CrmDeal {
     createdBy: row.created_by,
     createdAt: toIso(row.created_at),
     updatedAt: toIso(row.updated_at),
+    subStatusCategory: row.sub_status_category ?? 'active',
+    subStatusReason: row.sub_status_reason ?? null,
+    stageEnteredAt: row.stage_entered_at ? toIso(row.stage_entered_at) : toIso(row.updated_at),
+    branchId: row.branch_id ?? null,
+    episodeKind: row.episode_kind ?? 'initial',
+    parentDealId: row.parent_deal_id ?? null,
   });
 }
 
@@ -261,5 +294,10 @@ export function mapDealStageHistory(row: CrmDealStageHistoryRow): CrmDealStageHi
     reason: row.reason,
     actorId: row.actor_id,
     recordedAt: toIso(row.recorded_at),
+    fromSubStatusCategory: row.from_sub_status_category ?? null,
+    toSubStatusCategory: row.to_sub_status_category ?? 'active',
+    toSubStatusReason: row.to_sub_status_reason ?? null,
+    configVersion: typeof row.config_version === 'number' ? row.config_version : 1,
+    unknownExceptions: row.unknown_exceptions ?? {},
   });
 }

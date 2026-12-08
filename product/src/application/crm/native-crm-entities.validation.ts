@@ -1,5 +1,10 @@
 import { normalizeContactPoint } from '../../domain/crm/contact-normalization';
-import type { CrmContactPointKind } from '../../domain/crm/crm.types';
+import type { UnknownExceptionInputValue } from '../../domain/crm/crm-governance.policy';
+import type {
+  CrmContactPointKind,
+  CrmEpisodeKind,
+  CrmSubStatusCategory,
+} from '../../domain/crm/crm.types';
 import { NativeCrmError, type CreateContactPointStoreInput } from '../../ports/native-crm';
 import {
   CURRENCY_RE,
@@ -11,6 +16,8 @@ import {
 } from './native-crm.validation';
 
 const CONTACT_KINDS = new Set<CrmContactPointKind>(['phone', 'email', 'zalo', 'facebook', 'other']);
+const SUB_STATUS_CATEGORIES = new Set<CrmSubStatusCategory>(['active', 'delay', 'cancel']);
+const EPISODE_KINDS = new Set<CrmEpisodeKind>(['initial', 'repeat_purchase', 'renewal']);
 
 export function validateCreateCustomerBody(body: unknown): {
   readonly displayName: string;
@@ -81,6 +88,37 @@ export function validateUnlinkLeadBody(body: unknown): {
   return Object.freeze({ leadId, reason });
 }
 
+export function parseOptionalSubStatusCategory(value: unknown, field = 'subStatusCategory'): CrmSubStatusCategory | undefined {
+  if (value === undefined || value === null || value === '') return undefined;
+  if (typeof value !== 'string' || !SUB_STATUS_CATEGORIES.has(value as CrmSubStatusCategory)) {
+    throw new NativeCrmError('INPUT_INVALID', 400, `${field} must be active, delay, or cancel`);
+  }
+  return value as CrmSubStatusCategory;
+}
+
+export function parseUnknownExceptions(
+  value: unknown,
+): Readonly<Record<string, UnknownExceptionInputValue>> | undefined {
+  if (value === undefined || value === null) return undefined;
+  const obj = asRecord(value, 'unknownExceptions must be a plain object');
+  const entries = Object.entries(obj);
+  if (entries.length > 30) {
+    throw new NativeCrmError('INPUT_INVALID', 400, 'unknownExceptions exceeds maximum of 30 entries');
+  }
+  const out: Record<string, UnknownExceptionInputValue> = {};
+  for (const [key, raw] of entries) {
+    if (typeof raw === 'string' || raw === null || raw === undefined) {
+      out[key] = raw;
+    } else if (typeof raw === 'object' && !Array.isArray(raw)) {
+      const rec = raw as Record<string, unknown>;
+      out[key] = { reason: typeof rec.reason === 'string' ? rec.reason : null };
+    } else {
+      throw new NativeCrmError('INPUT_INVALID', 400, `unknownExceptions.${key} must be a string or { reason } object`);
+    }
+  }
+  return Object.freeze(out);
+}
+
 export function validateCreateDealBody(body: unknown): {
   readonly leadId: string;
   readonly customerId: string | null;
@@ -91,6 +129,11 @@ export function validateCreateDealBody(body: unknown): {
   readonly expectedValueMinor: number | null;
   readonly currency: string | null;
   readonly customFieldValues: Readonly<Record<string, unknown>>;
+  readonly subStatusCategory?: CrmSubStatusCategory;
+  readonly subStatusReason: string | null;
+  readonly branchId: string | null;
+  readonly episodeKind?: CrmEpisodeKind;
+  readonly parentDealId: string | null;
 } {
   const obj = asRecord(body);
   const leadId = assertUuid(String(obj.leadId ?? ''), 'leadId');
@@ -123,6 +166,22 @@ export function validateCreateDealBody(body: unknown): {
   }
 
   const customFieldValues = optionalRecord(obj.customFieldValues, 'customFieldValues');
+  const subStatusCategory = parseOptionalSubStatusCategory(obj.subStatusCategory);
+  const subStatusReason = optionalCleanString(obj.subStatusReason, 'subStatusReason', 200);
+  const branchId = obj.branchId !== undefined && obj.branchId !== null && obj.branchId !== ''
+    ? assertUuid(String(obj.branchId), 'branchId')
+    : null;
+  let episodeKind: CrmEpisodeKind | undefined;
+  if (obj.episodeKind !== undefined && obj.episodeKind !== null && obj.episodeKind !== '') {
+    if (typeof obj.episodeKind !== 'string' || !EPISODE_KINDS.has(obj.episodeKind as CrmEpisodeKind)) {
+      throw new NativeCrmError('INPUT_INVALID', 400, 'episodeKind must be initial, repeat_purchase, or renewal');
+    }
+    episodeKind = obj.episodeKind as CrmEpisodeKind;
+  }
+  const parentDealId = obj.parentDealId !== undefined && obj.parentDealId !== null && obj.parentDealId !== ''
+    ? assertUuid(String(obj.parentDealId), 'parentDealId')
+    : null;
+
   return Object.freeze({
     leadId,
     customerId,
@@ -133,15 +192,41 @@ export function validateCreateDealBody(body: unknown): {
     expectedValueMinor,
     currency,
     customFieldValues,
+    ...(subStatusCategory !== undefined ? { subStatusCategory } : {}),
+    subStatusReason,
+    branchId,
+    ...(episodeKind !== undefined ? { episodeKind } : {}),
+    parentDealId,
   });
 }
 
 export function validateMoveDealStageBody(body: unknown): {
   readonly stageKey: string;
   readonly reason: string | null;
+  readonly subStatusCategory?: CrmSubStatusCategory;
+  readonly subStatusReason?: string | null;
+  readonly customFieldUpdates?: Readonly<Record<string, unknown>>;
+  readonly unknownExceptions?: Readonly<Record<string, UnknownExceptionInputValue>>;
 } {
   const obj = asRecord(body);
   const stageKey = assertCleanString(obj.stageKey, 'stageKey', 1, 128);
   const reason = optionalCleanString(obj.reason, 'reason', 1000, true);
-  return Object.freeze({ stageKey, reason });
+  const subStatusCategory = parseOptionalSubStatusCategory(obj.subStatusCategory);
+  const subStatusReason =
+    obj.subStatusReason === undefined
+      ? undefined
+      : optionalCleanString(obj.subStatusReason, 'subStatusReason', 200);
+  const customFieldUpdates =
+    obj.customFieldUpdates === undefined
+      ? undefined
+      : optionalRecord(obj.customFieldUpdates, 'customFieldUpdates');
+  const unknownExceptions = parseUnknownExceptions(obj.unknownExceptions);
+  return Object.freeze({
+    stageKey,
+    reason,
+    ...(subStatusCategory !== undefined ? { subStatusCategory } : {}),
+    ...(subStatusReason !== undefined ? { subStatusReason } : {}),
+    ...(customFieldUpdates !== undefined ? { customFieldUpdates } : {}),
+    ...(unknownExceptions !== undefined ? { unknownExceptions } : {}),
+  });
 }

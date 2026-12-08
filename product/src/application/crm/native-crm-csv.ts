@@ -1,3 +1,8 @@
+import {
+  normalizeContactPoint,
+  normalizeEmail,
+  normalizePhone,
+} from '../../domain/crm/contact-normalization';
 import type {
   CrmCsvCommitResult,
   CrmCsvCommitRowResult,
@@ -6,8 +11,106 @@ import type {
   CrmIntakeResult,
   CrmSourceChannel,
 } from '../../domain/crm/crm.types';
-import type { NativeCrmStore } from '../../ports/native-crm';
-import { validateCsvRows } from './native-crm.validation';
+import { NativeCrmError, type NativeCrmStore } from '../../ports/native-crm';
+import { CONTROL_CHAR_RE, asRecord } from './native-crm.validation';
+
+const CSV_SOURCE_CHANNELS = new Set<CrmSourceChannel>([
+  'pancake', 'meta', 'tiktok', 'zalo', 'hotline', 'walk_in', 'website', 'csv_import',
+]);
+
+export interface ValidatedCsvRow {
+  readonly rowIndex: number;
+  readonly valid: boolean;
+  readonly errors: readonly string[];
+  readonly displayName: string;
+  readonly utterance: string;
+  readonly sourceChannel: CrmSourceChannel;
+  readonly phoneNormalized: string | null;
+  readonly phoneMasked: string | null;
+  readonly emailNormalized: string | null;
+  readonly emailMasked: string | null;
+  readonly targetCourse: string | null;
+  readonly currentLevel: string | null;
+}
+
+export function validateCsvRows(body: unknown): {
+  readonly rows: readonly ValidatedCsvRow[];
+  readonly skipDuplicates: boolean;
+  readonly createDeals: boolean;
+} {
+  const obj = asRecord(body);
+  if (!Array.isArray(obj.rows) || obj.rows.length < 1 || obj.rows.length > 200) {
+    throw new NativeCrmError('INPUT_INVALID', 400, 'rows must be an array with 1 to 200 items');
+  }
+  const skipDuplicates = obj.skipDuplicates === true;
+  const createDeals = obj.createDeals === true;
+
+  const rows: ValidatedCsvRow[] = obj.rows.map((raw, idx) => {
+    const rowIndex = idx + 1;
+    const errors: string[] = [];
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+      return Object.freeze({
+        rowIndex, valid: false, errors: ['row must be an object'], displayName: '', utterance: '',
+        sourceChannel: 'csv_import' as CrmSourceChannel, phoneNormalized: null, phoneMasked: null,
+        emailNormalized: null, emailMasked: null, targetCourse: null, currentLevel: null,
+      });
+    }
+    const r = raw as Record<string, unknown>;
+    const displayName = typeof r.displayName === 'string' ? r.displayName.trim() : '';
+    if (!displayName || displayName.length > 200 || CONTROL_CHAR_RE.test(displayName)) {
+      errors.push('displayName is required (1..200 chars)');
+    }
+    const utterance = typeof r.utterance === 'string' ? r.utterance.trim() : '';
+    if (!utterance || utterance.length > 4000) {
+      errors.push('utterance is required (1..4000 chars)');
+    }
+
+    let sourceChannel: CrmSourceChannel = 'csv_import';
+    if (r.sourceChannel !== undefined && r.sourceChannel !== null && r.sourceChannel !== '') {
+      if (typeof r.sourceChannel === 'string' && CSV_SOURCE_CHANNELS.has(r.sourceChannel as CrmSourceChannel)) {
+        sourceChannel = r.sourceChannel as CrmSourceChannel;
+      } else {
+        errors.push('sourceChannel is invalid');
+      }
+    }
+
+    let phoneNormalized: string | null = null;
+    let phoneMasked: string | null = null;
+    if (r.phone !== undefined && r.phone !== null && String(r.phone).trim() !== '') {
+      const normalized = normalizePhone(String(r.phone));
+      if (!normalized) errors.push('phone format is invalid');
+      else {
+        const cp = normalizeContactPoint('phone', normalized)!;
+        phoneNormalized = cp.normalizedValue;
+        phoneMasked = cp.maskedValue;
+      }
+    }
+
+    let emailNormalized: string | null = null;
+    let emailMasked: string | null = null;
+    if (r.email !== undefined && r.email !== null && String(r.email).trim() !== '') {
+      const normalized = normalizeEmail(String(r.email));
+      if (!normalized) errors.push('email format is invalid');
+      else {
+        const cp = normalizeContactPoint('email', normalized)!;
+        emailNormalized = cp.normalizedValue;
+        emailMasked = cp.maskedValue;
+      }
+    }
+
+    const targetCourse =
+      typeof r.targetCourse === 'string' && r.targetCourse.trim() ? r.targetCourse.trim().slice(0, 200) : null;
+    const currentLevel =
+      typeof r.currentLevel === 'string' && r.currentLevel.trim() ? r.currentLevel.trim().slice(0, 120) : null;
+
+    return Object.freeze({
+      rowIndex, valid: errors.length === 0, errors, displayName, utterance, sourceChannel,
+      phoneNormalized, phoneMasked, emailNormalized, emailMasked, targetCourse, currentLevel,
+    });
+  });
+
+  return Object.freeze({ rows, skipDuplicates, createDeals });
+}
 
 export interface CsvRowIngestPayload {
   readonly intakeMode: 'csv_import';

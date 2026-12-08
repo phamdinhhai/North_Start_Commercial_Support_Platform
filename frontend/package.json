@@ -12,7 +12,7 @@
   "build": "tsc --noEmit && vite build && node scripts/write-frontend-build-identity.mjs",
   "typecheck": "tsc --noEmit",
   "test": "npm run test:contract",
-  "test:contract": "node --test scripts/frontend-contract.test.mjs scripts/pilot-proxy-origin.test.mjs scripts/tabs-layout.test.mjs scripts/protected-conversation-context.test.mjs scripts/uif-c06-session-wizard.test.mjs scripts/w3-native-crm-ux.test.mjs scripts/w4-copilot-ops-revenue.test.mjs scripts/w5-frontend-ga.test.mjs scripts/w6-adr011-adr012.test.mjs",
+  "test:contract": "node --test scripts/frontend-contract.test.mjs scripts/pilot-proxy-origin.test.mjs scripts/tabs-layout.test.mjs scripts/protected-conversation-context.test.mjs scripts/uif-c06-session-wizard.test.mjs scripts/w3-native-crm-ux.test.mjs scripts/w4-copilot-ops-revenue.test.mjs scripts/w5-frontend-ga.test.mjs scripts/w6-adr011-adr012.test.mjs scripts/w7-crm-flexibility-cockpit.test.mjs",
   "preview": "vite preview --host 127.0.0.1"
  },
  "dependencies": {

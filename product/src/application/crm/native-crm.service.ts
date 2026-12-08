@@ -1,4 +1,7 @@
-import { randomUUID } from 'node:crypto';
+import {
+  evaluateDealRotting,
+  validateStageExitMandatoryFields,
+} from '../../domain/crm/crm-governance.policy';
 import type {
   CrmCsvCommitResult,
   CrmCsvPreviewResult,
@@ -6,13 +9,13 @@ import type {
   CrmCustomerDetail,
   CrmCustomerLeadLinkRecord,
   CrmDeal,
+  CrmDealRottingStatus,
   CrmDealStageHistoryEntry,
   CrmDealsListResult,
-  CrmIntakeMode,
   CrmIntakeResult,
   CrmLeadContext,
   CrmProductCatalogItem,
-  CrmSourceChannel,
+  CrmSubStatusCategory,
   CrmWorkspaceProfile,
 } from '../../domain/crm/crm.types';
 import {
@@ -21,11 +24,11 @@ import {
   resolvePipeline,
 } from '../../domain/crm/education-profile';
 import type { LeadId } from '../../domain/lead/lead';
-import { UNKNOWN_SENTINEL } from '../../domain/unknown-states/unknown-states';
 import type { AuthContext } from '../../ports/auth';
+import type { CrmOperationsStore } from '../../ports/crm-operations';
 import { NativeCrmError, type NativeCrmStore } from '../../ports/native-crm';
 import type { LeadAccessPolicy } from '../../ports/rbac';
-import { canViewPilotLead, requirePilotLeadAccess } from '../pilot/lead-access';
+import { canViewPilotLead } from '../pilot/lead-access';
 import type { PilotLoopService } from '../pilot/pilot-loop.service';
 import { resolveRuntimeClassification } from '../runtime/runtime-policy';
 import { commitCsvImportBatch, previewCsvImportBatch } from './native-crm-csv';
@@ -37,43 +40,28 @@ import {
   validateUnlinkLeadBody,
 } from './native-crm-entities.validation';
 import {
+  type InternalIntakeInput,
+  executeLeadIntakeFlow,
+  executeSaveWorkspaceProfile,
+} from './native-crm-profile-and-intake';
+import {
   assertUuid,
   validateCatalogBody,
   validateIntakeBody,
-  validateSaveProfileBody,
 } from './native-crm.validation';
 
 export type RuntimeDataClassifier = () => { readonly dataClassification: 'real' | 'synthetic' };
-
-interface InternalIntakeInput {
-  readonly intakeMode: CrmIntakeMode;
-  readonly displayName: string;
-  readonly utterance: string;
-  readonly sourceChannel: CrmSourceChannel;
-  readonly externalRecordId: string | null;
-  readonly conversationId: string | null;
-  readonly connectionId: string | null;
-  readonly phoneNormalized: string | null;
-  readonly phoneMasked: string | null;
-  readonly emailNormalized: string | null;
-  readonly emailMasked: string | null;
-  readonly customFieldValues: Readonly<Record<string, unknown>>;
-  readonly createDeal: boolean;
-  readonly productId: string | null;
-  readonly expectedValueMinor: number | null;
-  readonly currency: string | null;
+export type CrmDealWithRotting = CrmDeal & { readonly rotting: CrmDealRottingStatus };
+export interface CrmDealsListWithRottingResult extends CrmDealsListResult {
+  readonly items: readonly CrmDealWithRotting[];
 }
 
 /**
  * Native CRM Core & Education/Training Application Service.
  *
- * Enforces canonical invariants:
- * - I-01 & I-02: Customer != Lead != ContactPoint != Deal
- * - I-05: Append-only audited & reversible associations and deal stage history
- * - I-06 & ID-1: Duplicate detection is candidate observation only — NEVER auto-merge
- * - I-07 & I-12: Canonical Lead ingested exclusively through PilotLoopService
- * - I-09: Lead-scoped RBAC via PilotLoopService + LeadAccessPolicy (404 cross-workspace, 403 unauthorized)
- * - CE-1: Deal stage moves never mutate canonical Lead Commercial State
+ * Enforces canonical invariants: I-01/I-02 (separate entities), I-05 (append-audited),
+ * I-06/ID-1 (duplicate observation only), I-07/I-12 (PilotLoop ingest), I-08 (UNKNOWN exit exceptions),
+ * I-09 (lead-scoped RBAC), and CE-1 (deal stages never mutate canonical Lead state).
  */
 export class NativeCrmService {
   constructor(
@@ -81,6 +69,8 @@ export class NativeCrmService {
     private readonly pilotLoop: PilotLoopService,
     private readonly rbac: LeadAccessPolicy,
     private readonly classifyRuntime: RuntimeDataClassifier = () => resolveRuntimeClassification(process.env),
+    private readonly opsStore?: CrmOperationsStore,
+    private readonly now: () => Date = () => new Date(),
   ) {}
 
   private requireAuth(ctx: AuthContext | null): AuthContext {
@@ -126,16 +116,11 @@ export class NativeCrmService {
 
   async saveProfile(ctx: AuthContext | null, body: unknown): Promise<CrmWorkspaceProfile> {
     const authed = this.requireRoles(ctx, ['admin']);
-    const validated = validateSaveProfileBody(body);
-    return this.store.saveWorkspaceProfile({
-      workspaceId: authed.workspaceId,
-      profileKey: validated.profileKey,
-      displayName: validated.displayName,
-      operatingMode: validated.operatingMode,
-      customFields: validated.customFields,
-      pipelines: validated.pipelines,
-      actorId: authed.userId,
-    });
+    return executeSaveWorkspaceProfile(
+      { store: this.store, opsStore: this.opsStore, getProfile: (c) => this.getProfile(c) },
+      authed,
+      body,
+    );
   }
 
   // 2. Product / Course Catalog
@@ -169,87 +154,18 @@ export class NativeCrmService {
     return this.executeLeadIntake(authed, validated);
   }
 
-  private async executeLeadIntake(authed: AuthContext, input: InternalIntakeInput): Promise<CrmIntakeResult> {
-    let product: CrmProductCatalogItem | null = null;
-    if (input.productId) {
-      product = await this.store.getCatalogItem(authed.workspaceId, input.productId);
-      if (!product) {
-        throw new NativeCrmError('PRODUCT_NOT_FOUND', 404, 'Referenced productId not found in workspace catalog');
-      }
-    }
-
-    const isSynthetic = this.resolveIsSynthetic(authed);
-    const connection = input.connectionId ?? `crm-${input.sourceChannel}`;
-    const externalRecordId = input.externalRecordId ?? randomUUID();
-
-    // I-07 & I-12: Canonical Lead ingested strictly via PilotLoopService preserving immutable Lead ID & raw envelope.
-    const state = await this.pilotLoop.ingestScenario(
+  private executeLeadIntake(authed: AuthContext, input: InternalIntakeInput): Promise<CrmIntakeResult> {
+    return executeLeadIntakeFlow(
       {
-        workspaceId: authed.workspaceId,
-        ownerUserId: authed.userId,
-        displayName: input.displayName,
-        utterance: input.utterance,
-        speaker: 'customer',
-        occurredAt: UNKNOWN_SENTINEL,
-        connection,
-        externalRecordId,
-        conversationSource: input.conversationId
-          ? `${input.sourceChannel}:${input.conversationId}`
-          : input.sourceChannel,
-        isSynthetic,
+        store: this.store,
+        pilotLoop: this.pilotLoop,
+        rbac: this.rbac,
+        getProfile: (c) => this.getProfile(c),
+        resolveIsSynthetic: (c) => this.resolveIsSynthetic(c),
       },
-      (existing) => requirePilotLeadAccess(authed, existing, this.rbac),
+      authed,
+      input,
     );
-
-    await this.store.upsertLeadExtension({
-      workspaceId: authed.workspaceId,
-      leadId: state.lead.id,
-      intakeMode: input.intakeMode,
-      sourceChannel: input.sourceChannel,
-      conversationId: input.conversationId,
-      connectionId: input.connectionId,
-      phoneNormalized: input.phoneNormalized,
-      phoneMasked: input.phoneMasked,
-      emailNormalized: input.emailNormalized,
-      emailMasked: input.emailMasked,
-      customFieldValues: input.customFieldValues,
-      isSynthetic,
-      actorId: authed.userId,
-    });
-
-    // ADR-012 (ID-1) — NCB-SASHI-02 duplicate candidate observation ONLY; zero auto-merge!
-    const duplicateCandidates = await this.store.findDuplicateCandidates(authed.workspaceId, {
-      phoneNormalized: input.phoneNormalized,
-      emailNormalized: input.emailNormalized,
-      excludeLeadId: state.lead.id,
-    });
-
-    let dealId: string | null = null;
-    if (input.createDeal) {
-      const profile = await this.getProfile(authed);
-      const pipeline = resolvePipeline(profile);
-      const initialStage = pipeline?.stages[0];
-      if (!pipeline || !initialStage) {
-        throw new NativeCrmError('PIPELINE_NOT_FOUND', 422, 'Workspace profile has no configured pipeline stages');
-      }
-      const deal = await this.store.createDeal({
-        workspaceId: authed.workspaceId,
-        leadId: state.lead.id,
-        customerId: null,
-        productId: product?.id ?? null,
-        pipelineId: pipeline.id,
-        stageKey: initialStage.key,
-        title: product ? `${input.displayName} — ${product.name}` : `${input.displayName} — Tư vấn khóa học`,
-        expectedValueMinor: input.expectedValueMinor ?? product?.priceMinor ?? 0,
-        currency: input.currency ?? product?.currency ?? 'VND',
-        customFieldValues: input.customFieldValues,
-        actorId: authed.userId,
-        reason: 'initial deal created during governed lead intake',
-      });
-      dealId = deal.id;
-    }
-
-    return Object.freeze({ leadId: state.lead.id, status: state.lead.status, isSynthetic, dealId, duplicateCandidates });
   }
 
   async previewCsvImport(ctx: AuthContext | null, body: unknown): Promise<CrmCsvPreviewResult> {
@@ -350,23 +266,36 @@ export class NativeCrmService {
   // 5. Deals & Commercial Pipeline (I-09 Lead-scoped RBAC + CE-1 separation)
   async listDeals(
     ctx: AuthContext | null,
-    query: { readonly pipelineId?: string; readonly stageKey?: string; readonly leadId?: string } = {},
-  ): Promise<CrmDealsListResult> {
+    query: {
+      readonly pipelineId?: string;
+      readonly stageKey?: string;
+      readonly leadId?: string;
+      readonly branchId?: string;
+      readonly subStatusCategory?: CrmSubStatusCategory;
+    } = {},
+  ): Promise<CrmDealsListWithRottingResult> {
     const authed = this.requireAuth(ctx);
     if (query.leadId) await this.requireAccessibleLead(authed, query.leadId);
+    if (query.branchId) assertUuid(query.branchId, 'branchId');
 
     const [profile, rawDeals] = await Promise.all([
       this.getProfile(authed),
       this.store.listDeals(authed.workspaceId, query),
     ]);
     const stages = resolvePipeline(profile, query.pipelineId)?.stages ?? [];
+    const nowIso = this.now().toISOString();
+    const warningRatio = profile.slaRottingDefaults?.warningRatio ?? 0.75;
+    const enrich = (deal: CrmDeal): CrmDealWithRotting => {
+      const stage = findPipelineStage(profile, deal.pipelineId, deal.stageKey);
+      return Object.freeze({ ...deal, rotting: evaluateDealRotting(deal, stage, nowIso, warningRatio) });
+    };
 
     if (authed.role === 'admin' || authed.role === 'manager') {
-      return Object.freeze({ items: rawDeals, stages });
+      return Object.freeze({ items: rawDeals.map(enrich), stages });
     }
 
     const accessCache = new Map<string, boolean>();
-    const visibleDeals: CrmDeal[] = [];
+    const visibleDeals: CrmDealWithRotting[] = [];
     for (const deal of rawDeals) {
       let allowed = accessCache.get(deal.leadId);
       if (allowed === undefined) {
@@ -376,7 +305,7 @@ export class NativeCrmService {
         );
         accessCache.set(deal.leadId, allowed);
       }
-      if (allowed) visibleDeals.push(deal);
+      if (allowed) visibleDeals.push(enrich(deal));
     }
     return Object.freeze({ items: visibleDeals, stages });
   }
@@ -403,6 +332,12 @@ export class NativeCrmService {
     if (validated.customerId && !(await this.store.getCustomerDetail(authed.workspaceId, validated.customerId))) {
       throw new NativeCrmError('CUSTOMER_NOT_FOUND', 404, 'Customer not found');
     }
+    if (validated.parentDealId && !(await this.store.getDeal(authed.workspaceId, validated.parentDealId))) {
+      throw new NativeCrmError('DEAL_NOT_FOUND', 404, 'Referenced parentDealId not found in workspace');
+    }
+    if (validated.branchId && this.opsStore && !(await this.opsStore.getBranch(authed.workspaceId, validated.branchId))) {
+      throw new NativeCrmError('BRANCH_NOT_FOUND', 404, 'Referenced branchId not found in workspace');
+    }
 
     const deal = await this.store.createDeal({
       workspaceId: authed.workspaceId,
@@ -418,6 +353,12 @@ export class NativeCrmService {
       currency: validated.currency ?? product?.currency ?? 'VND',
       customFieldValues: validated.customFieldValues,
       actorId: authed.userId,
+      subStatusCategory: validated.subStatusCategory,
+      subStatusReason: validated.subStatusReason,
+      branchId: validated.branchId,
+      episodeKind: validated.episodeKind,
+      parentDealId: validated.parentDealId,
+      configVersion: profile.configVersion ?? 1,
     });
     return { deal };
   }
@@ -449,13 +390,46 @@ export class NativeCrmService {
       );
     }
 
+    let usedUnknownExceptions: Readonly<Record<string, string>> = {};
+    const currentStage = findPipelineStage(profile, existing.pipelineId, existing.stageKey);
+    if (currentStage && validated.stageKey !== existing.stageKey) {
+      const mergedFields = { ...existing.customFieldValues, ...(validated.customFieldUpdates ?? {}) };
+      const check = validateStageExitMandatoryFields(currentStage, mergedFields, validated.unknownExceptions);
+      if (!check.ok) {
+        throw new NativeCrmError('MANDATORY_EXIT_FIELDS_MISSING', 422, check.message, {
+          missingFieldKeys: check.missingFieldKeys,
+          invalidUnknownExceptionKeys: check.invalidUnknownExceptionKeys,
+          stageKey: existing.stageKey,
+        });
+      }
+      usedUnknownExceptions = check.usedUnknownExceptions;
+    }
+
     const result = await this.store.moveDealStage({
       workspaceId: authed.workspaceId,
       dealId,
       stageKey: validated.stageKey,
       reason: validated.reason,
       actorId: authed.userId,
+      subStatusCategory: validated.subStatusCategory,
+      subStatusReason: validated.subStatusReason,
+      customFieldUpdates: validated.customFieldUpdates,
+      configVersion: profile.configVersion ?? 1,
+      unknownExceptions: usedUnknownExceptions,
     });
     return Object.freeze({ deal: result.deal, historyEntry: result.historyEntry, canonicalStateMutated: false });
+  }
+
+  async listDealStageHistory(
+    ctx: AuthContext | null,
+    dealId: string,
+  ): Promise<{ readonly dealId: string; readonly items: readonly CrmDealStageHistoryEntry[] }> {
+    const authed = this.requireAuth(ctx);
+    assertUuid(dealId, 'dealId');
+    const deal = await this.store.getDeal(authed.workspaceId, dealId);
+    if (!deal) throw new NativeCrmError('DEAL_NOT_FOUND', 404, 'Deal not found');
+    await this.requireAccessibleLead(authed, deal.leadId);
+    const items = await this.store.listDealStageHistory(authed.workspaceId, dealId);
+    return Object.freeze({ dealId, items });
   }
 }

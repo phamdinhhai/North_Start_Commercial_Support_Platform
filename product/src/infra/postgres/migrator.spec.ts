@@ -101,6 +101,7 @@ describe('Migrator — PH3 T3-08', () => {
       '049_revenue_orders_payments_attribution',
       '050_full_catalog_connectors_authority',
       '051_adr012_organization_and_identity_graph',
+      '052_wave7_crm_flexibility_and_governance',
     ]);
     expect(files.every((m) => m.up.length > 0 && m.down.length > 0)).toBe(true);
 

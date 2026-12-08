@@ -65,6 +65,7 @@ export class InMemoryNativeCrmStore implements NativeCrmStore {
   }
 
   async saveWorkspaceProfile(input: SaveWorkspaceProfileStoreInput): Promise<CrmWorkspaceProfile> {
+    const existing = this.profiles.get(input.workspaceId);
     const profile: CrmWorkspaceProfile = Object.freeze({
       workspaceId: input.workspaceId,
       profileKey: input.profileKey,
@@ -75,6 +76,11 @@ export class InMemoryNativeCrmStore implements NativeCrmStore {
       isDefault: false,
       updatedBy: input.actorId,
       updatedAt: new Date().toISOString(),
+      starterKitKey: input.starterKitKey ?? existing?.starterKitKey ?? input.profileKey,
+      configVersion: input.configVersion ?? existing?.configVersion ?? 1,
+      layoutPreset: input.layoutPreset ?? existing?.layoutPreset ?? 'standard_cockpit',
+      branchesEnabled: input.branchesEnabled ?? existing?.branchesEnabled ?? false,
+      slaRottingDefaults: structuredClone(input.slaRottingDefaults ?? existing?.slaRottingDefaults ?? {}),
     });
     this.profiles.set(input.workspaceId, profile);
     return profile;
@@ -157,6 +163,7 @@ export class InMemoryNativeCrmStore implements NativeCrmStore {
       createdBy: existing?.extension.createdBy ?? input.actorId,
       createdAt: existing?.extension.createdAt ?? now,
       updatedAt: now,
+      branchId: input.branchId ?? existing?.extension.branchId ?? null,
     });
     this.extensions.set(
       key,
@@ -358,7 +365,9 @@ export class InMemoryNativeCrmStore implements NativeCrmStore {
         d.workspaceId === workspaceId &&
         (!query.pipelineId || d.pipelineId === query.pipelineId) &&
         (!query.stageKey || d.stageKey === query.stageKey) &&
-        (!query.leadId || d.leadId === query.leadId),
+        (!query.leadId || d.leadId === query.leadId) &&
+        (!query.branchId || d.branchId === query.branchId) &&
+        (!query.subStatusCategory || (d.subStatusCategory ?? 'active') === query.subStatusCategory),
       )
       .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt) || a.id.localeCompare(b.id));
   }
@@ -370,18 +379,26 @@ export class InMemoryNativeCrmStore implements NativeCrmStore {
 
   async createDeal(input: CreateDealStoreInput): Promise<CrmDeal> {
     const now = new Date().toISOString();
+    const subStatusCategory = input.subStatusCategory ?? 'active';
+    const subStatusReason =
+      input.subStatusReason && input.subStatusReason.trim() ? input.subStatusReason.trim() : null;
+    const episodeKind = input.episodeKind ?? 'initial';
     const deal: CrmDeal = Object.freeze({
       id: randomUUID(), workspaceId: input.workspaceId, leadId: input.leadId,
       customerId: input.customerId, productId: input.productId, pipelineId: input.pipelineId,
       stageKey: input.stageKey, title: input.title, expectedValueMinor: input.expectedValueMinor,
       currency: input.currency, customFieldValues: structuredClone(input.customFieldValues),
       createdBy: input.actorId, createdAt: now, updatedAt: now,
+      subStatusCategory, subStatusReason, stageEnteredAt: now,
+      branchId: input.branchId ?? null, episodeKind, parentDealId: input.parentDealId ?? null,
     });
     this.deals.set(deal.id, deal);
     this.stageHistory.push(Object.freeze({
       id: randomUUID(), workspaceId: input.workspaceId, dealId: deal.id, pipelineId: deal.pipelineId,
       fromStageKey: null, toStageKey: deal.stageKey, reason: input.reason ?? 'deal created',
-      actorId: input.actorId, recordedAt: now,
+      actorId: input.actorId, recordedAt: now, fromSubStatusCategory: null,
+      toSubStatusCategory: subStatusCategory, toSubStatusReason: subStatusReason,
+      configVersion: input.configVersion ?? 1, unknownExceptions: Object.freeze({}),
     }));
     return deal;
   }
@@ -394,12 +411,30 @@ export class InMemoryNativeCrmStore implements NativeCrmStore {
       throw new NativeCrmError('DEAL_NOT_FOUND', 404, 'Deal not found');
     }
     const now = new Date().toISOString();
-    const deal: CrmDeal = Object.freeze({ ...existing, stageKey: input.stageKey, updatedAt: now });
+    const prevSubStatus = existing.subStatusCategory ?? 'active';
+    const nextSubStatus = input.subStatusCategory ?? prevSubStatus;
+    const nextSubReason =
+      input.subStatusReason !== undefined
+        ? (input.subStatusReason && input.subStatusReason.trim() ? input.subStatusReason.trim() : null)
+        : (input.subStatusCategory === 'active' ? null : (existing.subStatusReason ?? null));
+    const stageChanged = existing.stageKey !== input.stageKey;
+    const deal: CrmDeal = Object.freeze({
+      ...existing,
+      stageKey: input.stageKey,
+      subStatusCategory: nextSubStatus,
+      subStatusReason: nextSubReason,
+      customFieldValues: { ...existing.customFieldValues, ...(input.customFieldUpdates ?? {}) },
+      stageEnteredAt: stageChanged ? now : (existing.stageEnteredAt ?? existing.updatedAt),
+      updatedAt: now,
+    });
     this.deals.set(deal.id, deal);
     const historyEntry: CrmDealStageHistoryEntry = Object.freeze({
       id: randomUUID(), workspaceId: input.workspaceId, dealId: deal.id, pipelineId: deal.pipelineId,
       fromStageKey: existing.stageKey, toStageKey: input.stageKey, reason: input.reason,
-      actorId: input.actorId, recordedAt: now,
+      actorId: input.actorId, recordedAt: now, fromSubStatusCategory: prevSubStatus,
+      toSubStatusCategory: nextSubStatus, toSubStatusReason: nextSubReason,
+      configVersion: input.configVersion ?? 1,
+      unknownExceptions: Object.freeze({ ...(input.unknownExceptions ?? {}) }),
     });
     this.stageHistory.push(historyEntry);
     return Object.freeze({ deal, historyEntry });
@@ -407,6 +442,13 @@ export class InMemoryNativeCrmStore implements NativeCrmStore {
 
   async listDealStageHistory(workspaceId: string, dealId: string): Promise<readonly CrmDealStageHistoryEntry[]> {
     return this.stageHistory.filter((h) => h.workspaceId === workspaceId && h.dealId === dealId);
+  }
+
+  async listAllDealStageHistoryForPipeline(
+    workspaceId: string,
+    pipelineId: string,
+  ): Promise<readonly CrmDealStageHistoryEntry[]> {
+    return this.stageHistory.filter((h) => h.workspaceId === workspaceId && h.pipelineId === pipelineId);
   }
 
   private latestLinkForLead(workspaceId: string, leadId: string): CrmCustomerLeadLinkRecord | undefined {

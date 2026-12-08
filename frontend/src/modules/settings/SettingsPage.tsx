@@ -6,6 +6,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { ErrorNotice, PageTitle } from '@/app/shared';
 import { useSessionActions } from '@/app/useSessionActions';
 import { northStart, roleLabel, useSession } from '@/providers/north-start';
+import { CrmWorkspaceConfigPanel } from './CrmWorkspaceConfigPanel';
 import { WorkspaceMembersPanel } from './WorkspaceMembersPanel';
 
 interface SsoLogoutResponse {
@@ -126,6 +127,7 @@ export function SettingsPage() {
         </CardContent>
       </Card>
 
+      <CrmWorkspaceConfigPanel />
       <WorkspaceMembersPanel />
     </>
   );

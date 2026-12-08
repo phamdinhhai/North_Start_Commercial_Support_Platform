@@ -1,17 +1,18 @@
-import {
-  normalizeContactPoint,
-  normalizeEmail,
-  normalizePhone,
-} from '../../domain/crm/contact-normalization';
+import { normalizeContactPoint } from '../../domain/crm/contact-normalization';
 import type {
   CrmCanonicalStateHint,
+  CrmCockpitLayoutPreset,
   CrmCustomFieldDefinition,
   CrmCustomFieldType,
+  CrmFieldSensitivity,
+  CrmFieldTier,
   CrmIntakeMode,
   CrmOperatingMode,
   CrmPipelineDefinition,
   CrmPipelineStageDefinition,
+  CrmSlaRottingDefaults,
   CrmSourceChannel,
+  CrmStageSubStatusReasons,
 } from '../../domain/crm/crm.types';
 import { EDUCATION_PROFILE_KEY } from '../../domain/crm/education-profile';
 import { NativeCrmError } from '../../ports/native-crm';
@@ -23,6 +24,11 @@ export const CURRENCY_RE = /^[A-Z]{3}$/;
 
 const OPERATING_MODES = new Set<CrmOperatingMode>(['native_crm', 'crm_connected']);
 const FIELD_TYPES = new Set<CrmCustomFieldType>(['text', 'select', 'date', 'number', 'boolean']);
+const FIELD_TIERS = new Set<CrmFieldTier>(['system', 'standard', 'custom']);
+const FIELD_SENSITIVITIES = new Set<CrmFieldSensitivity>(['public', 'internal', 'pii']);
+const LAYOUT_PRESETS = new Set<CrmCockpitLayoutPreset>([
+  'standard_cockpit', 'telesales_high_velocity', 'consultative_b2b',
+]);
 const CANONICAL_HINTS = new Set<CrmCanonicalStateHint>([
   'New', 'Accepted', 'Contacting', 'FollowUp', 'Follow-up', 'Won', 'Lost', 'Unknown',
 ]);
@@ -93,6 +99,62 @@ export interface ValidatedProfileInput {
   readonly operatingMode: CrmOperatingMode;
   readonly customFields: readonly CrmCustomFieldDefinition[];
   readonly pipelines: readonly CrmPipelineDefinition[];
+  readonly starterKitKey?: string;
+  readonly layoutPreset?: CrmCockpitLayoutPreset;
+  readonly branchesEnabled?: boolean;
+  readonly slaRottingDefaults?: CrmSlaRottingDefaults;
+  readonly changeSummary?: string | null;
+}
+
+function parseReasonList(raw: unknown, field: string): readonly string[] | undefined {
+  if (raw === undefined || raw === null) return undefined;
+  if (!Array.isArray(raw) || raw.length > 20) {
+    throw new NativeCrmError('PROFILE_INVALID', 400, `${field} must be an array of up to 20 reasons`);
+  }
+  return Object.freeze(raw.map((r, i) => assertCleanString(r, `${field}[${i}]`, 1, 160)));
+}
+
+function parseStageWave7Fields(s: Record<string, unknown>, key: string): Partial<CrmPipelineStageDefinition> {
+  const out: Record<string, unknown> = {};
+  if (s.levelCode !== undefined) {
+    out.levelCode = s.levelCode === null || s.levelCode === '' ? null : assertCleanString(s.levelCode, `${key}.levelCode`, 1, 16);
+  }
+  if (s.probabilityPct !== undefined && s.probabilityPct !== null) {
+    const pct = Number(s.probabilityPct);
+    if (!Number.isSafeInteger(pct) || pct < 0 || pct > 100) {
+      throw new NativeCrmError('PROFILE_INVALID', 400, `Stage ${key} probabilityPct must be an integer 0..100`);
+    }
+    out.probabilityPct = pct;
+  }
+  if (s.rottingAfterDays !== undefined) {
+    if (s.rottingAfterDays === null) out.rottingAfterDays = null;
+    else {
+      const days = Number(s.rottingAfterDays);
+      if (!Number.isSafeInteger(days) || days < 1 || days > 365) {
+        throw new NativeCrmError('PROFILE_INVALID', 400, `Stage ${key} rottingAfterDays must be null or integer 1..365`);
+      }
+      out.rottingAfterDays = days;
+    }
+  }
+  if (s.mandatoryFieldsOnExit !== undefined) {
+    if (!Array.isArray(s.mandatoryFieldsOnExit) || s.mandatoryFieldsOnExit.length > 20) {
+      throw new NativeCrmError('PROFILE_INVALID', 400, `Stage ${key} mandatoryFieldsOnExit must have up to 20 keys`);
+    }
+    out.mandatoryFieldsOnExit = Object.freeze(s.mandatoryFieldsOnExit.map((fk, fi) => {
+      const clean = assertCleanString(fk, `${key}.mandatoryFieldsOnExit[${fi}]`, 1, 64);
+      if (!KEY_RE.test(clean)) throw new NativeCrmError('PROFILE_INVALID', 400, `Invalid mandatory field key: ${clean}`);
+      return clean;
+    }));
+  }
+  if (s.subStatusReasons !== undefined && s.subStatusReasons !== null) {
+    const sr = asRecord(s.subStatusReasons, `Stage ${key} subStatusReasons must be an object`);
+    const delay = parseReasonList(sr.delay, `${key}.subStatusReasons.delay`);
+    const cancel = parseReasonList(sr.cancel, `${key}.subStatusReasons.cancel`);
+    const reasons: CrmStageSubStatusReasons = Object.freeze({ ...(delay ? { delay } : {}), ...(cancel ? { cancel } : {}) });
+    out.subStatusReasons = reasons;
+  }
+  if (s.isTerminal !== undefined) out.isTerminal = Boolean(s.isTerminal);
+  return out;
 }
 
 export function validateSaveProfileBody(body: unknown): ValidatedProfileInput {
@@ -107,6 +169,43 @@ export function validateSaveProfileBody(body: unknown): ValidatedProfileInput {
     throw new NativeCrmError('PROFILE_INVALID', 400, 'profileKey must be alphanumeric with _ or -');
   }
   const displayName = assertCleanString(obj.displayName, 'displayName', 1, 200);
+
+  let starterKitKey: string | undefined;
+  if (obj.starterKitKey !== undefined && obj.starterKitKey !== null && obj.starterKitKey !== '') {
+    starterKitKey = assertCleanString(obj.starterKitKey, 'starterKitKey', 1, 64);
+    if (!KEY_RE.test(starterKitKey)) throw new NativeCrmError('PROFILE_INVALID', 400, 'starterKitKey format is invalid');
+  }
+  let layoutPreset: CrmCockpitLayoutPreset | undefined;
+  if (obj.layoutPreset !== undefined && obj.layoutPreset !== null && obj.layoutPreset !== '') {
+    if (typeof obj.layoutPreset !== 'string' || !LAYOUT_PRESETS.has(obj.layoutPreset as CrmCockpitLayoutPreset)) {
+      throw new NativeCrmError('PROFILE_INVALID', 400, 'layoutPreset is invalid');
+    }
+    layoutPreset = obj.layoutPreset as CrmCockpitLayoutPreset;
+  }
+  const branchesEnabled = obj.branchesEnabled === undefined ? undefined : Boolean(obj.branchesEnabled);
+  let slaRottingDefaults: CrmSlaRottingDefaults | undefined;
+  if (obj.slaRottingDefaults !== undefined && obj.slaRottingDefaults !== null) {
+    const sla = asRecord(obj.slaRottingDefaults, 'slaRottingDefaults must be an object');
+    let warningRatio: number | undefined;
+    if (sla.warningRatio !== undefined && sla.warningRatio !== null) {
+      warningRatio = Number(sla.warningRatio);
+      if (!Number.isFinite(warningRatio) || warningRatio <= 0 || warningRatio >= 1) {
+        throw new NativeCrmError('PROFILE_INVALID', 400, 'slaRottingDefaults.warningRatio must be between 0 and 1');
+      }
+    }
+    let defaultRottingDays: number | undefined;
+    if (sla.defaultRottingDays !== undefined && sla.defaultRottingDays !== null) {
+      defaultRottingDays = Number(sla.defaultRottingDays);
+      if (!Number.isSafeInteger(defaultRottingDays) || defaultRottingDays < 1 || defaultRottingDays > 365) {
+        throw new NativeCrmError('PROFILE_INVALID', 400, 'slaRottingDefaults.defaultRottingDays must be integer 1..365');
+      }
+    }
+    slaRottingDefaults = Object.freeze({
+      ...(warningRatio !== undefined ? { warningRatio } : {}),
+      ...(defaultRottingDays !== undefined ? { defaultRottingDays } : {}),
+    });
+  }
+  const changeSummary = optionalCleanString(obj.changeSummary, 'changeSummary', 1000, true);
 
   if (!Array.isArray(obj.customFields) || obj.customFields.length > 50) {
     throw new NativeCrmError('PROFILE_INVALID', 400, 'customFields must be an array of up to 50 fields');
@@ -132,7 +231,25 @@ export function validateSaveProfileBody(body: unknown): ValidatedProfileInput {
       }
       options = f.options.map((opt, oi) => assertCleanString(opt, `customFields[${idx}].options[${oi}]`, 1, 120));
     }
-    return Object.freeze({ key, label, type: type as CrmCustomFieldType, required, ...(options ? { options } : {}) });
+    const meta: Record<string, unknown> = {};
+    if (f.tier !== undefined) {
+      if (typeof f.tier !== 'string' || !FIELD_TIERS.has(f.tier as CrmFieldTier)) {
+        throw new NativeCrmError('PROFILE_INVALID', 400, `Invalid customField tier for ${key}`);
+      }
+      meta.tier = f.tier;
+    }
+    if (f.sensitivity !== undefined) {
+      if (typeof f.sensitivity !== 'string' || !FIELD_SENSITIVITIES.has(f.sensitivity as CrmFieldSensitivity)) {
+        throw new NativeCrmError('PROFILE_INVALID', 400, `Invalid customField sensitivity for ${key}`);
+      }
+      meta.sensitivity = f.sensitivity;
+    }
+    if (f.reportEligible !== undefined) meta.reportEligible = Boolean(f.reportEligible);
+    if (f.deprecated !== undefined) meta.deprecated = Boolean(f.deprecated);
+    if (f.defaultVisibleInCockpit !== undefined) meta.defaultVisibleInCockpit = Boolean(f.defaultVisibleInCockpit);
+    return Object.freeze({
+      key, label, type: type as CrmCustomFieldType, required, ...(options ? { options } : {}), ...meta,
+    });
   });
 
   if (!Array.isArray(obj.pipelines) || obj.pipelines.length === 0 || obj.pipelines.length > 10) {
@@ -167,7 +284,9 @@ export function validateSaveProfileBody(body: unknown): ValidatedProfileInput {
       if (!CANONICAL_HINTS.has(hint as CrmCanonicalStateHint)) {
         throw new NativeCrmError('PROFILE_INVALID', 400, `Stage ${key} has invalid canonicalStateHint`);
       }
-      return Object.freeze({ key, label, order, canonicalStateHint: hint as CrmCanonicalStateHint });
+      return Object.freeze({
+        key, label, order, canonicalStateHint: hint as CrmCanonicalStateHint, ...parseStageWave7Fields(s, key),
+      });
     });
     return Object.freeze({ id, name, stages: stages.sort((a, b) => a.order - b.order) });
   });
@@ -178,6 +297,11 @@ export function validateSaveProfileBody(body: unknown): ValidatedProfileInput {
     operatingMode: operatingMode as CrmOperatingMode,
     customFields,
     pipelines,
+    ...(starterKitKey !== undefined ? { starterKitKey } : {}),
+    ...(layoutPreset !== undefined ? { layoutPreset } : {}),
+    ...(branchesEnabled !== undefined ? { branchesEnabled } : {}),
+    ...(slaRottingDefaults !== undefined ? { slaRottingDefaults } : {}),
+    ...(changeSummary !== null ? { changeSummary } : {}),
   });
 }
 
@@ -229,6 +353,7 @@ export interface ValidatedIntakeInput {
   readonly productId: string | null;
   readonly expectedValueMinor: number | null;
   readonly currency: string | null;
+  readonly branchId?: string | null;
 }
 
 export function validateIntakeBody(body: unknown): ValidatedIntakeInput {
@@ -284,6 +409,10 @@ export function validateIntakeBody(body: unknown): ValidatedIntakeInput {
     currency = c;
   }
 
+  const branchId = obj.branchId !== undefined && obj.branchId !== null && obj.branchId !== ''
+    ? assertUuid(String(obj.branchId), 'branchId')
+    : null;
+
   return Object.freeze({
     intakeMode: intakeMode as 'manual_capture' | 'conversation_link',
     displayName,
@@ -301,99 +430,6 @@ export function validateIntakeBody(body: unknown): ValidatedIntakeInput {
     productId,
     expectedValueMinor,
     currency,
+    branchId,
   });
-}
-
-export interface ValidatedCsvRow {
-  readonly rowIndex: number;
-  readonly valid: boolean;
-  readonly errors: readonly string[];
-  readonly displayName: string;
-  readonly utterance: string;
-  readonly sourceChannel: CrmSourceChannel;
-  readonly phoneNormalized: string | null;
-  readonly phoneMasked: string | null;
-  readonly emailNormalized: string | null;
-  readonly emailMasked: string | null;
-  readonly targetCourse: string | null;
-  readonly currentLevel: string | null;
-}
-
-export function validateCsvRows(body: unknown): {
-  readonly rows: readonly ValidatedCsvRow[];
-  readonly skipDuplicates: boolean;
-  readonly createDeals: boolean;
-} {
-  const obj = asRecord(body);
-  if (!Array.isArray(obj.rows) || obj.rows.length < 1 || obj.rows.length > 200) {
-    throw new NativeCrmError('INPUT_INVALID', 400, 'rows must be an array with 1 to 200 items');
-  }
-  const skipDuplicates = obj.skipDuplicates === true;
-  const createDeals = obj.createDeals === true;
-
-  const rows: ValidatedCsvRow[] = obj.rows.map((raw, idx) => {
-    const rowIndex = idx + 1;
-    const errors: string[] = [];
-    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
-      return Object.freeze({
-        rowIndex, valid: false, errors: ['row must be an object'], displayName: '', utterance: '',
-        sourceChannel: 'csv_import' as CrmSourceChannel, phoneNormalized: null, phoneMasked: null,
-        emailNormalized: null, emailMasked: null, targetCourse: null, currentLevel: null,
-      });
-    }
-    const r = raw as Record<string, unknown>;
-    const displayName = typeof r.displayName === 'string' ? r.displayName.trim() : '';
-    if (!displayName || displayName.length > 200 || CONTROL_CHAR_RE.test(displayName)) {
-      errors.push('displayName is required (1..200 chars)');
-    }
-    const utterance = typeof r.utterance === 'string' ? r.utterance.trim() : '';
-    if (!utterance || utterance.length > 4000) {
-      errors.push('utterance is required (1..4000 chars)');
-    }
-
-    let sourceChannel: CrmSourceChannel = 'csv_import';
-    if (r.sourceChannel !== undefined && r.sourceChannel !== null && r.sourceChannel !== '') {
-      if (typeof r.sourceChannel === 'string' && SOURCE_CHANNELS.has(r.sourceChannel as CrmSourceChannel)) {
-        sourceChannel = r.sourceChannel as CrmSourceChannel;
-      } else {
-        errors.push('sourceChannel is invalid');
-      }
-    }
-
-    let phoneNormalized: string | null = null;
-    let phoneMasked: string | null = null;
-    if (r.phone !== undefined && r.phone !== null && String(r.phone).trim() !== '') {
-      const normalized = normalizePhone(String(r.phone));
-      if (!normalized) errors.push('phone format is invalid');
-      else {
-        const cp = normalizeContactPoint('phone', normalized)!;
-        phoneNormalized = cp.normalizedValue;
-        phoneMasked = cp.maskedValue;
-      }
-    }
-
-    let emailNormalized: string | null = null;
-    let emailMasked: string | null = null;
-    if (r.email !== undefined && r.email !== null && String(r.email).trim() !== '') {
-      const normalized = normalizeEmail(String(r.email));
-      if (!normalized) errors.push('email format is invalid');
-      else {
-        const cp = normalizeContactPoint('email', normalized)!;
-        emailNormalized = cp.normalizedValue;
-        emailMasked = cp.maskedValue;
-      }
-    }
-
-    const targetCourse =
-      typeof r.targetCourse === 'string' && r.targetCourse.trim() ? r.targetCourse.trim().slice(0, 200) : null;
-    const currentLevel =
-      typeof r.currentLevel === 'string' && r.currentLevel.trim() ? r.currentLevel.trim().slice(0, 120) : null;
-
-    return Object.freeze({
-      rowIndex, valid: errors.length === 0, errors, displayName, utterance, sourceChannel,
-      phoneNormalized, phoneMasked, emailNormalized, emailMasked, targetCourse, currentLevel,
-    });
-  });
-
-  return Object.freeze({ rows, skipDuplicates, createDeals });
 }

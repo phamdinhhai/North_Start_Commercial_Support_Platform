@@ -1,0 +1,279 @@
+import { randomUUID } from 'node:crypto';
+import type {
+  CrmBulkOperationResult,
+  CrmDeal,
+  CrmProductCatalogItem,
+  CrmRepeatPurchaseResult,
+} from '../../domain/crm/crm.types';
+import { resolvePipeline } from '../../domain/crm/education-profile';
+import type { LeadId } from '../../domain/lead/lead';
+import { UNKNOWN_SENTINEL } from '../../domain/unknown-states/unknown-states';
+import type { AuthContext } from '../../ports/auth';
+import type { CrmOperationsStore } from '../../ports/crm-operations';
+import { NativeCrmError, type NativeCrmStore } from '../../ports/native-crm';
+import type { LeadAccessPolicy } from '../../ports/rbac';
+import { canViewPilotLead, requirePilotLeadAccess } from '../pilot/lead-access';
+import type { PilotLoopService } from '../pilot/pilot-loop.service';
+import {
+  validateBulkDistributionProposalBody,
+  validateBulkStageMoveBody,
+  validateRepeatEpisodeBody,
+} from './crm-operations.validation';
+import type { NativeCrmService } from './native-crm.service';
+import { assertUuid } from './native-crm.validation';
+
+export interface BulkDistributionProposalResult extends CrmBulkOperationResult {
+  readonly responsibilityChanged: false;
+  readonly governanceNotice: string;
+}
+
+export interface CrmBulkAndRepeatDeps {
+  readonly crmStore: NativeCrmStore;
+  readonly opsStore: CrmOperationsStore;
+  readonly nativeCrm: NativeCrmService;
+  readonly pilotLoop: PilotLoopService;
+  readonly rbac: LeadAccessPolicy;
+  readonly resolveIsSynthetic: (ctx: AuthContext) => boolean;
+}
+
+/**
+ * Governed bulk Deal stage transition (max 50, per-item audit & exit gates).
+ * ADR-011 (CE-1): Never mutates canonical Lead CommercialState.
+ */
+export async function executeBulkMoveDealStage(
+  deps: CrmBulkAndRepeatDeps,
+  authed: AuthContext,
+  body: unknown,
+): Promise<CrmBulkOperationResult> {
+  const validated = validateBulkStageMoveBody(body);
+  const results: {
+    readonly targetId: string;
+    readonly ok: boolean;
+    readonly errorCode?: string;
+    readonly errorMessage?: string;
+  }[] = [];
+  let succeededCount = 0;
+  let failedCount = 0;
+
+  for (const dealId of validated.dealIds) {
+    try {
+      await deps.nativeCrm.moveDealStage(authed, dealId, {
+        stageKey: validated.stageKey,
+        reason: validated.reason,
+        ...(validated.subStatusCategory !== undefined ? { subStatusCategory: validated.subStatusCategory } : {}),
+        ...(validated.subStatusReason !== undefined ? { subStatusReason: validated.subStatusReason } : {}),
+        ...(validated.customFieldUpdates !== undefined ? { customFieldUpdates: validated.customFieldUpdates } : {}),
+        ...(validated.unknownExceptions !== undefined ? { unknownExceptions: validated.unknownExceptions } : {}),
+      });
+      succeededCount += 1;
+      results.push(Object.freeze({ targetId: dealId, ok: true }));
+    } catch (err) {
+      failedCount += 1;
+      if (err instanceof NativeCrmError) {
+        results.push(Object.freeze({ targetId: dealId, ok: false, errorCode: err.code, errorMessage: err.message }));
+      } else {
+        results.push(Object.freeze({ targetId: dealId, ok: false, errorCode: 'INTERNAL', errorMessage: 'Stage move failed' }));
+      }
+    }
+  }
+
+  return Object.freeze({
+    operation: 'bulk_stage_move',
+    totalRequested: validated.dealIds.length,
+    succeededCount,
+    failedCount,
+    results,
+  });
+}
+
+/**
+ * Governed bulk Lead distribution proposal (max 50).
+ * Proposal intent is append-audited ONLY — never accepted responsibility and never mutates Lead ownership.
+ */
+export async function executeBulkProposeDistribution(
+  deps: CrmBulkAndRepeatDeps,
+  authed: AuthContext,
+  body: unknown,
+): Promise<BulkDistributionProposalResult> {
+  const validated = validateBulkDistributionProposalBody(body);
+  const results: {
+    readonly targetId: string;
+    readonly ok: boolean;
+    readonly errorCode?: string;
+    readonly errorMessage?: string;
+  }[] = [];
+  let succeededCount = 0;
+  let failedCount = 0;
+
+  for (const leadId of validated.leadIds) {
+    const state = await deps.pilotLoop.get(leadId as LeadId);
+    if (!state || state.lead.workspaceId !== authed.workspaceId) {
+      failedCount += 1;
+      results.push(Object.freeze({ targetId: leadId, ok: false, errorCode: 'LEAD_NOT_FOUND', errorMessage: 'Lead not found' }));
+      continue;
+    }
+    if (!canViewPilotLead(authed, state, deps.rbac)) {
+      failedCount += 1;
+      results.push(Object.freeze({ targetId: leadId, ok: false, errorCode: 'LEAD_ACCESS_DENIED', errorMessage: 'Access to this lead is denied' }));
+      continue;
+    }
+    await deps.opsStore.recordDistributionProposalIntent({
+      workspaceId: authed.workspaceId,
+      leadId,
+      targetOwnerUserId: validated.targetOwnerUserId,
+      note: validated.note,
+      actorId: authed.userId,
+    });
+    succeededCount += 1;
+    results.push(Object.freeze({ targetId: leadId, ok: true }));
+  }
+
+  return Object.freeze({
+    operation: 'bulk_distribution_proposal',
+    totalRequested: validated.leadIds.length,
+    succeededCount,
+    failedCount,
+    results,
+    responsibilityChanged: false,
+    governanceNotice:
+      'Distribution proposal intent recorded in audit log only. A proposal is NEVER accepted responsibility and never mutates Lead ownership.',
+  });
+}
+
+/**
+ * Repeat-Purchase / Renewal Episode (I-01/I-05/I-06/I-07/I-12).
+ * Creates a brand-new immutable canonical Lead + new Deal linked with evidence while preserving prior Deal.
+ */
+export async function executeCreateRepeatPurchaseEpisode(
+  deps: CrmBulkAndRepeatDeps,
+  authed: AuthContext,
+  customerId: string,
+  body: unknown,
+): Promise<CrmRepeatPurchaseResult> {
+  assertUuid(customerId, 'customerId');
+  const validated = validateRepeatEpisodeBody(body);
+
+  const customerDetail = await deps.crmStore.getCustomerDetail(authed.workspaceId, customerId);
+  if (!customerDetail) {
+    throw new NativeCrmError('CUSTOMER_NOT_FOUND', 404, 'Customer not found');
+  }
+
+  let parentDeal: CrmDeal | null = null;
+  if (validated.parentDealId) {
+    parentDeal = await deps.crmStore.getDeal(authed.workspaceId, validated.parentDealId);
+    if (!parentDeal) {
+      throw new NativeCrmError('DEAL_NOT_FOUND', 404, 'Referenced parentDealId not found in workspace');
+    }
+  } else {
+    parentDeal = customerDetail.deals[0] ?? null;
+    if (!parentDeal) {
+      throw new NativeCrmError('INPUT_INVALID', 400, 'parentDealId is required when customer has no prior deal');
+    }
+  }
+
+  // Enforce I-09 lead-scoped access on the referenced parent deal's lead
+  const parentLeadState = await deps.pilotLoop.get(parentDeal.leadId as LeadId);
+  if (parentLeadState && parentLeadState.lead.workspaceId === authed.workspaceId) {
+    if (!canViewPilotLead(authed, parentLeadState, deps.rbac)) {
+      throw new NativeCrmError('LEAD_ACCESS_DENIED', 403, 'Access to parent deal lead is denied');
+    }
+  }
+
+  let product: CrmProductCatalogItem | null = null;
+  if (validated.productId) {
+    product = await deps.crmStore.getCatalogItem(authed.workspaceId, validated.productId);
+    if (!product) throw new NativeCrmError('PRODUCT_NOT_FOUND', 404, 'Product not found in workspace catalog');
+  }
+  const effectiveBranchId = validated.branchId ?? parentDeal.branchId ?? null;
+  if (effectiveBranchId && !(await deps.opsStore.getBranch(authed.workspaceId, effectiveBranchId))) {
+    throw new NativeCrmError('BRANCH_NOT_FOUND', 404, 'Referenced branchId not found in workspace');
+  }
+
+  const profile = await deps.nativeCrm.getProfile(authed);
+  const pipeline = resolvePipeline(profile, validated.pipelineId ?? parentDeal.pipelineId);
+  const initialStage = pipeline?.stages[0];
+  if (!pipeline || !initialStage) {
+    throw new NativeCrmError('PIPELINE_NOT_FOUND', 404, 'Pipeline or initial stage not found in workspace profile');
+  }
+
+  const isSynthetic = deps.resolveIsSynthetic(authed);
+  const leadDisplayName = product
+    ? `${customerDetail.customer.displayName} — ${product.name}`
+    : `${customerDetail.customer.displayName} (${validated.episodeKind})`;
+  const utterance =
+    validated.utterance ??
+    `Repeat episode (${validated.episodeKind}) from deal ${parentDeal.id} for customer ${customerDetail.customer.displayName}`;
+
+  // I-07 & I-12: Brand-new immutable canonical Lead ingested through PilotLoopService
+  const newLeadState = await deps.pilotLoop.ingestScenario(
+    {
+      workspaceId: authed.workspaceId,
+      ownerUserId: authed.userId,
+      displayName: leadDisplayName,
+      utterance,
+      speaker: 'customer',
+      occurredAt: UNKNOWN_SENTINEL,
+      connection: `crm-${validated.sourceChannel}`,
+      externalRecordId: `repeat-${randomUUID()}`,
+      conversationSource: validated.sourceChannel,
+      isSynthetic,
+    },
+    (existing) => requirePilotLeadAccess(authed, existing, deps.rbac),
+  );
+
+  await deps.crmStore.upsertLeadExtension({
+    workspaceId: authed.workspaceId,
+    leadId: newLeadState.lead.id,
+    intakeMode: 'manual_capture',
+    sourceChannel: validated.sourceChannel,
+    conversationId: null,
+    connectionId: null,
+    phoneNormalized: null,
+    phoneMasked: null,
+    emailNormalized: null,
+    emailMasked: null,
+    customFieldValues: validated.customFieldValues,
+    isSynthetic,
+    actorId: authed.userId,
+    branchId: effectiveBranchId,
+  });
+
+  // I-01/I-05/I-06: Explicit evidence-backed append-only customer-lead link (never auto-merge)
+  await deps.crmStore.linkCustomerLead({
+    workspaceId: authed.workspaceId,
+    customerId,
+    leadId: newLeadState.lead.id,
+    reason: validated.reason ?? `Repeat-purchase episode (${validated.episodeKind}) from prior deal ${parentDeal.id}`,
+    evidenceRef: `repeat-episode:${parentDeal.id}`,
+    actorId: authed.userId,
+  });
+
+  const newDeal = await deps.crmStore.createDeal({
+    workspaceId: authed.workspaceId,
+    leadId: newLeadState.lead.id,
+    customerId,
+    productId: product?.id ?? null,
+    pipelineId: pipeline.id,
+    stageKey: initialStage.key,
+    title: validated.title ?? leadDisplayName,
+    expectedValueMinor: validated.expectedValueMinor ?? product?.priceMinor ?? 0,
+    currency: validated.currency ?? product?.currency ?? parentDeal.currency,
+    customFieldValues: validated.customFieldValues,
+    actorId: authed.userId,
+    reason: `repeat-purchase episode (${validated.episodeKind}) from deal ${parentDeal.id}`,
+    branchId: effectiveBranchId,
+    episodeKind: validated.episodeKind,
+    parentDealId: parentDeal.id,
+    configVersion: profile.configVersion ?? 1,
+  });
+
+  return Object.freeze({
+    customerId,
+    parentDealId: parentDeal.id,
+    newLeadId: newLeadState.lead.id,
+    newDeal,
+    episodeKind: validated.episodeKind,
+    priorDealPreserved: true,
+    autoMerged: false,
+  });
+}

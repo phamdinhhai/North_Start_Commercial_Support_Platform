@@ -1,11 +1,14 @@
 import { Module } from '@nestjs/common';
 import { ManualAdapter } from '../adapters/manual/manual-adapter';
+import { CrmOperationsController } from '../api/crm-operations.controller';
 import { IdentityGraphController } from '../api/identity-graph.controller';
 import { NativeCrmController } from '../api/native-crm.controller';
-import { IdentityGraphService } from '../application/identity/identity-graph.service';
+import { CrmOperationsService } from '../application/crm/crm-operations.service';
 import { NativeCrmService } from '../application/crm/native-crm.service';
+import { IdentityGraphService } from '../application/identity/identity-graph.service';
 import { PilotLoopService } from '../application/pilot/pilot-loop.service';
 import { AuditStore } from '../infra/audit/audit-store';
+import { createCrmOperationsStore } from '../infra/crm/pg-crm-operations.store';
 import { createNativeCrmStore } from '../infra/crm/pg-native-crm.store';
 import { PgIdentityGraphStore } from '../infra/identity/pg-identity-graph.store';
 import { InMemoryPilotStore } from '../infra/pilot/in-memory-pilot.store';
@@ -13,6 +16,11 @@ import { PgPilotStore } from '../infra/postgres/pg-pilot.store';
 import { PostgresModule } from '../infra/postgres/postgres.module';
 import { PostgresService, resolvePilotStoreMode } from '../infra/postgres/postgres.service';
 import { RbacService } from '../infra/rbac/rbac.service';
+import {
+  CRM_OPERATIONS_SERVICE,
+  CRM_OPERATIONS_STORE,
+  type CrmOperationsStore,
+} from '../ports/crm-operations';
 import {
   IDENTITY_GRAPH_SERVICE,
   IDENTITY_GRAPH_STORE,
@@ -25,9 +33,9 @@ import { LEAD_ACCESS_POLICY, type LeadAccessPolicy } from '../ports/rbac';
 import { PilotLoopModule } from './pilot-loop.module';
 
 /**
- * Self-contained NestJS module for Native CRM Core & Education/Training Business Profile.
+ * Self-contained NestJS module for Native CRM Core, Wave 7 CRM Operations & Governance,
+ * and Education/Training Business Profile.
  *
- * Leader Agent imports `NativeCrmModule` cleanly into `AppModule.imports`.
  * - Reuses `AUTH_CONTEXT_RESOLVER` and `SYNTHETIC_PILOT_MODE` exported by `PilotLoopModule`
  *   and global `PostgresService` from `PostgresModule`.
  * - Fail-closed durable store selection: PostgreSQL in pilot/staging/production; in-memory
@@ -35,7 +43,7 @@ import { PilotLoopModule } from './pilot-loop.module';
  */
 @Module({
   imports: [PostgresModule, PilotLoopModule],
-  controllers: [NativeCrmController, IdentityGraphController],
+  controllers: [NativeCrmController, CrmOperationsController, IdentityGraphController],
   providers: [
     RbacService,
     { provide: LEAD_ACCESS_POLICY, useExisting: RbacService },
@@ -61,12 +69,40 @@ import { PilotLoopModule } from './pilot-loop.module';
       useFactory: (db: PostgresService): NativeCrmStore => createNativeCrmStore(db, process.env),
     },
     {
+      provide: CRM_OPERATIONS_STORE,
+      inject: [PostgresService, NATIVE_CRM_STORE],
+      useFactory: (db: PostgresService, nativeStore: NativeCrmStore): CrmOperationsStore =>
+        createCrmOperationsStore(db, nativeStore, process.env),
+    },
+    {
       provide: NativeCrmService,
-      inject: [NATIVE_CRM_STORE, PilotLoopService, LEAD_ACCESS_POLICY],
-      useFactory: (store: NativeCrmStore, pilotLoop: PilotLoopService, rbac: LeadAccessPolicy) =>
-        new NativeCrmService(store, pilotLoop, rbac),
+      inject: [NATIVE_CRM_STORE, PilotLoopService, LEAD_ACCESS_POLICY, CRM_OPERATIONS_STORE],
+      useFactory: (
+        store: NativeCrmStore,
+        pilotLoop: PilotLoopService,
+        rbac: LeadAccessPolicy,
+        opsStore: CrmOperationsStore,
+      ) => new NativeCrmService(store, pilotLoop, rbac, undefined, opsStore),
     },
     { provide: NATIVE_CRM_SERVICE, useExisting: NativeCrmService },
+    {
+      provide: CrmOperationsService,
+      inject: [
+        NATIVE_CRM_STORE,
+        CRM_OPERATIONS_STORE,
+        NativeCrmService,
+        PilotLoopService,
+        LEAD_ACCESS_POLICY,
+      ],
+      useFactory: (
+        crmStore: NativeCrmStore,
+        opsStore: CrmOperationsStore,
+        nativeCrm: NativeCrmService,
+        pilotLoop: PilotLoopService,
+        rbac: LeadAccessPolicy,
+      ) => new CrmOperationsService(crmStore, opsStore, nativeCrm, pilotLoop, rbac),
+    },
+    { provide: CRM_OPERATIONS_SERVICE, useExisting: CrmOperationsService },
     {
       provide: IDENTITY_GRAPH_STORE,
       inject: [PostgresService],
@@ -84,6 +120,9 @@ import { PilotLoopModule } from './pilot-loop.module';
     NATIVE_CRM_STORE,
     NATIVE_CRM_SERVICE,
     NativeCrmService,
+    CRM_OPERATIONS_STORE,
+    CRM_OPERATIONS_SERVICE,
+    CrmOperationsService,
     IDENTITY_GRAPH_STORE,
     IDENTITY_GRAPH_SERVICE,
     IdentityGraphService,

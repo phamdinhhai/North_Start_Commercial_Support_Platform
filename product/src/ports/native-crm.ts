@@ -1,4 +1,6 @@
 import type {
+  CrmCockpitLayoutPreset,
+  CrmConfigImpactPreview,
   CrmContactPointKind,
   CrmCustomFieldDefinition,
   CrmCustomer,
@@ -7,12 +9,15 @@ import type {
   CrmDeal,
   CrmDealStageHistoryEntry,
   CrmDuplicateCandidate,
+  CrmEpisodeKind,
   CrmIntakeMode,
   CrmLeadExtension,
   CrmOperatingMode,
   CrmPipelineDefinition,
   CrmProductCatalogItem,
+  CrmSlaRottingDefaults,
   CrmSourceChannel,
+  CrmSubStatusCategory,
   CrmWorkspaceProfile,
 } from '../domain/crm/crm.types';
 
@@ -33,6 +38,11 @@ export type NativeCrmErrorCode =
   | 'STAGE_NOT_FOUND'
   | 'LINK_CONFLICT'
   | 'LINK_NOT_FOUND'
+  | 'MANDATORY_EXIT_FIELDS_MISSING'
+  | 'CONFIG_IMPACT_BLOCKED'
+  | 'BRANCH_NOT_FOUND'
+  | 'STARTER_KIT_NOT_FOUND'
+  | 'SMART_VIEW_NOT_FOUND'
   | 'CRM_STORAGE_UNAVAILABLE';
 
 export class NativeCrmError extends Error {
@@ -55,6 +65,13 @@ export interface SaveWorkspaceProfileStoreInput {
   readonly customFields: readonly CrmCustomFieldDefinition[];
   readonly pipelines: readonly CrmPipelineDefinition[];
   readonly actorId: string;
+  readonly starterKitKey?: string;
+  readonly configVersion?: number;
+  readonly layoutPreset?: CrmCockpitLayoutPreset;
+  readonly branchesEnabled?: boolean;
+  readonly slaRottingDefaults?: CrmSlaRottingDefaults;
+  readonly changeSummary?: string | null;
+  readonly impactPreview?: CrmConfigImpactPreview | Readonly<Record<string, unknown>>;
 }
 
 export interface UpsertCatalogItemStoreInput {
@@ -83,6 +100,7 @@ export interface UpsertLeadExtensionStoreInput {
   readonly customFieldValues: Readonly<Record<string, unknown>>;
   readonly isSynthetic: boolean;
   readonly actorId: string;
+  readonly branchId?: string | null;
 }
 
 /** Internal store projection retaining normalized match keys for workspace duplicate lookup. */
@@ -144,6 +162,12 @@ export interface CreateDealStoreInput {
   readonly customFieldValues: Readonly<Record<string, unknown>>;
   readonly actorId: string;
   readonly reason?: string;
+  readonly subStatusCategory?: CrmSubStatusCategory;
+  readonly subStatusReason?: string | null;
+  readonly branchId?: string | null;
+  readonly episodeKind?: CrmEpisodeKind;
+  readonly parentDealId?: string | null;
+  readonly configVersion?: number;
 }
 
 export interface MoveDealStageStoreInput {
@@ -152,12 +176,19 @@ export interface MoveDealStageStoreInput {
   readonly stageKey: string;
   readonly reason: string | null;
   readonly actorId: string;
+  readonly subStatusCategory?: CrmSubStatusCategory;
+  readonly subStatusReason?: string | null;
+  readonly customFieldUpdates?: Readonly<Record<string, unknown>>;
+  readonly configVersion?: number;
+  readonly unknownExceptions?: Readonly<Record<string, string>>;
 }
 
 export interface ListDealsStoreQuery {
   readonly pipelineId?: string;
   readonly stageKey?: string;
   readonly leadId?: string;
+  readonly branchId?: string;
+  readonly subStatusCategory?: CrmSubStatusCategory;
 }
 
 export interface NativeCrmStore {
@@ -196,4 +227,8 @@ export interface NativeCrmStore {
     input: MoveDealStageStoreInput,
   ): Promise<{ readonly deal: CrmDeal; readonly historyEntry: CrmDealStageHistoryEntry }>;
   listDealStageHistory(workspaceId: string, dealId: string): Promise<readonly CrmDealStageHistoryEntry[]>;
+  listAllDealStageHistoryForPipeline(
+    workspaceId: string,
+    pipelineId: string,
+  ): Promise<readonly CrmDealStageHistoryEntry[]>;
 }

@@ -41,6 +41,7 @@ import {
   getDealQuery,
   listDealStageHistoryQuery,
   listDealsQuery,
+  listPipelineDealStageHistoryQuery,
   moveDealStageTx,
 } from './pg-native-crm-deals';
 import {
@@ -79,10 +80,17 @@ export class PgNativeCrmStore implements NativeCrmStore {
         'SELECT * FROM crm_workspace_profile WHERE workspace_id = $1 FOR UPDATE',
         [input.workspaceId],
       );
+      const existingRow = existing.rows[0];
+      const starterKitKey = input.starterKitKey ?? existingRow?.starter_kit_key ?? input.profileKey;
+      const configVersion = input.configVersion ?? existingRow?.config_version ?? 1;
+      const layoutPreset = input.layoutPreset ?? existingRow?.layout_preset ?? 'standard_cockpit';
+      const branchesEnabled = input.branchesEnabled ?? existingRow?.branches_enabled ?? false;
+      const slaRottingDefaults = input.slaRottingDefaults ?? existingRow?.sla_rotting_defaults ?? {};
       const saved = await tx.query<CrmWorkspaceProfileRow>(
         `INSERT INTO crm_workspace_profile (
-           workspace_id, profile_key, display_name, operating_mode, custom_fields, pipelines, updated_by
-         ) VALUES ($1, $2, $3, $4, $5::jsonb, $6::jsonb, $7)
+           workspace_id, profile_key, display_name, operating_mode, custom_fields, pipelines, updated_by,
+           starter_kit_key, config_version, layout_preset, branches_enabled, sla_rotting_defaults
+         ) VALUES ($1, $2, $3, $4, $5::jsonb, $6::jsonb, $7, $8, $9, $10, $11, $12::jsonb)
          ON CONFLICT (workspace_id) DO UPDATE SET
            profile_key = EXCLUDED.profile_key,
            display_name = EXCLUDED.display_name,
@@ -90,6 +98,11 @@ export class PgNativeCrmStore implements NativeCrmStore {
            custom_fields = EXCLUDED.custom_fields,
            pipelines = EXCLUDED.pipelines,
            updated_by = EXCLUDED.updated_by,
+           starter_kit_key = EXCLUDED.starter_kit_key,
+           config_version = EXCLUDED.config_version,
+           layout_preset = EXCLUDED.layout_preset,
+           branches_enabled = EXCLUDED.branches_enabled,
+           sla_rotting_defaults = EXCLUDED.sla_rotting_defaults,
            updated_at = transaction_timestamp()
          RETURNING *`,
         [
@@ -100,6 +113,11 @@ export class PgNativeCrmStore implements NativeCrmStore {
           JSON.stringify(input.customFields),
           JSON.stringify(input.pipelines),
           input.actorId,
+          starterKitKey,
+          configVersion,
+          layoutPreset,
+          branchesEnabled,
+          JSON.stringify(slaRottingDefaults),
         ],
       );
       const profile = mapWorkspaceProfile(saved.rows[0]);
@@ -108,17 +126,26 @@ export class PgNativeCrmStore implements NativeCrmStore {
         entityId: input.workspaceId,
         workspaceId: input.workspaceId,
         actorId: input.actorId,
-        eventType: existing.rows[0] ? 'crm.profile.updated' : 'crm.profile.created',
-        previousValue: existing.rows[0]
-          ? { operatingMode: existing.rows[0].operating_mode, displayName: existing.rows[0].display_name }
+        eventType: existingRow ? 'crm.profile.updated' : 'crm.profile.created',
+        previousValue: existingRow
+          ? {
+              operatingMode: existingRow.operating_mode,
+              displayName: existingRow.display_name,
+              configVersion: existingRow.config_version ?? 1,
+            }
           : undefined,
         newValue: {
           profileKey: profile.profileKey,
+          starterKitKey: profile.starterKitKey,
+          configVersion: profile.configVersion,
+          layoutPreset: profile.layoutPreset,
+          branchesEnabled: profile.branchesEnabled,
           operatingMode: profile.operatingMode,
           displayName: profile.displayName,
           customFieldCount: profile.customFields.length,
           pipelineCount: profile.pipelines.length,
         },
+        reason: input.changeSummary ?? null,
       });
       return profile;
     });
@@ -216,8 +243,8 @@ export class PgNativeCrmStore implements NativeCrmStore {
         `INSERT INTO crm_lead_extension (
            workspace_id, lead_id, intake_mode, source_channel, conversation_id, connection_id,
            phone_normalized, phone_masked, email_normalized, email_masked,
-           custom_field_values, is_synthetic, created_by
-         ) VALUES ($1, $2::uuid, $3, $4, $5, $6, $7, $8, $9, $10, $11::jsonb, $12, $13)
+           custom_field_values, is_synthetic, created_by, branch_id
+         ) VALUES ($1, $2::uuid, $3, $4, $5, $6, $7, $8, $9, $10, $11::jsonb, $12, $13, $14::uuid)
          ON CONFLICT (workspace_id, lead_id) DO UPDATE SET
            intake_mode = EXCLUDED.intake_mode,
            source_channel = EXCLUDED.source_channel,
@@ -228,13 +255,14 @@ export class PgNativeCrmStore implements NativeCrmStore {
            email_normalized = COALESCE(EXCLUDED.email_normalized, crm_lead_extension.email_normalized),
            email_masked = COALESCE(EXCLUDED.email_masked, crm_lead_extension.email_masked),
            custom_field_values = crm_lead_extension.custom_field_values || EXCLUDED.custom_field_values,
+           branch_id = COALESCE(EXCLUDED.branch_id, crm_lead_extension.branch_id),
            updated_at = transaction_timestamp()
          RETURNING *`,
         [
           input.workspaceId, input.leadId, input.intakeMode, input.sourceChannel,
           input.conversationId, input.connectionId, input.phoneNormalized, input.phoneMasked,
           input.emailNormalized, input.emailMasked, JSON.stringify(input.customFieldValues),
-          input.isSynthetic, input.actorId,
+          input.isSynthetic, input.actorId, input.branchId ?? null,
         ],
       );
       const ext = mapLeadExtension(saved.rows[0]);
@@ -300,6 +328,12 @@ export class PgNativeCrmStore implements NativeCrmStore {
   }
   listDealStageHistory(workspaceId: string, dealId: string): Promise<readonly CrmDealStageHistoryEntry[]> {
     return listDealStageHistoryQuery(this.db, workspaceId, dealId);
+  }
+  listAllDealStageHistoryForPipeline(
+    workspaceId: string,
+    pipelineId: string,
+  ): Promise<readonly CrmDealStageHistoryEntry[]> {
+    return listPipelineDealStageHistoryQuery(this.db, workspaceId, pipelineId);
   }
 }
 

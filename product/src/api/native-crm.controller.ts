@@ -8,18 +8,23 @@ import {
   HttpException,
   HttpStatus,
   Inject,
+  Optional,
   Param,
   Post,
   Query,
 } from '@nestjs/common';
 import { RouteConfig } from '@nestjs/platform-fastify';
+import { CrmOperationsService } from '../application/crm/crm-operations.service';
 import { NativeCrmService } from '../application/crm/native-crm.service';
+import type { CrmSubStatusCategory } from '../domain/crm/crm.types';
 import { AUTH_CONTEXT_RESOLVER, type AuthContext, type AuthContextResolver } from '../ports/auth';
+import { CRM_OPERATIONS_SERVICE } from '../ports/crm-operations';
 import { NATIVE_CRM_SERVICE, NativeCrmError } from '../ports/native-crm';
 import { PilotDomainError } from '../ports/pilot-loop.types';
 
 const ALLOWED_CUSTOMER_QUERY_KEYS = new Set(['search', 'limit']);
-const ALLOWED_DEAL_QUERY_KEYS = new Set(['pipelineId', 'stageKey', 'leadId']);
+const ALLOWED_DEAL_QUERY_KEYS = new Set(['pipelineId', 'stageKey', 'leadId', 'branchId', 'subStatusCategory']);
+const ALLOWED_SUB_STATUS_CATEGORIES = new Set<CrmSubStatusCategory>(['active', 'delay', 'cancel']);
 
 function toHttpException(err: unknown): HttpException {
   if (err instanceof HttpException) return err;
@@ -60,6 +65,7 @@ export class NativeCrmController {
   constructor(
     @Inject(AUTH_CONTEXT_RESOLVER) private readonly auth: AuthContextResolver,
     @Inject(NATIVE_CRM_SERVICE) private readonly crm: NativeCrmService,
+    @Optional() @Inject(CRM_OPERATIONS_SERVICE) private readonly ops?: CrmOperationsService,
   ) {}
 
   private async run<T>(
@@ -101,7 +107,17 @@ export class NativeCrmController {
   @Header('Cache-Control', 'no-store')
   @RouteConfig({ bodyLimit: 65_536 })
   saveProfile(@Headers() headers: Record<string, string | undefined>, @Body() body: unknown) {
-    return this.run(headers, (ctx) => this.crm.saveProfile(ctx, body));
+    return this.run(headers, async (ctx) => {
+      if (this.ops) {
+        const governed = await this.ops.saveGovernedProfile(ctx, body);
+        return Object.freeze({
+          ...governed.profile,
+          versionRecord: governed.versionRecord,
+          impact: governed.impact,
+        });
+      }
+      return this.crm.saveProfile(ctx, body);
+    });
   }
 
   // ---------------------------------------------------------------------------
@@ -248,10 +264,19 @@ export class NativeCrmController {
           throw new NativeCrmError('INPUT_INVALID', 400, `Unsupported query parameter: ${key}`);
         }
       }
+      let subStatusCategory: CrmSubStatusCategory | undefined;
+      if (typeof query.subStatusCategory === 'string' && query.subStatusCategory) {
+        if (!ALLOWED_SUB_STATUS_CATEGORIES.has(query.subStatusCategory as CrmSubStatusCategory)) {
+          throw new NativeCrmError('INPUT_INVALID', 400, 'subStatusCategory must be active, delay, or cancel');
+        }
+        subStatusCategory = query.subStatusCategory as CrmSubStatusCategory;
+      }
       return this.crm.listDeals(ctx, {
         ...(typeof query.pipelineId === 'string' && query.pipelineId ? { pipelineId: query.pipelineId } : {}),
         ...(typeof query.stageKey === 'string' && query.stageKey ? { stageKey: query.stageKey } : {}),
         ...(typeof query.leadId === 'string' && query.leadId ? { leadId: query.leadId } : {}),
+        ...(typeof query.branchId === 'string' && query.branchId ? { branchId: query.branchId } : {}),
+        ...(subStatusCategory ? { subStatusCategory } : {}),
       });
     });
   }
