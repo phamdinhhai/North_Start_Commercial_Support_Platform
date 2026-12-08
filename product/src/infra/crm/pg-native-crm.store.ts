@@ -1,0 +1,329 @@
+import { randomUUID } from 'node:crypto';
+import type {
+  CrmCustomer,
+  CrmCustomerDetail,
+  CrmCustomerLeadLinkRecord,
+  CrmDeal,
+  CrmDealStageHistoryEntry,
+  CrmDuplicateCandidate,
+  CrmLeadExtension,
+  CrmProductCatalogItem,
+  CrmWorkspaceProfile,
+} from '../../domain/crm/crm.types';
+import { EDUCATION_STARTER_COURSES } from '../../domain/crm/education-profile';
+import {
+  NativeCrmError,
+  type CreateCustomerStoreInput,
+  type CreateDealStoreInput,
+  type CrmLeadExtensionRecord,
+  type DuplicateCandidateQuery,
+  type LinkCustomerLeadStoreInput,
+  type ListDealsStoreQuery,
+  type MoveDealStageStoreInput,
+  type NativeCrmStore,
+  type SaveWorkspaceProfileStoreInput,
+  type UnlinkCustomerLeadStoreInput,
+  type UpsertCatalogItemStoreInput,
+  type UpsertLeadExtensionStoreInput,
+} from '../../ports/native-crm';
+import type { TransactionRunner } from '../postgres/migrator';
+import { resolvePilotStoreMode, type PostgresService, type SqlExecutor } from '../postgres/postgres.service';
+import { InMemoryNativeCrmStore } from './in-memory-native-crm.store';
+import {
+  appendCrmAudit,
+  createCustomerTx,
+  getCustomerDetailQuery,
+  listCustomersQuery,
+  queryDuplicateCandidates,
+} from './pg-native-crm-customers';
+import {
+  createDealTx,
+  getDealQuery,
+  listDealStageHistoryQuery,
+  listDealsQuery,
+  moveDealStageTx,
+} from './pg-native-crm-deals';
+import {
+  getActiveLinkedCustomerQuery,
+  linkCustomerLeadTx,
+  unlinkCustomerLeadTx,
+} from './pg-native-crm-links';
+import {
+  mapLeadExtension,
+  mapLeadExtensionRecord,
+  mapProductCatalog,
+  mapWorkspaceProfile,
+  type CrmLeadExtensionRow,
+  type CrmProductCatalogRow,
+  type CrmWorkspaceProfileRow,
+} from './pg-native-crm.mappers';
+
+/**
+ * Durable PostgreSQL NativeCrmStore (Migration 045).
+ * Parameterized SQL ($1, $2, ...), atomic audit_record writes (I-05), separate tables (I-01/I-02).
+ */
+export class PgNativeCrmStore implements NativeCrmStore {
+  constructor(private readonly db: TransactionRunner & SqlExecutor) {}
+
+  async getWorkspaceProfile(workspaceId: string): Promise<CrmWorkspaceProfile | null> {
+    const res = await this.db.query<CrmWorkspaceProfileRow>(
+      'SELECT * FROM crm_workspace_profile WHERE workspace_id = $1',
+      [workspaceId],
+    );
+    return res.rows[0] ? mapWorkspaceProfile(res.rows[0]) : null;
+  }
+
+  async saveWorkspaceProfile(input: SaveWorkspaceProfileStoreInput): Promise<CrmWorkspaceProfile> {
+    return this.db.withTransaction(async (tx) => {
+      const existing = await tx.query<CrmWorkspaceProfileRow>(
+        'SELECT * FROM crm_workspace_profile WHERE workspace_id = $1 FOR UPDATE',
+        [input.workspaceId],
+      );
+      const saved = await tx.query<CrmWorkspaceProfileRow>(
+        `INSERT INTO crm_workspace_profile (
+           workspace_id, profile_key, display_name, operating_mode, custom_fields, pipelines, updated_by
+         ) VALUES ($1, $2, $3, $4, $5::jsonb, $6::jsonb, $7)
+         ON CONFLICT (workspace_id) DO UPDATE SET
+           profile_key = EXCLUDED.profile_key,
+           display_name = EXCLUDED.display_name,
+           operating_mode = EXCLUDED.operating_mode,
+           custom_fields = EXCLUDED.custom_fields,
+           pipelines = EXCLUDED.pipelines,
+           updated_by = EXCLUDED.updated_by,
+           updated_at = transaction_timestamp()
+         RETURNING *`,
+        [
+          input.workspaceId,
+          input.profileKey,
+          input.displayName,
+          input.operatingMode,
+          JSON.stringify(input.customFields),
+          JSON.stringify(input.pipelines),
+          input.actorId,
+        ],
+      );
+      const profile = mapWorkspaceProfile(saved.rows[0]);
+      await appendCrmAudit(tx, {
+        entityType: 'crm-workspace-profile',
+        entityId: input.workspaceId,
+        workspaceId: input.workspaceId,
+        actorId: input.actorId,
+        eventType: existing.rows[0] ? 'crm.profile.updated' : 'crm.profile.created',
+        previousValue: existing.rows[0]
+          ? { operatingMode: existing.rows[0].operating_mode, displayName: existing.rows[0].display_name }
+          : undefined,
+        newValue: {
+          profileKey: profile.profileKey,
+          operatingMode: profile.operatingMode,
+          displayName: profile.displayName,
+          customFieldCount: profile.customFields.length,
+          pipelineCount: profile.pipelines.length,
+        },
+      });
+      return profile;
+    });
+  }
+
+  async listCatalog(workspaceId: string): Promise<readonly CrmProductCatalogItem[]> {
+    const res = await this.db.query<CrmProductCatalogRow>(
+      'SELECT * FROM crm_product_catalog WHERE workspace_id = $1 ORDER BY active DESC, code ASC',
+      [workspaceId],
+    );
+    return res.rows.map(mapProductCatalog);
+  }
+
+  async getCatalogItem(workspaceId: string, productId: string): Promise<CrmProductCatalogItem | null> {
+    const res = await this.db.query<CrmProductCatalogRow>(
+      'SELECT * FROM crm_product_catalog WHERE workspace_id = $1 AND id = $2::uuid',
+      [workspaceId, productId],
+    );
+    return res.rows[0] ? mapProductCatalog(res.rows[0]) : null;
+  }
+
+  async upsertCatalogItem(input: UpsertCatalogItemStoreInput): Promise<CrmProductCatalogItem> {
+    return this.db.withTransaction(async (tx) => {
+      const existing = await tx.query<CrmProductCatalogRow>(
+        'SELECT * FROM crm_product_catalog WHERE workspace_id = $1 AND code = $2 FOR UPDATE',
+        [input.workspaceId, input.code],
+      );
+      const saved = await tx.query<CrmProductCatalogRow>(
+        `INSERT INTO crm_product_catalog (
+           id, workspace_id, code, name, category, price_minor, currency, duration_label, active, created_by
+         ) VALUES ($1::uuid, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+         ON CONFLICT (workspace_id, code) DO UPDATE SET
+           name = EXCLUDED.name,
+           category = EXCLUDED.category,
+           price_minor = EXCLUDED.price_minor,
+           currency = EXCLUDED.currency,
+           duration_label = EXCLUDED.duration_label,
+           active = EXCLUDED.active,
+           updated_at = transaction_timestamp()
+         RETURNING *`,
+        [
+          randomUUID(), input.workspaceId, input.code, input.name, input.category,
+          input.priceMinor, input.currency, input.durationLabel, input.active, input.actorId,
+        ],
+      );
+      const item = mapProductCatalog(saved.rows[0]);
+      await appendCrmAudit(tx, {
+        entityType: 'crm-product-catalog',
+        entityId: item.id,
+        workspaceId: input.workspaceId,
+        actorId: input.actorId,
+        eventType: existing.rows[0] ? 'crm.catalog.updated' : 'crm.catalog.created',
+        previousValue: existing.rows[0]
+          ? { code: existing.rows[0].code, priceMinor: Number(existing.rows[0].price_minor), active: existing.rows[0].active }
+          : undefined,
+        newValue: { code: item.code, name: item.name, priceMinor: item.priceMinor, currency: item.currency, active: item.active },
+      });
+      return item;
+    });
+  }
+
+  async seedEducationCatalog(workspaceId: string, actorId: string): Promise<readonly CrmProductCatalogItem[]> {
+    return this.db.withTransaction(async (tx) => {
+      const seeded: CrmProductCatalogItem[] = [];
+      for (const course of EDUCATION_STARTER_COURSES) {
+        const saved = await tx.query<CrmProductCatalogRow>(
+          `INSERT INTO crm_product_catalog (
+             id, workspace_id, code, name, category, price_minor, currency, duration_label, active, created_by
+           ) VALUES ($1::uuid, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+           ON CONFLICT (workspace_id, code) DO UPDATE SET
+             updated_at = crm_product_catalog.updated_at
+           RETURNING *`,
+          [
+            randomUUID(), workspaceId, course.code, course.name, course.category,
+            course.priceMinor, course.currency, course.durationLabel, course.active, actorId,
+          ],
+        );
+        seeded.push(mapProductCatalog(saved.rows[0]));
+      }
+      await appendCrmAudit(tx, {
+        entityType: 'crm-product-catalog',
+        entityId: workspaceId,
+        workspaceId,
+        actorId,
+        eventType: 'crm.catalog.education_seeded',
+        newValue: { codes: seeded.map((item) => item.code) },
+      });
+      return seeded;
+    });
+  }
+
+  async upsertLeadExtension(input: UpsertLeadExtensionStoreInput): Promise<CrmLeadExtension> {
+    return this.db.withTransaction(async (tx) => {
+      const saved = await tx.query<CrmLeadExtensionRow>(
+        `INSERT INTO crm_lead_extension (
+           workspace_id, lead_id, intake_mode, source_channel, conversation_id, connection_id,
+           phone_normalized, phone_masked, email_normalized, email_masked,
+           custom_field_values, is_synthetic, created_by
+         ) VALUES ($1, $2::uuid, $3, $4, $5, $6, $7, $8, $9, $10, $11::jsonb, $12, $13)
+         ON CONFLICT (workspace_id, lead_id) DO UPDATE SET
+           intake_mode = EXCLUDED.intake_mode,
+           source_channel = EXCLUDED.source_channel,
+           conversation_id = COALESCE(EXCLUDED.conversation_id, crm_lead_extension.conversation_id),
+           connection_id = COALESCE(EXCLUDED.connection_id, crm_lead_extension.connection_id),
+           phone_normalized = COALESCE(EXCLUDED.phone_normalized, crm_lead_extension.phone_normalized),
+           phone_masked = COALESCE(EXCLUDED.phone_masked, crm_lead_extension.phone_masked),
+           email_normalized = COALESCE(EXCLUDED.email_normalized, crm_lead_extension.email_normalized),
+           email_masked = COALESCE(EXCLUDED.email_masked, crm_lead_extension.email_masked),
+           custom_field_values = crm_lead_extension.custom_field_values || EXCLUDED.custom_field_values,
+           updated_at = transaction_timestamp()
+         RETURNING *`,
+        [
+          input.workspaceId, input.leadId, input.intakeMode, input.sourceChannel,
+          input.conversationId, input.connectionId, input.phoneNormalized, input.phoneMasked,
+          input.emailNormalized, input.emailMasked, JSON.stringify(input.customFieldValues),
+          input.isSynthetic, input.actorId,
+        ],
+      );
+      const ext = mapLeadExtension(saved.rows[0]);
+      await appendCrmAudit(tx, {
+        entityType: 'crm-lead-extension',
+        entityId: input.leadId,
+        workspaceId: input.workspaceId,
+        actorId: input.actorId,
+        eventType: 'crm.lead_extension.upserted',
+        newValue: {
+          leadId: ext.leadId,
+          intakeMode: ext.intakeMode,
+          sourceChannel: ext.sourceChannel,
+          phoneMasked: ext.phoneMasked,
+          emailMasked: ext.emailMasked,
+          isSynthetic: ext.isSynthetic,
+        },
+      });
+      return ext;
+    });
+  }
+
+  async getLeadExtensionRecord(workspaceId: string, leadId: string): Promise<CrmLeadExtensionRecord | null> {
+    const res = await this.db.query<CrmLeadExtensionRow>(
+      'SELECT * FROM crm_lead_extension WHERE workspace_id = $1 AND lead_id = $2::uuid',
+      [workspaceId, leadId],
+    );
+    return res.rows[0] ? mapLeadExtensionRecord(res.rows[0]) : null;
+  }
+
+  findDuplicateCandidates(workspaceId: string, query: DuplicateCandidateQuery): Promise<readonly CrmDuplicateCandidate[]> {
+    return queryDuplicateCandidates(this.db, workspaceId, query);
+  }
+  listCustomers(workspaceId: string, options?: { readonly search?: string; readonly limit?: number }): Promise<readonly CrmCustomer[]> {
+    return listCustomersQuery(this.db, workspaceId, options);
+  }
+  createCustomer(input: CreateCustomerStoreInput): Promise<CrmCustomerDetail> {
+    return createCustomerTx(this.db, input);
+  }
+  getCustomerDetail(workspaceId: string, customerId: string): Promise<CrmCustomerDetail | null> {
+    return getCustomerDetailQuery(this.db, workspaceId, customerId);
+  }
+  linkCustomerLead(input: LinkCustomerLeadStoreInput): Promise<CrmCustomerLeadLinkRecord> {
+    return linkCustomerLeadTx(this.db, input);
+  }
+  unlinkCustomerLead(input: UnlinkCustomerLeadStoreInput): Promise<CrmCustomerLeadLinkRecord> {
+    return unlinkCustomerLeadTx(this.db, input);
+  }
+  getActiveLinkedCustomerForLead(workspaceId: string, leadId: string): Promise<{ readonly customer: CrmCustomer; readonly link: CrmCustomerLeadLinkRecord } | null> {
+    return getActiveLinkedCustomerQuery(this.db, workspaceId, leadId);
+  }
+  listDeals(workspaceId: string, query: ListDealsStoreQuery = {}): Promise<readonly CrmDeal[]> {
+    return listDealsQuery(this.db, workspaceId, query);
+  }
+  getDeal(workspaceId: string, dealId: string): Promise<CrmDeal | null> {
+    return getDealQuery(this.db, workspaceId, dealId);
+  }
+  createDeal(input: CreateDealStoreInput): Promise<CrmDeal> {
+    return createDealTx(this.db, input);
+  }
+  moveDealStage(input: MoveDealStageStoreInput): Promise<{ readonly deal: CrmDeal; readonly historyEntry: CrmDealStageHistoryEntry }> {
+    return moveDealStageTx(this.db, input);
+  }
+  listDealStageHistory(workspaceId: string, dealId: string): Promise<readonly CrmDealStageHistoryEntry[]> {
+    return listDealStageHistoryQuery(this.db, workspaceId, dealId);
+  }
+}
+
+function requiresDurableCrmStore(env: NodeJS.ProcessEnv): { readonly required: boolean; readonly label: string } {
+  const deployment = (env.DEPLOYMENT_MODE ?? env.APP_MODE ?? env.NODE_ENV ?? 'local').trim().toLowerCase();
+  const durableDeployment = ['pilot', 'staging', 'stage', 'production', 'prod'].includes(deployment);
+  return { required: durableDeployment, label: deployment || 'unknown' };
+}
+
+/** Fail-closed factory: PostgreSQL in durable modes; InMemory only in local/test/sandbox. */
+export function createNativeCrmStore(
+  db: PostgresService,
+  env: NodeJS.ProcessEnv = process.env,
+): NativeCrmStore {
+  if (resolvePilotStoreMode(env) === 'postgres') {
+    return new PgNativeCrmStore(db);
+  }
+  const check = requiresDurableCrmStore(env);
+  if (check.required) {
+    throw new NativeCrmError(
+      'CRM_STORAGE_UNAVAILABLE',
+      503,
+      `Durable PostgreSQL CRM store is required in ${check.label} mode`,
+    );
+  }
+  return new InMemoryNativeCrmStore();
+}
