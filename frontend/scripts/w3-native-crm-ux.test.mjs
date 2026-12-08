@@ -138,6 +138,10 @@ test('KnowledgePage supports real approved workspace docs and ConnectWizard supp
   }
   assert.match(knowledge, /approvalStatus/);
   assert.match(knowledge, /\/documents\/\$\{encodeURIComponent\(documentId\)\}\/approve/);
+  assert.match(knowledge, /body:\s*JSON\.stringify\(\{\s*expectedRevision\s*\}\)/);
+  assert.match(knowledge, /expectedRevision:\s*doc\.currentRevisionNumber/);
+  assert.match(knowledge, /name="effectiveFrom"/);
+  assert.match(knowledge, /name="effectiveUntil"/);
   assert.match(knowledge, /Phê duyệt tài liệu/);
 
   assert.match(wizard, /\/v1\/integrations\/connectors\/pancake-token\/discover-pages/);

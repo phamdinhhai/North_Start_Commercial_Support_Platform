@@ -6,11 +6,12 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { ErrorNotice } from '@/app/shared';
 import { northStart, NorthStartPermissionProvider, useSession } from '@/providers/north-start';
-import {
-  formatDateTimeVi,
-  type CopilotAnalysisResponse,
-  type CopilotExtractedItem,
-  type CopilotKnowledgeSource,
+import type {
+  CopilotAnalysisResponse,
+  CopilotDraftStatus,
+  CopilotNeedField,
+  CopilotObjectionKind,
+  EpistemicStatus,
 } from '@/api/w4-types';
 
 export type AiCopilotPanelProps =
@@ -26,51 +27,51 @@ export type AiCopilotPanelProps =
       readonly leadId: string;
     };
 
-function normalizeEpistemic(item: CopilotExtractedItem): 'Confirmed' | 'Inferred' | 'Unknown' {
-  const raw = String(item.epistemicStatus ?? item.certainty ?? item.status ?? 'Unknown').toLowerCase();
-  if (raw === 'confirmed' || raw === 'verified') return 'Confirmed';
-  if (raw === 'inferred' || raw === 'estimated' || raw === 'suggested') return 'Inferred';
-  return 'Unknown';
+const NEED_FIELD_LABELS: Readonly<Record<CopilotNeedField, string>> = {
+  courseInterest: 'Khóa học quan tâm',
+  levelSignal: 'Trình độ hiện tại',
+  schedulePreference: 'Khung giờ mong muốn',
+  goalSignal: 'Mục tiêu học tập',
+  phoneMentioned: 'Số điện thoại nhắc tới',
+};
+
+const OBJECTION_LABELS: Readonly<Record<CopilotObjectionKind, string>> = {
+  tuition: 'Rào cản học phí / ưu đãi',
+  schedule: 'Rào cản lịch học / thời gian',
+  distance_or_online: 'Rào cản khoảng cách / hình thức học',
+};
+
+const QUALIFICATION_FIELD_LABELS: ReadonlyArray<readonly [keyof CopilotAnalysisResponse['suggestedQualification']['fields'], string]> = [
+  ['current_level', 'Trình độ hiện tại'],
+  ['target_course', 'Khóa học mục tiêu'],
+  ['learning_goal', 'Mục tiêu học tập'],
+  ['preferred_schedule', 'Lịch học ưu tiên'],
+];
+
+const DRAFT_STATUS_LABELS: Readonly<Record<CopilotDraftStatus, string>> = {
+  DRAFT_AVAILABLE: 'Nháp từ Kho tri thức',
+  NO_SUPPORTED_KNOWLEDGE: 'Chưa có tài liệu KB khớp',
+  INSUFFICIENT_CONTEXT: 'Chưa đủ ngữ cảnh hội thoại',
+};
+
+const EPISTEMIC_BADGE_CLASSES: Readonly<Record<EpistemicStatus, string>> = {
+  Confirmed: 'border-emerald-300 bg-emerald-50 text-emerald-900',
+  Inferred: 'border-amber-300 bg-amber-50 text-amber-900',
+  Unknown: 'border-slate-300 bg-slate-100 text-slate-700',
+};
+
+function epistemicBadgeClass(status: EpistemicStatus): string {
+  return EPISTEMIC_BADGE_CLASSES[status] ?? EPISTEMIC_BADGE_CLASSES.Unknown;
 }
 
-function epistemicBadgeClass(status: 'Confirmed' | 'Inferred' | 'Unknown'): string {
-  if (status === 'Confirmed') return 'border-emerald-300 bg-emerald-50 text-emerald-900';
-  if (status === 'Inferred') return 'border-amber-300 bg-amber-50 text-amber-900';
-  return 'border-slate-300 bg-slate-100 text-slate-700';
-}
-
-function extractCitationText(item: CopilotExtractedItem): string | null {
-  if (item.excerpt?.trim()) return item.excerpt.trim();
-  if (typeof item.citation === 'string' && item.citation.trim()) return item.citation.trim();
-  if (item.citation && typeof item.citation === 'object') {
-    const parts = [item.citation.excerpt, item.citation.source, item.citation.receiptId]
-      .filter((v): v is string => Boolean(v && v.trim()));
-    return parts.length > 0 ? parts.join(' · ') : null;
+function emptyDraftNotice(status: CopilotDraftStatus): string {
+  if (status === 'NO_SUPPORTED_KNOWLEDGE') {
+    return 'Chưa có tài liệu Kho tri thức đã phê duyệt khớp ngữ cảnh để tạo nháp phản hồi.';
   }
-  return null;
-}
-
-function collectTier1Items(data: CopilotAnalysisResponse): CopilotExtractedItem[] {
-  const merged: CopilotExtractedItem[] = [];
-  for (const item of data.extractedFacts ?? []) merged.push(item);
-  for (const item of data.needs ?? []) merged.push({ ...item, category: item.category ?? 'Nhu cầu' });
-  for (const item of data.objections ?? []) merged.push({ ...item, category: item.category ?? 'Rào cản' });
-  return merged;
-}
-
-function collectSources(data: CopilotAnalysisResponse): CopilotKnowledgeSource[] {
-  const byKey = new Map<string, CopilotKnowledgeSource>();
-  const draftSources = typeof data.replyDraft === 'object' && data.replyDraft ? (data.replyDraft.sources ?? []) : [];
-  for (const src of [...(data.sources ?? []), ...draftSources]) {
-    const key = src.documentId ?? src.id ?? src.title;
-    if (!byKey.has(key)) byKey.set(key, src);
+  if (status === 'INSUFFICIENT_CONTEXT') {
+    return 'Chưa đủ ngữ cảnh tin nhắn từ khách hàng (hoặc lịch sử bị cắt bớt) để tạo nháp phản hồi.';
   }
-  return Array.from(byKey.values());
-}
-
-function extractReplyDraftText(data: CopilotAnalysisResponse): string {
-  if (typeof data.replyDraft === 'string') return data.replyDraft;
-  return data.replyDraft?.text ?? data.replyDraft?.content ?? data.replyDraft?.body ?? '';
+  return 'Chưa có nháp phản hồi (thiếu tài liệu Kho tri thức hoặc ngữ cảnh phù hợp).';
 }
 
 export function AiCopilotPanel(props: AiCopilotPanelProps) {
@@ -99,6 +100,10 @@ export function AiCopilotPanel(props: AiCopilotPanelProps) {
 
   async function analyze() {
     if (loading) return;
+    if (props.mode === 'conversation' && (!props.pageId || !props.pageId.trim())) {
+      setError('Thiếu mã Trang (pageId) để chạy phân tích hội thoại.');
+      return;
+    }
     const token = ++epochRef.current;
     const ticket = northStart.generation;
     setLoading(true);
@@ -112,7 +117,7 @@ export function AiCopilotPanel(props: AiCopilotPanelProps) {
       ? {
           connectionId: props.connectionId,
           conversationId: props.conversationId,
-          ...(props.pageId ? { pageId: props.pageId } : {}),
+          pageId: props.pageId,
           ...(props.provider ? { provider: props.provider } : {}),
         }
       : { leadId: props.leadId };
@@ -154,14 +159,14 @@ export function AiCopilotPanel(props: AiCopilotPanelProps) {
     }
   }
 
-  const tier1Items = analysis ? collectTier1Items(analysis) : [];
-  const sources = analysis ? collectSources(analysis) : [];
-  const draftText = analysis ? extractReplyDraftText(analysis) : '';
-  const nba = analysis?.nextBestAction;
-  const nbaAction = typeof nba === 'string' ? nba : nba?.action ?? '';
-  const nbaTitle = typeof nba === 'object' && nba ? nba.title : undefined;
-  const nbaRationale = typeof nba === 'object' && nba ? nba.rationale : undefined;
-  const handoff = analysis?.handoffBrief;
+  const extractedNeeds = analysis?.extractedNeeds ?? [];
+  const objections = analysis?.objections ?? [];
+  const sources = analysis?.sources ?? [];
+  const draftText = analysis?.replyDraft ?? '';
+  const qualificationFields = analysis?.suggestedQualification?.fields;
+  const missingQualificationFields = qualificationFields
+    ? QUALIFICATION_FIELD_LABELS.filter(([key]) => !qualificationFields[key]).map(([, label]) => label)
+    : [];
 
   return (
     <Card className="mt-5 border-teal-200/80" data-testid="ai-copilot-panel">
@@ -219,78 +224,93 @@ export function AiCopilotPanel(props: AiCopilotPanelProps) {
                   Tầng 1 · Tóm tắt & Trích xuất nhu cầu / Rào cản
                 </h4>
                 <span className="text-[11px] text-muted-foreground">
-                  {analysis.generatedAt ? `Phân tích lúc ${formatDateTimeVi(analysis.generatedAt)}` : 'Chỉ đọc · Có trích dẫn'}
+                  {analysis.speakerBreakdown.total} bản ghi ({analysis.speakerBreakdown.customer} khách · {analysis.speakerBreakdown.staff} tư vấn) · Độ đầy đủ: {analysis.completeness}
                 </span>
               </div>
               <p className="mt-2 whitespace-pre-wrap text-sm leading-6">
                 {analysis.summary || 'UNKNOWN — Chưa đủ ngữ cảnh hội thoại để tóm tắt.'}
               </p>
-              {tier1Items.length > 0 ? (
-                <ul className="mt-3 space-y-2">
-                  {tier1Items.map((item, idx) => {
-                    const status = normalizeEpistemic(item);
-                    const citation = extractCitationText(item);
-                    return (
-                      <li key={`${item.key ?? item.label ?? 'fact'}-${idx}`} className="rounded-md border bg-background p-2.5 text-xs">
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <span className="font-semibold">
-                            {item.category ? `[${item.category}] ` : ''}
-                            {item.label ?? item.key ?? 'Thông tin trích xuất'}
-                          </span>
-                          <Badge variant="outline" className={epistemicBadgeClass(status)}>
-                            {status}
-                          </Badge>
-                        </div>
-                        <p className="mt-1 text-foreground">{item.value}</p>
-                        {citation && (
-                          <p className="mt-1.5 border-l-2 border-teal-300 pl-2 text-[11px] italic text-muted-foreground">
-                            Trích dẫn: “{citation}”
-                          </p>
-                        )}
-                      </li>
-                    );
-                  })}
+
+              {extractedNeeds.length > 0 && (
+                <ul className="mt-3 space-y-2" data-testid="copilot-extracted-needs">
+                  {extractedNeeds.map((need) => (
+                    <li key={need.field} className="rounded-md border bg-background p-2.5 text-xs">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="font-semibold">[Nhu cầu] {NEED_FIELD_LABELS[need.field]}</span>
+                        <Badge variant="outline" className={epistemicBadgeClass(need.evidenceTier)}>
+                          {need.evidenceTier}
+                        </Badge>
+                      </div>
+                      <p className="mt-1 text-foreground">{need.value ?? 'UNKNOWN — Chưa ghi nhận tín hiệu'}</p>
+                      {(need.excerpt || need.receiptId) && (
+                        <p className="mt-1.5 border-l-2 border-teal-300 pl-2 text-[11px] italic text-muted-foreground">
+                          Trích dẫn: {need.excerpt ? `“${need.excerpt}”` : 'Không có trích đoạn'}
+                          {need.receiptId ? ` · Receipt: ${need.receiptId}` : ''}
+                        </p>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              )}
+
+              {objections.length > 0 ? (
+                <ul className="mt-2.5 space-y-2" data-testid="copilot-objections">
+                  {objections.map((obj, idx) => (
+                    <li key={`${obj.kind}-${idx}`} className="rounded-md border border-amber-200 bg-background p-2.5 text-xs">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="font-semibold">[Rào cản] {OBJECTION_LABELS[obj.kind]}</span>
+                        <Badge variant="outline" className={epistemicBadgeClass(obj.evidenceTier)}>
+                          {obj.evidenceTier}
+                        </Badge>
+                      </div>
+                      <p className="mt-1.5 border-l-2 border-amber-300 pl-2 text-[11px] italic text-muted-foreground">
+                        Trích dẫn: “{obj.excerpt}”{obj.receiptId ? ` · Receipt: ${obj.receiptId}` : ''}
+                      </p>
+                    </li>
+                  ))}
                 </ul>
               ) : (
-                <p className="mt-2 text-xs text-muted-foreground">
-                  Chưa có nhu cầu hoặc rào cản được trích xuất (trạng thái: Unknown).
-                </p>
+                <p className="mt-2 text-xs text-muted-foreground">Chưa ghi nhận rào cản rõ ràng từ hội thoại.</p>
               )}
             </section>
 
-            {/* Tier 2: Next Best Action & Qualification */}
+            {/* Tier 2: Next Best Action & Advisory Qualification */}
             <section className="rounded-lg border border-teal-200 bg-teal-50/40 p-3.5" data-testid="copilot-tier-2">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h4 className="text-xs font-semibold uppercase tracking-wide text-teal-950">
                   Tầng 2 · Đề xuất Next Best Action & Qualification
                 </h4>
-                {analysis.qualification?.status && (
-                  <Badge variant="outline" className="border-teal-300 bg-white text-teal-900">
-                    Qualification: {analysis.qualification.status}
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <Badge variant="outline" className="border-teal-300 bg-white font-mono text-[10px] text-teal-900">
+                    {analysis.nextBestAction.actionCode}
                   </Badge>
-                )}
+                  <Badge variant="outline" className="border-amber-300 bg-amber-50 text-[10px] text-amber-950">
+                    Chỉ gợi ý · Không tự ghi
+                  </Badge>
+                </div>
               </div>
               <div className="mt-2 space-y-2 text-xs">
-                {nbaTitle && <p className="font-semibold text-teal-950">{nbaTitle}</p>}
-                <p className="text-sm font-medium text-foreground">
-                  {nbaAction || 'UNKNOWN — Cần nhân sự xác minh thêm thông tin trước khi hành động.'}
-                </p>
-                {nbaRationale && <p className="text-muted-foreground">{nbaRationale}</p>}
-                {analysis.qualification?.summary && (
-                  <p className="text-muted-foreground">{analysis.qualification.summary}</p>
+                <p className="text-sm font-semibold text-teal-950">{analysis.nextBestAction.label}</p>
+                <p className="text-muted-foreground">{analysis.nextBestAction.rationale}</p>
+
+                {qualificationFields && (
+                  <dl className="grid gap-2 pt-1 sm:grid-cols-2" data-testid="copilot-suggested-qualification">
+                    {QUALIFICATION_FIELD_LABELS.map(([key, label]) => (
+                      <div key={key} className="rounded-md border bg-white/80 px-2.5 py-1.5">
+                        <dt className="text-[11px] text-muted-foreground">{label}</dt>
+                        <dd className="font-medium text-foreground">{qualificationFields[key] ?? 'UNKNOWN'}</dd>
+                      </div>
+                    ))}
+                  </dl>
                 )}
-                {analysis.qualification?.missingFields && analysis.qualification.missingFields.length > 0 && (
+
+                {missingQualificationFields.length > 0 && (
                   <div className="flex flex-wrap items-center gap-1.5 pt-1">
                     <span className="font-medium text-muted-foreground">Cần làm rõ:</span>
-                    {analysis.qualification.missingFields.map(field => (
-                      <Badge key={field} variant="secondary">{field}</Badge>
+                    {missingQualificationFields.map((label) => (
+                      <Badge key={label} variant="secondary">{label}</Badge>
                     ))}
                   </div>
-                )}
-                {analysis.qualification?.suggestedQuestions && analysis.qualification.suggestedQuestions.length > 0 && (
-                  <ul className="list-disc space-y-1 pl-4 text-muted-foreground">
-                    {analysis.qualification.suggestedQuestions.map((q, i) => <li key={i}>{q}</li>)}
-                  </ul>
                 )}
               </div>
             </section>
@@ -298,9 +318,14 @@ export function AiCopilotPanel(props: AiCopilotPanelProps) {
             {/* Tier 3: Reply Draft & Handoff Brief grounded in Real KB */}
             <section className="rounded-lg border p-3.5" data-testid="copilot-tier-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <h4 className="text-xs font-semibold uppercase tracking-wide text-foreground">
-                  Tầng 3 · Nháp phản hồi & Bản tóm tắt bàn giao từ Kho tri thức thật
-                </h4>
+                <div className="flex flex-wrap items-center gap-2">
+                  <h4 className="text-xs font-semibold uppercase tracking-wide text-foreground">
+                    Tầng 3 · Nháp phản hồi & Bản tóm tắt bàn giao từ Kho tri thức thật
+                  </h4>
+                  <Badge variant="outline" className="text-[10px]" data-testid="copilot-draft-status">
+                    {DRAFT_STATUS_LABELS[analysis.draftStatus]}
+                  </Badge>
+                </div>
                 <Button
                   type="button"
                   size="sm"
@@ -316,21 +341,13 @@ export function AiCopilotPanel(props: AiCopilotPanelProps) {
               </div>
 
               <div className="mt-2.5 rounded-md border bg-muted/30 p-3 text-sm leading-6 whitespace-pre-wrap">
-                {draftText || 'Chưa có nháp phản hồi (thiếu tài liệu Kho tri thức hoặc ngữ cảnh phù hợp).'}
+                {draftText || emptyDraftNotice(analysis.draftStatus)}
               </div>
 
-              {handoff && (
+              {analysis.handoffBrief && (
                 <div className="mt-3 rounded-md border bg-slate-50 p-3 text-xs">
                   <p className="font-semibold text-foreground">Bản tóm tắt bàn giao (Handoff Brief)</p>
-                  {typeof handoff === 'string' ? (
-                    <p className="mt-1 whitespace-pre-wrap text-muted-foreground">{handoff}</p>
-                  ) : (
-                    <div className="mt-1 space-y-1 text-muted-foreground">
-                      {handoff.summary && <p>{handoff.summary}</p>}
-                      {handoff.context && <p>Ngữ cảnh: {handoff.context}</p>}
-                      {handoff.proposedAction && <p>Đề xuất tiếp theo: {handoff.proposedAction}</p>}
-                    </div>
-                  )}
+                  <p className="mt-1 whitespace-pre-wrap text-muted-foreground">{analysis.handoffBrief}</p>
                 </div>
               )}
 
@@ -341,17 +358,21 @@ export function AiCopilotPanel(props: AiCopilotPanelProps) {
                 </p>
                 {sources.length > 0 ? (
                   <ul className="mt-2 space-y-1.5" data-testid="copilot-kb-sources">
-                    {sources.map((src, idx) => (
-                      <li key={src.documentId ?? src.id ?? `${src.title}-${idx}`} className="flex flex-wrap items-center justify-between gap-2 rounded-md border bg-background px-2.5 py-2 text-xs">
+                    {sources.map((src) => (
+                      <li key={`${src.documentId}:${src.revisionNumber}`} className="flex flex-wrap items-center justify-between gap-2 rounded-md border bg-background px-2.5 py-2 text-xs">
                         <div className="min-w-0">
-                          <p className="font-medium text-foreground">{src.title}</p>
-                          {(src.snippet ?? src.excerpt) && (
-                            <p className="mt-0.5 line-clamp-2 text-[11px] text-muted-foreground">
-                              {src.snippet ?? src.excerpt}
-                            </p>
+                          <p className="font-medium text-foreground">
+                            {src.title}{' '}
+                            <span className="font-normal text-muted-foreground">· Phiên bản {src.revisionNumber}</span>
+                          </p>
+                          {src.excerpt && (
+                            <p className="mt-0.5 line-clamp-2 text-[11px] text-muted-foreground">{src.excerpt}</p>
                           )}
                         </div>
-                        <Link to="/knowledge" className="inline-flex shrink-0 items-center gap-1 text-primary hover:underline">
+                        <Link
+                          to={`/knowledge?document=${encodeURIComponent(src.documentId)}`}
+                          className="inline-flex shrink-0 items-center gap-1 text-primary hover:underline"
+                        >
                           Xem Kho tri thức <ExternalLink className="size-3" />
                         </Link>
                       </li>

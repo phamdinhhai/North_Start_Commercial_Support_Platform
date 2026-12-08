@@ -17,8 +17,16 @@ type Document = {
   retention: Retention; tombstonedAt: string | null;
   category?: KnowledgeCategory | string;
   approvalStatus?: KnowledgeApprovalStatus | string;
+  approvedBy?: string | null;
+  approvedAt?: string | null;
+  effectiveFrom?: string | null;
+  effectiveUntil?: string | null;
 };
-type Revision = { revisionId: string; revisionNumber: number; title: string; createdAt: string; provenance: Source; retention: Retention };
+type Revision = {
+  revisionId: string; revisionNumber: number; title: string; createdAt: string;
+  provenance: Source; retention: Retention;
+  effectiveFrom?: string | null; effectiveUntil?: string | null;
+};
 type Hit = { chunkId: string; documentId: string; revisionId: string; revisionNumber: number; title: string; snippet: string; provenance: Source; isSynthetic: boolean };
 
 const CATEGORY_LABELS: Readonly<Record<KnowledgeCategory, string>> = {
@@ -62,6 +70,29 @@ const sourceLabel = (source: Source) => source.sourceSystem + ' · ' + source.so
 const retentionLabel = (retention: Retention) => retention.expiresAt
   ? 'Hết hạn: ' + dateLabel(retention.expiresAt)
   : 'Lưu giữ vô thời hạn';
+
+function toDateInputValue(iso: string | null | undefined): string {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+
+function dateInputToIso(raw: string, boundary: 'start' | 'end'): string | null {
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) return null;
+  const iso = boundary === 'start' ? `${trimmed}T00:00:00.000Z` : `${trimmed}T23:59:59.999Z`;
+  return Number.isNaN(Date.parse(iso)) ? null : iso;
+}
+
+function effectiveWindowLabel(effectiveFrom?: string | null, effectiveUntil?: string | null): string {
+  if (!effectiveFrom && !effectiveUntil) return 'Hiệu lực: Không giới hạn ngày';
+  const fromPart = effectiveFrom ? `Từ ${dateLabel(effectiveFrom)}` : 'Từ ngay lập tức';
+  const untilPart = effectiveUntil ? `đến ${dateLabel(effectiveUntil)}` : 'không giới hạn ngày kết thúc';
+  return `Hiệu lực: ${fromPart} ${untilPart}`;
+}
 
 function Editor({
   document,
@@ -113,6 +144,12 @@ function Editor({
 
     const category = String(fields.get('category') ?? 'general') as KnowledgeCategory;
     const approvalStatus = String(fields.get('approvalStatus') ?? 'approved') as KnowledgeApprovalStatus;
+    const effectiveFrom = dateInputToIso(String(fields.get('effectiveFrom') ?? ''), 'start');
+    const effectiveUntil = dateInputToIso(String(fields.get('effectiveUntil') ?? ''), 'end');
+    if (effectiveFrom && effectiveUntil && Date.parse(effectiveUntil) <= Date.parse(effectiveFrom)) {
+      setValidation('Ngày hết hiệu lực phải sau ngày bắt đầu hiệu lực.');
+      return;
+    }
     save.mutate({
       externalKey: document?.externalKey ?? fields.get('key'),
       title: String(fields.get('title') ?? '').trim(),
@@ -121,6 +158,8 @@ function Editor({
       expectedRevision,
       category,
       approvalStatus,
+      ...(effectiveFrom ? { effectiveFrom } : {}),
+      ...(effectiveUntil ? { effectiveUntil } : {}),
       provenance: {
         sourceKind: 'workspace_authored',
         sourceSystem: 'north-start-workspace',
@@ -144,23 +183,47 @@ function Editor({
       : <label className="block">Mã tài liệu<input className={field} name="key" required maxLength={128} pattern="[A-Za-z0-9][A-Za-z0-9._:\/\-]{0,127}" title="Chữ cái, chữ số hoặc dấu . _ : / -" /></label>}
     <label className="block">Tiêu đề<input className={field} name="title" defaultValue={document?.title} maxLength={200} required /></label>
     {!isSyntheticMode && (
-      <div className="grid gap-3 sm:grid-cols-2">
-        <label className="block">
-          Danh mục tài liệu
-          <select className={field} name="category" defaultValue={document?.category ?? 'course_catalog'}>
-            {(Object.entries(CATEGORY_LABELS) as Array<[KnowledgeCategory, string]>).map(([val, label]) => (
-              <option key={val} value={val}>{label}</option>
-            ))}
-          </select>
-        </label>
-        <label className="block">
-          Trạng thái phê duyệt
-          <select className={field} name="approvalStatus" defaultValue={document?.approvalStatus ?? 'approved'}>
-            <option value="approved">Đã phê duyệt (approved)</option>
-            <option value="draft">Bản nháp (draft)</option>
-          </select>
-        </label>
-      </div>
+      <>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <label className="block">
+            Danh mục tài liệu
+            <select className={field} name="category" defaultValue={document?.category ?? 'course_catalog'}>
+              {(Object.entries(CATEGORY_LABELS) as Array<[KnowledgeCategory, string]>).map(([val, label]) => (
+                <option key={val} value={val}>{label}</option>
+              ))}
+            </select>
+          </label>
+          <label className="block">
+            Trạng thái phê duyệt
+            <select className={field} name="approvalStatus" defaultValue={document?.approvalStatus ?? 'approved'}>
+              <option value="approved">Đã phê duyệt (approved)</option>
+              <option value="draft">Bản nháp (draft)</option>
+            </select>
+          </label>
+        </div>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <label className="block">
+            Ngày bắt đầu hiệu lực (tuỳ chọn)
+            <input
+              type="date"
+              className={field}
+              name="effectiveFrom"
+              defaultValue={toDateInputValue(document?.effectiveFrom)}
+              data-testid="knowledge-effective-from"
+            />
+          </label>
+          <label className="block">
+            Ngày hết hiệu lực (tuỳ chọn)
+            <input
+              type="date"
+              className={field}
+              name="effectiveUntil"
+              defaultValue={toDateInputValue(document?.effectiveUntil)}
+              data-testid="knowledge-effective-until"
+            />
+          </label>
+        </div>
+      </>
     )}
     <label className="block">Tham chiếu nguồn<input className={field} name="sourceRef" defaultValue={document?.provenance.sourceRef} maxLength={256} required /></label>
     <label className="block">Nội dung mới<textarea className={field} name="content" rows={6} required maxLength={65536} /></label>
@@ -209,10 +272,15 @@ export function KnowledgePage() {
   });
 
   const approve = useMutation({
-    mutationFn: (documentId: string) => northStart.request<Document>(
-      `${base}/documents/${encodeURIComponent(documentId)}/approve`,
-      { method: 'POST', body: '{}', redirectOnForbidden: false },
-    ),
+    mutationFn: ({ documentId, expectedRevision }: { documentId: string; expectedRevision: number }) =>
+      northStart.request<Document>(
+        `${base}/documents/${encodeURIComponent(documentId)}/approve`,
+        {
+          method: 'POST',
+          body: JSON.stringify({ expectedRevision }),
+          redirectOnForbidden: false,
+        },
+      ),
     onSuccess: () => {
       setNotice('Đã phê duyệt tài liệu tri thức.');
       void client.invalidateQueries({ queryKey: prefix });
@@ -305,7 +373,7 @@ export function KnowledgePage() {
                   type="button"
                   size="sm"
                   disabled={approve.isPending}
-                  onClick={() => approve.mutate(doc.documentId)}
+                  onClick={() => approve.mutate({ documentId: doc.documentId, expectedRevision: doc.currentRevisionNumber })}
                   data-testid="approve-knowledge-doc"
                 >
                   <CheckCircle2 className="mr-1.5 size-4" />
@@ -316,6 +384,11 @@ export function KnowledgePage() {
             {approve.error && <ErrorMessage error={approve.error} />}
             <p className="break-words text-sm">{sourceLabel(doc.provenance)}</p>
             <p className="text-sm">{retentionLabel(doc.retention)}</p>
+            {(doc.effectiveFrom || doc.effectiveUntil) && (
+              <p className="text-sm text-muted-foreground" data-testid="knowledge-effective-window">
+                {effectiveWindowLabel(doc.effectiveFrom, doc.effectiveUntil)}
+              </p>
+            )}
             {(expired || doc.status === 'tombstoned') && <p>Đã ngừng tìm kiếm; lịch sử vẫn được lưu.</p>}
             <h3 className="font-semibold">Lịch sử phiên bản</h3>
             {revisions.isPending && <p role="status">Đang tải lịch sử…</p>}

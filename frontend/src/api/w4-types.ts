@@ -2,85 +2,90 @@
 
 export type EpistemicStatus = 'Confirmed' | 'Inferred' | 'Unknown';
 
-export interface CopilotCitation {
-  readonly excerpt?: string;
-  readonly receiptId?: string;
-  readonly messageId?: string;
-  readonly source?: string;
+export type CopilotNeedField =
+  | 'courseInterest'
+  | 'levelSignal'
+  | 'schedulePreference'
+  | 'goalSignal'
+  | 'phoneMentioned';
+
+export type CopilotObjectionKind = 'tuition' | 'schedule' | 'distance_or_online';
+
+export type CopilotNextBestActionCode =
+  | 'BOOK_LEVEL_TEST'
+  | 'SEND_TUITION_AND_SCHEDULE'
+  | 'FOLLOW_UP_DEPOSIT'
+  | 'CLARIFY_NEEDS'
+  | 'ESCALATE_UNANSWERED_SLA';
+
+export type CopilotDraftStatus =
+  | 'DRAFT_AVAILABLE'
+  | 'NO_SUPPORTED_KNOWLEDGE'
+  | 'INSUFFICIENT_CONTEXT';
+
+export interface CopilotExtractedNeed {
+  readonly field: CopilotNeedField;
+  readonly value: string | null;
+  readonly evidenceTier: EpistemicStatus;
+  readonly receiptId: string | null;
+  readonly excerpt: string | null;
 }
 
-export interface CopilotExtractedItem {
-  readonly key?: string;
-  readonly label?: string;
-  readonly category?: string;
-  readonly value: string;
-  readonly status?: EpistemicStatus | string;
-  readonly certainty?: EpistemicStatus | string;
-  readonly epistemicStatus?: EpistemicStatus | string;
-  readonly citation?: CopilotCitation | string;
-  readonly excerpt?: string;
+export interface CopilotObjection {
+  readonly kind: CopilotObjectionKind;
+  readonly evidenceTier: Exclude<EpistemicStatus, 'Unknown'>;
+  readonly receiptId: string | null;
+  readonly excerpt: string;
+}
+
+export interface CopilotSuggestedQualification {
+  readonly advisoryOnly: true;
+  readonly fields: {
+    readonly current_level: string | null;
+    readonly target_course: string | null;
+    readonly learning_goal: string | null;
+    readonly preferred_schedule: string | null;
+  };
 }
 
 export interface CopilotNextBestAction {
-  readonly title?: string;
-  readonly action: string;
-  readonly rationale?: string;
-  readonly priority?: string;
-  readonly qualificationStatus?: string;
-  readonly missingInfo?: readonly string[];
-  readonly suggestedQuestions?: readonly string[];
+  readonly actionCode: CopilotNextBestActionCode;
+  readonly label: string;
+  readonly rationale: string;
 }
 
 export interface CopilotKnowledgeSource {
-  readonly documentId?: string;
-  readonly id?: string;
+  readonly documentId: string;
+  readonly revisionNumber: number;
   readonly title: string;
-  readonly category?: string;
-  readonly snippet?: string;
-  readonly excerpt?: string;
-  readonly approvalStatus?: string;
+  readonly excerpt: string;
+  readonly href: string;
 }
 
-export interface CopilotReplyDraft {
-  readonly text?: string;
-  readonly content?: string;
-  readonly body?: string;
-  readonly tone?: string;
-  readonly warnings?: readonly string[];
-  readonly sources?: readonly CopilotKnowledgeSource[];
-}
-
-export interface CopilotHandoffBrief {
-  readonly summary?: string;
-  readonly context?: string;
-  readonly proposedAction?: string;
-  readonly keyFacts?: readonly string[];
-  readonly openQuestions?: readonly string[];
+export interface CopilotSpeakerBreakdown {
+  readonly customer: number;
+  readonly staff: number;
+  readonly unknown: number;
+  readonly total: number;
 }
 
 export interface CopilotAnalysisResponse {
-  readonly mode?: 'conversation' | 'lead';
-  readonly generatedAt?: string;
-  readonly advisoryOnly?: boolean;
-  readonly draftOnly?: boolean;
-  readonly completeness?: string;
-  readonly verification?: string;
-  readonly summary?: string;
-  readonly extractedFacts?: readonly CopilotExtractedItem[];
-  readonly needs?: readonly CopilotExtractedItem[];
-  readonly objections?: readonly CopilotExtractedItem[];
-  readonly nextBestAction?: CopilotNextBestAction | string;
-  readonly qualification?: {
-    readonly status?: string;
-    readonly readiness?: string;
-    readonly summary?: string;
-    readonly missingFields?: readonly string[];
-    readonly suggestedQuestions?: readonly string[];
-  };
-  readonly replyDraft?: CopilotReplyDraft | string;
-  readonly handoffBrief?: CopilotHandoffBrief | string;
-  readonly sources?: readonly CopilotKnowledgeSource[];
-  readonly disclosures?: readonly string[];
+  readonly mode: 'CONVERSATION_ANALYSIS' | 'LEAD_ANALYSIS';
+  readonly subject: Readonly<Record<string, string | null>>;
+  readonly summary: string;
+  readonly speakerBreakdown: CopilotSpeakerBreakdown;
+  readonly latestCustomerInquiry: string | null;
+  readonly extractedNeeds: readonly CopilotExtractedNeed[];
+  readonly objections: readonly CopilotObjection[];
+  readonly suggestedQualification: CopilotSuggestedQualification;
+  readonly nextBestAction: CopilotNextBestAction;
+  readonly draftStatus: CopilotDraftStatus;
+  readonly replyDraft: string | null;
+  readonly handoffBrief: string;
+  readonly sources: readonly CopilotKnowledgeSource[];
+  readonly review: 'REQUIRES_HUMAN_REVIEW';
+  readonly autoSendForbidden: true;
+  readonly completeness: 'UNKNOWN';
 }
 
 export interface DistributionProposalView {
@@ -174,56 +179,85 @@ export interface AttentionObligationSummaryItem {
   readonly verification?: string;
 }
 
-export type BoundedAutomationRuleCode =
+export type BoundedAutomationRuleKey =
   | 'UNASSIGNED_LEAD_ALERT'
   | 'UNACCEPTED_HANDOFF_REMINDER'
   | 'OVERDUE_WORKITEM_ESCALATION'
   | 'ATTENTION_SLA_BREACH_ESCALATION'
   | 'SYNC_SCHEDULE_DEGRADED_ALERT';
 
+export type AutomationSeverity = 'info' | 'warning' | 'critical';
+
+export type AutomationTargetEntityType =
+  | 'lead'
+  | 'handoff'
+  | 'work_item'
+  | 'attention_obligation'
+  | 'sync_schedule';
+
 export interface AutomationRuleConfig {
-  readonly ruleCode: BoundedAutomationRuleCode;
+  readonly id: string | null;
+  readonly workspaceId?: string;
+  readonly ruleKey: BoundedAutomationRuleKey;
+  readonly displayName: string;
   readonly enabled: boolean;
-  readonly thresholdMinutes?: number;
-  readonly thresholdCount?: number;
-  readonly threshold?: number;
-  readonly cooldownMinutes?: number;
-  readonly severity?: string;
-  readonly description?: string;
-  readonly updatedAt?: string;
+  readonly thresholdMinutes: number;
+  readonly severity: AutomationSeverity;
+  readonly isCustomized?: boolean;
+  readonly updatedBy?: string | null;
+  readonly updatedAt?: string | null;
+}
+
+export interface AutomationRulePatch {
+  readonly ruleKey: BoundedAutomationRuleKey;
+  readonly enabled: boolean;
+  readonly thresholdMinutes: number;
+  readonly severity: AutomationSeverity;
 }
 
 export interface AutomationRulesResponse {
-  readonly killSwitchEnabled?: boolean;
-  readonly globalKillSwitch?: boolean;
+  readonly workspaceId: string;
+  readonly killSwitchActive: boolean;
+  readonly updatedBy: string | null;
+  readonly updatedAt: string | null;
   readonly rules: readonly AutomationRuleConfig[];
-  readonly updatedAt?: string;
+}
+
+export interface AutomationRulesUpdatePayload {
+  readonly killSwitchActive?: boolean;
+  readonly rules?: readonly AutomationRulePatch[];
 }
 
 export interface AutomationFinding {
-  readonly findingId?: string;
-  readonly ruleCode: string;
-  readonly entityType?: string;
-  readonly entityId?: string;
-  readonly leadId?: string;
-  readonly severity?: string;
-  readonly message?: string;
-  readonly summary?: string;
-  readonly actionTaken?: string;
+  readonly id: string;
+  readonly runId: string;
+  readonly workspaceId: string;
+  readonly ruleKey: BoundedAutomationRuleKey;
+  readonly targetEntityType: AutomationTargetEntityType;
+  readonly targetEntityId: string;
+  readonly dedupKey: string;
+  readonly severity: AutomationSeverity;
+  readonly summary: string;
+  readonly recommendedAction: string;
+  readonly createdAt: string;
 }
 
 export interface AutomationRunRecord {
   readonly runId: string;
-  readonly executedAt?: string;
-  readonly createdAt?: string;
+  readonly workspaceId: string;
+  readonly triggeredBy: string;
   readonly dryRun: boolean;
-  readonly status: string;
-  readonly actorId?: string;
-  readonly triggeredBy?: string;
-  readonly killSwitchBlocked?: boolean;
-  readonly findingsCount?: number;
-  readonly findings?: readonly AutomationFinding[];
-  readonly summary?: string;
+  readonly killSwitchActive: boolean;
+  readonly evaluatedRules: number;
+  readonly findingsCount: number;
+  readonly startedAt: string;
+  readonly completedAt: string;
+  readonly findings: readonly AutomationFinding[];
+}
+
+export interface AutomationRunsListResponse {
+  readonly items: readonly AutomationRunRecord[];
+  readonly limit: number;
 }
 
 export type RevenueOrderSourceSystem = 'native_crm' | 'pancake_pos' | 'external_crm';

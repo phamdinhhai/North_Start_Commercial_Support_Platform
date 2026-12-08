@@ -23,6 +23,23 @@ test('AI Sales Copilot panel enforces I-03 draft-only, 3-tier display, KB citati
   assert.match(copilot, /to="\/knowledge"/);
   assert.match(copilot, /useEffect\([\s\S]*?\[scopeKey, generation\]/);
 
+  // GR06-F01: AiCopilotPanel and w4-types align strictly with backend CopilotAnalysisResult schema
+  const w4Types = readFileSync(resolve(root, 'src/api/w4-types.ts'), 'utf8');
+  assert.match(w4Types, /readonly extractedNeeds:\s*readonly CopilotExtractedNeed\[\]/);
+  assert.match(w4Types, /readonly suggestedQualification:\s*CopilotSuggestedQualification/);
+  assert.match(w4Types, /readonly actionCode:\s*CopilotNextBestActionCode/);
+  assert.match(w4Types, /readonly draftStatus:\s*CopilotDraftStatus/);
+  assert.match(w4Types, /readonly review:\s*'REQUIRES_HUMAN_REVIEW'/);
+  assert.match(w4Types, /readonly autoSendForbidden:\s*true/);
+  assert.match(copilot, /analysis\?\.extractedNeeds/);
+  assert.match(copilot, /need\.evidenceTier/);
+  assert.match(copilot, /analysis\?\.suggestedQualification\?\.fields/);
+  assert.match(copilot, /analysis\.nextBestAction\.actionCode/);
+  assert.match(copilot, /analysis\.nextBestAction\.label/);
+  assert.match(copilot, /analysis\.draftStatus/);
+  assert.match(copilot, /src\.revisionNumber/);
+  assert.doesNotMatch(copilot, /data\.extractedFacts|analysis\.qualification\b/);
+
   assert.match(nativePanel, /import \{ AiCopilotPanel \} from '@\/modules\/assist\/AiCopilotPanel'/);
   assert.match(nativePanel, /<AiCopilotPanel[\s\S]*?mode="conversation"/);
   assert.doesNotMatch(nativePanel, /method:\s*['"]POST['"]|\/send\b|\/messages\b/i);
@@ -77,6 +94,16 @@ test('Operations Center routes, sidebar RBAC, and Distribution/Attention/Automat
   ]) {
     assert.ok(autoTab.includes(ruleCode), `WorkflowAutomationTab must include bounded rule ${ruleCode}`);
   }
+
+  // GR06-F02: WorkflowAutomationTab payload & response schemas match backend WorkflowAutomationService
+  assert.match(autoTab, /killSwitchActive:\s*nextKillSwitch/);
+  assert.match(autoTab, /ruleKey:\s*r\.ruleKey/);
+  assert.match(autoTab, /thresholdMinutes:/);
+  assert.match(autoTab, /severity:\s*r\.severity/);
+  assert.match(autoTab, /run\.completedAt/);
+  assert.match(autoTab, /run\.evaluatedRules/);
+  assert.match(autoTab, /f\.recommendedAction/);
+  assert.doesNotMatch(autoTab, /\bkillSwitchEnabled\b|\bglobalKillSwitch\b|\bruleCode\b|\bcooldownMinutes\b|\bkillSwitchBlocked\b/);
 });
 
 test('Revenue Intelligence page replaces /intelligence route cleanly with currency-safe cards, ADR-008 table, and NCB-SASHI-03 cohort', () => {
