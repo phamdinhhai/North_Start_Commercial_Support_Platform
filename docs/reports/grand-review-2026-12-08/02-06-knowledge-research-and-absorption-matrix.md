@@ -22,21 +22,23 @@
 
 ---
 
-## 2. Donor Repository Disposition Ledger
+## 2. Donor Repository & Reference Platform Disposition Ledger
 
-| Donor / Platform | Pinned SHA / Version | License / Legal Boundary | Disposition | Actual Reuse in Candidate |
+> **Research != Integration Principle (2026-12-08):** Researching Sashi, Base CRM, MISA AMIS, HubSpot, Salesforce, Twenty, or Frappe CRM primarily serves **capability absorption** into North Start Native CRM — never an assumption that every researched CRM needs a connector. Roles are explicitly separated into: `Competitive reference`, `Capability absorption`, `Code donor`, `Migration source`, `Optional integration`, `Strategic integration`.
+
+| Donor / Platform | Pinned SHA / Version | Strategic Role | License / Legal Boundary | Actual Reuse in Candidate |
 |---|---|---|---|---|
-| **Sashi.vn** | Public docs + read-only REA | Proprietary SaaS — code/UI/private APIs **PROHIBITED** | Behavioral reference (`NCB-REJ-04` for code/ERP) | Clean-room: `L0..L8` + `delay`/`cancel`, 3-col Cockpit, 4 Funnel/Cohort reports, 5-status WorkItem, 7-day duplicate phone signal, proposal-only Distribution, Repeat-Purchase episode. |
-| **Base CRM (Base.vn)** | Market benchmark | Proprietary SaaS — reference only | Research only | Clean-room: `rottingDays`, `mandatoryFields` (`UNKNOWN` exception), `winProbabilityPct` (separated from Verified Revenue), Smart Views (Layer 5). |
-| **MISA AMIS CRM** | Market benchmark | Proprietary SaaS — reference only (ERP/Accounting **REJECTED**) | Research only | Clean-room: optional Multi-Branch (`branchId`), 1-click Repeat-Purchase episode, multi-perspective reporting. |
-| **ChatbotX** | `fdd7ccf4f5a2` | Split MIT + Commercial Enterprise — **0/11 cleared** | Technical reference only | Zero donor lines copied. Clean-room Attention watermark/IANA SLA, AI draft citations, bounded workflow rules (`NCB-WF-01`). Rejected: permissive `member-scope.ts`, `@xyflow`, Redis/BullMQ sprawl. |
-| **Chatwoot** | `5d1afdf3b2f3` / v4.19.1 | MIT outside `enterprise/` | Adapt selective helpers | Adopted: `chatwoot-conversation-helper.mjs` + MIT Messenger parser mapping. Rails/DB/conversation=Lead rejected. |
-| **Atomic CRM** | `832b07a89be2` | MIT | Adapt UI/task buckets | Adopted: React admin/list/form primitives + timezone task buckets. Zero Supabase/`merge_contacts`. |
-| **Twenty** | `b83122a` / v2.58.0 | AGPLv3 + S7 server; MIT UI | External API projection only (`M4+`) | Compatible UI visual primitives adapted; zero AGPL server code/schema imported. |
-| **HubSpot SDK** | `@hubspot/api-client@14.1.3` | Apache-2.0 | Adapt M4 read-first (`ADR-013`) | 2 read-only connectors composed (`hubspot-private-app`, `hubspot-oauth`); currently count-only (`GR05-F01`). |
-| **JSforce (Salesforce)** | `d0837cb343dd` | MIT | Conditional M4 | Not yet composed (`0` manifests/controllers). |
-| **Provider SDK Donors** | OpenPromo Google Ads `0.13.0` (MIT), TikTok SDK (MIT), Meta Business SDK `27.0.0`, Activepieces FB Leads (MIT), `pancake-pos-mcp` (MIT), `field-vn/zalo` (MIT) | Permissive MIT / Meta Platform | Adopt bounded transport slices | Active in `product/src/adapters/`. |
-| **Permanently Rejected** | `frappe/crm`, `erxes`, `OneChat`, `ERPNext`, `Libredesk`, `ZaloCRM`, `zca-js`, `aiecos-social-crm`, `Nango` (ELv2), `n8n` (Sustainable Use) | AGPL/GPL/ELv2/ToS | **REJECTED** | Zero code imported. `zalo-personal-companion` is a separate policy-restricted local workstation companion. |
+| **Sashi.vn** | Public docs + read-only REA | `Competitive reference` · `Capability absorption` | Proprietary SaaS — code/UI/private APIs **PROHIBITED** | Clean-room: `L0..L8` + `delay`/`cancel`, 3-col Cockpit, 4 Funnel/Cohort reports, 5-status WorkItem, 7-day duplicate phone signal, proposal-only Distribution, Repeat-Purchase episode. |
+| **Base CRM (Base.vn)** | Market benchmark | `Competitive reference` · `Capability absorption` | Proprietary SaaS — reference only | Clean-room: `rottingDays`, `mandatoryFields` (`UNKNOWN` exception), `winProbabilityPct` (separated from Verified Revenue), Smart Views (Layer 5). |
+| **MISA AMIS CRM** | Market benchmark | `Competitive reference` · `Capability absorption` | Proprietary SaaS — reference only (ERP/Accounting **REJECTED**) | Clean-room: optional Multi-Branch (`branchId`), 1-click Repeat-Purchase episode, multi-perspective reporting. |
+| **ChatbotX** | `fdd7ccf4f5a2` | `Competitive reference` · `Capability absorption` | Split MIT + Commercial Enterprise — **0/11 cleared** | Zero donor lines copied. Clean-room Attention watermark/IANA SLA, AI draft citations, bounded workflow rules (`NCB-WF-01`). Rejected: permissive `member-scope.ts`, `@xyflow`, Redis/BullMQ sprawl. |
+| **Chatwoot** | `5d1afdf3b2f3` / v4.19.1 | `Code donor` (selective) · `Capability absorption` | MIT outside `enterprise/` | Adopted: `chatwoot-conversation-helper.mjs` + MIT Messenger parser mapping. Rails/DB/conversation=Lead rejected. |
+| **Atomic CRM** | `832b07a89be2` | `Code donor` (UI/buckets) · `Capability absorption` | MIT | Adopted: React admin/list/form primitives + timezone task buckets. Zero Supabase/`merge_contacts`. |
+| **Twenty** | `b83122a` / v2.58.0 | `Capability absorption` (UI) · `Optional integration` (`M4+`, **DEFERRED**) | AGPLv3 + S7 server; MIT UI | Compatible UI visual primitives adapted; zero AGPL server code/schema imported. |
+| **HubSpot** | `@hubspot/api-client@14.1.3` | `Competitive reference` · `Migration source` · `Optional integration` (**DEFERRED** to P2) | Apache-2.0 | 2 read-only connectors + `ADR-013` `ExternalCrmObservationNormalizer` (`16a1522`) preserved; destination persistence & OAuth deferred (`GR05-F01-CRM`). |
+| **Salesforce (`JSforce`)** | `d0837cb343dd` | `Competitive reference` · `Migration source` · `Optional integration` (**DEFERRED**) | MIT | Not composed (`0` manifests/controllers); deferred until justified enterprise demand. |
+| **Provider SDK Donors** (Meta, Google Ads, TikTok, Pancake, Zalo OA) | OpenPromo `0.13.0`, TikTok SDK, Meta SDK `27.0.0`, Activepieces FB Leads, `pancake-pos-mcp`, `field-vn/zalo` | `Code donor` · **`Strategic integration`** | Permissive MIT / Meta Platform | Active in `product/src/adapters/` directly feeding Native Commercial Operations (Messaging, Ads, POS). |
+| **Permanently Rejected** | `frappe/crm`, `erxes`, `OneChat`, `ERPNext`, `Libredesk`, `ZaloCRM`, `zca-js`, `aiecos-social-crm`, `Nango` (ELv2), `n8n` (Sustainable Use) | `Competitive reference` only (code **REJECTED**) | AGPL/GPL/ELv2/ToS | Zero code imported. `zalo-personal-companion` is a separate policy-restricted local workstation companion. |
 
 ---
 

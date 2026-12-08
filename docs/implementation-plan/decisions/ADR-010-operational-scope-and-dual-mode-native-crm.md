@@ -101,3 +101,12 @@ This scope expansion **does not relax** any frozen invariant or safety boundary:
 - Onboarding a second non-Education vertical profile requiring profile schema extensions.
 - Enabling any outbound messaging or external write-back capability (`NCB-PROV-03`, `ADR-007` §3).
 - Gate L5 strategic review (`Continue / Narrow / Pivot / Stop`).
+
+---
+
+## Owner Strategic Priority Addendum (2026-12-08 — Native CRM First & Structured Flexibility)
+
+Following `PRODUCT_DESIGN_DOCTRINE.md` (`CAP-W7-03`) and the 2026-12-08 Owner Strategic Priority Correction (**Native CRM First — External CRM Optional**), this addendum clarifies operational sequencing without altering `I-01..I-12` or `ADR-011..013`:
+
+1. **Native CRM First (`Mode A` primary; `Mode B` optional/deferred):** North Start must deliver complete, independent Native CRM journeys without requiring any external CRM. External CRM interoperability (HubSpot, Salesforce, Twenty) is reclassified as an **optional future capability (`DEFERRED` to P2)** for customer migration and enterprise coexistence. Existing HubSpot adapters, SDK, `ADR-013` mapper, and tests are preserved.
+2. **Default Starter Kit Resolution (`CAP-W7-03` alignment):** General new workspaces default to the industry-neutral `general_sales_default` Starter Kit; `education_telesales_sashi` (and legacy `education_training` compatibility) and `b2b_consultative_sales` are selectable 1-click Business Starter Kits over the same canonical domain and engines.

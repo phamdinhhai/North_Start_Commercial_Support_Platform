@@ -196,8 +196,11 @@ export async function executeLeadIntakeFlow(
           rationale: `Duplicate ${cand.matchKind} match (${cand.maskedValue}) observed during ${input.intakeMode} intake`,
           evidenceRefs: [`lead:${state.lead.id}`],
         });
-      } catch {
-        // Observation-only candidate queue recording must never block governed Lead intake (I-06/ID-1).
+      } catch (err: unknown) {
+        // Observation-only candidate queue recording must never block governed Lead intake (I-06/ID-1),
+        // but emit a secret-free/PII-free diagnostic so failed persistence is observable for reconciliation.
+        const errorName = err instanceof Error ? err.name : 'UnknownError';
+        console.warn(`[crm-intake] identity candidate persistence deferred (workspace=${authed.workspaceId}, lead=${state.lead.id}, error=${errorName})`);
       }
     }
   }

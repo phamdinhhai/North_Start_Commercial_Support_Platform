@@ -29,11 +29,13 @@
 - [ ] **W8-0-01** Reconcile all GRAND-REVIEW-01 artifacts (coverage map, Track V QA report, disk cleanup approval package, `DIST-POL`/`ATT-POL` decision package). **Status:** `IN_PROGRESS`.
 - [ ] **W8-0-02** Reconcile Docker VHDX / `C:` vs `D:` disk usage and restore isolated local runtime (`:55460`, `:8081`, `:3000`) after Owner approves cleanup package. **Status:** `BLOCKED_EXTERNAL` (Docker Desktop offline; host disk pressure).
 
-### W8-A — External Platform Destination Persistence & Incremental Cursors (`W8-GATE-A`, `GR05-F01`, `GR05-F04`)
-- [ ] **W8-A-01 (P0)** Wire the 6 Ads connectors (`meta-ads-oauth`, `meta-system-user-token`, `google-ads-oauth`, `google-ads-mcp`, `google-ads-service-account`, `tiktok-ads-oauth`) to persist normalized typed observations into `PgAdsReportingStore` with truthful `recordsPersisted` / `newlyAdmitted` counts. **Status:** `READY_FOR_EXECUTION`.
-- [ ] **W8-A-02 (P0)** Wire HubSpot connectors (`hubspot-private-app`, `hubspot-oauth`) through `crm-external-id-mapper.ts` (`ADR-013`) into durable external CRM context & quarantine read projections. **Status:** `READY_FOR_EXECUTION`.
-- [ ] **W8-A-03 (P0)** Wire `pancake-pos-api` to persist normalized order-context observations (strictly separated from `Verified Revenue`, `ADR-008`). **Status:** `READY_FOR_EXECUTION`.
-- [ ] **W8-A-04 (P1)** Implement provider-specific incremental cursor/checkpoint persistence consistent with durable admission (`GR05-F04`). **Status:** `READY_FOR_EXECUTION`.
+### W8-A — External Platform Destination Persistence & Incremental Cursors (`W8-GATE-A`, `GR05-F01-ADS`, `GR05-F01-POS`, `GR05-F04`)
+> **Strategic Priority Correction (2026-12-08 — Native CRM First):** `GR05-F01` is split into 3 independent capability findings. **Ads** and **Pancake POS** remain active P0/P1 priorities directly feeding native commercial operations. **External CRM (`GR05-F01-CRM`: HubSpot, Salesforce, Twenty)** is reclassified as an **optional future capability (`DEFERRED` to P2)** for customer migration and enterprise coexistence — never a dependency of Native CRM onboarding or milestone acceptance. Existing HubSpot adapters, SDK, `ADR-013` mapper (`ExternalCrmObservationNormalizer`), and tests are preserved.
+
+- [ ] **W8-A-01 (P0 — `GR05-F01-ADS`)** Wire the 6 Ads connectors (`meta-ads-oauth`, `meta-system-user-token`, `google-ads-oauth`, `google-ads-mcp`, `google-ads-service-account`, `tiktok-ads-oauth`) to persist normalized typed observations into `PgAdsReportingStore` with truthful `recordsPersisted` / `newlyAdmitted` counts. **Status:** `READY_FOR_EXECUTION` *(truthful count-only reporting shipped at `16a1522`)*.
+- [ ] **W8-A-03 (P0/P1 — `GR05-F01-POS`)** Wire `pancake-pos-api` to persist normalized order-context observations (strictly separated from `Verified Revenue`, `ADR-008`). **Status:** `READY_FOR_EXECUTION` *(truthful count-only reporting shipped at `16a1522`)*.
+- [ ] **W8-A-04 (P1 — `GR05-F04`)** Implement provider-specific incremental cursor/checkpoint persistence consistent with durable admission for Messaging, Ads, and POS connectors. **Status:** `READY_FOR_EXECUTION`.
+- [ ] **W8-A-02 (P2 — `GR05-F01-CRM` · DEFERRED)** Optional future external CRM destination persistence (HubSpot/Salesforce/Twenty) for customer migration & coexistence (`ADR-013` normalization already preserved at `16a1522`). **Status:** `DEFERRED`.
 
 ### W8-B — Cross-Boundary HTTP Contract Convergence & E2E Acceptance (`W8-GATE-B`)
 - [ ] **W8-B-01 (P1)** Add cross-boundary HTTP contract tests (Fastify `.inject()` / real validators consuming pure frontend payload builders) for Revenue, Native CRM, Copilot, Automation, Knowledge, and Bulk Distribution. **Status:** `READY_FOR_EXECUTION`.

@@ -158,7 +158,7 @@ export function CrmWorkspaceConfigPanel() {
       ...(f.defaultVisibleInCockpit !== undefined ? { defaultVisibleInCockpit: f.defaultVisibleInCockpit } : {}),
     }));
     return {
-      profileKey: p?.profileKey ?? p?.templateKey ?? 'education_default',
+      profileKey: p?.profileKey ?? p?.templateKey ?? p?.starterKitKey ?? 'general_sales_default',
       displayName: p?.displayName ?? p?.templateName ?? 'Cấu hình Native CRM',
       operatingMode: p?.operatingMode ?? 'native_crm',
       ...(p?.starterKitKey ? { starterKitKey: p.starterKitKey } : {}),

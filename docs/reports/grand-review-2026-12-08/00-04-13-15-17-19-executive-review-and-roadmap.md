@@ -74,12 +74,13 @@
 
 ### Unified Architecture Direction (Preserve, Complete, Consolidate)
 1. **Preserve:** Hexagonal modular monolith (`0` architecture findings), invariants `I-01..I-12`, `ADR-005..013`, `PgCredentialBroker`, `PgBrowserSessionStore`, durable sync jobs/schedules, 52 ordered migrations, and deny-all outbound gate (`NCB-PROV-03`).
-2. **Complete (Next Execution Program — Wave 8):**
-   - **W8-A (P0 — Destination Persistence & Cursors):** Wire normalized destination persistence for the 9 count-only connectors (`GR05-F01`: Ads -> `PgAdsReportingStore`, HubSpot -> external CRM context via `ADR-013` mapper, Pancake POS -> order context) + `PgSyncCheckpointStore` cursors (`GR05-F04`).
-   - **W8-B (P1 — Contract Convergence & E2E Proof):** Add cross-boundary HTTP contract tests (Option C in §8) + Playwright E2E specs for Journeys B, E, G, H, I.
-   - **W8-C (P1 — Structured Flexibility & Onboarding):** Add custom-field/stage CRUD in `CrmConfigBusinessTier`, dynamic `LeadCreate` fields (`GR07-F01`), first-run onboarding checklist, and ARIA tablist/live-region cleanup (`GR07-F03`).
-   - **W8-D (P1 — Identity & Distribution Operations):** Populate `crm_identity_candidate` on intake/CSV (`GR02-F04`), expose `/v1/distribution/policies` CRUD (`GR03-F01`), wire `sync-worker` periodic tick for bounded automation (`GR06-F07`).
-   - **W8-E (P2 — OAuth2 Browser Flow & Governed LLM Boundary):** 1-click OAuth2 redirect + refresh lifecycle for 6 OAuth connectors (`GR05-F02`), and a governed `ModelProvider` port RFC (`GR06-F04`).
+2. **Complete (Next Execution Program — Wave 8, Native CRM First):**
+   - **W8-C (P0/P1 — Native CRM, Structured Flexibility & Onboarding):** Complete independent Native CRM journeys (Customer 360, Dynamic Fields & Stage CRUD shipped at `ac5af39`, guided onboarding checklist without external CRM requirement, Lead & Care Cockpit polish).
+   - **W8-D (P1 — Identity & Commercial Operations):** Auto-populate `crm_identity_candidate` + expanded unlink downstream checks + `/v1/distribution/policies` CRUD (shipped at `4252760`), Distribution Policy Admin UI, and `DIST-POL`/`ATT-POL` pilot ratification.
+   - **W8-B (P1 — Cross-Boundary HTTP Contracts & E2E Proof):** Real Fastify/NestJS HTTP contract tests consuming frontend payload builders + Playwright E2E specs for Journeys B, E, G, H, I.
+   - **W8-A (P0 — Strategic Integration Destinations & Cursors):** Close `GR05-F01-ADS` (6 Ads connectors -> `PgAdsReportingStore`) and `GR05-F01-POS` (Pancake POS -> order context) + `GR05-F04` provider cursors. **External CRM (`GR05-F01-CRM`: HubSpot/Salesforce/Twenty) is DEFERRED to P2** (existing adapters, SDK & `ADR-013` normalizer preserved; never required for Native CRM acceptance).
+   - **W8-F & W8-G (P1 — Intelligence & Revenue):** Copilot `generationMode` honesty & automation worker tick (shipped at `2a1317b`), dynamic `won_deals` SQL (shipped at `ab36d32`), plus governed `ModelProvider` RFC.
+   - **W8-E (P2 — Multi-Auth & Protocol Accuracy):** Google Ads SA token exchange, Meta Lead Ads form scope, webhook manifest alignment, and OAuth2 redirect for strategic Ads/Messaging connectors (external CRM OAuth deferred).
 3. **Owner Decisions Required (Escalations Only):**
    - **DEC-01:** Approve disk cleanup / Docker Desktop restart on host (`C:` 3.7 GB free) to unlock local runtime Gate `GR-E`.
    - **DEC-02:** Ratify `DIST-POL-01..04` and `ATT-POL-01..05` policy defaults before enabling `DISTRIBUTION_ENABLED` / `ATTENTION_ENABLED` in pilot.

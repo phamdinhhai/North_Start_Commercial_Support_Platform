@@ -18,93 +18,10 @@ import type {
   IdentityUnlinkRecordView,
   RecordIdentityCandidateInput,
 } from '../../ports/identity-graph';
-import type { PostgresService, SqlExecutor } from '../postgres/postgres.service';
+import type { PostgresService } from '../postgres/postgres.service';
+import { detectDownstreamReferences, extractTypedUuidRefs } from './pg-identity-downstream';
 
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-export function extractTypedUuidRefs(refs: readonly string[]): {
-  readonly customerIds: readonly string[];
-  readonly leadIds: readonly string[];
-  readonly organizationIds: readonly string[];
-  readonly contactPointIds: readonly string[];
-} {
-  const customerIds: string[] = [];
-  const leadIds: string[] = [];
-  const organizationIds: string[] = [];
-  const contactPointIds: string[] = [];
-  for (const raw of refs) {
-    const trimmed = raw.trim();
-    const idx = trimmed.indexOf(':');
-    if (idx <= 0) continue;
-    const prefix = trimmed.slice(0, idx).toLowerCase();
-    const id = trimmed.slice(idx + 1).trim();
-    if (!UUID_RE.test(id)) continue;
-    if (prefix === 'customer') customerIds.push(id);
-    else if (prefix === 'lead') leadIds.push(id);
-    else if (prefix === 'organization') organizationIds.push(id);
-    else if (prefix === 'contact_point') contactPointIds.push(id);
-  }
-  return { customerIds, leadIds, organizationIds, contactPointIds };
-}
-
-export async function detectDownstreamReferences(
-  exec: SqlExecutor,
-  workspaceId: string,
-  refs: readonly string[],
-): Promise<boolean> {
-  const { customerIds, leadIds, organizationIds, contactPointIds } = extractTypedUuidRefs(refs);
-  if (
-    customerIds.length === 0 &&
-    leadIds.length === 0 &&
-    organizationIds.length === 0 &&
-    contactPointIds.length === 0
-  ) {
-    return false;
-  }
-  const res = await exec.query<{ exists_ref: boolean }>(
-    `SELECT (
-       EXISTS (
-         SELECT 1 FROM crm_deal
-          WHERE workspace_id = $1
-            AND ((cardinality($2::uuid[]) > 0 AND customer_id = ANY($2::uuid[]))
-              OR (cardinality($3::uuid[]) > 0 AND lead_id = ANY($3::uuid[])))
-       )
-       OR EXISTS (
-         SELECT 1 FROM crm_order
-          WHERE workspace_id = $1
-            AND ((cardinality($2::uuid[]) > 0 AND customer_id = ANY($2::uuid[]))
-              OR (cardinality($3::uuid[]) > 0 AND lead_id = ANY($3::uuid[])))
-       )
-       OR EXISTS (
-         SELECT 1 FROM handoff
-          WHERE workspace_id = $1
-            AND cardinality($3::uuid[]) > 0 AND lead_id = ANY($3::uuid[])
-       )
-       OR EXISTS (
-         SELECT 1 FROM crm_customer_lead_link
-          WHERE workspace_id = $1
-            AND ((cardinality($2::uuid[]) > 0 AND customer_id = ANY($2::uuid[]))
-              OR (cardinality($3::uuid[]) > 0 AND lead_id = ANY($3::uuid[])))
-       )
-       OR EXISTS (
-         SELECT 1 FROM crm_customer_organization_link
-          WHERE workspace_id = $1
-            AND cardinality($4::uuid[]) > 0 AND organization_id = ANY($4::uuid[])
-       )
-       OR EXISTS (
-         SELECT 1 FROM crm_contact_point cp
-          WHERE cp.workspace_id = $1
-            AND cardinality($5::uuid[]) > 0 AND cp.id = ANY($5::uuid[])
-            AND (
-              EXISTS (SELECT 1 FROM crm_deal d WHERE d.workspace_id = $1 AND d.customer_id = cp.customer_id)
-              OR EXISTS (SELECT 1 FROM crm_order o WHERE o.workspace_id = $1 AND o.customer_id = cp.customer_id)
-            )
-       )
-     ) AS exists_ref`,
-    [workspaceId, customerIds, leadIds, organizationIds, contactPointIds],
-  );
-  return Boolean(res.rows[0]?.exists_ref);
-}
+export { detectDownstreamReferences, extractTypedUuidRefs };
 
 function iso(v: Date | string): string {
   return v instanceof Date ? v.toISOString() : String(v);

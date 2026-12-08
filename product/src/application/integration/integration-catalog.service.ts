@@ -241,7 +241,7 @@ export class IntegrationCatalogService {
       {
         id: 'hubspot',
         name: 'HubSpot',
-        scopeSummary: 'Danh bạ, công ty và cơ hội kinh doanh từ HubSpot CRM',
+        scopeSummary: 'Tùy chọn tương tác/di trú CRM ngoài (không bắt buộc để vận hành Native CRM của North Start)',
         status: 'CONFIGURATION_REQUIRED',
         liveConnectable: false,
         syntheticVerified: true,
@@ -261,11 +261,12 @@ export class IntegrationCatalogService {
           disconnection: true,
           credentialRefresh: true,
         },
-        requirementsSummary: 'Cần ứng dụng HubSpot OAuth hoặc Private App được cấp quyền đọc trên portal chỉ định.',
+        requirementsSummary: 'Tích hợp CRM ngoài tùy chọn cho nhu cầu di trú dữ liệu hoặc đồng tồn tại doanh nghiệp (ADR-013); North Start Native CRM vận hành độc lập mà không cần HubSpot.',
         missingPrerequisites: [
+          'Đang ở trạng thái tùy chọn/hoãn ưu tiên (deferred) so với lộ trình Native CRM cốt lõi',
           'Chưa cấu hình HubSpot App và portal thử nghiệm cho kết nối trực tiếp',
         ],
-        nextAction: 'Cấu hình ứng dụng HubSpot chỉ đọc cho portal thử nghiệm.',
+        nextAction: 'Không bắt buộc khi khởi tạo. Chỉ bật khi có nhu cầu di trú hoặc đồng tồn tại HubSpot CRM (ADR-013).',
         connectors: validateExecutableRegistry(CONNECTOR_REGISTRY.hubspot, this.composedConnectorIds),
       },
     ];
