@@ -225,6 +225,7 @@ export function WorkflowAutomationTab() {
               type="button"
               size="sm"
               variant={killSwitch ? 'default' : 'destructive'}
+              aria-pressed={killSwitch}
               disabled={busy !== null || loading}
               data-testid="automation-kill-switch-toggle"
               onClick={() => void saveRules(!killSwitch, rules, !killSwitch ? 'Đã kích hoạt Global Kill-Switch.' : 'Đã tắt Global Kill-Switch.')}
@@ -258,11 +259,13 @@ export function WorkflowAutomationTab() {
       </Card>
 
       <ErrorNotice message={error || actionError} />
-      {statusMessage && (
-        <p role="status" className="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-xs text-emerald-950">
-          {statusMessage}
-        </p>
-      )}
+      <div role="status" aria-live="polite">
+        {statusMessage && (
+          <p className="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-xs text-emerald-950">
+            {statusMessage}
+          </p>
+        )}
+      </div>
 
       <Card>
         <CardHeader className="flex-row flex-wrap items-center justify-between gap-2">
@@ -341,8 +344,8 @@ export function WorkflowAutomationTab() {
             <RefreshCw className={`mr-1.5 size-3.5 ${loading ? 'animate-spin' : ''}`} /> Làm mới
           </Button>
         </CardHeader>
-        <CardContent>
-          {loading && <p role="status" className="py-4 text-sm text-muted-foreground">Đang tải nhật ký tự động hóa…</p>}
+        <CardContent aria-busy={loading}>
+          {loading && <p role="status" aria-live="polite" className="py-4 text-sm text-muted-foreground">Đang tải nhật ký tự động hóa…</p>}
           {!loading && runs.length === 0 && (
             <EmptyState title="Chưa có lượt đánh giá tự động hóa nào">
               Nhấn “Chạy thử (Dry-run)” để kiểm tra các quy tắc mà không phát hành cảnh báo thực.
@@ -350,14 +353,14 @@ export function WorkflowAutomationTab() {
           )}
           {!loading && runs.length > 0 && (
             <div className="overflow-x-auto">
-              <table className="w-full border-collapse text-left text-xs">
+              <table className="w-full border-collapse text-left text-xs" aria-label="Nhật ký chạy tự động hóa nội bộ">
                 <thead>
                   <tr className="border-b text-muted-foreground">
-                    <th className="py-2 pr-3 font-medium">Thời điểm</th>
-                    <th className="py-2 pr-3 font-medium">Chế độ</th>
-                    <th className="py-2 pr-3 font-medium">Trạng thái</th>
-                    <th className="py-2 pr-3 font-medium">Người kích hoạt</th>
-                    <th className="py-2 font-medium">Phát hiện (Findings)</th>
+                    <th scope="col" className="py-2 pr-3 font-medium">Thời điểm</th>
+                    <th scope="col" className="py-2 pr-3 font-medium">Chế độ</th>
+                    <th scope="col" className="py-2 pr-3 font-medium">Trạng thái</th>
+                    <th scope="col" className="py-2 pr-3 font-medium">Người kích hoạt</th>
+                    <th scope="col" className="py-2 font-medium">Phát hiện (Findings)</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y">

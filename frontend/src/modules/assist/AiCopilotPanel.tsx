@@ -168,12 +168,12 @@ export function AiCopilotPanel(props: AiCopilotPanelProps) {
       <CardHeader className="flex-row flex-wrap items-center justify-between gap-3">
         <div>
           <CardTitle className="flex items-center gap-2 text-base">
-            <Sparkles className="size-4 text-teal-700" />
+            <Sparkles className="size-4 text-teal-700" aria-hidden="true" />
             AI Sales Copilot · Trợ lý tư vấn 4 tầng
           </CardTitle>
           <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
             <Badge variant="outline" className="border-amber-300 bg-amber-50 text-amber-950" data-testid="copilot-i03-badge">
-              <ShieldAlert className="mr-1 size-3" />
+              <ShieldAlert className="mr-1 size-3" aria-hidden="true" />
               Chỉ tạo nháp — cần nhân sự xem xét, không tự gửi
             </Badge>
             <Badge variant="outline">I-03 · Draft-only</Badge>
@@ -184,14 +184,24 @@ export function AiCopilotPanel(props: AiCopilotPanelProps) {
           size="sm"
           onClick={() => void analyze()}
           disabled={loading}
+          aria-busy={loading}
           data-testid="copilot-analyze-button"
         >
-          <Sparkles className="mr-1.5 size-4" />
+          <Sparkles className="mr-1.5 size-4" aria-hidden="true" />
           {loading ? 'Đang phân tích…' : 'Phân tích & Gợi ý trả lời (AI Copilot)'}
         </Button>
       </CardHeader>
 
-      <CardContent className="space-y-4 text-sm">
+      <CardContent className="space-y-4 text-sm" aria-busy={loading}>
+        <div role="status" aria-live="polite" className="sr-only">
+          {copied
+            ? 'Đã sao chép nháp phản hồi vào bộ nhớ tạm.'
+            : loading
+              ? 'Đang phân tích bằng AI Sales Copilot…'
+              : analysis
+                ? 'Đã hoàn tất phân tích AI Sales Copilot.'
+                : ''}
+        </div>
         <ErrorNotice message={error} />
 
         {!analysis && !loading && !error && (
@@ -296,10 +306,11 @@ export function AiCopilotPanel(props: AiCopilotPanelProps) {
                   size="sm"
                   variant="outline"
                   disabled={!draftText}
+                  aria-label="Sao chép nháp phản hồi từ AI Copilot"
                   onClick={() => void copyDraft(draftText)}
                   data-testid="copilot-copy-draft-button"
                 >
-                  {copied ? <Check className="mr-1.5 size-3.5 text-emerald-700" /> : <Copy className="mr-1.5 size-3.5" />}
+                  {copied ? <Check className="mr-1.5 size-3.5 text-emerald-700" aria-hidden="true" /> : <Copy className="mr-1.5 size-3.5" aria-hidden="true" />}
                   {copied ? 'Đã sao chép nháp' : 'Sao chép nháp'}
                 </Button>
               </div>

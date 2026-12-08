@@ -153,9 +153,9 @@ export function DistributionCenterTab() {
             </Button>
           </div>
         </CardHeader>
-        <CardContent>
+        <CardContent aria-busy={loading}>
           <ErrorNotice message={error} />
-          {loading && !error && <p role="status" className="py-6 text-sm text-muted-foreground">Đang tải danh sách đề xuất phân bổ…</p>}
+          {loading && !error && <p role="status" aria-live="polite" className="py-6 text-sm text-muted-foreground">Đang tải danh sách đề xuất phân bổ…</p>}
           {!loading && !error && items.length === 0 && (
             <EmptyState title="Chưa có đề xuất phân bổ nào">
               Bạn có thể tạo đề xuất phân bổ từ trang Báo cáo & Ngoại lệ quản lý mà không làm thay đổi trách nhiệm tự động.
@@ -163,15 +163,15 @@ export function DistributionCenterTab() {
           )}
           {!loading && !error && items.length > 0 && (
             <div className="overflow-x-auto">
-              <table className="w-full border-collapse text-left text-xs">
+              <table className="w-full border-collapse text-left text-xs" aria-label="Danh sách đề xuất phân bổ Lead">
                 <thead>
                   <tr className="border-b text-muted-foreground">
-                    <th className="py-2.5 pr-3 font-medium">Lead</th>
-                    <th className="py-2.5 pr-3 font-medium">Sales đề xuất</th>
-                    <th className="py-2.5 pr-3 font-medium">Trạng thái</th>
-                    <th className="py-2.5 pr-3 font-medium">Công suất / Chiến lược</th>
-                    <th className="py-2.5 pr-3 font-medium">Hạn hiệu lực</th>
-                    <th className="py-2.5 text-right font-medium">Hồ sơ</th>
+                    <th scope="col" className="py-2.5 pr-3 font-medium">Lead</th>
+                    <th scope="col" className="py-2.5 pr-3 font-medium">Sales đề xuất</th>
+                    <th scope="col" className="py-2.5 pr-3 font-medium">Trạng thái</th>
+                    <th scope="col" className="py-2.5 pr-3 font-medium">Công suất / Chiến lược</th>
+                    <th scope="col" className="py-2.5 pr-3 font-medium">Hạn hiệu lực</th>
+                    <th scope="col" className="py-2.5 text-right font-medium">Hồ sơ</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y">

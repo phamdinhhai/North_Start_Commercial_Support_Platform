@@ -260,8 +260,8 @@ export function AttentionSlaTab() {
               <RefreshCw className={`mr-1.5 size-3.5 ${loading ? 'animate-spin' : ''}`} /> Làm mới
             </Button>
           </CardHeader>
-          <CardContent>
-            {loading && <p role="status" className="py-4 text-sm text-muted-foreground">Đang tải danh sách nghĩa vụ Attention…</p>}
+          <CardContent aria-busy={loading}>
+            {loading && <p role="status" aria-live="polite" className="py-4 text-sm text-muted-foreground">Đang tải danh sách nghĩa vụ Attention…</p>}
             {!loading && obligations.length === 0 && (
               <EmptyState title="Chưa có nghĩa vụ phản hồi đang mở">
                 Độ đầy đủ nguồn bên ngoài vẫn là UNKNOWN cho tới khi đồng bộ xác nhận.
@@ -309,9 +309,11 @@ export function AttentionSlaTab() {
               </p>
             </CardHeader>
             <CardContent>
-              <form className="space-y-3.5 text-xs" onSubmit={event => void savePolicy(event)}>
+              <form className="space-y-3.5 text-xs" onSubmit={event => void savePolicy(event)} aria-busy={saving}>
                 <ErrorNotice message={saveError} />
-                {saveMessage && <p role="status" className="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-emerald-900">{saveMessage}</p>}
+                <div role="status" aria-live="polite">
+                  {saveMessage && <p className="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-emerald-900">{saveMessage}</p>}
+                </div>
 
                 <label className="flex items-center gap-2 font-medium">
                   <input type="checkbox" checked={enabled} onChange={e => setEnabled(e.target.checked)} />
@@ -392,7 +394,7 @@ export function AttentionSlaTab() {
 
                 <div className="grid gap-1.5">
                   <Label>Ngày làm việc trong tuần</Label>
-                  <div className="flex flex-wrap gap-1.5">
+                  <div className="flex flex-wrap gap-1.5" role="group" aria-label="Ngày làm việc trong tuần">
                     {WEEKDAYS.map(([day, label]) => {
                       const active = workDays.includes(day);
                       return (
@@ -401,6 +403,7 @@ export function AttentionSlaTab() {
                           type="button"
                           size="sm"
                           variant={active ? 'default' : 'outline'}
+                          aria-pressed={active}
                           className="h-7 px-2.5 text-xs"
                           onClick={() => toggleDay(day)}
                         >

@@ -197,7 +197,7 @@ export function LeadOrdersPanel({ leadId, revision }: { readonly leadId: string;
       <CardHeader className="flex-row flex-wrap items-center justify-between gap-2">
         <div>
           <CardTitle className="flex items-center gap-2 text-base">
-            <Receipt className="size-4 text-primary" /> Đơn ghi danh & Đối soát thanh toán (ADR-008)
+            <Receipt className="size-4 text-primary" aria-hidden="true" /> Đơn ghi danh & Đối soát thanh toán (ADR-008)
           </CardTitle>
           <p className="mt-1 text-xs text-muted-foreground">
             Phân biệt rõ thanh toán do Sales ghi nhận (Claimed) và doanh thu đã đối soát chứng từ (Corroborated).
@@ -208,17 +208,20 @@ export function LeadOrdersPanel({ leadId, revision }: { readonly leadId: string;
             type="button"
             size="sm"
             variant="outline"
+            aria-expanded={showOrderForm}
             onClick={() => setShowOrderForm(prev => !prev)}
             data-testid="toggle-create-order-button"
           >
-            <PlusCircle className="mr-1.5 size-3.5" />
+            <PlusCircle className="mr-1.5 size-3.5" aria-hidden="true" />
             {showOrderForm ? 'Đóng biểu mẫu' : 'Tạo đơn ghi danh'}
           </Button>
         )}
       </CardHeader>
-      <CardContent className="space-y-4 text-xs">
+      <CardContent className="space-y-4 text-xs" aria-busy={busy !== null}>
         <ErrorNotice message={error} />
-        {notice && <p role="status" className="rounded-lg border border-teal-200 bg-teal-50 p-3 text-teal-950">{notice}</p>}
+        <div role="status" aria-live="polite">
+          {notice && <p className="rounded-lg border border-teal-200 bg-teal-50 p-3 text-teal-950">{notice}</p>}
+        </div>
 
         {showOrderForm && canCreate && (
           <form
@@ -296,6 +299,7 @@ export function LeadOrdersPanel({ leadId, revision }: { readonly leadId: string;
                           type="button"
                           size="sm"
                           variant="outline"
+                          aria-expanded={paymentOrderId === order.orderId}
                           onClick={() => setPaymentOrderId(paymentOrderId === order.orderId ? null : order.orderId)}
                           data-testid={`toggle-payment-form-${order.orderId}`}
                         >
@@ -313,8 +317,9 @@ export function LeadOrdersPanel({ leadId, revision }: { readonly leadId: string;
                     >
                       <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
                         <div className="grid gap-1">
-                          <Label className="text-xs">Loại bút toán</Label>
+                          <Label htmlFor={`pay-kind-${order.orderId}`} className="text-xs">Loại bút toán</Label>
                           <select
+                            id={`pay-kind-${order.orderId}`}
                             value={entryKind}
                             onChange={e => setEntryKind(e.target.value as 'deposit' | 'payment' | 'refund')}
                             className="h-9 rounded-md border bg-background px-2 text-xs"
@@ -325,8 +330,9 @@ export function LeadOrdersPanel({ leadId, revision }: { readonly leadId: string;
                           </select>
                         </div>
                         <div className="grid gap-1">
-                          <Label className="text-xs">Số tiền ({currency}) *</Label>
+                          <Label htmlFor={`pay-amount-${order.orderId}`} className="text-xs">Số tiền ({currency}) *</Label>
                           <Input
+                            id={`pay-amount-${order.orderId}`}
                             type="number"
                             min={1}
                             required
@@ -336,8 +342,9 @@ export function LeadOrdersPanel({ leadId, revision }: { readonly leadId: string;
                           />
                         </div>
                         <div className="grid gap-1">
-                          <Label className="text-xs">Phương thức</Label>
+                          <Label htmlFor={`pay-method-${order.orderId}`} className="text-xs">Phương thức</Label>
                           <select
+                            id={`pay-method-${order.orderId}`}
                             value={paymentMethod}
                             onChange={e => setPaymentMethod(e.target.value)}
                             className="h-9 rounded-md border bg-background px-2 text-xs"
@@ -349,8 +356,9 @@ export function LeadOrdersPanel({ leadId, revision }: { readonly leadId: string;
                           </select>
                         </div>
                         <div className="grid gap-1">
-                          <Label className="text-xs">Mã chứng từ / UNC *</Label>
+                          <Label htmlFor={`pay-evidence-${order.orderId}`} className="text-xs">Mã chứng từ / UNC *</Label>
                           <Input
+                            id={`pay-evidence-${order.orderId}`}
                             required
                             value={evidenceRef}
                             onChange={e => setEvidenceRef(e.target.value)}

@@ -1,5 +1,5 @@
 import { Activity, Plug, RefreshCw, ShieldCheck, Wrench } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { HttpError } from 'ra-core';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -186,7 +186,7 @@ function SyncHealthRow({
         )}
       </div>
       {syncResult && (
-        <p className="mt-2 rounded-md bg-muted/50 px-2.5 py-1.5 text-xs text-foreground">
+        <p role="status" aria-live="polite" className="mt-2 rounded-md bg-muted/50 px-2.5 py-1.5 text-xs text-foreground">
           Trạng thái: <strong>{syncResult.state}</strong> · Chế độ: <strong>{syncResult.executionMode}</strong>
           {' · '}Bản ghi: <strong>{syncResult.recordsAcquired ?? 'UNKNOWN'}</strong> (độ đầy đủ {syncResult.completeness}). {syncResult.nextAction}
         </p>
@@ -220,7 +220,7 @@ export function IntegrationsPage() {
 }
 
 function WorkspaceIntegrations() {
-  const { session } = useSession();
+  const { session, generation } = useSession();
   const manage = NorthStartPermissionProvider.canManage(session);
   const admin = NorthStartPermissionProvider.canAdmin(session);
   const [receiptRevision, setReceiptRevision] = useState(0);
@@ -231,8 +231,49 @@ function WorkspaceIntegrations() {
   const syncReport = manage && sync.data?.workspaceId === session.context?.workspaceId ? sync.data : undefined;
   const connections = useRemote<{ items: readonly ConnectionJobsSummary[] }>(
     admin ? '/v1/source-integrations/connections' : null, receiptRevision);
-  const hybrid = useRemote<ConnectorHealthReport>(manage ? '/v1/integration/health' : null, receiptRevision);
-  const report = manage && hybrid.data?.workspaceId === session.context?.workspaceId ? hybrid.data : undefined;
+  const [hybridState, setHybridState] = useState<{
+    data?: ConnectorHealthReport;
+    loading: boolean;
+    disabled: boolean;
+    error?: string;
+  }>({ loading: false, disabled: false });
+
+  useEffect(() => {
+    if (!manage || !showDiagnostics) {
+      setHybridState({ loading: false, disabled: false });
+      return;
+    }
+    let alive = true;
+    const controller = new AbortController();
+    setHybridState({ loading: true, disabled: false });
+    northStart
+      .request<ConnectorHealthReport>('/v1/integration/health', {
+        signal: controller.signal,
+        redirectOnForbidden: false,
+      })
+      .then(data => {
+        if (alive) setHybridState({ data, loading: false, disabled: false });
+      })
+      .catch(cause => {
+        if (!alive) return;
+        if (cause instanceof DOMException && cause.name === 'AbortError') return;
+        if (cause instanceof HttpError && cause.status === 404) {
+          setHybridState({ loading: false, disabled: true });
+          return;
+        }
+        setHybridState({
+          loading: false,
+          disabled: false,
+          error: cause instanceof Error ? cause.message : 'Không thể tải báo cáo đo lường AIL.',
+        });
+      });
+    return () => {
+      alive = false;
+      controller.abort();
+    };
+  }, [manage, showDiagnostics, receiptRevision, generation]);
+
+  const report = manage && hybridState.data?.workspaceId === session.context?.workspaceId ? hybridState.data : undefined;
   const enrollments = report?.enrollments ?? [];
   const apiEnrollments = enrollments.filter(enrollment => apiSurfaceNames.has(enrollment.providerSurface));
   const browserEnrollments = enrollments.filter(enrollment => browserSurfaces.has(enrollment.providerSurface));
@@ -249,10 +290,10 @@ function WorkspaceIntegrations() {
     { label: 'Tổng kết nối synthetic', value: admin ? connections.data?.items?.length ?? (connections.loading ? '…' : 'UNKNOWN') : 'Quyền Admin' },
     { label: 'Receipt API synthetic', value: report
       ? apiEnrollments.reduce((total, enrollment) => total + enrollment.delivery.receiptCount, 0)
-      : manage ? (hybrid.loading ? '…' : 'UNKNOWN') : 'Quyền quản lý' },
+      : manage ? (hybridState.disabled ? 'Tắt (Live)' : hybridState.loading ? '…' : 'UNKNOWN') : 'Quyền quản lý' },
     { label: 'Receipt Browser Companion', value: report
       ? browserEnrollments.reduce((total, enrollment) => total + enrollment.delivery.receiptCount, 0)
-      : manage ? (hybrid.loading ? '…' : 'UNKNOWN') : 'Quyền quản lý' },
+      : manage ? (hybridState.disabled ? 'Tắt (Live)' : hybridState.loading ? '…' : 'UNKNOWN') : 'Quyền quản lý' },
   ];
 
   return (
@@ -378,8 +419,17 @@ function WorkspaceIntegrations() {
                     <CardTitle className="flex items-center gap-2 text-base"><Plug className="size-4" /> Đọc API synthetic</CardTitle>
                   </CardHeader>
                   <CardContent>
-                    {hybrid.error ? <ErrorNotice message={hybrid.error} />
-                      : hybrid.loading ? <p className="text-sm text-muted-foreground">Đang tải receipt…</p>
+                    {hybridState.disabled ? (
+                      <p
+                        role="status"
+                        aria-live="polite"
+                        data-testid="ail-telemetry-disabled"
+                        className="rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs text-slate-700"
+                      >
+                        Experimental AIL telemetry disabled (normal in live mode) · Đo lường thử nghiệm AIL đang tắt trong chế độ live.
+                      </p>
+                    ) : hybridState.error ? <ErrorNotice message={hybridState.error} />
+                      : hybridState.loading ? <p role="status" aria-live="polite" className="text-sm text-muted-foreground">Đang tải receipt…</p>
                         : !report ? <p className="text-sm text-muted-foreground">Trạng thái báo cáo UNKNOWN.</p>
                           : <>
                             <p className="text-sm text-muted-foreground">Dữ liệu thử nghiệm. Kết nối live chưa được xác minh.</p>
@@ -401,12 +451,27 @@ function WorkspaceIntegrations() {
                   </CardHeader>
                   <CardContent>
                     <p className="text-sm text-muted-foreground">Cài đặt extension: UNKNOWN.</p>
-                    {report && <>
+                    {hybridState.disabled ? (
+                      <p
+                        role="status"
+                        aria-live="polite"
+                        data-testid="ail-telemetry-disabled-companion"
+                        className="mt-3 rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs text-slate-700"
+                      >
+                        Experimental AIL telemetry disabled (normal in live mode) · Đo lường thử nghiệm AIL đang tắt trong chế độ live.
+                      </p>
+                    ) : hybridState.error ? (
+                      <div className="mt-3"><ErrorNotice message={hybridState.error} /></div>
+                    ) : hybridState.loading ? (
+                      <p role="status" aria-live="polite" className="mt-3 text-sm text-muted-foreground">Đang tải receipt…</p>
+                    ) : report ? <>
                       <p className="mt-3 text-sm text-muted-foreground">Các enrollment có thể dùng Browser Companion. Tổng receipt tính theo enrollment.</p>
                       {browserEnrollments.length
                         ? <EnrollmentRows enrollments={browserEnrollments} />
                         : <p className="mt-3 text-sm text-muted-foreground">Chưa có enrollment Browser Companion trong báo cáo.</p>}
-                    </>}
+                    </> : (
+                      <p className="mt-3 text-sm text-muted-foreground">Trạng thái báo cáo UNKNOWN.</p>
+                    )}
                     <p className="mt-4 rounded-lg bg-amber-50 p-3 text-xs leading-6 text-amber-900">
                       Gửi đi: P3 SEND_UNRESOLVED · P4 NOT_TESTED · P5 NOT_VERIFIED.
                     </p>

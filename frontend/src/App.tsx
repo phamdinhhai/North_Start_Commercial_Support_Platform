@@ -1,5 +1,5 @@
 /** Atomic CRM root adaptation: injected North Start providers; no Supabase or persisted cache. */
-import {lazy,useEffect,useMemo} from 'react';
+import {Suspense,lazy,useEffect,useMemo} from 'react';
 import {CoreAdminContext,CoreAdminUI,CustomRoutes,Resource,memoryStore} from 'ra-core';
 import {QueryClient} from '@tanstack/react-query';
 import {Route} from 'react-router';
@@ -25,6 +25,12 @@ const KnowledgePage = lazy(() => import('@/modules/knowledge/KnowledgePage').the
 const OperationsCenterPage = lazy(() => import('@/modules/operations/OperationsCenterPage').then(module => ({ default: module.OperationsCenterPage })));
 const RevenueIntelligencePage = lazy(() => import('@/modules/revenue/RevenueIntelligencePage').then(module => ({ default: module.RevenueIntelligencePage })));
 
+const RouteFallback = (
+  <div role="status" aria-live="polite" className="grid min-h-[40vh] place-items-center text-sm text-muted-foreground">
+    Đang tải không gian làm việc…
+  </div>
+);
+
 function Workspace(){const {session,generation}=useSession();return session.authenticated?<WorkspaceAdmin key={generation}/>:<LoginPage/>;}
 function WorkspaceAdmin() {
   const { session } = useSession();
@@ -35,26 +41,28 @@ function WorkspaceAdmin() {
   useEffect(() => () => { void queryClient.cancelQueries(); queryClient.clear(); }, [queryClient]);
   return <CoreAdminContext dataProvider={NorthStartDataProvider} authProvider={NorthStartAuthProvider}
     queryClient={queryClient} store={store} i18nProvider={i18nProvider}>
-    <CoreAdminUI layout={Layout} dashboard={Overview} disableTelemetry loginPage={LoginPage}>
-      <Resource name="leads" options={{ label: 'Khách tiềm năng' }} list={LeadList} show={LeadDetail}
-        create={NorthStartPermissionProvider.canIntake(session) ? LeadCreate : undefined} />
-      <CustomRoutes>
-        <Route path="/access-denied" element={<EmptyState title="Bạn không có quyền truy cập">
-          Chọn mục được phép trong menu hoặc đăng nhập đúng tài khoản.
-        </EmptyState>} />
-        <Route path="/inbox" element={<InboxPage />} />
-        <Route path="/customers" element={<CustomerDirectoryPage />} />
-        <Route path="/pipeline" element={<EducationPipelinePage />} />
-        <Route path="/tasks" element={<TasksPage />} />
-        <Route path="/ads" element={<AdsPage />} />
-        <Route path="/knowledge" element={<KnowledgePage />} />
-        <Route path="/operations" element={<OperationsCenterPage />} />
-        <Route path="/intelligence" element={<RevenueIntelligencePage />} />
-        <Route path="/integrations" element={<IntegrationsPage />} />
-        <Route path="/reports" element={<ReportsPage />} />
-        <Route path="/settings" element={<SettingsPage />} />
-      </CustomRoutes>
-    </CoreAdminUI>
+    <Suspense fallback={RouteFallback}>
+      <CoreAdminUI layout={Layout} dashboard={Overview} disableTelemetry loginPage={LoginPage}>
+        <Resource name="leads" options={{ label: 'Khách tiềm năng' }} list={LeadList} show={LeadDetail}
+          create={NorthStartPermissionProvider.canIntake(session) ? LeadCreate : undefined} />
+        <CustomRoutes>
+          <Route path="/access-denied" element={<EmptyState title="Bạn không có quyền truy cập">
+            Chọn mục được phép trong menu hoặc đăng nhập đúng tài khoản.
+          </EmptyState>} />
+          <Route path="/inbox" element={<InboxPage />} />
+          <Route path="/customers" element={<CustomerDirectoryPage />} />
+          <Route path="/pipeline" element={<EducationPipelinePage />} />
+          <Route path="/tasks" element={<TasksPage />} />
+          <Route path="/ads" element={<AdsPage />} />
+          <Route path="/knowledge" element={<KnowledgePage />} />
+          <Route path="/operations" element={<OperationsCenterPage />} />
+          <Route path="/intelligence" element={<RevenueIntelligencePage />} />
+          <Route path="/integrations" element={<IntegrationsPage />} />
+          <Route path="/reports" element={<ReportsPage />} />
+          <Route path="/settings" element={<SettingsPage />} />
+        </CustomRoutes>
+      </CoreAdminUI>
+    </Suspense>
   </CoreAdminContext>;
 }
 export default function App(){return <SessionProvider><Workspace/></SessionProvider>;}

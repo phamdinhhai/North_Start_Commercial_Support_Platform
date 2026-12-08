@@ -128,6 +128,17 @@ export function NativeConversationPanel() {
     };
   }, [generation]);
 
+  useEffect(() => {
+    if (!selectedCanonicalId && !contextLoading && !contextError && !contextData) return;
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key !== 'Escape' || event.defaultPrevented) return;
+      if (document.querySelector('[role="dialog"][aria-modal="true"], [data-slot="dialog-content"]')) return;
+      resetProtectedContext();
+    }
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [selectedCanonicalId, contextLoading, contextError, contextData]);
+
   const contextItem = contextData?.item ?? null;
 
   return (
@@ -151,7 +162,7 @@ export function NativeConversationPanel() {
             {error}
           </p>
         ) : !items.length ? (
-          <p role="status" className="py-10 text-center text-sm text-muted-foreground">
+          <p role="status" aria-live="polite" className="py-10 text-center text-sm text-muted-foreground">
             {loading ? 'Đang tải hội thoại…' : 'Chưa có hội thoại trong phạm vi bạn có quyền truy cập.'}
           </p>
         ) : (
@@ -177,6 +188,7 @@ export function NativeConversationPanel() {
                           type="button"
                           size="sm"
                           variant={isSelected ? 'default' : 'outline'}
+                          aria-pressed={isSelected}
                           disabled={contextLoading && isSelected}
                           data-testid={`inspect-protected-context-${item.conversationId}`}
                           onClick={() => void openProtectedContext(item)}
@@ -260,14 +272,20 @@ export function NativeConversationPanel() {
               </div>
               <div className="flex items-center gap-2">
                 <Badge variant="outline">Chỉ đọc · Gửi tin bị khóa</Badge>
-                <Button type="button" size="sm" variant="ghost" onClick={resetProtectedContext}>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  aria-label="Đóng ngữ cảnh hội thoại được bảo vệ"
+                  onClick={resetProtectedContext}
+                >
                   Đóng
                 </Button>
               </div>
             </div>
 
             {contextLoading && (
-              <p role="status" className="mt-4 text-sm text-muted-foreground">
+              <p role="status" aria-live="polite" className="mt-4 text-sm text-muted-foreground">
                 Đang đọc ngữ cảnh hội thoại theo quyền hiện tại…
               </p>
             )}

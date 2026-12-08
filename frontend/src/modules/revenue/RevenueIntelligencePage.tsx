@@ -95,6 +95,7 @@ export function RevenueIntelligencePage() {
                   type="button"
                   size="sm"
                   variant={windowKey === key ? 'default' : 'ghost'}
+                  aria-pressed={windowKey === key}
                   className="h-7 px-2.5 text-xs"
                   onClick={() => setWindowKey(key)}
                   data-testid={`revenue-window-${key}`}
@@ -103,8 +104,8 @@ export function RevenueIntelligencePage() {
                 </Button>
               ))}
             </div>
-            <Button size="sm" variant="outline" disabled={loading} onClick={() => setRevision(v => v + 1)}>
-              <RefreshCw className={`mr-1.5 size-3.5 ${loading ? 'animate-spin' : ''}`} /> Làm mới
+            <Button size="sm" variant="outline" disabled={loading} aria-label="Làm mới dữ liệu Revenue Intelligence" onClick={() => setRevision(v => v + 1)}>
+              <RefreshCw className={`mr-1.5 size-3.5 ${loading ? 'animate-spin' : ''}`} aria-hidden="true" /> Làm mới
             </Button>
           </div>
         }
@@ -128,7 +129,9 @@ export function RevenueIntelligencePage() {
       </div>
 
       <ErrorNotice message={error} />
-      {loading && <p role="status" className="text-sm text-muted-foreground">Đang tải dữ liệu Revenue Intelligence…</p>}
+      <div role="status" aria-live="polite">
+        {loading && <p className="text-sm text-muted-foreground">Đang tải dữ liệu Revenue Intelligence…</p>}
+      </div>
 
       {/* Currency-Safe Revenue Corroboration Cards (Never summing mixed currencies) */}
       <section className="space-y-3" data-testid="currency-safe-revenue-section">
@@ -208,17 +211,17 @@ export function RevenueIntelligencePage() {
             </EmptyState>
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full border-collapse text-left text-xs">
+              <table className="w-full border-collapse text-left text-xs" aria-label="Bảng phân bổ Acquisition-to-Revenue">
                 <thead>
                   <tr className="border-b text-muted-foreground">
-                    <th className="py-2.5 pr-3 font-medium">Kênh</th>
-                    <th className="py-2.5 pr-3 font-medium text-right">Lead</th>
-                    <th className="py-2.5 pr-3 font-medium text-right">Deal</th>
-                    <th className="py-2.5 pr-3 font-medium text-right">Won (claim)</th>
-                    <th className="py-2.5 pr-3 font-medium text-right">Đơn xác minh</th>
-                    <th className="py-2.5 pr-3 font-medium text-right">Doanh thu Last-Touch</th>
-                    <th className="py-2.5 pr-3 font-medium text-right">Doanh thu First-Touch</th>
-                    <th className="py-2.5 text-right font-medium">ROAS</th>
+                    <th scope="col" className="py-2.5 pr-3 font-medium">Kênh</th>
+                    <th scope="col" className="py-2.5 pr-3 font-medium text-right">Lead</th>
+                    <th scope="col" className="py-2.5 pr-3 font-medium text-right">Deal</th>
+                    <th scope="col" className="py-2.5 pr-3 font-medium text-right">Won (claim)</th>
+                    <th scope="col" className="py-2.5 pr-3 font-medium text-right">Đơn xác minh</th>
+                    <th scope="col" className="py-2.5 pr-3 font-medium text-right">Doanh thu Last-Touch</th>
+                    <th scope="col" className="py-2.5 pr-3 font-medium text-right">Doanh thu First-Touch</th>
+                    <th scope="col" className="py-2.5 text-right font-medium">ROAS</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y">
@@ -299,12 +302,12 @@ export function RevenueIntelligencePage() {
               <p className="text-xs text-muted-foreground">Chưa có dữ liệu cohort trạng thái (trạng thái: UNKNOWN).</p>
             ) : (
               <div className="overflow-x-auto">
-                <table className="w-full border-collapse text-left text-xs">
+                <table className="w-full border-collapse text-left text-xs" aria-label="Bảng Status Occurrence Cohort">
                   <thead>
                     <tr className="border-b text-muted-foreground">
-                      <th className="py-2 pr-3 font-medium">Trạng thái</th>
-                      <th className="py-2 pr-3 font-medium text-right">Từng đạt trạng thái</th>
-                      <th className="py-2 font-medium text-right">Hiện tại</th>
+                      <th scope="col" className="py-2 pr-3 font-medium">Trạng thái</th>
+                      <th scope="col" className="py-2 pr-3 font-medium text-right">Từng đạt trạng thái</th>
+                      <th scope="col" className="py-2 font-medium text-right">Hiện tại</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y">

@@ -128,12 +128,24 @@ export function ConnectWizard({ provider, initialConnectorId, environment, onClo
 
   const mountedRef = useRef(true);
   const asyncEpochRef = useRef(0);
+  const closeRef = useRef<() => void>(() => {});
   useEffect(() => {
     mountedRef.current = true;
     return () => {
       mountedRef.current = false;
       asyncEpochRef.current += 1;
     };
+  }, []);
+
+  useEffect(() => {
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key !== 'Escape' || event.defaultPrevented) return;
+      if (document.querySelector('[role="dialog"][aria-modal="true"]')) return;
+      event.preventDefault();
+      closeRef.current();
+    }
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
   }, []);
 
   function isCurrentAsyncRun(ticket: number, epoch: number): boolean {
@@ -172,6 +184,7 @@ export function ConnectWizard({ provider, initialConnectorId, environment, onClo
     clearSecrets();
     onClose();
   }
+  closeRef.current = handleClose;
 
   function handleBackToPrerequisites() {
     asyncEpochRef.current += 1;
@@ -332,7 +345,13 @@ export function ConnectWizard({ provider, initialConnectorId, environment, onClo
   const validatedResourceId = resolveValidatedResourceId(validatedConnection);
 
   return (
-    <section aria-labelledby="connect-wizard-title" className="mt-4 rounded-xl border-2 border-primary/40 bg-card p-5 shadow-panel">
+    <section
+      aria-labelledby="connect-wizard-title"
+      className="mt-4 rounded-xl border-2 border-primary/40 bg-card p-5 shadow-panel"
+    >
+      <div role="status" aria-live="polite" className="sr-only">
+        {pending ? 'Đang xử lý kết nối tích hợp…' : `Trình hướng dẫn kết nối ${provider.name}: bước ${step}`}
+      </div>
       <div className="flex flex-wrap items-center justify-between gap-3 border-b pb-3">
         <div className="flex flex-wrap items-center gap-2">
           <Plug className="size-4 text-primary" aria-hidden="true" />
