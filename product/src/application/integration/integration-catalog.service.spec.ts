@@ -207,18 +207,75 @@ describe('IntegrationCatalogService', () => {
       syncExecutable: true,
     });
 
-    const uncomposedIds = new Set([
-      'google-ads-oauth',
-      'google-ads-mcp',
-      'google-ads-service-account',
-      'zalo-oa-oauth',
-      'hubspot-oauth',
-    ]);
+    const zaloOa = byId.get('zalo-oa')?.connectors.find(c => c.connectorId === 'zalo-oa-oauth');
+    expect(zaloOa).toMatchObject({
+      authStrategies: ['oauth2-pkce', 'oauth2-auth-code'],
+      implemented: true,
+      syntheticVerified: true,
+      liveVerified: false,
+      blockerClass: 'OWNER_AUTHORIZATION_REQUIRED',
+      lifecycleStage: 'composed',
+      productDestination: 'inbox',
+      connectEndpoint: '/v1/integrations/connectors/zalo-oa/connect',
+      syncExecutable: true,
+    });
+
+    const hubspotOAuth = byId.get('hubspot')?.connectors.find(c => c.connectorId === 'hubspot-oauth');
+    expect(hubspotOAuth).toMatchObject({
+      authStrategies: ['oauth2-auth-code'],
+      implemented: true,
+      syntheticVerified: true,
+      liveVerified: false,
+      blockerClass: 'OWNER_AUTHORIZATION_REQUIRED',
+      lifecycleStage: 'composed',
+      productDestination: 'crm-context',
+      connectEndpoint: '/v1/integrations/connectors/hubspot-oauth/connect',
+      syncExecutable: true,
+    });
+
+    const googleAdsOAuth = byId.get('google-ads')?.connectors.find(c => c.connectorId === 'google-ads-oauth');
+    expect(googleAdsOAuth).toMatchObject({
+      authStrategies: ['oauth2-auth-code', 'developer-token-bundle'],
+      implemented: true,
+      syntheticVerified: true,
+      liveVerified: false,
+      blockerClass: 'OWNER_AUTHORIZATION_REQUIRED',
+      lifecycleStage: 'composed',
+      productDestination: 'ads',
+      connectEndpoint: '/v1/integrations/connectors/google-ads-oauth/connect',
+      syncExecutable: true,
+    });
+
+    const googleAdsMcp = byId.get('google-ads')?.connectors.find(c => c.connectorId === 'google-ads-mcp');
+    expect(googleAdsMcp).toMatchObject({
+      authStrategies: ['mcp-token', 'oauth2-auth-code', 'developer-token-bundle'],
+      implemented: true,
+      syntheticVerified: true,
+      liveVerified: false,
+      blockerClass: 'OWNER_AUTHORIZATION_REQUIRED',
+      lifecycleStage: 'composed',
+      productDestination: 'ads',
+      connectEndpoint: '/v1/integrations/connectors/google-ads-mcp/connect',
+      syncExecutable: true,
+    });
+
+    const googleAdsSa = byId.get('google-ads')?.connectors.find(c => c.connectorId === 'google-ads-service-account');
+    expect(googleAdsSa).toMatchObject({
+      authStrategies: ['service-account', 'developer-token-bundle'],
+      implemented: true,
+      syntheticVerified: true,
+      liveVerified: false,
+      blockerClass: 'OWNER_AUTHORIZATION_REQUIRED',
+      lifecycleStage: 'composed',
+      productDestination: 'ads',
+      connectEndpoint: '/v1/integrations/connectors/google-ads-sa/connect',
+      syncExecutable: true,
+    });
+
     for (const connector of catalog.providers.flatMap(p => p.connectors)) {
-      if (uncomposedIds.has(connector.connectorId)) {
-        expect(connector.syncExecutable).toBe(false);
-        expect(connector.connectEndpoint).toBeNull();
-      }
+      expect(connector.syncExecutable).toBe(true);
+      expect(connector.connectEndpoint).toMatch(/^\/v1\/integrations\//);
+      expect(connector.lifecycleStage).toBe('composed');
     }
 
     const zaloPersonal = byId.get('zalo-personal')?.connectors[0];
@@ -330,7 +387,7 @@ describe('IntegrationCatalogService', () => {
     });
   });
 
-  it('validates all 9 DEFAULT_COMPOSED_CONNECTOR_IDS against validateConnectorRegistryComposition with zero drift', () => {
+  it('validates all 14 DEFAULT_COMPOSED_CONNECTOR_IDS against validateConnectorRegistryComposition with zero drift', () => {
     const stubHandler = (connectorId: string) => ({
       connectorId,
       canHandle: () => false,
@@ -340,14 +397,21 @@ describe('IntegrationCatalogService', () => {
       { connectorId: 'pancake-page-token-api', providerId: 'pancake', authStrategy: 'page-access-token', connectEndpoint: '/v1/integrations/connectors/pancake-token/connect', productDestination: 'inbox', syncHandler: stubHandler('pancake-page-token-api') },
       { connectorId: 'pancake-remote-mcp', providerId: 'pancake', authStrategy: 'mcp-token', connectEndpoint: '/v1/integrations/pancake-mcp/connect', productDestination: 'inbox', syncHandler: stubHandler('pancake-remote-mcp') },
       { connectorId: 'pancake-pos-api', providerId: 'pancake', authStrategy: 'api-key', connectEndpoint: '/v1/integrations/connectors/pancake-pos/connect', productDestination: 'crm-context', syncHandler: stubHandler('pancake-pos-api') },
-      { connectorId: 'hubspot-private-app', providerId: 'hubspot', authStrategy: 'private-app-token', connectEndpoint: '/v1/integrations/connectors/hubspot-private-app/connect', productDestination: 'crm-context', syncHandler: stubHandler('hubspot-private-app') },
-      { connectorId: 'meta-system-user-token', providerId: 'meta', authStrategy: 'system-user-token', connectEndpoint: '/v1/integrations/connectors/meta-system-user/connect', productDestination: 'ads', syncHandler: stubHandler('meta-system-user-token') },
-      { connectorId: 'meta-ads-oauth', providerId: 'meta', authStrategy: 'oauth2-auth-code', connectEndpoint: '/v1/integrations/connectors/meta-ads/connect', productDestination: 'ads', syncHandler: stubHandler('meta-ads-oauth') },
-      { connectorId: 'meta-lead-ads-oauth', providerId: 'meta', authStrategy: 'page-access-token', connectEndpoint: '/v1/integrations/connectors/meta-lead-ads/connect', productDestination: 'leads', syncHandler: stubHandler('meta-lead-ads-oauth') },
-      { connectorId: 'tiktok-ads-oauth', providerId: 'tiktok', authStrategy: 'oauth2-auth-code', connectEndpoint: '/v1/integrations/connectors/tiktok-ads/connect', productDestination: 'ads', syncHandler: stubHandler('tiktok-ads-oauth') },
+      { connectorId: 'zalo-oa-oauth', providerId: 'zalo-oa', authStrategy: 'oauth2-auth-code', connectEndpoint: '/v1/integrations/connectors/zalo-oa/connect', productDestination: 'inbox', syncHandler: stubHandler('zalo-oa-oauth') },
       { connectorId: 'zalo-personal-companion', providerId: 'zalo-personal', authStrategy: 'unofficial-session', connectEndpoint: '/v1/integrations/connectors/zalo-personal-companion/connect', productDestination: 'inbox', syncHandler: stubHandler('zalo-personal-companion') },
+      { connectorId: 'hubspot-oauth', providerId: 'hubspot', authStrategy: 'oauth2-auth-code', connectEndpoint: '/v1/integrations/connectors/hubspot-oauth/connect', productDestination: 'crm-context', syncHandler: stubHandler('hubspot-oauth') },
+      { connectorId: 'hubspot-private-app', providerId: 'hubspot', authStrategy: 'private-app-token', connectEndpoint: '/v1/integrations/connectors/hubspot-private-app/connect', productDestination: 'crm-context', syncHandler: stubHandler('hubspot-private-app') },
+      { connectorId: 'meta-ads-oauth', providerId: 'meta', authStrategy: 'oauth2-auth-code', connectEndpoint: '/v1/integrations/connectors/meta-ads/connect', productDestination: 'ads', syncHandler: stubHandler('meta-ads-oauth') },
+      { connectorId: 'meta-system-user-token', providerId: 'meta', authStrategy: 'system-user-token', connectEndpoint: '/v1/integrations/connectors/meta-system-user/connect', productDestination: 'ads', syncHandler: stubHandler('meta-system-user-token') },
+      { connectorId: 'meta-lead-ads-oauth', providerId: 'meta', authStrategy: 'page-access-token', connectEndpoint: '/v1/integrations/connectors/meta-lead-ads/connect', productDestination: 'leads', syncHandler: stubHandler('meta-lead-ads-oauth') },
+      { connectorId: 'google-ads-oauth', providerId: 'google-ads', authStrategy: 'oauth2-auth-code', connectEndpoint: '/v1/integrations/connectors/google-ads-oauth/connect', productDestination: 'ads', syncHandler: stubHandler('google-ads-oauth') },
+      { connectorId: 'google-ads-mcp', providerId: 'google-ads', authStrategy: 'mcp-token', connectEndpoint: '/v1/integrations/connectors/google-ads-mcp/connect', productDestination: 'ads', syncHandler: stubHandler('google-ads-mcp') },
+      { connectorId: 'google-ads-service-account', providerId: 'google-ads', authStrategy: 'service-account', connectEndpoint: '/v1/integrations/connectors/google-ads-sa/connect', productDestination: 'ads', syncHandler: stubHandler('google-ads-service-account') },
+      { connectorId: 'tiktok-ads-oauth', providerId: 'tiktok', authStrategy: 'oauth2-auth-code', connectEndpoint: '/v1/integrations/connectors/tiktok-ads/connect', productDestination: 'ads', syncHandler: stubHandler('tiktok-ads-oauth') },
     ]);
     expect(composed.composedConnectorIds).toEqual(DEFAULT_COMPOSED_CONNECTOR_IDS);
-    expect(composed.syncHandlers).toHaveLength(9);
+    expect(composed.composedConnectorIds.size).toBe(14);
+    expect(composed.syncHandlers).toHaveLength(14);
+    expect(ALL_CONNECTOR_MANIFESTS).toHaveLength(14);
   });
 });

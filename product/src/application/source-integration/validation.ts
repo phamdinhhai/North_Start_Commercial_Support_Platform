@@ -11,14 +11,15 @@ export function validateSourceObservation(v: unknown): SourceObservation {
   const isLiveValid = v.synthetic === false && v.sourceAuthority === 'authorized_live_api' && (
     (v.provider === 'pancake' && v.route === 'pancake-page-api') ||
     (v.provider === 'meta-page' && v.route === 'meta-page-api') ||
+    (v.provider === 'zalo-oa' && v.route === 'zalo-oa-api') ||
     (v.provider === 'zalo-personal' && v.route === 'zalo-personal-companion')
   );
   if (v.schemaVersion !== 1 || (!isSyntheticValid && !isLiveValid) || v.verification !== 'UNVERIFIED' ||
-    !['UNKNOWN','partial'].includes(v.completeness as string) || !['pancake','meta-page','zalo-personal'].includes(v.provider as string) ||
+    !['UNKNOWN','partial'].includes(v.completeness as string) || !['pancake','meta-page','zalo-oa','zalo-personal'].includes(v.provider as string) ||
     !id(v.accountId) || !id(v.receiptId) || !id(v.displayName) || !time(v.observedAt) ||
     (v.occurredAt !== null && !time(v.occurredAt)) || !['upsert-observed','deletion-labelled'].includes(v.lifecycle as string)) return fail();
   const n=v.native,r=v.rawPayload;
-  if (!object(n) || !keys(n,'conversationId,eventId,messageId,pageId,revision,system') || ![null,'meta','pancake','zalo-personal'].includes(n.system as null|string) ||
+  if (!object(n) || !keys(n,'conversationId,eventId,messageId,pageId,revision,system') || ![null,'meta','pancake','zalo-oa','zalo-personal'].includes(n.system as null|string) ||
     ['pageId','conversationId','messageId','eventId','revision'].some(k=> n[k] !== null && !id(n[k]))) return fail();
   if (!object(r) || !keys(r,'original,speaker,utterance') || !object(r.original) || typeof r.utterance !== 'string' || r.utterance.length > 16384 ||
     !['customer','staff','unknown'].includes(r.speaker as string)) return fail();

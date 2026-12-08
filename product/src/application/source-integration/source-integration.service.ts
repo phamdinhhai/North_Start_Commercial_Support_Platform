@@ -30,21 +30,25 @@ export class SourceIntegrationService {
         ? input.route === 'pancake-synthetic' || input.route === 'pancake-page-api' || input.route === 'pancake-pos-api'
         : provider === 'meta-page'
           ? input.route === 'meta-page-synthetic' || input.route === 'meta-page-api'
-          : provider === 'zalo-personal'
-            ? input.route === 'zalo-personal-synthetic' || input.route === 'zalo-personal-companion'
-            : provider === 'hubspot'
-              ? input.route === 'hubspot-synthetic' || input.route === 'hubspot-private-app'
-              : input.route === `${provider}-synthetic`;
+          : provider === 'zalo-oa'
+            ? input.route === 'zalo-oa-synthetic' || input.route === 'zalo-oa-api'
+            : provider === 'zalo-personal'
+              ? input.route === 'zalo-personal-synthetic' || input.route === 'zalo-personal-companion'
+              : provider === 'hubspot'
+                ? input.route === 'hubspot-synthetic' || input.route === 'hubspot-private-app' || input.route === 'hubspot-oauth'
+                : input.route === `${provider}-synthetic`;
     if (!input || Object.keys(input).sort().join() !== 'pageId,provider,route' ||
-      !['pancake', 'meta-page', 'zalo-personal', 'google-ads', 'tiktok-ads', 'meta-ads', 'hubspot'].includes(provider) || !validRoute ||
+      !['pancake', 'meta-page', 'zalo-oa', 'zalo-personal', 'google-ads', 'tiktok-ads', 'meta-ads', 'hubspot'].includes(provider) || !validRoute ||
       typeof input.pageId !== 'string' || !input.pageId || input.pageId.length > 256 || /[\x00-\x1f\x7f]/.test(input.pageId))
       throw new SourceIntegrationError('INPUT_INVALID',400);
     const isLiveRoute = [
       'pancake-page-api',
       'pancake-pos-api',
       'meta-page-api',
+      'zalo-oa-api',
       'zalo-personal-companion',
       'hubspot-private-app',
+      'hubspot-oauth',
       'google-ads-live',
       'tiktok-ads-live',
       'meta-ads-live',

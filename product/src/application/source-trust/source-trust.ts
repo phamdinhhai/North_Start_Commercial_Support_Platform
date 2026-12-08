@@ -1,15 +1,17 @@
 import { SourceIntegrationError, type SourceRoute } from '../../ports/source-observation';
 import type { SourceAdmissionContext, SourceTrustObservation, SourceTrustProjection, SyntheticSourceAdmission } from '../../ports/source-trust';
 
-const LIVE_SOURCE_ROUTES = new Set<SourceRoute>(['pancake-page-api', 'meta-page-api', 'zalo-personal-companion']);
+const LIVE_SOURCE_ROUTES = new Set<SourceRoute>(['pancake-page-api', 'meta-page-api', 'zalo-oa-api', 'zalo-personal-companion']);
 const LIVE_PROVIDER_ROUTE: Readonly<Record<string, SourceRoute>> = {
   pancake: 'pancake-page-api',
   'meta-page': 'meta-page-api',
+  'zalo-oa': 'zalo-oa-api',
   'zalo-personal': 'zalo-personal-companion',
 };
-const LIVE_PROVIDER_NATIVE_SYSTEM: Readonly<Record<string, 'pancake' | 'meta' | 'zalo-personal'>> = {
+const LIVE_PROVIDER_NATIVE_SYSTEM: Readonly<Record<string, 'pancake' | 'meta' | 'zalo-oa' | 'zalo-personal'>> = {
   pancake: 'pancake',
   'meta-page': 'meta',
+  'zalo-oa': 'zalo-oa',
   'zalo-personal': 'zalo-personal',
 };
 
@@ -61,8 +63,9 @@ export function assertSourceAdmission(o: SourceTrustObservation, context: Source
 /** Declared Pancake-to-Meta mapping is permitted only as a fabricated candidate. */
 export function assertSyntheticNativeIdentity(o: SourceTrustObservation): void {
   const n = o.native;
-  if ((o.provider === 'meta-page' && (n.system === 'pancake' || n.system === 'zalo-personal' || (n.pageId !== null && n.pageId !== o.accountId))) ||
-      (o.provider === 'pancake' && n.system === 'zalo-personal') ||
+  if ((o.provider === 'meta-page' && (n.system === 'pancake' || n.system === 'zalo-oa' || n.system === 'zalo-personal' || (n.pageId !== null && n.pageId !== o.accountId))) ||
+      (o.provider === 'pancake' && (n.system === 'zalo-oa' || n.system === 'zalo-personal')) ||
+      (o.provider === 'zalo-oa' && ((n.system !== null && n.system !== 'zalo-oa') || (n.pageId !== null && n.pageId !== o.accountId))) ||
       (o.provider === 'zalo-personal' && ((n.system !== null && n.system !== 'zalo-personal') || (n.pageId !== null && n.pageId !== o.accountId))) ||
       (n.revision !== null && n.eventId === null)) {
     throw new SourceIntegrationError('SOURCE_NATIVE_INVALID', 400);
