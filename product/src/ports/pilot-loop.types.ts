@@ -252,7 +252,14 @@ export type PilotErrorCode =
   | 'INPUT_REQUIRED'
   | 'INPUT_INVALID'
   | 'IDEMPOTENCY_CONFLICT'
-  | 'STALE_VERSION';
+  | 'STALE_VERSION'
+  | 'AI_MUTATION_FORBIDDEN'
+  | 'UNAUTHORIZED_ACTOR'
+  | 'EVIDENCE_REQUIRED'
+  | 'REASON_REQUIRED'
+  | 'LOST_REASON_REQUIRED'
+  | 'UNKNOWN_REASON_REQUIRED'
+  | 'CORRECTION_REQUIRES_SUPERSESSION';
 
 /** Domain guardrail refusal — carries an intended HTTP status, mapped by the controller. */
 export class PilotDomainError extends Error {

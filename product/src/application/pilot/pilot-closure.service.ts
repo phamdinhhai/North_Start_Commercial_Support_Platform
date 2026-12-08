@@ -114,11 +114,11 @@ export class PilotClosureService {
       if (!eligible.some(m=>m.userId===input.recipientUserId && ['sales','manager','admin'].includes(m.role))) throw new PilotDomainError('INPUT_INVALID',400,'recipient must be an active eligible workspace member');
       await loop.handoffToSales(leadId as LeadId,{...input,actor:ctx.userId} as unknown as Parameters<PilotLoopService['handoffToSales']>[1]);
     } else if (operation === 'accept') {
-      await loop.salesAccept(leadId as LeadId,{workId:input.workId as string,actor:ctx.userId,reason});
+      await loop.salesAccept(leadId as LeadId,{workId:input.workId as string,actor:ctx.userId,actorRole:ctx.role,expectedStateVersion:input.expectedVersion,reason});
     } else if (operation === 'advance') {
-      await loop.advance(leadId as LeadId,{to:input.to as 'Contacting'|'Follow-up',reason,actor:ctx.userId});
+      await loop.advance(leadId as LeadId,{to:input.to as 'Contacting'|'Follow-up'|'FollowUp',reason,actor:ctx.userId,actorRole:ctx.role,expectedStateVersion:input.expectedVersion});
     } else if (operation === 'outcome') {
-      await loop.recordOutcome(leadId as LeadId,{value:input.value as 'Won'|'Lost'|'Unknown',actor:ctx.userId,reason});
+      await loop.recordOutcome(leadId as LeadId,{value:input.value as 'Won'|'Lost'|'Unknown',actor:ctx.userId,actorRole:ctx.role,expectedStateVersion:input.expectedVersion,reason});
     } else if (operation === 'context') {
       const revision = {id:randomUUID(),text:input.text as string,actor:ctx.userId,recordedAt:new Date().toISOString(),reason};
       await save({...s,contextRevisions:[...(s.contextRevisions ?? []),revision]},[{entityType:'lead',entityId:leadId,workspaceId:ctx.workspaceId,actor:ctx.userId,eventType:'context_revised',newValue:JSON.stringify(revision),reason}]);
@@ -136,7 +136,7 @@ export class PilotClosureService {
     } else if (operation === 'reschedule') {
       await loop.rescheduleWork(leadId as LeadId,{workId:resourceId!,newDueAt:input.newDueAt as string,reason,actor:ctx.userId});
     } else if (operation === 'correct') {
-      await loop.correctOutcomeRecord(leadId as LeadId,{outcomeId:resourceId!,newValue:input.value as 'Won'|'Lost'|'Unknown',reason,actor:ctx.userId});
+      await loop.correctOutcomeRecord(leadId as LeadId,{outcomeId:resourceId!,newValue:input.value as 'Won'|'Lost'|'Unknown',reason,actor:ctx.userId,expectedStateVersion:input.expectedVersion});
     } else throw new PilotDomainError('INPUT_INVALID',400,'unknown operation');
     return result;
   }

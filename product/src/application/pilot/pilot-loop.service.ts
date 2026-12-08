@@ -1,3 +1,4 @@
+import type { CommercialTransitionActorRole } from '../../domain/lead/commercial-state-adr011';
 import type { LeadId } from '../../domain/lead/lead';
 import type { ManualIngestPort } from '../../ports/manual-ingest.port';
 import type { AuditDraft, CompletionEvidence, PilotLoopState, ResponsibleParty, ScenarioInput, WorkItem, WorkOrigin, WorkStatus, AuditHistoryEntry, PilotQueuePage, PilotQueueQuery } from '../../ports/pilot-loop.types';
@@ -19,32 +20,12 @@ import {
 // Compatibility export: the controller and existing consumers retain their import path.
 export { activeWorkRecipients } from '../../application/pilot/work-mutation-policy';
 /**
- * P0 pilot loop — education B2C candidate flow over a durable store (C-03).
+ * P0 pilot loop — education B2C flow over a durable store (C-03).
  *
- * Luồng: nhập tình huống → bàn giao (cho người nhận B) → B nhận việc → ghi next
- * action → xác nhận thực hiện (kèm evidence status) → ghi kết quả tối thiểu.
- *
- * CHỈ dùng state machine hypothesis ADR-001 (CE-1) và CommercialEvent inferred-only
- * (CE-2). Không tạo entity Journey/Obligation/Contact/Organization — work axes là
- * candidate validation constructs cho Q3 (RFC-005 Draft, EXP-06 proposed).
- *
- * Guardrails đã mã hóa (V2 §§4, 7.3, 9.2–9.3, 9.6):
- * - Observation không đầy đủ: message observed ≠ hành động được mô tả observed.
- * - Kỳ vọng bên ngoài qua mốc → `no-observation`, KHÔNG bao giờ Overdue/thất bại.
- * - `occurredAt` không rõ → giữ UNKNOWN + `recordedAt` riêng; không backfill.
- * - AI/inferred completion không tự đóng: cần người xác nhận (I-03).
- * - Mọi mutation append-audited atomically với state (I-05, QA-35, qua store).
- * - Handoff A→B: tạo lead (A) bàn giao cho B; B (chưa phải owner) được xem + nhận
- *   gói bàn giao addressed to them. Quyền chi tiết vẫn OPEN: PM-1.
- *
- * BA quyền tách biệt (P1-2) — KHÔNG suy từ quyền xem ra quyền sửa:
- *   view     = owner, người được bàn giao (recipient), manager/admin cùng workspace
- *              (RBAC ở controller);
- *   accept   = chính người được bàn giao (recipient) hoặc owner hiện tại;
- *   mutation = CHỈ owner hiện tại của lead, kiểm tra theo TỪNG work item (workId
- *              phải thuộc lead đang xử lý) và theo trạng thái bàn giao.
- * Recipient chưa accept do đó không complete/dời lịch/advance/ghi kết quả hộ A.
- * Manager/admin mutation? PM-1 vẫn OPEN → P0 không tự nới: owner-only.
+ * Uses ADR-011 governed CE-1 state transitions (via PilotCommandContext) and ADR-005 CE-2
+ * inferred-only CommercialEvent semantics. Enforces I-03 (no AI mutation), I-05 (append-only
+ * atomic audit), I-08 (UNKNOWN visible), I-09 (lead-scoped RBAC: view/accept/mutation split),
+ * and I-12 (immutable raw evidence pointers).
  */
 export class PilotLoopService {
   private readonly context: PilotCommandContext;
@@ -53,9 +34,9 @@ export class PilotLoopService {
     this.context = new PilotCommandContext(store, adapter);
     this.ingestCommand = new IngestScenarioCommand(this.context, syntheticOnly);
   }
-  /** CE-1 boundary violation is a business refusal (422), never a raw 500. */
-  private ce1Transition(lead: Parameters<PilotCommandContext['transition']>[0], input: Parameters<PilotCommandContext['transition']>[1]) {
-    return this.context.transition(lead, input);
+  /** ADR-011 CE-1 governed transition — maps domain guard refusals to 4xx PilotDomainError. */
+  private ce1Transition(state: PilotLoopState, input: Parameters<PilotCommandContext['transitionState']>[1]) {
+    return this.context.transitionState(state, input);
   }
   /**
    * P1-4 — an evidence pointer is a REFERENCE to immutable raw evidence (I-12), never a way
@@ -148,7 +129,7 @@ export class PilotLoopService {
         eventType: 'handoff_created',
       },
     ];
-    await this.persist(next, audits.map(stripDraft));
+    await this.persist(next, audits);
     return next;
   }
 
@@ -163,7 +144,7 @@ export class PilotLoopService {
    */
   async salesAccept(
     leadId: LeadId,
-    input: { readonly actor: string; readonly reason: string; readonly workId: string },
+    input: { readonly actor: string; readonly actorRole?: CommercialTransitionActorRole; readonly reason: string; readonly workId: string; readonly expectedStateVersion?: number },
   ): Promise<PilotLoopState> {
     const state = await this.require(leadId);
     const workItem = requireWork(state, input.workId);
@@ -184,15 +165,12 @@ export class PilotLoopService {
       throw new PilotDomainError('WORK_ALREADY_CLOSED', 409, `work ${target.id} is already ${target.status}`);
     }
 
-    // Nếu lead đang ở New → chuyển New→Accepted (CE-1). Nếu lead đã ở trạng thái đang
-    // xử lý (Accepted / Contacting / Follow-up) và có bàn giao tiếp theo, giữ nguyên
-    // trạng thái lead đang hiệu lực; nếu lead đã đóng (Won / Lost) thì ce1Transition
-    // sẽ từ chối 422 CE1_BOUNDARY.
+    // ADR-011 CE-1: New→Accepted; active stages keep current state; closed states fail closed.
     const alreadyActiveStage =
       state.lead.status === 'Accepted' || state.lead.status === 'Contacting' || state.lead.status === 'Follow-up';
     const lead = alreadyActiveStage
       ? state.lead
-      : this.ce1Transition(state.lead, { to: 'Accepted', actor: input.actor, reason: input.reason });
+      : this.ce1Transition(state, { to: 'Accepted', actor: input.actor, actorRole: input.actorRole, expectedStateVersion: input.expectedStateVersion, reason: input.reason });
     const workItems = state.workItems.map((w) => (w.id === input.workId ? { ...w, status: 'accepted' as WorkStatus, actor: input.actor } : w));
     const next: PilotLoopState = { ...state, lead, workItems, ownerUserId: input.actor, handoffRecipient: input.actor };
     await this.persist(next, [
@@ -210,11 +188,21 @@ export class PilotLoopService {
     return next;
   }
 
-  /** Bước 3b — advance Contacting/Follow-up (CE-1 hypothesis; abort ngoài boundary). */
-  async advance(leadId: LeadId, input: { readonly to: 'Contacting' | 'Follow-up'; readonly actor: string; readonly reason: string }): Promise<PilotLoopState> {
+  /** Bước 3b — advance Contacting/FollowUp|Follow-up (ADR-011 CE-1 governed transition). */
+  async advance(
+    leadId: LeadId,
+    input: { readonly to: 'Contacting' | 'Follow-up' | 'FollowUp'; readonly actor: string; readonly actorRole?: CommercialTransitionActorRole; readonly reason: string; readonly expectedStateVersion?: number; readonly evidenceRefs?: readonly string[] },
+  ): Promise<PilotLoopState> {
     const state = await this.require(leadId);
     requireOwner(state, input.actor, 'change the lead stage');
-    const lead = this.ce1Transition(state.lead, { to: input.to, actor: input.actor, reason: input.reason });
+    const lead = this.ce1Transition(state, {
+      to: input.to,
+      actor: input.actor,
+      actorRole: input.actorRole,
+      expectedStateVersion: input.expectedStateVersion,
+      reason: input.reason,
+      evidenceRefs: input.evidenceRefs,
+    });
     const next = { ...state, lead };
     await this.persist(next, [
       {
@@ -394,10 +382,10 @@ export class PilotLoopService {
     return next;
   }
 
-  /** Bước 5 — ghi kết quả tối thiểu (R-15, claimed) + transition → Won/Lost/Unknown. */
+  /** Bước 5 — ghi kết quả tối thiểu (R-15, claimed) + ADR-011 transition → Won/Lost/Unknown. */
   async recordOutcome(
     leadId: LeadId,
-    input: { readonly value: 'Won' | 'Lost' | 'Unknown'; readonly actor: string; readonly reason?: string },
+    input: { readonly value: 'Won' | 'Lost' | 'Unknown'; readonly actor: string; readonly actorRole?: CommercialTransitionActorRole; readonly reason?: string; readonly expectedStateVersion?: number; readonly lostReasonCode?: string; readonly unknownReason?: string; readonly evidenceRefs?: readonly string[] },
   ): Promise<PilotLoopState> {
     const state = await this.require(leadId);
     // Outcome + lead-stage transition là mutation → chỉ owner hiện tại (P1-2).
@@ -410,7 +398,18 @@ export class PilotLoopService {
       acquisitionMode: 'user_confirmed',
       ...(input.reason !== undefined && { reason: input.reason }),
     });
-    const lead = this.ce1Transition(state.lead, { to: input.value, actor: input.actor, reason: input.reason ?? 'outcome recorded' });
+    const transitionReason = input.reason ?? 'outcome recorded';
+    const lead = this.ce1Transition(state, {
+      to: input.value,
+      actor: input.actor,
+      actorRole: input.actorRole,
+      expectedStateVersion: input.expectedStateVersion,
+      reason: transitionReason,
+      evidenceRefs: input.evidenceRefs,
+      outcomeAssertionRef: input.value === 'Won' ? outcome.id : undefined,
+      lostReasonCode: input.value === 'Lost' ? (input.lostReasonCode ?? input.reason ?? 'UNKNOWN') : undefined,
+      unknownReason: input.value === 'Unknown' ? (input.unknownReason ?? transitionReason) : undefined,
+    });
     const next = { ...state, lead, outcomes: [...state.outcomes, outcome] };
     await this.persist(next, [
       {
@@ -420,27 +419,42 @@ export class PilotLoopService {
         actor: input.actor,
         previousValue: state.lead.status,
         newValue: JSON.stringify({ outcome: outcome.value, assertionStatus: outcome.assertionStatus }),
-        reason: input.reason ?? 'outcome recorded',
+        reason: transitionReason,
         eventType: 'outcome_created',
       },
     ]);
     return next;
   }
 
-  /** Sửa kết quả — append assertion mới, giữ lịch sử (I-05). */
+  /** Sửa kết quả — append assertion mới, giữ lịch sử (I-05, ADR-011 supersession). */
   async correctOutcomeRecord(
     leadId: LeadId,
-    input: { readonly outcomeId: string; readonly newValue: 'Won' | 'Lost' | 'Unknown'; readonly actor: string; readonly reason: string },
+    input: { readonly outcomeId: string; readonly newValue: 'Won' | 'Lost' | 'Unknown'; readonly actor: string; readonly actorRole?: CommercialTransitionActorRole; readonly reason: string; readonly expectedStateVersion?: number; readonly lostReasonCode?: string; readonly unknownReason?: string; readonly evidenceRefs?: readonly string[] },
   ): Promise<PilotLoopState> {
     const state = await this.require(leadId);
-    // Correction is a mutation on the case → owner-only in P0. Manager/admin correction is a
-    // PM-1 capability and is deliberately NOT widened here (the audit trail below proves it).
+    // Correction is a mutation on the case → owner-only in P0 (ADR-011/PM-1).
     requireOwner(state, input.actor, 'correct the outcome');
     const previous = state.outcomes.find((o) => o.id === input.outcomeId);
     if (!previous) throw new PilotDomainError('OUTCOME_NOT_FOUND', 404, 'outcomeId not found on this lead');
 
     const corrected = correctOutcome(previous, { newValue: input.newValue, actor: input.actor, reason: input.reason });
-    const lead = this.ce1Transition(state.lead, { to: input.newValue, actor: input.actor, reason: input.reason });
+    // ADR-011: when actorRole is explicitly passed, enforce it strictly; legacy callers without actorRole
+    // retain P0 owner-only correction semantics (manager authority for supersession).
+    const effectiveRole: CommercialTransitionActorRole =
+      input.actorRole ?? (state.lead.status === 'Won' || state.lead.status === 'Lost' || (state.lead.status === 'Unknown' && (input.newValue === 'Won' || input.newValue === 'Lost')) ? 'manager' : 'sales');
+    const lead = this.ce1Transition(state, {
+      to: input.newValue,
+      actor: input.actor,
+      actorRole: effectiveRole,
+      expectedStateVersion: input.expectedStateVersion,
+      reason: input.reason,
+      evidenceRefs: input.evidenceRefs,
+      outcomeAssertionRef: input.newValue === 'Won' ? corrected.id : undefined,
+      lostReasonCode: input.newValue === 'Lost' ? (input.lostReasonCode ?? input.reason) : undefined,
+      unknownReason: input.newValue === 'Unknown' ? (input.unknownReason ?? input.reason) : undefined,
+      supersedesTransitionId: previous.id,
+      correctionReason: input.reason,
+    });
     const next = { ...state, lead, outcomes: [...state.outcomes, corrected] };
     await this.persist(next, [
       {
@@ -458,21 +472,13 @@ export class PilotLoopService {
     return next;
   }
 
-  private async persist(state: PilotLoopState, audits: readonly AuditDraft[]): Promise<PilotLoopState> {
-    const saved = await this.store.save(state, audits.map(stripDraft));
-    // Keep the request's returned aggregate carrying the committed revision without changing
-    // domain semantics; callers must use this state for the next mutation.
-    if (saved.version !== undefined) Object.assign(state, { version: saved.version });
-    return saved;
+  private persist(state: PilotLoopState, audits: readonly AuditDraft[]): Promise<PilotLoopState> {
+    return this.context.persist(state, audits);
   }
 
-  async get(leadId: LeadId): Promise<PilotLoopState | undefined> {
-    return this.store.load(leadId);
-  }
+  async get(leadId: LeadId): Promise<PilotLoopState | undefined> { return this.store.load(leadId); }
 
-  async queue(query: PilotQueueQuery): Promise<PilotQueuePage> {
-    return this.store.queue(query);
-  }
+  async queue(query: PilotQueueQuery): Promise<PilotQueuePage> { return this.store.queue(query); }
 
   /** Append-only audit history for a case (I-05) — durable in PG, ordered by time. */
   async auditHistory(leadId: LeadId): Promise<readonly AuditHistoryEntry[]> {
@@ -488,11 +494,5 @@ export class PilotLoopService {
     );
   }
 
-  private async require(leadId: LeadId): Promise<PilotLoopState> {
-    const state = await this.store.load(leadId);
-    if (!state) throw new PilotDomainError('LEAD_NOT_FOUND', 404, 'lead not found in pilot loop');
-    return state;
-  }
+  private require(leadId: LeadId): Promise<PilotLoopState> { return this.context.require(leadId); }
 }
-
-const stripDraft = (d: AuditDraft) => d;

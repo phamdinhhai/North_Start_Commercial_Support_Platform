@@ -246,7 +246,7 @@ export class PilotLoopController {
       check(validateAcceptBody(body), body);
       this.checkLeadId(leadId);
       await this.authorizedView(ctx, leadId);
-      const state = await this.loop.salesAccept(leadId as LeadId, { workId: body.workId, actor: ctx.userId, reason: body.reason });
+      const state = await this.loop.salesAccept(leadId as LeadId, { workId: body.workId, actor: ctx.userId, actorRole: ctx.role, reason: body.reason });
       return { leadStatus: state.lead.status, workStatus: state.workItems.find((w) => w.id === body.workId)?.status, owner: state.ownerUserId };
     } catch (err) {
       throw toHttpException(err);
@@ -265,8 +265,7 @@ export class PilotLoopController {
       check(validateAdvanceBody(body), body);
       this.checkLeadId(leadId);
       await this.authorizedView(ctx, leadId);
-      const normalizedTo: 'Contacting' | 'Follow-up' = body.to === 'FollowUp' ? 'Follow-up' : body.to;
-      const state = await this.loop.advance(leadId as LeadId, { to: normalizedTo, actor: ctx.userId, reason: body.reason });
+      const state = await this.loop.advance(leadId as LeadId, { to: body.to, actor: ctx.userId, actorRole: ctx.role, reason: body.reason });
       return { leadStatus: state.lead.status };
     } catch (err) {
       throw toHttpException(err);
@@ -355,7 +354,7 @@ export class PilotLoopController {
       check(validateOutcomeBody(body), body);
       this.checkLeadId(leadId);
       await this.authorizedView(ctx, leadId);
-      const state = await this.loop.recordOutcome(leadId as LeadId, { value: body.value, actor: ctx.userId, reason: body.reason });
+      const state = await this.loop.recordOutcome(leadId as LeadId, { value: body.value, actor: ctx.userId, actorRole: ctx.role, reason: body.reason });
       return { leadStatus: state.lead.status, assertionStatus: state.outcomes[state.outcomes.length - 1]?.assertionStatus };
     } catch (err) {
       throw toHttpException(err);

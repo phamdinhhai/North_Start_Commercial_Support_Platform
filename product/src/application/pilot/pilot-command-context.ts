@@ -1,10 +1,62 @@
 import { canonicalizePayload, idempotencyKey, EnvelopeIdempotencyConflictError } from '../../domain/envelope/envelope';
-import { transitionLead } from '../../domain/lead/lead-state';
+import {
+  CommercialStateTransitionError,
+  evaluateGovernedCommercialTransition,
+  toLegacyLeadStatus,
+  type CommercialStateWireValue,
+  type CommercialTransitionActorRole,
+  type GovernedLeadTransitionRecord,
+} from '../../domain/lead/commercial-state-adr011';
 import type { Lead, LeadId } from '../../domain/lead/lead';
 import type { ManualIngestPort } from '../../ports/manual-ingest.port';
 import type { AuditDraft, AuditHistoryEntry, PilotLoopState, ScenarioInput } from '../../ports/pilot-loop.types';
 import { PilotDomainError } from '../../ports/pilot-loop.types';
 import type { PilotLoopStore } from '../../ports/pilot-loop.store';
+
+export interface PilotTransitionInput {
+  readonly to: CommercialStateWireValue;
+  readonly actor: string;
+  readonly reason: string;
+  readonly actorRole?: CommercialTransitionActorRole;
+  readonly isAssignedOwnerOrRecipient?: boolean;
+  readonly currentStateVersion?: number;
+  readonly expectedStateVersion?: number;
+  readonly evidenceRefs?: readonly string[];
+  readonly lostReasonCode?: string | null;
+  readonly unknownReason?: string | null;
+  readonly outcomeAssertionRef?: string | null;
+  readonly supersedesTransitionId?: string | null;
+  readonly correctionReason?: string | null;
+}
+
+export interface PilotTransitionResult {
+  readonly lead: Lead;
+  readonly record: GovernedLeadTransitionRecord;
+}
+
+function mapAdr011Error(err: CommercialStateTransitionError): PilotDomainError {
+  switch (err.code) {
+    case 'AI_MUTATION_FORBIDDEN':
+      return new PilotDomainError('AI_MUTATION_FORBIDDEN', 403, err.message);
+    case 'UNAUTHORIZED_ACTOR':
+      return new PilotDomainError('UNAUTHORIZED_ACTOR', 403, err.message);
+    case 'STALE_VERSION_CONFLICT':
+      return new PilotDomainError('STALE_VERSION', 409, err.message, { adr011Code: err.code });
+    case 'INVALID_STATE_TRANSITION':
+    case 'NO_OP_TRANSITION_REJECTED':
+      return new PilotDomainError('CE1_BOUNDARY', 422, err.message, { adr011Code: err.code });
+    case 'EVIDENCE_REQUIRED':
+      return new PilotDomainError('EVIDENCE_REQUIRED', 422, err.message);
+    case 'REASON_REQUIRED':
+      return new PilotDomainError('REASON_REQUIRED', 422, err.message);
+    case 'LOST_REASON_REQUIRED':
+      return new PilotDomainError('LOST_REASON_REQUIRED', 422, err.message);
+    case 'UNKNOWN_REASON_REQUIRED':
+      return new PilotDomainError('UNKNOWN_REASON_REQUIRED', 422, err.message);
+    case 'CORRECTION_REQUIRES_SUPERSESSION':
+      return new PilotDomainError('CORRECTION_REQUIRES_SUPERSESSION', 422, err.message);
+  }
+}
 
 /** Shared application-boundary services for pilot commands. */
 export class PilotCommandContext {
@@ -13,15 +65,78 @@ export class PilotCommandContext {
     readonly adapter: ManualIngestPort,
   ) {}
 
-  transition(lead: Lead, input: { readonly to: Lead['status']; readonly actor: string; readonly reason: string }): Lead {
+  /** Evaluates a governed ADR-011 CE-1 commercial state transition and returns the updated Lead + record. */
+  transitionGoverned(lead: Lead, input: PilotTransitionInput): PilotTransitionResult {
+    const currentStateVersion = input.currentStateVersion ?? 1;
+    const expectedStateVersion = input.expectedStateVersion ?? currentStateVersion;
     try {
-      return transitionLead(lead, input).lead;
+      const record = evaluateGovernedCommercialTransition({
+        leadId: lead.id,
+        workspaceId: lead.workspaceId,
+        currentState: lead.status,
+        currentStateVersion,
+        expectedStateVersion,
+        toState: input.to,
+        actorUserId: input.actor,
+        actorRole: input.actorRole ?? 'sales',
+        isAssignedOwnerOrRecipient: input.isAssignedOwnerOrRecipient ?? true,
+        reason: input.reason,
+        ...(input.evidenceRefs !== undefined ? { evidenceRefs: input.evidenceRefs } : {}),
+        ...(input.lostReasonCode !== undefined ? { lostReasonCode: input.lostReasonCode } : {}),
+        ...(input.unknownReason !== undefined ? { unknownReason: input.unknownReason } : {}),
+        ...(input.outcomeAssertionRef !== undefined ? { outcomeAssertionRef: input.outcomeAssertionRef } : {}),
+        ...(input.supersedesTransitionId !== undefined ? { supersedesTransitionId: input.supersedesTransitionId } : {}),
+        ...(input.correctionReason !== undefined ? { correctionReason: input.correctionReason } : {}),
+      });
+      return { lead: { ...lead, status: toLegacyLeadStatus(record.toState) }, record };
     } catch (err) {
-      if (err instanceof Error && /frozen boundary/.test(err.message)) {
-        throw new PilotDomainError('CE1_BOUNDARY', 422, `transition ${lead.status} → ${input.to} is outside the CE-1 hypothesis (ADR-001)`);
+      if (err instanceof CommercialStateTransitionError) {
+        throw mapAdr011Error(err);
       }
       throw err;
     }
+  }
+
+  transition(lead: Lead, input: PilotTransitionInput): Lead {
+    return this.transitionGoverned(lead, input).lead;
+  }
+
+  /** Evaluates a state-scoped governed ADR-011 transition, automatically wiring version and case evidence refs. */
+  transitionState(
+    state: PilotLoopState,
+    input: Omit<PilotTransitionInput, 'currentStateVersion' | 'isAssignedOwnerOrRecipient'> & {
+      readonly isAssignedOwnerOrRecipient?: boolean;
+    },
+  ): Lead {
+    return this.transition(state.lead, {
+      ...input,
+      isAssignedOwnerOrRecipient: input.isAssignedOwnerOrRecipient ?? true,
+      currentStateVersion: state.version ?? 1,
+      expectedStateVersion: input.expectedStateVersion ?? state.version ?? 1,
+      evidenceRefs: input.evidenceRefs ?? this.caseEvidenceRefs(state),
+    });
+  }
+
+  /** Collects existing case-scoped evidence references from state (source envelope, handoff, work items). */
+  caseEvidenceRefs(state: PilotLoopState, extra?: readonly string[]): readonly string[] {
+    const refs = new Set<string>();
+    if (extra) {
+      for (const r of extra) {
+        const trimmed = r.trim();
+        if (trimmed) refs.add(trimmed);
+      }
+    }
+    if (state.sourceEnvelopeId) refs.add(state.sourceEnvelopeId);
+    if (state.handoff) {
+      for (const r of state.handoff.evidenceRefs) {
+        if (r.envelopeId) refs.add(r.envelopeId);
+      }
+    }
+    for (const w of state.workItems) {
+      if (w.evidenceRef) refs.add(w.evidenceRef);
+      if (w.id) refs.add(w.id);
+    }
+    return [...refs];
   }
 
   async evidence(state: PilotLoopState, pointer: string, action: string, requireRelation = true) {
