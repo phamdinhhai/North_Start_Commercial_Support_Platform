@@ -105,7 +105,7 @@ suite('Native CRM Lead -> Authoritative Automation PilotWorkItem PG16 integratio
     const obligationId = randomUUID();
     await db.query(
       `INSERT INTO source_connection (id, workspace_id, provider, route, page_id, status)
-       VALUES ($1, $2, 'pancake', 'pancake-live', 'page-pg-ops', 'active')`,
+       VALUES ($1, $2, 'pancake', 'pancake-synthetic', 'page-pg-ops', 'active')`,
       [connectionId, workspaceId],
     );
     await db.query(
@@ -117,7 +117,7 @@ suite('Native CRM Lead -> Authoritative Automation PilotWorkItem PG16 integratio
        VALUES (
          $1::uuid, $2, $3::uuid, 'pancake', 'page-pg-ops', 'conv-pg-ops-1', 'pancake:page-pg-ops:conv-pg-ops-1',
          'lead', $4, $5::uuid, $6::uuid, 1, 'BREACHING',
-         'ORDERED', 'COMPUTED', $7::timestamptz, false
+         'ORDERED', 'COMPUTED', $7::timestamptz, true
        )`,
       [obligationId, workspaceId, connectionId, `lead:${leadId}`, leadId, randomUUID(), overdueAt],
     );

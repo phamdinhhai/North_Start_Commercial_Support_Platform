@@ -71,7 +71,7 @@ test("React Native CRM independent business journeys (B, E, G) against real Post
   await expect(page.getByTestId("config-impact-preview-result")).toBeVisible();
   await expect(page.getByTestId("config-impact-preview-result")).toContainText(/An toàn để phát hành/i);
   await page.getByTestId("publish-config-btn").click();
-  await expect(page.getByRole("status").filter({ hasText: /append-only version history/i })).toBeVisible();
+  await expect(page.getByRole("status").filter({ hasText: /lưu lịch sử không ghi đè|append-only version history/i })).toBeVisible();
   await expect(page.getByTestId("config-version-history")).toContainText("education_telesales_sashi");
 
   // 2. Navigate to Leads -> Create Lead (#/leads/create), submit intake with dynamic profile fields -> open Lead Detail Cockpit
@@ -118,7 +118,7 @@ test("React Native CRM independent business journeys (B, E, G) against real Post
   // Verify Lead Detail Cockpit (LeadCareCockpitBar) & PostgreSQL readback
   const cockpit = page.getByTestId("lead-care-cockpit-bar");
   await expect(cockpit).toBeVisible();
-  await expect(cockpit).toContainText(/ADR-011: Business Stage ≠ Canonical State/i);
+  await expect(cockpit).toContainText(/Giai đoạn cơ hội ≠ Trạng thái Lead|ADR-011: Business Stage ≠ Canonical State/i);
   await expect(cockpit).toContainText("Tran Minh Khang");
   await expect(cockpit.getByTestId("cockpit-move-stage-btn")).toBeVisible();
 
