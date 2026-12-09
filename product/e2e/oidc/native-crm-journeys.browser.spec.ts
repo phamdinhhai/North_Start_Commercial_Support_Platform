@@ -175,11 +175,11 @@ test("React Native CRM independent business journeys (B, E, G) against real Post
     /Dự báo Pipeline.*≠.*Doanh thu xác thực/i,
   );
   await expect(page.getByTestId("report-funnel-conversion")).toBeVisible();
-  await expect(page.getByTestId("report-funnel-conversion")).toContainText("Funnel Conversion");
+  await expect(page.getByTestId("report-funnel-conversion")).toContainText(/Tỷ lệ chuyển đổi|Funnel Conversion/);
   await expect(page.getByTestId("report-funnel-status")).toBeVisible();
-  await expect(page.getByTestId("report-funnel-status")).toContainText("Funnel Status");
+  await expect(page.getByTestId("report-funnel-status")).toContainText(/Phân bổ theo giai đoạn|Funnel Status/);
   await expect(page.getByTestId("report-status-occurrence")).toBeVisible();
-  await expect(page.getByTestId("report-status-occurrence")).toContainText("Status Occurrence");
+  await expect(page.getByTestId("report-status-occurrence")).toContainText(/Biến động trạng thái|Status Occurrence/);
   await expect(page.getByTestId("report-remaining-status")).toBeVisible();
-  await expect(page.getByTestId("report-remaining-status")).toContainText("Remaining Status");
+  await expect(page.getByTestId("report-remaining-status")).toContainText(/Cơ hội còn mở|Remaining Status/);
 });

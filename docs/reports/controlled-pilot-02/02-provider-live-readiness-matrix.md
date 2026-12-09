@@ -1,8 +1,8 @@
 # CONTROLLED-PILOT-02 — Provider Live Readiness Matrix (17 Registered Connectors)
 
-**Date:** 2026-12-09  
-**Branch:** `candidate/controlled-pilot-02`  
-**Portfolio Truth:** `17/17` connectors implemented, composed, and synthetic-verified · **`LIVE_VERIFIED = 0/17`** (strictly truthful — zero live external provider runs have been executed or signed off).  
+**Date:** 2026-12-09
+**Branch:** `candidate/controlled-pilot-02`
+**Portfolio Truth:** `17/17` connectors implemented, composed, and synthetic-verified · **`LIVE_VERIFIED = 0/17`** (strictly truthful — zero live external provider runs have been executed or signed off).
 **Canonical Registry Sources:** [connector-registry.ts](../../../product/src/application/integration/connector-registry.ts) · [connector-registry-ads.ts](../../../product/src/application/integration/connector-registry-ads.ts) · [official-mcp-profiles.ts](../../../product/src/application/integration/official-mcp-profiles.ts)
 
 ---

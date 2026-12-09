@@ -1,6 +1,6 @@
 # CONTROLLED-PILOT-02 — Product Experience Architecture, Design System & Shared Contracts
 
-**Branch:** `candidate/controlled-pilot-02` (branched from frozen PR #8 baseline `3db5fba`)  
+**Branch:** `candidate/controlled-pilot-02` (branched from frozen PR #8 baseline `3db5fba`)
 **Doctrine:** Hard core. Flexible business policies. Simple defaults. Progressive complexity.
 
 ## 1. Evidence-Backed Audit of CP-01 Real Product Screenshots (§6)

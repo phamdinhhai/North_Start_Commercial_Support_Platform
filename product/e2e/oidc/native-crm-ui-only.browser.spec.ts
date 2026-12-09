@@ -20,8 +20,12 @@ async function openSignedInRole(
 
 async function readOwnUserIdFromSettingsUi(page: Page): Promise<string> {
   await page.goto("app/#/settings");
+  const advancedSummary = page.locator("details summary", { hasText: /Quản trị kỹ thuật/i }).first();
+  if (await advancedSummary.isVisible().catch(() => false)) {
+    await advancedSummary.click();
+  }
   await expect(page.getByTestId("logout-boundary-card")).toBeVisible();
-  const userValue = page.locator("dt", { hasText: /^Người dùng$/ }).locator("+ dd");
+  const userValue = page.getByTestId("technical-user-id");
   await expect(userValue).toBeVisible();
   const userId = (await userValue.innerText()).trim();
   expect(userId.length).toBeGreaterThan(0);
@@ -315,9 +319,11 @@ test("Mandatory UI-only Native CRM business lifecycle across Manager, Sales, and
     await expect(remainingCard.locator("tbody tr").first()).toBeVisible();
 
     const openDealsKpi = manager.page
-      .locator('[data-slot="card"]', { hasText: "Cơ hội đang mở (Remaining)" })
-      .first();
-    const openDealsNum = Number((await openDealsKpi.locator("p").nth(1).innerText()).trim());
+      .getByTestId("commercial-funnel-reports-panel")
+      .locator("p", { hasText: /^Cơ hội đang mở/ })
+      .first()
+      .locator("..");
+    const openDealsNum = Number((await openDealsKpi.locator("span").first().innerText()).trim());
     expect(openDealsNum).toBeGreaterThanOrEqual(3);
 
     const [csvDownload] = await Promise.all([
@@ -338,6 +344,10 @@ test("Mandatory UI-only Native CRM business lifecycle across Manager, Sales, and
     // -------------------------------------------------------------------------
     // 7a. Sales denied Manager/Admin CRM configuration in Settings
     await salesOwner.page.goto("app/#/settings");
+    const salesAdvanced = salesOwner.page.locator("details summary", { hasText: /Quản trị kỹ thuật/i }).first();
+    if (await salesAdvanced.isVisible().catch(() => false)) {
+      await salesAdvanced.click();
+    }
     await expect(salesOwner.page.getByTestId("logout-boundary-card")).toBeVisible();
     await expect(salesOwner.page.getByTestId("crm-workspace-config-panel")).toHaveCount(0);
 

@@ -32,21 +32,29 @@ test('React logout reports an unconfirmed failure and retry revokes the browser 
   const cookie = (await context.cookies()).find(item => item.name === 'north_session');
   expect(cookie).toBeDefined();
   await page.goto('app/#/leads');
-  const logout = page.getByRole('button', { name: 'Đăng xuất', exact: true }).first();
+  const openLogout = async () => {
+    const trigger = page.getByTestId('account-menu-trigger');
+    if (await trigger.isVisible().catch(() => false)) {
+      const expanded = await trigger.getAttribute('aria-expanded');
+      if (expanded !== 'true') await trigger.click();
+    }
+    return page.getByRole('button', { name: 'Đăng xuất', exact: true }).first();
+  };
   const unavailable = (route: import('@playwright/test').Route) => route.fulfill({
     status: 503, json: { code: 'AUDIT_UNAVAILABLE' },
   });
   await page.route('**/v1/auth/logout', unavailable);
-  await logout.click();
+  await (await openLogout()).click();
   await expect(page.getByRole('alert').filter({ hasText: 'Chưa thể xác nhận đã đăng xuất.' })).toHaveText('Chưa thể xác nhận đã đăng xuất. Hãy thử lại.');
   await expect(page.getByRole('heading', { name: 'Khách tiềm năng' })).toBeVisible();
   expect(await page.evaluate(async () => (await (await fetch('/v1/auth/session')).json()).authenticated)).toBe(true);
 
   await page.unroute('**/v1/auth/logout', unavailable);
   await page.goto('app/#/ads');
+  const logoutBtn = await openLogout();
   const [revoked] = await Promise.all([
     page.waitForResponse(response => response.url().endsWith('/v1/auth/logout') && response.request().method() === 'POST'),
-    logout.click(),
+    logoutBtn.click(),
   ]);
   expect(revoked.status()).toBe(204);
   await expect(page.getByRole('heading', { name: 'Đăng nhập', exact: true })).toBeVisible();

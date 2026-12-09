@@ -1,9 +1,9 @@
 # PR #8 Merge Decision Package — CONTROLLED-PILOT-01 Reference (`3db5fba`)
 
-**Status:** `OPEN / DRAFT — HOLD` (awaits explicit Owner merge authorization)  
-**Branch:** `candidate/controlled-pilot-01` → `main`  
-**PR URL:** https://github.com/phamdinhhai/North_Start_Commercial_Support_Platform/pull/8  
-**Current `main` SHA:** `be8000cbe14d6802e3ddee111ac5b0d7d8d73b93` ([Post-merge CI #48257731104](https://github.com/phamdinhhai/North_Start_Commercial_Support_Platform/actions/runs/48257731104) — 4/4 PASS)  
+**Status:** `OPEN / DRAFT — HOLD` (awaits explicit Owner merge authorization)
+**Branch:** `candidate/controlled-pilot-01` → `main`
+**PR URL:** https://github.com/phamdinhhai/North_Start_Commercial_Support_Platform/pull/8
+**Current `main` SHA:** `be8000cbe14d6802e3ddee111ac5b0d7d8d73b93` ([Post-merge CI #48257731104](https://github.com/phamdinhhai/North_Start_Commercial_Support_Platform/actions/runs/48257731104) — 4/4 PASS)
 **Frozen PR #8 Head SHA:** `3db5fbaa91f4946478e0559c62577d7633010634`
 
 ## 1. Hosted CI & Automated Verification Evidence
