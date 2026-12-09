@@ -34,11 +34,10 @@ test('React logout reports an unconfirmed failure and retry revokes the browser 
   await page.goto('app/#/leads');
   const openLogout = async () => {
     const trigger = page.getByTestId('account-menu-trigger');
-    if (await trigger.isVisible().catch(() => false)) {
-      const expanded = await trigger.getAttribute('aria-expanded');
-      if (expanded !== 'true') await trigger.click();
-    }
-    return page.getByRole('button', { name: 'Đăng xuất', exact: true }).first();
+    await trigger.waitFor({ state: 'visible' });
+    const expanded = await trigger.getAttribute('aria-expanded');
+    if (expanded !== 'true') await trigger.click();
+    return page.getByRole('menuitem', { name: 'Đăng xuất', exact: true }).first();
   };
   const unavailable = (route: import('@playwright/test').Route) => route.fulfill({
     status: 503, json: { code: 'AUDIT_UNAVAILABLE' },
