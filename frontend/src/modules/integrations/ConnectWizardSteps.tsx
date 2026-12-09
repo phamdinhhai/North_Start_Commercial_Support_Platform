@@ -2,6 +2,7 @@ import { ArrowRight, CheckCircle2, ExternalLink, RefreshCw, ShieldAlert } from '
 import { Link } from 'react-router';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { PlatformLogo } from '@/components/PlatformLogo';
 import {
   authStrategyLabels,
   executionMechanismLabels,
@@ -62,7 +63,10 @@ export function ConnectWizardPrerequisitesStep({
                   }`}
                 >
                   <div className="flex flex-wrap items-center justify-between gap-1.5">
-                    <span className="font-semibold text-foreground">{connector.displayName}</span>
+                    <span className="inline-flex items-center gap-1.5 font-semibold text-foreground">
+                      <PlatformLogo platform={connector.connectorId} size="sm" />
+                      <span>{connector.displayName}</span>
+                    </span>
                     <Badge variant={connector.official ? 'secondary' : 'outline'}>
                       {connector.official ? 'Chính thức' : 'Không chính thức'}
                     </Badge>

@@ -4,6 +4,7 @@ import { Link } from 'react-router';
 import { HttpError } from 'ra-core';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { PlatformLogo } from '@/components/PlatformLogo';
 import { ErrorNotice, useRemote } from '@/app/shared';
 import { northStart } from '@/providers/north-start';
 import type {
@@ -311,8 +312,9 @@ export function ConnectionJobsPanel({
     <div className="mb-3 rounded-lg border p-3" data-testid="connection-sync-jobs">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
-          <p className="text-sm font-semibold">
-            {connection.provider} · {connection.pageId}
+          <p className="flex items-center gap-2 text-sm font-semibold">
+            <PlatformLogo platform={connection.provider} size="sm" />
+            <span>{connection.provider} · {connection.pageId}</span>
           </p>
           <p className="text-xs text-muted-foreground">
             Mã kết nối {connection.id.slice(0, 8)}… · Bản ghi đã nhận:{' '}

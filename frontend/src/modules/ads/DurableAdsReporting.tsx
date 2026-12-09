@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { PlatformLogo } from '@/components/PlatformLogo';
 import { northStart, useSession } from '@/providers/north-start';
 
 export const reportingProviders = { 'google-ads': 'Google Ads', 'meta-ads': 'Meta Ads', 'tiktok-ads': 'TikTok Ads' } as const;
@@ -83,7 +84,12 @@ function ReportingRequest({ path, filtered }: { path: string; filtered: boolean 
             </tr></thead>
             <tbody className="divide-y divide-border">
               {state.rows.map(row => <tr key={row.id}>
-                <td className="whitespace-nowrap px-3 py-3">{reportingProviders[row.provider] ?? row.provider}</td>
+                <td className="whitespace-nowrap px-3 py-3">
+                  <span className="inline-flex items-center gap-2">
+                    <PlatformLogo platform={row.provider} size="sm" />
+                    <span>{reportingProviders[row.provider] ?? row.provider}</span>
+                  </span>
+                </td>
                 <td className="px-3 py-3">
                   <div className="flex flex-wrap items-center gap-1.5">
                     <span>{row.dimensions.campaignName ?? (row.dimensions.entityLevel ? `Chiến dịch (${row.dimensions.entityLevel})` : missing)}</span>

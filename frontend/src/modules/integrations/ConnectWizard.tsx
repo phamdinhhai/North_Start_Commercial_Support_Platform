@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowLeft, ArrowRight, Plug, ShieldAlert } from 'lucide-react';
+import { ArrowLeft, ArrowRight, ShieldAlert } from 'lucide-react';
+import { PlatformLogo } from '@/components/PlatformLogo';
 import { HttpError } from 'ra-core';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -338,7 +339,7 @@ export function ConnectWizard({
       </div>
       <div className="flex flex-wrap items-center justify-between gap-3 border-b pb-3">
         <div className="flex flex-wrap items-center gap-2">
-          <Plug className="size-4 text-primary" aria-hidden="true" />
+          <PlatformLogo platform={selectedConnector?.connectorId ?? provider.id} size="sm" framed />
           <h3 id="connect-wizard-title" className="text-base font-semibold">Trình hướng dẫn kết nối · {provider.name}</h3>
           {selectedConnector && <Badge variant="secondary">{selectedConnector.displayName}</Badge>}
           <Badge variant="outline">

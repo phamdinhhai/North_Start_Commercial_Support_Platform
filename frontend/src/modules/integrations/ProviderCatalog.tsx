@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router';
-import { ArrowRight, CheckCircle2, Plug, ShieldAlert } from 'lucide-react';
+import { ArrowRight, CheckCircle2, ShieldAlert } from 'lucide-react';
+import { PlatformLogo } from '@/components/PlatformLogo';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { ErrorNotice, useRemote } from '@/app/shared';
@@ -242,7 +243,7 @@ export function ProviderCatalog({ onConnected }: { readonly onConnected?: () => 
                     onClick={() => setSelected(current => (current === provider.id ? undefined : provider.id))}
                     className="flex w-full items-start gap-3 rounded-xl border bg-card p-4 text-left shadow-panel hover:border-primary aria-pressed:border-primary aria-pressed:bg-accent"
                   >
-                    <Plug aria-hidden="true" className="mt-1 size-4 shrink-0 text-primary" />
+                    <PlatformLogo platform={provider.id} size="md" framed className="mt-0.5" />
                     <span className="min-w-0 flex-1">
                       <span className="flex flex-wrap items-center gap-2">
                         <span className="text-sm font-semibold">{provider.name}</span>
@@ -268,6 +269,7 @@ export function ProviderCatalog({ onConnected }: { readonly onConnected?: () => 
                       className="mt-2 rounded-xl border bg-card p-4 shadow-panel"
                     >
                       <div className="flex flex-wrap items-center gap-2">
+                        <PlatformLogo platform={provider.id} size="sm" framed />
                         <h3 id="selected-provider-title" className="font-semibold">{provider.name}</h3>
                         <Badge variant="outline">{statusLabels[provider.status]}</Badge>
                       </div>
@@ -290,7 +292,10 @@ export function ProviderCatalog({ onConnected }: { readonly onConnected?: () => 
                                 className="rounded-lg border bg-muted/20 p-2.5 text-xs"
                               >
                                 <div className="flex flex-wrap items-center justify-between gap-2">
-                                  <span className="font-semibold text-foreground">{connector.displayName}</span>
+                                  <span className="inline-flex items-center gap-1.5 font-semibold text-foreground">
+                                    <PlatformLogo platform={connector.connectorId} size="sm" />
+                                    <span>{connector.displayName}</span>
+                                  </span>
                                   <div className="flex flex-wrap items-center gap-1">
                                     <Badge variant={connector.official ? 'secondary' : 'outline'}>
                                       {connector.official ? 'Chính thức' : 'Không chính thức'}

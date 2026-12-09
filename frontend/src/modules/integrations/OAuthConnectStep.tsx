@@ -3,6 +3,7 @@ import { CheckCircle2, ExternalLink, RefreshCw, ShieldAlert, XCircle } from 'luc
 import { HttpError } from 'ra-core';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { PlatformLogo } from '@/components/PlatformLogo';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { ErrorNotice } from '@/app/shared';
@@ -263,7 +264,10 @@ export function OAuthConnectStep({
   return (
     <div className="space-y-3 rounded-lg border bg-muted/20 p-3.5 text-xs" data-testid="oauth-connect-step">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="font-semibold text-foreground">Kết nối tương tác OAuth 2.0</span>
+        <span className="inline-flex items-center gap-2 font-semibold text-foreground">
+          <PlatformLogo platform={connectorId} size="sm" />
+          <span>Kết nối tương tác OAuth 2.0</span>
+        </span>
         <Badge variant={status?.configured ? 'secondary' : 'outline'}>
           {status?.configured ? 'OAuth khả dụng' : 'Chế độ dán token dự phòng'}
         </Badge>
