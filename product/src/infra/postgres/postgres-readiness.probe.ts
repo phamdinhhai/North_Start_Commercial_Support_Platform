@@ -1,20 +1,22 @@
-import { Inject, Injectable, ServiceUnavailableException } from '@nestjs/common';
+import { Inject, Injectable, Optional, ServiceUnavailableException } from '@nestjs/common';
 import { PostgresService, resolvePilotStoreMode } from './postgres.service';
+import { loadMigrations } from './migrator';
 import type { ReadinessProbe, ReadinessResponse } from '../../ports/readiness';
 
-const REQUIRED_MIGRATIONS = [
-  '001_domain',
-  '002_telemetry_feedback',
-  '003_pilot_loop',
-  '004_envelope_workspace_scope',
-  '005_workspace_consistency',
-  '006_pilot_ingest_command',
-  '007_evidence_acquisition',
-] as const;
+export function resolveRequiredMigrations(): readonly string[] {
+  return loadMigrations().map((migration) => migration.version);
+}
 
 @Injectable()
 export class PostgresReadinessProbe implements ReadinessProbe {
-  constructor(@Inject(PostgresService) private readonly postgres: PostgresService) {}
+  private readonly requiredMigrations: readonly string[];
+
+  constructor(
+    @Inject(PostgresService) private readonly postgres: PostgresService,
+    @Optional() requiredMigrations?: readonly string[],
+  ) {
+    this.requiredMigrations = requiredMigrations ?? resolveRequiredMigrations();
+  }
 
   async readiness(): Promise<ReadinessResponse> {
     const timestamp = new Date().toISOString();
@@ -39,11 +41,14 @@ export class PostgresReadinessProbe implements ReadinessProbe {
     try {
       const check = await this.withTimeout(this.postgres.healthCheck(), 1_000);
       checks.database = { status: 'ok', latencyMs: check.latencyMs };
+      if (this.requiredMigrations.length === 0) {
+        throw new Error('No required migrations discovered');
+      }
       const versions = await this.withTimeout(
-        this.postgres.query<{ version: string }>('SELECT version FROM schema_migrations WHERE version = ANY($1::text[])', [REQUIRED_MIGRATIONS]),
+        this.postgres.query<{ version: string }>('SELECT version FROM schema_migrations WHERE version = ANY($1::text[])', [this.requiredMigrations]),
         1_000,
       );
-      if (REQUIRED_MIGRATIONS.every((version) => versions.rows.some((row) => row.version === version))) {
+      if (this.requiredMigrations.every((requiredVersion) => versions.rows.some((row) => row.version === requiredVersion))) {
         checks.migrations = { status: 'ok' };
         return { status: 'ok', version, timestamp, checks };
       }

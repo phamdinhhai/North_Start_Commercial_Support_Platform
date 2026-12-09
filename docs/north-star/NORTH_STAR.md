@@ -797,6 +797,8 @@ Không nên bắt Sales liên tục kéo Kanban card.
 
 System nên infer/suggest state từ activity thực.
 
+> **Scope Evolution (`ADR-010`, `ADR-011`, 2026-12-08):** Operational CRM-lite is elevated into **Native CRM Mode** with configurable vertical Business Profiles (first default: Education / Training `education_training`, 6-stage Admissions pipeline) and governed Real Lead Intake + Approved Knowledge Base. The core rule *"Pipeline chỉ là một view"* remains strictly enforced: configurable pipeline stages map via advisory `canonicalStateHint` and never mutate canonical `CommercialState` directly.
+
 ---
 
 # 16. Customer khác Lead
@@ -1410,6 +1412,8 @@ Mục tiêu:
 
 > **Kéo dài khoảng thời gian doanh nghiệp có thể vận hành tốt mà chưa cần triển khai CRM nặng.**
 
+> **Dual-Mode Clarification (`ADR-010`, 2026-12-08):** **Native CRM Mode** is a first-class permanent operating mode on North Start's canonical domain — not merely a temporary bridge before buying a legacy CRM.
+
 ---
 
 # 31. Khi doanh nghiệp trưởng thành và mua CRM
@@ -1454,7 +1458,9 @@ Next Best Action
 Acquisition → Revenue lineage
 ```
 
-Đây là lý do **“chưa cần CRM” chỉ nên là entry wedge, không phải final category**. 
+Đây là lý do **“chưa cần CRM” chỉ nên là entry wedge, không phải final category**.
+
+> **Dual-Mode Contract (`ADR-013`, 2026-12-08):** Operating with an external CRM is formally **CRM-connected Mode**, governed by the `ID-2` object/field authority matrix (`north_start_authoritative`, `external_observed`, `unknown`) and external merge/reparenting quarantine (`canonicalMergeApplied: false`).
 
 ---
 
@@ -1627,7 +1633,7 @@ Các vertical cần validate gồm education, clinic/spa, automotive, interior/h
 
 Không rebuild:
 
-`social inbox`, `enterprise CRM`, `ERP/POS`, `generic task manager`, `generic BI`, `generic chatbot`, `generic automation engine`, `generic call transcription` hoặc `generic enrichment platform`.  
+`social inbox`, `enterprise CRM` (legacy monolithic enterprise CRM clones; focused, evidence-backed Native CRM Mode capabilities that pass the §36 commercial filter and uphold `I-01..I-12` are authorized under `ADR-010`), `ERP/POS`, `generic task manager`, `generic BI`, `generic chatbot`, `generic automation engine`, `generic call transcription` hoặc `generic enrichment platform`.
 
 Mọi feature phải vượt qua một câu hỏi:
 

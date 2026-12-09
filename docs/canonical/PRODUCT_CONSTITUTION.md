@@ -4,7 +4,7 @@
 
 **Owner:** Product Lead (human-controlled)
 **Status:** Canonical (normative)
-**Last updated:** 2026-09-16
+**Last updated:** 2026-12-08 (amended by `CAP-2026-12-08` / `ADR-010..013`, Owner approval `Phạm Đình Hải`)
 **Supersedes:** No prior canonical; consolidates 2026-09-09/10 research lineage.
 **Evidence status:** Consolidation of research hypotheses/decisions; not new customer validation.
 
@@ -12,17 +12,20 @@
 
 ## 1. Product category
 
-**Revenue Continuity / Closed-loop Revenue Platform** - a Revenue Operating System layer that preserves commercial meaning from acquisition through conversation, lead, handoff, Sales action, outcome, revenue, attribution and learning.
+**AI-Native CRM & Commercial Operations Platform (Revenue Continuity Platform)** — operating in **Dual Modes on ONE shared canonical domain**:
+1. **Native CRM Mode (primary default):** serves as the primary commercial System of Record for SMB and vertical commercial teams (first default Business Profile: Education / Training `education_training`).
+2. **CRM-connected Mode (optional sync):** integrates with an external CRM (HubSpot, Salesforce, Twenty, etc.) under explicit object/field authority (`ADR-013`) while preserving end-to-end commercial meaning from acquisition through conversation, lead, handoff, Sales action, outcome, revenue, attribution, and learning.
 
-> **Source lineage / evidence sources:** `docs/north-star/NORTH_STAR.md` - Product Vision / category "Commercial Continuity / Closed-loop Revenue Platform"; `00_EXECUTIVE/LEAN_VALIDATION_PHASE.md` - Phase decision (continuity layer, not full CRM); `03_PRODUCT/PRODUCT_VISION.md` - Five-engine model and end-state architecture; `01_BUSINESS_STRATEGY/PRODUCT_STRATEGY.md`.
+> **Amended:** 2026-12-08 by `ADR-010` (Owner approval); retains original North Star lineage (`docs/north-star/NORTH_STAR.md`, `03_PRODUCT/PRODUCT_VISION.md`).
 
 ## 2. Product promise
 
 - **Long-term promise (North Star):** *Turn every customer conversation into a measurable commercial journey - from acquisition to revenue.*
   - Plain form: Marketing knows which ad spend produced which customers; Sales never loses context or next action; Management sees where customers fall off and where revenue actually came from.
   > Source: `NORTH_STAR.md` - Section 38 "Ban chat cuoi cung" / product promise quote.
-- **LVP promise under test (current phase only):** *When receiving a lead, Sales can quickly understand what the customer needs, inspect original evidence, and know the next action without relying on memory.*
+- **LVP promise under test (historical baseline):** *When receiving a lead, Sales can quickly understand what the customer needs, inspect original evidence, and know the next action without relying on memory.*
   > Source: `03_PRODUCT/LVP_PRODUCT_SPEC.md` - Product promise under test; `00_EXECUTIVE/LEAN_VALIDATION_PHASE.md` - First working product bet; `00_EXECUTIVE/CURRENT_THESIS.md` - Current solution bet.
+- **Active Dual-Mode Native CRM operational promise (`ADR-010`):** *A commercial team (starting with Education / Training admissions) can capture real leads across conversations, manual entry, and CSV/Excel imports, manage configurable pipeline stages with evidence-backed AI drafts grounded in an Approved Knowledge Base, and track handoffs, commitments, and outcomes in one auditable workspace — with optional external CRM sync when needed.*
 
 These promises are distinct in scope. The LVP promise does not imply the long-term promise has been validated.
 
@@ -46,11 +49,14 @@ Five engines (from `03_PRODUCT/PRODUCT_VISION.md` / `03_PRODUCT/PRODUCT_MODEL.md
 4. **Revenue Execution** - owner, CRM-lite state, next action, commitments, SLA, exception-driven queue.
 5. **Revenue Intelligence** - funnel, attribution, leakage detection, source x Sales performance, CRM hygiene when CRM exists.
 
-**LVP scope (active):** Single-tenant pilot with persistence; manual/synthetic input; lead handoff + Sales queue + evidence + next action + minimal outcome; audit/provenance + telemetry + structured feedback from day one; Pancake read-only feasibility spike in parallel. See `00_EXECUTIVE/LEAN_VALIDATION_PHASE.md` - "Build now" and `03_PRODUCT/LVP_PRODUCT_SPEC.md` - P0 capabilities.
+**Active operational scope (`ADR-010`, superseding `ADR-007` §1):** Dual-Mode AI-native CRM & Commercial Operations Platform on ONE canonical domain:
+- **Native CRM Mode (default, `education_training` Business Profile):** Governed Real Lead Intake (Conversation-to-Lead, Operator Manual Capture with provenance, CSV/Excel Import with non-merging duplicate review per `ADR-012`), canonical 7-state `CommercialState` + configurable business pipeline stages (`ADR-011`), Handoff + Sales execution queue + work commitments + SLA attention, Approved Knowledge Base for evidence-cited AI drafts (`I-03`, `ADR-005`), audit/provenance, and Data Health.
+- **CRM-connected Mode (optional):** Read/projection external CRM adapters governed by `ADR-013` (`ID-2`) object/field authority.
+- **Preserved Safety Gates (`ADR-007` §§2–5):** Live Pancake read (`NCB-PROV-01`) and all consequential outbound messaging/write-back capabilities (`NCB-PROV-03`) remain separately gated and deny-by-default.
 
 ## 4. Non-goals - what the platform will NOT become
 
-Do **not** rebuild: unified social inbox, full enterprise CRM, ERP/POS, generic task manager, generic BI/report builder, generic chatbot, generic call-transcription, generic enrichment platform.
+Do **not** rebuild: unified social inbox, legacy monolithic enterprise CRM suites (Salesforce/Dynamics clones), ERP/POS/warehouse/LMS/accounting systems, generic task manager, generic BI/report builder, generic visual chatbot/Zapier automation builder, generic call-transcription, generic enrichment platform, automated identity merge, or autonomous opaque AI execution. Native SMB/vertical AI-native CRM capabilities (`ADR-010`) are in scope only where they pass the commercial filter below and uphold `I-01..I-12`.
 
 > Source: `NORTH_STAR.md` - Section 36 "Nhung gi tuyet doi khong nen build"; `03_PRODUCT/PRODUCT_BOUNDARIES.md`; `03_PRODUCT/NON_GOALS.md`; `AGENTS.md` - Product identity.
 
@@ -66,7 +72,7 @@ Every feature must pass:
 | **Ad platforms** (Meta/TikTok/Google/...) | Acquisition Data Hub, source resolution, lead-quality feedback | Ad execution, spend truth |
 | **Pancake** | Interaction evidence, handoff context, continuity, intelligence | Conversation operations, inbox |
 | **Phone/Zalo/other Sales channels** | Activity/outcome claims, commitment tracking | Channel delivery |
-| **CRM (Twenty, HubSpot, Salesforce, ...)** | Context/evidence/intelligence/hygiene/attribution layer | Enterprise commercial system of record (when it exists) |
+| **CRM (Native Mode vs HubSpot / Salesforce / Twenty)** | **Native Mode:** Primary commercial System of Record + all canonical semantics (`ADR-010`). **CRM-connected Mode:** Authoritative for Lead ID, Commercial Events, `CommercialState`, evidence, handoff, Acquisition Lineage, Revenue Attribution, and Data Health (`ADR-013`). | **CRM-connected Mode only:** External `Account`/`Contact`/`Deal` records ingested strictly as `external_observed` assertions behind anti-corruption adapters (`I-10`, `I-11`). |
 
 Rules:
 

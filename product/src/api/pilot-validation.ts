@@ -16,7 +16,17 @@ import type { CompletionEvidence, PilotErrorCode, ResponsibleParty, WorkOrigin }
 
 export interface BoundaryError {
   readonly field: string;
-  readonly code: 'REQUIRED' | 'ENUM_INVALID' | 'DATE_INVALID' | 'OBJECT_REQUIRED' | 'EMPTY';
+  readonly code:
+    | 'REQUIRED'
+    | 'ENUM_INVALID'
+    | 'DATE_INVALID'
+    | 'OBJECT_REQUIRED'
+    | 'EMPTY'
+    | 'CONFIRMATION_REQUIRED'
+    | 'CONFIRMATION_INVALID'
+    | 'UNKNOWN_FIELD'
+    | 'UUID_INVALID'
+    | 'TOO_LARGE';
   readonly message: string;
 }
 
@@ -80,7 +90,7 @@ const PARTIES: readonly ResponsibleParty[] = ['internal', 'external'];
 const ORIGINS: readonly WorkOrigin[] = ['explicit-request', 'explicit-commitment', 'policy-sla', 'inferred'];
 const EVIDENCE: readonly CompletionEvidence[] = ['observed', 'declared', 'inferred', 'absent', 'conflicted'];
 const OUTCOMES = ['Won', 'Lost', 'Unknown'] as const;
-const STAGES = ['Contacting', 'Follow-up'] as const;
+const STAGES = ['Contacting', 'Follow-up', 'FollowUp'] as const;
 
 export function validateIntakeBody(body: RawBody): BoundaryError[] {
   const out: BoundaryError[] = [];
@@ -150,10 +160,22 @@ export function validateCompleteBody(body: RawBody): BoundaryError[] {
     return out;
   }
   required(obj, 'workId', out);
-  oneOf(obj, 'evidence', EVIDENCE, out);
+  const evidence = oneOf(obj, 'evidence', EVIDENCE, out);
   isoDate(obj, 'occurredAt', out, true);
   if (obj.evidenceRef !== undefined) required(obj, 'evidenceRef', out);
   if (obj.reason !== undefined) required(obj, 'reason', out);
+  // Completion is a human-confirmed mutation. The declaration is persisted as provenance,
+  // therefore a blank declaration or a non-boolean confirmation must be rejected at the edge.
+  if (evidence === 'declared') {
+    required(obj, 'declaration', out);
+    if (obj.confirmed !== true) {
+      out.push({
+        field: 'confirmed',
+        code: obj.confirmed === undefined ? 'CONFIRMATION_REQUIRED' : 'CONFIRMATION_INVALID',
+        message: 'confirmed must be true when completing with a declared claim',
+      });
+    }
+  }
   return out;
 }
 

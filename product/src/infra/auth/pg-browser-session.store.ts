@@ -1,0 +1,314 @@
+import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
+import {
+  BrowserSessionError,
+  type BrowserLoginTransactionRecord,
+  type BrowserSessionRecord,
+  type BrowserSessionStore,
+} from '../../ports/browser-session';
+import type { PostgresService } from '../postgres/postgres.service';
+import { digestOpaque, equalOpaque } from './browser-session-protocol';
+
+const STRICT_DEPLOYMENT_MODES = new Set(['pilot', 'staging', 'stage', 'production', 'prod']);
+const BASE64_32_BYTES = /^[A-Za-z0-9+/]{43}=$/u;
+const HEX_64 = /^[0-9a-f]{64}$/u;
+
+interface BrowserSessionRow {
+  id_digest: string;
+  workspace_id: string;
+  csrf_digest: string;
+  encrypted_access_token: Buffer;
+  expires_at: Date;
+  revoked_at: Date | null;
+}
+
+interface LoginTransactionRow {
+  state_digest: string;
+  binding_digest: string;
+  verifier_ciphertext: Buffer;
+  nonce: string;
+  workspace_id: string | null;
+  return_to: string | null;
+  expires_at: Date;
+}
+
+function deploymentModeFromEnv(env: NodeJS.ProcessEnv): string {
+  return (env.DEPLOYMENT_MODE ?? env.APP_MODE ?? env.NODE_ENV ?? 'local').trim().toLowerCase();
+}
+
+export function isStrictBrowserSessionDeployment(env: NodeJS.ProcessEnv = process.env): boolean {
+  return STRICT_DEPLOYMENT_MODES.has(deploymentModeFromEnv(env));
+}
+
+/**
+ * Parses a base64-encoded 32-byte AES-256-GCM key from `BROWSER_SESSION_ENCRYPTION_KEY`.
+ * Fails closed when the key is missing or malformed.
+ */
+export function parseBrowserSessionEncryptionKey(raw: string | undefined): Buffer {
+  const trimmed = raw?.trim();
+  if (!trimmed || !BASE64_32_BYTES.test(trimmed)) {
+    throw new BrowserSessionError('BROWSER_SESSION_KEY_INVALID', 503);
+  }
+  const key = Buffer.from(trimmed, 'base64');
+  if (key.length !== 32 || key.toString('base64') !== trimmed) {
+    throw new BrowserSessionError('BROWSER_SESSION_KEY_INVALID', 503);
+  }
+  return key;
+}
+
+/**
+ * Resolves the encryption key for PostgreSQL browser session custody.
+ * In pilot/staging/production, missing `BROWSER_SESSION_ENCRYPTION_KEY` fails closed.
+ * In local/test/dev, returns null when unset so callers can decide whether to fall back or require it.
+ */
+export function resolveBrowserSessionEncryptionKey(env: NodeJS.ProcessEnv = process.env): Buffer | null {
+  const raw = env.BROWSER_SESSION_ENCRYPTION_KEY?.trim();
+  if (!raw) {
+    if (isStrictBrowserSessionDeployment(env)) {
+      throw new BrowserSessionError('BROWSER_SESSION_KEY_REQUIRED', 503);
+    }
+    return null;
+  }
+  return parseBrowserSessionEncryptionKey(raw);
+}
+
+/**
+ * Durable PostgreSQL store for OIDC browser sessions and PKCE login transactions.
+ * All access tokens, CSRF secrets, and PKCE verifiers are encrypted with AES-256-GCM
+ * using a 32-byte key supplied out-of-band via `BROWSER_SESSION_ENCRYPTION_KEY`.
+ */
+export class PgBrowserSessionStore implements BrowserSessionStore {
+  readonly #key: Buffer;
+
+  constructor(
+    private readonly db: PostgresService,
+    envOrKey: NodeJS.ProcessEnv | Buffer = process.env,
+  ) {
+    if (Buffer.isBuffer(envOrKey)) {
+      if (envOrKey.length !== 32) {
+        throw new BrowserSessionError('BROWSER_SESSION_KEY_INVALID', 503);
+      }
+      this.#key = Buffer.from(envOrKey);
+    } else {
+      const resolved = resolveBrowserSessionEncryptionKey(envOrKey);
+      if (!resolved) {
+        throw new BrowserSessionError('BROWSER_SESSION_KEY_REQUIRED', 503);
+      }
+      this.#key = resolved;
+    }
+  }
+
+  async saveTransaction(tx: BrowserLoginTransactionRecord, nowMs: number, maxPending: number): Promise<void> {
+    if (!HEX_64.test(tx.stateDigest) || !HEX_64.test(tx.bindingDigest)) {
+      throw new BrowserSessionError('LOGIN_STATE_INVALID', 400);
+    }
+    const nowIso = new Date(nowMs).toISOString();
+    const expiresIso = new Date(tx.expiresAt).toISOString();
+    const verifierCiphertext = this.sealVerifier(tx);
+
+    await this.db.withTransaction(async (client) => {
+      await client.query('DELETE FROM browser_login_transaction WHERE expires_at <= $1::timestamptz', [nowIso]);
+      const countResult = await client.query<{ count: string }>(
+        'SELECT count(*)::text AS count FROM browser_login_transaction WHERE expires_at > $1::timestamptz',
+        [nowIso],
+      );
+      if (Number(countResult.rows[0]?.count ?? 0) >= maxPending) {
+        throw new BrowserSessionError('LOGIN_BUSY', 429);
+      }
+      await client.query(
+        `INSERT INTO browser_login_transaction
+          (state_digest, binding_digest, verifier_ciphertext, nonce, workspace_id, return_to, expires_at, created_at)
+         VALUES ($1, $2, $3, $4, $5, $6, $7::timestamptz, $8::timestamptz)`,
+        [
+          tx.stateDigest,
+          tx.bindingDigest,
+          verifierCiphertext,
+          tx.nonce,
+          tx.workspaceId ?? null,
+          tx.returnTo ?? null,
+          expiresIso,
+          nowIso,
+        ],
+      );
+    });
+  }
+
+  async consumeTransaction(stateDigest: string, nowMs: number): Promise<BrowserLoginTransactionRecord | undefined> {
+    if (!HEX_64.test(stateDigest)) return undefined;
+    const { rows } = await this.db.query<LoginTransactionRow>(
+      `DELETE FROM browser_login_transaction
+       WHERE state_digest = $1
+       RETURNING state_digest, binding_digest, verifier_ciphertext, nonce, workspace_id, return_to, expires_at`,
+      [stateDigest],
+    );
+    const row = rows[0];
+    if (!row) return undefined;
+    const expiresAt = row.expires_at.getTime();
+    if (expiresAt <= nowMs) return undefined;
+    const verifier = this.openVerifier(row);
+    return {
+      stateDigest: row.state_digest,
+      bindingDigest: row.binding_digest,
+      verifier,
+      nonce: row.nonce,
+      expiresAt,
+      ...(row.workspace_id ? { workspaceId: row.workspace_id } : {}),
+      ...(row.return_to ? { returnTo: row.return_to } : {}),
+    };
+  }
+
+  async saveSession(session: BrowserSessionRecord, nowMs: number, maxActive: number): Promise<void> {
+    if (!HEX_64.test(session.idDigest)) {
+      throw new BrowserSessionError('SESSION_INVALID', 400);
+    }
+    const nowIso = new Date(nowMs).toISOString();
+    const expiresIso = new Date(session.expiresAt).toISOString();
+    const csrfDigest = digestOpaque(session.csrfToken);
+    const encryptedPayload = this.sealSessionPayload(session, csrfDigest);
+
+    await this.db.withTransaction(async (client) => {
+      await client.query(
+        'DELETE FROM browser_session WHERE expires_at <= $1::timestamptz OR revoked_at IS NOT NULL',
+        [nowIso],
+      );
+      const countResult = await client.query<{ count: string }>(
+        'SELECT count(*)::text AS count FROM browser_session WHERE revoked_at IS NULL AND expires_at > $1::timestamptz',
+        [nowIso],
+      );
+      if (Number(countResult.rows[0]?.count ?? 0) >= maxActive) {
+        throw new BrowserSessionError('LOGIN_BUSY', 429);
+      }
+      await client.query(
+        `INSERT INTO browser_session
+          (id_digest, workspace_id, csrf_digest, encrypted_access_token, expires_at, created_at)
+         VALUES ($1, $2, $3, $4, $5::timestamptz, $6::timestamptz)`,
+        [
+          session.idDigest,
+          session.workspaceId,
+          csrfDigest,
+          encryptedPayload,
+          expiresIso,
+          nowIso,
+        ],
+      );
+    });
+  }
+
+  async getSession(idDigest: string, nowMs: number): Promise<BrowserSessionRecord | undefined> {
+    if (!HEX_64.test(idDigest)) return undefined;
+    const { rows } = await this.db.query<BrowserSessionRow>(
+      `SELECT id_digest, workspace_id, csrf_digest, encrypted_access_token, expires_at, revoked_at
+       FROM browser_session
+       WHERE id_digest = $1 AND revoked_at IS NULL`,
+      [idDigest],
+    );
+    const row = rows[0];
+    if (!row) return undefined;
+    const expiresAt = row.expires_at.getTime();
+    if (expiresAt <= nowMs) {
+      await this.db.query(
+        'DELETE FROM browser_session WHERE id_digest = $1 AND expires_at <= $2::timestamptz',
+        [idDigest, new Date(nowMs).toISOString()],
+      ).catch(() => undefined);
+      return undefined;
+    }
+    const opened = this.openSessionPayload(row);
+    if (!equalOpaque(digestOpaque(opened.csrfToken), row.csrf_digest)) {
+      throw new BrowserSessionError('SESSION_CORRUPTED', 401);
+    }
+    return {
+      idDigest: row.id_digest,
+      workspaceId: row.workspace_id,
+      accessToken: opened.accessToken,
+      csrfToken: opened.csrfToken,
+      expiresAt,
+    };
+  }
+
+  async revokeSession(idDigest: string, nowMs: number): Promise<void> {
+    if (!HEX_64.test(idDigest)) return;
+    await this.db.query(
+      'UPDATE browser_session SET revoked_at = $2::timestamptz WHERE id_digest = $1 AND revoked_at IS NULL',
+      [idDigest, new Date(nowMs).toISOString()],
+    );
+  }
+
+  private sessionAad(idDigest: string, workspaceId: string, csrfDigest: string, expiresAtMs: number): Buffer {
+    return Buffer.from(JSON.stringify([
+      'browser-session/v1',
+      idDigest,
+      workspaceId,
+      csrfDigest,
+      expiresAtMs,
+    ]));
+  }
+
+  private txAad(stateDigest: string, bindingDigest: string, nonce: string, expiresAtMs: number): Buffer {
+    return Buffer.from(JSON.stringify([
+      'browser-login-tx/v1',
+      stateDigest,
+      bindingDigest,
+      nonce,
+      expiresAtMs,
+    ]));
+  }
+
+  private seal(plaintext: string, aad: Buffer): Buffer {
+    const nonce = randomBytes(12);
+    const cipher = createCipheriv('aes-256-gcm', this.#key, nonce);
+    cipher.setAAD(aad);
+    const body = Buffer.concat([cipher.update(plaintext, 'utf8'), cipher.final()]);
+    return Buffer.concat([nonce, cipher.getAuthTag(), body]);
+  }
+
+  private open(sealed: Buffer, aad: Buffer): string {
+    if (!Buffer.isBuffer(sealed) || sealed.length < 29) {
+      throw new BrowserSessionError('SESSION_DECRYPT_FAILED', 401);
+    }
+    try {
+      const decipher = createDecipheriv('aes-256-gcm', this.#key, sealed.subarray(0, 12));
+      decipher.setAAD(aad);
+      decipher.setAuthTag(sealed.subarray(12, 28));
+      return Buffer.concat([decipher.update(sealed.subarray(28)), decipher.final()]).toString('utf8');
+    } catch {
+      throw new BrowserSessionError('SESSION_DECRYPT_FAILED', 401);
+    }
+  }
+
+  private sealSessionPayload(session: BrowserSessionRecord, csrfDigest: string): Buffer {
+    const aad = this.sessionAad(session.idDigest, session.workspaceId, csrfDigest, session.expiresAt);
+    return this.seal(JSON.stringify({ t: session.accessToken, c: session.csrfToken }), aad);
+  }
+
+  private openSessionPayload(row: BrowserSessionRow): { accessToken: string; csrfToken: string } {
+    const aad = this.sessionAad(row.id_digest, row.workspace_id, row.csrf_digest, row.expires_at.getTime());
+    const raw = this.open(row.encrypted_access_token, aad);
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(raw);
+    } catch {
+      throw new BrowserSessionError('SESSION_DECRYPT_FAILED', 401);
+    }
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      throw new BrowserSessionError('SESSION_DECRYPT_FAILED', 401);
+    }
+    const record = parsed as Record<string, unknown>;
+    if (typeof record.t !== 'string' || !record.t || typeof record.c !== 'string' || !record.c) {
+      throw new BrowserSessionError('SESSION_DECRYPT_FAILED', 401);
+    }
+    return { accessToken: record.t, csrfToken: record.c };
+  }
+
+  private sealVerifier(tx: BrowserLoginTransactionRecord): Buffer {
+    const aad = this.txAad(tx.stateDigest, tx.bindingDigest, tx.nonce, tx.expiresAt);
+    return this.seal(tx.verifier, aad);
+  }
+
+  private openVerifier(row: LoginTransactionRow): string {
+    const aad = this.txAad(row.state_digest, row.binding_digest, row.nonce, row.expires_at.getTime());
+    const verifier = this.open(row.verifier_ciphertext, aad);
+    if (!verifier) {
+      throw new BrowserSessionError('SESSION_DECRYPT_FAILED', 401);
+    }
+    return verifier;
+  }
+}

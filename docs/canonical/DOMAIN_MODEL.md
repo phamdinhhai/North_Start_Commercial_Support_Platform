@@ -3,7 +3,7 @@
 **Owner:** Product / Data (canonical)
 **Maturity:** Canonical v0.1
 **Evidence status:** Consolidated from research docs; mixed evidence preserved as Unknown/Inferred
-**Last consolidated:** 2026-09-16
+**Last consolidated:** 2026-12-08 (amended by `CAP-2026-12-08` / `ADR-010..013`, Owner approval `Phạm Đình Hải`)
 **Source lineage / evidence sources:** `docs/research/pancake-revenue-platform-documentation/05_ENGINEERING/DOMAIN_MODEL.md`; `.../05_ENGINEERING/DATA_MODEL.md`; `.../08_DATA_MEASUREMENT/ATTRIBUTION_MODEL.md`; `.../03_PRODUCT/MODULES/CRM_LITE.md`; `docs/north-star/NORTH_STAR.md`
 
 ---
@@ -25,7 +25,13 @@ The platform recognizes these commercial primitives (same set as `DOMAIN_MODEL.m
 - **Handoff** — the Marketing→Sales context handoff package (identity, evidence, owner, next action).
 - **CommercialEvent** — an evidence-backed inference about commercial meaning with confidence/timestamp/audit (see `COMMERCIAL_EVENT_MODEL.md`).
 - **Activity / NextAction / Commitment** — product-recorded or user-claimed work/action items.
-- **CommercialState** — one active asserted commercial state per Lead. Exact state enumeration and transition semantics are not canonicalized; see `OPEN_DECISIONS.md` (CE-1). State names appearing in research are illustrative only.
+- **CommercialState** — one active asserted canonical commercial state per Lead from the frozen 7-state enum (`New`, `Accepted`, `Contacting`, `FollowUp`, `Won`, `Lost`, `Unknown`), governed by the deterministic transition matrix in `ADR-011` (resolves `CE-1`). Separate from configurable pipeline stages.
+- **ContactPoint** — normalized channel endpoint (e.g., E.164 phone, email) indexed via workspace-scoped HMAC digest (`ADR-009`), explicitly allowing shared-phone realities (`ADR-012`).
+- **Organization** — optional institutional/corporate/household entity linked to Customers via explicit role links; never substitutes for Customer (`ADR-012`).
+- **Deal / CommercialOpportunity** — operational commercial commitment anchored to a canonical `Lead` (`leadId`) and positioned on a configurable pipeline (`ADR-010`, `ADR-011`).
+- **BusinessProfile & PipelineStage** — workspace-scoped vertical configuration (first default: `education_training`) and operational workflow stages mapped via advisory `canonicalStateHint` (`ADR-010`, `ADR-011`).
+- **IdentityLinkRecord / IdentityUnlinkRecord** — append-only, evidence-backed, reversible manual association records (`ADR-012`, `I-06`).
+- **ApprovedKnowledgeDocument** — versioned, admin/manager-approved workspace knowledge revision used strictly for evidence-cited AI drafts (`ADR-010`, `I-03`).
 - **Owner** — governance of a workspace/user; also a lead owner (Marketing/Sales).
 - **Outcome / Revenue** — the commercial outcome facts (Won/Lost/Unknown, revenue) asserted with provenance.
 - **AttributionRecord / RevenueAttribution** — measurement of which source receives credit under a defined model; never collapsed with conversation source or acquisition lineage.
@@ -41,6 +47,8 @@ These are frozen separates established in the research lineage:
 2. **Conversation source ≠ acquisition lineage ≠ revenue attribution.** Do not collapse into a single field. Attribution is an explicit modeled concept, not a default assumption.
 3. **Interaction evidence ≠ CommercialEvent.** An interaction is raw evidence; a Commercial Event is an inferred commercial meaning with confidence, evidence and audit. Evidence is not truth by itself.
 4. **Conversation assignment ≠ Sales ownership.** Who manages the Pancake conversation is not who owns the commercial relationship.
+5. **Customer ≠ ContactPoint ≠ ExternalIdentity ≠ Organization ≠ Lead ≠ Deal (`ADR-012`).** Shared phones (e.g., parent/guardian) and external CRM objects never collapse distinct entities.
+6. **Canonical CommercialState ≠ Configurable PipelineStage (`ADR-011`).** Moving a Deal/Lead between business pipeline stages never mutates canonical `CommercialState` directly.
 
 > **Source lineage / evidence sources:** `05_ENGINEERING/DOMAIN_MODEL.md` — "Critical distinctions"; `AI_WORKING_INSTRUCTIONS.md` rules 3-8; `AGENTS.md` — "Frozen architectural invariants".
 
@@ -71,6 +79,7 @@ Ads/Acquisition sources -> Acquisition Hub -> Source Resolution -> Pancake conve
 - Stable Lead identity survives channel transition and downstream handoff (channel continuity).
 - Identity merges require evidence, confidence, manual correction and reversible undo. Automated identity merge is NOT a canonical primitive (deferred).
 - External identity (e.g. Pancake, Meta, Zalo) is adapter-scoped; never use external display identity as the canonical join key.
+- Identity association, evidence tiers (`Known` / `Inferred` / `Unknown`), duplicate-contact candidate detection, manual linking authority (`admin` / `manager`), and append-only reversible `Unlink / Undo` are governed by `ADR-012` (resolves `ID-1`). Auto-merge remains strictly prohibited (`I-06`).
 
 > **Source lineage / evidence sources:** `05_ENGINEERING/DOMAIN_MODEL.md`; `05_ENGINEERING/DATA_MODEL.md` — "ExternalIdentity, merge/correction history"; `AGENTS.md` — frozen invariants (identity merge, stable Lead identity, channel continuity).
 
@@ -88,7 +97,7 @@ Rule: **Honest unknown is better than false precision.** An unknown source/linea
 
 ## 7. Non-goals encoded in the model
 
-The domain intentionally does not include: unified social inbox, full enterprise CRM, ERP/POS, generic task manager/BI/chatbot/automation/call transcription/enrichment, automated identity merge, autonomous opaque AI mutations unit.
+The domain intentionally does not include: unified social inbox, legacy monolithic enterprise CRM, ERP/POS, generic task manager/BI/chatbot/automation/call transcription/enrichment, automated identity merge, autonomous opaque AI mutations unit.
 
 > **Source lineage / evidence sources:** `03_PRODUCT/PRODUCT_BOUNDARIES.md`; `03_PRODUCT/NON_GOALS.md`; `AGENTS.md` — "Do not rebuild".
 

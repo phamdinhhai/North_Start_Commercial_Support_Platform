@@ -1,0 +1,121 @@
+import { Controller, Get, Headers, HttpException, Inject, Optional, Post, Query, Res } from '@nestjs/common';
+import { BROWSER_SESSION, BrowserSessionError, type BrowserSessionPort } from '../ports/browser-session';
+import { AUTH_CONTEXT_RESOLVER, type AuthContextResolver } from '../ports/auth';
+import { SYNTHETIC_PILOT_MODE } from '../ports/pilot-mode';
+import { SOURCE_OPERATIONAL_MODE, SOURCE_SYNTHETIC_MODE } from '../ports/source-fixture-decoder';
+import { DISTRIBUTION_FEATURE_CONFIG } from '../ports/distribution';
+import type { DistributionFeatureConfig } from '../domain/distribution/distribution.types';
+import { BUILD_IDENTITY, type BuildIdentity } from '../ports/runtime-policy';
+import { liveSourceMode, resolveRuntimeClassification, RuntimePolicyError } from '../application/runtime/runtime-policy';
+
+interface SessionReply { header(name: string, value: string | readonly string[]): SessionReply; code(status: number): SessionReply; send(body?: unknown): unknown }
+@Controller('auth')
+export class BrowserSessionController {
+  constructor(@Inject(BROWSER_SESSION) private readonly sessions: BrowserSessionPort,
+    @Inject(AUTH_CONTEXT_RESOLVER) private readonly auth: AuthContextResolver,
+    @Optional() @Inject(SYNTHETIC_PILOT_MODE) private readonly syntheticOnly = false,
+    @Optional() @Inject(SOURCE_SYNTHETIC_MODE) private readonly sourceIntegration = false,
+    @Optional() @Inject(DISTRIBUTION_FEATURE_CONFIG) private readonly distributionConfig?: DistributionFeatureConfig,
+    @Optional() @Inject(BUILD_IDENTITY) private readonly buildIdentity?: BuildIdentity,
+    @Optional() @Inject(SOURCE_OPERATIONAL_MODE) private readonly sourceOperational?: boolean) {}
+
+  @Get('login')
+  async login(
+    @Query('workspace') workspace: string | undefined,
+    @Query('returnTo') returnTo: string | undefined,
+    @Res() reply: SessionReply,
+  ) {
+    try {
+      const started = this.sessions.beginAsync
+        ? await this.sessions.beginAsync(workspace, returnTo)
+        : this.sessions.begin(workspace, returnTo);
+      return this.redirect(reply, started);
+    } catch (error) { throw this.failure(error); }
+  }
+  @Get('callback')
+  async callback(@Query() query: { code?: string; state?: string; error?: string }, @Headers() headers: Record<string, string | undefined>, @Res() reply: SessionReply) {
+    try { return this.redirect(reply, await this.sessions.complete(query, headers)); } catch (error) { throw this.failure(error); }
+  }
+  @Get('session')
+  async session(@Headers() headers: Record<string, string | undefined>, @Res() reply: SessionReply) {
+    let classification;
+    try {
+      classification = resolveRuntimeClassification(process.env);
+    } catch (error) {
+      const code = error instanceof RuntimePolicyError ? error.code : 'RUNTIME_POLICY_INVALID';
+      throw new HttpException({ code, message: 'Runtime policy classification failed.' }, 503);
+    }
+    const buildSha = this.buildIdentity?.buildSha?.slice(0, 12)
+      ?? ((process.env.APP_BUILD_SHA ?? process.env.GITHUB_SHA ?? '').trim().slice(0, 12) || undefined);
+    const context = this.auth.resolve({ headers });
+    const view = this.sessions.viewAsync
+      ? await this.sessions.viewAsync(headers, context)
+      : this.sessions.view(headers, context);
+    const sourceIntegration = this.sourceOperational !== undefined
+      ? this.sourceOperational
+      : (this.sourceIntegration || liveSourceMode(process.env));
+    return reply.header('Cache-Control', 'no-store').send({
+      ...view,
+      syntheticOnly: this.syntheticOnly,
+      sourceIntegration,
+      distributionEnabled: Boolean(this.distributionConfig?.enabled),
+      runtime: {
+        version: this.buildIdentity?.version ?? process.env.npm_package_version ?? '0.1.0',
+        deploymentMode: classification.deploymentMode,
+        authMode: classification.identityMode,
+        transportSecurity: classification.transportSecurity,
+        fixtureIdentityAllowed: classification.fixtureIdentityAllowed,
+        providerExecutionMode: classification.providerExecutionMode,
+        dataClassification: classification.dataClassification,
+        buildSource: this.buildIdentity?.source ?? 'env-fallback',
+        ...(buildSha ? { buildSha } : {}),
+        ...(this.buildIdentity?.builtAt ? { builtAt: this.buildIdentity.builtAt } : {}),
+      },
+    });
+  }
+  @Post('logout')
+  async logout(@Headers() headers: Record<string, string | undefined>, @Res() reply: SessionReply) {
+    const cookie = this.sessions.logoutAsync
+      ? await this.sessions.logoutAsync(headers)
+      : this.sessions.logout(headers);
+    return reply
+      .header('Cache-Control', 'no-store')
+      .header('X-OIDC-End-Session-Supported', String(Boolean(this.sessions.ssoLogoutAvailable)))
+      .header('Set-Cookie', cookie)
+      .code(204)
+      .send();
+  }
+  @Post('logout-sso')
+  async logoutSso(@Headers() headers: Record<string, string | undefined>, @Res() reply: SessionReply) {
+    try {
+      const result = this.sessions.logoutSso
+        ? await this.sessions.logoutSso(headers)
+        : {
+          location: '/v1/app/',
+          cookies: [this.sessions.logoutAsync ? await this.sessions.logoutAsync(headers) : this.sessions.logout(headers)],
+          ssoEndSessionSupported: false,
+        };
+      return reply
+        .header('Cache-Control', 'no-store')
+        .header('Referrer-Policy', 'no-referrer')
+        .header('X-OIDC-End-Session-Supported', String(result.ssoEndSessionSupported))
+        .header('Set-Cookie', result.cookies)
+        .code(200)
+        .send({
+          loggedOut: true,
+          ssoRedirectUrl: result.ssoEndSessionSupported ? result.location : null,
+          redirectUrl: result.location,
+        });
+    } catch (error) {
+      throw this.failure(error, 'Session logout could not be completed.');
+    }
+  }
+  private redirect(reply: SessionReply, result: { location: string; cookies: readonly string[] }) {
+    return reply.header('Cache-Control', 'no-store').header('Referrer-Policy', 'no-referrer')
+      .header('Set-Cookie', result.cookies).header('Location', result.location).code(302).send();
+  }
+  private failure(error: unknown, message = 'Sign in could not be completed.') {
+    return new HttpException({ code: error instanceof BrowserSessionError ? error.code : 'LOGIN_UNAVAILABLE', message },
+      error instanceof BrowserSessionError ? error.status : 503);
+  }
+}

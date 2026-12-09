@@ -2,7 +2,7 @@
 
 **Owner:** Engineering / AI / Product (canonical)
 **Status:** Canonical (normative)
-**Last updated:** 2026-09-16
+**Last updated:** 2026-12-08 (amended by `CAP-2026-12-08` / `ADR-011`, Owner approval `Phạm Đình Hải`)
 **Source lineage / evidence sources:** `05_ENGINEERING/COMMERCIAL_EVENT_SCHEMA.md`; `05_ENGINEERING/AI_ARCHITECTURE.md`; `05_ENGINEERING/DATA_MODEL.md`; `AGENTS.md` - Inferred changes must become Commercial Events; `03_PRODUCT/PRODUCT_MODEL.md`
 
 ---
@@ -28,8 +28,15 @@ is restricted to inferred/AI-derived commercial meaning or is the generalized
 event/assertion primitive for observed, claimed, imported and inferred commercial
 facts.
 
-This is OPEN decision CE-2. Implementations MUST NOT silently choose either model.
-See `OPEN_DECISIONS.md`.
+~~This is OPEN decision CE-2.~~ **Resolved 2026-11-18 by ADR-005** (owner approval).
+A *Commercial Assertion* umbrella has two kinds. `CommercialEvent` is the **inferred**
+assertion and must pass the I-04 pipeline (draft, confidence, evidence). Observed,
+claimed, imported and user-confirmed facts are `AssertionEnvelope`s that share the
+assertion identity and provenance envelope. Technical/operational records (receipts,
+enrollments, telemetry, audit, action lifecycle) are not assertions. Provider data
+becomes an assertion only through explicit adapter mapping plus policy.
+See `OPEN_DECISIONS.md` (supersession log) and
+`docs/implementation-plan/decisions/ADR-005-ce2-commercial-assertion-scope.md`.
 
 ## 3. Required fields
 
@@ -54,7 +61,7 @@ From research: `PURCHASE_INTENT_INCREASED`, `OBJECTION_PRICE`, `BUYER_COMMITMENT
 
 Commitments form two canonical classes: **Buyer commitment** ("call me Friday after I speak with my boss") and **Seller commitment** ("I will send the quotation this afternoon"), with lifecycle `Detected -> Assigned -> Due -> Completed / Overdue`.
 
-Enumeration of the full transition table is an OPEN DECISION - see `OPEN_DECISIONS.md` (CE-1).
+~~Enumeration of the full transition table is an OPEN DECISION - see `OPEN_DECISIONS.md` (CE-1).~~ **Resolved 2026-12-08 by `ADR-011`** (Owner approval). Canonical `CommercialState` is frozen to `{New, Accepted, Contacting, FollowUp, Won, Lost, Unknown}` with a deterministic governed transition matrix; configurable business pipeline stages map via advisory `canonicalStateHint` and never mutate `CommercialState` directly. See `docs/implementation-plan/decisions/ADR-011-ce1-commercial-state-and-configurable-pipelines.md`.
 
 > Source: `05_ENGINEERING/COMMERCIAL_EVENT_SCHEMA.md` - Examples; `03_PRODUCT/MODULES/FOLLOW_UP_COMMITMENT.md`; `03_PRODUCT/MODULES/SALES_EXECUTION.md`.
 
@@ -68,7 +75,7 @@ Enumeration of the full transition table is an OPEN DECISION - see `OPEN_DECISIO
 
 ## 6. Policy before Action
 
-A Commercial Event proposes a mutation or action; it does not execute it. Execution is governed by policy (human confirmation, draft-by-default for high-impact / ambiguous truth, auto-accept only when confidence is high and policy permits). The manual product loop must work when AI is disabled, unavailable or wrong.
+A Commercial Event proposes a mutation or action; it does not execute it. Execution is governed by policy (human confirmation, draft-by-default for high-impact / ambiguous truth, auto-accept only when confidence is high and policy permits). The manual product loop must work when AI is disabled, unavailable or wrong. AI actors (`ai`) are strictly forbidden from executing state transitions (`AI_MUTATION_FORBIDDEN`, `ADR-011`); verified governed action outcomes emit `AssertionEnvelope (observed)` (`ADR-005` R2-P-02) and never directly mutate `CommercialState`.
 
 > Source: `05_ENGINEERING/AI_ARCHITECTURE.md` - Pipeline / Required controls; `00_EXECUTIVE/LEAN_VALIDATION_PHASE.md` - Operating principles.
 

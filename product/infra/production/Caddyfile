@@ -1,0 +1,69 @@
+# North Start Commercial Support Platform — Production Caddy Reverse Proxy
+# Terminates TLS 1.2+ with automatic ACME certificates for APP_DOMAIN and IDP_DOMAIN.
+
+{
+	email {$ACME_EMAIL}
+	servers {
+		protocols h1 h2
+	}
+}
+
+(security_headers) {
+	header {
+		Strict-Transport-Security "max-age=63079000; includeSubDomains; preload"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		Permissions-Policy "camera=(), microphone=(), geolocation=()"
+		-Server
+	}
+}
+
+{$APP_DOMAIN} {
+	tls {
+		protocols tls1.2 tls1.3
+	}
+
+	import security_headers
+	encode zstd gzip
+
+	request_body {
+		max_size 10MB
+	}
+
+	handle /health/readiness {
+		reverse_proxy api:3000 {
+			header_up X-Forwarded-Proto {scheme}
+			header_up X-Real-IP {remote_host}
+		}
+	}
+
+	handle {
+		reverse_proxy api:3000 {
+			health_uri /health/readiness
+			health_interval 15s
+			health_timeout 5s
+			header_up X-Forwarded-Proto {scheme}
+			header_up X-Real-IP {remote_host}
+		}
+	}
+}
+
+{$IDP_DOMAIN} {
+	tls {
+		protocols tls1.2 tls1.3
+	}
+
+	import security_headers
+	encode zstd gzip
+
+	request_body {
+		max_size 2MB
+	}
+
+	reverse_proxy keycloak:8080 {
+		header_up X-Forwarded-Proto {scheme}
+		header_up X-Forwarded-Host {host}
+		header_up X-Forwarded-For {remote_host}
+	}
+}

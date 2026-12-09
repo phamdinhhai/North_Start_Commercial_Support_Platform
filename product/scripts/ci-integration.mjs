@@ -1,19 +1,109 @@
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { spawnSync } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { Client } from 'pg';
 
 const productRoot = resolve(fileURLToPath(new URL('..', import.meta.url)));
 const requiredSuites = [
+  'src/infra/integration/hybrid-receipts.integration.spec.ts',
+  'src/infra/integration/meta-messenger.integration.spec.ts',
+  'src/infra/integration/pancake-webhook.integration.spec.ts',
+  'src/infra/integration/managed-provider-read.integration.spec.ts',
+  'src/infra/integration/pancake-pos-mcp.integration.spec.ts',
+  'src/infra/sync/fabricated-delivery.integration.spec.ts',
+  'src/infra/observability/operator-health.qa.integration.spec.ts',
+  'src/infra/sync/sync-checkpoint.integration.spec.ts',
+  'src/infra/sync/pg-ads-sync.integration.spec.ts',
+  'src/infra/sync/managed-pancake-schedule.integration.spec.ts',
+  'src/infra/sync/pancake-technical-schedule.integration.spec.ts',
+  'src/infra/source-continuity/linked-evidence-reader.integration.spec.ts',
+  'src/infra/source-continuity/source-link-guard.integration.spec.ts',
+  'src/infra/source-continuity/source-continuity.integration.spec.ts',
+  'src/infra/source-integration/source-performance.integration.spec.ts',
+  'src/infra/source-integration/source-intake.integration.spec.ts',
+  'src/infra/postgres/pg-manager-exceptions.integration.spec.ts',
+  'src/infra/postgres/pilot-resilience.integration.spec.ts',
+  'src/infra/data-lifecycle/data-lifecycle.integration.spec.ts',
+  'src/infra/postgres/contact-attempt.integration.spec.ts',
+  'src/infra/postgres/completion-provenance.integration.spec.ts',
+  'src/infra/postgres/lead-access.integration.spec.ts',
+  'src/infra/integration/receipts.integration.spec.ts',
+  'src/infra/observability/connector-health.integration.spec.ts',
   'src/infra/postgres/postgres.integration.spec.ts',
   'src/infra/postgres/migration-004.integration.spec.ts',
   'src/infra/postgres/migration-005.integration.spec.ts',
+  'src/infra/postgres/migration-lifecycle.integration.spec.ts',
   'src/infra/postgres/pilot-loop.integration.spec.ts',
+  'src/infra/postgres/pilot-closure.integration.spec.ts',
+  'src/infra/postgres/lead-export.integration.spec.ts',
+  'src/infra/crypto/content-digest.integration.spec.ts',
+  'src/infra/membership/pg-membership.store.integration.spec.ts',
+  'src/infra/membership/pg-membership.tenancy.integration.spec.ts',
+  'src/infra/governed-action/governed-action.integration.spec.ts',
+  'src/infra/governed-action/governed-action.review-fixes.integration.spec.ts',
+  'src/infra/governed-action/governed-action.adr005.integration.spec.ts',
+  'src/infra/governed-action/assertion-delivery.integration.spec.ts',
+  'src/infra/research-capture/research-receipt.integration.spec.ts',
+  'src/infra/attention/attention-pg.integration.spec.ts',
+  'src/infra/attention/attention-receipt-intake-wiring.integration.spec.ts',
+  'src/infra/attention/attention-source-link-reconciliation.integration.spec.ts',
+  'src/infra/attention/attention-reconciliation-resolution.integration.spec.ts',
+  'src/infra/distribution/distribution-pg.integration.spec.ts',
+  'src/infra/distribution/distribution-lifecycle-pg.integration.spec.ts',
+  'src/infra/distribution/distribution-authority-pg.integration.spec.ts',
+  'src/infra/distribution/distribution-lead-toctou-pg.integration.spec.ts',
+  'src/infra/distribution/distribution-lead-boundary-pg.integration.spec.ts',
+  'src/infra/distribution/distribution-capacity-pg.integration.spec.ts',
+  'src/infra/distribution/distribution-idempotency-pg.integration.spec.ts',
+  'src/infra/distribution/distribution-idempotency-edges-pg.integration.spec.ts',
+  'src/infra/distribution/distribution-routing-consistency-pg.integration.spec.ts',
+  'src/infra/postgres/qualification.integration.spec.ts',
+  'src/infra/postgres/meta-observation-admission.integration.spec.ts',
+  'src/infra/postgres/ads-reporting.integration.spec.ts',
+  'src/adapters/hybrid-sdk/google-ads-managed.integration.spec.ts',
+  'src/infra/integration/google-ads-acquisition.integration.spec.ts',
+  'src/infra/integration/ads-binding-lifecycle.integration.spec.ts',
+  'src/adapters/hybrid-sdk/meta-ads-managed.integration.spec.ts',
+  'src/infra/integration/meta-ads-acquisition.integration.spec.ts',
+  'src/adapters/hybrid-sdk/tiktok-ads-managed.integration.spec.ts',
+  'src/infra/integration/tiktok-ads-acquisition.integration.spec.ts',
+  'src/infra/source-integration/zalo-personal.integration.spec.ts',
+  'src/infra/knowledge/knowledge-pg.integration.spec.ts',
+  'src/infra/auth/browser-session-pg.integration.spec.ts',
+  'src/infra/integration/pg-credential-broker.integration.spec.ts',
+  'src/infra/integration/pg-live-ads-authority.integration.spec.ts',
+  'src/infra/sync/pg-integration-sync-job.integration.spec.ts',
+  'src/infra/sync/pg-integration-sync-schedule.integration.spec.ts',
+  'src/infra/crm/pg-native-crm.store.integration.spec.ts',
+  'src/infra/dashboard/pg-dashboard-summary.reader.integration.spec.ts',
+  'src/infra/automation/pg-workflow-automation.store.integration.spec.ts',
+  'src/infra/revenue/pg-revenue-continuity.store.integration.spec.ts',
+  'src/infra/security/multi-tenant-isolation.integration.spec.ts',
+  'src/infra/identity/pg-identity-graph.store.integration.spec.ts',
+  'src/infra/crm/pg-crm-operations.store.integration.spec.ts',
+  'src/infra/sync/pg-connector-checkpoint.integration.spec.ts',
+  'src/infra/crm/pg-pos-order-observation.integration.spec.ts',
+  'src/infra/membership/pg-workspace-invitation.integration.spec.ts',
 ];
 
+/** Every PostgreSQL suite on disk must be required, so a new suite can never be silently skipped. */
+export function unregisteredSuites(root = productRoot, required = requiredSuites) {
+  return readdirSync(join(root, 'src'), { recursive: true })
+    .map((p) => `src/${String(p).replaceAll('\\', '/')}`)
+    .filter((p) => p.endsWith('.integration.spec.ts') && !required.includes(p))
+    .sort();
+}
+
 async function main() {
+  const missing = unregisteredSuites();
+  if (missing.length) throw new Error(`Unregistered PostgreSQL suites: ${missing.join(', ')}`);
+  if (process.argv.includes('--check-registration')) {
+    console.log(`PostgreSQL suite registration: ${requiredSuites.length} required suites`);
+    return;
+  }
   if (process.env.CI !== 'true') throw new Error('This gate requires CI=true');
   if (!process.env.TEST_DATABASE_URL) throw new Error('TEST_DATABASE_URL is required');
   const url = new URL(process.env.TEST_DATABASE_URL);
@@ -46,15 +136,16 @@ async function main() {
   adminUrl.pathname = '/postgres';
   const admin = new Client({ connectionString: adminUrl.toString(), connectionTimeoutMillis: 5_000 });
   const vitest = resolve(productRoot, 'node_modules/vitest/vitest.mjs');
+  // Per-run names: concurrent runs on a shared server never drop each other's databases.
+  const runId = randomBytes(6).toString('hex');
   let currentDatabase;
   try {
     await admin.connect();
     let totalPassed = 0;
     for (const [index, suite] of requiredSuites.entries()) {
-      const database = `north_start_ci_${index}`;
-      currentDatabase = database;
-      await admin.query(`DROP DATABASE IF EXISTS ${database} WITH (FORCE)`);
+      const database = `north_start_ci_${runId}_${index}`;
       await admin.query(`CREATE DATABASE ${database}`);
+      currentDatabase = database;
       const suiteUrl = new URL(url.toString());
       suiteUrl.pathname = `/${database}`;
       const output = join(directory, `results-${index}.json`);
@@ -75,6 +166,7 @@ async function main() {
       }
       totalPassed += report.numPassedTests;
       await admin.query(`DROP DATABASE IF EXISTS ${database} WITH (FORCE)`);
+      currentDatabase = undefined;
     }
     console.log(`Integration gate: ${requiredSuites.length} suites, ${totalPassed} tests passed without skips`);
   } finally {

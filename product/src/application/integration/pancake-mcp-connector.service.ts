@@ -1,0 +1,454 @@
+import { createHash } from 'node:crypto';
+import type { AuthContext } from '../../ports/auth';
+import {
+  CredentialBrokerError, type ApiKeyBundle, type ConnectorCapability,
+  type CredentialBrokerPort, type ResolvedCredentialLease,
+} from '../../ports/connector-credential-bundle';
+import {
+  IntegrationSyncError, type ConnectorSyncDispatchOutcome, type ConnectorSyncHandler,
+} from '../../ports/integration-sync';
+import type { ProviderExecutionMode, RuntimeClassification } from '../../ports/runtime-policy';
+import {
+  SourceIntegrationError, type SourceConnection, type SourceObservation, type SourceReceipt,
+} from '../../ports/source-observation';
+import { resolveRuntimeClassification } from '../runtime/runtime-policy';
+import type { SourceIntegrationService } from '../source-integration/source-integration.service';
+import { AesGcmCredentialBroker, deriveCustodyKeyFromEnv } from './aes-gcm-credential-broker';
+
+export const PANCAKE_MCP_CONNECTOR_SERVICE = Symbol('PANCAKE_MCP_CONNECTOR_SERVICE');
+export const PANCAKE_REMOTE_MCP_CONNECTOR_ID = 'pancake-remote-mcp';
+
+/** Strict read-only MCP tool allowlist; write/send/delete/tag-mutate tools are rejected (403 TOOL_NOT_ALLOWED). */
+export const ALLOWED_PANCAKE_MCP_READ_ONLY_TOOLS: ReadonlySet<string> = new Set([
+  'list_conversations', 'get_conversations', 'list_pages', 'get_messages',
+]);
+
+const ALLOWED_LIVE_ORIGINS = new Set(['https://mcp.pancake.vn', 'https://pages.fm', 'https://pos.pages.fm']);
+const UUID_RE = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+const PAGE_ID_RE = /^[A-Za-z0-9._:-]{1,128}$/;
+const MAX_CONVERSATIONS_PER_SYNC = 100;
+const MAX_MESSAGES_PER_CONVERSATION = 50;
+const MAX_UTTERANCE_LENGTH = 4096;
+const DEFAULT_TIMEOUT_MS = 10_000;
+
+export type PancakeMcpConnectorErrorCode =
+  | 'UNAUTHORIZED' | 'FORBIDDEN' | 'INPUT_INVALID' | 'PROVIDER_EXECUTION_DISABLED'
+  | 'BASE_URL_NOT_ALLOWED' | 'TOKEN_VALIDATION_FAILED' | 'TOOL_NOT_ALLOWED'
+  | 'CONNECTION_NOT_FOUND' | 'CONNECTION_REVOKED' | 'CREDENTIAL_REVOKED'
+  | 'CREDENTIAL_VERSION_CONFLICT' | 'PROVIDER_UNAVAILABLE'
+  | 'PROVIDER_RESPONSE_INVALID' | 'SOURCE_INTEGRATION_DISABLED';
+
+export class PancakeMcpConnectorError extends Error {
+  constructor(readonly code: PancakeMcpConnectorErrorCode, readonly status: number, message?: string) {
+    super(message ?? code);
+    this.name = 'PancakeMcpConnectorError';
+  }
+}
+
+export interface PancakeMcpHttpResponse { readonly status: number; readonly ok: boolean; readonly json: () => Promise<unknown>; }
+export type PancakeMcpHttpFetcher = (url: string, init: { readonly method: 'POST'; readonly headers: Record<string, string>; readonly body: string; readonly redirect: 'error'; readonly signal?: AbortSignal }) => Promise<PancakeMcpHttpResponse>;
+export interface ConnectPancakeMcpInput { readonly pageId: string; readonly mcpServerUrl: string; readonly mcpToken: string; }
+export interface RotatePancakeMcpInput { readonly mcpToken: string; readonly mcpServerUrl?: string; readonly expectedVersion?: number; }
+export interface SyncPancakeMcpConversationsInput { readonly limit?: number; readonly toolName?: string; }
+export interface PancakeMcpDiscoveredTool { readonly name: string; readonly description: string | null; readonly readOnly: true; }
+export interface PancakeMcpConnectionResult {
+  readonly connectionId: string; readonly provider: 'pancake'; readonly connectorId: typeof PANCAKE_REMOTE_MCP_CONNECTOR_ID;
+  readonly authStrategy: 'mcp-token'; readonly pageId: string; readonly mcpServerUrl: string; readonly credentialVersion: number;
+  readonly status: 'active' | 'revoked'; readonly executionMode: Exclude<ProviderExecutionMode, 'disabled'>; readonly validatedAt: string;
+}
+export interface PancakeMcpToolDiscoveryResult {
+  readonly connectionId: string; readonly provider: 'pancake'; readonly connectorId: typeof PANCAKE_REMOTE_MCP_CONNECTOR_ID;
+  readonly pageId: string; readonly executionMode: Exclude<ProviderExecutionMode, 'disabled'>;
+  readonly allowedTools: readonly PancakeMcpDiscoveredTool[]; readonly blockedToolNames: readonly string[]; readonly discoveredAt: string;
+}
+export interface PancakeMcpConversationSyncResult {
+  readonly connectionId: string; readonly provider: 'pancake'; readonly connectorId: typeof PANCAKE_REMOTE_MCP_CONNECTOR_ID;
+  readonly pageId: string; readonly toolName: string; readonly executionMode: Exclude<ProviderExecutionMode, 'disabled'>;
+  readonly fetchedConversations: number; readonly acquiredReceipts: number; readonly duplicateReceipts: number;
+  readonly completeness: 'UNKNOWN'; readonly syncedAt: string; readonly receipts: readonly SourceReceipt[];
+}
+export interface PancakeMcpConnectorSourcePort {
+  createConnection(ctx: AuthContext, input: Pick<SourceConnection, 'provider' | 'route' | 'pageId'>): Promise<SourceConnection>;
+  connection(ctx: AuthContext, id: string): Promise<SourceConnection>;
+  revokeConnection(ctx: AuthContext, id: string): Promise<SourceConnection>;
+  intake(ctx: AuthContext, connectionId: string, value: unknown, options?: { claimResponsibility: boolean }): Promise<SourceReceipt>;
+}
+interface PancakeMcpCredentialBundle extends ApiKeyBundle {
+  readonly strategy: 'api-key'; readonly apiKey: string; readonly accountId: string; readonly resourceId: string; readonly baseUrl: string;
+}
+
+const BROKER_ERROR_MAP: Readonly<Record<string, [PancakeMcpConnectorErrorCode, number]>> = {
+  CREDENTIAL_REVOKED: ['CREDENTIAL_REVOKED', 403], CREDENTIAL_CONNECTION_INACTIVE: ['CREDENTIAL_REVOKED', 403],
+  CREDENTIAL_VERSION_CONFLICT: ['CREDENTIAL_VERSION_CONFLICT', 409], CREDENTIAL_NOT_FOUND: ['CONNECTION_NOT_FOUND', 404],
+  FORBIDDEN: ['FORBIDDEN', 403], CREDENTIAL_SCOPE_MISMATCH: ['FORBIDDEN', 403],
+  CREDENTIAL_CAPABILITY_DENIED: ['FORBIDDEN', 403], CREDENTIAL_EXECUTION_MODE_DENIED: ['PROVIDER_EXECUTION_DISABLED', 403],
+};
+const SOURCE_ERROR_MAP: Readonly<Record<string, [PancakeMcpConnectorErrorCode, number]>> = {
+  CONNECTION_NOT_FOUND: ['CONNECTION_NOT_FOUND', 404], CONNECTION_REVOKED: ['CONNECTION_REVOKED', 409],
+  SOURCE_INTEGRATION_DISABLED: ['SOURCE_INTEGRATION_DISABLED', 404], UNAUTHORIZED: ['UNAUTHORIZED', 401],
+  FORBIDDEN: ['FORBIDDEN', 403], INPUT_INVALID: ['INPUT_INVALID', 400],
+};
+const SYNC_ERROR_MAP: Readonly<Record<string, [IntegrationSyncError['code'], number]>> = {
+  CREDENTIAL_REVOKED: ['REAUTHORIZATION_REQUIRED', 409], CONNECTION_REVOKED: ['REAUTHORIZATION_REQUIRED', 409],
+  TOKEN_VALIDATION_FAILED: ['REAUTHORIZATION_REQUIRED', 409], PROVIDER_EXECUTION_DISABLED: ['PROVIDER_EXECUTION_DISABLED', 403],
+  UNAUTHORIZED: ['UNAUTHORIZED', 401], FORBIDDEN: ['FORBIDDEN', 403], TOOL_NOT_ALLOWED: ['FORBIDDEN', 403],
+  CONNECTION_NOT_FOUND: ['CONNECTION_NOT_FOUND', 404],
+};
+
+export const defaultPancakeMcpFetcher: PancakeMcpHttpFetcher = async (url, init) => {
+  const res = await fetch(url, init);
+  return { status: res.status, ok: res.ok, json: () => res.json() };
+};
+
+/**
+ * SSRF-safe Pancake Remote MCP URL validator:
+ * - synthetic: strictly http://127.0.0.1[:port][/path] or http://localhost[:port][/path]
+ * - live: strictly official Pancake HTTPS origins (mcp.pancake.vn, pages.fm, pos.pages.fm)
+ * Rejects arbitrary hosts, credentials-in-URL, query/hash, control chars, and traversal.
+ */
+export function resolveAllowedPancakeMcpUrl(executionMode: Exclude<ProviderExecutionMode, 'disabled'>, rawUrl: unknown): string {
+  if (typeof rawUrl !== 'string') throw new PancakeMcpConnectorError('BASE_URL_NOT_ALLOWED', 400, 'mcpServerUrl must be a string');
+  const candidate = rawUrl.trim();
+  if (!candidate || candidate.length > 512 || /[\x00-\x1f\x7f\\]/.test(candidate) || /\.\.|%2e%2e/i.test(candidate)) {
+    throw new PancakeMcpConnectorError('BASE_URL_NOT_ALLOWED', 400, 'mcpServerUrl contains invalid characters or traversal');
+  }
+  let parsed: URL;
+  try { parsed = new URL(candidate); } catch { throw new PancakeMcpConnectorError('BASE_URL_NOT_ALLOWED', 400, 'Invalid mcpServerUrl format'); }
+  if (parsed.username || parsed.password || parsed.search || parsed.hash || parsed.pathname.includes('..')) {
+    throw new PancakeMcpConnectorError('BASE_URL_NOT_ALLOWED', 400, 'mcpServerUrl must not contain credentials, query, hash, or traversal');
+  }
+  if (executionMode === 'synthetic') {
+    if (parsed.protocol !== 'http:' || (parsed.hostname !== '127.0.0.1' && parsed.hostname !== 'localhost')) {
+      throw new PancakeMcpConnectorError('BASE_URL_NOT_ALLOWED', 400, 'Synthetic mode only allows loopback http://127.0.0.1 or http://localhost');
+    }
+    return parsed.toString();
+  }
+  if (parsed.protocol !== 'https:' || !ALLOWED_LIVE_ORIGINS.has(parsed.origin)) {
+    throw new PancakeMcpConnectorError('BASE_URL_NOT_ALLOWED', 400, 'Live mode only allows official Pancake HTTPS MCP origins');
+  }
+  return parsed.toString();
+}
+
+export function assertAllowedPancakeMcpTool(toolName: unknown, annotations?: { readonly readOnlyHint?: boolean; readonly destructiveHint?: boolean }): string {
+  if (typeof toolName !== 'string' || !ALLOWED_PANCAKE_MCP_READ_ONLY_TOOLS.has(toolName) || annotations?.destructiveHint === true || annotations?.readOnlyHint === false) {
+    throw new PancakeMcpConnectorError('TOOL_NOT_ALLOWED', 403, 'Requested MCP tool is not in the read-only allowlist');
+  }
+  return toolName;
+}
+
+/** Governed read-only Pancake Official Remote MCP connector (§10). */
+export class PancakeMcpConnectorService {
+  constructor(
+    private readonly source: PancakeMcpConnectorSourcePort | SourceIntegrationService,
+    private readonly broker: CredentialBrokerPort = new AesGcmCredentialBroker(
+      deriveCustodyKeyFromEnv(process.env, { allowEphemeralTestFallback: true }),
+    ),
+    private readonly fetcher: PancakeMcpHttpFetcher = defaultPancakeMcpFetcher,
+    private readonly resolveRuntime: () => Pick<RuntimeClassification, 'deploymentMode' | 'providerExecutionMode' | 'liveProvidersAuthorized'> = () => resolveRuntimeClassification(),
+    private readonly now: () => Date = () => new Date(),
+  ) {}
+
+  async validateAndConnect(ctx: AuthContext | null, input: ConnectPancakeMcpInput): Promise<PancakeMcpConnectionResult> {
+    const actor = this.requireAdmin(ctx);
+    const executionMode = this.requireExecutionMode();
+    const pageId = this.validatePageId(input?.pageId);
+    const mcpServerUrl = resolveAllowedPancakeMcpUrl(executionMode, input?.mcpServerUrl);
+    const mcpToken = this.validateToken(input?.mcpToken);
+
+    await this.probeMcpServer(mcpServerUrl, mcpToken);
+    const route = executionMode === 'live' ? 'pancake-page-api' : 'pancake-synthetic';
+    const connection = await this.callSource(() => this.source.createConnection(actor, { provider: 'pancake', route, pageId }));
+    const bundle: PancakeMcpCredentialBundle = { strategy: 'api-key', apiKey: mcpToken, accountId: pageId, resourceId: pageId, baseUrl: mcpServerUrl };
+    const allowedCapabilities: readonly ConnectorCapability[] = ['read', 'validate', 'sync'];
+    const metadata = await this.broker.store(actor, {
+      workspaceId: actor.workspaceId, connectionId: connection.id, connectorId: PANCAKE_REMOTE_MCP_CONNECTOR_ID,
+      resourceId: pageId, bundle, allowedCapabilities, allowedExecutionModes: [executionMode],
+    });
+    return this.connectionResult(connection.id, pageId, mcpServerUrl, metadata.credentialVersion, 'active', executionMode, metadata.rotatedAt);
+  }
+
+  async rotateToken(ctx: AuthContext | null, connectionId: string, input: RotatePancakeMcpInput): Promise<PancakeMcpConnectionResult> {
+    const actor = this.requireAdmin(ctx);
+    const executionMode = this.requireExecutionMode();
+    this.validateConnectionId(connectionId);
+    const mcpToken = this.validateToken(input?.mcpToken);
+    if (input?.expectedVersion !== undefined && (!Number.isSafeInteger(input.expectedVersion) || input.expectedVersion < 1)) {
+      throw new PancakeMcpConnectorError('INPUT_INVALID', 400, 'expectedVersion must be a positive integer');
+    }
+    const connection = await this.loadActiveConnection(actor, connectionId);
+    const lease = await this.resolveLease(actor, connection, 'validate', executionMode);
+    const mcpServerUrl = resolveAllowedPancakeMcpUrl(executionMode, input?.mcpServerUrl ?? lease.bundle.baseUrl);
+    await this.probeMcpServer(mcpServerUrl, mcpToken);
+
+    const nextBundle: PancakeMcpCredentialBundle = { strategy: 'api-key', apiKey: mcpToken, accountId: connection.pageId, resourceId: connection.pageId, baseUrl: mcpServerUrl };
+    try {
+      const metadata = await this.broker.rotate(actor, connection.id, nextBundle, input?.expectedVersion);
+      return this.connectionResult(connection.id, connection.pageId, mcpServerUrl, metadata.credentialVersion, 'active', executionMode, metadata.rotatedAt);
+    } catch (error) { throw this.mapBrokerError(error); }
+  }
+
+  async revoke(ctx: AuthContext | null, connectionId: string): Promise<PancakeMcpConnectionResult> {
+    const actor = this.requireAdmin(ctx);
+    const executionMode = this.requireExecutionMode();
+    this.validateConnectionId(connectionId);
+    const connection = await this.callSource(() => this.source.connection(actor, connectionId));
+    if (connection.workspaceId !== actor.workspaceId || connection.provider !== 'pancake') {
+      throw new PancakeMcpConnectorError('CONNECTION_NOT_FOUND', 404);
+    }
+    let credentialVersion = 0;
+    try { credentialVersion = (await this.broker.revoke(actor, connection.id)).credentialVersion; }
+    catch (error) { if (!(error instanceof CredentialBrokerError && error.code === 'CREDENTIAL_NOT_FOUND')) throw this.mapBrokerError(error); }
+    await this.callSource(() => this.source.revokeConnection(actor, connection.id));
+    return this.connectionResult(connection.id, connection.pageId, '', credentialVersion, 'revoked', executionMode, this.now().toISOString());
+  }
+
+  async discoverTools(ctx: AuthContext | null, connectionId: string): Promise<PancakeMcpToolDiscoveryResult> {
+    const actor = this.requireAdmin(ctx);
+    const executionMode = this.requireExecutionMode();
+    this.validateConnectionId(connectionId);
+    const connection = await this.loadActiveConnection(actor, connectionId);
+    const lease = await this.resolveLease(actor, connection, 'read', executionMode);
+    const mcpServerUrl = resolveAllowedPancakeMcpUrl(executionMode, lease.bundle.baseUrl);
+    const result = await this.jsonRpcCall(mcpServerUrl, lease.bundle.apiKey, 'tools/list', {});
+    const rawTools = Array.isArray(result.tools) ? result.tools : null;
+    if (!rawTools) throw new PancakeMcpConnectorError('PROVIDER_RESPONSE_INVALID', 502, 'MCP tools/list missing tools array');
+
+    const allowedTools: PancakeMcpDiscoveredTool[] = [];
+    const blockedToolNames: string[] = [];
+    for (const item of rawTools) {
+      if (!isRecord(item)) continue;
+      const name = typeof item.name === 'string' ? item.name.trim() : '';
+      if (!name || /[\x00-\x1f\x7f]/.test(name)) continue;
+      const ann = isRecord(item.annotations) ? item.annotations : undefined;
+      if (ALLOWED_PANCAKE_MCP_READ_ONLY_TOOLS.has(name) && ann?.destructiveHint !== true && ann?.readOnlyHint !== false) {
+        allowedTools.push({ name, description: typeof item.description === 'string' ? item.description.slice(0, 256) : null, readOnly: true });
+      } else blockedToolNames.push(name);
+    }
+    return { connectionId: connection.id, provider: 'pancake', connectorId: PANCAKE_REMOTE_MCP_CONNECTOR_ID, pageId: connection.pageId, executionMode, allowedTools, blockedToolNames, discoveredAt: this.now().toISOString() };
+  }
+
+  async syncConversations(ctx: AuthContext | null, connectionId: string, input: SyncPancakeMcpConversationsInput = {}): Promise<PancakeMcpConversationSyncResult> {
+    const actor = this.requireAdmin(ctx);
+    const executionMode = this.requireExecutionMode();
+    this.validateConnectionId(connectionId);
+    const limit = input.limit ?? 20;
+    if (!Number.isSafeInteger(limit) || limit < 1 || limit > MAX_CONVERSATIONS_PER_SYNC) {
+      throw new PancakeMcpConnectorError('INPUT_INVALID', 400, `limit must be between 1 and ${MAX_CONVERSATIONS_PER_SYNC}`);
+    }
+    const toolName = assertAllowedPancakeMcpTool(input.toolName ?? 'list_conversations');
+    const connection = await this.loadActiveConnection(actor, connectionId);
+    const expectedRoute = executionMode === 'live' ? 'pancake-page-api' : 'pancake-synthetic';
+    if (connection.route !== expectedRoute) {
+      throw new PancakeMcpConnectorError('PROVIDER_EXECUTION_DISABLED', 403, 'Connection source authority does not match runtime execution mode');
+    }
+    const lease = await this.resolveLease(actor, connection, 'sync', executionMode);
+    const mcpServerUrl = resolveAllowedPancakeMcpUrl(executionMode, lease.bundle.baseUrl);
+    const result = await this.jsonRpcCall(mcpServerUrl, lease.bundle.apiKey, 'tools/call', { name: toolName, arguments: { page_id: connection.pageId, limit } });
+    if (result.isError === true) throw new PancakeMcpConnectorError('PROVIDER_UNAVAILABLE', 502, 'Pancake MCP tool returned an error');
+
+    const rawConversations = extractConversationsFromMcpResult(result).slice(0, limit);
+    const observedAt = this.now().toISOString();
+    const receipts: SourceReceipt[] = [];
+    let duplicateReceipts = 0;
+
+    for (const msg of normalizeConversations(rawConversations, connection.pageId)) {
+      const observation: SourceObservation = {
+        schemaVersion: 1, provider: 'pancake', route: expectedRoute, accountId: connection.pageId,
+        synthetic: executionMode !== 'live',
+        sourceAuthority: executionMode === 'live' ? 'authorized_live_api' : 'synthetic_fixture',
+        completeness: 'UNKNOWN', verification: 'UNVERIFIED',
+        receiptId: `pk-mcp-${createHash('sha256').update(`${connection.pageId}\0${msg.conversationId}\0${msg.messageId}`, 'utf8').digest('hex').slice(0, 32)}`,
+        native: { system: 'pancake', pageId: connection.pageId, conversationId: msg.conversationId, messageId: msg.messageId, eventId: null, revision: null },
+        observedAt, occurredAt: msg.occurredAt, lifecycle: 'upsert-observed', displayName: msg.displayName,
+        rawPayload: { utterance: msg.utterance, speaker: msg.speaker, original: { connector: PANCAKE_REMOTE_MCP_CONNECTOR_ID, authStrategy: 'mcp-token', executionMode, toolName, conversationId: msg.conversationId, messageId: msg.messageId } },
+      };
+      const receipt = await this.callSource(() => this.source.intake(actor, connection.id, observation, { claimResponsibility: false }));
+      receipts.push(receipt);
+      if (receipt.disposition === 'receipt_duplicate') duplicateReceipts += 1;
+    }
+    return { connectionId: connection.id, provider: 'pancake', connectorId: PANCAKE_REMOTE_MCP_CONNECTOR_ID, pageId: connection.pageId, toolName, executionMode, fetchedConversations: rawConversations.length, acquiredReceipts: receipts.length - duplicateReceipts, duplicateReceipts, completeness: 'UNKNOWN', syncedAt: observedAt, receipts };
+  }
+
+  private async probeMcpServer(mcpServerUrl: string, token: string): Promise<void> {
+    await this.jsonRpcCall(mcpServerUrl, token, 'initialize', { protocolVersion: '2025-03-26', capabilities: {}, clientInfo: { name: 'north-start-pancake-mcp', version: '1.0.0' } });
+  }
+
+  private async jsonRpcCall(url: string, token: string, method: 'initialize' | 'tools/list' | 'tools/call', params: Record<string, unknown>): Promise<Record<string, unknown>> {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), DEFAULT_TIMEOUT_MS);
+    let response: PancakeMcpHttpResponse;
+    try {
+      response = await this.fetcher(url, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', accept: 'application/json', authorization: `Bearer ${token}` },
+        body: JSON.stringify({ jsonrpc: '2.0', id: `ns-${method}`, method, params }),
+        redirect: 'error', signal: controller.signal,
+      });
+    } catch { throw new PancakeMcpConnectorError('PROVIDER_UNAVAILABLE', 502, 'Unable to reach Pancake MCP endpoint'); }
+    finally { clearTimeout(timer); }
+
+    if (response.status === 401 || response.status === 403) throw new PancakeMcpConnectorError('TOKEN_VALIDATION_FAILED', 401, 'Pancake MCP server rejected the token');
+    if (!response.ok) throw new PancakeMcpConnectorError('PROVIDER_UNAVAILABLE', 502, `Pancake MCP endpoint returned HTTP ${response.status}`);
+    let payload: unknown;
+    try { payload = await response.json(); } catch { throw new PancakeMcpConnectorError('PROVIDER_RESPONSE_INVALID', 502, 'Invalid JSON from Pancake MCP endpoint'); }
+    if (JSON.stringify(payload).includes(token)) throw new PancakeMcpConnectorError('PROVIDER_RESPONSE_INVALID', 502, 'Provider response failed safety check');
+    if (!isRecord(payload) || payload.jsonrpc !== '2.0') throw new PancakeMcpConnectorError('PROVIDER_RESPONSE_INVALID', 502, 'Invalid JSON-RPC 2.0 envelope');
+    if (isRecord(payload.error)) {
+      const code = payload.error.code;
+      if (code === -32001 || code === 401 || code === 403) throw new PancakeMcpConnectorError('TOKEN_VALIDATION_FAILED', 401, 'Pancake MCP RPC authentication failed');
+      throw new PancakeMcpConnectorError('PROVIDER_RESPONSE_INVALID', 502, 'Pancake MCP JSON-RPC error');
+    }
+    if (!isRecord(payload.result)) throw new PancakeMcpConnectorError('PROVIDER_RESPONSE_INVALID', 502, 'Missing JSON-RPC result object');
+    return payload.result;
+  }
+
+  private requireAdmin(ctx: AuthContext | null): AuthContext {
+    if (!ctx?.workspaceId || !ctx.userId) throw new PancakeMcpConnectorError('UNAUTHORIZED', 401);
+    if (ctx.isDemo || ctx.role !== 'admin') throw new PancakeMcpConnectorError('FORBIDDEN', 403);
+    return ctx;
+  }
+  private requireExecutionMode(): Exclude<ProviderExecutionMode, 'disabled'> {
+    try {
+      const runtime = this.resolveRuntime();
+      if (runtime.providerExecutionMode === 'disabled') throw new PancakeMcpConnectorError('PROVIDER_EXECUTION_DISABLED', 403, 'Provider execution is disabled');
+      return runtime.providerExecutionMode;
+    } catch (error) {
+      if (error instanceof PancakeMcpConnectorError) throw error;
+      throw new PancakeMcpConnectorError('PROVIDER_EXECUTION_DISABLED', 403, 'Runtime classification failed closed');
+    }
+  }
+  private validatePageId(pageId: unknown): string {
+    if (typeof pageId !== 'string' || !PAGE_ID_RE.test(pageId.trim())) throw new PancakeMcpConnectorError('INPUT_INVALID', 400, 'pageId must be a valid identifier');
+    return pageId.trim();
+  }
+  private validateToken(token: unknown): string {
+    if (typeof token !== 'string' || token.trim().length < 8 || token.trim().length > 2048 || /[\s\x00-\x1f\x7f]/.test(token.trim())) {
+      throw new PancakeMcpConnectorError('INPUT_INVALID', 400, 'mcpToken format is invalid');
+    }
+    return token.trim();
+  }
+  private validateConnectionId(connectionId: unknown): void {
+    if (typeof connectionId !== 'string' || !UUID_RE.test(connectionId)) throw new PancakeMcpConnectorError('INPUT_INVALID', 400, 'connectionId must be a valid UUID');
+  }
+  private async loadActiveConnection(actor: AuthContext, connectionId: string): Promise<SourceConnection> {
+    const connection = await this.callSource(() => this.source.connection(actor, connectionId));
+    if (connection.workspaceId !== actor.workspaceId || connection.provider !== 'pancake') throw new PancakeMcpConnectorError('CONNECTION_NOT_FOUND', 404);
+    if (connection.status !== 'active') throw new PancakeMcpConnectorError('CONNECTION_REVOKED', 409, 'Connection has been revoked');
+    return connection;
+  }
+  private async resolveLease(
+    actor: AuthContext, connection: SourceConnection, capability: ConnectorCapability, executionMode: Exclude<ProviderExecutionMode, 'disabled'>,
+  ): Promise<ResolvedCredentialLease<PancakeMcpCredentialBundle>> {
+    try {
+      return await this.broker.resolve<PancakeMcpCredentialBundle>({
+        workspaceId: actor.workspaceId, connectionId: connection.id, connectorId: PANCAKE_REMOTE_MCP_CONNECTOR_ID,
+        resourceId: connection.pageId, capability, executionMode, connectionStatus: connection.status,
+      });
+    } catch (error) { throw this.mapBrokerError(error); }
+  }
+  private async callSource<T>(fn: () => Promise<T>): Promise<T> {
+    try { return await fn(); }
+    catch (error) {
+      const mapped = error instanceof SourceIntegrationError ? SOURCE_ERROR_MAP[error.code] : undefined;
+      if (mapped) throw new PancakeMcpConnectorError(mapped[0], mapped[1]);
+      throw new PancakeMcpConnectorError('PROVIDER_UNAVAILABLE', 503);
+    }
+  }
+  private connectionResult(
+    connectionId: string, pageId: string, mcpServerUrl: string, credentialVersion: number,
+    status: 'active' | 'revoked', executionMode: Exclude<ProviderExecutionMode, 'disabled'>, validatedAt: string,
+  ): PancakeMcpConnectionResult {
+    return { connectionId, provider: 'pancake', connectorId: PANCAKE_REMOTE_MCP_CONNECTOR_ID, authStrategy: 'mcp-token', pageId, mcpServerUrl, credentialVersion, status, executionMode, validatedAt };
+  }
+  private mapBrokerError(error: unknown): PancakeMcpConnectorError {
+    const mapped = error instanceof CredentialBrokerError ? BROKER_ERROR_MAP[error.code] : undefined;
+    return mapped ? new PancakeMcpConnectorError(mapped[0], mapped[1]) : new PancakeMcpConnectorError('PROVIDER_UNAVAILABLE', 503);
+  }
+}
+
+export class PancakeMcpSyncHandler implements ConnectorSyncHandler {
+  readonly connectorId = PANCAKE_REMOTE_MCP_CONNECTOR_ID;
+  constructor(
+    private readonly connector: Pick<PancakeMcpConnectorService, 'syncConversations'>,
+    private readonly broker: Pick<CredentialBrokerPort, 'inspect'>,
+  ) {}
+
+  async canHandle(ctx: AuthContext, connection: SourceConnection): Promise<boolean> {
+    if (connection.provider !== 'pancake') return false;
+    const meta = await this.broker.inspect(ctx, connection.id);
+    return meta !== null && meta.connectorId === this.connectorId && meta.authStrategy === 'api-key';
+  }
+
+  async execute(ctx: AuthContext, connection: SourceConnection): Promise<ConnectorSyncDispatchOutcome> {
+    try {
+      const synced = await this.connector.syncConversations(ctx, connection.id);
+      return {
+        connectorId: this.connectorId, state: 'COMPLETED', recordsAcquired: synced.acquiredReceipts,
+        counts: {
+          pagesProcessed: 1,
+          recordsAcquired: synced.fetchedConversations,
+          recordsPersisted: synced.receipts.length,
+          newlyAdmitted: synced.acquiredReceipts,
+          duplicates: synced.duplicateReceipts,
+          failedRecords: 0,
+        },
+        nextAction: `Đã đồng bộ ${synced.acquiredReceipts} bản ghi hội thoại mới (${synced.duplicateReceipts} trùng) qua Pancake Remote MCP; độ đầy đủ vẫn là UNKNOWN.`,
+      };
+    } catch (error) {
+      const mapped = error instanceof PancakeMcpConnectorError ? SYNC_ERROR_MAP[error.code] : undefined;
+      if (mapped) throw new IntegrationSyncError(mapped[0], mapped[1], (error as Error).message);
+      throw new IntegrationSyncError('SYNC_UNAVAILABLE', 503);
+    }
+  }
+}
+
+const isRecord = (v: unknown): v is Record<string, unknown> => Boolean(v) && typeof v === 'object' && !Array.isArray(v);
+const safeId = (v: unknown): string | null => (typeof v === 'string' && v.trim() && v.trim().length <= 200 && !/[\x00-\x1f\x7f]/.test(v.trim()) ? v.trim() : null);
+const safeUtterance = (v: unknown): string => (typeof v === 'string' ? v.replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/g, '').slice(0, MAX_UTTERANCE_LENGTH) : '');
+const safeTimestamp = (v: unknown): string | null => (typeof v === 'string' && Number.isFinite(Date.parse(v)) ? new Date(Date.parse(v)).toISOString() : null);
+
+function extractConversationsFromMcpResult(result: Record<string, unknown>): unknown[] {
+  const pick = (o: unknown) => (Array.isArray(o) ? o : isRecord(o) ? (Array.isArray(o.conversations) ? o.conversations : Array.isArray(o.data) ? o.data : null) : null);
+  const direct = pick(result.structuredContent) ?? pick(result);
+  if (direct) return direct;
+  if (Array.isArray(result.content)) {
+    for (const block of result.content) {
+      if (!isRecord(block) || block.type !== 'text' || typeof block.text !== 'string') continue;
+      let parsed: unknown;
+      try { parsed = JSON.parse(block.text); } catch { throw new PancakeMcpConnectorError('PROVIDER_RESPONSE_INVALID', 502, 'Invalid JSON inside MCP text content'); }
+      const found = pick(parsed);
+      if (found) return found;
+    }
+  }
+  throw new PancakeMcpConnectorError('PROVIDER_RESPONSE_INVALID', 502, 'MCP tools/call result missing conversations');
+}
+
+function normalizeConversations(rawConversations: unknown[], pageId: string) {
+  const out: Array<{ messageId: string; conversationId: string; utterance: string; speaker: 'customer' | 'staff' | 'unknown'; occurredAt: string | null; displayName: string }> = [];
+  for (const item of rawConversations) {
+    if (!isRecord(item)) continue;
+    const convId = safeId(item.id ?? item.conversation_id);
+    if (!convId) continue;
+    if ((safeId(item.page_id) ?? pageId) !== pageId) throw new PancakeMcpConnectorError('PROVIDER_RESPONSE_INVALID', 502, 'Foreign page_id in MCP response');
+    const displayName = (typeof item.customer_name === 'string' ? item.customer_name.replace(/[\x00-\x1f\x7f]/g, '').trim().slice(0, 128) : '') || `Pancake ${convId}`;
+    const rawMsgs = Array.isArray(item.messages) ? item.messages.slice(0, MAX_MESSAGES_PER_CONVERSATION) : [];
+    if (rawMsgs.length > 0) {
+      for (const m of rawMsgs) {
+        const msgId = isRecord(m) ? safeId(m.id ?? m.message_id) : null;
+        if (!isRecord(m) || !msgId) continue;
+        out.push({
+          messageId: msgId, conversationId: convId, utterance: safeUtterance(m.message ?? m.original_message ?? m.snippet),
+          speaker: m.is_from_page === true ? 'staff' : m.is_from_page === false ? 'customer' : 'unknown',
+          occurredAt: safeTimestamp(m.inserted_at ?? m.updated_at ?? item.updated_at), displayName,
+        });
+      }
+    } else {
+      out.push({
+        messageId: safeId(item.last_message_id) ?? `conv-head:${convId}`, conversationId: convId,
+        utterance: safeUtterance(item.snippet ?? item.last_message), speaker: 'customer',
+        occurredAt: safeTimestamp(item.updated_at ?? item.inserted_at), displayName,
+      });
+    }
+  }
+  return out;
+}

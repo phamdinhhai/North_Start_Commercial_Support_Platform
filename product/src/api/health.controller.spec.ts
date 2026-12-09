@@ -1,23 +1,21 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { HealthController } from './health.controller';
-import { PostgresReadinessProbe } from '../infra/postgres/postgres-readiness.probe';
+import { PostgresReadinessProbe, resolveRequiredMigrations } from '../infra/postgres/postgres-readiness.probe';
+import { loadMigrations } from '../infra/postgres/migrator';
 
 const originalEnv = { ...process.env };
 afterEach(() => {
   process.env = { ...originalEnv };
 });
 
+const allMigrationVersions = loadMigrations().map((m) => m.version);
+const latestMigrationVersion = allMigrationVersions[allMigrationVersions.length - 1];
+
 const db = {
   healthCheck: vi.fn(async () => ({ ok: true, latencyMs: 3 })),
-  query: vi.fn(async () => ({ rows: [
-      { version: '001_domain' },
-      { version: '002_telemetry_feedback' },
-      { version: '003_pilot_loop' },
-      { version: '004_envelope_workspace_scope' },
-      { version: '005_workspace_consistency' },
-      { version: '006_pilot_ingest_command' },
-      { version: '007_evidence_acquisition' },
-  ] })),
+  query: vi.fn(async () => ({
+    rows: allMigrationVersions.map((version) => ({ version })),
+  })),
 };
 const controller = new HealthController(new PostgresReadinessProbe(db as never));
 
@@ -51,8 +49,12 @@ describe('HealthController', () => {
     expect(db.healthCheck).not.toHaveBeenCalled();
   });
 
-  it('checks PostgreSQL connectivity and all seven required migration versions', async () => {
+  it('checks PostgreSQL connectivity and every migration up to full loadMigrations() head', async () => {
     process.env = { DEPLOYMENT_MODE: 'pilot', DATABASE_URL: 'postgres://local/db' };
+    expect(resolveRequiredMigrations()).toEqual(allMigrationVersions);
+    expect(allMigrationVersions.length).toBeGreaterThanOrEqual(53);
+    expect(latestMigrationVersion).toBe('053_wave8_batch3_checkpoints_invitations_pos_orders');
+
     const ready = await controller.readiness();
     expect(ready.checks).toEqual({
       store: { status: 'ok', mode: 'postgres', durable: true },
@@ -61,11 +63,7 @@ describe('HealthController', () => {
     });
     expect(db.query).toHaveBeenCalledWith(
       'SELECT version FROM schema_migrations WHERE version = ANY($1::text[])',
-      [[
-        '001_domain', '002_telemetry_feedback', '003_pilot_loop',
-        '004_envelope_workspace_scope', '005_workspace_consistency',
-        '006_pilot_ingest_command', '007_evidence_acquisition',
-      ]],
+      [allMigrationVersions],
     );
   });
 
@@ -78,13 +76,50 @@ describe('HealthController', () => {
     });
   });
 
-  it('does not accept the latest migration marker without its prerequisites', async () => {
+  it('returns 503 when database is only migrated through legacy 029 head (missing post-029 migrations)', async () => {
     process.env = { DEPLOYMENT_MODE: 'pilot', DATABASE_URL: 'postgres://local/db' };
-    db.query.mockResolvedValueOnce({ rows: [{ version: '007_evidence_acquisition' }] });
+    const through029 = allMigrationVersions.filter((v) => Number(v.slice(0, 3)) <= 29);
+    db.query.mockResolvedValueOnce({ rows: through029.map((version) => ({ version })) });
+    await expect(controller.readiness()).rejects.toMatchObject({
+      status: 503,
+      response: { checks: { database: { status: 'ok' }, migrations: { status: 'not_ready' } } },
+    });
+  });
+
+  it.each([
+    '018_source_integration',
+    '029_synthetic_provider_credentials',
+    '030_lead_qualification',
+    '045_native_crm_core_and_education_profile',
+    '051_adr012_organization_and_identity_graph',
+    '052_wave7_crm_flexibility_and_governance',
+  ])('refuses readiness when required migration %s is absent', async (missing) => {
+    process.env = { DEPLOYMENT_MODE: 'pilot', DATABASE_URL: 'postgres://local/db' };
+    const complete = await db.query();
+    db.query.mockResolvedValueOnce({ rows: complete.rows.filter((row) => row.version !== missing) });
     await expect(controller.readiness()).rejects.toMatchObject({
       status: 503,
       response: { checks: { migrations: { status: 'not_ready' } } },
     });
+  });
+
+  it('does not accept the latest migration marker without its prerequisites', async () => {
+    process.env = { DEPLOYMENT_MODE: 'pilot', DATABASE_URL: 'postgres://local/db' };
+    db.query.mockResolvedValueOnce({ rows: [{ version: latestMigrationVersion }] });
+    await expect(controller.readiness()).rejects.toMatchObject({
+      status: 503,
+      response: { checks: { migrations: { status: 'not_ready' } } },
+    });
+  });
+
+  it('fails closed when no required migrations are discovered', async () => {
+    process.env = { DEPLOYMENT_MODE: 'pilot', DATABASE_URL: 'postgres://local/db' };
+    const emptyController = new HealthController(new PostgresReadinessProbe(db as never, []));
+    await expect(emptyController.readiness()).rejects.toMatchObject({
+      status: 503,
+      response: { checks: { database: { status: 'ok' }, migrations: { status: 'not_ready' } } },
+    });
+    expect(db.query).not.toHaveBeenCalled();
   });
 
   it('returns 503 when schema_migrations is absent', async () => {

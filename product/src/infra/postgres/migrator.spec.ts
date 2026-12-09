@@ -57,6 +57,52 @@ describe('Migrator — PH3 T3-08', () => {
       '005_workspace_consistency',
       '006_pilot_ingest_command',
       '007_evidence_acquisition',
+      '008_integration_receipts',
+      '009_work_completion_provenance',
+      '010_workspace_membership',
+      '011_governed_actions',
+      '012_content_digest',
+      '013_pilot_closure',
+      '014_assertion_delivery',
+      '015_data_lifecycle',
+      '016_contact_attempt',
+      '017_assertion_ops',
+      '018_source_integration',
+      '019_source_receipt_lookup_indexes',
+      '020_source_episode_link',
+      '021_source_link_receipt_guard',
+      '022_sync_stream',
+      '023_fabricated_delivery',
+      '024_research_capture_receipts',
+      '025_attention_obligation',
+      '026_attention_sla_policy',
+      '027_distribution_proposals',
+      '028_attention_reconciliation_resolution',
+      '029_synthetic_provider_credentials',
+      '030_lead_qualification',
+      '031_meta_observation_admission',
+      '032_typed_provider_reporting',
+      '033_ads_provider_authority',
+      '034_zalo_personal_source_authority',
+      '035_workspace_knowledge',
+      '036_ads_sync_stream',
+      '037_meta_ads_sync_stream',
+      '038_tiktok_ads_sync_stream',
+      '039_browser_sessions',
+      '040_connector_credentials',
+      '041_live_source_authority_and_credential_keyring',
+      '042_integration_sync_jobs',
+      '043_live_ads_and_connector_authority',
+      '044_integration_sync_schedules',
+      '045_native_crm_core_and_education_profile',
+      '046_priority_connectors_live_authority',
+      '047_real_knowledge_governance_and_dashboard',
+      '048_workflow_automation_and_copilot',
+      '049_revenue_orders_payments_attribution',
+      '050_full_catalog_connectors_authority',
+      '051_adr012_organization_and_identity_graph',
+      '052_wave7_crm_flexibility_and_governance',
+      '053_wave8_batch3_checkpoints_invitations_pos_orders',
     ]);
     expect(files.every((m) => m.up.length > 0 && m.down.length > 0)).toBe(true);
 
@@ -68,6 +114,27 @@ describe('Migrator — PH3 T3-08', () => {
     expect(consistency?.up.match(/\bNOT VALID;/g)).toHaveLength(5);
     expect(consistency?.up).not.toMatch(/\bDELETE\s+FROM\s+(?:commercial_event|handoff|pilot_work_item|outcome|feedback|audit_record)\b/i);
     expect(consistency?.down).not.toMatch(/\b(?:DELETE|INSERT)\s+(?:FROM|INTO)\s+(?:commercial_event|handoff|pilot_work_item|outcome|feedback|audit_record)\b/i);
+
+    const attentionObligation = files.find((m) => m.version === '025_attention_obligation');
+    const attentionSlaPolicy = files.find((m) => m.version === '026_attention_sla_policy');
+    expect(attentionObligation?.up).toContain('CREATE FUNCTION attention_obligation_truncate_guard()');
+    expect(attentionObligation?.up).toContain('FOR EACH STATEMENT EXECUTE FUNCTION attention_obligation_truncate_guard()');
+    expect(attentionObligation?.up).not.toContain('FOR EACH STATEMENT EXECUTE FUNCTION attention_obligation_guard()');
+    expect(attentionObligation?.down).toContain('DROP FUNCTION attention_obligation_truncate_guard();');
+    expect(attentionSlaPolicy?.up).toContain('CREATE FUNCTION attention_sla_policy_pointer_truncate_guard()');
+    expect(attentionSlaPolicy?.up).toContain('FOR EACH STATEMENT EXECUTE FUNCTION attention_sla_policy_pointer_truncate_guard()');
+    expect(attentionSlaPolicy?.up).not.toContain('FOR EACH STATEMENT EXECUTE FUNCTION attention_sla_policy_pointer_guard()');
+    expect(attentionSlaPolicy?.down).toContain('DROP FUNCTION attention_sla_policy_pointer_truncate_guard();');
+
+    const distribution = files.find((m) => m.version === '027_distribution_proposals');
+    expect(distribution?.up).toContain('CREATE FUNCTION distribution_policy_active_truncate_guard()');
+    expect(distribution?.up).toContain('FOR EACH STATEMENT EXECUTE FUNCTION distribution_policy_active_truncate_guard()');
+    expect(distribution?.up).not.toContain('FOR EACH STATEMENT EXECUTE FUNCTION distribution_policy_active_guard()');
+    expect(distribution?.down).toContain('DROP FUNCTION distribution_policy_active_truncate_guard();');
+    expect(distribution?.up).toContain('CREATE FUNCTION distribution_proposal_truncate_guard()');
+    expect(distribution?.up).toContain('FOR EACH STATEMENT EXECUTE FUNCTION distribution_proposal_truncate_guard()');
+    expect(distribution?.up).not.toContain('FOR EACH STATEMENT EXECUTE FUNCTION distribution_proposal_guard()');
+    expect(distribution?.down).toContain('DROP FUNCTION distribution_proposal_truncate_guard();');
   });
 
   it('applies pending migrations in order and becomes idempotent', async () => {

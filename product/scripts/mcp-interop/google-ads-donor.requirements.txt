@@ -1,0 +1,4 @@
+google-ads-mcp @ git+https://github.com/googleads/google-ads-mcp@b2b5d54616e4fbb410df9b4116319e1ef22f75fa
+google-ads==35.1.0
+mcp[cli]==2.3.0
+fastmcp[tasks]==4.2.7
