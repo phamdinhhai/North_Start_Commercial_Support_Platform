@@ -110,9 +110,7 @@ export const ListPagination = ({
     >
       <div className="hidden md:flex items-center space-x-2">
         <p className="text-sm font-medium">
-          <Translate i18nKey="ra.navigation.page_rows_per_page">
-            Rows per page
-          </Translate>
+          Số dòng / trang
         </p>
         <Select
           value={perPage.toString()}
@@ -120,7 +118,7 @@ export const ListPagination = ({
             setPerPage(Number(value));
           }}
         >
-          <SelectTrigger className="h-8 w-fit">
+          <SelectTrigger className="h-8 w-fit" aria-label="Số dòng mỗi trang">
             <SelectValue placeholder={perPage} />
           </SelectTrigger>
           <SelectContent side="top" alignItemWithTrigger={false}>
@@ -133,18 +131,20 @@ export const ListPagination = ({
         </Select>
       </div>
       <div className="text-sm text-muted-foreground">
-        <Translate
-          i18nKey="ra.navigation.page_range_info"
-          options={{
-            offsetBegin: pageStart,
-            offsetEnd: pageEnd,
-            total: total === -1 ? pageEnd : total,
-          }}
-        >
-          {total != null
-            ? `${pageStart}-${pageEnd} of ${total === -1 ? pageEnd : total}`
-            : null}
-        </Translate>
+        {total != null && pageEnd != null ? (
+          <Translate
+            i18nKey="ra.navigation.page_range_info"
+            options={{
+              offsetBegin: pageStart,
+              offsetEnd: pageEnd,
+              total: total === -1 ? pageEnd : total,
+            }}
+          >
+            {`${pageStart}-${pageEnd} / ${total === -1 ? pageEnd : total}`}
+          </Translate>
+        ) : (
+          <span>Trang {page}</span>
+        )}
       </div>
       <Pagination className="-w-full -mx-auto">
         <PaginationContent>

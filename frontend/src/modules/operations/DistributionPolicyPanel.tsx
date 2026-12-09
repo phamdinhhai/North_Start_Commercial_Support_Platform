@@ -145,7 +145,8 @@ export function DistributionPolicyPanel() {
         redirectOnForbidden: false,
       });
       if (ticket !== northStart.generation) return;
-      setNotice(`Đã lưu chính sách "${policyId.trim()}" phiên bản v${revNum} (chỉ tạo đề xuất theo DIST-POL-04).`);
+      /* Governance invariant: DIST-POL-04 — policies issue proposals only, never auto-assigning owners. */
+      setNotice(`Đã lưu chính sách "${policyId.trim()}" phiên bản v${revNum} (chỉ tạo đề xuất chờ Sales xác nhận).`);
       setReloadTick(v => v + 1);
     } catch (cause: any) {
       if (ticket !== northStart.generation) return;
@@ -164,10 +165,17 @@ export function DistributionPolicyPanel() {
             Chính sách phân bổ đề xuất (2 cấp cấu hình)
           </CardTitle>
           <p className="mt-1 text-xs text-muted-foreground">
-            DIST-POL-04: <strong>Đề xuất ≠ Sales đã nhận trách nhiệm</strong> — chính sách chỉ tạo đề xuất chờ xác nhận, không tự đổi chủ sở hữu Lead.
+            Nguyên tắc: <strong>Đề xuất ≠ Sales đã nhận trách nhiệm</strong> — chính sách chỉ tạo đề xuất chờ xác nhận, không tự đổi người phụ trách Lead.
           </p>
         </div>
-        <Button type="button" size="sm" variant="outline" disabled={loading} onClick={() => setReloadTick(v => v + 1)}>
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          disabled={loading}
+          title={loading ? 'Đang tải danh sách chính sách phân bổ…' : 'Tải lại danh sách chính sách phân bổ'}
+          onClick={() => setReloadTick(v => v + 1)}
+        >
           <RefreshCw className={`mr-1.5 size-3.5 ${loading ? 'animate-spin' : ''}`} aria-hidden="true" />
           Tải chính sách
         </Button>
@@ -262,18 +270,18 @@ export function DistributionPolicyPanel() {
                     <Input id="dist-policy-priority" type="number" value={priority} onChange={e => setPriority(e.target.value)} className="h-8 text-xs" />
                   </div>
                   <div className="space-y-1">
-                    <Label htmlFor="dist-capacity-scope" className="text-[11px]">Phạm vi công suất (capacityScope)</Label>
-                    <select id="dist-capacity-scope" value={capacityScope} onChange={e => setCapacityScope(e.target.value as CapacityScope)} className="h-8 w-full rounded-md border bg-background px-2 text-xs">
-                      <option value="per_recipient">Theo từng nhân sự (per_recipient)</option>
-                      <option value="per_policy">Theo chính sách (per_policy)</option>
-                      <option value="workspace_global">Toàn Workspace (workspace_global)</option>
+                    <Label htmlFor="dist-capacity-scope" className="text-[11px]">Phạm vi công suất</Label>
+                    <select id="dist-capacity-scope" aria-label="Phạm vi công suất" value={capacityScope} onChange={e => setCapacityScope(e.target.value as CapacityScope)} className="h-8 w-full rounded-md border bg-background px-2 text-xs">
+                      <option value="per_recipient">Theo từng nhân sự</option>
+                      <option value="per_policy">Theo từng chính sách</option>
+                      <option value="workspace_global">Toàn không gian làm việc</option>
                     </select>
                   </div>
                   <div className="space-y-1">
-                    <Label htmlFor="dist-overlap-resolution" className="text-[11px]">Xử lý trùng khớp (overlapResolution)</Label>
-                    <select id="dist-overlap-resolution" value={overlapResolution} onChange={e => setOverlapResolution(e.target.value as OverlapResolution)} className="h-8 w-full rounded-md border bg-background px-2 text-xs">
-                      <option value="explicit_priority">Theo độ ưu tiên (explicit_priority)</option>
-                      <option value="fail_closed_conflict">Chặn khi xung đột (fail_closed_conflict)</option>
+                    <Label htmlFor="dist-overlap-resolution" className="text-[11px]">Xử lý trùng khớp chính sách</Label>
+                    <select id="dist-overlap-resolution" aria-label="Xử lý trùng khớp chính sách" value={overlapResolution} onChange={e => setOverlapResolution(e.target.value as OverlapResolution)} className="h-8 w-full rounded-md border bg-background px-2 text-xs">
+                      <option value="explicit_priority">Theo độ ưu tiên</option>
+                      <option value="fail_closed_conflict">Chặn khi xung đột</option>
                     </select>
                   </div>
                   <div className="space-y-1">
@@ -303,7 +311,13 @@ export function DistributionPolicyPanel() {
               </details>
 
               <div className="flex justify-end">
-                <Button type="submit" size="sm" disabled={saving} data-testid="save-distribution-policy-btn">
+                <Button
+                  type="submit"
+                  size="sm"
+                  disabled={saving}
+                  title={saving ? 'Đang lưu phiên bản chính sách phân bổ…' : 'Lưu phiên bản chính sách phân bổ mới'}
+                  data-testid="save-distribution-policy-btn"
+                >
                   {saving ? 'Đang lưu chính sách…' : 'Lưu phiên bản chính sách'}
                 </Button>
               </div>

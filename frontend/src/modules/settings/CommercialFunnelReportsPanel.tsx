@@ -189,6 +189,7 @@ export function CommercialFunnelReportsPanel() {
         </div>
       </div>
 
+      {/* Governance: ADR-008 — Weighted pipeline forecast is operational only and NEVER Verified Revenue. */}
       <div
         className="flex flex-wrap items-start gap-2.5 rounded-xl border border-indigo-200 bg-indigo-50/70 p-4 text-xs text-indigo-950"
         data-testid="funnel-adr008-truth-banner"
@@ -196,11 +197,10 @@ export function CommercialFunnelReportsPanel() {
         <ShieldAlert className="mt-0.5 size-4 shrink-0 text-indigo-700" />
         <div className="space-y-1">
           <p className="font-semibold">
-            ADR-008 · Dự báo Pipeline (Forecast) ≠ Doanh thu xác thực (Verified Revenue)
+            Dự báo Pipeline (Forecast) ≠ Doanh thu xác thực (Verified Revenue)
           </p>
           <p className="leading-5">
-            {data?.revenueTruthNotice
-              || 'Các chỉ số Dự báo Pipeline (Forecast) và Tổng giá trị dự kiến chỉ phản ánh ước lượng cơ hội đang mở theo trọng số giai đoạn, tuyệt đối không phải Doanh thu xác thực (Verified Revenue · chỉ tính từ chứng từ đối soát).'}
+            Các chỉ số Dự báo Pipeline (Forecast) và Tổng giá trị dự kiến chỉ phản ánh ước lượng cơ hội đang mở theo trọng số giai đoạn, không phải Doanh thu xác thực (chỉ tính từ chứng từ thanh toán đã đối soát).
           </p>
         </div>
       </div>
@@ -291,7 +291,7 @@ export function CommercialFunnelReportsPanel() {
           <CardHeader className="pb-3">
             <CardTitle className="flex items-center gap-2 text-base">
               <Layers className="size-4 text-primary" />
-              2. Funnel Status · Phân bổ trạng thái cohort (Active / Delay / Cancel)
+              2. Funnel Status · Phân bổ trạng thái cohort
             </CardTitle>
           </CardHeader>
           <CardContent>
@@ -301,9 +301,9 @@ export function CommercialFunnelReportsPanel() {
                   <thead>
                     <tr className="border-b text-muted-foreground">
                       <th className="py-2 pr-2">Giai đoạn</th>
-                      <th className="py-2 px-2 text-right">Active</th>
-                      <th className="py-2 px-2 text-right">Delay</th>
-                      <th className="py-2 px-2 text-right">Cancel</th>
+                      <th className="py-2 px-2 text-right">Đang xử lý</th>
+                      <th className="py-2 px-2 text-right">Tạm hoãn</th>
+                      <th className="py-2 px-2 text-right">Đã hủy</th>
                       <th className="py-2 pl-2 text-right">Tổng</th>
                     </tr>
                   </thead>

@@ -44,9 +44,9 @@ export function WorkspaceOnboardingCard() {
         <div className="flex flex-wrap items-center justify-between gap-2">
           <CardTitle className="flex items-center gap-2 text-base text-teal-950">
             <Compass className="size-4 text-primary" aria-hidden="true" />
-            Bắt đầu nhanh với Native CRM (4 bước thiết lập)
+            Bắt đầu nhanh với CRM tích hợp (4 bước thiết lập)
           </CardTitle>
-          <Badge variant="secondary">Native CRM hoạt động ngay · Không cần CRM ngoài</Badge>
+          <Badge variant="secondary">Sẵn sàng vận hành ngay · Không cần CRM ngoài</Badge>
         </div>
         <p className="text-xs leading-5 text-muted-foreground">
           Workspace của bạn sẵn sàng vận hành ngay từ ngày đầu với cấu hình chuẩn <strong>{activeProfileName}</strong>.
@@ -83,7 +83,7 @@ export function WorkspaceOnboardingCard() {
                 className="h-7 text-xs"
                 onClick={() => scrollToSection('crm-workspace-config')}
               >
-                Mở Cấu hình Native CRM
+                Mở Cấu hình quy trình bán hàng
               </Button>
             </div>
           </li>
@@ -127,7 +127,7 @@ export function WorkspaceOnboardingCard() {
                 3. Tạo Lead / Khách hàng đầu tiên
               </span>
               <p className="leading-5 text-muted-foreground">
-                Tiếp nhận khách tiềm năng thủ công hoặc nhập CSV, tạo Deal trên Pipeline và theo dõi hồ sơ Khách hàng 360 tách biệt (I-01).
+                Tiếp nhận khách tiềm năng thủ công hoặc nhập CSV, tạo cơ hội trên Pipeline và theo dõi hồ sơ Khách hàng 360 tách biệt.
               </p>
             </div>
             <div className="flex flex-wrap gap-2">

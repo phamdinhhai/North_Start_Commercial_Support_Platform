@@ -242,7 +242,7 @@ export function WorkflowAutomationTab() {
                 </span>
               </p>
               <p className="mt-1 text-xs text-muted-foreground">
-                Khi bật Kill-Switch, mọi quy tắc tự động hóa nội bộ đều tạm dừng phát hành cảnh báo. Tự động hóa không bao giờ tự gửi tin cho khách hàng hay thay đổi trạng thái CE-1 (I-03).
+                Khi bật Kill-Switch, mọi quy tắc tự động hóa nội bộ đều tạm dừng phát hành cảnh báo. Tự động hóa không bao giờ tự gửi tin cho khách hàng hay thay đổi trạng thái Lead.
               </p>
             </div>
           </div>
@@ -253,6 +253,7 @@ export function WorkflowAutomationTab() {
               variant={killSwitchActive ? 'default' : 'destructive'}
               aria-pressed={killSwitchActive}
               disabled={busy !== null || loading}
+              title={busy !== null || loading ? 'Đang đồng bộ trạng thái tự động hóa…' : (killSwitchActive ? 'Tắt công tắc ngắt khẩn cấp' : 'Bật công tắc ngắt khẩn cấp')}
               data-testid="automation-kill-switch-toggle"
               onClick={() =>
                 void saveRules(
@@ -270,6 +271,7 @@ export function WorkflowAutomationTab() {
               size="sm"
               variant="outline"
               disabled={busy !== null || loading}
+              title={busy !== null || loading ? 'Đang xử lý yêu cầu tự động hóa…' : 'Chạy thử các quy tắc mà không ghi nhật ký thực thi'}
               data-testid="automation-dry-run-button"
               onClick={() => void runEvaluate(true)}
             >
@@ -280,6 +282,7 @@ export function WorkflowAutomationTab() {
               type="button"
               size="sm"
               disabled={busy !== null || loading}
+              title={busy !== null || loading ? 'Đang xử lý yêu cầu tự động hóa…' : 'Chạy đánh giá các quy tắc và lưu vết kiểm toán'}
               data-testid="automation-evaluate-button"
               onClick={() => void runEvaluate(false)}
             >
@@ -291,9 +294,9 @@ export function WorkflowAutomationTab() {
       </Card>
 
       <ErrorNotice message={error || actionError} />
-      <div role="status" aria-live="polite">
+      <div aria-live="polite" aria-atomic="true">
         {statusMessage && (
-          <p className="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-xs text-emerald-950">
+          <p role="status" className="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-xs text-emerald-950">
             {statusMessage}
           </p>
         )}
@@ -330,13 +333,14 @@ export function WorkflowAutomationTab() {
           <div>
             <CardTitle className="text-base">5 Quy tắc tự động hóa nội bộ có kiểm soát</CardTitle>
             <p className="mt-1 text-xs text-muted-foreground">
-              Chỉ phát hành cảnh báo/nhắc nhở nội bộ và lưu vết kiểm toán append-only (I-05).
+              Chỉ phát hành cảnh báo và nhắc nhở nội bộ, lưu nhật ký kiểm toán không ghi đè.
             </p>
           </div>
           <Button
             type="button"
             size="sm"
             disabled={busy !== null || loading}
+            title={busy !== null || loading ? 'Đang đồng bộ hoặc lưu cấu hình quy tắc…' : 'Lưu thay đổi của 5 quy tắc tự động hóa'}
             data-testid="automation-save-rules-button"
             onClick={() => void saveRules(killSwitchActive, rules, 'Đã lưu cấu hình 5 quy tắc tự động hóa nội bộ.')}
           >
@@ -414,12 +418,20 @@ export function WorkflowAutomationTab() {
           <CardTitle className="flex items-center gap-2 text-base">
             <ShieldAlert className="size-4" /> Nhật ký chạy & Phát hiện (Append-only Audit)
           </CardTitle>
-          <Button size="sm" variant="outline" disabled={loading} onClick={() => setRevision((v) => v + 1)}>
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={loading}
+            title={loading ? 'Đang tải nhật ký tự động hóa…' : 'Làm mới nhật ký chạy tự động hóa'}
+            onClick={() => setRevision((v) => v + 1)}
+          >
             <RefreshCw className={`mr-1.5 size-3.5 ${loading ? 'animate-spin' : ''}`} /> Làm mới
           </Button>
         </CardHeader>
         <CardContent aria-busy={loading}>
-          {loading && <p role="status" aria-live="polite" className="py-4 text-sm text-muted-foreground">Đang tải nhật ký tự động hóa…</p>}
+          <div aria-live="polite" aria-atomic="true">
+            {loading && <p className="py-4 text-sm text-muted-foreground">Đang tải nhật ký tự động hóa…</p>}
+          </div>
           {!loading && runs.length === 0 && (
             <EmptyState title="Chưa có lượt đánh giá tự động hóa nào">
               Nhấn “Chạy thử (Dry-run)” để kiểm tra các quy tắc mà không phát hành cảnh báo thực.

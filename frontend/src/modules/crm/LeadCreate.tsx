@@ -251,7 +251,7 @@ function RealLeadIntakeForm() {
                 </Button>
                 {result.dealId && (
                   <Button size="sm" variant="outline" render={<Link to="/pipeline" />}>
-                    Xem trên Pipeline Tuyển sinh
+                    Xem trên Pipeline
                   </Button>
                 )}
               </div>

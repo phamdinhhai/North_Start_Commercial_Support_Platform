@@ -17,14 +17,14 @@ export function OperationsCenterPage() {
       <PageTitle
         eyebrow="Trung tâm điều hành · Admin & Manager"
         title="Điều hành & SLA"
-        description="Giám sát đề xuất phân bổ Lead (proposal-only), cấu hình múi giờ IANA / giờ làm việc SLA và điều khiển tự động hóa nội bộ có kiểm soát."
+        description="Giám sát đề xuất phân bổ khách tiềm năng, cấu hình múi giờ và giờ làm việc SLA, và quản lý quy tắc cảnh báo nội bộ có kiểm soát."
       />
 
-      <div role="status" aria-live="polite" className="sr-only">
+      <div aria-live="polite" aria-atomic="true" className="sr-only">
         {tab === 'distribution'
           ? 'Đang xem tab Điều phối phân bổ.'
           : tab === 'attention'
-            ? 'Đang xem tab Attention và Giờ làm việc SLA.'
+            ? 'Đang xem tab Giờ làm việc và nghĩa vụ phản hồi SLA.'
             : 'Đang xem tab Tự động hóa nội bộ có kiểm soát.'}
       </div>
 
@@ -58,9 +58,10 @@ export function OperationsCenterPage() {
         </Tabs>
       )}
 
+      {/* Governance invariants: I-03 (proposal-only), I-05 (append-only audit), CE-1 boundary */}
       <p className="mt-6 flex items-center gap-2 text-xs text-muted-foreground">
         <ShieldCheck className="size-4 shrink-0 text-teal-700" aria-hidden="true" />
-        Mọi hành động điều hành đều tuân thủ I-03 (không tự động đột biến thay nhân sự), I-05 (append-only) và giữ nguyên biên giới CE-1.
+        Mọi thao tác điều hành đều yêu cầu xác nhận từ nhân sự, lưu nhật ký kiểm toán không ghi đè và không tự thay đổi trạng thái Lead.
       </p>
     </div>
   );

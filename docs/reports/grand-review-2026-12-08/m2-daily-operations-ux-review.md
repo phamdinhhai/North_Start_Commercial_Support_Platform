@@ -44,24 +44,49 @@ High-value jargon cleanup in `LeadCreate.tsx`, `LeadDetail.tsx`, and `LeadCrmCon
 | `LeadDetail.tsx` | `Đã ghi nhận vào PostgreSQL`, `Ghi nhận kết quả (claim)`, `Tin nhắn (claim)` | `Đã lưu thay đổi. Lịch sử trước đó vẫn được bảo toàn.`, `Ghi nhận kết quả tư vấn`, `Tin nhắn (nhân sự tự ghi nhận)` | **Fixed in M2** |
 | `LeadDetail.tsx` | `Kiểm toán append-only`, `Acquisition`, `Revenue attribution`, `Backend luôn kiểm tra lại quyền` | `Lịch sử kiểm toán (chỉ bổ sung, không ghi đè)`, `Kênh tiếp nhận`, `Phân bổ doanh thu` (nút `Audit` giữ nguyên theo `tabs-layout.test.mjs`) | **Fixed in M2** |
 | `LeadCrmContextPanel.tsx` | `Business Stage`, `CE-1 độc lập`, `(I-01)`, `I-06 không tự động gộp` | `Giai đoạn cơ hội`, `Trạng thái Lead độc lập`, `Khách hàng 360 đã liên kết`, `Hệ thống không tự động gộp` | **Fixed in M2** |
-| `LeadCareCockpitBar.tsx` | `ADR-011: Business Stage ≠ Canonical State`, `(ADR-008)`, `append-only` | Plain Vietnamese boundary badge + tooltip (requires coordinated update with `w7-crm-flexibility-cockpit.test.mjs`) | Backlog (P1) |
-| `EducationPipelinePage.tsx` | `Canonical State (CE-1)`, `Active`/`Delay`/`Cancel`, `Business Stage` | Vietnamese labels (`Đang xử lý`/`Tạm hoãn`/`Đã hủy`) + coordinated test update (`w3-native-crm-ux.test.mjs`) | Backlog (P1) |
-| `SettingsPage.tsx` | `BFF`, `POST /v1/auth/logout`, `POST /v1/auth/logout-sso` | Keep boundary notice; move raw HTTP paths into collapsible technical details (`uif-c06-session-wizard.test.mjs`) | Backlog (P2) |
+| `LeadCareCockpitBar.tsx` | `ADR-011: Business Stage ≠ Canonical State`, `(ADR-008)`, `append-only` | `Giai đoạn cơ hội ≠ Trạng thái Lead`, `Chưa phải doanh thu xác thực`, `(chỉ bổ sung, không ghi đè)`, Vietnamese sub-status labels | **Fixed in Wave 8 §7** |
+| `EducationPipelinePage.tsx` | Hardcoded `Pipeline Tuyển sinh & Cơ hội`, `Canonical State (CE-1)`, `Active`/`Delay`/`Cancel`, `Business Stage`, `Native CRM` | Dynamic workspace-aware heading (`Pipeline & Cơ hội kinh doanh` for General Sales; Education label only for education templates), `Giai đoạn cơ hội`, `Trạng thái Lead chuẩn`, `Đang xử lý`/`Tạm hoãn`/`Đã hủy` | **Fixed in Wave 8 §7** |
+| `SettingsPage.tsx` | Visible technical session metadata (`authMode`, `buildSha`, `deploymentMode`, `providerExecutionMode`), `BFF`, `POST /v1/auth/logout` | Tucked technical session metadata into `<details data-testid="session-technical-details">` (`Thông tin kỹ thuật phiên (Nâng cao)`), kept Workspace/User/Role prominent, cleaned visible `BFF` & raw HTTP path copy | **Fixed in Wave 8 §7** |
+| `Overview.tsx` / `ReportsPage.tsx` / `CommercialFunnelReportsPanel.tsx` / `RevenueIntelligencePage.tsx` | `I-01`, `I-06`, `I-08`, `ADR-008`, `NCB-SASHI-03`, `Manager Exceptions`, `Native CRM`, `CE-1`, hardcoded Education quick actions | Clean universal Vietnamese business copy across Overview, Reports, Funnel Truth banner, and Revenue Intelligence while preserving `UNKNOWN` truth disclosures and all contract invariants | **Fixed in Wave 8 §7** |
+| `TasksPage.tsx` | `PostgreSQL`, raw WorkItem status enums (`proposed`, `accepted`, `open`, `completed`, `cancelled`, `rescheduled`, `awaiting-external`) | Clear Vietnamese status labels in `<select>` (preserving `<option value="...">` values) and business-friendly Vietnamese copy | **Fixed in Wave 8 §7** |
+| `OperationsCenterPage.tsx` / `DistributionCenterTab.tsx` / `DistributionPolicyPanel.tsx` / `AttentionSlaTab.tsx` / `WorkflowAutomationTab.tsx` | `I-03`, `I-05`, `CE-1`, `DIST-POL-04`, unlabeled `<select>` controls, disabled refresh/action buttons without `title`, unconditional `role="status"` wrappers | Clean business Vietnamese copy, explicit `aria-label` on all `<select>` elements, `title` explanations on disabled action buttons, conditional/non-`role="status"` live regions | **Fixed in Wave 8 §7** |
+| `LeadList.tsx` / `data-table.tsx` / `list.tsx` / `list-pagination.tsx` | Empty table `<Alert role="alert">` causing false `visibleAlert: true`, phantom empty `<h2>` when `title={false}`, broken cursor pagination `1-%{offsetEnd} of %{total}`, non-`search` input type, raw owner UUID column | Neutral empty-state container (no `role="alert"`), suppressed empty `<h2>`, clean Vietnamese cursor pagination (`Trang N`), `type="search"` on search input, resolved assignee display names | **Fixed in Wave 8 §7** |
 
 ---
 
-## 4. Prioritized UX Improvement Backlog
+## 4. Wave 8 §7 Controlled Pilot UX Polish Summary (Lane P-UX)
 
-### P0 — Pilot Daily Flow Blockers (Immediate / Next Sprint)
-1. **Resolve User Display Names Everywhere (`LeadList`, `LeadDetail`, `WorkspaceMembersPanel`):** Replace raw UUIDs in `ownerUserId`, `handoffRecipient`, and member rows with server-resolved display names (with masked ID fallback only in tooltip). *Preserves ADR-006 internal UUID authority while cutting Manager/Sales lookup friction.*
-2. **Real Browser Invitation Onboarding (`/v1/app/#/invite/accept`):** Implemented in M2 §12 — scrubs raw invite token from URL immediately, handles pre-membership OIDC sign-in cleanly, upgrades session cookie on acceptance, and provides actionable Vietnamese errors for expired/replayed/revoked/wrong-email invitations.
+Implemented in response to the real 6-persona browser evidence (`personas.json`, 2026-12-09):
+1. **Authorized Employee Display Names (`assignee-display.ts` + `use-assignee-directory.ts`):**
+   - Resolves `ownerUserId`, `handoffRecipient`, `actor`, `proposedRecipientUserId`, and active workspace member subjects against already-authorized `/v1/pilot/assignees` and `/v1/workspace/invitations` data without exposing extra PII.
+   - Falls back cleanly to `Role #xxxxxx` / `Nhân sự #xxxxxx` instead of raw 36-char UUIDs across `LeadList`, `LeadDetail`, `EducationPipelinePage`, `DistributionCenterTab`, `ReportsPage`, and `WorkspaceMembersPanel` (including `aria-label` on role selectors).
+   - Preserves exact UUID `<option value="...">` and Settings `Người dùng` identity row for ADR-006 authority and E2E compatibility.
+2. **Dynamic Pipeline Heading & Universal Business Copy:**
+   - `resolvePipelineHeading()` renders `Pipeline & Cơ hội kinh doanh` (or custom pipeline name) for General Sales / B2B workspaces and reserves `Pipeline Tuyển sinh & Cơ hội` strictly for Education templates.
+   - Generalized `Overview.tsx` quick actions so non-Education workspaces no longer display hardcoded Education terminology.
+3. **Manager `leads` Empty-Alert, Phantom Heading, Pagination & Search Root-Cause Fix:**
+   - **Root cause of `visibleAlert: true`:** `DataTableEmpty` in `frontend/src/components/admin/data-table.tsx` wrapped `"Không tìm thấy kết quả."` in `<Alert>` (`role="alert"`), firing a false alert whenever a workspace had 0 leads. Replaced with a neutral dashed empty-state container (`data-testid="datatable-empty"`).
+   - **Root cause of empty `""` heading & broken pagination:** `ListView` (`list.tsx`) rendered an empty `<h2>` when `title={false}`, and `ListPagination` interpolated `undefined` cursor `total` into `1-%{offsetEnd} of %{total}`. Both fixed cleanly.
+   - **Search input ergonomics:** Added `type="search"` and `data-testid="lead-search-input"` to the `LeadList` search input so both `role="searchbox"` and `input[type="search"]` selectors discover it reliably.
+4. **Settings Progressive Disclosure & Accessible Controls:**
+   - Moved technical session fields (`Phương thức đăng nhập`, `Phiên bản hệ thống`, `Chế độ vận hành`, `Chế độ kết nối nền tảng`) into `<details data-testid="session-technical-details">` while keeping Workspace, User, and Role prominent.
+   - Added explicit `aria-label` attributes to `<select>` controls in `WorkspaceMembersPanel` and `DistributionPolicyPanel`, plus `title` explanations on disabled Operations/Distribution buttons.
+5. **Post-Build 6-Persona Live Browser Re-Verification (`http://127.0.0.1:3000/v1/app/` + Keycloak `:8081`, 2026-12-09):**
+   - Frontend unit tests (`assignee-display.test.mjs`, 4/4 PASS), `npm run typecheck`, `npm run test:contract` (60/60 PASS), `vite build`, and `verify:build-artifacts` (64 assets) all verified green.
+   - Executed live Chromium + Keycloak walkthrough across **all 6 personas** (`Owner`, `Manager`, `Sales`, `Customer Care`, `Marketing`, `Administrator`) against `acceptance-general-9d39aa63` (`personas-post-ux-evidence.json` + 6 sanitized screenshots `persona-*.png`):
+     - **6/6 login + logout PASS, 0 uncaught `pageerror`s**.
+     - **0 internal jargon hits** (`I-01..I-12`, `CE-1`, `ADR-0xx`, `DIST-POL-0x`, `BFF`, `PostgreSQL`, `Manager Exceptions`) across Overview, Reports, Revenue, Settings, Leads, Pipeline, Tasks, Ads, Integrations, and Operations (only `CustomerDirectoryPage` Sales RBAC notice retains canonical reference `I-0x`/`ADR-0xx` by contract).
+     - **0 Education hardcoding** on General Sales Pipeline (`Pipeline & Cơ hội kinh doanh`), **0 raw UUIDs** in Lead table cells or member role selector `aria-label`s, **0 unlabeled `<select>`** in Settings/Operations/Pipeline/Reports/Tasks (`1` remaining minor select on `AdsPage`), **`searchAvailable: true`** and **`visibleAlertCount: 0`** on Leads, and **`technicalDetailsCollapsed: true`** on Settings across all roles.
+   - Re-verified dual-model Native CRM live pilot (`General Sales` + `Education / Telesales` on `:3000` + Keycloak `:8081`) on the updated UX build: **100% PASS**.
+
+---
+
+## 5. Remaining UX Improvement Backlog
 
 ### P1 — Cognitive Load & Daily Efficiency
-3. **Sub-Tab or Collapsible Layout for `LeadDetail` `Ngữ cảnh` Tab:** Split `Đơn hàng & Thanh toán` (`LeadOrdersPanel`) and `Trợ lý AI` (`AiCopilotPanel`) into dedicated tabs or compact collapsible panels so Sales sees Context + Contact History + Outcomes above the fold.
-4. **Localize Remaining Pipeline & Cockpit Badges (`EducationPipelinePage`, `LeadCareCockpitBar`, `LeadList` bulk bar):** Replace remaining `ADR-011`, `ADR-008`, `CE-1`, `DIST-POL-04`, and `Active/Delay/Cancel` strings in JSX with clear Vietnamese labels and update the corresponding string assertions in `frontend/scripts/w3-native-crm-ux.test.mjs` and `w7-crm-flexibility-cockpit.test.mjs` in the same PR.
-5. **Quick Copy Link Button in `WorkspaceMembersPanel`:** Add a one-click "Sao chép liên kết mời" action next to "Sao chép mã" so Managers/Admins can paste the `/v1/app/#/invite/accept?token=...` link directly into internal chat without manual text selection.
+1. **Sub-Tab or Collapsible Layout for `LeadDetail` `Ngữ cảnh` Tab:** Split `Đơn hàng & Thanh toán` (`LeadOrdersPanel`) and `Trợ lý AI` (`AiCopilotPanel`) into dedicated tabs or compact collapsible panels so Sales sees Context + Contact History + Outcomes above the fold.
+2. **Quick Copy Link Button in `WorkspaceMembersPanel`:** Add a one-click "Sao chép liên kết mời" action next to "Sao chép mã" so Managers/Admins can paste the `/v1/app/#/invite/accept?token=...` link directly into internal chat without manual text selection.
 
 ### P2 — Polish & Role Ergonomics
-6. **Marketing Read-Only Funnel Access Evaluation:** Evaluate a scoped read-only funnel report view for `viewer`/Marketing personas (pending `PM-1` permission matrix ratification — do not widen RBAC unilaterally before Gate).
-7. **Collapsible Technical Diagnostics in `SettingsPage`:** Group `buildSha`, `providerExecutionMode`, and raw `/v1/auth/logout*` endpoints under an expandable "Thông tin kỹ thuật & chẩn đoán" section to keep daily Settings clean for Owners and Sales.
-8. **Human-Readable Audit Timeline in `LeadDetail` `Lịch sử & Bằng chứng`:** Render structured Vietnamese timeline rows by default with a toggle to inspect raw JSON payload for Administrators/Auditors.
+3. **Marketing Read-Only Funnel Access Evaluation:** Evaluate a scoped read-only funnel report view for `viewer`/Marketing personas (pending `PM-1` permission matrix ratification — do not widen RBAC unilaterally before Gate).
+4. **Human-Readable Audit Timeline in `LeadDetail` `Lịch sử & Bằng chứng`:** Render structured Vietnamese timeline rows by default with a toggle to inspect raw JSON payload for Administrators/Auditors.

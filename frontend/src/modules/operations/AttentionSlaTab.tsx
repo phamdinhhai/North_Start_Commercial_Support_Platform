@@ -236,7 +236,7 @@ export function AttentionSlaTab() {
           <CardContent className="p-4">
             <p className="text-xs font-medium text-muted-foreground">Nghĩa vụ đang mở</p>
             <p className="mt-2 text-2xl font-semibold tabular-nums">{loading ? '…' : openActive.length}</p>
-            <p className="mt-1 text-xs text-muted-foreground">Không tự thay đổi trạng thái Lead (CE-1)</p>
+            <p className="mt-1 text-xs text-muted-foreground">Không tự thay đổi trạng thái Lead</p>
           </CardContent>
         </Card>
         <Card className={breaching.length > 0 ? 'border-red-200 bg-red-50/40' : ''}>
@@ -256,12 +256,20 @@ export function AttentionSlaTab() {
             <CardTitle className="flex items-center gap-2 text-base">
               <Clock className="size-4" /> Nghĩa vụ phản hồi đang mở & quá hạn
             </CardTitle>
-            <Button size="sm" variant="outline" disabled={loading} onClick={() => setRevision(v => v + 1)}>
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={loading}
+              title={loading ? 'Đang tải danh sách nghĩa vụ phản hồi…' : 'Làm mới danh sách nghĩa vụ phản hồi'}
+              onClick={() => setRevision(v => v + 1)}
+            >
               <RefreshCw className={`mr-1.5 size-3.5 ${loading ? 'animate-spin' : ''}`} /> Làm mới
             </Button>
           </CardHeader>
           <CardContent aria-busy={loading}>
-            {loading && <p role="status" aria-live="polite" className="py-4 text-sm text-muted-foreground">Đang tải danh sách nghĩa vụ Attention…</p>}
+            <div aria-live="polite" aria-atomic="true">
+              {loading && <p className="py-4 text-sm text-muted-foreground">Đang tải danh sách nghĩa vụ phản hồi…</p>}
+            </div>
             {!loading && obligations.length === 0 && (
               <EmptyState title="Chưa có nghĩa vụ phản hồi đang mở">
                 Độ đầy đủ nguồn bên ngoài vẫn là UNKNOWN cho tới khi đồng bộ xác nhận.
@@ -311,8 +319,8 @@ export function AttentionSlaTab() {
             <CardContent>
               <form className="space-y-3.5 text-xs" onSubmit={event => void savePolicy(event)} aria-busy={saving}>
                 <ErrorNotice message={saveError} />
-                <div role="status" aria-live="polite">
-                  {saveMessage && <p className="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-emerald-900">{saveMessage}</p>}
+                <div aria-live="polite" aria-atomic="true">
+                  {saveMessage && <p role="status" className="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-emerald-900">{saveMessage}</p>}
                 </div>
 
                 <label className="flex items-center gap-2 font-medium">
@@ -430,7 +438,12 @@ export function AttentionSlaTab() {
                   <Input id="sla-reason" required value={reason} onChange={e => setReason(e.target.value)} />
                 </div>
 
-                <Button type="submit" disabled={saving} data-testid="save-attention-policy-button">
+                <Button
+                  type="submit"
+                  disabled={saving}
+                  title={saving ? 'Đang lưu chính sách SLA…' : 'Lưu phiên bản chính sách SLA mới'}
+                  data-testid="save-attention-policy-button"
+                >
                   <Save className="mr-1.5 size-4" />
                   {saving ? 'Đang lưu chính sách…' : 'Lưu chính sách SLA'}
                 </Button>

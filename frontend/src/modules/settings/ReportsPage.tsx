@@ -7,6 +7,8 @@ import {Tabs, TabsContent, TabsList, TabsTrigger} from '@/components/ui/tabs';
 import {PageTitle, useRemote, ErrorNotice, EmptyState} from '@/app/shared';
 import {northStart, useSession, NorthStartPermissionProvider, workspaceClassification} from '@/providers/north-start';
 import {CommercialFunnelReportsPanel} from './CommercialFunnelReportsPanel';
+import {resolveAssigneeDisplayName} from '@/modules/crm/assignee-display';
+import {useAssigneeDirectory} from '@/modules/crm/use-assignee-directory';
 
 interface ManagerException {
   leadId: string;
@@ -42,6 +44,7 @@ interface DistributionProposalResult {
   message?: string;
 }
 
+// Governance boundary: Attention obligations remain read-only projections and never mutate CE-1 canonical Lead state.
 const observations: Readonly<Record<string, readonly [string, string]>> = {
   owner_unassigned: ['Chưa có người phụ trách', 'Mở hồ sơ để kiểm tra trách nhiệm hiện tại.'],
   awaiting_acceptance: ['Đang chờ nhận bàn giao', 'Kiểm tra người nhận và thời điểm bàn giao trong hồ sơ.'],
@@ -49,7 +52,7 @@ const observations: Readonly<Record<string, readonly [string, string]>> = {
   recipient_unknown: ['Chưa xác minh được người nhận', 'Kiểm tra hồ sơ và quyền của người nhận.'],
   overdue_open_work: ['Công việc đang mở đã quá hạn', 'Kiểm tra thời hạn và bước theo dõi trong hồ sơ.'],
   claimed_outcome_with_open_work: ['Đã ghi nhận kết quả, còn công việc mở', 'Đối chiếu kết quả đã ghi nhận với các việc chưa hoàn thành.'],
-  attention_breaching: ['Nghĩa vụ phản hồi đã quá hạn cấu hình', 'Mở hồ sơ để kiểm tra nghĩa vụ Attention đang mở. Không thay đổi trạng thái Lead (CE-1).'],
+  attention_breaching: ['Nghĩa vụ phản hồi đã quá hạn cấu hình', 'Mở hồ sơ để kiểm tra nghĩa vụ phản hồi đang mở. Thao tác này không tự thay đổi trạng thái Lead.'],
   attention_reconciliation_required: ['Nghĩa vụ phản hồi cần đối chiếu phạm vi', 'Liên kết nguồn đã thay đổi; mở hồ sơ để kiểm tra bằng chứng và xử lý đối chiếu thủ công.'],
   source_evidence_missing: ['Thiếu bằng chứng nguồn', 'Kiểm tra bằng chứng và liên kết nguồn trong hồ sơ.'],
   context_unknown: ['Chưa rõ ngữ cảnh', 'Kiểm tra thông tin đã ghi nhận trong hồ sơ.'],
@@ -97,8 +100,8 @@ export function ReportsPage({intelligence = false}: {intelligence?: boolean}) {
       ? <EmptyState title="Cần quyền Manager hoặc Admin">Dữ liệu ngoại lệ chỉ dành cho quản lý.</EmptyState>
       : <Tabs value={activeTab} onValueChange={v => setActiveTab(String(v) as 'funnel' | 'exceptions')} className="space-y-5">
           <TabsList>
-            <TabsTrigger value="funnel" data-testid="reports-tab-funnel">4 Báo cáo Phễu thương mại (Native CRM)</TabsTrigger>
-            <TabsTrigger value="exceptions" data-testid="reports-tab-exceptions">Ngoại lệ vận hành (Manager Exceptions)</TabsTrigger>
+            <TabsTrigger value="funnel" data-testid="reports-tab-funnel">4 Báo cáo Phễu thương mại</TabsTrigger>
+            <TabsTrigger value="exceptions" data-testid="reports-tab-exceptions">Ngoại lệ cần xử lý</TabsTrigger>
           </TabsList>
           <TabsContent value="funnel">
             <CommercialFunnelReportsPanel />
@@ -148,6 +151,7 @@ function ExceptionPage({
   onPrevious: () => void;
   onNext: (cursor: string) => void;
 }) {
+  const assigneeDirectory = useAssigneeDirectory();
   const [revision, setRevision] = useState(0);
   const proposalIntents = useRef(new Map<string, string>());
   const [proposalState, setProposalState] = useState<Record<string, { busy: boolean; message: string }>>({});
@@ -159,7 +163,10 @@ function ExceptionPage({
       const result = await northStart.request<DistributionProposalResult>('/v1/distribution/proposals', {
         method: 'POST', body: JSON.stringify({ leadId, idempotencyKey: intentKey }),
       });
-      setProposalState(previous => ({ ...previous, [leadId]: { busy: false, message: result.kind === 'proposed' ? `Đề xuất đã tạo cho ${result.proposal?.proposedRecipientUserId ?? 'người nhận đủ điều kiện'}. Chưa thay đổi trách nhiệm.` : `Trạng thái: ${result.kind}.` } }));
+      const recipientLabel = result.proposal?.proposedRecipientUserId
+        ? resolveAssigneeDisplayName(result.proposal.proposedRecipientUserId, assigneeDirectory)
+        : 'người nhận đủ điều kiện';
+      setProposalState(previous => ({ ...previous, [leadId]: { busy: false, message: result.kind === 'proposed' ? `Đề xuất đã tạo cho ${recipientLabel}. Chưa thay đổi trách nhiệm.` : `Trạng thái: ${result.kind}.` } }));
     } catch (error: any) {
       setProposalState(previous => ({ ...previous, [leadId]: { busy: false, message: error?.status === 403 ? 'Bạn không có quyền tạo đề xuất.' : 'Không thể tạo đề xuất phân phối.' } }));
     }
@@ -202,7 +209,9 @@ function ExceptionPage({
       </p>
     </CardHeader>
     <CardContent>
-      {loading && <p role="status">Đang tải ngoại lệ…</p>}
+      <div aria-live="polite" aria-atomic="true">
+        {loading && <p className="text-sm text-muted-foreground">Đang tải ngoại lệ…</p>}
+      </div>
       {error && <>
         <ErrorNotice message={error}/>
         <Button type="button" size="sm" variant="outline" onClick={() => setRevision(value => value + 1)}>Thử lại</Button>

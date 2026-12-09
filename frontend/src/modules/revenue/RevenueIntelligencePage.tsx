@@ -79,12 +79,15 @@ export function RevenueIntelligencePage() {
   const cohort: readonly StatusOccurrenceRow[] = data?.statusOccurrence ?? [];
   const completeness = data?.disclosures?.completeness ?? 'UNKNOWN';
   const revenueRule = data?.disclosures?.revenueRule ?? 'ONLY_CORROBORATED_PAYMENTS_MINUS_REFUNDS';
+  const revenueRuleLabel = revenueRule === 'ONLY_CORROBORATED_PAYMENTS_MINUS_REFUNDS'
+    ? 'Chỉ tính thanh toán đã đối soát chứng từ trừ hoàn tiền'
+    : revenueRule;
 
   return (
     <div className="space-y-6" data-testid="revenue-intelligence-page">
       <PageTitle
-        eyebrow="Thông tin thương mại · ADR-008 & I-08"
-        title="Revenue Intelligence & Attribution"
+        eyebrow="Thông tin thương mại & Đối soát doanh thu"
+        title="Đối soát Doanh thu & Phân bổ kênh"
         description="Đối soát doanh thu theo từng đơn vị tiền tệ (không cộng gộp đa tiền tệ), phân bổ đa mô hình Last-Touch vs First-Touch và phễu rò rỉ thương mại."
         action={
           <div className="flex flex-wrap items-center gap-2">
@@ -118,9 +121,9 @@ export function RevenueIntelligencePage() {
         <div className="flex items-start gap-2">
           <ShieldCheck className="mt-0.5 size-4 shrink-0 text-teal-700" />
           <p className="leading-5">
-            <strong>Công bố minh bạch:</strong> completeness: <code>{completeness}</code> · Quy tắc tính doanh thu:{' '}
-            <code>{revenueRule}</code>. Các đơn/thanh toán chưa đối soát chứng từ giữ trạng thái <strong>UNKNOWN</strong>;{' '}
-            <em>Won</em> do nhân sự ghi nhận là claim, không tự động trở thành doanh thu xác minh.
+            <strong>Nguyên tắc minh bạch:</strong> Độ đầy đủ dữ liệu: <strong>{completeness}</strong> · Quy tắc tính doanh thu:{' '}
+            <strong>{revenueRuleLabel}</strong>. Các đơn hàng và thanh toán chưa đối soát chứng từ giữ trạng thái <strong>UNKNOWN</strong>;{' '}
+            kết quả <em>Thắng (Won)</em> do nhân sự ghi nhận không tự động trở thành doanh thu đã xác minh.
           </p>
         </div>
         {data?.generatedAt && (
@@ -202,7 +205,7 @@ export function RevenueIntelligencePage() {
         <CardHeader className="flex-row flex-wrap items-center justify-between gap-2">
           <div>
             <CardTitle className="flex items-center gap-2 text-base">
-              <TrendingUp className="size-4 text-primary" /> Bảng Acquisition-to-Revenue (ADR-008)
+              <TrendingUp className="size-4 text-primary" /> Phân bổ kênh tiếp nhận đến doanh thu
             </CardTitle>
             <p className="mt-1 text-xs text-muted-foreground">
               Hiển thị song song credit theo mô hình Last-Touch và First-Touch (không khẳng định nhân quả). Không trộn conversion từ nền tảng quảng cáo vào doanh thu xác minh.
@@ -222,7 +225,7 @@ export function RevenueIntelligencePage() {
                     <th scope="col" className="py-2.5 pr-3 font-medium">Kênh</th>
                     <th scope="col" className="py-2.5 pr-3 font-medium text-right">Lead</th>
                     <th scope="col" className="py-2.5 pr-3 font-medium text-right">Deal</th>
-                    <th scope="col" className="py-2.5 pr-3 font-medium text-right">Won (claim)</th>
+                    <th scope="col" className="py-2.5 pr-3 font-medium text-right">Thắng (ghi nhận)</th>
                     <th scope="col" className="py-2.5 pr-3 font-medium text-right">Đơn xác minh</th>
                     <th scope="col" className="py-2.5 pr-3 font-medium text-right">Doanh thu Last-Touch</th>
                     <th scope="col" className="py-2.5 pr-3 font-medium text-right">Doanh thu First-Touch</th>
@@ -291,9 +294,9 @@ export function RevenueIntelligencePage() {
 
         <Card>
           <CardHeader>
-            <CardTitle className="text-base">Status Occurrence Cohort (NCB-SASHI-03)</CardTitle>
+            <CardTitle className="text-base">Tần suất đi qua từng trạng thái (Cohort)</CardTitle>
             <p className="text-xs text-muted-foreground">
-              Đếm số Lead từng đi qua mỗi trạng thái trong lịch sử append-only — không ghi đè mốc trạng thái trước.
+              Đếm số Lead từng đi qua mỗi trạng thái trong lịch sử nối tiếp — không ghi đè mốc trạng thái trước.
             </p>
           </CardHeader>
           <CardContent>

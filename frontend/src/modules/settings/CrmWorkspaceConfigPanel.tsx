@@ -154,7 +154,7 @@ export function CrmWorkspaceConfigPanel() {
     }));
     return {
       profileKey: p?.profileKey ?? p?.templateKey ?? p?.starterKitKey ?? 'general_sales_default',
-      displayName: p?.displayName ?? p?.templateName ?? 'Cấu hình Native CRM',
+      displayName: p?.displayName ?? p?.templateName ?? 'Cấu hình quy trình bán hàng',
       operatingMode: p?.operatingMode ?? 'native_crm',
       ...(p?.starterKitKey ? { starterKitKey: p.starterKitKey } : {}),
       layoutPreset,
@@ -253,14 +253,14 @@ export function CrmWorkspaceConfigPanel() {
       if (ticket !== northStart.generation) return;
       setChangeSummary('');
       setImpactPreview(null);
-      setNotice('Đã phát hành phiên bản cấu hình Native CRM mới (append-only version history).');
+      setNotice('Đã phát hành phiên bản cấu hình quy trình bán hàng mới (lưu lịch sử không ghi đè).');
       setRevision(v => v + 1);
     } catch (cause: any) {
       if (ticket !== northStart.generation) return;
       if (cause?.status === 409 && cause?.body?.details?.impact) {
         setImpactPreview(cause.body.details.impact as CrmConfigImpactPreview);
       }
-      setError(cause?.message || 'Không thể phát hành cấu hình Native CRM.');
+      setError(cause?.message || 'Không thể phát hành cấu hình quy trình bán hàng.');
     } finally {
       if (ticket === northStart.generation) setBusy(false);
     }
@@ -272,7 +272,7 @@ export function CrmWorkspaceConfigPanel() {
         <div className="flex flex-wrap items-center justify-between gap-2">
           <CardTitle className="flex items-center gap-2 text-base">
             <SlidersHorizontal className="size-4 text-primary" />
-            Cấu hình Native CRM (Progressive Disclosure)
+            Cấu hình quy trình bán hàng &amp; CRM
           </CardTitle>
           <div className="flex flex-wrap gap-1.5">
             <Badge variant="outline">v{profile.data?.configVersion ?? 1}</Badge>
@@ -288,11 +288,11 @@ export function CrmWorkspaceConfigPanel() {
         <ErrorNotice message={error || profile.error} />
         {notice && <p role="status" className="rounded-lg border border-teal-200 bg-teal-50 p-3 text-xs text-teal-900">{notice}</p>}
         <div aria-live="polite" aria-atomic="true">
-          {profile.loading && <p className="text-xs text-muted-foreground">Đang tải cấu hình Native CRM…</p>}
+          {profile.loading && <p className="text-xs text-muted-foreground">Đang tải cấu hình quy trình bán hàng…</p>}
         </div>
 
         <Tabs value={tier} onValueChange={v => setTier(v as ConfigTier)}>
-          <TabsList aria-label="3 cấp cấu hình Native CRM" className="flex-wrap">
+          <TabsList aria-label="3 cấp cấu hình quy trình bán hàng" className="flex-wrap">
             <TabsTrigger value="tier1" data-testid="crm-config-tier1-tab">
               <Rocket className="mr-1.5 size-3.5" /> Cấp 1 · Thiết lập cơ bản
             </TabsTrigger>
@@ -450,7 +450,7 @@ export function CrmWorkspaceConfigPanel() {
                       <div>
                         <span className="font-semibold">v{ver.version ?? ver.configVersion ?? '?'}</span>
                         {ver.starterKitKey && <Badge variant="outline" className="ml-2 text-[10px]">{ver.starterKitKey}</Badge>}
-                        <p className="mt-0.5 text-muted-foreground">{ver.changeSummary ?? ver.summary ?? 'Cập nhật cấu hình Native CRM'}</p>
+                        <p className="mt-0.5 text-muted-foreground">{ver.changeSummary ?? ver.summary ?? 'Cập nhật cấu hình quy trình bán hàng'}</p>
                       </div>
                       <span className="text-[11px] text-muted-foreground">
                         {ver.publishedBy ?? ver.actorUserId ?? 'admin'} · {ver.publishedAt ?? ver.createdAt ?? ''}

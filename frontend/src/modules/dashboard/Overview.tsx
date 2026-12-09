@@ -31,33 +31,33 @@ function personaActions(role?: string): readonly QuickAction[] {
     case 'admin':
       return [
         { to: '/integrations', label: 'Trung tâm tích hợp', hint: 'Kết nối Pancake, Meta, TikTok & giám sát đồng bộ', icon: Plug },
-        { to: '/leads/create', label: 'Tiếp nhận Lead & CSV', hint: 'Nhập học viên mới hoặc tải danh sách CSV', icon: UserPlus },
-        { to: '/knowledge', label: 'Kho tri thức phê duyệt', hint: 'Quản lý khóa học, học phí & SOP', icon: BookOpen },
-        { to: '/customers', label: 'Khách hàng 360', hint: 'Liên kết đa kênh có bằng chứng (I-01/I-06)', icon: ContactRound },
-        { to: '/reports', label: 'Ngoại lệ & Báo cáo', hint: 'Giám sát SLA, Attention & chất lượng dữ liệu', icon: BarChart3 },
+        { to: '/leads/create', label: 'Tiếp nhận Lead & CSV', hint: 'Nhập khách tiềm năng mới hoặc tải danh sách CSV', icon: UserPlus },
+        { to: '/knowledge', label: 'Kho tri thức phê duyệt', hint: 'Quản lý sản phẩm, bảng giá & quy trình tư vấn', icon: BookOpen },
+        { to: '/customers', label: 'Khách hàng 360', hint: 'Liên kết hồ sơ đa kênh có kiểm chứng, không tự gộp', icon: ContactRound },
+        { to: '/reports', label: 'Ngoại lệ & Báo cáo', hint: 'Giám sát SLA, nghĩa vụ phản hồi & chất lượng dữ liệu', icon: BarChart3 },
       ];
     case 'manager':
       return [
-        { to: '/pipeline', label: 'Pipeline Tuyển sinh', hint: 'Theo dõi 6 giai đoạn cơ hội Giáo dục', icon: KanbanSquare },
+        { to: '/pipeline', label: 'Tiến độ bán hàng', hint: 'Theo dõi các giai đoạn cơ hội kinh doanh', icon: KanbanSquare },
         { to: '/reports', label: 'Ngoại lệ quản lý', hint: 'Rà soát quá hạn, SLA & đề xuất phân bổ', icon: BarChart3 },
-        { to: '/leads/create', label: 'Tiếp nhận Lead / CSV', hint: 'Nhập danh sách học viên từ sự kiện & đối tác', icon: UserPlus },
+        { to: '/leads/create', label: 'Tiếp nhận Lead / CSV', hint: 'Nhập danh sách khách tiềm năng từ sự kiện & đối tác', icon: UserPlus },
         { to: '/inbox', label: 'Hộp thư đa kênh', hint: 'Giám sát hội thoại & nghĩa vụ phản hồi', icon: MessagesSquare },
-        { to: '/knowledge', label: 'Phê duyệt tri thức', hint: 'Duyệt tài liệu tư vấn & chính sách học phí', icon: BookOpen },
+        { to: '/knowledge', label: 'Phê duyệt tri thức', hint: 'Duyệt tài liệu tư vấn & chính sách bán hàng', icon: BookOpen },
       ];
     case 'sales':
       return [
         { to: '/inbox', label: 'Hộp thư đa kênh', hint: 'Đọc hội thoại & tạo Lead trực tiếp từ tin nhắn', icon: MessagesSquare },
-        { to: '/leads/create', label: 'Tiếp nhận học viên mới', hint: 'Ghi nhận nhu cầu học tập & tạo cơ hội', icon: UserPlus },
-        { to: '/pipeline', label: 'Pipeline Tuyển sinh', hint: 'Cập nhật giai đoạn tư vấn & lịch học thử', icon: KanbanSquare },
+        { to: '/leads/create', label: 'Tiếp nhận khách tiềm năng', hint: 'Ghi nhận nhu cầu tư vấn & tạo cơ hội mới', icon: UserPlus },
+        { to: '/pipeline', label: 'Tiến độ bán hàng', hint: 'Cập nhật giai đoạn tư vấn & tiến độ cơ hội', icon: KanbanSquare },
         { to: '/tasks', label: 'Công việc & Theo dõi', hint: 'Xử lý việc đến hạn hôm nay & bàn giao', icon: ListChecks },
-        { to: '/customers', label: 'Khách hàng 360', hint: 'Xem hồ sơ phụ huynh & học viên đa kênh', icon: ContactRound },
+        { to: '/customers', label: 'Khách hàng 360', hint: 'Xem hồ sơ khách hàng liên kết đa kênh', icon: ContactRound },
       ];
     default:
       return [
         { to: '/leads', label: 'Danh sách khách tiềm năng', hint: 'Xem hồ sơ trong phạm vi được cấp quyền', icon: Users },
-        { to: '/pipeline', label: 'Pipeline Tuyển sinh', hint: 'Quan sát tiến độ tuyển sinh chỉ đọc', icon: KanbanSquare },
+        { to: '/pipeline', label: 'Tiến độ bán hàng', hint: 'Quan sát tiến độ cơ hội ở chế độ chỉ đọc', icon: KanbanSquare },
         { to: '/inbox', label: 'Hộp thư chỉ đọc', hint: 'Xem ngữ cảnh hội thoại được bảo vệ', icon: MessagesSquare },
-        { to: '/knowledge', label: 'Kho tri thức', hint: 'Tra cứu tài liệu khóa học & quy trình', icon: BookOpen },
+        { to: '/knowledge', label: 'Kho tri thức', hint: 'Tra cứu tài liệu sản phẩm & quy trình', icon: BookOpen },
       ];
   }
 }
@@ -187,7 +187,7 @@ export function Overview() {
 
         <Card className="shadow-panel">
           <CardContent className="p-5">
-            <p className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground"><ListChecks className="size-3.5" /> Công việc (WorkItems)</p>
+            <p className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground"><ListChecks className="size-3.5" /> Công việc &amp; Theo dõi</p>
             <p className="mt-3 text-2xl font-semibold tabular-nums">{isBusy ? '…' : workOpen ?? 'UNKNOWN'}</p>
             <p className="mt-1.5 text-xs text-muted-foreground">
               Hôm nay: {workDueToday ?? '—'} · Quá hạn: {workOverdue ?? '—'} · Chờ nhận: {workPendingAcceptance ?? '—'}
@@ -219,7 +219,7 @@ export function Overview() {
           <CardContent className="p-5">
             <p className="flex items-center gap-1.5 text-xs font-medium text-teal-900"><ShieldCheck className="size-3.5" /> Doanh thu đã xác minh</p>
             <p className="mt-3 text-base font-semibold text-teal-950" data-testid="verified-revenue-kpi">Chưa xác định (UNKNOWN)</p>
-            <p className="mt-1.5 text-xs text-teal-900/80">Chỉ ghi nhận khi có bằng chứng thanh toán xác thực (I-08).</p>
+            <p className="mt-1.5 text-xs text-teal-900/80">Chỉ ghi nhận khi có chứng từ thanh toán đã đối soát.</p>
           </CardContent>
         </Card>
       </div>
@@ -261,7 +261,9 @@ export function Overview() {
       <Card className="shadow-panel">
         <CardHeader><CardTitle>Khách tiềm năng gần đây</CardTitle></CardHeader>
         <CardContent>
-          {leads.loading && !recentLeads.length && <p role="status" className="min-h-20 text-sm text-muted-foreground">Đang tải danh sách…</p>}
+          <div aria-live="polite" aria-atomic="true">
+            {leads.loading && !recentLeads.length && <p className="min-h-20 text-sm text-muted-foreground">Đang tải danh sách…</p>}
+          </div>
           {!leads.loading && recentLeads.length === 0 && <p className="py-4 text-sm text-muted-foreground">Chưa có khách tiềm năng trong phạm vi truy cập.</p>}
           {recentLeads.slice(0, 5).map(lead => (
             <Link key={lead.leadId} to={'/leads/' + encodeURIComponent(lead.leadId) + '/show'} className="flex flex-wrap items-center justify-between gap-2 border-b px-1 py-3 last:border-0">
