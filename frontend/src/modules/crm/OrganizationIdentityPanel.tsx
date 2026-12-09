@@ -59,7 +59,7 @@ export function OrganizationIdentityPanel({ revision }: { readonly revision: num
   const combinedRev = revision + localRev;
 
   const orgs = useRemote<{ items: OrganizationItem[] }>(
-    canCreateOrg ? '/v1/crm/organizations' : null,
+    canGovernIdentity ? '/v1/crm/organizations' : null,
     combinedRev,
   );
   const candidates = useRemote<{ items: IdentityCandidateItem[] }>(
