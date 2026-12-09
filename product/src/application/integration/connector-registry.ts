@@ -7,20 +7,11 @@ import type {
 import { ADS_CONNECTORS, caps } from './connector-registry-ads';
 
 export const DEFAULT_COMPOSED_CONNECTOR_IDS: ReadonlySet<string> = new Set([
-  'pancake-page-token-api',
-  'pancake-remote-mcp',
-  'pancake-pos-api',
-  'zalo-oa-oauth',
-  'zalo-personal-companion',
-  'hubspot-oauth',
-  'hubspot-private-app',
-  'meta-ads-oauth',
-  'meta-system-user-token',
-  'meta-lead-ads-oauth',
-  'google-ads-oauth',
-  'google-ads-mcp',
-  'google-ads-service-account',
-  'tiktok-ads-oauth',
+  'pancake-page-token-api', 'pancake-remote-mcp', 'pancake-pos-api', 'pancake-pos-mcp',
+  'zalo-oa-oauth', 'zalo-personal-companion', 'hubspot-oauth', 'hubspot-private-app',
+  'meta-ads-oauth', 'meta-system-user-token', 'meta-lead-ads-oauth', 'meta-ads-mcp',
+  'google-ads-oauth', 'google-ads-mcp', 'google-ads-service-account',
+  'tiktok-ads-oauth', 'tiktok-ads-mcp',
 ]);
 
 const PANCAKE_CONNECTORS: readonly ConnectorManifest[] = [
@@ -190,6 +181,26 @@ const PANCAKE_CONNECTORS: readonly ConnectorManifest[] = [
     prerequisites: [
       'Cấp Pancake POS Shop ID và API Key chỉ đọc cho cửa hàng thử nghiệm',
       'Bật kho lưu trữ bí mật kết nối live và cấu hình đồng bộ chỉ đọc qua REST API',
+    ],
+  },
+  {
+    connectorId: 'pancake-pos-mcp', providerId: 'pancake',
+    displayName: 'Pancake POS · Official Remote MCP (API Key / Bearer)', version: '1.0.0', official: true,
+    authStrategies: ['mcp-token', 'api-key'], executionMechanisms: ['remote-mcp'], runtimeLocation: 'server',
+    fields: [
+      { name: 'shopId', label: 'Pancake POS Shop ID', type: 'text', required: true, placeholder: 'shop-1001', helperText: 'Mã cửa hàng Pancake POS mục tiêu cho phiên MCP chỉ đọc.' },
+      { name: 'token', label: 'Pancake POS MCP API Key / Token', type: 'secret', required: true, placeholder: 'pos_mcp_...', helperText: 'Khóa X-Api-Key hoặc Bearer token chỉ đọc cho https://mcp-pos.pancake.biz/mcp.' },
+      { name: 'endpointUrl', label: 'Pancake POS MCP Endpoint', type: 'url', required: false, placeholder: 'https://mcp-pos.pancake.biz/mcp', helperText: 'Tùy chọn: mặc định https://mcp-pos.pancake.biz/mcp (hoặc loopback trong synthetic).' },
+      { name: 'authHeaderMode', label: 'Header xác thực MCP', type: 'select', required: false, placeholder: 'x-api-key', helperText: 'Chọn X-Api-Key (mặc định) hoặc Authorization Bearer.', options: [{ value: 'x-api-key', label: 'X-Api-Key' }, { value: 'authorization-bearer', label: 'Authorization: Bearer' }] },
+    ],
+    status: 'CONFIGURATION_REQUIRED', implemented: true, syntheticVerified: true, liveVerified: false,
+    blockerClass: 'OWNER_AUTHORIZATION_REQUIRED', lifecycleStage: 'composed', productDestination: 'crm-context',
+    connectEndpoint: '/v1/integrations/mcp/pancake-pos-mcp/connect', syncExecutable: true,
+    officialAdminUrl: 'https://pos.pages.fm',
+    capabilities: caps('provider-api-key', { resourceDiscovery: true, initialSync: true }),
+    prerequisites: [
+      'Cấp Pancake POS MCP API Key (X-Api-Key hoặc Bearer) cho https://mcp-pos.pancake.biz/mcp',
+      'Chỉ cho phép công cụ đọc POS (pos_shop, pos_order, pos_product, pos_customer)',
     ],
   },
 ];

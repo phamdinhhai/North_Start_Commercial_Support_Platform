@@ -1,0 +1,60 @@
+import { Body, Controller, Delete, Get, Header, Headers, HttpCode, HttpException, Inject, Param, Put } from '@nestjs/common';
+import { RouteConfig } from '@nestjs/platform-fastify';
+import { OAuthFlowError } from '../application/integration/oauth-flow-types';
+import {
+  parseWorkspaceOAuthApp, requireOAuthAppFamily, summarizeWorkspaceOAuthApp, WORKSPACE_OAUTH_CONFIG_STORE,
+  type OAuthAppFamily, type WorkspaceOAuthAppSummary, type WorkspaceOAuthConfigStore,
+} from '../application/integration/workspace-integration-app-config';
+import { AUTH_CONTEXT_RESOLVER, type AuthContext, type AuthContextResolver } from '../ports/auth';
+
+@Controller('integrations/app-configs')
+export class WorkspaceIntegrationAppConfigController {
+  constructor(
+    @Inject(AUTH_CONTEXT_RESOLVER) private readonly auth: AuthContextResolver,
+    @Inject(WORKSPACE_OAUTH_CONFIG_STORE) private readonly store: WorkspaceOAuthConfigStore | null,
+  ) {}
+
+  @Get(':providerFamily')
+  @Header('Cache-Control', 'no-store')
+  get(@Headers() headers: Record<string, string | undefined>, @Param('providerFamily') family: string): Promise<WorkspaceOAuthAppSummary> {
+    return this.execute(headers, family, async (store, actor, provider) =>
+      summarizeWorkspaceOAuthApp(provider, await store.get(actor, provider), process.env));
+  }
+
+  @Put(':providerFamily')
+  @Header('Cache-Control', 'no-store')
+  @RouteConfig({ bodyLimit: 8192 })
+  put(
+    @Headers() headers: Record<string, string | undefined>, @Param('providerFamily') family: string, @Body() body: unknown,
+  ): Promise<WorkspaceOAuthAppSummary> {
+    return this.execute(headers, family, async (store, actor, provider) => {
+      const input = parseWorkspaceOAuthApp(body, provider, process.env);
+      return summarizeWorkspaceOAuthApp(provider, await store.put(actor, provider, input), process.env);
+    });
+  }
+
+  @Delete(':providerFamily')
+  @Header('Cache-Control', 'no-store')
+  @HttpCode(204)
+  delete(@Headers() headers: Record<string, string | undefined>, @Param('providerFamily') family: string): Promise<void> {
+    return this.execute(headers, family, (store, actor, provider) => store.delete(actor, provider));
+  }
+
+  private async execute<T>(
+    headers: Record<string, string | undefined>, family: string,
+    fn: (store: WorkspaceOAuthConfigStore, actor: AuthContext, provider: OAuthAppFamily) => Promise<T>,
+  ): Promise<T> {
+    try {
+      const actor = this.auth.resolve({ headers });
+      if (!actor) throw new OAuthFlowError('UNAUTHORIZED', 401, 'Authentication required');
+      if (actor.isDemo || actor.role !== 'admin') throw new OAuthFlowError('FORBIDDEN', 403, 'Workspace admin role required');
+      const provider = requireOAuthAppFamily(family);
+      if (!this.store) throw new OAuthFlowError('OAUTH_CUSTODY_UNAVAILABLE', 503, 'Workspace app configuration requires PostgreSQL custody');
+      return await fn(this.store, actor, provider);
+    } catch (error) {
+      const safe = error instanceof OAuthFlowError
+        ? error : new OAuthFlowError('OAUTH_CUSTODY_UNAVAILABLE', 503, 'Workspace app configuration is unavailable');
+      throw new HttpException({ code: safe.code, message: safe.message }, safe.status);
+    }
+  }
+}

@@ -94,8 +94,8 @@ export class OAuthAuthorizationFlowController {
   status(
     @Headers() headers: Record<string, string | undefined>,
     @Param('connectorId') connectorId: string,
-  ): OAuthConnectorStatus {
-    return this.executeSync(headers, false, () => this.oauth.getStatus(connectorId));
+  ): Promise<OAuthConnectorStatus> {
+    return this.executeAsync(headers, false, (ctx) => this.oauth.getScopedStatus(connectorId, ctx));
   }
 
   @Post(':connectorId/start')
@@ -104,8 +104,8 @@ export class OAuthAuthorizationFlowController {
   start(
     @Headers() headers: Record<string, string | undefined>,
     @Param('connectorId') connectorId: string,
-  ): StartOAuthResult {
-    return this.executeSync(headers, true, (ctx) => this.oauth.startAuthorization(connectorId, ctx));
+  ): Promise<StartOAuthResult> {
+    return this.executeAsync(headers, true, (ctx) => this.oauth.startScopedAuthorization(connectorId, ctx));
   }
 
   @Get(':connectorId/callback')

@@ -57,12 +57,12 @@ export class ConversationAttentionService {
     private readonly authorizeLeadRead: LeadReadAuthorizer,
     private readonly digester: ContentDigester,
     private readonly timezoneProbe: TimezoneCatalogProbe,
-    private readonly enabled = false,
+    private readonly enabled: boolean | ((workspaceId: string) => boolean) = false,
   ) {}
 
   private gate(ctx: AuthContext): void {
     // ADR-007: fail-closed when feature flag is OFF.
-    if (!this.enabled) {
+    if (typeof this.enabled === 'function' ? !this.enabled(ctx?.workspaceId) : !this.enabled) {
       throw new ConversationAttentionError('ATTENTION_DISABLED', 404);
     }
     if (!ctx || !ctx.userId || !ctx.workspaceId) {

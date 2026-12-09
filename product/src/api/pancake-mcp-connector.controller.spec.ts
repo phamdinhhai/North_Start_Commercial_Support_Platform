@@ -53,7 +53,7 @@ function makeController(
   };
 
   const fetcher = vi.fn<PancakeMcpHttpFetcher>(async (_url, init) => {
-    const req = JSON.parse(init.body) as { method: string };
+    const req = JSON.parse(init.body) as { method: string; params?: { name?: string } };
     if (req.method === 'initialize') {
       return { status: 200, ok: true, json: async () => ({ jsonrpc: '2.0', id: '1', result: { protocolVersion: '2025-03-26' } }) };
     }
@@ -62,9 +62,13 @@ function makeController(
         status: 200, ok: true,
         json: async () => ({
           jsonrpc: '2.0', id: '2',
-          result: { tools: [{ name: 'list_conversations', description: 'List conversations' }, { name: 'send_message', description: 'Blocked write' }] },
+          result: { tools: [{ name: 'list_conversations', description: 'List conversations' }, { name: 'list_pages' }, { name: 'send_message', description: 'Blocked write' }] },
         }),
       };
+    }
+    if (req.params?.name === 'list_pages') {
+      const result = { structuredContent: { pages: [{ id: 'page-mcp-ctrl', name: 'Fixture page' }] } };
+      return { status: 200, ok: true, json: async () => ({ jsonrpc: '2.0', id: '3', result }) };
     }
     return {
       status: 200, ok: true,
@@ -86,6 +90,20 @@ function makeController(
 }
 
 describe('PancakeMcpConnectorController', () => {
+  it('discovers pages read-only before connection creation', async () => {
+    const { controller, fetcher } = makeController();
+    const input = { mcpServerUrl: SYNTHETIC_URL, mcpToken: TOKEN_V1 };
+    await expect(controller.discoverPages({}, input)).resolves.toEqual({
+      pages: [{ pageId: 'page-mcp-ctrl', name: 'Fixture page', platform: 'pancake' }],
+    });
+    expect(fetcher.mock.calls.map(([, init]) => JSON.parse(init.body).method)).toEqual(['tools/list', 'tools/call']);
+    const nonAdmin = makeController('synthetic', { resolve: () => ({
+      workspaceId: 'ws-prod', userId: 'u-sales', role: 'sales', isDemo: false,
+    }) });
+    await expect(nonAdmin.controller.discoverPages({}, input)).rejects.toMatchObject({ status: 403 });
+    expect(nonAdmin.fetcher).not.toHaveBeenCalled();
+  });
+
   it('enforces 401 unauthenticated, 403 non-admin, and 403 demo callers on all endpoints', async () => {
     const unauth = makeController('synthetic', { resolve: () => null }).controller;
     const sales = makeController('synthetic', { resolve: () => ({ workspaceId: 'ws-prod', userId: 'u-s', role: 'sales', isDemo: false }) }).controller;
@@ -133,7 +151,7 @@ describe('PancakeMcpConnectorController', () => {
     expect(JSON.stringify(connected)).not.toContain(TOKEN_V1);
 
     const tools = await controller.discoverTools({ authorization: 'Bearer admin' }, CONNECTION_ID);
-    expect(tools.allowedTools.map(t => t.name)).toEqual(['list_conversations']);
+    expect(tools.allowedTools.map(t => t.name)).toEqual(['list_conversations', 'list_pages']);
     expect(tools.blockedToolNames).toEqual(['send_message']);
 
     await expect(controller.sync({ authorization: 'Bearer admin' }, CONNECTION_ID, { toolName: 'send_message' }))

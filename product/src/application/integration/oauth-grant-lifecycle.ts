@@ -1,6 +1,8 @@
 import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
 import type { AuthContext } from '../../ports/auth';
 import type { OAuth2CredentialBundle } from '../../ports/connector-credential-bundle';
+import { resolveGoogleAdsApiVersion, resolveMetaGraphApiVersion } from './ads-protocol-helpers';
+import { enrichGoogleAdsDiscoveredCustomers, enrichTikTokDiscoveredAdvertisers } from './oauth-discovery-enrichment';
 import type {
   DeploymentOAuthClientConfig,
   StrategicOAuthConnectorId,
@@ -28,6 +30,8 @@ export interface DiscoveredOAuthResource {
 }
 
 export interface PendingGrantSecretPayload {
+  readonly oauthClientId?: string;
+  readonly oauthConfigSource?: 'workspace' | 'deployment';
   readonly accessToken: string;
   readonly refreshToken: string | null;
   readonly tokenType: string;
@@ -224,14 +228,16 @@ export async function discoverProviderResources(input: {
   readonly config: DeploymentOAuthClientConfig;
   readonly accessToken: string;
   readonly developerToken?: string;
+  readonly env?: NodeJS.ProcessEnv;
   readonly fetcher: OAuthFetcher;
   readonly timeoutMs: number;
 }): Promise<{ readonly ok: true; readonly data: ProviderDiscoveryResult } | { readonly ok: false; readonly status: number; readonly reason: string }> {
-  const { provider, config, accessToken, developerToken, fetcher, timeoutMs } = input;
+  const { provider, config, accessToken, developerToken, env, fetcher, timeoutMs } = input;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
-    const { url, headers } = buildDiscoveryRequest(provider, config, accessToken, developerToken);
+    const googleAdsVersion = provider.resourceDiscoveryKind === 'google_ads_accessible_customers' ? resolveGoogleAdsApiVersion(env) : undefined;
+    const { url, headers } = buildDiscoveryRequest(provider, config, accessToken, developerToken, env);
     const response = await fetcher(url, { method: 'GET', headers, redirect: 'error', signal: controller.signal });
     if (response.status === 401 || response.status === 403) {
       return { ok: false, status: 401, reason: `Provider rejected OAuth token during ${provider.resourceDiscoveryKind} discovery` };
@@ -243,7 +249,22 @@ export async function discoverProviderResources(input: {
     if (provider.connectorId !== 'meta-lead-ads-oauth' && JSON.stringify(raw).includes(accessToken)) {
       return { ok: false, status: 502, reason: 'Provider discovery response failed secret-echo safety check' };
     }
-    return parseDiscoveryResponse(provider, raw);
+    const parsed = parseDiscoveryResponse(provider, raw);
+    if (!parsed.ok) return parsed;
+    if (provider.resourceDiscoveryKind === 'google_ads_accessible_customers' && developerToken?.trim()) {
+      const resources = await enrichGoogleAdsDiscoveredCustomers({
+        baseResources: parsed.data.resources, accessToken, developerToken,
+        apiVersion: googleAdsVersion ?? resolveGoogleAdsApiVersion(env), fetcher, signal: controller.signal,
+      });
+      return { ok: true, data: { ...parsed.data, resources } };
+    }
+    if (provider.resourceDiscoveryKind === 'tiktok_advertisers') {
+      const resources = await enrichTikTokDiscoveredAdvertisers({
+        baseResources: parsed.data.resources, accessToken, fetcher, signal: controller.signal,
+      });
+      return { ok: true, data: { ...parsed.data, resources } };
+    }
+    return parsed;
   } catch {
     return { ok: false, status: 502, reason: 'Provider resource discovery request failed' };
   } finally {
@@ -256,16 +277,17 @@ function buildDiscoveryRequest(
   config: DeploymentOAuthClientConfig,
   accessToken: string,
   developerToken?: string,
+  env?: NodeJS.ProcessEnv,
 ): { readonly url: string; readonly headers: Record<string, string> } {
   switch (provider.resourceDiscoveryKind) {
     case 'meta_ad_accounts':
       return {
-        url: 'https://graph.facebook.com/v22.0/me/adaccounts?fields=id,name,account_status,currency,timezone_name',
+        url: `https://graph.facebook.com/${resolveMetaGraphApiVersion(env)}/me/adaccounts?fields=id,name,account_status,currency,timezone_name`,
         headers: { accept: 'application/json', authorization: `Bearer ${accessToken}` },
       };
     case 'meta_pages_and_lead_forms':
       return {
-        url: 'https://graph.facebook.com/v22.0/me/accounts?fields=id,name,access_token',
+        url: `https://graph.facebook.com/${resolveMetaGraphApiVersion(env)}/me/accounts?fields=id,name,access_token`,
         headers: { accept: 'application/json', authorization: `Bearer ${accessToken}` },
       };
     case 'google_ads_accessible_customers': {
@@ -275,7 +297,7 @@ function buildDiscoveryRequest(
       };
       if (developerToken?.trim()) headers['developer-token'] = developerToken.trim();
       return {
-        url: 'https://googleads.googleapis.com/v18/customers:listAccessibleCustomers',
+        url: `https://googleads.googleapis.com/${resolveGoogleAdsApiVersion(env)}/customers:listAccessibleCustomers`,
         headers,
       };
     }
@@ -411,9 +433,10 @@ export function buildActivatedOAuthBundle(input: {
   readonly grantedScopes: readonly string[];
   readonly tokenExpiresAt: string | null;
   readonly additionalCredentials?: Readonly<Record<string, string>>;
+  readonly discoveredLoginCustomerId?: string | null;
   readonly apiBaseUrl?: string;
 }): { readonly ok: true; readonly bundle: OAuth2CredentialBundle & Record<string, unknown> } | { readonly ok: false; readonly reason: string } {
-  const { provider, resourceId, payload, grantedScopes, tokenExpiresAt, additionalCredentials } = input;
+  const { provider, resourceId, payload, grantedScopes, tokenExpiresAt, additionalCredentials, discoveredLoginCustomerId } = input;
   const baseUrl = input.apiBaseUrl ?? provider.defaultApiBaseUrl;
   const base: OAuth2CredentialBundle = {
     strategy: 'oauth2-bundle',
@@ -429,7 +452,7 @@ export function buildActivatedOAuthBundle(input: {
     if (!SECRET_FIELD_RE.test(devToken)) {
       return { ok: false, reason: 'Google Ads activation requires a valid developerToken (8-512 non-whitespace chars)' };
     }
-    const rawLogin = additionalCredentials?.loginCustomerId?.trim().replace(/-/g, '') ?? '';
+    const rawLogin = (additionalCredentials?.loginCustomerId ?? discoveredLoginCustomerId ?? '').trim().replace(/-/g, '');
     if (rawLogin && !CUSTOMER_ID_10_RE.test(rawLogin)) {
       return { ok: false, reason: 'loginCustomerId must be a 10-digit Google Ads customer ID' };
     }

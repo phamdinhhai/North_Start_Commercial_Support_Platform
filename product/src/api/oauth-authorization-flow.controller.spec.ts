@@ -88,18 +88,18 @@ function createFakeSource(): OAuthSourceConnectionPort {
 }
 
 describe('OAuthAuthorizationFlowController', () => {
-  it('GET /status truthfully discloses configured vs token_paste_only, Google Ads non-read-only boundary, and rejects hubspot-oauth', () => {
+  it('GET /status truthfully discloses configured vs token_paste_only, Google Ads non-read-only boundary, and rejects hubspot-oauth', async () => {
     const unconfigured = new OAuthAuthorizationFlowController(
       resolverFor(SALES_CTX),
       new OAuthAuthorizationFlowService({ env: { DEPLOYMENT_MODE: 'production' } }),
     );
-    expect(unconfigured.status({}, 'meta-ads-oauth')).toMatchObject({ configured: false, mode: 'token_paste_only' });
+    await expect(unconfigured.status({}, 'meta-ads-oauth')).resolves.toMatchObject({ configured: false, mode: 'token_paste_only' });
 
     const configured = new OAuthAuthorizationFlowController(
       resolverFor(SALES_CTX),
       new OAuthAuthorizationFlowService({ env: CONFIGURED_ENV }),
     );
-    const gadsStatus = configured.status({}, 'google-ads-oauth');
+    const gadsStatus = await configured.status({}, 'google-ads-oauth');
     expect(gadsStatus).toMatchObject({
       configured: true,
       mode: 'interactive_oauth',
@@ -110,24 +110,24 @@ describe('OAuthAuthorizationFlowController', () => {
     });
     expect(JSON.stringify(gadsStatus)).not.toContain('super-secret-google-value');
 
-    expect(() => configured.status({}, 'hubspot-oauth')).toThrow(HttpException);
+    await expect(configured.status({}, 'hubspot-oauth')).rejects.toBeInstanceOf(HttpException);
   });
 
   it('enforces auth & admin-only RBAC across status, start, callback, discovery, activate, cancel, and refresh', async () => {
     const service = new OAuthAuthorizationFlowService({ env: CONFIGURED_ENV });
     const unauth = new OAuthAuthorizationFlowController(resolverFor(null), service);
-    expect(() => unauth.status({}, 'meta-ads-oauth')).toThrow(HttpException);
-    expect(() => unauth.start({}, 'meta-ads-oauth')).toThrow(HttpException);
+    await expect(unauth.status({}, 'meta-ads-oauth')).rejects.toBeInstanceOf(HttpException);
+    await expect(unauth.start({}, 'meta-ads-oauth')).rejects.toBeInstanceOf(HttpException);
     await expect(unauth.discoverGrantResources({}, 'g1')).rejects.toMatchObject({ status: 401 });
     await expect(unauth.activateGrant({}, 'g1', { resourceId: 'act_1' })).rejects.toMatchObject({ status: 401 });
     expect(() => unauth.cancelGrant({}, 'g1')).toThrow(HttpException);
     await expect(unauth.refreshConnection({}, 'meta-ads-oauth', 'conn-1')).rejects.toMatchObject({ status: 401 });
 
     const demo = new OAuthAuthorizationFlowController(resolverFor(DEMO_CTX), service);
-    expect(() => demo.status({}, 'meta-ads-oauth')).toThrow(HttpException);
+    await expect(demo.status({}, 'meta-ads-oauth')).rejects.toBeInstanceOf(HttpException);
 
     const sales = new OAuthAuthorizationFlowController(resolverFor(SALES_CTX), service);
-    expect(() => sales.start({}, 'meta-ads-oauth')).toThrow(HttpException);
+    await expect(sales.start({}, 'meta-ads-oauth')).rejects.toBeInstanceOf(HttpException);
     await expect(sales.callback({}, 'meta-ads-oauth', { code: 'c', state: 's' })).rejects.toMatchObject({ status: 403 });
     await expect(sales.refreshConnection({}, 'meta-ads-oauth', 'conn-1')).rejects.toMatchObject({ status: 403 });
   });
@@ -153,7 +153,7 @@ describe('OAuthAuthorizationFlowController', () => {
     });
     const controller = new OAuthAuthorizationFlowController(resolverFor(ADMIN_CTX), service);
 
-    const started = controller.start({}, 'meta-ads-oauth');
+    const started = await controller.start({}, 'meta-ads-oauth');
     const state = new URL(started.authorizeUrl).searchParams.get('state')!;
     const reply = createMockReply();
 
@@ -189,7 +189,7 @@ describe('OAuthAuthorizationFlowController', () => {
       resolverFor(ADMIN_CTX),
       new OAuthAuthorizationFlowService({ env: CONFIGURED_ENV, fetcher }),
     );
-    const started = controller.start({}, 'tiktok-ads-oauth');
+    const started = await controller.start({}, 'tiktok-ads-oauth');
     const state = new URL(started.authorizeUrl).searchParams.get('state')!;
     const response = await controller.callback({}, 'tiktok-ads-oauth', { auth_code: 'tt-code-123', state });
     expect(response).toMatchObject({

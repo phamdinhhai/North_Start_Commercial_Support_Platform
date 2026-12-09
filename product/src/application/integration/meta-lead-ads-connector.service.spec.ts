@@ -147,7 +147,7 @@ describe('MetaLeadAdsConnectorService (§13 / W8-E)', () => {
       pageAccessToken: PAGE_TOKEN_V1,
     });
     expect(fetcher.mock.calls[0][0]).toBe(
-      'https://graph.facebook.com/v21.0/109876543210987/leadgen_forms?fields=id%2Cname%2Cstatus&limit=1',
+      'https://graph.facebook.com/v22.0/109876543210987/leadgen_forms?fields=id%2Cname%2Cstatus&limit=1',
     );
     expect(connected).toMatchObject({
       connectionId: CONNECTION_ID,

@@ -12,8 +12,8 @@ import {
   type SyncPancakeMcpConversationsInput,
 } from '../application/integration/pancake-mcp-connector.service';
 
-const CONNECT_ALLOWED_KEYS = new Set(['pageId', 'mcpServerUrl', 'mcpToken']);
-const ROTATE_ALLOWED_KEYS = new Set(['mcpToken', 'mcpServerUrl', 'expectedVersion']);
+const CONNECT_ALLOWED_KEYS = new Set(['pageId', 'mcpServerUrl', 'mcpToken', 'authHeaderMode']);
+const ROTATE_ALLOWED_KEYS = new Set(['mcpToken', 'mcpServerUrl', 'expectedVersion', 'authHeaderMode']);
 const SYNC_ALLOWED_KEYS = new Set(['limit', 'toolName']);
 
 @Controller('integrations/pancake-mcp')
@@ -22,6 +22,23 @@ export class PancakeMcpConnectorController {
     @Inject(AUTH_CONTEXT_RESOLVER) private readonly auth: AuthContextResolver,
     @Inject(PANCAKE_MCP_CONNECTOR_SERVICE) private readonly connector: PancakeMcpConnectorService,
   ) {}
+
+  @Post('discover-pages')
+  @Header('Cache-Control', 'no-store')
+  async discoverPages(@Headers() headers: Record<string, string | undefined>, @Body() body: unknown) {
+    return this.execute(headers, (ctx) => {
+      const record = this.assertObject(body, new Set(['mcpServerUrl', 'mcpToken', 'authHeaderMode']));
+      if (typeof record.mcpServerUrl !== 'string' || typeof record.mcpToken !== 'string') {
+        throw new PancakeMcpConnectorError('INPUT_INVALID', 400);
+      }
+      const authHeaderMode = this.parseAuthHeaderMode(record.authHeaderMode);
+      return this.connector.discoverPages(ctx, {
+        mcpServerUrl: record.mcpServerUrl,
+        mcpToken: record.mcpToken,
+        ...(authHeaderMode ? { authHeaderMode } : {}),
+      });
+    });
+  }
 
   @Post('connect')
   @Header('Cache-Control', 'no-store')
@@ -121,11 +138,19 @@ export class PancakeMcpConnectorController {
     if (typeof record.mcpToken !== 'string' || !record.mcpToken.trim()) {
       throw new PancakeMcpConnectorError('INPUT_INVALID', 400, 'mcpToken must be a non-empty string');
     }
+    const authHeaderMode = this.parseAuthHeaderMode(record.authHeaderMode);
     return {
       pageId: record.pageId,
       mcpServerUrl: record.mcpServerUrl,
       mcpToken: record.mcpToken,
+      ...(authHeaderMode ? { authHeaderMode } : {}),
     };
+  }
+
+  private parseAuthHeaderMode(raw: unknown): 'authorization-bearer' | 'x-api-key' | undefined {
+    if (raw === undefined) return undefined;
+    if (raw === 'authorization-bearer' || raw === 'x-api-key') return raw;
+    throw new PancakeMcpConnectorError('INPUT_INVALID', 400, 'authHeaderMode must be authorization-bearer or x-api-key');
   }
 
   private parseRotateBody(body: unknown): RotatePancakeMcpInput {
@@ -142,10 +167,12 @@ export class PancakeMcpConnectorController {
     ) {
       throw new PancakeMcpConnectorError('INPUT_INVALID', 400, 'expectedVersion must be a positive integer');
     }
+    const authHeaderMode = this.parseAuthHeaderMode(record.authHeaderMode);
     return {
       mcpToken: record.mcpToken,
       ...(record.mcpServerUrl !== undefined ? { mcpServerUrl: record.mcpServerUrl } : {}),
       ...(record.expectedVersion !== undefined ? { expectedVersion: record.expectedVersion } : {}),
+      ...(authHeaderMode ? { authHeaderMode } : {}),
     };
   }
 

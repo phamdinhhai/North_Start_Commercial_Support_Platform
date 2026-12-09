@@ -5,7 +5,7 @@ import { AUTH_CONTEXT_RESOLVER, type AuthContextResolver } from '../ports/auth';
 import { SYNTHETIC_PILOT_MODE } from '../ports/pilot-mode';
 import { SOURCE_OPERATIONAL_MODE, SOURCE_SYNTHETIC_MODE } from '../ports/source-fixture-decoder';
 import { DISTRIBUTION_FEATURE_CONFIG } from '../ports/distribution';
-import type { DistributionFeatureConfig } from '../domain/distribution/distribution.types';
+import { distributionEnabledForWorkspace, type DistributionFeatureConfig } from '../domain/distribution/distribution.types';
 import { BUILD_IDENTITY, type BuildIdentity } from '../ports/runtime-policy';
 import { liveSourceMode, resolveRuntimeClassification, RuntimePolicyError } from '../application/runtime/runtime-policy';
 
@@ -78,7 +78,7 @@ export class BrowserSessionController {
       ...view,
       syntheticOnly: this.syntheticOnly,
       sourceIntegration,
-      distributionEnabled: Boolean(this.distributionConfig?.enabled),
+      distributionEnabled: this.distributionConfig ? distributionEnabledForWorkspace(this.distributionConfig, view.context?.workspaceId) : false,
       runtime: {
         version: this.buildIdentity?.version ?? process.env.npm_package_version ?? '0.1.0',
         deploymentMode: classification.deploymentMode,

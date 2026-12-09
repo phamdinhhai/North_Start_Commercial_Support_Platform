@@ -126,6 +126,14 @@ suite('DashboardSummary PostgreSQL integration — role-scoped RBAC & classifica
       [randomUUID(), leadRepBOwned, wsA],
     );
 
+    // Multiple current outcomes on one lead count as one exception.
+    await db.query(
+      `INSERT INTO outcome (lead_id, workspace_id, value, acquisition_mode, assertion_status, actor)
+       VALUES ($1, $2, 'Unknown', 'claimed', 'claimed', 'u-rep-a'),
+              ($1, $2, 'Unknown', 'claimed', 'claimed', 'u-rep-a')`,
+      [leadRepAOwned, wsA],
+    );
+
     // Live real connection + active schedule & degraded schedule in wsA
     const liveConn1 = randomUUID();
     const liveConn2 = randomUUID();
@@ -153,7 +161,7 @@ suite('DashboardSummary PostgreSQL integration — role-scoped RBAC & classifica
        ) VALUES
          ($1, $4, $5, 'pancake', 'p1', 'c-a', 'pancake:p1:c-a', 'lead', $6, $7, $8, 1, 'BREACHING', 'ORDERED', 'COMPUTED', '2026-12-08T11:00:00.000Z', false, '2026-12-08T10:00:00.000Z', '2026-12-08T11:00:00.000Z'),
          ($2, $4, $5, 'pancake', 'p1', 'c-b', 'pancake:p1:c-b', 'lead', $9, $10, $11, 1, 'OPEN_SCHEDULED', 'ORDERED', 'COMPUTED', '2026-12-08T18:00:00.000Z', false, '2026-12-08T10:00:00.000Z', '2026-12-08T10:00:00.000Z'),
-         ($3, $4, $5, 'pancake', 'p1', 'c-u', 'pancake:p1:c-u', 'unlinked_conversation', 'unlinked:conversation', NULL, $12, 1, 'OPEN_UNSCHEDULED', 'ORDERED', 'UNKNOWN', NULL, false, '2026-12-08T10:00:00.000Z', '2026-12-08T10:00:00.000Z')`,
+         ($3, $4, $5, 'pancake', 'p1', 'c-u', 'pancake:p1:c-u', 'unlinked_conversation', 'unlinked:conversation', NULL, $12, 1, 'OPEN_UNSCHEDULED', 'ORDERED', 'RECONCILIATION_REQUIRED', NULL, false, '2026-12-08T10:00:00.000Z', '2026-12-08T10:00:00.000Z')`,
       [
         randomUUID(), randomUUID(), randomUUID(), wsA, liveConn1,
         `lead:${leadRepAOwned}`, leadRepAOwned, randomUUID(),
@@ -162,7 +170,7 @@ suite('DashboardSummary PostgreSQL integration — role-scoped RBAC & classifica
       ],
     );
 
-    service = new DashboardSummaryService(new PgDashboardSummaryReader(db), () => now);
+    service = new DashboardSummaryService(new PgDashboardSummaryReader(db, workspaceId => workspaceId === wsA), () => now);
   });
 
   afterAll(async () => {
@@ -179,11 +187,25 @@ suite('DashboardSummary PostgreSQL integration — role-scoped RBAC & classifica
     });
     expect(adminRes.workItems).toEqual({ open: 3, overdue: 1, dueToday: 3, pendingAcceptance: 1 });
     expect(adminRes.attention).toEqual({ openObligations: 3, overdueObligations: 1 });
+    expect(adminRes.managerCockpit).toEqual({
+      unassignedLeads: 2,
+      pendingAcceptances: 1,
+      overdueWork: 1,
+      outcomesWithOpenWork: 1,
+      incompleteContext: 3,
+      overdueAttention: 1,
+      attentionReconciliation: 1,
+      degradedSchedules: 1,
+    });
     expect(adminRes.integrations).toEqual({ activeConnections: 2, activeSchedules: 1, degradedSchedules: 1 });
     expect(adminRes.revenue).toEqual({
       verifiedRevenue: 'UNKNOWN',
       unknownReason: 'REQUIRES_CORROBORATED_ORDER_PAYMENT_EVIDENCE',
     });
+    const gatedOut = await service.getSummary(adminB, { classification: 'real', window: '7d' });
+    expect(gatedOut.attentionAvailable).toBe(false);
+    expect(gatedOut.managerCockpit?.overdueAttention).toBeNull();
+    expect(gatedOut.managerCockpit?.attentionReconciliation).toBeNull();
     expect(adminRes.recentLeads.map((l) => l.leadId)).not.toContain(leadWsB);
     expect(adminRes.recentLeads.map((l) => l.leadId)).not.toContain(leadSynthetic);
 
@@ -207,6 +229,7 @@ suite('DashboardSummary PostgreSQL integration — role-scoped RBAC & classifica
   it('enforces strict I-09 rep scoping for sales and viewer with zero cross-rep leakage', async () => {
     const repARes = await service.getSummary(repA, { classification: 'real', window: '7d' });
     expect(repARes.personaView).toBe('sales');
+    expect(repARes.managerCockpit).toBeUndefined();
     // Rep A sees ONLY owned leadRepAOwned + active handoff/work leadHandoffToRepA (NOT Rep B or Unassigned Pool)
     expect(repARes.leads.total).toBe(2);
     expect(repARes.leads.unassigned).toBe(1);

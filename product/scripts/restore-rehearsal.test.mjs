@@ -340,9 +340,9 @@ describe('restore-rehearsal Wave 3–7 schema coverage (GR08-F03)', () => {
     return tables;
   }
 
-  it('includes every table created by migrations 030–053 in RESTORE_TABLES', () => {
-    const wave3To8Tables = extractCreatedTables(30, 53);
-    assert.ok(wave3To8Tables.length > 0, 'Expected migrations 030–053 to define tables');
+  it('includes every table created by migrations 030–054 in RESTORE_TABLES', () => {
+    const wave3To8Tables = extractCreatedTables(30, 54);
+    assert.ok(wave3To8Tables.length > 0, 'Expected migrations 030–054 to define tables');
     for (const table of wave3To8Tables) {
       assert.ok(RESTORE_TABLES.includes(table), `Missing Wave 3–8 table ${table} in RESTORE_TABLES`);
     }

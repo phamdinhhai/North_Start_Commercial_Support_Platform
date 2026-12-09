@@ -1,11 +1,13 @@
 import { useEffect, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router';
-import { ArrowRight, CheckCircle2, Plug, ShieldAlert } from 'lucide-react';
+import { ArrowRight, CheckCircle2, ShieldAlert } from 'lucide-react';
+import { PlatformLogo } from '@/components/PlatformLogo';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { ErrorNotice, useRemote } from '@/app/shared';
-import { useSession } from '@/providers/north-start';
+import { NorthStartPermissionProvider, useSession } from '@/providers/north-start';
 import { ConnectWizard } from './ConnectWizard';
+import { IntegrationAppConfigDrawer } from './IntegrationAppConfigDrawer';
 
 export type ProviderAvailabilityStatus =
   | 'NOT_IMPLEMENTED'
@@ -158,6 +160,7 @@ export const executionMechanismLabels: Readonly<Record<ExecutionMechanism, strin
 
 export function ProviderCatalog({ onConnected }: { readonly onConnected?: () => void } = {}) {
   const { session } = useSession();
+  const isAdmin = NorthStartPermissionProvider.canAdmin(session);
   const location = useLocation();
   const navigate = useNavigate();
   const [selected, setSelected] = useState<string>();
@@ -212,15 +215,20 @@ export function ProviderCatalog({ onConnected }: { readonly onConnected?: () => 
     <section aria-labelledby="provider-catalog-title" className="mb-7">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <h2 id="provider-catalog-title" className="text-base font-semibold">Khám phá nền tảng</h2>
-        {verified && (
-          <Badge variant="outline">
-            {verified.environment === 'production'
-              ? 'Môi trường vận hành'
-              : verified.environment === 'pilot'
-                ? 'Môi trường pilot'
-                : 'Môi trường cách ly · Chưa bật kết nối live'}
-          </Badge>
-        )}
+        <div className="flex flex-wrap items-center gap-2">
+          {isAdmin && verified && (
+            <IntegrationAppConfigDrawer onSaved={() => setRevision(v => v + 1)} />
+          )}
+          {verified && (
+            <Badge variant="outline">
+              {verified.environment === 'production'
+                ? 'Môi trường vận hành'
+                : verified.environment === 'pilot'
+                  ? 'Môi trường pilot'
+                  : 'Môi trường cách ly · Chưa bật kết nối live'}
+            </Badge>
+          )}
+        </div>
       </div>
       {oauthReturnError && <div className="mb-3"><ErrorNotice message={oauthReturnError} /></div>}
       {catalog.error ? (
@@ -242,7 +250,7 @@ export function ProviderCatalog({ onConnected }: { readonly onConnected?: () => 
                     onClick={() => setSelected(current => (current === provider.id ? undefined : provider.id))}
                     className="flex w-full items-start gap-3 rounded-xl border bg-card p-4 text-left shadow-panel hover:border-primary aria-pressed:border-primary aria-pressed:bg-accent"
                   >
-                    <Plug aria-hidden="true" className="mt-1 size-4 shrink-0 text-primary" />
+                    <PlatformLogo platform={provider.id} size="md" framed className="mt-0.5" />
                     <span className="min-w-0 flex-1">
                       <span className="flex flex-wrap items-center gap-2">
                         <span className="text-sm font-semibold">{provider.name}</span>
@@ -268,6 +276,7 @@ export function ProviderCatalog({ onConnected }: { readonly onConnected?: () => 
                       className="mt-2 rounded-xl border bg-card p-4 shadow-panel"
                     >
                       <div className="flex flex-wrap items-center gap-2">
+                        <PlatformLogo platform={provider.id} size="sm" framed />
                         <h3 id="selected-provider-title" className="font-semibold">{provider.name}</h3>
                         <Badge variant="outline">{statusLabels[provider.status]}</Badge>
                       </div>
@@ -290,7 +299,10 @@ export function ProviderCatalog({ onConnected }: { readonly onConnected?: () => 
                                 className="rounded-lg border bg-muted/20 p-2.5 text-xs"
                               >
                                 <div className="flex flex-wrap items-center justify-between gap-2">
-                                  <span className="font-semibold text-foreground">{connector.displayName}</span>
+                                  <span className="inline-flex items-center gap-1.5 font-semibold text-foreground">
+                                    <PlatformLogo platform={connector.connectorId} size="sm" />
+                                    <span>{connector.displayName}</span>
+                                  </span>
                                   <div className="flex flex-wrap items-center gap-1">
                                     <Badge variant={connector.official ? 'secondary' : 'outline'}>
                                       {connector.official ? 'Chính thức' : 'Không chính thức'}

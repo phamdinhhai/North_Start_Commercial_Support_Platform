@@ -289,7 +289,7 @@ export async function reconcileAttentionForSourceLinkInTx(
  * on the SourceContinuity link/unlink/reject path when the feature flag is OFF (`ADR-007`).
  */
 export function createAttentionSourceLinkReconciler(options: {
-  readonly enabled: boolean;
+  readonly enabled: boolean | ((workspaceId: string) => boolean);
 }): SourceEpisodeLinkObserver | undefined {
   if (!options.enabled) return undefined;
   return {
@@ -297,6 +297,7 @@ export function createAttentionSourceLinkReconciler(options: {
       tx: SqlExecutor,
       event: SourceEpisodeLinkAppendedInTx,
     ): Promise<void> {
+      if (typeof options.enabled === 'function' && !options.enabled(event.ctx.workspaceId)) return;
       await reconcileAttentionForSourceLinkInTx(tx, event);
     },
   };

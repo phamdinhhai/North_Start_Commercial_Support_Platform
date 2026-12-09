@@ -433,7 +433,7 @@ suite('PgConnectorCheckpointStore & Ads Reporting Revision PG16 integration (mig
     await expect(metaSvc2.syncCampaigns(adminCtx, metaConn.connectionId, { limit: 10 })).rejects.toMatchObject({ code: 'CHECKPOINT_LEASE_CONFLICT', status: 409 });
     expect(await cpStoreFresh.releaseLease(metaKey, heldLease!.leaseToken)).toBe(true);
 
-    // B. Google Ads OAuth: Run 1 commits durable PG checkpoint, independent restart sends GAQL WHERE segments.date >= '2026-12-05'
+    // B. Google Ads OAuth: Run 1 commits durable PG checkpoint, independent restart sends a bounded GAQL reporting window
     const gaqlQueries: string[] = [];
     const gadsFetcher = async (_url: string, init: { readonly body: string }) => {
       const parsed = JSON.parse(init.body) as { query: string };
@@ -448,11 +448,11 @@ suite('PgConnectorCheckpointStore & Ads Reporting Revision PG16 integration (mig
     const gadsConn = await gadsSvc1.validateAndConnect(adminCtx, { customerId: '8800202020', developerToken: 'gads_pg_dev_token_012345', accessToken: `ya29_pg_inc_${randomUUID().replace(/-/g, '')}` });
     const gadsRun1 = await gadsSvc1.syncCampaigns(adminCtx, gadsConn.connectionId, { limit: 10 });
     expect(gadsRun1.cursorWatermark).toBe('google-ads:period:2026-12-07');
-    expect(gaqlQueries[1]).not.toContain('WHERE segments.date >=');
+    expect(gaqlQueries[1]).not.toContain('WHERE segments.date');
 
     const gadsSvc2 = new GoogleAdsOAuthConnectorService(sourcePort, broker, gadsFetcher, runtime, () => new Date('2026-12-09T02:00:00.000Z'), liveRecorder, new AdsConnectorDestinationBridge(new PgLiveAdsReportingAdapter(db), new PgConnectorCheckpointStore(db)));
     await gadsSvc2.syncCampaigns(adminCtx, gadsConn.connectionId, { limit: 10, lookbackDays: 2 });
-    expect(gaqlQueries[2]).toContain("WHERE segments.date >= '2026-12-05'");
+    expect(gaqlQueries[2]).toContain("WHERE segments.date BETWEEN '2026-12-05' AND '2026-12-09'");
     expect(await cpStoreFresh.getCheckpoint({ workspaceId, connectionId: gadsConn.connectionId, connectorId: GOOGLE_ADS_OAUTH_CONNECTOR_ID, resourceScope: '8800202020' })).not.toBeNull();
   });
 });

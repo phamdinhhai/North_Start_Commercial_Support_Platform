@@ -59,7 +59,7 @@ describe('PgDashboardSummaryReader & InMemoryDashboardSummaryReader', () => {
         },
       ],
     });
-    const reader = new PgDashboardSummaryReader({ query: queryFn } as unknown as SqlExecutor);
+    const reader = new PgDashboardSummaryReader({ query: queryFn } as unknown as SqlExecutor, ws => ws === 'ws-alpha');
     const result = await reader.readSummary(sampleQuery);
 
     expect(queryFn).toHaveBeenCalledTimes(1);
@@ -77,6 +77,7 @@ describe('PgDashboardSummaryReader & InMemoryDashboardSummaryReader', () => {
       10,
     ]);
 
+    expect(sql).toContain('FROM attention_obligation');
     expect(result).toEqual({
       leads: {
         total: 4,
@@ -92,6 +93,7 @@ describe('PgDashboardSummaryReader & InMemoryDashboardSummaryReader', () => {
         },
       },
       workItems: { open: 3, overdue: 1, dueToday: 2, pendingAcceptance: 1 },
+      attentionAvailable: true,
       attention: { openObligations: 2, overdueObligations: 1 },
       integrations: { activeConnections: 0, activeSchedules: 0, degradedSchedules: 0 },
       recentLeads: [
@@ -103,5 +105,12 @@ describe('PgDashboardSummaryReader & InMemoryDashboardSummaryReader', () => {
         },
       ],
     });
+  });
+
+  it('never references Attention tables outside the allowed workspace', async () => {
+    const queryFn = vi.fn().mockResolvedValue({ rows: [] });
+    const reader = new PgDashboardSummaryReader({ query: queryFn } as unknown as SqlExecutor);
+    await reader.readSummary({ ...sampleQuery, scope: 'workspace' });
+    expect(queryFn.mock.calls[0][0]).not.toContain('FROM attention_obligation');
   });
 });

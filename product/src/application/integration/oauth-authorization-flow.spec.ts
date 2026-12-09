@@ -127,6 +127,7 @@ describe('OAuthAuthorizationFlowService (§§4-7)', () => {
     expect(gads.origin + gads.pathname).toBe('https://accounts.google.com/o/oauth2/v2/auth');
     expect(gads.searchParams.get('scope')).toBe('https://www.googleapis.com/auth/adwords');
     expect(gads.searchParams.get('access_type')).toBe('offline');
+    expect(gads.searchParams.get('include_granted_scopes')).toBe('false');
     expect(gads.searchParams.get('code_challenge_method')).toBe('S256');
 
     const tiktok = new URL(service.startAuthorization('tiktok-ads-oauth', ADMIN_A).authorizeUrl);

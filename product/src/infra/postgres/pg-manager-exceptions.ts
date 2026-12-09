@@ -3,7 +3,7 @@ import type { ManagerExceptionsReader, ManagerExceptionsQuery, ManagerExceptionR
 
 export interface PgManagerExceptionsReaderOptions {
  /** ADR-007: Only project Attention observations when the Attention feature flag is explicitly enabled. */
- readonly includeAttention?: boolean;
+ readonly includeAttention?: boolean | ((workspaceId: string) => boolean);
 }
 
 const ATTENTION_BREACHING_SQL = `EXISTS(
@@ -33,12 +33,13 @@ const ATTENTION_RECONCILIATION_SQL = `EXISTS(
 
 /** One MVCC statement: current rows only, deduplicated booleans, server workspace on every relation. */
 export class PgManagerExceptionsReader implements ManagerExceptionsReader {
- private readonly includeAttention: boolean;
+ private readonly includeAttention: boolean | ((workspaceId: string) => boolean);
  constructor(private readonly db: SqlExecutor, options: PgManagerExceptionsReaderOptions = {}) {
-  this.includeAttention = options.includeAttention === true;
+  this.includeAttention = options.includeAttention ?? false;
  }
  async scan(q: ManagerExceptionsQuery): Promise<readonly ManagerExceptionRow[]> {
-  const attentionColumns = this.includeAttention
+  const includeAttention = typeof this.includeAttention === 'function' ? this.includeAttention(q.workspaceId) : this.includeAttention;
+  const attentionColumns = includeAttention
    ? `,\n    ${ATTENTION_BREACHING_SQL} AS "attentionBreaching",\n    ${ATTENTION_RECONCILIATION_SQL} AS "attentionReconciliationRequired"`
    : `,\n    false AS "attentionBreaching",\n    false AS "attentionReconciliationRequired"`;
   const result=await this.db.query<ManagerExceptionRow>(`

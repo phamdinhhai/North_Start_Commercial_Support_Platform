@@ -174,7 +174,7 @@ describe('§12 Protocol-Faithful OAuth-to-Product Lifecycle E2E (Loopback HTTP)'
       if (req.method === 'GET' && url.pathname === '/v22.0/me/adaccounts') {
         return sendJson(200, { data: [{ id: 'act_1001', name: 'North Start Meta Ads', account_status: 1, currency: 'USD', timezone_name: 'UTC' }] });
       }
-      if (req.method === 'GET' && url.pathname === '/v21.0/act_1001/insights') {
+      if (req.method === 'GET' && url.pathname === '/v22.0/act_1001/insights') {
         return sendJson(200, {
           data: [{ campaign_id: 'm-cmp-1', campaign_name: 'Meta Launch', date_start: '2026-12-08', date_stop: '2026-12-08', account_currency: 'USD', impressions: '1200', clicks: '45', spend: '88.50' }],
         });
@@ -194,11 +194,11 @@ describe('§12 Protocol-Faithful OAuth-to-Product Lifecycle E2E (Loopback HTTP)'
           token_type: 'Bearer', expires_in: 3600, scope: 'https://www.googleapis.com/auth/adwords',
         });
       }
-      if (req.method === 'GET' && url.pathname === '/v18/customers:listAccessibleCustomers') {
+      if (req.method === 'GET' && url.pathname === '/v21/customers:listAccessibleCustomers') {
         if (req.headers['developer-token'] !== 'DEV_TOKEN_E2E_999') return sendJson(401, { error: 'missing_dev_token' });
         return sendJson(200, { resourceNames: ['customers/1234567890'] });
       }
-      if (req.method === 'POST' && url.pathname === '/v18/customers/1234567890/googleAds:search') {
+      if (req.method === 'POST' && url.pathname === '/v21/customers/1234567890/googleAds:search') {
         if (req.headers['developer-token'] !== 'DEV_TOKEN_E2E_999') return sendJson(401, { error: 'missing_dev_token' });
         return sendJson(200, {
           results: [{
@@ -291,7 +291,7 @@ describe('§12 Protocol-Faithful OAuth-to-Product Lifecycle E2E (Loopback HTTP)'
     const zaloConnector = new ZaloOaConnectorService(source.port, broker, undefined, SYNTHETIC_RUNTIME, () => new Date(clockMs));
 
     // --- 1. META ADS ---
-    const metaStart = oauthController.start({}, 'meta-ads-oauth');
+    const metaStart = await oauthController.start({}, 'meta-ads-oauth');
     const metaState = new URL(metaStart.authorizeUrl).searchParams.get('state')!;
     const metaReply = createReplyCapture();
     await oauthController.browserCallback({}, 'meta-ads-oauth', { code: 'RAW_META_CODE_1', state: metaState }, metaReply);
@@ -312,13 +312,13 @@ describe('§12 Protocol-Faithful OAuth-to-Product Lifecycle E2E (Loopback HTTP)'
     expect(metaSync.persistence).toMatchObject({ recordsPersisted: 1, newlyAdmitted: 1, syncOutcome: 'persisted_new_records' });
 
     // --- 2. GOOGLE ADS (confirming providerScopeIsReadOnly: false + read-only capability enforcement!) ---
-    const gadsStatus = oauthController.status({}, 'google-ads-oauth');
+    const gadsStatus = await oauthController.status({}, 'google-ads-oauth');
     expect(gadsStatus).toMatchObject({
       providerScopeIsReadOnly: false,
       readOnlyEnforcement: 'north_start_capability_boundary',
       stateStoreDurability: 'process_local_single_instance',
     });
-    const gadsStart = oauthController.start({}, 'google-ads-oauth');
+    const gadsStart = await oauthController.start({}, 'google-ads-oauth');
     const gadsAuthUrl = new URL(gadsStart.authorizeUrl);
     pkceChallenges.set('google-ads-oauth', gadsAuthUrl.searchParams.get('code_challenge')!);
     const gadsReply = createReplyCapture();
@@ -343,7 +343,7 @@ describe('§12 Protocol-Faithful OAuth-to-Product Lifecycle E2E (Loopback HTTP)'
     expect(gadsSync.persistence).toMatchObject({ recordsPersisted: 1, newlyAdmitted: 1, syncOutcome: 'persisted_new_records' });
 
     // --- 3. TIKTOK ADS (app_id + auth_code) ---
-    const ttStart = oauthController.start({}, 'tiktok-ads-oauth');
+    const ttStart = await oauthController.start({}, 'tiktok-ads-oauth');
     const ttAuthUrl = new URL(ttStart.authorizeUrl);
     expect(ttAuthUrl.searchParams.get('app_id')).toBe('tiktok-app-e2e');
     const ttReply = createReplyCapture();
@@ -359,7 +359,7 @@ describe('§12 Protocol-Faithful OAuth-to-Product Lifecycle E2E (Loopback HTTP)'
     expect(ttSync.persistence).toMatchObject({ recordsPersisted: 1, newlyAdmitted: 1, syncOutcome: 'persisted_new_records' });
 
     // --- 4. ZALO OA (PKCE + secret_key header + programmatic callback summary check) ---
-    const zaloStart = oauthController.start({}, 'zalo-oa-oauth');
+    const zaloStart = await oauthController.start({}, 'zalo-oa-oauth');
     const zaloAuthUrl = new URL(zaloStart.authorizeUrl);
     pkceChallenges.set('zalo-oa-oauth', zaloAuthUrl.searchParams.get('code_challenge')!);
     const zaloSummary = await oauthController.callback({}, 'zalo-oa-oauth', {
@@ -404,7 +404,7 @@ describe('§12 Protocol-Faithful OAuth-to-Product Lifecycle E2E (Loopback HTTP)'
     const ctrlB = new OAuthAuthorizationFlowController({ resolve: () => ADMIN_B }, service);
 
     // 1) Replay / single-use state rejection & unconfirmed grant NEVER marks connection ACTIVE
-    const s1 = new URL(ctrlA.start({}, 'meta-ads-oauth').authorizeUrl).searchParams.get('state')!;
+    const s1 = new URL((await ctrlA.start({}, 'meta-ads-oauth')).authorizeUrl).searchParams.get('state')!;
     const g1 = await ctrlA.callback({}, 'meta-ads-oauth', { code: 'c-1', state: s1 });
     expect(source.connections.size).toBe(0); // Unconfirmed grant MUST NOT create an ACTIVE connection!
     await expect(ctrlA.callback({}, 'meta-ads-oauth', { code: 'c-1', state: s1 })).rejects.toMatchObject({
@@ -427,7 +427,7 @@ describe('§12 Protocol-Faithful OAuth-to-Product Lifecycle E2E (Loopback HTTP)'
     expect(source.connections.size).toBe(0);
 
     // 4) Pending grant expiry -> 410 OAUTH_GRANT_EXPIRED
-    const s2 = new URL(ctrlA.start({}, 'meta-ads-oauth').authorizeUrl).searchParams.get('state')!;
+    const s2 = new URL((await ctrlA.start({}, 'meta-ads-oauth')).authorizeUrl).searchParams.get('state')!;
     const g2 = await ctrlA.callback({}, 'meta-ads-oauth', { code: 'c-2', state: s2 });
     clockMs += 121_000;
     await expect(ctrlA.discoverGrantResources({}, g2.grantId)).rejects.toMatchObject({
@@ -436,7 +436,7 @@ describe('§12 Protocol-Faithful OAuth-to-Product Lifecycle E2E (Loopback HTTP)'
     expect(source.connections.size).toBe(0);
 
     // 5) Simulated process restart invalidation (process_local_single_instance honesty)
-    const s3 = new URL(ctrlA.start({}, 'meta-ads-oauth').authorizeUrl).searchParams.get('state')!;
+    const s3 = new URL((await ctrlA.start({}, 'meta-ads-oauth')).authorizeUrl).searchParams.get('state')!;
     const g3 = await ctrlA.callback({}, 'meta-ads-oauth', { code: 'c-3', state: s3 });
     expect(g3.stateStoreDurability).toBe('process_local_single_instance');
     const restartedCtrl = new OAuthAuthorizationFlowController({ resolve: () => ADMIN_A }, makeService());

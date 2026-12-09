@@ -3,52 +3,19 @@ import type { CredentialBrokerPort } from '../../ports/connector-credential-bund
 import type { ProviderExecutionMode, RuntimeClassification } from '../../ports/runtime-policy';
 import type { SourceConnection } from '../../ports/source-observation';
 import type { DiscoveredOAuthResource, OAuthFetcher } from './oauth-grant-lifecycle';
+import { OAuthFlowError, type OAuthFlowErrorCode, type WorkspaceOAuthConfigStore } from '../../ports/workspace-oauth-config';
+export { OAuthFlowError, type OAuthFlowErrorCode } from '../../ports/workspace-oauth-config';
 import {
+  buildProviderTokenRefreshRequest,
   parsePublicBaseUrl,
+  parseProviderTokenPayload,
   type DeploymentOAuthClientConfig,
+  type NormalizedProviderTokenPayload,
   type StrategicOAuthConnectorId,
   type StrategicOAuthProviderDefinition,
 } from './oauth-provider-descriptors';
 
 export const OAUTH_AUTHORIZATION_FLOW_SERVICE = Symbol('OAUTH_AUTHORIZATION_FLOW_SERVICE');
-
-export type OAuthFlowErrorCode =
-  | 'UNAUTHORIZED'
-  | 'FORBIDDEN'
-  | 'INPUT_INVALID'
-  | 'UNSUPPORTED_OAUTH_CONNECTOR'
-  | 'OAUTH_APP_NOT_CONFIGURED'
-  | 'OAUTH_CUSTODY_UNAVAILABLE'
-  | 'PROVIDER_EXECUTION_DISABLED'
-  | 'OAUTH_CONSENT_DENIED'
-  | 'OAUTH_PROVIDER_ERROR'
-  | 'OAUTH_STATE_INVALID'
-  | 'OAUTH_STATE_REPLAYED'
-  | 'OAUTH_STATE_EXPIRED'
-  | 'OAUTH_STATE_MISMATCH'
-  | 'OAUTH_SCOPES_INSUFFICIENT'
-  | 'OAUTH_TOKEN_EXCHANGE_FAILED'
-  | 'OAUTH_TOKEN_REFRESH_FAILED'
-  | 'OAUTH_GRANT_NOT_FOUND'
-  | 'OAUTH_GRANT_EXPIRED'
-  | 'OAUTH_GRANT_MISMATCH'
-  | 'OAUTH_GRANT_ALREADY_ACTIVATING'
-  | 'OAUTH_RESOURCE_DISCOVERY_FAILED'
-  | 'OAUTH_RESOURCE_NOT_AUTHORIZED'
-  | 'CONNECTION_NOT_FOUND'
-  | 'REAUTHORIZATION_REQUIRED';
-
-export class OAuthFlowError extends Error {
-  constructor(
-    readonly code: OAuthFlowErrorCode,
-    readonly status: number,
-    message: string,
-    readonly details?: Readonly<Record<string, unknown>>,
-  ) {
-    super(message);
-    this.name = 'OAuthFlowError';
-  }
-}
 
 export interface OAuthSourceConnectionPort {
   createConnection(ctx: AuthContext, input: Pick<SourceConnection, 'provider' | 'route' | 'pageId'>): Promise<SourceConnection>;
@@ -78,11 +45,13 @@ export interface OAuthConnectorStatus {
   readonly resourceDiscoveryKind: StrategicOAuthProviderDefinition['resourceDiscoveryKind'];
   readonly grantedScopesValidation: StrategicOAuthProviderDefinition['grantedScopesValidation'];
   readonly stateStoreDurability: 'process_local_single_instance';
+  readonly authorizationStateDurability: 'process_local_single_instance' | 'postgres_single_use';
   readonly missingEnvVars: readonly string[];
   readonly disclosure: string;
 }
 
 export interface StartOAuthResult {
+  readonly authorizationStateDurability: 'process_local_single_instance' | 'postgres_single_use';
   readonly connectorId: StrategicOAuthConnectorId;
   readonly providerFamily: StrategicOAuthProviderDefinition['providerFamily'];
   readonly authorizeUrl: string;
@@ -159,7 +128,16 @@ export interface OAuthRefreshConnectionResult {
   readonly refreshedAt: string;
 }
 
+export interface McpPendingGrantBridge {
+  hasGrant(grantId: string): boolean;
+  discoverGrantResources(actor: AuthContext, grantId: string): OAuthDiscoveredResourcesResult;
+  activateGrant(actor: AuthContext, grantId: string, input: { readonly resourceId: string }): Promise<OAuthActivateGrantResult>;
+  cancelGrant(actor: AuthContext, grantId: string): { readonly cancelled: true; readonly grantId: string; readonly connectorId: StrategicOAuthConnectorId };
+}
+
 export interface OAuthAuthorizationFlowOptions {
+  readonly mcpGrantBridge?: McpPendingGrantBridge | null;
+  readonly workspaceConfig?: WorkspaceOAuthConfigStore | null;
   readonly env?: NodeJS.ProcessEnv;
   readonly fetcher?: OAuthFetcher;
   readonly now?: () => number;
@@ -285,8 +263,11 @@ export async function performOAuthTokenHttpCall(input: {
   try {
     const response = await input.fetcher(input.url, { ...input.init, signal: controller.signal });
     if (!response.ok) {
-      if (input.allowAuthErrorJson && (response.status === 400 || response.status === 401 || response.status === 403)) {
+      if (input.allowAuthErrorJson && (response.status === 400 || response.status === 401 || response.status === 403 || response.status === 429)) {
         return { status: response.status, raw: await response.json().catch(() => ({})) };
+      }
+      if (response.status === 429) {
+        throw new OAuthFlowError(input.errorCode, 429, 'Provider OAuth token endpoint rate limited request');
       }
       throw new OAuthFlowError(input.errorCode, 502, `Provider OAuth token endpoint returned HTTP ${response.status}`);
     }
@@ -296,5 +277,47 @@ export async function performOAuthTokenHttpCall(input: {
     throw new OAuthFlowError(input.errorCode, 502, 'Provider OAuth token request failed');
   } finally {
     clearTimeout(timer);
+  }
+}
+
+/**
+ * Attempts the standard Meta 2-step `grant_type=fb_exchange_token` upgrade to obtain a
+ * 60-day long-lived user access token over the same allowlisted Meta token endpoint.
+ * Gracefully retains the initial token if the endpoint/mock does not support upgrade
+ * or fails secret-echo validation.
+ */
+export async function tryUpgradeMetaLongLivedToken(input: {
+  readonly provider: StrategicOAuthProviderDefinition;
+  readonly config: DeploymentOAuthClientConfig;
+  readonly tokenUrl: string;
+  readonly initial: NormalizedProviderTokenPayload;
+  readonly fetcher: OAuthFetcher;
+  readonly timeoutMs: number;
+  readonly nowMs: number;
+}): Promise<NormalizedProviderTokenPayload> {
+  if (input.provider.providerFamily !== 'meta') return input.initial;
+  try {
+    const init = buildProviderTokenRefreshRequest(input.provider, input.config, input.initial.accessToken);
+    const { status, raw } = await performOAuthTokenHttpCall({
+      fetcher: input.fetcher,
+      url: input.tokenUrl,
+      init,
+      timeoutMs: input.timeoutMs,
+      errorCode: 'OAUTH_TOKEN_EXCHANGE_FAILED',
+      allowAuthErrorJson: true,
+    });
+    if (status < 200 || status >= 300) return input.initial;
+    if (JSON.stringify(raw).includes(input.config.clientSecret)) return input.initial;
+    const upgraded = parseProviderTokenPayload(input.provider, raw, input.nowMs);
+    if (!upgraded.ok) return input.initial;
+    return {
+      accessToken: upgraded.data.accessToken,
+      refreshToken: upgraded.data.refreshToken ?? input.initial.refreshToken,
+      tokenType: upgraded.data.tokenType || input.initial.tokenType,
+      expiresAt: upgraded.data.expiresAt ?? input.initial.expiresAt,
+      scopes: upgraded.data.scopes.length > 0 ? upgraded.data.scopes : input.initial.scopes,
+    };
+  } catch {
+    return input.initial;
   }
 }

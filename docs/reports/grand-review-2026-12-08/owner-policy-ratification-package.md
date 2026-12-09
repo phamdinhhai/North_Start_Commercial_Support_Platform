@@ -1,8 +1,8 @@
 # Owner Policy Ratification & AI Model Activation Readiness Package (`§11` / `§15`)
 
 **Date:** 2026-12-09
-**Branch:** `candidate/m2-m3-controlled-pilot`
-**Status:** Pending Explicit Owner Ratification (`recommendedPilotDefaultsOnly: true` — NOT canonical invariants; NO blanket activation approved)
+**Branch:** `candidate/controlled-pilot-01`
+**Status:** **OWNER RATIFIED FOR CONTROLLED ACCEPTANCE WORKSPACE (`acceptance-general-9d39aa63`)** per `CONTROLLED-PILOT-01` §§3–4 (2026-12-09) — Configurable Starter Policies ONLY (NOT universal immutable invariants; NO blanket activation of unapproved workspaces).
 **Preset Reference:** [pilot-starter-policies.ts](file:///D:/AI-for-Enterprise/ns-integrated-candidate/product/src/domain/distribution/pilot-starter-policies.ts)
 
 ---
@@ -13,18 +13,18 @@
 
 | Policy ID | Domain & Parameter | Available Options | Recommended Pilot Starter Default | Governance Boundary | Owner Decision |
 |---|---|---|---|---|---|
-| **`DIST-POL-01`** | Overlapping distribution policy resolution | `fail_closed_conflict` \| `explicit_priority` | **`fail_closed_conflict`** (refuse ambiguous overlaps) | Configurable per workspace revision | `[ ] Approve` / `[ ] Override` |
-| **`DIST-POL-02`** | Capacity bucket scope & daily cap | `per_policy` \| `per_recipient` \| `workspace_global` | **`per_recipient`**, **`dailyCapPerRecipient: 30`** proposals/day | Configurable per workspace revision | `[ ] Approve` / `[ ] Override` |
-| **`DIST-POL-03`** | Fairness strategy & proposal TTL | `round_robin` \| `lowest_load` \| `weighted` \| `manager_order` | **`round_robin`** (`user_id_lexicographical` tie-break), **`proposalTtlHours: 24`** (expired proposals release capacity) | Configurable per workspace revision | `[ ] Approve` / `[ ] Override` |
-| **`DIST-POL-04`** | Responsibility & acceptance boundary | Proposal-only (`explicitRecipientAcceptance: true`) | **`explicitRecipientAcceptance: true`** — proposals NEVER mutate Lead owner or CE-1 state | **FROZEN (`I-03`, `I-09`, ADR-011)** | **Locked (Info Only)** |
-| **`ATT-POL-01`** | SLA clock mode, timezone, working hours & first-response target | `workspace_working_time` \| `assignee_working_time` \| `elapsed` | **`workspace_working_time`**, IANA **`Asia/Ho_Chi_Minh`**, **`08:30–18:00` Mon–Sat (`[1..6]`)**, **`firstResponseSlaMinutes: 15`**, **`warningMinutes: 10`** (`66%` = 594s) | Configurable per workspace; invalid TZ fails closed to `UNKNOWN` (`I-08`) | `[ ] Approve` / `[ ] Override` |
-| **`ATT-POL-02`** | Policy revision behavior on open obligations | `freeze_snapshot` \| `recompute_in_place` \| `conflict_manual_review` | **`freeze_snapshot`** (open cycles keep original bound snapshot; new cycles use new revision) | Configurable per workspace revision | `[ ] Approve` / `[ ] Override` |
-| **`ATT-POL-03`** | DST ambiguity handling | `reject_unknown` \| `earlier_instant` \| `later_instant` | **`reject_unknown`** (fail-closed to `UNKNOWN`; `Asia/Ho_Chi_Minh` has no DST) | Configurable per workspace revision | `[ ] Approve` / `[ ] Override` |
-| **`ATT-POL-04`** | Archive & bot closure semantics | `lifecycle_only` (only verified human reply closes SLA) | **`lifecycle_only`** — archive & bot replies NEVER advance `lastHumanCloseAt` or close SLA | **FROZEN (`I-03`, `I-04`)** | **Locked (Info Only)** |
-| **`ATT-POL-05`** | Subsequent/next-response SLA mode | `none` \| `after_each_human_reply` \| `once_per_cycle` | **`none`** (`nextResponseTargetSeconds: null`; pilot focuses on 15m first response) | Configurable per workspace revision | `[ ] Approve` / `[ ] Override` |
+| **`DIST-POL-01`** | Overlapping distribution policy resolution | `fail_closed_conflict` \| `explicit_priority` | **`fail_closed_conflict`** (refuse ambiguous overlaps) | Configurable per workspace revision | `[x] Approved (2026-12-09)` |
+| **`DIST-POL-02`** | Capacity bucket scope & daily cap | `per_policy` \| `per_recipient` \| `workspace_global` | **`per_recipient`**, **`dailyCapPerRecipient: 30`** proposals/day (distinct from active workload & pending reservations) | Configurable per workspace revision | `[x] Approved (2026-12-09)` |
+| **`DIST-POL-03`** | Fairness strategy & proposal TTL | `round_robin` \| `lowest_load` \| `weighted` \| `manager_order` | **`round_robin`** (`user_id_lexicographical` tie-break), **`proposalTtlHours: 24`** (expired proposals release capacity) | Configurable per workspace revision | `[x] Approved (2026-12-09)` |
+| **`DIST-POL-04`** | Responsibility & acceptance boundary | Proposal-only (`explicitRecipientAcceptance: true`) | **`explicitRecipientAcceptance: true`** — proposals NEVER mutate Lead owner or CE-1 state | **FROZEN (`I-03`, `I-09`, ADR-011)** | **Locked (Preserved)** |
+| **`ATT-POL-01`** | SLA clock mode, timezone, working hours & first-response target | `workspace_working_time` \| `assignee_working_time` \| `elapsed` | **`workspace_working_time`**, IANA **`Asia/Ho_Chi_Minh`**, **`08:30–18:00` Mon–Sat (`[1..6]`)**, **`firstResponseSlaMinutes: 15`** (`900s`), **`warningMinutes: 10`** (`breachWarningElapsedSeconds: 600`) | Configurable per workspace; invalid TZ fails closed to `UNKNOWN` (`I-08`) | `[x] Approved (2026-12-09)` |
+| **`ATT-POL-02`** | Policy revision behavior on open obligations | `freeze_snapshot` \| `recompute_in_place` \| `conflict_manual_review` | **`freeze_snapshot`** (open cycles keep original bound snapshot; new cycles use new revision) | Configurable per workspace revision | `[x] Approved (2026-12-09)` |
+| **`ATT-POL-03`** | DST ambiguity handling | `reject_unknown` \| `earlier_instant` \| `later_instant` | **`reject_unknown`** (fail-closed to `UNKNOWN`; `Asia/Ho_Chi_Minh` has no DST) | Configurable per workspace revision | `[x] Approved (2026-12-09)` |
+| **`ATT-POL-04`** | Archive & bot closure semantics | `lifecycle_only` (only verified human reply closes SLA) | **`lifecycle_only`** — archive & bot replies NEVER advance `lastHumanCloseAt` or close SLA | **FROZEN (`I-03`, `I-04`)** | **Locked (Preserved)** |
+| **`ATT-POL-05`** | Subsequent/next-response SLA mode | `none` \| `after_each_human_reply` \| `once_per_cycle` | **`none`** (`nextResponseTargetSeconds: null`; pilot focuses on 15m first response) | Configurable per workspace revision | `[x] Approved (2026-12-09)` |
 
 ### Controlled Pilot Activation Steps (Post-Ratification)
-1. Enable `DISTRIBUTION_ENABLED=true` and `ATTENTION_ENABLED=true` ONLY in approved pilot workspace(s) after verifying PostgreSQL migrations and active workspace memberships (`ADR-006`).
+1. Set `DISTRIBUTION_ENABLED=true` and `ATTENTION_ENABLED=true` and list the approved workspace IDs in `DISTRIBUTION_ALLOWED_WORKSPACES` and `ATTENTION_ALLOWED_WORKSPACES` (comma-separated exact IDs) after verifying PostgreSQL migrations and active workspace memberships (`ADR-006`).
 2. Record initial workspace policy revisions via authorized Admin/Manager APIs using ratified values (never hard-coded overrides).
 3. Verify audit trail entries (`distribution_audit`, `attention_obligation_event`) and confirm `viewer` accounts remain strictly read-only and ineligible as recipients.
 

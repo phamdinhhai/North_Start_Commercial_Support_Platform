@@ -12,25 +12,17 @@ import { SourceIntegrationError, type SourceConnection } from '../../ports/sourc
 import { resolveRuntimeClassification } from '../runtime/runtime-policy';
 import type { SourceIntegrationService } from '../source-integration/source-integration.service';
 import {
-  AdsConnectorDestinationBridge,
-  formatAdsSyncNextAction,
-  type AdsBridgePersistResult,
+  AdsConnectorDestinationBridge, formatAdsSyncNextAction, type AdsBridgePersistResult,
 } from './ads-connector-destination.bridge';
+import { buildGoogleAdsReportingGaql, resolveGoogleAdsApiVersion } from './ads-protocol-helpers';
 import { AesGcmCredentialBroker, deriveCustodyKeyFromEnv } from './aes-gcm-credential-broker';
 import {
-  defaultGoogleAdsFetcher,
-  normalizeGoogleAdsCustomerId,
-  type GoogleAdsConnectorSourcePort,
-  type GoogleAdsHttpFetcher,
-  type GoogleAdsHttpResponse,
-  type GoogleAdsLiveBindingRecorder,
+  defaultGoogleAdsFetcher, normalizeGoogleAdsCustomerId, type GoogleAdsConnectorSourcePort,
+  type GoogleAdsHttpFetcher, type GoogleAdsHttpResponse, type GoogleAdsLiveBindingRecorder,
 } from './google-ads-oauth-connector.service';
 import {
-  exchangeGoogleAdsSaAccessToken,
-  GoogleAdsSaProtocolError,
-  resolveGoogleAdsSaTokenEndpoint,
-  validateGoogleAdsSaDeveloperToken,
-  validateGoogleAdsSaPrivateKey,
+  exchangeGoogleAdsSaAccessToken, GoogleAdsSaProtocolError, resolveGoogleAdsSaTokenEndpoint,
+  validateGoogleAdsSaDeveloperToken, validateGoogleAdsSaPrivateKey,
 } from './google-ads-sa-auth';
 
 export const GOOGLE_ADS_SA_CONNECTOR_SERVICE = Symbol('GOOGLE_ADS_SA_CONNECTOR_SERVICE');
@@ -38,7 +30,6 @@ export const GOOGLE_ADS_SA_CONNECTOR_ID = 'google-ads-service-account';
 
 const DEFAULT_LIVE_BASE_URL = 'https://googleads.googleapis.com';
 const ALLOWED_LIVE_ORIGINS: ReadonlySet<string> = new Set([DEFAULT_LIVE_BASE_URL]);
-const GOOGLE_ADS_API_VERSION = 'v18';
 const GOOGLE_ADS_READ_SCOPES: readonly string[] = ['https://www.googleapis.com/auth/adwords'];
 const UUID_RE = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const EMAIL_RE = /^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/;
@@ -316,7 +307,8 @@ export class GoogleAdsServiceAccountConnectorService {
       throw new GoogleAdsServiceAccountConnectorError('TOKEN_VALIDATION_FAILED', 401, 'Service account OAuth2 token exchange failed');
     }
 
-    const url = new URL(`/${GOOGLE_ADS_API_VERSION}/customers/${encodeURIComponent(customerId)}/googleAds:search`, baseUrl);
+    const apiVersion = resolveGoogleAdsApiVersion();
+    const url = new URL(`/${apiVersion}/customers/${encodeURIComponent(customerId)}/googleAds:search`, baseUrl);
     const headers: Record<string, string> = {
       accept: 'application/json',
       'content-type': 'application/json',
@@ -334,7 +326,7 @@ export class GoogleAdsServiceAccountConnectorService {
         method: 'POST',
         headers,
         body: JSON.stringify({
-          query: `SELECT campaign.id, campaign.name, campaign.status, segments.date, customer.currency_code, customer.time_zone, metrics.impressions, metrics.clicks, metrics.cost_micros, metrics.conversions FROM campaign LIMIT ${limit}`,
+          query: buildGoogleAdsReportingGaql({ limit, asOf: this.now() }),
         }),
         redirect: 'error',
         signal: controller.signal,

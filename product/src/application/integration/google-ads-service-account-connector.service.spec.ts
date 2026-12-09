@@ -174,7 +174,7 @@ describe('GoogleAdsServiceAccountConnectorService (§13 / W8-E)', () => {
 
     // Call 1: Google Ads API search uses exchanged OAuth2 access_token + mandatory developer-token header
     const [adsUrl, adsInit] = fetcher.mock.calls[1]!;
-    expect(adsUrl).toBe('https://googleads.googleapis.com/v18/customers/1234567890/googleAds:search');
+    expect(adsUrl).toBe('https://googleads.googleapis.com/v21/customers/1234567890/googleAds:search');
     expect(adsInit.headers.authorization).toBe(`Bearer ${EXCHANGED_ACCESS_TOKEN}`);
     expect(adsInit.headers['developer-token']).toBe(DEV_TOKEN);
     expect(adsInit.headers['x-goog-user-project']).toBe('northstart-prod');
@@ -248,6 +248,8 @@ describe('GoogleAdsServiceAccountConnectorService (§13 / W8-E)', () => {
     expect(searchCall?.[1].body).toContain('customer.currency_code');
     expect(searchCall?.[1].body).toContain('customer.time_zone');
     expect(searchCall?.[1].body).toContain('metrics.conversions');
+    expect(searchCall?.[1].body).toContain('metrics.conversions_value');
+    expect(searchCall?.[1].body).toContain('PARAMETERS omit_unselected_resource_names=true');
     expect(synced.syncOutcome).toBe('persisted_new_records');
     expect(synced.persistence.recordsPersisted).toBe(1);
     expect(synced.persistence.mode).toBe('reporting_observations');

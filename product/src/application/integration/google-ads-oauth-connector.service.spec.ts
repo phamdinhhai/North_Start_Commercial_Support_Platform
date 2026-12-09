@@ -95,7 +95,7 @@ describe('GoogleAdsOAuthConnectorService', () => {
     });
 
     expect(fetcher).toHaveBeenCalledWith(
-      'https://googleads.googleapis.com/v18/customers/1234567890/googleAds:search',
+      'https://googleads.googleapis.com/v21/customers/1234567890/googleAds:search',
       expect.objectContaining({
         method: 'POST',
         headers: expect.objectContaining({
@@ -200,6 +200,8 @@ describe('GoogleAdsOAuthConnectorService', () => {
     expect(queries[1]).toContain('customer.currency_code');
     expect(queries[1]).toContain('customer.time_zone');
     expect(queries[1]).toContain('metrics.conversions');
+    expect(queries[1]).toContain('metrics.conversions_value');
+    expect(queries[1]).toContain('PARAMETERS omit_unselected_resource_names=true');
     expect(synced.persistence.recordsPersisted).toBe(1);
     expect(synced.syncOutcome).toBe('persisted_new_records');
     expect(synced.persistence.mode).toBe('reporting_observations');
@@ -217,7 +219,7 @@ describe('GoogleAdsOAuthConnectorService', () => {
     expect(preview.syncOutcome).toBe('acquisition_preview');
   });
 
-  it('scopes GAQL segments.date >= watermark window on incremental restart and fences concurrent checkpoint leases (§8)', async () => {
+  it('scopes GAQL segments.date BETWEEN finite window on incremental restart and fences concurrent checkpoint leases (§8)', async () => {
     const store: AdsReportingStore = {
       record: vi.fn(async (input) => ({ ...input, id: 'obs-g-inc', observedAt: '2026-12-08T02:00:00.000Z' })),
       recordDelivery: vi.fn(async () => ({ duplicate: false })),
@@ -253,17 +255,18 @@ describe('GoogleAdsOAuthConnectorService', () => {
     );
     await service1.validateAndConnect(adminCtx, { customerId: '1234567890', developerToken: DEV_TOKEN, accessToken: ACCESS_V1 });
 
-    // Run 1: cold start GAQL without WHERE segments.date >=
+    // Run 1: cold start GAQL without WHERE segments.date BETWEEN
     const run1 = await service1.syncCampaigns(adminCtx, CONNECTION_ID, { limit: 10 });
     expect(run1.cursorWatermark).toBe('google-ads:period:2026-12-07');
-    expect(queries[1]).not.toContain('WHERE segments.date >=');
+    expect(queries[1]).not.toContain('WHERE segments.date');
 
-    // Independent restart: new connector + bridge instance reads persisted checkpoint -> GAQL WHERE segments.date >= '2026-12-05'
+    // Independent restart: new connector + bridge instance reads persisted checkpoint -> finite GAQL BETWEEN + PARAMETERS
     const service2 = new GoogleAdsOAuthConnectorService(
       source, broker, fetcher, runtime, () => new Date('2026-12-09T02:00:00.000Z'), recorder, new AdsConnectorDestinationBridge(store, checkpoints),
     );
     await service2.syncCampaigns(adminCtx, CONNECTION_ID, { limit: 10, lookbackDays: 2 });
-    expect(queries[2]).toContain("WHERE segments.date >= '2026-12-05'");
+    expect(queries[2]).toContain("WHERE segments.date BETWEEN '2026-12-05' AND '2026-12-09'");
+    expect(queries[2]).toContain('PARAMETERS omit_unselected_resource_names=true');
 
     // Concurrent lease contention -> fenced with CHECKPOINT_LEASE_CONFLICT
     const foreignLease = await checkpoints.claimLease(

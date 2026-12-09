@@ -28,7 +28,7 @@ export class UnavailableCredentialBroker implements CredentialBrokerPort {
   ): Promise<ResolvedCredentialLease<T>> { return this.unavailable(); }
 }
 
-function hasExplicitCustodyKeyEnv(env: NodeJS.ProcessEnv): boolean {
+export function hasExplicitCustodyKeyEnv(env: NodeJS.ProcessEnv): boolean {
   return Boolean(
     env.CREDENTIAL_CUSTODY_KEYRING?.trim()
     || env.PANCAKE_TOKEN_CUSTODY_KEY?.trim()

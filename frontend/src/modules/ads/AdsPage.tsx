@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react';
+import { PlatformLogo } from '@/components/PlatformLogo';
 import { DurableAdsReporting, reportingProviders, type ReportingFilters, type ReportingProvider } from './DurableAdsReporting';
 
 const fieldClass = 'h-10 w-full rounded-md border border-input bg-background px-3 text-sm text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary';
@@ -21,14 +22,24 @@ export function AdsPage() {
   }
 
   return <section className="min-w-0 space-y-5" aria-labelledby="ads-title">
-    <header>
-      <h1 id="ads-title" className="text-2xl font-semibold tracking-tight">Quảng cáo và chiến dịch</h1>
-      <p className="mt-2 text-sm text-muted-foreground">Xem hiệu suất chiến dịch theo nền tảng, kỳ báo cáo và đơn vị gốc.</p>
+    <header className="flex flex-wrap items-end justify-between gap-3">
+      <div>
+        <h1 id="ads-title" className="text-2xl font-semibold tracking-tight">Quảng cáo và chiến dịch</h1>
+        <p className="mt-2 text-sm text-muted-foreground">Xem hiệu suất chiến dịch theo nền tảng, kỳ báo cáo và đơn vị gốc.</p>
+      </div>
+      <div className="flex flex-wrap items-center gap-2" aria-label="Nền tảng quảng cáo được hỗ trợ">
+        {(Object.entries(reportingProviders) as [ReportingProvider, string][]).map(([id, label]) => (
+          <span key={id} className="inline-flex items-center gap-1.5 rounded-full border border-border bg-card px-2.5 py-1 text-xs font-medium text-foreground">
+            <PlatformLogo platform={id} size="sm" />
+            <span>{label}</span>
+          </span>
+        ))}
+      </div>
     </header>
     <form onSubmit={applyFilters} aria-label="Bộ lọc báo cáo" className="rounded-xl border border-border bg-card p-4">
       <div className="grid items-end gap-3 sm:grid-cols-2 xl:grid-cols-[2fr_1fr_1fr_auto]">
         <label className="grid gap-1 text-sm font-medium">Nền tảng
-          <select className={fieldClass} value={provider} onChange={e => setProvider(e.target.value as ReportingProvider | '')}>
+          <select aria-label="Lọc theo nền tảng quảng cáo" className={fieldClass} value={provider} onChange={e => setProvider(e.target.value as ReportingProvider | '')}>
             <option value="">Tất cả nền tảng</option>
             {Object.entries(reportingProviders).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
           </select>

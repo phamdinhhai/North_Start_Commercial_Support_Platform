@@ -197,7 +197,9 @@ describe('TikTokAdsConnectorService', () => {
       if (url.includes('/open_api/v1.3/report/integrated/get/')) {
         const parsed = new URL(url);
         expect(parsed.searchParams.get('dimensions')).toBe(JSON.stringify(['campaign_id', 'stat_time_day']));
-        expect(parsed.searchParams.get('metrics')).toBe(JSON.stringify(['impressions', 'clicks', 'spend', 'conversion', 'cpc', 'cpm', 'ctr']));
+        expect(parsed.searchParams.get('metrics')).toBe(
+          JSON.stringify(['campaign_name', 'currency', 'impressions', 'clicks', 'spend', 'conversion', 'total_complete_payment_value', 'cpc', 'cpm', 'ctr']),
+        );
         return {
           status: 200,
           ok: true,

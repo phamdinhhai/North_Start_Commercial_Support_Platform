@@ -4,6 +4,7 @@ import { HttpError } from 'ra-core';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
+import { PlatformLogo } from '@/components/PlatformLogo';
 import { ErrorNotice, PageTitle, useRemote } from '@/app/shared';
 import { northStart, NorthStartPermissionProvider, useSession } from '@/providers/north-start';
 import type { IntegrationSyncResponse } from '@/api/types';
@@ -146,7 +147,7 @@ function SyncHealthRow({
 
   return (
     <div className="mb-3 rounded-lg border p-3">
-      <p className="text-sm font-semibold">{stream.provider} · {stream.state}</p>
+      <p className="flex items-center gap-2 text-sm font-semibold"><PlatformLogo platform={stream.provider} size="sm" /><span>{stream.provider} · {stream.state}</span></p>
       <dl className="mt-2 space-y-1 break-words text-xs text-muted-foreground">
         {stream.configuredCadenceMs != null &&
           <div><dt className="inline font-medium">Chu kỳ đã cấu hình </dt><dd className="inline">{stream.configuredCadenceMs / 1000} s</dd></div>}
@@ -199,7 +200,7 @@ function SyncHealthRow({
 function EnrollmentRows({ enrollments }: { enrollments: readonly EnrollmentHealth[] }) {
   return enrollments.map(enrollment => (
     <div key={enrollment.enrollmentId} className="mt-3 rounded-lg border p-3 text-sm">
-      <p className="font-semibold">{apiSurfaceNames.get(enrollment.providerSurface) ?? enrollment.providerSurface}</p>
+      <p className="flex items-center gap-2 font-semibold"><PlatformLogo platform={enrollment.providerSurface} size="sm" /><span>{apiSurfaceNames.get(enrollment.providerSurface) ?? enrollment.providerSurface}</span></p>
       <p className="mt-2 text-xs text-muted-foreground">
         Enrollment {enrollmentStates[enrollment.transport.state] ?? 'UNKNOWN'}
         {' · '}{enrollment.delivery.receiptCount} receipt
@@ -325,14 +326,16 @@ function WorkspaceIntegrations() {
               {connections.error ? <ErrorNotice message={connections.error} />
                 : connections.loading ? <p className="text-sm text-muted-foreground">Đang tải danh sách kết nối…</p>
                   : (connections.data?.items ?? []).length > 0
-                    ? (connections.data?.items ?? []).map(connection => (
-                      <ConnectionJobsPanel
-                        key={connection.id}
-                        connection={connection}
-                        revision={receiptRevision}
-                        onSynced={() => setReceiptRevision(value => value + 1)}
-                      />
-                    ))
+                    ? <>
+                      {activeConnections.length > 0 && (
+                        <div className="mb-3 flex flex-wrap items-center gap-1.5" aria-label="Nền tảng đã kết nối">
+                          {activeConnections.filter((c, i, list) => list.findIndex(x => x.provider === c.provider) === i).map(connection => (
+                            <span key={connection.id} className="inline-flex items-center gap-1.5 rounded-full border bg-muted/30 px-2 py-0.5 text-xs font-medium"><PlatformLogo platform={connection.provider} size="sm" />{connection.provider}</span>
+                          ))}
+                        </div>
+                      )}
+                      {(connections.data?.items ?? []).map(connection => <ConnectionJobsPanel key={connection.id} connection={connection} revision={receiptRevision} onSynced={() => setReceiptRevision(value => value + 1)} />)}
+                    </>
                     : <p className="text-sm text-muted-foreground">Chưa có kết nối nào trong workspace. Chọn một nền tảng phía trên để bắt đầu.</p>}
             </CardContent>
           </Card>

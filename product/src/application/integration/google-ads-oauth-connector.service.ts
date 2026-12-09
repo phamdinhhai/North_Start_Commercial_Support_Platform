@@ -23,13 +23,13 @@ import {
   normalizeLookbackDays,
 } from './connector-checkpoint-window';
 import { AesGcmCredentialBroker, deriveCustodyKeyFromEnv } from './aes-gcm-credential-broker';
+import { buildGoogleAdsReportingGaql, resolveGoogleAdsApiVersion } from './ads-protocol-helpers';
 
 export const GOOGLE_ADS_OAUTH_CONNECTOR_SERVICE = Symbol('GOOGLE_ADS_OAUTH_CONNECTOR_SERVICE');
 export const GOOGLE_ADS_OAUTH_CONNECTOR_ID = 'google-ads-oauth';
 
 const DEFAULT_LIVE_BASE_URL = 'https://googleads.googleapis.com';
 const ALLOWED_LIVE_ORIGINS: ReadonlySet<string> = new Set([DEFAULT_LIVE_BASE_URL]);
-const GOOGLE_ADS_API_VERSION = 'v18';
 const GOOGLE_ADS_READ_SCOPES: readonly string[] = ['https://www.googleapis.com/auth/adwords'];
 const UUID_RE = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const CUSTOMER_ID_10_RE = /^\d{10}$/;
@@ -291,7 +291,7 @@ export class GoogleAdsOAuthConnectorService {
         const inc = await this.destinationBridge.readIncrementalWindow(cpKey, { now: syncedAtDate, lookbackDays });
         const rows = (await this.executeGaqlSearch(
           baseUrl, connection.pageId, lease.bundle.accessToken, lease.bundle.developerToken,
-          lease.bundle.loginCustomerId, limit, 'reporting', inc.reportingSinceDate,
+          lease.bundle.loginCustomerId, limit, 'reporting', inc.reportingSinceDate, inc.reportingUntilDate, syncedAtDate,
         )).slice(0, limit);
         const persistence = await this.destinationBridge.persistBatch({
           workspaceId: actor.workspaceId, connectionId: connection.id, connectorId: GOOGLE_ADS_OAUTH_CONNECTOR_ID,
@@ -316,19 +316,18 @@ export class GoogleAdsOAuthConnectorService {
   private async executeGaqlSearch(
     baseUrl: string, customerId: string, accessToken: string, developerToken: string, loginCustomerId: string | null, limit: number,
     queryMode: 'discovery' | 'reporting' = 'reporting', reportingSinceDate: string | null = null,
+    reportingUntilDate: string | null = null, asOf: Date = this.now(),
   ): Promise<unknown[]> {
-    const url = new URL(`/${GOOGLE_ADS_API_VERSION}/customers/${encodeURIComponent(customerId)}/googleAds:search`, baseUrl);
+    const apiVersion = resolveGoogleAdsApiVersion();
+    const url = new URL(`/${apiVersion}/customers/${encodeURIComponent(customerId)}/googleAds:search`, baseUrl);
     const headers: Record<string, string> = {
       accept: 'application/json', 'content-type': 'application/json',
       authorization: `Bearer ${accessToken}`, 'developer-token': developerToken,
     };
     if (loginCustomerId) headers['login-customer-id'] = loginCustomerId;
-    const sinceClause = queryMode === 'reporting' && reportingSinceDate && /^\d{4}-\d{2}-\d{2}$/.test(reportingSinceDate)
-      ? ` WHERE segments.date >= '${reportingSinceDate}'`
-      : '';
     const query = queryMode === 'discovery'
       ? `SELECT campaign.id, campaign.name, campaign.status FROM campaign LIMIT ${limit}`
-      : `SELECT campaign.id, campaign.name, campaign.status, segments.date, customer.currency_code, customer.time_zone, metrics.impressions, metrics.clicks, metrics.cost_micros, metrics.conversions FROM campaign${sinceClause} LIMIT ${limit}`;
+      : buildGoogleAdsReportingGaql({ limit, reportingSinceDate, reportingUntilDate, asOf });
 
     const collected: unknown[] = [];
     const seenTokens = new Set<string>();
