@@ -173,6 +173,7 @@ test("Mandatory UI-only Native CRM business lifecycle across Manager, Sales, and
 
     await salesOwner.page.getByRole("tab", { name: /Công việc/i }).click();
     const followUpCard = salesOwner.page
+      .getByRole("tabpanel")
       .locator('[data-slot="card"]', { hasText: "Goi xac nhan ky hop dong voi Le Hoang Nam" })
       .first();
     await expect(followUpCard).toBeVisible();
@@ -205,6 +206,7 @@ test("Mandatory UI-only Native CRM business lifecycle across Manager, Sales, and
     await salesOwner.page.getByRole("tab", { name: /Công việc/i }).click();
     await expect(
       salesOwner.page
+        .getByRole("tabpanel")
         .locator('[data-slot="card"]', { hasText: "Goi xac nhan ky hop dong voi Le Hoang Nam" })
         .first(),
     ).toContainText(/completed/i);
