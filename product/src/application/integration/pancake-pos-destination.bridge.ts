@@ -10,7 +10,16 @@
 
 import { createHash } from 'node:crypto';
 import type { AuthContext } from '../../ports/auth';
-import type { ConnectorCheckpointStorePort } from '../../ports/connector-destination';
+import type {
+  ConnectorCheckpointKey,
+  ConnectorCheckpointLease,
+  ConnectorCheckpointStorePort,
+} from '../../ports/connector-destination';
+import {
+  readIncrementalWindow,
+  withCheckpointLease,
+  type IncrementalWindow,
+} from './connector-checkpoint-window';
 import type {
   PosOrderLineItem,
   PosOrderObservationRecord,
@@ -59,6 +68,7 @@ export interface PancakePosBridgePersistInput {
   readonly orders: readonly unknown[];
   readonly customersCount: number;
   readonly syncedAt: string;
+  readonly checkpointLease?: ConnectorCheckpointLease | null;
 }
 
 export interface PancakePosBridgePersistResult {
@@ -261,6 +271,26 @@ export class PancakePosDestinationBridge {
     return cp?.cursorWatermark ?? null;
   }
 
+  async readIncrementalWindow(
+    key: ConnectorCheckpointKey,
+    options: { readonly now?: Date } = {},
+  ): Promise<IncrementalWindow> {
+    return readIncrementalWindow(this.checkpoints, key, {
+      strategy: 'updated_at_watermark',
+      ...(options.now ? { now: options.now } : {}),
+    });
+  }
+
+  async withCheckpointLease<T>(
+    key: ConnectorCheckpointKey,
+    owner: string,
+    ttlMs: number,
+    fn: (lease: ConnectorCheckpointLease | null) => Promise<T>,
+    now?: Date,
+  ): Promise<T> {
+    return withCheckpointLease(this.checkpoints, key, owner, ttlMs, fn, now);
+  }
+
   async persistOrderBatch(ctx: PancakePosBridgePersistInput): Promise<PancakePosBridgePersistResult> {
     const ordersFetched = ctx.orders.length;
     const recordsFetched = ordersFetched + ctx.customersCount;
@@ -341,7 +371,15 @@ export class PancakePosDestinationBridge {
       if (this.checkpoints) {
         await this.checkpoints.advanceCheckpoint(
           { workspaceId: ctx.actor.workspaceId, connectionId: ctx.connection.id, connectorId: ctx.connectorId, resourceScope: ctx.shopId },
-          { cursorWatermark, cursorStrategy: 'updated_at_watermark', recordsPersistedDelta: newlyAdmitted, syncOutcome, updatedAt: ctx.syncedAt },
+          {
+            cursorWatermark,
+            cursorStrategy: 'updated_at_watermark',
+            recordsPersistedDelta: newlyAdmitted,
+            syncOutcome,
+            leaseOwner: ctx.checkpointLease?.leaseOwner ?? null,
+            leaseToken: ctx.checkpointLease?.leaseToken ?? null,
+            updatedAt: ctx.syncedAt,
+          },
         );
         checkpointAdvanced = true;
       }

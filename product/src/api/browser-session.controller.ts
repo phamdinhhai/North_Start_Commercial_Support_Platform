@@ -17,18 +17,23 @@ export class BrowserSessionController {
     @Optional() @Inject(SOURCE_SYNTHETIC_MODE) private readonly sourceIntegration = false,
     @Optional() @Inject(DISTRIBUTION_FEATURE_CONFIG) private readonly distributionConfig?: DistributionFeatureConfig,
     @Optional() @Inject(BUILD_IDENTITY) private readonly buildIdentity?: BuildIdentity,
-    @Optional() @Inject(SOURCE_OPERATIONAL_MODE) private readonly sourceOperational?: boolean) {}
+    @Optional() @Inject(SOURCE_OPERATIONAL_MODE) private readonly sourceOperational?: boolean) { }
 
   @Get('login')
   async login(
     @Query('workspace') workspace: string | undefined,
     @Query('returnTo') returnTo: string | undefined,
+    @Query('next') next: string | undefined,
     @Res() reply: SessionReply,
   ) {
     try {
+      if (returnTo !== undefined && next !== undefined && returnTo !== next) {
+        throw new BrowserSessionError('RETURN_TO_INVALID');
+      }
+      const targetReturnTo = returnTo ?? next;
       const started = this.sessions.beginAsync
-        ? await this.sessions.beginAsync(workspace, returnTo)
-        : this.sessions.begin(workspace, returnTo);
+        ? await this.sessions.beginAsync(workspace, targetReturnTo)
+        : this.sessions.begin(workspace, targetReturnTo);
       return this.redirect(reply, started);
     } catch (error) { throw this.failure(error); }
   }

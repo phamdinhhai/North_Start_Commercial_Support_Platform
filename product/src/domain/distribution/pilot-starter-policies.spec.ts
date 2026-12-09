@@ -269,12 +269,14 @@ describe('Pilot Starter Policies & Synthetic Operational Acceptance (§11)', () 
     });
 
     expect(scheduled.obligation.lifecycleState).toBe('OPEN_SCHEDULED');
-    expect(scheduled.obligation.dueAt).toBe('2026-12-08T02:15:00.000Z'); // +15m exact
-    expect(scheduled.obligation.breachWarningAt).toBe('2026-12-08T02:09:54.000Z'); // 66% of 15m
+    expect(scheduled.obligation.dueAt).toBe('2026-12-08T02:15:00.000Z'); // +15m exact (900s)
+    expect(scheduled.obligation.breachWarningAt).toBe('2026-12-08T02:10:00.000Z'); // +10m exact (600s, zero 6s drift)
 
-    // At +10m: warning window reached, NOT yet breaching
+    // At +9m59s: warning NOT yet reached; at +10m00s: exact warning threshold reached, NOT yet breaching
+    const at9m59sIso = '2026-12-08T02:09:59.000Z';
     const at10mIso = '2026-12-08T02:10:00.000Z';
-    expect(Date.parse(at10mIso)).toBeGreaterThanOrEqual(Date.parse(scheduled.obligation.breachWarningAt!));
+    expect(Date.parse(at9m59sIso)).toBeLessThan(Date.parse(scheduled.obligation.breachWarningAt!));
+    expect(Date.parse(at10mIso)).toBe(Date.parse(scheduled.obligation.breachWarningAt!));
     expect(Date.parse(at10mIso)).toBeLessThan(Date.parse(scheduled.obligation.dueAt!));
     expect(evaluateEffectiveLifecycleState(scheduled.obligation, at10mIso)).toBe('OPEN_SCHEDULED');
 
@@ -349,5 +351,98 @@ describe('Pilot Starter Policies & Synthetic Operational Acceptance (§11)', () 
     });
     expect(sundayScheduled.obligation.lifecycleState).toBe('OPEN_SCHEDULED');
     expect(sundayScheduled.obligation.dueAt).toBe('2026-12-14T01:45:00.000Z'); // Mon 08:45 ICT
+    expect(sundayScheduled.obligation.breachWarningAt).toBe('2026-12-14T01:40:00.000Z'); // Mon 08:40 ICT (exact 600s)
+  });
+
+  it('strictly separates deployment-level feature flags from per-workspace enablement (§13)', async () => {
+    const wsPilot = 'ws-pilot-opted-in';
+    const wsOther = 'ws-other-not-opted-in';
+
+    // Attention: enabling one pilot workspace snapshot NEVER enables another workspace's snapshot
+    const enabledPolicy = buildPilotAttentionPolicySnapshot({ workspaceId: wsPilot, enabled: true });
+    const otherDefaultPolicy = buildPilotAttentionPolicySnapshot({ workspaceId: wsOther });
+    expect(enabledPolicy.enabled).toBe(true);
+    expect(otherDefaultPolicy.enabled).toBe(false);
+
+    const otherInbound = observeCustomerInbound({
+      existing: null,
+      obligationId: 'ffffffff-ffff-4fff-8fff-ffffffffffff',
+      cycleId: '12121212-1212-4121-8121-121212121212',
+      evidence: {
+        conversationRef: {
+          workspaceId: wsOther,
+          sourceSystem: 'pancake',
+          connectionId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+          pageId: 'page-other-1',
+          nativeConversationId: 'conv-other-1',
+        },
+        leadScope: buildLeadScope({ effectiveLeadId: LEAD_2, originLeadId: LEAD_2 }),
+        receiptId: 'rcpt-other-1',
+        envelopeId: 'env-other-1',
+        speaker: 'customer',
+        lifecycle: 'upsert-observed',
+        occurredAt: '2026-12-08T02:00:00.000Z',
+        sourceSequence: '1',
+        isSynthetic: true,
+      },
+    });
+    const otherScheduled = applyComputedDeadline({
+      obligation: otherInbound.obligation,
+      policy: otherDefaultPolicy,
+      asOfIso: '2026-12-08T02:00:00.000Z',
+    });
+    expect(otherScheduled.obligation.deadlineStatus).toBe('UNKNOWN');
+    expect(otherScheduled.obligation.deadlineUnknownReason).toBe('POLICY_DISABLED');
+    expect(otherScheduled.obligation.dueAt).toBeNull();
+
+    // Distribution: even with deployment-level feature flag ON, an active policy for wsPilot NEVER activates wsOther
+    const keyring = new InMemoryWorkspaceKeyring();
+    keyring.rotate(wsPilot, 'k1', new Uint8Array(32).fill(7));
+    keyring.rotate(wsOther, 'k1', new Uint8Array(32).fill(8));
+    const digester = createHmacContentDigester(keyring);
+    const membership = new StubMembershipReader();
+    membership.grant('mgr-pilot', 'manager', wsPilot);
+    membership.grant('mgr-other', 'manager', wsOther);
+    membership.grant('sales-pilot', 'sales', wsPilot);
+    membership.grant('sales-other', 'sales', wsOther);
+
+    const service = new DistributionProposalService({
+      config: buildPilotDistributionFeatureConfig({ enabled: true }),
+      membershipReader: membership,
+      capacityReader: new StubCapacityReader(),
+      proposalStore: new InMemoryDistributionProposalStore(),
+      contentDigester: digester,
+    });
+    const pilotActivePolicy = buildPilotDistributionPolicy({
+      workspaceId: wsPilot,
+      active: true,
+      candidates: [{ userId: 'sales-pilot' }],
+    });
+    const otherInactivePolicy = buildPilotDistributionPolicy({
+      workspaceId: wsOther,
+      active: false,
+      candidates: [{ userId: 'sales-other' }],
+    });
+
+    const evalTime = new Date('2026-12-08T02:00:00.000Z');
+    const pilotResult = await service.propose({
+      workspaceId: wsPilot,
+      idempotencyKey: 'idem-sep-pilot',
+      actorUserId: 'mgr-pilot',
+      lead: { leadId: LEAD_1, workspaceId: wsPilot, status: 'New' },
+      policies: [pilotActivePolicy, otherInactivePolicy],
+      evaluatedAt: evalTime,
+    });
+    expect(pilotResult.kind).toBe('proposed');
+
+    const otherResult = await service.propose({
+      workspaceId: wsOther,
+      idempotencyKey: 'idem-sep-other',
+      actorUserId: 'mgr-other',
+      lead: { leadId: LEAD_2, workspaceId: wsOther, status: 'New' },
+      policies: [pilotActivePolicy, otherInactivePolicy],
+      evaluatedAt: evalTime,
+    });
+    expect(otherResult).toMatchObject({ kind: 'refused', code: 'NO_MATCHING_POLICY' });
   });
 });

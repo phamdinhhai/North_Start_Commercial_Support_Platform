@@ -1,3 +1,5 @@
+import type { SourceConnection } from '../../ports/source-observation';
+
 export const STRATEGIC_OAUTH_CONNECTOR_IDS = [
   'meta-ads-oauth',
   'meta-lead-ads-oauth',
@@ -8,6 +10,27 @@ export const STRATEGIC_OAUTH_CONNECTOR_IDS = [
 
 export type StrategicOAuthConnectorId = (typeof STRATEGIC_OAUTH_CONNECTOR_IDS)[number];
 
+export type OAuthPermissionsModel = 'oauth_scopes' | 'portal_configured_app_permissions';
+export type OAuthReadOnlyEnforcement =
+  | 'north_start_capability_boundary'
+  | 'provider_scope_and_capability_boundary'
+  | 'portal_permissions_and_capability_boundary';
+export type OAuthRefreshStrategy =
+  | 'standard_refresh_token'
+  | 'meta_long_lived_exchange_or_reauth'
+  | 'tiktok_long_lived_or_reauth'
+  | 'rotating_refresh_token';
+export type OAuthResourceDiscoveryKind =
+  | 'google_ads_accessible_customers'
+  | 'meta_ad_accounts'
+  | 'meta_pages_and_lead_forms'
+  | 'tiktok_advertisers'
+  | 'zalo_oa_profile';
+export type OAuthGrantedScopesValidation =
+  | 'require_all_requested'
+  | 'provider_omits_scopes_in_token_response'
+  | 'portal_configured_unverified_by_token';
+
 export interface StrategicOAuthProviderDefinition {
   readonly connectorId: StrategicOAuthConnectorId;
   readonly providerFamily: 'meta' | 'google-ads' | 'tiktok' | 'zalo-oa';
@@ -15,7 +38,25 @@ export interface StrategicOAuthProviderDefinition {
   readonly envPrefix: 'META' | 'GOOGLE_ADS' | 'TIKTOK_ADS' | 'ZALO_OA';
   readonly authorizeUrl: string;
   readonly tokenUrl: string;
+  readonly appPermissionsModel: OAuthPermissionsModel;
+  readonly requestedScopes: readonly string[];
+  /** Alias for `requestedScopes` preserved for callers reading `.scopes`. */
   readonly scopes: readonly string[];
+  readonly clientIdParam: 'client_id' | 'app_id';
+  readonly callbackCodeParam: 'code' | 'auth_code';
+  readonly secretHeader: 'secret_key' | null;
+  readonly pkceRequired: boolean;
+  readonly pkceSupported: boolean;
+  readonly providerScopeIsReadOnly: boolean;
+  readonly readOnlyEnforcement: OAuthReadOnlyEnforcement;
+  readonly additionalCredentialsRequired: readonly string[];
+  readonly refreshStrategy: OAuthRefreshStrategy;
+  readonly resourceDiscoveryKind: OAuthResourceDiscoveryKind;
+  readonly grantedScopesValidation: OAuthGrantedScopesValidation;
+  readonly sourceProvider: SourceConnection['provider'];
+  readonly liveRoute: SourceConnection['route'];
+  readonly syntheticRoute: SourceConnection['route'];
+  readonly defaultApiBaseUrl: string;
   readonly fallbackConnectEndpoint: string;
   readonly docsUrl: string;
 }
@@ -34,28 +75,71 @@ export interface NormalizedProviderTokenPayload {
   readonly scopes: string[];
 }
 
+export type ParsedProviderTokenResult =
+  | { readonly ok: true; readonly data: NormalizedProviderTokenPayload }
+  | { readonly ok: false; readonly reason: string; readonly reauthRequired?: boolean };
+
+const META_ADS_SCOPES = Object.freeze(['ads_read', 'business_management']);
+// Read-only Leadgen permissions — explicitly excludes pages_messaging.
+const META_LEAD_ADS_SCOPES = Object.freeze(['pages_show_list', 'leads_retrieval', 'pages_read_engagement']);
+const GOOGLE_ADS_SCOPES = Object.freeze(['https://www.googleapis.com/auth/adwords']);
+const EMPTY_SCOPES = Object.freeze([] as string[]);
+
 export const STRATEGIC_OAUTH_PROVIDERS: Readonly<Record<StrategicOAuthConnectorId, StrategicOAuthProviderDefinition>> =
   Object.freeze({
     'meta-ads-oauth': Object.freeze({
       connectorId: 'meta-ads-oauth',
       providerFamily: 'meta',
-      displayName: 'Meta Ads · OAuth 2.0 (Marketing API)',
+      displayName: 'Meta Ads · OAuth 2.0 (Marketing API v22+)',
       envPrefix: 'META',
-      authorizeUrl: 'https://www.facebook.com/v21.0/dialog/oauth',
-      tokenUrl: 'https://graph.facebook.com/v21.0/oauth/access_token',
-      scopes: Object.freeze(['ads_read']),
+      authorizeUrl: 'https://www.facebook.com/v22.0/dialog/oauth',
+      tokenUrl: 'https://graph.facebook.com/v22.0/oauth/access_token',
+      appPermissionsModel: 'oauth_scopes',
+      requestedScopes: META_ADS_SCOPES,
+      scopes: META_ADS_SCOPES,
+      clientIdParam: 'client_id',
+      callbackCodeParam: 'code',
+      secretHeader: null,
+      pkceRequired: false,
+      pkceSupported: true,
+      providerScopeIsReadOnly: false,
+      readOnlyEnforcement: 'north_start_capability_boundary',
+      additionalCredentialsRequired: Object.freeze([]),
+      refreshStrategy: 'meta_long_lived_exchange_or_reauth',
+      resourceDiscoveryKind: 'meta_ad_accounts',
+      grantedScopesValidation: 'provider_omits_scopes_in_token_response',
+      sourceProvider: 'meta-ads',
+      liveRoute: 'meta-ads-live',
+      syntheticRoute: 'meta-ads-synthetic',
+      defaultApiBaseUrl: 'https://graph.facebook.com',
       fallbackConnectEndpoint: '/v1/integrations/connectors/meta-ads/connect',
       docsUrl: 'https://developers.facebook.com/docs/marketing-apis/overview/authentication',
     }),
     'meta-lead-ads-oauth': Object.freeze({
       connectorId: 'meta-lead-ads-oauth',
       providerFamily: 'meta',
-      displayName: 'Meta Lead Ads · Leadgen Forms (OAuth 2.0 / Graph API)',
+      displayName: 'Meta Lead Ads · Leadgen Forms (OAuth 2.0 / Graph API v22+)',
       envPrefix: 'META',
-      authorizeUrl: 'https://www.facebook.com/v21.0/dialog/oauth',
-      tokenUrl: 'https://graph.facebook.com/v21.0/oauth/access_token',
-      // Read-only Leadgen permissions — explicitly excludes pages_messaging.
-      scopes: Object.freeze(['leads_retrieval', 'pages_read_engagement', 'pages_show_list']),
+      authorizeUrl: 'https://www.facebook.com/v22.0/dialog/oauth',
+      tokenUrl: 'https://graph.facebook.com/v22.0/oauth/access_token',
+      appPermissionsModel: 'oauth_scopes',
+      requestedScopes: META_LEAD_ADS_SCOPES,
+      scopes: META_LEAD_ADS_SCOPES,
+      clientIdParam: 'client_id',
+      callbackCodeParam: 'code',
+      secretHeader: null,
+      pkceRequired: false,
+      pkceSupported: true,
+      providerScopeIsReadOnly: true,
+      readOnlyEnforcement: 'provider_scope_and_capability_boundary',
+      additionalCredentialsRequired: Object.freeze([]),
+      refreshStrategy: 'meta_long_lived_exchange_or_reauth',
+      resourceDiscoveryKind: 'meta_pages_and_lead_forms',
+      grantedScopesValidation: 'provider_omits_scopes_in_token_response',
+      sourceProvider: 'meta-page',
+      liveRoute: 'meta-page-api',
+      syntheticRoute: 'meta-page-synthetic',
+      defaultApiBaseUrl: 'https://graph.facebook.com',
       fallbackConnectEndpoint: '/v1/integrations/connectors/meta-lead-ads/connect',
       docsUrl: 'https://developers.facebook.com/docs/marketing-api/guides/lead-ads/',
     }),
@@ -66,7 +150,26 @@ export const STRATEGIC_OAUTH_PROVIDERS: Readonly<Record<StrategicOAuthConnectorI
       envPrefix: 'GOOGLE_ADS',
       authorizeUrl: 'https://accounts.google.com/o/oauth2/v2/auth',
       tokenUrl: 'https://oauth2.googleapis.com/token',
-      scopes: Object.freeze(['https://www.googleapis.com/auth/adwords']),
+      appPermissionsModel: 'oauth_scopes',
+      requestedScopes: GOOGLE_ADS_SCOPES,
+      scopes: GOOGLE_ADS_SCOPES,
+      clientIdParam: 'client_id',
+      callbackCodeParam: 'code',
+      secretHeader: null,
+      pkceRequired: true,
+      pkceSupported: true,
+      // Google Ads OAuth scope `adwords` is NOT inherently read-only on Google's side;
+      // read-only execution is strictly enforced by North Start's capability boundary.
+      providerScopeIsReadOnly: false,
+      readOnlyEnforcement: 'north_start_capability_boundary',
+      additionalCredentialsRequired: Object.freeze(['developerToken']),
+      refreshStrategy: 'standard_refresh_token',
+      resourceDiscoveryKind: 'google_ads_accessible_customers',
+      grantedScopesValidation: 'require_all_requested',
+      sourceProvider: 'google-ads',
+      liveRoute: 'google-ads-live',
+      syntheticRoute: 'google-ads-synthetic',
+      defaultApiBaseUrl: 'https://googleads.googleapis.com',
       fallbackConnectEndpoint: '/v1/integrations/connectors/google-ads-oauth/connect',
       docsUrl: 'https://developers.google.com/google-ads/api/docs/oauth/overview',
     }),
@@ -77,18 +180,52 @@ export const STRATEGIC_OAUTH_PROVIDERS: Readonly<Record<StrategicOAuthConnectorI
       envPrefix: 'TIKTOK_ADS',
       authorizeUrl: 'https://business-api.tiktok.com/portal/auth',
       tokenUrl: 'https://business-api.tiktok.com/open_api/v1.3/oauth2/access_token/',
-      scopes: Object.freeze(['ad.read', 'report.read']),
+      appPermissionsModel: 'portal_configured_app_permissions',
+      requestedScopes: EMPTY_SCOPES,
+      scopes: EMPTY_SCOPES,
+      clientIdParam: 'app_id',
+      callbackCodeParam: 'auth_code',
+      secretHeader: null,
+      pkceRequired: false,
+      pkceSupported: false,
+      providerScopeIsReadOnly: false,
+      readOnlyEnforcement: 'portal_permissions_and_capability_boundary',
+      additionalCredentialsRequired: Object.freeze([]),
+      refreshStrategy: 'tiktok_long_lived_or_reauth',
+      resourceDiscoveryKind: 'tiktok_advertisers',
+      grantedScopesValidation: 'portal_configured_unverified_by_token',
+      sourceProvider: 'tiktok-ads',
+      liveRoute: 'tiktok-ads-live',
+      syntheticRoute: 'tiktok-ads-synthetic',
+      defaultApiBaseUrl: 'https://business-api.tiktok.com',
       fallbackConnectEndpoint: '/v1/integrations/connectors/tiktok-ads/connect',
       docsUrl: 'https://business-api.tiktok.com/portal/docs?id=1738373164380162',
     }),
     'zalo-oa-oauth': Object.freeze({
       connectorId: 'zalo-oa-oauth',
       providerFamily: 'zalo-oa',
-      displayName: 'Zalo Official Account · OAuth 2.0 (PKCE)',
+      displayName: 'Zalo Official Account · OAuth 2.0 v4 (PKCE)',
       envPrefix: 'ZALO_OA',
       authorizeUrl: 'https://oauth.zaloapp.com/v4/oa/permission',
       tokenUrl: 'https://oauth.zaloapp.com/v4/oa/access_token',
-      scopes: Object.freeze(['oa.read']),
+      appPermissionsModel: 'portal_configured_app_permissions',
+      requestedScopes: EMPTY_SCOPES,
+      scopes: EMPTY_SCOPES,
+      clientIdParam: 'app_id',
+      callbackCodeParam: 'code',
+      secretHeader: 'secret_key',
+      pkceRequired: true,
+      pkceSupported: true,
+      providerScopeIsReadOnly: false,
+      readOnlyEnforcement: 'portal_permissions_and_capability_boundary',
+      additionalCredentialsRequired: Object.freeze([]),
+      refreshStrategy: 'rotating_refresh_token',
+      resourceDiscoveryKind: 'zalo_oa_profile',
+      grantedScopesValidation: 'portal_configured_unverified_by_token',
+      sourceProvider: 'zalo-oa',
+      liveRoute: 'zalo-oa-api',
+      syntheticRoute: 'zalo-oa-synthetic',
+      defaultApiBaseUrl: 'https://openapi.zalo.me',
       fallbackConnectEndpoint: '/v1/integrations/connectors/zalo-oa/connect',
       docsUrl: 'https://developers.zalo.me/docs/official-account/bat-dau/xac-thuc-va-uy-quyen-cho-ung-dung-new',
     }),
@@ -125,31 +262,34 @@ export function buildProviderAuthorizeUrl(
 ): string {
   const url = new URL(provider.authorizeUrl);
   if (provider.providerFamily === 'tiktok') {
-    url.searchParams.set('app_id', config.clientId);
+    // TikTok Marketing API uses `app_id`, `state`, `redirect_uri`; permissions are configured in Developer Portal.
+    url.searchParams.set(provider.clientIdParam, config.clientId);
     url.searchParams.set('redirect_uri', config.redirectUri);
     url.searchParams.set('state', state);
-    url.searchParams.set('scope', provider.scopes.join(','));
-    url.searchParams.set('code_challenge', codeChallenge);
-    url.searchParams.set('code_challenge_method', 'S256');
     return url.toString();
   }
   if (provider.providerFamily === 'zalo-oa') {
-    url.searchParams.set('app_id', config.clientId);
+    // Zalo OA v4 uses `app_id`, `redirect_uri`, `state`, and required PKCE S256 `code_challenge`.
+    url.searchParams.set(provider.clientIdParam, config.clientId);
     url.searchParams.set('redirect_uri', config.redirectUri);
     url.searchParams.set('state', state);
     url.searchParams.set('code_challenge', codeChallenge);
     return url.toString();
   }
   url.searchParams.set('response_type', 'code');
-  url.searchParams.set('client_id', config.clientId);
+  url.searchParams.set(provider.clientIdParam, config.clientId);
   url.searchParams.set('redirect_uri', config.redirectUri);
   url.searchParams.set('state', state);
-  url.searchParams.set('code_challenge', codeChallenge);
-  url.searchParams.set('code_challenge_method', 'S256');
-  url.searchParams.set(
-    'scope',
-    provider.providerFamily === 'meta' ? provider.scopes.join(',') : provider.scopes.join(' '),
-  );
+  if (provider.pkceSupported) {
+    url.searchParams.set('code_challenge', codeChallenge);
+    url.searchParams.set('code_challenge_method', 'S256');
+  }
+  if (provider.requestedScopes.length > 0) {
+    url.searchParams.set(
+      'scope',
+      provider.providerFamily === 'meta' ? provider.requestedScopes.join(',') : provider.requestedScopes.join(' '),
+    );
+  }
   if (provider.providerFamily === 'google-ads') {
     url.searchParams.set('access_type', 'offline');
     url.searchParams.set('prompt', 'consent');
@@ -171,7 +311,6 @@ export function buildProviderTokenExchangeRequest(
         app_id: config.clientId,
         secret: config.clientSecret,
         auth_code: code,
-        code_verifier: codeVerifier,
       }),
     };
   }
@@ -200,7 +339,7 @@ export function buildProviderTokenExchangeRequest(
       client_secret: config.clientSecret,
       redirect_uri: config.redirectUri,
       code,
-      code_verifier: codeVerifier,
+      ...(provider.pkceSupported ? { code_verifier: codeVerifier } : {}),
     }).toString(),
   };
 }
@@ -261,6 +400,21 @@ export function buildProviderTokenRefreshRequest(
   };
 }
 
+export function validateGrantedScopes(
+  provider: StrategicOAuthProviderDefinition,
+  returnedScopes: readonly string[],
+): { readonly ok: true } | { readonly ok: false; readonly missingScopes: readonly string[] } {
+  if (provider.requestedScopes.length === 0) return { ok: true };
+  if (returnedScopes.length === 0) {
+    // Only fail if provider is strictly expected to return scopes? Google may omit if unchanged in refresh,
+    // so validate whenever returnedScopes is non-empty.
+    return { ok: true };
+  }
+  const granted = new Set(returnedScopes);
+  const missing = provider.requestedScopes.filter((scope) => !granted.has(scope));
+  return missing.length === 0 ? { ok: true } : { ok: false, missingScopes: Object.freeze(missing) };
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 }
@@ -269,14 +423,27 @@ export function parseProviderTokenPayload(
   provider: StrategicOAuthProviderDefinition,
   raw: unknown,
   nowMs: number,
-): { readonly ok: true; readonly data: NormalizedProviderTokenPayload } | { readonly ok: false; readonly reason: string } {
+): ParsedProviderTokenResult {
   if (!isRecord(raw)) return { ok: false, reason: 'Provider OAuth response was not a JSON object' };
   const record = provider.providerFamily === 'tiktok' && isRecord(raw.data) ? raw.data : raw;
   if (provider.providerFamily === 'tiktok' && typeof raw.code === 'number' && raw.code !== 0) {
-    return { ok: false, reason: 'TikTok OAuth endpoint returned a non-zero error code' };
+    const reauthRequired = raw.code === 40100 || raw.code === 40105 || raw.code === 40001;
+    return { ok: false, reason: 'TikTok OAuth endpoint returned a non-zero error code', reauthRequired };
+  }
+  if (provider.providerFamily === 'zalo-oa' && typeof raw.error === 'number' && raw.error !== 0) {
+    const reauthRequired = raw.error === -14014 || raw.error === -14019 || raw.error === -14020 || raw.error === -216;
+    return { ok: false, reason: 'Zalo OA OAuth endpoint returned an error code', reauthRequired };
   }
   if (typeof raw.error === 'string' && raw.error.length > 0) {
-    return { ok: false, reason: 'Provider OAuth endpoint returned an error response' };
+    const normalized = raw.error.toLowerCase();
+    const reauthRequired =
+      normalized === 'invalid_grant' || normalized === 'invalid_token' || normalized === 'access_denied';
+    return { ok: false, reason: 'Provider OAuth endpoint returned an error response', reauthRequired };
+  }
+  if (isRecord(raw.error)) {
+    const code = raw.error.code;
+    const reauthRequired = code === 190 || code === 10 || code === 200;
+    return { ok: false, reason: 'Provider OAuth endpoint returned an error object', reauthRequired };
   }
   const accessToken = typeof record.access_token === 'string' ? record.access_token.trim() : '';
   if (!accessToken) return { ok: false, reason: 'Provider OAuth response omitted access_token' };

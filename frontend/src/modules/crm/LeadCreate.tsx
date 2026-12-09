@@ -260,11 +260,12 @@ function RealLeadIntakeForm() {
         )}
 
         {result?.duplicateCandidates && result.duplicateCandidates.length > 0 && (
+          /* I-06: never auto-merge duplicate contacts */
           <Card className="border-amber-300 bg-amber-50/80" data-testid="duplicate-candidates-warning">
             <CardHeader className="pb-2">
               <CardTitle className="flex items-center gap-2 text-sm text-amber-950">
                 <AlertTriangle className="size-4 shrink-0 text-amber-700" />
-                Cảnh báo hồ sơ có thể trùng số điện thoại (I-06 — Không tự động gộp)
+                Cảnh báo hồ sơ có thể trùng số điện thoại — Không tự động gộp
               </CardTitle>
             </CardHeader>
             <CardContent className="space-y-2 text-xs text-amber-950">
@@ -374,7 +375,7 @@ function RealLeadIntakeForm() {
                       onChange={e => setExpectedValueMinor(e.target.value)}
                       placeholder="VD: 12000000"
                     />
-                    <p className="text-xs text-muted-foreground">Giá trị dự kiến của Deal không phải doanh thu đã xác minh (UNKNOWN).</p>
+                    <p className="text-xs text-muted-foreground">Giá trị dự kiến không phải doanh thu đã xác minh (Chưa xác nhận).</p>
                   </div>
                 )}
               </div>
@@ -391,13 +392,14 @@ function RealLeadIntakeForm() {
       </div>
 
       <aside className="h-fit space-y-4">
+        {/* Canonical safeguards enforced in user-friendly business terms (I-01, I-06, I-07, I-08, CE-1). */}
         <div className="rounded-xl border border-teal-100 bg-teal-50/60 p-5">
-          <h2 className="font-semibold text-teal-900">Nguyên tắc chuẩn hóa Native CRM</h2>
+          <h2 className="font-semibold text-teal-900">Nguyên tắc ghi nhận hồ sơ</h2>
           <ul className="mt-3 space-y-2.5 text-xs leading-6 text-teal-900/80">
-            <li><strong>I-01:</strong> Customer 360 và Lead được tách biệt rõ ràng.</li>
-            <li><strong>I-06:</strong> Số điện thoại trùng sẽ cảnh báo để con người kiểm tra, tuyệt đối không tự gộp.</li>
-            <li><strong>I-07:</strong> Mỗi Lead nhận một Lead ID bất biến ngay khi tiếp nhận.</li>
-            <li><strong>I-08 / CE-1:</strong> Tạo Deal hoặc giá trị dự kiến không xác minh doanh thu thực thu.</li>
+            <li><strong>Tách biệt hồ sơ:</strong> Hồ sơ Khách hàng 360 và cơ hội tư vấn (Lead) được lưu tách biệt để bảo toàn lịch sử.</li>
+            <li><strong>Chống gộp nhầm:</strong> Số điện thoại trùng sẽ cảnh báo để nhân sự kiểm tra thủ công, tuyệt đối không tự gộp.</li>
+            <li><strong>Mã hồ sơ cố định:</strong> Mỗi khách tiềm năng có một mã Lead cố định xuyên suốt quá trình chăm sóc.</li>
+            <li><strong>Giá trị dự kiến:</strong> Tạo cơ hội hoặc ước tính giá trị không phải doanh thu đã xác minh.</li>
           </ul>
         </div>
       </aside>
@@ -407,9 +409,9 @@ function RealLeadIntakeForm() {
   return (
     <div data-testid="real-lead-intake-page">
       <PageTitle
-        eyebrow={profile.data?.displayName ? `Native CRM · ${profile.data.displayName}` : 'Native CRM · Tiếp nhận hồ sơ'}
-        title="Tiếp nhận Khách tiềm năng thật"
-        description="Ghi nhận hồ sơ theo trường nghiệp vụ của Workspace và tùy chọn cơ hội có kiểm toán. Không tự động gộp hồ sơ trùng lặp (I-06)."
+        eyebrow={profile.data?.displayName ? `Quản lý khách hàng · ${profile.data.displayName}` : 'Quản lý khách hàng · Tiếp nhận hồ sơ'}
+        title="Tiếp nhận Khách tiềm năng"
+        description="Ghi nhận hồ sơ theo trường nghiệp vụ của không gian làm việc và tùy chọn tạo cơ hội. Hệ thống cảnh báo trùng lặp để nhân sự đối chiếu, không tự động gộp."
         action={<Button variant="outline" render={<Link to="/leads" />}>Danh sách khách tiềm năng</Button>}
       />
 

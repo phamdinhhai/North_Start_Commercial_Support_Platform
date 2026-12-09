@@ -1,5 +1,11 @@
 import { HttpError } from 'ra-core';
 
+export const PANCAKE_PAGE_TOKEN_CONNECTOR_ID = 'pancake-page-token-api';
+export const PANCAKE_REMOTE_MCP_CONNECTOR_ID = 'pancake-remote-mcp';
+export const PANCAKE_POS_CONNECTOR_ID = 'pancake-pos-api';
+export const HUBSPOT_PRIVATE_APP_CONNECTOR_ID = 'hubspot-private-app';
+export const META_SYSTEM_USER_CONNECTOR_ID = 'meta-system-user-token';
+
 export interface DirectCredentialSpec {
   readonly defaultEndpoint: string;
   readonly requiredFields: readonly string[];
@@ -7,6 +13,44 @@ export interface DirectCredentialSpec {
   readonly missingMessage: string;
   readonly resourceLabel: string;
 }
+
+export const DIRECT_CREDENTIAL_CONNECTORS: Readonly<Record<string, DirectCredentialSpec>> = {
+  [PANCAKE_PAGE_TOKEN_CONNECTOR_ID]: {
+    defaultEndpoint: '/v1/integrations/connectors/pancake-token/connect',
+    requiredFields: ['pageId', 'pageAccessToken'],
+    optionalSyntheticBaseUrl: true,
+    missingMessage: 'Vui lòng nhập đầy đủ Page ID và Pancake Page Access Token.',
+    resourceLabel: 'Trang',
+  },
+  [PANCAKE_REMOTE_MCP_CONNECTOR_ID]: {
+    defaultEndpoint: '/v1/integrations/pancake-mcp/connect',
+    requiredFields: ['pageId', 'mcpServerUrl', 'mcpToken'],
+    optionalSyntheticBaseUrl: false,
+    missingMessage: 'Vui lòng nhập đầy đủ Page ID, Pancake Remote MCP URL và MCP Access Token.',
+    resourceLabel: 'Trang',
+  },
+  [PANCAKE_POS_CONNECTOR_ID]: {
+    defaultEndpoint: '/v1/integrations/connectors/pancake-pos/connect',
+    requiredFields: ['shopId', 'posApiKey'],
+    optionalSyntheticBaseUrl: true,
+    missingMessage: 'Vui lòng nhập đầy đủ Pancake POS Shop ID và API Key.',
+    resourceLabel: 'Cửa hàng POS',
+  },
+  [HUBSPOT_PRIVATE_APP_CONNECTOR_ID]: {
+    defaultEndpoint: '/v1/integrations/connectors/hubspot-private-app/connect',
+    requiredFields: ['portalId', 'privateAppToken'],
+    optionalSyntheticBaseUrl: true,
+    missingMessage: 'Vui lòng nhập đầy đủ HubSpot Portal ID và Private App Access Token.',
+    resourceLabel: 'HubSpot Portal',
+  },
+  [META_SYSTEM_USER_CONNECTOR_ID]: {
+    defaultEndpoint: '/v1/integrations/connectors/meta-system-user/connect',
+    requiredFields: ['adAccountId', 'systemUserToken'],
+    optionalSyntheticBaseUrl: true,
+    missingMessage: 'Vui lòng nhập đầy đủ Meta Ad Account ID và System User Access Token.',
+    resourceLabel: 'Tài khoản quảng cáo Meta',
+  },
+};
 
 export interface DirectConnectResult {
   readonly connectionId: string;
@@ -60,6 +104,19 @@ export const destinationRouteByModule: Readonly<Record<string, string>> = {
   'Hộp thư đa kênh': '/inbox',
   'CRM · Khách tiềm năng': '/leads',
 };
+
+export function formatSyncError(cause: unknown): string {
+  if (cause instanceof HttpError) {
+    const code = typeof cause.body?.code === 'string' ? cause.body.code : '';
+    if (cause.status === 403 && code === 'PROVIDER_EXECUTION_DISABLED') return '403 PROVIDER_EXECUTION_DISABLED: Môi trường hiện tại đang tắt thực thi nhà cung cấp. Bật PROVIDER_EXECUTION_MODE hoặc liên hệ quản trị hạ tầng rồi thử lại.';
+    if (cause.status === 403) return `403 ${code || 'FORBIDDEN'}: Cần quyền Quản trị viên (Admin) ở phiên không phải demo để khởi tạo đồng bộ.`;
+    if (cause.status === 409 && code === 'REAUTHORIZATION_REQUIRED') return '409 REAUTHORIZATION_REQUIRED: Kết nối đã bị thu hồi hoặc hết hiệu lực. Cần cấp quyền lại trước khi đồng bộ.';
+    if (cause.status === 409) return `409 ${code || 'CONFLICT'}: Không thể đồng bộ kết nối ở trạng thái hiện tại.`;
+    if (cause.status === 501 && code === 'SYNC_NOT_SUPPORTED') return '501 SYNC_NOT_SUPPORTED: Phương thức kết nối này chưa có bộ thực thi đồng bộ trực tiếp trên máy chủ.';
+    return cause.message || 'Không thể khởi tạo đồng bộ.';
+  }
+  return cause instanceof Error ? cause.message : 'Lỗi mạng khi gọi đồng bộ. Vui lòng thử lại.';
+}
 
 export function formatConnectError(cause: unknown): string {
   if (cause instanceof HttpError) {

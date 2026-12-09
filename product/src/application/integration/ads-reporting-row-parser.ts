@@ -1,0 +1,296 @@
+/**
+ * Strict Ads Reporting Row Classifier & Parser (§4-§5, §8).
+ *
+ * Truthfully separates:
+ * - `valid_reporting`: valid typed reporting observation ready for AdsReportingStore
+ * - `malformed_reporting`: row with reporting intent (metrics/date/currency fields)
+ *   that fails required ID, ISO day, ISO 3-letter currency, or finite non-negative metric checks
+ * - `discovery_preview`: pure campaign discovery metadata (no reporting metric/period fields)
+ */
+
+import { createHash } from 'node:crypto';
+import type { AdsReportingObservationInput, AdsReportingProvider } from '../../ports/ads-reporting';
+import type { ProviderExecutionMode } from '../../ports/runtime-policy';
+
+export interface AdsRowParseContext {
+  readonly workspaceId: string;
+  readonly connectionId: string;
+  readonly connectorId: string;
+  readonly provider: AdsReportingProvider;
+  readonly advertiserScope: string;
+  readonly credentialVersion: number;
+  readonly executionMode: Exclude<ProviderExecutionMode, 'disabled'>;
+  readonly accountCurrency?: string | null;
+  readonly accountTimezone?: string | null;
+  readonly attributionContext?: string | Record<string, unknown> | null;
+  readonly queryShape: string;
+}
+
+export interface ParsedReportingRow {
+  readonly input: AdsReportingObservationInput;
+  readonly nativeDeliveryId: string;
+  readonly provenance: Record<string, unknown>;
+}
+
+export type ClassifiedAdsRow =
+  | { readonly kind: 'valid_reporting'; readonly parsed: ParsedReportingRow }
+  | { readonly kind: 'malformed_reporting'; readonly reason: string }
+  | { readonly kind: 'discovery_preview' };
+
+const ISO_DAY_RE = /^\d{4}-\d{2}-\d{2}$/u;
+const CURRENCY_RE = /^[A-Z]{3}$/u;
+const SAFE_ID_RE = /^[A-Za-z0-9._:/-]{1,160}$/u;
+
+const META_METRIC_KEYS = ['impressions', 'clicks', 'spend', 'reach', 'cpc', 'cpm', 'ctr'] as const;
+const GOOGLE_METRIC_KEYS = ['impressions', 'clicks', 'costMicros', 'cost_micros', 'conversions', 'ctr', 'averageCpc'] as const;
+const TIKTOK_METRIC_KEYS = ['impressions', 'clicks', 'spend', 'conversion', 'conversions', 'cpc', 'cpm', 'ctr'] as const;
+
+const META_INTENT_KEYS = ['date_start', 'date_stop', 'account_currency', 'currency', 'metrics', ...META_METRIC_KEYS] as const;
+const GOOGLE_INTENT_KEYS = ['metrics', 'segments', 'date', 'periodStart', 'periodEnd', 'currency', ...GOOGLE_METRIC_KEYS] as const;
+const TIKTOK_INTENT_KEYS = [
+  'metrics', 'dimensions', 'stat_time_day', 'periodStart', 'periodEnd', 'start_date', 'end_date', 'currency', ...TIKTOK_METRIC_KEYS,
+] as const;
+
+const isRecord = (v: unknown): v is Record<string, unknown> => Boolean(v) && typeof v === 'object' && !Array.isArray(v);
+const hasAnyDefinedKey = (obj: Record<string, unknown>, keys: readonly string[]): boolean =>
+  keys.some((k) => Object.prototype.hasOwnProperty.call(obj, k) && obj[k] !== undefined);
+
+function canonicalize(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(canonicalize);
+  if (!isRecord(value)) return value;
+  const out: Record<string, unknown> = {};
+  for (const key of Object.keys(value).sort()) {
+    if (value[key] !== undefined) out[key] = canonicalize(value[key]);
+  }
+  return out;
+}
+
+function validIsoDay(raw: unknown): string | null {
+  if (typeof raw !== 'string') return null;
+  const candidate = raw.trim().slice(0, 10);
+  if (!ISO_DAY_RE.test(candidate)) return null;
+  const ms = Date.parse(`${candidate}T00:00:00.000Z`);
+  return Number.isFinite(ms) && new Date(ms).toISOString().slice(0, 10) === candidate ? candidate : null;
+}
+
+function validCurrency(raw: unknown): string | null {
+  if (typeof raw !== 'string') return null;
+  const upper = raw.trim().toUpperCase();
+  return CURRENCY_RE.test(upper) ? upper : null;
+}
+
+function validId(raw: unknown): string | null {
+  if (typeof raw === 'number' && Number.isSafeInteger(raw) && raw >= 0) return String(raw);
+  if (typeof raw !== 'string') return null;
+  const trimmed = raw.trim();
+  return SAFE_ID_RE.test(trimmed) ? trimmed : null;
+}
+
+function safeDisplayText(raw: unknown, maxLen: number): string | null {
+  if (typeof raw !== 'string') return null;
+  const cleaned = raw.replace(/[\x00-\x1f\x7f]/g, '').trim().slice(0, maxLen);
+  return cleaned.length > 0 ? cleaned : null;
+}
+
+function parseFiniteMetric(raw: unknown): number | null {
+  if (typeof raw === 'number' && Number.isFinite(raw) && raw >= 0) return raw;
+  if (typeof raw === 'string' && raw.trim() !== '') {
+    const parsed = Number(raw.trim());
+    if (Number.isFinite(parsed) && parsed >= 0) return parsed;
+  }
+  return null;
+}
+
+/**
+ * Strictly extracts non-negative finite metrics.
+ * Returns `null` if ANY present metric value is negative, NaN, Infinity, or non-numeric,
+ * or if no valid metrics are present.
+ */
+function extractStrictMetrics(
+  source: Record<string, unknown>,
+  keys: readonly string[],
+  validateAllNestedKeys: boolean,
+): Record<string, number> | null {
+  const out: Record<string, number> = {};
+  const keySet = new Set(keys);
+  if (validateAllNestedKeys) {
+    for (const k of Object.keys(source)) {
+      if (source[k] === undefined || source[k] === null) continue;
+      if (parseFiniteMetric(source[k]) === null) return null;
+    }
+  }
+  for (const key of keySet) {
+    if (source[key] === undefined || source[key] === null) continue;
+    const value = parseFiniteMetric(source[key]);
+    if (value === null) return null;
+    out[key] = value;
+  }
+  return Object.keys(out).length > 0 ? out : null;
+}
+
+function resolveTimezone(rowTz: unknown, accountTz: string | null | undefined): string {
+  for (const candidate of [rowTz, accountTz]) {
+    if (typeof candidate === 'string' && candidate.trim().length > 0 && candidate.trim().length <= 64 && !/[\x00-\x1f\x7f]/.test(candidate)) {
+      return candidate.trim();
+    }
+  }
+  return 'UNKNOWN';
+}
+
+function resolveAttributionContext(
+  rawRow: Record<string, unknown>,
+  fallback: string | Record<string, unknown> | null | undefined,
+): string | Record<string, unknown> | null {
+  const candidate = rawRow.attribution_setting ?? rawRow.attributionContext ?? rawRow.attribution_window ?? fallback;
+  if (typeof candidate === 'string') return safeDisplayText(candidate, 128);
+  if (isRecord(candidate)) return canonicalize(candidate) as Record<string, unknown>;
+  return null;
+}
+
+function buildDeliveryId(
+  connectorId: string,
+  connectionId: string,
+  nativeResourceId: string,
+  periodStart: string,
+  periodEnd: string,
+  payload: Record<string, unknown>,
+): string {
+  const digest = createHash('sha256').update(JSON.stringify(canonicalize(payload)), 'utf8').digest('hex').slice(0, 24);
+  return `uif-ads:${connectorId}:${connectionId}:${nativeResourceId}:${periodStart}:${periodEnd}:${digest}`;
+}
+
+export function hasReportingIntent(provider: AdsReportingProvider, rawRow: Record<string, unknown>): boolean {
+  if (provider === 'meta-ads') return hasAnyDefinedKey(rawRow, META_INTENT_KEYS);
+  if (provider === 'google-ads') {
+    if (hasAnyDefinedKey(rawRow, GOOGLE_INTENT_KEYS)) return true;
+    const customer = isRecord(rawRow.customer) ? rawRow.customer : null;
+    return Boolean(customer && (customer.currencyCode !== undefined || customer.currency_code !== undefined));
+  }
+  return hasAnyDefinedKey(rawRow, TIKTOK_INTENT_KEYS);
+}
+
+export function classifyAdsRow(ctx: AdsRowParseContext, rawRow: unknown): ClassifiedAdsRow {
+  if (!isRecord(rawRow)) {
+    return { kind: 'malformed_reporting', reason: 'row_not_object' };
+  }
+  if (!hasReportingIntent(ctx.provider, rawRow)) {
+    return { kind: 'discovery_preview' };
+  }
+
+  let nativeResourceId: string | null = null;
+  let periodStart: string | null = null;
+  let periodEnd: string | null = null;
+  let currency: string | null = null;
+  let units = 'provider-native';
+  let metrics: Record<string, number> | null = null;
+  let rowTimezone: unknown = null;
+  let campaignName: string | null = null;
+  let campaignStatus: string | null = null;
+
+  if (ctx.provider === 'meta-ads') {
+    const campaignId = validId(rawRow.campaign_id);
+    if (!campaignId) return { kind: 'malformed_reporting', reason: 'invalid_native_resource_id' };
+    periodStart = validIsoDay(rawRow.date_start);
+    periodEnd = validIsoDay(rawRow.date_stop ?? rawRow.date_start);
+    currency = validCurrency(rawRow.account_currency ?? rawRow.currency ?? ctx.accountCurrency);
+    const metricSource = isRecord(rawRow.metrics) ? rawRow.metrics : rawRow;
+    metrics = extractStrictMetrics(metricSource, META_METRIC_KEYS, isRecord(rawRow.metrics));
+    rowTimezone = rawRow.account_timezone ?? rawRow.timezone;
+    nativeResourceId = `${ctx.advertiserScope}/campaigns/${campaignId}`;
+    units = 'meta-standard';
+    campaignName = safeDisplayText(rawRow.campaign_name, 128);
+    campaignStatus = safeDisplayText(rawRow.campaign_status ?? rawRow.effective_status, 32);
+  } else if (ctx.provider === 'google-ads') {
+    const campaign = isRecord(rawRow.campaign) ? rawRow.campaign : null;
+    const segments = isRecord(rawRow.segments) ? rawRow.segments : null;
+    const customer = isRecord(rawRow.customer) ? rawRow.customer : null;
+    const rawMetrics = isRecord(rawRow.metrics) ? rawRow.metrics : null;
+    const campaignId = validId(campaign?.id ?? rawRow.campaignId);
+    if (!campaignId) return { kind: 'malformed_reporting', reason: 'invalid_native_resource_id' };
+    if (!rawMetrics) return { kind: 'malformed_reporting', reason: 'invalid_metrics' };
+    const segDate = validIsoDay(segments?.date ?? rawRow.date);
+    periodStart = validIsoDay(rawRow.periodStart) ?? segDate;
+    periodEnd = validIsoDay(rawRow.periodEnd) ?? segDate;
+    currency = validCurrency(customer?.currencyCode ?? customer?.currency_code ?? rawRow.currency ?? ctx.accountCurrency);
+    metrics = extractStrictMetrics(rawMetrics, GOOGLE_METRIC_KEYS, true);
+    rowTimezone = customer?.timeZone ?? customer?.time_zone ?? rawRow.accountTimezone;
+    nativeResourceId = `customers/${ctx.advertiserScope}/campaigns/${campaignId}`;
+    units = metrics && ('costMicros' in metrics || 'cost_micros' in metrics) ? 'cost_micros' : 'google-ads-standard';
+    campaignName = safeDisplayText(campaign?.name, 128);
+    campaignStatus = safeDisplayText(campaign?.status, 32);
+  } else {
+    const dimObj = isRecord(rawRow.dimensions) ? rawRow.dimensions : rawRow;
+    const hasNestedMetrics = Object.prototype.hasOwnProperty.call(rawRow, 'metrics') && rawRow.metrics !== undefined;
+    if (hasNestedMetrics && !isRecord(rawRow.metrics)) {
+      return { kind: 'malformed_reporting', reason: 'invalid_metrics' };
+    }
+    const metricObj = isRecord(rawRow.metrics) ? rawRow.metrics : rawRow;
+    const campaignId = validId(dimObj.campaign_id ?? rawRow.campaign_id);
+    if (!campaignId) return { kind: 'malformed_reporting', reason: 'invalid_native_resource_id' };
+    const statDay = validIsoDay(dimObj.stat_time_day ?? rawRow.stat_time_day);
+    periodStart = validIsoDay(rawRow.periodStart ?? rawRow.start_date) ?? statDay;
+    periodEnd = validIsoDay(rawRow.periodEnd ?? rawRow.end_date) ?? statDay;
+    currency = validCurrency(rawRow.currency ?? dimObj.currency ?? ctx.accountCurrency);
+    metrics = extractStrictMetrics(metricObj, TIKTOK_METRIC_KEYS, isRecord(rawRow.metrics));
+    rowTimezone = rawRow.account_timezone ?? rawRow.timezone ?? dimObj.timezone;
+    nativeResourceId = `advertisers/${ctx.advertiserScope}/campaigns/${campaignId}`;
+    units = 'tiktok-standard';
+    campaignName = safeDisplayText(dimObj.campaign_name ?? rawRow.campaign_name, 128);
+    campaignStatus = safeDisplayText(dimObj.campaign_status ?? rawRow.campaign_status, 32);
+  }
+
+  if (!periodStart || !periodEnd || periodEnd < periodStart) {
+    return { kind: 'malformed_reporting', reason: 'invalid_period' };
+  }
+  if (!currency) return { kind: 'malformed_reporting', reason: 'invalid_currency' };
+  if (!metrics) return { kind: 'malformed_reporting', reason: 'invalid_metrics' };
+
+  const accountTimezone = resolveTimezone(rowTimezone, ctx.accountTimezone);
+  const attributionContext = resolveAttributionContext(rawRow, ctx.attributionContext);
+  const dimensions: Record<string, unknown> = { entityLevel: 'campaign', nativeResourceId };
+  const contextDigest: Record<string, unknown> = {
+    connectorId: ctx.connectorId,
+    executionMode: ctx.executionMode,
+    currency,
+    accountTimezone,
+    units,
+    attributionState: 'UNKNOWN',
+    ...(attributionContext !== null ? { attributionContext } : {}),
+  };
+
+  const input: AdsReportingObservationInput = {
+    workspaceId: ctx.workspaceId,
+    connectionId: ctx.connectionId,
+    provider: ctx.provider,
+    credentialVersion: ctx.credentialVersion,
+    nativeResourceId,
+    advertiserScope: ctx.advertiserScope,
+    periodStart,
+    periodEnd,
+    accountTimezone,
+    currency,
+    units,
+    queryShape: ctx.queryShape,
+    dimensions,
+    metrics,
+    contextDigest,
+    completeness: 'unknown',
+  };
+
+  const provenance: Record<string, unknown> = {
+    via: 'uif-ads-connector-bridge',
+    connectorId: ctx.connectorId,
+    executionMode: ctx.executionMode,
+    attributionState: 'UNKNOWN',
+    ...(campaignName ? { campaignName } : {}),
+    ...(campaignStatus ? { campaignStatus } : {}),
+  };
+
+  const nativeDeliveryId = buildDeliveryId(ctx.connectorId, ctx.connectionId, nativeResourceId, periodStart, periodEnd, {
+    dimensions,
+    metrics,
+    contextDigest,
+    provenance,
+  });
+  return { kind: 'valid_reporting', parsed: { input, nativeDeliveryId, provenance } };
+}

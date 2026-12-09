@@ -78,8 +78,14 @@ export interface AttentionSlaPolicySnapshot {
   /** 60..2_592_000 seconds (1 minute to 30 days). */
   readonly firstResponseTargetSeconds: number;
   readonly nextResponseTargetSeconds: number | null;
-  /** 1..99 percent of target elapsed before warning. */
+  /** 1..99 percent of target elapsed before warning (fallback when `breachWarningElapsedSeconds` is unset). */
   readonly breachWarningRatioPercent: number;
+  /**
+   * Optional exact elapsed-seconds warning threshold (e.g. 600s = 10m for a 900s = 15m SLA).
+   * When set, takes authoritative precedence over integer `breachWarningRatioPercent` so warning
+   * fires with zero rounding drift.
+   */
+  readonly breachWarningElapsedSeconds?: number | null;
   readonly ianaTimezone: string;
   readonly weeklySchedule: Readonly<Partial<Record<IsoWeekday, readonly LocalTimeInterval[]>>>;
   readonly holidayOverrides: readonly HolidayOverride[];
@@ -232,6 +238,22 @@ export function validatePolicySnapshot(policy: AttentionSlaPolicySnapshot): void
       'breachWarningRatioPercent must be an integer in 1..99',
     );
   }
+  if (policy.breachWarningElapsedSeconds !== undefined && policy.breachWarningElapsedSeconds !== null) {
+    const minTarget =
+      policy.nextResponseTargetSeconds !== null
+        ? Math.min(policy.firstResponseTargetSeconds, policy.nextResponseTargetSeconds)
+        : policy.firstResponseTargetSeconds;
+    if (
+      !Number.isInteger(policy.breachWarningElapsedSeconds) ||
+      policy.breachWarningElapsedSeconds < 1 ||
+      policy.breachWarningElapsedSeconds >= minTarget
+    ) {
+      throw new AttentionDomainError(
+        'INPUT_INVALID',
+        `breachWarningElapsedSeconds must be an integer in 1..${minTarget - 1}`,
+      );
+    }
+  }
 
   const tzCheck = validateIanaTimezone(policy.ianaTimezone);
   if (!tzCheck.valid) {
@@ -265,6 +287,26 @@ export function validatePolicySnapshot(policy: AttentionSlaPolicySnapshot): void
       validateLocalTimeInterval(iv);
     }
   }
+}
+
+/**
+ * Single authoritative calculation for SLA breach warning elapsed seconds (§13).
+ * Uses exact `breachWarningElapsedSeconds` when configured (zero rounding drift, e.g. 600s for 10m
+ * on a 900s/15m SLA); otherwise falls back to integer `breachWarningRatioPercent`.
+ */
+export function resolveBreachWarningElapsedSeconds(
+  policy: Pick<AttentionSlaPolicySnapshot, 'breachWarningRatioPercent' | 'breachWarningElapsedSeconds'>,
+  targetSeconds: number,
+): number {
+  if (
+    typeof policy.breachWarningElapsedSeconds === 'number' &&
+    Number.isInteger(policy.breachWarningElapsedSeconds) &&
+    policy.breachWarningElapsedSeconds >= 1 &&
+    policy.breachWarningElapsedSeconds < targetSeconds
+  ) {
+    return policy.breachWarningElapsedSeconds;
+  }
+  return Math.max(1, Math.floor((targetSeconds * policy.breachWarningRatioPercent) / 100));
 }
 
 export interface PolicyRevisionApplicationResult {

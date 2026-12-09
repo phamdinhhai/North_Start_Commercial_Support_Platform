@@ -90,13 +90,26 @@ export interface ModelEvidenceCitation {
   readonly quote: string;
 }
 
+export const MODEL_BUDGET_HONESTY_DISCLOSURE =
+  'Application-layer pre-call estimate only; post-call overage detection does NOT prevent already-incurred vendor spend. Real hard spend caps require vendor-side billing limits.' as const;
+
 export interface ModelUsageTelemetry {
   readonly providerId: string;
   readonly modelId: string;
   readonly promptTokens: number;
   readonly completionTokens: number;
   readonly totalTokens: number;
+  /** Pre-call worst-case application estimate (input + maxOutputTokens) enforced BEFORE calling provider. */
+  readonly applicationEstimatedBudgetMicroUsd: number;
+  /** Post-call cost estimate derived from provider-reported token usage. */
+  readonly postCallObservedCostMicroUsd: number;
+  /** Configured per-request application ceiling in micro-USD. */
+  readonly configuredMaxCostMicroUsd: number;
+  /** Backward-compatible alias for `postCallObservedCostMicroUsd`. */
   readonly estimatedCostMicroUsd: number;
+  /** Always false in application code: hard spend caps require vendor-side billing limits. */
+  readonly vendorBillingCapEnforced: false;
+  readonly budgetDisclosure: string;
   readonly latencyMs: number;
   readonly timedOut: boolean;
 }

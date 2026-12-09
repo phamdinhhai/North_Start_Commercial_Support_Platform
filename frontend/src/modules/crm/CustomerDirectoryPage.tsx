@@ -16,6 +16,7 @@ import {
   resolveCustomerDirectoryCapabilities,
 } from './crm-payload-contracts';
 import { OrganizationIdentityPanel } from './OrganizationIdentityPanel';
+import { PosOrdersContextPanel } from './PosOrdersContextPanel';
 import { RepeatEpisodeDialog } from './RepeatEpisodeDialog';
 
 function resolveCustomerId(customer: CrmCustomerRecord): string {
@@ -330,6 +331,7 @@ export function CustomerDirectoryPage() {
       )}
 
       <OrganizationIdentityPanel revision={revision} />
+      <PosOrdersContextPanel revision={revision} />
 
       {createOpen && (
         <Dialog open onOpenChange={open => { if (!open && !busy) setCreateOpen(false); }}>

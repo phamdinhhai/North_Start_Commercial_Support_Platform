@@ -20,6 +20,7 @@ import type {
   WorkflowGovernedActionRecord,
   WorkflowGovernedActionStatus,
   WorkflowGovernedActionType,
+  WorkflowWorkItemCreationMode,
 } from '../domain/automation/workflow-governed-action';
 
 export type WorkflowAutomationErrorCode =
@@ -78,6 +79,10 @@ export interface CreateGovernedActionInput {
   readonly serviceIdentity: typeof WORKFLOW_AUTOMATION_SERVICE_IDENTITY;
   readonly capabilities: readonly WorkflowAutomationCapability[];
   readonly workerTopology: typeof WORKFLOW_WORKER_TOPOLOGY;
+  readonly workItemId: string | null;
+  readonly workItemCreationMode: WorkflowWorkItemCreationMode;
+  readonly workItemAssignedActor?: string | null;
+  readonly workItemStatus?: string | null;
   readonly title: string;
   readonly summary: string;
   readonly recommendedAction: string;
@@ -100,6 +105,57 @@ export interface ResolveGovernedActionInput {
   readonly actorId: string;
   readonly resolutionEvidence: string;
   readonly resolvedAtIso: string;
+  readonly workItemStatus?: string | null;
+}
+
+export interface WorkflowWorkItemExecutionInput {
+  readonly workspaceId: string;
+  readonly leadId: string;
+  readonly idempotencyKey: string;
+  readonly ruleId: string;
+  readonly ruleKey: WorkflowRuleKey;
+  readonly ruleVersion: string;
+  readonly findingId: string;
+  readonly runId: string;
+  readonly title: string;
+  readonly summary: string;
+  readonly recommendedAction: string;
+  readonly serviceIdentity: typeof WORKFLOW_AUTOMATION_SERVICE_IDENTITY;
+  readonly createdAtIso: string;
+}
+
+export interface WorkflowWorkItemExecutionResult {
+  readonly workItemId: string | null;
+  readonly workItemCreationMode: WorkflowWorkItemCreationMode;
+  readonly created: boolean;
+  readonly assignedActor: string | null;
+  readonly workItemStatus: string | null;
+}
+
+export interface WorkflowWorkItemStatusSnapshot {
+  readonly workItemId: string;
+  readonly leadId: string;
+  readonly status: string;
+  readonly actor: string;
+  readonly completionEvidence: string;
+  readonly declaration: string | null;
+  readonly occurredAt: string;
+  readonly evidenceRef: string | null;
+}
+
+/**
+ * Authoritative bridge from Workflow Automation to the Pilot WorkItem store/authority (§14).
+ * Creates real `pilot_work_item` records with deterministic idempotency and reads back live status.
+ */
+export interface WorkflowWorkItemExecutor {
+  createOrGetWorkItem(
+    input: WorkflowWorkItemExecutionInput,
+  ): Promise<WorkflowWorkItemExecutionResult>;
+  getWorkItemStatus(
+    workspaceId: string,
+    leadId: string,
+    workItemId: string,
+  ): Promise<WorkflowWorkItemStatusSnapshot | null>;
 }
 
 export interface CancelGovernedActionInput {
@@ -144,3 +200,4 @@ export interface WorkflowAutomationStore {
 }
 
 export const WORKFLOW_AUTOMATION_STORE = Symbol('WORKFLOW_AUTOMATION_STORE');
+export const WORKFLOW_WORK_ITEM_EXECUTOR = Symbol('WORKFLOW_WORK_ITEM_EXECUTOR');

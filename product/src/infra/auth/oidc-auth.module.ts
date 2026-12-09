@@ -149,12 +149,25 @@ export class OidcAuthModule implements NestModule {
           : this.sessions.prepare(request.raw.headers, request.method);
       const sessionRead = request.method === 'GET' && ['/v1/auth/session', '/auth/session'].includes(pathOnly);
       if (prepared.kind === 'rejected') {
-        if (sessionRead) return reply.header('Cache-Control', 'no-store').send({ authenticated: false, loginAvailable: this.sessions.enabled });
+        if (sessionRead) return reply.header('Cache-Control', 'no-store').send({ authenticated: false, hasMembership: false, pendingInvitationEligible: false, loginAvailable: this.sessions.enabled });
         return reply.code(prepared.status).send({ code: prepared.code, message: 'Session request refused.' });
       }
+      const logoutRoute = request.method === 'POST' &&
+        ['/v1/auth/logout', '/auth/logout', '/v1/auth/logout-sso', '/auth/logout-sso'].includes(pathOnly);
+      const inviteAcceptRoute = request.method === 'POST' &&
+        ['/v1/workspace/invitations/accept', '/workspace/invitations/accept'].includes(pathOnly);
+      // Pre-membership browser sessions may ONLY inspect /auth/session, log out, or accept an invitation.
+      // Every workspace/business route MUST fail closed with 403 WORKSPACE_MEMBERSHIP_REQUIRED.
+      if (prepared.kind === 'pre_membership') {
+        if (sessionRead || logoutRoute || inviteAcceptRoute) return;
+        return reply.code(403).send({
+          statusCode: 403,
+          code: 'WORKSPACE_MEMBERSHIP_REQUIRED',
+          message: 'Workspace membership is required.',
+        });
+      }
       // A revoked membership must not prevent destruction of a valid CSRF-protected browser session.
-      if (prepared.kind === 'session' && request.method === 'POST' &&
-          ['/v1/auth/logout', '/auth/logout', '/v1/auth/logout-sso', '/auth/logout-sso'].includes(request.url.split('?')[0])) return;
+      if (prepared.kind === 'session' && logoutRoute) return;
       let decision: OidcDecision;
       try {
         decision = await authenticator.authenticate(request.raw.headers);
@@ -170,8 +183,6 @@ export class OidcAuthModule implements NestModule {
       if (decision.kind === 'unauthenticated') this.logger.debug(`OIDC rejected: ${decision.reason}`);
       // Invitation acceptance authenticates directly via verified OIDC identity without requiring
       // prior membership in the target workspace (GR02-F05).
-      const inviteAcceptRoute = request.method === 'POST' &&
-        ['/v1/workspace/invitations/accept', '/workspace/invitations/accept'].includes(pathOnly);
       if (inviteAcceptRoute) return;
       const early = earlyReply(decision);
       if (early) return reply.code(early.status).send(early.body);

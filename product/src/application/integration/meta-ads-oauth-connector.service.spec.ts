@@ -253,4 +253,66 @@ describe('MetaAdsOAuthConnectorService', () => {
     expect(preview.persistence.mode).toBe('campaign_discovery_preview');
     expect(preview.syncOutcome).toBe('acquisition_preview');
   });
+
+  it('uses persisted reporting_window checkpoint for incremental time_range across independent restart and fences concurrent checkpoint leases (§8)', async () => {
+    const store: AdsReportingStore = {
+      record: vi.fn(async (input) => ({ ...input, id: 'obs-inc', observedAt: '2026-12-08T01:00:00.000Z' })),
+      recordDelivery: vi.fn(async () => ({ duplicate: false })),
+      revise: vi.fn(async () => ({ revision: 1, conflict: false })),
+      list: vi.fn(async () => []),
+    };
+    const checkpoints = new InMemoryConnectorCheckpointStore();
+    const { source, broker, recorder } = makeHarness('live', true);
+    const insightUrls: string[] = [];
+    const fetcher = vi.fn<MetaGraphHttpFetcher>(async (url) => {
+      if (url.includes('/insights')) {
+        insightUrls.push(url);
+        return {
+          status: 200,
+          ok: true,
+          json: async () => ({
+            data: [{
+              campaign_id: 'cmp-inc', campaign_name: 'Meta Incremental',
+              date_start: '2026-12-07', date_stop: '2026-12-07',
+              account_currency: 'USD', impressions: '900', clicks: '22', spend: '15.00',
+            }],
+          }),
+        };
+      }
+      return { status: 200, ok: true, json: async () => ({ data: [{ id: 'cmp-inc', name: 'Meta Incremental', status: 'ACTIVE' }] }) };
+    });
+
+    const runtime = () => ({ deploymentMode: 'pilot' as const, providerExecutionMode: 'live' as const, liveProvidersAuthorized: true });
+    const service1 = new MetaAdsOAuthConnectorService(
+      source, broker, fetcher, runtime, () => new Date('2026-12-08T01:00:00.000Z'), recorder, new AdsConnectorDestinationBridge(store, checkpoints),
+    );
+    await service1.validateAndConnect(adminCtx, { adAccountId: '2000001', accessToken: TOKEN_V1 });
+
+    // Run 1: cold start (no time_range yet), commits durable checkpoint 2026-12-07
+    const run1 = await service1.syncCampaigns(adminCtx, CONNECTION_ID, { limit: 10 });
+    expect(run1.cursorWatermark).toBe('meta-ads:period:2026-12-07');
+    expect(new URL(insightUrls[0]!).searchParams.get('time_range')).toBeNull();
+
+    // Independent restart: brand-new bridge + connector reading same checkpoint store sends time_range with lookback window
+    const service2 = new MetaAdsOAuthConnectorService(
+      source, broker, fetcher, runtime, () => new Date('2026-12-09T01:00:00.000Z'), recorder, new AdsConnectorDestinationBridge(store, checkpoints),
+    );
+    await service2.syncCampaigns(adminCtx, CONNECTION_ID, { limit: 10, lookbackDays: 2 });
+    expect(new URL(insightUrls[1]!).searchParams.get('time_range')).toBe(
+      JSON.stringify({ since: '2026-12-05', until: '2026-12-09' }),
+    );
+
+    // Lease contention: active foreign lease blocks concurrent sync with CHECKPOINT_LEASE_CONFLICT
+    const foreignLease = await checkpoints.claimLease(
+      { workspaceId: adminCtx.workspaceId, connectionId: CONNECTION_ID, connectorId: META_ADS_OAUTH_CONNECTOR_ID, resourceScope: 'act_2000001' },
+      { leaseOwner: 'other-worker', ttlMs: 30_000 },
+    );
+    expect(foreignLease).not.toBeNull();
+    await expect(service2.syncCampaigns(adminCtx, CONNECTION_ID, { limit: 10 }))
+      .rejects.toMatchObject({ code: 'CHECKPOINT_LEASE_CONFLICT', status: 409 });
+    await checkpoints.releaseLease(
+      { workspaceId: adminCtx.workspaceId, connectionId: CONNECTION_ID, connectorId: META_ADS_OAUTH_CONNECTOR_ID, resourceScope: 'act_2000001' },
+      foreignLease!.leaseToken,
+    );
+  });
 });

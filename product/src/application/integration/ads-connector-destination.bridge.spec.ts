@@ -375,4 +375,75 @@ describe('AdsConnectorDestinationBridge (§4)', () => {
     expect(conflicted).toMatchObject({ contextConflicts: 1 });
     expect(conflicts).toHaveLength(1);
   });
+
+  it('classifies malformed reporting rows separately from campaign discovery metadata and NEVER advances checkpoint when invalidReportingRows/quarantinedRows > 0 (§8)', async () => {
+    const { store, observations } = makeInMemoryAdsStore();
+    const checkpoints = new InMemoryConnectorCheckpointStore();
+    const bridge = new AdsConnectorDestinationBridge(store, checkpoints);
+    const connId = '44444444-4444-4444-8444-444444444401';
+
+    // Mixed batch: 1 valid row + 4 malformed reporting rows (missing ID, bad date, bad currency, negative/NaN metrics)
+    const mixed = await bridge.persistBatch({
+      workspaceId: 'ws-q',
+      connectionId: connId,
+      connectorId: 'meta-ads-oauth',
+      provider: 'meta-ads',
+      advertiserScope: 'act_5555',
+      credentialVersion: 1,
+      executionMode: 'live',
+      rows: [
+        { campaign_id: 'mc-ok', date_start: '2026-12-07', date_stop: '2026-12-07', account_currency: 'USD', impressions: '500', clicks: '12', spend: '9.50' },
+        { date_start: '2026-12-07', date_stop: '2026-12-07', account_currency: 'USD', impressions: '100', spend: '5.00' }, // missing campaign_id
+        { campaign_id: 'mc-bad-date', date_start: '2026-13-99', date_stop: '2026-12-07', account_currency: 'USD', impressions: '100' }, // invalid date
+        { campaign_id: 'mc-bad-cur', date_start: '2026-12-07', date_stop: '2026-12-07', account_currency: 'DOLLAR', impressions: '100' }, // non-ISO currency
+        { campaign_id: 'mc-neg', date_start: '2026-12-07', date_stop: '2026-12-07', account_currency: 'USD', impressions: '100', spend: '-4.25' }, // negative metric
+        { campaign_id: 'mc-nan', date_start: '2026-12-07', date_stop: '2026-12-07', account_currency: 'USD', impressions: '100', clicks: 'NaN' }, // NaN metric
+      ],
+      queryShape: 'meta_ads.oauth.insights.daily',
+      syncedAt: '2026-12-08T10:00:00.000Z',
+    });
+
+    expect(mixed).toMatchObject({
+      recordsFetched: 6,
+      validReportingRows: 1,
+      reportingRowsDetected: 1,
+      invalidReportingRows: 5,
+      quarantinedRows: 5,
+      recordsPersisted: 1,
+      newlyAdmitted: 1,
+      failedRecords: 0,
+      syncOutcome: 'partial_persistence',
+      cursorWatermark: null,
+      checkpointAdvanced: false,
+      mode: 'reporting_observations',
+    });
+    expect(observations).toHaveLength(1);
+    expect(await bridge.readCheckpointWatermark('ws-q', connId, 'meta-ads-oauth', 'act_5555')).toBeNull();
+
+    // All-malformed Google Ads reporting batch -> NOT classified as campaign_discovery_preview, checkpoint NOT advanced
+    const allBad = await bridge.persistBatch({
+      workspaceId: 'ws-q',
+      connectionId: '44444444-4444-4444-8444-444444444402',
+      connectorId: 'google-ads-oauth',
+      provider: 'google-ads',
+      advertiserScope: '1234567890',
+      credentialVersion: 1,
+      executionMode: 'live',
+      rows: [
+        { campaign: { id: 'g-bad' }, segments: { date: '2026-12-07' }, customer: { currencyCode: 'USD' }, metrics: { clicks: '-1' } },
+      ],
+      queryShape: 'google_ads.oauth.campaign_search',
+      syncedAt: '2026-12-08T10:05:00.000Z',
+    });
+    expect(allBad).toMatchObject({
+      recordsFetched: 1,
+      validReportingRows: 0,
+      invalidReportingRows: 1,
+      quarantinedRows: 1,
+      recordsPersisted: 0,
+      syncOutcome: 'retryable_failure',
+      checkpointAdvanced: false,
+      mode: 'reporting_observations',
+    });
+  });
 });

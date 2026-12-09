@@ -1,8 +1,12 @@
 import type { AuthContext } from './auth';
+import type { VerifiedInvitationIdentity } from './workspace-invitation';
 
 export type BrowserHeaders = Record<string, string | string[] | undefined>;
 export interface BrowserSessionView {
   readonly authenticated: boolean;
+  readonly hasMembership?: boolean;
+  readonly pendingInvitationEligible?: boolean;
+  readonly preMembershipIdentity?: VerifiedInvitationIdentity;
   readonly loginAvailable: boolean;
   readonly ssoLogoutAvailable?: boolean;
   readonly devTokensAllowed?: boolean;
@@ -16,7 +20,7 @@ export interface BrowserRedirectResult {
   readonly cookies: readonly string[];
   readonly ssoEndSessionSupported: boolean;
 }
-export type BrowserSessionPreparation = { readonly kind: 'none' | 'session' }
+export type BrowserSessionPreparation = { readonly kind: 'none' | 'session' | 'pre_membership' }
   | { readonly kind: 'rejected'; readonly status: 400 | 401 | 403; readonly code: string };
 export interface BrowserSessionRecord {
   readonly idDigest: string;
@@ -57,6 +61,11 @@ export interface BrowserSessionPort {
   logout(headers: BrowserHeaders): string;
   logoutAsync?(headers: BrowserHeaders): Promise<string>;
   logoutSso?(headers: BrowserHeaders): Promise<BrowserRedirectResult>;
+  resolvePreMembershipIdentity?(headers: BrowserHeaders): Promise<VerifiedInvitationIdentity | null>;
+  upgradePreMembershipSession?(
+    headers: BrowserHeaders,
+    workspaceId: string,
+  ): Promise<{ readonly cookies: readonly string[] } | null>;
 }
 export const BROWSER_SESSION = Symbol('BROWSER_SESSION');
 export class BrowserSessionError extends Error {

@@ -437,4 +437,26 @@ describe('domain/attention/timezone-policy & working-time (T4164-02)', () => {
       expect(conflict.obligation.deadlineUnknownReason).toBe('POLICY_REVISION_CONFLICT');
     });
   });
+
+  describe('Exact breachWarningElapsedSeconds threshold (§13)', () => {
+    it('takes authoritative precedence over integer breachWarningRatioPercent with zero drift (600s on 900s SLA) and validates bounds', () => {
+      const exactPolicy = makePolicy({
+        firstResponseTargetSeconds: 900,
+        breachWarningRatioPercent: 66,
+        breachWarningElapsedSeconds: 600,
+        clockMode: 'elapsed',
+      });
+      expect(() => validatePolicySnapshot(exactPolicy)).not.toThrow();
+      const computed = computeAttentionDeadline({
+        startInstantIso: '2026-12-08T02:00:00.000Z',
+        policy: exactPolicy,
+      });
+      expect(computed.dueAt).toBe('2026-12-08T02:15:00.000Z');
+      expect(computed.breachWarningAt).toBe('2026-12-08T02:10:00.000Z');
+
+      for (const bad of [0, -1, 900, 901, 599.5]) {
+        expect(() => validatePolicySnapshot(makePolicy({ firstResponseTargetSeconds: 900, breachWarningElapsedSeconds: bad }))).toThrow();
+      }
+    });
+  });
 });

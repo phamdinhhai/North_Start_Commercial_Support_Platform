@@ -1,13 +1,17 @@
 import { Module } from '@nestjs/common';
 import { WorkflowAutomationController } from '../api/workflow-automation.controller';
+import { PilotWorkItemExecutor } from '../application/automation/pilot-work-item-executor';
 import { WorkflowAutomationService } from '../application/automation/workflow-automation.service';
 import { InMemoryWorkflowAutomationStore } from '../infra/automation/in-memory-workflow-automation.store';
 import { PgWorkflowAutomationStore } from '../infra/automation/pg-workflow-automation.store';
 import { PostgresModule } from '../infra/postgres/postgres.module';
 import { PostgresService, resolvePilotStoreMode } from '../infra/postgres/postgres.service';
+import { PILOT_STORE, type PilotLoopStore } from '../ports/pilot-loop.store';
 import {
   WORKFLOW_AUTOMATION_STORE,
+  WORKFLOW_WORK_ITEM_EXECUTOR,
   type WorkflowAutomationStore,
+  type WorkflowWorkItemExecutor,
 } from '../ports/workflow-automation';
 import { PilotLoopModule } from './pilot-loop.module';
 
@@ -33,11 +37,20 @@ import { PilotLoopModule } from './pilot-loop.module';
           : new InMemoryWorkflowAutomationStore(),
     },
     {
+      provide: WORKFLOW_WORK_ITEM_EXECUTOR,
+      inject: [PILOT_STORE],
+      useFactory: (pilotStore: PilotLoopStore): WorkflowWorkItemExecutor =>
+        new PilotWorkItemExecutor(pilotStore),
+    },
+    {
       provide: WorkflowAutomationService,
-      inject: [WORKFLOW_AUTOMATION_STORE],
-      useFactory: (store: WorkflowAutomationStore) => new WorkflowAutomationService(store),
+      inject: [WORKFLOW_AUTOMATION_STORE, WORKFLOW_WORK_ITEM_EXECUTOR],
+      useFactory: (
+        store: WorkflowAutomationStore,
+        workItemExecutor: WorkflowWorkItemExecutor,
+      ) => new WorkflowAutomationService(store, () => new Date(), workItemExecutor),
     },
   ],
-  exports: [WORKFLOW_AUTOMATION_STORE, WorkflowAutomationService],
+  exports: [WORKFLOW_AUTOMATION_STORE, WORKFLOW_WORK_ITEM_EXECUTOR, WorkflowAutomationService],
 })
 export class WorkflowAutomationModule {}

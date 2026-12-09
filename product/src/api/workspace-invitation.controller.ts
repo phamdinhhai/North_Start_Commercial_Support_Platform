@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Headers, HttpCode, HttpException, Inject, Optional, Param, Post, Query } from '@nestjs/common';
+import { Body, Controller, Get, Headers, HttpCode, HttpException, Inject, Optional, Param, Post, Query, Res } from '@nestjs/common';
 import { RouteConfig } from '@nestjs/platform-fastify';
 import { WorkspaceInvitationService } from '../application/membership/workspace-invitation.service';
 import {
@@ -10,6 +10,7 @@ import {
   type MembershipAdminConfig,
   type MembershipStore,
 } from '../ports/auth';
+import { BROWSER_SESSION, type BrowserSessionPort } from '../ports/browser-session';
 import {
   VERIFIED_IDENTITY_RESOLVER,
   WORKSPACE_INVITATION_STORE,
@@ -18,12 +19,16 @@ import {
   type WorkspaceInvitationStorePort,
 } from '../ports/workspace-invitation';
 
+interface InvitationReply {
+  header(name: string, value: string | readonly string[]): InvitationReply;
+}
+
 /**
- * Real Workspace Employee Invitation & Verified IdP Provisioning API (GR02-F05 / §10 / ADR-006):
+ * Real Workspace Employee Invitation & Verified IdP Provisioning API (GR02-F05 / §10 / §12 / ADR-006):
  * - `POST /v1/workspace/invitations`            admin/manager creates single-use email invitation
  * - `GET  /v1/workspace/invitations`            admin/manager lists workspace invitations
  * - `POST /v1/workspace/invitations/:id/revoke` admin/manager revokes pending invitation
- * - `POST /v1/workspace/invitations/accept`     verified OIDC identity redeems single-use token
+ * - `POST /v1/workspace/invitations/accept`     verified OIDC identity (Bearer or HttpOnly browser session) redeems single-use token
  */
 @Controller('workspace/invitations')
 export class WorkspaceInvitationController {
@@ -35,6 +40,7 @@ export class WorkspaceInvitationController {
     @Inject(MEMBERSHIP_STORE) membershipStore: MembershipStore,
     @Optional() @Inject(MEMBERSHIP_ADMIN_CONFIG) config?: MembershipAdminConfig | null,
     @Optional() @Inject(VERIFIED_IDENTITY_RESOLVER) private readonly identityResolver?: VerifiedIdentityResolver | null,
+    @Optional() @Inject(BROWSER_SESSION) private readonly sessions?: BrowserSessionPort | null,
   ) {
     this.service = new WorkspaceInvitationService(invitationStore, membershipStore, config ?? null);
   }
@@ -64,12 +70,29 @@ export class WorkspaceInvitationController {
   @RouteConfig({ bodyLimit: 8192 })
   @Post('accept')
   @HttpCode(200)
-  accept(@Headers() headers: Record<string, string | undefined>, @Body() body: unknown) {
+  accept(
+    @Headers() headers: Record<string, string | undefined>,
+    @Body() body: unknown,
+    @Res({ passthrough: true }) reply?: InvitationReply,
+  ) {
     return this.call(async () => {
-      const verifiedIdentity = this.identityResolver
+      let verifiedIdentity = this.identityResolver
         ? await this.identityResolver.resolveVerifiedIdentity(headers)
         : null;
-      return this.service.acceptInvitation(verifiedIdentity, body);
+      let fromPreMembershipSession = false;
+      if (!verifiedIdentity && this.sessions?.resolvePreMembershipIdentity) {
+        verifiedIdentity = await this.sessions.resolvePreMembershipIdentity(headers);
+        fromPreMembershipSession = verifiedIdentity !== null;
+      }
+      const result = await this.service.acceptInvitation(verifiedIdentity, body);
+      if (fromPreMembershipSession && this.sessions?.upgradePreMembershipSession) {
+        const upgraded = await this.sessions.upgradePreMembershipSession(headers, result.membership.workspaceId);
+        if (upgraded && reply) {
+          reply.header('Cache-Control', 'no-store');
+          reply.header('Set-Cookie', upgraded.cookies);
+        }
+      }
+      return result;
     });
   }
 

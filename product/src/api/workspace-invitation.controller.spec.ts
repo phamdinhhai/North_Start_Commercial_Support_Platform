@@ -3,9 +3,12 @@ import { FastifyAdapter, type NestFastifyApplication } from '@nestjs/platform-fa
 import { Test } from '@nestjs/testing';
 import { AppModule } from '../app.module';
 import { MEMBERSHIP_STORE } from '../ports/auth';
+import { BROWSER_SESSION } from '../ports/browser-session';
 import { VERIFIED_IDENTITY_RESOLVER, WORKSPACE_INVITATION_STORE } from '../ports/workspace-invitation';
 import { InMemoryMembershipStore } from '../infra/membership/in-memory-membership.store';
 import { InMemoryWorkspaceInvitationStore } from '../infra/membership/in-memory-workspace-invitation.store';
+import { BrowserSessionService } from '../infra/auth/browser-session.service';
+import type { BrowserSessionConfig } from '../infra/auth/browser-session-config';
 import { JwksKeyStore } from '../infra/auth/jwks-key-store';
 import { OIDC_AUTHENTICATOR } from '../infra/auth/oidc-auth.module';
 import { OidcAuthenticator } from '../infra/auth/oidc-authenticator';
@@ -176,5 +179,213 @@ describe('WorkspaceInvitationController HTTP lifecycle (AUTH_MODE=oidc / GR02-F0
       { inviteToken: inv.body.inviteToken },
     );
     expect(acceptRevoked).toMatchObject({ status: 409, body: { code: 'INVITATION_REVOKED' } });
+  });
+});
+
+describe('WorkspaceInvitationController Browser Pre-Membership OIDC Flow (§12)', () => {
+  let app: NestFastifyApplication;
+  let key: TestSigningKey;
+  let membershipStore: InMemoryMembershipStore;
+  let invitationStore: InMemoryWorkspaceInvitationStore;
+  let nextExchangeIdentity: { sub: string; email?: string; email_verified?: boolean } = {
+    sub: 'new-emp-sub-1',
+    email: 'newemp@northstart.vn',
+    email_verified: true,
+  };
+  const browserConfig: BrowserSessionConfig = {
+    oidc: testConfig(),
+    origin: 'http://127.0.0.1:3100',
+    authorizationEndpoint: 'http://127.0.0.1:3200/authorize',
+    tokenEndpoint: 'http://127.0.0.1:3200/token',
+    clientId: 'north-browser-invite',
+    redirectUri: 'http://127.0.0.1:3100/v1/auth/callback',
+    secure: false,
+  };
+
+  beforeAll(async () => {
+    for (const k of ENV_KEYS) delete process.env[k];
+    Object.assign(process.env, {
+      AUTH_MODE: 'oidc',
+      DEPLOYMENT_MODE: 'test',
+      PILOT_STORE_MODE: 'memory',
+      OIDC_ISSUER: TEST_ISSUER,
+      OIDC_AUDIENCE: TEST_AUDIENCE,
+      OIDC_JWKS_URI: 'https://idp.test.invalid/jwks',
+    });
+    key = await createTestKey('kid-browser-invite');
+    membershipStore = new InMemoryMembershipStore();
+    invitationStore = new InMemoryWorkspaceInvitationStore();
+    await membershipStore.grant({ workspaceId: 'ws-a', issuer: TEST_ISSUER, subject: 'admin-sub', baseRole: 'admin' });
+    const keys = new JwksKeyStore(async () => ({ keys: [key.publicJwk] }), { cacheMaxAgeMs: 600_000, refetchCooldownMs: 30_000 });
+    const authenticator = new OidcAuthenticator(new OidcTokenVerifier(testConfig(), keys), membershipStore);
+    const sessions = new BrowserSessionService(
+      browserConfig,
+      authenticator,
+      async () => {
+        const accessToken = await mintToken(key, {
+          sub: nextExchangeIdentity.sub,
+          extraClaims: {
+            ...(nextExchangeIdentity.email !== undefined ? { email: nextExchangeIdentity.email } : {}),
+            ...(nextExchangeIdentity.email_verified !== undefined ? { email_verified: nextExchangeIdentity.email_verified } : {}),
+          },
+        });
+        return {
+          accessToken,
+          subject: nextExchangeIdentity.sub,
+          expiresAt: Date.now() + 300_000,
+          ...(nextExchangeIdentity.email !== undefined ? { email: nextExchangeIdentity.email } : {}),
+          ...(nextExchangeIdentity.email_verified !== undefined ? { emailVerified: nextExchangeIdentity.email_verified } : {}),
+        };
+      },
+    );
+    app = await boot((b) => {
+      b.overrideProvider(MEMBERSHIP_STORE).useValue(membershipStore);
+      b.overrideProvider(WORKSPACE_INVITATION_STORE).useValue(invitationStore);
+      b.overrideProvider(OIDC_AUTHENTICATOR).useValue(authenticator);
+      b.overrideProvider(VERIFIED_IDENTITY_RESOLVER).useValue(authenticator);
+      b.overrideProvider(BROWSER_SESSION).useValue(sessions);
+    });
+  });
+
+  afterAll(async () => {
+    await app?.close();
+    restore();
+  });
+
+  async function browserLogin(nextPath: string) {
+    const start = await app.inject({ method: 'GET', url: `/auth/login?next=${encodeURIComponent(nextPath)}` });
+    expect(start.statusCode).toBe(302);
+    const state = new globalThis.URL(String(start.headers.location)).searchParams.get('state')!;
+    const loginCookie = start.cookies.find((c) => c.name === 'north_login')!;
+    const cb = await app.inject({
+      method: 'GET',
+      url: `/auth/callback?state=${state}&code=invite-code`,
+      headers: { cookie: `north_login=${loginCookie.value}` },
+    });
+    expect(cb.statusCode).toBe(302);
+    const sessionCookie = cb.cookies.find((c) => c.name === 'north_session')!;
+    return { location: String(cb.headers.location), cookie: `north_session=${sessionCookie.value}` };
+  }
+
+  it('completes pre-membership OIDC browser session -> fail-closed workspace 403 -> CSRF-guarded invite accept -> upgraded workspace session', async () => {
+    const adminToken = await mintToken(key, { sub: 'admin-sub' });
+    const created = await app.inject({
+      method: 'POST',
+      url: URL,
+      headers: { authorization: `Bearer ${adminToken}`, 'content-type': 'application/json' },
+      payload: { inviteeEmail: 'newemp@northstart.vn', displayName: 'Lê Thị Hoa', targetRole: 'sales' },
+    });
+    expect(created.statusCode).toBe(201);
+    const inviteToken = created.json().inviteToken as string;
+
+    // 1. Unprovisioned employee logs in via IdP returning to /v1/app/#/invite/accept
+    nextExchangeIdentity = { sub: 'new-emp-sub-1', email: 'newemp@northstart.vn', email_verified: true };
+    const login = await browserLogin('/v1/app/#/invite/accept');
+    expect(login.location).toBe(`${browserConfig.origin}/v1/app/#/invite/accept`);
+
+    // 2. /auth/session clearly reports pre-membership state without exposing tokens
+    const preView = await app.inject({ method: 'GET', url: '/auth/session', headers: { cookie: login.cookie } });
+    expect(preView.statusCode).toBe(200);
+    expect(preView.json()).toMatchObject({
+      authenticated: true,
+      hasMembership: false,
+      pendingInvitationEligible: true,
+      preMembershipIdentity: {
+        issuer: TEST_ISSUER,
+        subject: 'new-emp-sub-1',
+        email: 'newemp@northstart.vn',
+        emailVerified: true,
+      },
+    });
+    expect(preView.json()).not.toHaveProperty('accessToken');
+    const preCsrf = preView.json().csrfToken as string;
+    expect(preCsrf).toBeTruthy();
+
+    // 3. ALL workspace routes fail closed 403 WORKSPACE_MEMBERSHIP_REQUIRED
+    for (const req of [
+      { method: 'GET' as const, url: '/pilot/queue' },
+      { method: 'GET' as const, url: URL },
+      { method: 'POST' as const, url: URL, headers: { origin: browserConfig.origin, 'x-csrf-token': preCsrf }, payload: { inviteeEmail: 'x@y.vn', targetRole: 'sales' } },
+    ]) {
+      const denied = await app.inject({
+        method: req.method,
+        url: req.url,
+        headers: { cookie: login.cookie, ...(req.headers ?? {}) },
+        ...(req.payload ? { payload: req.payload } : {}),
+      });
+      expect(denied.statusCode).toBe(403);
+      expect(denied.json().code).toBe('WORKSPACE_MEMBERSHIP_REQUIRED');
+    }
+
+    // 4. CSRF required on POST /workspace/invitations/accept; body cannot spoof identity fields
+    const noCsrf = await app.inject({
+      method: 'POST',
+      url: `${URL}/accept`,
+      headers: { cookie: login.cookie, 'content-type': 'application/json' },
+      payload: { inviteToken },
+    });
+    expect(noCsrf.statusCode).toBe(403);
+    expect(noCsrf.json().code).toBe('CSRF_REQUIRED');
+
+    const spoofedBody = await app.inject({
+      method: 'POST',
+      url: `${URL}/accept`,
+      headers: { cookie: login.cookie, origin: browserConfig.origin, 'x-csrf-token': preCsrf, 'content-type': 'application/json' },
+      payload: { inviteToken, email: 'admin@northstart.vn', subject: 'admin-sub' },
+    });
+    expect(spoofedBody.statusCode).toBe(400);
+    expect(spoofedBody.json().code).toBe('INPUT_INVALID');
+
+    // 5. Wrong-identity pre-membership browser session fails closed 403 INVITATION_IDENTITY_MISMATCH
+    nextExchangeIdentity = { sub: 'wrong-emp-sub', email: 'other@northstart.vn', email_verified: true };
+    const wrongLogin = await browserLogin('/v1/app/#/invite/accept');
+    const wrongCsrf = (await app.inject({ method: 'GET', url: '/auth/session', headers: { cookie: wrongLogin.cookie } })).json().csrfToken as string;
+    const wrongAccept = await app.inject({
+      method: 'POST',
+      url: `${URL}/accept`,
+      headers: { cookie: wrongLogin.cookie, origin: browserConfig.origin, 'x-csrf-token': wrongCsrf, 'content-type': 'application/json' },
+      payload: { inviteToken },
+    });
+    expect(wrongAccept.statusCode).toBe(403);
+    expect(wrongAccept.json().code).toBe('INVITATION_IDENTITY_MISMATCH');
+
+    // 6. Matching pre-membership browser session accepts -> provisions membership + upgrades & rotates session cookie
+    const accepted = await app.inject({
+      method: 'POST',
+      url: `${URL}/accept`,
+      headers: { cookie: login.cookie, origin: browserConfig.origin, 'x-csrf-token': preCsrf, 'content-type': 'application/json' },
+      payload: { inviteToken },
+    });
+    expect(accepted.statusCode).toBe(200);
+    expect(accepted.json().membership).toMatchObject({ workspaceId: 'ws-a', baseRole: 'sales', status: 'active' });
+    const upgradedCookieObj = accepted.cookies.find((c) => c.name === 'north_session');
+    expect(upgradedCookieObj).toBeDefined();
+    const upgradedCookie = `north_session=${upgradedCookieObj!.value}`;
+    expect(upgradedCookie).not.toBe(login.cookie);
+
+    // 7. Old pre-membership cookie is immediately invalid (401 SESSION_EXPIRED)
+    expect((await app.inject({ method: 'GET', url: '/pilot/queue', headers: { cookie: login.cookie } })).statusCode).toBe(401);
+
+    // 8. Upgraded cookie has full workspace session with rotated CSRF and immediate workspace API access
+    const fullView = await app.inject({ method: 'GET', url: '/auth/session', headers: { cookie: upgradedCookie } });
+    expect(fullView.statusCode).toBe(200);
+    expect(fullView.json()).toMatchObject({
+      authenticated: true,
+      hasMembership: true,
+      pendingInvitationEligible: false,
+      context: { workspaceId: 'ws-a', role: 'sales' },
+    });
+    expect(fullView.json().csrfToken).not.toBe(preCsrf);
+    expect((await app.inject({ method: 'GET', url: '/pilot/queue', headers: { cookie: upgradedCookie } })).statusCode).toBe(200);
+
+    // 9. Replay with the same token fails closed 409 INVITATION_ALREADY_ACCEPTED
+    const replay = await app.inject({
+      method: 'POST',
+      url: `${URL}/accept`,
+      headers: { cookie: wrongLogin.cookie, origin: browserConfig.origin, 'x-csrf-token': wrongCsrf, 'content-type': 'application/json' },
+      payload: { inviteToken },
+    });
+    expect(replay.statusCode).toBe(409);
+    expect(replay.json().code).toBe('INVITATION_ALREADY_ACCEPTED');
   });
 });

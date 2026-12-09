@@ -68,8 +68,10 @@ export interface PilotAttentionStarterPolicyPreset {
   readonly firstResponseSlaMinutes: 15;
   readonly firstResponseTargetSeconds: 900;
   readonly warningMinutes: 10;
-  /** Integer 1..99 ratio for `AttentionSlaPolicySnapshot`: floor(900s * 66 / 100) = 594s (~10m). */
-  readonly breachWarningRatioPercent: 66;
+  /** Exact authoritative warning threshold in seconds (10m = 600s; zero rounding drift on 15m/900s SLA). */
+  readonly breachWarningElapsedSeconds: 600;
+  /** Legacy integer 1..99 ratio fallback for ratio-only consumers; `breachWarningElapsedSeconds` takes precedence. */
+  readonly breachWarningRatioPercent: 67;
   readonly clockMode: Extract<AttentionClockMode, 'workspace_working_time'>;
   readonly revisionStrategy: Extract<AttentionRevisionStrategy, 'freeze_snapshot'>;
   readonly dstAmbiguityPolicy: Extract<AttentionDstAmbiguityPolicy, 'reject_unknown'>;
@@ -113,7 +115,8 @@ export const PILOT_ATTENTION_STARTER_POLICY: PilotAttentionStarterPolicyPreset =
   firstResponseSlaMinutes: 15,
   firstResponseTargetSeconds: 900,
   warningMinutes: 10,
-  breachWarningRatioPercent: 66,
+  breachWarningElapsedSeconds: 600,
+  breachWarningRatioPercent: 67,
   clockMode: 'workspace_working_time',
   revisionStrategy: 'freeze_snapshot',
   dstAmbiguityPolicy: 'reject_unknown',
@@ -184,6 +187,8 @@ export interface BuildPilotAttentionPolicyInput {
   readonly workingDaysIso?: readonly IsoWeekday[];
   readonly workingInterval?: LocalTimeInterval;
   readonly firstResponseSlaMinutes?: number;
+  readonly warningMinutes?: number;
+  readonly breachWarningElapsedSeconds?: number | null;
   readonly breachWarningRatioPercent?: number;
   readonly clockMode?: AttentionClockMode;
   readonly revisionStrategy?: AttentionRevisionStrategy;
@@ -213,6 +218,17 @@ export function buildPilotAttentionPolicySnapshot(
 
   const firstResponseMinutes =
     input.firstResponseSlaMinutes ?? PILOT_ATTENTION_STARTER_POLICY.firstResponseSlaMinutes;
+  const firstResponseTargetSeconds = Math.round(firstResponseMinutes * 60);
+  const resolvedWarningElapsedSeconds =
+    input.breachWarningElapsedSeconds !== undefined
+      ? input.breachWarningElapsedSeconds
+      : input.warningMinutes !== undefined
+        ? Math.round(input.warningMinutes * 60)
+        : input.breachWarningRatioPercent !== undefined
+          ? null
+          : firstResponseTargetSeconds === PILOT_ATTENTION_STARTER_POLICY.firstResponseTargetSeconds
+            ? PILOT_ATTENTION_STARTER_POLICY.breachWarningElapsedSeconds
+            : null;
 
   const snapshot: AttentionSlaPolicySnapshot = Object.freeze({
     snapshotId: input.snapshotId ?? `${PILOT_ATTENTION_STARTER_POLICY.policyPresetId}-snap-r${input.policyRevision ?? 1}`,
@@ -227,9 +243,12 @@ export function buildPilotAttentionPolicySnapshot(
     nextResponseMode: input.nextResponseMode ?? PILOT_ATTENTION_STARTER_POLICY.nextResponseMode,
     nextResponseTargetSeconds:
       input.nextResponseTargetSeconds ?? PILOT_ATTENTION_STARTER_POLICY.nextResponseTargetSeconds,
-    firstResponseTargetSeconds: Math.round(firstResponseMinutes * 60),
+    firstResponseTargetSeconds,
     breachWarningRatioPercent:
       input.breachWarningRatioPercent ?? PILOT_ATTENTION_STARTER_POLICY.breachWarningRatioPercent,
+    ...(resolvedWarningElapsedSeconds !== null
+      ? { breachWarningElapsedSeconds: resolvedWarningElapsedSeconds }
+      : {}),
     ianaTimezone: input.timezone ?? PILOT_ATTENTION_STARTER_POLICY.timezone,
     weeklySchedule: Object.freeze(weeklySchedule),
     holidayOverrides: Object.freeze([...(input.holidayOverrides ?? [])]),

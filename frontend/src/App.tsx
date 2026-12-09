@@ -1,5 +1,5 @@
 /** Atomic CRM root adaptation: injected North Start providers; no Supabase or persisted cache. */
-import {Suspense,lazy,useEffect,useMemo} from 'react';
+import {Suspense,lazy,useEffect,useMemo,useState} from 'react';
 import {CoreAdminContext,CoreAdminUI,CustomRoutes,Resource,memoryStore} from 'ra-core';
 import {QueryClient} from '@tanstack/react-query';
 import {Route} from 'react-router';
@@ -24,6 +24,9 @@ const AdsPage = lazy(() => import('@/modules/ads/AdsPage'));
 const KnowledgePage = lazy(() => import('@/modules/knowledge/KnowledgePage').then(module => ({ default: module.KnowledgePage })));
 const OperationsCenterPage = lazy(() => import('@/modules/operations/OperationsCenterPage').then(module => ({ default: module.OperationsCenterPage })));
 const RevenueIntelligencePage = lazy(() => import('@/modules/revenue/RevenueIntelligencePage').then(module => ({ default: module.RevenueIntelligencePage })));
+const InviteAcceptPage = lazy(() => import('@/modules/settings/InviteAcceptPage').then(module => ({ default: module.InviteAcceptPage })));
+
+const isInviteAcceptHash = (hash: string) => /^#\/invite\/accept(?:[?/]|$)/.test(hash);
 
 const RouteFallback = (
   <div role="status" aria-live="polite" className="grid min-h-[40vh] place-items-center text-sm text-muted-foreground">
@@ -31,7 +34,22 @@ const RouteFallback = (
   </div>
 );
 
-function Workspace(){const {session,generation}=useSession();return session.authenticated?<WorkspaceAdmin key={generation}/>:<LoginPage/>;}
+function Workspace() {
+  const { session, generation } = useSession();
+  const [hash, setHash] = useState(() => (typeof window !== 'undefined' ? window.location.hash : ''));
+  useEffect(() => {
+    const onHash = () => setHash(window.location.hash);
+    window.addEventListener('hashchange', onHash);
+    return () => window.removeEventListener('hashchange', onHash);
+  }, []);
+  if (isInviteAcceptHash(hash)) {
+    return <Suspense fallback={RouteFallback}><InviteAcceptPage /></Suspense>;
+  }
+  if (session.authenticated && session.hasMembership === false) {
+    return <Suspense fallback={RouteFallback}><InviteAcceptPage /></Suspense>;
+  }
+  return session.authenticated ? <WorkspaceAdmin key={generation} /> : <LoginPage />;
+}
 function WorkspaceAdmin() {
   const { session } = useSession();
   const queryClient = useMemo(() => new QueryClient({

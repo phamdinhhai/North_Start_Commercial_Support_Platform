@@ -1,0 +1,272 @@
+import type { AuthContext } from '../../ports/auth';
+import type { CredentialBrokerPort } from '../../ports/connector-credential-bundle';
+import type { ProviderExecutionMode, RuntimeClassification } from '../../ports/runtime-policy';
+import type { SourceConnection } from '../../ports/source-observation';
+import type { DiscoveredOAuthResource, OAuthFetcher } from './oauth-grant-lifecycle';
+import {
+  parsePublicBaseUrl,
+  type DeploymentOAuthClientConfig,
+  type StrategicOAuthConnectorId,
+  type StrategicOAuthProviderDefinition,
+} from './oauth-provider-descriptors';
+
+export const OAUTH_AUTHORIZATION_FLOW_SERVICE = Symbol('OAUTH_AUTHORIZATION_FLOW_SERVICE');
+
+export type OAuthFlowErrorCode =
+  | 'UNAUTHORIZED'
+  | 'FORBIDDEN'
+  | 'INPUT_INVALID'
+  | 'UNSUPPORTED_OAUTH_CONNECTOR'
+  | 'OAUTH_APP_NOT_CONFIGURED'
+  | 'OAUTH_CUSTODY_UNAVAILABLE'
+  | 'PROVIDER_EXECUTION_DISABLED'
+  | 'OAUTH_CONSENT_DENIED'
+  | 'OAUTH_PROVIDER_ERROR'
+  | 'OAUTH_STATE_INVALID'
+  | 'OAUTH_STATE_REPLAYED'
+  | 'OAUTH_STATE_EXPIRED'
+  | 'OAUTH_STATE_MISMATCH'
+  | 'OAUTH_SCOPES_INSUFFICIENT'
+  | 'OAUTH_TOKEN_EXCHANGE_FAILED'
+  | 'OAUTH_TOKEN_REFRESH_FAILED'
+  | 'OAUTH_GRANT_NOT_FOUND'
+  | 'OAUTH_GRANT_EXPIRED'
+  | 'OAUTH_GRANT_MISMATCH'
+  | 'OAUTH_GRANT_ALREADY_ACTIVATING'
+  | 'OAUTH_RESOURCE_DISCOVERY_FAILED'
+  | 'OAUTH_RESOURCE_NOT_AUTHORIZED'
+  | 'CONNECTION_NOT_FOUND'
+  | 'REAUTHORIZATION_REQUIRED';
+
+export class OAuthFlowError extends Error {
+  constructor(
+    readonly code: OAuthFlowErrorCode,
+    readonly status: number,
+    message: string,
+    readonly details?: Readonly<Record<string, unknown>>,
+  ) {
+    super(message);
+    this.name = 'OAuthFlowError';
+  }
+}
+
+export interface OAuthSourceConnectionPort {
+  createConnection(ctx: AuthContext, input: Pick<SourceConnection, 'provider' | 'route' | 'pageId'>): Promise<SourceConnection>;
+  connection(ctx: AuthContext, id: string): Promise<SourceConnection>;
+  revokeConnection(ctx: AuthContext, id: string): Promise<SourceConnection>;
+}
+
+export interface OAuthConnectorStatus {
+  readonly connectorId: StrategicOAuthConnectorId;
+  readonly providerFamily: StrategicOAuthProviderDefinition['providerFamily'];
+  readonly displayName: string;
+  readonly configured: boolean;
+  readonly mode: 'interactive_oauth' | 'token_paste_only';
+  readonly fallbackConnectEndpoint: string;
+  readonly redirectUri: string | null;
+  readonly pkceRequired: boolean;
+  readonly pkceMethod: 'S256' | 'none';
+  readonly appPermissionsModel: StrategicOAuthProviderDefinition['appPermissionsModel'];
+  readonly requestedScopes: readonly string[];
+  readonly scopes: readonly string[];
+  readonly clientIdParam: StrategicOAuthProviderDefinition['clientIdParam'];
+  readonly callbackCodeParam: StrategicOAuthProviderDefinition['callbackCodeParam'];
+  readonly providerScopeIsReadOnly: boolean;
+  readonly readOnlyEnforcement: StrategicOAuthProviderDefinition['readOnlyEnforcement'];
+  readonly additionalCredentialsRequired: readonly string[];
+  readonly refreshStrategy: StrategicOAuthProviderDefinition['refreshStrategy'];
+  readonly resourceDiscoveryKind: StrategicOAuthProviderDefinition['resourceDiscoveryKind'];
+  readonly grantedScopesValidation: StrategicOAuthProviderDefinition['grantedScopesValidation'];
+  readonly stateStoreDurability: 'process_local_single_instance';
+  readonly missingEnvVars: readonly string[];
+  readonly disclosure: string;
+}
+
+export interface StartOAuthResult {
+  readonly connectorId: StrategicOAuthConnectorId;
+  readonly providerFamily: StrategicOAuthProviderDefinition['providerFamily'];
+  readonly authorizeUrl: string;
+  readonly stateExpiresAt: string;
+  readonly pkceRequired: boolean;
+  readonly pkceMethod: 'S256' | 'none';
+  readonly callbackCodeParam: StrategicOAuthProviderDefinition['callbackCodeParam'];
+  readonly requestedScopes: readonly string[];
+  readonly scopes: readonly string[];
+  readonly stateStoreDurability: 'process_local_single_instance';
+}
+
+export interface OAuthPendingGrantSummary {
+  readonly grantId: string;
+  readonly connectorId: StrategicOAuthConnectorId;
+  readonly providerFamily: StrategicOAuthProviderDefinition['providerFamily'];
+  readonly workspaceId: string;
+  readonly actorUserId: string;
+  readonly tokenType: string;
+  readonly expiresAt: string | null;
+  readonly grantExpiresAt: string;
+  readonly hasRefreshToken: boolean;
+  readonly grantedScopes: readonly string[];
+  readonly scopes: readonly string[];
+  readonly additionalCredentialsRequired: readonly string[];
+  readonly resourceDiscoveryKind: StrategicOAuthProviderDefinition['resourceDiscoveryKind'];
+  readonly stateStoreDurability: 'process_local_single_instance';
+}
+
+export interface OAuthBrowserCallbackResult {
+  readonly ok: boolean;
+  readonly redirectUrl: string;
+  readonly grantId?: string;
+  readonly connectorId?: StrategicOAuthConnectorId;
+  readonly errorCode?: OAuthFlowErrorCode;
+}
+
+export interface OAuthDiscoveredResourcesResult {
+  readonly grantId: string;
+  readonly connectorId: StrategicOAuthConnectorId;
+  readonly providerFamily: StrategicOAuthProviderDefinition['providerFamily'];
+  readonly resourceDiscoveryKind: StrategicOAuthProviderDefinition['resourceDiscoveryKind'];
+  readonly resources: readonly DiscoveredOAuthResource[];
+  readonly additionalCredentialsRequired: readonly string[];
+  readonly providerScopeIsReadOnly: boolean;
+  readonly readOnlyEnforcement: StrategicOAuthProviderDefinition['readOnlyEnforcement'];
+  readonly grantExpiresAt: string;
+}
+
+export interface OAuthActivateGrantResult {
+  readonly status: 'ACTIVE';
+  readonly connectionId: string;
+  readonly connectorId: StrategicOAuthConnectorId;
+  readonly provider: SourceConnection['provider'];
+  readonly resourceId: string;
+  readonly credentialVersion: number;
+  readonly executionMode: Exclude<ProviderExecutionMode, 'disabled'>;
+  readonly grantedScopes: readonly string[];
+  readonly expiresAt: string | null;
+  readonly providerScopeIsReadOnly: boolean;
+  readonly readOnlyEnforcement: StrategicOAuthProviderDefinition['readOnlyEnforcement'];
+  readonly activatedAt: string;
+}
+
+export interface OAuthRefreshConnectionResult {
+  readonly status: 'refreshed';
+  readonly connectionId: string;
+  readonly connectorId: StrategicOAuthConnectorId;
+  readonly credentialVersion: number;
+  readonly expiresAt: string | null;
+  readonly refreshTokenRotated: boolean;
+  readonly hasRefreshToken: boolean;
+  readonly scopes: readonly string[];
+  readonly refreshedAt: string;
+}
+
+export interface OAuthAuthorizationFlowOptions {
+  readonly env?: NodeJS.ProcessEnv;
+  readonly fetcher?: OAuthFetcher;
+  readonly now?: () => number;
+  readonly stateTtlMs?: number;
+  readonly grantTtlMs?: number;
+  readonly maxPendingStates?: number;
+  readonly maxPendingGrants?: number;
+  readonly requestTimeoutMs?: number;
+  readonly sourceIntegration?: OAuthSourceConnectionPort | null;
+  readonly credentialBroker?: CredentialBrokerPort | null;
+  readonly resolveRuntime?: () => Pick<RuntimeClassification, 'deploymentMode' | 'providerExecutionMode' | 'liveProvidersAuthorized'>;
+}
+
+export function mapOAuthGrantLookupError(reason: 'not_found' | 'expired' | 'mismatch'): OAuthFlowError {
+  if (reason === 'expired') return new OAuthFlowError('OAUTH_GRANT_EXPIRED', 410, 'Pending OAuth grant has expired; restart authorization');
+  if (reason === 'mismatch') return new OAuthFlowError('OAUTH_GRANT_MISMATCH', 403, 'Pending OAuth grant does not belong to this workspace or actor');
+  return new OAuthFlowError('OAUTH_GRANT_NOT_FOUND', 404, 'Pending OAuth grant was not found or has already been consumed');
+}
+
+export function mapOAuthSourceError(error: unknown): OAuthFlowError {
+  const code = error && typeof error === 'object' && 'code' in error ? String((error as { code: unknown }).code) : '';
+  const message = error instanceof Error ? error.message : 'Source integration service failed';
+  if (code === 'CONNECTION_NOT_FOUND') return new OAuthFlowError('CONNECTION_NOT_FOUND', 404, message);
+  if (code === 'SOURCE_SCOPE_MISMATCH') return new OAuthFlowError('PROVIDER_EXECUTION_DISABLED', 403, message);
+  if (code === 'UNAUTHORIZED') return new OAuthFlowError('UNAUTHORIZED', 401, message);
+  if (code === 'FORBIDDEN') return new OAuthFlowError('FORBIDDEN', 403, message);
+  if (code === 'INPUT_INVALID') return new OAuthFlowError('INPUT_INVALID', 400, message);
+  return new OAuthFlowError('OAUTH_CUSTODY_UNAVAILABLE', 503, 'Source integration service failed');
+}
+
+export function mapOAuthBrokerError(error: unknown): OAuthFlowError {
+  const code = error && typeof error === 'object' && 'code' in error ? String((error as { code: unknown }).code) : '';
+  const message = error instanceof Error ? error.message : 'Credential custody operation failed';
+  if (code === 'CREDENTIAL_REVOKED' || code === 'CREDENTIAL_EXPIRED' || code === 'CREDENTIAL_CONNECTION_INACTIVE') {
+    return new OAuthFlowError('REAUTHORIZATION_REQUIRED', 409, 'OAuth credential is expired or revoked; reauthorization required');
+  }
+  if (code === 'CREDENTIAL_NOT_FOUND') return new OAuthFlowError('CONNECTION_NOT_FOUND', 404, message);
+  if (code === 'FORBIDDEN' || code === 'CREDENTIAL_SCOPE_MISMATCH' || code === 'CREDENTIAL_CAPABILITY_DENIED') {
+    return new OAuthFlowError('FORBIDDEN', 403, message);
+  }
+  return new OAuthFlowError('OAUTH_CUSTODY_UNAVAILABLE', 503, 'Credential custody operation failed');
+}
+
+export function inspectDeploymentOAuthConfig(
+  env: NodeJS.ProcessEnv,
+  provider: StrategicOAuthProviderDefinition,
+): { readonly config: DeploymentOAuthClientConfig | null; readonly missingEnvVars: string[] } {
+  const clientIdKey = `OAUTH_${provider.envPrefix}_CLIENT_ID`;
+  const clientSecretKey = `OAUTH_${provider.envPrefix}_CLIENT_SECRET`;
+  const clientId = (env[clientIdKey] ?? '').trim();
+  const clientSecret = (env[clientSecretKey] ?? '').trim();
+  const publicBaseUrl = parsePublicBaseUrl(env);
+  const missingEnvVars: string[] = [];
+  if (!clientId) missingEnvVars.push(clientIdKey);
+  if (!clientSecret) missingEnvVars.push(clientSecretKey);
+  if (!publicBaseUrl) missingEnvVars.push('PUBLIC_BASE_URL');
+  if (missingEnvVars.length > 0) return { config: null, missingEnvVars };
+  return {
+    config: { clientId, clientSecret, redirectUri: `${publicBaseUrl}/v1/integrations/oauth/${provider.connectorId}/callback` },
+    missingEnvVars: [],
+  };
+}
+
+export function requireDeploymentOAuthConfig(
+  env: NodeJS.ProcessEnv,
+  provider: StrategicOAuthProviderDefinition,
+): DeploymentOAuthClientConfig {
+  const inspection = inspectDeploymentOAuthConfig(env, provider);
+  if (!inspection.config) {
+    throw new OAuthFlowError(
+      'OAUTH_APP_NOT_CONFIGURED',
+      503,
+      `Interactive OAuth app is not configured for ${provider.connectorId}; use token-paste fallback at ${provider.fallbackConnectEndpoint}`,
+      {
+        connectorId: provider.connectorId,
+        mode: 'token_paste_only',
+        fallbackConnectEndpoint: provider.fallbackConnectEndpoint,
+        missingEnvVars: inspection.missingEnvVars,
+      },
+    );
+  }
+  return inspection.config;
+}
+
+export async function performOAuthTokenHttpCall(input: {
+  readonly fetcher: OAuthFetcher;
+  readonly url: string;
+  readonly init: RequestInit;
+  readonly timeoutMs: number;
+  readonly errorCode: 'OAUTH_TOKEN_EXCHANGE_FAILED' | 'OAUTH_TOKEN_REFRESH_FAILED';
+  readonly allowAuthErrorJson: boolean;
+}): Promise<{ readonly status: number; readonly raw: unknown }> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), input.timeoutMs);
+  try {
+    const response = await input.fetcher(input.url, { ...input.init, signal: controller.signal });
+    if (!response.ok) {
+      if (input.allowAuthErrorJson && (response.status === 400 || response.status === 401 || response.status === 403)) {
+        return { status: response.status, raw: await response.json().catch(() => ({})) };
+      }
+      throw new OAuthFlowError(input.errorCode, 502, `Provider OAuth token endpoint returned HTTP ${response.status}`);
+    }
+    return { status: response.status, raw: await response.json() };
+  } catch (error) {
+    if (error instanceof OAuthFlowError) throw error;
+    throw new OAuthFlowError(input.errorCode, 502, 'Provider OAuth token request failed');
+  } finally {
+    clearTimeout(timer);
+  }
+}

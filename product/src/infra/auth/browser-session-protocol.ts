@@ -6,7 +6,13 @@ import { httpJwksFetcher, JwksKeyStore } from './jwks-key-store';
 import { OidcTokenVerifier } from './oidc-token-verifier';
 import { boundedResponseText } from './bounded-response';
 
-export interface BrowserTokenSet { readonly accessToken: string; readonly subject: string; readonly expiresAt: number }
+export interface BrowserTokenSet {
+  readonly accessToken: string;
+  readonly subject: string;
+  readonly expiresAt: number;
+  readonly email?: string;
+  readonly emailVerified?: boolean;
+}
 export interface BrowserCodeExchange { (code: string, verifier: string, nonce: string): Promise<BrowserTokenSet> }
 export const digestOpaque = (value: string): string => createHash('sha256').update(value).digest('hex');
 export function equalOpaque(a: string, b: string): boolean {
@@ -42,7 +48,17 @@ export function codeExchange(config: BrowserSessionConfig): BrowserCodeExchange 
         (payload.azp !== undefined && payload.azp !== config.clientId)) throw new BrowserSessionError('LOGIN_TOKEN_INVALID', 401);
     const access = await new OidcTokenVerifier(config.oidc, keys).verify(parsed.access_token);
     if (!access.ok || access.principal.subject !== payload.sub) throw new BrowserSessionError('LOGIN_TOKEN_INVALID', 401);
-    return { accessToken: parsed.access_token, subject: payload.sub,
-      expiresAt: Math.min(Number(payload.exp) * 1000, Date.now() + Number(parsed.expires_in) * 1000) };
+    const rawEmail = payload.email;
+    const email = typeof rawEmail === 'string' && rawEmail.trim().length > 0 && rawEmail.length <= 320 && !/[\u0000-\u001f\u007f]/.test(rawEmail)
+      ? rawEmail.trim()
+      : undefined;
+    const emailVerified = typeof payload.email_verified === 'boolean' ? payload.email_verified : undefined;
+    return {
+      accessToken: parsed.access_token,
+      subject: payload.sub,
+      expiresAt: Math.min(Number(payload.exp) * 1000, Date.now() + Number(parsed.expires_in) * 1000),
+      ...(email !== undefined ? { email } : {}),
+      ...(emailVerified !== undefined ? { emailVerified } : {}),
+    };
   };
 }

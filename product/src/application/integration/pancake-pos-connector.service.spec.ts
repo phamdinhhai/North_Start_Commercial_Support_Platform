@@ -221,9 +221,22 @@ describe('PancakePosConnectorService', () => {
       verifiedRevenueMutated: false,
     });
 
-    // Second sync passes updated_at_min watermark and classifies replay honestly
+    // Second sync passes updated_at_min + updated_since watermark, filters stale orders (< watermark), and classifies replay honestly
     const second = await handler.execute(adminCtx, conn!);
     expect(second.syncOutcome).toBe('replayed_no_new_records');
+    expect(second.counts?.recordsPersisted).toBe(1); // ord-10 (08:30 < 08:45) filtered out; ord-11 (08:45) replayed
     expect(fetcher.mock.calls.some(([u]) => u.includes('updated_at_min=2026-12-07T08%3A45%3A00.000Z'))).toBe(true);
+    expect(fetcher.mock.calls.some(([u]) => u.includes('updated_since=2026-12-07T08%3A45%3A00.000Z'))).toBe(true);
+
+    // Concurrent lease contention -> fenced with CHECKPOINT_LEASE_CONFLICT (SYNC_LEASE_CONFLICT on handler)
+    const foreignLease = await checkpoints.claimLease(
+      { workspaceId: adminCtx.workspaceId, connectionId: CONNECTION_ID, connectorId: PANCAKE_POS_CONNECTOR_ID, resourceScope: 'shop-1001' },
+      { leaseOwner: 'other-worker', ttlMs: 30_000 },
+    );
+    expect(foreignLease).not.toBeNull();
+    await expect(service.syncShopContext(adminCtx, CONNECTION_ID, { limit: 10 }))
+      .rejects.toMatchObject({ code: 'CHECKPOINT_LEASE_CONFLICT', status: 409 });
+    await expect(handler.execute(adminCtx, conn!))
+      .rejects.toMatchObject({ code: 'SYNC_LEASE_CONFLICT', status: 409 });
   });
 });

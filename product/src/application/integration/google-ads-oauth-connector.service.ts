@@ -16,6 +16,12 @@ import {
   formatAdsSyncNextAction,
   type AdsBridgePersistResult,
 } from './ads-connector-destination.bridge';
+import {
+  buildSyncLeaseOwner,
+  DEFAULT_CHECKPOINT_LEASE_TTL_MS,
+  isCheckpointLeaseConflict,
+  normalizeLookbackDays,
+} from './connector-checkpoint-window';
 import { AesGcmCredentialBroker, deriveCustodyKeyFromEnv } from './aes-gcm-credential-broker';
 
 export const GOOGLE_ADS_OAUTH_CONNECTOR_SERVICE = Symbol('GOOGLE_ADS_OAUTH_CONNECTOR_SERVICE');
@@ -34,6 +40,7 @@ export type GoogleAdsOAuthConnectorErrorCode =
   | 'UNAUTHORIZED' | 'FORBIDDEN' | 'INPUT_INVALID' | 'PROVIDER_EXECUTION_DISABLED'
   | 'BASE_URL_NOT_ALLOWED' | 'TOKEN_VALIDATION_FAILED' | 'CONNECTION_NOT_FOUND'
   | 'CONNECTION_REVOKED' | 'CREDENTIAL_REVOKED' | 'CREDENTIAL_VERSION_CONFLICT'
+  | 'CHECKPOINT_LEASE_CONFLICT'
   | 'PROVIDER_UNAVAILABLE' | 'PROVIDER_RESPONSE_INVALID' | 'SOURCE_INTEGRATION_DISABLED';
 
 export class GoogleAdsOAuthConnectorError extends Error {
@@ -66,7 +73,9 @@ export interface RotateGoogleAdsOAuthInput {
   readonly accessToken: string; readonly developerToken?: string; readonly loginCustomerId?: string;
   readonly baseUrl?: string; readonly expectedVersion?: number;
 }
-export interface SyncGoogleAdsOAuthInput { readonly limit?: number; }
+export interface SyncGoogleAdsOAuthInput {
+  readonly limit?: number; readonly lookbackDays?: number; readonly leaseOwner?: string; readonly leaseTtlMs?: number;
+}
 export interface GoogleAdsOAuthConnectionResult {
   readonly connectionId: string; readonly provider: 'google-ads'; readonly connectorId: typeof GOOGLE_ADS_OAUTH_CONNECTOR_ID;
   readonly authStrategy: 'oauth2-bundle'; readonly customerId: string; readonly loginCustomerId: string | null;
@@ -106,6 +115,7 @@ const SOURCE_ERROR_MAP: Readonly<Record<string, [GoogleAdsOAuthConnectorErrorCod
 const SYNC_ERROR_MAP: Readonly<Record<string, [IntegrationSyncError['code'], number]>> = {
   CREDENTIAL_REVOKED: ['REAUTHORIZATION_REQUIRED', 409], CONNECTION_REVOKED: ['REAUTHORIZATION_REQUIRED', 409],
   TOKEN_VALIDATION_FAILED: ['REAUTHORIZATION_REQUIRED', 409], PROVIDER_EXECUTION_DISABLED: ['PROVIDER_EXECUTION_DISABLED', 403],
+  CHECKPOINT_LEASE_CONFLICT: ['SYNC_LEASE_CONFLICT', 409],
   UNAUTHORIZED: ['UNAUTHORIZED', 401], FORBIDDEN: ['FORBIDDEN', 403],
   CONNECTION_NOT_FOUND: ['CONNECTION_NOT_FOUND', 404], SOURCE_INTEGRATION_DISABLED: ['SOURCE_INTEGRATION_DISABLED', 404],
 };
@@ -260,50 +270,65 @@ export class GoogleAdsOAuthConnectorService {
     if (!Number.isSafeInteger(limit) || limit < 1 || limit > MAX_CAMPAIGNS_PER_SYNC) {
       throw new GoogleAdsOAuthConnectorError('INPUT_INVALID', 400, `limit must be between 1 and ${MAX_CAMPAIGNS_PER_SYNC}`);
     }
+    let lookbackDays: number;
+    try { lookbackDays = normalizeLookbackDays(input.lookbackDays); }
+    catch (err) { throw new GoogleAdsOAuthConnectorError('INPUT_INVALID', 400, (err as Error).message); }
     const connection = await this.loadActiveConnection(actor, connectionId);
     this.assertConnectionExecutionMode(connection, executionMode);
     const lease = await this.resolveLease(actor, connection, 'sync', executionMode);
     const baseUrl = resolveAllowedGoogleAdsBaseUrl(executionMode, lease.bundle.baseUrl);
-    const rows = (await this.executeGaqlSearch(
-      baseUrl, connection.pageId, lease.bundle.accessToken, lease.bundle.developerToken, lease.bundle.loginCustomerId, limit, 'reporting',
-    )).slice(0, limit);
-    const syncedAt = this.now().toISOString();
-    const persistence = await this.destinationBridge.persistBatch({
-      workspaceId: actor.workspaceId,
-      connectionId: connection.id,
-      connectorId: GOOGLE_ADS_OAUTH_CONNECTOR_ID,
-      provider: 'google-ads',
-      advertiserScope: connection.pageId,
-      credentialVersion: lease.metadata.credentialVersion,
-      executionMode,
-      rows,
-      queryShape: 'google_ads.oauth.campaign_search',
-      syncedAt,
-    });
-    return {
-      connectionId: connection.id, provider: 'google-ads', connectorId: GOOGLE_ADS_OAUTH_CONNECTOR_ID,
-      customerId: connection.pageId, executionMode, campaignsCount: rows.length,
-      attributionState: 'UNKNOWN', adMutationsAttempted: 0, completeness: 'UNKNOWN', syncedAt,
-      persistence, syncOutcome: persistence.syncOutcome, cursorWatermark: persistence.cursorWatermark,
+    const syncedAtDate = this.now();
+    const syncedAt = syncedAtDate.toISOString();
+    const cpKey = {
+      workspaceId: actor.workspaceId, connectionId: connection.id,
+      connectorId: GOOGLE_ADS_OAUTH_CONNECTOR_ID, resourceScope: connection.pageId,
     };
+    const leaseOwner = buildSyncLeaseOwner(GOOGLE_ADS_OAUTH_CONNECTOR_ID, actor.userId, input.leaseOwner);
+    const leaseTtlMs = input.leaseTtlMs ?? DEFAULT_CHECKPOINT_LEASE_TTL_MS;
+
+    try {
+      return await this.destinationBridge.withCheckpointLease(cpKey, leaseOwner, leaseTtlMs, async (checkpointLease) => {
+        const inc = await this.destinationBridge.readIncrementalWindow(cpKey, { now: syncedAtDate, lookbackDays });
+        const rows = (await this.executeGaqlSearch(
+          baseUrl, connection.pageId, lease.bundle.accessToken, lease.bundle.developerToken,
+          lease.bundle.loginCustomerId, limit, 'reporting', inc.reportingSinceDate,
+        )).slice(0, limit);
+        const persistence = await this.destinationBridge.persistBatch({
+          workspaceId: actor.workspaceId, connectionId: connection.id, connectorId: GOOGLE_ADS_OAUTH_CONNECTOR_ID,
+          provider: 'google-ads', advertiserScope: connection.pageId, credentialVersion: lease.metadata.credentialVersion,
+          executionMode, rows, queryShape: 'google_ads.oauth.campaign_search', syncedAt, checkpointLease,
+        });
+        return {
+          connectionId: connection.id, provider: 'google-ads', connectorId: GOOGLE_ADS_OAUTH_CONNECTOR_ID,
+          customerId: connection.pageId, executionMode, campaignsCount: rows.length,
+          attributionState: 'UNKNOWN', adMutationsAttempted: 0, completeness: 'UNKNOWN', syncedAt,
+          persistence, syncOutcome: persistence.syncOutcome, cursorWatermark: persistence.cursorWatermark,
+        };
+      });
+    } catch (error) {
+      if (isCheckpointLeaseConflict(error)) {
+        throw new GoogleAdsOAuthConnectorError('CHECKPOINT_LEASE_CONFLICT', 409, 'CHECKPOINT_LEASE_CONFLICT: Checkpoint lease held by another active sync');
+      }
+      throw error;
+    }
   }
 
   private async executeGaqlSearch(
     baseUrl: string, customerId: string, accessToken: string, developerToken: string, loginCustomerId: string | null, limit: number,
-    queryMode: 'discovery' | 'reporting' = 'reporting',
+    queryMode: 'discovery' | 'reporting' = 'reporting', reportingSinceDate: string | null = null,
   ): Promise<unknown[]> {
     const url = new URL(`/${GOOGLE_ADS_API_VERSION}/customers/${encodeURIComponent(customerId)}/googleAds:search`, baseUrl);
     const headers: Record<string, string> = {
-      accept: 'application/json',
-      'content-type': 'application/json',
-      authorization: `Bearer ${accessToken}`,
-      'developer-token': developerToken,
+      accept: 'application/json', 'content-type': 'application/json',
+      authorization: `Bearer ${accessToken}`, 'developer-token': developerToken,
     };
     if (loginCustomerId) headers['login-customer-id'] = loginCustomerId;
-
+    const sinceClause = queryMode === 'reporting' && reportingSinceDate && /^\d{4}-\d{2}-\d{2}$/.test(reportingSinceDate)
+      ? ` WHERE segments.date >= '${reportingSinceDate}'`
+      : '';
     const query = queryMode === 'discovery'
       ? `SELECT campaign.id, campaign.name, campaign.status FROM campaign LIMIT ${limit}`
-      : `SELECT campaign.id, campaign.name, campaign.status, segments.date, customer.currency_code, customer.time_zone, metrics.impressions, metrics.clicks, metrics.cost_micros, metrics.conversions FROM campaign LIMIT ${limit}`;
+      : `SELECT campaign.id, campaign.name, campaign.status, segments.date, customer.currency_code, customer.time_zone, metrics.impressions, metrics.clicks, metrics.cost_micros, metrics.conversions FROM campaign${sinceClause} LIMIT ${limit}`;
 
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), DEFAULT_TIMEOUT_MS);
@@ -431,7 +456,7 @@ export class GoogleAdsOAuthSyncHandler implements ConnectorSyncHandler {
         connectorId: this.connectorId, state, recordsAcquired: synced.campaignsCount,
         counts: {
           pagesProcessed: 1, recordsAcquired: synced.campaignsCount, recordsPersisted: p.recordsPersisted,
-          newlyAdmitted: p.newlyAdmitted, duplicates: p.duplicates, failedRecords: p.failedRecords,
+          newlyAdmitted: p.newlyAdmitted, duplicates: p.duplicates, failedRecords: p.failedRecords + p.invalidReportingRows,
         },
         completeness: synced.completeness, credentialVersion: meta?.credentialVersion ?? null,
         syncOutcome: synced.syncOutcome, cursorWatermark: synced.cursorWatermark,
