@@ -58,9 +58,18 @@ export function OrganizationIdentityPanel({ revision }: { readonly revision: num
   const [localRev, setLocalRev] = useState(0);
   const combinedRev = revision + localRev;
 
-  const orgs = useRemote<{ items: OrganizationItem[] }>('/v1/crm/organizations', combinedRev);
-  const candidates = useRemote<{ items: IdentityCandidateItem[] }>('/v1/crm/identity/candidates', combinedRev);
-  const links = useRemote<{ items: IdentityLinkItem[] }>('/v1/crm/identity/links', combinedRev);
+  const orgs = useRemote<{ items: OrganizationItem[] }>(
+    canCreateOrg ? '/v1/crm/organizations' : null,
+    combinedRev,
+  );
+  const candidates = useRemote<{ items: IdentityCandidateItem[] }>(
+    canGovernIdentity ? '/v1/crm/identity/candidates' : null,
+    combinedRev,
+  );
+  const links = useRemote<{ items: IdentityLinkItem[] }>(
+    canGovernIdentity ? '/v1/crm/identity/links' : null,
+    combinedRev,
+  );
 
   const [showOrgForm, setShowOrgForm] = useState(false);
   const [orgName, setOrgName] = useState('');
