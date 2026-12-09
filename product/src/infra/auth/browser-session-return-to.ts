@@ -10,6 +10,7 @@ export interface PreMembershipSession {
   readonly csrf: string;
   readonly expires: number;
   readonly identity: VerifiedInvitationIdentity;
+  readonly inviteTokenHash?: string;
 }
 
 /**
@@ -71,7 +72,13 @@ export function mergeVerifiedIdentity(
   fallback?: { readonly email?: string | null; readonly emailVerified?: boolean | null },
 ): VerifiedInvitationIdentity {
   const email = primary.email !== undefined ? primary.email : fallback?.email;
-  const emailVerified = primary.emailVerified !== undefined ? primary.emailVerified : fallback?.emailVerified;
+  const fallbackEmail = fallback?.email;
+  const emailsDisagree = primary.email != null && fallbackEmail != null &&
+    primary.email.trim().toLowerCase() !== fallbackEmail.trim().toLowerCase();
+  let emailVerified: boolean | null | undefined;
+  if (emailsDisagree || primary.emailVerified === false) emailVerified = false;
+  else if (primary.email != null && primary.emailVerified === true) emailVerified = true;
+  else if (fallbackEmail != null) emailVerified = fallback?.emailVerified;
   return Object.freeze({
     issuer: primary.issuer,
     subject: primary.subject,

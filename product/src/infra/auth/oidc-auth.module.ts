@@ -140,7 +140,8 @@ export class OidcAuthModule implements NestModule {
       const appShellRoute = request.method === 'GET' &&
         (pathOnly === '/v1/app' || pathOnly === '/v1/app/' || pathOnly === '/v1/app/index.html' ||
           /^\/v1\/app\/assets\/[A-Za-z0-9._-]+$/.test(pathOnly));
-      const loginRoute = appShellRoute || ['/v1/auth/login', '/v1/auth/callback', '/auth/login', '/auth/callback', '/v1/operator', '/operator']
+      const invitationLoginRoute = request.method === 'POST' && ['/v1/auth/invitation-login', '/auth/invitation-login'].includes(pathOnly);
+      const loginRoute = appShellRoute || invitationLoginRoute || ['/v1/auth/login', '/v1/auth/callback', '/auth/login', '/auth/callback', '/v1/operator', '/operator']
         .includes(pathOnly);
       const prepared = loginRoute
         ? { kind: 'none' as const }

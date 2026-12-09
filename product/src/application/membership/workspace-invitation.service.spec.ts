@@ -179,6 +179,16 @@ describe('WorkspaceInvitationService (GR02-F05 / §10)', () => {
       ),
     ).rejects.toMatchObject({ code: 'EMAIL_NOT_VERIFIED', status: 403 });
 
+    await expect(service.acceptInvitation(
+      { issuer: ISSUER, subject: 'sub-1', email: 'alice@congty.vn' },
+      { inviteToken: inv1.inviteToken },
+    )).rejects.toMatchObject({ code: 'EMAIL_NOT_VERIFIED', status: 403 });
+
+    await expect(service.acceptInvitation(
+      { issuer: ISSUER, subject: 'sub-1', emailVerified: true },
+      { inviteToken: inv1.inviteToken },
+    )).rejects.toMatchObject({ code: 'EMAIL_NOT_VERIFIED', status: 403 });
+
     await expect(
       service.acceptInvitation(
         { issuer: ISSUER, subject: 'sub-1', email: 'bob@congty.vn', emailVerified: true },

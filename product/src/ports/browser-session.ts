@@ -6,6 +6,7 @@ export interface BrowserSessionView {
   readonly authenticated: boolean;
   readonly hasMembership?: boolean;
   readonly pendingInvitationEligible?: boolean;
+  readonly invitationReady?: boolean;
   readonly preMembershipIdentity?: VerifiedInvitationIdentity;
   readonly loginAvailable: boolean;
   readonly ssoLogoutAvailable?: boolean;
@@ -38,6 +39,7 @@ export interface BrowserLoginTransactionRecord {
   readonly expiresAt: number;
   readonly workspaceId?: string;
   readonly returnTo?: string;
+  readonly inviteTokenHash?: string;
 }
 
 export interface BrowserSessionStore {
@@ -53,6 +55,7 @@ export interface BrowserSessionPort {
   readonly ssoLogoutAvailable?: boolean;
   begin(workspace?: string, returnTo?: string): BrowserLoginStart;
   beginAsync?(workspace?: string, returnTo?: string): Promise<BrowserLoginStart>;
+  beginInvitationLogin?(headers: BrowserHeaders, body: unknown): Promise<BrowserLoginStart>;
   complete(query: { code?: string; state?: string; error?: string }, headers: BrowserHeaders): Promise<BrowserLoginStart>;
   prepare(headers: BrowserHeaders, method: string): BrowserSessionPreparation;
   prepareAsync?(headers: BrowserHeaders, method: string): Promise<BrowserSessionPreparation>;
@@ -62,6 +65,7 @@ export interface BrowserSessionPort {
   logoutAsync?(headers: BrowserHeaders): Promise<string>;
   logoutSso?(headers: BrowserHeaders): Promise<BrowserRedirectResult>;
   resolvePreMembershipIdentity?(headers: BrowserHeaders): Promise<VerifiedInvitationIdentity | null>;
+  resolvePendingInvitationHash?(headers: BrowserHeaders): string | undefined;
   upgradePreMembershipSession?(
     headers: BrowserHeaders,
     workspaceId: string,

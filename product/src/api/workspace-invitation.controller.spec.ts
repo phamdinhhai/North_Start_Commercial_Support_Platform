@@ -252,10 +252,18 @@ describe('WorkspaceInvitationController Browser Pre-Membership OIDC Flow (§12)'
     restore();
   });
 
-  async function browserLogin(nextPath: string) {
-    const start = await app.inject({ method: 'GET', url: `/auth/login?next=${encodeURIComponent(nextPath)}` });
-    expect(start.statusCode).toBe(302);
-    const state = new globalThis.URL(String(start.headers.location)).searchParams.get('state')!;
+  async function browserLogin(inviteToken: string) {
+    const start = await app.inject({
+      method: 'POST', url: '/auth/invitation-login',
+      headers: { origin: browserConfig.origin }, payload: { inviteToken },
+    });
+    expect(start.statusCode).toBe(200);
+    expect(start.headers['cache-control']).toBe('no-store');
+    const authorizationUrl = start.json().authorizationUrl as string;
+    expect(authorizationUrl).not.toContain(inviteToken);
+    const target = new globalThis.URL(authorizationUrl);
+    expect(target.searchParams.get('scope')).toBe('openid email');
+    const state = target.searchParams.get('state')!;
     const loginCookie = start.cookies.find((c) => c.name === 'north_login')!;
     const cb = await app.inject({
       method: 'GET',
@@ -263,6 +271,7 @@ describe('WorkspaceInvitationController Browser Pre-Membership OIDC Flow (§12)'
       headers: { cookie: `north_login=${loginCookie.value}` },
     });
     expect(cb.statusCode).toBe(302);
+    expect(cb.headers.location).not.toContain(inviteToken);
     const sessionCookie = cb.cookies.find((c) => c.name === 'north_session')!;
     return { location: String(cb.headers.location), cookie: `north_session=${sessionCookie.value}` };
   }
@@ -280,7 +289,10 @@ describe('WorkspaceInvitationController Browser Pre-Membership OIDC Flow (§12)'
 
     // 1. Unprovisioned employee logs in via IdP returning to /v1/app/#/invite/accept
     nextExchangeIdentity = { sub: 'new-emp-sub-1', email: 'newemp@northstart.vn', email_verified: true };
-    const login = await browserLogin('/v1/app/#/invite/accept');
+    const badOrigin = await app.inject({ method: 'POST', url: '/auth/invitation-login',
+      headers: { origin: TEST_ISSUER }, payload: { inviteToken } });
+    expect(badOrigin.statusCode).toBe(403);
+    const login = await browserLogin(inviteToken);
     expect(login.location).toBe(`${browserConfig.origin}/v1/app/#/invite/accept`);
 
     // 2. /auth/session clearly reports pre-membership state without exposing tokens
@@ -290,6 +302,7 @@ describe('WorkspaceInvitationController Browser Pre-Membership OIDC Flow (§12)'
       authenticated: true,
       hasMembership: false,
       pendingInvitationEligible: true,
+      invitationReady: true,
       preMembershipIdentity: {
         issuer: TEST_ISSUER,
         subject: 'new-emp-sub-1',
@@ -298,6 +311,8 @@ describe('WorkspaceInvitationController Browser Pre-Membership OIDC Flow (§12)'
       },
     });
     expect(preView.json()).not.toHaveProperty('accessToken');
+    expect(preView.body).not.toContain(inviteToken);
+    expect(preView.json()).not.toHaveProperty('inviteTokenHash');
     const preCsrf = preView.json().csrfToken as string;
     expect(preCsrf).toBeTruthy();
 
@@ -322,7 +337,7 @@ describe('WorkspaceInvitationController Browser Pre-Membership OIDC Flow (§12)'
       method: 'POST',
       url: `${URL}/accept`,
       headers: { cookie: login.cookie, 'content-type': 'application/json' },
-      payload: { inviteToken },
+      payload: {},
     });
     expect(noCsrf.statusCode).toBe(403);
     expect(noCsrf.json().code).toBe('CSRF_REQUIRED');
@@ -338,23 +353,32 @@ describe('WorkspaceInvitationController Browser Pre-Membership OIDC Flow (§12)'
 
     // 5. Wrong-identity pre-membership browser session fails closed 403 INVITATION_IDENTITY_MISMATCH
     nextExchangeIdentity = { sub: 'wrong-emp-sub', email: 'other@northstart.vn', email_verified: true };
-    const wrongLogin = await browserLogin('/v1/app/#/invite/accept');
+    const wrongLogin = await browserLogin(inviteToken);
     const wrongCsrf = (await app.inject({ method: 'GET', url: '/auth/session', headers: { cookie: wrongLogin.cookie } })).json().csrfToken as string;
     const wrongAccept = await app.inject({
       method: 'POST',
       url: `${URL}/accept`,
       headers: { cookie: wrongLogin.cookie, origin: browserConfig.origin, 'x-csrf-token': wrongCsrf, 'content-type': 'application/json' },
-      payload: { inviteToken },
+      payload: {},
     });
     expect(wrongAccept.statusCode).toBe(403);
     expect(wrongAccept.json().code).toBe('INVITATION_IDENTITY_MISMATCH');
+
+    const switchWithoutCsrf = await app.inject({ method: 'POST', url: '/auth/invitation-login',
+      headers: { cookie: wrongLogin.cookie, origin: browserConfig.origin }, payload: { switchAccount: true } });
+    expect(switchWithoutCsrf.statusCode).toBe(403);
+    const switchWithCsrf = await app.inject({ method: 'POST', url: '/auth/invitation-login',
+      headers: { cookie: wrongLogin.cookie, origin: browserConfig.origin, 'x-csrf-token': wrongCsrf },
+      payload: { switchAccount: true } });
+    expect(switchWithCsrf.statusCode).toBe(200);
+    expect(new globalThis.URL(switchWithCsrf.json().authorizationUrl).searchParams.get('prompt')).toBe('login');
 
     // 6. Matching pre-membership browser session accepts -> provisions membership + upgrades & rotates session cookie
     const accepted = await app.inject({
       method: 'POST',
       url: `${URL}/accept`,
       headers: { cookie: login.cookie, origin: browserConfig.origin, 'x-csrf-token': preCsrf, 'content-type': 'application/json' },
-      payload: { inviteToken },
+      payload: {},
     });
     expect(accepted.statusCode).toBe(200);
     expect(accepted.json().membership).toMatchObject({ workspaceId: 'ws-a', baseRole: 'sales', status: 'active' });
@@ -383,7 +407,7 @@ describe('WorkspaceInvitationController Browser Pre-Membership OIDC Flow (§12)'
       method: 'POST',
       url: `${URL}/accept`,
       headers: { cookie: wrongLogin.cookie, origin: browserConfig.origin, 'x-csrf-token': wrongCsrf, 'content-type': 'application/json' },
-      payload: { inviteToken },
+      payload: {},
     });
     expect(replay.statusCode).toBe(409);
     expect(replay.json().code).toBe('INVITATION_ALREADY_ACCEPTED');
