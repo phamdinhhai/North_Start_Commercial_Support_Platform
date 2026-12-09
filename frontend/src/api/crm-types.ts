@@ -381,12 +381,18 @@ export interface CrmCustomerRecord {
 
 export interface CrmLeadContextResponse {
   readonly leadId?: string;
+  readonly extension?: {
+    readonly customFieldValues?: Readonly<Record<string, unknown>>;
+    readonly sourceChannel?: string;
+    readonly phoneMasked?: string | null;
+    readonly emailMasked?: string | null;
+  } | null;
   readonly customFields?: Record<string, unknown>;
   readonly educationFields?: EducationCustomFields;
   readonly deals?: readonly CrmDealRecord[];
   readonly duplicateCandidates?: readonly CrmDuplicateCandidate[];
   readonly customer?: CrmCustomerRecord | null;
-  readonly linkedCustomer?: CrmCustomerRecord | null;
+  readonly linkedCustomer?: CrmCustomerRecord | { readonly customer?: CrmCustomerRecord | null } | null;
 }
 
 export interface DashboardSummaryResponse {
