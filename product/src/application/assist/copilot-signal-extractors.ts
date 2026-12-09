@@ -64,8 +64,23 @@ export function maskPhone(raw: string): string {
   return digits.length < 7 ? '***' : `${digits.slice(0, 4)}***${digits.slice(-3)}`;
 }
 
+const EXCERPT_EMAIL_RE = /[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi;
+const EXCERPT_ADDRESS_RE = /((?:địa\s*chỉ|dia\s*chi|address)\s*[:：]\s*)([^\r\n.;]+)/giu;
+const EXCERPT_BANK_RE = /(^|[^\dA-Za-z-])(\d(?:[\s-]?\d){12,18})(?=$|[^\dA-Za-z-])/g;
+const EXCERPT_CCCD_RE = /(^|[^\dA-Za-z-])(\d{12})(?=$|[^\dA-Za-z-])(?![.,]\d)(?!\s*(?:đ|vnđ|vnd)\b)/giu;
+
 export function excerptOf(text: string, maxLen = 180): string {
-  const cleaned = text.replace(/(?:\+?84|0)(?:[\s.-]?\d){8,9}\b/g, maskPhone).replace(/\s+/g, ' ').trim();
+  const cleaned = text
+    .replace(EXCERPT_EMAIL_RE, '[REDACTED_EMAIL]')
+    .replace(EXCERPT_ADDRESS_RE, '$1[REDACTED_ADDRESS]')
+    .replace(EXCERPT_BANK_RE, (full, prefix: string, candidate: string) => {
+      const digits = candidate.replace(/[^\d]/g, '').length;
+      return digits >= 13 && digits <= 19 ? `${prefix}[REDACTED_CARD_OR_ACCOUNT]` : full;
+    })
+    .replace(/(?:\+?84|0)(?:[\s.-]?\d){8,9}\b/g, maskPhone)
+    .replace(EXCERPT_CCCD_RE, '$1[REDACTED_NATIONAL_ID]')
+    .replace(/\s+/g, ' ')
+    .trim();
   return cleaned.length > maxLen ? `${cleaned.slice(0, maxLen - 1)}…` : cleaned;
 }
 

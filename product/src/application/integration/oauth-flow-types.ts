@@ -171,6 +171,34 @@ export interface OAuthAuthorizationFlowOptions {
   readonly sourceIntegration?: OAuthSourceConnectionPort | null;
   readonly credentialBroker?: CredentialBrokerPort | null;
   readonly resolveRuntime?: () => Pick<RuntimeClassification, 'deploymentMode' | 'providerExecutionMode' | 'liveProvidersAuthorized'>;
+  /** Optional loopback http://127.0.0.1|localhost API base URL honored ONLY in `synthetic` mode. */
+  readonly syntheticApiBaseUrl?: string;
+}
+
+export function resolveOAuthActivatedApiBaseUrl(
+  executionMode: Exclude<ProviderExecutionMode, 'disabled'>,
+  syntheticApiBaseUrl: string | undefined,
+  defaultApiBaseUrl: string,
+): string {
+  if (executionMode !== 'synthetic' || !syntheticApiBaseUrl?.trim()) return defaultApiBaseUrl;
+  let parsed: URL;
+  try {
+    parsed = new URL(syntheticApiBaseUrl.trim());
+  } catch {
+    throw new OAuthFlowError('INPUT_INVALID', 400, 'Invalid syntheticApiBaseUrl format');
+  }
+  if (
+    parsed.protocol !== 'http:' ||
+    (parsed.hostname !== '127.0.0.1' && parsed.hostname !== 'localhost') ||
+    parsed.username ||
+    parsed.password ||
+    parsed.search ||
+    parsed.hash ||
+    (parsed.pathname !== '/' && parsed.pathname !== '')
+  ) {
+    throw new OAuthFlowError('INPUT_INVALID', 400, 'syntheticApiBaseUrl must be loopback http://127.0.0.1 or http://localhost');
+  }
+  return parsed.origin;
 }
 
 export function mapOAuthGrantLookupError(reason: 'not_found' | 'expired' | 'mismatch'): OAuthFlowError {

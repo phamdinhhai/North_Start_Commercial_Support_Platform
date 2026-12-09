@@ -270,19 +270,26 @@ export class PancakePosConnectorService {
     limit: number,
     updatedAfter: string | null,
   ): Promise<unknown[]> {
-    const url = new URL(`/api/v1/shops/${encodeURIComponent(shopId)}/${resource}`, baseUrl);
-    url.searchParams.set('page_size', String(limit));
-    if (resource === 'orders' && updatedAfter) {
-      url.searchParams.set('updated_at_min', updatedAfter);
-      url.searchParams.set('updated_since', updatedAfter);
+    const collected: unknown[] = [];
+    for (let pageNumber = 1; pageNumber <= 10 && collected.length < limit; pageNumber += 1) {
+      const url = new URL(`/api/v1/shops/${encodeURIComponent(shopId)}/${resource}`, baseUrl);
+      url.searchParams.set('page_size', String(limit));
+      if (pageNumber > 1) url.searchParams.set('page_number', String(pageNumber));
+      if (resource === 'orders' && updatedAfter) {
+        url.searchParams.set('updated_at_min', updatedAfter);
+        url.searchParams.set('updated_since', updatedAfter);
+      }
+      url.searchParams.set('api_key', apiKey);
+      const payload = await this.executeBoundedGet(url.toString(), apiKey);
+      if (!isRecord(payload)) throw new PancakePosConnectorError('PROVIDER_RESPONSE_INVALID', 502, `Invalid Pancake POS ${resource} payload`);
+      if (payload.success === false) throw new PancakePosConnectorError('TOKEN_VALIDATION_FAILED', 401, 'Pancake POS rejected the stored API key');
+      const items = Array.isArray(payload.data) ? payload.data : Array.isArray(payload[resource]) ? (payload[resource] as unknown[]) : null;
+      if (!items) throw new PancakePosConnectorError('PROVIDER_RESPONSE_INVALID', 502, `Pancake POS ${resource} response missing array`);
+      collected.push(...items);
+      const totalPages = typeof payload.total_pages === 'number' && Number.isSafeInteger(payload.total_pages) ? payload.total_pages : 1;
+      if (pageNumber >= totalPages || items.length === 0) break;
     }
-    url.searchParams.set('api_key', apiKey);
-    const payload = await this.executeBoundedGet(url.toString(), apiKey);
-    if (!isRecord(payload)) throw new PancakePosConnectorError('PROVIDER_RESPONSE_INVALID', 502, `Invalid Pancake POS ${resource} payload`);
-    if (payload.success === false) throw new PancakePosConnectorError('TOKEN_VALIDATION_FAILED', 401, 'Pancake POS rejected the stored API key');
-    const items = Array.isArray(payload.data) ? payload.data : Array.isArray(payload[resource]) ? (payload[resource] as unknown[]) : null;
-    if (!items) throw new PancakePosConnectorError('PROVIDER_RESPONSE_INVALID', 502, `Pancake POS ${resource} response missing array`);
-    return items.slice(0, limit);
+    return collected.slice(0, limit);
   }
 
   private async executeBoundedGet(url: string, apiKey: string): Promise<unknown> {

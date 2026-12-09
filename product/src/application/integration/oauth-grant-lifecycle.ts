@@ -411,8 +411,10 @@ export function buildActivatedOAuthBundle(input: {
   readonly grantedScopes: readonly string[];
   readonly tokenExpiresAt: string | null;
   readonly additionalCredentials?: Readonly<Record<string, string>>;
+  readonly apiBaseUrl?: string;
 }): { readonly ok: true; readonly bundle: OAuth2CredentialBundle & Record<string, unknown> } | { readonly ok: false; readonly reason: string } {
   const { provider, resourceId, payload, grantedScopes, tokenExpiresAt, additionalCredentials } = input;
+  const baseUrl = input.apiBaseUrl ?? provider.defaultApiBaseUrl;
   const base: OAuth2CredentialBundle = {
     strategy: 'oauth2-bundle',
     accessToken: payload.accessToken,
@@ -438,14 +440,14 @@ export function buildActivatedOAuthBundle(input: {
         customerId: resourceId,
         loginCustomerId: rawLogin || null,
         developerToken: devToken,
-        baseUrl: provider.defaultApiBaseUrl,
+        baseUrl,
       },
     };
   }
   if (provider.connectorId === 'meta-ads-oauth') {
     return {
       ok: true,
-      bundle: { ...base, adAccountId: resourceId, businessId: 'unspecified', baseUrl: provider.defaultApiBaseUrl },
+      bundle: { ...base, adAccountId: resourceId, businessId: 'unspecified', baseUrl },
     };
   }
   if (provider.connectorId === 'meta-lead-ads-oauth') {
@@ -457,12 +459,12 @@ export function buildActivatedOAuthBundle(input: {
         accessToken: pageToken ?? payload.accessToken,
         refreshToken: payload.refreshToken ?? payload.accessToken,
         pageId: resourceId,
-        baseUrl: provider.defaultApiBaseUrl,
+        baseUrl,
       },
     };
   }
   if (provider.connectorId === 'tiktok-ads-oauth') {
-    return { ok: true, bundle: { ...base, advertiserId: resourceId, baseUrl: provider.defaultApiBaseUrl } };
+    return { ok: true, bundle: { ...base, advertiserId: resourceId, baseUrl } };
   }
-  return { ok: true, bundle: { ...base, oaId: resourceId, baseUrl: provider.defaultApiBaseUrl } };
+  return { ok: true, bundle: { ...base, oaId: resourceId, baseUrl } };
 }

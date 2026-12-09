@@ -298,24 +298,36 @@ export class TikTokAdsConnectorService {
   ): Promise<{ readonly rows: unknown[]; readonly currency: string | null; readonly timezone: string | null }> {
     const endDate = reportingUntilDate ?? nowDate.toISOString().slice(0, 10);
     const startDate = reportingSinceDate ?? new Date(nowDate.getTime() - 6 * 86_400_000).toISOString().slice(0, 10);
-    const url = new URL('/open_api/v1.3/report/integrated/get/', baseUrl);
-    url.searchParams.set('advertiser_id', advertiserId);
-    url.searchParams.set('report_type', 'BASIC');
-    url.searchParams.set('data_level', 'AUCTION_CAMPAIGN');
-    url.searchParams.set('dimensions', JSON.stringify(['campaign_id', 'stat_time_day']));
-    url.searchParams.set('metrics', JSON.stringify(['impressions', 'clicks', 'spend', 'conversion', 'cpc', 'cpm', 'ctr']));
-    url.searchParams.set('start_date', startDate);
-    url.searchParams.set('end_date', endDate);
-    url.searchParams.set('page_size', String(pageSize));
-    const payload = await this.executeBoundedGet(url.toString(), token);
-    const data = this.unwrapTikTokData(payload, 'TikTok integrated report response missing data.list array');
-    const currencyRaw = data.currency ?? data.advertiser_currency;
-    const timezoneRaw = data.timezone ?? data.advertiser_timezone;
-    return {
-      rows: data.list.slice(0, pageSize),
-      currency: typeof currencyRaw === 'string' && currencyRaw.trim() ? currencyRaw.trim() : null,
-      timezone: typeof timezoneRaw === 'string' && timezoneRaw.trim() ? timezoneRaw.trim() : null,
-    };
+    const collected: unknown[] = [];
+    let currency: string | null = null;
+    let timezone: string | null = null;
+    for (let page = 1; page <= 10 && collected.length < pageSize; page += 1) {
+      const url = new URL('/open_api/v1.3/report/integrated/get/', baseUrl);
+      url.searchParams.set('advertiser_id', advertiserId);
+      url.searchParams.set('report_type', 'BASIC');
+      url.searchParams.set('data_level', 'AUCTION_CAMPAIGN');
+      url.searchParams.set('dimensions', JSON.stringify(['campaign_id', 'stat_time_day']));
+      url.searchParams.set('metrics', JSON.stringify(['impressions', 'clicks', 'spend', 'conversion', 'cpc', 'cpm', 'ctr']));
+      url.searchParams.set('start_date', startDate);
+      url.searchParams.set('end_date', endDate);
+      url.searchParams.set('page_size', String(pageSize));
+      if (page > 1) url.searchParams.set('page', String(page));
+      const payload = await this.executeBoundedGet(url.toString(), token);
+      const data = this.unwrapTikTokData(payload, 'TikTok integrated report response missing data.list array');
+      if (!currency) {
+        const raw = data.currency ?? data.advertiser_currency;
+        if (typeof raw === 'string' && raw.trim()) currency = raw.trim();
+      }
+      if (!timezone) {
+        const raw = data.timezone ?? data.advertiser_timezone;
+        if (typeof raw === 'string' && raw.trim()) timezone = raw.trim();
+      }
+      collected.push(...data.list);
+      const pageInfo = isRecord(data.page_info) ? data.page_info : null;
+      const totalPage = typeof pageInfo?.total_page === 'number' && Number.isSafeInteger(pageInfo.total_page) ? pageInfo.total_page : 1;
+      if (page >= totalPage || data.list.length === 0) break;
+    }
+    return { rows: collected.slice(0, pageSize), currency, timezone };
   }
 
   private async probeCampaigns(baseUrl: string, advertiserId: string, token: string): Promise<void> {

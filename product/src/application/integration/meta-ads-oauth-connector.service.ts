@@ -297,17 +297,31 @@ export class MetaAdsOAuthConnectorService {
     baseUrl: string, adAccountId: string, token: string, limit: number,
     timeRange: { readonly since: string; readonly until: string } | null = null,
   ): Promise<unknown[]> {
-    const url = new URL(`/${META_GRAPH_VERSION}/${encodeURIComponent(adAccountId)}/insights`, baseUrl);
-    url.searchParams.set('level', 'campaign');
-    url.searchParams.set('time_increment', '1');
-    url.searchParams.set('fields', 'campaign_id,campaign_name,date_start,date_stop,account_currency,impressions,clicks,spend,reach,cpc,cpm,ctr');
-    if (timeRange) url.searchParams.set('time_range', JSON.stringify(timeRange));
-    url.searchParams.set('limit', String(limit));
-    const payload = await this.executeBoundedGet(url.toString(), token);
-    if (!isRecord(payload) || !Array.isArray(payload.data)) {
-      throw new MetaAdsOAuthConnectorError('PROVIDER_RESPONSE_INVALID', 502, 'Meta insights response missing data array');
+    const collected: unknown[] = [];
+    const seenCursors = new Set<string>();
+    let afterCursor: string | null = null;
+    for (let page = 0; page < 10 && collected.length < limit; page += 1) {
+      const url = new URL(`/${META_GRAPH_VERSION}/${encodeURIComponent(adAccountId)}/insights`, baseUrl);
+      url.searchParams.set('level', 'campaign');
+      url.searchParams.set('time_increment', '1');
+      url.searchParams.set('fields', 'campaign_id,campaign_name,date_start,date_stop,account_currency,impressions,clicks,spend,reach,cpc,cpm,ctr');
+      if (timeRange) url.searchParams.set('time_range', JSON.stringify(timeRange));
+      url.searchParams.set('limit', String(limit));
+      if (afterCursor) url.searchParams.set('after', afterCursor);
+      const payload = await this.executeBoundedGet(url.toString(), token);
+      if (!isRecord(payload) || !Array.isArray(payload.data)) {
+        throw new MetaAdsOAuthConnectorError('PROVIDER_RESPONSE_INVALID', 502, 'Meta insights response missing data array');
+      }
+      collected.push(...payload.data);
+      const paging = isRecord(payload.paging) ? payload.paging : null;
+      const cursors = paging && isRecord(paging.cursors) ? paging.cursors : null;
+      const nextAfter = typeof cursors?.after === 'string' ? cursors.after.trim() : '';
+      const hasNext = typeof paging?.next === 'string' && paging.next.trim().length > 0;
+      if (!hasNext || !nextAfter || seenCursors.has(nextAfter) || payload.data.length === 0) break;
+      seenCursors.add(nextAfter);
+      afterCursor = nextAfter;
     }
-    return payload.data.slice(0, limit);
+    return collected.slice(0, limit);
   }
 
   private async fetchCampaignDiscovery(baseUrl: string, adAccountId: string, token: string, limit: number): Promise<unknown[]> {

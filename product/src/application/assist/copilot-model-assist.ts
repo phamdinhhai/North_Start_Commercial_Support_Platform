@@ -15,6 +15,9 @@ import {
 const CONTROL_CHAR_EXCEPT_WS_RE = /[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/;
 const PHONE_RE = /(?:\+?84|0)(?:[\s.-]?\d){8,9}\b/g;
 const EMAIL_RE = /[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi;
+const LABELED_ADDRESS_RE = /((?:địa\s*chỉ|dia\s*chi|address)\s*[:：]\s*)([^\r\n.;]+)/giu;
+const BANK_CARD_RE = /(^|[^\dA-Za-z-])(\d(?:[\s-]?\d){12,18})(?=$|[^\dA-Za-z-])/g;
+const VN_CCCD_RE = /(^|[^\dA-Za-z-])(\d{12})(?=$|[^\dA-Za-z-])(?![.,]\d)(?!\s*(?:đ|vnđ|vnd)\b)/giu;
 const VALID_GENERATION_MODES = new Set<ModelGenerationMode>([
   'DETERMINISTIC_RULES',
   'MODEL_ASSISTED',
@@ -79,7 +82,15 @@ function sanitizeDraftText(raw: unknown, field: string, maxLength: number): stri
   if (trimmed.length === 0 || trimmed.length > maxLength || CONTROL_CHAR_EXCEPT_WS_RE.test(trimmed)) {
     throw new ModelProviderError('SCHEMA_VALIDATION_FAILED', 502, `${field} failed bounds validation`);
   }
-  return trimmed.replace(PHONE_RE, maskPhone).replace(EMAIL_RE, '[REDACTED_EMAIL]');
+  return trimmed
+    .replace(EMAIL_RE, '[REDACTED_EMAIL]')
+    .replace(LABELED_ADDRESS_RE, '$1[REDACTED_ADDRESS]')
+    .replace(BANK_CARD_RE, (full, prefix: string, candidate: string) => {
+      const digits = candidate.replace(/[^\d]/g, '').length;
+      return digits >= 13 && digits <= 19 ? `${prefix}[REDACTED_CARD_OR_ACCOUNT]` : full;
+    })
+    .replace(PHONE_RE, maskPhone)
+    .replace(VN_CCCD_RE, '$1[REDACTED_NATIONAL_ID]');
 }
 
 export const COPILOT_DRAFT_OUTPUT_CONTRACT: ModelStructuredOutputContract<CopilotModelDraftOutput> = Object.freeze({

@@ -330,41 +330,44 @@ export class GoogleAdsOAuthConnectorService {
       ? `SELECT campaign.id, campaign.name, campaign.status FROM campaign LIMIT ${limit}`
       : `SELECT campaign.id, campaign.name, campaign.status, segments.date, customer.currency_code, customer.time_zone, metrics.impressions, metrics.clicks, metrics.cost_micros, metrics.conversions FROM campaign${sinceClause} LIMIT ${limit}`;
 
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), DEFAULT_TIMEOUT_MS);
-    let response: GoogleAdsHttpResponse;
-    try {
-      response = await this.fetcher(url.toString(), {
-        method: 'POST',
-        headers,
-        body: JSON.stringify({ query }),
-        redirect: 'error',
-        signal: controller.signal,
-      });
-    } catch { throw new GoogleAdsOAuthConnectorError('PROVIDER_UNAVAILABLE', 502, 'Unable to reach Google Ads API endpoint'); }
-    finally { clearTimeout(timer); }
-
-    if (response.status === 401 || response.status === 403) {
-      throw new GoogleAdsOAuthConnectorError('TOKEN_VALIDATION_FAILED', 401, 'Google Ads API rejected the OAuth or developer token');
-    }
-    if (!response.ok) throw new GoogleAdsOAuthConnectorError('PROVIDER_UNAVAILABLE', 502, `Google Ads API returned HTTP ${response.status}`);
-    let payload: unknown;
-    try { payload = await response.json(); } catch { throw new GoogleAdsOAuthConnectorError('PROVIDER_RESPONSE_INVALID', 502, 'Invalid JSON from Google Ads API'); }
-    const serialized = JSON.stringify(payload);
-    if (serialized.includes(accessToken) || serialized.includes(developerToken)) {
-      throw new GoogleAdsOAuthConnectorError('PROVIDER_RESPONSE_INVALID', 502, 'Provider response failed safety check');
-    }
-    if (!isRecord(payload)) throw new GoogleAdsOAuthConnectorError('PROVIDER_RESPONSE_INVALID', 502, 'Google Ads search response must be a JSON object');
-    if (isRecord(payload.error)) {
-      const status = payload.error.status;
-      if (status === 'UNAUTHENTICATED' || status === 'PERMISSION_DENIED') {
-        throw new GoogleAdsOAuthConnectorError('TOKEN_VALIDATION_FAILED', 401, 'Google Ads API authentication/permission error');
+    const collected: unknown[] = [];
+    const seenTokens = new Set<string>();
+    const maxPages = queryMode === 'reporting' ? 10 : 1;
+    let pageToken: string | null = null;
+    for (let page = 0; page < maxPages && collected.length < limit; page += 1) {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), DEFAULT_TIMEOUT_MS);
+      let response: GoogleAdsHttpResponse;
+      try {
+        response = await this.fetcher(url.toString(), {
+          method: 'POST', headers,
+          body: JSON.stringify(pageToken ? { query, pageToken } : { query }),
+          redirect: 'error', signal: controller.signal,
+        });
+      } catch { throw new GoogleAdsOAuthConnectorError('PROVIDER_UNAVAILABLE', 502, 'Unable to reach Google Ads API endpoint'); }
+      finally { clearTimeout(timer); }
+      if (response.status === 401 || response.status === 403) throw new GoogleAdsOAuthConnectorError('TOKEN_VALIDATION_FAILED', 401, 'Google Ads API rejected the OAuth or developer token');
+      if (!response.ok) throw new GoogleAdsOAuthConnectorError('PROVIDER_UNAVAILABLE', 502, `Google Ads API returned HTTP ${response.status}`);
+      let payload: unknown;
+      try { payload = await response.json(); } catch { throw new GoogleAdsOAuthConnectorError('PROVIDER_RESPONSE_INVALID', 502, 'Invalid JSON from Google Ads API'); }
+      const serialized = JSON.stringify(payload);
+      if (serialized.includes(accessToken) || serialized.includes(developerToken)) throw new GoogleAdsOAuthConnectorError('PROVIDER_RESPONSE_INVALID', 502, 'Provider response failed safety check');
+      if (!isRecord(payload)) throw new GoogleAdsOAuthConnectorError('PROVIDER_RESPONSE_INVALID', 502, 'Google Ads search response must be a JSON object');
+      if (isRecord(payload.error)) {
+        const status = payload.error.status;
+        if (status === 'UNAUTHENTICATED' || status === 'PERMISSION_DENIED') throw new GoogleAdsOAuthConnectorError('TOKEN_VALIDATION_FAILED', 401, 'Google Ads API authentication/permission error');
+        throw new GoogleAdsOAuthConnectorError('PROVIDER_RESPONSE_INVALID', 502, 'Google Ads API returned an error payload');
       }
-      throw new GoogleAdsOAuthConnectorError('PROVIDER_RESPONSE_INVALID', 502, 'Google Ads API returned an error payload');
+      if (payload.results !== undefined) {
+        if (!Array.isArray(payload.results)) throw new GoogleAdsOAuthConnectorError('PROVIDER_RESPONSE_INVALID', 502, 'Google Ads search results must be an array');
+        collected.push(...payload.results);
+      }
+      const nextToken = typeof payload.nextPageToken === 'string' ? payload.nextPageToken.trim() : '';
+      if (!nextToken || seenTokens.has(nextToken)) break;
+      seenTokens.add(nextToken);
+      pageToken = nextToken;
     }
-    if (payload.results === undefined) return [];
-    if (!Array.isArray(payload.results)) throw new GoogleAdsOAuthConnectorError('PROVIDER_RESPONSE_INVALID', 502, 'Google Ads search results must be an array');
-    return payload.results;
+    return collected.slice(0, limit);
   }
 
   private requireAdmin(ctx: AuthContext | null): AuthContext {

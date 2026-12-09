@@ -5,23 +5,12 @@ import type { ProviderExecutionMode, RuntimeClassification } from '../../ports/r
 import type { SourceConnection } from '../../ports/source-observation';
 import { resolveRuntimeClassification } from '../runtime/runtime-policy';
 import {
-  inspectDeploymentOAuthConfig,
-  mapOAuthBrokerError,
-  mapOAuthGrantLookupError,
-  mapOAuthSourceError,
-  OAUTH_AUTHORIZATION_FLOW_SERVICE,
-  OAuthFlowError,
-  performOAuthTokenHttpCall,
-  requireDeploymentOAuthConfig,
-  type OAuthActivateGrantResult,
-  type OAuthAuthorizationFlowOptions,
-  type OAuthBrowserCallbackResult,
-  type OAuthConnectorStatus,
-  type OAuthDiscoveredResourcesResult,
-  type OAuthFlowErrorCode,
-  type OAuthPendingGrantSummary,
-  type OAuthRefreshConnectionResult,
-  type OAuthSourceConnectionPort,
+  inspectDeploymentOAuthConfig, mapOAuthBrokerError, mapOAuthGrantLookupError, mapOAuthSourceError,
+  OAUTH_AUTHORIZATION_FLOW_SERVICE, OAuthFlowError, performOAuthTokenHttpCall,
+  requireDeploymentOAuthConfig, resolveOAuthActivatedApiBaseUrl,
+  type OAuthActivateGrantResult, type OAuthAuthorizationFlowOptions, type OAuthBrowserCallbackResult,
+  type OAuthConnectorStatus, type OAuthDiscoveredResourcesResult, type OAuthFlowErrorCode,
+  type OAuthPendingGrantSummary, type OAuthRefreshConnectionResult, type OAuthSourceConnectionPort,
   type StartOAuthResult,
 } from './oauth-flow-types';
 import {
@@ -97,6 +86,7 @@ export class OAuthAuthorizationFlowService {
   private readonly sourceIntegration: OAuthSourceConnectionPort | null;
   private readonly credentialBroker: CredentialBrokerPort | null;
   private readonly resolveRuntime: () => Pick<RuntimeClassification, 'deploymentMode' | 'providerExecutionMode' | 'liveProvidersAuthorized'>;
+  private readonly syntheticApiBaseUrl: string | undefined;
   private readonly pendingStates = new Map<string, PendingOAuthState>();
   private readonly consumedStateDigests = new Set<string>();
   private readonly pendingGrants: PendingOAuthGrantStore;
@@ -112,6 +102,7 @@ export class OAuthAuthorizationFlowService {
     this.sourceIntegration = options.sourceIntegration ?? null;
     this.credentialBroker = options.credentialBroker ?? null;
     this.resolveRuntime = options.resolveRuntime ?? (() => resolveRuntimeClassification(this.env));
+    this.syntheticApiBaseUrl = options.syntheticApiBaseUrl;
     this.pendingGrants = new PendingOAuthGrantStore({ now: this.now, ttlMs: options.grantTtlMs, maxGrants: options.maxPendingGrants });
   }
 
@@ -282,10 +273,11 @@ export class OAuthAuthorizationFlowService {
       if (!(refreshedGrant.discoveredResources ?? []).some((item) => item.resourceId === resourceId)) {
         throw new OAuthFlowError('OAUTH_RESOURCE_NOT_AUTHORIZED', 403, 'Selected resourceId is not in the provider-authorized resource list for this grant');
       }
+      const apiBaseUrl = resolveOAuthActivatedApiBaseUrl(executionMode, this.syntheticApiBaseUrl, provider.defaultApiBaseUrl);
       const built = buildActivatedOAuthBundle({
         provider, resourceId, payload: this.pendingGrants.openPayload(refreshedGrant),
         grantedScopes: refreshedGrant.grantedScopes, tokenExpiresAt: refreshedGrant.tokenExpiresAt,
-        additionalCredentials: input.additionalCredentials,
+        additionalCredentials: input.additionalCredentials, apiBaseUrl,
       });
       if (!built.ok) throw new OAuthFlowError('INPUT_INVALID', 400, built.reason);
 
