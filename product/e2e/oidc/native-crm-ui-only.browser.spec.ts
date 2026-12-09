@@ -33,7 +33,7 @@ async function submitLeadCommandDialog(page: Page): Promise<void> {
   await expect(dialog).toBeVisible();
   await dialog.getByRole("button", { name: /^Ghi nhận$/i }).click();
   await expect(dialog).toBeHidden();
-  await expect(page.getByRole("status").filter({ hasText: /Đã lưu thay đổi|Đã ghi nhận vào PostgreSQL/i })).toBeVisible();
+  await expect(page.getByRole("status").filter({ hasText: /Đã ghi nhận thay đổi|Đã ghi nhận vào PostgreSQL/i })).toBeVisible();
 }
 
 test.skip(
