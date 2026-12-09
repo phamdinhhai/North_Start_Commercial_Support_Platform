@@ -202,6 +202,8 @@ test('Marketing connects a signed Meta receipt to an existing Lead and records Q
       await expect(manager.getByRole('heading', { name: leadName })).toBeVisible();
       await expect(manager.getByRole('button', { name: 'Bàn giao Sales' })).toBeDisabled();
       await manager.getByRole('tab', { name: /Lịch sử/ }).click();
+      await expect(manager.getByTestId('lead-audit-timeline')).toContainText('Ghi nhận lần liên hệ');
+      await manager.getByText('Xem dữ liệu kỹ thuật').click();
       const audit = manager.locator('pre').first();
       await expect(audit).toContainText('contact_attempt_recorded');
       await expect(audit).toContainText(work.result.workItemId);
