@@ -17,11 +17,11 @@ import {
   type AdsBridgePersistResult,
 } from './ads-connector-destination.bridge';
 import {
-  buildSyncLeaseOwner,
-  DEFAULT_CHECKPOINT_LEASE_TTL_MS,
-  isCheckpointLeaseConflict,
-  normalizeLookbackDays,
+  buildSyncLeaseOwner, DEFAULT_CHECKPOINT_LEASE_TTL_MS, isCheckpointLeaseConflict, normalizeLookbackDays,
 } from './connector-checkpoint-window';
+import {
+  isTikTokAuthErrorCode, isTikTokRateLimitErrorCode, splitIsoDateRangeIntoChunks, TIKTOK_REPORT_METRICS,
+} from './ads-protocol-helpers';
 import { AesGcmCredentialBroker, deriveCustodyKeyFromEnv } from './aes-gcm-credential-broker';
 
 export const TIKTOK_ADS_CONNECTOR_SERVICE = Symbol('TIKTOK_ADS_CONNECTOR_SERVICE');
@@ -37,7 +37,7 @@ const DEFAULT_TIMEOUT_MS = 10_000;
 
 export type TikTokAdsConnectorErrorCode =
   | 'UNAUTHORIZED' | 'FORBIDDEN' | 'INPUT_INVALID' | 'PROVIDER_EXECUTION_DISABLED'
-  | 'BASE_URL_NOT_ALLOWED' | 'TOKEN_VALIDATION_FAILED' | 'CONNECTION_NOT_FOUND'
+  | 'BASE_URL_NOT_ALLOWED' | 'TOKEN_VALIDATION_FAILED' | 'RATE_LIMITED' | 'CONNECTION_NOT_FOUND'
   | 'CONNECTION_REVOKED' | 'CREDENTIAL_REVOKED' | 'CREDENTIAL_VERSION_CONFLICT'
   | 'CHECKPOINT_LEASE_CONFLICT'
   | 'PROVIDER_UNAVAILABLE' | 'PROVIDER_RESPONSE_INVALID' | 'SOURCE_INTEGRATION_DISABLED';
@@ -105,7 +105,8 @@ const SOURCE_ERROR_MAP: Readonly<Record<string, [TikTokAdsConnectorErrorCode, nu
 };
 const SYNC_ERROR_MAP: Readonly<Record<string, [IntegrationSyncError['code'], number]>> = {
   CREDENTIAL_REVOKED: ['REAUTHORIZATION_REQUIRED', 409], CONNECTION_REVOKED: ['REAUTHORIZATION_REQUIRED', 409],
-  TOKEN_VALIDATION_FAILED: ['REAUTHORIZATION_REQUIRED', 409], PROVIDER_EXECUTION_DISABLED: ['PROVIDER_EXECUTION_DISABLED', 403],
+  TOKEN_VALIDATION_FAILED: ['REAUTHORIZATION_REQUIRED', 409], RATE_LIMITED: ['SYNC_UNAVAILABLE', 429],
+  PROVIDER_EXECUTION_DISABLED: ['PROVIDER_EXECUTION_DISABLED', 403],
   CHECKPOINT_LEASE_CONFLICT: ['SYNC_LEASE_CONFLICT', 409],
   UNAUTHORIZED: ['UNAUTHORIZED', 401], FORBIDDEN: ['FORBIDDEN', 403],
   CONNECTION_NOT_FOUND: ['CONNECTION_NOT_FOUND', 404], SOURCE_INTEGRATION_DISABLED: ['SOURCE_INTEGRATION_DISABLED', 404],
@@ -298,34 +299,38 @@ export class TikTokAdsConnectorService {
   ): Promise<{ readonly rows: unknown[]; readonly currency: string | null; readonly timezone: string | null }> {
     const endDate = reportingUntilDate ?? nowDate.toISOString().slice(0, 10);
     const startDate = reportingSinceDate ?? new Date(nowDate.getTime() - 6 * 86_400_000).toISOString().slice(0, 10);
+    const chunks = splitIsoDateRangeIntoChunks(startDate, endDate, 30, 12);
     const collected: unknown[] = [];
     let currency: string | null = null;
     let timezone: string | null = null;
-    for (let page = 1; page <= 10 && collected.length < pageSize; page += 1) {
-      const url = new URL('/open_api/v1.3/report/integrated/get/', baseUrl);
-      url.searchParams.set('advertiser_id', advertiserId);
-      url.searchParams.set('report_type', 'BASIC');
-      url.searchParams.set('data_level', 'AUCTION_CAMPAIGN');
-      url.searchParams.set('dimensions', JSON.stringify(['campaign_id', 'stat_time_day']));
-      url.searchParams.set('metrics', JSON.stringify(['impressions', 'clicks', 'spend', 'conversion', 'cpc', 'cpm', 'ctr']));
-      url.searchParams.set('start_date', startDate);
-      url.searchParams.set('end_date', endDate);
-      url.searchParams.set('page_size', String(pageSize));
-      if (page > 1) url.searchParams.set('page', String(page));
-      const payload = await this.executeBoundedGet(url.toString(), token);
-      const data = this.unwrapTikTokData(payload, 'TikTok integrated report response missing data.list array');
-      if (!currency) {
-        const raw = data.currency ?? data.advertiser_currency;
-        if (typeof raw === 'string' && raw.trim()) currency = raw.trim();
+    for (const chunk of chunks) {
+      for (let page = 1; page <= 10 && collected.length < pageSize; page += 1) {
+        const url = new URL('/open_api/v1.3/report/integrated/get/', baseUrl);
+        url.searchParams.set('advertiser_id', advertiserId);
+        url.searchParams.set('report_type', 'BASIC');
+        url.searchParams.set('data_level', 'AUCTION_CAMPAIGN');
+        url.searchParams.set('dimensions', JSON.stringify(['campaign_id', 'stat_time_day']));
+        url.searchParams.set('metrics', JSON.stringify(TIKTOK_REPORT_METRICS));
+        url.searchParams.set('start_date', chunk.startDate);
+        url.searchParams.set('end_date', chunk.endDate);
+        url.searchParams.set('page_size', String(pageSize));
+        if (page > 1) url.searchParams.set('page', String(page));
+        const payload = await this.executeBoundedGet(url.toString(), token);
+        const data = this.unwrapTikTokData(payload, 'TikTok integrated report response missing data.list array');
+        if (!currency) {
+          const raw = data.currency ?? data.advertiser_currency;
+          if (typeof raw === 'string' && raw.trim()) currency = raw.trim();
+        }
+        if (!timezone) {
+          const raw = data.timezone ?? data.advertiser_timezone;
+          if (typeof raw === 'string' && raw.trim()) timezone = raw.trim();
+        }
+        collected.push(...data.list);
+        const pageInfo = isRecord(data.page_info) ? data.page_info : null;
+        const totalPage = typeof pageInfo?.total_page === 'number' && Number.isSafeInteger(pageInfo.total_page) ? pageInfo.total_page : 1;
+        if (page >= totalPage || data.list.length === 0) break;
       }
-      if (!timezone) {
-        const raw = data.timezone ?? data.advertiser_timezone;
-        if (typeof raw === 'string' && raw.trim()) timezone = raw.trim();
-      }
-      collected.push(...data.list);
-      const pageInfo = isRecord(data.page_info) ? data.page_info : null;
-      const totalPage = typeof pageInfo?.total_page === 'number' && Number.isSafeInteger(pageInfo.total_page) ? pageInfo.total_page : 1;
-      if (page >= totalPage || data.list.length === 0) break;
+      if (collected.length >= pageSize) break;
     }
     return { rows: collected.slice(0, pageSize), currency, timezone };
   }
@@ -345,7 +350,10 @@ export class TikTokAdsConnectorService {
   private unwrapTikTokData(payload: unknown, missingListMsg: string): Record<string, unknown> & { readonly list: unknown[] } {
     if (!isRecord(payload)) throw new TikTokAdsConnectorError('PROVIDER_RESPONSE_INVALID', 502, 'Invalid TikTok API payload');
     if (typeof payload.code === 'number' && payload.code !== 0) {
-      if (isTikTokAuthCode(payload.code)) {
+      if (isTikTokRateLimitErrorCode(payload.code)) {
+        throw new TikTokAdsConnectorError('RATE_LIMITED', 429, 'TikTok Marketing API rate limit exceeded; retry later');
+      }
+      if (isTikTokAuthErrorCode(payload.code)) {
         throw new TikTokAdsConnectorError('TOKEN_VALIDATION_FAILED', 401, 'TikTok Marketing API rejected the access token');
       }
       throw new TikTokAdsConnectorError('PROVIDER_RESPONSE_INVALID', 502, 'TikTok Marketing API returned an error response');
@@ -367,6 +375,7 @@ export class TikTokAdsConnectorService {
       });
     } catch { throw new TikTokAdsConnectorError('PROVIDER_UNAVAILABLE', 502, 'Unable to reach TikTok Marketing API endpoint'); }
     finally { clearTimeout(timer); }
+    if (response.status === 429) throw new TikTokAdsConnectorError('RATE_LIMITED', 429, 'TikTok Marketing API rate limit exceeded; retry later');
     if (response.status === 401 || response.status === 403) throw new TikTokAdsConnectorError('TOKEN_VALIDATION_FAILED', 401, 'TikTok Marketing API rejected the access token');
     if (!response.ok) throw new TikTokAdsConnectorError('PROVIDER_UNAVAILABLE', 502, `TikTok Marketing API returned HTTP ${response.status}`);
     let payload: unknown;
@@ -480,7 +489,4 @@ export class TikTokAdsSyncHandler implements ConnectorSyncHandler {
   }
 }
 
-function isTikTokAuthCode(code: number): boolean {
-  return (code >= 40100 && code <= 40199) || code === 40001 || code === 40002;
-}
 const isRecord = (v: unknown): v is Record<string, unknown> => Boolean(v) && typeof v === 'object' && !Array.isArray(v);

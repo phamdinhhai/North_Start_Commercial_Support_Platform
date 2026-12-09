@@ -14,6 +14,7 @@ import {
 } from '../../ports/source-observation';
 import { resolveRuntimeClassification } from '../runtime/runtime-policy';
 import type { SourceIntegrationService } from '../source-integration/source-integration.service';
+import { isMetaAuthErrorCode, isMetaRateLimitErrorCode, resolveMetaGraphApiVersion } from './ads-protocol-helpers';
 import { AesGcmCredentialBroker, deriveCustodyKeyFromEnv } from './aes-gcm-credential-broker';
 import { canAdvanceSyncCheckpoint, classifyConnectorSyncOutcome } from './connector-sync-outcome';
 import {
@@ -32,7 +33,6 @@ export const META_LEAD_ADS_CONNECTOR_SERVICE = Symbol('META_LEAD_ADS_CONNECTOR_S
 
 const DEFAULT_LIVE_BASE_URL = 'https://graph.facebook.com';
 const ALLOWED_LIVE_ORIGINS: ReadonlySet<string> = new Set([DEFAULT_LIVE_BASE_URL]);
-const META_GRAPH_VERSION = 'v21.0';
 const UUID_RE = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const PAGE_ID_RE = /^[A-Za-z0-9._:-]{1,128}$/;
 const MAX_FORMS_PER_SYNC = 100;
@@ -41,7 +41,7 @@ const DEFAULT_TIMEOUT_MS = 10_000;
 
 export type MetaLeadAdsConnectorErrorCode =
   | 'UNAUTHORIZED' | 'FORBIDDEN' | 'INPUT_INVALID' | 'PROVIDER_EXECUTION_DISABLED'
-  | 'BASE_URL_NOT_ALLOWED' | 'TOKEN_VALIDATION_FAILED' | 'CONNECTION_NOT_FOUND'
+  | 'BASE_URL_NOT_ALLOWED' | 'TOKEN_VALIDATION_FAILED' | 'RATE_LIMITED' | 'CONNECTION_NOT_FOUND'
   | 'CONNECTION_REVOKED' | 'CREDENTIAL_REVOKED' | 'CREDENTIAL_VERSION_CONFLICT'
   | 'PROVIDER_UNAVAILABLE' | 'PROVIDER_RESPONSE_INVALID' | 'SOURCE_INTEGRATION_DISABLED';
 
@@ -96,7 +96,8 @@ const SOURCE_ERROR_MAP: Readonly<Record<string, [MetaLeadAdsConnectorErrorCode, 
 };
 const SYNC_ERROR_MAP: Readonly<Record<string, [IntegrationSyncError['code'], number]>> = {
   CREDENTIAL_REVOKED: ['REAUTHORIZATION_REQUIRED', 409], CONNECTION_REVOKED: ['REAUTHORIZATION_REQUIRED', 409],
-  TOKEN_VALIDATION_FAILED: ['REAUTHORIZATION_REQUIRED', 409], PROVIDER_EXECUTION_DISABLED: ['PROVIDER_EXECUTION_DISABLED', 403],
+  TOKEN_VALIDATION_FAILED: ['REAUTHORIZATION_REQUIRED', 409], RATE_LIMITED: ['SYNC_UNAVAILABLE', 429],
+  PROVIDER_EXECUTION_DISABLED: ['PROVIDER_EXECUTION_DISABLED', 403],
   UNAUTHORIZED: ['UNAUTHORIZED', 401], FORBIDDEN: ['FORBIDDEN', 403],
   CONNECTION_NOT_FOUND: ['CONNECTION_NOT_FOUND', 404], SOURCE_INTEGRATION_DISABLED: ['SOURCE_INTEGRATION_DISABLED', 404],
 };
@@ -218,7 +219,8 @@ export class MetaLeadAdsConnectorService {
     const lease = await this.resolveLease(actor, connection, 'sync', executionMode);
     const baseUrl = resolveAllowedMetaLeadAdsBaseUrl(executionMode, lease.bundle.baseUrl);
 
-    const formsUrl = new URL(`/${META_GRAPH_VERSION}/${encodeURIComponent(connection.pageId)}/leadgen_forms`, baseUrl);
+    const graphVersion = resolveMetaGraphApiVersion();
+    const formsUrl = new URL(`/${graphVersion}/${encodeURIComponent(connection.pageId)}/leadgen_forms`, baseUrl);
     formsUrl.searchParams.set('fields', 'id,name,status,leads_count');
     formsUrl.searchParams.set('limit', String(limit));
     const formsPayload = await this.executeBoundedGet(formsUrl.toString(), lease.bundle.pageAccessToken);
@@ -239,7 +241,7 @@ export class MetaLeadAdsConnectorService {
       if (!formId) continue;
       const formName = extractSafeText(formItem.name, `Form ${formId}`);
 
-      const leadsUrl = new URL(`/${META_GRAPH_VERSION}/${encodeURIComponent(formId)}/leads`, baseUrl);
+      const leadsUrl = new URL(`/${graphVersion}/${encodeURIComponent(formId)}/leads`, baseUrl);
       leadsUrl.searchParams.set('fields', 'id,created_time,field_data,ad_id,ad_name,adset_id,campaign_id,campaign_name,form_id,is_organic');
       leadsUrl.searchParams.set('limit', String(MAX_LEADS_PER_FORM));
       const leadsPayload = await this.executeBoundedGet(leadsUrl.toString(), lease.bundle.pageAccessToken);
@@ -293,7 +295,7 @@ export class MetaLeadAdsConnectorService {
   }
 
   private async probePageLeadgenForms(baseUrl: string, pageId: string, token: string): Promise<void> {
-    const url = new URL(`/${META_GRAPH_VERSION}/${encodeURIComponent(pageId)}/leadgen_forms`, baseUrl);
+    const url = new URL(`/${resolveMetaGraphApiVersion()}/${encodeURIComponent(pageId)}/leadgen_forms`, baseUrl);
     url.searchParams.set('fields', 'id,name,status');
     url.searchParams.set('limit', '1');
     const payload = await this.executeBoundedGet(url.toString(), token);
@@ -313,14 +315,23 @@ export class MetaLeadAdsConnectorService {
       });
     } catch { throw new MetaLeadAdsConnectorError('PROVIDER_UNAVAILABLE', 502, 'Unable to reach Meta Graph endpoint'); }
     finally { clearTimeout(timer); }
-    if (response.status === 401 || response.status === 403) throw new MetaLeadAdsConnectorError('TOKEN_VALIDATION_FAILED', 401, 'Meta Graph API rejected the Lead Ads token (leads_retrieval required)');
-    if (!response.ok) throw new MetaLeadAdsConnectorError('PROVIDER_UNAVAILABLE', 502, `Meta Graph API returned HTTP ${response.status}`);
+    if (response.status === 429) throw new MetaLeadAdsConnectorError('RATE_LIMITED', 429, 'Meta Graph API rate limit exceeded; retry later');
+    if (!response.ok) {
+      const errBody = await response.json().catch(() => null);
+      const errCode = isRecord(errBody) && isRecord(errBody.error) ? errBody.error.code : undefined;
+      if (isMetaRateLimitErrorCode(errCode)) throw new MetaLeadAdsConnectorError('RATE_LIMITED', 429, 'Meta Graph API rate limit exceeded; retry later');
+      if (response.status === 401 || response.status === 403 || isMetaAuthErrorCode(errCode)) {
+        throw new MetaLeadAdsConnectorError('TOKEN_VALIDATION_FAILED', 401, 'Meta Graph API rejected the Lead Ads token (leads_retrieval required)');
+      }
+      throw new MetaLeadAdsConnectorError('PROVIDER_UNAVAILABLE', 502, `Meta Graph API returned HTTP ${response.status}`);
+    }
     let payload: unknown;
     try { payload = await response.json(); } catch { throw new MetaLeadAdsConnectorError('PROVIDER_RESPONSE_INVALID', 502, 'Invalid JSON from Meta Graph API'); }
     if (JSON.stringify(payload).includes(token)) throw new MetaLeadAdsConnectorError('PROVIDER_RESPONSE_INVALID', 502, 'Provider response failed safety check');
     if (isRecord(payload) && isRecord(payload.error)) {
       const code = payload.error.code;
-      if (code === 190 || code === 10 || code === 200) throw new MetaLeadAdsConnectorError('TOKEN_VALIDATION_FAILED', 401, 'Meta Graph API authentication/permission error');
+      if (isMetaRateLimitErrorCode(code)) throw new MetaLeadAdsConnectorError('RATE_LIMITED', 429, 'Meta Graph API rate limit exceeded; retry later');
+      if (isMetaAuthErrorCode(code)) throw new MetaLeadAdsConnectorError('TOKEN_VALIDATION_FAILED', 401, 'Meta Graph API authentication/permission error');
       throw new MetaLeadAdsConnectorError('PROVIDER_RESPONSE_INVALID', 502, 'Meta Graph API returned an error payload');
     }
     return payload;

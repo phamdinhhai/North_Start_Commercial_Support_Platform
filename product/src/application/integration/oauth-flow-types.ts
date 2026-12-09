@@ -4,8 +4,11 @@ import type { ProviderExecutionMode, RuntimeClassification } from '../../ports/r
 import type { SourceConnection } from '../../ports/source-observation';
 import type { DiscoveredOAuthResource, OAuthFetcher } from './oauth-grant-lifecycle';
 import {
+  buildProviderTokenRefreshRequest,
   parsePublicBaseUrl,
+  parseProviderTokenPayload,
   type DeploymentOAuthClientConfig,
+  type NormalizedProviderTokenPayload,
   type StrategicOAuthConnectorId,
   type StrategicOAuthProviderDefinition,
 } from './oauth-provider-descriptors';
@@ -285,8 +288,11 @@ export async function performOAuthTokenHttpCall(input: {
   try {
     const response = await input.fetcher(input.url, { ...input.init, signal: controller.signal });
     if (!response.ok) {
-      if (input.allowAuthErrorJson && (response.status === 400 || response.status === 401 || response.status === 403)) {
+      if (input.allowAuthErrorJson && (response.status === 400 || response.status === 401 || response.status === 403 || response.status === 429)) {
         return { status: response.status, raw: await response.json().catch(() => ({})) };
+      }
+      if (response.status === 429) {
+        throw new OAuthFlowError(input.errorCode, 429, 'Provider OAuth token endpoint rate limited request');
       }
       throw new OAuthFlowError(input.errorCode, 502, `Provider OAuth token endpoint returned HTTP ${response.status}`);
     }
@@ -296,5 +302,47 @@ export async function performOAuthTokenHttpCall(input: {
     throw new OAuthFlowError(input.errorCode, 502, 'Provider OAuth token request failed');
   } finally {
     clearTimeout(timer);
+  }
+}
+
+/**
+ * Attempts the standard Meta 2-step `grant_type=fb_exchange_token` upgrade to obtain a
+ * 60-day long-lived user access token over the same allowlisted Meta token endpoint.
+ * Gracefully retains the initial token if the endpoint/mock does not support upgrade
+ * or fails secret-echo validation.
+ */
+export async function tryUpgradeMetaLongLivedToken(input: {
+  readonly provider: StrategicOAuthProviderDefinition;
+  readonly config: DeploymentOAuthClientConfig;
+  readonly tokenUrl: string;
+  readonly initial: NormalizedProviderTokenPayload;
+  readonly fetcher: OAuthFetcher;
+  readonly timeoutMs: number;
+  readonly nowMs: number;
+}): Promise<NormalizedProviderTokenPayload> {
+  if (input.provider.providerFamily !== 'meta') return input.initial;
+  try {
+    const init = buildProviderTokenRefreshRequest(input.provider, input.config, input.initial.accessToken);
+    const { status, raw } = await performOAuthTokenHttpCall({
+      fetcher: input.fetcher,
+      url: input.tokenUrl,
+      init,
+      timeoutMs: input.timeoutMs,
+      errorCode: 'OAUTH_TOKEN_EXCHANGE_FAILED',
+      allowAuthErrorJson: true,
+    });
+    if (status < 200 || status >= 300) return input.initial;
+    if (JSON.stringify(raw).includes(input.config.clientSecret)) return input.initial;
+    const upgraded = parseProviderTokenPayload(input.provider, raw, input.nowMs);
+    if (!upgraded.ok) return input.initial;
+    return {
+      accessToken: upgraded.data.accessToken,
+      refreshToken: upgraded.data.refreshToken ?? input.initial.refreshToken,
+      tokenType: upgraded.data.tokenType || input.initial.tokenType,
+      expiresAt: upgraded.data.expiresAt ?? input.initial.expiresAt,
+      scopes: upgraded.data.scopes.length > 0 ? upgraded.data.scopes : input.initial.scopes,
+    };
+  } catch {
+    return input.initial;
   }
 }

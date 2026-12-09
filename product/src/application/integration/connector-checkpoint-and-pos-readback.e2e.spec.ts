@@ -123,7 +123,9 @@ describe('§13 Real Connector Checkpoint Incremental Sync, Pagination, Revisions
   const metaRequests: Array<{ timeRange: string | null; after: string | null }> = [];
   const googleQueries: Array<{ query: string; pageToken: string | null }> = [];
   const tiktokRequests: Array<{ startDate: string | null; endDate: string | null; page: string | null }> = [];
-  const posRequests: Array<{ resource: string; updatedAtMin: string | null; pageNumber: string | null }> = [];
+  const posRequests: Array<{
+    resource: string; updateStatus: string | null; startDateTime: string | null; endDateTime: string | null; pageNumber: string | null;
+  }> = [];
 
   beforeAll(async () => {
     server = createServer(async (req, res) => {
@@ -226,8 +228,13 @@ describe('§13 Real Connector Checkpoint Incremental Sync, Pagination, Revisions
       if (req.method === 'GET' && url.pathname === '/api/v1/shops/shop-501/orders') {
         if (url.searchParams.get('page_size') === '1') return sendJson(200, { success: true, data: [] });
         const pageNum = url.searchParams.get('page_number');
-        const updatedAtMin = url.searchParams.get('updated_at_min');
-        posRequests.push({ resource: 'orders', updatedAtMin, pageNumber: pageNum });
+        posRequests.push({
+          resource: 'orders',
+          updateStatus: url.searchParams.get('updateStatus'),
+          startDateTime: url.searchParams.get('startDateTime'),
+          endDateTime: url.searchParams.get('endDateTime'),
+          pageNumber: pageNum,
+        });
         if (!pageNum || pageNum === '1') {
           return sendJson(200, {
             success: true, page_number: 1, total_pages: 2,
@@ -245,7 +252,9 @@ describe('§13 Real Connector Checkpoint Incremental Sync, Pagination, Revisions
         });
       }
       if (req.method === 'GET' && url.pathname === '/api/v1/shops/shop-501/customers') {
-        posRequests.push({ resource: 'customers', updatedAtMin: null, pageNumber: url.searchParams.get('page_number') });
+        posRequests.push({
+          resource: 'customers', updateStatus: null, startDateTime: null, endDateTime: null, pageNumber: url.searchParams.get('page_number'),
+        });
         return sendJson(200, { success: true, page_number: 1, total_pages: 1, data: [{ id: 'pos-cust-1' }, { id: 'pos-cust-2' }] });
       }
 
@@ -327,7 +336,7 @@ describe('§13 Real Connector Checkpoint Incremental Sync, Pagination, Revisions
     await expect(restartedMeta.syncCampaigns(ADMIN, metaConn.connectionId)).rejects.toMatchObject({ code: 'CONNECTION_REVOKED', status: 409 });
     expect(metaRequests.length).toBe(reqCountBeforeRevoke);
 
-    // 6) GOOGLE ADS: Multi-page GAQL pagination + checkpoint-driven `segments.date >=` on 2nd sync
+    // 6) GOOGLE ADS: Multi-page GAQL pagination + checkpoint-driven finite `segments.date BETWEEN` on 2nd sync
     const gConn = await googleConnector.validateAndConnect(ADMIN, {
       customerId: '1234567890', developerToken: 'dev-tok-12345678', accessToken: 'g-tok-12345678', baseUrl: loopbackOrigin,
     });
@@ -337,7 +346,8 @@ describe('§13 Real Connector Checkpoint Incremental Sync, Pagination, Revisions
     expect(googleQueries[0].pageToken).toBeNull();
     expect(googleQueries[1].pageToken).toBe('gads-token-2');
     await googleConnector.syncCampaigns(ADMIN, gConn.connectionId, { lookbackDays: 2 });
-    expect(googleQueries[2].query).toContain("WHERE segments.date >= '2026-12-05'");
+    expect(googleQueries[2].query).toContain("WHERE segments.date BETWEEN '2026-12-05' AND '2026-12-09'");
+    expect(googleQueries[2].query).toContain('PARAMETERS omit_unselected_resource_names=true');
 
     // 7) TIKTOK ADS: Multi-page integrated report + checkpoint-driven `start_date` on 2nd sync
     const ttConn = await tiktokConnector.validateAndConnect(ADMIN, {
@@ -378,9 +388,16 @@ describe('§13 Real Connector Checkpoint Incremental Sync, Pagination, Revisions
     });
     expect(posRequests.some((r) => r.resource === 'orders' && r.pageNumber === '2')).toBe(true);
 
-    // Second sync sends persisted `updated_at_min` checkpoint watermark to loopback POS server
+    // Second sync sends persisted checkpoint via documented updateStatus=updated_at + Unix-second startDateTime/endDateTime
     const sync2 = await posConnector.syncShopContext(ADMIN, conn.connectionId, { limit: 20 });
-    expect(posRequests.some((r) => r.resource === 'orders' && r.updatedAtMin === '2026-12-08T11:30:00.000Z')).toBe(true);
+    const expectedStart = String(Math.floor(Date.parse('2026-12-08T11:30:00.000Z') / 1000));
+    const expectedEnd = String(Math.floor(Date.parse('2026-12-09T07:30:00.000Z') / 1000));
+    expect(posRequests.some((r) =>
+      r.resource === 'orders'
+      && r.updateStatus === 'updated_at'
+      && r.startDateTime === expectedStart
+      && r.endDateTime === expectedEnd,
+    )).toBe(true);
     expect(sync2.persistence.duplicates).toBe(1);
     expect(sync2.persistence.newlyAdmitted).toBe(0);
 

@@ -1,4 +1,9 @@
 import type { SourceConnection } from '../../ports/source-observation';
+import {
+  DEFAULT_META_GRAPH_API_VERSION, isMetaAuthErrorCode, isMetaRateLimitErrorCode,
+  isTikTokAuthErrorCode, isTikTokRateLimitErrorCode, isZaloAuthErrorCode,
+  isZaloRateLimitErrorCode, resolveMetaGraphApiVersion,
+} from './ads-protocol-helpers';
 
 export const STRATEGIC_OAUTH_CONNECTOR_IDS = [
   'meta-ads-oauth',
@@ -77,7 +82,7 @@ export interface NormalizedProviderTokenPayload {
 
 export type ParsedProviderTokenResult =
   | { readonly ok: true; readonly data: NormalizedProviderTokenPayload }
-  | { readonly ok: false; readonly reason: string; readonly reauthRequired?: boolean };
+  | { readonly ok: false; readonly reason: string; readonly reauthRequired?: boolean; readonly rateLimited?: boolean };
 
 const META_ADS_SCOPES = Object.freeze(['ads_read', 'business_management']);
 // Read-only Leadgen permissions — explicitly excludes pages_messaging.
@@ -92,8 +97,8 @@ export const STRATEGIC_OAUTH_PROVIDERS: Readonly<Record<StrategicOAuthConnectorI
       providerFamily: 'meta',
       displayName: 'Meta Ads · OAuth 2.0 (Marketing API v22+)',
       envPrefix: 'META',
-      authorizeUrl: 'https://www.facebook.com/v22.0/dialog/oauth',
-      tokenUrl: 'https://graph.facebook.com/v22.0/oauth/access_token',
+      authorizeUrl: `https://www.facebook.com/${DEFAULT_META_GRAPH_API_VERSION}/dialog/oauth`,
+      tokenUrl: `https://graph.facebook.com/${DEFAULT_META_GRAPH_API_VERSION}/oauth/access_token`,
       appPermissionsModel: 'oauth_scopes',
       requestedScopes: META_ADS_SCOPES,
       scopes: META_ADS_SCOPES,
@@ -120,8 +125,8 @@ export const STRATEGIC_OAUTH_PROVIDERS: Readonly<Record<StrategicOAuthConnectorI
       providerFamily: 'meta',
       displayName: 'Meta Lead Ads · Leadgen Forms (OAuth 2.0 / Graph API v22+)',
       envPrefix: 'META',
-      authorizeUrl: 'https://www.facebook.com/v22.0/dialog/oauth',
-      tokenUrl: 'https://graph.facebook.com/v22.0/oauth/access_token',
+      authorizeUrl: `https://www.facebook.com/${DEFAULT_META_GRAPH_API_VERSION}/dialog/oauth`,
+      tokenUrl: `https://graph.facebook.com/${DEFAULT_META_GRAPH_API_VERSION}/oauth/access_token`,
       appPermissionsModel: 'oauth_scopes',
       requestedScopes: META_LEAD_ADS_SCOPES,
       scopes: META_LEAD_ADS_SCOPES,
@@ -254,13 +259,19 @@ export function parsePublicBaseUrl(env: NodeJS.ProcessEnv): string | null {
   return parsed.origin + parsed.pathname.replace(/\/+$/, '');
 }
 
+export function resolveProviderAuthorizeUrl(provider: StrategicOAuthProviderDefinition, env: NodeJS.ProcessEnv = process.env): string {
+  return provider.providerFamily === 'meta' ? `https://www.facebook.com/${resolveMetaGraphApiVersion(env)}/dialog/oauth` : provider.authorizeUrl;
+}
+
+export function resolveProviderTokenUrl(provider: StrategicOAuthProviderDefinition, env: NodeJS.ProcessEnv = process.env): string {
+  return provider.providerFamily === 'meta' ? `https://graph.facebook.com/${resolveMetaGraphApiVersion(env)}/oauth/access_token` : provider.tokenUrl;
+}
+
 export function buildProviderAuthorizeUrl(
-  provider: StrategicOAuthProviderDefinition,
-  config: DeploymentOAuthClientConfig,
-  state: string,
-  codeChallenge: string,
+  provider: StrategicOAuthProviderDefinition, config: DeploymentOAuthClientConfig,
+  state: string, codeChallenge: string, env: NodeJS.ProcessEnv = process.env,
 ): string {
-  const url = new URL(provider.authorizeUrl);
+  const url = new URL(resolveProviderAuthorizeUrl(provider, env));
   if (provider.providerFamily === 'tiktok') {
     // TikTok Marketing API uses `app_id`, `state`, `redirect_uri`; permissions are configured in Developer Portal.
     url.searchParams.set(provider.clientIdParam, config.clientId);
@@ -293,110 +304,61 @@ export function buildProviderAuthorizeUrl(
   if (provider.providerFamily === 'google-ads') {
     url.searchParams.set('access_type', 'offline');
     url.searchParams.set('prompt', 'consent');
+    url.searchParams.set('include_granted_scopes', 'false');
   }
   return url.toString();
 }
 
 export function buildProviderTokenExchangeRequest(
-  provider: StrategicOAuthProviderDefinition,
-  config: DeploymentOAuthClientConfig,
-  code: string,
-  codeVerifier: string,
+  provider: StrategicOAuthProviderDefinition, config: DeploymentOAuthClientConfig, code: string, codeVerifier: string,
 ): RequestInit {
   if (provider.providerFamily === 'tiktok') {
     return {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', accept: 'application/json' },
-      body: JSON.stringify({
-        app_id: config.clientId,
-        secret: config.clientSecret,
-        auth_code: code,
-      }),
+      method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json' },
+      body: JSON.stringify({ app_id: config.clientId, secret: config.clientSecret, auth_code: code }),
     };
   }
   if (provider.providerFamily === 'zalo-oa') {
     return {
       method: 'POST',
-      headers: {
-        'content-type': 'application/x-www-form-urlencoded',
-        accept: 'application/json',
-        secret_key: config.clientSecret,
-      },
-      body: new URLSearchParams({
-        app_id: config.clientId,
-        code,
-        grant_type: 'authorization_code',
-        code_verifier: codeVerifier,
-      }).toString(),
+      headers: { 'content-type': 'application/x-www-form-urlencoded', accept: 'application/json', secret_key: config.clientSecret },
+      body: new URLSearchParams({ app_id: config.clientId, code, grant_type: 'authorization_code', code_verifier: codeVerifier }).toString(),
     };
   }
   return {
-    method: 'POST',
-    headers: { 'content-type': 'application/x-www-form-urlencoded', accept: 'application/json' },
+    method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded', accept: 'application/json' },
     body: new URLSearchParams({
-      grant_type: 'authorization_code',
-      client_id: config.clientId,
-      client_secret: config.clientSecret,
-      redirect_uri: config.redirectUri,
-      code,
-      ...(provider.pkceSupported ? { code_verifier: codeVerifier } : {}),
+      grant_type: 'authorization_code', client_id: config.clientId, client_secret: config.clientSecret,
+      redirect_uri: config.redirectUri, code, ...(provider.pkceSupported ? { code_verifier: codeVerifier } : {}),
     }).toString(),
   };
 }
 
 export function buildProviderTokenRefreshRequest(
-  provider: StrategicOAuthProviderDefinition,
-  config: DeploymentOAuthClientConfig,
-  refreshToken: string,
+  provider: StrategicOAuthProviderDefinition, config: DeploymentOAuthClientConfig, refreshToken: string,
 ): RequestInit {
   if (provider.providerFamily === 'tiktok') {
     return {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', accept: 'application/json' },
-      body: JSON.stringify({
-        app_id: config.clientId,
-        secret: config.clientSecret,
-        grant_type: 'refresh_token',
-        refresh_token: refreshToken,
-      }),
+      method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json' },
+      body: JSON.stringify({ app_id: config.clientId, secret: config.clientSecret, grant_type: 'refresh_token', refresh_token: refreshToken }),
     };
   }
   if (provider.providerFamily === 'zalo-oa') {
     return {
       method: 'POST',
-      headers: {
-        'content-type': 'application/x-www-form-urlencoded',
-        accept: 'application/json',
-        secret_key: config.clientSecret,
-      },
-      body: new URLSearchParams({
-        app_id: config.clientId,
-        refresh_token: refreshToken,
-        grant_type: 'refresh_token',
-      }).toString(),
+      headers: { 'content-type': 'application/x-www-form-urlencoded', accept: 'application/json', secret_key: config.clientSecret },
+      body: new URLSearchParams({ app_id: config.clientId, refresh_token: refreshToken, grant_type: 'refresh_token' }).toString(),
     };
   }
   if (provider.providerFamily === 'meta') {
     return {
-      method: 'POST',
-      headers: { 'content-type': 'application/x-www-form-urlencoded', accept: 'application/json' },
-      body: new URLSearchParams({
-        grant_type: 'fb_exchange_token',
-        client_id: config.clientId,
-        client_secret: config.clientSecret,
-        fb_exchange_token: refreshToken,
-      }).toString(),
+      method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded', accept: 'application/json' },
+      body: new URLSearchParams({ grant_type: 'fb_exchange_token', client_id: config.clientId, client_secret: config.clientSecret, fb_exchange_token: refreshToken }).toString(),
     };
   }
   return {
-    method: 'POST',
-    headers: { 'content-type': 'application/x-www-form-urlencoded', accept: 'application/json' },
-    body: new URLSearchParams({
-      grant_type: 'refresh_token',
-      client_id: config.clientId,
-      client_secret: config.clientSecret,
-      refresh_token: refreshToken,
-    }).toString(),
+    method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded', accept: 'application/json' },
+    body: new URLSearchParams({ grant_type: 'refresh_token', client_id: config.clientId, client_secret: config.clientSecret, refresh_token: refreshToken }).toString(),
   };
 }
 
@@ -427,23 +389,21 @@ export function parseProviderTokenPayload(
   if (!isRecord(raw)) return { ok: false, reason: 'Provider OAuth response was not a JSON object' };
   const record = provider.providerFamily === 'tiktok' && isRecord(raw.data) ? raw.data : raw;
   if (provider.providerFamily === 'tiktok' && typeof raw.code === 'number' && raw.code !== 0) {
-    const reauthRequired = raw.code === 40100 || raw.code === 40105 || raw.code === 40001;
-    return { ok: false, reason: 'TikTok OAuth endpoint returned a non-zero error code', reauthRequired };
+    if (isTikTokRateLimitErrorCode(raw.code)) return { ok: false, reason: 'TikTok OAuth endpoint rate limited request', reauthRequired: false, rateLimited: true };
+    return { ok: false, reason: 'TikTok OAuth endpoint returned a non-zero error code', reauthRequired: isTikTokAuthErrorCode(raw.code) };
   }
   if (provider.providerFamily === 'zalo-oa' && typeof raw.error === 'number' && raw.error !== 0) {
-    const reauthRequired = raw.error === -14014 || raw.error === -14019 || raw.error === -14020 || raw.error === -216;
-    return { ok: false, reason: 'Zalo OA OAuth endpoint returned an error code', reauthRequired };
+    if (isZaloRateLimitErrorCode(raw.error)) return { ok: false, reason: 'Zalo OA OAuth endpoint rate limited request', reauthRequired: false, rateLimited: true };
+    return { ok: false, reason: 'Zalo OA OAuth endpoint returned an error code', reauthRequired: isZaloAuthErrorCode(raw.error) };
   }
   if (typeof raw.error === 'string' && raw.error.length > 0) {
     const normalized = raw.error.toLowerCase();
-    const reauthRequired =
-      normalized === 'invalid_grant' || normalized === 'invalid_token' || normalized === 'access_denied';
+    const reauthRequired = normalized === 'invalid_grant' || normalized === 'invalid_token' || normalized === 'access_denied';
     return { ok: false, reason: 'Provider OAuth endpoint returned an error response', reauthRequired };
   }
   if (isRecord(raw.error)) {
-    const code = raw.error.code;
-    const reauthRequired = code === 190 || code === 10 || code === 200;
-    return { ok: false, reason: 'Provider OAuth endpoint returned an error object', reauthRequired };
+    if (isMetaRateLimitErrorCode(raw.error.code)) return { ok: false, reason: 'Provider OAuth endpoint rate limited request', reauthRequired: false, rateLimited: true };
+    return { ok: false, reason: 'Provider OAuth endpoint returned an error object', reauthRequired: isMetaAuthErrorCode(raw.error.code) };
   }
   const accessToken = typeof record.access_token === 'string' ? record.access_token.trim() : '';
   if (!accessToken) return { ok: false, reason: 'Provider OAuth response omitted access_token' };

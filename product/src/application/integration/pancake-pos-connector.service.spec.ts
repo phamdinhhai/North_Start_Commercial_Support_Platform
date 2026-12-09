@@ -221,12 +221,19 @@ describe('PancakePosConnectorService', () => {
       verifiedRevenueMutated: false,
     });
 
-    // Second sync passes updated_at_min + updated_since watermark, filters stale orders (< watermark), and classifies replay honestly
+    // Second sync passes documented updateStatus=updated_at + Unix-second startDateTime/endDateTime, filters stale orders (< watermark), and classifies replay honestly
     const second = await handler.execute(adminCtx, conn!);
     expect(second.syncOutcome).toBe('replayed_no_new_records');
     expect(second.counts?.recordsPersisted).toBe(1); // ord-10 (08:30 < 08:45) filtered out; ord-11 (08:45) replayed
-    expect(fetcher.mock.calls.some(([u]) => u.includes('updated_at_min=2026-12-07T08%3A45%3A00.000Z'))).toBe(true);
-    expect(fetcher.mock.calls.some(([u]) => u.includes('updated_since=2026-12-07T08%3A45%3A00.000Z'))).toBe(true);
+    const expectedStartSec = String(Math.floor(Date.parse('2026-12-07T08:45:00.000Z') / 1000));
+    const expectedEndSec = String(Math.floor(Date.parse('2026-12-07T09:00:00.000Z') / 1000));
+    expect(fetcher.mock.calls.some(([u]) => {
+      const parsed = new URL(u);
+      return parsed.pathname.endsWith('/orders')
+        && parsed.searchParams.get('updateStatus') === 'updated_at'
+        && parsed.searchParams.get('startDateTime') === expectedStartSec
+        && parsed.searchParams.get('endDateTime') === expectedEndSec;
+    })).toBe(true);
 
     // Concurrent lease contention -> fenced with CHECKPOINT_LEASE_CONFLICT (SYNC_LEASE_CONFLICT on handler)
     const foreignLease = await checkpoints.claimLease(

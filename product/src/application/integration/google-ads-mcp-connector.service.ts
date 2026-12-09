@@ -17,6 +17,7 @@ import {
   type AdsBridgePersistResult,
 } from './ads-connector-destination.bridge';
 import { AesGcmCredentialBroker, deriveCustodyKeyFromEnv } from './aes-gcm-credential-broker';
+import { buildGoogleAdsReportingGaql } from './ads-protocol-helpers';
 import {
   defaultGoogleAdsFetcher,
   normalizeGoogleAdsCustomerId,
@@ -32,6 +33,7 @@ export const GOOGLE_ADS_MCP_CONNECTOR_ID = 'google-ads-mcp';
 /** Strict read-only Google Ads MCP tool allowlist; mutating tools are rejected (403 TOOL_NOT_ALLOWED). */
 export const ALLOWED_GOOGLE_ADS_MCP_READ_ONLY_TOOLS: ReadonlySet<string> = new Set([
   'search', 'gaql_search', 'list_accessible_customers', 'get_campaigns', 'list_campaigns',
+  'customers_list_accessible_customers', 'search_search', 'metadata_get_resource_metadata', 'get_resource_metadata',
 ]);
 
 const ALLOWED_LIVE_ORIGINS: ReadonlySet<string> = new Set([
@@ -272,7 +274,7 @@ export class GoogleAdsMcpConnectorService {
       name: toolName,
       arguments: {
         customer_id: connection.pageId,
-        query: `SELECT campaign.id, campaign.name, campaign.status, segments.date, customer.currency_code, customer.time_zone, metrics.impressions, metrics.clicks, metrics.cost_micros, metrics.conversions FROM campaign LIMIT ${limit}`,
+        query: buildGoogleAdsReportingGaql({ limit, asOf: this.now() }),
         limit,
       },
     });

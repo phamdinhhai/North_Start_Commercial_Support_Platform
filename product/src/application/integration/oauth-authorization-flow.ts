@@ -7,7 +7,7 @@ import { resolveRuntimeClassification } from '../runtime/runtime-policy';
 import {
   inspectDeploymentOAuthConfig, mapOAuthBrokerError, mapOAuthGrantLookupError, mapOAuthSourceError,
   OAUTH_AUTHORIZATION_FLOW_SERVICE, OAuthFlowError, performOAuthTokenHttpCall,
-  requireDeploymentOAuthConfig, resolveOAuthActivatedApiBaseUrl,
+  requireDeploymentOAuthConfig, resolveOAuthActivatedApiBaseUrl, tryUpgradeMetaLongLivedToken,
   type OAuthActivateGrantResult, type OAuthAuthorizationFlowOptions, type OAuthBrowserCallbackResult,
   type OAuthConnectorStatus, type OAuthDiscoveredResourcesResult, type OAuthFlowErrorCode,
   type OAuthPendingGrantSummary, type OAuthRefreshConnectionResult, type OAuthSourceConnectionPort,
@@ -22,38 +22,19 @@ import {
   type OAuthHttpResponse,
 } from './oauth-grant-lifecycle';
 import {
-  buildProviderAuthorizeUrl,
-  buildProviderTokenExchangeRequest,
-  buildProviderTokenRefreshRequest,
-  parseProviderTokenPayload,
-  STRATEGIC_OAUTH_CONNECTOR_IDS,
-  STRATEGIC_OAUTH_PROVIDERS,
-  validateGrantedScopes,
-  type DeploymentOAuthClientConfig,
-  type StrategicOAuthConnectorId,
-  type StrategicOAuthProviderDefinition,
+  buildProviderAuthorizeUrl, buildProviderTokenExchangeRequest, buildProviderTokenRefreshRequest,
+  parseProviderTokenPayload, resolveProviderTokenUrl, STRATEGIC_OAUTH_CONNECTOR_IDS,
+  STRATEGIC_OAUTH_PROVIDERS, validateGrantedScopes, type DeploymentOAuthClientConfig,
+  type StrategicOAuthConnectorId, type StrategicOAuthProviderDefinition,
 } from './oauth-provider-descriptors';
 
 export {
-  OAUTH_AUTHORIZATION_FLOW_SERVICE,
-  OAuthFlowError,
-  STRATEGIC_OAUTH_CONNECTOR_IDS,
-  STRATEGIC_OAUTH_PROVIDERS,
-  type DiscoveredOAuthResource,
-  type OAuthActivateGrantResult,
-  type OAuthAuthorizationFlowOptions,
-  type OAuthBrowserCallbackResult,
-  type OAuthConnectorStatus,
-  type OAuthDiscoveredResourcesResult,
-  type OAuthFetcher,
-  type OAuthFlowErrorCode,
-  type OAuthHttpResponse,
-  type OAuthPendingGrantSummary,
-  type OAuthRefreshConnectionResult,
-  type OAuthSourceConnectionPort,
-  type StartOAuthResult,
-  type StrategicOAuthConnectorId,
-  type StrategicOAuthProviderDefinition,
+  OAUTH_AUTHORIZATION_FLOW_SERVICE, OAuthFlowError, STRATEGIC_OAUTH_CONNECTOR_IDS, STRATEGIC_OAUTH_PROVIDERS,
+  type DiscoveredOAuthResource, type OAuthActivateGrantResult, type OAuthAuthorizationFlowOptions,
+  type OAuthBrowserCallbackResult, type OAuthConnectorStatus, type OAuthDiscoveredResourcesResult,
+  type OAuthFetcher, type OAuthFlowErrorCode, type OAuthHttpResponse, type OAuthPendingGrantSummary,
+  type OAuthRefreshConnectionResult, type OAuthSourceConnectionPort, type StartOAuthResult,
+  type StrategicOAuthConnectorId, type StrategicOAuthProviderDefinition,
 };
 
 interface PendingOAuthState {
@@ -165,7 +146,7 @@ export class OAuthAuthorizationFlowService {
     return Object.freeze({
       connectorId: provider.connectorId,
       providerFamily: provider.providerFamily,
-      authorizeUrl: buildProviderAuthorizeUrl(provider, config, state, codeChallenge),
+      authorizeUrl: buildProviderAuthorizeUrl(provider, config, state, codeChallenge, this.env),
       stateExpiresAt: new Date(expiresAtMs).toISOString(),
       pkceRequired: provider.pkceRequired,
       pkceMethod: provider.pkceSupported ? 'S256' : 'none',
@@ -234,7 +215,7 @@ export class OAuthAuthorizationFlowService {
     const devToken = options.developerToken?.trim()
       || (this.env.OAUTH_GOOGLE_ADS_DEVELOPER_TOKEN ?? this.env.GOOGLE_ADS_DEVELOPER_TOKEN ?? '').trim() || undefined;
     const discovered = await discoverProviderResources({
-      provider, config, accessToken: payload.accessToken, developerToken: devToken,
+      provider, config, accessToken: payload.accessToken, developerToken: devToken, env: this.env,
       fetcher: this.fetcher, timeoutMs: this.requestTimeoutMs,
     });
     if (!discovered.ok) throw new OAuthFlowError('OAUTH_RESOURCE_DISCOVERY_FAILED', discovered.status, discovered.reason);
@@ -270,14 +251,16 @@ export class OAuthAuthorizationFlowService {
         await this.discoverGrantResources(admin, grant.grantId, { developerToken: input.additionalCredentials?.developerToken });
       }
       const refreshedGrant = this.requirePendingGrant(grant.grantId, admin);
-      if (!(refreshedGrant.discoveredResources ?? []).some((item) => item.resourceId === resourceId)) {
+      const selectedResource = (refreshedGrant.discoveredResources ?? []).find((item) => item.resourceId === resourceId);
+      if (!selectedResource) {
         throw new OAuthFlowError('OAUTH_RESOURCE_NOT_AUTHORIZED', 403, 'Selected resourceId is not in the provider-authorized resource list for this grant');
       }
       const apiBaseUrl = resolveOAuthActivatedApiBaseUrl(executionMode, this.syntheticApiBaseUrl, provider.defaultApiBaseUrl);
+      const discoveredLoginCustomerId = typeof selectedResource.metadata.loginCustomerId === 'string' ? selectedResource.metadata.loginCustomerId : null;
       const built = buildActivatedOAuthBundle({
         provider, resourceId, payload: this.pendingGrants.openPayload(refreshedGrant),
         grantedScopes: refreshedGrant.grantedScopes, tokenExpiresAt: refreshedGrant.tokenExpiresAt,
-        additionalCredentials: input.additionalCredentials, apiBaseUrl,
+        additionalCredentials: input.additionalCredentials, discoveredLoginCustomerId, apiBaseUrl,
       });
       if (!built.ok) throw new OAuthFlowError('INPUT_INVALID', 400, built.reason);
 
@@ -368,14 +351,16 @@ export class OAuthAuthorizationFlowService {
 
     const init = buildProviderTokenRefreshRequest(provider, config, tokenToRefresh);
     const { status, raw } = await performOAuthTokenHttpCall({
-      fetcher: this.fetcher, url: provider.tokenUrl, init, timeoutMs: this.requestTimeoutMs,
+      fetcher: this.fetcher, url: resolveProviderTokenUrl(provider, this.env), init, timeoutMs: this.requestTimeoutMs,
       errorCode: 'OAUTH_TOKEN_REFRESH_FAILED', allowAuthErrorJson: true,
     });
+    if (status === 429) throw new OAuthFlowError('OAUTH_TOKEN_REFRESH_FAILED', 429, 'Provider OAuth token endpoint rate limited refresh request');
     if (status === 400 || status === 401 || status === 403) {
       throw new OAuthFlowError('REAUTHORIZATION_REQUIRED', 409, 'Provider rejected refresh token; interactive reauthorization is required');
     }
     const parsed = parseProviderTokenPayload(provider, raw, this.now());
     if (!parsed.ok) {
+      if (parsed.rateLimited) throw new OAuthFlowError('OAUTH_TOKEN_REFRESH_FAILED', 429, parsed.reason);
       if (parsed.reauthRequired) throw new OAuthFlowError('REAUTHORIZATION_REQUIRED', 409, 'Provider refresh token is expired or revoked; reauthorization is required');
       throw new OAuthFlowError('OAUTH_TOKEN_REFRESH_FAILED', 502, parsed.reason);
     }
@@ -415,25 +400,32 @@ export class OAuthAuthorizationFlowService {
     if (pending.workspaceId !== admin.workspaceId || pending.userId !== admin.userId || pending.connectorId !== input.provider.connectorId) {
       throw new OAuthFlowError('OAUTH_STATE_MISMATCH', 403, 'OAuth state does not match authenticated workspace, actor, or connector');
     }
+    const tokenUrl = resolveProviderTokenUrl(input.provider, this.env);
     const init = buildProviderTokenExchangeRequest(input.provider, config, input.code, pending.codeVerifier);
     const { raw } = await performOAuthTokenHttpCall({
-      fetcher: this.fetcher, url: input.provider.tokenUrl, init, timeoutMs: this.requestTimeoutMs,
+      fetcher: this.fetcher, url: tokenUrl, init, timeoutMs: this.requestTimeoutMs,
       errorCode: 'OAUTH_TOKEN_EXCHANGE_FAILED', allowAuthErrorJson: false,
     });
     const parsed = parseProviderTokenPayload(input.provider, raw, this.now());
-    if (!parsed.ok) throw new OAuthFlowError('OAUTH_TOKEN_EXCHANGE_FAILED', 502, parsed.reason);
-    const scopeCheck = validateGrantedScopes(input.provider, parsed.data.scopes);
+    if (!parsed.ok) throw new OAuthFlowError('OAUTH_TOKEN_EXCHANGE_FAILED', parsed.rateLimited ? 429 : 502, parsed.reason);
+    const tokenData = input.provider.providerFamily === 'meta'
+      ? await tryUpgradeMetaLongLivedToken({
+          provider: input.provider, config, tokenUrl, initial: parsed.data,
+          fetcher: this.fetcher, timeoutMs: this.requestTimeoutMs, nowMs: this.now(),
+        })
+      : parsed.data;
+    const scopeCheck = validateGrantedScopes(input.provider, tokenData.scopes);
     if (!scopeCheck.ok) throw new OAuthFlowError('OAUTH_SCOPES_INSUFFICIENT', 403, `Provider grant missing required scopes: ${scopeCheck.missingScopes.join(', ')}`);
-    const grantedScopes = parsed.data.scopes.length > 0 ? Object.freeze(parsed.data.scopes) : input.provider.requestedScopes;
+    const grantedScopes = tokenData.scopes.length > 0 ? Object.freeze(tokenData.scopes) : input.provider.requestedScopes;
     const grant = this.pendingGrants.create({
       workspaceId: admin.workspaceId, userId: admin.userId, connectorId: input.provider.connectorId,
-      grantedScopes, tokenExpiresAt: parsed.data.expiresAt,
-      payload: { accessToken: parsed.data.accessToken, refreshToken: parsed.data.refreshToken, tokenType: parsed.data.tokenType },
+      grantedScopes, tokenExpiresAt: tokenData.expiresAt,
+      payload: { accessToken: tokenData.accessToken, refreshToken: tokenData.refreshToken, tokenType: tokenData.tokenType },
     });
     return Object.freeze({
       grantId: grant.grantId, connectorId: input.provider.connectorId, providerFamily: input.provider.providerFamily,
-      workspaceId: admin.workspaceId, actorUserId: admin.userId, tokenType: parsed.data.tokenType,
-      expiresAt: parsed.data.expiresAt, grantExpiresAt: new Date(grant.expiresAtMs).toISOString(),
+      workspaceId: admin.workspaceId, actorUserId: admin.userId, tokenType: tokenData.tokenType,
+      expiresAt: tokenData.expiresAt, grantExpiresAt: new Date(grant.expiresAtMs).toISOString(),
       hasRefreshToken: grant.hasRefreshToken, grantedScopes, scopes: grantedScopes,
       additionalCredentialsRequired: input.provider.additionalCredentialsRequired,
       resourceDiscoveryKind: input.provider.resourceDiscoveryKind, stateStoreDurability: this.pendingGrants.durability,

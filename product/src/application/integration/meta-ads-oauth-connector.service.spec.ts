@@ -111,7 +111,7 @@ describe('MetaAdsOAuthConnectorService', () => {
     });
 
     expect(fetcher).toHaveBeenCalledWith(
-      'https://graph.facebook.com/v21.0/act_2000001/campaigns?fields=id%2Cname%2Cstatus&limit=1',
+      'https://graph.facebook.com/v22.0/act_2000001/campaigns?fields=id%2Cname%2Cstatus&limit=1',
       expect.objectContaining({
         method: 'GET',
         headers: expect.objectContaining({ authorization: `Bearer ${TOKEN_V1}` }),
@@ -202,6 +202,8 @@ describe('MetaAdsOAuthConnectorService', () => {
         expect(url).toContain('level=campaign');
         expect(url).toContain('time_increment=1');
         expect(url).toContain('account_currency');
+        expect(url).toContain('actions');
+        expect(url).toContain('action_values');
         return {
           status: 200,
           ok: true,

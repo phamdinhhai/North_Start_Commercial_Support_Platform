@@ -174,7 +174,7 @@ describe('§12 Protocol-Faithful OAuth-to-Product Lifecycle E2E (Loopback HTTP)'
       if (req.method === 'GET' && url.pathname === '/v22.0/me/adaccounts') {
         return sendJson(200, { data: [{ id: 'act_1001', name: 'North Start Meta Ads', account_status: 1, currency: 'USD', timezone_name: 'UTC' }] });
       }
-      if (req.method === 'GET' && url.pathname === '/v21.0/act_1001/insights') {
+      if (req.method === 'GET' && url.pathname === '/v22.0/act_1001/insights') {
         return sendJson(200, {
           data: [{ campaign_id: 'm-cmp-1', campaign_name: 'Meta Launch', date_start: '2026-12-08', date_stop: '2026-12-08', account_currency: 'USD', impressions: '1200', clicks: '45', spend: '88.50' }],
         });
@@ -194,11 +194,11 @@ describe('§12 Protocol-Faithful OAuth-to-Product Lifecycle E2E (Loopback HTTP)'
           token_type: 'Bearer', expires_in: 3600, scope: 'https://www.googleapis.com/auth/adwords',
         });
       }
-      if (req.method === 'GET' && url.pathname === '/v18/customers:listAccessibleCustomers') {
+      if (req.method === 'GET' && url.pathname === '/v21/customers:listAccessibleCustomers') {
         if (req.headers['developer-token'] !== 'DEV_TOKEN_E2E_999') return sendJson(401, { error: 'missing_dev_token' });
         return sendJson(200, { resourceNames: ['customers/1234567890'] });
       }
-      if (req.method === 'POST' && url.pathname === '/v18/customers/1234567890/googleAds:search') {
+      if (req.method === 'POST' && url.pathname === '/v21/customers/1234567890/googleAds:search') {
         if (req.headers['developer-token'] !== 'DEV_TOKEN_E2E_999') return sendJson(401, { error: 'missing_dev_token' });
         return sendJson(200, {
           results: [{
