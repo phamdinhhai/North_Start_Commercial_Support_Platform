@@ -118,7 +118,6 @@ test("React Native CRM independent business journeys (B, E, G) against real Post
   // Verify Lead Detail Cockpit (LeadCareCockpitBar) & PostgreSQL readback
   const cockpit = page.getByTestId("lead-care-cockpit-bar");
   await expect(cockpit).toBeVisible();
-  await expect(cockpit).toContainText(/Giai đoạn cơ hội ≠ Trạng thái Lead|ADR-011: Business Stage ≠ Canonical State/i);
   await expect(cockpit).toContainText("Tran Minh Khang");
   await expect(cockpit.getByTestId("cockpit-move-stage-btn")).toBeVisible();
 

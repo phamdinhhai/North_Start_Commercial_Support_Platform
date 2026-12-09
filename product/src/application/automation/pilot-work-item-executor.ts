@@ -95,6 +95,24 @@ export class PilotWorkItemExecutor implements WorkflowWorkItemExecutor {
         });
       }
 
+      // Deduplicate active unresolved policy-sla WorkItems across rolling worker window buckets (§19, §24)
+      const rulePrefix = `[${input.ruleKey}]`;
+      const activeSameRule = state.workItems.find(
+        (item) =>
+          item.origin === 'policy-sla'
+          && (item.status === 'open' || item.status === 'proposed' || item.status === 'accepted')
+          && (item.reason ?? '').startsWith(rulePrefix),
+      );
+      if (activeSameRule) {
+        return Object.freeze({
+          workItemId: activeSameRule.id,
+          workItemCreationMode: 'authoritative_pilot_work_item' as const,
+          created: false,
+          assignedActor: activeSameRule.actor,
+          workItemStatus: activeSameRule.status,
+        });
+      }
+
       if (state.lead.status === 'Won' || state.lead.status === 'Lost') {
         return auditProposalOnlyResult();
       }

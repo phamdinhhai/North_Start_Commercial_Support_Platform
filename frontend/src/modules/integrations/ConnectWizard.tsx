@@ -350,8 +350,8 @@ export function ConnectWizard({ provider, initialConnectorId, initialOAuthGrantI
           <h3 id="connect-wizard-title" className="text-base font-semibold">Trình hướng dẫn kết nối · {provider.name}</h3>
           {selectedConnector && <Badge variant="secondary">{selectedConnector.displayName}</Badge>}
           <Badge variant="outline">
-            {step === 'prerequisites' && 'Bước 1/4 · Phương thức & Điều kiện'}
-            {step === 'configure' && 'Bước 2/4 · Tài khoản & Nguồn'}
+            {step === 'prerequisites' && 'Bước 1/4 · Chọn cách kết nối & Chuẩn bị'}
+            {step === 'configure' && 'Bước 2/4 · Xác thực & Chọn nguồn'}
             {step === 'sync' && 'Bước 3/4 · Khởi tạo đồng bộ'}
             {step === 'done' && 'Bước 4/4 · Hoàn tất'}
           </Badge>
@@ -405,7 +405,7 @@ export function ConnectWizard({ provider, initialConnectorId, initialOAuthGrantI
             {renderDirectForm && selectedConnector && selectedConnector.fields.length > 0 ? (
               <ConnectorCredentialForm connector={selectedConnector} onSubmit={event => { event.preventDefault(); void createConnection(); }}>
                 {isStrategicOAuth && (
-                  <p className="text-xs font-medium text-muted-foreground">Dán token trực tiếp (phương án dự phòng khi OAuth hệ thống chưa cấu hình):</p>
+                  <p className="text-xs font-medium text-muted-foreground">Kết nối bằng mã truy cập (dự phòng khi chưa cấu hình ứng dụng đăng nhập tài khoản):</p>
                 )}
                 {selectedConnector.fields
                   .filter(field => !((directSpec?.optionalSyntheticBaseUrl || !field.required) && environment !== 'isolated-synthetic' && field.name === 'baseUrl'))

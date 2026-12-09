@@ -76,7 +76,9 @@ test('Native CRM Education Pipeline, Customer 360, and Lead CRM Context follow C
   assert.match(pipeline, /Business Stage/);
   assert.match(pipeline, /Canonical State \(CE-1\)/);
 
-  assert.match(layout, /\['\/customers',\s*'Khách hàng 360'/);
+  const nav = readFileSync(resolve(root, 'src/design-system/navigation.ts'), 'utf8');
+  assert.match(layout, /getVisibleNavGroups/);
+  assert.match(nav, /to:\s*'\/customers'[\s\S]*label:\s*'Khách hàng 360'/);
   assert.match(customers, /\/v1\/crm\/customers/);
   assert.match(customers, /link-lead/);
   assert.match(customers, /unlink-lead/);

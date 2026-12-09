@@ -3,6 +3,7 @@ import { ArrowLeft, CheckCircle2, Compass, ExternalLink, KeyRound, Lock, ShieldC
 import { HttpError } from 'ra-core';
 import { ErrorNotice } from '@/app/shared';
 import { PlatformLogo } from '@/components/PlatformLogo';
+import { StatusChip } from '@/design-system/components';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -213,10 +214,11 @@ export function UniversalMcpWizardPanel({
         <div>
           <div className="flex flex-wrap items-center gap-2">
             <p className="text-sm font-semibold text-foreground">{displayName}</p>
-            <Badge variant="secondary"><ShieldCheck className="mr-1 size-3" aria-hidden="true" />MCP · Chỉ đọc (Triple-Gate Allowlist)</Badge>
+            <StatusChip label={isGoogleAds ? 'Self-hosted MCP Sidecar (tự triển khai)' : 'Remote MCP chính thức (nhà cung cấp vận hành)'} tone={isGoogleAds ? 'warning' : 'info'} dot={false} />
+            <Badge variant="secondary"><ShieldCheck className="mr-1 size-3" aria-hidden="true" />Chỉ đọc</Badge>
             {profile && profile.readOnlyToolCount > 0 && <Badge variant="outline">{profile.readOnlyToolCount} công cụ chỉ đọc</Badge>}
           </div>
-          <p className="mt-1 text-muted-foreground">{meta.helperSummary}</p>
+          <p className="mt-1 text-muted-foreground">{isGoogleAds ? 'Dịch vụ MCP tự triển khai (Self-hosted Sidecar) do doanh nghiệp vận hành — không phải dịch vụ Remote MCP do Google lưu trữ. Nhập URL HTTPS của sidecar và mã truy cập chỉ đọc.' : meta.helperSummary}</p>
         </div>
       </div>
 
@@ -224,47 +226,32 @@ export function UniversalMcpWizardPanel({
 
       {supportsOAuth && (
         <div className="space-y-2.5 rounded-lg border bg-background p-3.5" data-testid="mcp-oauth-section">
-          <p className="font-semibold text-foreground">
-            {supportsDcr ? 'Cách 1 · OAuth 2.1 + Auto-DCR (Khuyến nghị — Không cần tạo App)' : 'Cách 1 · OAuth 2.1 (Cấu hình ứng dụng không gian làm việc)'}
-          </p>
+          <p className="font-semibold text-foreground">{supportsDcr ? 'Cách 1 · Kết nối tài khoản tự động (Khuyến nghị — Không cần tạo App)' : 'Cách 1 · Kết nối tài khoản qua ứng dụng doanh nghiệp'}</p>
           {pendingGrantId ? (
             <div className="space-y-2.5" data-testid="mcp-oauth-grant-activation">
-              <p className="flex items-center gap-1.5 font-medium text-emerald-700">
-                <CheckCircle2 className="size-4" aria-hidden="true" />Đã nhận ủy quyền OAuth MCP. Chọn tài nguyên để kích hoạt:
-              </p>
+              <p className="flex items-center gap-1.5 font-medium text-emerald-700"><CheckCircle2 className="size-4" aria-hidden="true" />Đã nhận cấp quyền từ nhà cung cấp. Chọn tài nguyên để kích hoạt:</p>
               {grantResources.length > 0 && (
                 <select aria-label={meta.resourceLabel} className={SELECT_CLS} value={selectedGrantResource} onChange={(e) => setSelectedGrantResource(e.target.value)} disabled={busy !== 'idle'}>
                   {grantResources.map((r) => <option key={r.resourceId} value={r.resourceId}>{r.displayName} ({r.resourceId})</option>)}
                 </select>
               )}
               <div className="flex flex-wrap gap-2">
-                <Button type="button" size="sm" disabled={busy !== 'idle' || !selectedGrantResource} onClick={() => void activateGrant()}>
-                  {busy === 'grant' ? 'Đang kích hoạt…' : 'Kích hoạt kết nối MCP'}
-                </Button>
-                <Button type="button" size="sm" variant="outline" disabled={busy !== 'idle'} onClick={() => void cancelGrant()}>
-                  <XCircle className="mr-1 size-3.5" aria-hidden="true" />Hủy bỏ ủy quyền
-                </Button>
+                <Button type="button" size="sm" disabled={busy !== 'idle' || !selectedGrantResource} onClick={() => void activateGrant()}>{busy === 'grant' ? 'Đang kích hoạt…' : 'Kích hoạt kết nối MCP'}</Button>
+                <Button type="button" size="sm" variant="outline" disabled={busy !== 'idle'} onClick={() => void cancelGrant()}><XCircle className="mr-1 size-3.5" aria-hidden="true" />Hủy bỏ ủy quyền</Button>
               </div>
             </div>
           ) : (
             <div className="space-y-2">
               {endpointOptions.length > 1 && (
                 <div className="max-w-md space-y-1">
-                  <Label htmlFor={`${uid}-oauth-endpoint`}>Chế độ MCP Endpoint</Label>
+                  <Label htmlFor={`${uid}-oauth-endpoint`}>Máy chủ dịch vụ MCP</Label>
                   <select id={`${uid}-oauth-endpoint`} className={SELECT_CLS} value={endpointUrl} disabled={busy !== 'idle'} onChange={(e) => setEndpointUrl(e.target.value)}>
                     {endpointOptions.map((opt) => <option key={opt.url} value={opt.url}>{opt.label}</option>)}
                   </select>
                 </div>
               )}
-              {connectorId === 'meta-ads-mcp' && (
-                <p className="text-muted-foreground">
-                  {profile?.configured ? 'Ứng dụng OAuth của không gian làm việc đã sẵn sàng (không cần chỉnh .env).' : 'Sử dụng Cấu hình ứng dụng OAuth của không gian làm việc (nút ở thanh tiêu đề, không cần chỉnh .env), hoặc chuyển ngay sang System User Bearer Token bên dưới.'}
-                </p>
-              )}
-              <Button type="button" size="sm" disabled={busy !== 'idle'} onClick={() => void startMcpOAuth()} data-testid="mcp-oauth-start-btn">
-                <ExternalLink className="mr-1.5 size-3.5" aria-hidden="true" />
-                {busy === 'oauth' ? 'Đang khởi tạo OAuth 2.1…' : supportsDcr ? 'Kết nối TikTok Ads MCP (Auto-DCR — Không cần tạo App)' : 'Kết nối Meta Ads MCP bằng OAuth 2.1'}
-              </Button>
+              {connectorId === 'meta-ads-mcp' && <p className="text-muted-foreground">{profile?.configured ? 'Ứng dụng OAuth của doanh nghiệp đã sẵn sàng.' : 'Mở Cấu hình ứng dụng OAuth ở góc trên để kết nối tài khoản, hoặc chuyển sang dùng mã truy cập System User bên dưới.'}</p>}
+              <Button type="button" size="sm" disabled={busy !== 'idle'} onClick={() => void startMcpOAuth()} data-testid="mcp-oauth-start-btn"><ExternalLink className="mr-1.5 size-3.5" aria-hidden="true" />{busy === 'oauth' ? 'Đang chuyển tới nhà cung cấp…' : supportsDcr ? 'Kết nối tài khoản TikTok Ads (Không cần tạo App)' : 'Kết nối tài khoản Meta Ads'}</Button>
             </div>
           )}
         </div>
@@ -273,13 +260,13 @@ export function UniversalMcpWizardPanel({
       <div className="space-y-3 rounded-lg border bg-background p-3.5" data-testid="mcp-token-section">
         <p className="flex items-center gap-1.5 font-semibold text-foreground">
           <KeyRound className="size-3.5 text-primary" aria-hidden="true" />
-          {supportsOAuth ? 'Cách 2 · Token / API Key 2 bước (Khám phá & Kích hoạt)' : 'Token / API Key 2 bước (Khám phá & Kích hoạt)'}
+          {supportsOAuth ? 'Cách 2 · Kết nối bằng mã truy cập (Khám phá & Kích hoạt)' : 'Kết nối qua dịch vụ MCP bằng mã truy cập'}
         </p>
         <div className="grid gap-3 sm:grid-cols-2">
           <div className="space-y-1">
-            <Label htmlFor={`${uid}-endpoint`}>MCP Server Endpoint</Label>
+            <Label htmlFor={`${uid}-endpoint`}>{isGoogleAds ? 'URL dịch vụ MCP tự triển khai (HTTPS)' : 'Địa chỉ dịch vụ MCP chính thức'}</Label>
             {meta.editableEndpoint ? (
-              <Input id={`${uid}-endpoint`} type="url" value={endpointUrl} disabled={busy !== 'idle'} onChange={(e) => { setEndpointUrl(e.target.value); setDiscoveryDone(false); }} placeholder="https://google-ads-mcp.internal.example/mcp" />
+              <Input id={`${uid}-endpoint`} type="url" value={endpointUrl} disabled={busy !== 'idle'} onChange={(e) => { setEndpointUrl(e.target.value); setDiscoveryDone(false); }} placeholder="https://google-ads-mcp.example.com/mcp" />
             ) : (
               <select id={`${uid}-endpoint`} className={SELECT_CLS} value={endpointUrl} disabled={busy !== 'idle'} onChange={(e) => { setEndpointUrl(e.target.value); setDiscoveryDone(false); }}>
                 {endpointOptions.map((opt) => <option key={opt.url} value={opt.url}>{opt.label}</option>)}
@@ -287,7 +274,7 @@ export function UniversalMcpWizardPanel({
             )}
           </div>
           <div className="space-y-1">
-            <Label htmlFor={`${uid}-auth`}>Phương thức Header xác thực</Label>
+            <Label htmlFor={`${uid}-auth`}>Kiểu gửi mã truy cập</Label>
             <select id={`${uid}-auth`} className={SELECT_CLS} value={authHeaderMode} disabled={busy !== 'idle'} onChange={(e) => setAuthHeaderMode(e.target.value as McpAuthHeaderMode)}>
               {authModes.map((mode) => <option key={mode} value={mode}>{MCP_AUTH_HEADER_LABELS[mode]}</option>)}
             </select>
@@ -296,12 +283,12 @@ export function UniversalMcpWizardPanel({
         <div className="space-y-1">
           <Label htmlFor={`${uid}-token`} className="flex items-center gap-1.5"><Lock className="size-3.5 text-muted-foreground" aria-hidden="true" />{meta.tokenLabel}</Label>
           <Input id={`${uid}-token`} type="password" autoComplete="off" spellCheck={false} value={token} disabled={busy !== 'idle'} onChange={(e) => setToken(e.target.value)} placeholder={meta.tokenPlaceholder} />
-          <p className="text-muted-foreground">Bí mật chỉ gửi một lần để xác minh chỉ đọc và mã hóa AES-256-GCM; tự xóa khỏi biểu mẫu ngay sau khi kích hoạt.</p>
+          <p className="text-muted-foreground">Bí mật chỉ gửi một lần để xác minh quyền chỉ đọc và mã hóa AES-256-GCM; tự xóa khỏi biểu mẫu ngay sau khi kích hoạt.</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <Button type="button" size="sm" variant="outline" disabled={busy !== 'idle' || !token.trim() || (meta.editableEndpoint && !endpointUrl.trim())} onClick={() => void discoverResources()} data-testid="mcp-discover-btn">
             <Compass className="mr-1.5 size-3.5" aria-hidden="true" />
-            {busy === 'discover' ? 'Đang kiểm tra MCP…' : 'Kiểm tra & Khám phá tài nguyên MCP'}
+            {busy === 'discover' ? 'Đang kiểm tra kết nối…' : 'Kiểm tra & Khám phá tài nguyên'}
           </Button>
           {discoveryDone && (
             <span aria-live="polite" className="inline-flex items-center gap-1 font-medium text-emerald-700" data-testid="mcp-discovery-summary">
@@ -309,11 +296,13 @@ export function UniversalMcpWizardPanel({
             </span>
           )}
         </div>
-        {discoveryDone && allowedTools.length > 0 && (
-          <p className="rounded-md bg-muted/40 px-2.5 py-1.5 font-mono text-[11px] text-muted-foreground">
-            Công cụ cho phép: {allowedTools.slice(0, 6).join(', ')}{allowedTools.length > 6 ? ` (+${allowedTools.length - 6})` : ''}
+        <details className="rounded-md border border-border/70 bg-muted/20 px-2.5 py-1.5 text-[11px] text-muted-foreground">
+          <summary className="cursor-pointer font-medium text-foreground">Chi tiết giao thức bảo mật MCP</summary>
+          <p className="mt-1">
+            Streamable HTTP JSON-RPC · Khóa danh sách công cụ chỉ đọc (Triple-Gate Allowlist){supportsDcr ? ' · Hỗ trợ OAuth 2.1 / PKCE / RFC 7591 Auto-DCR' : supportsOAuth ? ' · Hỗ trợ OAuth 2.1 / PKCE' : ''}.
+            {discoveryDone && allowedTools.length > 0 && ` Công cụ cho phép: ${allowedTools.slice(0, 6).join(', ')}${allowedTools.length > 6 ? ` (+${allowedTools.length - 6})` : ''}.`}
           </p>
-        )}
+        </details>
         <div className="grid gap-3 sm:grid-cols-2">
           {discovered.length > 0 && (
             <div className="space-y-1">

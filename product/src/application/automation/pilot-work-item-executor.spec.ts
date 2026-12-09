@@ -188,4 +188,57 @@ describe('PilotWorkItemExecutor & Live Reconciliation (§14)', () => {
     expect((await pilotLoop.get(lead.lead.id))!.workItems).toHaveLength(1);
     expect((await pilotLoop.get(lead.lead.id))!.workItems[0].status).toBe('completed');
   });
+
+  it('reuses an active unresolved policy-sla WorkItem across rolling window buckets (§19, §24)', async () => {
+    const pilotStore = new InMemoryPilotStore(new AuditStore());
+    const pilotLoop = new PilotLoopService(pilotStore, new ManualAdapter(), false);
+    const executor = new PilotWorkItemExecutor(pilotStore);
+    const lead = await pilotLoop.ingestScenario({
+      workspaceId: 'ws-a',
+      displayName: 'Unassigned Rolling Window Lead',
+      utterance: 'Đăng ký tư vấn khóa học',
+      speaker: 'customer',
+      connection: 'manual',
+      externalRecordId: 'ext-roll-1',
+      isSynthetic: false,
+    });
+    const first = await executor.createOrGetWorkItem({
+      workspaceId: 'ws-a',
+      leadId: lead.lead.id,
+      idempotencyKey: 'auto:ws:UNASSIGNED_LEAD_ALERT:bucket-1',
+      ruleId: 'default:UNASSIGNED_LEAD_ALERT',
+      ruleKey: 'UNASSIGNED_LEAD_ALERT',
+      ruleVersion: 'v1',
+      findingId: 'f-roll-1',
+      runId: 'r-roll-1',
+      title: 'Theo dõi Lead quá hạn chưa phân công',
+      summary: 'Chưa phân công',
+      recommendedAction: 'Phân công nhân sự',
+      serviceIdentity: 'system:workflow-automation',
+      createdAtIso: '2026-12-09T10:00:00.000Z',
+    });
+    const nextBucket = await executor.createOrGetWorkItem({
+      workspaceId: 'ws-a',
+      leadId: lead.lead.id,
+      idempotencyKey: 'auto:ws:UNASSIGNED_LEAD_ALERT:bucket-2',
+      ruleId: 'default:UNASSIGNED_LEAD_ALERT',
+      ruleKey: 'UNASSIGNED_LEAD_ALERT',
+      ruleVersion: 'v1',
+      findingId: 'f-roll-2',
+      runId: 'r-roll-2',
+      title: 'Theo dõi Lead quá hạn chưa phân công',
+      summary: 'Chưa phân công',
+      recommendedAction: 'Phân công nhân sự',
+      serviceIdentity: 'system:workflow-automation',
+      createdAtIso: '2026-12-09T10:01:00.000Z',
+    });
+    expect(first.created).toBe(true);
+    expect(nextBucket).toMatchObject({
+      created: false,
+      workItemId: first.workItemId,
+      workItemCreationMode: 'authoritative_pilot_work_item',
+      workItemStatus: 'open',
+    });
+    expect((await pilotLoop.get(lead.lead.id))!.workItems).toHaveLength(1);
+  });
 });

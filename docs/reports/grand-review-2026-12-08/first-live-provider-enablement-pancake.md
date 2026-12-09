@@ -1,6 +1,6 @@
 # CP-6 · First live provider qualification for Pancake Conversations
 
-**Decision pending.** Proposed first provider is Pancake Conversations over its Page-token REST path, using a dedicated Owner-approved test Page containing fabricated data only. Production stays `NO-GO`, external model assistance stays disabled, and live providers remain `0/14` pending recorded acceptance.
+**Decision pending.** Proposed first provider is Pancake Conversations over its Page-token REST path, using a dedicated Owner-approved test Page containing fabricated data only. Production stays `NO-GO`, external model assistance stays disabled, and live-verified providers remain `0/17` across the 17 registered connectors pending recorded acceptance (updated from the original `0/14` snapshot captured prior to adding the universal MCP connectors; historical portfolio growth did not change the `0` live-verified count).
 
 ## Owner inputs before execution
 
@@ -12,7 +12,7 @@
 | Engineering | PostgreSQL migrations, encrypted custody, runtime isolation from other connectors, and redaction of URLs/headers/bodies across app logs and infrastructure |
 | Rollback | Operator who owns runtime shutdown, connection and credential revocation, and post-rollback verification |
 
-Ensure the isolated runtime has only this approved workspace/connection and the egress policy permits only the official host and required read paths. The provider Page token can also authorize writes, so test operator permissions and egress with that fact in mind. The API requires the Page token as a query parameter. Verify token-bearing URLs are excluded from traces, analytics and screenshots, including any proxy or error logs. Provision the token out of band and enter it only in the authenticated product connector form. [Pancake authentication](https://developer.pancake.biz/) · [Existing J01 handoff](../../delivery/external-j01-readiness-handoff.md)
+Ensure the isolated runtime has only this approved workspace/connection and the egress policy permits only the official host and required read paths. The provider Page token can also authorize writes, so test operator permissions and egress with that fact in mind. **Credential-bearing URL redaction requirement:** Pancake's REST API requires the Page token as a query parameter (`page_access_token` / `access_token`). Verify token-bearing URLs and query strings are stripped/redacted across application logs, HTTP client error traces, structured telemetry, reverse-proxy/ingress access logs, analytics, and screenshots before any artifact leaves the runtime. Provision the token out of band and enter it only in the authenticated product connector form. [Pancake authentication](https://developer.pancake.biz/) · [Existing J01 handoff](../../delivery/external-j01-readiness-handoff.md) · [CP-02 Provider Live Readiness Matrix](../controlled-pilot-02/02-provider-live-readiness-matrix.md)
 
 ## Authorized run and acceptance
 

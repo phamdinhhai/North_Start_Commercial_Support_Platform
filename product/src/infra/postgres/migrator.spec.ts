@@ -104,6 +104,7 @@ describe('Migrator — PH3 T3-08', () => {
       '052_wave7_crm_flexibility_and_governance',
       '053_wave8_batch3_checkpoints_invitations_pos_orders',
       '054_workspace_integration_app_config',
+      '055_attention_exact_warning_seconds',
     ]);
     expect(files.every((m) => m.up.length > 0 && m.down.length > 0)).toBe(true);
 
@@ -136,6 +137,10 @@ describe('Migrator — PH3 T3-08', () => {
     expect(distribution?.up).toContain('FOR EACH STATEMENT EXECUTE FUNCTION distribution_proposal_truncate_guard()');
     expect(distribution?.up).not.toContain('FOR EACH STATEMENT EXECUTE FUNCTION distribution_proposal_guard()');
     expect(distribution?.down).toContain('DROP FUNCTION distribution_proposal_truncate_guard();');
+
+    const attentionExactWarn = files.find((m) => m.version === '055_attention_exact_warning_seconds');
+    expect(attentionExactWarn?.up).toContain('breach_warning_elapsed_seconds');
+    expect(attentionExactWarn?.down).toContain('DROP COLUMN IF EXISTS breach_warning_elapsed_seconds');
   });
 
   it('applies pending migrations in order and becomes idempotent', async () => {

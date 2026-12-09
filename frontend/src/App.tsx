@@ -8,7 +8,7 @@ import {i18nProvider} from '@/lib/i18nProvider';
 import {Layout} from '@/app/Layout';
 import {LoginPage} from '@/app/LoginPage';
 import {Overview} from '@/modules/dashboard/Overview';
-import {EmptyState} from '@/app/shared';
+import {PermissionRecoveryNotice} from '@/design-system/components';
 
 const LeadList = lazy(() => import('@/modules/crm/LeadList').then(module => ({ default: module.LeadList })));
 const LeadCreate = lazy(() => import('@/modules/crm/LeadCreate').then(module => ({ default: module.LeadCreate })));
@@ -64,9 +64,19 @@ function WorkspaceAdmin() {
         <Resource name="leads" options={{ label: 'Khách tiềm năng' }} list={LeadList} show={LeadDetail}
           create={NorthStartPermissionProvider.canIntake(session) ? LeadCreate : undefined} />
         <CustomRoutes>
-          <Route path="/access-denied" element={<EmptyState title="Bạn không có quyền truy cập">
-            Chọn mục được phép trong menu hoặc đăng nhập đúng tài khoản.
-          </EmptyState>} />
+          <Route
+            path="/access-denied"
+            element={
+              <div className="py-10">
+                <PermissionRecoveryNotice
+                  title="Bạn không có quyền truy cập mục này"
+                  description="Vai trò hiện tại không bao gồm quyền mở trang này. Hãy quay về Tổng quan hoặc chọn mục được cấp phép trong thanh điều hướng."
+                  recoveryTo="/"
+                  recoveryLabel="Quay về Tổng quan"
+                />
+              </div>
+            }
+          />
           <Route path="/inbox" element={<InboxPage />} />
           <Route path="/customers" element={<CustomerDirectoryPage />} />
           <Route path="/pipeline" element={<EducationPipelinePage />} />

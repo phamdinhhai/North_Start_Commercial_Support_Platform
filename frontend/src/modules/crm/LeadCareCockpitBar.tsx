@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ArrowRightLeft, Clock, Flame, History, LayoutGrid, PauseCircle, ShieldAlert, XCircle } from 'lucide-react';
+import { ArrowRightLeft, Clock, Flame, History, PauseCircle, XCircle } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
+import { StatusChip } from '@/design-system/components';
+import { formatStageLabel } from '@/design-system/terminology';
 import { northStart, NorthStartPermissionProvider, useSession } from '@/providers/north-start';
 import {
   formatVnd,
@@ -22,16 +24,15 @@ function resolveDealId(deal: CrmDealRecord): string {
   return deal.dealId ?? deal.id ?? '';
 }
 
-function subStatusBadgeClass(category?: CrmSubStatusCategory | null): string {
-  if (category === 'delay') return 'border-amber-300 bg-amber-50 text-amber-900';
-  if (category === 'cancel') return 'border-red-300 bg-red-50 text-red-900';
-  return 'border-teal-200 bg-teal-50 text-teal-900';
+function subStatusMeta(category?: CrmSubStatusCategory | null): { label: string; tone: 'info' | 'warning' | 'danger' } {
+  if (category === 'delay') return { label: 'Tạm hoãn', tone: 'warning' };
+  if (category === 'cancel') return { label: 'Đã hủy', tone: 'danger' };
+  return { label: 'Đang xử lý', tone: 'info' };
 }
 
-function subStatusLabel(category?: CrmSubStatusCategory | null): string {
-  if (category === 'delay') return 'Tạm hoãn';
-  if (category === 'cancel') return 'Đã hủy';
-  return 'Đang xử lý';
+function formatExpectedValue(minor?: number | null): string {
+  if (typeof minor !== 'number' || !Number.isFinite(minor)) return 'Chưa ước tính';
+  return formatVnd(minor);
 }
 
 export function LeadCareCockpitBar({
@@ -102,6 +103,7 @@ export function LeadCareCockpitBar({
   );
   const customFields = useMemo(() => resolveProfileCustomFields(profile), [profile]);
   const layoutPreset: CrmCockpitLayoutPreset = profile?.layoutPreset ?? 'standard_cockpit';
+  const layoutPresetLabel = LAYOUT_PRESET_LABELS[layoutPreset] ?? layoutPreset;
   const existingFields = useMemo<Record<string, unknown>>(
     () => ({ ...(context?.customFields ?? {}), ...(context?.educationFields ?? {}) }),
     [context],
@@ -142,72 +144,48 @@ export function LeadCareCockpitBar({
   const rotting = activeDeal?.rotting;
   const compact = layoutPreset === 'telesales_high_velocity';
 
+  /* Governance: ADR-011 Business Stage ≠ Canonical State; ADR-008 expected value ≠ Verified Revenue */
   return (
     <Card
-      className="mb-6 border-teal-200/80 bg-gradient-to-br from-slate-50/90 to-white"
+      className="mb-5 border-border/80 bg-card"
       data-testid="lead-care-cockpit-bar"
       data-layout-preset={layoutPreset}
+      data-layout-label={layoutPresetLabel}
     >
-      <CardContent className={compact ? 'space-y-3 p-4' : 'space-y-4 p-5'}>
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex flex-wrap items-center gap-2">
-            <Badge variant="outline" className="gap-1 bg-white text-xs" data-testid="cockpit-layout-preset">
-              <LayoutGrid className="size-3.5 text-primary" />
-              {LAYOUT_PRESET_LABELS[layoutPreset] ?? layoutPreset}
-            </Badge>
-            {/* Governance: ADR-011 Business Stage ≠ Canonical State; ADR-008 expected value ≠ Verified Revenue */}
-            <Badge variant="secondary" className="gap-1 text-xs">
-              <ShieldAlert className="size-3" />
-              Giai đoạn cơ hội ≠ Trạng thái Lead
-            </Badge>
-            {profile?.configVersion !== undefined && (
-              <Badge variant="outline" className="text-[11px]">Cấu hình v{profile.configVersion}</Badge>
-            )}
-          </div>
-          {deals.length > 1 && (
-            <select
-              aria-label="Chọn cơ hội đang chăm sóc"
-              value={activeDeal ? resolveDealId(activeDeal) : ''}
-              onChange={e => { setSelectedDealId(e.target.value); setShowHistory(false); }}
-              className="h-8 rounded-md border bg-white px-2.5 text-xs"
-            >
-              {deals.map(d => (
-                <option key={resolveDealId(d)} value={resolveDealId(d)}>
-                  {d.title} ({d.stageKey})
-                </option>
-              ))}
-            </select>
-          )}
-        </div>
-
+      <CardContent className={compact ? 'space-y-3 p-3.5' : 'space-y-3.5 p-4'}>
         {notice && (
-          <p role="status" className="rounded-lg border border-teal-200 bg-teal-50 p-2.5 text-xs text-teal-900">
+          <p role="status" className="rounded-lg border border-emerald-200 bg-emerald-50 p-2.5 text-xs text-emerald-900">
             {notice}
           </p>
         )}
 
         {activeDeal ? (
           <>
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="space-y-1">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div className="min-w-0 space-y-1">
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="text-sm font-semibold text-foreground">{activeDeal.title}</span>
-                  <Badge variant="outline" className={subStatusBadgeClass(activeDeal.subStatusCategory)} data-testid="cockpit-substatus-badge">
-                    {subStatusLabel(activeDeal.subStatusCategory)}
-                    {activeDeal.subStatusReason ? ` · ${activeDeal.subStatusReason}` : ''}
-                  </Badge>
+                  {(() => {
+                    const sub = subStatusMeta(activeDeal.subStatusCategory);
+                    const label = activeDeal.subStatusReason ? `${sub.label} · ${activeDeal.subStatusReason}` : sub.label;
+                    return (
+                      <span data-testid="cockpit-substatus-badge">
+                        <StatusChip label={label} tone={sub.tone} />
+                      </span>
+                    );
+                  })()}
                   {rotting?.isRotting ? (
-                    <Badge variant="outline" className="gap-1 border-red-300 bg-red-50 text-red-900" data-testid="cockpit-rotting-badge">
-                      <Flame className="size-3" /> Quá hạn {rotting.daysInStage} ngày
+                    <Badge variant="outline" className="gap-1 border-rose-200 bg-rose-50 text-rose-800" data-testid="cockpit-rotting-badge">
+                      <Flame className="size-3" aria-hidden="true" /> Quá hạn {rotting.daysInStage} ngày
                     </Badge>
                   ) : rotting?.isWarning ? (
-                    <Badge variant="outline" className="gap-1 border-amber-300 bg-amber-50 text-amber-900" data-testid="cockpit-rotting-badge">
-                      <Clock className="size-3" /> Cảnh báo {rotting.daysInStage} ngày
+                    <Badge variant="outline" className="gap-1 border-amber-200 bg-amber-50 text-amber-900" data-testid="cockpit-rotting-badge">
+                      <Clock className="size-3" aria-hidden="true" /> Cảnh báo {rotting.daysInStage} ngày
                     </Badge>
                   ) : typeof rotting?.daysInStage === 'number' ? (
-                    <Badge variant="outline" className="gap-1 text-slate-600" data-testid="cockpit-rotting-badge">
-                      <Clock className="size-3" /> {rotting.daysInStage} ngày tại tầng
-                    </Badge>
+                    <span className="inline-flex items-center gap-1 text-xs text-muted-foreground" data-testid="cockpit-rotting-badge">
+                      <Clock className="size-3" aria-hidden="true" /> {rotting.daysInStage} ngày ở giai đoạn này
+                    </span>
                   ) : null}
                   {activeDeal.episodeKind && activeDeal.episodeKind !== 'initial' && (
                     <Badge variant="secondary" className="text-[11px]">
@@ -216,64 +194,87 @@ export function LeadCareCockpitBar({
                   )}
                 </div>
                 <p className="text-xs text-muted-foreground">
-                  Dự kiến: <strong className="text-foreground">{formatVnd(activeDeal.expectedValueMinor)}</strong> · Chưa phải doanh thu xác thực
+                  Giá trị ước tính: <strong className="font-semibold text-foreground">{formatExpectedValue(activeDeal.expectedValueMinor)}</strong>
+                  <span className="mx-1.5">·</span>
+                  <span>Chưa phải doanh thu xác minh</span>
                 </p>
               </div>
 
-              {canOperate && (
-                <div className="flex flex-wrap gap-2" data-testid="cockpit-quick-actions">
-                  <Button
-                    type="button"
-                    size="sm"
-                    onClick={() => setDialogState({
-                      deal: activeDeal,
-                      targetStageKey: nextStage ? (nextStage.stageKey ?? nextStage.key) : activeDeal.stageKey,
-                      subStatusCategory: 'active',
-                    })}
-                    data-testid="cockpit-move-stage-btn"
+              <div className="flex flex-wrap items-center gap-1.5">
+                {deals.length > 1 && (
+                  <select
+                    aria-label="Chọn cơ hội đang chăm sóc"
+                    value={resolveDealId(activeDeal)}
+                    onChange={e => { setSelectedDealId(e.target.value); setShowHistory(false); }}
+                    className="h-8 rounded-md border border-border bg-background px-2.5 text-xs"
                   >
-                    <ArrowRightLeft className="mr-1.5 size-3.5" /> Chuyển giai đoạn
-                  </Button>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    onClick={() => setDialogState({
-                      deal: activeDeal,
-                      targetStageKey: activeDeal.stageKey,
-                      subStatusCategory: 'delay',
-                    })}
-                    data-testid="cockpit-delay-btn"
-                  >
-                    <PauseCircle className="mr-1.5 size-3.5" /> Đặt Delay
-                  </Button>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    onClick={() => setDialogState({
-                      deal: activeDeal,
-                      targetStageKey: activeDeal.stageKey,
-                      subStatusCategory: 'cancel',
-                    })}
-                    data-testid="cockpit-cancel-btn"
-                  >
-                    <XCircle className="mr-1.5 size-3.5" /> Đánh dấu Cancel
-                  </Button>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="ghost"
-                    onClick={() => void toggleHistory()}
-                    data-testid="cockpit-deal-history-btn"
-                  >
-                    <History className="mr-1 size-3.5" /> Lịch sử tầng
-                  </Button>
-                </div>
-              )}
+                    {deals.map(d => (
+                      <option key={resolveDealId(d)} value={resolveDealId(d)}>
+                        {d.title} ({formatStageLabel(d.stageKey)})
+                      </option>
+                    ))}
+                  </select>
+                )}
+
+                {canOperate && (
+                  <div className="flex flex-wrap gap-1.5" data-testid="cockpit-quick-actions">
+                    <Button
+                      type="button"
+                      size="sm"
+                      className="h-8 text-xs"
+                      onClick={() => setDialogState({
+                        deal: activeDeal,
+                        targetStageKey: nextStage ? (nextStage.stageKey ?? nextStage.key) : activeDeal.stageKey,
+                        subStatusCategory: 'active',
+                      })}
+                      data-testid="cockpit-move-stage-btn"
+                    >
+                      <ArrowRightLeft className="mr-1.5 size-3.5" aria-hidden="true" /> Chuyển giai đoạn
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      className="h-8 text-xs"
+                      onClick={() => setDialogState({
+                        deal: activeDeal,
+                        targetStageKey: activeDeal.stageKey,
+                        subStatusCategory: 'delay',
+                      })}
+                      data-testid="cockpit-delay-btn"
+                    >
+                      <PauseCircle className="mr-1.5 size-3.5" aria-hidden="true" /> Tạm hoãn
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      className="h-8 text-xs"
+                      onClick={() => setDialogState({
+                        deal: activeDeal,
+                        targetStageKey: activeDeal.stageKey,
+                        subStatusCategory: 'cancel',
+                      })}
+                      data-testid="cockpit-cancel-btn"
+                    >
+                      <XCircle className="mr-1.5 size-3.5" aria-hidden="true" /> Đánh dấu hủy
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="ghost"
+                      className="h-8 text-xs"
+                      onClick={() => void toggleHistory()}
+                      data-testid="cockpit-deal-history-btn"
+                    >
+                      <History className="mr-1 size-3.5" aria-hidden="true" /> Lịch sử
+                    </Button>
+                  </div>
+                )}
+              </div>
             </div>
 
-            <div className="flex flex-wrap gap-1.5" role="list" aria-label="Tiến độ giai đoạn Business Pipeline">
+            <div className="flex flex-wrap gap-1.5" role="list" aria-label="Tiến độ giai đoạn cơ hội">
               {stages.map((stage, idx) => {
                 const key = stage.stageKey ?? stage.key;
                 const isCurrent = key === activeDeal.stageKey;
@@ -296,15 +297,15 @@ export function LeadCareCockpitBar({
                     {stage.levelCode && (
                       <span className="rounded bg-black/10 px-1 py-0.5 font-mono text-[10px]">{stage.levelCode}</span>
                     )}
-                    <span>{stage.label}</span>
+                    <span>{formatStageLabel(stage.label)}</span>
                   </button>
                 );
               })}
             </div>
 
             {showHistory && (
-              <div className="rounded-lg border bg-white p-3 text-xs" data-testid="cockpit-deal-history">
-                <p className="font-semibold text-muted-foreground">Lịch sử chuyển giai đoạn (chỉ bổ sung, không ghi đè)</p>
+              <div className="rounded-lg border border-border/80 bg-muted/20 p-3 text-xs" data-testid="cockpit-deal-history">
+                <p className="font-semibold text-muted-foreground">Lịch sử chuyển giai đoạn</p>
                 <div aria-live="polite" aria-atomic="true">
                   {historyLoading && <p className="mt-1 text-muted-foreground">Đang tải lịch sử giai đoạn…</p>}
                 </div>
@@ -314,10 +315,10 @@ export function LeadCareCockpitBar({
                 {!historyLoading && historyItems.length > 0 && (
                   <ul className="mt-2 space-y-1.5">
                     {historyItems.map((entry, idx) => (
-                      <li key={entry.historyId ?? entry.id ?? `${entry.toStageKey}-${idx}`} className="flex flex-wrap justify-between gap-2 border-b pb-1.5 last:border-b-0">
+                      <li key={entry.historyId ?? entry.id ?? `${entry.toStageKey}-${idx}`} className="flex flex-wrap justify-between gap-2 border-b border-border/60 pb-1.5 last:border-b-0">
                         <span>
-                          <strong>{entry.fromStageKey ?? 'Khởi tạo'}</strong> → <strong>{entry.toStageKey}</strong>
-                          {entry.subStatusCategory ? ` (${entry.subStatusCategory}${entry.subStatusReason ? `: ${entry.subStatusReason}` : ''})` : ''}
+                          <strong>{entry.fromStageKey ? formatStageLabel(entry.fromStageKey) : 'Khởi tạo'}</strong> → <strong>{formatStageLabel(entry.toStageKey)}</strong>
+                          {entry.subStatusReason ? ` (${entry.subStatusReason})` : ''}
                           {entry.reason ? ` — ${entry.reason}` : ''}
                         </span>
                         <span className="text-muted-foreground">
@@ -332,7 +333,7 @@ export function LeadCareCockpitBar({
           </>
         ) : (
           <p className="text-xs text-muted-foreground">
-            Lead này chưa gắn cơ hội kinh doanh (Deal) nào trong Pipeline. Bạn vẫn có thể thực hiện đầy đủ các thao tác chăm sóc Lead bên dưới.
+            Hồ sơ này chưa gắn cơ hội kinh doanh trong quy trình bán hàng. Bạn vẫn có thể chăm sóc và ghi nhận công việc bên dưới.
           </p>
         )}
       </CardContent>

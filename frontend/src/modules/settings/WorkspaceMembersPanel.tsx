@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { Copy, MailPlus, Shield, SlidersHorizontal, UserPlus, Users } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -6,6 +6,8 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { ErrorNotice, useRemote } from '@/app/shared';
+import { StatusChip } from '@/design-system/components';
+import type { SemanticTone } from '@/design-system/terminology';
 import { northStart, NorthStartPermissionProvider, roleLabel, useSession } from '@/providers/north-start';
 import { formatWorkspaceMemberLabel } from '@/modules/crm/assignee-display';
 
@@ -47,11 +49,15 @@ interface IssuedInviteBanner {
 const ADMIN_ROLES: readonly WorkspaceRole[] = ['sales', 'manager', 'viewer', 'admin'];
 const MANAGER_INVITE_ROLES: readonly WorkspaceRole[] = ['sales', 'manager', 'viewer'];
 
-const INVITE_STATUS_LABELS: Record<WorkspaceInvitationRecord['status'], string> = {
-  pending: 'Đang chờ nhận lời mời',
-  accepted: 'Đã xác thực OIDC & kích hoạt',
-  revoked: 'Đã thu hồi',
-  expired: 'Hết hạn',
+const INVITE_STATUS_META: Record<WorkspaceInvitationRecord['status'], { readonly label: string; readonly tone: SemanticTone }> = {
+  pending: { label: 'Đang chờ nhận lời mời', tone: 'warning' },
+  accepted: { label: 'Đã xác thực & kích hoạt', tone: 'success' },
+  revoked: { label: 'Đã thu hồi', tone: 'neutral' },
+  expired: { label: 'Hết hạn', tone: 'danger' },
+};
+
+const ROLE_TONES: Record<WorkspaceRole, SemanticTone> = {
+  admin: 'info', manager: 'success', sales: 'warning', viewer: 'neutral',
 };
 
 export function WorkspaceMembersPanel() {
@@ -60,7 +66,7 @@ export function WorkspaceMembersPanel() {
   const canManage = NorthStartPermissionProvider.canManage(session);
   const [revision, setRevision] = useState(0);
 
-  // Business-friendly email invitation state (GR02-F05 / §10 — NEVER derives OIDC sub from email)
+  // Business-friendly email invitation state (§10 — NEVER derives OIDC sub from email)
   const [displayName, setDisplayName] = useState('');
   const [inviteeEmail, setInviteeEmail] = useState('');
   const [targetRole, setTargetRole] = useState<WorkspaceRole>('sales');
@@ -77,18 +83,13 @@ export function WorkspaceMembersPanel() {
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
 
-  const invitations = useRemote<readonly WorkspaceInvitationRecord[]>(
-    canManage ? '/v1/workspace/invitations' : null,
-    revision,
-  );
+  const invitations = useRemote<readonly WorkspaceInvitationRecord[]>(canManage ? '/v1/workspace/invitations' : null, revision);
   const members = useRemote<readonly MembershipRecord[] | { items?: readonly MembershipRecord[] }>(
     isAdmin ? '/v1/workspace/memberships?status=active' : null,
     revision,
   );
 
-  const invitationItems: readonly WorkspaceInvitationRecord[] = Array.isArray(invitations.data)
-    ? invitations.data
-    : [];
+  const invitationItems: readonly WorkspaceInvitationRecord[] = Array.isArray(invitations.data) ? invitations.data : [];
   const memberItems: readonly MembershipRecord[] = Array.isArray(members.data)
     ? members.data
     : (members.data && 'items' in members.data ? members.data.items ?? [] : []);
@@ -96,41 +97,29 @@ export function WorkspaceMembersPanel() {
   const invitationNameBySubject = useMemo(() => {
     const map = new Map<string, string>();
     for (const inv of invitationItems) {
-      if (inv.acceptedBySubject && inv.displayName?.trim()) {
-        map.set(inv.acceptedBySubject, inv.displayName.trim());
-      }
+      if (inv.acceptedBySubject && inv.displayName?.trim()) map.set(inv.acceptedBySubject, inv.displayName.trim());
     }
     return map;
   }, [invitationItems]);
 
   const detectedIssuer = useMemo(
-    () => memberItems.find(m => m.identity?.issuer || m.issuer)?.identity?.issuer
-      ?? memberItems.find(m => m.issuer)?.issuer
-      ?? '',
+    () => memberItems.find(m => m.identity?.issuer || m.issuer)?.identity?.issuer ?? memberItems.find(m => m.issuer)?.issuer ?? '',
     [memberItems],
   );
 
   useEffect(() => {
-    if (!directIssuer && detectedIssuer) {
-      setDirectIssuer(detectedIssuer);
-    }
+    if (!directIssuer && detectedIssuer) setDirectIssuer(detectedIssuer);
   }, [detectedIssuer, directIssuer]);
 
   if (!canManage) return null;
 
   const invitableRoles = isAdmin ? ADMIN_ROLES : MANAGER_INVITE_ROLES;
 
-  async function createInvitation(event: React.FormEvent) {
+  async function createInvitation(event: FormEvent) {
     event.preventDefault();
     const email = inviteeEmail.trim();
-    if (!email) {
-      setError('Vui lòng nhập Email công việc của nhân sự được mời.');
-      return;
-    }
-
-    setPending(true);
-    setError('');
-    setNotice('');
+    if (!email) { setError('Vui lòng nhập Email công việc của nhân sự được mời.'); return; }
+    setPending(true); setError(''); setNotice('');
     try {
       const result = await northStart.request<{ invitation: WorkspaceInvitationRecord; inviteToken: string }>(
         '/v1/workspace/invitations',
@@ -148,21 +137,16 @@ export function WorkspaceMembersPanel() {
         generation, inviteeEmail: result.invitation.inviteeEmail, targetRole: result.invitation.targetRole,
         inviteToken: result.inviteToken, expiresAt: result.invitation.expiresAt,
       });
-      setDisplayName('');
-      setInviteeEmail('');
-      setNotice(`Đã tạo lời mời (${roleLabel(targetRole)}) cho ${result.invitation.inviteeEmail}. Quyền chỉ được cấp sau khi nhân sự đăng nhập OIDC xác thực.`);
+      setDisplayName(''); setInviteeEmail('');
+      setNotice(`Đã tạo lời mời (${roleLabel(targetRole)}) cho ${result.invitation.inviteeEmail}. Quyền chỉ được cấp sau khi nhân sự xác thực đăng nhập.`);
       setRevision(v => v + 1);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Không thể tạo lời mời nhân sự.');
-    } finally {
-      setPending(false);
-    }
+    } finally { setPending(false); }
   }
 
   async function mutateWorkspace(url: string, body: unknown, okMessage: string, fallbackError: string) {
-    setPending(true);
-    setError('');
-    setNotice('');
+    setPending(true); setError(''); setNotice('');
     try {
       await northStart.request(url, { method: 'POST', body: JSON.stringify(body), redirectOnForbidden: false });
       setNotice(okMessage);
@@ -171,22 +155,15 @@ export function WorkspaceMembersPanel() {
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : fallbackError);
       return false;
-    } finally {
-      setPending(false);
-    }
+    } finally { setPending(false); }
   }
 
   async function revokeInvitation(id: string, email: string) {
     if (!window.confirm(`Thu hồi lời mời đang chờ của ${email}?`)) return;
-    await mutateWorkspace(
-      `/v1/workspace/invitations/${encodeURIComponent(id)}/revoke`,
-      {},
-      `Đã thu hồi lời mời của ${email}.`,
-      'Không thể thu hồi lời mời.',
-    );
+    await mutateWorkspace(`/v1/workspace/invitations/${encodeURIComponent(id)}/revoke`, {}, `Đã thu hồi lời mời của ${email}.`, 'Không thể thu hồi lời mời.');
   }
 
-  async function grantDirectOidcMember(event: React.FormEvent) {
+  async function grantDirectOidcMember(event: FormEvent) {
     event.preventDefault();
     const explicitIssuer = directIssuer.trim();
     const explicitSubject = directSubject.trim();
@@ -204,22 +181,12 @@ export function WorkspaceMembersPanel() {
   }
 
   async function changeRole(id: string, nextRole: WorkspaceRole) {
-    await mutateWorkspace(
-      `/v1/workspace/memberships/${encodeURIComponent(id)}/role`,
-      { baseRole: nextRole },
-      'Đã cập nhật vai trò thành viên.',
-      'Không thể đổi vai trò.',
-    );
+    await mutateWorkspace(`/v1/workspace/memberships/${encodeURIComponent(id)}/role`, { baseRole: nextRole }, 'Đã cập nhật vai trò thành viên.', 'Không thể đổi vai trò.');
   }
 
   async function revokeMember(id: string, memberSubject: string) {
     if (!window.confirm(`Thu hồi quyền truy cập của ${memberSubject}?`)) return;
-    await mutateWorkspace(
-      `/v1/workspace/memberships/${encodeURIComponent(id)}/revoke`,
-      {},
-      'Đã thu hồi quyền truy cập thành viên.',
-      'Không thể thu hồi quyền.',
-    );
+    await mutateWorkspace(`/v1/workspace/memberships/${encodeURIComponent(id)}/revoke`, {}, 'Đã thu hồi quyền truy cập thành viên.', 'Không thể thu hồi quyền.');
   }
 
   async function copyInvitation(value: string, label: string) {
@@ -236,13 +203,13 @@ export function WorkspaceMembersPanel() {
     : '';
 
   return (
-    <Card id="workspace-members" className="mt-6 max-w-3xl shadow-panel" data-testid="workspace-members-panel">
-      <CardHeader>
+    <Card id="workspace-members" className="max-w-4xl shadow-panel" data-testid="workspace-members-panel">
+      <CardHeader className="pb-3">
         <CardTitle className="flex items-center gap-2 text-base">
-          <Users className="size-4" aria-hidden="true" /> Quản lý thành viên &amp; lời mời nhân sự
+          <Users className="size-4 text-primary" aria-hidden="true" /> Quản lý thành viên &amp; lời mời nhân sự
         </CardTitle>
         <p className="text-xs text-muted-foreground">
-          Mời nhân sự mới bằng Email công việc. Hệ thống tạo mã lời mời dùng một lần và chỉ cấp quyền truy cập sau khi nhân sự xác thực tài khoản OIDC từ hệ thống IdP.
+          Mời nhân sự mới bằng Email công việc. Hệ thống tạo mã lời mời dùng một lần và chỉ cấp quyền truy cập sau khi nhân sự xác thực tài khoản đăng nhập.
         </p>
       </CardHeader>
       <CardContent className="space-y-5">
@@ -253,40 +220,19 @@ export function WorkspaceMembersPanel() {
           <div className="grid gap-3 sm:grid-cols-3">
             <div className="space-y-1">
               <Label htmlFor="invite-display-name">Tên hiển thị</Label>
-              <Input
-                id="invite-display-name"
-                value={displayName}
-                onChange={e => setDisplayName(e.target.value)}
-                placeholder="VD: Nguyễn Minh Anh"
-                data-testid="member-display-name"
-              />
+              <Input id="invite-display-name" value={displayName} onChange={e => setDisplayName(e.target.value)} placeholder="VD: Nguyễn Minh Anh" data-testid="member-display-name" />
             </div>
             <div className="space-y-1">
               <Label htmlFor="invite-email">Email công việc *</Label>
-              <Input
-                id="invite-email"
-                type="email"
-                value={inviteeEmail}
-                onChange={e => setInviteeEmail(e.target.value)}
-                placeholder="VD: minhanh@congty.vn"
-                data-testid="invite-email-input"
-              />
+              <Input id="invite-email" type="email" value={inviteeEmail} onChange={e => setInviteeEmail(e.target.value)} placeholder="VD: minhanh@congty.vn" data-testid="invite-email-input" />
             </div>
             <div className="space-y-1">
               <Label htmlFor="invite-role">Vai trò được mời</Label>
-              <select
-                id="invite-role"
-                aria-label="Vai trò được mời"
-                value={targetRole}
-                onChange={e => setTargetRole(e.target.value as WorkspaceRole)}
-                className="flex h-9 w-full rounded-md border bg-background px-3 text-sm"
-                data-testid="member-role-select"
-              >
+              <select id="invite-role" aria-label="Vai trò được mời" value={targetRole} onChange={e => setTargetRole(e.target.value as WorkspaceRole)} className="flex h-9 w-full rounded-md border bg-background px-3 text-sm" data-testid="member-role-select">
                 {invitableRoles.map(r => <option key={r} value={r}>{roleLabel(r)}</option>)}
               </select>
             </div>
           </div>
-
           <div>
             <Button type="submit" size="sm" disabled={pending} data-testid="create-invitation-btn">
               <MailPlus className="mr-1.5 size-4" aria-hidden="true" />
@@ -302,18 +248,10 @@ export function WorkspaceMembersPanel() {
                 Mã lời mời dùng một lần cho {issuedInvite.inviteeEmail} ({roleLabel(issuedInvite.targetRole)})
               </p>
               <div className="flex flex-wrap gap-2">
-                <Button
-                  type="button" variant="outline" size="sm"
-                  onClick={() => void copyInvitation(issuedInvite.inviteToken, 'mã lời mời')}
-                  data-testid="copy-invite-token-btn"
-                >
+                <Button type="button" variant="outline" size="sm" onClick={() => void copyInvitation(issuedInvite.inviteToken, 'mã lời mời')} data-testid="copy-invite-token-btn">
                   <Copy className="mr-1 size-3.5" aria-hidden="true" /> Sao chép mã
                 </Button>
-                <Button
-                  type="button" variant="outline" size="sm"
-                  onClick={() => void copyInvitation(inviteAcceptLink, 'liên kết mời')}
-                  data-testid="copy-invite-link-btn"
-                >
+                <Button type="button" variant="outline" size="sm" onClick={() => void copyInvitation(inviteAcceptLink, 'liên kết mời')} data-testid="copy-invite-link-btn">
                   <Copy className="mr-1 size-3.5" aria-hidden="true" /> Sao chép liên kết mời
                 </Button>
               </div>
@@ -341,102 +279,32 @@ export function WorkspaceMembersPanel() {
             <ErrorNotice message={invitations.error} />
           ) : invitationItems.length > 0 ? (
             <ul className="divide-y rounded-lg border" data-testid="workspace-invitations-list">
-              {invitationItems.map(inv => (
-                <li key={inv.id} className="flex flex-wrap items-center justify-between gap-3 p-3 text-sm">
-                  <div className="min-w-0">
-                    <p className="font-medium break-all">
-                      {inv.displayName ? `${inv.displayName} (${inv.inviteeEmail})` : inv.inviteeEmail}
-                    </p>
-                    <p className="text-xs text-muted-foreground">
-                      Vai trò: {roleLabel(inv.targetRole)} · Hết hạn: {new Date(inv.expiresAt).toLocaleString()}
-                      {inv.acceptedBySubject ? ` · OIDC sub: ${inv.acceptedBySubject}` : ''}
-                    </p>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <Badge variant={inv.status === 'pending' ? 'secondary' : 'outline'}>
-                      {INVITE_STATUS_LABELS[inv.status]}
-                    </Badge>
-                    {inv.status === 'pending' && (
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        disabled={pending}
-                        onClick={() => void revokeInvitation(inv.id, inv.inviteeEmail)}
-                        data-testid={`revoke-invitation-${inv.id}`}
-                      >
-                        Thu hồi lời mời
-                      </Button>
-                    )}
-                  </div>
-                </li>
-              ))}
+              {invitationItems.map(inv => {
+                const statusMeta = INVITE_STATUS_META[inv.status];
+                return (
+                  <li key={inv.id} className="flex flex-wrap items-center justify-between gap-3 p-3 text-sm">
+                    <div className="min-w-0">
+                      <p className="font-medium break-all">{inv.displayName ? `${inv.displayName} (${inv.inviteeEmail})` : inv.inviteeEmail}</p>
+                      <p className="text-xs text-muted-foreground">
+                        Vai trò: {roleLabel(inv.targetRole)} · Hết hạn: {new Date(inv.expiresAt).toLocaleString()}
+                      </p>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <StatusChip label={statusMeta.label} tone={statusMeta.tone} />
+                      {inv.status === 'pending' && (
+                        <Button type="button" variant="outline" size="sm" disabled={pending} onClick={() => void revokeInvitation(inv.id, inv.inviteeEmail)} data-testid={`revoke-invitation-${inv.id}`}>
+                          Thu hồi lời mời
+                        </Button>
+                      )}
+                    </div>
+                  </li>
+                );
+              })}
             </ul>
           ) : !invitations.loading ? (
             <p className="text-sm text-muted-foreground">Chưa có lời mời nào trong không gian làm việc.</p>
           ) : null}
         </div>
-
-        {isAdmin && (
-          <details
-            open={showAdvanced}
-            onToggle={e => setShowAdvanced((e.currentTarget as HTMLDetailsElement).open)}
-            className="rounded-md border bg-muted/20 p-3 text-xs"
-            data-testid="advanced-oidc-details"
-          >
-            <summary className="flex cursor-pointer items-center gap-1.5 font-medium text-muted-foreground">
-              <SlidersHorizontal className="size-3.5" aria-hidden="true" />
-              Cấu hình cấp quyền định danh OIDC trực tiếp (nâng cao)
-              {detectedIssuer && <Badge variant="outline" className="ml-2 text-[10px]">Đã nhận diện Issuer</Badge>}
-            </summary>
-            <form onSubmit={event => void grantDirectOidcMember(event)} className="mt-3 space-y-3" data-testid="direct-oidc-grant-form">
-              <p className="text-muted-foreground">
-                Chỉ dùng khi quản trị viên đã có chính xác OIDC Issuer và Subject (sub) từ hệ thống IdP. Không bao giờ tự suy diễn Subject từ Email.
-              </p>
-              <div className="grid gap-3 sm:grid-cols-3">
-                <div className="space-y-1">
-                  <Label htmlFor="member-issuer" className="text-xs">OIDC Issuer *</Label>
-                  <Input
-                    id="member-issuer"
-                    value={directIssuer}
-                    onChange={e => setDirectIssuer(e.target.value)}
-                    placeholder="https://id.example/realms/north-start"
-                    className="h-8 text-xs"
-                    data-testid="member-issuer-input"
-                  />
-                </div>
-                <div className="space-y-1">
-                  <Label htmlFor="member-subject" className="text-xs">OIDC Subject (sub) *</Label>
-                  <Input
-                    id="member-subject"
-                    value={directSubject}
-                    onChange={e => setDirectSubject(e.target.value)}
-                    placeholder="Nhập chính xác sub từ IdP"
-                    className="h-8 text-xs"
-                    data-testid="member-subject-input"
-                  />
-                </div>
-                <div className="space-y-1">
-                  <Label htmlFor="direct-member-role" className="text-xs">Vai trò</Label>
-                  <select
-                    id="direct-member-role"
-                    aria-label="Vai trò cấp quyền trực tiếp"
-                    value={directRole}
-                    onChange={e => setDirectRole(e.target.value as WorkspaceRole)}
-                    className="flex h-8 w-full rounded-md border bg-background px-2 text-xs"
-                    data-testid="direct-member-role-select"
-                  >
-                    {ADMIN_ROLES.map(r => <option key={r} value={r}>{roleLabel(r)}</option>)}
-                  </select>
-                </div>
-              </div>
-              <Button type="submit" size="sm" variant="secondary" disabled={pending} data-testid="grant-member-btn">
-                <UserPlus className="mr-1.5 size-3.5" aria-hidden="true" />
-                {pending ? 'Đang xử lý…' : 'Cấp quyền trực tiếp theo OIDC (sub)'}
-              </Button>
-            </form>
-          </details>
-        )}
 
         {isAdmin && (
           <div>
@@ -460,26 +328,14 @@ export function WorkspaceMembersPanel() {
                     <li key={item.id} className="flex flex-wrap items-center justify-between gap-3 p-3 text-sm">
                       <div className="min-w-0">
                         <p className="font-medium break-all">{memberLabel}</p>
-                        {displayIssuer && <p className="text-xs text-muted-foreground break-all">{displayIssuer}</p>}
+                        {displayIssuer && <p className="truncate text-xs text-muted-foreground">{displayIssuer}</p>}
                       </div>
                       <div className="flex flex-wrap items-center gap-2">
-                        <Badge variant="outline">{roleLabel(item.baseRole)}</Badge>
-                        <select
-                          aria-label={`Đổi vai trò cho ${memberLabel}`}
-                          value={item.baseRole}
-                          disabled={pending}
-                          onChange={e => void changeRole(item.id, e.target.value as WorkspaceRole)}
-                          className="h-8 rounded-md border bg-background px-2 text-xs"
-                        >
+                        <StatusChip label={roleLabel(item.baseRole)} tone={ROLE_TONES[item.baseRole]} />
+                        <select aria-label={`Đổi vai trò cho ${memberLabel}`} value={item.baseRole} disabled={pending} onChange={e => void changeRole(item.id, e.target.value as WorkspaceRole)} className="h-8 rounded-md border bg-background px-2 text-xs">
                           {ADMIN_ROLES.map(r => <option key={r} value={r}>{roleLabel(r)}</option>)}
                         </select>
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="sm"
-                          disabled={pending}
-                          onClick={() => void revokeMember(item.id, memberLabel)}
-                        >
+                        <Button type="button" variant="outline" size="sm" disabled={pending} onClick={() => void revokeMember(item.id, memberLabel)}>
                           Thu hồi
                         </Button>
                       </div>
@@ -491,6 +347,41 @@ export function WorkspaceMembersPanel() {
               <p className="text-sm text-muted-foreground">Chưa có thành viên nào trong danh sách.</p>
             ) : null}
           </div>
+        )}
+
+        {isAdmin && (
+          <details open={showAdvanced} onToggle={e => setShowAdvanced((e.currentTarget as HTMLDetailsElement).open)} className="rounded-md border bg-muted/20 p-3 text-xs" data-testid="advanced-oidc-details">
+            <summary className="flex cursor-pointer items-center gap-1.5 font-medium text-muted-foreground">
+              <SlidersHorizontal className="size-3.5" aria-hidden="true" />
+              Cấu hình cấp quyền định danh OIDC trực tiếp (nâng cao)
+              {detectedIssuer && <Badge variant="outline" className="ml-2 text-[10px]">Đã nhận diện Issuer</Badge>}
+            </summary>
+            <form onSubmit={event => void grantDirectOidcMember(event)} className="mt-3 space-y-3" data-testid="direct-oidc-grant-form">
+              <p className="text-muted-foreground">
+                Chỉ dùng khi quản trị viên đã có chính xác OIDC Issuer và Subject (sub) từ hệ thống IdP. Không bao giờ tự suy diễn Subject từ Email.
+              </p>
+              <div className="grid gap-3 sm:grid-cols-3">
+                <div className="space-y-1">
+                  <Label htmlFor="member-issuer" className="text-xs">OIDC Issuer *</Label>
+                  <Input id="member-issuer" value={directIssuer} onChange={e => setDirectIssuer(e.target.value)} placeholder="https://id.example/realms/north-start" className="h-8 text-xs" data-testid="member-issuer-input" />
+                </div>
+                <div className="space-y-1">
+                  <Label htmlFor="member-subject" className="text-xs">OIDC Subject (sub) *</Label>
+                  <Input id="member-subject" value={directSubject} onChange={e => setDirectSubject(e.target.value)} placeholder="Nhập chính xác sub từ IdP" className="h-8 text-xs" data-testid="member-subject-input" />
+                </div>
+                <div className="space-y-1">
+                  <Label htmlFor="direct-member-role" className="text-xs">Vai trò</Label>
+                  <select id="direct-member-role" aria-label="Vai trò cấp quyền trực tiếp" value={directRole} onChange={e => setDirectRole(e.target.value as WorkspaceRole)} className="flex h-8 w-full rounded-md border bg-background px-2 text-xs" data-testid="direct-member-role-select">
+                    {ADMIN_ROLES.map(r => <option key={r} value={r}>{roleLabel(r)}</option>)}
+                  </select>
+                </div>
+              </div>
+              <Button type="submit" size="sm" variant="secondary" disabled={pending} data-testid="grant-member-btn">
+                <UserPlus className="mr-1.5 size-3.5" aria-hidden="true" />
+                {pending ? 'Đang xử lý…' : 'Cấp quyền trực tiếp theo OIDC (sub)'}
+              </Button>
+            </form>
+          </details>
         )}
       </CardContent>
     </Card>

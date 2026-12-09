@@ -6,6 +6,8 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { ErrorNotice, useRemote } from '@/app/shared';
+import { StatusChip } from '@/design-system/components';
+import { formatShortCode } from '@/design-system/terminology';
 import { northStart, useSession } from '@/providers/north-start';
 
 interface OrganizationItem {
@@ -46,13 +48,12 @@ const ORG_KIND_LABELS: Record<OrganizationItem['organizationKind'], string> = {
 };
 
 /**
- * ADR-012 (ID-1) Six-Entity Organization & Reversible Identity Governance panel.
- * Embedded inside CustomerDirectoryPage (`Customer != Organization != ContactPoint != Lead`).
+ * Organization & Reversible Identity Governance panel for Manager/Admin.
+ * Embedded inside CustomerDirectoryPage DisclosureSection.
  */
 export function OrganizationIdentityPanel({ revision }: { readonly revision: number }) {
   const { session } = useSession();
   const role = session.context?.role ?? 'viewer';
-  const canCreateOrg = role === 'admin' || role === 'manager' || role === 'sales';
   const canGovernIdentity = role === 'admin' || role === 'manager';
 
   const [localRev, setLocalRev] = useState(0);
@@ -79,6 +80,8 @@ export function OrganizationIdentityPanel({ revision }: { readonly revision: num
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
 
+  if (!canGovernIdentity) return null;
+
   async function submitOrganization(event: FormEvent) {
     event.preventDefault();
     if (!orgName.trim()) return;
@@ -97,7 +100,7 @@ export function OrganizationIdentityPanel({ revision }: { readonly revision: num
       setOrgName('');
       setOrgNotes('');
       setShowOrgForm(false);
-      setNotice('Đã tạo Tổ chức / Hộ gia đình tách biệt (ADR-012).');
+      setNotice('Đã tạo hồ sơ Tổ chức / Hộ gia đình mới.');
       setLocalRev(v => v + 1);
     } catch (e: unknown) {
       setError(e instanceof Error ? e.message : 'Không thể tạo tổ chức.');
@@ -115,10 +118,10 @@ export function OrganizationIdentityPanel({ revision }: { readonly revision: num
         method: 'POST',
         body: JSON.stringify({
           dismissReasonCode,
-          dismissNote: 'Xác nhận tách biệt thủ công theo ADR-012',
+          dismissNote: 'Xác nhận giữ tách biệt hồ sơ thủ công',
         }),
       });
-      setNotice(`Đã giữ tách biệt ứng viên trùng (${dismissReasonCode}).`);
+      setNotice('Đã ghi nhận giữ tách biệt hai hồ sơ nghi ngờ trùng.');
       setLocalRev(v => v + 1);
     } catch (e: unknown) {
       setError(e instanceof Error ? e.message : 'Không thể cập nhật ứng viên.');
@@ -137,14 +140,14 @@ export function OrganizationIdentityPanel({ revision }: { readonly revision: num
       }>(`/v1/crm/identity/links/${encodeURIComponent(linkId)}/unlink`, {
         method: 'POST',
         body: JSON.stringify({
-          reason: 'Hoàn nguyên liên kết thủ công (append-only Unlink/Undo ADR-012)',
+          reason: 'Hoàn nguyên liên kết định danh thủ công',
         }),
       });
       const alertCode = res.unlinkRecord?.emittedAlertCode;
       setNotice(
         alertCode
-          ? `Đã hoàn nguyên liên kết (không xóa lịch sử). Cảnh báo: ${alertCode}.`
-          : 'Đã hoàn nguyên liên kết (append-only Unlink/Undo, không xóa lịch sử).',
+          ? `Đã hoàn nguyên liên kết và bảo toàn lịch sử. Cảnh báo liên quan: ${alertCode}.`
+          : 'Đã hoàn nguyên liên kết và bảo toàn lịch sử kiểm toán.',
       );
       setLocalRev(v => v + 1);
     } catch (e: unknown) {
@@ -159,38 +162,36 @@ export function OrganizationIdentityPanel({ revision }: { readonly revision: num
   const linkItems = links.data?.items ?? [];
 
   return (
-    <section className="mt-8 space-y-5" aria-label="Tổ chức và quản trị định danh ADR-012" data-testid="adr012-identity-panel">
+    <section className="space-y-4" aria-label="Quản trị tổ chức và định danh" data-testid="adr012-identity-panel">
       <Card>
         <CardHeader className="flex-row flex-wrap items-center justify-between gap-3">
           <div>
             <CardTitle className="flex items-center gap-2 text-base">
-              <Building2 className="size-4 text-primary" aria-hidden="true" /> Tổ chức & Hộ gia đình (ADR-012)
+              <Building2 className="size-4 text-primary" aria-hidden="true" /> Tổ chức &amp; Hộ gia đình
             </CardTitle>
             <p className="mt-1 text-xs text-muted-foreground">
-              Tách biệt 6 thực thể (Customer ≠ ContactPoint ≠ ExternalIdentity ≠ Organization ≠ Lead ≠ Deal). Không tự động gộp SĐT phụ huynh dùng chung.
+              Quản lý nhóm tổ chức, hộ gia đình và các trường hợp phụ huynh dùng chung số điện thoại mà không gộp nhầm hồ sơ.
             </p>
           </div>
-          {canCreateOrg && (
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              aria-expanded={showOrgForm}
-              onClick={() => setShowOrgForm(v => !v)}
-              data-testid="toggle-create-org-btn"
-            >
-              <Plus className="mr-1.5 size-3.5" aria-hidden="true" />
-              {showOrgForm ? 'Đóng biểu mẫu' : 'Thêm Tổ chức / Hộ gia đình'}
-            </Button>
-          )}
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            aria-expanded={showOrgForm}
+            onClick={() => setShowOrgForm(v => !v)}
+            data-testid="toggle-create-org-btn"
+          >
+            <Plus className="mr-1.5 size-3.5" aria-hidden="true" />
+            {showOrgForm ? 'Đóng biểu mẫu' : 'Thêm Tổ chức / Hộ gia đình'}
+          </Button>
         </CardHeader>
         <CardContent className="space-y-4 text-xs">
           <ErrorNotice message={error} />
           <div aria-live="polite" aria-atomic="true">
-            {notice && <p role="status" className="rounded-lg border border-teal-200 bg-teal-50 p-3 text-teal-950">{notice}</p>}
+            {notice && <p role="status" className="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-emerald-900">{notice}</p>}
           </div>
 
-          {showOrgForm && canCreateOrg && (
+          {showOrgForm && (
             <form className="grid gap-3 rounded-lg border bg-muted/20 p-3.5 sm:grid-cols-3" onSubmit={e => void submitOrganization(e)}>
               <div className="grid gap-1">
                 <Label htmlFor="org-display-name" className="text-xs">Tên tổ chức / gia đình *</Label>
@@ -213,7 +214,7 @@ export function OrganizationIdentityPanel({ revision }: { readonly revision: num
                 <Label htmlFor="org-notes" className="text-xs">Ghi chú</Label>
                 <Input id="org-notes" value={orgNotes} onChange={e => setOrgNotes(e.target.value)} placeholder="VD: Chung SĐT cho 2 học viên" />
               </div>
-              <div className="sm:col-span-3 flex justify-end">
+              <div className="flex justify-end sm:col-span-3">
                 <Button type="submit" size="sm" disabled={busy}>Lưu tổ chức</Button>
               </div>
             </form>
@@ -222,9 +223,9 @@ export function OrganizationIdentityPanel({ revision }: { readonly revision: num
           {orgItems.length > 0 ? (
             <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
               {orgItems.map(org => (
-                <div key={org.id} className="rounded-lg border p-3">
+                <div key={org.id} className="rounded-lg border border-border/80 p-3">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="font-semibold text-sm">{org.displayName}</span>
+                    <span className="text-sm font-semibold">{org.displayName}</span>
                     <Badge variant="secondary">{ORG_KIND_LABELS[org.organizationKind] ?? org.organizationKind}</Badge>
                   </div>
                   {org.notes && <p className="mt-1 text-muted-foreground">{org.notes}</p>}
@@ -232,7 +233,7 @@ export function OrganizationIdentityPanel({ revision }: { readonly revision: num
               ))}
             </div>
           ) : (
-            <p className="text-muted-foreground">Chưa có tổ chức / hộ gia đình nào trong không gian làm việc.</p>
+            <p className="text-muted-foreground">Chưa có tổ chức hoặc hộ gia đình nào được tạo.</p>
           )}
         </CardContent>
       </Card>
@@ -242,30 +243,30 @@ export function OrganizationIdentityPanel({ revision }: { readonly revision: num
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-sm">
               <ShieldAlert className="size-4 text-amber-600" aria-hidden="true" />
-              Ứng viên trùng SĐT / Liên hệ chờ duyệt ({pendingCandidates.length})
+              Hồ sơ nghi ngờ trùng chờ rà soát ({pendingCandidates.length})
             </CardTitle>
           </CardHeader>
           <CardContent className="space-y-2.5 text-xs">
             {pendingCandidates.length > 0 ? pendingCandidates.map(c => (
-              <div key={c.id} className="rounded-lg border p-3 space-y-2">
+              <div key={c.id} className="space-y-2 rounded-lg border border-border/80 p-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="font-medium">{c.sourceEntityType}:{c.sourceEntityId.slice(0, 8)} ↔ {c.matchedEntityType}:{c.matchedEntityId.slice(0, 8)}</span>
-                  <Badge variant="outline">{c.matchSignal} · autoMerged: false</Badge>
+                  <span className="font-medium">
+                    {formatShortCode(c.sourceEntityId)} ↔ {formatShortCode(c.matchedEntityId)}
+                  </span>
+                  <StatusChip label="Chưa gộp tự động" tone="warning" />
                 </div>
                 <p className="text-muted-foreground">{c.rationale}</p>
-                {canGovernIdentity && (
-                  <div className="flex flex-wrap gap-2">
-                    <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => void dismissCandidate(c.id, 'SHARED_GUARDIAN_PHONE')}>
-                      Giữ tách biệt (SĐT phụ huynh dùng chung)
-                    </Button>
-                    <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={() => void dismissCandidate(c.id, 'DIFFERENT_PERSON')}>
-                      Khác người
-                    </Button>
-                  </div>
-                )}
+                <div className="flex flex-wrap gap-2">
+                  <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => void dismissCandidate(c.id, 'SHARED_GUARDIAN_PHONE')}>
+                    Giữ tách biệt (Chung SĐT phụ huynh)
+                  </Button>
+                  <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={() => void dismissCandidate(c.id, 'DIFFERENT_PERSON')}>
+                    Khác người
+                  </Button>
+                </div>
               </div>
             )) : (
-              <p className="text-muted-foreground">Không có ứng viên trùng đang chờ duyệt.</p>
+              <p className="text-muted-foreground">Không có hồ sơ nghi ngờ trùng đang chờ rà soát.</p>
             )}
           </CardContent>
         </Card>
@@ -274,20 +275,30 @@ export function OrganizationIdentityPanel({ revision }: { readonly revision: num
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-sm">
               <Unlink2 className="size-4 text-primary" aria-hidden="true" />
-              Liên kết định danh đảo ngược ({linkItems.length})
+              Liên kết định danh thủ công ({linkItems.length})
             </CardTitle>
           </CardHeader>
           <CardContent className="space-y-2.5 text-xs">
             {linkItems.length > 0 ? linkItems.map(link => (
-              <div key={link.id} className="rounded-lg border p-3 space-y-1.5">
+              <div key={link.id} className="space-y-1.5 rounded-lg border border-border/80 p-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="font-medium">{link.sourceEntityRef} ↔ {link.targetEntityRef}</span>
-                  <Badge variant={link.status === 'active' ? 'default' : 'outline'}>{link.status}</Badge>
+                  <StatusChip
+                    label={link.status === 'active' ? 'Đang liên kết' : 'Đã gỡ liên kết'}
+                    tone={link.status === 'active' ? 'info' : 'neutral'}
+                  />
                 </div>
-                <p className="text-muted-foreground">{link.linkType} · {link.reason}</p>
-                {canGovernIdentity && link.status === 'active' && (
-                  <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => void unlinkIdentity(link.id)}>
-                    <Unlink2 className="mr-1 size-3" aria-hidden="true" /> Hoàn nguyên (Unlink / Undo)
+                <p className="text-muted-foreground">{link.reason}</p>
+                {link.status === 'active' && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    disabled={busy}
+                    title="Hoàn nguyên liên kết (Unlink / Undo)"
+                    onClick={() => void unlinkIdentity(link.id)}
+                  >
+                    <Unlink2 className="mr-1 size-3" aria-hidden="true" /> Hoàn nguyên liên kết
                   </Button>
                 )}
               </div>

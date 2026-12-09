@@ -1,8 +1,8 @@
 import { useMemo, useState, type FormEvent } from 'react';
 import { ArrowRightLeft, Layers, ShieldAlert, TrendingUp } from 'lucide-react';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { formatStageLabel } from '@/design-system/terminology';
 import { northStart } from '@/providers/north-start';
 import {
   formatVnd,
@@ -75,7 +75,7 @@ export function PipelineForecastAndBulkBar({
       return;
     }
     if ((subStatusCategory === 'delay' || subStatusCategory === 'cancel') && !subStatusReason.trim()) {
-      onError('Cần nhập lý do Delay / Cancel cho thao tác hàng loạt.');
+      onError('Cần nhập lý do tạm hoãn hoặc hủy cho thao tác hàng loạt.');
       return;
     }
     const ticket = northStart.generation;
@@ -101,44 +101,57 @@ export function PipelineForecastAndBulkBar({
       onClearSelection();
       /* Governance: ADR-011 — bulk stage move never mutates canonical CE-1 Lead state. */
       onBulkCompleted(
-        `Đã chuyển giai đoạn hàng loạt: ${ok} thành công${failed > 0 ? `, ${failed} không đạt điều kiện (thiếu trường bắt buộc/quyền)` : ''}. Trạng thái Lead chuẩn không bị thay đổi tự động.`,
+        `Đã chuyển giai đoạn hàng loạt: ${ok} thành công${failed > 0 ? `, ${failed} không đạt điều kiện` : ''}. Trạng thái Lead không bị thay đổi tự động.`,
       );
     } catch (cause: any) {
       if (ticket !== northStart.generation) return;
-      onError(cause?.status === 403
-        ? 'Chỉ Quản trị viên hoặc Quản lý được phép chuyển giai đoạn hàng loạt.'
-        : cause?.message || 'Không thể thực hiện chuyển giai đoạn hàng loạt.');
+      onError(
+        cause?.status === 403
+          ? 'Chỉ Quản trị viên hoặc Quản lý được phép chuyển giai đoạn hàng loạt.'
+          : cause?.message || 'Không thể thực hiện chuyển giai đoạn hàng loạt.',
+      );
     } finally {
       if (ticket === northStart.generation) setBusy(false);
     }
   }
 
   return (
-    <div className="space-y-3">
+    <div className="min-w-0 space-y-3">
       <div
-        className="grid gap-3 rounded-xl border border-indigo-200/80 bg-indigo-50/40 p-4 sm:grid-cols-3"
+        className="grid min-w-0 gap-3 rounded-xl border border-border/80 bg-card p-4 sm:grid-cols-3"
         data-testid="weighted-forecast-summary-strip"
       >
-        <div>
-          <p className="text-xs text-muted-foreground">Tổng dự kiến (Open Pipeline · {metrics.openCount} cơ hội)</p>
-          <p className="mt-1 text-lg font-semibold text-foreground">{formatVnd(metrics.totalExpectedMinor)}</p>
-        </div>
-        <div>
-          <p className="flex items-center gap-1 text-xs font-medium text-indigo-900">
-            <TrendingUp className="size-3.5" /> Dự báo Pipeline (Forecast · có trọng số)
+        <div className="min-w-0">
+          <p className="text-xs font-medium text-muted-foreground">
+            Tổng giá trị dự kiến ({metrics.openCount} cơ hội mở)
           </p>
-          <p className="mt-1 text-lg font-semibold text-indigo-950">{formatVnd(metrics.weightedForecastMinor)}</p>
+          <p className="mt-1 truncate text-lg font-bold tabular-nums text-foreground">
+            {formatVnd(metrics.totalExpectedMinor)}
+          </p>
         </div>
-        <div className="flex flex-col justify-center gap-1.5 text-xs">
+
+        <div className="min-w-0">
+          <p className="flex items-center gap-1 text-xs font-medium text-primary">
+            <TrendingUp className="size-3.5 shrink-0" aria-hidden="true" />
+            <span>Dự báo theo trọng số</span>
+          </p>
+          <p className="mt-1 truncate text-lg font-bold tabular-nums text-foreground">
+            {formatVnd(metrics.weightedForecastMinor)}
+          </p>
+        </div>
+
+        <div className="flex min-w-0 flex-col justify-center gap-1.5 text-xs">
           {/* Governance: ADR-008 — weighted pipeline forecast is never Verified Revenue. */}
-          <div className="flex flex-wrap items-center gap-1.5">
-            <Badge variant="outline" className="border-indigo-300 bg-white text-indigo-950" data-testid="adr008-forecast-badge">
-              <ShieldAlert className="mr-1 size-3" />
-              Dự báo Pipeline (Forecast) ≠ Doanh thu xác thực (Verified Revenue)
-            </Badge>
+          <div
+            className="inline-flex max-w-full flex-wrap items-center gap-1.5 rounded-lg border border-indigo-200 bg-indigo-50/70 px-2.5 py-1 text-xs font-medium leading-snug text-indigo-950 whitespace-normal break-words"
+            title="Dự báo cơ hội trong Pipeline không phải Doanh thu đã xác thực (Verified Revenue)"
+            data-testid="adr008-forecast-badge"
+          >
+            <ShieldAlert className="size-3.5 shrink-0 text-indigo-700" aria-hidden="true" />
+            <span>Dự báo Pipeline ≠ Doanh thu xác thực</span>
           </div>
-          <p className="text-[11px] text-muted-foreground">
-            Quá hạn SLA: <strong>{metrics.rottingCount}</strong> cơ hội. Doanh thu xác thực chỉ tính từ chứng từ đối soát.
+          <p className="text-[11px] leading-4 text-muted-foreground">
+            Quá hạn SLA: <strong className="text-foreground">{metrics.rottingCount}</strong> cơ hội · Doanh thu xác thực chỉ tính từ chứng từ đối soát.
           </p>
         </div>
       </div>
@@ -150,7 +163,7 @@ export function PipelineForecastAndBulkBar({
           data-testid="bulk-stage-move-bar"
         >
           <div className="flex items-center gap-1.5 font-semibold text-amber-950">
-            <Layers className="size-4" />
+            <Layers className="size-4" aria-hidden="true" />
             Đã chọn {selectedDealIds.length} cơ hội
           </div>
           <select
@@ -161,7 +174,7 @@ export function PipelineForecastAndBulkBar({
           >
             {stages.map(s => (
               <option key={resolveStageKey(s)} value={resolveStageKey(s)}>
-                {s.levelCode ? `[${s.levelCode}] ` : ''}{s.label}
+                {s.levelCode ? `[${s.levelCode}] ` : ''}{formatStageLabel(s.label)}
               </option>
             ))}
           </select>
@@ -179,7 +192,7 @@ export function PipelineForecastAndBulkBar({
             <Input
               value={subStatusReason}
               onChange={e => setSubStatusReason(e.target.value)}
-              placeholder="Lý do Delay / Cancel *"
+              placeholder="Lý do tạm hoãn / hủy *"
               className="h-8 w-44 bg-white text-xs"
             />
           )}
@@ -188,11 +201,11 @@ export function PipelineForecastAndBulkBar({
             required
             onChange={e => setReason(e.target.value)}
             placeholder="Lý do kiểm toán bắt buộc *"
-            className="h-8 w-52 bg-white text-xs"
+            className="h-8 w-52 max-w-full bg-white text-xs"
             data-testid="bulk-stage-reason-input"
           />
           <Button type="submit" size="sm" className="h-8 text-xs" disabled={busy} data-testid="bulk-stage-submit-btn">
-            <ArrowRightLeft className="mr-1 size-3.5" /> {busy ? 'Đang chuyển…' : 'Chuyển hàng loạt'}
+            <ArrowRightLeft className="mr-1 size-3.5" aria-hidden="true" /> {busy ? 'Đang chuyển…' : 'Chuyển hàng loạt'}
           </Button>
           <Button type="button" size="sm" variant="ghost" className="h-8 text-xs" disabled={busy} onClick={onClearSelection}>
             Bỏ chọn

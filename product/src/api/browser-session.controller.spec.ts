@@ -223,4 +223,53 @@ describe('BrowserSessionController — §3.1 runtime identity & §11 RP-initiate
     await explicitFalseController.session({}, spy3.reply);
     expect((spy3.getResult().body as { sourceIntegration: boolean }).sourceIntegration).toBe(false);
   });
+
+  it('§44: populates optional displayName and workspaceName on /v1/auth/session context without exposing emails or tokens', async () => {
+    process.env.DEPLOYMENT_MODE = 'local';
+    process.env.AUTH_MODE = 'oidc';
+    process.env.OIDC_ISSUER = 'http://127.0.0.1:8081/realms/north-start';
+    process.env.PROVIDER_EXECUTION_MODE = 'disabled';
+    delete process.env.OIDC_FIXTURE_IDP;
+
+    const ctx = { workspaceId: 'ws-pilot', userId: '11111111-1111-4111-8111-111111111111', role: 'sales' as const, isDemo: false };
+    const auth: AuthContextResolver = { resolve: () => ctx };
+    const sessions: BrowserSessionPort = {
+      enabled: true,
+      ssoLogoutAvailable: true,
+      begin: vi.fn(),
+      complete: vi.fn(),
+      prepare: vi.fn(),
+      view: vi.fn(() => ({ authenticated: true, hasMembership: true, loginAvailable: true, context: ctx, csrfToken: 'csrf-1' })),
+      logout: vi.fn(),
+    };
+    const resolver = {
+      resolve: vi.fn(async () => ({ displayName: 'Minh Nguyen', workspaceName: 'North Start Academy' })),
+    };
+    const controller = new BrowserSessionController(sessions, auth, false, false, undefined, undefined, false, resolver);
+    const spy = createReplySpy();
+    await controller.session({}, spy.reply);
+    expect((spy.getResult().body as { context: Record<string, unknown> }).context).toEqual({
+      workspaceId: 'ws-pilot',
+      userId: '11111111-1111-4111-8111-111111111111',
+      role: 'sales',
+      isDemo: false,
+      displayName: 'Minh Nguyen',
+      workspaceName: 'North Start Academy',
+    });
+
+    // Emails and JWT/Bearer-shaped strings are stripped at the boundary
+    const leakySessions: BrowserSessionPort = {
+      ...sessions,
+      viewAsync: vi.fn(async () => ({
+        authenticated: true,
+        hasMembership: true,
+        loginAvailable: true,
+        context: { ...ctx, displayName: 'minh@northstart.vn', workspaceName: 'eyJhbGciOiJSUzI1NiJ9.payload.sig' },
+      })),
+    };
+    const safeController = new BrowserSessionController(leakySessions, auth, false, false, undefined, undefined, false);
+    const safeSpy = createReplySpy();
+    await safeController.session({}, safeSpy.reply);
+    expect((safeSpy.getResult().body as { context: Record<string, unknown> }).context).toEqual(ctx);
+  });
 });

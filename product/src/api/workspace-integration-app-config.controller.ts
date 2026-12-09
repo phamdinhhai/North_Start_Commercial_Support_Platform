@@ -16,6 +16,7 @@ export class WorkspaceIntegrationAppConfigController {
 
   @Get(':providerFamily')
   @Header('Cache-Control', 'no-store')
+  @Header('Pragma', 'no-cache')
   get(@Headers() headers: Record<string, string | undefined>, @Param('providerFamily') family: string): Promise<WorkspaceOAuthAppSummary> {
     return this.execute(headers, family, async (store, actor, provider) =>
       summarizeWorkspaceOAuthApp(provider, await store.get(actor, provider), process.env));
@@ -23,6 +24,7 @@ export class WorkspaceIntegrationAppConfigController {
 
   @Put(':providerFamily')
   @Header('Cache-Control', 'no-store')
+  @Header('Pragma', 'no-cache')
   @RouteConfig({ bodyLimit: 8192 })
   put(
     @Headers() headers: Record<string, string | undefined>, @Param('providerFamily') family: string, @Body() body: unknown,
@@ -35,6 +37,7 @@ export class WorkspaceIntegrationAppConfigController {
 
   @Delete(':providerFamily')
   @Header('Cache-Control', 'no-store')
+  @Header('Pragma', 'no-cache')
   @HttpCode(204)
   delete(@Headers() headers: Record<string, string | undefined>, @Param('providerFamily') family: string): Promise<void> {
     return this.execute(headers, family, (store, actor, provider) => store.delete(actor, provider));

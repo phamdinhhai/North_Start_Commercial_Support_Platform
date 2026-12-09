@@ -54,6 +54,13 @@ export async function materializeOverdueFollowUpActions(
   readonly actions: readonly WorkflowGovernedActionRecord[];
 }> {
   const ruleByKey = new Map(enabledRules.map((rule) => [rule.ruleKey, rule]));
+  const existingOpenActions = await deps.store.listGovernedActions(workspaceId, {
+    status: 'open',
+    limit: 50,
+  });
+  const openActionByScope = new Map(
+    existingOpenActions.map((action) => [`${action.ruleKey}:${action.leadId}`, action]),
+  );
   const actions: WorkflowGovernedActionRecord[] = [];
   let actionsCreated = 0;
   let actionsReplayed = 0;
@@ -71,6 +78,13 @@ export async function materializeOverdueFollowUpActions(
     const ruleId = resolveRuleId(rule);
     const ruleVersion = buildRuleVersion(rule);
     const leadId = resolveFindingLeadScopeId(finding);
+    const scopeKey = `${finding.ruleKey}:${leadId}`;
+    const existingOpen = openActionByScope.get(scopeKey);
+    if (existingOpen) {
+      actionsReplayed += 1;
+      actions.push(existingOpen);
+      continue;
+    }
     const idempotencyKey = buildActionIdempotencyKey(workspaceId, ruleId, leadId, windowBucket);
     const title = buildInternalWorkItemTitle(finding.ruleKey, leadId);
     const createdAtIso = deps.clock().toISOString();

@@ -183,7 +183,7 @@ test("Mandatory UI-only Native CRM business lifecycle across Manager, Sales, and
       .fill("Da hoan thanh cuoc goi xac nhan va nhan dong y dang ky tu khach.");
     await salesOwner.page.locator('input[name="confirmed"]').check();
     await submitLeadCommandDialog(salesOwner.page);
-    await expect(followUpCard).toContainText(/completed/i);
+    await expect(followUpCard).toContainText(/Đã hoàn thành|completed/i);
 
     // 3e. Advance to Follow-up and record Won outcome
     await salesOwner.page.getByRole("button", { name: /Chuyển sang theo dõi/i }).click();
@@ -209,7 +209,7 @@ test("Mandatory UI-only Native CRM business lifecycle across Manager, Sales, and
         .getByRole("tabpanel")
         .locator('[data-slot="card"]', { hasText: "Goi xac nhan ky hop dong voi Le Hoang Nam" })
         .first(),
-    ).toContainText(/completed/i);
+    ).toContainText(/Đã hoàn thành|completed/i);
 
     // -------------------------------------------------------------------------
     // 4. Sales UI: Move Pipeline Stage via EducationPipelinePage + StageTransitionDialog -> reload

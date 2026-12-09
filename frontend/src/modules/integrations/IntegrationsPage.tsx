@@ -3,9 +3,10 @@ import { useEffect, useState } from 'react';
 import { HttpError } from 'ra-core';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { Badge } from '@/components/ui/badge';
 import { PlatformLogo } from '@/components/PlatformLogo';
-import { ErrorNotice, PageTitle, useRemote } from '@/app/shared';
+import { MetricStrip, PageHeader, StatusChip } from '@/design-system/components';
+import { formatUnavailableState } from '@/design-system/terminology';
+import { ErrorNotice, useRemote } from '@/app/shared';
 import { northStart, NorthStartPermissionProvider, useSession } from '@/providers/north-start';
 import type { IntegrationSyncResponse } from '@/api/types';
 import { ConnectionJobsPanel, type ConnectionJobsSummary } from './ConnectionJobsPanel';
@@ -16,74 +17,38 @@ import { MetaPreLeadReview } from './MetaPreLeadReview';
 import { ProviderCatalog } from './ProviderCatalog';
 
 const apiSurfaceNames: ReadonlyMap<string, string> = new Map([
-  ['tiktok-marketing', 'TikTok Marketing'],
-  ['google-ads', 'Google Ads'],
-  ['pancake-pos', 'Pancake POS'],
-  ['zalo-oa', 'Zalo OA'],
-  ['meta-lead-ads', 'Meta Lead Ads'],
-  ['tiktok-campaigns', 'TikTok Campaigns'],
-  ['tiktok-ad-groups', 'TikTok Ad Groups'],
-  ['tiktok-ads', 'TikTok Ads'],
-  ['meta-page-conversations', 'Meta Messenger · Hội thoại'],
-  ['meta-page-message-history', 'Meta Messenger · Lịch sử tin nhắn'],
-  ['meta-lead-forms', 'Meta Lead Forms'],
-  ['google-ads-ad-groups', 'Google Ads Ad Groups'],
-  ['pancake-pos-orders', 'Pancake POS Orders'],
-  ['pancake-pos-product-variations', 'Pancake POS Product Variations'],
+  ['tiktok-marketing', 'TikTok Marketing'], ['google-ads', 'Google Ads'], ['pancake-pos', 'Pancake POS'],
+  ['zalo-oa', 'Zalo OA'], ['meta-lead-ads', 'Meta Lead Ads'], ['tiktok-campaigns', 'TikTok Campaigns'],
+  ['tiktok-ad-groups', 'TikTok Ad Groups'], ['tiktok-ads', 'TikTok Ads'],
+  ['meta-page-conversations', 'Meta Messenger · Hội thoại'], ['meta-page-message-history', 'Meta Messenger · Lịch sử tin nhắn'],
+  ['meta-lead-forms', 'Meta Lead Forms'], ['google-ads-ad-groups', 'Google Ads Ad Groups'],
+  ['pancake-pos-orders', 'Pancake POS Orders'], ['pancake-pos-product-variations', 'Pancake POS Product Variations'],
 ]);
 const browserSurfaces = new Set(['pancake-conversations', 'meta-ads', 'hubspot-crm']);
 const enrollmentStates = { active: 'Còn hiệu lực', expired: 'Hết hạn', revoked: 'Đã thu hồi' };
 
 interface EnrollmentHealth {
-  readonly enrollmentId: string;
-  readonly providerSurface: string;
+  readonly enrollmentId: string; readonly providerSurface: string;
   readonly transport: { readonly state: keyof typeof enrollmentStates };
-  readonly delivery: { readonly receiptCount: number };
-  readonly completeness: 'UNKNOWN';
+  readonly delivery: { readonly receiptCount: number }; readonly completeness: 'UNKNOWN';
 }
-
-interface ConnectorHealthReport {
-  readonly workspaceId: string;
-  readonly enrollments: readonly EnrollmentHealth[];
-  readonly truncated: boolean;
-}
-
+interface ConnectorHealthReport { readonly workspaceId: string; readonly enrollments: readonly EnrollmentHealth[]; readonly truncated: boolean; }
 interface SyncHealth {
-  readonly streamId: string;
-  readonly connectionId?: string;
-  readonly provider: string;
-  readonly state: string;
-  readonly localReceiptCount: number | null;
-  readonly quarantineCount: number | null;
-  readonly lastAttemptedAt: string | null;
-  readonly lastCommittedAt: string | null;
-  readonly lastObservationCommittedAt?: string | null;
-  readonly retryCount: number;
-  readonly nextRetryAt: string | null;
-  readonly failureCode: string | null;
-  readonly gapStatus: string;
-  readonly lag: 'UNKNOWN';
-  readonly completeness: 'UNKNOWN';
-  readonly replayAvailability: 'AUTHORIZED_PAGE_KEY_REPLAY_ONLY';
-  readonly operatorControl?: 'pause' | 'resume' | 'recover' | null;
-  readonly canRevoke?: boolean;
-  readonly accessState?: string | null;
-  readonly configuredCadenceMs?: number | null;
-  readonly nextScheduledAt?: string | null;
+  readonly streamId: string; readonly connectionId?: string; readonly provider: string; readonly state: string;
+  readonly localReceiptCount: number | null; readonly quarantineCount: number | null;
+  readonly lastAttemptedAt: string | null; readonly lastCommittedAt: string | null; readonly lastObservationCommittedAt?: string | null;
+  readonly retryCount: number; readonly nextRetryAt: string | null; readonly failureCode: string | null; readonly gapStatus: string;
+  readonly lag: 'UNKNOWN'; readonly completeness: 'UNKNOWN'; readonly replayAvailability: 'AUTHORIZED_PAGE_KEY_REPLAY_ONLY';
+  readonly operatorControl?: 'pause' | 'resume' | 'recover' | null; readonly canRevoke?: boolean;
+  readonly accessState?: string | null; readonly configuredCadenceMs?: number | null; readonly nextScheduledAt?: string | null;
 }
 
 function formatSyncFailure(cause: unknown): string {
   if (cause instanceof HttpError) {
     const code = typeof cause.body?.code === 'string' ? cause.body.code : '';
-    if (cause.status === 403 && code === 'PROVIDER_EXECUTION_DISABLED') {
-      return '403 PROVIDER_EXECUTION_DISABLED: Thực thi nhà cung cấp đang tắt trong môi trường này.';
-    }
-    if (cause.status === 409 && code === 'REAUTHORIZATION_REQUIRED') {
-      return '409 REAUTHORIZATION_REQUIRED: Kết nối cần được cấp quyền lại trước khi đồng bộ.';
-    }
-    if (cause.status === 501 && code === 'SYNC_NOT_SUPPORTED') {
-      return '501 SYNC_NOT_SUPPORTED: Kết nối này chưa có bộ thực thi đồng bộ trực tiếp được hỗ trợ.';
-    }
+    if (cause.status === 403 && code === 'PROVIDER_EXECUTION_DISABLED') return '403 PROVIDER_EXECUTION_DISABLED: Thực thi nhà cung cấp đang tắt trong môi trường này.';
+    if (cause.status === 409 && code === 'REAUTHORIZATION_REQUIRED') return '409 REAUTHORIZATION_REQUIRED: Kết nối cần được cấp quyền lại trước khi đồng bộ.';
+    if (cause.status === 501 && code === 'SYNC_NOT_SUPPORTED') return '501 SYNC_NOT_SUPPORTED: Kết nối này chưa có bộ thực thi đồng bộ trực tiếp được hỗ trợ.';
     return cause.message || 'Không thể kích hoạt đồng bộ.';
   }
   return cause instanceof Error ? cause.message : 'Lỗi mạng khi kích hoạt đồng bộ.';
@@ -147,7 +112,16 @@ function SyncHealthRow({
 
   return (
     <div className="mb-3 rounded-lg border p-3">
-      <p className="flex items-center gap-2 text-sm font-semibold"><PlatformLogo platform={stream.provider} size="sm" /><span>{stream.provider} · {stream.state}</span></p>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="flex items-center gap-2 text-sm font-semibold">
+          <PlatformLogo platform={stream.provider} size="sm" />
+          <span>{stream.provider}</span>
+        </p>
+        <StatusChip
+          label={stream.state}
+          tone={stream.state === 'ACTIVE' || stream.state === 'IDLE' ? 'success' : stream.state === 'REVOKED' || stream.failureCode ? 'danger' : 'info'}
+        />
+      </div>
       <dl className="mt-2 space-y-1 break-words text-xs text-muted-foreground">
         {stream.configuredCadenceMs != null &&
           <div><dt className="inline font-medium">Chu kỳ đã cấu hình </dt><dd className="inline">{stream.configuredCadenceMs / 1000} s</dd></div>}
@@ -155,18 +129,18 @@ function SyncHealthRow({
           <div><dt className="inline font-medium">Lịch chạy sớm nhất </dt><dd className="inline">{stream.nextScheduledAt}</dd></div>}
         {stream.accessState &&
           <div><dt className="inline font-medium">Trạng thái quyền </dt><dd className="inline">{stream.accessState}</dd></div>}
-        <div><dt className="inline font-medium">Lần thử gần nhất </dt><dd className="inline">{stream.lastAttemptedAt ?? 'UNKNOWN'}</dd></div>
-        <div><dt className="inline font-medium">Commit gần nhất </dt><dd className="inline">{stream.lastCommittedAt ?? 'UNKNOWN'}</dd></div>
-        <div><dt className="inline font-medium">Ghi nhận quan sát gần nhất </dt><dd className="inline">{stream.lastObservationCommittedAt ?? 'UNKNOWN'}</dd></div>
+        <div><dt className="inline font-medium">Lần đồng bộ gần nhất </dt><dd className="inline">{stream.lastAttemptedAt ?? 'Chưa ghi nhận'}</dd></div>
+        <div><dt className="inline font-medium">Dữ liệu xác nhận gần nhất </dt><dd className="inline">{stream.lastCommittedAt ?? 'Chưa ghi nhận'}</dd></div>
+        <div><dt className="inline font-medium">Quan sát gần nhất </dt><dd className="inline">{stream.lastObservationCommittedAt ?? 'Chưa ghi nhận'}</dd></div>
         <div><dt className="inline font-medium">Số lần thử lại </dt><dd className="inline">{stream.retryCount}</dd></div>
         {stream.nextRetryAt && <div><dt className="inline font-medium">Có thể thử lại từ </dt><dd className="inline">{stream.nextRetryAt}</dd></div>}
         {stream.failureCode && <div><dt className="inline font-medium">Lỗi gần nhất </dt><dd className="inline">{stream.failureCode}</dd></div>}
         {stream.failureCode && stream.replayAvailability === 'AUTHORIZED_PAGE_KEY_REPLAY_ONLY' &&
           <div><dt className="inline font-medium">Khôi phục </dt><dd className="inline">Phát lại theo khóa trang với quyền phù hợp</dd></div>}
-        <div><dt className="inline font-medium">Độ đầy đủ / độ trễ </dt><dd className="inline">{stream.completeness} / {stream.lag}</dd></div>
+        <div><dt className="inline font-medium">Độ đầy đủ / độ trễ </dt><dd className="inline">Chưa xác định ({stream.completeness}) / {stream.lag}</dd></div>
       </dl>
       <p className="mt-2 text-xs text-muted-foreground">
-        Receipt {stream.localReceiptCount ?? 'UNKNOWN'} · Quarantine {stream.quarantineCount ?? 'UNKNOWN'} · Gap {stream.gapStatus}
+        Bản ghi đã nhận: {stream.localReceiptCount ?? 'Chưa xác định'} · Cách ly: {stream.quarantineCount ?? 'Chưa xác định'} · Khoảng trống: {stream.gapStatus}
       </p>
       <div className="mt-3 flex flex-wrap gap-2">
         {isAdmin && stream.connectionId && stream.state !== 'REVOKED' && (
@@ -213,11 +187,17 @@ function EnrollmentRows({ enrollments }: { enrollments: readonly EnrollmentHealt
 export function IntegrationsPage() {
   const { generation, session } = useSession();
   const [catalogRevision, setCatalogRevision] = useState(0);
-  return <>
-    <PageTitle title="Trung tâm tích hợp" description="Chọn nền tảng để thiết lập kết nối, kiểm tra điều kiện và theo dõi đồng bộ dữ liệu." />
-    <ProviderCatalog key={generation} onConnected={() => setCatalogRevision(v => v + 1)} />
-    {session.sourceIntegration && <WorkspaceIntegrations key={`${generation}-${catalogRevision}`} />}
-  </>;
+  return (
+    <div className="space-y-6">
+      <PageHeader
+        eyebrow="Quản trị · Kênh kết nối"
+        title="Trung tâm tích hợp"
+        description="Kết nối kênh hội thoại, nền tảng quảng cáo và đơn hàng POS vào North Start. Mọi kết nối được kiểm soát quyền chỉ đọc và theo dõi trạng thái tập trung."
+      />
+      <ProviderCatalog key={generation} onConnected={() => setCatalogRevision(v => v + 1)} />
+      {session.sourceIntegration && <WorkspaceIntegrations key={`${generation}-${catalogRevision}`} />}
+    </div>
+  );
 }
 
 function WorkspaceIntegrations() {
@@ -283,32 +263,39 @@ function WorkspaceIntegrations() {
   const activeConnections = (connections.data?.items ?? []).filter(item => item.status === 'active');
 
   const summaryMetrics = [
-    { label: 'Kết nối đang hoạt động', value: admin ? activeConnections.length : 'Quyền Admin' },
-    { label: 'Luồng đồng bộ quan sát được', value: manage ? syncReport?.items?.length ?? (sync.loading ? '…' : 'UNKNOWN') : 'Quyền quản lý' },
+    {
+      key: 'active-connections',
+      label: 'Nền tảng đã kết nối',
+      value: admin ? activeConnections.length : formatUnavailableState('permission_restricted'),
+      hint: admin
+        ? (activeConnections.length > 0 ? 'Đang hoạt động trong không gian làm việc' : formatUnavailableState('not_connected'))
+        : 'Cần quyền Quản trị viên',
+      tone: (admin && activeConnections.length > 0 ? 'success' : 'neutral') as 'success' | 'neutral',
+    },
+    {
+      key: 'sync-streams',
+      label: 'Luồng đồng bộ đang theo dõi',
+      value: manage
+        ? (syncReport ? syncReport.items.length : sync.loading ? '…' : formatUnavailableState('not_synced'))
+        : formatUnavailableState('permission_restricted'),
+      hint: manage ? 'Phản ánh tình trạng đồng bộ dữ liệu nguồn' : 'Cần quyền Quản lý hoặc Quản trị viên',
+      tone: 'info' as const,
+    },
   ];
 
   const diagnosticMetrics = [
-    { label: 'Tổng kết nối synthetic', value: admin ? connections.data?.items?.length ?? (connections.loading ? '…' : 'UNKNOWN') : 'Quyền Admin' },
+    { label: 'Tổng kết nối synthetic', value: admin ? connections.data?.items?.length ?? (connections.loading ? '…' : 'Chưa xác định') : 'Quyền Admin' },
     { label: 'Receipt API synthetic', value: report
       ? apiEnrollments.reduce((total, enrollment) => total + enrollment.delivery.receiptCount, 0)
-      : manage ? (hybridState.disabled ? 'Tắt (Live)' : hybridState.loading ? '…' : 'UNKNOWN') : 'Quyền quản lý' },
+      : manage ? (hybridState.disabled ? 'Tắt (Live)' : hybridState.loading ? '…' : 'Chưa xác định') : 'Quyền quản lý' },
     { label: 'Receipt Browser Companion', value: report
       ? browserEnrollments.reduce((total, enrollment) => total + enrollment.delivery.receiptCount, 0)
-      : manage ? (hybridState.disabled ? 'Tắt (Live)' : hybridState.loading ? '…' : 'UNKNOWN') : 'Quyền quản lý' },
+      : manage ? (hybridState.disabled ? 'Tắt (Live)' : hybridState.loading ? '…' : 'Chưa xác định') : 'Quyền quản lý' },
   ];
 
   return (
     <div className="space-y-6">
-      <div className="grid gap-4 md:grid-cols-2">
-        {summaryMetrics.map(metric => (
-          <Card key={metric.label}>
-            <CardContent className="p-5">
-              <p className="text-xs text-muted-foreground">{metric.label}</p>
-              <p className="mt-3 text-2xl font-semibold">{metric.value}</p>
-            </CardContent>
-          </Card>
-        ))}
-      </div>
+      <MetricStrip items={summaryMetrics} className="lg:grid-cols-2" />
 
       <div className="grid gap-5 lg:grid-cols-2">
         {admin && (

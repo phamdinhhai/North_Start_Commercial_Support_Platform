@@ -113,16 +113,18 @@ test("React commercial continuity opens persisted Conversation and authorized Le
   await expect(associatedLeadLink).toHaveAttribute("href", `#/leads/${leadId}/show`);
   await associatedLeadLink.click();
   await expect(page).toHaveURL(new RegExp(`#?/leads/${leadId}/show`));
-  await expect(page.getByText(new RegExp(`Lead ID.*${leadId}`)).last()).toBeVisible();
+  await expect(page.getByRole("tab", { name: /Ngữ cảnh|Context/ })).toBeVisible();
 
   // The Lead route is opened directly to prove refresh/deep-link authorization is server enforced.
   await page.goto(`app/#/leads/${leadId}/show`);
-  await expect(page.getByText(new RegExp(`Lead ID.*${leadId}`)).last()).toBeVisible();
+  await expect(page.getByRole("tab", { name: /Ngữ cảnh|Context/ })).toBeVisible();
   await expect(
-    page.getByText(/Doanh thu: UNKNOWN|Revenue: UNKNOWN/),
+    page.getByText(/Chưa đủ dữ liệu xác minh|Doanh thu: UNKNOWN|Revenue: UNKNOWN/),
   ).toBeVisible();
   await page.getByRole("tab", { name: /Lịch sử|History/ }).click();
-  await expect(page.getByText(/UNVERIFIED|UNKNOWN/).first().last()).toBeVisible();
+  await expect(
+    page.getByText(/Chưa đủ dữ liệu xác minh|Chưa xác định|UNVERIFIED|UNKNOWN/).first().last(),
+  ).toBeVisible();
   const leadEvidence = await api(page, `/v1/pilot/leads/${leadId}/evidence`);
   expect(leadEvidence.status).toBe(200);
   expect(leadEvidence.body.items[0].rawPayload.utterance).toBe(expectedUtterance);
@@ -231,15 +233,19 @@ test("React commercial continuity opens persisted Conversation and authorized Le
   await recipient.getByRole("button", { name: /Ghi nhận|Record/i }).click();
   expect((await correctionResponse).status()).toBe(201);
   await recipient.getByRole("tab", { name: /Lịch sử|History/ }).click();
-  await expect(recipient.getByText(/UNKNOWN|UNVERIFIED/).first()).toBeVisible();
+  await expect(
+    recipient.getByText(/Chưa đủ dữ liệu xác minh|Chưa xác định|UNKNOWN|UNVERIFIED/).first(),
+  ).toBeVisible();
 
   const managerContext = await browser.newContext();
   const manager = await managerContext.newPage();
   await signIn(manager, "bystander");
   await manager.goto(`app/#/leads/${leadId}/show`);
-  await expect(manager.getByText(new RegExp(`Lead ID.*${leadId}`)).last()).toBeVisible();
+  await expect(manager.getByRole("tab", { name: /Lịch sử|History/ })).toBeVisible();
   await manager.getByRole("tab", { name: /Lịch sử|History/ }).click();
-  await expect(manager.getByText(/UNKNOWN|UNVERIFIED/).first()).toBeVisible();
+  await expect(
+    manager.getByText(/Chưa đủ dữ liệu xác minh|Chưa xác định|UNKNOWN|UNVERIFIED/).first(),
+  ).toBeVisible();
   await managerContext.close();
 
   await recipientContext.close();

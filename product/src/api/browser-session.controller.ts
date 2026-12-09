@@ -1,6 +1,14 @@
 import { Body, Controller, Get, Headers, HttpException, Inject, Optional, Post, Query, Res } from '@nestjs/common';
 import { RouteConfig } from '@nestjs/platform-fastify';
-import { BROWSER_SESSION, BrowserSessionError, type BrowserSessionPort } from '../ports/browser-session';
+import {
+  BROWSER_SESSION,
+  BROWSER_SESSION_IDENTITY_RESOLVER,
+  BrowserSessionError,
+  sanitizeSessionLabel,
+  type BrowserSessionContext,
+  type BrowserSessionIdentityResolver,
+  type BrowserSessionPort,
+} from '../ports/browser-session';
 import { AUTH_CONTEXT_RESOLVER, type AuthContextResolver } from '../ports/auth';
 import { SYNTHETIC_PILOT_MODE } from '../ports/pilot-mode';
 import { SOURCE_OPERATIONAL_MODE, SOURCE_SYNTHETIC_MODE } from '../ports/source-fixture-decoder';
@@ -18,7 +26,8 @@ export class BrowserSessionController {
     @Optional() @Inject(SOURCE_SYNTHETIC_MODE) private readonly sourceIntegration = false,
     @Optional() @Inject(DISTRIBUTION_FEATURE_CONFIG) private readonly distributionConfig?: DistributionFeatureConfig,
     @Optional() @Inject(BUILD_IDENTITY) private readonly buildIdentity?: BuildIdentity,
-    @Optional() @Inject(SOURCE_OPERATIONAL_MODE) private readonly sourceOperational?: boolean) { }
+    @Optional() @Inject(SOURCE_OPERATIONAL_MODE) private readonly sourceOperational?: boolean,
+    @Optional() @Inject(BROWSER_SESSION_IDENTITY_RESOLVER) private readonly identityResolver?: BrowserSessionIdentityResolver | null) { }
 
   @Get('login')
   async login(
@@ -68,9 +77,10 @@ export class BrowserSessionController {
     const buildSha = this.buildIdentity?.buildSha?.slice(0, 12)
       ?? ((process.env.APP_BUILD_SHA ?? process.env.GITHUB_SHA ?? '').trim().slice(0, 12) || undefined);
     const context = this.auth.resolve({ headers });
-    const view = this.sessions.viewAsync
+    const rawView = this.sessions.viewAsync
       ? await this.sessions.viewAsync(headers, context)
       : this.sessions.view(headers, context);
+    const view = await this.sanitizeAndEnrichSessionView(rawView);
     const sourceIntegration = this.sourceOperational !== undefined
       ? this.sourceOperational
       : (this.sourceIntegration || liveSourceMode(process.env));
@@ -129,6 +139,28 @@ export class BrowserSessionController {
     } catch (error) {
       throw this.failure(error, 'Session logout could not be completed.');
     }
+  }
+  private async sanitizeAndEnrichSessionView(view: Awaited<ReturnType<BrowserSessionPort['view']>>) {
+    if (!view.authenticated || !view.context) return view;
+    let displayName = sanitizeSessionLabel(view.context.displayName);
+    let workspaceName = sanitizeSessionLabel(view.context.workspaceName);
+    if (!this.sessions.viewAsync && !view.context.isDemo && this.identityResolver && (!displayName || !workspaceName)) {
+      const resolved = await this.identityResolver.resolve(view.context).catch(() => null);
+      if (resolved) {
+        displayName = displayName ?? sanitizeSessionLabel(resolved.displayName);
+        workspaceName = workspaceName ?? sanitizeSessionLabel(resolved.workspaceName);
+      }
+    }
+    const { workspaceId, userId, role, isDemo } = view.context;
+    const safeContext: BrowserSessionContext = {
+      workspaceId,
+      userId,
+      role,
+      isDemo,
+      ...(displayName ? { displayName } : {}),
+      ...(workspaceName ? { workspaceName } : {}),
+    };
+    return { ...view, context: safeContext };
   }
   private redirect(reply: SessionReply, result: { location: string; cookies: readonly string[] }) {
     return reply.header('Cache-Control', 'no-store').header('Referrer-Policy', 'no-referrer')

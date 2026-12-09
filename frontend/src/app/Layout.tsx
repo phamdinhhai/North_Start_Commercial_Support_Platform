@@ -1,75 +1,249 @@
 /** Adapted from Atomic CRM components/admin/layout.tsx and app-sidebar.tsx (MIT). */
-import { Suspense, type ReactNode } from 'react';
+import { Suspense, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, useLocation } from 'react-router';
 import {
-  BarChart3, BookOpen, ChartNoAxesCombined, Compass, ContactRound, KanbanSquare, LayoutDashboard,
-  ListChecks, LogOut, MessagesSquare, Plug, RefreshCw, ScanLine, Settings, SlidersHorizontal, Users,
+  BarChart3, BookOpen, Building2, ChartNoAxesCombined, ChevronDown, Compass, ContactRound,
+  KanbanSquare, LayoutDashboard, ListChecks, LogOut, MessagesSquare, Plug, RefreshCw,
+  ScanLine, Settings, SlidersHorizontal, Users, type LucideIcon,
 } from 'lucide-react';
 import {
   SidebarProvider, SidebarTrigger, Sidebar, SidebarHeader, SidebarContent, SidebarGroup,
-  SidebarGroupContent, SidebarMenu, SidebarMenuItem, SidebarMenuButton, useSidebar,
+  SidebarGroupLabel, SidebarGroupContent, SidebarMenu, SidebarMenuItem, SidebarMenuButton, useSidebar,
 } from '@/components/ui/sidebar';
-import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
-import { NorthStartPermissionProvider, useSession, subjectLabel } from '@/providers/north-start';
+import { StatusChip } from '@/design-system/components';
+import {
+  getVisibleNavGroups, matchesNavPath, resolveNavCapabilities, resolveNavPageTitle, type NavIconKey,
+} from '@/design-system/navigation';
+import { formatRoleLabel, type SemanticTone } from '@/design-system/terminology';
+import { subjectLabel, useSession, workspaceDisplayLabel } from '@/providers/north-start';
 import { useSessionActions } from './useSessionActions';
 
-const navigation = [
-  ['/', 'Tổng quan', LayoutDashboard],
-  ['/inbox', 'Hộp thư đa kênh', MessagesSquare],
-  ['/leads', 'CRM · Khách tiềm năng', Users],
-  ['/customers', 'Khách hàng 360', ContactRound],
-  ['/pipeline', 'Tiến độ bán hàng', KanbanSquare],
-  ['/tasks', 'Công việc & Theo dõi', ListChecks],
-  ['/ads', 'Quảng cáo & Chiến dịch', ChartNoAxesCombined],
-  ['/knowledge', 'Kho tri thức', BookOpen],
-  ['/operations', 'Điều hành & SLA', SlidersHorizontal],
-  ['/intelligence', 'Thông tin thương mại', ScanLine],
-  ['/integrations', 'Trung tâm tích hợp', Plug],
-  ['/reports', 'Báo cáo & Phân tích', BarChart3],
-  ['/settings', 'Cài đặt', Settings],
-] as const;
+const NAV_ICONS: Readonly<Record<NavIconKey, LucideIcon>> = {
+  overview: LayoutDashboard,
+  tasks: ListChecks,
+  inbox: MessagesSquare,
+  leads: Users,
+  customers: ContactRound,
+  pipeline: KanbanSquare,
+  operations: SlidersHorizontal,
+  ads: ChartNoAxesCombined,
+  reports: BarChart3,
+  intelligence: ScanLine,
+  knowledge: BookOpen,
+  integrations: Plug,
+  settings: Settings,
+};
 
-function matches(pathname: string, path: string) {
-  return pathname === path || (path !== '/' && pathname.startsWith(path + '/'));
+function roleTone(role?: string): SemanticTone {
+  switch ((role ?? '').trim().toLowerCase()) {
+    case 'admin':
+      return 'info';
+    case 'manager':
+      return 'success';
+    case 'sales':
+      return 'warning';
+    default:
+      return 'neutral';
+  }
+}
+
+function initialsOf(label: string): string {
+  const parts = label.trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return 'NS';
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return `${parts[0][0] ?? ''}${parts[parts.length - 1][0] ?? ''}`.toUpperCase();
 }
 
 function AppSidebar() {
   const { session } = useSession();
-  const canManage = NorthStartPermissionProvider.canManage(session);
   const { pathname } = useLocation();
   const { setOpenMobile } = useSidebar();
-  const visibleNavigation = navigation.filter(([to]) => to !== '/operations' || canManage);
+  const groups = getVisibleNavGroups(resolveNavCapabilities(session.context?.role));
+  const workspaceName = workspaceDisplayLabel(session);
+
   return (
     <Sidebar variant="floating" collapsible="icon">
-      <SidebarHeader className="pb-5 pt-4">
-        <Link to="/" aria-label="North Start · Tổng quan" className="flex items-center gap-3 px-2">
+      <SidebarHeader className="pb-3 pt-4">
+        <Link to="/" aria-label="North Start · Tổng quan" className="flex min-w-0 items-center gap-3 px-2">
           <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-primary text-primary-foreground">
             <Compass className="size-5" aria-hidden="true" />
           </span>
-          <strong className="text-lg tracking-tight group-data-[collapsible=icon]:hidden">North Start</strong>
+          <span className="min-w-0 group-data-[collapsible=icon]:hidden">
+            <strong className="block truncate text-base leading-tight tracking-tight">North Start</strong>
+            <span className="block truncate text-[11px] font-normal text-muted-foreground">{workspaceName}</span>
+          </span>
         </Link>
       </SidebarHeader>
       <SidebarContent>
-        <SidebarGroup>
-          <SidebarGroupContent>
-            <nav aria-label="Primary navigation · Điều hướng chính">
-              <SidebarMenu>
-                {visibleNavigation.map(([to, label, Icon]) => {
-                  const active = matches(pathname, to);
-                  return <SidebarMenuItem key={to}>
-                    <SidebarMenuButton className="h-10" isActive={active} tooltip={label}
-                      render={<Link to={to} aria-current={active ? 'page' : undefined} onClick={() => setOpenMobile(false)} />}>
-                      <Icon className="size-4" aria-hidden="true" /><span>{label}</span>
-                    </SidebarMenuButton>
-                  </SidebarMenuItem>;
-                })}
-              </SidebarMenu>
-            </nav>
-          </SidebarGroupContent>
-        </SidebarGroup>
+        <nav aria-label="Primary navigation · Điều hướng chính" className="flex flex-col gap-0.5">
+          {groups.map(group => (
+            <SidebarGroup key={group.key} className="py-1.5">
+              <SidebarGroupLabel className="h-7 text-[11px] font-semibold tracking-wide text-sidebar-foreground/60 uppercase">
+                {group.label}
+              </SidebarGroupLabel>
+              <SidebarGroupContent>
+                <SidebarMenu>
+                  {group.items.map(item => {
+                    const Icon = NAV_ICONS[item.icon];
+                    const active = matchesNavPath(pathname, item.to);
+                    return (
+                      <SidebarMenuItem key={item.to}>
+                        <SidebarMenuButton
+                          className="h-9"
+                          isActive={active}
+                          tooltip={item.label}
+                          render={
+                            <Link
+                              to={item.to}
+                              aria-current={active ? 'page' : undefined}
+                              onClick={() => setOpenMobile(false)}
+                            />
+                          }
+                        >
+                          <Icon className="size-4 shrink-0" aria-hidden="true" />
+                          <span className="truncate">{item.label}</span>
+                        </SidebarMenuButton>
+                      </SidebarMenuItem>
+                    );
+                  })}
+                </SidebarMenu>
+              </SidebarGroupContent>
+            </SidebarGroup>
+          ))}
+        </nav>
       </SidebarContent>
     </Sidebar>
+  );
+}
+
+function AccountIdentityMenu({
+  pending,
+  onAction,
+}: {
+  readonly pending: boolean;
+  readonly onAction: (action: 'refresh' | 'logout') => void;
+}) {
+  const { session } = useSession();
+  const [open, setOpen] = useState(false);
+  const containerRef = useRef<HTMLDivElement>(null);
+
+  const displayName = subjectLabel(session);
+  const roleLabelText = formatRoleLabel(session.context?.role);
+  const workspaceName = workspaceDisplayLabel(session);
+
+  useEffect(() => {
+    if (!open) return;
+    const onPointerDown = (event: MouseEvent) => {
+      if (containerRef.current && !containerRef.current.contains(event.target as Node)) {
+        setOpen(false);
+      }
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setOpen(false);
+    };
+    document.addEventListener('mousedown', onPointerDown);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', onPointerDown);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [open]);
+
+  return (
+    <div ref={containerRef} className="relative shrink-0">
+      <button
+        type="button"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        aria-label="Tài khoản và không gian làm việc"
+        data-testid="account-menu-trigger"
+        onClick={() => setOpen(prev => !prev)}
+        className="flex max-w-64 items-center gap-2.5 rounded-lg border border-border/80 bg-background px-2.5 py-1.5 text-left transition-colors hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      >
+        <span
+          aria-hidden="true"
+          className="grid size-7 shrink-0 place-items-center rounded-full bg-primary/10 text-xs font-semibold text-primary"
+        >
+          {initialsOf(displayName)}
+        </span>
+        <span className="hidden min-w-0 sm:block">
+          <span className="block truncate text-xs font-semibold text-foreground">{displayName}</span>
+          <span className="block truncate text-[11px] text-muted-foreground">
+            {workspaceName} · {roleLabelText}
+          </span>
+        </span>
+        <ChevronDown
+          aria-hidden="true"
+          className={`size-3.5 shrink-0 text-muted-foreground transition-transform ${open ? 'rotate-180' : ''}`}
+        />
+      </button>
+
+      {open && (
+        <div
+          role="menu"
+          aria-label="Menu tài khoản"
+          data-testid="account-menu-popover"
+          className="absolute right-0 z-40 mt-2 w-72 max-w-[calc(100vw-2rem)] rounded-xl border border-border bg-card p-3 shadow-lg"
+        >
+          <div className="space-y-2 border-b border-border/70 pb-3">
+            <div className="flex items-start justify-between gap-2">
+              <div className="min-w-0">
+                <p className="truncate text-sm font-semibold text-foreground" data-testid="account-menu-display-name">
+                  {displayName}
+                </p>
+                <p
+                  className="mt-0.5 flex items-center gap-1.5 text-xs text-muted-foreground"
+                  data-testid="account-menu-workspace-name"
+                >
+                  <Building2 className="size-3.5 shrink-0" aria-hidden="true" />
+                  <span className="truncate">{workspaceName}</span>
+                </p>
+              </div>
+              <StatusChip label={roleLabelText} tone={roleTone(session.context?.role)} />
+            </div>
+          </div>
+
+          <div className="mt-2 flex flex-col gap-1">
+            <Link
+              to="/settings"
+              role="menuitem"
+              onClick={() => setOpen(false)}
+              className="flex items-center gap-2 rounded-md px-2.5 py-2 text-xs font-medium text-foreground transition-colors hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <Settings className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
+              <span>Cài đặt</span>
+            </Link>
+            <button
+              type="button"
+              role="menuitem"
+              disabled={pending}
+              onClick={() => {
+                setOpen(false);
+                onAction('refresh');
+              }}
+              className="flex items-center gap-2 rounded-md px-2.5 py-2 text-left text-xs font-medium text-foreground transition-colors hover:bg-muted/60 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <RefreshCw className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
+              <span>Làm mới phiên</span>
+            </button>
+            <button
+              type="button"
+              role="menuitem"
+              disabled={pending}
+              onClick={() => {
+                setOpen(false);
+                onAction('logout');
+              }}
+              className="flex items-center gap-2 rounded-md px-2.5 py-2 text-left text-xs font-medium text-rose-700 transition-colors hover:bg-rose-50 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <LogOut className="size-3.5 shrink-0" aria-hidden="true" />
+              <span>Đăng xuất</span>
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -77,9 +251,10 @@ export function Layout({ children }: { children?: ReactNode }) {
   const { session } = useSession();
   const { pathname } = useLocation();
   const { pending, error, run } = useSessionActions();
-  const title = navigation.find(([path]) => matches(pathname, path))?.[1] ?? 'Chi tiết hồ sơ';
+  const title = resolveNavPageTitle(pathname);
+
   return (
-    <SidebarProvider>
+    <SidebarProvider className="overflow-x-hidden">
       <a
         href="#main-content"
         className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-md focus:bg-primary focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-primary-foreground focus:shadow-lg"
@@ -93,25 +268,40 @@ export function Layout({ children }: { children?: ReactNode }) {
         Skip to main content
       </a>
       <AppSidebar />
-      <div className="ml-auto flex h-svh w-full min-w-0 flex-col peer-data-[state=expanded]:md:w-[calc(100%-var(--sidebar-width))] peer-data-[state=collapsed]:md:w-[calc(100%-var(--sidebar-width-icon)-1rem)]">
-        <header className="flex h-16 shrink-0 items-center gap-3 border-b bg-card px-page">
+      <div className="ml-auto flex h-svh w-full min-w-0 flex-col overflow-x-hidden peer-data-[state=expanded]:md:w-[calc(100%-var(--sidebar-width))] peer-data-[state=collapsed]:md:w-[calc(100%-var(--sidebar-width-icon)-1rem)]">
+        <header className="flex h-16 min-w-0 shrink-0 items-center gap-3 border-b bg-card px-page">
           <SidebarTrigger aria-label="Bật hoặc tắt điều hướng" />
           <p className="min-w-0 flex-1 truncate text-sm font-semibold">{title}</p>
-          {session.syntheticOnly && <Badge variant="outline" className="hidden sm:inline-flex">Dữ liệu giả lập</Badge>}
-          <Button size="icon" variant="ghost" title="Làm mới phiên" aria-label="Làm mới phiên" disabled={pending} onClick={() => void run('refresh')}>
-            <RefreshCw aria-hidden="true" />
-          </Button>
-          <p className="hidden max-w-44 truncate border-l pl-4 text-right text-xs font-semibold sm:block">{subjectLabel(session)}</p>
-          <Button size="icon" variant="ghost" title="Đăng xuất" aria-label="Đăng xuất" disabled={pending} onClick={() => void run('logout')}>
-            <LogOut aria-hidden="true" />
-          </Button>
+          {session.syntheticOnly && (
+            <Badge variant="outline" className="hidden shrink-0 sm:inline-flex">
+              Dữ liệu giả lập
+            </Badge>
+          )}
+          <AccountIdentityMenu pending={pending} onAction={action => void run(action)} />
         </header>
         <div aria-live="polite" aria-atomic="true" className="sr-only">
           {pending ? 'Đang cập nhật phiên làm việc…' : ''}
         </div>
-        {error && <p role="alert" aria-live="assertive" className="border-b bg-red-50 px-page py-3 text-sm text-red-800">{error}</p>}
-        <main id="main-content" tabIndex={-1} aria-label="Workspace content" className="flex-1 overflow-auto p-page focus:outline-none">
-          <Suspense fallback={<p role="status" aria-live="polite" className="py-8 text-sm text-muted-foreground">Đang tải không gian làm việc…</p>}>{children}</Suspense>
+        {error && (
+          <p role="alert" aria-live="assertive" className="border-b bg-red-50 px-page py-3 text-sm text-red-800">
+            {error}
+          </p>
+        )}
+        <main
+          id="main-content"
+          tabIndex={-1}
+          aria-label="Workspace content"
+          className="min-w-0 flex-1 overflow-x-hidden overflow-y-auto p-page focus:outline-none"
+        >
+          <Suspense
+            fallback={
+              <p role="status" aria-live="polite" className="py-8 text-sm text-muted-foreground">
+                Đang tải không gian làm việc…
+              </p>
+            }
+          >
+            {children}
+          </Suspense>
         </main>
       </div>
     </SidebarProvider>

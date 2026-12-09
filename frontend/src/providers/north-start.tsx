@@ -1,8 +1,9 @@
 import {createContext,useContext,useEffect,useState,type ReactNode} from 'react';
 import {HttpError,type AuthProvider,type DataProvider} from 'ra-core';
+import {formatRoleLabel,isRawUuid} from '@/design-system/terminology';
 
 export interface RuntimeIdentity {version:string;deploymentMode:string;authMode:string;providerExecutionMode?:string;dataClassification?:string;buildSource?:string;buildSha?:string;builtAt?:string}
-export interface Session {authenticated:boolean;hasMembership?:boolean;pendingInvitationEligible?:boolean;invitationReady?:boolean;preMembershipIdentity?:{issuer:string;subject:string;email?:string;emailVerified?:boolean};csrfToken?:string;loginAvailable?:boolean;syntheticOnly?:boolean;sourceIntegration?:boolean;runtime?:RuntimeIdentity;context?:{workspaceId:string;userId:string;role:string;displayName?:string}}
+export interface Session {authenticated:boolean;hasMembership?:boolean;pendingInvitationEligible?:boolean;invitationReady?:boolean;preMembershipIdentity?:{issuer:string;subject:string;email?:string;emailVerified?:boolean};csrfToken?:string;loginAvailable?:boolean;syntheticOnly?:boolean;sourceIntegration?:boolean;runtime?:RuntimeIdentity;context?:{workspaceId:string;workspaceName?:string;userId:string;role:string;displayName?:string}}
 export interface LeadRecord {id:string;leadId:string;displayName:string;status:string;ownerUserId?:string;version:number;isSynthetic?:boolean;currentContext?:string|null;[key:string]:unknown}
 export interface LeadDetail {version:number;isSynthetic:boolean;sourceEnvelopeId?:string;currentContext:string|null|{text:string};lead:{id:string;displayName:string;status:string;owner?:string;handoffRecipient?:string};workItems:Array<{id:string;action:string;status:string;actor:string;dueAt?:string;supersedesWorkId?:string;completionEvidence:string}>;outcomes:Array<{id:string;value:string;actor:string;reason:string;timestamp:string;assertionStatus?:string}>}
 let current:Session={authenticated:false};let generation=0;
@@ -60,8 +61,19 @@ export const workspaceClassification = (session: Session): 'synthetic' | 'real' 
   if (session.runtime?.providerExecutionMode === 'live') return 'real';
   return session.sourceIntegration ? 'synthetic' : 'real';
 };
-export const roleLabel=(role?:string)=>({sales:'Sales',manager:'Manager',admin:'Admin',viewer:'Viewer'}[role??'']??'Workspace member');
-export const subjectLabel=(s:Session)=>s.context?.displayName??roleLabel(s.context?.role);
+export const roleLabel=(role?:string)=>formatRoleLabel(role);
+export const subjectLabel=(s:Session)=>{
+  const name=s.context?.displayName?.trim();
+  if(name&&!isRawUuid(name))return name;
+  return formatRoleLabel(s.context?.role);
+};
+export const workspaceDisplayLabel=(s:Session)=>{
+  const name=s.context?.workspaceName?.trim();
+  if(name&&!isRawUuid(name))return name;
+  const id=s.context?.workspaceId?.trim();
+  if(id&&!isRawUuid(id))return id;
+  return 'Không gian làm việc North Start';
+};
 export const NorthStartPermissionProvider={canManage:(s:Session)=>['admin','manager'].includes(s.context?.role??''),canWrite:(s:Session)=>s.context?.role==='sales',canIntake:(s:Session)=>['admin','manager','sales'].includes(s.context?.role??''),canAdmin:(s:Session)=>s.context?.role==='admin'};
 export const NorthStartResourceMapper={lead:(value:any):LeadRecord=>({...value,id:value.leadId??value.id}),detail:(value:LeadDetail)=>({...value.lead,id:value.lead.id,detail:value})};
 export function buildLoginHref(hash = typeof window !== 'undefined' ? window.location.hash : ''): string {

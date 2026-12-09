@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
 import { CheckCircle2, ExternalLink, RefreshCw, ShieldAlert, XCircle } from 'lucide-react';
 import { HttpError } from 'ra-core';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { PlatformLogo } from '@/components/PlatformLogo';
+import { DisclosureSection, StatusChip } from '@/design-system/components';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { ErrorNotice } from '@/app/shared';
@@ -260,7 +260,7 @@ export function OAuthConnectStep({
   }
 
   if (statusLoading) {
-    return <p className="text-xs text-muted-foreground">Đang kiểm tra trạng thái OAuth của hệ thống…</p>;
+    return <p className="text-xs text-muted-foreground">Đang kiểm tra trạng thái kết nối tài khoản của hệ thống…</p>;
   }
 
   return (
@@ -268,11 +268,12 @@ export function OAuthConnectStep({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="inline-flex items-center gap-2 font-semibold text-foreground">
           <PlatformLogo platform={connectorId} size="sm" />
-          <span>Kết nối tương tác OAuth 2.0</span>
+          <span>Kết nối tài khoản trực tiếp</span>
         </span>
-        <Badge variant={status?.configured ? 'secondary' : 'outline'}>
-          {status?.configured ? 'OAuth khả dụng' : 'Chế độ dán token dự phòng'}
-        </Badge>
+        <StatusChip
+          label={status?.configured ? 'Sẵn sàng đăng nhập tài khoản' : 'Chế độ mã truy cập dự phòng'}
+          tone={status?.configured ? 'success' : 'neutral'}
+        />
       </div>
 
       {statusError && <ErrorNotice message={statusError} />}
@@ -281,7 +282,7 @@ export function OAuthConnectStep({
       {status && !status.providerScopeIsReadOnly && (
         <p className="rounded-md border border-amber-200 bg-amber-50 p-2.5 text-amber-950" data-testid="oauth-readonly-boundary-notice">
           <ShieldAlert className="mr-1 inline size-3.5" aria-hidden="true" />
-          Phạm vi OAuth của nhà cung cấp này không tự giới hạn chỉ đọc; quyền chỉ đọc được thực thi nghiêm ngặt bởi ranh giới năng lực của North Start.
+          Quyền cấp từ nhà cung cấp này không tự giới hạn chỉ đọc; North Start khóa cứng chế độ chỉ đọc ở tầng bảo vệ hệ thống.
         </p>
       )}
 
@@ -289,7 +290,7 @@ export function OAuthConnectStep({
         <div className="space-y-3" data-testid="oauth-grant-activation">
           <p className="flex items-center gap-1.5 font-medium text-emerald-700">
             <CheckCircle2 className="size-4" aria-hidden="true" />
-            Đã nhận ủy quyền OAuth từ trình duyệt (token lưu mã hóa trên máy chủ). Chọn tài nguyên để kích hoạt kết nối:
+            Đã nhận cấp quyền từ nhà cung cấp (bí mật lưu mã hóa trên máy chủ). Chọn tài nguyên để kích hoạt kết nối:
           </p>
 
           {isGoogleAds && (
@@ -366,22 +367,34 @@ export function OAuthConnectStep({
         </div>
       ) : status?.configured ? (
         <div className="space-y-2.5">
-          <p className="text-muted-foreground">{status.disclosure}</p>
+          <p className="text-muted-foreground">
+            Ứng dụng đăng nhập tài khoản đã sẵn sàng. Nhấn nút bên dưới để mở trang xác nhận của nhà cung cấp và chọn nguồn dữ liệu chỉ đọc.
+          </p>
           <div className="flex flex-wrap items-center gap-2">
             <Button type="button" size="sm" disabled={starting} onClick={() => void startBrowserOAuth()}>
               <ExternalLink className="mr-1.5 size-3.5" aria-hidden="true" />
-              {starting ? 'Đang chuyển hướng tới nhà cung cấp…' : 'Kết nối qua trình duyệt (OAuth)'}
+              {starting ? 'Đang chuyển hướng tới nhà cung cấp…' : 'Kết nối tài khoản ngay'}
             </Button>
             <Button type="button" variant="ghost" size="sm" onClick={() => onShowTokenFallback(!showTokenFallback)}>
-              {showTokenFallback ? 'Ẩn biểu mẫu dán token dự phòng' : 'Dán token trực tiếp (dự phòng)'}
+              {showTokenFallback ? 'Ẩn biểu mẫu mã truy cập' : 'Kết nối bằng mã truy cập (dự phòng)'}
             </Button>
           </div>
+          <DisclosureSection title="Chi tiết kỹ thuật giao thức" summary={status.pkceRequired ? 'OAuth 2.0 · PKCE' : 'OAuth 2.0'}>
+            <p className="text-[11px] leading-5 text-muted-foreground">{status.disclosure}</p>
+          </DisclosureSection>
         </div>
       ) : (
-        <div className="space-y-1.5 text-muted-foreground">
-          <p>{status?.disclosure ?? 'Ứng dụng OAuth cấp hệ thống chưa được cấu hình. Sử dụng biểu mẫu dán token trực tiếp (dự phòng) bên dưới.'}</p>
-          {status && status.missingEnvVars.length > 0 && (
-            <p className="font-mono text-[11px]">Biến môi trường còn thiếu: {status.missingEnvVars.join(', ')}</p>
+        <div className="space-y-2 text-muted-foreground">
+          <p>
+            Chưa cấu hình ứng dụng OAuth của doanh nghiệp cho nền tảng này. Bạn có thể mở nút <strong>Cấu hình ứng dụng OAuth</strong> ở trên, hoặc dùng ngay biểu mẫu <strong>Kết nối bằng mã truy cập</strong> bên dưới.
+          </p>
+          {status && (
+            <DisclosureSection title="Chi tiết cấu hình kỹ thuật (Quản trị viên)" summary={status.missingEnvVars.length ? `${status.missingEnvVars.length} mục chưa cấu hình` : undefined}>
+              <p className="text-[11px] leading-5">{status.disclosure}</p>
+              {status.missingEnvVars.length > 0 && (
+                <p className="mt-1 font-mono text-[11px]">Tham số triển khai còn thiếu: {status.missingEnvVars.join(', ')}</p>
+              )}
+            </DisclosureSection>
           )}
         </div>
       )}

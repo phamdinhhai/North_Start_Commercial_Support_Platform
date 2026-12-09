@@ -340,12 +340,15 @@ describe('restore-rehearsal Wave 3–7 schema coverage (GR08-F03)', () => {
     return tables;
   }
 
-  it('includes every table created by migrations 030–054 in RESTORE_TABLES', () => {
-    const wave3To8Tables = extractCreatedTables(30, 54);
-    assert.ok(wave3To8Tables.length > 0, 'Expected migrations 030–054 to define tables');
+  it('includes every table created by migrations 030–055 in RESTORE_TABLES', () => {
+    const wave3To8Tables = extractCreatedTables(30, 55);
+    assert.ok(wave3To8Tables.length > 0, 'Expected migrations 030–055 to define tables');
     for (const table of wave3To8Tables) {
       assert.ok(RESTORE_TABLES.includes(table), `Missing Wave 3–8 table ${table} in RESTORE_TABLES`);
     }
+    const m055 = readFileSync(resolve(migrationsDir, '055_attention_exact_warning_seconds.up.sql'), 'utf8');
+    assert.match(m055, /ALTER\s+TABLE\s+attention_sla_policy_revision\s+ADD\s+COLUMN\s+breach_warning_elapsed_seconds/i);
+    assert.ok(RESTORE_TABLES.includes('attention_sla_policy_revision'));
   });
 
   it('explicitly covers all CRM, knowledge, automation, revenue, identity graph, and Wave 7/8 tables without duplicates', () => {

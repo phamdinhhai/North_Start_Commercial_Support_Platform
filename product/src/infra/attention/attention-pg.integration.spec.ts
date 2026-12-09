@@ -410,4 +410,81 @@ integration('R4.16.4 Attention PostgreSQL 16 integration (ATT-PG-01..04)', () =>
       await db.query('DROP FUNCTION IF EXISTS fail_attention_audit_test()');
     }
   });
+
+  it('§22: persists exact 600s warning threshold, supports legacy % fallback, preserves freeze_snapshot, and rejects invalid values', async () => {
+    const wsExact = `ws-att-600-${randomUUID().slice(0, 8)}`;
+    const exactAdmin: AuthContext = { workspaceId: wsExact, userId: 'u-admin-600', role: 'admin', isDemo: false };
+    await db.query('INSERT INTO workspace(id, name) VALUES ($1,$2)', [wsExact, 'Exact 600s WS']);
+    const svc = new ConversationAttentionService(store, async () => true, makeDigester(wsExact), tzValidator, true);
+    const schedule = { 5: [{ startMinute: 480, endMinute: 1080 }] };
+    const basePolicy = {
+      enabled: true, clockMode: 'workspace_working_time' as const, revisionStrategy: 'freeze_snapshot' as const,
+      dstAmbiguityPolicy: 'reject_unknown' as const, archivePolicy: 'lifecycle_only' as const,
+      nextResponseMode: 'none' as const, firstResponseTargetSeconds: 900, nextResponseTargetSeconds: null,
+      breachWarningRatioPercent: 67, ianaTimezone: 'Asia/Ho_Chi_Minh', weeklySchedule: schedule,
+      holidayOverrides: [], reason: 'pilot exact 600s SLA',
+    };
+
+    const p1 = await svc.configurePolicy(exactAdmin, {
+      ...basePolicy, expectedRevision: 0, idempotencyKey: 'exact-r1', breachWarningElapsedSeconds: 600,
+    });
+    expect(p1.breachWarningElapsedSeconds).toBe(600);
+    expect((await svc.getPolicy(exactAdmin)).active?.breachWarningElapsedSeconds).toBe(600);
+
+    const conn = await sourceStore.createConnection(exactAdmin, {
+      provider: 'pancake', route: 'pancake-synthetic', pageId: 'page-600',
+    });
+    const intake = async (receiptId: string, convId: string, msgId: string) => sourceStore.intake(exactAdmin, conn.id, {
+      schemaVersion: 1, provider: 'pancake', route: 'pancake-synthetic', accountId: 'page-600',
+      synthetic: true, sourceAuthority: 'synthetic_fixture', completeness: 'UNKNOWN', verification: 'UNVERIFIED',
+      receiptId, observedAt: '2026-12-04T03:00:00.000Z', occurredAt: '2026-12-04T03:00:00.000Z',
+      lifecycle: 'upsert-observed', displayName: 'Exact 600s Customer',
+      native: { system: 'pancake', pageId: 'page-600', conversationId: convId, messageId: msgId, eventId: null, revision: null },
+      rawPayload: { speaker: 'customer', utterance: 'hello', original: {} },
+    });
+
+    const r1 = await intake('rcpt-600-1', 'conv-600-1', 'msg-600-1');
+    const obs1 = await svc.observeReceipt(exactAdmin, {
+      connectionId: conn.id, receiptId: r1.receiptId, envelopeId: r1.envelopeId!, idempotencyKey: 'obs-600-1',
+    });
+    // Exact 600s warning (03:10:00Z) and 900s breach (03:15:00Z), NOT floor(900*67/100)=603s
+    expect(obs1.obligation.breachWarningAt).toBe('2026-12-04T03:10:00.000Z');
+    expect(obs1.obligation.dueAt).toBe('2026-12-04T03:15:00.000Z');
+
+    // Legacy % payload (omitting breachWarningElapsedSeconds) creates R2 with NULL column and falls back to 80% = 720s
+    const p2 = await svc.configurePolicy(exactAdmin, {
+      ...basePolicy, expectedRevision: 1, idempotencyKey: 'exact-r2', breachWarningRatioPercent: 80,
+    });
+    expect(p2.policyRevision).toBe(2);
+    expect(p2.breachWarningElapsedSeconds).toBeNull();
+    expect((await svc.getPolicy(exactAdmin)).active?.breachWarningElapsedSeconds).toBeNull();
+
+    // Historical R1 open obligation retains freeze_snapshot R1 exact 600s warning even across archive + reopen
+    const archived = await svc.archiveObligation(exactAdmin, obs1.obligation.obligationId, {
+      expectedRevision: obs1.obligation.revision, idempotencyKey: 'arch-600-1', reason: 'freeze check',
+    });
+    const reopened = await svc.reopenObligation(exactAdmin, obs1.obligation.obligationId, {
+      expectedRevision: archived.obligation.revision, idempotencyKey: 'reopen-600-1', reason: 'freeze check',
+    });
+    expect(reopened.obligation.policyRevision).toBe(1);
+    expect(reopened.obligation.breachWarningAt).toBe('2026-12-04T03:10:00.000Z');
+    expect(reopened.obligation.dueAt).toBe('2026-12-04T03:15:00.000Z');
+
+    // New obligation under R2 uses legacy percentage fallback (80% of 900s = 720s -> 03:12:00Z)
+    const r2 = await intake('rcpt-600-2', 'conv-600-2', 'msg-600-2');
+    const obs2 = await svc.observeReceipt(exactAdmin, {
+      connectionId: conn.id, receiptId: r2.receiptId, envelopeId: r2.envelopeId!, idempotencyKey: 'obs-600-2',
+    });
+    expect(obs2.obligation.policyRevision).toBe(2);
+    expect(obs2.obligation.breachWarningAt).toBe('2026-12-04T03:12:00.000Z');
+    expect(obs2.obligation.dueAt).toBe('2026-12-04T03:15:00.000Z');
+
+    // Invalid values rejected with 400 / 422
+    await expect(svc.configurePolicy(exactAdmin, {
+      ...basePolicy, expectedRevision: 2, idempotencyKey: 'exact-bad-type', breachWarningElapsedSeconds: '600',
+    })).rejects.toMatchObject({ code: 'INPUT_INVALID', status: 400 });
+    await expect(svc.configurePolicy(exactAdmin, {
+      ...basePolicy, expectedRevision: 2, idempotencyKey: 'exact-bad-bound', breachWarningElapsedSeconds: 900,
+    })).rejects.toMatchObject({ code: 'POLICY_UNKNOWN', status: 422 });
+  });
 });
