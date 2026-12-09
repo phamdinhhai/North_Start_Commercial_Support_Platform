@@ -7,6 +7,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { ErrorNotice, useRemote } from '@/app/shared';
 import { northStart, NorthStartPermissionProvider, roleLabel, useSession } from '@/providers/north-start';
+import { formatWorkspaceMemberLabel } from '@/modules/crm/assignee-display';
 
 type WorkspaceRole = 'admin' | 'manager' | 'sales' | 'viewer';
 
@@ -14,6 +15,7 @@ interface MembershipRecord {
   readonly id: string;
   readonly workspaceId: string;
   readonly userId: string;
+  readonly displayName?: string | null;
   readonly issuer?: string;
   readonly subject?: string;
   readonly identity?: { readonly issuer?: string; readonly subject?: string };
@@ -88,6 +90,16 @@ export function WorkspaceMembersPanel() {
   const memberItems: readonly MembershipRecord[] = Array.isArray(members.data)
     ? members.data
     : (members.data && 'items' in members.data ? members.data.items ?? [] : []);
+
+  const invitationNameBySubject = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const inv of invitationItems) {
+      if (inv.acceptedBySubject && inv.displayName?.trim()) {
+        map.set(inv.acceptedBySubject, inv.displayName.trim());
+      }
+    }
+    return map;
+  }, [invitationItems]);
 
   const detectedIssuer = useMemo(
     () => memberItems.find(m => m.identity?.issuer || m.issuer)?.identity?.issuer
@@ -264,6 +276,7 @@ export function WorkspaceMembersPanel() {
               <Label htmlFor="invite-role">Vai trò được mời</Label>
               <select
                 id="invite-role"
+                aria-label="Vai trò được mời"
                 value={targetRole}
                 onChange={e => setTargetRole(e.target.value as WorkspaceRole)}
                 className="flex h-9 w-full rounded-md border bg-background px-3 text-sm"
@@ -400,6 +413,7 @@ export function WorkspaceMembersPanel() {
                   <Label htmlFor="direct-member-role" className="text-xs">Vai trò</Label>
                   <select
                     id="direct-member-role"
+                    aria-label="Vai trò cấp quyền trực tiếp"
                     value={directRole}
                     onChange={e => setDirectRole(e.target.value as WorkspaceRole)}
                     className="flex h-8 w-full rounded-md border bg-background px-2 text-xs"
@@ -432,18 +446,19 @@ export function WorkspaceMembersPanel() {
             ) : memberItems.length > 0 ? (
               <ul className="divide-y rounded-lg border">
                 {memberItems.map(item => {
-                  const displaySubject = item.identity?.subject ?? item.subject ?? item.userId;
+                  const rawSubject = item.identity?.subject ?? item.subject ?? item.userId;
+                  const memberLabel = formatWorkspaceMemberLabel(item, invitationNameBySubject.get(rawSubject));
                   const displayIssuer = item.identity?.issuer ?? item.issuer ?? '';
                   return (
                     <li key={item.id} className="flex flex-wrap items-center justify-between gap-3 p-3 text-sm">
                       <div className="min-w-0">
-                        <p className="font-medium break-all">{displaySubject}</p>
+                        <p className="font-medium break-all">{memberLabel}</p>
                         {displayIssuer && <p className="text-xs text-muted-foreground break-all">{displayIssuer}</p>}
                       </div>
                       <div className="flex flex-wrap items-center gap-2">
                         <Badge variant="outline">{roleLabel(item.baseRole)}</Badge>
                         <select
-                          aria-label={`Đổi vai trò cho ${displaySubject}`}
+                          aria-label={`Đổi vai trò cho ${memberLabel}`}
                           value={item.baseRole}
                           disabled={pending}
                           onChange={e => void changeRole(item.id, e.target.value as WorkspaceRole)}
@@ -456,7 +471,7 @@ export function WorkspaceMembersPanel() {
                           variant="outline"
                           size="sm"
                           disabled={pending}
-                          onClick={() => void revokeMember(item.id, displaySubject)}
+                          onClick={() => void revokeMember(item.id, memberLabel)}
                         >
                           Thu hồi
                         </Button>

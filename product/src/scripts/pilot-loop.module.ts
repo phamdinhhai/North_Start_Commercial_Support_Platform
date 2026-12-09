@@ -286,6 +286,6 @@ import {
   ],
   // Shared with the integration controller so enrollment issuance uses the same resolver
   // (whatever AuthContextResolver this module binds, e.g. a future OIDC resolver).
-  exports: [PilotClosureService, QUALIFICATION_STORE, AUTH_CONTEXT_RESOLVER, SYNTHETIC_PILOT_MODE, SOURCE_SYNTHETIC_MODE, SOURCE_OPERATIONAL_MODE, ATTENTION_STORE, DISTRIBUTION_FEATURE_CONFIG, DISTRIBUTION_STORE, PersistentDistributionProposalService, DistributionProposalCommandService, DistributionReadService, SourceIntegrationService, SourceContinuityService, LinkedSourceEvidenceQuery, META_OBSERVATION_ADMISSION_STORE, KNOWLEDGE_FEATURE_CONFIG, KNOWLEDGE_STORE, KnowledgeService],
+  exports: [PILOT_STORE, PilotLoopService, PilotClosureService, QUALIFICATION_STORE, AUTH_CONTEXT_RESOLVER, SYNTHETIC_PILOT_MODE, SOURCE_SYNTHETIC_MODE, SOURCE_OPERATIONAL_MODE, ATTENTION_STORE, DISTRIBUTION_FEATURE_CONFIG, DISTRIBUTION_STORE, PersistentDistributionProposalService, DistributionProposalCommandService, DistributionReadService, SourceIntegrationService, SourceContinuityService, LinkedSourceEvidenceQuery, META_OBSERVATION_ADMISSION_STORE, KNOWLEDGE_FEATURE_CONFIG, KNOWLEDGE_STORE, KnowledgeService],
 })
 export class PilotLoopModule {}

@@ -126,6 +126,13 @@ export class WorkflowAutomationController {
     });
   }
 
+  @Post('actions/sync')
+  @HttpCode(200)
+  @Header('Cache-Control', 'no-store')
+  syncCompletedWorkItems(@Headers() headers: Record<string, string | undefined>) {
+    return this.run(headers, (ctx) => this.service.syncCompletedWorkItems(ctx));
+  }
+
   @Post('actions/:findingId/resolve')
   @HttpCode(200)
   @Header('Cache-Control', 'no-store')

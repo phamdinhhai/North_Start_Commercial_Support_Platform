@@ -230,4 +230,25 @@ describe('PgBrowserSessionStore — AES-256-GCM custody & fail-closed key policy
       ),
     ).rejects.toThrow('LOGIN_BUSY');
   });
+
+  it('recovers an encrypted invitation digest in another store instance and consumes it once', async () => {
+    const db = new FakeBrowserSessionDb();
+    const env = { DEPLOYMENT_MODE: 'pilot', BROWSER_SESSION_ENCRYPTION_KEY: validKey() };
+    const started = new PgBrowserSessionStore(db as unknown as PostgresService, env);
+    const callback = new PgBrowserSessionStore(db as unknown as PostgresService, env);
+    const now = Date.parse('2026-12-07T00:00:00.000Z');
+    const transaction = {
+      stateDigest: digestOpaque('invitation-state'),
+      bindingDigest: digestOpaque('invitation-binding'),
+      inviteTokenHash: digestOpaque('example-invitation'),
+      verifier: 'fixture-verifier',
+      nonce: 'fixture-nonce',
+      expiresAt: now + 300_000,
+    };
+    await started.saveTransaction(transaction, now, 200);
+    const raw = db.transactions.get(transaction.stateDigest)!;
+    expect(raw.verifier_ciphertext.toString('utf8')).not.toContain(transaction.inviteTokenHash);
+    expect(await callback.consumeTransaction(transaction.stateDigest, now + 1000)).toEqual(transaction);
+    expect(await callback.consumeTransaction(transaction.stateDigest, now + 1000)).toBeUndefined();
+  });
 });

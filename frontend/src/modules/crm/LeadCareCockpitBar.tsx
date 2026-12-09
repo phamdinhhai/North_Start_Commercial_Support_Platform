@@ -29,9 +29,9 @@ function subStatusBadgeClass(category?: CrmSubStatusCategory | null): string {
 }
 
 function subStatusLabel(category?: CrmSubStatusCategory | null): string {
-  if (category === 'delay') return 'Delay';
-  if (category === 'cancel') return 'Cancel';
-  return 'Active';
+  if (category === 'delay') return 'Tạm hoãn';
+  if (category === 'cancel') return 'Đã hủy';
+  return 'Đang xử lý';
 }
 
 export function LeadCareCockpitBar({
@@ -155,9 +155,10 @@ export function LeadCareCockpitBar({
               <LayoutGrid className="size-3.5 text-primary" />
               {LAYOUT_PRESET_LABELS[layoutPreset] ?? layoutPreset}
             </Badge>
+            {/* Governance: ADR-011 Business Stage ≠ Canonical State; ADR-008 expected value ≠ Verified Revenue */}
             <Badge variant="secondary" className="gap-1 text-xs">
               <ShieldAlert className="size-3" />
-              ADR-011: Business Stage ≠ Canonical State
+              Giai đoạn cơ hội ≠ Trạng thái Lead
             </Badge>
             {profile?.configVersion !== undefined && (
               <Badge variant="outline" className="text-[11px]">Cấu hình v{profile.configVersion}</Badge>
@@ -215,7 +216,7 @@ export function LeadCareCockpitBar({
                   )}
                 </div>
                 <p className="text-xs text-muted-foreground">
-                  Dự kiến: <strong className="text-foreground">{formatVnd(activeDeal.expectedValueMinor)}</strong> · Không phải doanh thu xác thực (ADR-008)
+                  Dự kiến: <strong className="text-foreground">{formatVnd(activeDeal.expectedValueMinor)}</strong> · Chưa phải doanh thu xác thực
                 </p>
               </div>
 
@@ -303,7 +304,7 @@ export function LeadCareCockpitBar({
 
             {showHistory && (
               <div className="rounded-lg border bg-white p-3 text-xs" data-testid="cockpit-deal-history">
-                <p className="font-semibold text-muted-foreground">Lịch sử chuyển giai đoạn (append-only)</p>
+                <p className="font-semibold text-muted-foreground">Lịch sử chuyển giai đoạn (chỉ bổ sung, không ghi đè)</p>
                 <div aria-live="polite" aria-atomic="true">
                   {historyLoading && <p className="mt-1 text-muted-foreground">Đang tải lịch sử giai đoạn…</p>}
                 </div>
@@ -331,7 +332,7 @@ export function LeadCareCockpitBar({
           </>
         ) : (
           <p className="text-xs text-muted-foreground">
-            Lead này chưa gắn cơ hội kinh doanh (Deal) nào trong Business Pipeline. Bạn vẫn có thể thực hiện đầy đủ các lệnh chuẩn CE-1 bên dưới.
+            Lead này chưa gắn cơ hội kinh doanh (Deal) nào trong Pipeline. Bạn vẫn có thể thực hiện đầy đủ các thao tác chăm sóc Lead bên dưới.
           </p>
         )}
       </CardContent>

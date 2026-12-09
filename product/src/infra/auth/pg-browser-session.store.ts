@@ -144,11 +144,11 @@ export class PgBrowserSessionStore implements BrowserSessionStore {
     if (!row) return undefined;
     const expiresAt = row.expires_at.getTime();
     if (expiresAt <= nowMs) return undefined;
-    const verifier = this.openVerifier(row);
+    const transactionSecrets = this.openTransactionSecrets(row);
     return {
       stateDigest: row.state_digest,
       bindingDigest: row.binding_digest,
-      verifier,
+      ...transactionSecrets,
       nonce: row.nonce,
       expiresAt,
       ...(row.workspace_id ? { workspaceId: row.workspace_id } : {}),
@@ -300,15 +300,25 @@ export class PgBrowserSessionStore implements BrowserSessionStore {
 
   private sealVerifier(tx: BrowserLoginTransactionRecord): Buffer {
     const aad = this.txAad(tx.stateDigest, tx.bindingDigest, tx.nonce, tx.expiresAt);
-    return this.seal(tx.verifier, aad);
+    if (tx.inviteTokenHash === undefined) return this.seal(tx.verifier, aad);
+    if (!HEX_64.test(tx.inviteTokenHash)) throw new BrowserSessionError('LOGIN_STATE_INVALID');
+    return this.seal(JSON.stringify({ verifier: tx.verifier, inviteTokenHash: tx.inviteTokenHash }), aad);
   }
 
-  private openVerifier(row: LoginTransactionRow): string {
+  private openTransactionSecrets(row: LoginTransactionRow): Pick<BrowserLoginTransactionRecord, 'verifier' | 'inviteTokenHash'> {
     const aad = this.txAad(row.state_digest, row.binding_digest, row.nonce, row.expires_at.getTime());
-    const verifier = this.open(row.verifier_ciphertext, aad);
-    if (!verifier) {
+    const raw = this.open(row.verifier_ciphertext, aad);
+    if (!raw) throw new BrowserSessionError('SESSION_DECRYPT_FAILED', 401);
+    // Earlier login transactions contain only the PKCE verifier.
+    if (!raw.startsWith('{')) return { verifier: raw };
+    try {
+      const value = JSON.parse(raw) as Record<string, unknown>;
+      if (typeof value.verifier === 'string' && value.verifier && typeof value.inviteTokenHash === 'string' && HEX_64.test(value.inviteTokenHash)) {
+        return { verifier: value.verifier, inviteTokenHash: value.inviteTokenHash };
+      }
+    } catch {
       throw new BrowserSessionError('SESSION_DECRYPT_FAILED', 401);
     }
-    return verifier;
+    throw new BrowserSessionError('SESSION_DECRYPT_FAILED', 401);
   }
 }

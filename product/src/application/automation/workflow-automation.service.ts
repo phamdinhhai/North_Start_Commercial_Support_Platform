@@ -3,27 +3,26 @@ import type { AuthContext, AuthRole } from '../../ports/auth';
 import {
   deduplicateFindings,
   type WorkflowEvaluationRunRecord,
-  type WorkflowRuleConfig,
   type WorkflowWorkspaceRulesView,
 } from '../../domain/automation/workflow-automation';
 import {
   GOVERNED_ACTION_CAPABILITIES,
-  GOVERNED_WORKFLOW_ACTION_TYPE,
   WORKFLOW_AUTOMATION_SERVICE_IDENTITY,
   WORKFLOW_WORKER_TOPOLOGY,
-  buildActionIdempotencyKey,
-  buildInternalWorkItemTitle,
-  buildRuleVersion,
-  isActionableOverdueFinding,
-  resolveFindingLeadScopeId,
-  resolveRuleId,
   type WorkflowGovernedActionRecord,
   type WorkflowGovernedActionStatus,
 } from '../../domain/automation/workflow-governed-action';
 import {
   WorkflowAutomationError,
   type WorkflowAutomationStore,
+  type WorkflowWorkItemExecutor,
 } from '../../ports/workflow-automation';
+import {
+  materializeOverdueFollowUpActions,
+  projectLiveWorkItemStatuses,
+  reconcileWorkspaceCompletedWorkItems,
+  type WorkflowActionOrchestratorDeps,
+} from './workflow-action-orchestrator';
 import {
   assertFindingId,
   hasValidIdentity,
@@ -75,7 +74,16 @@ export class WorkflowAutomationService {
   constructor(
     private readonly store: WorkflowAutomationStore,
     private readonly clock: () => Date = () => new Date(),
+    private readonly workItemExecutor?: WorkflowWorkItemExecutor,
   ) {}
+
+  private orchestratorDeps(): WorkflowActionOrchestratorDeps {
+    return {
+      store: this.store,
+      clock: this.clock,
+      workItemExecutor: this.workItemExecutor,
+    };
+  }
 
   private authorize(ctx: AuthContext | null | undefined): AuthContext {
     if (!ctx || !hasValidIdentity(ctx.workspaceId) || !hasValidIdentity(ctx.userId)) {
@@ -144,8 +152,31 @@ export class WorkflowAutomationService {
     if (!Number.isInteger(limit) || limit < 1 || limit > 50) {
       throw new WorkflowAutomationError('INPUT_INVALID', 400);
     }
-    const items = await this.store.listGovernedActions(actor.workspaceId, { status, limit });
+    const deps = this.orchestratorDeps();
+    await reconcileWorkspaceCompletedWorkItems(deps, actor.workspaceId);
+    const rawItems = await this.store.listGovernedActions(actor.workspaceId, { status, limit });
+    const items = await projectLiveWorkItemStatuses(deps, actor.workspaceId, rawItems);
     return { items, limit, workerTopology: WORKFLOW_WORKER_TOPOLOGY };
+  }
+
+  /**
+   * Reconciles open governed actions with their authoritative `PilotWorkItem` completion state (§14).
+   */
+  async syncCompletedWorkItems(ctx: AuthContext | null): Promise<{
+    readonly syncedCount: number;
+    readonly items: readonly WorkflowGovernedActionRecord[];
+    readonly workerTopology: typeof WORKFLOW_WORKER_TOPOLOGY;
+  }> {
+    const actor = this.authorize(ctx);
+    const items = await reconcileWorkspaceCompletedWorkItems(
+      this.orchestratorDeps(),
+      actor.workspaceId,
+    );
+    return Object.freeze({
+      syncedCount: items.length,
+      items,
+      workerTopology: WORKFLOW_WORKER_TOPOLOGY,
+    });
   }
 
   async resolveAction(
@@ -156,12 +187,32 @@ export class WorkflowAutomationService {
     const actor = this.authorize(ctx);
     const validFindingId = assertFindingId(findingId);
     const { resolutionEvidence } = parseResolveActionBody(body);
+
+    let liveWorkItemStatus: string | null | undefined;
+    let formattedEvidence = resolutionEvidence;
+    if (this.workItemExecutor) {
+      const existingActions = await this.store.listGovernedActions(actor.workspaceId, { limit: 50 });
+      const target = existingActions.find((item) => item.findingId === validFindingId);
+      if (target?.workItemId && target.workItemCreationMode === 'authoritative_pilot_work_item') {
+        const snapshot = await this.workItemExecutor.getWorkItemStatus(
+          actor.workspaceId,
+          target.leadId,
+          target.workItemId,
+        );
+        liveWorkItemStatus = snapshot?.status ?? target.workItemStatus;
+        if (!formattedEvidence.includes(target.workItemId)) {
+          formattedEvidence = `${formattedEvidence} [workItemId=${target.workItemId}]`;
+        }
+      }
+    }
+
     return this.store.resolveGovernedAction({
       workspaceId: actor.workspaceId,
       findingId: validFindingId,
       actorId: actor.userId,
-      resolutionEvidence,
+      resolutionEvidence: formattedEvidence,
       resolvedAtIso: this.clock().toISOString(),
+      ...(liveWorkItemStatus !== undefined ? { workItemStatus: liveWorkItemStatus } : {}),
     });
   }
 
@@ -269,71 +320,14 @@ export class WorkflowAutomationService {
       findings,
     });
 
-    const { actionsCreated, actionsReplayed, actions } = await this.materializeOverdueFollowUpActions(
+    const { actionsCreated, actionsReplayed, actions } = await materializeOverdueFollowUpActions(
+      this.orchestratorDeps(),
       workspaceId,
       run,
       enabledRules,
       windowBucket,
     );
     return { run, actionsCreated, actionsReplayed, actions };
-  }
-
-  private async materializeOverdueFollowUpActions(
-    workspaceId: string,
-    run: WorkflowEvaluationRunRecord,
-    enabledRules: readonly WorkflowRuleConfig[],
-    windowBucket: string,
-  ): Promise<{
-    readonly actionsCreated: number;
-    readonly actionsReplayed: number;
-    readonly actions: readonly WorkflowGovernedActionRecord[];
-  }> {
-    const ruleByKey = new Map(enabledRules.map((rule) => [rule.ruleKey, rule]));
-    const actions: WorkflowGovernedActionRecord[] = [];
-    let actionsCreated = 0;
-    let actionsReplayed = 0;
-
-    for (const finding of run.findings) {
-      if (!isActionableOverdueFinding(finding)) continue;
-
-      // Re-verify kill switch immediately before creating each governed action (§15)
-      const latestConfig = await this.store.getWorkspaceRules(workspaceId);
-      if (latestConfig.killSwitchActive) break;
-
-      const rule = ruleByKey.get(finding.ruleKey);
-      if (!rule) continue;
-
-      const ruleId = resolveRuleId(rule);
-      const leadId = resolveFindingLeadScopeId(finding);
-      const idempotencyKey = buildActionIdempotencyKey(workspaceId, ruleId, leadId, windowBucket);
-      const outcome = await this.store.createInternalWorkItemAction({
-        workspaceId,
-        findingId: finding.id,
-        runId: run.runId,
-        actionType: GOVERNED_WORKFLOW_ACTION_TYPE,
-        ruleId,
-        ruleKey: finding.ruleKey,
-        ruleVersion: buildRuleVersion(rule),
-        leadId,
-        targetEntityType: finding.targetEntityType,
-        targetEntityId: finding.targetEntityId,
-        windowBucket,
-        idempotencyKey,
-        serviceIdentity: WORKFLOW_AUTOMATION_SERVICE_IDENTITY,
-        capabilities: GOVERNED_ACTION_CAPABILITIES,
-        workerTopology: WORKFLOW_WORKER_TOPOLOGY,
-        title: buildInternalWorkItemTitle(finding.ruleKey, leadId),
-        summary: finding.summary,
-        recommendedAction: finding.recommendedAction,
-        createdAtIso: this.clock().toISOString(),
-      });
-
-      if (outcome.created) actionsCreated += 1;
-      else actionsReplayed += 1;
-      actions.push(outcome.action);
-    }
-
-    return { actionsCreated, actionsReplayed, actions: Object.freeze(actions) };
   }
 
   private async finalizeKillSwitchRun(

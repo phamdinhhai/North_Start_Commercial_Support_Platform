@@ -281,3 +281,48 @@ test('Revenue contract helpers build backend-valid payment/corroborate payloads 
     '5.00x (VND)',
   );
 });
+
+test('W8 §9 PosOrdersContextPanel reads /v1/crm/pos-orders with ADR-008 separation, mounts in CRM & Revenue pages, and Ads Workspace displays latestMetrics + revision', () => {
+  const posPanel = readFileSync(resolve(root, 'src/modules/crm/PosOrdersContextPanel.tsx'), 'utf8');
+  const customerPage = readFileSync(resolve(root, 'src/modules/crm/CustomerDirectoryPage.tsx'), 'utf8');
+  const revenuePage = readFileSync(resolve(root, 'src/modules/revenue/RevenueIntelligencePage.tsx'), 'utf8');
+  const adsReporting = readFileSync(resolve(root, 'src/modules/ads/DurableAdsReporting.tsx'), 'utf8');
+
+  assert.ok(posPanel.split(/\r?\n/).length < 240, 'PosOrdersContextPanel.tsx must stay strictly < 240 lines');
+  assert.ok(customerPage.split(/\r?\n/).length < 500, 'CustomerDirectoryPage.tsx must stay strictly < 500 lines');
+  assert.ok(revenuePage.split(/\r?\n/).length < 500, 'RevenueIntelligencePage.tsx must stay strictly < 500 lines');
+  assert.doesNotMatch(posPanel, /role="status"/, 'PosOrdersContextPanel must have zero role="status"');
+
+  // Reads /v1/crm/pos-orders gated for admin/manager/sales with redirectOnForbidden: false
+  assert.match(posPanel, /\/v1\/crm\/pos-orders/);
+  assert.match(posPanel, /redirectOnForbidden:\s*false/);
+  assert.match(posPanel, /role === 'admin' \|\| role === 'manager' \|\| role === 'sales'/);
+
+  // Explicit ADR-008 truth notice & payment/refund observation separation
+  assert.match(posPanel, /ADR-008/);
+  assert.match(posPanel, /Quan sát đơn hàng Pancake POS/);
+  assert.match(posPanel, /KHÔNG tự động cộng vào Doanh thu đã xác thực \(Verified Revenue\)/);
+  assert.match(posPanel, /KHÔNG tự tạo Lead hay SLA hội thoại/);
+  assert.match(posPanel, /UNVERIFIED_ORDER_OBSERVATION/);
+  assert.match(posPanel, /UNVERIFIED_PAYMENT_OBSERVATION/);
+  assert.match(posPanel, /UNVERIFIED_REFUND_OBSERVATION/);
+  assert.match(posPanel, /order\.externalOrderId/);
+  assert.match(posPanel, /order\.shopId/);
+  assert.match(posPanel, /order\.customerName/);
+  assert.match(posPanel, /order\.orderStatus/);
+  assert.match(posPanel, /order\.refundAmountMinor/);
+  assert.match(posPanel, /order\.lineItems/);
+  assert.match(posPanel, /order\.providerUpdatedAt/);
+
+  // Mounted cleanly inside both CustomerDirectoryPage and RevenueIntelligencePage
+  assert.match(customerPage, /import \{ PosOrdersContextPanel \} from '\.\/PosOrdersContextPanel'/);
+  assert.match(customerPage, /<PosOrdersContextPanel revision=\{revision\} \/>/);
+  assert.match(revenuePage, /import \{ PosOrdersContextPanel \} from '@\/modules\/crm\/PosOrdersContextPanel'/);
+  assert.match(revenuePage, /<PosOrdersContextPanel revision=\{revision\} \/>/);
+
+  // Ads Workspace DurableAdsReporting displays latestMetrics (spend/costMicros/cost_micros) and revision
+  assert.match(adsReporting, /row\.latestMetrics\.impressions/);
+  assert.match(adsReporting, /row\.latestMetrics\.clicks/);
+  assert.match(adsReporting, /row\.latestMetrics\.spend \?\? row\.latestMetrics\.costMicros \?\? row\.latestMetrics\.cost_micros/);
+  assert.match(adsReporting, /row\.revision/);
+});

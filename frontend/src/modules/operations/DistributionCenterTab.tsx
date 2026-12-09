@@ -12,6 +12,8 @@ import {
   type DistributionProposalView,
 } from '@/api/w4-types';
 import { DistributionPolicyPanel } from './DistributionPolicyPanel';
+import { resolveAssigneeDisplayName } from '@/modules/crm/assignee-display';
+import { useAssigneeDirectory } from '@/modules/crm/use-assignee-directory';
 
 type StatusFilter = 'all' | 'proposed' | 'expired' | 'stale';
 
@@ -30,6 +32,7 @@ function visibilityBadge(item: DistributionProposalView) {
 
 export function DistributionCenterTab() {
   const { generation } = useSession();
+  const assigneeDirectory = useAssigneeDirectory();
   const [filter, setFilter] = useState<StatusFilter>('all');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -85,13 +88,14 @@ export function DistributionCenterTab() {
 
   return (
     <div className="space-y-5" data-testid="distribution-center-tab">
+      {/* Governance invariant: I-03 / DIST-POL-04 (proposal-only distribution) */}
       <div
         className="flex items-start gap-2.5 rounded-xl border border-amber-200 bg-amber-50 p-4 text-xs leading-5 text-amber-950"
         data-testid="distribution-policy-notice"
       >
         <ShieldAlert className="mt-0.5 size-4 shrink-0 text-amber-700" />
         <div>
-          <p className="font-semibold">Nguyên tắc kiểm soát I-03 / DIST-POL-04 (Proposal-only)</p>
+          <p className="font-semibold">Nguyên tắc kiểm soát phân bổ (Chỉ tạo đề xuất)</p>
           <p className="mt-1">
             Đề xuất phân bổ không tự đổi người chịu trách nhiệm cho tới khi Sales xác nhận. Màn hình này chỉ cung cấp khả năng giám sát công bằng, công suất và hạn hiệu lực.
           </p>
@@ -146,11 +150,17 @@ export function DistributionCenterTab() {
               className="h-9 rounded-md border bg-background px-2.5 text-xs"
             >
               <option value="all">Tất cả trạng thái</option>
-              <option value="proposed">Đang chờ (proposed)</option>
-              <option value="expired">Đã hết hạn (expired)</option>
-              <option value="stale">Cần rà soát (stale)</option>
+              <option value="proposed">Đang chờ xác nhận</option>
+              <option value="expired">Đã hết hạn</option>
+              <option value="stale">Cần rà soát</option>
             </select>
-            <Button size="sm" variant="outline" disabled={loading} onClick={() => setRevision(v => v + 1)}>
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={loading}
+              title={loading ? 'Đang tải danh sách đề xuất phân bổ…' : 'Làm mới danh sách đề xuất phân bổ'}
+              onClick={() => setRevision(v => v + 1)}
+            >
               <RefreshCw className={`mr-1.5 size-3.5 ${loading ? 'animate-spin' : ''}`} />
               Làm mới
             </Button>
@@ -194,8 +204,8 @@ export function DistributionCenterTab() {
                         )}
                       </td>
                       <td className="py-3 pr-3">
-                        <p className="font-medium">{item.proposedRecipientUserId}</p>
-                        <p className="text-[11px] text-muted-foreground">Đề xuất bởi: {item.proposedByActorId}</p>
+                        <p className="font-medium">{resolveAssigneeDisplayName(item.proposedRecipientUserId, assigneeDirectory, { includeRole: true })}</p>
+                        <p className="text-[11px] text-muted-foreground">Đề xuất bởi: {resolveAssigneeDisplayName(item.proposedByActorId, assigneeDirectory)}</p>
                       </td>
                       <td className="py-3 pr-3">{visibilityBadge(item)}</td>
                       <td className="py-3 pr-3">

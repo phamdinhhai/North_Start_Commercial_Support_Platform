@@ -10,9 +10,22 @@ import {
   type BrowserSessionView,
 } from '../../ports/browser-session';
 import type { AuthContext } from '../../ports/auth';
+import type { VerifiedInvitationIdentity } from '../../ports/workspace-invitation';
 import { developmentTokensAllowed, type BrowserSessionConfig } from './browser-session-config';
 import { codeExchange, digestOpaque, equalOpaque, type BrowserCodeExchange } from './browser-session-protocol';
+import {
+  checkBrowserMutationCsrf,
+  cookieValue,
+  hasNamedCookie,
+  mergeVerifiedIdentity,
+  OPAQUE,
+  PreMembershipSessionMap,
+  sanitizeReturnTo,
+  type PreMembershipSession,
+} from './browser-session-return-to';
 import type { OidcAuthenticator } from './oidc-authenticator';
+
+export { sanitizeReturnTo } from './browser-session-return-to';
 
 interface LoginTransaction {
   readonly binding: string;
@@ -21,6 +34,7 @@ interface LoginTransaction {
   readonly expires: number;
   readonly workspace?: string;
   readonly returnTo?: string;
+  readonly inviteTokenHash?: string;
 }
 interface Session {
   readonly token: string;
@@ -30,63 +44,21 @@ interface Session {
 }
 
 const opaque = () => randomBytes(32).toString('base64url');
-const OPAQUE = /^[A-Za-z0-9_-]{43}$/;
-const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
 const MAX_PENDING_TRANSACTIONS = 200;
 const MAX_ACTIVE_SESSIONS = 1000;
 export const SESSION_COOKIE = 'north_session';
 export const LOGIN_COOKIE = 'north_login';
-
-/**
- * Only allow safe same-origin North Start app or operator return paths to prevent open redirects.
- * Accepts `/v1/operator`, `/v1/app`, `/v1/app/`, `/v1/app/#/...` (no scheme, protocol-relative `//`,
- * backslash, control characters, or path traversal).
- */
-export function sanitizeReturnTo(value?: string): string | undefined {
-  if (value === undefined || value === '') return undefined;
-  if (typeof value !== 'string' || value.length > 512 || /[\u0000- \u007f\\]/.test(value)) {
-    throw new BrowserSessionError('RETURN_TO_INVALID');
-  }
-  if (!value.startsWith('/') || value.startsWith('//')) {
-    throw new BrowserSessionError('RETURN_TO_INVALID');
-  }
-  const [pathPart, hashPart] = value.split('#', 2);
-  if (value.indexOf('#') !== value.lastIndexOf('#')) {
-    throw new BrowserSessionError('RETURN_TO_INVALID');
-  }
-  if (pathPart.includes('?') || pathPart.includes('..')) {
-    throw new BrowserSessionError('RETURN_TO_INVALID');
-  }
-  if (pathPart === '/v1/operator') {
-    if (hashPart !== undefined) throw new BrowserSessionError('RETURN_TO_INVALID');
-    return '/v1/operator';
-  }
-  if (pathPart === '/v1/app' || pathPart === '/v1/app/') {
-    if (hashPart === undefined) return '/v1/app/';
-    const [hashPath, hashQuery] = hashPart.split('?', 2);
-    if (hashPart.indexOf('?') !== hashPart.lastIndexOf('?')) {
-      throw new BrowserSessionError('RETURN_TO_INVALID');
-    }
-    if (!/^\/[A-Za-z0-9/_.%:-]{0,256}$/.test(hashPath) || hashPath.includes('..') || /%2e/i.test(hashPath) || /%2f/i.test(hashPath)) {
-      throw new BrowserSessionError('RETURN_TO_INVALID');
-    }
-    if (hashQuery !== undefined && (!/^[A-Za-z0-9_=&.%+-]{0,256}$/.test(hashQuery) || hashQuery.includes('..'))) {
-      throw new BrowserSessionError('RETURN_TO_INVALID');
-    }
-    return `/v1/app/#${hashPart}`;
-  }
-  throw new BrowserSessionError('RETURN_TO_INVALID');
-}
+const INVITATION_RETURN_TO = '/v1/app/#/invite/accept';
 
 /**
  * Browser OIDC session service. Uses process-local Maps when no durable `BrowserSessionStore`
- * is provided (backward-compatible synchronous return values for unit/memory tests), or delegates
- * to the durable async store (e.g. `PgBrowserSessionStore`) when wired with PostgreSQL.
- * Membership is still verified on every request.
+ * is provided, or delegates workspace sessions to PostgreSQL (`PgBrowserSessionStore`).
+ * Supports short-lived pre-membership OIDC sessions solely for verified invitation acceptance.
  */
 export class BrowserSessionService implements BrowserSessionPort {
   private readonly transactions = new Map<string, LoginTransaction>();
   private readonly sessions = new Map<string, Session>();
+  private readonly preMembership = new PreMembershipSessionMap();
   private readonly exchange: BrowserCodeExchange | null;
   readonly enabled: boolean;
   readonly ssoLogoutAvailable: boolean;
@@ -104,44 +76,57 @@ export class BrowserSessionService implements BrowserSessionPort {
   }
 
   begin(workspace?: string, returnTo?: string): BrowserLoginStart {
+    if (this.store) throw new BrowserSessionError('DURABLE_STORE_REQUIRES_ASYNC', 503);
+    return this.beginInMemory(workspace, returnTo);
+  }
+
+  private beginInMemory(workspace?: string, returnTo?: string, inviteTokenHash?: string, switchAccount = false): BrowserLoginStart {
     const config = this.requireConfig();
-    if (this.store) {
-      throw new BrowserSessionError('DURABLE_STORE_REQUIRES_ASYNC', 503);
-    }
-    const { state, binding, verifier, nonce, stateDigest, bindingDigest, safeReturnTo, nowMs, expires } =
-      this.prepareLoginStart(workspace, returnTo);
+    const tx = this.prepareLoginStart(workspace, returnTo);
     this.prune();
     if (this.transactions.size >= MAX_PENDING_TRANSACTIONS) throw new BrowserSessionError('LOGIN_BUSY', 429);
-    this.transactions.set(stateDigest, {
-      binding: bindingDigest,
-      verifier,
-      nonce,
-      expires,
-      ...(workspace ? { workspace } : {}),
-      ...(safeReturnTo ? { returnTo: safeReturnTo } : {}),
+    this.transactions.set(tx.stateDigest, {
+      binding: tx.bindingDigest, verifier: tx.verifier, nonce: tx.nonce, expires: tx.expires,
+      ...(workspace ? { workspace } : {}), ...(tx.safeReturnTo ? { returnTo: tx.safeReturnTo } : {}),
+      ...(inviteTokenHash ? { inviteTokenHash } : {}),
     });
-    return this.buildLoginStart(config, state, binding, verifier, nonce);
+    return this.buildLoginStart(config, tx.state, tx.binding, tx.verifier, tx.nonce, Boolean(inviteTokenHash), switchAccount);
   }
 
   async beginAsync(workspace?: string, returnTo?: string): Promise<BrowserLoginStart> {
-    if (!this.store) return this.begin(workspace, returnTo);
+    return this.startLogin(workspace, returnTo);
+  }
+
+  async beginInvitationLogin(headers: BrowserHeaders, body: unknown): Promise<BrowserLoginStart> {
     const config = this.requireConfig();
-    const { state, binding, verifier, nonce, stateDigest, bindingDigest, safeReturnTo, nowMs, expires } =
-      this.prepareLoginStart(workspace, returnTo);
-    await this.store.saveTransaction(
-      {
-        stateDigest,
-        bindingDigest,
-        verifier,
-        nonce,
-        expiresAt: expires,
-        ...(workspace ? { workspaceId: workspace } : {}),
-        ...(safeReturnTo ? { returnTo: safeReturnTo } : {}),
-      },
-      nowMs,
-      MAX_PENDING_TRANSACTIONS,
-    );
-    return this.buildLoginStart(config, state, binding, verifier, nonce);
+    if (headers.origin !== config.origin) throw new BrowserSessionError('LOGIN_ORIGIN_INVALID', 403);
+    if (!body || typeof body !== 'object' || Array.isArray(body)) throw new BrowserSessionError('INPUT_INVALID');
+    const input = body as Record<string, unknown>;
+    const keys = Object.keys(input);
+    if (keys.length !== 1) throw new BrowserSessionError('INPUT_INVALID');
+    if (keys[0] === 'inviteToken' && typeof input.inviteToken === 'string' && OPAQUE.test(input.inviteToken)) {
+      return this.startLogin(undefined, INVITATION_RETURN_TO, digestOpaque(input.inviteToken));
+    }
+    if (keys[0] !== 'switchAccount' || input.switchAccount !== true) throw new BrowserSessionError('INPUT_INVALID');
+    const id = cookieValue(headers, SESSION_COOKIE);
+    const pending = id ? this.preMembership.lookup(id, this.now()) : undefined;
+    if (!pending?.inviteTokenHash) throw new BrowserSessionError('INVITATION_LOGIN_EXPIRED', 409);
+    if (!checkBrowserMutationCsrf(headers, 'POST', config.origin, pending.csrf)) {
+      throw new BrowserSessionError('CSRF_REQUIRED', 403);
+    }
+    return this.startLogin(undefined, INVITATION_RETURN_TO, pending.inviteTokenHash, true);
+  }
+
+  private async startLogin(workspace?: string, returnTo?: string, inviteTokenHash?: string, switchAccount = false): Promise<BrowserLoginStart> {
+    if (!this.store) return this.beginInMemory(workspace, returnTo, inviteTokenHash, switchAccount);
+    const config = this.requireConfig();
+    const tx = this.prepareLoginStart(workspace, returnTo);
+    await this.store.saveTransaction({
+      stateDigest: tx.stateDigest, bindingDigest: tx.bindingDigest, verifier: tx.verifier, nonce: tx.nonce,
+      expiresAt: tx.expires, ...(workspace ? { workspaceId: workspace } : {}), ...(tx.safeReturnTo ? { returnTo: tx.safeReturnTo } : {}),
+      ...(inviteTokenHash ? { inviteTokenHash } : {}),
+    }, tx.nowMs, MAX_PENDING_TRANSACTIONS);
+    return this.buildLoginStart(config, tx.state, tx.binding, tx.verifier, tx.nonce, Boolean(inviteTokenHash), switchAccount);
   }
 
   async complete(query: { code?: string; state?: string; error?: string }, headers: BrowserHeaders): Promise<BrowserLoginStart> {
@@ -149,26 +134,7 @@ export class BrowserSessionService implements BrowserSessionPort {
     const nowMs = this.now();
     const state = typeof query.state === 'string' && OPAQUE.test(query.state) ? query.state : '';
     const key = digestOpaque(state);
-
-    let transaction: LoginTransaction | undefined;
-    if (this.store) {
-      const stored = state ? await this.store.consumeTransaction(key, nowMs) : undefined;
-      if (stored) {
-        transaction = {
-          binding: stored.bindingDigest,
-          verifier: stored.verifier,
-          nonce: stored.nonce,
-          expires: stored.expiresAt,
-          ...(stored.workspaceId ? { workspace: stored.workspaceId } : {}),
-          ...(stored.returnTo ? { returnTo: stored.returnTo } : {}),
-        };
-      }
-    } else {
-      this.prune();
-      transaction = this.transactions.get(key);
-      this.transactions.delete(key); // One attempt only, including failed token exchanges.
-    }
-
+    const transaction = await this.consumeLoginTransaction(state, key, nowMs);
     const binding = cookieValue(headers, LOGIN_COOKIE);
     if (!transaction || !binding || !equalOpaque(transaction.binding, digestOpaque(binding)) || transaction.expires <= nowMs ||
         query.error !== undefined || typeof query.code !== 'string' || query.code.length < 1 || query.code.length > 2048 ||
@@ -184,191 +150,208 @@ export class BrowserSessionService implements BrowserSessionPort {
       authorization: `Bearer ${tokens.accessToken}`,
       ...(transaction.workspace ? { 'x-workspace-id': transaction.workspace } : {}),
     });
-    if (decision.kind !== 'authenticated') throw new BrowserSessionError('LOGIN_MEMBERSHIP_REQUIRED', 403);
-
     const afterNow = this.now();
     const expires = Math.min(tokens.expiresAt, afterNow + 900_000);
-    if (expires <= afterNow) throw new BrowserSessionError('LOGIN_EXPIRED', 401);
-
     const previousId = cookieValue(headers, SESSION_COOKIE);
-    const id = opaque();
-    const csrf = opaque();
+    const id = opaque(), csrf = opaque();
 
-    if (this.store) {
-      // Save the verified replacement first, then revoke the previous session so failed writes never lose the old session.
-      await this.store.saveSession(
-        {
-          idDigest: digestOpaque(id),
-          workspaceId: decision.context.workspaceId,
-          accessToken: tokens.accessToken,
-          csrfToken: csrf,
-          expiresAt: expires,
-        },
-        afterNow,
-        MAX_ACTIVE_SESSIONS,
-      );
-      if (previousId) await this.store.revokeSession(digestOpaque(previousId), afterNow);
-    } else {
-      if (this.sessions.size >= MAX_ACTIVE_SESSIONS) throw new BrowserSessionError('LOGIN_BUSY', 429);
-      // Retire this browser's previous session only after a fully verified replacement exists.
-      if (previousId) this.sessions.delete(digestOpaque(previousId));
-      this.sessions.set(digestOpaque(id), {
-        token: tokens.accessToken,
-        csrf,
-        expires,
-        workspace: decision.context.workspaceId,
+    if (transaction.inviteTokenHash || decision.kind !== 'authenticated') {
+      const eligible = transaction.inviteTokenHash || (!transaction.workspace && decision.kind === 'unauthenticated' &&
+        (decision.reason === 'unknown_identity' || decision.reason === 'no_membership'));
+      if (!eligible) throw new BrowserSessionError('LOGIN_MEMBERSHIP_REQUIRED', 403);
+      const verified = await this.authenticator!.resolveVerifiedIdentity({ authorization: `Bearer ${tokens.accessToken}` });
+      if (!verified) throw new BrowserSessionError('LOGIN_MEMBERSHIP_REQUIRED', 403);
+      if (expires <= afterNow) throw new BrowserSessionError('LOGIN_EXPIRED', 401);
+      this.prune();
+      if (this.preMembership.size >= MAX_ACTIVE_SESSIONS) throw new BrowserSessionError('LOGIN_BUSY', 429);
+      await this.retirePrevious(previousId, afterNow);
+      this.preMembership.set(id, {
+        token: tokens.accessToken, csrf, expires, identity: mergeVerifiedIdentity(verified, tokens),
+        ...(transaction.inviteTokenHash ? { inviteTokenHash: transaction.inviteTokenHash } : {}),
       });
+      return this.redirectWithSession(config, transaction.inviteTokenHash ? INVITATION_RETURN_TO : transaction.returnTo ?? INVITATION_RETURN_TO, id, expires, afterNow);
     }
 
-    const destination = transaction.returnTo ?? '/v1/operator';
-    return {
-      location: `${config.origin}${destination}`,
-      cookies: [
-        this.cookie(LOGIN_COOKIE, '', 0),
-        this.cookie(SESSION_COOKIE, id, Math.max(1, Math.floor((expires - afterNow) / 1000))),
-      ],
-    };
+    if (expires <= afterNow) throw new BrowserSessionError('LOGIN_EXPIRED', 401);
+    if (this.store) {
+      await this.store.saveSession({
+        idDigest: digestOpaque(id), workspaceId: decision.context.workspaceId,
+        accessToken: tokens.accessToken, csrfToken: csrf, expiresAt: expires,
+      }, afterNow, MAX_ACTIVE_SESSIONS);
+      await this.retirePrevious(previousId, afterNow);
+    } else {
+      if (this.sessions.size >= MAX_ACTIVE_SESSIONS) throw new BrowserSessionError('LOGIN_BUSY', 429);
+      await this.retirePrevious(previousId, afterNow);
+      this.sessions.set(digestOpaque(id), { token: tokens.accessToken, csrf, expires, workspace: decision.context.workspaceId });
+    }
+    return this.redirectWithSession(config, transaction.returnTo ?? '/v1/operator', id, expires, afterNow);
   }
 
   prepare(headers: BrowserHeaders, method: string): BrowserSessionPreparation {
     if (!this.enabled) return { kind: 'none' };
-    if (this.store) {
-      throw new BrowserSessionError('DURABLE_STORE_REQUIRES_ASYNC', 503);
-    }
+    if (this.store) throw new BrowserSessionError('DURABLE_STORE_REQUIRES_ASYNC', 503);
     const id = cookieValue(headers, SESSION_COOKIE);
-    if (!id && typeof headers.cookie === 'string' && headers.cookie.split(';').some(part => part.trim().startsWith(`${SESSION_COOKIE}=`))) {
-      return { kind: 'rejected', status: 400, code: 'SESSION_COOKIE_INVALID' };
-    }
+    if (!id && hasNamedCookie(headers, SESSION_COOKIE)) return { kind: 'rejected', status: 400, code: 'SESSION_COOKIE_INVALID' };
     if (!id) return { kind: 'none' };
-    return this.applyPreparedSession(headers, method, this.lookup(id));
+    const session = this.lookup(id);
+    if (session) return this.applyPreparedSession(headers, method, session);
+    const pre = this.preMembership.lookup(id, this.now());
+    return pre ? this.applyPreparedPreMembership(headers, method, pre) : { kind: 'rejected', status: 401, code: 'SESSION_EXPIRED' };
   }
 
   async prepareAsync(headers: BrowserHeaders, method: string): Promise<BrowserSessionPreparation> {
     if (!this.store) return this.prepare(headers, method);
     if (!this.enabled) return { kind: 'none' };
     const id = cookieValue(headers, SESSION_COOKIE);
-    if (!id && typeof headers.cookie === 'string' && headers.cookie.split(';').some(part => part.trim().startsWith(`${SESSION_COOKIE}=`))) {
-      return { kind: 'rejected', status: 400, code: 'SESSION_COOKIE_INVALID' };
-    }
+    if (!id && hasNamedCookie(headers, SESSION_COOKIE)) return { kind: 'rejected', status: 400, code: 'SESSION_COOKIE_INVALID' };
     if (!id) return { kind: 'none' };
     const record = await this.store.getSession(digestOpaque(id), this.now());
-    const session: Session | undefined = record
-      ? { token: record.accessToken, csrf: record.csrfToken, expires: record.expiresAt, workspace: record.workspaceId }
-      : undefined;
-    return this.applyPreparedSession(headers, method, session);
+    if (record) return this.applyPreparedSession(headers, method, { token: record.accessToken, csrf: record.csrfToken, expires: record.expiresAt, workspace: record.workspaceId });
+    const pre = this.preMembership.lookup(id, this.now());
+    return pre ? this.applyPreparedPreMembership(headers, method, pre) : { kind: 'rejected', status: 401, code: 'SESSION_EXPIRED' };
   }
 
   view(headers: BrowserHeaders, context: AuthContext | null): BrowserSessionView {
-    if (this.store) {
-      throw new BrowserSessionError('DURABLE_STORE_REQUIRES_ASYNC', 503);
-    }
+    if (this.store) throw new BrowserSessionError('DURABLE_STORE_REQUIRES_ASYNC', 503);
     const id = cookieValue(headers, SESSION_COOKIE);
     const session = id ? this.lookup(id) : undefined;
-    return this.buildView(session, context);
+    const pre = !session && id ? this.preMembership.lookup(id, this.now()) : undefined;
+    return this.buildView(session, pre, context);
   }
 
   async viewAsync(headers: BrowserHeaders, context: AuthContext | null): Promise<BrowserSessionView> {
     if (!this.store) return this.view(headers, context);
     const id = cookieValue(headers, SESSION_COOKIE);
-    if (!id) return this.buildView(undefined, context);
+    if (!id) return this.buildView(undefined, undefined, context);
     const record = await this.store.getSession(digestOpaque(id), this.now());
-    const session: Session | undefined = record
-      ? { token: record.accessToken, csrf: record.csrfToken, expires: record.expiresAt, workspace: record.workspaceId }
-      : undefined;
-    return this.buildView(session, context);
+    const session = record ? { token: record.accessToken, csrf: record.csrfToken, expires: record.expiresAt, workspace: record.workspaceId } : undefined;
+    const pre = !session ? this.preMembership.lookup(id, this.now()) : undefined;
+    return this.buildView(session, pre, context);
+  }
+
+  async resolvePreMembershipIdentity(headers: BrowserHeaders): Promise<VerifiedInvitationIdentity | null> {
+    if (!this.enabled || !this.authenticator) return null;
+    const id = cookieValue(headers, SESSION_COOKIE);
+    if (!id) return null;
+    const pre = this.preMembership.lookup(id, this.now());
+    if (!pre) return null;
+    const verified = await this.authenticator.resolveVerifiedIdentity({ authorization: `Bearer ${pre.token}` });
+    if (!verified || verified.issuer !== pre.identity.issuer || verified.subject !== pre.identity.subject) {
+      this.preMembership.deleteByDigest(digestOpaque(id));
+      return null;
+    }
+    return mergeVerifiedIdentity(verified, pre.identity);
+  }
+
+  resolvePendingInvitationHash(headers: BrowserHeaders): string | undefined {
+    const id = cookieValue(headers, SESSION_COOKIE);
+    return id ? this.preMembership.lookup(id, this.now())?.inviteTokenHash : undefined;
+  }
+
+  async upgradePreMembershipSession(headers: BrowserHeaders, workspaceId: string): Promise<{ readonly cookies: readonly string[] } | null> {
+    if (!this.enabled || !this.authenticator) return null;
+    const id = cookieValue(headers, SESSION_COOKIE);
+    if (!id) return null;
+    const preKey = digestOpaque(id);
+    const pre = this.preMembership.lookup(id, this.now());
+    if (!pre) return null;
+    const decision = await this.authenticator.authenticate({ authorization: `Bearer ${pre.token}`, 'x-workspace-id': workspaceId });
+    if (decision.kind !== 'authenticated' || decision.context.workspaceId !== workspaceId) return null;
+    const afterNow = this.now();
+    if (pre.expires <= afterNow) { this.preMembership.deleteByDigest(preKey); return null; }
+
+    const newId = opaque(), newCsrf = opaque();
+    if (this.store) {
+      await this.store.saveSession({ idDigest: digestOpaque(newId), workspaceId, accessToken: pre.token, csrfToken: newCsrf, expiresAt: pre.expires }, afterNow, MAX_ACTIVE_SESSIONS);
+    } else {
+      if (this.sessions.size >= MAX_ACTIVE_SESSIONS) throw new BrowserSessionError('LOGIN_BUSY', 429);
+      this.sessions.set(digestOpaque(newId), { token: pre.token, csrf: newCsrf, expires: pre.expires, workspace: workspaceId });
+    }
+    this.preMembership.deleteByDigest(preKey);
+    return { cookies: [this.cookie(SESSION_COOKIE, newId, Math.max(1, Math.floor((pre.expires - afterNow) / 1000)))] };
   }
 
   logout(headers: BrowserHeaders): string {
-    if (this.store) {
-      throw new BrowserSessionError('DURABLE_STORE_REQUIRES_ASYNC', 503);
-    }
+    if (this.store) throw new BrowserSessionError('DURABLE_STORE_REQUIRES_ASYNC', 503);
     const id = cookieValue(headers, SESSION_COOKIE);
-    if (id) this.sessions.delete(digestOpaque(id));
+    if (id) { const d = digestOpaque(id); this.sessions.delete(d); this.preMembership.deleteByDigest(d); }
     return this.cookie(SESSION_COOKIE, '', 0);
   }
 
   async logoutAsync(headers: BrowserHeaders): Promise<string> {
     if (!this.store) return this.logout(headers);
     const id = cookieValue(headers, SESSION_COOKIE);
-    if (id) await this.store.revokeSession(digestOpaque(id), this.now());
+    if (id) { const d = digestOpaque(id); await this.store.revokeSession(d, this.now()); this.preMembership.deleteByDigest(d); }
     return this.cookie(SESSION_COOKIE, '', 0);
   }
 
-  /**
-   * RP-Initiated SSO logout (§11): validates same-origin + session CSRF token, revokes ONLY
-   * the local North Start BFF session (never revoking external provider connections), clears
-   * session cookies, and builds an IdP end_session redirect URL without ever exposing access tokens.
-   */
   async logoutSso(headers: BrowserHeaders): Promise<BrowserRedirectResult> {
     const id = cookieValue(headers, SESSION_COOKIE);
-    if (!id && typeof headers.cookie === 'string' && headers.cookie.split(';').some(part => part.trim().startsWith(`${SESSION_COOKIE}=`))) {
-      throw new BrowserSessionError('SESSION_COOKIE_INVALID', 400);
-    }
+    if (!id && hasNamedCookie(headers, SESSION_COOKIE)) throw new BrowserSessionError('SESSION_COOKIE_INVALID', 400);
     if (this.config) {
-      if (headers.origin !== this.config.origin) {
-        throw new BrowserSessionError('CSRF_REQUIRED', 403);
-      }
+      if (headers.origin !== this.config.origin) throw new BrowserSessionError('CSRF_REQUIRED', 403);
       if (id) {
-        const session = this.store
-          ? await this.store.getSession(digestOpaque(id), this.now()).then((r) => (
-            r ? { token: r.accessToken, csrf: r.csrfToken, expires: r.expiresAt, workspace: r.workspaceId } : undefined
-          ))
-          : this.lookup(id);
-        if (session && (typeof headers['x-csrf-token'] !== 'string' || !equalOpaque(session.csrf, headers['x-csrf-token']))) {
+        const csrf = this.store
+          ? (await this.store.getSession(digestOpaque(id), this.now()))?.csrfToken ?? this.preMembership.lookup(id, this.now())?.csrf
+          : this.lookup(id)?.csrf ?? this.preMembership.lookup(id, this.now())?.csrf;
+        if (csrf && (typeof headers['x-csrf-token'] !== 'string' || !equalOpaque(csrf, headers['x-csrf-token']))) {
           throw new BrowserSessionError('CSRF_REQUIRED', 403);
         }
       }
     }
-    const clearSessionCookie = await this.logoutAsync(headers);
-    const cookies = [clearSessionCookie, this.cookie(LOGIN_COOKIE, '', 0)];
+    const cookies = [await this.logoutAsync(headers), this.cookie(LOGIN_COOKIE, '', 0)];
     const postLogoutRedirectUri = this.config ? `${this.config.origin}/v1/app/` : '/v1/app/';
     if (this.config?.endSessionEndpoint) {
       const target = new URL(this.config.endSessionEndpoint);
-      target.search = new URLSearchParams({
-        client_id: this.config.clientId,
-        post_logout_redirect_uri: postLogoutRedirectUri,
-      }).toString();
-      return {
-        location: target.href,
-        cookies,
-        ssoEndSessionSupported: true,
-      };
+      target.search = new URLSearchParams({ client_id: this.config.clientId, post_logout_redirect_uri: postLogoutRedirectUri }).toString();
+      return { location: target.href, cookies, ssoEndSessionSupported: true };
     }
+    return { location: postLogoutRedirectUri, cookies, ssoEndSessionSupported: false };
+  }
+
+  private async consumeLoginTransaction(state: string, key: string, nowMs: number): Promise<LoginTransaction | undefined> {
+    if (this.store) {
+      const stored = state ? await this.store.consumeTransaction(key, nowMs) : undefined;
+      return stored ? {
+        binding: stored.bindingDigest, verifier: stored.verifier, nonce: stored.nonce, expires: stored.expiresAt,
+        ...(stored.workspaceId ? { workspace: stored.workspaceId } : {}), ...(stored.returnTo ? { returnTo: stored.returnTo } : {}),
+        ...(stored.inviteTokenHash ? { inviteTokenHash: stored.inviteTokenHash } : {}),
+      } : undefined;
+    }
+    this.prune();
+    const tx = this.transactions.get(key);
+    this.transactions.delete(key);
+    return tx;
+  }
+
+  private redirectWithSession(config: BrowserSessionConfig, destination: string, id: string, expires: number, nowMs: number): BrowserLoginStart {
     return {
-      location: postLogoutRedirectUri,
-      cookies,
-      ssoEndSessionSupported: false,
+      location: `${config.origin}${destination}`,
+      cookies: [this.cookie(LOGIN_COOKIE, '', 0), this.cookie(SESSION_COOKIE, id, Math.max(1, Math.floor((expires - nowMs) / 1000)))],
     };
+  }
+
+  private async retirePrevious(previousId: string | undefined, nowMs: number): Promise<void> {
+    if (!previousId) return;
+    const digest = digestOpaque(previousId);
+    this.preMembership.deleteByDigest(digest);
+    if (this.store) await this.store.revokeSession(digest, nowMs);
+    else this.sessions.delete(digest);
   }
 
   private prepareLoginStart(workspace?: string, returnTo?: string) {
-    if (workspace !== undefined && !/^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/.test(workspace)) {
-      throw new BrowserSessionError('WORKSPACE_INVALID');
-    }
+    if (workspace !== undefined && !/^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/.test(workspace)) throw new BrowserSessionError('WORKSPACE_INVALID');
     const safeReturnTo = sanitizeReturnTo(returnTo);
-    const state = opaque(), binding = opaque(), verifier = opaque(), nonce = opaque();
-    const nowMs = this.now();
-    return {
-      state,
-      binding,
-      verifier,
-      nonce,
-      stateDigest: digestOpaque(state),
-      bindingDigest: digestOpaque(binding),
-      safeReturnTo,
-      nowMs,
-      expires: nowMs + 5 * 60_000,
-    };
+    const state = opaque(), binding = opaque(), verifier = opaque(), nonce = opaque(), nowMs = this.now();
+    return { state, binding, verifier, nonce, stateDigest: digestOpaque(state), bindingDigest: digestOpaque(binding), safeReturnTo, nowMs, expires: nowMs + 5 * 60_000 };
   }
 
-  private applyPreparedSession(headers: BrowserHeaders, method: string, session: Session | undefined): BrowserSessionPreparation {
-    if (!session) return { kind: 'rejected', status: 401, code: 'SESSION_EXPIRED' };
+  private applyPreparedSession(headers: BrowserHeaders, method: string, session: Session): BrowserSessionPreparation {
     if (headers.authorization !== undefined || headers['x-demo-workspace'] !== undefined ||
         (headers['x-workspace-id'] !== undefined && headers['x-workspace-id'] !== session.workspace)) {
       return { kind: 'rejected', status: 400, code: 'AMBIGUOUS_AUTHENTICATION' };
     }
-    if (!SAFE_METHODS.has(method.toUpperCase()) && (headers.origin !== this.config!.origin ||
-        typeof headers['x-csrf-token'] !== 'string' || !equalOpaque(session.csrf, headers['x-csrf-token']))) {
+    if (!checkBrowserMutationCsrf(headers, method, this.config!.origin, session.csrf)) {
       return { kind: 'rejected', status: 403, code: 'CSRF_REQUIRED' };
     }
     headers.authorization = `Bearer ${session.token}`;
@@ -376,42 +359,32 @@ export class BrowserSessionService implements BrowserSessionPort {
     return { kind: 'session' };
   }
 
-  private buildView(session: Session | undefined, context: AuthContext | null): BrowserSessionView {
-    if (!session || !context || context.workspaceId !== session.workspace) {
-      return {
-        authenticated: false,
-        loginAvailable: this.enabled,
-        ssoLogoutAvailable: this.ssoLogoutAvailable,
-        devTokensAllowed: developmentTokensAllowed(),
-      };
+  private applyPreparedPreMembership(headers: BrowserHeaders, method: string, pre: PreMembershipSession): BrowserSessionPreparation {
+    if (headers.authorization !== undefined || headers['x-demo-workspace'] !== undefined || headers['x-workspace-id'] !== undefined) {
+      return { kind: 'rejected', status: 400, code: 'AMBIGUOUS_AUTHENTICATION' };
     }
-    return {
-      authenticated: true,
-      loginAvailable: this.enabled,
-      ssoLogoutAvailable: this.ssoLogoutAvailable,
-      context: { ...context },
-      csrfToken: session.csrf,
-      expiresAt: new Date(session.expires).toISOString(),
-    };
+    if (!checkBrowserMutationCsrf(headers, method, this.config!.origin, pre.csrf)) {
+      return { kind: 'rejected', status: 403, code: 'CSRF_REQUIRED' };
+    }
+    return { kind: 'pre_membership' };
   }
 
-  private buildLoginStart(
-    config: BrowserSessionConfig,
-    state: string,
-    binding: string,
-    verifier: string,
-    nonce: string,
-  ): BrowserLoginStart {
+  private buildView(session: Session | undefined, pre: PreMembershipSession | undefined, context: AuthContext | null): BrowserSessionView {
+    if (session && context && context.workspaceId === session.workspace) {
+      return { authenticated: true, hasMembership: true, pendingInvitationEligible: false, loginAvailable: this.enabled, ssoLogoutAvailable: this.ssoLogoutAvailable, context: { ...context }, csrfToken: session.csrf, expiresAt: new Date(session.expires).toISOString() };
+    }
+    if (pre && !context) {
+      return { authenticated: true, hasMembership: false, pendingInvitationEligible: true, invitationReady: Boolean(pre.inviteTokenHash), preMembershipIdentity: { ...pre.identity }, loginAvailable: this.enabled, ssoLogoutAvailable: this.ssoLogoutAvailable, csrfToken: pre.csrf, expiresAt: new Date(pre.expires).toISOString() };
+    }
+    return { authenticated: false, hasMembership: false, pendingInvitationEligible: false, loginAvailable: this.enabled, ssoLogoutAvailable: this.ssoLogoutAvailable, devTokensAllowed: developmentTokensAllowed() };
+  }
+
+  private buildLoginStart(config: BrowserSessionConfig, state: string, binding: string, verifier: string, nonce: string, invitation: boolean, switchAccount: boolean): BrowserLoginStart {
     const target = new URL(config.authorizationEndpoint);
     target.search = new URLSearchParams({
-      response_type: 'code',
-      client_id: config.clientId,
-      redirect_uri: config.redirectUri,
-      scope: 'openid',
-      state,
-      nonce,
-      code_challenge_method: 'S256',
-      code_challenge: createHash('sha256').update(verifier).digest('base64url'),
+      response_type: 'code', client_id: config.clientId, redirect_uri: config.redirectUri, scope: invitation ? 'openid email' : 'openid',
+      state, nonce, code_challenge_method: 'S256', code_challenge: createHash('sha256').update(verifier).digest('base64url'),
+      ...(switchAccount ? { prompt: 'login' } : {}),
     }).toString();
     return { location: target.href, cookies: [this.cookie(LOGIN_COOKIE, binding, 300)] };
   }
@@ -422,8 +395,10 @@ export class BrowserSessionService implements BrowserSessionPort {
     return session;
   }
   private prune() {
-    for (const [key, value] of this.transactions) if (value.expires <= this.now()) this.transactions.delete(key);
-    for (const [key, value] of this.sessions) if (value.expires <= this.now()) this.sessions.delete(key);
+    const nowMs = this.now();
+    for (const [key, value] of this.transactions) if (value.expires <= nowMs) this.transactions.delete(key);
+    for (const [key, value] of this.sessions) if (value.expires <= nowMs) this.sessions.delete(key);
+    this.preMembership.prune(nowMs);
   }
   private requireConfig(): BrowserSessionConfig {
     if (!this.enabled || !this.config) throw new BrowserSessionError('LOGIN_NOT_CONFIGURED', 503);
@@ -432,12 +407,4 @@ export class BrowserSessionService implements BrowserSessionPort {
   private cookie(name: string, value: string, maxAge: number) {
     return `${name}=${value}; Path=/v1; HttpOnly; SameSite=Lax; Max-Age=${maxAge}${this.config?.secure ? '; Secure' : ''}`;
   }
-}
-
-function cookieValue(headers: BrowserHeaders, name: string): string | undefined {
-  if (typeof headers.cookie !== 'string' || headers.cookie.length > 8192) return undefined;
-  const found = headers.cookie.split(';').map(p => p.trim()).filter(p => p.startsWith(`${name}=`));
-  if (found.length !== 1) return undefined;
-  const value = found[0].slice(name.length + 1);
-  return OPAQUE.test(value) ? value : undefined;
 }

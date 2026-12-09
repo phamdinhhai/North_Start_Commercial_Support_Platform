@@ -99,8 +99,9 @@ export function PipelineForecastAndBulkBar({
       setReason('');
       setSubStatusReason('');
       onClearSelection();
+      /* Governance: ADR-011 — bulk stage move never mutates canonical CE-1 Lead state. */
       onBulkCompleted(
-        `Đã chuyển giai đoạn hàng loạt: ${ok} thành công${failed > 0 ? `, ${failed} không đạt điều kiện (thiếu trường bắt buộc/quyền)` : ''}. Trạng thái chuẩn CE-1 của Lead không đổi (ADR-011).`,
+        `Đã chuyển giai đoạn hàng loạt: ${ok} thành công${failed > 0 ? `, ${failed} không đạt điều kiện (thiếu trường bắt buộc/quyền)` : ''}. Trạng thái Lead chuẩn không bị thay đổi tự động.`,
       );
     } catch (cause: any) {
       if (ticket !== northStart.generation) return;
@@ -129,6 +130,7 @@ export function PipelineForecastAndBulkBar({
           <p className="mt-1 text-lg font-semibold text-indigo-950">{formatVnd(metrics.weightedForecastMinor)}</p>
         </div>
         <div className="flex flex-col justify-center gap-1.5 text-xs">
+          {/* Governance: ADR-008 — weighted pipeline forecast is never Verified Revenue. */}
           <div className="flex flex-wrap items-center gap-1.5">
             <Badge variant="outline" className="border-indigo-300 bg-white text-indigo-950" data-testid="adr008-forecast-badge">
               <ShieldAlert className="mr-1 size-3" />
@@ -136,7 +138,7 @@ export function PipelineForecastAndBulkBar({
             </Badge>
           </div>
           <p className="text-[11px] text-muted-foreground">
-            ADR-008 · Quá hạn SLA (Rotting): <strong>{metrics.rottingCount}</strong> cơ hội. Doanh thu xác thực chỉ tính từ chứng từ đối soát.
+            Quá hạn SLA: <strong>{metrics.rottingCount}</strong> cơ hội. Doanh thu xác thực chỉ tính từ chứng từ đối soát.
           </p>
         </div>
       </div>
@@ -169,9 +171,9 @@ export function PipelineForecastAndBulkBar({
             onChange={e => setSubStatusCategory(e.target.value as CrmSubStatusCategory)}
             className="h-8 rounded-md border bg-white px-2 text-xs"
           >
-            <option value="active">Active</option>
-            <option value="delay">Delay</option>
-            <option value="cancel">Cancel</option>
+            <option value="active">Đang xử lý</option>
+            <option value="delay">Tạm hoãn</option>
+            <option value="cancel">Đã hủy</option>
           </select>
           {subStatusCategory !== 'active' && (
             <Input

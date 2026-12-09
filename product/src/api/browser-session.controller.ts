@@ -1,4 +1,5 @@
-import { Controller, Get, Headers, HttpException, Inject, Optional, Post, Query, Res } from '@nestjs/common';
+import { Body, Controller, Get, Headers, HttpException, Inject, Optional, Post, Query, Res } from '@nestjs/common';
+import { RouteConfig } from '@nestjs/platform-fastify';
 import { BROWSER_SESSION, BrowserSessionError, type BrowserSessionPort } from '../ports/browser-session';
 import { AUTH_CONTEXT_RESOLVER, type AuthContextResolver } from '../ports/auth';
 import { SYNTHETIC_PILOT_MODE } from '../ports/pilot-mode';
@@ -17,24 +18,43 @@ export class BrowserSessionController {
     @Optional() @Inject(SOURCE_SYNTHETIC_MODE) private readonly sourceIntegration = false,
     @Optional() @Inject(DISTRIBUTION_FEATURE_CONFIG) private readonly distributionConfig?: DistributionFeatureConfig,
     @Optional() @Inject(BUILD_IDENTITY) private readonly buildIdentity?: BuildIdentity,
-    @Optional() @Inject(SOURCE_OPERATIONAL_MODE) private readonly sourceOperational?: boolean) {}
+    @Optional() @Inject(SOURCE_OPERATIONAL_MODE) private readonly sourceOperational?: boolean) { }
 
   @Get('login')
   async login(
     @Query('workspace') workspace: string | undefined,
     @Query('returnTo') returnTo: string | undefined,
+    @Query('next') next: string | undefined,
     @Res() reply: SessionReply,
   ) {
     try {
+      if (returnTo !== undefined && next !== undefined && returnTo !== next) {
+        throw new BrowserSessionError('RETURN_TO_INVALID');
+      }
+      const targetReturnTo = returnTo ?? next;
       const started = this.sessions.beginAsync
-        ? await this.sessions.beginAsync(workspace, returnTo)
-        : this.sessions.begin(workspace, returnTo);
+        ? await this.sessions.beginAsync(workspace, targetReturnTo)
+        : this.sessions.begin(workspace, targetReturnTo);
       return this.redirect(reply, started);
     } catch (error) { throw this.failure(error); }
   }
   @Get('callback')
   async callback(@Query() query: { code?: string; state?: string; error?: string }, @Headers() headers: Record<string, string | undefined>, @Res() reply: SessionReply) {
     try { return this.redirect(reply, await this.sessions.complete(query, headers)); } catch (error) { throw this.failure(error); }
+  }
+  @RouteConfig({ bodyLimit: 1024 })
+  @Post('invitation-login')
+  async startInvitation(
+    @Headers() headers: Record<string, string | undefined>,
+    @Body() body: unknown,
+    @Res() reply: SessionReply,
+  ) {
+    try {
+      if (!this.sessions.beginInvitationLogin) throw new BrowserSessionError('LOGIN_NOT_CONFIGURED', 503);
+      const started = await this.sessions.beginInvitationLogin(headers, body);
+      return reply.header('Cache-Control', 'no-store').header('Referrer-Policy', 'no-referrer')
+        .header('Set-Cookie', started.cookies).code(200).send({ authorizationUrl: started.location });
+    } catch (error) { throw this.failure(error); }
   }
   @Get('session')
   async session(@Headers() headers: Record<string, string | undefined>, @Res() reply: SessionReply) {

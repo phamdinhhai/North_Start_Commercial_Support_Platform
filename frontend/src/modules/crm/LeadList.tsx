@@ -15,6 +15,8 @@ import {
   SmartViewsBar,
   type ActiveLeadSmartView,
 } from './SmartViewsBar';
+import { resolveAssigneeDisplayName, type AuthorizedAssigneeEntry } from './assignee-display';
+import { useAssigneeDirectory } from './use-assignee-directory';
 
 function LeadName() {
   const record = useRecordContext<LeadRecord>();
@@ -31,6 +33,21 @@ function LeadName() {
 
 function LeadStatus() {
   return <StatusBadge value={useRecordContext<LeadRecord>()?.status ?? 'UNKNOWN'} />;
+}
+
+function LeadOwnerCell({
+  directory,
+  currentUserId,
+}: {
+  readonly directory: ReadonlyMap<string, AuthorizedAssigneeEntry>;
+  readonly currentUserId?: string;
+}) {
+  const record = useRecordContext<LeadRecord>();
+  const label = resolveAssigneeDisplayName(record?.ownerUserId, directory, {
+    emptyLabel: 'Chưa phân công',
+    currentUserId,
+  });
+  return <span className="text-sm text-foreground">{label}</span>;
 }
 
 function BulkSelectCell({
@@ -58,6 +75,7 @@ function BulkSelectCell({
 function SearchableTable() {
   const { session } = useSession();
   const canManage = NorthStartPermissionProvider.canManage(session);
+  const assigneeDirectory = useAssigneeDirectory();
   const { data = [], setFilters } = useListContext<LeadRecord>();
   const [query, setQuery] = useState('');
   const [activeView, setActiveView] = useState<ActiveLeadSmartView>(BUILTIN_LEAD_SMART_VIEWS[0]);
@@ -128,7 +146,7 @@ function SearchableTable() {
     <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-card p-4">
       <div className="relative w-full sm:w-80">
         <Search className="absolute left-3 top-2.5 size-4 text-muted-foreground" />
-        <Input aria-label="Tìm theo tên khách tiềm năng" placeholder="Tìm theo tên…" className="pl-9" value={query}
+        <Input type="search" aria-label="Tìm theo tên khách tiềm năng" placeholder="Tìm theo tên…" className="pl-9" value={query} data-testid="lead-search-input"
           onChange={event => {
             const value = event.target.value;
             setQuery(value);
@@ -170,9 +188,10 @@ function SearchableTable() {
             Bỏ chọn
           </Button>
         </div>
+        {/* Governance invariant: I-03 / DIST-POL-04 — proposals never transfer ownership without recipient acceptance. */}
         <p className="flex items-center gap-1.5 text-[11px] text-amber-900">
           <ShieldAlert className="size-3.5 shrink-0" />
-          Đề xuất phân phối hàng loạt KHÔNG tự động nhận bàn giao hay thay đổi người phụ trách thay Sales (I-03 / DIST-POL-04).
+          Đề xuất phân phối hàng loạt không tự động nhận bàn giao hay thay đổi người phụ trách thay Sales.
         </p>
       </form>
     )}
@@ -185,7 +204,9 @@ function SearchableTable() {
       )}
       <DataTable.Col label="Khách tiềm năng" disableSort><LeadName /></DataTable.Col>
       <DataTable.Col label="Trạng thái công việc" disableSort><LeadStatus /></DataTable.Col>
-      <DataTable.Col source="ownerUserId" label="Người phụ trách" disableSort />
+      <DataTable.Col label="Người phụ trách" disableSort>
+        <LeadOwnerCell directory={assigneeDirectory} currentUserId={session.context?.userId} />
+      </DataTable.Col>
       <DataTable.Col source="version" label="Phiên bản" disableSort />
       <DataTable.Col label="" disableSort><ArrowUpRight className="size-4 text-muted-foreground" /></DataTable.Col>
     </DataTable>

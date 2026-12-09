@@ -18,8 +18,15 @@ interface ReportingRow {
   accountTimezone: string;
   currency: string;
   units: string;
-  dimensions: { campaignName?: string };
-  latestMetrics: { impressions?: string | number | null; clicks?: string | number | null; costMicros?: string | null; spend?: string | null };
+  revision?: number;
+  dimensions: { campaignName?: string; entityLevel?: string };
+  latestMetrics: {
+    impressions?: string | number | null;
+    clicks?: string | number | null;
+    costMicros?: string | number | null;
+    cost_micros?: string | number | null;
+    spend?: string | number | null;
+  };
 }
 
 type ReportingState = { status: 'error' } | { status: 'ready'; rows: readonly ReportingRow[] };
@@ -78,7 +85,14 @@ function ReportingRequest({ path, filtered }: { path: string; filtered: boolean 
               {state.rows.map(row => <tr key={row.id}>
                 <td className="whitespace-nowrap px-3 py-3">{reportingProviders[row.provider] ?? row.provider}</td>
                 <td className="px-3 py-3">
-                  <div>{row.dimensions.campaignName ?? missing}</div>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span>{row.dimensions.campaignName ?? (row.dimensions.entityLevel ? `Chiến dịch (${row.dimensions.entityLevel})` : missing)}</span>
+                    {typeof row.revision === 'number' && row.revision > 0 && (
+                      <span className="rounded border border-teal-200 bg-teal-50 px-1.5 py-0.5 font-mono text-[11px] text-teal-800">
+                        Rev {row.revision}
+                      </span>
+                    )}
+                  </div>
                   <div className="break-all font-mono text-xs text-muted-foreground">{row.nativeResourceId}</div>
                 </td>
                 <td className="px-3 py-3">
@@ -88,7 +102,7 @@ function ReportingRequest({ path, filtered }: { path: string; filtered: boolean 
                 <td className="px-3 py-3">{row.currency} / {row.units}</td>
                 <td className="px-3 py-3 font-mono">{row.latestMetrics.impressions ?? missing}</td>
                 <td className="px-3 py-3 font-mono">{row.latestMetrics.clicks ?? missing}</td>
-                <td className="px-3 py-3 font-mono">{row.latestMetrics.spend ?? row.latestMetrics.costMicros ?? missing}</td>
+                <td className="px-3 py-3 font-mono">{row.latestMetrics.spend ?? row.latestMetrics.costMicros ?? row.latestMetrics.cost_micros ?? missing}</td>
               </tr>)}
             </tbody>
           </table>

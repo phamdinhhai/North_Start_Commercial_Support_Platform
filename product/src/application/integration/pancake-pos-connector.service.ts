@@ -13,6 +13,11 @@ import { resolveRuntimeClassification } from '../runtime/runtime-policy';
 import type { SourceIntegrationService } from '../source-integration/source-integration.service';
 import { AesGcmCredentialBroker, deriveCustodyKeyFromEnv } from './aes-gcm-credential-broker';
 import {
+  buildSyncLeaseOwner,
+  DEFAULT_CHECKPOINT_LEASE_TTL_MS,
+  isCheckpointLeaseConflict,
+} from './connector-checkpoint-window';
+import {
   formatPancakePosSyncNextAction,
   PANCAKE_POS_ORDER_REVENUE_STATUS,
   PancakePosDestinationBridge,
@@ -33,6 +38,7 @@ export type PancakePosConnectorErrorCode =
   | 'UNAUTHORIZED' | 'FORBIDDEN' | 'INPUT_INVALID' | 'PROVIDER_EXECUTION_DISABLED'
   | 'BASE_URL_NOT_ALLOWED' | 'TOKEN_VALIDATION_FAILED' | 'CONNECTION_NOT_FOUND'
   | 'CONNECTION_REVOKED' | 'CREDENTIAL_REVOKED' | 'CREDENTIAL_VERSION_CONFLICT'
+  | 'CHECKPOINT_LEASE_CONFLICT'
   | 'PROVIDER_UNAVAILABLE' | 'PROVIDER_RESPONSE_INVALID' | 'SOURCE_INTEGRATION_DISABLED';
 
 export class PancakePosConnectorError extends Error {
@@ -46,7 +52,7 @@ export interface PancakePosHttpResponse { readonly status: number; readonly ok: 
 export type PancakePosHttpFetcher = (url: string, init: { readonly method: 'GET'; readonly headers: Record<string, string>; readonly redirect: 'error'; readonly signal?: AbortSignal }) => Promise<PancakePosHttpResponse>;
 export interface ConnectPancakePosInput { readonly shopId: string; readonly posApiKey: string; readonly baseUrl?: string; }
 export interface RotatePancakePosInput { readonly posApiKey: string; readonly baseUrl?: string; readonly expectedVersion?: number; }
-export interface SyncPancakePosInput { readonly limit?: number; }
+export interface SyncPancakePosInput { readonly limit?: number; readonly leaseOwner?: string; readonly leaseTtlMs?: number; }
 export interface PancakePosConnectionResult {
   readonly connectionId: string; readonly provider: 'pancake'; readonly connectorId: typeof PANCAKE_POS_CONNECTOR_ID;
   readonly authStrategy: 'api-key'; readonly shopId: string; readonly credentialVersion: number;
@@ -90,6 +96,7 @@ const SOURCE_ERROR_MAP: Readonly<Record<string, [PancakePosConnectorErrorCode, n
 const SYNC_ERROR_MAP: Readonly<Record<string, [IntegrationSyncError['code'], number]>> = {
   CREDENTIAL_REVOKED: ['REAUTHORIZATION_REQUIRED', 409], CONNECTION_REVOKED: ['REAUTHORIZATION_REQUIRED', 409],
   TOKEN_VALIDATION_FAILED: ['REAUTHORIZATION_REQUIRED', 409], PROVIDER_EXECUTION_DISABLED: ['PROVIDER_EXECUTION_DISABLED', 403],
+  CHECKPOINT_LEASE_CONFLICT: ['SYNC_LEASE_CONFLICT', 409],
   UNAUTHORIZED: ['UNAUTHORIZED', 401], FORBIDDEN: ['FORBIDDEN', 403],
   CONNECTION_NOT_FOUND: ['CONNECTION_NOT_FOUND', 404], SOURCE_INTEGRATION_DISABLED: ['SOURCE_INTEGRATION_DISABLED', 404],
 };
@@ -206,38 +213,44 @@ export class PancakePosConnectorService {
     const lease = await this.resolveLease(actor, connection, 'sync', executionMode);
     const baseUrl = resolveAllowedPancakePosBaseUrl(executionMode, lease.bundle.baseUrl);
     const apiKey = lease.bundle.apiKey;
-
-    const priorWatermark = await this.destinationBridge.readCheckpointWatermark(
-      actor.workspaceId,
-      connection.id,
-      PANCAKE_POS_CONNECTOR_ID,
-      connection.pageId,
-    );
-    const [orders, customers] = await Promise.all([
-      this.fetchResourceItems(baseUrl, connection.pageId, apiKey, 'orders', limit, priorWatermark),
-      this.fetchResourceItems(baseUrl, connection.pageId, apiKey, 'customers', limit, null),
-    ]);
-    const syncedAt = this.now().toISOString();
-    const persistence = await this.destinationBridge.persistOrderBatch({
-      actor,
-      connection,
-      connectorId: PANCAKE_POS_CONNECTOR_ID,
-      shopId: connection.pageId,
-      executionMode,
-      orders,
-      customersCount: customers.length,
-      syncedAt,
-    });
-    return {
-      connectionId: connection.id, provider: 'pancake', connectorId: PANCAKE_POS_CONNECTOR_ID,
-      shopId: connection.pageId, executionMode, ordersCount: orders.length, customersCount: customers.length,
-      totalRecordsAcquired: orders.length + customers.length, revenueAutoVerified: false,
-      revenueStatus: persistence.revenueStatus, verifiedRevenueMutated: false,
-      posWritesAttempted: 0, completeness: 'UNKNOWN', syncedAt,
-      recordsPersisted: persistence.recordsPersisted, newlyAdmitted: persistence.newlyAdmitted,
-      duplicateReceipts: persistence.duplicates, persistence,
-      syncOutcome: persistence.syncOutcome, cursorWatermark: persistence.cursorWatermark,
+    const syncedAtDate = this.now();
+    const syncedAt = syncedAtDate.toISOString();
+    const cpKey = {
+      workspaceId: actor.workspaceId, connectionId: connection.id,
+      connectorId: PANCAKE_POS_CONNECTOR_ID, resourceScope: connection.pageId,
     };
+    const leaseOwner = buildSyncLeaseOwner(PANCAKE_POS_CONNECTOR_ID, actor.userId, input.leaseOwner);
+    const leaseTtlMs = input.leaseTtlMs ?? DEFAULT_CHECKPOINT_LEASE_TTL_MS;
+
+    try {
+      return await this.destinationBridge.withCheckpointLease(cpKey, leaseOwner, leaseTtlMs, async (checkpointLease) => {
+        const inc = await this.destinationBridge.readIncrementalWindow(cpKey, { now: syncedAtDate });
+        const [rawOrders, customers] = await Promise.all([
+          this.fetchResourceItems(baseUrl, connection.pageId, apiKey, 'orders', limit, inc.updatedSince),
+          this.fetchResourceItems(baseUrl, connection.pageId, apiKey, 'customers', limit, null),
+        ]);
+        const orders = inc.updatedSince ? filterIncrementalPosOrders(rawOrders, inc.updatedSince) : rawOrders;
+        const persistence = await this.destinationBridge.persistOrderBatch({
+          actor, connection, connectorId: PANCAKE_POS_CONNECTOR_ID, shopId: connection.pageId,
+          executionMode, orders, customersCount: customers.length, syncedAt, checkpointLease,
+        });
+        return {
+          connectionId: connection.id, provider: 'pancake', connectorId: PANCAKE_POS_CONNECTOR_ID,
+          shopId: connection.pageId, executionMode, ordersCount: orders.length, customersCount: customers.length,
+          totalRecordsAcquired: orders.length + customers.length, revenueAutoVerified: false,
+          revenueStatus: persistence.revenueStatus, verifiedRevenueMutated: false,
+          posWritesAttempted: 0, completeness: 'UNKNOWN', syncedAt,
+          recordsPersisted: persistence.recordsPersisted, newlyAdmitted: persistence.newlyAdmitted,
+          duplicateReceipts: persistence.duplicates, persistence,
+          syncOutcome: persistence.syncOutcome, cursorWatermark: persistence.cursorWatermark,
+        };
+      });
+    } catch (error) {
+      if (isCheckpointLeaseConflict(error)) {
+        throw new PancakePosConnectorError('CHECKPOINT_LEASE_CONFLICT', 409, 'CHECKPOINT_LEASE_CONFLICT: Checkpoint lease held by another active sync');
+      }
+      throw error;
+    }
   }
 
   private async probeShopOrders(baseUrl: string, shopId: string, apiKey: string): Promise<void> {
@@ -257,18 +270,26 @@ export class PancakePosConnectorService {
     limit: number,
     updatedAfter: string | null,
   ): Promise<unknown[]> {
-    const url = new URL(`/api/v1/shops/${encodeURIComponent(shopId)}/${resource}`, baseUrl);
-    url.searchParams.set('page_size', String(limit));
-    if (resource === 'orders' && updatedAfter) {
-      url.searchParams.set('updated_at_min', updatedAfter);
+    const collected: unknown[] = [];
+    for (let pageNumber = 1; pageNumber <= 10 && collected.length < limit; pageNumber += 1) {
+      const url = new URL(`/api/v1/shops/${encodeURIComponent(shopId)}/${resource}`, baseUrl);
+      url.searchParams.set('page_size', String(limit));
+      if (pageNumber > 1) url.searchParams.set('page_number', String(pageNumber));
+      if (resource === 'orders' && updatedAfter) {
+        url.searchParams.set('updated_at_min', updatedAfter);
+        url.searchParams.set('updated_since', updatedAfter);
+      }
+      url.searchParams.set('api_key', apiKey);
+      const payload = await this.executeBoundedGet(url.toString(), apiKey);
+      if (!isRecord(payload)) throw new PancakePosConnectorError('PROVIDER_RESPONSE_INVALID', 502, `Invalid Pancake POS ${resource} payload`);
+      if (payload.success === false) throw new PancakePosConnectorError('TOKEN_VALIDATION_FAILED', 401, 'Pancake POS rejected the stored API key');
+      const items = Array.isArray(payload.data) ? payload.data : Array.isArray(payload[resource]) ? (payload[resource] as unknown[]) : null;
+      if (!items) throw new PancakePosConnectorError('PROVIDER_RESPONSE_INVALID', 502, `Pancake POS ${resource} response missing array`);
+      collected.push(...items);
+      const totalPages = typeof payload.total_pages === 'number' && Number.isSafeInteger(payload.total_pages) ? payload.total_pages : 1;
+      if (pageNumber >= totalPages || items.length === 0) break;
     }
-    url.searchParams.set('api_key', apiKey);
-    const payload = await this.executeBoundedGet(url.toString(), apiKey);
-    if (!isRecord(payload)) throw new PancakePosConnectorError('PROVIDER_RESPONSE_INVALID', 502, `Invalid Pancake POS ${resource} payload`);
-    if (payload.success === false) throw new PancakePosConnectorError('TOKEN_VALIDATION_FAILED', 401, 'Pancake POS rejected the stored API key');
-    const items = Array.isArray(payload.data) ? payload.data : Array.isArray(payload[resource]) ? (payload[resource] as unknown[]) : null;
-    if (!items) throw new PancakePosConnectorError('PROVIDER_RESPONSE_INVALID', 502, `Pancake POS ${resource} response missing array`);
-    return items.slice(0, limit);
+    return collected.slice(0, limit);
   }
 
   private async executeBoundedGet(url: string, apiKey: string): Promise<unknown> {
@@ -384,6 +405,23 @@ export class PancakePosSyncHandler implements ConnectorSyncHandler {
       throw new IntegrationSyncError('SYNC_UNAVAILABLE', 503);
     }
   }
+}
+
+function filterIncrementalPosOrders(orders: readonly unknown[], updatedSinceIso: string): unknown[] {
+  const sinceMs = Date.parse(updatedSinceIso);
+  if (!Number.isFinite(sinceMs)) return [...orders];
+  return orders.filter((item) => {
+    if (!isRecord(item)) return true;
+    const rawTs = item.updated_at ?? item.updatedAt ?? item.inserted_at ?? item.created_at;
+    if (typeof rawTs === 'number' && Number.isFinite(rawTs) && rawTs > 0) {
+      return (rawTs > 1e12 ? rawTs : rawTs * 1000) >= sinceMs;
+    }
+    if (typeof rawTs === 'string') {
+      const parsed = Date.parse(rawTs);
+      if (Number.isFinite(parsed)) return parsed >= sinceMs;
+    }
+    return true;
+  });
 }
 
 const isRecord = (v: unknown): v is Record<string, unknown> => Boolean(v) && typeof v === 'object' && !Array.isArray(v);

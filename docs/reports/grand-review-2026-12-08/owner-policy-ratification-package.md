@@ -1,7 +1,7 @@
-# Owner Policy Ratification & AI Model Enablement Package (`§11` / `§14`)
+# Owner Policy Ratification & AI Model Activation Readiness Package (`§11` / `§15`)
 
 **Date:** 2026-12-09
-**Branch:** `candidate/integrated-ads-j02-j01`
+**Branch:** `candidate/m2-m3-controlled-pilot`
 **Status:** Pending Explicit Owner Ratification (`recommendedPilotDefaultsOnly: true` — NOT canonical invariants; NO blanket activation approved)
 **Preset Reference:** [pilot-starter-policies.ts](file:///D:/AI-for-Enterprise/ns-integrated-candidate/product/src/domain/distribution/pilot-starter-policies.ts)
 
@@ -24,27 +24,51 @@
 | **`ATT-POL-05`** | Subsequent/next-response SLA mode | `none` \| `after_each_human_reply` \| `once_per_cycle` | **`none`** (`nextResponseTargetSeconds: null`; pilot focuses on 15m first response) | Configurable per workspace revision | `[ ] Approve` / `[ ] Override` |
 
 ### Controlled Pilot Activation Steps (Post-Ratification)
-1. Enable `DISTRIBUTION_ENABLED=true` and `ATTENTION_ENABLED=true` ONLY in the approved pilot workspace(s) after verifying PostgreSQL migrations `001..053` and active workspace memberships (`ADR-006`).
-2. Record initial workspace policy revisions via authorized Admin/Manager APIs using the ratified values (never hard-coded overrides).
+1. Enable `DISTRIBUTION_ENABLED=true` and `ATTENTION_ENABLED=true` ONLY in approved pilot workspace(s) after verifying PostgreSQL migrations and active workspace memberships (`ADR-006`).
+2. Record initial workspace policy revisions via authorized Admin/Manager APIs using ratified values (never hard-coded overrides).
 3. Verify audit trail entries (`distribution_audit`, `attention_obligation_event`) and confirm `viewer` accounts remain strictly read-only and ineligible as recipients.
 
 ---
 
-## 2. AI Model Provider Enablement Checklist (`§14` / `GR06-F04`)
+## 2. AI Model Activation Readiness Checklist (`§15` / `GR06-F04`)
 
-> Default runtime mode is **`MODEL_PROVIDER_MODE=disabled`** (`DISABLED_MODEL_PROVIDER` — deterministic rules only, zero external API calls, zero token cost). All model outputs remain strictly **`I-03` draft-only** (`review: 'REQUIRES_HUMAN_REVIEW'`, `autoSendForbidden: true`).
+> Default runtime mode is **`MODEL_PROVIDER_MODE=disabled`** (`DISABLED_MODEL_PROVIDER` — deterministic rules only, zero external API calls, zero token cost). Every model output remains strictly **`I-03` draft-only** (`draftOnly: true`, `review: 'REQUIRES_HUMAN_REVIEW'`, `autoSendForbidden: true`). Live activation requires every gate below to be signed off.
 
-### Pre-Activation Checklist (Zero Secrets Stored in Repository)
-- [ ] **Owner & Legal Data-Processing Approval (DPA):** Confirm external LLM vendor DPA covers workspace conversation excerpts (post-PII minimization) and explicitly prohibits model training on customer data.
-- [ ] **Secret Provisioning (Out-of-Band Only):** Provision `MODEL_PROVIDER_API_KEY` solely through the runtime secret manager / encrypted deployment environment — **NEVER** commit credentials into git, `.env` templates, logs, or reports.
-- [ ] **Explicit SSRF HTTPS Allowlist:** Set `MODEL_PROVIDER_MODE=openai_compatible`, `MODEL_PROVIDER_BASE_URL=https://<approved-host>`, `MODEL_PROVIDER_ALLOWED_HOSTS=<approved-host>`, and `MODEL_PROVIDER_MODEL_ID=<approved-model>`. (Loopback `test_double` mode is strictly for local verification and reports `MODEL_ASSISTED_TEST_DOUBLE`, never `MODEL_ASSISTED`.)
-- [ ] **PII Minimization & Prompt-Injection Guardrails Verified:** Confirm `HttpModelProvider` strips raw email addresses and phone numbers (`[REDACTED_EMAIL]`, `[REDACTED_PHONE]`), wraps untrusted conversation text in `<<<UNTRUSTED_CONVERSATION_CONTEXT>>>` delimiters, and rejects hallucinated/unauthorized citations with automatic fail-closed fallback to `DETERMINISTIC_RULES`.
-- [ ] **Timeout & Cost Budget Caps Configured:**
-  - `MODEL_PROVIDER_TIMEOUT_MS=8000` (bounded `[100, 60000]`; timeout falls back to `DETERMINISTIC_RULES`).
+### 2.1 Legal, DPA & Provider Retention Controls
+- [ ] **DPA & Subprocessor Sign-Off:** Execute external LLM vendor Data Processing Agreement (DPA) covering minimized conversation excerpts, lawful processing basis, cross-border transfer terms, and approved subprocessor list.
+- [ ] **Provider Retention & Zero-Training Verification:** Confirm enterprise/API tier has **zero-training** and minimal/zero-data-retention enabled in the vendor console and contract; verify no prompt/response bodies containing customer text are echoed to application logs.
+- [ ] **Out-of-Band Secret Provisioning:** Provision `MODEL_PROVIDER_API_KEY` solely through the runtime secret manager / encrypted deployment environment — **NEVER** commit credentials into git, `.env` templates, logs, or reports.
+
+### 2.2 Expanded PII Minimization & Sensitive Conversation Scope
+- [ ] **Expanded PII & Secret Minimization Verified:** Confirm [model-pii-redaction.ts](file:///D:/AI-for-Enterprise/ns-integrated-candidate/product/src/infra/assist/model-pii-redaction.ts) (`redactPiiForModel`) strips before any outbound model call:
+  - Email addresses (`[REDACTED_EMAIL]`), Vietnam & international phone numbers (`[REDACTED_PHONE]`).
+  - Vietnam national ID / CCCD (12 digits) and CMND (9 digits) (`[REDACTED_NATIONAL_ID]`) without corrupting VND pricing.
+  - Bank/card numbers (13–19 digits with optional spaces/dashes) (`[REDACTED_CARD_OR_ACCOUNT]`).
+  - JWTs (`eyJ...`) and Bearer / vendor API tokens (`Bearer ...`, `sk-...`, `ghp_...`, `EAAG...`) (`[REDACTED_TOKEN]`).
+  - Labeled street-address lines (`Địa chỉ: ...` / `Address: ...`) (`[REDACTED_ADDRESS]`).
+  - *Honest Boundary:* Regex minimization is defense-in-depth and cannot guarantee removal of arbitrary free-form PII (e.g., personal names or unlabeled addresses); legal DPA and scope controls remain mandatory.
+- [ ] **Sensitive Conversation Scope & Exclusions Defined:** Enable external model assistance per-workspace only for approved commercial consultation queues. Exclude regulated/sensitive conversations (medical, legal, payment dispute, minors without consent) and enforce real-only approved KB grounding (`isSynthetic` separation).
+
+### 2.3 SSRF Allowlist, Prompt-Injection & Citation Verification Evaluation
+- [ ] **Explicit SSRF HTTPS Allowlist:** Set `MODEL_PROVIDER_MODE=openai_compatible`, `MODEL_PROVIDER_BASE_URL=https://<approved-host>`, `MODEL_PROVIDER_ALLOWED_HOSTS=<approved-host>`, and `MODEL_PROVIDER_MODEL_ID=<approved-model>`. (`test_double` is loopback-only and always reports `MODEL_ASSISTED_TEST_DOUBLE`.)
+- [ ] **Prompt-Injection & Citation Evaluation Passed:**
+  - *Honest Security Boundary:* Delimiter fencing (`<<<UNTRUSTED_CONVERSATION_CONTEXT>>>`) is **defense-in-depth only**, never a complete security boundary against prompt injection.
+  - **Authoritative Enforcement Gate:** Strict JSON schema parsing (`outputContract.parse`), mandatory verification that every cited `sourceId` belongs to the authorized KB/receipt evidence set (`EVIDENCE_CITATION_MISSING`), immutable `draftOnly: true` / `autoSendForbidden: true` output invariants, and automatic fail-closed fallback to `DETERMINISTIC_RULES`.
+  - Confirm adversarial prompt-injection + citation-forgery test suite passes in [http-model-provider.spec.ts](file:///D:/AI-for-Enterprise/ns-integrated-candidate/product/src/infra/assist/http-model-provider.spec.ts) before pilot enablement.
+
+### 2.4 Workspace Application Budget vs Vendor Billing Cap & Concurrency Controls
+- [ ] **Honest Budget Boundary Acknowledged:**
+  - Application code enforces **`applicationEstimatedBudgetMicroUsd`** (worst-case input + `maxOutputTokens` estimate) **BEFORE** calling the provider (`MODEL_PROVIDER_MAX_COST_MICRO_USD=50000`, \$0.05/req) and observes **`postCallObservedCostMicroUsd`** from vendor usage telemetry.
+  - Telemetry explicitly reports **`vendorBillingCapEnforced: false`** — post-call overage detection **DOES NOT** prevent already-incurred vendor spend.
+  - **Mandatory Pre-Activation Gate:** Configure **hard monthly & daily spend limits and billing alerts directly in the LLM vendor portal** before setting `MODEL_PROVIDER_MODE=openai_compatible`.
+- [ ] **Concurrent Request & Retry Cost Controls Configured:**
+  - `MODEL_PROVIDER_TIMEOUT_MS=8000` (bounded `[100, 60000]`; timeouts fail closed to `DETERMINISTIC_RULES`).
   - `MODEL_PROVIDER_MAX_OUTPUT_TOKENS=512` (bounded `[32, 4096]`).
-  - `MODEL_PROVIDER_MAX_COST_MICRO_USD=50000` (\$0.05/request hard cap; requests exceeding pre-call or actual budget fail closed with `BUDGET_EXCEEDED` and fall back to `DETERMINISTIC_RULES`).
-  - Set vendor-side monthly hard billing cap and usage alerts before enabling in pilot.
-- [ ] **Human Review & Correction Workflow Active:** Train pilot Sales reps that AI drafts require manual review before manual sending, and verify human edits are captured via `POST /v1/copilot/corrections` (`copilot_draft_human_corrected` in `audit_record`, Lead-scoped RBAC `I-09`, zero commercial state mutation `I-03`).
+  - `MODEL_PROVIDER_MAX_CONCURRENT_REQUESTS=8` (bounded `[1, 64]`; excess concurrent requests fail closed with `BUDGET_EXCEEDED` before hitting the provider).
+  - **Zero automatic retries** on paid external LLM calls inside `HttpModelProvider` (prevent retry cost amplification; fallback immediately to `DETERMINISTIC_RULES`).
+
+### 2.5 Human Review & Audited Correction Loop
+- [ ] **Human Review Workflow Active:** Train pilot Sales reps that AI drafts require human review before manual sending, and verify human edits persist via `POST /v1/copilot/corrections` (`copilot_draft_human_corrected` in `audit_record`, Lead-scoped RBAC `I-09`, zero commercial state mutation `I-03`).
 
 ---
 
@@ -52,5 +76,6 @@
 
 | Role | Name | Scope Approved | Date | Signature / Ticket Ref |
 |---|---|---|---|---|
-| Product / Business Owner | `________________` | `DIST-POL-01..03`, `ATT-POL-01..03/05`, Pilot Activation | `____-__-__` | `________________` |
-| Security / Engineering Lead | `________________` | AI Model Provider DPA, Allowlist, Cost Caps, `I-03`/`I-09` Guards | `____-__-__` | `________________` |
+| Product / Business Owner | `________________` | `DIST-POL-01..03`, `ATT-POL-01..03/05`, Sensitive Scope, Pilot Activation | `____-__-__` | `________________` |
+| Legal / Privacy Officer | `________________` | LLM Vendor DPA, Subprocessors, Zero-Training & Retention Settings | `____-__-__` | `________________` |
+| Security / Engineering Lead | `________________` | PII Redaction, SSRF Allowlist, Prompt-Injection Eval, Vendor Hard Billing Cap, Concurrency Cap | `____-__-__` | `________________` |

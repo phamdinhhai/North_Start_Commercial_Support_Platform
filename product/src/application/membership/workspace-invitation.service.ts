@@ -21,6 +21,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const WORKSPACE = /^[a-zA-Z0-9:_./-]{1,256}$/;
 const CONTROL = /[\u0000-\u001f\u007f]/;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const TOKEN_HASH = /^[0-9a-f]{64}$/;
 const DEFAULT_EXPIRES_IN_HOURS = 72;
 const MAX_EXPIRES_IN_HOURS = 168;
 const CREATE_ALLOWED_KEYS = new Set(['inviteeEmail', 'displayName', 'targetRole', 'expiresInHours']);
@@ -212,6 +213,7 @@ export class WorkspaceInvitationService {
   async acceptInvitation(
     verifiedIdentity: VerifiedInvitationIdentity | null,
     body: unknown,
+    pendingTokenHash?: string,
   ): Promise<AcceptInvitationResult> {
     if (this.config === null) return fail('INVITATION_API_DISABLED', 404);
     if (!verifiedIdentity) return fail('UNAUTHORIZED', 401);
@@ -222,10 +224,13 @@ export class WorkspaceInvitationService {
     if (!isObject(body)) return fail('INPUT_INVALID');
     if ('workspaceId' in body) return fail('WORKSPACE_FROM_CONTEXT');
     const keys = Object.keys(body);
-    if (keys.length !== 1 || keys[0] !== 'inviteToken') return fail('INPUT_INVALID');
-    if (!isCleanText(body.inviteToken, 16, 512)) return fail('INPUT_INVALID');
-
-    const tokenHash = hashInviteToken(body.inviteToken.trim());
+    let tokenHash: string;
+    if (keys.length === 0 && pendingTokenHash && TOKEN_HASH.test(pendingTokenHash)) {
+      tokenHash = pendingTokenHash;
+    } else {
+      if (keys.length !== 1 || keys[0] !== 'inviteToken' || !isCleanText(body.inviteToken, 16, 512)) return fail('INPUT_INVALID');
+      tokenHash = hashInviteToken(body.inviteToken.trim());
+    }
     const invitation = await this.invitationStore.findByTokenHash(tokenHash);
     if (!invitation) return fail('INVITATION_NOT_FOUND', 404);
 
@@ -243,13 +248,11 @@ export class WorkspaceInvitationService {
       return fail('ISSUER_NOT_ACCEPTED', 403);
     }
 
-    if (verifiedIdentity.emailVerified === false) {
+    if (verifiedIdentity.emailVerified !== true || !isCleanText(verifiedIdentity.email, 3, 320)) {
       return fail('EMAIL_NOT_VERIFIED', 403);
     }
-    if (typeof verifiedIdentity.email === 'string' && verifiedIdentity.email.trim().length > 0) {
-      if (verifiedIdentity.email.trim().toLowerCase() !== invitation.inviteeEmail.trim().toLowerCase()) {
-        return fail('INVITATION_IDENTITY_MISMATCH', 403);
-      }
+    if (verifiedIdentity.email.trim().toLowerCase() !== invitation.inviteeEmail.trim().toLowerCase()) {
+      return fail('INVITATION_IDENTITY_MISMATCH', 403);
     }
 
     const accepted = await this.invitationStore.acceptWithMembership(

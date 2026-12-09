@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { useLocation, useNavigate } from 'react-router';
 import { ArrowRight, CheckCircle2, Plug, ShieldAlert } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -157,16 +158,55 @@ export const executionMechanismLabels: Readonly<Record<ExecutionMechanism, strin
 
 export function ProviderCatalog({ onConnected }: { readonly onConnected?: () => void } = {}) {
   const { session } = useSession();
+  const location = useLocation();
+  const navigate = useNavigate();
   const [selected, setSelected] = useState<string>();
   const [wizardState, setWizardState] = useState<{
     readonly providerId: string;
     readonly connectorId?: string;
+    readonly oauthGrantId?: string;
   }>();
+  const [pendingOAuthReturn, setPendingOAuthReturn] = useState<{
+    readonly grantId: string;
+    readonly connectorId: string;
+  } | null>(null);
+  const [oauthReturnError, setOAuthReturnError] = useState('');
   const [revision, setRevision] = useState(0);
   const catalog = useRemote<IntegrationCatalogResponse>('/v1/integrations/catalog', revision);
   const verified = catalog.data?.workspaceId === session.context?.workspaceId ? catalog.data : undefined;
   const providers = verified?.providers ?? [];
   const wizardProvider = providers.find(item => item.id === wizardState?.providerId);
+
+  useEffect(() => {
+    const params = new URLSearchParams(location.search);
+    const oauthGrant = params.get('oauthGrant')?.trim() ?? '';
+    const oauthError = params.get('oauthError')?.trim() ?? '';
+    const connectorId = params.get('connectorId')?.trim() ?? '';
+    if (!oauthGrant && !oauthError) return;
+    // Immediately scrub OAuth callback query parameters from the browser URL.
+    navigate(location.pathname, { replace: true });
+    if (oauthError) {
+      setOAuthReturnError(`Ủy quyền OAuth chưa hoàn tất (${oauthError}${connectorId ? ` · ${connectorId}` : ''}).`);
+      return;
+    }
+    if (oauthGrant && connectorId) {
+      setOAuthReturnError('');
+      setPendingOAuthReturn({ grantId: oauthGrant, connectorId });
+    }
+  }, [location.pathname, location.search, navigate]);
+
+  useEffect(() => {
+    if (!pendingOAuthReturn || providers.length === 0) return;
+    const matched = providers.find(p => (p.connectors ?? []).some(c => c.connectorId === pendingOAuthReturn.connectorId));
+    if (!matched) return;
+    setSelected(matched.id);
+    setWizardState({
+      providerId: matched.id,
+      connectorId: pendingOAuthReturn.connectorId,
+      oauthGrantId: pendingOAuthReturn.grantId,
+    });
+    setPendingOAuthReturn(null);
+  }, [pendingOAuthReturn, providers]);
 
   return (
     <section aria-labelledby="provider-catalog-title" className="mb-7">
@@ -182,6 +222,7 @@ export function ProviderCatalog({ onConnected }: { readonly onConnected?: () => 
           </Badge>
         )}
       </div>
+      {oauthReturnError && <div className="mb-3"><ErrorNotice message={oauthReturnError} /></div>}
       {catalog.error ? (
         <ErrorNotice message={catalog.error} />
       ) : catalog.loading && !verified ? (
@@ -333,9 +374,10 @@ export function ProviderCatalog({ onConnected }: { readonly onConnected?: () => 
           </ul>
           {wizardProvider && verified && (
             <ConnectWizard
-              key={`${wizardProvider.id}:${wizardState?.connectorId ?? 'default'}`}
+              key={`${wizardProvider.id}:${wizardState?.connectorId ?? 'default'}:${wizardState?.oauthGrantId ?? 'none'}`}
               provider={wizardProvider}
               initialConnectorId={wizardState?.connectorId}
+              initialOAuthGrantId={wizardState?.oauthGrantId ?? null}
               environment={verified.environment}
               onClose={() => setWizardState(undefined)}
               onConnected={() => {

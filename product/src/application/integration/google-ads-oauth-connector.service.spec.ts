@@ -216,4 +216,62 @@ describe('GoogleAdsOAuthConnectorService', () => {
     expect(preview.persistence.mode).toBe('campaign_discovery_preview');
     expect(preview.syncOutcome).toBe('acquisition_preview');
   });
+
+  it('scopes GAQL segments.date >= watermark window on incremental restart and fences concurrent checkpoint leases (§8)', async () => {
+    const store: AdsReportingStore = {
+      record: vi.fn(async (input) => ({ ...input, id: 'obs-g-inc', observedAt: '2026-12-08T02:00:00.000Z' })),
+      recordDelivery: vi.fn(async () => ({ duplicate: false })),
+      revise: vi.fn(async () => ({ revision: 1, conflict: false })),
+      list: vi.fn(async () => []),
+    };
+    const checkpoints = new InMemoryConnectorCheckpointStore();
+    const { source, broker, recorder } = makeHarness('live', true);
+    const queries: string[] = [];
+    const fetcher = vi.fn<GoogleAdsHttpFetcher>(async (_url, init) => {
+      const parsed = JSON.parse(init.body) as { query: string };
+      queries.push(parsed.query);
+      if (parsed.query.endsWith('LIMIT 1')) {
+        return { status: 200, ok: true, json: async () => ({ results: [{ campaign: { id: 'c-1', name: 'Search', status: 'ENABLED' } }] }) };
+      }
+      return {
+        status: 200,
+        ok: true,
+        json: async () => ({
+          results: [{
+            campaign: { id: 'c-1', name: 'Search Brand', status: 'ENABLED' },
+            segments: { date: '2026-12-07' },
+            customer: { currencyCode: 'USD', timeZone: 'UTC' },
+            metrics: { impressions: '500', clicks: '25', costMicros: '1850000', conversions: '4' },
+          }],
+        }),
+      };
+    });
+
+    const runtime = () => ({ deploymentMode: 'pilot' as const, providerExecutionMode: 'live' as const, liveProvidersAuthorized: true });
+    const service1 = new GoogleAdsOAuthConnectorService(
+      source, broker, fetcher, runtime, () => new Date('2026-12-08T02:00:00.000Z'), recorder, new AdsConnectorDestinationBridge(store, checkpoints),
+    );
+    await service1.validateAndConnect(adminCtx, { customerId: '1234567890', developerToken: DEV_TOKEN, accessToken: ACCESS_V1 });
+
+    // Run 1: cold start GAQL without WHERE segments.date >=
+    const run1 = await service1.syncCampaigns(adminCtx, CONNECTION_ID, { limit: 10 });
+    expect(run1.cursorWatermark).toBe('google-ads:period:2026-12-07');
+    expect(queries[1]).not.toContain('WHERE segments.date >=');
+
+    // Independent restart: new connector + bridge instance reads persisted checkpoint -> GAQL WHERE segments.date >= '2026-12-05'
+    const service2 = new GoogleAdsOAuthConnectorService(
+      source, broker, fetcher, runtime, () => new Date('2026-12-09T02:00:00.000Z'), recorder, new AdsConnectorDestinationBridge(store, checkpoints),
+    );
+    await service2.syncCampaigns(adminCtx, CONNECTION_ID, { limit: 10, lookbackDays: 2 });
+    expect(queries[2]).toContain("WHERE segments.date >= '2026-12-05'");
+
+    // Concurrent lease contention -> fenced with CHECKPOINT_LEASE_CONFLICT
+    const foreignLease = await checkpoints.claimLease(
+      { workspaceId: adminCtx.workspaceId, connectionId: CONNECTION_ID, connectorId: GOOGLE_ADS_OAUTH_CONNECTOR_ID, resourceScope: '1234567890' },
+      { leaseOwner: 'other-worker', ttlMs: 30_000 },
+    );
+    expect(foreignLease).not.toBeNull();
+    await expect(service2.syncCampaigns(adminCtx, CONNECTION_ID, { limit: 10 }))
+      .rejects.toMatchObject({ code: 'CHECKPOINT_LEASE_CONFLICT', status: 409 });
+  });
 });

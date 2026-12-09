@@ -25,6 +25,8 @@ import { TasksPage } from '@/modules/tasks/TasksPage';
 import { CreateDealDialog } from './CreateDealDialog';
 import { PipelineForecastAndBulkBar } from './PipelineForecastAndBulkBar';
 import { StageTransitionDialog } from './StageTransitionDialog';
+import { isEducationProfile, resolveAssigneeDisplayName, resolvePipelineHeading } from './assignee-display';
+import { useAssigneeDirectory } from './use-assignee-directory';
 
 function resolveStageKey(stage: CrmPipelineStage): string {
   return stage.stageKey ?? stage.key;
@@ -46,6 +48,7 @@ export function EducationPipelinePage() {
   const { session, generation } = useSession();
   const canIntake = NorthStartPermissionProvider.canIntake(session);
   const canManage = NorthStartPermissionProvider.canManage(session);
+  const assigneeDirectory = useAssigneeDirectory();
 
   const [viewMode, setViewMode] = useState<'crm' | 'workitems'>('crm');
   const [revision, setRevision] = useState(0);
@@ -87,6 +90,8 @@ export function EducationPipelinePage() {
   );
   const customFields = useMemo(() => resolveProfileCustomFields(profile.data), [profile.data]);
   const branchesEnabled = Boolean(profile.data?.branchesEnabled);
+  const isEducationWorkspace = isEducationProfile(profile.data);
+  const pipelineHeading = resolvePipelineHeading(profile.data, activePipeline?.name);
 
   const branches = useRemote<{ enabled?: boolean; items?: CrmBranch[] }>(
     crmActive && branchesEnabled ? '/v1/crm/branches' : null,
@@ -152,7 +157,8 @@ export function EducationPipelinePage() {
         redirectOnForbidden: false,
       });
       if (ticket !== northStart.generation) return;
-      setNotice(`Đã chuyển cơ hội "${deal.title}" sang giai đoạn ${nextStageKey}. Trạng thái chuẩn CE-1 của Lead không bị thay đổi tự động.`);
+      const nextStageLabel = stages.find(s => resolveStageKey(s) === nextStageKey)?.label ?? nextStageKey;
+      setNotice(`Đã chuyển cơ hội "${deal.title}" sang giai đoạn ${nextStageLabel}. Trạng thái Lead không bị thay đổi tự động.`);
       setRevision(v => v + 1);
     } catch (cause: any) {
       if (ticket !== northStart.generation) return;
@@ -180,10 +186,10 @@ export function EducationPipelinePage() {
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-muted/30 p-3">
         <div className="flex flex-wrap gap-2" role="tablist" aria-label="Chế độ xem Tiến độ bán hàng">
           <Button type="button" size="sm" variant={viewMode === 'crm' ? 'default' : 'outline'} aria-pressed={viewMode === 'crm'} onClick={() => setViewMode('crm')} data-testid="pipeline-mode-crm">
-            <KanbanSquare className="mr-1.5 size-4" /> Pipeline Tuyển sinh & Cơ hội (Native CRM)
+            <KanbanSquare className="mr-1.5 size-4" /> {pipelineHeading}
           </Button>
           <Button type="button" size="sm" variant={viewMode === 'workitems' ? 'default' : 'outline'} aria-pressed={viewMode === 'workitems'} onClick={() => setViewMode('workitems')} data-testid="pipeline-mode-workitems">
-            <ListChecks className="mr-1.5 size-4" /> Bảng trạng thái Công việc (WorkItems)
+            <ListChecks className="mr-1.5 size-4" /> Bảng trạng thái công việc
           </Button>
         </div>
         {crmActive && (
@@ -219,14 +225,16 @@ export function EducationPipelinePage() {
               data-testid="pipeline-substatus-filter"
             >
               <option value="all">Tất cả trạng thái</option>
-              <option value="active">Active</option>
-              <option value="delay">Delay</option>
-              <option value="cancel">Cancel</option>
+              <option value="active">Đang xử lý</option>
+              <option value="delay">Tạm hoãn</option>
+              <option value="cancel">Đã hủy</option>
             </select>
             {canManage && (
               <Button type="button" size="sm" variant="outline" disabled={busyId !== null} onClick={() => void seedEducationCatalog()} data-testid="seed-education-catalog-btn">
                 <Sparkles className="mr-1.5 size-4" />
-                {busyId === 'seed-catalog' ? 'Đang khởi tạo…' : 'Khởi tạo danh mục khóa học mẫu'}
+                {busyId === 'seed-catalog'
+                  ? 'Đang khởi tạo…'
+                  : (isEducationWorkspace ? 'Khởi tạo danh mục khóa học mẫu' : 'Khởi tạo danh mục mẫu')}
               </Button>
             )}
             {canIntake && (
@@ -246,17 +254,18 @@ export function EducationPipelinePage() {
       ) : (
         <>
           <PageTitle
-            eyebrow={`Native CRM · ${activePipeline?.name ?? profile.data?.templateName ?? 'Giáo dục & Đào tạo'}`}
-            title="Pipeline Tuyển sinh & Cơ hội"
-            description="Quản lý tiến độ tư vấn theo Business Pipeline tùy biến. Giai đoạn cơ hội (Business Stage) tách biệt hoàn toàn với trạng thái chuẩn CE-1 của Lead."
+            eyebrow={activePipeline?.name ?? profile.data?.templateName ?? 'Quy trình kinh doanh'}
+            title={pipelineHeading}
+            description="Quản lý tiến độ tư vấn theo quy trình kinh doanh tùy biến. Giai đoạn cơ hội tách biệt hoàn toàn với trạng thái Lead chuẩn."
           />
 
+          {/* Governance boundary: Business Stage ≠ Canonical State (CE-1) */}
           <div className="flex flex-wrap items-center gap-2 rounded-xl border border-teal-200 bg-teal-50/70 px-4 py-3 text-xs text-teal-950" data-testid="ce1-stage-boundary-badge">
             <ShieldAlert className="size-4 shrink-0 text-teal-700" />
-            <Badge variant="secondary">Business Stage (Native CRM)</Badge>
+            <Badge variant="secondary">Giai đoạn cơ hội</Badge>
             <span>≠</span>
-            <Badge variant="outline">Canonical State (CE-1)</Badge>
-            <span>Chuyển giai đoạn Deal không tự động thay đổi trạng thái Lead chuẩn (CE-1) và không xác nhận doanh thu thực thu (UNKNOWN).</span>
+            <Badge variant="outline">Trạng thái Lead chuẩn</Badge>
+            <span>Chuyển giai đoạn cơ hội không tự động thay đổi trạng thái Lead và không xác nhận doanh thu thực thu (UNKNOWN).</span>
           </div>
 
           <PipelineForecastAndBulkBar
@@ -276,7 +285,7 @@ export function EducationPipelinePage() {
             <CardHeader className="pb-2">
               <CardTitle className="flex items-center gap-2 text-sm">
                 <BookOpen className="size-4 text-primary" />
-                Danh mục khóa học / Sản phẩm ({catalogItems.length})
+                {isEducationWorkspace ? 'Danh mục khóa học / Sản phẩm' : 'Danh mục sản phẩm / Dịch vụ'} ({catalogItems.length})
               </CardTitle>
             </CardHeader>
             <CardContent>
@@ -345,12 +354,12 @@ export function EducationPipelinePage() {
                                 )}
                                 <p className="font-semibold leading-5 text-foreground">{deal.title}</p>
                               </div>
-                              <Badge variant="outline" className="shrink-0 text-[10px]">Business Stage</Badge>
+                              <Badge variant="outline" className="shrink-0 text-[10px]">Giai đoạn cơ hội</Badge>
                             </div>
                             <div className="flex flex-wrap items-center gap-1.5">
                               {deal.subStatusCategory && deal.subStatusCategory !== 'active' && (
                                 <Badge variant="outline" className={deal.subStatusCategory === 'cancel' ? 'border-red-300 bg-red-50 text-red-900 text-[10px]' : 'border-amber-300 bg-amber-50 text-amber-900 text-[10px]'}>
-                                  {deal.subStatusCategory === 'delay' ? 'Delay' : 'Cancel'}{deal.subStatusReason ? `: ${deal.subStatusReason}` : ''}
+                                  {deal.subStatusCategory === 'delay' ? 'Tạm hoãn' : 'Đã hủy'}{deal.subStatusReason ? `: ${deal.subStatusReason}` : ''}
                                 </Badge>
                               )}
                               {deal.rotting?.isRotting ? (
@@ -371,9 +380,14 @@ export function EducationPipelinePage() {
                             <p className="text-muted-foreground">
                               Lead: <strong className="text-foreground">{deal.leadDisplayName ?? deal.leadId}</strong>
                             </p>
+                            {deal.ownerUserId && (
+                              <p className="text-muted-foreground">
+                                Phụ trách: <span className="font-medium text-foreground">{resolveAssigneeDisplayName(deal.ownerUserId, assigneeDirectory, { currentUserId: session.context?.userId })}</span>
+                              </p>
+                            )}
                             {deal.canonicalLeadStatus && (
                               <div className="flex items-center gap-1.5">
-                                <span className="text-muted-foreground">CE-1:</span>
+                                <span className="text-muted-foreground">Trạng thái Lead:</span>
                                 <StatusBadge value={deal.canonicalLeadStatus} />
                               </div>
                             )}

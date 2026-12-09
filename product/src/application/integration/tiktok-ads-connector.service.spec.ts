@@ -246,4 +246,66 @@ describe('TikTokAdsConnectorService', () => {
     expect(preview.persistence.mode).toBe('campaign_discovery_preview');
     expect(preview.syncOutcome).toBe('acquisition_preview');
   });
+
+  it('scopes start_date from persisted reporting_window checkpoint on incremental restart and fences concurrent checkpoint leases (§8)', async () => {
+    const store: AdsReportingStore = {
+      record: vi.fn(async (input) => ({ ...input, id: 'obs-tt-inc', observedAt: '2026-12-08T01:00:00.000Z' })),
+      recordDelivery: vi.fn(async () => ({ duplicate: false })),
+      revise: vi.fn(async () => ({ revision: 1, conflict: false })),
+      list: vi.fn(async () => []),
+    };
+    const checkpoints = new InMemoryConnectorCheckpointStore();
+    const { source, broker, recorder } = makeHarness('live', true);
+    const reportUrls: string[] = [];
+    const fetcher = vi.fn<TikTokAdsHttpFetcher>(async (url) => {
+      if (url.includes('/open_api/v1.3/report/integrated/get/')) {
+        reportUrls.push(url);
+        return {
+          status: 200,
+          ok: true,
+          json: async () => ({
+            code: 0,
+            message: 'OK',
+            data: {
+              currency: 'VND',
+              timezone: 'Asia/Ho_Chi_Minh',
+              list: [{
+                dimensions: { campaign_id: 'tt-inc', stat_time_day: '2026-12-07 00:00:00', campaign_name: 'TikTok Inc' },
+                metrics: { impressions: '1200', clicks: '45', spend: '350000' },
+              }],
+            },
+          }),
+        };
+      }
+      return { status: 200, ok: true, json: async () => ({ code: 0, message: 'OK', data: { list: [{ campaign_id: 'tt-inc' }] } }) };
+    });
+
+    const runtime = () => ({ deploymentMode: 'pilot' as const, providerExecutionMode: 'live' as const, liveProvidersAuthorized: true });
+    const service1 = new TikTokAdsConnectorService(
+      source, broker, fetcher, runtime, () => new Date('2026-12-08T01:00:00.000Z'), recorder, new AdsConnectorDestinationBridge(store, checkpoints),
+    );
+    await service1.validateAndConnect(adminCtx, { advertiserId: '7000000001', accessToken: TOKEN_V1 });
+
+    // Run 1: cold start uses 6-day default window (2026-12-02..2026-12-08)
+    const run1 = await service1.syncCampaigns(adminCtx, CONNECTION_ID, { limit: 10 });
+    expect(run1.cursorWatermark).toBe('tiktok-ads:period:2026-12-07');
+    expect(new URL(reportUrls[0]!).searchParams.get('start_date')).toBe('2026-12-02');
+
+    // Independent restart: new instance scopes start_date from persisted checkpoint (2026-12-07 - 2d = 2026-12-05)
+    const service2 = new TikTokAdsConnectorService(
+      source, broker, fetcher, runtime, () => new Date('2026-12-09T01:00:00.000Z'), recorder, new AdsConnectorDestinationBridge(store, checkpoints),
+    );
+    await service2.syncCampaigns(adminCtx, CONNECTION_ID, { limit: 10, lookbackDays: 2 });
+    expect(new URL(reportUrls[1]!).searchParams.get('start_date')).toBe('2026-12-05');
+    expect(new URL(reportUrls[1]!).searchParams.get('end_date')).toBe('2026-12-09');
+
+    // Concurrent lease contention -> fenced with CHECKPOINT_LEASE_CONFLICT
+    const foreignLease = await checkpoints.claimLease(
+      { workspaceId: adminCtx.workspaceId, connectionId: CONNECTION_ID, connectorId: TIKTOK_ADS_CONNECTOR_ID, resourceScope: '7000000001' },
+      { leaseOwner: 'other-worker', ttlMs: 30_000 },
+    );
+    expect(foreignLease).not.toBeNull();
+    await expect(service2.syncCampaigns(adminCtx, CONNECTION_ID, { limit: 10 }))
+      .rejects.toMatchObject({ code: 'CHECKPOINT_LEASE_CONFLICT', status: 409 });
+  });
 });

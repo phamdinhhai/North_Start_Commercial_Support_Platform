@@ -3,6 +3,14 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { AuthContext } from '../../ports/auth';
 import type { SystemUserTokenBundle } from '../../ports/connector-credential-bundle';
 import { AdsConnectorDestinationBridge } from '../../application/integration/ads-connector-destination.bridge';
+import {
+  GOOGLE_ADS_OAUTH_CONNECTOR_ID,
+  GoogleAdsOAuthConnectorService,
+} from '../../application/integration/google-ads-oauth-connector.service';
+import {
+  META_ADS_OAUTH_CONNECTOR_ID,
+  MetaAdsOAuthConnectorService,
+} from '../../application/integration/meta-ads-oauth-connector.service';
 import { PgCredentialBroker } from '../integration/pg-credential-broker';
 import { PgLiveAdsAuthority } from '../integration/pg-live-ads-authority';
 import { PgLiveAdsReportingAdapter } from '../integration/pg-live-ads-reporting.adapter';
@@ -362,5 +370,89 @@ suite('PgConnectorCheckpointStore & Ads Reporting Revision PG16 integration (mig
     expect(
       await bridge2.readCheckpointWatermark(workspaceId, conn.id, 'meta-system-user-token', accountScope),
     ).toBe('meta-ads:period:2026-12-07');
+  });
+
+  it('proves PG16 incremental acquisition resume after restart, malformed row quarantine preventing checkpoint advance, and lease fencing (§8)', async () => {
+    const runtime = () => ({ deploymentMode: 'pilot' as const, providerExecutionMode: 'live' as const, liveProvidersAuthorized: true });
+    const sourcePort = {
+      createConnection: (ctx: AuthContext, input: Parameters<PgSourceIntegrationStore['createConnection']>[1]) => source.createConnection(ctx, input),
+      connection: async (ctx: AuthContext, id: string) => {
+        const found = await source.getConnection(ctx.workspaceId, id);
+        if (!found) throw new Error('CONNECTION_NOT_FOUND');
+        return found;
+      },
+      revokeConnection: (ctx: AuthContext, id: string) => source.revokeConnection(ctx, id),
+    };
+    const liveRecorder = {
+      bindReportingAccount: (ctx: AuthContext, input: Parameters<PgLiveAdsAuthority['bindReportingAccount']>[2]) => authority.bindReportingAccount(db, ctx, input),
+      revokeBinding: (ctx: AuthContext, connectionId: string) => authority.revokeBinding(ctx, connectionId),
+    };
+
+    // A. Meta Ads OAuth: Run 1 commits durable PG checkpoint, malformed row refuses advance, independent restart resumes with time_range, lease fenced
+    const metaUrls: string[] = [];
+    const metaFetcher = async (url: string) => {
+      if (url.includes('/insights')) {
+        metaUrls.push(url);
+        return {
+          status: 200, ok: true,
+          json: async () => ({ data: [{ campaign_id: 'cmp-m-int', campaign_name: 'Meta PG Inc', date_start: '2026-12-07', date_stop: '2026-12-07', account_currency: 'USD', impressions: '800', clicks: '30', spend: '22.00' }] }),
+        };
+      }
+      return { status: 200, ok: true, json: async () => ({ data: [{ id: 'cmp-m-int', name: 'Meta PG Inc', status: 'ACTIVE' }] }) };
+    };
+
+    const metaBridge1 = new AdsConnectorDestinationBridge(new PgLiveAdsReportingAdapter(db), new PgConnectorCheckpointStore(db));
+    const metaSvc1 = new MetaAdsOAuthConnectorService(sourcePort, broker, metaFetcher, runtime, () => new Date('2026-12-08T01:00:00.000Z'), liveRecorder, metaBridge1);
+    const metaConn = await metaSvc1.validateAndConnect(adminCtx, { adAccountId: '8800202', accessToken: `EAA_pg_inc_${randomUUID().replace(/-/g, '')}` });
+    const metaRun1 = await metaSvc1.syncCampaigns(adminCtx, metaConn.connectionId, { limit: 10 });
+    expect(metaRun1.cursorWatermark).toBe('meta-ads:period:2026-12-07');
+    expect(new URL(metaUrls[0]!).searchParams.get('time_range')).toBeNull();
+
+    // Malformed row batch on PG bridge MUST increment invalidReportingRows/quarantinedRows and NOT advance PG checkpoint
+    const badBatch = await metaBridge1.persistBatch({
+      workspaceId, connectionId: metaConn.connectionId, connectorId: META_ADS_OAUTH_CONNECTOR_ID, provider: 'meta-ads',
+      advertiserScope: 'act_8800202', credentialVersion: metaConn.credentialVersion, executionMode: 'live',
+      rows: [
+        { campaign_id: 'cmp-m-ok', date_start: '2026-12-10', date_stop: '2026-12-10', account_currency: 'USD', impressions: '100', spend: '5.00' },
+        { campaign_id: 'cmp-m-bad', date_start: '2026-12-10', date_stop: '2026-12-10', account_currency: 'USD', spend: '-99.00' },
+      ],
+      queryShape: 'meta_ads.oauth.insights.daily', syncedAt: '2026-12-10T01:00:00.000Z',
+    });
+    expect(badBatch).toMatchObject({ validReportingRows: 1, invalidReportingRows: 1, quarantinedRows: 1, checkpointAdvanced: false, cursorWatermark: null });
+
+    // Independent restart: brand-new PG stores + connector reads persisted 2026-12-07 checkpoint -> sends incremental time_range
+    const cpStoreFresh = new PgConnectorCheckpointStore(db);
+    const metaSvc2 = new MetaAdsOAuthConnectorService(sourcePort, broker, metaFetcher, runtime, () => new Date('2026-12-09T01:00:00.000Z'), liveRecorder, new AdsConnectorDestinationBridge(new PgLiveAdsReportingAdapter(db), cpStoreFresh));
+    await metaSvc2.syncCampaigns(adminCtx, metaConn.connectionId, { limit: 10, lookbackDays: 2 });
+    expect(new URL(metaUrls[1]!).searchParams.get('time_range')).toBe(JSON.stringify({ since: '2026-12-05', until: '2026-12-09' }));
+
+    // Concurrent lease contention on PG checkpoint store -> fenced with CHECKPOINT_LEASE_CONFLICT
+    const metaKey = { workspaceId, connectionId: metaConn.connectionId, connectorId: META_ADS_OAUTH_CONNECTOR_ID, resourceScope: 'act_8800202' };
+    const heldLease = await cpStoreFresh.claimLease(metaKey, { leaseOwner: 'pg-worker-1', ttlMs: 30_000 });
+    expect(heldLease).not.toBeNull();
+    await expect(metaSvc2.syncCampaigns(adminCtx, metaConn.connectionId, { limit: 10 })).rejects.toMatchObject({ code: 'CHECKPOINT_LEASE_CONFLICT', status: 409 });
+    expect(await cpStoreFresh.releaseLease(metaKey, heldLease!.leaseToken)).toBe(true);
+
+    // B. Google Ads OAuth: Run 1 commits durable PG checkpoint, independent restart sends GAQL WHERE segments.date >= '2026-12-05'
+    const gaqlQueries: string[] = [];
+    const gadsFetcher = async (_url: string, init: { readonly body: string }) => {
+      const parsed = JSON.parse(init.body) as { query: string };
+      gaqlQueries.push(parsed.query);
+      if (parsed.query.endsWith('LIMIT 1')) return { status: 200, ok: true, json: async () => ({ results: [{ campaign: { id: 'g-int', name: 'Search', status: 'ENABLED' } }] }) };
+      return {
+        status: 200, ok: true,
+        json: async () => ({ results: [{ campaign: { id: 'g-int', name: 'Search', status: 'ENABLED' }, segments: { date: '2026-12-07' }, customer: { currencyCode: 'USD', timeZone: 'UTC' }, metrics: { impressions: '300', clicks: '15', costMicros: '900000' } }] }),
+      };
+    };
+    const gadsSvc1 = new GoogleAdsOAuthConnectorService(sourcePort, broker, gadsFetcher, runtime, () => new Date('2026-12-08T02:00:00.000Z'), liveRecorder, new AdsConnectorDestinationBridge(new PgLiveAdsReportingAdapter(db), new PgConnectorCheckpointStore(db)));
+    const gadsConn = await gadsSvc1.validateAndConnect(adminCtx, { customerId: '8800202020', developerToken: 'gads_pg_dev_token_012345', accessToken: `ya29_pg_inc_${randomUUID().replace(/-/g, '')}` });
+    const gadsRun1 = await gadsSvc1.syncCampaigns(adminCtx, gadsConn.connectionId, { limit: 10 });
+    expect(gadsRun1.cursorWatermark).toBe('google-ads:period:2026-12-07');
+    expect(gaqlQueries[1]).not.toContain('WHERE segments.date >=');
+
+    const gadsSvc2 = new GoogleAdsOAuthConnectorService(sourcePort, broker, gadsFetcher, runtime, () => new Date('2026-12-09T02:00:00.000Z'), liveRecorder, new AdsConnectorDestinationBridge(new PgLiveAdsReportingAdapter(db), new PgConnectorCheckpointStore(db)));
+    await gadsSvc2.syncCampaigns(adminCtx, gadsConn.connectionId, { limit: 10, lookbackDays: 2 });
+    expect(gaqlQueries[2]).toContain("WHERE segments.date >= '2026-12-05'");
+    expect(await cpStoreFresh.getCheckpoint({ workspaceId, connectionId: gadsConn.connectionId, connectorId: GOOGLE_ADS_OAUTH_CONNECTOR_ID, resourceScope: '8800202020' })).not.toBeNull();
   });
 });

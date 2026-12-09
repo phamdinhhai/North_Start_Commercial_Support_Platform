@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { ArrowLeft, ArrowRight, Plug, ShieldAlert } from 'lucide-react';
 import { HttpError } from 'ra-core';
 import { Button } from '@/components/ui/button';
@@ -11,58 +11,18 @@ import type { DiscoveredPancakePage } from '@/api/crm-types';
 import type { ConnectorManifest, ProviderCatalogEntry } from './ProviderCatalog';
 import { clearSecretFieldValues, ConnectorFieldInput, initialFieldValues, resolveAccountId, syntheticProfileByConnector, syntheticProfileByProvider } from './ConnectorFieldInput';
 import {
+  DIRECT_CREDENTIAL_CONNECTORS,
   formatConnectError,
   resolveValidatedResourceId,
   type DirectConnectResult,
-  type DirectCredentialSpec,
   type IntegrationSyncResult,
 } from './connect-wizard-helpers';
 import { PancakePageDiscoveryPanel } from './PancakePageDiscoveryPanel';
 import { ConnectWizardDoneStep, ConnectWizardPrerequisitesStep, ConnectWizardSyncStep } from './ConnectWizardSteps';
+import { isStrategicOAuthConnector, OAuthConnectStep } from './OAuthConnectStep';
 
 const PANCAKE_PAGE_TOKEN_CONNECTOR_ID = 'pancake-page-token-api';
-const PANCAKE_REMOTE_MCP_CONNECTOR_ID = 'pancake-remote-mcp';
-const PANCAKE_POS_CONNECTOR_ID = 'pancake-pos-api';
-const HUBSPOT_PRIVATE_APP_CONNECTOR_ID = 'hubspot-private-app';
-const META_SYSTEM_USER_CONNECTOR_ID = 'meta-system-user-token';
-
-const DIRECT_CREDENTIAL_CONNECTORS: Readonly<Record<string, DirectCredentialSpec>> = {
-  [PANCAKE_PAGE_TOKEN_CONNECTOR_ID]: {
-    defaultEndpoint: '/v1/integrations/connectors/pancake-token/connect',
-    requiredFields: ['pageId', 'pageAccessToken'],
-    optionalSyntheticBaseUrl: true,
-    missingMessage: 'Vui lòng nhập đầy đủ Page ID và Pancake Page Access Token.',
-    resourceLabel: 'Trang',
-  },
-  [PANCAKE_REMOTE_MCP_CONNECTOR_ID]: {
-    defaultEndpoint: '/v1/integrations/pancake-mcp/connect',
-    requiredFields: ['pageId', 'mcpServerUrl', 'mcpToken'],
-    optionalSyntheticBaseUrl: false,
-    missingMessage: 'Vui lòng nhập đầy đủ Page ID, Pancake Remote MCP URL và MCP Access Token.',
-    resourceLabel: 'Trang',
-  },
-  [PANCAKE_POS_CONNECTOR_ID]: {
-    defaultEndpoint: '/v1/integrations/connectors/pancake-pos/connect',
-    requiredFields: ['shopId', 'posApiKey'],
-    optionalSyntheticBaseUrl: true,
-    missingMessage: 'Vui lòng nhập đầy đủ Pancake POS Shop ID và API Key.',
-    resourceLabel: 'Cửa hàng POS',
-  },
-  [HUBSPOT_PRIVATE_APP_CONNECTOR_ID]: {
-    defaultEndpoint: '/v1/integrations/connectors/hubspot-private-app/connect',
-    requiredFields: ['portalId', 'privateAppToken'],
-    optionalSyntheticBaseUrl: true,
-    missingMessage: 'Vui lòng nhập đầy đủ HubSpot Portal ID và Private App Access Token.',
-    resourceLabel: 'HubSpot Portal',
-  },
-  [META_SYSTEM_USER_CONNECTOR_ID]: {
-    defaultEndpoint: '/v1/integrations/connectors/meta-system-user/connect',
-    requiredFields: ['adAccountId', 'systemUserToken'],
-    optionalSyntheticBaseUrl: true,
-    missingMessage: 'Vui lòng nhập đầy đủ Meta Ad Account ID và System User Access Token.',
-    resourceLabel: 'Tài khoản quảng cáo Meta',
-  },
-};
+const PANCAKE_TOKEN_CONNECT_ENDPOINT = '/v1/integrations/connectors/pancake-token/connect';
 
 function formatSyncError(cause: unknown): string {
   if (cause instanceof HttpError) {
@@ -82,12 +42,20 @@ type WizardStep = 'prerequisites' | 'configure' | 'sync' | 'done';
 export interface ConnectWizardProps {
   readonly provider: ProviderCatalogEntry;
   readonly initialConnectorId?: string;
+  readonly initialOAuthGrantId?: string | null;
   readonly environment: 'isolated-synthetic' | 'pilot' | 'production';
   readonly onClose: () => void;
   readonly onConnected: () => void;
 }
 
-export function ConnectWizard({ provider, initialConnectorId, environment, onClose, onConnected }: ConnectWizardProps) {
+export function ConnectWizard({
+  provider,
+  initialConnectorId,
+  initialOAuthGrantId = null,
+  environment,
+  onClose,
+  onConnected,
+}: ConnectWizardProps) {
   const { session } = useSession();
   const isAdmin = NorthStartPermissionProvider.canAdmin(session);
   const connectors = provider.connectors ?? [];
@@ -98,6 +66,7 @@ export function ConnectWizard({ provider, initialConnectorId, environment, onClo
   const directSpec = selectedConnector ? DIRECT_CREDENTIAL_CONNECTORS[selectedConnector.connectorId] : undefined;
   const hasDirectConnectEndpoint = Boolean(directSpec || selectedConnector?.connectEndpoint);
   const isPancakePageToken = selectedConnector?.connectorId === PANCAKE_PAGE_TOKEN_CONNECTOR_ID;
+  const isStrategicOAuth = isStrategicOAuthConnector(selectedConnector?.connectorId);
 
   const syntheticProfile = selectedConnector
     ? syntheticProfileByConnector[selectedConnector.connectorId]
@@ -114,7 +83,9 @@ export function ConnectWizard({ provider, initialConnectorId, environment, onClo
     && Boolean(selectedConnector?.implemented) && Boolean(selectedConnector?.syncExecutable) && Boolean(selectedConnector?.connectEndpoint)
     && (selectedConnector?.blockerClass === 'OWNER_AUTHORIZATION_REQUIRED' || selectedConnector?.blockerClass === 'LIVE_VERIFICATION_REQUIRED' || selectedConnector?.blockerClass === 'OPERATIONALLY_READY');
 
-  const [step, setStep] = useState<WizardStep>('prerequisites');
+  const [step, setStep] = useState<WizardStep>(() => (initialOAuthGrantId ? 'configure' : 'prerequisites'));
+  const [pendingGrantId, setPendingGrantId] = useState<string | null>(initialOAuthGrantId);
+  const [showTokenFallback, setShowTokenFallback] = useState(!isStrategicOAuth);
   const [fieldValues, setFieldValues] = useState<Record<string, string>>(() => initialFieldValues(selectedConnector, syntheticProfile));
   const [discoveredPages, setDiscoveredPages] = useState<readonly DiscoveredPancakePage[]>([]);
   const [discoveringPages, setDiscoveringPages] = useState(false);
@@ -167,6 +138,8 @@ export function ConnectWizard({ provider, initialConnectorId, environment, onClo
     asyncEpochRef.current += 1;
     setSelectedConnectorId(next.connectorId);
     setFieldValues(initialFieldValues(next, syntheticProfileByConnector[next.connectorId]));
+    setPendingGrantId(null);
+    setShowTokenFallback(!isStrategicOAuthConnector(next.connectorId));
     setDiscoveredPages([]);
     setDiscoveringPages(false);
     setDiscoveryError('');
@@ -193,6 +166,15 @@ export function ConnectWizard({ provider, initialConnectorId, environment, onClo
     setError('');
     setStep('prerequisites');
   }
+
+  const handleOAuthActivated = useCallback((activated: DirectConnectResult) => {
+    setCreatedConnectionId(activated.connectionId);
+    setValidatedConnection(activated);
+    setSyncIdempotencyKey(crypto.randomUUID());
+    setSyncResult(null);
+    onConnected();
+    setStep('sync');
+  }, [onConnected]);
 
   async function discoverPancakePages() {
     if (discoveringPages || pending || !isPancakePageToken) return;
@@ -260,7 +242,7 @@ export function ConnectWizard({ provider, initialConnectorId, environment, onClo
       setError('');
       try {
         const connected = await northStart.request<DirectConnectResult>(
-          selectedConnector.connectEndpoint || directSpec!.defaultEndpoint,
+          selectedConnector.connectEndpoint || directSpec?.defaultEndpoint || PANCAKE_TOKEN_CONNECT_ENDPOINT,
           { method: 'POST', body: JSON.stringify(payload), redirectOnForbidden: false },
         );
         if (!isCurrentAsyncRun(ticket, epoch)) return;
@@ -340,9 +322,11 @@ export function ConnectWizard({ provider, initialConnectorId, environment, onClo
   const canConfigureConnection = isAdmin && (
     (hasDirectConnectEndpoint && (connectorLiveReady || connectorLiveConfigurable || canCreateSyntheticConnection))
     || (canCreateSyntheticConnection && Boolean(syntheticProfile))
+    || (isStrategicOAuth && Boolean(pendingGrantId))
   );
   const activePrerequisites = selectedConnector?.prerequisites.length ? selectedConnector.prerequisites : provider.missingPrerequisites;
   const validatedResourceId = resolveValidatedResourceId(validatedConnection);
+  const renderDirectForm = !isStrategicOAuth || (showTokenFallback && !pendingGrantId);
 
   return (
     <section
@@ -390,13 +374,26 @@ export function ConnectWizard({ provider, initialConnectorId, environment, onClo
             <p className="text-xs text-muted-foreground">
               Tạo kết nối thuộc không gian làm việc hiện tại cho nền tảng <strong>{provider.name}</strong>{selectedConnector ? ` (${selectedConnector.displayName})` : ''}. Mọi quyền truy cập được giới hạn chỉ đọc trong phạm vi tài khoản đã chọn.
             </p>
+            {isStrategicOAuth && selectedConnector && (
+              <OAuthConnectStep
+                connectorId={selectedConnector.connectorId}
+                pendingGrantId={pendingGrantId}
+                onClearGrant={() => setPendingGrantId(null)}
+                onActivated={handleOAuthActivated}
+                onShowTokenFallback={setShowTokenFallback}
+                showTokenFallback={showTokenFallback}
+              />
+            )}
             {selectedConnector?.runtimeLocation === 'local-companion' && (
               <p className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-950" data-testid="wizard-companion-notice">
                 Local Companion chạy cục bộ trên máy trạm được cấp phép; không lưu mật khẩu tài khoản cá nhân trên máy chủ North Start.
               </p>
             )}
-            {selectedConnector && selectedConnector.fields.length > 0 ? (
+            {renderDirectForm && selectedConnector && selectedConnector.fields.length > 0 ? (
               <form className="space-y-3" onSubmit={event => { event.preventDefault(); void createConnection(); }}>
+                {isStrategicOAuth && (
+                  <p className="text-xs font-medium text-muted-foreground">Dán token trực tiếp (phương án dự phòng khi OAuth hệ thống chưa cấu hình):</p>
+                )}
                 {selectedConnector.fields
                   .filter(field => !((directSpec?.optionalSyntheticBaseUrl || !field.required) && environment !== 'isolated-synthetic' && field.name === 'baseUrl'))
                   .map(field => {
@@ -426,7 +423,7 @@ export function ConnectWizard({ provider, initialConnectorId, environment, onClo
                   <Button type="submit" size="sm" disabled={pending}>{pending ? 'Đang tạo kết nối…' : 'Xác nhận & Tạo kết nối'} <ArrowRight className="ml-1 size-4" /></Button>
                 </div>
               </form>
-            ) : syntheticProfile ? (
+            ) : renderDirectForm && syntheticProfile ? (
               <>
                 <div className="max-w-md space-y-1.5">
                   <Label htmlFor="wizard-account-id">{syntheticProfile.accountLabel}</Label>
@@ -437,7 +434,11 @@ export function ConnectWizard({ provider, initialConnectorId, environment, onClo
                   <Button type="button" size="sm" disabled={pending} onClick={() => void createConnection()}>{pending ? 'Đang tạo kết nối…' : 'Xác nhận & Tạo kết nối'} <ArrowRight className="ml-1 size-4" /></Button>
                 </div>
               </>
-            ) : null}
+            ) : (
+              <div className="flex flex-wrap gap-2 pt-1">
+                <Button type="button" variant="outline" size="sm" onClick={handleBackToPrerequisites}><ArrowLeft className="mr-1 size-4" /> Quay lại</Button>
+              </div>
+            )}
           </div>
         ) : (
           <div className="mt-4 space-y-4 text-sm" data-testid="connect-wizard-live-fallback">

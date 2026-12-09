@@ -16,6 +16,12 @@ import {
   formatAdsSyncNextAction,
   type AdsBridgePersistResult,
 } from './ads-connector-destination.bridge';
+import {
+  buildSyncLeaseOwner,
+  DEFAULT_CHECKPOINT_LEASE_TTL_MS,
+  isCheckpointLeaseConflict,
+  normalizeLookbackDays,
+} from './connector-checkpoint-window';
 import { AesGcmCredentialBroker, deriveCustodyKeyFromEnv } from './aes-gcm-credential-broker';
 
 export const TIKTOK_ADS_CONNECTOR_SERVICE = Symbol('TIKTOK_ADS_CONNECTOR_SERVICE');
@@ -33,6 +39,7 @@ export type TikTokAdsConnectorErrorCode =
   | 'UNAUTHORIZED' | 'FORBIDDEN' | 'INPUT_INVALID' | 'PROVIDER_EXECUTION_DISABLED'
   | 'BASE_URL_NOT_ALLOWED' | 'TOKEN_VALIDATION_FAILED' | 'CONNECTION_NOT_FOUND'
   | 'CONNECTION_REVOKED' | 'CREDENTIAL_REVOKED' | 'CREDENTIAL_VERSION_CONFLICT'
+  | 'CHECKPOINT_LEASE_CONFLICT'
   | 'PROVIDER_UNAVAILABLE' | 'PROVIDER_RESPONSE_INVALID' | 'SOURCE_INTEGRATION_DISABLED';
 
 export class TikTokAdsConnectorError extends Error {
@@ -54,7 +61,10 @@ export interface TikTokLiveAdsBindingRecorder {
 }
 export interface ConnectTikTokAdsInput { readonly advertiserId: string; readonly accessToken: string; readonly baseUrl?: string; }
 export interface RotateTikTokAdsInput { readonly accessToken: string; readonly baseUrl?: string; readonly expectedVersion?: number; }
-export interface SyncTikTokAdsInput { readonly limit?: number; readonly accountCurrency?: string; readonly accountTimezone?: string; }
+export interface SyncTikTokAdsInput {
+  readonly limit?: number; readonly accountCurrency?: string; readonly accountTimezone?: string;
+  readonly lookbackDays?: number; readonly leaseOwner?: string; readonly leaseTtlMs?: number;
+}
 export interface TikTokAdsConnectionResult {
   readonly connectionId: string; readonly provider: 'tiktok-ads'; readonly connectorId: typeof TIKTOK_ADS_CONNECTOR_ID;
   readonly authStrategy: 'oauth2-bundle'; readonly advertiserId: string; readonly credentialVersion: number;
@@ -96,6 +106,7 @@ const SOURCE_ERROR_MAP: Readonly<Record<string, [TikTokAdsConnectorErrorCode, nu
 const SYNC_ERROR_MAP: Readonly<Record<string, [IntegrationSyncError['code'], number]>> = {
   CREDENTIAL_REVOKED: ['REAUTHORIZATION_REQUIRED', 409], CONNECTION_REVOKED: ['REAUTHORIZATION_REQUIRED', 409],
   TOKEN_VALIDATION_FAILED: ['REAUTHORIZATION_REQUIRED', 409], PROVIDER_EXECUTION_DISABLED: ['PROVIDER_EXECUTION_DISABLED', 403],
+  CHECKPOINT_LEASE_CONFLICT: ['SYNC_LEASE_CONFLICT', 409],
   UNAUTHORIZED: ['UNAUTHORIZED', 401], FORBIDDEN: ['FORBIDDEN', 403],
   CONNECTION_NOT_FOUND: ['CONNECTION_NOT_FOUND', 404], SOURCE_INTEGRATION_DISABLED: ['SOURCE_INTEGRATION_DISABLED', 404],
 };
@@ -232,68 +243,91 @@ export class TikTokAdsConnectorService {
     if (!Number.isSafeInteger(limit) || limit < 1 || limit > MAX_CAMPAIGNS_PER_SYNC) {
       throw new TikTokAdsConnectorError('INPUT_INVALID', 400, `limit must be between 1 and ${MAX_CAMPAIGNS_PER_SYNC}`);
     }
+    let lookbackDays: number;
+    try { lookbackDays = normalizeLookbackDays(input.lookbackDays); }
+    catch (err) { throw new TikTokAdsConnectorError('INPUT_INVALID', 400, (err as Error).message); }
     const connection = await this.loadActiveConnection(actor, connectionId);
     this.assertConnectionExecutionMode(connection, executionMode);
     const lease = await this.resolveLease(actor, connection, 'sync', executionMode);
     const baseUrl = resolveAllowedTikTokAdsBaseUrl(executionMode, lease.bundle.baseUrl);
-
     const syncedAtDate = this.now();
     const syncedAt = syncedAtDate.toISOString();
-    const report = await this.fetchIntegratedReport(baseUrl, connection.pageId, lease.bundle.accessToken, limit, syncedAtDate);
-    const hasReportRows = report.rows.length > 0;
-    const rows = hasReportRows
-      ? report.rows
-      : (await this.fetchCampaignList(baseUrl, connection.pageId, lease.bundle.accessToken, limit)).slice(0, limit);
-    const queryShape = hasReportRows ? 'tiktok_ads.oauth.report_integrated.daily' : 'tiktok_ads.oauth.campaigns';
-    const persistence = await this.destinationBridge.persistBatch({
-      workspaceId: actor.workspaceId,
-      connectionId: connection.id,
-      connectorId: TIKTOK_ADS_CONNECTOR_ID,
-      provider: 'tiktok-ads',
-      advertiserScope: connection.pageId,
-      credentialVersion: lease.metadata.credentialVersion,
-      executionMode,
-      rows,
-      accountCurrency: report.currency ?? input.accountCurrency ?? null,
-      accountTimezone: report.timezone ?? input.accountTimezone ?? null,
-      queryShape,
-      syncedAt,
-    });
-    return {
-      connectionId: connection.id, provider: 'tiktok-ads', connectorId: TIKTOK_ADS_CONNECTOR_ID,
-      advertiserId: connection.pageId, executionMode, campaignsCount: rows.length,
-      attributionState: 'UNKNOWN', adMutationsAttempted: 0, completeness: 'UNKNOWN', syncedAt,
-      persistence, syncOutcome: persistence.syncOutcome, cursorWatermark: persistence.cursorWatermark,
+    const cpKey = {
+      workspaceId: actor.workspaceId, connectionId: connection.id,
+      connectorId: TIKTOK_ADS_CONNECTOR_ID, resourceScope: connection.pageId,
     };
+    const leaseOwner = buildSyncLeaseOwner(TIKTOK_ADS_CONNECTOR_ID, actor.userId, input.leaseOwner);
+    const leaseTtlMs = input.leaseTtlMs ?? DEFAULT_CHECKPOINT_LEASE_TTL_MS;
+
+    try {
+      return await this.destinationBridge.withCheckpointLease(cpKey, leaseOwner, leaseTtlMs, async (checkpointLease) => {
+        const inc = await this.destinationBridge.readIncrementalWindow(cpKey, { now: syncedAtDate, lookbackDays });
+        const report = await this.fetchIntegratedReport(
+          baseUrl, connection.pageId, lease.bundle.accessToken, limit, syncedAtDate,
+          inc.reportingSinceDate, inc.reportingUntilDate,
+        );
+        const hasReportRows = report.rows.length > 0;
+        const rows = hasReportRows
+          ? report.rows
+          : (await this.fetchCampaignList(baseUrl, connection.pageId, lease.bundle.accessToken, limit)).slice(0, limit);
+        const queryShape = hasReportRows ? 'tiktok_ads.oauth.report_integrated.daily' : 'tiktok_ads.oauth.campaigns';
+        const persistence = await this.destinationBridge.persistBatch({
+          workspaceId: actor.workspaceId, connectionId: connection.id, connectorId: TIKTOK_ADS_CONNECTOR_ID,
+          provider: 'tiktok-ads', advertiserScope: connection.pageId, credentialVersion: lease.metadata.credentialVersion,
+          executionMode, rows, accountCurrency: report.currency ?? input.accountCurrency ?? null,
+          accountTimezone: report.timezone ?? input.accountTimezone ?? null, queryShape, syncedAt, checkpointLease,
+        });
+        return {
+          connectionId: connection.id, provider: 'tiktok-ads', connectorId: TIKTOK_ADS_CONNECTOR_ID,
+          advertiserId: connection.pageId, executionMode, campaignsCount: rows.length,
+          attributionState: 'UNKNOWN', adMutationsAttempted: 0, completeness: 'UNKNOWN', syncedAt,
+          persistence, syncOutcome: persistence.syncOutcome, cursorWatermark: persistence.cursorWatermark,
+        };
+      });
+    } catch (error) {
+      if (isCheckpointLeaseConflict(error)) {
+        throw new TikTokAdsConnectorError('CHECKPOINT_LEASE_CONFLICT', 409, 'CHECKPOINT_LEASE_CONFLICT: Checkpoint lease held by another active sync');
+      }
+      throw error;
+    }
   }
 
   private async fetchIntegratedReport(
-    baseUrl: string,
-    advertiserId: string,
-    token: string,
-    pageSize: number,
-    nowDate: Date,
+    baseUrl: string, advertiserId: string, token: string, pageSize: number, nowDate: Date,
+    reportingSinceDate: string | null = null, reportingUntilDate: string | null = null,
   ): Promise<{ readonly rows: unknown[]; readonly currency: string | null; readonly timezone: string | null }> {
-    const endDate = nowDate.toISOString().slice(0, 10);
-    const startDate = new Date(nowDate.getTime() - 6 * 86_400_000).toISOString().slice(0, 10);
-    const url = new URL('/open_api/v1.3/report/integrated/get/', baseUrl);
-    url.searchParams.set('advertiser_id', advertiserId);
-    url.searchParams.set('report_type', 'BASIC');
-    url.searchParams.set('data_level', 'AUCTION_CAMPAIGN');
-    url.searchParams.set('dimensions', JSON.stringify(['campaign_id', 'stat_time_day']));
-    url.searchParams.set('metrics', JSON.stringify(['impressions', 'clicks', 'spend', 'conversion', 'cpc', 'cpm', 'ctr']));
-    url.searchParams.set('start_date', startDate);
-    url.searchParams.set('end_date', endDate);
-    url.searchParams.set('page_size', String(pageSize));
-    const payload = await this.executeBoundedGet(url.toString(), token);
-    const data = this.unwrapTikTokData(payload, 'TikTok integrated report response missing data.list array');
-    const currencyRaw = data.currency ?? data.advertiser_currency;
-    const timezoneRaw = data.timezone ?? data.advertiser_timezone;
-    return {
-      rows: data.list.slice(0, pageSize),
-      currency: typeof currencyRaw === 'string' && currencyRaw.trim() ? currencyRaw.trim() : null,
-      timezone: typeof timezoneRaw === 'string' && timezoneRaw.trim() ? timezoneRaw.trim() : null,
-    };
+    const endDate = reportingUntilDate ?? nowDate.toISOString().slice(0, 10);
+    const startDate = reportingSinceDate ?? new Date(nowDate.getTime() - 6 * 86_400_000).toISOString().slice(0, 10);
+    const collected: unknown[] = [];
+    let currency: string | null = null;
+    let timezone: string | null = null;
+    for (let page = 1; page <= 10 && collected.length < pageSize; page += 1) {
+      const url = new URL('/open_api/v1.3/report/integrated/get/', baseUrl);
+      url.searchParams.set('advertiser_id', advertiserId);
+      url.searchParams.set('report_type', 'BASIC');
+      url.searchParams.set('data_level', 'AUCTION_CAMPAIGN');
+      url.searchParams.set('dimensions', JSON.stringify(['campaign_id', 'stat_time_day']));
+      url.searchParams.set('metrics', JSON.stringify(['impressions', 'clicks', 'spend', 'conversion', 'cpc', 'cpm', 'ctr']));
+      url.searchParams.set('start_date', startDate);
+      url.searchParams.set('end_date', endDate);
+      url.searchParams.set('page_size', String(pageSize));
+      if (page > 1) url.searchParams.set('page', String(page));
+      const payload = await this.executeBoundedGet(url.toString(), token);
+      const data = this.unwrapTikTokData(payload, 'TikTok integrated report response missing data.list array');
+      if (!currency) {
+        const raw = data.currency ?? data.advertiser_currency;
+        if (typeof raw === 'string' && raw.trim()) currency = raw.trim();
+      }
+      if (!timezone) {
+        const raw = data.timezone ?? data.advertiser_timezone;
+        if (typeof raw === 'string' && raw.trim()) timezone = raw.trim();
+      }
+      collected.push(...data.list);
+      const pageInfo = isRecord(data.page_info) ? data.page_info : null;
+      const totalPage = typeof pageInfo?.total_page === 'number' && Number.isSafeInteger(pageInfo.total_page) ? pageInfo.total_page : 1;
+      if (page >= totalPage || data.list.length === 0) break;
+    }
+    return { rows: collected.slice(0, pageSize), currency, timezone };
   }
 
   private async probeCampaigns(baseUrl: string, advertiserId: string, token: string): Promise<void> {
@@ -432,7 +466,7 @@ export class TikTokAdsSyncHandler implements ConnectorSyncHandler {
         connectorId: this.connectorId, state, recordsAcquired: synced.campaignsCount,
         counts: {
           pagesProcessed: 1, recordsAcquired: synced.campaignsCount, recordsPersisted: p.recordsPersisted,
-          newlyAdmitted: p.newlyAdmitted, duplicates: p.duplicates, failedRecords: p.failedRecords,
+          newlyAdmitted: p.newlyAdmitted, duplicates: p.duplicates, failedRecords: p.failedRecords + p.invalidReportingRows,
         },
         completeness: synced.completeness, credentialVersion: meta?.credentialVersion ?? null,
         syncOutcome: synced.syncOutcome, cursorWatermark: synced.cursorWatermark,

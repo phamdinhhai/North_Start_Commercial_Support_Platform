@@ -30,6 +30,9 @@ export const GOVERNED_ACTION_CAPABILITIES = Object.freeze([
 export type WorkflowAutomationCapability = (typeof GOVERNED_ACTION_CAPABILITIES)[number];
 export type WorkflowGovernedActionType = typeof GOVERNED_WORKFLOW_ACTION_TYPE;
 export type WorkflowGovernedActionStatus = 'open' | 'resolved' | 'cancelled';
+export type WorkflowWorkItemCreationMode =
+  | 'authoritative_pilot_work_item'
+  | 'audit_proposal_only';
 
 export const ACTIONABLE_OVERDUE_RULES: ReadonlySet<WorkflowRuleKey> = new Set([
   'OVERDUE_WORKITEM_ESCALATION',
@@ -54,6 +57,10 @@ export interface WorkflowGovernedActionRecord {
   readonly serviceIdentity: typeof WORKFLOW_AUTOMATION_SERVICE_IDENTITY;
   readonly capabilities: readonly WorkflowAutomationCapability[];
   readonly workerTopology: typeof WORKFLOW_WORKER_TOPOLOGY;
+  readonly workItemId: string | null;
+  readonly workItemCreationMode: WorkflowWorkItemCreationMode;
+  readonly workItemAssignedActor: string | null;
+  readonly workItemStatus: string | null;
   readonly title: string;
   readonly summary: string;
   readonly recommendedAction: string;

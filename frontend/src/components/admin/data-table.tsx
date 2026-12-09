@@ -31,7 +31,6 @@ import {
 import { ArrowDownAZ, ArrowUpZA } from "lucide-react";
 import get from "lodash/get";
 import { cn } from "@/lib/utils";
-import { Alert, AlertDescription } from "@/components/ui/alert";
 import {
   Table,
   TableBody,
@@ -270,9 +269,12 @@ const isPromise = (value: any): value is Promise<any> =>
   value && typeof value.then === "function";
 const DataTableEmpty = () => {
   return (
-    <Alert>
-      <AlertDescription>Không tìm thấy kết quả.</AlertDescription>
-    </Alert>
+    <div
+      className="rounded-lg border border-dashed bg-card px-4 py-6 text-center text-sm text-muted-foreground"
+      data-testid="datatable-empty"
+    >
+      Không tìm thấy kết quả.
+    </div>
   );
 };
 export interface DataTableProps<

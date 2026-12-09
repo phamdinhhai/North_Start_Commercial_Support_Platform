@@ -247,4 +247,83 @@ describe('R4 browser sessions', () => {
     expect(fallback.location).toBe(`${config.origin}/v1/app/`);
     expect(f.service.prepare({ cookie: f.cookie }, 'GET')).toMatchObject({ code: 'SESSION_EXPIRED' });
   });
+
+  it('establishes pre-membership OIDC session for unprovisioned user, isolates workspace access, and upgrades after membership grant (§12)', async () => {
+    const members = new InMemoryMembershipStore();
+    const auth = new OidcAuthenticator(
+      {
+        verify: async (token) => (token === 'new-emp-access'
+          ? { ok: true, principal: { issuer: config.oidc.issuer, subject: 'new-emp-sub' } }
+          : { ok: false, reason: 'signature' }),
+        verifyIdentityClaims: async (token) => (token === 'new-emp-access'
+          ? { ok: true, identity: { issuer: config.oidc.issuer, subject: 'new-emp-sub', email: 'new@northstart.vn', emailVerified: true } }
+          : { ok: false, reason: 'signature' }),
+      },
+      members,
+    );
+    let now = Date.now();
+    const exchange = vi.fn(async () => ({
+      accessToken: 'new-emp-access',
+      subject: 'new-emp-sub',
+      expiresAt: now + 300_000,
+    }));
+    const service = new BrowserSessionService(config, auth, exchange, () => now);
+
+    const start = service.begin(undefined, '/v1/app/#/invite/accept');
+    const state = new URL(start.location).searchParams.get('state')!;
+    const completed = await service.complete(
+      { state, code: 'emp-code' },
+      { cookie: pair(start.cookies[0]) },
+    );
+    expect(completed.location).toBe(`${config.origin}/v1/app/#/invite/accept`);
+    const preCookie = pair(completed.cookies[1]);
+
+    const preView = service.view({ cookie: preCookie }, null);
+    expect(preView).toMatchObject({
+      authenticated: true,
+      hasMembership: false,
+      pendingInvitationEligible: true,
+      preMembershipIdentity: { issuer: config.oidc.issuer, subject: 'new-emp-sub', email: 'new@northstart.vn', emailVerified: true },
+    });
+    expect(JSON.stringify(preView)).not.toContain('new-emp-access');
+
+    // Prepare returns pre_membership without injecting authorization or workspace headers, and still enforces CSRF on POST
+    const getHeaders: BrowserHeaders = { cookie: preCookie };
+    expect(service.prepare(getHeaders, 'GET')).toEqual({ kind: 'pre_membership' });
+    expect(getHeaders.authorization).toBeUndefined();
+    expect(getHeaders['x-workspace-id']).toBeUndefined();
+    expect(service.prepare({ cookie: preCookie }, 'POST')).toMatchObject({ kind: 'rejected', status: 403, code: 'CSRF_REQUIRED' });
+    expect(service.prepare({ cookie: preCookie, origin: config.origin, 'x-csrf-token': preView.csrfToken }, 'POST')).toEqual({ kind: 'pre_membership' });
+
+    // Server-side identity resolution strictly from cookie
+    expect(await service.resolvePreMembershipIdentity({ cookie: preCookie })).toEqual({
+      issuer: config.oidc.issuer,
+      subject: 'new-emp-sub',
+      email: 'new@northstart.vn',
+      emailVerified: true,
+    });
+
+    // Upgrade fails until membership actually exists
+    expect(await service.upgradePreMembershipSession({ cookie: preCookie }, 'ws-a')).toBeNull();
+
+    // Once membership is provisioned, upgrade rotates cookie & invalidates old pre-membership cookie
+    const membership = await members.grant({ workspaceId: 'ws-a', issuer: config.oidc.issuer, subject: 'new-emp-sub', baseRole: 'sales' });
+    const upgraded = await service.upgradePreMembershipSession({ cookie: preCookie }, 'ws-a');
+    expect(upgraded?.cookies[0]).toContain('north_session=');
+    const fullCookie = pair(upgraded!.cookies[0]);
+    expect(fullCookie).not.toBe(preCookie);
+    expect(service.prepare({ cookie: preCookie }, 'GET')).toMatchObject({ kind: 'rejected', status: 401, code: 'SESSION_EXPIRED' });
+
+    const fullCtx: AuthContext = { workspaceId: 'ws-a', userId: membership.userId, role: 'sales', isDemo: false };
+    expect(service.view({ cookie: fullCookie }, fullCtx)).toMatchObject({
+      authenticated: true,
+      hasMembership: true,
+      pendingInvitationEligible: false,
+      context: fullCtx,
+    });
+
+    // Expiry invalidates pre-membership session cleanly
+    now += 301_000;
+    expect(service.prepare({ cookie: fullCookie }, 'GET')).toMatchObject({ kind: 'rejected', status: 401 });
+  });
 });

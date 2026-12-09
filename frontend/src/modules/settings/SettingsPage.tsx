@@ -59,10 +59,12 @@ export function SettingsPage() {
     }
   }
 
-  const fields = [
+  const primaryFields = [
     ['Không gian làm việc', session.context?.workspaceId],
     ['Người dùng', session.context?.displayName ?? session.context?.userId],
     ['Vai trò', roleLabel(session.context?.role)],
+  ];
+  const technicalFields = [
     ['Phương thức đăng nhập', session.runtime?.authMode ?? 'OpenID Connect'],
     ['Phiên bản hệ thống', session.runtime ? `${session.runtime.version}${session.runtime.buildSha ? ` (${session.runtime.buildSha})` : ''}` : 'Chưa xác định'],
     ['Chế độ vận hành', session.runtime?.deploymentMode ?? 'Chưa xác định'],
@@ -79,14 +81,28 @@ export function SettingsPage() {
         <CardHeader><CardTitle>Phiên và danh tính</CardTitle></CardHeader>
         <CardContent>
           <ErrorNotice message={error} />
-          <dl className="grid gap-5 sm:grid-cols-2">
-            {fields.map(([label, value]) => <div key={label}>
+          <dl className="grid gap-5 sm:grid-cols-3">
+            {primaryFields.map(([label, value]) => <div key={label}>
               <dt className="text-sm text-muted-foreground">{label}</dt>
               <dd className="mt-1 break-all text-sm font-medium">{value ?? 'Chưa xác định'}</dd>
             </div>)}
           </dl>
-          <div className="mt-6 flex flex-wrap gap-3">
-            <Button variant="outline" disabled={busy} onClick={() => void run('refresh')}><RefreshCw /> Kiểm tra phiên</Button>
+          <details
+            className="mt-5 rounded-lg border bg-muted/20 p-3 text-xs"
+            data-testid="session-technical-details"
+          >
+            <summary className="cursor-pointer font-medium text-muted-foreground">
+              Thông tin kỹ thuật phiên (Nâng cao)
+            </summary>
+            <dl className="mt-3 grid gap-4 sm:grid-cols-2">
+              {technicalFields.map(([label, value]) => <div key={label}>
+                <dt className="text-xs text-muted-foreground">{label}</dt>
+                <dd className="mt-0.5 break-all text-xs font-medium">{value ?? 'Chưa xác định'}</dd>
+              </div>)}
+            </dl>
+          </details>
+          <div className="mt-5 flex flex-wrap gap-3">
+            <Button variant="outline" disabled={busy} title={busy ? 'Đang xử lý yêu cầu phiên…' : 'Kiểm tra lại trạng thái phiên đăng nhập'} onClick={() => void run('refresh')}><RefreshCw /> Kiểm tra phiên</Button>
           </div>
         </CardContent>
       </Card>
@@ -105,11 +121,12 @@ export function SettingsPage() {
             </p>
           </div>
 
+          {/* Logout boundary (§11): Đăng xuất phiên North Start (BFF) via POST /v1/auth/logout vs Keycloak SSO via POST /v1/auth/logout-sso */}
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="rounded-lg border p-4">
-              <h3 className="text-sm font-semibold">Đăng xuất phiên North Start (BFF)</h3>
+              <h3 className="text-sm font-semibold">Đăng xuất phiên North Start</h3>
               <p className="mt-1.5 text-xs leading-5 text-muted-foreground">
-                Chỉ kết thúc phiên trình duyệt cục bộ tại North Start (<code>POST /v1/auth/logout</code>). Các kết nối nhà cung cấp bên ngoài vẫn tiếp tục chạy an toàn.
+                Chỉ kết thúc phiên trình duyệt cục bộ tại North Start. Các kết nối nhà cung cấp bên ngoài vẫn tiếp tục chạy an toàn.
               </p>
               <Button className="mt-3" variant="outline" size="sm" disabled={busy} onClick={() => void run('logout')}>
                 <LogOut /> Đăng xuất phiên North Start
@@ -119,7 +136,7 @@ export function SettingsPage() {
             <div className="rounded-lg border p-4">
               <h3 className="text-sm font-semibold">Đăng xuất hoàn toàn khỏi Keycloak SSO</h3>
               <p className="mt-1.5 text-xs leading-5 text-muted-foreground">
-                Kết thúc phiên North Start qua <code>POST /v1/auth/logout-sso</code> (bảo vệ CSRF) và chuyển hướng tới Keycloak để đóng phiên SSO tập trung nếu có <code>ssoRedirectUrl</code>, hoặc quay về <code>/v1/app/</code>.
+                Kết thúc phiên North Start và chuyển hướng tới hệ thống đăng nhập tập trung (Keycloak SSO) để đóng phiên trên toàn hệ thống.
               </p>
               <Button className="mt-3" variant="destructive" size="sm" disabled={busy} onClick={() => void logoutKeycloakSso()}>
                 <LogOut /> {ssoPending ? 'Đang đăng xuất SSO…' : 'Đăng xuất hoàn toàn khỏi Keycloak SSO'}

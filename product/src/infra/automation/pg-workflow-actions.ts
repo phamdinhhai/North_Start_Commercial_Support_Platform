@@ -39,6 +39,14 @@ function projectActionFromEvents(rows: readonly ActionAuditRow[]): {
   let current: WorkflowGovernedActionRecord = Object.freeze({
     ...base,
     status: 'open',
+    workItemId: typeof base.workItemId === 'string' && base.workItemId.trim() ? base.workItemId : null,
+    workItemCreationMode:
+      base.workItemCreationMode === 'authoritative_pilot_work_item'
+        ? 'authoritative_pilot_work_item'
+        : 'audit_proposal_only',
+    workItemAssignedActor:
+      typeof base.workItemAssignedActor === 'string' ? base.workItemAssignedActor : null,
+    workItemStatus: typeof base.workItemStatus === 'string' ? base.workItemStatus : null,
     createdAt: base.createdAt ?? formatIso(createdRow.timestamp),
     resolvedAt: null,
     resolvedBy: null,
@@ -54,6 +62,8 @@ function projectActionFromEvents(rows: readonly ActionAuditRow[]): {
       current = Object.freeze({
         ...current,
         status: 'resolved',
+        workItemStatus:
+          typeof payload.workItemStatus === 'string' ? payload.workItemStatus : current.workItemStatus,
         resolvedAt: typeof payload.resolvedAt === 'string' ? payload.resolvedAt : formatIso(row.timestamp),
         resolvedBy: typeof payload.resolvedBy === 'string' ? payload.resolvedBy : row.actor,
         resolutionEvidence:
@@ -143,6 +153,10 @@ export async function pgCreateInternalWorkItemAction(
       serviceIdentity: input.serviceIdentity,
       capabilities: Object.freeze([...input.capabilities]),
       workerTopology: input.workerTopology,
+      workItemId: input.workItemId,
+      workItemCreationMode: input.workItemCreationMode,
+      workItemAssignedActor: input.workItemAssignedActor ?? null,
+      workItemStatus: input.workItemStatus ?? null,
       title: input.title,
       summary: input.summary,
       recommendedAction: input.recommendedAction,
@@ -238,6 +252,7 @@ export async function pgResolveGovernedAction(
     const resolved: WorkflowGovernedActionRecord = Object.freeze({
       ...loaded.action,
       status: 'resolved',
+      workItemStatus: input.workItemStatus ?? loaded.action.workItemStatus,
       resolvedAt: input.resolvedAtIso,
       resolvedBy: input.actorId,
       resolutionEvidence: input.resolutionEvidence,
@@ -255,10 +270,17 @@ export async function pgResolveGovernedAction(
         input.findingId,
         input.workspaceId,
         input.actorId,
-        JSON.stringify({ status: loaded.action.status, actionId: loaded.action.actionId }),
+        JSON.stringify({
+          status: loaded.action.status,
+          actionId: loaded.action.actionId,
+          workItemId: loaded.action.workItemId,
+        }),
         JSON.stringify({
           actionId: resolved.actionId,
           findingId: resolved.findingId,
+          workItemId: resolved.workItemId,
+          workItemCreationMode: resolved.workItemCreationMode,
+          workItemStatus: resolved.workItemStatus,
           status: resolved.status,
           resolutionEvidence: resolved.resolutionEvidence,
           resolvedBy: resolved.resolvedBy,

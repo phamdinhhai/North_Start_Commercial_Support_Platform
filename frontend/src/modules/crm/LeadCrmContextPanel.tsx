@@ -108,8 +108,8 @@ export function LeadCrmContextPanel({ leadId, revision }: { readonly leadId: str
                     <p className="mt-0.5 text-muted-foreground">Giá trị dự kiến: {formatVnd(deal.expectedValueMinor)} · Không phải doanh thu xác minh</p>
                   </div>
                   <div className="flex flex-wrap items-center gap-1.5">
-                    <Badge variant="secondary">Business Stage: {deal.stageKey}</Badge>
-                    <Badge variant="outline">CE-1 độc lập</Badge>
+                    <Badge variant="secondary">Giai đoạn cơ hội: {deal.stageKey}</Badge>
+                    <Badge variant="outline">Trạng thái Lead độc lập</Badge>
                   </div>
                 </div>
               ))}
@@ -121,7 +121,7 @@ export function LeadCrmContextPanel({ leadId, revision }: { readonly leadId: str
 
         <div className="border-t pt-3">
           <p className="flex items-center gap-1.5 text-xs font-semibold text-muted-foreground">
-            <ContactRound className="size-3.5" /> Khách hàng 360 đã liên kết (I-01)
+            <ContactRound className="size-3.5" /> Khách hàng 360 đã liên kết
           </p>
           {customer ? (
             <div className="mt-2 rounded-lg border bg-muted/20 p-3 text-xs">
@@ -138,7 +138,7 @@ export function LeadCrmContextPanel({ leadId, revision }: { readonly leadId: str
               </div>
             </div>
           ) : (
-            <p className="mt-1 text-xs text-muted-foreground">Chưa liên kết với Khách hàng 360 (Customer ≠ Lead).</p>
+            <p className="mt-1 text-xs text-muted-foreground">Chưa liên kết với Khách hàng 360 (hồ sơ Khách hàng và Lead tách biệt).</p>
           )}
         </div>
 
@@ -146,7 +146,7 @@ export function LeadCrmContextPanel({ leadId, revision }: { readonly leadId: str
           <div className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-xs text-amber-950" data-testid="lead-duplicate-candidates">
             <p className="flex items-center gap-1.5 font-semibold">
               <AlertTriangle className="size-4 shrink-0 text-amber-700" />
-              Cảnh báo hồ sơ có thể trùng ({duplicates.length}) — I-06 không tự động gộp
+              Cảnh báo hồ sơ có thể trùng ({duplicates.length}) — Hệ thống không tự động gộp
             </p>
             <ul className="mt-2 space-y-1">
               {duplicates.map((candidate, idx) => {

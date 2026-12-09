@@ -19,6 +19,7 @@ import {
   type DeadlineUnknownReason,
 } from './attention-types';
 import {
+  resolveBreachWarningElapsedSeconds,
   validateIanaTimezone,
   type AttentionSlaPolicySnapshot,
   type LocalTimeInterval,
@@ -88,10 +89,7 @@ export function computeAttentionDeadline(input: {
       : policy.firstResponseTargetSeconds;
 
   const targetMs = targetSeconds * 1000;
-  const warningTargetMs = Math.max(
-    1000,
-    Math.floor((targetMs * policy.breachWarningRatioPercent) / 100),
-  );
+  const warningTargetMs = resolveBreachWarningElapsedSeconds(policy, targetSeconds) * 1000;
 
   if (policy.clockMode === 'elapsed') {
     return {

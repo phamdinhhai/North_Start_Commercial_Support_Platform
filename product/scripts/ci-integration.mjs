@@ -87,6 +87,7 @@ const requiredSuites = [
   'src/infra/sync/pg-connector-checkpoint.integration.spec.ts',
   'src/infra/crm/pg-pos-order-observation.integration.spec.ts',
   'src/infra/membership/pg-workspace-invitation.integration.spec.ts',
+  'src/infra/automation/pg-native-crm-automation-workitem.integration.spec.ts',
 ];
 
 /** Every PostgreSQL suite on disk must be required, so a new suite can never be silently skipped. */

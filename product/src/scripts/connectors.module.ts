@@ -129,7 +129,16 @@ function liveAdsRecorder(liveAds: PgLiveAdsAuthority) {
   providers: [
     { provide: CREDENTIAL_BROKER, inject: [PostgresService], useFactory: (db: PostgresService): CredentialBrokerPort => createCredentialBroker(db, process.env) },
     { provide: LIVE_ADS_AUTHORITY, inject: [PostgresService], useFactory: (db: PostgresService) => new PgLiveAdsAuthority(db) },
-    { provide: OAUTH_AUTHORIZATION_FLOW_SERVICE, useFactory: () => new OAuthAuthorizationFlowService({ env: process.env }) },
+    {
+      provide: OAUTH_AUTHORIZATION_FLOW_SERVICE,
+      inject: [SourceIntegrationService, CREDENTIAL_BROKER],
+      useFactory: (sourceIntegration: SourceIntegrationService, credentialBroker: CredentialBrokerPort) =>
+        new OAuthAuthorizationFlowService({
+          env: process.env,
+          sourceIntegration,
+          credentialBroker,
+        }),
+    },
     {
       provide: CONNECTOR_CHECKPOINT_STORE,
       inject: [PostgresService],
