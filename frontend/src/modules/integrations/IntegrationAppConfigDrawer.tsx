@@ -11,10 +11,20 @@ import { northStart } from '@/providers/north-start';
 const families: Readonly<Record<string, string>> = {
   'meta-ads-oauth': 'meta',
   'meta-lead-ads-oauth': 'meta',
+  'meta-ads-mcp': 'meta',
   'google-ads-oauth': 'google-ads',
+  'google-ads-mcp': 'google-ads',
   'tiktok-ads-oauth': 'tiktok',
+  'tiktok-ads-mcp': 'tiktok',
   'zalo-oa-oauth': 'zalo-oa',
 };
+
+const FAMILY_PICKER_OPTIONS: readonly { readonly family: string; readonly connectorId: string; readonly label: string }[] = [
+  { family: 'meta', connectorId: 'meta-ads-oauth', label: 'Meta (Ads / Lead Ads / MCP)' },
+  { family: 'google-ads', connectorId: 'google-ads-oauth', label: 'Google Ads (OAuth / Developer Token)' },
+  { family: 'tiktok', connectorId: 'tiktok-ads-oauth', label: 'TikTok Ads (OAuth)' },
+  { family: 'zalo-oa', connectorId: 'zalo-oa-oauth', label: 'Zalo OA (OAuth PKCE)' },
+];
 
 interface AppConfig {
   readonly configured: boolean;
@@ -26,25 +36,44 @@ interface AppConfig {
 }
 
 export function IntegrationAppConfigDrawer({ connectorId, onSaved }: {
-  readonly connectorId: string;
+  readonly connectorId?: string;
   readonly onSaved: () => void;
 }) {
   const [open, setOpen] = useState(false);
-  const family = families[connectorId];
-  if (!family) return null;
+  const [pickedFamily, setPickedFamily] = useState(FAMILY_PICKER_OPTIONS[0].family);
+  const fixedFamily = connectorId ? families[connectorId] : undefined;
+  if (connectorId && !fixedFamily) return null;
+  const activeOption = FAMILY_PICKER_OPTIONS.find((item) => item.family === pickedFamily) ?? FAMILY_PICKER_OPTIONS[0];
+  const activeFamily = fixedFamily ?? activeOption.family;
+  const activeConnectorId = connectorId ?? activeOption.connectorId;
   return (
     <Sheet open={open} onOpenChange={setOpen}>
-      <SheetTrigger render={<Button type="button" size="sm" variant="outline" />}>
+      <SheetTrigger render={<Button type="button" size="sm" variant="outline" data-testid="integration-app-config-trigger" />}>
         Cấu hình ứng dụng OAuth
       </SheetTrigger>
       <SheetContent className="overflow-y-auto sm:max-w-lg">
         <SheetHeader>
           <SheetTitle className="flex items-center gap-2">
-            <PlatformLogo platform={connectorId} size="sm" /> Cấu hình ứng dụng OAuth
+            <PlatformLogo platform={activeConnectorId} size="sm" /> Cấu hình ứng dụng OAuth
           </SheetTitle>
-          <SheetDescription>Cấu hình áp dụng cho không gian làm việc hiện tại.</SheetDescription>
+          <SheetDescription>Cấu hình áp dụng cho không gian làm việc hiện tại (không cần chỉnh .env).</SheetDescription>
         </SheetHeader>
-        {open && <AppConfigForm key={connectorId} family={family} connectorId={connectorId} onSaved={onSaved} />}
+        {!connectorId && (
+          <div className="px-4 pt-2">
+            <Label htmlFor="app-config-family-picker" className="text-xs">Chọn nền tảng cấu hình</Label>
+            <select
+              id="app-config-family-picker"
+              value={activeFamily}
+              onChange={(event) => setPickedFamily(event.target.value)}
+              className="mt-1 flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm shadow-xs focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+            >
+              {FAMILY_PICKER_OPTIONS.map((opt) => (
+                <option key={opt.family} value={opt.family}>{opt.label}</option>
+              ))}
+            </select>
+          </div>
+        )}
+        {open && <AppConfigForm key={`${activeFamily}:${activeConnectorId}`} family={activeFamily} connectorId={activeConnectorId} onSaved={onSaved} />}
       </SheetContent>
     </Sheet>
   );

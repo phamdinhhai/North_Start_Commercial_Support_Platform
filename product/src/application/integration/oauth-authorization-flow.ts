@@ -55,6 +55,7 @@ export class OAuthAuthorizationFlowService {
   private readonly syntheticApiBaseUrl: string | undefined;
   private readonly authorizationState: OAuthAuthorizationState;
   private readonly pendingGrants: PendingOAuthGrantStore;
+  private mcpGrantBridge: NonNullable<OAuthAuthorizationFlowOptions['mcpGrantBridge']> | null;
   private readonly inflightRefreshes = new Map<string, Promise<OAuthRefreshConnectionResult>>();
 
   constructor(options: OAuthAuthorizationFlowOptions = {}) {
@@ -68,6 +69,11 @@ export class OAuthAuthorizationFlowService {
     this.resolveRuntime = options.resolveRuntime ?? (() => resolveRuntimeClassification(this.env));
     this.syntheticApiBaseUrl = options.syntheticApiBaseUrl;
     this.pendingGrants = new PendingOAuthGrantStore({ now: this.now, ttlMs: options.grantTtlMs, maxGrants: options.maxPendingGrants });
+    this.mcpGrantBridge = options.mcpGrantBridge ?? null;
+  }
+
+  setMcpGrantBridge(bridge: NonNullable<OAuthAuthorizationFlowOptions['mcpGrantBridge']> | null): void {
+    this.mcpGrantBridge = bridge;
   }
 
   getStatus(connectorId: string): OAuthConnectorStatus {
@@ -203,6 +209,7 @@ export class OAuthAuthorizationFlowService {
     options: { readonly developerToken?: string } = {},
   ): Promise<OAuthDiscoveredResourcesResult> {
     const admin = this.requireAdmin(actor);
+    if (this.mcpGrantBridge?.hasGrant(grantId)) return this.mcpGrantBridge.discoverGrantResources(admin, grantId);
     const grant = this.requirePendingGrant(grantId, admin);
     const provider = STRATEGIC_OAUTH_PROVIDERS[grant.connectorId];
     const payload = this.pendingGrants.openPayload(grant);
@@ -230,6 +237,7 @@ export class OAuthAuthorizationFlowService {
     input: { readonly resourceId: string; readonly additionalCredentials?: Readonly<Record<string, string>> },
   ): Promise<OAuthActivateGrantResult> {
     const admin = this.requireAdmin(actor);
+    if (this.mcpGrantBridge?.hasGrant(grantId)) return this.mcpGrantBridge.activateGrant(admin, grantId, input);
     const { source, broker } = this.requireCustodyServices();
     const executionMode = this.requireExecutionMode();
     const resourceId = typeof input?.resourceId === 'string' ? input.resourceId.trim() : '';
@@ -293,6 +301,7 @@ export class OAuthAuthorizationFlowService {
 
   cancelGrant(actor: AuthContext | null, grantId: string): { readonly cancelled: true; readonly grantId: string; readonly connectorId: StrategicOAuthConnectorId } {
     const admin = this.requireAdmin(actor);
+    if (this.mcpGrantBridge?.hasGrant(grantId)) return this.mcpGrantBridge.cancelGrant(admin, grantId);
     const trimmed = typeof grantId === 'string' ? grantId.trim() : '';
     if (!trimmed) throw new OAuthFlowError('INPUT_INVALID', 400, 'grantId is required');
     const result = this.pendingGrants.cancel(trimmed, admin);

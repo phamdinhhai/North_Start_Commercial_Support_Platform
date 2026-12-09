@@ -128,7 +128,15 @@ export interface OAuthRefreshConnectionResult {
   readonly refreshedAt: string;
 }
 
+export interface McpPendingGrantBridge {
+  hasGrant(grantId: string): boolean;
+  discoverGrantResources(actor: AuthContext, grantId: string): OAuthDiscoveredResourcesResult;
+  activateGrant(actor: AuthContext, grantId: string, input: { readonly resourceId: string }): Promise<OAuthActivateGrantResult>;
+  cancelGrant(actor: AuthContext, grantId: string): { readonly cancelled: true; readonly grantId: string; readonly connectorId: StrategicOAuthConnectorId };
+}
+
 export interface OAuthAuthorizationFlowOptions {
+  readonly mcpGrantBridge?: McpPendingGrantBridge | null;
   readonly workspaceConfig?: WorkspaceOAuthConfigStore | null;
   readonly env?: NodeJS.ProcessEnv;
   readonly fetcher?: OAuthFetcher;

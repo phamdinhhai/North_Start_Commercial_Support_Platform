@@ -12,17 +12,16 @@ import type { DiscoveredPancakePage } from '@/api/crm-types';
 import type { ConnectorManifest, ProviderCatalogEntry } from './ProviderCatalog';
 import { clearSecretFieldValues, ConnectorFieldInput, initialFieldValues, resolveAccountId, syntheticProfileByConnector, syntheticProfileByProvider } from './ConnectorFieldInput';
 import {
-  DIRECT_CREDENTIAL_CONNECTORS,
-  formatConnectError,
-  resolveValidatedResourceId,
-  type DirectConnectResult,
-  type IntegrationSyncResult,
+  DIRECT_CREDENTIAL_CONNECTORS, formatConnectError, resolveValidatedResourceId,
+  type DirectConnectResult, type IntegrationSyncResult,
 } from './connect-wizard-helpers';
 import { PancakePageDiscoveryPanel } from './PancakePageDiscoveryPanel';
 import { ConnectWizardDoneStep, ConnectWizardPrerequisitesStep, ConnectWizardSyncStep } from './ConnectWizardSteps';
 import { ConnectorCredentialForm } from './McpConnectStep';
 import { IntegrationAppConfigDrawer } from './IntegrationAppConfigDrawer';
 import { isStrategicOAuthConnector, OAuthConnectStep } from './OAuthConnectStep';
+import { isUniversalMcpConnector } from './mcp-connect-helpers';
+import { UniversalMcpWizardPanel } from './UniversalMcpWizardPanel';
 
 const PANCAKE_PAGE_TOKEN_CONNECTOR_ID = 'pancake-page-token-api';
 const PANCAKE_TOKEN_CONNECT_ENDPOINT = '/v1/integrations/connectors/pancake-token/connect';
@@ -51,14 +50,7 @@ export interface ConnectWizardProps {
   readonly onConnected: () => void;
 }
 
-export function ConnectWizard({
-  provider,
-  initialConnectorId,
-  initialOAuthGrantId = null,
-  environment,
-  onClose,
-  onConnected,
-}: ConnectWizardProps) {
+export function ConnectWizard({ provider, initialConnectorId, initialOAuthGrantId = null, environment, onClose, onConnected }: ConnectWizardProps) {
   const { session } = useSession();
   const isAdmin = NorthStartPermissionProvider.canAdmin(session);
   const connectors = provider.connectors ?? [];
@@ -71,26 +63,29 @@ export function ConnectWizard({
   const isPancakeMcp = selectedConnector?.connectorId === 'pancake-remote-mcp';
   const isPancakePageToken = selectedConnector?.connectorId === PANCAKE_PAGE_TOKEN_CONNECTOR_ID;
   const isStrategicOAuth = isStrategicOAuthConnector(selectedConnector?.connectorId);
+  const universalMcpConnectorId = isUniversalMcpConnector(selectedConnector?.connectorId) ? selectedConnector.connectorId : undefined;
+  const isUniversalMcp = Boolean(universalMcpConnectorId);
 
   const syntheticProfile = selectedConnector
     ? syntheticProfileByConnector[selectedConnector.connectorId]
     : syntheticProfileByProvider[provider.id];
 
   const connectorSyntheticReady = selectedConnector
-    ? selectedConnector.implemented && selectedConnector.syntheticVerified && (Boolean(syntheticProfile) || hasDirectConnectEndpoint)
+    ? selectedConnector.implemented && selectedConnector.syntheticVerified && (Boolean(syntheticProfile) || hasDirectConnectEndpoint || isUniversalMcp)
     : Boolean(syntheticProfile);
 
   const canCreateSyntheticConnection = environment === 'isolated-synthetic' && Boolean(session.sourceIntegration) && isAdmin && connectorSyntheticReady;
   const connectorLiveReady = selectedConnector ? selectedConnector.liveVerified && selectedConnector.status === 'AVAILABLE' && provider.liveConnectable : provider.liveConnectable;
   const connectorLiveConfigurable = environment !== 'isolated-synthetic'
-    && Boolean(session.sourceIntegration) && isAdmin
-    && Boolean(selectedConnector?.implemented) && Boolean(selectedConnector?.syncExecutable) && Boolean(selectedConnector?.connectEndpoint)
-    && (selectedConnector?.blockerClass === 'OWNER_AUTHORIZATION_REQUIRED' || selectedConnector?.blockerClass === 'LIVE_VERIFICATION_REQUIRED' || selectedConnector?.blockerClass === 'OPERATIONALLY_READY');
+    && Boolean(session.sourceIntegration) && isAdmin && Boolean(selectedConnector?.implemented)
+    && (isUniversalMcp || (Boolean(selectedConnector?.syncExecutable) && Boolean(selectedConnector?.connectEndpoint)
+      && (selectedConnector?.blockerClass === 'OWNER_AUTHORIZATION_REQUIRED' || selectedConnector?.blockerClass === 'LIVE_VERIFICATION_REQUIRED' || selectedConnector?.blockerClass === 'OPERATIONALLY_READY')));
 
   const [step, setStep] = useState<WizardStep>(() => (initialOAuthGrantId ? 'configure' : 'prerequisites'));
   const [pendingGrantId, setPendingGrantId] = useState<string | null>(initialOAuthGrantId);
   const [appConfigRevision, setAppConfigRevision] = useState(0);
   const [showTokenFallback, setShowTokenFallback] = useState(!isStrategicOAuth);
+  const [showLegacyMcpForm, setShowLegacyMcpForm] = useState(false);
   const [fieldValues, setFieldValues] = useState<Record<string, string>>(() => initialFieldValues(selectedConnector, syntheticProfile));
   const [discoveredPages, setDiscoveredPages] = useState<readonly DiscoveredPancakePage[]>([]);
   const [discoveringPages, setDiscoveringPages] = useState(false);
@@ -145,6 +140,7 @@ export function ConnectWizard({
     setFieldValues(initialFieldValues(next, syntheticProfileByConnector[next.connectorId]));
     setPendingGrantId(null);
     setShowTokenFallback(!isStrategicOAuthConnector(next.connectorId));
+    setShowLegacyMcpForm(false);
     setDiscoveredPages([]);
     setDiscoveringPages(false);
     setDiscoveryError('');
@@ -333,17 +329,18 @@ export function ConnectWizard({
   const canConfigureConnection = isAdmin && (
     (hasDirectConnectEndpoint && (connectorLiveReady || connectorLiveConfigurable || canCreateSyntheticConnection))
     || (canCreateSyntheticConnection && Boolean(syntheticProfile))
-    || (isStrategicOAuth && Boolean(pendingGrantId))
+    || ((isStrategicOAuth || isUniversalMcp) && Boolean(pendingGrantId))
+    || (isUniversalMcp && Boolean(selectedConnector?.implemented))
   );
   const activePrerequisites = selectedConnector?.prerequisites.length ? selectedConnector.prerequisites : provider.missingPrerequisites;
   const validatedResourceId = resolveValidatedResourceId(validatedConnection);
-  const renderDirectForm = !isStrategicOAuth || (showTokenFallback && !pendingGrantId);
+  const hasLegacyMcpFields = Boolean(selectedConnector && selectedConnector.fields.length > 0 && hasDirectConnectEndpoint);
+  const renderDirectForm = isUniversalMcp
+    ? (showLegacyMcpForm && !pendingGrantId && hasLegacyMcpFields)
+    : (!isStrategicOAuth || (showTokenFallback && !pendingGrantId));
 
   return (
-    <section
-      aria-labelledby="connect-wizard-title"
-      className="mt-4 rounded-xl border-2 border-primary/40 bg-card p-5 shadow-panel"
-    >
+    <section aria-labelledby="connect-wizard-title" className="mt-4 rounded-xl border-2 border-primary/40 bg-card p-5 shadow-panel">
       <div role="status" aria-live="polite" className="sr-only">
         {pending ? 'Đang xử lý kết nối tích hợp…' : `Trình hướng dẫn kết nối ${provider.name}: bước ${step}`}
       </div>
@@ -359,7 +356,7 @@ export function ConnectWizard({
             {step === 'done' && 'Bước 4/4 · Hoàn tất'}
           </Badge>
         </div>
-        {isAdmin && environment !== 'isolated-synthetic' && isStrategicOAuth && selectedConnector && (
+        {isAdmin && (isStrategicOAuth || isUniversalMcp) && selectedConnector && (
           <IntegrationAppConfigDrawer key={selectedConnector.connectorId} connectorId={selectedConnector.connectorId}
             onSaved={() => setAppConfigRevision(current => current + 1)} />
         )}
@@ -370,16 +367,10 @@ export function ConnectWizard({
 
       {step === 'prerequisites' && (
         <ConnectWizardPrerequisitesStep
-          provider={provider}
-          connectors={connectors}
-          selectedConnector={selectedConnector}
-          activePrerequisites={activePrerequisites}
-          isAdmin={isAdmin}
-          connectorLiveReady={connectorLiveReady}
-          connectorLiveConfigurable={connectorLiveConfigurable}
-          canCreateSyntheticConnection={canCreateSyntheticConnection}
-          onSelectConnector={selectConnector}
-          onContinue={() => setStep('configure')}
+          provider={provider} connectors={connectors} selectedConnector={selectedConnector}
+          activePrerequisites={activePrerequisites} isAdmin={isAdmin} connectorLiveReady={connectorLiveReady}
+          connectorLiveConfigurable={connectorLiveConfigurable} canCreateSyntheticConnection={canCreateSyntheticConnection}
+          onSelectConnector={selectConnector} onContinue={() => setStep('configure')}
         />
       )}
 
@@ -389,14 +380,20 @@ export function ConnectWizard({
             <p className="text-xs text-muted-foreground">
               Tạo kết nối thuộc không gian làm việc hiện tại cho nền tảng <strong>{provider.name}</strong>{selectedConnector ? ` (${selectedConnector.displayName})` : ''}. Mọi quyền truy cập được giới hạn chỉ đọc trong phạm vi tài khoản đã chọn.
             </p>
+            {universalMcpConnectorId && selectedConnector && (
+              <UniversalMcpWizardPanel
+                connectorId={universalMcpConnectorId} displayName={selectedConnector.displayName}
+                environment={environment} appConfigRevision={appConfigRevision} pendingGrantId={pendingGrantId}
+                hasLegacyFallback={hasLegacyMcpFields} showLegacyFallback={showLegacyMcpForm}
+                onToggleLegacyFallback={setShowLegacyMcpForm} onClearGrant={() => setPendingGrantId(null)}
+                onActivated={handleOAuthActivated} onBack={handleBackToPrerequisites}
+              />
+            )}
             {isStrategicOAuth && selectedConnector && (
               <OAuthConnectStep
-                connectorId={selectedConnector.connectorId}
-                appConfigRevision={appConfigRevision}
-                pendingGrantId={pendingGrantId}
-                onClearGrant={() => setPendingGrantId(null)}
-                onActivated={handleOAuthActivated}
-                onShowTokenFallback={setShowTokenFallback}
+                connectorId={selectedConnector.connectorId} appConfigRevision={appConfigRevision}
+                pendingGrantId={pendingGrantId} onClearGrant={() => setPendingGrantId(null)}
+                onActivated={handleOAuthActivated} onShowTokenFallback={setShowTokenFallback}
                 showTokenFallback={showTokenFallback}
               />
             )}
@@ -451,11 +448,11 @@ export function ConnectWizard({
                   <Button type="button" size="sm" disabled={pending} onClick={() => void createConnection()}>{pending ? 'Đang tạo kết nối…' : 'Xác nhận & Tạo kết nối'} <ArrowRight className="ml-1 size-4" /></Button>
                 </div>
               </>
-            ) : (
+            ) : !isUniversalMcp ? (
               <div className="flex flex-wrap gap-2 pt-1">
                 <Button type="button" variant="outline" size="sm" onClick={handleBackToPrerequisites}><ArrowLeft className="mr-1 size-4" /> Quay lại</Button>
               </div>
-            )}
+            ) : null}
           </div>
         ) : (
           <div className="mt-4 space-y-4 text-sm" data-testid="connect-wizard-live-fallback">
@@ -480,13 +477,9 @@ export function ConnectWizard({
 
       {step === 'sync' && (
         <ConnectWizardSyncStep
-          createdConnectionId={createdConnectionId}
-          validatedConnection={validatedConnection}
-          resourceLabel={directSpec?.resourceLabel ?? 'tài nguyên'}
-          validatedResourceId={validatedResourceId}
-          pending={pending}
-          hasError={Boolean(error)}
-          onTriggerSync={() => void triggerInitialSync()}
+          createdConnectionId={createdConnectionId} validatedConnection={validatedConnection}
+          resourceLabel={directSpec?.resourceLabel ?? 'tài nguyên'} validatedResourceId={validatedResourceId}
+          pending={pending} hasError={Boolean(error)} onTriggerSync={() => void triggerInitialSync()}
         />
       )}
 

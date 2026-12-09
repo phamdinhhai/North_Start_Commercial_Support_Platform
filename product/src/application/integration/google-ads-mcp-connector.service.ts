@@ -12,20 +12,13 @@ import type { ProviderExecutionMode, RuntimeClassification } from '../../ports/r
 import { SourceIntegrationError, type SourceConnection } from '../../ports/source-observation';
 import { resolveRuntimeClassification } from '../runtime/runtime-policy';
 import type { SourceIntegrationService } from '../source-integration/source-integration.service';
-import {
-  AdsConnectorDestinationBridge,
-  formatAdsSyncNextAction,
-  type AdsBridgePersistResult,
-} from './ads-connector-destination.bridge';
+import { AdsConnectorDestinationBridge, formatAdsSyncNextAction, type AdsBridgePersistResult } from './ads-connector-destination.bridge';
 import { AesGcmCredentialBroker, deriveCustodyKeyFromEnv } from './aes-gcm-credential-broker';
-import { buildGoogleAdsReportingGaql } from './ads-protocol-helpers';
+import { buildGoogleAdsReportingGaql, GOOGLE_ADS_REPORTING_SELECT_FIELDS } from './ads-protocol-helpers';
+import { isForbiddenSelfHostedMcpHost } from './official-mcp-profiles';
 import {
-  defaultGoogleAdsFetcher,
-  normalizeGoogleAdsCustomerId,
-  type GoogleAdsConnectorSourcePort,
-  type GoogleAdsHttpFetcher,
-  type GoogleAdsHttpResponse,
-  type GoogleAdsLiveBindingRecorder,
+  defaultGoogleAdsFetcher, normalizeGoogleAdsCustomerId, type GoogleAdsConnectorSourcePort,
+  type GoogleAdsHttpFetcher, type GoogleAdsHttpResponse, type GoogleAdsLiveBindingRecorder,
 } from './google-ads-oauth-connector.service';
 
 export const GOOGLE_ADS_MCP_CONNECTOR_SERVICE = Symbol('GOOGLE_ADS_MCP_CONNECTOR_SERVICE');
@@ -38,9 +31,7 @@ export const ALLOWED_GOOGLE_ADS_MCP_READ_ONLY_TOOLS: ReadonlySet<string> = new S
 ]);
 
 export const GOOGLE_ADS_MCP_ORIGINS: ReadonlySet<string> = new Set([
-  'https://googleads.googleapis.com',
-  'https://ads.googleapis.com',
-  'https://mcp.googleads.googleapis.com',
+  'https://googleads.googleapis.com', 'https://ads.googleapis.com', 'https://mcp.googleads.googleapis.com',
 ]);
 const UUID_RE = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const MAX_CAMPAIGNS_PER_SYNC = 100;
@@ -60,9 +51,9 @@ export class GoogleAdsMcpConnectorError extends Error {
   }
 }
 
-export interface ConnectGoogleAdsMcpInput { readonly customerId: string; readonly mcpServerUrl: string; readonly mcpToken: string; }
+export interface ConnectGoogleAdsMcpInput { readonly customerId: string; readonly mcpServerUrl: string; readonly mcpToken: string; readonly loginCustomerId?: string; }
 export interface RotateGoogleAdsMcpInput { readonly mcpToken: string; readonly mcpServerUrl?: string; readonly expectedVersion?: number; }
-export interface SyncGoogleAdsMcpInput { readonly limit?: number; readonly toolName?: string; }
+export interface SyncGoogleAdsMcpInput { readonly limit?: number; readonly toolName?: string; readonly loginCustomerId?: string; }
 export interface GoogleAdsMcpDiscoveredTool { readonly name: string; readonly description: string | null; readonly readOnly: true; }
 export interface GoogleAdsMcpConnectionResult {
   readonly connectionId: string; readonly provider: 'google-ads'; readonly connectorId: typeof GOOGLE_ADS_MCP_CONNECTOR_ID;
@@ -106,7 +97,7 @@ const SYNC_ERROR_MAP: Readonly<Record<string, [IntegrationSyncError['code'], num
   CONNECTION_NOT_FOUND: ['CONNECTION_NOT_FOUND', 404], SOURCE_INTEGRATION_DISABLED: ['SOURCE_INTEGRATION_DISABLED', 404],
 };
 
-/** SSRF-safe Google Ads MCP URL validator (synthetic: loopback; live: official Google Ads HTTPS allowlist). */
+/** SSRF-safe Google Ads MCP URL validator (synthetic: loopback; live: official Google Ads or admin-configured public HTTPS sidecar, blocking cloud metadata/private hosts). */
 export function resolveAllowedGoogleAdsMcpUrl(executionMode: Exclude<ProviderExecutionMode, 'disabled'>, rawUrl: unknown): string {
   if (typeof rawUrl !== 'string') throw new GoogleAdsMcpConnectorError('BASE_URL_NOT_ALLOWED', 400, 'mcpServerUrl must be a string');
   const candidate = rawUrl.trim();
@@ -124,8 +115,8 @@ export function resolveAllowedGoogleAdsMcpUrl(executionMode: Exclude<ProviderExe
     }
     return parsed.toString();
   }
-  if (parsed.protocol !== 'https:' || !GOOGLE_ADS_MCP_ORIGINS.has(parsed.origin)) {
-    throw new GoogleAdsMcpConnectorError('BASE_URL_NOT_ALLOWED', 400, 'Live mode only allows official Google Ads HTTPS MCP origins');
+  if (parsed.protocol !== 'https:' || (!GOOGLE_ADS_MCP_ORIGINS.has(parsed.origin) && isForbiddenSelfHostedMcpHost(parsed.hostname))) {
+    throw new GoogleAdsMcpConnectorError('BASE_URL_NOT_ALLOWED', 400, 'Live mode only allows official Google Ads or public HTTPS self-hosted MCP sidecar origins');
   }
   return parsed.toString();
 }
@@ -168,7 +159,10 @@ export class GoogleAdsMcpConnectorService {
     await this.probeReadOnlyToolsList(mcpServerUrl, mcpToken);
     const route: SourceConnection['route'] = executionMode === 'live' ? 'google-ads-live' : 'google-ads-synthetic';
     const connection = await this.callSource(() => this.source.createConnection(actor, { provider: 'google-ads', route, pageId: customerId }));
-    const bundle: McpTokenBundle = { strategy: 'mcp-token', mcpServerUrl, mcpToken, pageId: customerId };
+    const bundle: McpTokenBundle & { readonly loginCustomerId?: string } = {
+      strategy: 'mcp-token', mcpServerUrl, mcpToken, pageId: customerId,
+      ...(input?.loginCustomerId ? { loginCustomerId: this.validateCustomerId(input.loginCustomerId) } : {}),
+    };
     const allowedCapabilities: readonly ConnectorCapability[] = ['read', 'validate', 'sync'];
     const metadata = await this.broker.store(actor, {
       workspaceId: actor.workspaceId, connectionId: connection.id, connectorId: GOOGLE_ADS_MCP_CONNECTOR_ID,
@@ -272,28 +266,17 @@ export class GoogleAdsMcpConnectorService {
     const lease = await this.resolveLease(actor, connection, 'sync', executionMode);
     const mcpServerUrl = resolveAllowedGoogleAdsMcpUrl(executionMode, lease.bundle.mcpServerUrl);
 
-    const result = await this.jsonRpcCall(mcpServerUrl, lease.bundle.mcpToken, 'tools/call', {
-      name: toolName,
-      arguments: {
-        customer_id: connection.pageId,
-        query: buildGoogleAdsReportingGaql({ limit, asOf: this.now() }),
-        limit,
-      },
-    });
+    const storedLoginCustomerId = (lease.bundle as McpTokenBundle & { readonly loginCustomerId?: string }).loginCustomerId;
+    const loginCustomerId = input.loginCustomerId ? this.validateCustomerId(input.loginCustomerId) : storedLoginCustomerId;
+    const structuredArgs = buildGoogleAdsFastMcpSearchArgs({ customerId: connection.pageId, limit, asOf: this.now(), toolName, loginCustomerId });
+    const result = await this.jsonRpcCall(mcpServerUrl, lease.bundle.mcpToken, 'tools/call', { name: toolName, arguments: structuredArgs });
     if (result.isError === true) throw new GoogleAdsMcpConnectorError('PROVIDER_UNAVAILABLE', 502, 'Google Ads MCP tool returned an error');
     const rows = extractCampaignRowsFromMcpResult(result).slice(0, limit);
     const syncedAt = this.now().toISOString();
     const persistence = await this.destinationBridge.persistBatch({
-      workspaceId: actor.workspaceId,
-      connectionId: connection.id,
-      connectorId: GOOGLE_ADS_MCP_CONNECTOR_ID,
-      provider: 'google-ads',
-      advertiserScope: connection.pageId,
-      credentialVersion: lease.metadata.credentialVersion,
-      executionMode,
-      rows,
-      queryShape: `google_ads.mcp.${toolName}`,
-      syncedAt,
+      workspaceId: actor.workspaceId, connectionId: connection.id, connectorId: GOOGLE_ADS_MCP_CONNECTOR_ID,
+      provider: 'google-ads', advertiserScope: connection.pageId, credentialVersion: lease.metadata.credentialVersion,
+      executionMode, rows, queryShape: `google_ads.mcp.${toolName}`, syncedAt,
     });
     return {
       connectionId: connection.id, provider: 'google-ads', connectorId: GOOGLE_ADS_MCP_CONNECTOR_ID,
@@ -476,3 +459,21 @@ function extractCampaignRowsFromMcpResult(result: Record<string, unknown>): unkn
 }
 
 const isRecord = (v: unknown): v is Record<string, unknown> => Boolean(v) && typeof v === 'object' && !Array.isArray(v);
+
+/** Builds upstream FastMCP `googleads/google-ads-mcp` structured schema for `search_search` / `search`. */
+export function buildGoogleAdsFastMcpSearchArgs(input: {
+  readonly customerId: string; readonly limit: number; readonly asOf: Date;
+  readonly toolName: string; readonly loginCustomerId?: string;
+}): Record<string, unknown> {
+  const fields = GOOGLE_ADS_REPORTING_SELECT_FIELDS.split(',').map((f) => f.trim()).filter(Boolean);
+  const conditions = ['segments.date DURING LAST_30_DAYS'];
+  return {
+    customer_id: input.customerId,
+    resource: 'campaign',
+    fields,
+    conditions,
+    limit: input.limit,
+    ...(input.loginCustomerId ? { login_customer_id: input.loginCustomerId } : {}),
+    ...(input.toolName === 'search_search' ? {} : { query: buildGoogleAdsReportingGaql({ limit: input.limit, asOf: input.asOf }) }),
+  };
+}

@@ -1,0 +1,455 @@
+import { randomBytes } from 'node:crypto';
+import type { AuthContext } from '../../ports/auth';
+import {
+  CredentialBrokerError, type ConnectorCapability, type CredentialBrokerPort, type McpTokenBundle,
+} from '../../ports/connector-credential-bundle';
+import type { ProviderExecutionMode, RuntimeClassification } from '../../ports/runtime-policy';
+import { SourceIntegrationError } from '../../ports/source-observation';
+import type {
+  DeploymentOAuthClientConfig, OAuthAuthorizationStateScope, WorkspaceOAuthConfigStore,
+} from '../../ports/workspace-oauth-config';
+import { resolveRuntimeClassification } from '../runtime/runtime-policy';
+import { AesGcmCredentialBroker, deriveCustodyKeyFromEnv } from './aes-gcm-credential-broker';
+import { normalizeGoogleAdsCustomerId } from './google-ads-oauth-connector.service';
+import {
+  filterAllowedReadOnlyMcpTools, getOfficialMcpProfile, OFFICIAL_MCP_CONNECTOR_IDS, OFFICIAL_MCP_PROFILES,
+  validateOfficialMcpEndpointUrl, type McpAuthHeaderMode, type OfficialMcpConnectorId, type OfficialMcpProfile,
+} from './official-mcp-profiles';
+import {
+  APP_INTEGRATIONS_BASE, generateMetaClientConversationId, normalizeDiscoveredMcpResources,
+  PendingMcpGrantStore, pickPinnedOAuthUrl, resolveMcpOAuthEndpoints, RESOURCE_ID_RE,
+  UniversalMcpError, type DiscoveredMcpResource, type UniversalMcpErrorCode,
+} from './universal-remote-mcp-helpers';
+import {
+  buildMcpOAuthGrantBridge, defaultStreamableHttpMcpCall, exchangeMcpOAuthCode, McpOAuthStateManager,
+  registerDynamicMcpClient, sha256Base64Url, type ExtendedMcpOAuthStateSecret, type StreamableHttpMcpCaller,
+  type UniversalHttpFetcher, type UniversalMcpConnectResult, type UniversalMcpDiscoverResult,
+  type UniversalMcpOAuthCallbackResult, type UniversalMcpOAuthStartResult,
+  type UniversalMcpProfileSummary, type UniversalMcpSourcePort,
+} from './universal-remote-mcp-oauth';
+import type { McpPendingGrantBridge } from './oauth-flow-types';
+import { resolveWorkspaceCallbackBase } from './workspace-integration-app-config';
+
+export { UniversalMcpError, type DiscoveredMcpResource, type UniversalMcpErrorCode } from './universal-remote-mcp-helpers';
+export {
+  UniversalMcpSyncHandler, type StreamableHttpMcpCaller, type StreamableHttpMcpCallerInput, type UniversalHttpFetcher,
+  type UniversalMcpConnectResult, type UniversalMcpDiscoverResult, type UniversalMcpOAuthCallbackResult,
+  type UniversalMcpOAuthStartResult, type UniversalMcpProfileSummary, type UniversalMcpSourcePort,
+} from './universal-remote-mcp-oauth';
+
+export const UNIVERSAL_REMOTE_MCP_SERVICE = Symbol('UNIVERSAL_REMOTE_MCP_SERVICE');
+
+export interface UniversalRemoteMcpServiceOptions {
+  readonly source: UniversalMcpSourcePort;
+  readonly broker?: CredentialBrokerPort;
+  readonly workspaceConfig?: WorkspaceOAuthConfigStore | null;
+  readonly mcpCaller?: StreamableHttpMcpCaller;
+  readonly fetcher?: UniversalHttpFetcher;
+  readonly env?: NodeJS.ProcessEnv;
+  readonly resolveRuntime?: () => Pick<RuntimeClassification, 'deploymentMode' | 'providerExecutionMode' | 'liveProvidersAuthorized'>;
+  readonly now?: () => number;
+  readonly stateTtlMs?: number;
+  readonly requestTimeoutMs?: number;
+}
+
+const appRedirect = (params: Record<string, string>) => `${APP_INTEGRATIONS_BASE}?${new URLSearchParams(params).toString()}`;
+
+export class UniversalRemoteMcpService {
+  private readonly broker: CredentialBrokerPort;
+  private readonly workspaceConfig: WorkspaceOAuthConfigStore | null;
+  private readonly fetcher: UniversalHttpFetcher;
+  private readonly env: NodeJS.ProcessEnv;
+  private readonly resolveRuntime: () => Pick<RuntimeClassification, 'deploymentMode' | 'providerExecutionMode' | 'liveProvidersAuthorized'>;
+  private readonly now: () => number;
+  private readonly stateTtlMs: number;
+  private readonly timeoutMs: number;
+  private readonly mcpCaller: StreamableHttpMcpCaller;
+  private readonly states: McpOAuthStateManager;
+  private readonly pendingGrants: PendingMcpGrantStore;
+
+  constructor(private readonly opts: UniversalRemoteMcpServiceOptions) {
+    this.env = opts.env ?? process.env;
+    this.broker = opts.broker ?? new AesGcmCredentialBroker(deriveCustodyKeyFromEnv(this.env, { allowEphemeralTestFallback: true }));
+    this.workspaceConfig = opts.workspaceConfig ?? null;
+    this.fetcher = opts.fetcher ?? ((url, init) => fetch(url, init));
+    this.resolveRuntime = opts.resolveRuntime ?? (() => resolveRuntimeClassification(this.env));
+    this.now = opts.now ?? (() => Date.now());
+    this.stateTtlMs = opts.stateTtlMs ?? 600_000;
+    this.timeoutMs = opts.requestTimeoutMs ?? 10_000;
+    this.states = new McpOAuthStateManager(this.workspaceConfig, this.now, this.stateTtlMs);
+    this.pendingGrants = new PendingMcpGrantStore(this.now);
+    this.mcpCaller = opts.mcpCaller ?? ((input) => defaultStreamableHttpMcpCall(this.fetcher, this.timeoutMs, input));
+  }
+
+  async listProfiles(ctx: AuthContext | null): Promise<{ readonly profiles: readonly UniversalMcpProfileSummary[] }> {
+    const actor = this.requireAdmin(ctx);
+    const profiles: UniversalMcpProfileSummary[] = [];
+    for (const id of OFFICIAL_MCP_CONNECTOR_IDS) {
+      const profile = OFFICIAL_MCP_PROFILES[id];
+      let configured = profile.supportsDirectToken;
+      let source: UniversalMcpProfileSummary['source'] = 'direct_token';
+      let redirectUri: string | null = null;
+      if (profile.supportsOAuth && profile.oauthAppFamily) {
+        const wsApp = await this.workspaceConfig?.get(actor, profile.oauthAppFamily).catch(() => null);
+        const base = resolveWorkspaceCallbackBase(wsApp?.redirectBaseUrl, this.env);
+        redirectUri = base ? `${base}/v1/integrations/mcp/${profile.connectorId}/oauth/callback` : null;
+        if (wsApp && redirectUri) { configured = true; source = 'workspace'; }
+        else if (this.readDeploymentOAuth(profile, redirectUri)) { configured = true; source = 'deployment'; }
+        else if (profile.supportsDcr && redirectUri) { configured = true; source = 'dcr_automatic'; }
+        else { configured = false; source = 'direct_token_only'; }
+      }
+      profiles.push(Object.freeze({
+        connectorId: profile.connectorId, providerId: profile.providerId, displayName: profile.displayName,
+        configured, supportsOAuth: profile.supportsOAuth, supportsDcr: profile.supportsDcr,
+        supportsDirectToken: profile.supportsDirectToken, canonicalEndpoints: profile.canonicalEndpoints,
+        allowSelfHostedHttps: profile.allowSelfHostedHttps, authHeaderModes: profile.authHeaderModes,
+        defaultAuthHeaderMode: profile.defaultAuthHeaderMode, readOnlyToolCount: profile.allowedReadOnlyTools.size,
+        source, redirectUri,
+      }));
+    }
+    return Object.freeze({ profiles: Object.freeze(profiles) });
+  }
+
+  async discover(
+    ctx: AuthContext | null, connectorId: string,
+    input: { readonly endpointUrl?: string; readonly authHeaderMode?: McpAuthHeaderMode; readonly token: string },
+  ): Promise<UniversalMcpDiscoverResult> {
+    this.requireAdmin(ctx);
+    const mode = this.requireExecutionMode();
+    const profile = this.requireProfile(connectorId);
+    return this.executeDiscovery(
+      profile, mode, this.resolveEndpoint(profile, mode, input?.endpointUrl),
+      this.resolveHeaderMode(profile, input?.authHeaderMode), this.validateToken(input?.token),
+    );
+  }
+
+  async connect(
+    ctx: AuthContext | null, connectorId: string,
+    input: {
+      readonly endpointUrl?: string; readonly authHeaderMode?: McpAuthHeaderMode; readonly token: string;
+      readonly resourceId: string; readonly resourceName?: string; readonly loginCustomerId?: string;
+    },
+  ): Promise<UniversalMcpConnectResult> {
+    const actor = this.requireAdmin(ctx);
+    const mode = this.requireExecutionMode();
+    const profile = this.requireProfile(connectorId);
+    const endpointUrl = this.resolveEndpoint(profile, mode, input?.endpointUrl);
+    const authHeaderMode = this.resolveHeaderMode(profile, input?.authHeaderMode);
+    const token = this.validateToken(input?.token);
+    const resourceId = this.validateResourceId(profile, input?.resourceId);
+    const resourceName = this.validateOptionalLabel(input?.resourceName);
+    const loginCustomerId = input?.loginCustomerId ? this.validateGoogleCustomerId(input.loginCustomerId, 'loginCustomerId') : undefined;
+    await this.probeReadOnlyContract(profile, mode, endpointUrl, authHeaderMode, token);
+    return this.persistConnection(actor, profile, mode, { endpointUrl, authHeaderMode, token, resourceId, resourceName, loginCustomerId });
+  }
+
+  async startOAuth(
+    ctx: AuthContext | null, connectorId: string, input: { readonly endpointUrl?: string } = {},
+  ): Promise<UniversalMcpOAuthStartResult> {
+    const actor = this.requireAdmin(ctx);
+    const mode = this.requireExecutionMode();
+    const profile = this.requireProfile(connectorId);
+    if (!profile.supportsOAuth || !profile.oauthAppFamily) throw new UniversalMcpError('OAUTH_NOT_SUPPORTED', 400);
+    const endpointUrl = this.resolveEndpoint(profile, mode, input?.endpointUrl);
+    const wsApp = await this.workspaceConfig?.get(actor, profile.oauthAppFamily).catch(() => null);
+    const base = resolveWorkspaceCallbackBase(wsApp?.redirectBaseUrl, this.env);
+    if (!base) throw new UniversalMcpError('OAUTH_APP_NOT_CONFIGURED', 503, 'Callback base URL must be configured');
+    const redirectUri = `${base}/v1/integrations/mcp/${profile.connectorId}/oauth/callback`;
+    const endpoints = resolveMcpOAuthEndpoints(profile, mode, endpointUrl, this.env);
+
+    let config: DeploymentOAuthClientConfig | null = wsApp
+      ? { clientId: wsApp.clientId, clientSecret: wsApp.clientSecret, redirectUri, source: 'workspace' }
+      : this.readDeploymentOAuth(profile, redirectUri);
+    let authorizeBase = endpoints.authorizeUrl;
+    let tokenUrl = endpoints.tokenUrl;
+    let dcrUsed = false;
+
+    if (!config) {
+      if (!profile.supportsDcr || !endpoints.dcrRegisterUrl) throw new UniversalMcpError('OAUTH_APP_NOT_CONFIGURED', 503);
+      const dcr = await registerDynamicMcpClient({
+        fetcher: this.fetcher, dcrUrl: endpoints.dcrRegisterUrl, redirectUri, profile, mode, fallback: endpoints, timeoutMs: this.timeoutMs,
+      });
+      config = { clientId: dcr.clientId, clientSecret: dcr.clientSecret, redirectUri, source: 'deployment' };
+      authorizeBase = dcr.authorizeUrl; tokenUrl = dcr.tokenUrl; dcrUsed = true;
+    }
+
+    const rawState = randomBytes(32).toString('base64url');
+    const codeVerifier = randomBytes(32).toString('base64url');
+    const scope: OAuthAuthorizationStateScope = {
+      stateHash: sha256Base64Url(rawState), workspaceId: actor.workspaceId, userId: actor.userId, connectorId: profile.connectorId,
+    };
+    const secret: ExtendedMcpOAuthStateSecret = { codeVerifier, config, endpointUrl, tokenUrl, dcrUsed };
+    await this.states.store(actor, scope, secret);
+
+    const authUrl = new URL(authorizeBase);
+    for (const [k, v] of [
+      ['response_type', 'code'], ['client_id', config.clientId], ['redirect_uri', redirectUri],
+      ['state', rawState], ['code_challenge', sha256Base64Url(codeVerifier)], ['code_challenge_method', 'S256'],
+      ['scope', profile.oauthScopes.join(profile.oauthScopeDelimiter)], ['resource', endpointUrl],
+    ]) authUrl.searchParams.set(k, v);
+    return Object.freeze({ connectorId: profile.connectorId, endpointUrl, authorizeUrl: authUrl.toString(), redirectUri, stateExpiresAt: new Date(this.now() + this.stateTtlMs).toISOString(), dcrUsed });
+  }
+
+  async handleOAuthCallback(input: {
+    readonly connectorId: string; readonly query: Readonly<Record<string, string | undefined>>; readonly actor: AuthContext | null;
+  }): Promise<UniversalMcpOAuthCallbackResult> {
+    const profile = getOfficialMcpProfile(input.connectorId);
+    if (!profile || !profile.supportsOAuth) {
+      return Object.freeze({ ok: false, errorCode: 'UNKNOWN_MCP_CONNECTOR', redirectUrl: appRedirect({ oauthError: 'UNKNOWN_MCP_CONNECTOR' }) });
+    }
+    try {
+      const actor = this.requireAdmin(input.actor);
+      const mode = this.requireExecutionMode();
+      const rawError = typeof input.query.error === 'string' ? input.query.error.trim() : '';
+      const rawState = typeof input.query.state === 'string' ? input.query.state.trim() : '';
+      if (rawError) {
+        if (rawState && rawState.length <= 512) await this.states.consume(actor, profile.connectorId, rawState).catch(() => undefined);
+        const errorCode: UniversalMcpErrorCode = rawError.toLowerCase() === 'access_denied' ? 'OAUTH_CONSENT_DENIED' : 'OAUTH_PROVIDER_ERROR';
+        return Object.freeze({ ok: false, connectorId: profile.connectorId, errorCode, redirectUrl: appRedirect({ oauthError: errorCode, connectorId: profile.connectorId }) });
+      }
+      const code = typeof input.query.code === 'string' ? input.query.code.trim() : '';
+      if (!code || code.length > 2048 || !rawState || rawState.length > 512) throw new UniversalMcpError('INPUT_INVALID', 400, 'code and state are required');
+      const stateSecret = await this.states.consume(actor, profile.connectorId, rawState);
+      const endpointUrl = this.resolveEndpoint(profile, mode, stateSecret.endpointUrl);
+      const fallback = resolveMcpOAuthEndpoints(profile, mode, endpointUrl, this.env);
+      const allowedTokenOrigin = profile.connectorId === 'meta-ads-mcp' ? 'https://graph.facebook.com' : new URL(endpointUrl).origin;
+      const tokenUrl = pickPinnedOAuthUrl(stateSecret.tokenUrl, fallback.tokenUrl, mode, allowedTokenOrigin);
+      const exchanged = await exchangeMcpOAuthCode({
+        fetcher: this.fetcher, tokenUrl, config: stateSecret.config, code,
+        codeVerifier: stateSecret.codeVerifier, resourceUrl: endpointUrl, timeoutMs: this.timeoutMs, now: this.now,
+      });
+      const discovered = await this.executeDiscovery(profile, mode, endpointUrl, 'authorization-bearer', exchanged.accessToken);
+      const grant = this.pendingGrants.create({
+        workspaceId: actor.workspaceId, userId: actor.userId, connectorId: profile.connectorId, endpointUrl, resources: discovered.resources,
+        secret: { accessToken: exchanged.accessToken, refreshToken: exchanged.refreshToken, endpointUrl, authHeaderMode: 'authorization-bearer', expiresAt: exchanged.expiresAt, scopes: profile.oauthScopes },
+      });
+      return Object.freeze({
+        ok: true, connectorId: profile.connectorId, grantId: grant.grantId, resources: grant.resources,
+        redirectUrl: appRedirect({ oauthGrant: grant.grantId, connectorId: profile.connectorId }),
+      });
+    } catch (error) {
+      const errorCode: UniversalMcpErrorCode = error instanceof UniversalMcpError ? error.code : 'OAUTH_TOKEN_EXCHANGE_FAILED';
+      return Object.freeze({ ok: false, connectorId: profile.connectorId, errorCode, redirectUrl: appRedirect({ oauthError: errorCode, connectorId: profile.connectorId }) });
+    }
+  }
+
+  getPendingGrant(ctx: AuthContext | null, grantId: string) {
+    const actor = this.requireAdmin(ctx);
+    const lookup = this.pendingGrants.lookup(grantId, actor);
+    if (!lookup.ok) throw this.mapGrantError(lookup.reason);
+    return Object.freeze({ grantId: lookup.grant.grantId, connectorId: lookup.grant.connectorId, endpointUrl: lookup.grant.endpointUrl, resources: lookup.grant.resources, grantExpiresAt: new Date(lookup.grant.expiresAtMs).toISOString() });
+  }
+
+  async activatePendingGrant(ctx: AuthContext | null, grantId: string, input: { readonly resourceId: string; readonly resourceName?: string; readonly loginCustomerId?: string }): Promise<UniversalMcpConnectResult> {
+    const actor = this.requireAdmin(ctx), mode = this.requireExecutionMode();
+    const lookup = this.pendingGrants.lookup(grantId, actor);
+    if (!lookup.ok) throw this.mapGrantError(lookup.reason);
+    const { grant } = lookup, profile = OFFICIAL_MCP_PROFILES[grant.connectorId], secret = this.pendingGrants.open(grant);
+    const loginCustomerId = input?.loginCustomerId ? this.validateGoogleCustomerId(input.loginCustomerId, 'loginCustomerId') : undefined;
+    const result = await this.persistConnection(actor, profile, mode, {
+      endpointUrl: secret.endpointUrl, authHeaderMode: secret.authHeaderMode, token: secret.accessToken,
+      resourceId: this.validateResourceId(profile, input?.resourceId), resourceName: this.validateOptionalLabel(input?.resourceName), loginCustomerId,
+    });
+    this.pendingGrants.consume(grant.grantId);
+    return result;
+  }
+
+  cancelPendingGrant(ctx: AuthContext | null, grantId: string) {
+    const actor = this.requireAdmin(ctx);
+    const lookup = this.pendingGrants.lookup(grantId, actor);
+    if (!lookup.ok) throw this.mapGrantError(lookup.reason);
+    this.pendingGrants.consume(grantId);
+    return Object.freeze({ cancelled: true as const, grantId, connectorId: lookup.grant.connectorId });
+  }
+
+  createOAuthGrantBridge(): McpPendingGrantBridge {
+    return buildMcpOAuthGrantBridge({
+      hasGrant: (grantId) => this.pendingGrants.has(grantId),
+      getPendingGrant: (actor, grantId) => this.getPendingGrant(actor, grantId),
+      activatePendingGrant: (actor, grantId, input) => this.activatePendingGrant(actor, grantId, input),
+      cancelPendingGrant: (actor, grantId) => this.cancelPendingGrant(actor, grantId),
+    });
+  }
+
+  async syncConnection(
+    ctx: AuthContext | null, connectorId: OfficialMcpConnectorId, connectionId: string,
+  ): Promise<{ readonly recordsAcquired: number; readonly toolName: string }> {
+    const actor = this.requireAdmin(ctx);
+    const mode = this.requireExecutionMode();
+    const profile = this.requireProfile(connectorId);
+    const conn = await this.callSource(() => this.opts.source.connection(actor, connectionId));
+    if (conn.workspaceId !== actor.workspaceId || conn.provider !== profile.sourceProvider) throw new UniversalMcpError('CONNECTION_NOT_FOUND', 404);
+    if (conn.status !== 'active') throw new UniversalMcpError('CONNECTION_REVOKED', 409);
+    const lease = await this.broker.resolve<McpTokenBundle & { readonly authHeaderMode?: McpAuthHeaderMode }>({
+      workspaceId: actor.workspaceId, connectionId: conn.id, connectorId: profile.connectorId,
+      resourceId: conn.pageId, capability: 'sync', executionMode: mode, connectionStatus: conn.status,
+    }).catch((err) => { throw this.mapBrokerError(err); });
+    const discovered = await this.executeDiscovery(
+      profile, mode, this.resolveEndpoint(profile, mode, lease.bundle.mcpServerUrl),
+      this.resolveHeaderMode(profile, lease.bundle.authHeaderMode), lease.bundle.mcpToken,
+    );
+    return { recordsAcquired: discovered.resources.length, toolName: discovered.allowedReadOnlyTools[0]?.name ?? profile.discoveryTools[0] };
+  }
+
+  private async executeDiscovery(
+    profile: OfficialMcpProfile, mode: Exclude<ProviderExecutionMode, 'disabled'>,
+    endpointUrl: string, authHeaderMode: McpAuthHeaderMode, token: string,
+  ): Promise<UniversalMcpDiscoverResult> {
+    const listRes = await this.invokeMcp(profile, mode, endpointUrl, authHeaderMode, token, 'tools/list', {});
+    const rawTools = Array.isArray(listRes.tools) ? listRes.tools : null;
+    if (!rawTools) throw new UniversalMcpError('PROVIDER_RESPONSE_INVALID', 502, 'MCP tools/list missing tools array');
+    const filtered = filterAllowedReadOnlyMcpTools(profile, rawTools);
+    const allowedSet = new Set(filtered.allowedTools.map((t) => t.name));
+    const discoveryTool = profile.discoveryTools.find((name) => allowedSet.has(name));
+    let resources: readonly DiscoveredMcpResource[] = [];
+    if (discoveryTool) {
+      const args: Record<string, unknown> = profile.requiresConversationContext
+        ? { client_conversation_id: generateMetaClientConversationId(), scheduled_task_run: true } : {};
+      const callRes = await this.invokeMcp(profile, mode, endpointUrl, authHeaderMode, token, 'tools/call', { name: discoveryTool, arguments: args });
+      if (callRes.isError === true) throw new UniversalMcpError('PROVIDER_UNAVAILABLE', 502, 'MCP discovery tool returned error');
+      resources = normalizeDiscoveredMcpResources(profile.connectorId, callRes);
+    }
+    return Object.freeze({
+      connectorId: profile.connectorId, endpointUrl, authHeaderMode,
+      allowedReadOnlyTools: filtered.allowedTools, blockedToolNames: filtered.blockedToolNames, resources,
+    });
+  }
+
+  private async probeReadOnlyContract(
+    profile: OfficialMcpProfile, mode: Exclude<ProviderExecutionMode, 'disabled'>,
+    endpointUrl: string, authHeaderMode: McpAuthHeaderMode, token: string,
+  ): Promise<void> {
+    const listRes = await this.invokeMcp(profile, mode, endpointUrl, authHeaderMode, token, 'tools/list', {});
+    const { allowedTools } = filterAllowedReadOnlyMcpTools(profile, Array.isArray(listRes.tools) ? listRes.tools : []);
+    if (!allowedTools.length) throw new UniversalMcpError('TOOL_NOT_ALLOWED', 403, 'MCP server exposes zero approved read-only tools');
+  }
+
+  private async invokeMcp(
+    profile: OfficialMcpProfile, mode: Exclude<ProviderExecutionMode, 'disabled'>,
+    url: string, authHeaderMode: McpAuthHeaderMode, token: string,
+    method: 'initialize' | 'tools/list' | 'tools/call', params: Readonly<Record<string, unknown>>,
+  ): Promise<Record<string, unknown>> {
+    try {
+      const result = await this.mcpCaller({
+        url, token, authHeaderMode, method, params, allowedOrigins: profile.allowedOrigins,
+        allowSelfHostedHttps: profile.allowSelfHostedHttps, allowLoopbackHttp: mode === 'synthetic',
+        allowedTools: profile.allowedReadOnlyTools, timeoutMs: this.timeoutMs,
+      });
+      if (JSON.stringify(result).includes(token)) throw new UniversalMcpError('PROVIDER_RESPONSE_INVALID', 502, 'MCP response failed secret-echo check');
+      return result;
+    } catch (error) {
+      if (error instanceof UniversalMcpError) throw error;
+      const code = error && typeof error === 'object' && 'code' in error ? String((error as { code: unknown }).code) : '';
+      if (code === 'MCP_BINDING_REVOKED') throw new UniversalMcpError('TOKEN_VALIDATION_FAILED', 401, 'MCP server rejected token');
+      if (code === 'MCP_LIVE_TRANSPORT_FORBIDDEN') throw new UniversalMcpError('BASE_URL_NOT_ALLOWED', 400, 'MCP endpoint is forbidden');
+      throw new UniversalMcpError('PROVIDER_UNAVAILABLE', 502, 'MCP endpoint call failed');
+    }
+  }
+
+  private async persistConnection(
+    actor: AuthContext, profile: OfficialMcpProfile, mode: Exclude<ProviderExecutionMode, 'disabled'>,
+    data: { readonly endpointUrl: string; readonly authHeaderMode: McpAuthHeaderMode; readonly token: string; readonly resourceId: string; readonly resourceName?: string; readonly loginCustomerId?: string },
+  ): Promise<UniversalMcpConnectResult> {
+    const route = mode === 'live' ? profile.liveRoute : profile.syntheticRoute;
+    const connection = await this.callSource(() => this.opts.source.createConnection(actor, { provider: profile.sourceProvider, route, pageId: data.resourceId }));
+    const bundle: McpTokenBundle & Record<string, unknown> = {
+      strategy: 'mcp-token', mcpServerUrl: data.endpointUrl, mcpToken: data.token, pageId: data.resourceId, authHeaderMode: data.authHeaderMode,
+      ...(data.resourceName ? { resourceName: data.resourceName } : {}),
+      ...(data.loginCustomerId ? { loginCustomerId: data.loginCustomerId } : {}),
+    };
+    const allowedCapabilities: readonly ConnectorCapability[] = ['read', 'validate', 'sync'];
+    let metadata;
+    try {
+      metadata = await this.broker.store(actor, {
+        workspaceId: actor.workspaceId, connectionId: connection.id, connectorId: profile.connectorId,
+        resourceId: data.resourceId, bundle, allowedCapabilities, allowedExecutionModes: [mode],
+      });
+    } catch (error) {
+      await this.opts.source.revokeConnection(actor, connection.id).catch(() => undefined);
+      throw this.mapBrokerError(error);
+    }
+    return Object.freeze({
+      connectionId: connection.id, provider: profile.sourceProvider, connectorId: profile.connectorId,
+      authStrategy: 'mcp-token', resourceId: data.resourceId, [profile.resourceFieldKey]: data.resourceId,
+      ...(data.resourceName ? { resourceName: data.resourceName } : {}),
+      endpointUrl: data.endpointUrl, credentialVersion: metadata.credentialVersion, status: 'active',
+      executionMode: mode, validatedAt: metadata.rotatedAt,
+    });
+  }
+
+  private readDeploymentOAuth(profile: OfficialMcpProfile, redirectUri: string | null): DeploymentOAuthClientConfig | null {
+    if (!redirectUri) return null;
+    const prefix = profile.connectorId === 'meta-ads-mcp' ? 'OAUTH_META' : 'OAUTH_TIKTOK_ADS';
+    const clientId = (this.env[`${prefix}_CLIENT_ID`] ?? '').trim();
+    const clientSecret = (this.env[`${prefix}_CLIENT_SECRET`] ?? '').trim();
+    return clientId && clientSecret ? { clientId, clientSecret, redirectUri, source: 'deployment' } : null;
+  }
+  private requireAdmin(ctx: AuthContext | null): AuthContext {
+    if (!ctx?.workspaceId || !ctx.userId) throw new UniversalMcpError('UNAUTHORIZED', 401);
+    if (ctx.isDemo || ctx.role !== 'admin') throw new UniversalMcpError('FORBIDDEN', 403);
+    return ctx;
+  }
+  private requireExecutionMode(): Exclude<ProviderExecutionMode, 'disabled'> {
+    try {
+      const rt = this.resolveRuntime();
+      if (rt.providerExecutionMode === 'disabled') throw new UniversalMcpError('PROVIDER_EXECUTION_DISABLED', 403);
+      return rt.providerExecutionMode;
+    } catch (error) {
+      if (error instanceof UniversalMcpError) throw error;
+      throw new UniversalMcpError('PROVIDER_EXECUTION_DISABLED', 403);
+    }
+  }
+  private requireProfile(connectorId: string): OfficialMcpProfile {
+    const p = getOfficialMcpProfile(connectorId);
+    if (!p) throw new UniversalMcpError('UNKNOWN_MCP_CONNECTOR', 404, `Unknown MCP connector: ${connectorId}`);
+    return p;
+  }
+  private resolveEndpoint(profile: OfficialMcpProfile, mode: Exclude<ProviderExecutionMode, 'disabled'>, raw?: string): string {
+    const candidate = raw?.trim() || (mode === 'live' ? profile.canonicalEndpoints[0] : '');
+    const valid = validateOfficialMcpEndpointUrl(profile, mode, candidate);
+    if (!valid) throw new UniversalMcpError('BASE_URL_NOT_ALLOWED', 400, 'MCP endpointUrl is not allowed for active execution mode');
+    return valid;
+  }
+  private resolveHeaderMode(profile: OfficialMcpProfile, mode?: McpAuthHeaderMode): McpAuthHeaderMode {
+    const resolved = mode ?? profile.defaultAuthHeaderMode;
+    if (!profile.authHeaderModes.includes(resolved)) throw new UniversalMcpError('INPUT_INVALID', 400, 'Unsupported authHeaderMode for connector');
+    return resolved;
+  }
+  private validateToken(raw: unknown): string {
+    if (typeof raw !== 'string' || raw.trim().length < 8 || raw.trim().length > 2048 || /[\s\x00-\x1f\x7f]/.test(raw.trim())) throw new UniversalMcpError('INPUT_INVALID', 400, 'token format is invalid');
+    return raw.trim();
+  }
+  private validateResourceId(profile: OfficialMcpProfile, raw: unknown): string {
+    if (profile.connectorId === 'google-ads-mcp') return this.validateGoogleCustomerId(raw, 'resourceId');
+    if (typeof raw !== 'string' || !RESOURCE_ID_RE.test(raw.trim())) throw new UniversalMcpError('INPUT_INVALID', 400, 'resourceId format is invalid');
+    return raw.trim();
+  }
+  private validateGoogleCustomerId(raw: unknown, field: string): string {
+    try { return normalizeGoogleAdsCustomerId(raw, field); } catch { throw new UniversalMcpError('INPUT_INVALID', 400, `${field} must contain 10 digits`); }
+  }
+  private validateOptionalLabel(raw: unknown): string | undefined {
+    if (raw === undefined) return undefined;
+    if (typeof raw !== 'string' || raw.trim().length > 128 || /[\x00-\x1f\x7f]/.test(raw)) throw new UniversalMcpError('INPUT_INVALID', 400, 'Invalid resourceName');
+    return raw.trim() || undefined;
+  }
+  private async callSource<T>(fn: () => Promise<T>): Promise<T> {
+    try { return await fn(); } catch (error) {
+      if (error instanceof SourceIntegrationError) {
+        const m: Record<string, [UniversalMcpErrorCode, number]> = { CONNECTION_NOT_FOUND: ['CONNECTION_NOT_FOUND', 404], CONNECTION_REVOKED: ['CONNECTION_REVOKED', 409], FORBIDDEN: ['FORBIDDEN', 403], INPUT_INVALID: ['INPUT_INVALID', 400] };
+        const hit = m[error.code]; if (hit) throw new UniversalMcpError(hit[0], hit[1]);
+      }
+      throw new UniversalMcpError('PROVIDER_UNAVAILABLE', 503);
+    }
+  }
+  private mapBrokerError(error: unknown): UniversalMcpError {
+    if (error instanceof CredentialBrokerError) {
+      if (error.code === 'CREDENTIAL_REVOKED' || error.code === 'CREDENTIAL_CONNECTION_INACTIVE') return new UniversalMcpError('REAUTHORIZATION_REQUIRED', 409);
+      if (error.code === 'CREDENTIAL_NOT_FOUND') return new UniversalMcpError('CONNECTION_NOT_FOUND', 404);
+      if (error.code === 'FORBIDDEN' || error.code === 'CREDENTIAL_SCOPE_MISMATCH') return new UniversalMcpError('FORBIDDEN', 403);
+    }
+    return new UniversalMcpError('PROVIDER_UNAVAILABLE', 503);
+  }
+  private mapGrantError(reason: 'not_found' | 'expired' | 'mismatch'): UniversalMcpError {
+    return reason === 'expired' ? new UniversalMcpError('OAUTH_GRANT_EXPIRED', 410) : reason === 'mismatch' ? new UniversalMcpError('OAUTH_GRANT_MISMATCH', 403) : new UniversalMcpError('OAUTH_GRANT_NOT_FOUND', 404);
+  }
+}
