@@ -55,6 +55,7 @@ async function evaluateUnassignedLeads(
     ruleKey: rule.ruleKey,
     targetEntityType: 'lead',
     targetEntityId: row.id,
+    leadId: row.id,
     dedupKey: buildFindingDedupKey(rule.ruleKey, 'lead', row.id),
     severity: rule.severity,
     summary: sanitizeFindingText(
@@ -73,11 +74,13 @@ async function evaluateUnacceptedHandoffs(
 ): Promise<WorkflowFindingDraft[]> {
   const res = await db.query<{
     id: string;
+    lead_id: string;
     display_name: string;
     recipient_user_id: string | null;
     age_minutes: number;
   }>(
     `SELECT h.id::text AS id,
+            h.lead_id::text AS lead_id,
             l.display_name,
             h.recipient_user_id,
             GREATEST(0, FLOOR(EXTRACT(EPOCH FROM ($2::timestamptz - h.created_at)) / 60))::int AS age_minutes
@@ -108,6 +111,7 @@ async function evaluateUnacceptedHandoffs(
     ruleKey: rule.ruleKey,
     targetEntityType: 'handoff',
     targetEntityId: row.id,
+    leadId: row.lead_id,
     dedupKey: buildFindingDedupKey(rule.ruleKey, 'handoff', row.id),
     severity: rule.severity,
     summary: sanitizeFindingText(
@@ -174,8 +178,16 @@ async function evaluateAttentionBreaches(
   rule: WorkflowRuleConfig,
   asOfIso: string,
 ): Promise<WorkflowFindingDraft[]> {
-  const res = await db.query<{ id: string; conversation_id: string; lifecycle_state: string }>(
-    `SELECT ao.id::text AS id, ao.conversation_id, ao.lifecycle_state
+  const res = await db.query<{
+    id: string;
+    effective_lead_id: string | null;
+    conversation_id: string;
+    lifecycle_state: string;
+  }>(
+    `SELECT ao.id::text AS id,
+            ao.effective_lead_id::text AS effective_lead_id,
+            ao.conversation_id,
+            ao.lifecycle_state
        FROM attention_obligation ao
       WHERE ao.workspace_id = $1
         AND (
@@ -195,6 +207,7 @@ async function evaluateAttentionBreaches(
     ruleKey: rule.ruleKey,
     targetEntityType: 'attention_obligation',
     targetEntityId: row.id,
+    ...(row.effective_lead_id ? { leadId: row.effective_lead_id } : {}),
     dedupKey: buildFindingDedupKey(rule.ruleKey, 'attention_obligation', row.id),
     severity: rule.severity,
     summary: sanitizeFindingText(
