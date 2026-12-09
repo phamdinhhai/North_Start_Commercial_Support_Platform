@@ -20,6 +20,8 @@ import {
 } from './connect-wizard-helpers';
 import { PancakePageDiscoveryPanel } from './PancakePageDiscoveryPanel';
 import { ConnectWizardDoneStep, ConnectWizardPrerequisitesStep, ConnectWizardSyncStep } from './ConnectWizardSteps';
+import { ConnectorCredentialForm } from './McpConnectStep';
+import { IntegrationAppConfigDrawer } from './IntegrationAppConfigDrawer';
 import { isStrategicOAuthConnector, OAuthConnectStep } from './OAuthConnectStep';
 
 const PANCAKE_PAGE_TOKEN_CONNECTOR_ID = 'pancake-page-token-api';
@@ -66,6 +68,7 @@ export function ConnectWizard({
   const selectedConnector = connectors.find(c => c.connectorId === selectedConnectorId) ?? defaultConnector;
   const directSpec = selectedConnector ? DIRECT_CREDENTIAL_CONNECTORS[selectedConnector.connectorId] : undefined;
   const hasDirectConnectEndpoint = Boolean(directSpec || selectedConnector?.connectEndpoint);
+  const isPancakeMcp = selectedConnector?.connectorId === 'pancake-remote-mcp';
   const isPancakePageToken = selectedConnector?.connectorId === PANCAKE_PAGE_TOKEN_CONNECTOR_ID;
   const isStrategicOAuth = isStrategicOAuthConnector(selectedConnector?.connectorId);
 
@@ -86,6 +89,7 @@ export function ConnectWizard({
 
   const [step, setStep] = useState<WizardStep>(() => (initialOAuthGrantId ? 'configure' : 'prerequisites'));
   const [pendingGrantId, setPendingGrantId] = useState<string | null>(initialOAuthGrantId);
+  const [appConfigRevision, setAppConfigRevision] = useState(0);
   const [showTokenFallback, setShowTokenFallback] = useState(!isStrategicOAuth);
   const [fieldValues, setFieldValues] = useState<Record<string, string>>(() => initialFieldValues(selectedConnector, syntheticProfile));
   const [discoveredPages, setDiscoveredPages] = useState<readonly DiscoveredPancakePage[]>([]);
@@ -150,6 +154,12 @@ export function ConnectWizard({
   }
 
   function updateField(name: string, value: string) {
+    if (isPancakeMcp && ['mcpToken', 'mcpServerUrl'].includes(name)) {
+      asyncEpochRef.current += 1;
+      setDiscoveredPages([]);
+      setDiscoveringPages(false);
+      setDiscoveryError('');
+    }
     setFieldValues(current => ({ ...current, [name]: value }));
   }
 
@@ -178,8 +188,8 @@ export function ConnectWizard({
   }, [onConnected]);
 
   async function discoverPancakePages() {
-    if (discoveringPages || pending || !isPancakePageToken) return;
-    const accessToken = (fieldValues.pageAccessToken ?? '').trim();
+    if (discoveringPages || pending || (!isPancakePageToken && !isPancakeMcp)) return;
+    const accessToken = (fieldValues[isPancakeMcp ? 'mcpToken' : 'pageAccessToken'] ?? '').trim();
     if (!accessToken) {
       setDiscoveryError('Vui lòng nhập Account / Page Access Token trước khi khám phá danh sách Trang.');
       return;
@@ -192,10 +202,10 @@ export function ConnectWizard({
     setDiscoveredPages([]);
     try {
       const response = await northStart.request<{ pages?: readonly DiscoveredPancakePage[]; items?: readonly DiscoveredPancakePage[] }>(
-        '/v1/integrations/connectors/pancake-token/discover-pages',
+        isPancakeMcp ? '/v1/integrations/pancake-mcp/discover-pages' : '/v1/integrations/connectors/pancake-token/discover-pages',
         {
           method: 'POST',
-          body: JSON.stringify({ accessToken, ...(baseUrl ? { baseUrl } : {}) }),
+          body: JSON.stringify(isPancakeMcp ? { mcpToken: accessToken, mcpServerUrl: fieldValues.mcpServerUrl } : { accessToken, ...(baseUrl ? { baseUrl } : {}) }),
           redirectOnForbidden: false,
         },
       );
@@ -349,6 +359,10 @@ export function ConnectWizard({
             {step === 'done' && 'Bước 4/4 · Hoàn tất'}
           </Badge>
         </div>
+        {isAdmin && environment !== 'isolated-synthetic' && isStrategicOAuth && selectedConnector && (
+          <IntegrationAppConfigDrawer key={selectedConnector.connectorId} connectorId={selectedConnector.connectorId}
+            onSaved={() => setAppConfigRevision(current => current + 1)} />
+        )}
         <Button type="button" variant="ghost" size="sm" onClick={handleClose}>Đóng</Button>
       </div>
 
@@ -378,6 +392,7 @@ export function ConnectWizard({
             {isStrategicOAuth && selectedConnector && (
               <OAuthConnectStep
                 connectorId={selectedConnector.connectorId}
+                appConfigRevision={appConfigRevision}
                 pendingGrantId={pendingGrantId}
                 onClearGrant={() => setPendingGrantId(null)}
                 onActivated={handleOAuthActivated}
@@ -391,7 +406,7 @@ export function ConnectWizard({
               </p>
             )}
             {renderDirectForm && selectedConnector && selectedConnector.fields.length > 0 ? (
-              <form className="space-y-3" onSubmit={event => { event.preventDefault(); void createConnection(); }}>
+              <ConnectorCredentialForm connector={selectedConnector} onSubmit={event => { event.preventDefault(); void createConnection(); }}>
                 {isStrategicOAuth && (
                   <p className="text-xs font-medium text-muted-foreground">Dán token trực tiếp (phương án dự phòng khi OAuth hệ thống chưa cấu hình):</p>
                 )}
@@ -407,12 +422,13 @@ export function ConnectWizard({
                       </div>
                     );
                   })}
-                {isPancakePageToken && (
+                {(isPancakePageToken || isPancakeMcp) && (
                   <PancakePageDiscoveryPanel
+                    mcp={isPancakeMcp}
                     pages={discoveredPages}
                     selectedPageId={fieldValues.pageId ?? ''}
                     discovering={discoveringPages}
-                    hasToken={Boolean((fieldValues.pageAccessToken ?? '').trim())}
+                    hasToken={isPancakeMcp ? Boolean(fieldValues.mcpToken?.trim() && fieldValues.mcpServerUrl?.trim()) : Boolean((fieldValues.pageAccessToken ?? '').trim())}
                     disabled={pending}
                     error={discoveryError}
                     onDiscover={() => void discoverPancakePages()}
@@ -423,7 +439,7 @@ export function ConnectWizard({
                   <Button type="button" variant="outline" size="sm" onClick={handleBackToPrerequisites}><ArrowLeft className="mr-1 size-4" /> Quay lại</Button>
                   <Button type="submit" size="sm" disabled={pending}>{pending ? 'Đang tạo kết nối…' : 'Xác nhận & Tạo kết nối'} <ArrowRight className="ml-1 size-4" /></Button>
                 </div>
-              </form>
+              </ConnectorCredentialForm>
             ) : renderDirectForm && syntheticProfile ? (
               <>
                 <div className="max-w-md space-y-1.5">

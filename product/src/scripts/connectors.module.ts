@@ -12,7 +12,7 @@ import { SOURCE_OPERATIONAL_MODE } from '../ports/source-fixture-decoder';
 import { SourceIntegrationError } from '../ports/source-observation';
 import { ATTENTION_STORE } from '../ports/conversation-attention';
 import { PgAttentionStore } from '../infra/attention/pg-attention.store';
-import { attentionFeatureMode } from '../infra/attention/attention-feature-mode';
+import { resolveAttentionWorkspaceGate } from '../infra/attention/attention-feature-mode';
 import { createAttentionReceiptIntakeObserver } from '../infra/attention/attention-receipt-intake-observer';
 import { contentDigester } from '../ports/content-digester-runtime';
 import { IntegrationCatalogController } from '../api/integration-catalog.controller';
@@ -51,7 +51,7 @@ import {
   type PosOrderObservationStorePort,
 } from '../ports/pos-order-observation';
 import { PosOrderContextController } from '../api/pos-order-context.controller';
-import { createCredentialBroker } from '../infra/integration/credential-broker.factory';
+import { createCredentialBroker, hasExplicitCustodyKeyEnv } from '../infra/integration/credential-broker.factory';
 import { createIntegrationSyncJobStore } from '../infra/sync/sync-job-store.factory';
 import { CREDENTIAL_BROKER, type CredentialBrokerPort } from '../ports/connector-credential-bundle';
 import type { AdsReportingStore } from '../ports/ads-reporting';
@@ -68,8 +68,9 @@ import { PancakePosDestinationBridge } from '../application/integration/pancake-
 import { resolveRuntimeClassification } from '../application/runtime/runtime-policy';
 import { PancakeTokenConnectorController } from '../api/pancake-token-connector.controller';
 import { PANCAKE_PAGE_TOKEN_CONNECTOR_ID, PANCAKE_TOKEN_CONNECTOR_SERVICE, PancakeTokenConnectorService } from '../application/integration/pancake-token-connector.service';
+import { createGovernedMcpReader } from '../adapters/mcp-sdk/governed-mcp-read';
 import { PancakeMcpConnectorController } from '../api/pancake-mcp-connector.controller';
-import { PANCAKE_MCP_CONNECTOR_SERVICE, PANCAKE_REMOTE_MCP_CONNECTOR_ID, PancakeMcpConnectorService, PancakeMcpSyncHandler } from '../application/integration/pancake-mcp-connector.service';
+import { ALLOWED_PANCAKE_MCP_READ_ONLY_TOOLS, PANCAKE_MCP_ORIGINS, PANCAKE_MCP_CONNECTOR_SERVICE, PANCAKE_REMOTE_MCP_CONNECTOR_ID, PancakeMcpConnectorService, PancakeMcpSyncHandler } from '../application/integration/pancake-mcp-connector.service';
 import { PancakePosConnectorController } from '../api/pancake-pos-connector.controller';
 import { PANCAKE_POS_CONNECTOR_ID, PANCAKE_POS_CONNECTOR_SERVICE, PancakePosConnectorService, PancakePosSyncHandler } from '../application/integration/pancake-pos-connector.service';
 import { HubSpotPrivateAppConnectorController } from '../api/hubspot-private-app-connector.controller';
@@ -91,11 +92,14 @@ import { ZALO_OA_CONNECTOR_ID, ZALO_OA_CONNECTOR_SERVICE, ZaloOaConnectorService
 import { GoogleAdsOAuthConnectorController } from '../api/google-ads-oauth-connector.controller';
 import { GOOGLE_ADS_OAUTH_CONNECTOR_ID, GOOGLE_ADS_OAUTH_CONNECTOR_SERVICE, GoogleAdsOAuthConnectorService, GoogleAdsOAuthSyncHandler } from '../application/integration/google-ads-oauth-connector.service';
 import { GoogleAdsMcpConnectorController } from '../api/google-ads-mcp-connector.controller';
-import { GOOGLE_ADS_MCP_CONNECTOR_ID, GOOGLE_ADS_MCP_CONNECTOR_SERVICE, GoogleAdsMcpConnectorService, GoogleAdsMcpSyncHandler } from '../application/integration/google-ads-mcp-connector.service';
+import { ALLOWED_GOOGLE_ADS_MCP_READ_ONLY_TOOLS, GOOGLE_ADS_MCP_ORIGINS, GOOGLE_ADS_MCP_CONNECTOR_ID, GOOGLE_ADS_MCP_CONNECTOR_SERVICE, GoogleAdsMcpConnectorService, GoogleAdsMcpSyncHandler } from '../application/integration/google-ads-mcp-connector.service';
 import { GoogleAdsServiceAccountConnectorController } from '../api/google-ads-service-account-connector.controller';
 import { GOOGLE_ADS_SA_CONNECTOR_ID, GOOGLE_ADS_SA_CONNECTOR_SERVICE, GoogleAdsServiceAccountConnectorService, GoogleAdsServiceAccountSyncHandler } from '../application/integration/google-ads-service-account-connector.service';
 import { OperatorSyncHealthController } from '../api/operator-sync-health.controller';
 import { OAuthAuthorizationFlowController } from '../api/oauth-authorization-flow.controller';
+import { WorkspaceIntegrationAppConfigController } from '../api/workspace-integration-app-config.controller';
+import { WORKSPACE_OAUTH_CONFIG_STORE, type WorkspaceOAuthConfigStore } from '../application/integration/workspace-integration-app-config';
+import { PgWorkspaceIntegrationAppConfig } from '../infra/integration/pg-workspace-integration-app-config';
 import {
   OAUTH_AUTHORIZATION_FLOW_SERVICE,
   OAuthAuthorizationFlowService,
@@ -119,7 +123,7 @@ function liveAdsRecorder(liveAds: PgLiveAdsAuthority) {
   imports: [PostgresModule, PilotLoopModule],
   controllers: [
     IntegrationCatalogController, IntegrationSyncController, IntegrationSyncScheduleController, OperatorSyncHealthController,
-    OAuthAuthorizationFlowController, PosOrderContextController,
+    OAuthAuthorizationFlowController, WorkspaceIntegrationAppConfigController, PosOrderContextController,
     PancakeTokenConnectorController, PancakeMcpConnectorController, PancakePosConnectorController,
     HubSpotPrivateAppConnectorController, HubSpotOAuthConnectorController,
     MetaSystemUserConnectorController, MetaAdsOAuthConnectorController, MetaLeadAdsConnectorController,
@@ -127,16 +131,23 @@ function liveAdsRecorder(liveAds: PgLiveAdsAuthority) {
     GoogleAdsOAuthConnectorController, GoogleAdsMcpConnectorController, GoogleAdsServiceAccountConnectorController,
   ],
   providers: [
+    {
+      provide: WORKSPACE_OAUTH_CONFIG_STORE,
+      inject: [PostgresService],
+      useFactory: (db: PostgresService): WorkspaceOAuthConfigStore | null =>
+        resolvePilotStoreMode() === 'postgres' && hasExplicitCustodyKeyEnv(process.env) ? new PgWorkspaceIntegrationAppConfig(db) : null,
+    },
     { provide: CREDENTIAL_BROKER, inject: [PostgresService], useFactory: (db: PostgresService): CredentialBrokerPort => createCredentialBroker(db, process.env) },
     { provide: LIVE_ADS_AUTHORITY, inject: [PostgresService], useFactory: (db: PostgresService) => new PgLiveAdsAuthority(db) },
     {
       provide: OAUTH_AUTHORIZATION_FLOW_SERVICE,
-      inject: [SourceIntegrationService, CREDENTIAL_BROKER],
-      useFactory: (sourceIntegration: SourceIntegrationService, credentialBroker: CredentialBrokerPort) =>
+      inject: [SourceIntegrationService, CREDENTIAL_BROKER, WORKSPACE_OAUTH_CONFIG_STORE],
+      useFactory: (sourceIntegration: SourceIntegrationService, credentialBroker: CredentialBrokerPort, workspaceConfig: WorkspaceOAuthConfigStore | null) =>
         new OAuthAuthorizationFlowService({
           env: process.env,
           sourceIntegration,
           credentialBroker,
+          workspaceConfig,
         }),
     },
     {
@@ -171,11 +182,11 @@ function liveAdsRecorder(liveAds: PgLiveAdsAuthority) {
     },
     { provide: OperatorSyncHealthQuery, inject: [PostgresService, SOURCE_OPERATIONAL_MODE, ATTENTION_STORE],
       useFactory: (db: PostgresService, enabled: boolean, attentionStore: PgAttentionStore) => {
-        const receiptObserver = createAttentionReceiptIntakeObserver({ enabled: attentionFeatureMode(), attentionStore, digester: () => contentDigester() });
+        const receiptObserver = createAttentionReceiptIntakeObserver({ enabled: resolveAttentionWorkspaceGate(), attentionStore, digester: () => contentDigester() });
         return new OperatorSyncHealthQuery(new PgOperatorSyncHealthReader(db), new PgSyncCheckpointStore(db, admitSyncObservation, async () => { throw new SourceIntegrationError('WORKER_NOT_CONFIGURED', 403); }, receiptObserver), enabled);
       } },
     { provide: PANCAKE_TOKEN_CONNECTOR_SERVICE, inject: [SourceIntegrationService, CREDENTIAL_BROKER], useFactory: (s: SourceIntegrationService, b: CredentialBrokerPort) => new PancakeTokenConnectorService(s, b) },
-    { provide: PANCAKE_MCP_CONNECTOR_SERVICE, inject: [SourceIntegrationService, CREDENTIAL_BROKER], useFactory: (s: SourceIntegrationService, b: CredentialBrokerPort) => new PancakeMcpConnectorService(s, b) },
+    { provide: PANCAKE_MCP_CONNECTOR_SERVICE, inject: [SourceIntegrationService, CREDENTIAL_BROKER], useFactory: (s: SourceIntegrationService, b: CredentialBrokerPort) => new PancakeMcpConnectorService(s, b, undefined, undefined, undefined, createGovernedMcpReader(PANCAKE_MCP_ORIGINS, ALLOWED_PANCAKE_MCP_READ_ONLY_TOOLS)) },
     { provide: PANCAKE_POS_CONNECTOR_SERVICE, inject: [SourceIntegrationService, CREDENTIAL_BROKER, PANCAKE_POS_DESTINATION_BRIDGE], useFactory: (s: SourceIntegrationService, b: CredentialBrokerPort, posBridge: PancakePosDestinationBridge) => new PancakePosConnectorService(s, b, undefined, undefined, undefined, posBridge) },
     { provide: HUBSPOT_PRIVATE_APP_CONNECTOR_SERVICE, inject: [SourceIntegrationService, CREDENTIAL_BROKER], useFactory: (s: SourceIntegrationService, b: CredentialBrokerPort) => new HubSpotPrivateAppConnectorService(s, b) },
     { provide: HUBSPOT_OAUTH_CONNECTOR_SERVICE, inject: [SourceIntegrationService, CREDENTIAL_BROKER], useFactory: (s: SourceIntegrationService, b: CredentialBrokerPort) => new HubSpotOAuthConnectorService(s, b) },
@@ -186,7 +197,7 @@ function liveAdsRecorder(liveAds: PgLiveAdsAuthority) {
     { provide: ZALO_PERSONAL_COMPANION_CONNECTOR_SERVICE, inject: [SourceIntegrationService, CREDENTIAL_BROKER], useFactory: (s: SourceIntegrationService, b: CredentialBrokerPort) => new ZaloPersonalCompanionConnectorService(s, b) },
     { provide: ZALO_OA_CONNECTOR_SERVICE, inject: [SourceIntegrationService, CREDENTIAL_BROKER], useFactory: (s: SourceIntegrationService, b: CredentialBrokerPort) => new ZaloOaConnectorService(s, b) },
     { provide: GOOGLE_ADS_OAUTH_CONNECTOR_SERVICE, inject: [SourceIntegrationService, CREDENTIAL_BROKER, LIVE_ADS_AUTHORITY, ADS_CONNECTOR_DESTINATION_BRIDGE], useFactory: (s: SourceIntegrationService, b: CredentialBrokerPort, la: PgLiveAdsAuthority, adsBridge: AdsConnectorDestinationBridge) => new GoogleAdsOAuthConnectorService(s, b, undefined, undefined, undefined, liveAdsRecorder(la), adsBridge) },
-    { provide: GOOGLE_ADS_MCP_CONNECTOR_SERVICE, inject: [SourceIntegrationService, CREDENTIAL_BROKER, LIVE_ADS_AUTHORITY, ADS_CONNECTOR_DESTINATION_BRIDGE], useFactory: (s: SourceIntegrationService, b: CredentialBrokerPort, la: PgLiveAdsAuthority, adsBridge: AdsConnectorDestinationBridge) => new GoogleAdsMcpConnectorService(s, b, undefined, undefined, undefined, liveAdsRecorder(la), adsBridge) },
+    { provide: GOOGLE_ADS_MCP_CONNECTOR_SERVICE, inject: [SourceIntegrationService, CREDENTIAL_BROKER, LIVE_ADS_AUTHORITY, ADS_CONNECTOR_DESTINATION_BRIDGE], useFactory: (s: SourceIntegrationService, b: CredentialBrokerPort, la: PgLiveAdsAuthority, adsBridge: AdsConnectorDestinationBridge) => new GoogleAdsMcpConnectorService(s, b, undefined, undefined, undefined, liveAdsRecorder(la), adsBridge, createGovernedMcpReader(GOOGLE_ADS_MCP_ORIGINS, ALLOWED_GOOGLE_ADS_MCP_READ_ONLY_TOOLS)) },
     { provide: GOOGLE_ADS_SA_CONNECTOR_SERVICE, inject: [SourceIntegrationService, CREDENTIAL_BROKER, LIVE_ADS_AUTHORITY, ADS_CONNECTOR_DESTINATION_BRIDGE], useFactory: (s: SourceIntegrationService, b: CredentialBrokerPort, la: PgLiveAdsAuthority, adsBridge: AdsConnectorDestinationBridge) => new GoogleAdsServiceAccountConnectorService(s, b, undefined, undefined, undefined, liveAdsRecorder(la), adsBridge) },
     {
       provide: VALIDATED_CONNECTOR_COMPOSITION,

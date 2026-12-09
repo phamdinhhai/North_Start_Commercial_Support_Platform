@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import type { GovernedMcpRead } from '../../ports/governed-mcp-read';
 import type { AuthContext } from '../../ports/auth';
 import {
   CredentialBrokerError, type ApiKeyBundle, type ConnectorCapability,
@@ -23,7 +24,7 @@ export const ALLOWED_PANCAKE_MCP_READ_ONLY_TOOLS: ReadonlySet<string> = new Set(
   'list_conversations', 'get_conversations', 'list_pages', 'get_messages',
 ]);
 
-const ALLOWED_LIVE_ORIGINS = new Set(['https://mcp.pancake.vn', 'https://pages.fm', 'https://pos.pages.fm']);
+export const PANCAKE_MCP_ORIGINS = new Set(['https://mcp.pancake.vn', 'https://pages.fm', 'https://pos.pages.fm']);
 const UUID_RE = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const PAGE_ID_RE = /^[A-Za-z0-9._:-]{1,128}$/;
 const MAX_CONVERSATIONS_PER_SYNC = 100;
@@ -123,7 +124,7 @@ export function resolveAllowedPancakeMcpUrl(executionMode: Exclude<ProviderExecu
     }
     return parsed.toString();
   }
-  if (parsed.protocol !== 'https:' || !ALLOWED_LIVE_ORIGINS.has(parsed.origin)) {
+  if (parsed.protocol !== 'https:' || !PANCAKE_MCP_ORIGINS.has(parsed.origin)) {
     throw new PancakeMcpConnectorError('BASE_URL_NOT_ALLOWED', 400, 'Live mode only allows official Pancake HTTPS MCP origins');
   }
   return parsed.toString();
@@ -146,7 +147,31 @@ export class PancakeMcpConnectorService {
     private readonly fetcher: PancakeMcpHttpFetcher = defaultPancakeMcpFetcher,
     private readonly resolveRuntime: () => Pick<RuntimeClassification, 'deploymentMode' | 'providerExecutionMode' | 'liveProvidersAuthorized'> = () => resolveRuntimeClassification(),
     private readonly now: () => Date = () => new Date(),
+    private readonly remoteRead?: GovernedMcpRead,
   ) {}
+
+  async discoverPages(ctx: AuthContext | null, input: Omit<ConnectPancakeMcpInput, 'pageId'>) {
+    this.requireAdmin(ctx);
+    const url = resolveAllowedPancakeMcpUrl(this.requireExecutionMode(), input.mcpServerUrl);
+    const token = this.validateToken(input.mcpToken);
+    const discovered = await this.jsonRpcCall(url, token, 'tools/list', {});
+    const name = 'list_pages';
+    const matches = Array.isArray(discovered.tools)
+      ? discovered.tools.filter((tool: unknown) => isRecord(tool) && tool.name === name) : [];
+    const tool = matches[0] as Record<string, unknown> | undefined;
+    if (matches.length !== 1 || !tool) throw new PancakeMcpConnectorError('TOOL_NOT_ALLOWED', 403);
+    assertAllowedPancakeMcpTool(name, isRecord(tool.annotations) ? tool.annotations : undefined);
+    const result = await this.jsonRpcCall(url, token, 'tools/call', { name, arguments: {} });
+    if (result.isError === true) throw new PancakeMcpConnectorError('PROVIDER_UNAVAILABLE', 502);
+    const pages = new Map<string, { pageId: string; name: string; platform: string }>();
+    for (const row of extractMcpRows(result, 'pages').slice(0, 100)) {
+      if (!isRecord(row)) continue;
+      const pageId = safeId(row.page_id ?? row.id);
+      if (!pageId || !PAGE_ID_RE.test(pageId)) continue;
+      pages.set(pageId, { pageId, name: safeUtterance(row.name).trim().slice(0, 128) || pageId, platform: 'pancake' });
+    }
+    return { pages: [...pages.values()] };
+  }
 
   async validateAndConnect(ctx: AuthContext | null, input: ConnectPancakeMcpInput): Promise<PancakeMcpConnectionResult> {
     const actor = this.requireAdmin(ctx);
@@ -246,7 +271,7 @@ export class PancakeMcpConnectorService {
     const result = await this.jsonRpcCall(mcpServerUrl, lease.bundle.apiKey, 'tools/call', { name: toolName, arguments: { page_id: connection.pageId, limit } });
     if (result.isError === true) throw new PancakeMcpConnectorError('PROVIDER_UNAVAILABLE', 502, 'Pancake MCP tool returned an error');
 
-    const rawConversations = extractConversationsFromMcpResult(result).slice(0, limit);
+    const rawConversations = extractMcpRows(result, 'conversations').slice(0, limit);
     const observedAt = this.now().toISOString();
     const receipts: SourceReceipt[] = [];
     let duplicateReceipts = 0;
@@ -274,6 +299,14 @@ export class PancakeMcpConnectorService {
   }
 
   private async jsonRpcCall(url: string, token: string, method: 'initialize' | 'tools/list' | 'tools/call', params: Record<string, unknown>): Promise<Record<string, unknown>> {
+    if (this.remoteRead && url.startsWith('https:')) {
+      try {
+        return await this.remoteRead(url, token, method, params);
+      } catch (error) {
+        const unauthorized = error instanceof Error && 'code' in error && error.code === 'MCP_BINDING_REVOKED';
+        throw new PancakeMcpConnectorError(unauthorized ? 'TOKEN_VALIDATION_FAILED' : 'PROVIDER_UNAVAILABLE', unauthorized ? 401 : 502);
+      }
+    }
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), DEFAULT_TIMEOUT_MS);
     let response: PancakeMcpHttpResponse;
@@ -407,8 +440,8 @@ const safeId = (v: unknown): string | null => (typeof v === 'string' && v.trim()
 const safeUtterance = (v: unknown): string => (typeof v === 'string' ? v.replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/g, '').slice(0, MAX_UTTERANCE_LENGTH) : '');
 const safeTimestamp = (v: unknown): string | null => (typeof v === 'string' && Number.isFinite(Date.parse(v)) ? new Date(Date.parse(v)).toISOString() : null);
 
-function extractConversationsFromMcpResult(result: Record<string, unknown>): unknown[] {
-  const pick = (o: unknown) => (Array.isArray(o) ? o : isRecord(o) ? (Array.isArray(o.conversations) ? o.conversations : Array.isArray(o.data) ? o.data : null) : null);
+function extractMcpRows(result: Record<string, unknown>, key: string): unknown[] {
+  const pick = (o: unknown) => (Array.isArray(o) ? o : isRecord(o) ? (Array.isArray(o[key]) ? o[key] : Array.isArray(o.data) ? o.data : null) : null);
   const direct = pick(result.structuredContent) ?? pick(result);
   if (direct) return direct;
   if (Array.isArray(result.content)) {
@@ -420,7 +453,7 @@ function extractConversationsFromMcpResult(result: Record<string, unknown>): unk
       if (found) return found;
     }
   }
-  throw new PancakeMcpConnectorError('PROVIDER_RESPONSE_INVALID', 502, 'MCP tools/call result missing conversations');
+  throw new PancakeMcpConnectorError('PROVIDER_RESPONSE_INVALID', 502, 'MCP tools/call result missing ' + key);
 }
 
 function normalizeConversations(rawConversations: unknown[], pageId: string) {

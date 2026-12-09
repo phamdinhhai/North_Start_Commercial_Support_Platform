@@ -30,6 +30,8 @@ export interface DiscoveredOAuthResource {
 }
 
 export interface PendingGrantSecretPayload {
+  readonly oauthClientId?: string;
+  readonly oauthConfigSource?: 'workspace' | 'deployment';
   readonly accessToken: string;
   readonly refreshToken: string | null;
   readonly tokenType: string;

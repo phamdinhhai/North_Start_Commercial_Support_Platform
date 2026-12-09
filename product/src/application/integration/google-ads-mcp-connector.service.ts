@@ -1,3 +1,4 @@
+import type { GovernedMcpRead } from '../../ports/governed-mcp-read';
 import type { AuthContext } from '../../ports/auth';
 import {
   CredentialBrokerError, type ConnectorCapability, type CredentialBrokerPort,
@@ -36,7 +37,7 @@ export const ALLOWED_GOOGLE_ADS_MCP_READ_ONLY_TOOLS: ReadonlySet<string> = new S
   'customers_list_accessible_customers', 'search_search', 'metadata_get_resource_metadata', 'get_resource_metadata',
 ]);
 
-const ALLOWED_LIVE_ORIGINS: ReadonlySet<string> = new Set([
+export const GOOGLE_ADS_MCP_ORIGINS: ReadonlySet<string> = new Set([
   'https://googleads.googleapis.com',
   'https://ads.googleapis.com',
   'https://mcp.googleads.googleapis.com',
@@ -123,7 +124,7 @@ export function resolveAllowedGoogleAdsMcpUrl(executionMode: Exclude<ProviderExe
     }
     return parsed.toString();
   }
-  if (parsed.protocol !== 'https:' || !ALLOWED_LIVE_ORIGINS.has(parsed.origin)) {
+  if (parsed.protocol !== 'https:' || !GOOGLE_ADS_MCP_ORIGINS.has(parsed.origin)) {
     throw new GoogleAdsMcpConnectorError('BASE_URL_NOT_ALLOWED', 400, 'Live mode only allows official Google Ads HTTPS MCP origins');
   }
   return parsed.toString();
@@ -152,6 +153,7 @@ export class GoogleAdsMcpConnectorService {
     private readonly now: () => Date = () => new Date(),
     private readonly bindingRecorder: GoogleAdsLiveBindingRecorder | null = null,
     destinationBridge: AdsConnectorDestinationBridge | null = null,
+    private readonly remoteRead?: GovernedMcpRead,
   ) {
     this.destinationBridge = destinationBridge ?? new AdsConnectorDestinationBridge(null, null);
   }
@@ -310,6 +312,14 @@ export class GoogleAdsMcpConnectorService {
   }
 
   private async jsonRpcCall(url: string, token: string, method: 'tools/list' | 'tools/call', params: Record<string, unknown>): Promise<Record<string, unknown>> {
+    if (this.remoteRead && url.startsWith('https:')) {
+      try {
+        return await this.remoteRead(url, token, method, params);
+      } catch (error) {
+        const unauthorized = error instanceof Error && 'code' in error && error.code === 'MCP_BINDING_REVOKED';
+        throw new GoogleAdsMcpConnectorError(unauthorized ? 'TOKEN_VALIDATION_FAILED' : 'PROVIDER_UNAVAILABLE', unauthorized ? 401 : 502);
+      }
+    }
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), DEFAULT_TIMEOUT_MS);
     let response: GoogleAdsHttpResponse;

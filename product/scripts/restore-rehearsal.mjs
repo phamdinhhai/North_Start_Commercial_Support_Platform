@@ -54,6 +54,8 @@ export const RESTORE_TABLES = Object.freeze([
   'crm_workspace_config_version', 'crm_branch', 'crm_smart_view',
   // Migration 053: Wave 8 Batch 3 durable checkpoints, invitations & typed POS order context
   'connector_sync_checkpoint', 'workspace_invitation', 'pos_order_observation',
+  // Migration 054: workspace OAuth app custody and single-use authorization state
+  'workspace_integration_app_config', 'oauth_mcp_pending_state',
   'audit_record',
 ]);
 

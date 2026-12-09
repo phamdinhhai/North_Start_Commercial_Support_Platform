@@ -20,13 +20,46 @@ interface DashboardSummaryRow {
   readonly work_pending_acceptance: number;
   readonly attention_open: number;
   readonly attention_overdue: number;
+  readonly attention_reconciliation: number;
+  readonly incomplete_context: number;
+  readonly outcomes_with_open_work: number;
   readonly integrations_active_connections: number;
   readonly integrations_active_schedules: number;
   readonly integrations_degraded_schedules: number;
   readonly recent_leads: readonly DashboardRecentLead[] | null;
 }
 
-const DASHBOARD_SUMMARY_SQL = `
+const ATTENTION_METRICS_SQL = `
+  SELECT
+    COUNT(*) FILTER (
+      WHERE ao.lifecycle_state IN ('OPEN_UNSCHEDULED', 'OPEN_SCHEDULED', 'BREACHING')
+    )::int AS open_obligations,
+    COUNT(*) FILTER (
+      WHERE ao.lifecycle_state = 'BREACHING'
+         OR (
+           ao.lifecycle_state = 'OPEN_SCHEDULED'
+           AND ao.deadline_status = 'COMPUTED'
+           AND ao.due_at IS NOT NULL
+           AND ao.due_at <= $6::timestamptz
+         )
+    )::int AS overdue_obligations,
+    COUNT(*) FILTER (
+      WHERE ao.lifecycle_state IN ('OPEN_UNSCHEDULED', 'OPEN_SCHEDULED', 'BREACHING', 'UNKNOWN')
+        AND ao.deadline_status = 'RECONCILIATION_REQUIRED'
+    )::int AS reconciliation_required
+  FROM attention_obligation ao
+  WHERE ao.workspace_id = $1
+    AND ao.is_synthetic = $2
+    AND ($3::timestamptz IS NULL OR GREATEST(ao.created_at, ao.updated_at) >= $3::timestamptz)
+    AND (
+      $4 = 'workspace'
+      OR (ao.scope_kind = 'lead' AND ao.effective_lead_id IN (SELECT id FROM scoped_leads))
+    )`;
+const EMPTY_ATTENTION_METRICS_SQL = `
+  SELECT 0 AS open_obligations, 0 AS overdue_obligations, 0 AS reconciliation_required`;
+
+function dashboardSummarySql(includeAttention: boolean): string {
+  return `
 WITH scoped_leads AS (
   SELECT l.id, l.display_name, l.status, l.owner_user_id, l.updated_at
     FROM lead l
@@ -86,7 +119,7 @@ lead_status_counts AS (
   ) s
 ),
 live_work AS (
-  SELECT w.status, w.due_at
+  SELECT w.lead_id, w.status, w.due_at
     FROM pilot_work_item w
     JOIN scoped_leads sl ON sl.id = w.lead_id
    WHERE w.workspace_id = $1
@@ -116,32 +149,42 @@ work_metrics AS (
     COUNT(*) FILTER (WHERE status = 'proposed')::int AS pending_acceptance
   FROM live_work
 ),
-attention_metrics AS (
+manager_metrics AS (
   SELECT
     COUNT(*) FILTER (
-      WHERE ao.lifecycle_state IN ('OPEN_UNSCHEDULED', 'OPEN_SCHEDULED', 'BREACHING')
-    )::int AS open_obligations,
+      WHERE lower(btrim(COALESCE(c.text, h.context, 'unknown'))) IN
+        ('', 'unknown', 'not_applicable', 'not_observed', 'not_requested', 'redacted')
+    )::int AS incomplete_context,
     COUNT(*) FILTER (
-      WHERE ao.lifecycle_state = 'BREACHING'
-         OR (
-           ao.lifecycle_state = 'OPEN_SCHEDULED'
-           AND ao.deadline_status = 'COMPUTED'
-           AND ao.due_at IS NOT NULL
-           AND ao.due_at <= $6::timestamptz
-         )
-    )::int AS overdue_obligations
-  FROM attention_obligation ao
- WHERE ao.workspace_id = $1
-   AND ao.is_synthetic = $2
-   AND ($3::timestamptz IS NULL OR GREATEST(ao.created_at, ao.updated_at) >= $3::timestamptz)
-   AND (
-     $4 = 'workspace'
-     OR (
-       ao.scope_kind = 'lead'
-       AND ao.effective_lead_id IN (SELECT id FROM scoped_leads)
-     )
-   )
+      WHERE EXISTS (
+        SELECT 1 FROM outcome o
+        WHERE o.workspace_id = $1 AND o.lead_id = l.id
+          AND o.assertion_status = 'claimed'
+          AND NOT EXISTS (
+            SELECT 1 FROM outcome subsequent
+            WHERE subsequent.workspace_id = $1 AND subsequent.lead_id = l.id
+              AND subsequent.supersedes_outcome_id = o.id
+          )
+      )
+      AND EXISTS (
+        SELECT 1 FROM live_work w
+        WHERE w.lead_id = l.id AND w.status IN ('proposed', 'accepted', 'open', 'awaiting-external')
+      )
+    )::int AS outcomes_with_open_work
+  FROM scoped_leads l
+  LEFT JOIN LATERAL (
+    SELECT text FROM pilot_context_revision c
+    WHERE c.workspace_id = $1 AND c.lead_id = l.id
+    ORDER BY c.recorded_at DESC, c.id DESC LIMIT 1
+  ) c ON true
+  LEFT JOIN LATERAL (
+    SELECT context FROM handoff h
+    WHERE h.workspace_id = $1 AND h.lead_id = l.id
+    ORDER BY h.created_at DESC, h.id DESC LIMIT 1
+  ) h ON true
+  WHERE $4 = 'workspace'
 ),
+attention_metrics AS (${includeAttention ? ATTENTION_METRICS_SQL : EMPTY_ATTENTION_METRICS_SQL}),
 integration_metrics AS (
   SELECT
     CASE WHEN $4 = 'workspace' THEN (
@@ -205,6 +248,9 @@ SELECT
   wm.pending_acceptance AS work_pending_acceptance,
   am.open_obligations AS attention_open,
   am.overdue_obligations AS attention_overdue,
+  am.reconciliation_required AS attention_reconciliation,
+  mm.incomplete_context,
+  mm.outcomes_with_open_work,
   im.active_connections AS integrations_active_connections,
   im.active_schedules AS integrations_active_schedules,
   im.degraded_schedules AS integrations_degraded_schedules,
@@ -212,9 +258,11 @@ SELECT
 FROM lead_totals lt
 CROSS JOIN lead_status_counts lsc
 CROSS JOIN work_metrics wm
+CROSS JOIN manager_metrics mm
 CROSS JOIN attention_metrics am
 CROSS JOIN integration_metrics im
 CROSS JOIN recent_leads rl`;
+}
 
 const STATUS_SET = new Set<string>(DASHBOARD_LEAD_STATUSES);
 
@@ -244,10 +292,14 @@ function normalizeRecentLeads(raw: readonly DashboardRecentLead[] | null): reado
  * Enforces workspace isolation and I-09 rep scoping directly in SQL.
  */
 export class PgDashboardSummaryReader implements DashboardSummaryReader {
-  constructor(private readonly db: SqlExecutor) {}
+  constructor(
+    private readonly db: SqlExecutor,
+    private readonly attentionAllowed: (workspaceId: string) => boolean = () => false,
+  ) {}
 
   async readSummary(query: DashboardSummaryReaderQuery): Promise<DashboardSummaryMetrics> {
-    const res = await this.db.query<DashboardSummaryRow>(DASHBOARD_SUMMARY_SQL, [
+    const includeAttention = this.attentionAllowed(query.workspaceId);
+    const res = await this.db.query<DashboardSummaryRow>(dashboardSummarySql(includeAttention), [
       query.workspaceId,
       query.classification === 'synthetic',
       query.windowStartIso,
@@ -272,6 +324,7 @@ export class PgDashboardSummaryReader implements DashboardSummaryReader {
         dueToday: Number(row.work_due_today) || 0,
         pendingAcceptance: Number(row.work_pending_acceptance) || 0,
       },
+      attentionAvailable: includeAttention,
       attention: {
         openObligations: Number(row.attention_open) || 0,
         overdueObligations: Number(row.attention_overdue) || 0,
@@ -282,6 +335,16 @@ export class PgDashboardSummaryReader implements DashboardSummaryReader {
         degradedSchedules: Number(row.integrations_degraded_schedules) || 0,
       },
       recentLeads: normalizeRecentLeads(row.recent_leads),
+      ...(query.scope === 'workspace' ? { managerCockpit: {
+        unassignedLeads: Number(row.leads_unassigned) || 0,
+        pendingAcceptances: Number(row.work_pending_acceptance) || 0,
+        overdueWork: Number(row.work_overdue) || 0,
+        outcomesWithOpenWork: Number(row.outcomes_with_open_work) || 0,
+        incompleteContext: Number(row.incomplete_context) || 0,
+        overdueAttention: includeAttention ? Number(row.attention_overdue) || 0 : null,
+        attentionReconciliation: includeAttention ? Number(row.attention_reconciliation) || 0 : null,
+        degradedSchedules: Number(row.integrations_degraded_schedules) || 0,
+      } } : {}),
     };
   }
 }

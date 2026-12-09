@@ -3,6 +3,8 @@ import type { CredentialBrokerPort } from '../../ports/connector-credential-bund
 import type { ProviderExecutionMode, RuntimeClassification } from '../../ports/runtime-policy';
 import type { SourceConnection } from '../../ports/source-observation';
 import type { DiscoveredOAuthResource, OAuthFetcher } from './oauth-grant-lifecycle';
+import { OAuthFlowError, type OAuthFlowErrorCode, type WorkspaceOAuthConfigStore } from '../../ports/workspace-oauth-config';
+export { OAuthFlowError, type OAuthFlowErrorCode } from '../../ports/workspace-oauth-config';
 import {
   buildProviderTokenRefreshRequest,
   parsePublicBaseUrl,
@@ -14,44 +16,6 @@ import {
 } from './oauth-provider-descriptors';
 
 export const OAUTH_AUTHORIZATION_FLOW_SERVICE = Symbol('OAUTH_AUTHORIZATION_FLOW_SERVICE');
-
-export type OAuthFlowErrorCode =
-  | 'UNAUTHORIZED'
-  | 'FORBIDDEN'
-  | 'INPUT_INVALID'
-  | 'UNSUPPORTED_OAUTH_CONNECTOR'
-  | 'OAUTH_APP_NOT_CONFIGURED'
-  | 'OAUTH_CUSTODY_UNAVAILABLE'
-  | 'PROVIDER_EXECUTION_DISABLED'
-  | 'OAUTH_CONSENT_DENIED'
-  | 'OAUTH_PROVIDER_ERROR'
-  | 'OAUTH_STATE_INVALID'
-  | 'OAUTH_STATE_REPLAYED'
-  | 'OAUTH_STATE_EXPIRED'
-  | 'OAUTH_STATE_MISMATCH'
-  | 'OAUTH_SCOPES_INSUFFICIENT'
-  | 'OAUTH_TOKEN_EXCHANGE_FAILED'
-  | 'OAUTH_TOKEN_REFRESH_FAILED'
-  | 'OAUTH_GRANT_NOT_FOUND'
-  | 'OAUTH_GRANT_EXPIRED'
-  | 'OAUTH_GRANT_MISMATCH'
-  | 'OAUTH_GRANT_ALREADY_ACTIVATING'
-  | 'OAUTH_RESOURCE_DISCOVERY_FAILED'
-  | 'OAUTH_RESOURCE_NOT_AUTHORIZED'
-  | 'CONNECTION_NOT_FOUND'
-  | 'REAUTHORIZATION_REQUIRED';
-
-export class OAuthFlowError extends Error {
-  constructor(
-    readonly code: OAuthFlowErrorCode,
-    readonly status: number,
-    message: string,
-    readonly details?: Readonly<Record<string, unknown>>,
-  ) {
-    super(message);
-    this.name = 'OAuthFlowError';
-  }
-}
 
 export interface OAuthSourceConnectionPort {
   createConnection(ctx: AuthContext, input: Pick<SourceConnection, 'provider' | 'route' | 'pageId'>): Promise<SourceConnection>;
@@ -81,11 +45,13 @@ export interface OAuthConnectorStatus {
   readonly resourceDiscoveryKind: StrategicOAuthProviderDefinition['resourceDiscoveryKind'];
   readonly grantedScopesValidation: StrategicOAuthProviderDefinition['grantedScopesValidation'];
   readonly stateStoreDurability: 'process_local_single_instance';
+  readonly authorizationStateDurability: 'process_local_single_instance' | 'postgres_single_use';
   readonly missingEnvVars: readonly string[];
   readonly disclosure: string;
 }
 
 export interface StartOAuthResult {
+  readonly authorizationStateDurability: 'process_local_single_instance' | 'postgres_single_use';
   readonly connectorId: StrategicOAuthConnectorId;
   readonly providerFamily: StrategicOAuthProviderDefinition['providerFamily'];
   readonly authorizeUrl: string;
@@ -163,6 +129,7 @@ export interface OAuthRefreshConnectionResult {
 }
 
 export interface OAuthAuthorizationFlowOptions {
+  readonly workspaceConfig?: WorkspaceOAuthConfigStore | null;
   readonly env?: NodeJS.ProcessEnv;
   readonly fetcher?: OAuthFetcher;
   readonly now?: () => number;

@@ -1,4 +1,5 @@
 /** ADR-007: Attention remains unavailable unless explicitly enabled in a safe pilot deployment. */
+import { parseWorkspaceAllowlist } from '../workspace-allowlist';
 import { resolveDeploymentMode, resolvePilotStoreMode } from '../postgres/postgres.service';
 
 export function attentionFeatureMode(env: NodeJS.ProcessEnv = process.env): boolean {
@@ -8,4 +9,9 @@ export function attentionFeatureMode(env: NodeJS.ProcessEnv = process.env): bool
     throw new Error('ATTENTION_CONFIGURATION_INVALID');
   }
   return true;
+}
+
+export function resolveAttentionWorkspaceGate(env: NodeJS.ProcessEnv = process.env): (workspaceId: string) => boolean {
+  const allowed = attentionFeatureMode(env) ? parseWorkspaceAllowlist(env.ATTENTION_ALLOWED_WORKSPACES) : [];
+  return (workspaceId) => allowed.includes(workspaceId);
 }

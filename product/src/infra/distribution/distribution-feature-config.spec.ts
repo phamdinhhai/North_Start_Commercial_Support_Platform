@@ -17,10 +17,12 @@ describe('resolveDistributionFeatureConfig', () => {
     expect(
       resolveDistributionFeatureConfig({
         DISTRIBUTION_ENABLED: 'true',
+        DISTRIBUTION_ALLOWED_WORKSPACES: ' pilot-a, pilot-b ',
         DISTRIBUTION_PROPOSAL_TTL_SECONDS: '900',
       }),
     ).toEqual({
       enabled: true,
+      allowedWorkspaces: ['pilot-a', 'pilot-b'],
       proposalTtlSeconds: 900,
     });
   });

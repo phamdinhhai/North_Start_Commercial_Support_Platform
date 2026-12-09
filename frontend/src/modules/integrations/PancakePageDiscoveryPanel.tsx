@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button';
 import type { DiscoveredPancakePage } from '@/api/crm-types';
 
 export function PancakePageDiscoveryPanel({
+  mcp = false,
   pages,
   selectedPageId,
   discovering,
@@ -13,6 +14,7 @@ export function PancakePageDiscoveryPanel({
   onDiscover,
   onSelectPage,
 }: {
+  readonly mcp?: boolean;
   readonly pages: readonly DiscoveredPancakePage[];
   readonly selectedPageId: string;
   readonly discovering: boolean;
@@ -27,7 +29,7 @@ export function PancakePageDiscoveryPanel({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-1.5 font-semibold text-foreground">
           <Compass className="size-4 text-primary" aria-hidden="true" />
-          Khám phá Trang tự động (Pancake Account Token)
+          {mcp ? 'Khám phá Trang qua Pancake MCP' : 'Khám phá Trang tự động (Pancake Account Token)'}
         </div>
         <Button
           type="button"
@@ -38,11 +40,11 @@ export function PancakePageDiscoveryPanel({
           data-testid="pancake-discover-pages-btn"
         >
           <RefreshCw className={`mr-1.5 size-3.5 ${discovering ? 'animate-spin' : ''}`} aria-hidden="true" />
-          {discovering ? 'Đang khám phá…' : 'Khám phá danh sách Trang từ Account Token'}
+          {discovering ? 'Đang khám phá…' : mcp ? 'Khám phá Trang qua MCP' : 'Khám phá danh sách Trang từ Account Token'}
         </Button>
       </div>
       <p className="text-muted-foreground">
-        Nhập Account / Page Access Token ở trên rồi nhấn nút để đọc danh sách Trang chỉ đọc và tự điền Page ID. Token và danh sách tạm sẽ tự xóa khi gửi hoặc đóng.
+        {mcp ? 'Nhập URL và token MCP, sau đó chọn Trang để điền Page ID.' : 'Nhập Account / Page Access Token ở trên rồi nhấn nút để đọc danh sách Trang chỉ đọc và tự điền Page ID. Token và danh sách tạm sẽ tự xóa khi gửi hoặc đóng.'}
       </p>
       {error && (
         <p role="alert" className="rounded-md border border-red-200 bg-red-50 px-2.5 py-2 text-red-800">

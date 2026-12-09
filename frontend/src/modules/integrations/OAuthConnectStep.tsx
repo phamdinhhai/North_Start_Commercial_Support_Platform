@@ -74,6 +74,7 @@ function formatOAuthError(cause: unknown): string {
 }
 
 export interface OAuthConnectStepProps {
+  readonly appConfigRevision?: number;
   readonly connectorId: string;
   readonly pendingGrantId: string | null;
   readonly onClearGrant: () => void;
@@ -84,6 +85,7 @@ export interface OAuthConnectStepProps {
 
 export function OAuthConnectStep({
   connectorId,
+  appConfigRevision,
   pendingGrantId,
   onClearGrant,
   onActivated,
@@ -104,8 +106,10 @@ export function OAuthConnectStep({
   const [loginCustomerId, setLoginCustomerId] = useState('');
   const [actionError, setActionError] = useState('');
 
-  const requiresDeveloperToken =
-    connectorId === 'google-ads-oauth' || Boolean(status?.additionalCredentialsRequired.includes('developerToken'));
+  const isGoogleAds = connectorId === 'google-ads-oauth';
+  const requiresDeveloperToken = status
+    ? status.additionalCredentialsRequired.includes('developerToken')
+    : isGoogleAds;
 
   useEffect(() => {
     let alive = true;
@@ -134,7 +138,7 @@ export function OAuthConnectStep({
       alive = false;
       controller.abort();
     };
-  }, [connectorId, pendingGrantId, onShowTokenFallback]);
+  }, [connectorId, pendingGrantId, onShowTokenFallback, appConfigRevision]);
 
   const loadGrantResources = useCallback(async (grantId: string, devTokenOverride?: string) => {
     const ticket = northStart.generation;
@@ -167,9 +171,9 @@ export function OAuthConnectStep({
   }, [developerToken]);
 
   useEffect(() => {
-    if (!pendingGrantId) return;
+    if (!pendingGrantId || statusLoading || requiresDeveloperToken) return;
     void loadGrantResources(pendingGrantId);
-  }, [pendingGrantId, loadGrantResources]);
+  }, [pendingGrantId, loadGrantResources, statusLoading, requiresDeveloperToken]);
 
   async function startBrowserOAuth() {
     if (starting) return;
@@ -201,10 +205,8 @@ export function OAuthConnectStep({
     setActionError('');
     try {
       const additionalCredentials: Record<string, string> = {};
-      if (requiresDeveloperToken) {
-        additionalCredentials.developerToken = developerToken.trim();
-        if (loginCustomerId.trim()) additionalCredentials.loginCustomerId = loginCustomerId.trim();
-      }
+      if (requiresDeveloperToken) additionalCredentials.developerToken = developerToken.trim();
+      if (isGoogleAds && loginCustomerId.trim()) additionalCredentials.loginCustomerId = loginCustomerId.trim();
       const activated = await northStart.request<ActivateGrantResponse>(
         `/v1/integrations/oauth/grants/${encodeURIComponent(pendingGrantId)}/activate`,
         {
@@ -290,9 +292,9 @@ export function OAuthConnectStep({
             Đã nhận ủy quyền OAuth từ trình duyệt (token lưu mã hóa trên máy chủ). Chọn tài nguyên để kích hoạt kết nối:
           </p>
 
-          {requiresDeveloperToken && (
+          {isGoogleAds && (
             <div className="space-y-2 rounded-md border bg-background p-3">
-              <div className="space-y-1">
+              {requiresDeveloperToken && <div className="space-y-1">
                 <Label htmlFor="oauth-gads-dev-token">Google Ads Developer Token (bắt buộc)</Label>
                 <Input
                   id="oauth-gads-dev-token"
@@ -303,7 +305,7 @@ export function OAuthConnectStep({
                   placeholder="Nhập Google Ads Developer Token"
                   disabled={activating || cancelling}
                 />
-              </div>
+              </div>}
               <div className="space-y-1">
                 <Label htmlFor="oauth-gads-login-cid">Login Customer ID / MCC (tùy chọn)</Label>
                 <Input
@@ -318,7 +320,7 @@ export function OAuthConnectStep({
                 type="button"
                 variant="outline"
                 size="sm"
-                disabled={discovering || activating || !developerToken.trim()}
+                disabled={discovering || activating || (requiresDeveloperToken && !developerToken.trim())}
                 onClick={() => void loadGrantResources(pendingGrantId, developerToken)}
               >
                 <RefreshCw className="mr-1.5 size-3.5" aria-hidden="true" />

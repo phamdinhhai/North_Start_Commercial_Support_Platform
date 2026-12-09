@@ -37,6 +37,7 @@ interface WorkspaceInvitationRecord {
 }
 
 interface IssuedInviteBanner {
+  readonly generation: number;
   readonly inviteeEmail: string;
   readonly targetRole: WorkspaceRole;
   readonly inviteToken: string;
@@ -54,7 +55,7 @@ const INVITE_STATUS_LABELS: Record<WorkspaceInvitationRecord['status'], string> 
 };
 
 export function WorkspaceMembersPanel() {
-  const { session } = useSession();
+  const { session, generation } = useSession();
   const isAdmin = NorthStartPermissionProvider.canAdmin(session);
   const canManage = NorthStartPermissionProvider.canManage(session);
   const [revision, setRevision] = useState(0);
@@ -63,7 +64,8 @@ export function WorkspaceMembersPanel() {
   const [displayName, setDisplayName] = useState('');
   const [inviteeEmail, setInviteeEmail] = useState('');
   const [targetRole, setTargetRole] = useState<WorkspaceRole>('sales');
-  const [issuedInvite, setIssuedInvite] = useState<IssuedInviteBanner | null>(null);
+  const [inviteBanner, setIssuedInvite] = useState<IssuedInviteBanner | null>(null);
+  const issuedInvite = inviteBanner?.generation === generation ? inviteBanner : null;
 
   // Explicit Advanced OIDC pre-grant fields (strictly require BOTH explicit issuer AND explicit subject)
   const [directIssuer, setDirectIssuer] = useState('');
@@ -143,7 +145,7 @@ export function WorkspaceMembersPanel() {
         },
       );
       setIssuedInvite({
-        inviteeEmail: result.invitation.inviteeEmail, targetRole: result.invitation.targetRole,
+        generation, inviteeEmail: result.invitation.inviteeEmail, targetRole: result.invitation.targetRole,
         inviteToken: result.inviteToken, expiresAt: result.invitation.expiresAt,
       });
       setDisplayName('');
@@ -220,20 +222,18 @@ export function WorkspaceMembersPanel() {
     );
   }
 
-  function copyInviteToken(token: string) {
-    if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
-      void navigator.clipboard.writeText(token).then(
-        () => setNotice('Đã sao chép mã lời mời dùng một lần vào bộ nhớ tạm.'),
-        () => setNotice('Hãy sao chép mã lời mời hiển thị bên dưới và gửi cho nhân sự.'),
-      );
+  async function copyInvitation(value: string, label: string) {
+    try {
+      await navigator.clipboard.writeText(value);
+      setNotice(`Đã sao chép ${label}.`);
+    } catch {
+      setNotice(`Hãy chọn và sao chép ${label} hiển thị bên dưới.`);
     }
   }
 
-  const inviteAcceptLink = issuedInvite && typeof window !== 'undefined'
+  const inviteAcceptLink = issuedInvite
     ? `${window.location.origin}/v1/app/#/invite/accept?token=${encodeURIComponent(issuedInvite.inviteToken)}`
-    : issuedInvite
-      ? `/v1/app/#/invite/accept?token=${encodeURIComponent(issuedInvite.inviteToken)}`
-      : '';
+    : '';
 
   return (
     <Card id="workspace-members" className="mt-6 max-w-3xl shadow-panel" data-testid="workspace-members-panel">
@@ -301,15 +301,22 @@ export function WorkspaceMembersPanel() {
               <p className="font-semibold text-amber-950">
                 Mã lời mời dùng một lần cho {issuedInvite.inviteeEmail} ({roleLabel(issuedInvite.targetRole)})
               </p>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={() => copyInviteToken(issuedInvite.inviteToken)}
-                data-testid="copy-invite-token-btn"
-              >
-                <Copy className="mr-1 size-3.5" aria-hidden="true" /> Sao chép mã
-              </Button>
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  type="button" variant="outline" size="sm"
+                  onClick={() => void copyInvitation(issuedInvite.inviteToken, 'mã lời mời')}
+                  data-testid="copy-invite-token-btn"
+                >
+                  <Copy className="mr-1 size-3.5" aria-hidden="true" /> Sao chép mã
+                </Button>
+                <Button
+                  type="button" variant="outline" size="sm"
+                  onClick={() => void copyInvitation(inviteAcceptLink, 'liên kết mời')}
+                  data-testid="copy-invite-link-btn"
+                >
+                  <Copy className="mr-1 size-3.5" aria-hidden="true" /> Sao chép liên kết mời
+                </Button>
+              </div>
             </div>
             <p className="text-amber-900">
               Mã này chỉ hiển thị duy nhất một lần (máy chủ chỉ lưu mã băm SHA-256). Hết hạn: {new Date(issuedInvite.expiresAt).toLocaleString()}.

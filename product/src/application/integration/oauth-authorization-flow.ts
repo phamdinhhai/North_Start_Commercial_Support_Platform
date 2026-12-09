@@ -1,11 +1,10 @@
-import { createHash, randomBytes } from 'node:crypto';
 import type { AuthContext } from '../../ports/auth';
 import type { ConnectorCapability, CredentialBrokerPort, OAuth2CredentialBundle } from '../../ports/connector-credential-bundle';
 import type { ProviderExecutionMode, RuntimeClassification } from '../../ports/runtime-policy';
 import type { SourceConnection } from '../../ports/source-observation';
 import { resolveRuntimeClassification } from '../runtime/runtime-policy';
 import {
-  inspectDeploymentOAuthConfig, mapOAuthBrokerError, mapOAuthGrantLookupError, mapOAuthSourceError,
+  mapOAuthBrokerError, mapOAuthGrantLookupError, mapOAuthSourceError,
   OAUTH_AUTHORIZATION_FLOW_SERVICE, OAuthFlowError, performOAuthTokenHttpCall,
   requireDeploymentOAuthConfig, resolveOAuthActivatedApiBaseUrl, tryUpgradeMetaLongLivedToken,
   type OAuthActivateGrantResult, type OAuthAuthorizationFlowOptions, type OAuthBrowserCallbackResult,
@@ -22,11 +21,13 @@ import {
   type OAuthHttpResponse,
 } from './oauth-grant-lifecycle';
 import {
-  buildProviderAuthorizeUrl, buildProviderTokenExchangeRequest, buildProviderTokenRefreshRequest,
+  buildProviderTokenExchangeRequest, buildProviderTokenRefreshRequest,
   parseProviderTokenPayload, resolveProviderTokenUrl, STRATEGIC_OAUTH_CONNECTOR_IDS,
   STRATEGIC_OAUTH_PROVIDERS, validateGrantedScopes, type DeploymentOAuthClientConfig,
   type StrategicOAuthConnectorId, type StrategicOAuthProviderDefinition,
 } from './oauth-provider-descriptors';
+
+import { OAuthAuthorizationState } from './oauth-authorization-state';
 
 export {
   OAUTH_AUTHORIZATION_FLOW_SERVICE, OAuthFlowError, STRATEGIC_OAUTH_CONNECTOR_IDS, STRATEGIC_OAUTH_PROVIDERS,
@@ -37,23 +38,9 @@ export {
   type StrategicOAuthConnectorId, type StrategicOAuthProviderDefinition,
 };
 
-interface PendingOAuthState {
-  readonly state: string;
-  readonly codeVerifier: string;
-  readonly workspaceId: string;
-  readonly userId: string;
-  readonly connectorId: StrategicOAuthConnectorId;
-  readonly redirectUri: string;
-  readonly expiresAtMs: number;
-}
-
-const DEFAULT_STATE_TTL_MS = 10 * 60 * 1000;
-const DEFAULT_MAX_PENDING_STATES = 500;
 const DEFAULT_REQUEST_TIMEOUT_MS = 10_000;
-const MAX_CONSUMED_STATE_DIGESTS = 2000;
 const APP_INTEGRATIONS_REDIRECT_BASE = '/v1/app/#/integrations';
 
-const sha256Base64Url = (input: string): string => createHash('sha256').update(input, 'utf8').digest('base64url');
 const buildAppRedirectUrl = (params: Record<string, string>): string =>
   `${APP_INTEGRATIONS_REDIRECT_BASE}?${new URLSearchParams(params).toString()}`;
 
@@ -61,15 +48,12 @@ export class OAuthAuthorizationFlowService {
   private readonly env: NodeJS.ProcessEnv;
   private readonly fetcher: OAuthFetcher;
   private readonly now: () => number;
-  private readonly stateTtlMs: number;
-  private readonly maxPendingStates: number;
   private readonly requestTimeoutMs: number;
   private readonly sourceIntegration: OAuthSourceConnectionPort | null;
   private readonly credentialBroker: CredentialBrokerPort | null;
   private readonly resolveRuntime: () => Pick<RuntimeClassification, 'deploymentMode' | 'providerExecutionMode' | 'liveProvidersAuthorized'>;
   private readonly syntheticApiBaseUrl: string | undefined;
-  private readonly pendingStates = new Map<string, PendingOAuthState>();
-  private readonly consumedStateDigests = new Set<string>();
+  private readonly authorizationState: OAuthAuthorizationState;
   private readonly pendingGrants: PendingOAuthGrantStore;
   private readonly inflightRefreshes = new Map<string, Promise<OAuthRefreshConnectionResult>>();
 
@@ -77,8 +61,7 @@ export class OAuthAuthorizationFlowService {
     this.env = options.env ?? process.env;
     this.fetcher = options.fetcher ?? ((url, init) => fetch(url, init));
     this.now = options.now ?? (() => Date.now());
-    this.stateTtlMs = options.stateTtlMs ?? DEFAULT_STATE_TTL_MS;
-    this.maxPendingStates = options.maxPendingStates ?? DEFAULT_MAX_PENDING_STATES;
+    this.authorizationState = new OAuthAuthorizationState(options, this.env, this.now);
     this.requestTimeoutMs = options.requestTimeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS;
     this.sourceIntegration = options.sourceIntegration ?? null;
     this.credentialBroker = options.credentialBroker ?? null;
@@ -89,13 +72,25 @@ export class OAuthAuthorizationFlowService {
 
   getStatus(connectorId: string): OAuthConnectorStatus {
     const provider = this.resolveProvider(connectorId);
-    const inspection = inspectDeploymentOAuthConfig(this.env, provider);
+    return this.formatStatus(provider, this.authorizationState.inspectDeployment(provider));
+  }
+
+  async getScopedStatus(connectorId: string, actor: AuthContext): Promise<OAuthConnectorStatus> {
+    const provider = this.resolveProvider(connectorId);
+    return this.formatStatus(provider, await this.authorizationState.inspect(provider, actor));
+  }
+
+  private formatStatus(
+    provider: StrategicOAuthProviderDefinition,
+    inspection: ReturnType<OAuthAuthorizationState['inspectDeployment']>,
+  ): OAuthConnectorStatus {
+    const required = this.additionalCredentials(provider, inspection.config);
     const configured = inspection.config !== null;
     const readOnlyNote = provider.providerScopeIsReadOnly
       ? ''
       : ' Provider OAuth scope is not inherently read-only; read-only execution is enforced by North Start capability boundaries.';
-    const extraCredNote = provider.additionalCredentialsRequired.length
-      ? ` Additional credentials required at activation: ${provider.additionalCredentialsRequired.join(', ')}.`
+    const extraCredNote = required.length
+      ? ` Additional credentials required at activation: ${required.join(', ')}.`
       : '';
     return Object.freeze({
       connectorId: provider.connectorId,
@@ -114,11 +109,12 @@ export class OAuthAuthorizationFlowService {
       callbackCodeParam: provider.callbackCodeParam,
       providerScopeIsReadOnly: provider.providerScopeIsReadOnly,
       readOnlyEnforcement: provider.readOnlyEnforcement,
-      additionalCredentialsRequired: provider.additionalCredentialsRequired,
+      additionalCredentialsRequired: required,
       refreshStrategy: provider.refreshStrategy,
       resourceDiscoveryKind: provider.resourceDiscoveryKind,
       grantedScopesValidation: provider.grantedScopesValidation,
       stateStoreDurability: this.pendingGrants.durability,
+      authorizationStateDurability: this.authorizationState.durability,
       missingEnvVars: Object.freeze(inspection.missingEnvVars),
       disclosure: configured
         ? `Deployment OAuth app is configured for ${provider.displayName}.${readOnlyNote}${extraCredNote}`
@@ -129,25 +125,25 @@ export class OAuthAuthorizationFlowService {
   startAuthorization(connectorId: string, actor: AuthContext | null): StartOAuthResult {
     const admin = this.requireAdmin(actor);
     const provider = this.resolveProvider(connectorId);
-    const config = requireDeploymentOAuthConfig(this.env, provider);
-    this.pruneExpiredStates();
-    if (this.pendingStates.size >= this.maxPendingStates) {
-      const oldestKey = this.pendingStates.keys().next().value;
-      if (oldestKey !== undefined) this.pendingStates.delete(oldestKey);
-    }
-    const state = randomBytes(32).toString('base64url');
-    const codeVerifier = randomBytes(32).toString('base64url');
-    const codeChallenge = sha256Base64Url(codeVerifier);
-    const expiresAtMs = this.now() + this.stateTtlMs;
-    this.pendingStates.set(state, {
-      state, codeVerifier, workspaceId: admin.workspaceId, userId: admin.userId,
-      connectorId: provider.connectorId, redirectUri: config.redirectUri, expiresAtMs,
-    });
+    return this.formatStart(provider, this.authorizationState.startLocal(provider, admin));
+  }
+
+  async startScopedAuthorization(connectorId: string, actor: AuthContext): Promise<StartOAuthResult> {
+    const admin = this.requireAdmin(actor);
+    const provider = this.resolveProvider(connectorId);
+    if (this.authorizationState.durability === 'postgres_single_use') this.requireExecutionMode();
+    return this.formatStart(provider, await this.authorizationState.start(provider, admin));
+  }
+
+  private formatStart(
+    provider: StrategicOAuthProviderDefinition, state: Pick<ReturnType<OAuthAuthorizationState['startLocal']>, 'authorizeUrl' | 'expiresAtMs'>,
+  ): StartOAuthResult {
     return Object.freeze({
       connectorId: provider.connectorId,
       providerFamily: provider.providerFamily,
-      authorizeUrl: buildProviderAuthorizeUrl(provider, config, state, codeChallenge, this.env),
-      stateExpiresAt: new Date(expiresAtMs).toISOString(),
+      authorizeUrl: state.authorizeUrl,
+      stateExpiresAt: new Date(state.expiresAtMs).toISOString(),
+      authorizationStateDurability: this.authorizationState.durability,
       pkceRequired: provider.pkceRequired,
       pkceMethod: provider.pkceSupported ? 'S256' : 'none',
       callbackCodeParam: provider.callbackCodeParam,
@@ -169,9 +165,8 @@ export class OAuthAuthorizationFlowService {
       const rawError = typeof input.query.error === 'string' ? input.query.error.trim() : '';
       const rawState = typeof input.query.state === 'string' ? input.query.state.trim() : '';
       if (rawError) {
-        if (rawState && this.pendingStates.has(rawState)) {
-          this.pendingStates.delete(rawState);
-          this.recordConsumedState(sha256Base64Url(rawState));
+        if (rawState && rawState.length <= 512 && input.actor?.role === 'admin' && !input.actor.isDemo) {
+          await this.authorizationState.consume(provider, input.actor, rawState).catch(() => undefined);
         }
         const errorCode: OAuthFlowErrorCode = rawError.toLowerCase() === 'access_denied' ? 'OAUTH_CONSENT_DENIED' : 'OAUTH_PROVIDER_ERROR';
         return Object.freeze({ ok: false, connectorId: provider.connectorId, errorCode, redirectUrl: buildAppRedirectUrl({ oauthError: errorCode, connectorId: provider.connectorId }) });
@@ -210,10 +205,10 @@ export class OAuthAuthorizationFlowService {
     const admin = this.requireAdmin(actor);
     const grant = this.requirePendingGrant(grantId, admin);
     const provider = STRATEGIC_OAUTH_PROVIDERS[grant.connectorId];
-    const config = requireDeploymentOAuthConfig(this.env, provider);
     const payload = this.pendingGrants.openPayload(grant);
-    const devToken = options.developerToken?.trim()
-      || (this.env.OAUTH_GOOGLE_ADS_DEVELOPER_TOKEN ?? this.env.GOOGLE_ADS_DEVELOPER_TOKEN ?? '').trim() || undefined;
+    const config = await this.boundConfig(admin, provider, payload);
+    const devToken = options.developerToken?.trim() || config.developerToken
+      || (config.source === 'workspace' ? undefined : (this.env.OAUTH_GOOGLE_ADS_DEVELOPER_TOKEN ?? this.env.GOOGLE_ADS_DEVELOPER_TOKEN ?? '').trim() || undefined);
     const discovered = await discoverProviderResources({
       provider, config, accessToken: payload.accessToken, developerToken: devToken, env: this.env,
       fetcher: this.fetcher, timeoutMs: this.requestTimeoutMs,
@@ -223,7 +218,7 @@ export class OAuthAuthorizationFlowService {
     return Object.freeze({
       grantId: grant.grantId, connectorId: provider.connectorId, providerFamily: provider.providerFamily,
       resourceDiscoveryKind: provider.resourceDiscoveryKind, resources: discovered.data.resources,
-      additionalCredentialsRequired: provider.additionalCredentialsRequired,
+      additionalCredentialsRequired: this.additionalCredentials(provider, config),
       providerScopeIsReadOnly: provider.providerScopeIsReadOnly, readOnlyEnforcement: provider.readOnlyEnforcement,
       grantExpiresAt: new Date(grant.expiresAtMs).toISOString(),
     });
@@ -257,10 +252,14 @@ export class OAuthAuthorizationFlowService {
       }
       const apiBaseUrl = resolveOAuthActivatedApiBaseUrl(executionMode, this.syntheticApiBaseUrl, provider.defaultApiBaseUrl);
       const discoveredLoginCustomerId = typeof selectedResource.metadata.loginCustomerId === 'string' ? selectedResource.metadata.loginCustomerId : null;
+      const payload = this.pendingGrants.openPayload(refreshedGrant);
+      const app = await this.boundConfig(admin, provider, payload);
       const built = buildActivatedOAuthBundle({
-        provider, resourceId, payload: this.pendingGrants.openPayload(refreshedGrant),
+        provider, resourceId, payload,
         grantedScopes: refreshedGrant.grantedScopes, tokenExpiresAt: refreshedGrant.tokenExpiresAt,
-        additionalCredentials: input.additionalCredentials, discoveredLoginCustomerId, apiBaseUrl,
+        additionalCredentials: app.developerToken
+          ? { developerToken: app.developerToken, ...input.additionalCredentials } : input.additionalCredentials,
+        discoveredLoginCustomerId, apiBaseUrl,
       });
       if (!built.ok) throw new OAuthFlowError('INPUT_INVALID', 400, built.reason);
 
@@ -271,7 +270,8 @@ export class OAuthAuthorizationFlowService {
       try {
         metadata = await broker.store(admin, {
           workspaceId: admin.workspaceId, connectionId: connection.id, connectorId: provider.connectorId,
-          resourceId, bundle: built.bundle, allowedCapabilities, allowedExecutionModes: [executionMode],
+          resourceId, bundle: { ...built.bundle, oauthClientId: app.clientId, oauthConfigSource: app.source ?? 'deployment' },
+          allowedCapabilities, allowedExecutionModes: [executionMode],
           expiresAt: built.bundle.refreshToken ? null : refreshedGrant.tokenExpiresAt,
         });
       } catch (error) {
@@ -303,7 +303,6 @@ export class OAuthAuthorizationFlowService {
   async refreshConnectionToken(actor: AuthContext | null, connectionId: string, connectorId: string): Promise<OAuthRefreshConnectionResult> {
     const admin = this.requireAdmin(actor);
     const provider = this.resolveProvider(connectorId);
-    const config = requireDeploymentOAuthConfig(this.env, provider);
     const { source, broker } = this.requireCustodyServices();
     const executionMode = this.requireExecutionMode();
     const trimmedId = typeof connectionId === 'string' ? connectionId.trim() : '';
@@ -318,7 +317,7 @@ export class OAuthAuthorizationFlowService {
     const flightKey = `${admin.workspaceId}:${connection.id}`;
     const existing = this.inflightRefreshes.get(flightKey);
     if (existing) return existing;
-    const task = this.executeConnectionRefresh(admin, provider, config, connection, broker, executionMode).finally(() => {
+    const task = this.executeConnectionRefresh(admin, provider, connection, broker, executionMode).finally(() => {
       this.inflightRefreshes.delete(flightKey);
     });
     this.inflightRefreshes.set(flightKey, task);
@@ -326,7 +325,7 @@ export class OAuthAuthorizationFlowService {
   }
 
   private async executeConnectionRefresh(
-    admin: AuthContext, provider: StrategicOAuthProviderDefinition, config: DeploymentOAuthClientConfig,
+    admin: AuthContext, provider: StrategicOAuthProviderDefinition,
     connection: SourceConnection, broker: CredentialBrokerPort, executionMode: Exclude<ProviderExecutionMode, 'disabled'>,
   ): Promise<OAuthRefreshConnectionResult> {
     const meta = await broker.inspect(admin, connection.id);
@@ -338,6 +337,7 @@ export class OAuthAuthorizationFlowService {
     }).catch((error) => { throw mapOAuthBrokerError(error); });
 
     const current = lease.bundle;
+    const config = await this.boundConfig(admin, provider, { oauthClientId: current.oauthClientId, oauthConfigSource: current.oauthConfigSource });
     let tokenToRefresh: string | undefined;
     if (provider.refreshStrategy === 'meta_long_lived_exchange_or_reauth') {
       if (current.expiresAt && Date.parse(current.expiresAt) <= this.now()) {
@@ -384,21 +384,16 @@ export class OAuthAuthorizationFlowService {
     readonly provider: StrategicOAuthProviderDefinition; readonly code: string; readonly state: string; readonly actor: AuthContext | null;
   }): Promise<OAuthPendingGrantSummary> {
     const admin = this.requireAdmin(input.actor);
-    const config = requireDeploymentOAuthConfig(this.env, input.provider);
     if (!input.code || input.code.length > 2048 || !input.state || input.state.length > 512) {
       throw new OAuthFlowError('INPUT_INVALID', 400, `Authorization ${input.provider.callbackCodeParam} and state are required`);
     }
-    const stateDigest = sha256Base64Url(input.state);
-    const pending = this.pendingStates.get(input.state);
-    if (!pending) {
-      if (this.consumedStateDigests.has(stateDigest)) throw new OAuthFlowError('OAUTH_STATE_REPLAYED', 400, 'OAuth authorization state has already been consumed');
-      throw new OAuthFlowError('OAUTH_STATE_INVALID', 400, 'OAuth authorization state is unknown or invalid');
-    }
-    this.pendingStates.delete(input.state);
-    this.recordConsumedState(stateDigest);
-    if (this.now() >= pending.expiresAtMs) throw new OAuthFlowError('OAUTH_STATE_EXPIRED', 400, 'OAuth authorization state has expired');
-    if (pending.workspaceId !== admin.workspaceId || pending.userId !== admin.userId || pending.connectorId !== input.provider.connectorId) {
-      throw new OAuthFlowError('OAUTH_STATE_MISMATCH', 403, 'OAuth state does not match authenticated workspace, actor, or connector');
+    if (this.authorizationState.durability === 'postgres_single_use') this.requireExecutionMode();
+    const pending = await this.authorizationState.consume(input.provider, admin, input.state);
+    const config = await this.boundConfig(admin, input.provider, {
+      oauthClientId: pending.config.clientId, oauthConfigSource: pending.config.source ?? 'deployment',
+    });
+    if (config.redirectUri !== pending.config.redirectUri || config.clientSecret !== pending.config.clientSecret) {
+      throw new OAuthFlowError('OAUTH_STATE_INVALID', 400, 'OAuth app configuration changed; restart authorization');
     }
     const tokenUrl = resolveProviderTokenUrl(input.provider, this.env);
     const init = buildProviderTokenExchangeRequest(input.provider, config, input.code, pending.codeVerifier);
@@ -420,14 +415,17 @@ export class OAuthAuthorizationFlowService {
     const grant = this.pendingGrants.create({
       workspaceId: admin.workspaceId, userId: admin.userId, connectorId: input.provider.connectorId,
       grantedScopes, tokenExpiresAt: tokenData.expiresAt,
-      payload: { accessToken: tokenData.accessToken, refreshToken: tokenData.refreshToken, tokenType: tokenData.tokenType },
+      payload: {
+        accessToken: tokenData.accessToken, refreshToken: tokenData.refreshToken, tokenType: tokenData.tokenType,
+        oauthClientId: config.clientId, oauthConfigSource: config.source ?? 'deployment',
+      },
     });
     return Object.freeze({
       grantId: grant.grantId, connectorId: input.provider.connectorId, providerFamily: input.provider.providerFamily,
       workspaceId: admin.workspaceId, actorUserId: admin.userId, tokenType: tokenData.tokenType,
       expiresAt: tokenData.expiresAt, grantExpiresAt: new Date(grant.expiresAtMs).toISOString(),
       hasRefreshToken: grant.hasRefreshToken, grantedScopes, scopes: grantedScopes,
-      additionalCredentialsRequired: input.provider.additionalCredentialsRequired,
+      additionalCredentialsRequired: this.additionalCredentials(input.provider, config),
       resourceDiscoveryKind: input.provider.resourceDiscoveryKind, stateStoreDurability: this.pendingGrants.durability,
     });
   }
@@ -467,17 +465,19 @@ export class OAuthAuthorizationFlowService {
   private async callSource<T>(fn: () => Promise<T>): Promise<T> {
     try { return await fn(); } catch (error) { throw mapOAuthSourceError(error); }
   }
-  private pruneExpiredStates(): void {
-    const current = this.now();
-    for (const [key, item] of this.pendingStates.entries()) {
-      if (current >= item.expiresAtMs) this.pendingStates.delete(key);
+  private async boundConfig(
+    actor: AuthContext, provider: StrategicOAuthProviderDefinition, binding: { readonly oauthClientId?: unknown; readonly oauthConfigSource?: unknown },
+  ): Promise<DeploymentOAuthClientConfig> {
+    const config = binding.oauthConfigSource === 'workspace'
+      ? await this.authorizationState.requireConfig(provider, actor) : requireDeploymentOAuthConfig(this.env, provider);
+    if ((binding.oauthConfigSource === 'workspace' && config.source !== 'workspace')
+      || (binding.oauthClientId && binding.oauthClientId !== config.clientId)) {
+      throw new OAuthFlowError('REAUTHORIZATION_REQUIRED', 409, 'OAuth client changed; interactive reauthorization is required');
     }
+    return config;
   }
-  private recordConsumedState(digest: string): void {
-    if (this.consumedStateDigests.size >= MAX_CONSUMED_STATE_DIGESTS) {
-      const oldest = this.consumedStateDigests.values().next().value;
-      if (oldest !== undefined) this.consumedStateDigests.delete(oldest);
-    }
-    this.consumedStateDigests.add(digest);
+  private additionalCredentials(provider: StrategicOAuthProviderDefinition, config: DeploymentOAuthClientConfig | null): readonly string[] {
+    return config?.developerToken
+      ? provider.additionalCredentialsRequired.filter((field) => field !== 'developerToken') : provider.additionalCredentialsRequired;
   }
 }

@@ -1,3 +1,5 @@
+import type { DeploymentOAuthClientConfig, OAuthAppFamily } from '../../ports/workspace-oauth-config';
+export type { DeploymentOAuthClientConfig } from '../../ports/workspace-oauth-config';
 import type { SourceConnection } from '../../ports/source-observation';
 import {
   DEFAULT_META_GRAPH_API_VERSION, isMetaAuthErrorCode, isMetaRateLimitErrorCode,
@@ -38,7 +40,7 @@ export type OAuthGrantedScopesValidation =
 
 export interface StrategicOAuthProviderDefinition {
   readonly connectorId: StrategicOAuthConnectorId;
-  readonly providerFamily: 'meta' | 'google-ads' | 'tiktok' | 'zalo-oa';
+  readonly providerFamily: OAuthAppFamily;
   readonly displayName: string;
   readonly envPrefix: 'META' | 'GOOGLE_ADS' | 'TIKTOK_ADS' | 'ZALO_OA';
   readonly authorizeUrl: string;
@@ -64,12 +66,6 @@ export interface StrategicOAuthProviderDefinition {
   readonly defaultApiBaseUrl: string;
   readonly fallbackConnectEndpoint: string;
   readonly docsUrl: string;
-}
-
-export interface DeploymentOAuthClientConfig {
-  readonly clientId: string;
-  readonly clientSecret: string;
-  readonly redirectUri: string;
 }
 
 export interface NormalizedProviderTokenPayload {

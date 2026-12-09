@@ -14,6 +14,7 @@ import {
 } from '../../domain/distribution/distribution.evaluator';
 import {
   DEFAULT_DISTRIBUTION_FEATURE_CONFIG,
+  distributionEnabledForWorkspace,
   type DistributionFeatureConfig,
   type DistributionLeadSnapshot,
   type DistributionOutcome,
@@ -112,7 +113,7 @@ export class PersistentDistributionProposalService {
     | { readonly kind: 'recorded'; readonly policy: DistributionPolicy }
     | { readonly kind: 'refused'; readonly code: DistributionRefusalCode; readonly reason: string }
   > {
-    if (!this.config.enabled) {
+    if (!distributionEnabledForWorkspace(this.config, command.workspaceId)) {
       return { kind: 'refused', code: 'DISTRIBUTION_DISABLED', reason: 'Lead distribution proposal slice is disabled by default (ADR-007).' };
     }
     if (
@@ -155,7 +156,7 @@ export class PersistentDistributionProposalService {
   }
 
   async propose(command: PersistentProposeDistributionCommand): Promise<DistributionOutcome> {
-    if (!this.config.enabled) {
+    if (!distributionEnabledForWorkspace(this.config, command.workspaceId)) {
       return { kind: 'refused', code: 'DISTRIBUTION_DISABLED', reason: 'Lead distribution proposal slice is disabled by default (ADR-007).' };
     }
     const ttlSeconds = resolveProposalTtlSeconds(command.ttlSeconds, this.config.proposalTtlSeconds);
@@ -388,7 +389,7 @@ export class PersistentDistributionProposalService {
     | { readonly kind: 'completed'; readonly result: ProposalExpirationSweepResult }
     | { readonly kind: 'refused'; readonly code: DistributionRefusalCode; readonly reason: string }
   > {
-    if (!this.config.enabled) {
+    if (!distributionEnabledForWorkspace(this.config, command.workspaceId)) {
       return { kind: 'refused', code: 'DISTRIBUTION_DISABLED', reason: 'Lead distribution proposal slice is disabled by default (ADR-007).' };
     }
     if (
@@ -414,7 +415,7 @@ export class PersistentDistributionProposalService {
     | { readonly kind: 'not_found' }
     | { readonly kind: 'refused'; readonly code: DistributionRefusalCode; readonly reason: string }
   > {
-    if (!this.config.enabled) {
+    if (!distributionEnabledForWorkspace(this.config, command.workspaceId)) {
       return { kind: 'refused', code: 'DISTRIBUTION_DISABLED', reason: 'Lead distribution proposal slice is disabled by default (ADR-007).' };
     }
     if (

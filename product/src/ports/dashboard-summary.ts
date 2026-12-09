@@ -56,7 +56,20 @@ export interface DashboardRecentLead {
   readonly updatedAt: string;
 }
 
+export interface ManagerCockpitCounts {
+  readonly unassignedLeads: number;
+  readonly pendingAcceptances: number;
+  readonly overdueWork: number;
+  readonly outcomesWithOpenWork: number;
+  readonly incompleteContext: number;
+  readonly overdueAttention: number | null;
+  readonly attentionReconciliation: number | null;
+  readonly degradedSchedules: number;
+}
+
 export interface DashboardSummaryMetrics {
+  readonly managerCockpit?: ManagerCockpitCounts;
+  readonly attentionAvailable?: boolean;
   readonly leads: {
     readonly total: number;
     readonly unassigned: number;

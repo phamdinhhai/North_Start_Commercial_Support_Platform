@@ -11,6 +11,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { ErrorNotice, PageTitle, StatusBadge, useRemote } from '@/app/shared';
 import { northStart, roleLabel, subjectLabel, useSession, workspaceClassification, type LeadRecord } from '@/providers/north-start';
 import type { DashboardSummaryResponse } from '@/api/crm-types';
+import { ManagerOperationalCockpit } from './ManagerOperationalCockpit';
 
 type DashboardWindow = '7d' | '30d' | 'all';
 
@@ -74,7 +75,9 @@ export function Overview() {
   const role = session.context?.role;
 
   const [windowKey, setWindowKey] = useState<DashboardWindow>('30d');
-  const [summary, setSummary] = useState<DashboardSummaryResponse | null>(null);
+  const summaryKey = `${generation}:${classification}:${windowKey}`;
+  const [summaryResult, setSummaryResult] = useState<{ key: string; data: DashboardSummaryResponse } | null>(null);
+  const summary = summaryResult?.key === summaryKey ? summaryResult.data : null;
   const [summaryLoading, setSummaryLoading] = useState(true);
   const [summaryFallback, setSummaryFallback] = useState(false);
   const [summaryError, setSummaryError] = useState('');
@@ -82,7 +85,7 @@ export function Overview() {
   useEffect(() => {
     let alive = true;
     const controller = new AbortController();
-    setSummary(null);
+    setSummaryResult(null);
     setSummaryLoading(true);
     setSummaryFallback(false);
     setSummaryError('');
@@ -92,7 +95,7 @@ export function Overview() {
       .request<DashboardSummaryResponse>(path, { signal: controller.signal, redirectOnForbidden: false })
       .then(result => {
         if (!alive) return;
-        setSummary(result);
+        setSummaryResult({ key: summaryKey, data: result });
         setSummaryLoading(false);
       })
       .catch(cause => {
@@ -111,7 +114,7 @@ export function Overview() {
       alive = false;
       controller.abort();
     };
-  }, [classification, windowKey, generation]);
+  }, [classification, windowKey, summaryKey]);
 
   const fallbackQuery = '?classification=' + classification + '&limit=100';
   const leads = useRemote<{ items: LeadRecord[] }>(
@@ -129,13 +132,16 @@ export function Overview() {
   const workDueToday = summary?.workItems?.dueToday;
   const workOverdue = summary?.workItems?.overdue ?? fallbackOverdue?.length;
   const workPendingAcceptance = summary?.workItems?.pendingAcceptance;
-  const attentionOpen = summary?.attention?.open;
-  const attentionOverdue = summary?.attention?.overdue ?? summary?.attention?.breaching;
+  const attention = summary?.attentionAvailable === false ? undefined : summary?.attention;
+  const attentionOpen = attention?.openObligations ?? attention?.open;
+  const attentionOverdue = attention?.overdueObligations ?? attention?.overdue ?? attention?.breaching;
   const activeConnections = summary?.integrations?.activeConnections;
   const syncHealthStatus = summary?.integrations?.syncHealthStatus ?? (
     typeof summary?.integrations?.healthyStreams === 'number'
       ? `${summary.integrations.healthyStreams} luồng ổn định`
-      : undefined
+      : typeof summary?.integrations?.degradedSchedules === 'number'
+        ? `${summary.integrations.degradedSchedules} lịch cần kiểm tra`
+        : undefined
   );
 
   const recentLeads = summary?.recentLeads ?? leads.data?.items.slice(0, 5) ?? [];
@@ -229,6 +235,10 @@ export function Overview() {
           ? 'API tổng hợp máy chủ chưa khả dụng (404); đang hiển thị số liệu dự phòng từ tối đa 100 hồ sơ và 100 công việc.'
           : `Số liệu tổng hợp phía máy chủ cho khung thời gian ${WINDOW_LABELS.find(([k]) => k === windowKey)?.[1] ?? windowKey} · Độ đầy đủ nguồn bên ngoài: UNKNOWN.`}
       </p>
+
+      {(role === 'admin' || role === 'manager') && (
+        <ManagerOperationalCockpit counts={summary?.managerCockpit} loading={summaryLoading} />
+      )}
 
       <div className="mb-6" data-testid="persona-quick-actions">
         <div className="mb-3 flex items-center justify-between gap-2">

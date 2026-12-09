@@ -23,6 +23,18 @@ export class PancakeMcpConnectorController {
     @Inject(PANCAKE_MCP_CONNECTOR_SERVICE) private readonly connector: PancakeMcpConnectorService,
   ) {}
 
+  @Post('discover-pages')
+  @Header('Cache-Control', 'no-store')
+  async discoverPages(@Headers() headers: Record<string, string | undefined>, @Body() body: unknown) {
+    return this.execute(headers, (ctx) => {
+      const record = this.assertObject(body, new Set(['mcpServerUrl', 'mcpToken']));
+      if (typeof record.mcpServerUrl !== 'string' || typeof record.mcpToken !== 'string') {
+        throw new PancakeMcpConnectorError('INPUT_INVALID', 400);
+      }
+      return this.connector.discoverPages(ctx, { mcpServerUrl: record.mcpServerUrl, mcpToken: record.mcpToken });
+    });
+  }
+
   @Post('connect')
   @Header('Cache-Control', 'no-store')
   async connect(

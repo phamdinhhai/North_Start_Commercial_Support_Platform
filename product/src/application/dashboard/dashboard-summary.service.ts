@@ -112,12 +112,14 @@ export class DashboardSummaryService {
       leads: metrics.leads,
       workItems: metrics.workItems,
       attention: metrics.attention,
+      ...(metrics.attentionAvailable !== undefined ? { attentionAvailable: metrics.attentionAvailable } : {}),
       integrations: metrics.integrations,
       revenue: {
         verifiedRevenue: 'UNKNOWN',
         unknownReason: 'REQUIRES_CORROBORATED_ORDER_PAYMENT_EVIDENCE',
       },
       recentLeads: metrics.recentLeads,
+      ...(scope === 'workspace' && metrics.managerCockpit ? { managerCockpit: metrics.managerCockpit } : {}),
     };
   }
 }
