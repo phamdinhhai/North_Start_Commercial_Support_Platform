@@ -91,7 +91,18 @@ const DEFAULT_STAGE_LABELS: Readonly<Record<string, string>> = {
   'proposal sent': 'Đã gửi đề xuất',
   negotiation: 'Đang thương lượng',
   won: 'Chốt thành công',
+  won_claimed: 'Chốt thành công (Chờ đối soát)',
+  'won (claimed)': 'Chốt thành công (Chờ đối soát)',
   lost: 'Không thành công',
+  lost_closed: 'Không thành công',
+  'lost / closed': 'Không thành công',
+};
+
+const DEFAULT_FIELD_LABELS: Readonly<Record<string, string>> = {
+  'expected budget': 'Ngân sách dự kiến',
+  expected_budget: 'Ngân sách dự kiến',
+  'decision timeline': 'Thời điểm dự kiến quyết định',
+  decision_timeline: 'Thời điểm dự kiến quyết định',
 };
 
 const REPORT_PERSPECTIVE_TITLES: Readonly<Record<string, { readonly title: string; readonly subtitle: string }>> = {
@@ -147,6 +158,18 @@ export function formatStageLabel(stageKeyOrName: string | null | undefined): str
   const raw = (stageKeyOrName ?? '').trim();
   if (!raw) return UNAVAILABLE_LABELS.unknown;
   return DEFAULT_STAGE_LABELS[raw.toLowerCase()] ?? DEFAULT_STAGE_LABELS[norm(raw)] ?? raw;
+}
+
+export function formatDefaultFieldLabel(labelOrKey: string | null | undefined, key?: string | null): string {
+  const raw = (labelOrKey ?? '').trim();
+  if (raw) {
+    return DEFAULT_FIELD_LABELS[raw.toLowerCase()] ?? raw;
+  }
+  const rawKey = (key ?? '').trim();
+  if (rawKey) {
+    return DEFAULT_FIELD_LABELS[rawKey.toLowerCase()] ?? DEFAULT_FIELD_LABELS[norm(rawKey)] ?? rawKey;
+  }
+  return UNAVAILABLE_LABELS.unknown;
 }
 
 export function formatReportPerspective(key: keyof typeof REPORT_PERSPECTIVE_TITLES) {

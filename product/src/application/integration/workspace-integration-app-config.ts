@@ -1,14 +1,22 @@
-import type { OAuthAppFamily, WorkspaceOAuthApp, WorkspaceOAuthAppSummary } from '../../ports/workspace-oauth-config';
+import type {
+  OAuthAppFamily,
+  WorkspaceCallbackOriginSource,
+  WorkspaceOAuthApp,
+  WorkspaceOAuthAppSummary,
+} from '../../ports/workspace-oauth-config';
 export {
   WORKSPACE_OAUTH_CONFIG_STORE,
   type OAuthAppFamily, type OAuthAuthorizationStateScope, type OAuthAuthorizationStateSecret,
-  type WorkspaceOAuthApp, type WorkspaceOAuthAppSummary, type WorkspaceOAuthConfigStore,
+  type WorkspaceCallbackOriginSource, type WorkspaceOAuthApp, type WorkspaceOAuthAppSummary,
+  type WorkspaceOAuthConfigStore,
 } from '../../ports/workspace-oauth-config';
 import { OAuthFlowError } from './oauth-flow-types';
 import {
-  parsePublicBaseUrl, STRATEGIC_OAUTH_CONNECTOR_IDS, STRATEGIC_OAUTH_PROVIDERS,
+  parsePublicBaseUrl, resolveTrustedCallbackOrigin, STRATEGIC_OAUTH_CONNECTOR_IDS, STRATEGIC_OAUTH_PROVIDERS,
 } from './oauth-provider-descriptors';
 
+export const OAUTH_APP_FAMILIES: readonly OAuthAppFamily[] = Object.freeze(['meta', 'google-ads', 'tiktok', 'zalo-oa']);
+const LOOPBACK_ORIGIN_RE = /^http:\/\/(?:localhost|127\.0\.0\.1|\[::1\])(?::\d+)?$/u;
 const PROVIDER_FAMILIES = new Set<string>(Object.values(STRATEGIC_OAUTH_PROVIDERS).map((provider) => provider.providerFamily));
 const CONFIG_FIELDS = new Set(['clientId', 'clientSecret', 'developerToken', 'redirectBaseUrl']);
 const MCP_OAUTH_CONNECTORS_BY_FAMILY: Readonly<Record<OAuthAppFamily, readonly string[]>> = Object.freeze({
@@ -32,18 +40,40 @@ export function mcpOAuthCallbackUri(baseUrl: string, connectorId: string): strin
 }
 
 /**
- * Callback origin governance (CONTROLLED-PILOT-02 §28, §29):
- * - When deployment PUBLIC_BASE_URL is configured, only that exact trusted origin is permitted.
- * - Arbitrary untrusted origins are always rejected (fail closed).
- * - Only in local/dev/test deployments without PUBLIC_BASE_URL may an explicit loopback origin be accepted.
+ * Callback origin governance (CONTROLLED-PILOT-02 §28–§29, CONTROLLED-PILOT-03 §19):
+ * - When deployment `PUBLIC_BASE_URL` is configured, only that exact validated origin is permitted (`deployment_public_base`).
+ * - When `PUBLIC_BASE_URL` is explicitly set to an invalid value, fail closed (`unconfigured`).
+ * - When `PUBLIC_BASE_URL` is unset in `local`/`development`/`dev`, derive trusted `http://127.0.0.1:${PORT}` (`local_development_loopback`).
+ * - In `staging`/`production`/`pilot`/`sandbox` when `PUBLIC_BASE_URL` is unset, stay strictly fail-closed (`unconfigured`).
+ * - Arbitrary untrusted user-supplied origins are always rejected fail-closed.
  */
+export function resolveWorkspaceCallbackOrigin(
+  storedBase: string | undefined,
+  env: NodeJS.ProcessEnv,
+): { readonly redirectBaseUrl: string | null; readonly callbackOriginSource: WorkspaceCallbackOriginSource } {
+  const rawPublic = (env.PUBLIC_BASE_URL ?? '').trim();
+  if (rawPublic) {
+    const trusted = parsePublicBaseUrl(env);
+    if (!trusted) return { redirectBaseUrl: null, callbackOriginSource: 'unconfigured' };
+    if (!storedBase) return { redirectBaseUrl: trusted, callbackOriginSource: 'deployment_public_base' };
+    const candidate = parsePublicBaseUrl({ ...env, PUBLIC_BASE_URL: storedBase });
+    return candidate === trusted
+      ? { redirectBaseUrl: candidate, callbackOriginSource: 'deployment_public_base' }
+      : { redirectBaseUrl: null, callbackOriginSource: 'unconfigured' };
+  }
+  if (!storedBase) {
+    const resolved = resolveTrustedCallbackOrigin(env);
+    return { redirectBaseUrl: resolved.origin, callbackOriginSource: resolved.source };
+  }
+  const candidate = parsePublicBaseUrl({ ...env, PUBLIC_BASE_URL: storedBase });
+  if (candidate && LOOPBACK_ORIGIN_RE.test(candidate)) {
+    return { redirectBaseUrl: candidate, callbackOriginSource: 'local_development_loopback' };
+  }
+  return { redirectBaseUrl: null, callbackOriginSource: 'unconfigured' };
+}
+
 export function resolveWorkspaceCallbackBase(storedBase: string | undefined, env: NodeJS.ProcessEnv): string | null {
-  const trusted = parsePublicBaseUrl(env);
-  if (!storedBase) return trusted;
-  const base = parsePublicBaseUrl({ ...env, PUBLIC_BASE_URL: storedBase });
-  if (!base) return null;
-  if (trusted) return base === trusted ? base : null;
-  return /^http:\/\/(?:localhost|127\.0\.0\.1|\[::1\])(?::\d+)?$/u.test(base) ? base : null;
+  return resolveWorkspaceCallbackOrigin(storedBase, env).redirectBaseUrl;
 }
 
 export function parseWorkspaceOAuthApp(
@@ -75,8 +105,8 @@ export function parseWorkspaceOAuthApp(
     }
     resolvedRedirectBase = base;
   } else {
-    // Ordinary hardened UI omits redirectBaseUrl; bind automatically to deployment PUBLIC_BASE_URL when configured.
-    resolvedRedirectBase = parsePublicBaseUrl(env) ?? undefined;
+    // Hardened UI omits redirectBaseUrl; bind automatically to deployment PUBLIC_BASE_URL or local dev loopback.
+    resolvedRedirectBase = resolveWorkspaceCallbackBase(undefined, env) ?? undefined;
   }
   return {
     clientId: values.clientId,
@@ -89,7 +119,7 @@ export function parseWorkspaceOAuthApp(
 export function summarizeWorkspaceOAuthApp(
   family: OAuthAppFamily, config: WorkspaceOAuthApp | null, env: NodeJS.ProcessEnv,
 ): WorkspaceOAuthAppSummary {
-  const redirectBaseUrl = resolveWorkspaceCallbackBase(config?.redirectBaseUrl, env);
+  const { redirectBaseUrl, callbackOriginSource } = resolveWorkspaceCallbackOrigin(config?.redirectBaseUrl, env);
   const callbackEntries: [string, string][] = [];
   if (redirectBaseUrl) {
     for (const id of STRATEGIC_OAUTH_CONNECTOR_IDS) {
@@ -108,6 +138,7 @@ export function summarizeWorkspaceOAuthApp(
     hasClientSecret: Boolean(config?.clientSecret),
     hasDeveloperToken: Boolean(config?.developerToken),
     redirectBaseUrl,
+    callbackOriginSource,
     callbackUrls: Object.fromEntries(callbackEntries),
   };
 }

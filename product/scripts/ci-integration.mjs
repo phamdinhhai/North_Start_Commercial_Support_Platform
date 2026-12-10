@@ -49,6 +49,7 @@ const requiredSuites = [
   'src/infra/governed-action/assertion-delivery.integration.spec.ts',
   'src/infra/research-capture/research-receipt.integration.spec.ts',
   'src/infra/attention/attention-pg.integration.spec.ts',
+  'src/infra/attention/attention-exact-600s-lifecycle-pg.integration.spec.ts',
   'src/infra/attention/attention-receipt-intake-wiring.integration.spec.ts',
   'src/infra/attention/attention-source-link-reconciliation.integration.spec.ts',
   'src/infra/attention/attention-reconciliation-resolution.integration.spec.ts',

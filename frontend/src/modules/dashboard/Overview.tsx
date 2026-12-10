@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import {
-  ArrowUpRight, BarChart3, BookOpen, ContactRound,
+  AlertTriangle, ArrowUpRight, BarChart3, BookOpen, ContactRound,
   KanbanSquare, ListChecks, MessagesSquare, Plug, UserPlus, Users,
 } from 'lucide-react';
 import { Link } from 'react-router';
@@ -100,6 +100,8 @@ function formatSyncHealthHint(integrations: DashboardSummaryResponse['integratio
 export function Overview() {
   const { session, generation } = useSession();
   const classification = workspaceClassification(session);
+  const workspaceId = session.context?.workspaceId ?? '';
+  const isAcceptanceWorkspace = workspaceId.startsWith('acceptance-');
   const role = session.context?.role;
   const isManagerOrAdmin = role === 'admin' || role === 'manager';
 
@@ -251,9 +253,16 @@ export function Overview() {
   return (
     <div className="space-y-5" data-testid="overview-command-center">
       <PageHeader
-        eyebrow={`Trung tâm điều hành · ${formatRoleLabel(role)} · ${classification === 'real' ? 'Dữ liệu vận hành thật' : 'Môi trường giả lập'}`}
+        eyebrow={`Trung tâm điều hành · ${formatRoleLabel(role)} · ${
+          isAcceptanceWorkspace
+            ? 'Không gian nghiệm thu · Có dữ liệu kiểm thử'
+            : classification === 'real'
+              ? 'Dữ liệu vận hành thật'
+              : 'Môi trường giả lập'
+        }`}
         title={`Chào ${greetingName}`}
         description="Tổng hợp chỉ số vận hành theo thời gian thực, các đầu việc ưu tiên và lối tắt thao tác theo vai trò."
+        meta={isAcceptanceWorkspace ? <StatusChip label="Không gian nghiệm thu · Có dữ liệu kiểm thử" tone="warning" /> : undefined}
         actions={
           <>
             <div className="flex rounded-lg border bg-card p-1" role="group" aria-label="Khung thời gian tổng hợp">
@@ -279,6 +288,19 @@ export function Overview() {
       />
 
       <ErrorNotice message={summaryError || (summaryFallback ? (leads.error ?? tasks.error) : undefined)} />
+
+      {isAcceptanceWorkspace && (
+        <div
+          data-testid="acceptance-workspace-notice"
+          className="flex items-start gap-2.5 rounded-lg border border-amber-300 bg-amber-50/90 px-3.5 py-2.5 text-xs leading-5 text-amber-950"
+        >
+          <AlertTriangle className="mt-0.5 size-4 shrink-0 text-amber-700" aria-hidden="true" />
+          <p>
+            <strong>Không gian nghiệm thu · Có dữ liệu kiểm thử</strong> — Các chỉ số trong không gian{' '}
+            <code className="rounded bg-amber-100/80 px-1 py-0.5 font-mono text-[11px]">{workspaceId}</code> phục vụ kiểm thử vận hành, không phải số liệu kinh doanh chính thức.
+          </p>
+        </div>
+      )}
 
       <div className="space-y-2.5" data-testid="server-kpi-grid">
         <MetricStrip items={kpiItems} />

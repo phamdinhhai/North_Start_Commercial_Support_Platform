@@ -249,6 +249,14 @@ export class InMemoryWorkflowAutomationStore implements WorkflowAutomationStore 
       }
     }
 
+    const existingOpen = await this.findOpenGovernedActionByOccurrenceKey(
+      input.workspaceId,
+      input.occurrenceKey,
+    );
+    if (existingOpen) {
+      return Object.freeze({ created: false, action: existingOpen });
+    }
+
     const action: WorkflowGovernedActionRecord = Object.freeze({
       actionId: randomUUID(),
       findingId: input.findingId,
@@ -263,6 +271,7 @@ export class InMemoryWorkflowAutomationStore implements WorkflowAutomationStore 
       targetEntityType: input.targetEntityType,
       targetEntityId: input.targetEntityId,
       windowBucket: input.windowBucket,
+      occurrenceKey: input.occurrenceKey,
       idempotencyKey: input.idempotencyKey,
       serviceIdentity: input.serviceIdentity,
       capabilities: Object.freeze([...input.capabilities]),
@@ -295,6 +304,20 @@ export class InMemoryWorkflowAutomationStore implements WorkflowAutomationStore 
     });
 
     return Object.freeze({ created: true, action });
+  }
+
+  async findOpenGovernedActionByOccurrenceKey(
+    workspaceId: string,
+    occurrenceKey: string,
+  ): Promise<WorkflowGovernedActionRecord | null> {
+    const state = this.workspaces.get(workspaceId);
+    if (!state) return null;
+    for (const action of state.actionsByFindingId.values()) {
+      if (action.status === 'open' && action.occurrenceKey === occurrenceKey) {
+        return action;
+      }
+    }
+    return null;
   }
 
   async listGovernedActions(

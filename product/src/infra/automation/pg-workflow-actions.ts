@@ -1,5 +1,8 @@
 import { randomUUID } from 'node:crypto';
-import type { WorkflowGovernedActionRecord } from '../../domain/automation/workflow-governed-action';
+import {
+  buildBusinessOccurrenceKey,
+  type WorkflowGovernedActionRecord,
+} from '../../domain/automation/workflow-governed-action';
 import {
   WorkflowAutomationError,
   type CancelGovernedActionInput,
@@ -36,8 +39,18 @@ function projectActionFromEvents(rows: readonly ActionAuditRow[]): {
   if (!createdRow) return null;
 
   const base = createdRow.new_value as unknown as WorkflowGovernedActionRecord;
+  const occurrenceKey =
+    typeof base.occurrenceKey === 'string' && base.occurrenceKey.trim()
+      ? base.occurrenceKey
+      : buildBusinessOccurrenceKey(
+          base.workspaceId,
+          base.ruleKey,
+          base.targetEntityType,
+          base.targetEntityId,
+        );
   let current: WorkflowGovernedActionRecord = Object.freeze({
     ...base,
+    occurrenceKey,
     status: 'open',
     workItemId: typeof base.workItemId === 'string' && base.workItemId.trim() ? base.workItemId : null,
     workItemCreationMode:
@@ -102,9 +115,72 @@ async function loadFindingAction(
   return projectActionFromEvents(res.rows);
 }
 
+async function findOpenActionByOccurrenceInExecutor(
+  executor: SqlExecutor,
+  workspaceId: string,
+  occurrenceKey: string,
+): Promise<WorkflowGovernedActionRecord | null> {
+  const candidates = await executor.query<{ readonly entity_id: string }>(
+    `SELECT DISTINCT entity_id
+       FROM audit_record
+      WHERE workspace_id = $1
+        AND entity_type = $2
+        AND event_type = $3
+        AND COALESCE(
+              new_value->>'occurrenceKey',
+              'occ:' || workspace_id || ':' || COALESCE(new_value->>'ruleKey', '') || ':'
+                || COALESCE(new_value->>'targetEntityType', '') || ':'
+                || COALESCE(new_value->>'targetEntityId', '')
+            ) = $4`,
+    [workspaceId, ACTION_ENTITY_TYPE, EVENT_CREATED, occurrenceKey],
+  );
+  if (candidates.rows.length === 0) return null;
+
+  const entityIds = candidates.rows.map((r) => r.entity_id);
+  const res = await executor.query<ActionAuditRow>(
+    `SELECT id, entity_id, event_type, actor, new_value, timestamp
+       FROM audit_record
+      WHERE workspace_id = $1
+        AND entity_type = $2
+        AND entity_id = ANY($3::text[])
+      ORDER BY timestamp ASC, id ASC`,
+    [workspaceId, ACTION_ENTITY_TYPE, entityIds],
+  );
+
+  const grouped = new Map<string, ActionAuditRow[]>();
+  for (const row of res.rows) {
+    const list = grouped.get(row.entity_id) ?? [];
+    list.push(row);
+    grouped.set(row.entity_id, list);
+  }
+
+  let openMatch: WorkflowGovernedActionRecord | null = null;
+  for (const rows of grouped.values()) {
+    const projected = projectActionFromEvents(rows);
+    if (!projected || projected.action.status !== 'open') continue;
+    if (
+      !openMatch
+      || projected.action.createdAt.localeCompare(openMatch.createdAt) < 0
+      || (projected.action.createdAt === openMatch.createdAt
+        && projected.action.actionId.localeCompare(openMatch.actionId) < 0)
+    ) {
+      openMatch = projected.action;
+    }
+  }
+  return openMatch;
+}
+
+export async function pgFindOpenGovernedActionByOccurrenceKey(
+  db: PostgresService,
+  workspaceId: string,
+  occurrenceKey: string,
+): Promise<WorkflowGovernedActionRecord | null> {
+  return findOpenActionByOccurrenceInExecutor(db, workspaceId, occurrenceKey);
+}
+
 /**
  * Append-only PostgreSQL persistence for governed internal automation actions (`audit_record`).
- * Zero UPDATE/DELETE (I-05); advisory-locked idempotency per `(workspaceId, idempotencyKey)`.
+ * Zero UPDATE/DELETE (I-05); advisory-locked idempotency per `(workspaceId, occurrenceKey)`.
  */
 export async function pgCreateInternalWorkItemAction(
   db: PostgresService,
@@ -113,7 +189,7 @@ export async function pgCreateInternalWorkItemAction(
   return db.withTransaction(async (tx) => {
     await tx.query('SELECT pg_advisory_xact_lock(hashtext($1), hashtext($2))', [
       input.workspaceId,
-      input.idempotencyKey,
+      input.occurrenceKey,
     ]);
 
     const existingRes = await tx.query<{ readonly entity_id: string }>(
@@ -135,6 +211,15 @@ export async function pgCreateInternalWorkItemAction(
       }
     }
 
+    const existingOpen = await findOpenActionByOccurrenceInExecutor(
+      tx,
+      input.workspaceId,
+      input.occurrenceKey,
+    );
+    if (existingOpen) {
+      return Object.freeze({ created: false, action: existingOpen });
+    }
+
     const action: WorkflowGovernedActionRecord = Object.freeze({
       actionId: randomUUID(),
       findingId: input.findingId,
@@ -149,6 +234,7 @@ export async function pgCreateInternalWorkItemAction(
       targetEntityType: input.targetEntityType,
       targetEntityId: input.targetEntityId,
       windowBucket: input.windowBucket,
+      occurrenceKey: input.occurrenceKey,
       idempotencyKey: input.idempotencyKey,
       serviceIdentity: input.serviceIdentity,
       capabilities: Object.freeze([...input.capabilities]),

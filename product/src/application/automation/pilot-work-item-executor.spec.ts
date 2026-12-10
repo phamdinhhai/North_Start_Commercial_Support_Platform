@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { ManualAdapter } from '../../adapters/manual/manual-adapter';
 import { buildFindingDedupKey, type WorkflowFindingDraft } from '../../domain/automation/workflow-automation';
+import { buildBusinessOccurrenceKey } from '../../domain/automation/workflow-governed-action';
 import { AuditStore } from '../../infra/audit/audit-store';
 import { InMemoryWorkflowAutomationStore } from '../../infra/automation/in-memory-workflow-automation.store';
 import { InMemoryPilotStore } from '../../infra/pilot/in-memory-pilot.store';
@@ -116,13 +117,15 @@ describe('PilotWorkItemExecutor & Live Reconciliation (§14)', () => {
       isSynthetic: false,
     });
 
-    const idempotencyKey = 'ws-a|default:OVERDUE_WORKITEM_ESCALATION|' + lead.lead.id + '|12345';
+    const occurrenceKey = buildBusinessOccurrenceKey('ws-a', 'OVERDUE_WORKITEM_ESCALATION', 'work_item', 'w-ref-3');
+    const idempotencyKey = 'ws-a|default:OVERDUE_WORKITEM_ESCALATION|' + occurrenceKey + '|12345';
     expect(deriveDeterministicWorkItemId(idempotencyKey)).toBe(deriveDeterministicWorkItemId(idempotencyKey));
 
     // Cross-workspace attempt degrades safely without mutating ws-a Lead
     const crossWs = await executor.createOrGetWorkItem({
       workspaceId: 'ws-foreign',
       leadId: lead.lead.id,
+      occurrenceKey: buildBusinessOccurrenceKey('ws-foreign', 'OVERDUE_WORKITEM_ESCALATION', 'work_item', 'w-ref-3'),
       idempotencyKey,
       ruleId: 'default:OVERDUE_WORKITEM_ESCALATION',
       ruleKey: 'OVERDUE_WORKITEM_ESCALATION',
@@ -142,6 +145,7 @@ describe('PilotWorkItemExecutor & Live Reconciliation (§14)', () => {
     const first = await executor.createOrGetWorkItem({
       workspaceId: 'ws-a',
       leadId: lead.lead.id,
+      occurrenceKey,
       idempotencyKey,
       ruleId: 'default:OVERDUE_WORKITEM_ESCALATION',
       ruleKey: 'OVERDUE_WORKITEM_ESCALATION',
@@ -167,6 +171,7 @@ describe('PilotWorkItemExecutor & Live Reconciliation (§14)', () => {
     const replay = await executor.createOrGetWorkItem({
       workspaceId: 'ws-a',
       leadId: lead.lead.id,
+      occurrenceKey,
       idempotencyKey,
       ruleId: 'default:OVERDUE_WORKITEM_ESCALATION',
       ruleKey: 'OVERDUE_WORKITEM_ESCALATION',
@@ -202,9 +207,11 @@ describe('PilotWorkItemExecutor & Live Reconciliation (§14)', () => {
       externalRecordId: 'ext-roll-1',
       isSynthetic: false,
     });
+    const occurrenceKey = buildBusinessOccurrenceKey('ws-a', 'UNASSIGNED_LEAD_ALERT', 'lead', lead.lead.id);
     const first = await executor.createOrGetWorkItem({
       workspaceId: 'ws-a',
       leadId: lead.lead.id,
+      occurrenceKey,
       idempotencyKey: 'auto:ws:UNASSIGNED_LEAD_ALERT:bucket-1',
       ruleId: 'default:UNASSIGNED_LEAD_ALERT',
       ruleKey: 'UNASSIGNED_LEAD_ALERT',
@@ -220,6 +227,7 @@ describe('PilotWorkItemExecutor & Live Reconciliation (§14)', () => {
     const nextBucket = await executor.createOrGetWorkItem({
       workspaceId: 'ws-a',
       leadId: lead.lead.id,
+      occurrenceKey,
       idempotencyKey: 'auto:ws:UNASSIGNED_LEAD_ALERT:bucket-2',
       ruleId: 'default:UNASSIGNED_LEAD_ALERT',
       ruleKey: 'UNASSIGNED_LEAD_ALERT',
@@ -239,6 +247,118 @@ describe('PilotWorkItemExecutor & Live Reconciliation (§14)', () => {
       workItemCreationMode: 'authoritative_pilot_work_item',
       workItemStatus: 'open',
     });
+    const leadState = (await pilotLoop.get(lead.lead.id))!;
+    expect(leadState.workItems).toHaveLength(1);
+    expect(leadState.workItems[0].automationOccurrenceKey).toBe(occurrenceKey);
+  });
+
+  it('preserves two independent OVERDUE_WORKITEM_ESCALATION obligations on the SAME Lead and allows recurrence after completion (§4)', async () => {
+    const pilotStore = new InMemoryPilotStore(new AuditStore());
+    const pilotLoop = new PilotLoopService(pilotStore, new ManualAdapter(), false);
+    const executor = new PilotWorkItemExecutor(pilotStore);
+    const lead = await pilotLoop.ingestScenario({
+      workspaceId: 'ws-a',
+      ownerUserId: salesA.userId,
+      displayName: 'Multi-Obligation Lead',
+      utterance: 'Hỏi 2 chương trình học',
+      speaker: 'customer',
+      connection: 'manual',
+      externalRecordId: 'ext-multi-occ-1',
+      isSynthetic: false,
+    });
+
+    const occ1 = buildBusinessOccurrenceKey('ws-a', 'OVERDUE_WORKITEM_ESCALATION', 'work_item', 'overdue-w1');
+    const occ2 = buildBusinessOccurrenceKey('ws-a', 'OVERDUE_WORKITEM_ESCALATION', 'work_item', 'overdue-w2');
+    expect(occ1).not.toBe(occ2);
+
+    const w1 = await executor.createOrGetWorkItem({
+      workspaceId: 'ws-a', leadId: lead.lead.id, occurrenceKey: occ1,
+      idempotencyKey: `ws-a|default:OVERDUE_WORKITEM_ESCALATION|${occ1}|100`,
+      ruleId: 'default:OVERDUE_WORKITEM_ESCALATION', ruleKey: 'OVERDUE_WORKITEM_ESCALATION',
+      ruleVersion: 'v1', findingId: 'f-w1', runId: 'r-1', title: 'Escalate 1', summary: 'S1',
+      recommendedAction: 'Call 1', serviceIdentity: 'system:workflow-automation', createdAtIso: '2026-12-10T01:00:00.000Z',
+    });
+    const w2 = await executor.createOrGetWorkItem({
+      workspaceId: 'ws-a', leadId: lead.lead.id, occurrenceKey: occ2,
+      idempotencyKey: `ws-a|default:OVERDUE_WORKITEM_ESCALATION|${occ2}|100`,
+      ruleId: 'default:OVERDUE_WORKITEM_ESCALATION', ruleKey: 'OVERDUE_WORKITEM_ESCALATION',
+      ruleVersion: 'v1', findingId: 'f-w2', runId: 'r-1', title: 'Escalate 2', summary: 'S2',
+      recommendedAction: 'Call 2', serviceIdentity: 'system:workflow-automation', createdAtIso: '2026-12-10T01:00:00.000Z',
+    });
+    expect(w1.created).toBe(true);
+    expect(w2.created).toBe(true);
+    expect(w1.workItemId).not.toBe(w2.workItemId);
+    expect((await pilotLoop.get(lead.lead.id))!.workItems).toHaveLength(2);
+
+    // Complete w1 -> next rolling window allows legitimate recurrence while w2 still deduplicates
+    await pilotLoop.completeWork(lead.lead.id, {
+      workId: w1.workItemId!, actor: salesA.userId, evidence: 'declared',
+      declaration: 'Đã gọi lần 1 nhưng khách hẹn lại', confirmed: true,
+    });
+    const w1Recurred = await executor.createOrGetWorkItem({
+      workspaceId: 'ws-a', leadId: lead.lead.id, occurrenceKey: occ1,
+      idempotencyKey: `ws-a|default:OVERDUE_WORKITEM_ESCALATION|${occ1}|101`,
+      ruleId: 'default:OVERDUE_WORKITEM_ESCALATION', ruleKey: 'OVERDUE_WORKITEM_ESCALATION',
+      ruleVersion: 'v1', findingId: 'f-w1-r2', runId: 'r-2', title: 'Escalate 1', summary: 'S1',
+      recommendedAction: 'Call 1', serviceIdentity: 'system:workflow-automation', createdAtIso: '2026-12-10T01:01:00.000Z',
+    });
+    const w2Deduped = await executor.createOrGetWorkItem({
+      workspaceId: 'ws-a', leadId: lead.lead.id, occurrenceKey: occ2,
+      idempotencyKey: `ws-a|default:OVERDUE_WORKITEM_ESCALATION|${occ2}|101`,
+      ruleId: 'default:OVERDUE_WORKITEM_ESCALATION', ruleKey: 'OVERDUE_WORKITEM_ESCALATION',
+      ruleVersion: 'v1', findingId: 'f-w2-r2', runId: 'r-2', title: 'Escalate 2', summary: 'S2',
+      recommendedAction: 'Call 2', serviceIdentity: 'system:workflow-automation', createdAtIso: '2026-12-10T01:01:00.000Z',
+    });
+    expect(w1Recurred.created).toBe(true);
+    expect(w1Recurred.workItemId).not.toBe(w1.workItemId);
+    expect(w2Deduped.created).toBe(false);
+    expect(w2Deduped.workItemId).toBe(w2.workItemId);
+  });
+
+  it('recovers cleanly when interrupted between WorkItem creation and governed action persistence (§4)', async () => {
+    let nowMs = Date.parse('2026-12-10T02:00:00.000Z');
+    const clock = () => new Date(nowMs);
+    const pilotStore = new InMemoryPilotStore(new AuditStore());
+    const pilotLoop = new PilotLoopService(pilotStore, new ManualAdapter(), false);
+    const executor = new PilotWorkItemExecutor(pilotStore);
+    const lead = await pilotLoop.ingestScenario({
+      workspaceId: 'ws-a', displayName: 'Crash Recovery Lead', utterance: 'Cần báo giá',
+      speaker: 'customer', connection: 'manual', externalRecordId: 'ext-crash-rec-1', isSynthetic: false,
+    });
+    const occKey = buildBusinessOccurrenceKey('ws-a', 'UNASSIGNED_LEAD_ALERT', 'lead', lead.lead.id);
+
+    // Simulate interruption: WorkItem persisted in PilotLoopStore, crash before governed action written
+    const orphaned = await executor.createOrGetWorkItem({
+      workspaceId: 'ws-a', leadId: lead.lead.id, occurrenceKey: occKey,
+      idempotencyKey: `ws-a|default:UNASSIGNED_LEAD_ALERT|${occKey}|crashed-bucket`,
+      ruleId: 'default:UNASSIGNED_LEAD_ALERT', ruleKey: 'UNASSIGNED_LEAD_ALERT',
+      ruleVersion: 'v1', findingId: 'f-crashed', runId: 'r-crashed',
+      title: 'Follow up', summary: 'Unassigned', recommendedAction: 'Assign sales',
+      serviceIdentity: 'system:workflow-automation', createdAtIso: '2026-12-10T01:59:00.000Z',
+    });
+    expect(orphaned.created).toBe(true);
+
+    const store = new InMemoryWorkflowAutomationStore(
+      () => [{
+        ruleKey: 'UNASSIGNED_LEAD_ALERT', targetEntityType: 'lead', targetEntityId: lead.lead.id,
+        leadId: lead.lead.id, dedupKey: buildFindingDedupKey('UNASSIGNED_LEAD_ALERT', 'lead', lead.lead.id),
+        severity: 'warning', summary: 'Unassigned', recommendedAction: 'Assign sales',
+      }],
+      clock,
+    );
+    const service = new WorkflowAutomationService(store, clock, executor);
+    await service.evaluate(admin, { dryRun: false });
+
+    const open = await service.listActions(manager, { status: 'open' });
+    expect(open.items).toHaveLength(1);
+    expect(open.items[0].workItemId).toBe(orphaned.workItemId);
+    expect(open.items[0].occurrenceKey).toBe(occKey);
+    expect((await pilotLoop.get(lead.lead.id))!.workItems).toHaveLength(1);
+
+    // Subsequent rolling window tick replays cleanly with zero new WorkItems
+    nowMs += 60_000;
+    const tick = await service.runScheduledEvaluationTick(['ws-a'], { idempotencyWindowMs: 60_000 });
+    expect(tick).toMatchObject({ actionsCreated: 0, actionsReplayed: 1 });
     expect((await pilotLoop.get(lead.lead.id))!.workItems).toHaveLength(1);
   });
 });

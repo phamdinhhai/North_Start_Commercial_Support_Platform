@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { UNKNOWN_SENTINEL } from '../../domain/unknown-states/unknown-states';
 import type { PilotLoopStore } from '../../ports/pilot-loop.store';
 import {
+  PilotDomainError,
   PilotStaleVersionError,
   type PilotLoopState,
   type WorkItem,
@@ -16,6 +17,22 @@ import type {
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const MAX_STALE_VERSION_RETRIES = 3;
+
+function isActiveWorkStatus(status: WorkStatus): boolean {
+  return status === 'open' || status === 'proposed' || status === 'accepted';
+}
+
+function isRetryableOccurrenceConflict(error: unknown): boolean {
+  if (error instanceof PilotStaleVersionError) return true;
+  if (error instanceof PilotDomainError && error.code === 'IDEMPOTENCY_CONFLICT') return true;
+  if (error && typeof error === 'object') {
+    const pgErr = error as { readonly code?: unknown; readonly constraint?: unknown };
+    if (pgErr.code === '23505' && pgErr.constraint === 'idx_pilot_work_item_active_occurrence') {
+      return true;
+    }
+  }
+  return false;
+}
 
 /**
  * Derives a deterministic RFC 4122 UUID from a governed action's idempotency key so
@@ -95,21 +112,42 @@ export class PilotWorkItemExecutor implements WorkflowWorkItemExecutor {
         });
       }
 
-      // Deduplicate active unresolved policy-sla WorkItems across rolling worker window buckets (§19, §24)
-      const rulePrefix = `[${input.ruleKey}]`;
-      const activeSameRule = state.workItems.find(
+      // Primary typed occurrence-key deduplication across rolling worker windows (CP-03 §4)
+      const activeByOccurrence = state.workItems.find(
         (item) =>
-          item.origin === 'policy-sla'
-          && (item.status === 'open' || item.status === 'proposed' || item.status === 'accepted')
-          && (item.reason ?? '').startsWith(rulePrefix),
+          isActiveWorkStatus(item.status)
+          && item.automationOccurrenceKey === input.occurrenceKey,
       );
-      if (activeSameRule) {
+      if (activeByOccurrence) {
         return Object.freeze({
-          workItemId: activeSameRule.id,
+          workItemId: activeByOccurrence.id,
           workItemCreationMode: 'authoritative_pilot_work_item' as const,
           created: false,
-          assignedActor: activeSameRule.actor,
-          workItemStatus: activeSameRule.status,
+          assignedActor: activeByOccurrence.actor,
+          workItemStatus: activeByOccurrence.status,
+        });
+      }
+
+      // Safe fallback ONLY for legacy pre-056 rows (`automationOccurrenceKey == null`).
+      // Never collapses distinct overdue WorkItems on the same Lead by coarse rule prefix.
+      const legacyRulePrefix = `[${input.ruleKey}]`;
+      const activeLegacy = state.workItems.find(
+        (item) =>
+          item.automationOccurrenceKey == null
+          && item.origin === 'policy-sla'
+          && isActiveWorkStatus(item.status)
+          && (
+            (input.ruleKey === 'UNASSIGNED_LEAD_ALERT' && (item.reason ?? '').startsWith(legacyRulePrefix))
+            || (item.reason ?? '').includes(input.occurrenceKey)
+          ),
+      );
+      if (activeLegacy) {
+        return Object.freeze({
+          workItemId: activeLegacy.id,
+          workItemCreationMode: 'authoritative_pilot_work_item' as const,
+          created: false,
+          assignedActor: activeLegacy.actor,
+          workItemStatus: activeLegacy.status,
         });
       }
 
@@ -131,6 +169,7 @@ export class PilotWorkItemExecutor implements WorkflowWorkItemExecutor {
         recordedAt: input.createdAtIso,
         actor,
         reason: `[${input.ruleKey}] ${input.recommendedAction} (idempotency=${input.idempotencyKey})`,
+        automationOccurrenceKey: input.occurrenceKey,
       });
 
       const nextState: PilotLoopState = {
@@ -157,6 +196,7 @@ export class PilotWorkItemExecutor implements WorkflowWorkItemExecutor {
               ruleVersion: input.ruleVersion,
               findingId: input.findingId,
               runId: input.runId,
+              occurrenceKey: input.occurrenceKey,
               idempotencyKey: input.idempotencyKey,
             }),
             reason: `Governed workflow automation created internal WorkItem (${input.ruleKey})`,
@@ -172,7 +212,7 @@ export class PilotWorkItemExecutor implements WorkflowWorkItemExecutor {
           workItemStatus: workItem.status,
         });
       } catch (error) {
-        if (error instanceof PilotStaleVersionError && attempt < MAX_STALE_VERSION_RETRIES - 1) {
+        if (isRetryableOccurrenceConflict(error) && attempt < MAX_STALE_VERSION_RETRIES - 1) {
           continue;
         }
         throw error;

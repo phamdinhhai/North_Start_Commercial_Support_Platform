@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link, useParams } from 'react-router';
 import {
-  ArrowLeft, ArrowRightLeft, CalendarPlus, FileText,
+  AlertTriangle, ArrowLeft, ArrowRightLeft, CalendarPlus, FileText,
   Flag, Pencil, Phone, RefreshCw, ShieldCheck,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -12,9 +12,10 @@ import { Label } from '@/components/ui/label';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Textarea } from '@/components/ui/textarea';
 import { northStart, useSession, type LeadDetail as BaseDetail } from '@/providers/north-start';
+import type { CrmLeadContextResponse } from '@/api/crm-types';
 import { ErrorNotice, useRemote } from '@/app/shared';
 import { DisclosureSection, PageHeader, StatusChip } from '@/design-system/components';
-import { formatLeadStatus, formatUnavailableState } from '@/design-system/terminology';
+import { formatLeadStatus, formatOutcomeLabel, formatUnavailableState } from '@/design-system/terminology';
 import { SourceAssociationPanel } from './SourceAssociationPanel';
 import { LeadQualificationPanel } from './LeadQualificationPanel';
 import { ProtectedSalesContact } from './ProtectedSalesContact';
@@ -60,6 +61,7 @@ export function LeadDetail() {
   const [revision, setRevision] = useState(0);
   const [qualificationRevision, setQualificationRevision] = useState(0);
   const { data: d, error, loading } = useRemote<Detail>('/v1/pilot/leads/' + encodeURIComponent(id), revision);
+  const { data: crmContext } = useRemote<CrmLeadContextResponse>('/v1/crm/leads/' + encodeURIComponent(id) + '/context', revision);
   const [command, setCommand] = useState<{ action: Action; target?: string } | null>(null);
   const [tab, setTab] = useState('context');
   const [message, setMessage] = useState('');
@@ -84,6 +86,14 @@ export function LeadDetail() {
   if (!d) return <ErrorNotice message={error} />;
 
   const leadStatus = formatLeadStatus(d.lead.status);
+  const latestOutcome = d.outcomes.length ? d.outcomes[d.outcomes.length - 1]?.value : undefined;
+  const closedOutcome = ['won', 'lost'].includes(d.lead.status.toLowerCase())
+    ? d.lead.status
+    : latestOutcome && ['won', 'lost'].includes(latestOutcome.toLowerCase()) ? latestOutcome : null;
+  const supersededIds = new Set(d.workItems.map(w => w.supersedesWorkId));
+  const openWorkCount = d.workItems.filter(w => !supersededIds.has(w.id) && ['open', 'accepted', 'proposed'].includes(w.status.toLowerCase())).length;
+  const openDealCount = (crmContext?.deals ?? []).filter(deal => deal.subStatusCategory !== 'cancel' && !/(^|_)(won|lost|closed)(_|$)/i.test(deal.stageKey)).length;
+  const openSummaryParts = [openWorkCount > 0 ? `${openWorkCount} công việc` : null, openDealCount > 0 ? `${openDealCount} cơ hội` : null].filter(Boolean);
 
   return (
     <div className="space-y-4">
@@ -114,15 +124,21 @@ export function LeadDetail() {
           {message}
         </p>
       )}
+      {closedOutcome && openSummaryParts.length > 0 && (
+        <div data-testid="outcome-open-exception-notice" className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-amber-300 bg-amber-50/90 px-4 py-3 text-sm text-amber-950">
+          <div className="flex items-start gap-2.5">
+            <AlertTriangle className="mt-0.5 size-4 shrink-0 text-amber-700" aria-hidden="true" />
+            <p className="leading-5">
+              Hồ sơ đã ghi nhận kết quả <strong>{formatOutcomeLabel(closedOutcome).label}</strong> nhưng vẫn còn <strong>{openSummaryParts.join(' và ')}</strong> đang mở — cần rà soát hoàn tất hoặc đóng.
+            </p>
+          </div>
+          <Button type="button" size="sm" variant="outline" className="border-amber-300 bg-white text-amber-950 hover:bg-amber-100" onClick={() => setTab('work')}>
+            Mở tab Công việc
+          </Button>
+        </div>
+      )}
 
-      <LeadSalesDecisionHeader
-        detail={d}
-        assignees={assigneeDirectory}
-        userId={session.context?.userId}
-        onOpenWork={() => setTab('work')}
-        onOpenHistory={() => setTab('history')}
-      />
-
+      <LeadSalesDecisionHeader detail={d} assignees={assigneeDirectory} userId={session.context?.userId} onOpenWork={() => setTab('work')} onOpenHistory={() => setTab('history')} />
       <LeadCareCockpitBar leadId={id} revision={revision} onMutated={reload} />
 
       <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_360px]">
@@ -160,39 +176,18 @@ export function LeadDetail() {
                 <ProtectedSalesContact key={id + ':' + d.version + ':' + handoffRef} leadId={id} evidenceRef={handoffRef} />
               )}
 
-              <LeadOutcomesCard
-                outcomes={d.outcomes}
-                owner={owner}
-                assignees={assigneeDirectory}
-                onCorrect={target => setCommand({ action: 'correct', target })}
-              />
-
+              <LeadOutcomesCard outcomes={d.outcomes} owner={owner} assignees={assigneeDirectory} onCorrect={target => setCommand({ action: 'correct', target })} />
               <DisclosureSection title="Đơn hàng & thanh toán" summary="Ghi nhận đơn hàng và chứng từ đối soát">
                 <LeadOrdersPanel leadId={id} revision={revision}/>
               </DisclosureSection>
             </TabsContent>
 
             <TabsContent value="work">
-              <LeadWorkItemsList
-                workItems={d.workItems}
-                owner={owner}
-                currentUserId={session.context?.userId}
-                onAccept={target => setCommand({ action: 'accept', target })}
-                onComplete={target => setCommand({ action: 'complete', target })}
-                onReschedule={target => setCommand({ action: 'reschedule', target })}
-                onReopen={target => setCommand({ action: 'reopen', target })}
-              />
+              <LeadWorkItemsList workItems={d.workItems} owner={owner} currentUserId={session.context?.userId} onAccept={target => setCommand({ action: 'accept', target })} onComplete={target => setCommand({ action: 'complete', target })} onReschedule={target => setCommand({ action: 'reschedule', target })} onReopen={target => setCommand({ action: 'reopen', target })} />
             </TabsContent>
 
             <TabsContent value="history" className="space-y-4">
-              <LeadReadableAuditTimeline
-                key={id}
-                leadId={id}
-                revision={revision}
-                canInspectRaw={['admin', 'manager'].includes(session.context?.role ?? '')}
-                assignees={assigneeDirectory}
-                technicalMeta={{ leadId: id, version: d.version, sourceEnvelopeId: d.sourceEnvelopeId }}
-              />
+              <LeadReadableAuditTimeline key={id} leadId={id} revision={revision} canInspectRaw={['admin', 'manager'].includes(session.context?.role ?? '')} assignees={assigneeDirectory} technicalMeta={{ leadId: id, version: d.version, sourceEnvelopeId: d.sourceEnvelopeId }} />
               <SourceAssociationPanel leadId={id} leadOwnerUserId={d.lead.owner}/>
             </TabsContent>
           </Tabs>

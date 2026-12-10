@@ -57,6 +57,7 @@ export const RESTORE_TABLES = Object.freeze([
   // Migration 054: workspace OAuth app custody and single-use authorization state
   'workspace_integration_app_config', 'oauth_mcp_pending_state',
   // Migration 055: alters existing attention_sla_policy_revision (adds nullable breach_warning_elapsed_seconds; covered above)
+  // Migration 056: alters existing pilot_work_item (adds nullable automation_occurrence_key + active partial unique index) & indexes audit_record
   'audit_record',
 ]);
 

@@ -23,7 +23,17 @@ import {
   formatWorkDueText,
 } from './CompactWorkCard';
 
-type WorkViewTab = 'all' | 'mine' | 'today' | 'overdue' | 'pending' | 'upcoming' | 'completed';
+type WorkViewTab =
+  | 'actionable'
+  | 'mine'
+  | 'overdue'
+  | 'today'
+  | 'upcoming'
+  | 'unscheduled'
+  | 'pending'
+  | 'manager_queue'
+  | 'completed'
+  | 'all';
 
 const STATUS_FILTER_OPTIONS: ReadonlyArray<readonly [string, string]> = [
   ['proposed', 'Chờ tiếp nhận'],
@@ -42,24 +52,74 @@ const BOARD_COLUMNS: ReadonlyArray<readonly [string, string]> = [
   ['completed', 'Đã hoàn thành'],
 ];
 
-const VIEW_TABS: ReadonlyArray<readonly [WorkViewTab, string]> = [
-  ['all', 'Tất cả'],
+const BASE_VIEW_TABS: ReadonlyArray<readonly [WorkViewTab, string]> = [
+  ['actionable', 'Cần xử lý'],
   ['mine', 'Của tôi'],
-  ['today', 'Hôm nay'],
   ['overdue', 'Quá hạn'],
-  ['pending', 'Chờ tiếp nhận'],
+  ['today', 'Hôm nay'],
   ['upcoming', 'Sắp tới'],
+  ['unscheduled', 'Chưa đặt hạn'],
+  ['pending', 'Chờ tiếp nhận'],
+  ['manager_queue', 'Hàng chờ Quản lý'],
   ['completed', 'Đã hoàn thành'],
+  ['all', 'Tất cả'],
 ];
+
+function isUnresolved(item: WorkQueueItem): boolean {
+  return !INACTIVE_WORK_STATUSES.has(item.status);
+}
+
+function isUnscheduled(item: WorkQueueItem): boolean {
+  return !item.dueAt || !Number.isFinite(Date.parse(item.dueAt));
+}
+
+function isManagerQueueItem(item: WorkQueueItem): boolean {
+  if (!isUnresolved(item)) return false;
+  const actor = (item.actor ?? '').trim().toLowerCase();
+  return (
+    item.status === 'proposed' ||
+    !actor ||
+    actor === 'system' ||
+    actor.startsWith('system:') ||
+    actor.startsWith('bot:')
+  );
+}
+
+function actionablePriorityRank(item: WorkQueueItem, now: Date): number {
+  if (!isUnresolved(item)) return 4;
+  if (isUnscheduled(item)) return 3;
+  const dueKind = classifyWorkDue(item, now);
+  if (dueKind === 'overdue') return 0;
+  if (dueKind === 'today') return 1;
+  if (dueKind === 'upcoming') return 2;
+  return 3;
+}
+
+function compareActionableWork(left: WorkQueueItem, right: WorkQueueItem, now: Date): number {
+  const rankDiff = actionablePriorityRank(left, now) - actionablePriorityRank(right, now);
+  if (rankDiff !== 0) return rankDiff;
+  const leftDue = left.dueAt ? Date.parse(left.dueAt) : Number.NaN;
+  const rightDue = right.dueAt ? Date.parse(right.dueAt) : Number.NaN;
+  if (Number.isFinite(leftDue) && Number.isFinite(rightDue) && leftDue !== rightDue) {
+    return leftDue - rightDue;
+  }
+  const leftRec = left.recordedAt ? Date.parse(left.recordedAt) : Number.NaN;
+  const rightRec = right.recordedAt ? Date.parse(right.recordedAt) : Number.NaN;
+  if (Number.isFinite(leftRec) && Number.isFinite(rightRec) && leftRec !== rightRec) {
+    return leftRec - rightRec;
+  }
+  return left.id.localeCompare(right.id);
+}
 
 export function TasksPage({ board = false }: { readonly board?: boolean }) {
   const { session } = useSession();
   const assigneeDirectory = useAssigneeDirectory();
   const canIntake = NorthStartPermissionProvider.canIntake(session);
+  const canManage = NorthStartPermissionProvider.canManage(session);
   const currentUserId = session.context?.userId;
 
   const [status, setStatus] = useState('');
-  const [viewTab, setViewTab] = useState<WorkViewTab>('all');
+  const [viewTab, setViewTab] = useState<WorkViewTab>('actionable');
   const [displayMode, setDisplayMode] = useState<'table' | 'cards'>('table');
   const [revision, setRevision] = useState(0);
   const [notice, setNotice] = useState('');
@@ -67,6 +127,12 @@ export function TasksPage({ board = false }: { readonly board?: boolean }) {
     readonly workId: string;
     readonly kind: InlineWorkActionKind;
   } | null>(null);
+
+  const effectiveTab: WorkViewTab = !canManage && viewTab === 'manager_queue' ? 'actionable' : viewTab;
+  const visibleTabs = useMemo(
+    () => BASE_VIEW_TABS.filter(([key]) => key !== 'manager_queue' || canManage),
+    [canManage],
+  );
 
   const { data, error, loading } = useRemote<{ items?: WorkQueueItem[]; nextCursor?: string }>(
     '/v1/pilot/queue?classification=' +
@@ -80,35 +146,63 @@ export function TasksPage({ board = false }: { readonly board?: boolean }) {
 
   const tabCounts = useMemo(() => {
     const counts: Record<WorkViewTab, number> = {
-      all: items.length, mine: 0, today: 0, overdue: 0, pending: 0, upcoming: 0, completed: 0,
+      actionable: 0,
+      mine: 0,
+      overdue: 0,
+      today: 0,
+      upcoming: 0,
+      unscheduled: 0,
+      pending: 0,
+      manager_queue: 0,
+      completed: 0,
+      all: items.length,
     };
     for (const item of items) {
+      const open = isUnresolved(item);
+      if (open) counts.actionable += 1;
       if (currentUserId && (item.actor === currentUserId || item.handoff?.recipientUserId === currentUserId)) counts.mine += 1;
       if (item.status === 'proposed') counts.pending += 1;
       if (item.status === 'completed') counts.completed += 1;
+      if (open && isUnscheduled(item)) counts.unscheduled += 1;
+      if (canManage && isManagerQueueItem(item)) counts.manager_queue += 1;
       const dueKind = classifyWorkDue(item, now);
       if (dueKind === 'overdue') counts.overdue += 1;
-      if (dueKind === 'today' && !INACTIVE_WORK_STATUSES.has(item.status)) counts.today += 1;
-      if (dueKind === 'upcoming' && !INACTIVE_WORK_STATUSES.has(item.status)) counts.upcoming += 1;
+      if (dueKind === 'today' && open) counts.today += 1;
+      if (dueKind === 'upcoming' && open) counts.upcoming += 1;
     }
     return counts;
-  }, [items, currentUserId, now]);
+  }, [items, currentUserId, canManage, now]);
 
   const filteredItems = useMemo(() => {
-    return items.filter(item => {
-      if (viewTab === 'all') return true;
-      if (viewTab === 'mine') {
+    const filtered = items.filter(item => {
+      if (board) return true;
+      if (effectiveTab === 'all') return true;
+      if (effectiveTab === 'actionable') return isUnresolved(item);
+      if (effectiveTab === 'mine') {
         return Boolean(currentUserId && (item.actor === currentUserId || item.handoff?.recipientUserId === currentUserId));
       }
-      if (viewTab === 'pending') return item.status === 'proposed';
-      if (viewTab === 'completed') return item.status === 'completed';
+      if (effectiveTab === 'unscheduled') return isUnresolved(item) && isUnscheduled(item);
+      if (effectiveTab === 'pending') return item.status === 'proposed';
+      if (effectiveTab === 'manager_queue') return canManage && isManagerQueueItem(item);
+      if (effectiveTab === 'completed') return item.status === 'completed';
       const dueKind = classifyWorkDue(item, now);
-      if (viewTab === 'overdue') return dueKind === 'overdue';
-      if (viewTab === 'today') return dueKind === 'today' && !INACTIVE_WORK_STATUSES.has(item.status);
-      if (viewTab === 'upcoming') return dueKind === 'upcoming' && !INACTIVE_WORK_STATUSES.has(item.status);
+      if (effectiveTab === 'overdue') return dueKind === 'overdue';
+      if (effectiveTab === 'today') return dueKind === 'today' && isUnresolved(item);
+      if (effectiveTab === 'upcoming') return dueKind === 'upcoming' && isUnresolved(item);
       return true;
     });
-  }, [items, viewTab, currentUserId, now]);
+    if (!board && effectiveTab !== 'completed') {
+      return [...filtered].sort((a, b) => compareActionableWork(a, b, now));
+    }
+    return filtered;
+  }, [items, board, effectiveTab, currentUserId, canManage, now]);
+
+  function handleStatusFilterChange(nextStatus: string) {
+    setStatus(nextStatus);
+    if (nextStatus && INACTIVE_WORK_STATUSES.has(nextStatus)) {
+      setViewTab(nextStatus === 'completed' ? 'completed' : 'all');
+    }
+  }
 
   function toggleInlineAction(workId: string, kind: InlineWorkActionKind) {
     setNotice('');
@@ -122,7 +216,7 @@ export function TasksPage({ board = false }: { readonly board?: boolean }) {
   }
 
   function renderRowActions(item: WorkQueueItem) {
-    const active = !INACTIVE_WORK_STATUSES.has(item.status);
+    const active = isUnresolved(item);
     const canAcceptThis =
       canIntake &&
       item.status === 'proposed' &&
@@ -159,7 +253,7 @@ export function TasksPage({ board = false }: { readonly board?: boolean }) {
         <PageHeader
           eyebrow="Vận hành hằng ngày"
           title="Trung tâm công việc"
-          description="Theo dõi hạn xử lý, tiếp nhận bàn giao và hoàn thành công việc chăm sóc khách hàng ngay tại chỗ với lịch sử kiểm toán đầy đủ."
+          description="Ưu tiên công việc đang cần xử lý (Quá hạn → Hôm nay → Sắp tới → Chưa đặt hạn), tiếp nhận bàn giao và hoàn thành ngay tại chỗ."
           actions={
             <div className="flex flex-wrap items-center gap-2">
               <div className="inline-flex rounded-lg border border-border/80 bg-muted/30 p-0.5" role="group" aria-label="Chế độ hiển thị công việc">
@@ -188,8 +282,8 @@ export function TasksPage({ board = false }: { readonly board?: boolean }) {
       <CompactToolbar ariaLabel="Bộ lọc công việc">
         {!board ? (
           <div className="flex flex-wrap items-center gap-1" role="tablist" aria-label="Phân loại công việc">
-            {VIEW_TABS.map(([key, label]) => {
-              const selected = viewTab === key;
+            {visibleTabs.map(([key, label]) => {
+              const selected = effectiveTab === key;
               const count = tabCounts[key];
               return (
                 <button
@@ -197,6 +291,8 @@ export function TasksPage({ board = false }: { readonly board?: boolean }) {
                   type="button"
                   role="tab"
                   aria-selected={selected}
+                  data-testid={`tasks-tab-${key}`}
+                  title="Số lượng trong trang hiện tại"
                   onClick={() => setViewTab(key)}
                   className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors ${
                     selected ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-muted/70 hover:text-foreground'
@@ -205,7 +301,13 @@ export function TasksPage({ board = false }: { readonly board?: boolean }) {
                   <span>{label}</span>
                   <span
                     className={`rounded-full px-1.5 text-[11px] tabular-nums ${
-                      selected ? 'bg-white/20 text-primary-foreground' : key === 'overdue' && count > 0 ? 'bg-rose-100 text-rose-800' : 'bg-muted text-muted-foreground'
+                      selected
+                        ? 'bg-white/20 text-primary-foreground'
+                        : key === 'overdue' && count > 0
+                          ? 'bg-rose-100 text-rose-800'
+                          : key === 'manager_queue' && count > 0
+                            ? 'bg-amber-100 text-amber-900'
+                            : 'bg-muted text-muted-foreground'
                     }`}
                   >
                     {count}
@@ -216,7 +318,7 @@ export function TasksPage({ board = false }: { readonly board?: boolean }) {
           </div>
         ) : (
           <p className="text-xs font-medium text-muted-foreground">
-            {loading ? 'Đang tải danh sách công việc…' : `${filteredItems.length} công việc theo trạng thái`}
+            {loading ? 'Đang tải danh sách công việc…' : `Hiển thị ${filteredItems.length} công việc trong trang hiện tại`}
           </p>
         )}
 
@@ -224,7 +326,7 @@ export function TasksPage({ board = false }: { readonly board?: boolean }) {
           aria-label="Lọc trạng thái công việc"
           className="h-8 rounded-md border border-border bg-background px-2.5 text-xs"
           value={status}
-          onChange={e => setStatus(e.target.value)}
+          onChange={e => handleStatusFilterChange(e.target.value)}
         >
           <option value="">Tất cả trạng thái</option>
           {STATUS_FILTER_OPTIONS.map(([val, label]) => (
@@ -277,10 +379,10 @@ export function TasksPage({ board = false }: { readonly board?: boolean }) {
             <thead>
               <tr className="border-b border-border/80 bg-muted/35 text-xs font-medium text-muted-foreground">
                 <th scope="col" className="px-3.5 py-2.5">Công việc</th>
-                <th scope="col" className="px-3 py-2.5">Khách hàng / Hồ sơ</th>
-                <th scope="col" className="px-3 py-2.5">Hạn xử lý</th>
-                <th scope="col" className="px-3 py-2.5">Trạng thái</th>
-                <th scope="col" className="px-3 py-2.5">Người phụ trách</th>
+                <th scope="col" className="px-3.5 py-2.5">Khách hàng / Hồ sơ</th>
+                <th scope="col" className="px-3.5 py-2.5">Hạn xử lý</th>
+                <th scope="col" className="px-3.5 py-2.5">Trạng thái</th>
+                <th scope="col" className="px-3.5 py-2.5">Người phụ trách</th>
                 <th scope="col" className="px-3.5 py-2.5 text-right">Thao tác trực tiếp</th>
               </tr>
             </thead>
@@ -296,22 +398,22 @@ export function TasksPage({ board = false }: { readonly board?: boolean }) {
                       <td className="max-w-xs px-3.5 py-2.5 align-middle font-medium text-foreground">
                         <p className="line-clamp-2 leading-5">{stripInlineUuid(item.action)}</p>
                       </td>
-                      <td className="px-3 py-2.5 align-middle">
+                      <td className="px-3.5 py-2.5 align-middle">
                         <Link to={`/leads/${encodeURIComponent(item.leadId)}/show`} className="font-medium text-primary hover:underline">
                           {item.lead?.displayName ?? 'Hồ sơ khách tiềm năng'}
                         </Link>
                       </td>
-                      <td className="whitespace-nowrap px-3 py-2.5 align-middle text-xs">
+                      <td className="whitespace-nowrap px-3.5 py-2.5 align-middle text-xs">
                         <span className={dueKind === 'overdue' ? 'inline-flex items-center gap-1 font-semibold text-rose-700' : dueKind === 'today' ? 'inline-flex items-center gap-1 font-medium text-amber-800' : 'inline-flex items-center gap-1 text-muted-foreground'}>
                           <Clock className="size-3 shrink-0" aria-hidden="true" />
                           <span>{formatWorkDueText(item.dueAt)}</span>
                           {dueKind === 'overdue' && <span className="rounded bg-rose-100 px-1.5 py-0.5 text-[10px] font-semibold text-rose-800">Quá hạn</span>}
                         </span>
                       </td>
-                      <td className="px-3 py-2.5 align-middle">
+                      <td className="px-3.5 py-2.5 align-middle">
                         <StatusChip label={statusMeta.label} tone={statusMeta.tone} />
                       </td>
-                      <td className="px-3 py-2.5 align-middle text-xs text-foreground">{assigneeName}</td>
+                      <td className="px-3.5 py-2.5 align-middle text-xs text-foreground">{assigneeName}</td>
                       <td className="px-3.5 py-2.5 align-middle text-right">{renderRowActions(item)}</td>
                     </tr>
                     {isExpanded && activeAction && (
@@ -346,10 +448,10 @@ export function TasksPage({ board = false }: { readonly board?: boolean }) {
         </div>
       )}
 
-      <p className="text-xs text-muted-foreground">
+      <p className="text-xs text-muted-foreground" data-testid="tasks-scope-caption">
         {data?.nextCursor
-          ? 'Còn công việc ở trang sau (hiển thị tối đa 100 mục gần nhất).'
-          : `Hiển thị ${filteredItems.length} công việc trong phạm vi quyền truy cập hiện tại.`}
+          ? `Hiển thị ${filteredItems.length} công việc trong trang hiện tại (${items.length} mục đã tải — còn dữ liệu ở trang sau, tối đa 100 mục/trang).`
+          : `Hiển thị ${filteredItems.length} công việc trong trang hiện tại (${items.length} mục thuộc phạm vi quyền truy cập).`}
       </p>
     </div>
   );

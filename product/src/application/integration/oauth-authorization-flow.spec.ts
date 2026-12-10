@@ -447,4 +447,50 @@ describe('OAuthAuthorizationFlowService (§§4-7)', () => {
       code: 'REAUTHORIZATION_REQUIRED', status: 409,
     });
   });
+
+  it('derives local loopback callback for workspace OAuth in development when PUBLIC_BASE_URL is unset and stays fail-closed in staging/production (§19)', async () => {
+    const savedApp = { clientId: 'ws-meta-client-001', clientSecret: 'ws-meta-secret-001' };
+    const workspaceConfig = {
+      get: vi.fn(async () => savedApp),
+      put: vi.fn(async () => savedApp),
+      delete: vi.fn(async () => undefined),
+      storeState: vi.fn(async () => undefined),
+      consumeState: vi.fn(async () => { throw new OAuthFlowError('OAUTH_STATE_INVALID', 400, 'invalid'); }),
+    };
+
+    const devFlow = new OAuthAuthorizationFlowService({
+      env: { DEPLOYMENT_MODE: 'development', PORT: '3000' },
+      workspaceConfig,
+      resolveRuntime: () => ({ deploymentMode: 'development', providerExecutionMode: 'synthetic', liveProvidersAuthorized: false }),
+    });
+    const devStatus = await devFlow.getScopedStatus('meta-ads-oauth', ADMIN_A);
+    expect(devStatus).toMatchObject({
+      configured: true,
+      mode: 'interactive_oauth',
+      redirectUri: 'http://127.0.0.1:3000/v1/integrations/oauth/meta-ads-oauth/callback',
+      authorizationStateDurability: 'postgres_single_use',
+      stateStoreDurability: 'process_local_single_instance',
+    });
+    const started = await devFlow.startScopedAuthorization('meta-ads-oauth', ADMIN_A);
+    expect(new URL(started.authorizeUrl).searchParams.get('redirect_uri')).toBe(
+      'http://127.0.0.1:3000/v1/integrations/oauth/meta-ads-oauth/callback',
+    );
+
+    for (const mode of ['staging', 'production'] as const) {
+      const strictFlow = new OAuthAuthorizationFlowService({
+        env: { DEPLOYMENT_MODE: mode },
+        workspaceConfig,
+        resolveRuntime: () => ({ deploymentMode: mode, providerExecutionMode: 'live', liveProvidersAuthorized: true }),
+      });
+      await expect(strictFlow.getScopedStatus('meta-ads-oauth', ADMIN_A)).resolves.toMatchObject({
+        configured: false,
+        redirectUri: null,
+        missingEnvVars: ['PUBLIC_BASE_URL'],
+      });
+      await expect(strictFlow.startScopedAuthorization('meta-ads-oauth', ADMIN_A)).rejects.toMatchObject({
+        code: 'OAUTH_APP_NOT_CONFIGURED',
+        status: 503,
+      });
+    }
+  });
 });

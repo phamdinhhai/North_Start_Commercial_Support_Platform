@@ -52,8 +52,8 @@ describe('HealthController', () => {
   it('checks PostgreSQL connectivity and every migration up to full loadMigrations() head', async () => {
     process.env = { DEPLOYMENT_MODE: 'pilot', DATABASE_URL: 'postgres://local/db' };
     expect(resolveRequiredMigrations()).toEqual(allMigrationVersions);
-    expect(allMigrationVersions.length).toBeGreaterThanOrEqual(55);
-    expect(latestMigrationVersion).toBe('055_attention_exact_warning_seconds');
+    expect(allMigrationVersions.length).toBeGreaterThanOrEqual(56);
+    expect(latestMigrationVersion).toBe('056_automation_occurrence_integrity');
 
     const ready = await controller.readiness();
     expect(ready.checks).toEqual({

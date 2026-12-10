@@ -1,5 +1,5 @@
-import { useEffect, useState, type FormEvent } from 'react';
-import { ContactRound, ExternalLink, Link2, Plus, RefreshCcw, RefreshCw, Search, Unlink2 } from 'lucide-react';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { ContactRound, ExternalLink, Link2, Plus, RefreshCcw, RefreshCw, Repeat, Search, Unlink2 } from 'lucide-react';
 import { Link } from 'react-router';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -8,39 +8,25 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { EmptyState, ErrorNotice, useRemote } from '@/app/shared';
-import {
-  CompactToolbar,
-  DisclosureSection,
-  PageHeader,
-  PermissionRecoveryNotice,
-  StatusChip,
-} from '@/design-system/components';
-import { formatLeadStatus, formatShortCode, formatUnavailableState } from '@/design-system/terminology';
+import { CompactToolbar, DisclosureSection, PageHeader, PermissionRecoveryNotice, StatusChip } from '@/design-system/components';
+import { formatLeadStatus, formatShortCode, formatStageLabel, formatUnavailableState } from '@/design-system/terminology';
 import { northStart, useSession, workspaceClassification, type LeadRecord } from '@/providers/north-start';
-import type { CrmCustomerLinkedLead, CrmCustomerRecord, CrmRepeatPurchaseResult } from '@/api/crm-types';
-import {
-  buildCreateCustomerPayload,
-  buildCustomerLeadLinkPayload,
-  resolveCustomerDirectoryCapabilities,
-} from './crm-payload-contracts';
+import type { CrmCustomerLinkedLead, CrmCustomerRecord, CrmDealRecord, CrmRepeatPurchaseResult } from '@/api/crm-types';
+import { buildCreateCustomerPayload, buildCustomerLeadLinkPayload, resolveCustomerDirectoryCapabilities } from './crm-payload-contracts';
 import { OrganizationIdentityPanel } from './OrganizationIdentityPanel';
 import { PosOrdersContextPanel } from './PosOrdersContextPanel';
 import { RepeatEpisodeDialog } from './RepeatEpisodeDialog';
 
 // Governance: I-01/I-06/I-07 & I-05 (Customer != Lead, manual audited links, no auto-merge)
 
-function resolveCustomerId(customer: CrmCustomerRecord): string {
-  return customer.customerId ?? customer.id ?? '';
-}
+const resolveCustomerId = (c: CrmCustomerRecord) => c.customerId ?? c.id ?? '';
 
 export function CustomerDirectoryPage() {
   const { session, generation } = useSession();
-  const {
-    canViewDirectory,
-    canCreateCustomer,
-    canManageLinks,
-    canCreateRepeatEpisode,
-  } = resolveCustomerDirectoryCapabilities(session.context?.role);
+  const role = session.context?.role;
+  const isSales = role === 'sales';
+  const { canViewDirectory, canCreateCustomer, canManageLinks, canCreateRepeatEpisode } = resolveCustomerDirectoryCapabilities(role);
+  const canBrowse = canViewDirectory || isSales;
 
   const [revision, setRevision] = useState(0);
   const [search, setSearch] = useState('');
@@ -69,42 +55,33 @@ export function CustomerDirectoryPage() {
     setBusy(false);
   }, [generation]);
 
-  const queryPath = canViewDirectory
+  const queryPath = canViewDirectory || isSales
     ? '/v1/crm/customers' + (search.trim().length >= 2 ? '?search=' + encodeURIComponent(search.trim()) : '')
     : null;
   const customers = useRemote<{ items?: CrmCustomerRecord[]; customers?: CrmCustomerRecord[] }>(queryPath, revision);
   const leads = useRemote<{ items: LeadRecord[] }>(
-    canManageLinks && linkDialog?.mode === 'link'
+    (canManageLinks && linkDialog?.mode === 'link') || canBrowse
       ? '/v1/pilot/leads?classification=' + workspaceClassification(session) + '&limit=50'
       : null,
     revision,
   );
-  const items = canViewDirectory ? (customers.data?.items ?? customers.data?.customers ?? []) : [];
+  const deals = useRemote<{ items?: CrmDealRecord[] }>(canBrowse ? '/v1/crm/deals' : null, revision);
+
+  const items = canBrowse ? (customers.data?.items ?? customers.data?.customers ?? []) : [];
+  const leadById = useMemo(() => new Map((leads.data?.items ?? []).map(l => [l.leadId, l])), [leads.data?.items]);
+  const allDeals = deals.data?.items ?? [];
 
   async function createCustomer(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (busy || !canCreateCustomer) return;
-    const built = buildCreateCustomerPayload({
-      displayName,
-      phone,
-      email,
-      zaloHandle,
-      facebookHandle,
-    });
-    if (!built.ok) {
-      setError(built.error);
-      return;
-    }
+    const built = buildCreateCustomerPayload({ displayName, phone, email, zaloHandle, facebookHandle });
+    if (!built.ok) { setError(built.error); return; }
 
     const ticket = northStart.generation;
     setBusy(true);
     setError('');
     try {
-      await northStart.request('/v1/crm/customers', {
-        method: 'POST',
-        body: JSON.stringify(built.payload),
-        redirectOnForbidden: false,
-      });
+      await northStart.request('/v1/crm/customers', { method: 'POST', body: JSON.stringify(built.payload), redirectOnForbidden: false });
       if (ticket !== northStart.generation) return;
       setCreateOpen(false);
       setDisplayName('');
@@ -115,8 +92,7 @@ export function CustomerDirectoryPage() {
       setNotice('Đã tạo hồ sơ Khách hàng 360 tách biệt với từng hồ sơ Lead.');
       setRevision(v => v + 1);
     } catch (cause: any) {
-      if (ticket !== northStart.generation) return;
-      setError(cause?.message || 'Không thể tạo hồ sơ Khách hàng 360.');
+      if (ticket === northStart.generation) setError(cause?.message || 'Không thể tạo hồ sơ Khách hàng 360.');
     } finally {
       if (ticket === northStart.generation) setBusy(false);
     }
@@ -127,20 +103,10 @@ export function CustomerDirectoryPage() {
     if (!linkDialog || busy || !canManageLinks) return;
     const customerId = resolveCustomerId(linkDialog.customer);
     const chosenLeadId = (linkDialog.leadId ?? targetLeadId).trim();
-    if (!customerId) {
-      setError('Không xác định được mã khách hàng.');
-      return;
-    }
-    const built = buildCustomerLeadLinkPayload({
-      mode: linkDialog.mode,
-      leadId: chosenLeadId,
-      reason: linkReason,
-      evidenceRef: linkEvidenceRef,
-    });
-    if (!built.ok) {
-      setError(built.error);
-      return;
-    }
+    if (!customerId) { setError('Không xác định được mã khách hàng.'); return; }
+    const built = buildCustomerLeadLinkPayload({ mode: linkDialog.mode, leadId: chosenLeadId, reason: linkReason, evidenceRef: linkEvidenceRef });
+    if (!built.ok) { setError(built.error); return; }
+
     const ticket = northStart.generation;
     setBusy(true);
     setError('');
@@ -162,8 +128,7 @@ export function CustomerDirectoryPage() {
       setLinkEvidenceRef('');
       setRevision(v => v + 1);
     } catch (cause: any) {
-      if (ticket !== northStart.generation) return;
-      setError(cause?.message || 'Không thể cập nhật liên kết khách hàng và Lead.');
+      if (ticket === northStart.generation) setError(cause?.message || 'Không thể cập nhật liên kết khách hàng và Lead.');
     } finally {
       if (ticket === northStart.generation) setBusy(false);
     }
@@ -172,9 +137,14 @@ export function CustomerDirectoryPage() {
   return (
     <div className="space-y-5" data-testid="customer-directory-page">
       <PageHeader
-        eyebrow="Hồ sơ khách hàng"
-        title="Khách hàng 360"
-        description="Danh bạ khách hàng đa kênh tách biệt với từng hồ sơ cơ hội. Mọi liên kết đều do nhân sự xác nhận kèm lý do và có thể hoàn tác."
+        eyebrow={isSales ? 'Hồ sơ khách hàng · Phạm vi của tôi' : 'Hồ sơ khách hàng'}
+        title={isSales ? 'Khách hàng của tôi' : 'Khách hàng 360'}
+        description={
+          isSales
+            ? 'Danh sách khách hàng do bạn tạo hoặc gắn với hồ sơ Lead trong phạm vi phụ trách. Liên kết định danh toàn tổ chức do Quản lý xác nhận.'
+            : 'Danh bạ khách hàng đa kênh tách biệt với từng hồ sơ cơ hội. Mọi liên kết đều do nhân sự xác nhận kèm lý do và có thể hoàn tác.'
+        }
+        meta={isSales ? <StatusChip label="Phạm vi của tôi" tone="info" /> : undefined}
         actions={
           <div className="flex flex-wrap gap-2">
             {canCreateCustomer && (
@@ -182,7 +152,7 @@ export function CustomerDirectoryPage() {
                 <Plus className="mr-1.5 size-4" aria-hidden="true" /> Tạo Khách hàng 360
               </Button>
             )}
-            {canViewDirectory && (
+            {canBrowse && (
               <Button type="button" size="sm" variant="outline" onClick={() => setRevision(v => v + 1)}>
                 <RefreshCw className="size-4" aria-hidden="true" />
               </Button>
@@ -198,14 +168,10 @@ export function CustomerDirectoryPage() {
         </p>
       )}
 
-      {!canViewDirectory ? (
+      {!canBrowse ? (
         <PermissionRecoveryNotice
-          title="Danh bạ Khách hàng 360 chỉ dành cho Quản lý / Quản trị viên"
-          description={
-            canCreateCustomer
-              ? 'Bạn có thể xem và chăm sóc các khách hàng được phân công trong mục Khách tiềm năng, hoặc tạo mới hồ sơ khách hàng khi cần. Danh bạ toàn tổ chức và quản trị liên kết dành cho Quản lý hoặc Quản trị viên.'
-              : 'Tài khoản hiện tại không có quyền xem danh bạ khách hàng toàn tổ chức. Vui lòng xem hồ sơ trong phạm vi được phân quyền.'
-          }
+          title="Danh bạ Khách hàng 360 chỉ dành cho nhân sự được phân quyền"
+          description="Tài khoản hiện tại không có quyền xem danh bạ khách hàng. Vui lòng xem hồ sơ trong phạm vi được phân quyền."
           recoveryTo="/leads"
           recoveryLabel="Mở Khách tiềm năng"
         />
@@ -215,7 +181,7 @@ export function CustomerDirectoryPage() {
             <div className="relative w-full sm:w-80">
               <Search className="absolute left-3 top-2.5 size-4 text-muted-foreground" aria-hidden="true" />
               <Input
-                aria-label="Tìm Khách hàng 360"
+                aria-label={isSales ? 'Tìm Khách hàng của tôi' : 'Tìm Khách hàng 360'}
                 placeholder="Tìm theo tên, SĐT, email…"
                 className="h-9 pl-9"
                 value={search}
@@ -223,59 +189,73 @@ export function CustomerDirectoryPage() {
               />
             </div>
             <p className="text-xs font-medium text-muted-foreground">
-              {customers.loading ? 'Đang tải…' : `${items.length} hồ sơ Khách hàng 360`}
+              {customers.loading ? 'Đang tải…' : `${items.length} hồ sơ ${isSales ? 'trong phạm vi của tôi' : 'Khách hàng 360'}`}
             </p>
           </CompactToolbar>
 
           {!customers.loading && items.length === 0 ? (
-            <EmptyState title="Chưa có hồ sơ Khách hàng 360">
-              Tạo hồ sơ khách hàng đa kênh và liên kết thủ công với các hồ sơ Lead liên quan.
+            <EmptyState title={isSales ? 'Chưa có hồ sơ trong Khách hàng của tôi' : 'Chưa có hồ sơ Khách hàng 360'}>
+              <p className="mb-3">
+                {isSales
+                  ? 'Các khách hàng do bạn tạo mới hoặc gắn với hồ sơ Lead bạn phụ trách sẽ hiển thị tại đây.'
+                  : 'Tạo hồ sơ khách hàng đa kênh và liên kết thủ công với các hồ sơ Lead liên quan.'}
+              </p>
+              <div className="flex flex-wrap justify-center gap-2">
+                {canCreateCustomer && (
+                  <Button type="button" size="sm" onClick={() => { setError(''); setCreateOpen(true); }}>
+                    <Plus className="mr-1.5 size-4" aria-hidden="true" /> Tạo Khách hàng 360
+                  </Button>
+                )}
+                <Button size="sm" variant="outline" render={<Link to="/leads" />}>Mở Khách tiềm năng</Button>
+              </div>
             </EmptyState>
           ) : (
             <div className="grid gap-4 lg:grid-cols-2">
               {items.map(customer => {
                 const customerId = resolveCustomerId(customer);
-                const linkedLeads: readonly CrmCustomerLinkedLead[] =
+                const rawLinked: readonly CrmCustomerLinkedLead[] =
                   customer.linkedLeads ?? (customer.linkedLeadIds ?? []).map(id => ({ leadId: id }));
+                const linkedLeads: readonly CrmCustomerLinkedLead[] = rawLinked.map(entry => {
+                  const matched = leadById.get(entry.leadId);
+                  return { ...entry, displayName: entry.displayName ?? matched?.displayName, status: entry.status ?? matched?.status };
+                });
+                const linkedIdSet = new Set(linkedLeads.map(l => l.leadId));
+                const customerDeals = allDeals.filter(d => d.customerId === customerId || linkedIdSet.has(d.leadId));
+                const isRepeat =
+                  customerDeals.some(d => d.episodeKind === 'repeat_purchase' || d.episodeKind === 'renewal') ||
+                  customerDeals.length > 1 || linkedLeads.length > 1;
+                const openContext =
+                  customer.notes?.trim() ||
+                  linkedLeads.map(l => leadById.get(l.leadId)?.currentContext).find((c): c is string => typeof c === 'string' && c.trim().length > 0) ||
+                  '';
                 const contactPoints = customer.contactPoints ?? [];
+
                 return (
                   <Card key={customerId} data-testid={`customer-card-${customerId}`}>
                     <CardHeader className="flex-row flex-wrap items-start justify-between gap-2 pb-3">
                       <div className="min-w-0">
-                        <CardTitle className="flex items-center gap-2 text-base">
+                        <CardTitle className="flex flex-wrap items-center gap-2 text-base">
                           <ContactRound className="size-4 shrink-0 text-primary" aria-hidden="true" />
                           <span className="truncate">{customer.displayName}</span>
+                          {isRepeat && (
+                            <Badge variant="secondary" className="gap-1 text-[11px] font-medium">
+                              <Repeat className="size-3" aria-hidden="true" /> Tái mua / Nhiều cơ hội
+                            </Badge>
+                          )}
                         </CardTitle>
                         <p className="mt-0.5 font-mono text-xs text-muted-foreground">{formatShortCode(customerId)}</p>
                       </div>
                       {(canCreateRepeatEpisode || canManageLinks) && (
                         <div className="flex flex-wrap gap-1.5">
                           {canCreateRepeatEpisode && (
-                            <Button
-                              type="button"
-                              size="sm"
-                              variant="outline"
-                              onClick={() => {
-                                setError('');
-                                setRepeatCustomer(customer);
-                              }}
-                              data-testid={`repeat-episode-btn-${customerId}`}
-                            >
+                            <Button type="button" size="sm" variant="outline" onClick={() => { setError(''); setRepeatCustomer(customer); }} data-testid={`repeat-episode-btn-${customerId}`}>
                               <RefreshCcw className="mr-1.5 size-3.5" aria-hidden="true" /> Tạo cơ hội tái mua / gia hạn
                             </Button>
                           )}
                           {canManageLinks && (
                             <Button
-                              type="button"
-                              size="sm"
-                              variant="outline"
-                              onClick={() => {
-                                setError('');
-                                setTargetLeadId('');
-                                setLinkReason('');
-                                setLinkEvidenceRef('');
-                                setLinkDialog({ customer, mode: 'link' });
-                              }}
+                              type="button" size="sm" variant="outline"
+                              onClick={() => { setError(''); setTargetLeadId(''); setLinkReason(''); setLinkEvidenceRef(''); setLinkDialog({ customer, mode: 'link' }); }}
                               data-testid={`link-lead-btn-${customerId}`}
                             >
                               <Link2 className="mr-1.5 size-3.5" aria-hidden="true" /> Liên kết Lead
@@ -284,7 +264,7 @@ export function CustomerDirectoryPage() {
                         </div>
                       )}
                     </CardHeader>
-                    <CardContent className="space-y-3.5 text-sm">
+                    <CardContent className="space-y-3 text-sm">
                       <div className="space-y-1.5">
                         <p className="text-xs font-medium text-muted-foreground">Kênh liên hệ</p>
                         <div className="flex flex-wrap gap-1.5">
@@ -296,9 +276,7 @@ export function CustomerDirectoryPage() {
                             </Badge>
                           ))}
                           {(customer.channels ?? []).map((ch, idx) => (
-                            <Badge key={`${ch.channel}-${ch.handle}-${idx}`} variant="secondary">
-                              {ch.channel}: {ch.handle}
-                            </Badge>
+                            <Badge key={`${ch.channel}-${ch.handle}-${idx}`} variant="secondary">{ch.channel}: {ch.handle}</Badge>
                           ))}
                           {!customer.phone && !customer.email && !contactPoints.length && !(customer.channels?.length) && (
                             <span className="text-xs text-muted-foreground">{formatUnavailableState('no_records')}</span>
@@ -306,37 +284,32 @@ export function CustomerDirectoryPage() {
                         </div>
                       </div>
 
+                      {openContext && (
+                        <p className="line-clamp-2 rounded-md bg-muted/35 px-2.5 py-1.5 text-xs text-muted-foreground">
+                          Ngữ cảnh mở: <span className="text-foreground">{openContext}</span>
+                        </p>
+                      )}
+
                       <div className="border-t border-border/70 pt-3">
                         <p className="text-xs font-medium text-muted-foreground">
-                          Lead đã liên kết thủ công ({linkedLeads.length})
+                          Lead đã liên kết ({linkedLeads.length}) · Cơ hội liên quan ({customerDeals.length})
                         </p>
                         {linkedLeads.length > 0 ? (
-                          <ul className="mt-2 space-y-2">
+                          <ul className="mt-2 space-y-1.5">
                             {linkedLeads.map(lead => {
                               const leadStatus = lead.status ? formatLeadStatus(lead.status) : null;
                               return (
                                 <li key={lead.leadId} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border/80 px-3 py-2 text-xs">
                                   <div className="flex flex-wrap items-center gap-2">
-                                    <Link
-                                      to={`/leads/${encodeURIComponent(lead.leadId)}/show`}
-                                      className="inline-flex items-center gap-1 font-medium text-primary hover:underline"
-                                    >
+                                    <Link to={`/leads/${encodeURIComponent(lead.leadId)}/show`} className="inline-flex items-center gap-1 font-medium text-primary hover:underline">
                                       {lead.displayName ?? formatShortCode(lead.leadId)} <ExternalLink className="size-3" aria-hidden="true" />
                                     </Link>
                                     {leadStatus && <StatusChip label={leadStatus.label} tone={leadStatus.tone} />}
                                   </div>
                                   {canManageLinks && (
                                     <Button
-                                      type="button"
-                                      size="sm"
-                                      variant="ghost"
-                                      className="h-7 px-2 text-xs"
-                                      onClick={() => {
-                                        setError('');
-                                        setLinkReason('');
-                                        setLinkEvidenceRef('');
-                                        setLinkDialog({ customer, mode: 'unlink', leadId: lead.leadId });
-                                      }}
+                                      type="button" size="sm" variant="ghost" className="h-7 px-2 text-xs"
+                                      onClick={() => { setError(''); setLinkReason(''); setLinkEvidenceRef(''); setLinkDialog({ customer, mode: 'unlink', leadId: lead.leadId }); }}
                                       data-testid={`unlink-lead-btn-${customerId}-${lead.leadId}`}
                                     >
                                       <Unlink2 className="mr-1 size-3" aria-hidden="true" /> Gỡ liên kết
@@ -349,6 +322,20 @@ export function CustomerDirectoryPage() {
                         ) : (
                           <p className="mt-1 text-xs text-muted-foreground">Chưa có Lead được liên kết. Hệ thống không tự động gộp hồ sơ.</p>
                         )}
+                        {customerDeals.length > 0 && (
+                          <div className="mt-2 flex flex-wrap gap-1.5">
+                            {customerDeals.slice(0, 3).map(deal => (
+                              <Link
+                                key={deal.id ?? deal.dealId ?? `${deal.leadId}-${deal.stageKey}`}
+                                to={`/leads/${encodeURIComponent(deal.leadId)}/show`}
+                                className="inline-flex items-center gap-1 rounded-md border border-border/70 bg-muted/25 px-2 py-1 text-xs hover:border-primary"
+                              >
+                                <span className="max-w-[160px] truncate font-medium text-foreground">{deal.title}</span>
+                                <span className="text-muted-foreground">· {formatStageLabel(deal.stageKey)}</span>
+                              </Link>
+                            ))}
+                          </div>
+                        )}
                       </div>
                     </CardContent>
                   </Card>
@@ -357,14 +344,14 @@ export function CustomerDirectoryPage() {
             </div>
           )}
 
-          <DisclosureSection
-            title="Quản trị định danh & Tổ chức"
-            summary="Tổ chức, hộ gia đình, rà soát hồ sơ nghi ngờ trùng và liên kết thủ công"
-          >
-            <OrganizationIdentityPanel revision={revision} />
-          </DisclosureSection>
-
-          <PosOrdersContextPanel revision={revision} />
+          {canManageLinks && (
+            <>
+              <DisclosureSection title="Quản trị định danh & Tổ chức" summary="Tổ chức, hộ gia đình, rà soát hồ sơ nghi ngờ trùng và liên kết thủ công">
+                <OrganizationIdentityPanel revision={revision} />
+              </DisclosureSection>
+              <PosOrdersContextPanel revision={revision} />
+            </>
+          )}
         </>
       )}
 
@@ -408,7 +395,7 @@ export function CustomerDirectoryPage() {
         </Dialog>
       )}
 
-      {linkDialog && (
+      {linkDialog && canManageLinks && (
         <Dialog open onOpenChange={open => { if (!open && !busy) setLinkDialog(null); }}>
           <DialogContent className="sm:max-w-md">
             <DialogHeader>
@@ -426,9 +413,7 @@ export function CustomerDirectoryPage() {
                     <select id="link-lead-select" required value={targetLeadId} onChange={e => setTargetLeadId(e.target.value)} className="h-10 rounded-md border bg-background px-3 text-sm">
                       <option value="">Chọn hồ sơ Lead…</option>
                       {leads.data.items.map(l => (
-                        <option key={l.leadId} value={l.leadId}>
-                          {l.displayName} ({formatShortCode(l.leadId)})
-                        </option>
+                        <option key={l.leadId} value={l.leadId}>{l.displayName} ({formatShortCode(l.leadId)})</option>
                       ))}
                     </select>
                   ) : (
@@ -442,24 +427,12 @@ export function CustomerDirectoryPage() {
               )}
               <div className="grid gap-1.5">
                 <Label htmlFor="link-reason">Lý do xác nhận *</Label>
-                <Input
-                  id="link-reason"
-                  required
-                  value={linkReason}
-                  onChange={e => setLinkReason(e.target.value)}
-                  placeholder={linkDialog.mode === 'link' ? 'VD: Đã gọi xác nhận cùng SĐT và phụ huynh học viên' : 'VD: Liên kết nhầm hồ sơ khác học viên'}
-                />
+                <Input id="link-reason" required value={linkReason} onChange={e => setLinkReason(e.target.value)} placeholder={linkDialog.mode === 'link' ? 'VD: Đã gọi xác nhận cùng SĐT và phụ huynh học viên' : 'VD: Liên kết nhầm hồ sơ khác học viên'} />
               </div>
               {linkDialog.mode === 'link' && (
                 <div className="grid gap-1.5">
                   <Label htmlFor="link-evidence-ref">Mã bằng chứng xác nhận *</Label>
-                  <Input
-                    id="link-evidence-ref"
-                    required
-                    value={linkEvidenceRef}
-                    onChange={e => setLinkEvidenceRef(e.target.value)}
-                    placeholder="VD: call-log-2026-12-08 hoặc zalo-msg-9921"
-                  />
+                  <Input id="link-evidence-ref" required value={linkEvidenceRef} onChange={e => setLinkEvidenceRef(e.target.value)} placeholder="VD: call-log-2026-12-08 hoặc zalo-msg-9921" />
                 </div>
               )}
               <div className="flex justify-end gap-2 border-t pt-3">

@@ -5,6 +5,7 @@ import { PilotWorkItemExecutor } from '../../application/automation/pilot-work-i
 import { WorkflowAutomationService } from '../../application/automation/workflow-automation.service';
 import { NativeCrmService } from '../../application/crm/native-crm.service';
 import { PilotLoopService } from '../../application/pilot/pilot-loop.service';
+import { buildBusinessOccurrenceKey } from '../../domain/automation/workflow-governed-action';
 import type { LeadId } from '../../domain/lead/lead';
 import type { AuthContext } from '../../ports/auth';
 import { PgNativeCrmStore } from '../crm/pg-native-crm.store';
@@ -43,7 +44,7 @@ suite('Native CRM Lead -> Authoritative Automation PilotWorkItem PG16 integratio
       () => ({ dataClassification: 'real' }),
     );
     autoStore = new PgWorkflowAutomationStore(db);
-  });
+  }, 45_000);
 
   afterAll(async () => {
     await db?.onModuleDestroy();
@@ -263,4 +264,114 @@ suite('Native CRM Lead -> Authoritative Automation PilotWorkItem PG16 integratio
     expect(workRows.rows.find((r) => r.id === overdueAction.workItemId)?.status).toBe('completed');
     expect((await restartedWorker.listActions(managerCtx)).items).toHaveLength(2);
   });
+
+  it('§4 PG16: deduplicates >50 open governed actions (60 Leads), preserves 2 overdue WorkItems on same Lead, recovers crash interruption, and enforces partial unique index', async () => {
+    const wsScale = `wf-scale-${randomUUID().slice(0, 8)}`;
+    const scaleAdmin: AuthContext = { workspaceId: wsScale, userId: 'admin-scale', role: 'admin', isDemo: false };
+    const scaleSales: AuthContext = { workspaceId: wsScale, userId: 'sales-scale', role: 'sales', isDemo: false };
+    await db.query('INSERT INTO workspace (id, name) VALUES ($1, $1)', [wsScale]);
+
+    let nowMs = Date.parse('2026-12-10T06:00:00.000Z');
+    const clock = () => new Date(nowMs);
+    const oldAt = '2026-12-10T04:00:00.000Z';
+
+    // Seed 60 unassigned Leads (>50 open actions cap) directly in pilot_loop tables
+    const leadIds: string[] = [];
+    for (let i = 0; i < 60; i += 1) {
+      const created = await pilotLoop.ingestScenario({
+        workspaceId: wsScale, displayName: `PG Scale Lead ${i + 1}`, utterance: `Inquiry ${i + 1}`,
+        speaker: 'customer', connection: 'manual', externalRecordId: `pg-scale-60-${i}`, isSynthetic: false,
+      });
+      leadIds.push(created.lead.id);
+    }
+    await db.query(
+      `UPDATE lead SET owner_user_id = NULL, created_at = $2::timestamptz, updated_at = $2::timestamptz
+        WHERE workspace_id = $1 AND id = ANY($3::uuid[])`,
+      [wsScale, oldAt, leadIds],
+    );
+
+    // Seed 1 assigned Lead with TWO independent overdue internal WorkItems
+    const dualLead = await pilotLoop.ingestScenario({
+      workspaceId: wsScale, ownerUserId: scaleSales.userId, displayName: 'Dual Overdue Lead',
+      utterance: 'Need two callbacks', speaker: 'customer', connection: 'manual',
+      externalRecordId: 'pg-dual-overdue-1', isSynthetic: false,
+    });
+    const ow1 = randomUUID();
+    const ow2 = randomUUID();
+    await db.query(
+      `INSERT INTO pilot_work_item (id, lead_id, workspace_id, action, responsible_party, origin, status, completion_evidence, due_at, actor, created_at)
+       VALUES ($1::uuid, $2::uuid, $3, 'Call 1', 'internal', 'explicit-commitment', 'open', 'absent', $4::timestamptz, $5, $4::timestamptz),
+              ($6::uuid, $2::uuid, $3, 'Call 2', 'internal', 'explicit-commitment', 'open', 'absent', $4::timestamptz, $5, $4::timestamptz)`,
+      [ow1, dualLead.lead.id, wsScale, oldAt, scaleSales.userId, ow2],
+    );
+
+    // Simulate interruption on Lead #60: WorkItem persisted with occurrenceKey BEFORE governed action
+    const executor = new PilotWorkItemExecutor(pilotStore);
+    const lead60Id = leadIds[59];
+    const lead60Occ = buildBusinessOccurrenceKey(wsScale, 'UNASSIGNED_LEAD_ALERT', 'lead', lead60Id);
+    const preCreated = await executor.createOrGetWorkItem({
+      workspaceId: wsScale, leadId: lead60Id, occurrenceKey: lead60Occ,
+      idempotencyKey: `${wsScale}|default:UNASSIGNED_LEAD_ALERT|${lead60Occ}|interrupted`,
+      ruleId: 'default:UNASSIGNED_LEAD_ALERT', ruleKey: 'UNASSIGNED_LEAD_ALERT',
+      ruleVersion: 'v1', findingId: 'f-interrupted', runId: 'r-interrupted',
+      title: `Theo dõi Lead quá hạn chưa phân công (${lead60Id})`,
+      summary: 'Interrupted prior tick', recommendedAction: 'Assign sales',
+      serviceIdentity: 'system:workflow-automation', createdAtIso: '2026-12-10T05:59:00.000Z',
+    });
+    expect(preCreated.created).toBe(true);
+
+    const worker = new WorkflowAutomationService(autoStore, clock, executor);
+    await worker.updateRules(scaleAdmin, {
+      killSwitchActive: false,
+      rules: [
+        { ruleKey: 'UNASSIGNED_LEAD_ALERT', enabled: true, thresholdMinutes: 30, severity: 'warning' },
+        { ruleKey: 'OVERDUE_WORKITEM_ESCALATION', enabled: true, thresholdMinutes: 30, severity: 'critical' },
+      ],
+    });
+
+    // Tick 1: creates 60 unassigned actions (re-attaching lead60's existing WorkItem!) + 2 distinct overdue escalations
+    const tick1 = await worker.runScheduledEvaluationTick([wsScale], { idempotencyWindowMs: 60_000 });
+    expect(tick1).toMatchObject({ evaluated: 1, actionsCreated: 62, actionsReplayed: 0 });
+
+    // Verify Lead #60 re-attached its existing WorkItem (zero duplicates) & Lead #55/#60 have occurrence keys
+    const lead60Action = await autoStore.findOpenGovernedActionByOccurrenceKey(wsScale, lead60Occ);
+    expect(lead60Action?.workItemId).toBe(preCreated.workItemId);
+    const lead55Occ = buildBusinessOccurrenceKey(wsScale, 'UNASSIGNED_LEAD_ALERT', 'lead', leadIds[54]);
+    expect((await autoStore.findOpenGovernedActionByOccurrenceKey(wsScale, lead55Occ))?.leadId).toBe(leadIds[54]);
+
+    // Tick 2 (+60s rolling window): ALL 62 actions replay with ZERO new WorkItems!
+    nowMs += 60_000;
+    const tick2 = await worker.runScheduledEvaluationTick([wsScale], { idempotencyWindowMs: 60_000 });
+    expect(tick2).toMatchObject({ evaluated: 1, actionsCreated: 0, actionsReplayed: 62 });
+
+    const autoItemsRes = await db.query<{ lead_id: string; automation_occurrence_key: string | null }>(
+      `SELECT lead_id::text, automation_occurrence_key FROM pilot_work_item
+        WHERE workspace_id = $1 AND origin = 'policy-sla'`,
+      [wsScale],
+    );
+    expect(autoItemsRes.rows).toHaveLength(62);
+    expect(autoItemsRes.rows.filter((r) => r.lead_id === dualLead.lead.id)).toHaveLength(2);
+    expect(autoItemsRes.rows.filter((r) => r.lead_id === lead60Id)).toHaveLength(1);
+    expect(autoItemsRes.rows.every((r) => r.automation_occurrence_key?.startsWith(`occ:${wsScale}:`))).toBe(true);
+
+    // Direct concurrent duplicate active insert violates idx_pilot_work_item_active_occurrence (23505)
+    await expect(
+      db.query(
+        `INSERT INTO pilot_work_item (id, lead_id, workspace_id, action, responsible_party, origin, status, completion_evidence, actor, automation_occurrence_key)
+         VALUES ($1::uuid, $2::uuid, $3, 'Dup', 'internal', 'policy-sla', 'open', 'absent', 'system:workflow-automation', $4)`,
+        [randomUUID(), lead60Id, wsScale, lead60Occ],
+      ),
+    ).rejects.toMatchObject({ code: '23505', constraint: 'idx_pilot_work_item_active_occurrence' });
+
+    // Completing one overdue escalation allows legitimate recurrence in a later window while the other stays deduped
+    const occOw1 = buildBusinessOccurrenceKey(wsScale, 'OVERDUE_WORKITEM_ESCALATION', 'work_item', ow1);
+    const actOw1 = (await autoStore.findOpenGovernedActionByOccurrenceKey(wsScale, occOw1))!;
+    await pilotLoop.completeWork(dualLead.lead.id, {
+      workId: actOw1.workItemId!, actor: scaleSales.userId, evidence: 'declared',
+      declaration: 'Đã gọi nhưng cần theo dõi lại', confirmed: true,
+    });
+    nowMs += 60_000;
+    const tick3 = await worker.runScheduledEvaluationTick([wsScale], { idempotencyWindowMs: 60_000 });
+    expect(tick3).toMatchObject({ evaluated: 1, actionsCreated: 1, actionsReplayed: 61 });
+  }, 60_000);
 });

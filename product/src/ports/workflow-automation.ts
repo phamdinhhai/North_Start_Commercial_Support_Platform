@@ -75,6 +75,7 @@ export interface CreateGovernedActionInput {
   readonly targetEntityType: WorkflowTargetEntityType;
   readonly targetEntityId: string;
   readonly windowBucket: string;
+  readonly occurrenceKey: string;
   readonly idempotencyKey: string;
   readonly serviceIdentity: typeof WORKFLOW_AUTOMATION_SERVICE_IDENTITY;
   readonly capabilities: readonly WorkflowAutomationCapability[];
@@ -111,6 +112,7 @@ export interface ResolveGovernedActionInput {
 export interface WorkflowWorkItemExecutionInput {
   readonly workspaceId: string;
   readonly leadId: string;
+  readonly occurrenceKey: string;
   readonly idempotencyKey: string;
   readonly ruleId: string;
   readonly ruleKey: WorkflowRuleKey;
@@ -191,6 +193,14 @@ export interface WorkflowAutomationStore {
    * keyed by `(workspaceId, ruleId, leadId, windowBucket)` via `idempotencyKey`.
    */
   createInternalWorkItemAction(input: CreateGovernedActionInput): Promise<CreateGovernedActionResult>;
+  /**
+   * Unbounded lookup for an active (`status = 'open'`) governed action matching `occurrenceKey`
+   * within `workspaceId` (CP-03 §4 — never truncated by a 50-row listing cap).
+   */
+  findOpenGovernedActionByOccurrenceKey(
+    workspaceId: string,
+    occurrenceKey: string,
+  ): Promise<WorkflowGovernedActionRecord | null>;
   listGovernedActions(
     workspaceId: string,
     options?: ListGovernedActionsOptions,

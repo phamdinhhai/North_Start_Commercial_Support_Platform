@@ -333,4 +333,86 @@ describe('Native CRM Lead -> Authoritative Automation PilotWorkItem Lifecycle (�
     });
     expect(managerQueue.items.some((w) => w.id === actions.items[0].workItemId)).toBe(true);
   });
+
+  it('deduplicates >50 open governed actions (60 distinct Leads) and preserves 2 independent overdue WorkItems on the same Lead (§4)', async () => {
+    let nowMs = Date.parse('2026-12-10T03:00:00.000Z');
+    const clock = () => new Date(nowMs);
+    const pilotStore = new InMemoryPilotStore(new AuditStore());
+    const pilotLoop = new PilotLoopService(pilotStore, new ManualAdapter(), false);
+    const executor = new PilotWorkItemExecutor(pilotStore);
+
+    const leadIds: LeadId[] = [];
+    for (let i = 0; i < 60; i += 1) {
+      const created = await pilotLoop.ingestScenario({
+        workspaceId: WS_ID,
+        displayName: `Scale Lead ${i + 1}`,
+        utterance: `Yêu cầu tư vấn #${i + 1}`,
+        speaker: 'customer',
+        connection: 'manual',
+        externalRecordId: `ext-scale-60-${i}`,
+        isSynthetic: false,
+      });
+      leadIds.push(created.lead.id);
+    }
+
+    const findings: WorkflowFindingDraft[] = [
+      ...leadIds.map((id, idx) => ({
+        ruleKey: 'UNASSIGNED_LEAD_ALERT' as const,
+        targetEntityType: 'lead' as const,
+        targetEntityId: id,
+        leadId: id,
+        dedupKey: buildFindingDedupKey('UNASSIGNED_LEAD_ALERT', 'lead', id),
+        severity: 'warning' as const,
+        summary: `Lead #${idx + 1} chưa phân công.`,
+        recommendedAction: 'Phân công nhân sự Sales.',
+      })),
+      // Two independent overdue WorkItems on the SAME Lead (leadIds[0])
+      {
+        ruleKey: 'OVERDUE_WORKITEM_ESCALATION',
+        targetEntityType: 'work_item',
+        targetEntityId: 'overdue-item-a',
+        leadId: leadIds[0],
+        dedupKey: buildFindingDedupKey('OVERDUE_WORKITEM_ESCALATION', 'work_item', 'overdue-item-a'),
+        severity: 'critical',
+        summary: 'Overdue A',
+        recommendedAction: 'Follow up A',
+      },
+      {
+        ruleKey: 'OVERDUE_WORKITEM_ESCALATION',
+        targetEntityType: 'work_item',
+        targetEntityId: 'overdue-item-b',
+        leadId: leadIds[0],
+        dedupKey: buildFindingDedupKey('OVERDUE_WORKITEM_ESCALATION', 'work_item', 'overdue-item-b'),
+        severity: 'critical',
+        summary: 'Overdue B',
+        recommendedAction: 'Follow up B',
+      },
+    ];
+
+    const autoStore = new InMemoryWorkflowAutomationStore(() => findings, clock);
+    const service = new WorkflowAutomationService(autoStore, clock, executor);
+    await service.updateRules(adminCtx, {
+      killSwitchActive: false,
+      rules: [
+        { ruleKey: 'UNASSIGNED_LEAD_ALERT', enabled: true, thresholdMinutes: 30, severity: 'warning' },
+        { ruleKey: 'OVERDUE_WORKITEM_ESCALATION', enabled: true, thresholdMinutes: 30, severity: 'critical' },
+      ],
+    });
+
+    const tick1 = await service.runScheduledEvaluationTick([WS_ID], { idempotencyWindowMs: 60_000 });
+    expect(tick1).toMatchObject({ evaluated: 1, actionsCreated: 62, actionsReplayed: 0 });
+
+    // Rolling window ticks (+60s, +120s): action #55, #60, and both overdue obligations on leadIds[0] deduplicate cleanly
+    nowMs += 60_000;
+    const tick2 = await service.runScheduledEvaluationTick([WS_ID], { idempotencyWindowMs: 60_000 });
+    expect(tick2).toMatchObject({ evaluated: 1, actionsCreated: 0, actionsReplayed: 62 });
+
+    nowMs += 60_000;
+    const tick3 = await service.runScheduledEvaluationTick([WS_ID], { idempotencyWindowMs: 60_000 });
+    expect(tick3).toMatchObject({ evaluated: 1, actionsCreated: 0, actionsReplayed: 62 });
+
+    expect((await pilotLoop.get(leadIds[0]))!.workItems).toHaveLength(3); // 1 unassigned + 2 distinct overdue
+    expect((await pilotLoop.get(leadIds[54]))!.workItems).toHaveLength(1); // action #55
+    expect((await pilotLoop.get(leadIds[59]))!.workItems).toHaveLength(1); // action #60
+  });
 });

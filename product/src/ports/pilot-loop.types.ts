@@ -45,6 +45,8 @@ export interface WorkItem {
   readonly supersedesWorkId?: string;
   readonly actor: string;
   readonly reason?: string;
+  /** Typed business occurrence identity for governed automation deduplication (Migration 056 / §4). */
+  readonly automationOccurrenceKey?: string | null;
 }
 
 export interface PilotQueueQuery {

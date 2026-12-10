@@ -354,9 +354,10 @@ test("Mandatory UI-only Native CRM business lifecycle across Manager, Sales, and
     await expect(salesOwner.page.getByText("Cần quyền Manager hoặc Admin")).toBeVisible();
     await expect(salesOwner.page.getByTestId("commercial-funnel-reports-panel")).toHaveCount(0);
 
-    // 7c. Sales denied full Customer 360 directory
+    // 7c. Sales gets scoped "Khách hàng của tôi" without identity governance or Manager's unowned customers
     await salesOwner.page.goto("app/#/customers");
-    await expect(salesOwner.page.getByText("Danh bạ Khách hàng 360 chỉ dành cho Quản lý / Quản trị viên")).toBeVisible();
+    await expect(salesOwner.page.getByRole("heading", { name: "Khách hàng của tôi" })).toBeVisible();
+    await expect(salesOwner.page.getByText("Quản trị định danh & Tổ chức")).toHaveCount(0);
     await expect(salesOwner.page.getByText("Pham Minh Thu")).toHaveCount(0);
 
     // 7d. Foreign-owner Sales (recipient in same workspace) denied access to Sales owner's Lead

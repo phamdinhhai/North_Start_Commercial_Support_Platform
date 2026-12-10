@@ -1,14 +1,21 @@
 import { useCallback, useEffect, useState } from 'react';
 import { CheckCircle2, ExternalLink, RefreshCw, ShieldAlert, XCircle } from 'lucide-react';
-import { HttpError } from 'ra-core';
 import { Button } from '@/components/ui/button';
 import { PlatformLogo } from '@/components/PlatformLogo';
 import { DisclosureSection, StatusChip } from '@/design-system/components';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { ErrorNotice } from '@/app/shared';
 import { northStart } from '@/providers/north-start';
 import type { DirectConnectResult } from './connect-wizard-helpers';
+import { resolveEpxErrorRecovery, type EpxErrorRecoveryGuide } from './epx-profiles';
+import {
+  EpxErrorRecoveryCard,
+  EpxInlineAppConfig,
+  extractErrorCode,
+  extractErrorMessage,
+  type AlternativeMethodOption,
+  type WorkspaceAppConfigSummary,
+} from './EpxInlineAppConfig';
 
 export const STRATEGIC_OAUTH_CONNECTOR_IDS = new Set([
   'meta-ads-oauth',
@@ -64,19 +71,26 @@ interface ActivateGrantResponse {
   readonly activatedAt: string;
 }
 
-function formatOAuthError(cause: unknown): string {
-  if (cause instanceof HttpError) {
-    const code = typeof cause.body?.code === 'string' ? cause.body.code : '';
-    const msg = typeof cause.body?.message === 'string' ? cause.body.message : cause.message;
-    return code ? `${code}: ${msg}` : msg || 'Không thể thực hiện quy trình OAuth.';
-  }
-  return cause instanceof Error ? cause.message : 'Lỗi mạng khi gọi OAuth.';
+interface RecoveryErrorState {
+  readonly guide: EpxErrorRecoveryGuide;
+  readonly detail?: string;
+}
+
+function toRecoveryError(cause: unknown, fallback: string): RecoveryErrorState {
+  const code = extractErrorCode(cause);
+  const detail = extractErrorMessage(cause, fallback);
+  return { guide: resolveEpxErrorRecovery(code, detail), detail };
 }
 
 export interface OAuthConnectStepProps {
   readonly appConfigRevision?: number;
   readonly connectorId: string;
   readonly pendingGrantId: string | null;
+  readonly providerExecutionDisabled?: boolean;
+  readonly alternativeMethods?: readonly AlternativeMethodOption[];
+  readonly onSwitchMethod?: (connectorId: string) => void;
+  readonly onAppConfigLoaded?: (config: WorkspaceAppConfigSummary | null) => void;
+  readonly onAppConfigSaved?: () => void;
   readonly onClearGrant: () => void;
   readonly onActivated: (result: DirectConnectResult) => void;
   readonly onShowTokenFallback: (show: boolean) => void;
@@ -85,8 +99,13 @@ export interface OAuthConnectStepProps {
 
 export function OAuthConnectStep({
   connectorId,
-  appConfigRevision,
+  appConfigRevision = 0,
   pendingGrantId,
+  providerExecutionDisabled = false,
+  alternativeMethods = [],
+  onSwitchMethod,
+  onAppConfigLoaded,
+  onAppConfigSaved,
   onClearGrant,
   onActivated,
   onShowTokenFallback,
@@ -94,8 +113,9 @@ export function OAuthConnectStep({
 }: OAuthConnectStepProps) {
   const [status, setStatus] = useState<OAuthStatusResponse | null>(null);
   const [statusLoading, setStatusLoading] = useState(true);
-  const [statusError, setStatusError] = useState('');
+  const [statusError, setStatusError] = useState<RecoveryErrorState | null>(null);
   const [starting, setStarting] = useState(false);
+  const [localAppRevision, setLocalAppRevision] = useState(0);
 
   const [resources, setResources] = useState<readonly DiscoveredOAuthResource[]>([]);
   const [selectedResourceId, setSelectedResourceId] = useState('');
@@ -104,18 +124,19 @@ export function OAuthConnectStep({
   const [cancelling, setCancelling] = useState(false);
   const [developerToken, setDeveloperToken] = useState('');
   const [loginCustomerId, setLoginCustomerId] = useState('');
-  const [actionError, setActionError] = useState('');
+  const [actionError, setActionError] = useState<RecoveryErrorState | null>(null);
 
   const isGoogleAds = connectorId === 'google-ads-oauth';
   const requiresDeveloperToken = status
     ? status.additionalCredentialsRequired.includes('developerToken')
     : isGoogleAds;
+  const effectiveRevision = appConfigRevision + localAppRevision;
 
   useEffect(() => {
     let alive = true;
     const controller = new AbortController();
     setStatusLoading(true);
-    setStatusError('');
+    setStatusError(null);
     northStart
       .request<OAuthStatusResponse>(`/v1/integrations/oauth/${encodeURIComponent(connectorId)}/status`, {
         signal: controller.signal,
@@ -124,12 +145,11 @@ export function OAuthConnectStep({
       .then((data) => {
         if (!alive) return;
         setStatus(data);
-        if (!data.configured && !pendingGrantId) onShowTokenFallback(true);
+        if (data.configured) onShowTokenFallback(false);
       })
       .catch((cause) => {
         if (!alive || (cause instanceof DOMException && cause.name === 'AbortError')) return;
-        setStatusError(formatOAuthError(cause));
-        if (!pendingGrantId) onShowTokenFallback(true);
+        setStatusError(toRecoveryError(cause, 'Không thể kiểm tra trạng thái OAuth.'));
       })
       .finally(() => {
         if (alive) setStatusLoading(false);
@@ -138,12 +158,12 @@ export function OAuthConnectStep({
       alive = false;
       controller.abort();
     };
-  }, [connectorId, pendingGrantId, onShowTokenFallback, appConfigRevision]);
+  }, [connectorId, pendingGrantId, onShowTokenFallback, effectiveRevision]);
 
   const loadGrantResources = useCallback(async (grantId: string, devTokenOverride?: string) => {
     const ticket = northStart.generation;
     setDiscovering(true);
-    setActionError('');
+    setActionError(null);
     try {
       const headers: Record<string, string> = {};
       const devToken = (devTokenOverride ?? developerToken).trim();
@@ -159,12 +179,14 @@ export function OAuthConnectStep({
           response.resources.some((r) => r.resourceId === current) ? current : response.resources[0].resourceId,
         );
       } else {
-        setActionError('Tài khoản OAuth hợp lệ nhưng chưa tìm thấy tài nguyên được cấp quyền.');
+        setActionError({
+          guide: resolveEpxErrorRecovery('NO_RESOURCES', 'Tài khoản OAuth hợp lệ nhưng chưa tìm thấy tài nguyên được cấp quyền.'),
+        });
       }
     } catch (cause) {
       if (ticket !== northStart.generation) return;
       setResources([]);
-      setActionError(formatOAuthError(cause));
+      setActionError(toRecoveryError(cause, 'Không tải được danh sách tài nguyên được ủy quyền.'));
     } finally {
       if (ticket === northStart.generation) setDiscovering(false);
     }
@@ -176,9 +198,9 @@ export function OAuthConnectStep({
   }, [pendingGrantId, loadGrantResources, statusLoading, requiresDeveloperToken]);
 
   async function startBrowserOAuth() {
-    if (starting) return;
+    if (starting || providerExecutionDisabled) return;
     setStarting(true);
-    setActionError('');
+    setActionError(null);
     try {
       const started = await northStart.request<{ authorizeUrl: string }>(
         `/v1/integrations/oauth/${encodeURIComponent(connectorId)}/start`,
@@ -186,7 +208,7 @@ export function OAuthConnectStep({
       );
       window.location.assign(started.authorizeUrl);
     } catch (cause) {
-      setActionError(formatOAuthError(cause));
+      setActionError(toRecoveryError(cause, 'Không thể khởi tạo phiên đăng nhập OAuth.'));
       setStarting(false);
     }
   }
@@ -194,15 +216,15 @@ export function OAuthConnectStep({
   async function activatePendingGrant() {
     if (!pendingGrantId || activating) return;
     if (!selectedResourceId) {
-      setActionError('Vui lòng chọn tài nguyên (tài khoản/trang) cần kích hoạt.');
+      setActionError({ guide: resolveEpxErrorRecovery('INPUT_REQUIRED', 'Vui lòng chọn tài nguyên (tài khoản/trang) cần kích hoạt.') });
       return;
     }
     if (requiresDeveloperToken && !developerToken.trim()) {
-      setActionError('Google Ads yêu cầu nhập Developer Token trước khi kích hoạt kết nối.');
+      setActionError({ guide: resolveEpxErrorRecovery('INPUT_REQUIRED', 'Google Ads yêu cầu nhập Developer Token trước khi kích hoạt kết nối.') });
       return;
     }
     setActivating(true);
-    setActionError('');
+    setActionError(null);
     try {
       const additionalCredentials: Record<string, string> = {};
       if (requiresDeveloperToken) additionalCredentials.developerToken = developerToken.trim();
@@ -232,7 +254,7 @@ export function OAuthConnectStep({
         validatedAt: activated.activatedAt,
       });
     } catch (cause) {
-      setActionError(formatOAuthError(cause));
+      setActionError(toRecoveryError(cause, 'Không thể kích hoạt kết nối OAuth.'));
     } finally {
       setActivating(false);
     }
@@ -241,7 +263,7 @@ export function OAuthConnectStep({
   async function cancelPendingGrant() {
     if (!pendingGrantId || cancelling) return;
     setCancelling(true);
-    setActionError('');
+    setActionError(null);
     try {
       await northStart.request(`/v1/integrations/oauth/grants/${encodeURIComponent(pendingGrantId)}`, {
         method: 'DELETE',
@@ -259,31 +281,41 @@ export function OAuthConnectStep({
     }
   }
 
-  if (statusLoading) {
-    return <p className="text-xs text-muted-foreground">Đang kiểm tra trạng thái kết nối tài khoản của hệ thống…</p>;
-  }
-
   return (
     <div className="space-y-3 rounded-lg border bg-muted/20 p-3.5 text-xs" data-testid="oauth-connect-step">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="inline-flex items-center gap-2 font-semibold text-foreground">
           <PlatformLogo platform={connectorId} size="sm" />
-          <span>Kết nối tài khoản trực tiếp</span>
+          <span>Đăng nhập tài khoản trực tiếp (OAuth)</span>
         </span>
         <StatusChip
-          label={status?.configured ? 'Sẵn sàng đăng nhập tài khoản' : 'Chế độ mã truy cập dự phòng'}
-          tone={status?.configured ? 'success' : 'neutral'}
+          label={statusLoading ? 'Đang kiểm tra…' : status?.configured ? 'Sẵn sàng đăng nhập tài khoản' : 'Cần cấu hình ứng dụng OAuth ngay bên dưới'}
+          tone={status?.configured ? 'success' : 'info'}
         />
       </div>
 
-      {statusError && <ErrorNotice message={statusError} />}
-      {actionError && <ErrorNotice message={actionError} />}
+      {statusError && <EpxErrorRecoveryCard guide={statusError.guide} rawDetail={statusError.detail} />}
+      {actionError && <EpxErrorRecoveryCard guide={actionError.guide} rawDetail={actionError.detail} />}
 
       {status && !status.providerScopeIsReadOnly && (
         <p className="rounded-md border border-amber-200 bg-amber-50 p-2.5 text-amber-950" data-testid="oauth-readonly-boundary-notice">
           <ShieldAlert className="mr-1 inline size-3.5" aria-hidden="true" />
           Quyền cấp từ nhà cung cấp này không tự giới hạn chỉ đọc; North Start khóa cứng chế độ chỉ đọc ở tầng bảo vệ hệ thống.
         </p>
+      )}
+
+      {!pendingGrantId && (
+        <EpxInlineAppConfig
+          connectorId={connectorId}
+          revision={effectiveRevision}
+          onConfigChange={onAppConfigLoaded}
+          onSaved={() => {
+            setLocalAppRevision((v) => v + 1);
+            onAppConfigSaved?.();
+          }}
+          alternativeMethods={alternativeMethods}
+          onSwitchMethod={onSwitchMethod}
+        />
       )}
 
       {pendingGrantId ? (
@@ -295,18 +327,20 @@ export function OAuthConnectStep({
 
           {isGoogleAds && (
             <div className="space-y-2 rounded-md border bg-background p-3">
-              {requiresDeveloperToken && <div className="space-y-1">
-                <Label htmlFor="oauth-gads-dev-token">Google Ads Developer Token (bắt buộc)</Label>
-                <Input
-                  id="oauth-gads-dev-token"
-                  type="password"
-                  autoComplete="off"
-                  value={developerToken}
-                  onChange={(event) => setDeveloperToken(event.target.value)}
-                  placeholder="Nhập Google Ads Developer Token"
-                  disabled={activating || cancelling}
-                />
-              </div>}
+              {requiresDeveloperToken && (
+                <div className="space-y-1">
+                  <Label htmlFor="oauth-gads-dev-token">Google Ads Developer Token (bắt buộc)</Label>
+                  <Input
+                    id="oauth-gads-dev-token"
+                    type="password"
+                    autoComplete="off"
+                    value={developerToken}
+                    onChange={(event) => setDeveloperToken(event.target.value)}
+                    placeholder="Nhập Google Ads Developer Token"
+                    disabled={activating || cancelling}
+                  />
+                </div>
+              )}
               <div className="space-y-1">
                 <Label htmlFor="oauth-gads-login-cid">Login Customer ID / MCC (tùy chọn)</Label>
                 <Input
@@ -343,12 +377,12 @@ export function OAuthConnectStep({
                     role="radio"
                     aria-checked={checked}
                     onClick={() => setSelectedResourceId(resource.resourceId)}
-                    className={`flex w-full items-center justify-between rounded-md border p-2.5 text-left ${
+                    className={`flex w-full items-center justify-between gap-2 rounded-md border p-2.5 text-left ${
                       checked ? 'border-primary bg-accent/60' : 'bg-background hover:border-primary/60'
                     }`}
                   >
-                    <span className="font-medium text-foreground">{resource.displayName}</span>
-                    <span className="font-mono text-[11px] text-muted-foreground">{resource.resourceId}</span>
+                    <span className="min-w-0 truncate font-medium text-foreground">{resource.displayName}</span>
+                    <span className="shrink-0 font-mono text-[11px] text-muted-foreground">{resource.resourceId}</span>
                   </button>
                 );
               })}
@@ -366,17 +400,20 @@ export function OAuthConnectStep({
           </div>
         </div>
       ) : status?.configured ? (
-        <div className="space-y-2.5">
+        <div className="space-y-2.5 rounded-md border bg-background p-3">
           <p className="text-muted-foreground">
-            Ứng dụng đăng nhập tài khoản đã sẵn sàng. Nhấn nút bên dưới để mở trang xác nhận của nhà cung cấp và chọn nguồn dữ liệu chỉ đọc.
+            Ứng dụng OAuth đã sẵn sàng. Nhấn nút bên dưới để mở trang xác nhận của nhà cung cấp và chọn nguồn dữ liệu chỉ đọc.
           </p>
+          {providerExecutionDisabled && (
+            <EpxErrorRecoveryCard guide={resolveEpxErrorRecovery('PROVIDER_EXECUTION_DISABLED')} />
+          )}
           <div className="flex flex-wrap items-center gap-2">
-            <Button type="button" size="sm" disabled={starting} onClick={() => void startBrowserOAuth()}>
+            <Button type="button" size="sm" disabled={starting || providerExecutionDisabled} onClick={() => void startBrowserOAuth()}>
               <ExternalLink className="mr-1.5 size-3.5" aria-hidden="true" />
-              {starting ? 'Đang chuyển hướng tới nhà cung cấp…' : 'Kết nối tài khoản ngay'}
+              {starting ? 'Đang chuyển hướng tới nhà cung cấp…' : 'Đăng nhập tài khoản'}
             </Button>
             <Button type="button" variant="ghost" size="sm" onClick={() => onShowTokenFallback(!showTokenFallback)}>
-              {showTokenFallback ? 'Ẩn biểu mẫu mã truy cập' : 'Kết nối bằng mã truy cập (dự phòng)'}
+              {showTokenFallback ? 'Ẩn biểu mẫu mã truy cập dự phòng' : 'Hoặc nhập mã truy cập trực tiếp (dự phòng)'}
             </Button>
           </div>
           <DisclosureSection title="Chi tiết kỹ thuật giao thức" summary={status.pkceRequired ? 'OAuth 2.0 · PKCE' : 'OAuth 2.0'}>
@@ -384,18 +421,13 @@ export function OAuthConnectStep({
           </DisclosureSection>
         </div>
       ) : (
-        <div className="space-y-2 text-muted-foreground">
+        <div className="flex flex-wrap items-center justify-between gap-2 text-muted-foreground">
           <p>
-            Chưa cấu hình ứng dụng OAuth của doanh nghiệp cho nền tảng này. Bạn có thể mở nút <strong>Cấu hình ứng dụng OAuth</strong> ở trên, hoặc dùng ngay biểu mẫu <strong>Kết nối bằng mã truy cập</strong> bên dưới.
+            Hoàn tất lưu ứng dụng OAuth ở khung trên để mở khóa nút <strong>Đăng nhập tài khoản</strong> ngay tại đây.
           </p>
-          {status && (
-            <DisclosureSection title="Chi tiết cấu hình kỹ thuật (Quản trị viên)" summary={status.missingEnvVars.length ? `${status.missingEnvVars.length} mục chưa cấu hình` : undefined}>
-              <p className="text-[11px] leading-5">{status.disclosure}</p>
-              {status.missingEnvVars.length > 0 && (
-                <p className="mt-1 font-mono text-[11px]">Tham số triển khai còn thiếu: {status.missingEnvVars.join(', ')}</p>
-              )}
-            </DisclosureSection>
-          )}
+          <Button type="button" variant="ghost" size="sm" onClick={() => onShowTokenFallback(!showTokenFallback)}>
+            {showTokenFallback ? 'Ẩn biểu mẫu mã truy cập dự phòng' : 'Dùng mã truy cập dự phòng'}
+          </Button>
         </div>
       )}
     </div>

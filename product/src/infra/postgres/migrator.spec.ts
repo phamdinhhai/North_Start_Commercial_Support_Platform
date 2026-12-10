@@ -105,6 +105,7 @@ describe('Migrator — PH3 T3-08', () => {
       '053_wave8_batch3_checkpoints_invitations_pos_orders',
       '054_workspace_integration_app_config',
       '055_attention_exact_warning_seconds',
+      '056_automation_occurrence_integrity',
     ]);
     expect(files.every((m) => m.up.length > 0 && m.down.length > 0)).toBe(true);
 
@@ -141,6 +142,12 @@ describe('Migrator — PH3 T3-08', () => {
     const attentionExactWarn = files.find((m) => m.version === '055_attention_exact_warning_seconds');
     expect(attentionExactWarn?.up).toContain('breach_warning_elapsed_seconds');
     expect(attentionExactWarn?.down).toContain('DROP COLUMN IF EXISTS breach_warning_elapsed_seconds');
+
+    const autoOccurrence = files.find((m) => m.version === '056_automation_occurrence_integrity');
+    expect(autoOccurrence?.up).toContain('automation_occurrence_key');
+    expect(autoOccurrence?.up).toContain('idx_pilot_work_item_active_occurrence');
+    expect(autoOccurrence?.up).toContain('idx_audit_record_wf_action_occurrence');
+    expect(autoOccurrence?.down).toContain('DROP COLUMN IF EXISTS automation_occurrence_key');
   });
 
   it('applies pending migrations in order and becomes idempotent', async () => {

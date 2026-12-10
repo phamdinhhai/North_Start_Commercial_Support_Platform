@@ -13,6 +13,7 @@ import { Label } from '@/components/ui/label';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Textarea } from '@/components/ui/textarea';
 import { EmptyState, ErrorNotice, PageTitle, useRemote } from '@/app/shared';
+import { formatDefaultFieldLabel } from '@/design-system/terminology';
 import { northStart, NorthStartPermissionProvider, useSession, workspaceClassification } from '@/providers/north-start';
 import {
   isCustomFieldRequiredAtIntake,
@@ -81,8 +82,9 @@ function DynamicCustomFieldInput({
   readonly onChange: (nextValue: string) => void;
 }) {
   const inputId = `cf-intake-${field.key}`;
+  const displayLabel = formatDefaultFieldLabel(field.label, field.key);
   const requiredAtIntake = isCustomFieldRequiredAtIntake(field);
-  const labelText = requiredAtIntake ? `${field.label} *` : field.label;
+  const labelText = requiredAtIntake ? `${displayLabel} *` : displayLabel;
   const downstreamHint =
     field.mandatoryContext && field.mandatoryContext !== 'none' && field.mandatoryContext !== 'intake'
       ? 'Bắt buộc ở bước sau — không ép khi tiếp nhận'
@@ -121,7 +123,7 @@ function DynamicCustomFieldInput({
           className="h-10 rounded-md border bg-background px-3 text-sm"
           data-testid={`intake-cf-${field.key}`}
         >
-          <option value="">-- Chọn {field.label} --</option>
+          <option value="">-- Chọn {displayLabel} --</option>
           {field.options.map(opt => (
             <option key={opt} value={opt}>{opt}</option>
           ))}
@@ -141,7 +143,7 @@ function DynamicCustomFieldInput({
         required={requiredAtIntake}
         value={value}
         onChange={e => onChange(e.target.value)}
-        placeholder={field.placeholder ?? `Nhập ${field.label.toLowerCase()}...`}
+        placeholder={field.placeholder ?? `Nhập ${displayLabel.toLowerCase()}...`}
         data-testid={`intake-cf-${field.key}`}
       />
       {downstreamHint && <p className="text-[11px] text-muted-foreground">{downstreamHint}</p>}

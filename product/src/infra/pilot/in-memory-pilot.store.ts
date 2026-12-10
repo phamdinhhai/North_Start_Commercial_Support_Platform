@@ -3,7 +3,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import { AuditStore, compareAuditRecords, rollbackAuditAppend } from '../audit/audit-store';
 import type { AuditRecord } from '../../ports/audit';
 import { idempotencyKey, type CommercialEnvelope } from '../../domain/envelope/envelope';
-import { decodePilotQueueCursor, encodePilotQueueCursor, isAfterPilotQueueCursor, PilotStaleVersionError, type AuditHistoryEntry, type PilotLoopState, type PilotQueueItem, type PilotQueuePage, type PilotQueueQuery } from '../../ports/pilot-loop.types';
+import { decodePilotQueueCursor, encodePilotQueueCursor, isAfterPilotQueueCursor, PilotDomainError, PilotStaleVersionError, type AuditHistoryEntry, type PilotLoopState, type PilotQueueItem, type PilotQueuePage, type PilotQueueQuery } from '../../ports/pilot-loop.types';
 import { assertSameEnvelope, type EvidenceRefRecord, type PilotLoopStore } from '../../ports/pilot-loop.store';
 
 function evidenceRecordOf(env: CommercialEnvelope): EvidenceRefRecord {
@@ -96,6 +96,7 @@ export class InMemoryPilotStore implements PilotLoopStore {
     if ((current === undefined && expected !== undefined) || (current !== undefined && expected !== actual)) {
       throw new PilotStaleVersionError(state.lead.id, expected, actual ?? 0);
     }
+    this.assertUniqueActiveOccurrenceKeys(state);
     const appended: AuditRecord[] = [];
     try {
       for (const a of audits) appended.push(this.audit.append(a));
@@ -113,6 +114,36 @@ export class InMemoryPilotStore implements PilotLoopStore {
     this.cases.set(state.lead.id, state);
     if (ingestKey) this.ingestCommands.set(ingestKey, state.lead.id);
     return state;
+  }
+
+  private assertUniqueActiveOccurrenceKeys(state: PilotLoopState): void {
+    const activeStatuses = new Set(['open', 'proposed', 'accepted']);
+    const seenInState = new Map<string, string>();
+    for (const w of state.workItems) {
+      if (!w.automationOccurrenceKey || !activeStatuses.has(w.status)) continue;
+      const dupInState = seenInState.get(w.automationOccurrenceKey);
+      if (dupInState && dupInState !== w.id) {
+        throw new PilotDomainError('IDEMPOTENCY_CONFLICT', 409, 'An active automation work item already exists for this occurrence key', {
+          constraint: 'idx_pilot_work_item_active_occurrence',
+          automationOccurrenceKey: w.automationOccurrenceKey,
+        });
+      }
+      seenInState.set(w.automationOccurrenceKey, w.id);
+    }
+    if (seenInState.size === 0) return;
+    for (const existingCase of this.cases.values()) {
+      if (existingCase.lead.workspaceId !== state.lead.workspaceId || existingCase.lead.id === state.lead.id) continue;
+      for (const existingWork of existingCase.workItems) {
+        if (!existingWork.automationOccurrenceKey || !activeStatuses.has(existingWork.status)) continue;
+        const incomingId = seenInState.get(existingWork.automationOccurrenceKey);
+        if (incomingId && incomingId !== existingWork.id) {
+          throw new PilotDomainError('IDEMPOTENCY_CONFLICT', 409, 'An active automation work item already exists for this occurrence key', {
+            constraint: 'idx_pilot_work_item_active_occurrence',
+            automationOccurrenceKey: existingWork.automationOccurrenceKey,
+          });
+        }
+      }
+    }
   }
 
   async history(leadId: string): Promise<readonly AuditHistoryEntry[]> {

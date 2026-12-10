@@ -1,10 +1,21 @@
-﻿import { ArrowUpRight, AlertTriangle, Clock, ShieldAlert } from 'lucide-react';
+﻿import { useEffect, useMemo, useState } from 'react';
+import { ArrowUpRight, AlertTriangle, Clock, ShieldAlert, Users } from 'lucide-react';
 import { Link } from 'react-router';
 import type { DashboardSummaryResponse } from '@/api/crm-types';
+import type { DistributionProposalListResponse } from '@/api/w4-types';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { StatusChip } from '@/design-system/components';
 import { formatUnavailableState, type SemanticTone } from '@/design-system/terminology';
 import { cn } from '@/lib/utils';
+import {
+  northStart,
+  NorthStartPermissionProvider,
+  useSession,
+  workspaceClassification,
+  type LeadRecord,
+} from '@/providers/north-start';
+import { resolveAssigneeDisplayName } from '@/modules/crm/assignee-display';
+import { useAssigneeDirectory } from '@/modules/crm/use-assignee-directory';
 
 type Counts = NonNullable<DashboardSummaryResponse['managerCockpit']>;
 
@@ -23,6 +34,31 @@ interface UrgencyGroup {
   readonly icon: typeof AlertTriangle;
   readonly items: readonly ExceptionItem[];
 }
+
+interface WorkloadWorkItem {
+  readonly status: string;
+  readonly actor?: string;
+  readonly handoff?: { readonly recipientUserId?: string };
+}
+
+interface DistributionPolicySummary {
+  readonly policyId: string;
+  readonly active: boolean;
+  readonly priority: number;
+  readonly dailyCapacityLimit: number;
+  readonly eligibleRoles: readonly string[];
+  readonly candidates?: ReadonlyArray<{ readonly userId: string }>;
+}
+
+interface WorkloadSnapshot {
+  readonly loading: boolean;
+  readonly leads: readonly LeadRecord[];
+  readonly workItems: readonly WorkloadWorkItem[];
+  readonly proposals: readonly NonNullable<DistributionProposalListResponse['items'][number]>[] | null;
+  readonly policies: readonly DistributionPolicySummary[] | null;
+}
+
+const INACTIVE_WORK_STATUSES = new Set(['completed', 'cancelled', 'rescheduled']);
 
 const URGENCY_GROUPS: readonly UrgencyGroup[] = [
   {
@@ -81,7 +117,132 @@ function activeCountStyle(tone: SemanticTone): string {
   }
 }
 
+function resolveDailyLimit(
+  userId: string,
+  role: string | null | undefined,
+  policies: readonly DistributionPolicySummary[] | null,
+): string {
+  if (policies === null) return formatUnavailableState('feature_disabled');
+  const activePolicies = policies
+    .filter(p => p.active && typeof p.dailyCapacityLimit === 'number' && p.dailyCapacityLimit > 0)
+    .sort((a, b) => a.priority - b.priority);
+  const normalizedRole = (role ?? '').toLowerCase();
+  const matched = activePolicies.find(policy => {
+    if (policy.candidates && policy.candidates.length > 0) {
+      return policy.candidates.some(c => c.userId === userId);
+    }
+    return Boolean(normalizedRole && policy.eligibleRoles.map(r => r.toLowerCase()).includes(normalizedRole));
+  });
+  return matched ? `${matched.dailyCapacityLimit}/ngày` : formatUnavailableState('not_configured');
+}
+
 export function ManagerOperationalCockpit({ counts, loading }: { counts?: Counts; loading: boolean }) {
+  const { session, generation } = useSession();
+  const canManage = NorthStartPermissionProvider.canManage(session);
+  const classification = workspaceClassification(session);
+  const assigneeDirectory = useAssigneeDirectory();
+
+  const [workload, setWorkload] = useState<WorkloadSnapshot>({
+    loading: true,
+    leads: [],
+    workItems: [],
+    proposals: null,
+    policies: null,
+  });
+
+  useEffect(() => {
+    if (!canManage) {
+      setWorkload({ loading: false, leads: [], workItems: [], proposals: null, policies: null });
+      return;
+    }
+    let alive = true;
+    const controller = new AbortController();
+    const opts = { signal: controller.signal, redirectOnForbidden: false } as const;
+    setWorkload(prev => ({ ...prev, loading: true }));
+
+    Promise.all([
+      northStart
+        .request<{ items?: LeadRecord[] }>(`/v1/pilot/leads?classification=${encodeURIComponent(classification)}&limit=100`, opts)
+        .then(res => res.items ?? [])
+        .catch(() => [] as LeadRecord[]),
+      northStart
+        .request<{ items?: WorkloadWorkItem[] }>(`/v1/pilot/queue?classification=${encodeURIComponent(classification)}&limit=100`, opts)
+        .then(res => res.items ?? [])
+        .catch(() => [] as WorkloadWorkItem[]),
+      northStart
+        .request<DistributionProposalListResponse>('/v1/distribution/proposals?status=proposed&limit=50', opts)
+        .then(res => res.items ?? [])
+        .catch(() => null),
+      northStart
+        .request<{ items?: DistributionPolicySummary[] }>('/v1/distribution/policies', opts)
+        .then(res => res.items ?? [])
+        .catch(() => null),
+    ]).then(([leads, workItems, proposals, policies]) => {
+      if (!alive) return;
+      setWorkload({ loading: false, leads, workItems, proposals, policies });
+    });
+
+    return () => {
+      alive = false;
+      controller.abort();
+    };
+  }, [canManage, classification, generation]);
+
+  const staffRows = useMemo(() => {
+    const userIds = new Set<string>();
+    for (const userId of assigneeDirectory.keys()) userIds.add(userId);
+    for (const lead of workload.leads) {
+      if (lead.ownerUserId) userIds.add(lead.ownerUserId);
+    }
+    for (const item of workload.workItems) {
+      if (INACTIVE_WORK_STATUSES.has(item.status)) continue;
+      if (item.actor && !item.actor.startsWith('system')) userIds.add(item.actor);
+      if (item.handoff?.recipientUserId) userIds.add(item.handoff.recipientUserId);
+    }
+    for (const proposal of workload.proposals ?? []) {
+      if (proposal.proposedRecipientUserId) userIds.add(proposal.proposedRecipientUserId);
+    }
+
+    const roleOrder = (role?: string | null) => {
+      const lower = (role ?? '').toLowerCase();
+      if (lower === 'sales') return 0;
+      if (lower === 'manager') return 1;
+      if (lower === 'admin') return 2;
+      return 3;
+    };
+
+    return [...userIds]
+      .map(userId => {
+        const entry = assigneeDirectory.get(userId);
+        const role = entry?.role ?? entry?.baseRole ?? null;
+        const leadCount = workload.leads.filter(l => l.ownerUserId === userId).length;
+        const openWorkCount = workload.workItems.filter(
+          w => !INACTIVE_WORK_STATUSES.has(w.status) && (w.actor === userId || w.handoff?.recipientUserId === userId),
+        ).length;
+        const pendingProposals =
+          workload.proposals === null
+            ? null
+            : workload.proposals.filter(
+                p =>
+                  p.proposedRecipientUserId === userId &&
+                  (p.visibilityState === 'active' || (p.status === 'proposed' && !p.isExpiredAsOfRead && !p.isStale)),
+              ).length;
+        return {
+          userId,
+          role,
+          displayName: resolveAssigneeDisplayName(userId, assigneeDirectory, {
+            includeRole: true,
+            currentUserId: session.context?.userId,
+          }),
+          leadCount,
+          openWorkCount,
+          pendingProposals,
+          dailyLimit: resolveDailyLimit(userId, role, workload.policies),
+        };
+      })
+      .sort((a, b) => roleOrder(a.role) - roleOrder(b.role) || b.leadCount - a.leadCount || a.displayName.localeCompare(b.displayName, 'vi'));
+  }, [assigneeDirectory, workload, session.context?.userId]);
+
   const numericValues = counts
     ? Object.values(counts).filter((value): value is number => typeof value === 'number')
     : [];
@@ -103,7 +264,7 @@ export function ManagerOperationalCockpit({ counts, loading }: { counts?: Counts
           />
         )}
       </CardHeader>
-      <CardContent className="space-y-4" aria-busy={loading}>
+      <CardContent className="space-y-5" aria-busy={loading}>
         {URGENCY_GROUPS.map((group) => {
           const Icon = group.icon;
           const groupTotal = group.items.reduce((sum, item) => {
@@ -185,6 +346,56 @@ export function ManagerOperationalCockpit({ counts, loading }: { counts?: Counts
             </section>
           );
         })}
+
+        {canManage && (
+          <section className="space-y-2.5 border-t border-border/70 pt-4" aria-label="Khối lượng và phân bổ theo nhân sự" data-testid="manager-staff-workload">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                <Users className="size-3.5" aria-hidden="true" />
+                <span>Khối lượng &amp; Phân bổ theo nhân sự</span>
+              </h3>
+              <Link to="/operations" className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline">
+                Cấu hình phân bổ <ArrowUpRight className="size-3" aria-hidden="true" />
+              </Link>
+            </div>
+
+            {workload.loading ? (
+              <p className="text-xs text-muted-foreground">Đang tổng hợp khối lượng theo nhân sự…</p>
+            ) : staffRows.length === 0 ? (
+              <p className="text-xs text-muted-foreground">{formatUnavailableState('no_records')}</p>
+            ) : (
+              <div className="overflow-x-auto rounded-lg border border-border/80">
+                <table className="w-full min-w-[560px] border-collapse text-left text-xs">
+                  <thead>
+                    <tr className="border-b border-border/80 bg-muted/35 font-medium text-muted-foreground">
+                      <th scope="col" className="px-3 py-2">Nhân sự</th>
+                      <th scope="col" className="px-3 py-2 text-right">Hồ sơ phụ trách</th>
+                      <th scope="col" className="px-3 py-2 text-right">Công việc đang mở</th>
+                      <th scope="col" className="px-3 py-2 text-right">Đề xuất chờ nhận</th>
+                      <th scope="col" className="px-3 py-2 text-right">Hạn mức đề xuất/ngày</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-border/70">
+                    {staffRows.map(row => (
+                      <tr key={row.userId} className="hover:bg-muted/20">
+                        <td className="px-3 py-2 font-medium text-foreground">{row.displayName}</td>
+                        <td className="px-3 py-2 text-right tabular-nums text-foreground">{row.leadCount}</td>
+                        <td className="px-3 py-2 text-right tabular-nums text-foreground">{row.openWorkCount}</td>
+                        <td className="px-3 py-2 text-right tabular-nums text-muted-foreground">
+                          {row.pendingProposals === null ? formatUnavailableState('feature_disabled') : row.pendingProposals}
+                        </td>
+                        <td className="px-3 py-2 text-right tabular-nums text-muted-foreground">{row.dailyLimit}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+            <p className="text-[11px] text-muted-foreground">
+              Tổng hợp trên tối đa 100 hồ sơ và 100 công việc gần nhất trong phạm vi quyền truy cập. Đề xuất phân bổ chưa thay đổi người phụ trách cho đến khi nhân sự tiếp nhận.
+            </p>
+          </section>
+        )}
       </CardContent>
     </Card>
   );

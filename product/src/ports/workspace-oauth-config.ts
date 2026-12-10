@@ -49,6 +49,10 @@ export interface DeploymentOAuthClientConfig {
 export const WORKSPACE_OAUTH_CONFIG_STORE = Symbol('WORKSPACE_OAUTH_CONFIG_STORE');
 
 export type OAuthAppFamily = 'meta' | 'google-ads' | 'tiktok' | 'zalo-oa';
+export type WorkspaceCallbackOriginSource =
+  | 'deployment_public_base'
+  | 'local_development_loopback'
+  | 'unconfigured';
 export interface WorkspaceOAuthApp {
   readonly clientId: string;
   readonly clientSecret: string;
@@ -62,6 +66,7 @@ export interface WorkspaceOAuthAppSummary {
   readonly hasClientSecret: boolean;
   readonly hasDeveloperToken: boolean;
   readonly redirectBaseUrl: string | null;
+  readonly callbackOriginSource?: WorkspaceCallbackOriginSource;
   readonly callbackUrls: Readonly<Record<string, string>>;
 }
 export interface OAuthAuthorizationStateScope {

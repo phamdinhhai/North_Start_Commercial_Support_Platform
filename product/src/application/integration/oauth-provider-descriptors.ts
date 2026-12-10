@@ -1,4 +1,8 @@
-import type { DeploymentOAuthClientConfig, OAuthAppFamily } from '../../ports/workspace-oauth-config';
+import type {
+  DeploymentOAuthClientConfig,
+  OAuthAppFamily,
+  WorkspaceCallbackOriginSource,
+} from '../../ports/workspace-oauth-config';
 export type { DeploymentOAuthClientConfig } from '../../ports/workspace-oauth-config';
 import type { SourceConnection } from '../../ports/source-observation';
 import {
@@ -232,9 +236,30 @@ export const STRATEGIC_OAUTH_PROVIDERS: Readonly<Record<StrategicOAuthConnectorI
     }),
   });
 
+function resolveDeploymentModeToken(env: NodeJS.ProcessEnv): string {
+  return (env.DEPLOYMENT_MODE ?? env.APP_MODE ?? env.NODE_ENV ?? 'local').trim().toLowerCase();
+}
+
 function isLocalDeployment(env: NodeJS.ProcessEnv): boolean {
-  const mode = (env.DEPLOYMENT_MODE ?? env.APP_MODE ?? env.NODE_ENV ?? 'local').trim().toLowerCase();
+  const mode = resolveDeploymentModeToken(env);
   return mode === 'local' || mode === 'development' || mode === 'dev' || mode === 'test';
+}
+
+export function isLocalDevelopmentDeployment(env: NodeJS.ProcessEnv): boolean {
+  const mode = resolveDeploymentModeToken(env);
+  return mode === 'local' || mode === 'development' || mode === 'dev';
+}
+
+function parseLocalLoopbackPort(rawPort: string | undefined): number {
+  const trimmed = (rawPort ?? '').trim();
+  if (!/^\d{1,5}$/u.test(trimmed)) return 3000;
+  const parsed = Number(trimmed);
+  return Number.isInteger(parsed) && parsed >= 1 && parsed <= 65535 ? parsed : 3000;
+}
+
+export function resolveLocalDevelopmentLoopbackBase(env: NodeJS.ProcessEnv): string | null {
+  if (!isLocalDevelopmentDeployment(env)) return null;
+  return `http://127.0.0.1:${parseLocalLoopbackPort(env.PORT)}`;
 }
 
 export function parsePublicBaseUrl(env: NodeJS.ProcessEnv): string | null {
@@ -253,6 +278,29 @@ export function parsePublicBaseUrl(env: NodeJS.ProcessEnv): string | null {
     (parsed.hostname === '127.0.0.1' || parsed.hostname === 'localhost' || parsed.hostname === '[::1]');
   if (parsed.protocol !== 'https:' && !loopbackHttp) return null;
   return parsed.origin + parsed.pathname.replace(/\/+$/, '');
+}
+
+/**
+ * Environment-aware trusted callback origin resolver (CONTROLLED-PILOT-03 §19):
+ * - When `PUBLIC_BASE_URL` is explicitly set, only that exact validated origin is permitted (invalid value fails closed).
+ * - When `PUBLIC_BASE_URL` is unset in `local`/`development`/`dev`, derives trusted loopback `http://127.0.0.1:${PORT}` (1..65535, default 3000).
+ * - In `staging`, `production`, `pilot`, `sandbox`, and `test`, stays strictly fail-closed (`null`, `unconfigured`).
+ */
+export function resolveTrustedCallbackOrigin(env: NodeJS.ProcessEnv): {
+  readonly origin: string | null;
+  readonly source: WorkspaceCallbackOriginSource;
+} {
+  const rawPublic = (env.PUBLIC_BASE_URL ?? '').trim();
+  if (rawPublic) {
+    const parsed = parsePublicBaseUrl(env);
+    return parsed
+      ? { origin: parsed, source: 'deployment_public_base' }
+      : { origin: null, source: 'unconfigured' };
+  }
+  const loopback = resolveLocalDevelopmentLoopbackBase(env);
+  return loopback
+    ? { origin: loopback, source: 'local_development_loopback' }
+    : { origin: null, source: 'unconfigured' };
 }
 
 export function resolveProviderAuthorizeUrl(provider: StrategicOAuthProviderDefinition, env: NodeJS.ProcessEnv = process.env): string {

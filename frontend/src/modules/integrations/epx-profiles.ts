@@ -1,0 +1,292 @@
+/**
+ * Shared Provider-Profile-Driven EPX Metadata Contract (CONTROLLED-PILOT-03 §14–§27, §32–§33).
+ * Pure TypeScript (zero React imports) so Integration Center, Dynamic Connection Wizard,
+ * Connection Workspace, and unit tests all consume one authoritative capability & prerequisite model.
+ */
+
+export type PrerequisiteOwner =
+  | 'platform_operator'
+  | 'workspace_admin'
+  | 'provider_account_owner'
+  | 'system_managed';
+
+export type PrerequisiteState =
+  | 'satisfied'
+  | 'resolvable_inline'
+  | 'requires_external_provider'
+  | 'requires_platform_operator'
+  | 'policy_restricted'
+  | 'unsupported';
+
+export type ConnectionHealthState =
+  | 'not_connected'
+  | 'needs_setup'
+  | 'authenticating'
+  | 'needs_authorization'
+  | 'connected'
+  | 'syncing'
+  | 'paused'
+  | 'needs_reauthorization'
+  | 'partial_sync'
+  | 'incomplete_data'
+  | 'connection_failed'
+  | 'disconnected';
+
+export interface EpxBusinessCapability {
+  readonly id: string;
+  readonly label: string;
+  readonly summary: string;
+  readonly connectorIds: readonly string[];
+  readonly recommendedConnectorId: string;
+  readonly destinationLabel: string;
+  readonly destinationRoute: string;
+}
+
+export interface EpxPrerequisiteItem {
+  readonly id: string;
+  readonly title: string;
+  readonly owner: PrerequisiteOwner;
+  readonly state: PrerequisiteState;
+  readonly reason: string;
+  readonly nextAction: string;
+  readonly inlineAction?: 'configure_oauth_app' | 'enter_direct_token' | 'open_mcp_setup';
+}
+
+export interface EpxErrorRecoveryGuide {
+  readonly code: string;
+  readonly title: string;
+  readonly whatHappened: string;
+  readonly dataAffected: string;
+  readonly userCanResolve: boolean;
+  readonly nextStep: string;
+  readonly retrySafe: boolean;
+}
+
+export const PREREQUISITE_OWNER_LABELS: Readonly<Record<PrerequisiteOwner, string>> = {
+  platform_operator: 'Quản trị hạ tầng',
+  workspace_admin: 'Quản trị không gian làm việc',
+  provider_account_owner: 'Chủ tài khoản nền tảng',
+  system_managed: 'Hệ thống tự kiểm tra',
+};
+
+export const PREREQUISITE_STATE_LABELS: Readonly<Record<PrerequisiteState, string>> = {
+  satisfied: 'Đã sẵn sàng',
+  resolvable_inline: 'Hoàn tất ngay tại đây',
+  requires_external_provider: 'Cần xác nhận trên nền tảng ngoài',
+  requires_platform_operator: 'Cần Quản trị hạ tầng bật cấu hình',
+  policy_restricted: 'Bị giới hạn chính sách',
+  unsupported: 'Chưa hỗ trợ',
+};
+
+export const CONNECTION_HEALTH_LABELS: Readonly<Record<ConnectionHealthState, string>> = {
+  not_connected: 'Chưa kết nối',
+  needs_setup: 'Cần thiết lập',
+  authenticating: 'Đang xác thực',
+  needs_authorization: 'Cần cấp quyền',
+  connected: 'Đã kết nối',
+  syncing: 'Đang đồng bộ',
+  paused: 'Tạm dừng',
+  needs_reauthorization: 'Cần xác thực lại',
+  partial_sync: 'Đồng bộ một phần',
+  incomplete_data: 'Dữ liệu chưa đầy đủ',
+  connection_failed: 'Không thể kết nối',
+  disconnected: 'Đã ngắt kết nối',
+};
+
+export const EPX_PROVIDER_CAPABILITIES: Readonly<Record<string, readonly EpxBusinessCapability[]>> = {
+  pancake: [
+    {
+      id: 'pancake-conversations',
+      label: 'Đồng bộ hội thoại & ngữ cảnh khách hàng',
+      summary: 'Đưa hội thoại Fanpage/Zalo trên Pancake vào Hộp thư đa kênh và liên kết Khách hàng 360 (chỉ đọc).',
+      connectorIds: ['pancake-page-token-api', 'pancake-remote-mcp'],
+      recommendedConnectorId: 'pancake-page-token-api',
+      destinationLabel: 'Hộp thư đa kênh',
+      destinationRoute: '/inbox',
+    },
+    {
+      id: 'pancake-pos',
+      label: 'Nhập ngữ cảnh đơn hàng POS',
+      summary: 'Hiển thị quan sát đơn hàng, thanh toán và hoàn tiền POS trong Khách hàng 360 (không tự cộng doanh thu xác thực).',
+      connectorIds: ['pancake-pos-api', 'pancake-pos-mcp'],
+      recommendedConnectorId: 'pancake-pos-api',
+      destinationLabel: 'Khách hàng 360',
+      destinationRoute: '/customers',
+    },
+  ],
+  meta: [
+    {
+      id: 'meta-ads',
+      label: 'Báo cáo hiệu suất quảng cáo Meta',
+      summary: 'Đồng bộ chiến dịch, chi phí và chuyển đổi từ Tài khoản quảng cáo Meta vào màn hình Quảng cáo.',
+      connectorIds: ['meta-ads-oauth', 'meta-system-user-token', 'meta-ads-mcp'],
+      recommendedConnectorId: 'meta-ads-oauth',
+      destinationLabel: 'Quảng cáo & Chiến dịch',
+      destinationRoute: '/ads',
+    },
+    {
+      id: 'meta-leads',
+      label: 'Tiếp nhận biểu mẫu Lead Forms',
+      summary: 'Thu thập hồ sơ từ Meta Lead Ads vào luồng xác thực khách tiềm năng và cảnh báo trùng lặp.',
+      connectorIds: ['meta-lead-ads-oauth'],
+      recommendedConnectorId: 'meta-lead-ads-oauth',
+      destinationLabel: 'Khách tiềm năng',
+      destinationRoute: '/leads',
+    },
+  ],
+  'google-ads': [
+    {
+      id: 'google-ads-reporting',
+      label: 'Báo cáo hiệu suất chiến dịch Google Ads',
+      summary: 'Khám phá tài khoản MCC/khách hàng và nhập báo cáo chiến dịch có kiểm soát chỉ đọc.',
+      connectorIds: ['google-ads-oauth', 'google-ads-service-account', 'google-ads-mcp'],
+      recommendedConnectorId: 'google-ads-oauth',
+      destinationLabel: 'Quảng cáo & Chiến dịch',
+      destinationRoute: '/ads',
+    },
+  ],
+  'tiktok-ads': [
+    {
+      id: 'tiktok-ads-reporting',
+      label: 'Báo cáo chiến dịch & nhóm quảng cáo TikTok',
+      summary: 'Kết nối tài khoản nhà quảng cáo qua Remote MCP chính thức hoặc ứng dụng OAuth để theo dõi hiệu suất.',
+      connectorIds: ['tiktok-ads-mcp', 'tiktok-ads-oauth'],
+      recommendedConnectorId: 'tiktok-ads-mcp',
+      destinationLabel: 'Quảng cáo & Chiến dịch',
+      destinationRoute: '/ads',
+    },
+  ],
+  'zalo-oa': [
+    {
+      id: 'zalo-oa-conversations',
+      label: 'Đồng bộ hội thoại Zalo Official Account',
+      summary: 'Tiếp nhận hội thoại khách hàng từ Zalo OA doanh nghiệp vào Hộp thư đa kênh.',
+      connectorIds: ['zalo-oa-oauth'],
+      recommendedConnectorId: 'zalo-oa-oauth',
+      destinationLabel: 'Hộp thư đa kênh',
+      destinationRoute: '/inbox',
+    },
+  ],
+  'zalo-personal': [
+    {
+      id: 'zalo-personal-companion',
+      label: 'Hội thoại tài khoản cá nhân được phê duyệt riêng',
+      summary: 'Thu thập qua Local Companion cài trên máy trạm được cấp phép; không lưu mật khẩu trên máy chủ.',
+      connectorIds: ['zalo-personal-companion'],
+      recommendedConnectorId: 'zalo-personal-companion',
+      destinationLabel: 'Hộp thư đa kênh',
+      destinationRoute: '/inbox',
+    },
+  ],
+  hubspot: [
+    {
+      id: 'hubspot-interoperability',
+      label: 'Tương tác / Di trú CRM ngoài (Tùy chọn · Hoãn)',
+      summary: 'North Start là CRM gốc; chỉ dùng khi doanh nghiệp có nhu cầu di trú hoặc đối chiếu dữ liệu từ HubSpot.',
+      connectorIds: ['hubspot-private-app', 'hubspot-oauth'],
+      recommendedConnectorId: 'hubspot-private-app',
+      destinationLabel: 'Khách tiềm năng',
+      destinationRoute: '/leads',
+    },
+  ],
+};
+
+export const EPX_METHOD_BUSINESS_LABELS: Readonly<Record<string, { readonly label: string; readonly badge: string; readonly summary: string }>> = {
+  'pancake-page-token-api': { label: 'Sử dụng mã truy cập Trang (Page Token)', badge: 'Khuyến nghị · Chỉ đọc', summary: 'Nhập trực tiếp Page Access Token và chọn Trang cần đồng bộ.' },
+  'pancake-remote-mcp': { label: 'Kết nối dịch vụ MCP Pancake Chat', badge: 'Remote MCP chính thức', summary: 'Kết nối máy chủ Remote MCP chính thức của Pancake với danh sách công cụ chỉ đọc.' },
+  'pancake-pos-api': { label: 'Sử dụng API Key cửa hàng POS', badge: 'Khuyến nghị · Chỉ đọc', summary: 'Nhập API Key cửa hàng Pancake POS để nhập ngữ cảnh đơn hàng và thanh toán.' },
+  'pancake-pos-mcp': { label: 'Kết nối dịch vụ MCP Pancake POS', badge: 'Remote MCP chính thức', summary: 'Đọc dữ liệu đơn hàng qua máy chủ Remote MCP chính thức của Pancake POS.' },
+  'meta-ads-oauth': { label: 'Đăng nhập tài khoản Meta (OAuth)', badge: 'Khuyến nghị', summary: 'Cấp quyền trực tiếp từ tài khoản quảng cáo Meta và chọn tài khoản cần đồng bộ.' },
+  'meta-system-user-token': { label: 'Sử dụng System User Token', badge: 'Không cần chuyển hướng trình duyệt', summary: 'Dùng mã truy cập System User từ Meta Business Manager để đồng bộ ổn định.' },
+  'meta-lead-ads-oauth': { label: 'Đăng nhập tài khoản Meta (Lead Forms)', badge: 'Khuyến nghị', summary: 'Cấp quyền đọc Trang & Biểu mẫu Lead Ads để đưa khách tiềm năng vào CRM.' },
+  'meta-ads-mcp': { label: 'Kết nối dịch vụ MCP Meta Ads', badge: 'Remote MCP chính thức', summary: 'Kết nối Remote MCP của Meta bằng OAuth hoặc System User Bearer Token.' },
+  'google-ads-oauth': { label: 'Đăng nhập tài khoản Google Ads', badge: 'Khuyến nghị', summary: 'Cấp quyền đọc tài khoản Google Ads và khám phá tài khoản MCC tự động.' },
+  'google-ads-service-account': { label: 'Kết nối tài khoản dịch vụ (Service Account)', badge: 'Dành cho hạ tầng nội bộ', summary: 'Sử dụng thông tin Service Account được cấp quyền trên Google Ads Manager.' },
+  'google-ads-mcp': { label: 'Kết nối dịch vụ MCP Google Ads', badge: 'Self-hosted MCP Sidecar', summary: 'Kết nối dịch vụ MCP Google Ads do tổ chức tự triển khai qua HTTPS nội bộ được phê duyệt.' },
+  'tiktok-ads-mcp': { label: 'Kết nối dịch vụ MCP TikTok Ads', badge: 'Khuyến nghị · Remote MCP chính thức', summary: 'Hỗ trợ đăng ký tự động (không cần tạo App trước) hoặc Bearer Token chỉ đọc.' },
+  'tiktok-ads-oauth': { label: 'Đăng nhập tài khoản TikTok Business', badge: 'Ứng dụng doanh nghiệp', summary: 'Dùng ứng dụng TikTok Marketing API của doanh nghiệp để ủy quyền tài khoản nhà quảng cáo.' },
+  'zalo-oa-oauth': { label: 'Đăng nhập Zalo Official Account', badge: 'Khuyến nghị', summary: 'Cấp quyền đọc hội thoại và sự kiện từ Zalo OA doanh nghiệp.' },
+  'zalo-personal-companion': { label: 'Ghép nối Local Companion trên máy trạm', badge: 'Giới hạn chính sách', summary: 'Chạy trên máy trạm được phê duyệt riêng; không thu thập mật khẩu cá nhân.' },
+  'hubspot-private-app': { label: 'Sử dụng Private App Token', badge: 'Tùy chọn · Hoãn', summary: 'Kết nối một chiều để đối chiếu hoặc di trú dữ liệu từ HubSpot.' },
+  'hubspot-oauth': { label: 'Đăng nhập tài khoản HubSpot', badge: 'Tùy chọn · Hoãn', summary: 'Ủy quyền OAuth cho kịch bản di trú dữ liệu tùy chọn.' },
+};
+
+export const EPX_SYNC_WINDOWS = [
+  { value: 7, label: '7 ngày gần nhất (Nhanh · Khuyến nghị thử nghiệm)' },
+  { value: 30, label: '30 ngày gần nhất (Tiêu chuẩn)' },
+  { value: 90, label: '90 ngày gần nhất (Dữ liệu lịch sử có giới hạn)' },
+] as const;
+
+export function formatSyncOutcomeSummary(stats: {
+  readonly fetched?: number;
+  readonly persisted?: number;
+  readonly revised?: number;
+  readonly duplicates?: number;
+  readonly quarantined?: number;
+  readonly failed?: number;
+}): string {
+  const fetched = stats.fetched ?? (stats.persisted ?? 0) + (stats.duplicates ?? 0) + (stats.failed ?? 0);
+  const parts: string[] = [`${stats.persisted ?? 0} bản ghi mới`];
+  if ((stats.revised ?? 0) > 0) parts.push(`${stats.revised} bản ghi cập nhật`);
+  if ((stats.duplicates ?? 0) > 0) parts.push(`${stats.duplicates} bản ghi đã tồn tại`);
+  const needsCheck = (stats.quarantined ?? 0) + (stats.failed ?? 0);
+  if (needsCheck > 0) parts.push(`${needsCheck} bản ghi cần kiểm tra`);
+  return `Đã nhận ${fetched} bản ghi: ${parts.join(', ')}.`;
+}
+
+export function resolveEpxErrorRecovery(code?: string | null, fallbackMessage?: string): EpxErrorRecoveryGuide {
+  const normalized = (code ?? '').trim().toUpperCase();
+  if (normalized.includes('OAUTH_APP_NOT_CONFIGURED') || normalized.includes('NOT_CONFIGURED')) {
+    return {
+      code: normalized || 'APP_CONFIG_REQUIRED',
+      title: 'Chưa cấu hình ứng dụng OAuth cho không gian làm việc',
+      whatHappened: 'Phương thức đăng nhập OAuth cần Client ID & Client Secret của ứng dụng nhà cung cấp.',
+      dataAffected: 'Không. Dữ liệu CRM hiện có hoàn toàn không bị ảnh hưởng.',
+      userCanResolve: true,
+      nextStep: 'Nhập thông tin ứng dụng ngay trong bước thiết lập hiện tại hoặc chuyển sang phương thức mã truy cập trực tiếp.',
+      retrySafe: true,
+    };
+  }
+  if (normalized.includes('PROVIDER_EXECUTION_DISABLED') || normalized.includes('DISABLED')) {
+    return {
+      code: normalized || 'PROVIDER_EXECUTION_DISABLED',
+      title: 'Chế độ kết nối nền tảng live đang tắt',
+      whatHappened: 'Môi trường hiện tại đang khóa gọi ra nền tảng bên ngoài theo chính sách vận hành an toàn.',
+      dataAffected: 'Không. Dữ liệu đã lưu trong North Start vẫn truy cập bình thường.',
+      userCanResolve: false,
+      nextStep: 'Bạn vẫn có thể lưu sẵn cấu hình ứng dụng OAuth tại đây; liên hệ Quản trị hạ tầng để bật chế độ kết nối khi sẵn sàng.',
+      retrySafe: true,
+    };
+  }
+  if (normalized.includes('PUBLIC_BASE_URL') || normalized.includes('REDIRECT')) {
+    return {
+      code: normalized || 'CALLBACK_ORIGIN_MISSING',
+      title: 'Thiếu địa chỉ gọi lại tin cậy của hệ thống',
+      whatHappened: 'Máy chủ chưa xác định được URL gọi lại công khai được phép cho luồng đăng nhập trình duyệt.',
+      dataAffected: 'Không ảnh hưởng dữ liệu hiện tại.',
+      userCanResolve: false,
+      nextStep: 'Yêu cầu Quản trị hạ tầng cấu hình PUBLIC_BASE_URL, hoặc chuyển ngay sang kết nối bằng mã truy cập / MCP.',
+      retrySafe: true,
+    };
+  }
+  if (normalized.includes('RATE_LIMIT') || normalized === '429') {
+    return {
+      code: normalized,
+      title: 'Nền tảng bên ngoài đang giới hạn tần suất gọi',
+      whatHappened: 'Số lượng yêu cầu vượt hạn mức tạm thời của nhà cung cấp.',
+      dataAffected: 'Không. Điểm đồng bộ trước đó đã được bảo toàn an toàn.',
+      userCanResolve: true,
+      nextStep: 'Chờ vài phút và nhấn Thử đồng bộ lại — hệ thống sẽ tiếp tục đúng điểm dừng trước đó.',
+      retrySafe: true,
+    };
+  }
+  return {
+    code: normalized || 'CONNECTION_ERROR',
+    title: 'Không thể hoàn tất bước kết nối',
+    whatHappened: fallbackMessage || 'Yêu cầu xác thực hoặc đồng bộ chưa thành công.',
+    dataAffected: 'Không. Dữ liệu CRM và lịch sử đã đồng bộ trước đó vẫn được giữ nguyên.',
+    userCanResolve: true,
+    nextStep: 'Kiểm tra lại mã truy cập, phạm vi quyền đã cấp hoặc thử lại bước này mà không cần tạo lại kết nối từ đầu.',
+    retrySafe: true,
+  };
+}

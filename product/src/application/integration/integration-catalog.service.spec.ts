@@ -436,4 +436,20 @@ describe('IntegrationCatalogService', () => {
       }
     }
   });
+
+  it('honestly classifies Google Ads Self-hosted MCP Sidecar and TikTok Official Remote MCP prerequisites (§14, §22)', async () => {
+    const service = new IntegrationCatalogService(null, {
+      deploymentMode: 'development',
+      providerExecutionMode: 'synthetic',
+      liveProvidersAuthorized: false,
+    });
+    const catalog = await service.list(admin);
+    const byId = new Map(catalog.providers.map((p) => [p.id, p]));
+
+    expect(byId.get('google-ads')?.requirementsSummary).toContain('Self-hosted Google Ads MCP Sidecar');
+    expect(byId.get('tiktok')?.requirementsSummary).toContain('TikTok Ads Official Remote MCP');
+    expect(byId.get('meta')?.requirementsSummary).toContain('Remote MCP');
+    expect(byId.get('pancake')?.requirementsSummary).toContain('Official Remote MCP');
+    expect(byId.get('hubspot')?.requirementsSummary).toContain('ADR-013');
+  });
 });

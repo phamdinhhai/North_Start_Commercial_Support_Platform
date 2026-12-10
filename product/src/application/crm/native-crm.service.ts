@@ -199,6 +199,7 @@ export class NativeCrmService {
   }
 
   private async canSalesAccessCustomer(authed: AuthContext, detail: CrmCustomerDetail, cache: Map<string, boolean>): Promise<boolean> {
+    if (detail.customer.createdBy === authed.userId) return true;
     const candidateLeadIds = new Set<string>([...detail.linkedLeadIds, ...detail.deals.map((d) => d.leadId)]);
     for (const leadId of candidateLeadIds) {
       if (await this.canAccessLeadId(authed, leadId, cache)) return true;
@@ -226,7 +227,11 @@ export class NativeCrmService {
       if (visible.length >= requestedLimit) break;
       const detail = await this.store.getCustomerDetail(authed.workspaceId, customer.id);
       if (detail && (await this.canSalesAccessCustomer(authed, detail, leadCache))) {
-        visible.push(customer);
+        const visibleLeadIds: string[] = [];
+        for (const leadId of detail.linkedLeadIds) {
+          if (await this.canAccessLeadId(authed, leadId, leadCache)) visibleLeadIds.push(leadId);
+        }
+        visible.push(Object.freeze({ ...customer, linkedLeadIds: Object.freeze(visibleLeadIds) }));
       }
     }
     return { items: visible };

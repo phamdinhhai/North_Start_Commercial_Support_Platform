@@ -1,5 +1,6 @@
-import { Activity, Plug, RefreshCw, ShieldCheck, Wrench } from 'lucide-react';
+import { Activity, ExternalLink, KeyRound, Plug, RefreshCw, Settings2, ShieldCheck, Wrench } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import { Link, useLocation } from 'react-router';
 import { HttpError } from 'ra-core';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -9,12 +10,16 @@ import { formatUnavailableState } from '@/design-system/terminology';
 import { ErrorNotice, useRemote } from '@/app/shared';
 import { northStart, NorthStartPermissionProvider, useSession } from '@/providers/north-start';
 import type { IntegrationSyncResponse } from '@/api/types';
-import { ConnectionJobsPanel, type ConnectionJobsSummary } from './ConnectionJobsPanel';
+import { ConnectionJobsPanel, destinationForProvider, type ConnectionJobsSummary } from './ConnectionJobsPanel';
 import { SyntheticProviderReadPanel } from './SyntheticProviderReadPanel';
 import { GovernedTagFixturePanel } from './GovernedTagFixturePanel';
 import { MetaLeadQualificationPanel } from './MetaLeadQualificationPanel';
 import { MetaPreLeadReview } from './MetaPreLeadReview';
 import { ProviderCatalog } from './ProviderCatalog';
+import { IntegrationAppConfigDrawer } from './IntegrationAppConfigDrawer';
+import { EpxInlineAppConfig, OAUTH_FAMILY_OPTIONS } from './EpxInlineAppConfig';
+import { deriveConnectionHealth, EpxConnectionWorkspace } from './EpxConnectionWorkspace';
+import { CONNECTION_HEALTH_LABELS, formatSyncOutcomeSummary } from './epx-profiles';
 
 const apiSurfaceNames: ReadonlyMap<string, string> = new Map([
   ['tiktok-marketing', 'TikTok Marketing'], ['google-ads', 'Google Ads'], ['pancake-pos', 'Pancake POS'],
@@ -26,6 +31,7 @@ const apiSurfaceNames: ReadonlyMap<string, string> = new Map([
 ]);
 const browserSurfaces = new Set(['pancake-conversations', 'meta-ads', 'hubspot-crm']);
 const enrollmentStates = { active: 'Còn hiệu lực', expired: 'Hết hạn', revoked: 'Đã thu hồi' };
+type IntegrationTab = 'connections' | 'discover' | 'sync' | 'oauth-apps';
 
 interface EnrollmentHealth {
   readonly enrollmentId: string; readonly providerSurface: string;
@@ -54,15 +60,7 @@ function formatSyncFailure(cause: unknown): string {
   return cause instanceof Error ? cause.message : 'Lỗi mạng khi kích hoạt đồng bộ.';
 }
 
-function SyncHealthRow({
-  stream,
-  isAdmin,
-  onRefresh,
-}: {
-  readonly stream: SyncHealth;
-  readonly isAdmin: boolean;
-  readonly onRefresh: () => void;
-}) {
+function SyncHealthRow({ stream, isAdmin, onRefresh }: { readonly stream: SyncHealth; readonly isAdmin: boolean; readonly onRefresh: () => void }) {
   const [pending, setPending] = useState(false);
   const [syncResult, setSyncResult] = useState<IntegrationSyncResponse | null>(null);
   const [error, setError] = useState('');
@@ -70,100 +68,55 @@ function SyncHealthRow({
 
   async function control(command: 'pause' | 'resume' | 'recover' | 'revoke') {
     if (pending || (command === 'revoke' && (!stream.canRevoke || !window.confirm('Thu hồi vĩnh viễn luồng đồng bộ này?')))) return;
-    const session = northStart.generation;
-    setPending(true);
-    setError('');
+    const ticket = northStart.generation; setPending(true); setError('');
     try {
       await northStart.request('/v1/source-integrations/sync-health/' + encodeURIComponent(stream.streamId) + '/control', {
         method: 'POST', body: JSON.stringify({ action: command }), redirectOnForbidden: false,
       });
-      if (session === northStart.generation) onRefresh();
-    } catch (cause) {
-      if (session === northStart.generation) setError(cause instanceof Error ? cause.message : 'CONTROL_UNAVAILABLE');
-    } finally {
-      if (session === northStart.generation) setPending(false);
-    }
+      if (ticket === northStart.generation) onRefresh();
+    } catch (cause) { if (ticket === northStart.generation) setError(cause instanceof Error ? cause.message : 'CONTROL_UNAVAILABLE'); }
+    finally { if (ticket === northStart.generation) setPending(false); }
   }
 
   async function syncNow() {
     if (pending || !stream.connectionId) return;
-    const session = northStart.generation;
-    setPending(true);
-    setError('');
+    const ticket = northStart.generation; setPending(true); setError('');
     try {
-      const response = await northStart.request<IntegrationSyncResponse>(
-        `/v1/integrations/connections/${encodeURIComponent(stream.connectionId)}/sync`,
-        {
-          method: 'POST',
-          body: JSON.stringify({ idempotencyKey: crypto.randomUUID(), mode: 'manual' }),
-          redirectOnForbidden: false,
-        },
-      );
-      if (session === northStart.generation) {
-        setSyncResult(response);
-        onRefresh();
-      }
-    } catch (cause) {
-      if (session === northStart.generation) setError(formatSyncFailure(cause));
-    } finally {
-      if (session === northStart.generation) setPending(false);
-    }
+      const res = await northStart.request<IntegrationSyncResponse>(`/v1/integrations/connections/${encodeURIComponent(stream.connectionId)}/sync`, {
+        method: 'POST', body: JSON.stringify({ idempotencyKey: crypto.randomUUID(), mode: 'manual' }), redirectOnForbidden: false,
+      });
+      if (ticket === northStart.generation) { setSyncResult(res); onRefresh(); }
+    } catch (cause) { if (ticket === northStart.generation) setError(formatSyncFailure(cause)); }
+    finally { if (ticket === northStart.generation) setPending(false); }
   }
 
   return (
     <div className="mb-3 rounded-lg border p-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="flex items-center gap-2 text-sm font-semibold">
-          <PlatformLogo platform={stream.provider} size="sm" />
-          <span>{stream.provider}</span>
-        </p>
-        <StatusChip
-          label={stream.state}
-          tone={stream.state === 'ACTIVE' || stream.state === 'IDLE' ? 'success' : stream.state === 'REVOKED' || stream.failureCode ? 'danger' : 'info'}
-        />
+        <p className="flex items-center gap-2 text-sm font-semibold"><PlatformLogo platform={stream.provider} size="sm" /><span>{stream.provider}</span></p>
+        <StatusChip label={stream.state} tone={stream.state === 'ACTIVE' || stream.state === 'IDLE' ? 'success' : stream.state === 'REVOKED' || stream.failureCode ? 'danger' : 'info'} />
       </div>
-      <dl className="mt-2 space-y-1 break-words text-xs text-muted-foreground">
-        {stream.configuredCadenceMs != null &&
-          <div><dt className="inline font-medium">Chu kỳ đã cấu hình </dt><dd className="inline">{stream.configuredCadenceMs / 1000} s</dd></div>}
-        {stream.nextScheduledAt &&
-          <div><dt className="inline font-medium">Lịch chạy sớm nhất </dt><dd className="inline">{stream.nextScheduledAt}</dd></div>}
-        {stream.accessState &&
-          <div><dt className="inline font-medium">Trạng thái quyền </dt><dd className="inline">{stream.accessState}</dd></div>}
-        <div><dt className="inline font-medium">Lần đồng bộ gần nhất </dt><dd className="inline">{stream.lastAttemptedAt ?? 'Chưa ghi nhận'}</dd></div>
-        <div><dt className="inline font-medium">Dữ liệu xác nhận gần nhất </dt><dd className="inline">{stream.lastCommittedAt ?? 'Chưa ghi nhận'}</dd></div>
-        <div><dt className="inline font-medium">Quan sát gần nhất </dt><dd className="inline">{stream.lastObservationCommittedAt ?? 'Chưa ghi nhận'}</dd></div>
-        <div><dt className="inline font-medium">Số lần thử lại </dt><dd className="inline">{stream.retryCount}</dd></div>
-        {stream.nextRetryAt && <div><dt className="inline font-medium">Có thể thử lại từ </dt><dd className="inline">{stream.nextRetryAt}</dd></div>}
-        {stream.failureCode && <div><dt className="inline font-medium">Lỗi gần nhất </dt><dd className="inline">{stream.failureCode}</dd></div>}
-        {stream.failureCode && stream.replayAvailability === 'AUTHORIZED_PAGE_KEY_REPLAY_ONLY' &&
-          <div><dt className="inline font-medium">Khôi phục </dt><dd className="inline">Phát lại theo khóa trang với quyền phù hợp</dd></div>}
-        <div><dt className="inline font-medium">Độ đầy đủ / độ trễ </dt><dd className="inline">Chưa xác định ({stream.completeness}) / {stream.lag}</dd></div>
+      <dl className="mt-2 grid gap-1 break-words text-xs text-muted-foreground sm:grid-cols-2">
+        {stream.configuredCadenceMs != null && <div><dt className="inline font-medium">Chu kỳ: </dt><dd className="inline">{stream.configuredCadenceMs / 1000}s</dd></div>}
+        {stream.nextScheduledAt && <div><dt className="inline font-medium">Lịch sớm nhất: </dt><dd className="inline">{stream.nextScheduledAt}</dd></div>}
+        <div><dt className="inline font-medium">Đồng bộ gần nhất: </dt><dd className="inline">{stream.lastAttemptedAt ?? 'Chưa ghi nhận'}</dd></div>
+        <div><dt className="inline font-medium">Xác nhận gần nhất: </dt><dd className="inline">{stream.lastCommittedAt ?? 'Chưa ghi nhận'}</dd></div>
+        <div><dt className="inline font-medium">Bản ghi / Cách ly: </dt><dd className="inline">{stream.localReceiptCount ?? 'Chưa xác định'} / {stream.quarantineCount ?? 'Chưa xác định'}</dd></div>
+        <div><dt className="inline font-medium">Độ đầy đủ / Trễ: </dt><dd className="inline">{stream.completeness} / {stream.lag}</dd></div>
+        {stream.failureCode && <div className="sm:col-span-2 text-rose-700"><dt className="inline font-medium">Lỗi gần nhất: </dt><dd className="inline">{stream.failureCode}</dd></div>}
       </dl>
-      <p className="mt-2 text-xs text-muted-foreground">
-        Bản ghi đã nhận: {stream.localReceiptCount ?? 'Chưa xác định'} · Cách ly: {stream.quarantineCount ?? 'Chưa xác định'} · Khoảng trống: {stream.gapStatus}
-      </p>
       <div className="mt-3 flex flex-wrap gap-2">
         {isAdmin && stream.connectionId && stream.state !== 'REVOKED' && (
           <Button type="button" variant="outline" size="sm" disabled={pending} onClick={() => void syncNow()}>
-            <RefreshCw className="mr-1.5 size-3.5" aria-hidden="true" />
-            {pending ? 'Đang gửi…' : 'Đồng bộ ngay'}
+            <RefreshCw className="mr-1.5 size-3.5" aria-hidden="true" />{pending ? 'Đang gửi…' : 'Đồng bộ ngay'}
           </Button>
         )}
-        {action && (
-          <Button type="button" variant="outline" size="sm" disabled={pending} onClick={() => { void control(action); }}>
-            {{ pause: 'Tạm dừng', resume: 'Tiếp tục', recover: 'Khôi phục sau khi kết nối lại' }[action]}
-          </Button>
-        )}
-        {stream.canRevoke && (
-          <Button type="button" variant="outline" size="sm" disabled={pending} onClick={() => { void control('revoke'); }}>
-            Thu hồi luồng
-          </Button>
-        )}
+        {action && <Button type="button" variant="outline" size="sm" disabled={pending} onClick={() => { void control(action); }}>{{ pause: 'Tạm dừng', resume: 'Tiếp tục', recover: 'Khôi phục' }[action]}</Button>}
+        {stream.canRevoke && <Button type="button" variant="outline" size="sm" disabled={pending} onClick={() => { void control('revoke'); }}>Thu hồi luồng</Button>}
       </div>
       {syncResult && (
-        <p role="status" aria-live="polite" className="mt-2 rounded-md bg-muted/50 px-2.5 py-1.5 text-xs text-foreground">
-          Trạng thái: <strong>{syncResult.state}</strong> · Chế độ: <strong>{syncResult.executionMode}</strong>
-          {' · '}Bản ghi: <strong>{syncResult.recordsAcquired ?? 'UNKNOWN'}</strong> (độ đầy đủ {syncResult.completeness}). {syncResult.nextAction}
+        <p aria-live="polite" className="mt-2 rounded-md bg-muted/50 px-2.5 py-1.5 text-xs text-foreground">
+          {formatSyncOutcomeSummary({ fetched: syncResult.recordsAcquired ?? 0, persisted: syncResult.recordsAcquired ?? 0 })} {syncResult.nextAction}
         </p>
       )}
       {error && <div className="mt-2"><ErrorNotice message={error} /></div>}
@@ -172,305 +125,295 @@ function SyncHealthRow({
 }
 
 function EnrollmentRows({ enrollments }: { enrollments: readonly EnrollmentHealth[] }) {
-  return enrollments.map(enrollment => (
-    <div key={enrollment.enrollmentId} className="mt-3 rounded-lg border p-3 text-sm">
-      <p className="flex items-center gap-2 font-semibold"><PlatformLogo platform={enrollment.providerSurface} size="sm" /><span>{apiSurfaceNames.get(enrollment.providerSurface) ?? enrollment.providerSurface}</span></p>
-      <p className="mt-2 text-xs text-muted-foreground">
-        Enrollment {enrollmentStates[enrollment.transport.state] ?? 'UNKNOWN'}
-        {' · '}{enrollment.delivery.receiptCount} receipt
-        {' · '}Độ đầy đủ {enrollment.completeness}
-      </p>
+  return enrollments.map(e => (
+    <div key={e.enrollmentId} className="mt-3 rounded-lg border p-3 text-sm">
+      <p className="flex items-center gap-2 font-semibold"><PlatformLogo platform={e.providerSurface} size="sm" /><span>{apiSurfaceNames.get(e.providerSurface) ?? e.providerSurface}</span></p>
+      <p className="mt-2 text-xs text-muted-foreground">Enrollment {enrollmentStates[e.transport.state] ?? 'UNKNOWN'} · {e.delivery.receiptCount} receipt · Độ đầy đủ {e.completeness}</p>
     </div>
   ));
 }
 
 export function IntegrationsPage() {
   const { generation, session } = useSession();
-  const [catalogRevision, setCatalogRevision] = useState(0);
-  return (
-    <div className="space-y-6">
-      <PageHeader
-        eyebrow="Quản trị · Kênh kết nối"
-        title="Trung tâm tích hợp"
-        description="Kết nối kênh hội thoại, nền tảng quảng cáo và đơn hàng POS vào North Start. Mọi kết nối được kiểm soát quyền chỉ đọc và theo dõi trạng thái tập trung."
-      />
-      <ProviderCatalog key={generation} onConnected={() => setCatalogRevision(v => v + 1)} />
-      {session.sourceIntegration && <WorkspaceIntegrations key={`${generation}-${catalogRevision}`} />}
-    </div>
-  );
-}
-
-function WorkspaceIntegrations() {
-  const { session, generation } = useSession();
+  const location = useLocation();
   const manage = NorthStartPermissionProvider.canManage(session);
   const admin = NorthStartPermissionProvider.canAdmin(session);
-  const [receiptRevision, setReceiptRevision] = useState(0);
+  const hasOAuthReturn = /[?&](oauthGrant|oauthError)=/.test(location.search);
+
+  const [revision, setRevision] = useState(0);
+  const [activeTab, setActiveTab] = useState<IntegrationTab>('discover');
+  const [userSelectedTab, setUserSelectedTab] = useState(false);
+  const [managedConnectionId, setManagedConnectionId] = useState<string | null>(null);
+  const [reconnectProviderId, setReconnectProviderId] = useState<string | undefined>(undefined);
+  const [selectedOAuthFamily, setSelectedOAuthFamily] = useState<string>(OAUTH_FAMILY_OPTIONS[0].family);
   const [showDiagnostics, setShowDiagnostics] = useState(false);
   const [showTagTools, setShowTagTools] = useState(false);
-  const sync = useRemote<{ workspaceId: string; items: readonly SyncHealth[]; truncated: boolean }>(
-    manage ? '/v1/source-integrations/sync-health' : null, receiptRevision);
-  const syncReport = manage && sync.data?.workspaceId === session.context?.workspaceId ? sync.data : undefined;
-  const connections = useRemote<{ items: readonly ConnectionJobsSummary[] }>(
-    admin ? '/v1/source-integrations/connections' : null, receiptRevision);
-  const [hybridState, setHybridState] = useState<{
-    data?: ConnectorHealthReport;
-    loading: boolean;
-    disabled: boolean;
-    error?: string;
-  }>({ loading: false, disabled: false });
 
+  const sourceEnabled = Boolean(session.sourceIntegration);
+  const sync = useRemote<{ workspaceId: string; items: readonly SyncHealth[]; truncated: boolean }>(sourceEnabled && manage ? '/v1/source-integrations/sync-health' : null, revision);
+  const syncReport = manage && sync.data?.workspaceId === session.context?.workspaceId ? sync.data : undefined;
+  const connections = useRemote<{ items: readonly ConnectionJobsSummary[] }>(sourceEnabled && admin ? '/v1/source-integrations/connections' : null, revision);
+  const connectionList = connections.data?.items ?? [];
+  const activeConnections = connectionList.filter(item => item.status === 'active');
+
+  useEffect(() => { setManagedConnectionId(null); setUserSelectedTab(false); setActiveTab('discover'); }, [generation]);
   useEffect(() => {
-    if (!manage || !showDiagnostics) {
-      setHybridState({ loading: false, disabled: false });
-      return;
-    }
+    if (hasOAuthReturn) { setActiveTab('discover'); return; }
+    if (!userSelectedTab && !connections.loading) setActiveTab(connectionList.length > 0 ? 'connections' : 'discover');
+  }, [connectionList.length, connections.loading, userSelectedTab, hasOAuthReturn]);
+
+  const [hybridState, setHybridState] = useState<{ data?: ConnectorHealthReport; loading: boolean; disabled: boolean; error?: string }>({ loading: false, disabled: false });
+  useEffect(() => {
+    if (!sourceEnabled || !manage || !showDiagnostics) { setHybridState({ loading: false, disabled: false }); return; }
     let alive = true;
     const controller = new AbortController();
     setHybridState({ loading: true, disabled: false });
-    northStart
-      .request<ConnectorHealthReport>('/v1/integration/health', {
-        signal: controller.signal,
-        redirectOnForbidden: false,
-      })
-      .then(data => {
-        if (alive) setHybridState({ data, loading: false, disabled: false });
-      })
+    northStart.request<ConnectorHealthReport>('/v1/integration/health', { signal: controller.signal, redirectOnForbidden: false })
+      .then(data => { if (alive) setHybridState({ data, loading: false, disabled: false }); })
       .catch(cause => {
-        if (!alive) return;
-        if (cause instanceof DOMException && cause.name === 'AbortError') return;
-        if (cause instanceof HttpError && cause.status === 404) {
-          setHybridState({ loading: false, disabled: true });
-          return;
-        }
-        setHybridState({
-          loading: false,
-          disabled: false,
-          error: cause instanceof Error ? cause.message : 'Không thể tải báo cáo đo lường AIL.',
-        });
+        if (!alive || (cause instanceof DOMException && cause.name === 'AbortError')) return;
+        if (cause instanceof HttpError && cause.status === 404) { setHybridState({ loading: false, disabled: true }); return; }
+        setHybridState({ loading: false, disabled: false, error: cause instanceof Error ? cause.message : 'Không thể tải báo cáo đo lường AIL.' });
       });
-    return () => {
-      alive = false;
-      controller.abort();
-    };
-  }, [manage, showDiagnostics, receiptRevision, generation]);
+    return () => { alive = false; controller.abort(); };
+  }, [sourceEnabled, manage, showDiagnostics, revision, generation]);
 
   const report = manage && hybridState.data?.workspaceId === session.context?.workspaceId ? hybridState.data : undefined;
   const enrollments = report?.enrollments ?? [];
-  const apiEnrollments = enrollments.filter(enrollment => apiSurfaceNames.has(enrollment.providerSurface));
-  const browserEnrollments = enrollments.filter(enrollment => browserSurfaces.has(enrollment.providerSurface));
-  const otherEnrollments = enrollments.filter(enrollment =>
-    !apiSurfaceNames.has(enrollment.providerSurface) && !browserSurfaces.has(enrollment.providerSurface));
-  const activeConnections = (connections.data?.items ?? []).filter(item => item.status === 'active');
+  const apiEnrollments = enrollments.filter(e => apiSurfaceNames.has(e.providerSurface));
+  const browserEnrollments = enrollments.filter(e => browserSurfaces.has(e.providerSurface));
+  const otherEnrollments = enrollments.filter(e => !apiSurfaceNames.has(e.providerSurface) && !browserSurfaces.has(e.providerSurface));
+  const managedConnection = connectionList.find(c => c.id === managedConnectionId) ?? null;
+  const activeOAuthOption = OAUTH_FAMILY_OPTIONS.find(o => o.family === selectedOAuthFamily) ?? OAUTH_FAMILY_OPTIONS[0];
 
   const summaryMetrics = [
     {
-      key: 'active-connections',
-      label: 'Nền tảng đã kết nối',
+      key: 'active-connections', label: 'Nền tảng đã kết nối',
       value: admin ? activeConnections.length : formatUnavailableState('permission_restricted'),
-      hint: admin
-        ? (activeConnections.length > 0 ? 'Đang hoạt động trong không gian làm việc' : formatUnavailableState('not_connected'))
-        : 'Cần quyền Quản trị viên',
+      hint: admin ? (activeConnections.length > 0 ? `${connectionList.length} kết nối trong workspace` : formatUnavailableState('not_connected')) : 'Cần quyền Quản trị viên',
       tone: (admin && activeConnections.length > 0 ? 'success' : 'neutral') as 'success' | 'neutral',
     },
     {
-      key: 'sync-streams',
-      label: 'Luồng đồng bộ đang theo dõi',
-      value: manage
-        ? (syncReport ? syncReport.items.length : sync.loading ? '…' : formatUnavailableState('not_synced'))
-        : formatUnavailableState('permission_restricted'),
-      hint: manage ? 'Phản ánh tình trạng đồng bộ dữ liệu nguồn' : 'Cần quyền Quản lý hoặc Quản trị viên',
+      key: 'sync-streams', label: 'Luồng đồng bộ đang theo dõi',
+      value: manage ? (syncReport ? syncReport.items.length : sync.loading ? '…' : formatUnavailableState('not_synced')) : formatUnavailableState('permission_restricted'),
+      hint: manage ? 'Tách biệt trạng thái kết nối và độ mới dữ liệu' : 'Cần quyền Quản lý hoặc Quản trị viên',
       tone: 'info' as const,
     },
   ];
-
   const diagnosticMetrics = [
     { label: 'Tổng kết nối synthetic', value: admin ? connections.data?.items?.length ?? (connections.loading ? '…' : 'Chưa xác định') : 'Quyền Admin' },
-    { label: 'Receipt API synthetic', value: report
-      ? apiEnrollments.reduce((total, enrollment) => total + enrollment.delivery.receiptCount, 0)
-      : manage ? (hybridState.disabled ? 'Tắt (Live)' : hybridState.loading ? '…' : 'Chưa xác định') : 'Quyền quản lý' },
-    { label: 'Receipt Browser Companion', value: report
-      ? browserEnrollments.reduce((total, enrollment) => total + enrollment.delivery.receiptCount, 0)
-      : manage ? (hybridState.disabled ? 'Tắt (Live)' : hybridState.loading ? '…' : 'Chưa xác định') : 'Quyền quản lý' },
+    { label: 'Receipt API synthetic', value: report ? apiEnrollments.reduce((t, e) => t + e.delivery.receiptCount, 0) : manage ? (hybridState.disabled ? 'Tắt (Live)' : hybridState.loading ? '…' : 'Chưa xác định') : 'Quyền quản lý' },
+    { label: 'Receipt Browser Companion', value: report ? browserEnrollments.reduce((t, e) => t + e.delivery.receiptCount, 0) : manage ? (hybridState.disabled ? 'Tắt (Live)' : hybridState.loading ? '…' : 'Chưa xác định') : 'Quyền quản lý' },
+  ];
+  const tabs: readonly { readonly id: IntegrationTab; readonly label: string; readonly count?: number }[] = [
+    { id: 'connections', label: 'Kết nối của tôi', count: admin ? connectionList.length : undefined },
+    { id: 'discover', label: 'Khám phá nền tảng' },
+    { id: 'sync', label: 'Đồng bộ & Sức khỏe', count: syncReport?.items.length },
+    ...(admin ? [{ id: 'oauth-apps' as const, label: 'Ứng dụng OAuth (Nâng cao)' }] : []),
   ];
 
   return (
-    <div className="space-y-6">
-      <MetricStrip items={summaryMetrics} className="lg:grid-cols-2" />
+    <div className="space-y-5">
+      <PageHeader
+        eyebrow="Quản trị · Kênh kết nối"
+        title="Trung tâm tích hợp"
+        description="Kết nối kênh hội thoại, nền tảng quảng cáo và đơn hàng POS vào North Start với quy trình hướng dẫn liền mạch, quyền chỉ đọc và quản lý tập trung."
+        actions={admin ? <IntegrationAppConfigDrawer onSaved={() => setRevision(v => v + 1)} /> : undefined}
+      />
 
-      <div className="grid gap-5 lg:grid-cols-2">
-        {admin && (
-          <Card>
-            <CardHeader>
-              <div className="flex items-center justify-between gap-2">
-                <CardTitle className="flex items-center gap-2 text-base">
-                  <Plug className="size-4" aria-hidden="true" /> Kết nối trong không gian làm việc
-                </CardTitle>
-                <Button type="button" variant="outline" size="sm" disabled={connections.loading}
-                  onClick={() => setReceiptRevision(value => value + 1)}>Làm mới</Button>
-              </div>
-            </CardHeader>
-            <CardContent>
-              {connections.error ? <ErrorNotice message={connections.error} />
-                : connections.loading ? <p className="text-sm text-muted-foreground">Đang tải danh sách kết nối…</p>
-                  : (connections.data?.items ?? []).length > 0
-                    ? <>
-                      {activeConnections.length > 0 && (
-                        <div className="mb-3 flex flex-wrap items-center gap-1.5" aria-label="Nền tảng đã kết nối">
-                          {activeConnections.filter((c, i, list) => list.findIndex(x => x.provider === c.provider) === i).map(connection => (
-                            <span key={connection.id} className="inline-flex items-center gap-1.5 rounded-full border bg-muted/30 px-2 py-0.5 text-xs font-medium"><PlatformLogo platform={connection.provider} size="sm" />{connection.provider}</span>
-                          ))}
-                        </div>
-                      )}
-                      {(connections.data?.items ?? []).map(connection => <ConnectionJobsPanel key={connection.id} connection={connection} revision={receiptRevision} onSynced={() => setReceiptRevision(value => value + 1)} />)}
-                    </>
-                    : <p className="text-sm text-muted-foreground">Chưa có kết nối nào trong workspace. Chọn một nền tảng phía trên để bắt đầu.</p>}
-            </CardContent>
-          </Card>
-        )}
+      {sourceEnabled && <MetricStrip items={summaryMetrics} className="lg:grid-cols-2" />}
 
-        <Card>
-          <CardHeader>
-            <div className="flex items-center justify-between gap-2">
-              <CardTitle className="flex items-center gap-2 text-base">
-                <Activity className="size-4" aria-hidden="true" /> Trạng thái luồng đồng bộ
-              </CardTitle>
-              {manage && <Button type="button" variant="outline" size="sm" disabled={sync.loading}
-                onClick={() => setReceiptRevision(value => value + 1)}>Làm mới</Button>}
-            </div>
-          </CardHeader>
-          <CardContent>
-            {!manage ? <p className="text-sm text-muted-foreground">Cần quyền Manager hoặc Admin để xem luồng đồng bộ.</p>
-              : sync.error ? <ErrorNotice message={sync.error} />
-                : sync.loading ? <p className="text-sm text-muted-foreground">Đang tải luồng đồng bộ…</p>
-                  : !syncReport ? <p className="text-sm text-muted-foreground">Trạng thái đồng bộ UNKNOWN.</p>
-                    : syncReport.items.length ? syncReport.items.map(stream => (
-                      <SyncHealthRow
-                        key={stream.streamId}
-                        stream={stream}
-                        isAdmin={admin}
-                        onRefresh={() => setReceiptRevision(value => value + 1)}
-                      />
-                    ))
-                      : <p className="text-sm text-muted-foreground">Chưa có luồng đồng bộ trong workspace.</p>}
-            {syncReport?.truncated && <p className="text-xs text-muted-foreground">Báo cáo đã giới hạn số luồng.</p>}
-            <p className="mt-4 text-xs text-muted-foreground">Số liệu vận hành chỉ mô tả tình trạng đồng bộ.</p>
-          </CardContent>
-        </Card>
-      </div>
-
-      {manage && <MetaPreLeadReview receiptRevision={receiptRevision} />}
-
-      {manage && (
-        <details
-          className="rounded-xl border bg-card p-4"
-          onToggle={event => setShowDiagnostics(event.currentTarget.open)}
-        >
-          <summary className="flex cursor-pointer items-center gap-2 text-sm font-semibold">
-            <Wrench className="size-4 text-muted-foreground" aria-hidden="true" />
-            Chẩn đoán &amp; Công cụ môi trường cách ly (Quản trị viên)
-          </summary>
-          {showDiagnostics && (
-            <div className="mt-4 space-y-5">
-              <div className="grid gap-4 md:grid-cols-3">
-                {diagnosticMetrics.map(metric => (
-                  <Card key={metric.label}>
-                    <CardContent className="p-4">
-                      <p className="text-xs text-muted-foreground">{metric.label}</p>
-                      <p className="mt-2 text-xl font-semibold">{metric.value}</p>
-                    </CardContent>
-                  </Card>
-                ))}
-              </div>
-
-              {admin && session.context && (
-                <SyntheticProviderReadPanel
-                  workspaceId={session.context.workspaceId}
-                  onReceipt={() => setReceiptRevision(value => value + 1)}
-                />
+      <nav role="tablist" aria-label="Phân mục Trung tâm tích hợp" data-testid="epx-integration-tabs" className="flex flex-wrap gap-1.5 border-b pb-2.5">
+        {tabs.map((item) => {
+          const active = activeTab === item.id;
+          return (
+            <button key={item.id} type="button" role="tab" aria-selected={active}
+              onClick={() => { setUserSelectedTab(true); setActiveTab(item.id); if (item.id !== 'connections') setManagedConnectionId(null); }}
+              className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-semibold transition-colors ${active ? 'bg-primary text-primary-foreground shadow-xs' : 'bg-muted/40 text-muted-foreground hover:bg-muted hover:text-foreground'}`}>
+              <span>{item.label}</span>
+              {typeof item.count === 'number' && (
+                <span className={`rounded-full px-1.5 py-0.5 text-[10px] ${active ? 'bg-primary-foreground/20 text-primary-foreground' : 'bg-background text-foreground'}`}>{item.count}</span>
               )}
+            </button>
+          );
+        })}
+      </nav>
 
-              {admin && (
-                <details
-                  className="rounded-xl border bg-background p-4"
-                  onToggle={event => setShowTagTools(event.currentTarget.open)}
-                >
-                  <summary className="cursor-pointer text-sm font-semibold">Công cụ gắn thẻ Pancake</summary>
-                  {showTagTools && <div className="mt-3"><GovernedTagFixturePanel /></div>}
-                </details>
+      {activeTab === 'connections' && (
+        <section className="space-y-4" data-testid="epx-tab-connections">
+          {managedConnection ? (
+            <EpxConnectionWorkspace
+              connection={managedConnection}
+              stream={syncReport?.items.find(s => s.connectionId === managedConnection.id)}
+              revision={revision}
+              onBack={() => setManagedConnectionId(null)}
+              onUpdated={() => setRevision(v => v + 1)}
+              onReconnect={() => { setReconnectProviderId(managedConnection.provider); setManagedConnectionId(null); setUserSelectedTab(true); setActiveTab('discover'); }}
+            />
+          ) : !admin ? (
+            <p className="rounded-lg border bg-card p-4 text-sm text-muted-foreground">Cần quyền Quản trị viên để xem và quản lý danh sách kết nối.</p>
+          ) : connections.error ? <ErrorNotice message={connections.error} />
+            : connections.loading && connectionList.length === 0 ? <p className="text-sm text-muted-foreground">Đang tải danh sách kết nối…</p>
+              : connectionList.length === 0 ? (
+                <Card><CardContent className="flex flex-col items-start gap-3 p-6 text-sm">
+                  <p className="font-semibold text-foreground">Chưa có kết nối nào trong không gian làm việc</p>
+                  <p className="text-xs text-muted-foreground">Chọn nền tảng quảng cáo, hội thoại hoặc POS để khởi chạy trình hướng dẫn kết nối liền mạch.</p>
+                  <Button type="button" size="sm" onClick={() => { setUserSelectedTab(true); setActiveTab('discover'); }}>Khám phá nền tảng để kết nối</Button>
+                </CardContent></Card>
+              ) : (
+                <div className="space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="text-xs text-muted-foreground">Hiển thị {connectionList.length} kết nối ({activeConnections.length} đang hoạt động).</p>
+                    <div className="flex flex-wrap gap-2">
+                      <Button type="button" variant="outline" size="sm" onClick={() => setRevision(v => v + 1)}>Làm mới</Button>
+                      <Button type="button" size="sm" onClick={() => { setUserSelectedTab(true); setActiveTab('discover'); }}>Thêm kết nối mới</Button>
+                    </div>
+                  </div>
+                  <ul className="grid gap-3 md:grid-cols-2">
+                    {connectionList.map((conn) => {
+                      const health = deriveConnectionHealth(conn, syncReport?.items.find(s => s.connectionId === conn.id));
+                      const dest = destinationForProvider(conn.provider);
+                      return (
+                        <li key={conn.id} className="min-w-0 rounded-xl border bg-card p-4 shadow-panel">
+                          <div className="flex flex-wrap items-start justify-between gap-2">
+                            <div className="flex min-w-0 items-center gap-2.5">
+                              <PlatformLogo platform={conn.provider} size="md" framed />
+                              <div className="min-w-0">
+                                <p className="truncate text-sm font-semibold text-foreground">{conn.provider} · {conn.pageId}</p>
+                                <p className="text-xs text-muted-foreground">{health.freshness}</p>
+                              </div>
+                            </div>
+                            <StatusChip label={CONNECTION_HEALTH_LABELS[health.state]} tone={health.tone} />
+                          </div>
+                          <p className="mt-2.5 text-xs text-muted-foreground">Bản ghi đã nhận: <strong className="text-foreground">{conn.delivery?.receiptCount ?? 0}</strong> · Tuyến: {conn.route}</p>
+                          <div className="mt-3 flex flex-wrap items-center gap-2">
+                            <Button type="button" size="sm" onClick={() => setManagedConnectionId(conn.id)}><Settings2 className="mr-1.5 size-3.5" aria-hidden="true" />Quản lý kết nối</Button>
+                            <Link to={dest.to} className="inline-flex h-8 items-center gap-1 rounded-md border px-2.5 text-xs font-medium text-foreground hover:bg-muted"><ExternalLink className="size-3.5" aria-hidden="true" />{dest.label}</Link>
+                          </div>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </div>
               )}
+        </section>
+      )}
 
-              {admin && session.context && (
-                <MetaLeadQualificationPanel workspaceId={session.context.workspaceId} />
+      {activeTab === 'discover' && (
+        <ProviderCatalog key={generation} initialProviderId={reconnectProviderId} onInitialProviderHandled={() => setReconnectProviderId(undefined)} onConnected={() => setRevision(v => v + 1)} />
+      )}
+
+      {activeTab === 'sync' && (
+        <section className="space-y-5" data-testid="epx-tab-sync">
+          <div className="grid gap-5 lg:grid-cols-2">
+            {admin && (
+              <Card>
+                <CardHeader><div className="flex items-center justify-between gap-2">
+                  <CardTitle className="flex items-center gap-2 text-base"><Plug className="size-4" aria-hidden="true" />Tác vụ &amp; Lịch đồng bộ theo kết nối</CardTitle>
+                  <Button type="button" variant="outline" size="sm" disabled={connections.loading} onClick={() => setRevision(v => v + 1)}>Làm mới</Button>
+                </div></CardHeader>
+                <CardContent>
+                  {connections.error ? <ErrorNotice message={connections.error} />
+                    : connections.loading ? <p className="text-sm text-muted-foreground">Đang tải danh sách kết nối…</p>
+                      : connectionList.length > 0 ? connectionList.map(c => <ConnectionJobsPanel key={c.id} connection={c} revision={revision} onSynced={() => setRevision(v => v + 1)} />)
+                        : <p className="text-sm text-muted-foreground">Chưa có kết nối nào để theo dõi tác vụ đồng bộ.</p>}
+                </CardContent>
+              </Card>
+            )}
+            <Card>
+              <CardHeader><div className="flex items-center justify-between gap-2">
+                <CardTitle className="flex items-center gap-2 text-base"><Activity className="size-4" aria-hidden="true" />Sức khỏe luồng đồng bộ</CardTitle>
+                {manage && <Button type="button" variant="outline" size="sm" disabled={sync.loading} onClick={() => setRevision(v => v + 1)}>Làm mới</Button>}
+              </div></CardHeader>
+              <CardContent>
+                {!manage ? <p className="text-sm text-muted-foreground">Cần quyền Manager hoặc Admin để xem luồng đồng bộ.</p>
+                  : sync.error ? <ErrorNotice message={sync.error} />
+                    : sync.loading ? <p className="text-sm text-muted-foreground">Đang tải luồng đồng bộ…</p>
+                      : !syncReport ? <p className="text-sm text-muted-foreground">Trạng thái đồng bộ UNKNOWN.</p>
+                        : syncReport.items.length ? syncReport.items.map(s => <SyncHealthRow key={s.streamId} stream={s} isAdmin={admin} onRefresh={() => setRevision(v => v + 1)} />)
+                          : <p className="text-sm text-muted-foreground">Chưa có luồng đồng bộ trong workspace.</p>}
+                {syncReport?.truncated && <p className="text-xs text-muted-foreground">Báo cáo đã giới hạn số luồng.</p>}
+              </CardContent>
+            </Card>
+          </div>
+          {sourceEnabled && manage && <MetaPreLeadReview receiptRevision={revision} />}
+          {sourceEnabled && manage && (
+            <details className="rounded-xl border bg-card p-4" onToggle={event => setShowDiagnostics(event.currentTarget.open)}>
+              <summary className="flex cursor-pointer items-center gap-2 text-sm font-semibold">
+                <Wrench className="size-4 text-muted-foreground" aria-hidden="true" />Chẩn đoán &amp; Công cụ môi trường cách ly (Quản trị viên)
+              </summary>
+              {showDiagnostics && (
+                <div className="mt-4 space-y-5">
+                  <div className="grid gap-4 md:grid-cols-3">
+                    {diagnosticMetrics.map(m => <Card key={m.label}><CardContent className="p-4"><p className="text-xs text-muted-foreground">{m.label}</p><p className="mt-2 text-xl font-semibold">{m.value}</p></CardContent></Card>)}
+                  </div>
+                  {admin && session.context && <SyntheticProviderReadPanel workspaceId={session.context.workspaceId} onReceipt={() => setRevision(v => v + 1)} />}
+                  {admin && (
+                    <details className="rounded-xl border bg-background p-4" onToggle={event => setShowTagTools(event.currentTarget.open)}>
+                      <summary className="cursor-pointer text-sm font-semibold">Công cụ gắn thẻ Pancake</summary>
+                      {showTagTools && <div className="mt-3"><GovernedTagFixturePanel /></div>}
+                    </details>
+                  )}
+                  {admin && session.context && <MetaLeadQualificationPanel workspaceId={session.context.workspaceId} />}
+                  <div className="grid gap-5 lg:grid-cols-2">
+                    <Card>
+                      <CardHeader><CardTitle className="flex items-center gap-2 text-base"><Plug className="size-4" /> Đọc API synthetic</CardTitle></CardHeader>
+                      <CardContent>
+                        {hybridState.disabled ? (
+                          <p role="status" aria-live="polite" data-testid="ail-telemetry-disabled" className="rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs text-slate-700">
+                            Experimental AIL telemetry disabled (normal in live mode) · Đo lường thử nghiệm AIL đang tắt trong chế độ live.
+                          </p>
+                        ) : hybridState.error ? <ErrorNotice message={hybridState.error} />
+                          : hybridState.loading ? <p aria-live="polite" className="text-sm text-muted-foreground">Đang tải receipt…</p>
+                            : !report ? <p className="text-sm text-muted-foreground">Trạng thái báo cáo UNKNOWN.</p>
+                              : <>
+                                <p className="text-sm text-muted-foreground">Dữ liệu thử nghiệm. Kết nối live chưa được xác minh.</p>
+                                {apiEnrollments.length ? <EnrollmentRows enrollments={apiEnrollments} /> : <p className="mt-3 text-sm text-muted-foreground">Chưa có enrollment đọc API synthetic trong báo cáo.</p>}
+                                {otherEnrollments.length > 0 && <><h3 className="mt-4 text-sm font-semibold">Enrollment khác</h3><EnrollmentRows enrollments={otherEnrollments} /></>}
+                              </>}
+                      </CardContent>
+                    </Card>
+                    <Card>
+                      <CardHeader><CardTitle className="flex items-center gap-2 text-base"><ShieldCheck className="size-4" /> Browser Companion</CardTitle></CardHeader>
+                      <CardContent>
+                        <p className="text-sm text-muted-foreground">Cài đặt extension: UNKNOWN.</p>
+                        {hybridState.disabled ? (
+                          <p role="status" aria-live="polite" data-testid="ail-telemetry-disabled-companion" className="mt-3 rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs text-slate-700">
+                            Experimental AIL telemetry disabled (normal in live mode) · Đo lường thử nghiệm AIL đang tắt trong chế độ live.
+                          </p>
+                        ) : hybridState.error ? <div className="mt-3"><ErrorNotice message={hybridState.error} /></div>
+                          : hybridState.loading ? <p aria-live="polite" className="mt-3 text-sm text-muted-foreground">Đang tải receipt…</p>
+                            : report ? (browserEnrollments.length ? <EnrollmentRows enrollments={browserEnrollments} /> : <p className="mt-3 text-sm text-muted-foreground">Chưa có enrollment Browser Companion trong báo cáo.</p>)
+                              : <p className="mt-3 text-sm text-muted-foreground">Trạng thái báo cáo UNKNOWN.</p>}
+                        <p className="mt-4 rounded-lg bg-amber-50 p-3 text-xs leading-6 text-amber-900">Gửi đi: P3 SEND_UNRESOLVED · P4 NOT_TESTED · P5 NOT_VERIFIED.</p>
+                      </CardContent>
+                    </Card>
+                  </div>
+                </div>
               )}
-
-              <div className="grid gap-5 lg:grid-cols-2">
-                <Card>
-                  <CardHeader>
-                    <CardTitle className="flex items-center gap-2 text-base"><Plug className="size-4" /> Đọc API synthetic</CardTitle>
-                  </CardHeader>
-                  <CardContent>
-                    {hybridState.disabled ? (
-                      <p
-                        role="status"
-                        aria-live="polite"
-                        data-testid="ail-telemetry-disabled"
-                        className="rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs text-slate-700"
-                      >
-                        Experimental AIL telemetry disabled (normal in live mode) · Đo lường thử nghiệm AIL đang tắt trong chế độ live.
-                      </p>
-                    ) : hybridState.error ? <ErrorNotice message={hybridState.error} />
-                      : hybridState.loading ? <p aria-live="polite" className="text-sm text-muted-foreground">Đang tải receipt…</p>
-                        : !report ? <p className="text-sm text-muted-foreground">Trạng thái báo cáo UNKNOWN.</p>
-                          : <>
-                            <p className="text-sm text-muted-foreground">Dữ liệu thử nghiệm. Kết nối live chưa được xác minh.</p>
-                            {report.truncated && <p className="mt-3 text-xs text-muted-foreground">Báo cáo đã giới hạn số enrollment.</p>}
-                            {apiEnrollments.length
-                              ? <EnrollmentRows enrollments={apiEnrollments} />
-                              : <p className="mt-3 text-sm text-muted-foreground">Chưa có enrollment đọc API synthetic trong báo cáo.</p>}
-                            {otherEnrollments.length > 0 && <>
-                              <h3 className="mt-4 text-sm font-semibold">Enrollment khác</h3>
-                              <EnrollmentRows enrollments={otherEnrollments} />
-                            </>}
-                          </>}
-                  </CardContent>
-                </Card>
-
-                <Card>
-                  <CardHeader>
-                    <CardTitle className="flex items-center gap-2 text-base"><ShieldCheck className="size-4" /> Browser Companion</CardTitle>
-                  </CardHeader>
-                  <CardContent>
-                    <p className="text-sm text-muted-foreground">Cài đặt extension: UNKNOWN.</p>
-                    {hybridState.disabled ? (
-                      <p
-                        role="status"
-                        aria-live="polite"
-                        data-testid="ail-telemetry-disabled-companion"
-                        className="mt-3 rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs text-slate-700"
-                      >
-                        Experimental AIL telemetry disabled (normal in live mode) · Đo lường thử nghiệm AIL đang tắt trong chế độ live.
-                      </p>
-                    ) : hybridState.error ? (
-                      <div className="mt-3"><ErrorNotice message={hybridState.error} /></div>
-                    ) : hybridState.loading ? (
-                      <p aria-live="polite" className="mt-3 text-sm text-muted-foreground">Đang tải receipt…</p>
-                    ) : report ? <>
-                      <p className="mt-3 text-sm text-muted-foreground">Các enrollment có thể dùng Browser Companion. Tổng receipt tính theo enrollment.</p>
-                      {browserEnrollments.length
-                        ? <EnrollmentRows enrollments={browserEnrollments} />
-                        : <p className="mt-3 text-sm text-muted-foreground">Chưa có enrollment Browser Companion trong báo cáo.</p>}
-                    </> : (
-                      <p className="mt-3 text-sm text-muted-foreground">Trạng thái báo cáo UNKNOWN.</p>
-                    )}
-                    <p className="mt-4 rounded-lg bg-amber-50 p-3 text-xs leading-6 text-amber-900">
-                      Gửi đi: P3 SEND_UNRESOLVED · P4 NOT_TESTED · P5 NOT_VERIFIED.
-                    </p>
-                  </CardContent>
-                </Card>
-              </div>
-            </div>
+            </details>
           )}
-        </details>
+        </section>
+      )}
+
+      {activeTab === 'oauth-apps' && admin && (
+        <section className="space-y-4" data-testid="epx-tab-oauth-apps">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="flex items-center gap-1.5 text-sm font-semibold text-foreground"><KeyRound className="size-4 text-primary" aria-hidden="true" />Quản lý ứng dụng OAuth của không gian làm việc</h2>
+              <p className="text-xs text-muted-foreground">Cấu hình tập trung Client ID / Client Secret một lần và tự động tái sử dụng trong mọi trình hướng dẫn kết nối.</p>
+            </div>
+            <IntegrationAppConfigDrawer onSaved={() => setRevision(v => v + 1)} />
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {OAUTH_FAMILY_OPTIONS.map((opt) => (
+              <Button key={opt.family} type="button" size="sm" variant={selectedOAuthFamily === opt.family ? 'default' : 'outline'} onClick={() => setSelectedOAuthFamily(opt.family)}>
+                <PlatformLogo platform={opt.connectorId} size="sm" className="mr-1.5" />{opt.label}
+              </Button>
+            ))}
+          </div>
+          <EpxInlineAppConfig key={activeOAuthOption.family} connectorId={activeOAuthOption.connectorId} revision={revision} onSaved={() => setRevision(v => v + 1)} />
+        </section>
       )}
     </div>
   );
