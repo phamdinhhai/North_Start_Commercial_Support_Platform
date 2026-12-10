@@ -290,7 +290,7 @@ test("Mandatory UI-only Native CRM business lifecycle across Manager, Sales, and
     await manager.page.reload();
     const reloadedCustomerCard = manager.page.getByTestId(`customer-card-${customerId}`);
     await expect(reloadedCustomerCard).toBeVisible();
-    await expect(reloadedCustomerCard).toContainText("Lead đã liên kết thủ công (2)");
+    await expect(reloadedCustomerCard).toContainText("Lead đã liên kết (2)");
 
     // Confirm both repeat deals + initial deal coexist on Pipeline
     await manager.page.goto("app/#/pipeline");
