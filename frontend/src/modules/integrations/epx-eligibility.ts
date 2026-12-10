@@ -240,15 +240,20 @@ export function isConnectorExecutionBlocked(params: {
   readonly eligibility?: IntegrationEligibilityResponse | null;
   readonly environment?: 'isolated-synthetic' | 'pilot' | 'production';
 }): boolean {
-  if (params.environment === 'isolated-synthetic') return false;
+  const effectiveMode = params.eligibility?.providerExecutionMode ?? params.sessionExecutionMode;
+  if (effectiveMode === 'synthetic') return false;
   if (params.eligibility) {
     if (params.connectorId) {
       const entry = params.eligibility.connectors?.find((c) => c.connectorId === params.connectorId);
-      if (entry) return entry.eligibility === 'disabled_by_operator';
+      if (entry) {
+        return entry.eligibility === 'disabled_by_operator'
+          || entry.eligibility === 'restricted_policy';
+      }
       if (params.eligibility.scopedPilotConnectors?.includes(params.connectorId)) return false;
     }
     return params.eligibility.providerExecutionMode === 'disabled';
   }
+  if (params.environment === 'isolated-synthetic') return false;
   return params.sessionExecutionMode === 'disabled';
 }
 

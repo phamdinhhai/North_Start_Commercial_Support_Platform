@@ -62,7 +62,6 @@ function personaActions(role?: string): readonly QuickAction[] {
     default:
       return [
         { to: '/leads', label: 'Danh sách khách tiềm năng', hint: 'Xem hồ sơ trong phạm vi được cấp quyền', icon: Users },
-        { to: '/intelligence', label: 'Doanh thu & Đối soát', hint: 'Quan sát doanh thu đã xác minh theo tiền tệ', icon: BarChart3 },
         { to: '/ads', label: 'Quảng cáo & Chiến dịch', hint: 'Theo dõi hiệu quả chiến dịch ở chế độ chỉ đọc', icon: KanbanSquare },
         { to: '/knowledge', label: 'Kho tri thức', hint: 'Tra cứu tài liệu sản phẩm & quy trình', icon: BookOpen },
       ];
@@ -258,7 +257,7 @@ export function Overview() {
       ),
       hint: 'Chỉ ghi nhận khi có chứng từ thanh toán đã đối soát',
       tone: 'info',
-      to: role === 'sales' ? undefined : '/intelligence',
+      to: role === 'admin' || role === 'manager' ? '/intelligence' : undefined,
     },
   ];
 

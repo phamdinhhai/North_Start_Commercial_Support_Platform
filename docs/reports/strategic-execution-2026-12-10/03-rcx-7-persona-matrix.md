@@ -1,8 +1,8 @@
 # RCX-01 — 7-Persona Role, Capability, Data Scope & Daily Journey Matrix
 
-**Date:** 2026-12-10  
-**Baseline SHA:** `2559ffe337771f00790427d8958f9a4b94f68746` (`candidate/controlled-pilot-03`)  
-**Execution Branch:** `candidate/strategic-epx-rcx-r1`  
+**Date:** 2026-12-10
+**Baseline SHA:** `2559ffe337771f00790427d8958f9a4b94f68746` (`candidate/controlled-pilot-03`)
+**Execution Branch:** `candidate/strategic-epx-rcx-r1`
 **Owner Lane:** L4 (RCX) + L9 (QA)
 
 ---
