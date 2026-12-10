@@ -356,7 +356,7 @@ test("Mandatory UI-only Native CRM business lifecycle across Manager, Sales, and
 
     // 7c. Sales gets scoped "Khách hàng của tôi" without identity governance or Manager's unowned customers
     await salesOwner.page.goto("app/#/customers");
-    await expect(salesOwner.page.getByRole("heading", { name: "Khách hàng của tôi" })).toBeVisible();
+    await expect(salesOwner.page.getByRole("heading", { name: "Khách hàng của tôi", exact: true })).toBeVisible();
     await expect(salesOwner.page.getByText("Quản trị định danh & Tổ chức")).toHaveCount(0);
     await expect(salesOwner.page.getByText("Pham Minh Thu")).toHaveCount(0);
 
