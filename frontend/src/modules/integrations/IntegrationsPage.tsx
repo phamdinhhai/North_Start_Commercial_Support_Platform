@@ -1,25 +1,29 @@
-import { Activity, ExternalLink, KeyRound, Plug, RefreshCw, Settings2, ShieldCheck, Wrench } from 'lucide-react';
+import { Activity, ChevronRight, ExternalLink, Plug, Plus, RefreshCw, Settings2, ShieldCheck, Wrench } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Link, useLocation } from 'react-router';
 import { HttpError } from 'ra-core';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { PlatformLogo } from '@/components/PlatformLogo';
-import { MetricStrip, PageHeader, StatusChip } from '@/design-system/components';
-import { formatUnavailableState } from '@/design-system/terminology';
+import { PageHeader, StatusChip } from '@/design-system/components';
 import { ErrorNotice, useRemote } from '@/app/shared';
 import { northStart, NorthStartPermissionProvider, useSession } from '@/providers/north-start';
 import type { IntegrationSyncResponse } from '@/api/types';
-import { ConnectionJobsPanel, destinationForProvider, type ConnectionJobsSummary } from './ConnectionJobsPanel';
+import { ConnectionJobsPanel, destinationForProvider } from './ConnectionJobsPanel';
 import { SyntheticProviderReadPanel } from './SyntheticProviderReadPanel';
 import { GovernedTagFixturePanel } from './GovernedTagFixturePanel';
 import { MetaLeadQualificationPanel } from './MetaLeadQualificationPanel';
 import { MetaPreLeadReview } from './MetaPreLeadReview';
 import { ProviderCatalog } from './ProviderCatalog';
-import { IntegrationAppConfigDrawer } from './IntegrationAppConfigDrawer';
-import { EpxInlineAppConfig, OAUTH_FAMILY_OPTIONS } from './EpxInlineAppConfig';
 import { deriveConnectionHealth, EpxConnectionWorkspace } from './EpxConnectionWorkspace';
 import { CONNECTION_HEALTH_LABELS, formatSyncOutcomeSummary } from './epx-profiles';
+import {
+  CATALOG_SHOWCASE_ITEMS,
+  toConnectionSummariesFromEligibility,
+  useIntegrationEligibility,
+  useWorkspaceConnections,
+} from './epx-eligibility';
+import { IntegrationGuideDrawer, IntegrationGuideTrigger } from './IntegrationGuideDrawer';
 
 const apiSurfaceNames: ReadonlyMap<string, string> = new Map([
   ['tiktok-marketing', 'TikTok Marketing'], ['google-ads', 'Google Ads'], ['pancake-pos', 'Pancake POS'],
@@ -31,7 +35,7 @@ const apiSurfaceNames: ReadonlyMap<string, string> = new Map([
 ]);
 const browserSurfaces = new Set(['pancake-conversations', 'meta-ads', 'hubspot-crm']);
 const enrollmentStates = { active: 'Còn hiệu lực', expired: 'Hết hạn', revoked: 'Đã thu hồi' };
-type IntegrationTab = 'connections' | 'discover' | 'sync' | 'oauth-apps';
+type IntegrationTab = 'connections' | 'discover' | 'sync';
 
 interface EnrollmentHealth {
   readonly enrollmentId: string; readonly providerSurface: string;
@@ -52,8 +56,8 @@ interface SyncHealth {
 function formatSyncFailure(cause: unknown): string {
   if (cause instanceof HttpError) {
     const code = typeof cause.body?.code === 'string' ? cause.body.code : '';
-    if (cause.status === 403 && code === 'PROVIDER_EXECUTION_DISABLED') return '403 PROVIDER_EXECUTION_DISABLED: Thực thi nhà cung cấp đang tắt trong môi trường này.';
-    if (cause.status === 409 && code === 'REAUTHORIZATION_REQUIRED') return '409 REAUTHORIZATION_REQUIRED: Kết nối cần được cấp quyền lại trước khi đồng bộ.';
+    if (cause.status === 403 && code === 'PROVIDER_EXECUTION_DISABLED') return 'Kết nối chưa được bật cho không gian này. Vui lòng liên hệ quản trị viên hệ thống.';
+    if (cause.status === 409 && code === 'REAUTHORIZATION_REQUIRED') return 'Kết nối cần được cấp quyền lại trước khi đồng bộ.';
     if (cause.status === 501 && code === 'SYNC_NOT_SUPPORTED') return '501 SYNC_NOT_SUPPORTED: Kết nối này chưa có bộ thực thi đồng bộ trực tiếp được hỗ trợ.';
     return cause.message || 'Không thể kích hoạt đồng bộ.';
   }
@@ -133,6 +137,8 @@ function EnrollmentRows({ enrollments }: { enrollments: readonly EnrollmentHealt
   ));
 }
 
+const PRIORITY_QUICK_CONNECT = CATALOG_SHOWCASE_ITEMS.filter((item) => item.group === 'priority');
+
 export function IntegrationsPage() {
   const { generation, session } = useSession();
   const location = useLocation();
@@ -141,26 +147,32 @@ export function IntegrationsPage() {
   const hasOAuthReturn = /[?&](oauthGrant|oauthError)=/.test(location.search);
 
   const [revision, setRevision] = useState(0);
-  const [activeTab, setActiveTab] = useState<IntegrationTab>('discover');
-  const [userSelectedTab, setUserSelectedTab] = useState(false);
+  const [activeTab, setActiveTab] = useState<IntegrationTab>(hasOAuthReturn ? 'discover' : 'connections');
   const [managedConnectionId, setManagedConnectionId] = useState<string | null>(null);
-  const [reconnectProviderId, setReconnectProviderId] = useState<string | undefined>(undefined);
-  const [selectedOAuthFamily, setSelectedOAuthFamily] = useState<string>(OAUTH_FAMILY_OPTIONS[0].family);
+  const [discoverSelection, setDiscoverSelection] = useState<{ readonly providerId?: string; readonly connectorId?: string; readonly expandAll?: boolean }>({});
+  const [focusSearchToken, setFocusSearchToken] = useState(0);
+  const [showGuideDrawer, setShowGuideDrawer] = useState(false);
   const [showDiagnostics, setShowDiagnostics] = useState(false);
   const [showTagTools, setShowTagTools] = useState(false);
 
   const sourceEnabled = Boolean(session.sourceIntegration);
   const sync = useRemote<{ workspaceId: string; items: readonly SyncHealth[]; truncated: boolean }>(sourceEnabled && manage ? '/v1/source-integrations/sync-health' : null, revision);
   const syncReport = manage && sync.data?.workspaceId === session.context?.workspaceId ? sync.data : undefined;
-  const connections = useRemote<{ items: readonly ConnectionJobsSummary[] }>(sourceEnabled && admin ? '/v1/source-integrations/connections' : null, revision);
-  const connectionList = connections.data?.items ?? [];
-  const activeConnections = connectionList.filter(item => item.status === 'active');
 
-  useEffect(() => { setManagedConnectionId(null); setUserSelectedTab(false); setActiveTab('discover'); }, [generation]);
+  // Authoritative workspace-scoped projections shared across `Kết nối của tôi` and `Khám phá`
+  const eligibility = useIntegrationEligibility(true, revision, session.context?.workspaceId);
+  const connections = useWorkspaceConnections(admin, revision);
+  const eligibilityConnections = toConnectionSummariesFromEligibility(eligibility.data);
+  const connectionList = connections.items.length > 0 ? connections.items : eligibilityConnections;
+  const activeConnections = connectionList.filter((item) => item.status === 'active');
+  const truthfulConnectionCount = eligibility.data
+    ? eligibility.data.workspaceActiveConnectionCount
+    : (connections.loaded ? activeConnections.length : 0);
+
   useEffect(() => {
-    if (hasOAuthReturn) { setActiveTab('discover'); return; }
-    if (!userSelectedTab && !connections.loading) setActiveTab(connectionList.length > 0 ? 'connections' : 'discover');
-  }, [connectionList.length, connections.loading, userSelectedTab, hasOAuthReturn]);
+    setManagedConnectionId(null);
+    setActiveTab(hasOAuthReturn ? 'discover' : 'connections');
+  }, [generation, hasOAuthReturn]);
 
   const [hybridState, setHybridState] = useState<{ data?: ConnectorHealthReport; loading: boolean; disabled: boolean; error?: string }>({ loading: false, disabled: false });
   useEffect(() => {
@@ -184,55 +196,60 @@ export function IntegrationsPage() {
   const browserEnrollments = enrollments.filter(e => browserSurfaces.has(e.providerSurface));
   const otherEnrollments = enrollments.filter(e => !apiSurfaceNames.has(e.providerSurface) && !browserSurfaces.has(e.providerSurface));
   const managedConnection = connectionList.find(c => c.id === managedConnectionId) ?? null;
-  const activeOAuthOption = OAUTH_FAMILY_OPTIONS.find(o => o.family === selectedOAuthFamily) ?? OAUTH_FAMILY_OPTIONS[0];
 
-  const summaryMetrics = [
-    {
-      key: 'active-connections', label: 'Nền tảng đã kết nối',
-      value: admin ? activeConnections.length : formatUnavailableState('permission_restricted'),
-      hint: admin ? (activeConnections.length > 0 ? `${connectionList.length} kết nối trong workspace` : formatUnavailableState('not_connected')) : 'Cần quyền Quản trị viên',
-      tone: (admin && activeConnections.length > 0 ? 'success' : 'neutral') as 'success' | 'neutral',
-    },
-    {
-      key: 'sync-streams', label: 'Luồng đồng bộ đang theo dõi',
-      value: manage ? (syncReport ? syncReport.items.length : sync.loading ? '…' : formatUnavailableState('not_synced')) : formatUnavailableState('permission_restricted'),
-      hint: manage ? 'Tách biệt trạng thái kết nối và độ mới dữ liệu' : 'Cần quyền Quản lý hoặc Quản trị viên',
-      tone: 'info' as const,
-    },
-  ];
   const diagnosticMetrics = [
-    { label: 'Tổng kết nối synthetic', value: admin ? connections.data?.items?.length ?? (connections.loading ? '…' : 'Chưa xác định') : 'Quyền Admin' },
+    { label: 'Tổng kết nối synthetic', value: admin ? (connections.loaded ? connectionList.length : connections.loading ? '…' : 'Chưa xác định') : 'Quyền Admin' },
     { label: 'Receipt API synthetic', value: report ? apiEnrollments.reduce((t, e) => t + e.delivery.receiptCount, 0) : manage ? (hybridState.disabled ? 'Tắt (Live)' : hybridState.loading ? '…' : 'Chưa xác định') : 'Quyền quản lý' },
     { label: 'Receipt Browser Companion', value: report ? browserEnrollments.reduce((t, e) => t + e.delivery.receiptCount, 0) : manage ? (hybridState.disabled ? 'Tắt (Live)' : hybridState.loading ? '…' : 'Chưa xác định') : 'Quyền quản lý' },
   ];
+
   const tabs: readonly { readonly id: IntegrationTab; readonly label: string; readonly count?: number }[] = [
-    { id: 'connections', label: 'Kết nối của tôi', count: admin ? connectionList.length : undefined },
-    { id: 'discover', label: 'Khám phá nền tảng' },
-    { id: 'sync', label: 'Đồng bộ & Sức khỏe', count: syncReport?.items.length },
-    ...(admin ? [{ id: 'oauth-apps' as const, label: 'Ứng dụng OAuth (Nâng cao)' }] : []),
+    { id: 'connections', label: 'Kết nối của tôi', count: truthfulConnectionCount },
+    { id: 'discover', label: 'Khám phá' },
+    { id: 'sync', label: 'Lịch sử đồng bộ', count: syncReport?.items.length },
   ];
+
+  function openNewConnection(selection?: { readonly providerId?: string; readonly connectorId?: string; readonly expandAll?: boolean }) {
+    setManagedConnectionId(null);
+    setDiscoverSelection(selection ?? {});
+    setActiveTab('discover');
+    if (!selection?.providerId) setFocusSearchToken((n) => n + 1);
+  }
 
   return (
     <div className="space-y-5">
       <PageHeader
-        eyebrow="Quản trị · Kênh kết nối"
-        title="Trung tâm tích hợp"
-        description="Kết nối kênh hội thoại, nền tảng quảng cáo và đơn hàng POS vào North Start với quy trình hướng dẫn liền mạch, quyền chỉ đọc và quản lý tập trung."
-        actions={admin ? <IntegrationAppConfigDrawer onSaved={() => setRevision(v => v + 1)} /> : undefined}
+        title="Kết nối"
+        description="Quản lý các nền tảng và nguồn dữ liệu của bạn."
+        actions={(
+          <Button type="button" size="sm" onClick={() => openNewConnection()} data-testid="new-connection-cta">
+            <Plus className="mr-1.5 size-4" aria-hidden="true" />
+            Kết nối mới
+          </Button>
+        )}
       />
 
-      {sourceEnabled && <MetricStrip items={summaryMetrics} className="lg:grid-cols-2" />}
-
-      <nav role="tablist" aria-label="Phân mục Trung tâm tích hợp" data-testid="epx-integration-tabs" className="flex flex-wrap gap-1.5 border-b pb-2.5">
+      <nav role="tablist" aria-label="Phân mục Kết nối" data-testid="epx-integration-tabs" className="flex gap-6 border-b border-border">
         {tabs.map((item) => {
           const active = activeTab === item.id;
           return (
-            <button key={item.id} type="button" role="tab" aria-selected={active}
-              onClick={() => { setUserSelectedTab(true); setActiveTab(item.id); if (item.id !== 'connections') setManagedConnectionId(null); }}
-              className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-semibold transition-colors ${active ? 'bg-primary text-primary-foreground shadow-xs' : 'bg-muted/40 text-muted-foreground hover:bg-muted hover:text-foreground'}`}>
+            <button
+              key={item.id}
+              type="button"
+              role="tab"
+              aria-selected={active}
+              onClick={() => { setActiveTab(item.id); if (item.id !== 'connections') setManagedConnectionId(null); }}
+              className={`-mb-px inline-flex items-center gap-2 border-b-2 px-1 pb-2.5 text-sm transition-colors ${
+                active
+                  ? 'border-primary font-semibold text-primary'
+                  : 'border-transparent font-medium text-muted-foreground hover:text-foreground'
+              }`}
+            >
               <span>{item.label}</span>
               {typeof item.count === 'number' && (
-                <span className={`rounded-full px-1.5 py-0.5 text-[10px] ${active ? 'bg-primary-foreground/20 text-primary-foreground' : 'bg-background text-foreground'}`}>{item.count}</span>
+                <span className={`rounded-full px-1.5 py-0.5 text-[11px] tabular-nums ${active ? 'bg-primary/10 text-primary' : 'bg-muted text-muted-foreground'}`}>
+                  {item.count}
+                </span>
               )}
             </button>
           );
@@ -248,59 +265,111 @@ export function IntegrationsPage() {
               revision={revision}
               onBack={() => setManagedConnectionId(null)}
               onUpdated={() => setRevision(v => v + 1)}
-              onReconnect={() => { setReconnectProviderId(managedConnection.provider); setManagedConnectionId(null); setUserSelectedTab(true); setActiveTab('discover'); }}
+              onReconnect={() => openNewConnection({ providerId: managedConnection.provider })}
             />
           ) : !admin ? (
-            <p className="rounded-lg border bg-card p-4 text-sm text-muted-foreground">Cần quyền Quản trị viên để xem và quản lý danh sách kết nối.</p>
-          ) : connections.error ? <ErrorNotice message={connections.error} />
-            : connections.loading && connectionList.length === 0 ? <p className="text-sm text-muted-foreground">Đang tải danh sách kết nối…</p>
-              : connectionList.length === 0 ? (
-                <Card><CardContent className="flex flex-col items-start gap-3 p-6 text-sm">
-                  <p className="font-semibold text-foreground">Chưa có kết nối nào trong không gian làm việc</p>
-                  <p className="text-xs text-muted-foreground">Chọn nền tảng quảng cáo, hội thoại hoặc POS để khởi chạy trình hướng dẫn kết nối liền mạch.</p>
-                  <Button type="button" size="sm" onClick={() => { setUserSelectedTab(true); setActiveTab('discover'); }}>Khám phá nền tảng để kết nối</Button>
-                </CardContent></Card>
-              ) : (
-                <div className="space-y-3">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <p className="text-xs text-muted-foreground">Hiển thị {connectionList.length} kết nối ({activeConnections.length} đang hoạt động).</p>
-                    <div className="flex flex-wrap gap-2">
-                      <Button type="button" variant="outline" size="sm" onClick={() => setRevision(v => v + 1)}>Làm mới</Button>
-                      <Button type="button" size="sm" onClick={() => { setUserSelectedTab(true); setActiveTab('discover'); }}>Thêm kết nối mới</Button>
-                    </div>
-                  </div>
-                  <ul className="grid gap-3 md:grid-cols-2">
-                    {connectionList.map((conn) => {
-                      const health = deriveConnectionHealth(conn, syncReport?.items.find(s => s.connectionId === conn.id));
-                      const dest = destinationForProvider(conn.provider);
-                      return (
-                        <li key={conn.id} className="min-w-0 rounded-xl border bg-card p-4 shadow-panel">
-                          <div className="flex flex-wrap items-start justify-between gap-2">
-                            <div className="flex min-w-0 items-center gap-2.5">
-                              <PlatformLogo platform={conn.provider} size="md" framed />
-                              <div className="min-w-0">
-                                <p className="truncate text-sm font-semibold text-foreground">{conn.provider} · {conn.pageId}</p>
-                                <p className="text-xs text-muted-foreground">{health.freshness}</p>
-                              </div>
-                            </div>
+            <p className="rounded-xl border bg-card p-5 text-sm text-muted-foreground">
+              Cần quyền Quản trị viên để xem và quản lý kết nối của không gian làm việc.
+            </p>
+          ) : connections.error ? (
+            <ErrorNotice message={connections.error} />
+          ) : connections.loading && !connections.loaded ? (
+            <p className="text-sm text-muted-foreground">Đang tải danh sách kết nối…</p>
+          ) : connectionList.length === 0 ? (
+            <div className="overflow-hidden rounded-xl border border-border bg-card shadow-xs" data-testid="quick-connect-list">
+              <div className="border-b border-border/70 px-4 py-3">
+                <p className="text-sm font-semibold text-foreground">Bắt đầu bằng một nền tảng ưu tiên</p>
+                <p className="text-xs text-muted-foreground">Chưa có kết nối nào trong không gian làm việc. Chọn nền tảng để thiết lập trong vài bước.</p>
+              </div>
+              <ul className="divide-y divide-border/70">
+                {PRIORITY_QUICK_CONNECT.map((item) => (
+                  <li key={item.key}>
+                    <button
+                      type="button"
+                      onClick={() => openNewConnection({ providerId: item.providerId, connectorId: item.connectorId })}
+                      data-testid={`quick-connect-${item.key}`}
+                      className="flex w-full items-center gap-3.5 px-4 py-3.5 text-left transition-colors hover:bg-muted/35"
+                    >
+                      <PlatformLogo platform={item.logoKey} size="md" framed className="shrink-0" />
+                      <div className="min-w-0 flex-1">
+                        <p className="text-sm font-semibold text-foreground">{item.name}</p>
+                        <p className="mt-0.5 truncate text-xs text-muted-foreground">{item.subtitle}</p>
+                      </div>
+                      <span className="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-primary">
+                        Kết nối
+                        <ChevronRight className="size-4" aria-hidden="true" />
+                      </span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border/80 bg-muted/15 px-4 py-2.5 text-xs">
+                <button
+                  type="button"
+                  onClick={() => openNewConnection({ expandAll: true })}
+                  className="font-medium text-primary hover:underline"
+                >
+                  Khám phá tất cả nền tảng
+                </button>
+                <IntegrationGuideTrigger onClick={() => setShowGuideDrawer(true)} />
+              </div>
+            </div>
+          ) : (
+            <div className="space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-xs text-muted-foreground">
+                  {activeConnections.length} kết nối đang hoạt động trên tổng số {connectionList.length} cấu hình trong không gian làm việc.
+                </p>
+                <Button type="button" variant="outline" size="sm" onClick={() => setRevision(v => v + 1)}>
+                  <RefreshCw className="mr-1.5 size-3.5" aria-hidden="true" />Làm mới
+                </Button>
+              </div>
+              <ul className="divide-y divide-border/70 overflow-hidden rounded-xl border border-border bg-card shadow-xs">
+                {connectionList.map((conn) => {
+                  const health = deriveConnectionHealth(conn, syncReport?.items.find(s => s.connectionId === conn.id));
+                  const dest = destinationForProvider(conn.provider);
+                  return (
+                    <li key={conn.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3.5">
+                      <div className="flex min-w-0 items-center gap-3">
+                        <PlatformLogo platform={conn.provider} size="md" framed />
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <p className="truncate text-sm font-semibold text-foreground">{conn.provider} · {conn.pageId}</p>
                             <StatusChip label={CONNECTION_HEALTH_LABELS[health.state]} tone={health.tone} />
                           </div>
-                          <p className="mt-2.5 text-xs text-muted-foreground">Bản ghi đã nhận: <strong className="text-foreground">{conn.delivery?.receiptCount ?? 0}</strong> · Tuyến: {conn.route}</p>
-                          <div className="mt-3 flex flex-wrap items-center gap-2">
-                            <Button type="button" size="sm" onClick={() => setManagedConnectionId(conn.id)}><Settings2 className="mr-1.5 size-3.5" aria-hidden="true" />Quản lý kết nối</Button>
-                            <Link to={dest.to} className="inline-flex h-8 items-center gap-1 rounded-md border px-2.5 text-xs font-medium text-foreground hover:bg-muted"><ExternalLink className="size-3.5" aria-hidden="true" />{dest.label}</Link>
-                          </div>
-                        </li>
-                      );
-                    })}
-                  </ul>
-                </div>
-              )}
+                          <p className="mt-0.5 text-xs text-muted-foreground">{health.freshness}</p>
+                        </div>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Button type="button" size="sm" variant="outline" onClick={() => setManagedConnectionId(conn.id)}>
+                          <Settings2 className="mr-1.5 size-3.5" aria-hidden="true" />Quản lý
+                        </Button>
+                        <Link to={dest.to} className="inline-flex h-8 items-center gap-1 rounded-md border px-2.5 text-xs font-medium text-foreground hover:bg-muted">
+                          <ExternalLink className="size-3.5" aria-hidden="true" />{dest.label}
+                        </Link>
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          )}
         </section>
       )}
 
       {activeTab === 'discover' && (
-        <ProviderCatalog key={generation} initialProviderId={reconnectProviderId} onInitialProviderHandled={() => setReconnectProviderId(undefined)} onConnected={() => setRevision(v => v + 1)} />
+        <ProviderCatalog
+          key={generation}
+          initialProviderId={discoverSelection.providerId}
+          initialConnectorId={discoverSelection.connectorId}
+          defaultExpandSecondary={Boolean(discoverSelection.expandAll)}
+          focusSearchToken={focusSearchToken}
+          workspaceConnections={connectionList}
+          workspaceConnectionsLoaded={connections.loaded}
+          eligibility={eligibility.data}
+          onInitialProviderHandled={() => setDiscoverSelection((prev) => ({ expandAll: prev.expandAll }))}
+          onConnected={() => setRevision(v => v + 1)}
+        />
       )}
 
       {activeTab === 'sync' && (
@@ -309,12 +378,12 @@ export function IntegrationsPage() {
             {admin && (
               <Card>
                 <CardHeader><div className="flex items-center justify-between gap-2">
-                  <CardTitle className="flex items-center gap-2 text-base"><Plug className="size-4" aria-hidden="true" />Tác vụ &amp; Lịch đồng bộ theo kết nối</CardTitle>
+                  <CardTitle className="flex items-center gap-2 text-base"><Plug className="size-4" aria-hidden="true" />Tác vụ &amp; Lịch đồng bộ</CardTitle>
                   <Button type="button" variant="outline" size="sm" disabled={connections.loading} onClick={() => setRevision(v => v + 1)}>Làm mới</Button>
                 </div></CardHeader>
                 <CardContent>
                   {connections.error ? <ErrorNotice message={connections.error} />
-                    : connections.loading ? <p className="text-sm text-muted-foreground">Đang tải danh sách kết nối…</p>
+                    : connections.loading && !connections.loaded ? <p className="text-sm text-muted-foreground">Đang tải danh sách kết nối…</p>
                       : connectionList.length > 0 ? connectionList.map(c => <ConnectionJobsPanel key={c.id} connection={c} revision={revision} onSynced={() => setRevision(v => v + 1)} />)
                         : <p className="text-sm text-muted-foreground">Chưa có kết nối nào để theo dõi tác vụ đồng bộ.</p>}
                 </CardContent>
@@ -329,9 +398,9 @@ export function IntegrationsPage() {
                 {!manage ? <p className="text-sm text-muted-foreground">Cần quyền Manager hoặc Admin để xem luồng đồng bộ.</p>
                   : sync.error ? <ErrorNotice message={sync.error} />
                     : sync.loading ? <p className="text-sm text-muted-foreground">Đang tải luồng đồng bộ…</p>
-                      : !syncReport ? <p className="text-sm text-muted-foreground">Trạng thái đồng bộ UNKNOWN.</p>
+                      : !syncReport ? <p className="text-sm text-muted-foreground">Chưa có dữ liệu đồng bộ trong không gian này.</p>
                         : syncReport.items.length ? syncReport.items.map(s => <SyncHealthRow key={s.streamId} stream={s} isAdmin={admin} onRefresh={() => setRevision(v => v + 1)} />)
-                          : <p className="text-sm text-muted-foreground">Chưa có luồng đồng bộ trong workspace.</p>}
+                          : <p className="text-sm text-muted-foreground">Chưa có luồng đồng bộ trong không gian làm việc.</p>}
                 {syncReport?.truncated && <p className="text-xs text-muted-foreground">Báo cáo đã giới hạn số luồng.</p>}
               </CardContent>
             </Card>
@@ -396,25 +465,7 @@ export function IntegrationsPage() {
         </section>
       )}
 
-      {activeTab === 'oauth-apps' && admin && (
-        <section className="space-y-4" data-testid="epx-tab-oauth-apps">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <h2 className="flex items-center gap-1.5 text-sm font-semibold text-foreground"><KeyRound className="size-4 text-primary" aria-hidden="true" />Quản lý ứng dụng OAuth của không gian làm việc</h2>
-              <p className="text-xs text-muted-foreground">Cấu hình tập trung Client ID / Client Secret một lần và tự động tái sử dụng trong mọi trình hướng dẫn kết nối.</p>
-            </div>
-            <IntegrationAppConfigDrawer onSaved={() => setRevision(v => v + 1)} />
-          </div>
-          <div className="flex flex-wrap gap-2">
-            {OAUTH_FAMILY_OPTIONS.map((opt) => (
-              <Button key={opt.family} type="button" size="sm" variant={selectedOAuthFamily === opt.family ? 'default' : 'outline'} onClick={() => setSelectedOAuthFamily(opt.family)}>
-                <PlatformLogo platform={opt.connectorId} size="sm" className="mr-1.5" />{opt.label}
-              </Button>
-            ))}
-          </div>
-          <EpxInlineAppConfig key={activeOAuthOption.family} connectorId={activeOAuthOption.connectorId} revision={revision} onSaved={() => setRevision(v => v + 1)} />
-        </section>
-      )}
+      <IntegrationGuideDrawer open={showGuideDrawer} onOpenChange={setShowGuideDrawer} />
     </div>
   );
 }

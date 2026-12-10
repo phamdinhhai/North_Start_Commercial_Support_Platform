@@ -26,9 +26,20 @@ export type PancakeTokenConnectorErrorCode =
   | 'PROVIDER_RESPONSE_INVALID'
   | 'SOURCE_INTEGRATION_DISABLED';
 
+/**
+ * Redacts query-parameter tokens (`access_token`, `page_access_token`, `api_key`, `token`, `secret`)
+ * and sensitive auth headers (`Authorization: Bearer ...`, `x-api-key: ...`) from URLs/error strings.
+ */
+export function redactSensitiveUrlTokens(input: string): string {
+  return input
+    .replace(/([?&](?:access_token|page_access_token|api_key|token|secret)=)[^&#\s"'`]+/gi, '$1[REDACTED]')
+    .replace(/((?:authorization\s*[:=]\s*bearer\s+))[^\s"'`,;]+/gi, '$1[REDACTED]')
+    .replace(/((?:x-api-key\s*[:=]\s*))[^\s"'`,;]+/gi, '$1[REDACTED]');
+}
+
 export class PancakeTokenConnectorError extends Error {
   constructor(readonly code: PancakeTokenConnectorErrorCode, readonly status: number, message?: string) {
-    super(message ?? code);
+    super(redactSensitiveUrlTokens(message ?? code));
     this.name = 'PancakeTokenConnectorError';
   }
 }
@@ -66,8 +77,13 @@ export interface DiscoveredPancakePage {
 type PancakeEndpointStrategy = 'account-jwt' | 'page-token';
 
 export const defaultPancakeFetcher: PancakeHttpFetcher = async (url, init) => {
-  const response = await fetch(url, init);
-  return { status: response.status, ok: response.ok, json: () => response.json() };
+  try {
+    const response = await fetch(url, init);
+    return { status: response.status, ok: response.ok, json: () => response.json() };
+  } catch (error) {
+    const detail = error instanceof Error ? redactSensitiveUrlTokens(error.message) : 'Network error';
+    throw new Error(`Pancake HTTP fetch failed: ${detail}`);
+  }
 };
 
 export function isJwtToken(token: string): boolean {
@@ -370,7 +386,8 @@ async function executeBoundedGet(fetcher: PancakeHttpFetcher, url: string, token
   } catch {
     throw new PancakeTokenConnectorError('PROVIDER_RESPONSE_INVALID', 502, 'Invalid JSON from Pancake endpoint');
   }
-  if (JSON.stringify(payload).includes(token)) {
+  const serialized = JSON.stringify(payload);
+  if (serialized.includes(token) || serialized.includes(encodeURIComponent(token))) {
     throw new PancakeTokenConnectorError('PROVIDER_RESPONSE_INVALID', 502, 'Provider response failed safety check');
   }
   return payload;

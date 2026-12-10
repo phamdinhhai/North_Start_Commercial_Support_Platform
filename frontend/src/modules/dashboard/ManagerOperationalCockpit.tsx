@@ -254,7 +254,7 @@ export function ManagerOperationalCockpit({ counts, loading }: { counts?: Counts
         <div>
           <CardTitle className="text-base font-semibold">Cần xử lý ngay</CardTitle>
           <p className="mt-0.5 text-xs text-muted-foreground">
-            Danh sách ngoại lệ theo mức độ ưu tiên — chọn từng mục để mở đúng màn hình xử lý.
+            Chỉ đếm ngoại lệ cần hành động ngay (quá hạn, chưa phân công, chờ tiếp nhận, lỗi đồng bộ) — tách biệt với tổng công việc/cảnh báo mở không có hạn ở thẻ phía trên.
           </p>
         </div>
         {!loading && counts && (
@@ -324,7 +324,11 @@ export function ManagerOperationalCockpit({ counts, loading }: { counts?: Counts
                           <span className="text-xs text-muted-foreground">{formatUnavailableState('no_records')}</span>
                         )}
                         <span className={cn('text-xs font-medium', hasItems ? 'text-primary' : 'text-muted-foreground/80')}>
-                          {isSlaDisabled ? 'Cấu hình SLA' : actionLabel}
+                          {isSlaDisabled
+                            ? 'Cấu hình SLA'
+                            : nullableSla && isNumeric && value === 0
+                              ? 'Đã bật · 0 nghĩa vụ'
+                              : actionLabel}
                         </span>
                       </div>
                     </>

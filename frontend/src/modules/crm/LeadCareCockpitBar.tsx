@@ -4,7 +4,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { StatusChip } from '@/design-system/components';
-import { formatStageLabel } from '@/design-system/terminology';
+import { formatStageAgeVi, formatStageLabel } from '@/design-system/terminology';
 import { northStart, NorthStartPermissionProvider, useSession } from '@/providers/north-start';
 import {
   formatVnd,
@@ -176,15 +176,15 @@ export function LeadCareCockpitBar({
                   })()}
                   {rotting?.isRotting ? (
                     <Badge variant="outline" className="gap-1 border-rose-200 bg-rose-50 text-rose-800" data-testid="cockpit-rotting-badge">
-                      <Flame className="size-3" aria-hidden="true" /> Quá hạn {rotting.daysInStage} ngày
+                      <Flame className="size-3" aria-hidden="true" /> Quá hạn {formatStageAgeVi(rotting.daysInStage)}
                     </Badge>
                   ) : rotting?.isWarning ? (
                     <Badge variant="outline" className="gap-1 border-amber-200 bg-amber-50 text-amber-900" data-testid="cockpit-rotting-badge">
-                      <Clock className="size-3" aria-hidden="true" /> Cảnh báo {rotting.daysInStage} ngày
+                      <Clock className="size-3" aria-hidden="true" /> Cảnh báo {formatStageAgeVi(rotting.daysInStage)}
                     </Badge>
                   ) : typeof rotting?.daysInStage === 'number' ? (
                     <span className="inline-flex items-center gap-1 text-xs text-muted-foreground" data-testid="cockpit-rotting-badge">
-                      <Clock className="size-3" aria-hidden="true" /> {rotting.daysInStage} ngày ở giai đoạn này
+                      <Clock className="size-3" aria-hidden="true" /> {formatStageAgeVi(rotting.daysInStage)} ở giai đoạn này
                     </span>
                   ) : null}
                   {activeDeal.episodeKind && activeDeal.episodeKind !== 'initial' && (

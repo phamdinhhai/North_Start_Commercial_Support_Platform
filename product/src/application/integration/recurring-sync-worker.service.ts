@@ -14,6 +14,10 @@ import {
 import type { RuntimeClassification } from '../../ports/runtime-policy';
 import { SourceIntegrationError, type SourceConnection } from '../../ports/source-observation';
 import { resolveRuntimeClassification } from '../runtime/runtime-policy';
+import {
+  hasAnyActiveScopedReadPilot,
+  resolveScopedConnectorExecutionMode,
+} from './provider-scoped-activation';
 
 const UUID_RE = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/iu;
 const CONNECTOR_ID_RE = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/u;
@@ -162,12 +166,25 @@ export class RecurringSyncWorkerService {
     };
     let runtime: Pick<RuntimeClassification, 'deploymentMode' | 'providerExecutionMode' | 'liveProvidersAuthorized'>;
     try { runtime = this.resolveRuntime(); } catch { return Object.freeze(summary); }
-    if (runtime.providerExecutionMode === 'disabled') return Object.freeze(summary);
+    const scopedOnly = runtime.providerExecutionMode === 'disabled';
+    if (scopedOnly && !hasAnyActiveScopedReadPilot(['sync', 'read'], process.env, tickNow)) {
+      return Object.freeze(summary);
+    }
 
     const due = await this.scheduleStore.claimDueSchedules(tickNow, batchLimit);
     summary.claimedSchedules = due.length;
     for (const schedule of due) {
-      summary[await this.executeSchedule(workerId, schedule, runtime.providerExecutionMode)] += 1;
+      const effectiveMode = resolveScopedConnectorExecutionMode(runtime, {
+        workspaceId: schedule.workspaceId,
+        connectorId: schedule.connectorId,
+        operations: ['sync', 'read'],
+        now: tickNow,
+      });
+      if (!effectiveMode) {
+        summary.skipped += 1;
+        continue;
+      }
+      summary[await this.executeSchedule(workerId, schedule, effectiveMode)] += 1;
     }
     return Object.freeze(summary);
   }

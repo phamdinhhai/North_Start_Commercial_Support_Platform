@@ -58,19 +58,19 @@ export const MCP_CONNECTOR_META: Readonly<Record<UniversalMcpConnectorId, McpCon
     connectorId: 'meta-ads-mcp', defaultAuthHeaderMode: 'authorization-bearer', supportsOAuth: true, supportsDcr: false, editableEndpoint: false,
     resourceLabel: 'Tài khoản quảng cáo Meta (Ad Account ID)', resourcePlaceholder: 'act_1000001',
     tokenLabel: 'Meta System User / MCP Bearer Token', tokenPlaceholder: 'EAAB...',
-    helperSummary: 'Hỗ trợ OAuth 2.1 (từ Cấu hình ứng dụng không gian làm việc) hoặc System User Bearer Token chỉ đọc.',
+    helperSummary: 'Kết nối tài khoản quảng cáo Meta hoặc sử dụng mã truy cập chỉ đọc.',
   },
   'tiktok-ads-mcp': {
     connectorId: 'tiktok-ads-mcp', defaultAuthHeaderMode: 'authorization-bearer', supportsOAuth: true, supportsDcr: true, editableEndpoint: false,
     resourceLabel: 'TikTok Advertiser ID', resourcePlaceholder: '7000000001',
-    tokenLabel: 'TikTok MCP Bearer Token (scope mcp:tt4b)', tokenPlaceholder: 'tt_mcp_...',
-    helperSummary: 'Hỗ trợ kết nối 1 chạm qua OAuth 2.1 + Auto-DCR (không cần tạo App thủ công) hoặc Bearer Token chỉ đọc.',
+    tokenLabel: 'Mã truy cập TikTok Ads (chỉ đọc)', tokenPlaceholder: 'tt_mcp_...',
+    helperSummary: 'Kết nối trực tiếp tài khoản TikTok Ads mà không cần tạo ứng dụng thủ công.',
   },
   'google-ads-mcp': {
     connectorId: 'google-ads-mcp', defaultAuthHeaderMode: 'authorization-bearer', supportsOAuth: false, supportsDcr: false, editableEndpoint: true,
     resourceLabel: 'Google Ads Customer ID (10 chữ số)', resourcePlaceholder: '1234567890',
     tokenLabel: 'Bearer Token của máy chủ Google Ads MCP tự lưu trữ', tokenPlaceholder: 'gads_mcp_...',
-    helperSummary: 'Google Ads MCP chạy dưới dạng máy chủ tự lưu trữ (self-hosted FastMCP). Nhập URL HTTPS nội bộ và Bearer Token chỉ đọc.',
+    helperSummary: 'Dịch vụ Google Ads MCP do tổ chức tự triển khai. Nhập URL HTTPS và mã truy cập chỉ đọc.',
   },
   'pancake-remote-mcp': {
     connectorId: 'pancake-remote-mcp', defaultAuthHeaderMode: 'authorization-bearer', supportsOAuth: false, supportsDcr: false, editableEndpoint: false,

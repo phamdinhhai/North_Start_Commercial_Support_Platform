@@ -133,8 +133,9 @@ export const OFFICIAL_MCP_PROFILES: Readonly<Record<OfficialMcpConnectorId, Offi
     connectorId: 'google-ads-mcp', providerId: 'google-ads', sourceProvider: 'google-ads',
     liveRoute: 'google-ads-live', syntheticRoute: 'google-ads-synthetic',
     displayName: 'Google Ads · Official Self-Hosted MCP Sidecar',
-    canonicalEndpoints: Object.freeze(['https://mcp.googleads.googleapis.com/mcp']),
-    allowedOrigins: new Set(['https://googleads.googleapis.com', 'https://ads.googleapis.com', 'https://mcp.googleads.googleapis.com']),
+    // Operator-hosted sidecar only: Google does not operate a public remote Google Ads MCP endpoint.
+    canonicalEndpoints: Object.freeze([]),
+    allowedOrigins: new Set<string>(),
     allowSelfHostedHttps: true, supportsOAuth: false, supportsDcr: false, supportsDirectToken: true,
     oauthAppFamily: null, oauthScopes: Object.freeze([]), oauthScopeDelimiter: ' ',
     authHeaderModes: Object.freeze(['authorization-bearer'] as const), defaultAuthHeaderMode: 'authorization-bearer',
@@ -196,7 +197,8 @@ export function isForbiddenSelfHostedMcpHost(rawHost: string): boolean {
   if (!host || (!host.includes('.') && !host.includes(':'))) return true;
   if (
     host === 'localhost' || host.endsWith('.localhost') || host.endsWith('.local') ||
-    host.endsWith('.internal') || host.endsWith('.invalid') || host === '169.254.169.254'
+    host.endsWith('.internal') || host.endsWith('.invalid') || host === '169.254.169.254' ||
+    host === 'mcp.googleads.googleapis.com' || host.endsWith('.googleapis.com')
   ) return true;
   if (/^\d{1,3}(?:\.\d{1,3}){3}$/.test(host)) {
     const [a, b] = host.split('.').map(Number);

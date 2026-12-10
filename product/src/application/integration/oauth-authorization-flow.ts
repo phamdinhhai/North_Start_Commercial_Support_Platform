@@ -28,6 +28,7 @@ import {
 } from './oauth-provider-descriptors';
 
 import { OAuthAuthorizationState } from './oauth-authorization-state';
+import { resolveScopedConnectorExecutionMode, type ScopedPilotReadOperation } from './provider-scoped-activation';
 
 export {
   OAUTH_AUTHORIZATION_FLOW_SERVICE, OAuthFlowError, STRATEGIC_OAUTH_CONNECTOR_IDS, STRATEGIC_OAUTH_PROVIDERS,
@@ -137,7 +138,7 @@ export class OAuthAuthorizationFlowService {
   async startScopedAuthorization(connectorId: string, actor: AuthContext): Promise<StartOAuthResult> {
     const admin = this.requireAdmin(actor);
     const provider = this.resolveProvider(connectorId);
-    if (this.authorizationState.durability === 'postgres_single_use') this.requireExecutionMode();
+    if (this.authorizationState.durability === 'postgres_single_use') this.requireExecutionMode(admin, provider.connectorId, ['validate', 'read']);
     return this.formatStart(provider, await this.authorizationState.start(provider, admin));
   }
 
@@ -239,13 +240,13 @@ export class OAuthAuthorizationFlowService {
     const admin = this.requireAdmin(actor);
     if (this.mcpGrantBridge?.hasGrant(grantId)) return this.mcpGrantBridge.activateGrant(admin, grantId, input);
     const { source, broker } = this.requireCustodyServices();
-    const executionMode = this.requireExecutionMode();
     const resourceId = typeof input?.resourceId === 'string' ? input.resourceId.trim() : '';
     if (!resourceId || resourceId.length > 128 || /[\x00-\x1f\x7f]/.test(resourceId)) {
       throw new OAuthFlowError('INPUT_INVALID', 400, 'resourceId must be a valid non-empty identifier');
     }
     const grant = this.requirePendingGrant(grantId, admin);
     const provider = STRATEGIC_OAUTH_PROVIDERS[grant.connectorId];
+    const executionMode = this.requireExecutionMode(admin, provider.connectorId, ['validate', 'read']);
     if (!this.pendingGrants.tryAcquireActivationLock(grant.grantId)) {
       throw new OAuthFlowError('OAUTH_GRANT_ALREADY_ACTIVATING', 409, 'Pending OAuth grant activation is already in progress');
     }
@@ -313,7 +314,7 @@ export class OAuthAuthorizationFlowService {
     const admin = this.requireAdmin(actor);
     const provider = this.resolveProvider(connectorId);
     const { source, broker } = this.requireCustodyServices();
-    const executionMode = this.requireExecutionMode();
+    const executionMode = this.requireExecutionMode(admin, provider.connectorId, ['validate', 'read']);
     const trimmedId = typeof connectionId === 'string' ? connectionId.trim() : '';
     if (!trimmedId || trimmedId.length > 128) throw new OAuthFlowError('INPUT_INVALID', 400, 'connectionId is required');
     const connection = await this.callSource(() => source.connection(admin, trimmedId));
@@ -396,7 +397,7 @@ export class OAuthAuthorizationFlowService {
     if (!input.code || input.code.length > 2048 || !input.state || input.state.length > 512) {
       throw new OAuthFlowError('INPUT_INVALID', 400, `Authorization ${input.provider.callbackCodeParam} and state are required`);
     }
-    if (this.authorizationState.durability === 'postgres_single_use') this.requireExecutionMode();
+    if (this.authorizationState.durability === 'postgres_single_use') this.requireExecutionMode(admin, input.provider.connectorId, ['validate', 'read']);
     const pending = await this.authorizationState.consume(input.provider, admin, input.state);
     const config = await this.boundConfig(admin, input.provider, {
       oauthClientId: pending.config.clientId, oauthConfigSource: pending.config.source ?? 'deployment',
@@ -461,11 +462,15 @@ export class OAuthAuthorizationFlowService {
     if (!this.sourceIntegration || !this.credentialBroker) throw new OAuthFlowError('OAUTH_CUSTODY_UNAVAILABLE', 503, 'OAuth connection custody services are not wired');
     return { source: this.sourceIntegration, broker: this.credentialBroker };
   }
-  private requireExecutionMode(): Exclude<ProviderExecutionMode, 'disabled'> {
+  private requireExecutionMode(
+    actor: AuthContext, connectorId: string, operations: readonly ScopedPilotReadOperation[],
+  ): Exclude<ProviderExecutionMode, 'disabled'> {
     try {
-      const runtime = this.resolveRuntime();
-      if (runtime.providerExecutionMode === 'disabled') throw new OAuthFlowError('PROVIDER_EXECUTION_DISABLED', 403, 'Provider execution is disabled');
-      return runtime.providerExecutionMode;
+      const resolved = resolveScopedConnectorExecutionMode(this.resolveRuntime(), {
+        workspaceId: actor.workspaceId, connectorId, operations, env: this.env, now: new Date(this.now()),
+      });
+      if (!resolved) throw new OAuthFlowError('PROVIDER_EXECUTION_DISABLED', 403, 'Provider execution is disabled');
+      return resolved;
     } catch (error) {
       if (error instanceof OAuthFlowError) throw error;
       throw new OAuthFlowError('PROVIDER_EXECUTION_DISABLED', 403, 'Runtime classification failed closed');

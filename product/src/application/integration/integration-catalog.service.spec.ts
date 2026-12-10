@@ -451,5 +451,34 @@ describe('IntegrationCatalogService', () => {
     expect(byId.get('meta')?.requirementsSummary).toContain('Remote MCP');
     expect(byId.get('pancake')?.requirementsSummary).toContain('Official Remote MCP');
     expect(byId.get('hubspot')?.requirementsSummary).toContain('ADR-013');
+
+    const googleMcp = byId.get('google-ads')?.connectors.find((c) => c.connectorId === 'google-ads-mcp');
+    expect(googleMcp?.executionMechanisms).toEqual(['local-mcp']);
+    expect(JSON.stringify(googleMcp)).not.toContain('mcp.googleads.googleapis.com');
+  });
+
+  it('never leaks synthetic fixture rows or foreign-workspace rows into activeConnectionCount in disabled/live modes (EPX-01)', async () => {
+    const listConnections = vi.fn().mockResolvedValue([
+      { id: 'c-syn-1', workspaceId: 'ws-a', provider: 'pancake', route: 'pancake-synthetic', pageId: 'pk-1', status: 'active' },
+      { id: 'c-syn-2', workspaceId: 'ws-a', provider: 'google-ads', route: 'google-ads-reporting', pageId: '1234567890', status: 'active' },
+      { id: 'c-foreign', workspaceId: 'ws-other', provider: 'pancake', route: 'pancake-page-api', pageId: 'pk-2', status: 'active' },
+      { id: 'c-live-own', workspaceId: 'ws-a', provider: 'meta-ads', route: 'meta-ads-live', pageId: 'act_1', status: 'active' },
+    ]);
+
+    const disabledCatalog = await new IntegrationCatalogService(
+      { listConnections },
+      { deploymentMode: 'development', providerExecutionMode: 'disabled', liveProvidersAuthorized: false },
+    ).list(admin);
+    expect(disabledCatalog.providers.find((p) => p.id === 'pancake')?.activeConnectionCount).toBe(0);
+    expect(disabledCatalog.providers.find((p) => p.id === 'google-ads')?.activeConnectionCount).toBe(0);
+    expect(disabledCatalog.providers.find((p) => p.id === 'meta')?.activeConnectionCount).toBe(1);
+
+    const liveCatalog = await new IntegrationCatalogService(
+      { listConnections },
+      { deploymentMode: 'pilot', providerExecutionMode: 'live', liveProvidersAuthorized: true },
+    ).list(admin);
+    expect(liveCatalog.providers.find((p) => p.id === 'pancake')?.activeConnectionCount).toBe(0);
+    expect(liveCatalog.providers.find((p) => p.id === 'google-ads')?.activeConnectionCount).toBe(0);
+    expect(liveCatalog.providers.find((p) => p.id === 'meta')?.activeConnectionCount).toBe(1);
   });
 });

@@ -1,5 +1,5 @@
 import { useEffect, useId, useState, type FormEvent } from 'react';
-import { Check, Copy, ExternalLink, Info, ShieldAlert } from 'lucide-react';
+import { Check, Copy, ExternalLink, Settings2, ShieldAlert } from 'lucide-react';
 import { ErrorNotice } from '@/app/shared';
 import { PlatformLogo } from '@/components/PlatformLogo';
 import { DisclosureSection, StatusChip } from '@/design-system/components';
@@ -21,64 +21,27 @@ const families: Readonly<Record<string, string>> = {
 };
 
 const FAMILY_PICKER_OPTIONS: readonly { readonly family: string; readonly connectorId: string; readonly label: string }[] = [
-  { family: 'meta', connectorId: 'meta-ads-oauth', label: 'Meta (Quảng cáo & Lead Forms)' },
-  { family: 'google-ads', connectorId: 'google-ads-oauth', label: 'Google Ads (Tài khoản quảng cáo)' },
-  { family: 'tiktok', connectorId: 'tiktok-ads-oauth', label: 'TikTok Ads (Tài khoản quảng cáo)' },
+  { family: 'meta', connectorId: 'meta-ads-oauth', label: 'Meta Ads & Lead Forms' },
+  { family: 'google-ads', connectorId: 'google-ads-oauth', label: 'Google Ads' },
+  { family: 'tiktok', connectorId: 'tiktok-ads-oauth', label: 'TikTok Ads' },
   { family: 'zalo-oa', connectorId: 'zalo-oa-oauth', label: 'Zalo Official Account' },
 ];
 
-interface FamilyGuide {
-  readonly accountType: string;
-  readonly permissions: string;
-  readonly tokenOrMcpAlternative: string;
-  readonly revocation: string;
-  readonly docsUrl: string;
-  readonly docsLabel: string;
-}
-
-const FAMILY_GUIDES: Readonly<Record<string, FamilyGuide>> = {
-  meta: {
-    accountType: 'Meta Business Manager có quyền quản trị Tài khoản quảng cáo hoặc Trang Facebook.',
-    permissions: 'Chỉ đọc: ads_read, business_management (Quảng cáo) hoặc leads_retrieval, pages_read_engagement (Lead Forms).',
-    tokenOrMcpAlternative: 'Có thể dùng System User Token trực tiếp mà không cần tạo ứng dụng OAuth.',
-    revocation: 'Xóa cấu hình tại đây để ngừng cấp quyền mới và thu hồi ứng dụng trong Meta Business Settings.',
-    docsUrl: 'https://developers.facebook.com/apps/',
-    docsLabel: 'Meta for Developers',
-  },
-  'google-ads': {
-    accountType: 'Tài khoản Google Cloud + Google Ads (hoặc MCC) có Developer Token mức Basic/Standard.',
-    permissions: 'Chỉ đọc báo cáo chiến dịch (North Start khóa cứng ranh giới chỉ đọc trên ứng dụng).',
-    tokenOrMcpAlternative: 'Google Ads MCP là Sidecar tự triển khai (Self-hosted) nếu không muốn dùng OAuth trực tiếp.',
-    revocation: 'Xóa cấu hình tại đây và thu hồi quyền ứng dụng trong Google Account Security / API Center.',
-    docsUrl: 'https://developers.google.com/google-ads/api/docs/oauth/overview',
-    docsLabel: 'Google Ads API Docs',
-  },
-  tiktok: {
-    accountType: 'Tài khoản TikTok for Business có quyền đọc chiến dịch của Advertiser mục tiêu.',
-    permissions: 'Chỉ đọc chiến dịch, nhóm quảng cáo và báo cáo hiệu suất được cấu hình trên TikTok Portal.',
-    tokenOrMcpAlternative: 'TikTok Ads MCP hỗ trợ kết nối tự động không cần tạo ứng dụng (chọn trong trình hướng dẫn kết nối).',
-    revocation: 'Xóa cấu hình tại đây và thu hồi ứng dụng tại TikTok for Business Portal.',
-    docsUrl: 'https://business-api.tiktok.com/portal/apps',
-    docsLabel: 'TikTok Business Portal',
-  },
-  'zalo-oa': {
-    accountType: 'Zalo Official Account đã xác thực doanh nghiệp và kích hoạt gói hỗ trợ đồng bộ hội thoại.',
-    permissions: 'Chỉ đọc hồ sơ OA và hội thoại theo quyền phê duyệt trên Zalo Developers.',
-    tokenOrMcpAlternative: 'Có thể nhập OA Access Token trực tiếp trong trình hướng dẫn khi chưa bật luồng OAuth.',
-    revocation: 'Xóa cấu hình tại đây và thu hồi quyền ứng dụng trong Zalo Developers Console.',
-    docsUrl: 'https://developers.zalo.me/apps',
-    docsLabel: 'Zalo Developers',
-  },
+const FAMILY_DOCS: Readonly<Record<string, { readonly url: string; readonly label: string }>> = {
+  meta: { url: 'https://developers.facebook.com/apps/', label: 'Meta for Developers' },
+  'google-ads': { url: 'https://developers.google.com/google-ads/api/docs/oauth/overview', label: 'Google Ads API Docs' },
+  tiktok: { url: 'https://business-api.tiktok.com/portal/apps', label: 'TikTok Business Portal' },
+  'zalo-oa': { url: 'https://developers.zalo.me/apps', label: 'Zalo Developers' },
 };
 
 const CALLBACK_LABELS: Readonly<Record<string, string>> = {
-  'meta-ads-oauth': 'Meta Ads (Kết nối tài khoản)',
-  'meta-lead-ads-oauth': 'Meta Lead Forms (Kết nối tài khoản)',
-  'meta-ads-mcp': 'Meta Ads (Dịch vụ MCP)',
-  'google-ads-oauth': 'Google Ads (Kết nối tài khoản)',
-  'tiktok-ads-oauth': 'TikTok Ads (Kết nối tài khoản)',
-  'tiktok-ads-mcp': 'TikTok Ads (Dịch vụ MCP)',
-  'zalo-oa-oauth': 'Zalo OA (Kết nối tài khoản)',
+  'meta-ads-oauth': 'Meta Ads',
+  'meta-lead-ads-oauth': 'Meta Lead Forms',
+  'meta-ads-mcp': 'Meta Ads (MCP)',
+  'google-ads-oauth': 'Google Ads',
+  'tiktok-ads-oauth': 'TikTok Ads',
+  'tiktok-ads-mcp': 'TikTok Ads (MCP)',
+  'zalo-oa-oauth': 'Zalo OA',
 };
 
 interface AppConfig {
@@ -90,9 +53,16 @@ interface AppConfig {
   readonly callbackUrls: Readonly<Record<string, string>>;
 }
 
-export function IntegrationAppConfigDrawer({ connectorId, onSaved }: {
+export function IntegrationAppConfigDrawer({
+  connectorId,
+  onSaved,
+  triggerVariant = 'quiet',
+  triggerLabel = 'Quản lý ứng dụng OAuth (Quản trị)',
+}: {
   readonly connectorId?: string;
   readonly onSaved: () => void;
+  readonly triggerVariant?: 'quiet' | 'outline';
+  readonly triggerLabel?: string;
 }) {
   const [open, setOpen] = useState(false);
   const [pickedFamily, setPickedFamily] = useState(FAMILY_PICKER_OPTIONS[0].family);
@@ -101,23 +71,35 @@ export function IntegrationAppConfigDrawer({ connectorId, onSaved }: {
   const activeOption = FAMILY_PICKER_OPTIONS.find((item) => item.family === pickedFamily) ?? FAMILY_PICKER_OPTIONS[0];
   const activeFamily = fixedFamily ?? activeOption.family;
   const activeConnectorId = connectorId ?? activeOption.connectorId;
+
+  const triggerElement = triggerVariant === 'outline' ? (
+    <Button type="button" size="sm" variant="outline" data-testid="integration-app-config-trigger" />
+  ) : (
+    <button
+      type="button"
+      data-testid="integration-app-config-trigger"
+      className="inline-flex items-center gap-1.5 text-xs font-normal text-muted-foreground underline-offset-4 transition-colors hover:text-foreground hover:underline"
+    />
+  );
+
   return (
     <Sheet open={open} onOpenChange={setOpen}>
-      <SheetTrigger render={<Button type="button" size="sm" variant="outline" data-testid="integration-app-config-trigger" />}>
-        Cấu hình ứng dụng OAuth
+      <SheetTrigger render={triggerElement}>
+        {triggerVariant === 'quiet' && <Settings2 className="size-3.5" aria-hidden="true" />}
+        {triggerLabel}
       </SheetTrigger>
       <SheetContent className="overflow-y-auto sm:max-w-lg">
         <SheetHeader>
           <SheetTitle className="flex items-center gap-2">
-            <PlatformLogo platform={activeConnectorId} size="sm" /> Cấu hình ứng dụng OAuth
+            <PlatformLogo platform={activeConnectorId} size="sm" /> Quản lý ứng dụng OAuth
           </SheetTitle>
           <SheetDescription>
-            Đăng ký ứng dụng do doanh nghiệp quản lý cho không gian làm việc hiện tại. URL gọi lại được khóa theo địa chỉ triển khai hệ thống.
+            Lưu thông tin ứng dụng của doanh nghiệp một lần để dùng cho tất cả kết nối đăng nhập trong không gian làm việc.
           </SheetDescription>
         </SheetHeader>
         {!connectorId && (
           <div className="px-4 pt-2">
-            <Label htmlFor="app-config-family-picker" className="text-xs">Chọn nền tảng cấu hình</Label>
+            <Label htmlFor="app-config-family-picker" className="text-xs">Chọn nền tảng</Label>
             <select
               id="app-config-family-picker"
               value={activeFamily}
@@ -143,7 +125,7 @@ function AppConfigForm({ family, connectorId, onSaved }: {
 }) {
   const prefix = useId();
   const endpoint = '/v1/integrations/app-configs/' + encodeURIComponent(family);
-  const guide = FAMILY_GUIDES[family];
+  const docs = FAMILY_DOCS[family];
   const [config, setConfig] = useState<AppConfig | null>(null);
   const [clientId, setClientId] = useState('');
   const [secret, setSecret] = useState('');
@@ -163,7 +145,7 @@ function AppConfigForm({ family, connectorId, onSaved }: {
         setConfig(result);
       })
       .catch(() => {
-        if (!controller.signal.aborted) setError('Không tải được cấu hình ứng dụng OAuth.');
+        if (!controller.signal.aborted) setError('Không tải được cấu hình ứng dụng.');
       });
     return () => controller.abort();
   }, [endpoint]);
@@ -171,7 +153,6 @@ function AppConfigForm({ family, connectorId, onSaved }: {
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (busy || !clientId.trim()) return;
-    // Hardened callback governance: never send user-edited redirectBaseUrl from ordinary UI.
     const body = JSON.stringify({
       clientId: clientId.trim(),
       ...(secret.trim() ? { clientSecret: secret.trim() } : {}),
@@ -184,16 +165,14 @@ function AppConfigForm({ family, connectorId, onSaved }: {
     setNotice('');
     const generation = northStart.generation;
     try {
-      const result = await northStart.request<AppConfig>(endpoint, {
-        method: 'PUT', body, redirectOnForbidden: false,
-      });
+      const result = await northStart.request<AppConfig>(endpoint, { method: 'PUT', body, redirectOnForbidden: false });
       if (generation !== northStart.generation) return;
       setConfig(result);
       setClientId('');
-      setNotice('Đã lưu cấu hình ứng dụng OAuth (mã hóa AES-256-GCM).');
+      setNotice('Đã lưu cấu hình ứng dụng an toàn trên máy chủ.');
       onSaved();
     } catch {
-      if (generation === northStart.generation) setError('Không lưu được cấu hình. Kiểm tra Client ID, bí mật ứng dụng và trạng thái địa chỉ triển khai hệ thống.');
+      if (generation === northStart.generation) setError('Không lưu được cấu hình. Vui lòng kiểm tra lại Client ID và bí mật ứng dụng.');
     } finally {
       setBusy(false);
     }
@@ -213,7 +192,7 @@ function AppConfigForm({ family, connectorId, onSaved }: {
       setSecret('');
       setToken('');
       setConfirmRemove(false);
-      setNotice('Đã xóa cấu hình ứng dụng OAuth của không gian làm việc.');
+      setNotice('Đã xóa cấu hình ứng dụng của không gian làm việc.');
       onSaved();
     } catch {
       if (generation === northStart.generation) setError('Không thể cập nhật trạng thái sau yêu cầu xóa cấu hình.');
@@ -239,25 +218,14 @@ function AppConfigForm({ family, connectorId, onSaved }: {
 
   return (
     <div className="space-y-4 px-4 pb-6 text-sm">
-      <div className="rounded-lg border border-blue-200 bg-blue-50/70 p-3 text-xs text-blue-950">
-        <p className="flex items-center gap-1.5 font-semibold">
-          <Info className="size-3.5 shrink-0" aria-hidden="true" />
-          Ứng dụng do doanh nghiệp quản lý vs Kết nối không cần tạo App
-        </p>
-        <ul className="mt-1.5 list-disc space-y-1 pl-4 leading-5">
-          <li><strong>Ứng dụng do doanh nghiệp quản lý (Customer-managed App):</strong> Dán URL gọi lại cố định bên dưới vào cổng nhà phát triển, sau đó nhập Client ID và Client Secret tại đây để kích hoạt đăng nhập một chạm.</li>
-          <li><strong>Kết nối bằng mã truy cập / MCP không cần tạo App:</strong> {guide?.tokenOrMcpAlternative ?? 'Bạn vẫn có thể kết nối trực tiếp bằng mã truy cập trong trình hướng dẫn mà không cần đăng ký ứng dụng.'}</li>
-        </ul>
-      </div>
-
       {error && <ErrorNotice message={error} />}
       {notice && <p role="status" className="rounded-md bg-emerald-50 px-3 py-2 text-xs font-medium text-emerald-900">{notice}</p>}
 
       {config && (
         <div className="flex items-center justify-between gap-2 rounded-lg border bg-muted/20 px-3 py-2 text-xs">
-          <span className="text-muted-foreground">Trạng thái cấu hình</span>
+          <span className="text-muted-foreground">Trạng thái</span>
           <StatusChip
-            label={config.configured ? 'Đã sẵn sàng' : config.hasClientSecret ? 'Thiếu địa chỉ triển khai' : 'Chưa cấu hình'}
+            label={config.configured ? 'Đã sẵn sàng' : config.hasClientSecret ? 'Chờ địa chỉ gọi lại' : 'Chưa cấu hình'}
             tone={config.configured ? 'success' : config.hasClientSecret ? 'warning' : 'neutral'}
           />
         </div>
@@ -265,28 +233,15 @@ function AppConfigForm({ family, connectorId, onSaved }: {
 
       {primaryCallbackUrl ? (
         <div className="space-y-2 rounded-lg border bg-muted/15 p-3">
-          <div className="space-y-1">
-            <Label htmlFor={prefix + '-callback'} className="text-xs font-semibold">
-              URL gọi lại cố định (chỉ đọc · do hệ thống quản lý)
-            </Label>
-            <div className="flex gap-2">
-              <Input id={prefix + '-callback'} value={primaryCallbackUrl} readOnly className="font-mono text-xs" />
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={() => void copyCallback(primaryCallbackUrl)}
-                aria-label="Sao chép URL gọi lại"
-              >
-                {copiedUrl === primaryCallbackUrl ? <Check className="mr-1 size-3.5 text-emerald-600" /> : <Copy className="mr-1 size-3.5" />}
-                Sao chép URL gọi lại
-              </Button>
-            </div>
-            {config?.redirectBaseUrl && (
-              <p className="text-[11px] text-muted-foreground">
-                Nguồn triển khai được tin cậy: <span className="font-mono">{config.redirectBaseUrl}</span>
-              </p>
-            )}
+          <Label htmlFor={prefix + '-callback'} className="text-xs font-semibold">
+            URL gọi lại cố định (chỉ đọc)
+          </Label>
+          <div className="flex gap-2">
+            <Input id={prefix + '-callback'} value={primaryCallbackUrl} readOnly className="font-mono text-xs" />
+            <Button type="button" variant="outline" size="sm" onClick={() => void copyCallback(primaryCallbackUrl)} aria-label="Sao chép URL gọi lại">
+              {copiedUrl === primaryCallbackUrl ? <Check className="mr-1 size-3.5 text-emerald-600" /> : <Copy className="mr-1 size-3.5" />}
+              Sao chép
+            </Button>
           </div>
           {extraCallbacks.length > 0 && (
             <DisclosureSection title="URL gọi lại khác trong cùng nền tảng" summary={`${extraCallbacks.length} đường dẫn`}>
@@ -307,13 +262,13 @@ function AppConfigForm({ family, connectorId, onSaved }: {
           )}
         </div>
       ) : config ? (
-        <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-950" data-testid="callback-origin-not-configured">
-          <p className="flex items-center gap-1.5 font-semibold">
-            <ShieldAlert className="size-3.5 shrink-0" aria-hidden="true" />
-            Hệ thống chưa cấu hình địa chỉ triển khai công khai
+        <div className="rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs text-slate-700" data-testid="callback-origin-not-configured">
+          <p className="flex items-center gap-1.5 font-semibold text-foreground">
+            <ShieldAlert className="size-3.5 shrink-0 text-slate-500" aria-hidden="true" />
+            Hệ thống chưa cấu hình địa chỉ gọi lại công khai
           </p>
           <p className="mt-1 leading-5">
-            Vì lý do bảo mật, URL gọi lại không thể nhập tay từ giao diện. Quản trị hạ tầng cần cấu hình biến <code className="font-mono">PUBLIC_BASE_URL</code> cho môi trường triển khai trước khi kích hoạt luồng đăng nhập OAuth.
+            Vì lý do bảo mật, URL gọi lại do quản trị viên hệ thống quản lý. Bạn vẫn có thể lưu sẵn Client ID và Client Secret tại đây.
           </p>
         </div>
       ) : null}
@@ -323,21 +278,21 @@ function AppConfigForm({ family, connectorId, onSaved }: {
           <fieldset className="space-y-3" disabled={busy}>
             <div className="space-y-1">
               <Label htmlFor={prefix + '-client'}>Client ID / App ID</Label>
-              <Input id={prefix + '-client'} value={clientId} onChange={(e) => setClientId(e.target.value)} placeholder={config.clientIdPreview ?? 'Nhập Client ID từ cổng nhà cung cấp'} required />
+              <Input id={prefix + '-client'} value={clientId} onChange={(e) => setClientId(e.target.value)} placeholder={config.clientIdPreview ?? 'Nhập Client ID'} required />
             </div>
             <div className="space-y-1">
-              <Label htmlFor={prefix + '-secret'}>Client Secret / App Secret (chỉ ghi một lần)</Label>
+              <Label htmlFor={prefix + '-secret'}>Client Secret / App Secret</Label>
               <Input id={prefix + '-secret'} type="password" autoComplete="new-password" value={secret} onChange={(e) => setSecret(e.target.value)} placeholder={config.hasClientSecret ? 'Để trống để giữ bí mật đã lưu' : 'Nhập Client Secret'} />
             </div>
             {family === 'google-ads' && (
               <div className="space-y-1">
-                <Label htmlFor={prefix + '-token'}>Google Ads Developer Token (tùy chọn lưu sẵn)</Label>
-                <Input id={prefix + '-token'} type="password" autoComplete="new-password" value={token} onChange={(e) => setToken(e.target.value)} placeholder={config.hasDeveloperToken ? 'Để trống để giữ token đã lưu' : 'Nhập Developer Token từ Google Ads API Center'} />
+                <Label htmlFor={prefix + '-token'}>Google Ads Developer Token (tùy chọn)</Label>
+                <Input id={prefix + '-token'} type="password" autoComplete="new-password" value={token} onChange={(e) => setToken(e.target.value)} placeholder={config.hasDeveloperToken ? 'Để trống để giữ token đã lưu' : 'Nhập Developer Token'} />
               </div>
             )}
           </fieldset>
           <p className="text-[11px] text-muted-foreground">
-            Bí mật được mã hóa AES-256-GCM theo không gian làm việc, không bao giờ hiển thị lại sau khi lưu và không chia sẻ giữa các workspace.
+            Thông tin bí mật được mã hóa an toàn theo từng không gian làm việc và không hiển thị lại sau khi lưu.
           </p>
           <div className="flex flex-wrap gap-2">
             <Button type="submit" disabled={busy || !clientId.trim()}>Lưu cấu hình</Button>
@@ -346,7 +301,7 @@ function AppConfigForm({ family, connectorId, onSaved }: {
             )}
             {confirmRemove && (
               <>
-                <Button type="button" variant="destructive" disabled={busy} onClick={() => void remove()}>Xác nhận xóa cấu hình</Button>
+                <Button type="button" variant="destructive" disabled={busy} onClick={() => void remove()}>Xác nhận xóa</Button>
                 <Button type="button" variant="ghost" disabled={busy} onClick={() => setConfirmRemove(false)}>Hủy</Button>
               </>
             )}
@@ -354,22 +309,15 @@ function AppConfigForm({ family, connectorId, onSaved }: {
         </form>
       )}
 
-      {guide && (
-        <DisclosureSection title="Hướng dẫn chuẩn bị & Thu hồi quyền" summary={guide.docsLabel}>
-          <dl className="space-y-2 text-xs text-muted-foreground">
-            <div><dt className="font-semibold text-foreground">Loại tài khoản cần có</dt><dd>{guide.accountType}</dd></div>
-            <div><dt className="font-semibold text-foreground">Quyền đọc tối thiểu</dt><dd>{guide.permissions}</dd></div>
-            <div><dt className="font-semibold text-foreground">Thu hồi quyền</dt><dd>{guide.revocation}</dd></div>
-          </dl>
-          <a
-            href={guide.docsUrl}
-            target="_blank"
-            rel="noreferrer noopener"
-            className="mt-2.5 inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"
-          >
-            Mở tài liệu chính thức ({guide.docsLabel}) <ExternalLink className="size-3" aria-hidden="true" />
-          </a>
-        </DisclosureSection>
+      {docs && (
+        <a
+          href={docs.url}
+          target="_blank"
+          rel="noreferrer noopener"
+          className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"
+        >
+          Mở cổng nhà phát triển ({docs.label}) <ExternalLink className="size-3" aria-hidden="true" />
+        </a>
       )}
     </div>
   );

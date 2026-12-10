@@ -112,12 +112,16 @@ export class CompositeConnectorSyncDispatcher implements ConnectorSyncDispatcher
   constructor(private readonly handlers: readonly ConnectorSyncHandler[]) {}
 
   async canHandle(ctx: AuthContext, connection: SourceConnection): Promise<boolean> {
+    return (await this.resolveConnectorId(ctx, connection)) !== null;
+  }
+
+  async resolveConnectorId(ctx: AuthContext, connection: SourceConnection): Promise<string | null> {
     for (const handler of this.handlers) {
       if (await handler.canHandle(ctx, connection)) {
-        return true;
+        return handler.connectorId;
       }
     }
-    return false;
+    return null;
   }
 
   async dispatch(

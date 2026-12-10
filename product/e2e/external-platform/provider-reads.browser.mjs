@@ -226,7 +226,7 @@ async function openIntegrations(page, account) {
   await expect(page.locator('#session-status')).toHaveText('Signed in.');
   await page.goto(web + '/v1/app/');
   await page.locator('a[href*=integrations]').first().click();
-  const syncTab = page.getByRole('tab', { name: /Đồng bộ & Sức khỏe/i });
+  const syncTab = page.getByRole('tab', { name: /Lịch sử đồng bộ/i });
   await syncTab.waitFor({ timeout: 10000 });
   await syncTab.click();
   const diagnostics = page.locator('summary', { hasText: 'Chẩn đoán & Công cụ môi trường cách ly' });

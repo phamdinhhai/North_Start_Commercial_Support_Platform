@@ -27,6 +27,15 @@ export class PgWorkspaceIntegrationAppConfig implements WorkspaceOAuthConfigStor
     });
   }
 
+  /** Non-secret metadata presence lookup for workspace eligibility projection (Admin/Manager safe). */
+  async listConfiguredFamilies(workspaceId: string): Promise<ReadonlySet<OAuthAppFamily>> {
+    const result = await this.db.query<{ provider_family: OAuthAppFamily }>(
+      'SELECT provider_family FROM workspace_integration_app_config WHERE workspace_id = $1',
+      [workspaceId],
+    );
+    return new Set(result.rows.map((row) => row.provider_family));
+  }
+
   async put(
     actor: AuthContext, family: OAuthAppFamily, input: Parameters<WorkspaceOAuthConfigStore['put']>[2],
   ): Promise<WorkspaceOAuthApp> {

@@ -23,6 +23,7 @@ import {
   isTikTokAuthErrorCode, isTikTokRateLimitErrorCode, splitIsoDateRangeIntoChunks, TIKTOK_REPORT_METRICS,
 } from './ads-protocol-helpers';
 import { AesGcmCredentialBroker, deriveCustodyKeyFromEnv } from './aes-gcm-credential-broker';
+import { resolveScopedConnectorExecutionMode, type ScopedPilotReadOperation } from './provider-scoped-activation';
 
 export const TIKTOK_ADS_CONNECTOR_SERVICE = Symbol('TIKTOK_ADS_CONNECTOR_SERVICE');
 export const TIKTOK_ADS_CONNECTOR_ID = 'tiktok-ads-oauth';
@@ -159,7 +160,7 @@ export class TikTokAdsConnectorService {
 
   async validateAndConnect(ctx: AuthContext | null, input: ConnectTikTokAdsInput): Promise<TikTokAdsConnectionResult> {
     const actor = this.requireAdmin(ctx);
-    const executionMode = this.requireExecutionMode();
+    const executionMode = this.requireExecutionMode(actor, ['validate', 'read']);
     const advertiserId = this.validateAdvertiserId(input?.advertiserId);
     const token = this.validateToken(input?.accessToken);
     const baseUrl = resolveAllowedTikTokAdsBaseUrl(executionMode, input?.baseUrl);
@@ -188,7 +189,7 @@ export class TikTokAdsConnectorService {
 
   async rotateToken(ctx: AuthContext | null, connectionId: string, input: RotateTikTokAdsInput): Promise<TikTokAdsConnectionResult> {
     const actor = this.requireAdmin(ctx);
-    const executionMode = this.requireExecutionMode();
+    const executionMode = this.requireExecutionMode(actor, ['validate', 'read']);
     this.validateConnectionId(connectionId);
     const token = this.validateToken(input?.accessToken);
     if (input?.expectedVersion !== undefined && (!Number.isSafeInteger(input.expectedVersion) || input.expectedVersion < 1)) {
@@ -219,7 +220,7 @@ export class TikTokAdsConnectorService {
 
   async revoke(ctx: AuthContext | null, connectionId: string): Promise<TikTokAdsConnectionResult> {
     const actor = this.requireAdmin(ctx);
-    const executionMode = this.requireExecutionMode();
+    const executionMode = this.requireExecutionMode(actor, ['validate', 'read']);
     this.validateConnectionId(connectionId);
     const connection = await this.callSource(() => this.source.connection(actor, connectionId));
     if (connection.workspaceId !== actor.workspaceId || connection.provider !== 'tiktok-ads') {
@@ -238,7 +239,7 @@ export class TikTokAdsConnectorService {
 
   async syncCampaigns(ctx: AuthContext | null, connectionId: string, input: SyncTikTokAdsInput = {}): Promise<TikTokAdsCampaignSyncResult> {
     const actor = this.requireAdmin(ctx);
-    const executionMode = this.requireExecutionMode();
+    const executionMode = this.requireExecutionMode(actor, ['sync', 'read']);
     this.validateConnectionId(connectionId);
     const limit = input.limit ?? 20;
     if (!Number.isSafeInteger(limit) || limit < 1 || limit > MAX_CAMPAIGNS_PER_SYNC) {
@@ -389,11 +390,11 @@ export class TikTokAdsConnectorService {
     if (ctx.isDemo || ctx.role !== 'admin') throw new TikTokAdsConnectorError('FORBIDDEN', 403);
     return ctx;
   }
-  private requireExecutionMode(): Exclude<ProviderExecutionMode, 'disabled'> {
+  private requireExecutionMode(actor: AuthContext, operations: readonly ScopedPilotReadOperation[]): Exclude<ProviderExecutionMode, 'disabled'> {
     try {
-      const runtime = this.resolveRuntime();
-      if (runtime.providerExecutionMode === 'disabled') throw new TikTokAdsConnectorError('PROVIDER_EXECUTION_DISABLED', 403, 'Provider execution is disabled');
-      return runtime.providerExecutionMode;
+      const resolved = resolveScopedConnectorExecutionMode(this.resolveRuntime(), { workspaceId: actor.workspaceId, connectorId: TIKTOK_ADS_CONNECTOR_ID, operations, now: this.now() });
+      if (!resolved) throw new TikTokAdsConnectorError('PROVIDER_EXECUTION_DISABLED', 403, 'Provider execution is disabled');
+      return resolved;
     } catch (error) {
       if (error instanceof TikTokAdsConnectorError) throw error;
       throw new TikTokAdsConnectorError('PROVIDER_EXECUTION_DISABLED', 403, 'Runtime classification failed closed');

@@ -47,6 +47,17 @@ import {
 } from '../postgres/postgres.service';
 import { PgCredentialBroker } from './pg-credential-broker';
 
+function hasConfiguredScopedReadPilotEnv(env: NodeJS.ProcessEnv): boolean {
+  const raw = env.PROVIDER_READ_PILOT_ALLOWLIST_JSON?.trim();
+  if (!raw) return false;
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    return Array.isArray(parsed) && parsed.length > 0;
+  } catch {
+    return false;
+  }
+}
+
 function parseDeploymentMode(env: NodeJS.ProcessEnv): RuntimeDeploymentMode {
   const raw = (env.DEPLOYMENT_MODE ?? env.APP_MODE ?? env.NODE_ENV ?? 'local').trim().toLowerCase();
   if (raw === 'prod' || raw === 'production') return 'production';
@@ -144,7 +155,13 @@ export function createCredentialBroker(
   const providerExecutionMode = parseProviderExecutionMode(deploymentMode, env);
   const storeMode = resolveStrictStoreMode(deploymentMode, env);
 
+  const scopedPilotActive = providerExecutionMode === 'disabled'
+    && deploymentMode !== 'test'
+    && deploymentMode !== 'sandbox'
+    && hasConfiguredScopedReadPilotEnv(env);
+
   const requiresDurableCustody = providerExecutionMode === 'live'
+    || scopedPilotActive
     || deploymentMode === 'pilot'
     || deploymentMode === 'staging'
     || deploymentMode === 'production';

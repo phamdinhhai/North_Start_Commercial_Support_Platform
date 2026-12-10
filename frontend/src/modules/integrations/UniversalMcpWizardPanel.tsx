@@ -1,8 +1,6 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
-import { ArrowLeft, CheckCircle2, Compass, ExternalLink, KeyRound, Lock, ShieldCheck, XCircle } from 'lucide-react';
+import { CheckCircle2, ChevronDown, Compass, ExternalLink, Lock, XCircle } from 'lucide-react';
 import { PlatformLogo } from '@/components/PlatformLogo';
-import { StatusChip } from '@/design-system/components';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -10,11 +8,8 @@ import { northStart } from '@/providers/north-start';
 import type { DirectConnectResult } from './connect-wizard-helpers';
 import { resolveEpxErrorRecovery, type EpxErrorRecoveryGuide } from './epx-profiles';
 import {
-  EpxErrorRecoveryCard,
-  EpxInlineAppConfig,
-  extractErrorCode,
-  extractErrorMessage,
-  type WorkspaceAppConfigSummary,
+  EpxErrorRecoveryCard, EpxInlineAppConfig, extractErrorCode, extractErrorMessage,
+  type AlternativeMethodOption, type WorkspaceAppConfigSummary,
 } from './EpxInlineAppConfig';
 import {
   buildMcpEndpointOptions, getDefaultMcpAuthHeaderMode, getDefaultMcpEndpointUrl,
@@ -30,7 +25,7 @@ interface GrantActivateRes {
   readonly credentialVersion?: number; readonly executionMode?: 'synthetic' | 'live'; readonly activatedAt?: string;
 }
 
-function toMcpRecovery(cause: unknown, fallback = 'Không thể kết nối máy chủ MCP.'): { readonly guide: EpxErrorRecoveryGuide; readonly detail?: string } {
+function toMcpRecovery(cause: unknown, fallback = 'Không thể kết nối dịch vụ nền tảng.'): { readonly guide: EpxErrorRecoveryGuide; readonly detail?: string } {
   const code = extractErrorCode(cause);
   const detail = extractErrorMessage(cause, fallback);
   return { guide: resolveEpxErrorRecovery(code, detail), detail };
@@ -41,6 +36,8 @@ export interface UniversalMcpWizardPanelProps {
   readonly environment: 'isolated-synthetic' | 'pilot' | 'production';
   readonly appConfigRevision: number; readonly pendingGrantId: string | null;
   readonly providerExecutionDisabled?: boolean;
+  readonly alternativeMethods?: readonly AlternativeMethodOption[];
+  readonly onSwitchMethod?: (connectorId: string) => void;
   readonly hasLegacyFallback: boolean; readonly showLegacyFallback: boolean;
   readonly onAppConfigLoaded?: (config: WorkspaceAppConfigSummary | null) => void;
   readonly onAppConfigSaved?: () => void;
@@ -53,8 +50,8 @@ const SELECT_CLS = 'flex h-9 w-full rounded-md border border-input bg-background
 
 export function UniversalMcpWizardPanel({
   connectorId, displayName, environment, appConfigRevision, pendingGrantId, providerExecutionDisabled = false,
-  hasLegacyFallback, showLegacyFallback, onAppConfigLoaded, onAppConfigSaved, onToggleLegacyFallback,
-  onClearGrant, onActivated, onBack,
+  alternativeMethods = [], onSwitchMethod, hasLegacyFallback, showLegacyFallback,
+  onAppConfigLoaded, onAppConfigSaved, onToggleLegacyFallback, onClearGrant, onActivated, onBack,
 }: UniversalMcpWizardPanelProps) {
   const uid = useId();
   const meta = MCP_CONNECTOR_META[connectorId];
@@ -63,7 +60,7 @@ export function UniversalMcpWizardPanel({
   const [endpointUrl, setEndpointUrl] = useState(() => getDefaultMcpEndpointUrl(connectorId));
   const [authHeaderMode, setAuthHeaderMode] = useState<McpAuthHeaderMode>(() => getDefaultMcpAuthHeaderMode(connectorId));
   const [token, setToken] = useState(''); const [resourceId, setResourceId] = useState('');
-  const [loginCustomerId, setLoginCustomerId] = useState(''); const [allowedTools, setAllowedTools] = useState<readonly string[]>([]);
+  const [loginCustomerId, setLoginCustomerId] = useState('');
   const [discovered, setDiscovered] = useState<readonly McpResource[]>([]); const [discoveryDone, setDiscoveryDone] = useState(false);
   const [grantResources, setGrantResources] = useState<readonly McpResource[]>([]); const [selectedGrantResource, setSelectedGrantResource] = useState('');
   const [busy, setBusy] = useState<'idle' | 'oauth' | 'discover' | 'connect' | 'grant'>('idle');
@@ -81,8 +78,7 @@ export function UniversalMcpWizardPanel({
     epochRef.current += 1;
     setProfile(null); setEndpointUrl(getDefaultMcpEndpointUrl(connectorId));
     setAuthHeaderMode(getDefaultMcpAuthHeaderMode(connectorId)); setToken('');
-    setResourceId(''); setLoginCustomerId(''); setAllowedTools([]);
-    setDiscovered([]); setDiscoveryDone(false); setErrorState(null);
+    setResourceId(''); setLoginCustomerId(''); setDiscovered([]); setDiscoveryDone(false); setErrorState(null);
   }, [connectorId]);
 
   useEffect(() => {
@@ -100,7 +96,7 @@ export function UniversalMcpWizardPanel({
       if (found?.authHeaderModes.length) {
         setAuthHeaderMode((curr) => (found.authHeaderModes.includes(curr) ? curr : found.authHeaderModes[0]));
       }
-    }).catch(() => { /* Graceful fallback to canonical local presets */ });
+    }).catch(() => { /* Graceful fallback to local presets */ });
     return () => controller.abort();
   }, [connectorId, appConfigRevision, localAppRevision, meta.editableEndpoint, isAlive]);
 
@@ -116,7 +112,7 @@ export function UniversalMcpWizardPanel({
       if (!isAlive(ticket, epoch)) return;
       const items = res.resources ?? [];
       setGrantResources(items); setSelectedGrantResource(items[0]?.resourceId ?? '');
-      if (!items.length) setErrorState({ guide: resolveEpxErrorRecovery('NO_RESOURCES', 'Ủy quyền OAuth MCP hợp lệ nhưng chưa tìm thấy tài nguyên khả dụng.') });
+      if (!items.length) setErrorState({ guide: resolveEpxErrorRecovery('NO_RESOURCES', 'Tài khoản hợp lệ nhưng chưa tìm thấy tài nguyên khả dụng.') });
     }).catch((cause) => {
       if (isAlive(ticket, epoch) && !(cause instanceof DOMException && cause.name === 'AbortError')) setErrorState(toMcpRecovery(cause));
     }).finally(() => { if (isAlive(ticket, epoch)) setBusy('idle'); });
@@ -171,8 +167,8 @@ export function UniversalMcpWizardPanel({
 
   async function discoverResources() {
     if (busy !== 'idle' || providerExecutionDisabled) return;
-    if (!token.trim()) { setErrorState({ guide: resolveEpxErrorRecovery('INPUT_REQUIRED', `Vui lòng nhập ${meta.tokenLabel} trước khi khám phá tài nguyên MCP.`) }); return; }
-    if (meta.editableEndpoint && !endpointUrl.trim()) { setErrorState({ guide: resolveEpxErrorRecovery('INPUT_REQUIRED', 'Vui lòng nhập URL HTTPS của máy chủ Google Ads MCP tự lưu trữ.') }); return; }
+    if (!token.trim()) { setErrorState({ guide: resolveEpxErrorRecovery('INPUT_REQUIRED', `Vui lòng nhập ${meta.tokenLabel} trước khi kiểm tra kết nối.`) }); return; }
+    if (meta.editableEndpoint && !endpointUrl.trim()) { setErrorState({ guide: resolveEpxErrorRecovery('INPUT_REQUIRED', 'Vui lòng nhập URL HTTPS của dịch vụ Google Ads tự triển khai.') }); return; }
     const ticket = northStart.generation; const epoch = epochRef.current;
     setBusy('discover'); setErrorState(null);
     try {
@@ -181,19 +177,19 @@ export function UniversalMcpWizardPanel({
         body: JSON.stringify({ ...(endpointUrl.trim() ? { endpointUrl: endpointUrl.trim() } : {}), authHeaderMode, token: token.trim() }),
       });
       if (!isAlive(ticket, epoch)) return;
-      setAllowedTools(res.allowedReadOnlyTools ?? []); setDiscovered(res.resources ?? []); setDiscoveryDone(true);
+      setDiscovered(res.resources ?? []); setDiscoveryDone(true);
       if (res.resources.length > 0) setResourceId((curr) => (res.resources.some((r) => r.resourceId === curr) ? curr : res.resources[0].resourceId));
     } catch (cause) {
       if (!isAlive(ticket, epoch)) return;
-      setAllowedTools([]); setDiscovered([]); setDiscoveryDone(false); setErrorState(toMcpRecovery(cause));
+      setDiscovered([]); setDiscoveryDone(false); setErrorState(toMcpRecovery(cause));
     } finally { if (isAlive(ticket, epoch)) setBusy('idle'); }
   }
 
   async function connectMcp() {
     if (busy !== 'idle' || providerExecutionDisabled) return;
     const trimmedToken = token.trim(); const trimmedResource = resourceId.trim();
-    if (!trimmedToken || !trimmedResource) { setErrorState({ guide: resolveEpxErrorRecovery('INPUT_REQUIRED', `Vui lòng nhập đầy đủ token bí mật và ${meta.resourceLabel}.`) }); return; }
-    if (meta.editableEndpoint && !endpointUrl.trim()) { setErrorState({ guide: resolveEpxErrorRecovery('INPUT_REQUIRED', 'Vui lòng nhập URL HTTPS của máy chủ MCP.') }); return; }
+    if (!trimmedToken || !trimmedResource) { setErrorState({ guide: resolveEpxErrorRecovery('INPUT_REQUIRED', `Vui lòng nhập đầy đủ mã truy cập và ${meta.resourceLabel}.`) }); return; }
+    if (meta.editableEndpoint && !endpointUrl.trim()) { setErrorState({ guide: resolveEpxErrorRecovery('INPUT_REQUIRED', 'Vui lòng nhập URL HTTPS của dịch vụ kết nối.') }); return; }
     const matched = discovered.find((r) => r.resourceId === trimmedResource);
     const ticket = northStart.generation; const epoch = epochRef.current;
     setBusy('connect'); setErrorState(null);
@@ -216,124 +212,136 @@ export function UniversalMcpWizardPanel({
     finally { if (isAlive(ticket, epoch)) setBusy('idle'); }
   }
 
-  return (
-    <div className="space-y-4 rounded-xl border bg-muted/15 p-4 text-xs" data-testid="universal-mcp-wizard-panel">
-      <div className="flex flex-wrap items-start gap-2.5 border-b pb-3">
-        <PlatformLogo platform={connectorId} size="md" framed />
-        <div className="min-w-0 flex-1">
-          <div className="flex flex-wrap items-center gap-2">
-            <p className="text-sm font-semibold text-foreground">{displayName}</p>
-            <StatusChip label={isGoogleAds ? 'Self-hosted MCP Sidecar' : 'Remote MCP chính thức'} tone={isGoogleAds ? 'warning' : 'info'} dot={false} />
-            <Badge variant="secondary"><ShieldCheck className="mr-1 size-3" aria-hidden="true" />Chỉ đọc</Badge>
-            {profile && profile.readOnlyToolCount > 0 && <Badge variant="outline">{profile.readOnlyToolCount} công cụ chỉ đọc</Badge>}
-          </div>
-          <p className="mt-1 text-muted-foreground">{isGoogleAds ? 'Self-hosted MCP Sidecar do doanh nghiệp tự triển khai — không phải dịch vụ Remote MCP do Google lưu trữ. Nhập URL HTTPS của sidecar và mã truy cập chỉ đọc.' : meta.helperSummary}</p>
-        </div>
-      </div>
+  const altButtons = (alternativeMethods.length > 0 || hasLegacyFallback) && (
+    <div className="flex flex-wrap gap-2">
+      {alternativeMethods.map((alt) => (
+        <Button key={alt.connectorId} type="button" size="sm" variant="outline" onClick={() => onSwitchMethod?.(alt.connectorId)}>{alt.label}</Button>
+      ))}
+      {hasLegacyFallback && (
+        <Button type="button" variant="ghost" size="sm" onClick={() => onToggleLegacyFallback(!showLegacyFallback)} data-testid="mcp-legacy-fallback-toggle">
+          {showLegacyFallback ? 'Ẩn biểu mẫu nâng cao' : 'Dùng biểu mẫu khác'}
+        </Button>
+      )}
+    </div>
+  );
 
-      {providerExecutionDisabled && <EpxErrorRecoveryCard guide={resolveEpxErrorRecovery('PROVIDER_EXECUTION_DISABLED')} />}
+  const tokenForm = (
+    <div className="space-y-3 text-left" data-testid="mcp-token-section">
+      {isGoogleAds && (
+        <p className="rounded-md border border-amber-200 bg-amber-50/70 px-3 py-2 text-[11px] text-amber-950">
+          Dịch vụ Google Ads tự triển khai (Self-hosted) — nhập địa chỉ HTTPS do tổ chức vận hành.
+        </p>
+      )}
+      <div className="space-y-1">
+        <Label htmlFor={`${uid}-token`} className="flex items-center gap-1.5"><Lock className="size-3.5 text-muted-foreground" aria-hidden="true" />{meta.tokenLabel}</Label>
+        <Input id={`${uid}-token`} type="password" autoComplete="off" spellCheck={false} value={token} disabled={busy !== 'idle'} onChange={(e) => setToken(e.target.value)} placeholder={meta.tokenPlaceholder} />
+      </div>
+      {meta.editableEndpoint ? (
+        <div className="space-y-1">
+          <Label htmlFor={`${uid}-endpoint`}>URL dịch vụ (HTTPS)</Label>
+          <Input id={`${uid}-endpoint`} type="url" value={endpointUrl} disabled={busy !== 'idle'} onChange={(e) => { setEndpointUrl(e.target.value); setDiscoveryDone(false); }} placeholder="https://google-ads-mcp.example.com/mcp" />
+        </div>
+      ) : endpointOptions.length > 1 ? (
+        <div className="space-y-1">
+          <Label htmlFor={`${uid}-endpoint`}>Địa chỉ dịch vụ</Label>
+          <select id={`${uid}-endpoint`} className={SELECT_CLS} value={endpointUrl} disabled={busy !== 'idle'} onChange={(e) => { setEndpointUrl(e.target.value); setDiscoveryDone(false); }}>
+            {endpointOptions.map((opt) => <option key={opt.url} value={opt.url}>{opt.label}</option>)}
+          </select>
+        </div>
+      ) : null}
+      {authModes.length > 1 && (
+        <div className="space-y-1">
+          <Label htmlFor={`${uid}-auth`}>Kiểu xác thực</Label>
+          <select id={`${uid}-auth`} className={SELECT_CLS} value={authHeaderMode} disabled={busy !== 'idle'} onChange={(e) => setAuthHeaderMode(e.target.value as McpAuthHeaderMode)}>
+            {authModes.map((mode) => <option key={mode} value={mode}>{MCP_AUTH_HEADER_LABELS[mode]}</option>)}
+          </select>
+        </div>
+      )}
+      <div className="flex flex-wrap items-center gap-2">
+        <Button type="button" size="sm" variant="outline" disabled={busy !== 'idle' || providerExecutionDisabled || !token.trim() || (meta.editableEndpoint && !endpointUrl.trim())} onClick={() => void discoverResources()} data-testid="mcp-discover-btn">
+          <Compass className="mr-1.5 size-3.5" aria-hidden="true" />{busy === 'discover' ? 'Đang kiểm tra…' : 'Kiểm tra & Tải nguồn dữ liệu'}
+        </Button>
+        {discoveryDone && <span aria-live="polite" className="inline-flex items-center gap-1 font-medium text-emerald-700" data-testid="mcp-discovery-summary"><CheckCircle2 className="size-3.5" aria-hidden="true" />Đã xác minh chỉ đọc · {discovered.length} nguồn</span>}
+      </div>
+      {discovered.length > 0 && (
+        <div className="space-y-1">
+          <Label htmlFor={`${uid}-discovered`}>Chọn nguồn dữ liệu</Label>
+          <select id={`${uid}-discovered`} className={SELECT_CLS} value={resourceId} disabled={busy !== 'idle'} onChange={(e) => setResourceId(e.target.value)}>
+            {discovered.map((r) => <option key={r.resourceId} value={r.resourceId}>{r.displayName} ({r.resourceId})</option>)}
+          </select>
+        </div>
+      )}
+      <div className="space-y-1">
+        <Label htmlFor={`${uid}-resource`}>{meta.resourceLabel}</Label>
+        <Input id={`${uid}-resource`} value={resourceId} disabled={busy !== 'idle'} onChange={(e) => setResourceId(e.target.value)} placeholder={meta.resourcePlaceholder} />
+      </div>
+      {isGoogleAds && (
+        <div className="space-y-1">
+          <Label htmlFor={`${uid}-mcc`}>Login Customer ID / MCC (tùy chọn)</Label>
+          <Input id={`${uid}-mcc`} value={loginCustomerId} disabled={busy !== 'idle'} onChange={(e) => setLoginCustomerId(e.target.value)} placeholder="123-456-7890" />
+        </div>
+      )}
+      <div className="flex flex-wrap items-center gap-2 pt-1">
+        <Button type="button" size="sm" disabled={busy !== 'idle' || providerExecutionDisabled || !token.trim() || !resourceId.trim()} onClick={() => void connectMcp()} data-testid="mcp-connect-btn">
+          {busy === 'connect' ? 'Đang kết nối…' : 'Kiểm tra kết nối'}
+        </Button>
+        <Button type="button" variant="outline" size="sm" onClick={onBack}>Hủy</Button>
+      </div>
+    </div>
+  );
+
+  return (
+    <div className="space-y-4 text-xs" data-testid="universal-mcp-wizard-panel">
+      <span className="sr-only"><PlatformLogo platform={connectorId} size="sm" />{displayName}</span>
       {errorState && <EpxErrorRecoveryCard guide={errorState.guide} rawDetail={errorState.detail} />}
 
-      {supportsOAuth && (
-        <div className="space-y-2.5 rounded-lg border bg-background p-3.5" data-testid="mcp-oauth-section">
-          <p className="font-semibold text-foreground">{supportsDcr ? 'Cách 1 · Kết nối tài khoản tự động (Khuyến nghị — Không cần tạo App)' : 'Cách 1 · Kết nối tài khoản qua ứng dụng doanh nghiệp'}</p>
-          {connectorId === 'meta-ads-mcp' && !pendingGrantId && (
-            <EpxInlineAppConfig
-              connectorId="meta-ads-mcp"
-              revision={appConfigRevision + localAppRevision}
-              compact
-              onConfigChange={onAppConfigLoaded}
-              onSaved={() => { setLocalAppRevision((v) => v + 1); onAppConfigSaved?.(); }}
-            />
+      {pendingGrantId ? (
+        <div className="space-y-3 rounded-xl border bg-background p-4 text-left" data-testid="mcp-oauth-grant-activation">
+          <p className="flex items-center gap-1.5 text-sm font-semibold text-foreground"><CheckCircle2 className="size-4 text-emerald-600" aria-hidden="true" />Chọn nguồn dữ liệu cần đồng bộ</p>
+          {grantResources.length > 0 && (
+            <select aria-label={meta.resourceLabel} className={SELECT_CLS} value={selectedGrantResource} onChange={(e) => setSelectedGrantResource(e.target.value)} disabled={busy !== 'idle'}>
+              {grantResources.map((r) => <option key={r.resourceId} value={r.resourceId}>{r.displayName} ({r.resourceId})</option>)}
+            </select>
           )}
-          {pendingGrantId ? (
-            <div className="space-y-2.5" data-testid="mcp-oauth-grant-activation">
-              <p className="flex items-center gap-1.5 font-medium text-emerald-700"><CheckCircle2 className="size-4" aria-hidden="true" />Đã nhận cấp quyền từ nhà cung cấp. Chọn tài nguyên để kích hoạt:</p>
-              {grantResources.length > 0 && (
-                <select aria-label={meta.resourceLabel} className={SELECT_CLS} value={selectedGrantResource} onChange={(e) => setSelectedGrantResource(e.target.value)} disabled={busy !== 'idle'}>
-                  {grantResources.map((r) => <option key={r.resourceId} value={r.resourceId}>{r.displayName} ({r.resourceId})</option>)}
-                </select>
-              )}
-              <div className="flex flex-wrap gap-2">
-                <Button type="button" size="sm" disabled={busy !== 'idle' || !selectedGrantResource} onClick={() => void activateGrant()}>{busy === 'grant' ? 'Đang kích hoạt…' : 'Kích hoạt kết nối MCP'}</Button>
-                <Button type="button" size="sm" variant="outline" disabled={busy !== 'idle'} onClick={() => void cancelGrant()}><XCircle className="mr-1 size-3.5" aria-hidden="true" />Hủy bỏ ủy quyền</Button>
-              </div>
+          <div className="flex flex-wrap gap-2">
+            <Button type="button" className="flex-1" disabled={busy !== 'idle' || !selectedGrantResource} onClick={() => void activateGrant()}>{busy === 'grant' ? 'Đang kích hoạt…' : 'Tiếp tục'}</Button>
+            <Button type="button" variant="outline" disabled={busy !== 'idle'} onClick={() => void cancelGrant()}><XCircle className="mr-1 size-3.5" aria-hidden="true" />Hủy</Button>
+          </div>
+        </div>
+      ) : supportsOAuth ? (
+        <div className="space-y-3" data-testid="mcp-oauth-section">
+          {connectorId === 'meta-ads-mcp' && (
+            <EpxInlineAppConfig connectorId="meta-ads-mcp" revision={appConfigRevision + localAppRevision} compact hideWhenConfigured={Boolean(profile?.configured)} onConfigChange={onAppConfigLoaded} onSaved={() => { setLocalAppRevision((v) => v + 1); onAppConfigSaved?.(); }} />
+          )}
+          <Button type="button" className="h-10 w-full text-sm font-semibold" disabled={busy !== 'idle' || providerExecutionDisabled || (connectorId === 'meta-ads-mcp' && !profile?.configured)} onClick={() => void startMcpOAuth()} data-testid="mcp-oauth-start-btn">
+            <ExternalLink className="mr-2 size-4" aria-hidden="true" />
+            {busy === 'oauth' ? 'Đang chuyển hướng…' : supportsDcr ? 'Kết nối TikTok Ads' : 'Tiếp tục với Meta'}
+          </Button>
+          <details className="group rounded-lg border border-border/70 bg-muted/15 text-left" data-testid="mcp-alternative-methods">
+            <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-3 py-2 text-xs font-medium text-muted-foreground select-none hover:text-foreground">
+              <span>Cách kết nối khác</span>
+              <ChevronDown className="size-3.5 transition-transform group-open:rotate-180" aria-hidden="true" />
+            </summary>
+            <div className="space-y-3 border-t border-border/60 p-3.5">
+              {tokenForm}
+              {altButtons && <div className="border-t border-border/60 pt-2.5">{altButtons}</div>}
             </div>
-          ) : (
-            <div className="space-y-2">
-              {endpointOptions.length > 1 && (
-                <div className="max-w-md space-y-1">
-                  <Label htmlFor={`${uid}-oauth-endpoint`}>Máy chủ dịch vụ MCP</Label>
-                  <select id={`${uid}-oauth-endpoint`} className={SELECT_CLS} value={endpointUrl} disabled={busy !== 'idle'} onChange={(e) => setEndpointUrl(e.target.value)}>
-                    {endpointOptions.map((opt) => <option key={opt.url} value={opt.url}>{opt.label}</option>)}
-                  </select>
-                </div>
-              )}
-              <Button type="button" size="sm" disabled={busy !== 'idle' || providerExecutionDisabled || (connectorId === 'meta-ads-mcp' && !profile?.configured)} onClick={() => void startMcpOAuth()} data-testid="mcp-oauth-start-btn"><ExternalLink className="mr-1.5 size-3.5" aria-hidden="true" />{busy === 'oauth' ? 'Đang chuyển tới nhà cung cấp…' : supportsDcr ? 'Kết nối tài khoản TikTok Ads (Không cần tạo App)' : 'Đăng nhập tài khoản Meta Ads'}</Button>
-            </div>
+          </details>
+        </div>
+      ) : (
+        <div className="space-y-3">
+          {tokenForm}
+          {altButtons && (
+            <details className="group rounded-lg border border-border/70 bg-muted/15 text-left" data-testid="mcp-alternative-methods">
+              <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-3 py-2 text-xs font-medium text-muted-foreground select-none hover:text-foreground">
+                <span>Cách kết nối khác</span>
+                <ChevronDown className="size-3.5 transition-transform group-open:rotate-180" aria-hidden="true" />
+              </summary>
+              <div className="border-t border-border/60 p-3">{altButtons}</div>
+            </details>
           )}
         </div>
       )}
-
-      <div className="space-y-3 rounded-lg border bg-background p-3.5" data-testid="mcp-token-section">
-        <p className="flex items-center gap-1.5 font-semibold text-foreground"><KeyRound className="size-3.5 text-primary" aria-hidden="true" />{supportsOAuth ? 'Cách 2 · Kết nối bằng mã truy cập (Khám phá & Kích hoạt)' : 'Kết nối qua dịch vụ MCP bằng mã truy cập'}</p>
-        <div className="grid gap-3 sm:grid-cols-2">
-          <div className="space-y-1">
-            <Label htmlFor={`${uid}-endpoint`}>{isGoogleAds ? 'URL dịch vụ MCP tự triển khai (HTTPS)' : 'Địa chỉ dịch vụ MCP chính thức'}</Label>
-            {meta.editableEndpoint ? (
-              <Input id={`${uid}-endpoint`} type="url" value={endpointUrl} disabled={busy !== 'idle'} onChange={(e) => { setEndpointUrl(e.target.value); setDiscoveryDone(false); }} placeholder="https://google-ads-mcp.example.com/mcp" />
-            ) : (
-              <select id={`${uid}-endpoint`} className={SELECT_CLS} value={endpointUrl} disabled={busy !== 'idle'} onChange={(e) => { setEndpointUrl(e.target.value); setDiscoveryDone(false); }}>
-                {endpointOptions.map((opt) => <option key={opt.url} value={opt.url}>{opt.label}</option>)}
-              </select>
-            )}
-          </div>
-          <div className="space-y-1">
-            <Label htmlFor={`${uid}-auth`}>Kiểu gửi mã truy cập</Label>
-            <select id={`${uid}-auth`} className={SELECT_CLS} value={authHeaderMode} disabled={busy !== 'idle'} onChange={(e) => setAuthHeaderMode(e.target.value as McpAuthHeaderMode)}>
-              {authModes.map((mode) => <option key={mode} value={mode}>{MCP_AUTH_HEADER_LABELS[mode]}</option>)}
-            </select>
-          </div>
-        </div>
-        <div className="space-y-1">
-          <Label htmlFor={`${uid}-token`} className="flex items-center gap-1.5"><Lock className="size-3.5 text-muted-foreground" aria-hidden="true" />{meta.tokenLabel}</Label>
-          <Input id={`${uid}-token`} type="password" autoComplete="off" spellCheck={false} value={token} disabled={busy !== 'idle'} onChange={(e) => setToken(e.target.value)} placeholder={meta.tokenPlaceholder} />
-          <p className="text-muted-foreground">Bí mật chỉ gửi một lần để xác minh quyền chỉ đọc và mã hóa AES-256-GCM; tự xóa ngay sau khi kích hoạt.</p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <Button type="button" size="sm" variant="outline" disabled={busy !== 'idle' || providerExecutionDisabled || !token.trim() || (meta.editableEndpoint && !endpointUrl.trim())} onClick={() => void discoverResources()} data-testid="mcp-discover-btn"><Compass className="mr-1.5 size-3.5" aria-hidden="true" />{busy === 'discover' ? 'Đang kiểm tra kết nối…' : 'Kiểm tra & Khám phá tài nguyên'}</Button>
-          {discoveryDone && <span aria-live="polite" className="inline-flex items-center gap-1 font-medium text-emerald-700" data-testid="mcp-discovery-summary"><CheckCircle2 className="size-3.5" aria-hidden="true" />Đã xác minh {allowedTools.length} công cụ chỉ đọc · {discovered.length} tài nguyên</span>}
-        </div>
-        <div className="grid gap-3 sm:grid-cols-2">
-          {discovered.length > 0 && (
-            <div className="space-y-1">
-              <Label htmlFor={`${uid}-discovered`}>Tài nguyên khám phá được</Label>
-              <select id={`${uid}-discovered`} className={SELECT_CLS} value={resourceId} disabled={busy !== 'idle'} onChange={(e) => setResourceId(e.target.value)}>
-                {discovered.map((r) => <option key={r.resourceId} value={r.resourceId}>{r.displayName} ({r.resourceId})</option>)}
-              </select>
-            </div>
-          )}
-          <div className="space-y-1">
-            <Label htmlFor={`${uid}-resource`}>{meta.resourceLabel}</Label>
-            <Input id={`${uid}-resource`} value={resourceId} disabled={busy !== 'idle'} onChange={(e) => setResourceId(e.target.value)} placeholder={meta.resourcePlaceholder} />
-          </div>
-          {isGoogleAds && (
-            <div className="space-y-1">
-              <Label htmlFor={`${uid}-mcc`}>Login Customer ID / MCC (tùy chọn)</Label>
-              <Input id={`${uid}-mcc`} value={loginCustomerId} disabled={busy !== 'idle'} onChange={(e) => setLoginCustomerId(e.target.value)} placeholder="123-456-7890" />
-            </div>
-          )}
-        </div>
-        <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-          <div className="flex flex-wrap gap-2">
-            <Button type="button" variant="outline" size="sm" onClick={onBack}><ArrowLeft className="mr-1 size-4" /> Đặt lại</Button>
-            <Button type="button" size="sm" disabled={busy !== 'idle' || providerExecutionDisabled || !token.trim() || !resourceId.trim()} onClick={() => void connectMcp()} data-testid="mcp-connect-btn">{busy === 'connect' ? 'Đang kích hoạt kết nối MCP…' : 'Kích hoạt kết nối MCP'}</Button>
-          </div>
-          {hasLegacyFallback && (
-            <Button type="button" variant="ghost" size="sm" onClick={() => onToggleLegacyFallback(!showLegacyFallback)} data-testid="mcp-legacy-fallback-toggle">{showLegacyFallback ? 'Ẩn biểu mẫu cũ' : 'Dùng biểu mẫu cũ'}</Button>
-          )}
-        </div>
-      </div>
     </div>
   );
 }

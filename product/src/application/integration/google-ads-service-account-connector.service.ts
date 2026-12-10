@@ -24,6 +24,7 @@ import {
   exchangeGoogleAdsSaAccessToken, GoogleAdsSaProtocolError, resolveGoogleAdsSaTokenEndpoint,
   validateGoogleAdsSaDeveloperToken, validateGoogleAdsSaPrivateKey,
 } from './google-ads-sa-auth';
+import { resolveScopedConnectorExecutionMode, type ScopedPilotReadOperation } from './provider-scoped-activation';
 
 export const GOOGLE_ADS_SA_CONNECTOR_SERVICE = Symbol('GOOGLE_ADS_SA_CONNECTOR_SERVICE');
 export const GOOGLE_ADS_SA_CONNECTOR_ID = 'google-ads-service-account';
@@ -159,7 +160,7 @@ export class GoogleAdsServiceAccountConnectorService {
 
   async validateAndConnect(ctx: AuthContext | null, input: ConnectGoogleAdsServiceAccountInput): Promise<GoogleAdsServiceAccountConnectionResult> {
     const actor = this.requireAdmin(ctx);
-    const executionMode = this.requireExecutionMode();
+    const executionMode = this.requireExecutionMode(actor, ['validate', 'read']);
     const customerId = this.validateCustomerId(input?.customerId);
     const clientEmail = this.validateEmail(input?.clientEmail);
     const projectId = this.validateProjectId(input?.projectId);
@@ -191,7 +192,7 @@ export class GoogleAdsServiceAccountConnectorService {
 
   async rotateCredential(ctx: AuthContext | null, connectionId: string, input: RotateGoogleAdsServiceAccountInput): Promise<GoogleAdsServiceAccountConnectionResult> {
     const actor = this.requireAdmin(ctx);
-    const executionMode = this.requireExecutionMode();
+    const executionMode = this.requireExecutionMode(actor, ['validate', 'read']);
     this.validateConnectionId(connectionId);
     const privateKeyPem = validateServiceAccountPem(input?.privateKeyPem);
     if (input?.expectedVersion !== undefined && (!Number.isSafeInteger(input.expectedVersion) || input.expectedVersion < 1)) {
@@ -230,7 +231,7 @@ export class GoogleAdsServiceAccountConnectorService {
 
   async revoke(ctx: AuthContext | null, connectionId: string): Promise<GoogleAdsServiceAccountConnectionResult> {
     const actor = this.requireAdmin(ctx);
-    const executionMode = this.requireExecutionMode();
+    const executionMode = this.requireExecutionMode(actor, ['validate', 'read']);
     this.validateConnectionId(connectionId);
     const connection = await this.callSource(() => this.source.connection(actor, connectionId));
     if (connection.workspaceId !== actor.workspaceId || connection.provider !== 'google-ads') {
@@ -249,7 +250,7 @@ export class GoogleAdsServiceAccountConnectorService {
 
   async syncCampaigns(ctx: AuthContext | null, connectionId: string, input: SyncGoogleAdsServiceAccountInput = {}): Promise<GoogleAdsServiceAccountSyncResult> {
     const actor = this.requireAdmin(ctx);
-    const executionMode = this.requireExecutionMode();
+    const executionMode = this.requireExecutionMode(actor, ['sync', 'read']);
     this.validateConnectionId(connectionId);
     const limit = input.limit ?? 20;
     if (!Number.isSafeInteger(limit) || limit < 1 || limit > MAX_CAMPAIGNS_PER_SYNC) {
@@ -383,11 +384,11 @@ export class GoogleAdsServiceAccountConnectorService {
     if (ctx.isDemo || ctx.role !== 'admin') throw new GoogleAdsServiceAccountConnectorError('FORBIDDEN', 403);
     return ctx;
   }
-  private requireExecutionMode(): Exclude<ProviderExecutionMode, 'disabled'> {
+  private requireExecutionMode(actor: AuthContext, operations: readonly ScopedPilotReadOperation[]): Exclude<ProviderExecutionMode, 'disabled'> {
     try {
-      const runtime = this.resolveRuntime();
-      if (runtime.providerExecutionMode === 'disabled') throw new GoogleAdsServiceAccountConnectorError('PROVIDER_EXECUTION_DISABLED', 403, 'Provider execution is disabled');
-      return runtime.providerExecutionMode;
+      const resolved = resolveScopedConnectorExecutionMode(this.resolveRuntime(), { workspaceId: actor.workspaceId, connectorId: GOOGLE_ADS_SA_CONNECTOR_ID, operations, now: this.now() });
+      if (!resolved) throw new GoogleAdsServiceAccountConnectorError('PROVIDER_EXECUTION_DISABLED', 403, 'Provider execution is disabled');
+      return resolved;
     } catch (error) {
       if (error instanceof GoogleAdsServiceAccountConnectorError) throw error;
       throw new GoogleAdsServiceAccountConnectorError('PROVIDER_EXECUTION_DISABLED', 403, 'Runtime classification failed closed');

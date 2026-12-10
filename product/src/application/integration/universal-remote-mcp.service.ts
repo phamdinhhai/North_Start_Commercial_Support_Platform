@@ -29,6 +29,7 @@ import {
 } from './universal-remote-mcp-oauth';
 import type { McpPendingGrantBridge } from './oauth-flow-types';
 import { resolveWorkspaceCallbackBase } from './workspace-integration-app-config';
+import { resolveScopedConnectorExecutionMode, type ScopedPilotReadOperation } from './provider-scoped-activation';
 
 export { UniversalMcpError, type DiscoveredMcpResource, type UniversalMcpErrorCode } from './universal-remote-mcp-helpers';
 export {
@@ -114,9 +115,9 @@ export class UniversalRemoteMcpService {
     ctx: AuthContext | null, connectorId: string,
     input: { readonly endpointUrl?: string; readonly authHeaderMode?: McpAuthHeaderMode; readonly token: string },
   ): Promise<UniversalMcpDiscoverResult> {
-    this.requireAdmin(ctx);
-    const mode = this.requireExecutionMode();
+    const actor = this.requireAdmin(ctx);
     const profile = this.requireProfile(connectorId);
+    const mode = this.requireExecutionMode(actor, profile.connectorId, ['discover']);
     return this.executeDiscovery(
       profile, mode, this.resolveEndpoint(profile, mode, input?.endpointUrl),
       this.resolveHeaderMode(profile, input?.authHeaderMode), this.validateToken(input?.token),
@@ -131,8 +132,8 @@ export class UniversalRemoteMcpService {
     },
   ): Promise<UniversalMcpConnectResult> {
     const actor = this.requireAdmin(ctx);
-    const mode = this.requireExecutionMode();
     const profile = this.requireProfile(connectorId);
+    const mode = this.requireExecutionMode(actor, profile.connectorId, ['validate', 'read']);
     const endpointUrl = this.resolveEndpoint(profile, mode, input?.endpointUrl);
     const authHeaderMode = this.resolveHeaderMode(profile, input?.authHeaderMode);
     const token = this.validateToken(input?.token);
@@ -147,8 +148,8 @@ export class UniversalRemoteMcpService {
     ctx: AuthContext | null, connectorId: string, input: { readonly endpointUrl?: string } = {},
   ): Promise<UniversalMcpOAuthStartResult> {
     const actor = this.requireAdmin(ctx);
-    const mode = this.requireExecutionMode();
     const profile = this.requireProfile(connectorId);
+    const mode = this.requireExecutionMode(actor, profile.connectorId, ['validate', 'read']);
     if (!profile.supportsOAuth || !profile.oauthAppFamily) throw new UniversalMcpError('OAUTH_NOT_SUPPORTED', 400);
     const endpointUrl = this.resolveEndpoint(profile, mode, input?.endpointUrl);
     const wsApp = await this.workspaceConfig?.get(actor, profile.oauthAppFamily).catch(() => null);
@@ -199,7 +200,7 @@ export class UniversalRemoteMcpService {
     }
     try {
       const actor = this.requireAdmin(input.actor);
-      const mode = this.requireExecutionMode();
+      const mode = this.requireExecutionMode(actor, profile.connectorId, ['validate', 'read']);
       const rawError = typeof input.query.error === 'string' ? input.query.error.trim() : '';
       const rawState = typeof input.query.state === 'string' ? input.query.state.trim() : '';
       if (rawError) {
@@ -241,10 +242,11 @@ export class UniversalRemoteMcpService {
   }
 
   async activatePendingGrant(ctx: AuthContext | null, grantId: string, input: { readonly resourceId: string; readonly resourceName?: string; readonly loginCustomerId?: string }): Promise<UniversalMcpConnectResult> {
-    const actor = this.requireAdmin(ctx), mode = this.requireExecutionMode();
+    const actor = this.requireAdmin(ctx);
     const lookup = this.pendingGrants.lookup(grantId, actor);
     if (!lookup.ok) throw this.mapGrantError(lookup.reason);
     const { grant } = lookup, profile = OFFICIAL_MCP_PROFILES[grant.connectorId], secret = this.pendingGrants.open(grant);
+    const mode = this.requireExecutionMode(actor, profile.connectorId, ['validate', 'read']);
     const loginCustomerId = input?.loginCustomerId ? this.validateGoogleCustomerId(input.loginCustomerId, 'loginCustomerId') : undefined;
     const result = await this.persistConnection(actor, profile, mode, {
       endpointUrl: secret.endpointUrl, authHeaderMode: secret.authHeaderMode, token: secret.accessToken,
@@ -275,8 +277,8 @@ export class UniversalRemoteMcpService {
     ctx: AuthContext | null, connectorId: OfficialMcpConnectorId, connectionId: string,
   ): Promise<{ readonly recordsAcquired: number; readonly toolName: string }> {
     const actor = this.requireAdmin(ctx);
-    const mode = this.requireExecutionMode();
     const profile = this.requireProfile(connectorId);
+    const mode = this.requireExecutionMode(actor, profile.connectorId, ['sync', 'read']);
     const conn = await this.callSource(() => this.opts.source.connection(actor, connectionId));
     if (conn.workspaceId !== actor.workspaceId || conn.provider !== profile.sourceProvider) throw new UniversalMcpError('CONNECTION_NOT_FOUND', 404);
     if (conn.status !== 'active') throw new UniversalMcpError('CONNECTION_REVOKED', 409);
@@ -389,11 +391,17 @@ export class UniversalRemoteMcpService {
     if (ctx.isDemo || ctx.role !== 'admin') throw new UniversalMcpError('FORBIDDEN', 403);
     return ctx;
   }
-  private requireExecutionMode(): Exclude<ProviderExecutionMode, 'disabled'> {
+  private requireExecutionMode(
+    actor: AuthContext,
+    connectorId: string,
+    operations: readonly ScopedPilotReadOperation[],
+  ): Exclude<ProviderExecutionMode, 'disabled'> {
     try {
-      const rt = this.resolveRuntime();
-      if (rt.providerExecutionMode === 'disabled') throw new UniversalMcpError('PROVIDER_EXECUTION_DISABLED', 403);
-      return rt.providerExecutionMode;
+      const resolved = resolveScopedConnectorExecutionMode(this.resolveRuntime(), {
+        workspaceId: actor.workspaceId, connectorId, operations, env: this.env, now: new Date(this.now()),
+      });
+      if (!resolved) throw new UniversalMcpError('PROVIDER_EXECUTION_DISABLED', 403);
+      return resolved;
     } catch (error) {
       if (error instanceof UniversalMcpError) throw error;
       throw new UniversalMcpError('PROVIDER_EXECUTION_DISABLED', 403);

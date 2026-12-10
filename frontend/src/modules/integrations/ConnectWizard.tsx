@@ -1,9 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, ArrowRight, ShieldAlert } from 'lucide-react';
+import { ChevronDown, ExternalLink, ShieldAlert } from 'lucide-react';
 import { PlatformLogo } from '@/components/PlatformLogo';
 import { HttpError } from 'ra-core';
 import { Button } from '@/components/ui/button';
-import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { northStart, NorthStartPermissionProvider, useSession } from '@/providers/north-start';
@@ -15,14 +14,18 @@ import {
   type DirectConnectResult, type IntegrationSyncResult,
 } from './connect-wizard-helpers';
 import { PancakePageDiscoveryPanel } from './PancakePageDiscoveryPanel';
-import { ConnectWizardDoneStep, ConnectWizardSyncStep, EpxCapabilityAndMethodSelector, resolveProviderCapabilities } from './ConnectWizardSteps';
+import {
+  CalmUnavailableView, ConnectWizardDoneStep, ConnectWizardSyncStep,
+  resolvePlatformCopy, resolveProviderCapabilities, WizardFooter, WizardStepper,
+} from './ConnectWizardSteps';
 import { ConnectorCredentialForm } from './McpConnectStep';
 import { isStrategicOAuthConnector, OAuthConnectStep } from './OAuthConnectStep';
-import { isUniversalMcpConnector, MCP_CONNECTOR_META } from './mcp-connect-helpers';
+import { isUniversalMcpConnector } from './mcp-connect-helpers';
 import { UniversalMcpWizardPanel } from './UniversalMcpWizardPanel';
-import { EPX_METHOD_BUSINESS_LABELS, EPX_SYNC_WINDOWS, resolveEpxErrorRecovery, type EpxBusinessCapability } from './epx-profiles';
+import { EPX_METHOD_BUSINESS_LABELS, EPX_SYNC_WINDOWS, resolveEpxErrorRecovery } from './epx-profiles';
 import { EpxErrorRecoveryCard, extractErrorCode, type WorkspaceAppConfigSummary } from './EpxInlineAppConfig';
-import { buildConnectorPrerequisites, EpxPrerequisiteChecklist } from './EpxPrerequisiteChecklist';
+import { isConnectorExecutionBlocked, type IntegrationEligibilityResponse } from './epx-eligibility';
+import { IntegrationGuideDrawer } from './IntegrationGuideDrawer';
 
 const PANCAKE_PAGE_TOKEN_CONNECTOR_ID = 'pancake-page-token-api';
 const PANCAKE_TOKEN_CONNECT_ENDPOINT = '/v1/integrations/connectors/pancake-token/connect';
@@ -30,9 +33,9 @@ const PANCAKE_TOKEN_CONNECT_ENDPOINT = '/v1/integrations/connectors/pancake-toke
 function formatSyncError(cause: unknown): string {
   if (cause instanceof HttpError) {
     const code = typeof cause.body?.code === 'string' ? cause.body.code : '';
-    if (cause.status === 403 && code === 'PROVIDER_EXECUTION_DISABLED') return '403 PROVIDER_EXECUTION_DISABLED: Môi trường hiện tại đang tắt thực thi nhà cung cấp.';
-    if (cause.status === 409 && code === 'REAUTHORIZATION_REQUIRED') return '409 REAUTHORIZATION_REQUIRED: Kết nối đã bị thu hồi hoặc hết hiệu lực.';
-    if (cause.status === 501 && code === 'SYNC_NOT_SUPPORTED') return '501 SYNC_NOT_SUPPORTED: Phương thức kết nối này chưa có bộ thực thi đồng bộ trực tiếp trên máy chủ.';
+    if (cause.status === 403 && code === 'PROVIDER_EXECUTION_DISABLED') return 'Kết nối chưa được bật cho không gian này. Vui lòng liên hệ quản trị viên hệ thống.';
+    if (cause.status === 409 && code === 'REAUTHORIZATION_REQUIRED') return 'Kết nối đã bị thu hồi hoặc hết hiệu lực. Vui lòng kết nối lại.';
+    if (cause.status === 501 && code === 'SYNC_NOT_SUPPORTED') return '501 SYNC_NOT_SUPPORTED: Phương thức kết nối này chưa hỗ trợ đồng bộ trực tiếp.';
     return cause.message || 'Không thể khởi tạo đồng bộ.';
   }
   return cause instanceof Error ? cause.message : 'Lỗi mạng khi gọi đồng bộ. Vui lòng thử lại.';
@@ -43,13 +46,15 @@ type WizardStep = 'configure' | 'sync' | 'done';
 export interface ConnectWizardProps {
   readonly provider: ProviderCatalogEntry; readonly initialConnectorId?: string;
   readonly initialOAuthGrantId?: string | null; readonly environment: 'isolated-synthetic' | 'pilot' | 'production';
+  readonly eligibility?: IntegrationEligibilityResponse | null;
   readonly onClose: () => void; readonly onConnected: () => void;
 }
 
-export function ConnectWizard({ provider, initialConnectorId, initialOAuthGrantId = null, environment, onClose, onConnected }: ConnectWizardProps) {
+export function ConnectWizard({
+  provider, initialConnectorId, initialOAuthGrantId = null, environment, eligibility = null, onClose, onConnected,
+}: ConnectWizardProps) {
   const { session } = useSession();
   const isAdmin = NorthStartPermissionProvider.canAdmin(session);
-  const providerExecutionDisabled = session.runtime?.providerExecutionMode === 'disabled';
   const connectors = provider.connectors ?? [];
   const capabilities = useMemo(() => resolveProviderCapabilities(provider.id), [provider.id]);
 
@@ -67,18 +72,21 @@ export function ConnectWizard({ provider, initialConnectorId, initialOAuthGrantI
     return connectors[0];
   }, [connectors, initialConnectorId, initialCapability]);
 
-  const [selectedCapabilityId, setSelectedCapabilityId] = useState<string | undefined>(initialCapability?.id);
-  const selectedCapability = capabilities.find(c => c.id === selectedCapabilityId) ?? capabilities[0];
+  const [selectedConnectorId, setSelectedConnectorId] = useState<string | undefined>(defaultConnector?.connectorId);
+  const selectedConnector = connectors.find(c => c.connectorId === selectedConnectorId) ?? connectors[0];
+  const selectedCapability = capabilities.find(c => selectedConnector && c.connectorIds.includes(selectedConnector.connectorId)) ?? initialCapability;
   const compatibleConnectors = useMemo(() => {
     if (!selectedCapability) return connectors;
     const matched = connectors.filter(c => selectedCapability.connectorIds.includes(c.connectorId));
     return matched.length ? matched : connectors;
   }, [connectors, selectedCapability]);
 
-  const [selectedConnectorId, setSelectedConnectorId] = useState<string | undefined>(defaultConnector?.connectorId);
-  const selectedConnector = compatibleConnectors.find(c => c.connectorId === selectedConnectorId)
-    ?? connectors.find(c => c.connectorId === selectedConnectorId) ?? compatibleConnectors[0];
-
+  const providerExecutionDisabled = isConnectorExecutionBlocked({
+    connectorId: selectedConnector?.connectorId,
+    sessionExecutionMode: session.runtime?.providerExecutionMode,
+    eligibility,
+    environment,
+  });
   const directSpec = selectedConnector ? DIRECT_CREDENTIAL_CONNECTORS[selectedConnector.connectorId] : undefined;
   const hasDirectConnectEndpoint = Boolean(directSpec || selectedConnector?.connectEndpoint);
   const isPancakeMcp = selectedConnector?.connectorId === 'pancake-remote-mcp';
@@ -97,10 +105,11 @@ export function ConnectWizard({ provider, initialConnectorId, initialOAuthGrantI
   const [step, setStep] = useState<WizardStep>('configure');
   const [pendingGrantId, setPendingGrantId] = useState<string | null>(initialOAuthGrantId);
   const [appConfigRevision, setAppConfigRevision] = useState(0);
-  const [oauthAppConfig, setOAuthAppConfig] = useState<WorkspaceAppConfigSummary | null>(null);
+  const [, setOAuthAppConfig] = useState<WorkspaceAppConfigSummary | null>(null);
   const [syncWindowDays, setSyncWindowDays] = useState<number>(EPX_SYNC_WINDOWS[0].value);
   const [showTokenFallback, setShowTokenFallback] = useState(!isStrategicOAuth);
   const [showLegacyMcpForm, setShowLegacyMcpForm] = useState(false);
+  const [showGuideDrawer, setShowGuideDrawer] = useState(false);
   const [fieldValues, setFieldValues] = useState<Record<string, string>>(() => initialFieldValues(selectedConnector, syntheticProfile));
   const [discoveredPages, setDiscoveredPages] = useState<readonly DiscoveredPancakePage[]>([]);
   const [discoveringPages, setDiscoveringPages] = useState(false);
@@ -150,11 +159,6 @@ export function ConnectWizard({ provider, initialConnectorId, initialOAuthGrantI
     setShowLegacyMcpForm(false); setDiscoveredPages([]); setDiscoveringPages(false);
     setDiscoveryError(''); setValidatedConnection(null); setPending(false); setError(null);
   }
-  function selectCapability(cap: EpxBusinessCapability) {
-    setSelectedCapabilityId(cap.id);
-    const nextConn = connectors.find(c => c.connectorId === cap.recommendedConnectorId) ?? connectors.find(c => cap.connectorIds.includes(c.connectorId));
-    if (nextConn) selectConnector(nextConn);
-  }
   function updateField(name: string, value: string) {
     if (isPancakeMcp && ['mcpToken', 'mcpServerUrl'].includes(name)) {
       asyncEpochRef.current += 1; setDiscoveredPages([]); setDiscoveringPages(false); setDiscoveryError('');
@@ -174,7 +178,7 @@ export function ConnectWizard({ provider, initialConnectorId, initialOAuthGrantI
   async function discoverPancakePages() {
     if (discoveringPages || pending || providerExecutionDisabled || (!isPancakePageToken && !isPancakeMcp)) return;
     const accessToken = (fieldValues[isPancakeMcp ? 'mcpToken' : 'pageAccessToken'] ?? '').trim();
-    if (!accessToken) { setDiscoveryError('Vui lòng nhập Account / Page Access Token trước khi khám phá danh sách Trang.'); return; }
+    if (!accessToken) { setDiscoveryError('Vui lòng nhập mã truy cập trước khi tìm danh sách Trang.'); return; }
     const baseUrl = environment === 'isolated-synthetic' ? (fieldValues.baseUrl ?? '').trim() : '';
     const ticket = northStart.generation; const epoch = asyncEpochRef.current;
     setDiscoveringPages(true); setDiscoveryError(''); setDiscoveredPages([]);
@@ -186,7 +190,7 @@ export function ConnectWizard({ provider, initialConnectorId, initialOAuthGrantI
       if (!isCurrentAsyncRun(ticket, epoch)) return;
       const pages = response.pages ?? response.items ?? [];
       setDiscoveredPages(pages);
-      if (!pages.length) setDiscoveryError('Token hợp lệ nhưng không tìm thấy Trang nào trong phạm vi quyền đọc.');
+      if (!pages.length) setDiscoveryError('Mã truy cập hợp lệ nhưng chưa tìm thấy Trang nào trong phạm vi đọc.');
     } catch (cause) {
       if (!isCurrentAsyncRun(ticket, epoch)) return;
       setDiscoveredPages([]); setDiscoveryError(formatConnectError(cause));
@@ -274,138 +278,162 @@ export function ConnectWizard({ provider, initialConnectorId, initialOAuthGrantI
     (Boolean(selectedConnector?.implemented) && (hasDirectConnectEndpoint || isStrategicOAuth || isUniversalMcp || connectorLiveReady || connectorLiveConfigurable || canCreateSyntheticConnection))
     || (canCreateSyntheticConnection && Boolean(syntheticProfile))
   );
-  const alternativeConnectors = compatibleConnectors.filter(c => c.connectorId !== selectedConnector?.connectorId);
-  const alternativeMethodOptions = alternativeConnectors.map(c => ({ connectorId: c.connectorId, label: EPX_METHOD_BUSINESS_LABELS[c.connectorId]?.label ?? c.displayName }));
-  const prerequisiteItems = selectedConnector ? buildConnectorPrerequisites({
-    connector: selectedConnector, environment, providerExecutionDisabled, isAdmin,
-    isOAuthMethod: isStrategicOAuth, isMcpMethod: isUniversalMcp,
-    supportsDcr: Boolean(universalMcpConnectorId && MCP_CONNECTOR_META[universalMcpConnectorId].supportsDcr),
-    oauthAppConfig,
-  }) : [];
+  const alternativeMethodOptions = compatibleConnectors
+    .filter(c => c.connectorId !== selectedConnector?.connectorId)
+    .map(c => ({ connectorId: c.connectorId, label: EPX_METHOD_BUSINESS_LABELS[c.connectorId]?.label ?? c.displayName }));
+  const switchConnectorById = (id: string) => { const target = connectors.find(c => c.connectorId === id); if (target) selectConnector(target); };
+  const platformCopy = resolvePlatformCopy(selectedConnector?.connectorId, provider);
+  const logoKey = selectedConnector?.connectorId ?? provider.id;
   const validatedResourceId = resolveValidatedResourceId(validatedConnection);
   const hasLegacyMcpFields = Boolean(selectedConnector && selectedConnector.fields.length > 0 && hasDirectConnectEndpoint);
-  const renderDirectForm = isUniversalMcp ? (showLegacyMcpForm && !pendingGrantId && hasLegacyMcpFields) : (!isStrategicOAuth || (showTokenFallback && !pendingGrantId));
+  const renderDirectForm = isUniversalMcp
+    ? (showLegacyMcpForm && !pendingGrantId && hasLegacyMcpFields)
+    : (!isStrategicOAuth || (showTokenFallback && !pendingGrantId));
+  const activeStage: 1 | 2 | 3 = step === 'done' ? 3 : (step === 'sync' || Boolean(pendingGrantId)) ? 2 : 1;
 
   return (
-    <section aria-labelledby="connect-wizard-title" className="mt-4 rounded-xl border-2 border-primary/40 bg-card p-4 shadow-panel sm:p-5" data-testid="epx-connect-wizard">
+    <section aria-labelledby="connect-wizard-title" className="mt-4 rounded-xl border border-border bg-card p-5 shadow-xs sm:p-6" data-testid="epx-connect-wizard">
       <div role="status" aria-live="polite" className="sr-only">
-        {pending ? 'Đang xử lý kết nối tích hợp…' : `Trình hướng dẫn kết nối ${provider.name}: bước ${step}`}
+        {pending ? 'Đang xử lý kết nối tích hợp…' : `Kết nối ${platformCopy.name}: bước ${activeStage}/3`}
       </div>
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b pb-3">
-        <div className="flex flex-wrap items-center gap-2">
-          <PlatformLogo platform={selectedConnector?.connectorId ?? provider.id} size="sm" framed />
-          <h3 id="connect-wizard-title" className="text-base font-semibold">Kết nối {provider.name}</h3>
-          {selectedConnector && <Badge variant="secondary">{EPX_METHOD_BUSINESS_LABELS[selectedConnector.connectorId]?.label ?? selectedConnector.displayName}</Badge>}
-          <Badge variant="outline">
-            {step === 'configure' && 'Bước 1/3 · Chọn mục tiêu & Thiết lập'}
-            {step === 'sync' && 'Bước 2/3 · Khởi tạo đồng bộ'}
-            {step === 'done' && 'Bước 3/3 · Hoàn tất'}
-          </Badge>
-        </div>
+
+      <div className="flex items-center justify-between gap-3 pb-4">
+        <h3 id="connect-wizard-title" className="text-sm font-semibold text-foreground">Thiết lập {platformCopy.name}</h3>
         <Button type="button" variant="ghost" size="sm" onClick={handleClose}>Đóng</Button>
       </div>
 
-      {error && <div className="mt-3"><EpxErrorRecoveryCard guide={resolveEpxErrorRecovery(error.code, error.message)} rawDetail={error.message} /></div>}
+      <WizardStepper activeStage={activeStage} />
+
+      {error && (
+        <div className="mx-auto mt-4 max-w-lg">
+          <EpxErrorRecoveryCard guide={resolveEpxErrorRecovery(error.code, error.message)} rawDetail={error.message} />
+        </div>
+      )}
 
       {step === 'configure' && (
-        <div className="mt-4 space-y-4 text-sm">
-          <EpxCapabilityAndMethodSelector
-            provider={provider} capabilities={capabilities} selectedCapability={selectedCapability}
-            compatibleConnectors={compatibleConnectors} selectedConnector={selectedConnector}
-            onSelectCapability={selectCapability} onSelectConnector={selectConnector}
-          />
-          {prerequisiteItems.length > 0 && (
-            <EpxPrerequisiteChecklist items={prerequisiteItems} alternativeConnectors={alternativeConnectors} onSelectConnector={selectConnector} />
-          )}
-          {canConfigureConnection ? (
-            <div className="space-y-4">
+        <div className="mt-6">
+          {providerExecutionDisabled && !pendingGrantId ? (
+            <CalmUnavailableView
+              platformName={platformCopy.name} logoKey={logoKey} connectorId={selectedConnector?.connectorId}
+              setupSteps={platformCopy.steps} isAdmin={isAdmin} appConfigRevision={appConfigRevision}
+              onAppConfigSaved={() => setAppConfigRevision(v => v + 1)} onOpenGuide={() => setShowGuideDrawer(true)} onClose={handleClose}
+            />
+          ) : !canConfigureConnection ? (
+            <div className="mx-auto max-w-lg space-y-3 py-4 text-center" data-testid="connect-wizard-live-fallback">
+              <div className="flex flex-col items-center gap-2">
+                <PlatformLogo platform={logoKey} size="lg" framed />
+                <h4 className="text-base font-semibold text-foreground">Kết nối {platformCopy.name}</h4>
+              </div>
+              <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 text-xs text-slate-700">
+                <p className="flex items-center justify-center gap-1.5 font-semibold text-slate-900">
+                  <ShieldAlert className="size-4 shrink-0 text-slate-500" aria-hidden="true" />
+                  {!isAdmin ? 'Cần quyền Quản trị viên' : 'Chưa khả dụng với phương thức này'}
+                </p>
+                <p className="mt-1 leading-5">
+                  {!isAdmin ? 'Chỉ Quản trị viên không gian làm việc mới có thể thiết lập kết nối mới.' : 'Phương thức đã chọn chưa sẵn sàng trong bản phát hành hiện tại.'}
+                </p>
+              </div>
+            </div>
+          ) : (
+            <div className="mx-auto max-w-lg space-y-5 text-center">
+              <div className="flex flex-col items-center gap-2">
+                <PlatformLogo platform={logoKey} size="lg" framed />
+                <h4 className="text-lg font-semibold text-foreground">Kết nối {platformCopy.name}</h4>
+                <p className="max-w-md text-xs leading-5 text-muted-foreground">{platformCopy.subtitle}</p>
+              </div>
+
+              {selectedConnector?.runtimeLocation === 'local-companion' && (
+                <p className="rounded-lg border border-amber-200 bg-amber-50/80 p-3 text-left text-xs text-amber-950" data-testid="wizard-companion-notice">
+                  Zalo cá nhân chạy qua ứng dụng cục bộ trên máy trạm được phê duyệt riêng và không lưu mật khẩu trên máy chủ North Start.
+                </p>
+              )}
+
               {universalMcpConnectorId && selectedConnector && (
                 <UniversalMcpWizardPanel
-                  connectorId={universalMcpConnectorId} displayName={selectedConnector.displayName}
-                  environment={environment} appConfigRevision={appConfigRevision} pendingGrantId={pendingGrantId}
-                  providerExecutionDisabled={providerExecutionDisabled}
+                  connectorId={universalMcpConnectorId} displayName={platformCopy.name} environment={environment}
+                  appConfigRevision={appConfigRevision} pendingGrantId={pendingGrantId} providerExecutionDisabled={providerExecutionDisabled}
+                  alternativeMethods={alternativeMethodOptions} onSwitchMethod={switchConnectorById}
                   hasLegacyFallback={hasLegacyMcpFields} showLegacyFallback={showLegacyMcpForm}
                   onAppConfigLoaded={setOAuthAppConfig} onAppConfigSaved={() => setAppConfigRevision(v => v + 1)}
                   onToggleLegacyFallback={setShowLegacyMcpForm} onClearGrant={() => setPendingGrantId(null)}
                   onActivated={handleOAuthActivated} onBack={handleBackToPrerequisites}
                 />
               )}
+
               {isStrategicOAuth && selectedConnector && (
                 <OAuthConnectStep
                   connectorId={selectedConnector.connectorId} appConfigRevision={appConfigRevision}
                   pendingGrantId={pendingGrantId} providerExecutionDisabled={providerExecutionDisabled}
-                  alternativeMethods={alternativeMethodOptions}
-                  onSwitchMethod={(id) => { const target = connectors.find(c => c.connectorId === id); if (target) selectConnector(target); }}
+                  alternativeMethods={alternativeMethodOptions} onSwitchMethod={switchConnectorById}
                   onAppConfigLoaded={setOAuthAppConfig} onAppConfigSaved={() => setAppConfigRevision(v => v + 1)}
                   onClearGrant={() => setPendingGrantId(null)} onActivated={handleOAuthActivated}
                   onShowTokenFallback={setShowTokenFallback} showTokenFallback={showTokenFallback}
                 />
               )}
-              {selectedConnector?.runtimeLocation === 'local-companion' && (
-                <p className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-950" data-testid="wizard-companion-notice">
-                  Local Companion chạy cục bộ trên máy trạm được cấp phép; không lưu mật khẩu tài khoản cá nhân trên máy chủ North Start.
-                </p>
-              )}
+
               {renderDirectForm && selectedConnector && selectedConnector.fields.length > 0 ? (
-                <ConnectorCredentialForm connector={selectedConnector} onSubmit={event => { event.preventDefault(); void createConnection(); }}>
-                  {providerExecutionDisabled && <EpxErrorRecoveryCard guide={resolveEpxErrorRecovery('PROVIDER_EXECUTION_DISABLED')} />}
-                  {isStrategicOAuth && <p className="text-xs font-medium text-muted-foreground">Kết nối bằng mã truy cập (dự phòng khi chưa dùng OAuth trình duyệt):</p>}
-                  {selectedConnector.fields
-                    .filter(field => !((directSpec?.optionalSyntheticBaseUrl || !field.required) && environment !== 'isolated-synthetic' && field.name === 'baseUrl'))
-                    .map(field => {
-                      const secretInSynthetic = field.type === 'secret' && environment === 'isolated-synthetic' && !hasDirectConnectEndpoint;
-                      return (
-                        <div key={field.name}>
-                          <ConnectorFieldInput field={field} value={fieldValues[field.name] ?? ''} onChange={next => updateField(field.name, next)} disabled={pending || secretInSynthetic} />
-                          {secretInSynthetic && <p className="mt-1 text-xs text-amber-800">Môi trường cách ly không thu thập bí mật live; chỉ định danh tài khoản được gửi để tạo kết nối thử nghiệm.</p>}
-                          {field.type === 'secret' && hasDirectConnectEndpoint && <p className="mt-1 text-xs text-muted-foreground">Token chỉ gửi một lần để xác minh chỉ đọc và mã hóa AES-256-GCM; tự xóa khỏi biểu mẫu ngay sau khi gửi.</p>}
-                        </div>
-                      );
-                    })}
-                  {(isPancakePageToken || isPancakeMcp) && (
-                    <PancakePageDiscoveryPanel
-                      mcp={isPancakeMcp} pages={discoveredPages} selectedPageId={fieldValues.pageId ?? ''}
-                      discovering={discoveringPages}
-                      hasToken={isPancakeMcp ? Boolean(fieldValues.mcpToken?.trim() && fieldValues.mcpServerUrl?.trim()) : Boolean((fieldValues.pageAccessToken ?? '').trim())}
-                      disabled={pending || providerExecutionDisabled} error={discoveryError}
-                      onDiscover={() => void discoverPancakePages()} onSelectPage={page => updateField('pageId', page.pageId)}
-                    />
+                <div className="space-y-4 text-left">
+                  <ConnectorCredentialForm connector={selectedConnector} onSubmit={event => { event.preventDefault(); void createConnection(); }}>
+                    {isPancakePageToken && (
+                      <div className="flex items-center justify-between text-xs">
+                        <span className="font-medium text-foreground">Nhập mã truy cập chỉ đọc</span>
+                        <button type="button" onClick={() => setShowGuideDrawer(true)} className="inline-flex items-center gap-1 font-medium text-primary hover:underline">
+                          Cách lấy mã truy cập <ExternalLink className="size-3" aria-hidden="true" />
+                        </button>
+                      </div>
+                    )}
+                    {selectedConnector.fields
+                      .filter(field => !((directSpec?.optionalSyntheticBaseUrl || !field.required) && environment !== 'isolated-synthetic' && field.name === 'baseUrl'))
+                      .map(field => {
+                        const secretInSynthetic = field.type === 'secret' && environment === 'isolated-synthetic' && !hasDirectConnectEndpoint;
+                        const displayField = isPancakePageToken && field.name === 'pageAccessToken' ? { ...field, label: 'Mã truy cập' } : field;
+                        return (
+                          <div key={field.name}>
+                            <ConnectorFieldInput field={displayField} value={fieldValues[field.name] ?? ''} onChange={next => updateField(field.name, next)} disabled={pending || secretInSynthetic} />
+                            {secretInSynthetic && <p className="mt-1 text-xs text-amber-800">Môi trường cách ly chỉ gửi định danh tài khoản thử nghiệm.</p>}
+                          </div>
+                        );
+                      })}
+                    {(isPancakePageToken || isPancakeMcp) && (
+                      <PancakePageDiscoveryPanel
+                        mcp={isPancakeMcp} pages={discoveredPages} selectedPageId={fieldValues.pageId ?? ''} discovering={discoveringPages}
+                        hasToken={isPancakeMcp ? Boolean(fieldValues.mcpToken?.trim() && fieldValues.mcpServerUrl?.trim()) : Boolean((fieldValues.pageAccessToken ?? '').trim())}
+                        disabled={pending || providerExecutionDisabled} error={discoveryError}
+                        onDiscover={() => void discoverPancakePages()} onSelectPage={page => updateField('pageId', page.pageId)}
+                      />
+                    )}
+                    <div className="flex flex-wrap items-center gap-2 pt-2">
+                      <Button type="submit" className="flex-1" disabled={pending || providerExecutionDisabled}>{pending ? 'Đang kiểm tra kết nối…' : 'Kiểm tra kết nối'}</Button>
+                      <Button type="button" variant="outline" onClick={handleClose}>Hủy</Button>
+                    </div>
+                  </ConnectorCredentialForm>
+
+                  {!isStrategicOAuth && !isUniversalMcp && alternativeMethodOptions.length > 0 && (
+                    <details className="group rounded-lg border border-border/70 bg-muted/15 text-left" data-testid="direct-alternative-methods">
+                      <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-3 py-2 text-xs font-medium text-muted-foreground select-none hover:text-foreground">
+                        <span>Cách kết nối khác</span>
+                        <ChevronDown className="size-3.5 transition-transform group-open:rotate-180" aria-hidden="true" />
+                      </summary>
+                      <div className="flex flex-wrap gap-2 border-t border-border/60 p-3">
+                        {alternativeMethodOptions.map((alt) => (
+                          <Button key={alt.connectorId} type="button" size="sm" variant="outline" onClick={() => switchConnectorById(alt.connectorId)}>{alt.label}</Button>
+                        ))}
+                      </div>
+                    </details>
                   )}
-                  <div className="max-w-md space-y-1">
-                    <Label htmlFor="wizard-initial-window" className="text-xs">Khung đồng bộ ban đầu dự kiến</Label>
-                    <select id="wizard-initial-window" value={syncWindowDays} disabled={pending} onChange={e => setSyncWindowDays(Number(e.target.value))}
-                      className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-xs shadow-xs focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring">
-                      {EPX_SYNC_WINDOWS.map(w => <option key={w.value} value={w.value}>{w.label}</option>)}
-                    </select>
-                  </div>
-                  <div className="flex flex-wrap gap-2 pt-1">
-                    <Button type="button" variant="outline" size="sm" onClick={handleBackToPrerequisites}><ArrowLeft className="mr-1 size-4" /> Xóa biểu mẫu</Button>
-                    <Button type="submit" size="sm" disabled={pending || providerExecutionDisabled}>{pending ? 'Đang tạo kết nối…' : 'Xác nhận & Tạo kết nối'} <ArrowRight className="ml-1 size-4" /></Button>
-                  </div>
-                </ConnectorCredentialForm>
+                </div>
               ) : renderDirectForm && syntheticProfile ? (
-                <div className="space-y-3">
-                  <div className="max-w-md space-y-1.5">
+                <div className="space-y-3 text-left">
+                  <div className="space-y-1.5">
                     <Label htmlFor="wizard-account-id">{syntheticProfile.accountLabel}</Label>
                     <Input id="wizard-account-id" value={fieldValues.accountId ?? ''} onChange={event => updateField('accountId', event.target.value)} placeholder={syntheticProfile.placeholder} />
                   </div>
                   <div className="flex flex-wrap gap-2">
-                    <Button type="button" variant="outline" size="sm" onClick={handleBackToPrerequisites}><ArrowLeft className="mr-1 size-4" /> Đặt lại</Button>
-                    <Button type="button" size="sm" disabled={pending || providerExecutionDisabled} onClick={() => void createConnection()}>{pending ? 'Đang tạo kết nối…' : 'Xác nhận & Tạo kết nối'} <ArrowRight className="ml-1 size-4" /></Button>
+                    <Button type="button" className="flex-1" disabled={pending || providerExecutionDisabled} onClick={() => void createConnection()}>{pending ? 'Đang kiểm tra kết nối…' : 'Kiểm tra kết nối'}</Button>
+                    <Button type="button" variant="outline" onClick={handleBackToPrerequisites}>Đặt lại</Button>
                   </div>
                 </div>
               ) : null}
-            </div>
-          ) : (
-            <div className="space-y-3" data-testid="connect-wizard-live-fallback">
-              <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-950">
-                <p className="flex items-center gap-1.5 font-semibold"><ShieldAlert className="size-4 shrink-0" aria-hidden="true" />Chưa thể thực thi phương thức này với tài khoản hiện tại</p>
-                <p className="mt-1 leading-5">
-                  {!isAdmin
-                    ? 'Cần vai trò Quản trị viên (Admin) của không gian làm việc để thiết lập kết nối nhà cung cấp.'
-                    : 'Phương thức đã chọn chưa sẵn sàng thực thi trong bản phát hành hiện tại. Hãy chọn phương thức thay thế ở danh sách phía trên.'}
-                </p>
-              </div>
             </div>
           )}
         </div>
@@ -413,16 +441,20 @@ export function ConnectWizard({ provider, initialConnectorId, initialOAuthGrantI
 
       {step === 'sync' && (
         <ConnectWizardSyncStep
-          createdConnectionId={createdConnectionId} validatedConnection={validatedConnection}
-          resourceLabel={directSpec?.resourceLabel ?? 'tài nguyên'} validatedResourceId={validatedResourceId}
-          syncWindowDays={syncWindowDays} onSyncWindowChange={setSyncWindowDays}
-          pending={pending} hasError={Boolean(error)} onTriggerSync={() => void triggerInitialSync()}
+          platformName={platformCopy.name} logoKey={logoKey} createdConnectionId={createdConnectionId}
+          validatedConnection={validatedConnection} resourceLabel={directSpec?.resourceLabel ?? 'tài nguyên'}
+          validatedResourceId={validatedResourceId} syncWindowDays={syncWindowDays}
+          onSyncWindowChange={setSyncWindowDays} pending={pending} hasError={Boolean(error)}
+          onTriggerSync={() => void triggerInitialSync()}
         />
       )}
 
       {step === 'done' && (
-        <ConnectWizardDoneStep provider={provider} selectedCapability={selectedCapability} syncResult={syncResult} onClose={handleClose} />
+        <ConnectWizardDoneStep platformName={platformCopy.name} logoKey={logoKey} provider={provider} selectedCapability={selectedCapability} syncResult={syncResult} onClose={handleClose} />
       )}
+
+      <WizardFooter onOpenHelp={() => setShowGuideDrawer(true)} />
+      <IntegrationGuideDrawer open={showGuideDrawer} onOpenChange={setShowGuideDrawer} focusPlatform={provider.id} />
     </section>
   );
 }

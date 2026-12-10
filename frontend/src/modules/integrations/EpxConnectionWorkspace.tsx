@@ -61,13 +61,27 @@ export function deriveConnectionHealth(
   if (st === 'PARTIAL') {
     return { state: 'partial_sync', tone: 'warning', freshness: 'Đồng bộ một phần — một số bản ghi cần kiểm tra' };
   }
-  const hasReceipts = (connection.delivery?.receiptCount ?? stream?.localReceiptCount ?? 0) > 0;
+  const receipts = connection.delivery?.receiptCount ?? stream?.localReceiptCount ?? 0;
+  if (connection.route?.includes('synthetic')) {
+    return {
+      state: 'local_config',
+      tone: 'neutral',
+      freshness: receipts > 0
+        ? `Cấu hình cục bộ · ${receipts} bản ghi thử nghiệm`
+        : 'Cấu hình cục bộ · Chưa đồng bộ',
+    };
+  }
+  if (receipts === 0) {
+    return {
+      state: 'not_synced',
+      tone: 'info',
+      freshness: 'Đã kết nối · Chưa chạy lượt đồng bộ đầu tiên',
+    };
+  }
   return {
     state: 'connected',
     tone: 'success',
-    freshness: hasReceipts
-      ? `Đã nhận dữ liệu · Cập nhật gần nhất: ${connection.delivery?.lastReceiptAt ?? stream?.lastCommittedAt ?? 'Đã ghi nhận'}`
-      : 'Kết nối hoạt động · Chưa ghi nhận bản ghi đồng bộ',
+    freshness: `Đã nhận ${receipts} bản ghi · Cập nhật gần nhất: ${connection.delivery?.lastReceiptAt ?? stream?.lastCommittedAt ?? 'Đã ghi nhận'}`,
   };
 }
 

@@ -17,6 +17,11 @@ import { createAttentionReceiptIntakeObserver } from '../infra/attention/attenti
 import { contentDigester } from '../ports/content-digester-runtime';
 import { IntegrationCatalogController } from '../api/integration-catalog.controller';
 import { IntegrationCatalogService } from '../application/integration/integration-catalog.service';
+import { IntegrationEligibilityController } from '../api/integration-eligibility.controller';
+import {
+  INTEGRATION_ELIGIBILITY_SERVICE,
+  IntegrationEligibilityService,
+} from '../application/integration/integration-eligibility.service';
 import { INTEGRATION_CATALOG_SERVICE } from '../ports/integration-catalog';
 import { IntegrationSyncController } from '../api/integration-sync.controller';
 import { IntegrationSyncService } from '../application/integration/integration-sync.service';
@@ -128,7 +133,7 @@ function liveAdsRecorder(liveAds: PgLiveAdsAuthority) {
 @Module({
   imports: [PostgresModule, PilotLoopModule],
   controllers: [
-    IntegrationCatalogController, IntegrationSyncController, IntegrationSyncScheduleController, OperatorSyncHealthController,
+    IntegrationCatalogController, IntegrationEligibilityController, IntegrationSyncController, IntegrationSyncScheduleController, OperatorSyncHealthController,
     OAuthAuthorizationFlowController, WorkspaceIntegrationAppConfigController, UniversalMcpController, PosOrderContextController,
     PancakeTokenConnectorController, PancakeMcpConnectorController, PancakePosConnectorController,
     HubSpotPrivateAppConnectorController, HubSpotOAuthConnectorController,
@@ -278,6 +283,27 @@ function liveAdsRecorder(liveAds: PgLiveAdsAuthority) {
         catch { runtime = { deploymentMode: 'development' as const, providerExecutionMode: 'disabled' as const, liveProvidersAuthorized: false }; }
         return new IntegrationCatalogService(resolvePilotStoreMode() === 'postgres' ? new PgSourceIntegrationStore(db) : null, runtime, composition.composedConnectorIds);
       } },
+    {
+      provide: INTEGRATION_ELIGIBILITY_SERVICE,
+      inject: [PostgresService, WORKSPACE_OAUTH_CONFIG_STORE, CREDENTIAL_BROKER, VALIDATED_CONNECTOR_COMPOSITION],
+      useFactory: (
+        db: PostgresService,
+        workspaceConfig: WorkspaceOAuthConfigStore | null,
+        broker: CredentialBrokerPort,
+        composition: ValidatedConnectorComposition,
+      ) => {
+        const presence = workspaceConfig instanceof PgWorkspaceIntegrationAppConfig ? workspaceConfig : null;
+        return new IntegrationEligibilityService(
+          resolvePilotStoreMode() === 'postgres' ? new PgSourceIntegrationStore(db) : null,
+          presence,
+          broker,
+          () => resolveRuntimeClassification(process.env),
+          process.env,
+          () => new Date(),
+          composition.composedConnectorIds,
+        );
+      },
+    },
   ],
   exports: [
     CREDENTIAL_BROKER, LIVE_ADS_AUTHORITY, LIVE_ADS_REPORTING_STORE,
@@ -286,7 +312,7 @@ function liveAdsRecorder(liveAds: PgLiveAdsAuthority) {
     CONNECTOR_SYNC_DISPATCHER,
     INTEGRATION_SYNC_JOB_STORE, INTEGRATION_SYNC_SCHEDULE_STORE,
     INTEGRATION_SYNC_SERVICE, RECURRING_SYNC_WORKER_SERVICE,
-    INTEGRATION_CATALOG_SERVICE, OAUTH_AUTHORIZATION_FLOW_SERVICE, UNIVERSAL_REMOTE_MCP_SERVICE, OperatorSyncHealthQuery,
+    INTEGRATION_CATALOG_SERVICE, INTEGRATION_ELIGIBILITY_SERVICE, OAUTH_AUTHORIZATION_FLOW_SERVICE, UNIVERSAL_REMOTE_MCP_SERVICE, OperatorSyncHealthQuery,
   ],
 })
 export class ConnectorsModule {}

@@ -17,6 +17,10 @@ import type { OperatorSyncState } from '../../ports/operator-sync-health';
 import type { RuntimeClassification } from '../../ports/runtime-policy';
 import { SourceIntegrationError, type SourceConnection } from '../../ports/source-observation';
 import { resolveRuntimeClassification } from '../runtime/runtime-policy';
+import {
+  hasActiveScopedReadPilotForWorkspace,
+  resolveScopedConnectorExecutionMode,
+} from './provider-scoped-activation';
 
 const UUID_RE = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const IDEMPOTENCY_KEY_RE = /^[A-Za-z0-9:._-]{1,128}$/;
@@ -140,7 +144,9 @@ export class IntegrationSyncService {
       throw new IntegrationSyncError('PROVIDER_EXECUTION_DISABLED', 403, 'Runtime classification failed closed');
     }
 
-    if (runtime.providerExecutionMode === 'disabled') {
+    const disabledWithWorkspacePilot = runtime.providerExecutionMode === 'disabled'
+      && hasActiveScopedReadPilotForWorkspace(actor.workspaceId, ['sync', 'read'], process.env, this.now(), runtime);
+    if (runtime.providerExecutionMode === 'disabled' && !disabledWithWorkspacePilot) {
       throw new IntegrationSyncError(
         'PROVIDER_EXECUTION_DISABLED',
         403,
@@ -165,7 +171,19 @@ export class IntegrationSyncService {
       );
     }
 
-    if (typeof this.dispatcher.canHandle === 'function') {
+    let resolvedConnectorId: string | null = null;
+    if ('resolveConnectorId' in this.dispatcher && typeof (this.dispatcher as { resolveConnectorId?: unknown }).resolveConnectorId === 'function') {
+      resolvedConnectorId = await (
+        this.dispatcher as { resolveConnectorId: (c: AuthContext, conn: SourceConnection) => Promise<string | null> }
+      ).resolveConnectorId(actor, connection);
+      if (!resolvedConnectorId) {
+        throw new IntegrationSyncError(
+          'SYNC_NOT_SUPPORTED',
+          501,
+          `Kết nối ${connection.provider} chưa có bộ thực thi đồng bộ trực tiếp được hỗ trợ.`,
+        );
+      }
+    } else if (typeof this.dispatcher.canHandle === 'function') {
       const supported = await this.dispatcher.canHandle(actor, connection);
       if (!supported) {
         throw new IntegrationSyncError(
@@ -176,10 +194,32 @@ export class IntegrationSyncService {
       }
     }
 
+    const effectiveExecutionMode: 'synthetic' | 'live' =
+      runtime.providerExecutionMode === 'disabled'
+        ? (() => {
+            const scoped = resolvedConnectorId
+              ? resolveScopedConnectorExecutionMode(runtime, {
+                  workspaceId: actor.workspaceId,
+                  connectorId: resolvedConnectorId,
+                  operations: ['sync', 'read'],
+                  now: this.now(),
+                })
+              : null;
+            if (!scoped) {
+              throw new IntegrationSyncError(
+                'PROVIDER_EXECUTION_DISABLED',
+                403,
+                'Thực thi nhà cung cấp đang bị tắt cho kết nối hoặc không gian làm việc này.',
+              );
+            }
+            return scoped;
+          })()
+        : runtime.providerExecutionMode;
+
     const requestFingerprint = fingerprintSyncRequest({
       connectionId: connection.id,
       mode,
-      executionMode: runtime.providerExecutionMode,
+      executionMode: effectiveExecutionMode,
     });
 
     const created = await this.jobStore.createOrReplayJob({
@@ -187,7 +227,7 @@ export class IntegrationSyncService {
       connectionId: connection.id,
       provider: connection.provider,
       mode,
-      executionMode: runtime.providerExecutionMode,
+      executionMode: effectiveExecutionMode,
       idempotencyKey: idempotencyKey ?? null,
       requestFingerprint,
       requestedBy: actor.userId,
@@ -211,7 +251,7 @@ export class IntegrationSyncService {
     try {
       const dispatched = await this.dispatcher.dispatch(actor, connection, {
         mode,
-        executionMode: runtime.providerExecutionMode,
+        executionMode: effectiveExecutionMode,
       });
 
       if (!dispatched) {

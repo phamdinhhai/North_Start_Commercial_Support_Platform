@@ -174,6 +174,7 @@ export function LeadOrderCard({
         <ul className="space-y-2 border-t pt-2.5">
           {payments.map(payment => {
             const verified = payment.verificationStatus === 'corroborated';
+            const disputed = payment.verificationStatus === 'disputed';
             const isCorroborateOpen = corroboratingPaymentId === payment.id;
             return (
               <li key={payment.id} className="space-y-2 rounded-md border bg-background p-2.5">
@@ -183,7 +184,7 @@ export function LeadOrderCard({
                       {payment.entryKind.toUpperCase()} · {formatMoneyMinor(payment.amountMinor, payment.currency || currency)}
                     </p>
                     <p className="mt-0.5 text-[11px] text-muted-foreground">
-                      Phương thức: {payment.paymentMethod ?? 'UNKNOWN'} · Chứng từ: {payment.evidenceRef ?? 'UNKNOWN'}
+                      Phương thức: {payment.paymentMethod ?? 'Chưa xác định'} · Chứng từ: {payment.evidenceRef ?? 'Chưa xác định'}
                     </p>
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
@@ -191,12 +192,16 @@ export function LeadOrderCard({
                       <Badge variant="outline" className="border-emerald-300 bg-emerald-50 text-emerald-900" data-testid="payment-status-corroborated">
                         <CheckCircle2 className="mr-1 size-3" /> Corroborated (Đã xác minh)
                       </Badge>
+                    ) : disputed ? (
+                      <Badge variant="outline" className="border-rose-300 bg-rose-50 text-rose-900" data-testid="payment-status-disputed">
+                        Disputed (Đang tranh chấp)
+                      </Badge>
                     ) : (
                       <Badge variant="outline" className="border-amber-300 bg-amber-50 text-amber-950" data-testid="payment-status-claimed">
                         Claimed (Chưa xác minh -&gt; Revenue: UNKNOWN)
                       </Badge>
                     )}
-                    {!verified && canCorroborate && (
+                    {!verified && !disputed && canCorroborate && (
                       <Button
                         type="button"
                         size="sm"

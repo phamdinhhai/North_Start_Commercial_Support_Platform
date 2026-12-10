@@ -20,6 +20,7 @@ import {
   isMetaAuthErrorCode, isMetaRateLimitErrorCode, META_INSIGHTS_FIELDS, resolveMetaGraphApiVersion,
 } from './ads-protocol-helpers';
 import { AesGcmCredentialBroker, deriveCustodyKeyFromEnv } from './aes-gcm-credential-broker';
+import { resolveScopedConnectorExecutionMode, type ScopedPilotReadOperation } from './provider-scoped-activation';
 
 export const META_SYSTEM_USER_CONNECTOR_SERVICE = Symbol('META_SYSTEM_USER_CONNECTOR_SERVICE');
 export const META_SYSTEM_USER_CONNECTOR_ID = 'meta-system-user-token';
@@ -163,7 +164,7 @@ export class MetaSystemUserConnectorService {
 
   async validateAndConnect(ctx: AuthContext | null, input: ConnectMetaSystemUserInput): Promise<MetaSystemUserConnectionResult> {
     const actor = this.requireAdmin(ctx);
-    const executionMode = this.requireExecutionMode();
+    const executionMode = this.requireExecutionMode(actor, ['validate', 'read']);
     const adAccountId = normalizeMetaAdAccountId(input?.adAccountId);
     const token = this.validateToken(input?.systemUserToken);
     const businessId = this.validateOptionalBusinessId(input?.businessId);
@@ -189,7 +190,7 @@ export class MetaSystemUserConnectorService {
 
   async rotateToken(ctx: AuthContext | null, connectionId: string, input: RotateMetaSystemUserInput): Promise<MetaSystemUserConnectionResult> {
     const actor = this.requireAdmin(ctx);
-    const executionMode = this.requireExecutionMode();
+    const executionMode = this.requireExecutionMode(actor, ['validate', 'read']);
     this.validateConnectionId(connectionId);
     const token = this.validateToken(input?.systemUserToken);
     if (input?.expectedVersion !== undefined && (!Number.isSafeInteger(input.expectedVersion) || input.expectedVersion < 1)) {
@@ -217,7 +218,7 @@ export class MetaSystemUserConnectorService {
 
   async revoke(ctx: AuthContext | null, connectionId: string): Promise<MetaSystemUserConnectionResult> {
     const actor = this.requireAdmin(ctx);
-    const executionMode = this.requireExecutionMode();
+    const executionMode = this.requireExecutionMode(actor, ['validate', 'read']);
     this.validateConnectionId(connectionId);
     const connection = await this.callSource(() => this.source.connection(actor, connectionId));
     if (connection.workspaceId !== actor.workspaceId || connection.provider !== 'meta-ads') {
@@ -236,7 +237,7 @@ export class MetaSystemUserConnectorService {
 
   async syncInsights(ctx: AuthContext | null, connectionId: string, input: SyncMetaInsightsInput = {}): Promise<MetaInsightsSyncResult> {
     const actor = this.requireAdmin(ctx);
-    const executionMode = this.requireExecutionMode();
+    const executionMode = this.requireExecutionMode(actor, ['sync', 'read']);
     this.validateConnectionId(connectionId);
     const limit = input.limit ?? 20;
     if (!Number.isSafeInteger(limit) || limit < 1 || limit > MAX_INSIGHTS_PER_SYNC) {
@@ -351,11 +352,11 @@ export class MetaSystemUserConnectorService {
     if (ctx.isDemo || ctx.role !== 'admin') throw new MetaSystemUserConnectorError('FORBIDDEN', 403);
     return ctx;
   }
-  private requireExecutionMode(): Exclude<ProviderExecutionMode, 'disabled'> {
+  private requireExecutionMode(actor: AuthContext, operations: readonly ScopedPilotReadOperation[]): Exclude<ProviderExecutionMode, 'disabled'> {
     try {
-      const runtime = this.resolveRuntime();
-      if (runtime.providerExecutionMode === 'disabled') throw new MetaSystemUserConnectorError('PROVIDER_EXECUTION_DISABLED', 403, 'Provider execution is disabled');
-      return runtime.providerExecutionMode;
+      const resolved = resolveScopedConnectorExecutionMode(this.resolveRuntime(), { workspaceId: actor.workspaceId, connectorId: META_SYSTEM_USER_CONNECTOR_ID, operations, now: this.now() });
+      if (!resolved) throw new MetaSystemUserConnectorError('PROVIDER_EXECUTION_DISABLED', 403, 'Provider execution is disabled');
+      return resolved;
     } catch (error) {
       if (error instanceof MetaSystemUserConnectorError) throw error;
       throw new MetaSystemUserConnectorError('PROVIDER_EXECUTION_DISABLED', 403, 'Runtime classification failed closed');

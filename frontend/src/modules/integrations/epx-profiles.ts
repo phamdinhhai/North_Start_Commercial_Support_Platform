@@ -23,6 +23,8 @@ export type ConnectionHealthState =
   | 'needs_setup'
   | 'authenticating'
   | 'needs_authorization'
+  | 'not_synced'
+  | 'local_config'
   | 'connected'
   | 'syncing'
   | 'paused'
@@ -83,7 +85,9 @@ export const CONNECTION_HEALTH_LABELS: Readonly<Record<ConnectionHealthState, st
   needs_setup: 'Cần thiết lập',
   authenticating: 'Đang xác thực',
   needs_authorization: 'Cần cấp quyền',
-  connected: 'Đã kết nối',
+  not_synced: 'Chưa đồng bộ',
+  local_config: 'Cấu hình cục bộ',
+  connected: 'Đang hoạt động',
   syncing: 'Đang đồng bộ',
   paused: 'Tạm dừng',
   needs_reauthorization: 'Cần xác thực lại',
@@ -250,22 +254,22 @@ export function resolveEpxErrorRecovery(code?: string | null, fallbackMessage?: 
   if (normalized.includes('PROVIDER_EXECUTION_DISABLED') || normalized.includes('DISABLED')) {
     return {
       code: normalized || 'PROVIDER_EXECUTION_DISABLED',
-      title: 'Chế độ kết nối nền tảng live đang tắt',
-      whatHappened: 'Môi trường hiện tại đang khóa gọi ra nền tảng bên ngoài theo chính sách vận hành an toàn.',
-      dataAffected: 'Không. Dữ liệu đã lưu trong North Start vẫn truy cập bình thường.',
+      title: 'Kết nối chưa được bật cho không gian này',
+      whatHappened: 'Quản trị viên hệ thống cần cho phép kết nối nền tảng bên ngoài trước khi bạn tiếp tục.',
+      dataAffected: 'Dữ liệu hiện có không bị ảnh hưởng.',
       userCanResolve: false,
-      nextStep: 'Bạn vẫn có thể lưu sẵn cấu hình ứng dụng OAuth tại đây; liên hệ Quản trị hạ tầng để bật chế độ kết nối khi sẵn sàng.',
+      nextStep: 'Xem hướng dẫn thiết lập hoặc chuẩn bị sẵn thông tin ứng dụng rồi liên hệ quản trị viên hệ thống.',
       retrySafe: true,
     };
   }
   if (normalized.includes('PUBLIC_BASE_URL') || normalized.includes('REDIRECT')) {
     return {
       code: normalized || 'CALLBACK_ORIGIN_MISSING',
-      title: 'Thiếu địa chỉ gọi lại tin cậy của hệ thống',
-      whatHappened: 'Máy chủ chưa xác định được URL gọi lại công khai được phép cho luồng đăng nhập trình duyệt.',
-      dataAffected: 'Không ảnh hưởng dữ liệu hiện tại.',
+      title: 'Hệ thống chưa thiết lập địa chỉ gọi lại công khai',
+      whatHappened: 'Quản trị viên hệ thống cần cấu hình tên miền triển khai trước khi sử dụng đăng nhập trình duyệt.',
+      dataAffected: 'Dữ liệu hiện có không bị ảnh hưởng.',
       userCanResolve: false,
-      nextStep: 'Yêu cầu Quản trị hạ tầng cấu hình PUBLIC_BASE_URL, hoặc chuyển ngay sang kết nối bằng mã truy cập / MCP.',
+      nextStep: 'Liên hệ quản trị viên hệ thống hoặc chọn cách kết nối khác bằng mã truy cập.',
       retrySafe: true,
     };
   }

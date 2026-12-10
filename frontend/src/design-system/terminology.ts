@@ -189,3 +189,21 @@ export function formatShortCode(id: string | null | undefined): string {
   if (!clean) return '—';
   return clean.length > 10 ? `#${clean.slice(0, 8)}` : clean;
 }
+
+export function formatStageAgeVi(days: number | null | undefined): string {
+  if (typeof days !== 'number' || !Number.isFinite(days) || days < 0) return UNAVAILABLE_LABELS.unknown;
+  if (days < 1 / 24) {
+    const mins = Math.round(days * 24 * 60);
+    return mins <= 1 ? 'vừa chuyển' : `${mins} phút`;
+  }
+  if (days < 1) {
+    const hours = Math.max(1, Math.round(days * 24));
+    return `${hours} giờ`;
+  }
+  const wholeDays = Math.floor(days);
+  const remHours = Math.round((days - wholeDays) * 24);
+  if (wholeDays < 3 && remHours > 0 && remHours < 24) {
+    return `${wholeDays} ngày ${remHours} giờ`;
+  }
+  return `${Math.round(days)} ngày`;
+}

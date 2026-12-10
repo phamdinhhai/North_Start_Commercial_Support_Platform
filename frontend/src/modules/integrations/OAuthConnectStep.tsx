@@ -1,8 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
-import { CheckCircle2, ExternalLink, RefreshCw, ShieldAlert, XCircle } from 'lucide-react';
+import { CheckCircle2, ChevronDown, ExternalLink, RefreshCw, XCircle } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { PlatformLogo } from '@/components/PlatformLogo';
-import { DisclosureSection, StatusChip } from '@/design-system/components';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { northStart } from '@/providers/north-start';
@@ -28,6 +26,14 @@ export const STRATEGIC_OAUTH_CONNECTOR_IDS = new Set([
 export function isStrategicOAuthConnector(connectorId?: string): boolean {
   return Boolean(connectorId && STRATEGIC_OAUTH_CONNECTOR_IDS.has(connectorId));
 }
+
+const PRIMARY_OAUTH_CTA: Readonly<Record<string, string>> = {
+  'meta-ads-oauth': 'Tiếp tục với Meta',
+  'meta-lead-ads-oauth': 'Tiếp tục với Meta',
+  'google-ads-oauth': 'Tiếp tục với Google Ads',
+  'tiktok-ads-oauth': 'Kết nối TikTok Ads',
+  'zalo-oa-oauth': 'Tiếp tục với Zalo OA',
+};
 
 export interface OAuthStatusResponse {
   readonly connectorId: string;
@@ -131,6 +137,7 @@ export function OAuthConnectStep({
     ? status.additionalCredentialsRequired.includes('developerToken')
     : isGoogleAds;
   const effectiveRevision = appConfigRevision + localAppRevision;
+  const primaryCtaLabel = PRIMARY_OAUTH_CTA[connectorId] ?? 'Tiếp tục đăng nhập';
 
   useEffect(() => {
     let alive = true;
@@ -149,7 +156,7 @@ export function OAuthConnectStep({
       })
       .catch((cause) => {
         if (!alive || (cause instanceof DOMException && cause.name === 'AbortError')) return;
-        setStatusError(toRecoveryError(cause, 'Không thể kiểm tra trạng thái OAuth.'));
+        setStatusError(toRecoveryError(cause, 'Không thể kiểm tra trạng thái kết nối.'));
       })
       .finally(() => {
         if (alive) setStatusLoading(false);
@@ -180,7 +187,7 @@ export function OAuthConnectStep({
         );
       } else {
         setActionError({
-          guide: resolveEpxErrorRecovery('NO_RESOURCES', 'Tài khoản OAuth hợp lệ nhưng chưa tìm thấy tài nguyên được cấp quyền.'),
+          guide: resolveEpxErrorRecovery('NO_RESOURCES', 'Tài khoản hợp lệ nhưng chưa tìm thấy tài nguyên được cấp quyền.'),
         });
       }
     } catch (cause) {
@@ -208,7 +215,7 @@ export function OAuthConnectStep({
       );
       window.location.assign(started.authorizeUrl);
     } catch (cause) {
-      setActionError(toRecoveryError(cause, 'Không thể khởi tạo phiên đăng nhập OAuth.'));
+      setActionError(toRecoveryError(cause, 'Không thể khởi tạo phiên đăng nhập.'));
       setStarting(false);
     }
   }
@@ -216,7 +223,7 @@ export function OAuthConnectStep({
   async function activatePendingGrant() {
     if (!pendingGrantId || activating) return;
     if (!selectedResourceId) {
-      setActionError({ guide: resolveEpxErrorRecovery('INPUT_REQUIRED', 'Vui lòng chọn tài nguyên (tài khoản/trang) cần kích hoạt.') });
+      setActionError({ guide: resolveEpxErrorRecovery('INPUT_REQUIRED', 'Vui lòng chọn tài khoản hoặc Trang cần kết nối.') });
       return;
     }
     if (requiresDeveloperToken && !developerToken.trim()) {
@@ -254,7 +261,7 @@ export function OAuthConnectStep({
         validatedAt: activated.activatedAt,
       });
     } catch (cause) {
-      setActionError(toRecoveryError(cause, 'Không thể kích hoạt kết nối OAuth.'));
+      setActionError(toRecoveryError(cause, 'Không thể kích hoạt kết nối.'));
     } finally {
       setActivating(false);
     }
@@ -282,54 +289,22 @@ export function OAuthConnectStep({
   }
 
   return (
-    <div className="space-y-3 rounded-lg border bg-muted/20 p-3.5 text-xs" data-testid="oauth-connect-step">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="inline-flex items-center gap-2 font-semibold text-foreground">
-          <PlatformLogo platform={connectorId} size="sm" />
-          <span>Đăng nhập tài khoản trực tiếp (OAuth)</span>
-        </span>
-        <StatusChip
-          label={statusLoading ? 'Đang kiểm tra…' : status?.configured ? 'Sẵn sàng đăng nhập tài khoản' : 'Cần cấu hình ứng dụng OAuth ngay bên dưới'}
-          tone={status?.configured ? 'success' : 'info'}
-        />
-      </div>
-
+    <div className="space-y-4 text-xs" data-testid="oauth-connect-step">
       {statusError && <EpxErrorRecoveryCard guide={statusError.guide} rawDetail={statusError.detail} />}
       {actionError && <EpxErrorRecoveryCard guide={actionError.guide} rawDetail={actionError.detail} />}
 
-      {status && !status.providerScopeIsReadOnly && (
-        <p className="rounded-md border border-amber-200 bg-amber-50 p-2.5 text-amber-950" data-testid="oauth-readonly-boundary-notice">
-          <ShieldAlert className="mr-1 inline size-3.5" aria-hidden="true" />
-          Quyền cấp từ nhà cung cấp này không tự giới hạn chỉ đọc; North Start khóa cứng chế độ chỉ đọc ở tầng bảo vệ hệ thống.
-        </p>
-      )}
-
-      {!pendingGrantId && (
-        <EpxInlineAppConfig
-          connectorId={connectorId}
-          revision={effectiveRevision}
-          onConfigChange={onAppConfigLoaded}
-          onSaved={() => {
-            setLocalAppRevision((v) => v + 1);
-            onAppConfigSaved?.();
-          }}
-          alternativeMethods={alternativeMethods}
-          onSwitchMethod={onSwitchMethod}
-        />
-      )}
-
       {pendingGrantId ? (
-        <div className="space-y-3" data-testid="oauth-grant-activation">
-          <p className="flex items-center gap-1.5 font-medium text-emerald-700">
-            <CheckCircle2 className="size-4" aria-hidden="true" />
-            Đã nhận cấp quyền từ nhà cung cấp (bí mật lưu mã hóa trên máy chủ). Chọn tài nguyên để kích hoạt kết nối:
+        <div className="space-y-3 rounded-xl border bg-background p-4 text-left" data-testid="oauth-grant-activation">
+          <p className="flex items-center gap-1.5 text-sm font-semibold text-foreground">
+            <CheckCircle2 className="size-4 text-emerald-600" aria-hidden="true" />
+            Chọn nguồn dữ liệu cần đồng bộ
           </p>
 
           {isGoogleAds && (
-            <div className="space-y-2 rounded-md border bg-background p-3">
+            <div className="space-y-2.5 rounded-lg border bg-muted/20 p-3">
               {requiresDeveloperToken && (
                 <div className="space-y-1">
-                  <Label htmlFor="oauth-gads-dev-token">Google Ads Developer Token (bắt buộc)</Label>
+                  <Label htmlFor="oauth-gads-dev-token">Google Ads Developer Token *</Label>
                   <Input
                     id="oauth-gads-dev-token"
                     type="password"
@@ -358,16 +333,16 @@ export function OAuthConnectStep({
                 disabled={discovering || activating || (requiresDeveloperToken && !developerToken.trim())}
                 onClick={() => void loadGrantResources(pendingGrantId, developerToken)}
               >
-                <RefreshCw className="mr-1.5 size-3.5" aria-hidden="true" />
-                {discovering ? 'Đang khám phá tài khoản…' : 'Tải lại danh sách tài khoản với Developer Token'}
+                <RefreshCw className={`mr-1.5 size-3.5 ${discovering ? 'animate-spin' : ''}`} aria-hidden="true" />
+                {discovering ? 'Đang tải danh sách tài khoản…' : 'Tải danh sách tài khoản'}
               </Button>
             </div>
           )}
 
           {discovering ? (
-            <p className="text-muted-foreground">Đang truy vấn tài nguyên được ủy quyền từ nhà cung cấp…</p>
+            <p className="text-muted-foreground">Đang tải danh sách tài khoản được cấp quyền…</p>
           ) : resources.length > 0 ? (
-            <div className="space-y-1.5" role="radiogroup" aria-label="Tài nguyên OAuth được ủy quyền">
+            <div className="space-y-1.5" role="radiogroup" aria-label="Nguồn dữ liệu được cấp quyền">
               {resources.map((resource) => {
                 const checked = selectedResourceId === resource.resourceId;
                 return (
@@ -377,8 +352,8 @@ export function OAuthConnectStep({
                     role="radio"
                     aria-checked={checked}
                     onClick={() => setSelectedResourceId(resource.resourceId)}
-                    className={`flex w-full items-center justify-between gap-2 rounded-md border p-2.5 text-left ${
-                      checked ? 'border-primary bg-accent/60' : 'bg-background hover:border-primary/60'
+                    className={`flex w-full items-center justify-between gap-2 rounded-lg border px-3 py-2.5 text-left transition-colors ${
+                      checked ? 'border-primary bg-primary/5' : 'bg-background hover:border-primary/50'
                     }`}
                   >
                     <span className="min-w-0 truncate font-medium text-foreground">{resource.displayName}</span>
@@ -389,45 +364,71 @@ export function OAuthConnectStep({
             </div>
           ) : null}
 
-          <div className="flex flex-wrap gap-2">
-            <Button type="button" size="sm" disabled={activating || cancelling || !selectedResourceId} onClick={() => void activatePendingGrant()}>
-              {activating ? 'Đang kích hoạt kết nối…' : 'Kích hoạt kết nối'}
+          <div className="flex flex-wrap gap-2 pt-1">
+            <Button type="button" className="flex-1" disabled={activating || cancelling || !selectedResourceId} onClick={() => void activatePendingGrant()}>
+              {activating ? 'Đang kích hoạt…' : 'Tiếp tục'}
             </Button>
-            <Button type="button" variant="outline" size="sm" disabled={activating || cancelling} onClick={() => void cancelPendingGrant()}>
+            <Button type="button" variant="outline" disabled={activating || cancelling} onClick={() => void cancelPendingGrant()}>
               <XCircle className="mr-1 size-3.5" aria-hidden="true" />
-              {cancelling ? 'Đang hủy…' : 'Hủy bỏ ủy quyền'}
+              {cancelling ? 'Đang hủy…' : 'Hủy'}
             </Button>
           </div>
-        </div>
-      ) : status?.configured ? (
-        <div className="space-y-2.5 rounded-md border bg-background p-3">
-          <p className="text-muted-foreground">
-            Ứng dụng OAuth đã sẵn sàng. Nhấn nút bên dưới để mở trang xác nhận của nhà cung cấp và chọn nguồn dữ liệu chỉ đọc.
-          </p>
-          {providerExecutionDisabled && (
-            <EpxErrorRecoveryCard guide={resolveEpxErrorRecovery('PROVIDER_EXECUTION_DISABLED')} />
-          )}
-          <div className="flex flex-wrap items-center gap-2">
-            <Button type="button" size="sm" disabled={starting || providerExecutionDisabled} onClick={() => void startBrowserOAuth()}>
-              <ExternalLink className="mr-1.5 size-3.5" aria-hidden="true" />
-              {starting ? 'Đang chuyển hướng tới nhà cung cấp…' : 'Đăng nhập tài khoản'}
-            </Button>
-            <Button type="button" variant="ghost" size="sm" onClick={() => onShowTokenFallback(!showTokenFallback)}>
-              {showTokenFallback ? 'Ẩn biểu mẫu mã truy cập dự phòng' : 'Hoặc nhập mã truy cập trực tiếp (dự phòng)'}
-            </Button>
-          </div>
-          <DisclosureSection title="Chi tiết kỹ thuật giao thức" summary={status.pkceRequired ? 'OAuth 2.0 · PKCE' : 'OAuth 2.0'}>
-            <p className="text-[11px] leading-5 text-muted-foreground">{status.disclosure}</p>
-          </DisclosureSection>
         </div>
       ) : (
-        <div className="flex flex-wrap items-center justify-between gap-2 text-muted-foreground">
-          <p>
-            Hoàn tất lưu ứng dụng OAuth ở khung trên để mở khóa nút <strong>Đăng nhập tài khoản</strong> ngay tại đây.
-          </p>
-          <Button type="button" variant="ghost" size="sm" onClick={() => onShowTokenFallback(!showTokenFallback)}>
-            {showTokenFallback ? 'Ẩn biểu mẫu mã truy cập dự phòng' : 'Dùng mã truy cập dự phòng'}
-          </Button>
+        <div className="space-y-3">
+          {status?.configured && (
+            <Button
+              type="button"
+              className="h-10 w-full text-sm font-semibold"
+              disabled={starting || providerExecutionDisabled}
+              onClick={() => void startBrowserOAuth()}
+              data-testid="oauth-primary-cta"
+            >
+              <ExternalLink className="mr-2 size-4" aria-hidden="true" />
+              {starting ? 'Đang chuyển hướng…' : primaryCtaLabel}
+            </Button>
+          )}
+
+          <EpxInlineAppConfig
+            connectorId={connectorId}
+            revision={effectiveRevision}
+            hideWhenConfigured={Boolean(status?.configured)}
+            onConfigChange={onAppConfigLoaded}
+            onSaved={() => {
+              setLocalAppRevision((v) => v + 1);
+              onAppConfigSaved?.();
+            }}
+          />
+
+          {(alternativeMethods.length > 0 || !statusLoading) && (
+            <details className="group rounded-lg border border-border/70 bg-muted/15 text-left" data-testid="oauth-alternative-methods">
+              <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-3 py-2 text-xs font-medium text-muted-foreground select-none hover:text-foreground">
+                <span>Cách kết nối khác</span>
+                <ChevronDown className="size-3.5 transition-transform group-open:rotate-180" aria-hidden="true" />
+              </summary>
+              <div className="flex flex-wrap gap-2 border-t border-border/60 p-3">
+                {alternativeMethods.map((alt) => (
+                  <Button
+                    key={alt.connectorId}
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => onSwitchMethod?.(alt.connectorId)}
+                  >
+                    {alt.label}
+                  </Button>
+                ))}
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => onShowTokenFallback(!showTokenFallback)}
+                >
+                  {showTokenFallback ? 'Ẩn biểu mẫu mã truy cập' : 'Nhập mã truy cập trực tiếp'}
+                </Button>
+              </div>
+            </details>
+          )}
         </div>
       )}
     </div>

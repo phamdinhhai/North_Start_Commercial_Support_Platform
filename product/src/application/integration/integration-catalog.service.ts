@@ -11,6 +11,7 @@ import {
   DEFAULT_COMPOSED_CONNECTOR_IDS,
   validateExecutableRegistry,
 } from './connector-registry';
+import { isSyntheticSourceRoute } from './provider-scoped-activation';
 
 const PROVIDER_MAP: Readonly<Record<string, IntegrationCatalogProviderId>> = {
   'meta-page': 'meta',
@@ -37,10 +38,13 @@ export class IntegrationCatalogService {
 
   async list(ctx: AuthContext): Promise<IntegrationCatalogResponse> {
     const counts = new Map<IntegrationCatalogProviderId, number>();
+    const includeSyntheticRoutes = this.runtime.providerExecutionMode === 'synthetic';
     if (this.sources) {
       const connections = await this.sources.listConnections(ctx.workspaceId);
       for (const connection of connections) {
+        if (connection.workspaceId !== ctx.workspaceId) continue;
         if (connection.status !== 'active') continue;
+        if (!includeSyntheticRoutes && isSyntheticSourceRoute(connection.route)) continue;
         const family = PROVIDER_MAP[connection.provider];
         if (family) counts.set(family, (counts.get(family) ?? 0) + 1);
       }

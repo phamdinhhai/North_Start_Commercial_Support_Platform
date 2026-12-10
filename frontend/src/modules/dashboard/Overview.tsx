@@ -183,11 +183,23 @@ export function Overview() {
   if (typeof workDueToday === 'number') workHintParts.push(`Hôm nay: ${workDueToday}`);
   if (typeof workOverdue === 'number') workHintParts.push(`Quá hạn: ${workOverdue}`);
   if (typeof workPendingAcceptance === 'number') workHintParts.push(`Chờ nhận: ${workPendingAcceptance}`);
+  const trackedWorkCount = (workDueToday ?? 0) + (workOverdue ?? 0) + (workPendingAcceptance ?? 0);
+  const unscheduledOrAlertOpen =
+    typeof workOpen === 'number' ? Math.max(0, workOpen - trackedWorkCount) : 0;
+  if (unscheduledOrAlertOpen > 0) {
+    workHintParts.push(`Không hạn / cảnh báo mở: ${unscheduledOrAlertOpen}`);
+  }
   const workHint = workHintParts.length > 0
-    ? (typeof workTotalInWindow === 'number'
-      ? workHintParts.join(' · ')
-      : `${workHintParts.join(' · ')} · Tổng trong kỳ (${windowLabel})`)
-    : `Chỉ đếm công việc đang mở · Tổng trong kỳ (${windowLabel})`;
+    ? `${workHintParts.join(' · ')} (${windowLabel})`
+    : `Bao gồm đầu việc & cảnh báo đang mở (${windowLabel})`;
+
+  const attentionHint = attentionOpen === 0
+    ? (typeof activeConnections === 'number' && activeConnections > 0
+      ? 'Đã bật SLA · 0 nghĩa vụ phản hồi đang mở'
+      : 'Đã bật SLA · 0 nghĩa vụ (chưa có hội thoại nguồn ngoài)')
+    : attentionOverdue !== undefined
+      ? `Nghĩa vụ đang mở · Quá hạn SLA: ${attentionOverdue}`
+      : 'Đang theo dõi nghĩa vụ phản hồi';
 
   // I-08 governance: unverified revenue ("Chưa xác định (UNKNOWN)" in canonical API) is surfaced honestly as
   // formatUnavailableState('revenue_unknown') and is NEVER collapsed into zero.
@@ -215,8 +227,8 @@ export function Overview() {
           key: 'attention-sla',
           label: 'Theo dõi SLA',
           value: summaryLoading ? '…' : attentionOpen,
-          hint: attentionOverdue !== undefined ? `Quá hạn SLA: ${attentionOverdue}` : 'Đang theo dõi nghĩa vụ phản hồi',
-          tone: (attentionOverdue && attentionOverdue > 0 ? 'danger' : 'info') as MetricStripItem['tone'],
+          hint: attentionHint,
+          tone: (attentionOverdue && attentionOverdue > 0 ? 'danger' : attentionOpen === 0 ? 'neutral' : 'info') as MetricStripItem['tone'],
           to: isManagerOrAdmin ? '/operations' : undefined,
         }]
       : []),
@@ -308,11 +320,14 @@ export function Overview() {
           <p>
             {summaryFallback
               ? 'API tổng hợp máy chủ chưa khả dụng; đang hiển thị số liệu dự phòng từ tối đa 100 hồ sơ và 100 công việc.'
-              : `Số liệu tổng hợp máy chủ (${windowLabel}) · Nguồn dữ liệu ngoài chưa kết nối hoặc chưa đầy đủ.`}
+              : typeof activeConnections === 'number' && activeConnections > 0
+                ? `Số liệu tổng hợp máy chủ (${windowLabel}) · ${activeConnections} kết nối nguồn ngoài đang hoạt động.`
+                : `Số liệu tổng hợp máy chủ (${windowLabel}) · Nguồn dữ liệu ngoài chưa kết nối.`}
           </p>
           {!summaryLoading && !attentionEnabled && (
             <div className="flex items-center gap-2" data-testid="overview-sla-disabled-indicator">
               <StatusChip label={formatUnavailableState('sla_disabled')} tone="neutral" dot={false} />
+              <span>(khác với trạng thái đã bật nhưng có 0 nghĩa vụ)</span>
               {isManagerOrAdmin && (
                 <Link to="/operations" className="font-medium text-primary hover:underline">
                   Cấu hình SLA

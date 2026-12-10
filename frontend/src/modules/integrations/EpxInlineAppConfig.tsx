@@ -1,8 +1,6 @@
 import { useEffect, useId, useState, type FormEvent } from 'react';
 import { Check, CheckCircle2, Copy, KeyRound, Pencil, ShieldAlert } from 'lucide-react';
 import { HttpError } from 'ra-core';
-import { PlatformLogo } from '@/components/PlatformLogo';
-import { StatusChip } from '@/design-system/components';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -21,10 +19,10 @@ export const OAUTH_FAMILY_BY_CONNECTOR: Readonly<Record<string, string>> = {
 };
 
 export const OAUTH_FAMILY_OPTIONS = [
-  { family: 'meta', connectorId: 'meta-ads-oauth', label: 'Meta (Quảng cáo & Lead Forms)' },
-  { family: 'google-ads', connectorId: 'google-ads-oauth', label: 'Google Ads (Tài khoản quảng cáo)' },
-  { family: 'tiktok', connectorId: 'tiktok-ads-oauth', label: 'TikTok Ads (Tài khoản quảng cáo)' },
-  { family: 'zalo-oa', connectorId: 'zalo-oa-oauth', label: 'Zalo Official Account' },
+  { family: 'meta', connectorId: 'meta-ads-oauth', label: 'Meta Ads & Lead Forms' },
+  { family: 'google-ads', connectorId: 'google-ads-oauth', label: 'Google Ads' },
+  { family: 'tiktok', connectorId: 'tiktok-ads-oauth', label: 'TikTok Ads' },
+  { family: 'zalo-oa', connectorId: 'zalo-oa-oauth', label: 'Zalo OA' },
 ] as const;
 
 export function resolveOAuthAppFamily(connectorId?: string): string | undefined {
@@ -73,15 +71,11 @@ export function EpxErrorRecoveryCard({
         <span>{guide.title}</span>
       </p>
       <p className="leading-5">{guide.whatHappened}</p>
-      <dl className="grid gap-1 text-[11px] text-rose-900/90 sm:grid-cols-2">
-        <div><dt className="inline font-semibold">Dữ liệu hiện có: </dt><dd className="inline">{guide.dataAffected}</dd></div>
-        <div><dt className="inline font-semibold">Thử lại an toàn: </dt><dd className="inline">{guide.retrySafe ? 'Có — không tạo dữ liệu trùng lặp.' : 'Cần kiểm tra lại cấu hình trước.'}</dd></div>
-      </dl>
-      <p className="border-t border-rose-200/80 pt-1.5 leading-5">
-        <span className="font-semibold">Bước tiếp theo: </span>{guide.nextStep}
+      <p className="leading-5 text-rose-900/90">
+        <span className="font-medium">Bước tiếp theo: </span>{guide.nextStep}
       </p>
-      {rawDetail && rawDetail !== guide.whatHappened && (
-        <p className="break-words font-mono text-[11px] text-rose-800/80">{rawDetail}</p>
+      {rawDetail && rawDetail !== guide.whatHappened && !/[A-Z]{3,}_[A-Z]{2,}/.test(rawDetail) && (
+        <p className="break-words text-[11px] text-rose-800/80">{rawDetail}</p>
       )}
     </div>
   );
@@ -96,14 +90,14 @@ export function EpxInlineAppConfig({
   connectorId,
   revision = 0,
   compact = false,
+  hideWhenConfigured = false,
   onConfigChange,
   onSaved,
-  alternativeMethods = [],
-  onSwitchMethod,
 }: {
   readonly connectorId: string;
   readonly revision?: number;
   readonly compact?: boolean;
+  readonly hideWhenConfigured?: boolean;
   readonly onConfigChange?: (config: WorkspaceAppConfigSummary | null) => void;
   readonly onSaved: () => void;
   readonly alternativeMethods?: readonly AlternativeMethodOption[];
@@ -148,7 +142,7 @@ export function EpxInlineAppConfig({
       .catch((cause) => {
         if (controller.signal.aborted || ticket !== northStart.generation) return;
         const code = extractErrorCode(cause);
-        const detail = extractErrorMessage(cause, 'Không thể tải cấu hình ứng dụng OAuth.');
+        const detail = extractErrorMessage(cause, 'Không thể tải cấu hình ứng dụng.');
         setConfig(null);
         onConfigChange?.(null);
         setErrorGuide({ guide: resolveEpxErrorRecovery(code, detail), detail });
@@ -169,7 +163,7 @@ export function EpxInlineAppConfig({
     try {
       await navigator.clipboard.writeText(url);
       setCopiedUrl(url);
-      setNotice('Đã sao chép URL gọi lại cố định.');
+      setNotice('Đã sao chép URL gọi lại.');
     } catch {
       setNotice('Hãy chọn và sao chép URL gọi lại trong ô bên dưới.');
     }
@@ -200,12 +194,12 @@ export function EpxInlineAppConfig({
       setClientId('');
       setEditing(false);
       onConfigChange?.(saved);
-      setNotice('Đã lưu ứng dụng OAuth (mã hóa AES-256-GCM) và mở khóa bước đăng nhập ngay tại đây.');
+      setNotice('Đã lưu thông tin ứng dụng an toàn trên máy chủ.');
       onSaved();
     } catch (cause) {
       if (ticket !== northStart.generation) return;
       const code = extractErrorCode(cause);
-      const detail = extractErrorMessage(cause, 'Không lưu được cấu hình ứng dụng OAuth.');
+      const detail = extractErrorMessage(cause, 'Không lưu được cấu hình ứng dụng.');
       setErrorGuide({ guide: resolveEpxErrorRecovery(code, detail), detail });
     } finally {
       if (ticket === northStart.generation) setBusy(false);
@@ -229,34 +223,44 @@ export function EpxInlineAppConfig({
       setConfirmRemove(false);
       setEditing(true);
       onConfigChange?.(fresh);
-      setNotice('Đã xóa cấu hình ứng dụng OAuth của không gian làm việc.');
+      setNotice('Đã xóa cấu hình ứng dụng.');
       onSaved();
     } catch (cause) {
       if (ticket !== northStart.generation) return;
-      const detail = extractErrorMessage(cause, 'Không thể xóa cấu hình ứng dụng OAuth.');
+      const detail = extractErrorMessage(cause, 'Không thể xóa cấu hình ứng dụng.');
       setErrorGuide({ guide: resolveEpxErrorRecovery(extractErrorCode(cause), detail), detail });
     } finally {
       if (ticket === northStart.generation) setBusy(false);
     }
   }
 
+  if (!loading && config?.configured && !editing && hideWhenConfigured) {
+    return (
+      <div data-testid="epx-inline-app-config" className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
+        <span className="inline-flex items-center gap-1.5">
+          <CheckCircle2 className="size-3.5 text-emerald-600" aria-hidden="true" />
+          Ứng dụng đã sẵn sàng ({config.clientIdPreview ?? 'đã lưu'})
+        </span>
+        <button
+          type="button"
+          onClick={() => setEditing(true)}
+          className="inline-flex items-center gap-1 text-xs text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
+        >
+          <Pencil className="size-3" aria-hidden="true" />
+          Cập nhật
+        </button>
+      </div>
+    );
+  }
+
   return (
     <div
       data-testid="epx-inline-app-config"
-      className={`space-y-3 rounded-lg border bg-background ${compact ? 'p-3' : 'p-3.5'} text-xs`}
+      className={`space-y-3 rounded-lg border bg-background ${compact ? 'p-3' : 'p-4'} text-left text-xs`}
     >
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="inline-flex items-center gap-2 font-semibold text-foreground">
-          <PlatformLogo platform={connectorId} size="sm" />
-          <span>Ứng dụng OAuth của không gian làm việc</span>
-        </span>
-        {loading ? (
-          <span className="text-[11px] text-muted-foreground">Đang kiểm tra cấu hình…</span>
-        ) : config?.configured ? (
-          <StatusChip label="Đang tái sử dụng ứng dụng đã cấu hình" tone="success" />
-        ) : (
-          <StatusChip label="Thiết lập ngay tại đây" tone="info" />
-        )}
+      <div className="flex items-center justify-between gap-2">
+        <span className="font-semibold text-foreground">Thông tin ứng dụng kết nối</span>
+        {loading && <span className="text-[11px] text-muted-foreground">Đang kiểm tra…</span>}
       </div>
 
       {notice && (
@@ -268,53 +272,46 @@ export function EpxInlineAppConfig({
 
       {!loading && config?.configured && !editing ? (
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-emerald-200/80 bg-emerald-50/50 px-3 py-2.5">
-          <div className="min-w-0 space-y-0.5">
-            <p className="flex items-center gap-1.5 font-medium text-emerald-950">
-              <CheckCircle2 className="size-3.5 shrink-0 text-emerald-700" aria-hidden="true" />
-              <span>Đang tái sử dụng ứng dụng đã cấu hình cho không gian làm việc</span>
-            </p>
-            <p className="break-all text-[11px] text-emerald-900/80">
-              Client ID: <span className="font-mono">{config.clientIdPreview ?? 'Đã lưu bảo mật'}</span> · Client Secret được giữ nguyên (không cần nhập lại).
-            </p>
-          </div>
+          <p className="flex items-center gap-1.5 font-medium text-emerald-950">
+            <CheckCircle2 className="size-3.5 shrink-0 text-emerald-700" aria-hidden="true" />
+            <span>Đã cấu hình · Client ID: <span className="font-mono">{config.clientIdPreview ?? 'đã lưu'}</span></span>
+          </p>
           <Button type="button" size="sm" variant="outline" onClick={() => setEditing(true)}>
             <Pencil className="mr-1 size-3.5" aria-hidden="true" />
-            Cập nhật thông tin ứng dụng
+            Cập nhật
           </Button>
         </div>
       ) : !loading && config ? (
         <div className="space-y-3">
-          {primaryCallbackUrl ? (
-            <div className="space-y-1.5 rounded-md border bg-muted/20 p-2.5">
-              <Label htmlFor={`${uid}-cb`} className="text-xs font-semibold">
-                1. Sao chép URL gọi lại cố định vào cổng nhà phát triển (chỉ đọc)
+          {primaryCallbackUrl && (
+            <div className="space-y-1">
+              <Label htmlFor={`${uid}-cb`} className="text-xs font-medium text-muted-foreground">
+                URL gọi lại (sao chép vào cổng nhà phát triển)
               </Label>
-              <div className="flex flex-wrap gap-2 sm:flex-nowrap">
-                <Input id={`${uid}-cb`} value={primaryCallbackUrl} readOnly className="min-w-0 flex-1 font-mono text-xs" />
+              <div className="flex gap-2">
+                <Input id={`${uid}-cb`} value={primaryCallbackUrl} readOnly className="min-w-0 flex-1 bg-muted/30 font-mono text-xs" />
                 <Button type="button" variant="outline" size="sm" onClick={() => void copyCallback(primaryCallbackUrl)}>
                   {copiedUrl === primaryCallbackUrl ? <Check className="mr-1 size-3.5 text-emerald-600" /> : <Copy className="mr-1 size-3.5" />}
-                  Sao chép URL gọi lại
+                  Sao chép
                 </Button>
               </div>
             </div>
-          ) : (
-            <EpxErrorRecoveryCard guide={resolveEpxErrorRecovery('PUBLIC_BASE_URL')} />
           )}
 
           <form className="space-y-2.5" onSubmit={(event) => void handleSave(event)} autoComplete="off">
-            <fieldset className="grid gap-2.5 sm:grid-cols-2" disabled={busy}>
+            <fieldset className="space-y-2.5" disabled={busy}>
               <div className="space-y-1">
-                <Label htmlFor={`${uid}-cid`}>2. Client ID / App ID *</Label>
+                <Label htmlFor={`${uid}-cid`}>Client ID / App ID *</Label>
                 <Input
                   id={`${uid}-cid`}
                   value={clientId}
                   onChange={(e) => setClientId(e.target.value)}
-                  placeholder={config.clientIdPreview ?? 'Nhập Client ID từ cổng nhà cung cấp'}
+                  placeholder={config.clientIdPreview ?? 'Nhập Client ID'}
                   required
                 />
               </div>
               <div className="space-y-1">
-                <Label htmlFor={`${uid}-sec`}>Client Secret (chỉ ghi một lần)</Label>
+                <Label htmlFor={`${uid}-sec`}>Client Secret</Label>
                 <Input
                   id={`${uid}-sec`}
                   type="password"
@@ -325,35 +322,32 @@ export function EpxInlineAppConfig({
                 />
               </div>
               {family === 'google-ads' && (
-                <div className="space-y-1 sm:col-span-2">
-                  <Label htmlFor={`${uid}-dev`}>Google Ads Developer Token (tùy chọn lưu sẵn)</Label>
+                <div className="space-y-1">
+                  <Label htmlFor={`${uid}-dev`}>Google Ads Developer Token (tùy chọn)</Label>
                   <Input
                     id={`${uid}-dev`}
                     type="password"
                     autoComplete="new-password"
                     value={developerToken}
                     onChange={(e) => setDeveloperToken(e.target.value)}
-                    placeholder={config.hasDeveloperToken ? 'Để trống để giữ token đã lưu' : 'Nhập Developer Token từ Google Ads API Center'}
+                    placeholder={config.hasDeveloperToken ? 'Để trống để giữ token đã lưu' : 'Nhập Developer Token'}
                   />
                 </div>
               )}
             </fieldset>
-            <p className="text-[11px] text-muted-foreground">
-              Mã hóa AES-256-GCM theo không gian làm việc, không hiển thị lại sau khi lưu và không chia sẻ giữa các workspace.
-            </p>
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2 pt-1">
               <Button type="submit" size="sm" disabled={busy || !clientId.trim()}>
                 <KeyRound className="mr-1.5 size-3.5" aria-hidden="true" />
-                {busy ? 'Đang lưu cấu hình…' : config.configured ? 'Lưu cập nhật ứng dụng' : 'Lưu ứng dụng & Mở khóa đăng nhập'}
+                {busy ? 'Đang lưu…' : 'Lưu cấu hình'}
               </Button>
               {config.configured && (
                 <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={() => setEditing(false)}>
-                  Hủy chỉnh sửa
+                  Hủy
                 </Button>
               )}
               {config.hasClientSecret && !confirmRemove && (
-                <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => setConfirmRemove(true)}>
-                  Xóa cấu hình
+                <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={() => setConfirmRemove(true)}>
+                  Xóa
                 </Button>
               )}
               {confirmRemove && (
@@ -370,17 +364,6 @@ export function EpxInlineAppConfig({
           </form>
         </div>
       ) : null}
-
-      {alternativeMethods.length > 0 && onSwitchMethod && (
-        <div className="flex flex-wrap items-center gap-2 border-t border-border/70 pt-2.5">
-          <span className="text-[11px] text-muted-foreground">Không muốn tạo ứng dụng OAuth? Chuyển nhanh:</span>
-          {alternativeMethods.map((alt) => (
-            <Button key={alt.connectorId} type="button" size="sm" variant="outline" onClick={() => onSwitchMethod(alt.connectorId)}>
-              {alt.label}
-            </Button>
-          ))}
-        </div>
-      )}
     </div>
   );
 }

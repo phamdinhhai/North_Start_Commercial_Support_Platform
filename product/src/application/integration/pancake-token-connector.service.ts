@@ -17,12 +17,17 @@ import { resolveRuntimeClassification } from '../runtime/runtime-policy';
 import type { SourceIntegrationService } from '../source-integration/source-integration.service';
 import { AesGcmCredentialBroker, deriveCustodyKeyFromEnv } from './aes-gcm-credential-broker';
 import {
+  resolveScopedConnectorExecutionMode,
+  type ScopedPilotReadOperation,
+} from './provider-scoped-activation';
+import {
   defaultPancakeFetcher,
   deterministicPancakeReceiptId,
   discoverPancakePages,
   fetchPancakeConversations,
   PancakeTokenConnectorError,
   probePancakeEndpoint,
+  redactSensitiveUrlTokens,
   resolveAllowedPancakeBaseUrl,
   type DiscoveredPancakePage,
   type PancakeHttpFetcher,
@@ -31,6 +36,7 @@ import {
 export { AesGcmCredentialBroker, deriveCustodyKeyFromEnv } from './aes-gcm-credential-broker';
 export {
   PancakeTokenConnectorError,
+  redactSensitiveUrlTokens,
   resolveAllowedPancakeBaseUrl,
   type DiscoveredPancakePage,
   type PancakeHttpFetcher,
@@ -125,8 +131,8 @@ export class PancakeTokenConnectorService {
   ) {}
 
   async discoverPages(ctx: AuthContext | null, input: DiscoverPancakePagesInput): Promise<PancakePageDiscoveryResult> {
-    this.requireAdmin(ctx);
-    const executionMode = this.requireExecutionMode();
+    const actor = this.requireAdmin(ctx);
+    const executionMode = this.requireExecutionMode(actor, ['discover']);
     const token = this.validateToken(input?.accessToken);
     const baseUrl = resolveAllowedPancakeBaseUrl(executionMode, input?.baseUrl);
     const pages = await discoverPancakePages(this.fetcher, baseUrl, token);
@@ -135,7 +141,7 @@ export class PancakeTokenConnectorService {
 
   async validateAndConnect(ctx: AuthContext | null, input: ConnectPancakeTokenInput): Promise<PancakeTokenConnectionResult> {
     const actor = this.requireAdmin(ctx);
-    const executionMode = this.requireExecutionMode();
+    const executionMode = this.requireExecutionMode(actor, ['validate', 'read']);
     const pageId = this.validatePageId(input?.pageId);
     const token = this.validateToken(input?.pageAccessToken);
     const baseUrl = resolveAllowedPancakeBaseUrl(executionMode, input?.baseUrl);
@@ -176,7 +182,7 @@ export class PancakeTokenConnectorService {
     input: RotatePancakeTokenInput,
   ): Promise<PancakeTokenConnectionResult> {
     const actor = this.requireAdmin(ctx);
-    const executionMode = this.requireExecutionMode();
+    const executionMode = this.requireExecutionMode(actor, ['validate', 'read']);
     this.validateConnectionId(connectionId);
     const token = this.validateToken(input?.pageAccessToken);
     if (input?.expectedVersion !== undefined && (!Number.isSafeInteger(input.expectedVersion) || input.expectedVersion < 1)) {
@@ -215,7 +221,7 @@ export class PancakeTokenConnectorService {
 
   async revoke(ctx: AuthContext | null, connectionId: string): Promise<PancakeTokenConnectionResult> {
     const actor = this.requireAdmin(ctx);
-    const executionMode = this.requireExecutionMode();
+    const executionMode = this.requireExecutionMode(actor, ['validate', 'read']);
     this.validateConnectionId(connectionId);
 
     const connection = await this.callSource(() => this.source.connection(actor, connectionId));
@@ -251,7 +257,7 @@ export class PancakeTokenConnectorService {
     input: SyncPancakeConversationsInput = {},
   ): Promise<PancakeConversationSyncResult> {
     const actor = this.requireAdmin(ctx);
-    const executionMode = this.requireExecutionMode();
+    const executionMode = this.requireExecutionMode(actor, ['sync', 'read']);
     this.validateConnectionId(connectionId);
     const limit = input.limit ?? 20;
     if (!Number.isSafeInteger(limit) || limit < 1 || limit > MAX_CONVERSATIONS_PER_SYNC) {
@@ -350,17 +356,26 @@ export class PancakeTokenConnectorService {
     return ctx;
   }
 
-  private requireExecutionMode(): Exclude<ProviderExecutionMode, 'disabled'> {
+  private requireExecutionMode(
+    actor: AuthContext,
+    operations: readonly ScopedPilotReadOperation[],
+  ): Exclude<ProviderExecutionMode, 'disabled'> {
     let runtime: Pick<RuntimeClassification, 'deploymentMode' | 'providerExecutionMode' | 'liveProvidersAuthorized'>;
     try {
       runtime = this.resolveRuntime();
     } catch {
       throw new PancakeTokenConnectorError('PROVIDER_EXECUTION_DISABLED', 403, 'Runtime classification failed closed');
     }
-    if (runtime.providerExecutionMode === 'disabled') {
+    const resolved = resolveScopedConnectorExecutionMode(runtime, {
+      workspaceId: actor.workspaceId,
+      connectorId: CONNECTOR_ID,
+      operations,
+      now: this.now(),
+    });
+    if (!resolved) {
       throw new PancakeTokenConnectorError('PROVIDER_EXECUTION_DISABLED', 403, 'Provider execution is disabled');
     }
-    return runtime.providerExecutionMode;
+    return resolved;
   }
 
   private validatePageId(pageId: unknown): string {

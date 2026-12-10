@@ -1,16 +1,25 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router';
-import { ArrowRight, Info } from 'lucide-react';
+import { ChevronDown, ChevronRight, ChevronUp, Info, Search } from 'lucide-react';
 import { PlatformLogo } from '@/components/PlatformLogo';
-import { DisclosureSection, StatusChip } from '@/design-system/components';
+import { StatusChip } from '@/design-system/components';
 import type { SemanticTone } from '@/design-system/terminology';
+import { Input } from '@/components/ui/input';
 import { ErrorNotice, useRemote } from '@/app/shared';
 import { NorthStartPermissionProvider, useSession } from '@/providers/north-start';
+import type { ConnectionJobsSummary } from './ConnectionJobsPanel';
 import { ConnectWizard } from './ConnectWizard';
 import { IntegrationAppConfigDrawer } from './IntegrationAppConfigDrawer';
-import { resolveProviderCapabilities } from './ConnectWizardSteps';
 import { resolveEpxErrorRecovery } from './epx-profiles';
 import { EpxErrorRecoveryCard } from './EpxInlineAppConfig';
+import { IntegrationGuideDrawer, IntegrationGuideTrigger } from './IntegrationGuideDrawer';
+import {
+  CATALOG_SHOWCASE_ITEMS,
+  normalizeProviderFamilyKey,
+  resolveProviderActiveCount,
+  type CatalogShowcaseItem,
+  type IntegrationEligibilityResponse,
+} from './epx-eligibility';
 
 export type ProviderAvailabilityStatus =
   | 'NOT_IMPLEMENTED' | 'CONFIGURATION_REQUIRED' | 'PROVIDER_APPROVAL_REQUIRED'
@@ -75,60 +84,36 @@ export interface IntegrationCatalogResponse {
 
 export const statusLabels: Readonly<Record<ProviderAvailabilityStatus, string>> = {
   NOT_IMPLEMENTED: 'Chưa hỗ trợ',
-  CONFIGURATION_REQUIRED: 'Cần thiết lập tại trình hướng dẫn',
+  CONFIGURATION_REQUIRED: 'Cần thiết lập',
   PROVIDER_APPROVAL_REQUIRED: 'Cần cấp quyền trên nền tảng',
-  AVAILABLE: 'Sẵn sàng kết nối',
-  AUTHORIZATION_REQUIRED: 'Cần đăng nhập cấp quyền',
+  AVAILABLE: 'Sẵn sàng',
+  AUTHORIZATION_REQUIRED: 'Cần đăng nhập',
   TEMPORARILY_UNAVAILABLE: 'Tạm thời chưa khả dụng',
   RESTRICTED: 'Giới hạn chính sách',
 };
 
-const statusTones: Readonly<Record<ProviderAvailabilityStatus, SemanticTone>> = {
-  NOT_IMPLEMENTED: 'neutral',
-  CONFIGURATION_REQUIRED: 'info',
-  PROVIDER_APPROVAL_REQUIRED: 'warning',
-  AVAILABLE: 'success',
-  AUTHORIZATION_REQUIRED: 'info',
-  TEMPORARILY_UNAVAILABLE: 'warning',
-  RESTRICTED: 'danger',
-};
-
 export const authStrategyLabels: Readonly<Record<AuthStrategyType, string>> = {
   'oauth2-auth-code': 'Kết nối tài khoản',
-  'oauth2-pkce': 'Kết nối tài khoản bảo mật',
-  'api-key': 'Kết nối bằng mã truy cập',
-  'page-access-token': 'Kết nối bằng mã Trang',
-  'system-user-token': 'Kết nối bằng mã System User',
-  'service-account': 'Tài khoản dịch vụ doanh nghiệp',
+  'oauth2-pkce': 'Kết nối tài khoản',
+  'api-key': 'Mã truy cập',
+  'page-access-token': 'Mã truy cập Trang',
+  'system-user-token': 'System User Token',
+  'service-account': 'Tài khoản dịch vụ',
   'developer-token-bundle': 'Mã nhà phát triển',
-  'private-app-token': 'Mã ứng dụng nội bộ',
-  'unofficial-session': 'Phiên cục bộ (không chính thức)',
-  'mcp-token': 'Kết nối qua dịch vụ MCP',
+  'private-app-token': 'Private App Token',
+  'unofficial-session': 'Ứng dụng cục bộ',
+  'mcp-token': 'Dịch vụ MCP',
 };
 
 export const executionMechanismLabels: Readonly<Record<ExecutionMechanism, string>> = {
-  'rest-api': 'Kết nối API trực tiếp',
-  'graph-api': 'Kết nối Graph API',
+  'rest-api': 'API trực tiếp',
+  'graph-api': 'Graph API',
   'official-sdk': 'Bộ tích hợp chính thức',
   'community-sdk': 'Bộ tích hợp cộng đồng',
-  'remote-mcp': 'Dịch vụ Remote MCP chính thức',
+  'remote-mcp': 'Dịch vụ Remote MCP',
   'local-mcp': 'Dịch vụ MCP tự triển khai',
-  'browser-companion': 'Tiện ích máy trạm cục bộ',
-  webhook: 'Nhận sự kiện tự động',
-};
-
-const PROVIDER_OUTCOME_BULLETS: Readonly<Record<string, string>> = {
-  meta: 'Báo cáo hiệu suất quảng cáo Meta · Tiếp nhận Lead Forms',
-  pancake: 'Đồng bộ hội thoại đa kênh · Ngữ cảnh đơn hàng POS',
-  'google-ads': 'Báo cáo hiệu suất chiến dịch & nhóm quảng cáo',
-  tiktok: 'Báo cáo chiến dịch & nhóm quảng cáo TikTok',
-  'zalo-oa': 'Đồng bộ hội thoại Official Account doanh nghiệp',
-  'zalo-personal': 'Hội thoại tài khoản cá nhân (cần phê duyệt rủi ro)',
-  hubspot: 'Di trú & đối chiếu danh bạ, công ty, cơ hội CRM ngoài',
-};
-
-const PROVIDER_DISPLAY_ORDER: Readonly<Record<string, number>> = {
-  meta: 1, pancake: 2, 'google-ads': 3, tiktok: 4, 'zalo-oa': 5, 'zalo-personal': 6,
+  'browser-companion': 'Ứng dụng cục bộ',
+  webhook: 'Sự kiện tự động',
 };
 
 export interface ConnectorMethodSummary {
@@ -139,55 +124,38 @@ export interface ConnectorMethodSummary {
 
 export function classifyConnectorMethod(connector: ConnectorManifest): ConnectorMethodSummary {
   if (connector.connectorId === 'google-ads-mcp') {
-    return {
-      headline: 'Kết nối qua dịch vụ MCP tự triển khai',
-      hostingLabel: 'Self-hosted MCP Sidecar',
-      hostingTone: 'warning',
-    };
+    return { headline: 'Dịch vụ MCP tự triển khai', hostingLabel: 'Self-hosted MCP Sidecar', hostingTone: 'warning' };
   }
   if (['tiktok-ads-mcp', 'meta-ads-mcp', 'pancake-remote-mcp', 'pancake-pos-mcp'].includes(connector.connectorId)) {
-    return {
-      headline: connector.connectorId === 'tiktok-ads-mcp'
-        ? 'Kết nối qua dịch vụ MCP (hỗ trợ đăng ký tự động)'
-        : 'Kết nối qua dịch vụ MCP',
-      hostingLabel: 'Remote MCP chính thức',
-      hostingTone: 'info',
-    };
+    return { headline: 'Kết nối qua dịch vụ MCP', hostingLabel: 'Remote MCP chính thức', hostingTone: 'info' };
   }
   if (connector.runtimeLocation === 'local-companion') {
-    return {
-      headline: 'Kết nối qua ứng dụng cục bộ trên máy trạm',
-      hostingLabel: 'Local Companion (không chính thức)',
-      hostingTone: 'danger',
-    };
+    return { headline: 'Ứng dụng cục bộ trên máy trạm', hostingLabel: 'Giới hạn chính sách', hostingTone: 'danger' };
   }
   if (connector.authStrategies.some(s => s === 'oauth2-auth-code' || s === 'oauth2-pkce')) {
-    return {
-      headline: 'Đăng nhập tài khoản trực tiếp',
-      hostingLabel: 'Ứng dụng OAuth của không gian làm việc',
-      hostingTone: 'neutral',
-    };
+    return { headline: 'Đăng nhập tài khoản trực tiếp', hostingLabel: 'Ứng dụng OAuth', hostingTone: 'neutral' };
   }
-  return {
-    headline: 'Kết nối bằng mã truy cập',
-    hostingLabel: 'Mã truy cập trực tiếp (không cần tạo App)',
-    hostingTone: 'success',
-  };
-}
-
-function normalizeProviderLookup(raw?: string): string | undefined {
-  if (!raw) return undefined;
-  if (raw === 'meta-ads' || raw === 'meta-page' || raw === 'meta-lead-ads') return 'meta';
-  if (raw === 'tiktok-ads') return 'tiktok';
-  return raw;
+  return { headline: 'Kết nối bằng mã truy cập', hostingLabel: 'Mã truy cập trực tiếp', hostingTone: 'success' };
 }
 
 export function ProviderCatalog({
   initialProviderId,
+  initialConnectorId,
+  defaultExpandSecondary = false,
+  focusSearchToken = 0,
+  workspaceConnections,
+  workspaceConnectionsLoaded = false,
+  eligibility = null,
   onInitialProviderHandled,
   onConnected,
 }: {
   readonly initialProviderId?: string;
+  readonly initialConnectorId?: string;
+  readonly defaultExpandSecondary?: boolean;
+  readonly focusSearchToken?: number;
+  readonly workspaceConnections?: readonly ConnectionJobsSummary[];
+  readonly workspaceConnectionsLoaded?: boolean;
+  readonly eligibility?: IntegrationEligibilityResponse | null;
   readonly onInitialProviderHandled?: () => void;
   readonly onConnected?: () => void;
 } = {}) {
@@ -195,29 +163,40 @@ export function ProviderCatalog({
   const isAdmin = NorthStartPermissionProvider.canAdmin(session);
   const location = useLocation();
   const navigate = useNavigate();
+  const searchInputRef = useRef<HTMLInputElement>(null);
+
+  const [query, setQuery] = useState('');
+  const [showSecondary, setShowSecondary] = useState(defaultExpandSecondary);
+  const [showGuideDrawer, setShowGuideDrawer] = useState(false);
   const [wizardState, setWizardState] = useState<{
     readonly providerId: string; readonly connectorId?: string; readonly oauthGrantId?: string;
   }>();
   const [pendingOAuthReturn, setPendingOAuthReturn] = useState<{ readonly grantId: string; readonly connectorId: string } | null>(null);
   const [oauthReturnError, setOAuthReturnError] = useState<{ readonly code?: string; readonly detail: string } | null>(null);
   const [revision, setRevision] = useState(0);
+
   const catalog = useRemote<IntegrationCatalogResponse>('/v1/integrations/catalog', revision);
   const verified = catalog.data?.workspaceId === session.context?.workspaceId ? catalog.data : undefined;
   const providers = verified?.providers ?? [];
-  const primaryProviders = providers
-    .filter(p => p.id !== 'hubspot')
-    .sort((a, b) => (PROVIDER_DISPLAY_ORDER[a.id] ?? 99) - (PROVIDER_DISPLAY_ORDER[b.id] ?? 99));
-  const deferredCrmProviders = providers.filter(p => p.id === 'hubspot');
-  const wizardProvider = providers.find(item => item.id === wizardState?.providerId);
+  const providerById = useMemo(() => new Map(providers.map((p) => [p.id, p])), [providers]);
+  const wizardProvider = wizardState ? providerById.get(wizardState.providerId) : undefined;
 
   useEffect(() => {
-    const normalized = normalizeProviderLookup(initialProviderId);
-    if (!normalized || providers.length === 0) return;
-    const matched = providers.find(p => p.id === normalized);
+    if (defaultExpandSecondary) setShowSecondary(true);
+  }, [defaultExpandSecondary]);
+
+  useEffect(() => {
+    if (focusSearchToken > 0) searchInputRef.current?.focus();
+  }, [focusSearchToken]);
+
+  useEffect(() => {
+    if (!initialProviderId || providers.length === 0) return;
+    const normalized = normalizeProviderFamilyKey(initialProviderId);
+    const matched = providers.find((p) => normalizeProviderFamilyKey(p.id) === normalized);
     if (!matched) return;
-    setWizardState({ providerId: matched.id });
+    setWizardState({ providerId: matched.id, connectorId: initialConnectorId });
     onInitialProviderHandled?.();
-  }, [initialProviderId, providers, onInitialProviderHandled]);
+  }, [initialProviderId, initialConnectorId, providers, onInitialProviderHandled]);
 
   useEffect(() => {
     const params = new URLSearchParams(location.search);
@@ -241,75 +220,83 @@ export function ProviderCatalog({
 
   useEffect(() => {
     if (!pendingOAuthReturn || providers.length === 0) return;
-    const matched = providers.find(p => (p.connectors ?? []).some(c => c.connectorId === pendingOAuthReturn.connectorId));
+    const matched = providers.find((p) => (p.connectors ?? []).some((c) => c.connectorId === pendingOAuthReturn.connectorId));
     if (!matched) return;
     setWizardState({ providerId: matched.id, connectorId: pendingOAuthReturn.connectorId, oauthGrantId: pendingOAuthReturn.grantId });
     setPendingOAuthReturn(null);
   }, [pendingOAuthReturn, providers]);
 
-  function openGuidedFlow(provider: ProviderCatalogEntry) {
-    setWizardState((curr) => (curr?.providerId === provider.id && !curr.oauthGrantId ? undefined : { providerId: provider.id }));
+  const normalizedQuery = query.trim().toLowerCase();
+  const availableItems = useMemo(
+    () => CATALOG_SHOWCASE_ITEMS.filter((item) => providerById.has(item.providerId)),
+    [providerById],
+  );
+  const filteredItems = useMemo(() => {
+    if (!normalizedQuery) return availableItems;
+    return availableItems.filter(
+      (item) =>
+        item.name.toLowerCase().includes(normalizedQuery)
+        || item.subtitle.toLowerCase().includes(normalizedQuery)
+        || item.keywords.includes(normalizedQuery),
+    );
+  }, [availableItems, normalizedQuery]);
+
+  const priorityItems = filteredItems.filter((item) => item.group === 'priority');
+  const secondaryItems = filteredItems.filter((item) => item.group === 'secondary');
+  const shouldShowSecondary = showSecondary || Boolean(normalizedQuery);
+
+  function openShowcaseItem(item: CatalogShowcaseItem) {
+    setWizardState((curr) =>
+      curr?.providerId === item.providerId && curr?.connectorId === item.connectorId && !curr.oauthGrantId
+        ? undefined
+        : { providerId: item.providerId, connectorId: item.connectorId },
+    );
   }
 
-  function renderProviderCard(provider: ProviderCatalogEntry) {
-    const isActive = wizardState?.providerId === provider.id;
-    const connectors = provider.connectors ?? [];
-    const caps = resolveProviderCapabilities(provider.id);
-    const outcomeLine = PROVIDER_OUTCOME_BULLETS[provider.id] ?? provider.scopeSummary;
+  function renderRow(item: CatalogShowcaseItem) {
+    const active = wizardState?.providerId === item.providerId && wizardState?.connectorId === item.connectorId;
+    const activeCount = resolveProviderActiveCount({
+      showcaseKey: item.key,
+      providerId: item.providerId,
+      workspaceConnections,
+      workspaceConnectionsLoaded,
+      eligibility,
+    });
+
     return (
-      <li key={provider.id} className="min-w-0">
+      <li key={item.key}>
         <button
           type="button"
-          aria-pressed={isActive}
-          onClick={() => openGuidedFlow(provider)}
-          data-testid={`provider-card-${provider.id}`}
-          className={`flex h-full w-full items-start gap-3 rounded-xl border bg-card p-4 text-left shadow-panel transition-colors hover:border-primary ${
-            isActive ? 'border-primary bg-accent/60 ring-1 ring-primary/30' : ''
+          aria-pressed={active}
+          onClick={() => openShowcaseItem(item)}
+          data-testid={`provider-card-${item.key}`}
+          className={`flex w-full items-center gap-3.5 px-4 py-3.5 text-left transition-colors hover:bg-muted/35 ${
+            active ? 'bg-primary/5' : ''
           }`}
         >
-          <PlatformLogo platform={provider.id} size="md" framed className="mt-0.5 shrink-0" />
-          <span className="min-w-0 flex-1">
-            <span className="flex flex-wrap items-center gap-2">
-              <span className="text-sm font-semibold text-foreground">{provider.name}</span>
-              {provider.activeConnectionCount > 0 && (
-                <StatusChip label={`${provider.activeConnectionCount} đang hoạt động`} tone="success" />
+          <PlatformLogo platform={item.logoKey} size="md" framed className="shrink-0" />
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-sm font-semibold text-foreground">{item.name}</span>
+              {activeCount > 0 && (
+                <StatusChip label={`${activeCount} kết nối`} tone="success" />
               )}
-            </span>
-            <span className="mt-1 block text-xs font-medium leading-5 text-foreground/90">{outcomeLine}</span>
-            <span className="mt-2 flex flex-wrap items-center gap-2">
-              <StatusChip label={statusLabels[provider.status]} tone={statusTones[provider.status]} />
-              <span className="text-[11px] text-muted-foreground">
-                {caps.length > 1 ? `${caps.length} mục tiêu` : `${connectors.length} phương thức`}
-              </span>
-            </span>
+              {item.badge && <StatusChip label={item.badge} tone={item.badgeTone ?? 'neutral'} dot={false} />}
+            </div>
+            <p className="mt-0.5 truncate text-xs text-muted-foreground">{item.subtitle}</p>
+          </div>
+          <span className="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-primary">
+            Kết nối
+            <ChevronRight className="size-4" aria-hidden="true" />
           </span>
-          <ArrowRight aria-hidden="true" className="mt-1 size-4 shrink-0 text-muted-foreground" />
         </button>
       </li>
     );
   }
 
   return (
-    <section aria-labelledby="provider-catalog-title" className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="min-w-0">
-          <h2 id="provider-catalog-title" className="text-base font-semibold text-foreground">
-            Khám phá nền tảng kết nối
-          </h2>
-          <p className="text-xs text-muted-foreground">
-            Chọn một nền tảng để mở ngay quy trình kết nối liền mạch (chọn mục tiêu · phương thức · xác thực &amp; đồng bộ chỉ đọc).
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          {isAdmin && verified && <IntegrationAppConfigDrawer onSaved={() => setRevision(v => v + 1)} />}
-          {verified && (
-            <StatusChip
-              label={verified.environment === 'production' ? 'Môi trường vận hành' : verified.environment === 'pilot' ? 'Môi trường pilot' : 'Môi trường cách ly'}
-              tone={verified.environment === 'production' ? 'success' : 'info'}
-            />
-          )}
-        </div>
-      </div>
+    <section aria-labelledby="provider-catalog-title" className="space-y-4">
+      <h2 id="provider-catalog-title" className="sr-only">Khám phá nền tảng</h2>
 
       {oauthReturnError && (
         <EpxErrorRecoveryCard
@@ -317,47 +304,102 @@ export function ProviderCatalog({
           rawDetail={oauthReturnError.detail}
         />
       )}
+
       {catalog.error ? (
         <ErrorNotice message={catalog.error} />
       ) : catalog.loading && !verified ? (
         <p role="status" className="text-sm text-muted-foreground">Đang tải danh mục nền tảng…</p>
       ) : (
         <>
-          <ul className="grid items-stretch gap-3 sm:grid-cols-2 xl:grid-cols-3" data-testid="primary-provider-grid">
-            {primaryProviders.map(renderProviderCard)}
-          </ul>
-
-          {wizardProvider && verified && (
+          {wizardProvider && verified ? (
             <ConnectWizard
               key={`${wizardProvider.id}:${wizardState?.connectorId ?? 'default'}:${wizardState?.oauthGrantId ?? 'none'}`}
               provider={wizardProvider}
               initialConnectorId={wizardState?.connectorId}
               initialOAuthGrantId={wizardState?.oauthGrantId ?? null}
               environment={verified.environment}
+              eligibility={eligibility}
               onClose={() => setWizardState(undefined)}
-              onConnected={() => { setRevision(v => v + 1); onConnected?.(); }}
+              onConnected={() => { setRevision((v) => v + 1); onConnected?.(); }}
             />
-          )}
-
-          {deferredCrmProviders.length > 0 && (
-            <DisclosureSection
-              title="Tương tác & Di trú CRM ngoài (Tùy chọn)"
-              summary="Hoãn ưu tiên · Không bắt buộc với CRM gốc North Start"
-              testId="deferred-crm-interop-section"
-            >
-              <div className="mb-3 flex items-start gap-2 rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs text-slate-700">
-                <Info className="mt-0.5 size-4 shrink-0 text-slate-500" aria-hidden="true" />
-                <p className="leading-5">
-                  <strong>North Start là hệ thống CRM gốc</strong> và vận hành đầy đủ Lead, Khách hàng 360, Pipeline mà không cần kết nối HubSpot. Chỉ mở mục này khi doanh nghiệp có nhu cầu di trú hoặc đối chiếu dữ liệu với HubSpot CRM.
-                </p>
+          ) : (
+            <div className="space-y-4">
+              <div className="relative max-w-md">
+                <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
+                <Input
+                  ref={searchInputRef}
+                  type="search"
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  placeholder="Tìm kiếm nền tảng (Meta, TikTok, Google, Pancake…)"
+                  aria-label="Tìm kiếm nền tảng"
+                  className="pl-9"
+                />
               </div>
-              <ul className="grid items-stretch gap-3 sm:grid-cols-2">
-                {deferredCrmProviders.map(renderProviderCard)}
-              </ul>
-            </DisclosureSection>
+
+              <div className="overflow-hidden rounded-xl border border-border bg-card shadow-xs">
+                {priorityItems.length > 0 && (
+                  <ul className="divide-y divide-border/70" data-testid="primary-provider-grid">
+                    {priorityItems.map(renderRow)}
+                  </ul>
+                )}
+
+                {shouldShowSecondary && secondaryItems.length > 0 && (
+                  <div className="border-t border-border/80" data-testid="secondary-provider-list">
+                    <div className="flex items-center justify-between bg-muted/25 px-4 py-2 text-[11px] font-medium text-muted-foreground">
+                      <span>Nền tảng mở rộng</span>
+                      {secondaryItems.some((i) => i.key === 'hubspot') && (
+                        <span className="inline-flex items-center gap-1">
+                          <Info className="size-3" aria-hidden="true" />
+                          North Start là CRM gốc — HubSpot chỉ dùng khi di trú
+                        </span>
+                      )}
+                    </div>
+                    <ul className="divide-y divide-border/70">
+                      {secondaryItems.map(renderRow)}
+                    </ul>
+                  </div>
+                )}
+
+                {filteredItems.length === 0 && (
+                  <p className="px-4 py-6 text-center text-sm text-muted-foreground">
+                    Không tìm thấy nền tảng phù hợp với “{query}”.
+                  </p>
+                )}
+
+                <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border/80 bg-muted/15 px-4 py-2.5 text-xs">
+                  <div className="flex flex-wrap items-center gap-4">
+                    {secondaryItems.length > 0 && !normalizedQuery && (
+                      <button
+                        type="button"
+                        onClick={() => setShowSecondary((open) => !open)}
+                        data-testid="toggle-all-platforms-btn"
+                        className="inline-flex items-center gap-1 font-medium text-primary hover:underline"
+                      >
+                        {showSecondary ? (
+                          <>Thu gọn danh sách <ChevronUp className="size-3.5" aria-hidden="true" /></>
+                        ) : (
+                          <>Khám phá tất cả nền tảng <ChevronDown className="size-3.5" aria-hidden="true" /></>
+                        )}
+                      </button>
+                    )}
+                    {isAdmin && verified && (
+                      <IntegrationAppConfigDrawer
+                        triggerVariant="quiet"
+                        triggerLabel="Quản lý ứng dụng OAuth (Quản trị)"
+                        onSaved={() => setRevision((v) => v + 1)}
+                      />
+                    )}
+                  </div>
+                  <IntegrationGuideTrigger onClick={() => setShowGuideDrawer(true)} />
+                </div>
+              </div>
+            </div>
           )}
         </>
       )}
+
+      <IntegrationGuideDrawer open={showGuideDrawer} onOpenChange={setShowGuideDrawer} />
     </section>
   );
 }

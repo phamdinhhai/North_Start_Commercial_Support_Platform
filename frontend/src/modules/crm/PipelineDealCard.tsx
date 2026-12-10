@@ -4,7 +4,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { StatusChip } from '@/design-system/components';
-import { formatLeadStatus, formatShortCode, formatStageLabel, isRawUuid } from '@/design-system/terminology';
+import { formatLeadStatus, formatShortCode, formatStageAgeVi, formatStageLabel, isRawUuid } from '@/design-system/terminology';
 import { formatVnd, type CrmDealRecord, type CrmPipelineStage } from '@/api/crm-types';
 import { resolveAssigneeDisplayName, type AuthorizedAssigneeEntry } from './assignee-display';
 
@@ -74,15 +74,15 @@ export function PipelineDealCard({
           )}
           {deal.rotting?.isRotting ? (
             <Badge variant="outline" className="gap-1 border-rose-200 bg-rose-50 text-[10px] text-rose-800">
-              <Flame className="size-3" aria-hidden="true" /> Quá hạn {deal.rotting.daysInStage} ngày
+              <Flame className="size-3" aria-hidden="true" /> Quá hạn {formatStageAgeVi(deal.rotting.daysInStage)}
             </Badge>
           ) : deal.rotting?.isWarning ? (
             <Badge variant="outline" className="gap-1 border-amber-200 bg-amber-50 text-[10px] text-amber-900">
-              <Clock className="size-3" aria-hidden="true" /> Cảnh báo {deal.rotting.daysInStage} ngày
+              <Clock className="size-3" aria-hidden="true" /> Cảnh báo {formatStageAgeVi(deal.rotting.daysInStage)}
             </Badge>
           ) : typeof deal.rotting?.daysInStage === 'number' ? (
             <span className="inline-flex items-center gap-1 text-[11px] text-muted-foreground">
-              <Clock className="size-3" aria-hidden="true" /> {deal.rotting.daysInStage} ngày
+              <Clock className="size-3" aria-hidden="true" /> {formatStageAgeVi(deal.rotting.daysInStage)}
             </span>
           ) : null}
           {deal.episodeKind && deal.episodeKind !== 'initial' && (

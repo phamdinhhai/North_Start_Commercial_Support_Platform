@@ -77,7 +77,7 @@ export const PRODUCT_NAV_ITEMS: readonly NavItemSpec[] = [
   { to: '/ads', label: 'Quảng cáo & Chiến dịch', group: 'marketing', icon: 'ads', isVisible: canViewAdsOrRevenue },
 
   { to: '/reports', label: 'Báo cáo & Phân tích', group: 'intelligence', icon: 'reports', isVisible: isManagerOrAdmin },
-  { to: '/intelligence', label: 'Doanh thu & Đối soát', group: 'intelligence', icon: 'intelligence', isVisible: canViewAdsOrRevenue },
+  { to: '/intelligence', label: 'Doanh thu & Đối soát', group: 'intelligence', icon: 'intelligence', isVisible: isManagerOrAdmin },
   { to: '/knowledge', label: 'Kho tri thức', group: 'intelligence', icon: 'knowledge', isVisible: () => true },
 
   { to: '/integrations', label: 'Trung tâm tích hợp', group: 'administration', icon: 'integrations', isVisible: isManagerOrAdmin },

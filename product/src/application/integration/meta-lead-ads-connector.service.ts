@@ -27,6 +27,7 @@ import {
   META_MESSENGER_EXCLUDED_SCOPE,
 } from './meta-lead-ads-normalizer';
 import type { MetaGraphHttpFetcher, MetaGraphHttpResponse } from './meta-system-user-connector.service';
+import { resolveScopedConnectorExecutionMode, type ScopedPilotReadOperation } from './provider-scoped-activation';
 
 export { META_LEAD_ADS_CONNECTOR_ID, META_LEAD_ADS_REQUIRED_SCOPES, META_MESSENGER_EXCLUDED_SCOPE };
 export const META_LEAD_ADS_CONNECTOR_SERVICE = Symbol('META_LEAD_ADS_CONNECTOR_SERVICE');
@@ -147,7 +148,7 @@ export class MetaLeadAdsConnectorService {
 
   async validateAndConnect(ctx: AuthContext | null, input: ConnectMetaLeadAdsInput): Promise<MetaLeadAdsConnectionResult> {
     const actor = this.requireAdmin(ctx);
-    const executionMode = this.requireExecutionMode();
+    const executionMode = this.requireExecutionMode(actor, ['validate', 'read']);
     const pageId = this.validatePageId(input?.pageId);
     const token = this.validateToken(input?.pageAccessToken);
     const baseUrl = resolveAllowedMetaLeadAdsBaseUrl(executionMode, input?.baseUrl);
@@ -166,7 +167,7 @@ export class MetaLeadAdsConnectorService {
 
   async rotateToken(ctx: AuthContext | null, connectionId: string, input: RotateMetaLeadAdsInput): Promise<MetaLeadAdsConnectionResult> {
     const actor = this.requireAdmin(ctx);
-    const executionMode = this.requireExecutionMode();
+    const executionMode = this.requireExecutionMode(actor, ['validate', 'read']);
     this.validateConnectionId(connectionId);
     const token = this.validateToken(input?.pageAccessToken);
     if (input?.expectedVersion !== undefined && (!Number.isSafeInteger(input.expectedVersion) || input.expectedVersion < 1)) {
@@ -187,7 +188,7 @@ export class MetaLeadAdsConnectorService {
 
   async revoke(ctx: AuthContext | null, connectionId: string): Promise<MetaLeadAdsConnectionResult> {
     const actor = this.requireAdmin(ctx);
-    const executionMode = this.requireExecutionMode();
+    const executionMode = this.requireExecutionMode(actor, ['validate', 'read']);
     this.validateConnectionId(connectionId);
     const connection = await this.callSource(() => this.source.connection(actor, connectionId));
     if (connection.workspaceId !== actor.workspaceId || connection.provider !== 'meta-page') {
@@ -208,7 +209,7 @@ export class MetaLeadAdsConnectorService {
   /** Acquires Lead Ads submissions from `/{pageId}/leadgen_forms` and `/{formId}/leads` (`leads_retrieval` scope). */
   async syncLeadgenForms(ctx: AuthContext | null, connectionId: string, input: SyncMetaLeadAdsInput = {}): Promise<MetaLeadAdsSyncResult> {
     const actor = this.requireAdmin(ctx);
-    const executionMode = this.requireExecutionMode();
+    const executionMode = this.requireExecutionMode(actor, ['sync', 'read']);
     this.validateConnectionId(connectionId);
     const limit = input.limit ?? 20;
     if (!Number.isSafeInteger(limit) || limit < 1 || limit > MAX_FORMS_PER_SYNC) {
@@ -342,11 +343,11 @@ export class MetaLeadAdsConnectorService {
     if (ctx.isDemo || ctx.role !== 'admin') throw new MetaLeadAdsConnectorError('FORBIDDEN', 403);
     return ctx;
   }
-  private requireExecutionMode(): Exclude<ProviderExecutionMode, 'disabled'> {
+  private requireExecutionMode(actor: AuthContext, operations: readonly ScopedPilotReadOperation[]): Exclude<ProviderExecutionMode, 'disabled'> {
     try {
-      const runtime = this.resolveRuntime();
-      if (runtime.providerExecutionMode === 'disabled') throw new MetaLeadAdsConnectorError('PROVIDER_EXECUTION_DISABLED', 403, 'Provider execution is disabled');
-      return runtime.providerExecutionMode;
+      const resolved = resolveScopedConnectorExecutionMode(this.resolveRuntime(), { workspaceId: actor.workspaceId, connectorId: META_LEAD_ADS_CONNECTOR_ID, operations, now: this.now() });
+      if (!resolved) throw new MetaLeadAdsConnectorError('PROVIDER_EXECUTION_DISABLED', 403, 'Provider execution is disabled');
+      return resolved;
     } catch (error) {
       if (error instanceof MetaLeadAdsConnectorError) throw error;
       throw new MetaLeadAdsConnectorError('PROVIDER_EXECUTION_DISABLED', 403, 'Runtime classification failed closed');

@@ -88,7 +88,7 @@ export function CreateDealDialog({
           currency: 'VND',
           ...(activePipelineId ? { pipelineId: activePipelineId } : {}),
           ...(branchesEnabled && selectedBranchId ? { branchId: selectedBranchId } : {}),
-          ...(catalogItemId ? { catalogItemId } : {}),
+          ...(catalogItemId ? { productId: catalogItemId } : {}),
           ...(parsedVal !== undefined ? { expectedValueMinor: Math.round(parsedVal) } : {}),
         }),
         redirectOnForbidden: false,
@@ -110,7 +110,7 @@ export function CreateDealDialog({
           <DialogTitle className="flex items-center gap-2">
             <GraduationCap className="size-4 text-primary" /> Tạo cơ hội mới
           </DialogTitle>
-          <DialogDescription>Gắn cơ hội kinh doanh (Deal) với một Lead hiện có. Không thay đổi trạng thái chuẩn CE-1.</DialogDescription>
+          <DialogDescription>Gắn cơ hội kinh doanh với một hồ sơ khách tiềm năng hiện có.</DialogDescription>
         </DialogHeader>
         <form className="space-y-4" onSubmit={event => void submit(event)}>
           <ErrorNotice message={error} />
