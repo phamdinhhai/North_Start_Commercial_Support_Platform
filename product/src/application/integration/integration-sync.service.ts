@@ -145,7 +145,7 @@ export class IntegrationSyncService {
     }
 
     const disabledWithWorkspacePilot = runtime.providerExecutionMode === 'disabled'
-      && hasActiveScopedReadPilotForWorkspace(actor.workspaceId, ['sync', 'read'], process.env, this.now(), runtime);
+      && hasActiveScopedReadPilotForWorkspace(actor.workspaceId, ['sync'], process.env, this.now(), runtime);
     if (runtime.providerExecutionMode === 'disabled' && !disabledWithWorkspacePilot) {
       throw new IntegrationSyncError(
         'PROVIDER_EXECUTION_DISABLED',
@@ -201,7 +201,7 @@ export class IntegrationSyncService {
               ? resolveScopedConnectorExecutionMode(runtime, {
                   workspaceId: actor.workspaceId,
                   connectorId: resolvedConnectorId,
-                  operations: ['sync', 'read'],
+                  operations: ['sync'],
                   now: this.now(),
                 })
               : null;

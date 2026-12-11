@@ -52,6 +52,28 @@ describe('IntegrationSyncService', () => {
     expect(connection).not.toHaveBeenCalled();
   });
 
+  it('does not admit a sync or dispatch provider work for a scoped read-only grant', async () => {
+    vi.stubEnv('PROVIDER_READ_PILOT_ALLOWLIST_JSON', JSON.stringify([{
+      workspaceId: admin.workspaceId,
+      connectorIds: [PANCAKE_PAGE_TOKEN_CONNECTOR_ID],
+      operations: ['read'],
+    }]));
+    try {
+      const connection = vi.fn().mockResolvedValue(makeConnection({
+        provider: 'pancake', route: 'pancake-page-api', health: 'LIVE_READ_ONLY',
+      }));
+      const service = new IntegrationSyncService({ connection }, null, () => ({
+        deploymentMode: 'pilot', providerExecutionMode: 'disabled', liveProvidersAuthorized: false,
+      }));
+      await expect(service.triggerSync(admin, CONNECTION_ID)).rejects.toMatchObject({
+        code: 'PROVIDER_EXECUTION_DISABLED', status: 403,
+      });
+      expect(connection).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it('rejects unauthenticated, non-admin, demo, and malformed connectionId requests', async () => {
     const service = new IntegrationSyncService(
       { connection: vi.fn().mockResolvedValue(makeConnection()) },

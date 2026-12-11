@@ -50,6 +50,32 @@ const makeCredMeta = (
 });
 
 describe('RecurringSyncWorkerService', () => {
+  it('does not claim or dispatch schedules for a scoped read-only grant', async () => {
+    vi.stubEnv('PROVIDER_READ_PILOT_ALLOWLIST_JSON', JSON.stringify([{
+      workspaceId: ADMIN_CTX.workspaceId,
+      connectorIds: ['pancake-page-token-api'],
+      operations: ['read'],
+    }]));
+    try {
+      const clock = () => new Date('2026-12-11T10:00:00.000Z');
+      const schedules = new InMemoryIntegrationSyncScheduleStore(clock);
+      const claimDue = vi.spyOn(schedules, 'claimDueSchedules');
+      const dispatch = vi.fn();
+      const service = new RecurringSyncWorkerService(
+        { connection: vi.fn().mockResolvedValue(makeConn(CONN_A)) },
+        { canHandle: vi.fn().mockResolvedValue(true), dispatch },
+        new InMemoryIntegrationSyncJobStore(clock), schedules,
+        { inspect: vi.fn().mockResolvedValue(makeCredMeta(CONN_A)) },
+        () => ({ deploymentMode: 'pilot', providerExecutionMode: 'disabled', liveProvidersAuthorized: false }),
+        clock,
+      );
+      expect(await service.runTick('ops-worker-1')).toMatchObject({ claimedSchedules: 0 });
+      expect(claimDue).not.toHaveBeenCalled();
+      expect(dispatch).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
   it('executes due scheduled sync cleanly after human admin logs out, and recovers expired leases', async () => {
     let clock = new Date('2026-12-07T10:00:00.000Z');
     const activeSessions = new Set<string>(['admin-browser-session-1']);

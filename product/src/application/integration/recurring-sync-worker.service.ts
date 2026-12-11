@@ -167,7 +167,7 @@ export class RecurringSyncWorkerService {
     let runtime: Pick<RuntimeClassification, 'deploymentMode' | 'providerExecutionMode' | 'liveProvidersAuthorized'>;
     try { runtime = this.resolveRuntime(); } catch { return Object.freeze(summary); }
     const scopedOnly = runtime.providerExecutionMode === 'disabled';
-    if (scopedOnly && !hasAnyActiveScopedReadPilot(['sync', 'read'], process.env, tickNow)) {
+    if (scopedOnly && !hasAnyActiveScopedReadPilot(['sync'], process.env, tickNow)) {
       return Object.freeze(summary);
     }
 
@@ -177,7 +177,7 @@ export class RecurringSyncWorkerService {
       const effectiveMode = resolveScopedConnectorExecutionMode(runtime, {
         workspaceId: schedule.workspaceId,
         connectorId: schedule.connectorId,
-        operations: ['sync', 'read'],
+        operations: ['sync'],
         now: tickNow,
       });
       if (!effectiveMode) {
