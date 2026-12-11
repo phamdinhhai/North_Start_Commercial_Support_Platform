@@ -7,8 +7,7 @@ import { SourceIntegrationService } from './source-integration.service';
 export class SourceFixtureIntake {
   constructor(private readonly service: SourceIntegrationService, private readonly decoder: SourceFixtureDecoder) {}
   async example(ctx: AuthContext, connectionId: string) {
-    const connection = await this.service.connection(ctx,connectionId);
-    if (connection.status !== 'active') throw new SourceIntegrationError('CONNECTION_REVOKED', 403);
+    const connection = await this.activeConnection(ctx, connectionId);
     return { fixture: this.decoder.example(connection.provider), classification: 'FABRICATED_EXAMPLE_NOT_PROVIDER_EVIDENCE' };
   }
   async intake(ctx: AuthContext, connectionId: string, input: unknown) {
@@ -30,6 +29,7 @@ export class SourceFixtureIntake {
   private async activeConnection(ctx: AuthContext, connectionId: string) {
     const connection = await this.service.connection(ctx, connectionId);
     if (connection.status !== 'active') throw new SourceIntegrationError('CONNECTION_REVOKED', 403);
+    if (connection.health !== 'SYNTHETIC_ONLY') throw new SourceIntegrationError('SOURCE_SCOPE_MISMATCH', 403);
     return connection;
   }
   private decode(provider: Parameters<SourceFixtureDecoder['decode']>[0], fixture: unknown) {
