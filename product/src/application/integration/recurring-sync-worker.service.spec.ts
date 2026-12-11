@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { AuthContext } from '../../ports/auth';
 import type { ConnectorCredentialMetadata } from '../../ports/connector-credential-bundle';
 import {
@@ -11,6 +11,7 @@ import {
   REAUTH_PAUSE_REASON,
 } from '../../ports/integration-sync-schedule';
 import type { SourceConnection } from '../../ports/source-observation';
+import { PROVIDER_READ_PILOT_ALLOWLIST_ENV, type ScopedReadPilotEntry } from './provider-scoped-activation';
 import { RecurringSyncWorkerService } from './recurring-sync-worker.service';
 
 const CONN_A = '11111111-1111-4111-8111-111111111111';
@@ -50,32 +51,112 @@ const makeCredMeta = (
 });
 
 describe('RecurringSyncWorkerService', () => {
-  it('does not claim or dispatch schedules for a scoped read-only grant', async () => {
-    vi.stubEnv('PROVIDER_READ_PILOT_ALLOWLIST_JSON', JSON.stringify([{
+  describe('ECD-02 scoped worker admission', () => {
+    const workerId = 'ops-worker-1';
+    const connectorId = 'pancake-page-token-api';
+    const tickAt = '2026-12-11T10:00:00.000Z';
+    const expiresAt = '2026-12-11T11:00:00.000Z';
+    const grant: ScopedReadPilotEntry = {
       workspaceId: ADMIN_CTX.workspaceId,
-      connectorIds: ['pancake-page-token-api'],
-      operations: ['read'],
-    }]));
-    try {
-      const clock = () => new Date('2026-12-11T10:00:00.000Z');
+      connectorIds: [connectorId],
+      operations: ['sync'],
+      expiresAt,
+    };
+
+    afterEach(() => vi.unstubAllEnvs());
+
+    async function setup(options: {
+      grants?: readonly ScopedReadPilotEntry[];
+      deploymentMode?: 'pilot' | 'sandbox';
+      credential?: ConnectorCredentialMetadata;
+    } = {}) {
+      vi.stubEnv(PROVIDER_READ_PILOT_ALLOWLIST_ENV, JSON.stringify(options.grants ?? [grant]));
+      const clock = () => new Date(tickAt);
       const schedules = new InMemoryIntegrationSyncScheduleStore(clock);
-      const claimDue = vi.spyOn(schedules, 'claimDueSchedules');
-      const dispatch = vi.fn();
+      const jobs = new InMemoryIntegrationSyncJobStore(clock);
+      const connection = makeConn(CONN_A);
+      const loadConnection = vi.fn().mockResolvedValue(connection);
+      const inspect = vi.fn().mockResolvedValue(options.credential ?? makeCredMeta(CONN_A, 'active', expiresAt));
+      const canHandle = vi.fn().mockResolvedValue(true);
+      const dispatch = vi.fn<ConnectorSyncDispatcherPort['dispatch']>().mockResolvedValue({
+        connectorId, state: 'COMPLETED', recordsAcquired: 1, credentialVersion: 1, nextAction: 'Sync complete.',
+      });
+      const due = await schedules.upsertSchedule({
+        workspaceId: ADMIN_CTX.workspaceId, connectionId: CONN_A, connectorId, intervalSeconds: 300,
+        managedActorId: ADMIN_CTX.userId, actorId: ADMIN_CTX.userId,
+        enabled: true, nextRunAt: '2026-12-11T09:59:00.000Z',
+      });
       const service = new RecurringSyncWorkerService(
-        { connection: vi.fn().mockResolvedValue(makeConn(CONN_A)) },
-        { canHandle: vi.fn().mockResolvedValue(true), dispatch },
-        new InMemoryIntegrationSyncJobStore(clock), schedules,
-        { inspect: vi.fn().mockResolvedValue(makeCredMeta(CONN_A)) },
-        () => ({ deploymentMode: 'pilot', providerExecutionMode: 'disabled', liveProvidersAuthorized: false }),
+        { connection: loadConnection }, { canHandle, dispatch }, jobs, schedules, { inspect },
+        () => ({ deploymentMode: options.deploymentMode ?? 'pilot', providerExecutionMode: 'disabled', liveProvidersAuthorized: false }),
         clock,
       );
-      expect(await service.runTick('ops-worker-1')).toMatchObject({ claimedSchedules: 0 });
-      expect(claimDue).not.toHaveBeenCalled();
-      expect(dispatch).not.toHaveBeenCalled();
-    } finally {
-      vi.unstubAllEnvs();
+      return {
+        tick: () => service.runTick(workerId), connection, loadConnection, inspect, canHandle, dispatch,
+        claimDue: vi.spyOn(schedules, 'claimDueSchedules'), due,
+        schedule: () => schedules.getSchedule(ADMIN_CTX.workspaceId, CONN_A),
+        jobs: async () => (await jobs.listConnectionJobs(ADMIN_CTX.workspaceId, CONN_A)).items,
+      };
     }
+
+    it('dispatches exactly one live scheduled job for a matching active sync grant', async () => {
+      const worker = await setup();
+      expect(await worker.tick()).toMatchObject({ claimedSchedules: 1, completed: 1, skipped: 0 });
+      expect(worker.inspect).toHaveBeenCalledExactlyOnceWith(ADMIN_CTX, CONN_A);
+      expect(worker.dispatch).toHaveBeenCalledExactlyOnceWith(
+        ADMIN_CTX, worker.connection, { mode: 'scheduled', executionMode: 'live' },
+      );
+      const jobs = await worker.jobs();
+      expect(jobs).toMatchObject([{
+        connectionId: CONN_A, connectorId, executionMode: 'live', mode: 'scheduled',
+        state: 'COMPLETED', credentialVersion: 1, requestedBy: `worker:${workerId}`,
+      }]);
+      expect(await worker.schedule()).toMatchObject({ lastJobId: jobs[0].syncJobId, lastRunAt: tickAt });
+    });
+
+    it.each([
+      { name: 'read without sync', grants: [{ ...grant, operations: ['read'] }] },
+      { name: 'grant expiring at tick time', grants: [{ ...grant, expiresAt: tickAt }] },
+      { name: 'hard-disabled pilot with no grants', grants: [] },
+    ] satisfies { name: string; grants: readonly ScopedReadPilotEntry[] }[])(
+      'does not claim due work for $name', async ({ grants }) => {
+        const worker = await setup({ grants });
+        expect(await worker.tick()).toMatchObject({ claimedSchedules: 0, completed: 0 });
+        expect(worker.claimDue).not.toHaveBeenCalled();
+        expect(worker.dispatch).not.toHaveBeenCalled();
+        expect(await worker.jobs()).toEqual([]);
+        expect(await worker.schedule()).toEqual(worker.due);
+      },
+    );
+
+    it.each([
+      { name: 'wrong connector', grants: [{ ...grant, connectorIds: ['meta-ads-oauth'] }] },
+      { name: 'wrong workspace', grants: [{ ...grant, workspaceId: 'ws-other' }] },
+      { name: 'sandbox runtime despite a matching grant', deploymentMode: 'sandbox' as const },
+    ])('skips claimed work with $name before loading provider metadata', async (options) => {
+      const worker = await setup(options);
+      expect(await worker.tick()).toMatchObject({ claimedSchedules: 1, completed: 0, skipped: 1 });
+      expect(worker.loadConnection).not.toHaveBeenCalled();
+      expect(worker.inspect).not.toHaveBeenCalled();
+      expect(worker.canHandle).not.toHaveBeenCalled();
+      expect(worker.dispatch).not.toHaveBeenCalled();
+      expect(await worker.jobs()).toEqual([]);
+    });
+
+    it.each([
+      ['revoked', makeCredMeta(CONN_A, 'revoked', expiresAt)],
+      ['expired', makeCredMeta(CONN_A, 'active', tickAt)],
+    ] as const)('pauses due work when the credential is %s despite a valid grant', async (_case, credential) => {
+      const worker = await setup({ credential });
+      expect(await worker.tick()).toMatchObject({ claimedSchedules: 1, completed: 0, pausedForReauth: 1 });
+      expect(worker.inspect).toHaveBeenCalledExactlyOnceWith(ADMIN_CTX, CONN_A);
+      expect(worker.canHandle).not.toHaveBeenCalled();
+      expect(worker.dispatch).not.toHaveBeenCalled();
+      expect(await worker.jobs()).toEqual([]);
+      expect(await worker.schedule()).toMatchObject({ paused: true, pauseReason: REAUTH_PAUSE_REASON });
+    });
   });
+
   it('executes due scheduled sync cleanly after human admin logs out, and recovers expired leases', async () => {
     let clock = new Date('2026-12-07T10:00:00.000Z');
     const activeSessions = new Set<string>(['admin-browser-session-1']);
