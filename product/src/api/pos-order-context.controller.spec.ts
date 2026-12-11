@@ -10,8 +10,8 @@ function makeAuth(ctx: AuthContext | null): AuthContextResolver {
   return { resolve: () => ctx };
 }
 
-describe('PosOrderContextController (§7 / ADR-008)', () => {
-  it('lists workspace-scoped POS orders for admin/manager/sales with ADR-008 revenueTruthNotice and rejects viewer/demo/unauthenticated', async () => {
+describe('PosOrderContextController (§7 / ADR-008 / I-09)', () => {
+  it('lists workspace-scoped POS orders for admin/manager with ADR-008 revenueTruthNotice and rejects sales/viewer/demo/unauthenticated', async () => {
     const store = new InMemoryPosOrderObservationStore(() => new Date('2026-12-08T02:00:00.000Z'));
     await store.upsertOrder({
       workspaceId: 'ws-a',
@@ -46,7 +46,7 @@ describe('PosOrderContextController (§7 / ADR-008)', () => {
       providerUpdatedAt: '2026-12-08T01:05:00.000Z',
     });
 
-    for (const role of ['admin', 'manager', 'sales'] as const) {
+    for (const role of ['admin', 'manager'] as const) {
       const ctrl = new PosOrderContextController(
         makeAuth({ workspaceId: 'ws-a', userId: `u-${role}`, role, isDemo: false }),
         store,
@@ -58,6 +58,14 @@ describe('PosOrderContextController (§7 / ADR-008)', () => {
       expect(res.revenueTruthNotice).toBe(POS_ORDER_REVENUE_TRUTH_NOTICE);
       expect(res.verifiedRevenueMutated).toBe(false);
     }
+
+    // I-09: sales must NOT query unfiltered workspace-wide POS orders.
+    const salesCtrl = new PosOrderContextController(
+      makeAuth({ workspaceId: 'ws-a', userId: 'u-sales', role: 'sales', isDemo: false }),
+      store,
+    );
+    await expect(salesCtrl.listOrders({}, {})).rejects.toMatchObject({ status: 403 });
+    await expect(salesCtrl.listOrders({}, { shopId: 'shop-1' })).rejects.toMatchObject({ status: 403 });
 
     const viewerCtrl = new PosOrderContextController(
       makeAuth({ workspaceId: 'ws-a', userId: 'u-viewer', role: 'viewer', isDemo: false }),

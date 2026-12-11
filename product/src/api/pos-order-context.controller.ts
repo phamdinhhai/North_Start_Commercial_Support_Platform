@@ -9,7 +9,9 @@ import {
   type PosOrderPaymentStatus,
 } from '../ports/pos-order-observation';
 
-const ALLOWED_ROLES: ReadonlySet<AuthContext['role']> = new Set(['admin', 'manager', 'sales']);
+// I-09: Unfiltered workspace-wide POS order observations are restricted to admin/manager
+// until customer-scoped POS projection lands in CCX W1.
+const ALLOWED_ROLES: ReadonlySet<AuthContext['role']> = new Set(['admin', 'manager']);
 const ALLOWED_QUERY_KEYS: ReadonlySet<string> = new Set([
   'shopId',
   'matchedCustomerId',
