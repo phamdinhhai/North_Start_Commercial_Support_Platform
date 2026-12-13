@@ -133,10 +133,11 @@ export interface ConnectorSyncHandler {
 
 export interface ConnectorSyncDispatcherPort {
   canHandle?(ctx: AuthContext, connection: SourceConnection): Promise<boolean>;
+  resolveConnectorId?(ctx: AuthContext, connection: SourceConnection): Promise<string | null>;
   dispatch(
     ctx: AuthContext,
     connection: SourceConnection,
-    request: { readonly mode: IntegrationSyncMode; readonly executionMode: IntegrationSyncExecutionMode },
+    request: { readonly mode: IntegrationSyncMode; readonly executionMode: IntegrationSyncExecutionMode; readonly expectedConnectorId?: string },
   ): Promise<ConnectorSyncDispatchOutcome | null>;
 }
 

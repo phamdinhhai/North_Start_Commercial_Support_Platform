@@ -16,13 +16,40 @@ export const LIVE_SOURCE_CONNECTION_ROUTES: ReadonlySet<SourceRoute> = new Set<S
   'pancake-page-api', 'pancake-pos-api', 'meta-page-api', 'zalo-oa-api',
   'zalo-personal-companion', 'hubspot-private-app', 'hubspot-oauth',
 ]);
-export const KNOWN_SOURCE_ROUTES: ReadonlySet<SourceRoute> = new Set<SourceRoute>([
+/** Dedicated Ads reporting routes use the synthetic Ads admission contract. */
+export const SYNTHETIC_SOURCE_CONNECTION_ROUTES: ReadonlySet<SourceRoute> = new Set<SourceRoute>([
   'pancake-synthetic', 'meta-page-synthetic', 'zalo-oa-synthetic', 'zalo-personal-synthetic',
   'google-ads-synthetic', 'tiktok-ads-synthetic', 'meta-ads-synthetic', 'hubspot-synthetic',
   'google-ads-reporting', 'tiktok-ads-reporting', 'meta-ads-reporting',
-  ...LIVE_SOURCE_CONNECTION_ROUTES,
 ]);
-export const isKnownSourceRoute = (route: string): route is SourceRoute => KNOWN_SOURCE_ROUTES.has(route as SourceRoute);
+export const isSyntheticSourceRoute = (route: unknown): boolean => SYNTHETIC_SOURCE_CONNECTION_ROUTES.has(route as SourceRoute);
+
+const SOURCE_ROUTE_PROVIDERS: Readonly<Record<SourceRoute, SourceProvider>> = {
+  'pancake-synthetic': 'pancake', 'pancake-page-api': 'pancake', 'pancake-pos-api': 'pancake',
+  'meta-page-synthetic': 'meta-page', 'meta-page-api': 'meta-page',
+  'zalo-oa-synthetic': 'zalo-oa', 'zalo-oa-api': 'zalo-oa',
+  'zalo-personal-synthetic': 'zalo-personal', 'zalo-personal-companion': 'zalo-personal',
+  'hubspot-synthetic': 'hubspot', 'hubspot-private-app': 'hubspot', 'hubspot-oauth': 'hubspot',
+  'google-ads-synthetic': 'google-ads', 'google-ads-reporting': 'google-ads', 'google-ads-live': 'google-ads',
+  'tiktok-ads-synthetic': 'tiktok-ads', 'tiktok-ads-reporting': 'tiktok-ads', 'tiktok-ads-live': 'tiktok-ads',
+  'meta-ads-synthetic': 'meta-ads', 'meta-ads-reporting': 'meta-ads', 'meta-ads-live': 'meta-ads',
+};
+
+export function classifySourceConnection(provider: unknown, route: unknown): SourceConnectionHealth | null {
+  if (typeof route !== 'string' || !Object.hasOwn(SOURCE_ROUTE_PROVIDERS, route)
+    || SOURCE_ROUTE_PROVIDERS[route as SourceRoute] !== provider) return null;
+  if (LIVE_SOURCE_CONNECTION_ROUTES.has(route as SourceRoute)) return 'LIVE_READ_ONLY';
+  return isSyntheticSourceRoute(route) ? 'SYNTHETIC_ONLY' : null;
+}
+
+const SYNTHETIC_CONVERSATION_ROUTES: ReadonlySet<SourceRoute> = new Set([
+  'pancake-synthetic', 'meta-page-synthetic', 'zalo-oa-synthetic', 'zalo-personal-synthetic',
+]);
+const LIVE_CONVERSATION_ROUTES: ReadonlySet<SourceRoute> = new Set([
+  'pancake-page-api', 'meta-page-api', 'zalo-oa-api', 'zalo-personal-companion',
+]);
+export const isSyntheticConversationRoute = (route: unknown): boolean => SYNTHETIC_CONVERSATION_ROUTES.has(route as SourceRoute);
+export const isLiveConversationRoute = (route: unknown): boolean => LIVE_CONVERSATION_ROUTES.has(route as SourceRoute);
 
 export type SourceAuthority = 'synthetic_fixture' | 'authorized_live_api';
 export type SourceConnectionHealth = 'SYNTHETIC_ONLY' | 'LIVE_READ_ONLY';

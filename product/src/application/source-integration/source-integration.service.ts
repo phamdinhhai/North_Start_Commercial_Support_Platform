@@ -1,5 +1,5 @@
 import type { AuthContext } from '../../ports/auth';
-import { SourceIntegrationError, type PancakeInboxConnector, type SourceConnection, type SourceIntegrationStore, type SourceEvidencePageOptions, type SourceEvidence, type SourceConversationPage, type SourceConversationQuery } from '../../ports/source-observation';
+import { classifySourceConnection, SourceIntegrationError, type PancakeInboxConnector, type SourceConnection, type SourceIntegrationStore, type SourceEvidencePageOptions, type SourceEvidence, type SourceConversationPage, type SourceConversationQuery } from '../../ports/source-observation';
 import { validateSourceObservation } from './validation';
 import { assertSourceAdmission, assertSourceNativeIdentity, projectSourceTrust } from '../source-trust/source-trust';
 import { resolveRuntimeClassification } from '../runtime/runtime-policy';
@@ -94,43 +94,17 @@ export class SourceIntegrationService {
   }
   async createConnection(ctx: AuthContext, input: Pick<SourceConnection, 'provider' | 'route' | 'pageId'>) {
     this.admin(ctx, 'validate');
-    const provider = input?.provider as string;
-    const adsProvider = ['google-ads', 'tiktok-ads', 'meta-ads'].includes(provider);
-    const validRoute = adsProvider
-      ? input.route === `${provider}-reporting` || input.route === `${provider}-live` || input.route === `${provider}-synthetic`
-      : provider === 'pancake'
-        ? input.route === 'pancake-synthetic' || input.route === 'pancake-page-api' || input.route === 'pancake-pos-api'
-        : provider === 'meta-page'
-          ? input.route === 'meta-page-synthetic' || input.route === 'meta-page-api'
-          : provider === 'zalo-oa'
-            ? input.route === 'zalo-oa-synthetic' || input.route === 'zalo-oa-api'
-            : provider === 'zalo-personal'
-              ? input.route === 'zalo-personal-synthetic' || input.route === 'zalo-personal-companion'
-              : provider === 'hubspot'
-                ? input.route === 'hubspot-synthetic' || input.route === 'hubspot-private-app' || input.route === 'hubspot-oauth'
-                : input.route === `${provider}-synthetic`;
+    const health = classifySourceConnection(input?.provider, input?.route);
     if (!input || Object.keys(input).sort().join() !== 'pageId,provider,route' ||
-      !['pancake', 'meta-page', 'zalo-oa', 'zalo-personal', 'google-ads', 'tiktok-ads', 'meta-ads', 'hubspot'].includes(provider) || !validRoute ||
+      !health ||
       typeof input.pageId !== 'string' || !input.pageId || input.pageId.length > 256 || /[\x00-\x1f\x7f]/.test(input.pageId))
       throw new SourceIntegrationError('INPUT_INVALID', 400);
-    const isLiveRoute = [
-      'pancake-page-api',
-      'pancake-pos-api',
-      'meta-page-api',
-      'zalo-oa-api',
-      'zalo-personal-companion',
-      'hubspot-private-app',
-      'hubspot-oauth',
-      'google-ads-live',
-      'tiktok-ads-live',
-      'meta-ads-live',
-    ].includes(input.route);
-    if (isLiveRoute) {
+    if (health === 'LIVE_READ_ONLY') {
       const liveAllowed = this.allowedModes.live
         || this.isScopedPilotLiveAllowed(ctx, input.provider, input.route, 'validate');
       if (!liveAllowed) throw new SourceIntegrationError('SOURCE_SCOPE_MISMATCH', 403);
     }
-    if (!isLiveRoute && !this.allowedModes.synthetic) throw new SourceIntegrationError('SOURCE_SCOPE_MISMATCH', 403);
+    if (health === 'SYNTHETIC_ONLY' && !this.allowedModes.synthetic) throw new SourceIntegrationError('SOURCE_SCOPE_MISMATCH', 403);
     return this.store.createConnection(ctx, input);
   }
   async revokeConnection(ctx: AuthContext, id: string, revokeCredential?: (connection: SourceConnection) => Promise<unknown>) {

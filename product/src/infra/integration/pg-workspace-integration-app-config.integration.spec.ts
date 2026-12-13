@@ -96,7 +96,7 @@ suite('Workspace OAuth app config and replay protection on PostgreSQL', () => {
 
   it('rejects external OAuth while disabled, then uses DB-only app config and restores single-use PKCE state in a fresh service', async () => {
     const api = controller(admin);
-    await api.put({}, providerFamily, { clientId, clientSecret, developerToken, redirectBaseUrl });
+    await api.put({}, providerFamily, { clientId, clientSecret, redirectBaseUrl });
     const fetcher = vi.fn<OAuthFetcher>(async (url, init) => {
       if (url === 'https://oauth2.googleapis.com/token') {
         const body = new URLSearchParams(String(init?.body));
@@ -106,7 +106,7 @@ suite('Workspace OAuth app config and replay protection on PostgreSQL', () => {
         return { ok: true, status: 200, json: async () => ({ access_token: 'fixture-oauth-token', scope: 'https://www.googleapis.com/auth/adwords' }) };
       }
       if (url.includes('customers:listAccessibleCustomers')) {
-        expect(new Headers(init?.headers).get('developer-token')).toBe(developerToken);
+        expect(new Headers(init?.headers).get('developer-token')).toBeNull();
         return { ok: true, status: 200, json: async () => ({ resourceNames: ['customers/1234567890'] }) };
       }
       return { ok: false, status: 404, json: async () => ({}) };

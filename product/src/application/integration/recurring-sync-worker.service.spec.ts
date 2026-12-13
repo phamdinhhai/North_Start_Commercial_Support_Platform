@@ -102,9 +102,9 @@ describe('RecurringSyncWorkerService', () => {
     it('dispatches exactly one live scheduled job for a matching active sync grant', async () => {
       const worker = await setup();
       expect(await worker.tick()).toMatchObject({ claimedSchedules: 1, completed: 1, skipped: 0 });
-      expect(worker.inspect).toHaveBeenCalledExactlyOnceWith(ADMIN_CTX, CONN_A);
+      expect(worker.inspect.mock.calls).toEqual([[ADMIN_CTX, CONN_A], [ADMIN_CTX, CONN_A]]);
       expect(worker.dispatch).toHaveBeenCalledExactlyOnceWith(
-        ADMIN_CTX, worker.connection, { mode: 'scheduled', executionMode: 'live' },
+        ADMIN_CTX, worker.connection, { mode: 'scheduled', executionMode: 'live', expectedConnectorId: connectorId },
       );
       const jobs = await worker.jobs();
       expect(jobs).toMatchObject([{
@@ -112,6 +112,15 @@ describe('RecurringSyncWorkerService', () => {
         state: 'COMPLETED', credentialVersion: 1, requestedBy: `worker:${workerId}`,
       }]);
       expect(await worker.schedule()).toMatchObject({ lastJobId: jobs[0].syncJobId, lastRunAt: tickAt });
+    });
+
+    it('does not dispatch when the credential version changes after job claim', async () => {
+      const worker = await setup();
+      worker.inspect.mockResolvedValueOnce(makeCredMeta(CONN_A))
+        .mockResolvedValueOnce({ ...makeCredMeta(CONN_A), credentialVersion: 2 });
+      expect(await worker.tick()).toMatchObject({ claimedSchedules: 1, completed: 0, skipped: 1 });
+      expect(worker.dispatch).not.toHaveBeenCalled();
+      expect(await worker.jobs()).toMatchObject([{ state: 'FAILED', errorCode: 'SCHEDULE_AUTHORITY_CHANGED' }]);
     });
 
     it.each([

@@ -208,7 +208,7 @@ function ConnectionScheduleSection({
               size="sm"
               variant={activeMinutes === preset.minutes && status !== 'unscheduled' ? 'default' : 'outline'}
               disabled={busy}
-              onClick={() => void mutateSchedule(scheduleBase, 'PUT', JSON.stringify({ intervalMinutes: preset.minutes }), 'Không thể cập nhật lịch đồng bộ.')}
+              onClick={() => void mutateSchedule(scheduleBase, 'PUT', JSON.stringify({ intervalSeconds: preset.minutes * 60 }), 'Không thể cập nhật lịch đồng bộ.')}
             >
               {preset.label}
             </Button>

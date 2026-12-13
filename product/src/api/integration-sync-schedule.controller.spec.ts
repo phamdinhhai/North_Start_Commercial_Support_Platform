@@ -22,9 +22,11 @@ describe('IntegrationSyncScheduleController', () => {
   const makeService = (conn = activeConnection) =>
     new RecurringSyncWorkerService(
       { connection: vi.fn().mockResolvedValue(conn) },
-      null,
+      { resolveConnectorId: async () => 'pancake-page-token-api', dispatch: async () => null },
       new InMemoryIntegrationSyncJobStore(),
       new InMemoryIntegrationSyncScheduleStore(),
+      null,
+      () => ({ deploymentMode: 'test', providerExecutionMode: 'synthetic', liveProvidersAuthorized: false }),
     );
 
   it('enforces admin-only auth (401 unauth, 403 non-admin, 403 demo) across all schedule routes', async () => {
@@ -73,7 +75,6 @@ describe('IntegrationSyncScheduleController', () => {
     });
 
     const created = await ctrl.upsertSchedule({}, CONNECTION_ID, {
-      connectorId: 'pancake-page-token-api',
       intervalSeconds: 300,
       enabled: true,
     });

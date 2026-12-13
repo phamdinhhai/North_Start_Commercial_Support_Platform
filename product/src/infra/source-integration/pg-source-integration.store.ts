@@ -4,18 +4,19 @@ import { createLead } from '../../domain/lead/lead';
 import { contentDigester } from '../../ports/content-digester-runtime';
 import type { ContentDigest } from '../../ports/content-digester';
 import type { AuthContext } from '../../ports/auth';
-import { SourceIntegrationError, type PancakeInboxConnector, type SourceConnection, type SourceEvidence, type SourceEvidencePageOptions, type SourceIntegrationStore, type SourceObservation, type SourceReceipt, type SourceConversationPage, type SourceConversationQuery } from '../../ports/source-observation';
+import { classifySourceConnection, isLiveConversationRoute, isSyntheticConversationRoute, SourceIntegrationError, type PancakeInboxConnector, type SourceConnection, type SourceEvidence, type SourceEvidencePageOptions, type SourceIntegrationStore, type SourceObservation, type SourceReceipt, type SourceConversationPage, type SourceConversationQuery } from '../../ports/source-observation';
 import { encodeEvidenceCursor, evidencePageRequest } from './evidence-cursor';
 import { PostgresService, type SqlExecutor } from '../postgres/postgres.service';
 import { toEnvelope, type EnvelopeDbRow } from '../postgres/repositories/pilot-persistence.types';
 import type { SourceReceiptIntakeObserver } from '../attention/attention-receipt-intake-observer';
-import { LIVE_SOURCE_CONNECTION_ROUTES } from '../../ports/source-observation';
 
 type ConnectionRow = {id:string;workspace_id:string;provider:SourceConnection['provider'];route:SourceConnection['route'];page_id:string;status:SourceConnection['status']};
 type ReceiptRow = {id:string;connection_id:string;receipt_id:string;lead_id:string|null;envelope_id:string|null;disposition:Exclude<SourceReceipt['disposition'],'receipt_duplicate'>;quarantine_reason:SourceReceipt['quarantineReason'];observation:Omit<SourceObservation,'rawPayload'>;receipt_digest:ContentDigest;event_id:string|null;revision:string|null};
-const connectionHealth = (route: SourceConnection['route']): SourceConnection['health'] =>
-  LIVE_SOURCE_CONNECTION_ROUTES.has(route) ? 'LIVE_READ_ONLY' : 'SYNTHETIC_ONLY';
-const connection = (r:ConnectionRow):SourceConnection => ({id:r.id,workspaceId:r.workspace_id,provider:r.provider,route:r.route,pageId:r.page_id,status:r.status,health:connectionHealth(r.route)});
+function connection(r: ConnectionRow): SourceConnection {
+  const health = classifySourceConnection(r.provider, r.route);
+  if (!health) throw new SourceIntegrationError('SOURCE_SCOPE_MISMATCH', 403);
+  return { id: r.id, workspaceId: r.workspace_id, provider: r.provider, route: r.route, pageId: r.page_id, status: r.status, health };
+}
 const receipt = (r:ReceiptRow, duplicate=false):SourceReceipt => ({receiptId:r.receipt_id,connectionId:r.connection_id,leadId:r.lead_id,envelopeId:r.envelope_id,disposition:duplicate?'receipt_duplicate':r.disposition,quarantineReason:r.quarantine_reason,verification:'UNVERIFIED',completeness:'UNKNOWN'});
 const fail = (code:string,status=409):never=>{throw new SourceIntegrationError(code,status);};
 const providerToNativeSystem = (provider?: SourceConnection['provider']) =>
@@ -61,10 +62,11 @@ export class PgSourceIntegrationStore implements SourceIntegrationStore {
     return row?connection(row):null;
   }
   async createConnection(ctx:AuthContext,input:Pick<SourceConnection,'provider'|'route'|'pageId'>) {
+    const health = classifySourceConnection(input.provider, input.route);
+    if (!health) return fail('INPUT_INVALID',400);
     return this.db.withTransaction(async tx=>{
       const id=randomUUID();
       const rows=await tx.query<ConnectionRow>(`INSERT INTO source_connection(id,workspace_id,provider,route,page_id,status) VALUES($1,$2,$3,$4,$5,'active') RETURNING *`,[id,ctx.workspaceId,input.provider,input.route,input.pageId]);
-      const health=connectionHealth(input.route);
       await audit(tx,ctx,id,'source.connection.created',{provider:input.provider,route:input.route,health});
       return connection(rows.rows[0]);
     });
@@ -93,8 +95,12 @@ export class PgSourceIntegrationStore implements SourceIntegrationStore {
       if(!c)return fail('CONNECTION_NOT_FOUND',404);
       if(c.status!=='active')return fail('CONNECTION_REVOKED',403);
       if(c.provider!==o.provider || c.route!==o.route || c.page_id!==o.accountId)return fail('SOURCE_SCOPE_MISMATCH',403);
-      const isLiveConnection = LIVE_SOURCE_CONNECTION_ROUTES.has(c.route);
-      if(isLiveConnection !== (!o.synthetic && o.sourceAuthority === 'authorized_live_api'))return fail('SOURCE_SCOPE_MISMATCH',403);
+      const health = classifySourceConnection(c.provider, c.route);
+      const synthetic = health === 'SYNTHETIC_ONLY' && isSyntheticConversationRoute(c.route)
+        && o.synthetic === true && o.sourceAuthority === 'synthetic_fixture';
+      const live = health === 'LIVE_READ_ONLY' && isLiveConversationRoute(c.route)
+        && o.synthetic === false && o.sourceAuthority === 'authorized_live_api';
+      if (!synthetic && !live) return fail('SOURCE_SCOPE_MISMATCH',403);
       const { observedAt: _observedAt, ...stableForDigest } = o;
       const serialized=canonicalizePayload(stableForDigest);
       const prior=(await tx.query<ReceiptRow>('SELECT * FROM source_receipt WHERE workspace_id=$1 AND connection_id=$2 AND receipt_id=$3',[ctx.workspaceId,c.id,o.receiptId])).rows[0];

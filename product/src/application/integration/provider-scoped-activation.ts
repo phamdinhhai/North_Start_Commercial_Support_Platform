@@ -1,6 +1,6 @@
 import type { ProviderExecutionMode, RuntimeClassification } from '../../ports/runtime-policy';
-import { isKnownSourceRoute, LIVE_SOURCE_CONNECTION_ROUTES, type SourceProvider, type SourceRoute } from '../../ports/source-observation';
-export { LIVE_SOURCE_CONNECTION_ROUTES } from '../../ports/source-observation';
+import { classifySourceConnection, type SourceProvider, type SourceRoute } from '../../ports/source-observation';
+export { LIVE_SOURCE_CONNECTION_ROUTES, isSyntheticSourceRoute } from '../../ports/source-observation';
 import { DEFAULT_COMPOSED_CONNECTOR_IDS } from './connector-registry';
 
 export const PROVIDER_READ_PILOT_ALLOWLIST_ENV = 'PROVIDER_READ_PILOT_ALLOWLIST_JSON';
@@ -22,11 +22,6 @@ const ALLOWED_ENTRY_KEYS: ReadonlySet<string> = new Set([
 const WORKSPACE_ID_RE = /^[A-Za-z0-9][A-Za-z0-9._:@-]{0,127}$/u;
 const ISO_TIMESTAMP_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?(?:Z|[+-]\d{2}:\d{2})$/u;
 const MAX_ALLOWLIST_ENTRIES = 100;
-
-/** Returns true when a source_connection route represents a synthetic/fixture route. */
-export function isSyntheticSourceRoute(route: string): boolean {
-  return isKnownSourceRoute(route) && !LIVE_SOURCE_CONNECTION_ROUTES.has(route);
-}
 
 export interface ScopedReadPilotEntry {
   readonly workspaceId: string;
@@ -383,7 +378,7 @@ export function isScopedReadPilotLiveRouteAllowed(input: {
   readonly runtime?: ScopedActivationRuntime;
 }): boolean {
   if (input.runtime && input.runtime.providerExecutionMode !== 'disabled') return false;
-  if (isSyntheticSourceRoute(input.route)) return false;
+  if (classifySourceConnection(input.provider, input.route) !== 'LIVE_READ_ONLY') return false;
   const connectorIds = connectorIdsForLiveSourceRoute(input.provider, input.route);
   if (connectorIds.length === 0) return false;
   const operations = input.operations ?? ALLOWED_SCOPED_PILOT_OPERATIONS;

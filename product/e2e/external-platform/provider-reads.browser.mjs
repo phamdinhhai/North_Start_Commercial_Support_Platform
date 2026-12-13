@@ -323,7 +323,12 @@ try {
   const googleRow = page.getByTestId('ads-reporting').getByRole('row')
     .filter({ hasText: 'customers/9999999999/campaigns/111' });
   await expect(googleRow).toContainText('Browser Durable Campaign');
-  await expect(googleRow.getByRole('cell', { name: 'Chưa có dữ liệu', exact: true })).toBeVisible();
+  const adsHeaders = await page.getByTestId('ads-reporting').getByRole('columnheader').allTextContents();
+  for (const column of ['Lượt nhấp', 'CTR']) {
+    const index = adsHeaders.indexOf(column);
+    assert.ok(index >= 0, `Missing Ads column: ${column}`);
+    await expect(googleRow.getByRole('cell').nth(index)).toHaveText('Chưa có dữ liệu');
+  }
   mkdirSync('artifacts', { recursive: true });
   await page.screenshot({ path: 'artifacts/google-ads-durable-reporting.png', fullPage: true });
   const googleReporting = await page.evaluate(async () => (await (await fetch('/v1/ads/reporting?provider=google-ads')).json()));

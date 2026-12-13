@@ -9,7 +9,7 @@ import {
   type IntegrationSyncJobCounts,
   type IntegrationSyncMode,
 } from '../../ports/integration-sync';
-import type { SourceConnection } from '../../ports/source-observation';
+import { classifySourceConnection, type SourceConnection } from '../../ports/source-observation';
 import {
   PANCAKE_PAGE_TOKEN_CONNECTOR_ID,
   PancakeTokenConnectorError,
@@ -116,6 +116,7 @@ export class CompositeConnectorSyncDispatcher implements ConnectorSyncDispatcher
   }
 
   async resolveConnectorId(ctx: AuthContext, connection: SourceConnection): Promise<string | null> {
+    if (!classifySourceConnection(connection.provider, connection.route)) return null;
     for (const handler of this.handlers) {
       if (await handler.canHandle(ctx, connection)) {
         return handler.connectorId;
@@ -127,8 +128,13 @@ export class CompositeConnectorSyncDispatcher implements ConnectorSyncDispatcher
   async dispatch(
     ctx: AuthContext,
     connection: SourceConnection,
-    request: { readonly mode: IntegrationSyncMode; readonly executionMode: IntegrationSyncExecutionMode },
+    request: { readonly mode: IntegrationSyncMode; readonly executionMode: IntegrationSyncExecutionMode; readonly expectedConnectorId?: string },
   ): Promise<ConnectorSyncDispatchOutcome | null> {
+    if (!classifySourceConnection(connection.provider, connection.route)) return null;
+    if (request.expectedConnectorId) {
+      const handler = this.handlers.find((item) => item.connectorId === request.expectedConnectorId);
+      return handler && await handler.canHandle(ctx, connection) ? handler.execute(ctx, connection, request) : null;
+    }
     for (const handler of this.handlers) {
       if (await handler.canHandle(ctx, connection)) {
         return handler.execute(ctx, connection, request);

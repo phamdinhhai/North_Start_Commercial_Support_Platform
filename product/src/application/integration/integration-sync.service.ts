@@ -172,10 +172,8 @@ export class IntegrationSyncService {
     }
 
     let resolvedConnectorId: string | null = null;
-    if ('resolveConnectorId' in this.dispatcher && typeof (this.dispatcher as { resolveConnectorId?: unknown }).resolveConnectorId === 'function') {
-      resolvedConnectorId = await (
-        this.dispatcher as { resolveConnectorId: (c: AuthContext, conn: SourceConnection) => Promise<string | null> }
-      ).resolveConnectorId(actor, connection);
+    if (this.dispatcher.resolveConnectorId) {
+      resolvedConnectorId = await this.dispatcher.resolveConnectorId(actor, connection);
       if (!resolvedConnectorId) {
         throw new IntegrationSyncError(
           'SYNC_NOT_SUPPORTED',

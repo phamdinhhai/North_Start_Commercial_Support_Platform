@@ -1,11 +1,25 @@
-import { randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
+import { createServer } from 'node:http';
+import { once } from 'node:events';
+import type { AddressInfo } from 'node:net';
+import { FastifyAdapter, type NestFastifyApplication } from '@nestjs/platform-fastify';
+import { Test } from '@nestjs/testing';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import type { AuthContext } from '../../ports/auth';
-import { REAUTH_PAUSE_REASON } from '../../ports/integration-sync-schedule';
+import { AUTH_CONTEXT_RESOLVER, type AuthContext } from '../../ports/auth';
+import { REAUTH_PAUSE_REASON, RECURRING_SYNC_WORKER_SERVICE } from '../../ports/integration-sync-schedule';
+import { IntegrationSyncScheduleController } from '../../api/integration-sync-schedule.controller';
+import { CompositeConnectorSyncDispatcher, PancakeTokenSyncHandler } from '../../application/integration/connector-sync-dispatcher';
+import { PancakeTokenConnectorService } from '../../application/integration/pancake-token-connector.service';
+import { RecurringSyncWorkerService } from '../../application/integration/recurring-sync-worker.service';
+import { SourceIntegrationService } from '../../application/source-integration/source-integration.service';
+import { configuredContentDigester } from '../crypto/configured-content-digester';
+import { installContentDigester } from '../../ports/content-digester-runtime';
+import { PgCredentialBroker } from '../integration/pg-credential-broker';
 import { PgMembershipStore } from '../membership/pg-membership.store';
 import { Migrator, loadMigrations } from '../postgres/migrator';
 import { PostgresService } from '../postgres/postgres.service';
 import { PgSourceIntegrationStore } from '../source-integration/pg-source-integration.store';
+import { PgIntegrationSyncJobStore } from './pg-integration-sync-job.store';
 import { PgIntegrationSyncScheduleStore } from './pg-integration-sync-schedule.store';
 
 const suite = process.env.TEST_DATABASE_URL ? describe : describe.skip;
@@ -34,6 +48,90 @@ suite('PgIntegrationSyncScheduleStore PostgreSQL integration (migration 044)', (
 
   afterAll(async () => {
     await db?.onModuleDestroy();
+  });
+
+  it('admits a schedule from the sealed connector over HTTP and revocation fences the next emulator dispatch', async () => {
+    installContentDigester(configuredContentDigester({ NODE_ENV: 'test' }));
+    const scheduledWorkspace = `sync-sched-http-${randomUUID()}`;
+    await db.query('INSERT INTO workspace (id, name) VALUES ($1, $1)', [scheduledWorkspace]);
+    const member = await new PgMembershipStore(db).grant({
+      workspaceId: scheduledWorkspace, issuer: 'https://fixture.invalid', subject: 'scheduled-http-admin', baseRole: 'admin',
+    });
+    const actor: AuthContext = { workspaceId: scheduledWorkspace, userId: member.userId, role: 'admin', isDemo: false };
+    const foreignActor: AuthContext = { ...actor, workspaceId: foreignWorkspaceId };
+    const pageId = 'qa-scheduled-page';
+    let providerCalls = 0;
+    const server = createServer((req, res) => {
+      providerCalls += 1;
+      const url = new URL(req.url ?? '/', 'http://127.0.0.1');
+      if (req.method !== 'GET' || url.pathname !== `/api/public_api/v1/pages/${pageId}/conversations`) {
+        res.writeHead(404).end();
+        return;
+      }
+      res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({
+        success: true,
+        conversations: [{
+          id: 'scheduled-thread', page_id: pageId, customer_name: 'Fabricated customer',
+          messages: [{ id: 'scheduled-message', message: 'Fixture history', inserted_at: '2026-12-12T11:00:00Z' }],
+        }],
+      }));
+    }).listen(0, '127.0.0.1');
+    await once(server, 'listening');
+    let app: NestFastifyApplication | undefined;
+    try {
+      let clock = new Date('2026-12-07T00:00:00Z');
+      const now = () => clock;
+      const runtime = () => ({ deploymentMode: 'test' as const, providerExecutionMode: 'synthetic' as const, liveProvidersAuthorized: false });
+      const sources = new SourceIntegrationService(source, async () => undefined, true, { synthetic: true, live: false });
+      const broker = new PgCredentialBroker(db, randomBytes(32), now);
+      const connector = new PancakeTokenConnectorService(sources, broker, undefined, runtime, now);
+      const dispatcher = new CompositeConnectorSyncDispatcher([new PancakeTokenSyncHandler(connector, broker)]);
+      const jobs = new PgIntegrationSyncJobStore(db, now);
+      const schedules = new PgIntegrationSyncScheduleStore(db, now);
+      const worker = new RecurringSyncWorkerService(sources, dispatcher, jobs, schedules, broker, runtime, now);
+      const conn = await connector.validateAndConnect(actor, {
+        pageId, pageAccessToken: randomUUID(), baseUrl: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
+      });
+      const module = await Test.createTestingModule({
+        controllers: [IntegrationSyncScheduleController],
+        providers: [
+          { provide: AUTH_CONTEXT_RESOLVER, useValue: { resolve: ({ headers }: { headers: Record<string, string> }) =>
+            headers['x-fixture-actor'] === 'foreign' ? foreignActor : actor } },
+          { provide: RECURRING_SYNC_WORKER_SERVICE, useValue: worker },
+        ],
+      }).compile();
+      app = module.createNestApplication<NestFastifyApplication>(new FastifyAdapter(), { logger: false });
+      await app.init();
+      const http = app.getHttpAdapter().getInstance();
+      await http.ready();
+      const url = `/integrations/connections/${conn.connectionId}/schedule`;
+      const call = (payload: object, actor = 'admin') =>
+        http.inject({ method: 'PUT', url, payload, headers: { 'x-fixture-actor': actor } });
+      expect((await call({ connectorId: 'pancake-remote-mcp', intervalSeconds: 300 })).statusCode).toBe(400);
+      expect((await call({ intervalSeconds: 300 }, 'foreign')).statusCode).toBe(404);
+      expect(await schedules.getSchedule(scheduledWorkspace, conn.connectionId)).toBeNull();
+      expect(providerCalls).toBe(1);
+      const created = await call({ intervalSeconds: 300 });
+      expect(created.statusCode).toBe(200);
+      expect(created.json()).toMatchObject({ connectorId: 'pancake-page-token-api', intervalSeconds: 300 });
+      clock = new Date(new Date(created.json().nextRunAt).getTime() + 1);
+      expect(await worker.runTick('qa-schedule')).toMatchObject({ completed: 1 });
+      const dispatchedCalls = providerCalls;
+      expect(dispatchedCalls).toBeGreaterThan(1);
+      expect((await jobs.listConnectionJobs(scheduledWorkspace, conn.connectionId)).items).toMatchObject([
+        { state: 'COMPLETED', counts: { newlyAdmitted: 1 }, connectorId: 'pancake-page-token-api' },
+      ]);
+      const conversations = await sources.conversations(actor, { connectionId: conn.connectionId });
+      expect(conversations.items[0]?.messages).toMatchObject([{ messageId: 'scheduled-message' }]);
+      await broker.revoke(actor, conn.connectionId);
+      clock = new Date(clock.getTime() + 300_001);
+      expect(await worker.runTick('qa-schedule')).toMatchObject({ completed: 0, pausedForReauth: 1 });
+      expect(providerCalls).toBe(dispatchedCalls);
+      expect(await schedules.getSchedule(scheduledWorkspace, conn.connectionId)).toMatchObject({ paused: true, pauseReason: REAUTH_PAUSE_REASON });
+    } finally {
+      await app?.close();
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
   });
 
   it('persists schedules, claims due schedules without double-claiming, applies exponential backoff, auto-pauses on reauth, enforces workspace isolation, and writes secret-free audits', async () => {
