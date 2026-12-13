@@ -207,6 +207,10 @@ export async function fetchPancakeConversations(
   conversationId?: string,
   maxMessages = 20,
 ): Promise<{ conversationCount: number; messages: NormalizedPancakeMessage[] }> {
+  if (conversationId) {
+    const exact = await fetchExactConversationPayload(fetcher, baseUrl, pageId, token, conversationId, maxMessages);
+    return normalizeTargetedConversation(exact, pageId, conversationId, maxMessages);
+  }
   const { record, strategy } = await fetchConversationsPayloadWithFallback(fetcher, baseUrl, pageId, token, limit);
   const rawConversations = Array.isArray(record.conversations)
     ? record.conversations
@@ -258,6 +262,58 @@ export async function fetchPancakeConversations(
     }
   }
   return { conversationCount: bounded.length, messages };
+}
+
+async function fetchExactConversationPayload(
+  fetcher: PancakeHttpFetcher,
+  baseUrl: string,
+  pageId: string,
+  token: string,
+  conversationId: string,
+  maxMessages: number,
+): Promise<{ record: Record<string, unknown>; strategy: PancakeEndpointStrategy }> {
+  const strategies: readonly PancakeEndpointStrategy[] = isJwtToken(token)
+    ? ['account-jwt', 'page-token']
+    : ['page-token', 'account-jwt'];
+  let lastAuthError: PancakeTokenConnectorError | null = null;
+  for (const strategy of strategies) {
+    try {
+      const path = strategy === 'account-jwt'
+        ? `/api/v1/pages/${encodeURIComponent(pageId)}/conversations/${encodeURIComponent(conversationId)}/messages`
+        : `/api/public_api/v1/pages/${encodeURIComponent(pageId)}/conversations/${encodeURIComponent(conversationId)}/messages`;
+      const url = new URL(path, baseUrl);
+      url.searchParams.set(strategy === 'account-jwt' ? 'access_token' : 'page_access_token', token);
+      url.searchParams.set('current_count', String(maxMessages));
+      const payload = await executeBoundedGet(fetcher, url.toString(), token);
+      if (!isRecord(payload)) throw new PancakeTokenConnectorError('PROVIDER_RESPONSE_INVALID', 502);
+      if (payload.success === false) {
+        lastAuthError = new PancakeTokenConnectorError('TOKEN_VALIDATION_FAILED', 401, 'Pancake rejected the provided access token');
+        continue;
+      }
+      const messages = Array.isArray(payload.messages) ? payload.messages : Array.isArray(payload.data) ? payload.data : null;
+      if (!messages) throw new PancakeTokenConnectorError('PROVIDER_RESPONSE_INVALID', 502, 'Pancake exact conversation response missing messages');
+      return { record: { success: true, conversations: [{ id: conversationId, page_id: pageId, messages: messages.slice(0, maxMessages) }] }, strategy };
+    } catch (error) {
+      if (error instanceof PancakeTokenConnectorError && error.code === 'TOKEN_VALIDATION_FAILED') {
+        lastAuthError = error;
+        continue;
+      }
+      throw error;
+    }
+  }
+  throw lastAuthError ?? new PancakeTokenConnectorError('TOKEN_VALIDATION_FAILED', 401, 'Pancake rejected the provided access token');
+}
+
+function normalizeTargetedConversation(
+  exact: { record: Record<string, unknown>; strategy: PancakeEndpointStrategy },
+  pageId: string,
+  conversationId: string,
+  maxMessages: number,
+): { conversationCount: number; messages: NormalizedPancakeMessage[] } {
+  const first = (exact.record.conversations as unknown[])[0];
+  const rawMessages = isRecord(first) && Array.isArray(first.messages) ? first.messages : [];
+  const normalized = normalizeConversationMessages(rawMessages.slice(0, maxMessages), conversationId, pageId, conversationId, null);
+  return { conversationCount: 1, messages: normalized.slice(0, maxMessages) };
 }
 
 export function deterministicPancakeReceiptId(pageId: string, conversationId: string, messageId: string): string {

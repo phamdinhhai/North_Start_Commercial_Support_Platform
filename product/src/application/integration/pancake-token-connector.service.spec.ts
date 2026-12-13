@@ -388,6 +388,29 @@ describe('PancakeTokenConnectorService', () => {
     expect(fetcher.mock.calls.some(([url]) => url.includes('current_count=1'))).toBe(true);
   });
 
+  it('uses the exact conversation endpoint before acquisition for a bounded pilot read', async () => {
+    const { service: source, observations } = makeInMemorySource();
+    const fetcher = vi.fn<PancakeHttpFetcher>(async (url) => {
+      const parsed = new URL(url);
+      if (fetcher.mock.calls.length === 1) return { status: 200, ok: true, json: async () => ({ success: true, conversations: [] }) };
+      expect(parsed.pathname).toBe('/api/public_api/v1/pages/page-vn-01/conversations/approved-conversation/messages');
+      expect(parsed.searchParams.get('current_count')).toBe('2');
+      return { status: 200, ok: true, json: async () => ({ success: true, messages: [
+        { id: 'approved-message', message: 'bounded', from: { id: 'customer-1' }, inserted_at: '2026-12-07T01:00:00Z' },
+      ] }) };
+    });
+    const connector = new PancakeTokenConnectorService(source, new AesGcmCredentialBroker(randomBytes(32)), fetcher, makeRuntime('synthetic'));
+    await connector.validateAndConnect(adminCtx, { pageId: 'page-vn-01', pageAccessToken: SECRET_TOKEN, baseUrl: SYNTHETIC_BASE });
+    const result = await connector.syncConversations(adminCtx, CONNECTION_ID, {
+      limit: 1, conversationId: 'approved-conversation', maxMessages: 2,
+    });
+    expect(result.fetchedConversations).toBe(1);
+    expect(result.acquiredReceipts).toBe(1);
+    expect(observations[0]?.native.conversationId).toBe('approved-conversation');
+    expect(fetcher).toHaveBeenCalledTimes(2);
+    expect(fetcher.mock.calls[1][0]).toContain('/conversations/approved-conversation/messages');
+  });
+
   it('connects and syncs in live mode using default https://pages.fm, pancake-page-api route, authorized_live_api authority, and rejects route/mode crossover', async () => {
     const { service: source, connections, observations } = makeInMemorySource();
     const broker = new AesGcmCredentialBroker(randomBytes(32), () => new Date('2026-12-07T03:00:00.000Z'));
