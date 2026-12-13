@@ -151,4 +151,12 @@ The selected-path security result now distinguishes acquisition from retained hi
 
 This row is `AWAITING_OWNER_AUTHORIZATION`, not live-authorized. Global ECD-02 remains open for durable pending OAuth grants and other connector paths. Production remains NO-GO.
 
+## R3.2 transport enforcement checkpoint
+
+The proposed Pancake row is now transport-bounded on candidate `10cae910edf59effd1840c122bf1ef6dd7a5ea11`. A targeted run must supply exactly one approved `conversationId` and `maxMessages` from 1 through 20. The connector calls the conversation-specific endpoint `/pages/{page}/conversations/{conversation}/messages` before any admission. It does not use the page conversation-list endpoint for a targeted run.
+
+The response is rejected when the provider returns a foreign Page or conversation, a foreign message identity, a missing exact message payload, or more than the approved message bound. No receipt is admitted after these failures. Focused Pancake tests pass 11/11 and hosted CI [49126535947](https://github.com/phamdinhhai/North_Start_Commercial_Support_Platform/actions/runs/49126535947) passed all four jobs.
+
+The transport contract is implemented and fixture-qualified. G4 remains `BLOCKED_ENGINEERING` until the exact current official provider contract and authorized Owner approval are recorded. The provider has not been called. The proposal still requires one initial run and one repeat, with per-run and cumulative budgets recorded before authorization.
+
 This package operationalizes the phase map and test strategy in `docs/implementation-plan/05-phase-map.md` and `docs/implementation-plan/06-test-strategy.md`, the deployment/workspace lifecycle and OAuth controls in `docs/architecture/strategic-oauth-enablement-guide.md`, the provider authorization facts in `docs/delivery/external-provider-authorization-register.md`, and the typed provider registry/runtime custody interfaces in `product/src/application/integration/connector-registry.ts`, `product/src/application/integration/oauth-provider-descriptors.ts`, and `product/src/ports/provider-credentials.ts`. It does not alter canonical documents or resolve open decisions.

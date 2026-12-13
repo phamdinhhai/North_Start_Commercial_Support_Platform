@@ -245,6 +245,14 @@ Owners here are **lane roles**, not invented individual assignees. Assignment id
 - Pancake G3 remains synthetic-only evidence. G4 is `AWAITING_OWNER_AUTHORIZATION` and requires the exact OD-04 row in the activation package. No provider credential or live request has been used.
 - Runtime must be rebuilt once after the final evidence/docs commit. Until then, any served artifact from `7fcbfec` is historical runtime evidence and must not be labeled as the current candidate.
 
+## R3.2 pilot enforcement — 2026-12-13
+
+- Candidate `10cae910edf59effd1840c122bf1ef6dd7a5ea11` adds exact conversation transport enforcement for the proposed Pancake row. Targeted sync requires one conversation ID and a message cap from 1 through 20.
+- Targeted reads use the conversation-specific endpoint before admission. The implementation rejects foreign Page/conversation/message identities and provider responses exceeding the approved message bound. The page list endpoint is not used for targeted reads.
+- Focused Pancake tests pass 11/11. Hosted CI [49126535947](https://github.com/phamdinhhai/North_Start_Commercial_Support_Platform/actions/runs/49126535947) passed Product PostgreSQL/coverage, Browser, Frontend and Focused J02/Ads jobs.
+- This closes the previously identified local-filter-after-list gap for the implemented transport. G4 remains `BLOCKED_ENGINEERING` until the exact current official contract and OD-04 are recorded. No live credential or provider request was used.
+- Durable PG attribution ordering remains an open semantic successor. The accepted in-memory I-05 fix is not described as durable ordering closure.
+
 ## R2 checkpoint update — 2026-12-13 runtime recovery
 
 - Candidate `candidate/strategic-epx-rcx-r1` is clean at `f209fcffc522a63c30734ebf950e18c9000e141c`. Remote `candidate/strategic-r2-operational` points to the same SHA. Secret-free recovery checkpoint `734fe6fd46408371896781aed85f234504031bed` remains at `checkpoint/r2-operational-20261213`.
