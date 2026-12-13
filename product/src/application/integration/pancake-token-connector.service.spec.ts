@@ -373,6 +373,21 @@ describe('PancakeTokenConnectorService', () => {
     });
   });
 
+  it('enforces conversation-targeted pilot bounds before acquisition', async () => {
+    const { service: source } = makeInMemorySource();
+    const fetcher = vi.fn<PancakeHttpFetcher>(async () => ({
+      status: 200, ok: true,
+      json: async () => ({ success: true, conversations: [{ id: 'approved-conversation', page_id: 'page-vn-01', messages: [] }] }),
+    }));
+    const connector = new PancakeTokenConnectorService(source, new AesGcmCredentialBroker(randomBytes(32)), fetcher, makeRuntime('synthetic'));
+    await connector.validateAndConnect(adminCtx, { pageId: 'page-vn-01', pageAccessToken: SECRET_TOKEN, baseUrl: SYNTHETIC_BASE });
+    await expect(connector.syncConversations(adminCtx, CONNECTION_ID, { limit: 2, conversationId: 'approved-conversation' }))
+      .rejects.toMatchObject({ code: 'INPUT_INVALID', status: 400 });
+    await expect(connector.syncConversations(adminCtx, CONNECTION_ID, { limit: 1, conversationId: 'wrong-conversation' }))
+      .rejects.toMatchObject({ code: 'PROVIDER_RESPONSE_INVALID', status: 502 });
+    expect(fetcher.mock.calls.some(([url]) => url.includes('current_count=1'))).toBe(true);
+  });
+
   it('connects and syncs in live mode using default https://pages.fm, pancake-page-api route, authorized_live_api authority, and rejects route/mode crossover', async () => {
     const { service: source, connections, observations } = makeInMemorySource();
     const broker = new AesGcmCredentialBroker(randomBytes(32), () => new Date('2026-12-07T03:00:00.000Z'));

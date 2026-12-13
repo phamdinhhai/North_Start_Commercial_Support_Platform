@@ -204,6 +204,8 @@ export async function fetchPancakeConversations(
   pageId: string,
   token: string,
   limit: number,
+  conversationId?: string,
+  maxMessages = 20,
 ): Promise<{ conversationCount: number; messages: NormalizedPancakeMessage[] }> {
   const { record, strategy } = await fetchConversationsPayloadWithFallback(fetcher, baseUrl, pageId, token, limit);
   const rawConversations = Array.isArray(record.conversations)
@@ -211,7 +213,12 @@ export async function fetchPancakeConversations(
     : Array.isArray(record.data) ? record.data : null;
   if (!rawConversations) throw new PancakeTokenConnectorError('PROVIDER_RESPONSE_INVALID', 502);
 
-  const bounded = rawConversations.slice(0, limit);
+  const bounded = rawConversations
+    .filter(item => !conversationId || (isRecord(item) && extractSafeId(item.id ?? item.conversation_id) === conversationId))
+    .slice(0, limit);
+  if (conversationId && bounded.length !== 1) {
+    throw new PancakeTokenConnectorError('PROVIDER_RESPONSE_INVALID', 502, 'Approved conversation was not returned');
+  }
   const messages: NormalizedPancakeMessage[] = [];
   let threadFetchCount = 0;
 
@@ -234,10 +241,11 @@ export async function fetchPancakeConversations(
       }
     }
 
-    const normalizedThread = normalizeConversationMessages(resolvedMsgs, convId, pageId, displayName, item.updated_at);
+    const normalizedThread = normalizeConversationMessages(resolvedMsgs, convId, pageId, displayName, item.updated_at).slice(0, maxMessages);
     if (normalizedThread.length > 0) {
       messages.push(...normalizedThread);
     } else {
+      if (maxMessages < 1) throw new PancakeTokenConnectorError('INPUT_INVALID', 400);
       messages.push({
         messageId: extractSafeId(item.last_message_id) ?? `conv-head:${convId}`,
         conversationId: convId,

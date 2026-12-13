@@ -16,7 +16,7 @@ import {
 const DISCOVER_ALLOWED_KEYS = new Set(['accessToken', 'baseUrl']);
 const CONNECT_ALLOWED_KEYS = new Set(['pageId', 'pageAccessToken', 'baseUrl']);
 const ROTATE_ALLOWED_KEYS = new Set(['pageAccessToken', 'baseUrl', 'expectedVersion']);
-const SYNC_ALLOWED_KEYS = new Set(['limit']);
+const SYNC_ALLOWED_KEYS = new Set(['limit', 'conversationId', 'maxMessages']);
 
 @Controller('integrations/connectors/pancake-token')
 export class PancakeTokenConnectorController {
@@ -167,8 +167,16 @@ export class PancakeTokenConnectorController {
     ) {
       throw new PancakeTokenConnectorError('INPUT_INVALID', 400, 'limit must be a positive integer');
     }
+    if (record.conversationId !== undefined && (typeof record.conversationId !== 'string' || !record.conversationId.trim())) {
+      throw new PancakeTokenConnectorError('INPUT_INVALID', 400, 'conversationId must be a non-empty string');
+    }
+    if (record.maxMessages !== undefined && (typeof record.maxMessages !== 'number' || !Number.isSafeInteger(record.maxMessages) || record.maxMessages < 1)) {
+      throw new PancakeTokenConnectorError('INPUT_INVALID', 400, 'maxMessages must be a positive integer');
+    }
     return {
       ...(record.limit !== undefined ? { limit: record.limit } : {}),
+      ...(record.conversationId !== undefined ? { conversationId: record.conversationId } : {}),
+      ...(record.maxMessages !== undefined ? { maxMessages: record.maxMessages } : {}),
     };
   }
 }

@@ -77,6 +77,10 @@ export interface RotatePancakeTokenInput {
 
 export interface SyncPancakeConversationsInput {
   readonly limit?: number;
+  /** Exact conversation approved by a bounded pilot. */
+  readonly conversationId?: string;
+  /** Per-run admitted message budget for a bounded pilot. */
+  readonly maxMessages?: number;
 }
 
 export interface PancakeTokenConnectionResult {
@@ -260,8 +264,19 @@ export class PancakeTokenConnectorService {
     const executionMode = this.requireExecutionMode(actor, ['sync']);
     this.validateConnectionId(connectionId);
     const limit = input.limit ?? 20;
+    const conversationId = input.conversationId;
+    const maxMessages = input.maxMessages ?? 20;
     if (!Number.isSafeInteger(limit) || limit < 1 || limit > MAX_CONVERSATIONS_PER_SYNC) {
       throw new PancakeTokenConnectorError('INPUT_INVALID', 400, `limit must be between 1 and ${MAX_CONVERSATIONS_PER_SYNC}`);
+    }
+    if (conversationId !== undefined && !PAGE_ID_RE.test(conversationId)) {
+      throw new PancakeTokenConnectorError('INPUT_INVALID', 400, 'conversationId is invalid');
+    }
+    if (!Number.isSafeInteger(maxMessages) || maxMessages < 1 || maxMessages > 20) {
+      throw new PancakeTokenConnectorError('INPUT_INVALID', 400, 'maxMessages must be between 1 and 20');
+    }
+    if (conversationId !== undefined && limit !== 1) {
+      throw new PancakeTokenConnectorError('INPUT_INVALID', 400, 'conversation-targeted sync requires limit=1');
     }
 
     const connection = await this.loadActivePancakeConnection(actor, connectionId);
@@ -288,6 +303,8 @@ export class PancakeTokenConnectorService {
       connection.pageId,
       lease.bundle.pageAccessToken,
       limit,
+      conversationId,
+      maxMessages,
     );
 
     const observedAt = this.now().toISOString();
