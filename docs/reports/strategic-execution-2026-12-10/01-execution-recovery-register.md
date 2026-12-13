@@ -235,3 +235,12 @@ Owners here are **lane roles**, not invented individual assignees. Assignment id
 **This task does not establish:** clean working trees for other worktrees; whether `a93ae09` has been cherry-picked or merged; CI or local test/build success; running process health; PostgreSQL contents or migration state; credentials; provider endpoint reachability; OAuth completion; live Ads/Pancake/TikTok/Google data; pilot authorization; production readiness; or business outcomes. These are **UNKNOWN / BLOCKED** until independently evidenced by the responsible lane owner using approved, read-only or explicitly authorized procedures.
 
 **Evidence class:** repository/source-audited recovery register only. The timestamp is preparation time, not a runtime observation time.
+
+## R2 checkpoint update — 2026-12-13 runtime recovery
+
+- Candidate `candidate/strategic-epx-rcx-r1` is clean at `f209fcffc522a63c30734ebf950e18c9000e141c`. Remote `candidate/strategic-r2-operational` points to the same SHA. Secret-free recovery checkpoint `734fe6fd46408371896781aed85f234504031bed` remains at `checkpoint/r2-operational-20261213`.
+- Hosted CI run [49081739293](https://github.com/phamdinhhai/North_Start_Commercial_Support_Platform/actions/runs/49081739293) completed successfully. Product, browser operator, frontend build/contract and focused J02/Ads PostgreSQL jobs are green for this SHA only.
+- Owner Docker Desktop was enabled after explicit confirmation. Only the owned North Start containers `ns-op-pg-55460` and `ns-op-kc-keycloak-1` were started after inspection. PostgreSQL identity is `127.0.0.1:55460/north_start_op`, PostgreSQL 16.15, 56 applied migrations. Keycloak issuer discovery is HTTP 200 at the configured `north-start` realm.
+- Exact candidate artifacts were rebuilt. Backend and frontend build identities match `f209fcffc522a63c30734ebf950e18c9000e141c`. Frontend has 67 assets and `index.html` SHA-256 `c9fdeb59bf44bffb1f47f3e12221a432748afbf76c3f273a373b89b0bd7483fb`.
+- Local Owner runtime is operational with outbound provider execution explicitly disabled. API readiness and `/v1/app/` return HTTP 200. Managed sync worker heartbeat is fresh. Credential custody and browser session custody report PostgreSQL-backed modes.
+- This establishes engineering convergence and local operational product evidence. It does not establish live provider authorization, live readback, recurring live sync, Owner acceptance or production authorization.

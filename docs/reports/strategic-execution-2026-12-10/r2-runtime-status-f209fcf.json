@@ -1,0 +1,111 @@
+﻿{
+    "checkedAt":  "2026-12-13T07:55:53.670Z",
+    "sourceSha":  "f209fcffc522a63c30734ebf950e18c9000e141c",
+    "backendArtifact":  {
+                            "exists":  true,
+                            "buildIdentityExists":  true,
+                            "version":  "0.1.0",
+                            "buildSha":  "f209fcffc522a63c30734ebf950e18c9000e141c",
+                            "builtAt":  "2026-12-13T07:43:17.114Z",
+                            "source":  "build-artifact",
+                            "matchesHead":  true
+                        },
+    "frontendArtifact":  {
+                             "exists":  true,
+                             "buildIdentityExists":  true,
+                             "indexPath":  "frontend/dist/index.html",
+                             "version":  "0.1.0",
+                             "buildSha":  "f209fcffc522a63c30734ebf950e18c9000e141c",
+                             "builtAt":  "2026-12-13T07:42:15.836Z",
+                             "indexHtmlSha256":  "c9fdeb59bf44bffb1f47f3e12221a432748afbf76c3f273a373b89b0bd7483fb",
+                             "assetCount":  67,
+                             "matchesHead":  true,
+                             "servedHtmlSha256":  "c9fdeb59bf44bffb1f47f3e12221a432748afbf76c3f273a373b89b0bd7483fb",
+                             "servedMatchesArtifact":  true,
+                             "mtimeIso":  "2026-12-13T07:42:15.646Z",
+                             "sizeBytes":  882
+                         },
+    "dbSchema":  {
+                     "target":  "postgres://127.0.0.1:55460/north_start_op",
+                     "valid":  true,
+                     "reachable":  true,
+                     "migrationCount":  56,
+                     "latestMigration":  "056_automation_occurrence_integrity"
+                 },
+    "runtimeMode":  {
+                        "deploymentMode":  "development",
+                        "storeMode":  "postgres",
+                        "dataClassification":  "real",
+                        "liveBuildSha":  "f209fcffc522"
+                    },
+    "idp":  {
+                "authMode":  "oidc-local-idp",
+                "issuer":  "http://127.0.0.1:8081/realms/north-start",
+                "discoveryOk":  true,
+                "discoveryStatus":  200,
+                "containerRunning":  true
+            },
+    "providerExecutionMode":  "disabled",
+    "credentialCustodyMode":  "postgres-aes-256-gcm",
+    "browserSessionCustodyMode":  "postgres-aes-256-gcm",
+    "contentDigestMode":  "durable-workspace-keyring",
+    "workerReadiness":  {
+                            "mode":  "managed-sync-worker",
+                            "configured":  true,
+                            "enabledFlags":  [
+
+                                             ],
+                            "workerRunning":  true,
+                            "workerPid":  12960,
+                            "workerId":  "sync-worker-12960",
+                            "lastTickAt":  "2026-12-13T07:55:31.931Z",
+                            "heartbeatFresh":  true,
+                            "status":  "running"
+                        },
+    "process":  {
+                    "pid":  19740,
+                    "running":  true,
+                    "port":  3000,
+                    "listening":  true,
+                    "startedAt":  "2026-12-13T07:54:21.881Z"
+                },
+    "endpoints":  {
+                      "healthReady":  {
+                                          "ok":  true,
+                                          "status":  200,
+                                          "path":  "/health/readiness",
+                                          "checks":  {
+                                                         "store":  {
+                                                                       "status":  "ok",
+                                                                       "mode":  "postgres",
+                                                                       "durable":  true
+                                                                   },
+                                                         "database":  {
+                                                                          "status":  "ok",
+                                                                          "latencyMs":  11
+                                                                      },
+                                                         "migrations":  {
+                                                                            "status":  "ok"
+                                                                        }
+                                                     }
+                                      },
+                      "appShell":  {
+                                       "ok":  true,
+                                       "status":  200,
+                                       "path":  "/v1/app/",
+                                       "bodySha256":  "c9fdeb59bf44bffb1f47f3e12221a432748afbf76c3f273a373b89b0bd7483fb"
+                                   },
+                      "session":  {
+                                      "ok":  true,
+                                      "status":  200,
+                                      "path":  "/v1/auth/session"
+                                  }
+                  },
+    "overallReady":  true,
+    "missingPrerequisites":  [
+
+                             ],
+    "warnings":  [
+
+                 ]
+}
