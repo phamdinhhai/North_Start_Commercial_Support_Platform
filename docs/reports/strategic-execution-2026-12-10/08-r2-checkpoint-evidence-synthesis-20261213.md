@@ -23,7 +23,7 @@ Hosted CI run [49081739293](https://github.com/phamdinhhai/North_Start_Commercia
 
 Runtime Owner đã được phục hồi ở trạng thái local operational, không phải production hoặc live-provider qualification. API `127.0.0.1:3000` trả readiness và `/v1/app/` HTTP 200, Keycloak discovery `north-start` HTTP 200, PostgreSQL đúng `127.0.0.1:55460/north_start_op` với 56 migration, và managed sync worker heartbeat đang tươi. Hiệu lực runtime xác nhận `PROVIDER_EXECUTION_MODE=disabled`, credential custody `postgres-aes-256-gcm`, session custody PostgreSQL và digest keyring durable. Artifact backend/frontend cùng SHA `f209fcf`, frontend 67 assets, `index.html` SHA-256 `c9fdeb59bf44bffb1f47f3e12221a432748afbf76c3f273a373b89b0bd7483fb`.
 
-Runtime status đã được lọc secrets và lưu tại [r2-runtime-status-f209fcf.json](r2-runtime-status-f209fcf.json). File chỉ giữ identity, readiness, artifact digest, migration, custody mode, worker và endpoint status.
+Runtime status đầu tiên của code SHA `f209fcf` đã được lọc secrets và lưu tại [r2-runtime-status-f209fcf.json](r2-runtime-status-f209fcf.json). Sau các commit docs-only, artifact được rebuild để source/artifact/runtime cùng exact SHA hiện hành. Snapshot mới nhất nằm tại [r2-runtime-status-c89abce.json](r2-runtime-status-c89abce.json). Cả hai file chỉ giữ identity, readiness, artifact digest, migration, custody mode, worker và endpoint status.
 
 ## 3. Engineering evidence
 
