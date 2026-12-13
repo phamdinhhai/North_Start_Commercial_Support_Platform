@@ -9,7 +9,7 @@ import { mkdirSync } from 'node:fs';
 import { chromium, expect } from '@playwright/test';
 import { Client } from 'pg';
 import { validateRootDatabase } from '../../scripts/hybrid-browser/durable-e2e-policy.mjs';
-import { acquireManagedAds, assertAdsAvailabilityStates, assertManagedAdsRows, readManagedAds, reportingFixtures, serveManagedAds } from './managed-ads.browser.mjs';
+import { acquireManagedAds, adsMetricCell, assertAdsAvailabilityStates, assertManagedAdsRows, readManagedAds, reportingFixtures, serveManagedAds } from './managed-ads.browser.mjs';
 import { verifyKnowledgeBrowser } from './knowledge.browser.mjs';
 import { serveMetaFormBrowserFixture, verifyMetaBrowserContext } from './meta-context.browser.mjs';
 import { startGoogleAdsDonor, verifyGoogleAdsDonor, verifyGoogleAdsDonorDenied,
@@ -323,11 +323,8 @@ try {
   const googleRow = page.getByTestId('ads-reporting').getByRole('row')
     .filter({ hasText: 'customers/9999999999/campaigns/111' });
   await expect(googleRow).toContainText('Browser Durable Campaign');
-  const adsHeaders = await page.getByTestId('ads-reporting').getByRole('columnheader').allTextContents();
   for (const column of ['Lượt nhấp', 'CTR']) {
-    const index = adsHeaders.indexOf(column);
-    assert.ok(index >= 0, `Missing Ads column: ${column}`);
-    await expect(googleRow.getByRole('cell').nth(index)).toHaveText('Chưa có dữ liệu');
+    await expect(await adsMetricCell(page, googleRow, column)).toHaveText('Chưa có dữ liệu');
   }
   mkdirSync('artifacts', { recursive: true });
   await page.screenshot({ path: 'artifacts/google-ads-durable-reporting.png', fullPage: true });
