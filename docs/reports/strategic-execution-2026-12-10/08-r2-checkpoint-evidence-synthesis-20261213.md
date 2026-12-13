@@ -1,4 +1,4 @@
-﻿# North Start R2 â€” Tá»•ng há»£p checkpoint vĂ  evidence
+# North Start R2 â€” Tá»•ng há»£p checkpoint vĂ  evidence
 
 **NgĂ y:** 13/12/2026 ICT
 **Candidate:** `candidate/strategic-epx-rcx-r1`
@@ -72,4 +72,3 @@ Manager/Sales vĂ  Product Catalog cĂ³ browser fixture evidence. Báº£y per
 - [06 â€” Provider intelligence and currency register](06-provider-intelligence-and-currency-register.md)
 - [07 â€” ECDOE activation and live pilot package](07-ecdoe-activation-and-live-pilot-package.md)
 - [Evidence manifest](evidence-manifest.json)
-
