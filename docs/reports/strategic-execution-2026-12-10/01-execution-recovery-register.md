@@ -1,6 +1,6 @@
 # North Start — Integrated execution register
 
-**Cập nhật:** 2026-12-13 ICT · **Directive:** Master Leader Execution Directive 2.0, bổ sung Strategic Execution Playbook 1.0.
+**Cập nhật:** 2026-12-13 ICT · **Directive:** Master Leader Execution Directive 2.0, bổ sung Strategic Execution Playbook 1.0 và R2 Operational Product Delivery.
 
 ## A. Trạng thái sản phẩm
 
@@ -23,8 +23,17 @@ North Start có đường vận hành CRM native đã được kiểm thử trê
 | Kiểm tra WIP | Node 22.21.0. Backend/frontend typecheck và backend lint đạt. Backend chạy 2.449 test qua 332 file khi loại PostgreSQL integration, gồm các test fixture HTTP. Sau khi đưa frontend test đặt cạnh source vào `test:contract` và sửa assertion logo theo cấu trúc wizard, 98 test đạt, 0 skip. Sau hai patch OAuth, 34 test backend tập trung và typecheck/lint đều đạt. Suite assertion-delivery đạt 17/17 trên WIP có phép đo lease mới. |
 | Nghiệm thu WIP sau khi hợp nhất | Backend/frontend build và typecheck, lint, strict architecture và frontend contract 98/98. Backend 2.460 test qua 332 file ngoài PostgreSQL integration. Fixture PostgreSQL 16.16 ICU mới chạy 3 test Ads authority, 12 test source intake và 2 test commerce. Chromium CRM UI-only 1/1 và Inbox 3/3 trên hai database riêng, mỗi DB 56 migration. IdP là OIDC fixture, worker/pilot host của Owner chưa được xác minh. HTML phục vụ tại `/v1/app/` khớp SHA-256 `b6440ebecd3f4e142e74c4887e75b79621766a895ceb693a51df54d2a0308147` trong manifest, 67 assets. Build stamp ghi HEAD `53038f1`, mã build gồm thay đổi WIP. |
 | Workspace sau nghiệm thu | Leader đối chiếu thay đổi build và giữ code trong ứng viên. Đã gỡ 2 worktree tạo trong phiên, còn 145 worktree từ trước. Đã dừng PostgreSQL fixture cổng 55465 theo PID và xóa thư mục dữ liệu tạm của cluster. Checkout gốc đang cherry-pick và runtime Owner được giữ nguyên. |
+| R2 checkpoint và remote durability | Commit `734fe6fd46408371896781aed85f234504031bed` ghi nhận 105 path của WIP và báo cáo bằng chứng, không chứa runtime hoặc secret artifact. Đã push thành công vào `origin/checkpoint/r2-operational-20261213` và xác minh remote SHA. Hosted CI run `49075825264` của checkpoint thất bại ở một test PostgreSQL OAuth app-config do fixture cũ còn kỳ vọng Developer Token và một browser assertion strict-mode về hai ô UNKNOWN. Hai điểm đã được sửa tiếp trong working tree. Commit hội tụ sau sửa là `3e72535bff7700107645b71aa5a132e9c1592a1f`, đã push vào `origin/candidate/strategic-r2-operational`. |
+| R2 capacity/runtime audit | Còn khoảng 20.8 GiB trên C và 25.25 GiB trên D. Docker CLI có nhưng daemon/WSL Docker chưa chạy, dung lượng Docker chưa xác định. Không có listener trên 3000, 55460, 8081. Không xóa node_modules, dist, runtime-local, worktree hay dump. Ba dump PostgreSQL custom archive đọc được bằng PG16.16, nhưng chưa restore vào Owner DB. |
 
 **Phát hiện QA phục vụ G0/G1.** Với locale libc `C`, test tìm “đà nẵng” không thấy “Khách hàng Đà Nẵng”. Cùng test đạt khi dùng ICU. Verify search thực tế trên DB deploy, QA và restore. Suite assertion-delivery trên host có lần thấy hai lần gọi sink nhưng chỉ đọc được một lease token. Lượt chạy riêng qua trên SHA cũ. WIP kiểm token từ PostgreSQL `RETURNING`, assert exact assertion IDs, state DELIVERED, attempts và inbox rows. QA đạt 17/17 trên WIP ở PG16 ICU. [Search regression](../../../product/src/infra/postgres/pilot-closure.integration.spec.ts#L26) · [Fencing regression](../../../product/src/infra/governed-action/assertion-delivery.integration.spec.ts#L267)
+
+### R2 operational seams đã đóng
+
+- `classifySourceConnection` tách route conversation live/synthetic khỏi các route Ads reporting. Ads reporting không còn tự rơi về `SYNTHETIC_ONLY` do thiếu tên route live. Fixture intake chỉ nhận route conversation synthetic. Unknown provider/route bị chặn ở service và PostgreSQL store.
+- Schedule upsert có thể nhận `intervalSeconds` từ UI và tương thích `intervalMinutes` cũ. Connector ID được resolve từ dispatcher hoặc credential thay vì tin hoàn toàn vào client. Worker kiểm lại workspace, route health, connector, resource, capability, execution mode, credential version, schedule generation và lease ngay trước dispatch. Khi provider mode không còn hiệu lực, schedule không bị giữ ở claim hold.
+- PostgreSQL schedule integration trên PG16.16 đã chạy HTTP controller thật, connector Pancake loopback, credential broker, worker, source intake và revoke fence. Positive path ghi job và Inbox receipt. Connector conflict, workspace khác và credential revoke không tạo outbound request mới.
+- Checkpoint browser assertion đã sửa để kiểm đúng cột metric UNKNOWN thay vì yêu cầu một ô duy nhất. OAuth fixture PostgreSQL đã ngừng yêu cầu Developer Token trong discovery. Hosted checkpoint trước đó vẫn được giữ nguyên như evidence failure của snapshot, không gộp vào gate mới.
 
 ## C. ECD-01 — Vì sao hiển thị “Kết nối chưa được bật cho không gian này”
 
