@@ -150,18 +150,15 @@ export function parseScopedReadPilotAllowlist(
       if (!operations.includes(op)) operations.push(op);
     }
 
-    let expiresAt: string | null = null;
-    if (item.expiresAt !== undefined && item.expiresAt !== null) {
-      if (typeof item.expiresAt !== 'string') {
-        return failClosedAllowlist('expiresAt must be an ISO-8601 timestamp string');
-      }
-      const trimmedExp = item.expiresAt.trim();
-      const parsedMs = Date.parse(trimmedExp);
-      if (!ISO_TIMESTAMP_RE.test(trimmedExp) || !Number.isFinite(parsedMs)) {
-        return failClosedAllowlist('expiresAt must be a valid ISO-8601 timestamp with timezone');
-      }
-      expiresAt = new Date(parsedMs).toISOString();
+    if (typeof item.expiresAt !== 'string') {
+      return failClosedAllowlist('expiresAt is required and must be an ISO-8601 timestamp string');
     }
+    const trimmedExp = item.expiresAt.trim();
+    const parsedMs = Date.parse(trimmedExp);
+    if (!ISO_TIMESTAMP_RE.test(trimmedExp) || !Number.isFinite(parsedMs)) {
+      return failClosedAllowlist('expiresAt must be a valid ISO-8601 timestamp with timezone');
+    }
+    const expiresAt = new Date(parsedMs).toISOString();
 
     entries.push(
       Object.freeze({

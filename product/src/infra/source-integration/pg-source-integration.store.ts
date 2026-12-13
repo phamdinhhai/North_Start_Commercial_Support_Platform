@@ -33,9 +33,18 @@ const pancakeInboxBinding = (connectorParam: number) => `
     AND (cc.expires_at IS NULL OR cc.expires_at > statement_timestamp())
     AND 'read'=ANY(cc.allowed_capabilities) AND 'live'=ANY(cc.allowed_execution_modes)
 `;
+// Retained Inbox observations remain visible after token expiry or local pause.
+// Acquisition eligibility is enforced by pancakeInboxBinding above. Historical
+// reads use the durable connection/resource/connector relationship only.
+const retainedPancakeInboxBinding = (connectorParam: number) => `
+  JOIN connector_credential cc ON cc.workspace_id=c.workspace_id AND cc.connection_id=c.id
+    AND cc.resource_id=c.page_id AND cc.connector_id=ANY($${connectorParam}::text[])
+    AND ((cc.connector_id='pancake-page-token-api' AND cc.auth_strategy='page-access-token')
+      OR (cc.connector_id='pancake-remote-mcp' AND cc.auth_strategy IN ('api-key', 'mcp-token')))
+`;
 const activePancakeInboxConnection = "c.provider='pancake' AND c.route='pancake-page-api' AND c.status='active'";
 const scopedPancakeReceipts = (connectorParam: number) => `scoped_receipts AS NOT MATERIALIZED (
-  SELECT r.* FROM source_connection c ${pancakeInboxBinding(connectorParam)}
+  SELECT r.* FROM source_connection c ${retainedPancakeInboxBinding(connectorParam)}
   JOIN source_receipt r ON r.workspace_id=c.workspace_id AND r.connection_id=c.id
     AND r.native_system='pancake' AND r.page_id=c.page_id AND r.conversation_id IS NOT NULL
   JOIN commercial_envelope bound ON bound.workspace_id=r.workspace_id AND bound.id=r.envelope_id

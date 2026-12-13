@@ -346,10 +346,13 @@ suite('durable synthetic source evidence',()=>{
       .rejects.toMatchObject({ code: 'INPUT_INVALID', status: 400 });
     await db.query('UPDATE connector_credential SET expires_at=now() WHERE workspace_id=$1 AND connection_id=$2', [ctx.workspaceId, restConnection.id]);
     expect(await s.hasScopedPancakeInbox(ctx.workspaceId, [rest])).toBe(false);
-    expect(await s.conversationPage(ctx.workspaceId, admin.userId, scope)).toEqual({ items: [], nextCursor: null });
+    const retainedAfterExpiry = await s.conversationPage(ctx.workspaceId, admin.userId, scope);
+    expect(retainedAfterExpiry.items.map((item) => item.conversationId)).toEqual(['first-rest']);
+    expect(retainedAfterExpiry.items[0].messages.map((item) => item.receiptId)).toEqual([firstReceipt.receiptId]);
     await db.query('UPDATE connector_credential SET expires_at=NULL WHERE workspace_id=$1 AND connection_id=$2', [ctx.workspaceId, restConnection.id]);
     await broker.revoke(admin, restConnection.id);
     expect(await s.hasScopedPancakeInbox(ctx.workspaceId, [rest])).toBe(false);
-    expect(await s.conversationPage(ctx.workspaceId, admin.userId, scope)).toEqual({ items: [], nextCursor: null });
+    const retainedAfterRevoke = await s.conversationPage(ctx.workspaceId, admin.userId, scope);
+    expect(retainedAfterRevoke.items.map((item) => item.conversationId)).toEqual(['first-rest']);
   });
 });

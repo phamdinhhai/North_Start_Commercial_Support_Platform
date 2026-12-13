@@ -63,6 +63,8 @@ describe('provider-scoped-activation (EPX-03 fail-closed allowlist)', () => {
       JSON.stringify([{ workspaceId: WS_PILOT, connectorIds: ['pancake-page-token-api'], operations: ['read', 'write'] }]),
       JSON.stringify([{ workspaceId: WS_PILOT, connectorIds: ['pancake-page-token-api'], operations: ['send'] }]),
       JSON.stringify([{ workspaceId: WS_PILOT, connectorIds: ['pancake-page-token-api'], operations: ['mutate'] }]),
+      JSON.stringify([{ workspaceId: WS_PILOT, connectorIds: ['pancake-page-token-api'], operations: ['read'] }]),
+      JSON.stringify([{ workspaceId: WS_PILOT, connectorIds: ['pancake-page-token-api'], operations: ['read'], expiresAt: null }]),
       JSON.stringify([{ workspaceId: WS_PILOT, connectorIds: ['pancake-page-token-api'], operations: ['read'], expiresAt: 'not-a-date' }]),
       JSON.stringify([{ workspaceId: WS_PILOT, connectorIds: ['pancake-page-token-api'], operations: ['read'], extraField: true }]),
     ];

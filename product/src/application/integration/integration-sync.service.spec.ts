@@ -57,6 +57,7 @@ describe('IntegrationSyncService', () => {
       workspaceId: admin.workspaceId,
       connectorIds: [PANCAKE_PAGE_TOKEN_CONNECTOR_ID],
       operations: ['read'],
+      expiresAt: '2099-01-01T00:00:00.000Z',
     }]));
     try {
       const connection = vi.fn().mockResolvedValue(makeConnection({

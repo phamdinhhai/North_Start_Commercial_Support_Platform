@@ -112,7 +112,7 @@ describe('source HTTP authorization and errors', () => {
       OIDC_ISSUER: 'http://127.0.0.1:8081/realms/north-start',
       PROVIDER_EXECUTION_MODE: 'disabled',
       PROVIDER_READ_PILOT_ALLOWLIST_JSON: JSON.stringify([{
-        workspaceId: admin.workspaceId, connectorIds: ['pancake-page-token-api'], operations: [operation],
+        workspaceId: admin.workspaceId, connectorIds: ['pancake-page-token-api'], operations: [operation], expiresAt: '2099-01-01T00:00:00.000Z',
       }]),
     });
     const res = await app.inject({ method: 'GET', url: '/v1/source-integrations/conversations?limit=1' });
