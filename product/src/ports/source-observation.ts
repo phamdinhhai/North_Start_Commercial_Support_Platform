@@ -129,6 +129,7 @@ export interface SourceIntegrationStore {
   evidencePage?(workspaceId: string, leadId: string, actorId: string, options?: SourceEvidencePageOptions): Promise<SourceEvidencePage>;
   conversationPage?(workspaceId: string, actorId: string, options?: SourceConversationQuery): Promise<SourceConversationPage>;
   hasScopedPancakeInbox?(workspaceId: string, connectors: readonly PancakeInboxConnector[]): Promise<boolean>;
+  hasRetainedPancakeInbox?(workspaceId: string, connectors: readonly PancakeInboxConnector[]): Promise<boolean>;
   recordConversationContextAccess?(ctx: AuthContext, scope: Pick<SourceConversation, 'conversationId' | 'connectionId' | 'pageId' | 'provider'>, count: number): Promise<void>;
   createConnection(ctx: AuthContext, input: Pick<SourceConnection, 'provider' | 'route' | 'pageId'>): Promise<SourceConnection>;
   revokeConnection(ctx: AuthContext, id: string): Promise<SourceConnection>;

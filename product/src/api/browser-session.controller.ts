@@ -29,7 +29,7 @@ export class BrowserSessionController {
     @Optional() @Inject(BUILD_IDENTITY) private readonly buildIdentity?: BuildIdentity,
     @Optional() @Inject(SOURCE_OPERATIONAL_MODE) private readonly sourceOperational?: boolean,
     @Optional() @Inject(BROWSER_SESSION_IDENTITY_RESOLVER) private readonly identityResolver?: BrowserSessionIdentityResolver | null,
-    @Optional() @Inject(SourceIntegrationService) private readonly source?: Pick<SourceIntegrationService, 'hasScopedPancakeInbox'>) { }
+    @Optional() @Inject(SourceIntegrationService) private readonly source?: Partial<Pick<SourceIntegrationService, 'hasScopedPancakeInbox' | 'hasRetainedPancakeInbox'>>) { }
 
   @Get('login')
   async login(
@@ -88,7 +88,7 @@ export class BrowserSessionController {
       : (this.sourceIntegration || liveSourceMode(process.env));
     const scopedPancakeInbox = !sourceIntegration && view.authenticated && context && view.context?.workspaceId === context.workspaceId
       && view.context.userId === context.userId && this.source
-      ? await this.source.hasScopedPancakeInbox(context).catch(() => false)
+      ? await ((this.source.hasScopedPancakeInbox?.(context) ?? Promise.resolve(false)).then(found => found || (this.source?.hasRetainedPancakeInbox?.(context) ?? Promise.resolve(false)))).catch(() => false)
       : false;
     return reply.header('Cache-Control', 'no-store').send({
       ...view,

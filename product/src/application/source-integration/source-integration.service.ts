@@ -202,10 +202,18 @@ export class SourceIntegrationService {
     if (connectors.length === 0 || !this.store.hasScopedPancakeInbox) return false;
     return this.store.hasScopedPancakeInbox(ctx.workspaceId, connectors);
   }
+  async hasRetainedPancakeInbox(ctx: AuthContext): Promise<boolean> {
+    const connectors: readonly PancakeInboxConnector[] = ['pancake-page-token-api', 'pancake-remote-mcp'];
+    if (!this.store.hasRetainedPancakeInbox) return false;
+    return this.store.hasRetainedPancakeInbox(ctx.workspaceId, connectors);
+  }
 
   async conversations(ctx: AuthContext, options: ConversationFilters = {}): Promise<SourceConversationPage> {
     if (!ctx?.workspaceId || !ctx.userId) throw new SourceIntegrationError('UNAUTHORIZED', 401);
-    const scope = this.enabled ? undefined : this.scopedPancakeInboxConnectors(ctx);
+    const acquisitionScope = this.enabled ? [] : this.scopedPancakeInboxConnectors(ctx);
+    const scope = this.enabled ? undefined : (acquisitionScope.length > 0
+      ? acquisitionScope
+      : this.store.hasRetainedPancakeInbox ? ['pancake-page-token-api', 'pancake-remote-mcp'] as const : []);
     if (scope?.length === 0) throw new SourceIntegrationError('SOURCE_INTEGRATION_DISABLED', 404);
     if (!this.store.conversationPage) throw new SourceIntegrationError('CONVERSATION_READ_UNAVAILABLE', 503);
     return this.store.conversationPage(ctx.workspaceId, ctx.userId, {

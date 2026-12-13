@@ -36,21 +36,16 @@ const pancakeInboxBinding = (connectorParam: number) => `
 // Retained Inbox observations remain visible after token expiry or local pause.
 // Acquisition eligibility is enforced by pancakeInboxBinding above. Historical
 // reads use the durable connection/resource/connector relationship only.
-const retainedPancakeInboxBinding = (connectorParam: number) => `
-  JOIN connector_credential cc ON cc.workspace_id=c.workspace_id AND cc.connection_id=c.id
-    AND cc.resource_id=c.page_id AND cc.connector_id=ANY($${connectorParam}::text[])
-    AND ((cc.connector_id='pancake-page-token-api' AND cc.auth_strategy='page-access-token')
-      OR (cc.connector_id='pancake-remote-mcp' AND cc.auth_strategy IN ('api-key', 'mcp-token')))
-`;
+const retainedPancakeInboxBinding = () => '';
 const activePancakeInboxConnection = "c.provider='pancake' AND c.route='pancake-page-api' AND c.status='active'";
 const retainedPancakeInboxConnection = "c.provider='pancake' AND c.route='pancake-page-api'";
 const scopedPancakeReceipts = (connectorParam: number) => `scoped_receipts AS NOT MATERIALIZED (
-  SELECT r.* FROM source_connection c ${retainedPancakeInboxBinding(connectorParam)}
+  SELECT r.* FROM source_connection c ${retainedPancakeInboxBinding()}
   JOIN source_receipt r ON r.workspace_id=c.workspace_id AND r.connection_id=c.id
     AND r.native_system='pancake' AND r.page_id=c.page_id AND r.conversation_id IS NOT NULL
   JOIN commercial_envelope bound ON bound.workspace_id=r.workspace_id AND bound.id=r.envelope_id
     AND bound.connection=c.id::text AND bound.is_synthetic=false
-    AND bound.raw_payload #>> '{original,connector}' = cc.connector_id
+    AND bound.raw_payload #>> '{original,connector}' = ANY($${connectorParam}::text[])
   WHERE c.workspace_id=$1 AND ${retainedPancakeInboxConnection}
     AND r.observation->>'provider'=c.provider AND r.observation->>'route'=c.route
     AND r.observation->>'accountId'=c.page_id
@@ -224,6 +219,17 @@ export class PgSourceIntegrationStore implements SourceIntegrationStore {
       SELECT EXISTS (SELECT 1 FROM source_connection c ${pancakeInboxBinding(2)}
         WHERE c.workspace_id=$1 AND ${activePancakeInboxConnection}) AS available
     `, [workspaceId, connectors]);
+    return result.rows[0]?.available === true;
+  }
+  async hasRetainedPancakeInbox(workspaceId: string, connectors: readonly PancakeInboxConnector[]): Promise<boolean> {
+    const result = await this.db.query<{ available: boolean }>(`SELECT EXISTS (
+      SELECT 1 FROM source_receipt r
+      JOIN source_connection c ON c.workspace_id=r.workspace_id AND c.id=r.connection_id
+      JOIN commercial_envelope e ON e.workspace_id=r.workspace_id AND e.id=r.envelope_id
+      WHERE r.workspace_id=$1 AND c.provider='pancake' AND c.route='pancake-page-api'
+        AND r.native_system='pancake' AND r.conversation_id IS NOT NULL
+        AND e.is_synthetic=false AND e.raw_payload #>> '{original,connector}' = ANY($2::text[])
+    ) AS available`, [workspaceId, connectors]);
     return result.rows[0]?.available === true;
   }
 
