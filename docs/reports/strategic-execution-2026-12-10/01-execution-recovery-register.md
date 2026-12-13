@@ -177,11 +177,11 @@ Phần dưới lưu nguyên snapshot phục hồi trước audit. Các số li�
 
 # Strategic Execution 2026-12-10 — Execution Recovery Register
 
-**Document ID:** `01-execution-recovery-register`  
-**Prepared:** 2026-12-11  
+**Document ID:** `01-execution-recovery-register`
+**Prepared:** 2026-12-11
 **Purpose:** Preserve an auditable recovery boundary for the strategic execution candidate. This is a register, not an approval, release declaration, or live-pilot proof.
 
-## 1. Authoritative snapshot
+## 1. Authoritative snapsho
 
 | Item | Evidence / status |
 |---|---|
@@ -244,3 +244,4 @@ Owners here are **lane roles**, not invented individual assignees. Assignment id
 - Exact candidate artifacts were rebuilt at code SHA `f209fcffc522a63c30734ebf950e18c9000e141c`. After the docs-only evidence commit `c89abced39b2f14f33dc6e6e7443907cfded418e`, backend and frontend were rebuilt again so the running local artifact identity matches the current exact HEAD. Frontend remains 67 assets with `index.html` SHA-256 `c9fdeb59bf44bffb1f47f3e12221a432748afbf76c3f273a373b89b0bd7483fb`.
 - Local Owner runtime is operational with outbound provider execution explicitly disabled. API readiness and `/v1/app/` return HTTP 200. Managed sync worker heartbeat is fresh. Credential custody and browser session custody report PostgreSQL-backed modes.
 - This establishes engineering convergence and local operational product evidence. It does not establish live provider authorization, live readback, recurring live sync, Owner acceptance or production authorization.
+\n\n## R3 checkpoint — G3 Pancake và ECD-02 focused patch (2026-12-13)\n\n- G3 Pancake fixture browser journey PASS trên DB riêng qa_browser_r3_pancake, đã drop sau test. Receipt, repeat, restart, revoke và foreign-workspace denial đạt; liveProviderCalls=0, liveCredentialUsed=false. Evidence sanitized bị ignore tại product/.runtime-local/r3-20261213-g3-pancake.json.\n- Security successor 67104cc và docs checkpoint 845b28a đã được đẩy lên candidate/strategic-r3-security. CI 49092004049 xanh cả Product, Browser operator, Frontend và Focused J02/Ads.\n- Scoped expiry fail-closed và retained Pancake history predicate đã có focused coverage. ECD-02 vẫn OPEN do PostgreSQL source-intake integration chưa chạy với TEST_DATABASE_URL, pending MCP grant còn process-local, và local revoke/retained-history semantics cần thêm kiểm chứng.\n- Runtime rebuilt từ 845b28a với PostgreSQL custody, 56 migrations, worker heartbeat fresh và provider execution disabled.\n
