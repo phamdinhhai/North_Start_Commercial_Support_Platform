@@ -4,6 +4,8 @@
 **Scope:** `EPX-01`, `EPX-03`, `EPX-04`, `EPX-08`, `EPX-09`, `EPX-10`, `EPX-11`
 **Evidence Class:** `Regression-verified` *(unit + loopback protocol-faithful E2E; `LIVE_VERIFIED = 0/17` until live credentials are entered)*
 
+The matrix below records the R1 baseline. R2 verifies a persisted Pancake schedule through the HTTP controller and a loopback REST provider with PostgreSQL credential custody, receipts and local revoke fencing. Exact route classification and schedule admission now run server-side. The remaining ECD-02 work includes multi-page and in-flight fencing, retained-history access, and Sync Health policy parity. [R2 evidence](01-execution-recovery-register.md) · [Current provider methods](06-provider-intelligence-and-currency-register.md)
+
 ---
 
 ## 1. Root Cause & Fix — Provider Count Mismatch (`12 active` / `1 active` vs `Kết nối của tôi 0`) (`EPX-01`)

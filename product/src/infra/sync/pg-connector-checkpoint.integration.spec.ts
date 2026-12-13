@@ -275,10 +275,10 @@ suite('PgConnectorCheckpointStore & Ads Reporting Revision PG16 integration (mig
     // 4. Partial batch failure -> checkpoint MUST NOT advance over failed rows
     let callIdx = 0;
     const partialStore: typeof adsStore2 = Object.create(adsStore2);
-    partialStore.record = async (input) => {
+    partialStore.admitReportingRow = async (...args) => {
       callIdx += 1;
       if (callIdx === 2) throw new Error('SIMULATED_PG_TRANSIENT_FAILURE');
-      return adsStore2.record(input);
+      return adsStore2.admitReportingRow(...args);
     };
     const partialBridge = new AdsConnectorDestinationBridge(partialStore, cpStore2);
     const partial = await partialBridge.persistBatch({

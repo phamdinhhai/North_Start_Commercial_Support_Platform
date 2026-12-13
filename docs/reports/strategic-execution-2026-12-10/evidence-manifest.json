@@ -205,8 +205,8 @@
     {
       "path": "docs/reports/strategic-execution-2026-12-10/01-execution-recovery-register.md",
       "classification": "strategic_report",
-      "bytes": 44557,
-      "sha256": "a16703204789b34bdf017a19776399a9793cfe575d640c19294344b7e9bfaaa8"
+      "bytes": 41970,
+      "sha256": "759802f20092ceae0b8b6d7009a820c5f9c1253b29c8ed4727a90601b5298e15"
     },
     {
       "path": "docs/reports/strategic-execution-2026-12-10/01-p0-integrity-and-repair-rehearsal.md",

@@ -9,6 +9,8 @@ The package keeps deployment configuration, workspace authorization, provider cr
 
 The [integrated execution register](01-execution-recovery-register.md) pins the current Git, runtime and evidence baseline. Apply the relevant phase gates alongside G3 usability, OD-04 bounded approval, G4 live destination and G5 recurring operation. The four rows below are independent activation decisions under one package.
 
+R2 restored the CP-03 archive in an isolated PostgreSQL instance and verified the Ads/CRM engineering paths with fixtures. Before OD-04, restore the Owner runtime with outbound dispatch disabled and verify its actual workspace, Keycloak and database. First choice remains Pancake Chat REST for one named Page. The exact Page, workspace, actor, acquisition limit, expiry and retention await authorized runtime confirmation. Record local disconnect and provider-side revoke as separate outcomes.
+
 ## 2. Workspace identity worksheet
 
 Complete these placeholders before any external authorization. Do not put access tokens, client secrets, private keys, or passwords in this document, tickets, screenshots, or chat.
