@@ -289,7 +289,10 @@ export class InMemoryRevenueContinuityStore implements RevenueContinuityStore {
   ): Promise<readonly AttributionRecord[]> {
     return this.attributions
       .filter((a) => a.workspaceId === workspaceId && a.orderId === orderId)
-      .sort((a, b) => a.computedAt.localeCompare(b.computedAt) || a.id.localeCompare(b.id));
+      // The array append order is the in-memory causal order. UUID ordering is
+      // intentionally excluded because it cannot represent payment/refund
+      // chronology when two corroborations share a timestamp.
+      .sort((a, b) => a.computedAt.localeCompare(b.computedAt));
   }
 
   async getRevenueIntelligence(
