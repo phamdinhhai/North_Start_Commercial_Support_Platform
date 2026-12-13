@@ -20,6 +20,7 @@ const REDESIGNED_UI_FILES = [
   'IntegrationGuideDrawer.tsx',
   'EpxConnectionWorkspace.tsx',
   'epx-eligibility.ts',
+  'epx-recommendation.ts',
 ];
 
 test('All redesigned EPX integration files stay strictly under 500 lines and avoid browser secret storage', () => {
@@ -77,14 +78,18 @@ test('ConnectWizard implements concise 3-stage flow, calm unavailable state, and
   assert.match(steps, /Kết nối chưa được bật cho không gian này/);
   assert.match(steps, /Dữ liệu hiện có không bị ảnh hưởng\./);
   assert.match(steps, /Xem hướng dẫn thiết lập/);
+  assert.match(steps, /Kiểm tra lại trạng thái/);
+  assert.match(steps, /data-testid="epx-recheck-eligibility-btn"/);
+  assert.match(steps, /data-testid="epx-eligible-alternative-box"/);
   assert.match(steps, /Chuẩn bị cấu hình trước \(Quản trị viên\)/);
   assert.match(steps, /✓ Đồng bộ chỉ đọc/);
 
   assert.match(oauth, /Tiếp tục với Meta/);
   assert.match(oauth, /Tiếp tục với Google Ads/);
   assert.match(oauth, /Cách kết nối khác/);
-  assert.match(mcp, /Kết nối TikTok Ads/);
+  assert.match(mcp, /Tiếp tục với TikTok/);
   assert.match(mcp, /data-testid="mcp-alternative-methods"/);
+  assert.match(wizard, /sanitizeConnectorField/);
   assert.match(wizard, /Cách lấy mã truy cập/);
   assert.match(wizard, /Kiểm tra kết nối/);
 });
@@ -134,4 +139,17 @@ test('Eligibility reconciliation keeps workspace connection counts 1:1 and never
   assert.match(guideDoc, /AES-256-GCM/);
   assert.match(guideDoc, /PKCE/);
   assert.match(guideDoc, /Auto-DCR/);
+  assert.match(guideDoc, /OAuth 1 chạm/);
+  assert.match(guideDoc, /Token trực tiếp không cần tạo App/);
+  assert.match(guideDoc, /OAuth cần App doanh nghiệp/);
+  assert.match(guideDoc, /Self-hosted Sidecar/);
+  assert.match(guideDoc, /Quảng cáo & Chiến dịch/);
+  assert.match(guideDoc, /Hộp thư đa kênh/);
+  assert.match(guideDoc, /X-Pancake-Page-Access-Token/);
+
+  const drawerSrc = read('IntegrationGuideDrawer.tsx');
+  assert.match(drawerSrc, /data-testid="guide-connection-modes"/);
+  assert.match(drawerSrc, /data-testid="guide-reconnect-revoke"/);
+  assert.match(drawerSrc, /Quảng cáo & Chiến dịch/);
+  assert.match(drawerSrc, /Hộp thư đa kênh/);
 });

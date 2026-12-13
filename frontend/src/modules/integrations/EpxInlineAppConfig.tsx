@@ -33,7 +33,6 @@ export interface WorkspaceAppConfigSummary {
   readonly configured: boolean;
   readonly clientIdPreview: string | null;
   readonly hasClientSecret: boolean;
-  readonly hasDeveloperToken: boolean;
   readonly redirectBaseUrl: string | null;
   readonly callbackUrls: Readonly<Record<string, string>>;
 }
@@ -110,7 +109,6 @@ export function EpxInlineAppConfig({
   const [editing, setEditing] = useState(false);
   const [clientId, setClientId] = useState('');
   const [clientSecret, setClientSecret] = useState('');
-  const [developerToken, setDeveloperToken] = useState('');
   const [busy, setBusy] = useState(false);
   const [copiedUrl, setCopiedUrl] = useState('');
   const [notice, setNotice] = useState('');
@@ -175,10 +173,8 @@ export function EpxInlineAppConfig({
     const payload = JSON.stringify({
       clientId: clientId.trim(),
       ...(clientSecret.trim() ? { clientSecret: clientSecret.trim() } : {}),
-      ...(developerToken.trim() ? { developerToken: developerToken.trim() } : {}),
     });
     setClientSecret('');
-    setDeveloperToken('');
     setBusy(true);
     setErrorGuide(null);
     setNotice('');
@@ -219,7 +215,6 @@ export function EpxInlineAppConfig({
       setConfig(fresh);
       setClientId('');
       setClientSecret('');
-      setDeveloperToken('');
       setConfirmRemove(false);
       setEditing(true);
       onConfigChange?.(fresh);
@@ -321,19 +316,6 @@ export function EpxInlineAppConfig({
                   placeholder={config.hasClientSecret ? 'Để trống để giữ bí mật đã lưu' : 'Nhập Client Secret'}
                 />
               </div>
-              {family === 'google-ads' && (
-                <div className="space-y-1">
-                  <Label htmlFor={`${uid}-dev`}>Google Ads Developer Token (tùy chọn)</Label>
-                  <Input
-                    id={`${uid}-dev`}
-                    type="password"
-                    autoComplete="new-password"
-                    value={developerToken}
-                    onChange={(e) => setDeveloperToken(e.target.value)}
-                    placeholder={config.hasDeveloperToken ? 'Để trống để giữ token đã lưu' : 'Nhập Developer Token'}
-                  />
-                </div>
-              )}
             </fieldset>
             <div className="flex flex-wrap items-center gap-2 pt-1">
               <Button type="submit" size="sm" disabled={busy || !clientId.trim()}>

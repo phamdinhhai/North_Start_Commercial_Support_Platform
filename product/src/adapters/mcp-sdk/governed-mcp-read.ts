@@ -5,17 +5,23 @@ import { StreamableHttpRpcChannel } from './remote-mcp-http-client';
 
 const MUTATING_VERB_RE = /(create|update|delete|remove|mutate|write|send|publish|pause|resume|set_|add_|edit_|tag_)/i;
 
-export type McpHttpAuthHeaderMode = 'authorization-bearer' | 'x-api-key';
+export type McpHttpAuthHeaderMode =
+  | 'authorization-bearer'
+  | 'x-api-key'
+  | 'x-pancake-page-access-token'
+  | 'x-pancake-user-access-token';
 
 export interface GovernedMcpReaderOptions {
   readonly authHeaderMode?: McpHttpAuthHeaderMode;
   readonly allowSelfHostedHttps?: boolean;
+  readonly fixedHeaders?: Readonly<Record<string, string>>;
 }
 
 export interface StreamableHttpMcpCallInput {
   readonly url: string;
   readonly token: string;
   readonly authHeaderMode?: McpHttpAuthHeaderMode;
+  readonly fixedHeaders?: Readonly<Record<string, string>>;
   readonly method: 'initialize' | 'tools/list' | 'tools/call';
   readonly params: Readonly<Record<string, unknown>>;
   readonly allowedOrigins?: ReadonlySet<string> | null;
@@ -30,7 +36,8 @@ function isForbiddenSelfHostedHost(rawHost: string): boolean {
   if (!host || (!host.includes('.') && !host.includes(':'))) return true;
   if (
     host === 'localhost' || host.endsWith('.localhost') || host.endsWith('.local') ||
-    host.endsWith('.internal') || host.endsWith('.invalid') || host === '169.254.169.254'
+    host.endsWith('.internal') || host.endsWith('.invalid') || host === '169.254.169.254' ||
+    host === 'mcp.googleads.googleapis.com' || host.endsWith('.googleapis.com')
   ) return true;
   if (/^\d{1,3}(?:\.\d{1,3}){3}$/.test(host)) {
     const [a, b] = host.split('.').map(Number);
@@ -69,10 +76,16 @@ export async function callStreamableHttpMcp(input: StreamableHttpMcpCallInput): 
   const endpoint = resolveGovernedEndpoint(input);
   const timeoutMs = input.timeoutMs ?? 10_000;
   const options = { timeoutMs, signal: AbortSignal.timeout(timeoutMs) };
-  const authHeaders: Record<string, string> =
-    input.authHeaderMode === 'x-api-key'
+  const authHeaders: Record<string, string> = {
+    ...(input.fixedHeaders ?? {}),
+    ...(input.authHeaderMode === 'x-api-key'
       ? { 'x-api-key': input.token }
-      : { authorization: 'Bearer ' + input.token };
+      : input.authHeaderMode === 'x-pancake-page-access-token'
+        ? { 'x-pancake-page-access-token': input.token }
+        : input.authHeaderMode === 'x-pancake-user-access-token'
+          ? { 'x-pancake-user-access-token': input.token }
+          : { authorization: 'Bearer ' + input.token }),
+  };
   const session = await openStreamableHttpMcpSession(new StreamableHttpRpcChannel(endpoint, authHeaders), options);
   try {
     const tools = await session.listTools(options);
@@ -115,6 +128,7 @@ export function createGovernedMcpReader(
       url,
       token,
       authHeaderMode: options.authHeaderMode ?? 'authorization-bearer',
+      fixedHeaders: options.fixedHeaders,
       method,
       params,
       allowedOrigins: origins,

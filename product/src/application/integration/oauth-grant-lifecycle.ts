@@ -63,7 +63,6 @@ export type PendingGrantLookupResult =
 
 const DEFAULT_GRANT_TTL_MS = 15 * 60 * 1000;
 const DEFAULT_MAX_GRANTS = 250;
-const SECRET_FIELD_RE = /^[^\s\x00-\x1f\x7f]{8,512}$/;
 const CUSTOMER_ID_10_RE = /^\d{10}$/;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -227,17 +226,16 @@ export async function discoverProviderResources(input: {
   readonly provider: StrategicOAuthProviderDefinition;
   readonly config: DeploymentOAuthClientConfig;
   readonly accessToken: string;
-  readonly developerToken?: string;
   readonly env?: NodeJS.ProcessEnv;
   readonly fetcher: OAuthFetcher;
   readonly timeoutMs: number;
 }): Promise<{ readonly ok: true; readonly data: ProviderDiscoveryResult } | { readonly ok: false; readonly status: number; readonly reason: string }> {
-  const { provider, config, accessToken, developerToken, env, fetcher, timeoutMs } = input;
+  const { provider, config, accessToken, env, fetcher, timeoutMs } = input;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
     const googleAdsVersion = provider.resourceDiscoveryKind === 'google_ads_accessible_customers' ? resolveGoogleAdsApiVersion(env) : undefined;
-    const { url, headers } = buildDiscoveryRequest(provider, config, accessToken, developerToken, env);
+    const { url, headers } = buildDiscoveryRequest(provider, config, accessToken, env);
     const response = await fetcher(url, { method: 'GET', headers, redirect: 'error', signal: controller.signal });
     if (response.status === 401 || response.status === 403) {
       return { ok: false, status: 401, reason: `Provider rejected OAuth token during ${provider.resourceDiscoveryKind} discovery` };
@@ -251,9 +249,9 @@ export async function discoverProviderResources(input: {
     }
     const parsed = parseDiscoveryResponse(provider, raw);
     if (!parsed.ok) return parsed;
-    if (provider.resourceDiscoveryKind === 'google_ads_accessible_customers' && developerToken?.trim()) {
+    if (provider.resourceDiscoveryKind === 'google_ads_accessible_customers') {
       const resources = await enrichGoogleAdsDiscoveredCustomers({
-        baseResources: parsed.data.resources, accessToken, developerToken,
+        baseResources: parsed.data.resources, accessToken,
         apiVersion: googleAdsVersion ?? resolveGoogleAdsApiVersion(env), fetcher, signal: controller.signal,
       });
       return { ok: true, data: { ...parsed.data, resources } };
@@ -276,7 +274,6 @@ function buildDiscoveryRequest(
   provider: StrategicOAuthProviderDefinition,
   config: DeploymentOAuthClientConfig,
   accessToken: string,
-  developerToken?: string,
   env?: NodeJS.ProcessEnv,
 ): { readonly url: string; readonly headers: Record<string, string> } {
   switch (provider.resourceDiscoveryKind) {
@@ -295,7 +292,6 @@ function buildDiscoveryRequest(
         accept: 'application/json',
         authorization: `Bearer ${accessToken}`,
       };
-      if (developerToken?.trim()) headers['developer-token'] = developerToken.trim();
       return {
         url: `https://googleads.googleapis.com/${resolveGoogleAdsApiVersion(env)}/customers:listAccessibleCustomers`,
         headers,
@@ -448,10 +444,6 @@ export function buildActivatedOAuthBundle(input: {
   };
 
   if (provider.connectorId === 'google-ads-oauth') {
-    const devToken = (additionalCredentials?.developerToken ?? '').trim();
-    if (!SECRET_FIELD_RE.test(devToken)) {
-      return { ok: false, reason: 'Google Ads activation requires a valid developerToken (8-512 non-whitespace chars)' };
-    }
     const rawLogin = (additionalCredentials?.loginCustomerId ?? discoveredLoginCustomerId ?? '').trim().replace(/-/g, '');
     if (rawLogin && !CUSTOMER_ID_10_RE.test(rawLogin)) {
       return { ok: false, reason: 'loginCustomerId must be a 10-digit Google Ads customer ID' };
@@ -462,7 +454,6 @@ export function buildActivatedOAuthBundle(input: {
         ...base,
         customerId: resourceId,
         loginCustomerId: rawLogin || null,
-        developerToken: devToken,
         baseUrl,
       },
     };

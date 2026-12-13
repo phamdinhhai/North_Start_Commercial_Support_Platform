@@ -40,7 +40,7 @@ describe('GoogleAdsOAuthConnectorController', () => {
     } as unknown as GoogleAdsOAuthConnectorService;
 
     const controller = new GoogleAdsOAuthConnectorController(adminAuth, service);
-    expect((await controller.connect({}, { customerId: '1234567890', developerToken: 'dev_tok_1234', accessToken: 'ya29_tok_1234' })).connectionId).toBe(CONNECTION_ID);
+    expect((await controller.connect({}, { customerId: '1234567890', accessToken: 'ya29_tok_1234' })).connectionId).toBe(CONNECTION_ID);
     expect((await controller.rotate({}, CONNECTION_ID, { accessToken: 'ya29_tok_5678', expectedVersion: 1 })).credentialVersion).toBe(2);
     expect((await controller.sync({}, CONNECTION_ID, { limit: 10 })).campaignsCount).toBe(2);
     expect((await controller.revoke({}, CONNECTION_ID)).status).toBe('revoked');

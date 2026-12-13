@@ -87,8 +87,8 @@ const PANCAKE_CONNECTORS: readonly ConnectorManifest[] = [
         label: 'Pancake Remote MCP URL',
         type: 'url',
         required: true,
-        placeholder: 'https://mcp.pancake.vn/sse',
-        helperText: 'Địa chỉ HTTPS chính thức của Pancake Remote MCP server đã nằm trong allowlist.',
+        placeholder: 'https://mcp.pancake.biz/mcp',
+        helperText: 'Địa chỉ máy chủ Pancake Chat chính thức https://mcp.pancake.biz/mcp.',
       },
       {
         name: 'mcpToken',
@@ -96,7 +96,7 @@ const PANCAKE_CONNECTORS: readonly ConnectorManifest[] = [
         type: 'secret',
         required: true,
         placeholder: 'mcp_tok_...',
-        helperText: 'Bearer token xác thực cho phiên Pancake Remote MCP chỉ đọc.',
+        helperText: 'Mã truy cập Trang hoặc mã truy cập người dùng Pancake có quyền đọc Trang.',
       },
       {
         name: 'pageId',
@@ -122,7 +122,7 @@ const PANCAKE_CONNECTORS: readonly ConnectorManifest[] = [
       initialSync: true,
     }),
     prerequisites: [
-      'Cấp Pancake Remote MCP URL chính thức (https://mcp.pancake.vn, https://pages.fm hoặc https://pos.pages.fm) và MCP Access Token chỉ đọc',
+      'Cấp mã truy cập Trang hoặc mã truy cập người dùng Pancake có quyền đọc Trang',
       'Bật chế độ thực thi live đã phê duyệt và xác nhận quyền truy cập Trang mục tiêu',
     ],
   },

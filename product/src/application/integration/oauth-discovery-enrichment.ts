@@ -33,7 +33,6 @@ async function safeGaqlSearch(input: {
   readonly url: string;
   readonly query: string;
   readonly accessToken: string;
-  readonly developerToken: string;
   readonly loginCustomerId?: string;
   readonly fetcher: OAuthFetcher;
   readonly signal: AbortSignal;
@@ -43,7 +42,6 @@ async function safeGaqlSearch(input: {
       accept: 'application/json',
       'content-type': 'application/json',
       authorization: `Bearer ${input.accessToken}`,
-      'developer-token': input.developerToken,
     };
     if (input.loginCustomerId) headers['login-customer-id'] = input.loginCustomerId;
     const response = await input.fetcher(input.url, {
@@ -56,7 +54,7 @@ async function safeGaqlSearch(input: {
     if (!response.ok) return null;
     const raw = await response.json();
     const serialized = JSON.stringify(raw);
-    if (serialized.includes(input.accessToken) || serialized.includes(input.developerToken)) return null;
+    if (serialized.includes(input.accessToken)) return null;
     if (!isRecord(raw) || !Array.isArray(raw.results)) return null;
     return raw.results;
   } catch {
@@ -73,13 +71,11 @@ async function safeGaqlSearch(input: {
 export async function enrichGoogleAdsDiscoveredCustomers(input: {
   readonly baseResources: readonly DiscoveredOAuthResource[];
   readonly accessToken: string;
-  readonly developerToken?: string;
   readonly apiVersion: string;
   readonly fetcher: OAuthFetcher;
   readonly signal: AbortSignal;
 }): Promise<readonly DiscoveredOAuthResource[]> {
-  const devToken = input.developerToken?.trim();
-  if (!devToken || input.baseResources.length === 0) return input.baseResources;
+  if (input.baseResources.length === 0) return input.baseResources;
 
   const enriched: DiscoveredOAuthResource[] = [];
   const seenIds = new Set<string>(input.baseResources.map((r) => r.resourceId));
@@ -91,7 +87,6 @@ export async function enrichGoogleAdsDiscoveredCustomers(input: {
       url: searchUrl,
       query: GOOGLE_CUSTOMER_DETAIL_GAQL,
       accessToken: input.accessToken,
-      developerToken: devToken,
       fetcher: input.fetcher,
       signal: input.signal,
     });
@@ -130,7 +125,6 @@ export async function enrichGoogleAdsDiscoveredCustomers(input: {
       url: childUrl,
       query: GOOGLE_MCC_CHILDREN_GAQL,
       accessToken: input.accessToken,
-      developerToken: devToken,
       loginCustomerId: mccId,
       fetcher: input.fetcher,
       signal: input.signal,

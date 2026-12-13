@@ -239,7 +239,7 @@ export class TikTokAdsConnectorService {
 
   async syncCampaigns(ctx: AuthContext | null, connectionId: string, input: SyncTikTokAdsInput = {}): Promise<TikTokAdsCampaignSyncResult> {
     const actor = this.requireAdmin(ctx);
-    const executionMode = this.requireExecutionMode(actor, ['sync', 'read']);
+    const executionMode = this.requireExecutionMode(actor, ['sync']);
     this.validateConnectionId(connectionId);
     const limit = input.limit ?? 20;
     if (!Number.isSafeInteger(limit) || limit < 1 || limit > MAX_CAMPAIGNS_PER_SYNC) {

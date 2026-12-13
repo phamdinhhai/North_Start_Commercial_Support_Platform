@@ -1,3 +1,4 @@
+import type { IntegrationSyncResponse } from '@/api/types';
 import { HttpError } from 'ra-core';
 
 export const PANCAKE_PAGE_TOKEN_CONNECTOR_ID = 'pancake-page-token-api';
@@ -70,31 +71,22 @@ export interface DirectConnectResult {
   readonly validatedAt: string;
 }
 
-export interface IntegrationSyncResult {
-  readonly syncJobId: string;
-  readonly connectionId: string;
-  readonly provider: string;
-  readonly connectorId?: string;
-  readonly mode: 'initial' | 'manual';
-  readonly state: 'QUEUED' | 'RUNNING' | 'COMPLETED' | 'FAILED' | 'REAUTHORIZATION_REQUIRED';
-  readonly executionMode: 'disabled' | 'synthetic' | 'live';
-  readonly completeness: 'UNKNOWN';
-  readonly recordsAcquired: number | null;
-  readonly idempotentReplay: boolean;
-  readonly requestedAt: string;
-  readonly nextAction: string;
-}
+export type IntegrationSyncResult = IntegrationSyncResponse;
 
 export const syncStateLabel: Readonly<Record<IntegrationSyncResult['state'], string>> = {
-  QUEUED: 'Đã xếp hàng (QUEUED)',
-  RUNNING: 'Đang chạy (RUNNING)',
-  COMPLETED: 'Hoàn tất (COMPLETED)',
-  FAILED: 'Thất bại (FAILED)',
-  REAUTHORIZATION_REQUIRED: 'Cần cấp quyền lại (REAUTHORIZATION_REQUIRED)',
+  REQUESTED: 'Đã yêu cầu',
+  QUEUED: 'Đã xếp hàng',
+  RUNNING: 'Đang chạy',
+  PARTIAL: 'Đồng bộ một phần',
+  COMPLETED: 'Hoàn tất',
+  FAILED: 'Thất bại',
+  RETRY_SCHEDULED: 'Đã lên lịch thử lại',
+  PAUSED: 'Đã tạm dừng',
+  REAUTHORIZATION_REQUIRED: 'Cần cấp quyền lại',
 };
 
 export const executionModeLabel: Readonly<Record<IntegrationSyncResult['executionMode'], string>> = {
-  disabled: 'Tắt (disabled)',
+  disabled: 'Tắt',
   synthetic: 'Môi trường cách ly (synthetic)',
   live: 'Trực tiếp (live)',
 };

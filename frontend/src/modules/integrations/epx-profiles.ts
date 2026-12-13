@@ -123,8 +123,8 @@ export const EPX_PROVIDER_CAPABILITIES: Readonly<Record<string, readonly EpxBusi
       id: 'meta-ads',
       label: 'Báo cáo hiệu suất quảng cáo Meta',
       summary: 'Đồng bộ chiến dịch, chi phí và chuyển đổi từ Tài khoản quảng cáo Meta vào màn hình Quảng cáo.',
-      connectorIds: ['meta-ads-oauth', 'meta-system-user-token', 'meta-ads-mcp'],
-      recommendedConnectorId: 'meta-ads-oauth',
+      connectorIds: ['meta-ads-mcp', 'meta-system-user-token', 'meta-ads-oauth'],
+      recommendedConnectorId: 'meta-ads-mcp',
       destinationLabel: 'Quảng cáo & Chiến dịch',
       destinationRoute: '/ads',
     },
@@ -200,10 +200,10 @@ export const EPX_METHOD_BUSINESS_LABELS: Readonly<Record<string, { readonly labe
   'pancake-remote-mcp': { label: 'Kết nối dịch vụ MCP Pancake Chat', badge: 'Remote MCP chính thức', summary: 'Kết nối máy chủ Remote MCP chính thức của Pancake với danh sách công cụ chỉ đọc.' },
   'pancake-pos-api': { label: 'Sử dụng API Key cửa hàng POS', badge: 'Khuyến nghị · Chỉ đọc', summary: 'Nhập API Key cửa hàng Pancake POS để nhập ngữ cảnh đơn hàng và thanh toán.' },
   'pancake-pos-mcp': { label: 'Kết nối dịch vụ MCP Pancake POS', badge: 'Remote MCP chính thức', summary: 'Đọc dữ liệu đơn hàng qua máy chủ Remote MCP chính thức của Pancake POS.' },
-  'meta-ads-oauth': { label: 'Đăng nhập tài khoản Meta (OAuth)', badge: 'Khuyến nghị', summary: 'Cấp quyền trực tiếp từ tài khoản quảng cáo Meta và chọn tài khoản cần đồng bộ.' },
-  'meta-system-user-token': { label: 'Sử dụng System User Token', badge: 'Không cần chuyển hướng trình duyệt', summary: 'Dùng mã truy cập System User từ Meta Business Manager để đồng bộ ổn định.' },
+  'meta-ads-oauth': { label: 'Đăng nhập tài khoản Meta (OAuth)', badge: 'Ứng dụng OAuth doanh nghiệp', summary: 'Cấp quyền qua Meta App doanh nghiệp và chọn tài khoản quảng cáo cần đồng bộ.' },
+  'meta-system-user-token': { label: 'Sử dụng System User Token (Graph API)', badge: 'Không cần tạo App OAuth', summary: 'Dùng mã truy cập System User từ Meta Business Manager để đồng bộ trực tiếp.' },
   'meta-lead-ads-oauth': { label: 'Đăng nhập tài khoản Meta (Lead Forms)', badge: 'Khuyến nghị', summary: 'Cấp quyền đọc Trang & Biểu mẫu Lead Ads để đưa khách tiềm năng vào CRM.' },
-  'meta-ads-mcp': { label: 'Kết nối dịch vụ MCP Meta Ads', badge: 'Remote MCP chính thức', summary: 'Kết nối Remote MCP của Meta bằng OAuth hoặc System User Bearer Token.' },
+  'meta-ads-mcp': { label: 'Kết nối dịch vụ MCP Meta Ads', badge: 'Khuyến nghị · Remote MCP chính thức', summary: 'Kết nối Meta Ads MCP chính thức bằng Employee System User Token chỉ đọc mà không cần tạo Meta App.' },
   'google-ads-oauth': { label: 'Đăng nhập tài khoản Google Ads', badge: 'Khuyến nghị', summary: 'Cấp quyền đọc tài khoản Google Ads và khám phá tài khoản MCC tự động.' },
   'google-ads-service-account': { label: 'Kết nối tài khoản dịch vụ (Service Account)', badge: 'Dành cho hạ tầng nội bộ', summary: 'Sử dụng thông tin Service Account được cấp quyền trên Google Ads Manager.' },
   'google-ads-mcp': { label: 'Kết nối dịch vụ MCP Google Ads', badge: 'Self-hosted MCP Sidecar', summary: 'Kết nối dịch vụ MCP Google Ads do tổ chức tự triển khai qua HTTPS nội bộ được phê duyệt.' },
@@ -222,20 +222,20 @@ export const EPX_SYNC_WINDOWS = [
 ] as const;
 
 export function formatSyncOutcomeSummary(stats: {
-  readonly fetched?: number;
-  readonly persisted?: number;
+  readonly fetched?: number | null;
+  readonly persisted?: number | null;
   readonly revised?: number;
-  readonly duplicates?: number;
+  readonly duplicates?: number | null;
   readonly quarantined?: number;
   readonly failed?: number;
 }): string {
-  const fetched = stats.fetched ?? (stats.persisted ?? 0) + (stats.duplicates ?? 0) + (stats.failed ?? 0);
-  const parts: string[] = [`${stats.persisted ?? 0} bản ghi mới`];
+  const fetched = stats.fetched == null ? 'Chưa xác định số bản ghi nhận được' : `Đã nhận ${stats.fetched} bản ghi`;
+  const parts: string[] = [stats.persisted == null ? 'chưa xác định số bản ghi mới' : `${stats.persisted} bản ghi mới`];
   if ((stats.revised ?? 0) > 0) parts.push(`${stats.revised} bản ghi cập nhật`);
   if ((stats.duplicates ?? 0) > 0) parts.push(`${stats.duplicates} bản ghi đã tồn tại`);
   const needsCheck = (stats.quarantined ?? 0) + (stats.failed ?? 0);
   if (needsCheck > 0) parts.push(`${needsCheck} bản ghi cần kiểm tra`);
-  return `Đã nhận ${fetched} bản ghi: ${parts.join(', ')}.`;
+  return `${fetched}: ${parts.join(', ')}.`;
 }
 
 export function resolveEpxErrorRecovery(code?: string | null, fallbackMessage?: string): EpxErrorRecoveryGuide {

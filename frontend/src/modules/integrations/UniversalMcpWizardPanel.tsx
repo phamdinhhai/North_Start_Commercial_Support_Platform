@@ -8,7 +8,7 @@ import { northStart } from '@/providers/north-start';
 import type { DirectConnectResult } from './connect-wizard-helpers';
 import { resolveEpxErrorRecovery, type EpxErrorRecoveryGuide } from './epx-profiles';
 import {
-  EpxErrorRecoveryCard, EpxInlineAppConfig, extractErrorCode, extractErrorMessage,
+  EpxErrorRecoveryCard, extractErrorCode, extractErrorMessage,
   type AlternativeMethodOption, type WorkspaceAppConfigSummary,
 } from './EpxInlineAppConfig';
 import {
@@ -35,28 +35,30 @@ export interface UniversalMcpWizardPanelProps {
   readonly connectorId: UniversalMcpConnectorId; readonly displayName: string;
   readonly environment: 'isolated-synthetic' | 'pilot' | 'production';
   readonly appConfigRevision: number; readonly pendingGrantId: string | null;
-  readonly providerExecutionDisabled?: boolean;
-  readonly alternativeMethods?: readonly AlternativeMethodOption[];
-  readonly onSwitchMethod?: (connectorId: string) => void;
-  readonly hasLegacyFallback: boolean; readonly showLegacyFallback: boolean;
-  readonly onAppConfigLoaded?: (config: WorkspaceAppConfigSummary | null) => void;
-  readonly onAppConfigSaved?: () => void;
-  readonly onToggleLegacyFallback: (show: boolean) => void;
-  readonly onClearGrant: () => void; readonly onActivated: (result: DirectConnectResult) => void;
-  readonly onBack: () => void;
+  readonly providerExecutionDisabled?: boolean; readonly alternativeMethods?: readonly AlternativeMethodOption[];
+  readonly onSwitchMethod?: (connectorId: string) => void; readonly hasLegacyFallback: boolean;
+  readonly showLegacyFallback: boolean; readonly onAppConfigLoaded?: (config: WorkspaceAppConfigSummary | null) => void;
+  readonly onAppConfigSaved?: () => void; readonly onToggleLegacyFallback: (show: boolean) => void;
+  readonly onClearGrant: () => void; readonly onActivated: (result: DirectConnectResult) => void; readonly onBack: () => void;
 }
 
 const SELECT_CLS = 'flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm shadow-xs focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:opacity-50';
 
+function resolveAuthModes(connectorId: UniversalMcpConnectorId, fromProfile?: readonly McpAuthHeaderMode[]): readonly McpAuthHeaderMode[] {
+  if (fromProfile?.length) return fromProfile;
+  if (connectorId === 'pancake-remote-mcp') return ['x-pancake-page-access-token', 'x-pancake-user-access-token'];
+  if (connectorId === 'pancake-pos-mcp') return ['x-api-key', 'authorization-bearer'];
+  return ['authorization-bearer'];
+}
+
 export function UniversalMcpWizardPanel({
   connectorId, displayName, environment, appConfigRevision, pendingGrantId, providerExecutionDisabled = false,
   alternativeMethods = [], onSwitchMethod, hasLegacyFallback, showLegacyFallback,
-  onAppConfigLoaded, onAppConfigSaved, onToggleLegacyFallback, onClearGrant, onActivated, onBack,
+  onToggleLegacyFallback, onClearGrant, onActivated, onBack,
 }: UniversalMcpWizardPanelProps) {
   const uid = useId();
   const meta = MCP_CONNECTOR_META[connectorId];
   const [profile, setProfile] = useState<McpConnectorProfile | null>(null);
-  const [localAppRevision, setLocalAppRevision] = useState(0);
   const [endpointUrl, setEndpointUrl] = useState(() => getDefaultMcpEndpointUrl(connectorId));
   const [authHeaderMode, setAuthHeaderMode] = useState<McpAuthHeaderMode>(() => getDefaultMcpAuthHeaderMode(connectorId));
   const [token, setToken] = useState(''); const [resourceId, setResourceId] = useState('');
@@ -91,27 +93,24 @@ export function UniversalMcpWizardPanel({
       const found = (res.profiles ?? []).find((item) => item.connectorId === connectorId) ?? null;
       setProfile(found);
       if (found?.canonicalEndpoints.length && !meta.editableEndpoint) {
-        setEndpointUrl((curr) => (found.canonicalEndpoints.includes(curr) ? curr : found.canonicalEndpoints[0]));
+        const merged = buildMcpEndpointOptions(connectorId, found.canonicalEndpoints);
+        setEndpointUrl((curr) => (merged.some((opt) => opt.url === curr) ? curr : merged[0]?.url ?? found.canonicalEndpoints[0]));
       }
       if (found?.authHeaderModes.length) {
-        setAuthHeaderMode((curr) => (found.authHeaderModes.includes(curr) ? curr : found.authHeaderModes[0]));
+        const allowedModes = resolveAuthModes(connectorId, found.authHeaderModes);
+        setAuthHeaderMode((curr) => (allowedModes.includes(curr) ? curr : allowedModes[0]));
       }
     }).catch(() => { /* Graceful fallback to local presets */ });
     return () => controller.abort();
-  }, [connectorId, appConfigRevision, localAppRevision, meta.editableEndpoint, isAlive]);
+  }, [connectorId, appConfigRevision, meta.editableEndpoint, isAlive]);
 
   useEffect(() => {
     if (!pendingGrantId) { setGrantResources([]); setSelectedGrantResource(''); return; }
     const controller = new AbortController();
-    const ticket = northStart.generation; const epoch = epochRef.current;
-    setBusy('grant'); setErrorState(null);
-    void northStart.request<{ resources?: readonly McpResource[] }>(
-      `/v1/integrations/oauth/grants/${encodeURIComponent(pendingGrantId)}/resources`,
-      { signal: controller.signal, redirectOnForbidden: false },
-    ).then((res) => {
+    const ticket = northStart.generation; const epoch = epochRef.current; setBusy('grant'); setErrorState(null);
+    void northStart.request<{ resources?: readonly McpResource[] }>(`/v1/integrations/oauth/grants/${encodeURIComponent(pendingGrantId)}/resources`, { signal: controller.signal, redirectOnForbidden: false }).then((res) => {
       if (!isAlive(ticket, epoch)) return;
-      const items = res.resources ?? [];
-      setGrantResources(items); setSelectedGrantResource(items[0]?.resourceId ?? '');
+      const items = res.resources ?? []; setGrantResources(items); setSelectedGrantResource(items[0]?.resourceId ?? '');
       if (!items.length) setErrorState({ guide: resolveEpxErrorRecovery('NO_RESOURCES', 'Tài khoản hợp lệ nhưng chưa tìm thấy tài nguyên khả dụng.') });
     }).catch((cause) => {
       if (isAlive(ticket, epoch) && !(cause instanceof DOMException && cause.name === 'AbortError')) setErrorState(toMcpRecovery(cause));
@@ -120,10 +119,10 @@ export function UniversalMcpWizardPanel({
   }, [pendingGrantId, isAlive]);
 
   const endpointOptions = buildMcpEndpointOptions(connectorId, profile?.canonicalEndpoints);
-  const authModes: readonly McpAuthHeaderMode[] = profile?.authHeaderModes.length ? profile.authHeaderModes : ['authorization-bearer', 'x-api-key'];
-  const supportsOAuth = profile ? profile.supportsOAuth : meta.supportsOAuth;
-  const supportsDcr = profile ? profile.supportsDcr : meta.supportsDcr;
+  const authModes = resolveAuthModes(connectorId, profile?.authHeaderModes);
+  const isOneClickOAuth = (profile ? profile.supportsOAuth : meta.supportsOAuth) && (profile ? profile.supportsDcr : meta.supportsDcr);
   const isGoogleAds = connectorId === 'google-ads-mcp';
+  const googleOAuthAlternative = isGoogleAds ? alternativeMethods.find((m) => m.connectorId === 'google-ads-oauth') : undefined;
   const defaultExecMode = environment === 'isolated-synthetic' ? 'synthetic' : 'live';
 
   async function startMcpOAuth() {
@@ -228,9 +227,14 @@ export function UniversalMcpWizardPanel({
   const tokenForm = (
     <div className="space-y-3 text-left" data-testid="mcp-token-section">
       {isGoogleAds && (
-        <p className="rounded-md border border-amber-200 bg-amber-50/70 px-3 py-2 text-[11px] text-amber-950">
-          Dịch vụ Google Ads tự triển khai (Self-hosted) — nhập địa chỉ HTTPS do tổ chức vận hành.
-        </p>
+        <div className="space-y-2 rounded-md border border-amber-200 bg-amber-50/70 px-3 py-2 text-[11px] text-amber-950">
+          <p>Dịch vụ Google Ads tự triển khai (Self-hosted) — nhập địa chỉ HTTPS do hạ tầng vận hành.</p>
+          {googleOAuthAlternative && onSwitchMethod && (
+            <Button type="button" size="sm" variant="outline" onClick={() => onSwitchMethod(googleOAuthAlternative.connectorId)} data-testid="mcp-switch-google-oauth">
+              Chuyển sang {googleOAuthAlternative.label}
+            </Button>
+          )}
+        </div>
       )}
       <div className="space-y-1">
         <Label htmlFor={`${uid}-token`} className="flex items-center gap-1.5"><Lock className="size-3.5 text-muted-foreground" aria-hidden="true" />{meta.tokenLabel}</Label>
@@ -308,19 +312,15 @@ export function UniversalMcpWizardPanel({
             <Button type="button" variant="outline" disabled={busy !== 'idle'} onClick={() => void cancelGrant()}><XCircle className="mr-1 size-3.5" aria-hidden="true" />Hủy</Button>
           </div>
         </div>
-      ) : supportsOAuth ? (
+      ) : isOneClickOAuth ? (
         <div className="space-y-3" data-testid="mcp-oauth-section">
-          {connectorId === 'meta-ads-mcp' && (
-            <EpxInlineAppConfig connectorId="meta-ads-mcp" revision={appConfigRevision + localAppRevision} compact hideWhenConfigured={Boolean(profile?.configured)} onConfigChange={onAppConfigLoaded} onSaved={() => { setLocalAppRevision((v) => v + 1); onAppConfigSaved?.(); }} />
-          )}
-          <Button type="button" className="h-10 w-full text-sm font-semibold" disabled={busy !== 'idle' || providerExecutionDisabled || (connectorId === 'meta-ads-mcp' && !profile?.configured)} onClick={() => void startMcpOAuth()} data-testid="mcp-oauth-start-btn">
+          <Button type="button" className="h-10 w-full text-sm font-semibold" disabled={busy !== 'idle' || providerExecutionDisabled} onClick={() => void startMcpOAuth()} data-testid="mcp-oauth-start-btn">
             <ExternalLink className="mr-2 size-4" aria-hidden="true" />
-            {busy === 'oauth' ? 'Đang chuyển hướng…' : supportsDcr ? 'Kết nối TikTok Ads' : 'Tiếp tục với Meta'}
+            {busy === 'oauth' ? 'Đang chuyển hướng…' : 'Tiếp tục với TikTok'}
           </Button>
           <details className="group rounded-lg border border-border/70 bg-muted/15 text-left" data-testid="mcp-alternative-methods">
             <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-3 py-2 text-xs font-medium text-muted-foreground select-none hover:text-foreground">
-              <span>Cách kết nối khác</span>
-              <ChevronDown className="size-3.5 transition-transform group-open:rotate-180" aria-hidden="true" />
+              <span>Cách kết nối khác</span><ChevronDown className="size-3.5 transition-transform group-open:rotate-180" aria-hidden="true" />
             </summary>
             <div className="space-y-3 border-t border-border/60 p-3.5">
               {tokenForm}
@@ -334,8 +334,7 @@ export function UniversalMcpWizardPanel({
           {altButtons && (
             <details className="group rounded-lg border border-border/70 bg-muted/15 text-left" data-testid="mcp-alternative-methods">
               <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-3 py-2 text-xs font-medium text-muted-foreground select-none hover:text-foreground">
-                <span>Cách kết nối khác</span>
-                <ChevronDown className="size-3.5 transition-transform group-open:rotate-180" aria-hidden="true" />
+                <span>Cách kết nối khác</span><ChevronDown className="size-3.5 transition-transform group-open:rotate-180" aria-hidden="true" />
               </summary>
               <div className="border-t border-border/60 p-3">{altButtons}</div>
             </details>

@@ -95,12 +95,11 @@ describe('GoogleAdsOAuthConnectorService', () => {
     });
 
     expect(fetcher).toHaveBeenCalledWith(
-      'https://googleads.googleapis.com/v21/customers/1234567890/googleAds:search',
+      'https://googleads.googleapis.com/v24/customers/1234567890/googleAds:search',
       expect.objectContaining({
         method: 'POST',
         headers: expect.objectContaining({
           authorization: `Bearer ${ACCESS_V1}`,
-          'developer-token': DEV_TOKEN,
           'login-customer-id': '9876543210',
         }),
       }),

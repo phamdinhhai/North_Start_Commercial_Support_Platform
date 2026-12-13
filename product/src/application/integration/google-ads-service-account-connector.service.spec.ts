@@ -174,7 +174,7 @@ describe('GoogleAdsServiceAccountConnectorService (§13 / W8-E)', () => {
 
     // Call 1: Google Ads API search uses exchanged OAuth2 access_token + mandatory developer-token header
     const [adsUrl, adsInit] = fetcher.mock.calls[1]!;
-    expect(adsUrl).toBe('https://googleads.googleapis.com/v21/customers/1234567890/googleAds:search');
+    expect(adsUrl).toBe('https://googleads.googleapis.com/v24/customers/1234567890/googleAds:search');
     expect(adsInit.headers.authorization).toBe(`Bearer ${EXCHANGED_ACCESS_TOKEN}`);
     expect(adsInit.headers['developer-token']).toBe(DEV_TOKEN);
     expect(adsInit.headers['x-goog-user-project']).toBe('northstart-prod');

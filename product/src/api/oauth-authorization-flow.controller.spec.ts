@@ -105,7 +105,7 @@ describe('OAuthAuthorizationFlowController', () => {
       mode: 'interactive_oauth',
       providerScopeIsReadOnly: false,
       readOnlyEnforcement: 'north_start_capability_boundary',
-      additionalCredentialsRequired: ['developerToken'],
+      additionalCredentialsRequired: [],
       stateStoreDurability: 'process_local_single_instance',
     });
     expect(JSON.stringify(gadsStatus)).not.toContain('super-secret-google-value');

@@ -1,5 +1,7 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { AdsConnectorDestinationBridge } from '../../application/integration/ads-connector-destination.bridge';
+import { UniversalMcpSyncHandler, UniversalRemoteMcpService } from '../../application/integration/universal-remote-mcp.service';
 import type { AuthContext } from '../../ports/auth';
 import type { SystemUserTokenBundle } from '../../ports/connector-credential-bundle';
 import { PgAdsMcpAuthority } from '../mcp/pg-ads-mcp-authority';
@@ -9,6 +11,9 @@ import { PostgresService } from '../postgres/postgres.service';
 import { PgSourceIntegrationStore } from '../source-integration/pg-source-integration.store';
 import { PgCredentialBroker } from './pg-credential-broker';
 import { PgLiveAdsAuthority } from './pg-live-ads-authority';
+import { PgLiveAdsReportingAdapter } from './pg-live-ads-reporting.adapter';
+import { PgAdsReportingStore } from '../postgres/pg-ads-reporting.store';
+import { PgConnectorCheckpointStore } from '../sync/pg-connector-checkpoint.store';
 
 const suite = process.env.TEST_DATABASE_URL ? describe : describe.skip;
 
@@ -42,6 +47,87 @@ suite('PgLiveAdsAuthority PostgreSQL integration (migration 043)', () => {
 
   afterAll(async () => {
     await db?.onModuleDestroy();
+  });
+
+  it('admits a bounded Meta MCP campaign report, deduplicates replay and fences an invalid report', async () => {
+    const accountId = 'act_77029';
+    const checkpoints = new PgConnectorCheckpointStore(db);
+    const reports = new PgLiveAdsReportingAdapter(db);
+    const destination = new AdsConnectorDestinationBridge(reports, checkpoints);
+    const now = () => Date.parse('2026-12-10T18:00:00Z');
+    let accountOnReport = accountId;
+    let amount = '31.42';
+    let cursor: string | undefined;
+    const mcpCalls: string[] = [];
+    const service = new UniversalRemoteMcpService({
+      source: {
+        createConnection: (ctx, input) => source.createConnection(ctx, input),
+        connection: async (ctx, id) => {
+          const found = await source.getConnection(ctx.workspaceId, id);
+          if (!found) throw new Error('Fixture connection unavailable');
+          return found;
+        },
+        revokeConnection: (ctx, id) => source.revokeConnection(ctx, id),
+      },
+      broker, now, adsDestination: destination,
+      adsBindingRecorder: {
+        bindReportingAccount: (ctx, input) => authority.bindReportingAccount(db, ctx, input),
+        revokeBinding: (ctx, id) => authority.revokeBinding(ctx, id),
+      },
+      resolveRuntime: () => ({ deploymentMode: 'test', providerExecutionMode: 'synthetic', liveProvidersAuthorized: false }),
+      mcpCaller: async ({ method, params }) => {
+        if (method === 'tools/list') return { tools: [{ name: 'ads_get_ad_accounts' }, { name: 'ads_get_ad_entities' }] };
+        const name = String(params.name);
+        mcpCalls.push(name);
+        if (name === 'ads_get_ad_accounts') return { structuredContent: { ad_accounts: [{
+          id: accountId, name: 'Test account', currency: 'USD', timezone_name: 'Asia/Ho_Chi_Minh', is_queryable: true,
+        }] } };
+        expect(name).toBe('ads_get_ad_entities');
+        expect(params.arguments).toMatchObject({
+          ad_account_id: accountId, level: 'campaign', time_increment: '1',
+          time_range: JSON.stringify({ since: '2026-12-10', until: '2026-12-10' }),
+        });
+        return { structuredContent: {
+          ad_entities: JSON.stringify([{
+            id: '991', name: 'Synthetic campaign', account_id: accountOnReport, date_start: '2026-12-10',
+            date_stop: '2026-12-10', amount_spent: { value: amount, unit: 'USD' }, impressions: 7, clicks: 0,
+          }]),
+          ...(cursor ? { next_cursor: cursor } : {}),
+        } };
+      },
+    });
+    const setup = { endpointUrl: 'http://127.0.0.1:3899/mcp', token: 'meta-fixture-token-197', resourceId: accountId };
+    await expect(service.connect(adminCtx, 'meta-ads-mcp', { ...setup, resourceId: 'act_77030' }))
+      .rejects.toMatchObject({ code: 'OAUTH_RESOURCE_NOT_AUTHORIZED' });
+    const connected = await service.connect(adminCtx, 'meta-ads-mcp', setup);
+    const connection = await source.getConnection(adminCtx.workspaceId, connected.connectionId);
+    expect(connection).not.toBeNull();
+    const handler = new UniversalMcpSyncHandler('meta-ads-mcp', service, broker);
+    await expect(handler.execute(adminCtx, connection!)).resolves.toMatchObject({
+      state: 'COMPLETED', counts: { recordsAcquired: 1, recordsPersisted: 1, newlyAdmitted: 1, duplicates: 0 },
+    });
+    await expect(handler.execute(adminCtx, connection!)).resolves.toMatchObject({
+      state: 'COMPLETED', counts: { recordsPersisted: 1, newlyAdmitted: 0, duplicates: 1 },
+    });
+    amount = '32.75';
+    await expect(handler.execute(adminCtx, connection!)).resolves.toMatchObject({ state: 'COMPLETED' });
+    const readStore = new PgAdsReportingStore(db);
+    expect(await readStore.list(workspaceId, { provider: 'meta-ads' })).toMatchObject([{
+      connectionId: connection!.id, periodStart: '2026-12-10', currency: 'USD', revision: 1,
+      latestMetrics: { spend: 32.75, impressions: 7, clicks: 0 },
+    }]);
+    const checkpoint = { workspaceId, connectionId: connection!.id, connectorId: 'meta-ads-mcp', resourceScope: accountId };
+    const before = await checkpoints.getCheckpoint(checkpoint);
+    accountOnReport = 'act_77030';
+    await expect(handler.execute(adminCtx, connection!)).rejects.toMatchObject({ code: 'SYNC_UNAVAILABLE' });
+    accountOnReport = accountId;
+    cursor = 'repeat-campaign';
+    await expect(handler.execute(adminCtx, connection!)).rejects.toMatchObject({ code: 'SYNC_UNAVAILABLE' });
+    expect((await checkpoints.getCheckpoint(checkpoint))?.cursorWatermark).toBe(before?.cursorWatermark);
+    const callsBeforeRevoke = mcpCalls.length;
+    await broker.revoke(adminCtx, connected.connectionId);
+    await expect(handler.execute(adminCtx, connection!)).rejects.toMatchObject({ code: 'REAUTHORIZATION_REQUIRED' });
+    expect(mcpCalls.length).toBe(callsBeforeRevoke);
   });
 
   it('binds live Meta Ads account via connector_credential, enforces version fence, resolves via PgAdsMcpAuthority, and revokes cleanly', async () => {

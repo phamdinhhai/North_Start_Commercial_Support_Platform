@@ -82,7 +82,7 @@ describe('OAuthAuthorizationFlowService (§§4-7)', () => {
     const gads = service.getStatus('google-ads-oauth');
     expect(gads.providerScopeIsReadOnly).toBe(false);
     expect(gads.readOnlyEnforcement).toBe('north_start_capability_boundary');
-    expect(gads.additionalCredentialsRequired).toEqual(['developerToken']);
+    expect(gads.additionalCredentialsRequired).toEqual([]);
     expect(gads.requestedScopes).toEqual(['https://www.googleapis.com/auth/adwords']);
     expect(gads.pkceRequired).toBe(true);
     expect(gads.grantedScopesValidation).toBe('require_all_requested');
@@ -155,9 +155,8 @@ describe('OAuthAuthorizationFlowService (§§4-7)', () => {
     }
   });
 
-  it('completes Google Ads full lifecycle: browser GET callback -> discovery -> activation with developerToken -> single-use consumed', async () => {
+  it('completes Google Ads full lifecycle: browser callback, discovery, activation without a Developer Token, and single-use grant', async () => {
     let capturedTokenBody = '';
-    let capturedDevTokenHeader = '';
     const fetcher: OAuthFetcher = vi.fn(async (url, init) => {
       if (url.includes('oauth2.googleapis.com/token')) {
         capturedTokenBody = String(init?.body ?? '');
@@ -173,8 +172,19 @@ describe('OAuthAuthorizationFlowService (§§4-7)', () => {
         };
       }
       if (url.includes('customers:listAccessibleCustomers')) {
-        capturedDevTokenHeader = (init?.headers as Record<string, string>)['developer-token'] ?? '';
+        expect(init?.headers).not.toHaveProperty('developer-token');
         return { ok: true, status: 200, json: async () => ({ resourceNames: ['customers/1234567890', 'customers/9876543210'] }) };
+      }
+      if (url.includes('googleAds:search')) {
+        expect(init?.headers).not.toHaveProperty('developer-token');
+        if (String(init?.body).includes('FROM customer_client')) {
+          expect(init?.headers).toHaveProperty('login-customer-id', '1234567890');
+          return { ok: true, status: 200, json: async () => ({ results: [{ customerClient: { id: '1212121212', descriptiveName: 'Child account' } }] }) };
+        }
+        const manager = url.includes('/customers/1234567890/');
+        return { ok: true, status: 200, json: async () => ({
+          results: [{ customer: { manager, descriptiveName: manager ? 'MCC' : 'Direct account' } }],
+        }) };
       }
       throw new Error(`Unexpected URL ${url}`);
     });
@@ -207,9 +217,8 @@ describe('OAuthAuthorizationFlowService (§§4-7)', () => {
     expect(createHash('sha256').update(verifier, 'utf8').digest('base64url')).toBe(challenge);
 
     // Discover authorized customer accounts.
-    const discovered = await service.discoverGrantResources(ADMIN_A, cb.grantId!, { developerToken: 'DEV_TOKEN_123456' });
-    expect(capturedDevTokenHeader).toBe('DEV_TOKEN_123456');
-    expect(discovered.resources.map((r) => r.resourceId)).toEqual(['1234567890', '9876543210']);
+    const discovered = await service.discoverGrantResources(ADMIN_A, cb.grantId!);
+    expect(discovered.resources.map((r) => r.resourceId)).toEqual(['1234567890', '9876543210', '1212121212']);
     expect(discovered.providerScopeIsReadOnly).toBe(false);
     expect(discovered.readOnlyEnforcement).toBe('north_start_capability_boundary');
 
@@ -218,31 +227,28 @@ describe('OAuthAuthorizationFlowService (§§4-7)', () => {
       service.activateGrant(ADMIN_A, cb.grantId!, { resourceId: '1111111111', additionalCredentials: { developerToken: 'DEV_TOKEN_123456' } }),
     ).rejects.toMatchObject({ code: 'OAUTH_RESOURCE_NOT_AUTHORIZED', status: 403 });
 
-    // Fail closed if Google Ads developerToken is missing.
-    await expect(
-      service.activateGrant(ADMIN_A, cb.grantId!, { resourceId: '1234567890' }),
-    ).rejects.toMatchObject({ code: 'INPUT_INVALID', status: 400 });
+    expect(discovered.resources[2].metadata.loginCustomerId).toBe('1234567890');
 
-    // Activate authorized resource with developerToken -> creates connection + seals encrypted bundle.
+    // Activate a child discovered through its authorized manager account.
     const activated = await service.activateGrant(ADMIN_A, cb.grantId!, {
-      resourceId: '1234567890',
-      additionalCredentials: { developerToken: 'DEV_TOKEN_123456' },
+      resourceId: '1212121212',
     });
     expect(activated).toMatchObject({
       status: 'ACTIVE', connectorId: 'google-ads-oauth', provider: 'google-ads',
-      resourceId: '1234567890', credentialVersion: 1, executionMode: 'live',
+      resourceId: '1212121212', credentialVersion: 1, executionMode: 'live',
       providerScopeIsReadOnly: false, readOnlyEnforcement: 'north_start_capability_boundary',
     });
     expect(JSON.stringify(activated)).not.toContain('ya29.gads-secret-access');
     expect(JSON.stringify(activated)).not.toContain('DEV_TOKEN_123456');
 
-    const lease = await broker.resolve<OAuth2CredentialBundle & { developerToken: string }>({
+    const lease = await broker.resolve<OAuth2CredentialBundle & { loginCustomerId: string }>({
       workspaceId: ADMIN_A.workspaceId, connectionId: activated.connectionId, connectorId: 'google-ads-oauth',
-      resourceId: '1234567890', capability: 'sync', executionMode: 'live', connectionStatus: 'active',
+      resourceId: '1212121212', capability: 'sync', executionMode: 'live', connectionStatus: 'active',
     });
     expect(lease.bundle.accessToken).toBe('ya29.gads-secret-access');
     expect(lease.bundle.refreshToken).toBe('1//gads-secret-refresh');
-    expect(lease.bundle.developerToken).toBe('DEV_TOKEN_123456');
+    expect(lease.bundle).not.toHaveProperty('developerToken');
+    expect(lease.bundle.loginCustomerId).toBe('1234567890');
 
     // Single-use grant: second activation fails with 404.
     await expect(

@@ -17,7 +17,8 @@ import { OAuthAuthorizationFlowService } from './oauth-authorization-flow';
 import {
   filterAllowedReadOnlyMcpTools, OFFICIAL_MCP_PROFILES, validateOfficialMcpEndpointUrl,
 } from './official-mcp-profiles';
-import { PancakeMcpConnectorService, resolveAllowedPancakeMcpUrl } from './pancake-mcp-connector.service';
+import { PancakeMcpConnectorService, PancakeMcpSyncHandler, resolveAllowedPancakeMcpUrl } from './pancake-mcp-connector.service';
+import { resolveMcpOAuthEndpoints } from './universal-remote-mcp-helpers';
 import {
   UniversalMcpSyncHandler, UniversalRemoteMcpService, type UniversalMcpSourcePort,
 } from './universal-remote-mcp.service';
@@ -129,7 +130,10 @@ function createLoopbackMcpOAuthServer() {
     }
 
     if (url.startsWith('/pancake-chat/mcp')) {
-      if (req.headers.authorization !== `Bearer ${PANCAKE_CHAT_TOKEN}`) return sendJson(res, 401, { error: 'unauthorized' });
+      const token = req.headers['x-pancake-page-access-token'] ?? req.headers['x-pancake-user-access-token'];
+      if (token !== PANCAKE_CHAT_TOKEN || req.headers['x-pancake-read-only'] !== 'true' || req.headers.authorization) {
+        return sendJson(res, 401, { error: 'unauthorized' });
+      }
       if (rpc.method === 'tools/list') {
         return sendJson(res, 200, {
           jsonrpc: '2.0', id: rpc.id,
@@ -139,6 +143,15 @@ function createLoopbackMcpOAuthServer() {
               { name: 'send_message', inputSchema: { type: 'object' }, annotations: { destructiveHint: true } },
             ],
           },
+        });
+      }
+      if (rpc.params?.name === 'list_conversations') {
+        return sendJson(res, 200, {
+          jsonrpc: '2.0', id: rpc.id,
+          result: { structuredContent: { conversations: [
+            { id: 'conv-native', page_id: 'page-vn-01', messages: [{ id: 'native-message', message: 'Fixture message' }] },
+            { id: 'conv-summary', page_id: 'page-vn-01', snippet: 'Preview only' },
+          ] } },
         });
       }
       return sendJson(res, 200, {
@@ -291,8 +304,9 @@ describe('UniversalRemoteMcpService — Loopback Streamable HTTP MCP + OAuth + D
     expect(validateOfficialMcpEndpointUrl(OFFICIAL_MCP_PROFILES['tiktok-ads-mcp'], 'live', 'https://business-api.tiktok.com/open_mcp/tt-ads-mcp-layer')).toBe('https://business-api.tiktok.com/open_mcp/tt-ads-mcp-layer');
     expect(validateOfficialMcpEndpointUrl(OFFICIAL_MCP_PROFILES['tiktok-ads-mcp'], 'live', 'https://business-api.tiktok.com/open_mcp/tt-ads-mcp-flat')).toBe('https://business-api.tiktok.com/open_mcp/tt-ads-mcp-flat');
     expect(validateOfficialMcpEndpointUrl(OFFICIAL_MCP_PROFILES['tiktok-ads-mcp'], 'live', 'https://business-api.tiktok.com/open_mcp/evil')).toBeNull();
-    expect(resolveAllowedPancakeMcpUrl('live', 'https://mcp-pancake.biz/mcp')).toBe('https://mcp-pancake.biz/mcp');
-    expect(resolveAllowedPancakeMcpUrl('live', 'https://mcp-pos.pancake.biz/mcp')).toBe('https://mcp-pos.pancake.biz/mcp');
+    expect(() => resolveAllowedPancakeMcpUrl('live', 'https://mcp-pancake.biz/mcp')).toThrowError();
+    expect(resolveAllowedPancakeMcpUrl('live', 'https://mcp.pancake.biz/mcp')).toBe('https://mcp.pancake.biz/mcp');
+    expect(() => resolveAllowedPancakeMcpUrl('live', 'https://mcp-pos.pancake.biz/mcp')).toThrowError();
 
     // Google Ads self-hosted sidecar allows public HTTPS, rejects metadata & private IPs
     expect(resolveAllowedGoogleAdsMcpUrl('live', 'https://ads-mcp.company.example/mcp')).toBe('https://ads-mcp.company.example/mcp');
@@ -301,11 +315,21 @@ describe('UniversalRemoteMcpService — Loopback Streamable HTTP MCP + OAuth + D
     }
   });
 
+  it.each(['tt-ads-mcp-layer', 'tt-ads-mcp-flat'])('uses the official TikTok OAuth endpoints for %s', (server) => {
+    const endpoint = `https://business-api.tiktok.com/open_mcp/${server}`;
+    expect(resolveMcpOAuthEndpoints(OFFICIAL_MCP_PROFILES['tiktok-ads-mcp'], 'live', endpoint, {})).toEqual({
+      authorizeUrl: 'https://business-api.tiktok.com/portal/mcp-tt4b-authorize',
+      tokenUrl: `${endpoint}/oauth/token`,
+      dcrRegisterUrl: `${endpoint}/oauth/register`,
+    });
+  });
+
   it('completes Meta Ads MCP OAuth 2.1 + PKCE + RFC 8707 + 20-char client_conversation_id + grant bridge + Bearer flow', async () => {
     const wsStore = createInMemoryWorkspaceOAuthStore();
     await wsStore.put(ADMIN, 'meta', { clientId: 'meta_app_901', clientSecret: 'meta_sec_90123456', redirectBaseUrl: 'http://127.0.0.1:3000' });
     const { source } = createMemorySource();
     const broker = new AesGcmCredentialBroker(randomBytes(32));
+    const storeCredential = vi.spyOn(broker, 'store');
     const service = new UniversalRemoteMcpService({
       source, broker, workspaceConfig: wsStore, mcpCaller: callStreamableHttpMcp,
       env: { DEPLOYMENT_MODE: 'local', PUBLIC_BASE_URL: 'http://127.0.0.1:3000' },
@@ -344,9 +368,19 @@ describe('UniversalRemoteMcpService — Loopback Streamable HTTP MCP + OAuth + D
     const grantResources = await oauthFlow.discoverGrantResources(ADMIN, cb.grantId!);
     expect(grantResources.resources).toHaveLength(1);
     expect(grantResources.resources[0].resourceId).toBe('act_77001');
-    const activated = await oauthFlow.activateGrant(ADMIN, cb.grantId!, { resourceId: 'act_77001' });
+    await expect(oauthFlow.activateGrant(ADMIN, cb.grantId!, { resourceId: 'act_99999' })).rejects.toMatchObject({
+      code: 'OAUTH_RESOURCE_NOT_AUTHORIZED',
+      status: 403,
+      message: 'Selected resourceId is not in the provider-authorized resource list for this grant',
+    });
+    expect(source.createConnection).not.toHaveBeenCalled();
+    expect(storeCredential).not.toHaveBeenCalled();
+
+    const activated = await oauthFlow.activateGrant(ADMIN, cb.grantId!, { resourceId: ' act_77001 ' });
     expect(activated.status).toBe('ACTIVE');
     expect(activated.resourceId).toBe('act_77001');
+    expect(source.createConnection).toHaveBeenCalledOnce();
+    expect(storeCredential).toHaveBeenCalledOnce();
 
     // Direct System User Bearer discover does NOT store token, connect persists encrypted bundle
     const disc = await service.discover(ADMIN, 'meta-ads-mcp', { endpointUrl: `${baseUrl}/meta/mcp`, token: META_TOKEN });
@@ -360,7 +394,7 @@ describe('UniversalRemoteMcpService — Loopback Streamable HTTP MCP + OAuth + D
     expect(JSON.stringify(conn)).not.toContain(META_TOKEN);
   });
 
-  it('completes TikTok Ads MCP Automatic RFC 7591 DCR + OAuth 2.1 PKCE + SyncHandler read-only sync', async () => {
+  it('completes TikTok MCP DCR and OAuth, and reports unavailable synchronization', async () => {
     const wsStore = createInMemoryWorkspaceOAuthStore();
     const { source, connections } = createMemorySource();
     const broker = new AesGcmCredentialBroker(randomBytes(32));
@@ -374,6 +408,7 @@ describe('UniversalRemoteMcpService — Loopback Streamable HTTP MCP + OAuth + D
     expect(started.dcrUsed).toBe(true);
     expect(recorded.tiktokDcrBody).toMatchObject({ token_endpoint_auth_method: 'none', scope: 'mcp:tt4b' });
     const authParsed = new URL(started.authorizeUrl);
+    expect(authParsed.origin + authParsed.pathname).toBe(`${baseUrl}/tiktok/mcp/oauth/authorize/`);
     expect(authParsed.searchParams.get('client_id')).toBe('dcr_tiktok_public_client_99');
     expect(authParsed.searchParams.get('scope')).toBe('mcp:tt4b');
     expect(authParsed.searchParams.get('resource')).toBe(`${baseUrl}/tiktok/mcp`);
@@ -393,10 +428,13 @@ describe('UniversalRemoteMcpService — Loopback Streamable HTTP MCP + OAuth + D
     const storedConn = connections.get(activated.connectionId)!;
     expect(await handler.canHandle(ADMIN, storedConn)).toBe(true);
     const outcome = await handler.execute(ADMIN, storedConn);
-    expect(outcome).toMatchObject({ connectorId: 'tiktok-ads-mcp', state: 'COMPLETED', recordsAcquired: 1, completeness: 'UNKNOWN' });
+    expect(outcome).toMatchObject({
+      connectorId: 'tiktok-ads-mcp', state: 'FAILED', errorCode: 'SYNC_NOT_SUPPORTED', recordsAcquired: 0,
+      counts: { recordsPersisted: 0, newlyAdmitted: 0 }, completeness: 'UNKNOWN',
+    });
   });
 
-  it('supports Pancake Chat Bearer, Pancake POS X-Api-Key & Bearer, Google Ads Sidecar + FastMCP schema, and blocks secret echo', async () => {
+  it('qualifies Pancake Chat read-only headers, Pancake POS auth and Google Ads FastMCP schema', async () => {
     const { source } = createMemorySource();
     const broker = new AesGcmCredentialBroker(randomBytes(32));
     const service = new UniversalRemoteMcpService({
@@ -404,10 +442,28 @@ describe('UniversalRemoteMcpService — Loopback Streamable HTTP MCP + OAuth + D
       resolveRuntime: () => ({ deploymentMode: 'test', providerExecutionMode: 'synthetic', liveProvidersAuthorized: false }),
     });
 
-    // Pancake Chat Bearer
+    // Pancake Chat Page Token and explicit read-only header.
     const chatDisc = await service.discover(ADMIN, 'pancake-remote-mcp', { endpointUrl: `${baseUrl}/pancake-chat/mcp`, token: PANCAKE_CHAT_TOKEN });
     expect(chatDisc.resources[0]).toMatchObject({ resourceId: 'page-vn-01', resourceName: 'North Start Official Page' });
     expect(chatDisc.blockedToolNames).toEqual(['send_message']);
+    await expect(service.connect(ADMIN, 'pancake-remote-mcp', {
+      endpointUrl: `${baseUrl}/pancake-chat/mcp`, token: PANCAKE_CHAT_TOKEN, resourceId: 'foreign-page',
+    })).rejects.toMatchObject({ code: 'OAUTH_RESOURCE_NOT_AUTHORIZED' });
+    const chatConn = await service.connect(ADMIN, 'pancake-remote-mcp', {
+      endpointUrl: `${baseUrl}/pancake-chat/mcp`, token: PANCAKE_CHAT_TOKEN,
+      authHeaderMode: 'x-pancake-user-access-token', resourceId: 'page-vn-01',
+    });
+    const intake = vi.fn().mockResolvedValue({ disposition: 'stored' });
+    const chatSync = new PancakeMcpSyncHandler(new PancakeMcpConnectorService(
+      { ...source, intake }, broker, undefined,
+      () => ({ deploymentMode: 'test', providerExecutionMode: 'synthetic', liveProvidersAuthorized: false }),
+    ), broker);
+    const storedChat = await source.connection(ADMIN, chatConn.connectionId);
+    expect(await chatSync.canHandle(ADMIN, storedChat)).toBe(true);
+    expect(await chatSync.execute(ADMIN, storedChat)).toMatchObject({ counts: { recordsPersisted: 1 } });
+    expect(intake).toHaveBeenCalledExactlyOnceWith(ADMIN, chatConn.connectionId,
+      expect.objectContaining({ native: expect.objectContaining({ messageId: 'native-message' }) }),
+      { claimResponsibility: false });
 
     // Pancake POS X-Api-Key + Bearer
     const posDisc = await service.discover(ADMIN, 'pancake-pos-mcp', { endpointUrl: `${baseUrl}/pancake-pos/mcp`, authHeaderMode: 'x-api-key', token: PANCAKE_POS_KEY });

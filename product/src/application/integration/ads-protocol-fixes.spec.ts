@@ -73,8 +73,8 @@ function makeFakeSource(connId = '11111111-1111-4111-8111-111111111111'): OAuthS
 
 describe('Verified Ads / POS / Zalo Protocol Fixes', () => {
   describe('1. Google Ads API version, finite BETWEEN GAQL, MCP v0.0.6 tools, & MCC discovery', () => {
-    it('validates env-overridable Google Ads API version (default v21) and builds finite BETWEEN GAQL with conversions_value', () => {
-      expect(resolveGoogleAdsApiVersion({})).toBe('v21');
+    it('validates env-overridable Google Ads API version (default v24) and builds finite BETWEEN GAQL with conversions_value', () => {
+      expect(resolveGoogleAdsApiVersion({})).toBe('v24');
       expect(resolveGoogleAdsApiVersion({ GOOGLE_ADS_API_VERSION: 'v22' })).toBe('v22');
       for (const bad of ['v1', 'v21.0', 'v21/../evil', '18', 'v210']) {
         expect(() => resolveGoogleAdsApiVersion({ GOOGLE_ADS_API_VERSION: bad })).toThrow(/INPUT_INVALID/);
@@ -111,10 +111,10 @@ describe('Verified Ads / POS / Zalo Protocol Fixes', () => {
             }),
           };
         }
-        if (url.includes('/v21/customers:listAccessibleCustomers')) {
+        if (url.includes('/v24/customers:listAccessibleCustomers')) {
           return { ok: true, status: 200, json: async () => ({ resourceNames: ['customers/1000000001'] }) };
         }
-        if (url.includes('/v21/customers/1000000001/googleAds:search')) {
+        if (url.includes('/v24/customers/1000000001/googleAds:search')) {
           const body = JSON.parse(String(init?.body ?? '{}')) as { query?: string };
           if (body.query?.includes('FROM customer LIMIT 1')) {
             return {
@@ -158,7 +158,7 @@ describe('Verified Ads / POS / Zalo Protocol Fixes', () => {
       const grant = await service.handleCallback({
         connectorId: 'google-ads-oauth', code: 'gc-mcc', state: authUrl.searchParams.get('state')!, actor: ADMIN,
       });
-      const disc = await service.discoverGrantResources(ADMIN, grant.grantId, { developerToken: 'DEV_TOK_MCC_1234' });
+      const disc = await service.discoverGrantResources(ADMIN, grant.grantId);
       expect(disc.resources).toHaveLength(2);
       expect(disc.resources[0]).toMatchObject({
         resourceId: '1000000001', displayName: 'North Start MCC',

@@ -209,7 +209,7 @@ export class MetaLeadAdsConnectorService {
   /** Acquires Lead Ads submissions from `/{pageId}/leadgen_forms` and `/{formId}/leads` (`leads_retrieval` scope). */
   async syncLeadgenForms(ctx: AuthContext | null, connectionId: string, input: SyncMetaLeadAdsInput = {}): Promise<MetaLeadAdsSyncResult> {
     const actor = this.requireAdmin(ctx);
-    const executionMode = this.requireExecutionMode(actor, ['sync', 'read']);
+    const executionMode = this.requireExecutionMode(actor, ['sync']);
     this.validateConnectionId(connectionId);
     const limit = input.limit ?? 20;
     if (!Number.isSafeInteger(limit) || limit < 1 || limit > MAX_FORMS_PER_SYNC) {

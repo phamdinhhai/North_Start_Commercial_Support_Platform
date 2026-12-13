@@ -49,6 +49,32 @@ describe('BrowserSessionController — §3.1 runtime identity & §11 RP-initiate
     }
   });
 
+  it('projects scoped Pancake Inbox availability without enabling the operational source flag', async () => {
+    process.env.DEPLOYMENT_MODE = 'local';
+    process.env.AUTH_MODE = 'oidc';
+    process.env.PROVIDER_EXECUTION_MODE = 'disabled';
+    delete process.env.OIDC_FIXTURE_IDP;
+    const context = { workspaceId: 'ws-pilot', userId: 'user-pilot', role: 'sales' as const, isDemo: false };
+    const sessionContext = vi.fn(() => context);
+    const sessions: BrowserSessionPort = {
+      enabled: true, begin: vi.fn(), complete: vi.fn(), prepare: vi.fn(), logout: vi.fn(),
+      view: vi.fn(() => ({ authenticated: true, loginAvailable: true, context: sessionContext() })),
+    };
+    const source = { hasScopedPancakeInbox: vi.fn().mockResolvedValueOnce(true).mockRejectedValueOnce(new Error('storage unavailable')) };
+    const controller = new BrowserSessionController(sessions, { resolve: () => context }, false, false, undefined, undefined, false, undefined, source);
+    const spy = createReplySpy();
+    await controller.session({}, spy.reply);
+    expect(spy.getResult().body).toMatchObject({ sourceIntegration: false, scopedPancakeInbox: true });
+    expect(source.hasScopedPancakeInbox).toHaveBeenCalledWith(context);
+
+    await controller.session({}, spy.reply);
+    expect(spy.getResult().body).toMatchObject({ sourceIntegration: false, scopedPancakeInbox: false });
+    sessionContext.mockReturnValueOnce({ ...context, workspaceId: 'foreign' });
+    await controller.session({}, spy.reply);
+    expect(spy.getResult().body).toMatchObject({ sourceIntegration: false, scopedPancakeInbox: false });
+    expect(source.hasScopedPancakeInbox).toHaveBeenCalledTimes(2);
+  });
+
   it('keeps POST /v1/auth/logout backward compatible (204 + X-OIDC-End-Session-Supported header)', async () => {
     const sessions: BrowserSessionPort = {
       enabled: true,

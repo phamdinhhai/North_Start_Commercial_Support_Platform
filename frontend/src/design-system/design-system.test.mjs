@@ -47,6 +47,7 @@ test('navigation matrix hides unauthorized destinations for Viewer and Sales whi
   assert.ok(navigationSrc.includes("to: '/integrations'") && navigationSrc.includes('isVisible: isManagerOrAdmin'));
   assert.ok(navigationSrc.includes("to: '/tasks'") && navigationSrc.includes('isVisible: isOperator'));
   assert.ok(navigationSrc.includes("to: '/pipeline'") && navigationSrc.includes('isVisible: isOperator'));
+  assert.ok(navigationSrc.includes("to: '/products', label: 'Sản phẩm & Dịch vụ', group: 'sales', icon: 'products', isVisible: () => true"));
   assert.ok(navigationSrc.includes("to: '/customers'") && navigationSrc.includes('isVisible: isOperator'));
   assert.ok(navigationSrc.includes("to: '/ads'") && navigationSrc.includes('isVisible: canViewAdsOrRevenue'));
   assert.ok(navigationSrc.includes("to: '/intelligence', label: 'Doanh thu & Đối soát', group: 'intelligence', icon: 'intelligence', isVisible: isManagerOrAdmin"));

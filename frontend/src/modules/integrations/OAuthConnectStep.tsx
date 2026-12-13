@@ -128,14 +128,10 @@ export function OAuthConnectStep({
   const [discovering, setDiscovering] = useState(false);
   const [activating, setActivating] = useState(false);
   const [cancelling, setCancelling] = useState(false);
-  const [developerToken, setDeveloperToken] = useState('');
   const [loginCustomerId, setLoginCustomerId] = useState('');
   const [actionError, setActionError] = useState<RecoveryErrorState | null>(null);
 
   const isGoogleAds = connectorId === 'google-ads-oauth';
-  const requiresDeveloperToken = status
-    ? status.additionalCredentialsRequired.includes('developerToken')
-    : isGoogleAds;
   const effectiveRevision = appConfigRevision + localAppRevision;
   const primaryCtaLabel = PRIMARY_OAUTH_CTA[connectorId] ?? 'Tiếp tục đăng nhập';
 
@@ -167,17 +163,14 @@ export function OAuthConnectStep({
     };
   }, [connectorId, pendingGrantId, onShowTokenFallback, effectiveRevision]);
 
-  const loadGrantResources = useCallback(async (grantId: string, devTokenOverride?: string) => {
+  const loadGrantResources = useCallback(async (grantId: string) => {
     const ticket = northStart.generation;
     setDiscovering(true);
     setActionError(null);
     try {
-      const headers: Record<string, string> = {};
-      const devToken = (devTokenOverride ?? developerToken).trim();
-      if (devToken) headers['x-google-ads-developer-token'] = devToken;
       const response = await northStart.request<DiscoverResourcesResponse>(
         `/v1/integrations/oauth/grants/${encodeURIComponent(grantId)}/resources`,
-        { headers, redirectOnForbidden: false },
+        { redirectOnForbidden: false },
       );
       if (ticket !== northStart.generation) return;
       setResources(response.resources);
@@ -197,12 +190,12 @@ export function OAuthConnectStep({
     } finally {
       if (ticket === northStart.generation) setDiscovering(false);
     }
-  }, [developerToken]);
+  }, []);
 
   useEffect(() => {
-    if (!pendingGrantId || statusLoading || requiresDeveloperToken) return;
+    if (!pendingGrantId || statusLoading) return;
     void loadGrantResources(pendingGrantId);
-  }, [pendingGrantId, loadGrantResources, statusLoading, requiresDeveloperToken]);
+  }, [pendingGrantId, loadGrantResources, statusLoading]);
 
   async function startBrowserOAuth() {
     if (starting || providerExecutionDisabled) return;
@@ -226,15 +219,10 @@ export function OAuthConnectStep({
       setActionError({ guide: resolveEpxErrorRecovery('INPUT_REQUIRED', 'Vui lòng chọn tài khoản hoặc Trang cần kết nối.') });
       return;
     }
-    if (requiresDeveloperToken && !developerToken.trim()) {
-      setActionError({ guide: resolveEpxErrorRecovery('INPUT_REQUIRED', 'Google Ads yêu cầu nhập Developer Token trước khi kích hoạt kết nối.') });
-      return;
-    }
     setActivating(true);
     setActionError(null);
     try {
       const additionalCredentials: Record<string, string> = {};
-      if (requiresDeveloperToken) additionalCredentials.developerToken = developerToken.trim();
       if (isGoogleAds && loginCustomerId.trim()) additionalCredentials.loginCustomerId = loginCustomerId.trim();
       const activated = await northStart.request<ActivateGrantResponse>(
         `/v1/integrations/oauth/grants/${encodeURIComponent(pendingGrantId)}/activate`,
@@ -247,7 +235,6 @@ export function OAuthConnectStep({
           redirectOnForbidden: false,
         },
       );
-      setDeveloperToken('');
       setLoginCustomerId('');
       onClearGrant();
       onActivated({
@@ -279,7 +266,6 @@ export function OAuthConnectStep({
     } catch {
       // Grant may already have expired; clear local pending state cleanly.
     } finally {
-      setDeveloperToken('');
       setLoginCustomerId('');
       setResources([]);
       setSelectedResourceId('');
@@ -302,20 +288,6 @@ export function OAuthConnectStep({
 
           {isGoogleAds && (
             <div className="space-y-2.5 rounded-lg border bg-muted/20 p-3">
-              {requiresDeveloperToken && (
-                <div className="space-y-1">
-                  <Label htmlFor="oauth-gads-dev-token">Google Ads Developer Token *</Label>
-                  <Input
-                    id="oauth-gads-dev-token"
-                    type="password"
-                    autoComplete="off"
-                    value={developerToken}
-                    onChange={(event) => setDeveloperToken(event.target.value)}
-                    placeholder="Nhập Google Ads Developer Token"
-                    disabled={activating || cancelling}
-                  />
-                </div>
-              )}
               <div className="space-y-1">
                 <Label htmlFor="oauth-gads-login-cid">Login Customer ID / MCC (tùy chọn)</Label>
                 <Input
@@ -330,8 +302,8 @@ export function OAuthConnectStep({
                 type="button"
                 variant="outline"
                 size="sm"
-                disabled={discovering || activating || (requiresDeveloperToken && !developerToken.trim())}
-                onClick={() => void loadGrantResources(pendingGrantId, developerToken)}
+                disabled={discovering || activating}
+                onClick={() => void loadGrantResources(pendingGrantId)}
               >
                 <RefreshCw className={`mr-1.5 size-3.5 ${discovering ? 'animate-spin' : ''}`} aria-hidden="true" />
                 {discovering ? 'Đang tải danh sách tài khoản…' : 'Tải danh sách tài khoản'}

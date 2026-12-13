@@ -15,7 +15,7 @@ import type { SourceIntegrationService } from '../source-integration/source-inte
 import { AdsConnectorDestinationBridge, formatAdsSyncNextAction, type AdsBridgePersistResult } from './ads-connector-destination.bridge';
 import { AesGcmCredentialBroker, deriveCustodyKeyFromEnv } from './aes-gcm-credential-broker';
 import { buildGoogleAdsReportingGaql, GOOGLE_ADS_REPORTING_SELECT_FIELDS } from './ads-protocol-helpers';
-import { isForbiddenSelfHostedMcpHost } from './official-mcp-profiles';
+import { isForbiddenSelfHostedMcpHost, resolveOperatorGoogleAdsMcpSidecarUrl } from './official-mcp-profiles';
 import { resolveScopedConnectorExecutionMode, type ScopedPilotReadOperation } from './provider-scoped-activation';
 import {
   defaultGoogleAdsFetcher, normalizeGoogleAdsCustomerId, type GoogleAdsConnectorSourcePort,
@@ -51,7 +51,7 @@ export class GoogleAdsMcpConnectorError extends Error {
   }
 }
 
-export interface ConnectGoogleAdsMcpInput { readonly customerId: string; readonly mcpServerUrl: string; readonly mcpToken: string; readonly loginCustomerId?: string; }
+export interface ConnectGoogleAdsMcpInput { readonly customerId: string; readonly mcpServerUrl?: string; readonly mcpToken: string; readonly loginCustomerId?: string; }
 export interface RotateGoogleAdsMcpInput { readonly mcpToken: string; readonly mcpServerUrl?: string; readonly expectedVersion?: number; }
 export interface SyncGoogleAdsMcpInput { readonly limit?: number; readonly toolName?: string; readonly loginCustomerId?: string; }
 export interface GoogleAdsMcpDiscoveredTool { readonly name: string; readonly description: string | null; readonly readOnly: true; }
@@ -97,12 +97,19 @@ const SYNC_ERROR_MAP: Readonly<Record<string, [IntegrationSyncError['code'], num
   CONNECTION_NOT_FOUND: ['CONNECTION_NOT_FOUND', 404], SOURCE_INTEGRATION_DISABLED: ['SOURCE_INTEGRATION_DISABLED', 404],
 };
 
-/** SSRF-safe Google Ads MCP URL validator (synthetic: loopback; live: official Google Ads or admin-configured public HTTPS sidecar, blocking cloud metadata/private hosts). */
-export function resolveAllowedGoogleAdsMcpUrl(executionMode: Exclude<ProviderExecutionMode, 'disabled'>, rawUrl: unknown): string {
-  if (typeof rawUrl !== 'string') throw new GoogleAdsMcpConnectorError('BASE_URL_NOT_ALLOWED', 400, 'mcpServerUrl must be a string');
-  const candidate = rawUrl.trim();
+/** SSRF-safe Google Ads MCP URL validator (synthetic: loopback; live: operator-configured managed sidecar or public HTTPS sidecar, blocking Google-hosted/metadata/private hosts). */
+export function resolveAllowedGoogleAdsMcpUrl(
+  executionMode: Exclude<ProviderExecutionMode, 'disabled'>,
+  rawUrl?: unknown,
+  env: NodeJS.ProcessEnv = process.env,
+  runtime?: Pick<RuntimeClassification, 'deploymentMode' | 'providerExecutionMode'>,
+): string {
+  const operatorSidecar = resolveOperatorGoogleAdsMcpSidecarUrl(env, runtime);
+  const candidate = typeof rawUrl === 'string' && rawUrl.trim()
+    ? rawUrl.trim()
+    : (rawUrl === undefined || rawUrl === '' ? (operatorSidecar ?? '') : '');
   if (!candidate || candidate.length > 512 || /[\x00-\x1f\x7f\\]/.test(candidate) || /\.\.|%2e%2e/i.test(candidate)) {
-    throw new GoogleAdsMcpConnectorError('BASE_URL_NOT_ALLOWED', 400, 'mcpServerUrl contains invalid characters or traversal');
+    throw new GoogleAdsMcpConnectorError('BASE_URL_NOT_ALLOWED', 400, 'mcpServerUrl is required or invalid');
   }
   let parsed: URL;
   try { parsed = new URL(candidate); } catch { throw new GoogleAdsMcpConnectorError('BASE_URL_NOT_ALLOWED', 400, 'Invalid mcpServerUrl format'); }
@@ -115,6 +122,7 @@ export function resolveAllowedGoogleAdsMcpUrl(executionMode: Exclude<ProviderExe
     }
     return parsed.toString();
   }
+  if (operatorSidecar && parsed.toString() === operatorSidecar) return operatorSidecar;
   if (parsed.protocol !== 'https:' || isForbiddenSelfHostedMcpHost(parsed.hostname)) {
     throw new GoogleAdsMcpConnectorError('BASE_URL_NOT_ALLOWED', 400, 'Live mode only allows public HTTPS operator-hosted Google Ads MCP sidecar origins (no fabricated Google-hosted MCP endpoint)');
   }
@@ -145,6 +153,7 @@ export class GoogleAdsMcpConnectorService {
     private readonly bindingRecorder: GoogleAdsLiveBindingRecorder | null = null,
     destinationBridge: AdsConnectorDestinationBridge | null = null,
     private readonly remoteRead?: GovernedMcpRead,
+    private readonly env: NodeJS.ProcessEnv = process.env,
   ) {
     this.destinationBridge = destinationBridge ?? new AdsConnectorDestinationBridge(null, null);
   }
@@ -153,7 +162,7 @@ export class GoogleAdsMcpConnectorService {
     const actor = this.requireAdmin(ctx);
     const executionMode = this.requireExecutionMode(actor, ['validate', 'read']);
     const customerId = this.validateCustomerId(input?.customerId);
-    const mcpServerUrl = resolveAllowedGoogleAdsMcpUrl(executionMode, input?.mcpServerUrl);
+    const mcpServerUrl = resolveAllowedGoogleAdsMcpUrl(executionMode, input?.mcpServerUrl, this.env, this.safeRuntime());
     const mcpToken = this.validateToken(input?.mcpToken);
 
     await this.probeReadOnlyToolsList(mcpServerUrl, mcpToken);
@@ -189,7 +198,7 @@ export class GoogleAdsMcpConnectorService {
     const connection = await this.loadActiveConnection(actor, connectionId);
     this.assertConnectionExecutionMode(connection, executionMode);
     const lease = await this.resolveLease(actor, connection, 'validate', executionMode);
-    const mcpServerUrl = resolveAllowedGoogleAdsMcpUrl(executionMode, input?.mcpServerUrl ?? lease.bundle.mcpServerUrl);
+    const mcpServerUrl = resolveAllowedGoogleAdsMcpUrl(executionMode, input?.mcpServerUrl ?? lease.bundle.mcpServerUrl, this.env, this.safeRuntime());
     await this.probeReadOnlyToolsList(mcpServerUrl, mcpToken);
 
     const nextBundle: McpTokenBundle = { strategy: 'mcp-token', mcpServerUrl, mcpToken, pageId: connection.pageId };
@@ -232,7 +241,7 @@ export class GoogleAdsMcpConnectorService {
     const connection = await this.loadActiveConnection(actor, connectionId);
     this.assertConnectionExecutionMode(connection, executionMode);
     const lease = await this.resolveLease(actor, connection, 'read', executionMode);
-    const mcpServerUrl = resolveAllowedGoogleAdsMcpUrl(executionMode, lease.bundle.mcpServerUrl);
+    const mcpServerUrl = resolveAllowedGoogleAdsMcpUrl(executionMode, lease.bundle.mcpServerUrl, this.env, this.safeRuntime());
     const rawTools = await this.probeReadOnlyToolsList(mcpServerUrl, lease.bundle.mcpToken);
 
     const allowedTools: GoogleAdsMcpDiscoveredTool[] = [];
@@ -254,7 +263,7 @@ export class GoogleAdsMcpConnectorService {
 
   async syncCampaigns(ctx: AuthContext | null, connectionId: string, input: SyncGoogleAdsMcpInput = {}): Promise<GoogleAdsMcpSyncResult> {
     const actor = this.requireAdmin(ctx);
-    const executionMode = this.requireExecutionMode(actor, ['sync', 'read']);
+    const executionMode = this.requireExecutionMode(actor, ['sync']);
     this.validateConnectionId(connectionId);
     const limit = input.limit ?? 20;
     if (!Number.isSafeInteger(limit) || limit < 1 || limit > MAX_CAMPAIGNS_PER_SYNC) {
@@ -264,7 +273,7 @@ export class GoogleAdsMcpConnectorService {
     const connection = await this.loadActiveConnection(actor, connectionId);
     this.assertConnectionExecutionMode(connection, executionMode);
     const lease = await this.resolveLease(actor, connection, 'sync', executionMode);
-    const mcpServerUrl = resolveAllowedGoogleAdsMcpUrl(executionMode, lease.bundle.mcpServerUrl);
+    const mcpServerUrl = resolveAllowedGoogleAdsMcpUrl(executionMode, lease.bundle.mcpServerUrl, this.env, this.safeRuntime());
 
     const storedLoginCustomerId = (lease.bundle as McpTokenBundle & { readonly loginCustomerId?: string }).loginCustomerId;
     const loginCustomerId = input.loginCustomerId ? this.validateCustomerId(input.loginCustomerId) : storedLoginCustomerId;
@@ -339,10 +348,13 @@ export class GoogleAdsMcpConnectorService {
     if (ctx.isDemo || ctx.role !== 'admin') throw new GoogleAdsMcpConnectorError('FORBIDDEN', 403);
     return ctx;
   }
+  private safeRuntime(): Pick<RuntimeClassification, 'deploymentMode' | 'providerExecutionMode'> | undefined {
+    try { return this.resolveRuntime(); } catch { return undefined; }
+  }
   private requireExecutionMode(actor: AuthContext, operations: readonly ScopedPilotReadOperation[]): Exclude<ProviderExecutionMode, 'disabled'> {
     try {
       const resolved = resolveScopedConnectorExecutionMode(this.resolveRuntime(), {
-        workspaceId: actor.workspaceId, connectorId: GOOGLE_ADS_MCP_CONNECTOR_ID, operations, now: this.now(),
+        workspaceId: actor.workspaceId, connectorId: GOOGLE_ADS_MCP_CONNECTOR_ID, operations, env: this.env, now: this.now(),
       });
       if (!resolved) throw new GoogleAdsMcpConnectorError('PROVIDER_EXECUTION_DISABLED', 403, 'Provider execution is disabled');
       return resolved;

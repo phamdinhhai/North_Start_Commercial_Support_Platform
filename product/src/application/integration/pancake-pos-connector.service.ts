@@ -215,7 +215,7 @@ export class PancakePosConnectorService {
 
   async syncShopContext(ctx: AuthContext | null, connectionId: string, input: SyncPancakePosInput = {}): Promise<PancakePosSyncResult> {
     const actor = this.requireAdmin(ctx);
-    const executionMode = this.requireExecutionMode(actor, ['sync', 'read']);
+    const executionMode = this.requireExecutionMode(actor, ['sync']);
     this.validateConnectionId(connectionId);
     const limit = input.limit ?? 20;
     if (!Number.isSafeInteger(limit) || limit < 1 || limit > MAX_RECORDS_PER_SYNC) {

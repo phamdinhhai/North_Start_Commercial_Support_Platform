@@ -226,7 +226,7 @@ export function buildLocalEnvTemplate(existing = {}, processEnv = {}) {
   const lines = [
     '# Local-only North Start runtime environment (NEVER COMMIT — restrict to owner 0600)',
     `PORT=${port}`, `NODE_ENV=${m.NODE_ENV ?? 'development'}`, `DEPLOYMENT_MODE=${m.DEPLOYMENT_MODE ?? 'local'}`,
-    `PILOT_STORE_MODE=${m.PILOT_STORE_MODE ?? 'postgres'}`, `PROVIDER_EXECUTION_MODE=${m.PROVIDER_EXECUTION_MODE ?? 'live'}`,
+    `PILOT_STORE_MODE=${m.PILOT_STORE_MODE ?? 'postgres'}`, `PROVIDER_EXECUTION_MODE=${m.PROVIDER_EXECUTION_MODE ?? 'disabled'}`,
     `AUTH_MODE=${m.AUTH_MODE ?? 'oidc'}`, 'AUTH_DEV_UNSIGNED_TOKENS=false', 'DEMO_WORKSPACES=false',
     `OIDC_BROWSER_ENABLED=${m.OIDC_BROWSER_ENABLED ?? 'true'}`, `OIDC_BROWSER_ORIGIN=${origin}`,
     `OIDC_ISSUER=${issuer}`, `OIDC_AUDIENCE=${m.OIDC_AUDIENCE ?? 'north-start-api'}`,

@@ -10,6 +10,20 @@ export type SourceRoute =
   | 'google-ads-live' | 'tiktok-ads-live' | 'meta-ads-live'
   | 'pancake-page-api' | 'pancake-pos-api' | 'meta-page-api' | 'zalo-oa-api' | 'zalo-personal-companion'
   | 'hubspot-private-app' | 'hubspot-oauth';
+/** Live connection classification only; this does not authorize conversation intake. */
+export const LIVE_SOURCE_CONNECTION_ROUTES: ReadonlySet<SourceRoute> = new Set<SourceRoute>([
+  'google-ads-live', 'tiktok-ads-live', 'meta-ads-live',
+  'pancake-page-api', 'pancake-pos-api', 'meta-page-api', 'zalo-oa-api',
+  'zalo-personal-companion', 'hubspot-private-app', 'hubspot-oauth',
+]);
+export const KNOWN_SOURCE_ROUTES: ReadonlySet<SourceRoute> = new Set<SourceRoute>([
+  'pancake-synthetic', 'meta-page-synthetic', 'zalo-oa-synthetic', 'zalo-personal-synthetic',
+  'google-ads-synthetic', 'tiktok-ads-synthetic', 'meta-ads-synthetic', 'hubspot-synthetic',
+  'google-ads-reporting', 'tiktok-ads-reporting', 'meta-ads-reporting',
+  ...LIVE_SOURCE_CONNECTION_ROUTES,
+]);
+export const isKnownSourceRoute = (route: string): route is SourceRoute => KNOWN_SOURCE_ROUTES.has(route as SourceRoute);
+
 export type SourceAuthority = 'synthetic_fixture' | 'authorized_live_api';
 export type SourceConnectionHealth = 'SYNTHETIC_ONLY' | 'LIVE_READ_ONLY';
 export type SourceNativeSystem = 'meta' | 'pancake' | 'zalo-oa' | 'zalo-personal';
@@ -74,17 +88,20 @@ export interface SourceConversationMessage { readonly messageId: string | null; 
 export interface SourceConversationLead { readonly leadId: string; readonly displayName: string; readonly status: string }
 export interface SourceConversation { readonly canonicalId: string; readonly conversationId: string; readonly connectionId: string; readonly pageId: string | null; readonly provider: SourceProvider | null; readonly messages: readonly SourceConversationMessage[]; readonly associatedLeads?: readonly SourceConversationLead[]; readonly associationState?: 'known' | 'none' | 'partial'; readonly messageHistoryLimit?: number; readonly messageHistoryTruncated?: boolean; readonly completeness: 'UNKNOWN'; readonly verification: 'UNVERIFIED' }
 export interface SourceConversationPage { readonly items: readonly SourceConversation[]; readonly nextCursor: string | null }
+export type PancakeInboxConnector = 'pancake-page-token-api' | 'pancake-remote-mcp';
 export interface SourceConversationQuery extends SourceEvidencePageOptions {
   readonly conversationId?: string;
   readonly pageId?: string;
   readonly connectionId?: string;
   readonly provider?: SourceProvider;
   readonly actorRole?: AuthContext['role'];
+  readonly scopedPancakeConnectors?: readonly PancakeInboxConnector[];
 }
 export interface SourceIntegrationStore {
   getConnection?(workspaceId: string, id: string): Promise<SourceConnection | null>;
   evidencePage?(workspaceId: string, leadId: string, actorId: string, options?: SourceEvidencePageOptions): Promise<SourceEvidencePage>;
   conversationPage?(workspaceId: string, actorId: string, options?: SourceConversationQuery): Promise<SourceConversationPage>;
+  hasScopedPancakeInbox?(workspaceId: string, connectors: readonly PancakeInboxConnector[]): Promise<boolean>;
   recordConversationContextAccess?(ctx: AuthContext, scope: Pick<SourceConversation, 'conversationId' | 'connectionId' | 'pageId' | 'provider'>, count: number): Promise<void>;
   createConnection(ctx: AuthContext, input: Pick<SourceConnection, 'provider' | 'route' | 'pageId'>): Promise<SourceConnection>;
   revokeConnection(ctx: AuthContext, id: string): Promise<SourceConnection>;

@@ -3,7 +3,7 @@
  * GAQL builders, bounded date/epoch window chunkers, and naive-timestamp parsers.
  */
 
-export const DEFAULT_GOOGLE_ADS_API_VERSION = 'v21';
+export const DEFAULT_GOOGLE_ADS_API_VERSION = 'v24';
 export const DEFAULT_META_GRAPH_API_VERSION = 'v22.0';
 export const PANCAKE_POS_AUTH_ERROR_CODE = 105;
 export const PANCAKE_POS_MAX_WINDOW_SECONDS = 7 * 86_400;
@@ -27,7 +27,6 @@ export const TIKTOK_REPORT_METRICS: readonly string[] = Object.freeze([
   'clicks',
   'spend',
   'conversion',
-  'total_complete_payment_value',
   'cpc',
   'cpm',
   'ctr',

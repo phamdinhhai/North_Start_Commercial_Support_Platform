@@ -1,5 +1,6 @@
 import type { ProviderExecutionMode, RuntimeClassification } from '../../ports/runtime-policy';
-import type { SourceRoute } from '../../ports/source-observation';
+import { isKnownSourceRoute, LIVE_SOURCE_CONNECTION_ROUTES, type SourceProvider, type SourceRoute } from '../../ports/source-observation';
+export { LIVE_SOURCE_CONNECTION_ROUTES } from '../../ports/source-observation';
 import { DEFAULT_COMPOSED_CONNECTOR_IDS } from './connector-registry';
 
 export const PROVIDER_READ_PILOT_ALLOWLIST_ENV = 'PROVIDER_READ_PILOT_ALLOWLIST_JSON';
@@ -22,23 +23,9 @@ const WORKSPACE_ID_RE = /^[A-Za-z0-9][A-Za-z0-9._:@-]{0,127}$/u;
 const ISO_TIMESTAMP_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?(?:Z|[+-]\d{2}:\d{2})$/u;
 const MAX_ALLOWLIST_ENTRIES = 100;
 
-/** Authoritative set of non-synthetic live source_connection routes. */
-export const LIVE_SOURCE_CONNECTION_ROUTES: ReadonlySet<SourceRoute> = new Set<SourceRoute>([
-  'google-ads-live',
-  'tiktok-ads-live',
-  'meta-ads-live',
-  'pancake-page-api',
-  'pancake-pos-api',
-  'meta-page-api',
-  'zalo-oa-api',
-  'zalo-personal-companion',
-  'hubspot-private-app',
-  'hubspot-oauth',
-]);
-
 /** Returns true when a source_connection route represents a synthetic/fixture route. */
 export function isSyntheticSourceRoute(route: string): boolean {
-  return !LIVE_SOURCE_CONNECTION_ROUTES.has(route as SourceRoute);
+  return isKnownSourceRoute(route) && !LIVE_SOURCE_CONNECTION_ROUTES.has(route);
 }
 
 export interface ScopedReadPilotEntry {
@@ -355,6 +342,63 @@ export function hasAnyActiveScopedReadPilot(
   for (const entry of parsed.entries) {
     if (entry.expiresAt !== null && Date.parse(entry.expiresAt) <= nowMs) continue;
     if (operations.some((op) => entry.operations.includes(op))) return true;
+  }
+  return false;
+}
+
+const LIVE_ROUTE_CONNECTOR_MAP: Readonly<Record<string, readonly string[]>> = Object.freeze({
+  'pancake:pancake-page-api': Object.freeze(['pancake-page-token-api', 'pancake-remote-mcp']),
+  'pancake:pancake-pos-api': Object.freeze(['pancake-pos-api', 'pancake-pos-mcp']),
+  'meta-ads:meta-ads-live': Object.freeze(['meta-ads-oauth', 'meta-system-user-token', 'meta-ads-mcp']),
+  'meta-page:meta-page-api': Object.freeze(['meta-lead-ads-oauth']),
+  'google-ads:google-ads-live': Object.freeze(['google-ads-oauth', 'google-ads-mcp', 'google-ads-service-account']),
+  'tiktok-ads:tiktok-ads-live': Object.freeze(['tiktok-ads-oauth', 'tiktok-ads-mcp']),
+  'zalo-oa:zalo-oa-api': Object.freeze(['zalo-oa-oauth']),
+  // Policy-restricted: Zalo Personal Companion is NEVER auto-opened via scoped read pilot.
+  'zalo-personal:zalo-personal-companion': Object.freeze([]),
+  'hubspot:hubspot-oauth': Object.freeze(['hubspot-oauth']),
+  'hubspot:hubspot-private-app': Object.freeze(['hubspot-private-app']),
+});
+
+/** Maps an authoritative live `(provider, route)` pair to its governed connector IDs. */
+export function connectorIdsForLiveSourceRoute(
+  provider: SourceProvider,
+  route: SourceRoute,
+): readonly string[] {
+  return LIVE_ROUTE_CONNECTOR_MAP[`${provider}:${route}`] ?? Object.freeze([]);
+}
+
+/**
+ * Evaluates whether a live source_connection `(workspaceId, provider, route)` is authorized
+ * under `PROVIDER_READ_PILOT_ALLOWLIST_JSON` while global `PROVIDER_EXECUTION_MODE=disabled`.
+ * Never authorizes synthetic routes, policy-restricted routes, non-disabled modes, or write ops.
+ */
+export function isScopedReadPilotLiveRouteAllowed(input: {
+  readonly workspaceId: string;
+  readonly provider: SourceProvider;
+  readonly route: SourceRoute;
+  readonly operations?: readonly ScopedPilotReadOperation[];
+  readonly env?: NodeJS.ProcessEnv;
+  readonly now?: Date;
+  readonly runtime?: ScopedActivationRuntime;
+}): boolean {
+  if (input.runtime && input.runtime.providerExecutionMode !== 'disabled') return false;
+  if (isSyntheticSourceRoute(input.route)) return false;
+  const connectorIds = connectorIdsForLiveSourceRoute(input.provider, input.route);
+  if (connectorIds.length === 0) return false;
+  const operations = input.operations ?? ALLOWED_SCOPED_PILOT_OPERATIONS;
+  for (const connectorId of connectorIds) {
+    for (const operation of operations) {
+      const decision = evaluateScopedReadPilot({
+        workspaceId: input.workspaceId,
+        connectorId,
+        operation,
+        env: input.env,
+        now: input.now,
+        runtime: input.runtime,
+      });
+      if (decision.allowed) return true;
+    }
   }
   return false;
 }

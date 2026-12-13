@@ -8,7 +8,7 @@ import { Label } from '@/components/ui/label';
 import { northStart, NorthStartPermissionProvider, useSession } from '@/providers/north-start';
 import type { DiscoveredPancakePage } from '@/api/crm-types';
 import type { ConnectorManifest, ProviderCatalogEntry } from './ProviderCatalog';
-import { clearSecretFieldValues, ConnectorFieldInput, initialFieldValues, resolveAccountId, syntheticProfileByConnector, syntheticProfileByProvider } from './ConnectorFieldInput';
+import { clearSecretFieldValues, ConnectorFieldInput, initialFieldValues, resolveAccountId, sanitizeConnectorField, syntheticProfileByConnector, syntheticProfileByProvider } from './ConnectorFieldInput';
 import {
   DIRECT_CREDENTIAL_CONNECTORS, formatConnectError, resolveValidatedResourceId,
   type DirectConnectResult, type IntegrationSyncResult,
@@ -24,7 +24,7 @@ import { isUniversalMcpConnector } from './mcp-connect-helpers';
 import { UniversalMcpWizardPanel } from './UniversalMcpWizardPanel';
 import { EPX_METHOD_BUSINESS_LABELS, EPX_SYNC_WINDOWS, resolveEpxErrorRecovery } from './epx-profiles';
 import { EpxErrorRecoveryCard, extractErrorCode, type WorkspaceAppConfigSummary } from './EpxInlineAppConfig';
-import { isConnectorExecutionBlocked, type IntegrationEligibilityResponse } from './epx-eligibility';
+import { findEligibleAlternativeConnectors, isConnectorExecutionBlocked, resolveRecommendedConnectorId, type IntegrationEligibilityResponse } from './epx-eligibility';
 import { IntegrationGuideDrawer } from './IntegrationGuideDrawer';
 
 const PANCAKE_PAGE_TOKEN_CONNECTOR_ID = 'pancake-page-token-api';
@@ -47,11 +47,14 @@ export interface ConnectWizardProps {
   readonly provider: ProviderCatalogEntry; readonly initialConnectorId?: string;
   readonly initialOAuthGrantId?: string | null; readonly environment: 'isolated-synthetic' | 'pilot' | 'production';
   readonly eligibility?: IntegrationEligibilityResponse | null;
+  readonly eligibilityLoading?: boolean;
+  readonly onRecheckEligibility?: () => void;
   readonly onClose: () => void; readonly onConnected: () => void;
 }
 
 export function ConnectWizard({
-  provider, initialConnectorId, initialOAuthGrantId = null, environment, eligibility = null, onClose, onConnected,
+  provider, initialConnectorId, initialOAuthGrantId = null, environment, eligibility = null,
+  eligibilityLoading = false, onRecheckEligibility, onClose, onConnected,
 }: ConnectWizardProps) {
   const { session } = useSession();
   const isAdmin = NorthStartPermissionProvider.canAdmin(session);
@@ -65,12 +68,21 @@ export function ConnectWizard({
 
   const defaultConnector = useMemo(() => {
     if (initialConnectorId) { const explicit = connectors.find(c => c.connectorId === initialConnectorId); if (explicit) return explicit; }
+    const dynamicId = resolveRecommendedConnectorId({
+      showcaseKey: initialCapability?.id,
+      providerId: provider.id,
+      defaultConnectorId: initialCapability?.recommendedConnectorId,
+      availableConnectorIds: (initialCapability ? connectors.filter(c => initialCapability.connectorIds.includes(c.connectorId)) : connectors).map(c => c.connectorId),
+      eligibility,
+      environment,
+    });
+    if (dynamicId) { const found = connectors.find(c => c.connectorId === dynamicId); if (found) return found; }
     if (initialCapability) {
       return connectors.find(c => c.connectorId === initialCapability.recommendedConnectorId)
         ?? connectors.find(c => initialCapability.connectorIds.includes(c.connectorId)) ?? connectors[0];
     }
     return connectors[0];
-  }, [connectors, initialConnectorId, initialCapability]);
+  }, [connectors, initialConnectorId, initialCapability, provider.id, eligibility, environment]);
 
   const [selectedConnectorId, setSelectedConnectorId] = useState<string | undefined>(defaultConnector?.connectorId);
   const selectedConnector = connectors.find(c => c.connectorId === selectedConnectorId) ?? connectors[0];
@@ -110,7 +122,7 @@ export function ConnectWizard({
   const [showTokenFallback, setShowTokenFallback] = useState(!isStrategicOAuth);
   const [showLegacyMcpForm, setShowLegacyMcpForm] = useState(false);
   const [showGuideDrawer, setShowGuideDrawer] = useState(false);
-  const [fieldValues, setFieldValues] = useState<Record<string, string>>(() => initialFieldValues(selectedConnector, syntheticProfile));
+  const [fieldValues, setFieldValues] = useState<Record<string, string>>(() => initialFieldValues(selectedConnector, syntheticProfile, environment));
   const [discoveredPages, setDiscoveredPages] = useState<readonly DiscoveredPancakePage[]>([]);
   const [discoveringPages, setDiscoveringPages] = useState(false);
   const [discoveryError, setDiscoveryError] = useState('');
@@ -153,7 +165,7 @@ export function ConnectWizard({
   function selectConnector(next: ConnectorManifest) {
     asyncEpochRef.current += 1;
     setSelectedConnectorId(next.connectorId);
-    setFieldValues(initialFieldValues(next, syntheticProfileByConnector[next.connectorId]));
+    setFieldValues(initialFieldValues(next, syntheticProfileByConnector[next.connectorId], environment));
     setPendingGrantId(null); setOAuthAppConfig(null);
     setShowTokenFallback(!isStrategicOAuthConnector(next.connectorId));
     setShowLegacyMcpForm(false); setDiscoveredPages([]); setDiscoveringPages(false);
@@ -281,6 +293,10 @@ export function ConnectWizard({
   const alternativeMethodOptions = compatibleConnectors
     .filter(c => c.connectorId !== selectedConnector?.connectorId)
     .map(c => ({ connectorId: c.connectorId, label: EPX_METHOD_BUSINESS_LABELS[c.connectorId]?.label ?? c.displayName }));
+  const eligibleAlternatives = findEligibleAlternativeConnectors({
+    selectedConnectorId: selectedConnector?.connectorId, candidates: alternativeMethodOptions,
+    sessionExecutionMode: session.runtime?.providerExecutionMode, eligibility, environment,
+  });
   const switchConnectorById = (id: string) => { const target = connectors.find(c => c.connectorId === id); if (target) selectConnector(target); };
   const platformCopy = resolvePlatformCopy(selectedConnector?.connectorId, provider);
   const logoKey = selectedConnector?.connectorId ?? provider.id;
@@ -316,6 +332,8 @@ export function ConnectWizard({
             <CalmUnavailableView
               platformName={platformCopy.name} logoKey={logoKey} connectorId={selectedConnector?.connectorId}
               setupSteps={platformCopy.steps} isAdmin={isAdmin} appConfigRevision={appConfigRevision}
+              eligibleAlternatives={eligibleAlternatives} onSwitchMethod={switchConnectorById}
+              onRecheckEligibility={onRecheckEligibility} rechecking={eligibilityLoading}
               onAppConfigSaved={() => setAppConfigRevision(v => v + 1)} onOpenGuide={() => setShowGuideDrawer(true)} onClose={handleClose}
             />
           ) : !canConfigureConnection ? (
@@ -386,7 +404,8 @@ export function ConnectWizard({
                       .filter(field => !((directSpec?.optionalSyntheticBaseUrl || !field.required) && environment !== 'isolated-synthetic' && field.name === 'baseUrl'))
                       .map(field => {
                         const secretInSynthetic = field.type === 'secret' && environment === 'isolated-synthetic' && !hasDirectConnectEndpoint;
-                        const displayField = isPancakePageToken && field.name === 'pageAccessToken' ? { ...field, label: 'Mã truy cập' } : field;
+                        const sanitizedField = sanitizeConnectorField(field, environment);
+                        const displayField = isPancakePageToken && field.name === 'pageAccessToken' ? { ...sanitizedField, label: 'Mã truy cập' } : sanitizedField;
                         return (
                           <div key={field.name}>
                             <ConnectorFieldInput field={displayField} value={fieldValues[field.name] ?? ''} onChange={next => updateField(field.name, next)} disabled={pending || secretInSynthetic} />
@@ -426,7 +445,7 @@ export function ConnectWizard({
                 <div className="space-y-3 text-left">
                   <div className="space-y-1.5">
                     <Label htmlFor="wizard-account-id">{syntheticProfile.accountLabel}</Label>
-                    <Input id="wizard-account-id" value={fieldValues.accountId ?? ''} onChange={event => updateField('accountId', event.target.value)} placeholder={syntheticProfile.placeholder} />
+                    <Input id="wizard-account-id" value={fieldValues.accountId ?? ''} onChange={event => updateField('accountId', event.target.value)} placeholder={environment === 'isolated-synthetic' ? syntheticProfile.placeholder : `Nhập ${syntheticProfile.accountLabel}`} />
                   </div>
                   <div className="flex flex-wrap gap-2">
                     <Button type="button" className="flex-1" disabled={pending || providerExecutionDisabled} onClick={() => void createConnection()}>{pending ? 'Đang kiểm tra kết nối…' : 'Kiểm tra kết nối'}</Button>

@@ -16,6 +16,7 @@ import { DISTRIBUTION_FEATURE_CONFIG } from '../ports/distribution';
 import { distributionEnabledForWorkspace, type DistributionFeatureConfig } from '../domain/distribution/distribution.types';
 import { BUILD_IDENTITY, type BuildIdentity } from '../ports/runtime-policy';
 import { liveSourceMode, resolveRuntimeClassification, RuntimePolicyError } from '../application/runtime/runtime-policy';
+import { SourceIntegrationService } from '../application/source-integration/source-integration.service';
 
 interface SessionReply { header(name: string, value: string | readonly string[]): SessionReply; code(status: number): SessionReply; send(body?: unknown): unknown }
 @Controller('auth')
@@ -27,7 +28,8 @@ export class BrowserSessionController {
     @Optional() @Inject(DISTRIBUTION_FEATURE_CONFIG) private readonly distributionConfig?: DistributionFeatureConfig,
     @Optional() @Inject(BUILD_IDENTITY) private readonly buildIdentity?: BuildIdentity,
     @Optional() @Inject(SOURCE_OPERATIONAL_MODE) private readonly sourceOperational?: boolean,
-    @Optional() @Inject(BROWSER_SESSION_IDENTITY_RESOLVER) private readonly identityResolver?: BrowserSessionIdentityResolver | null) { }
+    @Optional() @Inject(BROWSER_SESSION_IDENTITY_RESOLVER) private readonly identityResolver?: BrowserSessionIdentityResolver | null,
+    @Optional() @Inject(SourceIntegrationService) private readonly source?: Pick<SourceIntegrationService, 'hasScopedPancakeInbox'>) { }
 
   @Get('login')
   async login(
@@ -84,10 +86,15 @@ export class BrowserSessionController {
     const sourceIntegration = this.sourceOperational !== undefined
       ? this.sourceOperational
       : (this.sourceIntegration || liveSourceMode(process.env));
+    const scopedPancakeInbox = !sourceIntegration && view.authenticated && context && view.context?.workspaceId === context.workspaceId
+      && view.context.userId === context.userId && this.source
+      ? await this.source.hasScopedPancakeInbox(context).catch(() => false)
+      : false;
     return reply.header('Cache-Control', 'no-store').send({
       ...view,
       syntheticOnly: this.syntheticOnly,
       sourceIntegration,
+      scopedPancakeInbox,
       distributionEnabled: this.distributionConfig ? distributionEnabledForWorkspace(this.distributionConfig, view.context?.workspaceId) : false,
       runtime: {
         version: this.buildIdentity?.version ?? process.env.npm_package_version ?? '0.1.0',

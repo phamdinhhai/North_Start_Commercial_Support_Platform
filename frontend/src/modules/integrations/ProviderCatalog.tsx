@@ -17,6 +17,7 @@ import {
   CATALOG_SHOWCASE_ITEMS,
   normalizeProviderFamilyKey,
   resolveProviderActiveCount,
+  resolveRecommendedConnectorId,
   type CatalogShowcaseItem,
   type IntegrationEligibilityResponse,
 } from './epx-eligibility';
@@ -146,6 +147,8 @@ export function ProviderCatalog({
   workspaceConnections,
   workspaceConnectionsLoaded = false,
   eligibility = null,
+  eligibilityLoading = false,
+  onRecheckEligibility,
   onInitialProviderHandled,
   onConnected,
 }: {
@@ -156,6 +159,8 @@ export function ProviderCatalog({
   readonly workspaceConnections?: readonly ConnectionJobsSummary[];
   readonly workspaceConnectionsLoaded?: boolean;
   readonly eligibility?: IntegrationEligibilityResponse | null;
+  readonly eligibilityLoading?: boolean;
+  readonly onRecheckEligibility?: () => void;
   readonly onInitialProviderHandled?: () => void;
   readonly onConnected?: () => void;
 } = {}) {
@@ -245,16 +250,30 @@ export function ProviderCatalog({
   const secondaryItems = filteredItems.filter((item) => item.group === 'secondary');
   const shouldShowSecondary = showSecondary || Boolean(normalizedQuery);
 
+  function resolveShowcaseConnectorId(item: CatalogShowcaseItem): string {
+    const provider = providerById.get(item.providerId);
+    return resolveRecommendedConnectorId({
+      showcaseKey: item.key,
+      providerId: item.providerId,
+      defaultConnectorId: item.connectorId,
+      availableConnectorIds: provider?.connectors?.map((c) => c.connectorId),
+      eligibility,
+      environment: verified?.environment,
+    }) ?? item.connectorId;
+  }
+
   function openShowcaseItem(item: CatalogShowcaseItem) {
+    const recommendedId = resolveShowcaseConnectorId(item);
     setWizardState((curr) =>
-      curr?.providerId === item.providerId && curr?.connectorId === item.connectorId && !curr.oauthGrantId
+      curr?.providerId === item.providerId && curr?.connectorId === recommendedId && !curr.oauthGrantId
         ? undefined
-        : { providerId: item.providerId, connectorId: item.connectorId },
+        : { providerId: item.providerId, connectorId: recommendedId },
     );
   }
 
   function renderRow(item: CatalogShowcaseItem) {
-    const active = wizardState?.providerId === item.providerId && wizardState?.connectorId === item.connectorId;
+    const recommendedId = resolveShowcaseConnectorId(item);
+    const active = wizardState?.providerId === item.providerId && wizardState?.connectorId === recommendedId;
     const activeCount = resolveProviderActiveCount({
       showcaseKey: item.key,
       providerId: item.providerId,
@@ -319,6 +338,8 @@ export function ProviderCatalog({
               initialOAuthGrantId={wizardState?.oauthGrantId ?? null}
               environment={verified.environment}
               eligibility={eligibility}
+              eligibilityLoading={eligibilityLoading}
+              onRecheckEligibility={() => { setRevision((v) => v + 1); onRecheckEligibility?.(); }}
               onClose={() => setWizardState(undefined)}
               onConnected={() => { setRevision((v) => v + 1); onConnected?.(); }}
             />

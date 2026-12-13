@@ -11,6 +11,7 @@ export type NavIconKey =
   | 'leads'
   | 'customers'
   | 'pipeline'
+  | 'products'
   | 'operations'
   | 'ads'
   | 'reports'
@@ -71,6 +72,7 @@ export const PRODUCT_NAV_ITEMS: readonly NavItemSpec[] = [
   { to: '/leads', label: 'Khách tiềm năng', group: 'sales', icon: 'leads', isVisible: () => true },
   { to: '/customers', label: 'Khách hàng 360', group: 'sales', icon: 'customers', isVisible: isOperator },
   { to: '/pipeline', label: 'Tiến độ bán hàng', group: 'sales', icon: 'pipeline', isVisible: isOperator },
+  { to: '/products', label: 'Sản phẩm & Dịch vụ', group: 'sales', icon: 'products', isVisible: () => true },
 
   { to: '/operations', label: 'Điều hành & SLA', group: 'operations', icon: 'operations', isVisible: isManagerOrAdmin },
 

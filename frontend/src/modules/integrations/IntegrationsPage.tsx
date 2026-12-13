@@ -19,6 +19,7 @@ import { deriveConnectionHealth, EpxConnectionWorkspace } from './EpxConnectionW
 import { CONNECTION_HEALTH_LABELS, formatSyncOutcomeSummary } from './epx-profiles';
 import {
   CATALOG_SHOWCASE_ITEMS,
+  resolveRecommendedConnectorId,
   toConnectionSummariesFromEligibility,
   useIntegrationEligibility,
   useWorkspaceConnections,
@@ -120,7 +121,12 @@ function SyncHealthRow({ stream, isAdmin, onRefresh }: { readonly stream: SyncHe
       </div>
       {syncResult && (
         <p aria-live="polite" className="mt-2 rounded-md bg-muted/50 px-2.5 py-1.5 text-xs text-foreground">
-          {formatSyncOutcomeSummary({ fetched: syncResult.recordsAcquired ?? 0, persisted: syncResult.recordsAcquired ?? 0 })} {syncResult.nextAction}
+          {formatSyncOutcomeSummary({
+            fetched: syncResult.counts?.recordsAcquired ?? syncResult.recordsAcquired,
+            persisted: syncResult.counts?.newlyAdmitted,
+            duplicates: syncResult.counts?.duplicates,
+            failed: syncResult.counts?.failedRecords,
+          })} {syncResult.nextAction}
         </p>
       )}
       {error && <div className="mt-2"><ErrorNotice message={error} /></div>}
@@ -286,7 +292,15 @@ export function IntegrationsPage() {
                   <li key={item.key}>
                     <button
                       type="button"
-                      onClick={() => openNewConnection({ providerId: item.providerId, connectorId: item.connectorId })}
+                      onClick={() => openNewConnection({
+                        providerId: item.providerId,
+                        connectorId: resolveRecommendedConnectorId({
+                          showcaseKey: item.key,
+                          providerId: item.providerId,
+                          defaultConnectorId: item.connectorId,
+                          eligibility: eligibility.data,
+                        }) ?? item.connectorId,
+                      })}
                       data-testid={`quick-connect-${item.key}`}
                       className="flex w-full items-center gap-3.5 px-4 py-3.5 text-left transition-colors hover:bg-muted/35"
                     >
@@ -367,6 +381,8 @@ export function IntegrationsPage() {
           workspaceConnections={connectionList}
           workspaceConnectionsLoaded={connections.loaded}
           eligibility={eligibility.data}
+          eligibilityLoading={eligibility.loading}
+          onRecheckEligibility={() => setRevision(v => v + 1)}
           onInitialProviderHandled={() => setDiscoverSelection((prev) => ({ expandAll: prev.expandAll }))}
           onConnected={() => setRevision(v => v + 1)}
         />

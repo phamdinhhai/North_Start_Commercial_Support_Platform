@@ -23,6 +23,7 @@ import {
   listActiveScopedPilotConnectorsForWorkspace,
   type ScopedActivationRuntime,
 } from './provider-scoped-activation';
+import { resolveOperatorGoogleAdsMcpSidecarUrl } from './official-mcp-profiles';
 import { resolveTrustedCallbackOrigin } from './oauth-provider-descriptors';
 
 export const INTEGRATION_ELIGIBILITY_SERVICE = Symbol('INTEGRATION_ELIGIBILITY_SERVICE');
@@ -82,6 +83,7 @@ export interface ConnectorEligibilityEntry {
   readonly liveEvidenceClass: 'NOT_LIVE_VERIFIED';
   readonly workspaceActiveConnectionCount: number;
   readonly workspaceSyntheticConnectionCount: number;
+  readonly operatorSidecarConfigured?: boolean;
   readonly primaryBlocker: ConnectorPrimaryBlocker | null;
 }
 
@@ -92,6 +94,8 @@ export interface ProviderEligibilitySummary {
   readonly liveConnectable: false;
   readonly activeConnectionCount: number;
   readonly syntheticConnectionCount: number;
+  readonly recommendedConnectorId: string;
+  readonly operatorSidecarConfigured?: boolean;
 }
 
 export interface IntegrationEligibilityResponse {
@@ -108,6 +112,8 @@ export interface IntegrationEligibilityResponse {
   readonly workspaceConnections: readonly WorkspaceConnectionSummary[];
   readonly providers: readonly ProviderEligibilitySummary[];
   readonly connectors: readonly ConnectorEligibilityEntry[];
+  readonly recommendedConnectors: Readonly<Record<IntegrationCatalogProviderId, string>>;
+  readonly operatorSidecarConfigured: boolean;
   readonly completeness: 'UNKNOWN';
 }
 
@@ -166,6 +172,7 @@ function buildPrimaryBlocker(input: {
   readonly eligibility: ConnectorEligibilityState;
   readonly setup: ConnectorSetupState;
   readonly activeCount: number;
+  readonly operatorSidecarConfigured: boolean;
 }): ConnectorPrimaryBlocker | null {
   if (input.eligibility === 'restricted_policy') {
     return Object.freeze({
@@ -204,7 +211,7 @@ function buildPrimaryBlocker(input: {
   }
 
   if (input.activeCount === 0) {
-    if (input.connector.connectorId === 'google-ads-mcp') {
+    if (input.connector.connectorId === 'google-ads-mcp' && !input.operatorSidecarConfigured) {
       return Object.freeze({
         code: 'SIDECAR_URL_AND_TOKEN_REQUIRED',
         owner: 'platform_operator',
@@ -272,6 +279,7 @@ export class IntegrationEligibilityService {
 
     const configuredFamilies = await this.loadConfiguredFamilies(ctx.workspaceId);
     const hasCallbackOrigin = resolveTrustedCallbackOrigin(this.env).origin !== null;
+    const operatorSidecarConfigured = Boolean(resolveOperatorGoogleAdsMcpSidecarUrl(this.env, runtime));
 
     const rawConnections = this.sources ? await this.sources.listConnections(ctx.workspaceId) : [];
     const workspaceOwnedConnections = rawConnections.filter((conn) => conn.workspaceId === ctx.workspaceId);
@@ -332,7 +340,7 @@ export class IntegrationEligibilityService {
     const manifests = validateExecutableRegistry(ALL_CONNECTOR_MANIFESTS, this.composedConnectorIds);
     const connectors: ConnectorEligibilityEntry[] = manifests.map((manifest) => {
       const eligibility = this.resolveEligibility(manifest, runtime.providerExecutionMode, scopedPilotSet);
-      const setup = this.resolveSetup(manifest, configuredFamilies, hasCallbackOrigin);
+      const setup = this.resolveSetup(manifest, configuredFamilies, hasCallbackOrigin, operatorSidecarConfigured);
       const activeCount = connectorActiveCounts.get(manifest.connectorId) ?? 0;
       const syntheticCount = connectorSyntheticCounts.get(manifest.connectorId) ?? 0;
       const hasReceipts = connectorHasReceipts.has(manifest.connectorId);
@@ -365,15 +373,26 @@ export class IntegrationEligibilityService {
         liveEvidenceClass: 'NOT_LIVE_VERIFIED',
         workspaceActiveConnectionCount: activeCount,
         workspaceSyntheticConnectionCount: syntheticCount,
+        ...(manifest.connectorId === 'google-ads-mcp' ? { operatorSidecarConfigured } : {}),
         primaryBlocker: buildPrimaryBlocker({
           connector: manifest,
           eligibility,
           setup,
           activeCount,
+          operatorSidecarConfigured,
         }),
       });
     });
 
+    const recommendedConnectors: Readonly<Record<IntegrationCatalogProviderId, string>> = Object.freeze({
+      meta: 'meta-ads-mcp',
+      tiktok: 'tiktok-ads-mcp',
+      'google-ads': operatorSidecarConfigured ? 'google-ads-mcp' : 'google-ads-oauth',
+      pancake: 'pancake-page-token-api',
+      'zalo-oa': 'zalo-oa-oauth',
+      'zalo-personal': 'zalo-personal-companion',
+      hubspot: 'hubspot-private-app',
+    });
     const providerFamilies: readonly IntegrationCatalogProviderId[] = [
       'meta', 'google-ads', 'tiktok', 'pancake', 'zalo-oa', 'zalo-personal', 'hubspot',
     ];
@@ -391,6 +410,8 @@ export class IntegrationEligibilityService {
         liveConnectable: false as const,
         activeConnectionCount: activeCount,
         syntheticConnectionCount: syntheticCount,
+        recommendedConnectorId: recommendedConnectors[family],
+        ...(family === 'google-ads' ? { operatorSidecarConfigured } : {}),
       });
     });
 
@@ -411,6 +432,8 @@ export class IntegrationEligibilityService {
       workspaceConnections: Object.freeze(workspaceConnections),
       providers: Object.freeze(providers),
       connectors: Object.freeze(connectors),
+      recommendedConnectors,
+      operatorSidecarConfigured,
       completeness: 'UNKNOWN',
     });
   }
@@ -430,9 +453,13 @@ export class IntegrationEligibilityService {
     manifest: ConnectorManifest,
     configuredFamilies: ReadonlySet<OAuthAppFamily>,
     hasCallbackOrigin: boolean,
+    operatorSidecarConfigured: boolean,
   ): ConnectorSetupState {
     const family = OAUTH_SETUP_FAMILY_BY_CONNECTOR[manifest.connectorId];
     if (!family) {
+      if (manifest.connectorId === 'google-ads-mcp') {
+        return operatorSidecarConfigured ? 'configured' : 'not_required';
+      }
       if (manifest.connectorId === 'hubspot-oauth') {
         const clientId = (this.env.OAUTH_HUBSPOT_CLIENT_ID ?? '').trim();
         const clientSecret = (this.env.OAUTH_HUBSPOT_CLIENT_SECRET ?? '').trim();

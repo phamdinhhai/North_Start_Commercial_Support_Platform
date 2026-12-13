@@ -12,7 +12,7 @@ import {
   type SyncGoogleAdsMcpInput,
 } from '../application/integration/google-ads-mcp-connector.service';
 
-const CONNECT_ALLOWED_KEYS = new Set(['customerId', 'mcpServerUrl', 'mcpToken']);
+const CONNECT_ALLOWED_KEYS = new Set(['customerId', 'mcpServerUrl', 'mcpToken', 'loginCustomerId']);
 const ROTATE_ALLOWED_KEYS = new Set(['mcpToken', 'mcpServerUrl', 'expectedVersion']);
 const SYNC_ALLOWED_KEYS = new Set(['limit', 'toolName']);
 
@@ -101,16 +101,20 @@ export class GoogleAdsMcpConnectorController {
     if (typeof record.customerId !== 'string' || !record.customerId.trim()) {
       throw new GoogleAdsMcpConnectorError('INPUT_INVALID', 400, 'customerId must be a non-empty string');
     }
-    if (typeof record.mcpServerUrl !== 'string' || !record.mcpServerUrl.trim()) {
-      throw new GoogleAdsMcpConnectorError('INPUT_INVALID', 400, 'mcpServerUrl must be a non-empty string');
+    if (record.mcpServerUrl !== undefined && typeof record.mcpServerUrl !== 'string') {
+      throw new GoogleAdsMcpConnectorError('INPUT_INVALID', 400, 'mcpServerUrl must be a string');
     }
     if (typeof record.mcpToken !== 'string' || !record.mcpToken.trim()) {
       throw new GoogleAdsMcpConnectorError('INPUT_INVALID', 400, 'mcpToken must be a non-empty string');
     }
+    if (record.loginCustomerId !== undefined && typeof record.loginCustomerId !== 'string') {
+      throw new GoogleAdsMcpConnectorError('INPUT_INVALID', 400, 'loginCustomerId must be a string');
+    }
     return {
       customerId: record.customerId,
-      mcpServerUrl: record.mcpServerUrl,
       mcpToken: record.mcpToken,
+      ...(record.mcpServerUrl !== undefined && record.mcpServerUrl.trim() ? { mcpServerUrl: record.mcpServerUrl } : {}),
+      ...(record.loginCustomerId !== undefined && record.loginCustomerId.trim() ? { loginCustomerId: record.loginCustomerId } : {}),
     };
   }
 

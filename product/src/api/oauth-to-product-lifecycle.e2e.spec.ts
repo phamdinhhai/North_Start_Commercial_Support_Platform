@@ -194,12 +194,12 @@ describe('§12 Protocol-Faithful OAuth-to-Product Lifecycle E2E (Loopback HTTP)'
           token_type: 'Bearer', expires_in: 3600, scope: 'https://www.googleapis.com/auth/adwords',
         });
       }
-      if (req.method === 'GET' && url.pathname === '/v21/customers:listAccessibleCustomers') {
-        if (req.headers['developer-token'] !== 'DEV_TOKEN_E2E_999') return sendJson(401, { error: 'missing_dev_token' });
+      if (req.method === 'GET' && url.pathname === '/v24/customers:listAccessibleCustomers') {
+        if (req.headers['developer-token']) return sendJson(400, { error: 'obsolete_dev_token' });
         return sendJson(200, { resourceNames: ['customers/1234567890'] });
       }
-      if (req.method === 'POST' && url.pathname === '/v21/customers/1234567890/googleAds:search') {
-        if (req.headers['developer-token'] !== 'DEV_TOKEN_E2E_999') return sendJson(401, { error: 'missing_dev_token' });
+      if (req.method === 'POST' && url.pathname === '/v24/customers/1234567890/googleAds:search') {
+        if (req.headers['developer-token']) return sendJson(400, { error: 'obsolete_dev_token' });
         return sendJson(200, {
           results: [{
             campaign: { id: 'g-cmp-1', name: 'Google Search Brand', status: 'ENABLED' },
@@ -326,11 +326,11 @@ describe('§12 Protocol-Faithful OAuth-to-Product Lifecycle E2E (Loopback HTTP)'
     expect(gadsReply.statusCode).toBe(302);
     expect(gadsReply.headers.location).not.toContain('GADS_OAUTH_SECRET_TOK_002');
     const gadsGrantId = new URLSearchParams(gadsReply.headers.location.split('?')[1]).get('oauthGrant')!;
-    const gadsDisc = await oauthController.discoverGrantResources({ 'x-google-ads-developer-token': 'DEV_TOKEN_E2E_999' }, gadsGrantId);
+    const gadsDisc = await oauthController.discoverGrantResources({}, gadsGrantId);
     expect(gadsDisc).toMatchObject({ providerScopeIsReadOnly: false, readOnlyEnforcement: 'north_start_capability_boundary' });
     expect(gadsDisc.resources[0].resourceId).toBe('1234567890');
     const gadsAct = await oauthController.activateGrant({}, gadsGrantId, {
-      resourceId: '1234567890', additionalCredentials: { developerToken: 'DEV_TOKEN_E2E_999' },
+      resourceId: '1234567890',
     });
     expect(gadsAct).toMatchObject({ status: 'ACTIVE', providerScopeIsReadOnly: false, readOnlyEnforcement: 'north_start_capability_boundary' });
     // Enforce read-only capability boundary in CREDENTIAL_BROKER: 'write' capability MUST fail closed!

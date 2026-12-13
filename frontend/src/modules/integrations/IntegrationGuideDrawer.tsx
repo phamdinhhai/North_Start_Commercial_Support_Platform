@@ -1,12 +1,42 @@
-import { BookOpen, CheckCircle2, ExternalLink, HelpCircle, ShieldCheck } from 'lucide-react';
+import { BookOpen, CheckCircle2, ExternalLink, HelpCircle, MapPin, RefreshCw, ShieldCheck } from 'lucide-react';
 import { PlatformLogo } from '@/components/PlatformLogo';
 import { Button } from '@/components/ui/button';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
+
+interface ConnectionModeSummary {
+  readonly title: string;
+  readonly examples: string;
+  readonly description: string;
+}
+
+const CONNECTION_MODES: readonly ConnectionModeSummary[] = [
+  {
+    title: 'OAuth 1 chạm (Không cần tạo App)',
+    examples: 'TikTok Ads MCP',
+    description: 'Nhấn Tiếp tục với TikTok để đăng nhập và cấp quyền chỉ đọc trực tiếp mà không cần đăng ký ứng dụng thủ công.',
+  },
+  {
+    title: 'Token trực tiếp không cần tạo App',
+    examples: 'Meta Ads MCP / System User Token, Pancake Page Token',
+    description: 'Lấy mã truy cập chỉ đọc trên trang quản trị nền tảng và dán trực tiếp vào North Start — không cần tạo ứng dụng OAuth.',
+  },
+  {
+    title: 'OAuth cần App doanh nghiệp',
+    examples: 'Google Ads OAuth, Meta OAuth / Lead Forms, Zalo OA',
+    description: 'Quản trị viên lưu Client ID, Client Secret và URL gọi lại cố định một lần cho không gian làm việc trước khi đăng nhập.',
+  },
+  {
+    title: 'Self-hosted Sidecar do hạ tầng vận hành',
+    examples: 'Google Ads MCP',
+    description: 'Chỉ dùng khi đội hạ tầng đã triển khai dịch vụ Google Ads MCP nội bộ; nếu chưa, hệ thống tự động ưu tiên Google Ads OAuth.',
+  },
+];
 
 interface GuideSection {
   readonly id: string;
   readonly title: string;
   readonly logo: string;
+  readonly destination: string;
   readonly summary: string;
   readonly steps: readonly string[];
   readonly docsUrl: string;
@@ -17,12 +47,13 @@ const GUIDE_SECTIONS: readonly GuideSection[] = [
   {
     id: 'meta',
     title: 'Meta Ads & Meta Lead Forms',
-    logo: 'meta-ads-oauth',
-    summary: 'Cần tài khoản Meta Business Manager có quyền đọc Tài khoản quảng cáo hoặc Trang.',
+    logo: 'meta-ads-mcp',
+    destination: 'Quảng cáo & Chiến dịch (/ads) · Khách tiềm năng (/leads)',
+    summary: 'Ưu tiên Meta Ads MCP + Employee System User Token (không cần tạo Meta App). Có thể chuyển sang Meta OAuth cho Lead Forms hoặc quy trình có sẵn App.',
     steps: [
-      'Sao chép URL gọi lại cố định từ mục thiết lập và dán vào Meta App của doanh nghiệp.',
-      'Nhập App ID và App Secret một lần trong bước 1 (hoặc mục Quản lý ứng dụng OAuth).',
-      'Nhấn Tiếp tục với Meta, chọn Tài khoản quảng cáo hoặc Trang cần đồng bộ.',
+      'Với Meta Ads (khuyến nghị): tạo Employee System User Token có quyền ads_read trong Meta Business Settings rồi dán vào bước 1.',
+      'Nhấn Kiểm tra & Tải nguồn dữ liệu để chọn Tài khoản quảng cáo (act_...) và bắt đầu đồng bộ.',
+      'Với Meta Lead Forms hoặc Meta OAuth: lưu App ID, App Secret và URL gọi lại cố định một lần rồi nhấn Tiếp tục với Meta.',
     ],
     docsUrl: 'https://developers.facebook.com/docs/marketing-apis/overview/authentication',
     docsLabel: 'Mở tài liệu Meta Developers',
@@ -31,11 +62,12 @@ const GUIDE_SECTIONS: readonly GuideSection[] = [
     id: 'tiktok',
     title: 'TikTok Ads',
     logo: 'tiktok-ads-mcp',
-    summary: 'Kết nối trực tiếp tài khoản TikTok for Business mà không cần tự tạo ứng dụng.',
+    destination: 'Quảng cáo & Chiến dịch (/ads)',
+    summary: 'OAuth 1 chạm qua TikTok Business MCP — kết nối ngay mà không cần tự tạo ứng dụng.',
     steps: [
-      'Chọn TikTok Ads và nhấn Kết nối TikTok Ads.',
+      'Chọn TikTok Ads và nhấn Tiếp tục với TikTok.',
       'Đăng nhập tài khoản TikTok for Business để xác nhận quyền đọc báo cáo chiến dịch.',
-      'Chọn Advertiser cần theo dõi và bắt đầu đồng bộ.',
+      'Chọn Advertiser cần theo dõi; nếu cần có thể mở Cách kết nối khác để dùng Bearer Token hoặc TikTok OAuth App.',
     ],
     docsUrl: 'https://business-api.tiktok.com/portal/docs',
     docsLabel: 'Mở tài liệu TikTok Ads',
@@ -44,11 +76,12 @@ const GUIDE_SECTIONS: readonly GuideSection[] = [
     id: 'google-ads',
     title: 'Google Ads',
     logo: 'google-ads-oauth',
-    summary: 'Cần tài khoản Google Ads (10 chữ số) hoặc MCC cùng Google Ads Developer Token.',
+    destination: 'Quảng cáo & Chiến dịch (/ads)',
+    summary: 'Tự động dùng Google Ads OAuth (cần ứng dụng OAuth và quyền API của Google Cloud Project) khi hạ tầng chưa bật Self-hosted Google Ads MCP Sidecar.',
     steps: [
-      'Lưu Client ID, Client Secret và Developer Token trong bước thiết lập ban đầu.',
-      'Nhấn Tiếp tục với Google Ads và cấp quyền đọc tài khoản quảng cáo.',
-      'Chọn tài khoản cần theo dõi và chạy lượt đồng bộ đầu tiên.',
+      'Lưu Client ID và Client Secret trong bước thiết lập ban đầu (với OAuth).',
+      'Nhấn Tiếp tục với Google Ads, chọn tài khoản Customer ID (10 chữ số) hoặc MCC và bắt đầu đồng bộ.',
+      'Chỉ chọn Google Ads MCP khi đội hạ tầng đã cung cấp URL HTTPS sidecar nội bộ và Bearer Token chỉ đọc.',
     ],
     docsUrl: 'https://developers.google.com/google-ads/api/docs/oauth/overview',
     docsLabel: 'Mở tài liệu Google Ads API',
@@ -57,11 +90,12 @@ const GUIDE_SECTIONS: readonly GuideSection[] = [
     id: 'pancake',
     title: 'Pancake Chat & Pancake POS',
     logo: 'pancake-page-token-api',
-    summary: 'Không cần tạo ứng dụng OAuth — kết nối nhanh bằng mã truy cập chỉ đọc.',
+    destination: 'Hộp thư đa kênh (/inbox) · Khách hàng 360 (/customers)',
+    summary: 'Token trực tiếp không cần tạo ứng dụng OAuth. Hỗ trợ thêm Pancake Remote MCP (mcp.pancake.biz/mcp) trong Cách kết nối khác.',
     steps: [
-      'Lấy Page Access Token (cho Pancake Chat) hoặc API Key cửa hàng (cho Pancake POS) tại trang quản trị Pancake.',
-      'Dán mã truy cập vào bước 1, chọn Trang hoặc nhập Shop ID.',
-      'Nhấn Kiểm tra kết nối để xác minh và đồng bộ vào Hộp thư đa kênh hoặc Khách hàng 360.',
+      'Lấy mã truy cập Trang (Page Access Token) cho Pancake Chat hoặc API Key cửa hàng cho Pancake POS tại trang quản trị Pancake.',
+      'Dán mã truy cập vào bước 1, chọn Trang từ danh sách khám phá hoặc nhập mã Trang / Shop ID.',
+      'Nhấn Kiểm tra kết nối để xác minh quyền chỉ đọc và bắt đầu đồng bộ vào Hộp thư đa kênh hoặc Khách hàng 360.',
     ],
     docsUrl: 'https://developer.pancake.biz/',
     docsLabel: 'Mở tài liệu Pancake Developers',
@@ -70,10 +104,11 @@ const GUIDE_SECTIONS: readonly GuideSection[] = [
     id: 'zalo-oa',
     title: 'Zalo OA & Các nền tảng khác',
     logo: 'zalo-oa-oauth',
+    destination: 'Hộp thư đa kênh (/inbox) · Khách tiềm năng (/leads)',
     summary: 'Hỗ trợ Zalo Official Account doanh nghiệp; Zalo cá nhân chỉ áp dụng qua ứng dụng cục bộ được phê duyệt riêng.',
     steps: [
-      'Với Zalo OA: xác thực doanh nghiệp trên Zalo Developers và cấp quyền đọc hội thoại.',
-      'Với HubSpot CRM: chỉ cần dùng khi doanh nghiệp có nhu cầu di trú hoặc đối chiếu dữ liệu CRM ngoài.',
+      'Với Zalo OA: xác thực doanh nghiệp trên Zalo Developers, lưu ứng dụng OAuth và cấp quyền đọc hội thoại.',
+      'Với HubSpot CRM: chỉ dùng khi doanh nghiệp có nhu cầu di trú hoặc đối chiếu dữ liệu CRM ngoài.',
     ],
     docsUrl: 'https://developers.zalo.me/docs/official-account',
     docsLabel: 'Mở tài liệu Zalo Developers',
@@ -105,7 +140,7 @@ export function IntegrationGuideDrawer({
             Hướng dẫn kết nối nền tảng
           </SheetTitle>
           <SheetDescription>
-            Quy trình chuẩn bị tài khoản, cấp quyền chỉ đọc và xử lý nhanh khi kết nối nguồn dữ liệu vào North Start.
+            Phân biệt 4 mô hình kết nối, nơi dữ liệu hiển thị và cách kết nối lại hoặc thu hồi quyền an toàn.
           </SheetDescription>
         </SheetHeader>
 
@@ -120,6 +155,19 @@ export function IntegrationGuideDrawer({
             </p>
           </div>
 
+          <div className="space-y-2 rounded-lg border bg-card p-3.5" data-testid="guide-connection-modes">
+            <h3 className="text-sm font-semibold text-foreground">4 mô hình kết nối</h3>
+            <ul className="space-y-2">
+              {CONNECTION_MODES.map((mode) => (
+                <li key={mode.title} className="rounded-md bg-muted/35 p-2.5">
+                  <p className="font-semibold text-foreground">{mode.title}</p>
+                  <p className="text-[11px] font-medium text-primary">{mode.examples}</p>
+                  <p className="mt-0.5 leading-5 text-muted-foreground">{mode.description}</p>
+                </li>
+              ))}
+            </ul>
+          </div>
+
           <div className="space-y-3">
             {orderedSections.map((section) => (
               <div key={section.id} className="rounded-lg border bg-card p-3.5">
@@ -127,8 +175,12 @@ export function IntegrationGuideDrawer({
                   <PlatformLogo platform={section.logo} size="sm" framed />
                   <h3 className="text-sm font-semibold text-foreground">{section.title}</h3>
                 </div>
+                <p className="mt-1.5 flex items-center gap-1 text-[11px] font-medium text-primary">
+                  <MapPin className="size-3 shrink-0" aria-hidden="true" />
+                  <span>Dữ liệu hiển thị tại: {section.destination}</span>
+                </p>
                 <p className="mt-1.5 leading-5 text-muted-foreground">{section.summary}</p>
-                <ol className="mt-2 space-y-1.5 pl-4 text-foreground/90 list-decimal">
+                <ol className="mt-2 list-decimal space-y-1.5 pl-4 text-foreground/90">
                   {section.steps.map((step) => (
                     <li key={step} className="leading-5">{step}</li>
                   ))}
@@ -146,16 +198,20 @@ export function IntegrationGuideDrawer({
             ))}
           </div>
 
-          <div className="rounded-lg border bg-muted/30 p-3 text-muted-foreground">
-            <p className="flex items-center gap-1.5 font-medium text-foreground">
-              <CheckCircle2 className="size-3.5 text-primary" aria-hidden="true" />
-              Tài liệu vận hành đầy đủ cho Quản trị viên
+          <div className="space-y-1.5 rounded-lg border bg-muted/30 p-3 text-muted-foreground" data-testid="guide-reconnect-revoke">
+            <p className="flex items-center gap-1.5 font-semibold text-foreground">
+              <RefreshCw className="size-3.5 text-primary" aria-hidden="true" />
+              Kết nối lại &amp; Thu hồi quyền
             </p>
-            <p className="mt-1 leading-5">
-              Tham khảo chi tiết cấu hình máy chủ, URL gọi lại và thu hồi quyền tại tài liệu nội bộ{' '}
+            <p className="leading-5">
+              Vào <strong className="text-foreground">Kết nối của tôi → Quản lý</strong> để nhấn <strong className="text-foreground">Kết nối lại</strong> khi token hết hạn hoặc chọn <strong className="text-foreground">Thu hồi</strong> để dừng đồng bộ mới (lịch sử CRM, Quảng cáo &amp; Chiến dịch và Hộp thư đa kênh vẫn được giữ nguyên). Sau đó thu hồi token tương ứng trên cổng quản trị nhà cung cấp.
+            </p>
+            <p className="flex items-center gap-1.5 pt-1 font-medium text-foreground">
+              <CheckCircle2 className="size-3.5 text-primary" aria-hidden="true" />
+              Tài liệu đầy đủ:{' '}
               <code className="rounded bg-muted px-1 py-0.5 font-mono text-[11px] text-foreground">
                 docs/guides/integration-connection-guide.md
-              </code>.
+              </code>
             </p>
           </div>
         </div>

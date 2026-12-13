@@ -28,13 +28,15 @@ export type PancakeTokenConnectorErrorCode =
 
 /**
  * Redacts query-parameter tokens (`access_token`, `page_access_token`, `api_key`, `token`, `secret`)
- * and sensitive auth headers (`Authorization: Bearer ...`, `x-api-key: ...`) from URLs/error strings.
+ * and sensitive auth headers (`Authorization: Bearer ...`, `x-api-key: ...`,
+ * `x-pancake-page-access-token: ...`, `x-pancake-user-access-token: ...`) from URLs/error strings.
  */
 export function redactSensitiveUrlTokens(input: string): string {
   return input
     .replace(/([?&](?:access_token|page_access_token|api_key|token|secret)=)[^&#\s"'`]+/gi, '$1[REDACTED]')
     .replace(/((?:authorization\s*[:=]\s*bearer\s+))[^\s"'`,;]+/gi, '$1[REDACTED]')
-    .replace(/((?:x-api-key\s*[:=]\s*))[^\s"'`,;]+/gi, '$1[REDACTED]');
+    .replace(/((?:x-api-key\s*[:=]\s*))[^\s"'`,;]+/gi, '$1[REDACTED]')
+    .replace(/((?:x-pancake-(?:page|user)-access-token\s*[:=]\s*))[^\s"'`,;]+/gi, '$1[REDACTED]');
 }
 
 export class PancakeTokenConnectorError extends Error {

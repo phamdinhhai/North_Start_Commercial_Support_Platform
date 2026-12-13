@@ -60,10 +60,7 @@ export class OAuthAuthorizationFlowController {
     @Headers() headers: Record<string, string | undefined>,
     @Param('grantId') grantId: string,
   ): Promise<OAuthDiscoveredResourcesResult> {
-    return this.executeAsync(headers, true, (ctx) => {
-      const devToken = this.extractOptionalHeader(headers, 'x-google-ads-developer-token');
-      return this.oauth.discoverGrantResources(ctx, grantId, devToken ? { developerToken: devToken } : {});
-    });
+    return this.executeAsync(headers, true, (ctx) => this.oauth.discoverGrantResources(ctx, grantId));
   }
 
   @Post('grants/:grantId/activate')
@@ -200,15 +197,6 @@ export class OAuthAuthorizationFlowController {
     }
   }
 
-  private extractOptionalHeader(headers: Record<string, string | undefined>, name: string): string | undefined {
-    const target = name.toLowerCase();
-    for (const [key, value] of Object.entries(headers ?? {})) {
-      if (key.toLowerCase() === target && typeof value === 'string' && value.trim()) {
-        return value.trim();
-      }
-    }
-    return undefined;
-  }
 
   private parseCallbackBody(body: unknown): { code?: string; authCode?: string; state: string } {
     if (!body || typeof body !== 'object' || Array.isArray(body)) {

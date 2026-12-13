@@ -3,7 +3,7 @@ import { Suspense, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, useLocation } from 'react-router';
 import {
   BarChart3, BookOpen, Building2, ChartNoAxesCombined, ChevronDown, Compass, ContactRound,
-  KanbanSquare, LayoutDashboard, ListChecks, LogOut, MessagesSquare, Plug, RefreshCw,
+  KanbanSquare, LayoutDashboard, ListChecks, LogOut, MessagesSquare, Package, Plug, RefreshCw,
   ScanLine, Settings, SlidersHorizontal, Users, type LucideIcon,
 } from 'lucide-react';
 import {
@@ -26,6 +26,7 @@ const NAV_ICONS: Readonly<Record<NavIconKey, LucideIcon>> = {
   leads: Users,
   customers: ContactRound,
   pipeline: KanbanSquare,
+  products: Package,
   operations: SlidersHorizontal,
   ads: ChartNoAxesCombined,
   reports: BarChart3,

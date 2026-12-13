@@ -1,13 +1,13 @@
 # ECDOE activation and live-pilot package
 
-**Date:** 2026-12-10  
+**Date:** 2026-12-13
 **Purpose:** A sanitized, owner-operated package for deciding whether to configure a bounded external pilot. This is preparation and execution guidance, not a live-readiness assertion or provider authorization.
 
 ## 1. Decision boundary
 
 The package keeps deployment configuration, workspace authorization, provider credentials, and runtime capability separate. A connection is eligible for a pilot only after the named workspace owner confirms the account, resource, operation scope, retention, stop conditions, and evidence review. Synthetic fixtures, source contracts, and local tests prove executable contract behavior only; they do not prove provider approval, ownership, granted permissions, live data access, reliability, or production readiness.
 
-The current engineering baseline is staged by the phase map: PH3 persistence/auth is in progress, PH4 Pancake sync remains gated by the Pancake spike verdict, and PH6 pilot learning follows the LVP slice. Do not skip these gates or infer a Learning Loop gate from passing automated tests.
+The [integrated execution register](01-execution-recovery-register.md) pins the current Git, runtime and evidence baseline. Apply the relevant phase gates alongside G3 usability, OD-04 bounded approval, G4 live destination and G5 recurring operation. The four rows below are independent activation decisions under one package.
 
 ## 2. Workspace identity worksheet
 
@@ -35,12 +35,14 @@ Set deployment-level fields in the approved environment/secret manager. Values b
 | Configuration field | Applies to | Handling |
 | --- | --- | --- |
 | `DEPLOYMENT_MODE` | Runtime | Must be an approved deployment mode; do not use a pilot document to change it. |
-| `PROVIDER_EXECUTION_MODE` | Runtime | Explicitly choose the governed mode; never mix synthetic and live provider execution. |
-| `PUBLIC_BASE_URL` | OAuth callback | HTTPS/public origin approved for the deployment; exact callback URI must be registered with the provider. |
+| `PROVIDER_EXECUTION_MODE` | Runtime | Keep the approved pilot deployment default disabled. Verify effective mode after launcher overrides, separately from the configuration file. |
+| `PROVIDER_READ_PILOT_ALLOWLIST_JSON` | Scoped read-only pilot | Apply the exact eligible workspace, method, operation and expiry contract. Verify connection/resource restrictions and workload fencing at runtime before approval. Fixture and live acquisition use separate data paths. |
+| `PUBLIC_BASE_URL` | OAuth callback | Use the verified HTTPS origin and exact registered callback. Staging/pilot fails closed without a valid value. |
+| Source execution and identity | Session and worker | `SOURCE_OPERATIONAL_MODE` is an injected runtime capability. Check actual provider/source classification, fixture flags, trusted OIDC and workspace membership at startup and at each operation. |
 | `OAUTH_META_CLIENT_ID`, `OAUTH_META_CLIENT_SECRET` | Meta OAuth clients | Deployment secret-manager values; server-side only. |
 | `OAUTH_GOOGLE_ADS_CLIENT_ID`, `OAUTH_GOOGLE_ADS_CLIENT_SECRET` | Google Ads OAuth | Deployment secret-manager values; server-side only. |
 | `OAUTH_TIKTOK_ADS_CLIENT_ID`, `OAUTH_TIKTOK_ADS_CLIENT_SECRET` | TikTok OAuth | Deployment secret-manager values; server-side only. |
-| `CREDENTIAL_CUSTODY_KEY` | Encrypted credential custody | Required canonical 32-byte key format; inject out-of-band, never commit or log. |
+| `CREDENTIAL_CUSTODY_KEYRING` or `CREDENTIAL_CUSTODY_KEY` | Encrypted credential custody | Verify an active key ID and encrypted PostgreSQL custody, using key format defined by the runtime. Inject out of band. |
 | `BROWSER_SESSION_ENCRYPTION_KEY` | Durable browser sessions | Required canonical key format where durable browser sessions are enabled; inject out-of-band. |
 | `DATABASE_URL` (or `POSTGRES_HOST`, `POSTGRES_PORT`, `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD`) | Durable runtime | Use the isolated approved database; credentials are out-of-band and must not appear in reports. |
 | `AUTH_MODE`, `OIDC_ISSUER`, `OIDC_AUDIENCE`, `OIDC_JWKS_URI` | Authentication | Bind to the approved identity provider; workspace roles remain North Star roles. |
@@ -51,15 +53,16 @@ The OAuth client registration lifecycle is deployment-level, while the authoriza
 
 ## 4. Provider matrix and operation contract
 
-All rows begin as **read-only, bounded, and owner-authorized**. A connector marked implemented or synthetic-verified is not live-verified.
+**Proposed scope for OD-04:** read-only and bounded. Each row requires recorded authorization and its own live acceptance evidence.
 
 | Provider | Connector/auth surface | Exact configuration fields (names only) | Allowed pilot operation | Explicitly out of scope | Current evidence/boundary |
 | --- | --- | --- | --- | --- | --- |
-| Meta Ads | `meta-ads-oauth`; OAuth client registration; North Star capability boundary enforces read-only | `workspaceId`, `connectionId`, `accountId`, `clientId` (deployment), `clientSecret` (deployment), `redirectUri`, `accessToken`/managed credential reference, `scopes`, `credentialVersion` | Read campaign/ad-account reporting facts for an approved account, period, timezone, currency, native dimensions, and metrics | Campaign/ad-set/ad creation or editing, budget/bid changes, audience mutation, messaging, lead mutation, attribution claims | Synthetic adapter/fixtures and connector contracts only until owner grant, app access, account access, and a bounded read receipt are independently evidenced |
-| Meta Lead Ads | `meta-lead-ads-oauth`; read-only scope set excludes messaging | `workspaceId`, `connectionId`, `pageId`, `formId`, `clientId` (deployment), `clientSecret` (deployment), `redirectUri`, `accessToken`/managed credential reference, `scopes`, `credentialVersion` | Discover the approved Page/form and retrieve approved lead metadata/fields under a written field contract | Sending messages, Page mutation, form mutation, unapproved submitted fields, raw PII expansion, lead deletion | Requires Page/form ownership, Lead Access Manager/app permissions, approved fields and retention; no live authorization is asserted |
-| TikTok | `tiktok-ads-oauth`; portal-configured permissions plus North Star capability boundary | `workspaceId`, `connectionId`, `advertiserId`, `appId` (deployment), `appSecret` (deployment), `redirectUri`, `accessToken`/managed credential reference, `credentialVersion`, `scopes` (portal configured) | Read reporting facts for one approved advertiser and bounded period | Campaign/ad mutation, budget changes, audience mutation, creative upload, messaging, conversion writes | Synthetic advertiser/report fixtures only; portal approval, advertiser authorization and test asset remain external prerequisites |
-| Google Ads | `google-ads-oauth`; PKCE; OAuth `adwords` scope is not inherently read-only, so North Star capability boundary is mandatory | `workspaceId`, `connectionId`, `customerId`, `loginCustomerId` (if manager binding), `clientId` (deployment), `clientSecret` (deployment), `redirectUri`, `accessToken`/managed credential reference, `refreshToken` (custodied), `credentialVersion`, `scopes`, `projectId`, `accessLevel` | Read reporting facts for one approved customer/test account and bounded period | Mutating campaigns, budgets, bids, targeting, audiences, billing, conversion uploads | Adapter/fixture contracts exist; Cloud project access, OAuth consent, manager/customer link and live account grant are not asserted. Do not add a legacy developer-token requirement to this package. |
-| Pancake | `pancake-page-token-api`, `pancake-remote-mcp`, or separately approved POS connector; token/API-key custody class is distinct | Conversations: `workspaceId`, `connectionId`, `pageId`, `pageAccessToken`/managed credential reference, `baseUrl` (if approved), `credentialVersion`; Remote MCP: `mcpServerUrl`, `pageId`, `mcpToken`/managed credential reference; POS: `shopId`, `posApiKey`/managed credential reference, `baseUrl` (if approved) | Prefer one-page read-only conversation history or one-shop/one-order bounded context read, with native IDs and technical receipts | Sending/replying, order/payment/fulfilment mutation, broad backfill, inferred revenue, cross-page/shop access, aliasing POS credentials into Conversations | Synthetic transport and local fixtures are not Pancake authorization. Exact product, entitlement, signing/webhook contract, MCP allowlist, test Page/shop and retention require owner/provider confirmation; PH4 gate remains open |
+| Meta Ads | `meta-ads-mcp` official remote with Employee System User Token, User Token or Facebook Login for Business OAuth. Qualify Marketing API fallback on supported version. | Direct token via approved UI. OAuth uses authorized Meta app and redirect. Approve `accountId`, credential version, `ads_mcp_management` + `ads_read`, and read tool scope. | Query account eligibility, acquire campaign/ad-set/ad and bounded daily performance to Advertising & Campaigns with native currency/timezone | Campaign, budget, bid, messaging, audience and Lead Ads mutations | Discovery and fixture evidence. Complete bound report admission, receipt, repeat sync and revoke before promoting. |
+| TikTok Ads | `tiktok-ads-mcp`, official remote Layered OAuth with DCR/PKCE. Flat, suitable MCP Token and native Business API are method-specific alternatives. | Trusted callback and exact MCP audience, `mcp:tt4b`, advertiser bound. Native OAuth fallback may require approved TikTok app. Supply direct token only in approved UI. | Authorized advertiser discovery and bounded campaign/ad group/ad reporting to Advertising & Campaigns | Ads mutation, conversion uploads, audience and creative writes | Public OAuth metadata and fixture coverage. Live consent/registration, durable grant/recovery and Ads projection are pending. |
+| Google Ads | `google-ads-mcp` official upstream sidecar operated by North Start after qualification. Native REST OAuth fallback on supported API. | Separate sidecar gateway credential and Google account grant. Operator supervises sidecar and pins read-only tools. Approve Cloud Project access, OAuth/ADC, MCC and customer. Developer Token is retired. | Accessible customer hierarchy and approved read-only GAQL for bounded Ads reporting to Advertising & Campaigns | Campaign/budget/billing mutations and conversion uploads | Adapter fixture exists. Sidecar readiness, no-token dependency compatibility and account entitlement remain pending. |
+| Pancake Chat | `pancake-page-token-api` first. Official Chat MCP alternative uses `https://mcp.pancake.biz/mcp`, `X-Pancake-Page-Access-Token` and read-only mode. | Page admin supplies Page Token through approved UI, chooses approved Page, confirms retention. No OAuth app for Page Token. | Bound conversation/message history and chronology to Inbox with Page ID and provenance | Replies, sends, tag mutation, broad backfill, changing CRM records | REST fixture/loopback. Verify scoped Inbox, query-token redaction and Page eligibility. Chat MCP parity and PH4 gate remain open. |
+
+Meta Lead Ads, Pancake POS and other provider capabilities remain separately scoped. [Method contracts](06-provider-intelligence-and-currency-register.md)
 
 For every provider, `scopes` means the provider-requested or portal-configured permission declaration; it does not grant authority by itself. The runtime must independently check workspace authorization, connection status, credential version, resource binding, operation capability, and response schema before accepting evidence.
 
@@ -76,6 +79,15 @@ For every provider, `scopes` means the provider-requested or portal-configured p
 Required UI confirmation text should make clear: **read-only is a North Star capability boundary; provider OAuth permission may be broader; no send or mutation is enabled by this package.**
 
 ## 6. Run, stop, rotate, and revoke
+
+Suggested first-run bounds for OD-04 review: one authorized resource per provider, Ads up to seven completed reporting days and a bounded Page history sample for Pancake. Record the actual approved resource, row/page/date limits, initial run deadline and retention before any real acquisition. Retain minimal evidence with receipt and provenance. Plan raw message/report data retention separately for the named workspace. The Owner or provider account owner completes legitimate login or supplies the token in the approved UI. The infrastructure operator is responsible for runtime, custody, callback and sidecar. The workspace admin binds resources and chooses the approved range. North Start verifies each action, handles credentials, runs the job and presents the result.
+
+| Boundary | Operational check | Evidence required |
+| --- | --- | --- |
+| Eligibility, setup, callback | Exact workspace, actor, method, effective environment, expiry and trusted redirect. Separate ready, setup required and authorized. | Sanitized eligibility reason, denial cases and restored UI state after redirect. |
+| Credential and resources | Verified token type, immutable credential version and authorized resource list, then exact binding. | UI-only resource selection, foreign/cross-method denial, activation audit. |
+| Sync and admission | Read-only operations with explicit sync scope, fenced worker and exact resource. Check persistence and native readback in addition to receipt state. | Report counts per phase, observed rows and provenance. Real Ads ingestion requires a live-scoped PG authority seam. |
+| Recovery and revoke | Expiry, restart, retry and rotation are tested independently. Local revoke remains available for the authorized admin after grant expiry. Provider-side revoke stops future access. | Replay and restart receipts, no egress after revoke, retention and rollback record. |
 
 ### Before each run
 
@@ -123,7 +135,7 @@ Mark the package `BLOCKED_EXTERNAL`—and do not claim live readiness—until ea
 - The relevant human gate is open: Pancake spike verdict before PH4, persistence/auth review before pilot exposure, or L5 direction decision after learning evidence.
 - The request asks for send/mutation, autonomous AI action, auto-merge, attribution certainty, CRM semantic ownership, or any operation outside the frozen read-only boundary.
 
-**Status for this package: `BLOCKED_EXTERNAL` / preparation only.** No provider is declared live-ready, production-ready, or authorized by this document.
+**Status for this package: `BLOCKED_EXTERNAL` / preparation only.** The WIP fixture runtime now proves bound Meta campaign reporting through PostgreSQL, scoped Pancake Inbox and local revoke, and Google REST OAuth discovery without Developer Token. TikTok MCP has fixture discovery and explicitly reports unsupported synchronization until the reporting adapter is implemented. Confirm the Owner runtime and scope before opening any of the four live qualification rows. [Evidence and remaining gates](01-execution-recovery-register.md)
 
 ## 9. Source alignment
 

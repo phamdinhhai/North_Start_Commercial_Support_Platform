@@ -179,8 +179,13 @@ export class UniversalMcpController {
 
   private parseAuthHeaderMode(raw: unknown): McpAuthHeaderMode | undefined {
     if (raw === undefined) return undefined;
-    if (raw === 'authorization-bearer' || raw === 'x-api-key') return raw;
-    throw new UniversalMcpError('INPUT_INVALID', 400, 'authHeaderMode must be authorization-bearer or x-api-key');
+    if (
+      raw === 'authorization-bearer'
+      || raw === 'x-api-key'
+      || raw === 'x-pancake-page-access-token'
+      || raw === 'x-pancake-user-access-token'
+    ) return raw;
+    throw new UniversalMcpError('INPUT_INVALID', 400, 'authHeaderMode must be authorization-bearer, x-api-key, x-pancake-page-access-token, or x-pancake-user-access-token');
   }
 
   private parseConnectBody(body: unknown): ConnectUniversalMcpInput {

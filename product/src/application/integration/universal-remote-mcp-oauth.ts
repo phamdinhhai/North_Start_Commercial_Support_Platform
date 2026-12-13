@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { formatAdsSyncNextAction, type AdsBridgePersistResult } from './ads-connector-destination.bridge';
 import type { AuthContext } from '../../ports/auth';
 import type { CredentialBrokerPort } from '../../ports/connector-credential-bundle';
 import { IntegrationSyncError, type ConnectorSyncDispatchOutcome, type ConnectorSyncHandler } from '../../ports/integration-sync';
@@ -40,6 +41,7 @@ export interface UniversalMcpProfileSummary {
   readonly readOnlyToolCount: number;
   readonly source: 'workspace' | 'deployment' | 'dcr_automatic' | 'direct_token' | 'direct_token_only';
   readonly redirectUri: string | null;
+  readonly operatorSidecarConfigured?: boolean;
 }
 
 export interface UniversalMcpDiscoverResult {
@@ -254,7 +256,9 @@ export async function defaultStreamableHttpMcpCall(
   input: StreamableHttpMcpCallerInput,
 ): Promise<Record<string, unknown>> {
   const authHeaders: Record<string, string> =
-    input.authHeaderMode === 'x-api-key' ? { 'x-api-key': input.token } : { authorization: `Bearer ${input.token}` };
+    !input.authHeaderMode || input.authHeaderMode === 'authorization-bearer'
+      ? { authorization: `Bearer ${input.token}` }
+      : { [input.authHeaderMode]: input.token };
   const rpc = async (id: number, method: string, params: Record<string, unknown>, sessionId?: string) => {
     const res = await fetcher(input.url, {
       method: 'POST', redirect: 'error', signal: AbortSignal.timeout(input.timeoutMs ?? defaultTimeoutMs),
@@ -290,7 +294,7 @@ export async function defaultStreamableHttpMcpCall(
 export class UniversalMcpSyncHandler implements ConnectorSyncHandler {
   constructor(
     readonly connectorId: OfficialMcpConnectorId,
-    private readonly service: { syncConnection(ctx: AuthContext | null, connectorId: OfficialMcpConnectorId, connectionId: string): Promise<{ readonly recordsAcquired: number; readonly toolName: string }> },
+    private readonly service: { syncConnection(ctx: AuthContext | null, connectorId: OfficialMcpConnectorId, connectionId: string): Promise<{ readonly recordsAcquired: number; readonly toolName: string; readonly report?: { readonly pages: number; readonly persistence: AdsBridgePersistResult; readonly credentialVersion: number } }> },
     private readonly broker: Pick<CredentialBrokerPort, 'inspect'>,
   ) {}
 
@@ -304,6 +308,22 @@ export class UniversalMcpSyncHandler implements ConnectorSyncHandler {
   async execute(ctx: AuthContext, connection: SourceConnection): Promise<ConnectorSyncDispatchOutcome> {
     try {
       const synced = await this.service.syncConnection(ctx, this.connectorId, connection.id);
+      if (synced.report) {
+        const { pages, persistence: p, credentialVersion } = synced.report;
+        const state = p.syncOutcome === 'partial_persistence' ? 'PARTIAL'
+          : p.syncOutcome === 'reauthorization_required' ? 'REAUTHORIZATION_REQUIRED'
+          : ['persisted_new_records', 'replayed_no_new_records', 'empty_provider_result'].includes(p.syncOutcome)
+            ? 'COMPLETED' : 'FAILED';
+        return {
+          connectorId: this.connectorId, state, recordsAcquired: synced.recordsAcquired, credentialVersion,
+          counts: {
+            pagesProcessed: pages, recordsAcquired: synced.recordsAcquired, recordsPersisted: p.recordsPersisted,
+            newlyAdmitted: p.newlyAdmitted, duplicates: p.duplicates, failedRecords: p.failedRecords + p.invalidReportingRows,
+          },
+          completeness: 'UNKNOWN', syncOutcome: p.syncOutcome, cursorWatermark: p.cursorWatermark,
+          nextAction: formatAdsSyncNextAction(OFFICIAL_MCP_PROFILES[this.connectorId].displayName, p),
+        };
+      }
       return {
         connectorId: this.connectorId, state: 'COMPLETED', recordsAcquired: synced.recordsAcquired,
         completeness: 'UNKNOWN',
@@ -311,6 +331,18 @@ export class UniversalMcpSyncHandler implements ConnectorSyncHandler {
       };
     } catch (error) {
       if (error instanceof UniversalMcpError) {
+        if (error.code === 'REPORTING_NOT_SUPPORTED' || error.code === 'OAUTH_RESOURCE_NOT_AUTHORIZED') {
+          const unsupported = error.code === 'REPORTING_NOT_SUPPORTED';
+          return {
+            connectorId: this.connectorId, state: 'FAILED', recordsAcquired: 0, completeness: 'UNKNOWN',
+            errorCode: unsupported ? 'SYNC_NOT_SUPPORTED' : 'FORBIDDEN',
+            ...(unsupported ? { syncOutcome: 'unsupported_destination' as const } : {}),
+            counts: { pagesProcessed: 0, recordsAcquired: 0, recordsPersisted: 0, newlyAdmitted: 0, duplicates: 0, failedRecords: 0 },
+            nextAction: unsupported
+              ? 'Phương thức này chưa hỗ trợ đồng bộ báo cáo quảng cáo. Hãy kiểm tra phương thức kết nối khác.'
+              : 'Tài khoản đã chọn không có trong danh sách được nhà cung cấp cho phép đọc báo cáo.',
+          };
+        }
         if (error.code === 'CONNECTION_REVOKED' || error.code === 'REAUTHORIZATION_REQUIRED' || error.code === 'TOKEN_VALIDATION_FAILED') {
           throw new IntegrationSyncError('REAUTHORIZATION_REQUIRED', 409, error.message);
         }

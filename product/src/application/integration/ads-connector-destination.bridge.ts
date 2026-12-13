@@ -26,6 +26,7 @@ import {
 import { canAdvanceSyncCheckpoint, classifyConnectorSyncOutcome, type ConnectorSyncOutcome } from './connector-sync-outcome';
 
 export type SupportedAdsConnectorId =
+  | 'meta-ads-mcp'
   | 'meta-ads-oauth'
   | 'meta-system-user-token'
   | 'google-ads-oauth'
@@ -197,6 +198,16 @@ export class AdsConnectorDestinationBridge {
 
     for (const parsed of parsedRows) {
       try {
+        if (this.store.admitReportingRow) {
+          const admission = await this.store.admitReportingRow(parsed.input, parsed.nativeDeliveryId, parsed.provenance);
+          recordsPersisted += 1;
+          if (admission.duplicate) duplicates += 1;
+          else newlyAdmitted += 1;
+          if (admission.revised) revisedObservations += 1;
+          if (admission.contextConflict) contextConflicts += 1;
+          if (maxPeriodEnd === null || parsed.input.periodEnd > maxPeriodEnd) maxPeriodEnd = parsed.input.periodEnd;
+          continue;
+        }
         const observation = await this.store.record(parsed.input);
         const delivery = await this.store.recordDelivery(observation.id, parsed.input.workspaceId, parsed.nativeDeliveryId, parsed.provenance);
         recordsPersisted += 1;

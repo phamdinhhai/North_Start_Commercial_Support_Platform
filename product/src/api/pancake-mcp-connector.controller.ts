@@ -147,10 +147,10 @@ export class PancakeMcpConnectorController {
     };
   }
 
-  private parseAuthHeaderMode(raw: unknown): 'authorization-bearer' | 'x-api-key' | undefined {
+  private parseAuthHeaderMode(raw: unknown): 'authorization-bearer' | 'x-api-key' | 'x-pancake-page-access-token' | 'x-pancake-user-access-token' | undefined {
     if (raw === undefined) return undefined;
-    if (raw === 'authorization-bearer' || raw === 'x-api-key') return raw;
-    throw new PancakeMcpConnectorError('INPUT_INVALID', 400, 'authHeaderMode must be authorization-bearer or x-api-key');
+    if (raw === 'authorization-bearer' || raw === 'x-api-key' || raw === 'x-pancake-page-access-token' || raw === 'x-pancake-user-access-token') return raw;
+    throw new PancakeMcpConnectorError('INPUT_INVALID', 400, 'authHeaderMode must be authorization-bearer, x-pancake-page-access-token, x-pancake-user-access-token, or x-api-key');
   }
 
   private parseRotateBody(body: unknown): RotatePancakeMcpInput {

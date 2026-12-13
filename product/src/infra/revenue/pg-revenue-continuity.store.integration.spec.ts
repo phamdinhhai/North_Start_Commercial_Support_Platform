@@ -39,6 +39,63 @@ suite('PgRevenueContinuityStore PostgreSQL integration (migration 049)', () => {
     await db?.onModuleDestroy();
   });
 
+  it('admits only coherent Lead, Customer and Deal associations with no partial writes', async () => {
+    const workspaceId = `rev-associations-${randomUUID()}`;
+    await db.query('INSERT INTO workspace (id, name) VALUES ($1, $1)', [workspaceId]);
+    const actorId = 'rev-association-sales';
+    const newLead = async (scope: string) => (await pilotLoop.ingestScenario({
+      workspaceId: scope, ownerUserId: actorId, displayName: 'Order association lead',
+      utterance: 'Please send a quote', speaker: 'customer', connection: 'crm-manual',
+      externalRecordId: randomUUID(), isSynthetic: false,
+    })).lead.id;
+    const newCustomer = async (scope: string) => (await crmStore.createCustomer({
+      workspaceId: scope, displayName: 'Order association customer',
+      notes: null, customFields: {}, contactPoints: [], actorId,
+    })).customer.id;
+    const leadId = await newLead(workspaceId);
+    const otherLeadId = await newLead(workspaceId);
+    const foreignLeadId = await newLead(foreignWorkspaceId);
+    const customerId = await newCustomer(workspaceId);
+    const formerCustomerId = await newCustomer(workspaceId);
+    const foreignCustomerId = await newCustomer(foreignWorkspaceId);
+    const link = { workspaceId, leadId, actorId, reason: 'Verified CRM association' };
+    await crmStore.linkCustomerLead({ ...link, customerId: formerCustomerId, evidenceRef: 'fixture-original' });
+    await crmStore.unlinkCustomerLead({ ...link, customerId: formerCustomerId });
+    await crmStore.linkCustomerLead({ ...link, customerId, evidenceRef: 'fixture-current' });
+    const newDeal = async (scope: string, associatedLeadId: string, associatedCustomerId: string | null) =>
+      (await crmStore.createDeal({
+        workspaceId: scope, leadId: associatedLeadId, customerId: associatedCustomerId, productId: null,
+        pipelineId: 'edu-admissions-default', stageKey: 'inquiry_received', title: 'Order association deal',
+        expectedValueMinor: 0, currency: 'VND', customFieldValues: {}, actorId,
+      })).id;
+    const dealId = await newDeal(workspaceId, leadId, customerId);
+    const formerDealId = await newDeal(workspaceId, leadId, formerCustomerId);
+    const otherDealId = await newDeal(workspaceId, otherLeadId, null);
+    const foreignDealId = await newDeal(foreignWorkspaceId, foreignLeadId, foreignCustomerId);
+    const order = {
+      workspaceId, leadId, actorId, dealId: null, customerId: null, externalOrderRef: null,
+      sourceSystem: 'native_crm' as const, grossAmountMinor: 1000, currency: 'VND', notes: null,
+    };
+    for (const invalid of [
+      { dealId: randomUUID() }, { dealId: otherDealId }, { dealId: foreignDealId },
+      { customerId: foreignCustomerId }, { customerId: formerCustomerId },
+      { dealId: formerDealId, customerId },
+    ]) {
+      await expect(store.createOrder({ ...order, ...invalid })).rejects.toMatchObject({
+        code: 'INPUT_INVALID', status: 400,
+      });
+    }
+    expect(await store.listOrders(workspaceId, { leadId })).toHaveLength(0);
+    const audit = await db.query(
+      "SELECT 1 FROM audit_record WHERE workspace_id = $1 AND actor = $2 AND event_type = 'revenue.order.created'",
+      [workspaceId, actorId],
+    );
+    expect(audit.rowCount).toBe(0);
+    await expect(store.createOrder({ ...order, dealId, customerId })).resolves.toMatchObject({
+      leadId, dealId, customerId, verifiedRevenueStatus: 'UNKNOWN',
+    });
+  });
+
   it('persists orders, append-only payments & refunds, ADR-008 attribution, intelligence, and DB immutability triggers', async () => {
     const salesActor = 'rev-int-sales';
     const managerActor = 'rev-int-manager';

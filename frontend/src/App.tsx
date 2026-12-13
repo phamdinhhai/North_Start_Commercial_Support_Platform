@@ -15,6 +15,7 @@ const LeadCreate = lazy(() => import('@/modules/crm/LeadCreate').then(module => 
 const LeadDetail = lazy(() => import('@/modules/crm/LeadDetail').then(module => ({ default: module.LeadDetail })));
 const CustomerDirectoryPage = lazy(() => import('@/modules/crm/CustomerDirectoryPage').then(module => ({ default: module.CustomerDirectoryPage })));
 const EducationPipelinePage = lazy(() => import('@/modules/crm/EducationPipelinePage').then(module => ({ default: module.EducationPipelinePage })));
+const ProductCatalogPage = lazy(() => import('@/modules/crm/ProductCatalogPage').then(module => ({ default: module.ProductCatalogPage })));
 const TasksPage = lazy(() => import('@/modules/tasks/TasksPage').then(module => ({ default: module.TasksPage })));
 const IntegrationsPage = lazy(() => import('@/modules/integrations/IntegrationsPage').then(module => ({ default: module.IntegrationsPage })));
 const ReportsPage = lazy(() => import('@/modules/settings/ReportsPage').then(module => ({ default: module.ReportsPage })));
@@ -80,6 +81,7 @@ function WorkspaceAdmin() {
           <Route path="/inbox" element={<InboxPage />} />
           <Route path="/customers" element={<CustomerDirectoryPage />} />
           <Route path="/pipeline" element={<EducationPipelinePage />} />
+          <Route path="/products" element={<ProductCatalogPage />} />
           <Route path="/tasks" element={<TasksPage />} />
           <Route path="/ads" element={<AdsPage />} />
           <Route path="/knowledge" element={<KnowledgePage />} />

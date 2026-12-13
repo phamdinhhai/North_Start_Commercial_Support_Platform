@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { assertOrderAssociations, type OrderAssociationReader } from './order-associations';
 import {
   buildAttributionDraft,
   computeCurrencyTotals,
@@ -53,6 +54,8 @@ export class InMemoryRevenueContinuityStore implements RevenueContinuityStore {
   private readonly attributions: AttributionRecord[] = [];
   private readonly leadChannels = new Map<string, string>();
   private readonly audits: InMemoryRevenueAuditEntry[] = [];
+
+  constructor(private readonly crm?: OrderAssociationReader) {}
 
   /** Test helper to bind a lead's crm_lead_extension.source_channel in memory. */
   setLeadSourceChannel(workspaceId: string, leadId: string, sourceChannel: string): void {
@@ -109,6 +112,7 @@ export class InMemoryRevenueContinuityStore implements RevenueContinuityStore {
   }
 
   async createOrder(input: CreateOrderStoreInput): Promise<OrderWithPaymentsAndRevenue> {
+    await assertOrderAssociations(input, this.crm);
     const now = new Date().toISOString();
     const order: CrmOrder = Object.freeze({
       id: randomUUID(),

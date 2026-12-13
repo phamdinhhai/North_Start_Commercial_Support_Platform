@@ -24,6 +24,7 @@ import {
 import type { TransactionRunner } from '../postgres/migrator';
 import { resolvePilotStoreMode, type PostgresService, type SqlExecutor } from '../postgres/postgres.service';
 import { InMemoryRevenueContinuityStore } from './in-memory-revenue-continuity.store';
+import { assertPgOrderAssociations, type OrderAssociationReader } from './order-associations';
 import { queryRevenueIntelligence } from './pg-revenue-continuity.intelligence';
 import {
   appendRevenueAudit,
@@ -147,6 +148,7 @@ export class PgRevenueContinuityStore implements RevenueContinuityStore {
 
   async createOrder(input: CreateOrderStoreInput): Promise<OrderWithPaymentsAndRevenue> {
     return this.db.withTransaction(async (tx) => {
+      await assertPgOrderAssociations(tx, input);
       const id = randomUUID();
       const inserted = await tx.query<CrmOrderRow>(
         `INSERT INTO crm_order (
@@ -479,6 +481,7 @@ function requiresDurableRevenueStore(
 export function createRevenueContinuityStore(
   db: PostgresService,
   env: NodeJS.ProcessEnv = process.env,
+  crm?: OrderAssociationReader,
 ): RevenueContinuityStore {
   if (resolvePilotStoreMode(env) === 'postgres') {
     return new PgRevenueContinuityStore(db);
@@ -491,5 +494,5 @@ export function createRevenueContinuityStore(
       `Durable PostgreSQL Revenue Continuity store is required in ${check.label} mode`,
     );
   }
-  return new InMemoryRevenueContinuityStore();
+  return new InMemoryRevenueContinuityStore(crm);
 }

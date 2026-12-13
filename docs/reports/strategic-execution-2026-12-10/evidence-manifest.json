@@ -1,0 +1,326 @@
+{
+  "snapshot_date_ict": "2026-12-13",
+  "scope": "Strategic execution reports, selected historical reports, and reviewed evidence",
+  "entrypoint": "docs/reports/strategic-execution-2026-12-10/00-bao-cao-va-bang-chung.md",
+  "measurements": {
+    "candidate": {
+      "branch": "candidate/strategic-epx-rcx-r1",
+      "head": "53038f1b3c1e3c48ec5a792351cf93fb0bd9c214",
+      "tested_worktree": "uncommitted WIP",
+      "hosted_ci_for_wip_recorded": false,
+      "owner_runtime_reverified": false,
+      "live_provider_readbacks_verified": 0,
+      "owner_uat_recorded_for_wip": false
+    },
+    "local_qa_transcribed_from_execution_register": {
+      "backend_excluding_postgres_integration": {
+        "files_passed": 332,
+        "tests_passed": 2460
+      },
+      "frontend_contract": {
+        "tests_passed": 98
+      },
+      "postgres_focused": {
+        "ads_authority": 3,
+        "source_intake": 12,
+        "commerce": 2
+      },
+      "chromium": {
+        "native_crm_ui_only": 1,
+        "native_inbox": 3,
+        "identity_provider": "OIDC fixture"
+      },
+      "runtime_fixture": {
+        "postgres_version": "16.16",
+        "migrations_applied": 56,
+        "frontend_asset_count": 67,
+        "served_index_html_sha256": "b6440ebecd3f4e142e74c4887e75b79621766a895ceb693a51df54d2a0308147"
+      }
+    },
+    "historical_acceptance_excerpts": {
+      "strategic_r1": {
+        "ran_at": "2026-12-10T07:41:42.095Z",
+        "provider_execution_mode": "disabled",
+        "scoped_pilot_active": false,
+        "eligibility_http_status": 200,
+        "responsive_checks": 10
+      },
+      "persona_smoke": {
+        "ran_at": "2026-12-09T07:15:04.869Z",
+        "personas_passed": 6,
+        "personas_total": 6,
+        "classification": "historical UI smoke"
+      },
+      "dual_profile": {
+        "executed_at": "2026-12-09T07:15:28.102Z",
+        "same_codebase_dual_model_verified": true
+      }
+    }
+  },
+  "files": [
+    {
+      "path": "docs/North_Start_Execution_Playbook_v1.0/North_Start_Execution_Playbook/00_READ_FIRST.md",
+      "classification": "strategic_playbook_v1",
+      "bytes": 5447,
+      "sha256": "1ffd0c86cd63cd1ff8de6a8e83728bdb1b5cf0cb3c444cca71d298a1e96f8dec"
+    },
+    {
+      "path": "docs/North_Start_Execution_Playbook_v1.0/North_Start_Execution_Playbook/01_PRODUCT_STRATEGY.md",
+      "classification": "strategic_playbook_v1",
+      "bytes": 9129,
+      "sha256": "ee276494fef86f37ee752f886276db07f4f8b79259519b8043b30aeae0b0f1b3"
+    },
+    {
+      "path": "docs/North_Start_Execution_Playbook_v1.0/North_Start_Execution_Playbook/02_BASELINE_AND_RELEASE.md",
+      "classification": "strategic_playbook_v1",
+      "bytes": 9144,
+      "sha256": "c5e6fc215261c94d389ef6a079a420b36abc20596236adb9ac7497d97e2aa259"
+    },
+    {
+      "path": "docs/North_Start_Execution_Playbook_v1.0/North_Start_Execution_Playbook/03_EPX_PROGRAM.md",
+      "classification": "strategic_playbook_v1",
+      "bytes": 20579,
+      "sha256": "af77b78011be864e0d58590507319ff008650617d41d082dc804a09a6d1d7ca7"
+    },
+    {
+      "path": "docs/North_Start_Execution_Playbook_v1.0/North_Start_Execution_Playbook/04_RCX_PROGRAM.md",
+      "classification": "strategic_playbook_v1",
+      "bytes": 11866,
+      "sha256": "9885df4dff4cb61256c393504cd720b31b6eb2d5215326c867511e8e2701bd51"
+    },
+    {
+      "path": "docs/North_Start_Execution_Playbook_v1.0/North_Start_Execution_Playbook/05_CCX_PROGRAM.md",
+      "classification": "strategic_playbook_v1",
+      "bytes": 19859,
+      "sha256": "4c3798c409a0ff543d9633b132f467d606e6d4d6930fdd41f7af08ef98ce2e1d"
+    },
+    {
+      "path": "docs/North_Start_Execution_Playbook_v1.0/North_Start_Execution_Playbook/06_EXECUTION_OPERATING_MODEL.md",
+      "classification": "strategic_playbook_v1",
+      "bytes": 11238,
+      "sha256": "c64cc2c6dc9fd6d11ee9529694fccb8f6015efbbb41522fe83317691748489c9"
+    },
+    {
+      "path": "docs/North_Start_Execution_Playbook_v1.0/North_Start_Execution_Playbook/07_ACCEPTANCE_AND_GOVERNANCE.md",
+      "classification": "strategic_playbook_v1",
+      "bytes": 13223,
+      "sha256": "9eb10613056227680784f3fe43f7e1aaaf8836e23ff2a5ca3a85148b48e45583"
+    },
+    {
+      "path": "docs/North_Start_Execution_Playbook_v1.0/North_Start_Execution_Playbook/08_EXECUTION_BACKLOG.md",
+      "classification": "strategic_playbook_v1",
+      "bytes": 15225,
+      "sha256": "55a9eed2272c24aa5a8a6a050a6e2b6a19e28df2332235b862d30754942db824"
+    },
+    {
+      "path": "docs/North_Start_Execution_Playbook_v1.0/North_Start_Execution_Playbook/09_LEADER_BOOTSTRAP.md",
+      "classification": "strategic_playbook_v1",
+      "bytes": 5144,
+      "sha256": "dc8cba81724ae7b75ec8b4df3cac8b4914797bd72c5139da360bb5ada52f05c1"
+    },
+    {
+      "path": "docs/North_Start_Execution_Playbook_v1.0/North_Start_Execution_Playbook/10_SOURCE_REGISTER.md",
+      "classification": "strategic_playbook_v1",
+      "bytes": 9192,
+      "sha256": "1e29fdc1c021950bf6562c3a289ad866cde3956691dc19841b4fda487ea9075b"
+    },
+    {
+      "path": "docs/guides/integration-connection-guide.md",
+      "classification": "user_guide",
+      "bytes": 12365,
+      "sha256": "8ca4220d5a6e1d7f7575598b7b4af5877f0a29df268b06d6f7f9f59155e84e9d"
+    },
+    {
+      "path": "docs/reports/bao-cao-tien-do-tong-hop.md",
+      "classification": "historical_report",
+      "bytes": 14471,
+      "sha256": "c1fdf8545c0fd1066bc5977a11f1b5a7b8ef438683c3aa0a29c3fa88dc039b14"
+    },
+    {
+      "path": "docs/reports/controlled-pilot-02/00-pr8-merge-decision-package.md",
+      "classification": "historical_report",
+      "bytes": 4320,
+      "sha256": "0b651a96efc768531a9b4656d587b84cb38ebf8bd1a9e95c004df375be1daf2d"
+    },
+    {
+      "path": "docs/reports/controlled-pilot-02/01-product-experience-architecture.md",
+      "classification": "historical_report",
+      "bytes": 8836,
+      "sha256": "4702db8e9715575cbaf0d3727f7189f36fdda82ba4021f321babbf840b33a7b8"
+    },
+    {
+      "path": "docs/reports/controlled-pilot-02/02-provider-live-readiness-matrix.md",
+      "classification": "historical_report",
+      "bytes": 10859,
+      "sha256": "c7449337fcab4111344f1a39a8558490da3047f11830455830a8c277324f1314"
+    },
+    {
+      "path": "docs/reports/controlled-pilot-02/03-ux-acceptance-and-operational-reconciliation.md",
+      "classification": "historical_report",
+      "bytes": 6298,
+      "sha256": "85e4cb80c578f464a57c75d59a2be48dc6a18adabc44c2eed61e6fb6fc112d1b"
+    },
+    {
+      "path": "docs/reports/controlled-pilot-03/00-release-convergence-qualification.md",
+      "classification": "historical_report",
+      "bytes": 2585,
+      "sha256": "52d9ff0a7ba1cbe42a27c9d6d1c4aa715e404dd4182c4e80c1dd606c77cf171a"
+    },
+    {
+      "path": "docs/reports/controlled-pilot-03/01-historical-duplicate-reconciliation-dry-run.md",
+      "classification": "historical_report",
+      "bytes": 8820,
+      "sha256": "4dc2d95e1576f81d8b3f2e00bd17397d585017e3521d035e039ef10218cb1378"
+    },
+    {
+      "path": "docs/reports/controlled-pilot-03/02-epx-architecture-and-audit.md",
+      "classification": "historical_report",
+      "bytes": 7907,
+      "sha256": "c4750c100486b7ed90f944b200fcad8daa857922f8bda0166918ef023d46ac44"
+    },
+    {
+      "path": "docs/reports/controlled-pilot-03/03-oauth-mcp-lifecycle-audit.md",
+      "classification": "historical_report",
+      "bytes": 15138,
+      "sha256": "aa0ed8853c9155f2ab6863b5b5363e66de49f7084f9993788531c42115efa10e"
+    },
+    {
+      "path": "docs/reports/grand-review-2026-12-08/00-04-13-15-17-19-executive-review-and-roadmap.md",
+      "classification": "historical_report",
+      "bytes": 13266,
+      "sha256": "0b52df0fd504b8d3de786757a2ec87cc6d298214c0e1e8b097500ae2bfe8637b"
+    },
+    {
+      "path": "docs/reports/grand-review-2026-12-08/18-reconciled-implementation-backlog.md",
+      "classification": "historical_report",
+      "bytes": 5695,
+      "sha256": "3107468c2eabe893055ab85086ffbbbe03f4f9fe05acdce034583e4eb10bfe89"
+    },
+    {
+      "path": "docs/reports/strategic-execution-2026-12-10/00-bao-cao-va-bang-chung.md",
+      "classification": "strategic_report",
+      "bytes": 8835,
+      "sha256": "149ce0c3e5fe754f69cea3e641a8bef24ca3646c7b51f131a5ed1e3c8ee9d0b1"
+    },
+    {
+      "path": "docs/reports/strategic-execution-2026-12-10/01-execution-recovery-register.md",
+      "classification": "strategic_report",
+      "bytes": 41970,
+      "sha256": "759802f20092ceae0b8b6d7009a820c5f9c1253b29c8ed4727a90601b5298e15"
+    },
+    {
+      "path": "docs/reports/strategic-execution-2026-12-10/01-p0-integrity-and-repair-rehearsal.md",
+      "classification": "strategic_report",
+      "bytes": 13035,
+      "sha256": "314aa00805213320697e71706a8287791e72b244bc9d9d88fd0753a216e0ccbc"
+    },
+    {
+      "path": "docs/reports/strategic-execution-2026-12-10/02-epx-backend-and-provider-matrix.md",
+      "classification": "strategic_report",
+      "bytes": 12846,
+      "sha256": "2e1047a8e8b8b97d197de3a71059708d6157246969a52e53956db958f6a5d0a3"
+    },
+    {
+      "path": "docs/reports/strategic-execution-2026-12-10/03-rcx-7-persona-matrix.md",
+      "classification": "strategic_report",
+      "bytes": 7159,
+      "sha256": "ff6fa447d2c434b249f38871427cd70dfd31a0bf960a4e6001da5d6e8686c1d5"
+    },
+    {
+      "path": "docs/reports/strategic-execution-2026-12-10/04-ccx-domain-rfc.md",
+      "classification": "strategic_report",
+      "bytes": 65223,
+      "sha256": "ffe72002032b6a0adefe1584c71e119f9ee25c64b80fef466aa69d9c2ed5811a"
+    },
+    {
+      "path": "docs/reports/strategic-execution-2026-12-10/05-marcom-os-absorption-register.md",
+      "classification": "strategic_report",
+      "bytes": 10593,
+      "sha256": "6a007c802d3de21dceef6f90055871383bdc01960c5648174fe7dc84f8d42d31"
+    },
+    {
+      "path": "docs/reports/strategic-execution-2026-12-10/06-provider-intelligence-and-currency-register.md",
+      "classification": "strategic_report",
+      "bytes": 19910,
+      "sha256": "1997467ebc2f3501887f552864945f111e957c424da46ecff60b38020f8a312d"
+    },
+    {
+      "path": "docs/reports/strategic-execution-2026-12-10/07-ecdoe-activation-and-live-pilot-package.md",
+      "classification": "strategic_report",
+      "bytes": 19055,
+      "sha256": "082cef1f0453863f72a96476e7ca452bc459e67aa0dc789fccd10efe1c751991"
+    },
+    {
+      "path": "product/.runtime-local/acceptance-20261209/education-telesales-pilot.png",
+      "classification": "historical_local_acceptance",
+      "bytes": 146115,
+      "sha256": "496c6ae942d46b345247f71de196de47966ef3175d421a34c2ef903802fd5f3b"
+    },
+    {
+      "path": "product/.runtime-local/acceptance-20261209/general-sales-pilot.png",
+      "classification": "historical_local_acceptance",
+      "bytes": 133834,
+      "sha256": "08c1b7c4854c0f3bce1714ac5af5645a47a5f18eaa7828cc20116232aff0ca74"
+    },
+    {
+      "path": "product/.runtime-local/acceptance-cp03/cp03-epx-pancake-direct-form.png",
+      "classification": "historical_local_acceptance",
+      "bytes": 175586,
+      "sha256": "9fb988b14455a99ee2768507a3361e64b23e3c1c2592a3af763c3a8c21e4a4d7"
+    },
+    {
+      "path": "product/.runtime-local/acceptance-cp03/cp03-epx-tiktok-mcp-inline.png",
+      "classification": "historical_local_acceptance",
+      "bytes": 169556,
+      "sha256": "289bbb077a39d12fefc4b16a4a72d08ad44a45d2604bc6e8f2312f8eeb9ef5bd"
+    },
+    {
+      "path": "product/.runtime-local/acceptance-r1/r1-epx-meta-calm.png",
+      "classification": "historical_local_acceptance",
+      "bytes": 123087,
+      "sha256": "8c1f82948d0c12eb47392d879e0708d61269f3ddaa0d781fd828cd849ec6eda3"
+    },
+    {
+      "path": "product/.runtime-local/acceptance-r1/r1-viewer-ads.png",
+      "classification": "historical_local_acceptance",
+      "bytes": 77772,
+      "sha256": "5d7f39c9fc084828708c4b7d3ce22ce7947cb823937bb5e403c5a4054a1c49d6"
+    },
+    {
+      "path": "product/.runtime-local/audit-20261213-53038f1/01-provider-catalog.png",
+      "classification": "browser_fixture_clean_commit",
+      "bytes": 121724,
+      "sha256": "54e2c93d71f4a1ddf2516ef83e4a43bbb8aa30f67be4ce0d1ca652f8e76607fb"
+    },
+    {
+      "path": "product/.runtime-local/audit-20261213-53038f1/02-tiktok-disabled.png",
+      "classification": "browser_fixture_clean_commit",
+      "bytes": 122071,
+      "sha256": "956fdfc9c79fd2346b8f5a853e955e4b391170bae8e431f85ca736f818682497"
+    },
+    {
+      "path": "product/.runtime-local/audit-20261213-53038f1/03-ads-synthetic-readback.png",
+      "classification": "browser_fixture_clean_commit",
+      "bytes": 146101,
+      "sha256": "d7be4d50d7ce96e10089b60824616da031f03f5fe17dbdc6d183dc4786cf9664"
+    },
+    {
+      "path": "product/.runtime-local/audit-20261213-53038f1/04-inbox-synthetic-readback.png",
+      "classification": "browser_fixture_clean_commit",
+      "bytes": 124338,
+      "sha256": "023909ff5332b368f513e115e8d6b45e62bb41dc22278ab0e6b082fec11dbfd7"
+    },
+    {
+      "path": "product/.runtime-local/wip-20261213-53038f1/connections-catalog.png",
+      "classification": "browser_fixture_wip",
+      "bytes": 124669,
+      "sha256": "1826398dc0d51d2e6bf6d75e2d2475dc9a62cd8adf89d01fb01b713a24f47c57"
+    },
+    {
+      "path": "product/.runtime-local/wip-20261213-53038f1/pancake-connect.png",
+      "classification": "browser_fixture_wip",
+      "bytes": 127310,
+      "sha256": "71e58a2ba347cee56f6f65ae20ba0ba46181e6c713994eb740d669f2985cf412"
+    }
+  ]
+}

@@ -55,8 +55,10 @@ test('MCP_ENDPOINT_PRESETS and endpoint builders expose canonical endpoints and 
   );
   assert.equal(MCP_ENDPOINT_PRESETS['google-ads-mcp'].length, 0);
   assert.equal(MCP_CONNECTOR_META['google-ads-mcp'].editableEndpoint, true);
-  assert.ok(MCP_ENDPOINT_PRESETS['pancake-remote-mcp'].some((p) => p.url === 'https://mcp.pancake.vn/mcp'));
+  assert.equal(MCP_ENDPOINT_PRESETS['pancake-remote-mcp'][0]?.url, 'https://mcp.pancake.biz/mcp');
+  assert.equal(MCP_ENDPOINT_PRESETS['pancake-remote-mcp'].length, 1);
   assert.ok(MCP_ENDPOINT_PRESETS['pancake-pos-mcp'].some((p) => p.url === 'https://mcp-pos.pancake.biz/mcp'));
+  assert.doesNotMatch(MCP_CONNECTOR_META['pancake-remote-mcp'].resourcePlaceholder, /page-demo-1/i);
 
   assert.equal(getDefaultMcpEndpointUrl('meta-ads-mcp'), 'https://mcp.facebook.com/ads');
   assert.equal(getDefaultMcpEndpointUrl('google-ads-mcp'), '');
@@ -66,22 +68,24 @@ test('MCP_ENDPOINT_PRESETS and endpoint builders expose canonical endpoints and 
   );
 
   const merged = buildMcpEndpointOptions('pancake-remote-mcp', [
-    'https://mcp.pancake.vn/mcp',
+    'https://mcp.pancake.biz/mcp',
     'http://127.0.0.1:4100/mcp',
   ]);
-  assert.equal(merged[0]?.url, 'https://mcp.pancake.vn/mcp');
+  assert.equal(merged[0]?.url, 'https://mcp.pancake.biz/mcp');
   assert.match(merged[0]?.label ?? '', /Pancake Chat MCP/);
   assert.equal(merged[1]?.url, 'http://127.0.0.1:4100/mcp');
   assert.equal(new Set(merged.map((item) => item.url)).size, merged.length);
 });
 
-test('getDefaultMcpAuthHeaderMode defaults to x-api-key for pancake-pos-mcp and authorization-bearer for others', () => {
+test('getDefaultMcpAuthHeaderMode separates X-Pancake-Page-Access-Token, X-Api-Key, and Bearer cleanly', () => {
+  assert.equal(getDefaultMcpAuthHeaderMode('pancake-remote-mcp'), 'x-pancake-page-access-token');
   assert.equal(getDefaultMcpAuthHeaderMode('pancake-pos-mcp'), 'x-api-key');
-  for (const id of ['meta-ads-mcp', 'tiktok-ads-mcp', 'google-ads-mcp', 'pancake-remote-mcp']) {
+  for (const id of ['meta-ads-mcp', 'tiktok-ads-mcp', 'google-ads-mcp']) {
     assert.equal(getDefaultMcpAuthHeaderMode(id), 'authorization-bearer', `expected Bearer default for ${id}`);
   }
   assert.match(MCP_AUTH_HEADER_LABELS['authorization-bearer'], /Bearer/);
   assert.match(MCP_AUTH_HEADER_LABELS['x-api-key'], /X-Api-Key/);
+  assert.match(MCP_AUTH_HEADER_LABELS['x-pancake-page-access-token'], /X-Pancake-Page-Access-Token/);
   assert.equal(MCP_CONNECTOR_META['tiktok-ads-mcp'].supportsDcr, true);
   assert.equal(MCP_CONNECTOR_META['tiktok-ads-mcp'].supportsOAuth, true);
   assert.equal(MCP_CONNECTOR_META['meta-ads-mcp'].supportsOAuth, true);

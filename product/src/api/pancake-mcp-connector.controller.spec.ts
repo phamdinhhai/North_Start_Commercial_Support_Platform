@@ -74,7 +74,7 @@ function makeController(
       status: 200, ok: true,
       json: async () => ({
         jsonrpc: '2.0', id: '3',
-        result: { conversations: [{ id: 'conv-1', page_id: 'page-mcp-ctrl', customer_name: 'Le C', snippet: 'Xin chao' }] },
+        result: { conversations: [{ id: 'conv-1', page_id: 'page-mcp-ctrl', customer_name: 'Le C', messages: [{ id: 'message-1', message: 'Xin chao' }] }] },
       }),
     };
   });

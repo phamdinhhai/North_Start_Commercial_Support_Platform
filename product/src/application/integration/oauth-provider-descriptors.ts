@@ -151,7 +151,7 @@ export const STRATEGIC_OAUTH_PROVIDERS: Readonly<Record<StrategicOAuthConnectorI
     'google-ads-oauth': Object.freeze({
       connectorId: 'google-ads-oauth',
       providerFamily: 'google-ads',
-      displayName: 'Google Ads · OAuth 2.0 + Developer Token',
+      displayName: 'Google Ads · OAuth 2.0',
       envPrefix: 'GOOGLE_ADS',
       authorizeUrl: 'https://accounts.google.com/o/oauth2/v2/auth',
       tokenUrl: 'https://oauth2.googleapis.com/token',
@@ -167,7 +167,7 @@ export const STRATEGIC_OAUTH_PROVIDERS: Readonly<Record<StrategicOAuthConnectorI
       // read-only execution is strictly enforced by North Start's capability boundary.
       providerScopeIsReadOnly: false,
       readOnlyEnforcement: 'north_start_capability_boundary',
-      additionalCredentialsRequired: Object.freeze(['developerToken']),
+      additionalCredentialsRequired: Object.freeze([]),
       refreshStrategy: 'standard_refresh_token',
       resourceDiscoveryKind: 'google_ads_accessible_customers',
       grantedScopesValidation: 'require_all_requested',

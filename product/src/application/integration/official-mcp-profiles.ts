@@ -1,14 +1,22 @@
 import type { IntegrationCatalogProviderId } from '../../ports/integration-catalog';
-import type { ProviderExecutionMode } from '../../ports/runtime-policy';
+import type { ProviderExecutionMode, RuntimeClassification } from '../../ports/runtime-policy';
 import type { SourceConnection } from '../../ports/source-observation';
 import type { OAuthAppFamily } from '../../ports/workspace-oauth-config';
+
+export const NORTHSTAR_GOOGLE_ADS_MCP_SIDECAR_URL_ENV = 'NORTHSTAR_GOOGLE_ADS_MCP_SIDECAR_URL';
+export const PANCAKE_CHAT_MCP_ENDPOINT = 'https://mcp.pancake.biz/mcp';
+export const PANCAKE_CHAT_MCP_HEADERS = Object.freeze({ 'x-pancake-read-only': 'true' });
 
 export const OFFICIAL_MCP_CONNECTOR_IDS = [
   'meta-ads-mcp', 'tiktok-ads-mcp', 'pancake-remote-mcp', 'pancake-pos-mcp', 'google-ads-mcp',
 ] as const;
 
 export type OfficialMcpConnectorId = (typeof OFFICIAL_MCP_CONNECTOR_IDS)[number];
-export type McpAuthHeaderMode = 'authorization-bearer' | 'x-api-key';
+export type McpAuthHeaderMode =
+  | 'authorization-bearer'
+  | 'x-api-key'
+  | 'x-pancake-page-access-token'
+  | 'x-pancake-user-access-token';
 
 export interface OfficialMcpProfile {
   readonly connectorId: OfficialMcpConnectorId;
@@ -109,11 +117,12 @@ export const OFFICIAL_MCP_PROFILES: Readonly<Record<OfficialMcpConnectorId, Offi
     connectorId: 'pancake-remote-mcp', providerId: 'pancake', sourceProvider: 'pancake',
     liveRoute: 'pancake-page-api', syntheticRoute: 'pancake-synthetic',
     displayName: 'Pancake Chat · Official Remote MCP',
-    canonicalEndpoints: Object.freeze(['https://mcp.pancake.vn', 'https://mcp-pancake.biz/mcp']),
-    allowedOrigins: new Set(['https://mcp.pancake.vn', 'https://mcp-pancake.biz', 'https://pages.fm', 'https://pos.pages.fm']),
+    canonicalEndpoints: Object.freeze([PANCAKE_CHAT_MCP_ENDPOINT]),
+    allowedOrigins: new Set([new URL(PANCAKE_CHAT_MCP_ENDPOINT).origin]),
     allowSelfHostedHttps: false, supportsOAuth: false, supportsDcr: false, supportsDirectToken: true,
     oauthAppFamily: null, oauthScopes: Object.freeze([]), oauthScopeDelimiter: ' ',
-    authHeaderModes: Object.freeze(['authorization-bearer'] as const), defaultAuthHeaderMode: 'authorization-bearer',
+    authHeaderModes: Object.freeze(['x-pancake-page-access-token', 'x-pancake-user-access-token'] as const),
+    defaultAuthHeaderMode: 'x-pancake-page-access-token',
     discoveryTools: Object.freeze(['list_pages']), requiresConversationContext: false,
     resourceFieldKey: 'pageId', allowedReadOnlyTools: PANCAKE_CHAT_MCP_READ_ONLY_TOOLS,
   }),
@@ -209,10 +218,55 @@ export function isForbiddenSelfHostedMcpHost(rawHost: string): boolean {
   return false;
 }
 
+function isLoopbackHost(rawHost: string): boolean {
+  const host = rawHost.trim().toLowerCase().replace(/^\[|\]$/g, '');
+  return host === '127.0.0.1' || host === 'localhost' || host === '::1';
+}
+
+function isLocalDevSidecarAllowed(
+  env: NodeJS.ProcessEnv,
+  runtime?: Pick<RuntimeClassification, 'deploymentMode' | 'providerExecutionMode'>,
+): boolean {
+  if (runtime?.providerExecutionMode === 'synthetic') return true;
+  if (runtime?.deploymentMode) return runtime.deploymentMode === 'development';
+  const raw = (env.DEPLOYMENT_MODE ?? env.APP_MODE ?? env.NODE_ENV ?? 'local').trim().toLowerCase();
+  return raw === 'local' || raw === 'development' || raw === 'dev';
+}
+
+/**
+ * Resolves the operator-managed Google Ads MCP Sidecar URL from `NORTHSTAR_GOOGLE_ADS_MCP_SIDECAR_URL`.
+ * Enforces SSRF protection: blocks `mcp.googleads.googleapis.com` / `*.googleapis.com`, metadata/private IPs,
+ * credentials, queries, fragments, and traversal. Allows public HTTPS everywhere and loopback HTTP strictly
+ * in local/development (never in pilot/staging/production/sandbox).
+ */
+export function resolveOperatorGoogleAdsMcpSidecarUrl(
+  env: NodeJS.ProcessEnv = process.env,
+  runtime?: Pick<RuntimeClassification, 'deploymentMode' | 'providerExecutionMode'>,
+): string | null {
+  const candidate = (env[NORTHSTAR_GOOGLE_ADS_MCP_SIDECAR_URL_ENV] ?? '').trim();
+  if (!candidate || candidate.length > 512 || /[\x00-\x1f\x7f\\]/.test(candidate) || /\.\.|%2e%2e/i.test(candidate)) {
+    return null;
+  }
+  let parsed: URL;
+  try { parsed = new URL(candidate); } catch { return null; }
+  if (parsed.username || parsed.password || parsed.search || parsed.hash || parsed.pathname.includes('..')) return null;
+  const host = parsed.hostname.trim().toLowerCase();
+  if (host === 'mcp.googleads.googleapis.com' || host.endsWith('.googleapis.com')) return null;
+  if (parsed.protocol === 'https:') {
+    return isForbiddenSelfHostedMcpHost(parsed.hostname) ? null : parsed.toString();
+  }
+  if (parsed.protocol === 'http:' && isLoopbackHost(parsed.hostname) && isLocalDevSidecarAllowed(env, runtime)) {
+    return parsed.toString();
+  }
+  return null;
+}
+
 export function validateOfficialMcpEndpointUrl(
   profile: OfficialMcpProfile,
   executionMode: Exclude<ProviderExecutionMode, 'disabled'>,
   rawUrl: unknown,
+  env: NodeJS.ProcessEnv = process.env,
+  runtime?: Pick<RuntimeClassification, 'deploymentMode' | 'providerExecutionMode'>,
 ): string | null {
   if (typeof rawUrl !== 'string') return null;
   const candidate = rawUrl.trim();
@@ -223,8 +277,12 @@ export function validateOfficialMcpEndpointUrl(
   if (executionMode === 'synthetic') {
     return parsed.protocol === 'http:' && (parsed.hostname === '127.0.0.1' || parsed.hostname === 'localhost') ? parsed.toString() : null;
   }
+  if (profile.connectorId === 'google-ads-mcp') {
+    const operatorSidecar = resolveOperatorGoogleAdsMcpSidecarUrl(env, runtime);
+    if (operatorSidecar && parsed.toString() === operatorSidecar) return operatorSidecar;
+  }
   if (parsed.protocol !== 'https:') return null;
-  if (profile.connectorId === 'tiktok-ads-mcp') {
+  if (profile.connectorId === 'tiktok-ads-mcp' || profile.connectorId === 'pancake-remote-mcp') {
     const normalized = parsed.toString().replace(/\/+$/, '');
     return profile.canonicalEndpoints.includes(normalized) ? normalized : null;
   }

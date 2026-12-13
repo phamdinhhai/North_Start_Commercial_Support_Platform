@@ -237,7 +237,7 @@ describe('IntegrationCatalogService', () => {
 
     const googleAdsOAuth = byId.get('google-ads')?.connectors.find(c => c.connectorId === 'google-ads-oauth');
     expect(googleAdsOAuth).toMatchObject({
-      authStrategies: ['oauth2-auth-code', 'developer-token-bundle'],
+      authStrategies: ['oauth2-auth-code'],
       implemented: true,
       syntheticVerified: true,
       liveVerified: false,
@@ -250,7 +250,7 @@ describe('IntegrationCatalogService', () => {
 
     const googleAdsMcp = byId.get('google-ads')?.connectors.find(c => c.connectorId === 'google-ads-mcp');
     expect(googleAdsMcp).toMatchObject({
-      authStrategies: ['mcp-token', 'oauth2-auth-code', 'developer-token-bundle'],
+      authStrategies: ['mcp-token', 'oauth2-auth-code'],
       implemented: true,
       syntheticVerified: true,
       liveVerified: false,

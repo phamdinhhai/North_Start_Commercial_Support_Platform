@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { Link } from 'react-router';
 import { KanbanSquare, ListChecks, Plus, RefreshCw, Sparkles } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -331,16 +332,23 @@ export function EducationPipelinePage() {
             summary={`${catalogItems.length} mục`}
           >
             <div className="space-y-3">
-              {canManage && (
-                <div className="flex justify-end">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <Link
+                  to="/products"
+                  className="text-xs font-medium text-primary underline-offset-4 hover:underline"
+                  data-testid="pipeline-catalog-link"
+                >
+                  Quản lý danh mục Sản phẩm &amp; Dịch vụ →
+                </Link>
+                {canManage && (
                   <Button type="button" size="sm" variant="outline" disabled={busyId !== null} onClick={() => void seedEducationCatalog()} data-testid="seed-education-catalog-btn">
                     <Sparkles className="mr-1.5 size-3.5" aria-hidden="true" />
                     {busyId === 'seed-catalog'
                       ? 'Đang khởi tạo…'
                       : isEducationWorkspace ? 'Khởi tạo danh mục khóa học mẫu' : 'Khởi tạo danh mục mẫu'}
                   </Button>
-                </div>
-              )}
+                )}
+              </div>
               {catalog.loading && !catalogItems.length ? (
                 <p className="text-xs text-muted-foreground">Đang tải danh mục…</p>
               ) : catalogItems.length > 0 ? (
@@ -358,7 +366,21 @@ export function EducationPipelinePage() {
               ) : (
                 <p className="text-xs text-muted-foreground">
                   Chưa có sản phẩm hoặc dịch vụ trong danh mục.{' '}
-                  {canManage ? 'Nhấn nút khởi tạo danh mục mẫu ở trên hoặc thiết lập trong Cài đặt.' : 'Liên hệ Quản lý hoặc Quản trị viên để thiết lập danh mục.'}
+                  {canManage ? (
+                    <>
+                      Nhấn nút khởi tạo danh mục mẫu ở trên hoặc mở{' '}
+                      <Link to="/products" className="font-medium text-primary underline-offset-4 hover:underline">
+                        Quản lý danh mục Sản phẩm &amp; Dịch vụ →
+                      </Link>
+                    </>
+                  ) : (
+                    <>
+                      Liên hệ Quản lý hoặc Quản trị viên để thiết lập danh mục, hoặc xem{' '}
+                      <Link to="/products" className="font-medium text-primary underline-offset-4 hover:underline">
+                        Quản lý danh mục Sản phẩm &amp; Dịch vụ →
+                      </Link>
+                    </>
+                  )}
                 </p>
               )}
             </div>

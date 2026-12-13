@@ -82,6 +82,7 @@ import {
 } from '../application/integration/universal-remote-mcp.service';
 import { PancakeMcpConnectorController } from '../api/pancake-mcp-connector.controller';
 import { ALLOWED_PANCAKE_MCP_READ_ONLY_TOOLS, PANCAKE_MCP_ORIGINS, PANCAKE_MCP_CONNECTOR_SERVICE, PANCAKE_REMOTE_MCP_CONNECTOR_ID, PancakeMcpConnectorService, PancakeMcpSyncHandler } from '../application/integration/pancake-mcp-connector.service';
+import { PANCAKE_CHAT_MCP_HEADERS } from '../application/integration/official-mcp-profiles';
 import { PancakePosConnectorController } from '../api/pancake-pos-connector.controller';
 import { PANCAKE_POS_CONNECTOR_ID, PANCAKE_POS_CONNECTOR_SERVICE, PancakePosConnectorService, PancakePosSyncHandler } from '../application/integration/pancake-pos-connector.service';
 import { HubSpotPrivateAppConnectorController } from '../api/hubspot-private-app-connector.controller';
@@ -205,17 +206,28 @@ function liveAdsRecorder(liveAds: PgLiveAdsAuthority) {
     { provide: PANCAKE_TOKEN_CONNECTOR_SERVICE, inject: [SourceIntegrationService, CREDENTIAL_BROKER], useFactory: (s: SourceIntegrationService, b: CredentialBrokerPort) => new PancakeTokenConnectorService(s, b) },
     {
       provide: UNIVERSAL_REMOTE_MCP_SERVICE,
-      inject: [SourceIntegrationService, CREDENTIAL_BROKER, WORKSPACE_OAUTH_CONFIG_STORE],
-      useFactory: (source: SourceIntegrationService, broker: CredentialBrokerPort, workspaceConfig: WorkspaceOAuthConfigStore | null) =>
-        new UniversalRemoteMcpService({ source, broker, workspaceConfig, mcpCaller: callStreamableHttpMcp, env: process.env }),
+      inject: [SourceIntegrationService, CREDENTIAL_BROKER, WORKSPACE_OAUTH_CONFIG_STORE, LIVE_ADS_AUTHORITY, ADS_CONNECTOR_DESTINATION_BRIDGE],
+      useFactory: (
+        source: SourceIntegrationService, broker: CredentialBrokerPort, workspaceConfig: WorkspaceOAuthConfigStore | null,
+        authority: PgLiveAdsAuthority, adsDestination: AdsConnectorDestinationBridge,
+      ) => new UniversalRemoteMcpService({
+        source, broker, workspaceConfig, adsDestination, adsBindingRecorder: liveAdsRecorder(authority),
+        mcpCaller: callStreamableHttpMcp, env: process.env,
+      }),
     },
     {
       provide: PANCAKE_MCP_CONNECTOR_SERVICE,
       inject: [SourceIntegrationService, CREDENTIAL_BROKER],
       useFactory: (s: SourceIntegrationService, b: CredentialBrokerPort) => new PancakeMcpConnectorService(
         s, b, undefined, undefined, undefined,
-        createGovernedMcpReader(PANCAKE_MCP_ORIGINS, ALLOWED_PANCAKE_MCP_READ_ONLY_TOOLS),
-        createGovernedMcpReader(PANCAKE_MCP_ORIGINS, ALLOWED_PANCAKE_MCP_READ_ONLY_TOOLS, { authHeaderMode: 'x-api-key' }),
+        {
+          'x-pancake-page-access-token': createGovernedMcpReader(PANCAKE_MCP_ORIGINS, ALLOWED_PANCAKE_MCP_READ_ONLY_TOOLS, {
+            authHeaderMode: 'x-pancake-page-access-token', fixedHeaders: PANCAKE_CHAT_MCP_HEADERS,
+          }),
+          'x-pancake-user-access-token': createGovernedMcpReader(PANCAKE_MCP_ORIGINS, ALLOWED_PANCAKE_MCP_READ_ONLY_TOOLS, {
+            authHeaderMode: 'x-pancake-user-access-token', fixedHeaders: PANCAKE_CHAT_MCP_HEADERS,
+          }),
+        },
       ),
     },
     { provide: PANCAKE_POS_CONNECTOR_SERVICE, inject: [SourceIntegrationService, CREDENTIAL_BROKER, PANCAKE_POS_DESTINATION_BRIDGE], useFactory: (s: SourceIntegrationService, b: CredentialBrokerPort, posBridge: PancakePosDestinationBridge) => new PancakePosConnectorService(s, b, undefined, undefined, undefined, posBridge) },

@@ -13,12 +13,8 @@ import {
   type StartOAuthResult,
 } from './oauth-flow-types';
 import {
-  buildActivatedOAuthBundle,
-  discoverProviderResources,
-  PendingOAuthGrantStore,
-  type DiscoveredOAuthResource,
-  type OAuthFetcher,
-  type OAuthHttpResponse,
+  buildActivatedOAuthBundle, discoverProviderResources, PendingOAuthGrantStore,
+  type DiscoveredOAuthResource, type OAuthFetcher, type OAuthHttpResponse,
 } from './oauth-grant-lifecycle';
 import {
   buildProviderTokenExchangeRequest, buildProviderTokenRefreshRequest,
@@ -91,7 +87,7 @@ export class OAuthAuthorizationFlowService {
     provider: StrategicOAuthProviderDefinition,
     inspection: ReturnType<OAuthAuthorizationState['inspectDeployment']>,
   ): OAuthConnectorStatus {
-    const required = this.additionalCredentials(provider, inspection.config);
+    const required = provider.additionalCredentialsRequired;
     const configured = inspection.config !== null;
     const readOnlyNote = provider.providerScopeIsReadOnly
       ? ''
@@ -207,7 +203,6 @@ export class OAuthAuthorizationFlowService {
   async discoverGrantResources(
     actor: AuthContext | null,
     grantId: string,
-    options: { readonly developerToken?: string } = {},
   ): Promise<OAuthDiscoveredResourcesResult> {
     const admin = this.requireAdmin(actor);
     if (this.mcpGrantBridge?.hasGrant(grantId)) return this.mcpGrantBridge.discoverGrantResources(admin, grantId);
@@ -215,10 +210,8 @@ export class OAuthAuthorizationFlowService {
     const provider = STRATEGIC_OAUTH_PROVIDERS[grant.connectorId];
     const payload = this.pendingGrants.openPayload(grant);
     const config = await this.boundConfig(admin, provider, payload);
-    const devToken = options.developerToken?.trim() || config.developerToken
-      || (config.source === 'workspace' ? undefined : (this.env.OAUTH_GOOGLE_ADS_DEVELOPER_TOKEN ?? this.env.GOOGLE_ADS_DEVELOPER_TOKEN ?? '').trim() || undefined);
     const discovered = await discoverProviderResources({
-      provider, config, accessToken: payload.accessToken, developerToken: devToken, env: this.env,
+      provider, config, accessToken: payload.accessToken, env: this.env,
       fetcher: this.fetcher, timeoutMs: this.requestTimeoutMs,
     });
     if (!discovered.ok) throw new OAuthFlowError('OAUTH_RESOURCE_DISCOVERY_FAILED', discovered.status, discovered.reason);
@@ -226,7 +219,7 @@ export class OAuthAuthorizationFlowService {
     return Object.freeze({
       grantId: grant.grantId, connectorId: provider.connectorId, providerFamily: provider.providerFamily,
       resourceDiscoveryKind: provider.resourceDiscoveryKind, resources: discovered.data.resources,
-      additionalCredentialsRequired: this.additionalCredentials(provider, config),
+      additionalCredentialsRequired: provider.additionalCredentialsRequired,
       providerScopeIsReadOnly: provider.providerScopeIsReadOnly, readOnlyEnforcement: provider.readOnlyEnforcement,
       grantExpiresAt: new Date(grant.expiresAtMs).toISOString(),
     });
@@ -252,7 +245,7 @@ export class OAuthAuthorizationFlowService {
     }
     try {
       if (grant.discoveredResources === null) {
-        await this.discoverGrantResources(admin, grant.grantId, { developerToken: input.additionalCredentials?.developerToken });
+        await this.discoverGrantResources(admin, grant.grantId);
       }
       const refreshedGrant = this.requirePendingGrant(grant.grantId, admin);
       const selectedResource = (refreshedGrant.discoveredResources ?? []).find((item) => item.resourceId === resourceId);
@@ -266,8 +259,7 @@ export class OAuthAuthorizationFlowService {
       const built = buildActivatedOAuthBundle({
         provider, resourceId, payload,
         grantedScopes: refreshedGrant.grantedScopes, tokenExpiresAt: refreshedGrant.tokenExpiresAt,
-        additionalCredentials: app.developerToken
-          ? { developerToken: app.developerToken, ...input.additionalCredentials } : input.additionalCredentials,
+        additionalCredentials: input.additionalCredentials,
         discoveredLoginCustomerId, apiBaseUrl,
       });
       if (!built.ok) throw new OAuthFlowError('INPUT_INVALID', 400, built.reason);
@@ -435,7 +427,7 @@ export class OAuthAuthorizationFlowService {
       workspaceId: admin.workspaceId, actorUserId: admin.userId, tokenType: tokenData.tokenType,
       expiresAt: tokenData.expiresAt, grantExpiresAt: new Date(grant.expiresAtMs).toISOString(),
       hasRefreshToken: grant.hasRefreshToken, grantedScopes, scopes: grantedScopes,
-      additionalCredentialsRequired: this.additionalCredentials(input.provider, config),
+      additionalCredentialsRequired: input.provider.additionalCredentialsRequired,
       resourceDiscoveryKind: input.provider.resourceDiscoveryKind, stateStoreDurability: this.pendingGrants.durability,
     });
   }
@@ -489,9 +481,5 @@ export class OAuthAuthorizationFlowService {
       throw new OAuthFlowError('REAUTHORIZATION_REQUIRED', 409, 'OAuth client changed; interactive reauthorization is required');
     }
     return config;
-  }
-  private additionalCredentials(provider: StrategicOAuthProviderDefinition, config: DeploymentOAuthClientConfig | null): readonly string[] {
-    return config?.developerToken
-      ? provider.additionalCredentialsRequired.filter((field) => field !== 'developerToken') : provider.additionalCredentialsRequired;
   }
 }

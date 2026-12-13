@@ -1,11 +1,18 @@
 import { Body, Controller, Get, Header, Headers, HttpException, Inject, Optional, Param, Post, Query } from '@nestjs/common';
 import { RouteConfig } from '@nestjs/platform-fastify';
 import { AUTH_CONTEXT_RESOLVER, type AuthContextResolver } from '../ports/auth';
+import { CREDENTIAL_BROKER, CredentialBrokerError, type CredentialBrokerPort } from '../ports/connector-credential-bundle';
 import { SOURCE_OPERATIONAL_MODE, SOURCE_SYNTHETIC_MODE } from '../ports/source-fixture-decoder';
 import { SourceIntegrationError, type SourceConnection } from '../ports/source-observation';
 import { SourceIntegrationService } from '../application/source-integration/source-integration.service';
 import { SourceFixtureIntake } from '../application/source-integration/fixture-intake';
 import { SourceGovernedProposalService } from '../application/source-integration/source-governed-proposal';
+import { resolveRuntimeClassification } from '../application/runtime/runtime-policy';
+import {
+  ALLOWED_SCOPED_PILOT_OPERATIONS,
+  hasActiveScopedReadPilotForWorkspace,
+  isSyntheticSourceRoute,
+} from '../application/integration/provider-scoped-activation';
 import { isGovernedActionError } from '../domain/governed-action/governed-action.types';
 import { PilotDomainError } from '../ports/pilot-loop.types';
 
@@ -16,15 +23,41 @@ export class SourceIntegrationController {
     @Inject(SourceFixtureIntake) private readonly fixtures: SourceFixtureIntake,
     @Inject(SOURCE_SYNTHETIC_MODE) private readonly enabled: boolean,
     @Optional() @Inject(SourceGovernedProposalService) private readonly proposals?: SourceGovernedProposalService,
-    @Optional() @Inject(SOURCE_OPERATIONAL_MODE) private readonly operationalEnabled?: boolean) {}
+    @Optional() @Inject(SOURCE_OPERATIONAL_MODE) private readonly operationalEnabled?: boolean,
+    @Optional() @Inject(CREDENTIAL_BROKER) private readonly broker?: CredentialBrokerPort) {}
+
+  private hasScopedPilotOperationalAccess(workspaceId: string): boolean {
+    try {
+      const runtime = resolveRuntimeClassification(process.env);
+      if (runtime.providerExecutionMode !== 'disabled') return false;
+      return hasActiveScopedReadPilotForWorkspace(
+        workspaceId,
+        ALLOWED_SCOPED_PILOT_OPERATIONS,
+        process.env,
+        new Date(),
+        runtime,
+      );
+    } catch {
+      return false;
+    }
+  }
+
   private async run<T>(
     headers: Record<string, string | undefined>,
     operation: (ctx: NonNullable<ReturnType<AuthContextResolver['resolve']>>) => Promise<T>,
-    mode: 'synthetic' | 'operational' = 'synthetic',
+    mode: 'synthetic' | 'operational' | 'conversation' | 'revoke' = 'synthetic',
   ) {
     try {
-      const active = mode === 'operational' ? (this.operationalEnabled ?? this.enabled) : this.enabled;
-      if (!active) throw new SourceIntegrationError('SOURCE_INTEGRATION_DISABLED', 404);
+      const active = mode !== 'synthetic' ? (this.operationalEnabled ?? this.enabled) : this.enabled;
+      if (!active) {
+        if (mode !== 'synthetic') {
+          const scopedCtx = this.auth.resolve({ headers });
+          if (scopedCtx && (mode === 'conversation' || mode === 'revoke' || this.hasScopedPilotOperationalAccess(scopedCtx.workspaceId))) {
+            return await operation(scopedCtx);
+          }
+        }
+        throw new SourceIntegrationError('SOURCE_INTEGRATION_DISABLED', 404);
+      }
       const ctx = this.auth.resolve({ headers });
       if (!ctx) throw new SourceIntegrationError('UNAUTHORIZED', 401);
       return await operation(ctx);
@@ -43,13 +76,30 @@ export class SourceIntegrationController {
     return this.run(h, async ctx => ({ items: await this.service.listConnections(ctx), limit: 100, completeness: 'UNKNOWN' }), 'operational');
   }
   @Post('connections') @Header('Cache-Control', 'no-store') create(@Headers() h: Record<string, string | undefined>, @Body() body: Pick<SourceConnection, 'provider' | 'route' | 'pageId'>) {
-    return this.run(h, ctx => this.service.createConnection(ctx, body));
+    return this.run(h, ctx => {
+      // Live connections must be admitted by the connector's credential and resource validation flow.
+      if (body && typeof body.route === 'string' && !isSyntheticSourceRoute(body.route)) {
+        throw new SourceIntegrationError('SOURCE_SCOPE_MISMATCH', 403);
+      }
+      return this.service.createConnection(ctx, body);
+    });
   }
   @Post('connections/:id/revoke') @Header('Cache-Control', 'no-store') revoke(@Headers() h: Record<string, string | undefined>, @Param('id') id: string, @Body() body: unknown) {
     return this.run(h, ctx => {
       if (!body || typeof body !== 'object' || Array.isArray(body) || Object.keys(body).length) throw new SourceIntegrationError('INPUT_INVALID', 400);
-      return this.service.revokeConnection(ctx, this.id(id));
-    }, 'operational');
+      const connectionId = this.id(id);
+      const broker = this.broker;
+      return this.service.revokeConnection(ctx, connectionId, broker ? async (connection) => {
+        try {
+          await broker.revoke(ctx, connectionId);
+        } catch (error) {
+          if (error instanceof CredentialBrokerError && error.code === 'CREDENTIAL_NOT_FOUND') return;
+          if (error instanceof CredentialBrokerError && error.code === 'CREDENTIAL_UNAVAILABLE' && connection.health === 'SYNTHETIC_ONLY') return;
+          if (error instanceof CredentialBrokerError && error.code === 'FORBIDDEN') throw new SourceIntegrationError('FORBIDDEN', 403);
+          throw error;
+        }
+      } : undefined);
+    }, 'revoke');
   }
   @Get('connections/:id/example') @Header('Cache-Control', 'no-store') example(@Headers() h: Record<string, string | undefined>, @Param('id') id: string) {
     return this.run(h, ctx => this.fixtures.example(ctx, this.id(id)));
@@ -113,7 +163,7 @@ export class SourceIntegrationController {
         ...(q.connectionId !== undefined ? {connectionId:q.connectionId}: {}),
         ...(q.provider !== undefined ? {provider:q.provider}: {}),
       });
-    }, 'operational');
+    }, 'conversation');
   }
   @Get('conversations/:conversationId/context') @Header('Cache-Control', 'no-store') context(
     @Headers() h: Record<string,string|undefined>,
@@ -138,6 +188,6 @@ export class SourceIntegrationController {
         ...(q.pageId !== undefined ? { pageId: q.pageId } : {}),
         ...(q.provider !== undefined ? { provider: q.provider } : {}),
       });
-    }, 'operational');
+    }, 'conversation');
   }
 }

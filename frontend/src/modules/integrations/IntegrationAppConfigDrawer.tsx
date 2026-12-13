@@ -48,7 +48,6 @@ interface AppConfig {
   readonly configured: boolean;
   readonly clientIdPreview: string | null;
   readonly hasClientSecret: boolean;
-  readonly hasDeveloperToken: boolean;
   readonly redirectBaseUrl: string | null;
   readonly callbackUrls: Readonly<Record<string, string>>;
 }
@@ -129,7 +128,6 @@ function AppConfigForm({ family, connectorId, onSaved }: {
   const [config, setConfig] = useState<AppConfig | null>(null);
   const [clientId, setClientId] = useState('');
   const [secret, setSecret] = useState('');
-  const [token, setToken] = useState('');
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
   const [copiedUrl, setCopiedUrl] = useState('');
@@ -156,10 +154,8 @@ function AppConfigForm({ family, connectorId, onSaved }: {
     const body = JSON.stringify({
       clientId: clientId.trim(),
       ...(secret.trim() ? { clientSecret: secret.trim() } : {}),
-      ...(token.trim() ? { developerToken: token.trim() } : {}),
     });
     setSecret('');
-    setToken('');
     setBusy(true);
     setError('');
     setNotice('');
@@ -190,7 +186,6 @@ function AppConfigForm({ family, connectorId, onSaved }: {
       setConfig(result);
       setClientId('');
       setSecret('');
-      setToken('');
       setConfirmRemove(false);
       setNotice('Đã xóa cấu hình ứng dụng của không gian làm việc.');
       onSaved();
@@ -284,12 +279,6 @@ function AppConfigForm({ family, connectorId, onSaved }: {
               <Label htmlFor={prefix + '-secret'}>Client Secret / App Secret</Label>
               <Input id={prefix + '-secret'} type="password" autoComplete="new-password" value={secret} onChange={(e) => setSecret(e.target.value)} placeholder={config.hasClientSecret ? 'Để trống để giữ bí mật đã lưu' : 'Nhập Client Secret'} />
             </div>
-            {family === 'google-ads' && (
-              <div className="space-y-1">
-                <Label htmlFor={prefix + '-token'}>Google Ads Developer Token (tùy chọn)</Label>
-                <Input id={prefix + '-token'} type="password" autoComplete="new-password" value={token} onChange={(e) => setToken(e.target.value)} placeholder={config.hasDeveloperToken ? 'Để trống để giữ token đã lưu' : 'Nhập Developer Token'} />
-              </div>
-            )}
           </fieldset>
           <p className="text-[11px] text-muted-foreground">
             Thông tin bí mật được mã hóa an toàn theo từng không gian làm việc và không hiển thị lại sau khi lưu.

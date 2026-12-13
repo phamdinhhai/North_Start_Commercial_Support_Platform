@@ -48,11 +48,11 @@ export const PLATFORM_COPY: Readonly<Record<string, { readonly name: string; rea
   },
   'meta-ads-mcp': {
     name: 'Meta Ads',
-    subtitle: 'Kết nối Meta Ads thông qua dịch vụ Remote MCP chính thức.',
+    subtitle: 'Kết nối Meta Ads MCP chính thức bằng System User Token chỉ đọc — không cần tạo Meta App.',
     steps: [
-      'Đăng nhập tài khoản Meta hoặc sử dụng System User Token chỉ đọc.',
-      'Chọn Tài khoản quảng cáo cần đồng bộ.',
-      'Xác nhận kết nối và bắt đầu đồng bộ dữ liệu.',
+      'Tạo Employee System User Token có quyền ads_read trong Meta Business Settings.',
+      'Dán mã truy cập, tải danh sách Tài khoản quảng cáo và chọn tài khoản mục tiêu.',
+      'Xác nhận kết nối và bắt đầu đồng bộ dữ liệu chiến dịch.',
     ],
   },
   'tiktok-ads-mcp': {
@@ -60,7 +60,7 @@ export const PLATFORM_COPY: Readonly<Record<string, { readonly name: string; rea
     subtitle: 'Theo dõi hiệu suất chiến dịch và nhóm quảng cáo từ TikTok for Business.',
     steps: [
       'Chuẩn bị tài khoản TikTok for Business có quyền đọc Advertiser mục tiêu.',
-      'Nhấn Kết nối TikTok Ads để xác nhận cấp quyền chỉ đọc.',
+      'Nhấn Tiếp tục với TikTok để xác nhận cấp quyền chỉ đọc trong 1 chạm.',
       'Chọn tài khoản Advertiser cần theo dõi và bắt đầu đồng bộ.',
     ],
   },
@@ -77,7 +77,7 @@ export const PLATFORM_COPY: Readonly<Record<string, { readonly name: string; rea
     name: 'Google Ads',
     subtitle: 'Đồng bộ báo cáo hiệu suất tài khoản và chiến dịch Google Ads.',
     steps: [
-      'Chuẩn bị tài khoản Google Ads (hoặc MCC) và Google Ads Developer Token.',
+      'Chuẩn bị tài khoản Google Ads hoặc MCC và dự án Google Cloud đã được cấp quyền API.',
       'Quản trị viên lưu thông tin ứng dụng Google nếu chưa cấu hình.',
       'Đăng nhập tài khoản Google Ads, chọn tài khoản và bắt đầu đồng bộ.',
     ],
@@ -102,10 +102,10 @@ export const PLATFORM_COPY: Readonly<Record<string, { readonly name: string; rea
   },
   'pancake-remote-mcp': {
     name: 'Pancake Chat',
-    subtitle: 'Đồng bộ hội thoại Fanpage thông qua dịch vụ Pancake Remote MCP.',
+    subtitle: 'Đồng bộ hội thoại Fanpage thông qua dịch vụ Pancake Remote MCP (mcp.pancake.biz/mcp).',
     steps: [
-      'Lấy mã truy cập chỉ đọc từ quản trị Pancake.',
-      'Chọn Trang cần đồng bộ và kích hoạt kết nối.',
+      'Lấy mã truy cập Trang chỉ đọc từ quản trị Pancake.',
+      'Dán mã truy cập, chọn Trang cần đồng bộ và kích hoạt kết nối.',
     ],
   },
   'pancake-pos-api': {
@@ -215,31 +215,23 @@ export function WizardStepper({ activeStage }: { readonly activeStage: 1 | 2 | 3
 }
 
 export function CalmUnavailableView({
-  platformName,
-  logoKey,
-  connectorId,
-  setupSteps,
-  isAdmin,
-  appConfigRevision,
-  onAppConfigSaved,
-  onOpenGuide,
-  onClose,
+  platformName, logoKey, connectorId, setupSteps, isAdmin, appConfigRevision,
+  eligibleAlternatives = [], onSwitchMethod, onRecheckEligibility, rechecking = false,
+  onAppConfigSaved, onOpenGuide, onClose,
 }: {
-  readonly platformName: string;
-  readonly logoKey: string;
-  readonly connectorId?: string;
-  readonly setupSteps: readonly string[];
-  readonly isAdmin: boolean;
-  readonly appConfigRevision: number;
-  readonly onAppConfigSaved: () => void;
-  readonly onOpenGuide: () => void;
-  readonly onClose: () => void;
+  readonly platformName: string; readonly logoKey: string; readonly connectorId?: string;
+  readonly setupSteps: readonly string[]; readonly isAdmin: boolean; readonly appConfigRevision: number;
+  readonly eligibleAlternatives?: readonly { readonly connectorId: string; readonly label: string }[];
+  readonly onSwitchMethod?: (connectorId: string) => void;
+  readonly onRecheckEligibility?: () => void;
+  readonly rechecking?: boolean;
+  readonly onAppConfigSaved: () => void; readonly onOpenGuide: () => void; readonly onClose: () => void;
 }) {
   const [showSteps, setShowSteps] = useState(false);
   const supportsOAuthApp = Boolean(resolveOAuthAppFamily(connectorId));
 
   return (
-    <div data-testid="epx-calm-unavailable-card" className="mx-auto max-w-lg space-y-5 py-4 text-center">
+    <div data-testid="epx-calm-unavailable-card" className="mx-auto max-w-lg space-y-4 py-4 text-center">
       <div className="flex flex-col items-center gap-2.5">
         <PlatformLogo platform={logoKey} size="lg" framed />
         <h4 className="text-lg font-semibold text-foreground">Kết nối {platformName}</h4>
@@ -253,14 +245,31 @@ export function CalmUnavailableView({
         <p className="text-xs text-slate-500">Dữ liệu hiện có không bị ảnh hưởng.</p>
       </div>
 
+      {eligibleAlternatives.length > 0 && onSwitchMethod && (
+        <div data-testid="epx-eligible-alternative-box" className="space-y-2 rounded-xl border border-emerald-200 bg-emerald-50/70 px-4 py-3 text-xs text-emerald-950">
+          <p className="font-semibold">Phương thức khác cho {platformName} đang sẵn sàng</p>
+          <div className="flex flex-wrap justify-center gap-2">
+            {eligibleAlternatives.map((alt) => (
+              <Button key={alt.connectorId} type="button" size="sm" onClick={() => onSwitchMethod(alt.connectorId)} data-testid={`epx-switch-eligible-${alt.connectorId}`}>
+                Chuyển sang {alt.label}
+              </Button>
+            ))}
+          </div>
+        </div>
+      )}
+
       <div className="flex flex-wrap items-center justify-center gap-2">
+        {onRecheckEligibility && (
+          <Button type="button" variant="outline" size="sm" disabled={rechecking} onClick={onRecheckEligibility} data-testid="epx-recheck-eligibility-btn">
+            <RefreshCw className={`mr-1.5 size-3.5 ${rechecking ? 'animate-spin' : ''}`} aria-hidden="true" />
+            {rechecking ? 'Đang kiểm tra…' : 'Kiểm tra lại trạng thái'}
+          </Button>
+        )}
         <Button type="button" variant="outline" size="sm" onClick={() => setShowSteps((v) => !v)}>
           <BookOpen className="mr-1.5 size-3.5" aria-hidden="true" />
           Xem hướng dẫn thiết lập
         </Button>
-        <Button type="button" variant="ghost" size="sm" onClick={onClose}>
-          Đóng
-        </Button>
+        <Button type="button" variant="ghost" size="sm" onClick={onClose}>Đóng</Button>
       </div>
 
       {showSteps && (
@@ -320,29 +329,14 @@ export function CalmUnavailableView({
 }
 
 export function ConnectWizardSyncStep({
-  platformName,
-  logoKey,
-  createdConnectionId,
-  validatedConnection,
-  resourceLabel,
-  validatedResourceId,
-  syncWindowDays,
-  onSyncWindowChange,
-  pending,
-  hasError,
-  onTriggerSync,
+  platformName, logoKey, createdConnectionId, validatedConnection, resourceLabel, validatedResourceId,
+  syncWindowDays, onSyncWindowChange, pending, hasError, onTriggerSync,
 }: {
-  readonly platformName: string;
-  readonly logoKey: string;
-  readonly createdConnectionId: string | null;
-  readonly validatedConnection: DirectConnectResult | null;
-  readonly resourceLabel: string;
-  readonly validatedResourceId: string;
-  readonly syncWindowDays: number;
-  readonly onSyncWindowChange: (days: number) => void;
-  readonly pending: boolean;
-  readonly hasError: boolean;
-  readonly onTriggerSync: () => void;
+  readonly platformName: string; readonly logoKey: string; readonly createdConnectionId: string | null;
+  readonly validatedConnection: DirectConnectResult | null; readonly resourceLabel: string;
+  readonly validatedResourceId: string; readonly syncWindowDays: number;
+  readonly onSyncWindowChange: (days: number) => void; readonly pending: boolean;
+  readonly hasError: boolean; readonly onTriggerSync: () => void;
 }) {
   return (
     <div className="mx-auto max-w-md space-y-4 py-4 text-sm" data-testid="epx-wizard-sync-step">
@@ -387,24 +381,18 @@ export function ConnectWizardSyncStep({
 }
 
 export function ConnectWizardDoneStep({
-  platformName,
-  logoKey,
-  provider,
-  selectedCapability,
-  syncResult,
-  onClose,
+  platformName, logoKey, provider, selectedCapability, syncResult, onClose,
 }: {
-  readonly platformName: string;
-  readonly logoKey: string;
-  readonly provider: ProviderCatalogEntry;
-  readonly selectedCapability?: EpxBusinessCapability;
-  readonly syncResult: IntegrationSyncResult | null;
+  readonly platformName: string; readonly logoKey: string; readonly provider: ProviderCatalogEntry;
+  readonly selectedCapability?: EpxBusinessCapability; readonly syncResult: IntegrationSyncResult | null;
   readonly onClose: () => void;
 }) {
   const outcomeSummary = syncResult
     ? formatSyncOutcomeSummary({
-        fetched: syncResult.recordsAcquired ?? 0,
-        persisted: syncResult.recordsAcquired ?? 0,
+        fetched: syncResult.counts?.recordsAcquired ?? syncResult.recordsAcquired,
+        persisted: syncResult.counts?.newlyAdmitted,
+        duplicates: syncResult.counts?.duplicates,
+        failed: syncResult.counts?.failedRecords,
       })
     : null;
 
@@ -430,7 +418,7 @@ export function ConnectWizardDoneStep({
       </div>
 
       {outcomeSummary && (
-        <p className="rounded-lg border border-emerald-200 bg-emerald-50/70 px-3.5 py-2.5 text-xs font-medium text-emerald-950" data-testid="epx-sync-outcome-summary">
+        <p className={`rounded-lg border px-3.5 py-2.5 text-xs font-medium ${syncResult?.state === 'COMPLETED' ? 'border-emerald-200 bg-emerald-50/70 text-emerald-950' : 'bg-muted/20'}`} data-testid="epx-sync-outcome-summary">
           {outcomeSummary}
         </p>
       )}

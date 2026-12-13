@@ -123,7 +123,6 @@ test('PlatformLogo.tsx is self-contained, accessible, <260 lines, and mounted ac
     'modules/integrations/ProviderCatalog.tsx',
     'modules/integrations/ConnectWizard.tsx',
     'modules/integrations/ConnectWizardSteps.tsx',
-    'modules/integrations/OAuthConnectStep.tsx',
     'modules/integrations/IntegrationsPage.tsx',
     'modules/integrations/ConnectionJobsPanel.tsx',
     'modules/ads/DurableAdsReporting.tsx',
@@ -135,6 +134,16 @@ test('PlatformLogo.tsx is self-contained, accessible, <260 lines, and mounted ac
     const lines = content.split(/\r?\n/).length;
     assert.ok(lines < 500, `${relPath} must stay <500 lines, got ${lines}`);
   }
+
+  const wizard = readFileSync(resolve(srcRoot, 'modules/integrations/ConnectWizard.tsx'), 'utf8');
+  assert.match(
+    wizard,
+    /:\s*\(\s*<div className="mx-auto max-w-lg space-y-5 text-center">\s*<div[^>]*>\s*<PlatformLogo platform=\{logoKey\} size="lg" framed\s*\/>[\s\S]*?\{isStrategicOAuth && selectedConnector && \(\s*<OAuthConnectStep\b/,
+    'The shared configure panel must render the provider logo ahead of its OAuth step',
+  );
+  const oauthStep = readFileSync(resolve(srcRoot, 'modules/integrations/OAuthConnectStep.tsx'), 'utf8');
+  const oauthStepLines = oauthStep.split(/\r?\n/).length;
+  assert.ok(oauthStepLines < 500, `OAuthConnectStep.tsx must stay <500 lines, got ${oauthStepLines}`);
 
   const adsPage = readFileSync(resolve(srcRoot, 'modules/ads/AdsPage.tsx'), 'utf8');
   assert.match(adsPage, /aria-label="Lọc theo nền tảng quảng cáo"/);
