@@ -292,7 +292,26 @@ async function fetchExactConversationPayload(
       }
       const messages = Array.isArray(payload.messages) ? payload.messages : Array.isArray(payload.data) ? payload.data : null;
       if (!messages) throw new PancakeTokenConnectorError('PROVIDER_RESPONSE_INVALID', 502, 'Pancake exact conversation response missing messages');
-      return { record: { success: true, conversations: [{ id: conversationId, page_id: pageId, messages: messages.slice(0, maxMessages) }] }, strategy };
+      if (typeof payload.page_id === 'string' && payload.page_id !== pageId) {
+        throw new PancakeTokenConnectorError('PROVIDER_RESPONSE_INVALID', 502, 'Foreign page_id in exact conversation response');
+      }
+      if (typeof payload.conversation_id === 'string' && payload.conversation_id !== conversationId) {
+        throw new PancakeTokenConnectorError('PROVIDER_RESPONSE_INVALID', 502, 'Foreign conversation_id in exact response');
+      }
+      if (messages.length > maxMessages) {
+        throw new PancakeTokenConnectorError('PROVIDER_RESPONSE_INVALID', 502, 'Provider exceeded the approved message bound');
+      }
+      for (const message of messages) {
+        if (isRecord(message)) {
+          if (typeof message.page_id === 'string' && message.page_id !== pageId) {
+            throw new PancakeTokenConnectorError('PROVIDER_RESPONSE_INVALID', 502, 'Foreign page_id in exact message');
+          }
+          if (typeof message.conversation_id === 'string' && message.conversation_id !== conversationId) {
+            throw new PancakeTokenConnectorError('PROVIDER_RESPONSE_INVALID', 502, 'Foreign conversation_id in exact message');
+          }
+        }
+      }
+      return { record: { success: true, conversations: [{ id: conversationId, page_id: pageId, messages }] }, strategy };
     } catch (error) {
       if (error instanceof PancakeTokenConnectorError && error.code === 'TOKEN_VALIDATION_FAILED') {
         lastAuthError = error;
