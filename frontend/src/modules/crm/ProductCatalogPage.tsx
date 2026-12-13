@@ -43,6 +43,7 @@ export function ProductCatalogPage() {
   const [revision, setRevision] = useState(0);
   const [searchQuery, setSearchQuery] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('all');
+  const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'inactive'>('all');
   const [notice, setNotice] = useState('');
   const [actionError, setActionError] = useState('');
   const [busy, setBusy] = useState<'save' | 'seed' | null>(null);
@@ -79,10 +80,12 @@ export function ProductCatalogPage() {
     const q = searchQuery.trim().toLowerCase();
     return items.filter(item => {
       if (categoryFilter !== 'all' && (item.category ?? '').trim() !== categoryFilter) return false;
+      if (statusFilter === 'active' && item.active === false) return false;
+      if (statusFilter === 'inactive' && item.active !== false) return false;
       if (!q) return true;
       return `${item.code ?? ''} ${item.name} ${item.category ?? ''} ${item.durationLabel ?? ''}`.toLowerCase().includes(q);
     });
-  }, [items, searchQuery, categoryFilter]);
+  }, [items, searchQuery, categoryFilter, statusFilter]);
 
   function openDialog(item?: CrmCatalogItem) {
     const itemCode = (item?.code ?? '').trim();
@@ -233,6 +236,17 @@ export function ProductCatalogPage() {
           >
             <option value="all">Tất cả nhóm ({items.length})</option>
             {categories.map(cat => <option key={cat} value={cat}>{formatCategoryLabel(cat)}</option>)}
+          </select>
+          <select
+            aria-label="Lọc theo trạng thái sản phẩm"
+            value={statusFilter}
+            onChange={e => setStatusFilter(e.target.value as 'all' | 'active' | 'inactive')}
+            className="h-8 rounded-md border border-border bg-background px-2.5 text-xs"
+            data-testid="catalog-status-filter"
+          >
+            <option value="all">Tất cả trạng thái</option>
+            <option value="active">Đang áp dụng</option>
+            <option value="inactive">Tạm ngưng</option>
           </select>
         </div>
         <Badge variant="outline" className="tabular-nums">{filteredItems.length} / {items.length} mục</Badge>
