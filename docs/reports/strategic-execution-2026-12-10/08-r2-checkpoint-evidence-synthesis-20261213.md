@@ -79,3 +79,10 @@ Không chuyển live status từ MarCom-OS sang North Start. Không provider nà
 - Pancake G4/G5: **BLOCKED_EXTERNAL**, chưa có OD-04 hoặc credential thật.
 - Owner UAT: **PENDING**.
 - Production: **NO-GO**.
+
+## R3.1 finite checkpoint
+
+- Current successor candidate: `7475650e3a80bb8bb5a8f04620d72696092feb44` on `candidate/strategic-r31-pancake`.
+- Previous code candidate `3e92379` passed hosted CI `49100384517`, including PostgreSQL integration and coverage. The current docs-only successor CI is [49101770416](https://github.com/phamdinhhai/North_Start_Commercial_Support_Platform/actions/runs/49101770416), green across all four jobs.
+- I-05 root cause and fix are recorded in the execution register. Pancake REST acquisition and retained-history predicates are separated. G4 is `AWAITING_OWNER_AUTHORIZATION` and no live credential or provider request has been used.
+- The earlier coverage failure at `49093145098` remains historical evidence. It is not combined with the green candidate result.
