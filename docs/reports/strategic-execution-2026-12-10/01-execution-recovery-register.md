@@ -236,6 +236,15 @@ Owners here are **lane roles**, not invented individual assignees. Assignment id
 
 **Evidence class:** repository/source-audited recovery register only. The timestamp is preparation time, not a runtime observation time.
 
+## R3.1 checkpoint — I-05 and Pancake REST selected path
+
+- Candidate `3e9237928e442b7f82b0e6bfce28e9940ca5efe1` contains the I-05 in-memory attribution ordering fix and the selected Pancake retained-history authority closure. R2 rollback remains `9441b9707b10bb831bb88f5d0617363c676b6f8a`.
+- Hosted CI [49100384517](https://github.com/phamdinhhai/North_Start_Commercial_Support_Platform/actions/runs/49100384517) passed all four jobs, including PostgreSQL integration and coverage. The previous `49093145098` coverage failure is retained as historical evidence and is not relabeled.
+- I-05 root cause was equal `computedAt` timestamps combined with UUID tie-breaking in the in-memory attribution history. The fix preserves append order for equal timestamps. Focused revenue and PostgreSQL store tests pass. PostgreSQL hosted integration and coverage pass on the candidate.
+- Pancake acquisition remains strict on active connection, active credential, expiry, capability and live mode. Retained reads use durable connection/Page/connector and authorized non-synthetic envelope provenance, with workspace and actor/Lead RBAC. Expiry, pause and local revoke deny new acquisition while authorized retained history remains readable through service and browser session projection.
+- Pancake G3 remains synthetic-only evidence. G4 is `AWAITING_OWNER_AUTHORIZATION` and requires the exact OD-04 row in the activation package. No provider credential or live request has been used.
+- Runtime must be rebuilt once after the final evidence/docs commit. Until then, any served artifact from `7fcbfec` is historical runtime evidence and must not be labeled as the current candidate.
+
 ## R2 checkpoint update — 2026-12-13 runtime recovery
 
 - Candidate `candidate/strategic-epx-rcx-r1` is clean at `f209fcffc522a63c30734ebf950e18c9000e141c`. Remote `candidate/strategic-r2-operational` points to the same SHA. Secret-free recovery checkpoint `734fe6fd46408371896781aed85f234504031bed` remains at `checkpoint/r2-operational-20261213`.

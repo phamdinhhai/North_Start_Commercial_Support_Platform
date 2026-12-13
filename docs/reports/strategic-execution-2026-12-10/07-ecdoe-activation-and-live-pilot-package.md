@@ -141,4 +141,14 @@ Mark the package `BLOCKED_EXTERNAL`—and do not claim live readiness—until ea
 
 ## 9. Source alignment
 
+## R3.1 selected-path closure checkpoint — 2026-12-13
+
+The selected Pancake REST path is engineering-qualified for the retained-history and local-lifecycle scope on candidate `3e9237928e442b7f82b0e6bfce28e9940ca5efe1`. Hosted CI [49100384517](https://github.com/phamdinhhai/North_Start_Commercial_Support_Platform/actions/runs/49100384517) passed Product, PostgreSQL integration/coverage, Browser operator, Frontend and focused J02/Ads jobs.
+
+The first live pilot remains awaiting Owner authorization. The proposed row remains bounded to one named workspace, one Page, one conversation, at most 20 messages, grant validity no longer than 24 hours, one manual initial read and one repeat, no recurring schedule, no provider mutations, and native Inbox destination. No credential has been requested or entered.
+
+The selected-path security result now distinguishes acquisition from retained history. Acquisition requires active connection, active credential, expiry, read capability and live execution mode. Retained history requires the immutable workspace, connection, Page and connector provenance, authorized non-synthetic envelope, retention and current actor/Lead RBAC. Local expiry, pause and revoke fence new acquisition while retained authorized history remains readable. Provider-side revocation remains a separate unexecuted outcome.
+
+This row is `AWAITING_OWNER_AUTHORIZATION`, not live-authorized. Global ECD-02 remains open for durable pending OAuth grants and other connector paths. Production remains NO-GO.
+
 This package operationalizes the phase map and test strategy in `docs/implementation-plan/05-phase-map.md` and `docs/implementation-plan/06-test-strategy.md`, the deployment/workspace lifecycle and OAuth controls in `docs/architecture/strategic-oauth-enablement-guide.md`, the provider authorization facts in `docs/delivery/external-provider-authorization-register.md`, and the typed provider registry/runtime custody interfaces in `product/src/application/integration/connector-registry.ts`, `product/src/application/integration/oauth-provider-descriptors.ts`, and `product/src/ports/provider-credentials.ts`. It does not alter canonical documents or resolve open decisions.
