@@ -528,15 +528,18 @@ suite('PgRevenueContinuityStore PostgreSQL integration (migration 049)', () => {
     expect(conv2.order.id).toBe(conv1.order.id);
     expect((await store.getOrder(ws, order1.id))?.grossAmountMinor).toBe(3_700_000);
 
-    // 3. DB triggers block UPDATE / DELETE / TRUNCATE on crm_order_line_item & crm_quote_line_item
+    // 3. DB triggers block UPDATE / DELETE / TRUNCATE on crm_order_line_item & crm_quote_line_item (protect_source_history => P0001)
     await expect(
       db.query('UPDATE crm_order_line_item SET unit_price_minor = 1 WHERE order_id = $1::uuid', [order1.id]),
-    ).rejects.toMatchObject({ code: '23001' });
+    ).rejects.toMatchObject({ code: 'P0001' });
     await expect(
       db.query('DELETE FROM crm_order_line_item WHERE order_id = $1::uuid', [order1.id]),
-    ).rejects.toMatchObject({ code: '23001' });
+    ).rejects.toMatchObject({ code: 'P0001' });
+    await expect(
+      db.query('TRUNCATE crm_order_line_item'),
+    ).rejects.toMatchObject({ code: 'P0001' });
     await expect(
       db.query('DELETE FROM crm_quote_line_item WHERE quote_id = $1::uuid', [q1.id]),
-    ).rejects.toMatchObject({ code: '23001' });
+    ).rejects.toMatchObject({ code: 'P0001' });
   });
 });

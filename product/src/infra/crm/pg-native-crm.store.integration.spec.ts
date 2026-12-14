@@ -281,7 +281,8 @@ suite('PgNativeCrmStore PostgreSQL integration (migration 045)', () => {
     await expect(
       db.query('DELETE FROM crm_product_price_revision WHERE id = $1::uuid', [revisions[0]!.id]),
     ).rejects.toMatchObject({ code: '23001' });
-    await expect(db.query('TRUNCATE crm_product_price_revision')).rejects.toMatchObject({ code: '23001' });
+    await expect(db.query('TRUNCATE crm_product_price_revision')).rejects.toMatchObject({ code: '0A000' });
+    await expect(db.query('TRUNCATE crm_product_price_revision CASCADE')).rejects.toMatchObject({ code: '23001' });
   });
 
   it('pushes Sales RBAC into SQL for listDeals without widening access (GR02-H-05)', async () => {
