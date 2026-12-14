@@ -115,7 +115,7 @@ suite('PgExchangedOAuthGrantStore & Durable Two-Instance OAuth/MCP Flows on Post
       connectorId: 'meta-ads-oauth', grantKind: 'native-oauth', executionMode: 'synthetic', expiresAt: futureIso(), tokenExpiresAt: null,
       payload: { accessToken: 'tok' },
     })).rejects.toMatchObject({ code: '23503' });
-    expect(() => createExchangedOAuthGrantStore(db, { DEPLOYMENT_MODE: 'pilot', PILOT_STORE_MODE: 'postgres' })).toThrow('EXCHANGED_OAUTH_GRANT_STORAGE_UNAVAILABLE');
+    expect(() => createExchangedOAuthGrantStore(db, { DEPLOYMENT_MODE: 'pilot', PILOT_STORE_MODE: 'postgres', DATABASE_URL: 'postgres://local/pilot' })).toThrow('EXCHANGED_OAUTH_GRANT_STORAGE_UNAVAILABLE');
   });
 
   it('survives process restart across two OAuthAuthorizationFlowService instances, enforces single-winner activation race, and binds Ads reporting on activate & refresh (D2 / GR02-E-04)', async () => {
