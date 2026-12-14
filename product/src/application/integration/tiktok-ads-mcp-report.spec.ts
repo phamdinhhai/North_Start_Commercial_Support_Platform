@@ -1,4 +1,4 @@
-﻿import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { syncTikTokMcpCampaignReport } from './tiktok-ads-mcp-report';
 
 describe('TikTok MCP campaign reporting', () => {
@@ -34,4 +34,3 @@ describe('TikTok MCP campaign reporting', () => {
     expect(call).not.toHaveBeenCalled();
   });
 });
-
