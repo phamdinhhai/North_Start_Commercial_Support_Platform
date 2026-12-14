@@ -32,7 +32,8 @@ export type SupportedAdsConnectorId =
   | 'google-ads-oauth'
   | 'google-ads-mcp'
   | 'google-ads-service-account'
-  | 'tiktok-ads-oauth';
+  | 'tiktok-ads-oauth'
+  | 'tiktok-ads-mcp';
 
 export interface AdsBridgePersistInput {
   readonly workspaceId: string;

@@ -51,7 +51,7 @@ export interface MetaGraphHttpResponse { readonly status: number; readonly ok: b
 export type MetaGraphHttpFetcher = (url: string, init: { readonly method: 'GET'; readonly headers: Record<string, string>; readonly redirect: 'error'; readonly signal?: AbortSignal }) => Promise<MetaGraphHttpResponse>;
 export interface LiveAdsBindingRecorder {
   bindReportingAccount(ctx: AuthContext, input: {
-    readonly connectionId: string; readonly provider: 'meta-ads'; readonly connectorId: string;
+    readonly connectionId: string; readonly provider: 'meta-ads' | 'tiktok-ads' | 'google-ads'; readonly connectorId: string;
     readonly accountScope: string; readonly credentialVersion: number;
     readonly executionMode: Exclude<ProviderExecutionMode, 'disabled'>;
   }): Promise<unknown>;

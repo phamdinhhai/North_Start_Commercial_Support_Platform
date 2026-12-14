@@ -14,6 +14,7 @@ import { normalizeGoogleAdsCustomerId } from './google-ads-oauth-connector.servi
 import type { AdsConnectorDestinationBridge } from './ads-connector-destination.bridge';
 import type { LiveAdsBindingRecorder } from './meta-system-user-connector.service';
 import { isEligibleMetaAccount, syncMetaMcpCampaignReport, type MetaMcpReportSyncResult } from './meta-ads-mcp-report';
+import { syncTikTokMcpCampaignReport } from './tiktok-ads-mcp-report';
 import {
   filterAllowedReadOnlyMcpTools, getOfficialMcpProfile, OFFICIAL_MCP_CONNECTOR_IDS, OFFICIAL_MCP_PROFILES,
   PANCAKE_CHAT_MCP_HEADERS,
@@ -295,7 +296,6 @@ export class UniversalRemoteMcpService {
     const actor = this.requireAdmin(ctx);
     const profile = this.requireProfile(connectorId);
     const mode = this.requireExecutionMode(actor, connectorId, ['sync']);
-    if (connectorId === 'tiktok-ads-mcp') throw new UniversalMcpError('REPORTING_NOT_SUPPORTED', 501);
     const conn = await this.callSource(() => this.opts.source.connection(actor, connectionId));
     if (conn.workspaceId !== actor.workspaceId || conn.provider !== profile.sourceProvider) throw new UniversalMcpError('CONNECTION_NOT_FOUND', 404);
     if (conn.status !== 'active') throw new UniversalMcpError('CONNECTION_REVOKED', 409);
@@ -305,6 +305,20 @@ export class UniversalRemoteMcpService {
     }).catch((err) => { throw this.mapBrokerError(err); });
     const endpoint = this.resolveEndpoint(profile, mode, lease.bundle.mcpServerUrl);
     const headerMode = this.resolveHeaderMode(profile, lease.bundle.authHeaderMode);
+    if (connectorId === 'tiktok-ads-mcp') {
+      const { adsDestination, adsBindingRecorder } = this.opts;
+      if (!adsDestination || !adsBindingRecorder) throw new UniversalMcpError('REPORTING_NOT_SUPPORTED', 501);
+      return syncTikTokMcpCampaignReport({
+        actor, connectionId, advertiserId: conn.pageId, mode, destination: adsDestination, binding: adsBindingRecorder,
+        credentialVersion: lease.metadata.credentialVersion, now: () => new Date(this.now()),
+        discover: () => {
+          this.requireExecutionMode(actor, connectorId, ['discover']);
+          return this.executeDiscovery(profile, mode, endpoint, headerMode, lease.bundle.mcpToken);
+        },
+        requireSyncGrant: () => { this.requireExecutionMode(actor, connectorId, ['sync']); },
+        call: (name, args) => this.invokeMcp(profile, mode, endpoint, headerMode, lease.bundle.mcpToken, 'tools/call', { name, arguments: args }),
+      });
+    }
     if (connectorId === 'meta-ads-mcp') {
       const { adsDestination, adsBindingRecorder } = this.opts;
       if (!adsDestination || !adsBindingRecorder) throw new UniversalMcpError('REPORTING_NOT_SUPPORTED', 501);
