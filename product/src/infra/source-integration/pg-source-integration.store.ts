@@ -228,12 +228,17 @@ export class PgSourceIntegrationStore implements SourceIntegrationStore {
   }
   async hasRetainedPancakeInbox(workspaceId: string, connectors: readonly PancakeInboxConnector[]): Promise<boolean> {
     const result = await this.db.query<{ available: boolean }>(`SELECT EXISTS (
-      SELECT 1 FROM source_receipt r
-      JOIN source_connection c ON c.workspace_id=r.workspace_id AND c.id=r.connection_id
+      SELECT 1 FROM source_connection c ${retainedPancakeInboxBinding(2)}
+      JOIN source_receipt r ON r.workspace_id=c.workspace_id AND r.connection_id=c.id
+        AND r.native_system='pancake' AND r.page_id=c.page_id AND r.conversation_id IS NOT NULL
       JOIN commercial_envelope e ON e.workspace_id=r.workspace_id AND e.id=r.envelope_id
-      WHERE r.workspace_id=$1 AND c.provider='pancake' AND c.route='pancake-page-api'
-        AND r.native_system='pancake' AND r.conversation_id IS NOT NULL
-        AND e.is_synthetic=false AND e.raw_payload #>> '{original,connector}' = ANY($2::text[])
+        AND e.connection=c.id::text AND e.is_synthetic=false
+        AND e.raw_payload #>> '{original,connector}' = ANY($2::text[])
+      WHERE c.workspace_id=$1 AND ${retainedPancakeInboxConnection}
+        AND r.observation->>'provider'=c.provider AND r.observation->>'route'=c.route
+        AND r.observation->>'accountId'=c.page_id
+        AND r.observation->>'sourceAuthority'='authorized_live_api'
+        AND r.observation->'synthetic'='false'::jsonb
     ) AS available`, [workspaceId, connectors]);
     return result.rows[0]?.available === true;
   }

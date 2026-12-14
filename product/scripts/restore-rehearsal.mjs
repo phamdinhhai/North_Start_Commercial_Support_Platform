@@ -24,9 +24,17 @@ export {
 };
 
 export const RESTORE_TABLES = Object.freeze([
-  'schema_migrations', 'workspace', 'platform_user', 'memberships',
+  // Migrations 001–029: core domain, pilot loop, governance, lifecycle, source integration, sync, attention, distribution
+  'schema_migrations', 'workspace', 'platform_user', 'memberships', 'external_identity', 'membership_audit',
+  'customer', 'lead', 'handoff', 'commercial_event', 'assertion_envelope', 'outcome',
+  'product_event', 'feedback', 'pilot_work_item', 'pilot_ingest_command', 'pilot_context_revision',
+  'pilot_closure_command', 'pilot_contact_attempt', 'audit_record',
+  'commercial_envelope', 'commercial_envelope_quarantine', 'workspace_consistency_quarantine',
+  'governed_action_proposal', 'governed_action_event', 'governed_action_refusal', 'governed_action_propose_refusal',
+  'assertion_outbox', 'assertion_inbox', 'assertion_delivery_audit',
+  'data_lifecycle_policy', 'data_lifecycle_preview',
   'integration_enrollment', 'integration_receipt', 'integration_audit', 'synthetic_provider_credential',
-  'lead', 'commercial_envelope', 'source_connection', 'source_native_message', 'source_receipt', 'source_episode_link',
+  'source_connection', 'source_native_message', 'source_receipt', 'source_episode_link',
   'sync_stream', 'sync_page_commit', 'fabricated_delivery', 'fabricated_delivery_attempt',
   'research_capture_receipt', 'research_capture_audit', 'research_capture_failure',
   'attention_obligation', 'attention_event', 'attention_command', 'attention_sla_policy_revision', 'attention_sla_policy',
@@ -56,9 +64,11 @@ export const RESTORE_TABLES = Object.freeze([
   'connector_sync_checkpoint', 'workspace_invitation', 'pos_order_observation',
   // Migration 054: workspace OAuth app custody and single-use authorization state
   'workspace_integration_app_config', 'oauth_mcp_pending_state',
-  // Migration 055: alters existing attention_sla_policy_revision (adds nullable breach_warning_elapsed_seconds; covered above)
-  // Migration 056: alters existing pilot_work_item (adds nullable automation_occurrence_key + active partial unique index) & indexes audit_record
-  'audit_record',
+  // Migration 055–056: alters attention_sla_policy_revision & pilot_work_item (both covered above)
+  // Migrations 057 & 059: append-only product price revision history
+  'crm_product_price_revision',
+  // Migrations 060 & 061: encrypted exchanged OAuth grant custody & hardening
+  'oauth_exchanged_grant',
 ]);
 
 export const RESEARCH_CAPTURE_SCOPE = Object.freeze({

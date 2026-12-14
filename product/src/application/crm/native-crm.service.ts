@@ -145,6 +145,7 @@ export class NativeCrmService {
 
   async listCatalogPriceHistory(ctx: AuthContext | null, productId: string) {
     const authed = this.requireAuth(ctx);
+    assertUuid(productId, 'productId');
     const item = await this.store.getCatalogItem(authed.workspaceId, productId);
     if (!item) throw new NativeCrmError('PRODUCT_NOT_FOUND', 404, 'Product not found in workspace catalog');
     if (!this.store.listCatalogPriceHistory) return { items: [] };

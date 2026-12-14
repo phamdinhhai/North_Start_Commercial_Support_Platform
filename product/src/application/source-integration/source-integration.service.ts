@@ -185,11 +185,17 @@ export class SourceIntegrationService {
     await this.store.recordConversationContextAccess(ctx, { conversationId, connectionId, pageId, provider }, item.messages.length);
     return { item, completeness: 'UNKNOWN' as const, verification: 'UNVERIFIED' as const };
   }
-  private scopedPancakeInboxConnectors(ctx: AuthContext): readonly PancakeInboxConnector[] {
+  private resolveRetainedPancakeRuntime(ctx: AuthContext) {
     const runtime = this.resolveDisabledScopedRuntime();
     if (!runtime || (runtime.identityMode !== 'oidc-live' && runtime.identityMode !== 'oidc-local-idp')
       || ctx.isDemo || this.env.PILOT_SYNTHETIC_ONLY === 'true'
-      || this.env.SOURCE_INTEGRATION_SYNTHETIC_ENABLED === 'true' || this.env.EXTERNAL_OAUTH_FIXTURE_ENABLED === 'true') return [];
+      || this.env.SOURCE_INTEGRATION_SYNTHETIC_ENABLED === 'true' || this.env.EXTERNAL_OAUTH_FIXTURE_ENABLED === 'true') return null;
+    return runtime;
+  }
+
+  private scopedPancakeInboxConnectors(ctx: AuthContext): readonly PancakeInboxConnector[] {
+    const runtime = this.resolveRetainedPancakeRuntime(ctx);
+    if (!runtime) return [];
     const connectors: readonly PancakeInboxConnector[] = ['pancake-page-token-api', 'pancake-remote-mcp'];
     const now = this.now();
     return connectors.filter((connectorId) => evaluateScopedReadPilot({
@@ -203,17 +209,19 @@ export class SourceIntegrationService {
     return this.store.hasScopedPancakeInbox(ctx.workspaceId, connectors);
   }
   async hasRetainedPancakeInbox(ctx: AuthContext): Promise<boolean> {
+    if (!this.resolveRetainedPancakeRuntime(ctx) || !this.store.hasRetainedPancakeInbox) return false;
     const connectors: readonly PancakeInboxConnector[] = ['pancake-page-token-api', 'pancake-remote-mcp'];
-    if (!this.store.hasRetainedPancakeInbox) return false;
     return this.store.hasRetainedPancakeInbox(ctx.workspaceId, connectors);
   }
 
   async conversations(ctx: AuthContext, options: ConversationFilters = {}): Promise<SourceConversationPage> {
     if (!ctx?.workspaceId || !ctx.userId) throw new SourceIntegrationError('UNAUTHORIZED', 401);
     const acquisitionScope = this.enabled ? [] : this.scopedPancakeInboxConnectors(ctx);
+    const retainedEligible = !this.enabled && acquisitionScope.length === 0
+      && Boolean(this.resolveRetainedPancakeRuntime(ctx)) && Boolean(this.store.hasRetainedPancakeInbox);
     const scope = this.enabled ? undefined : (acquisitionScope.length > 0
       ? acquisitionScope
-      : this.store.hasRetainedPancakeInbox ? ['pancake-page-token-api', 'pancake-remote-mcp'] as const : []);
+      : retainedEligible ? ['pancake-page-token-api', 'pancake-remote-mcp'] as const : []);
     if (scope?.length === 0) throw new SourceIntegrationError('SOURCE_INTEGRATION_DISABLED', 404);
     if (!this.store.conversationPage) throw new SourceIntegrationError('CONVERSATION_READ_UNAVAILABLE', 503);
     return this.store.conversationPage(ctx.workspaceId, ctx.userId, {

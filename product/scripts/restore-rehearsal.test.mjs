@@ -340,11 +340,11 @@ describe('restore-rehearsal Wave 3–7 schema coverage (GR08-F03)', () => {
     return tables;
   }
 
-  it('includes every table created by migrations 030–056 in RESTORE_TABLES', () => {
-    const wave3To8Tables = extractCreatedTables(30, 56);
-    assert.ok(wave3To8Tables.length > 0, 'Expected migrations 030–056 to define tables');
-    for (const table of wave3To8Tables) {
-      assert.ok(RESTORE_TABLES.includes(table), `Missing Wave 3–8 table ${table} in RESTORE_TABLES`);
+  it('includes every table created by all migrations (001–061+) in RESTORE_TABLES', () => {
+    const allCreatedTables = extractCreatedTables(1, 999);
+    assert.ok(allCreatedTables.length >= 102, `Expected at least 102 created tables across migrations, got ${allCreatedTables.length}`);
+    for (const table of allCreatedTables) {
+      assert.ok(RESTORE_TABLES.includes(table), `Missing table ${table} in RESTORE_TABLES`);
     }
     const m055 = readFileSync(resolve(migrationsDir, '055_attention_exact_warning_seconds.up.sql'), 'utf8');
     assert.match(m055, /ALTER\s+TABLE\s+attention_sla_policy_revision\s+ADD\s+COLUMN\s+breach_warning_elapsed_seconds/i);
@@ -353,6 +353,8 @@ describe('restore-rehearsal Wave 3–7 schema coverage (GR08-F03)', () => {
     assert.match(m056, /ALTER\s+TABLE\s+pilot_work_item\s+ADD\s+COLUMN\s+automation_occurrence_key/i);
     assert.match(m056, /idx_pilot_work_item_active_occurrence/i);
     assert.ok(RESTORE_TABLES.includes('audit_record'));
+    assert.ok(RESTORE_TABLES.includes('crm_product_price_revision'));
+    assert.ok(RESTORE_TABLES.includes('oauth_exchanged_grant'));
   });
 
   it('explicitly covers all CRM, knowledge, automation, revenue, identity graph, and Wave 7/8 tables without duplicates', () => {

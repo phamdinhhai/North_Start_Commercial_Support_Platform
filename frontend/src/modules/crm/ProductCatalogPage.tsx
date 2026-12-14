@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { Package, Pencil, Plus, RefreshCw, Search, Sparkles } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -25,11 +25,14 @@ const resolvePriceMinor = (item: CrmCatalogItem) =>
   typeof item.priceMinor === 'number' && Number.isFinite(item.priceMinor)
     ? item.priceMinor
     : typeof item.tuitionMinor === 'number' && Number.isFinite(item.tuitionMinor) ? item.tuitionMinor : null;
+const formatPriceMinorAmount = (minor: number, currency?: string) => {
+  const cur = (currency ?? 'VND').trim().toUpperCase() || 'VND';
+  return cur === 'VND' ? formatVnd(minor) : formatMoneyMinor(minor, cur);
+};
 const formatCatalogPrice = (item: CrmCatalogItem) => {
   const minor = resolvePriceMinor(item);
   if (minor === null) return 'Chưa có giá';
-  const cur = (item.currency ?? 'VND').trim().toUpperCase() || 'VND';
-  return cur === 'VND' ? formatVnd(minor) : formatMoneyMinor(minor, cur);
+  return formatPriceMinorAmount(minor, item.currency);
 };
 const formatCategoryLabel = (cat?: string) => {
   const trimmed = (cat ?? '').trim();
@@ -60,12 +63,16 @@ export function ProductCatalogPage() {
   const [dialogError, setDialogError] = useState('');
   const [history, setHistory] = useState<any[] | null>(null);
   const [historyName, setHistoryName] = useState('');
+  const historyRequestSeq = useRef(0);
 
   useEffect(() => {
+    historyRequestSeq.current += 1;
     setNotice('');
     setActionError('');
     setDialogOpen(false);
     setDialogError('');
+    setHistory(null);
+    setHistoryName('');
     setBusy(null);
   }, [generation]);
 
@@ -183,11 +190,20 @@ export function ProductCatalogPage() {
   async function showPriceHistory(item: CrmCatalogItem) {
     const id = item.catalogItemId ?? item.id;
     if (!id) return;
+    const ticket = northStart.generation;
+    const requestSeq = ++historyRequestSeq.current;
     try {
-      const result = await northStart.request<{ items?: any[] }>(`/v1/crm/catalog/${id}/price-history`, { method: 'GET' });
+      const result = await northStart.request<{ items?: any[] }>(
+        `/v1/crm/catalog/${encodeURIComponent(id)}/price-history`,
+        { method: 'GET' },
+      );
+      if (ticket !== northStart.generation || requestSeq !== historyRequestSeq.current) return;
       setHistory(result.items ?? []);
       setHistoryName(item.name);
-    } catch (cause: any) { setActionError(cause?.message || 'Không thể tải lịch sử giá.'); }
+    } catch (cause: any) {
+      if (ticket !== northStart.generation || requestSeq !== historyRequestSeq.current) return;
+      setActionError(cause?.message || 'Không thể tải lịch sử giá.');
+    }
   }
 
   return (
@@ -299,7 +315,7 @@ export function ProductCatalogPage() {
             <div className="flex flex-col items-center gap-2 px-6 py-10 text-center">
               <p className="text-sm font-medium text-foreground">Không tìm thấy mục phù hợp</p>
               <p className="text-xs text-muted-foreground">Thử từ khóa khác hoặc đặt lại bộ lọc nhóm.</p>
-              <Button type="button" size="sm" variant="outline" onClick={() => { setSearchQuery(''); setCategoryFilter('all'); }}>
+              <Button type="button" size="sm" variant="outline" onClick={() => { setSearchQuery(''); setCategoryFilter('all'); setStatusFilter('all'); }}>
                 Xóa bộ lọc
               </Button>
             </div>
@@ -411,7 +427,7 @@ export function ProductCatalogPage() {
           <DialogContent data-testid="catalog-price-history-dialog">
             <DialogHeader><DialogTitle>Lịch sử giá: {historyName}</DialogTitle></DialogHeader>
             <div className="space-y-2 text-sm">{history.length === 0 ? <p>Chưa có phiên bản giá.</p> : history.map(row => (
-              <div key={row.id} className="flex justify-between border-b py-2"><span>{new Date(row.effectiveFrom).toLocaleString('vi-VN')}</span><strong>{row.priceMinor.toLocaleString('vi-VN')} {row.currency}</strong></div>
+              <div key={row.id} className="flex justify-between border-b py-2"><span>{new Date(row.effectiveFrom).toLocaleString('vi-VN')}</span><strong>{formatPriceMinorAmount(row.priceMinor, row.currency)}</strong></div>
             ))}</div>
           </DialogContent>
         </Dialog>
