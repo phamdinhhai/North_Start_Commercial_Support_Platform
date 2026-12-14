@@ -356,22 +356,22 @@ export class UniversalMcpSyncHandler implements ConnectorSyncHandler {
 }
 
 export function buildMcpOAuthGrantBridge(host: {
-  hasGrant(grantId: string): boolean;
-  getPendingGrant(ctx: AuthContext | null, grantId: string): {
+  hasGrant(actor: AuthContext, grantId: string): Promise<boolean>;
+  getPendingGrant(ctx: AuthContext | null, grantId: string): Promise<{
     readonly grantId: string; readonly connectorId: OfficialMcpConnectorId;
     readonly resources: readonly DiscoveredMcpResource[]; readonly grantExpiresAt: string;
-  };
+  }>;
   activatePendingGrant(ctx: AuthContext | null, grantId: string, input: { readonly resourceId: string }): Promise<UniversalMcpConnectResult>;
-  cancelPendingGrant(ctx: AuthContext | null, grantId: string): { readonly grantId: string; readonly connectorId: OfficialMcpConnectorId };
+  cancelPendingGrant(ctx: AuthContext | null, grantId: string): Promise<{ readonly grantId: string; readonly connectorId: OfficialMcpConnectorId }>;
 }): McpPendingGrantBridge {
   const toFlowErr = (err: unknown) => err instanceof UniversalMcpError
     ? new OAuthFlowError(err.code as ConstructorParameters<typeof OAuthFlowError>[0], err.status, err.message)
     : new OAuthFlowError('OAUTH_CUSTODY_UNAVAILABLE', 503, 'MCP OAuth grant operation failed');
   return {
-    hasGrant: (grantId) => host.hasGrant(grantId),
-    discoverGrantResources: (actor, grantId): OAuthDiscoveredResourcesResult => {
+    hasGrant: (actor, grantId) => host.hasGrant(actor, grantId),
+    discoverGrantResources: async (actor, grantId): Promise<OAuthDiscoveredResourcesResult> => {
       try {
-        const pending = host.getPendingGrant(actor, grantId);
+        const pending = await host.getPendingGrant(actor, grantId);
         const profile = OFFICIAL_MCP_PROFILES[pending.connectorId];
         return Object.freeze({
           grantId: pending.grantId, connectorId: pending.connectorId as unknown as StrategicOAuthConnectorId,
@@ -397,9 +397,9 @@ export function buildMcpOAuthGrantBridge(host: {
         });
       } catch (err) { throw toFlowErr(err); }
     },
-    cancelGrant: (actor, grantId) => {
+    cancelGrant: async (actor, grantId) => {
       try {
-        const res = host.cancelPendingGrant(actor, grantId);
+        const res = await host.cancelPendingGrant(actor, grantId);
         return Object.freeze({ cancelled: true as const, grantId: res.grantId, connectorId: res.connectorId as unknown as StrategicOAuthConnectorId });
       } catch (err) { throw toFlowErr(err); }
     },

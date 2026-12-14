@@ -161,6 +161,8 @@ jobs:
         run: npm run test:cov -- --no-file-parallelism
       - name: Build
         run: npm run build
+      - name: Backup and restore contract tests (GR02-H-03)
+        run: npm run test:backup
       - name: Disposable PostgreSQL backup and restore rehearsal
         run: node scripts/restore-rehearsal.mjs
       - name: Fabricated worker process crash and checkpoint resume

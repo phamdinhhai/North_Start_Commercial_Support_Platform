@@ -322,4 +322,88 @@ suite('PgRevenueContinuityStore PostgreSQL integration (migration 049)', () => {
     );
     expect(audits.rows.length).toBeGreaterThanOrEqual(6);
   });
+
+  it('enforces aggregate-scoped causal revision_seq on equal-timestamp opposite-UUID rows, concurrent corroborations, legacy NULL rows, and cancelled orders (GR02-F-01)', async () => {
+    const ws = `rev-causal-${randomUUID()}`;
+    await db.query('INSERT INTO workspace (id, name) VALUES ($1, $1)', [ws]);
+    const lead = await pilotLoop.ingestScenario({
+      workspaceId: ws, ownerUserId: 'sales-1', displayName: 'Causal Lead',
+      utterance: 'Order causal test', speaker: 'customer', connection: 'crm-manual',
+      externalRecordId: `ext-${randomUUID()}`, isSynthetic: false,
+    });
+    const order = await store.createOrder({
+      workspaceId: ws, leadId: lead.lead.id, dealId: null, customerId: null,
+      externalOrderRef: 'ORD-CAUSAL', sourceSystem: 'native_crm', grossAmountMinor: 100_000,
+      currency: 'VND', notes: null, actorId: 'sales-1',
+    });
+
+    // 1. Insert two rows with IDENTICAL computed_at where later revision_seq=2 has a LEXICOGRAPHICALLY SMALLER UUID than revision_seq=1
+    const fixedTs = '2026-12-14T10:00:00.000Z';
+    const highUuid = 'ffffffff-ffff-4fff-8fff-ffffffffffff';
+    const lowUuid = '00000000-0000-4000-8000-000000000001';
+    const legacyUuid = 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee';
+    await db.query(
+      `INSERT INTO attribution_record (
+         id, workspace_id, order_id, lead_id, model_version,
+         last_qualifying_channel, first_touch_channel, campaign_ref,
+         window_days, corroborated_revenue_minor, currency, status, unknown_reason, revision_seq, computed_at
+       ) VALUES
+         ($1::uuid,$4,$5::uuid,$6::uuid,$7,'pancake','pancake',NULL,30,100000,'VND','attributed',NULL,NULL,$8::timestamptz),
+         ($2::uuid,$4,$5::uuid,$6::uuid,$7,'pancake','pancake',NULL,30,100000,'VND','attributed',NULL,1,$8::timestamptz),
+         ($3::uuid,$4,$5::uuid,$6::uuid,$7,'pancake','pancake',NULL,30,40000,'VND','attributed',NULL,2,$8::timestamptz)`,
+      [legacyUuid, highUuid, lowUuid, ws, order.id, lead.lead.id, ATTRIBUTION_MODEL_VERSION, fixedTs],
+    );
+
+    const fetched = await store.getOrder(ws, order.id);
+    expect(fetched?.latestAttribution?.id).toBe(lowUuid);
+    expect(fetched?.latestAttribution?.revisionSeq).toBe(2);
+    expect(fetched?.latestAttribution?.corroboratedRevenueMinor).toBe(40_000);
+
+    const listed = await store.listOrders(ws, { leadId: lead.lead.id });
+    expect(listed[0]?.latestAttribution?.id).toBe(lowUuid);
+
+    const history = await store.listAttributionRecords(ws, order.id);
+    expect(history.map((h) => [h.id, h.revisionSeq])).toEqual([
+      [legacyUuid, null],
+      [highUuid, 1],
+      [lowUuid, 2],
+    ]);
+
+    const intel = await store.getRevenueIntelligence({ workspaceId: ws, window: 'all' });
+    expect(intel.acquisitionToRevenue.find((r) => r.channel === 'pancake')?.lastTouchVerifiedByCurrency).toEqual({ VND: 40_000 });
+
+    // 2. Concurrent corroborations serialize under crm_order FOR UPDATE and allocate strictly monotonic revision_seq (3, 4)
+    const p1 = await store.recordPaymentEvidence({
+      workspaceId: ws, orderId: order.id, entryKind: 'payment', amountMinor: 60_000, currency: 'VND',
+      paymentMethod: 'bank_transfer', evidenceRef: 'REF-1', occurredAt: null, actorId: 'sales-1',
+    });
+    const p2 = await store.recordPaymentEvidence({
+      workspaceId: ws, orderId: order.id, entryKind: 'payment', amountMinor: 40_000, currency: 'VND',
+      paymentMethod: 'bank_transfer', evidenceRef: 'REF-2', occurredAt: null, actorId: 'sales-1',
+    });
+    const [c1, c2] = await Promise.all([
+      store.corroboratePaymentEvidence({ workspaceId: ws, paymentId: p1.payment.id, evidenceRef: 'BANK-1', note: null, windowDays: 30, actorId: 'mgr-1' }),
+      store.corroboratePaymentEvidence({ workspaceId: ws, paymentId: p2.payment.id, evidenceRef: 'BANK-2', note: null, windowDays: 30, actorId: 'mgr-1' }),
+    ]);
+    expect([c1.attribution.revisionSeq, c2.attribution.revisionSeq].sort((a, b) => (a ?? 0) - (b ?? 0))).toEqual([3, 4]);
+    const postConcurrent = await store.getOrder(ws, order.id);
+    expect(postConcurrent?.latestAttribution?.revisionSeq).toBe(4);
+    expect(postConcurrent?.verifiedRevenueMinor).toBe(100_000);
+
+    // 3. Cancelled order cannot be revived by late payment corroboration
+    const cancelledOrder = await store.createOrder({
+      workspaceId: ws, leadId: lead.lead.id, dealId: null, customerId: null,
+      externalOrderRef: 'ORD-CANCEL', sourceSystem: 'native_crm', grossAmountMinor: 50_000,
+      currency: 'VND', notes: null, actorId: 'sales-1',
+    });
+    await db.query("UPDATE crm_order SET order_status = 'cancelled' WHERE workspace_id = $1 AND id = $2::uuid", [ws, cancelledOrder.id]);
+    const latePay = await store.recordPaymentEvidence({
+      workspaceId: ws, orderId: cancelledOrder.id, entryKind: 'payment', amountMinor: 50_000, currency: 'VND',
+      paymentMethod: 'cash', evidenceRef: 'LATE-1', occurredAt: null, actorId: 'sales-1',
+    });
+    const lateCorrob = await store.corroboratePaymentEvidence({
+      workspaceId: ws, paymentId: latePay.payment.id, evidenceRef: 'LATE-OK', note: null, windowDays: 30, actorId: 'mgr-1',
+    });
+    expect(lateCorrob.order.orderStatus).toBe('cancelled');
+  });
 });

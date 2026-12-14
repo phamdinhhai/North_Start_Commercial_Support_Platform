@@ -1,19 +1,25 @@
 import type { AuthContext } from '../../ports/auth';
-import type { ConnectorCapability, CredentialBrokerPort, OAuth2CredentialBundle } from '../../ports/connector-credential-bundle';
+import type { CredentialBrokerPort, OAuth2CredentialBundle } from '../../ports/connector-credential-bundle';
+import type { ExchangedOAuthGrantStore } from '../../ports/exchanged-oauth-grant';
 import type { ProviderExecutionMode, RuntimeClassification } from '../../ports/runtime-policy';
 import type { SourceConnection } from '../../ports/source-observation';
 import { resolveRuntimeClassification } from '../runtime/runtime-policy';
 import {
+  bindAdsReportingIfApplicable, createNativeDurableGrant, mapDurableGrantErrorToOAuth,
+  persistActivatedNativeOAuthConnection, runDurableNativeActivation, runDurableNativeDiscovery,
+} from './exchanged-grant-bridge';
+import type { LiveAdsBindingRecorder } from './meta-system-user-connector.service';
+import {
   mapOAuthBrokerError, mapOAuthGrantLookupError, mapOAuthSourceError,
   OAUTH_AUTHORIZATION_FLOW_SERVICE, OAuthFlowError, performOAuthTokenHttpCall,
-  requireDeploymentOAuthConfig, resolveOAuthActivatedApiBaseUrl, tryUpgradeMetaLongLivedToken,
+  requireDeploymentOAuthConfig, tryUpgradeMetaLongLivedToken,
   type OAuthActivateGrantResult, type OAuthAuthorizationFlowOptions, type OAuthBrowserCallbackResult,
   type OAuthConnectorStatus, type OAuthDiscoveredResourcesResult, type OAuthFlowErrorCode,
   type OAuthPendingGrantSummary, type OAuthRefreshConnectionResult, type OAuthSourceConnectionPort,
   type StartOAuthResult,
 } from './oauth-flow-types';
 import {
-  buildActivatedOAuthBundle, discoverProviderResources, PendingOAuthGrantStore,
+  discoverProviderResources, PendingOAuthGrantStore,
   type DiscoveredOAuthResource, type OAuthFetcher, type OAuthHttpResponse,
 } from './oauth-grant-lifecycle';
 import {
@@ -52,6 +58,9 @@ export class OAuthAuthorizationFlowService {
   private readonly syntheticApiBaseUrl: string | undefined;
   private readonly authorizationState: OAuthAuthorizationState;
   private readonly pendingGrants: PendingOAuthGrantStore;
+  private readonly durableGrants: ExchangedOAuthGrantStore | null;
+  private readonly adsBindingRecorder: LiveAdsBindingRecorder | null;
+  private readonly grantTtlMs: number | undefined;
   private mcpGrantBridge: NonNullable<OAuthAuthorizationFlowOptions['mcpGrantBridge']> | null;
   private readonly inflightRefreshes = new Map<string, Promise<OAuthRefreshConnectionResult>>();
 
@@ -65,8 +74,15 @@ export class OAuthAuthorizationFlowService {
     this.credentialBroker = options.credentialBroker ?? null;
     this.resolveRuntime = options.resolveRuntime ?? (() => resolveRuntimeClassification(this.env));
     this.syntheticApiBaseUrl = options.syntheticApiBaseUrl;
+    this.grantTtlMs = options.grantTtlMs;
     this.pendingGrants = new PendingOAuthGrantStore({ now: this.now, ttlMs: options.grantTtlMs, maxGrants: options.maxPendingGrants });
+    this.durableGrants = options.exchangedGrantStore ?? null;
+    this.adsBindingRecorder = options.adsBindingRecorder ?? null;
     this.mcpGrantBridge = options.mcpGrantBridge ?? null;
+  }
+
+  private get grantDurability() {
+    return this.durableGrants ? this.durableGrants.durability : this.pendingGrants.durability;
   }
 
   setMcpGrantBridge(bridge: NonNullable<OAuthAuthorizationFlowOptions['mcpGrantBridge']> | null): void {
@@ -116,7 +132,7 @@ export class OAuthAuthorizationFlowService {
       refreshStrategy: provider.refreshStrategy,
       resourceDiscoveryKind: provider.resourceDiscoveryKind,
       grantedScopesValidation: provider.grantedScopesValidation,
-      stateStoreDurability: this.pendingGrants.durability,
+      stateStoreDurability: this.grantDurability,
       authorizationStateDurability: this.authorizationState.durability,
       missingEnvVars: Object.freeze(inspection.missingEnvVars),
       disclosure: configured
@@ -152,7 +168,7 @@ export class OAuthAuthorizationFlowService {
       callbackCodeParam: provider.callbackCodeParam,
       requestedScopes: provider.requestedScopes,
       scopes: provider.requestedScopes,
-      stateStoreDurability: this.pendingGrants.durability,
+      stateStoreDurability: this.grantDurability,
     });
   }
 
@@ -205,7 +221,19 @@ export class OAuthAuthorizationFlowService {
     grantId: string,
   ): Promise<OAuthDiscoveredResourcesResult> {
     const admin = this.requireAdmin(actor);
-    if (this.mcpGrantBridge?.hasGrant(grantId)) return this.mcpGrantBridge.discoverGrantResources(admin, grantId);
+    if (this.mcpGrantBridge && await this.mcpGrantBridge.hasGrant(admin, grantId)) {
+      return this.mcpGrantBridge.discoverGrantResources(admin, grantId);
+    }
+    if (this.durableGrants) {
+      return runDurableNativeDiscovery({
+        store: this.durableGrants, admin, grantId,
+        resolveProvider: (id) => this.resolveProvider(id),
+        boundConfig: (a, p, cfg) => this.boundConfig(a, p, cfg),
+        discover: (provider, config, accessToken) => discoverProviderResources({
+          provider, config, accessToken, env: this.env, fetcher: this.fetcher, timeoutMs: this.requestTimeoutMs,
+        }),
+      });
+    }
     const grant = this.requirePendingGrant(grantId, admin);
     const provider = STRATEGIC_OAUTH_PROVIDERS[grant.connectorId];
     const payload = this.pendingGrants.openPayload(grant);
@@ -231,11 +259,29 @@ export class OAuthAuthorizationFlowService {
     input: { readonly resourceId: string; readonly additionalCredentials?: Readonly<Record<string, string>> },
   ): Promise<OAuthActivateGrantResult> {
     const admin = this.requireAdmin(actor);
-    if (this.mcpGrantBridge?.hasGrant(grantId)) return this.mcpGrantBridge.activateGrant(admin, grantId, input);
+    if (this.mcpGrantBridge && await this.mcpGrantBridge.hasGrant(admin, grantId)) {
+      return this.mcpGrantBridge.activateGrant(admin, grantId, input);
+    }
     const { source, broker } = this.requireCustodyServices();
     const resourceId = typeof input?.resourceId === 'string' ? input.resourceId.trim() : '';
     if (!resourceId || resourceId.length > 128 || /[\x00-\x1f\x7f]/.test(resourceId)) {
       throw new OAuthFlowError('INPUT_INVALID', 400, 'resourceId must be a valid non-empty identifier');
+    }
+    if (this.durableGrants) {
+      return runDurableNativeActivation({
+        store: this.durableGrants, admin, grantId: grantId.trim(), resourceId,
+        resolveProvider: (id) => this.resolveProvider(id),
+        requireExecutionMode: (a, id) => this.requireExecutionMode(a, id, ['validate', 'read']),
+        boundConfig: (a, p, cfg) => this.boundConfig(a, p, cfg),
+        discover: (provider, config, accessToken) => discoverProviderResources({
+          provider, config, accessToken, env: this.env, fetcher: this.fetcher, timeoutMs: this.requestTimeoutMs,
+        }),
+        persist: ({ provider, executionMode, selectedResource, payload, grantedScopes, tokenExpiresAt }) =>
+          this.persistActivatedNativeConnection({
+            admin, provider, executionMode, resourceId, selectedResource, payload,
+            grantedScopes, tokenExpiresAt, additionalCredentials: input.additionalCredentials, source, broker,
+          }),
+      });
     }
     const grant = this.requirePendingGrant(grantId, admin);
     const provider = STRATEGIC_OAUTH_PROVIDERS[grant.connectorId];
@@ -244,59 +290,55 @@ export class OAuthAuthorizationFlowService {
       throw new OAuthFlowError('OAUTH_GRANT_ALREADY_ACTIVATING', 409, 'Pending OAuth grant activation is already in progress');
     }
     try {
-      if (grant.discoveredResources === null) {
-        await this.discoverGrantResources(admin, grant.grantId);
-      }
+      if (grant.discoveredResources === null) await this.discoverGrantResources(admin, grant.grantId);
       const refreshedGrant = this.requirePendingGrant(grant.grantId, admin);
       const selectedResource = (refreshedGrant.discoveredResources ?? []).find((item) => item.resourceId === resourceId);
       if (!selectedResource) {
         throw new OAuthFlowError('OAUTH_RESOURCE_NOT_AUTHORIZED', 403, 'Selected resourceId is not in the provider-authorized resource list for this grant');
       }
-      const apiBaseUrl = resolveOAuthActivatedApiBaseUrl(executionMode, this.syntheticApiBaseUrl, provider.defaultApiBaseUrl);
-      const discoveredLoginCustomerId = typeof selectedResource.metadata.loginCustomerId === 'string' ? selectedResource.metadata.loginCustomerId : null;
       const payload = this.pendingGrants.openPayload(refreshedGrant);
-      const app = await this.boundConfig(admin, provider, payload);
-      const built = buildActivatedOAuthBundle({
-        provider, resourceId, payload,
+      const result = await this.persistActivatedNativeConnection({
+        admin, provider, executionMode, resourceId, selectedResource, payload,
         grantedScopes: refreshedGrant.grantedScopes, tokenExpiresAt: refreshedGrant.tokenExpiresAt,
-        additionalCredentials: input.additionalCredentials,
-        discoveredLoginCustomerId, apiBaseUrl,
+        additionalCredentials: input.additionalCredentials, source, broker,
       });
-      if (!built.ok) throw new OAuthFlowError('INPUT_INVALID', 400, built.reason);
-
-      const route = executionMode === 'live' ? provider.liveRoute : provider.syntheticRoute;
-      const connection = await this.callSource(() => source.createConnection(admin, { provider: provider.sourceProvider, route, pageId: resourceId }));
-      const allowedCapabilities: readonly ConnectorCapability[] = ['read', 'validate', 'sync'];
-      let metadata;
-      try {
-        metadata = await broker.store(admin, {
-          workspaceId: admin.workspaceId, connectionId: connection.id, connectorId: provider.connectorId,
-          resourceId, bundle: { ...built.bundle, oauthClientId: app.clientId, oauthConfigSource: app.source ?? 'deployment' },
-          allowedCapabilities, allowedExecutionModes: [executionMode],
-          expiresAt: built.bundle.refreshToken ? null : refreshedGrant.tokenExpiresAt,
-        });
-      } catch (error) {
-        await source.revokeConnection(admin, connection.id).catch(() => undefined);
-        throw mapOAuthBrokerError(error);
-      }
       this.pendingGrants.consume(refreshedGrant.grantId);
-      return Object.freeze({
-        status: 'ACTIVE', connectionId: connection.id, connectorId: provider.connectorId,
-        provider: provider.sourceProvider, resourceId, credentialVersion: metadata.credentialVersion,
-        executionMode, grantedScopes: refreshedGrant.grantedScopes, expiresAt: refreshedGrant.tokenExpiresAt,
-        providerScopeIsReadOnly: provider.providerScopeIsReadOnly, readOnlyEnforcement: provider.readOnlyEnforcement,
-        activatedAt: metadata.rotatedAt,
-      });
+      return result.output;
     } finally {
       this.pendingGrants.releaseActivationLock(grant.grantId);
     }
   }
 
-  cancelGrant(actor: AuthContext | null, grantId: string): { readonly cancelled: true; readonly grantId: string; readonly connectorId: StrategicOAuthConnectorId } {
+  private async persistActivatedNativeConnection(input: {
+    readonly admin: AuthContext; readonly provider: StrategicOAuthProviderDefinition;
+    readonly executionMode: Exclude<ProviderExecutionMode, 'disabled'>; readonly resourceId: string;
+    readonly selectedResource: DiscoveredOAuthResource;
+    readonly payload: { readonly accessToken: string; readonly refreshToken: string | null; readonly tokenType: string; readonly oauthClientId?: string; readonly oauthConfigSource?: 'workspace' | 'deployment'; readonly pageAccessTokens?: Readonly<Record<string, string>> };
+    readonly grantedScopes: readonly string[]; readonly tokenExpiresAt: string | null;
+    readonly additionalCredentials?: Readonly<Record<string, string>>;
+    readonly source: OAuthSourceConnectionPort; readonly broker: CredentialBrokerPort;
+  }) {
+    const app = await this.boundConfig(input.admin, input.provider, input.payload);
+    return persistActivatedNativeOAuthConnection({
+      ...input,
+      app,
+      syntheticApiBaseUrl: this.syntheticApiBaseUrl,
+      adsBindingRecorder: this.adsBindingRecorder,
+      callSource: (fn) => this.callSource(fn),
+    });
+  }
+
+  async cancelGrant(actor: AuthContext | null, grantId: string): Promise<{ readonly cancelled: true; readonly grantId: string; readonly connectorId: StrategicOAuthConnectorId }> {
     const admin = this.requireAdmin(actor);
-    if (this.mcpGrantBridge?.hasGrant(grantId)) return this.mcpGrantBridge.cancelGrant(admin, grantId);
+    if (this.mcpGrantBridge && await this.mcpGrantBridge.hasGrant(admin, grantId)) {
+      return this.mcpGrantBridge.cancelGrant(admin, grantId);
+    }
     const trimmed = typeof grantId === 'string' ? grantId.trim() : '';
     if (!trimmed) throw new OAuthFlowError('INPUT_INVALID', 400, 'grantId is required');
+    if (this.durableGrants) {
+      const cancelled = await this.durableGrants.cancel(admin, trimmed).catch((e) => { throw mapDurableGrantErrorToOAuth(e); });
+      return Object.freeze({ cancelled: true, grantId: cancelled.grantId, connectorId: cancelled.connectorId as StrategicOAuthConnectorId });
+    }
     const result = this.pendingGrants.cancel(trimmed, admin);
     if (!result.ok) throw mapOAuthGrantLookupError(result.reason);
     return Object.freeze({ cancelled: true, grantId: result.grant.grantId, connectorId: result.grant.connectorId });
@@ -375,6 +417,7 @@ export class OAuthAuthorizationFlowService {
       scopes: nextScopes, expiresAt: parsed.data.expiresAt,
     };
     const updated = await broker.rotate(admin, connection.id, nextBundle, lease.metadata.credentialVersion).catch((error) => { throw mapOAuthBrokerError(error); });
+    await bindAdsReportingIfApplicable(this.adsBindingRecorder, admin, provider, connection.id, connection.pageId, updated.credentialVersion, executionMode);
     return Object.freeze({
       status: 'refreshed', connectionId: connection.id, connectorId: provider.connectorId,
       credentialVersion: updated.credentialVersion, expiresAt: parsed.data.expiresAt,
@@ -414,6 +457,23 @@ export class OAuthAuthorizationFlowService {
     const scopeCheck = validateGrantedScopes(input.provider, tokenData.scopes);
     if (!scopeCheck.ok) throw new OAuthFlowError('OAUTH_SCOPES_INSUFFICIENT', 403, `Provider grant missing required scopes: ${scopeCheck.missingScopes.join(', ')}`);
     const grantedScopes = tokenData.scopes.length > 0 ? Object.freeze(tokenData.scopes) : input.provider.requestedScopes;
+    if (this.durableGrants) {
+      const mode = this.requireExecutionMode(admin, input.provider.connectorId, ['validate', 'read']);
+      const durable = await createNativeDurableGrant(this.durableGrants, {
+        actor: admin, connectorId: input.provider.connectorId, executionMode: mode,
+        nowMs: this.now(), ttlMs: this.grantTtlMs, grantedScopes, tokenExpiresAt: tokenData.expiresAt,
+        accessToken: tokenData.accessToken, refreshToken: tokenData.refreshToken, tokenType: tokenData.tokenType,
+        oauthClientId: config.clientId, oauthConfigSource: config.source ?? 'deployment',
+      });
+      return Object.freeze({
+        grantId: durable.grantId, connectorId: input.provider.connectorId, providerFamily: input.provider.providerFamily,
+        workspaceId: admin.workspaceId, actorUserId: admin.userId, tokenType: tokenData.tokenType,
+        expiresAt: tokenData.expiresAt, grantExpiresAt: durable.expiresAt,
+        hasRefreshToken: Boolean(tokenData.refreshToken), grantedScopes, scopes: grantedScopes,
+        additionalCredentialsRequired: input.provider.additionalCredentialsRequired,
+        resourceDiscoveryKind: input.provider.resourceDiscoveryKind, stateStoreDurability: this.grantDurability,
+      });
+    }
     const grant = this.pendingGrants.create({
       workspaceId: admin.workspaceId, userId: admin.userId, connectorId: input.provider.connectorId,
       grantedScopes, tokenExpiresAt: tokenData.expiresAt,
@@ -428,7 +488,7 @@ export class OAuthAuthorizationFlowService {
       expiresAt: tokenData.expiresAt, grantExpiresAt: new Date(grant.expiresAtMs).toISOString(),
       hasRefreshToken: grant.hasRefreshToken, grantedScopes, scopes: grantedScopes,
       additionalCredentialsRequired: input.provider.additionalCredentialsRequired,
-      resourceDiscoveryKind: input.provider.resourceDiscoveryKind, stateStoreDurability: this.pendingGrants.durability,
+      resourceDiscoveryKind: input.provider.resourceDiscoveryKind, stateStoreDurability: this.grantDurability,
     });
   }
 

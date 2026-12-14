@@ -1,0 +1,115 @@
+{
+  "ledgerVersion": "GRAND-REVIEW-02-ADDENDUM-2026-12-14",
+  "generatedAt": "2026-12-14T13:30:00Z",
+  "timezone": "Asia/Ho_Chi_Minh",
+  "anchors": {
+    "playbookRef": "2559ffe337771f00790427d8958f9a4b94f68746",
+    "frozenAuditBaseline": {
+      "sha": "b151f0b2af18b2d22e35d41917aeedffc1f1e1c0",
+      "ciRun": "https://github.com/phamdinhhai/North_Start_Commercial_Support_Platform/actions/runs/49243415476",
+      "auditPackCommit": "822ab0815b22baafa0ec24a3186997df36dd19f1",
+      "migrationPairs": 59,
+      "absentMigrationNumbers": ["058"]
+    },
+    "batch1Anchor": {
+      "branch": "candidate/gr02-remediation-batch1",
+      "sha": "364c054a9100f3a14a34886cb95a93ea7619050b",
+      "ciRun": "https://github.com/phamdinhhai/North_Start_Commercial_Support_Platform/actions/runs/49290593457",
+      "ciStatus": "4/4 PASS",
+      "pgSuites": 85,
+      "pgTests": 340,
+      "coverageFiles": 419,
+      "coverageTests": 2810,
+      "migrationPairs": 60
+    },
+    "batch2Candidate": {
+      "branch": "candidate/gr02-remediation-batch2",
+      "migrationPairs": 62,
+      "migrationHead": "063_crm_search_and_price_revision_order",
+      "absentMigrationNumbers": ["058"],
+      "packetsIncluded": ["A2-1", "B2-1", "C2-1"]
+    },
+    "liveOwnerRuntime": {
+      "sha": "b110d4007eb9e9750c603900c7a2092cddbb28fc",
+      "appliedMigrations": 56,
+      "apiUrl": "http://127.0.0.1:3000/v1/app/",
+      "pgTarget": "127.0.0.1:55460/north_start_op",
+      "keycloakUrl": "http://127.0.0.1:8081",
+      "keycloakImage": "quay.io/keycloak/keycloak:26.1.4",
+      "keycloakHealthRootCause": "Healthcheck queries HTTP/1.1 GET /health/ready on port 8081 without Connection: close; Keycloak 26 serves /health/ready on management port 9000, so port 8081 returns 404 and holds socket open past 5s timeout",
+      "providerExecutionMode": "disabled",
+      "modelProviderMode": "disabled",
+      "isRemediationArtifact": false
+    }
+  },
+  "capacityRemeasured20261214": {
+    "cDriveFreeGiB": 2.75,
+    "cDriveUsedGiB": 287.53,
+    "dDriveFreeGiB": 25.11,
+    "dDriveUsedGiB": 160.12,
+    "dockerSystemDf": {
+      "images": { "total": 57, "active": 22, "size": "36.36GB", "logicalReclaimable": "24.77GB" },
+      "containers": { "total": 37, "active": 4, "size": "1.34GB", "logicalReclaimable": "1.184GB" },
+      "localVolumes": { "total": 81, "active": 32, "size": "10.79GB", "logicalReclaimable": "3.697GB", "pruneProhibited": true },
+      "buildCache": { "total": 134, "active": 0, "size": "5.101GB", "logicalReclaimable": "3.561GB" }
+    },
+    "note": "Logical Docker reclaim estimates overlap and do not equal physical C: free space change without offline VHDX compaction under OD-CAP-01C."
+  },
+  "providerDenominators": {
+    "platformFamilies": 7,
+    "registeredMethods": 17,
+    "priorityProviders": 4,
+    "liveVerified": 0,
+    "operationalVerified": 0
+  },
+  "governancePosture": {
+    "production": "NO-GO",
+    "pr8": "OPEN_DRAFT_HOLD",
+    "pr2": "OPEN_DRAFT_HOLD",
+    "externalLlm": "DISABLED",
+    "hubspot": "DEFERRED",
+    "outboundProviderWrites": "PROHIBITED",
+    "od03OperationalApply": "NOT_AUTHORIZED"
+  },
+  "canonicalFindingsCount": {
+    "total": 32,
+    "P0": 5,
+    "P1": 16,
+    "P2": 10,
+    "P3": 1
+  },
+  "canonicalFindings": [
+    { "id": "GR02-D-01", "aliases": ["GR02-H-01"], "severity": "P0", "class": "Engineering", "batch1": "PARTIAL_D1", "batch2": "REMEDIATED_D1_D3" },
+    { "id": "GR02-E-01", "aliases": ["GR02-H-02"], "severity": "P0", "class": "Engineering", "batch1": "PARTIAL_CODE_FIXTURE", "batch2": "PRESERVED_FOR_C2_2" },
+    { "id": "GR02-E-02", "aliases": [], "severity": "P0", "class": "Engineering", "batch1": "FIXED_UNIT_SQL", "batch2": "PRESERVED_FOR_C2_2" },
+    { "id": "GR02-F-01", "aliases": [], "severity": "P0", "class": "Engineering", "batch1": "OPEN", "batch2": "FIXED_PG_VERIFIED" },
+    { "id": "GR02-I-01", "aliases": [], "severity": "P0", "class": "Operational", "batch1": "GATED", "batch2": "DIAGNOSED_GATED_OD_CAP_01" },
+    { "id": "GR02-B-01", "aliases": [], "severity": "P1", "class": "Engineering", "batch1": "OPEN", "batch2": "FIXED_TESTED" },
+    { "id": "GR02-B-02", "aliases": [], "severity": "P1", "class": "Engineering", "batch1": "OPEN", "batch2": "FIXED_PG_VERIFIED" },
+    { "id": "GR02-E-03", "aliases": [], "severity": "P1", "class": "Engineering", "batch1": "OPEN", "batch2": "OPEN_C2_2" },
+    { "id": "GR02-E-04", "aliases": [], "severity": "P1", "class": "Engineering", "batch1": "OPEN", "batch2": "FIXED_PG_VERIFIED" },
+    { "id": "GR02-E-05", "aliases": [], "severity": "P1", "class": "Engineering", "batch1": "OPEN", "batch2": "OPEN_C2_2" },
+    { "id": "GR02-E-06", "aliases": [], "severity": "P1", "class": "Engineering", "batch1": "OPEN", "batch2": "OPEN_C2_2" },
+    { "id": "GR02-E-07", "aliases": [], "severity": "P1", "class": "Engineering", "batch1": "OPEN", "batch2": "OPEN_C2_2" },
+    { "id": "GR02-F-02", "aliases": [], "severity": "P1", "class": "Engineering", "batch1": "PARTIAL_RESTORE", "batch2": "FIXED_PG_VERIFIED" },
+    { "id": "GR02-F-03", "aliases": [], "severity": "P1", "class": "Engineering", "batch1": "FIXED_SOURCE", "batch2": "ENHANCED_TESTED" },
+    { "id": "GR02-F-04", "aliases": [], "severity": "P1", "class": "Engineering", "batch1": "OPEN", "batch2": "OPEN_A2_2_OD_07" },
+    { "id": "GR02-G-01", "aliases": [], "severity": "P1", "class": "Engineering", "batch1": "MITIGATED", "batch2": "PRESERVED" },
+    { "id": "GR02-G-02", "aliases": [], "severity": "P1", "class": "Engineering", "batch1": "OPEN", "batch2": "DEFERRED_PRE_OD_06" },
+    { "id": "GR02-H-03", "aliases": [], "severity": "P1", "class": "Engineering", "batch1": "PARTIAL_TABLES", "batch2": "FIXED_CI_GATE" },
+    { "id": "GR02-H-04", "aliases": [], "severity": "P1", "class": "Engineering", "batch1": "PARTIAL_060_FK", "batch2": "PARTIAL_A2_2_REMAINING" },
+    { "id": "GR02-H-05", "aliases": [], "severity": "P1", "class": "Engineering", "batch1": "OPEN", "batch2": "FIXED_CUSTOMERS_PG_VERIFIED" },
+    { "id": "GR02-H-06", "aliases": [], "severity": "P1", "class": "Engineering", "batch1": "OPEN", "batch2": "OPEN_A2_2" },
+    { "id": "GR02-A-01", "aliases": [], "severity": "P2", "class": "Engineering", "batch1": "OPEN", "batch2": "OPEN_A2_2" },
+    { "id": "GR02-C-01", "aliases": [], "severity": "P2", "class": "Engineering", "batch1": "FIXED_SOURCE", "batch2": "VERIFIED" },
+    { "id": "GR02-D-02", "aliases": [], "severity": "P2", "class": "Engineering", "batch1": "OPEN", "batch2": "OPEN_C2_2" },
+    { "id": "GR02-D-03", "aliases": [], "severity": "P2", "class": "Engineering", "batch1": "OPEN", "batch2": "OPEN_C2_2" },
+    { "id": "GR02-F-05", "aliases": [], "severity": "P2", "class": "Engineering", "batch1": "OPEN", "batch2": "PARTIAL_B2_2" },
+    { "id": "GR02-G-03", "aliases": [], "severity": "P2", "class": "Engineering", "batch1": "OPEN", "batch2": "OPEN_A2_2" },
+    { "id": "GR02-G-04", "aliases": [], "severity": "P2", "class": "Engineering", "batch1": "OPEN", "batch2": "OPEN_A2_2" },
+    { "id": "GR02-G-05", "aliases": [], "severity": "P2", "class": "Engineering", "batch1": "OPEN", "batch2": "OPEN_B2_2" },
+    { "id": "GR02-H-07", "aliases": [], "severity": "P2", "class": "Engineering", "batch1": "OPEN", "batch2": "OPEN_A2_2" },
+    { "id": "GR02-H-08", "aliases": [], "severity": "P2", "class": "Engineering", "batch1": "OPEN", "batch2": "PARTIAL_B2_2" },
+    { "id": "GR02-A-02", "aliases": [], "severity": "P3", "class": "Engineering", "batch1": "OPEN", "batch2": "PARTIAL_B2_2" }
+  ]
+}

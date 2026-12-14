@@ -48,6 +48,11 @@ export interface CrmPaymentEvidenceRow {
   readonly created_at: Date | string;
 }
 
+export const ATTRIBUTION_CAUSAL_ORDER_DESC =
+  '(revision_seq IS NULL) ASC, revision_seq DESC NULLS LAST, computed_at DESC, id DESC';
+export const ATTRIBUTION_CAUSAL_ORDER_ASC =
+  '(revision_seq IS NULL) DESC, revision_seq ASC NULLS FIRST, computed_at ASC, id ASC';
+
 export interface AttributionRecordRow {
   readonly id: string;
   readonly workspace_id: string;
@@ -62,6 +67,7 @@ export interface AttributionRecordRow {
   readonly currency: string;
   readonly status: AttributionStatus;
   readonly unknown_reason: string | null;
+  readonly revision_seq?: number | string | null;
   readonly computed_at: Date | string;
 }
 
@@ -127,6 +133,7 @@ export function mapAttributionRecord(row: AttributionRecordRow): AttributionReco
     currency: row.currency,
     status: row.status,
     unknownReason: row.unknown_reason,
+    revisionSeq: row.revision_seq === null || row.revision_seq === undefined ? null : Number(row.revision_seq),
     computedAt: toIso(row.computed_at),
   });
 }

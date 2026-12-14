@@ -27,6 +27,8 @@ import { InMemoryRevenueContinuityStore } from './in-memory-revenue-continuity.s
 import { assertPgOrderAssociations, type OrderAssociationReader } from './order-associations';
 import { queryRevenueIntelligence } from './pg-revenue-continuity.intelligence';
 import {
+  ATTRIBUTION_CAUSAL_ORDER_ASC,
+  ATTRIBUTION_CAUSAL_ORDER_DESC,
   appendRevenueAudit,
   assembleOrderWithRevenue,
   mapAttributionRecord,
@@ -83,7 +85,7 @@ export class PgRevenueContinuityStore implements RevenueContinuityStore {
            FROM attribution_record
           WHERE workspace_id = $1 AND order_id = ANY($2::uuid[])
             AND model_version = $3
-          ORDER BY order_id, computed_at DESC, id DESC`,
+          ORDER BY order_id, ${ATTRIBUTION_CAUSAL_ORDER_DESC}`,
         [workspaceId, orderIds, ATTRIBUTION_MODEL_VERSION],
       ),
     ]);
@@ -133,7 +135,7 @@ export class PgRevenueContinuityStore implements RevenueContinuityStore {
         `SELECT * FROM attribution_record
           WHERE workspace_id = $1 AND order_id = $2::uuid
             AND model_version = $3
-          ORDER BY computed_at DESC, id DESC
+          ORDER BY ${ATTRIBUTION_CAUSAL_ORDER_DESC}
           LIMIT 1`,
         [workspaceId, orderId, ATTRIBUTION_MODEL_VERSION],
       ),
@@ -270,7 +272,7 @@ export class PgRevenueContinuityStore implements RevenueContinuityStore {
           `SELECT * FROM attribution_record
             WHERE workspace_id = $1 AND order_id = $2::uuid
               AND model_version = $3
-            ORDER BY computed_at DESC, id DESC
+            ORDER BY ${ATTRIBUTION_CAUSAL_ORDER_DESC}
             LIMIT 1`,
           [input.workspaceId, input.orderId, ATTRIBUTION_MODEL_VERSION],
         ),
@@ -387,32 +389,26 @@ export class PgRevenueContinuityStore implements RevenueContinuityStore {
         currency: updatedOrder.currency,
       });
 
+      // Allocate aggregate-scoped revision_seq under crm_order FOR UPDATE lock (GR02-F-01 / I-05).
+      const seqRes = await tx.query<{ next_seq: number }>(
+        `SELECT (GREATEST(COALESCE(MAX(revision_seq), 0), COUNT(*)::int) + 1)::int AS next_seq
+           FROM attribution_record
+          WHERE workspace_id = $1 AND order_id = $2::uuid AND model_version = $3`,
+        [input.workspaceId, updatedOrder.id, draft.modelVersion],
+      );
+      const revisionSeq = Number(seqRes.rows[0]?.next_seq ?? 1);
       const attrId = randomUUID();
       const attrRes = await tx.query<AttributionRecordRow>(
         `INSERT INTO attribution_record (
            id, workspace_id, order_id, lead_id, model_version,
            last_qualifying_channel, first_touch_channel, campaign_ref,
-           window_days, corroborated_revenue_minor, currency, status, unknown_reason
-         ) VALUES (
-           $1::uuid, $2, $3::uuid, $4::uuid, $5,
-           $6, $7, $8,
-           $9, $10, $11, $12, $13
-         )
+           window_days, corroborated_revenue_minor, currency, status, unknown_reason, revision_seq
+         ) VALUES ($1::uuid,$2,$3::uuid,$4::uuid,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)
          RETURNING *`,
         [
-          attrId,
-          input.workspaceId,
-          updatedOrder.id,
-          updatedOrder.leadId,
-          draft.modelVersion,
-          draft.lastQualifyingChannel,
-          draft.firstTouchChannel,
-          draft.campaignRef,
-          draft.windowDays,
-          draft.corroboratedRevenueMinor,
-          draft.currency,
-          draft.status,
-          draft.unknownReason,
+          attrId, input.workspaceId, updatedOrder.id, updatedOrder.leadId, draft.modelVersion,
+          draft.lastQualifyingChannel, draft.firstTouchChannel, draft.campaignRef,
+          draft.windowDays, draft.corroboratedRevenueMinor, draft.currency, draft.status, draft.unknownReason, revisionSeq,
         ],
       );
       const attribution = mapAttributionRecord(attrRes.rows[0]!);
@@ -456,7 +452,7 @@ export class PgRevenueContinuityStore implements RevenueContinuityStore {
     const res = await this.db.query<AttributionRecordRow>(
       `SELECT * FROM attribution_record
         WHERE workspace_id = $1 AND order_id = $2::uuid
-        ORDER BY computed_at ASC, id ASC`,
+        ORDER BY ${ATTRIBUTION_CAUSAL_ORDER_ASC}`,
       [workspaceId, orderId],
     );
     return res.rows.map(mapAttributionRecord);

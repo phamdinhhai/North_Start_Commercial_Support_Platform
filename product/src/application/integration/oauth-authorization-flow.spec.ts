@@ -371,7 +371,7 @@ describe('OAuthAuthorizationFlowService (§§4-7)', () => {
     const s4 = new URL(service.startAuthorization('meta-ads-oauth', ADMIN_A).authorizeUrl).searchParams.get('state')!;
     const g4 = await service.handleCallback({ connectorId: 'meta-ads-oauth', code: 'c4', state: s4, actor: ADMIN_A });
     await expect(service.discoverGrantResources(ADMIN_B, g4.grantId)).rejects.toMatchObject({ code: 'OAUTH_GRANT_MISMATCH', status: 403 });
-    expect(service.cancelGrant(ADMIN_A, g4.grantId)).toEqual({ cancelled: true, grantId: g4.grantId, connectorId: 'meta-ads-oauth' });
+    expect(await service.cancelGrant(ADMIN_A, g4.grantId)).toEqual({ cancelled: true, grantId: g4.grantId, connectorId: 'meta-ads-oauth' });
     await expect(service.discoverGrantResources(ADMIN_A, g4.grantId)).rejects.toMatchObject({ code: 'OAUTH_GRANT_NOT_FOUND', status: 404 });
 
     const s5 = new URL(service.startAuthorization('meta-ads-oauth', ADMIN_A).authorizeUrl).searchParams.get('state')!;

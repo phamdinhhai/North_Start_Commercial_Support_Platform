@@ -83,6 +83,9 @@ export function deriveOrderStatusFromCorroboratedPayments(
   currency: string,
   payments: readonly CrmPaymentEvidence[],
 ): OrderStatus {
+  if (currentStatus === 'cancelled') {
+    return 'cancelled';
+  }
   let corroboratedPayments = 0;
   let corroboratedRefunds = 0;
 

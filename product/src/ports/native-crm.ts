@@ -195,6 +195,7 @@ export interface ListDealsStoreQuery {
 }
 
 export interface NativeCrmStore {
+  readonly supportsScopedCustomerList?: boolean;
   getWorkspaceProfile(workspaceId: string): Promise<CrmWorkspaceProfile | null>;
   saveWorkspaceProfile(input: SaveWorkspaceProfileStoreInput): Promise<CrmWorkspaceProfile>;
 
@@ -213,7 +214,7 @@ export interface NativeCrmStore {
 
   listCustomers(
     workspaceId: string,
-    options?: { readonly search?: string; readonly limit?: number },
+    options?: { readonly search?: string; readonly limit?: number; readonly authorizedSalesUserId?: string },
   ): Promise<readonly CrmCustomer[]>;
   createCustomer(input: CreateCustomerStoreInput): Promise<CrmCustomerDetail>;
   getCustomerDetail(workspaceId: string, customerId: string): Promise<CrmCustomerDetail | null>;
@@ -242,6 +243,7 @@ export interface CrmProductPriceRevision {
   readonly productId: string;
   readonly priceMinor: number;
   readonly currency: string;
+  readonly revisionNo?: number | null;
   readonly effectiveFrom: string;
   readonly createdBy: string;
   readonly createdAt: string;

@@ -340,12 +340,12 @@ export function EducationPipelinePage() {
                 >
                   Quản lý danh mục Sản phẩm &amp; Dịch vụ →
                 </Link>
-                {canManage && (
+                {canManage && isEducationWorkspace && (
                   <Button type="button" size="sm" variant="outline" disabled={busyId !== null} onClick={() => void seedEducationCatalog()} data-testid="seed-education-catalog-btn">
                     <Sparkles className="mr-1.5 size-3.5" aria-hidden="true" />
                     {busyId === 'seed-catalog'
                       ? 'Đang khởi tạo…'
-                      : isEducationWorkspace ? 'Khởi tạo danh mục khóa học mẫu' : 'Khởi tạo danh mục mẫu'}
+                      : 'Khởi tạo danh mục khóa học mẫu'}
                   </Button>
                 )}
               </div>

@@ -225,10 +225,18 @@ export class NativeCrmService {
     if (authed.role === 'admin' || authed.role === 'manager') {
       return { items: await this.store.listCustomers(authed.workspaceId, options) };
     }
+    if (this.store.supportsScopedCustomerList) {
+      return {
+        items: await this.store.listCustomers(authed.workspaceId, {
+          ...options,
+          authorizedSalesUserId: authed.userId,
+        }),
+      };
+    }
     const requestedLimit = Math.max(1, Math.min(200, options?.limit ?? 50));
     const candidates = await this.store.listCustomers(authed.workspaceId, {
       ...(options?.search !== undefined ? { search: options.search } : {}),
-      limit: 200,
+      limit: 5_000,
     });
     const leadCache = new Map<string, boolean>();
     const visible: CrmCustomer[] = [];

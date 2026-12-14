@@ -1,6 +1,8 @@
 import { Module } from '@nestjs/common';
 import { PostgresModule } from '../infra/postgres/postgres.module';
 import { PostgresService, resolvePilotStoreMode } from '../infra/postgres/postgres.service';
+import { EXCHANGED_OAUTH_GRANT_STORE, type ExchangedOAuthGrantStore } from '../ports/exchanged-oauth-grant';
+import { createExchangedOAuthGrantStore } from '../infra/integration/in-memory-exchanged-oauth-grant.store';
 import { PilotLoopModule } from './pilot-loop.module';
 import { SourceIntegrationService } from '../application/source-integration/source-integration.service';
 import { PgSourceIntegrationStore } from '../infra/source-integration/pg-source-integration.store';
@@ -149,15 +151,22 @@ function liveAdsRecorder(liveAds: PgLiveAdsAuthority) {
       useFactory: (db: PostgresService): WorkspaceOAuthConfigStore | null =>
         resolvePilotStoreMode() === 'postgres' && hasExplicitCustodyKeyEnv(process.env) ? new PgWorkspaceIntegrationAppConfig(db) : null,
     },
+    {
+      provide: EXCHANGED_OAUTH_GRANT_STORE,
+      inject: [PostgresService],
+      useFactory: (db: PostgresService): ExchangedOAuthGrantStore => createExchangedOAuthGrantStore(db, process.env),
+    },
     { provide: CREDENTIAL_BROKER, inject: [PostgresService], useFactory: (db: PostgresService): CredentialBrokerPort => createCredentialBroker(db, process.env) },
     { provide: LIVE_ADS_AUTHORITY, inject: [PostgresService], useFactory: (db: PostgresService) => new PgLiveAdsAuthority(db) },
     {
       provide: OAUTH_AUTHORIZATION_FLOW_SERVICE,
-      inject: [SourceIntegrationService, CREDENTIAL_BROKER, WORKSPACE_OAUTH_CONFIG_STORE, UNIVERSAL_REMOTE_MCP_SERVICE],
+      inject: [SourceIntegrationService, CREDENTIAL_BROKER, WORKSPACE_OAUTH_CONFIG_STORE, EXCHANGED_OAUTH_GRANT_STORE, LIVE_ADS_AUTHORITY, UNIVERSAL_REMOTE_MCP_SERVICE],
       useFactory: (
         sourceIntegration: SourceIntegrationService,
         credentialBroker: CredentialBrokerPort,
         workspaceConfig: WorkspaceOAuthConfigStore | null,
+        exchangedGrantStore: ExchangedOAuthGrantStore,
+        authority: PgLiveAdsAuthority,
         universalMcp: UniversalRemoteMcpService,
       ) =>
         new OAuthAuthorizationFlowService({
@@ -165,6 +174,8 @@ function liveAdsRecorder(liveAds: PgLiveAdsAuthority) {
           sourceIntegration,
           credentialBroker,
           workspaceConfig,
+          exchangedGrantStore,
+          adsBindingRecorder: liveAdsRecorder(authority),
           mcpGrantBridge: universalMcp.createOAuthGrantBridge(),
         }),
     },
@@ -206,12 +217,12 @@ function liveAdsRecorder(liveAds: PgLiveAdsAuthority) {
     { provide: PANCAKE_TOKEN_CONNECTOR_SERVICE, inject: [SourceIntegrationService, CREDENTIAL_BROKER], useFactory: (s: SourceIntegrationService, b: CredentialBrokerPort) => new PancakeTokenConnectorService(s, b) },
     {
       provide: UNIVERSAL_REMOTE_MCP_SERVICE,
-      inject: [SourceIntegrationService, CREDENTIAL_BROKER, WORKSPACE_OAUTH_CONFIG_STORE, LIVE_ADS_AUTHORITY, ADS_CONNECTOR_DESTINATION_BRIDGE],
+      inject: [SourceIntegrationService, CREDENTIAL_BROKER, WORKSPACE_OAUTH_CONFIG_STORE, EXCHANGED_OAUTH_GRANT_STORE, LIVE_ADS_AUTHORITY, ADS_CONNECTOR_DESTINATION_BRIDGE],
       useFactory: (
         source: SourceIntegrationService, broker: CredentialBrokerPort, workspaceConfig: WorkspaceOAuthConfigStore | null,
-        authority: PgLiveAdsAuthority, adsDestination: AdsConnectorDestinationBridge,
+        exchangedGrantStore: ExchangedOAuthGrantStore, authority: PgLiveAdsAuthority, adsDestination: AdsConnectorDestinationBridge,
       ) => new UniversalRemoteMcpService({
-        source, broker, workspaceConfig, adsDestination, adsBindingRecorder: liveAdsRecorder(authority),
+        source, broker, workspaceConfig, exchangedGrantStore, adsDestination, adsBindingRecorder: liveAdsRecorder(authority),
         mcpCaller: callStreamableHttpMcp, env: process.env,
       }),
     },

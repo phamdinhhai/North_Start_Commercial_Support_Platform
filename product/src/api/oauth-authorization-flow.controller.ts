@@ -1,6 +1,7 @@
 import { Body, Controller, Delete, Get, Header, Headers, HttpException, Inject, Param, Post, Query, Res } from '@nestjs/common';
 import { RouteConfig } from '@nestjs/platform-fastify';
 import { AUTH_CONTEXT_RESOLVER, type AuthContext, type AuthContextResolver } from '../ports/auth';
+import type { ExchangedGrantDurability } from '../ports/exchanged-oauth-grant';
 import {
   OAUTH_AUTHORIZATION_FLOW_SERVICE,
   OAuthAuthorizationFlowService,
@@ -36,7 +37,7 @@ export interface OAuthCallbackHttpResponse {
   readonly scopes: readonly string[];
   readonly additionalCredentialsRequired: readonly string[];
   readonly resourceDiscoveryKind: string;
-  readonly stateStoreDurability: 'process_local_single_instance';
+  readonly stateStoreDurability: ExchangedGrantDurability;
 }
 
 /**
@@ -79,11 +80,11 @@ export class OAuthAuthorizationFlowController {
 
   @Delete('grants/:grantId')
   @Header('Cache-Control', 'no-store')
-  cancelGrant(
+  async cancelGrant(
     @Headers() headers: Record<string, string | undefined>,
     @Param('grantId') grantId: string,
-  ): { readonly cancelled: true; readonly grantId: string; readonly connectorId: string } {
-    return this.executeSync(headers, true, (ctx) => this.oauth.cancelGrant(ctx, grantId));
+  ): Promise<{ readonly cancelled: true; readonly grantId: string; readonly connectorId: string }> {
+    return this.executeAsync(headers, true, (ctx) => this.oauth.cancelGrant(ctx, grantId));
   }
 
   @Get(':connectorId/status')

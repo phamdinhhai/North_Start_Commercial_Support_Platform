@@ -94,6 +94,7 @@ export interface AttributionRecord {
   readonly currency: string;
   readonly status: AttributionStatus;
   readonly unknownReason: string | null;
+  readonly revisionSeq?: number | null;
   readonly computedAt: string;
 }
 

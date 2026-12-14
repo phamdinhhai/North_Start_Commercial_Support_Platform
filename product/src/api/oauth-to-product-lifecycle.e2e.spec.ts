@@ -420,7 +420,7 @@ describe('§12 Protocol-Faithful OAuth-to-Product Lifecycle E2E (Loopback HTTP)'
     });
 
     // 3) Pending grant cancellation -> subsequent access fails with 404 & still zero ACTIVE connections
-    expect(ctrlA.cancelGrant({}, g1.grantId)).toEqual({ cancelled: true, grantId: g1.grantId, connectorId: 'meta-ads-oauth' });
+    expect(await ctrlA.cancelGrant({}, g1.grantId)).toEqual({ cancelled: true, grantId: g1.grantId, connectorId: 'meta-ads-oauth' });
     await expect(ctrlA.discoverGrantResources({}, g1.grantId)).rejects.toMatchObject({
       status: 404, response: expect.objectContaining({ code: 'OAUTH_GRANT_NOT_FOUND' }),
     });

@@ -181,4 +181,106 @@ suite('PgNativeCrmStore PostgreSQL integration (migration 045)', () => {
     expect(serialized).not.toContain('+84912345678');
     expect(serialized).not.toContain('thuha@example.com');
   });
+
+  it('enforces Sales RBAC before LIMIT across >200 customers and searches Vietnamese (đ/Đ), phone, and email accurately (GR02-B-02/H-05)', async () => {
+    const ws = `crm-search-${randomUUID()}`;
+    const otherWs = `crm-search-other-${randomUUID()}`;
+    await db.query('INSERT INTO workspace (id, name) VALUES ($1, $1), ($2, $2)', [ws, otherWs]);
+    const salesA = 'sales-a';
+    const salesB = 'sales-b';
+
+    // Oldest customer (#1) belongs to salesA via created_by and has Vietnamese đ/Đ + phone + email
+    const oldest = await store.createCustomer({
+      workspaceId: ws,
+      displayName: 'Nguyễn Thị Đà Nẵng',
+      notes: null,
+      customFields: {},
+      contactPoints: [
+        { kind: 'phone', normalizedValue: '+84912345678', maskedValue: '091***678', isPrimary: true },
+        { kind: 'email', normalizedValue: 'lan.danang@example.vn', maskedValue: 'l***@example.vn', isPrimary: false },
+      ],
+      actorId: salesA,
+    });
+
+    // Seed 205 newer customers owned by salesB in bulk so oldest is pushed past top-200
+    await db.query(
+      `INSERT INTO crm_customer (id, workspace_id, display_name, display_name_search, custom_fields, created_by, created_at)
+       SELECT gen_random_uuid(), $1, 'Other Customer ' || g, 'other customer ' || g, '{}'::jsonb, $2, now() + (g * interval '1 second')
+         FROM generate_series(1, 205) AS g`,
+      [ws, salesB],
+    );
+    // Foreign workspace customer with same Vietnamese name must never leak
+    await store.createCustomer({
+      workspaceId: otherWs,
+      displayName: 'Nguyễn Thị Đà Nẵng Foreign',
+      notes: null,
+      customFields: {},
+      contactPoints: [{ kind: 'phone', normalizedValue: '+84912345678', maskedValue: '091***678', isPrimary: true }],
+      actorId: salesA,
+    });
+
+    // Sales A retrieves oldest customer despite 205 newer workspace records
+    const salesVisible = await store.listCustomers(ws, { authorizedSalesUserId: salesA, limit: 20 });
+    expect(salesVisible.map((c) => c.id)).toEqual([oldest.customer.id]);
+
+    // Vietnamese accent-insensitive + đ/Đ search
+    for (const q of ['da nang', 'đà nẵng', 'ĐÀ NẴNG', 'nguyen thi', '0912 345 678', '84912345678', 'LAN.DANANG@EXAMPLE.VN']) {
+      const hits = await store.listCustomers(ws, { search: q, authorizedSalesUserId: salesA, limit: 20 });
+      expect(hits.map((c) => c.id), `Expected search "${q}" to find customer`).toEqual([oldest.customer.id]);
+    }
+    // Sales B cannot see Sales A's customer even when searching exact phone
+    expect(await store.listCustomers(ws, { search: '0912345678', authorizedSalesUserId: salesB, limit: 20 })).toEqual([]);
+  });
+
+  it('persists append-only product price revisions with durable revision_no, seed snapshots, concurrent same-code safety, and DB immutability triggers (GR02-F-02)', async () => {
+    const ws = `crm-price-${randomUUID()}`;
+    await db.query('INSERT INTO workspace (id, name) VALUES ($1, $1)', [ws]);
+
+    // 1. Seeded education catalog creates truthful opening revisions (revision_no = 1)
+    const seeded = await store.seedEducationCatalog(ws, 'admin-1');
+    const firstCourseHistory = await store.listCatalogPriceHistory(ws, seeded[0]!.id);
+    expect(firstCourseHistory).toHaveLength(1);
+    expect(firstCourseHistory[0]).toMatchObject({ revisionNo: 1, priceMinor: seeded[0]!.priceMinor, createdBy: 'admin-1' });
+
+    // 2. Concurrent same-code first inserts serialize cleanly without duplicating identical opening price
+    const [pA, pB] = await Promise.all([
+      store.upsertCatalogItem({
+        workspaceId: ws, code: 'USD-PRO', name: 'Pro Package', category: 'service',
+        priceMinor: 1250, currency: 'USD', durationLabel: 'Monthly', active: true, actorId: 'admin-1',
+      }),
+      store.upsertCatalogItem({
+        workspaceId: ws, code: 'USD-PRO', name: 'Pro Package', category: 'service',
+        priceMinor: 1250, currency: 'USD', durationLabel: 'Monthly', active: true, actorId: 'admin-2',
+      }),
+    ]);
+    expect(pA.id).toBe(pB.id);
+    expect(await store.listCatalogPriceHistory(ws, pA.id)).toHaveLength(1);
+
+    // 3. Metadata-only edit does NOT fabricate a new price revision
+    await store.upsertCatalogItem({
+      workspaceId: ws, code: 'USD-PRO', name: 'Pro Package Renamed', category: 'service',
+      priceMinor: 1250, currency: 'USD', durationLabel: 'Monthly', active: true, actorId: 'admin-1',
+    });
+    expect(await store.listCatalogPriceHistory(ws, pA.id)).toHaveLength(1);
+
+    // 4. Real price update appends revision_no = 2 without altering earlier revision
+    await store.upsertCatalogItem({
+      workspaceId: ws, code: 'USD-PRO', name: 'Pro Package Renamed', category: 'service',
+      priceMinor: 1999, currency: 'USD', durationLabel: 'Monthly', active: true, actorId: 'mgr-1',
+    });
+    const revisions = await store.listCatalogPriceHistory(ws, pA.id);
+    expect(revisions.map((r) => [r.revisionNo, r.priceMinor, r.currency])).toEqual([
+      [1, 1250, 'USD'],
+      [2, 1999, 'USD'],
+    ]);
+
+    // 5. DB triggers block UPDATE, DELETE, and TRUNCATE on crm_product_price_revision (I-05)
+    await expect(
+      db.query('UPDATE crm_product_price_revision SET price_minor = 1 WHERE id = $1::uuid', [revisions[0]!.id]),
+    ).rejects.toMatchObject({ code: '23001' });
+    await expect(
+      db.query('DELETE FROM crm_product_price_revision WHERE id = $1::uuid', [revisions[0]!.id]),
+    ).rejects.toMatchObject({ code: '23001' });
+    await expect(db.query('TRUNCATE crm_product_price_revision')).rejects.toMatchObject({ code: '23001' });
+  });
 });

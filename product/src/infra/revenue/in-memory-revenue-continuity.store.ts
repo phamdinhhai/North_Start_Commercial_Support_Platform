@@ -72,13 +72,23 @@ export class InMemoryRevenueContinuityStore implements RevenueContinuityStore {
       .sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id));
   }
 
+  private compareAttributionAsc(a: AttributionRecord, b: AttributionRecord): number {
+    const aHasSeq = typeof a.revisionSeq === 'number';
+    const bHasSeq = typeof b.revisionSeq === 'number';
+    if (aHasSeq !== bHasSeq) return aHasSeq ? 1 : -1;
+    if (aHasSeq && bHasSeq && a.revisionSeq !== b.revisionSeq) return a.revisionSeq! - b.revisionSeq!;
+    return a.computedAt.localeCompare(b.computedAt);
+  }
+
   private latestAttributionForOrder(workspaceId: string, orderId: string): AttributionRecord | null {
-    const matching = this.attributions.filter(
-      (a) =>
-        a.workspaceId === workspaceId &&
-        a.orderId === orderId &&
-        a.modelVersion === ATTRIBUTION_MODEL_VERSION,
-    );
+    const matching = this.attributions
+      .filter(
+        (a) =>
+          a.workspaceId === workspaceId &&
+          a.orderId === orderId &&
+          a.modelVersion === ATTRIBUTION_MODEL_VERSION,
+      )
+      .sort((a, b) => this.compareAttributionAsc(a, b));
     return matching.length > 0 ? matching[matching.length - 1]! : null;
   }
 
@@ -249,6 +259,11 @@ export class InMemoryRevenueContinuityStore implements RevenueContinuityStore {
       currency: updatedOrder.currency,
     });
 
+    const existingCount = this.attributions.filter(
+      (a) => a.workspaceId === input.workspaceId && a.orderId === updatedOrder.id && a.modelVersion === draft.modelVersion,
+    );
+    const maxSeq = existingCount.reduce((max, row) => Math.max(max, row.revisionSeq ?? 0), 0);
+    const revisionSeq = Math.max(maxSeq, existingCount.length) + 1;
     const attribution: AttributionRecord = Object.freeze({
       id: randomUUID(),
       workspaceId: input.workspaceId,
@@ -263,6 +278,7 @@ export class InMemoryRevenueContinuityStore implements RevenueContinuityStore {
       currency: draft.currency,
       status: draft.status,
       unknownReason: draft.unknownReason,
+      revisionSeq,
       computedAt: now,
     });
     this.attributions.push(attribution);
@@ -289,10 +305,7 @@ export class InMemoryRevenueContinuityStore implements RevenueContinuityStore {
   ): Promise<readonly AttributionRecord[]> {
     return this.attributions
       .filter((a) => a.workspaceId === workspaceId && a.orderId === orderId)
-      // The array append order is the in-memory causal order. UUID ordering is
-      // intentionally excluded because it cannot represent payment/refund
-      // chronology when two corroborations share a timestamp.
-      .sort((a, b) => a.computedAt.localeCompare(b.computedAt));
+      .sort((a, b) => this.compareAttributionAsc(a, b));
   }
 
   async getRevenueIntelligence(

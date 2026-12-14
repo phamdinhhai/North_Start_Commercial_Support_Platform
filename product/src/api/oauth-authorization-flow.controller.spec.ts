@@ -120,7 +120,7 @@ describe('OAuthAuthorizationFlowController', () => {
     await expect(unauth.start({}, 'meta-ads-oauth')).rejects.toBeInstanceOf(HttpException);
     await expect(unauth.discoverGrantResources({}, 'g1')).rejects.toMatchObject({ status: 401 });
     await expect(unauth.activateGrant({}, 'g1', { resourceId: 'act_1' })).rejects.toMatchObject({ status: 401 });
-    expect(() => unauth.cancelGrant({}, 'g1')).toThrow(HttpException);
+    await expect(unauth.cancelGrant({}, 'g1')).rejects.toThrow(HttpException);
     await expect(unauth.refreshConnection({}, 'meta-ads-oauth', 'conn-1')).rejects.toMatchObject({ status: 401 });
 
     const demo = new OAuthAuthorizationFlowController(resolverFor(DEMO_CTX), service);
@@ -202,7 +202,7 @@ describe('OAuthAuthorizationFlowController', () => {
     expect(response.grantId).toBeTruthy();
     expect(JSON.stringify(response)).not.toContain('TT_RAW_SECRET');
 
-    expect(controller.cancelGrant({}, response.grantId)).toEqual({
+    expect(await controller.cancelGrant({}, response.grantId)).toEqual({
       cancelled: true, grantId: response.grantId, connectorId: 'tiktok-ads-oauth',
     });
 

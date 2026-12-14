@@ -330,7 +330,7 @@ export function ProductCatalogPage() {
                     <th scope="col" className="px-4 py-2.5 text-right font-medium">Giá niêm yết</th>
                     <th scope="col" className="px-4 py-2.5 font-medium">Thời lượng / Đơn vị</th>
                     <th scope="col" className="px-4 py-2.5 font-medium">Trạng thái</th>
-                    {canManage && <th scope="col" className="px-4 py-2.5 text-right font-medium">Thao tác</th>}
+                    <th scope="col" className="px-4 py-2.5 text-right font-medium">Thao tác</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y">
@@ -345,14 +345,14 @@ export function ProductCatalogPage() {
                         <td className="px-4 py-3 text-right font-semibold tabular-nums whitespace-nowrap text-foreground">{formatCatalogPrice(item)}</td>
                         <td className="px-4 py-3 text-muted-foreground">{item.durationLabel || '—'}</td>
                         <td className="px-4 py-3"><StatusChip label={isActive ? 'Đang áp dụng' : 'Tạm ngưng'} tone={isActive ? 'success' : 'neutral'} /></td>
-                        {canManage && (
-                          <td className="px-4 py-3 text-right whitespace-nowrap">
+                        <td className="px-4 py-3 text-right whitespace-nowrap">
+                          {canManage && (
                             <Button type="button" size="sm" variant="ghost" onClick={() => openDialog(item)} data-testid={`edit-catalog-item-${rowKey}`}>
                               <Pencil className="mr-1 size-3.5" aria-hidden="true" /> Cập nhật
                             </Button>
-                            <Button type="button" size="sm" variant="ghost" onClick={() => void showPriceHistory(item)} data-testid={`price-history-${rowKey}`}>Lịch sử giá</Button>
-                          </td>
-                        )}
+                          )}
+                          <Button type="button" size="sm" variant="ghost" onClick={() => void showPriceHistory(item)} data-testid={`price-history-${rowKey}`}>Lịch sử giá</Button>
+                        </td>
                       </tr>
                     );
                   })}

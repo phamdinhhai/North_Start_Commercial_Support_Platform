@@ -1,7 +1,9 @@
 import type { AuthContext } from '../../ports/auth';
 import type { CredentialBrokerPort } from '../../ports/connector-credential-bundle';
+import type { ExchangedGrantDurability, ExchangedOAuthGrantStore } from '../../ports/exchanged-oauth-grant';
 import type { ProviderExecutionMode, RuntimeClassification } from '../../ports/runtime-policy';
 import type { SourceConnection } from '../../ports/source-observation';
+import type { LiveAdsBindingRecorder } from './meta-system-user-connector.service';
 import type { DiscoveredOAuthResource, OAuthFetcher } from './oauth-grant-lifecycle';
 import { OAuthFlowError, type OAuthFlowErrorCode, type WorkspaceOAuthConfigStore } from '../../ports/workspace-oauth-config';
 export { OAuthFlowError, type OAuthFlowErrorCode } from '../../ports/workspace-oauth-config';
@@ -44,7 +46,7 @@ export interface OAuthConnectorStatus {
   readonly refreshStrategy: StrategicOAuthProviderDefinition['refreshStrategy'];
   readonly resourceDiscoveryKind: StrategicOAuthProviderDefinition['resourceDiscoveryKind'];
   readonly grantedScopesValidation: StrategicOAuthProviderDefinition['grantedScopesValidation'];
-  readonly stateStoreDurability: 'process_local_single_instance';
+  readonly stateStoreDurability: ExchangedGrantDurability;
   readonly authorizationStateDurability: 'process_local_single_instance' | 'postgres_single_use';
   readonly missingEnvVars: readonly string[];
   readonly disclosure: string;
@@ -61,7 +63,7 @@ export interface StartOAuthResult {
   readonly callbackCodeParam: StrategicOAuthProviderDefinition['callbackCodeParam'];
   readonly requestedScopes: readonly string[];
   readonly scopes: readonly string[];
-  readonly stateStoreDurability: 'process_local_single_instance';
+  readonly stateStoreDurability: ExchangedGrantDurability;
 }
 
 export interface OAuthPendingGrantSummary {
@@ -78,7 +80,7 @@ export interface OAuthPendingGrantSummary {
   readonly scopes: readonly string[];
   readonly additionalCredentialsRequired: readonly string[];
   readonly resourceDiscoveryKind: StrategicOAuthProviderDefinition['resourceDiscoveryKind'];
-  readonly stateStoreDurability: 'process_local_single_instance';
+  readonly stateStoreDurability: ExchangedGrantDurability;
 }
 
 export interface OAuthBrowserCallbackResult {
@@ -129,15 +131,17 @@ export interface OAuthRefreshConnectionResult {
 }
 
 export interface McpPendingGrantBridge {
-  hasGrant(grantId: string): boolean;
-  discoverGrantResources(actor: AuthContext, grantId: string): OAuthDiscoveredResourcesResult;
+  hasGrant(actor: AuthContext, grantId: string): Promise<boolean>;
+  discoverGrantResources(actor: AuthContext, grantId: string): Promise<OAuthDiscoveredResourcesResult>;
   activateGrant(actor: AuthContext, grantId: string, input: { readonly resourceId: string }): Promise<OAuthActivateGrantResult>;
-  cancelGrant(actor: AuthContext, grantId: string): { readonly cancelled: true; readonly grantId: string; readonly connectorId: StrategicOAuthConnectorId };
+  cancelGrant(actor: AuthContext, grantId: string): Promise<{ readonly cancelled: true; readonly grantId: string; readonly connectorId: StrategicOAuthConnectorId }>;
 }
 
 export interface OAuthAuthorizationFlowOptions {
   readonly mcpGrantBridge?: McpPendingGrantBridge | null;
   readonly workspaceConfig?: WorkspaceOAuthConfigStore | null;
+  readonly exchangedGrantStore?: ExchangedOAuthGrantStore | null;
+  readonly adsBindingRecorder?: LiveAdsBindingRecorder | null;
   readonly env?: NodeJS.ProcessEnv;
   readonly fetcher?: OAuthFetcher;
   readonly now?: () => number;

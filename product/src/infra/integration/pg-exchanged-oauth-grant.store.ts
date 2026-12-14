@@ -12,6 +12,10 @@ import type {
   ExchangedOAuthGrantStore,
 } from '../../ports/exchanged-oauth-grant';
 
+const MIN_CLAIM_TTL_MS = 1_000;
+const MAX_CLAIM_TTL_MS = 120_000;
+const MAX_GRANT_TTL_MS = 30 * 60_000;
+
 type Row = {
   grant_id: string;
   workspace_id: string;
@@ -31,6 +35,7 @@ type Row = {
 };
 
 export class PgExchangedOAuthGrantStore implements ExchangedOAuthGrantStore {
+  readonly durability = 'postgres_encrypted' as const;
   private readonly keyring: CredentialKeyring;
 
   constructor(
@@ -41,6 +46,11 @@ export class PgExchangedOAuthGrantStore implements ExchangedOAuthGrantStore {
   }
 
   async create(input: Parameters<ExchangedOAuthGrantStore['create']>[0]): Promise<ExchangedOAuthGrantRecord> {
+    const expiresMs = Date.parse(input.expiresAt);
+    const nowMs = Date.now();
+    if (!Number.isFinite(expiresMs) || expiresMs <= nowMs || expiresMs - nowMs > MAX_GRANT_TTL_MS) {
+      throw new Error('OAUTH_GRANT_TTL_INVALID');
+    }
     const sealed = sealWorkspaceOAuthPayload(
       this.keyring,
       this.aad(input.grantId, input.actor.workspaceId, input.actor.userId, input.connectorId),
@@ -70,7 +80,8 @@ export class PgExchangedOAuthGrantStore implements ExchangedOAuthGrantStore {
   async lookup(actor: AuthContext, grantId: string): Promise<ExchangedOAuthGrantRecord | null> {
     const result = await this.db.query<Row>(
       `SELECT * FROM oauth_exchanged_grant
-       WHERE grant_id = $1 AND workspace_id = $2 AND actor_user_id = $3 AND expires_at > clock_timestamp()`,
+       WHERE grant_id = $1 AND workspace_id = $2 AND actor_user_id = $3
+         AND status IN ('pending', 'claimed') AND expires_at > clock_timestamp()`,
       [grantId, actor.workspaceId, actor.userId],
     );
     return result.rows[0] ? this.toPublicRecord(result.rows[0]) : null;
@@ -80,7 +91,7 @@ export class PgExchangedOAuthGrantStore implements ExchangedOAuthGrantStore {
     const result = await this.db.query<Row>(
       `SELECT * FROM oauth_exchanged_grant
        WHERE grant_id = $1 AND workspace_id = $2 AND actor_user_id = $3
-         AND expires_at > clock_timestamp() AND status IN ('pending', 'claimed')`,
+         AND expires_at > clock_timestamp() AND status = 'pending'`,
       [grantId, actor.workspaceId, actor.userId],
     );
     const row = result.rows[0];
@@ -94,16 +105,40 @@ export class PgExchangedOAuthGrantStore implements ExchangedOAuthGrantStore {
     );
   }
 
+  async openClaimedPayload(
+    actor: AuthContext,
+    grantId: string,
+    claimToken: string,
+  ): Promise<ExchangedOAuthGrantPayload> {
+    const result = await this.db.query<Row>(
+      `SELECT * FROM oauth_exchanged_grant
+       WHERE grant_id = $1 AND workspace_id = $2 AND actor_user_id = $3
+         AND status = 'claimed' AND claim_token = $4
+         AND claim_expires_at > clock_timestamp() AND expires_at > clock_timestamp()`,
+      [grantId, actor.workspaceId, actor.userId, claimToken],
+    );
+    const row = result.rows[0];
+    if (!row) throw new Error('OAUTH_GRANT_CLAIM_CONFLICT');
+    if (!row.ciphertext) throw new Error('OAUTH_GRANT_PAYLOAD_UNAVAILABLE');
+    return openWorkspaceOAuthPayload<ExchangedOAuthGrantPayload>(
+      this.keyring,
+      this.aad(grantId, actor.workspaceId, actor.userId, row.connector_id),
+      row.key_id,
+      row.ciphertext,
+    );
+  }
+
   async updateDiscovery(
     actor: AuthContext,
     grantId: string,
     resources: readonly Record<string, unknown>[],
+    providerConfigPatch?: Record<string, unknown>,
   ): Promise<ExchangedOAuthGrantRecord> {
     return this.db.withTransaction(async (tx) => {
       const current = await tx.query<Row>(
         `SELECT * FROM oauth_exchanged_grant
          WHERE grant_id = $1 AND workspace_id = $2 AND actor_user_id = $3
-           AND status = 'pending' AND expires_at > clock_timestamp()
+           AND status IN ('pending', 'claimed') AND expires_at > clock_timestamp()
          FOR UPDATE`,
         [grantId, actor.workspaceId, actor.userId],
       );
@@ -117,15 +152,17 @@ export class PgExchangedOAuthGrantStore implements ExchangedOAuthGrantStore {
         row.key_id,
         row.ciphertext,
       );
-      const sealed = sealWorkspaceOAuthPayload(this.keyring, aad, {
+      const nextPayload: ExchangedOAuthGrantPayload = {
         ...payload,
         discoveredResources: resources,
-      });
+        ...(providerConfigPatch ? { providerConfig: { ...(payload.providerConfig ?? {}), ...providerConfigPatch } } : {}),
+      };
+      const sealed = sealWorkspaceOAuthPayload(this.keyring, aad, nextPayload);
       const updated = await tx.query<Row>(
         `UPDATE oauth_exchanged_grant
          SET key_id = $4, ciphertext = $5, version = version + 1, updated_at = clock_timestamp()
          WHERE grant_id = $1 AND workspace_id = $2 AND actor_user_id = $3
-           AND status = 'pending' AND expires_at > clock_timestamp()
+           AND status IN ('pending', 'claimed') AND expires_at > clock_timestamp()
          RETURNING *`,
         [grantId, actor.workspaceId, actor.userId, sealed.keyId, sealed.ciphertext],
       );
@@ -140,6 +177,9 @@ export class PgExchangedOAuthGrantStore implements ExchangedOAuthGrantStore {
     claimToken: string,
     ttlMs: number,
   ): Promise<ExchangedOAuthGrantRecord> {
+    if (!Number.isInteger(ttlMs) || ttlMs < MIN_CLAIM_TTL_MS || ttlMs > MAX_CLAIM_TTL_MS) {
+      throw new Error('OAUTH_GRANT_CLAIM_TTL_INVALID');
+    }
     const result = await this.db.query<Row>(
       `UPDATE oauth_exchanged_grant
        SET status = 'claimed',
@@ -173,7 +213,8 @@ export class PgExchangedOAuthGrantStore implements ExchangedOAuthGrantStore {
            version = version + 1,
            updated_at = clock_timestamp()
        WHERE grant_id = $1 AND workspace_id = $2 AND actor_user_id = $3
-         AND status = 'claimed' AND claim_token = $5 AND claim_expires_at > clock_timestamp()
+         AND status = 'claimed' AND claim_token = $5
+         AND claim_expires_at > clock_timestamp() AND expires_at > clock_timestamp()
        RETURNING *`,
       [grantId, actor.workspaceId, actor.userId, activationResultRef, claimToken],
     );
@@ -202,6 +243,16 @@ export class PgExchangedOAuthGrantStore implements ExchangedOAuthGrantStore {
     );
     if (!result.rows[0]) throw new Error('OAUTH_GRANT_NOT_CANCELLABLE');
     return this.toPublicRecord(result.rows[0]);
+  }
+
+  async scrubExpired(): Promise<number> {
+    const result = await this.db.query(
+      `UPDATE oauth_exchanged_grant
+       SET status = 'expired', ciphertext = NULL, claim_token = NULL, claim_expires_at = NULL,
+           version = version + 1, updated_at = clock_timestamp()
+       WHERE expires_at <= clock_timestamp() AND status IN ('pending', 'claimed')`,
+    );
+    return result.rowCount ?? 0;
   }
 
   private aad(grantId: string, workspaceId: string, actorId: string, connectorId: string): string[] {
