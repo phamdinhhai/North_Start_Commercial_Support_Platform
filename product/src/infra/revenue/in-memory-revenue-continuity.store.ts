@@ -539,8 +539,11 @@ export class InMemoryRevenueContinuityStore implements RevenueContinuityStore {
     if (existing.status === 'converted' && existing.convertedOrderId) {
       return Object.freeze({ quote: existing, order: (await this.getOrder(input.workspaceId, existing.convertedOrderId))! });
     }
-    if (existing.status !== 'issued' && existing.status !== 'accepted') {
-      throw new RevenueContinuityError('QUOTE_STATE_INVALID', 409, `Quote in status ${existing.status} cannot be converted to an order`);
+    if (existing.status !== 'accepted') {
+      throw new RevenueContinuityError('QUOTE_STATE_INVALID', 409, `Quote must be accepted before converting to an order (current status: ${existing.status})`);
+    }
+    if (existing.validUntil && Date.parse(existing.validUntil) <= Date.now()) {
+      throw new RevenueContinuityError('QUOTE_STATE_INVALID', 409, 'Accepted quote has expired and cannot be converted to an order');
     }
     const now = new Date().toISOString();
     const orderId = randomUUID();

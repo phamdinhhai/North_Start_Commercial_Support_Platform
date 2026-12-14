@@ -32,12 +32,23 @@
       "absentMigrationNumbers": ["058"],
       "packetsIncluded": ["A2-1", "B2-1", "C2-1"]
     },
-    "postBatch2TrainsCandidate": {
+    "batch3VerifiedAnchor": {
       "branch": "candidate/gr02-trains-ad-batch3",
+      "sha": "5d2b350362707ce1af3227e8c1c4905f2c5d0fca",
+      "ciRun": "https://github.com/phamdinhhai/North_Start_Commercial_Support_Platform/actions/runs/49328834902",
+      "ciStatus": "4/4 PASS",
+      "supersedingDraftPr": "https://github.com/phamdinhhai/North_Start_Commercial_Support_Platform/pull/9",
       "migrationPairs": 64,
       "migrationHead": "065_durable_oauth_activation_fence",
       "absentMigrationNumbers": ["058"],
-      "packetsIncluded": ["OD-CAP-01A", "A2-2", "B2-2", "C2-2-D3D4", "W1-1", "W1-2", "W1-3"]
+      "packetsIncluded": ["OD-CAP-01A", "OD-02A", "A2-2", "B2-2", "C2-2-D3D4", "W1-1", "W1-2", "W1-3"]
+    },
+    "postBatch3ReleaseCandidate": {
+      "branch": "candidate/gr02-trains-ad-batch3",
+      "migrationPairs": 65,
+      "migrationHead": "066_w1_quote_and_revision_integrity",
+      "absentMigrationNumbers": ["058"],
+      "packetsIncluded": ["W1-3-HARDENING", "W1-UI", "OD-10-DUAL-UAT-GUIDE", "OD-02C-PROMOTION-CANDIDATE"]
     },
     "liveOwnerRuntime": {
       "sha": "b110d4007eb9e9750c603900c7a2092cddbb28fc",
@@ -55,8 +66,9 @@
   "capacityRemeasured20261214": {
     "beforeCap01ACDriveFreeGiB": 2.635,
     "afterCap01ACDriveFreeGiB": 4.620,
+    "afterOwnerReliefCDriveFreeGiB": 39.64,
     "cap01APhysicalDeltaGiB": 1.985,
-    "dDriveFreeGiB": 25.095,
+    "dDriveFreeGiB": 25.11,
     "dockerSystemDf": {
       "images": { "total": 57, "active": 22, "size": "36.36GB", "logicalReclaimable": "24.77GB" },
       "containers": { "total": 37, "active": 4, "size": "1.34GB", "logicalReclaimable": "1.184GB" },

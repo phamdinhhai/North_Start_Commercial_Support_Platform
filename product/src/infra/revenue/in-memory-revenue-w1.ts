@@ -148,8 +148,10 @@ export class InMemoryQuoteHelper {
         (q) => q.workspaceId === input.workspaceId && q.quoteNumber === quoteNumber,
       );
       versionNo = sameNum.reduce((m, q) => Math.max(m, q.versionNo), 0) + 1;
-      if (parent.status === 'draft' || parent.status === 'issued' || parent.status === 'accepted') {
-        this.quotes.set(parent.id, Object.freeze({ ...parent, status: 'superseded', updatedAt: now }));
+      for (const prior of sameNum) {
+        if (prior.status === 'draft' || prior.status === 'issued' || prior.status === 'accepted') {
+          this.quotes.set(prior.id, Object.freeze({ ...prior, status: 'superseded', updatedAt: now }));
+        }
       }
     }
 
@@ -206,6 +208,9 @@ export class InMemoryQuoteHelper {
     const expectedFrom = target === 'issued' ? 'draft' : 'issued';
     if (existing.status !== expectedFrom) {
       throw new RevenueContinuityError('QUOTE_STATE_INVALID', 409, `Quote must be ${expectedFrom} to transition to ${target}`);
+    }
+    if (existing.validUntil && Date.parse(existing.validUntil) <= Date.now()) {
+      throw new RevenueContinuityError('QUOTE_STATE_INVALID', 409, 'Quote has expired and can no longer be progressed');
     }
     const now = new Date().toISOString();
     const updated: CrmQuote = Object.freeze({

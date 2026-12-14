@@ -514,6 +514,10 @@ suite('PgRevenueContinuityStore PostgreSQL integration (migration 049)', () => {
     });
     const issued = await store.issueQuote({ workspaceId: ws, quoteId: q1.id, actorId: 'sales-1' });
     expect(issued.status).toBe('issued');
+    // W1-3: conversion before explicit acceptance MUST be rejected (409 QUOTE_STATE_INVALID)
+    await expect(
+      store.convertQuoteToOrder({ workspaceId: ws, quoteId: q1.id, actorId: 'sales-1' }),
+    ).rejects.toMatchObject({ code: 'QUOTE_STATE_INVALID', status: 409 });
 
     // Catalog price rises to 3_500_000 & product later deactivated; historical order & issued quote remain immutable!
     await crmStore.upsertCatalogItem({
@@ -527,6 +531,56 @@ suite('PgRevenueContinuityStore PostgreSQL integration (migration 049)', () => {
     expect(conv1.order.grossAmountMinor).toBe(2_000_000);
     expect(conv2.order.id).toBe(conv1.order.id);
     expect((await store.getOrder(ws, order1.id))?.grossAmountMinor).toBe(3_700_000);
+
+    // 2b. Expired quote & concurrent quote-family revisions + composite (workspace, product, price_revision) FK (066)
+    const prod2 = await crmStore.upsertCatalogItem({
+      workspaceId: ws, code: 'W1-SKU-02', name: 'TOEIC Pro', category: 'course',
+      priceMinor: 1_500_000, currency: 'VND', durationLabel: '2 months', active: true, actorId: 'admin-1',
+    });
+    const expiredQuote = await store.createQuote({
+      workspaceId: ws, customerId: cust.customer.id, leadId: null, dealId: null,
+      quoteNumber: 'Q-2026-EXP', parentQuoteId: null,
+      lines: [{ productId: prod2.id, quantity: 1, discountMinor: 0, description: null }],
+      discountMinor: 0, currency: 'VND', validUntil: '2020-01-01T00:00:00.000Z', notes: null, actorId: 'sales-1',
+    });
+    await expect(
+      store.issueQuote({ workspaceId: ws, quoteId: expiredQuote.id, actorId: 'sales-1' }),
+    ).rejects.toMatchObject({ code: 'QUOTE_STATE_INVALID', status: 409 });
+
+    const famRoot = await store.createQuote({
+      workspaceId: ws, customerId: cust.customer.id, leadId: null, dealId: null,
+      quoteNumber: 'Q-2026-FAM', parentQuoteId: null,
+      lines: [{ productId: prod2.id, quantity: 1, discountMinor: 0, description: 'v1' }],
+      discountMinor: 0, currency: 'VND', validUntil: null, notes: null, actorId: 'sales-1',
+    });
+    const [revA, revB] = await Promise.all([
+      store.createQuote({
+        workspaceId: ws, customerId: cust.customer.id, leadId: null, dealId: null,
+        quoteNumber: null, parentQuoteId: famRoot.id,
+        lines: [{ productId: prod2.id, quantity: 2, discountMinor: 0, description: 'v2a' }],
+        discountMinor: 0, currency: 'VND', validUntil: null, notes: null, actorId: 'sales-1',
+      }),
+      store.createQuote({
+        workspaceId: ws, customerId: cust.customer.id, leadId: null, dealId: null,
+        quoteNumber: null, parentQuoteId: famRoot.id,
+        lines: [{ productId: prod2.id, quantity: 3, discountMinor: 0, description: 'v2b' }],
+        discountMinor: 0, currency: 'VND', validUntil: null, notes: null, actorId: 'sales-2',
+      }),
+    ]);
+    expect([revA.versionNo, revB.versionNo].sort((a, b) => a - b)).toEqual([2, 3]);
+    expect((await store.getQuote(ws, famRoot.id))?.status).toBe('superseded');
+
+    // Composite FK (066) rejects attaching prod2's price_revision_id to prod's line item in the same workspace
+    const prod2Revs = await crmStore.listCatalogPriceHistory(ws, prod2.id);
+    await expect(
+      db.query(
+        `INSERT INTO crm_order_line_item (
+           workspace_id, order_id, line_index, product_id, price_revision_id,
+           product_code_snapshot, product_name_snapshot, quantity, unit_price_minor, discount_minor, line_total_minor, currency
+         ) VALUES ($1,$2::uuid,99,$3::uuid,$4::uuid,'W1-SKU-01','Mismatch',1,1000,0,1000,'VND')`,
+        [ws, order1.id, prod.id, prod2Revs[0]!.id],
+      ),
+    ).rejects.toMatchObject({ code: '23503' });
 
     // 3. DB triggers block UPDATE / DELETE / TRUNCATE on crm_order_line_item & crm_quote_line_item (protect_source_history => P0001)
     await expect(

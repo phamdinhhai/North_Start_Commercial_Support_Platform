@@ -273,27 +273,37 @@ export async function createPgQuote(
 
     if (input.parentQuoteId) {
       const parentRes = await tx.query<CrmQuoteRow>(
-        'SELECT * FROM crm_quote WHERE workspace_id = $1 AND id = $2::uuid FOR UPDATE',
+        'SELECT * FROM crm_quote WHERE workspace_id = $1 AND id = $2::uuid',
         [input.workspaceId, input.parentQuoteId],
       );
       const parent = parentRes.rows[0];
       if (!parent) throw new RevenueContinuityError('QUOTE_NOT_FOUND', 404, 'Parent quote not found');
-      if (parent.status === 'converted' || parent.status === 'cancelled') {
-        throw new RevenueContinuityError('QUOTE_STATE_INVALID', 409, `Cannot revise quote in status ${parent.status}`);
+      // Serialize all revisions in this quote family under one aggregate advisory lock (W1-3)
+      await tx.query('SELECT pg_advisory_xact_lock(hashtext($1), hashtext($2))', [
+        `rev-quote-family:${input.workspaceId}`,
+        parent.quote_number,
+      ]);
+      const lockedParentRes = await tx.query<CrmQuoteRow>(
+        'SELECT * FROM crm_quote WHERE workspace_id = $1 AND id = $2::uuid FOR UPDATE',
+        [input.workspaceId, input.parentQuoteId],
+      );
+      const lockedParent = lockedParentRes.rows[0]!;
+      if (lockedParent.status === 'converted' || lockedParent.status === 'cancelled') {
+        throw new RevenueContinuityError('QUOTE_STATE_INVALID', 409, `Cannot revise quote in status ${lockedParent.status}`);
       }
-      customerId = customerId ?? parent.customer_id;
-      leadId = leadId ?? parent.lead_id;
-      dealId = dealId ?? parent.deal_id;
-      quoteNumber = parent.quote_number;
+      customerId = customerId ?? lockedParent.customer_id;
+      leadId = leadId ?? lockedParent.lead_id;
+      dealId = dealId ?? lockedParent.deal_id;
+      quoteNumber = lockedParent.quote_number;
       const maxRes = await tx.query<{ max_ver: number }>(
         'SELECT COALESCE(MAX(version_no), 0)::int AS max_ver FROM crm_quote WHERE workspace_id = $1 AND quote_number = $2',
         [input.workspaceId, quoteNumber],
       );
-      versionNo = Number(maxRes.rows[0]?.max_ver ?? parent.version_no) + 1;
+      versionNo = Number(maxRes.rows[0]?.max_ver ?? lockedParent.version_no) + 1;
       await tx.query(
         `UPDATE crm_quote SET status = 'superseded', updated_at = transaction_timestamp()
-          WHERE workspace_id = $1 AND id = $2::uuid AND status IN ('draft', 'issued', 'accepted')`,
-        [input.workspaceId, parent.id],
+          WHERE workspace_id = $1 AND quote_number = $2 AND status IN ('draft', 'issued', 'accepted')`,
+        [input.workspaceId, quoteNumber],
       );
     }
 
@@ -368,6 +378,9 @@ export async function transitionPgQuoteStatus(
     if (existing.status !== expectedFrom) {
       throw new RevenueContinuityError('QUOTE_STATE_INVALID', 409, `Quote must be ${expectedFrom} to transition to ${target}`);
     }
+    if (existing.valid_until && new Date(existing.valid_until).getTime() <= Date.now()) {
+      throw new RevenueContinuityError('QUOTE_STATE_INVALID', 409, 'Quote has expired and can no longer be progressed');
+    }
     const sql = target === 'issued'
       ? `UPDATE crm_quote SET status = 'issued', issued_at = transaction_timestamp(), issued_by = $3, updated_at = transaction_timestamp()
           WHERE workspace_id = $1 AND id = $2::uuid RETURNING *`
@@ -404,8 +417,12 @@ export async function convertPgQuoteToOrder(
       const order = await loadOrderById(tx, input.workspaceId, existing.converted_order_id);
       return Object.freeze({ quote: mapQuote(existing, quoteLines), order });
     }
-    if (existing.status !== 'issued' && existing.status !== 'accepted') {
-      throw new RevenueContinuityError('QUOTE_STATE_INVALID', 409, `Quote in status ${existing.status} cannot be converted to an order`);
+    // W1-3 safe default: require explicit acceptance before conversion; deny expired/superseded/cancelled/issued quotes.
+    if (existing.status !== 'accepted') {
+      throw new RevenueContinuityError('QUOTE_STATE_INVALID', 409, `Quote must be accepted before converting to an order (current status: ${existing.status})`);
+    }
+    if (existing.valid_until && new Date(existing.valid_until).getTime() <= Date.now()) {
+      throw new RevenueContinuityError('QUOTE_STATE_INVALID', 409, 'Accepted quote has expired and cannot be converted to an order');
     }
 
     const conversionKey = `quote-convert:${existing.id}`;

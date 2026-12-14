@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
-import { ContactRound, ExternalLink, Link2, Plus, RefreshCcw, RefreshCw, Repeat, Search, Unlink2 } from 'lucide-react';
+import { ContactRound, ExternalLink, Link2, Plus, RefreshCcw, RefreshCw, Repeat, Search, ShoppingCart, Unlink2 } from 'lucide-react';
 import { Link } from 'react-router';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -13,9 +13,11 @@ import { formatLeadStatus, formatShortCode, formatStageLabel, formatUnavailableS
 import { northStart, useSession, workspaceClassification, type LeadRecord } from '@/providers/north-start';
 import type { CrmCustomerLinkedLead, CrmCustomerRecord, CrmDealRecord, CrmRepeatPurchaseResult } from '@/api/crm-types';
 import { buildCreateCustomerPayload, buildCustomerLeadLinkPayload, resolveCustomerDirectoryCapabilities } from './crm-payload-contracts';
+import { CustomerW1CommerceDialog } from './CustomerW1CommerceDialog';
 import { OrganizationIdentityPanel } from './OrganizationIdentityPanel';
 import { PosOrdersContextPanel } from './PosOrdersContextPanel';
 import { RepeatEpisodeDialog } from './RepeatEpisodeDialog';
+import { canManageW1Commerce } from '../revenue/w1-commerce-contract';
 
 // Governance: I-01/I-06/I-07 & I-05 (Customer != Lead, manual audited links, no auto-merge)
 
@@ -33,6 +35,8 @@ export function CustomerDirectoryPage() {
   const [createOpen, setCreateOpen] = useState(false);
   const [linkDialog, setLinkDialog] = useState<{ customer: CrmCustomerRecord; mode: 'link' | 'unlink'; leadId?: string } | null>(null);
   const [repeatCustomer, setRepeatCustomer] = useState<CrmCustomerRecord | null>(null);
+  const [commerceCustomer, setCommerceCustomer] = useState<CrmCustomerRecord | null>(null);
+  const canUseW1Commerce = canManageW1Commerce(role);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
@@ -50,6 +54,7 @@ export function CustomerDirectoryPage() {
     setCreateOpen(false);
     setLinkDialog(null);
     setRepeatCustomer(null);
+    setCommerceCustomer(null);
     setNotice('');
     setError('');
     setBusy(false);
@@ -245,8 +250,13 @@ export function CustomerDirectoryPage() {
                         </CardTitle>
                         <p className="mt-0.5 font-mono text-xs text-muted-foreground">{formatShortCode(customerId)}</p>
                       </div>
-                      {(canCreateRepeatEpisode || canManageLinks) && (
+                      {(canUseW1Commerce || canCreateRepeatEpisode || canManageLinks) && (
                         <div className="flex flex-wrap gap-1.5">
+                          {canUseW1Commerce && (
+                            <Button type="button" size="sm" variant="outline" onClick={() => { setError(''); setCommerceCustomer(customer); }} data-testid={`customer-w1-commerce-btn-${customerId}`}>
+                              <ShoppingCart className="mr-1.5 size-3.5" aria-hidden="true" /> Đơn hàng & Báo giá
+                            </Button>
+                          )}
                           {canCreateRepeatEpisode && (
                             <Button type="button" size="sm" variant="outline" onClick={() => { setError(''); setRepeatCustomer(customer); }} data-testid={`repeat-episode-btn-${customerId}`}>
                               <RefreshCcw className="mr-1.5 size-3.5" aria-hidden="true" /> Tạo cơ hội tái mua / gia hạn
@@ -462,6 +472,12 @@ export function CustomerDirectoryPage() {
           }}
         />
       )}
+      <CustomerW1CommerceDialog
+        customer={commerceCustomer}
+        open={Boolean(commerceCustomer)}
+        onOpenChange={(next) => { if (!next) setCommerceCustomer(null); }}
+        onSuccess={() => setRevision(v => v + 1)}
+      />
     </div>
   );
 }
