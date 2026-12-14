@@ -138,6 +138,12 @@ export class NativeCrmController {
     return this.run(headers, (ctx) => this.crm.upsertCatalogItem(ctx, body));
   }
 
+  @Get('catalog/:productId/price-history')
+  @Header('Cache-Control', 'no-store')
+  priceHistory(@Headers() headers: Record<string, string | undefined>, @Param('productId') productId: string) {
+    return this.run(headers, (ctx) => this.crm.listCatalogPriceHistory(ctx, productId));
+  }
+
   @Post('catalog/seed-education')
   @HttpCode(200)
   @Header('Cache-Control', 'no-store')

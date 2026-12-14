@@ -58,6 +58,8 @@ export function ProductCatalogPage() {
   const [durationLabel, setDurationLabel] = useState('');
   const [active, setActive] = useState(true);
   const [dialogError, setDialogError] = useState('');
+  const [history, setHistory] = useState<any[] | null>(null);
+  const [historyName, setHistoryName] = useState('');
 
   useEffect(() => {
     setNotice('');
@@ -176,6 +178,16 @@ export function ProductCatalogPage() {
     } finally {
       if (ticket === northStart.generation) setBusy(null);
     }
+  }
+
+  async function showPriceHistory(item: CrmCatalogItem) {
+    const id = item.catalogItemId ?? item.id;
+    if (!id) return;
+    try {
+      const result = await northStart.request<{ items?: any[] }>(`/v1/crm/catalog/${id}/price-history`, { method: 'GET' });
+      setHistory(result.items ?? []);
+      setHistoryName(item.name);
+    } catch (cause: any) { setActionError(cause?.message || 'Không thể tải lịch sử giá.'); }
   }
 
   return (
@@ -322,6 +334,7 @@ export function ProductCatalogPage() {
                             <Button type="button" size="sm" variant="ghost" onClick={() => openDialog(item)} data-testid={`edit-catalog-item-${rowKey}`}>
                               <Pencil className="mr-1 size-3.5" aria-hidden="true" /> Cập nhật
                             </Button>
+                            <Button type="button" size="sm" variant="ghost" onClick={() => void showPriceHistory(item)} data-testid={`price-history-${rowKey}`}>Lịch sử giá</Button>
                           </td>
                         )}
                       </tr>
@@ -389,6 +402,17 @@ export function ProductCatalogPage() {
                 </Button>
               </div>
             </form>
+          </DialogContent>
+        </Dialog>
+      )}
+
+      {history && (
+        <Dialog open onOpenChange={open => { if (!open) setHistory(null); }}>
+          <DialogContent data-testid="catalog-price-history-dialog">
+            <DialogHeader><DialogTitle>Lịch sử giá: {historyName}</DialogTitle></DialogHeader>
+            <div className="space-y-2 text-sm">{history.length === 0 ? <p>Chưa có phiên bản giá.</p> : history.map(row => (
+              <div key={row.id} className="flex justify-between border-b py-2"><span>{new Date(row.effectiveFrom).toLocaleString('vi-VN')}</span><strong>{row.priceMinor.toLocaleString('vi-VN')} {row.currency}</strong></div>
+            ))}</div>
           </DialogContent>
         </Dialog>
       )}

@@ -16,6 +16,7 @@ import {
   type CreateCustomerStoreInput,
   type CreateDealStoreInput,
   type CrmLeadExtensionRecord,
+  type CrmProductPriceRevision,
   type DuplicateCandidateQuery,
   type LinkCustomerLeadStoreInput,
   type ListDealsStoreQuery,
@@ -192,6 +193,10 @@ export class PgNativeCrmStore implements NativeCrmStore {
         ],
       );
       const item = mapProductCatalog(saved.rows[0]);
+      if (!existing.rows[0] || Number(existing.rows[0].price_minor) !== item.priceMinor || existing.rows[0].currency !== item.currency) {
+        await tx.query(`INSERT INTO crm_product_price_revision (id, workspace_id, product_id, price_minor, currency, created_by)
+          VALUES ($1::uuid,$2,$3::uuid,$4,$5,$6)`, [randomUUID(), input.workspaceId, item.id, item.priceMinor, item.currency, input.actorId]);
+      }
       await appendCrmAudit(tx, {
         entityType: 'crm-product-catalog',
         entityId: item.id,
@@ -205,6 +210,13 @@ export class PgNativeCrmStore implements NativeCrmStore {
       });
       return item;
     });
+  }
+
+  async listCatalogPriceHistory(workspaceId: string, productId: string): Promise<readonly CrmProductPriceRevision[]> {
+    const res = await this.db.query<any>(`SELECT id, product_id, price_minor, currency, effective_from, created_by, created_at
+      FROM crm_product_price_revision WHERE workspace_id=$1 AND product_id=$2::uuid ORDER BY effective_from ASC, id ASC`, [workspaceId, productId]);
+    return res.rows.map(row => ({ id: row.id, productId: row.product_id, priceMinor: Number(row.price_minor), currency: row.currency,
+      effectiveFrom: new Date(row.effective_from).toISOString(), createdBy: row.created_by, createdAt: new Date(row.created_at).toISOString() }));
   }
 
   async seedEducationCatalog(workspaceId: string, actorId: string): Promise<readonly CrmProductCatalogItem[]> {

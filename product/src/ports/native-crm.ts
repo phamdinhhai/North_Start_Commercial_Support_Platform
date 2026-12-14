@@ -201,6 +201,7 @@ export interface NativeCrmStore {
   listCatalog(workspaceId: string): Promise<readonly CrmProductCatalogItem[]>;
   getCatalogItem(workspaceId: string, productId: string): Promise<CrmProductCatalogItem | null>;
   upsertCatalogItem(input: UpsertCatalogItemStoreInput): Promise<CrmProductCatalogItem>;
+  listCatalogPriceHistory?(workspaceId: string, productId: string): Promise<readonly CrmProductPriceRevision[]>;
   seedEducationCatalog(workspaceId: string, actorId: string): Promise<readonly CrmProductCatalogItem[]>;
 
   upsertLeadExtension(input: UpsertLeadExtensionStoreInput): Promise<CrmLeadExtension>;
@@ -234,4 +235,14 @@ export interface NativeCrmStore {
     workspaceId: string,
     pipelineId: string,
   ): Promise<readonly CrmDealStageHistoryEntry[]>;
+}
+
+export interface CrmProductPriceRevision {
+  readonly id: string;
+  readonly productId: string;
+  readonly priceMinor: number;
+  readonly currency: string;
+  readonly effectiveFrom: string;
+  readonly createdBy: string;
+  readonly createdAt: string;
 }

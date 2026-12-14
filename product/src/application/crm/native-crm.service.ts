@@ -143,6 +143,14 @@ export class NativeCrmService {
     return { item };
   }
 
+  async listCatalogPriceHistory(ctx: AuthContext | null, productId: string) {
+    const authed = this.requireAuth(ctx);
+    const item = await this.store.getCatalogItem(authed.workspaceId, productId);
+    if (!item) throw new NativeCrmError('PRODUCT_NOT_FOUND', 404, 'Product not found in workspace catalog');
+    if (!this.store.listCatalogPriceHistory) return { items: [] };
+    return { items: await this.store.listCatalogPriceHistory(authed.workspaceId, productId) };
+  }
+
   async seedEducationCatalog(
     ctx: AuthContext | null,
   ): Promise<{ readonly items: readonly CrmProductCatalogItem[] }> {
