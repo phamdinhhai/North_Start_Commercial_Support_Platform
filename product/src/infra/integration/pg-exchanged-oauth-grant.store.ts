@@ -1,0 +1,49 @@
+import { randomUUID } from 'node:crypto';
+import type { AuthContext } from '../../ports/auth';
+import { openWorkspaceOAuthPayload, resolveCustodyKeyringInput, sealWorkspaceOAuthPayload, type CredentialKeyring } from '../../ports/connector-credential-crypto';
+import type { PostgresService, SqlExecutor } from '../postgres/postgres.service';
+import type { ExchangedOAuthGrantPayload, ExchangedOAuthGrantRecord, ExchangedOAuthGrantStore } from '../../ports/exchanged-oauth-grant';
+
+type Row = { grant_id:string; workspace_id:string; actor_user_id:string; connector_id:string; grant_kind:ExchangedOAuthGrantRecord['grantKind']; execution_mode:ExchangedOAuthGrantRecord['executionMode']; key_id:string; ciphertext:Buffer|null; version:number; status:ExchangedOAuthGrantRecord['status']; expires_at:string; token_expires_at:string|null; claim_token:string|null; claim_expires_at:string|null; activation_result_ref:string|null };
+
+export class PgExchangedOAuthGrantStore implements ExchangedOAuthGrantStore {
+  private readonly keyring: CredentialKeyring;
+  constructor(private readonly db: PostgresService, keyring: NodeJS.ProcessEnv | CredentialKeyring | Buffer = process.env) {
+    this.keyring = resolveCustodyKeyringInput(keyring, { allowEphemeralTestFallback: false });
+  }
+  async create(input: Parameters<ExchangedOAuthGrantStore['create']>[0]): Promise<ExchangedOAuthGrantRecord> {
+    const sealed = sealWorkspaceOAuthPayload(this.keyring, this.aad(input.grantId, input.actor.workspaceId, input.actor.userId, input.connectorId), input.payload);
+    const result = await this.db.query<Row>(`INSERT INTO oauth_exchanged_grant
+      (grant_id,workspace_id,actor_user_id,connector_id,grant_kind,execution_mode,key_id,ciphertext,expires_at,token_expires_at)
+      VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9::timestamptz,$10::timestamptz) RETURNING *`,
+      [input.grantId, input.actor.workspaceId, input.actor.userId, input.connectorId, input.grantKind, input.executionMode, sealed.keyId, sealed.ciphertext, input.expiresAt, input.tokenExpiresAt]);
+    return this.public(result.rows[0]);
+  }
+  async lookup(actor: AuthContext, grantId: string): Promise<ExchangedOAuthGrantRecord | null> {
+    const result = await this.db.query<Row>(`SELECT * FROM oauth_exchanged_grant WHERE grant_id=$1 AND workspace_id=$2 AND actor_user_id=$3 AND expires_at>clock_timestamp()`, [grantId, actor.workspaceId, actor.userId]);
+    return result.rows[0] ? this.public(result.rows[0]) : null;
+  }
+  async openPayload(actor: AuthContext, grantId: string): Promise<ExchangedOAuthGrantPayload> {
+    const result = await this.db.query<Row>(`SELECT * FROM oauth_exchanged_grant WHERE grant_id=$1 AND workspace_id=$2 AND actor_user_id=$3 AND expires_at>clock_timestamp() AND status IN ('pending','claimed')`, [grantId, actor.workspaceId, actor.userId]);
+    const row = result.rows[0]; if (!row) throw new Error('OAUTH_GRANT_NOT_FOUND');
+    if (!row.ciphertext) throw new Error('OAUTH_GRANT_PAYLOAD_UNAVAILABLE');
+    return openWorkspaceOAuthPayload<ExchangedOAuthGrantPayload>(this.keyring, this.aad(grantId, actor.workspaceId, actor.userId, row.connector_id), row.key_id, row.ciphertext);
+  }
+  async updateDiscovery(actor: AuthContext, grantId: string, resources: readonly Record<string, unknown>[]): Promise<ExchangedOAuthGrantRecord> {
+    const result = await this.db.withTransaction(async tx => tx.query<Row>(`UPDATE oauth_exchanged_grant SET ciphertext=$4,version=version+1,updated_at=clock_timestamp() WHERE grant_id=$1 AND workspace_id=$2 AND actor_user_id=$3 AND status='pending' AND expires_at>clock_timestamp() RETURNING *`, [grantId, actor.workspaceId, actor.userId, await this.sealedFor(tx, actor, grantId, resources)]));
+    if (!result.rows[0]) throw new Error('OAUTH_GRANT_NOT_MUTABLE'); return this.public(result.rows[0]);
+  }
+  async claim(actor: AuthContext, grantId: string, claimToken: string, ttlMs: number): Promise<ExchangedOAuthGrantRecord> {
+    const result = await this.db.query<Row>(`UPDATE oauth_exchanged_grant SET status='claimed',claim_token=$4,claim_expires_at=clock_timestamp()+$5::int*interval '1 millisecond',version=version+1,updated_at=clock_timestamp() WHERE grant_id=$1 AND workspace_id=$2 AND actor_user_id=$3 AND expires_at>clock_timestamp() AND (status='pending' OR (status='claimed' AND claim_expires_at<clock_timestamp())) RETURNING *`, [grantId, actor.workspaceId, actor.userId, claimToken, ttlMs]);
+    if (!result.rows[0]) throw new Error('OAUTH_GRANT_CLAIM_CONFLICT'); return this.public(result.rows[0]);
+  }
+  async finalize(actor: AuthContext, grantId: string, claimToken: string, activationResultRef: string): Promise<ExchangedOAuthGrantRecord> {
+    const result = await this.db.query<Row>(`UPDATE oauth_exchanged_grant SET status='completed',claim_token=NULL,claim_expires_at=NULL,activation_result_ref=$4,version=version+1,updated_at=clock_timestamp() WHERE grant_id=$1 AND workspace_id=$2 AND actor_user_id=$3 AND status='claimed' AND claim_token=$5 AND claim_expires_at>clock_timestamp() RETURNING *`, [grantId, actor.workspaceId, actor.userId, activationResultRef, claimToken]);
+    if (!result.rows[0]) throw new Error('OAUTH_GRANT_FINALIZE_CONFLICT'); return this.public(result.rows[0]);
+  }
+  async release(actor: AuthContext, grantId: string, claimToken: string): Promise<void> { await this.db.query(`UPDATE oauth_exchanged_grant SET status='pending',claim_token=NULL,claim_expires_at=NULL,version=version+1 WHERE grant_id=$1 AND workspace_id=$2 AND actor_user_id=$3 AND status='claimed' AND claim_token=$4`, [grantId, actor.workspaceId, actor.userId, claimToken]); }
+  async cancel(actor: AuthContext, grantId: string): Promise<ExchangedOAuthGrantRecord> { const result=await this.db.query<Row>(`UPDATE oauth_exchanged_grant SET status='cancelled',ciphertext=NULL,version=version+1 WHERE grant_id=$1 AND workspace_id=$2 AND actor_user_id=$3 AND status IN ('pending','claimed') RETURNING *`,[grantId,actor.workspaceId,actor.userId]); if(!result.rows[0])throw new Error('OAUTH_GRANT_NOT_CANCELLABLE'); return this.public(result.rows[0]); }
+  private async sealedFor(tx: SqlExecutor, actor: AuthContext, grantId: string, resources: readonly Record<string, unknown>[]): Promise<Buffer> { const row=await tx.query<Row>('SELECT connector_id FROM oauth_exchanged_grant WHERE grant_id=$1 AND workspace_id=$2 AND actor_user_id=$3',[grantId,actor.workspaceId,actor.userId]); if(!row.rows[0])throw new Error('OAUTH_GRANT_NOT_FOUND'); const payload=await this.openPayload(actor,grantId); return sealWorkspaceOAuthPayload(this.keyring,this.aad(grantId,actor.workspaceId,actor.userId,row.rows[0].connector_id),{...payload,discoveredResources:resources}).ciphertext; }
+  private aad(grantId: string, workspaceId: string, actorId: string, connectorId: string): string[] { return ['oauth-exchanged-grant/v1', grantId, workspaceId, actorId, connectorId]; }
+  private public(row: Row): ExchangedOAuthGrantRecord { return { grantId:row.grant_id,workspaceId:row.workspace_id,actorUserId:row.actor_user_id,connectorId:row.connector_id,grantKind:row.grant_kind,executionMode:row.execution_mode,version:Number(row.version),status:row.status,expiresAt:new Date(row.expires_at).toISOString(),tokenExpiresAt:row.token_expires_at?new Date(row.token_expires_at).toISOString():null,claimToken:row.claim_token,claimExpiresAt:row.claim_expires_at?new Date(row.claim_expires_at).toISOString():null,activationResultRef:row.activation_result_ref,payloadAvailable:Boolean(row.ciphertext)}; }
+}
