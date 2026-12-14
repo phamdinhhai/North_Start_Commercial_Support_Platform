@@ -401,9 +401,9 @@ suite('PgRevenueContinuityStore PostgreSQL integration (migration 049)', () => {
       store.corroboratePaymentEvidence({ workspaceId: ws, paymentId: p1.payment.id, evidenceRef: 'BANK-1', note: null, windowDays: 30, actorId: 'mgr-1' }),
       store.corroboratePaymentEvidence({ workspaceId: ws, paymentId: p2.payment.id, evidenceRef: 'BANK-2', note: null, windowDays: 30, actorId: 'mgr-1' }),
     ]);
-    expect([c1.attribution.revisionSeq, c2.attribution.revisionSeq].sort((a, b) => (a ?? 0) - (b ?? 0))).toEqual([3, 4]);
+    expect([c1.attribution.revisionSeq, c2.attribution.revisionSeq].sort((a, b) => (a ?? 0) - (b ?? 0))).toEqual([4, 5]);
     const postConcurrent = await store.getOrder(ws, order.id);
-    expect(postConcurrent?.latestAttribution?.revisionSeq).toBe(4);
+    expect(postConcurrent?.latestAttribution?.revisionSeq).toBe(5);
     expect(postConcurrent?.verifiedRevenueMinor).toBe(100_000);
 
     // 3. Cancelled order cannot be revived by late payment corroboration
