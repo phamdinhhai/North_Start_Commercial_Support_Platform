@@ -287,3 +287,10 @@ Owners here are **lane roles**, not invented individual assignees. Assignment id
 - Focused local validation is typecheck plus 8 TikTok/Universal MCP tests. Hosted CI is [49195531092](https://github.com/phamdinhhai/North_Start_Commercial_Support_Platform/actions/runs/49195531092) and remains the authoritative full PostgreSQL/browser gate for this successor.
 - Durable exchanged OAuth grant custody is not implemented. Pre-exchange OAuth state remains PostgreSQL-encrypted and single-consume, while exchanged access/refresh payloads and discovered resources remain process-local. This is an engineering blocker for OAuth live qualification, not an external provider blocker.
 - Runtime remains on `b110d40` with provider execution disabled because local capacity is approximately 6.6 GiB on C. No runtime rebuild, migration or live credential action was performed.
+
+## R4.2 checkpoint — 2026-12-14
+
+- Candidate `4782ed1136c5c144f3786e3c3d69e4071dcd4d79` integrates the CCX immutable product price history slice and migration `057_crm_product_price_history`. Hosted CI `49205270908` passed all four jobs, including PostgreSQL integration and browser gates.
+- Product price revisions persist workspace/product scope, minor-unit amount, currency, effective timestamp, actor and creation timestamp. Catalog price/currency edits append a revision. Existing orders remain unchanged. Authenticated API `GET /v1/crm/catalog/:productId/price-history` and Product Catalog history dialog are integrated.
+- TikTok MCP adapter remains fixture/native implementation on the candidate. Durable OAuth exchanged-grant custody is still not implemented. Pre-exchange state custody remains PostgreSQL encrypted and single-consume; exchanged payloads remain process-local.
+- Owner runtime remains on `b110d40` with provider execution disabled. No local rebuild or migration was applied to the operational database. Current capacity requires avoiding further large local writes.
