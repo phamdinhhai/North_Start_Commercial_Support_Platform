@@ -8,7 +8,7 @@ import {
 } from '../../ports/native-crm';
 import type { TransactionRunner } from '../postgres/migrator';
 import type { SqlExecutor } from '../postgres/postgres.service';
-import { appendCrmAudit } from './pg-native-crm-customers';
+import { appendCrmAudit, SALES_LEAD_ACCESS_EXISTS } from './pg-native-crm-customers';
 import {
   mapDeal,
   mapDealStageHistory,
@@ -22,31 +22,39 @@ export async function listDealsQuery(
   query: ListDealsStoreQuery = {},
 ): Promise<readonly CrmDeal[]> {
   const values: unknown[] = [workspaceId];
-  const filters = ['workspace_id = $1'];
+  const filters = ['d.workspace_id = $1'];
   if (query.pipelineId) {
     values.push(query.pipelineId);
-    filters.push(`pipeline_id = $${values.length}`);
+    filters.push(`d.pipeline_id = $${values.length}`);
   }
   if (query.stageKey) {
     values.push(query.stageKey);
-    filters.push(`stage_key = $${values.length}`);
+    filters.push(`d.stage_key = $${values.length}`);
   }
   if (query.leadId) {
     values.push(query.leadId);
-    filters.push(`lead_id = $${values.length}::uuid`);
+    filters.push(`d.lead_id = $${values.length}::uuid`);
   }
   if (query.branchId) {
     values.push(query.branchId);
-    filters.push(`branch_id = $${values.length}::uuid`);
+    filters.push(`d.branch_id = $${values.length}::uuid`);
   }
   if (query.subStatusCategory) {
     values.push(query.subStatusCategory);
-    filters.push(`sub_status_category = $${values.length}`);
+    filters.push(`d.sub_status_category = $${values.length}`);
+  }
+  const salesUser = query.authorizedSalesUserId?.trim() || null;
+  let joinClause = '';
+  if (salesUser) {
+    values.push(salesUser);
+    joinClause = 'JOIN lead ld ON ld.workspace_id = d.workspace_id AND ld.id = d.lead_id';
+    filters.push(SALES_LEAD_ACCESS_EXISTS('ld', 'd.workspace_id', `$${values.length}`));
   }
   const res = await db.query<CrmDealRow>(
-    `SELECT * FROM crm_deal
+    `SELECT d.* FROM crm_deal d
+      ${joinClause}
       WHERE ${filters.join(' AND ')}
-      ORDER BY updated_at DESC, id ASC`,
+      ORDER BY d.updated_at DESC, d.id ASC`,
     values,
   );
   return res.rows.map(mapDeal);

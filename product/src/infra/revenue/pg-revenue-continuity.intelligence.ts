@@ -410,7 +410,7 @@ export async function queryRevenueIntelligence(
   const distinctOrderLeadIds = new Set<string>();
   let ordersCorroborated = 0;
   for (const order of enrichedOrders) {
-    distinctOrderLeadIds.add(order.leadId);
+    if (order.leadId) distinctOrderLeadIds.add(order.leadId);
     if (order.verifiedRevenueStatus !== 'CORROBORATED') continue;
     ordersCorroborated += 1;
 

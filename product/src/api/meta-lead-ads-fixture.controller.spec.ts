@@ -161,4 +161,60 @@ describe('Meta Lead Ads fixture HTTP route', () => {
     });
     expect(requests).toHaveLength(0);
   });
+
+  it('fails closed with 404 HYBRID_DISABLED in pilot, staging, or production modes even when HYBRID_FIXTURE_ENABLED=true (GR02-H-07)', async () => {
+    const blockedEnvs: Array<Record<string, string>> = [
+      { DEPLOYMENT_MODE: 'pilot' },
+      { DEPLOYMENT_MODE: 'PILOT' },
+      { DEPLOYMENT_MODE: 'staging' },
+      { DEPLOYMENT_MODE: 'production' },
+      { NODE_ENV: 'production' },
+    ];
+    for (const overrides of blockedEnvs) {
+      vi.unstubAllEnvs();
+      vi.stubEnv('HYBRID_FIXTURE_ENABLED', 'true');
+      vi.stubEnv('META_LEAD_ADS_FIXTURES_JSON', JSON.stringify([{
+        workspaceId: scope.workspaceId, connectionId: scope.connectionId, accountId: scope.accountId, pageId, formId,
+        baseUrl: `http://127.0.0.1:${(vendor.address() as AddressInfo).port}`,
+        accessToken: 'meta-fixture-lead-read', appSecret, expiresAt: new Date(Date.now() + 60_000).toISOString(),
+      }]));
+      for (const [k, v] of Object.entries(overrides)) vi.stubEnv(k, v);
+
+      const postRead = await submit();
+      expect(postRead.statusCode).toBe(404);
+      expect(postRead.json()).toEqual({ code: 'HYBRID_DISABLED' });
+
+      const getOne = await app.inject({
+        method: 'GET', url: `/hybrid/meta-lead-ads/fixture/observations/${leadId}`,
+        headers: { authorization: 'Bearer ' + token },
+      });
+      expect(getOne.statusCode).toBe(404);
+      expect(getOne.json()).toEqual({ code: 'HYBRID_DISABLED' });
+
+      const getList = await app.inject({
+        method: 'GET', url: '/hybrid/meta-lead-ads/fixture/observations',
+        headers: { authorization: 'Bearer ' + token },
+      });
+      expect(getList.statusCode).toBe(404);
+      expect(getList.json()).toEqual({ code: 'HYBRID_DISABLED' });
+
+      const postRecover = await app.inject({
+        method: 'POST', url: '/hybrid/meta-lead-ads/fixture/recover',
+        headers: { authorization: 'Bearer ' + token },
+        payload: {},
+      });
+      expect(postRecover.statusCode).toBe(404);
+      expect(postRecover.json()).toEqual({ code: 'HYBRID_DISABLED' });
+
+      const postDiscover = await app.inject({
+        method: 'POST', url: '/hybrid/meta-lead-ads/fixture/discover',
+        headers: { authorization: 'Bearer ' + token },
+        payload: {},
+      });
+      expect(postDiscover.statusCode).toBe(404);
+      expect(postDiscover.json()).toEqual({ code: 'HYBRID_DISABLED' });
+    }
+    expect(invoke).not.toHaveBeenCalled();
+    expect(requests).toHaveLength(0);
+  });
 });

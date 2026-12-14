@@ -364,9 +364,13 @@ export class NativeCrmService {
     if (query.leadId) await this.requireAccessibleLead(authed, query.leadId);
     if (query.branchId) assertUuid(query.branchId, 'branchId');
 
+    const useScopedDealSql = authed.role === 'sales' && this.store.supportsScopedDealList === true;
     const [profile, rawDeals] = await Promise.all([
       this.getProfile(authed),
-      this.store.listDeals(authed.workspaceId, query),
+      this.store.listDeals(
+        authed.workspaceId,
+        useScopedDealSql ? { ...query, authorizedSalesUserId: authed.userId } : query,
+      ),
     ]);
     const stages = resolvePipeline(profile, query.pipelineId)?.stages ?? [];
     const nowIso = this.now().toISOString();
@@ -376,7 +380,7 @@ export class NativeCrmService {
       return Object.freeze({ ...deal, rotting: evaluateDealRotting(deal, stage, nowIso, warningRatio) });
     };
 
-    if (authed.role === 'admin' || authed.role === 'manager') {
+    if (authed.role === 'admin' || authed.role === 'manager' || useScopedDealSql) {
       return Object.freeze({ items: rawDeals.map(enrich), stages });
     }
 

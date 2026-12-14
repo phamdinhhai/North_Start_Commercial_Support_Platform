@@ -406,20 +406,137 @@ suite('PgRevenueContinuityStore PostgreSQL integration (migration 049)', () => {
     expect(postConcurrent?.latestAttribution?.revisionSeq).toBe(5);
     expect(postConcurrent?.verifiedRevenueMinor).toBe(100_000);
 
-    // 3. Cancelled order cannot be revived by late payment corroboration
+    // 3. Cancelled order rejects new payment evidence (ORDER_TERMINAL) and cannot be revived by late corroboration
     const cancelledOrder = await store.createOrder({
       workspaceId: ws, leadId: lead.lead.id, dealId: null, customerId: null,
       externalOrderRef: 'ORD-CANCEL', sourceSystem: 'native_crm', grossAmountMinor: 50_000,
       currency: 'VND', notes: null, actorId: 'sales-1',
     });
-    await db.query("UPDATE crm_order SET order_status = 'cancelled' WHERE workspace_id = $1 AND id = $2::uuid", [ws, cancelledOrder.id]);
     const latePay = await store.recordPaymentEvidence({
       workspaceId: ws, orderId: cancelledOrder.id, entryKind: 'payment', amountMinor: 50_000, currency: 'VND',
       paymentMethod: 'cash', evidenceRef: 'LATE-1', occurredAt: null, actorId: 'sales-1',
     });
+    await db.query("UPDATE crm_order SET order_status = 'cancelled' WHERE workspace_id = $1 AND id = $2::uuid", [ws, cancelledOrder.id]);
+    await expect(
+      store.recordPaymentEvidence({
+        workspaceId: ws, orderId: cancelledOrder.id, entryKind: 'payment', amountMinor: 10_000, currency: 'VND',
+        paymentMethod: 'cash', evidenceRef: 'AFTER-CANCEL', occurredAt: null, actorId: 'sales-1',
+      }),
+    ).rejects.toMatchObject({ code: 'ORDER_TERMINAL', status: 409 });
     const lateCorrob = await store.corroboratePaymentEvidence({
       workspaceId: ws, paymentId: latePay.payment.id, evidenceRef: 'LATE-OK', note: null, windowDays: 30, actorId: 'mgr-1',
     });
     expect(lateCorrob.order.orderStatus).toBe('cancelled');
+  });
+
+  it('delivers W1-1 Direct Customer Order, W1-2 immutable line snapshots, W1-3 versioned Quote conversion, and GR02-F-04 idempotency on PostgreSQL', async () => {
+    const ws = `w1-pg-${randomUUID()}`;
+    await db.query('INSERT INTO workspace (id, name) VALUES ($1, $1)', [ws]);
+    const cust = await crmStore.createCustomer({
+      workspaceId: ws, displayName: 'Direct Buyer', notes: null, customFields: {}, contactPoints: [], actorId: 'sales-1',
+    });
+    const prod = await crmStore.upsertCatalogItem({
+      workspaceId: ws, code: 'W1-SKU-01', name: 'IELTS Intensive', category: 'course',
+      priceMinor: 2_000_000, currency: 'VND', durationLabel: '3 months', active: true, actorId: 'admin-1',
+    });
+
+    // 1. W1-1 + W1-2 + GR02-F-04: Direct Customer Order (leadId = null, no fake Lead!) with server-derived line totals
+    const idemKey = `ord-${randomUUID()}`;
+    const order1 = await store.createOrder({
+      workspaceId: ws, leadId: null, dealId: null, customerId: cust.customer.id,
+      externalOrderRef: null, sourceSystem: 'native_crm', discountMinor: 200_000,
+      lines: [{ productId: prod.id, quantity: 2, discountMinor: 100_000, description: 'Batch A' }],
+      idempotencyKey: idemKey, requestFingerprint: 'fp-order-1', notes: 'Direct walk-in', actorId: 'sales-1',
+    });
+    expect(order1.leadId).toBeNull();
+    expect(order1.orderModel).toBe('itemized_w1');
+    expect(order1.subtotalMinor).toBe(3_900_000);
+    expect(order1.grossAmountMinor).toBe(3_700_000);
+    expect(order1.lineItems).toHaveLength(1);
+    expect(order1.lineItems[0]).toMatchObject({
+      productCodeSnapshot: 'W1-SKU-01', unitPriceMinor: 2_000_000, quantity: 2, lineTotalMinor: 3_900_000,
+    });
+
+    // Idempotent retry returns exact same order; different fingerprint throws 409 IDEMPOTENCY_CONFLICT
+    const orderReplay = await store.createOrder({
+      workspaceId: ws, leadId: null, dealId: null, customerId: cust.customer.id,
+      externalOrderRef: null, sourceSystem: 'native_crm', discountMinor: 200_000,
+      lines: [{ productId: prod.id, quantity: 2, discountMinor: 100_000, description: 'Batch A' }],
+      idempotencyKey: idemKey, requestFingerprint: 'fp-order-1', notes: 'Direct walk-in', actorId: 'sales-1',
+    });
+    expect(orderReplay.id).toBe(order1.id);
+    await expect(
+      store.createOrder({
+        workspaceId: ws, leadId: null, dealId: null, customerId: cust.customer.id,
+        externalOrderRef: null, sourceSystem: 'native_crm', discountMinor: 0,
+        lines: [{ productId: prod.id, quantity: 1, discountMinor: 0, description: null }],
+        idempotencyKey: idemKey, requestFingerprint: 'fp-order-DIFFERENT', notes: null, actorId: 'sales-1',
+      }),
+    ).rejects.toMatchObject({ code: 'IDEMPOTENCY_CONFLICT', status: 409 });
+
+    // Direct order corroboration records honest DIRECT_CUSTOMER_ORDER_NO_LEAD without fabricating a Lead
+    const payIdem = `pay-${randomUUID()}`;
+    const p1 = await store.recordPaymentEvidence({
+      workspaceId: ws, orderId: order1.id, entryKind: 'payment', amountMinor: 3_700_000, currency: 'VND',
+      paymentMethod: 'bank_transfer', evidenceRef: 'VCB-W1', occurredAt: null,
+      idempotencyKey: payIdem, requestFingerprint: 'fp-pay-1', actorId: 'sales-1',
+    });
+    const pReplay = await store.recordPaymentEvidence({
+      workspaceId: ws, orderId: order1.id, entryKind: 'payment', amountMinor: 3_700_000, currency: 'VND',
+      paymentMethod: 'bank_transfer', evidenceRef: 'VCB-W1', occurredAt: null,
+      idempotencyKey: payIdem, requestFingerprint: 'fp-pay-1', actorId: 'sales-1',
+    });
+    expect(pReplay.payment.id).toBe(p1.payment.id);
+    await expect(
+      store.recordPaymentEvidence({
+        workspaceId: ws, orderId: order1.id, entryKind: 'payment', amountMinor: 100_000, currency: 'VND',
+        paymentMethod: 'cash', evidenceRef: 'VCB-DIFF', occurredAt: null,
+        idempotencyKey: payIdem, requestFingerprint: 'fp-pay-DIFF', actorId: 'sales-1',
+      }),
+    ).rejects.toMatchObject({ code: 'IDEMPOTENCY_CONFLICT', status: 409 });
+
+    const corrob = await store.corroboratePaymentEvidence({
+      workspaceId: ws, paymentId: p1.payment.id, evidenceRef: 'BANK-OK-W1', note: null, windowDays: 30, actorId: 'mgr-1',
+    });
+    expect(corrob.attribution.leadId).toBeNull();
+    expect(corrob.attribution.status).toBe('unknown');
+    expect(corrob.attribution.unknownReason).toBe('DIRECT_CUSTOMER_ORDER_NO_LEAD');
+    expect(corrob.order.orderStatus).toBe('paid');
+    const intel = await store.getRevenueIntelligence({ workspaceId: ws, window: 'all' });
+    expect(intel.currencyTotals[0]?.verifiedRevenueMinor).toBe(3_700_000);
+
+    // 2. W1-3 Versioned Quote: create -> issue -> catalog price changes -> accept -> idempotent convert preserves quote price
+    const q1 = await store.createQuote({
+      workspaceId: ws, customerId: cust.customer.id, leadId: null, dealId: null,
+      quoteNumber: 'Q-2026-001', parentQuoteId: null,
+      lines: [{ productId: prod.id, quantity: 1, discountMinor: 0, description: 'Quoted at 2M' }],
+      discountMinor: 0, currency: 'VND', validUntil: null, notes: 'Valid 7d', actorId: 'sales-1',
+    });
+    const issued = await store.issueQuote({ workspaceId: ws, quoteId: q1.id, actorId: 'sales-1' });
+    expect(issued.status).toBe('issued');
+
+    // Catalog price rises to 3_500_000 & product later deactivated; historical order & issued quote remain immutable!
+    await crmStore.upsertCatalogItem({
+      workspaceId: ws, code: 'W1-SKU-01', name: 'IELTS Intensive', category: 'course',
+      priceMinor: 3_500_000, currency: 'VND', durationLabel: '3 months', active: false, actorId: 'admin-1',
+    });
+    const accepted = await store.acceptQuote({ workspaceId: ws, quoteId: q1.id, actorId: 'mgr-1' });
+    expect(accepted.status).toBe('accepted');
+    const conv1 = await store.convertQuoteToOrder({ workspaceId: ws, quoteId: q1.id, actorId: 'sales-1' });
+    const conv2 = await store.convertQuoteToOrder({ workspaceId: ws, quoteId: q1.id, actorId: 'sales-1' });
+    expect(conv1.order.grossAmountMinor).toBe(2_000_000);
+    expect(conv2.order.id).toBe(conv1.order.id);
+    expect((await store.getOrder(ws, order1.id))?.grossAmountMinor).toBe(3_700_000);
+
+    // 3. DB triggers block UPDATE / DELETE / TRUNCATE on crm_order_line_item & crm_quote_line_item
+    await expect(
+      db.query('UPDATE crm_order_line_item SET unit_price_minor = 1 WHERE order_id = $1::uuid', [order1.id]),
+    ).rejects.toMatchObject({ code: '23001' });
+    await expect(
+      db.query('DELETE FROM crm_order_line_item WHERE order_id = $1::uuid', [order1.id]),
+    ).rejects.toMatchObject({ code: '23001' });
+    await expect(
+      db.query('DELETE FROM crm_quote_line_item WHERE quote_id = $1::uuid', [q1.id]),
+    ).rejects.toMatchObject({ code: '23001' });
   });
 });

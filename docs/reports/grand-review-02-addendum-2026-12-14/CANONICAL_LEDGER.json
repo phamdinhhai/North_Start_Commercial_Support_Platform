@@ -24,10 +24,20 @@
     },
     "batch2Candidate": {
       "branch": "candidate/gr02-remediation-batch2",
+      "sha": "c94ef7d837ac25e1634ef67e89e098d672e00882",
+      "ciRun": "https://github.com/phamdinhhai/North_Start_Commercial_Support_Platform/actions/runs/49304418207",
+      "ciStatus": "4/4 PASS",
       "migrationPairs": 62,
       "migrationHead": "063_crm_search_and_price_revision_order",
       "absentMigrationNumbers": ["058"],
       "packetsIncluded": ["A2-1", "B2-1", "C2-1"]
+    },
+    "postBatch2TrainsCandidate": {
+      "branch": "candidate/gr02-trains-ad-batch3",
+      "migrationPairs": 64,
+      "migrationHead": "065_durable_oauth_activation_fence",
+      "absentMigrationNumbers": ["058"],
+      "packetsIncluded": ["OD-CAP-01A", "A2-2", "B2-2", "C2-2-D3D4", "W1-1", "W1-2", "W1-3"]
     },
     "liveOwnerRuntime": {
       "sha": "b110d4007eb9e9750c603900c7a2092cddbb28fc",
@@ -43,10 +53,10 @@
     }
   },
   "capacityRemeasured20261214": {
-    "cDriveFreeGiB": 2.75,
-    "cDriveUsedGiB": 287.53,
-    "dDriveFreeGiB": 25.11,
-    "dDriveUsedGiB": 160.12,
+    "beforeCap01ACDriveFreeGiB": 2.635,
+    "afterCap01ACDriveFreeGiB": 4.620,
+    "cap01APhysicalDeltaGiB": 1.985,
+    "dDriveFreeGiB": 25.095,
     "dockerSystemDf": {
       "images": { "total": 57, "active": 22, "size": "36.36GB", "logicalReclaimable": "24.77GB" },
       "containers": { "total": 37, "active": 4, "size": "1.34GB", "logicalReclaimable": "1.184GB" },
@@ -79,11 +89,11 @@
     "P3": 1
   },
   "canonicalFindings": [
-    { "id": "GR02-D-01", "aliases": ["GR02-H-01"], "severity": "P0", "class": "Engineering", "batch1": "PARTIAL_D1", "batch2": "REMEDIATED_D1_D3" },
+    { "id": "GR02-D-01", "aliases": ["GR02-H-01"], "severity": "P0", "class": "Engineering", "batch1": "PARTIAL_D1", "batch2": "REMEDIATED_D1_D3", "postBatch2": "CRASH_SAFE_065_PG_VERIFIED_D4_PENDING" },
     { "id": "GR02-E-01", "aliases": ["GR02-H-02"], "severity": "P0", "class": "Engineering", "batch1": "PARTIAL_CODE_FIXTURE", "batch2": "PRESERVED_FOR_C2_2" },
     { "id": "GR02-E-02", "aliases": [], "severity": "P0", "class": "Engineering", "batch1": "FIXED_UNIT_SQL", "batch2": "PRESERVED_FOR_C2_2" },
     { "id": "GR02-F-01", "aliases": [], "severity": "P0", "class": "Engineering", "batch1": "OPEN", "batch2": "FIXED_PG_VERIFIED" },
-    { "id": "GR02-I-01", "aliases": [], "severity": "P0", "class": "Operational", "batch1": "GATED", "batch2": "DIAGNOSED_GATED_OD_CAP_01" },
+    { "id": "GR02-I-01", "aliases": [], "severity": "P0", "class": "Operational", "batch1": "GATED", "batch2": "DIAGNOSED_GATED_OD_CAP_01", "postBatch2": "CAP_01A_EXECUTED_01BCD_02C_PACKAGED" },
     { "id": "GR02-B-01", "aliases": [], "severity": "P1", "class": "Engineering", "batch1": "OPEN", "batch2": "FIXED_TESTED" },
     { "id": "GR02-B-02", "aliases": [], "severity": "P1", "class": "Engineering", "batch1": "OPEN", "batch2": "FIXED_PG_VERIFIED" },
     { "id": "GR02-E-03", "aliases": [], "severity": "P1", "class": "Engineering", "batch1": "OPEN", "batch2": "OPEN_C2_2" },
@@ -93,13 +103,13 @@
     { "id": "GR02-E-07", "aliases": [], "severity": "P1", "class": "Engineering", "batch1": "OPEN", "batch2": "OPEN_C2_2" },
     { "id": "GR02-F-02", "aliases": [], "severity": "P1", "class": "Engineering", "batch1": "PARTIAL_RESTORE", "batch2": "FIXED_PG_VERIFIED" },
     { "id": "GR02-F-03", "aliases": [], "severity": "P1", "class": "Engineering", "batch1": "FIXED_SOURCE", "batch2": "ENHANCED_TESTED" },
-    { "id": "GR02-F-04", "aliases": [], "severity": "P1", "class": "Engineering", "batch1": "OPEN", "batch2": "OPEN_A2_2_OD_07" },
+    { "id": "GR02-F-04", "aliases": [], "severity": "P1", "class": "Engineering", "batch1": "OPEN", "batch2": "OPEN_A2_2_OD_07", "postBatch2": "IDEMPOTENCY_TERMINAL_PG_VERIFIED_SOD_HELD" },
     { "id": "GR02-G-01", "aliases": [], "severity": "P1", "class": "Engineering", "batch1": "MITIGATED", "batch2": "PRESERVED" },
     { "id": "GR02-G-02", "aliases": [], "severity": "P1", "class": "Engineering", "batch1": "OPEN", "batch2": "DEFERRED_PRE_OD_06" },
     { "id": "GR02-H-03", "aliases": [], "severity": "P1", "class": "Engineering", "batch1": "PARTIAL_TABLES", "batch2": "FIXED_CI_GATE" },
     { "id": "GR02-H-04", "aliases": [], "severity": "P1", "class": "Engineering", "batch1": "PARTIAL_060_FK", "batch2": "PARTIAL_A2_2_REMAINING" },
-    { "id": "GR02-H-05", "aliases": [], "severity": "P1", "class": "Engineering", "batch1": "OPEN", "batch2": "FIXED_CUSTOMERS_PG_VERIFIED" },
-    { "id": "GR02-H-06", "aliases": [], "severity": "P1", "class": "Engineering", "batch1": "OPEN", "batch2": "OPEN_A2_2" },
+    { "id": "GR02-H-05", "aliases": [], "severity": "P1", "class": "Engineering", "batch1": "OPEN", "batch2": "FIXED_CUSTOMERS_PG_VERIFIED", "postBatch2": "FIXED_CUSTOMERS_DEALS_ORDERS_PG_VERIFIED" },
+    { "id": "GR02-H-06", "aliases": [], "severity": "P1", "class": "Engineering", "batch1": "OPEN", "batch2": "OPEN_A2_2", "postBatch2": "FIXED_POST030_PG_VERIFIED" },
     { "id": "GR02-A-01", "aliases": [], "severity": "P2", "class": "Engineering", "batch1": "OPEN", "batch2": "OPEN_A2_2" },
     { "id": "GR02-C-01", "aliases": [], "severity": "P2", "class": "Engineering", "batch1": "FIXED_SOURCE", "batch2": "VERIFIED" },
     { "id": "GR02-D-02", "aliases": [], "severity": "P2", "class": "Engineering", "batch1": "OPEN", "batch2": "OPEN_C2_2" },
@@ -108,8 +118,8 @@
     { "id": "GR02-G-03", "aliases": [], "severity": "P2", "class": "Engineering", "batch1": "OPEN", "batch2": "OPEN_A2_2" },
     { "id": "GR02-G-04", "aliases": [], "severity": "P2", "class": "Engineering", "batch1": "OPEN", "batch2": "OPEN_A2_2" },
     { "id": "GR02-G-05", "aliases": [], "severity": "P2", "class": "Engineering", "batch1": "OPEN", "batch2": "OPEN_B2_2" },
-    { "id": "GR02-H-07", "aliases": [], "severity": "P2", "class": "Engineering", "batch1": "OPEN", "batch2": "OPEN_A2_2" },
-    { "id": "GR02-H-08", "aliases": [], "severity": "P2", "class": "Engineering", "batch1": "OPEN", "batch2": "PARTIAL_B2_2" },
-    { "id": "GR02-A-02", "aliases": [], "severity": "P3", "class": "Engineering", "batch1": "OPEN", "batch2": "PARTIAL_B2_2" }
+    { "id": "GR02-H-07", "aliases": [], "severity": "P2", "class": "Engineering", "batch1": "OPEN", "batch2": "OPEN_A2_2", "postBatch2": "PARTIAL_FIXTURE_GUARD_VERIFIED" },
+    { "id": "GR02-H-08", "aliases": [], "severity": "P2", "class": "Engineering", "batch1": "OPEN", "batch2": "PARTIAL_B2_2", "postBatch2": "PARTIAL_064_065_PG_TESTS_ADDED" },
+    { "id": "GR02-A-02", "aliases": [], "severity": "P3", "class": "Engineering", "batch1": "OPEN", "batch2": "PARTIAL_B2_2", "postBatch2": "CLOSED_ORPHAN_REMOVED" }
   ]
 }

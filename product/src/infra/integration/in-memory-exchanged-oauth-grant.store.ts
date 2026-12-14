@@ -4,6 +4,7 @@ import type {
   ExchangedOAuthGrantPayload,
   ExchangedOAuthGrantRecord,
   ExchangedOAuthGrantStore,
+  PersistedGrantSideEffectInput,
 } from '../../ports/exchanged-oauth-grant';
 import { resolveDeploymentMode, resolvePilotStoreMode, type PostgresService } from '../postgres/postgres.service';
 import { PgExchangedOAuthGrantStore } from './pg-exchanged-oauth-grant.store';
@@ -42,6 +43,11 @@ export class InMemoryExchangedOAuthGrantStore implements ExchangedOAuthGrantStor
       executionMode: input.executionMode,
       version: 1,
       status: 'pending',
+      claimGeneration: 0,
+      activationPhase: 'none',
+      persistedConnectionId: null,
+      persistedCredentialVersion: null,
+      persistedResourceId: null,
       expiresAt: new Date(expiresMs).toISOString(),
       tokenExpiresAt: input.tokenExpiresAt,
       claimToken: null,
@@ -70,7 +76,7 @@ export class InMemoryExchangedOAuthGrantStore implements ExchangedOAuthGrantStor
   async openPayload(actor: AuthContext, grantId: string): Promise<ExchangedOAuthGrantPayload> {
     const entry = this.grants.get(grantId);
     if (!entry || entry.record.workspaceId !== actor.workspaceId || entry.record.actorUserId !== actor.userId
-      || entry.expiresMs <= this.now() || entry.record.status !== 'pending') {
+      || entry.expiresMs <= this.now() || entry.record.status !== 'pending' || entry.record.activationPhase !== 'none') {
       throw new Error('OAUTH_GRANT_NOT_FOUND');
     }
     if (!entry.payload) throw new Error('OAUTH_GRANT_PAYLOAD_UNAVAILABLE');
@@ -97,7 +103,9 @@ export class InMemoryExchangedOAuthGrantStore implements ExchangedOAuthGrantStor
   ): Promise<ExchangedOAuthGrantRecord> {
     const entry = this.grants.get(grantId);
     if (!entry || entry.record.workspaceId !== actor.workspaceId || entry.record.actorUserId !== actor.userId
-      || (entry.record.status !== 'pending' && entry.record.status !== 'claimed') || entry.expiresMs <= this.now()) {
+      || (entry.record.status !== 'pending' && entry.record.status !== 'claimed')
+      || (entry.record.activationPhase !== 'none' && entry.record.activationPhase !== 'claimed')
+      || entry.expiresMs <= this.now()) {
       throw new Error('OAUTH_GRANT_NOT_MUTABLE');
     }
     if (!entry.payload) throw new Error('OAUTH_GRANT_PAYLOAD_UNAVAILABLE');
@@ -119,7 +127,7 @@ export class InMemoryExchangedOAuthGrantStore implements ExchangedOAuthGrantStor
     const canClaim = Boolean(
       entry && entry.record.workspaceId === actor.workspaceId && entry.record.actorUserId === actor.userId
       && entry.expiresMs > nowMs
-      && (entry.record.status === 'pending' || (entry.record.status === 'claimed' && (entry.claimExpiresMs ?? 0) < nowMs)),
+      && (entry.record.status === 'pending' || (entry.record.status === 'claimed' && (entry.claimExpiresMs ?? 0) <= nowMs)),
     );
     if (!canClaim || !entry) throw new Error('OAUTH_GRANT_CLAIM_CONFLICT');
     entry.claimToken = claimToken;
@@ -127,8 +135,40 @@ export class InMemoryExchangedOAuthGrantStore implements ExchangedOAuthGrantStor
     entry.record = Object.freeze({
       ...entry.record,
       status: 'claimed',
+      claimGeneration: entry.record.claimGeneration + 1,
+      activationPhase: entry.record.activationPhase === 'persisted' ? 'persisted' : 'claimed',
       claimToken: null,
       claimExpiresAt: new Date(entry.claimExpiresMs).toISOString(),
+      version: entry.record.version + 1,
+    });
+    return entry.record;
+  }
+
+  async recordPersistedSideEffect(
+    actor: AuthContext,
+    grantId: string,
+    claimToken: string,
+    input: PersistedGrantSideEffectInput,
+  ): Promise<ExchangedOAuthGrantRecord> {
+    const connectionId = input.connectionId.trim();
+    const resourceId = input.resourceId.trim();
+    if (!connectionId || !resourceId || !Number.isSafeInteger(input.credentialVersion) || input.credentialVersion < 1) {
+      throw new Error('OAUTH_GRANT_CHECKPOINT_INVALID');
+    }
+    const entry = this.grants.get(grantId);
+    const nowMs = this.now();
+    if (!entry || entry.record.workspaceId !== actor.workspaceId || entry.record.actorUserId !== actor.userId
+      || entry.record.status !== 'claimed' || entry.claimToken !== claimToken
+      || entry.record.activationPhase !== 'claimed'
+      || (entry.claimExpiresMs ?? 0) <= nowMs || entry.expiresMs <= nowMs) {
+      throw new Error('OAUTH_GRANT_CLAIM_CONFLICT');
+    }
+    entry.record = Object.freeze({
+      ...entry.record,
+      activationPhase: 'persisted',
+      persistedConnectionId: connectionId,
+      persistedCredentialVersion: input.credentialVersion,
+      persistedResourceId: resourceId,
       version: entry.record.version + 1,
     });
     return entry.record;
@@ -139,6 +179,7 @@ export class InMemoryExchangedOAuthGrantStore implements ExchangedOAuthGrantStor
     const nowMs = this.now();
     if (!entry || entry.record.workspaceId !== actor.workspaceId || entry.record.actorUserId !== actor.userId
       || entry.record.status !== 'claimed' || entry.claimToken !== claimToken
+      || (entry.record.persistedConnectionId !== null && entry.record.persistedConnectionId !== activationResultRef)
       || (entry.claimExpiresMs ?? 0) <= nowMs || entry.expiresMs <= nowMs) {
       throw new Error('OAUTH_GRANT_FINALIZE_CONFLICT');
     }
@@ -148,6 +189,7 @@ export class InMemoryExchangedOAuthGrantStore implements ExchangedOAuthGrantStor
     entry.record = Object.freeze({
       ...entry.record,
       status: 'completed',
+      activationPhase: 'completed',
       claimToken: null,
       claimExpiresAt: null,
       activationResultRef,
@@ -166,6 +208,7 @@ export class InMemoryExchangedOAuthGrantStore implements ExchangedOAuthGrantStor
     entry.record = Object.freeze({
       ...entry.record,
       status: 'pending',
+      activationPhase: entry.record.activationPhase === 'claimed' ? 'none' : entry.record.activationPhase,
       claimToken: null,
       claimExpiresAt: null,
       version: entry.record.version + 1,
@@ -174,8 +217,14 @@ export class InMemoryExchangedOAuthGrantStore implements ExchangedOAuthGrantStor
 
   async cancel(actor: AuthContext, grantId: string): Promise<ExchangedOAuthGrantRecord> {
     const entry = this.grants.get(grantId);
-    if (!entry || entry.record.workspaceId !== actor.workspaceId || entry.record.actorUserId !== actor.userId
-      || (entry.record.status !== 'pending' && entry.record.status !== 'claimed')) {
+    if (!entry || entry.record.workspaceId !== actor.workspaceId || entry.record.actorUserId !== actor.userId) {
+      throw new Error('OAUTH_GRANT_NOT_CANCELLABLE');
+    }
+    if (entry.record.activationPhase === 'persisted') {
+      throw new Error('OAUTH_GRANT_ALREADY_COMMITTED');
+    }
+    if ((entry.record.status !== 'pending' && entry.record.status !== 'claimed')
+      || (entry.record.activationPhase !== 'none' && entry.record.activationPhase !== 'claimed')) {
       throw new Error('OAUTH_GRANT_NOT_CANCELLABLE');
     }
     entry.payload = null;
@@ -184,6 +233,7 @@ export class InMemoryExchangedOAuthGrantStore implements ExchangedOAuthGrantStor
     entry.record = Object.freeze({
       ...entry.record,
       status: 'cancelled',
+      activationPhase: 'cancelled',
       claimToken: null,
       claimExpiresAt: null,
       payloadAvailable: false,
@@ -203,6 +253,7 @@ export class InMemoryExchangedOAuthGrantStore implements ExchangedOAuthGrantStor
         entry.record = Object.freeze({
           ...entry.record,
           status: 'expired',
+          activationPhase: 'expired',
           claimToken: null,
           claimExpiresAt: null,
           payloadAvailable: false,

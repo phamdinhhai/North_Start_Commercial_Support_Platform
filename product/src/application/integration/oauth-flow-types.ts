@@ -284,6 +284,100 @@ export async function performOAuthTokenHttpCall(input: {
   }
 }
 
+export function formatOAuthConnectorStatus(
+  provider: StrategicOAuthProviderDefinition,
+  inspection: { readonly config: DeploymentOAuthClientConfig | null; readonly missingEnvVars: readonly string[] },
+  stateStoreDurability: ExchangedGrantDurability,
+  authorizationStateDurability: 'process_local_single_instance' | 'postgres_single_use',
+): OAuthConnectorStatus {
+  const required = provider.additionalCredentialsRequired;
+  const configured = inspection.config !== null;
+  const readOnlyNote = provider.providerScopeIsReadOnly
+    ? ''
+    : ' Provider OAuth scope is not inherently read-only; read-only execution is enforced by North Start capability boundaries.';
+  const extraCredNote = required.length
+    ? ` Additional credentials required at activation: ${required.join(', ')}.`
+    : '';
+  return Object.freeze({
+    connectorId: provider.connectorId,
+    providerFamily: provider.providerFamily,
+    displayName: provider.displayName,
+    configured,
+    mode: configured ? 'interactive_oauth' : 'token_paste_only',
+    fallbackConnectEndpoint: provider.fallbackConnectEndpoint,
+    redirectUri: inspection.config?.redirectUri ?? null,
+    pkceRequired: provider.pkceRequired,
+    pkceMethod: provider.pkceSupported ? 'S256' : 'none',
+    appPermissionsModel: provider.appPermissionsModel,
+    requestedScopes: provider.requestedScopes,
+    scopes: provider.requestedScopes,
+    clientIdParam: provider.clientIdParam,
+    callbackCodeParam: provider.callbackCodeParam,
+    providerScopeIsReadOnly: provider.providerScopeIsReadOnly,
+    readOnlyEnforcement: provider.readOnlyEnforcement,
+    additionalCredentialsRequired: required,
+    refreshStrategy: provider.refreshStrategy,
+    resourceDiscoveryKind: provider.resourceDiscoveryKind,
+    grantedScopesValidation: provider.grantedScopesValidation,
+    stateStoreDurability,
+    authorizationStateDurability,
+    missingEnvVars: Object.freeze([...inspection.missingEnvVars]),
+    disclosure: configured
+      ? `Deployment OAuth app is configured for ${provider.displayName}.${readOnlyNote}${extraCredNote}`
+      : `Interactive OAuth for ${provider.displayName} requires deployment-level app registration (${inspection.missingEnvVars.join(', ')}). Direct token-paste setup remains available at ${provider.fallbackConnectEndpoint}.${readOnlyNote}`,
+  });
+}
+
+export function formatOAuthStartResult(
+  provider: StrategicOAuthProviderDefinition,
+  state: { readonly authorizeUrl: string; readonly expiresAtMs: number },
+  stateStoreDurability: ExchangedGrantDurability,
+  authorizationStateDurability: 'process_local_single_instance' | 'postgres_single_use',
+): StartOAuthResult {
+  return Object.freeze({
+    connectorId: provider.connectorId,
+    providerFamily: provider.providerFamily,
+    authorizeUrl: state.authorizeUrl,
+    stateExpiresAt: new Date(state.expiresAtMs).toISOString(),
+    authorizationStateDurability,
+    pkceRequired: provider.pkceRequired,
+    pkceMethod: provider.pkceSupported ? 'S256' : 'none',
+    callbackCodeParam: provider.callbackCodeParam,
+    requestedScopes: provider.requestedScopes,
+    scopes: provider.requestedScopes,
+    stateStoreDurability,
+  });
+}
+
+export function formatOAuthPendingGrantSummary(input: {
+  readonly grantId: string;
+  readonly provider: StrategicOAuthProviderDefinition;
+  readonly actor: AuthContext;
+  readonly tokenType: string;
+  readonly expiresAt: string | null;
+  readonly grantExpiresAt: string;
+  readonly hasRefreshToken: boolean;
+  readonly grantedScopes: readonly string[];
+  readonly stateStoreDurability: ExchangedGrantDurability;
+}): OAuthPendingGrantSummary {
+  return Object.freeze({
+    grantId: input.grantId,
+    connectorId: input.provider.connectorId,
+    providerFamily: input.provider.providerFamily,
+    workspaceId: input.actor.workspaceId,
+    actorUserId: input.actor.userId,
+    tokenType: input.tokenType,
+    expiresAt: input.expiresAt,
+    grantExpiresAt: input.grantExpiresAt,
+    hasRefreshToken: input.hasRefreshToken,
+    grantedScopes: input.grantedScopes,
+    scopes: input.grantedScopes,
+    additionalCredentialsRequired: input.provider.additionalCredentialsRequired,
+    resourceDiscoveryKind: input.provider.resourceDiscoveryKind,
+    stateStoreDurability: input.stateStoreDurability,
+  });
+}
+
 /**
  * Attempts the standard Meta 2-step `grant_type=fb_exchange_token` upgrade to obtain a
  * 60-day long-lived user access token over the same allowlisted Meta token endpoint.

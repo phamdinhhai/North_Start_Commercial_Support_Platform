@@ -275,6 +275,7 @@ export class UniversalRemoteMcpService {
     if (this.durableGrants) {
       return runDurableMcpActivation({
         store: this.durableGrants, actor, grantId, resourceId: input?.resourceId,
+        normalizeResourceId: (connectorId, rawId) => this.validateResourceId(OFFICIAL_MCP_PROFILES[connectorId], rawId),
         validateResource: (connectorId, resources, rawId) => {
           const profile = OFFICIAL_MCP_PROFILES[connectorId];
           const mode = this.requireExecutionMode(actor, profile.connectorId, ['validate', 'read']);
@@ -295,6 +296,17 @@ export class UniversalRemoteMcpService {
               await this.opts.source.revokeConnection(actor, result.connectionId).catch(() => undefined);
             },
           };
+        },
+        recoverPersisted: async ({ connectorId, mode, connectionId, credentialVersion, resourceId, endpointUrl }) => {
+          const profile = OFFICIAL_MCP_PROFILES[connectorId];
+          const meta = await this.broker.inspect(actor, connectionId);
+          return Object.freeze({
+            connectionId, provider: profile.sourceProvider, connectorId, authStrategy: 'mcp-token' as const,
+            resourceId, [profile.resourceFieldKey]: resourceId,
+            endpointUrl, credentialVersion: meta?.credentialVersion ?? credentialVersion,
+            status: 'active' as const, executionMode: mode,
+            validatedAt: meta?.rotatedAt ?? new Date(this.now()).toISOString(),
+          });
         },
       });
     }

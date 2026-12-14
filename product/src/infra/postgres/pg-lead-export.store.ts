@@ -26,9 +26,40 @@ export class PgLeadExportStore implements LeadExportStore {
       records.commercial_envelope=evidence.rows;
       records.assertion_envelope=(await tx.query<Record<string,unknown>>(`SELECT * FROM assertion_envelope
         WHERE workspace_id=$1 AND subject_type='lead' AND subject_id=$2 LIMIT 1001`,[workspaceId,leadId])).rows;
-      for(const table of ['pilot_context_revision','pilot_closure_command','pilot_contact_attempt']){
-        const exists=await tx.query<{name:string|null}>('SELECT to_regclass($1)::text AS name',[table]);
-        if(exists.rows[0].name)records[table]=(await tx.query<Record<string,unknown>>(`SELECT * FROM ${table} WHERE workspace_id=$1 AND lead_id=$2::uuid LIMIT 1001`,[workspaceId,leadId])).rows;
+      const hasTable = async (name: string): Promise<boolean> => {
+        const exists = await tx.query<{ name: string | null }>('SELECT to_regclass($1)::text AS name', [name]);
+        return Boolean(exists.rows[0]?.name);
+      };
+      for (const table of [
+        'pilot_context_revision',
+        'pilot_closure_command',
+        'pilot_contact_attempt',
+        'crm_lead_extension',
+        'crm_customer_lead_link',
+        'crm_deal',
+        'crm_order',
+        'attribution_record',
+      ]) {
+        if (await hasTable(table)) {
+          records[table] = (await tx.query<Record<string, unknown>>(
+            `SELECT * FROM ${table} WHERE workspace_id=$1 AND lead_id=$2::uuid LIMIT 1001`,
+            [workspaceId, leadId],
+          )).rows;
+        }
+      }
+      if ((await hasTable('crm_deal')) && (await hasTable('crm_deal_stage_history'))) {
+        records.crm_deal_stage_history = (await tx.query<Record<string, unknown>>(
+          `SELECT * FROM crm_deal_stage_history WHERE workspace_id=$1 AND deal_id IN
+            (SELECT id FROM crm_deal WHERE workspace_id=$1 AND lead_id=$2::uuid) LIMIT 1001`,
+          [workspaceId, leadId],
+        )).rows;
+      }
+      if ((await hasTable('crm_order')) && (await hasTable('crm_payment_evidence'))) {
+        records.crm_payment_evidence = (await tx.query<Record<string, unknown>>(
+          `SELECT * FROM crm_payment_evidence WHERE workspace_id=$1 AND order_id IN
+            (SELECT id FROM crm_order WHERE workspace_id=$1 AND lead_id=$2::uuid) LIMIT 1001`,
+          [workspaceId, leadId],
+        )).rows;
       }
       if(Object.values(records).some(rows=>rows.length>1000)||Buffer.byteLength(JSON.stringify(records),'utf8')>5_000_000)throw new LeadExportError('EXPORT_TOO_LARGE',413);
       const synthetic=typeof evidence.rows[0]?.is_synthetic==='boolean'?evidence.rows[0].is_synthetic:'unknown';
@@ -36,7 +67,14 @@ export class PgLeadExportStore implements LeadExportStore {
         VALUES ('lead',$1,$2,$3,$4::jsonb,'LEAD_DATA_EXPORTED','admin single-lead export')`,
       [leadId,workspaceId,actorId,JSON.stringify({schemaVersion:1,scope:'single-lead-pilot-records',tables:Object.keys(records),synthetic})]);
       return {schemaVersion:1,scope:'single-lead-pilot-records',exportedAt:new Date().toISOString(),workspaceId,leadId,synthetic,records,
-        exclusions:['customer records (separate identity entity)','workspace membership and credentials','unlinked raw research frames','workspace-level telemetry','governed-action foundation records']};
+        exclusions:[
+          'customer records (separate identity entity; lead-scoped links exported in crm_customer_lead_link)',
+          'workspace membership, credentials, and OAuth grants',
+          'other customers and unlinked records',
+          'unlinked raw research frames',
+          'workspace-level and global telemetry',
+          'governed-action foundation records',
+        ]};
     });
   }
 }

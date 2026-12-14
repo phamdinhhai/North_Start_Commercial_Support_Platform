@@ -283,4 +283,35 @@ suite('PgNativeCrmStore PostgreSQL integration (migration 045)', () => {
     ).rejects.toMatchObject({ code: '23001' });
     await expect(db.query('TRUNCATE crm_product_price_revision')).rejects.toMatchObject({ code: '23001' });
   });
+
+  it('pushes Sales RBAC into SQL for listDeals without widening access (GR02-H-05)', async () => {
+    const ws = `crm-deals-rbac-${randomUUID()}`;
+    const otherWs = `crm-deals-other-${randomUUID()}`;
+    await db.query('INSERT INTO workspace (id, name) VALUES ($1, $1), ($2, $2)', [ws, otherWs]);
+    const leadA = randomUUID();
+    const leadB = randomUUID();
+    const leadOther = randomUUID();
+    await db.query(
+      `INSERT INTO lead (id, workspace_id, display_name, owner_user_id)
+       VALUES ($1::uuid, $4, 'Lead A', 'sales-a'), ($2::uuid, $4, 'Lead B', 'sales-b'), ($3::uuid, $5, 'Foreign Lead', 'sales-a')`,
+      [leadA, leadB, leadOther, ws, otherWs],
+    );
+    const dealA = await store.createDeal({
+      workspaceId: ws, leadId: leadA, customerId: null, productId: null, pipelineId: 'default',
+      stageKey: 'new', title: 'Deal A', expectedValueMinor: 1_000_000, currency: 'VND', customFieldValues: {}, actorId: 'sales-a',
+    });
+    await store.createDeal({
+      workspaceId: ws, leadId: leadB, customerId: null, productId: null, pipelineId: 'default',
+      stageKey: 'new', title: 'Deal B', expectedValueMinor: 2_000_000, currency: 'VND', customFieldValues: {}, actorId: 'sales-b',
+    });
+    await store.createDeal({
+      workspaceId: otherWs, leadId: leadOther, customerId: null, productId: null, pipelineId: 'default',
+      stageKey: 'new', title: 'Foreign Deal', expectedValueMinor: 3_000_000, currency: 'VND', customFieldValues: {}, actorId: 'sales-a',
+    });
+
+    const salesADeals = await store.listDeals(ws, { authorizedSalesUserId: 'sales-a' });
+    expect(salesADeals.map((d) => d.id)).toEqual([dealA.id]);
+    const allWsDeals = await store.listDeals(ws);
+    expect(allWsDeals).toHaveLength(2);
+  });
 });

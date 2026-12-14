@@ -66,6 +66,7 @@ import {
  */
 export class PgNativeCrmStore implements NativeCrmStore {
   readonly supportsScopedCustomerList = true;
+  readonly supportsScopedDealList = true;
   constructor(private readonly db: TransactionRunner & SqlExecutor) {}
 
   async getWorkspaceProfile(workspaceId: string): Promise<CrmWorkspaceProfile | null> {

@@ -16,6 +16,12 @@ const ACTIVATION_CLAIM_TTL_MS = 60_000;
 export function mapDurableGrantErrorToOAuth(error: unknown): OAuthFlowError {
   if (error instanceof OAuthFlowError) return error;
   const msg = error instanceof Error ? error.message : '';
+  if (msg === 'OAUTH_GRANT_ALREADY_COMMITTED') {
+    return new OAuthFlowError('OAUTH_GRANT_ALREADY_COMMITTED', 409, 'Pending OAuth grant has already persisted a connection; retry activation to complete');
+  }
+  if (msg === 'OAUTH_GRANT_RESOURCE_MISMATCH') {
+    return new OAuthFlowError('OAUTH_GRANT_RESOURCE_MISMATCH', 409, 'Pending OAuth grant already persisted a different resourceId');
+  }
   if (msg === 'OAUTH_GRANT_CLAIM_CONFLICT') {
     return new OAuthFlowError('OAUTH_GRANT_ALREADY_ACTIVATING', 409, 'Pending OAuth grant activation is already in progress');
   }
@@ -31,6 +37,12 @@ export function mapDurableGrantErrorToOAuth(error: unknown): OAuthFlowError {
 export function mapDurableGrantErrorToMcp(error: unknown): UniversalMcpError {
   if (error instanceof UniversalMcpError) return error;
   const msg = error instanceof Error ? error.message : '';
+  if (msg === 'OAUTH_GRANT_ALREADY_COMMITTED') {
+    return new UniversalMcpError('OAUTH_GRANT_ALREADY_COMMITTED', 409, 'Pending MCP OAuth grant has already persisted a connection; retry activation to complete');
+  }
+  if (msg === 'OAUTH_GRANT_RESOURCE_MISMATCH') {
+    return new UniversalMcpError('OAUTH_GRANT_RESOURCE_MISMATCH', 409, 'Pending MCP OAuth grant already persisted a different resourceId');
+  }
   if (msg === 'OAUTH_GRANT_CLAIM_CONFLICT') {
     return new UniversalMcpError('OAUTH_GRANT_MISMATCH', 409, 'Pending MCP OAuth grant activation is already in progress');
   }
@@ -118,27 +130,72 @@ export async function runFencedDurableActivation<T>(input: {
   readonly store: ExchangedOAuthGrantStore;
   readonly actor: AuthContext;
   readonly grantId: string;
+  readonly expectedResourceId: string;
   readonly mapError: (err: unknown) => Error;
-  readonly onClaimed: (claimToken: string) => Promise<{ readonly connectionId: string; readonly result: T; readonly rollback: () => Promise<void> }>;
+  readonly onRecoverPersisted: (claimed: ExchangedOAuthGrantRecord, claimToken: string) => Promise<T>;
+  readonly onClaimed: (claimToken: string) => Promise<{
+    readonly connectionId: string;
+    readonly credentialVersion: number;
+    readonly resourceId: string;
+    readonly result: T;
+    readonly rollback: () => Promise<void>;
+  }>;
 }): Promise<T> {
   const claimToken = randomUUID();
+  let claimed: ExchangedOAuthGrantRecord;
   try {
-    await input.store.claim(input.actor, input.grantId, claimToken, ACTIVATION_CLAIM_TTL_MS);
+    claimed = await input.store.claim(input.actor, input.grantId, claimToken, ACTIVATION_CLAIM_TTL_MS);
   } catch (err) {
     throw input.mapError(err);
   }
-  let committed: { readonly connectionId: string; readonly result: T; readonly rollback: () => Promise<void> } | null = null;
-  try {
-    committed = await input.onClaimed(claimToken);
+
+  // Crash-recovery path: a prior worker durably recorded connection/credential persistence before dying.
+  if (claimed.activationPhase === 'persisted' && claimed.persistedConnectionId) {
+    if (claimed.persistedResourceId && claimed.persistedResourceId !== input.expectedResourceId) {
+      await input.store.release(input.actor, input.grantId, claimToken).catch(() => undefined);
+      throw input.mapError(new Error('OAUTH_GRANT_RESOURCE_MISMATCH'));
+    }
     try {
-      await input.store.finalize(input.actor, input.grantId, claimToken, committed.connectionId);
+      const recovered = await input.onRecoverPersisted(claimed, claimToken);
+      await input.store.finalize(input.actor, input.grantId, claimToken, claimed.persistedConnectionId);
+      return recovered;
+    } catch (err) {
+      await input.store.release(input.actor, input.grantId, claimToken).catch(() => undefined);
+      throw input.mapError(err);
+    }
+  }
+
+  let persistedSideEffect: {
+    readonly connectionId: string;
+    readonly credentialVersion: number;
+    readonly resourceId: string;
+    readonly result: T;
+    readonly rollback: () => Promise<void>;
+  } | null = null;
+  let durablyCheckpointed = false;
+  try {
+    persistedSideEffect = await input.onClaimed(claimToken);
+    try {
+      await input.store.recordPersistedSideEffect(input.actor, input.grantId, claimToken, {
+        connectionId: persistedSideEffect.connectionId,
+        credentialVersion: persistedSideEffect.credentialVersion,
+        resourceId: persistedSideEffect.resourceId,
+      });
+      durablyCheckpointed = true;
+    } catch (checkpointErr) {
+      // Safe compensation: cancel/reclaim won BEFORE durable checkpoint — revoke ONLY our own uncommitted connection.
+      await persistedSideEffect.rollback().catch(() => undefined);
+      throw input.mapError(checkpointErr);
+    }
+    try {
+      await input.store.finalize(input.actor, input.grantId, claimToken, persistedSideEffect.connectionId);
     } catch (finalizeErr) {
-      await committed.rollback().catch(() => undefined);
+      // Do NOT revoke after durable checkpoint; a subsequent retry/reclaim will deterministically recover and finalize.
       throw input.mapError(finalizeErr);
     }
-    return committed.result;
+    return persistedSideEffect.result;
   } catch (err) {
-    if (!committed) {
+    if (!persistedSideEffect || durablyCheckpointed) {
       await input.store.release(input.actor, input.grantId, claimToken).catch(() => undefined);
     }
     throw err;
@@ -230,7 +287,16 @@ export async function runDurableNativeActivation<TConfig, TResult>(input: {
     readonly payload: { readonly accessToken: string; readonly refreshToken: string | null; readonly tokenType: string; readonly oauthClientId?: string; readonly oauthConfigSource?: 'workspace' | 'deployment'; readonly pageAccessTokens?: Readonly<Record<string, string>> };
     readonly grantedScopes: readonly string[];
     readonly tokenExpiresAt: string | null;
-  }) => Promise<{ readonly connectionId: string; readonly output: TResult; readonly rollback: () => Promise<void> }>;
+  }) => Promise<{ readonly connectionId: string; readonly credentialVersion: number; readonly output: TResult; readonly rollback: () => Promise<void> }>;
+  readonly recoverPersisted: (params: {
+    readonly provider: StrategicOAuthProviderDefinition;
+    readonly executionMode: Exclude<ProviderExecutionMode, 'disabled'>;
+    readonly connectionId: string;
+    readonly credentialVersion: number;
+    readonly resourceId: string;
+    readonly grantedScopes: readonly string[];
+    readonly tokenExpiresAt: string | null;
+  }) => Promise<TResult>;
 }): Promise<TResult> {
   const record = await input.store.lookup(input.admin, input.grantId);
   if (!record || record.grantKind !== 'native-oauth') {
@@ -239,7 +305,19 @@ export async function runDurableNativeActivation<TConfig, TResult>(input: {
   const provider = input.resolveProvider(record.connectorId);
   const executionMode = input.requireExecutionMode(input.admin, provider.connectorId);
   return runFencedDurableActivation({
-    store: input.store, actor: input.admin, grantId: input.grantId, mapError: mapDurableGrantErrorToOAuth,
+    store: input.store, actor: input.admin, grantId: input.grantId,
+    expectedResourceId: input.resourceId, mapError: mapDurableGrantErrorToOAuth,
+    onRecoverPersisted: async (claimed, claimToken) => {
+      const payload = await input.store.openClaimedPayload(input.admin, input.grantId, claimToken).catch(() => null);
+      return input.recoverPersisted({
+        provider, executionMode,
+        connectionId: claimed.persistedConnectionId!,
+        credentialVersion: claimed.persistedCredentialVersion ?? 1,
+        resourceId: claimed.persistedResourceId ?? input.resourceId,
+        grantedScopes: payload?.grantedScopes ?? provider.requestedScopes,
+        tokenExpiresAt: claimed.tokenExpiresAt,
+      });
+    },
     onClaimed: async (claimToken) => {
       let payload = await input.store.openClaimedPayload(input.admin, input.grantId, claimToken).catch((e) => { throw mapDurableGrantErrorToOAuth(e); });
       let resources = extractNativeDiscoveredResources(payload.discoveredResources);
@@ -271,7 +349,13 @@ export async function runDurableNativeActivation<TConfig, TResult>(input: {
         grantedScopes: payload.grantedScopes ?? provider.requestedScopes,
         tokenExpiresAt: record.tokenExpiresAt,
       });
-      return { connectionId: persisted.connectionId, result: persisted.output, rollback: persisted.rollback };
+      return {
+        connectionId: persisted.connectionId,
+        credentialVersion: persisted.credentialVersion,
+        resourceId: input.resourceId,
+        result: persisted.output,
+        rollback: persisted.rollback,
+      };
     },
   });
 }
@@ -292,7 +376,7 @@ export async function persistActivatedNativeOAuthConnection(input: {
   readonly broker: CredentialBrokerPort;
   readonly adsBindingRecorder: LiveAdsBindingRecorder | null;
   readonly callSource: <T>(fn: () => Promise<T>) => Promise<T>;
-}): Promise<{ readonly connectionId: string; readonly rollback: () => Promise<void>; readonly output: OAuthActivateGrantResult }> {
+}): Promise<{ readonly connectionId: string; readonly credentialVersion: number; readonly rollback: () => Promise<void>; readonly output: OAuthActivateGrantResult }> {
   const { admin, provider, executionMode, resourceId, selectedResource, payload, grantedScopes, tokenExpiresAt, additionalCredentials, syntheticApiBaseUrl, app, source, broker, adsBindingRecorder, callSource } = input;
   const apiBaseUrl = resolveOAuthActivatedApiBaseUrl(executionMode, syntheticApiBaseUrl, provider.defaultApiBaseUrl);
   const discoveredLoginCustomerId = typeof selectedResource.metadata.loginCustomerId === 'string' ? selectedResource.metadata.loginCustomerId : null;
@@ -319,6 +403,7 @@ export async function persistActivatedNativeOAuthConnection(input: {
   }
   return {
     connectionId: connection.id,
+    credentialVersion: metadata.credentialVersion,
     rollback: async () => {
       await broker.revoke(admin, connection.id).catch(() => undefined);
       await source.revokeConnection(admin, connection.id).catch(() => undefined);
@@ -371,22 +456,43 @@ export async function readDurableMcpGrant(
   return Object.freeze({ grantId: view.grantId, connectorId: view.connectorId, endpointUrl: view.endpointUrl, resources: view.resources, grantExpiresAt: view.grantExpiresAt });
 }
 
-export async function runDurableMcpActivation<T extends { readonly connectionId: string }>(input: {
+export async function runDurableMcpActivation<T extends { readonly connectionId: string; readonly credentialVersion: number }>(input: {
   readonly store: ExchangedOAuthGrantStore;
   readonly actor: AuthContext;
   readonly grantId: string;
   readonly resourceId: string;
+  readonly normalizeResourceId?: (connectorId: OfficialMcpConnectorId, rawId: string) => string;
   readonly validateResource: (connectorId: OfficialMcpConnectorId, resources: readonly DiscoveredMcpResource[], resourceId: string) => { readonly mode: Exclude<ProviderExecutionMode, 'disabled'>; readonly normalizedId: string };
   readonly persist: (params: {
     readonly connectorId: OfficialMcpConnectorId; readonly mode: Exclude<ProviderExecutionMode, 'disabled'>;
     readonly endpointUrl: string; readonly authHeaderMode: McpAuthHeaderMode; readonly token: string; readonly resourceId: string;
   }) => Promise<{ readonly result: T; readonly rollback: () => Promise<void> }>;
+  readonly recoverPersisted: (params: {
+    readonly connectorId: OfficialMcpConnectorId; readonly mode: Exclude<ProviderExecutionMode, 'disabled'>;
+    readonly connectionId: string; readonly credentialVersion: number; readonly resourceId: string;
+    readonly endpointUrl: string; readonly authHeaderMode: McpAuthHeaderMode;
+  }) => Promise<T>;
 }): Promise<T> {
   const record = await input.store.lookup(input.actor, input.grantId);
   if (!record || record.grantKind !== 'mcp-oauth') throw new UniversalMcpError('OAUTH_GRANT_NOT_FOUND', 404);
   const connectorId = record.connectorId as OfficialMcpConnectorId;
+  const expectedResourceId = input.normalizeResourceId
+    ? input.normalizeResourceId(connectorId, input.resourceId)
+    : input.resourceId.trim();
   return runFencedDurableActivation({
-    store: input.store, actor: input.actor, grantId: input.grantId, mapError: mapDurableGrantErrorToMcp,
+    store: input.store, actor: input.actor, grantId: input.grantId,
+    expectedResourceId, mapError: mapDurableGrantErrorToMcp,
+    onRecoverPersisted: async (claimed, claimToken) => {
+      const payload = await input.store.openClaimedPayload(input.actor, input.grantId, claimToken).catch(() => null);
+      const view = extractDurableMcpGrantView(claimed, payload ?? {});
+      return input.recoverPersisted({
+        connectorId, mode: claimed.executionMode,
+        connectionId: claimed.persistedConnectionId!,
+        credentialVersion: claimed.persistedCredentialVersion ?? 1,
+        resourceId: claimed.persistedResourceId ?? expectedResourceId,
+        endpointUrl: view.endpointUrl, authHeaderMode: view.authHeaderMode,
+      });
+    },
     onClaimed: async (claimToken) => {
       const payload = await input.store.openClaimedPayload(input.actor, input.grantId, claimToken).catch((e) => { throw mapDurableGrantErrorToMcp(e); });
       const view = extractDurableMcpGrantView(record, payload);
@@ -395,7 +501,13 @@ export async function runDurableMcpActivation<T extends { readonly connectionId:
         connectorId, mode, endpointUrl: view.endpointUrl, authHeaderMode: view.authHeaderMode,
         token: payload.accessToken, resourceId: normalizedId,
       });
-      return { connectionId: persisted.result.connectionId, result: persisted.result, rollback: persisted.rollback };
+      return {
+        connectionId: persisted.result.connectionId,
+        credentialVersion: persisted.result.credentialVersion,
+        resourceId: normalizedId,
+        result: persisted.result,
+        rollback: persisted.rollback,
+      };
     },
   });
 }

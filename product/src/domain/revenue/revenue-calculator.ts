@@ -2,6 +2,7 @@ import {
   ATTRIBUTION_MODEL_VERSION,
   CHANNEL_NOT_OBSERVED_REASON,
   DEFAULT_ATTRIBUTION_WINDOW_DAYS,
+  DIRECT_CUSTOMER_ORDER_NO_LEAD_REASON,
   NO_CORROBORATED_REVENUE_REASON,
   PAYMENT_NOT_CORROBORATED_REASON,
   type AttributionStatus,
@@ -135,6 +136,7 @@ export interface AttributionDraftInput {
   readonly windowDays?: number;
   readonly corroboratedRevenueMinor: number;
   readonly currency: string;
+  readonly directCustomerOrderWithoutLead?: boolean;
 }
 
 export interface AttributionDraft {
@@ -154,9 +156,27 @@ export interface AttributionDraft {
  * Never fabricates channel lineage: falls back to `unknown` with explicit `unknownReason` (I-08).
  */
 export function buildAttributionDraft(input: AttributionDraftInput): AttributionDraft {
+  const windowDays = input.windowDays ?? DEFAULT_ATTRIBUTION_WINDOW_DAYS;
+
+  if (input.directCustomerOrderWithoutLead) {
+    return Object.freeze({
+      modelVersion: ATTRIBUTION_MODEL_VERSION,
+      lastQualifyingChannel: 'direct',
+      firstTouchChannel: 'direct',
+      campaignRef: input.campaignRef?.trim() || null,
+      windowDays,
+      corroboratedRevenueMinor: input.corroboratedRevenueMinor,
+      currency: input.currency,
+      status: 'unknown',
+      unknownReason:
+        input.corroboratedRevenueMinor <= 0
+          ? NO_CORROBORATED_REVENUE_REASON
+          : DIRECT_CUSTOMER_ORDER_NO_LEAD_REASON,
+    });
+  }
+
   const lastQualifyingChannel = normalizeChannelName(input.sourceChannel);
   const firstTouchChannel = normalizeChannelName(input.firstTouchChannel ?? input.sourceChannel);
-  const windowDays = input.windowDays ?? DEFAULT_ATTRIBUTION_WINDOW_DAYS;
 
   let status: AttributionStatus = 'attributed';
   let unknownReason: string | null = null;

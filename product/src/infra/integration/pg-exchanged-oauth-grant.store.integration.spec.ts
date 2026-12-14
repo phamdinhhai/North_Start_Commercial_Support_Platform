@@ -235,4 +235,102 @@ suite('PgExchangedOAuthGrantStore & Durable Two-Instance OAuth/MCP Flows on Post
     expect(race.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
     expect(race.filter((r) => r.status === 'rejected')).toHaveLength(1);
   });
+
+  it('recovers deterministically after simulated crash between persist and finalize without duplicating connections, rejects changed resource, and lets mid-flight cancel win (D3/D4)', async () => {
+    const appStore = new PgWorkspaceIntegrationAppConfig(db, keyringEnv);
+    const pgSource = new PgSourceIntegrationStore(db);
+    const source = {
+      createConnection: (ctx: AuthContext, input: Parameters<PgSourceIntegrationStore['createConnection']>[1]) => pgSource.createConnection(ctx, input),
+      revokeConnection: (ctx: AuthContext, id: string) => pgSource.revokeConnection(ctx, id),
+      connection: async (ctx: AuthContext, id: string) => {
+        const found = await pgSource.getConnection(ctx.workspaceId, id);
+        if (!found) throw new Error('CONNECTION_NOT_FOUND');
+        return found;
+      },
+    };
+    const broker = new PgCredentialBroker(db, keyringEnv);
+    const bindReportingAccount = vi.fn(async () => undefined);
+    const fetcher = async (url: string) => {
+      const body = url.includes('/oauth/access_token')
+        ? { access_token: 'meta-crash-tok', token_type: 'Bearer', expires_in: 3600 }
+        : { data: [{ id: 'act_crash_1', name: 'Crash Acct', currency: 'VND', timezone_name: 'Asia/Ho_Chi_Minh', account_status: 1 }] };
+      return { ok: true, status: 200, text: async () => JSON.stringify(body), json: async () => body };
+    };
+
+    const grantId = `oauth-grant-${randomUUID()}`;
+    await storeK1.create({
+      grantId, actor: adminA, connectorId: 'meta-ads-oauth', grantKind: 'native-oauth',
+      executionMode: 'synthetic', expiresAt: futureIso(), tokenExpiresAt: futureIso(),
+      payload: {
+        accessToken: 'meta-crash-tok', refreshToken: null, tokenType: 'Bearer',
+        grantedScopes: ['ads_read'],
+        discoveredResources: [{ resourceId: 'act_crash_1', displayName: 'Crash Acct', resourceType: 'ad_account', metadata: {} }],
+        providerConfig: { oauthClientId: 'meta-app-1', oauthConfigSource: 'workspace' },
+      },
+    });
+    const claimA = randomUUID();
+    await storeK1.claim(adminA, grantId, claimA, 5_000);
+    const createdConn = await source.createConnection(adminA, { provider: 'meta-ads', route: 'meta-ads-synthetic', pageId: 'act_crash_1' });
+    await broker.store(adminA, {
+      workspaceId: adminA.workspaceId, connectionId: createdConn.id, connectorId: 'meta-ads-oauth', resourceId: 'act_crash_1',
+      bundle: { strategy: 'oauth2-bundle', accessToken: 'meta-crash-tok', tokenType: 'Bearer', scopes: ['ads_read'], oauthClientId: 'meta-app-1', oauthConfigSource: 'workspace' } as any,
+      allowedCapabilities: ['read', 'validate', 'sync'], allowedExecutionModes: ['synthetic'],
+    });
+    await storeK1.recordPersistedSideEffect(adminA, grantId, claimA, {
+      connectionId: createdConn.id, credentialVersion: 1, resourceId: 'act_crash_1',
+    });
+    await expect(storeK1.cancel(adminA, grantId)).rejects.toThrow('OAUTH_GRANT_ALREADY_COMMITTED');
+    await db.query(`UPDATE oauth_exchanged_grant SET claim_expires_at = now() - interval '5 seconds' WHERE grant_id = $1`, [grantId]);
+
+    const workerB = new OAuthAuthorizationFlowService({
+      env: { DEPLOYMENT_MODE: 'test', ...keyringEnv },
+      resolveRuntime: () => ({ deploymentMode: 'test', providerExecutionMode: 'synthetic', liveProvidersAuthorized: false }),
+      workspaceConfig: appStore,
+      exchangedGrantStore: new PgExchangedOAuthGrantStore(db, keyringEnv),
+      sourceIntegration: source,
+      credentialBroker: broker,
+      adsBindingRecorder: { bindReportingAccount },
+      fetcher,
+    });
+
+    await expect(workerB.activateGrant(adminA, grantId, { resourceId: 'act_other_999' }))
+      .rejects.toMatchObject({ code: 'OAUTH_GRANT_RESOURCE_MISMATCH', status: 409 });
+
+    const recovered = await workerB.activateGrant(adminA, grantId, { resourceId: 'act_crash_1' });
+    expect(recovered.connectionId).toBe(createdConn.id);
+    expect(recovered.resourceId).toBe('act_crash_1');
+    expect(bindReportingAccount).toHaveBeenCalledWith(adminA, expect.objectContaining({
+      connectionId: createdConn.id, accountScope: 'act_crash_1',
+    }));
+    const connRows = await db.query<{ cnt: number }>(
+      `SELECT COUNT(*)::int AS cnt FROM source_connection WHERE workspace_id = $1 AND page_id = 'act_crash_1'`,
+      [adminA.workspaceId],
+    );
+    expect(connRows.rows[0]?.cnt).toBe(1);
+    const finalRow = await db.query<{ status: string; activation_phase: string; ciphertext: Buffer | null }>(
+      'SELECT status, activation_phase, ciphertext FROM oauth_exchanged_grant WHERE grant_id = $1',
+      [grantId],
+    );
+    expect(finalRow.rows[0]).toEqual({ status: 'completed', activation_phase: 'completed', ciphertext: null });
+
+    const cancelGrantId = `oauth-grant-${randomUUID()}`;
+    await storeK1.create({
+      grantId: cancelGrantId, actor: adminA, connectorId: 'meta-ads-oauth', grantKind: 'native-oauth',
+      executionMode: 'synthetic', expiresAt: futureIso(), tokenExpiresAt: futureIso(),
+      payload: { accessToken: 'cancel-me-tok', refreshToken: null },
+    });
+    const staleClaim = randomUUID();
+    await storeK1.claim(adminA, cancelGrantId, staleClaim, 10_000);
+    await storeK1.cancel(adminA, cancelGrantId);
+    await expect(
+      storeK1.recordPersistedSideEffect(adminA, cancelGrantId, staleClaim, {
+        connectionId: randomUUID(), credentialVersion: 1, resourceId: 'act_crash_1',
+      }),
+    ).rejects.toThrow('OAUTH_GRANT_CLAIM_CONFLICT');
+    const cancelledRow = await db.query<{ status: string; ciphertext: Buffer | null }>(
+      'SELECT status, ciphertext FROM oauth_exchanged_grant WHERE grant_id = $1',
+      [cancelGrantId],
+    );
+    expect(cancelledRow.rows[0]).toEqual({ status: 'cancelled', ciphertext: null });
+  });
 });

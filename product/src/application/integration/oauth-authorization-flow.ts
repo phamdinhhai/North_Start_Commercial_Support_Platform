@@ -10,6 +10,7 @@ import {
 } from './exchanged-grant-bridge';
 import type { LiveAdsBindingRecorder } from './meta-system-user-connector.service';
 import {
+  formatOAuthConnectorStatus, formatOAuthPendingGrantSummary, formatOAuthStartResult,
   mapOAuthBrokerError, mapOAuthGrantLookupError, mapOAuthSourceError,
   OAUTH_AUTHORIZATION_FLOW_SERVICE, OAuthFlowError, performOAuthTokenHttpCall,
   requireDeploymentOAuthConfig, tryUpgradeMetaLongLivedToken,
@@ -103,73 +104,20 @@ export class OAuthAuthorizationFlowService {
     provider: StrategicOAuthProviderDefinition,
     inspection: ReturnType<OAuthAuthorizationState['inspectDeployment']>,
   ): OAuthConnectorStatus {
-    const required = provider.additionalCredentialsRequired;
-    const configured = inspection.config !== null;
-    const readOnlyNote = provider.providerScopeIsReadOnly
-      ? ''
-      : ' Provider OAuth scope is not inherently read-only; read-only execution is enforced by North Start capability boundaries.';
-    const extraCredNote = required.length
-      ? ` Additional credentials required at activation: ${required.join(', ')}.`
-      : '';
-    return Object.freeze({
-      connectorId: provider.connectorId,
-      providerFamily: provider.providerFamily,
-      displayName: provider.displayName,
-      configured,
-      mode: configured ? 'interactive_oauth' : 'token_paste_only',
-      fallbackConnectEndpoint: provider.fallbackConnectEndpoint,
-      redirectUri: inspection.config?.redirectUri ?? null,
-      pkceRequired: provider.pkceRequired,
-      pkceMethod: provider.pkceSupported ? 'S256' : 'none',
-      appPermissionsModel: provider.appPermissionsModel,
-      requestedScopes: provider.requestedScopes,
-      scopes: provider.requestedScopes,
-      clientIdParam: provider.clientIdParam,
-      callbackCodeParam: provider.callbackCodeParam,
-      providerScopeIsReadOnly: provider.providerScopeIsReadOnly,
-      readOnlyEnforcement: provider.readOnlyEnforcement,
-      additionalCredentialsRequired: required,
-      refreshStrategy: provider.refreshStrategy,
-      resourceDiscoveryKind: provider.resourceDiscoveryKind,
-      grantedScopesValidation: provider.grantedScopesValidation,
-      stateStoreDurability: this.grantDurability,
-      authorizationStateDurability: this.authorizationState.durability,
-      missingEnvVars: Object.freeze(inspection.missingEnvVars),
-      disclosure: configured
-        ? `Deployment OAuth app is configured for ${provider.displayName}.${readOnlyNote}${extraCredNote}`
-        : `Interactive OAuth for ${provider.displayName} requires deployment-level app registration (${inspection.missingEnvVars.join(', ')}). Direct token-paste setup remains available at ${provider.fallbackConnectEndpoint}.${readOnlyNote}`,
-    });
+    return formatOAuthConnectorStatus(provider, inspection, this.grantDurability, this.authorizationState.durability);
   }
 
   startAuthorization(connectorId: string, actor: AuthContext | null): StartOAuthResult {
     const admin = this.requireAdmin(actor);
     const provider = this.resolveProvider(connectorId);
-    return this.formatStart(provider, this.authorizationState.startLocal(provider, admin));
+    return formatOAuthStartResult(provider, this.authorizationState.startLocal(provider, admin), this.grantDurability, this.authorizationState.durability);
   }
 
   async startScopedAuthorization(connectorId: string, actor: AuthContext): Promise<StartOAuthResult> {
     const admin = this.requireAdmin(actor);
     const provider = this.resolveProvider(connectorId);
     if (this.authorizationState.durability === 'postgres_single_use') this.requireExecutionMode(admin, provider.connectorId, ['validate', 'read']);
-    return this.formatStart(provider, await this.authorizationState.start(provider, admin));
-  }
-
-  private formatStart(
-    provider: StrategicOAuthProviderDefinition, state: Pick<ReturnType<OAuthAuthorizationState['startLocal']>, 'authorizeUrl' | 'expiresAtMs'>,
-  ): StartOAuthResult {
-    return Object.freeze({
-      connectorId: provider.connectorId,
-      providerFamily: provider.providerFamily,
-      authorizeUrl: state.authorizeUrl,
-      stateExpiresAt: new Date(state.expiresAtMs).toISOString(),
-      authorizationStateDurability: this.authorizationState.durability,
-      pkceRequired: provider.pkceRequired,
-      pkceMethod: provider.pkceSupported ? 'S256' : 'none',
-      callbackCodeParam: provider.callbackCodeParam,
-      requestedScopes: provider.requestedScopes,
-      scopes: provider.requestedScopes,
-      stateStoreDurability: this.grantDurability,
-    });
+    return formatOAuthStartResult(provider, await this.authorizationState.start(provider, admin), this.grantDurability, this.authorizationState.durability);
   }
 
   async handleBrowserCallback(input: {
@@ -281,6 +229,18 @@ export class OAuthAuthorizationFlowService {
             admin, provider, executionMode, resourceId, selectedResource, payload,
             grantedScopes, tokenExpiresAt, additionalCredentials: input.additionalCredentials, source, broker,
           }),
+        recoverPersisted: async ({ provider, executionMode, connectionId, credentialVersion, resourceId: recoveredResId, grantedScopes, tokenExpiresAt }) => {
+          await bindAdsReportingIfApplicable(this.adsBindingRecorder, admin, provider, connectionId, recoveredResId, credentialVersion, executionMode);
+          const meta = await broker.inspect(admin, connectionId);
+          return Object.freeze({
+            status: 'ACTIVE' as const, connectionId, connectorId: provider.connectorId,
+            provider: provider.sourceProvider, resourceId: recoveredResId,
+            credentialVersion: meta?.credentialVersion ?? credentialVersion,
+            executionMode, grantedScopes, expiresAt: tokenExpiresAt,
+            providerScopeIsReadOnly: provider.providerScopeIsReadOnly, readOnlyEnforcement: provider.readOnlyEnforcement,
+            activatedAt: meta?.rotatedAt ?? new Date(this.now()).toISOString(),
+          });
+        },
       });
     }
     const grant = this.requirePendingGrant(grantId, admin);
@@ -465,13 +425,10 @@ export class OAuthAuthorizationFlowService {
         accessToken: tokenData.accessToken, refreshToken: tokenData.refreshToken, tokenType: tokenData.tokenType,
         oauthClientId: config.clientId, oauthConfigSource: config.source ?? 'deployment',
       });
-      return Object.freeze({
-        grantId: durable.grantId, connectorId: input.provider.connectorId, providerFamily: input.provider.providerFamily,
-        workspaceId: admin.workspaceId, actorUserId: admin.userId, tokenType: tokenData.tokenType,
+      return formatOAuthPendingGrantSummary({
+        grantId: durable.grantId, provider: input.provider, actor: admin, tokenType: tokenData.tokenType,
         expiresAt: tokenData.expiresAt, grantExpiresAt: durable.expiresAt,
-        hasRefreshToken: Boolean(tokenData.refreshToken), grantedScopes, scopes: grantedScopes,
-        additionalCredentialsRequired: input.provider.additionalCredentialsRequired,
-        resourceDiscoveryKind: input.provider.resourceDiscoveryKind, stateStoreDurability: this.grantDurability,
+        hasRefreshToken: Boolean(tokenData.refreshToken), grantedScopes, stateStoreDurability: this.grantDurability,
       });
     }
     const grant = this.pendingGrants.create({
@@ -482,13 +439,10 @@ export class OAuthAuthorizationFlowService {
         oauthClientId: config.clientId, oauthConfigSource: config.source ?? 'deployment',
       },
     });
-    return Object.freeze({
-      grantId: grant.grantId, connectorId: input.provider.connectorId, providerFamily: input.provider.providerFamily,
-      workspaceId: admin.workspaceId, actorUserId: admin.userId, tokenType: tokenData.tokenType,
+    return formatOAuthPendingGrantSummary({
+      grantId: grant.grantId, provider: input.provider, actor: admin, tokenType: tokenData.tokenType,
       expiresAt: tokenData.expiresAt, grantExpiresAt: new Date(grant.expiresAtMs).toISOString(),
-      hasRefreshToken: grant.hasRefreshToken, grantedScopes, scopes: grantedScopes,
-      additionalCredentialsRequired: input.provider.additionalCredentialsRequired,
-      resourceDiscoveryKind: input.provider.resourceDiscoveryKind, stateStoreDurability: this.grantDurability,
+      hasRefreshToken: grant.hasRefreshToken, grantedScopes, stateStoreDurability: this.grantDurability,
     });
   }
 

@@ -1,3 +1,4 @@
+import type { LineItemDraftInput } from '../../domain/revenue/revenue-w1';
 import {
   DEFAULT_ATTRIBUTION_WINDOW_DAYS,
   ORDER_SOURCE_SYSTEMS,
@@ -10,6 +11,7 @@ import {
   type RevenueIntelligenceWindow,
 } from '../../domain/revenue/revenue.types';
 import { RevenueContinuityError } from '../../ports/revenue-continuity';
+import { parseLineItemInputs, resolveIdempotencyKey } from './revenue-w1-validation';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const CURRENCY_RE = /^[A-Z]{3}$/;
@@ -19,7 +21,7 @@ const ENTRY_KIND_SET = new Set<string>(PAYMENT_ENTRY_KINDS);
 const PAYMENT_METHOD_SET = new Set<string>(PAYMENT_METHODS);
 const WINDOW_SET = new Set<string>(REVENUE_INTELLIGENCE_WINDOWS);
 
-function assertRecord(value: unknown, label: string): Record<string, unknown> {
+export function assertRecord(value: unknown, label: string): Record<string, unknown> {
   if (!value || typeof value !== 'object' || Array.isArray(value)) {
     throw new RevenueContinuityError('INPUT_INVALID', 400, `${label} must be a JSON object`);
   }
@@ -33,12 +35,12 @@ export function assertRevenueUuid(value: unknown, field: string): string {
   return value.trim().toLowerCase();
 }
 
-function parseOptionalUuid(value: unknown, field: string): string | null {
+export function parseOptionalUuid(value: unknown, field: string): string | null {
   if (value === undefined || value === null || value === '') return null;
   return assertRevenueUuid(value, field);
 }
 
-function parseBoundedText(
+export function parseBoundedText(
   value: unknown,
   field: string,
   opts: { required: boolean; min?: number; max: number; allowNewlines?: boolean },
@@ -76,7 +78,7 @@ function parseBoundedText(
   return trimmed;
 }
 
-function parseCurrency(value: unknown, fallback?: string): string {
+export function parseCurrency(value: unknown, fallback?: string): string {
   if (value === undefined || value === null || value === '') {
     if (fallback) return fallback;
     throw new RevenueContinuityError('INPUT_INVALID', 400, 'currency is required');
@@ -91,7 +93,7 @@ function parseCurrency(value: unknown, fallback?: string): string {
   return normalized;
 }
 
-function parseNonNegativeSafeInt(value: unknown, field: string, min: number): number {
+export function parseNonNegativeSafeInt(value: unknown, field: string, min: number): number {
   if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < min) {
     throw new RevenueContinuityError(
       'INPUT_INVALID',
@@ -102,7 +104,7 @@ function parseNonNegativeSafeInt(value: unknown, field: string, min: number): nu
   return value;
 }
 
-function parseOptionalIsoDate(value: unknown, field: string): string | null {
+export function parseOptionalIsoDate(value: unknown, field: string): string | null {
   if (value === undefined || value === null || value === '') return null;
   if (typeof value !== 'string') {
     throw new RevenueContinuityError('INPUT_INVALID', 400, `${field} must be an ISO-8601 timestamp string`);
@@ -115,21 +117,39 @@ function parseOptionalIsoDate(value: unknown, field: string): string | null {
 }
 
 export interface ValidatedCreateOrderBody {
-  readonly leadId: string;
+  readonly leadId: string | null;
   readonly dealId: string | null;
   readonly customerId: string | null;
   readonly externalOrderRef: string | null;
   readonly sourceSystem: OrderSourceSystem;
-  readonly grossAmountMinor: number;
-  readonly currency: string;
+  readonly grossAmountMinor?: number;
+  readonly currency: string | null;
+  readonly discountMinor: number;
+  readonly lines?: readonly LineItemDraftInput[];
+  readonly idempotencyKey: string | null;
   readonly notes: string | null;
 }
 
-export function validateCreateOrderBody(raw: unknown): ValidatedCreateOrderBody {
+export function validateCreateOrderBody(
+  raw: unknown,
+  headerIdempotencyKey?: string,
+): ValidatedCreateOrderBody {
   const obj = assertRecord(raw, 'request body');
-  const leadId = assertRevenueUuid(obj.leadId, 'leadId');
+  const leadId = parseOptionalUuid(obj.leadId, 'leadId');
   const dealId = parseOptionalUuid(obj.dealId, 'dealId');
   const customerId = parseOptionalUuid(obj.customerId, 'customerId');
+
+  if (!leadId && !customerId) {
+    throw new RevenueContinuityError(
+      'INPUT_INVALID',
+      400,
+      'Either leadId or customerId is required to create an order',
+    );
+  }
+  if (!leadId && dealId) {
+    throw new RevenueContinuityError('INPUT_INVALID', 400, 'dealId requires leadId');
+  }
+
   const externalOrderRef = parseBoundedText(obj.externalOrderRef, 'externalOrderRef', {
     required: false,
     max: 256,
@@ -144,8 +164,40 @@ export function validateCreateOrderBody(raw: unknown): ValidatedCreateOrderBody 
     );
   }
 
-  const grossAmountMinor = parseNonNegativeSafeInt(obj.grossAmountMinor, 'grossAmountMinor', 0);
-  const currency = parseCurrency(obj.currency, 'VND');
+  const lines = parseLineItemInputs(obj.lines, false);
+  let grossAmountMinor: number | undefined;
+  let currency: string | null;
+  let discountMinor = 0;
+
+  if (lines) {
+    if (obj.grossAmountMinor !== undefined && obj.grossAmountMinor !== null) {
+      throw new RevenueContinuityError(
+        'INPUT_INVALID',
+        400,
+        'grossAmountMinor is computed server-side from catalog line items',
+      );
+    }
+    discountMinor =
+      obj.discountMinor === undefined || obj.discountMinor === null
+        ? 0
+        : parseNonNegativeSafeInt(obj.discountMinor, 'discountMinor', 0);
+    currency =
+      obj.currency === undefined || obj.currency === null || obj.currency === ''
+        ? null
+        : parseCurrency(obj.currency);
+  } else {
+    grossAmountMinor = parseNonNegativeSafeInt(obj.grossAmountMinor, 'grossAmountMinor', 0);
+    currency = parseCurrency(obj.currency, 'VND');
+    if (obj.discountMinor !== undefined && obj.discountMinor !== null && obj.discountMinor !== 0) {
+      throw new RevenueContinuityError(
+        'INPUT_INVALID',
+        400,
+        'discountMinor is only supported on itemized orders with lines',
+      );
+    }
+  }
+
+  const idempotencyKey = resolveIdempotencyKey(headerIdempotencyKey, obj.idempotencyKey);
   const notes = parseBoundedText(obj.notes, 'notes', {
     required: false,
     max: 2000,
@@ -158,8 +210,11 @@ export function validateCreateOrderBody(raw: unknown): ValidatedCreateOrderBody 
     customerId,
     externalOrderRef,
     sourceSystem: rawSource as OrderSourceSystem,
-    grossAmountMinor,
+    ...(grossAmountMinor !== undefined ? { grossAmountMinor } : {}),
     currency,
+    discountMinor,
+    ...(lines ? { lines } : {}),
+    idempotencyKey,
     notes,
   });
 }
@@ -171,9 +226,13 @@ export interface ValidatedRecordPaymentBody {
   readonly paymentMethod: PaymentMethod;
   readonly evidenceRef: string;
   readonly occurredAt: string | null;
+  readonly idempotencyKey: string | null;
 }
 
-export function validateRecordPaymentBody(raw: unknown): ValidatedRecordPaymentBody {
+export function validateRecordPaymentBody(
+  raw: unknown,
+  headerIdempotencyKey?: string,
+): ValidatedRecordPaymentBody {
   const obj = assertRecord(raw, 'request body');
 
   if (typeof obj.entryKind !== 'string' || !ENTRY_KIND_SET.has(obj.entryKind)) {
@@ -197,6 +256,7 @@ export function validateRecordPaymentBody(raw: unknown): ValidatedRecordPaymentB
     max: 512,
   })!;
   const occurredAt = parseOptionalIsoDate(obj.occurredAt, 'occurredAt');
+  const idempotencyKey = resolveIdempotencyKey(headerIdempotencyKey, obj.idempotencyKey);
 
   return Object.freeze({
     entryKind: obj.entryKind as PaymentEntryKind,
@@ -205,6 +265,7 @@ export function validateRecordPaymentBody(raw: unknown): ValidatedRecordPaymentB
     paymentMethod: obj.paymentMethod as PaymentMethod,
     evidenceRef,
     occurredAt,
+    idempotencyKey,
   });
 }
 

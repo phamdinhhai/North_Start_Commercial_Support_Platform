@@ -10,6 +10,7 @@ import type {
   ExchangedOAuthGrantPayload,
   ExchangedOAuthGrantRecord,
   ExchangedOAuthGrantStore,
+  PersistedGrantSideEffectInput,
 } from '../../ports/exchanged-oauth-grant';
 
 const MIN_CLAIM_TTL_MS = 1_000;
@@ -27,6 +28,11 @@ type Row = {
   ciphertext: Buffer | null;
   version: number;
   status: ExchangedOAuthGrantRecord['status'];
+  claim_generation: number;
+  activation_phase: ExchangedOAuthGrantRecord['activationPhase'];
+  persisted_connection_id: string | null;
+  persisted_credential_version: number | null;
+  persisted_resource_id: string | null;
   expires_at: string;
   token_expires_at: string | null;
   claim_token: string | null;
@@ -91,7 +97,7 @@ export class PgExchangedOAuthGrantStore implements ExchangedOAuthGrantStore {
     const result = await this.db.query<Row>(
       `SELECT * FROM oauth_exchanged_grant
        WHERE grant_id = $1 AND workspace_id = $2 AND actor_user_id = $3
-         AND expires_at > clock_timestamp() AND status = 'pending'`,
+         AND expires_at > clock_timestamp() AND status = 'pending' AND activation_phase = 'none'`,
       [grantId, actor.workspaceId, actor.userId],
     );
     const row = result.rows[0];
@@ -138,7 +144,8 @@ export class PgExchangedOAuthGrantStore implements ExchangedOAuthGrantStore {
       const current = await tx.query<Row>(
         `SELECT * FROM oauth_exchanged_grant
          WHERE grant_id = $1 AND workspace_id = $2 AND actor_user_id = $3
-           AND status IN ('pending', 'claimed') AND expires_at > clock_timestamp()
+           AND status IN ('pending', 'claimed') AND activation_phase IN ('none', 'claimed')
+           AND expires_at > clock_timestamp()
          FOR UPDATE`,
         [grantId, actor.workspaceId, actor.userId],
       );
@@ -162,7 +169,8 @@ export class PgExchangedOAuthGrantStore implements ExchangedOAuthGrantStore {
         `UPDATE oauth_exchanged_grant
          SET key_id = $4, ciphertext = $5, version = version + 1, updated_at = clock_timestamp()
          WHERE grant_id = $1 AND workspace_id = $2 AND actor_user_id = $3
-           AND status IN ('pending', 'claimed') AND expires_at > clock_timestamp()
+           AND status IN ('pending', 'claimed') AND activation_phase IN ('none', 'claimed')
+           AND expires_at > clock_timestamp()
          RETURNING *`,
         [grantId, actor.workspaceId, actor.userId, sealed.keyId, sealed.ciphertext],
       );
@@ -185,13 +193,45 @@ export class PgExchangedOAuthGrantStore implements ExchangedOAuthGrantStore {
        SET status = 'claimed',
            claim_token = $4,
            claim_expires_at = clock_timestamp() + $5::int * interval '1 millisecond',
+           claim_generation = claim_generation + 1,
+           activation_phase = CASE WHEN activation_phase = 'persisted' THEN 'persisted' ELSE 'claimed' END,
            version = version + 1,
            updated_at = clock_timestamp()
        WHERE grant_id = $1 AND workspace_id = $2 AND actor_user_id = $3
          AND expires_at > clock_timestamp()
-         AND (status = 'pending' OR (status = 'claimed' AND claim_expires_at < clock_timestamp()))
+         AND (status = 'pending' OR (status = 'claimed' AND claim_expires_at <= clock_timestamp()))
        RETURNING *`,
       [grantId, actor.workspaceId, actor.userId, claimToken, ttlMs],
+    );
+    if (!result.rows[0]) throw new Error('OAUTH_GRANT_CLAIM_CONFLICT');
+    return this.toPublicRecord(result.rows[0]);
+  }
+
+  async recordPersistedSideEffect(
+    actor: AuthContext,
+    grantId: string,
+    claimToken: string,
+    input: PersistedGrantSideEffectInput,
+  ): Promise<ExchangedOAuthGrantRecord> {
+    const connectionId = input.connectionId.trim();
+    const resourceId = input.resourceId.trim();
+    if (!connectionId || !resourceId || !Number.isSafeInteger(input.credentialVersion) || input.credentialVersion < 1) {
+      throw new Error('OAUTH_GRANT_CHECKPOINT_INVALID');
+    }
+    const result = await this.db.query<Row>(
+      `UPDATE oauth_exchanged_grant
+       SET activation_phase = 'persisted',
+           persisted_connection_id = $5,
+           persisted_credential_version = $6,
+           persisted_resource_id = $7,
+           version = version + 1,
+           updated_at = clock_timestamp()
+       WHERE grant_id = $1 AND workspace_id = $2 AND actor_user_id = $3
+         AND status = 'claimed' AND claim_token = $4
+         AND activation_phase = 'claimed'
+         AND claim_expires_at > clock_timestamp() AND expires_at > clock_timestamp()
+       RETURNING *`,
+      [grantId, actor.workspaceId, actor.userId, claimToken, connectionId, input.credentialVersion, resourceId],
     );
     if (!result.rows[0]) throw new Error('OAUTH_GRANT_CLAIM_CONFLICT');
     return this.toPublicRecord(result.rows[0]);
@@ -206,6 +246,7 @@ export class PgExchangedOAuthGrantStore implements ExchangedOAuthGrantStore {
     const result = await this.db.query<Row>(
       `UPDATE oauth_exchanged_grant
        SET status = 'completed',
+           activation_phase = 'completed',
            ciphertext = NULL,
            claim_token = NULL,
            claim_expires_at = NULL,
@@ -214,6 +255,7 @@ export class PgExchangedOAuthGrantStore implements ExchangedOAuthGrantStore {
            updated_at = clock_timestamp()
        WHERE grant_id = $1 AND workspace_id = $2 AND actor_user_id = $3
          AND status = 'claimed' AND claim_token = $5
+         AND (persisted_connection_id IS NULL OR persisted_connection_id = $4)
          AND claim_expires_at > clock_timestamp() AND expires_at > clock_timestamp()
        RETURNING *`,
       [grantId, actor.workspaceId, actor.userId, activationResultRef, claimToken],
@@ -225,7 +267,12 @@ export class PgExchangedOAuthGrantStore implements ExchangedOAuthGrantStore {
   async release(actor: AuthContext, grantId: string, claimToken: string): Promise<void> {
     await this.db.query(
       `UPDATE oauth_exchanged_grant
-       SET status = 'pending', claim_token = NULL, claim_expires_at = NULL, version = version + 1, updated_at = clock_timestamp()
+       SET status = 'pending',
+           claim_token = NULL,
+           claim_expires_at = NULL,
+           activation_phase = CASE WHEN activation_phase = 'claimed' THEN 'none' ELSE activation_phase END,
+           version = version + 1,
+           updated_at = clock_timestamp()
        WHERE grant_id = $1 AND workspace_id = $2 AND actor_user_id = $3
          AND status = 'claimed' AND claim_token = $4`,
       [grantId, actor.workspaceId, actor.userId, claimToken],
@@ -235,21 +282,43 @@ export class PgExchangedOAuthGrantStore implements ExchangedOAuthGrantStore {
   async cancel(actor: AuthContext, grantId: string): Promise<ExchangedOAuthGrantRecord> {
     const result = await this.db.query<Row>(
       `UPDATE oauth_exchanged_grant
-       SET status = 'cancelled', ciphertext = NULL, claim_token = NULL, claim_expires_at = NULL, version = version + 1, updated_at = clock_timestamp()
+       SET status = 'cancelled',
+           activation_phase = 'cancelled',
+           ciphertext = NULL,
+           claim_token = NULL,
+           claim_expires_at = NULL,
+           version = version + 1,
+           updated_at = clock_timestamp()
        WHERE grant_id = $1 AND workspace_id = $2 AND actor_user_id = $3
          AND status IN ('pending', 'claimed')
+         AND activation_phase IN ('none', 'claimed')
        RETURNING *`,
       [grantId, actor.workspaceId, actor.userId],
     );
-    if (!result.rows[0]) throw new Error('OAUTH_GRANT_NOT_CANCELLABLE');
+    if (!result.rows[0]) {
+      const existing = await this.db.query<{ activation_phase: string }>(
+        `SELECT activation_phase FROM oauth_exchanged_grant
+         WHERE grant_id = $1 AND workspace_id = $2 AND actor_user_id = $3`,
+        [grantId, actor.workspaceId, actor.userId],
+      );
+      if (existing.rows[0]?.activation_phase === 'persisted') {
+        throw new Error('OAUTH_GRANT_ALREADY_COMMITTED');
+      }
+      throw new Error('OAUTH_GRANT_NOT_CANCELLABLE');
+    }
     return this.toPublicRecord(result.rows[0]);
   }
 
   async scrubExpired(): Promise<number> {
     const result = await this.db.query(
       `UPDATE oauth_exchanged_grant
-       SET status = 'expired', ciphertext = NULL, claim_token = NULL, claim_expires_at = NULL,
-           version = version + 1, updated_at = clock_timestamp()
+       SET status = 'expired',
+           activation_phase = 'expired',
+           ciphertext = NULL,
+           claim_token = NULL,
+           claim_expires_at = NULL,
+           version = version + 1,
+           updated_at = clock_timestamp()
        WHERE expires_at <= clock_timestamp() AND status IN ('pending', 'claimed')`,
     );
     return result.rowCount ?? 0;
@@ -269,6 +338,14 @@ export class PgExchangedOAuthGrantStore implements ExchangedOAuthGrantStore {
       executionMode: row.execution_mode,
       version: Number(row.version),
       status: row.status,
+      claimGeneration: Number(row.claim_generation ?? 0),
+      activationPhase: row.activation_phase ?? 'none',
+      persistedConnectionId: row.persisted_connection_id ?? null,
+      persistedCredentialVersion:
+        row.persisted_credential_version === null || row.persisted_credential_version === undefined
+          ? null
+          : Number(row.persisted_credential_version),
+      persistedResourceId: row.persisted_resource_id ?? null,
       expiresAt: new Date(row.expires_at).toISOString(),
       tokenExpiresAt: row.token_expires_at ? new Date(row.token_expires_at).toISOString() : null,
       claimToken: null,

@@ -158,7 +158,7 @@ export async function queryDuplicateCandidates(
   return candidates;
 }
 
-const SALES_LEAD_ACCESS_EXISTS = (leadAlias: string, workspaceExpr: string, actorParam: string) => `(
+export const SALES_LEAD_ACCESS_EXISTS = (leadAlias: string, workspaceExpr: string, actorParam: string) => `(
   ${leadAlias}.owner_user_id = ${actorParam}
   OR EXISTS (
     SELECT 1 FROM pilot_work_item wi

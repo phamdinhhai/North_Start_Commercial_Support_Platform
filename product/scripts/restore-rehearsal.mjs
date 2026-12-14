@@ -67,8 +67,10 @@ export const RESTORE_TABLES = Object.freeze([
   // Migration 055–056: alters attention_sla_policy_revision & pilot_work_item (both covered above)
   // Migrations 057 & 059: append-only product price revision history
   'crm_product_price_revision',
-  // Migrations 060 & 061: encrypted exchanged OAuth grant custody & hardening
+  // Migrations 060, 061 & 065: encrypted exchanged OAuth grant custody, hardening & crash fence
   'oauth_exchanged_grant',
+  // Migration 064: CCX W1 direct order line items & versioned quotes
+  'crm_order_line_item', 'crm_quote', 'crm_quote_line_item',
 ]);
 
 export const RESEARCH_CAPTURE_SCOPE = Object.freeze({

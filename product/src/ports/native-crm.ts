@@ -192,10 +192,12 @@ export interface ListDealsStoreQuery {
   readonly leadId?: string;
   readonly branchId?: string;
   readonly subStatusCategory?: CrmSubStatusCategory;
+  readonly authorizedSalesUserId?: string;
 }
 
 export interface NativeCrmStore {
   readonly supportsScopedCustomerList?: boolean;
+  readonly supportsScopedDealList?: boolean;
   getWorkspaceProfile(workspaceId: string): Promise<CrmWorkspaceProfile | null>;
   saveWorkspaceProfile(input: SaveWorkspaceProfileStoreInput): Promise<CrmWorkspaceProfile>;
 

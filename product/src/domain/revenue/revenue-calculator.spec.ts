@@ -136,12 +136,17 @@ describe('revenue-calculator (I-08, I-05, ADR-008)', () => {
       externalOrderRef: null,
       sourceSystem: 'native_crm',
       orderStatus: 'paid',
+      orderModel: 'legacy_gross',
+      subtotalMinor: null,
+      discountMinor: 0,
       grossAmountMinor: 5_800_000,
       currency: 'VND',
+      quoteId: null,
       notes: null,
       createdBy: 'u-1',
       createdAt: '2026-12-01T00:00:00.000Z',
       updatedAt: '2026-12-01T01:00:00.000Z',
+      lineItems: [],
       payments: [
         makePayment({
           orderId: 'ord-vnd',
