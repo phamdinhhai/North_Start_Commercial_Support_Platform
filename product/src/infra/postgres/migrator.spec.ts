@@ -107,6 +107,7 @@ describe('Migrator — PH3 T3-08', () => {
       '055_attention_exact_warning_seconds',
       '056_automation_occurrence_integrity',
       '057_crm_product_price_history',
+      '059_crm_product_price_history_integrity',
     ]);
     expect(files.every((m) => m.up.length > 0 && m.down.length > 0)).toBe(true);
 

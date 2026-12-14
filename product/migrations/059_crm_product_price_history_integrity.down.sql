@@ -1,0 +1,5 @@
+DROP TRIGGER IF EXISTS crm_product_price_revision_no_truncate ON crm_product_price_revision;
+DROP TRIGGER IF EXISTS crm_product_price_revision_immutable ON crm_product_price_revision;
+DROP FUNCTION IF EXISTS crm_product_price_revision_append_only();
+ALTER TABLE crm_product_price_revision
+  DROP CONSTRAINT IF EXISTS crm_product_price_revision_workspace_product_fk;
