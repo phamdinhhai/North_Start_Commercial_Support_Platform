@@ -331,11 +331,26 @@ suite('PgRevenueContinuityStore PostgreSQL integration (migration 049)', () => {
       utterance: 'Order causal test', speaker: 'customer', connection: 'crm-manual',
       externalRecordId: `ext-${randomUUID()}`, isSynthetic: false,
     });
+    await crmStore.upsertLeadExtension({
+      workspaceId: ws, leadId: lead.lead.id, intakeMode: 'manual_capture', sourceChannel: 'pancake',
+      conversationId: null, connectionId: null, phoneNormalized: null, phoneMasked: null,
+      emailNormalized: null, emailMasked: null, customFieldValues: {}, isSynthetic: false, actorId: 'sales-1',
+    });
     const order = await store.createOrder({
       workspaceId: ws, leadId: lead.lead.id, dealId: null, customerId: null,
       externalOrderRef: 'ORD-CAUSAL', sourceSystem: 'native_crm', grossAmountMinor: 100_000,
       currency: 'VND', notes: null, actorId: 'sales-1',
     });
+    // Seed corroborated payment + refund so revenue intelligence treats order as CORROBORATED (net 40_000)
+    await db.query(
+      `INSERT INTO crm_payment_evidence (
+         id, workspace_id, order_id, entry_kind, amount_minor, currency,
+         payment_method, verification_status, evidence_ref, recorded_by, verified_by, verified_at, version
+       ) VALUES
+         (gen_random_uuid(), $1, $2::uuid, 'payment', 100000, 'VND', 'bank_transfer', 'corroborated', 'SEED-P', 'sales-1', 'mgr-1', now(), 2),
+         (gen_random_uuid(), $1, $2::uuid, 'refund', 60000, 'VND', 'bank_transfer', 'corroborated', 'SEED-R', 'sales-1', 'mgr-1', now(), 2)`,
+      [ws, order.id],
+    );
 
     // 1. Insert two rows with IDENTICAL computed_at where later revision_seq=2 has a LEXICOGRAPHICALLY SMALLER UUID than revision_seq=1
     const fixedTs = '2026-12-14T10:00:00.000Z';
@@ -349,7 +364,7 @@ suite('PgRevenueContinuityStore PostgreSQL integration (migration 049)', () => {
          window_days, corroborated_revenue_minor, currency, status, unknown_reason, revision_seq, computed_at
        ) VALUES
          ($1::uuid,$4,$5::uuid,$6::uuid,$7,'pancake','pancake',NULL,30,100000,'VND','attributed',NULL,NULL,$8::timestamptz),
-         ($2::uuid,$4,$5::uuid,$6::uuid,$7,'pancake','pancake',NULL,30,100000,'VND','attributed',NULL,1,$8::timestamptz),
+         ($2::uuid,$4,$5::uuid,$6::uuid,$7,'meta','meta',NULL,30,100000,'VND','attributed',NULL,1,$8::timestamptz),
          ($3::uuid,$4,$5::uuid,$6::uuid,$7,'pancake','pancake',NULL,30,40000,'VND','attributed',NULL,2,$8::timestamptz)`,
       [legacyUuid, highUuid, lowUuid, ws, order.id, lead.lead.id, ATTRIBUTION_MODEL_VERSION, fixedTs],
     );
@@ -371,14 +386,15 @@ suite('PgRevenueContinuityStore PostgreSQL integration (migration 049)', () => {
 
     const intel = await store.getRevenueIntelligence({ workspaceId: ws, window: 'all' });
     expect(intel.acquisitionToRevenue.find((r) => r.channel === 'pancake')?.lastTouchVerifiedByCurrency).toEqual({ VND: 40_000 });
+    expect(intel.acquisitionToRevenue.find((r) => r.channel === 'meta')).toBeUndefined();
 
     // 2. Concurrent corroborations serialize under crm_order FOR UPDATE and allocate strictly monotonic revision_seq (3, 4)
     const p1 = await store.recordPaymentEvidence({
-      workspaceId: ws, orderId: order.id, entryKind: 'payment', amountMinor: 60_000, currency: 'VND',
+      workspaceId: ws, orderId: order.id, entryKind: 'payment', amountMinor: 30_000, currency: 'VND',
       paymentMethod: 'bank_transfer', evidenceRef: 'REF-1', occurredAt: null, actorId: 'sales-1',
     });
     const p2 = await store.recordPaymentEvidence({
-      workspaceId: ws, orderId: order.id, entryKind: 'payment', amountMinor: 40_000, currency: 'VND',
+      workspaceId: ws, orderId: order.id, entryKind: 'payment', amountMinor: 30_000, currency: 'VND',
       paymentMethod: 'bank_transfer', evidenceRef: 'REF-2', occurredAt: null, actorId: 'sales-1',
     });
     const [c1, c2] = await Promise.all([
