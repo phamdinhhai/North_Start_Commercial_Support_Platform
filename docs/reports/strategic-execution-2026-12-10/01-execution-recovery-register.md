@@ -279,3 +279,11 @@ Owners here are **lane roles**, not invented individual assignees. Assignment id
 - TikTok native reporting is an implemented fixture/native slice with advertiser context, campaign/ad group/ad pagination, bounded parsing, currency/timezone/date validation, credential fencing and idempotent Ads admission. Focused application tests pass 4/4. PostgreSQL integration remains hosted-CI dependent. Universal MCP reporting remains REPORTING_NOT_SUPPORTED.
 - Durable pending OAuth is not closed. OAuth state custody is encrypted PostgreSQL and single-consume, but exchanged access/refresh tokens and discovered resources remain process-local in PendingOAuthGrantStore/PendingMcpGrantStore. No fake durable store was added.
 - R4 direction keeps Pancake exact transport bounded but G4 remains blocked on official OpenAPI retrieval/parameter semantics and recorded OD-04. Global ECD-02 remains OPEN, paid AI disabled, provider mutations unauthorized and production NO-GO.
+
+## R4.1 implementation checkpoint — 2026-12-14
+
+- Candidate code is `dac127db053326cfb498ed10407ee5893ba56ed8` on `candidate/strategic-r4-commercial`. The TikTok MCP adapter is integrated into the existing Universal MCP → Ads destination path.
+- TikTok MCP now performs advertiser discovery/resource fencing, read-only tool allowlisting, campaign daily report calls, bounded pagination (4 pages × 100 rows), date/currency/timezone validation, provider-error and duplicate rejection, sync-grant rechecks, credential-version fencing, checkpoint leasing, binding admission and Ads `persistBatch` readback.
+- Focused local validation is typecheck plus 8 TikTok/Universal MCP tests. Hosted CI is [49195531092](https://github.com/phamdinhhai/North_Start_Commercial_Support_Platform/actions/runs/49195531092) and remains the authoritative full PostgreSQL/browser gate for this successor.
+- Durable exchanged OAuth grant custody is not implemented. Pre-exchange OAuth state remains PostgreSQL-encrypted and single-consume, while exchanged access/refresh payloads and discovered resources remain process-local. This is an engineering blocker for OAuth live qualification, not an external provider blocker.
+- Runtime remains on `b110d40` with provider execution disabled because local capacity is approximately 6.6 GiB on C. No runtime rebuild, migration or live credential action was performed.
