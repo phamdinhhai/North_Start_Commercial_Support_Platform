@@ -77,4 +77,15 @@
 2. **Automatic Expiry:** Once `expiresAt` passes, all scoped live calls automatically fail closed with `ALLOWLIST_EXPIRED`.
 3. **Instant Kill-Switch (< 10 seconds):** Remove `PROVIDER_READ_PILOT_ALLOWLIST_JSON` from `runtime.env` and restart the local API/worker daemon, OR click **Thu hồi kết nối** in North Start UI (immediately revokes the stored credential version and halts all sync jobs while preserving historical CRM records).
 4. **Owner Approval Prompt (Reply with 1 line):**
-   - Example: *"Duyệt Option B (promote bản H2+Enablement sau backup & rehearsal) và bật scoped read-only pilot trên `ws-pilot-owner` cho Wave `P0-A` (Page ID: `...`) [hoặc `P0-A..E`], hết hạn `2026-12-29T16:59:59Z`."*
+   - Example: *"Duyệt bật scoped read-only pilot trên workspace sạch `owner-live-commercial` (hoặc `ws-pilot-owner`) cho Wave `P0-A` Pancake Chat (`allowedPageIds: ["<PAGE_ID>"]`, `maxConversations: 25`, `maxMessages: 20`) [hoặc `P0-A..E`], hết hạn `2026-12-29T16:59:59Z`."*
+
+---
+
+## 5. Post-Option-B Promotion Addendum (2026-12-15 — Live Runtime Verified)
+
+- **Option B Promotion Status:** **COMPLETED & LIVE-VERIFIED** on `http://127.0.0.1:3000/v1/app/` using exact immutable SHA `c19f4bdd95d0daf13db84374a3425e15808587c7` (`67` migrations, head `068`, rollback `D:\ns-runtime\releases\ac46ae136f3c\` preserved). Option A is now superseded.
+- **Recommended Dedicated Live Workspace (§11):** Keep live external business data strictly isolated from synthetic demo workspaces (`owner-demo-general-sales`, `owner-demo-education-telesales`) and historical pilot records (`ws-pilot-owner`) by provisioning a **clean dedicated live workspace `owner-live-commercial`** (with its own ADR-009 workspace HMAC digest key and `owner@northstart.local` as `admin`) upon Owner sign-off.
+- **Resource-Scoped Enforcement & Live Acceptance Gates (`G-CONNECT-01..13`):**
+  - Every allowlist entry enforces exact `workspaceId`, exact `connectorIds`, read-only `operations` (`read`, `discover`, `validate`, `sync`), explicit ISO-8601 `expiresAt`, and (for Pancake Chat) server-side `allowedPageIds`, `maxConversations` (`1..100`), `maxMessages` (`1..50`).
+  - Before any connector moves from `0/17` to live-verified, it must pass real readback into canonical North Start storage (`G-CONNECT-01..13`: UI setup -> encrypted credential custody -> real discovery -> bounded read-only sync -> canonical readback -> revocation stops further sync while preserving history).
+  - **Current Status:** `PROVIDER_EXECUTION_MODE=disabled`, `PROVIDER_READ_PILOT_ALLOWLIST_JSON` unset, **`0/17` live-verified**, zero unauthorized outbound calls.

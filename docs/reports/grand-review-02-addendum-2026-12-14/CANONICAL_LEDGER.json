@@ -1,6 +1,6 @@
 {
-  "ledgerVersion": "GRAND-REVIEW-02-ADDENDUM-2026-12-15-H2-AGENTIC-OPS",
-  "generatedAt": "2026-12-15T06:28:00Z",
+  "ledgerVersion": "GRAND-REVIEW-02-ADDENDUM-2026-12-15-OPTION-B-PROMOTED",
+  "generatedAt": "2026-12-15T12:20:00Z",
   "timezone": "Asia/Ho_Chi_Minh",
   "anchors": {
     "playbookRef": "2559ffe337771f00790427d8958f9a4b94f68746",
@@ -100,23 +100,44 @@
         "OD06-FABRICATED-GPT4O-MINI-BENCHMARK"
       ]
     },
+    "optionBVerifiedAndPromotedAnchor": {
+      "branch": "candidate/gr02-trains-ad-batch3",
+      "sha": "c19f4bdd95d0daf13db84374a3425e15808587c7",
+      "supersedingDraftPr": "https://github.com/phamdinhhai/North_Start_Commercial_Support_Platform/pull/9",
+      "ciRuns": [
+        "https://github.com/phamdinhhai/North_Start_Commercial_Support_Platform/actions/runs/49519491529",
+        "https://github.com/phamdinhhai/North_Start_Commercial_Support_Platform/actions/runs/49519501781"
+      ],
+      "ciStatus": "4/4 PASS (push + pull_request)",
+      "migrationPairs": 67,
+      "migrationHead": "068_h2_durable_agent_runtime_and_proposals",
+      "absentMigrationNumbers": ["058"],
+      "promotedToLocalRuntimeAt": "2026-12-15T11:56:21Z",
+      "deliverablesDir": "docs/reports/option-b-owner-experience-2026-12-15/"
+    },
     "liveOwnerRuntime": {
-      "sha": "ac46ae136f3c3a2986ed95fef195396027044ef2",
-      "previousRollbackSha": "307ab0e907388d07e7fe0299a3abf5cf75cdde49",
-      "previousRollbackReleasePath": "D:/ns-runtime/releases/307ab0e90738",
-      "prePromotionBackupFile": "D:/ns-backups/h1-promote-20261215/north_start_op_pre067.sql",
-      "prePromotionBackupSha256": "DCBDF48465435CB9E945F57F0D48BEF5724E7D057855369C2022CE7ECF831775",
-      "releaseBundlePath": "D:/ns-runtime/releases/ac46ae136f3c",
+      "sha": "c19f4bdd95d0daf13db84374a3425e15808587c7",
+      "previousRollbackSha": "ac46ae136f3c3a2986ed95fef195396027044ef2",
+      "previousRollbackReleasePath": "D:/ns-runtime/releases/ac46ae136f3c",
+      "historicalRollbackSha": "307ab0e907388d07e7fe0299a3abf5cf75cdde49",
+      "historicalRollbackReleasePath": "D:/ns-runtime/releases/307ab0e90738",
+      "prePromotionBackupFile": "D:/ns-backups/option-b-promote-20261215/north_start_op_pre068.sql",
+      "prePromotionBackupSha256": "7CF6BF90196A9AA68A6F1832B4B73A4CBD131B8E27351D27E81162BD24CAFE0A",
+      "releaseBundlePath": "D:/ns-runtime/releases/c19f4bdd95d0",
+      "frontendIndexHtmlSha256": "d3cabf8c6d9c4e0a221bb3891471b1af5c190e87938c772f50b2e952b9ca5e25",
+      "migrationsManifestSha256": "9493583d40a833595615440c6d959b96853b8db0a9e66b601dc54349e4f1b2d",
       "isolatedFromDevWorktree": true,
-      "readinessStatus": "200 OK (migrations: ok, store: postgres durable, latencyMs: 19)",
-      "appliedMigrations": 66,
-      "migrationHead": "067_ai_budget_and_automation_action_index",
-      "openWorkItemsUnchanged": 1253,
-      "governedActionStateRowsBackfilled": 3,
+      "readinessStatus": "200 OK (migrations: ok, store: postgres durable, latencyMs: 1)",
+      "appliedMigrations": 67,
+      "migrationHead": "068_h2_durable_agent_runtime_and_proposals",
+      "syntheticDemoWorkspaces": [
+        "owner-demo-general-sales",
+        "owner-demo-education-telesales"
+      ],
+      "historicalDuplicateWorkItemsUntouched": true,
       "apiUrl": "http://127.0.0.1:3000/v1/app/",
       "pgTarget": "127.0.0.1:55460/north_start_op",
       "keycloakUrl": "http://127.0.0.1:8081",
-      "keycloakStatus": "healthy (Up 13 hours)",
       "providerExecutionMode": "disabled",
       "modelProviderMode": "disabled"
     }
@@ -158,8 +179,8 @@
     "hubspot": "DEFERRED",
     "outboundProviderWrites": "PROHIBITED",
     "od03OperationalApply": "NOT_AUTHORIZED",
-    "migration067OperationalStatus": "PROMOTED_AND_LIVE_VERIFIED_ON_ac46ae1",
-    "migration068OperationalStatus": "CANDIDATE_ONLY_NOT_PROMOTED"
+      "migration067OperationalStatus": "PROMOTED_AND_LIVE_VERIFIED_ON_ac46ae1",
+      "migration068OperationalStatus": "PROMOTED_AND_LIVE_VERIFIED_ON_c19f4bd"
   },
   "parentBacklogCount": 66,
   "canonicalFindingsCount": {
