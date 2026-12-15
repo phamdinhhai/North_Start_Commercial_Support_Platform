@@ -3,7 +3,7 @@ import {HttpError,type AuthProvider,type DataProvider} from 'ra-core';
 import {formatRoleLabel,isRawUuid} from '@/design-system/terminology';
 
 export interface RuntimeIdentity {version:string;deploymentMode:string;authMode:string;providerExecutionMode?:string;dataClassification?:string;buildSource?:string;buildSha?:string;builtAt?:string}
-export interface Session {authenticated:boolean;hasMembership?:boolean;pendingInvitationEligible?:boolean;invitationReady?:boolean;preMembershipIdentity?:{issuer:string;subject:string;email?:string;emailVerified?:boolean};csrfToken?:string;loginAvailable?:boolean;syntheticOnly?:boolean;sourceIntegration?:boolean;scopedPancakeInbox?:boolean;runtime?:RuntimeIdentity;context?:{workspaceId:string;workspaceName?:string;userId:string;role:string;displayName?:string}}
+export interface Session {authenticated:boolean;hasMembership?:boolean;pendingInvitationEligible?:boolean;invitationReady?:boolean;preMembershipIdentity?:{issuer:string;subject:string;email?:string;emailVerified?:boolean};csrfToken?:string;loginAvailable?:boolean;syntheticOnly?:boolean;sourceIntegration?:boolean;scopedPancakeInbox?:boolean;distributionEnabled?:boolean;runtime?:RuntimeIdentity;context?:{workspaceId:string;workspaceName?:string;userId:string;role:string;displayName?:string}}
 export interface LeadRecord {id:string;leadId:string;displayName:string;status:string;ownerUserId?:string;version:number;isSynthetic?:boolean;currentContext?:string|null;[key:string]:unknown}
 export interface LeadDetail {version:number;isSynthetic:boolean;sourceEnvelopeId?:string;currentContext:string|null|{text:string};lead:{id:string;displayName:string;status:string;owner?:string;handoffRecipient?:string};workItems:Array<{id:string;action:string;status:string;actor:string;dueAt?:string;supersedesWorkId?:string;completionEvidence:string}>;outcomes:Array<{id:string;value:string;actor:string;reason:string;timestamp:string;assertionStatus?:string}>}
 let current:Session={authenticated:false};let generation=0;
@@ -16,6 +16,7 @@ export const sessionIdentity=(s:Session)=>[
   s.context?.role ?? '',
   Boolean(s.syntheticOnly),
   Boolean(s.sourceIntegration),
+  Boolean(s.distributionEnabled),
   s.runtime?.dataClassification ?? '',
   s.runtime?.providerExecutionMode ?? '',
 ].join(':');

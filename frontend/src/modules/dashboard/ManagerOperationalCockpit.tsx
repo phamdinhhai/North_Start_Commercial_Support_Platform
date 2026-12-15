@@ -160,6 +160,7 @@ export function ManagerOperationalCockpit({ counts, loading }: { counts?: Counts
     const opts = { signal: controller.signal, redirectOnForbidden: false } as const;
     setWorkload(prev => ({ ...prev, loading: true }));
 
+    const distributionActive = session.distributionEnabled !== false;
     Promise.all([
       northStart
         .request<{ items?: LeadRecord[] }>(`/v1/pilot/leads?classification=${encodeURIComponent(classification)}&limit=100`, opts)
@@ -169,14 +170,18 @@ export function ManagerOperationalCockpit({ counts, loading }: { counts?: Counts
         .request<{ items?: WorkloadWorkItem[] }>(`/v1/pilot/queue?classification=${encodeURIComponent(classification)}&limit=100`, opts)
         .then(res => res.items ?? [])
         .catch(() => [] as WorkloadWorkItem[]),
-      northStart
-        .request<DistributionProposalListResponse>('/v1/distribution/proposals?status=proposed&limit=50', opts)
-        .then(res => res.items ?? [])
-        .catch(() => null),
-      northStart
-        .request<{ items?: DistributionPolicySummary[] }>('/v1/distribution/policies', opts)
-        .then(res => res.items ?? [])
-        .catch(() => null),
+      distributionActive
+        ? northStart
+            .request<DistributionProposalListResponse>('/v1/distribution/proposals?status=proposed&limit=50', opts)
+            .then(res => res.items ?? [])
+            .catch(() => null)
+        : Promise.resolve(null),
+      distributionActive
+        ? northStart
+            .request<{ items?: DistributionPolicySummary[] }>('/v1/distribution/policies', opts)
+            .then(res => res.items ?? [])
+            .catch(() => null)
+        : Promise.resolve(null),
     ]).then(([leads, workItems, proposals, policies]) => {
       if (!alive) return;
       setWorkload({ loading: false, leads, workItems, proposals, policies });
@@ -186,7 +191,7 @@ export function ManagerOperationalCockpit({ counts, loading }: { counts?: Counts
       alive = false;
       controller.abort();
     };
-  }, [canManage, classification, generation]);
+  }, [canManage, classification, generation, session.distributionEnabled]);
 
   const staffRows = useMemo(() => {
     const userIds = new Set<string>();

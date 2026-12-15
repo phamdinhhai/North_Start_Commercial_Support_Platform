@@ -31,7 +31,7 @@ function visibilityBadge(item: DistributionProposalView) {
 }
 
 export function DistributionCenterTab() {
-  const { generation } = useSession();
+  const { session, generation } = useSession();
   const assigneeDirectory = useAssigneeDirectory();
   const [filter, setFilter] = useState<StatusFilter>('all');
   const [loading, setLoading] = useState(true);
@@ -47,6 +47,15 @@ export function DistributionCenterTab() {
     setLoading(true);
     setError('');
     setData(null);
+
+    if (session.distributionEnabled === false) {
+      setError('Tính năng Điều phối phân bổ (Distribution) hiện đang tắt trên workspace này theo chính sách OD-05.');
+      setLoading(false);
+      return () => {
+        epochRef.current += 1;
+        controller.abort();
+      };
+    }
 
     const params = new URLSearchParams({ limit: '50' });
     if (filter !== 'all') params.set('status', filter);
@@ -79,7 +88,7 @@ export function DistributionCenterTab() {
       epochRef.current += 1;
       controller.abort();
     };
-  }, [filter, revision, generation]);
+  }, [filter, revision, generation, session.distributionEnabled]);
 
   const items = data?.items ?? [];
   const activeCount = items.filter(item => item.visibilityState === 'active' && !item.isExpiredAsOfRead && !item.isStale).length;

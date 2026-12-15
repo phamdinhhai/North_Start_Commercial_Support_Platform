@@ -67,6 +67,10 @@ export function DistributionPolicyPanel() {
 
   useEffect(() => {
     if (!canManage) return;
+    if (session.distributionEnabled === false) {
+      setPolicies([]); setDisabled(true); setLoadError(''); setLoading(false);
+      return;
+    }
     const ticket = northStart.generation;
     const controller = new AbortController();
     setLoading(true); setDisabled(false); setLoadError('');
@@ -88,7 +92,7 @@ export function DistributionPolicyPanel() {
       })
       .finally(() => { if (ticket === northStart.generation) setLoading(false); });
     return () => controller.abort();
-  }, [canManage, reloadTick, generation]);
+  }, [canManage, reloadTick, generation, session.distributionEnabled]);
 
   function hydrateForm(policy: DistributionPolicyRecord, bumpRevision: boolean) {
     setPolicyId(policy.policyId);
