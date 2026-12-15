@@ -1,4 +1,4 @@
-﻿import assert from 'node:assert/strict';
+import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { expect } from '@playwright/test';
 
@@ -33,15 +33,26 @@ export async function verifyKnowledgeBrowser(admin, foreign, viewer) {
   const second = await save(1);
   assert.equal(second.document.documentId, first.document.documentId);
   assert.equal(second.revision.revisionNumber, 2);
+  assert.equal(second.document.approvalStatus, 'draft');
+
+  // GR02-G-04: Draft document must not surface in search until explicitly approved.
+  const search = async (page, term) => {
+    await page.getByRole('searchbox').fill(term);
+    await page.getByRole('button', { name: 'Tìm kiếm', exact: true }).click();
+  };
+  await search(admin, latestTerm);
+  await expect(admin.getByText('Không tìm thấy đoạn nội dung phù hợp.')).toBeVisible();
+
+  await Promise.all([
+    admin.waitForResponse((item) => new URL(item.url()).pathname === `${documentsPath}/${first.document.documentId}/approve` && item.request().method() === 'POST'),
+    admin.getByTestId('approve-knowledge-doc').click(),
+  ]);
+  await expect(admin.getByText('Đã phê duyệt tài liệu tri thức', { exact: false })).toBeVisible();
 
   await admin.reload();
   await expect(admin.getByText('Phiên bản 2 · ' + title, { exact: true })).toBeVisible();
   await expect(admin.getByText('Phiên bản 1 · ' + title, { exact: true })).toBeVisible();
 
-  const search = async (page, term) => {
-    await page.getByRole('searchbox').fill(term);
-    await page.getByRole('button', { name: 'Tìm kiếm', exact: true }).click();
-  };
   await search(admin, initialTerm);
   await expect(admin.getByText('Không tìm thấy đoạn nội dung phù hợp.')).toBeVisible();
   await search(admin, latestTerm);

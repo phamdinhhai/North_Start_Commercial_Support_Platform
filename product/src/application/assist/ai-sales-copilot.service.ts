@@ -20,7 +20,7 @@ import {
   parseCorrectionPayload,
   tryModelAssistedDraft,
 } from './copilot-model-assist';
-import { getCopilotPhrasing, type CopilotPhrasingTemplate } from './copilot-phrasing';
+import { getCopilotPhrasing, type CopilotPhrasingTemplate, type CopilotProfileFamily } from './copilot-phrasing';
 import {
   COURSE_RULES,
   PHONE_RE,
@@ -70,6 +70,7 @@ export type CopilotGenerationMode = ModelGenerationMode;
 
 export interface CopilotAnalysisResult {
   readonly mode: 'CONVERSATION_ANALYSIS' | 'LEAD_ANALYSIS';
+  readonly profileFamily: CopilotProfileFamily;
   readonly generationMode: CopilotGenerationMode;
   readonly subject: Record<string, string | null>;
   readonly summary: string;
@@ -299,7 +300,12 @@ export class AiSalesCopilotService {
 
     if (latestCustomer && terms && !input.truncated) {
       try {
-        const searchResult = await this.knowledge.search(actor, { query: terms, limit: 3 });
+        // GR02-G-04 (KB-01): Filter `isSynthetic` in SQL BEFORE lexical ranking & top-k LIMIT.
+        const searchResult = await this.knowledge.search(actor, {
+          query: terms,
+          isSynthetic: this.syntheticWorkspace,
+          limit: 3,
+        });
         const matched = searchResult.hits.filter((hit) => {
           if (hit.isSynthetic !== this.syntheticWorkspace) return false;
           const extra = hit as unknown as { approvalStatus?: string; status?: string };
@@ -356,7 +362,7 @@ export class AiSalesCopilotService {
     }
 
     return Object.freeze({
-      mode: input.mode, generationMode,
+      mode: input.mode, profileFamily: phrasing.family, generationMode,
       subject: Object.freeze(input.subject), summary: finalSummary,
       speakerBreakdown: Object.freeze({ customer: customerCount, staff: staffCount, unknown: unknownCount, total: utterances.length }),
       latestCustomerInquiry, extractedNeeds, objections, suggestedQualification, nextBestAction,

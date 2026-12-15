@@ -164,7 +164,7 @@ function Editor({ document, isSyntheticMode, onSaved }: {
       ...common,
       isSynthetic: false,
       category: String(fields.get('category') ?? 'general') as KnowledgeCategory,
-      approvalStatus: String(fields.get('approvalStatus') ?? 'approved') as KnowledgeApprovalStatus,
+      approvalStatus: String(fields.get('approvalStatus') ?? 'draft') as KnowledgeApprovalStatus,
       ...(effectiveFrom ? { effectiveFrom } : {}),
       ...(effectiveUntil ? { effectiveUntil } : {}),
       provenance: { sourceKind: 'workspace_authored', sourceSystem: 'north-start-workspace', sourceRef: String(fields.get('sourceRef') ?? '').trim(), capturedAt: new Date().toISOString() },
@@ -197,9 +197,9 @@ function Editor({ document, isSyntheticMode, onSaved }: {
             </label>
             <label className="block text-sm">
               Trạng thái phê duyệt AI Copilot
-              <select className={field} name="approvalStatus" defaultValue={document?.approvalStatus ?? 'approved'}>
+              <select className={field} name="approvalStatus" defaultValue={document?.approvalStatus ?? 'draft'}>
+                <option value="draft">Bản nháp (Chưa dùng cho AI — cần phê duyệt)</option>
                 <option value="approved">Đã phê duyệt (Copilot được phép sử dụng)</option>
-                <option value="draft">Bản nháp (Chưa dùng cho AI)</option>
               </select>
             </label>
           </div>
@@ -384,7 +384,7 @@ export function KnowledgePage() {
                           <StatusChip label={usage.label} tone={usage.tone} />
                         </div>
                       </div>
-                      {canManage && !isSyntheticMode && doc.status === 'active' && !expired && doc.approvalStatus !== 'approved' && (
+                      {canManage && doc.status === 'active' && !expired && doc.approvalStatus !== 'approved' && (
                         <Button type="button" size="sm" disabled={approve.isPending} onClick={() => approve.mutate({ documentId: doc.documentId, expectedRevision: doc.currentRevisionNumber })} data-testid="approve-knowledge-doc">
                           <CheckCircle2 className="mr-1.5 size-4" />
                           {approve.isPending ? 'Đang phê duyệt…' : 'Phê duyệt tài liệu'}

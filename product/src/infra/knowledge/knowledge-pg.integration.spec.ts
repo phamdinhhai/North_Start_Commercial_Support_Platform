@@ -94,10 +94,18 @@ suite('KB-01 workspace-scoped knowledge PostgreSQL integration', () => {
     expect(race.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
     expect(race.filter((r) => r.status === 'rejected')).toHaveLength(1);
 
+    // Default ingestion is 'draft' (GR02-G-04); must be explicitly approved before search surfaces it
+    expect((await service.search(alphaSales, { query: 'hoàn học phí 14 ngày' })).hits).toHaveLength(0);
+    await service.approveDocument(alphaAdmin, first.document.documentId, { expectedRevision: 2 });
+
     // Lexical search in wsAlpha finds latest revision; wsBeta sees nothing and gets 404 on direct lookup
     const alphaHits = await service.search(alphaSales, { query: 'hoàn học phí 14 ngày' });
     expect(alphaHits.hits).toHaveLength(1);
     expect(alphaHits.hits[0].revisionNumber).toBe(2);
+
+    // Pre-limit `isSynthetic` filter excludes synthetic docs when searching for real docs
+    const realOnlyHits = await service.search(alphaSales, { query: 'hoàn học phí 14 ngày', isSynthetic: false });
+    expect(realOnlyHits.hits).toHaveLength(0);
 
     const betaHits = await service.search(betaAdmin, { query: 'hoàn học phí 14 ngày' });
     expect(betaHits.hits).toHaveLength(0);
@@ -106,7 +114,7 @@ suite('KB-01 workspace-scoped knowledge PostgreSQL integration', () => {
       status: 404,
     });
 
-    // Audit records exist for ingest + revision append
+    // Audit records exist for ingest + revision append + approval
     const audits = await db.query<{ event_type: string }>(
       `SELECT event_type FROM audit_record WHERE workspace_id = $1 AND entity_type = 'knowledge-document' AND entity_id = $2 ORDER BY timestamp ASC`,
       [wsAlpha, first.document.documentId],
@@ -114,6 +122,7 @@ suite('KB-01 workspace-scoped knowledge PostgreSQL integration', () => {
     expect(audits.rows.map((r) => r.event_type)).toEqual([
       'KNOWLEDGE_DOCUMENT_INGESTED',
       'KNOWLEDGE_REVISION_APPENDED',
+      'KNOWLEDGE_DOCUMENT_APPROVED',
     ]);
   });
 
@@ -123,6 +132,7 @@ suite('KB-01 workspace-scoped knowledge PostgreSQL integration', () => {
       title: 'Temporary Synthetic Promo',
       content: 'PromoCodeXYZ999 valid for synthetic retention test.',
       isSynthetic: true,
+      approvalStatus: 'approved',
       expectedRevision: 0,
       provenance: {
         sourceKind: 'synthetic_fixture',

@@ -201,6 +201,11 @@ export interface WorkflowAutomationStore {
     workspaceId: string,
     occurrenceKey: string,
   ): Promise<WorkflowGovernedActionRecord | null>;
+  /** Indexed point lookup by `(workspaceId, findingId)` — avoids scanning full action lists (AUT-01). */
+  findGovernedActionByFindingId?(
+    workspaceId: string,
+    findingId: string,
+  ): Promise<WorkflowGovernedActionRecord | null>;
   listGovernedActions(
     workspaceId: string,
     options?: ListGovernedActionsOptions,

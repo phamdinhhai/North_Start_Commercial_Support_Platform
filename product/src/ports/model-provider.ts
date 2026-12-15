@@ -208,3 +208,72 @@ export interface CopilotCorrectionStore {
   recordCorrection(input: RecordCopilotCorrectionInput): Promise<CopilotCorrectionRecord>;
   listCorrectionsForLead(workspaceId: string, leadId: string): Promise<readonly CopilotCorrectionRecord[]>;
 }
+
+export const MODEL_BUDGET_LEDGER = Symbol('MODEL_BUDGET_LEDGER');
+
+export type ModelBudgetReservationStatus = 'reserved' | 'settled' | 'released' | 'ambiguous';
+
+export interface ModelBudgetReservationInput {
+  readonly workspaceId: string;
+  readonly actorUserId: string;
+  readonly correlationId: string;
+  readonly purpose: ModelTaskPurpose;
+  readonly providerId: string;
+  readonly modelId: string;
+  readonly reservedMicroUsd: number;
+  readonly dailyCapMicroUsd: number;
+  readonly maxConcurrentInFlight: number;
+  readonly leaseTtlMs: number;
+  readonly nowIso: string;
+}
+
+export interface ModelBudgetReservationRecord {
+  readonly reservationId: string;
+  readonly workspaceId: string;
+  readonly correlationId: string;
+  readonly status: ModelBudgetReservationStatus;
+  readonly reservedMicroUsd: number;
+  readonly observedMicroUsd: number | null;
+  readonly usageDate: string;
+  readonly leaseExpiresAt: string;
+  readonly replayed: boolean;
+}
+
+export interface ModelBudgetWorkspaceSummary {
+  readonly workspaceId: string;
+  readonly usageDate: string;
+  readonly settledMicroUsd: number;
+  readonly activeReservedMicroUsd: number;
+  readonly ambiguousMicroUsd: number;
+  readonly activeInFlightCount: number;
+}
+
+/**
+ * Durable pre-call AI model budget reservation & settlement ledger (AIA-02 / AIP-02 / GR02-G-02).
+ * Enforces workspace daily spend and cross-worker concurrency caps BEFORE provider dispatch.
+ * Preserves honesty disclosure: application caps do not replace vendor-side billing limits.
+ */
+export interface ModelBudgetLedger {
+  reserve(input: ModelBudgetReservationInput): Promise<ModelBudgetReservationRecord>;
+  settle(input: {
+    readonly workspaceId: string;
+    readonly correlationId: string;
+    readonly observedMicroUsd: number;
+    readonly promptTokens: number;
+    readonly completionTokens: number;
+    readonly settledAtIso: string;
+  }): Promise<void>;
+  release(input: {
+    readonly workspaceId: string;
+    readonly correlationId: string;
+    readonly reasonCode: string;
+    readonly settledAtIso: string;
+  }): Promise<void>;
+  markAmbiguous(input: {
+    readonly workspaceId: string;
+    readonly correlationId: string;
+    readonly reasonCode: string;
+    readonly settledAtIso: string;
+  }): Promise<void>;
+  getWorkspaceSummary(workspaceId: string, nowIso: string): Promise<ModelBudgetWorkspaceSummary>;
+}

@@ -115,6 +115,7 @@ describe('Migrator — PH3 T3-08', () => {
       '064_w1_direct_order_lines_and_quotes',
       '065_durable_oauth_activation_fence',
       '066_w1_quote_and_revision_integrity',
+      '067_ai_budget_and_automation_action_index',
     ]);
     expect(files.every((m) => m.up.length > 0 && m.down.length > 0)).toBe(true);
 

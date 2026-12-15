@@ -1,11 +1,13 @@
 import {
   Body,
   Controller,
+  Get,
   Header,
   Headers,
   HttpCode,
   HttpException,
   Inject,
+  Param,
   Post,
 } from '@nestjs/common';
 import { RouteConfig } from '@nestjs/platform-fastify';
@@ -95,5 +97,16 @@ export class AiSalesCopilotController {
       }
       return this.service.recordCorrection(ctx, leadId, rest);
     });
+  }
+
+  @Get('corrections/:leadId')
+  @Header('Cache-Control', 'no-store')
+  listCorrections(
+    @Headers() headers: Record<string, string | undefined>,
+    @Param('leadId') leadId: string,
+  ) {
+    return this.run(headers, async (ctx) => ({
+      items: await this.service.listCorrectionsForLead(ctx, leadId),
+    }));
   }
 }

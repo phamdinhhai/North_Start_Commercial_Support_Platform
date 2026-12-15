@@ -320,6 +320,14 @@ export class InMemoryWorkflowAutomationStore implements WorkflowAutomationStore 
     return null;
   }
 
+  async findGovernedActionByFindingId(
+    workspaceId: string,
+    findingId: string,
+  ): Promise<WorkflowGovernedActionRecord | null> {
+    const state = this.workspaces.get(workspaceId);
+    return state?.actionsByFindingId.get(findingId) ?? null;
+  }
+
   async listGovernedActions(
     workspaceId: string,
     options: ListGovernedActionsOptions = {},

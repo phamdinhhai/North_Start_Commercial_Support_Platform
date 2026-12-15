@@ -1,6 +1,6 @@
 {
-  "ledgerVersion": "GRAND-REVIEW-02-ADDENDUM-2026-12-14",
-  "generatedAt": "2026-12-14T13:30:00Z",
+  "ledgerVersion": "GRAND-REVIEW-02-ADDENDUM-2026-12-15-LONG-RUN-H0",
+  "generatedAt": "2026-12-15T04:30:00Z",
   "timezone": "Asia/Ho_Chi_Minh",
   "anchors": {
     "playbookRef": "2559ffe337771f00790427d8958f9a4b94f68746",
@@ -45,22 +45,39 @@
     },
     "postBatch3ReleaseCandidate": {
       "branch": "candidate/gr02-trains-ad-batch3",
+      "sha": "307ab0e907388d07e7fe0299a3abf5cf75cdde49",
+      "ciRuns": [
+        "https://github.com/phamdinhhai/North_Start_Commercial_Support_Platform/actions/runs/49335055278",
+        "https://github.com/phamdinhhai/North_Start_Commercial_Support_Platform/actions/runs/49335072579"
+      ],
+      "ciStatus": "4/4 PASS",
       "migrationPairs": 65,
       "migrationHead": "066_w1_quote_and_revision_integrity",
       "absentMigrationNumbers": ["058"],
       "packetsIncluded": ["W1-3-HARDENING", "W1-UI", "OD-10-DUAL-UAT-GUIDE", "OD-02C-PROMOTION-CANDIDATE"]
     },
+    "longRunH0Candidate": {
+      "branch": "candidate/gr02-trains-ad-batch3",
+      "migrationPairs": 66,
+      "migrationHead": "067_ai_budget_and_automation_action_index",
+      "absentMigrationNumbers": ["058"],
+      "pgSuites": 86,
+      "packetsIncluded": ["KB-01", "AUT-01", "AIA-02", "AIX-01", "AIJ-01-E2E", "W1-G6-E2E", "LONG-RUN-ADDENDUM"]
+    },
     "liveOwnerRuntime": {
-      "sha": "b110d4007eb9e9750c603900c7a2092cddbb28fc",
-      "appliedMigrations": 56,
+      "sha": "307ab0e907388d07e7fe0299a3abf5cf75cdde49",
+      "previousRollbackSha": "b110d4007eb9e9750c603900c7a2092cddbb28fc",
+      "od02cStatus": "PROMOTED_AND_VERIFIED",
+      "appliedMigrations": 65,
+      "migrationHead": "066_w1_quote_and_revision_integrity",
       "apiUrl": "http://127.0.0.1:3000/v1/app/",
       "pgTarget": "127.0.0.1:55460/north_start_op",
       "keycloakUrl": "http://127.0.0.1:8081",
       "keycloakImage": "quay.io/keycloak/keycloak:26.1.4",
-      "keycloakHealthRootCause": "Healthcheck queries HTTP/1.1 GET /health/ready on port 8081 without Connection: close; Keycloak 26 serves /health/ready on management port 9000, so port 8081 returns 404 and holds socket open past 5s timeout",
+      "keycloakStatus": "healthy (internal management port 9000 readiness check)",
       "providerExecutionMode": "disabled",
       "modelProviderMode": "disabled",
-      "isRemediationArtifact": false
+      "isRemediationArtifact": true
     }
   },
   "capacityRemeasured20261214": {
@@ -105,7 +122,7 @@
     { "id": "GR02-E-01", "aliases": ["GR02-H-02"], "severity": "P0", "class": "Engineering", "batch1": "PARTIAL_CODE_FIXTURE", "batch2": "PRESERVED_FOR_C2_2" },
     { "id": "GR02-E-02", "aliases": [], "severity": "P0", "class": "Engineering", "batch1": "FIXED_UNIT_SQL", "batch2": "PRESERVED_FOR_C2_2" },
     { "id": "GR02-F-01", "aliases": [], "severity": "P0", "class": "Engineering", "batch1": "OPEN", "batch2": "FIXED_PG_VERIFIED" },
-    { "id": "GR02-I-01", "aliases": [], "severity": "P0", "class": "Operational", "batch1": "GATED", "batch2": "DIAGNOSED_GATED_OD_CAP_01", "postBatch2": "CAP_01A_EXECUTED_01BCD_02C_PACKAGED" },
+    { "id": "GR02-I-01", "aliases": [], "severity": "P0", "class": "Operational", "batch1": "GATED", "batch2": "DIAGNOSED_GATED_OD_CAP_01", "postBatch2": "CAP_01A_EXECUTED_01BCD_02C_PACKAGED", "longRunH0": "RESOLVED_OD02C_PROMOTED_307ab0e_C_38.5GB_FREE" },
     { "id": "GR02-B-01", "aliases": [], "severity": "P1", "class": "Engineering", "batch1": "OPEN", "batch2": "FIXED_TESTED" },
     { "id": "GR02-B-02", "aliases": [], "severity": "P1", "class": "Engineering", "batch1": "OPEN", "batch2": "FIXED_PG_VERIFIED" },
     { "id": "GR02-E-03", "aliases": [], "severity": "P1", "class": "Engineering", "batch1": "OPEN", "batch2": "OPEN_C2_2" },
@@ -117,7 +134,7 @@
     { "id": "GR02-F-03", "aliases": [], "severity": "P1", "class": "Engineering", "batch1": "FIXED_SOURCE", "batch2": "ENHANCED_TESTED" },
     { "id": "GR02-F-04", "aliases": [], "severity": "P1", "class": "Engineering", "batch1": "OPEN", "batch2": "OPEN_A2_2_OD_07", "postBatch2": "IDEMPOTENCY_TERMINAL_PG_VERIFIED_SOD_HELD" },
     { "id": "GR02-G-01", "aliases": [], "severity": "P1", "class": "Engineering", "batch1": "MITIGATED", "batch2": "PRESERVED" },
-    { "id": "GR02-G-02", "aliases": [], "severity": "P1", "class": "Engineering", "batch1": "OPEN", "batch2": "DEFERRED_PRE_OD_06" },
+    { "id": "GR02-G-02", "aliases": [], "severity": "P1", "class": "Engineering", "batch1": "OPEN", "batch2": "DEFERRED_PRE_OD_06", "longRunH0": "REMEDIATED_067_DURABLE_BUDGET_BREAKER_DNS_PG16_VERIFIED_OD06_STILL_HOLD" },
     { "id": "GR02-H-03", "aliases": [], "severity": "P1", "class": "Engineering", "batch1": "PARTIAL_TABLES", "batch2": "FIXED_CI_GATE" },
     { "id": "GR02-H-04", "aliases": [], "severity": "P1", "class": "Engineering", "batch1": "PARTIAL_060_FK", "batch2": "PARTIAL_A2_2_REMAINING" },
     { "id": "GR02-H-05", "aliases": [], "severity": "P1", "class": "Engineering", "batch1": "OPEN", "batch2": "FIXED_CUSTOMERS_PG_VERIFIED", "postBatch2": "FIXED_CUSTOMERS_DEALS_ORDERS_PG_VERIFIED" },
@@ -127,11 +144,33 @@
     { "id": "GR02-D-02", "aliases": [], "severity": "P2", "class": "Engineering", "batch1": "OPEN", "batch2": "OPEN_C2_2" },
     { "id": "GR02-D-03", "aliases": [], "severity": "P2", "class": "Engineering", "batch1": "OPEN", "batch2": "OPEN_C2_2" },
     { "id": "GR02-F-05", "aliases": [], "severity": "P2", "class": "Engineering", "batch1": "OPEN", "batch2": "PARTIAL_B2_2" },
-    { "id": "GR02-G-03", "aliases": [], "severity": "P2", "class": "Engineering", "batch1": "OPEN", "batch2": "OPEN_A2_2" },
-    { "id": "GR02-G-04", "aliases": [], "severity": "P2", "class": "Engineering", "batch1": "OPEN", "batch2": "OPEN_A2_2" },
-    { "id": "GR02-G-05", "aliases": [], "severity": "P2", "class": "Engineering", "batch1": "OPEN", "batch2": "OPEN_B2_2" },
+    { "id": "GR02-G-03", "aliases": [], "severity": "P2", "class": "Engineering", "batch1": "OPEN", "batch2": "OPEN_A2_2", "longRunH0": "REMEDIATED_067_INDEXED_ACTION_STATE_ZERO_AUDIT_SCAN_PG16_VERIFIED" },
+    { "id": "GR02-G-04", "aliases": [], "severity": "P2", "class": "Engineering", "batch1": "OPEN", "batch2": "OPEN_A2_2", "longRunH0": "REMEDIATED_067_DRAFT_DEFAULT_PRELIMIT_SQL_GIN_FILTER_PG16_UI_VERIFIED" },
+    { "id": "GR02-G-05", "aliases": [], "severity": "P2", "class": "Engineering", "batch1": "OPEN", "batch2": "OPEN_B2_2", "longRunH0": "REMEDIATED_COPILOT_CORRECTION_UI_PROFILE_SEPARATION_AUTOMATION_ACTIONS_UI" },
     { "id": "GR02-H-07", "aliases": [], "severity": "P2", "class": "Engineering", "batch1": "OPEN", "batch2": "OPEN_A2_2", "postBatch2": "PARTIAL_FIXTURE_GUARD_VERIFIED" },
     { "id": "GR02-H-08", "aliases": [], "severity": "P2", "class": "Engineering", "batch1": "OPEN", "batch2": "PARTIAL_B2_2", "postBatch2": "PARTIAL_064_065_PG_TESTS_ADDED" },
     { "id": "GR02-A-02", "aliases": [], "severity": "P3", "class": "Engineering", "batch1": "OPEN", "batch2": "PARTIAL_B2_2", "postBatch2": "CLOSED_ORPHAN_REMOVED" }
+  ],
+  "longRunChildBacklog": [
+    { "id": "KB-01", "parent": ["AI-01", "GR02-G-04"], "horizon": "H0", "owner": "L8/L5", "status": "IMPLEMENTED_H0_067" },
+    { "id": "AUT-01", "parent": ["INT", "GR02-G-03"], "horizon": "H0", "owner": "L5/L8", "status": "IMPLEMENTED_H0_067" },
+    { "id": "AIA-02", "parent": ["AI-02", "GR02-G-02"], "horizon": "H0", "owner": "L8", "status": "IMPLEMENTED_H0_067_OD06_HOLD" },
+    { "id": "AIX-01", "parent": ["AI-01", "GR02-G-05"], "horizon": "H0", "owner": "L8/L4", "status": "IMPLEMENTED_H0" },
+    { "id": "AIJ-01", "parent": ["AI-01", "J05"], "horizon": "H0", "owner": "L8/L9", "status": "IMPLEMENTED_H0_UI_E2E" },
+    { "id": "AIA-01", "parent": ["AI-01", "GR02-G-01"], "horizon": "H0-H1", "owner": "L8/L9", "status": "MITIGATED_EXPANDING_EVAL01" },
+    { "id": "AIP-01", "parent": ["AI-02"], "horizon": "H1", "owner": "L8", "status": "IN_PROGRESS_EGRESS_BREAKER_LANDED" },
+    { "id": "AIP-02", "parent": ["AI-02", "GR02-G-02"], "horizon": "H1", "owner": "L8", "status": "IMPLEMENTED_CORE_067" },
+    { "id": "AIP-03", "parent": ["AI-01", "GR02-G-04"], "horizon": "H1", "owner": "L8", "status": "IN_PROGRESS_KB01_LANDED" },
+    { "id": "AIP-04", "parent": ["AI-01", "CCX-17", "ECDOE"], "horizon": "H1", "owner": "L8/L5", "status": "PLANNED_H1" },
+    { "id": "AIP-05", "parent": ["AI-01", "AI-02"], "horizon": "H2", "owner": "L8", "status": "PLANNED_H2" },
+    { "id": "AIP-06", "parent": ["AI-01", "I-03", "I-04"], "horizon": "H1", "owner": "L8/L9", "status": "IN_PROGRESS_R0_R1_ENFORCED" },
+    { "id": "AUT-T01", "parent": ["INT", "RCX"], "horizon": "H1", "owner": "L5/L8", "status": "FOUNDATION_056_067" },
+    { "id": "AUT-T02", "parent": ["ATT", "RCX"], "horizon": "H1", "owner": "L5", "status": "FOUNDATION_055_SCOPED" },
+    { "id": "AUT-T03", "parent": ["AI-01", "INT"], "horizon": "H1", "owner": "L8/L5", "status": "PLANNED_H1" },
+    { "id": "EVAL-01", "parent": ["AI-01", "AI-02"], "horizon": "H1", "owner": "L8/L9", "status": "IN_PROGRESS_SEED_10_PLUS_PG16" },
+    { "id": "EVAL-02", "parent": ["AI-03", "G8", "OD-06"], "horizon": "H2", "owner": "L8/L9", "status": "HOLD_OD06" },
+    { "id": "CPR-01..04", "parent": ["REL", "RCX", "CCX", "OPS"], "horizon": "H1", "owner": "L4/L5/L0", "status": "IN_PROGRESS_UAT_READY" },
+    { "id": "CPR-05..07", "parent": ["PROD", "PILOT-02"], "horizon": "H2-H3", "owner": "L0/L9", "status": "PROPOSED_HOLD_OD09" },
+    { "id": "CPR-PILOT", "parent": ["PILOT-02", "OD-10"], "horizon": "H1-H2", "owner": "L0/L4", "status": "AWAITING_OD10_COHORT_PARTICULARS" }
   ]
 }

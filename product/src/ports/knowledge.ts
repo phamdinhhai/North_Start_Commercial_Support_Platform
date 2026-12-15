@@ -116,6 +116,7 @@ export interface KnowledgeListQuery {
 export interface KnowledgeSearchQuery {
   readonly query: string;
   readonly sourceKind?: KnowledgeSourceKind;
+  readonly isSynthetic?: boolean;
   readonly limit?: number;
 }
 
@@ -154,7 +155,12 @@ export interface KnowledgeStore {
   listRevisions(workspaceId: string, documentId: string): Promise<readonly KnowledgeRevisionSummary[]>;
   loadActiveLexicalCandidates(
     workspaceId: string,
-    options: { readonly sourceKind?: KnowledgeSourceKind; readonly asOfIso: string },
+    options: {
+      readonly sourceKind?: KnowledgeSourceKind;
+      readonly isSynthetic?: boolean;
+      readonly queryTerms?: readonly string[];
+      readonly asOfIso: string;
+    },
   ): Promise<{ readonly asOf: string; readonly candidates: readonly LexicalCandidateChunk[] }>;
   approveDocument(input: {
     readonly workspaceId: string;

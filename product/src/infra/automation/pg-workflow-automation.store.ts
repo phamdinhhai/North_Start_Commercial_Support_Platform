@@ -27,6 +27,7 @@ import type { PostgresService, SqlExecutor } from '../postgres/postgres.service'
 import {
   pgCancelGovernedAction,
   pgCreateInternalWorkItemAction,
+  pgFindGovernedActionByFindingId,
   pgFindOpenGovernedActionByOccurrenceKey,
   pgListGovernedActions,
   pgResolveGovernedAction,
@@ -437,6 +438,13 @@ export class PgWorkflowAutomationStore implements WorkflowAutomationStore {
     occurrenceKey: string,
   ): Promise<WorkflowGovernedActionRecord | null> {
     return pgFindOpenGovernedActionByOccurrenceKey(this.db, workspaceId, occurrenceKey);
+  }
+
+  findGovernedActionByFindingId(
+    workspaceId: string,
+    findingId: string,
+  ): Promise<WorkflowGovernedActionRecord | null> {
+    return pgFindGovernedActionByFindingId(this.db, workspaceId, findingId);
   }
 
   listGovernedActions(

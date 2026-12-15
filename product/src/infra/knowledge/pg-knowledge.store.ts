@@ -203,7 +203,12 @@ export class PgKnowledgeStore implements KnowledgeStore {
 
   async loadActiveLexicalCandidates(
     workspaceId: string,
-    options: { readonly sourceKind?: KnowledgeSourceKind; readonly asOfIso: string },
+    options: {
+      readonly sourceKind?: KnowledgeSourceKind;
+      readonly isSynthetic?: boolean;
+      readonly queryTerms?: readonly string[];
+      readonly asOfIso: string;
+    },
   ): Promise<{ readonly asOf: string; readonly candidates: readonly LexicalCandidateChunk[] }> {
     const built = buildKnowledgeCandidatesQuery(workspaceId, options);
     const res = await this.db.query<KnowledgeCandidateRow>(built.sql, built.values);

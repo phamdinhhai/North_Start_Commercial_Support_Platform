@@ -250,6 +250,21 @@ describe('AiSalesCopilotController HTTP', () => {
       commercialStateMutated: false,
     });
 
+    // GET /v1/copilot/corrections/:leadId readback & I-09 Lead-scoped isolation
+    const listOk = await server.inject({
+      method: 'GET',
+      url: `/v1/copilot/corrections/${leadId}`,
+      headers: { authorization: 'salesA' },
+    });
+    expect(listOk.statusCode).toBe(200);
+    expect(listOk.headers['cache-control']).toBe('no-store');
+    expect(listOk.json().items).toHaveLength(1);
+    expect(listOk.json().items[0].correctedDraft).toBe(validPayload.correctedDraft);
+    expect((await server.inject({ method: 'GET', url: `/v1/copilot/corrections/${leadId}` })).statusCode).toBe(401);
+    expect((await server.inject({ method: 'GET', url: `/v1/copilot/corrections/${leadId}`, headers: { authorization: 'viewer' } })).statusCode).toBe(403);
+    expect((await server.inject({ method: 'GET', url: `/v1/copilot/corrections/${leadId}`, headers: { authorization: 'salesB' } })).statusCode).toBe(403);
+    expect((await server.inject({ method: 'GET', url: `/v1/copilot/corrections/${leadId}`, headers: { authorization: 'foreign' } })).statusCode).toBe(404);
+
     // RBAC & Lead-scope isolation
     expect((await server.inject({ method: 'POST', url: '/v1/copilot/corrections', payload: validPayload })).statusCode).toBe(401);
     expect((await server.inject({ method: 'POST', url: '/v1/copilot/corrections', headers: { authorization: 'viewer' }, payload: validPayload })).statusCode).toBe(403);

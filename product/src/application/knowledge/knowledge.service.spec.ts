@@ -78,9 +78,12 @@ describe('KB-01 KnowledgeService — RBAC, revisions, provenance, lexical search
     await expect(service.ingestDocument(alphaSales, makeFixture())).rejects.toMatchObject({ code: 'FORBIDDEN', status: 403 });
     await expect(service.ingestDocument(alphaViewer, makeFixture())).rejects.toMatchObject({ code: 'FORBIDDEN', status: 403 });
 
-    // Manager can ingest, but only admin can tombstone or purge
+    // Manager can ingest (defaults to 'draft' per GR02-G-04), but only admin can tombstone or purge
     const ingested = await service.ingestDocument(alphaManager, makeFixture());
     expect(ingested.created).toBe(true);
+    expect(ingested.document.approvalStatus).toBe('draft');
+    expect((await service.search(alphaViewer, { query: 'tuition refund' })).hits).toHaveLength(0);
+    await service.approveDocument(alphaManager, ingested.document.documentId, { expectedRevision: 1 });
     await expect(service.tombstoneDocument(alphaManager, ingested.document.documentId, { reason: 'cleanup' }))
       .rejects.toMatchObject({ code: 'FORBIDDEN', status: 403 });
     await expect(service.tombstoneDocument(alphaSales, ingested.document.documentId, { reason: 'cleanup' }))
@@ -134,13 +137,19 @@ describe('KB-01 KnowledgeService — RBAC, revisions, provenance, lexical search
     expect(history.revisions[1].provenance.sourceRef).toBe('synthetic://refund-v1');
     expect(history.revisions[0].provenance.sourceRef).toBe('synthetic://refund-v2');
 
-    // Lexical search searches ONLY the latest active revision (rev2 mentions "written confirmation", not "tuition")
+    // Lexical search searches ONLY the latest active approved revision (rev2 mentions "written confirmation", not "tuition")
+    expect((await service.search(alphaSales, { query: '14 days confirmation' })).hits).toHaveLength(0);
+    await service.approveDocument(alphaAdmin, rev2.document.documentId, { expectedRevision: 2 });
     expect((await service.search(alphaSales, { query: '14 days confirmation' })).hits).toHaveLength(1);
     expect((await service.search(alphaSales, { query: 'tuition' })).hits).toHaveLength(0);
 
-    // Audit records exist for both ingest and append
+    // Audit records exist for ingest, revision append, and explicit approval
     const audits = store.listAuditForWorkspace('ws-alpha');
-    expect(audits.map((a) => a.eventType)).toEqual(['KNOWLEDGE_DOCUMENT_INGESTED', 'KNOWLEDGE_REVISION_APPENDED']);
+    expect(audits.map((a) => a.eventType)).toEqual([
+      'KNOWLEDGE_DOCUMENT_INGESTED',
+      'KNOWLEDGE_REVISION_APPENDED',
+      'KNOWLEDGE_DOCUMENT_APPROVED',
+    ]);
   });
 
   it('denies cross-workspace read, revision listing, search, and tombstone without leaking existence', async () => {
@@ -194,6 +203,7 @@ describe('KB-01 KnowledgeService — RBAC, revisions, provenance, lexical search
       makeFixture({
         externalKey: 'kb/expiring-fixture',
         content: 'EphemeralCouponCode42 valid only in synthetic TTL fixture.',
+        approvalStatus: 'approved',
         retention: { mode: 'synthetic_ttl_tombstone', ttlSeconds: 60 },
       }),
     );

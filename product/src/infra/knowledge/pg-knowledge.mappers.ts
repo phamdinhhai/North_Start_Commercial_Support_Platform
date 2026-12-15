@@ -327,7 +327,12 @@ export function buildKnowledgeListQuery(
 
 export function buildKnowledgeCandidatesQuery(
   workspaceId: string,
-  options: { readonly sourceKind?: KnowledgeSourceKind; readonly asOfIso: string },
+  options: {
+    readonly sourceKind?: KnowledgeSourceKind;
+    readonly isSynthetic?: boolean;
+    readonly queryTerms?: readonly string[];
+    readonly asOfIso: string;
+  },
 ): { readonly sql: string; readonly values: unknown[] } {
   const values: unknown[] = [workspaceId, options.asOfIso];
   const filters = [
@@ -338,9 +343,17 @@ export function buildKnowledgeCandidatesQuery(
     '(d.effective_from IS NULL OR d.effective_from <= $2::timestamptz)',
     '(d.effective_until IS NULL OR d.effective_until > $2::timestamptz)',
   ];
+  if (options.isSynthetic !== undefined) {
+    values.push(options.isSynthetic);
+    filters.push(`d.is_synthetic = $${values.length}`);
+  }
   if (options.sourceKind) {
     values.push(options.sourceKind);
     filters.push(`r.source_kind = $${values.length}`);
+  }
+  if (options.queryTerms && options.queryTerms.length > 0) {
+    values.push([...options.queryTerms]);
+    filters.push(`c.normalized_tokens && $${values.length}::text[]`);
   }
   return {
     sql: `${KNOWLEDGE_CANDIDATE_SELECT} WHERE ${filters.join(' AND ')} ORDER BY d.id ASC, c.chunk_index ASC`,

@@ -11,6 +11,10 @@ import {
   PgCopilotCorrectionStore,
 } from '../infra/assist/copilot-correction-audit.store';
 import { createConfiguredModelProvider } from '../infra/assist/http-model-provider';
+import {
+  InMemoryModelBudgetLedger,
+  PgModelBudgetLedger,
+} from '../infra/assist/pg-model-budget-ledger';
 import { InMemoryPilotStore } from '../infra/pilot/in-memory-pilot.store';
 import { PgPilotStore } from '../infra/postgres/pg-pilot.store';
 import { PostgresModule } from '../infra/postgres/postgres.module';
@@ -18,8 +22,10 @@ import { PostgresService, resolvePilotStoreMode } from '../infra/postgres/postgr
 import { RbacService } from '../infra/rbac/rbac.service';
 import {
   COPILOT_CORRECTION_STORE,
+  MODEL_BUDGET_LEDGER,
   MODEL_PROVIDER,
   type CopilotCorrectionStore,
+  type ModelBudgetLedger,
   type ModelProvider,
 } from '../ports/model-provider';
 import { PILOT_STORE, type PilotLoopStore } from '../ports/pilot-loop.store';
@@ -59,8 +65,18 @@ import { PilotLoopModule } from './pilot-loop.module';
         new PilotLoopService(store, adapter, syntheticOnly),
     },
     {
+      provide: MODEL_BUDGET_LEDGER,
+      inject: [PostgresService],
+      useFactory: (db: PostgresService): ModelBudgetLedger =>
+        resolvePilotStoreMode() === 'postgres'
+          ? new PgModelBudgetLedger(db)
+          : new InMemoryModelBudgetLedger(),
+    },
+    {
       provide: MODEL_PROVIDER,
-      useFactory: (): ModelProvider => createConfiguredModelProvider(process.env),
+      inject: [MODEL_BUDGET_LEDGER],
+      useFactory: (ledger: ModelBudgetLedger): ModelProvider =>
+        createConfiguredModelProvider(process.env, ledger),
     },
     {
       provide: COPILOT_CORRECTION_STORE,
@@ -103,6 +119,6 @@ import { PilotLoopModule } from './pilot-loop.module';
         ),
     },
   ],
-  exports: [AiSalesCopilotService, MODEL_PROVIDER, COPILOT_CORRECTION_STORE],
+  exports: [AiSalesCopilotService, MODEL_PROVIDER, MODEL_BUDGET_LEDGER, COPILOT_CORRECTION_STORE],
 })
 export class AiSalesCopilotModule {}

@@ -373,5 +373,28 @@ suite('Native CRM Lead -> Authoritative Automation PilotWorkItem PG16 integratio
     nowMs += 60_000;
     const tick3 = await worker.runScheduledEvaluationTick([wsScale], { idempotencyWindowMs: 60_000 });
     expect(tick3).toMatchObject({ evaluated: 1, actionsCreated: 1, actionsReplayed: 61 });
+
+    // AUT-01 (GR02-G-03 / Migration 067): Indexed state table replaces unbounded audit_record scans & blocks DELETE/TRUNCATE
+    const stateCount = await db.query<{ count: string }>(
+      `SELECT COUNT(*)::text AS count FROM workflow_governed_action_state WHERE workspace_id = $1`,
+      [wsScale],
+    );
+    expect(Number(stateCount.rows[0].count)).toBe(63);
+    const foundByFinding = await autoStore.findGovernedActionByFindingId(wsScale, actOw1.findingId);
+    expect(foundByFinding?.findingId).toBe(actOw1.findingId);
+    expect(foundByFinding?.status).toBe('resolved');
+    const explainRes = await db.query<{ 'QUERY PLAN': string }>(
+      `EXPLAIN SELECT workspace_id, finding_id FROM workflow_governed_action_state
+        WHERE workspace_id = $1 AND status = 'open' ORDER BY created_at DESC, action_id DESC LIMIT 50`,
+      [wsScale],
+    );
+    const planText = explainRes.rows.map((r) => r['QUERY PLAN']).join('\n');
+    expect(planText).not.toContain('audit_record');
+    await expect(
+      db.query('DELETE FROM workflow_governed_action_state WHERE workspace_id = $1', [wsScale]),
+    ).rejects.toMatchObject({ code: '23001' });
+    await expect(
+      db.query('TRUNCATE TABLE workflow_governed_action_state'),
+    ).rejects.toMatchObject({ code: '23001' });
   }, 60_000);
 });

@@ -191,8 +191,11 @@ export class WorkflowAutomationService {
     let liveWorkItemStatus: string | null | undefined;
     let formattedEvidence = resolutionEvidence;
     if (this.workItemExecutor) {
-      const existingActions = await this.store.listGovernedActions(actor.workspaceId, { limit: 10_000 });
-      const target = existingActions.find((item) => item.findingId === validFindingId);
+      const target = this.store.findGovernedActionByFindingId
+        ? await this.store.findGovernedActionByFindingId(actor.workspaceId, validFindingId)
+        : (await this.store.listGovernedActions(actor.workspaceId, { limit: 100 })).find(
+            (item) => item.findingId === validFindingId,
+          ) ?? null;
       if (target?.workItemId && target.workItemCreationMode === 'authoritative_pilot_work_item') {
         const snapshot = await this.workItemExecutor.getWorkItemStatus(
           actor.workspaceId,
