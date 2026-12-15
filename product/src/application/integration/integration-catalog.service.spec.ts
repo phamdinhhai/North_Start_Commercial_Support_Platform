@@ -263,7 +263,7 @@ describe('IntegrationCatalogService', () => {
 
     const googleAdsSa = byId.get('google-ads')?.connectors.find(c => c.connectorId === 'google-ads-service-account');
     expect(googleAdsSa).toMatchObject({
-      authStrategies: ['service-account', 'developer-token-bundle'],
+      authStrategies: ['service-account'],
       implemented: true,
       syntheticVerified: true,
       liveVerified: false,
