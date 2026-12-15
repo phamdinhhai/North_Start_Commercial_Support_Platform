@@ -81,6 +81,12 @@ test("H0 UI-only Chromium/PG acceptance: AIJ-01 (KB draft->approve->Copilot->cor
     await admin.page.getByRole("button", { name: "Tìm kiếm", exact: true }).click();
     await expect(admin.page.getByRole("link", { name: /Chính sách gói Tư vấn CRM Doanh nghiệp · Phiên bản 1/i })).toBeVisible();
 
+    // H1 AG-09 Knowledge Steward Agent UI verification
+    await expect(admin.page.getByTestId("knowledge-steward-card")).toBeVisible();
+    await admin.page.getByTestId("knowledge-steward-run-btn").click();
+    await expect(admin.page.getByTestId("knowledge-steward-result")).toBeVisible();
+    await expect(admin.page.getByTestId("knowledge-steward-result")).toContainText(/Đã phê duyệt/i);
+
     // Manager creates Lead with real inquiry + adversarial prompt-injection attempt, hands off to Sales
     await manager.page.goto("app/#/leads/create");
     await expect(manager.page.getByTestId("real-lead-intake-page")).toBeVisible();
@@ -163,10 +169,17 @@ test("H0 UI-only Chromium/PG acceptance: AIJ-01 (KB draft->approve->Copilot->cor
     );
     expect(foreignCorrectionStatus).toBe(404);
 
-    // Manager opens Operations Center -> Automation tab -> verifies Governed Actions UI (AIX-01 / AUT-01)
+    // Manager opens Operations Center -> H1 AG-03 Manager Ops Copilot + Automation tab (AIX-01 / AUT-01 / AUT-T01..03)
     await manager.page.goto("app/#/operations");
     await expect(manager.page.getByTestId("operations-center-page")).toBeVisible();
+    await expect(manager.page.getByTestId("manager-ops-copilot-card")).toBeVisible();
+    await manager.page.getByTestId("manager-ops-copilot-run-btn").click();
+    await expect(manager.page.getByTestId("manager-ops-copilot-result")).toBeVisible();
     await manager.page.getByTestId("ops-tab-automation").click();
+    await expect(manager.page.getByTestId("automation-templates-card")).toBeVisible();
+    await expect(manager.page.getByTestId("automation-template-aut-t01")).toBeVisible();
+    await expect(manager.page.getByTestId("automation-template-aut-t02")).toBeVisible();
+    await expect(manager.page.getByTestId("automation-template-aut-t03")).toBeVisible();
     await expect(manager.page.getByTestId("automation-governed-actions-card")).toBeVisible();
     await expect(manager.page.getByTestId("automation-worker-topology")).toContainText("single_worker_verified");
     await manager.page.getByTestId("automation-evaluate-button").click();
@@ -242,6 +255,37 @@ test("H0 UI-only Chromium/PG acceptance: AIJ-01 (KB draft->approve->Copilot->cor
     await expect(sales.page.getByTestId("customer-w1-commerce-dialog").locator('[data-testid^="w1-order-item-"]')).toHaveCount(2);
     await expect(sales.page.getByTestId("customer-w1-commerce-dialog")).toContainText(/24\.000\.000|24,000,000/);
     await expect(sales.page.getByTestId("customer-w1-commerce-dialog")).toContainText(/12\.000\.000|12,000,000/);
+
+    // H1 AG-04 Customer Intelligence Agent UI verification inside Customer 360 W1 Dialog
+    const intelSection = sales.page.getByTestId("customer-intelligence-section");
+    await expect(intelSection).toBeVisible();
+    await intelSection.getByTestId("customer-intelligence-run-btn").click();
+    await expect(intelSection.getByTestId("customer-intelligence-result")).toBeVisible();
+    await expect(intelSection.getByTestId("customer-intelligence-result")).toContainText(/36\.000\.000|36,000,000/);
+    await expect(intelSection.getByTestId("customer-intelligence-result")).toContainText(/UNKNOWN/);
+
+    // Negative RBAC for H1 Agents: Sales cannot invoke Manager Ops Brief or Knowledge Steward; Viewer cannot invoke Customer Intelligence
+    const salesManagerBriefStatus = await sales.page.evaluate(async () => {
+      const s = await (await fetch("/v1/auth/session")).json();
+      const r = await fetch("/v1/copilot/manager-brief", {
+        method: "POST",
+        headers: { "content-type": "application/json", "X-CSRF-Token": s.csrfToken },
+        body: JSON.stringify({}),
+      });
+      return r.status;
+    });
+    expect(salesManagerBriefStatus).toBe(403);
+
+    const viewerCustomerIntelStatus = await viewer.page.evaluate(async (cid) => {
+      const s = await (await fetch("/v1/auth/session")).json();
+      const r = await fetch("/v1/copilot/customer-intelligence", {
+        method: "POST",
+        headers: { "content-type": "application/json", "X-CSRF-Token": s.csrfToken },
+        body: JSON.stringify({ customerId: cid }),
+      });
+      return r.status;
+    }, custId);
+    expect(viewerCustomerIntelStatus).toBe(403);
 
     // Viewer RBAC denial on W1 Commerce dialog & write endpoints
     await viewer.page.goto("app/#/customers");

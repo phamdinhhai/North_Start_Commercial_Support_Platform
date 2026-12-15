@@ -6,6 +6,7 @@ import { NorthStartPermissionProvider, useSession } from '@/providers/north-star
 import { DistributionCenterTab } from './DistributionCenterTab';
 import { AttentionSlaTab } from './AttentionSlaTab';
 import { WorkflowAutomationTab } from './WorkflowAutomationTab';
+import { ManagerOpsCopilotCard } from './ManagerOpsCopilotCard';
 
 export function OperationsCenterPage() {
   const { session } = useSession();
@@ -33,7 +34,9 @@ export function OperationsCenterPage() {
           Trung tâm Điều hành & SLA chỉ dành cho vai trò quản lý và quản trị viên không gian làm việc.
         </EmptyState>
       ) : (
-        <Tabs value={tab} onValueChange={value => setTab(value as typeof tab)}>
+        <>
+          <ManagerOpsCopilotCard />
+          <Tabs value={tab} onValueChange={value => setTab(value as typeof tab)}>
           <TabsList className="mb-5 flex-wrap" aria-label="Danh mục trung tâm điều hành">
             <TabsTrigger value="distribution" data-testid="ops-tab-distribution">
               <SlidersHorizontal className="mr-1.5 size-4" aria-hidden="true" /> Điều phối phân bổ
@@ -56,6 +59,7 @@ export function OperationsCenterPage() {
             <WorkflowAutomationTab />
           </TabsContent>
         </Tabs>
+        </>
       )}
 
       {/* Governance invariants: I-03 (proposal-only), I-05 (append-only audit), CE-1 boundary */}

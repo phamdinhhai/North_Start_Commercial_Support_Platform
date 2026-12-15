@@ -1,5 +1,8 @@
+import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { describe, it, expect } from 'vitest';
-import { Migrator, loadMigrations, type MigrationFile, type TransactionRunner } from './migrator';
+import { Migrator, loadMigrations, resolveMigrationsDir, type MigrationFile, type TransactionRunner } from './migrator';
 import type { QueryResult, QueryResultRow } from 'pg';
 import type { SqlExecutor } from './postgres.service';
 
@@ -212,5 +215,20 @@ describe('Migrator — PH3 T3-08', () => {
     db.queries.length = 0;
     await migrator.down(1);
     expect(db.queries[0]).toContain('pg_advisory_xact_lock');
+  });
+
+  it('resolveMigrationsDir prefers explicit NORTH_START_MIGRATIONS_DIR for isolated immutable release bundles (P0 §3)', () => {
+    const tmp = mkdtempSync(join(tmpdir(), 'ns-mig-isolated-'));
+    try {
+      const migDir = join(tmp, 'migrations');
+      mkdirSync(migDir, { recursive: true });
+      writeFileSync(join(migDir, '001_domain.up.sql'), 'SELECT 1;', 'utf8');
+      writeFileSync(join(migDir, '001_domain.down.sql'), 'SELECT 1;', 'utf8');
+      const resolved = resolveMigrationsDir({ NORTH_START_MIGRATIONS_DIR: migDir });
+      expect(resolved).toBe(migDir);
+      expect(loadMigrations(resolved).map((m) => m.version)).toEqual(['001_domain']);
+    } finally {
+      rmSync(tmp, { recursive: true, force: true });
+    }
   });
 });

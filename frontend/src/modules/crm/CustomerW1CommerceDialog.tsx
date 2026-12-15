@@ -8,6 +8,7 @@ import { Label } from '@/components/ui/label';
 import { EmptyState, ErrorNotice, useRemote } from '@/app/shared';
 import { northStart, useSession } from '@/providers/north-start';
 import type { CrmCustomerRecord } from '@/api/crm-types';
+import { CustomerIntelligenceSection } from './CustomerIntelligenceSection';
 import {
   buildW1CommercePayload,
   canConvertW1Quote,
@@ -208,6 +209,8 @@ export function CustomerW1CommerceDialog({
             <FileText className="mr-1.5 size-3.5" aria-hidden="true" /> Báo giá ({quotes.length})
           </Button>
         </div>
+
+        {canMutate && customerId && <CustomerIntelligenceSection customerId={customerId} />}
 
         {notice && <p className="rounded-md bg-emerald-50 px-3 py-2 text-xs text-emerald-800">{notice}</p>}
         {error && <ErrorNotice message={error} />}

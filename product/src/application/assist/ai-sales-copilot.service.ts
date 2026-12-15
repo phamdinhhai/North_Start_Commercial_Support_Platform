@@ -1,4 +1,5 @@
 import type { LeadId } from '../../domain/lead/lead';
+import { uniqueQueryTerms } from '../../domain/knowledge/knowledge';
 import type { AuthContext, AuthRole } from '../../ports/auth';
 import { KnowledgeError } from '../../ports/knowledge';
 import {
@@ -100,6 +101,28 @@ export class AiSalesCopilotError extends Error {
     super(message ?? code);
     this.name = 'AiSalesCopilotError';
   }
+}
+
+const COPILOT_STOPWORDS = new Set([
+  'anh', 'ban', 'ben', 'cac', 'can', 'chi', 'cho', 'chua', 'co', 'con', 'cua', 'da', 'dang', 'de', 'den',
+  'duoc', 'em', 'gi', 'giup', 'goi', 'hay', 'hoi', 'khong', 'khi', 'la', 'ma', 'minh', 'mot', 'muon', 'nay',
+  'nao', 'nen', 'nguoi', 'nhe', 'nhu', 'nhung', 'noi', 'phai', 'ra', 'sao', 'se', 'tai', 'theo', 'thi',
+  'trong', 'tu', 'va', 've', 'voi', 'xin', 'chinh', 'sach', 'chuong', 'trinh', 'lieu', 'bo', 'nam', 'thang',
+  'ngay', 'hom', 'moi', 'truoc', 'sau', 'them', 'nhieu', 'xem', 'thu', 'the', 'and', 'for', 'are', 'with',
+  'this', 'that', 'from', 'how', 'all', 'now', 'shop', 'team',
+]);
+
+function hasSubstantiveGrounding(
+  matchedTerms: readonly string[] | undefined,
+  queryTerms: readonly string[],
+): boolean {
+  if (!matchedTerms || matchedTerms.length === 0) return true;
+  const substantiveQuery = queryTerms.filter((t) => !COPILOT_STOPWORDS.has(t));
+  const substantiveMatched = matchedTerms.filter((t) => !COPILOT_STOPWORDS.has(t));
+  if (substantiveQuery.length <= 2) return substantiveMatched.length >= 1;
+  if (substantiveMatched.length < 2) return false;
+  if (substantiveMatched.length >= 3) return true;
+  return substantiveMatched.length / Math.min(substantiveQuery.length, 10) >= 0.34;
 }
 
 const ALLOWED_ROLES = new Set<AuthRole>(['admin', 'manager', 'sales']);
@@ -293,7 +316,8 @@ export class AiSalesCopilotService {
     const nextBestAction = this.recommendNextBestAction(utterances, latestCustomer, extractedNeeds, objections, input.hasOverdueWork, phrasing);
 
     // Tier 3: Real-KB Grounded Reply Draft & Handoff Brief
-    const terms = latestCustomer?.text.slice(0, 500).match(/[\p{L}\p{N}]{2,32}/gu)?.slice(0, 10).join(' ').slice(0, 256).trim();
+    // Preserve up to 32 Vietnamese tokens (multi-syllable sentences easily exceed 10 words before reaching the subject).
+    const terms = latestCustomer?.text.slice(0, 500).match(/[\p{L}\p{N}]{2,32}/gu)?.slice(0, 32).join(' ').slice(0, 256).trim();
     let draftStatus: CopilotDraftStatus = 'INSUFFICIENT_CONTEXT';
     let replyDraft: string | null = null;
     let sources: readonly CopilotSourceCitation[] = Object.freeze([]);
@@ -306,8 +330,10 @@ export class AiSalesCopilotService {
           isSynthetic: this.syntheticWorkspace,
           limit: 3,
         });
+        const normalizedQueryTerms = uniqueQueryTerms(terms);
         const matched = searchResult.hits.filter((hit) => {
           if (hit.isSynthetic !== this.syntheticWorkspace) return false;
+          if (!hasSubstantiveGrounding(hit.matchedTerms, normalizedQueryTerms)) return false;
           const extra = hit as unknown as { approvalStatus?: string; status?: string };
           return (extra.approvalStatus === undefined || extra.approvalStatus === 'approved') && (extra.status === undefined || extra.status === 'active');
         });

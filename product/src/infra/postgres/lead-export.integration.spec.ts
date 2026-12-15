@@ -34,6 +34,14 @@ suite('audited single-lead PostgreSQL export',()=>{
   await db.query("INSERT INTO crm_deal(id,workspace_id,lead_id,customer_id,pipeline_id,stage_key,title,expected_value_minor,currency,created_by) VALUES ($1,$2,$3,$4,'default','new','Lead Deal',5000000,'VND','admin'),($5,$2,$6,NULL,'default','new','Sibling Deal',1000000,'VND','admin'),($7,$8,$9,$10,'default','new','Foreign Deal',9000000,'VND','admin')",[deal,ws,lead,cust,siblingDeal,siblingLead,foreignDeal,other,foreignLead,foreignCust]);
   await db.query("INSERT INTO crm_deal_stage_history(workspace_id,deal_id,pipeline_id,from_stage_key,to_stage_key,reason,actor_id) VALUES ($1,$2,'default',NULL,'new','created','admin'),($3,$4,'default',NULL,'new','foreign','admin')",[ws,deal,other,foreignDeal]);
   await db.query("INSERT INTO crm_order(id,workspace_id,lead_id,deal_id,customer_id,gross_amount_minor,currency,created_by) VALUES ($1,$2,$3,$4,$5,5000000,'VND','admin'),($6,$2,$7,$8,NULL,1000000,'VND','admin'),($9,$10,$11,$12,$13,9000000,'VND','admin')",[order,ws,lead,deal,cust,siblingOrder,siblingLead,siblingDeal,foreignOrder,other,foreignLead,foreignDeal,foreignCust]);
+  const orderLine=randomUUID(),foreignOrderLine=randomUUID();
+  const quote=randomUUID(),foreignQuote=randomUUID();
+  const quoteLine=randomUUID(),foreignQuoteLine=randomUUID();
+  const correctionAudit=randomUUID(),foreignCorrectionAudit=randomUUID();
+  await db.query("INSERT INTO crm_order_line_item(id,workspace_id,order_id,line_index,product_code_snapshot,product_name_snapshot,quantity,unit_price_minor,line_total_minor,currency) VALUES ($1,$2,$3,1,'CRM-ENT','CRM Enterprise',1,5000000,5000000,'VND'),($4,$5,$6,1,'FOR-1','Foreign Item',1,9000000,9000000,'VND')",[orderLine,ws,order,foreignOrderLine,other,foreignOrder]);
+  await db.query("INSERT INTO crm_quote(id,workspace_id,customer_id,lead_id,deal_id,quote_number,version_no,status,gross_amount_minor,currency,created_by) VALUES ($1,$2,$3,$4,$5,'Q-001',1,'draft',5000000,'VND','admin'),($6,$7,$8,$9,$10,'Q-FOR',1,'draft',9000000,'VND','admin')",[quote,ws,cust,lead,deal,foreignQuote,other,foreignCust,foreignLead,foreignDeal]);
+  await db.query("INSERT INTO crm_quote_line_item(id,workspace_id,quote_id,line_index,product_code_snapshot,product_name_snapshot,quantity,unit_price_minor,line_total_minor,currency) VALUES ($1,$2,$3,1,'CRM-ENT','CRM Enterprise',1,5000000,5000000,'VND'),($4,$5,$6,1,'FOR-1','Foreign Item',1,9000000,9000000,'VND')",[quoteLine,ws,quote,foreignQuoteLine,other,foreignQuote]);
+  await db.query("INSERT INTO audit_record(id,entity_type,entity_id,workspace_id,actor,event_type,new_value) VALUES ($1,'copilot-correction',$2,$3,'sales','copilot_draft_human_corrected','{\"correctedDraft\":\"ok\"}'::jsonb),($4,'copilot-correction',$5,$6,'sales','copilot_draft_human_corrected','{\"correctedDraft\":\"foreign\"}'::jsonb)",[correctionAudit,lead,ws,foreignCorrectionAudit,foreignLead,other]);
   await db.query("INSERT INTO crm_payment_evidence(id,workspace_id,order_id,entry_kind,amount_minor,currency,payment_method,verification_status,evidence_ref,recorded_by) VALUES ($1,$2,$3,'payment',2500000,'VND','bank_transfer','claimed','receipt-ws','admin'),($4,$5,$6,'payment',9000000,'VND','bank_transfer','claimed','receipt-foreign','admin')",[payment,ws,order,foreignPayment,other,foreignOrder]);
   await db.query("INSERT INTO attribution_record(id,workspace_id,order_id,lead_id,last_qualifying_channel,first_touch_channel,corroborated_revenue_minor,currency,status) VALUES ($1,$2,$3,$4,'zalo','meta',2500000,'VND','attributed'),($5,$6,$7,$8,'meta','meta',9000000,'VND','attributed')",[attr,ws,order,lead,foreignAttr,other,foreignOrder,foreignLead]);
 
@@ -44,6 +52,10 @@ suite('audited single-lead PostgreSQL export',()=>{
   expect(artifact!.records.crm_deal.map(r=>r.id)).toEqual([deal]);
   expect(artifact!.records.crm_deal_stage_history.map(r=>r.deal_id)).toEqual([deal]);
   expect(artifact!.records.crm_order.map(r=>r.id)).toEqual([order]);
+  expect(artifact!.records.crm_order_line_item.map(r=>r.id)).toEqual([orderLine]);
+  expect(artifact!.records.crm_quote.map(r=>r.id)).toEqual([quote]);
+  expect(artifact!.records.crm_quote_line_item.map(r=>r.id)).toEqual([quoteLine]);
+  expect(artifact!.records.audit_record.some(r=>r.id===correctionAudit&&r.entity_type==='copilot-correction')).toBe(true);
   expect(artifact!.records.crm_payment_evidence.map(r=>r.id)).toEqual([payment]);
   expect(artifact!.records.attribution_record.map(r=>r.id)).toEqual([attr]);
   const serialized=JSON.stringify(artifact!.records);
@@ -51,6 +63,10 @@ suite('audited single-lead PostgreSQL export',()=>{
   expect(serialized).not.toContain(siblingDeal);
   expect(serialized).not.toContain(foreignOrder);
   expect(serialized).not.toContain(siblingOrder);
+  expect(serialized).not.toContain(foreignOrderLine);
+  expect(serialized).not.toContain(foreignQuote);
+  expect(serialized).not.toContain(foreignQuoteLine);
+  expect(serialized).not.toContain(foreignCorrectionAudit);
   expect(serialized).not.toContain(foreignPayment);
   expect(serialized).not.toContain(foreignAttr);
   expect(artifact!.records.crm_customer).toBeUndefined();

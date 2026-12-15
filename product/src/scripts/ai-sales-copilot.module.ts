@@ -2,8 +2,12 @@ import { Module } from '@nestjs/common';
 import { ManualAdapter } from '../adapters/manual/manual-adapter';
 import { AiSalesCopilotController } from '../api/ai-sales-copilot.controller';
 import { AiSalesCopilotService } from '../application/assist/ai-sales-copilot.service';
+import { CommercialIntelligenceAgentsService } from '../application/assist/commercial-intelligence-agents.service';
+import { WorkflowAutomationService } from '../application/automation/workflow-automation.service';
+import { NativeCrmService } from '../application/crm/native-crm.service';
 import { KnowledgeService } from '../application/knowledge/knowledge.service';
 import { PilotLoopService } from '../application/pilot/pilot-loop.service';
+import { RevenueContinuityService } from '../application/revenue/revenue-continuity.service';
 import { SourceIntegrationService } from '../application/source-integration/source-integration.service';
 import { AuditStore } from '../infra/audit/audit-store';
 import {
@@ -31,7 +35,10 @@ import {
 import { PILOT_STORE, type PilotLoopStore } from '../ports/pilot-loop.store';
 import { SYNTHETIC_PILOT_MODE } from '../ports/pilot-mode';
 import { LEAD_ACCESS_POLICY, type LeadAccessPolicy } from '../ports/rbac';
+import { NativeCrmModule } from './native-crm.module';
 import { PilotLoopModule } from './pilot-loop.module';
+import { RevenueContinuityModule } from './revenue-continuity.module';
+import { WorkflowAutomationModule } from './workflow-automation.module';
 
 /**
  * Self-contained NestJS module for the 4-Tier AI Sales Copilot (J05).
@@ -43,7 +50,7 @@ import { PilotLoopModule } from './pilot-loop.module';
  * - Enforces I-03 draft-only (zero mutations) and I-09 Lead-scoped RBAC.
  */
 @Module({
-  imports: [PostgresModule, PilotLoopModule],
+  imports: [PostgresModule, PilotLoopModule, NativeCrmModule, RevenueContinuityModule, WorkflowAutomationModule],
   controllers: [AiSalesCopilotController],
   providers: [
     RbacService,
@@ -118,7 +125,37 @@ import { PilotLoopModule } from './pilot-loop.module';
           correctionStore,
         ),
     },
+    {
+      provide: CommercialIntelligenceAgentsService,
+      inject: [
+        PilotLoopService,
+        LEAD_ACCESS_POLICY,
+        NativeCrmService,
+        RevenueContinuityService,
+        WorkflowAutomationService,
+        KnowledgeService,
+        SYNTHETIC_PILOT_MODE,
+      ],
+      useFactory: (
+        pilotLoop: PilotLoopService,
+        leadAccessPolicy: LeadAccessPolicy,
+        nativeCrm: NativeCrmService,
+        revenue: RevenueContinuityService,
+        automation: WorkflowAutomationService,
+        knowledge: KnowledgeService,
+        syntheticWorkspace: boolean,
+      ) =>
+        new CommercialIntelligenceAgentsService({
+          pilotLoop,
+          leadAccessPolicy,
+          nativeCrm,
+          revenue,
+          automation,
+          knowledge,
+          syntheticWorkspace,
+        }),
+    },
   ],
-  exports: [AiSalesCopilotService, MODEL_PROVIDER, MODEL_BUDGET_LEDGER, COPILOT_CORRECTION_STORE],
+  exports: [AiSalesCopilotService, CommercialIntelligenceAgentsService, MODEL_PROVIDER, MODEL_BUDGET_LEDGER, COPILOT_CORRECTION_STORE],
 })
 export class AiSalesCopilotModule {}

@@ -7,6 +7,7 @@ import { Input } from '@/components/ui/input';
 import { EmptyState, ErrorNotice } from '@/app/shared';
 import { northStart, useSession } from '@/providers/north-start';
 import { WorkflowGovernedActionsSection } from './WorkflowGovernedActionsSection';
+import { WorkflowTemplatesCard } from './WorkflowTemplatesCard';
 import {
   formatDateTimeVi,
   type AutomationRuleConfig,
@@ -324,6 +325,7 @@ export function WorkflowAutomationTab() {
         </Card>
       )}
 
+      <WorkflowTemplatesCard busy={busy !== null || loading} killSwitchActive={killSwitchActive} onDryRun={() => void runEvaluate(true)} />
       <Card>
         <CardHeader className="flex-row flex-wrap items-center justify-between gap-2">
           <div>

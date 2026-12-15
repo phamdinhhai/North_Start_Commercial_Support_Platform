@@ -16,8 +16,28 @@ export interface TransactionRunner {
 
 export const DEFAULT_MIGRATIONS_DIR = path.resolve(__dirname, '..', '..', '..', 'migrations');
 
+/**
+ * Resolves the authoritative migration directory for the running process (P0 §3):
+ * 1. Explicit `NORTH_START_MIGRATIONS_DIR` override (isolated release bundle).
+ * 2. Immutable build-bundled `dist/migrations/` alongside `dist/migrations-manifest.json`
+ *    so subsequent development migrations in a mutable worktree never invalidate a live runtime.
+ * 3. Source-tree `product/migrations/` fallback during tests and local development.
+ */
+export function resolveMigrationsDir(env: Readonly<Record<string, string | undefined>> = process.env): string {
+  const explicit = env.NORTH_START_MIGRATIONS_DIR?.trim();
+  if (explicit) return path.resolve(explicit);
+
+  const distRoot = path.resolve(__dirname, '..', '..');
+  const bundledDir = path.join(distRoot, 'migrations');
+  const bundledManifest = path.join(distRoot, 'migrations-manifest.json');
+  if (fs.existsSync(bundledDir) && fs.existsSync(bundledManifest)) {
+    return bundledDir;
+  }
+  return DEFAULT_MIGRATIONS_DIR;
+}
+
 /** Đọc migrations theo thứ tự version; thiếu `.down.sql` → lỗi (rollback bắt buộc — change seam #5). */
-export function loadMigrations(dir: string = DEFAULT_MIGRATIONS_DIR): MigrationFile[] {
+export function loadMigrations(dir: string = resolveMigrationsDir()): MigrationFile[] {
   const ups = fs
     .readdirSync(dir)
     .filter((f) => f.endsWith('.up.sql'))

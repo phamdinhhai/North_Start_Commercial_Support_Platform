@@ -40,4 +40,24 @@ test('KB-01 KnowledgePage defaults new documents to draft and allows approval ac
   assert.match(src, /approvalStatus: String\(fields\.get\('approvalStatus'\) \?\? 'draft'\)/);
   assert.match(src, /defaultValue=\{document\?\.approvalStatus \?\? 'draft'\}/);
   assert.doesNotMatch(src, /canManage && !isSyntheticMode && doc\.status === 'active'/);
+  assert.match(src, /KnowledgeStewardCard/);
+});
+
+test('H1 AG-03 ManagerOpsCopilotCard, AG-04 CustomerIntelligenceSection, AG-09 KnowledgeStewardCard and AUT-T01..03 follow I-03 and Fastify JSON body rules', () => {
+  const mgr = read('src/modules/operations/ManagerOpsCopilotCard.tsx');
+  const cust = read('src/modules/crm/CustomerIntelligenceSection.tsx');
+  const kb = read('src/modules/knowledge/KnowledgeStewardCard.tsx');
+  const tpl = read('src/modules/operations/WorkflowTemplatesCard.tsx');
+  assert.match(mgr, /\/v1\/copilot\/manager-brief/);
+  assert.match(mgr, /body: JSON\.stringify\(\{\}\)/);
+  assert.match(mgr, /data-testid="manager-ops-copilot-run-btn"/);
+  assert.match(cust, /\/v1\/copilot\/customer-intelligence/);
+  assert.match(cust, /data-testid="customer-intelligence-run-btn"/);
+  assert.match(kb, /\/v1\/copilot\/knowledge-steward/);
+  assert.match(kb, /body: JSON\.stringify\(\{\}\)/);
+  assert.match(kb, /data-testid="knowledge-steward-run-btn"/);
+  assert.match(tpl, /AUT-T01/);
+  assert.match(tpl, /AUT-T02/);
+  assert.match(tpl, /AUT-T03/);
+  assert.match(tpl, /PilotWorkItem/);
 });

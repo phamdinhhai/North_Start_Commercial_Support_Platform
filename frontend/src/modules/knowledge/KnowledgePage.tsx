@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button';
 import { PageHeader, StatusChip } from '@/design-system/components';
 import type { SemanticTone } from '@/design-system/terminology';
 import { northStart, NorthStartPermissionProvider, useSession, workspaceClassification } from '@/providers/north-start';
+import { KnowledgeStewardCard } from './KnowledgeStewardCard';
 
 type KnowledgeCategory = 'course_catalog' | 'tuition_policy' | 'faq' | 'sales_playbook' | 'sop' | 'general';
 type KnowledgeApprovalStatus = 'approved' | 'draft';
@@ -292,6 +293,8 @@ export function KnowledgePage() {
         description="Quản lý Sản phẩm & Dịch vụ, Bảng giá, FAQ, Kịch bản tư vấn, Chính sách thương mại, Xử lý từ chối và Quy trình chăm sóc được kiểm soát phê duyệt."
         meta={<StatusChip label={isSyntheticMode ? 'Chế độ giả lập' : 'Tri thức vận hành'} tone={isSyntheticMode ? 'warning' : 'info'} />}
       />
+
+      {canManage && <KnowledgeStewardCard />}
 
       <div className="flex flex-wrap items-center gap-2 rounded-lg border border-border/80 bg-card/80 px-3.5 py-2.5" aria-label="Phân loại tri thức thương mại">
         <span className="text-xs font-medium text-muted-foreground">Danh mục:</span>

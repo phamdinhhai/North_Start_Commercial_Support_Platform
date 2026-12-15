@@ -13,10 +13,18 @@ import type { FastifyAdapter } from '@nestjs/platform-fastify';
 import { Controller, Get, Header } from '@nestjs/common';
 import { OPERATOR_CLIENT_HTML } from './api/operator-client';
 
+export const OPERATOR_CLIENT_CSP =
+  "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'";
+
 @Controller()
-class OperatorClientController {
+export class OperatorClientController {
   @Get('operator')
   @Header('content-type', 'text/html; charset=utf-8')
+  @Header('cache-control', 'no-store')
+  @Header('x-content-type-options', 'nosniff')
+  @Header('x-frame-options', 'DENY')
+  @Header('referrer-policy', 'no-referrer')
+  @Header('content-security-policy', OPERATOR_CLIENT_CSP)
   operator(): string { return OPERATOR_CLIENT_HTML; }
 }
 import { HealthModule } from './scripts/health.module';

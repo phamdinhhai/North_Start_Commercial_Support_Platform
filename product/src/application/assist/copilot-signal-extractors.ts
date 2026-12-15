@@ -53,10 +53,14 @@ const LEVEL_RULES: ReadonlyArray<readonly [RegExp, string]> = [
   [/\bn1\b|\bc1\b/iu, 'N1 / C1'],
 ];
 
+function foldVietnamese(text: string): string {
+  return text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[đĐ]/g, 'd');
+}
+
 const OBJECTION_SPECS: ReadonlyArray<{ readonly kind: CopilotObjectionKind; readonly pattern: RegExp }> = [
-  { kind: 'tuition', pattern: /học\s*phí|trả\s*góp|đắt|mắc|chi\s*phí|ưu\s*đãi|giảm\s*giá|bao\s*nhiêu\s*tiền|tuition|installment|fee|price/iu },
-  { kind: 'schedule', pattern: /bận|không\s*có\s*thời\s*gian|trùng\s*lịch|tăng\s*ca|lịch\s*học|giờ\s*học|schedule|busy/iu },
-  { kind: 'distance_or_online', pattern: /\bxa\b|đi\s*lại|ở\s*tỉnh|\bonline\b|trực\s*tuyến|từ\s*xa|distance|remote/iu },
+  { kind: 'tuition', pattern: /hoc\s*phi|tra\s*gop|dat|mac|chi\s*phi|uu\s*dai|giam\s*gia|bao\s*gia|bao\s*nhieu(\s*tien)?|ngan\s*sach|tuition|installment|fee|price|pricing/iu },
+  { kind: 'schedule', pattern: /\bban\b|khong\s*co\s*thoi\s*gian|trung\s*lich|tang\s*ca|lich\s*hoc|gio\s*hoc|schedule|busy/iu },
+  { kind: 'distance_or_online', pattern: /\bxa\b|di\s*lai|o\s*tinh|\bonline\b|truc\s*tuyen|tu\s*xa|distance|remote/iu },
 ];
 
 export function maskPhone(raw: string): string {
@@ -94,30 +98,33 @@ export function matchFirst(text: string, rules: ReadonlyArray<readonly [RegExp, 
 }
 
 export function detectLevel(text: string): string | null {
-  if (/mất\s*gốc|mới\s*bắt\s*đầu|chưa\s*học\s*bao\s*giờ|beginner|số\s*0/iu.test(text)) return 'Beginner / Mất gốc';
-  const stripped = text.replace(/(?:học\s*phí|khóa(?:\s*học)?|lớp|luyện\s*thi|đăng\s*ký|muốn\s*học|thi|hỏi)\s+(?:jlpt\s*)?n[1-5]\b/giu, ' ');
+  const folded = foldVietnamese(text);
+  if (/mat\s*goc|moi\s*bat\s*dau|chua\s*hoc\s*bao\s*gio|beginner|newbie|so\s*0/iu.test(folded)) return 'Beginner / Mất gốc';
+  const stripped = folded.replace(/(?:hoc\s*phi|khoa(?:\s*hoc)?|lop|luyen\s*thi|dang\s*ky|muon\s*hoc|thi|hoi)\s+(?:jlpt\s*)?n[1-5]\b/giu, ' ');
   return matchFirst(stripped, LEVEL_RULES);
 }
 
 export function detectSchedule(text: string): string | null {
+  const folded = foldVietnamese(text);
   const hits: string[] = [];
-  if (/buổi\s*tối|tối\s*(thứ|2|3|4|5|6|7|cn)?|sau\s*giờ\s*làm|evening/iu.test(text)) hits.push('Buổi tối');
-  if (/cuối\s*tuần|thứ\s*7|chủ\s*nhật|weekend/iu.test(text)) hits.push('Cuối tuần');
-  if (/buổi\s*sáng|sáng\s*(thứ|2|3|4|5|6|7)?|morning/iu.test(text)) hits.push('Buổi sáng');
-  if (/buổi\s*chiều|afternoon/iu.test(text)) hits.push('Buổi chiều');
-  if (/\b2[\s,-]*4[\s,-]*6\b/u.test(text)) hits.push('Thứ 2-4-6');
-  if (/\b3[\s,-]*5[\s,-]*7\b/u.test(text)) hits.push('Thứ 3-5-7');
-  if (/\bonline\b|trực\s*tuyến|học\s*từ\s*xa/iu.test(text)) hits.push('Online');
-  if (/\boffline\b|tại\s*trung\s*tâm|trực\s*tiếp/iu.test(text)) hits.push('Offline');
-  if (/tháng\s*sau|tuần\s*sau|khai\s*giảng/iu.test(text) && hits.length === 0) hits.push('Dự kiến khai giảng gần nhất');
+  if (/buoi\s*toi|toi\s*(thu|2|3|4|5|6|7|cn)?|sau\s*gio\s*lam|evening/iu.test(folded)) hits.push('Buổi tối');
+  if (/cuoi\s*tuan|thu\s*7|chu\s*nhat|weekend/iu.test(folded)) hits.push('Cuối tuần');
+  if (/buoi\s*sang|sang\s*(thu|2|3|4|5|6|7)?|morning/iu.test(folded)) hits.push('Buổi sáng');
+  if (/buoi\s*chieu|afternoon/iu.test(folded)) hits.push('Buổi chiều');
+  if (/\b2[\s,-]*4[\s,-]*6\b/u.test(folded)) hits.push('Thứ 2-4-6');
+  if (/\b3[\s,-]*5[\s,-]*7\b/u.test(folded)) hits.push('Thứ 3-5-7');
+  if (/\bonline\b|truc\s*tuyen|hoc\s*tu\s*xa/iu.test(folded)) hits.push('Online');
+  if (/\boffline\b|tai\s*trung\s*tam|truc\s*tiep/iu.test(folded)) hits.push('Offline');
+  if (/thang\s*sau|tuan\s*sau|khai\s*giang/iu.test(folded) && hits.length === 0) hits.push('Dự kiến khai giảng gần nhất');
   return hits.length > 0 ? hits.join(', ') : null;
 }
 
 export function detectGoal(text: string): string | null {
-  if (/doanh\s*nghiệp|công\s*ty\s*đào\s*tạo|b2b/iu.test(text)) return 'Doanh nghiệp đào tạo';
-  if (/du\s*học|đi\s*nhật|làm\s*việc|phỏng\s*vấn|kỹ\s*sư|xuất\s*khẩu/iu.test(text)) return 'Du học / Làm việc';
-  if (/chứng\s*chỉ|thi\s*(jlpt|ielts|toeic|n[1-5])|luyện\s*thi|đỗ\s*n[1-5]/iu.test(text)) return 'Thi chứng chỉ (JLPT/IELTS)';
-  if (/giao\s*tiếp|kaiwa|nói\s*chuyện|phản\s*xạ/iu.test(text)) return 'Giao tiếp / Kaiwa';
+  const folded = foldVietnamese(text);
+  if (/doanh\s*nghiep|cong\s*ty\s*dao\s*tao|b2b/iu.test(folded)) return 'Doanh nghiệp đào tạo';
+  if (/du\s*hoc|di\s*nhat|lam\s*viec|phong\s*van|ky\s*su|xuat\s*khau/iu.test(folded)) return 'Du học / Làm việc';
+  if (/chung\s*chi|thi\s*(jlpt|ielts|toeic|n[1-5])|luyen\s*thi|do\s*n[1-5]/iu.test(folded)) return 'Thi chứng chỉ (JLPT/IELTS)';
+  if (/giao\s*tiep|kaiwa|noi\s*chuyen|phan\s*xa/iu.test(folded)) return 'Giao tiếp / Kaiwa';
   return null;
 }
 
@@ -144,12 +151,12 @@ export function detectObjections(utterances: readonly NormalizedUtterance[]): re
   const reversed = [...utterances].reverse();
   const found: CopilotObjection[] = [];
   for (const spec of OBJECTION_SPECS) {
-    const customerHit = reversed.find((u) => u.speaker === 'customer' && spec.pattern.test(u.text));
+    const customerHit = reversed.find((u) => u.speaker === 'customer' && spec.pattern.test(foldVietnamese(u.text)));
     if (customerHit) {
       found.push({ kind: spec.kind, evidenceTier: 'Confirmed', receiptId: customerHit.receiptId, excerpt: excerptOf(customerHit.text) });
       continue;
     }
-    const otherHit = reversed.find((u) => u.speaker !== 'customer' && spec.pattern.test(u.text));
+    const otherHit = reversed.find((u) => u.speaker !== 'customer' && spec.pattern.test(foldVietnamese(u.text)));
     if (otherHit) found.push({ kind: spec.kind, evidenceTier: 'Inferred', receiptId: otherHit.receiptId, excerpt: excerptOf(otherHit.text) });
   }
   return Object.freeze(found);

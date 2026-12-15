@@ -87,3 +87,108 @@ export interface AutomationSyncCompletedResponse {
   readonly items: readonly AutomationGovernedActionRecord[];
   readonly workerTopology: string;
 }
+
+export interface AgentActionRecommendation {
+  readonly code: string;
+  readonly priority: 'high' | 'medium' | 'low';
+  readonly title: string;
+  readonly rationale: string;
+  readonly href: string;
+  readonly requiresHumanAction: true;
+}
+
+export interface ManagerOpsBriefResponse {
+  readonly agentId: 'AG-03_MANAGER_OPS_COPILOT';
+  readonly generationMode: CopilotGenerationMode;
+  readonly workspaceId: string;
+  readonly generatedAt: string;
+  readonly summary: string;
+  readonly metrics: {
+    readonly killSwitchActive: boolean;
+    readonly enabledRulesCount: number;
+    readonly openGovernedActionsCount: number;
+    readonly latestRunFindingsCount: number;
+    readonly kbDraftPendingCount: number;
+    readonly kbApprovedActiveCount: number;
+  };
+  readonly openActionsPreview: ReadonlyArray<{
+    readonly findingId: string;
+    readonly ruleKey: string;
+    readonly title: string;
+    readonly leadId: string;
+    readonly workItemStatus: string | null;
+    readonly href: string;
+  }>;
+  readonly recommendations: readonly AgentActionRecommendation[];
+  readonly toolsInvoked: readonly string[];
+  readonly review: 'REQUIRES_HUMAN_REVIEW';
+  readonly autoSendForbidden: true;
+  readonly commercialStateMutated: false;
+  readonly completeness: 'UNKNOWN';
+}
+
+export interface CustomerCurrencySummary {
+  readonly currency: string;
+  readonly grossOrdersMinor: number;
+  readonly verifiedRevenueMinor: number;
+  readonly corroboratedOrdersCount: number;
+  readonly uncorroboratedOrdersCount: number;
+}
+
+export interface CustomerIntelligenceResponse {
+  readonly agentId: 'AG-04_CUSTOMER_INTELLIGENCE';
+  readonly generationMode: CopilotGenerationMode;
+  readonly workspaceId: string;
+  readonly customerId: string;
+  readonly customerDisplayName: string;
+  readonly generatedAt: string;
+  readonly summary: string;
+  readonly linkedLeadsCount: number;
+  readonly ordersCount: number;
+  readonly quotesCount: number;
+  readonly openQuotesCount: number;
+  readonly acceptedQuotesCount: number;
+  readonly repeatCustomer: boolean;
+  readonly revenueByCurrency: readonly CustomerCurrencySummary[];
+  readonly revenueVerificationDisclosure: string;
+  readonly recommendations: readonly AgentActionRecommendation[];
+  readonly toolsInvoked: readonly string[];
+  readonly review: 'REQUIRES_HUMAN_REVIEW';
+  readonly autoSendForbidden: true;
+  readonly commercialStateMutated: false;
+  readonly completeness: 'UNKNOWN';
+}
+
+export interface KnowledgeStewardBriefResponse {
+  readonly agentId: 'AG-09_KNOWLEDGE_STEWARD';
+  readonly generationMode: CopilotGenerationMode;
+  readonly workspaceId: string;
+  readonly generatedAt: string;
+  readonly summary: string;
+  readonly counts: {
+    readonly totalDocuments: number;
+    readonly approvedActive: number;
+    readonly draftPendingApproval: number;
+    readonly expiredOrExpiringSoon: number;
+    readonly tombstoned: number;
+  };
+  readonly draftsAwaitingReview: ReadonlyArray<{
+    readonly documentId: string;
+    readonly title: string;
+    readonly revisionNumber: number;
+    readonly category: string;
+    readonly href: string;
+  }>;
+  readonly expiringSoon: ReadonlyArray<{
+    readonly documentId: string;
+    readonly title: string;
+    readonly effectiveUntil: string | null;
+    readonly href: string;
+  }>;
+  readonly recommendations: readonly AgentActionRecommendation[];
+  readonly toolsInvoked: readonly string[];
+  readonly review: 'REQUIRES_HUMAN_REVIEW';
+  readonly autoSendForbidden: true;
+  readonly commercialStateMutated: false;
+  readonly completeness: 'UNKNOWN';
+}

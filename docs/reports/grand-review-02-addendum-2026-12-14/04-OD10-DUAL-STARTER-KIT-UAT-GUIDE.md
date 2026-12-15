@@ -53,6 +53,18 @@
 | Độ khớp đối soát đơn hàng & thu tiền | Đơn có chứng từ đối soát khớp / tổng đơn phát sinh | `NOT_MEASURED` | `NOT_MEASURED` |
 | Thời gian hoàn thành tác vụ chính (time-on-task) | Đo trung vị thao tác tạo đơn, cập nhật pipeline, tìm khách | `NOT_MEASURED` | `NOT_MEASURED` |
 
+### 3.1 Bộ Chỉ Số UAT Cho AI & Tự Động Hóa (Bổ Sung H1 — Giữ Trung Thực `NOT_MEASURED` / `UNKNOWN`)
+
+> **Quy tắc trung thực:** Kết quả offline `EVAL-01` (`140` tình huống giả lập) là cổng kỹ thuật, **KHÔNG** thay thế đo lường người dùng thật. Mọi chỉ số dưới đây giữ nguyên `NOT_MEASURED` cho tới khi cohort `OD-10` vận hành.
+
+| Chỉ số AI & Automation | Định nghĩa & Mẫu số | 5 ngày Baseline | 5 ngày Pilot |
+|---|---|---|---|
+| Tỷ lệ bản nháp AI Copilot hữu ích (`AIX-01`) | Lượt Sales chấp nhận hoặc chỉnh sửa nhẹ / tổng lượt gọi Copilot | `NOT_MEASURED` | `NOT_MEASURED` |
+| Tỷ lệ trích dẫn đúng tài liệu KB đã duyệt (`KB-01`) | Bản nháp trích đúng tài liệu hiệu lực (0 rò rỉ bản nháp/hết hạn) / tổng lượt trích dẫn | `NOT_MEASURED` | `NOT_MEASURED` |
+| Tỷ lệ kiềm chế (abstention) khi thiếu tri thức | Lượt trả `NO_SUPPORTED_KNOWLEDGE` đúng ngữ cảnh / tổng câu hỏi ngoài phạm vi KB | `NOT_MEASURED` | `NOT_MEASURED` |
+| Tỷ lệ sử dụng bản tóm tắt Quản lý (`AG-03`), Khách hàng 360 (`AG-04`) & Tri thức (`AG-09`) | Số phiên có hành động tiếp theo của người dùng sau khi xem tóm tắt / tổng lượt mở | `NOT_MEASURED` | `NOT_MEASURED` |
+| Độ chính xác cảnh báo Tự động hóa (`AUT-01` / `AUT-T01..03`) | Cảnh báo / WorkItem thực sự cần xử lý (0 trùng lặp) / tổng WorkItem sinh từ Automation | `NOT_MEASURED` | `NOT_MEASURED` |
+
 ---
 
 ## 4. Phiếu Xác Nhận Chi Tiết Cohort Còn Thiếu Từ Owner (1 Lần Duy Nhất)

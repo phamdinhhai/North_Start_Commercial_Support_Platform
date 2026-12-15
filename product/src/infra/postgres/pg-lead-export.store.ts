@@ -16,7 +16,8 @@ export class PgLeadExportStore implements LeadExportStore {
         records[table]=r.rows;
       }
       const audits=await tx.query<Record<string,unknown>>(`SELECT * FROM audit_record WHERE workspace_id=$1 AND
-        ((entity_type='lead' AND entity_id=$2) OR (entity_type='handoff' AND entity_id IN (SELECT id::text FROM handoff WHERE workspace_id=$1 AND lead_id=$2::uuid))
+        ((entity_type='lead' AND entity_id=$2) OR (entity_type='copilot-correction' AND entity_id=$2)
+        OR (entity_type='handoff' AND entity_id IN (SELECT id::text FROM handoff WHERE workspace_id=$1 AND lead_id=$2::uuid))
         OR (entity_type='outcome' AND entity_id IN (SELECT id::text FROM outcome WHERE workspace_id=$1 AND lead_id=$2::uuid))
         OR (entity_id IN (SELECT id::text FROM pilot_work_item WHERE workspace_id=$1 AND lead_id=$2::uuid))
         OR (entity_type='commercial-event' AND entity_id IN (SELECT id::text FROM commercial_event WHERE workspace_id=$1 AND lead_id=$2::uuid))) LIMIT 1001`,[workspaceId,leadId]);
@@ -38,6 +39,7 @@ export class PgLeadExportStore implements LeadExportStore {
         'crm_customer_lead_link',
         'crm_deal',
         'crm_order',
+        'crm_quote',
         'attribution_record',
       ]) {
         if (await hasTable(table)) {
@@ -51,6 +53,20 @@ export class PgLeadExportStore implements LeadExportStore {
         records.crm_deal_stage_history = (await tx.query<Record<string, unknown>>(
           `SELECT * FROM crm_deal_stage_history WHERE workspace_id=$1 AND deal_id IN
             (SELECT id FROM crm_deal WHERE workspace_id=$1 AND lead_id=$2::uuid) LIMIT 1001`,
+          [workspaceId, leadId],
+        )).rows;
+      }
+      if ((await hasTable('crm_order')) && (await hasTable('crm_order_line_item'))) {
+        records.crm_order_line_item = (await tx.query<Record<string, unknown>>(
+          `SELECT * FROM crm_order_line_item WHERE workspace_id=$1 AND order_id IN
+            (SELECT id FROM crm_order WHERE workspace_id=$1 AND lead_id=$2::uuid) LIMIT 1001`,
+          [workspaceId, leadId],
+        )).rows;
+      }
+      if ((await hasTable('crm_quote')) && (await hasTable('crm_quote_line_item'))) {
+        records.crm_quote_line_item = (await tx.query<Record<string, unknown>>(
+          `SELECT * FROM crm_quote_line_item WHERE workspace_id=$1 AND quote_id IN
+            (SELECT id FROM crm_quote WHERE workspace_id=$1 AND lead_id=$2::uuid) LIMIT 1001`,
           [workspaceId, leadId],
         )).rows;
       }
