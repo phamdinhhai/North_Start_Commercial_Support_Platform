@@ -2,6 +2,7 @@ import { Layers, TestTube2 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { AutomationAiDraftCard } from './AutomationAiDraftCard';
 
 interface WorkflowTemplatesCardProps {
   readonly busy: boolean;
@@ -84,6 +85,9 @@ export function WorkflowTemplatesCard({
           </div>
         ))}
       </CardContent>
+      <div className="px-6 pb-4">
+        <AutomationAiDraftCard />
+      </div>
     </Card>
   );
 }

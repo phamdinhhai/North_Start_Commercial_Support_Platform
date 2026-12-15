@@ -19,6 +19,7 @@ import type {
   DurableAgentId,
 } from '@/api/ai-center-types';
 import { AiCenterProposalInbox } from './AiCenterProposalInbox';
+import { AiGatewayAndOpsPanel } from './AiGatewayAndOpsPanel';
 
 type AiCenterTab = 'catalog' | 'proposals' | 'runs' | 'governance';
 
@@ -328,6 +329,8 @@ export function AiCenterPage() {
         </TabsContent>
 
         <TabsContent value="governance">
+          <div className="space-y-4">
+          <AiGatewayAndOpsPanel revision={refreshSignal} />
           <div className="grid gap-3 md:grid-cols-2" data-testid="ai-center-governance-panel">
             <Card>
               <CardHeader>
@@ -352,12 +355,14 @@ export function AiCenterPage() {
               <CardContent className="space-y-2 text-xs text-muted-foreground">
                 <p><span className="font-semibold text-foreground">EVAL-01 (140 cases):</span> Bộ 140 tình huống phân tách dev/holdout đo trích xuất nhu cầu, rào cản và an toàn I-03.</p>
                 <p><span className="font-semibold text-foreground">EVAL-02 (Locked QA Corpus):</span> Bộ câu hỏi kiểm chuẩn đã khóa SHA-256 kiểm thử hồi quy chất lượng dẫn nguồn Kho tri thức.</p>
+                <p><span className="font-semibold text-foreground">EVAL-03 (Commercial Reliability &amp; Gate):</span> Kiểm định Evidence Sufficiency Gate, AI Model Gateway, Kill-Switch hợp nhất và Universal Copilot.</p>
                 <div className="flex flex-wrap gap-3 pt-1">
                   <Link to="/knowledge" className="font-medium text-primary hover:underline">Mở Kho tri thức (/knowledge) →</Link>
                   <Link to="/operations" className="font-medium text-primary hover:underline">Mở Điều hành & SLA (/operations) →</Link>
                 </div>
               </CardContent>
             </Card>
+          </div>
           </div>
         </TabsContent>
       </Tabs>

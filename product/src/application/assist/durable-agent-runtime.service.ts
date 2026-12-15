@@ -48,7 +48,10 @@ export interface DurableAgentRuntimeDeps {
   readonly pilotStore: Pick<PilotLoopStore, 'leads' | 'load' | 'save'>;
   readonly pilotLoop?: Pick<PilotLoopService, 'get' | 'queue'>;
   readonly leadAccessPolicy: LeadAccessPolicy;
-  readonly automation?: Pick<WorkflowAutomationService, 'listActions'>;
+  readonly automation?: Pick<WorkflowAutomationService, 'listActions'> & {
+    readonly isKillSwitchActive?: (workspaceId: string) => Promise<boolean>;
+  };
+  readonly gateway?: { readonly isEmergencyDisabled: (workspaceId: string) => boolean };
   readonly knowledge?: Pick<KnowledgeService, 'listDocuments'>;
   readonly modelProvider?: Pick<ModelProvider, 'providerId' | 'isEnabled'> & { readonly getMode?: () => ModelGenerationMode };
   readonly syntheticWorkspace?: boolean;
@@ -174,6 +177,54 @@ export class DurableAgentRuntimeService {
     } catch { /* Preserve primary domain error */ }
   }
 
+  private async assertNotKillSwitched(workspaceId: string): Promise<void> {
+    if (this.deps.gateway?.isEmergencyDisabled(workspaceId)) {
+      throw new DurableAgentRuntimeError('KILL_SWITCH_ACTIVE', 409, 'Workspace AI emergency pause is active');
+    }
+    if (this.deps.automation?.isKillSwitchActive && (await this.deps.automation.isKillSwitchActive(workspaceId))) {
+      throw new DurableAgentRuntimeError('KILL_SWITCH_ACTIVE', 409, 'Workspace automation kill-switch is active; AI execution paused');
+    }
+  }
+
+  async getAgentOpsMetrics(actor: AuthContext | null): Promise<{
+    readonly workspaceId: string;
+    readonly totalRuns: number;
+    readonly completedRuns: number;
+    readonly failedRuns: number;
+    readonly proposalsByStatus: Readonly<Record<AgentProposalStatus, number>>;
+    readonly approvalRate: number | null;
+    readonly executionRate: number | null;
+    readonly killSwitchActive: boolean;
+  }> {
+    const ctx = this.authorize(actor, OPERATOR_AND_SALES_ROLES);
+    const [runs, proposals] = await Promise.all([
+      this.deps.store.listRuns(ctx.workspaceId, { limit: 100 }),
+      this.deps.store.listProposals(ctx.workspaceId, { limit: 100 }),
+    ]);
+    const counts: Record<AgentProposalStatus, number> = {
+      pending_review: 0, approved: 0, rejected: 0, executed: 0, cancelled: 0,
+    };
+    for (const p of proposals) counts[p.status] = (counts[p.status] ?? 0) + 1;
+    const decided = counts.approved + counts.executed + counts.rejected;
+    const approvalRate = decided > 0 ? Number(((counts.approved + counts.executed) / decided).toFixed(4)) : null;
+    const approvedTotal = counts.approved + counts.executed;
+    const executionRate = approvedTotal > 0 ? Number((counts.executed / approvedTotal).toFixed(4)) : null;
+    const killSwitchActive = Boolean(
+      this.deps.gateway?.isEmergencyDisabled(ctx.workspaceId)
+      || (this.deps.automation?.isKillSwitchActive && (await this.deps.automation.isKillSwitchActive(ctx.workspaceId))),
+    );
+    return Object.freeze({
+      workspaceId: ctx.workspaceId,
+      totalRuns: runs.length,
+      completedRuns: runs.filter((r) => r.status === 'completed').length,
+      failedRuns: runs.filter((r) => r.status === 'failed').length,
+      proposalsByStatus: Object.freeze(counts),
+      approvalRate,
+      executionRate,
+      killSwitchActive,
+    });
+  }
+
   listAgentCatalog(actor: AuthContext | null): readonly AgentCatalogEntry[] {
     this.authorize(actor, ALL_AUTH_ROLES);
     const generationMode = this.resolveCatalogGenerationMode();
@@ -184,6 +235,7 @@ export class DurableAgentRuntimeService {
 
   async runSalesDailyBrief(actor: AuthContext | null, body?: unknown): Promise<SalesDailyBriefRunResult> {
     const ctx = this.authorize(actor, OPERATOR_AND_SALES_ROLES);
+    await this.assertNotKillSwitched(ctx.workspaceId);
     const parsed = parsePlainObject(body, new Set(['limit', 'triggerKind']));
     const limit = Math.min(MAX_PROPOSAL_EMIT, clampQueryLimit(parsed.limit, MAX_PROPOSAL_EMIT));
     if (parsed.triggerKind !== undefined && !VALID_TRIGGERS.has(parsed.triggerKind as AgentTriggerKind)) {
@@ -267,6 +319,7 @@ export class DurableAgentRuntimeService {
     if (typedAgentId === 'AG-06_SALES_FOLLOWUP_AGENT') return this.runSalesDailyBrief(actor, body);
 
     const ctx = this.authorize(actor, typedAgentId === 'AG-03_MANAGER_OPS_COPILOT' || typedAgentId === 'AG-09_KNOWLEDGE_STEWARD' ? MANAGER_ROLES : OPERATOR_AND_SALES_ROLES);
+    await this.assertNotKillSwitched(ctx.workspaceId);
     let inputSummary: Record<string, unknown> = {};
     if (typedAgentId === 'AG-04_CUSTOMER_INTELLIGENCE') {
       const parsed = parsePlainObject(body, new Set(['customerId']));
@@ -406,6 +459,7 @@ export class DurableAgentRuntimeService {
 
   async executeProposalAsWorkItem(actor: AuthContext | null, proposalId: string, body: unknown): Promise<ExecutedProposalWorkItemResult> {
     const ctx = this.authorize(actor, OPERATOR_AND_SALES_ROLES);
+    await this.assertNotKillSwitched(ctx.workspaceId);
     const parsed = parsePlainObject(body, new Set(['expectedVersion', 'dueAt']));
     const expectedVersion = requireExpectedVersion(parsed.expectedVersion);
     let dueAt: string | undefined;

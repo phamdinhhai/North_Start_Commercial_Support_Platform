@@ -7,12 +7,16 @@ import {
   HttpCode,
   HttpException,
   Inject,
+  Optional,
   Param,
   Post,
   Query,
 } from '@nestjs/common';
 import { RouteConfig } from '@nestjs/platform-fastify';
+import { AiModelGatewayService } from '../application/assist/ai-model-gateway.service';
+import { listSkillsForRole } from '../application/assist/commercial-skill-registry';
 import { DurableAgentRuntimeService } from '../application/assist/durable-agent-runtime.service';
+import { UniversalCopilotService } from '../application/assist/universal-copilot.service';
 import { AUTH_CONTEXT_RESOLVER, type AuthContext, type AuthContextResolver } from '../ports/auth';
 import { CommercialToolError } from '../ports/commercial-tool-registry';
 import { DurableAgentRuntimeError } from '../ports/durable-agent-runtime';
@@ -35,6 +39,8 @@ export class AiCenterController {
   constructor(
     @Inject(AUTH_CONTEXT_RESOLVER) private readonly auth: AuthContextResolver,
     @Inject(DurableAgentRuntimeService) private readonly runtime: DurableAgentRuntimeService,
+    @Optional() @Inject(AiModelGatewayService) private readonly gateway?: AiModelGatewayService,
+    @Optional() @Inject(UniversalCopilotService) private readonly copilot?: UniversalCopilotService,
   ) {}
 
   private async run<T>(
@@ -147,5 +153,60 @@ export class AiCenterController {
     @Body() body: unknown,
   ) {
     return this.run(headers, (ctx) => this.runtime.executeProposalAsWorkItem(ctx, proposalId, body));
+  }
+
+  @Get('skills')
+  @Header('Cache-Control', 'no-store')
+  listSkills(@Headers() headers: Record<string, string | undefined>) {
+    return this.run(headers, async (ctx) => {
+      if (!ctx || !ctx.workspaceId?.trim() || !ctx.userId?.trim()) {
+        throw new DurableAgentRuntimeError('UNAUTHORIZED', 401, 'Authenticated session required');
+      }
+      if (ctx.isDemo) throw new DurableAgentRuntimeError('FORBIDDEN', 403, 'Demo actor denied');
+      return { items: listSkillsForRole(ctx.role) };
+    });
+  }
+
+  @Get('gateway')
+  @Header('Cache-Control', 'no-store')
+  getGatewayPolicy(@Headers() headers: Record<string, string | undefined>) {
+    return this.run(headers, async (ctx) => {
+      if (!this.gateway) throw new HttpException({ code: 'AI_GATEWAY_UNAVAILABLE' }, 503);
+      return this.gateway.getWorkspacePolicy(ctx);
+    });
+  }
+
+  @Post('gateway/policy')
+  @HttpCode(200)
+  @Header('Cache-Control', 'no-store')
+  @RouteConfig({ bodyLimit: 8192 })
+  updateGatewayPolicy(
+    @Headers() headers: Record<string, string | undefined>,
+    @Body() body: unknown,
+  ) {
+    return this.run(headers, async (ctx) => {
+      if (!this.gateway) throw new HttpException({ code: 'AI_GATEWAY_UNAVAILABLE' }, 503);
+      return this.gateway.updateWorkspacePolicy(ctx, body);
+    });
+  }
+
+  @Get('agentops')
+  @Header('Cache-Control', 'no-store')
+  getAgentOps(@Headers() headers: Record<string, string | undefined>) {
+    return this.run(headers, (ctx) => this.runtime.getAgentOpsMetrics(ctx));
+  }
+
+  @Post('copilot/ask')
+  @HttpCode(200)
+  @Header('Cache-Control', 'no-store')
+  @RouteConfig({ bodyLimit: 8192 })
+  askUniversalCopilot(
+    @Headers() headers: Record<string, string | undefined>,
+    @Body() body: unknown,
+  ) {
+    return this.run(headers, async (ctx) => {
+      if (!this.copilot) throw new HttpException({ code: 'UNIVERSAL_COPILOT_UNAVAILABLE' }, 503);
+      return this.copilot.ask(ctx, body);
+    });
   }
 }

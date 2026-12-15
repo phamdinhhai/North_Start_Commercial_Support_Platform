@@ -37,6 +37,7 @@ import {
   type ScheduledWorkspaceTickOutcome,
   type WorkflowAutomationServiceContext,
 } from './workflow-automation.validation';
+import { buildAutomationDraftFromPrompt, type AutomationNlDraftResult } from './automation-nl-draft';
 
 export type {
   ScheduledEvaluationTickOptions,
@@ -98,6 +99,19 @@ export class WorkflowAutomationService {
   async getRules(ctx: AuthContext | null): Promise<WorkflowWorkspaceRulesView> {
     const actor = this.authorize(ctx);
     return this.store.getWorkspaceRules(actor.workspaceId);
+  }
+
+  /** Server-side unified kill-switch lookup used by DurableAgentRuntimeService (H3-SEC-01 / §29). */
+  async isKillSwitchActive(workspaceId: string): Promise<boolean> {
+    if (!workspaceId?.trim()) return false;
+    const view = await this.store.getWorkspaceRules(workspaceId.trim()).catch(() => null);
+    return Boolean(view?.killSwitchActive);
+  }
+
+  /** §37 Natural-language workflow draft generator (strictly draft-only; never auto-activates). */
+  async draftFromPrompt(ctx: AuthContext | null, body: unknown): Promise<AutomationNlDraftResult> {
+    this.authorize(ctx);
+    return buildAutomationDraftFromPrompt(body);
   }
 
   async updateRules(ctx: AuthContext | null, body: unknown): Promise<WorkflowWorkspaceRulesView> {

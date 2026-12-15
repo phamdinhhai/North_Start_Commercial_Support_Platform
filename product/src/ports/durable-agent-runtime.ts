@@ -186,7 +186,8 @@ export class DurableAgentRuntimeError extends Error {
       | 'INPUT_INVALID'
       | 'NOT_FOUND'
       | 'VERSION_CONFLICT'
-      | 'INVALID_STATE_TRANSITION',
+      | 'INVALID_STATE_TRANSITION'
+      | 'KILL_SWITCH_ACTIVE',
     readonly status: number,
     message?: string,
   ) {

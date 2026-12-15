@@ -89,6 +89,17 @@ export class WorkflowAutomationController {
     return this.run(headers, (ctx) => this.service.evaluate(ctx, body));
   }
 
+  @Post('draft-from-prompt')
+  @HttpCode(200)
+  @Header('Cache-Control', 'no-store')
+  @RouteConfig({ bodyLimit: 4096 })
+  draftFromPrompt(
+    @Headers() headers: Record<string, string | undefined>,
+    @Body() body: unknown,
+  ) {
+    return this.run(headers, (ctx) => this.service.draftFromPrompt(ctx, body));
+  }
+
   @Get('runs')
   @Header('Cache-Control', 'no-store')
   listRuns(

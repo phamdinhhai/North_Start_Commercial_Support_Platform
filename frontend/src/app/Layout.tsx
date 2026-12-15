@@ -17,6 +17,7 @@ import {
 } from '@/design-system/navigation';
 import { formatRoleLabel, type SemanticTone } from '@/design-system/terminology';
 import { subjectLabel, useSession, workspaceDisplayLabel } from '@/providers/north-start';
+import { UniversalCopilotTrigger } from '@/modules/assist/UniversalCopilotDrawer';
 import { useSessionActions } from './useSessionActions';
 
 const NAV_ICONS: Readonly<Record<NavIconKey, LucideIcon>> = {
@@ -279,6 +280,7 @@ export function Layout({ children }: { children?: ReactNode }) {
               Dữ liệu giả lập
             </Badge>
           )}
+          <UniversalCopilotTrigger />
           <AccountIdentityMenu pending={pending} onAction={action => void run(action)} />
         </header>
         <div aria-live="polite" aria-atomic="true" className="sr-only">

@@ -1,6 +1,6 @@
 {
-  "ledgerVersion": "GRAND-REVIEW-02-ADDENDUM-2026-12-15-EXTERNAL-V2-CANDIDATE",
-  "generatedAt": "2026-12-15T16:25:00Z",
+  "ledgerVersion": "GRAND-REVIEW-02-ADDENDUM-2026-12-16-LONG-RUN-WAVES-1-4",
+  "generatedAt": "2026-12-16T00:25:00Z",
   "timezone": "Asia/Ho_Chi_Minh",
   "anchors": {
     "playbookRef": "2559ffe337771f00790427d8958f9a4b94f68746",
@@ -143,9 +143,15 @@
       "ownerLiveModesEnabledAt": "2026-12-15T13:02:34Z",
       "truthfulLiveVerifiedProviders": "0/14"
     },
-    "externalV2Candidate": {
+    "externalV2VerifiedAnchor": {
       "branch": "candidate/gr02-trains-ad-batch3",
+      "sha": "1d83cfddef389e88dc73e1575a1fd8157f1576b6",
       "supersedingDraftPr": "https://github.com/phamdinhhai/North_Start_Commercial_Support_Platform/pull/9",
+      "ciRuns": [
+        "https://github.com/phamdinhhai/North_Start_Commercial_Support_Platform/actions/runs/49595592575",
+        "https://github.com/phamdinhhai/North_Start_Commercial_Support_Platform/actions/runs/49595613014"
+      ],
+      "ciStatus": "4/4 PASS (push + pull_request)",
       "migrationPairs": 68,
       "migrationHead": "069_external_v2_account_first_connections",
       "absentMigrationNumbers": ["058"],
@@ -157,6 +163,23 @@
         "WAVE-D-ADS-LIMIT500-2000-MAXPAGES20-ZERO-SPEND-TRUTHFUL-NULL",
         "WAVE-E-FRONTEND-MULTI-RESOURCE-PICKER-PARENT-ACCOUNTS-SESSION-ISOLATION"
       ],
+      "promotedToLocalRuntime": false
+    },
+    "longRunTransformationCandidate": {
+      "branch": "candidate/gr02-trains-ad-batch3",
+      "supersedingDraftPr": "https://github.com/phamdinhhai/North_Start_Commercial_Support_Platform/pull/9",
+      "migrationPairs": 68,
+      "migrationHead": "069_external_v2_account_first_connections",
+      "absentMigrationNumbers": ["058"],
+      "deliverablesDir": "docs/reports/long-run-transformation-2026-12-16/",
+      "wavesCompleted": [
+        "WAVE-1-EVIDENCE-SUFFICIENCY-GATE-AI-MODEL-GATEWAY-UNIFIED-KILL-SWITCH-EVAL03",
+        "WAVE-2-REUSABLE-12-COMMERCIAL-SKILL-REGISTRY-AND-AGENTOPS-METRICS",
+        "WAVE-3-UNIVERSAL-CONTEXT-AWARE-COPILOT-AND-AUTOMATION-NL-DRAFT-UI",
+        "WAVE-4-HKDF-WORKSPACE-DIGEST-KEY-AUTO-PROVISIONING"
+      ],
+      "eval02AbstentionImproved": "7/12 -> 9/12 (0/8 false-positive abstention, 0/72 leakage, 36/36 grounding, locked corpus untouched)",
+      "eval03Suite": "5/5 PASS (product/src/application/assist/eval03-commercial-reliability.spec.ts)",
       "promotedToLocalRuntime": false
     }
   },
@@ -192,13 +215,14 @@
     "pr9": "OPEN_DRAFT_HOLD",
     "pr8": "OPEN_DRAFT_HOLD",
     "pr2": "OPEN_DRAFT_HOLD",
-    "operationalExternalLlm": "DISABLED",
+    "operationalExternalLlm": "LOCAL_OWNER_ENABLED_PRODUCTION_NO_GO",
     "od06StagedFabricatedBenchmark": "EXECUTED_FABRICATED_ONLY_COMPLETE",
     "hubspot": "DEFERRED",
     "outboundProviderWrites": "PROHIBITED",
     "od03OperationalApply": "NOT_AUTHORIZED",
-      "migration067OperationalStatus": "PROMOTED_AND_LIVE_VERIFIED_ON_ac46ae1",
-      "migration068OperationalStatus": "PROMOTED_AND_LIVE_VERIFIED_ON_c19f4bd"
+    "migration067OperationalStatus": "PROMOTED_AND_LIVE_VERIFIED_ON_ac46ae1",
+    "migration068OperationalStatus": "PROMOTED_AND_LIVE_VERIFIED_ON_c19f4bd",
+    "migration069OperationalStatus": "CANDIDATE_VERIFIED_AWAITING_PROMOTION_CUTOVER"
   },
   "parentBacklogCount": 66,
   "canonicalFindingsCount": {

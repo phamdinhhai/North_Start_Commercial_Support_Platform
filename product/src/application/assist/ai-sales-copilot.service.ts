@@ -21,6 +21,7 @@ import {
   parseCorrectionPayload,
   tryModelAssistedDraft,
 } from './copilot-model-assist';
+import { evaluateEvidenceSufficiency, type EvidenceSufficiencyStatus } from './evidence-sufficiency-gate';
 import { getCopilotPhrasing, type CopilotPhrasingTemplate, type CopilotProfileFamily } from './copilot-phrasing';
 import {
   COURSE_RULES,
@@ -82,6 +83,7 @@ export interface CopilotAnalysisResult {
   readonly suggestedQualification: CopilotSuggestedQualification;
   readonly nextBestAction: CopilotNextBestAction;
   readonly draftStatus: CopilotDraftStatus;
+  readonly sufficiencyStatus?: EvidenceSufficiencyStatus;
   readonly replyDraft: string | null;
   readonly handoffBrief: string;
   readonly sources: readonly CopilotSourceCitation[];
@@ -315,10 +317,10 @@ export class AiSalesCopilotService {
     });
     const nextBestAction = this.recommendNextBestAction(utterances, latestCustomer, extractedNeeds, objections, input.hasOverdueWork, phrasing);
 
-    // Tier 3: Real-KB Grounded Reply Draft & Handoff Brief
-    // Preserve up to 32 Vietnamese tokens (multi-syllable sentences easily exceed 10 words before reaching the subject).
+    // Tier 3: Real-KB Grounded Reply Draft & Handoff Brief through §21 Evidence Sufficiency Gate
     const terms = latestCustomer?.text.slice(0, 500).match(/[\p{L}\p{N}]{2,32}/gu)?.slice(0, 32).join(' ').slice(0, 256).trim();
     let draftStatus: CopilotDraftStatus = 'INSUFFICIENT_CONTEXT';
+    let sufficiencyStatus: EvidenceSufficiencyStatus = 'INSUFFICIENT_EVIDENCE';
     let replyDraft: string | null = null;
     let sources: readonly CopilotSourceCitation[] = Object.freeze([]);
 
@@ -330,13 +332,25 @@ export class AiSalesCopilotService {
           isSynthetic: this.syntheticWorkspace,
           limit: 3,
         });
-        const normalizedQueryTerms = uniqueQueryTerms(terms);
-        const matched = searchResult.hits.filter((hit) => {
-          if (hit.isSynthetic !== this.syntheticWorkspace) return false;
-          if (!hasSubstantiveGrounding(hit.matchedTerms, normalizedQueryTerms)) return false;
-          const extra = hit as unknown as { approvalStatus?: string; status?: string };
-          return (extra.approvalStatus === undefined || extra.approvalStatus === 'approved') && (extra.status === undefined || extra.status === 'active');
+        const gate = evaluateEvidenceSufficiency({
+          rawQuery: latestCustomer.text,
+          candidates: searchResult.hits.map((hit) => {
+            const extra = hit as unknown as { approvalStatus?: string; status?: string; effectiveUntil?: string | null };
+            return {
+              ...hit,
+              approvalStatus: extra.approvalStatus,
+              status: extra.status,
+              effectiveUntil: extra.effectiveUntil ?? null,
+            };
+          }),
+          expectedSynthetic: this.syntheticWorkspace,
+          nowMs: this.clock().getTime(),
         });
+        sufficiencyStatus = gate.status;
+        const normalizedQueryTerms = uniqueQueryTerms(terms);
+        const matched = gate.status === 'SUFFICIENT_APPROVED'
+          ? gate.accepted.filter((hit) => hasSubstantiveGrounding(hit.matchedTerms, normalizedQueryTerms))
+          : [];
         sources = Object.freeze(matched.map((hit) => ({
           documentId: hit.documentId, revisionNumber: hit.revisionNumber, title: hit.title,
           excerpt: hit.snippet.slice(0, 400), href: `/v1/knowledge/documents/${encodeURIComponent(hit.documentId)}`,
@@ -348,10 +362,13 @@ export class AiSalesCopilotService {
             phrasing.draftOutro;
         } else {
           draftStatus = 'NO_SUPPORTED_KNOWLEDGE';
+          if (sufficiencyStatus === 'SUFFICIENT_APPROVED') sufficiencyStatus = 'INSUFFICIENT_EVIDENCE';
         }
       } catch (error) {
-        if (error instanceof KnowledgeError && error.code === 'KNOWLEDGE_DISABLED') draftStatus = 'NO_SUPPORTED_KNOWLEDGE';
-        else throw error;
+        if (error instanceof KnowledgeError && error.code === 'KNOWLEDGE_DISABLED') {
+          draftStatus = 'NO_SUPPORTED_KNOWLEDGE';
+          sufficiencyStatus = 'INSUFFICIENT_EVIDENCE';
+        } else throw error;
       }
     }
 
@@ -384,6 +401,13 @@ export class AiSalesCopilotService {
         modelTelemetry = assisted.telemetry;
       } else {
         modelFallbackCode = assisted.fallbackCode;
+        // §21 Safe Fallback: never convert model policy/citation rejection into unsupported lexical fallback.
+        if (['POLICY_VIOLATION', 'SAFETY_BLOCKED'].includes(assisted.fallbackCode)) {
+          draftStatus = 'NO_SUPPORTED_KNOWLEDGE';
+          sufficiencyStatus = 'POLICY_VIOLATION';
+          replyDraft = null;
+          sources = Object.freeze([]);
+        }
       }
     }
 
@@ -392,7 +416,7 @@ export class AiSalesCopilotService {
       subject: Object.freeze(input.subject), summary: finalSummary,
       speakerBreakdown: Object.freeze({ customer: customerCount, staff: staffCount, unknown: unknownCount, total: utterances.length }),
       latestCustomerInquiry, extractedNeeds, objections, suggestedQualification, nextBestAction,
-      draftStatus, replyDraft, handoffBrief, sources,
+      draftStatus, sufficiencyStatus, replyDraft, handoffBrief, sources,
       ...(modelTelemetry ? { modelTelemetry } : {}),
       ...(modelFallbackCode ? { modelFallbackCode } : {}),
       review: 'REQUIRES_HUMAN_REVIEW', autoSendForbidden: true, completeness: 'UNKNOWN',

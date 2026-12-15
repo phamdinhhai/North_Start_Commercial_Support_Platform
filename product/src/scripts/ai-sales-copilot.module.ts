@@ -2,9 +2,11 @@ import { Module } from '@nestjs/common';
 import { ManualAdapter } from '../adapters/manual/manual-adapter';
 import { AiCenterController } from '../api/ai-center.controller';
 import { AiSalesCopilotController } from '../api/ai-sales-copilot.controller';
+import { AiModelGatewayService } from '../application/assist/ai-model-gateway.service';
 import { AiSalesCopilotService } from '../application/assist/ai-sales-copilot.service';
 import { CommercialIntelligenceAgentsService } from '../application/assist/commercial-intelligence-agents.service';
 import { DurableAgentRuntimeService } from '../application/assist/durable-agent-runtime.service';
+import { UniversalCopilotService } from '../application/assist/universal-copilot.service';
 import { WorkflowAutomationService } from '../application/automation/workflow-automation.service';
 import { NativeCrmService } from '../application/crm/native-crm.service';
 import { KnowledgeService } from '../application/knowledge/knowledge.service';
@@ -174,6 +176,44 @@ import { WorkflowAutomationModule } from './workflow-automation.module';
           : new InMemoryDurableAgentRuntimeStore(),
     },
     {
+      provide: AiModelGatewayService,
+      inject: [MODEL_PROVIDER],
+      useFactory: (modelProvider: ModelProvider) => new AiModelGatewayService(modelProvider, process.env),
+    },
+    {
+      provide: UniversalCopilotService,
+      inject: [
+        PILOT_STORE,
+        PilotLoopService,
+        LEAD_ACCESS_POLICY,
+        KnowledgeService,
+        CommercialIntelligenceAgentsService,
+        WorkflowAutomationService,
+        AiModelGatewayService,
+        SYNTHETIC_PILOT_MODE,
+      ],
+      useFactory: (
+        pilotStore: PilotLoopStore,
+        pilotLoop: PilotLoopService,
+        leadAccessPolicy: LeadAccessPolicy,
+        knowledge: KnowledgeService,
+        agents: CommercialIntelligenceAgentsService,
+        automation: WorkflowAutomationService,
+        gateway: AiModelGatewayService,
+        syntheticWorkspace: boolean,
+      ) =>
+        new UniversalCopilotService({
+          pilotStore,
+          pilotLoop,
+          leadAccessPolicy,
+          knowledge,
+          agents,
+          automation,
+          gateway,
+          syntheticWorkspace,
+        }),
+    },
+    {
       provide: DurableAgentRuntimeService,
       inject: [
         DURABLE_AGENT_RUNTIME_STORE,
@@ -184,6 +224,7 @@ import { WorkflowAutomationModule } from './workflow-automation.module';
         WorkflowAutomationService,
         KnowledgeService,
         MODEL_PROVIDER,
+        AiModelGatewayService,
         SYNTHETIC_PILOT_MODE,
       ],
       useFactory: (
@@ -195,6 +236,7 @@ import { WorkflowAutomationModule } from './workflow-automation.module';
         automation: WorkflowAutomationService,
         knowledge: KnowledgeService,
         modelProvider: ModelProvider,
+        gateway: AiModelGatewayService,
         syntheticWorkspace: boolean,
       ) =>
         new DurableAgentRuntimeService({
@@ -206,12 +248,15 @@ import { WorkflowAutomationModule } from './workflow-automation.module';
           automation,
           knowledge,
           modelProvider,
+          gateway,
           syntheticWorkspace,
         }),
     },
   ],
   exports: [
     AiSalesCopilotService,
+    AiModelGatewayService,
+    UniversalCopilotService,
     CommercialIntelligenceAgentsService,
     DurableAgentRuntimeService,
     DURABLE_AGENT_RUNTIME_STORE,
