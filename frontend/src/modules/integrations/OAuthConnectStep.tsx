@@ -14,6 +14,7 @@ import {
   type AlternativeMethodOption,
   type WorkspaceAppConfigSummary,
 } from './EpxInlineAppConfig';
+import { MultiResourcePicker } from './MultiResourcePicker';
 
 export const STRATEGIC_OAUTH_CONNECTOR_IDS = new Set([
   'meta-ads-oauth',
@@ -124,7 +125,7 @@ export function OAuthConnectStep({
   const [localAppRevision, setLocalAppRevision] = useState(0);
 
   const [resources, setResources] = useState<readonly DiscoveredOAuthResource[]>([]);
-  const [selectedResourceId, setSelectedResourceId] = useState('');
+  const [selectedResourceIds, setSelectedResourceIds] = useState<readonly string[]>([]);
   const [discovering, setDiscovering] = useState(false);
   const [activating, setActivating] = useState(false);
   const [cancelling, setCancelling] = useState(false);
@@ -175,10 +176,12 @@ export function OAuthConnectStep({
       if (ticket !== northStart.generation) return;
       setResources(response.resources);
       if (response.resources.length > 0) {
-        setSelectedResourceId((current) =>
-          response.resources.some((r) => r.resourceId === current) ? current : response.resources[0].resourceId,
-        );
+        setSelectedResourceIds((current) => {
+          const valid = current.filter((id) => response.resources.some((r) => r.resourceId === id));
+          return valid.length > 0 ? valid : [response.resources[0].resourceId];
+        });
       } else {
+        setSelectedResourceIds([]);
         setActionError({
           guide: resolveEpxErrorRecovery('NO_RESOURCES', 'Tài khoản hợp lệ nhưng chưa tìm thấy tài nguyên được cấp quyền.'),
         });
@@ -215,8 +218,8 @@ export function OAuthConnectStep({
 
   async function activatePendingGrant() {
     if (!pendingGrantId || activating) return;
-    if (!selectedResourceId) {
-      setActionError({ guide: resolveEpxErrorRecovery('INPUT_REQUIRED', 'Vui lòng chọn tài khoản hoặc Trang cần kết nối.') });
+    if (selectedResourceIds.length === 0) {
+      setActionError({ guide: resolveEpxErrorRecovery('INPUT_REQUIRED', 'Vui lòng chọn ít nhất một tài khoản hoặc Trang cần kết nối.') });
       return;
     }
     setActivating(true);
@@ -224,28 +227,66 @@ export function OAuthConnectStep({
     try {
       const additionalCredentials: Record<string, string> = {};
       if (isGoogleAds && loginCustomerId.trim()) additionalCredentials.loginCustomerId = loginCustomerId.trim();
-      const activated = await northStart.request<ActivateGrantResponse>(
-        `/v1/integrations/oauth/grants/${encodeURIComponent(pendingGrantId)}/activate`,
+      if (selectedResourceIds.length === 1) {
+        const activated = await northStart.request<ActivateGrantResponse>(
+          `/v1/integrations/oauth/grants/${encodeURIComponent(pendingGrantId)}/activate`,
+          {
+            method: 'POST',
+            body: JSON.stringify({
+              resourceId: selectedResourceIds[0],
+              ...(Object.keys(additionalCredentials).length > 0 ? { additionalCredentials } : {}),
+            }),
+            redirectOnForbidden: false,
+          },
+        );
+        setLoginCustomerId('');
+        onClearGrant();
+        onActivated({
+          connectionId: activated.connectionId,
+          provider: activated.provider,
+          authStrategy: 'oauth2-bundle',
+          pageId: activated.resourceId,
+          credentialVersion: activated.credentialVersion,
+          status: 'active',
+          executionMode: activated.executionMode,
+          validatedAt: activated.activatedAt,
+        });
+        return;
+      }
+      const bulk = await northStart.request<{
+        readonly activated: readonly { readonly connectionId: string; readonly resourceId: string; readonly credentialVersion: number }[];
+        readonly failed: readonly { readonly resourceId: string; readonly code: string; readonly message: string }[];
+      }>(
+        `/v1/integrations/oauth/grants/${encodeURIComponent(pendingGrantId)}/activate-bulk`,
         {
           method: 'POST',
           body: JSON.stringify({
-            resourceId: selectedResourceId,
+            resources: selectedResourceIds.map((rid) => ({
+              resourceId: rid,
+              resourceName: resources.find((r) => r.resourceId === rid)?.displayName,
+              ...(isGoogleAds && loginCustomerId.trim() ? { loginCustomerId: loginCustomerId.trim() } : {}),
+            })),
             ...(Object.keys(additionalCredentials).length > 0 ? { additionalCredentials } : {}),
           }),
           redirectOnForbidden: false,
         },
       );
+      if (bulk.activated.length === 0) {
+        setActionError({ guide: resolveEpxErrorRecovery(bulk.failed[0]?.code ?? 'ACTIVATION_FAILED', bulk.failed[0]?.message ?? 'Không kích hoạt được tài nguyên đã chọn.') });
+        return;
+      }
+      const first = bulk.activated[0];
       setLoginCustomerId('');
       onClearGrant();
       onActivated({
-        connectionId: activated.connectionId,
-        provider: activated.provider,
+        connectionId: first.connectionId,
+        provider: connectorId.replace(/-oauth$/, ''),
         authStrategy: 'oauth2-bundle',
-        pageId: activated.resourceId,
-        credentialVersion: activated.credentialVersion,
+        pageId: first.resourceId,
+        credentialVersion: first.credentialVersion ?? 1,
         status: 'active',
-        executionMode: activated.executionMode,
-        validatedAt: activated.activatedAt,
+        executionMode: 'live',
+        validatedAt: new Date().toISOString(),
       });
     } catch (cause) {
       setActionError(toRecoveryError(cause, 'Không thể kích hoạt kết nối.'));
@@ -268,7 +309,7 @@ export function OAuthConnectStep({
     } finally {
       setLoginCustomerId('');
       setResources([]);
-      setSelectedResourceId('');
+      setSelectedResourceIds([]);
       setCancelling(false);
       onClearGrant();
     }
@@ -311,34 +352,20 @@ export function OAuthConnectStep({
             </div>
           )}
 
-          {discovering ? (
-            <p className="text-muted-foreground">Đang tải danh sách tài khoản được cấp quyền…</p>
-          ) : resources.length > 0 ? (
-            <div className="space-y-1.5" role="radiogroup" aria-label="Nguồn dữ liệu được cấp quyền">
-              {resources.map((resource) => {
-                const checked = selectedResourceId === resource.resourceId;
-                return (
-                  <button
-                    key={resource.resourceId}
-                    type="button"
-                    role="radio"
-                    aria-checked={checked}
-                    onClick={() => setSelectedResourceId(resource.resourceId)}
-                    className={`flex w-full items-center justify-between gap-2 rounded-lg border px-3 py-2.5 text-left transition-colors ${
-                      checked ? 'border-primary bg-primary/5' : 'bg-background hover:border-primary/50'
-                    }`}
-                  >
-                    <span className="min-w-0 truncate font-medium text-foreground">{resource.displayName}</span>
-                    <span className="shrink-0 font-mono text-[11px] text-muted-foreground">{resource.resourceId}</span>
-                  </button>
-                );
-              })}
-            </div>
-          ) : null}
+          <MultiResourcePicker
+            resources={resources}
+            selectedIds={selectedResourceIds}
+            onChangeSelected={setSelectedResourceIds}
+            disabled={activating || cancelling}
+            loading={discovering}
+            onRetryDiscovery={() => void loadGrantResources(pendingGrantId)}
+            retryingDiscovery={discovering}
+            ariaLabel="Nguồn dữ liệu được cấp quyền"
+          />
 
           <div className="flex flex-wrap gap-2 pt-1">
-            <Button type="button" className="flex-1" disabled={activating || cancelling || !selectedResourceId} onClick={() => void activatePendingGrant()}>
-              {activating ? 'Đang kích hoạt…' : 'Tiếp tục'}
+            <Button type="button" className="flex-1" disabled={activating || cancelling || selectedResourceIds.length === 0} onClick={() => void activatePendingGrant()}>
+              {activating ? 'Đang kích hoạt…' : selectedResourceIds.length > 1 ? `Kích hoạt ${selectedResourceIds.length} nguồn đã chọn` : 'Tiếp tục'}
             </Button>
             <Button type="button" variant="outline" disabled={activating || cancelling} onClick={() => void cancelPendingGrant()}>
               <XCircle className="mr-1 size-3.5" aria-hidden="true" />

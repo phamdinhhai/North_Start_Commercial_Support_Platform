@@ -212,6 +212,12 @@ export function extractDurableMcpGrantView(
   readonly authHeaderMode: McpAuthHeaderMode;
   readonly resources: readonly DiscoveredMcpResource[];
   readonly grantExpiresAt: string;
+  readonly discoveryState: string;
+  readonly lastDiscoveryError: string | null;
+  readonly tokenEndpoint: string | null;
+  readonly oauthClientId: string | null;
+  readonly oauthClientSecret: string | null;
+  readonly dcrUsed: boolean;
 } {
   const cfg = payload.providerConfig ?? {};
   const endpointUrl = typeof cfg.endpointUrl === 'string' ? cfg.endpointUrl : '';
@@ -219,6 +225,9 @@ export function extractDurableMcpGrantView(
   const resources = Array.isArray(payload.discoveredResources)
     ? (payload.discoveredResources as unknown as readonly DiscoveredMcpResource[])
     : [];
+  const discoveryState = typeof cfg.discoveryState === 'string'
+    ? cfg.discoveryState
+    : (resources.length > 0 ? 'RESOURCE_SELECTION_REQUIRED' : 'DISCOVERY_PENDING');
   return Object.freeze({
     grantId: record.grantId,
     connectorId: record.connectorId as OfficialMcpConnectorId,
@@ -226,6 +235,12 @@ export function extractDurableMcpGrantView(
     authHeaderMode,
     resources,
     grantExpiresAt: record.expiresAt,
+    discoveryState,
+    lastDiscoveryError: typeof cfg.lastDiscoveryError === 'string' ? cfg.lastDiscoveryError : null,
+    tokenEndpoint: typeof cfg.tokenEndpoint === 'string' ? cfg.tokenEndpoint : null,
+    oauthClientId: typeof cfg.oauthClientId === 'string' ? cfg.oauthClientId : null,
+    oauthClientSecret: typeof cfg.oauthClientSecret === 'string' ? cfg.oauthClientSecret : null,
+    dcrUsed: cfg.dcrUsed === true,
   });
 }
 
@@ -430,6 +445,12 @@ export async function runDurableMcpCallbackSave(input: {
   readonly grantedScopes: readonly string[];
   readonly endpointUrl: string;
   readonly resources: readonly DiscoveredMcpResource[];
+  readonly discoveryState?: string;
+  readonly lastDiscoveryError?: string | null;
+  readonly tokenEndpoint?: string | null;
+  readonly oauthClientId?: string | null;
+  readonly oauthClientSecret?: string | null;
+  readonly dcrUsed?: boolean;
 }): Promise<string> {
   const grantId = newGrantId('mcp-grant');
   await input.store.create({
@@ -438,7 +459,16 @@ export async function runDurableMcpCallbackSave(input: {
     payload: {
       accessToken: input.accessToken, refreshToken: input.refreshToken, grantedScopes: input.grantedScopes,
       discoveredResources: input.resources as unknown as readonly Record<string, unknown>[],
-      providerConfig: { endpointUrl: input.endpointUrl, authHeaderMode: 'authorization-bearer' },
+      providerConfig: {
+        endpointUrl: input.endpointUrl,
+        authHeaderMode: 'authorization-bearer',
+        discoveryState: input.discoveryState ?? 'DISCOVERY_PENDING',
+        ...(input.lastDiscoveryError ? { lastDiscoveryError: input.lastDiscoveryError } : {}),
+        ...(input.tokenEndpoint ? { tokenEndpoint: input.tokenEndpoint } : {}),
+        ...(input.oauthClientId ? { oauthClientId: input.oauthClientId } : {}),
+        ...(input.oauthClientSecret ? { oauthClientSecret: input.oauthClientSecret } : {}),
+        ...(input.dcrUsed !== undefined ? { dcrUsed: input.dcrUsed } : {}),
+      },
     },
   });
   return grantId;
@@ -453,7 +483,11 @@ export async function readDurableMcpGrant(
   if (!record || record.grantKind !== 'mcp-oauth') throw new UniversalMcpError('OAUTH_GRANT_NOT_FOUND', 404);
   const payload = await store.openPayload(actor, grantId).catch((e) => { throw mapDurableGrantErrorToMcp(e); });
   const view = extractDurableMcpGrantView(record, payload);
-  return Object.freeze({ grantId: view.grantId, connectorId: view.connectorId, endpointUrl: view.endpointUrl, resources: view.resources, grantExpiresAt: view.grantExpiresAt });
+  return Object.freeze({
+    grantId: view.grantId, connectorId: view.connectorId, endpointUrl: view.endpointUrl,
+    resources: view.resources, grantExpiresAt: view.grantExpiresAt,
+    discoveryState: view.discoveryState, lastDiscoveryError: view.lastDiscoveryError,
+  });
 }
 
 export async function runDurableMcpActivation<T extends { readonly connectionId: string; readonly credentialVersion: number }>(input: {
@@ -466,6 +500,10 @@ export async function runDurableMcpActivation<T extends { readonly connectionId:
   readonly persist: (params: {
     readonly connectorId: OfficialMcpConnectorId; readonly mode: Exclude<ProviderExecutionMode, 'disabled'>;
     readonly endpointUrl: string; readonly authHeaderMode: McpAuthHeaderMode; readonly token: string; readonly resourceId: string;
+    readonly refreshToken?: string | null; readonly tokenExpiresAt?: string | null;
+    readonly tokenEndpoint?: string | null; readonly oauthClientId?: string | null;
+    readonly oauthClientSecret?: string | null; readonly grantedScopes?: readonly string[];
+    readonly dcrUsed?: boolean; readonly resource?: DiscoveredMcpResource;
   }) => Promise<{ readonly result: T; readonly rollback: () => Promise<void> }>;
   readonly recoverPersisted: (params: {
     readonly connectorId: OfficialMcpConnectorId; readonly mode: Exclude<ProviderExecutionMode, 'disabled'>;
@@ -497,9 +535,18 @@ export async function runDurableMcpActivation<T extends { readonly connectionId:
       const payload = await input.store.openClaimedPayload(input.actor, input.grantId, claimToken).catch((e) => { throw mapDurableGrantErrorToMcp(e); });
       const view = extractDurableMcpGrantView(record, payload);
       const { mode, normalizedId } = input.validateResource(connectorId, view.resources, input.resourceId);
+      const matchedResource = view.resources.find((r) => r.resourceId === normalizedId);
       const persisted = await input.persist({
         connectorId, mode, endpointUrl: view.endpointUrl, authHeaderMode: view.authHeaderMode,
         token: payload.accessToken, resourceId: normalizedId,
+        refreshToken: payload.refreshToken ?? null,
+        tokenExpiresAt: record.tokenExpiresAt,
+        tokenEndpoint: view.tokenEndpoint,
+        oauthClientId: view.oauthClientId,
+        oauthClientSecret: view.oauthClientSecret,
+        grantedScopes: payload.grantedScopes,
+        dcrUsed: view.dcrUsed,
+        resource: matchedResource,
       });
       return {
         connectionId: persisted.result.connectionId,

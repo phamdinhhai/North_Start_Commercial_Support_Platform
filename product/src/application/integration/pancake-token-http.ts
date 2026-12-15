@@ -55,7 +55,7 @@ export async function discoverPancakePages(
     throw new PancakeTokenConnectorError('PROVIDER_RESPONSE_INVALID', 502);
   }
   if (payload.success === false) {
-    throw new PancakeTokenConnectorError('TOKEN_VALIDATION_FAILED', 401, 'Pancake rejected the provided access token');
+    throw new PancakeTokenConnectorError('TOKEN_VALIDATION_FAILED', 422, 'Pancake rejected the provided access token');
   }
 
   const categorized = isRecord(payload.categorized) ? payload.categorized : null;
@@ -93,6 +93,43 @@ export async function discoverPancakePages(
     pages.push({ pageId, name, platform, connected, isActivated, shopId });
   }
   return pages;
+}
+
+/**
+ * Derives a narrow Page Access Token from a Pancake User Access Token via documented
+ * `POST /api/v1/pages/:pageId/generate_page_access_token?access_token=...` (docs.pancake.biz).
+ * Returns null if the token is already page-scoped or endpoint is unavailable so caller can safely fall back.
+ */
+export async function generatePancakePageAccessToken(
+  baseUrl: string,
+  pageId: string,
+  userAccessToken: string,
+  httpFetch: PancakeHttpFetcher = (u, i) => fetch(u, i),
+): Promise<string | null> {
+  const url = new URL(`/api/v1/pages/${encodeURIComponent(pageId)}/generate_page_access_token`, baseUrl);
+  url.searchParams.set('access_token', userAccessToken);
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), DEFAULT_TIMEOUT_MS);
+  try {
+    const res = await httpFetch(url.toString(), {
+      method: 'POST',
+      headers: { accept: 'application/json' },
+      redirect: 'error',
+      signal: controller.signal,
+    });
+    if (!res.ok) return null;
+    const body = await res.json().catch(() => null);
+    if (!isRecord(body) || body.success === false) return null;
+    const rawToken = body.page_access_token ?? (isRecord(body.data) ? body.data.page_access_token : undefined);
+    if (typeof rawToken === 'string' && rawToken.trim().length >= 8 && rawToken.trim().length <= 4096) {
+      return rawToken.trim();
+    }
+    return null;
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 export async function probePancakeEndpoint(
@@ -271,7 +308,7 @@ async function fetchExactConversationPageWithFallback(
       const payload = await executeBoundedGet(fetcher, url.toString(), token);
       if (!isRecord(payload)) throw new PancakeTokenConnectorError('PROVIDER_RESPONSE_INVALID', 502);
       if (payload.success === false) {
-        lastAuthError = new PancakeTokenConnectorError('TOKEN_VALIDATION_FAILED', 401, 'Pancake rejected the provided access token');
+        lastAuthError = new PancakeTokenConnectorError('TOKEN_VALIDATION_FAILED', 422, 'Pancake rejected the provided access token');
         continue;
       }
       const messages = Array.isArray(payload.messages) ? payload.messages : Array.isArray(payload.data) ? payload.data : null;
@@ -291,7 +328,7 @@ async function fetchExactConversationPageWithFallback(
       throw error;
     }
   }
-  throw lastAuthError ?? new PancakeTokenConnectorError('TOKEN_VALIDATION_FAILED', 401, 'Pancake rejected the provided access token');
+  throw lastAuthError ?? new PancakeTokenConnectorError('TOKEN_VALIDATION_FAILED', 422, 'Pancake rejected the provided access token');
 }
 
 async function fetchConversationsPageWithFallback(
@@ -314,7 +351,7 @@ async function fetchConversationsPageWithFallback(
         throw new PancakeTokenConnectorError('PROVIDER_RESPONSE_INVALID', 502);
       }
       if (payload.success === false) {
-        throw new PancakeTokenConnectorError('TOKEN_VALIDATION_FAILED', 401, 'Pancake rejected the provided token');
+        throw new PancakeTokenConnectorError('TOKEN_VALIDATION_FAILED', 422, 'Pancake rejected the provided token');
       }
       return { record: payload, strategy };
     } catch (error) {
@@ -325,7 +362,7 @@ async function fetchConversationsPageWithFallback(
       throw error;
     }
   }
-  throw lastAuthError ?? new PancakeTokenConnectorError('TOKEN_VALIDATION_FAILED', 401, 'Pancake rejected the provided token');
+  throw lastAuthError ?? new PancakeTokenConnectorError('TOKEN_VALIDATION_FAILED', 422, 'Pancake rejected the provided token');
 }
 
 function buildConversationsUrl(
@@ -392,7 +429,7 @@ async function executeBoundedGet(fetcher: PancakeHttpFetcher, url: string, token
     clearTimeout(timer);
   }
   if (response.status === 401 || response.status === 403) {
-    throw new PancakeTokenConnectorError('TOKEN_VALIDATION_FAILED', 401, 'Pancake rejected the provided token');
+    throw new PancakeTokenConnectorError('TOKEN_VALIDATION_FAILED', 422, 'Pancake rejected the provided token');
   }
   if (!response.ok) {
     throw new PancakeTokenConnectorError('PROVIDER_UNAVAILABLE', 502, `Pancake endpoint returned HTTP ${response.status}`);

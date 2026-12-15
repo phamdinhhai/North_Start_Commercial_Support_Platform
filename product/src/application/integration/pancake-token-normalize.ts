@@ -51,7 +51,7 @@ export interface PancakeHttpResponse {
 
 export type PancakeHttpFetcher = (
   url: string,
-  init: { readonly method: 'GET'; readonly headers: Record<string, string>; readonly redirect: 'error'; readonly signal?: AbortSignal },
+  init: { readonly method: 'GET' | 'POST'; readonly headers: Record<string, string>; readonly redirect: 'error'; readonly signal?: AbortSignal },
 ) => Promise<PancakeHttpResponse>;
 
 export interface NormalizedPancakeMessage {

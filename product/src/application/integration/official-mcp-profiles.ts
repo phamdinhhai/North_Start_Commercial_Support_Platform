@@ -31,6 +31,7 @@ export interface OfficialMcpProfile {
   readonly supportsOAuth: boolean;
   readonly supportsDcr: boolean;
   readonly supportsDirectToken: boolean;
+  readonly supportsLayeredMetaTools?: boolean;
   readonly oauthAppFamily: OAuthAppFamily | null;
   readonly oauthScopes: readonly string[];
   readonly oauthScopeDelimiter: ',' | ' ';
@@ -103,11 +104,11 @@ export const OFFICIAL_MCP_PROFILES: Readonly<Record<OfficialMcpConnectorId, Offi
     liveRoute: 'tiktok-ads-live', syntheticRoute: 'tiktok-ads-synthetic',
     displayName: 'TikTok Ads · Official Remote MCP',
     canonicalEndpoints: Object.freeze([
-      'https://business-api.tiktok.com/open_mcp/tt-ads-mcp-layer',
       'https://business-api.tiktok.com/open_mcp/tt-ads-mcp-flat',
+      'https://business-api.tiktok.com/open_mcp/tt-ads-mcp-layer',
     ]),
     allowedOrigins: new Set(['https://business-api.tiktok.com']), allowSelfHostedHttps: false,
-    supportsOAuth: true, supportsDcr: true, supportsDirectToken: true,
+    supportsOAuth: true, supportsDcr: true, supportsDirectToken: true, supportsLayeredMetaTools: true,
     oauthAppFamily: 'tiktok', oauthScopes: Object.freeze(['mcp:tt4b']), oauthScopeDelimiter: ' ',
     authHeaderModes: Object.freeze(['authorization-bearer'] as const), defaultAuthHeaderMode: 'authorization-bearer',
     discoveryTools: Object.freeze(['auth_advertiser_get']), requiresConversationContext: false,
@@ -119,10 +120,10 @@ export const OFFICIAL_MCP_PROFILES: Readonly<Record<OfficialMcpConnectorId, Offi
     displayName: 'Pancake Chat · Official Remote MCP',
     canonicalEndpoints: Object.freeze([PANCAKE_CHAT_MCP_ENDPOINT]),
     allowedOrigins: new Set([new URL(PANCAKE_CHAT_MCP_ENDPOINT).origin]),
-    allowSelfHostedHttps: false, supportsOAuth: false, supportsDcr: false, supportsDirectToken: true,
+    allowSelfHostedHttps: false, supportsOAuth: true, supportsDcr: true, supportsDirectToken: true,
     oauthAppFamily: null, oauthScopes: Object.freeze([]), oauthScopeDelimiter: ' ',
-    authHeaderModes: Object.freeze(['x-pancake-page-access-token', 'x-pancake-user-access-token'] as const),
-    defaultAuthHeaderMode: 'x-pancake-page-access-token',
+    authHeaderModes: Object.freeze(['authorization-bearer', 'x-pancake-page-access-token', 'x-pancake-user-access-token'] as const),
+    defaultAuthHeaderMode: 'authorization-bearer',
     discoveryTools: Object.freeze(['list_pages']), requiresConversationContext: false,
     resourceFieldKey: 'pageId', allowedReadOnlyTools: PANCAKE_CHAT_MCP_READ_ONLY_TOOLS,
   }),

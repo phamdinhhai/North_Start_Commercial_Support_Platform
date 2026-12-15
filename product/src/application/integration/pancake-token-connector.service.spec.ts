@@ -256,7 +256,8 @@ describe('PancakeTokenConnectorService', () => {
     const err = await connector.validateAndConnect(adminCtx, { pageId: 'page-live-1', pageAccessToken: SECRET_TOKEN }).catch((e) => e);
     expect(err).toBeInstanceOf(PancakeTokenConnectorError);
     expect(err.code).toBe('TOKEN_VALIDATION_FAILED');
-    expect(err.status).toBe(401);
+    // §12 Provider Error Isolation: upstream provider token rejection returns 422, never North Start 401.
+    expect(err.status).toBe(422);
     expect(err.message).not.toContain(SECRET_TOKEN);
 
     const echoFetcher = vi.fn<PancakeHttpFetcher>().mockResolvedValue({

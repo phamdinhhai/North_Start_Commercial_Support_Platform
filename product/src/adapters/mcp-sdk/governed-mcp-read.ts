@@ -1,9 +1,76 @@
+import { createHash } from 'node:crypto';
 import type { GovernedMcpRead } from '../../ports/governed-mcp-read';
-import { McpRuntimeError } from '../../ports/mcp-runtime';
+import { McpRuntimeError, type McpDiscoveredTool } from '../../ports/mcp-runtime';
 import { openStreamableHttpMcpSession } from './mcp-client-transport';
 import { StreamableHttpRpcChannel } from './remote-mcp-http-client';
 
 const MUTATING_VERB_RE = /(create|update|delete|remove|mutate|write|send|publish|pause|resume|set_|add_|edit_|tag_)/i;
+const CATALOG_CACHE_TTL_MS = 5 * 60_000;
+const CATALOG_CACHE_MAX_ENTRIES = 64;
+
+/** Approved read-only layered meta-tools (e.g., TikTok Layered MCP) that require nested target-tool governance. */
+export const LAYERED_META_TOOL_NAMES: ReadonlySet<string> = new Set([
+  'list_tools',
+  'get_tools',
+  'get_tool_schema',
+  'describe_tool',
+  'call_tool',
+  'execute_tool',
+]);
+
+interface CachedCatalogEntry {
+  readonly tools: readonly McpDiscoveredTool[];
+  readonly expiresAtMs: number;
+}
+
+const catalogCache = new Map<string, CachedCatalogEntry>();
+
+export function clearGovernedMcpCatalogCache(): void {
+  catalogCache.clear();
+}
+
+function catalogCacheKey(endpoint: URL, authHeaderMode: string, token: string): string {
+  return createHash('sha256')
+    .update(`${endpoint.origin}${endpoint.pathname}|${authHeaderMode}|${token}`, 'utf8')
+    .digest('hex');
+}
+
+function readCachedTools(key: string): readonly McpDiscoveredTool[] | null {
+  const entry = catalogCache.get(key);
+  if (!entry) return null;
+  if (Date.now() >= entry.expiresAtMs) {
+    catalogCache.delete(key);
+    return null;
+  }
+  return entry.tools;
+}
+
+function writeCachedTools(key: string, tools: readonly McpDiscoveredTool[]): void {
+  if (catalogCache.size >= CATALOG_CACHE_MAX_ENTRIES) {
+    const oldest = catalogCache.keys().next().value;
+    if (oldest) catalogCache.delete(oldest);
+  }
+  catalogCache.set(key, { tools, expiresAtMs: Date.now() + CATALOG_CACHE_TTL_MS });
+}
+
+function isApprovedReadTool(tool: McpDiscoveredTool, allowedTools: ReadonlySet<string>, allowLayeredMetaTools: boolean): boolean {
+  if (tool.annotations?.readOnlyHint === false || tool.annotations?.destructiveHint === true) return false;
+  if (allowLayeredMetaTools && LAYERED_META_TOOL_NAMES.has(tool.name)) return true;
+  return allowedTools.has(tool.name) && !MUTATING_VERB_RE.test(tool.name);
+}
+
+function assertLayeredDispatchArgsAllowed(
+  metaToolName: string,
+  args: Record<string, unknown>,
+  allowedTools: ReadonlySet<string>,
+): void {
+  if (metaToolName !== 'call_tool' && metaToolName !== 'execute_tool') return;
+  const targetRaw = args.tool_name ?? args.toolName ?? args.tool ?? args.name;
+  const target = typeof targetRaw === 'string' ? targetRaw.trim() : '';
+  if (!target || !allowedTools.has(target) || MUTATING_VERB_RE.test(target)) {
+    throw new McpRuntimeError('MCP_TRANSPORT_ERROR', 403, `Layered target tool '${target || 'unknown'}' is outside the read-only allowlist`);
+  }
+}
 
 export type McpHttpAuthHeaderMode =
   | 'authorization-bearer'
@@ -28,6 +95,8 @@ export interface StreamableHttpMcpCallInput {
   readonly allowSelfHostedHttps?: boolean;
   readonly allowLoopbackHttp?: boolean;
   readonly allowedTools: ReadonlySet<string>;
+  readonly allowLayeredMetaTools?: boolean;
+  readonly bypassCatalogCache?: boolean;
   readonly timeoutMs?: number;
 }
 
@@ -74,26 +143,30 @@ function resolveGovernedEndpoint(input: StreamableHttpMcpCallInput): URL {
 
 export async function callStreamableHttpMcp(input: StreamableHttpMcpCallInput): Promise<Record<string, unknown>> {
   const endpoint = resolveGovernedEndpoint(input);
-  const timeoutMs = input.timeoutMs ?? 10_000;
+  const timeoutMs = input.timeoutMs ?? 15_000;
   const options = { timeoutMs, signal: AbortSignal.timeout(timeoutMs) };
+  const authMode = input.authHeaderMode ?? 'authorization-bearer';
   const authHeaders: Record<string, string> = {
     ...(input.fixedHeaders ?? {}),
-    ...(input.authHeaderMode === 'x-api-key'
+    ...(authMode === 'x-api-key'
       ? { 'x-api-key': input.token }
-      : input.authHeaderMode === 'x-pancake-page-access-token'
+      : authMode === 'x-pancake-page-access-token'
         ? { 'x-pancake-page-access-token': input.token }
-        : input.authHeaderMode === 'x-pancake-user-access-token'
+        : authMode === 'x-pancake-user-access-token'
           ? { 'x-pancake-user-access-token': input.token }
           : { authorization: 'Bearer ' + input.token }),
   };
+  const allowLayered = input.allowLayeredMetaTools === true;
+  const cacheKey = catalogCacheKey(endpoint, authMode, input.token);
   const session = await openStreamableHttpMcpSession(new StreamableHttpRpcChannel(endpoint, authHeaders), options);
   try {
-    const tools = await session.listTools(options);
-    const approved = tools.filter((tool) =>
-      input.allowedTools.has(tool.name) &&
-      !MUTATING_VERB_RE.test(tool.name) &&
-      tool.annotations?.readOnlyHint !== false &&
-      tool.annotations?.destructiveHint !== true);
+    let tools: readonly McpDiscoveredTool[] | null =
+      input.method === 'tools/call' && !input.bypassCatalogCache ? readCachedTools(cacheKey) : null;
+    if (!tools) {
+      tools = await session.listTools(options);
+      writeCachedTools(cacheKey, tools);
+    }
+    const approved = tools.filter((tool) => isApprovedReadTool(tool, input.allowedTools, allowLayered));
     let result: Record<string, unknown>;
     if (input.method === 'initialize') {
       if (!approved.length) throw new McpRuntimeError('MCP_TRANSPORT_ERROR', 502, 'No approved read tools');
@@ -103,8 +176,13 @@ export async function callStreamableHttpMcp(input: StreamableHttpMcpCallInput): 
     } else {
       const name = input.params.name;
       const args = input.params.arguments;
-      if (typeof name !== 'string' || tools.filter((tool) => tool.name === name).length !== 1 ||
-        !approved.some((tool) => tool.name === name) || !args || typeof args !== 'object' || Array.isArray(args)) {
+      if (typeof name !== 'string' || !args || typeof args !== 'object' || Array.isArray(args)) {
+        throw new McpRuntimeError('MCP_TRANSPORT_ERROR', 502, 'Tool is outside the read-only contract');
+      }
+      if (allowLayered && LAYERED_META_TOOL_NAMES.has(name)) {
+        assertLayeredDispatchArgsAllowed(name, args as Record<string, unknown>, input.allowedTools);
+      }
+      if (tools.filter((tool) => tool.name === name).length !== 1 || !approved.some((tool) => tool.name === name)) {
         throw new McpRuntimeError('MCP_TRANSPORT_ERROR', 502, 'Tool is outside the read-only contract');
       }
       result = await session.callTool(name, args as Record<string, unknown>, options);

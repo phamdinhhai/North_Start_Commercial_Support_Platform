@@ -100,6 +100,9 @@ export interface StreamableHttpMcpCallerInput {
   readonly allowSelfHostedHttps?: boolean;
   readonly allowLoopbackHttp?: boolean;
   readonly allowedTools: ReadonlySet<string>;
+  readonly allowLayeredMetaTools?: boolean;
+  readonly bypassCatalogCache?: boolean;
+  readonly fixedHeaders?: Readonly<Record<string, string>>;
   readonly timeoutMs?: number;
 }
 
@@ -181,6 +184,28 @@ function mapOAuthError(error: unknown): UniversalMcpError {
   return new UniversalMcpError('OAUTH_STATE_INVALID', 400);
 }
 
+async function fetchOAuthSameOrigin(
+  fetcher: UniversalHttpFetcher,
+  url: string,
+  init: RequestInit,
+): Promise<Response> {
+  let current = url;
+  const origin = new URL(url).origin;
+  for (let hop = 0; hop <= 2; hop += 1) {
+    const res = await fetcher(current, { ...init, redirect: 'manual' });
+    if (res.status >= 300 && res.status < 400) {
+      const loc = res.headers.get('location');
+      if (!loc || hop === 2) return res;
+      const next = new URL(loc, current);
+      if (next.origin !== origin || next.username || next.password || next.hash) return res;
+      current = next.toString();
+      continue;
+    }
+    return res;
+  }
+  throw new Error('Redirect limit exceeded');
+}
+
 export async function registerDynamicMcpClient(input: {
   readonly fetcher: UniversalHttpFetcher;
   readonly dcrUrl: string;
@@ -190,8 +215,9 @@ export async function registerDynamicMcpClient(input: {
   readonly fallback: { readonly authorizeUrl: string; readonly tokenUrl: string };
   readonly timeoutMs: number;
 }): Promise<{ readonly clientId: string; readonly clientSecret: string; readonly authorizeUrl: string; readonly tokenUrl: string }> {
-  const res = await input.fetcher(input.dcrUrl, {
-    method: 'POST', redirect: 'error', signal: AbortSignal.timeout(input.timeoutMs),
+  const scopeStr = input.profile.oauthScopes.join(input.profile.oauthScopeDelimiter);
+  const res = await fetchOAuthSameOrigin(input.fetcher, input.dcrUrl, {
+    method: 'POST', signal: AbortSignal.timeout(input.timeoutMs),
     headers: { 'content-type': 'application/json', accept: 'application/json' },
     body: JSON.stringify({
       client_name: 'North Start Commercial Support Platform',
@@ -199,10 +225,13 @@ export async function registerDynamicMcpClient(input: {
       grant_types: ['authorization_code', 'refresh_token'],
       response_types: ['code'],
       token_endpoint_auth_method: 'none',
-      scope: input.profile.oauthScopes.join(input.profile.oauthScopeDelimiter),
+      ...(scopeStr ? { scope: scopeStr } : {}),
     }),
   }).catch(() => { throw new UniversalMcpError('OAUTH_DCR_FAILED', 502, 'Dynamic client registration request failed'); });
-  if (!res.ok) throw new UniversalMcpError('OAUTH_DCR_FAILED', 502, `DCR endpoint returned HTTP ${res.status}`);
+  if (!res.ok) {
+    console.warn(JSON.stringify({ event: 'mcp.oauth.dcr_failed', connectorId: input.profile.connectorId, httpStatus: res.status }));
+    throw new UniversalMcpError('OAUTH_DCR_FAILED', 502, `DCR endpoint returned HTTP ${res.status}`);
+  }
   const body = await res.json().catch(() => null);
   if (!isRecord(body) || typeof body.client_id !== 'string' || !body.client_id.trim()) {
     throw new UniversalMcpError('OAUTH_DCR_FAILED', 502, 'DCR response omitted client_id');
@@ -231,12 +260,15 @@ export async function exchangeMcpOAuthCode(input: {
     code: input.code, code_verifier: input.codeVerifier, resource: input.resourceUrl,
     ...(input.config.clientSecret ? { client_secret: input.config.clientSecret } : {}),
   });
-  const res = await input.fetcher(input.tokenUrl, {
-    method: 'POST', redirect: 'error', signal: AbortSignal.timeout(input.timeoutMs),
+  const res = await fetchOAuthSameOrigin(input.fetcher, input.tokenUrl, {
+    method: 'POST', signal: AbortSignal.timeout(input.timeoutMs),
     headers: { 'content-type': 'application/x-www-form-urlencoded', accept: 'application/json' },
     body: params.toString(),
   }).catch(() => { throw new UniversalMcpError('OAUTH_TOKEN_EXCHANGE_FAILED', 502, 'OAuth token exchange failed'); });
-  if (!res.ok) throw new UniversalMcpError('OAUTH_TOKEN_EXCHANGE_FAILED', 502, `OAuth token endpoint returned HTTP ${res.status}`);
+  if (!res.ok) {
+    console.warn(JSON.stringify({ event: 'mcp.oauth.token_exchange_failed', origin: new URL(input.tokenUrl).origin, httpStatus: res.status }));
+    throw new UniversalMcpError('OAUTH_TOKEN_EXCHANGE_FAILED', 502, `OAuth token endpoint returned HTTP ${res.status}`);
+  }
   const raw = await res.json().catch(() => null);
   if (!isRecord(raw) || (input.config.clientSecret && JSON.stringify(raw).includes(input.config.clientSecret))) {
     throw new UniversalMcpError('OAUTH_TOKEN_EXCHANGE_FAILED', 502, 'Invalid OAuth token payload');
@@ -255,21 +287,29 @@ export async function defaultStreamableHttpMcpCall(
   defaultTimeoutMs: number,
   input: StreamableHttpMcpCallerInput,
 ): Promise<Record<string, unknown>> {
-  const authHeaders: Record<string, string> =
-    !input.authHeaderMode || input.authHeaderMode === 'authorization-bearer'
+  const authHeaders: Record<string, string> = {
+    ...(input.fixedHeaders ?? {}),
+    ...(!input.authHeaderMode || input.authHeaderMode === 'authorization-bearer'
       ? { authorization: `Bearer ${input.token}` }
-      : { [input.authHeaderMode]: input.token };
-  const rpc = async (id: number, method: string, params: Record<string, unknown>, sessionId?: string) => {
-    const res = await fetcher(input.url, {
-      method: 'POST', redirect: 'error', signal: AbortSignal.timeout(input.timeoutMs ?? defaultTimeoutMs),
+      : { [input.authHeaderMode]: input.token }),
+  };
+  const rpc = async (id: number | null, method: string, params?: Record<string, unknown>, sessionId?: string) => {
+    const res = await fetchOAuthSameOrigin(fetcher, input.url, {
+      method: 'POST', signal: AbortSignal.timeout(input.timeoutMs ?? defaultTimeoutMs),
       headers: {
         'content-type': 'application/json', accept: 'application/json, text/event-stream',
         'mcp-protocol-version': '2025-06-18', ...authHeaders,
         ...(sessionId ? { 'mcp-session-id': sessionId } : {}),
       },
-      body: JSON.stringify({ jsonrpc: '2.0', id, method, params }),
+      body: JSON.stringify(id === null
+        ? { jsonrpc: '2.0', method, ...(params ? { params } : {}) }
+        : { jsonrpc: '2.0', id, method, params: params ?? {} }),
     });
-    if (res.status === 401 || res.status === 403) throw new UniversalMcpError('TOKEN_VALIDATION_FAILED', 401);
+    if (res.status === 401 || res.status === 403) throw new UniversalMcpError('TOKEN_VALIDATION_FAILED', 422);
+    if (id === null) {
+      if (!res.ok && res.status !== 202 && res.status !== 204) throw new UniversalMcpError('PROVIDER_UNAVAILABLE', 502);
+      return { result: {}, sessionId: res.headers.get('mcp-session-id') ?? sessionId };
+    }
     if (!res.ok) throw new UniversalMcpError('PROVIDER_UNAVAILABLE', 502);
     const text = await res.text();
     const ct = (res.headers.get('content-type') ?? '').toLowerCase();
@@ -282,10 +322,12 @@ export async function defaultStreamableHttpMcpCall(
     return { result: parsed.result, sessionId: res.headers.get('mcp-session-id') ?? sessionId };
   };
   const init = await rpc(1, 'initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'north-start-universal-mcp', version: '1.0.0' } });
+  await rpc(null, 'notifications/initialized', undefined, init.sessionId).catch(() => undefined);
   if (input.method === 'initialize') return init.result;
   if (input.method === 'tools/call') {
     const name = typeof input.params.name === 'string' ? input.params.name : '';
-    if (!input.allowedTools.has(name)) throw new UniversalMcpError('TOOL_NOT_ALLOWED', 403, 'Tool outside allowlist');
+    const allowed = input.allowedTools.has(name) || (input.allowLayeredMetaTools === true && ['list_tools', 'get_tools', 'get_tool_schema', 'describe_tool', 'call_tool', 'execute_tool'].includes(name));
+    if (!allowed) throw new UniversalMcpError('TOOL_NOT_ALLOWED', 403, 'Tool outside allowlist');
   }
   const res = await rpc(2, input.method, { ...input.params }, init.sessionId);
   return res.result;

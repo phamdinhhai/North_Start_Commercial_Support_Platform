@@ -116,6 +116,9 @@ export interface IntegrationEligibilityResponse {
   readonly connectors: readonly ConnectorEligibilityEntry[];
   readonly recommendedConnectors: Readonly<Record<IntegrationCatalogProviderId, string>>;
   readonly operatorSidecarConfigured: boolean;
+  readonly credentialStoreReady: boolean;
+  readonly workspaceOAuthConfigReady: boolean;
+  readonly canonicalCallbackOrigin: string | null;
   readonly completeness: 'UNKNOWN';
 }
 
@@ -419,6 +422,9 @@ export class IntegrationEligibilityService {
       connectors: Object.freeze(connectors),
       recommendedConnectors,
       operatorSidecarConfigured,
+      credentialStoreReady: Boolean(this.credentialInspector),
+      workspaceOAuthConfigReady: Boolean(this.workspaceOAuthPresence),
+      canonicalCallbackOrigin: resolveTrustedCallbackOrigin(this.env).origin ?? 'http://127.0.0.1:3000',
       completeness: 'UNKNOWN',
     });
   }

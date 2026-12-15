@@ -49,8 +49,8 @@ test('MCP_ENDPOINT_PRESETS and endpoint builders expose canonical endpoints and 
   assert.deepEqual(
     MCP_ENDPOINT_PRESETS['tiktok-ads-mcp'].map((p) => p.url),
     [
-      'https://business-api.tiktok.com/open_mcp/tt-ads-mcp-layer',
       'https://business-api.tiktok.com/open_mcp/tt-ads-mcp-flat',
+      'https://business-api.tiktok.com/open_mcp/tt-ads-mcp-layer',
     ],
   );
   assert.equal(MCP_ENDPOINT_PRESETS['google-ads-mcp'].length, 0);
@@ -77,8 +77,8 @@ test('MCP_ENDPOINT_PRESETS and endpoint builders expose canonical endpoints and 
   assert.equal(new Set(merged.map((item) => item.url)).size, merged.length);
 });
 
-test('getDefaultMcpAuthHeaderMode separates X-Pancake-Page-Access-Token, X-Api-Key, and Bearer cleanly', () => {
-  assert.equal(getDefaultMcpAuthHeaderMode('pancake-remote-mcp'), 'x-pancake-page-access-token');
+test('getDefaultMcpAuthHeaderMode separates X-Api-Key and Bearer (OAuth 2.1 DCR) cleanly', () => {
+  assert.equal(getDefaultMcpAuthHeaderMode('pancake-remote-mcp'), 'authorization-bearer');
   assert.equal(getDefaultMcpAuthHeaderMode('pancake-pos-mcp'), 'x-api-key');
   for (const id of ['meta-ads-mcp', 'tiktok-ads-mcp', 'google-ads-mcp']) {
     assert.equal(getDefaultMcpAuthHeaderMode(id), 'authorization-bearer', `expected Bearer default for ${id}`);
@@ -88,6 +88,8 @@ test('getDefaultMcpAuthHeaderMode separates X-Pancake-Page-Access-Token, X-Api-K
   assert.match(MCP_AUTH_HEADER_LABELS['x-pancake-page-access-token'], /X-Pancake-Page-Access-Token/);
   assert.equal(MCP_CONNECTOR_META['tiktok-ads-mcp'].supportsDcr, true);
   assert.equal(MCP_CONNECTOR_META['tiktok-ads-mcp'].supportsOAuth, true);
+  assert.equal(MCP_CONNECTOR_META['pancake-remote-mcp'].supportsOAuth, true);
+  assert.equal(MCP_CONNECTOR_META['pancake-remote-mcp'].supportsDcr, true);
   assert.equal(MCP_CONNECTOR_META['meta-ads-mcp'].supportsOAuth, true);
   assert.equal(MCP_CONNECTOR_META['meta-ads-mcp'].supportsDcr, false);
 });

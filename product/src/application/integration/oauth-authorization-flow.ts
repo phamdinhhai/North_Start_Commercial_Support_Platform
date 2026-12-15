@@ -269,6 +269,57 @@ export class OAuthAuthorizationFlowService {
     }
   }
 
+  /**
+   * §15 Non-destructive single-resource activation used by multi-resource bulk activation so
+   * multiple authorized resources can be activated from one OAuth grant without forcing re-login.
+   */
+  async activateSingleResourceNonDestructive(
+    actor: AuthContext,
+    grantId: string,
+    input: { readonly resourceId: string; readonly additionalCredentials?: Readonly<Record<string, string>> },
+  ): Promise<OAuthActivateGrantResult> {
+    const admin = this.requireAdmin(actor);
+    const { source, broker } = this.requireCustodyServices();
+    const resourceId = typeof input?.resourceId === 'string' ? input.resourceId.trim() : '';
+    if (!resourceId || resourceId.length > 128 || /[\x00-\x1f\x7f]/.test(resourceId)) {
+      throw new OAuthFlowError('INPUT_INVALID', 400, 'resourceId must be a valid non-empty identifier');
+    }
+    if (!this.durableGrants) {
+      throw new OAuthFlowError('OAUTH_CUSTODY_UNAVAILABLE', 503, 'Durable grant store required for multi-resource activation');
+    }
+    const record = await this.durableGrants.lookup(admin, grantId.trim());
+    if (!record || record.grantKind !== 'native-oauth') {
+      throw new OAuthFlowError('OAUTH_GRANT_NOT_FOUND', 404, 'Pending OAuth grant was not found');
+    }
+    const provider = this.resolveProvider(record.connectorId);
+    const executionMode = this.requireExecutionMode(admin, provider.connectorId, ['validate', 'read']);
+    const payload = await this.durableGrants.openPayload(admin, grantId.trim());
+    const cfg = payload.providerConfig ?? {};
+    const resources = Array.isArray(payload.discoveredResources) ? payload.discoveredResources : [];
+    const selectedResource = resources.find((r) => (r as { resourceId?: string }).resourceId === resourceId) as
+      | import('./oauth-grant-lifecycle').DiscoveredOAuthResource
+      | undefined;
+    if (!selectedResource) {
+      throw new OAuthFlowError('OAUTH_RESOURCE_NOT_AUTHORIZED', 403, 'Selected resourceId is not in the authorized resource list');
+    }
+    const persisted = await this.persistActivatedNativeConnection({
+      admin, provider, executionMode, resourceId, selectedResource,
+      payload: {
+        accessToken: payload.accessToken,
+        refreshToken: payload.refreshToken ?? null,
+        tokenType: payload.tokenType ?? 'Bearer',
+        oauthClientId: typeof cfg.oauthClientId === 'string' ? cfg.oauthClientId : undefined,
+        oauthConfigSource: cfg.oauthConfigSource === 'workspace' ? 'workspace' : 'deployment',
+        pageAccessTokens: cfg.pageAccessTokens as Record<string, string> | undefined,
+      },
+      grantedScopes: payload.grantedScopes ?? provider.requestedScopes,
+      tokenExpiresAt: record.tokenExpiresAt,
+      additionalCredentials: input.additionalCredentials,
+      source, broker,
+    });
+    return persisted.output;
+  }
+
   private async persistActivatedNativeConnection(input: {
     readonly admin: AuthContext; readonly provider: StrategicOAuthProviderDefinition;
     readonly executionMode: Exclude<ProviderExecutionMode, 'disabled'>; readonly resourceId: string;

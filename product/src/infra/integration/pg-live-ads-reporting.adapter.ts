@@ -174,13 +174,24 @@ export class PgLiveAdsReportingAdapter implements AdsReportingStore {
 
   async list(
     workspaceId: string,
-    options: { readonly provider?: AdsReportingObservationInput['provider']; readonly periodStart?: string; readonly periodEnd?: string } = {},
+    options: {
+      readonly provider?: AdsReportingObservationInput['provider'];
+      readonly periodStart?: string;
+      readonly periodEnd?: string;
+      readonly limit?: number;
+      readonly offset?: number;
+    } = {},
   ): Promise<readonly AdsReportingProjection[]> {
+    const boundedLimit = Math.min(2000, Math.max(1, Math.trunc(options.limit ?? 500)));
+    const boundedOffset = Math.max(0, Math.trunc(options.offset ?? 0));
     const values: unknown[] = [workspaceId];
     const filters = ['o.workspace_id = $1'];
     if (options.provider) { values.push(options.provider); filters.push(`o.provider = $${values.length}`); }
     if (options.periodStart) { values.push(options.periodStart); filters.push(`o.period_start >= $${values.length}`); }
     if (options.periodEnd) { values.push(options.periodEnd); filters.push(`o.period_end <= $${values.length}`); }
+    values.push(boundedLimit, boundedOffset);
+    const limitIdx = values.length - 1;
+    const offsetIdx = values.length;
     const result = await this.db.query<Record<string, unknown>>(
       `SELECT o.*, COALESCE(r.metrics, o.metrics) AS latest_metrics, COALESCE(r.revision, 0)::int AS revision
          FROM ads_reporting_observation o
@@ -189,7 +200,8 @@ export class PgLiveAdsReportingAdapter implements AdsReportingStore {
             WHERE observation_id = o.id ORDER BY revision DESC LIMIT 1
          ) r ON true
         WHERE ${filters.join(' AND ')}
-        ORDER BY o.period_start DESC, o.observed_at DESC, o.id DESC LIMIT 100`,
+        ORDER BY o.period_start DESC, o.observed_at DESC, o.id DESC
+        LIMIT $${limitIdx} OFFSET $${offsetIdx}`,
       values,
     );
     return result.rows.map((row) => ({

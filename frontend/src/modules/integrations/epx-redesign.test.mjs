@@ -93,10 +93,13 @@ test('ConnectWizard implements concise 3-stage flow, calm unavailable state, and
   assert.match(inlineCfg, /requiresWorkspaceOAuthApp/);
   assert.match(inlineCfg, /data-testid="epx-callback-localhost-notice"/);
 
+  const mcpHelpers = read('mcp-connect-helpers.ts');
   assert.match(oauth, /Tiếp tục với Meta/);
   assert.match(oauth, /Tiếp tục với Google Ads/);
   assert.match(oauth, /Cách kết nối khác/);
-  assert.match(mcp, /Tiếp tục với TikTok/);
+  assert.match(mcpHelpers, /Tiếp tục với TikTok/);
+  assert.match(mcpHelpers, /Tiếp tục với Pancake/);
+  assert.match(mcp, /meta\.oauthButtonLabel/);
   assert.match(mcp, /data-testid="mcp-alternative-methods"/);
   assert.match(wizard, /sanitizeConnectorField/);
   assert.match(wizard, /Cách lấy mã truy cập/);

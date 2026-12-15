@@ -103,8 +103,10 @@ export class UniversalRemoteMcpService {
       let configured = profile.supportsDirectToken;
       let source: UniversalMcpProfileSummary['source'] = 'direct_token';
       let redirectUri: string | null = null;
-      if (profile.supportsOAuth && profile.oauthAppFamily) {
-        const wsApp = await this.workspaceConfig?.get(actor, profile.oauthAppFamily).catch(() => null);
+      if (profile.supportsOAuth) {
+        const wsApp = !profile.supportsDcr && profile.oauthAppFamily
+          ? await this.workspaceConfig?.get(actor, profile.oauthAppFamily).catch(() => null)
+          : null;
         const base = resolveWorkspaceCallbackBase(wsApp?.redirectBaseUrl, this.env);
         redirectUri = base ? `${base}/v1/integrations/mcp/${profile.connectorId}/oauth/callback` : null;
         if (wsApp && redirectUri) { configured = true; source = 'workspace'; }
@@ -173,9 +175,13 @@ export class UniversalRemoteMcpService {
     const actor = this.requireAdmin(ctx);
     const profile = this.requireProfile(connectorId);
     const mode = this.requireExecutionMode(actor, profile.connectorId, ['validate', 'read']);
-    if (!profile.supportsOAuth || !profile.oauthAppFamily) throw new UniversalMcpError('OAUTH_NOT_SUPPORTED', 400);
+    if (!profile.supportsOAuth) throw new UniversalMcpError('OAUTH_NOT_SUPPORTED', 400);
     const endpointUrl = this.resolveEndpoint(profile, mode, input?.endpointUrl);
-    const wsApp = await this.workspaceConfig?.get(actor, profile.oauthAppFamily).catch(() => null);
+    // §7 OAuth Client Separation: DCR-enabled MCP connectors (TikTok MCP, Pancake MCP) MUST NOT
+    // silently inherit Marketing API OAuth App credentials from workspace_integration_app_config.
+    const wsApp = !profile.supportsDcr && profile.oauthAppFamily
+      ? await this.workspaceConfig?.get(actor, profile.oauthAppFamily).catch(() => null)
+      : null;
     const base = resolveWorkspaceCallbackBase(wsApp?.redirectBaseUrl, this.env);
     if (!base) throw new UniversalMcpError('OAUTH_APP_NOT_CONFIGURED', 503, 'Callback base URL must be configured');
     const redirectUri = `${base}/v1/integrations/mcp/${profile.connectorId}/oauth/callback`;
@@ -241,22 +247,66 @@ export class UniversalRemoteMcpService {
         fetcher: this.fetcher, tokenUrl, config: stateSecret.config, code,
         codeVerifier: stateSecret.codeVerifier, resourceUrl: endpointUrl, timeoutMs: this.timeoutMs, now: this.now,
       });
-      const discovered = await this.executeDiscovery(profile, mode, endpointUrl, 'authorization-bearer', exchanged.accessToken);
+      // §8 Durable Authentication BEFORE Discovery: ALWAYS persist the exchanged credential grant first
+      // so a temporary MCP discovery error never destroys a valid OAuth token or forces re-login.
+      const grantExpiresAt = new Date(this.now() + this.stateTtlMs).toISOString();
       const grantId = this.durableGrants
         ? await runDurableMcpCallbackSave({
             store: this.durableGrants, actor, connectorId: profile.connectorId, mode,
-            expiresAt: new Date(this.now() + this.stateTtlMs).toISOString(), tokenExpiresAt: exchanged.expiresAt,
+            expiresAt: grantExpiresAt, tokenExpiresAt: exchanged.expiresAt,
             accessToken: exchanged.accessToken, refreshToken: exchanged.refreshToken,
-            grantedScopes: profile.oauthScopes, endpointUrl, resources: discovered.resources,
+            grantedScopes: profile.oauthScopes, endpointUrl, resources: [],
+            discoveryState: 'DISCOVERY_PENDING',
+            tokenEndpoint: tokenUrl,
+            oauthClientId: stateSecret.config.clientId,
+            oauthClientSecret: stateSecret.config.clientSecret || null,
+            dcrUsed: stateSecret.dcrUsed === true,
           })
         : this.pendingGrants.create({
-            workspaceId: actor.workspaceId, userId: actor.userId, connectorId: profile.connectorId, endpointUrl, resources: discovered.resources,
+            workspaceId: actor.workspaceId, userId: actor.userId, connectorId: profile.connectorId, endpointUrl, resources: [],
             secret: { accessToken: exchanged.accessToken, refreshToken: exchanged.refreshToken, endpointUrl, authHeaderMode: 'authorization-bearer', expiresAt: exchanged.expiresAt, scopes: profile.oauthScopes },
           }).grantId;
-      return Object.freeze({
-        ok: true, connectorId: profile.connectorId, grantId, resources: discovered.resources,
-        redirectUrl: appRedirect({ oauthGrant: grantId, connectorId: profile.connectorId }),
-      });
+      try {
+        const discovered = await this.executeDiscovery(profile, mode, endpointUrl, 'authorization-bearer', exchanged.accessToken);
+        if (this.durableGrants) {
+          await this.durableGrants.updateDiscovery(
+            actor, grantId,
+            discovered.resources as unknown as readonly Record<string, unknown>[],
+            { discoveryState: 'RESOURCE_SELECTION_REQUIRED', lastDiscoveryError: null },
+          );
+        } else {
+          this.pendingGrants.updateResources?.(grantId, discovered.resources);
+        }
+        return Object.freeze({
+          ok: true, connectorId: profile.connectorId, grantId, resources: discovered.resources,
+          redirectUrl: appRedirect({ oauthGrant: grantId, connectorId: profile.connectorId }),
+        });
+      } catch (discoveryErr) {
+        const discoveryCode: UniversalMcpErrorCode = discoveryErr instanceof UniversalMcpError
+          ? discoveryErr.code
+          : 'PROVIDER_UNAVAILABLE';
+        console.warn(JSON.stringify({
+          event: 'mcp.oauth.post_auth_discovery_failed_retryable',
+          connectorId: profile.connectorId,
+          grantId,
+          errorCode: discoveryCode,
+        }));
+        if (this.durableGrants) {
+          await this.durableGrants.updateDiscovery(
+            actor, grantId, [],
+            { discoveryState: 'DISCOVERY_FAILED_RETRYABLE', lastDiscoveryError: discoveryCode },
+          ).catch(() => undefined);
+        }
+        return Object.freeze({
+          ok: true, connectorId: profile.connectorId, grantId, resources: [],
+          redirectUrl: appRedirect({
+            oauthGrant: grantId,
+            connectorId: profile.connectorId,
+            discoveryStatus: 'failed_retryable',
+            discoveryError: discoveryCode,
+          }),
+        });
+      }
     } catch (error) {
       const errorCode: UniversalMcpErrorCode = error instanceof UniversalMcpError ? error.code : 'OAUTH_TOKEN_EXCHANGE_FAILED';
       return Object.freeze({ ok: false, connectorId: profile.connectorId, errorCode, redirectUrl: appRedirect({ oauthError: errorCode, connectorId: profile.connectorId }) });
@@ -285,9 +335,15 @@ export class UniversalRemoteMcpService {
           }
           return { mode, normalizedId };
         },
-        persist: async ({ connectorId, mode, endpointUrl, authHeaderMode, token, resourceId }) => {
+        persist: async ({
+          connectorId, mode, endpointUrl, authHeaderMode, token, resourceId,
+          refreshToken, tokenExpiresAt, tokenEndpoint, oauthClientId, oauthClientSecret, grantedScopes, dcrUsed, resource,
+        }) => {
           const result = await this.persistConnection(actor, OFFICIAL_MCP_PROFILES[connectorId], mode, {
-            endpointUrl, authHeaderMode, token, resourceId, resourceName: this.validateOptionalLabel(input?.resourceName), loginCustomerId,
+            endpointUrl, authHeaderMode, token, resourceId, resourceName: this.validateOptionalLabel(input?.resourceName) ?? resource?.displayName, loginCustomerId,
+            refreshToken, tokenExpiresAt, tokenEndpoint, oauthClientId, oauthClientSecret, grantedScopes, dcrUsed,
+            currency: typeof resource?.metadata?.currency === 'string' ? resource.metadata.currency : null,
+            timezoneName: typeof resource?.metadata?.timezoneName === 'string' ? resource.metadata.timezoneName : null,
           });
           return {
             result,
@@ -374,8 +430,10 @@ export class UniversalRemoteMcpService {
       return syncTikTokMcpCampaignReport({
         actor, connectionId, advertiserId: conn.pageId, mode, destination: adsDestination, binding: adsBindingRecorder,
         credentialVersion: lease.metadata.credentialVersion, now: () => new Date(this.now()),
+        // §13 Worker Authority Parity: sync uses already-authorized connection binding under 'sync' grant
+        // without requiring a separate 'discover' permission grant on recurring workers.
         discover: () => {
-          this.requireExecutionMode(actor, connectorId, ['discover']);
+          this.requireExecutionMode(actor, connectorId, ['sync']);
           return this.executeDiscovery(profile, mode, endpoint, headerMode, lease.bundle.mcpToken);
         },
         requireSyncGrant: () => { this.requireExecutionMode(actor, connectorId, ['sync']); },
@@ -389,7 +447,7 @@ export class UniversalRemoteMcpService {
         actor, connectionId, accountId: conn.pageId, mode, destination: adsDestination, binding: adsBindingRecorder,
         credentialVersion: lease.metadata.credentialVersion, now: () => new Date(this.now()),
         discover: () => {
-          this.requireExecutionMode(actor, connectorId, ['discover']);
+          this.requireExecutionMode(actor, connectorId, ['sync']);
           return this.executeDiscovery(profile, mode, endpoint, headerMode, lease.bundle.mcpToken);
         },
         requireSyncGrant: () => { this.requireExecutionMode(actor, connectorId, ['sync']); },
@@ -408,18 +466,63 @@ export class UniversalRemoteMcpService {
     if (!rawTools) throw new UniversalMcpError('PROVIDER_RESPONSE_INVALID', 502, 'MCP tools/list missing tools array');
     const filtered = filterAllowedReadOnlyMcpTools(profile, rawTools);
     const allowedSet = new Set(filtered.allowedTools.map((t) => t.name));
+    const rawToolNames = new Set(
+      rawTools
+        .filter((t): t is Record<string, unknown> => Boolean(t && typeof t === 'object'))
+        .map((t) => (typeof t.name === 'string' ? t.name.trim() : ''))
+        .filter(Boolean),
+    );
     const discoveryTool = profile.discoveryTools.find((name) => allowedSet.has(name));
-    let resources: readonly DiscoveredMcpResource[] = [];
-    if (discoveryTool) {
+    const layeredDispatchTool = !discoveryTool && profile.supportsLayeredMetaTools
+      ? (['call_tool', 'execute_tool'].find((n) => rawToolNames.has(n)) ?? null)
+      : null;
+
+    const mergedResources = new Map<string, DiscoveredMcpResource>();
+    if (discoveryTool === 'ads_get_ad_accounts' && profile.connectorId === 'meta-ads-mcp') {
+      // §18/§24 Paginated Meta discovery (>12 accounts) with explicit limit=50 per MarCom-OS live runner
+      let cursor: string | undefined;
+      const seenCursors = new Set<string>();
+      for (let page = 0; page < 8; page += 1) {
+        const args = buildMetaAdsMcpToolArgs(discoveryTool, { limit: 50, ...(cursor ? { cursor } : {}) });
+        const callRes = await this.invokeMcp(profile, mode, endpointUrl, authHeaderMode, token, 'tools/call', { name: discoveryTool, arguments: args });
+        if (callRes.isError === true) throw new UniversalMcpError('PROVIDER_UNAVAILABLE', 502, 'MCP discovery tool returned error');
+        for (const r of normalizeDiscoveredMcpResources(profile.connectorId, callRes)) {
+          mergedResources.set(r.resourceId, r);
+        }
+        const rawPayload = callRes.structuredContent && typeof callRes.structuredContent === 'object'
+          ? (callRes.structuredContent as Record<string, unknown>) : callRes;
+        const pag = rawPayload.pagination && typeof rawPayload.pagination === 'object'
+          ? (rawPayload.pagination as Record<string, unknown>) : null;
+        const nextCursor = typeof rawPayload.next_cursor === 'string'
+          ? rawPayload.next_cursor : (typeof pag?.next_cursor === 'string' ? pag.next_cursor : undefined);
+        if (!nextCursor || seenCursors.has(nextCursor)) break;
+        seenCursors.add(nextCursor);
+        cursor = nextCursor;
+      }
+    } else if (discoveryTool) {
       const args: Record<string, unknown> = profile.requiresConversationContext
         ? buildMetaAdsMcpToolArgs(discoveryTool) : {};
       const callRes = await this.invokeMcp(profile, mode, endpointUrl, authHeaderMode, token, 'tools/call', { name: discoveryTool, arguments: args });
       if (callRes.isError === true) throw new UniversalMcpError('PROVIDER_UNAVAILABLE', 502, 'MCP discovery tool returned error');
-      resources = normalizeDiscoveredMcpResources(profile.connectorId, callRes);
+      for (const r of normalizeDiscoveredMcpResources(profile.connectorId, callRes)) {
+        mergedResources.set(r.resourceId, r);
+      }
+    } else if (layeredDispatchTool && profile.discoveryTools[0]) {
+      // §6 TikTok Layered MCP governed read-only meta-tool dispatch
+      const targetTool = profile.discoveryTools[0];
+      const callRes = await this.invokeMcp(profile, mode, endpointUrl, authHeaderMode, token, 'tools/call', {
+        name: layeredDispatchTool,
+        arguments: { tool_name: targetTool, arguments: {} },
+      });
+      if (callRes.isError === true) throw new UniversalMcpError('PROVIDER_UNAVAILABLE', 502, 'Layered MCP discovery tool returned error');
+      for (const r of normalizeDiscoveredMcpResources(profile.connectorId, callRes)) {
+        mergedResources.set(r.resourceId, r);
+      }
     }
     return Object.freeze({
       connectorId: profile.connectorId, endpointUrl, authHeaderMode,
-      allowedReadOnlyTools: filtered.allowedTools, blockedToolNames: filtered.blockedToolNames, resources,
+      allowedReadOnlyTools: filtered.allowedTools, blockedToolNames: filtered.blockedToolNames,
+      resources: Object.freeze([...mergedResources.values()]),
     });
   }
   private async probeReadOnlyContract(
@@ -443,6 +546,7 @@ export class UniversalRemoteMcpService {
         url, token, authHeaderMode, method, params, allowedOrigins: profile.allowedOrigins,
         ...(profile.connectorId === 'pancake-remote-mcp' ? { fixedHeaders: PANCAKE_CHAT_MCP_HEADERS } : {}),
         allowSelfHostedHttps: profile.allowSelfHostedHttps, allowLoopbackHttp,
+        allowLayeredMetaTools: profile.supportsLayeredMetaTools === true,
         allowedTools: profile.allowedReadOnlyTools, timeoutMs: this.timeoutMs,
       });
       if (JSON.stringify(result).includes(token)) throw new UniversalMcpError('PROVIDER_RESPONSE_INVALID', 502, 'MCP response failed secret-echo check');
@@ -450,22 +554,43 @@ export class UniversalRemoteMcpService {
     } catch (error) {
       if (error instanceof UniversalMcpError) throw error;
       const code = error && typeof error === 'object' && 'code' in error ? String((error as { code: unknown }).code) : '';
-      if (code === 'MCP_BINDING_REVOKED') throw new UniversalMcpError('TOKEN_VALIDATION_FAILED', 401, 'MCP server rejected token');
+      // §12 Provider Error Isolation: upstream provider token rejection MUST return 422, NEVER 401
+      // (HTTP 401 is reserved strictly for North Start application session expiration).
+      if (code === 'MCP_BINDING_REVOKED') throw new UniversalMcpError('TOKEN_VALIDATION_FAILED', 422, 'MCP server rejected provider token');
       if (code === 'MCP_LIVE_TRANSPORT_FORBIDDEN') throw new UniversalMcpError('BASE_URL_NOT_ALLOWED', 400, 'MCP endpoint is forbidden');
       throw new UniversalMcpError('PROVIDER_UNAVAILABLE', 502, 'MCP endpoint call failed');
     }
   }
+  /**
+   * §15 Multi-Resource Bulk Activation helper: persists one authorized child resource binding
+   * from a verified parent OAuth/MCP grant without consuming the grant after the first resource.
+   */
+  async connectFromGrantPayload(
+    actor: AuthContext,
+    profile: OfficialMcpProfile,
+    mode: Exclude<ProviderExecutionMode, 'disabled'>,
+    data: Parameters<typeof persistUniversalMcpConnection>[0]['data'],
+  ): Promise<UniversalMcpConnectResult> {
+    this.requireExecutionMode(actor, profile.connectorId, ['validate', 'read']);
+    return this.persistConnection(actor, profile, mode, data);
+  }
+
   private persistConnection(
     actor: AuthContext, profile: OfficialMcpProfile, mode: Exclude<ProviderExecutionMode, 'disabled'>,
-    data: { readonly endpointUrl: string; readonly authHeaderMode: McpAuthHeaderMode; readonly token: string; readonly resourceId: string; readonly resourceName?: string; readonly loginCustomerId?: string },
+    data: Parameters<typeof persistUniversalMcpConnection>[0]['data'],
   ): Promise<UniversalMcpConnectResult> {
     return persistUniversalMcpConnection({ source: this.opts.source, broker: this.broker, actor, profile, mode, data });
   }
   private readDeploymentOAuth(profile: OfficialMcpProfile, redirectUri: string | null): DeploymentOAuthClientConfig | null {
     if (!redirectUri) return null;
-    const prefix = profile.connectorId === 'meta-ads-mcp' ? 'OAUTH_META' : 'OAUTH_TIKTOK_ADS';
-    const clientId = (this.env[`${prefix}_CLIENT_ID`] ?? '').trim();
-    const clientSecret = (this.env[`${prefix}_CLIENT_SECRET`] ?? '').trim();
+    // §7 Separate MCP OAuth deployment env vars from Marketing API OAuth App env vars.
+    const prefix = profile.connectorId === 'meta-ads-mcp'
+      ? 'OAUTH_META_MCP'
+      : profile.connectorId === 'tiktok-ads-mcp'
+        ? 'OAUTH_TIKTOK_MCP'
+        : 'OAUTH_PANCAKE_MCP';
+    const clientId = (this.env[`${prefix}_CLIENT_ID`] ?? (!profile.supportsDcr && profile.connectorId === 'meta-ads-mcp' ? (this.env.OAUTH_META_CLIENT_ID ?? '') : '')).trim();
+    const clientSecret = (this.env[`${prefix}_CLIENT_SECRET`] ?? (!profile.supportsDcr && profile.connectorId === 'meta-ads-mcp' ? (this.env.OAUTH_META_CLIENT_SECRET ?? '') : '')).trim();
     return clientId && clientSecret ? { clientId, clientSecret, redirectUri, source: 'deployment' } : null;
   }
   private requireAdmin(ctx: AuthContext | null): AuthContext {

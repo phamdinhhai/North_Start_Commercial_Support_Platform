@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
-import { CheckCircle2, ChevronDown, Compass, ExternalLink, Lock, XCircle } from 'lucide-react';
+import { CheckCircle2, ChevronDown, Compass, ExternalLink, Lock } from 'lucide-react';
 import { PlatformLogo } from '@/components/PlatformLogo';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -16,14 +16,11 @@ import {
   MCP_AUTH_HEADER_LABELS, MCP_CONNECTOR_META, type McpAuthHeaderMode,
   type McpConnectorProfile, type UniversalMcpConnectorId,
 } from './mcp-connect-helpers';
+import { McpOAuthGrantPanel } from './McpOAuthGrantPanel';
 
 interface McpResource { readonly resourceId: string; readonly displayName: string; readonly resourceType: string; }
 interface McpDiscoverRes { readonly endpointUrl: string; readonly allowedReadOnlyTools: readonly string[]; readonly resources: readonly McpResource[]; }
 interface McpConnectRes { readonly connectionId: string; readonly provider: string; readonly connectorId: string; readonly resourceId: string; readonly status: 'active' | 'revoked'; }
-interface GrantActivateRes {
-  readonly connectionId: string; readonly provider: string; readonly resourceId: string;
-  readonly credentialVersion?: number; readonly executionMode?: 'synthetic' | 'live'; readonly activatedAt?: string;
-}
 
 function toMcpRecovery(cause: unknown, fallback = 'Không thể kết nối dịch vụ nền tảng.'): { readonly guide: EpxErrorRecoveryGuide; readonly detail?: string } {
   const code = extractErrorCode(cause);
@@ -46,7 +43,7 @@ const SELECT_CLS = 'flex h-9 w-full rounded-md border border-input bg-background
 
 function resolveAuthModes(connectorId: UniversalMcpConnectorId, fromProfile?: readonly McpAuthHeaderMode[]): readonly McpAuthHeaderMode[] {
   if (fromProfile?.length) return fromProfile;
-  if (connectorId === 'pancake-remote-mcp') return ['x-pancake-page-access-token', 'x-pancake-user-access-token'];
+  if (connectorId === 'pancake-remote-mcp') return ['authorization-bearer', 'x-pancake-page-access-token', 'x-pancake-user-access-token'];
   if (connectorId === 'pancake-pos-mcp') return ['x-api-key', 'authorization-bearer'];
   return ['authorization-bearer'];
 }
@@ -64,8 +61,7 @@ export function UniversalMcpWizardPanel({
   const [token, setToken] = useState(''); const [resourceId, setResourceId] = useState('');
   const [loginCustomerId, setLoginCustomerId] = useState('');
   const [discovered, setDiscovered] = useState<readonly McpResource[]>([]); const [discoveryDone, setDiscoveryDone] = useState(false);
-  const [grantResources, setGrantResources] = useState<readonly McpResource[]>([]); const [selectedGrantResource, setSelectedGrantResource] = useState('');
-  const [busy, setBusy] = useState<'idle' | 'oauth' | 'discover' | 'connect' | 'grant'>('idle');
+  const [busy, setBusy] = useState<'idle' | 'oauth' | 'discover' | 'connect'>('idle');
   const [errorState, setErrorState] = useState<{ readonly guide: EpxErrorRecoveryGuide; readonly detail?: string } | null>(null);
   const mountedRef = useRef(true); const epochRef = useRef(0);
 
@@ -104,23 +100,11 @@ export function UniversalMcpWizardPanel({
     return () => controller.abort();
   }, [connectorId, appConfigRevision, meta.editableEndpoint, isAlive]);
 
-  useEffect(() => {
-    if (!pendingGrantId) { setGrantResources([]); setSelectedGrantResource(''); return; }
-    const controller = new AbortController();
-    const ticket = northStart.generation; const epoch = epochRef.current; setBusy('grant'); setErrorState(null);
-    void northStart.request<{ resources?: readonly McpResource[] }>(`/v1/integrations/oauth/grants/${encodeURIComponent(pendingGrantId)}/resources`, { signal: controller.signal, redirectOnForbidden: false }).then((res) => {
-      if (!isAlive(ticket, epoch)) return;
-      const items = res.resources ?? []; setGrantResources(items); setSelectedGrantResource(items[0]?.resourceId ?? '');
-      if (!items.length) setErrorState({ guide: resolveEpxErrorRecovery('NO_RESOURCES', 'Tài khoản hợp lệ nhưng chưa tìm thấy tài nguyên khả dụng.') });
-    }).catch((cause) => {
-      if (isAlive(ticket, epoch) && !(cause instanceof DOMException && cause.name === 'AbortError')) setErrorState(toMcpRecovery(cause));
-    }).finally(() => { if (isAlive(ticket, epoch)) setBusy('idle'); });
-    return () => controller.abort();
-  }, [pendingGrantId, isAlive]);
-
   const endpointOptions = buildMcpEndpointOptions(connectorId, profile?.canonicalEndpoints);
   const authModes = resolveAuthModes(connectorId, profile?.authHeaderModes);
-  const isOneClickOAuth = (profile ? profile.supportsOAuth : meta.supportsOAuth) && (profile ? profile.supportsDcr : meta.supportsDcr);
+  const supportsMcpOAuth = profile ? profile.supportsOAuth : meta.supportsOAuth;
+  const supportsDcr = profile ? profile.supportsDcr : meta.supportsDcr;
+  const isOneClickOAuth = supportsMcpOAuth && (supportsDcr || Boolean(profile?.configured));
   const isGoogleAds = connectorId === 'google-ads-mcp';
   const googleOAuthAlternative = isGoogleAds ? alternativeMethods.find((m) => m.connectorId === 'google-ads-oauth') : undefined;
   const defaultExecMode = environment === 'isolated-synthetic' ? 'synthetic' : 'live';
@@ -135,33 +119,6 @@ export function UniversalMcpWizardPanel({
       );
       if (isAlive(ticket, epoch)) window.location.assign(started.authorizeUrl);
     } catch (cause) { if (isAlive(ticket, epoch)) { setErrorState(toMcpRecovery(cause)); setBusy('idle'); } }
-  }
-
-  async function activateGrant() {
-    if (!pendingGrantId || !selectedGrantResource || busy !== 'idle') return;
-    const ticket = northStart.generation; const epoch = epochRef.current; setBusy('grant'); setErrorState(null);
-    try {
-      const res = await northStart.request<GrantActivateRes>(
-        `/v1/integrations/oauth/grants/${encodeURIComponent(pendingGrantId)}/activate`,
-        { method: 'POST', body: JSON.stringify({ resourceId: selectedGrantResource }), redirectOnForbidden: false },
-      );
-      if (!isAlive(ticket, epoch)) return;
-      onClearGrant();
-      onActivated({
-        connectionId: res.connectionId, provider: res.provider, authStrategy: 'mcp-oauth2', pageId: res.resourceId,
-        credentialVersion: res.credentialVersion ?? 1, status: 'active', executionMode: res.executionMode ?? defaultExecMode,
-        validatedAt: res.activatedAt ?? new Date().toISOString(),
-      });
-    } catch (cause) { if (isAlive(ticket, epoch)) setErrorState(toMcpRecovery(cause)); }
-    finally { if (isAlive(ticket, epoch)) setBusy('idle'); }
-  }
-
-  async function cancelGrant() {
-    if (!pendingGrantId || busy !== 'idle') return;
-    setBusy('grant');
-    try { await northStart.request(`/v1/integrations/oauth/grants/${encodeURIComponent(pendingGrantId)}`, { method: 'DELETE', redirectOnForbidden: false }); }
-    catch { /* Expired grants are cleared locally */ }
-    setGrantResources([]); setSelectedGrantResource(''); setBusy('idle'); onClearGrant();
   }
 
   async function discoverResources() {
@@ -300,23 +257,16 @@ export function UniversalMcpWizardPanel({
       {errorState && <EpxErrorRecoveryCard guide={errorState.guide} rawDetail={errorState.detail} />}
 
       {pendingGrantId ? (
-        <div className="space-y-3 rounded-xl border bg-background p-4 text-left" data-testid="mcp-oauth-grant-activation">
-          <p className="flex items-center gap-1.5 text-sm font-semibold text-foreground"><CheckCircle2 className="size-4 text-emerald-600" aria-hidden="true" />Chọn nguồn dữ liệu cần đồng bộ</p>
-          {grantResources.length > 0 && (
-            <select aria-label={meta.resourceLabel} className={SELECT_CLS} value={selectedGrantResource} onChange={(e) => setSelectedGrantResource(e.target.value)} disabled={busy !== 'idle'}>
-              {grantResources.map((r) => <option key={r.resourceId} value={r.resourceId}>{r.displayName} ({r.resourceId})</option>)}
-            </select>
-          )}
-          <div className="flex flex-wrap gap-2">
-            <Button type="button" className="flex-1" disabled={busy !== 'idle' || !selectedGrantResource} onClick={() => void activateGrant()}>{busy === 'grant' ? 'Đang kích hoạt…' : 'Tiếp tục'}</Button>
-            <Button type="button" variant="outline" disabled={busy !== 'idle'} onClick={() => void cancelGrant()}><XCircle className="mr-1 size-3.5" aria-hidden="true" />Hủy</Button>
-          </div>
-        </div>
+        <McpOAuthGrantPanel
+          pendingGrantId={pendingGrantId} connectorId={connectorId} providerFamily={profile?.providerFamily ?? connectorId}
+          resourceLabel={meta.resourceLabel} defaultExecMode={defaultExecMode}
+          onError={setErrorState} onClearGrant={onClearGrant} onActivated={onActivated}
+        />
       ) : isOneClickOAuth ? (
         <div className="space-y-3" data-testid="mcp-oauth-section">
           <Button type="button" className="h-10 w-full text-sm font-semibold" disabled={busy !== 'idle' || providerExecutionDisabled} onClick={() => void startMcpOAuth()} data-testid="mcp-oauth-start-btn">
             <ExternalLink className="mr-2 size-4" aria-hidden="true" />
-            {busy === 'oauth' ? 'Đang chuyển hướng…' : 'Tiếp tục với TikTok'}
+            {busy === 'oauth' ? 'Đang chuyển hướng…' : meta.oauthButtonLabel}
           </Button>
           <details className="group rounded-lg border border-border/70 bg-muted/15 text-left" data-testid="mcp-alternative-methods">
             <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-3 py-2 text-xs font-medium text-muted-foreground select-none hover:text-foreground">

@@ -443,11 +443,18 @@ describe('UniversalRemoteMcpService — Loopback Streamable HTTP MCP + OAuth + D
     });
 
     // Pancake Chat Page Token and explicit read-only header.
-    const chatDisc = await service.discover(ADMIN, 'pancake-remote-mcp', { endpointUrl: `${baseUrl}/pancake-chat/mcp`, token: PANCAKE_CHAT_TOKEN });
+    const chatDisc = await service.discover(ADMIN, 'pancake-remote-mcp', {
+      endpointUrl: `${baseUrl}/pancake-chat/mcp`,
+      authHeaderMode: 'x-pancake-page-access-token',
+      token: PANCAKE_CHAT_TOKEN,
+    });
     expect(chatDisc.resources[0]).toMatchObject({ resourceId: 'page-vn-01', resourceName: 'North Start Official Page' });
     expect(chatDisc.blockedToolNames).toEqual(['send_message']);
     await expect(service.connect(ADMIN, 'pancake-remote-mcp', {
-      endpointUrl: `${baseUrl}/pancake-chat/mcp`, token: PANCAKE_CHAT_TOKEN, resourceId: 'foreign-page',
+      endpointUrl: `${baseUrl}/pancake-chat/mcp`,
+      authHeaderMode: 'x-pancake-page-access-token',
+      token: PANCAKE_CHAT_TOKEN,
+      resourceId: 'foreign-page',
     })).rejects.toMatchObject({ code: 'OAUTH_RESOURCE_NOT_AUTHORIZED' });
     const chatConn = await service.connect(ADMIN, 'pancake-remote-mcp', {
       endpointUrl: `${baseUrl}/pancake-chat/mcp`, token: PANCAKE_CHAT_TOKEN,

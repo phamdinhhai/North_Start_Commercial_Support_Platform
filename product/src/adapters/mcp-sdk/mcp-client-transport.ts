@@ -27,18 +27,23 @@ export { BoundedJsonSchemaValidator, DonorMcpToolNameChecker } from './mcp-schem
 const CLIENT_INFO = Object.freeze({ name: 'north-star-mcp-runtime', version: '0.1.0' });
 
 
+const MAX_TOOLS_LIST_PAGES = 10;
+
 function parseDiscoveredTools(result: Readonly<Record<string, unknown>>): readonly McpDiscoveredTool[] {
   if (!Array.isArray(result.tools)) {
     throw new McpRuntimeError('MCP_TRANSPORT_ERROR', 502, 'Invalid tools/list response');
   }
   return result.tools.map((entry) => {
-    if (!isSafeRecord(entry) || typeof entry.name !== 'string' || !isSafeRecord(entry.inputSchema)) {
+    if (!isSafeRecord(entry) || typeof entry.name !== 'string' || !entry.name.trim()) {
       throw new McpRuntimeError('MCP_TRANSPORT_ERROR', 502, 'Malformed tool descriptor from MCP server');
     }
+    const inputSchema = isSafeRecord(entry.inputSchema)
+      ? (entry.inputSchema as McpToolSchema)
+      : ({ type: 'object', properties: {} } as McpToolSchema);
     return {
       name: entry.name,
       ...(typeof entry.description === 'string' ? { description: entry.description } : {}),
-      inputSchema: entry.inputSchema as McpToolSchema,
+      inputSchema,
       ...(isSafeRecord(entry.outputSchema) ? { outputSchema: entry.outputSchema as McpToolSchema } : {}),
       ...(isSafeRecord(entry.annotations) ? { annotations: entry.annotations } : {}),
     };
@@ -63,13 +68,16 @@ function parseHandshake(result: Readonly<Record<string, unknown>>) {
     throw new McpRuntimeError('MCP_TRANSPORT_ERROR', 502, 'Unsupported MCP protocolVersion from server');
   }
   const serverInfo = result.serverInfo;
-  if (!isSafeRecord(serverInfo) || typeof serverInfo.name !== 'string' || typeof serverInfo.version !== 'string') {
+  if (!isSafeRecord(serverInfo) || typeof serverInfo.name !== 'string') {
     throw new McpRuntimeError('MCP_TRANSPORT_ERROR', 502, 'MCP server omitted valid serverInfo');
   }
+  const serverVersion = typeof serverInfo.version === 'string' && serverInfo.version.trim()
+    ? serverInfo.version
+    : 'unknown';
   const capabilities = isSafeRecord(result.capabilities) ? result.capabilities : {};
   return {
     protocolVersion: negotiateProtocolVersion(version, PREFERRED_PROTOCOL_VERSION),
-    server: { name: serverInfo.name, version: serverInfo.version },
+    server: { name: serverInfo.name, version: serverVersion },
     capabilities,
   };
 }
@@ -227,7 +235,23 @@ export async function openStreamableHttpMcpSession(
       get sessionId() {
         return channel.sessionId;
       },
-      listTools: async (reqOpts) => parseDiscoveredTools(await channel.request('tools/list', {}, reqOpts)),
+      listTools: async (reqOpts) => {
+        const collected: McpDiscoveredTool[] = [];
+        const seenCursors = new Set<string>();
+        let cursor: string | undefined;
+        for (let page = 0; page < MAX_TOOLS_LIST_PAGES; page += 1) {
+          const params = cursor ? { cursor } : {};
+          const reply = await channel.request('tools/list', params, reqOpts);
+          collected.push(...parseDiscoveredTools(reply));
+          const nextCursor = typeof reply.nextCursor === 'string' && reply.nextCursor.trim()
+            ? reply.nextCursor.trim()
+            : undefined;
+          if (!nextCursor || seenCursors.has(nextCursor)) break;
+          seenCursors.add(nextCursor);
+          cursor = nextCursor;
+        }
+        return collected;
+      },
       callTool: async (name, args, reqOpts) =>
         parseCallToolResult(await channel.request('tools/call', { name, arguments: { ...args } }, reqOpts)),
       close: () => channel.close(),
@@ -285,7 +309,23 @@ export class BoundedMcpTransportFactory implements McpTransportFactory {
           get pid() {
             return channel.pid;
           },
-          listTools: async (reqOpts) => parseDiscoveredTools(await channel.request('tools/list', {}, reqOpts)),
+          listTools: async (reqOpts) => {
+        const collected: McpDiscoveredTool[] = [];
+        const seenCursors = new Set<string>();
+        let cursor: string | undefined;
+        for (let page = 0; page < MAX_TOOLS_LIST_PAGES; page += 1) {
+          const params = cursor ? { cursor } : {};
+          const reply = await channel.request('tools/list', params, reqOpts);
+          collected.push(...parseDiscoveredTools(reply));
+          const nextCursor = typeof reply.nextCursor === 'string' && reply.nextCursor.trim()
+            ? reply.nextCursor.trim()
+            : undefined;
+          if (!nextCursor || seenCursors.has(nextCursor)) break;
+          seenCursors.add(nextCursor);
+          cursor = nextCursor;
+        }
+        return collected;
+      },
           callTool: async (name, args, reqOpts) =>
             parseCallToolResult(await channel.request('tools/call', { name, arguments: { ...args } }, reqOpts)),
           close: () => channel.close(),

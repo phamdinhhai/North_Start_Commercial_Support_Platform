@@ -1,6 +1,6 @@
 {
-  "ledgerVersion": "GRAND-REVIEW-02-ADDENDUM-2026-12-15-OPTION-B-PROMOTED",
-  "generatedAt": "2026-12-15T12:20:00Z",
+  "ledgerVersion": "GRAND-REVIEW-02-ADDENDUM-2026-12-15-EXTERNAL-V2-CANDIDATE",
+  "generatedAt": "2026-12-15T16:25:00Z",
   "timezone": "Asia/Ho_Chi_Minh",
   "anchors": {
     "playbookRef": "2559ffe337771f00790427d8958f9a4b94f68746",
@@ -138,8 +138,26 @@
       "apiUrl": "http://127.0.0.1:3000/v1/app/",
       "pgTarget": "127.0.0.1:55460/north_start_op",
       "keycloakUrl": "http://127.0.0.1:8081",
-      "providerExecutionMode": "disabled",
-      "modelProviderMode": "disabled"
+      "providerExecutionMode": "live",
+      "modelProviderMode": "openai_compatible",
+      "ownerLiveModesEnabledAt": "2026-12-15T13:02:34Z",
+      "truthfulLiveVerifiedProviders": "0/14"
+    },
+    "externalV2Candidate": {
+      "branch": "candidate/gr02-trains-ad-batch3",
+      "supersedingDraftPr": "https://github.com/phamdinhhai/North_Start_Commercial_Support_Platform/pull/9",
+      "migrationPairs": 68,
+      "migrationHead": "069_external_v2_account_first_connections",
+      "absentMigrationNumbers": ["058"],
+      "deliverablesDir": "docs/reports/external-v2-2026-12-15/",
+      "wavesCompleted": [
+        "WAVE-A-MCP-DI-2MIB-CATALOG-CACHE-LAYERED-307-422-WORKER-PARITY",
+        "WAVE-B-MIG069-PARENT-ACCOUNTS-BULK-ACTIVATION-RETRY-DISCOVERY-TOKEN-REFRESH",
+        "WAVE-C-PANCAKE-ACCOUNT-FIRST-MULTI-PAGE-AND-MCP-OAUTH21-DCR-TIKTOK-FLAT-META-PAGINATION",
+        "WAVE-D-ADS-LIMIT500-2000-MAXPAGES20-ZERO-SPEND-TRUTHFUL-NULL",
+        "WAVE-E-FRONTEND-MULTI-RESOURCE-PICKER-PARENT-ACCOUNTS-SESSION-ISOLATION"
+      ],
+      "promotedToLocalRuntime": false
     }
   },
   "od06FabricatedBenchmarkEvidence": {

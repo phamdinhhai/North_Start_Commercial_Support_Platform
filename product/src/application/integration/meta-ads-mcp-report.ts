@@ -9,7 +9,7 @@ import {
 
 const TOOL_NAME = 'ads_get_ad_entities';
 const PAGE_LIMIT = 100;
-const MAX_PAGES = 4;
+const MAX_PAGES = 20;
 
 export function isEligibleMetaAccount(resource: DiscoveredMcpResource, accountId: string): boolean {
   return resource.resourceId === accountId && resource.metadata.isAdsMcpEnabled !== false && resource.metadata.isQueryable !== false;
@@ -70,14 +70,19 @@ export async function readMetaMcpCampaignDay(
         clicks: entity.clicks,
         reach: entity.reach,
       };
-      const metrics: Record<string, number> = {};
+      const metrics: Record<string, number | null> = {};
+      let hasObservedMetric = false;
       for (const [key, val] of Object.entries(candidates)) {
-        if (val == null) continue;
+        if (val == null || val === '') {
+          metrics[key] = null;
+          continue;
+        }
         if ((typeof val !== 'number' && (typeof val !== 'string' || !/^\d+(\.\d+)?$/.test(val)))
           || !Number.isFinite(Number(val)) || Number(val) < 0) invalidReport();
         metrics[key] = Number(val);
+        hasObservedMetric = true;
       }
-      if (Object.keys(metrics).length === 0) invalidReport();
+      if (!hasObservedMetric && typeof entity.name !== 'string') invalidReport();
       seenCampaigns.add(campaignId);
       rows.push({
         campaign_id: campaignId, campaign_name: entity.name, date_start: day, date_stop: day,

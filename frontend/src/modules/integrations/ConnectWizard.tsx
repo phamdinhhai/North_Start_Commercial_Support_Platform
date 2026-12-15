@@ -430,7 +430,9 @@ export function ConnectWizard({
                         mcp={isPancakeMcp} pages={discoveredPages} selectedPageId={fieldValues.pageId ?? ''} discovering={discoveringPages}
                         hasToken={isPancakeMcp ? Boolean(fieldValues.mcpToken?.trim() && fieldValues.mcpServerUrl?.trim()) : Boolean((fieldValues.pageAccessToken ?? '').trim())}
                         disabled={pending || providerExecutionDisabled} error={discoveryError}
+                        accountToken={fieldValues.pageAccessToken ?? ''} syntheticBaseUrl={environment === 'isolated-synthetic' ? (fieldValues.baseUrl ?? '').trim() : ''}
                         onDiscover={() => void discoverPancakePages()} onSelectPage={page => updateField('pageId', page.pageId)}
+                        onBulkConnected={isPancakePageToken ? (primary) => { clearSecrets(); handleOAuthActivated(primary); } : undefined}
                       />
                     )}
                     <div className="flex flex-wrap items-center gap-2 pt-2">

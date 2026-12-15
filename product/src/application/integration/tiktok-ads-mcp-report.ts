@@ -12,7 +12,7 @@ import {
 export const TIKTOK_OFFICIAL_REPORT_TOOL = 'report_integrated_get';
 export const TIKTOK_OFFICIAL_ADVERTISER_INFO_TOOL = 'advertiser_info_get';
 
-const MAX_PAGES = 4;
+const MAX_PAGES = 20;
 const PAGE_SIZE = 100;
 const DAY_RE = /^\d{4}-\d{2}-\d{2}$/u;
 const STAT_DAY_RE = /^(\d{4}-\d{2}-\d{2})(?:[ T]00:00:00(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})?)?$/u;
@@ -189,11 +189,12 @@ export async function syncTikTokMcpCampaignReport(input: {
         if (!ID_RE.test(campaignId) || reportDate !== day || seen.has(campaignId)) {
           invalid('TikTok report scope or duplicate is invalid');
         }
-        const impressions = metrics.impressions;
-        const clicks = metrics.clicks;
-        const spend = metrics.spend;
+        const impressions = metrics.impressions ?? null;
+        const clicks = metrics.clicks ?? null;
+        const spend = metrics.spend ?? null;
         const validMetrics = [impressions, clicks, spend].every(
-          (v) => (typeof v === 'number' && Number.isFinite(v) && v >= 0)
+          (v) => v === null
+            || (typeof v === 'number' && Number.isFinite(v) && v >= 0)
             || (typeof v === 'string' && /^\d+(?:\.\d+)?$/u.test(v)),
         );
         if (!validMetrics) invalid('TikTok report metrics are invalid');

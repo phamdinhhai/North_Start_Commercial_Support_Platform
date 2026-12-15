@@ -55,6 +55,16 @@ export async function persistUniversalMcpConnection(input: {
   readonly data: {
     readonly endpointUrl: string; readonly authHeaderMode: McpAuthHeaderMode; readonly token: string;
     readonly resourceId: string; readonly resourceName?: string; readonly loginCustomerId?: string;
+    readonly refreshToken?: string | null;
+    readonly tokenExpiresAt?: string | null;
+    readonly tokenEndpoint?: string | null;
+    readonly oauthClientId?: string | null;
+    readonly oauthClientSecret?: string | null;
+    readonly grantedScopes?: readonly string[];
+    readonly dcrUsed?: boolean;
+    readonly parentAccountId?: string | null;
+    readonly currency?: string | null;
+    readonly timezoneName?: string | null;
   };
 }): Promise<UniversalMcpConnectResult> {
   const { source, broker, actor, profile, mode, data } = input;
@@ -64,6 +74,16 @@ export async function persistUniversalMcpConnection(input: {
     strategy: 'mcp-token', mcpServerUrl: data.endpointUrl, mcpToken: data.token, pageId: data.resourceId, authHeaderMode: data.authHeaderMode,
     ...(data.resourceName ? { resourceName: data.resourceName } : {}),
     ...(data.loginCustomerId ? { loginCustomerId: data.loginCustomerId } : {}),
+    ...(data.refreshToken ? { refreshToken: data.refreshToken } : {}),
+    ...(data.tokenExpiresAt ? { tokenExpiresAt: data.tokenExpiresAt } : {}),
+    ...(data.tokenEndpoint ? { tokenEndpoint: data.tokenEndpoint } : {}),
+    ...(data.oauthClientId ? { oauthClientId: data.oauthClientId } : {}),
+    ...(data.oauthClientSecret ? { oauthClientSecret: data.oauthClientSecret } : {}),
+    ...(data.grantedScopes?.length ? { grantedScopes: [...data.grantedScopes] } : {}),
+    ...(data.dcrUsed !== undefined ? { dcrUsed: data.dcrUsed } : {}),
+    ...(data.parentAccountId ? { parentAccountId: data.parentAccountId } : {}),
+    ...(data.currency ? { currency: data.currency } : {}),
+    ...(data.timezoneName ? { timezoneName: data.timezoneName } : {}),
   };
   const allowedCapabilities: readonly ConnectorCapability[] = ['read', 'validate', 'sync'];
   let metadata;
@@ -71,6 +91,9 @@ export async function persistUniversalMcpConnection(input: {
     metadata = await broker.store(actor, {
       workspaceId: actor.workspaceId, connectionId: connection.id, connectorId: profile.connectorId,
       resourceId: data.resourceId, bundle, allowedCapabilities, allowedExecutionModes: [mode],
+      // Keep broker envelope non-expiring when a refreshToken is stored so ProviderTokenRefreshService
+      // can always read and rotate an expired access token using tokenExpiresAt inside the bundle (§9–§10).
+      ...(data.tokenExpiresAt && !data.refreshToken ? { expiresAt: data.tokenExpiresAt } : {}),
     });
   } catch (error) {
     await source.revokeConnection(actor, connection.id).catch(() => undefined);

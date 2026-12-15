@@ -282,6 +282,28 @@ export function resolveEpxErrorRecovery(code?: string | null, fallbackMessage?: 
       retrySafe: true,
     };
   }
+  if (normalized.includes('DISCOVERY_FAILED_RETRYABLE')) {
+    return {
+      code: normalized,
+      title: 'Tài khoản đã xác thực nhưng chưa tải được danh sách nguồn dữ liệu',
+      whatHappened: 'Phiên đăng nhập nền tảng đã được lưu an toàn, nhưng yêu cầu lấy danh sách tài khoản/Trang tạm thời thất bại.',
+      dataAffected: 'Không. Phiên xác thực của bạn vẫn được giữ nguyên — không cần đăng nhập lại.',
+      userCanResolve: true,
+      nextStep: 'Nhấn "Tải lại danh sách nguồn" để thử khám phá lại ngay.',
+      retrySafe: true,
+    };
+  }
+  if (normalized.includes('TOKEN_VALIDATION_FAILED') || normalized.includes('MCP_BINDING_REVOKED')) {
+    return {
+      code: normalized,
+      title: 'Nhà cung cấp từ chối mã truy cập hoặc quyền đọc',
+      whatHappened: fallbackMessage || 'Mã truy cập không hợp lệ, đã hết hạn hoặc thiếu quyền đọc tài nguyên mục tiêu.',
+      dataAffected: 'Không. Phiên đăng nhập North Start và dữ liệu CRM của bạn vẫn hoạt động bình thường.',
+      userCanResolve: true,
+      nextStep: 'Kiểm tra lại đúng loại token (Account Token / Page Token / System User Token) và quyền chỉ đọc rồi thử lại.',
+      retrySafe: true,
+    };
+  }
   if (normalized.includes('RATE_LIMIT') || normalized === '429') {
     return {
       code: normalized,

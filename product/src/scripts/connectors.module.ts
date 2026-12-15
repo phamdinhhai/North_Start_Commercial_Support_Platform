@@ -118,6 +118,15 @@ import {
   OAUTH_AUTHORIZATION_FLOW_SERVICE,
   OAuthAuthorizationFlowService,
 } from '../application/integration/oauth-authorization-flow';
+import { AccountFirstIntegrationController } from '../api/account-first-integration.controller';
+import {
+  ACCOUNT_FIRST_INTEGRATION_SERVICE,
+  AccountFirstIntegrationService,
+} from '../application/integration/account-first-integration.service';
+import {
+  PROVIDER_TOKEN_REFRESH_SERVICE,
+  ProviderTokenRefreshService,
+} from '../application/integration/provider-token-refresh.service';
 
 const VALIDATED_CONNECTOR_COMPOSITION = Symbol('VALIDATED_CONNECTOR_COMPOSITION');
 
@@ -137,7 +146,7 @@ function liveAdsRecorder(liveAds: PgLiveAdsAuthority) {
   imports: [PostgresModule, PilotLoopModule],
   controllers: [
     IntegrationCatalogController, IntegrationEligibilityController, IntegrationSyncController, IntegrationSyncScheduleController, OperatorSyncHealthController,
-    OAuthAuthorizationFlowController, WorkspaceIntegrationAppConfigController, UniversalMcpController, PosOrderContextController,
+    OAuthAuthorizationFlowController, WorkspaceIntegrationAppConfigController, UniversalMcpController, AccountFirstIntegrationController, PosOrderContextController,
     PancakeTokenConnectorController, PancakeMcpConnectorController, PancakePosConnectorController,
     HubSpotPrivateAppConnectorController, HubSpotOAuthConnectorController,
     MetaSystemUserConnectorController, MetaAdsOAuthConnectorController, MetaLeadAdsConnectorController,
@@ -225,6 +234,28 @@ function liveAdsRecorder(liveAds: PgLiveAdsAuthority) {
         source, broker, workspaceConfig, exchangedGrantStore, adsDestination, adsBindingRecorder: liveAdsRecorder(authority),
         mcpCaller: callStreamableHttpMcp, env: process.env,
       }),
+    },
+    {
+      provide: PROVIDER_TOKEN_REFRESH_SERVICE,
+      inject: [CREDENTIAL_BROKER],
+      useFactory: (broker: CredentialBrokerPort) => new ProviderTokenRefreshService(broker),
+    },
+    {
+      provide: ACCOUNT_FIRST_INTEGRATION_SERVICE,
+      inject: [PostgresService, EXCHANGED_OAUTH_GRANT_STORE, UNIVERSAL_REMOTE_MCP_SERVICE, OAUTH_AUTHORIZATION_FLOW_SERVICE, CREDENTIAL_BROKER],
+      useFactory: (
+        db: PostgresService,
+        grantStore: ExchangedOAuthGrantStore,
+        universalMcp: UniversalRemoteMcpService,
+        oauthFlow: OAuthAuthorizationFlowService,
+        broker: CredentialBrokerPort,
+      ) => new AccountFirstIntegrationService(
+        resolvePilotStoreMode() === 'postgres' ? db : null,
+        grantStore,
+        universalMcp,
+        oauthFlow,
+        broker,
+      ),
     },
     {
       provide: PANCAKE_MCP_CONNECTOR_SERVICE,

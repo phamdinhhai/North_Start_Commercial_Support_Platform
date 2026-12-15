@@ -48,6 +48,8 @@ export interface StreamableHttpMcpCallerInput {
   readonly allowSelfHostedHttps?: boolean;
   readonly allowLoopbackHttp?: boolean;
   readonly allowedTools: ReadonlySet<string>;
+  readonly allowLayeredMetaTools?: boolean;
+  readonly bypassCatalogCache?: boolean;
   readonly timeoutMs?: number;
 }
 
@@ -292,6 +294,13 @@ export function resolveMcpOAuthEndpoints(
     const v = resolveMetaGraphApiVersion(env);
     return { authorizeUrl: `https://www.facebook.com/${v}/dialog/oauth`, tokenUrl: `https://graph.facebook.com/${v}/oauth/access_token`, dcrRegisterUrl: null };
   }
+  if (profile.connectorId === 'pancake-remote-mcp') {
+    return {
+      authorizeUrl: `${parsed.origin}/authorize`,
+      tokenUrl: `${parsed.origin}/token`,
+      dcrRegisterUrl: `${parsed.origin}/register`,
+    };
+  }
   return {
     authorizeUrl: 'https://business-api.tiktok.com/portal/mcp-tt4b-authorize',
     tokenUrl: `${basePath}/oauth/token`,
@@ -446,6 +455,14 @@ export class PendingMcpGrantStore {
 
   has(grantId: string): boolean { return this.grants.has(grantId); }
   consume(grantId: string): void { this.grants.delete(grantId); }
+  updateResources(grantId: string, resources: readonly DiscoveredMcpResource[]): void {
+    const existing = this.grants.get(grantId);
+    if (!existing) return;
+    this.grants.set(grantId, {
+      ...existing,
+      resources: Object.freeze([...resources]),
+    });
+  }
   private aad(grantId: string, workspaceId: string, userId: string, connectorId: string): Buffer {
     return Buffer.from(JSON.stringify(['mcp-pending-grant/v1', grantId, workspaceId, userId, connectorId]), 'utf8');
   }

@@ -25,6 +25,7 @@ import {
   defaultPancakeFetcher,
   discoverPancakePages,
   fetchPancakeConversations,
+  generatePancakePageAccessToken,
   MAX_PANCAKE_PAGINATION_PAGES,
   PancakeTokenConnectorError,
   probePancakeEndpoint,
@@ -64,6 +65,16 @@ const MAX_CONVERSATIONS_PER_SYNC = 100;
 
 export interface DiscoverPancakePagesInput { readonly accessToken: string; readonly baseUrl?: string; }
 export interface PancakePageDiscoveryResult { readonly pages: readonly DiscoveredPancakePage[]; }
+export interface ConnectPancakeAccountPagesInput {
+  readonly accessToken: string;
+  readonly pageIds: readonly string[];
+  readonly baseUrl?: string;
+}
+export interface ConnectPancakeAccountPagesResult {
+  readonly activated: readonly PancakeTokenConnectionResult[];
+  readonly failed: readonly { readonly pageId: string; readonly code: string; readonly message: string }[];
+  readonly discoveredCount: number;
+}
 export interface ConnectPancakeTokenInput { readonly pageId: string; readonly pageAccessToken: string; readonly baseUrl?: string; }
 export interface RotatePancakeTokenInput { readonly pageAccessToken: string; readonly baseUrl?: string; readonly expectedVersion?: number; }
 export interface SyncPancakeConversationsInput {
@@ -136,6 +147,56 @@ export class PancakeTokenConnectorService {
       workspaceId: actor.workspaceId, connectorId: CONNECTOR_ID, operation: 'discover', env: this.env, now: this.now(),
     });
     return { pages: bounds?.allowedPageIds ? pages.filter((p) => bounds.allowedPageIds!.includes(p.pageId)) : pages };
+  }
+
+  /**
+   * §17 Account-First Pancake Multi-Page Activation:
+   * Authenticates once with a Pancake User Access Token, verifies selected Pages belong to the
+   * discovered account inventory, derives a narrow Page Access Token per Page when supported,
+   * and activates each selected Page with partial-success reporting (zero manual Page ID required).
+   */
+  async connectAccountPages(
+    ctx: AuthContext | null,
+    input: ConnectPancakeAccountPagesInput,
+  ): Promise<ConnectPancakeAccountPagesResult> {
+    const actor = this.requireAdmin(ctx);
+    const executionMode = this.requireExecutionMode(actor, ['discover', 'validate', 'read']);
+    const userToken = this.validateToken(input?.accessToken);
+    if (!Array.isArray(input?.pageIds) || input.pageIds.length === 0 || input.pageIds.length > 50) {
+      throw new PancakeTokenConnectorError('INPUT_INVALID', 400, 'pageIds must contain between 1 and 50 selected pages');
+    }
+    const baseUrl = resolveAllowedPancakeBaseUrl(executionMode, input?.baseUrl);
+    const discovered = await discoverPancakePages(this.fetcher, baseUrl, userToken);
+    const discoveredMap = new Map(discovered.map((p) => [p.pageId, p]));
+    const uniqueIds = [...new Set(input.pageIds.map((id) => String(id ?? '').trim()).filter(Boolean))];
+    const activated: PancakeTokenConnectionResult[] = [];
+    const failed: { readonly pageId: string; readonly code: string; readonly message: string }[] = [];
+
+    for (const rawPageId of uniqueIds) {
+      try {
+        const pageId = this.validatePageId(rawPageId);
+        if (!discoveredMap.has(pageId)) {
+          failed.push({ pageId, code: 'PAGE_NOT_AUTHORIZED', message: 'Selected page is not accessible under this Pancake account token' });
+          continue;
+        }
+        this.assertPageAllowed(actor, pageId, ['validate', 'read']);
+        const derivedPageToken = executionMode === 'live'
+          ? await generatePancakePageAccessToken(baseUrl, pageId, userToken, this.fetcher)
+          : null;
+        const effectiveToken = derivedPageToken ?? userToken;
+        const conn = await this.validateAndConnect(actor, { pageId, pageAccessToken: effectiveToken, baseUrl });
+        activated.push(conn);
+      } catch (err) {
+        const code = err instanceof PancakeTokenConnectorError ? err.code : 'PROVIDER_UNAVAILABLE';
+        const message = err instanceof PancakeTokenConnectorError ? err.message : 'Unable to activate Pancake page';
+        failed.push({ pageId: rawPageId, code, message });
+      }
+    }
+    return Object.freeze({
+      activated: Object.freeze(activated),
+      failed: Object.freeze(failed),
+      discoveredCount: discovered.length,
+    });
   }
 
   async validateAndConnect(ctx: AuthContext | null, input: ConnectPancakeTokenInput): Promise<PancakeTokenConnectionResult> {

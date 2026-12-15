@@ -25,6 +25,7 @@ import {
   useWorkspaceConnections,
 } from './epx-eligibility';
 import { IntegrationGuideDrawer, IntegrationGuideTrigger } from './IntegrationGuideDrawer';
+import { ParentAccountsStrip } from './ParentAccountsStrip';
 
 const apiSurfaceNames: ReadonlyMap<string, string> = new Map([
   ['tiktok-marketing', 'TikTok Marketing'], ['google-ads', 'Google Ads'], ['pancake-pos', 'Pancake POS'],
@@ -329,7 +330,9 @@ export function IntegrationsPage() {
               </div>
             </div>
           ) : (
-            <div className="space-y-3">
+            <div className="space-y-4">
+              <ParentAccountsStrip enabled={admin} revision={revision} onRevoked={() => setRevision(v => v + 1)} />
+              <div className="space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <p className="text-xs text-muted-foreground">
                   {activeConnections.length} kết nối đang hoạt động trên tổng số {connectionList.length} cấu hình trong không gian làm việc.
@@ -366,6 +369,7 @@ export function IntegrationsPage() {
                   );
                 })}
               </ul>
+              </div>
             </div>
           )}
         </section>
