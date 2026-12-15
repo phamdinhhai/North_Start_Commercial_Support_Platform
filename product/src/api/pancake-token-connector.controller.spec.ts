@@ -64,8 +64,11 @@ function makeController(
     }),
   };
 
+  let callCount = 0;
   const fetcher = vi.fn<PancakeHttpFetcher>(async (url) => {
-    if (new URL(url).searchParams.get('current_count') === '1') {
+    callCount += 1;
+    const offset = Number(new URL(url).searchParams.get('current_count') ?? '0');
+    if (callCount <= 2 || offset > 0) {
       return { status: 200, ok: true, json: async () => ({ success: true, conversations: [] }) };
     }
     return {

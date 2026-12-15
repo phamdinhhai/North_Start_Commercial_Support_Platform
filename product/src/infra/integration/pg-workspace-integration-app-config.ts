@@ -36,6 +36,29 @@ export class PgWorkspaceIntegrationAppConfig implements WorkspaceOAuthConfigStor
     return new Set(result.rows.map((row) => row.provider_family));
   }
 
+  /** Non-secret callback base lookup per configured family (never exposes client secrets or developer tokens). */
+  async listConfiguredRedirectBases(workspaceId: string): Promise<ReadonlyMap<OAuthAppFamily, string | undefined>> {
+    const result = await this.db.query<EncryptedRow & { provider_family: OAuthAppFamily }>(
+      'SELECT provider_family, key_id, ciphertext FROM workspace_integration_app_config WHERE workspace_id = $1',
+      [workspaceId],
+    );
+    const bases = new Map<OAuthAppFamily, string | undefined>();
+    for (const row of result.rows) {
+      try {
+        const opened = openWorkspaceOAuthPayload<WorkspaceOAuthApp>(
+          this.keyring,
+          ['app', workspaceId, row.provider_family],
+          row.key_id,
+          row.ciphertext,
+        );
+        bases.set(row.provider_family, opened.redirectBaseUrl);
+      } catch {
+        // Skip unreadable row; caller fails closed.
+      }
+    }
+    return bases;
+  }
+
   async put(
     actor: AuthContext, family: OAuthAppFamily, input: Parameters<WorkspaceOAuthConfigStore['put']>[2],
   ): Promise<WorkspaceOAuthApp> {

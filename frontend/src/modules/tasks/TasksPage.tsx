@@ -22,6 +22,7 @@ import {
   classifyWorkDue,
   formatWorkDueText,
 } from './CompactWorkCard';
+import { SalesDailyIntelligenceCard } from './SalesDailyIntelligenceCard';
 
 type WorkViewTab =
   | 'actionable'
@@ -271,6 +272,8 @@ export function TasksPage({ board = false }: { readonly board?: boolean }) {
           }
         />
       )}
+
+      {!board && <SalesDailyIntelligenceCard />}
 
       <ErrorNotice message={error} />
       {notice && (

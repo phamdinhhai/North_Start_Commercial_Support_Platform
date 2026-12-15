@@ -12,22 +12,43 @@ export const PROVIDER_READ_PILOT_ALLOWLIST_ENV = 'PROVIDER_READ_PILOT_ALLOWLIST_
 export const ALLOWED_SCOPED_PILOT_OPERATIONS = ['read', 'discover', 'validate', 'sync'] as const;
 export type ScopedPilotReadOperation = (typeof ALLOWED_SCOPED_PILOT_OPERATIONS)[number];
 
+export const POLICY_RESTRICTED_PILOT_CONNECTOR_IDS: ReadonlySet<string> = new Set([
+  'zalo-personal-companion',
+]);
+
 const ALLOWED_OPERATION_SET: ReadonlySet<string> = new Set(ALLOWED_SCOPED_PILOT_OPERATIONS);
 const ALLOWED_ENTRY_KEYS: ReadonlySet<string> = new Set([
   'workspaceId',
   'connectorIds',
   'operations',
   'expiresAt',
+  'allowedPageIds',
+  'allowedConversationIds',
+  'maxMessages',
+  'maxConversations',
 ]);
 const WORKSPACE_ID_RE = /^[A-Za-z0-9][A-Za-z0-9._:@-]{0,127}$/u;
+const RESOURCE_ID_RE = /^[A-Za-z0-9._:@=-]{1,128}$/u;
 const ISO_TIMESTAMP_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?(?:Z|[+-]\d{2}:\d{2})$/u;
 const MAX_ALLOWLIST_ENTRIES = 100;
+const MAX_RESOURCE_IDS_PER_ENTRY = 50;
 
 export interface ScopedReadPilotEntry {
   readonly workspaceId: string;
   readonly connectorIds: readonly string[];
   readonly operations: readonly ScopedPilotReadOperation[];
   readonly expiresAt: string | null;
+  readonly allowedPageIds?: readonly string[];
+  readonly allowedConversationIds?: readonly string[];
+  readonly maxMessages?: number;
+  readonly maxConversations?: number;
+}
+
+export interface ScopedPilotResourceBounds {
+  readonly allowedPageIds: readonly string[] | null;
+  readonly allowedConversationIds: readonly string[] | null;
+  readonly maxMessages: number | null;
+  readonly maxConversations: number | null;
 }
 
 export interface ParsedScopedReadPilotAllowlist {
@@ -73,6 +94,29 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
 
 function failClosedAllowlist(error: string): ParsedScopedReadPilotAllowlist {
   return Object.freeze({ entries: Object.freeze([]), invalid: true, error });
+}
+
+function parseOptionalResourceIds(value: unknown, fieldName: string): { ok: true; ids?: readonly string[] } | { ok: false; error: string } {
+  if (value === undefined) return { ok: true };
+  if (!Array.isArray(value) || value.length === 0 || value.length > MAX_RESOURCE_IDS_PER_ENTRY) {
+    return { ok: false, error: `${fieldName} must be a non-empty array of up to ${MAX_RESOURCE_IDS_PER_ENTRY} identifiers` };
+  }
+  const ids: string[] = [];
+  for (const raw of value) {
+    if (typeof raw !== 'string') return { ok: false, error: `${fieldName} must contain strings only` };
+    const id = raw.trim();
+    if (!id || id === '*' || !RESOURCE_ID_RE.test(id)) return { ok: false, error: `Invalid identifier in ${fieldName}` };
+    if (!ids.includes(id)) ids.push(id);
+  }
+  return { ok: true, ids: Object.freeze(ids) };
+}
+
+function parseOptionalBoundInt(value: unknown, fieldName: string, min: number, max: number): { ok: true; value?: number } | { ok: false; error: string } {
+  if (value === undefined) return { ok: true };
+  if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < min || value > max) {
+    return { ok: false, error: `${fieldName} must be an integer between ${min} and ${max}` };
+  }
+  return { ok: true, value };
 }
 
 /**
@@ -129,7 +173,7 @@ export function parseScopedReadPilotAllowlist(
         return failClosedAllowlist('connectorIds must contain strings only');
       }
       const id = rawId.trim();
-      if (!id || id === '*' || !DEFAULT_COMPOSED_CONNECTOR_IDS.has(id)) {
+      if (!id || id === '*' || !DEFAULT_COMPOSED_CONNECTOR_IDS.has(id) || POLICY_RESTRICTED_PILOT_CONNECTOR_IDS.has(id)) {
         return failClosedAllowlist(`Unknown or forbidden connectorId: ${rawId}`);
       }
       if (!connectorIds.includes(id)) connectorIds.push(id);
@@ -160,12 +204,25 @@ export function parseScopedReadPilotAllowlist(
     }
     const expiresAt = new Date(parsedMs).toISOString();
 
+    const parsedPages = parseOptionalResourceIds(item.allowedPageIds, 'allowedPageIds');
+    if (!parsedPages.ok) return failClosedAllowlist(parsedPages.error);
+    const parsedConvs = parseOptionalResourceIds(item.allowedConversationIds, 'allowedConversationIds');
+    if (!parsedConvs.ok) return failClosedAllowlist(parsedConvs.error);
+    const parsedMaxMsgs = parseOptionalBoundInt(item.maxMessages, 'maxMessages', 1, 50);
+    if (!parsedMaxMsgs.ok) return failClosedAllowlist(parsedMaxMsgs.error);
+    const parsedMaxConvs = parseOptionalBoundInt(item.maxConversations, 'maxConversations', 1, 100);
+    if (!parsedMaxConvs.ok) return failClosedAllowlist(parsedMaxConvs.error);
+
     entries.push(
       Object.freeze({
         workspaceId,
         connectorIds: Object.freeze(connectorIds),
         operations: Object.freeze(operations),
         expiresAt,
+        ...(parsedPages.ids ? { allowedPageIds: parsedPages.ids } : {}),
+        ...(parsedConvs.ids ? { allowedConversationIds: parsedConvs.ids } : {}),
+        ...(parsedMaxMsgs.value !== undefined ? { maxMessages: parsedMaxMsgs.value } : {}),
+        ...(parsedMaxConvs.value !== undefined ? { maxConversations: parsedMaxConvs.value } : {}),
       }),
     );
   }
@@ -208,6 +265,9 @@ export function evaluateScopedReadPilot(input: {
 
   const workspaceId = (input.workspaceId ?? '').trim();
   const connectorId = (input.connectorId ?? '').trim();
+  if (POLICY_RESTRICTED_PILOT_CONNECTOR_IDS.has(connectorId)) {
+    return Object.freeze({ allowed: false, reason: 'CONNECTOR_NOT_ALLOWLISTED', expiresAt: null });
+  }
   if (!workspaceId) {
     return Object.freeze({ allowed: false, reason: 'WORKSPACE_NOT_ALLOWLISTED', expiresAt: null });
   }
@@ -272,6 +332,36 @@ export function resolveScopedConnectorExecutionMode(
     if (decision.allowed) return 'live';
   }
   return null;
+}
+
+/** Resolves server-side resource/pagination bounds from active allowlist entries for (workspaceId, connectorId, operation). */
+export function resolveScopedPilotResourceBounds(input: {
+  readonly workspaceId: string;
+  readonly connectorId: string;
+  readonly operation: ScopedPilotReadOperation;
+  readonly env?: NodeJS.ProcessEnv;
+  readonly now?: Date;
+}): ScopedPilotResourceBounds | null {
+  const parsed = parseScopedReadPilotAllowlist(input.env ?? process.env);
+  if (parsed.invalid || parsed.entries.length === 0) return null;
+  const nowMs = (input.now ?? new Date()).getTime();
+  const active = parsed.entries.filter((entry) =>
+    entry.workspaceId === input.workspaceId
+    && entry.connectorIds.includes(input.connectorId)
+    && entry.operations.includes(input.operation)
+    && (entry.expiresAt === null || Date.parse(entry.expiresAt) > nowMs),
+  );
+  if (active.length === 0) return null;
+  const pageBounded = active.filter((e) => e.allowedPageIds !== undefined);
+  const convBounded = active.filter((e) => e.allowedConversationIds !== undefined);
+  const maxMsgs = active.map((e) => e.maxMessages).filter((v): v is number => v !== undefined);
+  const maxConvs = active.map((e) => e.maxConversations).filter((v): v is number => v !== undefined);
+  return Object.freeze({
+    allowedPageIds: pageBounded.length > 0 ? Object.freeze([...new Set(pageBounded.flatMap((e) => e.allowedPageIds!))]) : null,
+    allowedConversationIds: convBounded.length > 0 ? Object.freeze([...new Set(convBounded.flatMap((e) => e.allowedConversationIds!))]) : null,
+    maxMessages: maxMsgs.length > 0 ? Math.min(...maxMsgs) : null,
+    maxConversations: maxConvs.length > 0 ? Math.min(...maxConvs) : null,
+  });
 }
 
 /** Lists all connectorIds currently active under scoped read-only pilot for a workspace. */

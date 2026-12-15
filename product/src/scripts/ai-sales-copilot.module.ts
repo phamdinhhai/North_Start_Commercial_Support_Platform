@@ -1,8 +1,10 @@
 import { Module } from '@nestjs/common';
 import { ManualAdapter } from '../adapters/manual/manual-adapter';
+import { AiCenterController } from '../api/ai-center.controller';
 import { AiSalesCopilotController } from '../api/ai-sales-copilot.controller';
 import { AiSalesCopilotService } from '../application/assist/ai-sales-copilot.service';
 import { CommercialIntelligenceAgentsService } from '../application/assist/commercial-intelligence-agents.service';
+import { DurableAgentRuntimeService } from '../application/assist/durable-agent-runtime.service';
 import { WorkflowAutomationService } from '../application/automation/workflow-automation.service';
 import { NativeCrmService } from '../application/crm/native-crm.service';
 import { KnowledgeService } from '../application/knowledge/knowledge.service';
@@ -19,11 +21,19 @@ import {
   InMemoryModelBudgetLedger,
   PgModelBudgetLedger,
 } from '../infra/assist/pg-model-budget-ledger';
+import {
+  InMemoryDurableAgentRuntimeStore,
+  PgDurableAgentRuntimeStore,
+} from '../infra/assist/pg-durable-agent-runtime.store';
 import { InMemoryPilotStore } from '../infra/pilot/in-memory-pilot.store';
 import { PgPilotStore } from '../infra/postgres/pg-pilot.store';
 import { PostgresModule } from '../infra/postgres/postgres.module';
 import { PostgresService, resolvePilotStoreMode } from '../infra/postgres/postgres.service';
 import { RbacService } from '../infra/rbac/rbac.service';
+import {
+  DURABLE_AGENT_RUNTIME_STORE,
+  type DurableAgentRuntimeStore,
+} from '../ports/durable-agent-runtime';
 import {
   COPILOT_CORRECTION_STORE,
   MODEL_BUDGET_LEDGER,
@@ -51,7 +61,7 @@ import { WorkflowAutomationModule } from './workflow-automation.module';
  */
 @Module({
   imports: [PostgresModule, PilotLoopModule, NativeCrmModule, RevenueContinuityModule, WorkflowAutomationModule],
-  controllers: [AiSalesCopilotController],
+  controllers: [AiSalesCopilotController, AiCenterController],
   providers: [
     RbacService,
     { provide: LEAD_ACCESS_POLICY, useExisting: RbacService },
@@ -155,7 +165,59 @@ import { WorkflowAutomationModule } from './workflow-automation.module';
           syntheticWorkspace,
         }),
     },
+    {
+      provide: DURABLE_AGENT_RUNTIME_STORE,
+      inject: [PostgresService],
+      useFactory: (db: PostgresService): DurableAgentRuntimeStore =>
+        resolvePilotStoreMode() === 'postgres'
+          ? new PgDurableAgentRuntimeStore(db)
+          : new InMemoryDurableAgentRuntimeStore(),
+    },
+    {
+      provide: DurableAgentRuntimeService,
+      inject: [
+        DURABLE_AGENT_RUNTIME_STORE,
+        CommercialIntelligenceAgentsService,
+        PILOT_STORE,
+        PilotLoopService,
+        LEAD_ACCESS_POLICY,
+        WorkflowAutomationService,
+        KnowledgeService,
+        MODEL_PROVIDER,
+        SYNTHETIC_PILOT_MODE,
+      ],
+      useFactory: (
+        store: DurableAgentRuntimeStore,
+        agents: CommercialIntelligenceAgentsService,
+        pilotStore: PilotLoopStore,
+        pilotLoop: PilotLoopService,
+        leadAccessPolicy: LeadAccessPolicy,
+        automation: WorkflowAutomationService,
+        knowledge: KnowledgeService,
+        modelProvider: ModelProvider,
+        syntheticWorkspace: boolean,
+      ) =>
+        new DurableAgentRuntimeService({
+          store,
+          agents,
+          pilotStore,
+          pilotLoop,
+          leadAccessPolicy,
+          automation,
+          knowledge,
+          modelProvider,
+          syntheticWorkspace,
+        }),
+    },
   ],
-  exports: [AiSalesCopilotService, CommercialIntelligenceAgentsService, MODEL_PROVIDER, MODEL_BUDGET_LEDGER, COPILOT_CORRECTION_STORE],
+  exports: [
+    AiSalesCopilotService,
+    CommercialIntelligenceAgentsService,
+    DurableAgentRuntimeService,
+    DURABLE_AGENT_RUNTIME_STORE,
+    MODEL_PROVIDER,
+    MODEL_BUDGET_LEDGER,
+    COPILOT_CORRECTION_STORE,
+  ],
 })
 export class AiSalesCopilotModule {}

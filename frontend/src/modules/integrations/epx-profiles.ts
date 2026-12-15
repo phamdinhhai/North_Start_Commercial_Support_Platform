@@ -215,11 +215,20 @@ export const EPX_METHOD_BUSINESS_LABELS: Readonly<Record<string, { readonly labe
   'hubspot-oauth': { label: 'Đăng nhập tài khoản HubSpot', badge: 'Tùy chọn · Hoãn', summary: 'Ủy quyền OAuth cho kịch bản di trú dữ liệu tùy chọn.' },
 };
 
+export const MIN_SYNC_WINDOW_DAYS = 1;
+export const MAX_SYNC_WINDOW_DAYS = 90;
+
 export const EPX_SYNC_WINDOWS = [
   { value: 7, label: '7 ngày gần nhất (Nhanh · Khuyến nghị thử nghiệm)' },
   { value: 30, label: '30 ngày gần nhất (Tiêu chuẩn)' },
   { value: 90, label: '90 ngày gần nhất (Dữ liệu lịch sử có giới hạn)' },
 ] as const;
+
+export function normalizeSyncWindowDays(raw: unknown): number | null {
+  if (typeof raw !== 'number' || !Number.isSafeInteger(raw)) return null;
+  if (raw < MIN_SYNC_WINDOW_DAYS || raw > MAX_SYNC_WINDOW_DAYS) return null;
+  return raw;
+}
 
 export function formatSyncOutcomeSummary(stats: {
   readonly fetched?: number | null;

@@ -17,6 +17,7 @@ export type NavIconKey =
   | 'reports'
   | 'intelligence'
   | 'knowledge'
+  | 'aiCenter'
   | 'integrations'
   | 'settings';
 
@@ -81,6 +82,7 @@ export const PRODUCT_NAV_ITEMS: readonly NavItemSpec[] = [
   { to: '/reports', label: 'Báo cáo & Phân tích', group: 'intelligence', icon: 'reports', isVisible: isManagerOrAdmin },
   { to: '/intelligence', label: 'Doanh thu & Đối soát', group: 'intelligence', icon: 'intelligence', isVisible: isManagerOrAdmin },
   { to: '/knowledge', label: 'Kho tri thức', group: 'intelligence', icon: 'knowledge', isVisible: () => true },
+  { to: '/ai-center', label: 'Trung tâm AI', group: 'intelligence', icon: 'aiCenter', isVisible: isOperator },
 
   { to: '/integrations', label: 'Trung tâm tích hợp', group: 'administration', icon: 'integrations', isVisible: isManagerOrAdmin },
   { to: '/settings', label: 'Cài đặt', group: 'administration', icon: 'settings', isVisible: () => true },

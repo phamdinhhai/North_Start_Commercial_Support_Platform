@@ -64,6 +64,22 @@
 | Tỷ lệ kiềm chế (abstention) khi thiếu tri thức | Lượt trả `NO_SUPPORTED_KNOWLEDGE` đúng ngữ cảnh / tổng câu hỏi ngoài phạm vi KB | `NOT_MEASURED` | `NOT_MEASURED` |
 | Tỷ lệ sử dụng bản tóm tắt Quản lý (`AG-03`), Khách hàng 360 (`AG-04`) & Tri thức (`AG-09`) | Số phiên có hành động tiếp theo của người dùng sau khi xem tóm tắt / tổng lượt mở | `NOT_MEASURED` | `NOT_MEASURED` |
 | Độ chính xác cảnh báo Tự động hóa (`AUT-01` / `AUT-T01..03`) | Cảnh báo / WorkItem thực sự cần xử lý (0 trùng lặp) / tổng WorkItem sinh từ Automation | `NOT_MEASURED` | `NOT_MEASURED` |
+| Tỷ lệ phê duyệt & thực thi đề xuất AI (`AIP-05` / `AG-06` / `AUT-T03`) | Đề xuất được Manager duyệt & chuyển thành `PilotWorkItem` / tổng đề xuất sinh ra | `NOT_MEASURED` | `NOT_MEASURED` |
+| Tỷ lệ khuyến nghị sai (false recommendations) | Số đề xuất bị từ chối vì sai ngữ cảnh / tổng đề xuất AI | `NOT_MEASURED` | `NOT_MEASURED` |
+| Mức độ tin cậy của nhân sự & khả năng khôi phục quy trình (1–5) | Khảo sát sau 5 ngày Pilot trên cả 2 Starter Kits + tỷ lệ xử lý thành công khi gặp lỗi/409 | `NOT_MEASURED` | `NOT_MEASURED` |
+
+### 3.2 Kịch Bản Hướng Dẫn AI Center, Embedded AI & Khôi Phục Quy Trình (Bổ Sung H2 — §12)
+- **Sales / Tư vấn viên (`AG-06` Embedded + Copilot):**
+  1. Mở **Trung tâm công việc (`#/tasks`)** → bấm **"Tạo tóm tắt chăm sóc"** trong thẻ `SalesDailyIntelligenceCard` → kiểm tra danh sách Lead chưa có việc theo dõi/quá hạn và mã chạy bền vững (`runId`).
+  2. Mở hồ sơ Lead → chạy **AI Sales Copilot**, kiểm tra nguồn trích dẫn KB đã duyệt và thử gửi bản hiệu chỉnh (xác nhận không làm đổi trạng thái Lead).
+- **Manager / Admin (`AI Center` + `AUT-T03` Review & Recovery):**
+  1. Mở **Trung tâm AI (`#/ai-center`)** → kiểm tra Danh mục Agent (`AG-03`, `AG-04`, `AG-06`, `AG-09`) và trạng thái model (`DETERMINISTIC_RULES` / `MODEL_PROVIDER_MODE=disabled`).
+  2. Mở tab **Hộp thư duyệt đề xuất** → Phê duyệt 1 đề xuất `AG-06` → bấm **"Tạo WorkItem chính thức"** → mở tab **Lịch sử chạy bền vững** kiểm tra dấu vết từng bước (`agent_step`).
+  3. Diễn tập khôi phục: thử bấm duyệt lại trên phiên cũ (kiểm tra cảnh báo xung đột phiên bản `409` tự động tải lại) và xác nhận `Viewer` không thấy nút thao tác / nhận `403`.
+- **Quy trình hỗ trợ & xử lý sự cố Pilot (Support & Incident Escalation):**
+  - Mức 1 (Hướng dẫn thao tác / lỗi phân quyền): Liên hệ Support Owner của workspace; kiểm tra vai trò Keycloak và lịch sử kiểm toán `audit_record`.
+  - Mức 2 (Cảnh báo trùng lặp hoặc bất thường Automation): Bật ngay **Global Kill-Switch** tại **Điều hành & SLA → Tự động hóa** để tạm dừng phát hành cảnh báo mà không ảnh hưởng dữ liệu CRM.
+  - Mức 3 (Sự cố runtime cục bộ): Chụp mã `buildSha` tại `/v1/auth/session` và `/health/readiness`; có sẵn bản release rollback bất biến `D:\ns-runtime\releases\307ab0e90738\`.
 
 ---
 

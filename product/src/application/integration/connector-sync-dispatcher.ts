@@ -54,7 +54,7 @@ export class PancakeTokenSyncHandler implements ConnectorSyncHandler {
       const metadata = await this.broker.inspect(ctx, connection.id);
       const synced = await this.connector.syncConversations(ctx, connection.id);
       const counts: IntegrationSyncJobCounts = {
-        pagesProcessed: 1,
+        pagesProcessed: synced.pagesProcessed ?? 1,
         recordsAcquired: synced.fetchedConversations,
         recordsPersisted: synced.receipts.length,
         newlyAdmitted: synced.acquiredReceipts,
@@ -128,7 +128,12 @@ export class CompositeConnectorSyncDispatcher implements ConnectorSyncDispatcher
   async dispatch(
     ctx: AuthContext,
     connection: SourceConnection,
-    request: { readonly mode: IntegrationSyncMode; readonly executionMode: IntegrationSyncExecutionMode; readonly expectedConnectorId?: string },
+    request: {
+      readonly mode: IntegrationSyncMode;
+      readonly executionMode: IntegrationSyncExecutionMode;
+      readonly expectedConnectorId?: string;
+      readonly syncWindowDays?: number;
+    },
   ): Promise<ConnectorSyncDispatchOutcome | null> {
     if (!classifySourceConnection(connection.provider, connection.route)) return null;
     if (request.expectedConnectorId) {

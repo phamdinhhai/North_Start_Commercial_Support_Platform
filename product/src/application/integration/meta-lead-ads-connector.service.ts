@@ -1,7 +1,7 @@
 import type { AuthContext } from '../../ports/auth';
 import {
   CredentialBrokerError, type ConnectorCapability, type CredentialBrokerPort,
-  type PageAccessTokenBundle, type ResolvedCredentialLease,
+  type OAuth2CredentialBundle, type PageAccessTokenBundle, type ResolvedCredentialLease,
 } from '../../ports/connector-credential-bundle';
 import type { ConnectorCheckpointStorePort } from '../../ports/connector-destination';
 import {
@@ -127,6 +127,26 @@ export function resolveAllowedMetaLeadAdsBaseUrl(executionMode: Exclude<Provider
   return parsed.origin;
 }
 
+type MetaLeadAdsStoredOAuthBundle = OAuth2CredentialBundle & {
+  readonly pageId?: string;
+  readonly baseUrl?: string;
+};
+type MetaLeadAdsCredentialBundle = PageAccessTokenBundle | MetaLeadAdsStoredOAuthBundle;
+
+function extractMetaLeadAdsCredentials(bundle: MetaLeadAdsCredentialBundle): { readonly token: string; readonly baseUrl?: string } {
+  if (bundle.strategy === 'page-access-token') {
+    const token = typeof bundle.pageAccessToken === 'string' ? bundle.pageAccessToken.trim() : '';
+    if (!token) throw new MetaLeadAdsConnectorError('TOKEN_VALIDATION_FAILED', 401, 'Stored Meta Lead Ads page access token is empty');
+    return { token, baseUrl: bundle.baseUrl };
+  }
+  if (bundle.strategy === 'oauth2-bundle') {
+    const token = typeof bundle.accessToken === 'string' ? bundle.accessToken.trim() : '';
+    if (!token) throw new MetaLeadAdsConnectorError('TOKEN_VALIDATION_FAILED', 401, 'Stored Meta Lead Ads OAuth access token is empty');
+    return { token, baseUrl: typeof bundle.baseUrl === 'string' ? bundle.baseUrl : undefined };
+  }
+  throw new MetaLeadAdsConnectorError('TOKEN_VALIDATION_FAILED', 401, 'Unsupported Meta Lead Ads credential bundle strategy');
+}
+
 function parseSafeUrl(raw: string): URL {
   try { return new URL(raw); } catch { throw new MetaLeadAdsConnectorError('BASE_URL_NOT_ALLOWED', 400, 'Invalid baseUrl format'); }
 }
@@ -176,7 +196,8 @@ export class MetaLeadAdsConnectorService {
     const connection = await this.loadActiveConnection(actor, connectionId);
     this.assertConnectionExecutionMode(connection, executionMode);
     const lease = await this.resolveLease(actor, connection, 'validate', executionMode);
-    const baseUrl = resolveAllowedMetaLeadAdsBaseUrl(executionMode, input?.baseUrl ?? lease.bundle.baseUrl);
+    const { baseUrl: existingBaseUrl } = extractMetaLeadAdsCredentials(lease.bundle);
+    const baseUrl = resolveAllowedMetaLeadAdsBaseUrl(executionMode, input?.baseUrl ?? existingBaseUrl);
     await this.probePageLeadgenForms(baseUrl, connection.pageId, token);
 
     const nextBundle: PageAccessTokenBundle = { strategy: 'page-access-token', pageId: connection.pageId, pageAccessToken: token, baseUrl };
@@ -218,13 +239,14 @@ export class MetaLeadAdsConnectorService {
     const connection = await this.loadActiveConnection(actor, connectionId);
     const route = this.assertConnectionExecutionMode(connection, executionMode);
     const lease = await this.resolveLease(actor, connection, 'sync', executionMode);
-    const baseUrl = resolveAllowedMetaLeadAdsBaseUrl(executionMode, lease.bundle.baseUrl);
+    const { token: accessToken, baseUrl: bundleBaseUrl } = extractMetaLeadAdsCredentials(lease.bundle);
+    const baseUrl = resolveAllowedMetaLeadAdsBaseUrl(executionMode, bundleBaseUrl);
 
     const graphVersion = resolveMetaGraphApiVersion();
     const formsUrl = new URL(`/${graphVersion}/${encodeURIComponent(connection.pageId)}/leadgen_forms`, baseUrl);
     formsUrl.searchParams.set('fields', 'id,name,status,leads_count');
     formsUrl.searchParams.set('limit', String(limit));
-    const formsPayload = await this.executeBoundedGet(formsUrl.toString(), lease.bundle.pageAccessToken);
+    const formsPayload = await this.executeBoundedGet(formsUrl.toString(), accessToken);
     if (!isRecord(formsPayload) || !Array.isArray(formsPayload.data)) {
       throw new MetaLeadAdsConnectorError('PROVIDER_RESPONSE_INVALID', 502, 'Meta leadgen_forms response missing data array');
     }
@@ -245,7 +267,7 @@ export class MetaLeadAdsConnectorService {
       const leadsUrl = new URL(`/${graphVersion}/${encodeURIComponent(formId)}/leads`, baseUrl);
       leadsUrl.searchParams.set('fields', 'id,created_time,field_data,ad_id,ad_name,adset_id,campaign_id,campaign_name,form_id,is_organic');
       leadsUrl.searchParams.set('limit', String(MAX_LEADS_PER_FORM));
-      const leadsPayload = await this.executeBoundedGet(leadsUrl.toString(), lease.bundle.pageAccessToken);
+      const leadsPayload = await this.executeBoundedGet(leadsUrl.toString(), accessToken);
       if (!isRecord(leadsPayload) || !Array.isArray(leadsPayload.data)) {
         throw new MetaLeadAdsConnectorError('PROVIDER_RESPONSE_INVALID', 502, 'Meta leadgen form leads response missing data array');
       }
@@ -377,9 +399,9 @@ export class MetaLeadAdsConnectorService {
     if (connection.status !== 'active') throw new MetaLeadAdsConnectorError('CONNECTION_REVOKED', 409, 'Connection has been revoked');
     return connection;
   }
-  private async resolveLease(actor: AuthContext, connection: SourceConnection, capability: ConnectorCapability, executionMode: Exclude<ProviderExecutionMode, 'disabled'>): Promise<ResolvedCredentialLease<PageAccessTokenBundle>> {
+  private async resolveLease(actor: AuthContext, connection: SourceConnection, capability: ConnectorCapability, executionMode: Exclude<ProviderExecutionMode, 'disabled'>): Promise<ResolvedCredentialLease<MetaLeadAdsCredentialBundle>> {
     try {
-      return await this.broker.resolve<PageAccessTokenBundle>({
+      return await this.broker.resolve<MetaLeadAdsCredentialBundle>({
         workspaceId: actor.workspaceId, connectionId: connection.id, connectorId: META_LEAD_ADS_CONNECTOR_ID,
         resourceId: connection.pageId, capability, executionMode, connectionStatus: connection.status,
       });
@@ -417,7 +439,9 @@ export class MetaLeadAdsSyncHandler implements ConnectorSyncHandler {
   async canHandle(ctx: AuthContext, connection: SourceConnection): Promise<boolean> {
     if (connection.provider !== 'meta-page') return false;
     const meta = await this.broker.inspect(ctx, connection.id);
-    return meta !== null && meta.connectorId === this.connectorId && meta.authStrategy === 'page-access-token';
+    return meta !== null
+      && meta.connectorId === this.connectorId
+      && (meta.authStrategy === 'page-access-token' || meta.authStrategy === 'oauth2-bundle');
   }
 
   async execute(ctx: AuthContext, connection: SourceConnection): Promise<ConnectorSyncDispatchOutcome> {

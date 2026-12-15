@@ -94,6 +94,7 @@ const requiredSuites = [
   'src/infra/workflow/duplicate-workitem-reconciliation-pg.integration.spec.ts',
   'src/infra/integration/pg-exchanged-oauth-grant.store.integration.spec.ts',
   'src/infra/assist/pg-model-budget-ledger.integration.spec.ts',
+  'src/infra/assist/durable-agent-runtime-pg.integration.spec.ts',
 ];
 
 /** Every PostgreSQL suite on disk must be required, so a new suite can never be silently skipped. */

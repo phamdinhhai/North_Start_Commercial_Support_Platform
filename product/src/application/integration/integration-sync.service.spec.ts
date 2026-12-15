@@ -87,6 +87,9 @@ describe('IntegrationSyncService', () => {
     await expect(service.triggerSync({ ...admin, isDemo: true }, CONNECTION_ID)).rejects.toMatchObject({ code: 'FORBIDDEN', status: 403 });
     await expect(service.triggerSync(admin, 'not-a-uuid')).rejects.toMatchObject({ code: 'INPUT_INVALID', status: 400 });
     await expect(service.triggerSync(admin, CONNECTION_ID, { idempotencyKey: 'bad key with spaces' })).rejects.toMatchObject({ code: 'INPUT_INVALID', status: 400 });
+    await expect(service.triggerSync(admin, CONNECTION_ID, { syncWindowDays: 0 })).rejects.toMatchObject({ code: 'INPUT_INVALID', status: 400 });
+    await expect(service.triggerSync(admin, CONNECTION_ID, { syncWindowDays: 91 })).rejects.toMatchObject({ code: 'INPUT_INVALID', status: 400 });
+    await expect(service.triggerSync(admin, CONNECTION_ID, { syncWindowDays: 14.5 })).rejects.toMatchObject({ code: 'INPUT_INVALID', status: 400 });
   });
 
   it('returns 409 REAUTHORIZATION_REQUIRED for revoked connections and 404 for missing or cross-workspace connections', async () => {
@@ -192,8 +195,14 @@ describe('IntegrationSyncService', () => {
       }),
     };
 
+    let probeDone = false;
     const fetcher = vi.fn<PancakeHttpFetcher>(async (url) => {
-      if (new URL(url).searchParams.get('current_count') === '1') {
+      const offset = Number(new URL(url).searchParams.get('current_count') ?? '0');
+      if (!probeDone) {
+        probeDone = true;
+        return { status: 200, ok: true, json: async () => ({ success: true, conversations: [] }) };
+      }
+      if (offset > 0) {
         return { status: 200, ok: true, json: async () => ({ success: true, conversations: [] }) };
       }
       return {
@@ -229,67 +238,33 @@ describe('IntegrationSyncService', () => {
     const store = new InMemoryIntegrationSyncJobStore(now);
     const service = new IntegrationSyncService(source, null, runtime, now, dispatcher, store);
 
-    const first = await service.triggerSync(admin, CONNECTION_ID, {
-      idempotencyKey: 'sync-key-1',
-      mode: 'initial',
-    });
+    const first = await service.triggerSync(admin, CONNECTION_ID, { idempotencyKey: 'sync-key-1', mode: 'initial', syncWindowDays: 30 });
     expect(syncSpy).toHaveBeenCalledTimes(1);
-    expect(first.connectionId).toBe(CONNECTION_ID);
-    expect(first.workspaceId).toBe('ws-a');
-    expect(first.provider).toBe('pancake');
-    expect(first.connectorId).toBe(PANCAKE_PAGE_TOKEN_CONNECTOR_ID);
-    expect(first.mode).toBe('initial');
-    expect(first.state).toBe('COMPLETED');
-    expect(first.executionMode).toBe('synthetic');
-    expect(first.completeness).toBe('UNKNOWN');
-    expect(first.recordsAcquired).toBe(2);
-    expect(first.counts).toEqual({
-      pagesProcessed: 1,
-      recordsAcquired: 2,
-      recordsPersisted: 2,
-      newlyAdmitted: 2,
-      duplicates: 0,
-      failedRecords: 0,
+    expect(first).toMatchObject({
+      connectionId: CONNECTION_ID, workspaceId: 'ws-a', provider: 'pancake', connectorId: PANCAKE_PAGE_TOKEN_CONNECTOR_ID,
+      mode: 'initial', state: 'COMPLETED', executionMode: 'synthetic', completeness: 'UNKNOWN', recordsAcquired: 2,
+      attemptCount: 1, idempotentReplay: false, requestedAt: '2026-12-07T10:00:00.000Z',
+      counts: { pagesProcessed: 2, recordsAcquired: 2, recordsPersisted: 2, newlyAdmitted: 2, duplicates: 0, failedRecords: 0 },
     });
-    expect(first.attemptCount).toBe(1);
-    expect(first.idempotentReplay).toBe(false);
-    expect(first.requestedAt).toBe('2026-12-07T10:00:00.000Z');
     expect(JSON.stringify(first)).not.toContain(SECRET_TOKEN);
 
-    // Same key + same mode -> durable replay
-    const replay = await service.triggerSync(admin, CONNECTION_ID, {
-      idempotencyKey: 'sync-key-1',
-      mode: 'initial',
-    });
+    const replay = await service.triggerSync(admin, CONNECTION_ID, { idempotencyKey: 'sync-key-1', mode: 'initial', syncWindowDays: 30 });
     expect(syncSpy).toHaveBeenCalledTimes(1);
     expect(replay.syncJobId).toBe(first.syncJobId);
     expect(replay.idempotentReplay).toBe(true);
     expect(replay.recordsAcquired).toBe(2);
 
-    // Same key + different mode -> 409 IDEMPOTENCY_CONFLICT
-    await expect(service.triggerSync(admin, CONNECTION_ID, {
-      idempotencyKey: 'sync-key-1',
-      mode: 'manual',
-    })).rejects.toMatchObject({
-      code: 'IDEMPOTENCY_CONFLICT',
-      status: 409,
-    });
+    await expect(service.triggerSync(admin, CONNECTION_ID, { idempotencyKey: 'sync-key-1', mode: 'manual', syncWindowDays: 30 }))
+      .rejects.toMatchObject({ code: 'IDEMPOTENCY_CONFLICT', status: 409 });
+    await expect(service.triggerSync(admin, CONNECTION_ID, { idempotencyKey: 'sync-key-1', mode: 'initial', syncWindowDays: 7 }))
+      .rejects.toMatchObject({ code: 'IDEMPOTENCY_CONFLICT', status: 409 });
 
-    // Fresh manual sync with new key -> runs again and reports 2 duplicates, 0 newly admitted
     currentTime = new Date('2026-12-07T10:05:00.000Z');
-    const second = await service.triggerSync(admin, CONNECTION_ID, {
-      idempotencyKey: 'sync-key-2',
-      mode: 'manual',
-    });
+    const second = await service.triggerSync(admin, CONNECTION_ID, { idempotencyKey: 'sync-key-2', mode: 'manual' });
     expect(syncSpy).toHaveBeenCalledTimes(2);
     expect(second.syncJobId).not.toBe(first.syncJobId);
     expect(second.counts).toEqual({
-      pagesProcessed: 1,
-      recordsAcquired: 2,
-      recordsPersisted: 2,
-      newlyAdmitted: 0,
-      duplicates: 2,
-      failedRecords: 0,
+      pagesProcessed: 2, recordsAcquired: 2, recordsPersisted: 2, newlyAdmitted: 0, duplicates: 2, failedRecords: 0,
     });
 
     const jobList = await service.listJobs(admin, CONNECTION_ID);

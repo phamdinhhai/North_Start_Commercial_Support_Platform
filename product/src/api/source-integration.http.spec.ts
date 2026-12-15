@@ -189,4 +189,92 @@ describe('source HTTP authorization and errors', () => {
     expect(decoder.decode).not.toHaveBeenCalled();
     expect(store.intake).not.toHaveBeenCalled();
   });
+
+  it('fails closed on Pancake post-revoke, expired pilot grant, foreign workspace, expired session, and unauthorized Sales Lead RBAC (GR02-E-02)', async () => {
+    const expiredGrantEnv: NodeJS.ProcessEnv = {
+      DEPLOYMENT_MODE: 'pilot',
+      AUTH_MODE: 'oidc',
+      OIDC_ISSUER_URL: 'https://idp.example.test/realms/ns',
+      OIDC_CLIENT_ID: 'ns-web',
+      OIDC_AUDIENCE: 'ns-api',
+      PROVIDER_EXECUTION_MODE: 'disabled',
+      PROVIDER_READ_PILOT_ALLOWLIST_JSON: JSON.stringify([{
+        workspaceId: 'local-a',
+        connectorIds: ['pancake-page-token-api'],
+        operations: ['read', 'sync'],
+        expiresAt: '2020-01-01T00:00:00.000Z',
+      }]),
+    };
+
+    // 1. Expired scoped grant + foreign workspace (no retained Pancake history) -> 404 SOURCE_INTEGRATION_DISABLED
+    const foreignSales: AuthContext = { workspaceId: 'ws-foreign', userId: 'sales-foreign', role: 'sales', isDemo: false };
+    const foreignSetup = await setup(foreignSales, false, false, expiredGrantEnv);
+    Object.assign(foreignSetup.store, {
+      hasRetainedPancakeInbox: vi.fn(async (ws: string) => ws === 'local-a'),
+    });
+    const foreignConv = await app.inject({ method: 'GET', url: '/v1/source-integrations/conversations?limit=5' });
+    expect(foreignConv.statusCode).toBe(404);
+    expect(foreignConv.json()).toEqual({ code: 'SOURCE_INTEGRATION_DISABLED' });
+    expect(foreignSetup.store.conversationPage).not.toHaveBeenCalled();
+    await app.close();
+
+    // 2. Expired / unauthenticated session fails closed (404 when disabled, 401 when operational) with zero store calls
+    const unauthDisabled = await setup(null, false, false, expiredGrantEnv);
+    for (const req of [
+      { method: 'GET' as const, url: '/v1/source-integrations/conversations?limit=5' },
+      { method: 'GET' as const, url: '/v1/source-integrations/conversations/conv-1/context' },
+      { method: 'POST' as const, url: `/v1/source-integrations/connections/${id}/revoke`, payload: {} },
+      { method: 'GET' as const, url: `/v1/source-integrations/leads/${id}/evidence` },
+    ]) {
+      const denied = await app.inject(req);
+      expect(denied.statusCode).toBe(404);
+      expect(denied.json()).toEqual({ code: 'SOURCE_INTEGRATION_DISABLED' });
+    }
+    expect(unauthDisabled.store.conversationPage).not.toHaveBeenCalled();
+    await app.close();
+
+    const unauthLive = await setup(null, false, true);
+    for (const req of [
+      { method: 'GET' as const, url: '/v1/source-integrations/conversations?limit=5' },
+      { method: 'GET' as const, url: '/v1/source-integrations/conversations/conv-1/context' },
+      { method: 'POST' as const, url: `/v1/source-integrations/connections/${id}/revoke`, payload: {} },
+      { method: 'GET' as const, url: `/v1/source-integrations/leads/${id}/evidence` },
+    ]) {
+      const denied = await app.inject(req);
+      expect(denied.statusCode).toBe(401);
+    }
+    expect(unauthLive.store.conversationPage).not.toHaveBeenCalled();
+    await app.close();
+
+    // 3. Unauthorized Sales role in same workspace post-revoke / expired grant:
+    //    - cannot revoke connection (403)
+    //    - cannot read unassigned Lead evidence (404 from authorizeLead)
+    //    - cannot read unassigned retained conversation context (404 CONVERSATION_NOT_FOUND, zero context audit)
+    const unassignedSales: AuthContext = { workspaceId: 'local-a', userId: 'sales-unassigned', role: 'sales', isDemo: false };
+    const salesSetup = await setup(unassignedSales, false, false, expiredGrantEnv);
+    const recordAccess = vi.fn();
+    Object.assign(salesSetup.store, {
+      hasRetainedPancakeInbox: vi.fn(async (ws: string) => ws === 'local-a'),
+      recordConversationContextAccess: recordAccess,
+      conversationPage: vi.fn(async (_ws: string, _actorId: string, opts?: { actorRole?: string }) => {
+        expect(opts?.actorRole).toBe('sales');
+        return { items: [], nextCursor: null };
+      }),
+    });
+    const revokeAttempt = await app.inject({ method: 'POST', url: `/v1/source-integrations/connections/${id}/revoke`, payload: {} });
+    expect(revokeAttempt.statusCode).toBe(403);
+    expect(salesSetup.store.revokeConnection).not.toHaveBeenCalled();
+
+    const contextAttempt = await app.inject({ method: 'GET', url: '/v1/source-integrations/conversations/conv-revoked/context' });
+    expect(contextAttempt.statusCode).toBe(404);
+    expect(contextAttempt.json()).toEqual({ code: 'CONVERSATION_NOT_FOUND' });
+    expect(recordAccess).not.toHaveBeenCalled();
+    await app.close();
+
+    // 4. Unauthorized Sales role on enabled mode attempting Lead evidence for unassigned Lead -> 404, zero store.evidence read
+    const leadRbacSetup = await setup(unassignedSales, false, true);
+    const evidenceAttempt = await app.inject({ method: 'GET', url: `/v1/source-integrations/leads/${id}/evidence` });
+    expect(evidenceAttempt.statusCode).toBe(404);
+    expect(leadRbacSetup.store.evidence).not.toHaveBeenCalled();
+  });
 });

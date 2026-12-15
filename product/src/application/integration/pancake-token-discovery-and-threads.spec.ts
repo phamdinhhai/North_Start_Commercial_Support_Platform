@@ -112,12 +112,15 @@ describe('PancakeTokenConnectorService page discovery, dual-token, and bounded t
     const { service: source, observations } = makeSource();
     const tiktokConvId = 'ttbm_YWJjZGVmMTIz==';
     const failConvId = 'ttbm_ZmFpbF90aHJlYWQ==';
+    let convCall = 0;
     const fetcher = vi.fn<PancakeHttpFetcher>(async (url) => {
       const parsed = new URL(url);
-      if (parsed.pathname.endsWith('/conversations') && parsed.searchParams.get('current_count') === '1') {
-        return { status: 200, ok: true, json: async () => ({ success: true, conversations: [] }) };
-      }
       if (parsed.pathname.endsWith('/conversations')) {
+        convCall += 1;
+        const offset = Number(parsed.searchParams.get('current_count') ?? '0');
+        if (convCall === 1 || offset > 0) {
+          return { status: 200, ok: true, json: async () => ({ success: true, conversations: [] }) };
+        }
         return {
           status: 200,
           ok: true,
@@ -144,7 +147,7 @@ describe('PancakeTokenConnectorService page discovery, dual-token, and bounded t
       }
       if (parsed.pathname.includes(encodeURIComponent(tiktokConvId))) {
         expect(parsed.searchParams.get('customer_id')).toBe('cust-tt-1');
-        expect(parsed.searchParams.get('current_count')).toBe('20');
+        expect(parsed.searchParams.get('current_count')).toBe('0');
         return {
           status: 200,
           ok: true,
@@ -221,6 +224,7 @@ describe('PancakeTokenConnectorService page discovery, dual-token, and bounded t
   it('caps thread message fetches to top 10 conversations in a batch', async () => {
     const { service: source } = makeSource();
     let threadCalls = 0;
+    let convCalls = 0;
     const fetcher = vi.fn<PancakeHttpFetcher>(async (url) => {
       const parsed = new URL(url);
       if (parsed.pathname.endsWith('/messages')) {
@@ -231,7 +235,9 @@ describe('PancakeTokenConnectorService page discovery, dual-token, and bounded t
           json: async () => ({ success: true, messages: [{ id: `m-${threadCalls}`, message: 'hello' }] }),
         };
       }
-      if (parsed.searchParams.get('current_count') === '1') {
+      convCalls += 1;
+      const offset = Number(parsed.searchParams.get('current_count') ?? '0');
+      if (convCalls === 1 || offset > 0) {
         return { status: 200, ok: true, json: async () => ({ success: true, conversations: [] }) };
       }
       const conversations = Array.from({ length: 15 }, (_, i) => ({

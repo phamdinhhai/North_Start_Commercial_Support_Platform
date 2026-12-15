@@ -300,6 +300,50 @@ test("H0 UI-only Chromium/PG acceptance: AIJ-01 (KB draft->approve->Copilot->cor
       return r.status;
     }, custId);
     expect(viewerW1Write).toBe(403);
+
+    // =========================================================================
+    // PART 3 — H2 Durable Agent Runtime (AIP-05) + AI Center + Embedded AG-06 + AUT-T03 Proposal Review & WorkItem Execution
+    // =========================================================================
+    // Sales captures a new Lead with zero follow-up WorkItems yet -> AG-06 detects missing follow-up and emits an idempotent proposal
+    await sales.page.goto("app/#/leads/create");
+    await expect(sales.page.getByTestId("real-lead-intake-page")).toBeVisible();
+    await sales.page.locator("#intake-display-name").fill("Tran Minh Duc");
+    await sales.page.locator("#intake-source-channel").selectOption("hotline");
+    await sales.page.locator("#intake-phone").fill("0977665544");
+    await sales.page.getByTestId("intake-submit-btn").click();
+    await expect(sales.page.getByTestId("intake-success-card")).toBeVisible();
+
+    await sales.page.goto("app/#/tasks");
+    await expect(sales.page.getByTestId("sales-daily-intelligence-card")).toBeVisible();
+    await sales.page.getByTestId("sales-daily-brief-run-btn").click();
+    await expect(sales.page.getByTestId("sales-daily-brief-result")).toBeVisible();
+    await expect(sales.page.getByTestId("sales-daily-brief-result")).toContainText("Tran Minh Duc");
+
+    await manager.page.goto("app/#/ai-center");
+    await expect(manager.page.getByTestId("ai-center-page")).toBeVisible();
+    await expect(manager.page.getByTestId("ai-center-run-agent-AG-06_SALES_FOLLOWUP_AGENT")).toBeVisible();
+    await manager.page.getByTestId("ai-center-tab-proposals").click();
+    const approveBtn = manager.page.locator('[data-testid^="proposal-approve-btn-"]').first();
+    await expect(approveBtn).toBeVisible();
+    await approveBtn.click();
+    const execBtn = manager.page.locator('[data-testid^="proposal-execute-btn-"]').first();
+    await expect(execBtn).toBeVisible();
+    await execBtn.click();
+    await expect(manager.page.getByRole("status").filter({ hasText: /WorkItem/i })).toBeVisible();
+
+    await manager.page.getByTestId("ai-center-tab-runs").click();
+    await expect(manager.page.getByText(/AG-06_SALES_FOLLOWUP_AGENT/).first()).toBeVisible();
+
+    const viewerAiCenterRunStatus = await viewer.page.evaluate(async () => {
+      const s = await (await fetch("/v1/auth/session")).json();
+      const r = await fetch("/v1/ai-center/runs/sales-daily-brief", {
+        method: "POST",
+        headers: { "content-type": "application/json", "X-CSRF-Token": s.csrfToken },
+        body: JSON.stringify({}),
+      });
+      return r.status;
+    });
+    expect(viewerAiCenterRunStatus).toBe(403);
   } finally {
     await Promise.all(sessions.map((ctx) => ctx.close()));
   }

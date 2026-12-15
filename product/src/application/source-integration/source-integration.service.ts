@@ -218,7 +218,7 @@ export class SourceIntegrationService {
     if (!ctx?.workspaceId || !ctx.userId) throw new SourceIntegrationError('UNAUTHORIZED', 401);
     const acquisitionScope = this.enabled ? [] : this.scopedPancakeInboxConnectors(ctx);
     const retainedEligible = !this.enabled && acquisitionScope.length === 0
-      && Boolean(this.resolveRetainedPancakeRuntime(ctx)) && Boolean(this.store.hasRetainedPancakeInbox);
+      && await this.hasRetainedPancakeInbox(ctx);
     const scope = this.enabled ? undefined : (acquisitionScope.length > 0
       ? acquisitionScope
       : retainedEligible ? ['pancake-page-token-api', 'pancake-remote-mcp'] as const : []);

@@ -1,8 +1,16 @@
+import { createHash } from 'node:crypto';
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, it, expect } from 'vitest';
-import { Migrator, loadMigrations, resolveMigrationsDir, type MigrationFile, type TransactionRunner } from './migrator';
+import {
+  Migrator,
+  loadMigrations,
+  resolveMigrationsDir,
+  verifyMigrationsManifest,
+  type MigrationFile,
+  type TransactionRunner,
+} from './migrator';
 import type { QueryResult, QueryResultRow } from 'pg';
 import type { SqlExecutor } from './postgres.service';
 
@@ -119,6 +127,7 @@ describe('Migrator — PH3 T3-08', () => {
       '065_durable_oauth_activation_fence',
       '066_w1_quote_and_revision_integrity',
       '067_ai_budget_and_automation_action_index',
+      '068_h2_durable_agent_runtime_and_proposals',
     ]);
     expect(files.every((m) => m.up.length > 0 && m.down.length > 0)).toBe(true);
 
@@ -227,6 +236,53 @@ describe('Migrator — PH3 T3-08', () => {
       const resolved = resolveMigrationsDir({ NORTH_START_MIGRATIONS_DIR: migDir });
       expect(resolved).toBe(migDir);
       expect(loadMigrations(resolved).map((m) => m.version)).toEqual(['001_domain']);
+    } finally {
+      rmSync(tmp, { recursive: true, force: true });
+    }
+  });
+
+  it('verifyMigrationsManifest enforces SHA-256 integrity and fails closed on missing, tampered, or unexpected files (§3.2)', () => {
+    const tmp = mkdtempSync(join(tmpdir(), 'ns-mig-manifest-'));
+    try {
+      const migDir = join(tmp, 'migrations');
+      const manifestPath = join(tmp, 'migrations-manifest.json');
+      mkdirSync(migDir, { recursive: true });
+      const upSql = 'SELECT 1;';
+      const downSql = 'SELECT 2;';
+      writeFileSync(join(migDir, '001_domain.up.sql'), upSql, 'utf8');
+      writeFileSync(join(migDir, '001_domain.down.sql'), downSql, 'utf8');
+      const sha = (s: string) => createHash('sha256').update(s, 'utf8').digest('hex');
+      const validManifest = {
+        generatedAt: '2026-12-15T06:00:00.000Z',
+        count: 1,
+        head: '001_domain',
+        files: [
+          { file: '001_domain.down.sql', sha256: sha(downSql) },
+          { file: '001_domain.up.sql', sha256: sha(upSql) },
+        ],
+      };
+      writeFileSync(manifestPath, JSON.stringify(validManifest), 'utf8');
+
+      // 1. Valid manifest passes via loadMigrations() automatically
+      expect(verifyMigrationsManifest(migDir, manifestPath).head).toBe('001_domain');
+      expect(loadMigrations(migDir).map((m) => m.version)).toEqual(['001_domain']);
+
+      // 2. Tampered file fails closed
+      writeFileSync(join(migDir, '001_domain.up.sql'), 'SELECT 999;', 'utf8');
+      expect(() => loadMigrations(migDir)).toThrow(/checksum mismatch/i);
+      writeFileSync(join(migDir, '001_domain.up.sql'), upSql, 'utf8');
+
+      // 3. Unexpected extra SQL file fails closed
+      writeFileSync(join(migDir, '002_injected.up.sql'), 'SELECT 3;', 'utf8');
+      expect(() => loadMigrations(migDir)).toThrow(/Unexpected migration file/i);
+      rmSync(join(migDir, '002_injected.up.sql'));
+
+      // 4. Missing declared file fails closed
+      rmSync(join(migDir, '001_domain.down.sql'));
+      expect(() => loadMigrations(migDir)).toThrow(/missing/i);
+
+      // 5. Missing explicit NORTH_START_MIGRATIONS_DIR fails closed
+      expect(() => resolveMigrationsDir({ NORTH_START_MIGRATIONS_DIR: join(tmp, 'does-not-exist') })).toThrow(/does not exist/i);
     } finally {
       rmSync(tmp, { recursive: true, force: true });
     }

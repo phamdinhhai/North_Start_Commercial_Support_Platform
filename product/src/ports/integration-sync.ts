@@ -75,9 +75,13 @@ export interface IntegrationSyncJobListResponse {
   readonly latestFailed: IntegrationSyncJobRecord | null;
 }
 
+export const MIN_SYNC_WINDOW_DAYS = 1;
+export const MAX_SYNC_WINDOW_DAYS = 90;
+
 export interface IntegrationSyncRequest {
   readonly idempotencyKey?: string;
   readonly mode?: IntegrationSyncTriggerMode;
+  readonly syncWindowDays?: number;
 }
 
 export interface IntegrationSyncResponse {
@@ -127,7 +131,7 @@ export interface ConnectorSyncHandler {
   execute(
     ctx: AuthContext,
     connection: SourceConnection,
-    request: { readonly mode: IntegrationSyncMode; readonly executionMode: IntegrationSyncExecutionMode },
+    request: { readonly mode: IntegrationSyncMode; readonly executionMode: IntegrationSyncExecutionMode; readonly syncWindowDays?: number },
   ): Promise<ConnectorSyncDispatchOutcome>;
 }
 
@@ -137,7 +141,12 @@ export interface ConnectorSyncDispatcherPort {
   dispatch(
     ctx: AuthContext,
     connection: SourceConnection,
-    request: { readonly mode: IntegrationSyncMode; readonly executionMode: IntegrationSyncExecutionMode; readonly expectedConnectorId?: string },
+    request: {
+      readonly mode: IntegrationSyncMode;
+      readonly executionMode: IntegrationSyncExecutionMode;
+      readonly expectedConnectorId?: string;
+      readonly syncWindowDays?: number;
+    },
   ): Promise<ConnectorSyncDispatchOutcome | null>;
 }
 

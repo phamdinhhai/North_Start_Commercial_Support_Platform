@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import type { SqlExecutor } from './postgres.service';
@@ -9,6 +10,18 @@ export interface MigrationFile {
   readonly down: string;
 }
 
+export interface MigrationManifestEntry {
+  readonly file: string;
+  readonly sha256: string;
+}
+
+export interface MigrationsManifest {
+  readonly generatedAt: string;
+  readonly count: number;
+  readonly head: string | null;
+  readonly files: readonly MigrationManifestEntry[];
+}
+
 /** Transaction runner — PostgresService.withTransaction thỏa interface này. */
 export interface TransactionRunner {
   withTransaction<T>(fn: (tx: SqlExecutor) => Promise<T>): Promise<T>;
@@ -16,16 +29,82 @@ export interface TransactionRunner {
 
 export const DEFAULT_MIGRATIONS_DIR = path.resolve(__dirname, '..', '..', '..', 'migrations');
 
+function sha256File(filePath: string): string {
+  return createHash('sha256').update(fs.readFileSync(filePath)).digest('hex');
+}
+
 /**
- * Resolves the authoritative migration directory for the running process (P0 §3):
- * 1. Explicit `NORTH_START_MIGRATIONS_DIR` override (isolated release bundle).
- * 2. Immutable build-bundled `dist/migrations/` alongside `dist/migrations-manifest.json`
- *    so subsequent development migrations in a mutable worktree never invalidate a live runtime.
- * 3. Source-tree `product/migrations/` fallback during tests and local development.
+ * Verifies every migration file in `dir` against `manifestPath` (SHA-256).
+ * Fails closed on malformed JSON, missing files, modified checksums, or unexpected extra `.sql` files (§3.2).
+ */
+export function verifyMigrationsManifest(dir: string, manifestPath: string): MigrationsManifest {
+  if (!fs.existsSync(manifestPath)) {
+    throw new Error(`Immutable migration manifest missing: ${manifestPath}`);
+  }
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+  } catch {
+    throw new Error(`Immutable migration manifest invalid JSON: ${manifestPath}`);
+  }
+  if (!parsed || typeof parsed !== 'object' || !Array.isArray((parsed as MigrationsManifest).files)) {
+    throw new Error(`Immutable migration manifest schema invalid: ${manifestPath}`);
+  }
+  const manifest = parsed as MigrationsManifest;
+  const expectedFiles = new Map<string, string>();
+  for (const entry of manifest.files) {
+    if (
+      !entry ||
+      typeof entry.file !== 'string' ||
+      typeof entry.sha256 !== 'string' ||
+      entry.file.includes('/') ||
+      entry.file.includes('\\') ||
+      entry.file.includes('..') ||
+      !/^[a-f0-9]{64}$/i.test(entry.sha256)
+    ) {
+      throw new Error(`Immutable migration manifest contains invalid entry: ${JSON.stringify(entry)}`);
+    }
+    expectedFiles.set(entry.file, entry.sha256.toLowerCase());
+  }
+
+  const actualSqlFiles = fs
+    .readdirSync(dir)
+    .filter((f) => f.endsWith('.sql'))
+    .sort();
+  for (const actual of actualSqlFiles) {
+    if (!expectedFiles.has(actual)) {
+      throw new Error(`Unexpected migration file not present in manifest: ${actual}`);
+    }
+  }
+  for (const [file, expectedHash] of expectedFiles.entries()) {
+    const fullPath = path.join(dir, file);
+    if (!fs.existsSync(fullPath)) {
+      throw new Error(`Migration file declared in manifest is missing: ${file}`);
+    }
+    const actualHash = sha256File(fullPath).toLowerCase();
+    if (actualHash !== expectedHash) {
+      throw new Error(`Migration file checksum mismatch for ${file}: expected ${expectedHash}, got ${actualHash}`);
+    }
+  }
+  return manifest;
+}
+
+/**
+ * Resolves the authoritative migration directory for the running process (P0 §3 / §3.2):
+ * 1. Explicit `NORTH_START_MIGRATIONS_DIR` override (validated for path existence; fail-closed if missing).
+ * 2. Immutable build-bundled `dist/migrations/` alongside `dist/migrations-manifest.json`.
+ * 3. Source-tree `product/migrations/` fallback during tests/dev UNLESS
+ *    `NORTH_START_REQUIRE_IMMUTABLE_MANIFEST=true` (operational mode refuses mutable dev fallback).
  */
 export function resolveMigrationsDir(env: Readonly<Record<string, string | undefined>> = process.env): string {
   const explicit = env.NORTH_START_MIGRATIONS_DIR?.trim();
-  if (explicit) return path.resolve(explicit);
+  if (explicit) {
+    const resolved = path.resolve(explicit);
+    if (!fs.existsSync(resolved) || !fs.statSync(resolved).isDirectory()) {
+      throw new Error(`NORTH_START_MIGRATIONS_DIR does not exist or is not a directory: ${resolved}`);
+    }
+    return resolved;
+  }
 
   const distRoot = path.resolve(__dirname, '..', '..');
   const bundledDir = path.join(distRoot, 'migrations');
@@ -33,11 +112,22 @@ export function resolveMigrationsDir(env: Readonly<Record<string, string | undef
   if (fs.existsSync(bundledDir) && fs.existsSync(bundledManifest)) {
     return bundledDir;
   }
+  if (env.NORTH_START_REQUIRE_IMMUTABLE_MANIFEST === 'true') {
+    throw new Error('Immutable migration manifest required (NORTH_START_REQUIRE_IMMUTABLE_MANIFEST=true) but dist/migrations-manifest.json was not found');
+  }
   return DEFAULT_MIGRATIONS_DIR;
 }
 
-/** Đọc migrations theo thứ tự version; thiếu `.down.sql` → lỗi (rollback bắt buộc — change seam #5). */
-export function loadMigrations(dir: string = resolveMigrationsDir()): MigrationFile[] {
+/** Đọc migrations theo thứ tự version; tự động xác thực SHA-256 nếu đi kèm `migrations-manifest.json` (§3.2). */
+export function loadMigrations(
+  dir: string = resolveMigrationsDir(),
+  env: Readonly<Record<string, string | undefined>> = process.env,
+): MigrationFile[] {
+  const siblingManifest = path.join(path.dirname(dir), 'migrations-manifest.json');
+  const requireManifest = env.NORTH_START_REQUIRE_IMMUTABLE_MANIFEST === 'true';
+  if (fs.existsSync(siblingManifest) || requireManifest) {
+    verifyMigrationsManifest(dir, siblingManifest);
+  }
   const ups = fs
     .readdirSync(dir)
     .filter((f) => f.endsWith('.up.sql'))

@@ -25,6 +25,7 @@ import {
 } from './provider-scoped-activation';
 import { resolveOperatorGoogleAdsMcpSidecarUrl } from './official-mcp-profiles';
 import { resolveTrustedCallbackOrigin } from './oauth-provider-descriptors';
+import { resolveWorkspaceCallbackBase } from './workspace-integration-app-config';
 
 export const INTEGRATION_ELIGIBILITY_SERVICE = Symbol('INTEGRATION_ELIGIBILITY_SERVICE');
 
@@ -119,6 +120,7 @@ export interface IntegrationEligibilityResponse {
 
 export interface WorkspaceOAuthFamilyPresenceReader {
   listConfiguredFamilies(workspaceId: string): Promise<ReadonlySet<OAuthAppFamily>>;
+  listConfiguredRedirectBases?(workspaceId: string): Promise<ReadonlyMap<OAuthAppFamily, string | undefined>>;
 }
 
 const PROVIDER_TO_FAMILY: Readonly<Record<SourceProvider, IntegrationCatalogProviderId>> = {
@@ -278,6 +280,7 @@ export class IntegrationEligibilityService {
     const scopedPilotActive = scopedPilotConnectors.length > 0;
 
     const configuredFamilies = await this.loadConfiguredFamilies(ctx.workspaceId);
+    const configuredRedirectBases = await this.loadConfiguredRedirectBases(ctx.workspaceId);
     const hasCallbackOrigin = resolveTrustedCallbackOrigin(this.env).origin !== null;
     const operatorSidecarConfigured = Boolean(resolveOperatorGoogleAdsMcpSidecarUrl(this.env, runtime));
 
@@ -340,7 +343,7 @@ export class IntegrationEligibilityService {
     const manifests = validateExecutableRegistry(ALL_CONNECTOR_MANIFESTS, this.composedConnectorIds);
     const connectors: ConnectorEligibilityEntry[] = manifests.map((manifest) => {
       const eligibility = this.resolveEligibility(manifest, runtime.providerExecutionMode, scopedPilotSet);
-      const setup = this.resolveSetup(manifest, configuredFamilies, hasCallbackOrigin, operatorSidecarConfigured);
+      const setup = this.resolveSetup(manifest, configuredFamilies, configuredRedirectBases, hasCallbackOrigin, operatorSidecarConfigured);
       const activeCount = connectorActiveCounts.get(manifest.connectorId) ?? 0;
       const syntheticCount = connectorSyntheticCounts.get(manifest.connectorId) ?? 0;
       const hasReceipts = connectorHasReceipts.has(manifest.connectorId);
@@ -349,38 +352,18 @@ export class IntegrationEligibilityService {
       const resourceBinding: ConnectorResourceBindingState = activeCount > 0 ? 'bound' : 'unbound';
       const sync: ConnectorSyncEligibilityState =
         eligibility === 'disabled_by_operator' || eligibility === 'restricted_policy'
-          ? 'blocked'
-          : activeCount > 0 && hasReceipts
-            ? 'active'
-            : 'idle';
+          ? 'blocked' : activeCount > 0 && hasReceipts ? 'active' : 'idle';
       const dataAvailability: ConnectorDataAvailabilityState =
-        activeCount > 0
-          ? hasReceipts
-            ? 'available_unverified'
-            : 'unknown'
-          : 'none';
+        activeCount > 0 ? (hasReceipts ? 'available_unverified' : 'unknown') : 'none';
 
       return Object.freeze({
-        connectorId: manifest.connectorId,
-        platformFamily: manifest.providerId,
+        connectorId: manifest.connectorId, platformFamily: manifest.providerId,
         capabilityId: CAPABILITY_BY_CONNECTOR[manifest.connectorId] ?? `${manifest.providerId}.general`,
-        eligibility,
-        setup,
-        authentication,
-        resourceBinding,
-        sync,
-        dataAvailability,
+        eligibility, setup, authentication, resourceBinding, sync, dataAvailability,
         liveEvidenceClass: 'NOT_LIVE_VERIFIED',
-        workspaceActiveConnectionCount: activeCount,
-        workspaceSyntheticConnectionCount: syntheticCount,
+        workspaceActiveConnectionCount: activeCount, workspaceSyntheticConnectionCount: syntheticCount,
         ...(manifest.connectorId === 'google-ads-mcp' ? { operatorSidecarConfigured } : {}),
-        primaryBlocker: buildPrimaryBlocker({
-          connector: manifest,
-          eligibility,
-          setup,
-          activeCount,
-          operatorSidecarConfigured,
-        }),
+        primaryBlocker: buildPrimaryBlocker({ connector: manifest, eligibility, setup, activeCount, operatorSidecarConfigured }),
       });
     });
 
@@ -452,14 +435,13 @@ export class IntegrationEligibilityService {
   private resolveSetup(
     manifest: ConnectorManifest,
     configuredFamilies: ReadonlySet<OAuthAppFamily>,
+    configuredRedirectBases: ReadonlyMap<OAuthAppFamily, string | undefined>,
     hasCallbackOrigin: boolean,
     operatorSidecarConfigured: boolean,
   ): ConnectorSetupState {
     const family = OAUTH_SETUP_FAMILY_BY_CONNECTOR[manifest.connectorId];
     if (!family) {
-      if (manifest.connectorId === 'google-ads-mcp') {
-        return operatorSidecarConfigured ? 'configured' : 'not_required';
-      }
+      if (manifest.connectorId === 'google-ads-mcp') return operatorSidecarConfigured ? 'configured' : 'not_required';
       if (manifest.connectorId === 'hubspot-oauth') {
         const clientId = (this.env.OAUTH_HUBSPOT_CLIENT_ID ?? '').trim();
         const clientSecret = (this.env.OAUTH_HUBSPOT_CLIENT_SECRET ?? '').trim();
@@ -467,18 +449,25 @@ export class IntegrationEligibilityService {
       }
       return 'not_required';
     }
-    if (configuredFamilies.has(family) && hasCallbackOrigin) return 'configured';
+    if (configuredFamilies.has(family)) {
+      if (configuredRedirectBases.has(family)) {
+        if (resolveWorkspaceCallbackBase(configuredRedirectBases.get(family), this.env) !== null) return 'configured';
+      } else if (hasCallbackOrigin) {
+        return 'configured';
+      }
+    }
     if (hasDeploymentOAuthEnv(family, this.env)) return 'configured';
     return 'not_configured';
   }
 
   private async loadConfiguredFamilies(workspaceId: string): Promise<ReadonlySet<OAuthAppFamily>> {
     if (!this.workspaceOAuthPresence) return new Set();
-    try {
-      return await this.workspaceOAuthPresence.listConfiguredFamilies(workspaceId);
-    } catch {
-      return new Set();
-    }
+    try { return await this.workspaceOAuthPresence.listConfiguredFamilies(workspaceId); } catch { return new Set(); }
+  }
+
+  private async loadConfiguredRedirectBases(workspaceId: string): Promise<ReadonlyMap<OAuthAppFamily, string | undefined>> {
+    if (!this.workspaceOAuthPresence?.listConfiguredRedirectBases) return new Map();
+    try { return await this.workspaceOAuthPresence.listConfiguredRedirectBases(workspaceId); } catch { return new Map(); }
   }
 
   private async resolveConnectorIdForConnection(

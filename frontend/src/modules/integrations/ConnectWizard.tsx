@@ -22,7 +22,7 @@ import { ConnectorCredentialForm } from './McpConnectStep';
 import { isStrategicOAuthConnector, OAuthConnectStep } from './OAuthConnectStep';
 import { isUniversalMcpConnector } from './mcp-connect-helpers';
 import { UniversalMcpWizardPanel } from './UniversalMcpWizardPanel';
-import { EPX_METHOD_BUSINESS_LABELS, EPX_SYNC_WINDOWS, resolveEpxErrorRecovery } from './epx-profiles';
+import { EPX_METHOD_BUSINESS_LABELS, EPX_SYNC_WINDOWS, MAX_SYNC_WINDOW_DAYS, MIN_SYNC_WINDOW_DAYS, normalizeSyncWindowDays, resolveEpxErrorRecovery } from './epx-profiles';
 import { EpxErrorRecoveryCard, extractErrorCode, type WorkspaceAppConfigSummary } from './EpxInlineAppConfig';
 import { findEligibleAlternativeConnectors, isConnectorExecutionBlocked, resolveRecommendedConnectorId, type IntegrationEligibilityResponse } from './epx-eligibility';
 import { IntegrationGuideDrawer } from './IntegrationGuideDrawer';
@@ -271,12 +271,17 @@ export function ConnectWizard({
   async function triggerInitialSync() {
     if (pending) return;
     if (!createdConnectionId) { setError({ code: 'INPUT_REQUIRED', message: 'Chưa xác định được mã kết nối để khởi tạo đồng bộ.' }); return; }
+    const validSyncWindowDays = normalizeSyncWindowDays(syncWindowDays);
+    if (validSyncWindowDays === null) {
+      setError({ code: 'INPUT_INVALID', message: `Khoảng đồng bộ ban đầu phải từ ${MIN_SYNC_WINDOW_DAYS} đến ${MAX_SYNC_WINDOW_DAYS} ngày.` });
+      return;
+    }
     const ticket = northStart.generation; const epoch = asyncEpochRef.current;
     setPending(true); setError(null);
     try {
       const result = await northStart.request<IntegrationSyncResult>(
         `/v1/integrations/connections/${encodeURIComponent(createdConnectionId)}/sync`,
-        { method: 'POST', body: JSON.stringify({ idempotencyKey: syncIdempotencyKey, mode: 'initial' }), redirectOnForbidden: false },
+        { method: 'POST', body: JSON.stringify({ idempotencyKey: syncIdempotencyKey, mode: 'initial', syncWindowDays: validSyncWindowDays }), redirectOnForbidden: false },
       );
       if (!isCurrentAsyncRun(ticket, epoch)) return;
       setSyncResult(result); onConnected(); setStep('done');

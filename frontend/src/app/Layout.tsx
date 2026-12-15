@@ -4,7 +4,7 @@ import { Link, useLocation } from 'react-router';
 import {
   BarChart3, BookOpen, Building2, ChartNoAxesCombined, ChevronDown, Compass, ContactRound,
   KanbanSquare, LayoutDashboard, ListChecks, LogOut, MessagesSquare, Package, Plug, RefreshCw,
-  ScanLine, Settings, SlidersHorizontal, Users, type LucideIcon,
+  ScanLine, Settings, SlidersHorizontal, Sparkles, Users, type LucideIcon,
 } from 'lucide-react';
 import {
   SidebarProvider, SidebarTrigger, Sidebar, SidebarHeader, SidebarContent, SidebarGroup,
@@ -32,6 +32,7 @@ const NAV_ICONS: Readonly<Record<NavIconKey, LucideIcon>> = {
   reports: BarChart3,
   intelligence: ScanLine,
   knowledge: BookOpen,
+  aiCenter: Sparkles,
   integrations: Plug,
   settings: Settings,
 };

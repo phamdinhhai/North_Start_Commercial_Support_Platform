@@ -3,6 +3,8 @@ import { AUTH_CONTEXT_RESOLVER, type AuthContextResolver } from '../ports/auth';
 import {
   INTEGRATION_SYNC_SERVICE,
   IntegrationSyncError,
+  MAX_SYNC_WINDOW_DAYS,
+  MIN_SYNC_WINDOW_DAYS,
   type IntegrationSyncJobListResponse,
   type IntegrationSyncJobRecord,
   type IntegrationSyncRequest,
@@ -10,7 +12,7 @@ import {
 } from '../ports/integration-sync';
 import { IntegrationSyncService } from '../application/integration/integration-sync.service';
 
-const ALLOWED_KEYS = new Set(['idempotencyKey', 'mode']);
+const ALLOWED_KEYS = new Set(['idempotencyKey', 'mode', 'syncWindowDays']);
 
 @Controller('integrations')
 export class IntegrationSyncController {
@@ -101,9 +103,23 @@ export class IntegrationSyncController {
     if (record.mode !== undefined && record.mode !== 'initial' && record.mode !== 'manual') {
       throw new IntegrationSyncError('INPUT_INVALID', 400, 'mode must be initial or manual');
     }
+    if (
+      record.syncWindowDays !== undefined &&
+      (typeof record.syncWindowDays !== 'number'
+        || !Number.isSafeInteger(record.syncWindowDays)
+        || record.syncWindowDays < MIN_SYNC_WINDOW_DAYS
+        || record.syncWindowDays > MAX_SYNC_WINDOW_DAYS)
+    ) {
+      throw new IntegrationSyncError(
+        'INPUT_INVALID',
+        400,
+        `syncWindowDays must be an integer between ${MIN_SYNC_WINDOW_DAYS} and ${MAX_SYNC_WINDOW_DAYS}`,
+      );
+    }
     return {
       ...(record.idempotencyKey !== undefined ? { idempotencyKey: record.idempotencyKey } : {}),
       ...(record.mode !== undefined ? { mode: record.mode } : {}),
+      ...(record.syncWindowDays !== undefined ? { syncWindowDays: record.syncWindowDays } : {}),
     };
   }
 

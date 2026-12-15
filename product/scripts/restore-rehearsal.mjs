@@ -73,6 +73,8 @@ export const RESTORE_TABLES = Object.freeze([
   'crm_order_line_item', 'crm_quote', 'crm_quote_line_item',
   // Migration 067: Long-Run H0 durable AI budget ledger & indexed governed automation action state
   'ai_model_budget_reservation', 'workflow_governed_action_state',
+  // Migration 068: H2 Durable Agent Runtime (AIP-05) & Governed ActionProposal lifecycle (AUT-T03 / AG-06)
+  'agent_run', 'agent_step', 'agent_action_proposal',
 ]);
 
 export const RESEARCH_CAPTURE_SCOPE = Object.freeze({

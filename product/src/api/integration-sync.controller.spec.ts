@@ -89,6 +89,10 @@ describe('IntegrationSyncController', () => {
 
     await expect(controller.trigger({}, CONNECTION_ID, { extra: true })).rejects.toMatchObject({ status: 400 });
     await expect(controller.trigger({}, CONNECTION_ID, { mode: 'backfill' })).rejects.toMatchObject({ status: 400 });
+    await expect(controller.trigger({}, CONNECTION_ID, { syncWindowDays: 0 })).rejects.toMatchObject({ status: 400 });
+    await expect(controller.trigger({}, CONNECTION_ID, { syncWindowDays: 91 })).rejects.toMatchObject({ status: 400 });
+    await expect(controller.trigger({}, CONNECTION_ID, { syncWindowDays: 7.5 })).rejects.toMatchObject({ status: 400 });
+    await expect(controller.trigger({}, CONNECTION_ID, { syncWindowDays: '30' })).rejects.toMatchObject({ status: 400 });
     await expect(controller.trigger({}, CONNECTION_ID, ['not-an-object'])).rejects.toMatchObject({ status: 400 });
     await expect(controller.listJobs({}, CONNECTION_ID, '0')).rejects.toMatchObject({ status: 400 });
     await expect(controller.listJobs({}, CONNECTION_ID, 'abc')).rejects.toMatchObject({ status: 400 });
@@ -153,12 +157,12 @@ describe('IntegrationSyncController', () => {
     const first = await controller.trigger(
       { authorization: 'Bearer x' },
       CONNECTION_ID,
-      { idempotencyKey: 'wizard-1', mode: 'initial' },
+      { idempotencyKey: 'wizard-1', mode: 'initial', syncWindowDays: 30 },
     );
     expect(spy).toHaveBeenCalledWith(
       { workspaceId: 'ws-prod', userId: 'u-a', role: 'admin', isDemo: false },
       CONNECTION_ID,
-      { idempotencyKey: 'wizard-1', mode: 'initial' },
+      { idempotencyKey: 'wizard-1', mode: 'initial', syncWindowDays: 30 },
     );
     expect(first.state).toBe('COMPLETED');
     expect(first.connectorId).toBe('pancake-page-token-api');
@@ -171,7 +175,7 @@ describe('IntegrationSyncController', () => {
     const second = await controller.trigger(
       { authorization: 'Bearer x' },
       CONNECTION_ID,
-      { idempotencyKey: 'wizard-1', mode: 'initial' },
+      { idempotencyKey: 'wizard-1', mode: 'initial', syncWindowDays: 30 },
     );
     expect(second.syncJobId).toBe(first.syncJobId);
     expect(second.idempotentReplay).toBe(true);

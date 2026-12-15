@@ -20,6 +20,7 @@ import {
   parseScopedReadPilotAllowlist,
   PROVIDER_READ_PILOT_ALLOWLIST_ENV,
   resolveScopedConnectorExecutionMode,
+  resolveScopedPilotResourceBounds,
 } from './provider-scoped-activation';
 
 const WS_PILOT = 'ws-pilot-approved';
@@ -60,6 +61,11 @@ describe('provider-scoped-activation (EPX-03 fail-closed allowlist)', () => {
       JSON.stringify([{ workspaceId: '*', connectorIds: ['pancake-page-token-api'], operations: ['read'] }]),
       JSON.stringify([{ workspaceId: WS_PILOT, connectorIds: ['*'], operations: ['read'] }]),
       JSON.stringify([{ workspaceId: WS_PILOT, connectorIds: ['unknown-connector'], operations: ['read'] }]),
+      JSON.stringify([{ workspaceId: WS_PILOT, connectorIds: ['zalo-personal-companion'], operations: ['read'], expiresAt: '2099-01-01T00:00:00.000Z' }]),
+      JSON.stringify([{ workspaceId: WS_PILOT, connectorIds: ['pancake-page-token-api'], operations: ['read'], expiresAt: '2099-01-01T00:00:00.000Z', allowedPageIds: ['*'] }]),
+      JSON.stringify([{ workspaceId: WS_PILOT, connectorIds: ['pancake-page-token-api'], operations: ['read'], expiresAt: '2099-01-01T00:00:00.000Z', allowedPageIds: [] }]),
+      JSON.stringify([{ workspaceId: WS_PILOT, connectorIds: ['pancake-page-token-api'], operations: ['read'], expiresAt: '2099-01-01T00:00:00.000Z', maxMessages: 0 }]),
+      JSON.stringify([{ workspaceId: WS_PILOT, connectorIds: ['pancake-page-token-api'], operations: ['read'], expiresAt: '2099-01-01T00:00:00.000Z', maxConversations: 500 }]),
       JSON.stringify([{ workspaceId: WS_PILOT, connectorIds: ['pancake-page-token-api'], operations: ['read', 'write'] }]),
       JSON.stringify([{ workspaceId: WS_PILOT, connectorIds: ['pancake-page-token-api'], operations: ['send'] }]),
       JSON.stringify([{ workspaceId: WS_PILOT, connectorIds: ['pancake-page-token-api'], operations: ['mutate'] }]),
@@ -260,5 +266,53 @@ describe('provider-scoped-activation (EPX-03 fail-closed allowlist)', () => {
 
     const posErr = new PancakePosConnectorError('PROVIDER_UNAVAILABLE', 502, raw);
     expect(posErr.message).not.toContain(secretApiKey);
+  });
+
+  it('rejects zalo-personal-companion in scoped pilot allowlist and resolves bounded page/conversation limits (GR02-D-03 / GR02-E-03)', () => {
+    const now = new Date('2026-12-14T08:00:00.000Z');
+    const zaloEnv = {
+      [PROVIDER_READ_PILOT_ALLOWLIST_ENV]: JSON.stringify([
+        {
+          workspaceId: WS_PILOT,
+          connectorIds: ['zalo-personal-companion'],
+          operations: ['read'],
+          expiresAt: '2026-12-15T00:00:00.000Z',
+        },
+      ]),
+    };
+    expect(parseScopedReadPilotAllowlist(zaloEnv).invalid).toBe(true);
+    expect(
+      evaluateScopedReadPilot({ workspaceId: WS_PILOT, connectorId: 'zalo-personal-companion', operation: 'read', env: zaloEnv, now }),
+    ).toMatchObject({ allowed: false });
+
+    const boundedEnv = {
+      [PROVIDER_READ_PILOT_ALLOWLIST_ENV]: JSON.stringify([
+        {
+          workspaceId: WS_PILOT,
+          connectorIds: ['pancake-page-token-api'],
+          operations: ['discover', 'read', 'sync'],
+          expiresAt: '2026-12-15T00:00:00.000Z',
+          allowedPageIds: ['page-a', 'page-b'],
+          allowedConversationIds: ['conv-1'],
+          maxMessages: 10,
+          maxConversations: 1,
+        },
+      ]),
+    };
+    expect(parseScopedReadPilotAllowlist(boundedEnv).invalid).toBe(false);
+    expect(
+      resolveScopedPilotResourceBounds({
+        workspaceId: WS_PILOT,
+        connectorId: 'pancake-page-token-api',
+        operation: 'sync',
+        env: boundedEnv,
+        now,
+      }),
+    ).toEqual({
+      allowedPageIds: ['page-a', 'page-b'],
+      allowedConversationIds: ['conv-1'],
+      maxMessages: 10,
+      maxConversations: 1,
+    });
   });
 });

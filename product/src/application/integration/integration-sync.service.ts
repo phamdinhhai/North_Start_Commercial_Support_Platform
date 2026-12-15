@@ -3,6 +3,8 @@ import type { AuthContext } from '../../ports/auth';
 import {
   InMemoryIntegrationSyncJobStore,
   IntegrationSyncError,
+  MAX_SYNC_WINDOW_DAYS,
+  MIN_SYNC_WINDOW_DAYS,
   type ConnectorSyncDispatcherPort,
   type ConnectorSyncDispatchOutcome,
   type IntegrationSyncJobCounts,
@@ -46,6 +48,7 @@ function fingerprintSyncRequest(input: {
   readonly connectionId: string;
   readonly mode: IntegrationSyncTriggerMode;
   readonly executionMode: 'synthetic' | 'live';
+  readonly syncWindowDays?: number;
 }): string {
   return createHash('sha256')
     .update(JSON.stringify(input))
@@ -137,6 +140,21 @@ export class IntegrationSyncService {
       throw new IntegrationSyncError('INPUT_INVALID', 400, 'idempotencyKey is invalid');
     }
 
+    const syncWindowDays = request.syncWindowDays;
+    if (
+      syncWindowDays !== undefined &&
+      (typeof syncWindowDays !== 'number'
+        || !Number.isSafeInteger(syncWindowDays)
+        || syncWindowDays < MIN_SYNC_WINDOW_DAYS
+        || syncWindowDays > MAX_SYNC_WINDOW_DAYS)
+    ) {
+      throw new IntegrationSyncError(
+        'INPUT_INVALID',
+        400,
+        `syncWindowDays must be an integer between ${MIN_SYNC_WINDOW_DAYS} and ${MAX_SYNC_WINDOW_DAYS}`,
+      );
+    }
+
     let runtime: Pick<RuntimeClassification, 'deploymentMode' | 'providerExecutionMode' | 'liveProvidersAuthorized'>;
     try {
       runtime = this.resolveRuntime();
@@ -218,6 +236,7 @@ export class IntegrationSyncService {
       connectionId: connection.id,
       mode,
       executionMode: effectiveExecutionMode,
+      ...(syncWindowDays !== undefined ? { syncWindowDays } : {}),
     });
 
     const created = await this.jobStore.createOrReplayJob({
@@ -250,6 +269,7 @@ export class IntegrationSyncService {
       const dispatched = await this.dispatcher.dispatch(actor, connection, {
         mode,
         executionMode: effectiveExecutionMode,
+        ...(syncWindowDays !== undefined ? { syncWindowDays } : {}),
       });
 
       if (!dispatched) {

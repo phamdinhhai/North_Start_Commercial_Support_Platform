@@ -354,5 +354,21 @@ suite('durable synthetic source evidence',()=>{
     expect(await s.hasScopedPancakeInbox(ctx.workspaceId, [rest])).toBe(false);
     const retainedAfterRevoke = await s.conversationPage(ctx.workspaceId, admin.userId, scope);
     expect(retainedAfterRevoke.items.map((item) => item.conversationId)).toEqual(['first-rest']);
+
+    // GR02-E-02: post-revoke Lead RBAC + cross-workspace isolation + intake denial fail-closed
+    const unassignedSales = await s.conversationPage(ctx.workspaceId, 'sales-unassigned', {
+      ...scope,
+      actorRole: 'sales',
+    });
+    expect(unassignedSales.items).toEqual([]);
+    const foreignWorkspace = await s.conversationPage('unrelated-workspace', admin.userId, scope);
+    expect(foreignWorkspace.items).toEqual([]);
+    expect(await s.hasRetainedPancakeInbox('unrelated-workspace', [rest])).toBe(false);
+
+    await s.revokeConnection(admin, restConnection.id);
+    await expect(intake(restConnection, 'post-revoke-attempt', rest)).rejects.toMatchObject({
+      code: 'CONNECTION_REVOKED',
+      status: 403,
+    });
   });
 });

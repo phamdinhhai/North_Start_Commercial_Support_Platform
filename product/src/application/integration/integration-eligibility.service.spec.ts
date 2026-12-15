@@ -163,4 +163,25 @@ describe('IntegrationEligibilityService (EPX-04)', () => {
     expect(otherRes.scopedPilotActive).toBe(false);
     expect(otherRes.connectors.find((c) => c.connectorId === 'pancake-page-token-api')?.eligibility).toBe('disabled_by_operator');
   });
+
+  it('honors workspace-configured redirectBaseUrl when projecting OAuth readiness (GR02-D-03)', async () => {
+    const service = new IntegrationEligibilityService(
+      { listConnections: vi.fn(async () => []) },
+      {
+        listConfiguredFamilies: vi.fn(async () => new Set(['meta', 'google-ads'] as const)),
+        listConfiguredRedirectBases: vi.fn(async () => new Map([
+          ['meta' as const, 'https://pilot.northstart.example'],
+          ['google-ads' as const, 'https://stale-wrong-origin.invalid'],
+        ])),
+      },
+      null,
+      () => ({ deploymentMode: 'pilot', providerExecutionMode: 'disabled', liveProvidersAuthorized: false }),
+      { DEPLOYMENT_MODE: 'pilot', PUBLIC_BASE_URL: 'https://pilot.northstart.example' },
+      () => new Date('2026-12-14T08:00:00.000Z'),
+    );
+
+    const view = await service.project(WS_OWNER);
+    expect(view.connectors.find((c) => c.connectorId === 'meta-ads-oauth')?.setup).toBe('configured');
+    expect(view.connectors.find((c) => c.connectorId === 'google-ads-oauth')?.setup).toBe('not_configured');
+  });
 });
