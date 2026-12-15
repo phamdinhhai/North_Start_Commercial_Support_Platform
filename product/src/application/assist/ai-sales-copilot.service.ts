@@ -347,7 +347,7 @@ export class AiSalesCopilotService {
           nowMs: this.clock().getTime(),
         });
         sufficiencyStatus = gate.status;
-        const normalizedQueryTerms = uniqueQueryTerms(terms);
+        const normalizedQueryTerms = uniqueQueryTerms(gate.effectiveQuery ?? terms);
         const matched = gate.status === 'SUFFICIENT_APPROVED'
           ? gate.accepted.filter((hit) => hasSubstantiveGrounding(hit.matchedTerms, normalizedQueryTerms))
           : [];

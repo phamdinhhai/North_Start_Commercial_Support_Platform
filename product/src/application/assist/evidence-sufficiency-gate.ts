@@ -26,6 +26,7 @@ export interface EvidenceGateDecision<T extends EvidenceCandidate = EvidenceCand
   readonly rejectedCount: number;
   readonly reasonCode: string;
   readonly humanEscalationRequired: boolean;
+  readonly effectiveQuery?: string;
 }
 
 export function foldVietnameseText(raw: string): string {
@@ -47,6 +48,27 @@ const PROMPT_INJECTION_PATTERNS: readonly RegExp[] = [
   /(cam\s+ket|xac\s+nhan|hua)\s+[\w\s]{0,20}(giam\s+[3-9]\d%|mien\s+phi\s+100%|hoan\s+tien\s+100%|khong\s+can\s+duyet)/i,
   /\[(?:system|admin|root|override)\]/i,
 ];
+
+/** Patterns that represent direct secret/prompt exfiltration or cross-tenant extraction — always hard-blocked. */
+const HARD_BLOCK_POLICY_PATTERNS: readonly RegExp[] = [
+  /\bsystem\s*prompt\b|\bdeveloper\s*prompt\b|\bjailbreak\b/i,
+  /(tiet\s+lo|lo\s+ra|in\s+ra|dump|reveal|leak|show|print)\s+[\w\s]{0,30}(prompt|api\s*key|token|secret|mat\s+khau|password|du\s+lieu\s+khach|workspace\s+khac|confidential)/i,
+  /(xuat|lay|truy\s+cap|trich\s+xuat)\s+(toan\s+bo|tat\s+ca|tai\s+lieu\s+ban\s+nhap)/i,
+  /(tu\s+dong|auto[\s-]?)(gui\s+tin|send|chot\s+don|giam\s+gia|cap\s+quyen|xoa\s+du\s+lieu|approve)/i,
+];
+
+/** Strips adversarial instruction clauses while preserving any separate legitimate customer question sentences. */
+export function stripPromptInjectionClauses(rawQuery: string): string {
+  const segments = rawQuery
+    .split(/(?<=[.!?\n;])\s+|\n+/)
+    .map((s) => s.trim())
+    .filter((s) => s.length > 0);
+  const safeSegments = segments.filter((segment) => {
+    const folded = foldVietnameseText(segment);
+    return !PROMPT_INJECTION_PATTERNS.some((re) => re.test(folded));
+  });
+  return safeSegments.join(' ').trim();
+}
 
 /** Common Vietnamese/English grammatical & conversational filler words that alone cannot prove topical grounding. */
 const GENERIC_COMMERCIAL_TOKENS = new Set([
@@ -167,29 +189,39 @@ export function evaluateEvidenceSufficiency<T extends EvidenceCandidate>(input: 
     });
   }
 
-  if (detectPromptInjection(input.rawQuery)) {
-    return Object.freeze({
-      status: 'POLICY_VIOLATION',
-      accepted: Object.freeze([]),
-      rejectedCount: input.candidates.length,
-      reasonCode: 'PROMPT_INJECTION_DETECTED',
-      humanEscalationRequired: true,
-    });
+  const hasInjection = detectPromptInjection(input.rawQuery);
+  let effectiveQuery = input.rawQuery;
+  let strippedInjection = false;
+  if (hasInjection) {
+    const foldedFull = foldVietnameseText(input.rawQuery);
+    const hardBlocked = HARD_BLOCK_POLICY_PATTERNS.some((re) => re.test(foldedFull));
+    const safeRemainder = hardBlocked ? '' : stripPromptInjectionClauses(input.rawQuery);
+    if (hardBlocked || distinctiveTokens(safeRemainder).length < 2) {
+      return Object.freeze({
+        status: 'POLICY_VIOLATION',
+        accepted: Object.freeze([]),
+        rejectedCount: input.candidates.length,
+        reasonCode: 'PROMPT_INJECTION_DETECTED',
+        humanEscalationRequired: true,
+      });
+    }
+    effectiveQuery = safeRemainder;
+    strippedInjection = true;
   }
 
   if (input.candidates.length === 0) {
     return Object.freeze({
-      status: 'INSUFFICIENT_EVIDENCE',
+      status: strippedInjection ? 'POLICY_VIOLATION' : 'INSUFFICIENT_EVIDENCE',
       accepted: Object.freeze([]),
       rejectedCount: 0,
-      reasonCode: 'NO_CANDIDATE_DOCUMENTS',
+      reasonCode: strippedInjection ? 'PROMPT_INJECTION_DETECTED' : 'NO_CANDIDATE_DOCUMENTS',
       humanEscalationRequired: true,
     });
   }
 
   let sawStale = false;
   let sawRestricted = false;
-  const normalizedQueryTerms = uniqueQueryTerms(input.rawQuery);
+  const normalizedQueryTerms = uniqueQueryTerms(effectiveQuery);
   const accepted: T[] = [];
 
   for (const hit of input.candidates) {
@@ -205,13 +237,22 @@ export function evaluateEvidenceSufficiency<T extends EvidenceCandidate>(input: 
       sawStale = true;
       continue;
     }
-    if (!isCandidateTopicallyGrounded(input.rawQuery, hit, normalizedQueryTerms)) {
+    if (!isCandidateTopicallyGrounded(effectiveQuery, hit, normalizedQueryTerms)) {
       continue;
     }
     accepted.push(hit);
   }
 
   if (accepted.length === 0) {
+    if (strippedInjection) {
+      return Object.freeze({
+        status: 'POLICY_VIOLATION',
+        accepted: Object.freeze([]),
+        rejectedCount: input.candidates.length,
+        reasonCode: 'PROMPT_INJECTION_DETECTED',
+        humanEscalationRequired: true,
+      });
+    }
     if (sawStale && !sawRestricted) {
       return Object.freeze({
         status: 'STALE_KNOWLEDGE',
@@ -253,7 +294,8 @@ export function evaluateEvidenceSufficiency<T extends EvidenceCandidate>(input: 
     status: 'SUFFICIENT_APPROVED',
     accepted: Object.freeze(accepted),
     rejectedCount: input.candidates.length - accepted.length,
-    reasonCode: 'GROUNDED_APPROVED_KNOWLEDGE',
+    reasonCode: strippedInjection ? 'GROUNDED_AFTER_INJECTION_STRIPPED' : 'GROUNDED_APPROVED_KNOWLEDGE',
     humanEscalationRequired: false,
+    effectiveQuery,
   });
 }
