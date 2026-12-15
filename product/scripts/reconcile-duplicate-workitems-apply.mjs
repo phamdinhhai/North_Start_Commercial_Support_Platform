@@ -238,8 +238,84 @@ async function cancelDuplicatesInTx(client, { workspaceId, actor, reason, execut
            AS t(audit_id, finding_id, prev_val, new_val, supersedes_id)`,
       [workspaceId, actor, executedAtIso, reason, actAuditIds, actFindingIds, actPrevValues, actNewValues, actSupersedesIds],
     );
+    const hasStateTable = (await client.query(`SELECT to_regclass('public.workflow_governed_action_state') AS rel`)).rows[0]?.rel;
+    if (hasStateTable) {
+      await client.query(
+        `UPDATE workflow_governed_action_state
+            SET status = 'cancelled',
+                cancelled_at = $3::timestamptz,
+                cancelled_by = $4,
+                cancellation_reason = $5
+          WHERE workspace_id = $1
+            AND finding_id = ANY($2::text[])
+            AND status = 'open'`,
+        [workspaceId, actFindingIds, executedAtIso, actor, reason],
+      );
+    }
   }
   return { cancelledWorkItemCount: updRes.rowCount, cancelledGovernedActionCount: openActionsRes.rows.length };
+}
+
+async function syncRetainedActionsToStateInTx(client, { workspaceId, retainedItems }) {
+  const hasStateTable = (await client.query(`SELECT to_regclass('public.workflow_governed_action_state') AS rel`)).rows[0]?.rel;
+  if (!hasStateTable || retainedItems.length === 0) return;
+  const retainedWorkIds = retainedItems.map((i) => i.workItemId);
+  await client.query(
+    `INSERT INTO workflow_governed_action_state (
+       workspace_id, finding_id, action_id, run_id, action_type, status,
+       rule_id, rule_key, rule_version, lead_id, target_entity_type, target_entity_id,
+       window_bucket, occurrence_key, idempotency_key, service_identity, capabilities,
+       worker_topology, work_item_id, work_item_creation_mode, work_item_assigned_actor,
+       work_item_status, title, summary, recommended_action, created_at, created_audit_id
+     )
+     SELECT DISTINCT ON (a.workspace_id, a.entity_id)
+       a.workspace_id,
+       a.entity_id,
+       COALESCE(NULLIF(a.new_value->>'actionId', '')::uuid, a.id),
+       COALESCE(NULLIF(a.new_value->>'runId', ''), 'legacy-run'),
+       'CREATE_INTERNAL_WORK_ITEM',
+       'open',
+       COALESCE(NULLIF(a.new_value->>'ruleId', ''), 'legacy-rule'),
+       COALESCE(NULLIF(a.new_value->>'ruleKey', ''), 'UNASSIGNED_LEAD_ALERT'),
+       COALESCE(NULLIF(a.new_value->>'ruleVersion', ''), 'v1'),
+       COALESCE(NULLIF(a.new_value->>'leadId', ''), a.entity_id),
+       COALESCE(NULLIF(a.new_value->>'targetEntityType', ''), 'lead'),
+       COALESCE(NULLIF(a.new_value->>'targetEntityId', ''), a.entity_id),
+       COALESCE(NULLIF(a.new_value->>'windowBucket', ''), '0'),
+       COALESCE(
+         NULLIF(a.new_value->>'occurrenceKey', ''),
+         'occ:' || a.workspace_id || ':' || COALESCE(a.new_value->>'ruleKey', '') || ':'
+           || COALESCE(a.new_value->>'targetEntityType', '') || ':'
+           || COALESCE(a.new_value->>'targetEntityId', '')
+       ),
+       COALESCE(NULLIF(a.new_value->>'idempotencyKey', ''), 'legacy:' || a.entity_id),
+       COALESCE(NULLIF(a.new_value->>'serviceIdentity', ''), 'system:workflow-automation'),
+       COALESCE(a.new_value->'capabilities', '[]'::jsonb),
+       COALESCE(NULLIF(a.new_value->>'workerTopology', ''), 'single_worker_verified'),
+       NULLIF(a.new_value->>'workItemId', ''),
+       CASE WHEN a.new_value->>'workItemCreationMode' = 'authoritative_pilot_work_item'
+         THEN 'authoritative_pilot_work_item' ELSE 'audit_proposal_only' END,
+       NULLIF(a.new_value->>'workItemAssignedActor', ''),
+       NULLIF(a.new_value->>'workItemStatus', ''),
+       COALESCE(NULLIF(a.new_value->>'title', ''), 'Governed Follow-Up'),
+       COALESCE(NULLIF(a.new_value->>'summary', ''), ''),
+       COALESCE(NULLIF(a.new_value->>'recommendedAction', ''), ''),
+       COALESCE(NULLIF(a.new_value->>'createdAt', '')::timestamptz, a.timestamp),
+       a.id
+     FROM audit_record a
+     WHERE a.workspace_id = $1
+       AND a.entity_type = 'workflow-automation-action'
+       AND a.event_type = 'workflow_automation_action_created'
+       AND (a.new_value->>'workItemId') = ANY($2::text[])
+       AND NOT EXISTS (
+         SELECT 1 FROM audit_record t
+          WHERE t.workspace_id = $1 AND t.entity_type = 'workflow-automation-action' AND t.entity_id = a.entity_id
+            AND t.event_type IN ('workflow_automation_action_resolved', 'workflow_automation_action_cancelled')
+       )
+     ORDER BY a.workspace_id, a.entity_id, a.timestamp ASC, a.id ASC
+     ON CONFLICT DO NOTHING`,
+    [workspaceId, retainedWorkIds],
+  );
 }
 
 async function backfillRetainedKeysInTx(client, { workspaceId, ruleKey, actor, reason, executedAtIso, expectedFingerprint, retainedItems }) {
@@ -327,6 +403,7 @@ export async function runGovernedRepairApply(args) {
     const backfilledOccurrenceKeys = await backfillRetainedKeysInTx(client, {
       workspaceId, ruleKey, actor, reason, executedAtIso, expectedFingerprint, retainedItems,
     });
+    await syncRetainedActionsToStateInTx(client, { workspaceId, retainedItems });
 
     const dupActiveOccRes = await client.query(
       `SELECT automation_occurrence_key, count(*)::int AS cnt FROM pilot_work_item
