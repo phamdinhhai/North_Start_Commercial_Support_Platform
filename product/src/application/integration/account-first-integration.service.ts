@@ -2,8 +2,15 @@ import { randomUUID } from 'node:crypto';
 import type { AuthContext } from '../../ports/auth';
 import type { CredentialBrokerPort } from '../../ports/connector-credential-bundle';
 import type { ExchangedOAuthGrantStore } from '../../ports/exchanged-oauth-grant';
-import type { PostgresService } from '../../infra/postgres/postgres.service';
 import { OFFICIAL_MCP_PROFILES, type OfficialMcpConnectorId } from './official-mcp-profiles';
+
+export interface AccountFirstSqlClient {
+  query(sql: string, params?: unknown[]): Promise<{ readonly rows: readonly Record<string, unknown>[] }>;
+}
+
+export interface AccountFirstSqlExecutor extends AccountFirstSqlClient {
+  withTransaction<T>(fn: (tx: AccountFirstSqlClient) => Promise<T>): Promise<T>;
+}
 import { extractDurableMcpGrantView } from './exchanged-grant-bridge';
 import { isEligibleMetaAccount } from './meta-ads-mcp-report';
 import { UniversalMcpError, type DiscoveredMcpResource } from './universal-remote-mcp-helpers';
@@ -95,7 +102,7 @@ export interface ParentAccountSummaryView {
  */
 export class AccountFirstIntegrationService {
   constructor(
-    private readonly db: PostgresService | null,
+    private readonly db: AccountFirstSqlExecutor | null,
     private readonly grantStore: ExchangedOAuthGrantStore | null,
     private readonly universalMcp: UniversalRemoteMcpService,
     private readonly oauthFlow: OAuthAuthorizationFlowService,
@@ -408,7 +415,7 @@ export class AccountFirstIntegrationService {
 
   async listAccounts(actor: AuthContext): Promise<{ readonly items: readonly ParentAccountSummaryView[] }> {
     if (!this.db) return Object.freeze({ items: Object.freeze([]) });
-    const accountsRes = await this.db.query<Record<string, unknown>>(
+    const accountsRes = await this.db.query(
       `SELECT a.*,
          (SELECT count(*)::int FROM integration_discovered_resource d WHERE d.workspace_id = a.workspace_id AND d.parent_account_id = a.id) AS discovered_count
        FROM integration_parent_account a
@@ -416,12 +423,12 @@ export class AccountFirstIntegrationService {
        ORDER BY a.created_at DESC
        LIMIT 100`,
       [actor.workspaceId],
-    ).catch(() => ({ rows: [] as Record<string, unknown>[] }));
+    ).catch(() => ({ rows: [] as readonly Record<string, unknown>[] }));
 
-    const bindingsRes = await this.db.query<Record<string, unknown>>(
+    const bindingsRes = await this.db.query(
       `SELECT * FROM integration_resource_binding WHERE workspace_id = $1 ORDER BY created_at DESC LIMIT 500`,
       [actor.workspaceId],
-    ).catch(() => ({ rows: [] as Record<string, unknown>[] }));
+    ).catch(() => ({ rows: [] as readonly Record<string, unknown>[] }));
 
     const bindingsByAccount = new Map<string, ParentAccountBindingView[]>();
     for (const row of bindingsRes.rows) {
@@ -468,7 +475,7 @@ export class AccountFirstIntegrationService {
 
   async revokeAccount(actor: AuthContext, accountId: string): Promise<{ readonly accountId: string; readonly revokedBindings: number }> {
     if (!this.db) throw new UniversalMcpError('CONNECTION_NOT_FOUND', 404);
-    const bindings = await this.db.query<{ source_connection_id: string }>(
+    const bindings = await this.db.query(
       `SELECT source_connection_id FROM integration_resource_binding WHERE workspace_id = $1 AND parent_account_id = $2::uuid AND status != 'revoked'`,
       [actor.workspaceId, accountId],
     );
