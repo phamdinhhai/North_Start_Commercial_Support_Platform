@@ -310,6 +310,7 @@ test("H0 UI-only Chromium/PG acceptance: AIJ-01 (KB draft->approve->Copilot->cor
     await sales.page.locator("#intake-display-name").fill("Tran Minh Duc");
     await sales.page.locator("#intake-source-channel").selectOption("hotline");
     await sales.page.locator("#intake-phone").fill("0977665544");
+    await sales.page.locator("#intake-utterance").fill("Khach can tu van goi CRM Enterprise trong tuan nay.");
     await sales.page.getByTestId("intake-submit-btn").click();
     await expect(sales.page.getByTestId("intake-success-card")).toBeVisible();
 
