@@ -171,7 +171,9 @@ test("H0 UI-only Chromium/PG acceptance: AIJ-01 (KB draft->approve->Copilot->cor
     await expect(manager.page.getByTestId("automation-worker-topology")).toContainText("single_worker_verified");
     await manager.page.getByTestId("automation-evaluate-button").click();
     await expect(manager.page.getByRole("status").filter({ hasText: /Đánh giá ngay hoàn tất/i })).toBeVisible();
-    await manager.page.getByTestId("automation-sync-actions-button").click();
+    const syncBtn = manager.page.getByTestId("automation-sync-actions-button");
+    await expect(syncBtn).toBeEnabled();
+    await syncBtn.click();
     await expect(manager.page.getByRole("status").filter({ hasText: /Đã đối soát/i })).toBeVisible();
 
     // =========================================================================

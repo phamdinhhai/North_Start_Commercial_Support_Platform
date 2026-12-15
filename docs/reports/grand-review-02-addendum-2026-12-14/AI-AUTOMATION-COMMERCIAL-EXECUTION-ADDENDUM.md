@@ -1,7 +1,7 @@
 # NORTH START — AI, AUTOMATION & COMMERCIAL EXECUTION ADDENDUM (LONG-RUN H0)
 
-**Date:** 2026-12-15 ICT  
-**Parent Programs:** GRAND-REVIEW-02 · Strategic Execution Playbook v1.0 · Long-Run Commercial, AI-Native & Automation Transformation Directive (2026-12-14)  
+**Date:** 2026-12-15 ICT
+**Parent Programs:** GRAND-REVIEW-02 · Strategic Execution Playbook v1.0 · Long-Run Commercial, AI-Native & Automation Transformation Directive (2026-12-14)
 **Authority Posture:** Existing engineering authority only. **NO** new permission for `OD-02B` merge, `OD-03` operational repair, `OD-04` live provider execution (`0/17`), `OD-06` paid/external model calls (`MODEL_PROVIDER_MODE=disabled`), `OD-07-W2`, `OD-08`, or `OD-09` Production (`NO-GO`). HubSpot remains `DEFERRED`.
 
 ---

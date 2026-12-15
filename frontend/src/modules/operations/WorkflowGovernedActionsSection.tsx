@@ -89,6 +89,7 @@ export function WorkflowGovernedActionsSection({ refreshSignal }: WorkflowGovern
     try {
       const resp = await northStart.request<AutomationSyncCompletedResponse>('/v1/automation/actions/sync', {
         method: 'POST',
+        body: JSON.stringify({}),
         redirectOnForbidden: false,
       });
       setNotice(`Đã đối soát ${resp.syncedCount} hành động hoàn tất với WorkItem thực tế.`);
