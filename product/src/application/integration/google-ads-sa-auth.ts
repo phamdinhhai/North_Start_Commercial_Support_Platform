@@ -3,7 +3,8 @@
  *
  * Enforces:
  * - Strict PEM + cryptographic private key validation (rejects raw JSON keys fail-closed).
- * - Strict developerToken validation (mandatory `developer-token` header).
+ * - Optional legacy developerToken validation (Google sunset Developer Tokens on Sept 9, 2026;
+ *   if supplied, validates format fail-closed; if omitted, omits the legacy `developer-token` header).
  * - Real RS256 JWT assertion signing -> OAuth2 `jwt-bearer` access-token exchange
  *   (NEVER sends raw JSON key or raw unexchanged JWT as Google Ads API Bearer token).
  */
@@ -62,7 +63,14 @@ export function validateGoogleAdsSaPrivateKey(raw: unknown): string {
   return normalized;
 }
 
-/** Enforces mandatory Google Ads developer-token header material (fail-closed). */
+/** Validates optional legacy Google Ads developer-token header material (Sept 9, 2026 sunset: optional; fail-closed if malformed). */
+export function validateOptionalGoogleAdsSaDeveloperToken(raw: unknown): string | null {
+  if (raw === undefined || raw === null) return null;
+  if (typeof raw === 'string' && raw.trim() === '') return null;
+  return validateGoogleAdsSaDeveloperToken(raw);
+}
+
+/** Validates Google Ads developer-token header material when supplied (fail-closed). */
 export function validateGoogleAdsSaDeveloperToken(raw: unknown): string {
   if (typeof raw !== 'string') {
     throw new GoogleAdsSaProtocolError('INPUT_INVALID', 400, 'developerToken is required for Google Ads API requests');

@@ -13,6 +13,7 @@ const REDESIGNED_UI_FILES = [
   'ProviderCatalog.tsx',
   'ConnectWizard.tsx',
   'ConnectWizardSteps.tsx',
+  'ConnectPreparationPanel.tsx',
   'OAuthConnectStep.tsx',
   'UniversalMcpWizardPanel.tsx',
   'EpxInlineAppConfig.tsx',
@@ -67,6 +68,8 @@ test('ProviderCatalog exposes searchable grouped catalog, quiet admin OAuth link
 test('ConnectWizard implements concise 3-stage flow, calm unavailable state, and removes 4-box prerequisite wall', () => {
   const wizard = read('ConnectWizard.tsx');
   const steps = read('ConnectWizardSteps.tsx');
+  const prep = read('ConnectPreparationPanel.tsx');
+  const inlineCfg = read('EpxInlineAppConfig.tsx');
   const oauth = read('OAuthConnectStep.tsx');
   const mcp = read('UniversalMcpWizardPanel.tsx');
 
@@ -83,6 +86,12 @@ test('ConnectWizard implements concise 3-stage flow, calm unavailable state, and
   assert.match(steps, /data-testid="epx-eligible-alternative-box"/);
   assert.match(steps, /Chuẩn bị cấu hình trước \(Quản trị viên\)/);
   assert.match(steps, /✓ Đồng bộ chỉ đọc/);
+  assert.match(prep, /data-testid="epx-method-switcher"/);
+  assert.match(prep, /data-testid="epx-copy-workspace-id"/);
+  assert.match(prep, /data-testid="epx-direct-readiness-checklist"/);
+  assert.match(prep, /Developer Token/);
+  assert.match(inlineCfg, /requiresWorkspaceOAuthApp/);
+  assert.match(inlineCfg, /data-testid="epx-callback-localhost-notice"/);
 
   assert.match(oauth, /Tiếp tục với Meta/);
   assert.match(oauth, /Tiếp tục với Google Ads/);
@@ -100,6 +109,7 @@ test('Ordinary user-facing UI files contain zero forbidden protocol or raw env-v
     'ProviderCatalog.tsx',
     'ConnectWizard.tsx',
     'ConnectWizardSteps.tsx',
+    'ConnectPreparationPanel.tsx',
     'OAuthConnectStep.tsx',
     'UniversalMcpWizardPanel.tsx',
     'EpxInlineAppConfig.tsx',

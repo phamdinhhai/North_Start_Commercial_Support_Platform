@@ -114,16 +114,25 @@ describe('GoogleAdsServiceAccountConnectorService (§13 / W8-E)', () => {
     expect(() => resolveAllowedGoogleAdsSaBaseUrl('synthetic', 'https://googleads.googleapis.com')).toThrowError();
   });
 
-  it('fails closed when developerToken is missing or malformed', async () => {
-    const { service } = makeHarness('live', true, null, null);
-    await expect(
-      service.validateAndConnect(adminCtx, {
-        customerId: '1234567890',
-        clientEmail: 'ads-reader@northstart-prod.iam.gserviceaccount.com',
-        projectId: 'northstart-prod',
-        privateKeyPem: KEY_V1,
-      }),
-    ).rejects.toMatchObject({ code: 'INPUT_INVALID', status: 400 });
+  it('connects, syncs, and rotates without developerToken (post-Sept 9, 2026 sunset) while rejecting malformed optional developerToken', async () => {
+    const { service, fetcher } = makeHarness('live', true, null, null);
+    const connected = await service.validateAndConnect(adminCtx, {
+      customerId: '1234567890',
+      clientEmail: 'ads-reader@northstart-prod.iam.gserviceaccount.com',
+      projectId: 'northstart-prod',
+      privateKeyPem: KEY_V1,
+    });
+    expect(connected.status).toBe('active');
+    expect(connected.credentialVersion).toBe(1);
+
+    const synced = await service.syncCampaigns(adminCtx, CONNECTION_ID, { limit: 5 });
+    expect(synced.campaignsCount).toBe(2);
+    const [, adsInit] = fetcher.mock.calls[1]!;
+    expect(adsInit.headers['developer-token']).toBeUndefined();
+    expect(adsInit.headers['x-goog-user-project']).toBe('northstart-prod');
+
+    const rotated = await service.rotateCredential(adminCtx, CONNECTION_ID, { privateKeyPem: KEY_V2, expectedVersion: 1 });
+    expect(rotated.credentialVersion).toBe(2);
 
     await expect(
       service.validateAndConnect(adminCtx, {

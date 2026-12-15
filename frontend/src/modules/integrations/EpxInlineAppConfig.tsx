@@ -25,9 +25,23 @@ export const OAUTH_FAMILY_OPTIONS = [
   { family: 'zalo-oa', connectorId: 'zalo-oa-oauth', label: 'Zalo OA' },
 ] as const;
 
+export const WORKSPACE_OAUTH_APP_CONNECTOR_IDS: ReadonlySet<string> = new Set([
+  'meta-ads-oauth',
+  'meta-lead-ads-oauth',
+  'google-ads-oauth',
+  'tiktok-ads-oauth',
+  'zalo-oa-oauth',
+]);
+
+export function requiresWorkspaceOAuthApp(connectorId?: string): boolean {
+  return Boolean(connectorId && WORKSPACE_OAUTH_APP_CONNECTOR_IDS.has(connectorId));
+}
+
 export function resolveOAuthAppFamily(connectorId?: string): string | undefined {
   return connectorId ? OAUTH_FAMILY_BY_CONNECTOR[connectorId] : undefined;
 }
+
+export type CallbackLocalhostPolicy = 'supported_loopback' | 'dev_mode_or_https' | 'https_required';
 
 export interface WorkspaceAppConfigSummary {
   readonly configured: boolean;
@@ -35,6 +49,24 @@ export interface WorkspaceAppConfigSummary {
   readonly hasClientSecret: boolean;
   readonly redirectBaseUrl: string | null;
   readonly callbackUrls: Readonly<Record<string, string>>;
+  readonly callbackLocalhostPolicy?: CallbackLocalhostPolicy;
+  readonly callbackLocalhostNoticeVi?: string;
+}
+
+const CALLBACK_LOCALHOST_FALLBACK_VI: Readonly<Record<string, string>> = {
+  'google-ads': 'Hỗ trợ địa chỉ cục bộ 127.0.0.1 khi kiểm thử; dùng HTTPS công khai cho môi trường vận hành.',
+  meta: 'Hỗ trợ localhost ở chế độ Development Mode; cần HTTPS công khai khi chuyển ứng dụng sang Live.',
+  tiktok: 'Yêu cầu URL gọi lại HTTPS công khai (không hỗ trợ localhost); có thể dùng MCP hoặc mã truy cập trực tiếp.',
+  'zalo-oa': 'Yêu cầu URL gọi lại HTTPS công khai với tên miền đã xác thực trên Zalo Developers.',
+};
+
+export function resolveCallbackLocalhostNotice(
+  family?: string,
+  config?: Pick<WorkspaceAppConfigSummary, 'callbackLocalhostNoticeVi'> | null,
+): string | null {
+  const dynamicNotice = config?.callbackLocalhostNoticeVi?.trim();
+  if (dynamicNotice) return dynamicNotice;
+  return family ? CALLBACK_LOCALHOST_FALLBACK_VI[family] ?? null : null;
 }
 
 export function extractErrorCode(cause: unknown): string | undefined {
@@ -155,6 +187,7 @@ export function EpxInlineAppConfig({
   const endpoint = `/v1/integrations/app-configs/${encodeURIComponent(family)}`;
   const callbackEntries = config ? Object.entries(config.callbackUrls) : [];
   const primaryCallbackUrl = config?.callbackUrls[connectorId] ?? callbackEntries[0]?.[1] ?? '';
+  const callbackLocalhostNotice = resolveCallbackLocalhostNotice(family, config);
 
   async function copyCallback(url: string) {
     if (!url) return;
@@ -290,6 +323,11 @@ export function EpxInlineAppConfig({
                   Sao chép
                 </Button>
               </div>
+              {callbackLocalhostNotice && (
+                <p data-testid="epx-callback-localhost-notice" className="text-[11px] leading-4 text-muted-foreground">
+                  {callbackLocalhostNotice}
+                </p>
+              )}
             </div>
           )}
 

@@ -84,6 +84,7 @@ export interface ConnectorEligibilityEntry {
   readonly liveEvidenceClass: 'NOT_LIVE_VERIFIED';
   readonly workspaceActiveConnectionCount: number;
   readonly workspaceSyntheticConnectionCount: number;
+  readonly requiresWorkspaceOAuthApp: boolean;
   readonly operatorSidecarConfigured?: boolean;
   readonly primaryBlocker: ConnectorPrimaryBlocker | null;
 }
@@ -362,6 +363,7 @@ export class IntegrationEligibilityService {
         eligibility, setup, authentication, resourceBinding, sync, dataAvailability,
         liveEvidenceClass: 'NOT_LIVE_VERIFIED',
         workspaceActiveConnectionCount: activeCount, workspaceSyntheticConnectionCount: syntheticCount,
+        requiresWorkspaceOAuthApp: Boolean(OAUTH_SETUP_FAMILY_BY_CONNECTOR[manifest.connectorId]),
         ...(manifest.connectorId === 'google-ads-mcp' ? { operatorSidecarConfigured } : {}),
         primaryBlocker: buildPrimaryBlocker({ connector: manifest, eligibility, setup, activeCount, operatorSidecarConfigured }),
       });

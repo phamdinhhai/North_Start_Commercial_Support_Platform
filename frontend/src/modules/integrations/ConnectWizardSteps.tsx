@@ -3,7 +3,8 @@ import { BookOpen, Check, CheckCircle2, ChevronDown, ExternalLink, HelpCircle, L
 import { Link } from 'react-router';
 import { Button } from '@/components/ui/button';
 import { PlatformLogo } from '@/components/PlatformLogo';
-import type { ProviderCatalogEntry } from './ProviderCatalog';
+import type { ConnectorManifest, ProviderCatalogEntry } from './ProviderCatalog';
+import { ConnectPreparationPanel, type PreparationMethodOption } from './ConnectPreparationPanel';
 import {
   destinationRouteByModule,
   syncStateLabel,
@@ -16,7 +17,7 @@ import {
   formatSyncOutcomeSummary,
   type EpxBusinessCapability,
 } from './epx-profiles';
-import { EpxInlineAppConfig, resolveOAuthAppFamily } from './EpxInlineAppConfig';
+import type { ConnectorBlockerSummary } from './epx-recommendation';
 
 export const PLATFORM_COPY: Readonly<Record<string, { readonly name: string; readonly subtitle: string; readonly steps: readonly string[] }>> = {
   'meta-ads-oauth': {
@@ -215,12 +216,16 @@ export function WizardStepper({ activeStage }: { readonly activeStage: 1 | 2 | 3
 }
 
 export function CalmUnavailableView({
-  platformName, logoKey, connectorId, setupSteps, isAdmin, appConfigRevision,
+  platformName, logoKey, connectorId, setupSteps, isAdmin, appConfigRevision, workspaceId,
+  primaryBlocker = null, allMethods = [], selectedFields = [],
   eligibleAlternatives = [], onSwitchMethod, onRecheckEligibility, rechecking = false,
   onAppConfigSaved, onOpenGuide, onClose,
 }: {
   readonly platformName: string; readonly logoKey: string; readonly connectorId?: string;
   readonly setupSteps: readonly string[]; readonly isAdmin: boolean; readonly appConfigRevision: number;
+  readonly workspaceId?: string; readonly primaryBlocker?: ConnectorBlockerSummary | null;
+  readonly allMethods?: readonly PreparationMethodOption[];
+  readonly selectedFields?: ConnectorManifest['fields'];
   readonly eligibleAlternatives?: readonly { readonly connectorId: string; readonly label: string }[];
   readonly onSwitchMethod?: (connectorId: string) => void;
   readonly onRecheckEligibility?: () => void;
@@ -228,7 +233,6 @@ export function CalmUnavailableView({
   readonly onAppConfigSaved: () => void; readonly onOpenGuide: () => void; readonly onClose: () => void;
 }) {
   const [showSteps, setShowSteps] = useState(false);
-  const supportsOAuthApp = Boolean(resolveOAuthAppFamily(connectorId));
 
   return (
     <div data-testid="epx-calm-unavailable-card" className="mx-auto max-w-lg space-y-4 py-4 text-center">
@@ -292,6 +296,7 @@ export function CalmUnavailableView({
 
       {isAdmin && (
         <details
+          open
           data-testid="admin-prepare-config-disclosure"
           className="group rounded-lg border border-border/80 bg-background text-left text-xs"
         >
@@ -300,27 +305,18 @@ export function CalmUnavailableView({
             <ChevronDown className="size-3.5 transition-transform group-open:rotate-180" aria-hidden="true" />
           </summary>
           <div className="border-t border-border/70 p-3.5">
-            {supportsOAuthApp && connectorId ? (
-              <EpxInlineAppConfig
-                connectorId={connectorId}
-                revision={appConfigRevision}
-                compact
-                onSaved={onAppConfigSaved}
-              />
-            ) : (
-              <div className="space-y-2 text-muted-foreground">
-                <p className="leading-5">
-                  {platformName} sử dụng mã truy cập trực tiếp nên không cần đăng ký ứng dụng OAuth. Bạn chỉ cần chuẩn bị mã truy cập chỉ đọc trước khi quản trị viên hệ thống bật kết nối.
-                </p>
-                <button
-                  type="button"
-                  onClick={onOpenGuide}
-                  className="inline-flex items-center gap-1 font-medium text-primary hover:underline"
-                >
-                  Xem hướng dẫn lấy mã truy cập <ExternalLink className="size-3" aria-hidden="true" />
-                </button>
-              </div>
-            )}
+            <ConnectPreparationPanel
+              platformName={platformName}
+              connectorId={connectorId}
+              workspaceId={workspaceId}
+              appConfigRevision={appConfigRevision}
+              primaryBlocker={primaryBlocker}
+              allMethods={allMethods}
+              selectedFields={selectedFields}
+              onSwitchMethod={onSwitchMethod}
+              onAppConfigSaved={onAppConfigSaved}
+              onOpenGuide={onOpenGuide}
+            />
           </div>
         </details>
       )}

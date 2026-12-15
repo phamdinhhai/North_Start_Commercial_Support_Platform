@@ -94,9 +94,16 @@ describe('IntegrationEligibilityService (EPX-04)', () => {
 
     const metaOAuth = ownerView.connectors.find((c) => c.connectorId === 'meta-ads-oauth')!;
     expect(metaOAuth.setup).toBe('configured');
+    expect(metaOAuth.requiresWorkspaceOAuthApp).toBe(true);
+    const metaMcp = ownerView.connectors.find((c) => c.connectorId === 'meta-ads-mcp')!;
+    expect(metaMcp.requiresWorkspaceOAuthApp).toBe(false);
     const googleOAuth = ownerView.connectors.find((c) => c.connectorId === 'google-ads-oauth')!;
     expect(googleOAuth.setup).toBe('not_configured');
+    expect(googleOAuth.requiresWorkspaceOAuthApp).toBe(true);
     expect(googleOAuth.primaryBlocker?.safeCanPrepare).toBe(true);
+    const googleSa = ownerView.connectors.find((c) => c.connectorId === 'google-ads-service-account')!;
+    expect(googleSa.requiresWorkspaceOAuthApp).toBe(false);
+    expect(pancakeTok.requiresWorkspaceOAuthApp).toBe(false);
 
     // Second workspace sees ONLY its own authoritative live-routed connection (honestly NOT_LIVE_VERIFIED)
     const generalView = await service.project(WS_GENERAL);

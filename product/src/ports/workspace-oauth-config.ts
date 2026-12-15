@@ -55,6 +55,10 @@ export type WorkspaceCallbackOriginSource =
   | 'deployment_public_base'
   | 'local_development_loopback'
   | 'unconfigured';
+export type WorkspaceCallbackLocalhostPolicy =
+  | 'supported_loopback'
+  | 'dev_mode_or_https'
+  | 'https_required';
 export interface WorkspaceOAuthApp {
   readonly clientId: string;
   readonly clientSecret: string;
@@ -69,6 +73,8 @@ export interface WorkspaceOAuthAppSummary {
   readonly hasDeveloperToken: boolean;
   readonly redirectBaseUrl: string | null;
   readonly callbackOriginSource?: WorkspaceCallbackOriginSource;
+  readonly callbackLocalhostPolicy?: WorkspaceCallbackLocalhostPolicy;
+  readonly callbackLocalhostNoticeVi?: string;
   readonly callbackUrls: Readonly<Record<string, string>>;
 }
 export interface OAuthAuthorizationStateScope {

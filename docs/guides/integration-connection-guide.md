@@ -43,21 +43,21 @@ North Start ưu tiên trải nghiệm ít rào cản nhất (MCP-first / không 
 - **Tài khoản cần có:** Tài khoản TikTok for Business có quyền đọc Advertiser mục tiêu.
 - **Cách kết nối khuyến nghị — OAuth 1 chạm (TikTok MCP Auto-DCR):**
   1. Chọn **TikTok Ads** và nhấn **Tiếp tục với TikTok**.
-  2. North Start kết nối tới dịch vụ chính thức của TikTok (`https://business-api.tiktok.com/open_mcp/tt-ads-mcp-layer`) bằng OAuth 2.1 + Dynamic Client Registration (Auto-DCR) nên không cần tạo ứng dụng thủ công.
+  2. North Start kết nối tới dịch vụ chính thức của TikTok (`https://business-api.tiktok.com/open_mcp/tt-ads-mcp-layer` ~40 công cụ phân lớp mặc định hoặc `https://business-api.tiktok.com/open_mcp/tt-ads-mcp-flat` ~400 công cụ đầy đủ) bằng OAuth 2.1 + Dynamic Client Registration (Auto-DCR) nên không cần tạo ứng dụng thủ công.
   3. Đăng nhập tài khoản TikTok for Business, chọn Advertiser cần theo dõi và chạy lượt đồng bộ đầu tiên.
-- **Cách kết nối khác (dưới mục `Cách kết nối khác ▾`):** Nhập trực tiếp **TikTok MCP Bearer Token** (chỉ đọc) hoặc dùng **TikTok Ads OAuth** với ứng dụng doanh nghiệp tại [TikTok for Business Portal](https://business-api.tiktok.com/portal/apps).
+- **Cách kết nối khác (dưới mục `Cách kết nối khác ▾`):** Nhập trực tiếp **TikTok MCP Bearer Token** (chỉ đọc, scope `mcp:tt4b`) hoặc dùng **TikTok Ads OAuth** với ứng dụng doanh nghiệp tại [TikTok for Business Portal](https://business-api.tiktok.com/portal/apps) *(lưu ý: cổng TikTok yêu cầu URL gọi lại HTTPS công khai, không hỗ trợ `localhost`)*.
 
 ### 3.3 Google Ads
 
-- **Tài khoản cần có:** Tài khoản Google Ads (Customer ID 10 chữ số) hoặc tài khoản quản lý MCC cùng **Google Ads Developer Token** (mức Basic/Standard).
+- **Tài khoản cần có:** Tài khoản Google Ads (Customer ID 10 chữ số) hoặc tài khoản quản lý MCC cùng Google Cloud Project đã bật **Google Ads API**. *(Cập nhật 09/09/2026: Google đã khai tử Google Ads Developer Token; header `developer-token` không còn bắt buộc và cấp truy cập `Test`/`Explorer`/`Basic`/`Standard` gắn trực tiếp với Google Cloud Project.)*
 - **Cách kết nối tự động theo hạ tầng:**
   - Nếu hạ tầng đã triển khai **Google Ads MCP Sidecar** (`operatorSidecarConfigured`), North Start tự động ưu tiên **Google Ads MCP**.
   - Nếu chưa có sidecar, North Start **tự động chuyển sang Google Ads OAuth** (OAuth cần App doanh nghiệp):
-    1. Tạo OAuth 2.0 Client trong Google Cloud Console và bật Google Ads API.
+    1. Tạo OAuth 2.0 Client trong Google Cloud Console và bật Google Ads API *(Google Cloud hỗ trợ địa chỉ cục bộ `http://127.0.0.1:3000/v1/integrations/oauth/google-ads-oauth/callback` khi kiểm thử)*.
     2. Sao chép **URL gọi lại** từ North Start vào *Authorized redirect URIs*.
-    3. Lưu **Client ID**, **Client Secret** (và tùy chọn **Developer Token**) một lần.
+    3. Lưu **Client ID** và **Client Secret** một lần *(không cần Developer Token)*.
     4. Nhấn **Tiếp tục với Google Ads**, chọn tài khoản cần đồng bộ và bắt đầu đồng bộ.
-- **Cách kết nối khác:** **Service Account** (hạ tầng nội bộ) hoặc **Google Ads MCP (Self-hosted Sidecar)** do hạ tầng tổ chức tự triển khai qua HTTPS nội bộ được phê duyệt.
+- **Cách kết nối khác:** **Service Account** (hạ tầng nội bộ, không cần tạo OAuth App và không cần Developer Token) hoặc **Google Ads MCP (Self-hosted Sidecar)** do hạ tầng tổ chức tự triển khai qua HTTPS nội bộ được phê duyệt.
 
 ### 3.4 Pancake Chat & Pancake POS
 

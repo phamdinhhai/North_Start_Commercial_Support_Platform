@@ -84,12 +84,16 @@ describe('Workspace OAuth Callback Origin Governance (§19)', () => {
       configured: false,
       redirectBaseUrl: 'http://127.0.0.1:3000',
       callbackOriginSource: 'local_development_loopback',
+      callbackLocalhostPolicy: 'dev_mode_or_https',
       callbackUrls: {
         'meta-ads-oauth': 'http://127.0.0.1:3000/v1/integrations/oauth/meta-ads-oauth/callback',
         'meta-lead-ads-oauth': 'http://127.0.0.1:3000/v1/integrations/oauth/meta-lead-ads-oauth/callback',
         'meta-ads-mcp': 'http://127.0.0.1:3000/v1/integrations/mcp/meta-ads-mcp/oauth/callback',
       },
     });
+    expect(summarizeWorkspaceOAuthApp('google-ads', null, { DEPLOYMENT_MODE: 'development', PORT: '3000' }).callbackLocalhostPolicy).toBe('supported_loopback');
+    expect(summarizeWorkspaceOAuthApp('tiktok', null, { DEPLOYMENT_MODE: 'development', PORT: '3000' }).callbackLocalhostPolicy).toBe('https_required');
+    expect(summarizeWorkspaceOAuthApp('zalo-oa', null, { DEPLOYMENT_MODE: 'development', PORT: '3000' }).callbackLocalhostPolicy).toBe('https_required');
   });
 
   it('stays strictly fail-closed in staging, production, pilot, sandbox, and test when PUBLIC_BASE_URL is unset', () => {
@@ -208,8 +212,9 @@ describe('Workspace OAuth Callback Origin Governance (§19)', () => {
     ).toThrowError(expect.objectContaining({ code: 'INPUT_INVALID', status: 400 }));
   });
 
-  it('keeps secrets write-only, preserves secrets on update, and serves callbackOriginSource via GET /v1/integrations/app-configs', async () => {
+  it('keeps secrets write-only, preserves secrets on update, and works when PROVIDER_EXECUTION_MODE=disabled', async () => {
     vi.stubEnv('DEPLOYMENT_MODE', 'development');
+    vi.stubEnv('PROVIDER_EXECUTION_MODE', 'disabled');
     vi.stubEnv('PUBLIC_BASE_URL', '');
     vi.stubEnv('PORT', '3000');
 

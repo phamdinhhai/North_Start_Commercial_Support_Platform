@@ -8,6 +8,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
 import { northStart } from '@/providers/north-start';
+import { resolveCallbackLocalhostNotice, type WorkspaceAppConfigSummary } from './EpxInlineAppConfig';
 
 const families: Readonly<Record<string, string>> = {
   'meta-ads-oauth': 'meta',
@@ -44,13 +45,7 @@ const CALLBACK_LABELS: Readonly<Record<string, string>> = {
   'zalo-oa-oauth': 'Zalo OA',
 };
 
-interface AppConfig {
-  readonly configured: boolean;
-  readonly clientIdPreview: string | null;
-  readonly hasClientSecret: boolean;
-  readonly redirectBaseUrl: string | null;
-  readonly callbackUrls: Readonly<Record<string, string>>;
-}
+type AppConfig = WorkspaceAppConfigSummary;
 
 export function IntegrationAppConfigDrawer({
   connectorId,
@@ -199,6 +194,7 @@ function AppConfigForm({ family, connectorId, onSaved }: {
   const callbackEntries = config ? Object.entries(config.callbackUrls) : [];
   const primaryCallbackUrl = config?.callbackUrls[connectorId] ?? callbackEntries[0]?.[1];
   const extraCallbacks = callbackEntries.filter(([, url]) => url !== primaryCallbackUrl);
+  const callbackLocalhostNotice = resolveCallbackLocalhostNotice(family, config);
 
   async function copyCallback(url: string) {
     if (!url) return;
@@ -238,6 +234,11 @@ function AppConfigForm({ family, connectorId, onSaved }: {
               Sao chép
             </Button>
           </div>
+          {callbackLocalhostNotice && (
+            <p data-testid="epx-callback-localhost-notice" className="text-[11px] leading-4 text-muted-foreground">
+              {callbackLocalhostNotice}
+            </p>
+          )}
           {extraCallbacks.length > 0 && (
             <DisclosureSection title="URL gọi lại khác trong cùng nền tảng" summary={`${extraCallbacks.length} đường dẫn`}>
               <div className="space-y-2">

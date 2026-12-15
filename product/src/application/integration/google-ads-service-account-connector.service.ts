@@ -22,7 +22,7 @@ import {
 } from './google-ads-oauth-connector.service';
 import {
   exchangeGoogleAdsSaAccessToken, GoogleAdsSaProtocolError, resolveGoogleAdsSaTokenEndpoint,
-  validateGoogleAdsSaDeveloperToken, validateGoogleAdsSaPrivateKey,
+  validateGoogleAdsSaPrivateKey, validateOptionalGoogleAdsSaDeveloperToken,
 } from './google-ads-sa-auth';
 import { resolveScopedConnectorExecutionMode, type ScopedPilotReadOperation } from './provider-scoped-activation';
 
@@ -82,7 +82,7 @@ export interface GoogleAdsServiceAccountSyncResult {
 }
 interface GoogleAdsSaStoredBundle extends ServiceAccountBundle {
   readonly customerId: string;
-  readonly developerToken: string;
+  readonly developerToken: string | null;
   readonly loginCustomerId: string | null;
   readonly baseUrl: string;
 }
@@ -141,7 +141,7 @@ function parseSafeUrl(raw: string): URL {
   try { return new URL(raw); } catch { throw new GoogleAdsServiceAccountConnectorError('BASE_URL_NOT_ALLOWED', 400, 'Invalid baseUrl format'); }
 }
 
-/** Read-only Google Ads Service Account Connector Service with OAuth2 JWT-bearer exchange & developer-token header enforcement. */
+/** Read-only Google Ads Service Account Connector Service with OAuth2 JWT-bearer exchange (Developer Token optional post-Sept 9, 2026). */
 export class GoogleAdsServiceAccountConnectorService {
   private readonly destinationBridge: AdsConnectorDestinationBridge;
 
@@ -314,9 +314,9 @@ export class GoogleAdsServiceAccountConnectorService {
       accept: 'application/json',
       'content-type': 'application/json',
       authorization: `Bearer ${accessToken}`,
-      'developer-token': developerToken,
       'x-goog-user-project': bundle.projectId,
     };
+    if (developerToken) headers['developer-token'] = developerToken;
     if (bundle.loginCustomerId) headers['login-customer-id'] = bundle.loginCustomerId;
 
     const controller = new AbortController();
@@ -344,7 +344,7 @@ export class GoogleAdsServiceAccountConnectorService {
     const serialized = JSON.stringify(payload);
     if (
       serialized.includes(bundle.privateKeyPem) ||
-      serialized.includes(developerToken) ||
+      (developerToken !== null && serialized.includes(developerToken)) ||
       serialized.includes(accessToken) ||
       serialized.includes('BEGIN PRIVATE KEY') ||
       serialized.includes('BEGIN RSA PRIVATE KEY')
@@ -364,9 +364,9 @@ export class GoogleAdsServiceAccountConnectorService {
     return payload.results;
   }
 
-  private validateDeveloperToken(raw: unknown): string {
+  private validateDeveloperToken(raw: unknown): string | null {
     try {
-      return validateGoogleAdsSaDeveloperToken(raw);
+      return validateOptionalGoogleAdsSaDeveloperToken(raw);
     } catch (error) {
       if (error instanceof GoogleAdsSaProtocolError) {
         throw new GoogleAdsServiceAccountConnectorError(error.code, error.status, error.message);

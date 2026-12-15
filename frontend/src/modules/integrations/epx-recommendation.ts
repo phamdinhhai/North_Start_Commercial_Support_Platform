@@ -25,6 +25,8 @@ export interface ConnectorBlockerSummary {
   readonly owner?: string;
   readonly titleVi?: string;
   readonly messageVi?: string;
+  readonly safeCanPrepare?: boolean;
+  readonly docsAnchor?: string;
 }
 
 export interface ConnectorEligibilityEntry {
@@ -39,6 +41,7 @@ export interface ConnectorEligibilityEntry {
   readonly dataAvailability: 'available_unverified' | 'none' | 'unknown';
   readonly workspaceActiveConnectionCount: number;
   readonly workspaceSyntheticConnectionCount: number;
+  readonly requiresWorkspaceOAuthApp?: boolean;
   readonly operatorSidecarConfigured?: boolean;
   readonly primaryBlocker?: ConnectorBlockerSummary | null;
 }

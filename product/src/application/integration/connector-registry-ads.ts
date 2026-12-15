@@ -202,8 +202,8 @@ export const ADS_CONNECTORS: {
         credentialRefresh: true,
       }),
       prerequisites: [
-        'Cấu hình Meta App và cấp Page Access Token chỉ đọc cho biểu mẫu Leadgen Forms',
-        'Hoàn tất App Review với quyền leads_retrieval và pages_read_engagement (không dùng pages_messaging)',
+        'Hỗ trợ cả OAuth 2.0 (Meta App) hoặc Page Access Token trực tiếp có quyền leads_retrieval và pages_read_engagement (tách biệt pages_messaging)',
+        'Development Mode hoạt động ngay cho quản trị/kiểm thử ứng dụng trên Trang sở hữu; chế độ Live cần App Review + Business Verification',
       ],
     },
     {
@@ -265,8 +265,8 @@ export const ADS_CONNECTORS: {
       officialAdminUrl: 'https://console.cloud.google.com/',
       capabilities: caps('oauth2', { resourceDiscovery: true, initialSync: true, incrementalSync: true, historicalBackfill: true, credentialRefresh: true }),
       prerequisites: [
-        'Cấu hình Google Cloud OAuth 2.0 Client (Client ID / Client Secret) cấp hệ thống',
-        'Bật Google Ads API trong Google Cloud Project và xác minh cấp truy cập phù hợp với tài khoản Google Ads',
+        'Cấu hình Google Cloud OAuth 2.0 Client (Client ID / Client Secret) — hỗ trợ callback cục bộ 127.0.0.1 khi kiểm thử',
+        'Bật Google Ads API trên Google Cloud Project (từ 09/09/2026 không còn bắt buộc Developer Token; cấp truy cập Test/Explorer/Basic/Standard gắn trực tiếp với Cloud Project)',
       ],
     },
     {
@@ -305,7 +305,7 @@ export const ADS_CONNECTORS: {
       displayName: 'Google Ads · Service Account (Domain Delegation)',
       version: '1.0.0',
       official: true,
-      authStrategies: ['service-account', 'developer-token-bundle'],
+      authStrategies: ['service-account'],
       executionMechanisms: ['rest-api', 'official-sdk'],
       runtimeLocation: 'server',
       fields: [
@@ -327,7 +327,7 @@ export const ADS_CONNECTORS: {
       officialAdminUrl: 'https://console.cloud.google.com/apis/credentials',
       capabilities: caps('oauth2', { resourceDiscovery: true, initialSync: true, incrementalSync: true, reauthorization: false, credentialRefresh: true }),
       prerequisites: [
-        'Cấp Google Workspace Domain-Wide Delegation cho Service Account chỉ đọc',
+        'Cấp Google Workspace Domain-Wide Delegation cho Service Account chỉ đọc và bật Google Ads API trên Google Cloud Project (không còn bắt buộc Developer Token từ 09/09/2026)',
         'Bật kho lưu trữ bí mật AES-256-GCM trên máy chủ trước khi nạp khóa PEM thật',
       ],
     },
@@ -402,7 +402,7 @@ export const ADS_CONNECTORS: {
       fields: [
         { name: 'advertiserId', label: 'TikTok Advertiser ID', type: 'text', required: true, placeholder: '7000000001', helperText: 'Mã tài khoản nhà quảng cáo TikTok đọc báo cáo qua Official Remote MCP.' },
         { name: 'token', label: 'TikTok Ads MCP Bearer Token', type: 'secret', required: true, placeholder: 'tt_mcp_...', helperText: 'OAuth 2.1 (Auto-DCR RFC 7591) hoặc Bearer token chỉ đọc (scope mcp:tt4b).' },
-        { name: 'endpointUrl', label: 'TikTok Ads MCP Endpoint', type: 'url', required: false, placeholder: 'https://business-api.tiktok.com/open_mcp/tt-ads-mcp-layer', helperText: 'Tùy chọn: chọn tt-ads-mcp-layer hoặc tt-ads-mcp-flat chính thức.' },
+        { name: 'endpointUrl', label: 'TikTok Ads MCP Endpoint', type: 'url', required: false, placeholder: 'https://business-api.tiktok.com/open_mcp/tt-ads-mcp-layer', helperText: 'Tùy chọn: chọn tt-ads-mcp-layer (mặc định ~40 công cụ phân lớp) hoặc tt-ads-mcp-flat (~400 công cụ đầy đủ).' },
       ],
       status: 'CONFIGURATION_REQUIRED',
       implemented: true,

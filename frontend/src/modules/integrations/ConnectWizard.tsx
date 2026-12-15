@@ -23,7 +23,7 @@ import { isStrategicOAuthConnector, OAuthConnectStep } from './OAuthConnectStep'
 import { isUniversalMcpConnector } from './mcp-connect-helpers';
 import { UniversalMcpWizardPanel } from './UniversalMcpWizardPanel';
 import { EPX_METHOD_BUSINESS_LABELS, EPX_SYNC_WINDOWS, MAX_SYNC_WINDOW_DAYS, MIN_SYNC_WINDOW_DAYS, normalizeSyncWindowDays, resolveEpxErrorRecovery } from './epx-profiles';
-import { EpxErrorRecoveryCard, extractErrorCode, type WorkspaceAppConfigSummary } from './EpxInlineAppConfig';
+import { EpxErrorRecoveryCard, extractErrorCode, requiresWorkspaceOAuthApp, type WorkspaceAppConfigSummary } from './EpxInlineAppConfig';
 import { findEligibleAlternativeConnectors, isConnectorExecutionBlocked, resolveRecommendedConnectorId, type IntegrationEligibilityResponse } from './epx-eligibility';
 import { IntegrationGuideDrawer } from './IntegrationGuideDrawer';
 
@@ -295,9 +295,14 @@ export function ConnectWizard({
     (Boolean(selectedConnector?.implemented) && (hasDirectConnectEndpoint || isStrategicOAuth || isUniversalMcp || connectorLiveReady || connectorLiveConfigurable || canCreateSyntheticConnection))
     || (canCreateSyntheticConnection && Boolean(syntheticProfile))
   );
-  const alternativeMethodOptions = compatibleConnectors
-    .filter(c => c.connectorId !== selectedConnector?.connectorId)
-    .map(c => ({ connectorId: c.connectorId, label: EPX_METHOD_BUSINESS_LABELS[c.connectorId]?.label ?? c.displayName }));
+  const allMethodOptions = compatibleConnectors.map(c => ({
+    connectorId: c.connectorId,
+    label: EPX_METHOD_BUSINESS_LABELS[c.connectorId]?.label ?? c.displayName,
+    badge: EPX_METHOD_BUSINESS_LABELS[c.connectorId]?.badge,
+    needsOAuthApp: requiresWorkspaceOAuthApp(c.connectorId),
+  }));
+  const selectedEligibilityEntry = eligibility?.connectors?.find(c => c.connectorId === selectedConnector?.connectorId);
+  const alternativeMethodOptions = allMethodOptions.filter(c => c.connectorId !== selectedConnector?.connectorId);
   const eligibleAlternatives = findEligibleAlternativeConnectors({
     selectedConnectorId: selectedConnector?.connectorId, candidates: alternativeMethodOptions,
     sessionExecutionMode: session.runtime?.providerExecutionMode, eligibility, environment,
@@ -337,6 +342,8 @@ export function ConnectWizard({
             <CalmUnavailableView
               platformName={platformCopy.name} logoKey={logoKey} connectorId={selectedConnector?.connectorId}
               setupSteps={platformCopy.steps} isAdmin={isAdmin} appConfigRevision={appConfigRevision}
+              workspaceId={session.context?.workspaceId} primaryBlocker={selectedEligibilityEntry?.primaryBlocker ?? null}
+              allMethods={allMethodOptions} selectedFields={selectedConnector?.fields ?? []}
               eligibleAlternatives={eligibleAlternatives} onSwitchMethod={switchConnectorById}
               onRecheckEligibility={onRecheckEligibility} rechecking={eligibilityLoading}
               onAppConfigSaved={() => setAppConfigRevision(v => v + 1)} onOpenGuide={() => setShowGuideDrawer(true)} onClose={handleClose}

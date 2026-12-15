@@ -1,5 +1,6 @@
 import type {
   OAuthAppFamily,
+  WorkspaceCallbackLocalhostPolicy,
   WorkspaceCallbackOriginSource,
   WorkspaceOAuthApp,
   WorkspaceOAuthAppSummary,
@@ -7,8 +8,8 @@ import type {
 export {
   WORKSPACE_OAUTH_CONFIG_STORE,
   type OAuthAppFamily, type OAuthAuthorizationStateScope, type OAuthAuthorizationStateSecret,
-  type WorkspaceCallbackOriginSource, type WorkspaceOAuthApp, type WorkspaceOAuthAppSummary,
-  type WorkspaceOAuthConfigStore,
+  type WorkspaceCallbackLocalhostPolicy, type WorkspaceCallbackOriginSource,
+  type WorkspaceOAuthApp, type WorkspaceOAuthAppSummary, type WorkspaceOAuthConfigStore,
 } from '../../ports/workspace-oauth-config';
 import { OAuthFlowError } from './oauth-flow-types';
 import {
@@ -116,10 +117,32 @@ export function parseWorkspaceOAuthApp(
   };
 }
 
+const CALLBACK_LOCALHOST_POLICY_BY_FAMILY: Readonly<
+  Record<OAuthAppFamily, { readonly policy: WorkspaceCallbackLocalhostPolicy; readonly noticeVi: string }>
+> = Object.freeze({
+  'google-ads': Object.freeze({
+    policy: 'supported_loopback',
+    noticeVi: 'Google Cloud OAuth hỗ trợ địa chỉ cục bộ 127.0.0.1 khi kiểm thử; nên dùng HTTPS công khai cho môi trường vận hành.',
+  }),
+  meta: Object.freeze({
+    policy: 'dev_mode_or_https',
+    noticeVi: 'Meta hỗ trợ localhost ở chế độ Development Mode cho quản trị/người kiểm thử ứng dụng; khi phát hành Live cần HTTPS công khai.',
+  }),
+  tiktok: Object.freeze({
+    policy: 'https_required',
+    noticeVi: 'Cổng TikTok Portal yêu cầu URL gọi lại HTTPS công khai (không nhận localhost); có thể dùng TikTok Ads MCP hoặc HTTPS tunnel.',
+  }),
+  'zalo-oa': Object.freeze({
+    policy: 'https_required',
+    noticeVi: 'Zalo Developers yêu cầu URL gọi lại HTTPS thuộc tên miền đã xác thực chính thức.',
+  }),
+});
+
 export function summarizeWorkspaceOAuthApp(
   family: OAuthAppFamily, config: WorkspaceOAuthApp | null, env: NodeJS.ProcessEnv,
 ): WorkspaceOAuthAppSummary {
   const { redirectBaseUrl, callbackOriginSource } = resolveWorkspaceCallbackOrigin(config?.redirectBaseUrl, env);
+  const localhostMeta = CALLBACK_LOCALHOST_POLICY_BY_FAMILY[family];
   const callbackEntries: [string, string][] = [];
   if (redirectBaseUrl) {
     for (const id of STRATEGIC_OAUTH_CONNECTOR_IDS) {
@@ -139,6 +162,8 @@ export function summarizeWorkspaceOAuthApp(
     hasDeveloperToken: Boolean(config?.developerToken),
     redirectBaseUrl,
     callbackOriginSource,
+    callbackLocalhostPolicy: localhostMeta.policy,
+    callbackLocalhostNoticeVi: localhostMeta.noticeVi,
     callbackUrls: Object.fromEntries(callbackEntries),
   };
 }

@@ -63,7 +63,7 @@ const GUIDE_SECTIONS: readonly GuideSection[] = [
     title: 'TikTok Ads',
     logo: 'tiktok-ads-mcp',
     destination: 'Quảng cáo & Chiến dịch (/ads)',
-    summary: 'OAuth 1 chạm qua TikTok Business MCP — kết nối ngay mà không cần tự tạo ứng dụng.',
+    summary: 'OAuth 1 chạm qua TikTok Business MCP (chế độ Layered mặc định hoặc Flat đầy đủ) — kết nối ngay mà không cần tự tạo ứng dụng.',
     steps: [
       'Chọn TikTok Ads và nhấn Tiếp tục với TikTok.',
       'Đăng nhập tài khoản TikTok for Business để xác nhận quyền đọc báo cáo chiến dịch.',
@@ -77,11 +77,11 @@ const GUIDE_SECTIONS: readonly GuideSection[] = [
     title: 'Google Ads',
     logo: 'google-ads-oauth',
     destination: 'Quảng cáo & Chiến dịch (/ads)',
-    summary: 'Tự động dùng Google Ads OAuth (cần ứng dụng OAuth và quyền API của Google Cloud Project) khi hạ tầng chưa bật Self-hosted Google Ads MCP Sidecar.',
+    summary: 'Tự động dùng Google Ads OAuth (cần OAuth Client của Google Cloud Project; từ 09/2026 không còn bắt buộc Developer Token) khi hạ tầng chưa bật Self-hosted Google Ads MCP Sidecar.',
     steps: [
-      'Lưu Client ID và Client Secret trong bước thiết lập ban đầu (với OAuth).',
+      'Lưu Client ID và Client Secret từ Google Cloud Console (hỗ trợ URL gọi lại 127.0.0.1 khi kiểm thử; không cần Developer Token).',
       'Nhấn Tiếp tục với Google Ads, chọn tài khoản Customer ID (10 chữ số) hoặc MCC và bắt đầu đồng bộ.',
-      'Chỉ chọn Google Ads MCP khi đội hạ tầng đã cung cấp URL HTTPS sidecar nội bộ và Bearer Token chỉ đọc.',
+      'Hoặc chọn Service Account (không cần App OAuth) hay Google Ads MCP khi đội hạ tầng đã triển khai URL HTTPS sidecar nội bộ.',
     ],
     docsUrl: 'https://developers.google.com/google-ads/api/docs/oauth/overview',
     docsLabel: 'Mở tài liệu Google Ads API',
