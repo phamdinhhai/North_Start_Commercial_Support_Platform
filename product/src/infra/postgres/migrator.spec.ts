@@ -253,12 +253,13 @@ describe('Migrator — PH3 T3-08', () => {
       writeFileSync(join(migDir, '001_domain.down.sql'), downSql, 'utf8');
       const sha = (s: string) => createHash('sha256').update(s, 'utf8').digest('hex');
       const validManifest = {
-        generatedAt: '2026-12-15T06:00:00.000Z',
+        schema: 'north-start-migrations-manifest/v1',
+        buildSha: 'test-sha',
+        builtAt: '2026-12-15T06:00:00.000Z',
         count: 1,
         head: '001_domain',
-        files: [
-          { file: '001_domain.down.sql', sha256: sha(downSql) },
-          { file: '001_domain.up.sql', sha256: sha(upSql) },
+        migrations: [
+          { version: '001_domain', upSha256: sha(upSql), downSha256: sha(downSql) },
         ],
       };
       writeFileSync(manifestPath, JSON.stringify(validManifest), 'utf8');

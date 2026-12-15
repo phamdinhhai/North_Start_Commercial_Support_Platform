@@ -10,16 +10,19 @@ export interface MigrationFile {
   readonly down: string;
 }
 
-export interface MigrationManifestEntry {
-  readonly file: string;
-  readonly sha256: string;
+export interface MigrationManifestPairEntry {
+  readonly version: string;
+  readonly upSha256: string;
+  readonly downSha256: string;
 }
 
 export interface MigrationsManifest {
-  readonly generatedAt: string;
+  readonly schema?: string;
+  readonly buildSha?: string | null;
+  readonly builtAt?: string;
   readonly count: number;
   readonly head: string | null;
-  readonly files: readonly MigrationManifestEntry[];
+  readonly migrations: readonly MigrationManifestPairEntry[];
 }
 
 /** Transaction runner — PostgresService.withTransaction thỏa interface này. */
@@ -33,8 +36,12 @@ function sha256File(filePath: string): string {
   return createHash('sha256').update(fs.readFileSync(filePath)).digest('hex');
 }
 
+function isSafeFilenameSegment(name: string): boolean {
+  return name.length > 0 && !name.includes('/') && !name.includes('\\') && !name.includes('..');
+}
+
 /**
- * Verifies every migration file in `dir` against `manifestPath` (SHA-256).
+ * Verifies every migration file in `dir` against `manifestPath` (`north-start-migrations-manifest/v1` SHA-256).
  * Fails closed on malformed JSON, missing files, modified checksums, or unexpected extra `.sql` files (§3.2).
  */
 export function verifyMigrationsManifest(dir: string, manifestPath: string): MigrationsManifest {
@@ -47,24 +54,25 @@ export function verifyMigrationsManifest(dir: string, manifestPath: string): Mig
   } catch {
     throw new Error(`Immutable migration manifest invalid JSON: ${manifestPath}`);
   }
-  if (!parsed || typeof parsed !== 'object' || !Array.isArray((parsed as MigrationsManifest).files)) {
+  if (!parsed || typeof parsed !== 'object' || !Array.isArray((parsed as MigrationsManifest).migrations)) {
     throw new Error(`Immutable migration manifest schema invalid: ${manifestPath}`);
   }
   const manifest = parsed as MigrationsManifest;
   const expectedFiles = new Map<string, string>();
-  for (const entry of manifest.files) {
+  for (const entry of manifest.migrations) {
     if (
       !entry ||
-      typeof entry.file !== 'string' ||
-      typeof entry.sha256 !== 'string' ||
-      entry.file.includes('/') ||
-      entry.file.includes('\\') ||
-      entry.file.includes('..') ||
-      !/^[a-f0-9]{64}$/i.test(entry.sha256)
+      typeof entry.version !== 'string' ||
+      typeof entry.upSha256 !== 'string' ||
+      typeof entry.downSha256 !== 'string' ||
+      !isSafeFilenameSegment(entry.version) ||
+      !/^[a-f0-9]{64}$/i.test(entry.upSha256) ||
+      !/^[a-f0-9]{64}$/i.test(entry.downSha256)
     ) {
       throw new Error(`Immutable migration manifest contains invalid entry: ${JSON.stringify(entry)}`);
     }
-    expectedFiles.set(entry.file, entry.sha256.toLowerCase());
+    expectedFiles.set(`${entry.version}.up.sql`, entry.upSha256.toLowerCase());
+    expectedFiles.set(`${entry.version}.down.sql`, entry.downSha256.toLowerCase());
   }
 
   const actualSqlFiles = fs
