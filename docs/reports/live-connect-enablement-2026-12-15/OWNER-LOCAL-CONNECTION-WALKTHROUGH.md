@@ -1,6 +1,6 @@
 # Owner Local Connection Walkthrough (`http://127.0.0.1:3000/v1/app/#/integrations`)
 
-**Date:** 2026-12-15 ICT  
+**Date:** 2026-12-15 ICT
 **Target Workspace:** `ws-pilot-owner` (`North Start Pilot Workspace`, logged in as Owner `admin` via Keycloak `:8081`)
 
 ---

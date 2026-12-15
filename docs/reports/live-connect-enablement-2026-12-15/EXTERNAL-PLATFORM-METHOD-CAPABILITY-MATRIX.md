@@ -1,7 +1,7 @@
 # External Platform & Method Capability Matrix (All 17 Registered Connectors)
 
-**Date:** 2026-12-15 ICT  
-**Source Authority:** Audited directly against `product/src/application/integration/connector-registry.ts`, `connector-registry-ads.ts`, `official-mcp-profiles.ts`, `oauth-provider-descriptors.ts`, `connector-sync-dispatcher.ts`, and `integration-eligibility.service.ts`.  
+**Date:** 2026-12-15 ICT
+**Source Authority:** Audited directly against `product/src/application/integration/connector-registry.ts`, `connector-registry-ads.ts`, `official-mcp-profiles.ts`, `oauth-provider-descriptors.ts`, `connector-sync-dispatcher.ts`, and `integration-eligibility.service.ts`.
 **Truthful Live Count:** **`0 / 17`** live-verified (`0` `LIVE_READ_VERIFIED`, `0` `OPERATIONALLY_VERIFIED`).
 
 ---

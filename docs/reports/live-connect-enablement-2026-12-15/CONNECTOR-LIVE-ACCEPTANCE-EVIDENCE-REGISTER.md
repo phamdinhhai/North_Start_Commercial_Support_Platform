@@ -1,7 +1,7 @@
 # Connector Live Acceptance Evidence Register (`G-CONNECT-01` .. `G-CONNECT-13`)
 
-**Date:** 2026-12-15 ICT  
-**Truthful Live Verification Count:** **`0 / 17`** (`0` live read-only verified · `0` operationally verified)  
+**Date:** 2026-12-15 ICT
+**Truthful Live Verification Count:** **`0 / 17`** (`0` live read-only verified · `0` operationally verified)
 **Policy:** Loopback fixtures, synthetic emulators, and rendered UI panels are **NEVER** counted as live verification (`G-CONNECT-07`..`G-CONNECT-13` stay `PENDING_OWNER_ACTIVATION` until genuine authorized live execution evidence is recorded).
 
 ---

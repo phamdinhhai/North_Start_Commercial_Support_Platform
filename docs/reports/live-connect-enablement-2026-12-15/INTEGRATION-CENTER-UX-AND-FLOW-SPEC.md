@@ -1,6 +1,6 @@
 # Integration Center UX & Connection Flow Specification
 
-**Date:** 2026-12-15 ICT  
+**Date:** 2026-12-15 ICT
 **Scope:** Eliminating the dead-end disabled experience in North Start's Integration Center (`#/integrations`) while preserving the clean 3-tab SaaS architecture, progressive disclosure, strict RBAC, and zero-secret-leakage contract.
 
 ---

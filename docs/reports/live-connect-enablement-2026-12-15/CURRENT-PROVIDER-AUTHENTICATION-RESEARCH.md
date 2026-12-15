@@ -1,6 +1,6 @@
 # Current Provider Authentication & MCP Research (Revalidated December 2026)
 
-**Date:** 2026-12-15 ICT  
+**Date:** 2026-12-15 ICT
 **Scope:** Revalidation of current official authentication, MCP endpoint, access-tier, and localhost callback policies across all priority external platforms (Google Ads, Meta Ads, Meta Lead Forms, TikTok Ads, Pancake Chat/POS) plus secondary platforms (Zalo OA, Zalo Personal, HubSpot).
 
 ---

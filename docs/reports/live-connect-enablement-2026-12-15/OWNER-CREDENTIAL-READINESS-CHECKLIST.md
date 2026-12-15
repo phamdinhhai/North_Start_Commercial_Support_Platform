@@ -1,6 +1,6 @@
 # Owner Credential Readiness Checklist (Priority Platforms P0-A → P0-E)
 
-**Date:** 2026-12-15 ICT  
+**Date:** 2026-12-15 ICT
 **Security Rule:** **NEVER** paste real tokens, Client Secrets, or PEM keys into chat, Git, or `.env` files committed to the repo. Enter secrets **only** inside North Start's encrypted UI forms (`http://127.0.0.1:3000/v1/app/#/integrations`).
 
 ---

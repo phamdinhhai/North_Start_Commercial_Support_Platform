@@ -1,7 +1,7 @@
 # Scoped Live Read Activation — Consolidated Owner Decision Package
 
-**Date:** 2026-12-15 ICT  
-**Decision Authority:** Product Owner  
+**Date:** 2026-12-15 ICT
+**Decision Authority:** Product Owner
 **Governance Posture Preserved:**
 - **Public Production:** **`NO-GO`** (unchanged)
 - **External Write / Send / Campaign Mutation:** **PROHIBITED** (read-only operations `["read","discover","validate","sync"]` ONLY)
