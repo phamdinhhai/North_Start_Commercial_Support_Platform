@@ -75,6 +75,8 @@ export const RESTORE_TABLES = Object.freeze([
   'ai_model_budget_reservation', 'workflow_governed_action_state',
   // Migration 068: H2 Durable Agent Runtime (AIP-05) & Governed ActionProposal lifecycle (AUT-T03 / AG-06)
   'agent_run', 'agent_step', 'agent_action_proposal',
+  // Migration 069: External Platform V2 Account-First parent accounts, discovered resources & bindings
+  'integration_parent_account', 'integration_discovered_resource', 'integration_resource_binding',
 ]);
 
 export const RESEARCH_CAPTURE_SCOPE = Object.freeze({
