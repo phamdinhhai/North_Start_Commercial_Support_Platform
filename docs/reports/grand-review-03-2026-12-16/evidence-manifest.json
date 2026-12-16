@@ -18,7 +18,7 @@
         "skips": 0,
         "environment": "SYNTH-E2E dedicated PostgreSQL 16 tmpfs",
         "logPath": "C:\\Users\\admin\\AppData\\Local\\Temp\\gr03-final-4c9b5eb-pg-gate.txt",
-        "logSha256": "E9881412B4F825E04C24346E37FB1B505692D464C728C1C4601CBB1CADEAB513"
+        "logSha256": "F610956C98554DA0BA02AD39AFB813D562D702938DCB251AF2D3BC4E51479BCC"
     },
     "aiReplay": {
         "historicalCandidateSha": "6fccf46b6fdb04b47643b5a1fa670940319276aa",

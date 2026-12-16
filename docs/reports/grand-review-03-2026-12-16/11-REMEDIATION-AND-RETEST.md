@@ -12,5 +12,5 @@
 
 Before evidence is immutable. Baseline manifests and failed screenshots remain separate from successor runs. No finding is closed by a source change alone.
 
-Test identities. Historical 6fccf46 frontend and backend builds were independent. The unchanged 87-suite PostgreSQL gate passed 87 suites and 352 tests without skips on a dedicated PostgreSQL 16 tmpfs host for final source 4c9b5eb. The log checkpoint is `C:\Users\admin\AppData\Local\Temp\gr03-final-4c9b5eb-pg-gate.txt` with SHA-256 `E9881412B4F825E04C24346E37FB1B505692D464C728C1C4601CBB1CADEAB513`. The original cold-setup timeout remains retained as environmental negative evidence. No hosted CI, protected merge or production promotion is claimed for the successor.
+Test identities. Historical 6fccf46 frontend and backend builds were independent. The unchanged 87-suite PostgreSQL gate passed 87 suites and 352 tests without skips on a dedicated PostgreSQL 16 tmpfs host for final source 4c9b5eb. The log checkpoint is `C:\Users\admin\AppData\Local\Temp\gr03-final-4c9b5eb-pg-gate.txt` with SHA-256 `F610956C98554DA0BA02AD39AFB813D562D702938DCB251AF2D3BC4E51479BCC`. The original cold-setup timeout remains retained as environmental negative evidence. No hosted CI, protected merge or production promotion is claimed for the successor.
 
