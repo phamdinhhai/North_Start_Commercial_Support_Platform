@@ -16,7 +16,7 @@ import {
   getVisibleNavGroups, matchesNavPath, resolveNavCapabilities, resolveNavPageTitle, type NavIconKey,
 } from '@/design-system/navigation';
 import { formatRoleLabel, type SemanticTone } from '@/design-system/terminology';
-import { subjectLabel, useSession, workspaceDisplayLabel } from '@/providers/north-start';
+import { buildLoginHref, subjectLabel, useSession, workspaceDisplayLabel } from '@/providers/north-start';
 import { UniversalCopilotTrigger } from '@/modules/assist/UniversalCopilotDrawer';
 import { QuickCommandPalette } from './QuickCommandPalette';
 import { useSessionActions } from './useSessionActions';
@@ -210,6 +210,16 @@ function AccountIdentityMenu({
           </div>
 
           <div className="mt-2 flex flex-col gap-1">
+            {session.loginAvailable && (
+              <a
+                href={buildLoginHref('')}
+                role="menuitem"
+                className="flex items-center gap-2 rounded-md px-2.5 py-2 text-xs font-medium text-foreground hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                <Building2 className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
+                Chuyển không gian làm việc
+              </a>
+            )}
             <Link
               to="/settings"
               role="menuitem"

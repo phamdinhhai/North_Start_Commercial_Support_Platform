@@ -36,12 +36,13 @@ describe('R4 browser sessions', () => {
     await f.members.grant({ workspaceId: 'ws-foreign', issuer: config.oidc.issuer, subject: 'other', baseRole: 'admin' });
     const complete = (start: ReturnType<typeof f.service.begin>) => f.service.complete(
       { state: new URL(start.location).searchParams.get('state')!, code: 'workspace-login' },
-      { cookie: pair(start.cookies[0]) },
+      { cookie: `${pair(start.cookies[0])}; ${f.cookie}` },
     );
     const choice = await complete(f.service.begin(undefined, '/v1/app/#/leads'));
     expect(choice.workspaceChoices?.map(item => item.label).sort()).toEqual(['ws-a', 'ws-b']);
     expect(choice.cookies).toHaveLength(1);
     expect(choice.cookies[0]).toContain('north_login=;');
+    expect(f.service.prepare({ cookie: f.cookie }, 'GET')).toEqual({ kind: 'session' });
     expect(JSON.stringify(choice)).not.toContain('verified-test-access');
     expect(JSON.stringify(choice)).not.toContain(f.ctx.userId);
 
@@ -51,6 +52,7 @@ describe('R4 browser sessions', () => {
     expect(returnTo).toBe('/v1/app/#/leads');
     const selected = await complete(f.service.begin(workspace, returnTo));
     expect(selected.location).toBe(config.origin + '/v1/app/#/leads');
+    expect(f.service.prepare({ cookie: f.cookie }, 'GET')).toMatchObject({ code: 'SESSION_EXPIRED' });
     const headers: BrowserHeaders = { cookie: pair(selected.cookies[1]) };
     expect(f.service.prepare(headers, 'GET')).toEqual({ kind: 'session' });
     expect(await f.auth.authenticate(headers)).toMatchObject({ context: { workspaceId: 'ws-b', role: 'viewer' } });

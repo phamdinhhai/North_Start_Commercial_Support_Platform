@@ -1,5 +1,6 @@
 import { Body, Controller, Get, Headers, HttpException, Inject, Optional, Post, Query, Res } from '@nestjs/common';
 import { RouteConfig } from '@nestjs/platform-fastify';
+import { createHash } from 'node:crypto';
 import {
   BROWSER_SESSION,
   BROWSER_SESSION_IDENTITY_RESOLVER,
@@ -26,9 +27,25 @@ function escapeHtml(value: string): string {
     .replaceAll('"', '&quot;').replaceAll("'", '&#39;');
 }
 
+const CHOICE_STYLE = `
+  :root { color-scheme: light; font: 100%/1.5 system-ui, sans-serif; color: #17233b; background: #f5f7fb; }
+  body { min-height: 100svh; margin: 0; padding: 1rem; box-sizing: border-box; display: grid; place-items: center; }
+  main { width: min(100%, 29rem); box-sizing: border-box; padding: clamp(1.25rem, 7vw, 2.5rem); background: #fff;
+    border: 1px solid #dce2ed; border-radius: 1rem; box-shadow: 0 10px 25px #17233b12; overflow-wrap: anywhere; }
+  .brand { color: #2457d6; font-weight: 750; }
+  h1 { font-size: 1.5rem; line-height: 1.2; }
+  p { color: #475569; }
+  ul { list-style: none; padding: 0; margin: 1.25rem 0; display: grid; gap: .5rem; }
+  a { color: #1946ba; }
+  li a { display: block; padding: .625rem .875rem; font-weight: 600; background: #eef4ff; border-radius: .5rem; }
+  a:focus-visible { outline: 2px solid #2457d6; outline-offset: 3px; }
+`;
+const CHOICE_STYLE_HASH = createHash('sha256').update(CHOICE_STYLE).digest('base64');
+
 function workspaceChoicePage(choices: readonly BrowserWorkspaceChoice[]): string {
   const options = choices.map(choice => `<li><a href="${escapeHtml(choice.loginPath)}">${escapeHtml(choice.label)}</a></li>`);
-  return `<!doctype html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Chọn không gian làm việc | North Start</title></head><body><main>
+  return `<!doctype html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Chọn không gian làm việc | North Start</title><style>${CHOICE_STYLE}</style></head><body><main>
+    <div class="brand">North Start</div>
     <h1>Chọn không gian làm việc</h1>
     <p>Chọn một không gian bạn có quyền truy cập để tiếp tục vào North Start.</p>
     <ul>${options.join('')}</ul>
@@ -72,7 +89,7 @@ export class BrowserSessionController {
       const result = await this.sessions.complete(query, headers);
       if (!result.workspaceChoices) return this.redirect(reply, result);
       return reply.header('Cache-Control', 'no-store').header('Referrer-Policy', 'no-referrer')
-        .header('Content-Security-Policy', "default-src 'none'; frame-ancestors 'none'; base-uri 'none'")
+        .header('Content-Security-Policy', `default-src 'none'; style-src 'sha256-${CHOICE_STYLE_HASH}'; frame-ancestors 'none'; base-uri 'none'`)
         .header('Content-Type', 'text/html; charset=utf-8').header('Set-Cookie', result.cookies)
         .code(200).send(workspaceChoicePage(result.workspaceChoices));
     } catch (error) { throw this.failure(error); }
