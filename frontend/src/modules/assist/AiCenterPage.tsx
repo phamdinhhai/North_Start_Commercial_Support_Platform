@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Bot, ChevronDown, ChevronRight, ClipboardCheck, History, Play, RefreshCw, ShieldAlert, ShieldCheck, Sliders } from 'lucide-react';
+import { Bot, ChevronDown, ChevronRight, ClipboardCheck, History, Play, RefreshCw, ShieldAlert, ShieldCheck, Sliders, Sparkles } from 'lucide-react';
 import { Link } from 'react-router';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -20,8 +20,9 @@ import type {
 } from '@/api/ai-center-types';
 import { AiCenterProposalInbox } from './AiCenterProposalInbox';
 import { AiGatewayAndOpsPanel } from './AiGatewayAndOpsPanel';
+import { AiWorkspaceConversationView } from './AiWorkspaceConversationView';
 
-type AiCenterTab = 'catalog' | 'proposals' | 'runs' | 'governance';
+type AiCenterTab = 'workspace' | 'catalog' | 'proposals' | 'runs' | 'governance';
 
 const GENERATION_MODE_LABELS: Readonly<Record<CopilotGenerationMode, string>> = {
   DETERMINISTIC_RULES: 'DETERMINISTIC_RULES · Quy tắc xác định (Model tắt)',
@@ -43,16 +44,20 @@ const RUN_STATUS_LABELS: Readonly<Record<AgentRunRecord['status'], string>> = {
   cancelled: 'Đã hủy',
 };
 
-/** H2 AI Center (`AIP-05` Durable Agent Runtime + `AUT-T03` / `AG-06` Proposal Inbox + Model Governance). */
+/**
+ * PDX-05 First-Class AI Workspace + H2 AI Workforce Administration (AIP-05 / AUT-T03 / AG-06).
+ * Separates daily user AI Workspace threads/artifacts from advanced Agent Catalog & Model Governance.
+ */
 export function AiCenterPage() {
   const { session, generation } = useSession();
   const userRole = (session.context?.role ?? 'viewer') as AgentAllowedRole;
   const canViewRuns = NorthStartPermissionProvider.canIntake(session);
 
-  const [tab, setTab] = useState<AiCenterTab>('catalog');
+  const [tab, setTab] = useState<AiCenterTab>('workspace');
   const [agents, setAgents] = useState<AgentCatalogEntry[]>([]);
   const [generationMode, setGenerationMode] = useState<CopilotGenerationMode>('DETERMINISTIC_RULES');
   const [runs, setRuns] = useState<AgentRunRecord[]>([]);
+  const [pendingProposals, setPendingProposals] = useState(0);
   const [loadingCatalog, setLoadingCatalog] = useState(true);
   const [loadingRuns, setLoadingRuns] = useState(canViewRuns);
   const [error, setError] = useState('');
@@ -82,8 +87,14 @@ export function AiCenterPage() {
           redirectOnForbidden: false,
         })
       : Promise.resolve<AgentRunsListResponse>({ items: [] });
+    const propsReq = canViewRuns
+      ? northStart.request<{ items?: Array<{ status?: string }> }>('/v1/ai-center/proposals', {
+          signal: controller.signal,
+          redirectOnForbidden: false,
+        })
+      : Promise.resolve<{ items?: Array<{ status?: string }> }>({ items: [] });
 
-    Promise.allSettled([catalogReq, runsReq]).then(([catalogRes, runsRes]) => {
+    Promise.allSettled([catalogReq, runsReq, propsReq]).then(([catalogRes, runsRes, propsRes]) => {
       if (token !== epochRef.current || ticket !== northStart.generation) return;
       if (catalogRes.status === 'fulfilled') {
         const list = [...(catalogRes.value.items ?? [])];
@@ -96,6 +107,10 @@ export function AiCenterPage() {
         setRuns([...(runsRes.value.items ?? [])]);
       } else if (runsRes.reason?.name !== 'AbortError' && catalogRes.status === 'fulfilled') {
         setError(runsRes.reason?.message || 'Không thể tải lịch sử chạy bền vững.');
+      }
+      if (propsRes.status === 'fulfilled') {
+        const items = propsRes.value.items ?? [];
+        setPendingProposals(items.filter((p) => (p.status ?? 'pending') === 'pending').length);
       }
       setLoadingCatalog(false);
       setLoadingRuns(false);
@@ -155,25 +170,36 @@ export function AiCenterPage() {
   }
 
   return (
-    <div className="space-y-5" data-testid="ai-center-page">
+    <div className="space-y-4" data-testid="ai-center-page">
       <PageHeader
-        eyebrow={`Trung tâm AI & Tác vụ · Vai trò ${roleLabel(userRole)}`}
-        title="Trung tâm AI & Tác vụ (AI Center)"
-        description="Điều phối Agent bền vững (AIP-05), hộp thư duyệt đề xuất hành động (AUT-T03 / AG-06) và giám sát chế độ thực thi trung thực theo I-03 Draft-Only."
+        title="AI Workspace"
+        description="Trợ lý thương mại theo ngữ cảnh · Bảng phân tích có dẫn chứng, hộp thư duyệt đề xuất và quản trị Agent."
         meta={
           <div className="flex flex-wrap items-center gap-1.5">
-            <Badge variant="outline" className="border-amber-300 bg-amber-50 text-[11px] text-amber-950">
+            <Badge variant="outline" className="border-amber-200 bg-amber-50 text-[11px] text-amber-900">
               <ShieldAlert className="mr-1 size-3" aria-hidden="true" /> I-03 Chỉ đề xuất · Không tự gửi
             </Badge>
-            <Badge variant="outline" className="font-mono text-[11px]" data-testid="ai-center-execution-mode">
+            <Badge variant="outline" className="text-[11px]" data-testid="ai-center-execution-mode">
               {GENERATION_MODE_LABELS[generationMode]}
             </Badge>
           </div>
         }
         actions={
-          <Button type="button" size="sm" variant="outline" onClick={() => setRefreshSignal((v) => v + 1)}>
-            <RefreshCw className="mr-1.5 size-3.5" aria-hidden="true" /> Làm mới
-          </Button>
+          <div className="flex items-center gap-2">
+            <Button
+              type="button"
+              size="sm"
+              variant={tab === 'governance' || tab === 'catalog' ? 'default' : 'outline'}
+              className="h-8 text-xs"
+              onClick={() => setTab(tab === 'workspace' ? 'catalog' : 'workspace')}
+            >
+              <Sliders className="mr-1.5 size-3.5" aria-hidden="true" />
+              {tab === 'workspace' ? 'Quản trị AI' : 'Về AI Workspace'}
+            </Button>
+            <Button type="button" size="sm" variant="outline" className="h-8 text-xs" onClick={() => setRefreshSignal((v) => v + 1)}>
+              <RefreshCw className="mr-1.5 size-3.5" aria-hidden="true" /> Làm mới
+            </Button>
+          </div>
         }
       />
 
@@ -185,20 +211,32 @@ export function AiCenterPage() {
       )}
 
       <Tabs value={tab} onValueChange={(value) => setTab(value as AiCenterTab)}>
-        <TabsList className="mb-4 flex-wrap" aria-label="Danh mục Trung tâm AI">
+        <TabsList className="mb-3 flex-wrap" aria-label="Danh mục AI Workspace và Quản trị AI">
+          <TabsTrigger value="workspace" data-testid="ai-center-tab-workspace">
+            <Sparkles className="mr-1.5 size-4" aria-hidden="true" /> AI Workspace
+          </TabsTrigger>
+          <TabsTrigger value="proposals" data-testid="ai-center-tab-proposals">
+            <ClipboardCheck className="mr-1.5 size-4" aria-hidden="true" /> Đề xuất chờ duyệt ({pendingProposals})
+          </TabsTrigger>
+          <TabsTrigger value="runs" data-testid="ai-center-tab-runs">
+            <History className="mr-1.5 size-4" aria-hidden="true" /> Lịch sử chạy ({runs.length})
+          </TabsTrigger>
           <TabsTrigger value="catalog" data-testid="ai-center-tab-catalog">
             <Bot className="mr-1.5 size-4" aria-hidden="true" /> Danh mục Agent
           </TabsTrigger>
-          <TabsTrigger value="proposals" data-testid="ai-center-tab-proposals">
-            <ClipboardCheck className="mr-1.5 size-4" aria-hidden="true" /> Hộp thư duyệt đề xuất (AUT-T03 / AG-06)
-          </TabsTrigger>
-          <TabsTrigger value="runs" data-testid="ai-center-tab-runs">
-            <History className="mr-1.5 size-4" aria-hidden="true" /> Lịch sử chạy bền vững
-          </TabsTrigger>
           <TabsTrigger value="governance" data-testid="ai-center-tab-governance">
-            <Sliders className="mr-1.5 size-4" aria-hidden="true" /> Quản trị Model & Đánh giá
+            <Sliders className="mr-1.5 size-4" aria-hidden="true" /> Quản trị Model
           </TabsTrigger>
         </TabsList>
+
+        <TabsContent value="workspace">
+          <AiWorkspaceConversationView
+            activeRunsCount={runs.length}
+            pendingProposalsCount={pendingProposals}
+            onOpenRuns={() => setTab('runs')}
+            onOpenProposals={() => setTab('proposals')}
+          />
+        </TabsContent>
 
         <TabsContent value="catalog">
           {loadingCatalog ? (
@@ -221,7 +259,6 @@ export function AiCenterPage() {
                           <Badge variant="outline" className="font-mono text-[10px]">{agent.agentId}</Badge>
                           <Badge variant="secondary" className="font-mono text-[10px]">v{agent.version}</Badge>
                           <Badge variant="outline" className="font-mono text-[10px]">{agent.effectClass}</Badge>
-                          <Badge variant="outline" className="border-amber-300 bg-amber-50 text-[10px] text-amber-950">I-03</Badge>
                         </div>
                       </div>
                       {runnable ? (
@@ -260,7 +297,7 @@ export function AiCenterPage() {
         <TabsContent value="runs">
           <Card data-testid="ai-center-runs-card">
             <CardHeader>
-              <CardTitle className="text-base">Lịch sử chạy bền vững (Durable Runs · AIP-05)</CardTitle>
+              <CardTitle className="text-base">Lịch sử chạy bền vững</CardTitle>
             </CardHeader>
             <CardContent className="space-y-2.5 text-xs">
               {!canViewRuns ? (
@@ -271,7 +308,7 @@ export function AiCenterPage() {
                 <p className="py-3 text-muted-foreground">Đang tải lịch sử chạy…</p>
               ) : runs.length === 0 ? (
                 <EmptyState title="Chưa có phiên chạy bền vững nào">
-                  Khởi chạy AG-06 Sales Daily Brief hoặc một Agent từ Danh mục Agent để xem nhật ký từng bước.
+                  Khởi chạy một Agent từ Danh mục Agent để xem nhật ký từng bước.
                 </EmptyState>
               ) : (
                 <ul className="space-y-2" data-testid="ai-center-runs-list">
@@ -287,7 +324,6 @@ export function AiCenterPage() {
                               <Badge variant={run.status === 'completed' ? 'secondary' : 'outline'} className="text-[10px]">
                                 {RUN_STATUS_LABELS[run.status]}
                               </Badge>
-                              <Badge variant="outline" className="font-mono text-[10px]">{run.generationMode}</Badge>
                               <Badge variant="outline" className="text-[10px]">{run.stepCount} bước</Badge>
                             </div>
                             <p className="text-[11px] text-muted-foreground">
@@ -330,39 +366,38 @@ export function AiCenterPage() {
 
         <TabsContent value="governance">
           <div className="space-y-4">
-          <AiGatewayAndOpsPanel revision={refreshSignal} />
-          <div className="grid gap-3 md:grid-cols-2" data-testid="ai-center-governance-panel">
-            <Card>
-              <CardHeader>
-                <CardTitle className="flex items-center gap-2 text-sm">
-                  <ShieldCheck className="size-4 text-teal-700" aria-hidden="true" />
-                  Tư thế thực thi Model & Bảo mật (MODEL_PROVIDER_MODE)
-                </CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-2 text-xs text-muted-foreground">
-                <p>Chế độ thực thi: <Badge variant="outline" className="font-mono text-[10px]">{generationMode}</Badge></p>
-                <p>Runtime (<span className="font-mono">MODEL_PROVIDER_MODE</span>): <span className="font-mono text-foreground">{session.runtime?.providerExecutionMode ?? generationMode}</span></p>
-                <p>Phân loại dữ liệu: <span className="font-mono text-foreground">{session.runtime?.dataClassification ?? 'UNKNOWN'}</span> · Triển khai: <span className="font-mono text-foreground">{session.runtime?.deploymentMode ?? 'UNKNOWN'}</span></p>
-                <p className="rounded-md border border-amber-200 bg-amber-50/70 p-2 text-amber-950">
-                  Nguyên tắc I-03: Agent chỉ sinh đề xuất/bản nháp; khóa API nhà cung cấp model không bao giờ lưu trên trình duyệt.
-                </p>
-              </CardContent>
-            </Card>
-            <Card>
-              <CardHeader>
-                <CardTitle className="text-sm">Đánh giá chất lượng & Nguồn tri thức (EVAL-01 · EVAL-02)</CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-2 text-xs text-muted-foreground">
-                <p><span className="font-semibold text-foreground">EVAL-01 (140 cases):</span> Bộ 140 tình huống phân tách dev/holdout đo trích xuất nhu cầu, rào cản và an toàn I-03.</p>
-                <p><span className="font-semibold text-foreground">EVAL-02 (Locked QA Corpus):</span> Bộ câu hỏi kiểm chuẩn đã khóa SHA-256 kiểm thử hồi quy chất lượng dẫn nguồn Kho tri thức.</p>
-                <p><span className="font-semibold text-foreground">EVAL-03 (Commercial Reliability &amp; Gate):</span> Kiểm định Evidence Sufficiency Gate, AI Model Gateway, Kill-Switch hợp nhất và Universal Copilot.</p>
-                <div className="flex flex-wrap gap-3 pt-1">
-                  <Link to="/knowledge" className="font-medium text-primary hover:underline">Mở Kho tri thức (/knowledge) →</Link>
-                  <Link to="/operations" className="font-medium text-primary hover:underline">Mở Điều hành & SLA (/operations) →</Link>
-                </div>
-              </CardContent>
-            </Card>
-          </div>
+            <AiGatewayAndOpsPanel revision={refreshSignal} />
+            <div className="grid gap-3 md:grid-cols-2" data-testid="ai-center-governance-panel">
+              <Card>
+                <CardHeader>
+                  <CardTitle className="flex items-center gap-2 text-sm">
+                    <ShieldCheck className="size-4 text-teal-700" aria-hidden="true" />
+                    Tư thế thực thi Model & Bảo mật (MODEL_PROVIDER_MODE)
+                  </CardTitle>
+                </CardHeader>
+                <CardContent className="space-y-2 text-xs text-muted-foreground">
+                  <p>Chế độ thực thi: <Badge variant="outline" className="font-mono text-[10px]">{generationMode}</Badge></p>
+                  <p>Runtime (<span className="font-mono">MODEL_PROVIDER_MODE</span>): <span className="font-mono text-foreground">{session.runtime?.providerExecutionMode ?? generationMode}</span></p>
+                  <p>Phân loại dữ liệu: <span className="font-mono text-foreground">{session.runtime?.dataClassification ?? 'UNKNOWN'}</span></p>
+                  <p className="rounded-md border border-amber-200 bg-amber-50/70 p-2 text-amber-950">
+                    Nguyên tắc I-03: Agent chỉ sinh đề xuất/bản nháp; khóa API nhà cung cấp model không bao giờ lưu trên trình duyệt.
+                  </p>
+                </CardContent>
+              </Card>
+              <Card>
+                <CardHeader>
+                  <CardTitle className="text-sm">Đánh giá chất lượng & Nguồn tri thức (EVAL-01 · EVAL-02)</CardTitle>
+                </CardHeader>
+                <CardContent className="space-y-2 text-xs text-muted-foreground">
+                  <p><span className="font-semibold text-foreground">EVAL-01 (140 cases):</span> Đánh giá trích xuất nhu cầu, rào cản và an toàn I-03.</p>
+                  <p><span className="font-semibold text-foreground">EVAL-02 (Locked QA Corpus):</span> Kiểm thử hồi quy chất lượng dẫn nguồn Kho tri thức.</p>
+                  <div className="flex flex-wrap gap-3 pt-1">
+                    <Link to="/knowledge" className="font-medium text-primary hover:underline">Mở Kho tri thức →</Link>
+                    <Link to="/operations" className="font-medium text-primary hover:underline">Mở Tự động hóa & SLA →</Link>
+                  </div>
+                </CardContent>
+              </Card>
+            </div>
           </div>
         </TabsContent>
       </Tabs>

@@ -1,9 +1,10 @@
-import { useEffect, useRef, useState } from 'react';
-import { Database, ExternalLink, LockKeyhole, RefreshCw, ShieldCheck } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { ExternalLink, LockKeyhole, MessageSquareText, RefreshCw, Search, ShieldCheck, UserRound } from 'lucide-react';
 import { Link } from 'react-router';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
+import { AiIntelligenceBanner } from '@/design-system/pdx-primitives';
 import { northStart, useSession } from '@/providers/north-start';
 import {
   buildProtectedConversationContextPath,
@@ -15,6 +16,18 @@ import {
 import { InboxLeadIntakeDrawer } from './InboxLeadIntakeDrawer';
 import { AiCopilotPanel } from '@/modules/assist/AiCopilotPanel';
 
+type QueueFilter = 'all' | 'unlinked';
+
+function providerShortLabel(provider?: string | null): string {
+  switch ((provider ?? '').toLowerCase()) {
+    case 'pancake_chat': return 'Pancake';
+    case 'meta_lead_ads':
+    case 'meta_ads': return 'Meta';
+    case 'tiktok_ads': return 'TikTok';
+    default: return provider || 'Nguồn ngoài';
+  }
+}
+
 export function NativeConversationPanel() {
   const { generation } = useSession();
   const [items, setItems] = useState<ProtectedConversationItem[]>([]);
@@ -22,6 +35,11 @@ export function NativeConversationPanel() {
   const [error, setError] = useState('');
   const [cursor, setCursor] = useState<string | null>(null);
   const [hasMore, setHasMore] = useState(false);
+
+  const [queueSearch, setQueueSearch] = useState('');
+  const [queueFilter, setQueueFilter] = useState<QueueFilter>('all');
+  const [internalDraft, setInternalDraft] = useState('');
+  const [draftSavedNotice, setDraftSavedNotice] = useState('');
 
   const [selectedCanonicalId, setSelectedCanonicalId] = useState<string | null>(null);
   const [contextData, setContextData] = useState<ProtectedConversationContextResponse | null>(null);
@@ -43,9 +61,7 @@ export function NativeConversationPanel() {
     const token = ++listEpoch.current;
     setLoading(true);
     setError('');
-    if (!next) {
-      resetProtectedContext();
-    }
+    if (!next) resetProtectedContext();
     try {
       const q = new URLSearchParams({ limit: '50' });
       if (next) q.set('cursor', next);
@@ -54,9 +70,13 @@ export function NativeConversationPanel() {
         { redirectOnForbidden: false },
       );
       if (token !== listEpoch.current) return;
-      setItems(next ? prev => [...prev, ...page.items] : page.items);
+      const incoming = Array.isArray(page.items) ? page.items : [];
+      setItems(next ? prev => [...prev, ...incoming] : incoming);
       setCursor(page.nextCursor);
       setHasMore(Boolean(page.nextCursor));
+      if (!next && incoming.length > 0) {
+        setSelectedCanonicalId(incoming[0].canonicalId);
+      }
     } catch (e: unknown) {
       if (token === listEpoch.current) {
         const status = e && typeof e === 'object' && 'status' in e ? e.status : undefined;
@@ -84,6 +104,7 @@ export function NativeConversationPanel() {
     setContextData(null);
     setContextError('');
     setContextLoading(true);
+    setDraftSavedNotice('');
     try {
       const path = buildProtectedConversationContextPath({
         conversationId: target.conversationId,
@@ -139,242 +160,219 @@ export function NativeConversationPanel() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [selectedCanonicalId, contextLoading, contextError, contextData]);
 
+  const filteredItems = useMemo(() => {
+    const q = queueSearch.trim().toLowerCase();
+    return items.filter(item => {
+      if (queueFilter === 'unlinked' && item.associatedLeads?.length) return false;
+      if (!q) return true;
+      const hay = [
+        item.conversationId,
+        item.provider,
+        ...(item.messages ?? []).map(m => m.utterance ?? ''),
+        ...(item.associatedLeads ?? []).map(l => l.displayName ?? ''),
+      ].join(' ').toLowerCase();
+      return hay.includes(q);
+    });
+  }, [items, queueSearch, queueFilter]);
+
+  const selectedItem = items.find(i => i.canonicalId === selectedCanonicalId) ?? filteredItems[0] ?? null;
   const contextItem = contextData?.item ?? null;
+  const displayMessages = contextError ? [] : (contextItem?.messages ?? selectedItem?.messages ?? []);
+  const activeLeads = contextError ? [] : (contextItem?.associatedLeads ?? selectedItem?.associatedLeads ?? []);
+  const activeTitle = activeLeads[0]?.displayName || selectedItem?.conversationId || 'Chọn hội thoại';
 
   return (
-    <Card>
-      <CardHeader className="flex-row flex-wrap items-center justify-between gap-2">
-        <CardTitle className="flex items-center gap-2 text-base">
-          <Database className="size-4" />
-          Hội thoại đã lưu
-        </CardTitle>
-        <Button size="sm" variant="outline" onClick={() => void load()} disabled={loading}>
-          <RefreshCw className={loading ? 'mr-2 size-4 animate-spin' : 'mr-2 size-4'} />
-          Làm mới
-        </Button>
-      </CardHeader>
-      <CardContent aria-busy={loading}>
-        <p className="mb-4 text-sm text-muted-foreground">
-          Xem hội thoại và bản ghi nguồn trong phạm vi bạn có quyền truy cập.
+    <div className="space-y-3" data-testid="inbox-three-pane-workbench">
+      {error && (
+        <p role="alert" className="rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">
+          {error}
         </p>
-        {error ? (
-          <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-800">
-            {error}
-          </p>
-        ) : !items.length ? (
-          <p role="status" aria-live="polite" className="py-10 text-center text-sm text-muted-foreground">
-            {loading ? 'Đang tải hội thoại…' : 'Chưa có hội thoại trong phạm vi bạn có quyền truy cập.'}
-          </p>
-        ) : (
-          <>
-            <div className="grid gap-4 lg:grid-cols-2">
-              {items.map(item => {
-                const isSelected = selectedCanonicalId === item.canonicalId;
+      )}
+
+      {/* W03 3-Pane Omnichannel Workbench */}
+      <div className="grid gap-4 lg:grid-cols-12" aria-busy={loading}>
+        {/* Left Pane: Conversation Queue */}
+        <section className="flex flex-col rounded-xl border border-border bg-card p-3.5 shadow-xs lg:col-span-3" aria-label="Danh sách hội thoại">
+          <div className="flex items-center justify-between gap-2 pb-2.5">
+            <h2 className="text-sm font-semibold text-[#17233B]">Hội thoại ({filteredItems.length})</h2>
+            <Button size="icon" variant="ghost" className="size-7" aria-label="Làm mới danh sách hội thoại" onClick={() => void load()} disabled={loading}>
+              <RefreshCw className={`size-3.5 ${loading ? 'animate-spin' : ''}`} />
+            </Button>
+          </div>
+          <div className="relative mb-2.5">
+            <Search className="absolute left-2.5 top-2.5 size-3.5 text-muted-foreground" />
+            <Input
+              type="search"
+              value={queueSearch}
+              onChange={e => setQueueSearch(e.target.value)}
+              placeholder="Tìm hội thoại…"
+              aria-label="Tìm hội thoại"
+              className="h-8 pl-8 text-xs"
+            />
+          </div>
+          <div className="mb-2.5 flex gap-3 border-b border-border text-xs">
+            <button
+              type="button"
+              onClick={() => setQueueFilter('all')}
+              className={`border-b-2 pb-1.5 font-medium ${queueFilter === 'all' ? 'border-[#2457D6] text-[#2457D6]' : 'border-transparent text-muted-foreground hover:text-foreground'}`}
+            >
+              Tất cả
+            </button>
+            <button
+              type="button"
+              onClick={() => setQueueFilter('unlinked')}
+              className={`border-b-2 pb-1.5 font-medium ${queueFilter === 'unlinked' ? 'border-[#2457D6] text-[#2457D6]' : 'border-transparent text-muted-foreground hover:text-foreground'}`}
+            >
+              Chưa gắn Lead
+            </button>
+          </div>
+
+          {!filteredItems.length ? (
+            <p role="status" className="py-8 text-center text-xs text-muted-foreground">
+              {loading ? 'Đang tải hội thoại…' : 'Chưa có hội thoại trong phạm vi truy cập.'}
+            </p>
+          ) : (
+            <ul className="space-y-1.5 overflow-y-auto max-h-[540px]">
+              {filteredItems.map(item => {
+                const isSelected = selectedItem?.canonicalId === item.canonicalId;
+                const leadName = item.associatedLeads?.[0]?.displayName || item.conversationId;
+                const preview = item.messages?.[item.messages.length - 1]?.utterance || 'Chưa có nội dung trích đoạn';
                 return (
-                  <article
-                    key={item.canonicalId}
-                    className={`min-w-0 rounded-xl border p-4 ${isSelected ? 'border-primary bg-primary/5' : ''}`}
-                  >
-                    <div className="flex flex-wrap items-start justify-between gap-3">
-                      <div className="min-w-0 break-words">
-                        <h3 className="font-semibold">{item.conversationId}</h3>
-                        <p className="mt-1 text-xs text-muted-foreground">
-                          {item.provider ?? 'UNKNOWN'} · Trang {item.pageId ?? 'UNKNOWN'}
-                        </p>
-                      </div>
-                      <div className="flex flex-wrap items-center gap-2">
-                        <Badge variant="outline">{item.verification}</Badge>
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant={isSelected ? 'default' : 'outline'}
-                          aria-pressed={isSelected}
-                          disabled={contextLoading && isSelected}
-                          data-testid={`inspect-protected-context-${item.conversationId}`}
-                          onClick={() => void openProtectedContext(item)}
-                        >
-                          {contextLoading && isSelected ? 'Đang đọc…' : 'Ngữ cảnh được bảo vệ'}
-                        </Button>
-                      </div>
-                    </div>
-                    <div className="mt-4 space-y-2">
-                      {item.messages.map((m, i) => (
-                        <div key={`${m.receiptId}-${i}`} className="rounded-lg bg-muted/50 p-3 text-sm">
-                          <p className="whitespace-pre-wrap break-words">{m.utterance ?? 'Bản ghi không có nội dung tin nhắn.'}</p>
-                          <p className="mt-2 text-[11px] text-muted-foreground">
-                            {m.speaker} · {m.observedAt} · {m.completeness}
-                          </p>
-                        </div>
-                      ))}
-                    </div>
-                    <p className="mt-4 flex items-center gap-2 text-xs text-muted-foreground">
-                      <ShieldCheck className="size-3.5" />
-                      Authority UNVERIFIED · completeness UNKNOWN
-                    </p>
-                    <div className="mt-4 border-t pt-3" data-testid="conversation-leads">
-                      <p className="text-xs font-semibold text-muted-foreground">Lead được phép truy cập</p>
-                      {item.associatedLeads?.length ? (
-                        <div className="mt-2 space-y-1">
-                          {item.associatedLeads.map(lead => (
-                            <Link
-                              key={lead.leadId}
-                              to={`/leads/${encodeURIComponent(lead.leadId)}/show`}
-                              className="flex items-center justify-between rounded-md border px-2 py-1.5 text-sm hover:bg-muted"
-                              data-testid={`conversation-lead-${lead.leadId}`}
-                            >
-                              <span className="truncate">{lead.displayName ?? lead.leadId}</span>
-                              <ExternalLink className="size-3.5 shrink-0" />
-                            </Link>
-                          ))}
-                        </div>
-                      ) : (
-                        <p className="mt-1 text-xs text-muted-foreground">
-                          {item.associationState === 'partial'
-                            ? 'Chỉ hiển thị Lead trong phạm vi bạn được phép truy cập.'
-                            : 'Chưa có liên kết Lead đã xác nhận trong phạm vi bạn được phép truy cập.'}
-                        </p>
-                      )}
-                    </div>
-                    <p className="mt-2 text-xs text-amber-700">
-                      Hiển thị tối đa {item.messageHistoryLimit ?? 100} bản ghi mỗi hội thoại; completeness
-                      vẫn UNKNOWN và{' '}
-                      {item.messageHistoryTruncated
-                        ? 'còn bản ghi chưa hiển thị.'
-                        : 'chưa chứng minh là toàn bộ lịch sử.'}
-                    </p>
-                  </article>
+                  <li key={item.canonicalId}>
+                    <button
+                      type="button"
+                      onClick={() => void openProtectedContext(item)}
+                      data-testid={`inspect-protected-context-${item.conversationId}`}
+                      aria-pressed={isSelected}
+                      className={`w-full rounded-lg border px-3 py-2.5 text-left transition-colors ${
+                        isSelected
+                          ? 'border-[#2457D6]/40 bg-[#EEF4FF] text-[#17233B]'
+                          : 'border-transparent hover:bg-muted/40'
+                      }`}
+                    >
+                      <p className="truncate text-xs font-semibold text-[#17233B]">{leadName}</p>
+                      <p className="mt-0.5 line-clamp-1 text-xs text-muted-foreground">{preview}</p>
+                      <p className="mt-1 text-[11px] text-muted-foreground">
+                        {providerShortLabel(item.provider)} · {item.messages?.[item.messages.length - 1]?.observedAt?.slice(11, 16) || 'Đã đồng bộ'}
+                      </p>
+                    </button>
+                  </li>
                 );
               })}
-            </div>
-            {hasMore && (
-              <Button className="mt-5" variant="outline" onClick={() => void load(cursor)} disabled={loading}>
-                {loading ? 'Đang tải…' : 'Tải thêm hội thoại'}
-              </Button>
-            )}
-          </>
-        )}
+            </ul>
+          )}
 
-        {(selectedCanonicalId || contextLoading || contextError || contextItem) && (
-          <section
-            className="mt-6 rounded-xl border bg-muted/20 p-4"
-            aria-label="Ngữ cảnh hội thoại được bảo vệ"
-            data-testid="protected-conversation-context"
-          >
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b pb-3">
+          {hasMore && (
+            <Button className="mt-3 h-8 text-xs" variant="outline" onClick={() => void load(cursor)} disabled={loading}>
+              {loading ? 'Đang tải…' : 'Tải thêm hội thoại'}
+            </Button>
+          )}
+        </section>
+
+        {/* Center Pane: Synced Read-Only Thread + AI Suggestion + Explicit Internal Note Box */}
+        <section
+          className="flex flex-col justify-between rounded-xl border border-border bg-card p-4 shadow-xs lg:col-span-6"
+          aria-label="Ngữ cảnh hội thoại được bảo vệ"
+          data-testid="protected-conversation-context"
+        >
+          {!selectedItem ? (
+            <div className="grid min-h-80 place-items-center text-center text-xs text-muted-foreground">
               <div>
-                <h3 className="flex items-center gap-2 text-sm font-semibold">
-                  <LockKeyhole className="size-4" />
-                  Ngữ cảnh hội thoại được bảo vệ (chỉ đọc)
-                </h3>
-                <p className="mt-1 text-xs text-muted-foreground">
-                  Chỉ hiển thị nội dung bạn có quyền đọc trong không gian làm việc hiện tại.
-                </p>
-              </div>
-              <div className="flex items-center gap-2">
-                <Badge variant="outline">Chỉ đọc · Gửi tin bị khóa</Badge>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="ghost"
-                  aria-label="Đóng ngữ cảnh hội thoại được bảo vệ"
-                  onClick={resetProtectedContext}
-                >
-                  Đóng
-                </Button>
+                <MessageSquareText className="mx-auto mb-2 size-7 text-muted-foreground/60" />
+                Chọn một hội thoại ở cột trái để đọc nội dung đã đồng bộ.
               </div>
             </div>
-
-            {contextLoading && (
-              <p role="status" aria-live="polite" className="mt-4 text-sm text-muted-foreground">
-                Đang đọc ngữ cảnh hội thoại theo quyền hiện tại…
-              </p>
-            )}
-
-            {contextError && (
-              <p role="alert" className="mt-4 rounded-lg bg-red-50 p-3 text-sm text-red-800">
-                {contextError}
-              </p>
-            )}
-
-            {contextItem && contextData && (
-              <div className="mt-4 space-y-4">
-                <dl className="grid gap-3 text-xs sm:grid-cols-2 lg:grid-cols-3">
-                  <div>
-                    <dt className="text-muted-foreground">Conversation ID</dt>
-                    <dd className="mt-1 break-all font-medium">{contextItem.conversationId}</dd>
-                  </div>
-                  <div>
-                    <dt className="text-muted-foreground">Provider / Page</dt>
-                    <dd className="mt-1 break-all font-medium">
-                      {contextItem.provider ?? 'UNKNOWN'} · {contextItem.pageId ?? 'UNKNOWN'}
-                    </dd>
-                  </div>
-                  <div>
-                    <dt className="text-muted-foreground">Connection ID</dt>
-                    <dd className="mt-1 break-all font-medium">{contextItem.connectionId}</dd>
-                  </div>
-                  <div>
-                    <dt className="text-muted-foreground">Provenance</dt>
-                    <dd className="mt-1 font-medium">
-                      verification {contextData.verification} · completeness {contextData.completeness}
-                    </dd>
-                  </div>
-                  <div>
-                    <dt className="text-muted-foreground">Customer / Sender identity</dt>
-                    <dd className="mt-1 font-medium">UNKNOWN (không suy diễn danh tính từ receipt)</dd>
-                  </div>
-                  <div>
-                    <dt className="text-muted-foreground">Liên kết Lead trong phạm vi được phép</dt>
-                    <dd className="mt-1 font-medium">
-                      {contextItem.associatedLeads?.length
-                        ? `${contextItem.associatedLeads.length} Lead được phép truy cập`
-                        : contextItem.associationState === 'partial'
-                          ? 'Chỉ hiển thị Lead trong phạm vi được phép'
-                          : 'UNKNOWN / chưa có liên kết được xác nhận trong phạm vi'}
-                    </dd>
-                  </div>
-                </dl>
-
-                <div className="space-y-2" data-testid="protected-conversation-messages">
-                  <p className="text-xs font-semibold text-muted-foreground">
-                    Quan sát hội thoại ({contextItem.messages.length} bản ghi)
+          ) : (
+            <div className="space-y-4">
+              <div className="flex flex-wrap items-start justify-between gap-2 border-b border-border pb-3">
+                <div>
+                  <h3 className="text-base font-semibold text-[#17233B]">{activeTitle}</h3>
+                  <p className="text-xs text-muted-foreground">
+                    Hội thoại đã đồng bộ · chỉ đọc · {providerShortLabel(selectedItem.provider)} · Trang {selectedItem.pageId ?? 'UNKNOWN'}
                   </p>
-                  {contextItem.messages.map((message, index) => (
-                    <div key={`${message.receiptId}-${index}`} className="rounded-lg border bg-background p-3 text-sm">
-                      <p className="whitespace-pre-wrap">
-                        {message.utterance ?? 'Bản ghi không có nội dung tin nhắn.'}
-                      </p>
-                      <p className="mt-2 break-all text-[11px] text-muted-foreground">
-                        Người nói theo bản ghi: {message.speaker} · Thời điểm ghi nhận: {message.observedAt} · Mã bản ghi: {message.receiptId}{' '}
-                        · Mã tin nhắn: {message.messageId ?? 'UNKNOWN'} · {message.verification} · {message.completeness}
-                      </p>
-                    </div>
-                  ))}
                 </div>
+                <div className="flex items-center gap-1.5">
+                  <Badge variant="outline" className="gap-1 text-[11px]">
+                    <LockKeyhole className="size-3" aria-hidden="true" /> Chỉ đọc · Gửi tin bị khóa
+                  </Badge>
+                </div>
+              </div>
 
-                {contextItem.associatedLeads?.length ? (
-                  <div className="border-t pt-3">
-                    <p className="text-xs font-semibold text-muted-foreground">Lead được phép truy cập</p>
-                    <div className="mt-2 flex flex-wrap gap-2">
-                      {contextItem.associatedLeads.map(lead => (
-                        <Link
-                          key={lead.leadId}
-                          to={`/leads/${encodeURIComponent(lead.leadId)}/show`}
-                          className="inline-flex items-center gap-1.5 rounded-md border bg-background px-2.5 py-1.5 text-xs hover:bg-muted"
-                        >
-                          <span>{lead.displayName ?? lead.leadId}</span>
-                          <ExternalLink className="size-3" />
-                        </Link>
-                      ))}
-                    </div>
+              {contextLoading && <p role="status" className="text-xs text-muted-foreground">Đang đồng bộ ngữ cảnh được bảo vệ…</p>}
+              {contextError && <p role="alert" className="rounded-lg bg-rose-50 p-2.5 text-xs text-rose-800">{contextError}</p>}
+
+              {!contextError && (
+                <>
+                  <div className="space-y-2.5" data-testid="protected-conversation-messages">
+                    {displayMessages.length === 0 ? (
+                      <p className="rounded-lg bg-muted/40 p-3 text-xs text-muted-foreground">Chưa có tin nhắn nào trong trang quan sát này.</p>
+                    ) : (
+                      displayMessages.map((m, i) => {
+                        const isOutboundSpeaker = /agent|sales|page|staff/i.test(m.speaker ?? '');
+                        return (
+                          <div key={`${m.receiptId}-${i}`} className={`flex ${isOutboundSpeaker ? 'justify-end' : 'justify-start'}`}>
+                            <div className={`max-w-[85%] rounded-xl px-3.5 py-2.5 text-xs leading-5 ${isOutboundSpeaker ? 'bg-[#EEF4FF] text-[#17233B]' : 'bg-muted/60 text-foreground'}`}>
+                              <p className="whitespace-pre-wrap break-words">{m.utterance ?? 'Bản ghi không có nội dung tin nhắn.'}</p>
+                              <p className="mt-1 text-[10px] text-muted-foreground">
+                                {m.speaker} · {m.observedAt?.slice(11, 16) || m.observedAt} · {m.completeness}
+                              </p>
+                            </div>
+                          </div>
+                        );
+                      })
+                    )}
                   </div>
-                ) : null}
+                  <p className="text-[11px] text-muted-foreground">
+                    Provenance: verification {contextData?.verification ?? selectedItem.verification ?? 'UNVERIFIED'} · completeness {contextData?.completeness ?? selectedItem.completeness ?? 'UNKNOWN'} · Customer / Sender identity: UNKNOWN (không suy diễn danh tính từ receipt)
+                  </p>
+                </>
+              )}
 
-                <InboxLeadIntakeDrawer
-                  conversation={contextItem}
-                  onCreated={() => void openProtectedContext(contextItem)}
+              {/* Inline AI Draft Suggestion */}
+              <AiIntelligenceBanner
+                title="AI · Gợi ý bản nháp & Bước tiếp theo"
+                actions={
+                  <div className="flex flex-wrap gap-2">
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      className="h-7 bg-white text-xs"
+                      onClick={() => setInternalDraft('Chào bạn, bạn vui lòng chia sẻ mục tiêu và khung giờ thuận tiện để mình xếp lịch tư vấn chi tiết nhé.')}
+                    >
+                      Đưa vào bản nháp nội bộ
+                    </Button>
+                    {contextItem && (
+                      <Button type="button" size="sm" variant="outline" className="h-7 border-teal-300 bg-teal-50 text-xs text-teal-900" onClick={() => setDraftSavedNotice('Dùng khung Trợ lý AI hoặc tạo Lead bên phải để tạo đề xuất follow-up có kiểm toán.')}>
+                        Tạo đề xuất follow-up
+                      </Button>
+                    )}
+                  </div>
+                }
+              >
+                <p>Hỏi thêm nhu cầu cụ thể và khung giờ liên hệ. Mọi phản hồi chỉ là bản nháp nội bộ — không tự gửi ra nền tảng ngoài.</p>
+              </AiIntelligenceBanner>
+
+              {/* Explicit Non-Outbound Internal Note / Draft Box */}
+              <div className="space-y-1.5 border-t border-border pt-3">
+                <textarea
+                  rows={2}
+                  value={internalDraft}
+                  onChange={e => setInternalDraft(e.target.value)}
+                  aria-label="Ghi chú nội bộ hoặc bản nháp (không gửi ra ngoài)"
+                  placeholder="Ghi chú nội bộ / bản nháp (không gửi ra ngoài)…"
+                  className="w-full rounded-lg border border-border bg-background px-3 py-2 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
                 />
+                <div className="flex items-center justify-between gap-2 text-[11px] text-muted-foreground">
+                  <span className="flex items-center gap-1">
+                    <ShieldCheck className="size-3.5 text-[#0D9488]" aria-hidden="true" />
+                    Bản nháp chỉ lưu cục bộ để Sales đối chiếu; gửi tin ra ngoài hiện bị khóa.
+                  </span>
+                  {draftSavedNotice && <span className="font-medium text-[#0D9488]">{draftSavedNotice}</span>}
+                </div>
+              </div>
 
+              {contextItem && (
                 <AiCopilotPanel
                   mode="conversation"
                   connectionId={contextItem.connectionId}
@@ -382,20 +380,76 @@ export function NativeConversationPanel() {
                   pageId={contextItem.pageId}
                   provider={contextItem.provider}
                 />
+              )}
+            </div>
+          )}
+        </section>
 
-                <p className="rounded-lg bg-amber-50 p-3 text-xs leading-relaxed text-amber-900">
-                  Giới hạn {contextItem.messageHistoryLimit ?? 100} bản ghi ·{' '}
-                  {contextItem.messageHistoryTruncated
-                    ? 'Lịch sử đã bị cắt bớt.'
-                    : 'Độ đầy đủ vẫn UNKNOWN, chưa chứng minh toàn bộ lịch sử.'}{' '}
-                  Sender, chiều gửi/nhận, danh tính Customer và trạng thái gửi tin đều không được suy diễn; không có thao
-                  tác gửi tin nào được kích hoạt.
-                </p>
+        {/* Right Pane: Customer 360 & Linked Lead Summary */}
+        <aside className="space-y-3 rounded-xl border border-border bg-card p-4 shadow-xs lg:col-span-3" aria-label="Khách hàng 360">
+          <div className="flex items-center gap-2 border-b border-border pb-2.5">
+            <UserRound className="size-4 text-[#2457D6]" aria-hidden="true" />
+            <h3 className="text-sm font-semibold text-[#17233B]">Khách hàng 360</h3>
+          </div>
+
+          {selectedItem ? (
+            <div className="space-y-3 text-xs">
+              <dl className="divide-y divide-border/70">
+                <div className="flex justify-between gap-2 py-2">
+                  <dt className="text-muted-foreground">Nguồn</dt>
+                  <dd className="font-semibold text-foreground">{providerShortLabel(selectedItem.provider)}</dd>
+                </div>
+                <div className="flex justify-between gap-2 py-2">
+                  <dt className="text-muted-foreground">Xác minh</dt>
+                  <dd className="font-semibold text-foreground">{selectedItem.verification || 'UNVERIFIED'}</dd>
+                </div>
+                <div className="flex justify-between gap-2 py-2">
+                  <dt className="text-muted-foreground">Độ đầy đủ</dt>
+                  <dd className="font-semibold text-foreground">UNKNOWN</dd>
+                </div>
+                <div className="flex flex-col gap-0.5 py-2">
+                  <dt className="text-muted-foreground">Customer / Sender identity</dt>
+                  <dd className="font-medium text-amber-800">UNKNOWN (không suy diễn danh tính từ receipt)</dd>
+                </div>
+              </dl>
+
+              <div data-testid="conversation-leads" className="space-y-1.5">
+                <p className="font-semibold text-muted-foreground">Lead liên kết ({activeLeads.length})</p>
+                {activeLeads.length > 0 ? (
+                  <div className="space-y-1.5">
+                    {activeLeads.map(lead => (
+                      <Link
+                        key={lead.leadId}
+                        to={`/leads/${encodeURIComponent(lead.leadId)}/show`}
+                        data-testid={`conversation-lead-${lead.leadId}`}
+                        className="flex items-center justify-between rounded-lg border border-border px-2.5 py-2 font-medium text-[#17233B] hover:border-[#2457D6]/40 hover:bg-[#EEF4FF]/50"
+                      >
+                        <span className="truncate">{lead.displayName ?? lead.leadId}</span>
+                        <ExternalLink className="size-3.5 shrink-0 text-[#2457D6]" />
+                      </Link>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="text-muted-foreground">Chưa có liên kết Lead đã xác nhận trong phạm vi truy cập.</p>
+                )}
               </div>
-            )}
-          </section>
-        )}
-      </CardContent>
-    </Card>
+
+              <AiIntelligenceBanner title="AI Customer Brief">
+                Kiểm tra thông tin liên hệ và nhu cầu thực tế từ lịch sử hội thoại trước khi tạo hồ sơ hoặc đề xuất bước tiếp theo.
+              </AiIntelligenceBanner>
+
+              {contextItem && (
+                <InboxLeadIntakeDrawer
+                  conversation={contextItem}
+                  onCreated={() => void openProtectedContext(contextItem)}
+                />
+              )}
+            </div>
+          ) : (
+            <p className="text-xs text-muted-foreground">Chọn hội thoại để xem ngữ cảnh Khách hàng 360.</p>
+          )}
+        </aside>
+      </div>
+    </div>
   );
 }

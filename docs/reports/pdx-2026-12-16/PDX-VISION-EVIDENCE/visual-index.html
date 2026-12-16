@@ -1,0 +1,443 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>North Start — PDX Vision Evidence (Before / After Visual Index)</title>
+  <style>
+    body { font-family: Inter, system-ui, sans-serif; background: #F5F7FB; color: #17233B; margin: 0; padding: 24px; }
+    .wrap { max-width: 1480px; margin: 0 auto; }
+    header { background: #fff; border: 1px solid #E2E8F0; border-radius: 12px; padding: 20px 24px; margin-bottom: 20px; }
+    h1 { margin: 0 0 6px; font-size: 22px; }
+    .sub { color: #52627A; font-size: 13px; margin: 0; }
+    .links { margin-top: 12px; display: flex; gap: 12px; flex-wrap: wrap; font-size: 13px; }
+    .links a { color: #2457D6; font-weight: 600; text-decoration: none; padding: 6px 12px; background: #EEF4FF; border-radius: 8px; }
+    .card { background: #fff; border: 1px solid #E2E8F0; border-radius: 12px; padding: 18px; margin-bottom: 18px; }
+    .card-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; margin-bottom: 12px; }
+    h2 { margin: 0; font-size: 16px; }
+    .meta { margin: 4px 0 0; font-size: 12px; color: #52627A; }
+    .badge { font-size: 11px; font-weight: 600; padding: 4px 10px; border-radius: 999px; background: #EEF4FF; color: #2457D6; }
+    .badge.pass { background: #ECFDF5; color: #15803D; }
+    .compare { display: grid; grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)); gap: 14px; }
+    figure { margin: 0; border: 1px solid #E2E8F0; border-radius: 10px; overflow: hidden; background: #F8FAFC; }
+    figcaption { padding: 8px 12px; font-size: 12px; font-weight: 600; border-bottom: 1px solid #E2E8F0; background: #fff; }
+    img { display: block; width: 100%; height: auto; }
+    video { width: 100%; max-width: 960px; border-radius: 10px; border: 1px solid #E2E8F0; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <h1>North Start — PDX Vision Evidence Index</h1>
+      <p class="sub">Portable side-by-side BEFORE (<code>96cb66f</code>) vs AFTER (<code>candidate/pdx-ui-excellence</code>) Chromium captures at identical viewports (1366×768, 1440×900, 1920×1080, 1024×768, 390×844). Synthetic fixture data only — zero real customer PII.</p>
+      <div class="links">
+        <a href="videos/pdx-after-walkthrough.webm">▶ Walkthrough Video (WebM)</a>
+        <a href="traces/pdx-after-journey.zip">📦 Playwright Trace (.zip)</a>
+        <a href="manifest-before.json">manifest-before.json</a>
+        <a href="manifest-after.json">manifest-after.json</a>
+      </div>
+    </header>
+    <section class="card"><h2>End-to-End PDX Walkthrough Recording (1366×768)</h2><p class="meta">Overview → Leads → 3-Pane Inbox → AI Workspace → Marketing → Knowledge → Automation Studio</p><div style="margin-top:12px"><video controls src="videos/pdx-after-walkthrough.webm"></video></div></section>
+    
+    <section class="card">
+      <div class="card-head">
+        <div>
+          <h2>W05 — Non-Blocking Universal Copilot & Reload Persistence</h2>
+          <p class="meta">BEFORE Reload Persistence: <strong>FAIL (turns lost on reload)</strong> → AFTER Reload Persistence: <strong>PASS (turns preserved)</strong></p>
+        </div>
+        <span class="badge pass">GR03-J22 CLOSED</span>
+      </div>
+      <div class="compare">
+        <figure>
+          <figcaption>BEFORE Copilot Modal (96cb66f)</figcaption>
+          <a href="before/W05-copilot-drawer__1366x768.png" target="_blank"><img src="before/W05-copilot-drawer__1366x768.png" alt="Before Copilot" loading="lazy" /></a>
+        </figure>
+        <figure>
+          <figcaption>AFTER Non-Blocking Docked Copilot + Structured Artifact Table</figcaption>
+          <a href="after/W05-copilot-drawer__1366x768.png" target="_blank"><img src="after/W05-copilot-drawer__1366x768.png" alt="After Copilot" loading="lazy" /></a>
+        </figure>
+      </div>
+    </section>
+    
+      <section class="card">
+        <div class="card-head">
+          <div>
+            <h2>W01 — Dashboard & Daily Work Center</h2>
+            <p class="meta">Route: <code>#/</code> · Viewport: <strong>1366x768</strong> · Overflow: 0px (PASS)</p>
+          </div>
+          <span class="badge">SYNTHETIC EVIDENCE</span>
+        </div>
+        <div class="compare">
+          <figure>
+            <figcaption>BEFORE (Baseline <code>96cb66f</code>)</figcaption>
+            <a href="before/W01-overview__1366x768.png" target="_blank"><img src="before/W01-overview__1366x768.png" alt="Before W01 — Dashboard & Daily Work Center" loading="lazy" /></a>
+          </figure>
+          <figure>
+            <figcaption>AFTER (PDX Candidate)</figcaption>
+            <a href="after/W01-overview__1366x768.png" target="_blank"><img src="after/W01-overview__1366x768.png" alt="After W01 — Dashboard & Daily Work Center" loading="lazy" /></a>
+          </figure>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="card-head">
+          <div>
+            <h2>W02 — Lead Data Grid & Saved Views</h2>
+            <p class="meta">Route: <code>#/leads</code> · Viewport: <strong>1366x768</strong> · Overflow: 0px (PASS)</p>
+          </div>
+          <span class="badge">SYNTHETIC EVIDENCE</span>
+        </div>
+        <div class="compare">
+          <figure>
+            <figcaption>BEFORE (Baseline <code>96cb66f</code>)</figcaption>
+            <a href="before/W02-leads__1366x768.png" target="_blank"><img src="before/W02-leads__1366x768.png" alt="Before W02 — Lead Data Grid & Saved Views" loading="lazy" /></a>
+          </figure>
+          <figure>
+            <figcaption>AFTER (PDX Candidate)</figcaption>
+            <a href="after/W02-leads__1366x768.png" target="_blank"><img src="after/W02-leads__1366x768.png" alt="After W02 — Lead Data Grid & Saved Views" loading="lazy" /></a>
+          </figure>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="card-head">
+          <div>
+            <h2>W03 — Omnichannel Inbox & Sales Workbench</h2>
+            <p class="meta">Route: <code>#/inbox</code> · Viewport: <strong>1366x768</strong> · Overflow: 0px (PASS)</p>
+          </div>
+          <span class="badge">SYNTHETIC EVIDENCE</span>
+        </div>
+        <div class="compare">
+          <figure>
+            <figcaption>BEFORE (Baseline <code>96cb66f</code>)</figcaption>
+            <a href="before/W03-inbox__1366x768.png" target="_blank"><img src="before/W03-inbox__1366x768.png" alt="Before W03 — Omnichannel Inbox & Sales Workbench" loading="lazy" /></a>
+          </figure>
+          <figure>
+            <figcaption>AFTER (PDX Candidate)</figcaption>
+            <a href="after/W03-inbox__1366x768.png" target="_blank"><img src="after/W03-inbox__1366x768.png" alt="After W03 — Omnichannel Inbox & Sales Workbench" loading="lazy" /></a>
+          </figure>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="card-head">
+          <div>
+            <h2>W04 — Customer 360 & Sales Pipeline</h2>
+            <p class="meta">Route: <code>#/customers</code> · Viewport: <strong>1366x768</strong> · Overflow: 0px (PASS)</p>
+          </div>
+          <span class="badge">SYNTHETIC EVIDENCE</span>
+        </div>
+        <div class="compare">
+          <figure>
+            <figcaption>BEFORE (Baseline <code>96cb66f</code>)</figcaption>
+            <a href="before/W04-customers__1366x768.png" target="_blank"><img src="before/W04-customers__1366x768.png" alt="Before W04 — Customer 360 & Sales Pipeline" loading="lazy" /></a>
+          </figure>
+          <figure>
+            <figcaption>AFTER (PDX Candidate)</figcaption>
+            <a href="after/W04-customers__1366x768.png" target="_blank"><img src="after/W04-customers__1366x768.png" alt="After W04 — Customer 360 & Sales Pipeline" loading="lazy" /></a>
+          </figure>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="card-head">
+          <div>
+            <h2>W05 — AI Workspace & Copilot</h2>
+            <p class="meta">Route: <code>#/ai-center</code> · Viewport: <strong>1366x768</strong> · Overflow: 0px (PASS)</p>
+          </div>
+          <span class="badge">SYNTHETIC EVIDENCE</span>
+        </div>
+        <div class="compare">
+          <figure>
+            <figcaption>BEFORE (Baseline <code>96cb66f</code>)</figcaption>
+            <a href="before/W05-ai-workspace__1366x768.png" target="_blank"><img src="before/W05-ai-workspace__1366x768.png" alt="Before W05 — AI Workspace & Copilot" loading="lazy" /></a>
+          </figure>
+          <figure>
+            <figcaption>AFTER (PDX Candidate)</figcaption>
+            <a href="after/W05-ai-workspace__1366x768.png" target="_blank"><img src="after/W05-ai-workspace__1366x768.png" alt="After W05 — AI Workspace & Copilot" loading="lazy" /></a>
+          </figure>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="card-head">
+          <div>
+            <h2>W06 — Marketing Intelligence</h2>
+            <p class="meta">Route: <code>#/ads</code> · Viewport: <strong>1366x768</strong> · Overflow: 0px (PASS)</p>
+          </div>
+          <span class="badge">SYNTHETIC EVIDENCE</span>
+        </div>
+        <div class="compare">
+          <figure>
+            <figcaption>BEFORE (Baseline <code>96cb66f</code>)</figcaption>
+            <a href="before/W06-marketing-ads__1366x768.png" target="_blank"><img src="before/W06-marketing-ads__1366x768.png" alt="Before W06 — Marketing Intelligence" loading="lazy" /></a>
+          </figure>
+          <figure>
+            <figcaption>AFTER (PDX Candidate)</figcaption>
+            <a href="after/W06-marketing-ads__1366x768.png" target="_blank"><img src="after/W06-marketing-ads__1366x768.png" alt="After W06 — Marketing Intelligence" loading="lazy" /></a>
+          </figure>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="card-head">
+          <div>
+            <h2>W07 — Account & Data Source Hub</h2>
+            <p class="meta">Route: <code>#/integrations</code> · Viewport: <strong>1366x768</strong> · Overflow: 0px (PASS)</p>
+          </div>
+          <span class="badge">SYNTHETIC EVIDENCE</span>
+        </div>
+        <div class="compare">
+          <figure>
+            <figcaption>BEFORE (Baseline <code>96cb66f</code>)</figcaption>
+            <a href="before/W07-integrations__1366x768.png" target="_blank"><img src="before/W07-integrations__1366x768.png" alt="Before W07 — Account & Data Source Hub" loading="lazy" /></a>
+          </figure>
+          <figure>
+            <figcaption>AFTER (PDX Candidate)</figcaption>
+            <a href="after/W07-integrations__1366x768.png" target="_blank"><img src="after/W07-integrations__1366x768.png" alt="After W07 — Account & Data Source Hub" loading="lazy" /></a>
+          </figure>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="card-head">
+          <div>
+            <h2>W08 — Knowledge Workspace</h2>
+            <p class="meta">Route: <code>#/knowledge?document=doc-001</code> · Viewport: <strong>1366x768</strong> · Overflow: 0px (PASS)</p>
+          </div>
+          <span class="badge">SYNTHETIC EVIDENCE</span>
+        </div>
+        <div class="compare">
+          <figure>
+            <figcaption>BEFORE (Baseline <code>96cb66f</code>)</figcaption>
+            <a href="before/W08-knowledge__1366x768.png" target="_blank"><img src="before/W08-knowledge__1366x768.png" alt="Before W08 — Knowledge Workspace" loading="lazy" /></a>
+          </figure>
+          <figure>
+            <figcaption>AFTER (PDX Candidate)</figcaption>
+            <a href="after/W08-knowledge__1366x768.png" target="_blank"><img src="after/W08-knowledge__1366x768.png" alt="After W08 — Knowledge Workspace" loading="lazy" /></a>
+          </figure>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="card-head">
+          <div>
+            <h2>W09 — Intelligent Automation Studio</h2>
+            <p class="meta">Route: <code>#/operations</code> · Viewport: <strong>1366x768</strong> · Overflow: 0px (PASS)</p>
+          </div>
+          <span class="badge">SYNTHETIC EVIDENCE</span>
+        </div>
+        <div class="compare">
+          <figure>
+            <figcaption>BEFORE (Baseline <code>96cb66f</code>)</figcaption>
+            <a href="before/W09-automation__1366x768.png" target="_blank"><img src="before/W09-automation__1366x768.png" alt="Before W09 — Intelligent Automation Studio" loading="lazy" /></a>
+          </figure>
+          <figure>
+            <figcaption>AFTER (PDX Candidate)</figcaption>
+            <a href="after/W09-automation__1366x768.png" target="_blank"><img src="after/W09-automation__1366x768.png" alt="After W09 — Intelligent Automation Studio" loading="lazy" /></a>
+          </figure>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="card-head">
+          <div>
+            <h2>W01 — Dashboard & Daily Work Center</h2>
+            <p class="meta">Route: <code>#/</code> · Viewport: <strong>1440x900</strong> · Overflow: 0px (PASS)</p>
+          </div>
+          <span class="badge">SYNTHETIC EVIDENCE</span>
+        </div>
+        <div class="compare">
+          <figure>
+            <figcaption>BEFORE (Baseline <code>96cb66f</code>)</figcaption>
+            <a href="before/W01-overview__1440x900.png" target="_blank"><img src="before/W01-overview__1440x900.png" alt="Before W01 — Dashboard & Daily Work Center" loading="lazy" /></a>
+          </figure>
+          <figure>
+            <figcaption>AFTER (PDX Candidate)</figcaption>
+            <a href="after/W01-overview__1440x900.png" target="_blank"><img src="after/W01-overview__1440x900.png" alt="After W01 — Dashboard & Daily Work Center" loading="lazy" /></a>
+          </figure>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="card-head">
+          <div>
+            <h2>W05 — AI Workspace & Copilot</h2>
+            <p class="meta">Route: <code>#/ai-center</code> · Viewport: <strong>1440x900</strong> · Overflow: 0px (PASS)</p>
+          </div>
+          <span class="badge">SYNTHETIC EVIDENCE</span>
+        </div>
+        <div class="compare">
+          <figure>
+            <figcaption>BEFORE (Baseline <code>96cb66f</code>)</figcaption>
+            <a href="before/W05-ai-workspace__1440x900.png" target="_blank"><img src="before/W05-ai-workspace__1440x900.png" alt="Before W05 — AI Workspace & Copilot" loading="lazy" /></a>
+          </figure>
+          <figure>
+            <figcaption>AFTER (PDX Candidate)</figcaption>
+            <a href="after/W05-ai-workspace__1440x900.png" target="_blank"><img src="after/W05-ai-workspace__1440x900.png" alt="After W05 — AI Workspace & Copilot" loading="lazy" /></a>
+          </figure>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="card-head">
+          <div>
+            <h2>W06 — Marketing Intelligence</h2>
+            <p class="meta">Route: <code>#/ads</code> · Viewport: <strong>1440x900</strong> · Overflow: 0px (PASS)</p>
+          </div>
+          <span class="badge">SYNTHETIC EVIDENCE</span>
+        </div>
+        <div class="compare">
+          <figure>
+            <figcaption>BEFORE (Baseline <code>96cb66f</code>)</figcaption>
+            <a href="before/W06-marketing-ads__1440x900.png" target="_blank"><img src="before/W06-marketing-ads__1440x900.png" alt="Before W06 — Marketing Intelligence" loading="lazy" /></a>
+          </figure>
+          <figure>
+            <figcaption>AFTER (PDX Candidate)</figcaption>
+            <a href="after/W06-marketing-ads__1440x900.png" target="_blank"><img src="after/W06-marketing-ads__1440x900.png" alt="After W06 — Marketing Intelligence" loading="lazy" /></a>
+          </figure>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="card-head">
+          <div>
+            <h2>W01 — Dashboard & Daily Work Center</h2>
+            <p class="meta">Route: <code>#/</code> · Viewport: <strong>1920x1080</strong> · Overflow: 0px (PASS)</p>
+          </div>
+          <span class="badge">SYNTHETIC EVIDENCE</span>
+        </div>
+        <div class="compare">
+          <figure>
+            <figcaption>BEFORE (Baseline <code>96cb66f</code>)</figcaption>
+            <a href="before/W01-overview__1920x1080.png" target="_blank"><img src="before/W01-overview__1920x1080.png" alt="Before W01 — Dashboard & Daily Work Center" loading="lazy" /></a>
+          </figure>
+          <figure>
+            <figcaption>AFTER (PDX Candidate)</figcaption>
+            <a href="after/W01-overview__1920x1080.png" target="_blank"><img src="after/W01-overview__1920x1080.png" alt="After W01 — Dashboard & Daily Work Center" loading="lazy" /></a>
+          </figure>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="card-head">
+          <div>
+            <h2>W03 — Omnichannel Inbox & Sales Workbench</h2>
+            <p class="meta">Route: <code>#/inbox</code> · Viewport: <strong>1920x1080</strong> · Overflow: 0px (PASS)</p>
+          </div>
+          <span class="badge">SYNTHETIC EVIDENCE</span>
+        </div>
+        <div class="compare">
+          <figure>
+            <figcaption>BEFORE (Baseline <code>96cb66f</code>)</figcaption>
+            <a href="before/W03-inbox__1920x1080.png" target="_blank"><img src="before/W03-inbox__1920x1080.png" alt="Before W03 — Omnichannel Inbox & Sales Workbench" loading="lazy" /></a>
+          </figure>
+          <figure>
+            <figcaption>AFTER (PDX Candidate)</figcaption>
+            <a href="after/W03-inbox__1920x1080.png" target="_blank"><img src="after/W03-inbox__1920x1080.png" alt="After W03 — Omnichannel Inbox & Sales Workbench" loading="lazy" /></a>
+          </figure>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="card-head">
+          <div>
+            <h2>W08 — Knowledge Workspace</h2>
+            <p class="meta">Route: <code>#/knowledge?document=doc-001</code> · Viewport: <strong>1024x768</strong> · Overflow: 0px (PASS)</p>
+          </div>
+          <span class="badge">SYNTHETIC EVIDENCE</span>
+        </div>
+        <div class="compare">
+          <figure>
+            <figcaption>BEFORE (Baseline <code>96cb66f</code>)</figcaption>
+            <a href="before/W08-knowledge__1024x768.png" target="_blank"><img src="before/W08-knowledge__1024x768.png" alt="Before W08 — Knowledge Workspace" loading="lazy" /></a>
+          </figure>
+          <figure>
+            <figcaption>AFTER (PDX Candidate)</figcaption>
+            <a href="after/W08-knowledge__1024x768.png" target="_blank"><img src="after/W08-knowledge__1024x768.png" alt="After W08 — Knowledge Workspace" loading="lazy" /></a>
+          </figure>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="card-head">
+          <div>
+            <h2>W02 — Lead Data Grid & Saved Views</h2>
+            <p class="meta">Route: <code>#/leads</code> · Viewport: <strong>1024x768</strong> · Overflow: 0px (PASS)</p>
+          </div>
+          <span class="badge">SYNTHETIC EVIDENCE</span>
+        </div>
+        <div class="compare">
+          <figure>
+            <figcaption>BEFORE (Baseline <code>96cb66f</code>)</figcaption>
+            <a href="before/W02-leads__1024x768.png" target="_blank"><img src="before/W02-leads__1024x768.png" alt="Before W02 — Lead Data Grid & Saved Views" loading="lazy" /></a>
+          </figure>
+          <figure>
+            <figcaption>AFTER (PDX Candidate)</figcaption>
+            <a href="after/W02-leads__1024x768.png" target="_blank"><img src="after/W02-leads__1024x768.png" alt="After W02 — Lead Data Grid & Saved Views" loading="lazy" /></a>
+          </figure>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="card-head">
+          <div>
+            <h2>W01 — Dashboard & Daily Work Center</h2>
+            <p class="meta">Route: <code>#/</code> · Viewport: <strong>390x844</strong> · Overflow: 0px (PASS)</p>
+          </div>
+          <span class="badge">SYNTHETIC EVIDENCE</span>
+        </div>
+        <div class="compare">
+          <figure>
+            <figcaption>BEFORE (Baseline <code>96cb66f</code>)</figcaption>
+            <a href="before/W01-overview__390x844.png" target="_blank"><img src="before/W01-overview__390x844.png" alt="Before W01 — Dashboard & Daily Work Center" loading="lazy" /></a>
+          </figure>
+          <figure>
+            <figcaption>AFTER (PDX Candidate)</figcaption>
+            <a href="after/W01-overview__390x844.png" target="_blank"><img src="after/W01-overview__390x844.png" alt="After W01 — Dashboard & Daily Work Center" loading="lazy" /></a>
+          </figure>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="card-head">
+          <div>
+            <h2>W05 — AI Workspace & Copilot</h2>
+            <p class="meta">Route: <code>#/ai-center</code> · Viewport: <strong>390x844</strong> · Overflow: 0px (PASS)</p>
+          </div>
+          <span class="badge">SYNTHETIC EVIDENCE</span>
+        </div>
+        <div class="compare">
+          <figure>
+            <figcaption>BEFORE (Baseline <code>96cb66f</code>)</figcaption>
+            <a href="before/W05-ai-workspace__390x844.png" target="_blank"><img src="before/W05-ai-workspace__390x844.png" alt="Before W05 — AI Workspace & Copilot" loading="lazy" /></a>
+          </figure>
+          <figure>
+            <figcaption>AFTER (PDX Candidate)</figcaption>
+            <a href="after/W05-ai-workspace__390x844.png" target="_blank"><img src="after/W05-ai-workspace__390x844.png" alt="After W05 — AI Workspace & Copilot" loading="lazy" /></a>
+          </figure>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="card-head">
+          <div>
+            <h2>W08 — Knowledge Workspace</h2>
+            <p class="meta">Route: <code>#/knowledge?document=doc-001</code> · Viewport: <strong>390x844</strong> · Overflow: 0px (PASS)</p>
+          </div>
+          <span class="badge">SYNTHETIC EVIDENCE</span>
+        </div>
+        <div class="compare">
+          <figure>
+            <figcaption>BEFORE (Baseline <code>96cb66f</code>)</figcaption>
+            <a href="before/W08-knowledge__390x844.png" target="_blank"><img src="before/W08-knowledge__390x844.png" alt="Before W08 — Knowledge Workspace" loading="lazy" /></a>
+          </figure>
+          <figure>
+            <figcaption>AFTER (PDX Candidate)</figcaption>
+            <a href="after/W08-knowledge__390x844.png" target="_blank"><img src="after/W08-knowledge__390x844.png" alt="After W08 — Knowledge Workspace" loading="lazy" /></a>
+          </figure>
+        </div>
+      </section>
+  </div>
+</body>
+</html>
