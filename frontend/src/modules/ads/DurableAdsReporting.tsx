@@ -242,49 +242,14 @@ function ReportingRequest({
               ['Lượt hiển thị', typeof bucket?.impressions === 'number' ? formatIntegerMetric(bucket.impressions) : missing],
               ['Lượt nhấp', typeof bucket?.clicks === 'number' ? formatIntegerMetric(bucket.clicks) : missing],
               ['Tỷ lệ nhấp (CTR)', ctr],
-            ].map(([label, value], i) => <div className="rounded-xl border border-border bg-card p-4 shadow-xs" key={label} data-testid={i === 0 ? 'ads-kpi-spend' : undefined}>
-              <p className="text-xs text-muted-foreground">{label}</p><p className="mt-1 text-xl font-semibold tabular-nums">{value}</p>
+            ].map(([label, value], i) => <div className="rounded-xl border border-border bg-card p-3 shadow-xs" key={label} data-testid={i === 0 ? 'ads-kpi-spend' : undefined}>
+              <p className="text-xs text-muted-foreground">{label}</p><p className="mt-0.5 text-lg font-semibold tabular-nums">{value}</p>
             </div>)}
           </div>
-          {/* W06 Middle 2-Column Analytics Row: Daily Trend Chart + Data Coverage & Embedded AI Analysis */}
-          <div className="grid gap-4 lg:grid-cols-12">
-            <section className="rounded-xl border border-border bg-card p-4 shadow-xs lg:col-span-7">
-              <div className="mb-3 flex items-center justify-between gap-2">
-                <h2 className="text-base font-semibold text-[#17233B]">Hiệu suất theo ngày</h2>
-                <span className="text-xs text-muted-foreground">Chi phí · {bucket?.currency ?? 'UNKNOWN'}</span>
-              </div>
-              <SparkLineChart
-                labels={daily.map(d => d.date)}
-                series={chartAvailable && bucket ? [{ key: 'spend', label: 'Chi phí (' + bucket.currency + ')', color: '#2457D6', values: daily.map(d => Number(d.spend)) }] : []}
-                ariaLabel="Biểu đồ hiệu suất quảng cáo theo ngày"
-                footnote="Nguồn quảng cáo chỉ đọc · độ phủ đối soát nguồn: UNKNOWN"
-              />
-            </section>
 
-            <DataCoveragePanel
-              className="shadow-xs lg:col-span-5"
-              items={[
-                ...coverageItems,
-                {
-                  key: 'period',
-                  label: 'Cập nhật gần nhất',
-                  statusLabel: serverSummary?.latestObservedAt?.slice(0, 16).replace('T', ' ') ?? missing,
-                },
-              ]}
-              footer={
-                <AiIntelligenceBanner title="AI phân tích">
-                  Kiểm tra chênh lệch chi phí và độ phủ dữ liệu theo chiến dịch trước khi điều chỉnh ngân sách.{' '}
-                  <Link to="/ai-center" className="font-medium text-[#0D9488] hover:underline">
-                    Mở AI Workspace →
-                  </Link>
-                </AiIntelligenceBanner>
-              }
-            />
-          </div>
-
-          {/* W06 Bottom Section: Full Campaign Data Table + Provenance Strip + Full-Scope Export */}
-          <section className="rounded-xl border border-border bg-card p-4 shadow-xs space-y-3" aria-labelledby="ads-reporting-title">
-            <div className="flex flex-wrap items-center justify-between gap-3">
+          {/* W06 Primary Campaign Data Table (above fold at 1280x720) + Provenance Strip + Full-Scope Export */}
+          <section className="rounded-xl border border-border bg-card p-3.5 shadow-xs space-y-2.5" aria-labelledby="ads-reporting-title">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="space-y-1">
                 <h2 id="ads-reporting-title" className="text-base font-semibold text-[#17233B]">Báo cáo chiến dịch</h2>
                 <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground" data-testid="ads-provenance-strip">
@@ -319,11 +284,11 @@ function ReportingRequest({
 
             {exportStatus === 'failed' && <p role="alert">Xuất chưa hoàn tất. Hãy thử lại.</p>}
             <div className="overflow-x-auto rounded-lg border border-border" role="region" aria-label="Bảng số liệu chiến dịch" tabIndex={0}>
-              <table className="w-full min-w-[820px] text-left text-sm">
+              <table className="w-full text-left text-sm">
                 <thead className="bg-muted/40 text-xs text-muted-foreground">
                   <tr>
                     {['Chiến dịch', 'Nền tảng', 'Kỳ báo cáo', 'Lượt hiển thị', 'Lượt nhấp', 'CTR', 'Chi tiêu', 'Độ phủ'].map(name => (
-                      <th key={name} scope="col" className="px-3 py-2.5 font-medium">{name}</th>
+                      <th key={name} scope="col" className="px-2.5 py-2 font-medium">{name}</th>
                     ))}
                   </tr>
                 </thead>
@@ -336,7 +301,7 @@ function ReportingRequest({
                     const coverage = row.completeness === 'complete' ? 'Ghi nhận đầy đủ (chưa đối soát)' : row.completeness === 'partial' ? 'Một phần' : 'Chưa xác định';
                     return (
                       <tr key={row.id} className="hover:bg-muted/20">
-                        <td className="px-3 py-3">
+                        <td className="px-2.5 py-2">
                           <div className="flex flex-wrap items-center gap-1.5">
                             <span className="font-medium text-[#17233B]">
                               {row.dimensions.campaignName ?? missing}
@@ -350,29 +315,29 @@ function ReportingRequest({
                           <p className="text-[11px] text-muted-foreground">{row.nativeResourceId}</p>
                           <p className="text-[10px] font-mono text-muted-foreground">{row.currency} / {row.units}</p>
                         </td>
-                        <td className="whitespace-nowrap px-3 py-3 text-xs">
+                        <td className="whitespace-nowrap px-2.5 py-2 text-xs">
                           <span className="inline-flex items-center gap-1.5 font-medium text-foreground">
                             <PlatformLogo platform={row.provider} size="sm" />
                             <span>{reportingProviders[row.provider] ?? row.provider}</span>
                           </span>
                         </td>
-                        <td className="whitespace-nowrap px-3 py-3 text-xs text-muted-foreground">
+                        <td className="whitespace-nowrap px-2.5 py-2 text-xs text-muted-foreground">
                           <div>{row.periodStart} – {row.periodEnd}</div>
                           <div className="text-[10px] font-mono">{row.accountTimezone}</div>
                         </td>
-                        <td className="px-3 py-3 font-mono text-xs tabular-nums">
+                        <td className="px-2.5 py-2 font-mono text-xs tabular-nums">
                           {typeof row.latestMetrics.impressions === 'number' ? formatIntegerMetric(row.latestMetrics.impressions) : (row.latestMetrics.impressions ?? missing)}
                         </td>
-                        <td className="px-3 py-3 font-mono text-xs tabular-nums">
+                        <td className="px-2.5 py-2 font-mono text-xs tabular-nums">
                           {typeof row.latestMetrics.clicks === 'number' ? formatIntegerMetric(row.latestMetrics.clicks) : (row.latestMetrics.clicks ?? missing)}
                         </td>
-                        <td className="px-3 py-3 font-mono text-xs tabular-nums text-muted-foreground">
+                        <td className="px-2.5 py-2 font-mono text-xs tabular-nums text-muted-foreground">
                           {ctr !== null ? `${ctr.toFixed(2)}%` : missing}
                         </td>
-                        <td className="px-3 py-3 font-mono text-xs font-semibold tabular-nums text-[#17233B]">
+                        <td className="px-2.5 py-2 font-mono text-xs font-semibold tabular-nums text-[#17233B]">
                           <span title={String(row.latestMetrics.spend ?? row.latestMetrics.costMicros ?? row.latestMetrics.cost_micros ?? missing)}>{spendDisplay}</span>
                         </td>
-                        <td className="px-3 py-3">
+                        <td className="px-2.5 py-2">
                           <StatusChip label={coverage} tone="warning" dot={false} />
                         </td>
                       </tr>
@@ -391,6 +356,42 @@ function ReportingRequest({
               </div>
             )}
           </section>
+
+          {/* W06 Secondary Analytics Row: Daily Trend Chart + Data Coverage & Embedded AI Analysis */}
+          <div className="grid gap-4 lg:grid-cols-12">
+            <section className="rounded-xl border border-border bg-card p-4 shadow-xs lg:col-span-7">
+              <div className="mb-3 flex items-center justify-between gap-2">
+                <h2 className="text-base font-semibold text-[#17233B]">Hiệu suất theo ngày</h2>
+                <span className="text-xs text-muted-foreground">Chi phí · {bucket?.currency ?? 'UNKNOWN'}</span>
+              </div>
+              <SparkLineChart
+                labels={daily.map(d => d.date)}
+                series={chartAvailable && bucket ? [{ key: 'spend', label: 'Chi phí (' + bucket.currency + ')', color: '#2457D6', values: daily.map(d => Number(d.spend)) }] : []}
+                ariaLabel="Biểu đồ hiệu suất quảng cáo theo ngày"
+                footnote="Nguồn quảng cáo chỉ đọc · độ phủ đối soát nguồn: UNKNOWN"
+              />
+            </section>
+
+            <DataCoveragePanel
+              className="shadow-xs lg:col-span-5"
+              items={[
+                ...coverageItems,
+                {
+                  key: 'period',
+                  label: 'Cập nhật gần nhất',
+                  statusLabel: serverSummary?.latestObservedAt?.slice(0, 16).replace('T', ' ') ?? missing,
+                },
+              ]}
+              footer={
+                <AiIntelligenceBanner title="AI phân tích">
+                  Kiểm tra chênh lệch chi phí và độ phủ dữ liệu theo chiến dịch trước khi điều chỉnh ngân sách.{' '}
+                  <Link to="/ai-center" className="font-medium text-[#0D9488] hover:underline">
+                    Mở AI Workspace →
+                  </Link>
+                </AiIntelligenceBanner>
+              }
+            />
+          </div>
         </>
       )}
     </div>

@@ -243,9 +243,9 @@ export class InMemoryKnowledgeStore implements KnowledgeStore {
       if (doc.status !== 'active') continue;
       if (doc.approvalStatus !== 'approved') continue;
       if (options.isSynthetic !== undefined && doc.isSynthetic !== options.isSynthetic) continue;
-      if (doc.retention.expiresAt && Date.parse(doc.retention.expiresAt) <= asOfMs) continue;
-      if (doc.effectiveFrom && Date.parse(doc.effectiveFrom) > asOfMs) continue;
-      if (doc.effectiveUntil && Date.parse(doc.effectiveUntil) <= asOfMs) continue;
+      if (doc.retention.expiresAt && !(Date.parse(doc.retention.expiresAt) > asOfMs)) continue;
+      if (doc.effectiveFrom && !(Date.parse(doc.effectiveFrom) <= asOfMs)) continue;
+      if (doc.effectiveUntil && !(Date.parse(doc.effectiveUntil) > asOfMs)) continue;
       if (options.sourceKind && doc.provenance.sourceKind !== options.sourceKind) continue;
 
       const chunks = stored.chunksByRevision.get(doc.currentRevisionId) ?? [];

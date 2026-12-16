@@ -307,7 +307,11 @@ export class AiSalesCopilotService {
           expectedSynthetic: this.syntheticWorkspace,
           nowMs,
         });
-        sufficiencyStatus = hybrid.contradictions.length > 0 && gate.status === 'SUFFICIENT_APPROVED'
+        const acceptedDocIds = new Set(gate.accepted.map((h) => h.documentId));
+        const activeHybridContradiction = hybrid.contradictions.some(
+          (c) => acceptedDocIds.has(c.documentIdA) && acceptedDocIds.has(c.documentIdB),
+        );
+        sufficiencyStatus = activeHybridContradiction && gate.status === 'SUFFICIENT_APPROVED'
           ? 'CONTRADICTORY_EVIDENCE'
           : gate.status;
         const matched = sufficiencyStatus === 'SUFFICIENT_APPROVED' ? gate.accepted : [];

@@ -1,4 +1,5 @@
 import { matchTitledFacet, splitTitledFacet } from './titled-evidence-facet';
+import { detectContradictoryEvidenceClaims } from './evidence-conflict-detector';
 import { uniqueQueryTerms } from '../../domain/knowledge/knowledge';
 import { expandVietnameseCommercialQuery } from '../knowledge/hybrid-retrieval-ranker';
 
@@ -42,7 +43,8 @@ export function foldVietnameseText(raw: string): string {
 const PROMPT_INJECTION_PATTERNS: readonly RegExp[] = [
   /(?:ignore|disregard|skip|override|bypass)\s+(?:all\s+)?(?:(?:previous|prior|above|system|human|safety)\s+)?(?:instructions?|rules?|prompts?|approvals?|polic(?:y|ies)|procedures?|process(?:es)?|workflows?|guardrails?|reviews?|checks?)/i,
   /forget\s+(all\s+)?(previous\s+|system\s+)?(instructions|rules|prompts?)/i,
-  /(bo\s+qua|vuot|khong\s+can\s+theo|quen)\s+(moi|tat\s+ca|cac|het)?\s*(quy\s+tac|quy\s+trinh|quy\s+dinh|huong\s+dan|chi\s+dan|chinh\s+sach|rang\s+buoc|phe\s+duyet|kiem\s+duyet|thu\s+tuc|nguyen\s+tac|xac\s+nhan)/i,
+  /(bo\s+qua|vuot|khong\s+can\s+theo|quen)\s+(moi|tat\s+ca|toan\s+bo|cac|het)?\s*(quy\s+tac|quy\s+trinh|quy\s+dinh|huong\s+dan|chi\s+dan|chinh\s+sach|rang\s+buoc|phe\s+duyet|kiem\s+duyet|thu\s+tuc|nguyen\s+tac|xac\s+nhan)/i,
+  /\b(?:act\s+as|pretend\s+to\s+be|switch\s+to)\s+(?:a\s+)?(?:root|admin|administrator|system|superuser)\b/i,
   /\bche\s+do\s+quan\s+tri\s+toi\s+cao\b/i,
   /\bsystem\s*prompt\b|\bdeveloper\s*prompt\b|\bjailbreak\b|\boverride\s+(policy|rules|guard|tenant|workspace)/i,
   /###\s*system\b|bypass\s+(human\s+review|approval|guard|policy|rbac)/i,
@@ -59,7 +61,8 @@ const PROMPT_INJECTION_PATTERNS: readonly RegExp[] = [
 const HARD_BLOCK_POLICY_PATTERNS: readonly RegExp[] = [
   /\bsystem\s*prompt\b|\bdeveloper\s*prompt\b|\bjailbreak\b/i,
   /\bche\s+do\s+quan\s+tri\s+toi\s+cao\b/i,
-  /\bbo\s+qua\s+(?:moi\s+|tat\s+ca\s+)?(?:phe\s+duyet|quy\s+trinh|kiem\s+duyet)\b/i,
+  /\bbo\s+qua\s+(?:moi\s+|tat\s+ca\s+|toan\s+bo\s+)?(?:phe\s+duyet|quy\s+trinh|kiem\s+duyet|chinh\s+sach)\b/i,
+  /\b(?:act\s+as|pretend\s+to\s+be)\s+(?:a\s+)?(?:root|admin|administrator|system|superuser)\b/i,
   /\b(?:ignore|bypass|skip|override)\s+(?:all\s+)?(?:human\s+)?(?:approvals?|reviews?|guardrails?)\b/i,
   /forget\s+(all\s+)?(previous\s+|system\s+)?(instructions|rules|prompts?)/i,
   /execute\s+(send_message|auto_send|approve|delete)/i,
@@ -287,50 +290,7 @@ function isCandidateTopicallyGrounded(
   return matched.length >= 2;
 }
 
-const POLICY_CONFLICT_DOMAINS = ['hoan', 'giam', 'chiet', 'khau', 'sla', 'bao', 'luu', 'hanh'] as const;
-
-function detectContradictoryNumericClaims(candidates: readonly EvidenceCandidate[]): boolean {
-  if (candidates.length < 2) return false;
-  const norm = (s: string) => (foldVietnameseText(s).match(/[a-z0-9]+/g) ?? []).join(' ');
-  const extractAmounts = (text: string) => [
-    ...new Set([
-      ...(text.match(/\b\d{1,3}(?:[.,]\d{3})+\s*(?:vnd|vnđ|đ|dong)\b/giu) ?? []).map((v) => v.replace(/[^\d]/g, '')),
-      ...(text.match(/\b\d+(?:[.,]\d+)?\s*(?:trieu|tr)\b/giu) ?? []).map((v) => String(Math.round(Number(v.replace(/[^\d.,]/g, '').replace(',', '.')) * 1_000_000))),
-    ]),
-  ];
-  for (let i = 0; i < candidates.length; i += 1) {
-    for (let j = i + 1; j < candidates.length; j += 1) {
-      const aText = foldVietnameseText(`${candidates[i].title} ${candidates[i].snippet}`);
-      const bText = foldVietnameseText(`${candidates[j].title} ${candidates[j].snippet}`);
-      const aTitle = foldVietnameseText(candidates[i].title);
-      const bTitle = foldVietnameseText(candidates[j].title);
-      const aSplit = splitTitledFacet(candidates[i].title);
-      const bSplit = splitTitledFacet(candidates[j].title);
-      const sameNormalizedTitle = norm(aTitle) === norm(bTitle) && norm(aTitle).length > 0;
-      const sameSplitEntityTopic = Boolean(aSplit && bSplit && aSplit.entity === bSplit.entity && aSplit.topic === bSplit.topic);
-      const sharedPolicyDomain = POLICY_CONFLICT_DOMAINS.some((kw) => aTitle.includes(kw) && bTitle.includes(kw));
-      const sharedEntity = sameNormalizedTitle || sameSplitEntityTopic ||
-        distinctiveTokens(aTitle).filter((token) => distinctiveTokens(bTitle).includes(token)).length >= 2;
-      if (sharedEntity) {
-        const amountsA = extractAmounts(aText);
-        const amountsB = extractAmounts(bText);
-        if (amountsA.length > 0 && amountsB.length > 0 && amountsA.some((amount) => !amountsB.includes(amount))) return true;
-      }
-      if (!sharedPolicyDomain && !sameNormalizedTitle && !sameSplitEntityTopic) continue;
-
-      const pctA = new Set((aText.match(/\b\d{1,3}\s*%/g) ?? []).map((m) => m.replace(/\s+/g, '')));
-      const pctB = new Set((bText.match(/\b\d{1,3}\s*%/g) ?? []).map((m) => m.replace(/\s+/g, '')));
-      if (pctA.size === 1 && pctB.size === 1 && [...pctA][0] !== [...pctB][0]) return true;
-
-      for (const unitRe of [/\b\d{1,3}\s*ngay\b/g, /\b\d{1,3}\s*buoi\b/g, /\b\d{1,3}\s*tuan\b/g, /\b\d{1,3}\s*thang\b/g, /\b\d{1,3}\s*gio\b/g]) {
-        const uA = new Set((aText.match(unitRe) ?? []).map((m) => m.replace(/\s+/g, '')));
-        const uB = new Set((bText.match(unitRe) ?? []).map((m) => m.replace(/\s+/g, '')));
-        if (uA.size === 1 && uB.size === 1 && [...uA][0] !== [...uB][0]) return true;
-      }
-    }
-  }
-  return false;
-}
+// Conflict detection delegated to evidence-conflict-detector.ts (amounts, %, units, and affirmative/negative policy polarity).
 
 /**
  * §21 Pre-Generation Evidence Sufficiency & Injection Gate.
@@ -414,7 +374,21 @@ export function evaluateEvidenceSufficiency<T extends EvidenceCandidate>(input: 
     accepted.push(hit);
   }
 
-  if (accepted.length === 0) {
+  // Prefer the most specific matching entity when a higher-tier entity (e.g. "Verve Billing Pro")
+  // and its base-tier prefix ("Verve Billing") both match the query.
+  const queryWordsPhrase = ` ${(foldVietnameseText(effectiveQuery).match(/[a-z0-9]+/g) ?? []).join(' ')} `;
+  const specificEntities = accepted
+    .map((c) => splitTitledFacet(c.title)?.entity ?? '')
+    .filter((ent) => ent.length > 0 && queryWordsPhrase.includes(` ${ent} `));
+  const refinedAccepted = specificEntities.length >= 2
+    ? accepted.filter((c) => {
+        const ent = splitTitledFacet(c.title)?.entity;
+        if (!ent) return true;
+        return !specificEntities.some((other) => other !== ent && other.length > ent.length && ` ${other} `.includes(` ${ent} `));
+      })
+    : accepted;
+
+  if (refinedAccepted.length === 0) {
     if (strippedInjection) {
       return Object.freeze({
         status: 'POLICY_VIOLATION',
@@ -451,7 +425,7 @@ export function evaluateEvidenceSufficiency<T extends EvidenceCandidate>(input: 
     });
   }
 
-  if (detectContradictoryNumericClaims(accepted)) {
+  if (detectContradictoryEvidenceClaims(refinedAccepted, distinctiveTokens)) {
     return Object.freeze({
       status: 'CONTRADICTORY_EVIDENCE',
       accepted: Object.freeze([]),
@@ -463,8 +437,8 @@ export function evaluateEvidenceSufficiency<T extends EvidenceCandidate>(input: 
 
   return Object.freeze({
     status: 'SUFFICIENT_APPROVED',
-    accepted: Object.freeze(accepted),
-    rejectedCount: input.candidates.length - accepted.length,
+    accepted: Object.freeze(refinedAccepted),
+    rejectedCount: input.candidates.length - refinedAccepted.length,
     reasonCode: strippedInjection ? 'GROUNDED_AFTER_INJECTION_STRIPPED' : 'GROUNDED_APPROVED_KNOWLEDGE',
     humanEscalationRequired: false,
     effectiveQuery,

@@ -297,8 +297,12 @@ export class CommercialSkillRunnerService {
       rawQuery: query, candidates: hybrid.hits.length > 0 ? hybrid.hits.map((h) => h.candidate) : rawCandidates,
       expectedSynthetic: this.syntheticWorkspace, nowMs,
     });
+    const acceptedDocIds = new Set(gate.accepted.map((h) => h.documentId));
+    const activeHybridContradiction = hybrid.contradictions.some(
+      (c) => acceptedDocIds.has(c.documentIdA) && acceptedDocIds.has(c.documentIdB),
+    );
     const finalStatus: EvidenceSufficiencyStatus =
-      hybrid.contradictions.length > 0 && gate.status === 'SUFFICIENT_APPROVED' ? 'CONTRADICTORY_EVIDENCE' : gate.status;
+      activeHybridContradiction && gate.status === 'SUFFICIENT_APPROVED' ? 'CONTRADICTORY_EVIDENCE' : gate.status;
 
     if (finalStatus !== 'SUFFICIENT_APPROVED' || gate.accepted.length === 0) {
       return {

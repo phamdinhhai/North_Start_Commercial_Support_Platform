@@ -272,27 +272,39 @@ export function NativeConversationPanel() {
             <ul className="space-y-1.5 overflow-y-auto max-h-[540px]">
               {filteredItems.map(item => {
                 const isSelected = selectedItem?.canonicalId === item.canonicalId;
-                const leadName = item.associatedLeads?.[0]?.displayName || item.conversationId;
+                const leadName = item.associatedLeads?.[0]?.displayName || '';
                 const preview = item.messages?.[item.messages.length - 1]?.utterance || 'Chưa có nội dung trích đoạn';
                 return (
                   <li key={item.canonicalId}>
-                    <button
-                      type="button"
-                      onClick={() => void openProtectedContext(item)}
-                      data-testid={`inspect-protected-context-${item.conversationId}`}
-                      aria-pressed={isSelected}
-                      className={`w-full rounded-lg border px-3 py-2.5 text-left transition-colors ${
+                    <article
+                      className={`rounded-lg border px-3 py-2.5 transition-colors ${
                         isSelected
                           ? 'border-[#2457D6]/40 bg-[#EEF4FF] text-[#17233B]'
                           : 'border-transparent hover:bg-muted/40'
                       }`}
                     >
-                      <p className="truncate text-xs font-semibold text-[#17233B]">{leadName}</p>
-                      <p className="mt-0.5 line-clamp-1 text-xs text-muted-foreground">{preview}</p>
-                      <p className="mt-1 text-[11px] text-muted-foreground">
-                        {providerShortLabel(item.provider)} · {item.messages?.[item.messages.length - 1]?.observedAt?.slice(11, 16) || 'Đã đồng bộ'}
-                      </p>
-                    </button>
+                      <button type="button" onClick={() => void openProtectedContext(item)} data-testid={`inspect-protected-context-${item.conversationId}`} aria-pressed={isSelected} className="w-full text-left">
+                        <h3 className="truncate text-xs font-semibold text-[#17233B]">{item.conversationId}</h3>
+                        {leadName && leadName !== item.conversationId && <p className="truncate text-[11px] font-medium text-[#2457D6]">{leadName}</p>}
+                        <p className="mt-0.5 line-clamp-1 text-xs text-muted-foreground">{preview}</p>
+                        <p className="mt-1 text-[11px] text-muted-foreground">{providerShortLabel(item.provider)} · {item.messages?.[item.messages.length - 1]?.observedAt?.slice(11, 16) || 'Đã đồng bộ'}</p>
+                      </button>
+                      {(item.associatedLeads?.length ?? 0) > 0 && (
+                        <div className="mt-1.5 flex flex-wrap gap-1 border-t border-border/50 pt-1.5">
+                          {(item.associatedLeads ?? []).map(lead => (
+                            <Link
+                              key={lead.leadId}
+                              to={`/leads/${encodeURIComponent(lead.leadId)}/show`}
+                              data-testid={`conversation-lead-${lead.leadId}`}
+                              className="inline-flex items-center gap-1 rounded bg-white/80 px-1.5 py-0.5 text-[11px] font-medium text-[#2457D6] hover:underline"
+                            >
+                              <span className="truncate max-w-[140px]">{lead.displayName ?? lead.leadId}</span>
+                              <ExternalLink className="size-2.5 shrink-0" />
+                            </Link>
+                          ))}
+                        </div>
+                      )}
+                    </article>
                   </li>
                 );
               })}
@@ -306,8 +318,8 @@ export function NativeConversationPanel() {
           )}
         </section>
 
-        {/* Active Conversation Article: Center Thread + Right Customer 360 */}
-        <article className="grid gap-4 lg:col-span-9 lg:grid-cols-9" aria-label={selectedItem?.conversationId ?? 'Chi tiết hội thoại'}>
+        {/* Active Conversation Workspace: Center Thread + Right Customer 360 */}
+        <div className="grid gap-4 lg:col-span-9 lg:grid-cols-9">
         {/* Center Pane: Synced Read-Only Thread + AI Suggestion + Explicit Internal Note Box */}
         <section
           className="flex flex-col justify-between rounded-xl border border-border bg-card p-4 shadow-xs lg:col-span-6"
@@ -325,19 +337,10 @@ export function NativeConversationPanel() {
             <div className="space-y-4">
               <div className="flex flex-wrap items-start justify-between gap-2 border-b border-border pb-3">
                 <div>
-                  <h3 className="text-base font-semibold text-[#17233B]">{selectedItem.conversationId}</h3>
-                  {activeTitle !== selectedItem.conversationId && (
-                    <p className="text-xs font-medium text-[#2457D6]">{activeTitle}</p>
-                  )}
-                  <p className="text-xs text-muted-foreground">
-                    Hội thoại đã đồng bộ · chỉ đọc · {providerShortLabel(selectedItem.provider)} · Trang {selectedItem.pageId ?? 'UNKNOWN'}
-                  </p>
+                  <p className="text-base font-semibold text-[#17233B]">{activeTitle}</p>
+                  <p className="text-xs text-muted-foreground">Hội thoại đã đồng bộ · chỉ đọc · {providerShortLabel(selectedItem.provider)} · Trang {selectedItem.pageId ?? 'UNKNOWN'}</p>
                 </div>
-                <div className="flex items-center gap-1.5">
-                  <Badge variant="outline" className="gap-1 text-[11px]">
-                    <LockKeyhole className="size-3" aria-hidden="true" /> Chỉ đọc · Gửi tin bị khóa
-                  </Badge>
-                </div>
+                <Badge variant="outline" className="gap-1 text-[11px]"><LockKeyhole className="size-3" aria-hidden="true" /> Chỉ đọc · Gửi tin bị khóa</Badge>
               </div>
 
               {contextLoading && <p role="status" className="text-xs text-muted-foreground">Đang đồng bộ ngữ cảnh được bảo vệ…</p>}
@@ -479,7 +482,7 @@ export function NativeConversationPanel() {
             <p className="text-xs text-muted-foreground">Chọn hội thoại để xem ngữ cảnh Khách hàng 360.</p>
           )}
         </aside>
-        </article>
+        </div>
       </div>
     </div>
   );

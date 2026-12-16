@@ -22,22 +22,13 @@ fs.mkdirSync(path.join(outRoot, 'traces'), { recursive: true });
 
 const require = createRequire(import.meta.url);
 function loadPlaywright() {
-  for (const c of [
-    path.resolve(repoRoot, 'product/node_modules/playwright'),
-    'D:/AI-for-Enterprise/ns-integrated-candidate/product/node_modules/playwright',
-    'D:/AI-for-Enterprise/North_Start_Commercial_Support_Platform/product/node_modules/playwright',
-  ]) {
+  for (const c of [path.resolve(repoRoot, 'product/node_modules/playwright'), 'D:/AI-for-Enterprise/ns-integrated-candidate/product/node_modules/playwright', 'D:/AI-for-Enterprise/North_Start_Commercial_Support_Platform/product/node_modules/playwright']) {
     if (fs.existsSync(c)) return require(c);
   }
   return require('playwright');
 }
-
 function safeExec(cmd) {
-  try {
-    return execSync(cmd, { cwd: repoRoot, encoding: 'utf8' }).trim();
-  } catch {
-    return 'unknown';
-  }
+  try { return execSync(cmd, { cwd: repoRoot, encoding: 'utf8' }).trim(); } catch { return 'unknown'; }
 }
 
 const MIME = {
@@ -239,7 +230,7 @@ async function run() {
   const envBinding = {
     candidateBranch: safeExec('git rev-parse --abbrev-ref HEAD'),
     candidateSha: safeExec('git rev-parse HEAD'),
-    candidateTreeSha: safeExec('git rev-parse HEAD^{tree}'),
+    candidateTreeSha: safeExec('git rev-parse HEAD:'),
     workingTreeDirty: Boolean(safeExec('git status --porcelain')),
     capturedAtUtc: new Date().toISOString(),
     nodeVersion: process.version,

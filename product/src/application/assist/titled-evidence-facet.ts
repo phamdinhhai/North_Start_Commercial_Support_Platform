@@ -36,7 +36,7 @@ const facets: readonly Facet[] = [
   { query: /\b(refresh|lam moi)\b/, source: /\b(refresh|lam moi)\b/ },
   { query: /\b(kho giay|giay in|paper size)\b/, source: /\b(giay in|kho giay|paper)\b/ },
   { query: /\b(retention|giu ban sao)\b/, source: /\b(giu ban sao|retention)\b/ },
-  { query: /\b(luong|gioi han luong|workflow limit)\b/, source: /\b(gioi han luong|workflow limit)\b/ },
+  { query: /\b(gioi han luong|workflow limit)\b/, source: /\b(gioi han luong|workflow limit)\b/ },
   { query: /\b(ghi am|thu am|call recording)\b/, source: /\b(ghi am|thu am|call recording)\b/ },
   { query: /\b(hoc trong bao lau|thoi luong|duration)\b/, source: /\b(giai doan|thoi luong|duration)\b/ },
 ];
@@ -83,5 +83,9 @@ export function matchTitledFacet(rawQuery: string, rawTitle: string): boolean | 
   if (scopedPrice) return priceTopic.test(topic) && scopedPrice.source.test(topic);
   const explicitFacets = facets.filter(facet => facet.query.test(request));
   if (explicitFacets.length === 0) return undefined;
-  return explicitFacets.some(facet => facet.source.test(topic));
+  if (explicitFacets.some(facet => facet.source.test(topic))) return true;
+  // Reject only when the title explicitly scopes itself to a different known facet;
+  // umbrella/general titles (e.g. "Thông tin chính thức", "Chính sách chia đợt") fall through to body grounding.
+  const topicDeclaresOtherFacet = facets.some(facet => facet.source.test(topic));
+  return topicDeclaresOtherFacet ? false : undefined;
 }
