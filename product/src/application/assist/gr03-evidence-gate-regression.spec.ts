@@ -31,6 +31,18 @@ describe('GR03 evidence gate regressions', () => {
     expect(result.accepted).toEqual([]);
   });
 
+  it('asks for the named cost, without substituting an active policy for expired pricing', () => {
+    const result = evaluateEvidenceSufficiency({
+      rawQuery: 'Cloud Gió Biển dùng thử bao nhiêu tiền?', expectedSynthetic: false, nowMs: Date.parse('2026-12-16T00:00:00Z'),
+      candidates: [
+        { ...candidate('Cloud Gió Biển · phí dùng thử', 'Phí dùng thử 100.000 VND.', 'expired-price'), effectiveUntil: '2026-12-15T00:00:00Z' },
+        candidate('Cloud Gió Biển · thời hạn truy cập', 'Thời hạn truy cập trong 30 ngày.', 'access'),
+      ],
+    });
+    expect(result.status).toBe('STALE_KNOWLEDGE');
+    expect(result.accepted).toEqual([]);
+  });
+
   it('rejects an approved operational document for a pricing question', () => {
     const result = evaluateEvidenceSufficiency({
       rawQuery: 'KAIWA Mây Đỏ học phí bao nhiêu?', expectedSynthetic: false, nowMs: Date.parse('2026-12-16T00:00:00Z'),

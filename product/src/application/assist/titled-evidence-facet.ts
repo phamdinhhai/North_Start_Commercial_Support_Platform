@@ -5,6 +5,7 @@ interface Facet {
   readonly source: RegExp;
 }
 
+const priceTopic = /\b(hoc phi|gia|phi|cost|price|pricing|fee|tuition)\b/;
 const scopedPrices: readonly Facet[] = [
   { query: /\b(monthly (fee|cost|price)|thue thang|phi thang)\b/, source: /\b(monthly|phi thang|gia thang)\b/ },
   { query: /\b(bao phi cai|phi cai dat|installation (cost|fee|price))\b/, source: /\b(cai dat|installation)\b/ },
@@ -12,7 +13,7 @@ const scopedPrices: readonly Facet[] = [
 ];
 
 const facets: readonly Facet[] = [
-  { query: /\b(hoc phi|gia|bao phi|phi|cost|price|pricing|fee|tuition)\b/, source: /\b(hoc phi|gia|phi|cost|price|pricing|fee|tuition)\b/ },
+  { query: /\b(hoc phi|gia|bao phi|phi|bao nhieu tien|may tien|cost|price|pricing|fee|tuition|how much)\b/, source: priceTopic },
   { query: /\b(hoc bu|makeup class)\b/, source: /\b(hoc bu|makeup class)\b/ },
   { query: /\b(khai giang|kg|start date)\b/, source: /\b(khai giang|start date)\b/ },
   { query: /\b(bao luu|deferral)\b/, source: /\b(bao luu|deferral)\b/ },
@@ -57,7 +58,7 @@ export function matchTitledFacet(rawQuery: string, rawTitle: string): boolean | 
 
   const request = queryPhrase.replace(entityPhrase, ' ');
   const scopedPrice = scopedPrices.find(facet => facet.query.test(request));
-  if (scopedPrice) return scopedPrice.source.test(topic);
+  if (scopedPrice) return priceTopic.test(topic) && scopedPrice.source.test(topic);
   const explicitFacets = facets.filter(facet => facet.query.test(request));
   if (explicitFacets.length === 0) return undefined;
   return explicitFacets.some(facet => facet.source.test(topic));
