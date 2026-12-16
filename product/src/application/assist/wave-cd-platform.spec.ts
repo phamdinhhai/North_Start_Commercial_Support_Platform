@@ -126,6 +126,25 @@ describe('Wave C-D Platform Packages 1..4', () => {
     app = undefined;
   });
 
+  it('reports the executed skill and abstains on Ads questions without reporting observations', async () => {
+    const { copilot } = await buildPlatformFixture();
+    const question = 'So sánh Meta và TikTok Ads hôm nay';
+    const first = await copilot.ask(ADMIN, { question, route: '/tasks' });
+    expect(first).toMatchObject({ intent: 'ads_marketing_summary', sufficiencyStatus: 'INSUFFICIENT_EVIDENCE',
+      skillsUsed: ['report_explain'], trace: { skillId: 'report_explain' }, routeProvider: 'deterministic_local', citations: [] });
+    const followup = await copilot.ask(ADMIN, { question: 'Còn chi phí thì sao?', threadId: first.threadId });
+    expect(followup.intent).toBe('ads_marketing_summary');
+    const tuition = await copilot.ask(ADMIN, { question: 'Chi phí khóa học JLPT?', threadId: first.threadId });
+    expect(tuition.trace?.skillId).toBe('knowledge_draft_reply');
+    for (let i = 4; i <= 22; i++) {
+      const reply = await copilot.ask(ADMIN, { question, threadId: first.threadId });
+      expect(reply.turnNumber).toBe(i);
+    }
+    expect(copilot.getThread(ADMIN, first.threadId).turns.map(t => t.turnNumber)).toEqual(
+      Array.from({ length: 20 }, (_, i) => i + 3),
+    );
+  });
+
   it('Package 1: fixes inverted data-policy guard, truthful capabilities/adapterStatus, env-var drift, SalesCopilot gateway wiring, and DurableAgentRuntime cancelRun + executionSupport', async () => {
     const { leadAId, gateway, runtime, runtimeStore, salesCopilot, enabledProvider } = await buildPlatformFixture();
 

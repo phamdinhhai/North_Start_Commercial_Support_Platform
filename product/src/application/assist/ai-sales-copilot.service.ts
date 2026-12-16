@@ -14,7 +14,7 @@ import type { PilotLoopService } from '../pilot/pilot-loop.service';
 import type { SourceIntegrationService } from '../source-integration/source-integration.service';
 import { DefaultInMemoryCopilotCorrectionStore, parseCorrectionPayload, tryModelAssistedDraft } from './copilot-model-assist';
 import type { AiModelGatewayService } from './ai-model-gateway.service';
-import { evaluateEvidenceSufficiency, type EvidenceSufficiencyStatus } from './evidence-sufficiency-gate';
+import { evaluateEvidenceSufficiency, stripPromptInjectionClauses, type EvidenceSufficiencyStatus } from './evidence-sufficiency-gate';
 import { validateGeneratedOutput, type OutputValidationResult } from './output-claim-validator';
 import { getCopilotPhrasing, type CopilotPhrasingTemplate, type CopilotProfileFamily } from './copilot-phrasing';
 import {
@@ -250,7 +250,8 @@ export class AiSalesCopilotService {
     const staffCount = utterances.filter((u) => u.speaker === 'staff').length;
     const unknownCount = utterances.length - customerCount - staffCount;
     const latestCustomer = [...utterances].reverse().find((u) => u.speaker === 'customer') ?? null;
-    const latestCustomerInquiry = latestCustomer ? excerptOf(latestCustomer.text, 240) : null;
+    const inquiryText = latestCustomer && stripPromptInjectionClauses(latestCustomer.text);
+    const latestCustomerInquiry = inquiryText ? excerptOf(inquiryText, 240) : null;
 
     // Tier 1: Perception
     const courseNeed = findSignal(utterances, 'courseInterest', (t) => matchFirst(t, COURSE_RULES));
@@ -373,7 +374,7 @@ export class AiSalesCopilotService {
         }
         if (assisted.kind === 'applied') {
           const modelCheck = validateGeneratedOutput({
-            outputText: assisted.replyDraft,
+            outputText: [assisted.replyDraft, assisted.summary, assisted.handoffBrief].join('\n'),
             sources: assisted.sources,
             userQuery: latestCustomer?.text,
           });

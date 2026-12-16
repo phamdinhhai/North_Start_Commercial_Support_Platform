@@ -11,6 +11,7 @@ import type { CommercialIntelligenceAgentsService } from './commercial-intellige
 import { CommercialSemanticLayerService } from './commercial-semantic-layer.service';
 import {
   CommercialSkillRunnerService,
+  isAdsReportTopic,
   type CommercialSkillExecutionResult,
   type CommercialSkillTrace,
 } from './commercial-skill-runner.service';
@@ -234,7 +235,7 @@ export class UniversalCopilotService {
 
   private recordTurn(thread: StoredThread, question: string, response: Omit<UniversalCopilotResponse, 'threadId' | 'turnNumber'>): UniversalCopilotResponse {
     const nowIso = this.clock().toISOString();
-    const turnNumber = thread.turns.length + 1;
+    const turnNumber = (thread.turns.at(-1)?.turnNumber ?? 0) + 1;
     if (thread.turns.length >= MAX_TURNS_PER_THREAD) thread.turns.shift();
     thread.turns.push(Object.freeze({
       turnId: randomUUID(), turnNumber, question, answer: response.answer,
@@ -317,7 +318,7 @@ export class UniversalCopilotService {
         skillsUsed: Object.freeze([]),
         citations: Object.freeze([]),
         suggestedActions: Object.freeze([{ label: 'Mở quản trị AI Gateway', route: '/ai-center', actionType: 'navigate' as const }]),
-        routeProvider: routeDecision.selectedProvider,
+        routeProvider: 'deterministic_local',
         blockedByEmergencyStop: true,
         blockedByDataPolicy: false,
         autoSendForbidden: true as const,
@@ -338,7 +339,7 @@ export class UniversalCopilotService {
         skillsUsed: Object.freeze([]),
         citations: Object.freeze([]),
         suggestedActions: Object.freeze([]),
-        routeProvider: routeDecision.selectedProvider,
+        routeProvider: 'deterministic_local',
         blockedByEmergencyStop: false,
         blockedByDataPolicy: routeDecision.blockedByDataPolicy,
         autoSendForbidden: true as const,
@@ -352,8 +353,8 @@ export class UniversalCopilotService {
     if (activeEntityType === 'lead' && activeEntityId) {
       const skillRes = await this.skillRunner.executeSkill(auth, 'lead_qualify', { leadId: activeEntityId });
       return this.fromSkill(thread, question, skillRes, {
-        status: responseStatus, intent: 'lead_summary', skillsUsed: ['lead_qualify', 'commercial_extract'],
-        routeProvider: routeDecision.selectedProvider, blockedByDataPolicy: routeDecision.blockedByDataPolicy,
+        status: responseStatus, intent: 'lead_summary',
+        blockedByDataPolicy: routeDecision.blockedByDataPolicy,
         suggestedActions: [
           { label: 'Mở hồ sơ Lead', route: `/leads/${activeEntityId}`, actionType: 'navigate' },
           { label: 'Chạy Sales Daily Brief', route: '/ai-center', actionType: 'run_agent', agentId: 'AG-06_SALES_FOLLOWUP_AGENT' },
@@ -368,11 +369,25 @@ export class UniversalCopilotService {
       }
       const skillRes = await this.skillRunner.executeSkill(auth, 'customer_context_assemble', { customerId: activeEntityId });
       return this.fromSkill(thread, question, skillRes, {
-        status: responseStatus, intent: 'customer_summary', skillsUsed: ['customer_context_assemble', 'deal_analyze'],
-        routeProvider: routeDecision.selectedProvider, blockedByDataPolicy: routeDecision.blockedByDataPolicy,
+        status: responseStatus, intent: 'customer_summary',
+        blockedByDataPolicy: routeDecision.blockedByDataPolicy,
         suggestedActions: [
           { label: 'Mở Khách hàng 360', route: '/customers', actionType: 'navigate' },
           { label: 'Chạy Agent Phân tích Khách hàng', route: '/ai-center', actionType: 'run_agent', agentId: 'AG-04_CUSTOMER_INTELLIGENCE' },
+        ],
+      });
+    }
+
+    const adsContext = route === '/ads' || thread.turns.at(-1)?.intent === 'ads_marketing_summary';
+    const costFollowup = /\bchi\s+phi\b/.test(folded) && !/\b(khoa|hoc|jlpt|kaiwa|san pham)\b/.test(folded);
+    if (isAdsReportTopic(question) || (adsContext && costFollowup)) {
+      const skillRes = await this.skillRunner.executeSkill(auth, 'report_explain', { topic: question, surfaceRoute: '/ads' });
+      return this.fromSkill(thread, question, skillRes, {
+        status: responseStatus, intent: 'ads_marketing_summary',
+        blockedByDataPolicy: routeDecision.blockedByDataPolicy,
+        suggestedActions: [
+          { label: 'Mở Quảng cáo & Chiến dịch', route: '/ads', actionType: 'navigate' },
+          { label: 'Kiểm tra kết nối nền tảng', route: '/integrations', actionType: 'navigate' },
         ],
       });
     }
@@ -381,8 +396,8 @@ export class UniversalCopilotService {
     if (/(ngoai\s+le|sla|qua\s+han\s+doi\s+ngu|van\s+hanh|manager|kill\s*switch|automation)/i.test(folded) && (auth.role === 'admin' || auth.role === 'manager')) {
       const skillRes = await this.skillRunner.executeSkill(auth, 'report_explain', { topic: question });
       return this.fromSkill(thread, question, skillRes, {
-        status: responseStatus, intent: 'manager_exceptions', skillsUsed: ['report_explain', 'data_quality_inspect'],
-        routeProvider: routeDecision.selectedProvider, blockedByDataPolicy: routeDecision.blockedByDataPolicy,
+        status: responseStatus, intent: 'manager_exceptions',
+        blockedByDataPolicy: routeDecision.blockedByDataPolicy,
         suggestedActions: [
           { label: 'Mở Trung tâm Vận hành', route: '/operations', actionType: 'navigate' },
           { label: 'Xem Hộp thư duyệt đề xuất AI', route: '/ai-center', actionType: 'review_proposals' },
@@ -395,8 +410,8 @@ export class UniversalCopilotService {
       if (auth.role === 'viewer') {
         const pipeRes = await this.skillRunner.executeSkill(auth, 'report_explain', { topic: 'pipeline' });
         return this.fromSkill(thread, question, pipeRes, {
-          status: responseStatus, intent: 'daily_priorities', skillsUsed: ['report_explain'],
-          routeProvider: routeDecision.selectedProvider, blockedByDataPolicy: routeDecision.blockedByDataPolicy,
+          status: responseStatus, intent: 'daily_priorities',
+          blockedByDataPolicy: routeDecision.blockedByDataPolicy,
           suggestedActions: [{ label: 'Xem Báo cáo', route: '/reports', actionType: 'navigate' }],
         });
       }
@@ -404,24 +419,10 @@ export class UniversalCopilotService {
       return this.fromSkill(thread, question, skillRes, {
         status: responseStatus,
         intent: /(lead\s+nao|theo\s+doi)/i.test(folded) ? 'lead_followup' : 'daily_priorities',
-        skillsUsed: ['workitem_prioritize', 'followup_plan'],
-        routeProvider: routeDecision.selectedProvider, blockedByDataPolicy: routeDecision.blockedByDataPolicy,
+        blockedByDataPolicy: routeDecision.blockedByDataPolicy,
         suggestedActions: [
           { label: 'Mở Trung tâm Công việc (Tasks)', route: '/tasks', actionType: 'navigate' },
           { label: 'Chạy Sales Daily Brief (Đề xuất WorkItem)', route: '/ai-center', actionType: 'run_agent', agentId: 'AG-06_SALES_FOLLOWUP_AGENT' },
-        ],
-      });
-    }
-
-    // 4. Ads / Marketing comparison guidance via semantic layer.
-    if (/(chien\s+dich|quang\s+cao|meta\s+ads|tiktok\s+ads|google\s+ads|chi\s+phi|roas|cpl|ads)/i.test(folded)) {
-      const skillRes = await this.skillRunner.executeSkill(auth, 'report_explain', { topic: question });
-      return this.fromSkill(thread, question, skillRes, {
-        status: responseStatus, intent: 'ads_marketing_summary', skillsUsed: ['report_explain'],
-        routeProvider: routeDecision.selectedProvider, blockedByDataPolicy: routeDecision.blockedByDataPolicy,
-        suggestedActions: [
-          { label: 'Mở Quảng cáo & Chiến dịch', route: '/ads', actionType: 'navigate' },
-          { label: 'Kiểm tra kết nối nền tảng', route: '/integrations', actionType: 'navigate' },
         ],
       });
     }
@@ -436,8 +437,7 @@ export class UniversalCopilotService {
         : 'abstained_insufficient_evidence';
     return this.fromSkill(thread, question, kbSkill, {
       status: responseStatus, intent: kbIntent,
-      skillsUsed: kbSkill.status === 'executed' ? ['knowledge_draft_reply', 'product_match'] : ['knowledge_draft_reply'],
-      routeProvider: routeDecision.selectedProvider, blockedByDataPolicy: routeDecision.blockedByDataPolicy,
+      blockedByDataPolicy: routeDecision.blockedByDataPolicy,
       outputValidation,
       suggestedActions: [{ label: 'Mở Kho tri thức', route: '/knowledge', actionType: 'navigate' }],
     });
@@ -450,8 +450,6 @@ export class UniversalCopilotService {
     opts: {
       readonly status: 'OK' | 'DATA_POLICY_LOCAL_ONLY';
       readonly intent: UniversalCopilotIntent;
-      readonly skillsUsed: readonly CommercialSkillId[];
-      readonly routeProvider: string;
       readonly blockedByDataPolicy: boolean;
       readonly suggestedActions: readonly UniversalCopilotActionSuggestion[];
       readonly outputValidation?: OutputValidationResult;
@@ -462,12 +460,12 @@ export class UniversalCopilotService {
       answer: skillRes.summary,
       intent: opts.intent,
       sufficiencyStatus: skillRes.sufficiencyStatus,
-      skillsUsed: Object.freeze([...opts.skillsUsed]),
+      skillsUsed: Object.freeze([skillRes.trace.skillId]),
       trace: skillRes.trace,
       artifact: skillRes.artifact,
       citations: skillRes.citations,
       suggestedActions: Object.freeze([...opts.suggestedActions]),
-      routeProvider: opts.routeProvider,
+      routeProvider: 'deterministic_local',
       blockedByEmergencyStop: false,
       blockedByDataPolicy: opts.blockedByDataPolicy,
       ...(opts.outputValidation ? { outputValidation: opts.outputValidation } : {}),

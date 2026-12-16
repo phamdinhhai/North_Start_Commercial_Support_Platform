@@ -315,11 +315,11 @@ export class CommercialSemanticLayerService {
 
   private async queryAdsPerformanceSummary(actor: AuthContext | null, dateRange: SemanticDateRange): Promise<SemanticQueryResult> {
     const ctx = this.authorize(actor, ALL_ROLES);
-    const summary = `Báo cáo hiệu suất quảng cáo Meta Ads, TikTok Ads và Google Ads giai đoạn ${dateRange.from}..${dateRange.to} được tổng hợp chỉ đọc theo từng tài khoản và tiền tệ gốc (không cộng gộp khác tiền tệ; độ đầy đủ UNKNOWN).`;
+    const summary = 'Trợ lý chưa đọc được số liệu quảng cáo cho yêu cầu này. Mở Quảng cáo & Chiến dịch để kiểm tra tài khoản, kỳ báo cáo và tiền tệ.';
     return this.wrap(
       'ads_performance_summary', ctx.workspaceId, dateRange, ['AdsReportingSurface'], false, summary,
       { platformsSupported: Object.freeze(['meta-ads', 'tiktok-ads', 'google-ads']), readOnlyOnly: true, attributionCompleteness: 'UNKNOWN' },
-      [{ sourceId: 'surface:ads-reporting', title: 'Quảng cáo & Chiến dịch (Ads Intelligence)', excerpt: 'Dữ liệu chỉ đọc đồng bộ từ các tài khoản quảng cáo đã kích hoạt (bảo toàn chiến dịch 0 chi tiêu và chỉ số null trung thực).', href: '/ads' }],
+      [],
       'MULTI_CURRENCY_UNAGGREGATED',
     );
   }

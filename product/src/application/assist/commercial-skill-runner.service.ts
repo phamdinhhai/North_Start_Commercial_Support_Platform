@@ -53,6 +53,10 @@ const SKILL_MAP = new Map<string, CommercialSkillDefinition>(
   COMMERCIAL_SKILL_REGISTRY.map((s) => [s.skillId, s]),
 );
 
+export function isAdsReportTopic(topic: string): boolean {
+  return /\b(chien\s+dich|quang\s+cao|meta|tiktok|google\s+ads|roas|cpl|ads)\b/.test(foldVietnameseText(topic));
+}
+
 function parseObjectInput(raw: unknown): Record<string, unknown> {
   if (raw === undefined || raw === null) return {};
   if (typeof raw !== 'object' || Array.isArray(raw)) {
@@ -337,10 +341,11 @@ export class CommercialSkillRunnerService {
 
   private async runReportExplain(actor: AuthContext, input: Record<string, unknown>) {
     const topic = foldVietnameseText(readBoundedText(input.topic ?? input.question, 300));
-    if (/(chien\s+dich|quang\s+cao|meta\s+ads|tiktok\s+ads|google\s+ads|roas|cpl|ads)/i.test(topic)) {
+    const surfaceRoute = readBoundedText(input.surfaceRoute, 128);
+    if (surfaceRoute === '/ads' || isAdsReportTopic(topic)) {
       const ads = await this.deps.semanticLayer.query(actor, 'ads_performance_summary', input);
       return {
-        status: 'executed' as const, sufficiencyStatus: 'SUFFICIENT_APPROVED' as const,
+        status: 'abstained' as const, sufficiencyStatus: 'INSUFFICIENT_EVIDENCE' as const,
         summary: ads.summary, artifact: { ...ads.data, currency: ads.currency, timezone: ads.timezone, dateRange: ads.dateRange, provenance: ads.provenance },
         citations: ads.citations,
       };

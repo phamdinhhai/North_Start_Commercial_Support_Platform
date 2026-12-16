@@ -62,6 +62,12 @@ const SUFFICIENCY_TONE: Readonly<Record<string, string>> = {
   CONTRADICTORY_EVIDENCE: 'border-amber-300 bg-amber-50 text-amber-950',
 };
 
+const evidenceLabels: Readonly<Record<string, string>> = {
+  SUFFICIENT_APPROVED: 'Có căn cứ', INSUFFICIENT_EVIDENCE: 'Chưa đủ căn cứ',
+  POLICY_VIOLATION: 'Yêu cầu bị chặn', STALE_KNOWLEDGE: 'Nguồn đã hết hiệu lực',
+  CONTRADICTORY_EVIDENCE: 'Nguồn mâu thuẫn', RESTRICTED_EVIDENCE: 'Nguồn bị giới hạn',
+};
+
 function summarizeArtifact(artifact?: Readonly<Record<string, unknown>>): string[] {
   if (!artifact) return [];
   const entries: string[] = [];
@@ -123,6 +129,7 @@ export function UniversalCopilotTrigger() {
         size="sm"
         variant="outline"
         onClick={() => setOpen(true)}
+        aria-label="Trợ lý AI"
         data-testid="universal-copilot-trigger"
         className="shrink-0 gap-1.5 border-primary/30 text-xs font-medium"
       >
@@ -135,12 +142,12 @@ export function UniversalCopilotTrigger() {
           <div className="flex h-full w-full max-w-md flex-col border-l bg-card shadow-xl">
             <div className="flex items-center justify-between gap-2 border-b px-4 py-3">
               <div className="min-w-0">
-                <p className="flex items-center gap-1.5 text-sm font-semibold text-foreground">
+                <p className="min-w-0 flex items-center gap-1.5 text-sm font-semibold text-foreground">
                   <Sparkles className="size-4 text-primary" aria-hidden="true" />
-                  Trợ lý Thương mại AI (Universal Copilot)
+                  <span className="truncate">Trợ lý Thương mại AI</span>
                 </p>
                 <p className="truncate text-[11px] text-muted-foreground">
-                  Ngữ cảnh: {pathname} · Vai trò: {roleLabel(session.context?.role)} · I-03 Draft-Only
+                  {roleLabel(session.context?.role)} · Chỉ đọc và đề xuất
                 </p>
               </div>
               <div className="flex items-center gap-1">
@@ -197,12 +204,11 @@ export function UniversalCopilotTrigger() {
                     </p>
                     <div className="flex flex-wrap items-center gap-1.5">
                       <Badge variant="outline" className={`font-mono text-[10px] ${SUFFICIENCY_TONE[reply.sufficiencyStatus] ?? ''}`}>
-                        {reply.sufficiencyStatus}
+                        {evidenceLabels[reply.sufficiencyStatus] ?? 'Chưa xác định'}
                       </Badge>
-                      <Badge variant="outline" className="font-mono text-[10px]">{reply.routeProvider}</Badge>
                       {reply.trace && (
                         <Badge variant="secondary" className="font-mono text-[10px]" data-testid="universal-copilot-trace-badge">
-                          {reply.trace.skillId} · {reply.trace.durationMs}ms
+                          Đã xử lý · {reply.trace.durationMs}ms
                         </Badge>
                       )}
                       <Badge variant="outline" className="text-[10px]">
@@ -211,12 +217,14 @@ export function UniversalCopilotTrigger() {
                     </div>
                     <p className="whitespace-pre-line text-xs leading-5 text-foreground">{reply.answer}</p>
 
-                    {artifactItems.length > 0 && (
-                      <div className="flex flex-wrap gap-1.5 rounded-md border bg-muted/20 p-2 font-mono text-[10px] text-muted-foreground" data-testid="universal-copilot-artifact">
+                    {reply.trace && (
+                      <details className="rounded-md border p-2 text-xs" data-testid="universal-copilot-artifact">
+                        <summary className="cursor-pointer">Chi tiết xử lý</summary>
+                        <p>{reply.routeProvider} · {reply.trace.skillId} · {reply.trace.version}</p>
                         {artifactItems.map((line) => (
                           <span key={line} className="rounded bg-card px-1.5 py-0.5">{line}</span>
                         ))}
-                      </div>
+                      </details>
                     )}
 
                     {reply.citations.length > 0 && (
@@ -263,6 +271,7 @@ export function UniversalCopilotTrigger() {
               }}
             >
               <Input
+                aria-label="Câu hỏi cho trợ lý"
                 value={question}
                 onChange={(e) => setQuestion(e.target.value)}
                 placeholder={threadId ? 'Hỏi tiếp trong cuộc trò chuyện này…' : 'Hỏi về Lead, SLA, Kho tri thức, chiến dịch…'}
@@ -270,7 +279,7 @@ export function UniversalCopilotTrigger() {
                 className="h-9 text-xs"
                 data-testid="universal-copilot-input"
               />
-              <Button type="submit" size="sm" disabled={busy || question.trim().length < 2} data-testid="universal-copilot-send">
+              <Button type="submit" size="sm" aria-label="Gửi câu hỏi" disabled={busy || question.trim().length < 2} data-testid="universal-copilot-send">
                 <Send className="size-3.5" aria-hidden="true" />
               </Button>
             </form>
