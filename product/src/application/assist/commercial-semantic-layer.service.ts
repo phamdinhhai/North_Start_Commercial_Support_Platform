@@ -331,16 +331,26 @@ export class CommercialSemanticLayerService {
         if (!result.nextCursor || result.items.length === 0) break;
         after = result.nextCursor;
       }
-      const totals = new Map<string, { impressions: number | 'UNKNOWN'; clicks: number | 'UNKNOWN'; spend: number | 'UNKNOWN'; rows: number }>();
+      const totals = new Map<string, { currency: string; units: string; timezone: string; queryShape: string; impressions: number | 'UNKNOWN'; clicks: number | 'UNKNOWN'; spend: number | 'UNKNOWN'; rows: number }>();
       for (const row of rows) {
-        const bucket = totals.get(row.currency) ?? { impressions: 0, clicks: 0, spend: 0, rows: 0 };
+        const key = [row.currency, row.units, row.accountTimezone, row.queryShape].join('|');
+        const bucket = totals.get(key) ?? {
+          currency: row.currency,
+          units: row.units,
+          timezone: row.accountTimezone,
+          queryShape: row.queryShape,
+          impressions: 0,
+          clicks: 0,
+          spend: 0,
+          rows: 0,
+        };
         bucket.impressions = this.addMetric(bucket.impressions, row.latestMetrics.impressions);
         bucket.clicks = this.addMetric(bucket.clicks, row.latestMetrics.clicks);
         bucket.spend = this.addMetric(bucket.spend, row.latestMetrics.spend ?? row.latestMetrics.costMicros ?? row.latestMetrics.cost_micros);
         bucket.rows += 1;
         totals.set(row.currency, bucket);
       }
-      const currencies = [...totals.entries()].map(([currency, values]) => ({ currency, ...values }));
+      const currencies = [...totals.values()];
       const summary = rows.length > 0
         ? `Đã đọc ${rows.length} bản ghi quảng cáo trong ${dateRange.from}–${dateRange.to}, tách riêng ${currencies.length} tiền tệ gốc. Độ đầy đủ nguồn vẫn UNKNOWN.`
         : `Chưa có bản ghi quảng cáo trong ${dateRange.from}–${dateRange.to}. Độ đầy đủ nguồn UNKNOWN.`;
