@@ -39,6 +39,10 @@ const facets: readonly Facet[] = [
   { query: /\b(gioi han luong|workflow limit)\b/, source: /\b(gioi han luong|workflow limit)\b/ },
   { query: /\b(ghi am|thu am|call recording)\b/, source: /\b(ghi am|thu am|call recording)\b/ },
   { query: /\b(hoc trong bao lau|thoi luong|duration)\b/, source: /\b(giai doan|thoi luong|duration)\b/ },
+  { query: /\b(hoan tien|hoan hoc phi|hoan phi|refund)\b/, source: /\b(hoan tien|hoan hoc phi|hoan phi|refund)\b/ },
+  { query: /\b(chiet khau|dai ly|nha phan phoi|reseller|distributor)\b/, source: /\b(chiet khau|dai ly|nha phan phoi|reseller|distributor)\b/ },
+  { query: /\b(ky tuc xa|ktx|noi tru|cho o|dormitory|housing)\b/, source: /\b(ky tuc xa|ktx|noi tru|cho o|dormitory|housing)\b/ },
+  { query: /\b(hoc bong|scholarship)\b/, source: /\b(hoc bong|scholarship)\b/ },
 ];
 
 const NON_POLICY_NOTE_TOPIC = /\b(ghi chu|note|internal note|noi bo)\b/;

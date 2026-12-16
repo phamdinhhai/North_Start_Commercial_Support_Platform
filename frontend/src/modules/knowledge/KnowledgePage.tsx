@@ -189,22 +189,25 @@ function Editor({ document, isSyntheticMode, onSaved, onCancel }: {
       )}
 
       <label className="block text-xs font-medium text-foreground">
-        Nội dung tài liệu
+        Nội dung mới
         <textarea className={field} name="content" rows={7} required maxLength={65536} defaultValue={document?.content} placeholder="Nhập nội dung chính sách, kịch bản hoặc hướng dẫn tư vấn…" />
       </label>
 
-      <DisclosureSection title="Tùy chọn hiệu lực & mã tham chiếu" summary="Không bắt buộc">
-        <div className="space-y-3">
-          {!document && (
-            <label className="block text-xs font-medium text-foreground">
-              Mã tài liệu (tự sinh nếu bỏ trống)
-              <input className={field} name="key" maxLength={128} pattern="[A-Za-z0-9][A-Za-z0-9._:\/\-]{0,127}" />
-            </label>
-          )}
+      <div className="grid gap-3 sm:grid-cols-2">
+        {!document && (
           <label className="block text-xs font-medium text-foreground">
-            Tham chiếu nguồn
-            <input className={field} name="sourceRef" defaultValue={document?.provenance.sourceRef ?? 'workspace-doc'} maxLength={256} />
+            Mã tài liệu (tự sinh nếu bỏ trống)
+            <input className={field} name="key" maxLength={128} pattern="[A-Za-z0-9][A-Za-z0-9._:\/\-]{0,127}" />
           </label>
+        )}
+        <label className="block text-xs font-medium text-foreground">
+          Tham chiếu nguồn
+          <input className={field} name="sourceRef" defaultValue={document?.provenance.sourceRef ?? 'workspace-doc'} maxLength={256} />
+        </label>
+      </div>
+
+      <DisclosureSection title="Tùy chọn hiệu lực" summary="Không bắt buộc">
+        <div className="space-y-3">
           {!isSyntheticMode && (
             <div className="grid gap-3 sm:grid-cols-2">
               <label className="block text-xs font-medium text-foreground">
@@ -360,15 +363,17 @@ export function KnowledgePage() {
                   className="h-8 w-full rounded-md border border-border bg-background pl-8 pr-2 text-xs"
                 />
               </div>
-              <Button type="submit" size="sm" variant="outline" className="h-8 text-xs" disabled={!draft.trim()}>Tìm</Button>
+              <Button type="submit" size="sm" variant="outline" className="h-8 text-xs" disabled={!draft.trim()}>Tìm kiếm</Button>
             </form>
 
             {query && search.isSuccess && (
               <div className="rounded-lg border border-border bg-muted/20 p-2.5 space-y-2 text-xs">
                 <p className="font-semibold text-[#17233B]">Kết quả tìm kiếm ({search.data.hits.length})</p>
-                {search.data.hits.map((hit) => (
+                {search.data.hits.length === 0 ? (
+                  <p className="text-muted-foreground">Không tìm thấy đoạn nội dung phù hợp.</p>
+                ) : search.data.hits.map((hit) => (
                   <Link key={hit.chunkId} to={documentLink(hit.documentId, hit.revisionId)} onClick={() => setEditing(false)} className="block rounded bg-card p-2 hover:bg-[#EEF4FF]/50">
-                    <p className="font-medium text-[#2457D6]">{hit.title} · v{hit.revisionNumber}</p>
+                    <p className="font-medium text-[#2457D6]">{hit.title} · Phiên bản {hit.revisionNumber}</p>
                     <p className="mt-0.5 line-clamp-2 text-[11px] text-muted-foreground">{hit.snippet}</p>
                   </Link>
                 ))}
@@ -424,24 +429,31 @@ export function KnowledgePage() {
             ) : detail.isError ? (
               <ErrorMessage error={detail.error} retry={() => void detail.refetch()} />
             ) : doc ? (
-              <KnowledgeReaderPanel
-                doc={doc}
-                categoryLabel={CATEGORY_LABELS[doc.category as KnowledgeCategory] ?? doc.category ?? 'Tài liệu chung'}
-                usage={resolveUsageStatusBadge(doc)}
-                expired={expired}
-                canManage={canManage}
-                canEditDoc={canEditDoc}
-                approvePending={approve.isPending}
-                approveError={approve.error ? errorMessage(approve.error) : undefined}
-                readerTab={readerTab}
-                revisions={revisions.data?.revisions ?? []}
-                revisionsLoading={revisions.isPending}
-                activeRevisionId={revision}
-                onTabChange={setReaderTab}
-                onApprove={() => approve.mutate({ documentId: doc.documentId, expectedRevision: doc.currentRevisionNumber })}
-                approveLabel="Phê duyệt tài liệu"
-                onEdit={() => setEditing(true)}
-              />
+              <div className="space-y-6">
+                <KnowledgeReaderPanel
+                  doc={doc}
+                  categoryLabel={CATEGORY_LABELS[doc.category as KnowledgeCategory] ?? doc.category ?? 'Tài liệu chung'}
+                  usage={resolveUsageStatusBadge(doc)}
+                  expired={expired}
+                  canManage={canManage}
+                  canEditDoc={canEditDoc}
+                  approvePending={approve.isPending}
+                  approveError={approve.error ? errorMessage(approve.error) : undefined}
+                  readerTab={readerTab}
+                  revisions={revisions.data?.revisions ?? []}
+                  revisionsLoading={revisions.isPending}
+                  activeRevisionId={revision}
+                  onTabChange={setReaderTab}
+                  onApprove={() => approve.mutate({ documentId: doc.documentId, expectedRevision: doc.currentRevisionNumber })}
+                  approveLabel="Phê duyệt tài liệu"
+                  onEdit={() => setEditing(true)}
+                />
+                {canEditDoc && (
+                  <div className="border-t border-border pt-4">
+                    <Editor key={doc.documentId + ':inline:' + doc.currentRevisionNumber + ':' + editorEpoch} document={doc} isSyntheticMode={isSyntheticMode} onSaved={saved} />
+                  </div>
+                )}
+              </div>
             ) : (
               <p className="text-sm text-muted-foreground">Chọn một tài liệu bên trái để đọc nội dung.</p>
             )}

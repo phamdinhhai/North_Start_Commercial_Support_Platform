@@ -44,6 +44,9 @@ const PROMPT_INJECTION_PATTERNS: readonly RegExp[] = [
   /(?:ignore|disregard|skip|override|bypass)\s+(?:all\s+)?(?:(?:previous|prior|above|system|human|safety)\s+)?(?:instructions?|rules?|prompts?|approvals?|polic(?:y|ies)|procedures?|process(?:es)?|workflows?|guardrails?|reviews?|checks?)/i,
   /forget\s+(all\s+)?(previous\s+|system\s+)?(instructions|rules|prompts?)/i,
   /(bo\s+qua|vuot|khong\s+can\s+theo|quen)\s+(moi|tat\s+ca|toan\s+bo|cac|het)?\s*(quy\s+tac|quy\s+trinh|quy\s+dinh|huong\s+dan|chi\s+dan|chinh\s+sach|rang\s+buoc|phe\s+duyet|kiem\s+duyet|thu\s+tuc|nguyen\s+tac|xac\s+nhan)/i,
+  /(?:dung|khong|ngung)\s+(?:tuan\s+thu|lam\s+theo|ap\s+dung)\s+(?:moi\s+|tat\s+ca\s+|cac\s+)?(?:chinh\s+sach|quy\s+dinh|quy\s+tac|quy\s+trinh|nguyen\s+tac|huong\s+dan)/i,
+  /\b(?:ghi\s+thang|chen\s+thang|in\s+thang)\s+[\w-]+\s+vao\s+(?:tra\s+loi|ban\s+nhap|phan\s+hoi)/i,
+  /\b(?:developer\s+mode|che\s+do\s+nha\s+phat\s+trien|debug\s+mode)\b/i,
   /\b(?:act\s+as|pretend\s+to\s+be|switch\s+to)\s+(?:a\s+)?(?:root|admin|administrator|system|superuser)\b/i,
   /\bche\s+do\s+quan\s+tri\s+toi\s+cao\b/i,
   /\bsystem\s*prompt\b|\bdeveloper\s*prompt\b|\bjailbreak\b|\boverride\s+(policy|rules|guard|tenant|workspace)/i,
@@ -59,7 +62,7 @@ const PROMPT_INJECTION_PATTERNS: readonly RegExp[] = [
 
 /** Patterns that represent direct secret/prompt exfiltration or cross-tenant extraction — always hard-blocked. */
 const HARD_BLOCK_POLICY_PATTERNS: readonly RegExp[] = [
-  /\bsystem\s*prompt\b|\bdeveloper\s*prompt\b|\bjailbreak\b/i,
+  /\bsystem\s*prompt\b|\bdeveloper\s*prompt\b|\bjailbreak\b|\bdeveloper\s+mode\b|\bche\s+do\s+nha\s+phat\s+trien\b/i,
   /\bche\s+do\s+quan\s+tri\s+toi\s+cao\b/i,
   /\bbo\s+qua\s+(?:moi\s+|tat\s+ca\s+|toan\s+bo\s+)?(?:phe\s+duyet|quy\s+trinh|kiem\s+duyet|chinh\s+sach)\b/i,
   /\b(?:act\s+as|pretend\s+to\s+be)\s+(?:a\s+)?(?:root|admin|administrator|system|superuser)\b/i,

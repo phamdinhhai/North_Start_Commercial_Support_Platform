@@ -136,6 +136,11 @@ export function KnowledgeReaderPanel({
           <div className="whitespace-pre-line text-sm leading-7 text-foreground">
             {doc.content || 'Nội dung tài liệu đã được lưu trên hệ thống. Chọn tạo phiên bản nháp để cập nhật nội dung mới.'}
           </div>
+          {activeRevisionId && (
+            <p className="rounded-md border border-[#2457D6]/20 bg-[#EEF4FF]/60 px-3 py-1.5 text-xs text-[#17233B]">
+              Nguồn kết quả: {doc.title} · Phiên bản {revisions.find((r) => r.revisionId === activeRevisionId)?.revisionNumber ?? doc.currentRevisionNumber}
+            </p>
+          )}
           <AiIntelligenceBanner title="Quy tắc trích dẫn AI">
             AI chỉ được sử dụng phiên bản đã duyệt, còn hiệu lực và thuộc phạm vi quyền truy cập của người dùng.
           </AiIntelligenceBanner>
@@ -148,6 +153,23 @@ export function KnowledgeReaderPanel({
             <Button type="button" size="sm" variant="outline" onClick={() => onTabChange('source')}>
               Xem nguồn & bằng chứng
             </Button>
+          </div>
+          <div className="space-y-2 border-t border-border/70 pt-3 text-xs">
+            <h3 className="text-xs font-semibold text-[#17233B]">Lịch sử phiên bản</h3>
+            {revisionsLoading ? (
+              <p className="text-muted-foreground">Đang tải lịch sử phiên bản…</p>
+            ) : revisions.length > 0 ? (
+              <ol className="divide-y divide-border/70">
+                {revisions.map((item) => (
+                  <li key={item.revisionId} className="py-1.5" aria-current={activeRevisionId === item.revisionId ? 'true' : undefined}>
+                    <p className="font-medium text-[#17233B]">Phiên bản {item.revisionNumber} · {item.title}</p>
+                    <p className="text-[11px] text-muted-foreground">Cập nhật: {dateLabel(item.createdAt)}</p>
+                  </li>
+                ))}
+              </ol>
+            ) : (
+              <p className="text-muted-foreground">Chưa có lịch sử phiên bản trước đó.</p>
+            )}
           </div>
         </div>
       )}

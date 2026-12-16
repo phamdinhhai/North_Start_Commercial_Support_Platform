@@ -254,14 +254,15 @@ export class AiSalesCopilotService {
     const inquiryText = latestCustomer && stripPromptInjectionClauses(latestCustomer.text);
     const latestCustomerInquiry = inquiryText ? sanitizeUntrustedExcerpt(inquiryText, 240) : null;
 
-    // Tier 1: Perception
-    const courseNeed = findSignal(utterances, 'courseInterest', (t) => matchFirst(t, COURSE_RULES));
-    const levelNeed = findSignal(utterances, 'levelSignal', detectLevel);
-    const scheduleNeed = findSignal(utterances, 'schedulePreference', detectSchedule);
-    const goalNeed = findSignal(utterances, 'goalSignal', detectGoal);
-    const phoneNeed = findSignal(utterances, 'phoneMentioned', (t) => { const m = t.match(PHONE_RE); return m ? maskPhone(m[0]) : null; });
+    // Tier 1: Perception (strip adversarial injection clauses before signal/objection extraction)
+    const cleanUtterances = utterances.map((u) => ({ ...u, text: stripPromptInjectionClauses(u.text) }));
+    const courseNeed = findSignal(cleanUtterances, 'courseInterest', (t) => matchFirst(t, COURSE_RULES));
+    const levelNeed = findSignal(cleanUtterances, 'levelSignal', detectLevel);
+    const scheduleNeed = findSignal(cleanUtterances, 'schedulePreference', detectSchedule);
+    const goalNeed = findSignal(cleanUtterances, 'goalSignal', detectGoal);
+    const phoneNeed = findSignal(cleanUtterances, 'phoneMentioned', (t) => { const m = t.match(PHONE_RE); return m ? maskPhone(m[0]) : null; });
     const extractedNeeds = Object.freeze([courseNeed, levelNeed, scheduleNeed, goalNeed, phoneNeed]);
-    const objections = detectObjections(utterances);
+    const objections = detectObjections(cleanUtterances);
     const summary = input.mode === 'LEAD_ANALYSIS'
       ? `Hồ sơ Lead "${input.leadDisplayName ?? 'Chưa rõ'}" (trạng thái ${input.leadStatus ?? 'UNKNOWN'}) có ${utterances.length} bản ghi ngữ cảnh (${customerCount} khách hàng, ${staffCount} tư vấn viên). ${latestCustomerInquiry ? `Nhu cầu gần nhất: "${latestCustomerInquiry}"` : 'Chưa ghi nhận câu hỏi trực tiếp từ khách hàng.'}`
       : `Hội thoại gồm ${utterances.length} tin nhắn (${customerCount} khách hàng, ${staffCount} tư vấn viên${unknownCount > 0 ? `, ${unknownCount} chưa rõ vai trò` : ''}). ${latestCustomerInquiry ? `Nhu cầu gần nhất của khách: "${latestCustomerInquiry}"` : 'Chưa có tin nhắn trực tiếp từ khách hàng.'}`;

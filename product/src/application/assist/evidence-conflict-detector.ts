@@ -25,7 +25,7 @@ const UNIT_REGEXES: readonly RegExp[] = [
 
 function stripVersionSuffix(text: string): string {
   return text
-    .replace(/\((?:ban|version|v|phien\s+ban)?\s*[a-z0-9.]+\)/gi, ' ')
+    .replace(/\((?:ban|version|v|phien\s+ban|tai\s+lieu|chinh\s+sach)?\s*[a-z0-9.]+\)/gi, ' ')
     .replace(/\b(?:ban|phien\s+ban)\s+[a-z0-9]+\b/gi, ' ')
     .replace(/\b[ab]\b$/gi, ' ')
     .trim();
@@ -72,8 +72,8 @@ export function detectContradictoryEvidenceClaims(
       const bSnippet = foldVietnameseText(candidates[j].snippet);
       const aTitle = foldVietnameseText(candidates[i].title);
       const bTitle = foldVietnameseText(candidates[j].title);
-      const aSplit = splitTitledFacet(stripVersionSuffix(candidates[i].title));
-      const bSplit = splitTitledFacet(stripVersionSuffix(candidates[j].title));
+      const aSplit = splitTitledFacet(stripVersionSuffix(aTitle));
+      const bSplit = splitTitledFacet(stripVersionSuffix(bTitle));
       const sameNormalizedTitle = norm(aTitle) === norm(bTitle) && norm(aTitle).length > 0;
       const sameSplitEntityTopic = Boolean(aSplit && bSplit && aSplit.entity === bSplit.entity && isSameOrNestedTopic(aSplit.topic, bSplit.topic));
       const differentSplitFacet = Boolean(aSplit && bSplit && !sameSplitEntityTopic);
