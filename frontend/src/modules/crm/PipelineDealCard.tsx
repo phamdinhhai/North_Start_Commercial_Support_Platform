@@ -46,8 +46,19 @@ export function PipelineDealCard({
   const leadStatus = deal.canonicalLeadStatus ? formatLeadStatus(deal.canonicalLeadStatus) : null;
   const nextStageKey = nextStage ? (nextStage.stageKey ?? nextStage.key) : '';
 
+  const isRotting = Boolean(deal.rotting?.isRotting);
+  const isWarning = Boolean(deal.rotting?.isWarning);
+
   return (
-    <Card className="border-border/80 shadow-xs">
+    <Card
+      className={
+        isRotting
+          ? 'border-rose-300 bg-rose-50/45 shadow-xs'
+          : isWarning
+            ? 'border-amber-200 bg-amber-50/25 shadow-xs'
+            : 'border-border/80 bg-card shadow-xs'
+      }
+    >
       <CardContent className="space-y-2 p-3 text-xs">
         <div className="flex items-start gap-2">
           {canManage && dealId && (

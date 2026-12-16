@@ -66,13 +66,13 @@ function createFixtureResponses() {
   const customers = [
     {
       id: 'cust-001', customerId: 'cust-001', displayName: 'Nguyễn Minh Anh',
-      contactPoints: [{ type: 'phone', value: '0901-234-567', verified: true }, { type: 'facebook', value: 'fb.minhanh.demo', verified: false }],
+      contactPoints: [{ kind: 'SĐT', value: '0901-234-567', verified: true }, { kind: 'Facebook', value: 'fb.minhanh.demo', verified: false }],
       linkedLeads: [{ leadId: 'lead-001', displayName: 'Nguyễn Minh Anh', status: 'contacting', linkedAt: nowIso }],
       createdAt: '2026-12-10T09:00:00.000Z',
     },
     {
       id: 'cust-002', customerId: 'cust-002', displayName: 'Trần Hoàng Bảo',
-      contactPoints: [{ type: 'phone', value: '0912-888-222', verified: true }, { type: 'zalo', value: 'zalo.hoangbao', verified: true }],
+      contactPoints: [{ kind: 'SĐT', value: '0912-888-222', verified: true }, { kind: 'Zalo', value: 'zalo.hoangbao', verified: true }],
       linkedLeads: [{ leadId: 'lead-002', displayName: 'Trần Hoàng Bảo', status: 'qualified', linkedAt: nowIso }],
       createdAt: '2026-12-08T11:30:00.000Z',
     },

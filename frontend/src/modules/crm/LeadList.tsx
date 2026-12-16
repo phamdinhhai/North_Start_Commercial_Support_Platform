@@ -1,7 +1,7 @@
 import { useMemo, useState, type FormEvent } from 'react';
 import { Link } from 'react-router';
 import { useListContext, useRecordContext } from 'ra-core';
-import { ArrowUpRight, Columns3, Plus, Rows3, Search, Send, ShieldAlert, Upload } from 'lucide-react';
+import { ArrowUpRight, Columns3, Eye, Plus, Rows3, Search, Send, ShieldAlert, Upload } from 'lucide-react';
 import { List } from '@/components/admin/list';
 import { DataTable } from '@/components/admin/data-table';
 import { Button } from '@/components/ui/button';
@@ -19,6 +19,7 @@ import {
 } from './SmartViewsBar';
 import { resolveAssigneeDisplayName, type AuthorizedAssigneeEntry } from './assignee-display';
 import { useAssigneeDirectory } from './use-assignee-directory';
+import { LeadQuickPreviewDrawer } from './LeadQuickPreviewDrawer';
 
 type GridDensity = 'comfortable' | 'compact';
 type OptionalColumnKey = 'need' | 'source' | 'owner' | 'followup';
@@ -88,6 +89,26 @@ function LeadFollowupCell() {
   return <span className="text-xs tabular-nums text-foreground">{label}</span>;
 }
 
+function QuickPreviewCell({ onPreview }: { readonly onPreview: (lead: LeadRecord) => void }) {
+  const record = useRecordContext<LeadRecord>();
+  if (!record) return null;
+  return (
+    <button
+      type="button"
+      title="Xem nhanh hồ sơ (Side Peek)"
+      aria-label={`Xem nhanh ${record.displayName}`}
+      data-testid={`lead-quick-preview-btn-${record.leadId ?? record.id}`}
+      onClick={(event) => {
+        event.stopPropagation();
+        onPreview(record);
+      }}
+      className="inline-flex size-7 items-center justify-center rounded-md text-muted-foreground transition hover:bg-[#EEF4FF] hover:text-[#2457D6]"
+    >
+      <Eye className="size-3.5" aria-hidden="true" />
+    </button>
+  );
+}
+
 function BulkSelectCell({
   selectedIds,
   onToggle,
@@ -124,6 +145,7 @@ function SearchableTable() {
     need: true, source: true, owner: false, followup: true,
   });
   const [activeView, setActiveView] = useState<ActiveLeadSmartView>(BUILTIN_LEAD_SMART_VIEWS[0]);
+  const [previewLead, setPreviewLead] = useState<LeadRecord | null>(null);
   const [selectedLeadIds, setSelectedLeadIds] = useState<string[]>([]);
   const [bulkReason, setBulkReason] = useState('');
   const [bulkBusy, setBulkBusy] = useState(false);
@@ -191,8 +213,46 @@ function SearchableTable() {
     }
   }
 
+  const stageSummary = useMemo(() => {
+    const total = data.length;
+    const stages = [
+      { key: 'all', label: 'Tất cả', count: total },
+      { key: 'new', label: 'Mới tiếp nhận', count: data.filter(l => String(l.status ?? '').toLowerCase() === 'new').length },
+      { key: 'contacting', label: 'Đang liên hệ', count: data.filter(l => String(l.status ?? '').toLowerCase() === 'contacting').length },
+      { key: 'followup', label: 'Đang chăm sóc', count: data.filter(l => String(l.status ?? '').toLowerCase() === 'followup').length },
+      { key: 'qualified', label: 'Đủ điều kiện', count: data.filter(l => String(l.status ?? '').toLowerCase() === 'qualified').length },
+    ];
+    return { total, stages };
+  }, [data]);
+
   return (
     <div className="space-y-3 rounded-xl border border-border bg-card p-4 shadow-xs">
+      {/* Getfly-inspired Calm Stage Distribution Strip (zero neon rainbow tiles) */}
+      <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Phân bổ theo giai đoạn" data-testid="lead-stage-counter-strip">
+        {stageSummary.stages.map(st => {
+          const active = statusFilter === st.key;
+          const pct = stageSummary.total > 0 ? Math.round((st.count / stageSummary.total) * 100) : 0;
+          return (
+            <button
+              key={st.key}
+              type="button"
+              onClick={() => setStatusFilter(st.key)}
+              className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs transition-colors ${
+                active
+                  ? 'border-[#2457D6]/40 bg-[#EEF4FF] font-semibold text-[#2457D6]'
+                  : 'border-border bg-background text-foreground hover:bg-muted/40'
+              }`}
+            >
+              <span>{st.label}</span>
+              <span className="tabular-nums font-semibold">{st.count}</span>
+              {st.key !== 'all' && stageSummary.total > 0 && (
+                <span className="text-[10px] tabular-nums text-muted-foreground">({pct}%)</span>
+              )}
+            </button>
+          );
+        })}
+      </div>
+
       <SmartViewsBar
         activeView={activeView}
         currentQuery={query}
@@ -349,9 +409,17 @@ function SearchableTable() {
           {visibleCols.source && <DataTable.Col label="Nguồn" disableSort><LeadSourceCell /></DataTable.Col>}
           <DataTable.Col label="Giai đoạn" disableSort><LeadStatusCell /></DataTable.Col>
           {visibleCols.followup && <DataTable.Col label="Theo dõi" disableSort><LeadFollowupCell /></DataTable.Col>}
+          <DataTable.Col label="" disableSort><QuickPreviewCell onPreview={setPreviewLead} /></DataTable.Col>
           <DataTable.Col label="" disableSort><ArrowUpRight className="size-4 text-muted-foreground" /></DataTable.Col>
         </DataTable>
       </div>
+
+      <LeadQuickPreviewDrawer
+        lead={previewLead}
+        directory={assigneeDirectory}
+        currentUserId={session.context?.userId}
+        onClose={() => setPreviewLead(null)}
+      />
     </div>
   );
 }

@@ -18,6 +18,7 @@ import {
 import { formatRoleLabel, type SemanticTone } from '@/design-system/terminology';
 import { subjectLabel, useSession, workspaceDisplayLabel } from '@/providers/north-start';
 import { UniversalCopilotTrigger } from '@/modules/assist/UniversalCopilotDrawer';
+import { QuickCommandPalette } from './QuickCommandPalette';
 import { useSessionActions } from './useSessionActions';
 
 const NAV_ICONS: Readonly<Record<NavIconKey, LucideIcon>> = {
@@ -276,6 +277,7 @@ export function Layout({ children }: { children?: ReactNode }) {
         <header className="flex h-14 min-w-0 shrink-0 items-center gap-3 border-b border-border bg-card px-page">
           <SidebarTrigger aria-label="Bật hoặc tắt điều hướng" />
           <p className="min-w-0 flex-1 truncate text-sm font-semibold text-[#17233B]">{title}</p>
+          <QuickCommandPalette />
           {(session.syntheticOnly || session.runtime?.dataClassification === 'synthetic') && (
             <Badge variant="outline" className="hidden shrink-0 border-amber-200 bg-amber-50/70 text-[11px] font-medium text-amber-900 sm:inline-flex">
               Không gian minh họa

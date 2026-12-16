@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ExternalLink, LockKeyhole, MessageSquareText, RefreshCw, Search, ShieldCheck, UserRound } from 'lucide-react';
+import { ExternalLink, LockKeyhole, MessageSquareText, RefreshCw, Search, UserRound } from 'lucide-react';
 import { Link } from 'react-router';
+import { PlatformLogo } from '@/components/PlatformLogo';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -14,6 +15,7 @@ import {
   type ProtectedConversationItem,
 } from './protected-conversation-context';
 import { InboxLeadIntakeDrawer } from './InboxLeadIntakeDrawer';
+import { InboxInternalNoteComposer } from './InboxInternalNoteComposer';
 import { AiCopilotPanel } from '@/modules/assist/AiCopilotPanel';
 
 type QueueFilter = 'all' | 'unlinked';
@@ -38,6 +40,7 @@ export function NativeConversationPanel() {
 
   const [queueSearch, setQueueSearch] = useState('');
   const [queueFilter, setQueueFilter] = useState<QueueFilter>('all');
+  const [channelFilter, setChannelFilter] = useState<'all' | 'pancake' | 'meta' | 'tiktok'>('all');
   const [internalDraft, setInternalDraft] = useState('');
   const [draftSavedNotice, setDraftSavedNotice] = useState('');
 
@@ -164,6 +167,12 @@ export function NativeConversationPanel() {
     const q = queueSearch.trim().toLowerCase();
     return items.filter(item => {
       if (queueFilter === 'unlinked' && item.associatedLeads?.length) return false;
+      if (channelFilter !== 'all') {
+        const prov = (item.provider ?? '').toLowerCase();
+        if (channelFilter === 'pancake' && !prov.includes('pancake')) return false;
+        if (channelFilter === 'meta' && !prov.includes('meta')) return false;
+        if (channelFilter === 'tiktok' && !prov.includes('tiktok')) return false;
+      }
       if (!q) return true;
       const hay = [
         item.conversationId,
@@ -173,7 +182,7 @@ export function NativeConversationPanel() {
       ].join(' ').toLowerCase();
       return hay.includes(q);
     });
-  }, [items, queueSearch, queueFilter]);
+  }, [items, queueSearch, queueFilter, channelFilter]);
 
   const selectedItem = items.find(i => i.canonicalId === selectedCanonicalId) ?? filteredItems[0] ?? null;
   const contextItem = contextData?.item ?? null;
@@ -188,6 +197,31 @@ export function NativeConversationPanel() {
           {error}
         </p>
       )}
+
+      {/* Callio-inspired Channel Filter Strip with real platform logos */}
+      <div className="flex flex-wrap items-center gap-1.5 rounded-xl border border-border bg-card px-3 py-2 shadow-xs" role="group" aria-label="Lọc theo kênh hội thoại" data-testid="inbox-channel-filter-strip">
+        {([
+          { key: 'all', label: 'Tất cả kênh', logo: null },
+          { key: 'pancake', label: 'Pancake Chat', logo: 'pancake' },
+          { key: 'meta', label: 'Meta', logo: 'meta' },
+          { key: 'tiktok', label: 'TikTok', logo: 'tiktok' },
+        ] as const).map(ch => {
+          const active = channelFilter === ch.key;
+          return (
+            <button
+              key={ch.key}
+              type="button"
+              onClick={() => setChannelFilter(ch.key)}
+              className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors ${
+                active ? 'border-[#2457D6]/40 bg-[#EEF4FF] font-semibold text-[#2457D6]' : 'border-transparent text-muted-foreground hover:bg-muted/50 hover:text-foreground'
+              }`}
+            >
+              {ch.logo && <PlatformLogo platform={ch.logo} size="sm" />}
+              <span>{ch.label}</span>
+            </button>
+          );
+        })}
+      </div>
 
       {/* W03 3-Pane Omnichannel Workbench */}
       <div className="grid gap-4 lg:grid-cols-12" aria-busy={loading}>
@@ -353,24 +387,12 @@ export function NativeConversationPanel() {
                 <p>Hỏi thêm nhu cầu cụ thể và khung giờ liên hệ. Mọi phản hồi chỉ là bản nháp nội bộ — không tự gửi ra nền tảng ngoài.</p>
               </AiIntelligenceBanner>
 
-              {/* Explicit Non-Outbound Internal Note / Draft Box */}
-              <div className="space-y-1.5 border-t border-border pt-3">
-                <textarea
-                  rows={2}
-                  value={internalDraft}
-                  onChange={e => setInternalDraft(e.target.value)}
-                  aria-label="Ghi chú nội bộ hoặc bản nháp (không gửi ra ngoài)"
-                  placeholder="Ghi chú nội bộ / bản nháp (không gửi ra ngoài)…"
-                  className="w-full rounded-lg border border-border bg-background px-3 py-2 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
-                />
-                <div className="flex items-center justify-between gap-2 text-[11px] text-muted-foreground">
-                  <span className="flex items-center gap-1">
-                    <ShieldCheck className="size-3.5 text-[#0D9488]" aria-hidden="true" />
-                    Bản nháp chỉ lưu cục bộ để Sales đối chiếu; gửi tin ra ngoài hiện bị khóa.
-                  </span>
-                  {draftSavedNotice && <span className="font-medium text-[#0D9488]">{draftSavedNotice}</span>}
-                </div>
-              </div>
+              {/* Callio-inspired Amber Internal Note / Draft Composer + Pancake 1-click suggestion chips */}
+              <InboxInternalNoteComposer
+                value={internalDraft}
+                onChange={setInternalDraft}
+                notice={draftSavedNotice}
+              />
 
               {contextItem && (
                 <AiCopilotPanel

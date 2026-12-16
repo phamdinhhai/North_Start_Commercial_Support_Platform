@@ -17,6 +17,7 @@ import { CustomerW1CommerceDialog } from './CustomerW1CommerceDialog';
 import { OrganizationIdentityPanel } from './OrganizationIdentityPanel';
 import { PosOrdersContextPanel } from './PosOrdersContextPanel';
 import { RepeatEpisodeDialog } from './RepeatEpisodeDialog';
+import { CopyableContactChip } from './CopyableContactChip';
 import { canManageW1Commerce } from '../revenue/w1-commerce-contract';
 
 // Governance: I-01/I-06/I-07 & I-05 (Customer != Lead, manual audited links, no auto-merge)
@@ -281,9 +282,11 @@ export function CustomerDirectoryPage() {
                           {customer.phone && <Badge variant="outline">SĐT: {customer.phone}</Badge>}
                           {customer.email && <Badge variant="outline">Email: {customer.email}</Badge>}
                           {contactPoints.map((cp, idx) => (
-                            <Badge key={cp.id ?? `${cp.kind}-${cp.maskedValue ?? cp.value}-${idx}`} variant="secondary">
-                              {cp.kind}: {cp.maskedValue ?? cp.value}
-                            </Badge>
+                            <CopyableContactChip
+                              key={cp.id ?? `${cp.kind}-${cp.maskedValue ?? cp.value}-${idx}`}
+                              kind={cp.kind}
+                              value={cp.maskedValue ?? cp.value ?? ''}
+                            />
                           ))}
                           {(customer.channels ?? []).map((ch, idx) => (
                             <Badge key={`${ch.channel}-${ch.handle}-${idx}`} variant="secondary">{ch.channel}: {ch.handle}</Badge>

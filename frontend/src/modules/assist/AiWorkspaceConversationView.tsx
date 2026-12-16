@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ArrowRight, ExternalLink, FileSpreadsheet, Plus, Search, Send, Sparkles } from 'lucide-react';
+import { ArrowRight, Check, Copy, ExternalLink, FileSpreadsheet, Plus, Search, Send, Sparkles } from 'lucide-react';
 import { Link } from 'react-router';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -77,7 +77,16 @@ export function AiWorkspaceConversationView({
   const [prompt, setPrompt] = useState('');
   const [contextScope, setContextScope] = useState<'Marketing' | 'Khách hàng' | 'Kho tri thức' | 'Vận hành'>('Marketing');
   const [busy, setBusy] = useState(false);
+  const [copiedTurnIdx, setCopiedTurnIdx] = useState<number | null>(null);
   const [error, setError] = useState('');
+
+  function copyAnswer(idx: number, text: string) {
+    if (typeof navigator === 'undefined' || !navigator.clipboard) return;
+    void navigator.clipboard.writeText(text).then(() => {
+      setCopiedTurnIdx(idx);
+      setTimeout(() => setCopiedTurnIdx((prev) => (prev === idx ? null : prev)), 1800);
+    }).catch(() => undefined);
+  }
 
   useEffect(() => {
     const saved = loadCopilotState(workspaceId, userId);
@@ -326,11 +335,27 @@ export function AiWorkspaceConversationView({
                         type="button"
                         size="sm"
                         variant="outline"
+                        className="h-8 text-xs"
+                        onClick={() => copyAnswer(idx, turn.reply.answer)}
+                        data-testid={`ai-copy-answer-${idx}`}
+                      >
+                        {copiedTurnIdx === idx ? <Check className="mr-1 size-3.5 text-[#15803D]" /> : <Copy className="mr-1 size-3.5" />}
+                        {copiedTurnIdx === idx ? 'Đã sao chép' : 'Sao chép kết quả'}
+                      </Button>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
                         className="h-8 border-teal-300 bg-teal-50 text-xs text-teal-900 hover:bg-teal-100"
                         onClick={onOpenProposals}
                       >
                         Tạo / xem đề xuất
                       </Button>
+                      {turn.reply.skillsUsed.length > 0 && (
+                        <span className="ml-auto rounded-md bg-muted px-2 py-1 font-mono text-[10px] text-muted-foreground">
+                          {turn.reply.skillsUsed.length} truy vấn nguồn{turn.reply.trace ? ` · ${turn.reply.trace.durationMs}ms` : ''}
+                        </span>
+                      )}
                     </div>
                   </div>
                 );

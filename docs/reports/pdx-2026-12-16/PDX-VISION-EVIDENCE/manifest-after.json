@@ -1,6 +1,6 @@
 {
   "phase": "after",
-  "capturedAt": "2026-12-16T10:36:18.145Z",
+  "capturedAt": "2026-12-16T11:08:12.608Z",
   "syntheticOnly": true,
   "entries": [
     {
@@ -9,7 +9,7 @@
       "route": "#/",
       "viewport": "1366x768",
       "file": "after/W01-overview__1366x768.png",
-      "durationMs": 1592,
+      "durationMs": 1257,
       "horizontalOverflow": false,
       "consoleErrors": []
     },
@@ -19,7 +19,7 @@
       "route": "#/leads",
       "viewport": "1366x768",
       "file": "after/W02-leads__1366x768.png",
-      "durationMs": 532,
+      "durationMs": 526,
       "horizontalOverflow": false,
       "consoleErrors": []
     },
@@ -29,7 +29,7 @@
       "route": "#/inbox",
       "viewport": "1366x768",
       "file": "after/W03-inbox__1366x768.png",
-      "durationMs": 976,
+      "durationMs": 984,
       "horizontalOverflow": false,
       "consoleErrors": []
     },
@@ -39,7 +39,7 @@
       "route": "#/customers",
       "viewport": "1366x768",
       "file": "after/W04-customers__1366x768.png",
-      "durationMs": 507,
+      "durationMs": 519,
       "horizontalOverflow": false,
       "consoleErrors": []
     },
@@ -49,7 +49,7 @@
       "route": "#/ai-center",
       "viewport": "1366x768",
       "file": "after/W05-ai-workspace__1366x768.png",
-      "durationMs": 516,
+      "durationMs": 527,
       "horizontalOverflow": false,
       "consoleErrors": []
     },
@@ -59,7 +59,7 @@
       "route": "#/ads",
       "viewport": "1366x768",
       "file": "after/W06-marketing-ads__1366x768.png",
-      "durationMs": 533,
+      "durationMs": 513,
       "horizontalOverflow": false,
       "consoleErrors": []
     },
@@ -69,7 +69,7 @@
       "route": "#/integrations",
       "viewport": "1366x768",
       "file": "after/W07-integrations__1366x768.png",
-      "durationMs": 529,
+      "durationMs": 519,
       "horizontalOverflow": false,
       "consoleErrors": []
     },
@@ -79,7 +79,7 @@
       "route": "#/knowledge?document=doc-001",
       "viewport": "1366x768",
       "file": "after/W08-knowledge__1366x768.png",
-      "durationMs": 520,
+      "durationMs": 537,
       "horizontalOverflow": false,
       "consoleErrors": []
     },
@@ -89,7 +89,7 @@
       "route": "#/operations",
       "viewport": "1366x768",
       "file": "after/W09-automation__1366x768.png",
-      "durationMs": 976,
+      "durationMs": 1026,
       "horizontalOverflow": false,
       "consoleErrors": []
     },
@@ -178,7 +178,7 @@
     {
       "id": "copilot-reload-persistence",
       "passed": true,
-      "durationMs": 2532
+      "durationMs": 2501
     }
   ],
   "video": "videos/pdx-after-walkthrough.webm",
