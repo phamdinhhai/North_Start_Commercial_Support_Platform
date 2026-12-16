@@ -3,11 +3,11 @@
     "visualIndex":  "C:\\Users\\admin\\AppData\\Local/NorthStart/GR03/2026-12-16/visual-index.html",
     "evidenceManifest":  "C:\\Users\\admin\\AppData\\Local/NorthStart/GR03/2026-12-16/evidence-manifest.json",
     "baselineSha":  "0d569fa48481953ce134e389aacb0a96907ac968",
-    "candidateSha":  "96cb66f449a6fe3acdc929ad5f588bf58e3069ce",
+    "candidateSha":  "4c9b5ebd1bfd9ee6c903732fe309821ef2a66091",
     "historicalEvidenceCandidateSha":  "6fccf46b6fdb04b47643b5a1fa670940319276aa",
     "latestSourceCandidate":  "bcafb13",
     "evidenceLatestAiFix":  "6ecc8d790b520dba572b15603e53d0cf0e4069a2",
-    "finalReviewHead":  "96cb66f449a6fe3acdc929ad5f588bf58e3069ce",
+    "finalReviewHead":  "4c9b5ebd1bfd9ee6c903732fe309821ef2a66091",
     "buildIdentity":  "product/dist/build-identity.json",
     "migrationHead":  "069_external_v2_account_first_connections",
     "migrationsApplied":  68,
@@ -17,16 +17,17 @@
         "tests": 352,
         "skips": 0,
         "environment": "SYNTH-E2E dedicated PostgreSQL 16 tmpfs",
-        "logPath": "C:\\Users\\admin\\AppData\\Local\\Temp\\gr03-final-96cb66f-pg-gate.txt",
+        "logPath": "C:\\Users\\admin\\AppData\\Local\\Temp\\gr03-final-4c9b5eb-pg-gate.txt",
         "logSha256": "E9881412B4F825E04C24346E37FB1B505692D464C728C1C4601CBB1CADEAB513"
     },
     "aiReplay": {
         "historicalCandidateSha": "6fccf46b6fdb04b47643b5a1fa670940319276aa",
-        "finalCandidateSha": "96cb66f449a6fe3acdc929ad5f588bf58e3069ce",
+        "finalCandidateSha": "4c9b5ebd1bfd9ee6c903732fe309821ef2a66091",
         "environment": "SYNTH-E2E_OFFLINE_DETERMINISTIC",
         "artifactRoot": "C:\\Users\\admin\\AppData\\Local\\NorthStart\\GR03\\2026-12-16\\ai\\independent-qa-150-final-96cb66f",
-        "executionSummarySha256": "5AADB967BDC2C8AB0EB3EF4F60C6A0DCE452B88CB54283035DCFF186CB1480EB",
-        "perCaseResultsSha256": "9CFB9FD06D70054949BBCD232A9E87B93BDD9FE2A73AA98C019C051C5994D8A7",
+        "corpusSha256": "3960581E6431C99DE2E19FEBB0968384D489472A44268167BC0AA03A5E1BA258",
+        "executionSummarySha256": "BF0323B2416086A1D663A6A6CAA6A25134C5F4DD16E97425A3FDB518353F6D54",
+        "perCaseResultsSha256": "B3AF0B47B12F282EAF268E88A9E69001A080DFF5AB1A6FF6BA01D4D71629E839",
         "strictPass": "110/150",
         "expectedAbstention": "73/75",
         "exactCitations": "110/150",
@@ -35,3 +36,4 @@
     "stepCount":  204,
     "restricted":  true
 }
+
