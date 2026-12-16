@@ -81,18 +81,20 @@ describe('IntegrationCatalogService', () => {
       'pancake-page-token-api',
       'pancake-remote-mcp',
       'pancake-pos-api',
+      'pancake-pos-mcp',
     ]);
     expect(byId.get('meta')?.connectors.map(c => c.connectorId)).toEqual([
       'meta-ads-oauth',
       'meta-system-user-token',
       'meta-lead-ads-oauth',
+      'meta-ads-mcp',
     ]);
     expect(byId.get('google-ads')?.connectors.map(c => c.connectorId)).toEqual([
       'google-ads-oauth',
       'google-ads-mcp',
       'google-ads-service-account',
     ]);
-    expect(byId.get('tiktok')?.connectors.map(c => c.connectorId)).toEqual(['tiktok-ads-oauth']);
+    expect(byId.get('tiktok')?.connectors.map(c => c.connectorId)).toEqual(['tiktok-ads-oauth', 'tiktok-ads-mcp']);
     expect(byId.get('zalo-oa')?.connectors.map(c => c.connectorId)).toEqual(['zalo-oa-oauth']);
     expect(byId.get('zalo-personal')?.connectors.map(c => c.connectorId)).toEqual(['zalo-personal-companion']);
     expect(byId.get('hubspot')?.connectors.map(c => c.connectorId)).toEqual([
@@ -235,7 +237,7 @@ describe('IntegrationCatalogService', () => {
 
     const googleAdsOAuth = byId.get('google-ads')?.connectors.find(c => c.connectorId === 'google-ads-oauth');
     expect(googleAdsOAuth).toMatchObject({
-      authStrategies: ['oauth2-auth-code', 'developer-token-bundle'],
+      authStrategies: ['oauth2-auth-code'],
       implemented: true,
       syntheticVerified: true,
       liveVerified: false,
@@ -248,7 +250,7 @@ describe('IntegrationCatalogService', () => {
 
     const googleAdsMcp = byId.get('google-ads')?.connectors.find(c => c.connectorId === 'google-ads-mcp');
     expect(googleAdsMcp).toMatchObject({
-      authStrategies: ['mcp-token', 'oauth2-auth-code', 'developer-token-bundle'],
+      authStrategies: ['mcp-token', 'oauth2-auth-code'],
       implemented: true,
       syntheticVerified: true,
       liveVerified: false,
@@ -261,7 +263,7 @@ describe('IntegrationCatalogService', () => {
 
     const googleAdsSa = byId.get('google-ads')?.connectors.find(c => c.connectorId === 'google-ads-service-account');
     expect(googleAdsSa).toMatchObject({
-      authStrategies: ['service-account', 'developer-token-bundle'],
+      authStrategies: ['service-account'],
       implemented: true,
       syntheticVerified: true,
       liveVerified: false,
@@ -387,7 +389,7 @@ describe('IntegrationCatalogService', () => {
     });
   });
 
-  it('validates all 14 DEFAULT_COMPOSED_CONNECTOR_IDS against validateConnectorRegistryComposition with zero drift', () => {
+  it('validates all 17 DEFAULT_COMPOSED_CONNECTOR_IDS against validateConnectorRegistryComposition with zero drift', () => {
     const stubHandler = (connectorId: string) => ({
       connectorId,
       canHandle: () => false,
@@ -397,6 +399,7 @@ describe('IntegrationCatalogService', () => {
       { connectorId: 'pancake-page-token-api', providerId: 'pancake', authStrategy: 'page-access-token', connectEndpoint: '/v1/integrations/connectors/pancake-token/connect', productDestination: 'inbox', syncHandler: stubHandler('pancake-page-token-api') },
       { connectorId: 'pancake-remote-mcp', providerId: 'pancake', authStrategy: 'mcp-token', connectEndpoint: '/v1/integrations/pancake-mcp/connect', productDestination: 'inbox', syncHandler: stubHandler('pancake-remote-mcp') },
       { connectorId: 'pancake-pos-api', providerId: 'pancake', authStrategy: 'api-key', connectEndpoint: '/v1/integrations/connectors/pancake-pos/connect', productDestination: 'crm-context', syncHandler: stubHandler('pancake-pos-api') },
+      { connectorId: 'pancake-pos-mcp', providerId: 'pancake', authStrategy: 'mcp-token', connectEndpoint: '/v1/integrations/mcp/pancake-pos-mcp/connect', productDestination: 'crm-context', syncHandler: stubHandler('pancake-pos-mcp') },
       { connectorId: 'zalo-oa-oauth', providerId: 'zalo-oa', authStrategy: 'oauth2-auth-code', connectEndpoint: '/v1/integrations/connectors/zalo-oa/connect', productDestination: 'inbox', syncHandler: stubHandler('zalo-oa-oauth') },
       { connectorId: 'zalo-personal-companion', providerId: 'zalo-personal', authStrategy: 'unofficial-session', connectEndpoint: '/v1/integrations/connectors/zalo-personal-companion/connect', productDestination: 'inbox', syncHandler: stubHandler('zalo-personal-companion') },
       { connectorId: 'hubspot-oauth', providerId: 'hubspot', authStrategy: 'oauth2-auth-code', connectEndpoint: '/v1/integrations/connectors/hubspot-oauth/connect', productDestination: 'crm-context', syncHandler: stubHandler('hubspot-oauth') },
@@ -404,15 +407,17 @@ describe('IntegrationCatalogService', () => {
       { connectorId: 'meta-ads-oauth', providerId: 'meta', authStrategy: 'oauth2-auth-code', connectEndpoint: '/v1/integrations/connectors/meta-ads/connect', productDestination: 'ads', syncHandler: stubHandler('meta-ads-oauth') },
       { connectorId: 'meta-system-user-token', providerId: 'meta', authStrategy: 'system-user-token', connectEndpoint: '/v1/integrations/connectors/meta-system-user/connect', productDestination: 'ads', syncHandler: stubHandler('meta-system-user-token') },
       { connectorId: 'meta-lead-ads-oauth', providerId: 'meta', authStrategy: 'page-access-token', connectEndpoint: '/v1/integrations/connectors/meta-lead-ads/connect', productDestination: 'leads', syncHandler: stubHandler('meta-lead-ads-oauth') },
+      { connectorId: 'meta-ads-mcp', providerId: 'meta', authStrategy: 'mcp-token', connectEndpoint: '/v1/integrations/mcp/meta-ads-mcp/connect', productDestination: 'ads', syncHandler: stubHandler('meta-ads-mcp') },
       { connectorId: 'google-ads-oauth', providerId: 'google-ads', authStrategy: 'oauth2-auth-code', connectEndpoint: '/v1/integrations/connectors/google-ads-oauth/connect', productDestination: 'ads', syncHandler: stubHandler('google-ads-oauth') },
       { connectorId: 'google-ads-mcp', providerId: 'google-ads', authStrategy: 'mcp-token', connectEndpoint: '/v1/integrations/connectors/google-ads-mcp/connect', productDestination: 'ads', syncHandler: stubHandler('google-ads-mcp') },
       { connectorId: 'google-ads-service-account', providerId: 'google-ads', authStrategy: 'service-account', connectEndpoint: '/v1/integrations/connectors/google-ads-sa/connect', productDestination: 'ads', syncHandler: stubHandler('google-ads-service-account') },
       { connectorId: 'tiktok-ads-oauth', providerId: 'tiktok', authStrategy: 'oauth2-auth-code', connectEndpoint: '/v1/integrations/connectors/tiktok-ads/connect', productDestination: 'ads', syncHandler: stubHandler('tiktok-ads-oauth') },
+      { connectorId: 'tiktok-ads-mcp', providerId: 'tiktok', authStrategy: 'mcp-token', connectEndpoint: '/v1/integrations/mcp/tiktok-ads-mcp/connect', productDestination: 'ads', syncHandler: stubHandler('tiktok-ads-mcp') },
     ]);
     expect(composed.composedConnectorIds).toEqual(DEFAULT_COMPOSED_CONNECTOR_IDS);
-    expect(composed.composedConnectorIds.size).toBe(14);
-    expect(composed.syncHandlers).toHaveLength(14);
-    expect(ALL_CONNECTOR_MANIFESTS).toHaveLength(14);
+    expect(composed.composedConnectorIds.size).toBe(17);
+    expect(composed.syncHandlers).toHaveLength(17);
+    expect(ALL_CONNECTOR_MANIFESTS).toHaveLength(17);
   });
 
   it('enforces GR05-F03 webhook manifest honesty: never overclaims live webhook ingress when fixture-gated or unimplemented', async () => {
@@ -430,5 +435,50 @@ describe('IntegrationCatalogService', () => {
         expect(connector.executionMechanisms).not.toContain('webhook');
       }
     }
+  });
+
+  it('honestly classifies Google Ads Self-hosted MCP Sidecar and TikTok Official Remote MCP prerequisites (§14, §22)', async () => {
+    const service = new IntegrationCatalogService(null, {
+      deploymentMode: 'development',
+      providerExecutionMode: 'synthetic',
+      liveProvidersAuthorized: false,
+    });
+    const catalog = await service.list(admin);
+    const byId = new Map(catalog.providers.map((p) => [p.id, p]));
+
+    expect(byId.get('google-ads')?.requirementsSummary).toContain('Self-hosted Google Ads MCP Sidecar');
+    expect(byId.get('tiktok')?.requirementsSummary).toContain('TikTok Ads Official Remote MCP');
+    expect(byId.get('meta')?.requirementsSummary).toContain('Remote MCP');
+    expect(byId.get('pancake')?.requirementsSummary).toContain('Official Remote MCP');
+    expect(byId.get('hubspot')?.requirementsSummary).toContain('ADR-013');
+
+    const googleMcp = byId.get('google-ads')?.connectors.find((c) => c.connectorId === 'google-ads-mcp');
+    expect(googleMcp?.executionMechanisms).toEqual(['local-mcp']);
+    expect(JSON.stringify(googleMcp)).not.toContain('mcp.googleads.googleapis.com');
+  });
+
+  it('never leaks synthetic fixture rows or foreign-workspace rows into activeConnectionCount in disabled/live modes (EPX-01)', async () => {
+    const listConnections = vi.fn().mockResolvedValue([
+      { id: 'c-syn-1', workspaceId: 'ws-a', provider: 'pancake', route: 'pancake-synthetic', pageId: 'pk-1', status: 'active' },
+      { id: 'c-syn-2', workspaceId: 'ws-a', provider: 'google-ads', route: 'google-ads-reporting', pageId: '1234567890', status: 'active' },
+      { id: 'c-foreign', workspaceId: 'ws-other', provider: 'pancake', route: 'pancake-page-api', pageId: 'pk-2', status: 'active' },
+      { id: 'c-live-own', workspaceId: 'ws-a', provider: 'meta-ads', route: 'meta-ads-live', pageId: 'act_1', status: 'active' },
+    ]);
+
+    const disabledCatalog = await new IntegrationCatalogService(
+      { listConnections },
+      { deploymentMode: 'development', providerExecutionMode: 'disabled', liveProvidersAuthorized: false },
+    ).list(admin);
+    expect(disabledCatalog.providers.find((p) => p.id === 'pancake')?.activeConnectionCount).toBe(0);
+    expect(disabledCatalog.providers.find((p) => p.id === 'google-ads')?.activeConnectionCount).toBe(0);
+    expect(disabledCatalog.providers.find((p) => p.id === 'meta')?.activeConnectionCount).toBe(1);
+
+    const liveCatalog = await new IntegrationCatalogService(
+      { listConnections },
+      { deploymentMode: 'pilot', providerExecutionMode: 'live', liveProvidersAuthorized: true },
+    ).list(admin);
+    expect(liveCatalog.providers.find((p) => p.id === 'pancake')?.activeConnectionCount).toBe(0);
+    expect(liveCatalog.providers.find((p) => p.id === 'google-ads')?.activeConnectionCount).toBe(0);
+    expect(liveCatalog.providers.find((p) => p.id === 'meta')?.activeConnectionCount).toBe(1);
   });
 });

@@ -314,6 +314,17 @@ export interface CrmCommercialFunnelReports {
   readonly from?: string | null;
   readonly to?: string | null;
   readonly generatedAt?: string;
+  readonly attentionAvailable?: boolean;
+  readonly managerCockpit?: {
+    readonly unassignedLeads: number;
+    readonly pendingAcceptances: number;
+    readonly overdueWork: number;
+    readonly outcomesWithOpenWork: number;
+    readonly incompleteContext: number;
+    readonly overdueAttention: number | null;
+    readonly attentionReconciliation: number | null;
+    readonly degradedSchedules: number;
+  };
   readonly revenueTruthNotice?: string;
   readonly verifiedRevenueStatus?: string;
   readonly totals?: {
@@ -399,11 +410,22 @@ export interface DashboardSummaryResponse {
   readonly window?: '7d' | '30d' | 'all';
   readonly classification?: string;
   readonly generatedAt?: string;
+  readonly attentionAvailable?: boolean;
+  readonly managerCockpit?: {
+    readonly unassignedLeads: number;
+    readonly pendingAcceptances: number;
+    readonly overdueWork: number;
+    readonly outcomesWithOpenWork: number;
+    readonly incompleteContext: number;
+    readonly overdueAttention: number | null;
+    readonly attentionReconciliation: number | null;
+    readonly degradedSchedules: number;
+  };
   readonly leads?: { readonly total?: number; readonly unassigned?: number; readonly newInWindow?: number };
   readonly workItems?: { readonly open?: number; readonly dueToday?: number; readonly overdue?: number; readonly pendingAcceptance?: number };
-  readonly attention?: { readonly open?: number; readonly overdue?: number; readonly breaching?: number; readonly reconciliationRequired?: number };
+  readonly attention?: { readonly openObligations?: number; readonly overdueObligations?: number; readonly open?: number; readonly overdue?: number; readonly breaching?: number; readonly reconciliationRequired?: number };
   readonly integrations?: {
-    readonly activeConnections?: number; readonly totalConnections?: number;
+    readonly activeConnections?: number; readonly degradedSchedules?: number; readonly totalConnections?: number;
     readonly healthyStreams?: number; readonly degradedStreams?: number; readonly syncHealthStatus?: string;
   };
   readonly revenue?: { readonly verifiedStatus?: string; readonly completeness?: string };

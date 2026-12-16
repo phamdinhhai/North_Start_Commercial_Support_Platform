@@ -55,6 +55,30 @@ export function assertExactKeys(obj: unknown, expectedSortedKeys: string): Recor
   return record;
 }
 
+export function assertAllowedKeys(
+  obj: unknown,
+  requiredKeys: readonly string[],
+  optionalKeys: readonly string[] = [],
+): Record<string, unknown> {
+  if (!obj || typeof obj !== 'object' || Array.isArray(obj)) {
+    throw new ConversationAttentionError('INPUT_INVALID', 400);
+  }
+  const record = obj as Record<string, unknown>;
+  const allowed = new Set<string>([...requiredKeys, ...optionalKeys]);
+  const actualKeys = Object.keys(record);
+  for (const key of actualKeys) {
+    if (!allowed.has(key)) {
+      throw new ConversationAttentionError('INPUT_INVALID', 400);
+    }
+  }
+  for (const key of requiredKeys) {
+    if (!Object.prototype.hasOwnProperty.call(record, key)) {
+      throw new ConversationAttentionError('INPUT_INVALID', 400);
+    }
+  }
+  return record;
+}
+
 export function validateListObligationsOptions(options: AttentionObligationPageOptions): void {
   if (
     options.state !== undefined &&

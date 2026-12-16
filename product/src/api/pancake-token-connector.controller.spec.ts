@@ -64,8 +64,11 @@ function makeController(
     }),
   };
 
+  let callCount = 0;
   const fetcher = vi.fn<PancakeHttpFetcher>(async (url) => {
-    if (new URL(url).searchParams.get('current_count') === '1') {
+    callCount += 1;
+    const offset = Number(new URL(url).searchParams.get('current_count') ?? '0');
+    if (callCount <= 2 || offset > 0) {
       return { status: 200, ok: true, json: async () => ({ success: true, conversations: [] }) };
     }
     return {
@@ -198,7 +201,10 @@ describe('PancakeTokenConnectorController', () => {
       { accessToken: TOKEN_V1, baseUrl: SYNTHETIC_BASE },
     );
     expect(res).toEqual({
-      pages: [{ pageId: 'p-10', name: 'Shop A', platform: 'facebook', connected: true, isActivated: true, shopId: 's-1' }],
+      pages: [{
+        pageId: 'p-10', name: 'Shop A', platform: 'facebook', connected: true, isActivated: true, shopId: 's-1',
+        isQueryable: true, unavailableReason: null, capabilities: ['pages', 'conversations', 'messages', 'customers', 'tags'],
+      }],
     });
     expect(JSON.stringify(res)).not.toContain(TOKEN_V1);
 

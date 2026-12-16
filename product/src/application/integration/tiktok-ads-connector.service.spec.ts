@@ -168,7 +168,7 @@ describe('TikTokAdsConnectorService', () => {
     });
     await expect(
       service.validateAndConnect(adminCtx, { advertiserId: '7000000001', accessToken: TOKEN_V1, baseUrl: SYNTHETIC_URL }),
-    ).rejects.toMatchObject({ code: 'TOKEN_VALIDATION_FAILED', status: 401 });
+    ).rejects.toMatchObject({ code: 'TOKEN_VALIDATION_FAILED', status: 422 });
 
     const connected = await service.validateAndConnect(adminCtx, {
       advertiserId: '7000000001',
@@ -197,7 +197,9 @@ describe('TikTokAdsConnectorService', () => {
       if (url.includes('/open_api/v1.3/report/integrated/get/')) {
         const parsed = new URL(url);
         expect(parsed.searchParams.get('dimensions')).toBe(JSON.stringify(['campaign_id', 'stat_time_day']));
-        expect(parsed.searchParams.get('metrics')).toBe(JSON.stringify(['impressions', 'clicks', 'spend', 'conversion', 'cpc', 'cpm', 'ctr']));
+        expect(parsed.searchParams.get('metrics')).toBe(
+          JSON.stringify(['campaign_name', 'currency', 'impressions', 'clicks', 'spend', 'conversion', 'cpc', 'cpm', 'ctr']),
+        );
         return {
           status: 200,
           ok: true,

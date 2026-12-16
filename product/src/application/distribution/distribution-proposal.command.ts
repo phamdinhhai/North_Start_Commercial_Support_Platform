@@ -6,7 +6,7 @@ import type {
   DistributionPolicy,
   DistributionRefusalCode,
 } from '../../domain/distribution/distribution.types';
-import { DEFAULT_DISTRIBUTION_FEATURE_CONFIG } from '../../domain/distribution/distribution.types';
+import { DEFAULT_DISTRIBUTION_FEATURE_CONFIG, distributionEnabledForWorkspace } from '../../domain/distribution/distribution.types';
 import type {
   ProposalExpirationSweepResult,
   ProposalStaleDetectionResult,
@@ -423,7 +423,7 @@ export class DistributionProposalCommandService {
   }
 
   private authorize(auth: AuthContext | null | undefined): DistributionCommandRefusal | null {
-    if (!this.config.enabled) {
+    if (!distributionEnabledForWorkspace(this.config, auth?.workspaceId)) {
       return {
         kind: 'refused',
         code: 'DISTRIBUTION_DISABLED',

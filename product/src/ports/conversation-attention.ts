@@ -149,6 +149,7 @@ export interface ConfigureAttentionSlaPolicyInput {
   readonly firstResponseTargetSeconds: number;
   readonly nextResponseTargetSeconds: number | null;
   readonly breachWarningRatioPercent: number;
+  readonly breachWarningElapsedSeconds?: number | null;
   readonly ianaTimezone: string;
   readonly weeklySchedule: Readonly<Partial<Record<IsoWeekday, readonly LocalTimeInterval[]>>>;
   readonly holidayOverrides: readonly HolidayOverride[];

@@ -4,6 +4,8 @@ import {
   PANCAKE_TOKEN_CONNECTOR_SERVICE,
   PancakeTokenConnectorError,
   PancakeTokenConnectorService,
+  type ConnectPancakeAccountPagesInput,
+  type ConnectPancakeAccountPagesResult,
   type ConnectPancakeTokenInput,
   type DiscoverPancakePagesInput,
   type PancakeConversationSyncResult,
@@ -14,9 +16,10 @@ import {
 } from '../application/integration/pancake-token-connector.service';
 
 const DISCOVER_ALLOWED_KEYS = new Set(['accessToken', 'baseUrl']);
+const CONNECT_ACCOUNT_ALLOWED_KEYS = new Set(['accessToken', 'pageIds', 'baseUrl']);
 const CONNECT_ALLOWED_KEYS = new Set(['pageId', 'pageAccessToken', 'baseUrl']);
 const ROTATE_ALLOWED_KEYS = new Set(['pageAccessToken', 'baseUrl', 'expectedVersion']);
-const SYNC_ALLOWED_KEYS = new Set(['limit']);
+const SYNC_ALLOWED_KEYS = new Set(['limit', 'conversationId', 'maxMessages']);
 
 @Controller('integrations/connectors/pancake-token')
 export class PancakeTokenConnectorController {
@@ -34,6 +37,32 @@ export class PancakeTokenConnectorController {
     return this.execute(headers, async (ctx) => {
       const input = this.parseDiscoverBody(body);
       return this.connector.discoverPages(ctx, input);
+    });
+  }
+
+  @Post('connect-account')
+  @Header('Cache-Control', 'no-store')
+  async connectAccount(
+    @Headers() headers: Record<string, string | undefined>,
+    @Body() body: unknown,
+  ): Promise<ConnectPancakeAccountPagesResult> {
+    return this.execute(headers, async (ctx) => {
+      const record = this.assertObject(body, CONNECT_ACCOUNT_ALLOWED_KEYS);
+      if (typeof record.accessToken !== 'string' || !record.accessToken.trim()) {
+        throw new PancakeTokenConnectorError('INPUT_INVALID', 400, 'accessToken must be a non-empty string');
+      }
+      if (!Array.isArray(record.pageIds) || record.pageIds.length === 0 || record.pageIds.length > 50 || !record.pageIds.every((x) => typeof x === 'string' && x.trim().length > 0)) {
+        throw new PancakeTokenConnectorError('INPUT_INVALID', 400, 'pageIds must be a non-empty array of page IDs');
+      }
+      if (record.baseUrl !== undefined && typeof record.baseUrl !== 'string') {
+        throw new PancakeTokenConnectorError('INPUT_INVALID', 400, 'baseUrl must be a string');
+      }
+      const input: ConnectPancakeAccountPagesInput = {
+        accessToken: record.accessToken,
+        pageIds: record.pageIds.map((p) => (p as string).trim()),
+        ...(record.baseUrl !== undefined ? { baseUrl: record.baseUrl } : {}),
+      };
+      return this.connector.connectAccountPages(ctx, input);
     });
   }
 
@@ -167,8 +196,16 @@ export class PancakeTokenConnectorController {
     ) {
       throw new PancakeTokenConnectorError('INPUT_INVALID', 400, 'limit must be a positive integer');
     }
+    if (record.conversationId !== undefined && (typeof record.conversationId !== 'string' || !record.conversationId.trim())) {
+      throw new PancakeTokenConnectorError('INPUT_INVALID', 400, 'conversationId must be a non-empty string');
+    }
+    if (record.maxMessages !== undefined && (typeof record.maxMessages !== 'number' || !Number.isSafeInteger(record.maxMessages) || record.maxMessages < 1)) {
+      throw new PancakeTokenConnectorError('INPUT_INVALID', 400, 'maxMessages must be a positive integer');
+    }
     return {
       ...(record.limit !== undefined ? { limit: record.limit } : {}),
+      ...(record.conversationId !== undefined ? { conversationId: record.conversationId } : {}),
+      ...(record.maxMessages !== undefined ? { maxMessages: record.maxMessages } : {}),
     };
   }
 }

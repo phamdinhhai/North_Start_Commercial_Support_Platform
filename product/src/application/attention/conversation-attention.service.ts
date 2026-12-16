@@ -38,7 +38,7 @@ import {
   type AttentionSlaPolicySnapshot,
 } from '../../domain/attention/timezone-policy';
 import {
-  assertExactKeys,
+  assertAllowedKeys,
   canonicalJson,
   isPrintableToken,
   isUuid,
@@ -57,12 +57,12 @@ export class ConversationAttentionService {
     private readonly authorizeLeadRead: LeadReadAuthorizer,
     private readonly digester: ContentDigester,
     private readonly timezoneProbe: TimezoneCatalogProbe,
-    private readonly enabled = false,
+    private readonly enabled: boolean | ((workspaceId: string) => boolean) = false,
   ) {}
 
   private gate(ctx: AuthContext): void {
     // ADR-007: fail-closed when feature flag is OFF.
-    if (!this.enabled) {
+    if (typeof this.enabled === 'function' ? !this.enabled(ctx?.workspaceId) : !this.enabled) {
       throw new ConversationAttentionError('ATTENTION_DISABLED', 404);
     }
     if (!ctx || !ctx.userId || !ctx.workspaceId) {
@@ -305,7 +305,7 @@ export class ConversationAttentionService {
     if (ctx.role !== 'admin') {
       throw new ConversationAttentionError('AUTHZ_DENIED', 403);
     }
-    const v = assertExactKeys(
+    const v = assertAllowedKeys(
       rawInput,
       [
         'archivePolicy',
@@ -323,7 +323,8 @@ export class ConversationAttentionService {
         'reason',
         'revisionStrategy',
         'weeklySchedule',
-      ].join(','),
+      ],
+      ['breachWarningElapsedSeconds'],
     );
 
     if (
@@ -331,7 +332,10 @@ export class ConversationAttentionService {
       (v.expectedRevision as number) < 0 ||
       !isPrintableToken(v.idempotencyKey, 128) ||
       !isPrintableToken(v.reason, 2000) ||
-      typeof v.enabled !== 'boolean'
+      typeof v.enabled !== 'boolean' ||
+      (v.breachWarningElapsedSeconds !== undefined &&
+        v.breachWarningElapsedSeconds !== null &&
+        typeof v.breachWarningElapsedSeconds !== 'number')
     ) {
       throw new ConversationAttentionError('INPUT_INVALID', 400);
     }
@@ -361,6 +365,7 @@ export class ConversationAttentionService {
         firstResponseTargetSeconds: input.firstResponseTargetSeconds,
         nextResponseTargetSeconds: input.nextResponseTargetSeconds,
         breachWarningRatioPercent: input.breachWarningRatioPercent,
+        breachWarningElapsedSeconds: input.breachWarningElapsedSeconds ?? null,
         ianaTimezone: input.ianaTimezone,
         weeklySchedule: input.weeklySchedule,
         holidayOverrides: input.holidayOverrides,

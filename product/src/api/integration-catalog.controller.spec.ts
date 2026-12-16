@@ -40,6 +40,7 @@ describe('IntegrationCatalogController', () => {
       'pancake-page-token-api',
       'pancake-remote-mcp',
       'pancake-pos-api',
+      'pancake-pos-mcp',
     ]);
     expect(pancake?.connectors.every(c => c.liveVerified === false)).toBe(true);
     expect(HttpException).toBeDefined();

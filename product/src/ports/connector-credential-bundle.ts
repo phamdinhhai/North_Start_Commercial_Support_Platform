@@ -54,6 +54,8 @@ export interface PrivateAppTokenBundle {
 }
 
 export interface OAuth2CredentialBundle {
+  readonly oauthClientId?: string;
+  readonly oauthConfigSource?: 'workspace' | 'deployment';
   readonly strategy: 'oauth2-bundle';
   readonly accessToken: string;
   readonly refreshToken?: string;

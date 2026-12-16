@@ -20,8 +20,11 @@ async function openSignedInRole(
 
 async function readOwnUserIdFromSettingsUi(page: Page): Promise<string> {
   await page.goto("app/#/settings");
+  const advancedSummary = page.locator("details summary", { hasText: /Quản trị kỹ thuật/i }).first();
+  await advancedSummary.waitFor({ state: "visible" });
+  await advancedSummary.click();
   await expect(page.getByTestId("logout-boundary-card")).toBeVisible();
-  const userValue = page.locator("dt", { hasText: /^Người dùng$/ }).locator("+ dd");
+  const userValue = page.getByTestId("technical-user-id");
   await expect(userValue).toBeVisible();
   const userId = (await userValue.innerText()).trim();
   expect(userId.length).toBeGreaterThan(0);
@@ -173,6 +176,7 @@ test("Mandatory UI-only Native CRM business lifecycle across Manager, Sales, and
 
     await salesOwner.page.getByRole("tab", { name: /Công việc/i }).click();
     const followUpCard = salesOwner.page
+      .getByRole("tabpanel")
       .locator('[data-slot="card"]', { hasText: "Goi xac nhan ky hop dong voi Le Hoang Nam" })
       .first();
     await expect(followUpCard).toBeVisible();
@@ -182,7 +186,7 @@ test("Mandatory UI-only Native CRM business lifecycle across Manager, Sales, and
       .fill("Da hoan thanh cuoc goi xac nhan va nhan dong y dang ky tu khach.");
     await salesOwner.page.locator('input[name="confirmed"]').check();
     await submitLeadCommandDialog(salesOwner.page);
-    await expect(followUpCard).toContainText(/completed/i);
+    await expect(followUpCard).toContainText(/Đã hoàn thành|completed/i);
 
     // 3e. Advance to Follow-up and record Won outcome
     await salesOwner.page.getByRole("button", { name: /Chuyển sang theo dõi/i }).click();
@@ -205,9 +209,10 @@ test("Mandatory UI-only Native CRM business lifecycle across Manager, Sales, and
     await salesOwner.page.getByRole("tab", { name: /Công việc/i }).click();
     await expect(
       salesOwner.page
+        .getByRole("tabpanel")
         .locator('[data-slot="card"]', { hasText: "Goi xac nhan ky hop dong voi Le Hoang Nam" })
         .first(),
-    ).toContainText(/completed/i);
+    ).toContainText(/Đã hoàn thành|completed/i);
 
     // -------------------------------------------------------------------------
     // 4. Sales UI: Move Pipeline Stage via EducationPipelinePage + StageTransitionDialog -> reload
@@ -285,7 +290,7 @@ test("Mandatory UI-only Native CRM business lifecycle across Manager, Sales, and
     await manager.page.reload();
     const reloadedCustomerCard = manager.page.getByTestId(`customer-card-${customerId}`);
     await expect(reloadedCustomerCard).toBeVisible();
-    await expect(reloadedCustomerCard).toContainText("Lead đã liên kết thủ công (2)");
+    await expect(reloadedCustomerCard).toContainText("Lead đã liên kết (2)");
 
     // Confirm both repeat deals + initial deal coexist on Pipeline
     await manager.page.goto("app/#/pipeline");
@@ -313,9 +318,11 @@ test("Mandatory UI-only Native CRM business lifecycle across Manager, Sales, and
     await expect(remainingCard.locator("tbody tr").first()).toBeVisible();
 
     const openDealsKpi = manager.page
-      .locator('[data-slot="card"]', { hasText: "Cơ hội đang mở (Remaining)" })
-      .first();
-    const openDealsNum = Number((await openDealsKpi.locator("p").nth(1).innerText()).trim());
+      .getByTestId("commercial-funnel-reports-panel")
+      .locator("p", { hasText: /^Cơ hội đang mở/ })
+      .first()
+      .locator("..");
+    const openDealsNum = Number((await openDealsKpi.locator("span").first().innerText()).trim());
     expect(openDealsNum).toBeGreaterThanOrEqual(3);
 
     const [csvDownload] = await Promise.all([
@@ -336,6 +343,9 @@ test("Mandatory UI-only Native CRM business lifecycle across Manager, Sales, and
     // -------------------------------------------------------------------------
     // 7a. Sales denied Manager/Admin CRM configuration in Settings
     await salesOwner.page.goto("app/#/settings");
+    const salesAdvanced = salesOwner.page.locator("details summary", { hasText: /Quản trị kỹ thuật/i }).first();
+    await salesAdvanced.waitFor({ state: "visible" });
+    await salesAdvanced.click();
     await expect(salesOwner.page.getByTestId("logout-boundary-card")).toBeVisible();
     await expect(salesOwner.page.getByTestId("crm-workspace-config-panel")).toHaveCount(0);
 
@@ -344,9 +354,10 @@ test("Mandatory UI-only Native CRM business lifecycle across Manager, Sales, and
     await expect(salesOwner.page.getByText("Cần quyền Manager hoặc Admin")).toBeVisible();
     await expect(salesOwner.page.getByTestId("commercial-funnel-reports-panel")).toHaveCount(0);
 
-    // 7c. Sales denied full Customer 360 directory
+    // 7c. Sales gets scoped "Khách hàng của tôi" without identity governance or Manager's unowned customers
     await salesOwner.page.goto("app/#/customers");
-    await expect(salesOwner.page.getByText("Danh bạ Khách hàng 360 chỉ dành cho Quản lý / Quản trị viên")).toBeVisible();
+    await expect(salesOwner.page.getByRole("heading", { name: "Khách hàng của tôi", exact: true })).toBeVisible();
+    await expect(salesOwner.page.getByText("Quản trị định danh & Tổ chức")).toHaveCount(0);
     await expect(salesOwner.page.getByText("Pham Minh Thu")).toHaveCount(0);
 
     // 7d. Foreign-owner Sales (recipient in same workspace) denied access to Sales owner's Lead

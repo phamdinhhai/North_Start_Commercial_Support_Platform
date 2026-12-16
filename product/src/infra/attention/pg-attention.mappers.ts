@@ -98,6 +98,7 @@ export interface PolicyRevisionRow {
   readonly first_response_target_seconds: number;
   readonly next_response_target_seconds: number | null;
   readonly breach_warning_ratio_percent: number;
+  readonly breach_warning_elapsed_seconds?: number | null;
   readonly iana_timezone: string;
   readonly weekly_schedule: Readonly<Partial<Record<IsoWeekday, readonly LocalTimeInterval[]>>>;
   readonly holiday_overrides: readonly HolidayOverride[];
@@ -224,6 +225,10 @@ export function rowToPolicySnapshot(row: PolicyRevisionRow): AttentionSlaPolicyS
     nextResponseTargetSeconds:
       row.next_response_target_seconds === null ? null : Number(row.next_response_target_seconds),
     breachWarningRatioPercent: Number(row.breach_warning_ratio_percent),
+    breachWarningElapsedSeconds:
+      row.breach_warning_elapsed_seconds === null || row.breach_warning_elapsed_seconds === undefined
+        ? null
+        : Number(row.breach_warning_elapsed_seconds),
     ianaTimezone: row.iana_timezone,
     weeklySchedule: row.weekly_schedule,
     holidayOverrides: row.holiday_overrides,

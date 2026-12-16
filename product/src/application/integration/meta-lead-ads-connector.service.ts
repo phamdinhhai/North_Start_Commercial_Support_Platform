@@ -1,7 +1,7 @@
 import type { AuthContext } from '../../ports/auth';
 import {
   CredentialBrokerError, type ConnectorCapability, type CredentialBrokerPort,
-  type PageAccessTokenBundle, type ResolvedCredentialLease,
+  type OAuth2CredentialBundle, type PageAccessTokenBundle, type ResolvedCredentialLease,
 } from '../../ports/connector-credential-bundle';
 import type { ConnectorCheckpointStorePort } from '../../ports/connector-destination';
 import {
@@ -14,6 +14,7 @@ import {
 } from '../../ports/source-observation';
 import { resolveRuntimeClassification } from '../runtime/runtime-policy';
 import type { SourceIntegrationService } from '../source-integration/source-integration.service';
+import { isMetaAuthErrorCode, isMetaRateLimitErrorCode, resolveMetaGraphApiVersion } from './ads-protocol-helpers';
 import { AesGcmCredentialBroker, deriveCustodyKeyFromEnv } from './aes-gcm-credential-broker';
 import { canAdvanceSyncCheckpoint, classifyConnectorSyncOutcome } from './connector-sync-outcome';
 import {
@@ -26,13 +27,13 @@ import {
   META_MESSENGER_EXCLUDED_SCOPE,
 } from './meta-lead-ads-normalizer';
 import type { MetaGraphHttpFetcher, MetaGraphHttpResponse } from './meta-system-user-connector.service';
+import { resolveScopedConnectorExecutionMode, type ScopedPilotReadOperation } from './provider-scoped-activation';
 
 export { META_LEAD_ADS_CONNECTOR_ID, META_LEAD_ADS_REQUIRED_SCOPES, META_MESSENGER_EXCLUDED_SCOPE };
 export const META_LEAD_ADS_CONNECTOR_SERVICE = Symbol('META_LEAD_ADS_CONNECTOR_SERVICE');
 
 const DEFAULT_LIVE_BASE_URL = 'https://graph.facebook.com';
 const ALLOWED_LIVE_ORIGINS: ReadonlySet<string> = new Set([DEFAULT_LIVE_BASE_URL]);
-const META_GRAPH_VERSION = 'v21.0';
 const UUID_RE = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const PAGE_ID_RE = /^[A-Za-z0-9._:-]{1,128}$/;
 const MAX_FORMS_PER_SYNC = 100;
@@ -41,7 +42,7 @@ const DEFAULT_TIMEOUT_MS = 10_000;
 
 export type MetaLeadAdsConnectorErrorCode =
   | 'UNAUTHORIZED' | 'FORBIDDEN' | 'INPUT_INVALID' | 'PROVIDER_EXECUTION_DISABLED'
-  | 'BASE_URL_NOT_ALLOWED' | 'TOKEN_VALIDATION_FAILED' | 'CONNECTION_NOT_FOUND'
+  | 'BASE_URL_NOT_ALLOWED' | 'TOKEN_VALIDATION_FAILED' | 'RATE_LIMITED' | 'CONNECTION_NOT_FOUND'
   | 'CONNECTION_REVOKED' | 'CREDENTIAL_REVOKED' | 'CREDENTIAL_VERSION_CONFLICT'
   | 'PROVIDER_UNAVAILABLE' | 'PROVIDER_RESPONSE_INVALID' | 'SOURCE_INTEGRATION_DISABLED';
 
@@ -96,7 +97,8 @@ const SOURCE_ERROR_MAP: Readonly<Record<string, [MetaLeadAdsConnectorErrorCode, 
 };
 const SYNC_ERROR_MAP: Readonly<Record<string, [IntegrationSyncError['code'], number]>> = {
   CREDENTIAL_REVOKED: ['REAUTHORIZATION_REQUIRED', 409], CONNECTION_REVOKED: ['REAUTHORIZATION_REQUIRED', 409],
-  TOKEN_VALIDATION_FAILED: ['REAUTHORIZATION_REQUIRED', 409], PROVIDER_EXECUTION_DISABLED: ['PROVIDER_EXECUTION_DISABLED', 403],
+  TOKEN_VALIDATION_FAILED: ['REAUTHORIZATION_REQUIRED', 409], RATE_LIMITED: ['SYNC_UNAVAILABLE', 429],
+  PROVIDER_EXECUTION_DISABLED: ['PROVIDER_EXECUTION_DISABLED', 403],
   UNAUTHORIZED: ['UNAUTHORIZED', 401], FORBIDDEN: ['FORBIDDEN', 403],
   CONNECTION_NOT_FOUND: ['CONNECTION_NOT_FOUND', 404], SOURCE_INTEGRATION_DISABLED: ['SOURCE_INTEGRATION_DISABLED', 404],
 };
@@ -125,6 +127,26 @@ export function resolveAllowedMetaLeadAdsBaseUrl(executionMode: Exclude<Provider
   return parsed.origin;
 }
 
+type MetaLeadAdsStoredOAuthBundle = OAuth2CredentialBundle & {
+  readonly pageId?: string;
+  readonly baseUrl?: string;
+};
+type MetaLeadAdsCredentialBundle = PageAccessTokenBundle | MetaLeadAdsStoredOAuthBundle;
+
+function extractMetaLeadAdsCredentials(bundle: MetaLeadAdsCredentialBundle): { readonly token: string; readonly baseUrl?: string } {
+  if (bundle.strategy === 'page-access-token') {
+    const token = typeof bundle.pageAccessToken === 'string' ? bundle.pageAccessToken.trim() : '';
+    if (!token) throw new MetaLeadAdsConnectorError('TOKEN_VALIDATION_FAILED', 401, 'Stored Meta Lead Ads page access token is empty');
+    return { token, baseUrl: bundle.baseUrl };
+  }
+  if (bundle.strategy === 'oauth2-bundle') {
+    const token = typeof bundle.accessToken === 'string' ? bundle.accessToken.trim() : '';
+    if (!token) throw new MetaLeadAdsConnectorError('TOKEN_VALIDATION_FAILED', 401, 'Stored Meta Lead Ads OAuth access token is empty');
+    return { token, baseUrl: typeof bundle.baseUrl === 'string' ? bundle.baseUrl : undefined };
+  }
+  throw new MetaLeadAdsConnectorError('TOKEN_VALIDATION_FAILED', 401, 'Unsupported Meta Lead Ads credential bundle strategy');
+}
+
 function parseSafeUrl(raw: string): URL {
   try { return new URL(raw); } catch { throw new MetaLeadAdsConnectorError('BASE_URL_NOT_ALLOWED', 400, 'Invalid baseUrl format'); }
 }
@@ -146,7 +168,7 @@ export class MetaLeadAdsConnectorService {
 
   async validateAndConnect(ctx: AuthContext | null, input: ConnectMetaLeadAdsInput): Promise<MetaLeadAdsConnectionResult> {
     const actor = this.requireAdmin(ctx);
-    const executionMode = this.requireExecutionMode();
+    const executionMode = this.requireExecutionMode(actor, ['validate', 'read']);
     const pageId = this.validatePageId(input?.pageId);
     const token = this.validateToken(input?.pageAccessToken);
     const baseUrl = resolveAllowedMetaLeadAdsBaseUrl(executionMode, input?.baseUrl);
@@ -165,7 +187,7 @@ export class MetaLeadAdsConnectorService {
 
   async rotateToken(ctx: AuthContext | null, connectionId: string, input: RotateMetaLeadAdsInput): Promise<MetaLeadAdsConnectionResult> {
     const actor = this.requireAdmin(ctx);
-    const executionMode = this.requireExecutionMode();
+    const executionMode = this.requireExecutionMode(actor, ['validate', 'read']);
     this.validateConnectionId(connectionId);
     const token = this.validateToken(input?.pageAccessToken);
     if (input?.expectedVersion !== undefined && (!Number.isSafeInteger(input.expectedVersion) || input.expectedVersion < 1)) {
@@ -174,7 +196,8 @@ export class MetaLeadAdsConnectorService {
     const connection = await this.loadActiveConnection(actor, connectionId);
     this.assertConnectionExecutionMode(connection, executionMode);
     const lease = await this.resolveLease(actor, connection, 'validate', executionMode);
-    const baseUrl = resolveAllowedMetaLeadAdsBaseUrl(executionMode, input?.baseUrl ?? lease.bundle.baseUrl);
+    const { baseUrl: existingBaseUrl } = extractMetaLeadAdsCredentials(lease.bundle);
+    const baseUrl = resolveAllowedMetaLeadAdsBaseUrl(executionMode, input?.baseUrl ?? existingBaseUrl);
     await this.probePageLeadgenForms(baseUrl, connection.pageId, token);
 
     const nextBundle: PageAccessTokenBundle = { strategy: 'page-access-token', pageId: connection.pageId, pageAccessToken: token, baseUrl };
@@ -186,7 +209,7 @@ export class MetaLeadAdsConnectorService {
 
   async revoke(ctx: AuthContext | null, connectionId: string): Promise<MetaLeadAdsConnectionResult> {
     const actor = this.requireAdmin(ctx);
-    const executionMode = this.requireExecutionMode();
+    const executionMode = this.requireExecutionMode(actor, ['validate', 'read']);
     this.validateConnectionId(connectionId);
     const connection = await this.callSource(() => this.source.connection(actor, connectionId));
     if (connection.workspaceId !== actor.workspaceId || connection.provider !== 'meta-page') {
@@ -207,7 +230,7 @@ export class MetaLeadAdsConnectorService {
   /** Acquires Lead Ads submissions from `/{pageId}/leadgen_forms` and `/{formId}/leads` (`leads_retrieval` scope). */
   async syncLeadgenForms(ctx: AuthContext | null, connectionId: string, input: SyncMetaLeadAdsInput = {}): Promise<MetaLeadAdsSyncResult> {
     const actor = this.requireAdmin(ctx);
-    const executionMode = this.requireExecutionMode();
+    const executionMode = this.requireExecutionMode(actor, ['sync']);
     this.validateConnectionId(connectionId);
     const limit = input.limit ?? 20;
     if (!Number.isSafeInteger(limit) || limit < 1 || limit > MAX_FORMS_PER_SYNC) {
@@ -216,12 +239,14 @@ export class MetaLeadAdsConnectorService {
     const connection = await this.loadActiveConnection(actor, connectionId);
     const route = this.assertConnectionExecutionMode(connection, executionMode);
     const lease = await this.resolveLease(actor, connection, 'sync', executionMode);
-    const baseUrl = resolveAllowedMetaLeadAdsBaseUrl(executionMode, lease.bundle.baseUrl);
+    const { token: accessToken, baseUrl: bundleBaseUrl } = extractMetaLeadAdsCredentials(lease.bundle);
+    const baseUrl = resolveAllowedMetaLeadAdsBaseUrl(executionMode, bundleBaseUrl);
 
-    const formsUrl = new URL(`/${META_GRAPH_VERSION}/${encodeURIComponent(connection.pageId)}/leadgen_forms`, baseUrl);
+    const graphVersion = resolveMetaGraphApiVersion();
+    const formsUrl = new URL(`/${graphVersion}/${encodeURIComponent(connection.pageId)}/leadgen_forms`, baseUrl);
     formsUrl.searchParams.set('fields', 'id,name,status,leads_count');
     formsUrl.searchParams.set('limit', String(limit));
-    const formsPayload = await this.executeBoundedGet(formsUrl.toString(), lease.bundle.pageAccessToken);
+    const formsPayload = await this.executeBoundedGet(formsUrl.toString(), accessToken);
     if (!isRecord(formsPayload) || !Array.isArray(formsPayload.data)) {
       throw new MetaLeadAdsConnectorError('PROVIDER_RESPONSE_INVALID', 502, 'Meta leadgen_forms response missing data array');
     }
@@ -239,10 +264,10 @@ export class MetaLeadAdsConnectorService {
       if (!formId) continue;
       const formName = extractSafeText(formItem.name, `Form ${formId}`);
 
-      const leadsUrl = new URL(`/${META_GRAPH_VERSION}/${encodeURIComponent(formId)}/leads`, baseUrl);
+      const leadsUrl = new URL(`/${graphVersion}/${encodeURIComponent(formId)}/leads`, baseUrl);
       leadsUrl.searchParams.set('fields', 'id,created_time,field_data,ad_id,ad_name,adset_id,campaign_id,campaign_name,form_id,is_organic');
       leadsUrl.searchParams.set('limit', String(MAX_LEADS_PER_FORM));
-      const leadsPayload = await this.executeBoundedGet(leadsUrl.toString(), lease.bundle.pageAccessToken);
+      const leadsPayload = await this.executeBoundedGet(leadsUrl.toString(), accessToken);
       if (!isRecord(leadsPayload) || !Array.isArray(leadsPayload.data)) {
         throw new MetaLeadAdsConnectorError('PROVIDER_RESPONSE_INVALID', 502, 'Meta leadgen form leads response missing data array');
       }
@@ -293,7 +318,7 @@ export class MetaLeadAdsConnectorService {
   }
 
   private async probePageLeadgenForms(baseUrl: string, pageId: string, token: string): Promise<void> {
-    const url = new URL(`/${META_GRAPH_VERSION}/${encodeURIComponent(pageId)}/leadgen_forms`, baseUrl);
+    const url = new URL(`/${resolveMetaGraphApiVersion()}/${encodeURIComponent(pageId)}/leadgen_forms`, baseUrl);
     url.searchParams.set('fields', 'id,name,status');
     url.searchParams.set('limit', '1');
     const payload = await this.executeBoundedGet(url.toString(), token);
@@ -313,14 +338,23 @@ export class MetaLeadAdsConnectorService {
       });
     } catch { throw new MetaLeadAdsConnectorError('PROVIDER_UNAVAILABLE', 502, 'Unable to reach Meta Graph endpoint'); }
     finally { clearTimeout(timer); }
-    if (response.status === 401 || response.status === 403) throw new MetaLeadAdsConnectorError('TOKEN_VALIDATION_FAILED', 401, 'Meta Graph API rejected the Lead Ads token (leads_retrieval required)');
-    if (!response.ok) throw new MetaLeadAdsConnectorError('PROVIDER_UNAVAILABLE', 502, `Meta Graph API returned HTTP ${response.status}`);
+    if (response.status === 429) throw new MetaLeadAdsConnectorError('RATE_LIMITED', 429, 'Meta Graph API rate limit exceeded; retry later');
+    if (!response.ok) {
+      const errBody = await response.json().catch(() => null);
+      const errCode = isRecord(errBody) && isRecord(errBody.error) ? errBody.error.code : undefined;
+      if (isMetaRateLimitErrorCode(errCode)) throw new MetaLeadAdsConnectorError('RATE_LIMITED', 429, 'Meta Graph API rate limit exceeded; retry later');
+      if (response.status === 401 || response.status === 403 || isMetaAuthErrorCode(errCode)) {
+        throw new MetaLeadAdsConnectorError('TOKEN_VALIDATION_FAILED', 401, 'Meta Graph API rejected the Lead Ads token (leads_retrieval required)');
+      }
+      throw new MetaLeadAdsConnectorError('PROVIDER_UNAVAILABLE', 502, `Meta Graph API returned HTTP ${response.status}`);
+    }
     let payload: unknown;
     try { payload = await response.json(); } catch { throw new MetaLeadAdsConnectorError('PROVIDER_RESPONSE_INVALID', 502, 'Invalid JSON from Meta Graph API'); }
     if (JSON.stringify(payload).includes(token)) throw new MetaLeadAdsConnectorError('PROVIDER_RESPONSE_INVALID', 502, 'Provider response failed safety check');
     if (isRecord(payload) && isRecord(payload.error)) {
       const code = payload.error.code;
-      if (code === 190 || code === 10 || code === 200) throw new MetaLeadAdsConnectorError('TOKEN_VALIDATION_FAILED', 401, 'Meta Graph API authentication/permission error');
+      if (isMetaRateLimitErrorCode(code)) throw new MetaLeadAdsConnectorError('RATE_LIMITED', 429, 'Meta Graph API rate limit exceeded; retry later');
+      if (isMetaAuthErrorCode(code)) throw new MetaLeadAdsConnectorError('TOKEN_VALIDATION_FAILED', 401, 'Meta Graph API authentication/permission error');
       throw new MetaLeadAdsConnectorError('PROVIDER_RESPONSE_INVALID', 502, 'Meta Graph API returned an error payload');
     }
     return payload;
@@ -331,11 +365,11 @@ export class MetaLeadAdsConnectorService {
     if (ctx.isDemo || ctx.role !== 'admin') throw new MetaLeadAdsConnectorError('FORBIDDEN', 403);
     return ctx;
   }
-  private requireExecutionMode(): Exclude<ProviderExecutionMode, 'disabled'> {
+  private requireExecutionMode(actor: AuthContext, operations: readonly ScopedPilotReadOperation[]): Exclude<ProviderExecutionMode, 'disabled'> {
     try {
-      const runtime = this.resolveRuntime();
-      if (runtime.providerExecutionMode === 'disabled') throw new MetaLeadAdsConnectorError('PROVIDER_EXECUTION_DISABLED', 403, 'Provider execution is disabled');
-      return runtime.providerExecutionMode;
+      const resolved = resolveScopedConnectorExecutionMode(this.resolveRuntime(), { workspaceId: actor.workspaceId, connectorId: META_LEAD_ADS_CONNECTOR_ID, operations, now: this.now() });
+      if (!resolved) throw new MetaLeadAdsConnectorError('PROVIDER_EXECUTION_DISABLED', 403, 'Provider execution is disabled');
+      return resolved;
     } catch (error) {
       if (error instanceof MetaLeadAdsConnectorError) throw error;
       throw new MetaLeadAdsConnectorError('PROVIDER_EXECUTION_DISABLED', 403, 'Runtime classification failed closed');
@@ -365,9 +399,9 @@ export class MetaLeadAdsConnectorService {
     if (connection.status !== 'active') throw new MetaLeadAdsConnectorError('CONNECTION_REVOKED', 409, 'Connection has been revoked');
     return connection;
   }
-  private async resolveLease(actor: AuthContext, connection: SourceConnection, capability: ConnectorCapability, executionMode: Exclude<ProviderExecutionMode, 'disabled'>): Promise<ResolvedCredentialLease<PageAccessTokenBundle>> {
+  private async resolveLease(actor: AuthContext, connection: SourceConnection, capability: ConnectorCapability, executionMode: Exclude<ProviderExecutionMode, 'disabled'>): Promise<ResolvedCredentialLease<MetaLeadAdsCredentialBundle>> {
     try {
-      return await this.broker.resolve<PageAccessTokenBundle>({
+      return await this.broker.resolve<MetaLeadAdsCredentialBundle>({
         workspaceId: actor.workspaceId, connectionId: connection.id, connectorId: META_LEAD_ADS_CONNECTOR_ID,
         resourceId: connection.pageId, capability, executionMode, connectionStatus: connection.status,
       });
@@ -405,7 +439,9 @@ export class MetaLeadAdsSyncHandler implements ConnectorSyncHandler {
   async canHandle(ctx: AuthContext, connection: SourceConnection): Promise<boolean> {
     if (connection.provider !== 'meta-page') return false;
     const meta = await this.broker.inspect(ctx, connection.id);
-    return meta !== null && meta.connectorId === this.connectorId && meta.authStrategy === 'page-access-token';
+    return meta !== null
+      && meta.connectorId === this.connectorId
+      && (meta.authStrategy === 'page-access-token' || meta.authStrategy === 'oauth2-bundle');
   }
 
   async execute(ctx: AuthContext, connection: SourceConnection): Promise<ConnectorSyncDispatchOutcome> {

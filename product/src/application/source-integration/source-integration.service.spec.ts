@@ -99,4 +99,43 @@ describe('synthetic source application boundary',()=>{
     await expect(synthOnly.createConnection(ctx, { provider: 'hubspot', route: 'hubspot-private-app', pageId: '45678901' })).rejects.toMatchObject({ code: 'SOURCE_SCOPE_MISMATCH', status: 403 });
     await expect(synthOnly.createConnection(ctx, { provider: 'meta-ads', route: 'meta-ads-live', pageId: 'act_1' })).rejects.toMatchObject({ code: 'SOURCE_SCOPE_MISMATCH', status: 403 });
   });
+  it('blocks retained Pancake Inbox fallback for demo, synthetic, or non-OIDC runtimes when disabled (GR02-E-02)', async () => {
+    const conversationPage = vi.fn(async () => ({ items: [], nextCursor: null }));
+    const hasRetainedPancakeInbox = vi.fn(async () => true);
+    const s = { ...store(), conversationPage, hasRetainedPancakeInbox };
+    const oidcEnv = {
+      DEPLOYMENT_MODE: 'pilot',
+      AUTH_MODE: 'oidc',
+      OIDC_ISSUER_URL: 'https://idp.example.test/realms/ns',
+      OIDC_CLIENT_ID: 'ns-web',
+      OIDC_AUDIENCE: 'ns-api',
+      PROVIDER_EXECUTION_MODE: 'disabled',
+    };
+    const svc = new SourceIntegrationService(s, vi.fn(), false, { synthetic: false, live: false }, oidcEnv);
+
+    // Demo session is always denied
+    const demoCtx: AuthContext = { workspaceId: 'ws-live', userId: 'u-demo', role: 'admin', isDemo: true };
+    expect(await svc.hasRetainedPancakeInbox(demoCtx)).toBe(false);
+    await expect(svc.conversations(demoCtx)).rejects.toMatchObject({ code: 'SOURCE_INTEGRATION_DISABLED', status: 404 });
+
+    // Synthetic-only env is always denied
+    const synthSvc = new SourceIntegrationService(
+      s, vi.fn(), false, { synthetic: false, live: false }, { ...oidcEnv, PILOT_SYNTHETIC_ONLY: 'true' },
+    );
+    const liveCtx: AuthContext = { workspaceId: 'ws-live', userId: 'u-admin', role: 'admin', isDemo: false };
+    expect(await synthSvc.hasRetainedPancakeInbox(liveCtx)).toBe(false);
+    await expect(synthSvc.conversations(liveCtx)).rejects.toMatchObject({ code: 'SOURCE_INTEGRATION_DISABLED', status: 404 });
+
+    // Non-OIDC local runtime is denied
+    const devSvc = new SourceIntegrationService(s, vi.fn(), false, { synthetic: false, live: false }, { DEPLOYMENT_MODE: 'local' });
+    expect(await devSvc.hasRetainedPancakeInbox(liveCtx)).toBe(false);
+    await expect(devSvc.conversations(liveCtx)).rejects.toMatchObject({ code: 'SOURCE_INTEGRATION_DISABLED', status: 404 });
+
+    // Authenticated OIDC non-demo non-synthetic runtime is permitted
+    expect(await svc.hasRetainedPancakeInbox(liveCtx)).toBe(true);
+    await expect(svc.conversations(liveCtx)).resolves.toEqual({ items: [], nextCursor: null });
+    expect(conversationPage).toHaveBeenCalledWith('ws-live', 'u-admin', expect.objectContaining({
+      scopedPancakeConnectors: ['pancake-page-token-api', 'pancake-remote-mcp'],
+    }));
+  });
 });

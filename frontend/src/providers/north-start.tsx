@@ -1,10 +1,11 @@
 import {createContext,useContext,useEffect,useState,type ReactNode} from 'react';
 import {HttpError,type AuthProvider,type DataProvider} from 'ra-core';
+import {formatRoleLabel,isRawUuid} from '@/design-system/terminology';
 
 export interface RuntimeIdentity {version:string;deploymentMode:string;authMode:string;providerExecutionMode?:string;dataClassification?:string;buildSource?:string;buildSha?:string;builtAt?:string}
-export interface Session {authenticated:boolean;hasMembership?:boolean;pendingInvitationEligible?:boolean;invitationReady?:boolean;preMembershipIdentity?:{issuer:string;subject:string;email?:string;emailVerified?:boolean};csrfToken?:string;loginAvailable?:boolean;syntheticOnly?:boolean;sourceIntegration?:boolean;runtime?:RuntimeIdentity;context?:{workspaceId:string;userId:string;role:string;displayName?:string}}
+export interface Session {authenticated:boolean;hasMembership?:boolean;pendingInvitationEligible?:boolean;invitationReady?:boolean;preMembershipIdentity?:{issuer:string;subject:string;email?:string;emailVerified?:boolean};csrfToken?:string;loginAvailable?:boolean;syntheticOnly?:boolean;sourceIntegration?:boolean;scopedPancakeInbox?:boolean;distributionEnabled?:boolean;runtime?:RuntimeIdentity;context?:{workspaceId:string;workspaceName?:string;userId:string;role:string;displayName?:string}}
 export interface LeadRecord {id:string;leadId:string;displayName:string;status:string;ownerUserId?:string;version:number;isSynthetic?:boolean;currentContext?:string|null;[key:string]:unknown}
-export interface LeadDetail {version:number;isSynthetic:boolean;sourceEnvelopeId?:string;currentContext:string|null|{text:string};lead:{id:string;displayName:string;status:string;owner?:string;handoffRecipient?:string};workItems:Array<{id:string;action:string;status:string;actor:string;dueAt?:string;completionEvidence:string}>;outcomes:Array<{id:string;value:string;actor:string;reason:string;timestamp:string;assertionStatus?:string}>}
+export interface LeadDetail {version:number;isSynthetic:boolean;sourceEnvelopeId?:string;currentContext:string|null|{text:string};lead:{id:string;displayName:string;status:string;owner?:string;handoffRecipient?:string};workItems:Array<{id:string;action:string;status:string;actor:string;dueAt?:string;supersedesWorkId?:string;completionEvidence:string}>;outcomes:Array<{id:string;value:string;actor:string;reason:string;timestamp:string;assertionStatus?:string}>}
 let current:Session={authenticated:false};let generation=0;
 const changed=()=>window.dispatchEvent(new Event('north-start-session'));
 export const sessionIdentity=(s:Session)=>[
@@ -15,6 +16,7 @@ export const sessionIdentity=(s:Session)=>[
   s.context?.role ?? '',
   Boolean(s.syntheticOnly),
   Boolean(s.sourceIntegration),
+  Boolean(s.distributionEnabled),
   s.runtime?.dataClassification ?? '',
   s.runtime?.providerExecutionMode ?? '',
 ].join(':');
@@ -29,7 +31,7 @@ export const northStart={
   const response=await fetch(path,{...fetchInit,cache:'no-store',credentials:'same-origin',redirect:'error',headers:{...(mutation?{'Content-Type':'application/json','X-CSRF-Token':current.csrfToken??''}:{}),...fetchInit.headers}});
   const body=response.status===204?null:await response.json().catch(()=>({code:'INVALID_RESPONSE',message:'Phản hồi không hợp lệ.'}));
   if(ticket!==generation)throw new HttpError('Phiên hoặc workspace đã thay đổi.',409,{code:'STALE_SESSION'});
-  if(!response.ok){if(response.status===401){current={authenticated:false,loginAvailable:true};generation++;changed();}else if(response.status===403&&redirectOnForbidden){window.location.hash='#/access-denied';generation++;changed();}throw new HttpError(body?.message??body?.code??'Yêu cầu không thành công.',response.status,body);}
+  if(!response.ok){const errCode=typeof body?.code==='string'?body.code:'';const isProviderError=path.startsWith('/v1/integrations/')&&['TOKEN_VALIDATION_FAILED','MCP_BINDING_REVOKED','OAUTH_PROVIDER_ERROR','OAUTH_TOKEN_EXCHANGE_FAILED'].includes(errCode);if(response.status===401&&!isProviderError){current={authenticated:false,loginAvailable:true};generation++;changed();}else if(response.status===403&&redirectOnForbidden){window.location.hash='#/access-denied';generation++;changed();}throw new HttpError(body?.message??body?.code??'Yêu cầu không thành công.',response.status,body);}
   return body as T;
  },
  async refresh(){const fresh=await northStart.request<Session>('/v1/auth/session');if(identity(fresh)!==identity(current))generation++;current=fresh;changed();return fresh;},
@@ -60,8 +62,19 @@ export const workspaceClassification = (session: Session): 'synthetic' | 'real' 
   if (session.runtime?.providerExecutionMode === 'live') return 'real';
   return session.sourceIntegration ? 'synthetic' : 'real';
 };
-export const roleLabel=(role?:string)=>({sales:'Sales',manager:'Manager',admin:'Admin',viewer:'Viewer'}[role??'']??'Workspace member');
-export const subjectLabel=(s:Session)=>s.context?.displayName??roleLabel(s.context?.role);
+export const roleLabel=(role?:string)=>formatRoleLabel(role);
+export const subjectLabel=(s:Session)=>{
+  const name=s.context?.displayName?.trim();
+  if(name&&!isRawUuid(name))return name;
+  return formatRoleLabel(s.context?.role);
+};
+export const workspaceDisplayLabel=(s:Session)=>{
+  const name=s.context?.workspaceName?.trim();
+  if(name&&!isRawUuid(name))return name;
+  const id=s.context?.workspaceId?.trim();
+  if(id&&!isRawUuid(id))return id;
+  return 'Không gian làm việc North Start';
+};
 export const NorthStartPermissionProvider={canManage:(s:Session)=>['admin','manager'].includes(s.context?.role??''),canWrite:(s:Session)=>s.context?.role==='sales',canIntake:(s:Session)=>['admin','manager','sales'].includes(s.context?.role??''),canAdmin:(s:Session)=>s.context?.role==='admin'};
 export const NorthStartResourceMapper={lead:(value:any):LeadRecord=>({...value,id:value.leadId??value.id}),detail:(value:LeadDetail)=>({...value.lead,id:value.lead.id,detail:value})};
 export function buildLoginHref(hash = typeof window !== 'undefined' ? window.location.hash : ''): string {
@@ -92,7 +105,7 @@ export function buildLoginHref(hash = typeof window !== 'undefined' ? window.loc
   })();
   return `/v1/auth/login?returnTo=${encodeURIComponent('/v1/app/' + safeHash)}`;
 }
-export const NorthStartAuthProvider:AuthProvider={login:async()=>{window.location.assign(buildLoginHref());},logout:northStart.logout,checkAuth:async()=>{if(!current.authenticated)throw new Error('Đăng nhập lại.');},checkError:async error=>{if(error.status===401)throw error;},getIdentity:async()=>({id:current.context?.userId??'unknown',fullName:subjectLabel(current)}),getPermissions:async()=>current.context?.role,canAccess:async({action})=>action==='list'||action==='show'||(action==='create'?NorthStartPermissionProvider.canIntake(current):NorthStartPermissionProvider.canWrite(current))};
+export const NorthStartAuthProvider:AuthProvider={login:async()=>{const ws=current.context?.workspaceId;window.location.assign(buildLoginHref()+(ws?`&workspace=${encodeURIComponent(ws)}`:''));},logout:northStart.logout,checkAuth:async()=>{if(!current.authenticated)throw new Error('Đăng nhập lại.');},checkError:async error=>{if(error.status===401)throw error;},getIdentity:async()=>({id:current.context?.userId??'unknown',fullName:subjectLabel(current)}),getPermissions:async()=>current.context?.role,canAccess:async({action})=>action==='list'||action==='show'||(action==='create'?NorthStartPermissionProvider.canIntake(current):NorthStartPermissionProvider.canWrite(current))};
 const cursors=new Map<string,string>();
 export const NorthStartDataProvider:DataProvider={
  getList:async(resource,params)=>{if(resource!=='leads')throw new HttpError('Unsupported resource',404);const page=params.pagination?.page??1;const limit=params.pagination?.perPage??25;const search=typeof params.filter?.q==='string'?params.filter.q.trim():'';const classification=workspaceClassification(current);const key=identity(current)+':'+classification+':'+limit+':'+search+':';const after=page===1?undefined:cursors.get(key+page);if(page>1&&!after)throw new HttpError('Cursor required',400);const result=await northStart.request<{items:LeadRecord[];nextCursor?:string}>('/v1/pilot/leads?classification='+classification+'&limit='+limit+(search.length>=2?'&search='+encodeURIComponent(search):'')+(after?'&after='+encodeURIComponent(after):''));if(result.nextCursor)cursors.set(key+(page+1),result.nextCursor);return {data:result.items.map(NorthStartResourceMapper.lead) as any,pageInfo:{hasNextPage:!!result.nextCursor,hasPreviousPage:page>1}};},

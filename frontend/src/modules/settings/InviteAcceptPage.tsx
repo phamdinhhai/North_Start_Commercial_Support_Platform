@@ -1,16 +1,18 @@
 import { useEffect, useState } from 'react';
-import { CheckCircle2, LogIn, LogOut, ShieldCheck } from 'lucide-react';
+import { Building2, CheckCircle2, Compass, LogIn, LogOut, ShieldCheck } from 'lucide-react';
 import { HttpError } from 'ra-core';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { ErrorNotice } from '@/app/shared';
-import { northStart, roleLabel, useSession } from '@/providers/north-start';
+import { StatusChip } from '@/design-system/components';
+import { formatRoleLabel } from '@/design-system/terminology';
+import { northStart, useSession, workspaceDisplayLabel } from '@/providers/north-start';
 
 const ERROR_MESSAGES: Readonly<Record<string, string>> = {
   INVITATION_EXPIRED: 'Lời mời đã hết hạn. Vui lòng liên hệ Quản trị viên hoặc Quản lý để nhận lời mời mới.',
   INVITATION_ALREADY_ACCEPTED: 'Mã lời mời này đã được sử dụng trước đó (mỗi mã chỉ dùng một lần).',
   INVITATION_REVOKED: 'Lời mời này đã bị thu hồi bởi quản trị không gian làm việc.',
-  INVITATION_IDENTITY_MISMATCH: 'Email tài khoản OIDC hiện tại không khớp với email được mời. Hãy đổi sang đúng tài khoản công việc.',
+  INVITATION_IDENTITY_MISMATCH: 'Email tài khoản đăng nhập hiện tại không khớp với email được mời. Hãy đổi sang đúng tài khoản công việc.',
   EMAIL_NOT_VERIFIED: 'Email trên hệ thống định danh (IdP) chưa được xác minh.',
   INVITATION_NOT_FOUND: 'Không tìm thấy mã lời mời hợp lệ. Vui lòng kiểm tra lại.',
   ISSUER_NOT_ACCEPTED: 'Hệ thống định danh (IdP) không thuộc nhà cung cấp được tin cậy.',
@@ -59,6 +61,8 @@ export function InviteAcceptPage() {
   }, []);
 
   const identitySummary = session.preMembershipIdentity?.email;
+  const emailVerified = Boolean(session.preMembershipIdentity?.emailVerified);
+  const workspaceName = workspaceDisplayLabel(session);
   const readyToConfirm = Boolean(session.invitationReady && !inviteToken);
 
   async function startLogin(switchAccount = false) {
@@ -89,7 +93,7 @@ export function InviteAcceptPage() {
         { method: 'POST', body: '{}', redirectOnForbidden: false },
       );
       setInviteToken('');
-      setNotice(`Đã kích hoạt quyền ${roleLabel(result.membership.baseRole)}. Đang chuyển vào không gian làm việc…`);
+      setNotice(`Đã kích hoạt vai trò ${formatRoleLabel(result.membership.baseRole)}. Đang chuyển vào không gian làm việc…`);
       await refresh();
       window.location.hash = '#/';
     } catch (cause) {
@@ -102,15 +106,29 @@ export function InviteAcceptPage() {
   return (
     <main className="grid min-h-screen place-items-center bg-muted/30 p-4" data-testid="invite-accept-page">
       <Card className="w-full max-w-lg shadow-panel">
-        <CardHeader className="space-y-2">
+        <CardHeader className="space-y-3">
+          <div className="flex items-center gap-2.5">
+            <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-primary text-primary-foreground">
+              <Compass className="size-4" aria-hidden="true" />
+            </span>
+            <div className="min-w-0">
+              <p className="text-xs font-semibold text-primary">North Start</p>
+              <p className="flex items-center gap-1 truncate text-xs text-muted-foreground">
+                <Building2 className="size-3 shrink-0" aria-hidden="true" />
+                <span>{workspaceName}</span>
+              </p>
+            </div>
+          </div>
+
           <CardTitle className="flex items-center gap-2 text-lg">
-            <ShieldCheck className="size-5 text-primary" aria-hidden="true" />
+            <ShieldCheck className="size-5 shrink-0 text-primary" aria-hidden="true" />
             Xác nhận lời mời tham gia không gian làm việc
           </CardTitle>
-          <p className="text-xs text-muted-foreground">
-            Đăng nhập bằng tài khoản công việc nhận lời mời, sau đó xác nhận tham gia.
+          <p className="text-xs leading-5 text-muted-foreground">
+            Đăng nhập bằng đúng email công việc nhận lời mời, sau đó xác nhận để kích hoạt quyền truy cập theo vai trò đã được quản trị viên phân công.
           </p>
         </CardHeader>
+
         <CardContent className="space-y-4">
           {error && <ErrorNotice message={error} />}
           {notice && (
@@ -120,23 +138,36 @@ export function InviteAcceptPage() {
             </p>
           )}
 
+          <div className="rounded-lg border bg-muted/20 p-3 text-xs leading-5 text-muted-foreground">
+            <p className="font-semibold text-foreground">Phạm vi kích hoạt quyền truy cập</p>
+            <p className="mt-1">
+              Tài khoản của bạn chỉ được cấp đúng vai trò mà quản trị viên đã chỉ định cho không gian làm việc này và có thể kiểm tra lại bất cứ lúc nào trong mục Cài đặt.
+            </p>
+          </div>
+
           {!readyToConfirm ? (
             <div className="space-y-4 rounded-lg border bg-background p-4" data-testid="invite-signin-step">
               {inviteToken && session.loginAvailable ? (
                 <Button type="button" onClick={() => void startLogin()} disabled={pending} className="w-full" data-testid="invite-idp-login-btn">
-                  <LogIn className="mr-1.5 size-4" aria-hidden="true" /> {pending ? 'Đang chuyển đến trang đăng nhập…' : 'Đăng nhập bằng tài khoản công việc'}
+                  <LogIn className="mr-1.5 size-4" aria-hidden="true" />
+                  {pending ? 'Đang chuyển đến trang đăng nhập…' : 'Đăng nhập bằng tài khoản công việc'}
                 </Button>
               ) : (
                 <p className="text-xs text-muted-foreground">
-                  {inviteToken ? 'Chưa thể đăng nhập. Hãy thử lại hoặc liên hệ quản trị viên.' : 'Hãy mở lại liên kết lời mời để tiếp tục.'}
+                  {inviteToken
+                    ? 'Chưa thể kết nối trang đăng nhập lúc này. Hãy thử lại hoặc liên hệ quản trị viên không gian làm việc.'
+                    : 'Liên kết lời mời chưa đầy đủ hoặc đã được xử lý. Hãy mở lại liên kết lời mời từ quản trị viên để tiếp tục.'}
                 </p>
               )}
             </div>
           ) : (
             <form onSubmit={event => void handleAccept(event)} className="space-y-4" data-testid="invite-confirm-form">
-              <div className="rounded-lg border bg-emerald-50/60 p-3 text-xs text-emerald-950">
-                <p className="font-semibold">Đã đăng nhập</p>
-                {identitySummary && <p className="mt-0.5 break-all">{identitySummary}</p>}
+              <div className="rounded-lg border border-emerald-200 bg-emerald-50/60 p-3 text-xs text-emerald-950">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="font-semibold">Đã xác thực tài khoản đăng nhập</p>
+                  {emailVerified && <StatusChip label="Email đã xác minh" tone="success" />}
+                </div>
+                {identitySummary && <p className="mt-1 break-all font-medium">{identitySummary}</p>}
               </div>
 
               <div className="flex flex-wrap items-center justify-between gap-2">

@@ -126,13 +126,14 @@ export function isReceiptEligibleForAttentionIntake(event: SourceReceiptAppended
  * queries or writes on the receipt-intake path when feature flag is OFF.
  */
 export function createAttentionReceiptIntakeObserver(options: {
-  readonly enabled: boolean;
+  readonly enabled: boolean | ((workspaceId: string) => boolean);
   readonly attentionStore: PgAttentionStore;
   readonly digester: () => ContentDigester;
 }): SourceReceiptIntakeObserver | undefined {
   if (!options.enabled) return undefined;
   return {
     async onReceiptAppendedInTx(tx: SqlExecutor, event: SourceReceiptAppendedInTx): Promise<void> {
+      if (typeof options.enabled === 'function' && !options.enabled(event.ctx.workspaceId)) return;
       if (!isReceiptEligibleForAttentionIntake(event)) return;
       const envelopeId = event.receipt.envelopeId!;
       const idempotencyKey = buildAutoObserveCommandId(event.connectionId, event.receipt.receiptId);

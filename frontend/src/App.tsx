@@ -8,13 +8,14 @@ import {i18nProvider} from '@/lib/i18nProvider';
 import {Layout} from '@/app/Layout';
 import {LoginPage} from '@/app/LoginPage';
 import {Overview} from '@/modules/dashboard/Overview';
-import {EmptyState} from '@/app/shared';
+import {PermissionRecoveryNotice} from '@/design-system/components';
 
 const LeadList = lazy(() => import('@/modules/crm/LeadList').then(module => ({ default: module.LeadList })));
 const LeadCreate = lazy(() => import('@/modules/crm/LeadCreate').then(module => ({ default: module.LeadCreate })));
 const LeadDetail = lazy(() => import('@/modules/crm/LeadDetail').then(module => ({ default: module.LeadDetail })));
 const CustomerDirectoryPage = lazy(() => import('@/modules/crm/CustomerDirectoryPage').then(module => ({ default: module.CustomerDirectoryPage })));
 const EducationPipelinePage = lazy(() => import('@/modules/crm/EducationPipelinePage').then(module => ({ default: module.EducationPipelinePage })));
+const ProductCatalogPage = lazy(() => import('@/modules/crm/ProductCatalogPage').then(module => ({ default: module.ProductCatalogPage })));
 const TasksPage = lazy(() => import('@/modules/tasks/TasksPage').then(module => ({ default: module.TasksPage })));
 const IntegrationsPage = lazy(() => import('@/modules/integrations/IntegrationsPage').then(module => ({ default: module.IntegrationsPage })));
 const ReportsPage = lazy(() => import('@/modules/settings/ReportsPage').then(module => ({ default: module.ReportsPage })));
@@ -22,6 +23,7 @@ const SettingsPage = lazy(() => import('@/modules/settings/SettingsPage').then(m
 const InboxPage = lazy(() => import('@/modules/inbox/InboxPage'));
 const AdsPage = lazy(() => import('@/modules/ads/AdsPage'));
 const KnowledgePage = lazy(() => import('@/modules/knowledge/KnowledgePage').then(module => ({ default: module.KnowledgePage })));
+const AiCenterPage = lazy(() => import('@/modules/assist/AiCenterPage').then(module => ({ default: module.AiCenterPage })));
 const OperationsCenterPage = lazy(() => import('@/modules/operations/OperationsCenterPage').then(module => ({ default: module.OperationsCenterPage })));
 const RevenueIntelligencePage = lazy(() => import('@/modules/revenue/RevenueIntelligencePage').then(module => ({ default: module.RevenueIntelligencePage })));
 const InviteAcceptPage = lazy(() => import('@/modules/settings/InviteAcceptPage').then(module => ({ default: module.InviteAcceptPage })));
@@ -64,15 +66,27 @@ function WorkspaceAdmin() {
         <Resource name="leads" options={{ label: 'Khách tiềm năng' }} list={LeadList} show={LeadDetail}
           create={NorthStartPermissionProvider.canIntake(session) ? LeadCreate : undefined} />
         <CustomRoutes>
-          <Route path="/access-denied" element={<EmptyState title="Bạn không có quyền truy cập">
-            Chọn mục được phép trong menu hoặc đăng nhập đúng tài khoản.
-          </EmptyState>} />
+          <Route
+            path="/access-denied"
+            element={
+              <div className="py-10">
+                <PermissionRecoveryNotice
+                  title="Bạn không có quyền truy cập mục này"
+                  description="Vai trò hiện tại không bao gồm quyền mở trang này. Hãy quay về Tổng quan hoặc chọn mục được cấp phép trong thanh điều hướng."
+                  recoveryTo="/"
+                  recoveryLabel="Quay về Tổng quan"
+                />
+              </div>
+            }
+          />
           <Route path="/inbox" element={<InboxPage />} />
           <Route path="/customers" element={<CustomerDirectoryPage />} />
           <Route path="/pipeline" element={<EducationPipelinePage />} />
+          <Route path="/products" element={<ProductCatalogPage />} />
           <Route path="/tasks" element={<TasksPage />} />
           <Route path="/ads" element={<AdsPage />} />
           <Route path="/knowledge" element={<KnowledgePage />} />
+          <Route path="/ai-center" element={<AiCenterPage />} />
           <Route path="/operations" element={<OperationsCenterPage />} />
           <Route path="/intelligence" element={<RevenueIntelligencePage />} />
           <Route path="/integrations" element={<IntegrationsPage />} />

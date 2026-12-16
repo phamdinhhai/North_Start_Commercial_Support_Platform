@@ -6,12 +6,14 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { ErrorNotice } from '@/app/shared';
 import { northStart, NorthStartPermissionProvider, useSession } from '@/providers/north-start';
+import { CopilotCorrectionSection } from './CopilotCorrectionSection';
 import type {
   CopilotAnalysisResponse,
   CopilotDraftStatus,
   CopilotGenerationMode,
   CopilotNeedField,
   CopilotObjectionKind,
+  CopilotProfileFamily,
   EpistemicStatus,
 } from '@/api/w4-types';
 
@@ -28,7 +30,7 @@ export type AiCopilotPanelProps =
       readonly leadId: string;
     };
 
-const NEED_FIELD_LABELS: Readonly<Record<CopilotNeedField, string>> = {
+const EDUCATION_NEED_LABELS: Readonly<Record<CopilotNeedField, string>> = {
   courseInterest: 'Khóa học quan tâm',
   levelSignal: 'Trình độ hiện tại',
   schedulePreference: 'Khung giờ mong muốn',
@@ -36,17 +38,38 @@ const NEED_FIELD_LABELS: Readonly<Record<CopilotNeedField, string>> = {
   phoneMentioned: 'Số điện thoại nhắc tới',
 };
 
-const OBJECTION_LABELS: Readonly<Record<CopilotObjectionKind, string>> = {
+const GENERIC_NEED_LABELS: Readonly<Record<CopilotNeedField, string>> = {
+  courseInterest: 'Sản phẩm / Dịch vụ quan tâm',
+  levelSignal: 'Hiện trạng / Quy mô nhu cầu',
+  schedulePreference: 'Khung thời gian triển khai',
+  goalSignal: 'Mục tiêu kinh doanh',
+  phoneMentioned: 'Số điện thoại nhắc tới',
+};
+
+const EDUCATION_OBJECTION_LABELS: Readonly<Record<CopilotObjectionKind, string>> = {
   tuition: 'Rào cản học phí / ưu đãi',
   schedule: 'Rào cản lịch học / thời gian',
   distance_or_online: 'Rào cản khoảng cách / hình thức học',
 };
 
-const QUALIFICATION_FIELD_LABELS: ReadonlyArray<readonly [keyof CopilotAnalysisResponse['suggestedQualification']['fields'], string]> = [
+const GENERIC_OBJECTION_LABELS: Readonly<Record<CopilotObjectionKind, string>> = {
+  tuition: 'Rào cản ngân sách / báo giá',
+  schedule: 'Rào cản tiến độ / thời gian',
+  distance_or_online: 'Rào cản hình thức triển khai / địa điểm',
+};
+
+const EDUCATION_QUAL_LABELS: ReadonlyArray<readonly [keyof CopilotAnalysisResponse['suggestedQualification']['fields'], string]> = [
   ['current_level', 'Trình độ hiện tại'],
   ['target_course', 'Khóa học mục tiêu'],
   ['learning_goal', 'Mục tiêu học tập'],
   ['preferred_schedule', 'Lịch học ưu tiên'],
+];
+
+const GENERIC_QUAL_LABELS: ReadonlyArray<readonly [keyof CopilotAnalysisResponse['suggestedQualification']['fields'], string]> = [
+  ['current_level', 'Hiện trạng / Quy mô'],
+  ['target_course', 'Sản phẩm / Dịch vụ mục tiêu'],
+  ['learning_goal', 'Mục tiêu thương mại'],
+  ['preferred_schedule', 'Thời gian triển khai ưu tiên'],
 ];
 
 const DRAFT_STATUS_LABELS: Readonly<Record<CopilotDraftStatus, string>> = {
@@ -56,7 +79,8 @@ const DRAFT_STATUS_LABELS: Readonly<Record<CopilotDraftStatus, string>> = {
 };
 
 const GENERATION_MODE_LABELS: Readonly<Record<CopilotGenerationMode, string>> = {
-  DETERMINISTIC_RULES: 'Quy tắc xác định + Kho tri thức (không dùng LLM)',
+  DETERMINISTIC_RULES: 'Quy tắc xác định + Kho tri thức (Model tắt — không dùng LLM)',
+  MODEL_ASSISTED_TEST_DOUBLE: 'Mô hình kiểm thử cục bộ (Test Double — không gọi vendor)',
   MODEL_ASSISTED: 'Mô hình AI hỗ trợ (I-03 Draft-only)',
 };
 
@@ -169,9 +193,13 @@ export function AiCopilotPanel(props: AiCopilotPanelProps) {
   const objections = analysis?.objections ?? [];
   const sources = analysis?.sources ?? [];
   const draftText = analysis?.replyDraft ?? '';
+  const profileFamily: CopilotProfileFamily = analysis?.profileFamily ?? 'generic';
+  const needFieldLabels = profileFamily === 'education' ? EDUCATION_NEED_LABELS : GENERIC_NEED_LABELS;
+  const objectionLabels = profileFamily === 'education' ? EDUCATION_OBJECTION_LABELS : GENERIC_OBJECTION_LABELS;
+  const qualificationFieldLabels = profileFamily === 'education' ? EDUCATION_QUAL_LABELS : GENERIC_QUAL_LABELS;
   const qualificationFields = analysis?.suggestedQualification?.fields;
   const missingQualificationFields = qualificationFields
-    ? QUALIFICATION_FIELD_LABELS.filter(([key]) => !qualificationFields[key]).map(([, label]) => label)
+    ? qualificationFieldLabels.filter(([key]) => !qualificationFields[key]).map(([, label]) => label)
     : [];
 
   return (
@@ -249,7 +277,7 @@ export function AiCopilotPanel(props: AiCopilotPanelProps) {
                   {extractedNeeds.map((need) => (
                     <li key={need.field} className="rounded-md border bg-background p-2.5 text-xs">
                       <div className="flex flex-wrap items-center justify-between gap-2">
-                        <span className="font-semibold">[Nhu cầu] {NEED_FIELD_LABELS[need.field]}</span>
+                        <span className="font-semibold">[Nhu cầu] {needFieldLabels[need.field]}</span>
                         <Badge variant="outline" className={epistemicBadgeClass(need.evidenceTier)}>
                           {need.evidenceTier}
                         </Badge>
@@ -271,7 +299,7 @@ export function AiCopilotPanel(props: AiCopilotPanelProps) {
                   {objections.map((obj, idx) => (
                     <li key={`${obj.kind}-${idx}`} className="rounded-md border border-amber-200 bg-background p-2.5 text-xs">
                       <div className="flex flex-wrap items-center justify-between gap-2">
-                        <span className="font-semibold">[Rào cản] {OBJECTION_LABELS[obj.kind]}</span>
+                        <span className="font-semibold">[Rào cản] {objectionLabels[obj.kind]}</span>
                         <Badge variant="outline" className={epistemicBadgeClass(obj.evidenceTier)}>
                           {obj.evidenceTier}
                         </Badge>
@@ -308,7 +336,7 @@ export function AiCopilotPanel(props: AiCopilotPanelProps) {
 
                 {qualificationFields && (
                   <dl className="grid gap-2 pt-1 sm:grid-cols-2" data-testid="copilot-suggested-qualification">
-                    {QUALIFICATION_FIELD_LABELS.map(([key, label]) => (
+                    {qualificationFieldLabels.map(([key, label]) => (
                       <div key={key} className="rounded-md border bg-white/80 px-2.5 py-1.5">
                         <dt className="text-[11px] text-muted-foreground">{label}</dt>
                         <dd className="font-medium text-foreground">{qualificationFields[key] ?? 'UNKNOWN'}</dd>
@@ -353,9 +381,24 @@ export function AiCopilotPanel(props: AiCopilotPanelProps) {
                 </Button>
               </div>
 
+              {analysis.modelFallbackCode && (
+                <p className="mt-2 rounded-md border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-xs text-amber-950" data-testid="copilot-fallback-notice">
+                  Chế độ dự phòng xác định đang hoạt động (mã: <span className="font-mono">{analysis.modelFallbackCode}</span>) — không có lệnh gọi mô hình ngoài được áp dụng.
+                </p>
+              )}
+
               <div className="mt-2.5 rounded-md border bg-muted/30 p-3 text-sm leading-6 whitespace-pre-wrap">
                 {draftText || emptyDraftNotice(analysis.draftStatus)}
               </div>
+
+              {props.mode === 'lead' && (
+                <CopilotCorrectionSection
+                  leadId={props.leadId}
+                  originalDraft={draftText}
+                  generationMode={analysis.generationMode ?? 'DETERMINISTIC_RULES'}
+                  sourceDocumentIds={sources.map((src) => src.documentId)}
+                />
+              )}
 
               {analysis.handoffBrief && (
                 <div className="mt-3 rounded-md border bg-slate-50 p-3 text-xs">

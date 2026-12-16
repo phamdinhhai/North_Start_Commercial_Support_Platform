@@ -17,8 +17,13 @@ export type DistributionRole = 'admin' | 'manager' | 'sales' | 'viewer';
 
 export interface DistributionFeatureConfig {
   readonly enabled: boolean;
+  readonly allowedWorkspaces?: readonly string[];
   /** Default proposal TTL in seconds (positive integer). Defaults to 3600 (1 hour). */
   readonly proposalTtlSeconds?: number;
+}
+
+export function distributionEnabledForWorkspace(config: DistributionFeatureConfig, workspaceId?: string): boolean {
+  return config.enabled && !!workspaceId && (config.allowedWorkspaces?.includes(workspaceId) ?? true);
 }
 
 /** Disabled by default until explicitly enabled by an authorized configuration seam. */

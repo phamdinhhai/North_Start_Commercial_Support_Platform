@@ -225,9 +225,15 @@ export class InMemoryKnowledgeStore implements KnowledgeStore {
 
   async loadActiveLexicalCandidates(
     workspaceId: string,
-    options: { readonly sourceKind?: KnowledgeSourceKind; readonly asOfIso: string },
+    options: {
+      readonly sourceKind?: KnowledgeSourceKind;
+      readonly isSynthetic?: boolean;
+      readonly queryTerms?: readonly string[];
+      readonly asOfIso: string;
+    },
   ): Promise<{ readonly asOf: string; readonly candidates: readonly LexicalCandidateChunk[] }> {
     const asOfMs = Date.parse(options.asOfIso);
+    const termSet = options.queryTerms && options.queryTerms.length > 0 ? new Set(options.queryTerms) : null;
     const candidates: LexicalCandidateChunk[] = [];
     const entries = [...this.docsById.values()].sort((a, b) => a.document.documentId.localeCompare(b.document.documentId));
 
@@ -236,6 +242,7 @@ export class InMemoryKnowledgeStore implements KnowledgeStore {
       if (doc.workspaceId !== workspaceId) continue;
       if (doc.status !== 'active') continue;
       if (doc.approvalStatus !== 'approved') continue;
+      if (options.isSynthetic !== undefined && doc.isSynthetic !== options.isSynthetic) continue;
       if (doc.retention.expiresAt && Date.parse(doc.retention.expiresAt) <= asOfMs) continue;
       if (doc.effectiveFrom && Date.parse(doc.effectiveFrom) > asOfMs) continue;
       if (doc.effectiveUntil && Date.parse(doc.effectiveUntil) <= asOfMs) continue;
@@ -243,6 +250,7 @@ export class InMemoryKnowledgeStore implements KnowledgeStore {
 
       const chunks = stored.chunksByRevision.get(doc.currentRevisionId) ?? [];
       for (const chunk of chunks) {
+        if (termSet && !chunk.normalizedTokens.some((tok) => termSet.has(tok))) continue;
         candidates.push({
           documentId: doc.documentId,
           externalKey: doc.externalKey,

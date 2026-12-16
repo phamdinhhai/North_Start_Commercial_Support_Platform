@@ -91,8 +91,8 @@ export class GoogleAdsOAuthConnectorController {
     if (typeof record.customerId !== 'string' || !record.customerId.trim()) {
       throw new GoogleAdsOAuthConnectorError('INPUT_INVALID', 400, 'customerId must be a non-empty string');
     }
-    if (typeof record.developerToken !== 'string' || !record.developerToken.trim()) {
-      throw new GoogleAdsOAuthConnectorError('INPUT_INVALID', 400, 'developerToken must be a non-empty string');
+    if (record.developerToken !== undefined && typeof record.developerToken !== 'string') {
+      throw new GoogleAdsOAuthConnectorError('INPUT_INVALID', 400, 'developerToken must be a string');
     }
     if (typeof record.accessToken !== 'string' || !record.accessToken.trim()) {
       throw new GoogleAdsOAuthConnectorError('INPUT_INVALID', 400, 'accessToken must be a non-empty string');
@@ -105,7 +105,6 @@ export class GoogleAdsOAuthConnectorController {
     }
     return {
       customerId: record.customerId,
-      developerToken: record.developerToken,
       accessToken: record.accessToken,
       ...(record.loginCustomerId !== undefined ? { loginCustomerId: record.loginCustomerId } : {}),
       ...(record.baseUrl !== undefined ? { baseUrl: record.baseUrl } : {}),
@@ -134,7 +133,6 @@ export class GoogleAdsOAuthConnectorController {
     }
     return {
       accessToken: record.accessToken,
-      ...(record.developerToken !== undefined ? { developerToken: record.developerToken } : {}),
       ...(record.loginCustomerId !== undefined ? { loginCustomerId: record.loginCustomerId } : {}),
       ...(record.baseUrl !== undefined ? { baseUrl: record.baseUrl } : {}),
       ...(record.expectedVersion !== undefined ? { expectedVersion: record.expectedVersion } : {}),

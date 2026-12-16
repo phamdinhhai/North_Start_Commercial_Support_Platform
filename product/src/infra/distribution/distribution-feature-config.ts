@@ -1,3 +1,4 @@
+import { parseWorkspaceAllowlist } from '../workspace-allowlist';
 import {
   DEFAULT_DISTRIBUTION_FEATURE_CONFIG,
   type DistributionFeatureConfig,
@@ -32,5 +33,6 @@ export function resolveDistributionFeatureConfig(
     proposalTtlSeconds = parsed;
   }
 
-  return Object.freeze({ enabled, proposalTtlSeconds });
+  const allowedWorkspaces = enabled ? parseWorkspaceAllowlist(env.DISTRIBUTION_ALLOWED_WORKSPACES) : undefined;
+  return Object.freeze({ enabled, proposalTtlSeconds, ...(allowedWorkspaces ? { allowedWorkspaces } : {}) });
 }

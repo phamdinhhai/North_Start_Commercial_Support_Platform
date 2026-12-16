@@ -11,6 +11,12 @@ import type { ProviderExecutionMode, RuntimeClassification } from '../../ports/r
 import { SourceIntegrationError, type SourceConnection, type SourceReceipt } from '../../ports/source-observation';
 import { resolveRuntimeClassification } from '../runtime/runtime-policy';
 import type { SourceIntegrationService } from '../source-integration/source-integration.service';
+import {
+  PANCAKE_POS_AUTH_ERROR_CODE,
+  PANCAKE_POS_MAX_WINDOW_SECONDS,
+  parsePancakePosTimestampMs,
+  splitUnixSecondWindow,
+} from './ads-protocol-helpers';
 import { AesGcmCredentialBroker, deriveCustodyKeyFromEnv } from './aes-gcm-credential-broker';
 import {
   buildSyncLeaseOwner,
@@ -23,6 +29,8 @@ import {
   PancakePosDestinationBridge,
   type PancakePosBridgePersistResult,
 } from './pancake-pos-destination.bridge';
+import { redactSensitiveUrlTokens } from './pancake-token-http';
+import { resolveScopedConnectorExecutionMode, type ScopedPilotReadOperation } from './provider-scoped-activation';
 
 export const PANCAKE_POS_CONNECTOR_SERVICE = Symbol('PANCAKE_POS_CONNECTOR_SERVICE');
 export const PANCAKE_POS_CONNECTOR_ID = 'pancake-pos-api';
@@ -43,7 +51,7 @@ export type PancakePosConnectorErrorCode =
 
 export class PancakePosConnectorError extends Error {
   constructor(readonly code: PancakePosConnectorErrorCode, readonly status: number, message?: string) {
-    super(message ?? code);
+    super(redactSensitiveUrlTokens(message ?? code));
     this.name = 'PancakePosConnectorError';
   }
 }
@@ -102,8 +110,13 @@ const SYNC_ERROR_MAP: Readonly<Record<string, [IntegrationSyncError['code'], num
 };
 
 export const defaultPancakePosFetcher: PancakePosHttpFetcher = async (url, init) => {
-  const res = await fetch(url, init);
-  return { status: res.status, ok: res.ok, json: () => res.json() };
+  try {
+    const res = await fetch(url, init);
+    return { status: res.status, ok: res.ok, json: () => res.json() };
+  } catch (error) {
+    const detail = error instanceof Error ? redactSensitiveUrlTokens(error.message) : 'Network error';
+    throw new Error(`Pancake POS HTTP fetch failed: ${detail}`);
+  }
 };
 
 /** SSRF-safe Pancake POS API origin allowlist (live: https://pos.pages.fm; synthetic: loopback). */
@@ -147,7 +160,7 @@ export class PancakePosConnectorService {
 
   async validateAndConnect(ctx: AuthContext | null, input: ConnectPancakePosInput): Promise<PancakePosConnectionResult> {
     const actor = this.requireAdmin(ctx);
-    const executionMode = this.requireExecutionMode();
+    const executionMode = this.requireExecutionMode(actor, ['validate', 'read']);
     const shopId = this.validateShopId(input?.shopId);
     const apiKey = this.validateApiKey(input?.posApiKey);
     const baseUrl = resolveAllowedPancakePosBaseUrl(executionMode, input?.baseUrl);
@@ -166,7 +179,7 @@ export class PancakePosConnectorService {
 
   async rotateApiKey(ctx: AuthContext | null, connectionId: string, input: RotatePancakePosInput): Promise<PancakePosConnectionResult> {
     const actor = this.requireAdmin(ctx);
-    const executionMode = this.requireExecutionMode();
+    const executionMode = this.requireExecutionMode(actor, ['validate', 'read']);
     this.validateConnectionId(connectionId);
     const apiKey = this.validateApiKey(input?.posApiKey);
     if (input?.expectedVersion !== undefined && (!Number.isSafeInteger(input.expectedVersion) || input.expectedVersion < 1)) {
@@ -187,7 +200,7 @@ export class PancakePosConnectorService {
 
   async revoke(ctx: AuthContext | null, connectionId: string): Promise<PancakePosConnectionResult> {
     const actor = this.requireAdmin(ctx);
-    const executionMode = this.requireExecutionMode();
+    const executionMode = this.requireExecutionMode(actor, ['validate', 'read']);
     this.validateConnectionId(connectionId);
     const connection = await this.callSource(() => this.source.connection(actor, connectionId));
     if (connection.workspaceId !== actor.workspaceId || connection.provider !== 'pancake') {
@@ -202,7 +215,7 @@ export class PancakePosConnectorService {
 
   async syncShopContext(ctx: AuthContext | null, connectionId: string, input: SyncPancakePosInput = {}): Promise<PancakePosSyncResult> {
     const actor = this.requireAdmin(ctx);
-    const executionMode = this.requireExecutionMode();
+    const executionMode = this.requireExecutionMode(actor, ['sync']);
     this.validateConnectionId(connectionId);
     const limit = input.limit ?? 20;
     if (!Number.isSafeInteger(limit) || limit < 1 || limit > MAX_RECORDS_PER_SYNC) {
@@ -226,8 +239,8 @@ export class PancakePosConnectorService {
       return await this.destinationBridge.withCheckpointLease(cpKey, leaseOwner, leaseTtlMs, async (checkpointLease) => {
         const inc = await this.destinationBridge.readIncrementalWindow(cpKey, { now: syncedAtDate });
         const [rawOrders, customers] = await Promise.all([
-          this.fetchResourceItems(baseUrl, connection.pageId, apiKey, 'orders', limit, inc.updatedSince),
-          this.fetchResourceItems(baseUrl, connection.pageId, apiKey, 'customers', limit, null),
+          this.fetchResourceItems(baseUrl, connection.pageId, apiKey, 'orders', limit, inc.updatedSince, syncedAtDate),
+          this.fetchResourceItems(baseUrl, connection.pageId, apiKey, 'customers', limit, null, syncedAtDate),
         ]);
         const orders = inc.updatedSince ? filterIncrementalPosOrders(rawOrders, inc.updatedSince) : rawOrders;
         const persistence = await this.destinationBridge.persistOrderBatch({
@@ -269,25 +282,34 @@ export class PancakePosConnectorService {
     resource: 'orders' | 'customers',
     limit: number,
     updatedAfter: string | null,
+    asOf: Date = this.now(),
   ): Promise<unknown[]> {
+    const sinceMs = resource === 'orders' && updatedAfter ? parsePancakePosTimestampMs(updatedAfter) : null;
+    const windows = sinceMs !== null
+      ? splitUnixSecondWindow(Math.floor(sinceMs / 1000), Math.max(Math.floor(sinceMs / 1000), Math.floor(asOf.getTime() / 1000)), PANCAKE_POS_MAX_WINDOW_SECONDS, 12)
+      : [null];
     const collected: unknown[] = [];
-    for (let pageNumber = 1; pageNumber <= 10 && collected.length < limit; pageNumber += 1) {
-      const url = new URL(`/api/v1/shops/${encodeURIComponent(shopId)}/${resource}`, baseUrl);
-      url.searchParams.set('page_size', String(limit));
-      if (pageNumber > 1) url.searchParams.set('page_number', String(pageNumber));
-      if (resource === 'orders' && updatedAfter) {
-        url.searchParams.set('updated_at_min', updatedAfter);
-        url.searchParams.set('updated_since', updatedAfter);
+    for (const win of windows) {
+      for (let pageNumber = 1; pageNumber <= 10 && collected.length < limit; pageNumber += 1) {
+        const url = new URL(`/api/v1/shops/${encodeURIComponent(shopId)}/${resource}`, baseUrl);
+        url.searchParams.set('page_size', String(limit));
+        if (pageNumber > 1) url.searchParams.set('page_number', String(pageNumber));
+        if (win !== null) {
+          url.searchParams.set('updateStatus', 'updated_at');
+          url.searchParams.set('startDateTime', String(win.startSec));
+          url.searchParams.set('endDateTime', String(win.endSec));
+        }
+        url.searchParams.set('api_key', apiKey);
+        const payload = await this.executeBoundedGet(url.toString(), apiKey);
+        if (!isRecord(payload)) throw new PancakePosConnectorError('PROVIDER_RESPONSE_INVALID', 502, `Invalid Pancake POS ${resource} payload`);
+        if (payload.success === false) throw new PancakePosConnectorError('TOKEN_VALIDATION_FAILED', 401, 'Pancake POS rejected the stored API key');
+        const items = Array.isArray(payload.data) ? payload.data : Array.isArray(payload[resource]) ? (payload[resource] as unknown[]) : null;
+        if (!items) throw new PancakePosConnectorError('PROVIDER_RESPONSE_INVALID', 502, `Pancake POS ${resource} response missing array`);
+        collected.push(...items);
+        const totalPages = typeof payload.total_pages === 'number' && Number.isSafeInteger(payload.total_pages) ? payload.total_pages : 1;
+        if (pageNumber >= totalPages || items.length === 0) break;
       }
-      url.searchParams.set('api_key', apiKey);
-      const payload = await this.executeBoundedGet(url.toString(), apiKey);
-      if (!isRecord(payload)) throw new PancakePosConnectorError('PROVIDER_RESPONSE_INVALID', 502, `Invalid Pancake POS ${resource} payload`);
-      if (payload.success === false) throw new PancakePosConnectorError('TOKEN_VALIDATION_FAILED', 401, 'Pancake POS rejected the stored API key');
-      const items = Array.isArray(payload.data) ? payload.data : Array.isArray(payload[resource]) ? (payload[resource] as unknown[]) : null;
-      if (!items) throw new PancakePosConnectorError('PROVIDER_RESPONSE_INVALID', 502, `Pancake POS ${resource} response missing array`);
-      collected.push(...items);
-      const totalPages = typeof payload.total_pages === 'number' && Number.isSafeInteger(payload.total_pages) ? payload.total_pages : 1;
-      if (pageNumber >= totalPages || items.length === 0) break;
+      if (collected.length >= limit) break;
     }
     return collected.slice(0, limit);
   }
@@ -300,11 +322,21 @@ export class PancakePosConnectorService {
       response = await this.fetcher(url, { method: 'GET', headers: { accept: 'application/json' }, redirect: 'error', signal: controller.signal });
     } catch { throw new PancakePosConnectorError('PROVIDER_UNAVAILABLE', 502, 'Unable to reach Pancake POS endpoint'); }
     finally { clearTimeout(timer); }
-    if (response.status === 401 || response.status === 403) throw new PancakePosConnectorError('TOKEN_VALIDATION_FAILED', 401, 'Pancake POS rejected the shop API key');
-    if (!response.ok) throw new PancakePosConnectorError('PROVIDER_UNAVAILABLE', 502, `Pancake POS returned HTTP ${response.status}`);
+    if (!response.ok) {
+      const errBody = await response.json().catch(() => null);
+      if (isRecord(errBody) && errBody.error_code === PANCAKE_POS_AUTH_ERROR_CODE) {
+        throw new PancakePosConnectorError('TOKEN_VALIDATION_FAILED', 401, 'Pancake POS rejected the shop API key (error_code 105)');
+      }
+      if (response.status === 401 || response.status === 403) throw new PancakePosConnectorError('TOKEN_VALIDATION_FAILED', 401, 'Pancake POS rejected the shop API key');
+      throw new PancakePosConnectorError('PROVIDER_UNAVAILABLE', 502, `Pancake POS returned HTTP ${response.status}`);
+    }
     let payload: unknown;
     try { payload = await response.json(); } catch { throw new PancakePosConnectorError('PROVIDER_RESPONSE_INVALID', 502, 'Invalid JSON from Pancake POS'); }
-    if (JSON.stringify(payload).includes(apiKey)) throw new PancakePosConnectorError('PROVIDER_RESPONSE_INVALID', 502, 'Provider response failed safety check');
+    const serialized = JSON.stringify(payload);
+    if (serialized.includes(apiKey) || serialized.includes(encodeURIComponent(apiKey))) throw new PancakePosConnectorError('PROVIDER_RESPONSE_INVALID', 502, 'Provider response failed safety check');
+    if (isRecord(payload) && payload.error_code === PANCAKE_POS_AUTH_ERROR_CODE) {
+      throw new PancakePosConnectorError('TOKEN_VALIDATION_FAILED', 401, 'Pancake POS rejected the shop API key (error_code 105)');
+    }
     return payload;
   }
 
@@ -313,11 +345,13 @@ export class PancakePosConnectorService {
     if (ctx.isDemo || ctx.role !== 'admin') throw new PancakePosConnectorError('FORBIDDEN', 403);
     return ctx;
   }
-  private requireExecutionMode(): Exclude<ProviderExecutionMode, 'disabled'> {
+  private requireExecutionMode(actor: AuthContext, operations: readonly ScopedPilotReadOperation[]): Exclude<ProviderExecutionMode, 'disabled'> {
     try {
-      const runtime = this.resolveRuntime();
-      if (runtime.providerExecutionMode === 'disabled') throw new PancakePosConnectorError('PROVIDER_EXECUTION_DISABLED', 403, 'Provider execution is disabled');
-      return runtime.providerExecutionMode;
+      const resolved = resolveScopedConnectorExecutionMode(this.resolveRuntime(), {
+        workspaceId: actor.workspaceId, connectorId: PANCAKE_POS_CONNECTOR_ID, operations, now: this.now(),
+      });
+      if (!resolved) throw new PancakePosConnectorError('PROVIDER_EXECUTION_DISABLED', 403, 'Provider execution is disabled');
+      return resolved;
     } catch (error) {
       if (error instanceof PancakePosConnectorError) throw error;
       throw new PancakePosConnectorError('PROVIDER_EXECUTION_DISABLED', 403, 'Runtime classification failed closed');
@@ -407,20 +441,14 @@ export class PancakePosSyncHandler implements ConnectorSyncHandler {
   }
 }
 
-function filterIncrementalPosOrders(orders: readonly unknown[], updatedSinceIso: string): unknown[] {
-  const sinceMs = Date.parse(updatedSinceIso);
-  if (!Number.isFinite(sinceMs)) return [...orders];
+export function filterIncrementalPosOrders(orders: readonly unknown[], updatedSinceIso: string): unknown[] {
+  const sinceMs = parsePancakePosTimestampMs(updatedSinceIso);
+  if (sinceMs === null) return [...orders];
   return orders.filter((item) => {
     if (!isRecord(item)) return true;
     const rawTs = item.updated_at ?? item.updatedAt ?? item.inserted_at ?? item.created_at;
-    if (typeof rawTs === 'number' && Number.isFinite(rawTs) && rawTs > 0) {
-      return (rawTs > 1e12 ? rawTs : rawTs * 1000) >= sinceMs;
-    }
-    if (typeof rawTs === 'string') {
-      const parsed = Date.parse(rawTs);
-      if (Number.isFinite(parsed)) return parsed >= sinceMs;
-    }
-    return true;
+    const parsedMs = parsePancakePosTimestampMs(rawTs);
+    return parsedMs === null ? true : parsedMs >= sinceMs;
   });
 }
 

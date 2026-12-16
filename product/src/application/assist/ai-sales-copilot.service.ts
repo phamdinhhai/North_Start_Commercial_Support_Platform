@@ -2,52 +2,28 @@ import type { LeadId } from '../../domain/lead/lead';
 import type { AuthContext, AuthRole } from '../../ports/auth';
 import { KnowledgeError } from '../../ports/knowledge';
 import {
-  DISABLED_MODEL_PROVIDER,
-  type CopilotCorrectionRecord,
-  type CopilotCorrectionStore,
-  type ModelGenerationMode,
-  type ModelProvider,
-  type ModelUsageTelemetry,
+  DISABLED_MODEL_PROVIDER, type CopilotCorrectionRecord, type CopilotCorrectionStore,
+  type ModelGenerationMode, type ModelProvider, type ModelUsageTelemetry,
 } from '../../ports/model-provider';
 import type { LeadAccessPolicy } from '../../ports/rbac';
 import { SourceIntegrationError, type SourceProvider } from '../../ports/source-observation';
+import { rankHybridKnowledgeHits } from '../knowledge/hybrid-retrieval-ranker';
 import type { KnowledgeService } from '../knowledge/knowledge.service';
 import { requirePilotLeadAccess } from '../pilot/lead-access';
 import type { PilotLoopService } from '../pilot/pilot-loop.service';
 import type { SourceIntegrationService } from '../source-integration/source-integration.service';
+import { DefaultInMemoryCopilotCorrectionStore, parseCorrectionPayload, tryModelAssistedDraft } from './copilot-model-assist';
+import type { AiModelGatewayService } from './ai-model-gateway.service';
+import { evaluateEvidenceSufficiency, type EvidenceSufficiencyStatus } from './evidence-sufficiency-gate';
+import { validateGeneratedOutput, type OutputValidationResult } from './output-claim-validator';
+import { getCopilotPhrasing, type CopilotPhrasingTemplate, type CopilotProfileFamily } from './copilot-phrasing';
 import {
-  DefaultInMemoryCopilotCorrectionStore,
-  parseCorrectionPayload,
-  tryModelAssistedDraft,
-} from './copilot-model-assist';
-import { getCopilotPhrasing, type CopilotPhrasingTemplate } from './copilot-phrasing';
-import {
-  COURSE_RULES,
-  PHONE_RE,
-  detectGoal,
-  detectLevel,
-  detectObjections,
-  detectSchedule,
-  excerptOf,
-  findSignal,
-  maskPhone,
-  matchFirst,
-  normalizeSpeaker,
-  type CopilotEvidenceTier,
-  type CopilotExtractedNeed,
-  type CopilotNeedField,
-  type CopilotObjection,
-  type CopilotObjectionKind,
-  type NormalizedUtterance,
+  COURSE_RULES, PHONE_RE, detectGoal, detectLevel, detectObjections, detectSchedule, excerptOf, findSignal,
+  maskPhone, matchFirst, normalizeSpeaker, type CopilotEvidenceTier, type CopilotExtractedNeed,
+  type CopilotNeedField, type CopilotObjection, type CopilotObjectionKind, type NormalizedUtterance,
 } from './copilot-signal-extractors';
 
-export type {
-  CopilotEvidenceTier,
-  CopilotExtractedNeed,
-  CopilotNeedField,
-  CopilotObjection,
-  CopilotObjectionKind,
-};
+export type { CopilotEvidenceTier, CopilotExtractedNeed, CopilotNeedField, CopilotObjection, CopilotObjectionKind };
 
 export type CopilotProvider = 'pancake' | 'meta-page' | 'zalo-personal' | 'zalo-oa';
 export type CopilotNextBestActionCode = 'BOOK_LEVEL_TEST' | 'SEND_TUITION_AND_SCHEDULE' | 'FOLLOW_UP_DEPOSIT' | 'CLARIFY_NEEDS' | 'ESCALATE_UNANSWERED_SLA';
@@ -70,6 +46,7 @@ export type CopilotGenerationMode = ModelGenerationMode;
 
 export interface CopilotAnalysisResult {
   readonly mode: 'CONVERSATION_ANALYSIS' | 'LEAD_ANALYSIS';
+  readonly profileFamily: CopilotProfileFamily;
   readonly generationMode: CopilotGenerationMode;
   readonly subject: Record<string, string | null>;
   readonly summary: string;
@@ -80,11 +57,13 @@ export interface CopilotAnalysisResult {
   readonly suggestedQualification: CopilotSuggestedQualification;
   readonly nextBestAction: CopilotNextBestAction;
   readonly draftStatus: CopilotDraftStatus;
+  readonly sufficiencyStatus?: EvidenceSufficiencyStatus;
   readonly replyDraft: string | null;
   readonly handoffBrief: string;
   readonly sources: readonly CopilotSourceCitation[];
   readonly modelTelemetry?: ModelUsageTelemetry | null;
   readonly modelFallbackCode?: string | null;
+  readonly outputValidation?: OutputValidationResult;
   readonly review: 'REQUIRES_HUMAN_REVIEW';
   readonly autoSendForbidden: true;
   readonly completeness: 'UNKNOWN';
@@ -129,6 +108,7 @@ export class AiSalesCopilotService {
     private readonly defaultWorkspaceProfileKey?: string,
     private readonly modelProvider: ModelProvider = DISABLED_MODEL_PROVIDER,
     private readonly correctionStore: CopilotCorrectionStore = new DefaultInMemoryCopilotCorrectionStore(),
+    private readonly gateway?: Pick<AiModelGatewayService, 'resolveRouteForTask' | 'recordProviderOutcome'>,
   ) {}
 
   private resolveProfileKey(rawProfileKey: unknown): string | null {
@@ -291,35 +271,74 @@ export class AiSalesCopilotService {
     });
     const nextBestAction = this.recommendNextBestAction(utterances, latestCustomer, extractedNeeds, objections, input.hasOverdueWork, phrasing);
 
-    // Tier 3: Real-KB Grounded Reply Draft & Handoff Brief
-    const terms = latestCustomer?.text.slice(0, 500).match(/[\p{L}\p{N}]{2,32}/gu)?.slice(0, 10).join(' ').slice(0, 256).trim();
+    // Tier 3: Real-KB Grounded Reply Draft & Handoff Brief through Hybrid Ranker + §21 Evidence Gate + §12 Output Validator
+    const terms = latestCustomer?.text.slice(0, 500).match(/[\p{L}\p{N}]{2,32}/gu)?.slice(0, 32).join(' ').slice(0, 256).trim();
     let draftStatus: CopilotDraftStatus = 'INSUFFICIENT_CONTEXT';
+    let sufficiencyStatus: EvidenceSufficiencyStatus = 'INSUFFICIENT_EVIDENCE';
     let replyDraft: string | null = null;
     let sources: readonly CopilotSourceCitation[] = Object.freeze([]);
+    let outputValidation: OutputValidationResult | undefined;
+    let deterministicValidated = false;
 
     if (latestCustomer && terms && !input.truncated) {
       try {
-        const searchResult = await this.knowledge.search(actor, { query: terms, limit: 3 });
-        const matched = searchResult.hits.filter((hit) => {
-          if (hit.isSynthetic !== this.syntheticWorkspace) return false;
-          const extra = hit as unknown as { approvalStatus?: string; status?: string };
-          return (extra.approvalStatus === undefined || extra.approvalStatus === 'approved') && (extra.status === undefined || extra.status === 'active');
+        const nowMs = this.clock().getTime();
+        const searchResult = await this.knowledge.search(actor, {
+          query: terms,
+          isSynthetic: this.syntheticWorkspace,
+          limit: 5,
         });
+        const rawCandidates = searchResult.hits.map((hit) => {
+          const extra = hit as unknown as { approvalStatus?: string; status?: string; effectiveUntil?: string | null };
+          return { ...hit, approvalStatus: extra.approvalStatus, status: extra.status, effectiveUntil: extra.effectiveUntil ?? null };
+        });
+        const hybrid = rankHybridKnowledgeHits({
+          query: latestCustomer.text,
+          candidates: rawCandidates,
+          expectedSynthetic: this.syntheticWorkspace,
+          nowMs,
+          limit: 3,
+        });
+        const gate = evaluateEvidenceSufficiency({
+          rawQuery: latestCustomer.text,
+          candidates: hybrid.hits.length > 0 ? hybrid.hits.map((h) => h.candidate) : rawCandidates,
+          expectedSynthetic: this.syntheticWorkspace,
+          nowMs,
+        });
+        sufficiencyStatus = hybrid.contradictions.length > 0 && gate.status === 'SUFFICIENT_APPROVED'
+          ? 'CONTRADICTORY_EVIDENCE'
+          : gate.status;
+        const matched = sufficiencyStatus === 'SUFFICIENT_APPROVED' ? gate.accepted : [];
         sources = Object.freeze(matched.map((hit) => ({
           documentId: hit.documentId, revisionNumber: hit.revisionNumber, title: hit.title,
           excerpt: hit.snippet.slice(0, 400), href: `/v1/knowledge/documents/${encodeURIComponent(hit.documentId)}`,
         })));
         if (sources.length > 0) {
-          draftStatus = 'DRAFT_AVAILABLE';
-          replyDraft = phrasing.draftIntro +
+          const candidateDraft = phrasing.draftIntro +
             sources.map((src, idx) => `[${idx + 1}] ${src.title}: ${src.excerpt}`).join('\n\n') +
             phrasing.draftOutro;
+          const detCheck = validateGeneratedOutput({ outputText: candidateDraft, sources, userQuery: latestCustomer.text });
+          outputValidation = detCheck;
+          if (detCheck.passed) {
+            deterministicValidated = true;
+            draftStatus = 'DRAFT_AVAILABLE';
+            replyDraft = candidateDraft;
+          } else {
+            draftStatus = 'NO_SUPPORTED_KNOWLEDGE';
+            sufficiencyStatus = detCheck.reasonCodes.includes('FORBIDDEN_TERM_ECHO') || detCheck.reasonCodes.includes('UNAUTHORIZED_COMMERCIAL_COMMITMENT')
+              ? 'POLICY_VIOLATION'
+              : 'INSUFFICIENT_EVIDENCE';
+            sources = Object.freeze([]);
+          }
         } else {
           draftStatus = 'NO_SUPPORTED_KNOWLEDGE';
+          if (sufficiencyStatus === 'SUFFICIENT_APPROVED') sufficiencyStatus = 'INSUFFICIENT_EVIDENCE';
         }
       } catch (error) {
-        if (error instanceof KnowledgeError && error.code === 'KNOWLEDGE_DISABLED') draftStatus = 'NO_SUPPORTED_KNOWLEDGE';
-        else throw error;
+        if (error instanceof KnowledgeError && error.code === 'KNOWLEDGE_DISABLED') {
+          draftStatus = 'NO_SUPPORTED_KNOWLEDGE';
+          sufficiencyStatus = 'INSUFFICIENT_EVIDENCE';
+        } else throw error;
       }
     }
 
@@ -331,81 +350,97 @@ export class AiSalesCopilotService {
     let modelFallbackCode: string | null = null;
 
     if (this.modelProvider.isEnabled() && draftStatus === 'DRAFT_AVAILABLE' && sources.length > 0 && !input.truncated) {
-      const assisted = await tryModelAssistedDraft({
-        modelProvider: this.modelProvider,
-        actor,
-        mode: input.mode,
-        deterministicSummary: summary,
-        deterministicHandoffBrief: handoffBrief,
-        latestCustomerInquiry,
-        utterances,
-        sources,
-        leadDisplayName: input.leadDisplayName,
-        leadStatus: input.leadStatus,
+      const routeDecision = this.gateway?.resolveRouteForTask({
+        workspaceId: actor.workspaceId,
+        taskClass: 'copilot_drafting',
+        dataClassification: this.syntheticWorkspace ? 'synthetic' : 'real',
       });
-      if (assisted.kind === 'applied') {
-        generationMode = assisted.generationMode;
-        finalSummary = assisted.summary;
-        replyDraft = assisted.replyDraft;
-        handoffBrief = assisted.handoffBrief;
-        sources = assisted.sources;
-        modelTelemetry = assisted.telemetry;
+      if (routeDecision?.blockedByEmergencyStop) {
+        modelFallbackCode = 'EMERGENCY_AI_PAUSED';
+      } else if (routeDecision?.blockedByCircuitBreaker) {
+        modelFallbackCode = 'CIRCUIT_BREAKER_OPEN';
+      } else if (routeDecision?.blockedByDataPolicy) {
+        modelFallbackCode = 'DATA_POLICY_BLOCKED';
       } else {
-        modelFallbackCode = assisted.fallbackCode;
+        const assisted = await tryModelAssistedDraft({
+          modelProvider: this.modelProvider, actor, mode: input.mode,
+          deterministicSummary: summary, deterministicHandoffBrief: handoffBrief,
+          latestCustomerInquiry, utterances, sources,
+          leadDisplayName: input.leadDisplayName, leadStatus: input.leadStatus,
+        });
+        if (this.gateway && routeDecision) {
+          this.gateway.recordProviderOutcome(routeDecision.selectedProvider, assisted.kind === 'applied');
+        }
+        if (assisted.kind === 'applied') {
+          const modelCheck = validateGeneratedOutput({
+            outputText: assisted.replyDraft,
+            sources: assisted.sources,
+            userQuery: latestCustomer?.text,
+          });
+          outputValidation = modelCheck;
+          if (modelCheck.passed) {
+            generationMode = assisted.generationMode;
+            finalSummary = assisted.summary;
+            replyDraft = assisted.replyDraft;
+            handoffBrief = assisted.handoffBrief;
+            sources = assisted.sources;
+            modelTelemetry = assisted.telemetry;
+          } else {
+            modelFallbackCode = modelCheck.reasonCodes[0] ?? 'OUTPUT_VALIDATION_FAILED';
+            const isPolicyFail = modelCheck.reasonCodes.includes('FORBIDDEN_TERM_ECHO') || modelCheck.reasonCodes.includes('UNAUTHORIZED_COMMERCIAL_COMMITMENT');
+            if (isPolicyFail || !deterministicValidated) {
+              draftStatus = 'NO_SUPPORTED_KNOWLEDGE';
+              sufficiencyStatus = isPolicyFail ? 'POLICY_VIOLATION' : 'INSUFFICIENT_EVIDENCE';
+              replyDraft = null;
+              sources = Object.freeze([]);
+            }
+          }
+        } else {
+          modelFallbackCode = assisted.fallbackCode;
+          // §21 Safe Fallback: never convert model policy/citation rejection into unsupported lexical fallback.
+          const isPolicyFallback = ['POLICY_VIOLATION', 'SAFETY_BLOCKED'].includes(assisted.fallbackCode);
+          if (isPolicyFallback || !deterministicValidated) {
+            draftStatus = 'NO_SUPPORTED_KNOWLEDGE';
+            sufficiencyStatus = isPolicyFallback ? 'POLICY_VIOLATION' : 'INSUFFICIENT_EVIDENCE';
+            replyDraft = null;
+            sources = Object.freeze([]);
+          }
+        }
       }
     }
 
     return Object.freeze({
-      mode: input.mode, generationMode,
+      mode: input.mode, profileFamily: phrasing.family, generationMode,
       subject: Object.freeze(input.subject), summary: finalSummary,
       speakerBreakdown: Object.freeze({ customer: customerCount, staff: staffCount, unknown: unknownCount, total: utterances.length }),
       latestCustomerInquiry, extractedNeeds, objections, suggestedQualification, nextBestAction,
-      draftStatus, replyDraft, handoffBrief, sources,
+      draftStatus, sufficiencyStatus, replyDraft, handoffBrief, sources,
       ...(modelTelemetry ? { modelTelemetry } : {}),
       ...(modelFallbackCode ? { modelFallbackCode } : {}),
+      ...(outputValidation ? { outputValidation } : {}),
       review: 'REQUIRES_HUMAN_REVIEW', autoSendForbidden: true, completeness: 'UNKNOWN',
     });
   }
 
-  /**
-   * Records a human review correction of a Copilot draft (I-03 / I-05 / I-09).
-   * Strictly append-only audit; never mutates Lead/Customer/Handoff/Outcome/WorkItem or sends messages.
-   */
-  async recordCorrection(
-    actor: AuthContext | null,
-    leadId: string,
-    input: unknown,
-  ): Promise<CopilotCorrectionRecord> {
+  /** Records a human review correction of a Copilot draft (I-03 / I-05 / I-09, append-only audit). */
+  async recordCorrection(actor: AuthContext | null, leadId: string, input: unknown): Promise<CopilotCorrectionRecord> {
     const auth = this.authorize(actor);
-    if (typeof leadId !== 'string' || !UUID_RE.test(leadId)) {
-      throw new AiSalesCopilotError('INPUT_INVALID', 400);
-    }
+    if (typeof leadId !== 'string' || !UUID_RE.test(leadId)) throw new AiSalesCopilotError('INPUT_INVALID', 400);
     const parsed = parseCorrectionPayload(input);
     if (!parsed) throw new AiSalesCopilotError('INPUT_INVALID', 400);
     const state = await this.pilotLoop.get(leadId as LeadId);
     requirePilotLeadAccess(auth, state, this.leadAccessPolicy);
     return this.correctionStore.recordCorrection({
-      workspaceId: auth.workspaceId,
-      leadId,
-      actorUserId: auth.userId,
-      originalDraft: parsed.originalDraft,
-      correctedDraft: parsed.correctedDraft,
-      generationMode: parsed.generationMode,
-      reason: parsed.reason,
-      sourceDocumentIds: parsed.sourceDocumentIds,
-      correlationId: parsed.correlationId,
+      workspaceId: auth.workspaceId, leadId, actorUserId: auth.userId,
+      originalDraft: parsed.originalDraft, correctedDraft: parsed.correctedDraft, generationMode: parsed.generationMode,
+      reason: parsed.reason, sourceDocumentIds: parsed.sourceDocumentIds, correlationId: parsed.correlationId,
       recordedAtIso: this.clock().toISOString(),
     });
   }
 
-  async listCorrectionsForLead(
-    actor: AuthContext | null,
-    leadId: string,
-  ): Promise<readonly CopilotCorrectionRecord[]> {
+  async listCorrectionsForLead(actor: AuthContext | null, leadId: string): Promise<readonly CopilotCorrectionRecord[]> {
     const auth = this.authorize(actor);
-    if (typeof leadId !== 'string' || !UUID_RE.test(leadId)) {
-      throw new AiSalesCopilotError('INPUT_INVALID', 400);
-    }
+    if (typeof leadId !== 'string' || !UUID_RE.test(leadId)) throw new AiSalesCopilotError('INPUT_INVALID', 400);
     const state = await this.pilotLoop.get(leadId as LeadId);
     requirePilotLeadAccess(auth, state, this.leadAccessPolicy);
     return this.correctionStore.listCorrectionsForLead(auth.workspaceId, leadId);

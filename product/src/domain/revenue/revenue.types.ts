@@ -12,6 +12,20 @@ export const VERIFIED_REVENUE_RULE = 'ONLY_CORROBORATED_PAYMENTS_MINUS_REFUNDS' 
 export const PAYMENT_NOT_CORROBORATED_REASON = 'PAYMENT_NOT_CORROBORATED' as const;
 export const CHANNEL_NOT_OBSERVED_REASON = 'CHANNEL_NOT_OBSERVED' as const;
 export const NO_CORROBORATED_REVENUE_REASON = 'NO_CORROBORATED_REVENUE' as const;
+export const DIRECT_CUSTOMER_ORDER_NO_LEAD_REASON = 'DIRECT_CUSTOMER_ORDER_NO_LEAD' as const;
+
+export const ORDER_MODELS = ['legacy_gross', 'itemized_w1'] as const;
+export type OrderModel = (typeof ORDER_MODELS)[number];
+
+export const QUOTE_STATUSES = [
+  'draft',
+  'issued',
+  'accepted',
+  'superseded',
+  'cancelled',
+  'converted',
+] as const;
+export type QuoteStatus = (typeof QUOTE_STATUSES)[number];
 
 export const ORDER_SOURCE_SYSTEMS = ['native_crm', 'pancake_pos', 'external_crm'] as const;
 export type OrderSourceSystem = (typeof ORDER_SOURCE_SYSTEMS)[number];
@@ -48,18 +62,42 @@ export type CompletenessDisclosure = 'COMPLETE' | 'PARTIAL' | 'UNKNOWN';
 export interface CrmOrder {
   readonly id: string;
   readonly workspaceId: string;
-  readonly leadId: string;
+  readonly leadId: string | null;
   readonly dealId: string | null;
   readonly customerId: string | null;
   readonly externalOrderRef: string | null;
   readonly sourceSystem: OrderSourceSystem;
   readonly orderStatus: OrderStatus;
+  readonly orderModel: OrderModel;
+  readonly subtotalMinor: number | null;
+  readonly discountMinor: number;
   readonly grossAmountMinor: number;
   readonly currency: string;
+  readonly quoteId: string | null;
+  readonly idempotencyKey?: string | null;
   readonly notes: string | null;
   readonly createdBy: string;
   readonly createdAt: string;
   readonly updatedAt: string;
+}
+
+export interface CrmOrderLineItem {
+  readonly id: string;
+  readonly workspaceId: string;
+  readonly orderId: string;
+  readonly lineIndex: number;
+  readonly productId: string | null;
+  readonly priceRevisionId: string | null;
+  readonly productCodeSnapshot: string;
+  readonly productNameSnapshot: string;
+  readonly descriptionSnapshot: string | null;
+  readonly unitLabelSnapshot: string | null;
+  readonly quantity: number;
+  readonly unitPriceMinor: number;
+  readonly discountMinor: number;
+  readonly lineTotalMinor: number;
+  readonly currency: string;
+  readonly createdAt: string;
 }
 
 export interface CrmPaymentEvidence {
@@ -77,6 +115,7 @@ export interface CrmPaymentEvidence {
   readonly verifiedAt: string | null;
   readonly occurredAt: string | null;
   readonly version: number;
+  readonly idempotencyKey?: string | null;
   readonly createdAt: string;
 }
 
@@ -84,7 +123,7 @@ export interface AttributionRecord {
   readonly id: string;
   readonly workspaceId: string;
   readonly orderId: string;
-  readonly leadId: string;
+  readonly leadId: string | null;
   readonly modelVersion: string;
   readonly lastQualifyingChannel: string;
   readonly firstTouchChannel: string;
@@ -94,6 +133,7 @@ export interface AttributionRecord {
   readonly currency: string;
   readonly status: AttributionStatus;
   readonly unknownReason: string | null;
+  readonly revisionSeq?: number | null;
   readonly computedAt: string;
 }
 
@@ -105,8 +145,61 @@ export interface OrderRevenueSummary {
 }
 
 export interface OrderWithPaymentsAndRevenue extends CrmOrder, OrderRevenueSummary {
+  readonly lineItems: readonly CrmOrderLineItem[];
   readonly payments: readonly CrmPaymentEvidence[];
   readonly latestAttribution: AttributionRecord | null;
+}
+
+export interface CrmQuoteLineItem {
+  readonly id: string;
+  readonly workspaceId: string;
+  readonly quoteId: string;
+  readonly lineIndex: number;
+  readonly productId: string | null;
+  readonly priceRevisionId: string | null;
+  readonly productCodeSnapshot: string;
+  readonly productNameSnapshot: string;
+  readonly descriptionSnapshot: string | null;
+  readonly unitLabelSnapshot: string | null;
+  readonly quantity: number;
+  readonly unitPriceMinor: number;
+  readonly discountMinor: number;
+  readonly lineTotalMinor: number;
+  readonly currency: string;
+  readonly createdAt: string;
+}
+
+export interface CrmQuote {
+  readonly id: string;
+  readonly workspaceId: string;
+  readonly customerId: string;
+  readonly leadId: string | null;
+  readonly dealId: string | null;
+  readonly quoteNumber: string;
+  readonly versionNo: number;
+  readonly parentQuoteId: string | null;
+  readonly status: QuoteStatus;
+  readonly currency: string;
+  readonly subtotalMinor: number;
+  readonly discountMinor: number;
+  readonly totalMinor: number;
+  readonly validUntil: string | null;
+  readonly notes: string | null;
+  readonly issuedAt: string | null;
+  readonly issuedBy: string | null;
+  readonly acceptedAt: string | null;
+  readonly acceptedBy: string | null;
+  readonly convertedOrderId: string | null;
+  readonly conversionIdempotencyKey: string | null;
+  readonly createdBy: string;
+  readonly createdAt: string;
+  readonly updatedAt: string;
+  readonly lineItems: readonly CrmQuoteLineItem[];
+}
+
+export interface ConvertQuoteResult {
+  readonly quote: CrmQuote;
+  readonly order: OrderWithPaymentsAndRevenue;
 }
 
 export interface CurrencyRevenueTotal {

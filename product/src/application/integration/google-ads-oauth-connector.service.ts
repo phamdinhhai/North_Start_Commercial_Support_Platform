@@ -23,13 +23,14 @@ import {
   normalizeLookbackDays,
 } from './connector-checkpoint-window';
 import { AesGcmCredentialBroker, deriveCustodyKeyFromEnv } from './aes-gcm-credential-broker';
+import { buildGoogleAdsReportingGaql, resolveGoogleAdsApiVersion } from './ads-protocol-helpers';
+import { resolveScopedConnectorExecutionMode, type ScopedPilotReadOperation } from './provider-scoped-activation';
 
 export const GOOGLE_ADS_OAUTH_CONNECTOR_SERVICE = Symbol('GOOGLE_ADS_OAUTH_CONNECTOR_SERVICE');
 export const GOOGLE_ADS_OAUTH_CONNECTOR_ID = 'google-ads-oauth';
 
 const DEFAULT_LIVE_BASE_URL = 'https://googleads.googleapis.com';
 const ALLOWED_LIVE_ORIGINS: ReadonlySet<string> = new Set([DEFAULT_LIVE_BASE_URL]);
-const GOOGLE_ADS_API_VERSION = 'v18';
 const GOOGLE_ADS_READ_SCOPES: readonly string[] = ['https://www.googleapis.com/auth/adwords'];
 const UUID_RE = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const CUSTOMER_ID_10_RE = /^\d{10}$/;
@@ -66,7 +67,7 @@ export interface GoogleAdsConnectorSourcePort {
   revokeConnection(ctx: AuthContext, id: string): Promise<SourceConnection>;
 }
 export interface ConnectGoogleAdsOAuthInput {
-  readonly customerId: string; readonly loginCustomerId?: string; readonly developerToken: string;
+  readonly customerId: string; readonly loginCustomerId?: string; readonly developerToken?: string;
   readonly accessToken: string; readonly baseUrl?: string;
 }
 export interface RotateGoogleAdsOAuthInput {
@@ -97,7 +98,6 @@ export interface GoogleAdsOAuthCampaignSyncResult {
 interface GoogleAdsOAuthStoredBundle extends OAuth2CredentialBundle {
   readonly customerId: string;
   readonly loginCustomerId: string | null;
-  readonly developerToken: string;
   readonly baseUrl: string;
 }
 
@@ -177,19 +177,18 @@ export class GoogleAdsOAuthConnectorService {
 
   async validateAndConnect(ctx: AuthContext | null, input: ConnectGoogleAdsOAuthInput): Promise<GoogleAdsOAuthConnectionResult> {
     const actor = this.requireAdmin(ctx);
-    const executionMode = this.requireExecutionMode();
+    const executionMode = this.requireExecutionMode(actor, ['validate', 'read']);
     const customerId = normalizeGoogleAdsCustomerId(input?.customerId, 'customerId');
     const loginCustomerId = this.validateOptionalLoginCustomerId(input?.loginCustomerId);
-    const developerToken = this.validateSecret(input?.developerToken, 'developerToken', 512);
     const accessToken = this.validateSecret(input?.accessToken, 'accessToken', 4096);
     const baseUrl = resolveAllowedGoogleAdsBaseUrl(executionMode, input?.baseUrl);
 
-    await this.executeGaqlSearch(baseUrl, customerId, accessToken, developerToken, loginCustomerId, 1, 'discovery');
+    await this.executeGaqlSearch(baseUrl, customerId, accessToken, loginCustomerId, 1, 'discovery');
     const route: SourceConnection['route'] = executionMode === 'live' ? 'google-ads-live' : 'google-ads-synthetic';
     const connection = await this.callSource(() => this.source.createConnection(actor, { provider: 'google-ads', route, pageId: customerId }));
     const bundle: GoogleAdsOAuthStoredBundle = {
       strategy: 'oauth2-bundle', accessToken, tokenType: 'Bearer', scopes: GOOGLE_ADS_READ_SCOPES,
-      expiresAt: null, customerId, loginCustomerId, developerToken, baseUrl,
+      expiresAt: null, customerId, loginCustomerId, baseUrl,
     };
     const allowedCapabilities: readonly ConnectorCapability[] = ['read', 'validate', 'sync'];
     const metadata = await this.broker.store(actor, {
@@ -208,7 +207,7 @@ export class GoogleAdsOAuthConnectorService {
 
   async rotateToken(ctx: AuthContext | null, connectionId: string, input: RotateGoogleAdsOAuthInput): Promise<GoogleAdsOAuthConnectionResult> {
     const actor = this.requireAdmin(ctx);
-    const executionMode = this.requireExecutionMode();
+    const executionMode = this.requireExecutionMode(actor, ['validate', 'read']);
     this.validateConnectionId(connectionId);
     const accessToken = this.validateSecret(input?.accessToken, 'accessToken', 4096);
     if (input?.expectedVersion !== undefined && (!Number.isSafeInteger(input.expectedVersion) || input.expectedVersion < 1)) {
@@ -218,17 +217,14 @@ export class GoogleAdsOAuthConnectorService {
     this.assertConnectionExecutionMode(connection, executionMode);
     const lease = await this.resolveLease(actor, connection, 'validate', executionMode);
     const baseUrl = resolveAllowedGoogleAdsBaseUrl(executionMode, input?.baseUrl ?? lease.bundle.baseUrl);
-    const developerToken = input?.developerToken !== undefined
-      ? this.validateSecret(input.developerToken, 'developerToken', 512)
-      : lease.bundle.developerToken;
     const loginCustomerId = input?.loginCustomerId !== undefined
       ? this.validateOptionalLoginCustomerId(input.loginCustomerId)
       : lease.bundle.loginCustomerId;
-    await this.executeGaqlSearch(baseUrl, connection.pageId, accessToken, developerToken, loginCustomerId, 1, 'discovery');
+    await this.executeGaqlSearch(baseUrl, connection.pageId, accessToken, loginCustomerId, 1, 'discovery');
 
     const nextBundle: GoogleAdsOAuthStoredBundle = {
       strategy: 'oauth2-bundle', accessToken, tokenType: 'Bearer', scopes: GOOGLE_ADS_READ_SCOPES,
-      expiresAt: null, customerId: connection.pageId, loginCustomerId, developerToken, baseUrl,
+      expiresAt: null, customerId: connection.pageId, loginCustomerId, baseUrl,
     };
     let metadata;
     try { metadata = await this.broker.rotate(actor, connection.id, nextBundle, input?.expectedVersion); }
@@ -245,7 +241,7 @@ export class GoogleAdsOAuthConnectorService {
 
   async revoke(ctx: AuthContext | null, connectionId: string): Promise<GoogleAdsOAuthConnectionResult> {
     const actor = this.requireAdmin(ctx);
-    const executionMode = this.requireExecutionMode();
+    const executionMode = this.requireExecutionMode(actor, ['validate', 'read']);
     this.validateConnectionId(connectionId);
     const connection = await this.callSource(() => this.source.connection(actor, connectionId));
     if (connection.workspaceId !== actor.workspaceId || connection.provider !== 'google-ads') {
@@ -264,7 +260,7 @@ export class GoogleAdsOAuthConnectorService {
 
   async syncCampaigns(ctx: AuthContext | null, connectionId: string, input: SyncGoogleAdsOAuthInput = {}): Promise<GoogleAdsOAuthCampaignSyncResult> {
     const actor = this.requireAdmin(ctx);
-    const executionMode = this.requireExecutionMode();
+    const executionMode = this.requireExecutionMode(actor, ['sync']);
     this.validateConnectionId(connectionId);
     const limit = input.limit ?? 20;
     if (!Number.isSafeInteger(limit) || limit < 1 || limit > MAX_CAMPAIGNS_PER_SYNC) {
@@ -288,10 +284,16 @@ export class GoogleAdsOAuthConnectorService {
 
     try {
       return await this.destinationBridge.withCheckpointLease(cpKey, leaseOwner, leaseTtlMs, async (checkpointLease) => {
+        if (this.bindingRecorder) {
+          await this.bindingRecorder.bindReportingAccount(actor, {
+            connectionId: connection.id, provider: 'google-ads', connectorId: GOOGLE_ADS_OAUTH_CONNECTOR_ID,
+            accountScope: connection.pageId, credentialVersion: lease.metadata.credentialVersion, executionMode,
+          });
+        }
         const inc = await this.destinationBridge.readIncrementalWindow(cpKey, { now: syncedAtDate, lookbackDays });
         const rows = (await this.executeGaqlSearch(
-          baseUrl, connection.pageId, lease.bundle.accessToken, lease.bundle.developerToken,
-          lease.bundle.loginCustomerId, limit, 'reporting', inc.reportingSinceDate,
+          baseUrl, connection.pageId, lease.bundle.accessToken,
+          lease.bundle.loginCustomerId, limit, 'reporting', inc.reportingSinceDate, inc.reportingUntilDate, syncedAtDate,
         )).slice(0, limit);
         const persistence = await this.destinationBridge.persistBatch({
           workspaceId: actor.workspaceId, connectionId: connection.id, connectorId: GOOGLE_ADS_OAUTH_CONNECTOR_ID,
@@ -314,21 +316,20 @@ export class GoogleAdsOAuthConnectorService {
   }
 
   private async executeGaqlSearch(
-    baseUrl: string, customerId: string, accessToken: string, developerToken: string, loginCustomerId: string | null, limit: number,
+    baseUrl: string, customerId: string, accessToken: string, loginCustomerId: string | null, limit: number,
     queryMode: 'discovery' | 'reporting' = 'reporting', reportingSinceDate: string | null = null,
+    reportingUntilDate: string | null = null, asOf: Date = this.now(),
   ): Promise<unknown[]> {
-    const url = new URL(`/${GOOGLE_ADS_API_VERSION}/customers/${encodeURIComponent(customerId)}/googleAds:search`, baseUrl);
+    const apiVersion = resolveGoogleAdsApiVersion();
+    const url = new URL(`/${apiVersion}/customers/${encodeURIComponent(customerId)}/googleAds:search`, baseUrl);
     const headers: Record<string, string> = {
       accept: 'application/json', 'content-type': 'application/json',
-      authorization: `Bearer ${accessToken}`, 'developer-token': developerToken,
+      authorization: `Bearer ${accessToken}`,
     };
     if (loginCustomerId) headers['login-customer-id'] = loginCustomerId;
-    const sinceClause = queryMode === 'reporting' && reportingSinceDate && /^\d{4}-\d{2}-\d{2}$/.test(reportingSinceDate)
-      ? ` WHERE segments.date >= '${reportingSinceDate}'`
-      : '';
     const query = queryMode === 'discovery'
       ? `SELECT campaign.id, campaign.name, campaign.status FROM campaign LIMIT ${limit}`
-      : `SELECT campaign.id, campaign.name, campaign.status, segments.date, customer.currency_code, customer.time_zone, metrics.impressions, metrics.clicks, metrics.cost_micros, metrics.conversions FROM campaign${sinceClause} LIMIT ${limit}`;
+      : buildGoogleAdsReportingGaql({ limit, reportingSinceDate, reportingUntilDate, asOf });
 
     const collected: unknown[] = [];
     const seenTokens = new Set<string>();
@@ -351,7 +352,7 @@ export class GoogleAdsOAuthConnectorService {
       let payload: unknown;
       try { payload = await response.json(); } catch { throw new GoogleAdsOAuthConnectorError('PROVIDER_RESPONSE_INVALID', 502, 'Invalid JSON from Google Ads API'); }
       const serialized = JSON.stringify(payload);
-      if (serialized.includes(accessToken) || serialized.includes(developerToken)) throw new GoogleAdsOAuthConnectorError('PROVIDER_RESPONSE_INVALID', 502, 'Provider response failed safety check');
+      if (serialized.includes(accessToken)) throw new GoogleAdsOAuthConnectorError('PROVIDER_RESPONSE_INVALID', 502, 'Provider response failed safety check');
       if (!isRecord(payload)) throw new GoogleAdsOAuthConnectorError('PROVIDER_RESPONSE_INVALID', 502, 'Google Ads search response must be a JSON object');
       if (isRecord(payload.error)) {
         const status = payload.error.status;
@@ -375,11 +376,11 @@ export class GoogleAdsOAuthConnectorService {
     if (ctx.isDemo || ctx.role !== 'admin') throw new GoogleAdsOAuthConnectorError('FORBIDDEN', 403);
     return ctx;
   }
-  private requireExecutionMode(): Exclude<ProviderExecutionMode, 'disabled'> {
+  private requireExecutionMode(actor: AuthContext, operations: readonly ScopedPilotReadOperation[]): Exclude<ProviderExecutionMode, 'disabled'> {
     try {
-      const runtime = this.resolveRuntime();
-      if (runtime.providerExecutionMode === 'disabled') throw new GoogleAdsOAuthConnectorError('PROVIDER_EXECUTION_DISABLED', 403, 'Provider execution is disabled');
-      return runtime.providerExecutionMode;
+      const resolved = resolveScopedConnectorExecutionMode(this.resolveRuntime(), { workspaceId: actor.workspaceId, connectorId: GOOGLE_ADS_OAUTH_CONNECTOR_ID, operations, now: this.now() });
+      if (!resolved) throw new GoogleAdsOAuthConnectorError('PROVIDER_EXECUTION_DISABLED', 403, 'Provider execution is disabled');
+      return resolved;
     } catch (error) {
       if (error instanceof GoogleAdsOAuthConnectorError) throw error;
       throw new GoogleAdsOAuthConnectorError('PROVIDER_EXECUTION_DISABLED', 403, 'Runtime classification failed closed');

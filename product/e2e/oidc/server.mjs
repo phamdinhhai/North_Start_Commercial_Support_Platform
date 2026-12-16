@@ -16,10 +16,12 @@ if (!['postgres:', 'postgresql:'].includes(databaseTarget.protocol) || databaseT
 if (!/^[a-f0-9]{64}$/.test(process.env.QA_CONTROL_SECRET || '')) throw new Error('Test runner control secret required');
 const require = createRequire(import.meta.url);
 const origin = 'http://127.0.0.1:3410', issuer = 'http://127.0.0.1:3411';
-Object.assign(process.env, { DATABASE_URL: process.env.QA_DATABASE_URL, DEPLOYMENT_MODE: process.env.NATIVE_CRM_UI_ONLY_E2E === 'true' ? 'local' : 'test', NODE_ENV: 'test', PILOT_STORE_MODE: 'postgres',
+Object.assign(process.env, { DATABASE_URL: process.env.QA_DATABASE_URL, DEPLOYMENT_MODE: process.env.NATIVE_CRM_UI_ONLY_E2E === 'true' || process.env.W1_AIJ01_E2E === 'true' ? 'local' : 'test', NODE_ENV: 'test', PILOT_STORE_MODE: 'postgres',
   AUTH_MODE: 'oidc', AUTH_DEV_UNSIGNED_TOKENS: 'false', DEMO_WORKSPACES: 'false', OIDC_BROWSER_ENABLED: 'true',
   ...(process.env.NATIVE_INBOX_E2E === 'true' ? { SOURCE_INTEGRATION_SYNTHETIC_ENABLED: 'true',
     KNOWLEDGE_ENABLED: 'true', KNOWLEDGE_SYNTHETIC_ONLY: 'true', CONVERSATION_DRAFT_FIXTURE_ENABLED: 'true' } : {}),
+  ...(process.env.W1_AIJ01_E2E === 'true' ? { KNOWLEDGE_ENABLED: 'true', KNOWLEDGE_SYNTHETIC_ONLY: 'false',
+    KNOWLEDGE_ALLOW_REAL_DOCUMENTS: 'true', MODEL_PROVIDER_MODE: 'disabled', PROVIDER_EXECUTION_MODE: 'disabled' } : {}),
   OIDC_BROWSER_ORIGIN: origin, OIDC_AUTHORIZATION_ENDPOINT: `${issuer}/authorize`, OIDC_TOKEN_ENDPOINT: `${issuer}/token`,
   OIDC_CLIENT_ID: 'qa-browser', OIDC_ISSUER: issuer, OIDC_JWKS_URI: `${issuer}/jwks`, OIDC_AUDIENCE: 'qa-api',
   CONTENT_DIGEST_KEYS_JSON: JSON.stringify(['qa-browser-a', 'qa-browser-b'].map(workspaceId => ({ workspaceId, activeKid: 'fixture-v1', keys: [{ kid: 'fixture-v1', secretBase64: randomBytes(32).toString('base64') }] }))) });

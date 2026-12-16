@@ -5,6 +5,7 @@ import {
   IntegrationSyncError,
   type ConnectorSyncDispatcherPort,
   type ConnectorSyncDispatchOutcome,
+  type IntegrationSyncDateCoverage,
   type IntegrationSyncJobCounts,
   type IntegrationSyncJobListResponse,
   type IntegrationSyncJobRecord,
@@ -13,10 +14,15 @@ import {
   type IntegrationSyncResponse,
   type IntegrationSyncTriggerMode,
 } from '../../ports/integration-sync';
+import { resolveSyncHistoryWindow } from './sync-history-window';
 import type { OperatorSyncState } from '../../ports/operator-sync-health';
 import type { RuntimeClassification } from '../../ports/runtime-policy';
 import { SourceIntegrationError, type SourceConnection } from '../../ports/source-observation';
 import { resolveRuntimeClassification } from '../runtime/runtime-policy';
+import {
+  hasActiveScopedReadPilotForWorkspace,
+  resolveScopedConnectorExecutionMode,
+} from './provider-scoped-activation';
 
 const UUID_RE = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const IDEMPOTENCY_KEY_RE = /^[A-Za-z0-9:._-]{1,128}$/;
@@ -42,6 +48,7 @@ function fingerprintSyncRequest(input: {
   readonly connectionId: string;
   readonly mode: IntegrationSyncTriggerMode;
   readonly executionMode: 'synthetic' | 'live';
+  readonly syncWindowDays?: number;
 }): string {
   return createHash('sha256')
     .update(JSON.stringify(input))
@@ -63,7 +70,11 @@ function normalizeDispatchCounts(outcome: ConnectorSyncDispatchOutcome): Integra
 function jobRecordToResponse(
   job: IntegrationSyncJobRecord,
   idempotentReplay: boolean,
-  extras?: { readonly syncOutcome?: ConnectorSyncDispatchOutcome['syncOutcome']; readonly cursorWatermark?: string | null },
+  extras?: {
+    readonly syncOutcome?: ConnectorSyncDispatchOutcome['syncOutcome'];
+    readonly cursorWatermark?: string | null;
+    readonly dateCoverage?: IntegrationSyncDateCoverage;
+  },
 ): IntegrationSyncResponse {
   return {
     syncJobId: job.syncJobId,
@@ -86,6 +97,7 @@ function jobRecordToResponse(
     errorCode: job.errorCode,
     ...(extras?.syncOutcome !== undefined ? { syncOutcome: extras.syncOutcome } : {}),
     ...(extras?.cursorWatermark !== undefined ? { cursorWatermark: extras.cursorWatermark } : {}),
+    ...(extras?.dateCoverage !== undefined ? { dateCoverage: extras.dateCoverage } : {}),
   };
 }
 
@@ -133,6 +145,9 @@ export class IntegrationSyncService {
       throw new IntegrationSyncError('INPUT_INVALID', 400, 'idempotencyKey is invalid');
     }
 
+    const resolvedHistory = resolveSyncHistoryWindow(request, this.now());
+    const syncWindowDays = resolvedHistory.syncWindowDays;
+
     let runtime: Pick<RuntimeClassification, 'deploymentMode' | 'providerExecutionMode' | 'liveProvidersAuthorized'>;
     try {
       runtime = this.resolveRuntime();
@@ -140,7 +155,9 @@ export class IntegrationSyncService {
       throw new IntegrationSyncError('PROVIDER_EXECUTION_DISABLED', 403, 'Runtime classification failed closed');
     }
 
-    if (runtime.providerExecutionMode === 'disabled') {
+    const disabledWithWorkspacePilot = runtime.providerExecutionMode === 'disabled'
+      && hasActiveScopedReadPilotForWorkspace(actor.workspaceId, ['sync'], process.env, this.now(), runtime);
+    if (runtime.providerExecutionMode === 'disabled' && !disabledWithWorkspacePilot) {
       throw new IntegrationSyncError(
         'PROVIDER_EXECUTION_DISABLED',
         403,
@@ -165,7 +182,17 @@ export class IntegrationSyncService {
       );
     }
 
-    if (typeof this.dispatcher.canHandle === 'function') {
+    let resolvedConnectorId: string | null = null;
+    if (this.dispatcher.resolveConnectorId) {
+      resolvedConnectorId = await this.dispatcher.resolveConnectorId(actor, connection);
+      if (!resolvedConnectorId) {
+        throw new IntegrationSyncError(
+          'SYNC_NOT_SUPPORTED',
+          501,
+          `Kết nối ${connection.provider} chưa có bộ thực thi đồng bộ trực tiếp được hỗ trợ.`,
+        );
+      }
+    } else if (typeof this.dispatcher.canHandle === 'function') {
       const supported = await this.dispatcher.canHandle(actor, connection);
       if (!supported) {
         throw new IntegrationSyncError(
@@ -176,18 +203,42 @@ export class IntegrationSyncService {
       }
     }
 
+    const effectiveExecutionMode: 'synthetic' | 'live' =
+      runtime.providerExecutionMode === 'disabled'
+        ? (() => {
+            const scoped = resolvedConnectorId
+              ? resolveScopedConnectorExecutionMode(runtime, {
+                  workspaceId: actor.workspaceId,
+                  connectorId: resolvedConnectorId,
+                  operations: ['sync'],
+                  now: this.now(),
+                })
+              : null;
+            if (!scoped) {
+              throw new IntegrationSyncError(
+                'PROVIDER_EXECUTION_DISABLED',
+                403,
+                'Thực thi nhà cung cấp đang bị tắt cho kết nối hoặc không gian làm việc này.',
+              );
+            }
+            return scoped;
+          })()
+        : runtime.providerExecutionMode;
+
     const requestFingerprint = fingerprintSyncRequest({
       connectionId: connection.id,
       mode,
-      executionMode: runtime.providerExecutionMode,
+      executionMode: effectiveExecutionMode,
+      ...(syncWindowDays !== undefined ? { syncWindowDays } : {}),
     });
 
     const created = await this.jobStore.createOrReplayJob({
       workspaceId: actor.workspaceId,
       connectionId: connection.id,
       provider: connection.provider,
+      connectorId: resolvedConnectorId,
       mode,
-      executionMode: runtime.providerExecutionMode,
+      executionMode: effectiveExecutionMode,
       idempotencyKey: idempotencyKey ?? null,
       requestFingerprint,
       requestedBy: actor.userId,
@@ -211,12 +262,15 @@ export class IntegrationSyncService {
     try {
       const dispatched = await this.dispatcher.dispatch(actor, connection, {
         mode,
-        executionMode: runtime.providerExecutionMode,
+        executionMode: effectiveExecutionMode,
+        ...(resolvedConnectorId ? { expectedConnectorId: resolvedConnectorId } : {}),
+        ...(syncWindowDays !== undefined ? { syncWindowDays } : {}),
       });
 
       if (!dispatched) {
         await this.safeFailJob(actor.workspaceId, lease.job.syncJobId, lease.leaseToken, {
           state: 'FAILED',
+          connectorId: resolvedConnectorId,
           errorCode: 'SYNC_NOT_SUPPORTED',
           nextAction: `Kết nối ${connection.provider} chưa có bộ thực thi đồng bộ trực tiếp được hỗ trợ.`,
         });
@@ -247,6 +301,7 @@ export class IntegrationSyncService {
         return jobRecordToResponse(finished, false, {
           syncOutcome: dispatched.syncOutcome,
           cursorWatermark: dispatched.cursorWatermark,
+          dateCoverage: resolvedHistory.dateCoverage,
         });
       }
 
@@ -301,6 +356,7 @@ export class IntegrationSyncService {
             : null;
         await this.safeFailJob(actor.workspaceId, lease.job.syncJobId, lease.leaseToken, {
           state: failState,
+          connectorId: resolvedConnectorId,
           errorCode: error.code,
           nextRetryAt,
           nextAction: error.message,
@@ -311,6 +367,7 @@ export class IntegrationSyncService {
       const nextRetryAt = new Date(this.now().getTime() + DEFAULT_RETRY_BACKOFF_MS).toISOString();
       await this.safeFailJob(actor.workspaceId, lease.job.syncJobId, lease.leaseToken, {
         state: 'RETRY_SCHEDULED',
+        connectorId: resolvedConnectorId,
         errorCode: 'SYNC_UNAVAILABLE',
         nextRetryAt,
         nextAction: 'Đồng bộ thất bại do lỗi tạm thời; vui lòng thử lại sau.',
@@ -400,6 +457,7 @@ export class IntegrationSyncService {
     leaseToken: string,
     failure: {
       readonly state: 'FAILED' | 'RETRY_SCHEDULED' | 'REAUTHORIZATION_REQUIRED';
+      readonly connectorId?: string | null;
       readonly errorCode: string;
       readonly nextRetryAt?: string | null;
       readonly nextAction: string;

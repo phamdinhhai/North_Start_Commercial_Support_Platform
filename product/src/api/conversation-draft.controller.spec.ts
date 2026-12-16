@@ -37,7 +37,7 @@ describe('governed draft HTTP', () => {
     const knowledge = new KnowledgeService(new InMemoryKnowledgeStore(clock), createHmacContentDigester(keyring),
       { enabled: true, syntheticOnly: true }, clock);
     const ingest = (actor: AuthContext, content: string) => knowledge.ingestDocument(actor, {
-      externalKey: 'faq', title: 'Tuition FAQ', content, isSynthetic: true,
+      externalKey: 'faq', title: 'Tuition FAQ', content, isSynthetic: true, approvalStatus: 'approved',
       provenance: { sourceKind: 'synthetic_fixture', sourceSystem: 'test', sourceRef: 'faq-1', capturedAt: clock().toISOString() },
     });
     const document = await ingest(admin, 'Tuition installments are available after registration.');

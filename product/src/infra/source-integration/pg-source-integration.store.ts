@@ -4,7 +4,7 @@ import { createLead } from '../../domain/lead/lead';
 import { contentDigester } from '../../ports/content-digester-runtime';
 import type { ContentDigest } from '../../ports/content-digester';
 import type { AuthContext } from '../../ports/auth';
-import { SourceIntegrationError, type SourceConnection, type SourceEvidence, type SourceEvidencePageOptions, type SourceIntegrationStore, type SourceObservation, type SourceReceipt, type SourceConversationPage, type SourceConversationQuery } from '../../ports/source-observation';
+import { classifySourceConnection, isLiveConversationRoute, isSyntheticConversationRoute, SourceIntegrationError, type PancakeInboxConnector, type SourceConnection, type SourceEvidence, type SourceEvidencePageOptions, type SourceIntegrationStore, type SourceObservation, type SourceReceipt, type SourceConversationPage, type SourceConversationQuery } from '../../ports/source-observation';
 import { encodeEvidenceCursor, evidencePageRequest } from './evidence-cursor';
 import { PostgresService, type SqlExecutor } from '../postgres/postgres.service';
 import { toEnvelope, type EnvelopeDbRow } from '../postgres/repositories/pilot-persistence.types';
@@ -12,10 +12,11 @@ import type { SourceReceiptIntakeObserver } from '../attention/attention-receipt
 
 type ConnectionRow = {id:string;workspace_id:string;provider:SourceConnection['provider'];route:SourceConnection['route'];page_id:string;status:SourceConnection['status']};
 type ReceiptRow = {id:string;connection_id:string;receipt_id:string;lead_id:string|null;envelope_id:string|null;disposition:Exclude<SourceReceipt['disposition'],'receipt_duplicate'>;quarantine_reason:SourceReceipt['quarantineReason'];observation:Omit<SourceObservation,'rawPayload'>;receipt_digest:ContentDigest;event_id:string|null;revision:string|null};
-const LIVE_SOURCE_ROUTES = new Set<SourceConnection['route']>(['pancake-page-api', 'meta-page-api', 'zalo-personal-companion', 'zalo-oa-api']);
-const connectionHealth = (route: SourceConnection['route']): SourceConnection['health'] =>
-  LIVE_SOURCE_ROUTES.has(route) ? 'LIVE_READ_ONLY' : 'SYNTHETIC_ONLY';
-const connection = (r:ConnectionRow):SourceConnection => ({id:r.id,workspaceId:r.workspace_id,provider:r.provider,route:r.route,pageId:r.page_id,status:r.status,health:connectionHealth(r.route)});
+function connection(r: ConnectionRow): SourceConnection {
+  const health = classifySourceConnection(r.provider, r.route);
+  if (!health) throw new SourceIntegrationError('SOURCE_SCOPE_MISMATCH', 403);
+  return { id: r.id, workspaceId: r.workspace_id, provider: r.provider, route: r.route, pageId: r.page_id, status: r.status, health };
+}
 const receipt = (r:ReceiptRow, duplicate=false):SourceReceipt => ({receiptId:r.receipt_id,connectionId:r.connection_id,leadId:r.lead_id,envelopeId:r.envelope_id,disposition:duplicate?'receipt_duplicate':r.disposition,quarantineReason:r.quarantine_reason,verification:'UNVERIFIED',completeness:'UNKNOWN'});
 const fail = (code:string,status=409):never=>{throw new SourceIntegrationError(code,status);};
 const providerToNativeSystem = (provider?: SourceConnection['provider']) =>
@@ -23,6 +24,39 @@ const providerToNativeSystem = (provider?: SourceConnection['provider']) =>
 const nativeSystemToProvider = (system: string | null | undefined): SourceConnection['provider'] | null =>
   system === 'pancake' ? 'pancake' : system === 'meta' ? 'meta-page' : system === 'zalo-personal' ? 'zalo-personal' : system === 'zalo-oa' ? 'zalo-oa' : null;
 const uuid = (value:string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
+const pancakeInboxBinding = (connectorParam: number) => `
+  JOIN connector_credential cc ON cc.workspace_id=c.workspace_id AND cc.connection_id=c.id
+    AND cc.resource_id=c.page_id AND cc.connector_id=ANY($${connectorParam}::text[])
+    AND ((cc.connector_id='pancake-page-token-api' AND cc.auth_strategy='page-access-token')
+      OR (cc.connector_id='pancake-remote-mcp' AND cc.auth_strategy IN ('api-key', 'mcp-token')))
+    AND cc.state='active' AND cc.revoked_at IS NULL AND cc.ciphertext IS NOT NULL
+    AND (cc.expires_at IS NULL OR cc.expires_at > statement_timestamp())
+    AND 'read'=ANY(cc.allowed_capabilities) AND 'live'=ANY(cc.allowed_execution_modes)
+`;
+// Retained Inbox observations remain visible after token expiry or local pause.
+// Acquisition eligibility is enforced by pancakeInboxBinding above. Historical
+// reads use the durable connection/resource/connector relationship only.
+const retainedPancakeInboxBinding = (connectorParam: number) => `
+  JOIN connector_credential cc ON cc.workspace_id=c.workspace_id AND cc.connection_id=c.id
+    AND cc.resource_id=c.page_id AND cc.connector_id=ANY($${connectorParam}::text[])
+    AND ((cc.connector_id='pancake-page-token-api' AND cc.auth_strategy='page-access-token')
+      OR (cc.connector_id='pancake-remote-mcp' AND cc.auth_strategy IN ('api-key', 'mcp-token')))
+`;
+const activePancakeInboxConnection = "c.provider='pancake' AND c.route='pancake-page-api' AND c.status='active'";
+const retainedPancakeInboxConnection = "c.provider='pancake' AND c.route='pancake-page-api'";
+const scopedPancakeReceipts = (connectorParam: number) => `scoped_receipts AS NOT MATERIALIZED (
+  SELECT r.* FROM source_connection c ${retainedPancakeInboxBinding(connectorParam)}
+  JOIN source_receipt r ON r.workspace_id=c.workspace_id AND r.connection_id=c.id
+    AND r.native_system='pancake' AND r.page_id=c.page_id AND r.conversation_id IS NOT NULL
+  JOIN commercial_envelope bound ON bound.workspace_id=r.workspace_id AND bound.id=r.envelope_id
+    AND bound.connection=c.id::text AND bound.is_synthetic=false
+    AND bound.raw_payload #>> '{original,connector}' = ANY($${connectorParam}::text[])
+  WHERE c.workspace_id=$1 AND ${retainedPancakeInboxConnection}
+    AND r.observation->>'provider'=c.provider AND r.observation->>'route'=c.route
+    AND r.observation->>'accountId'=c.page_id
+    AND r.observation->>'sourceAuthority'='authorized_live_api'
+    AND r.observation->'synthetic'='false'::jsonb
+), `;
 async function audit(tx:SqlExecutor,ctx:AuthContext,id:string,event:string,value:unknown) {
   await tx.query(`INSERT INTO audit_record(entity_type,entity_id,workspace_id,actor,event_type,new_value) VALUES('source-integration',$1,$2,$3,$4,$5::jsonb)`,[id,ctx.workspaceId,ctx.userId,event,JSON.stringify(value)]);
 }
@@ -38,10 +72,11 @@ export class PgSourceIntegrationStore implements SourceIntegrationStore {
     return row?connection(row):null;
   }
   async createConnection(ctx:AuthContext,input:Pick<SourceConnection,'provider'|'route'|'pageId'>) {
+    const health = classifySourceConnection(input.provider, input.route);
+    if (!health) return fail('INPUT_INVALID',400);
     return this.db.withTransaction(async tx=>{
       const id=randomUUID();
       const rows=await tx.query<ConnectionRow>(`INSERT INTO source_connection(id,workspace_id,provider,route,page_id,status) VALUES($1,$2,$3,$4,$5,'active') RETURNING *`,[id,ctx.workspaceId,input.provider,input.route,input.pageId]);
-      const health=connectionHealth(input.route);
       await audit(tx,ctx,id,'source.connection.created',{provider:input.provider,route:input.route,health});
       return connection(rows.rows[0]);
     });
@@ -70,8 +105,12 @@ export class PgSourceIntegrationStore implements SourceIntegrationStore {
       if(!c)return fail('CONNECTION_NOT_FOUND',404);
       if(c.status!=='active')return fail('CONNECTION_REVOKED',403);
       if(c.provider!==o.provider || c.route!==o.route || c.page_id!==o.accountId)return fail('SOURCE_SCOPE_MISMATCH',403);
-      const isLiveConnection = LIVE_SOURCE_ROUTES.has(c.route);
-      if(isLiveConnection !== (!o.synthetic && o.sourceAuthority === 'authorized_live_api'))return fail('SOURCE_SCOPE_MISMATCH',403);
+      const health = classifySourceConnection(c.provider, c.route);
+      const synthetic = health === 'SYNTHETIC_ONLY' && isSyntheticConversationRoute(c.route)
+        && o.synthetic === true && o.sourceAuthority === 'synthetic_fixture';
+      const live = health === 'LIVE_READ_ONLY' && isLiveConversationRoute(c.route)
+        && o.synthetic === false && o.sourceAuthority === 'authorized_live_api';
+      if (!synthetic && !live) return fail('SOURCE_SCOPE_MISMATCH',403);
       const { observedAt: _observedAt, ...stableForDigest } = o;
       const serialized=canonicalizePayload(stableForDigest);
       const prior=(await tx.query<ReceiptRow>('SELECT * FROM source_receipt WHERE workspace_id=$1 AND connection_id=$2 AND receipt_id=$3',[ctx.workspaceId,c.id,o.receiptId])).rows[0];
@@ -171,7 +210,7 @@ export class PgSourceIntegrationStore implements SourceIntegrationStore {
   async recordConversationContextAccess(ctx: AuthContext, scope: { conversationId: string; connectionId: string; pageId: string | null; provider: string | null }, count: number): Promise<void> {
     await this.db.withTransaction(async tx => {
       const connection = await tx.query(
-        "SELECT id FROM source_connection WHERE workspace_id=$1 AND id=$2 AND status='active' FOR SHARE",
+        "SELECT id FROM source_connection WHERE workspace_id=$1 AND id=$2 FOR SHARE",
         [ctx.workspaceId, scope.connectionId],
       );
       if (!connection.rowCount) return fail('CONVERSATION_NOT_FOUND',404);
@@ -180,6 +219,30 @@ export class PgSourceIntegrationStore implements SourceIntegrationStore {
       });
     });
   }
+  async hasScopedPancakeInbox(workspaceId: string, connectors: readonly PancakeInboxConnector[]): Promise<boolean> {
+    const result = await this.db.query<{ available: boolean }>(`
+      SELECT EXISTS (SELECT 1 FROM source_connection c ${pancakeInboxBinding(2)}
+        WHERE c.workspace_id=$1 AND ${activePancakeInboxConnection}) AS available
+    `, [workspaceId, connectors]);
+    return result.rows[0]?.available === true;
+  }
+  async hasRetainedPancakeInbox(workspaceId: string, connectors: readonly PancakeInboxConnector[]): Promise<boolean> {
+    const result = await this.db.query<{ available: boolean }>(`SELECT EXISTS (
+      SELECT 1 FROM source_connection c ${retainedPancakeInboxBinding(2)}
+      JOIN source_receipt r ON r.workspace_id=c.workspace_id AND r.connection_id=c.id
+        AND r.native_system='pancake' AND r.page_id=c.page_id AND r.conversation_id IS NOT NULL
+      JOIN commercial_envelope e ON e.workspace_id=r.workspace_id AND e.id=r.envelope_id
+        AND e.connection=c.id::text AND e.is_synthetic=false
+        AND e.raw_payload #>> '{original,connector}' = ANY($2::text[])
+      WHERE c.workspace_id=$1 AND ${retainedPancakeInboxConnection}
+        AND r.observation->>'provider'=c.provider AND r.observation->>'route'=c.route
+        AND r.observation->>'accountId'=c.page_id
+        AND r.observation->>'sourceAuthority'='authorized_live_api'
+        AND r.observation->'synthetic'='false'::jsonb
+    ) AS available`, [workspaceId, connectors]);
+    return result.rows[0]?.available === true;
+  }
+
   async conversationPage(workspaceId:string,actorId:string,options:SourceConversationQuery={}):Promise<SourceConversationPage> {
     const limit=Math.min(Math.max(options.limit??20,1),100);
     const actorRole=options.actorRole;
@@ -187,10 +250,15 @@ export class PgSourceIntegrationStore implements SourceIntegrationStore {
     if(options.connectionId!==undefined&&!uuid(options.connectionId)) return fail('INPUT_INVALID',400);
     const nativeSystem=options.provider===undefined?undefined:providerToNativeSystem(options.provider);
     if(options.provider!==undefined&&nativeSystem===null) return fail('INPUT_INVALID',400);
-    const cursorScope=JSON.stringify([workspaceId,actorId,actorRole,options.conversationId??null,options.pageId??null,options.connectionId??null,options.provider??null]);
+    const scopedConnectors = options.scopedPancakeConnectors;
+    const cursorScope=JSON.stringify([workspaceId,actorId,actorRole,options.conversationId??null,options.pageId??null,options.connectionId??null,options.provider??null,
+      ...(scopedConnectors ? [scopedConnectors] : [])]);
     let position:null|{time:string;id:string}=null;
     if(options.cursor){try{const parsed=JSON.parse(Buffer.from(options.cursor,'base64url').toString('utf8'));if(parsed.scope!==cursorScope||typeof parsed.time!=='string'||typeof parsed.id!=='string')return fail('INPUT_INVALID',400);position=parsed;}catch{return fail('INPUT_INVALID',400);}}
     const args:any[]=[workspaceId,actorRole,actorId],where=['r.workspace_id=$1','r.conversation_id IS NOT NULL',`($2 IN ('admin','manager') OR ((l.owner_user_id=$3 OR EXISTS (SELECT 1 FROM pilot_work_item aw WHERE aw.workspace_id=r.workspace_id AND aw.lead_id=l.id AND aw.actor=$3 AND aw.status IN ('proposed','accepted','open','awaiting-external'))) AND (COALESCE(sl.action,'') <> 'link' OR origin_l.owner_user_id=$3 OR EXISTS (SELECT 1 FROM pilot_work_item ow WHERE ow.workspace_id=r.workspace_id AND ow.lead_id=origin_l.id AND ow.actor=$3 AND ow.status IN ('proposed','accepted','open','awaiting-external')))))`];
+    const receiptTable = scopedConnectors ? 'scoped_receipts' : 'source_receipt';
+    if (scopedConnectors) args.push(scopedConnectors);
+    const receiptScope = scopedConnectors ? scopedPancakeReceipts(args.length) : '';
     if(options.conversationId){args.push(options.conversationId);where.push(`r.conversation_id=$${args.length}`);}
     if(options.pageId){args.push(options.pageId);where.push(`r.page_id=$${args.length}`);}
     if(options.connectionId){args.push(options.connectionId);where.push(`r.connection_id=$${args.length}::uuid`);}
@@ -200,18 +268,20 @@ export class PgSourceIntegrationStore implements SourceIntegrationStore {
     const conversationLimitParam=args.length+1;args.push(limit+1);
     const messageHistoryLimit=100;
     const messageLimitParam=args.length+1;args.push(messageHistoryLimit+1);
-    const rows=await this.db.query<any>(`WITH keys AS (SELECT r.workspace_id,r.connection_id,r.native_system,r.page_id,r.conversation_id,min(r.created_at) sort_time,min(r.id::text)::uuid sort_id FROM source_receipt r JOIN source_connection c ON c.workspace_id=r.workspace_id AND c.id=r.connection_id AND c.status='active' LEFT JOIN LATERAL (SELECT effective_lead_id,action FROM source_episode_link sl0 WHERE sl0.workspace_id=r.workspace_id AND sl0.connection_id=r.connection_id AND sl0.receipt_id=r.receipt_id ORDER BY sl0.version DESC LIMIT 1) sl ON TRUE LEFT JOIN lead l ON l.workspace_id=r.workspace_id AND l.id=CASE WHEN sl.action='link' THEN sl.effective_lead_id ELSE r.lead_id END LEFT JOIN lead origin_l ON origin_l.workspace_id=r.workspace_id AND origin_l.id=r.lead_id WHERE ${baseWhere} GROUP BY r.workspace_id,r.connection_id,r.native_system,r.page_id,r.conversation_id), selected AS (SELECT * FROM keys k WHERE TRUE ${cursorWhere} ORDER BY k.sort_time,k.sort_id LIMIT $${conversationLimitParam}), ranked AS (SELECT k.sort_time,k.sort_id,to_char(k.sort_time AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS sort_time_cursor,r.id,r.receipt_id,r.connection_id,r.native_system,r.page_id,r.conversation_id,r.message_id,r.created_at,ROW_NUMBER() OVER (PARTITION BY r.workspace_id,r.connection_id,r.native_system,r.page_id,r.conversation_id ORDER BY r.created_at,r.id) AS message_rank,COALESCE(e.raw_payload->>'utterance',NULL) utterance,COALESCE(e.raw_payload->>'speaker','unknown') speaker FROM selected k JOIN source_receipt r ON r.workspace_id=k.workspace_id AND r.connection_id=k.connection_id AND r.native_system IS NOT DISTINCT FROM k.native_system AND r.page_id IS NOT DISTINCT FROM k.page_id AND r.conversation_id=k.conversation_id LEFT JOIN LATERAL (SELECT effective_lead_id,action FROM source_episode_link sl1 WHERE sl1.workspace_id=r.workspace_id AND sl1.connection_id=r.connection_id AND sl1.receipt_id=r.receipt_id ORDER BY sl1.version DESC LIMIT 1) sl1 ON TRUE LEFT JOIN lead l ON l.workspace_id=r.workspace_id AND l.id=CASE WHEN sl1.action='link' THEN sl1.effective_lead_id ELSE r.lead_id END LEFT JOIN lead origin_l ON origin_l.workspace_id=r.workspace_id AND origin_l.id=r.lead_id LEFT JOIN commercial_envelope e ON e.id=r.envelope_id AND e.workspace_id=r.workspace_id WHERE ($2 IN ('admin','manager') OR ((l.owner_user_id=$3 OR EXISTS (SELECT 1 FROM pilot_work_item aw WHERE aw.workspace_id=r.workspace_id AND aw.lead_id=l.id AND aw.actor=$3 AND aw.status IN ('proposed','accepted','open','awaiting-external'))) AND (COALESCE(sl1.action,'') <> 'link' OR origin_l.owner_user_id=$3 OR EXISTS (SELECT 1 FROM pilot_work_item ow WHERE ow.workspace_id=r.workspace_id AND ow.lead_id=origin_l.id AND ow.actor=$3 AND ow.status IN ('proposed','accepted','open','awaiting-external'))))) ) SELECT * FROM ranked WHERE message_rank <= $${messageLimitParam} ORDER BY sort_time,sort_id,created_at,id`,args);
+    const historicalLifecycleScope = scopedConnectors ? '' : " AND c.status='active'";
+    const rows=await this.db.query<any>(`WITH ${receiptScope}keys AS (SELECT r.workspace_id,r.connection_id,r.native_system,r.page_id,r.conversation_id,min(r.created_at) sort_time,min(r.id::text)::uuid sort_id FROM ${receiptTable} r JOIN source_connection c ON c.workspace_id=r.workspace_id AND c.id=r.connection_id${historicalLifecycleScope} LEFT JOIN LATERAL (SELECT effective_lead_id,action FROM source_episode_link sl0 WHERE sl0.workspace_id=r.workspace_id AND sl0.connection_id=r.connection_id AND sl0.receipt_id=r.receipt_id ORDER BY sl0.version DESC LIMIT 1) sl ON TRUE LEFT JOIN lead l ON l.workspace_id=r.workspace_id AND l.id=CASE WHEN sl.action='link' THEN sl.effective_lead_id ELSE r.lead_id END LEFT JOIN lead origin_l ON origin_l.workspace_id=r.workspace_id AND origin_l.id=r.lead_id WHERE ${baseWhere} GROUP BY r.workspace_id,r.connection_id,r.native_system,r.page_id,r.conversation_id), selected AS (SELECT * FROM keys k WHERE TRUE ${cursorWhere} ORDER BY k.sort_time,k.sort_id LIMIT $${conversationLimitParam}), ranked AS (SELECT k.sort_time,k.sort_id,to_char(k.sort_time AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS sort_time_cursor,r.id,r.receipt_id,r.connection_id,r.native_system,r.page_id,r.conversation_id,r.message_id,r.created_at,ROW_NUMBER() OVER (PARTITION BY r.workspace_id,r.connection_id,r.native_system,r.page_id,r.conversation_id ORDER BY r.created_at,r.id) AS message_rank,COALESCE(e.raw_payload->>'utterance',NULL) utterance,COALESCE(e.raw_payload->>'speaker','unknown') speaker FROM selected k JOIN ${receiptTable} r ON r.workspace_id=k.workspace_id AND r.connection_id=k.connection_id AND r.native_system IS NOT DISTINCT FROM k.native_system AND r.page_id IS NOT DISTINCT FROM k.page_id AND r.conversation_id=k.conversation_id LEFT JOIN LATERAL (SELECT effective_lead_id,action FROM source_episode_link sl1 WHERE sl1.workspace_id=r.workspace_id AND sl1.connection_id=r.connection_id AND sl1.receipt_id=r.receipt_id ORDER BY sl1.version DESC LIMIT 1) sl1 ON TRUE LEFT JOIN lead l ON l.workspace_id=r.workspace_id AND l.id=CASE WHEN sl1.action='link' THEN sl1.effective_lead_id ELSE r.lead_id END LEFT JOIN lead origin_l ON origin_l.workspace_id=r.workspace_id AND origin_l.id=r.lead_id LEFT JOIN commercial_envelope e ON e.id=r.envelope_id AND e.workspace_id=r.workspace_id WHERE ($2 IN ('admin','manager') OR ((l.owner_user_id=$3 OR EXISTS (SELECT 1 FROM pilot_work_item aw WHERE aw.workspace_id=r.workspace_id AND aw.lead_id=l.id AND aw.actor=$3 AND aw.status IN ('proposed','accepted','open','awaiting-external'))) AND (COALESCE(sl1.action,'') <> 'link' OR origin_l.owner_user_id=$3 OR EXISTS (SELECT 1 FROM pilot_work_item ow WHERE ow.workspace_id=r.workspace_id AND ow.lead_id=origin_l.id AND ow.actor=$3 AND ow.status IN ('proposed','accepted','open','awaiting-external'))))) ) SELECT * FROM ranked WHERE message_rank <= $${messageLimitParam} ORDER BY sort_time,sort_id,created_at,id`,args);
     const grouped=new Map<string,any>();for(const row of rows.rows){const id=String(row.conversation_id),connectionId=String(row.connection_id),canonicalId=JSON.stringify([workspaceId,connectionId,row.native_system??null,row.page_id??null,id]);let group=grouped.get(canonicalId);if(!group){group={_sortTime:String(row.sort_time_cursor),_sortId:String(row.sort_id),canonicalId,conversationId:id,connectionId,pageId:row.page_id??null,provider:nativeSystemToProvider(row.native_system),messages:[],_messageHistoryTruncated:false};grouped.set(canonicalId,group);}if(Number(row.message_rank)>messageHistoryLimit){group._messageHistoryTruncated=true;}else{group.messages.push({messageId:row.message_id??null,conversationId:id,pageId:row.page_id??null,observedAt:new Date(row.created_at).toISOString(),utterance:row.utterance??null,speaker:row.speaker,receiptId:row.receipt_id,verification:'UNVERIFIED',completeness:'UNKNOWN'});}}
     const groups=[...grouped.values()],visible=groups.slice(0,limit),cursorGroup=visible.at(-1);
     // Resolve only currently authorized Lead associations for the visible conversations.
     // The query applies the same workspace, active-connection and Lead policy before
     // returning identifiers, so inaccessible origin/effective Leads never reach the UI.
     for (const group of visible) {
-      const assoc=await this.db.query<{lead_id:string;display_name:string;status:string}>(`WITH latest AS (
+      const associationScope = scopedConnectors ? scopedPancakeReceipts(8) : '';
+      const assoc=await this.db.query<{lead_id:string;display_name:string;status:string}>(`WITH ${associationScope}latest AS (
         SELECT DISTINCT ON (workspace_id,connection_id,receipt_id) workspace_id,connection_id,receipt_id,effective_lead_id,action
         FROM source_episode_link WHERE workspace_id=$1 ORDER BY workspace_id,connection_id,receipt_id,version DESC
       ) SELECT DISTINCT ON (l.id) l.id::text AS lead_id,l.display_name,l.status
-        FROM source_receipt r JOIN source_connection c ON c.workspace_id=r.workspace_id AND c.id=r.connection_id AND c.status='active'
+        FROM ${receiptTable} r JOIN source_connection c ON c.workspace_id=r.workspace_id AND c.id=r.connection_id
         LEFT JOIN latest sl ON sl.workspace_id=r.workspace_id AND sl.connection_id=r.connection_id AND sl.receipt_id=r.receipt_id
         JOIN lead l ON l.workspace_id=r.workspace_id AND l.id=COALESCE(sl.effective_lead_id,r.lead_id)
         JOIN lead origin_l ON origin_l.workspace_id=r.workspace_id AND origin_l.id=r.lead_id
@@ -223,7 +293,7 @@ export class PgSourceIntegrationStore implements SourceIntegrationStore {
               AND aw.status IN ('proposed','accepted','open','awaiting-external'))) AND (COALESCE(sl.action,'') <> 'link' OR origin_l.owner_user_id=$7 OR EXISTS (
             SELECT 1 FROM pilot_work_item ow WHERE ow.workspace_id=r.workspace_id AND ow.lead_id=origin_l.id AND ow.actor=$7
               AND ow.status IN ('proposed','accepted','open','awaiting-external')))))
-      ORDER BY l.id,l.display_name`,[workspaceId,group.connectionId,group.conversationId,providerToNativeSystem(group.provider),group.pageId,actorRole,actorId]);
+      ORDER BY l.id,l.display_name`,[workspaceId,group.connectionId,group.conversationId,providerToNativeSystem(group.provider),group.pageId,actorRole,actorId,...(scopedConnectors ? [scopedConnectors] : [])]);
       const associatedLeads=assoc.rows.map(row=>({leadId:row.lead_id,displayName:row.display_name,status:row.status}));
       group.associatedLeads=associatedLeads;
       group.associationState=associatedLeads.length?'known':'none';

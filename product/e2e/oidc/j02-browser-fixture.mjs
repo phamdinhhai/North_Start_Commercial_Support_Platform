@@ -44,7 +44,7 @@ export async function startJ02BrowserFixture(appSecret, contactEmail) {
     { workspaceId, pageId, connectionId: formConnectionId, accountId: pageId, providerSurface: 'meta-lead-forms', target: { formId: 'fixture-' + formId } },
   ];
   Object.assign(process.env, {
-    APP_MODE: 'test', AIL_RESEARCH_ENABLED: 'true', HYBRID_FIXTURE_ENABLED: 'true', DISTRIBUTION_ENABLED: 'true',
+    APP_MODE: 'test', AIL_RESEARCH_ENABLED: 'true', HYBRID_FIXTURE_ENABLED: 'true', DISTRIBUTION_ENABLED: 'true', DISTRIBUTION_ALLOWED_WORKSPACES: workspaceId,
     AIL_SIGNING_SECRET: randomBytes(32).toString('hex'), AIL_SCOPE_ALLOWLIST: JSON.stringify(bindings),
     META_LEAD_ADS_FIXTURES_JSON: JSON.stringify(bindings.map(({ connectionId, accountId: bindingAccount }) => ({
       workspaceId, pageId, connectionId, accountId: bindingAccount, formId, baseUrl, accessToken, appSecret, expiresAt: '2099-01-01T00:00:00Z',

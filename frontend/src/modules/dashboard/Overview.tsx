@@ -1,16 +1,23 @@
 import { useEffect, useState } from 'react';
 import {
-  Activity, ArrowUpRight, BarChart3, BookOpen, Clock, ContactRound,
-  KanbanSquare, ListChecks, MessagesSquare, Plug, ShieldCheck, UserPlus, Users,
+  AlertTriangle, ArrowUpRight, BarChart3, BookOpen, ContactRound,
+  KanbanSquare, ListChecks, MessagesSquare, Plug, UserPlus, Users,
 } from 'lucide-react';
 import { Link } from 'react-router';
 import { HttpError } from 'ra-core';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { ErrorNotice, PageTitle, StatusBadge, useRemote } from '@/app/shared';
-import { northStart, roleLabel, subjectLabel, useSession, workspaceClassification, type LeadRecord } from '@/providers/north-start';
+import { ErrorNotice, useRemote } from '@/app/shared';
+import { MetricStrip, PageHeader, StatusChip, type MetricStripItem } from '@/design-system/components';
+import {
+  formatLeadStatus,
+  formatRoleLabel,
+  formatUnavailableState,
+  stripInlineUuid,
+} from '@/design-system/terminology';
+import { northStart, useSession, workspaceClassification, type LeadRecord } from '@/providers/north-start';
 import type { DashboardSummaryResponse } from '@/api/crm-types';
+import { ManagerOperationalCockpit } from './ManagerOperationalCockpit';
 
 type DashboardWindow = '7d' | '30d' | 'all';
 
@@ -34,12 +41,12 @@ function personaActions(role?: string): readonly QuickAction[] {
         { to: '/leads/create', label: 'Tiếp nhận Lead & CSV', hint: 'Nhập khách tiềm năng mới hoặc tải danh sách CSV', icon: UserPlus },
         { to: '/knowledge', label: 'Kho tri thức phê duyệt', hint: 'Quản lý sản phẩm, bảng giá & quy trình tư vấn', icon: BookOpen },
         { to: '/customers', label: 'Khách hàng 360', hint: 'Liên kết hồ sơ đa kênh có kiểm chứng, không tự gộp', icon: ContactRound },
-        { to: '/reports', label: 'Ngoại lệ & Báo cáo', hint: 'Giám sát SLA, nghĩa vụ phản hồi & chất lượng dữ liệu', icon: BarChart3 },
+        { to: '/reports', label: 'Báo cáo & Ngoại lệ', hint: 'Theo dõi chuyển đổi phễu, SLA & chất lượng dữ liệu', icon: BarChart3 },
       ];
     case 'manager':
       return [
         { to: '/pipeline', label: 'Tiến độ bán hàng', hint: 'Theo dõi các giai đoạn cơ hội kinh doanh', icon: KanbanSquare },
-        { to: '/reports', label: 'Ngoại lệ quản lý', hint: 'Rà soát quá hạn, SLA & đề xuất phân bổ', icon: BarChart3 },
+        { to: '/reports', label: 'Báo cáo & Ngoại lệ', hint: 'Rà soát phễu thương mại, quá hạn & phân bổ', icon: BarChart3 },
         { to: '/leads/create', label: 'Tiếp nhận Lead / CSV', hint: 'Nhập danh sách khách tiềm năng từ sự kiện & đối tác', icon: UserPlus },
         { to: '/inbox', label: 'Hộp thư đa kênh', hint: 'Giám sát hội thoại & nghĩa vụ phản hồi', icon: MessagesSquare },
         { to: '/knowledge', label: 'Phê duyệt tri thức', hint: 'Duyệt tài liệu tư vấn & chính sách bán hàng', icon: BookOpen },
@@ -49,14 +56,13 @@ function personaActions(role?: string): readonly QuickAction[] {
         { to: '/inbox', label: 'Hộp thư đa kênh', hint: 'Đọc hội thoại & tạo Lead trực tiếp từ tin nhắn', icon: MessagesSquare },
         { to: '/leads/create', label: 'Tiếp nhận khách tiềm năng', hint: 'Ghi nhận nhu cầu tư vấn & tạo cơ hội mới', icon: UserPlus },
         { to: '/pipeline', label: 'Tiến độ bán hàng', hint: 'Cập nhật giai đoạn tư vấn & tiến độ cơ hội', icon: KanbanSquare },
-        { to: '/tasks', label: 'Công việc & Theo dõi', hint: 'Xử lý việc đến hạn hôm nay & bàn giao', icon: ListChecks },
+        { to: '/tasks', label: 'Trung tâm công việc', hint: 'Xử lý việc đến hạn hôm nay & bàn giao', icon: ListChecks },
         { to: '/customers', label: 'Khách hàng 360', hint: 'Xem hồ sơ khách hàng liên kết đa kênh', icon: ContactRound },
       ];
     default:
       return [
         { to: '/leads', label: 'Danh sách khách tiềm năng', hint: 'Xem hồ sơ trong phạm vi được cấp quyền', icon: Users },
-        { to: '/pipeline', label: 'Tiến độ bán hàng', hint: 'Quan sát tiến độ cơ hội ở chế độ chỉ đọc', icon: KanbanSquare },
-        { to: '/inbox', label: 'Hộp thư chỉ đọc', hint: 'Xem ngữ cảnh hội thoại được bảo vệ', icon: MessagesSquare },
+        { to: '/ads', label: 'Quảng cáo & Chiến dịch', hint: 'Theo dõi hiệu quả chiến dịch ở chế độ chỉ đọc', icon: KanbanSquare },
         { to: '/knowledge', label: 'Kho tri thức', hint: 'Tra cứu tài liệu sản phẩm & quy trình', icon: BookOpen },
       ];
   }
@@ -68,13 +74,40 @@ const WINDOW_LABELS: ReadonlyArray<readonly [DashboardWindow, string]> = [
   ['all', 'Toàn bộ'],
 ];
 
+function formatSyncHealthHint(integrations: DashboardSummaryResponse['integrations']): string {
+  if (!integrations) return 'Chưa có thông tin kết nối nguồn ngoài';
+  const active = integrations.activeConnections;
+  if (active === 0 || active === undefined) {
+    return 'Kết nối Pancake, Meta hoặc TikTok để đồng bộ hội thoại';
+  }
+  const rawStatus = integrations.syncHealthStatus?.trim();
+  if (rawStatus && rawStatus.toUpperCase() !== 'UNKNOWN') {
+    const lower = rawStatus.toLowerCase();
+    if (lower === 'healthy' || lower === 'ok') return 'Các luồng đồng bộ đang hoạt động ổn định';
+    if (lower === 'degraded' || lower === 'warning') return 'Một số lịch đồng bộ cần kiểm tra';
+    return rawStatus;
+  }
+  if (typeof integrations.degradedSchedules === 'number' && integrations.degradedSchedules > 0) {
+    return `${integrations.degradedSchedules} lịch đồng bộ cần kiểm tra`;
+  }
+  if (typeof integrations.healthyStreams === 'number' && integrations.healthyStreams > 0) {
+    return `${integrations.healthyStreams} luồng đồng bộ ổn định`;
+  }
+  return 'Đã kết nối · Chờ cập nhật nhịp đồng bộ';
+}
+
 export function Overview() {
   const { session, generation } = useSession();
   const classification = workspaceClassification(session);
+  const workspaceId = session.context?.workspaceId ?? '';
+  const isAcceptanceWorkspace = workspaceId.startsWith('acceptance-');
   const role = session.context?.role;
+  const isManagerOrAdmin = role === 'admin' || role === 'manager';
 
   const [windowKey, setWindowKey] = useState<DashboardWindow>('30d');
-  const [summary, setSummary] = useState<DashboardSummaryResponse | null>(null);
+  const summaryKey = `${generation}:${classification}:${windowKey}`;
+  const [summaryResult, setSummaryResult] = useState<{ key: string; data: DashboardSummaryResponse } | null>(null);
+  const summary = summaryResult?.key === summaryKey ? summaryResult.data : null;
   const [summaryLoading, setSummaryLoading] = useState(true);
   const [summaryFallback, setSummaryFallback] = useState(false);
   const [summaryError, setSummaryError] = useState('');
@@ -82,7 +115,7 @@ export function Overview() {
   useEffect(() => {
     let alive = true;
     const controller = new AbortController();
-    setSummary(null);
+    setSummaryResult(null);
     setSummaryLoading(true);
     setSummaryFallback(false);
     setSummaryError('');
@@ -90,12 +123,12 @@ export function Overview() {
     const path = `/v1/dashboard/summary?classification=${encodeURIComponent(classification)}&window=${encodeURIComponent(windowKey)}`;
     northStart
       .request<DashboardSummaryResponse>(path, { signal: controller.signal, redirectOnForbidden: false })
-      .then(result => {
+      .then((result) => {
         if (!alive) return;
-        setSummary(result);
+        setSummaryResult({ key: summaryKey, data: result });
         setSummaryLoading(false);
       })
-      .catch(cause => {
+      .catch((cause) => {
         if (!alive) return;
         if (cause instanceof HttpError && cause.status === 404) {
           setSummaryFallback(true);
@@ -111,7 +144,7 @@ export function Overview() {
       alive = false;
       controller.abort();
     };
-  }, [classification, windowKey, generation]);
+  }, [classification, windowKey, summaryKey]);
 
   const fallbackQuery = '?classification=' + classification + '&limit=100';
   const leads = useRemote<{ items: LeadRecord[] }>(
@@ -119,9 +152,9 @@ export function Overview() {
   );
   const tasks = useRemote<{ items: WorkItem[] }>(summaryFallback ? '/v1/pilot/queue' + fallbackQuery : null);
 
-  const fallbackOpen = tasks.data?.items.filter(item => !['completed', 'cancelled', 'rescheduled'].includes(item.status));
+  const fallbackOpen = tasks.data?.items.filter((item) => !['completed', 'cancelled', 'rescheduled'].includes(item.status));
   const now = Date.now();
-  const fallbackOverdue = fallbackOpen?.filter(item => item.dueAt && Date.parse(item.dueAt) < now);
+  const fallbackOverdue = fallbackOpen?.filter((item) => item.dueAt && Date.parse(item.dueAt) < now);
 
   const leadsTotal = summary?.leads?.total ?? leads.data?.items.length;
   const leadsUnassigned = summary?.leads?.unassigned;
@@ -129,27 +162,120 @@ export function Overview() {
   const workDueToday = summary?.workItems?.dueToday;
   const workOverdue = summary?.workItems?.overdue ?? fallbackOverdue?.length;
   const workPendingAcceptance = summary?.workItems?.pendingAcceptance;
-  const attentionOpen = summary?.attention?.open;
-  const attentionOverdue = summary?.attention?.overdue ?? summary?.attention?.breaching;
+  const workExtras = summary?.workItems as { totalInWindow?: number; total?: number } | undefined;
+  const workTotalInWindow = workExtras?.totalInWindow ?? workExtras?.total ?? (summaryFallback ? tasks.data?.items.length : undefined);
+
+  const attentionEnabled = summary?.attentionAvailable !== false && summary?.attention !== undefined;
+  const attention = attentionEnabled ? summary?.attention : undefined;
+  const attentionOpen = attention?.openObligations ?? attention?.open;
+  const attentionOverdue = attention?.overdueObligations ?? attention?.overdue ?? attention?.breaching;
   const activeConnections = summary?.integrations?.activeConnections;
-  const syncHealthStatus = summary?.integrations?.syncHealthStatus ?? (
-    typeof summary?.integrations?.healthyStreams === 'number'
-      ? `${summary.integrations.healthyStreams} luồng ổn định`
-      : undefined
-  );
 
   const recentLeads = summary?.recentLeads ?? leads.data?.items.slice(0, 5) ?? [];
   const actions = personaActions(role);
   const isBusy = summaryLoading || (summaryFallback && (leads.loading || tasks.loading));
+  const windowLabel = WINDOW_LABELS.find(([k]) => k === windowKey)?.[1] ?? windowKey;
+  const greetingName = session.context?.displayName?.trim() || formatRoleLabel(role);
+
+  const workHintParts: string[] = [];
+  if (typeof workTotalInWindow === 'number') workHintParts.push(`Tổng trong kỳ: ${workTotalInWindow}`);
+  if (typeof workDueToday === 'number') workHintParts.push(`Hôm nay: ${workDueToday}`);
+  if (typeof workOverdue === 'number') workHintParts.push(`Quá hạn: ${workOverdue}`);
+  if (typeof workPendingAcceptance === 'number') workHintParts.push(`Chờ nhận: ${workPendingAcceptance}`);
+  const trackedWorkCount = (workDueToday ?? 0) + (workOverdue ?? 0) + (workPendingAcceptance ?? 0);
+  const unscheduledOrAlertOpen =
+    typeof workOpen === 'number' ? Math.max(0, workOpen - trackedWorkCount) : 0;
+  if (unscheduledOrAlertOpen > 0) {
+    workHintParts.push(`Không hạn / cảnh báo mở: ${unscheduledOrAlertOpen}`);
+  }
+  const workHint = workHintParts.length > 0
+    ? `${workHintParts.join(' · ')} (${windowLabel})`
+    : `Bao gồm đầu việc & cảnh báo đang mở (${windowLabel})`;
+
+  const attentionHint = attentionOpen === 0
+    ? (typeof activeConnections === 'number' && activeConnections > 0
+      ? 'Đã bật SLA · 0 nghĩa vụ phản hồi đang mở'
+      : 'Đã bật SLA · 0 nghĩa vụ (chưa có hội thoại nguồn ngoài)')
+    : attentionOverdue !== undefined
+      ? `Nghĩa vụ đang mở · Quá hạn SLA: ${attentionOverdue}`
+      : 'Đang theo dõi nghĩa vụ phản hồi';
+
+  // I-08 governance: unverified revenue ("Chưa xác định (UNKNOWN)" in canonical API) is surfaced honestly as
+  // formatUnavailableState('revenue_unknown') and is NEVER collapsed into zero.
+  const kpiItems: MetricStripItem[] = [
+    {
+      key: 'leads',
+      label: 'Khách tiềm năng',
+      value: isBusy ? '…' : (leadsTotal ?? <StatusChip label={formatUnavailableState('no_records')} tone="neutral" />),
+      hint: leadsUnassigned !== undefined
+        ? `Chưa phân công: ${leadsUnassigned}`
+        : formatUnavailableState('incomplete_data'),
+      tone: leadsUnassigned && leadsUnassigned > 0 ? 'warning' : 'neutral',
+      to: '/leads',
+    },
+    {
+      key: 'work-items',
+      label: 'Công việc đang mở',
+      value: isBusy ? '…' : (workOpen ?? <StatusChip label={formatUnavailableState('no_records')} tone="neutral" />),
+      hint: workHint,
+      tone: workOverdue && workOverdue > 0 ? 'danger' : workPendingAcceptance && workPendingAcceptance > 0 ? 'warning' : 'neutral',
+      to: role === 'viewer' ? undefined : '/tasks',
+    },
+    ...(attentionEnabled && attentionOpen !== undefined
+      ? [{
+          key: 'attention-sla',
+          label: 'Theo dõi SLA',
+          value: summaryLoading ? '…' : attentionOpen,
+          hint: attentionHint,
+          tone: (attentionOverdue && attentionOverdue > 0 ? 'danger' : attentionOpen === 0 ? 'neutral' : 'info') as MetricStripItem['tone'],
+          to: isManagerOrAdmin ? '/operations' : undefined,
+        }]
+      : []),
+    {
+      key: 'integrations',
+      label: 'Tích hợp & Đồng bộ',
+      value: summaryLoading
+        ? '…'
+        : typeof activeConnections === 'number' && activeConnections > 0
+          ? activeConnections
+          : <StatusChip label={formatUnavailableState('not_connected')} tone="neutral" />,
+      hint: formatSyncHealthHint(summary?.integrations),
+      tone: summary?.integrations?.degradedSchedules && summary.integrations.degradedSchedules > 0 ? 'warning' : 'neutral',
+      to: isManagerOrAdmin ? '/integrations' : undefined,
+    },
+    {
+      key: 'verified-revenue',
+      label: 'Doanh thu đã xác minh',
+      value: (
+        <span
+          data-testid="verified-revenue-kpi"
+          title="Chỉ ghi nhận khi có chứng từ thanh toán đã đối soát"
+          className="inline-flex items-center"
+        >
+          <StatusChip label={formatUnavailableState('revenue_unknown')} tone="info" />
+        </span>
+      ),
+      hint: 'Chỉ ghi nhận khi có chứng từ thanh toán đã đối soát',
+      tone: 'info',
+      to: role === 'admin' || role === 'manager' ? '/intelligence' : undefined,
+    },
+  ];
 
   return (
-    <div data-testid="overview-command-center">
-      <PageTitle
-        eyebrow={`Trung tâm điều hành · ${roleLabel(role)} · ${classification === 'real' ? 'Dữ liệu vận hành thật' : 'Môi trường giả lập'}`}
-        title={'Chào ' + subjectLabel(session)}
-        description="Theo dõi KPI tổng hợp từ máy chủ, nghĩa vụ phản hồi SLA, tình trạng tích hợp và lối tắt công việc theo vai trò."
-        action={
-          <div className="flex flex-wrap items-center gap-2">
+    <div className="space-y-5" data-testid="overview-command-center">
+      <PageHeader
+        eyebrow={`Trung tâm điều hành · ${formatRoleLabel(role)} · ${
+          isAcceptanceWorkspace
+            ? 'Không gian nghiệm thu · Có dữ liệu kiểm thử'
+            : classification === 'real'
+              ? 'Dữ liệu vận hành thật'
+              : 'Môi trường giả lập'
+        }`}
+        title={`Chào ${greetingName}`}
+        description="Tổng hợp chỉ số vận hành theo thời gian thực, các đầu việc ưu tiên và lối tắt thao tác theo vai trò."
+        meta={isAcceptanceWorkspace ? <StatusChip label="Không gian nghiệm thu · Có dữ liệu kiểm thử" tone="warning" /> : undefined}
+        actions={
+          <>
             <div className="flex rounded-lg border bg-card p-1" role="group" aria-label="Khung thời gian tổng hợp">
               {WINDOW_LABELS.map(([key, label]) => (
                 <Button
@@ -165,91 +291,76 @@ export function Overview() {
                 </Button>
               ))}
             </div>
-            <Button variant="outline" render={<Link to="/leads" />}>
-              Khách tiềm năng <ArrowUpRight />
+            <Button variant="outline" size="sm" render={<Link to="/leads" />}>
+              Khách tiềm năng <ArrowUpRight className="ml-1 size-3.5" />
             </Button>
-          </div>
+          </>
         }
       />
 
       <ErrorNotice message={summaryError || (summaryFallback ? (leads.error ?? tasks.error) : undefined)} />
 
-      <div className="mb-5 grid gap-4 sm:grid-cols-2 xl:grid-cols-5" data-testid="server-kpi-grid">
-        <Card className="shadow-panel">
-          <CardContent className="p-5">
-            <p className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground"><Users className="size-3.5" /> Khách tiềm năng</p>
-            <p className="mt-3 text-2xl font-semibold tabular-nums">{isBusy ? '…' : leadsTotal ?? 'UNKNOWN'}</p>
-            <p className="mt-1.5 text-xs text-muted-foreground">
-              Chưa phân công: {leadsUnassigned !== undefined ? leadsUnassigned : 'UNKNOWN'}
-            </p>
-          </CardContent>
-        </Card>
+      {isAcceptanceWorkspace && (
+        <div
+          data-testid="acceptance-workspace-notice"
+          className="flex items-start gap-2.5 rounded-lg border border-amber-300 bg-amber-50/90 px-3.5 py-2.5 text-xs leading-5 text-amber-950"
+        >
+          <AlertTriangle className="mt-0.5 size-4 shrink-0 text-amber-700" aria-hidden="true" />
+          <p>
+            <strong>Không gian nghiệm thu · Có dữ liệu kiểm thử</strong> — Các chỉ số trong không gian{' '}
+            <code className="rounded bg-amber-100/80 px-1 py-0.5 font-mono text-[11px]">{workspaceId}</code> phục vụ kiểm thử vận hành, không phải số liệu kinh doanh chính thức.
+          </p>
+        </div>
+      )}
 
-        <Card className="shadow-panel">
-          <CardContent className="p-5">
-            <p className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground"><ListChecks className="size-3.5" /> Công việc &amp; Theo dõi</p>
-            <p className="mt-3 text-2xl font-semibold tabular-nums">{isBusy ? '…' : workOpen ?? 'UNKNOWN'}</p>
-            <p className="mt-1.5 text-xs text-muted-foreground">
-              Hôm nay: {workDueToday ?? '—'} · Quá hạn: {workOverdue ?? '—'} · Chờ nhận: {workPendingAcceptance ?? '—'}
-            </p>
-          </CardContent>
-        </Card>
-
-        <Card className="shadow-panel">
-          <CardContent className="p-5">
-            <p className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground"><Clock className="size-3.5" /> Attention SLA</p>
-            <p className="mt-3 text-2xl font-semibold tabular-nums">{summaryLoading ? '…' : attentionOpen ?? 'UNKNOWN'}</p>
-            <p className="mt-1.5 text-xs text-muted-foreground">
-              Quá hạn SLA: {attentionOverdue !== undefined ? attentionOverdue : 'UNKNOWN'}
-            </p>
-          </CardContent>
-        </Card>
-
-        <Card className="shadow-panel">
-          <CardContent className="p-5">
-            <p className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground"><Activity className="size-3.5" /> Tích hợp & Đồng bộ</p>
-            <p className="mt-3 text-2xl font-semibold tabular-nums">{summaryLoading ? '…' : activeConnections ?? 'UNKNOWN'}</p>
-            <p className="mt-1.5 text-xs text-muted-foreground">
-              {syncHealthStatus ?? 'Sức khỏe đồng bộ: UNKNOWN'}
-            </p>
-          </CardContent>
-        </Card>
-
-        <Card className="border-teal-200 bg-teal-50/50 shadow-panel">
-          <CardContent className="p-5">
-            <p className="flex items-center gap-1.5 text-xs font-medium text-teal-900"><ShieldCheck className="size-3.5" /> Doanh thu đã xác minh</p>
-            <p className="mt-3 text-base font-semibold text-teal-950" data-testid="verified-revenue-kpi">Chưa xác định (UNKNOWN)</p>
-            <p className="mt-1.5 text-xs text-teal-900/80">Chỉ ghi nhận khi có chứng từ thanh toán đã đối soát.</p>
-          </CardContent>
-        </Card>
+      <div className="space-y-2.5" data-testid="server-kpi-grid">
+        <MetricStrip items={kpiItems} />
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
+          <p>
+            {summaryFallback
+              ? 'API tổng hợp máy chủ chưa khả dụng; đang hiển thị số liệu dự phòng từ tối đa 100 hồ sơ và 100 công việc.'
+              : typeof activeConnections === 'number' && activeConnections > 0
+                ? `Số liệu tổng hợp máy chủ (${windowLabel}) · ${activeConnections} kết nối nguồn ngoài đang hoạt động.`
+                : `Số liệu tổng hợp máy chủ (${windowLabel}) · Nguồn dữ liệu ngoài chưa kết nối.`}
+          </p>
+          {!summaryLoading && !attentionEnabled && (
+            <div className="flex items-center gap-2" data-testid="overview-sla-disabled-indicator">
+              <StatusChip label={formatUnavailableState('sla_disabled')} tone="neutral" dot={false} />
+              <span>(khác với trạng thái đã bật nhưng có 0 nghĩa vụ)</span>
+              {isManagerOrAdmin && (
+                <Link to="/operations" className="font-medium text-primary hover:underline">
+                  Cấu hình SLA
+                </Link>
+              )}
+            </div>
+          )}
+        </div>
       </div>
 
-      <p className="mb-6 text-xs text-muted-foreground">
-        {summaryFallback
-          ? 'API tổng hợp máy chủ chưa khả dụng (404); đang hiển thị số liệu dự phòng từ tối đa 100 hồ sơ và 100 công việc.'
-          : `Số liệu tổng hợp phía máy chủ cho khung thời gian ${WINDOW_LABELS.find(([k]) => k === windowKey)?.[1] ?? windowKey} · Độ đầy đủ nguồn bên ngoài: UNKNOWN.`}
-      </p>
+      {isManagerOrAdmin && (
+        <ManagerOperationalCockpit counts={summary?.managerCockpit} loading={summaryLoading} />
+      )}
 
-      <div className="mb-6" data-testid="persona-quick-actions">
-        <div className="mb-3 flex items-center justify-between gap-2">
-          <h2 className="text-sm font-semibold">Thao tác nhanh theo vai trò ({roleLabel(role)})</h2>
-          <Badge variant="outline">{role ?? 'member'}</Badge>
+      <div data-testid="persona-quick-actions">
+        <div className="mb-2.5 flex items-center justify-between gap-2">
+          <h2 className="text-sm font-semibold">Thao tác nhanh</h2>
+          <StatusChip label={formatRoleLabel(role)} tone="neutral" dot={false} />
         </div>
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
-          {actions.map(action => {
+          {actions.map((action) => {
             const Icon = action.icon;
             return (
               <Link
                 key={action.to}
                 to={action.to}
-                className="flex flex-col justify-between rounded-xl border bg-card p-4 transition hover:border-primary hover:bg-accent/40"
+                className="flex flex-col justify-between rounded-xl border border-border/80 bg-card p-3.5 transition hover:border-primary hover:bg-accent/40"
               >
                 <div>
-                  <Icon className="size-4 text-primary" />
-                  <p className="mt-2.5 text-sm font-semibold">{action.label}</p>
+                  <Icon className="size-4 text-primary" aria-hidden="true" />
+                  <p className="mt-2 text-sm font-semibold">{action.label}</p>
                   <p className="mt-1 text-xs leading-5 text-muted-foreground">{action.hint}</p>
                 </div>
-                <span className="mt-3 inline-flex items-center gap-1 text-xs font-medium text-primary">
+                <span className="mt-2.5 inline-flex items-center gap-1 text-xs font-medium text-primary">
                   Mở <ArrowUpRight className="size-3.5" />
                 </span>
               </Link>
@@ -258,19 +369,30 @@ export function Overview() {
         </div>
       </div>
 
-      <Card className="shadow-panel">
-        <CardHeader><CardTitle>Khách tiềm năng gần đây</CardTitle></CardHeader>
+      <Card className="border-border/80 shadow-panel">
+        <CardHeader className="pb-2">
+          <CardTitle className="text-base font-semibold">Khách tiềm năng gần đây</CardTitle>
+        </CardHeader>
         <CardContent>
           <div aria-live="polite" aria-atomic="true">
-            {leads.loading && !recentLeads.length && <p className="min-h-20 text-sm text-muted-foreground">Đang tải danh sách…</p>}
+            {leads.loading && !recentLeads.length && <p className="min-h-16 text-sm text-muted-foreground">Đang tải danh sách…</p>}
           </div>
-          {!leads.loading && recentLeads.length === 0 && <p className="py-4 text-sm text-muted-foreground">Chưa có khách tiềm năng trong phạm vi truy cập.</p>}
-          {recentLeads.slice(0, 5).map(lead => (
-            <Link key={lead.leadId} to={'/leads/' + encodeURIComponent(lead.leadId) + '/show'} className="flex flex-wrap items-center justify-between gap-2 border-b px-1 py-3 last:border-0">
-              <span className="break-words text-sm font-medium">{lead.displayName}</span>
-              <StatusBadge value={lead.status} />
-            </Link>
-          ))}
+          {!leads.loading && recentLeads.length === 0 && (
+            <p className="py-3 text-sm text-muted-foreground">Chưa có khách tiềm năng trong phạm vi truy cập.</p>
+          )}
+          {recentLeads.slice(0, 5).map((lead) => {
+            const status = formatLeadStatus(lead.status);
+            return (
+              <Link
+                key={lead.leadId}
+                to={'/leads/' + encodeURIComponent(lead.leadId) + '/show'}
+                className="flex flex-wrap items-center justify-between gap-2 border-b px-1 py-2.5 transition-colors hover:bg-muted/25 last:border-0"
+              >
+                <span className="break-words text-sm font-medium">{stripInlineUuid(lead.displayName) || lead.displayName}</span>
+                <StatusChip label={status.label} tone={status.tone} />
+              </Link>
+            );
+          })}
         </CardContent>
       </Card>
     </div>

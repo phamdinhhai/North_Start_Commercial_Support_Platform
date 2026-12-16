@@ -63,6 +63,7 @@ export interface WorkDbRow extends QueryResultRow {
   supersedes_work_id: string | null;
   actor: string;
   reason: string | null;
+  automation_occurrence_key?: string | null;
 }
 
 export interface EnvelopeDbRow extends QueryResultRow {
@@ -160,6 +161,7 @@ export function toWork(r: WorkDbRow): WorkItem {
     ...(r.supersedes_work_id !== null && { supersedesWorkId: r.supersedes_work_id }),
     actor: r.actor,
     ...(r.reason !== null && { reason: r.reason }),
+    ...(r.automation_occurrence_key != null && { automationOccurrenceKey: r.automation_occurrence_key }),
   };
 }
 

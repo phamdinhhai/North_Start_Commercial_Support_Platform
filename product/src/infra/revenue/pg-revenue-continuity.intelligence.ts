@@ -216,7 +216,7 @@ export async function queryRevenueIntelligence(
         WHERE workspace_id = $1
           AND order_id = ANY($2::uuid[])
           AND model_version = $3
-        ORDER BY order_id, computed_at DESC, id DESC`,
+        ORDER BY order_id, (revision_seq IS NULL) ASC, revision_seq DESC NULLS LAST, computed_at DESC, id DESC`,
       [query.workspaceId, orderIds, ATTRIBUTION_MODEL_VERSION],
     );
     for (const row of attrRes.rows) {
@@ -410,7 +410,7 @@ export async function queryRevenueIntelligence(
   const distinctOrderLeadIds = new Set<string>();
   let ordersCorroborated = 0;
   for (const order of enrichedOrders) {
-    distinctOrderLeadIds.add(order.leadId);
+    if (order.leadId) distinctOrderLeadIds.add(order.leadId);
     if (order.verifiedRevenueStatus !== 'CORROBORATED') continue;
     ordersCorroborated += 1;
 

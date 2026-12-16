@@ -1,5 +1,23 @@
 /** Wave 4 API contracts: AI Sales Copilot, Operations Center (Distribution, Attention SLA, Automation), and Revenue Intelligence. */
 
+import type {
+  CopilotGenerationMode,
+  CopilotModelTelemetry,
+  CopilotProfileFamily,
+} from './ai-automation-types';
+
+export type {
+  AutomationGovernedActionRecord,
+  AutomationGovernedActionStatus,
+  AutomationGovernedActionsListResponse,
+  AutomationSyncCompletedResponse,
+  CopilotCorrectionListResponse,
+  CopilotCorrectionRecord,
+  CopilotGenerationMode,
+  CopilotModelTelemetry,
+  CopilotProfileFamily,
+} from './ai-automation-types';
+
 export type EpistemicStatus = 'Confirmed' | 'Inferred' | 'Unknown';
 
 export type CopilotNeedField =
@@ -69,10 +87,9 @@ export interface CopilotSpeakerBreakdown {
   readonly total: number;
 }
 
-export type CopilotGenerationMode = 'DETERMINISTIC_RULES' | 'MODEL_ASSISTED';
-
 export interface CopilotAnalysisResponse {
   readonly mode: 'CONVERSATION_ANALYSIS' | 'LEAD_ANALYSIS';
+  readonly profileFamily?: CopilotProfileFamily;
   readonly generationMode?: CopilotGenerationMode;
   readonly subject: Readonly<Record<string, string | null>>;
   readonly summary: string;
@@ -86,6 +103,8 @@ export interface CopilotAnalysisResponse {
   readonly replyDraft: string | null;
   readonly handoffBrief: string;
   readonly sources: readonly CopilotKnowledgeSource[];
+  readonly modelTelemetry?: CopilotModelTelemetry | null;
+  readonly modelFallbackCode?: string | null;
   readonly review: 'REQUIRES_HUMAN_REVIEW';
   readonly autoSendForbidden: true;
   readonly completeness: 'UNKNOWN';

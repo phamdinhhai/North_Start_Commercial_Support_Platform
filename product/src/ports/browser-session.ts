@@ -2,6 +2,17 @@ import type { AuthContext } from './auth';
 import type { VerifiedInvitationIdentity } from './workspace-invitation';
 
 export type BrowserHeaders = Record<string, string | string[] | undefined>;
+export interface BrowserSessionIdentity {
+  readonly displayName?: string;
+  readonly workspaceName?: string;
+}
+export interface BrowserSessionIdentityResolver {
+  resolve(context: AuthContext): Promise<BrowserSessionIdentity | null>;
+}
+export interface BrowserSessionContext extends AuthContext {
+  readonly displayName?: string;
+  readonly workspaceName?: string;
+}
 export interface BrowserSessionView {
   readonly authenticated: boolean;
   readonly hasMembership?: boolean;
@@ -11,7 +22,7 @@ export interface BrowserSessionView {
   readonly loginAvailable: boolean;
   readonly ssoLogoutAvailable?: boolean;
   readonly devTokensAllowed?: boolean;
-  readonly context?: AuthContext;
+  readonly context?: BrowserSessionContext;
   readonly csrfToken?: string;
   readonly expiresAt?: string;
 }
@@ -72,6 +83,31 @@ export interface BrowserSessionPort {
   ): Promise<{ readonly cookies: readonly string[] } | null>;
 }
 export const BROWSER_SESSION = Symbol('BROWSER_SESSION');
+export const BROWSER_SESSION_IDENTITY_RESOLVER = Symbol('BROWSER_SESSION_IDENTITY_RESOLVER');
+
+const SESSION_LABEL_UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const SESSION_LABEL_CONTROL_RE = /[\u0000-\u001f\u007f]/;
+const SESSION_LABEL_TOKEN_RE = /^(?:Bearer\s+|eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+)/i;
+const SESSION_LABEL_MAX_LEN = 160;
+
+/**
+ * Sanitizes an authorized session display label (`displayName` or `workspaceName`).
+ * Never exposes email addresses, bearer/JWT tokens, control characters, or raw UUID subjects.
+ */
+export function sanitizeSessionLabel(
+  raw: unknown,
+  options: { readonly rejectUuid?: boolean } = {},
+): string | undefined {
+  if (typeof raw !== 'string') return undefined;
+  const trimmed = raw.trim();
+  if (trimmed.length === 0 || trimmed.length > SESSION_LABEL_MAX_LEN) return undefined;
+  if (SESSION_LABEL_CONTROL_RE.test(trimmed)) return undefined;
+  if (trimmed.includes('@')) return undefined;
+  if (SESSION_LABEL_TOKEN_RE.test(trimmed)) return undefined;
+  if (options.rejectUuid && SESSION_LABEL_UUID_RE.test(trimmed)) return undefined;
+  return trimmed;
+}
+
 export class BrowserSessionError extends Error {
   constructor(readonly code: string, readonly status: number = 400) { super(code); this.name = 'BrowserSessionError'; }
 }

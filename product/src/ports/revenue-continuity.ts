@@ -1,7 +1,10 @@
+import type { LineItemDraftInput } from '../domain/revenue/revenue-w1';
 import type {
   AttributionRecord,
+  ConvertQuoteResult,
   CorroboratePaymentResult,
   CrmPaymentEvidence,
+  CrmQuote,
   OrderSourceSystem,
   OrderWithPaymentsAndRevenue,
   PaymentEntryKind,
@@ -19,10 +22,17 @@ export type RevenueContinuityErrorCode =
   | 'INPUT_INVALID'
   | 'LEAD_NOT_FOUND'
   | 'LEAD_ACCESS_DENIED'
+  | 'CUSTOMER_NOT_FOUND'
+  | 'PRODUCT_NOT_FOUND'
+  | 'PRODUCT_INACTIVE'
   | 'ORDER_NOT_FOUND'
+  | 'ORDER_TERMINAL'
   | 'PAYMENT_NOT_FOUND'
   | 'PAYMENT_ALREADY_FINALIZED'
   | 'CURRENCY_MISMATCH'
+  | 'IDEMPOTENCY_CONFLICT'
+  | 'QUOTE_NOT_FOUND'
+  | 'QUOTE_STATE_INVALID'
   | 'REVENUE_STORAGE_UNAVAILABLE';
 
 export class RevenueContinuityError extends Error {
@@ -39,17 +49,24 @@ export class RevenueContinuityError extends Error {
 
 export interface ListOrdersStoreQuery {
   readonly leadId?: string;
+  readonly customerId?: string;
+  readonly authorizedSalesUserId?: string;
 }
 
 export interface CreateOrderStoreInput {
   readonly workspaceId: string;
-  readonly leadId: string;
+  readonly leadId: string | null;
   readonly dealId: string | null;
   readonly customerId: string | null;
   readonly externalOrderRef: string | null;
   readonly sourceSystem: OrderSourceSystem;
-  readonly grossAmountMinor: number;
-  readonly currency: string;
+  readonly grossAmountMinor?: number;
+  readonly currency?: string | null;
+  readonly discountMinor?: number;
+  readonly lines?: readonly LineItemDraftInput[];
+  readonly quoteId?: string | null;
+  readonly idempotencyKey?: string | null;
+  readonly requestFingerprint?: string | null;
   readonly notes: string | null;
   readonly actorId: string;
 }
@@ -63,6 +80,8 @@ export interface RecordPaymentStoreInput {
   readonly paymentMethod: PaymentMethod;
   readonly evidenceRef: string;
   readonly occurredAt: string | null;
+  readonly idempotencyKey?: string | null;
+  readonly requestFingerprint?: string | null;
   readonly actorId: string;
 }
 
@@ -81,7 +100,43 @@ export interface RevenueIntelligenceStoreQuery {
   readonly now?: Date;
 }
 
+export interface CustomerAccessInfo {
+  readonly customerId: string;
+  readonly createdBy: string;
+  readonly linkedLeadIds: readonly string[];
+  readonly dealLeadIds: readonly string[];
+}
+
+export interface ListQuotesStoreQuery {
+  readonly customerId?: string;
+  readonly leadId?: string;
+  readonly authorizedSalesUserId?: string;
+}
+
+export interface CreateQuoteStoreInput {
+  readonly workspaceId: string;
+  readonly customerId: string | null;
+  readonly leadId: string | null;
+  readonly dealId: string | null;
+  readonly quoteNumber: string | null;
+  readonly parentQuoteId: string | null;
+  readonly lines: readonly LineItemDraftInput[];
+  readonly discountMinor: number;
+  readonly currency: string | null;
+  readonly validUntil: string | null;
+  readonly notes: string | null;
+  readonly actorId: string;
+}
+
+export interface QuoteActionStoreInput {
+  readonly workspaceId: string;
+  readonly quoteId: string;
+  readonly actorId: string;
+}
+
 export interface RevenueContinuityStore {
+  readonly supportsScopedOrderList?: boolean;
+
   listOrders(
     workspaceId: string,
     query?: ListOrdersStoreQuery,
@@ -110,4 +165,27 @@ export interface RevenueContinuityStore {
   getRevenueIntelligence(
     query: RevenueIntelligenceStoreQuery,
   ): Promise<RevenueIntelligenceReport>;
+
+  getCustomerAccessInfo(
+    workspaceId: string,
+    customerId: string,
+  ): Promise<CustomerAccessInfo | null>;
+
+  listQuotes(
+    workspaceId: string,
+    query?: ListQuotesStoreQuery,
+  ): Promise<readonly CrmQuote[]>;
+
+  getQuote(
+    workspaceId: string,
+    quoteId: string,
+  ): Promise<CrmQuote | null>;
+
+  createQuote(input: CreateQuoteStoreInput): Promise<CrmQuote>;
+
+  issueQuote(input: QuoteActionStoreInput): Promise<CrmQuote>;
+
+  acceptQuote(input: QuoteActionStoreInput): Promise<CrmQuote>;
+
+  convertQuoteToOrder(input: QuoteActionStoreInput): Promise<ConvertQuoteResult>;
 }

@@ -31,6 +31,7 @@ import {
   MAX_KNOWLEDGE_TITLE_LEN,
   chunkKnowledgeText,
   rankLexicalChunks,
+  tokenizeLexical,
   uniqueQueryTerms,
   type KnowledgeApprovalStatus,
   type KnowledgeCategory,
@@ -53,6 +54,7 @@ import {
   type KnowledgeStore,
   type KnowledgeTombstoneResult,
 } from '../../ports/knowledge';
+import { expandVietnameseCommercialQuery, rankHybridKnowledgeHits } from './hybrid-retrieval-ranker';
 
 const READ_ROLES = new Set<AuthRole>(['admin', 'manager', 'sales', 'viewer']);
 const WRITE_ROLES = new Set<AuthRole>(['admin', 'manager']);
@@ -247,7 +249,8 @@ export class KnowledgeService {
     if (typeof category !== 'string' || !CATEGORY_SET.has(category)) {
       throw new KnowledgeError('INPUT_INVALID', 400);
     }
-    const approvalStatus = obj.approvalStatus === undefined ? 'approved' : obj.approvalStatus;
+    // GR02-G-04 (KB-01): Ingestion defaults strictly to 'draft' pending explicit authorized approval.
+    const approvalStatus = obj.approvalStatus === undefined ? 'draft' : obj.approvalStatus;
     if (typeof approvalStatus !== 'string' || !APPROVAL_STATUS_SET.has(approvalStatus)) {
       throw new KnowledgeError('INPUT_INVALID', 400);
     }
@@ -287,8 +290,19 @@ export class KnowledgeService {
     const actor = this.authorize(ctx, WRITE_ROLES);
     const now = this.clock();
     const input = this.parseIngest(body, now);
-    const chunks = chunkKnowledgeText(input.content);
-    if (chunks.length === 0) throw new KnowledgeError('INPUT_INVALID', 400);
+    const rawChunks = chunkKnowledgeText(input.content);
+    if (rawChunks.length === 0) throw new KnowledgeError('INPUT_INVALID', 400);
+    // Fold normalized title tokens into chunk 0 so SQL GIN pre-filter (`normalized_tokens && $terms`)
+    // matches Vietnamese/ASCII title-only queries without full-table scans (GR02-G-04 / KB-01).
+    const titleTokens = tokenizeLexical(input.title);
+    const chunks = rawChunks.map((chunk, idx) => {
+      if (idx !== 0 || titleTokens.length === 0) return chunk;
+      const seen = new Set(chunk.normalizedTokens);
+      const extra = titleTokens.filter((t) => !seen.has(t));
+      if (extra.length === 0) return chunk;
+      const merged = [...chunk.normalizedTokens, ...extra];
+      return { ...chunk, normalizedTokens: merged, tokenCount: merged.length };
+    });
 
     // ADR-009: keyed workspace HMAC-SHA256 digest over canonical revision payload.
     const digestPayload = JSON.stringify({
@@ -365,29 +379,35 @@ export class KnowledgeService {
     if (query.sourceKind !== undefined && !SOURCE_KIND_SET.has(query.sourceKind)) {
       throw new KnowledgeError('INPUT_INVALID', 400);
     }
+    if (query.isSynthetic !== undefined && typeof query.isSynthetic !== 'boolean') {
+      throw new KnowledgeError('INPUT_INVALID', 400);
+    }
     const limit = query.limit ?? 10;
     if (!Number.isInteger(limit) || limit < 1 || limit > 50) {
       throw new KnowledgeError('INPUT_INVALID', 400);
     }
     const trimmedQuery = query.query.trim();
-    const terms = uniqueQueryTerms(trimmedQuery);
+    const expandedQuery = expandVietnameseCommercialQuery(trimmedQuery);
+    const terms = uniqueQueryTerms(expandedQuery);
     const asOfIso = this.clock().toISOString();
     if (terms.length === 0) {
-      return {
-        query: trimmedQuery,
-        retrievalMode: KNOWLEDGE_RETRIEVAL_MODE,
-        asOf: asOfIso,
-        totalCandidates: 0,
-        hits: [],
-        completeness: 'UNKNOWN',
-      };
+      return { query: trimmedQuery, retrievalMode: KNOWLEDGE_RETRIEVAL_MODE, asOf: asOfIso, totalCandidates: 0, hits: [], completeness: 'UNKNOWN' };
     }
-
     const loaded = await this.store.loadActiveLexicalCandidates(actor.workspaceId, {
       ...(query.sourceKind ? { sourceKind: query.sourceKind } : {}),
+      ...(query.isSynthetic !== undefined ? { isSynthetic: query.isSynthetic } : {}),
+      queryTerms: terms,
       asOfIso,
     });
-    const hits = rankLexicalChunks(trimmedQuery, loaded.candidates, limit);
+    const lexicalHits = rankLexicalChunks(expandedQuery, loaded.candidates, Math.max(limit * 2, 10));
+    const hybrid = rankHybridKnowledgeHits({
+      query: trimmedQuery,
+      candidates: lexicalHits,
+      ...(query.isSynthetic !== undefined ? { expectedSynthetic: query.isSynthetic } : {}),
+      nowMs: Date.parse(loaded.asOf),
+      limit,
+    });
+    const hits = hybrid.hits.map((h) => ({ ...h.candidate, score: h.hybridScore > 0 ? h.hybridScore : h.candidate.score }));
     return {
       query: trimmedQuery,
       retrievalMode: KNOWLEDGE_RETRIEVAL_MODE,

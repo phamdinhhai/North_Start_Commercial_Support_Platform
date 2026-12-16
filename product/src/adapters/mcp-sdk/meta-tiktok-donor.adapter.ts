@@ -29,3 +29,5 @@ export function metaTikTokDonorAdapter(provider: 'meta-ads' | 'tiktok-ads', url:
     },
   };
 }
+
+export const TIKTOK_MCP_CAMPAIGN_REPORT_TOOL = 'read_tiktok_campaign_report';

@@ -16,14 +16,18 @@ import {
   formatAdsSyncNextAction,
   type AdsBridgePersistResult,
 } from './ads-connector-destination.bridge';
+import {
+  isMetaAuthErrorCode, isMetaRateLimitErrorCode, META_INSIGHTS_FIELDS, resolveMetaGraphApiVersion,
+} from './ads-protocol-helpers';
 import { AesGcmCredentialBroker, deriveCustodyKeyFromEnv } from './aes-gcm-credential-broker';
+import { discoverMetaGraphAdAccounts, type MetaGraphNormalizedAccount } from './meta-graph-hybrid';
+import { resolveScopedConnectorExecutionMode, type ScopedPilotReadOperation } from './provider-scoped-activation';
 
 export const META_SYSTEM_USER_CONNECTOR_SERVICE = Symbol('META_SYSTEM_USER_CONNECTOR_SERVICE');
 export const META_SYSTEM_USER_CONNECTOR_ID = 'meta-system-user-token';
 
 const DEFAULT_LIVE_BASE_URL = 'https://graph.facebook.com';
 const ALLOWED_LIVE_ORIGINS: ReadonlySet<string> = new Set([DEFAULT_LIVE_BASE_URL]);
-const META_GRAPH_VERSION = 'v21.0';
 const META_READ_SCOPES: readonly string[] = ['ads_read'];
 const UUID_RE = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const AD_ACCOUNT_NUMERIC_RE = /^\d{1,32}$/;
@@ -33,7 +37,7 @@ const DEFAULT_TIMEOUT_MS = 10_000;
 
 export type MetaSystemUserConnectorErrorCode =
   | 'UNAUTHORIZED' | 'FORBIDDEN' | 'INPUT_INVALID' | 'PROVIDER_EXECUTION_DISABLED'
-  | 'BASE_URL_NOT_ALLOWED' | 'TOKEN_VALIDATION_FAILED' | 'CONNECTION_NOT_FOUND'
+  | 'BASE_URL_NOT_ALLOWED' | 'TOKEN_VALIDATION_FAILED' | 'RATE_LIMITED' | 'CONNECTION_NOT_FOUND'
   | 'CONNECTION_REVOKED' | 'CREDENTIAL_REVOKED' | 'CREDENTIAL_VERSION_CONFLICT'
   | 'PROVIDER_UNAVAILABLE' | 'PROVIDER_RESPONSE_INVALID' | 'SOURCE_INTEGRATION_DISABLED';
 
@@ -48,12 +52,13 @@ export interface MetaGraphHttpResponse { readonly status: number; readonly ok: b
 export type MetaGraphHttpFetcher = (url: string, init: { readonly method: 'GET'; readonly headers: Record<string, string>; readonly redirect: 'error'; readonly signal?: AbortSignal }) => Promise<MetaGraphHttpResponse>;
 export interface LiveAdsBindingRecorder {
   bindReportingAccount(ctx: AuthContext, input: {
-    readonly connectionId: string; readonly provider: 'meta-ads'; readonly connectorId: string;
+    readonly connectionId: string; readonly provider: 'meta-ads' | 'tiktok-ads' | 'google-ads'; readonly connectorId: string;
     readonly accountScope: string; readonly credentialVersion: number;
     readonly executionMode: Exclude<ProviderExecutionMode, 'disabled'>;
   }): Promise<unknown>;
   revokeBinding?(ctx: AuthContext, connectionId: string): Promise<unknown>;
 }
+export interface DiscoverMetaSystemUserAccountsInput { readonly systemUserToken: string; readonly baseUrl?: string; }
 export interface ConnectMetaSystemUserInput { readonly adAccountId: string; readonly systemUserToken: string; readonly businessId?: string; readonly baseUrl?: string; }
 export interface RotateMetaSystemUserInput { readonly systemUserToken: string; readonly businessId?: string; readonly baseUrl?: string; readonly expectedVersion?: number; }
 export interface SyncMetaInsightsInput { readonly limit?: number; }
@@ -99,7 +104,8 @@ const SOURCE_ERROR_MAP: Readonly<Record<string, [MetaSystemUserConnectorErrorCod
 };
 const SYNC_ERROR_MAP: Readonly<Record<string, [IntegrationSyncError['code'], number]>> = {
   CREDENTIAL_REVOKED: ['REAUTHORIZATION_REQUIRED', 409], CONNECTION_REVOKED: ['REAUTHORIZATION_REQUIRED', 409],
-  TOKEN_VALIDATION_FAILED: ['REAUTHORIZATION_REQUIRED', 409], PROVIDER_EXECUTION_DISABLED: ['PROVIDER_EXECUTION_DISABLED', 403],
+  TOKEN_VALIDATION_FAILED: ['REAUTHORIZATION_REQUIRED', 409], RATE_LIMITED: ['SYNC_UNAVAILABLE', 429],
+  PROVIDER_EXECUTION_DISABLED: ['PROVIDER_EXECUTION_DISABLED', 403],
   UNAUTHORIZED: ['UNAUTHORIZED', 401], FORBIDDEN: ['FORBIDDEN', 403],
   CONNECTION_NOT_FOUND: ['CONNECTION_NOT_FOUND', 404], SOURCE_INTEGRATION_DISABLED: ['SOURCE_INTEGRATION_DISABLED', 404],
 };
@@ -158,9 +164,45 @@ export class MetaSystemUserConnectorService {
     this.destinationBridge = destinationBridge ?? new AdsConnectorDestinationBridge(null, null);
   }
 
+  async discoverAdAccounts(
+    ctx: AuthContext | null,
+    input: DiscoverMetaSystemUserAccountsInput,
+  ): Promise<{ readonly accounts: readonly MetaGraphNormalizedAccount[] }> {
+    const actor = this.requireAdmin(ctx);
+    const executionMode = this.requireExecutionMode(actor, ['discover']);
+    const token = this.validateToken(input?.systemUserToken);
+    const baseUrl = resolveAllowedMetaGraphBaseUrl(executionMode, input?.baseUrl);
+    try {
+      const accounts = await discoverMetaGraphAdAccounts(
+        token,
+        async (url, init) => {
+          const res = await this.fetcher(url, {
+            method: 'GET',
+            headers: (init.headers ?? {}) as Record<string, string>,
+            redirect: 'error',
+            signal: init.signal ?? undefined,
+          });
+          return { status: res.status, ok: res.ok, json: () => res.json() } as unknown as Response;
+        },
+        { baseUrl, timeoutMs: DEFAULT_TIMEOUT_MS, now: this.now },
+      );
+      return Object.freeze({ accounts });
+    } catch (err) {
+      if (err instanceof MetaSystemUserConnectorError) throw err;
+      const code = err && typeof err === 'object' && 'code' in err ? String((err as { code: unknown }).code) : '';
+      if (code === 'TOKEN_VALIDATION_FAILED') {
+        throw new MetaSystemUserConnectorError('TOKEN_VALIDATION_FAILED', 422, 'Meta Graph API rejected the System User token');
+      }
+      if (err && typeof err === 'object' && 'status' in err && (err as { status: unknown }).status === 429) {
+        throw new MetaSystemUserConnectorError('RATE_LIMITED', 429, 'Meta Graph API rate limit exceeded; retry later');
+      }
+      throw new MetaSystemUserConnectorError('PROVIDER_UNAVAILABLE', 502, err instanceof Error ? err.message : 'Meta Graph API discovery failed');
+    }
+  }
+
   async validateAndConnect(ctx: AuthContext | null, input: ConnectMetaSystemUserInput): Promise<MetaSystemUserConnectionResult> {
     const actor = this.requireAdmin(ctx);
-    const executionMode = this.requireExecutionMode();
+    const executionMode = this.requireExecutionMode(actor, ['validate', 'read']);
     const adAccountId = normalizeMetaAdAccountId(input?.adAccountId);
     const token = this.validateToken(input?.systemUserToken);
     const businessId = this.validateOptionalBusinessId(input?.businessId);
@@ -186,7 +228,7 @@ export class MetaSystemUserConnectorService {
 
   async rotateToken(ctx: AuthContext | null, connectionId: string, input: RotateMetaSystemUserInput): Promise<MetaSystemUserConnectionResult> {
     const actor = this.requireAdmin(ctx);
-    const executionMode = this.requireExecutionMode();
+    const executionMode = this.requireExecutionMode(actor, ['validate', 'read']);
     this.validateConnectionId(connectionId);
     const token = this.validateToken(input?.systemUserToken);
     if (input?.expectedVersion !== undefined && (!Number.isSafeInteger(input.expectedVersion) || input.expectedVersion < 1)) {
@@ -214,7 +256,7 @@ export class MetaSystemUserConnectorService {
 
   async revoke(ctx: AuthContext | null, connectionId: string): Promise<MetaSystemUserConnectionResult> {
     const actor = this.requireAdmin(ctx);
-    const executionMode = this.requireExecutionMode();
+    const executionMode = this.requireExecutionMode(actor, ['validate', 'read']);
     this.validateConnectionId(connectionId);
     const connection = await this.callSource(() => this.source.connection(actor, connectionId));
     if (connection.workspaceId !== actor.workspaceId || connection.provider !== 'meta-ads') {
@@ -233,7 +275,7 @@ export class MetaSystemUserConnectorService {
 
   async syncInsights(ctx: AuthContext | null, connectionId: string, input: SyncMetaInsightsInput = {}): Promise<MetaInsightsSyncResult> {
     const actor = this.requireAdmin(ctx);
-    const executionMode = this.requireExecutionMode();
+    const executionMode = this.requireExecutionMode(actor, ['sync']);
     this.validateConnectionId(connectionId);
     const limit = input.limit ?? 20;
     if (!Number.isSafeInteger(limit) || limit < 1 || limit > MAX_INSIGHTS_PER_SYNC) {
@@ -272,10 +314,10 @@ export class MetaSystemUserConnectorService {
   }
 
   private async fetchCampaignInsights(baseUrl: string, adAccountId: string, token: string, limit: number): Promise<unknown[]> {
-    const url = new URL(`/${META_GRAPH_VERSION}/${encodeURIComponent(adAccountId)}/insights`, baseUrl);
+    const url = new URL(`/${resolveMetaGraphApiVersion()}/${encodeURIComponent(adAccountId)}/insights`, baseUrl);
     url.searchParams.set('level', 'campaign');
     url.searchParams.set('time_increment', '1');
-    url.searchParams.set('fields', 'campaign_id,campaign_name,date_start,date_stop,account_currency,impressions,clicks,spend,reach,cpc,cpm,ctr');
+    url.searchParams.set('fields', META_INSIGHTS_FIELDS);
     url.searchParams.set('limit', String(limit));
     const payload = await this.executeBoundedGet(url.toString(), token);
     if (!isRecord(payload) || !Array.isArray(payload.data)) {
@@ -285,7 +327,7 @@ export class MetaSystemUserConnectorService {
   }
 
   private async fetchCampaignDiscovery(baseUrl: string, adAccountId: string, token: string, limit: number): Promise<unknown[]> {
-    const url = new URL(`/${META_GRAPH_VERSION}/${encodeURIComponent(adAccountId)}/campaigns`, baseUrl);
+    const url = new URL(`/${resolveMetaGraphApiVersion()}/${encodeURIComponent(adAccountId)}/campaigns`, baseUrl);
     url.searchParams.set('fields', 'id,name,status,effective_status,objective');
     url.searchParams.set('limit', String(limit));
     const payload = await this.executeBoundedGet(url.toString(), token);
@@ -296,7 +338,7 @@ export class MetaSystemUserConnectorService {
   }
 
   private async probeAdAccount(baseUrl: string, adAccountId: string, token: string): Promise<{ readonly name: string | null; readonly currency: string | null }> {
-    const url = new URL(`/${META_GRAPH_VERSION}/${encodeURIComponent(adAccountId)}`, baseUrl);
+    const url = new URL(`/${resolveMetaGraphApiVersion()}/${encodeURIComponent(adAccountId)}`, baseUrl);
     url.searchParams.set('fields', 'id,name,currency');
     const payload = await this.executeBoundedGet(url.toString(), token);
     if (!isRecord(payload) || typeof payload.id !== 'string' || !payload.id.trim()) {
@@ -321,14 +363,23 @@ export class MetaSystemUserConnectorService {
       });
     } catch { throw new MetaSystemUserConnectorError('PROVIDER_UNAVAILABLE', 502, 'Unable to reach Meta Graph endpoint'); }
     finally { clearTimeout(timer); }
-    if (response.status === 401 || response.status === 403) throw new MetaSystemUserConnectorError('TOKEN_VALIDATION_FAILED', 401, 'Meta Graph API rejected the System User token');
-    if (!response.ok) throw new MetaSystemUserConnectorError('PROVIDER_UNAVAILABLE', 502, `Meta Graph API returned HTTP ${response.status}`);
+    if (response.status === 429) throw new MetaSystemUserConnectorError('RATE_LIMITED', 429, 'Meta Graph API rate limit exceeded; retry later');
+    if (!response.ok) {
+      const errBody = await response.json().catch(() => null);
+      const errCode = isRecord(errBody) && isRecord(errBody.error) ? errBody.error.code : undefined;
+      if (isMetaRateLimitErrorCode(errCode)) throw new MetaSystemUserConnectorError('RATE_LIMITED', 429, 'Meta Graph API rate limit exceeded; retry later');
+      if (response.status === 401 || response.status === 403 || isMetaAuthErrorCode(errCode)) {
+        throw new MetaSystemUserConnectorError('TOKEN_VALIDATION_FAILED', 422, 'Meta Graph API rejected the System User token');
+      }
+      throw new MetaSystemUserConnectorError('PROVIDER_UNAVAILABLE', 502, `Meta Graph API returned HTTP ${response.status}`);
+    }
     let payload: unknown;
     try { payload = await response.json(); } catch { throw new MetaSystemUserConnectorError('PROVIDER_RESPONSE_INVALID', 502, 'Invalid JSON from Meta Graph API'); }
     if (JSON.stringify(payload).includes(token)) throw new MetaSystemUserConnectorError('PROVIDER_RESPONSE_INVALID', 502, 'Provider response failed safety check');
     if (isRecord(payload) && isRecord(payload.error)) {
       const code = payload.error.code;
-      if (code === 190 || code === 10 || code === 200) throw new MetaSystemUserConnectorError('TOKEN_VALIDATION_FAILED', 401, 'Meta Graph API authentication/permission error');
+      if (isMetaRateLimitErrorCode(code)) throw new MetaSystemUserConnectorError('RATE_LIMITED', 429, 'Meta Graph API rate limit exceeded; retry later');
+      if (isMetaAuthErrorCode(code)) throw new MetaSystemUserConnectorError('TOKEN_VALIDATION_FAILED', 422, 'Meta Graph API authentication/permission error');
       throw new MetaSystemUserConnectorError('PROVIDER_RESPONSE_INVALID', 502, 'Meta Graph API returned an error payload');
     }
     return payload;
@@ -339,11 +390,11 @@ export class MetaSystemUserConnectorService {
     if (ctx.isDemo || ctx.role !== 'admin') throw new MetaSystemUserConnectorError('FORBIDDEN', 403);
     return ctx;
   }
-  private requireExecutionMode(): Exclude<ProviderExecutionMode, 'disabled'> {
+  private requireExecutionMode(actor: AuthContext, operations: readonly ScopedPilotReadOperation[]): Exclude<ProviderExecutionMode, 'disabled'> {
     try {
-      const runtime = this.resolveRuntime();
-      if (runtime.providerExecutionMode === 'disabled') throw new MetaSystemUserConnectorError('PROVIDER_EXECUTION_DISABLED', 403, 'Provider execution is disabled');
-      return runtime.providerExecutionMode;
+      const resolved = resolveScopedConnectorExecutionMode(this.resolveRuntime(), { workspaceId: actor.workspaceId, connectorId: META_SYSTEM_USER_CONNECTOR_ID, operations, now: this.now() });
+      if (!resolved) throw new MetaSystemUserConnectorError('PROVIDER_EXECUTION_DISABLED', 403, 'Provider execution is disabled');
+      return resolved;
     } catch (error) {
       if (error instanceof MetaSystemUserConnectorError) throw error;
       throw new MetaSystemUserConnectorError('PROVIDER_EXECUTION_DISABLED', 403, 'Runtime classification failed closed');

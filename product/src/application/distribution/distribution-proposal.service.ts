@@ -22,6 +22,7 @@ import {
 } from './distribution-lifecycle.helpers';
 import {
   DEFAULT_DISTRIBUTION_FEATURE_CONFIG,
+  distributionEnabledForWorkspace,
   type CandidateRuntimeState,
   type DistributionFeatureConfig,
   type DistributionLeadSnapshot,
@@ -149,7 +150,7 @@ export class DistributionProposalService {
   }
 
   async propose(command: ProposeDistributionCommand): Promise<DistributionOutcome> {
-    if (!this.config.enabled) {
+    if (!distributionEnabledForWorkspace(this.config, command.workspaceId)) {
       return {
         kind: 'refused',
         code: 'DISTRIBUTION_DISABLED',

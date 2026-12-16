@@ -9,7 +9,7 @@ import { mkdirSync } from 'node:fs';
 import { chromium, expect } from '@playwright/test';
 import { Client } from 'pg';
 import { validateRootDatabase } from '../../scripts/hybrid-browser/durable-e2e-policy.mjs';
-import { acquireManagedAds, assertAdsAvailabilityStates, assertManagedAdsRows, readManagedAds, reportingFixtures, serveManagedAds } from './managed-ads.browser.mjs';
+import { acquireManagedAds, adsMetricCell, assertAdsAvailabilityStates, assertManagedAdsRows, readManagedAds, reportingFixtures, serveManagedAds } from './managed-ads.browser.mjs';
 import { verifyKnowledgeBrowser } from './knowledge.browser.mjs';
 import { serveMetaFormBrowserFixture, verifyMetaBrowserContext } from './meta-context.browser.mjs';
 import { startGoogleAdsDonor, verifyGoogleAdsDonor, verifyGoogleAdsDonorDenied,
@@ -226,6 +226,9 @@ async function openIntegrations(page, account) {
   await expect(page.locator('#session-status')).toHaveText('Signed in.');
   await page.goto(web + '/v1/app/');
   await page.locator('a[href*=integrations]').first().click();
+  const syncTab = page.getByRole('tab', { name: /Lịch sử đồng bộ/i });
+  await syncTab.waitFor({ timeout: 10000 });
+  await syncTab.click();
   const diagnostics = page.locator('summary', { hasText: 'Chẩn đoán & Công cụ môi trường cách ly' });
   await diagnostics.first().waitFor({ timeout: 10000 });
   await diagnostics.first().click();
@@ -320,7 +323,9 @@ try {
   const googleRow = page.getByTestId('ads-reporting').getByRole('row')
     .filter({ hasText: 'customers/9999999999/campaigns/111' });
   await expect(googleRow).toContainText('Browser Durable Campaign');
-  await expect(googleRow.getByRole('cell', { name: 'Chưa có dữ liệu', exact: true })).toBeVisible();
+  for (const column of ['Lượt nhấp', 'CTR']) {
+    await expect(await adsMetricCell(page, googleRow, column)).toHaveText('Chưa có dữ liệu');
+  }
   mkdirSync('artifacts', { recursive: true });
   await page.screenshot({ path: 'artifacts/google-ads-durable-reporting.png', fullPage: true });
   const googleReporting = await page.evaluate(async () => (await (await fetch('/v1/ads/reporting?provider=google-ads')).json()));

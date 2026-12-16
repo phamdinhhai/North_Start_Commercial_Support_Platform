@@ -1,0 +1,123 @@
+{
+  "reviewId": "GRAND-REVIEW-02",
+  "generatedAt": "2026-12-14T12:45:00Z",
+  "timezone": "Asia/Ho_Chi_Minh",
+  "frozenAuditBaseline": {
+    "repository": "https://github.com/phamdinhhai/North_Start_Commercial_Support_Platform",
+    "worktree": "D:/AI-for-Enterprise/ns-integrated-candidate",
+    "branch": "origin/candidate/strategic-r4-commercial",
+    "sha": "b151f0b2af18b2d22e35d41917aeedffc1f1e1c0",
+    "hostedCiRun": "https://github.com/phamdinhhai/North_Start_Commercial_Support_Platform/actions/runs/49243415476",
+    "hostedCiStatus": "4/4 PASS",
+    "migrationPairsCount": 59,
+    "migrationHead": "060_oauth_exchanged_grant_custody",
+    "skippedMigrationNumbers": ["058"],
+    "totalCreatedTables": 102,
+    "registeredPgIntegrationSuites": 84
+  },
+  "remediationBranch": {
+    "branch": "candidate/gr02-remediation-batch1",
+    "baseSha": "b151f0b2af18b2d22e35d41917aeedffc1f1e1c0",
+    "status": "ACTIVE_PHASE_E"
+  },
+  "historicalAnchors": {
+    "grandReview01": "a857e422fff33b5e224d7e8e7f37c02644dcdc54",
+    "originMain": "be8000cbe14d6802e3ddee111ac5b0d7d8d73b93",
+    "pr8Cp01Hold": "3db5fbaa91f4946478e0559c62577d7633010634",
+    "cp02": "b194a315469718aeb0a1a691292c4ab516c14fe1",
+    "cp03PlaybookRef": "2559ffe337771f00790427d8958f9a4b94f68746",
+    "strategicR1": "77e9a6e7645acb247cc9fbb846e28f395da90f36",
+    "r2CheckpointFail": "734fe6fd46408371896781aed85f234504031bed",
+    "r2Converged": "9441b9707b10bb831bb88f5d0617363c676b6f8a",
+    "r31LiveRuntime": "b110d4007eb9e9750c603900c7a2092cddbb28fc",
+    "r32": "c820b49fa68189ebe08a763662cefc24e95ac532",
+    "r41": "959dd00e56e448b15e56bfd1d5d2ec0466657ef7",
+    "r43": "c4978f83604ad7cc6b0ea05a3c261e19c2be904a",
+    "marcomOsDonor": "a5418ac723d906641adc519f1b7251be5e497d8d"
+  },
+  "liveRuntimeSnapshot": {
+    "observedAt": "2026-12-14T12:25:00Z",
+    "apiUrl": "http://127.0.0.1:3000/v1/app/",
+    "apiPid": 7828,
+    "workerPid": 9140,
+    "workerHeartbeatFresh": true,
+    "workerLastTickAt": "2026-12-14T12:24:57Z",
+    "deployedSha": "b110d4007eb9e9750c603900c7a2092cddbb28fc",
+    "commitsBehindCandidate": 18,
+    "migrationsApplied": 56,
+    "migrationsMaxVersion": "056_automation_occurrence_integrity",
+    "postgresVersion": "PostgreSQL 16.15 (Alpine musl)",
+    "postgresCollation": "en_US.utf8 (libc, non-ICU)",
+    "keycloakUrl": "http://127.0.0.1:8081",
+    "keycloakOidcStatus": 200,
+    "keycloakDockerHealth": "unhealthy (5s timeout)",
+    "providerExecutionMode": "disabled",
+    "modelProviderMode": "disabled",
+    "duplicateWorkItemDryRun": {
+      "workspaceId": "acceptance-general-9d39aa63",
+      "fingerprint": "8099471345a8f3c67a603965b7d5b256d47d51fab37a31d16ad93e4c03f48701",
+      "matching": 1252,
+      "retainCanonical": 3,
+      "proposeCancel": 1249,
+      "excludedLegitimate": 12,
+      "newDuplicatesSince056": 0
+    }
+  },
+  "hostCapacitySnapshot": {
+    "cDriveFreeGiB": 2.75,
+    "dDriveFreeGiB": 25.10,
+    "dockerDataGiB": 53.28,
+    "playwrightCacheGiB": 4.49,
+    "codexStateGiB": 4.31,
+    "cTempGiB": 2.69,
+    "npmCacheGiB": 1.68,
+    "legacyClaudeWorktreesGiB": 10.86,
+    "legacyClaudeWorktreesCount": 145,
+    "protectedDockerVolumes": [
+      "ns-op-*",
+      "postmill-*",
+      "marcom-*",
+      "supabase_*_adport"
+    ]
+  },
+  "governancePosture": {
+    "production": "NO-GO",
+    "pr8": "OPEN_DRAFT_HOLD",
+    "liveVerifiedProviders": "0/17",
+    "platformFamilies": 7,
+    "registeredConnectorMethods": 17,
+    "externalLlm": "DISABLED",
+    "hubspot": "DEFERRED",
+    "outboundProviderWrites": "UNAUTHORIZED",
+    "od03OperationalMutation": "NOT_EXECUTED_READ_ONLY"
+  },
+  "findingsSummary": {
+    "total": 29,
+    "p0": ["GR02-D-01", "GR02-E-01", "GR02-E-02", "GR02-F-01", "GR02-I-01"],
+    "p1": [
+      "GR02-B-01", "GR02-B-02", "GR02-E-03", "GR02-E-04", "GR02-E-05",
+      "GR02-E-06", "GR02-E-07", "GR02-F-02", "GR02-F-03", "GR02-F-04",
+      "GR02-G-01", "GR02-G-02", "GR02-H-03", "GR02-H-04", "GR02-H-05",
+      "GR02-H-06"
+    ],
+    "batch1RemediationTargets": [
+      "GR02-D-01", "GR02-H-01", "GR02-E-01", "GR02-H-02", "GR02-E-02",
+      "GR02-F-03", "GR02-C-01", "GR02-G-01", "GR02-H-03"
+    ]
+  },
+  "documents": [
+    "docs/reports/grand-review-02-2026-12-14/00-EXECUTIVE-REVIEW.md",
+    "docs/reports/grand-review-02-2026-12-14/01-BASELINE-AND-SOURCE-MANIFEST.md",
+    "docs/reports/grand-review-02-2026-12-14/02-PLAYBOOK-TRACEABILITY.md",
+    "docs/reports/grand-review-02-2026-12-14/03-PRODUCT-CAPABILITY-AND-REACHABILITY.md",
+    "docs/reports/grand-review-02-2026-12-14/04-STRATEGY-RESEARCH-AND-ARCHITECTURE.md",
+    "docs/reports/grand-review-02-2026-12-14/05-EPX-ECDOE-PROVIDER-AUDIT.md",
+    "docs/reports/grand-review-02-2026-12-14/06-RCX-UI-UX-AND-JOURNEYS.md",
+    "docs/reports/grand-review-02-2026-12-14/07-CCX-DOMAIN-AND-INTEGRITY.md",
+    "docs/reports/grand-review-02-2026-12-14/08-SECURITY-AI-OPERATIONS-RELEASE.md",
+    "docs/reports/grand-review-02-2026-12-14/09-EXECUTION-RETROSPECTIVE.md",
+    "docs/reports/grand-review-02-2026-12-14/10-CONSOLIDATED-FINDINGS-AND-ACCEPTANCE.md",
+    "docs/reports/grand-review-02-2026-12-14/11-REBASELINED-BACKLOG-ROADMAP-DECISIONS.md",
+    "docs/reports/grand-review-02-2026-12-14/EVIDENCE_INDEX.json"
+  ]
+}

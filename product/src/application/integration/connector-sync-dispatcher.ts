@@ -9,7 +9,7 @@ import {
   type IntegrationSyncJobCounts,
   type IntegrationSyncMode,
 } from '../../ports/integration-sync';
-import type { SourceConnection } from '../../ports/source-observation';
+import { classifySourceConnection, type SourceConnection } from '../../ports/source-observation';
 import {
   PANCAKE_PAGE_TOKEN_CONNECTOR_ID,
   PancakeTokenConnectorError,
@@ -54,7 +54,7 @@ export class PancakeTokenSyncHandler implements ConnectorSyncHandler {
       const metadata = await this.broker.inspect(ctx, connection.id);
       const synced = await this.connector.syncConversations(ctx, connection.id);
       const counts: IntegrationSyncJobCounts = {
-        pagesProcessed: 1,
+        pagesProcessed: synced.pagesProcessed ?? 1,
         recordsAcquired: synced.fetchedConversations,
         recordsPersisted: synced.receipts.length,
         newlyAdmitted: synced.acquiredReceipts,
@@ -112,19 +112,34 @@ export class CompositeConnectorSyncDispatcher implements ConnectorSyncDispatcher
   constructor(private readonly handlers: readonly ConnectorSyncHandler[]) {}
 
   async canHandle(ctx: AuthContext, connection: SourceConnection): Promise<boolean> {
+    return (await this.resolveConnectorId(ctx, connection)) !== null;
+  }
+
+  async resolveConnectorId(ctx: AuthContext, connection: SourceConnection): Promise<string | null> {
+    if (!classifySourceConnection(connection.provider, connection.route)) return null;
     for (const handler of this.handlers) {
       if (await handler.canHandle(ctx, connection)) {
-        return true;
+        return handler.connectorId;
       }
     }
-    return false;
+    return null;
   }
 
   async dispatch(
     ctx: AuthContext,
     connection: SourceConnection,
-    request: { readonly mode: IntegrationSyncMode; readonly executionMode: IntegrationSyncExecutionMode },
+    request: {
+      readonly mode: IntegrationSyncMode;
+      readonly executionMode: IntegrationSyncExecutionMode;
+      readonly expectedConnectorId?: string;
+      readonly syncWindowDays?: number;
+    },
   ): Promise<ConnectorSyncDispatchOutcome | null> {
+    if (!classifySourceConnection(connection.provider, connection.route)) return null;
+    if (request.expectedConnectorId) {
+      const handler = this.handlers.find((item) => item.connectorId === request.expectedConnectorId);
+      return handler && await handler.canHandle(ctx, connection) ? handler.execute(ctx, connection, request) : null;
+    }
     for (const handler of this.handlers) {
       if (await handler.canHandle(ctx, connection)) {
         return handler.execute(ctx, connection, request);

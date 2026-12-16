@@ -11,6 +11,20 @@ import { resolveMetaLeadAdsFixture } from './meta-lead-ads-fixture.config';
 const maxWebhookBytes = 32 * 1024;
 const maxBase64 = Math.ceil(maxWebhookBytes / 3) * 4;
 const maxRecoveryWindowMs = 7 * 24 * 60 * 60 * 1000;
+const BLOCKED_FIXTURE_DEPLOYMENT_MODES = new Set(['pilot', 'staging', 'stage', 'production', 'prod']);
+
+/** Fail closed whenever fixture ingress is disabled or deployed in pilot/staging/production. */
+export function assertHybridFixtureAllowed(env: NodeJS.ProcessEnv = process.env): void {
+  const deploymentMode = (env.DEPLOYMENT_MODE ?? '').trim().toLowerCase();
+  const nodeEnv = (env.NODE_ENV ?? '').trim().toLowerCase();
+  if (
+    env.HYBRID_FIXTURE_ENABLED !== 'true' ||
+    nodeEnv === 'production' ||
+    BLOCKED_FIXTURE_DEPLOYMENT_MODES.has(deploymentMode)
+  ) {
+    throw new IntegrationError('HYBRID_DISABLED', 404);
+  }
+}
 
 function recoveryTime(value: unknown): number {
   if (typeof value !== 'string' || !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/u.test(value)) {
@@ -23,7 +37,7 @@ function recoveryTime(value: unknown): number {
 
 function leadBinding(authorization: unknown) {
   const env = process.env;
-  if (env.HYBRID_FIXTURE_ENABLED !== 'true') throw new IntegrationError('HYBRID_DISABLED', 404);
+  assertHybridFixtureAllowed(env);
   const claim = verify(authorization, loadConfig(env));
   const { scope } = claim;
   const target = scope.target;
@@ -79,7 +93,7 @@ export class MetaLeadAdsFixtureController {
   async qualification(@Headers('authorization') authorization: unknown, @Param('leadId') leadId: string) {
     try {
       const env = process.env;
-      if (env.HYBRID_FIXTURE_ENABLED !== 'true') throw new IntegrationError('HYBRID_DISABLED', 404);
+      assertHybridFixtureAllowed(env);
       const { scope } = verify(authorization, loadConfig(env));
       const formId = /^fixture-([1-9]\d{0,19})$/u.exec(scope.target?.formId ?? '')?.[1];
       if (scope.providerSurface !== 'meta-lead-forms' || !formId || !/^[1-9]\d{0,19}$/u.test(leadId) ||
@@ -95,7 +109,7 @@ export class MetaLeadAdsFixtureController {
   async qualificationList(@Headers('authorization') authorization: unknown) {
     try {
       const env = process.env;
-      if (env.HYBRID_FIXTURE_ENABLED !== 'true') throw new IntegrationError('HYBRID_DISABLED', 404);
+      assertHybridFixtureAllowed(env);
       const { scope } = verify(authorization, loadConfig(env));
       const formId = /^fixture-([1-9]\d{0,19})$/u.exec(scope.target?.formId ?? '')?.[1];
       if (scope.providerSurface !== 'meta-lead-forms' || !formId ||
@@ -196,7 +210,7 @@ export class MetaLeadAdsFixtureController {
   async discover(@Headers('authorization') authorization: unknown, @Body() input: unknown) {
     try {
       const env = process.env;
-      if (env.HYBRID_FIXTURE_ENABLED !== 'true') throw new IntegrationError('HYBRID_DISABLED', 404);
+      assertHybridFixtureAllowed(env);
       const claim = verify(authorization, loadConfig(env));
       const { scope } = claim;
       const formAlias = scope.target?.formId;

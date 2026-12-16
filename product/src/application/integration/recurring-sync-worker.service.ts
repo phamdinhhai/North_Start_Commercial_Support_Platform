@@ -3,7 +3,7 @@ import type { AuthContext } from '../../ports/auth';
 import { CredentialBrokerError, type ConnectorCredentialMetadata } from '../../ports/connector-credential-bundle';
 import {
   InMemoryIntegrationSyncJobStore, IntegrationSyncError,
-  type ConnectorSyncDispatcherPort, type ConnectorSyncDispatchOutcome,
+  type ClaimedSyncJobLease, type ConnectorSyncDispatcherPort, type ConnectorSyncDispatchOutcome,
   type IntegrationSyncJobCounts, type IntegrationSyncJobStorePort,
 } from '../../ports/integration-sync';
 import {
@@ -12,8 +12,12 @@ import {
   type IntegrationSyncScheduleRecord, type IntegrationSyncScheduleStorePort, type ManagedWorkerIdentity,
 } from '../../ports/integration-sync-schedule';
 import type { RuntimeClassification } from '../../ports/runtime-policy';
-import { SourceIntegrationError, type SourceConnection } from '../../ports/source-observation';
+import { classifySourceConnection, SourceIntegrationError, type SourceConnection } from '../../ports/source-observation';
 import { resolveRuntimeClassification } from '../runtime/runtime-policy';
+import {
+  hasAnyActiveScopedReadPilot,
+  resolveScopedConnectorExecutionMode,
+} from './provider-scoped-activation';
 
 const UUID_RE = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/iu;
 const CONNECTOR_ID_RE = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/u;
@@ -28,7 +32,7 @@ export interface RecurringSyncCredentialInspector {
   inspect(ctx: AuthContext, connectionId: string): Promise<ConnectorCredentialMetadata | null>;
 }
 export interface UpsertSyncScheduleRequest {
-  readonly connectorId: string;
+  readonly connectorId?: string;
   readonly intervalSeconds: number;
   readonly enabled?: boolean;
   readonly maxBackoffSeconds?: number;
@@ -81,6 +85,17 @@ const formatWorkerActor = (workerId: string): string => {
   return cleaned.length <= 128 ? cleaned : cleaned.slice(0, 128);
 };
 
+function credentialMatches(
+  metadata: ConnectorCredentialMetadata | null, connection: SourceConnection, connectorId: string,
+  mode: 'synthetic' | 'live', now: Date,
+): metadata is ConnectorCredentialMetadata {
+  return metadata !== null && metadata.workspaceId === connection.workspaceId && metadata.connectionId === connection.id
+    && metadata.connectorId === connectorId && metadata.resourceId === connection.pageId
+    && metadata.state === 'active' && metadata.revokedAt === null
+    && (metadata.expiresAt === null || Date.parse(metadata.expiresAt) > now.getTime())
+    && metadata.allowedCapabilities.includes('sync') && metadata.allowedExecutionModes.includes(mode);
+}
+
 /**
  * Server-authoritative recurring sync schedule manager & background tick runner (§8.1–8.2).
  * Runs independently of human browser sessions using per-connection ManagedWorkerIdentity,
@@ -115,7 +130,7 @@ export class RecurringSyncWorkerService {
   async upsertSchedule(ctx: AuthContext | null, connectionId: string, input: UpsertSyncScheduleRequest): Promise<IntegrationSyncScheduleRecord> {
     const actor = this.requireAdmin(ctx);
     this.requireUuid(connectionId);
-    if (typeof input.connectorId !== 'string' || !CONNECTOR_ID_RE.test(input.connectorId)) {
+    if (input.connectorId !== undefined && (typeof input.connectorId !== 'string' || !CONNECTOR_ID_RE.test(input.connectorId))) {
       throw new IntegrationSyncScheduleError('INPUT_INVALID', 400, 'connectorId is invalid');
     }
     if (!Number.isSafeInteger(input.intervalSeconds) || input.intervalSeconds < MIN_SYNC_INTERVAL_SECONDS || input.intervalSeconds > MAX_SYNC_INTERVAL_SECONDS) {
@@ -127,8 +142,9 @@ export class RecurringSyncWorkerService {
     }
     const connection = await this.loadAdminConnection(actor, connectionId);
     if (connection.status !== 'active') throw new IntegrationSyncScheduleError('REAUTHORIZATION_REQUIRED', 409, 'Connection is not active');
+    const resolvedConnectorId = await this.resolveScheduleConnector(actor, connection, input.connectorId);
     return this.scheduleStore.upsertSchedule({
-      workspaceId: actor.workspaceId, connectionId: connection.id, connectorId: input.connectorId,
+      workspaceId: actor.workspaceId, connectionId: connection.id, connectorId: resolvedConnectorId,
       intervalSeconds: input.intervalSeconds, enabled: input.enabled ?? true, maxBackoffSeconds: maxBackoff,
       managedActorId: actor.userId, actorId: actor.userId,
     });
@@ -148,6 +164,9 @@ export class RecurringSyncWorkerService {
     this.requireUuid(connectionId);
     const connection = await this.loadAdminConnection(actor, connectionId);
     if (connection.status !== 'active') throw new IntegrationSyncScheduleError('REAUTHORIZATION_REQUIRED', 409, 'Connection must be active before resuming schedule');
+    const existing = await this.scheduleStore.getSchedule(actor.workspaceId, connectionId);
+    if (!existing) throw new IntegrationSyncScheduleError('SCHEDULE_NOT_FOUND', 404);
+    await this.resolveScheduleConnector(actor, connection, existing.connectorId);
     const resumed = await this.scheduleStore.resumeSchedule(actor.workspaceId, connectionId, actor.userId, this.now());
     if (!resumed) throw new IntegrationSyncScheduleError('SCHEDULE_NOT_FOUND', 404);
     return resumed;
@@ -162,12 +181,25 @@ export class RecurringSyncWorkerService {
     };
     let runtime: Pick<RuntimeClassification, 'deploymentMode' | 'providerExecutionMode' | 'liveProvidersAuthorized'>;
     try { runtime = this.resolveRuntime(); } catch { return Object.freeze(summary); }
-    if (runtime.providerExecutionMode === 'disabled') return Object.freeze(summary);
+    const scopedOnly = runtime.providerExecutionMode === 'disabled';
+    if (scopedOnly && !hasAnyActiveScopedReadPilot(['sync'], process.env, tickNow)) {
+      return Object.freeze(summary);
+    }
 
     const due = await this.scheduleStore.claimDueSchedules(tickNow, batchLimit);
     summary.claimedSchedules = due.length;
     for (const schedule of due) {
-      summary[await this.executeSchedule(workerId, schedule, runtime.providerExecutionMode)] += 1;
+      const effectiveMode = resolveScopedConnectorExecutionMode(runtime, {
+        workspaceId: schedule.workspaceId,
+        connectorId: schedule.connectorId,
+        operations: ['sync'],
+        now: tickNow,
+      });
+      if (!effectiveMode) {
+        summary.skipped += 1;
+        continue;
+      }
+      summary[await this.executeSchedule(workerId, schedule, effectiveMode)] += 1;
     }
     return Object.freeze(summary);
   }
@@ -194,13 +226,14 @@ export class RecurringSyncWorkerService {
         await this.scheduleStore.recordScheduleOutcome(schedule.workspaceId, schedule.connectionId, { jobId: null, succeeded: false, reauthRequired: true, pauseReason: REAUTH_PAUSE_REASON, now: this.now() });
         return 'pausedForReauth';
       }
-      if (this.credentialInspector) {
-        const meta = await this.credentialInspector.inspect(dispatchCtx, identity.connectionId);
-        const expired = meta !== null && meta.expiresAt !== null && Date.parse(meta.expiresAt) <= this.now().getTime();
-        if (!meta || meta.state === 'revoked' || meta.revokedAt !== null || meta.state === 'expired' || expired) {
-          await this.scheduleStore.recordScheduleOutcome(schedule.workspaceId, schedule.connectionId, { jobId: null, succeeded: false, reauthRequired: true, pauseReason: REAUTH_PAUSE_REASON, now: this.now() });
-          return 'pausedForReauth';
-        }
+      const routeHealth = classifySourceConnection(connection.provider, connection.route);
+      if (routeHealth !== (executionMode === 'live' ? 'LIVE_READ_ONLY' : 'SYNTHETIC_ONLY')) return 'skipped';
+      const meta = await this.credentialInspector?.inspect(dispatchCtx, identity.connectionId) ?? null;
+      if (this.credentialInspector && !credentialMatches(meta, connection, schedule.connectorId, executionMode, this.now())) {
+        await this.scheduleStore.recordScheduleOutcome(schedule.workspaceId, schedule.connectionId, {
+          jobId: null, succeeded: false, reauthRequired: true, pauseReason: REAUTH_PAUSE_REASON, now: this.now(),
+        });
+        return 'pausedForReauth';
       }
       if (!this.dispatcher) return 'skipped';
       if (typeof this.dispatcher.canHandle === 'function' && !(await this.dispatcher.canHandle(dispatchCtx, connection))) return 'skipped';
@@ -216,7 +249,7 @@ export class RecurringSyncWorkerService {
       if (created.replay) return 'skipped';
       const lease = await this.jobStore.claimLease(identity.workspaceId, created.job.syncJobId, workerActor, this.leaseTtlMs);
       if (!lease) return 'skipped';
-      return await this.runLeasedDispatch(dispatchCtx, connection, schedule, lease.job.syncJobId, lease.leaseToken, executionMode);
+      return await this.runLeasedDispatch(dispatchCtx, connection, schedule, lease, executionMode, meta?.credentialVersion);
     } catch (error) {
       const reauth = isReauthError(error);
       await this.scheduleStore.recordScheduleOutcome(schedule.workspaceId, schedule.connectionId, {
@@ -228,10 +261,34 @@ export class RecurringSyncWorkerService {
 
   private async runLeasedDispatch(
     dispatchCtx: AuthContext, connection: SourceConnection, schedule: IntegrationSyncScheduleRecord,
-    jobId: string, leaseToken: string, executionMode: 'synthetic' | 'live',
+    lease: ClaimedSyncJobLease, executionMode: 'synthetic' | 'live', credentialVersion?: number,
   ): Promise<'completed' | 'failed' | 'pausedForReauth' | 'skipped'> {
+    const { leaseToken, job: { syncJobId: jobId } } = lease;
     try {
-      const dispatched = await this.dispatcher!.dispatch(dispatchCtx, connection, { mode: 'scheduled', executionMode });
+      const current = await this.scheduleStore.getSchedule(schedule.workspaceId, schedule.connectionId);
+      const metadata = await this.credentialInspector?.inspect(dispatchCtx, connection.id) ?? null;
+      const mode = resolveScopedConnectorExecutionMode(this.resolveRuntime(), {
+        workspaceId: schedule.workspaceId, connectorId: schedule.connectorId, operations: ['sync'], now: this.now(),
+      });
+      if (!current?.enabled || current.paused || current.updatedAt !== schedule.updatedAt
+        || current.nextRunAt !== schedule.nextRunAt || current.managedActorId !== schedule.managedActorId
+        || current.connectorId !== schedule.connectorId || mode !== executionMode) {
+        await this.safeFailJob(schedule.workspaceId, jobId, leaseToken, {
+          state: 'FAILED', errorCode: 'SCHEDULE_AUTHORITY_CHANGED', nextAction: 'Scheduled sync admission changed before dispatch.',
+        });
+        return 'skipped';
+      }
+      if (this.credentialInspector && (!credentialMatches(metadata, connection, schedule.connectorId, executionMode, this.now())
+        || metadata.credentialVersion !== credentialVersion)) {
+        await this.safeFailJob(schedule.workspaceId, jobId, leaseToken, {
+          state: 'FAILED', errorCode: 'SCHEDULE_AUTHORITY_CHANGED', nextAction: 'Credential changed before dispatch.',
+        });
+        return 'skipped';
+      }
+      if (Date.parse(lease.leaseUntil) <= this.now().getTime()) return 'skipped';
+      const dispatched = await this.dispatcher!.dispatch(dispatchCtx, connection, {
+        mode: 'scheduled', executionMode, expectedConnectorId: schedule.connectorId,
+      });
       if (!dispatched) {
         await this.safeFailJob(schedule.workspaceId, jobId, leaseToken, { state: 'FAILED', errorCode: 'SYNC_NOT_SUPPORTED', nextAction: 'Scheduled sync connector is not supported.' });
         await this.scheduleStore.recordScheduleOutcome(schedule.workspaceId, schedule.connectionId, { jobId, succeeded: false, reauthRequired: false, now: this.now() });
@@ -271,6 +328,27 @@ export class RecurringSyncWorkerService {
       });
       return reauth ? 'pausedForReauth' : 'failed';
     }
+  }
+
+  private async resolveScheduleConnector(actor: AuthContext, connection: SourceConnection, expected?: string): Promise<string> {
+    const metadata = await this.credentialInspector?.inspect(actor, connection.id);
+    const connectorId = this.dispatcher?.resolveConnectorId
+      ? await this.dispatcher.resolveConnectorId(actor, connection)
+      : metadata?.connectorId;
+    if (!connectorId) {
+      throw new IntegrationSyncScheduleError('SCHEDULE_UNAVAILABLE', 503, 'The connection has no scheduled sync implementation');
+    }
+    if (expected !== undefined && expected !== connectorId) {
+      throw new IntegrationSyncScheduleError('INPUT_INVALID', 400, 'connectorId does not match the connection');
+    }
+    const mode = resolveScopedConnectorExecutionMode(this.resolveRuntime(), {
+      workspaceId: actor.workspaceId, connectorId, operations: ['sync'], now: this.now(),
+    });
+    if (!mode) throw new IntegrationSyncScheduleError('FORBIDDEN', 403, 'Scheduled sync is disabled for this connection');
+    if (this.credentialInspector && !credentialMatches(metadata ?? null, connection, connectorId, mode, this.now())) {
+      throw new IntegrationSyncScheduleError('REAUTHORIZATION_REQUIRED', 409, 'A current sync credential is required');
+    }
+    return connectorId;
   }
 
   private requireAdmin(ctx: AuthContext | null): AuthContext {

@@ -1,14 +1,17 @@
-import { useMemo, useState } from 'react';
-import { Activity, Clock, Download, Filter, Flame, Layers, RefreshCw, ShieldAlert, TrendingUp } from 'lucide-react';
+import { useMemo, useState, type ReactNode } from 'react';
+import { Activity, ChevronDown, Clock, Download, Filter, Info, Layers, RefreshCw, TrendingUp } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { ErrorNotice, useRemote } from '@/app/shared';
+import { CompactToolbar, MetricStrip, StatusChip, type MetricStripItem } from '@/design-system/components';
+import { formatReportPerspective, formatStageLabel, formatUnavailableState } from '@/design-system/terminology';
 import {
   formatVnd,
   resolveProfilePipelines,
   type CrmBranch,
   type CrmCommercialFunnelReports,
+  type CrmFunnelStageRef,
   type CrmProfileResponse,
   type CrmRemainingStatusRow,
   type CrmRemainingStatusSummary,
@@ -16,20 +19,119 @@ import {
 
 type DateRangePreset = '7d' | '30d' | '90d';
 
+const RANGE_LABELS: ReadonlyArray<readonly [DateRangePreset, string]> = [
+  ['7d', '7 ngày'],
+  ['30d', '30 ngày'],
+  ['90d', '90 ngày'],
+];
+
+// Canonical perspectives: Funnel Conversion, Funnel Status, Status Occurrence, Remaining Status
+// — presented with clean Vietnamese titles via formatReportPerspective().
+const PERSPECTIVES = {
+  conversion: formatReportPerspective('funnel_conversion'),
+  status: formatReportPerspective('funnel_status'),
+  occurrence: formatReportPerspective('status_occurrence'),
+  remaining: formatReportPerspective('remaining_status'),
+} as const;
+
 function computeDateWindow(preset: DateRangePreset): { from: string; to: string } {
   const now = new Date();
   const days = preset === '7d' ? 7 : preset === '30d' ? 30 : 90;
-  const start = new Date(now.getTime() - days * 24 * 60 * 60 * 1000);
-  return { from: start.toISOString(), to: now.toISOString() };
+  return { from: new Date(now.getTime() - days * 24 * 60 * 60 * 1000).toISOString(), to: now.toISOString() };
 }
 
 function formatPct(value: number | null | undefined): string {
-  if (typeof value !== 'number' || !Number.isFinite(value)) return 'UNKNOWN';
-  return `${value.toFixed(1)}%`;
+  return typeof value === 'number' && Number.isFinite(value)
+    ? `${value.toFixed(1)}%`
+    : formatUnavailableState('incomplete_data');
 }
 
-function resolveBranchId(branch: CrmBranch): string {
-  return branch.branchId ?? branch.id ?? '';
+function formatMoneySafe(minor: number | null | undefined): string {
+  return typeof minor === 'number' && Number.isFinite(minor)
+    ? formatVnd(minor)
+    : formatUnavailableState('incomplete_data');
+}
+
+function clampPct(value: number): number {
+  return !Number.isFinite(value) || value <= 0 ? 0 : Math.min(100, value);
+}
+
+const resolveBranchId = (branch: CrmBranch): string => branch.branchId ?? branch.id ?? '';
+
+function ProportionBar({ pct, barClassName = 'bg-primary', ariaLabel }: {
+  readonly pct: number; readonly barClassName?: string; readonly ariaLabel: string;
+}) {
+  const width = clampPct(pct);
+  return (
+    <div
+      role="progressbar"
+      aria-label={ariaLabel}
+      aria-valuemin={0}
+      aria-valuemax={100}
+      aria-valuenow={Math.round(width)}
+      className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-muted"
+    >
+      <div className={`h-full rounded-full transition-all ${barClassName}`} style={{ width: `${width}%` }} />
+    </div>
+  );
+}
+
+function StackedStatusBar({ active, delay, cancel, total, stageName }: {
+  readonly active: number; readonly delay: number; readonly cancel: number; readonly total: number; readonly stageName: string;
+}) {
+  const safeTotal = total > 0 ? total : active + delay + cancel;
+  if (safeTotal <= 0) return null;
+  const activePct = clampPct((active / safeTotal) * 100);
+  const delayPct = clampPct((delay / safeTotal) * 100);
+  const cancelPct = clampPct((cancel / safeTotal) * 100);
+  return (
+    <div
+      aria-label={`Phân bổ giai đoạn ${stageName}: ${active} đang xử lý, ${delay} tạm hoãn, ${cancel} đã hủy`}
+      className="mt-1 flex h-1.5 w-full overflow-hidden rounded-full bg-muted"
+    >
+      {activePct > 0 && <div className="h-full bg-emerald-500" style={{ width: `${activePct}%` }} />}
+      {delayPct > 0 && <div className="h-full bg-amber-500" style={{ width: `${delayPct}%` }} />}
+      {cancelPct > 0 && <div className="h-full bg-rose-500" style={{ width: `${cancelPct}%` }} />}
+    </div>
+  );
+}
+
+function StageCell({ row, visual }: { readonly row: CrmFunnelStageRef; readonly visual: ReactNode }) {
+  const stageName = formatStageLabel(row.stageLabel ?? row.label ?? row.stageKey);
+  return (
+    <td className="py-2.5 pr-3">
+      <div className="font-medium text-foreground">
+        {row.levelCode ? <Badge variant="outline" className="mr-1.5 font-mono text-[10px]">{row.levelCode}</Badge> : null}
+        {stageName}
+      </div>
+      {visual}
+    </td>
+  );
+}
+
+function PerspectiveCard({ testId, icon: Icon, title, subtitle, hasRows, emptyText, children }: {
+  readonly testId: string;
+  readonly icon: typeof TrendingUp;
+  readonly title: string;
+  readonly subtitle: string;
+  readonly hasRows: boolean;
+  readonly emptyText: string;
+  readonly children: ReactNode;
+}) {
+  return (
+    <Card className="border-border/80 shadow-panel" data-testid={testId}>
+      <CardHeader className="pb-2.5">
+        <CardTitle className="flex items-center gap-2 text-base font-semibold">
+          <Icon className="size-4 text-primary" aria-hidden="true" />
+          {title}
+        </CardTitle>
+        <p className="text-xs text-muted-foreground">{subtitle}</p>
+      </CardHeader>
+      <CardContent>
+        {hasRows ? <div className="overflow-x-auto">{children}</div> : <p className="text-xs text-muted-foreground">{emptyText}</p>}
+      </CardContent>
+    </Card>
+  );
 }
 
 export function CommercialFunnelReportsPanel() {
@@ -44,12 +146,11 @@ export function CommercialFunnelReportsPanel() {
   const profile = useRemote<CrmProfileResponse>('/v1/crm/profile', revision);
   const pipelines = useMemo(() => resolveProfilePipelines(profile.data), [profile.data]);
   const activePipeline = useMemo(
-    () => pipelines.find(p => p.id === selectedPipelineId) ?? pipelines.find(p => p.isDefault) ?? pipelines[0],
+    () => pipelines.find((p) => p.id === selectedPipelineId) ?? pipelines.find((p) => p.isDefault) ?? pipelines[0],
     [pipelines, selectedPipelineId],
   );
   const activePipelineId = activePipeline?.id ?? '';
   const branchesEnabled = Boolean(profile.data?.branchesEnabled);
-
   const branches = useRemote<{ enabled?: boolean; items?: CrmBranch[] }>(
     branchesEnabled ? '/v1/crm/branches' : null,
     revision,
@@ -64,8 +165,7 @@ export function CommercialFunnelReportsPanel() {
     return params;
   }, [activePipelineId, branchesEnabled, selectedBranchId, dateRange, revision]);
 
-  const jsonPath = `/v1/crm/reports/funnel?${queryParams.toString()}&format=json`;
-  const report = useRemote<CrmCommercialFunnelReports>(jsonPath, revision);
+  const report = useRemote<CrmCommercialFunnelReports>(`/v1/crm/reports/funnel?${queryParams.toString()}&format=json`, revision);
   const data = report.data;
 
   async function downloadCsv() {
@@ -74,13 +174,12 @@ export function CommercialFunnelReportsPanel() {
     setExportError('');
     setExportNotice('');
     try {
-      const csvPath = `/v1/crm/reports/funnel?${queryParams.toString()}&format=csv`;
-      const response = await fetch(csvPath, { cache: 'no-store', credentials: 'same-origin' });
-      if (!response.ok) {
-        throw new Error(`Xuất CSV thất bại (HTTP ${response.status}).`);
-      }
-      const csvText = await response.text();
-      const blob = new Blob([csvText], { type: 'text/csv;charset=utf-8;' });
+      const response = await fetch(`/v1/crm/reports/funnel?${queryParams.toString()}&format=csv`, {
+        cache: 'no-store',
+        credentials: 'same-origin',
+      });
+      if (!response.ok) throw new Error(`Xuất CSV thất bại (HTTP ${response.status}).`);
+      const blob = new Blob([await response.text()], { type: 'text/csv;charset=utf-8;' });
       const url = URL.createObjectURL(blob);
       const anchor = document.createElement('a');
       anchor.href = url;
@@ -110,53 +209,79 @@ export function CommercialFunnelReportsPanel() {
 
   const totals = useMemo(() => {
     const t = data?.totals;
-    const expected = remainingSummary?.expectedValueMinorTotal
-      ?? t?.expectedValueMinor
-      ?? remainingRows.reduce((acc, r) => acc + (r.expectedValueMinorTotal ?? r.expectedValueMinor ?? 0), 0);
-    const forecast = remainingSummary?.weightedForecastMinorTotal
-      ?? t?.weightedForecastMinor
-      ?? remainingRows.reduce((acc, r) => acc + (r.weightedForecastMinorTotal ?? r.weightedForecastMinor ?? 0), 0);
-    const open = remainingSummary?.totalOpenDeals
-      ?? t?.openDeals
-      ?? remainingRows.reduce((acc, r) => acc + (r.openCount ?? r.count ?? 0), 0);
-    const rotting = remainingSummary?.totalRottingDeals
-      ?? t?.rottingDeals
-      ?? remainingRows.reduce((acc, r) => acc + (r.rottingCount ?? 0), 0);
-    return { expected, forecast, open, rotting };
+    return {
+      expected: remainingSummary?.expectedValueMinorTotal
+        ?? t?.expectedValueMinor
+        ?? remainingRows.reduce((acc, r) => acc + (r.expectedValueMinorTotal ?? r.expectedValueMinor ?? 0), 0),
+      forecast: remainingSummary?.weightedForecastMinorTotal
+        ?? t?.weightedForecastMinor
+        ?? remainingRows.reduce((acc, r) => acc + (r.weightedForecastMinorTotal ?? r.weightedForecastMinor ?? 0), 0),
+      open: remainingSummary?.totalOpenDeals
+        ?? t?.openDeals
+        ?? remainingRows.reduce((acc, r) => acc + (r.openCount ?? r.count ?? 0), 0),
+      rotting: remainingSummary?.totalRottingDeals
+        ?? t?.rottingDeals
+        ?? remainingRows.reduce((acc, r) => acc + (r.rottingCount ?? 0), 0),
+    };
   }, [data, remainingSummary, remainingRows]);
 
+  const maxOccurrence = useMemo(
+    () => Math.max(1, ...occurrenceRows.map((r) => r.transitionCount ?? r.enteredCount ?? r.occurrences ?? 0)),
+    [occurrenceRows],
+  );
+  const maxRemainingOpen = useMemo(
+    () => Math.max(1, ...remainingRows.map((r) => r.openCount ?? r.count ?? 0)),
+    [remainingRows],
+  );
+
+  const rawVerified = data?.verifiedRevenueStatus?.trim();
+  const verifiedRevenueHint = !rawVerified || rawVerified.toUpperCase().includes('UNKNOWN')
+    ? formatUnavailableState('revenue_unknown')
+    : rawVerified;
+
+  const summaryMetrics: MetricStripItem[] = [
+    { key: 'open-deals', label: 'Cơ hội đang mở', value: totals.open, hint: 'Tổng số cơ hội chưa kết thúc trong phễu' },
+    {
+      key: 'rotting-deals',
+      label: 'Chậm xử lý',
+      value: totals.rotting,
+      tone: totals.rotting > 0 ? 'danger' : 'neutral',
+      hint: 'Cơ hội vượt ngưỡng thời gian lưu tại giai đoạn',
+    },
+    { key: 'open-pipeline-value', label: 'Tổng giá trị mở', value: formatMoneySafe(totals.expected), hint: 'Tổng giá trị kỳ vọng của cơ hội đang mở' },
+    { key: 'weighted-forecast', label: 'Dự báo theo trọng số', value: formatMoneySafe(totals.forecast), tone: 'info', hint: `Doanh thu xác thực: ${verifiedRevenueHint}` },
+  ];
+
   return (
-    <div className="space-y-5" data-testid="commercial-funnel-reports-panel">
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-card p-4">
-        <div className="flex flex-wrap items-center gap-2.5">
-          <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-muted-foreground">
-            <Filter className="size-3.5" /> Bộ lọc báo cáo:
+    <div className="space-y-4" data-testid="commercial-funnel-reports-panel">
+      <CompactToolbar ariaLabel="Bộ lọc báo cáo phễu thương mại">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
+            <Filter className="size-3.5" aria-hidden="true" /> Bộ lọc:
           </span>
           <select
-            aria-label="Chọn Pipeline báo cáo"
+            aria-label="Chọn quy trình bán hàng báo cáo"
             value={activePipelineId}
-            onChange={e => setSelectedPipelineId(e.target.value)}
-            className="h-9 rounded-md border bg-background px-2.5 text-xs"
+            onChange={(e) => setSelectedPipelineId(e.target.value)}
+            className="h-8 rounded-md border bg-background px-2.5 text-xs"
             data-testid="funnel-report-pipeline-select"
           >
-            {pipelines.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+            {pipelines.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
           </select>
-
           {branchesEnabled && (
             <select
-              aria-label="Lọc theo Chi nhánh báo cáo"
+              aria-label="Lọc theo chi nhánh báo cáo"
               value={selectedBranchId}
-              onChange={e => setSelectedBranchId(e.target.value)}
-              className="h-9 rounded-md border bg-background px-2.5 text-xs"
+              onChange={(e) => setSelectedBranchId(e.target.value)}
+              className="h-8 rounded-md border bg-background px-2.5 text-xs"
               data-testid="funnel-report-branch-select"
             >
               <option value="">Tất cả chi nhánh / cơ sở</option>
-              {branchItems.map(b => <option key={resolveBranchId(b)} value={resolveBranchId(b)}>{b.name}</option>)}
+              {branchItems.map((b) => <option key={resolveBranchId(b)} value={resolveBranchId(b)}>{b.name}</option>)}
             </select>
           )}
-
-          <div className="inline-flex rounded-md border p-0.5" role="group" aria-label="Khoảng thời gian báo cáo">
-            {(['7d', '30d', '90d'] as const).map(preset => (
+          <div className="inline-flex rounded-md border bg-background p-0.5" role="group" aria-label="Khoảng thời gian báo cáo">
+            {RANGE_LABELS.map(([preset, label]) => (
               <Button
                 key={preset}
                 type="button"
@@ -166,246 +291,188 @@ export function CommercialFunnelReportsPanel() {
                 onClick={() => setDateRange(preset)}
                 data-testid={`funnel-range-${preset}`}
               >
-                {preset}
+                {label}
               </Button>
             ))}
           </div>
         </div>
-
         <div className="flex flex-wrap items-center gap-2">
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            disabled={exportBusy}
-            onClick={() => void downloadCsv()}
-            data-testid="funnel-export-csv-btn"
-          >
+          <Button type="button" size="sm" variant="outline" disabled={exportBusy} onClick={() => void downloadCsv()} data-testid="funnel-export-csv-btn">
             <Download className="mr-1.5 size-3.5" /> {exportBusy ? 'Đang xuất…' : 'Xuất CSV'}
           </Button>
-          <Button type="button" size="sm" variant="outline" onClick={() => setRevision(v => v + 1)}>
+          <Button type="button" size="sm" variant="outline" aria-label="Làm mới báo cáo" onClick={() => setRevision((v) => v + 1)}>
             <RefreshCw className="size-3.5" />
           </Button>
         </div>
-      </div>
+      </CompactToolbar>
 
       {/* Governance: ADR-008 — Weighted pipeline forecast is operational only and NEVER Verified Revenue. */}
-      <div
-        className="flex flex-wrap items-start gap-2.5 rounded-xl border border-indigo-200 bg-indigo-50/70 p-4 text-xs text-indigo-950"
-        data-testid="funnel-adr008-truth-banner"
-      >
-        <ShieldAlert className="mt-0.5 size-4 shrink-0 text-indigo-700" />
-        <div className="space-y-1">
-          <p className="font-semibold">
-            Dự báo Pipeline (Forecast) ≠ Doanh thu xác thực (Verified Revenue)
-          </p>
-          <p className="leading-5">
-            Các chỉ số Dự báo Pipeline (Forecast) và Tổng giá trị dự kiến chỉ phản ánh ước lượng cơ hội đang mở theo trọng số giai đoạn, không phải Doanh thu xác thực (chỉ tính từ chứng từ thanh toán đã đối soát).
-          </p>
-        </div>
-      </div>
+      <details className="group rounded-lg border border-border/80 bg-muted/30 text-xs text-muted-foreground" data-testid="funnel-adr008-truth-banner">
+        <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-3.5 py-2 select-none hover:bg-muted/50">
+          <span className="flex min-w-0 items-center gap-2">
+            <Info className="size-3.5 shrink-0 text-primary" aria-hidden="true" />
+            <span className="truncate font-medium text-foreground">Dự báo Pipeline ≠ Doanh thu xác thực</span>
+            <span className="hidden truncate sm:inline">— Ước lượng theo trọng số giai đoạn, không thay thế chứng từ thanh toán đối soát.</span>
+          </span>
+          <span className="inline-flex shrink-0 items-center gap-1 font-medium text-primary">
+            Chi tiết <ChevronDown className="size-3.5 transition-transform group-open:rotate-180" aria-hidden="true" />
+          </span>
+        </summary>
+        <p className="border-t border-border/70 px-3.5 py-2 leading-5">
+          Tổng giá trị mở và Dự báo theo trọng số chỉ phục vụ theo dõi tiến độ cơ hội kinh doanh. Doanh thu xác thực chỉ được ghi nhận khi có chứng từ thanh toán đã đối soát trong mục Doanh thu &amp; Đối soát.
+        </p>
+      </details>
 
       <ErrorNotice message={exportError || report.error} />
-      {exportNotice && (
-        <p role="status" className="rounded-lg border border-teal-200 bg-teal-50 p-3 text-xs text-teal-900">
-          {exportNotice}
-        </p>
-      )}
-
+      {exportNotice && <p role="status" className="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-xs text-emerald-900">{exportNotice}</p>}
       <div aria-live="polite" aria-atomic="true">
         {report.loading && <p className="text-sm text-muted-foreground">Đang tổng hợp 4 góc nhìn báo cáo phễu thương mại…</p>}
       </div>
 
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <Card>
-          <CardContent className="p-4">
-            <p className="text-xs text-muted-foreground">Cơ hội đang mở (Remaining)</p>
-            <p className="mt-1 text-2xl font-semibold">{totals.open}</p>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="p-4">
-            <p className="flex items-center gap-1 text-xs text-red-700"><Flame className="size-3.5" /> Quá hạn SLA (Rotting)</p>
-            <p className="mt-1 text-2xl font-semibold text-red-900">{totals.rotting}</p>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="p-4">
-            <p className="text-xs text-muted-foreground">Tổng dự kiến (Open Pipeline)</p>
-            <p className="mt-1 text-xl font-semibold">{formatVnd(totals.expected)}</p>
-          </CardContent>
-        </Card>
-        <Card className="border-indigo-200 bg-indigo-50/30">
-          <CardContent className="p-4">
-            <p className="flex items-center gap-1 text-xs font-medium text-indigo-900">
-              <TrendingUp className="size-3.5" /> Dự báo Pipeline (Forecast)
-            </p>
-            <p className="mt-1 text-xl font-semibold text-indigo-950">{formatVnd(totals.forecast)}</p>
-            <p className="mt-1 text-[11px] text-muted-foreground">Doanh thu xác thực: {data?.verifiedRevenueStatus ?? 'UNKNOWN (xem Doanh thu)'}</p>
-          </CardContent>
-        </Card>
-      </div>
+      <MetricStrip items={summaryMetrics} />
 
-      <div className="grid gap-5 lg:grid-cols-2">
-        <Card data-testid="report-funnel-conversion">
-          <CardHeader className="pb-3">
-            <CardTitle className="flex items-center gap-2 text-base">
-              <TrendingUp className="size-4 text-primary" />
-              1. Funnel Conversion · Tỷ lệ chuyển đổi theo cohort
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            {conversionRows.length > 0 ? (
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs">
-                  <thead>
-                    <tr className="border-b text-muted-foreground">
-                      <th className="py-2 pr-2">Giai đoạn</th>
-                      <th className="py-2 px-2 text-right">Đạt tầng</th>
-                      <th className="py-2 px-2 text-right">Cohort</th>
-                      <th className="py-2 pl-2 text-right">Tỷ lệ chuyển đổi</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {conversionRows.map(row => (
-                      <tr key={row.stageKey} className="border-b last:border-b-0">
-                        <td className="py-2 pr-2 font-medium">
-                          {row.levelCode ? <Badge variant="outline" className="mr-1.5 font-mono text-[10px]">{row.levelCode}</Badge> : null}
-                          {row.stageLabel ?? row.label ?? row.stageKey}
-                        </td>
-                        <td className="py-2 px-2 text-right font-mono">{row.reachedCount ?? row.count ?? 0}</td>
-                        <td className="py-2 px-2 text-right font-mono text-muted-foreground">{row.cohortSize ?? data?.cohortSize ?? 0}</td>
-                        <td className="py-2 pl-2 text-right font-semibold">{formatPct(row.conversionPct ?? row.conversionFromStartPct ?? row.conversionRatePct)}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            ) : (
-              <p className="text-xs text-muted-foreground">Chưa có dữ liệu cohort trong khoảng thời gian đã chọn.</p>
-            )}
-          </CardContent>
-        </Card>
+      <div className="grid gap-4 lg:grid-cols-2">
+        <PerspectiveCard
+          testId="report-funnel-conversion"
+          icon={TrendingUp}
+          title={PERSPECTIVES.conversion.title}
+          subtitle={PERSPECTIVES.conversion.subtitle}
+          hasRows={conversionRows.length > 0}
+          emptyText="Chưa có dữ liệu nhóm kỳ tiếp nhận trong khoảng thời gian đã chọn."
+        >
+          <table className="w-full text-left text-xs">
+            <thead>
+              <tr className="border-b text-muted-foreground">
+                <th className="py-2 pr-2 font-medium">Giai đoạn</th>
+                <th className="py-2 px-2 text-right font-medium">Đạt giai đoạn</th>
+                <th className="py-2 px-2 text-right font-medium">Nhóm kỳ tiếp nhận</th>
+                <th className="py-2 pl-2 text-right font-medium">Tỷ lệ chuyển đổi</th>
+              </tr>
+            </thead>
+            <tbody>
+              {conversionRows.map((row) => {
+                const stageName = formatStageLabel(row.stageLabel ?? row.label ?? row.stageKey);
+                const pctVal = row.conversionPct ?? row.conversionFromStartPct ?? row.conversionRatePct;
+                return (
+                  <tr key={row.stageKey} className="border-b last:border-b-0">
+                    <StageCell row={row} visual={<ProportionBar pct={typeof pctVal === 'number' ? pctVal : 0} ariaLabel={`Tỷ lệ chuyển đổi giai đoạn ${stageName}: ${formatPct(pctVal)}`} />} />
+                    <td className="py-2.5 px-2 text-right font-mono tabular-nums">{row.reachedCount ?? row.count ?? 0}</td>
+                    <td className="py-2.5 px-2 text-right font-mono tabular-nums text-muted-foreground">{row.cohortSize ?? data?.cohortSize ?? 0}</td>
+                    <td className="py-2.5 pl-2 text-right font-semibold tabular-nums">{formatPct(pctVal)}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </PerspectiveCard>
 
-        <Card data-testid="report-funnel-status">
-          <CardHeader className="pb-3">
-            <CardTitle className="flex items-center gap-2 text-base">
-              <Layers className="size-4 text-primary" />
-              2. Funnel Status · Phân bổ trạng thái cohort
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            {statusRows.length > 0 ? (
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs">
-                  <thead>
-                    <tr className="border-b text-muted-foreground">
-                      <th className="py-2 pr-2">Giai đoạn</th>
-                      <th className="py-2 px-2 text-right">Đang xử lý</th>
-                      <th className="py-2 px-2 text-right">Tạm hoãn</th>
-                      <th className="py-2 px-2 text-right">Đã hủy</th>
-                      <th className="py-2 pl-2 text-right">Tổng</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {statusRows.map(row => (
-                      <tr key={row.stageKey} className="border-b last:border-b-0">
-                        <td className="py-2 pr-2 font-medium">
-                          {row.levelCode ? <Badge variant="outline" className="mr-1.5 font-mono text-[10px]">{row.levelCode}</Badge> : null}
-                          {row.stageLabel ?? row.label ?? row.stageKey}
-                        </td>
-                        <td className="py-2 px-2 text-right text-teal-800">{row.activeCount ?? 0}</td>
-                        <td className="py-2 px-2 text-right text-amber-800">{row.delayCount ?? 0}</td>
-                        <td className="py-2 px-2 text-right text-red-800">{row.cancelCount ?? 0}</td>
-                        <td className="py-2 pl-2 text-right font-semibold">{row.totalCount ?? 0}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            ) : (
-              <p className="text-xs text-muted-foreground">Chưa có phân bổ trạng thái cohort trong kỳ.</p>
-            )}
-          </CardContent>
-        </Card>
+        <PerspectiveCard
+          testId="report-funnel-status"
+          icon={Layers}
+          title={PERSPECTIVES.status.title}
+          subtitle={PERSPECTIVES.status.subtitle}
+          hasRows={statusRows.length > 0}
+          emptyText="Chưa có phân bổ theo giai đoạn trong khoảng thời gian đã chọn."
+        >
+          <table className="w-full text-left text-xs">
+            <thead>
+              <tr className="border-b text-muted-foreground">
+                <th className="py-2 pr-2 font-medium">Giai đoạn</th>
+                <th className="py-2 px-2 text-right font-medium">Đang xử lý</th>
+                <th className="py-2 px-2 text-right font-medium">Tạm hoãn</th>
+                <th className="py-2 px-2 text-right font-medium">Đã hủy</th>
+                <th className="py-2 pl-2 text-right font-medium">Tổng</th>
+              </tr>
+            </thead>
+            <tbody>
+              {statusRows.map((row) => {
+                const stageName = formatStageLabel(row.stageLabel ?? row.label ?? row.stageKey);
+                const active = row.activeCount ?? 0;
+                const delay = row.delayCount ?? 0;
+                const cancel = row.cancelCount ?? 0;
+                const total = row.totalCount ?? 0;
+                return (
+                  <tr key={row.stageKey} className="border-b last:border-b-0">
+                    <StageCell row={row} visual={<StackedStatusBar active={active} delay={delay} cancel={cancel} total={total} stageName={stageName} />} />
+                    <td className="py-2.5 px-2 text-right tabular-nums text-emerald-700">{active}</td>
+                    <td className="py-2.5 px-2 text-right tabular-nums text-amber-700">{delay}</td>
+                    <td className="py-2.5 px-2 text-right tabular-nums text-rose-700">{cancel}</td>
+                    <td className="py-2.5 pl-2 text-right font-semibold tabular-nums">{total}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </PerspectiveCard>
 
-        <Card data-testid="report-status-occurrence">
-          <CardHeader className="pb-3">
-            <CardTitle className="flex items-center gap-2 text-base">
-              <Activity className="size-4 text-primary" />
-              3. Status Occurrence · Lưu lượng chuyển tầng phát sinh trong kỳ
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            {occurrenceRows.length > 0 ? (
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs">
-                  <thead>
-                    <tr className="border-b text-muted-foreground">
-                      <th className="py-2 pr-2">Giai đoạn</th>
-                      <th className="py-2 px-2 text-right">Lượt chuyển tầng</th>
-                      <th className="py-2 pl-2 text-right">Cơ hội duy nhất</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {occurrenceRows.map(row => (
-                      <tr key={row.stageKey} className="border-b last:border-b-0">
-                        <td className="py-2 pr-2 font-medium">
-                          {row.levelCode ? <Badge variant="outline" className="mr-1.5 font-mono text-[10px]">{row.levelCode}</Badge> : null}
-                          {row.stageLabel ?? row.label ?? row.stageKey}
-                        </td>
-                        <td className="py-2 px-2 text-right font-mono font-semibold">{row.transitionCount ?? row.enteredCount ?? row.occurrences ?? 0}</td>
-                        <td className="py-2 pl-2 text-right font-mono text-muted-foreground">{row.uniqueDealCount ?? row.exitedCount ?? 0}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            ) : (
-              <p className="text-xs text-muted-foreground">Chưa có sự kiện chuyển tầng phát sinh trong kỳ.</p>
-            )}
-          </CardContent>
-        </Card>
+        <PerspectiveCard
+          testId="report-status-occurrence"
+          icon={Activity}
+          title={PERSPECTIVES.occurrence.title}
+          subtitle={PERSPECTIVES.occurrence.subtitle}
+          hasRows={occurrenceRows.length > 0}
+          emptyText="Chưa có biến động chuyển giai đoạn phát sinh trong kỳ."
+        >
+          <table className="w-full text-left text-xs">
+            <thead>
+              <tr className="border-b text-muted-foreground">
+                <th className="py-2 pr-2 font-medium">Giai đoạn</th>
+                <th className="py-2 px-2 text-right font-medium">Lượt chuyển giai đoạn</th>
+                <th className="py-2 pl-2 text-right font-medium">Cơ hội duy nhất</th>
+              </tr>
+            </thead>
+            <tbody>
+              {occurrenceRows.map((row) => {
+                const stageName = formatStageLabel(row.stageLabel ?? row.label ?? row.stageKey);
+                const transitions = row.transitionCount ?? row.enteredCount ?? row.occurrences ?? 0;
+                return (
+                  <tr key={row.stageKey} className="border-b last:border-b-0">
+                    <StageCell row={row} visual={<ProportionBar pct={(transitions / maxOccurrence) * 100} barClassName="bg-blue-600" ariaLabel={`Lưu lượng chuyển giai đoạn ${stageName}: ${transitions} lượt`} />} />
+                    <td className="py-2.5 px-2 text-right font-mono font-semibold tabular-nums">{transitions}</td>
+                    <td className="py-2.5 pl-2 text-right font-mono tabular-nums text-muted-foreground">{row.uniqueDealCount ?? row.exitedCount ?? 0}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </PerspectiveCard>
 
-        <Card data-testid="report-remaining-status">
-          <CardHeader className="pb-3">
-            <CardTitle className="flex items-center gap-2 text-base">
-              <Clock className="size-4 text-primary" />
-              4. Remaining Status · Tồn đọng, Rotting SLA & Dự báo Pipeline (Forecast)
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            {remainingRows.length > 0 ? (
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs">
-                  <thead>
-                    <tr className="border-b text-muted-foreground">
-                      <th className="py-2 pr-2">Giai đoạn</th>
-                      <th className="py-2 px-2 text-right">Đang mở</th>
-                      <th className="py-2 px-2 text-right">Quá hạn SLA</th>
-                      <th className="py-2 pl-2 text-right">Dự báo (Forecast)</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {remainingRows.map(row => (
-                      <tr key={row.stageKey} className="border-b last:border-b-0">
-                        <td className="py-2 pr-2 font-medium">
-                          {row.levelCode ? <Badge variant="outline" className="mr-1.5 font-mono text-[10px]">{row.levelCode}</Badge> : null}
-                          {row.stageLabel ?? row.label ?? row.stageKey}
-                        </td>
-                        <td className="py-2 px-2 text-right font-mono">{row.openCount ?? row.count ?? 0}</td>
-                        <td className="py-2 px-2 text-right text-red-800">{row.rottingCount ?? 0}</td>
-                        <td className="py-2 pl-2 text-right font-semibold text-indigo-950">{formatVnd(row.weightedForecastMinorTotal ?? row.weightedForecastMinor)}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            ) : (
-              <p className="text-xs text-muted-foreground">Không có cơ hội tồn đọng đang mở.</p>
-            )}
-          </CardContent>
-        </Card>
+        <PerspectiveCard
+          testId="report-remaining-status"
+          icon={Clock}
+          title={PERSPECTIVES.remaining.title}
+          subtitle={PERSPECTIVES.remaining.subtitle}
+          hasRows={remainingRows.length > 0}
+          emptyText="Không có cơ hội còn mở trong phễu hiện tại."
+        >
+          <table className="w-full text-left text-xs">
+            <thead>
+              <tr className="border-b text-muted-foreground">
+                <th className="py-2 pr-2 font-medium">Giai đoạn</th>
+                <th className="py-2 px-2 text-right font-medium">Đang mở</th>
+                <th className="py-2 px-2 text-right font-medium">Chậm xử lý</th>
+                <th className="py-2 pl-2 text-right font-medium">Dự báo theo trọng số</th>
+              </tr>
+            </thead>
+            <tbody>
+              {remainingRows.map((row) => {
+                const stageName = formatStageLabel(row.stageLabel ?? row.label ?? row.stageKey);
+                const openCount = row.openCount ?? row.count ?? 0;
+                const rottingCount = row.rottingCount ?? 0;
+                return (
+                  <tr key={row.stageKey} className="border-b last:border-b-0">
+                    <StageCell row={row} visual={<ProportionBar pct={(openCount / maxRemainingOpen) * 100} barClassName={rottingCount > 0 ? 'bg-amber-500' : 'bg-emerald-600'} ariaLabel={`Cơ hội đang mở giai đoạn ${stageName}: ${openCount}`} />} />
+                    <td className="py-2.5 px-2 text-right font-mono tabular-nums">{openCount}</td>
+                    <td className="py-2.5 px-2 text-right tabular-nums">
+                      {rottingCount > 0 ? <StatusChip label={String(rottingCount)} tone="danger" dot={false} /> : <span className="text-muted-foreground">0</span>}
+                    </td>
+                    <td className="py-2.5 pl-2 text-right font-semibold tabular-nums">{formatMoneySafe(row.weightedForecastMinorTotal ?? row.weightedForecastMinor)}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </PerspectiveCard>
       </div>
     </div>
   );

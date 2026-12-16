@@ -37,6 +37,17 @@ import {
   type ScheduledWorkspaceTickOutcome,
   type WorkflowAutomationServiceContext,
 } from './workflow-automation.validation';
+import {
+  activateSavedAutomationDraft,
+  buildAutomationDraftFromPrompt,
+  pauseSavedAutomationDraft,
+  runAutomationDraftDryRun,
+  WorkspaceAutomationDraftStore,
+  type ActivatedAutomationDraftReceipt,
+  type AutomationDraftDryRunResult,
+  type AutomationNlDraftResult,
+  type SavedAutomationDraftRecord,
+} from './automation-nl-draft';
 
 export type {
   ScheduledEvaluationTickOptions,
@@ -70,6 +81,7 @@ interface ExecutedEvaluationResult {
  */
 export class WorkflowAutomationService {
   private readonly inFlightTickWindows = new Set<string>();
+  private readonly draftStore = new WorkspaceAutomationDraftStore();
 
   constructor(
     private readonly store: WorkflowAutomationStore,
@@ -78,20 +90,12 @@ export class WorkflowAutomationService {
   ) {}
 
   private orchestratorDeps(): WorkflowActionOrchestratorDeps {
-    return {
-      store: this.store,
-      clock: this.clock,
-      workItemExecutor: this.workItemExecutor,
-    };
+    return { store: this.store, clock: this.clock, workItemExecutor: this.workItemExecutor };
   }
 
   private authorize(ctx: AuthContext | null | undefined): AuthContext {
-    if (!ctx || !hasValidIdentity(ctx.workspaceId) || !hasValidIdentity(ctx.userId)) {
-      throw new WorkflowAutomationError('UNAUTHORIZED', 401);
-    }
-    if (ctx.isDemo || !OPERATOR_ROLES.has(ctx.role)) {
-      throw new WorkflowAutomationError('FORBIDDEN', 403);
-    }
+    if (!ctx || !hasValidIdentity(ctx.workspaceId) || !hasValidIdentity(ctx.userId)) throw new WorkflowAutomationError('UNAUTHORIZED', 401);
+    if (ctx.isDemo || !OPERATOR_ROLES.has(ctx.role)) throw new WorkflowAutomationError('FORBIDDEN', 403);
     return ctx;
   }
 
@@ -100,28 +104,62 @@ export class WorkflowAutomationService {
     return this.store.getWorkspaceRules(actor.workspaceId);
   }
 
+  /** Server-side unified kill-switch lookup used by DurableAgentRuntimeService (H3-SEC-01 / §29). */
+  async isKillSwitchActive(workspaceId: string): Promise<boolean> {
+    if (!workspaceId?.trim()) return false;
+    const view = await this.store.getWorkspaceRules(workspaceId.trim()).catch(() => null);
+    return Boolean(view?.killSwitchActive);
+  }
+
+  /** §37 Natural-language workflow draft generator (strictly draft-only; never auto-activates). */
+  async draftFromPrompt(ctx: AuthContext | null, body: unknown): Promise<AutomationNlDraftResult> {
+    this.authorize(ctx);
+    return buildAutomationDraftFromPrompt(body);
+  }
+
+  /** §24–§26 Dry-run validation & impact preview for an automation draft (zero side effects). */
+  async dryRunDraft(ctx: AuthContext | null, draft: unknown): Promise<AutomationDraftDryRunResult> {
+    if (!ctx || !hasValidIdentity(ctx.workspaceId) || !hasValidIdentity(ctx.userId)) {
+      throw new WorkflowAutomationError('UNAUTHORIZED', 401);
+    }
+    if (ctx.isDemo) throw new WorkflowAutomationError('FORBIDDEN', 403);
+    return runAutomationDraftDryRun(ctx, draft, this.store, this.clock().toISOString());
+  }
+
+  /** §24–§26 Persist a versioned inactive draft (activated=false, requiresExplicitActivation=true). */
+  async saveVersionedDraft(ctx: AuthContext | null, draft: unknown): Promise<SavedAutomationDraftRecord> {
+    const actor = this.authorize(ctx);
+    return this.draftStore.save(actor, draft, this.clock().toISOString());
+  }
+
+  async listSavedDrafts(ctx: AuthContext | null): Promise<{ readonly items: readonly SavedAutomationDraftRecord[] }> {
+    const actor = this.authorize(ctx);
+    return Object.freeze({ items: this.draftStore.list(actor.workspaceId) });
+  }
+
+  /** §15 Explicit authorized activation & pause recovery for saved drafts (never auto-activated). */
+  async activateSavedDraft(ctx: AuthContext | null, draftId: unknown, body: unknown): Promise<ActivatedAutomationDraftReceipt> {
+    const actor = this.authorize(ctx);
+    const windowBucket = String(Math.floor(this.clock().getTime() / DEFAULT_TICK_IDEMPOTENCY_WINDOW_MS));
+    return activateSavedAutomationDraft({
+      actor, draftId, body, draftStore: this.draftStore, store: this.store, nowIso: this.clock().toISOString(),
+      executeRun: (ws, uid) => this.executeEvaluation(ws, uid, false, false, windowBucket),
+    });
+  }
+  async pauseSavedDraft(ctx: AuthContext | null, draftId: unknown): Promise<ActivatedAutomationDraftReceipt> {
+    return pauseSavedAutomationDraft({ actor: this.authorize(ctx), draftId, draftStore: this.draftStore, store: this.store, nowIso: this.clock().toISOString() });
+  }
   async updateRules(ctx: AuthContext | null, body: unknown): Promise<WorkflowWorkspaceRulesView> {
     const actor = this.authorize(ctx);
     const parsed = parseUpdateRulesBody(body);
-    return this.store.saveWorkspaceRules({
-      workspaceId: actor.workspaceId,
-      actorId: actor.userId,
-      ...parsed,
-      updatedAtIso: this.clock().toISOString(),
-    });
+    return this.store.saveWorkspaceRules({ workspaceId: actor.workspaceId, actorId: actor.userId, ...parsed, updatedAtIso: this.clock().toISOString() });
   }
 
   async evaluate(ctx: AuthContext | null, body: unknown): Promise<WorkflowEvaluationRunRecord> {
     const actor = this.authorize(ctx);
     const { dryRun } = parseEvaluateBody(body);
     const windowBucket = String(Math.floor(this.clock().getTime() / DEFAULT_TICK_IDEMPOTENCY_WINDOW_MS));
-    const executed = await this.executeEvaluation(
-      actor.workspaceId,
-      actor.userId,
-      dryRun,
-      false,
-      windowBucket,
-    );
+    const executed = await this.executeEvaluation(actor.workspaceId, actor.userId, dryRun, false, windowBucket);
     return executed.run;
   }
 
@@ -168,15 +206,8 @@ export class WorkflowAutomationService {
     readonly workerTopology: typeof WORKFLOW_WORKER_TOPOLOGY;
   }> {
     const actor = this.authorize(ctx);
-    const items = await reconcileWorkspaceCompletedWorkItems(
-      this.orchestratorDeps(),
-      actor.workspaceId,
-    );
-    return Object.freeze({
-      syncedCount: items.length,
-      items,
-      workerTopology: WORKFLOW_WORKER_TOPOLOGY,
-    });
+    const items = await reconcileWorkspaceCompletedWorkItems(this.orchestratorDeps(), actor.workspaceId);
+    return Object.freeze({ syncedCount: items.length, items, workerTopology: WORKFLOW_WORKER_TOPOLOGY });
   }
 
   async resolveAction(
@@ -191,8 +222,11 @@ export class WorkflowAutomationService {
     let liveWorkItemStatus: string | null | undefined;
     let formattedEvidence = resolutionEvidence;
     if (this.workItemExecutor) {
-      const existingActions = await this.store.listGovernedActions(actor.workspaceId, { limit: 50 });
-      const target = existingActions.find((item) => item.findingId === validFindingId);
+      const target = this.store.findGovernedActionByFindingId
+        ? await this.store.findGovernedActionByFindingId(actor.workspaceId, validFindingId)
+        : (await this.store.listGovernedActions(actor.workspaceId, { limit: 100 })).find(
+            (item) => item.findingId === validFindingId,
+          ) ?? null;
       if (target?.workItemId && target.workItemCreationMode === 'authoritative_pilot_work_item') {
         const snapshot = await this.workItemExecutor.getWorkItemStatus(
           actor.workspaceId,

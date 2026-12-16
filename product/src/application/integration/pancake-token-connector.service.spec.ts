@@ -240,7 +240,7 @@ describe('PancakeTokenConnectorService', () => {
     expect(inspected?.connectorId).toBe('pancake-page-token-api');
 
     const [calledUrl, init] = fetcher.mock.calls[0];
-    expect(calledUrl).toBe(`${SYNTHETIC_BASE}/api/public_api/v1/pages/page-vn-01/conversations?page_access_token=${SECRET_TOKEN}&current_count=1`);
+    expect(calledUrl).toBe(`${SYNTHETIC_BASE}/api/public_api/v2/pages/page-vn-01/conversations?page_access_token=${SECRET_TOKEN}`);
     expect(init.method).toBe('GET');
     expect(init.redirect).toBe('error');
   });
@@ -256,7 +256,8 @@ describe('PancakeTokenConnectorService', () => {
     const err = await connector.validateAndConnect(adminCtx, { pageId: 'page-live-1', pageAccessToken: SECRET_TOKEN }).catch((e) => e);
     expect(err).toBeInstanceOf(PancakeTokenConnectorError);
     expect(err.code).toBe('TOKEN_VALIDATION_FAILED');
-    expect(err.status).toBe(401);
+    // §12 Provider Error Isolation: upstream provider token rejection returns 422, never North Start 401.
+    expect(err.status).toBe(422);
     expect(err.message).not.toContain(SECRET_TOKEN);
 
     const echoFetcher = vi.fn<PancakeHttpFetcher>().mockResolvedValue({
@@ -273,8 +274,10 @@ describe('PancakeTokenConnectorService', () => {
   it('supports rotateToken, syncConversations with Inbox intake + deduplication, and revoke', async () => {
     const { service: source, observations } = makeInMemorySource();
     const broker = new AesGcmCredentialBroker(randomBytes(32), () => new Date('2026-12-07T02:00:00.000Z'));
+    let syncEnabled = false;
     const fetcher = vi.fn<PancakeHttpFetcher>(async (url) => {
-      if (new URL(url).searchParams.get('current_count') === '1') {
+      const offset = Number(new URL(url).searchParams.get('current_count') ?? '0');
+      if (!syncEnabled || offset > 0) {
         return { status: 200, ok: true, json: async () => ({ success: true, conversations: [] }) };
       }
       return {
@@ -318,6 +321,7 @@ describe('PancakeTokenConnectorService', () => {
     expect(rotated.credentialVersion).toBe(2);
     expect(JSON.stringify(rotated)).not.toContain(ROTATED_TOKEN);
 
+    syncEnabled = true;
     const firstSync = await connector.syncConversations(adminCtx, CONNECTION_ID, { limit: 10 });
     expect(firstSync.fetchedConversations).toBe(1);
     expect(firstSync.acquiredReceipts).toBe(2);
@@ -329,7 +333,7 @@ describe('PancakeTokenConnectorService', () => {
     expect(observations[1].rawPayload.speaker).toBe('staff');
     expect(JSON.stringify(observations)).not.toContain(ROTATED_TOKEN);
 
-    const syncCallUrl = fetcher.mock.calls.find(([u]) => u.includes('current_count=10'))?.[0];
+    const syncCallUrl = fetcher.mock.calls.find(([u]) => u.includes(`page_access_token=${ROTATED_TOKEN}`) && u.includes('/conversations'))?.[0];
     expect(syncCallUrl).toContain(`page_access_token=${ROTATED_TOKEN}`);
 
     const secondSync = await connector.syncConversations(adminCtx, CONNECTION_ID, { limit: 10 });
@@ -346,8 +350,10 @@ describe('PancakeTokenConnectorService', () => {
 
   it('rejects foreign page_id returned by upstream provider during sync', async () => {
     const { service: source } = makeInMemorySource();
-    const fetcher = vi.fn<PancakeHttpFetcher>(async (url) => {
-      if (new URL(url).searchParams.get('current_count') === '1') {
+    let callIdx = 0;
+    const fetcher = vi.fn<PancakeHttpFetcher>(async () => {
+      callIdx += 1;
+      if (callIdx === 1) {
         return { status: 200, ok: true, json: async () => ({ success: true, conversations: [] }) };
       }
       return {
@@ -373,11 +379,55 @@ describe('PancakeTokenConnectorService', () => {
     });
   });
 
+  it('enforces conversation-targeted pilot bounds before acquisition', async () => {
+    const { service: source } = makeInMemorySource();
+    const fetcher = vi.fn<PancakeHttpFetcher>(async () => ({
+      status: 200, ok: true,
+      json: async () => ({ success: true, conversations: [{ id: 'approved-conversation', page_id: 'page-vn-01', messages: [] }] }),
+    }));
+    const connector = new PancakeTokenConnectorService(source, new AesGcmCredentialBroker(randomBytes(32)), fetcher, makeRuntime('synthetic'));
+    await connector.validateAndConnect(adminCtx, { pageId: 'page-vn-01', pageAccessToken: SECRET_TOKEN, baseUrl: SYNTHETIC_BASE });
+    await expect(connector.syncConversations(adminCtx, CONNECTION_ID, { limit: 2, conversationId: 'approved-conversation' }))
+      .rejects.toMatchObject({ code: 'INPUT_INVALID', status: 400 });
+    await expect(connector.syncConversations(adminCtx, CONNECTION_ID, { limit: 1, conversationId: 'wrong-conversation' }))
+      .rejects.toMatchObject({ code: 'PROVIDER_RESPONSE_INVALID', status: 502 });
+    expect(fetcher.mock.calls.some(([url]) => url.includes('current_count=0'))).toBe(true);
+  });
+
+  it('uses the exact conversation endpoint with 0-based current_count offset for a bounded pilot read', async () => {
+    const { service: source, observations } = makeInMemorySource();
+    const fetcher = vi.fn<PancakeHttpFetcher>(async (url) => {
+      const parsed = new URL(url);
+      if (fetcher.mock.calls.length === 1) return { status: 200, ok: true, json: async () => ({ success: true, conversations: [] }) };
+      expect(parsed.pathname).toBe('/api/public_api/v1/pages/page-vn-01/conversations/approved-conversation/messages');
+      const offset = Number(parsed.searchParams.get('current_count'));
+      if (offset === 0) {
+        return { status: 200, ok: true, json: async () => ({ success: true, messages: [
+          { id: 'approved-message', message: 'bounded', from: { id: 'customer-1' }, inserted_at: '2026-12-07T01:00:00Z' },
+        ] }) };
+      }
+      return { status: 200, ok: true, json: async () => ({ success: true, messages: [] }) };
+    });
+    const connector = new PancakeTokenConnectorService(source, new AesGcmCredentialBroker(randomBytes(32)), fetcher, makeRuntime('synthetic'));
+    await connector.validateAndConnect(adminCtx, { pageId: 'page-vn-01', pageAccessToken: SECRET_TOKEN, baseUrl: SYNTHETIC_BASE });
+    const result = await connector.syncConversations(adminCtx, CONNECTION_ID, {
+      limit: 1, conversationId: 'approved-conversation', maxMessages: 2,
+    });
+    expect(result.fetchedConversations).toBe(1);
+    expect(result.acquiredReceipts).toBe(1);
+    expect(observations[0]?.native.conversationId).toBe('approved-conversation');
+    expect(fetcher.mock.calls[1][0]).toContain('/conversations/approved-conversation/messages');
+    expect(new URL(fetcher.mock.calls[1][0]).searchParams.get('current_count')).toBe('0');
+  });
+
   it('connects and syncs in live mode using default https://pages.fm, pancake-page-api route, authorized_live_api authority, and rejects route/mode crossover', async () => {
     const { service: source, connections, observations } = makeInMemorySource();
     const broker = new AesGcmCredentialBroker(randomBytes(32), () => new Date('2026-12-07T03:00:00.000Z'));
+    let liveCall = 0;
     const fetcher = vi.fn<PancakeHttpFetcher>(async (url) => {
-      if (new URL(url).searchParams.get('current_count') === '1') {
+      liveCall += 1;
+      const offset = Number(new URL(url).searchParams.get('current_count') ?? '0');
+      if (liveCall === 1 || offset > 0) {
         return { status: 200, ok: true, json: async () => ({ success: true, conversations: [] }) };
       }
       return {
@@ -413,7 +463,7 @@ describe('PancakeTokenConnectorService', () => {
     expect(connected.executionMode).toBe('live');
     expect(connections.get(CONNECTION_ID)?.route).toBe('pancake-page-api');
     expect(connections.get(CONNECTION_ID)?.health).toBe('LIVE_READ_ONLY');
-    expect(fetcher.mock.calls[0][0]).toMatch(/^https:\/\/pages\.fm\/api\/public_api\/v1\/pages\/page-live-vn\/conversations\?/);
+    expect(fetcher.mock.calls[0][0]).toMatch(/^https:\/\/pages\.fm\/api\/public_api\/v2\/pages\/page-live-vn\/conversations\?/);
 
     const synced = await liveConnector.syncConversations(adminCtx, CONNECTION_ID, { limit: 5 });
     expect(synced.executionMode).toBe('live');

@@ -143,6 +143,15 @@ export class NativeCrmService {
     return { item };
   }
 
+  async listCatalogPriceHistory(ctx: AuthContext | null, productId: string) {
+    const authed = this.requireAuth(ctx);
+    assertUuid(productId, 'productId');
+    const item = await this.store.getCatalogItem(authed.workspaceId, productId);
+    if (!item) throw new NativeCrmError('PRODUCT_NOT_FOUND', 404, 'Product not found in workspace catalog');
+    if (!this.store.listCatalogPriceHistory) return { items: [] };
+    return { items: await this.store.listCatalogPriceHistory(authed.workspaceId, productId) };
+  }
+
   async seedEducationCatalog(
     ctx: AuthContext | null,
   ): Promise<{ readonly items: readonly CrmProductCatalogItem[] }> {
@@ -199,6 +208,7 @@ export class NativeCrmService {
   }
 
   private async canSalesAccessCustomer(authed: AuthContext, detail: CrmCustomerDetail, cache: Map<string, boolean>): Promise<boolean> {
+    if (detail.customer.createdBy === authed.userId) return true;
     const candidateLeadIds = new Set<string>([...detail.linkedLeadIds, ...detail.deals.map((d) => d.leadId)]);
     for (const leadId of candidateLeadIds) {
       if (await this.canAccessLeadId(authed, leadId, cache)) return true;
@@ -215,10 +225,18 @@ export class NativeCrmService {
     if (authed.role === 'admin' || authed.role === 'manager') {
       return { items: await this.store.listCustomers(authed.workspaceId, options) };
     }
+    if (this.store.supportsScopedCustomerList) {
+      return {
+        items: await this.store.listCustomers(authed.workspaceId, {
+          ...options,
+          authorizedSalesUserId: authed.userId,
+        }),
+      };
+    }
     const requestedLimit = Math.max(1, Math.min(200, options?.limit ?? 50));
     const candidates = await this.store.listCustomers(authed.workspaceId, {
       ...(options?.search !== undefined ? { search: options.search } : {}),
-      limit: 200,
+      limit: 5_000,
     });
     const leadCache = new Map<string, boolean>();
     const visible: CrmCustomer[] = [];
@@ -226,7 +244,11 @@ export class NativeCrmService {
       if (visible.length >= requestedLimit) break;
       const detail = await this.store.getCustomerDetail(authed.workspaceId, customer.id);
       if (detail && (await this.canSalesAccessCustomer(authed, detail, leadCache))) {
-        visible.push(customer);
+        const visibleLeadIds: string[] = [];
+        for (const leadId of detail.linkedLeadIds) {
+          if (await this.canAccessLeadId(authed, leadId, leadCache)) visibleLeadIds.push(leadId);
+        }
+        visible.push(Object.freeze({ ...customer, linkedLeadIds: Object.freeze(visibleLeadIds) }));
       }
     }
     return { items: visible };
@@ -342,9 +364,13 @@ export class NativeCrmService {
     if (query.leadId) await this.requireAccessibleLead(authed, query.leadId);
     if (query.branchId) assertUuid(query.branchId, 'branchId');
 
+    const useScopedDealSql = authed.role === 'sales' && this.store.supportsScopedDealList === true;
     const [profile, rawDeals] = await Promise.all([
       this.getProfile(authed),
-      this.store.listDeals(authed.workspaceId, query),
+      this.store.listDeals(
+        authed.workspaceId,
+        useScopedDealSql ? { ...query, authorizedSalesUserId: authed.userId } : query,
+      ),
     ]);
     const stages = resolvePipeline(profile, query.pipelineId)?.stages ?? [];
     const nowIso = this.now().toISOString();
@@ -354,7 +380,7 @@ export class NativeCrmService {
       return Object.freeze({ ...deal, rotting: evaluateDealRotting(deal, stage, nowIso, warningRatio) });
     };
 
-    if (authed.role === 'admin' || authed.role === 'manager') {
+    if (authed.role === 'admin' || authed.role === 'manager' || useScopedDealSql) {
       return Object.freeze({ items: rawDeals.map(enrich), stages });
     }
 

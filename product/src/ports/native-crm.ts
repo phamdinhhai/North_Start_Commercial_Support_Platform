@@ -192,15 +192,19 @@ export interface ListDealsStoreQuery {
   readonly leadId?: string;
   readonly branchId?: string;
   readonly subStatusCategory?: CrmSubStatusCategory;
+  readonly authorizedSalesUserId?: string;
 }
 
 export interface NativeCrmStore {
+  readonly supportsScopedCustomerList?: boolean;
+  readonly supportsScopedDealList?: boolean;
   getWorkspaceProfile(workspaceId: string): Promise<CrmWorkspaceProfile | null>;
   saveWorkspaceProfile(input: SaveWorkspaceProfileStoreInput): Promise<CrmWorkspaceProfile>;
 
   listCatalog(workspaceId: string): Promise<readonly CrmProductCatalogItem[]>;
   getCatalogItem(workspaceId: string, productId: string): Promise<CrmProductCatalogItem | null>;
   upsertCatalogItem(input: UpsertCatalogItemStoreInput): Promise<CrmProductCatalogItem>;
+  listCatalogPriceHistory?(workspaceId: string, productId: string): Promise<readonly CrmProductPriceRevision[]>;
   seedEducationCatalog(workspaceId: string, actorId: string): Promise<readonly CrmProductCatalogItem[]>;
 
   upsertLeadExtension(input: UpsertLeadExtensionStoreInput): Promise<CrmLeadExtension>;
@@ -212,7 +216,7 @@ export interface NativeCrmStore {
 
   listCustomers(
     workspaceId: string,
-    options?: { readonly search?: string; readonly limit?: number },
+    options?: { readonly search?: string; readonly limit?: number; readonly authorizedSalesUserId?: string },
   ): Promise<readonly CrmCustomer[]>;
   createCustomer(input: CreateCustomerStoreInput): Promise<CrmCustomerDetail>;
   getCustomerDetail(workspaceId: string, customerId: string): Promise<CrmCustomerDetail | null>;
@@ -234,4 +238,15 @@ export interface NativeCrmStore {
     workspaceId: string,
     pipelineId: string,
   ): Promise<readonly CrmDealStageHistoryEntry[]>;
+}
+
+export interface CrmProductPriceRevision {
+  readonly id: string;
+  readonly productId: string;
+  readonly priceMinor: number;
+  readonly currency: string;
+  readonly revisionNo?: number | null;
+  readonly effectiveFrom: string;
+  readonly createdBy: string;
+  readonly createdAt: string;
 }

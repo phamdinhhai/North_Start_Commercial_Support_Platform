@@ -21,7 +21,7 @@ const CONN_ID = '33333333-3333-4333-8333-333333333333';
 const TOKEN_V1 = 'mcp_secret_token_v1_abcdef12345';
 const TOKEN_V2 = 'mcp_secret_token_v2_98765432100';
 const SYNTHETIC_URL = 'http://127.0.0.1:49170/mcp';
-const LIVE_URL = 'https://mcp.pancake.vn/mcp';
+const LIVE_URL = 'https://mcp.pancake.biz/mcp';
 
 function makeHarness(mode: 'disabled' | 'synthetic' | 'live' = 'synthetic', customFetcher?: PancakeMcpHttpFetcher) {
   let conn: SourceConnection | null = null;
@@ -114,9 +114,10 @@ describe('resolveAllowedPancakeMcpUrl & assertAllowedPancakeMcpTool', () => {
   it('enforces strict SSRF allowlists per execution mode', () => {
     expect(resolveAllowedPancakeMcpUrl('synthetic', 'http://127.0.0.1:49170/mcp')).toBe('http://127.0.0.1:49170/mcp');
     expect(resolveAllowedPancakeMcpUrl('synthetic', 'http://localhost:49170/sse')).toBe('http://localhost:49170/sse');
-    expect(resolveAllowedPancakeMcpUrl('live', 'https://mcp.pancake.vn/mcp')).toBe('https://mcp.pancake.vn/mcp');
-    expect(resolveAllowedPancakeMcpUrl('live', 'https://pages.fm/mcp')).toBe('https://pages.fm/mcp');
-    expect(resolveAllowedPancakeMcpUrl('live', 'https://pos.pages.fm/mcp')).toBe('https://pos.pages.fm/mcp');
+    expect(resolveAllowedPancakeMcpUrl('live', LIVE_URL)).toBe(LIVE_URL);
+    for (const url of ['https://mcp.pancake.vn/mcp', 'https://pos.pages.fm/mcp', 'https://mcp.pancake.biz/sse']) {
+      expect(() => resolveAllowedPancakeMcpUrl('live', url)).toThrow(PancakeMcpConnectorError);
+    }
 
     // Mode cross-contamination and SSRF targets rejected
     expect(() => resolveAllowedPancakeMcpUrl('synthetic', 'https://mcp.pancake.vn/mcp')).toThrow(PancakeMcpConnectorError);
@@ -230,14 +231,14 @@ describe('PancakeMcpConnectorService', () => {
     expect(echoErr.message).not.toContain(TOKEN_V1);
 
     // Foreign page_id rejected during sync
-    let calls = 0;
-    const foreignHarness = makeHarness('live', async () => {
-      calls += 1;
-      if (calls === 1) return { status: 200, ok: true, json: async () => ({ jsonrpc: '2.0', id: '1', result: {} }) };
-      return {
-        status: 200, ok: true,
-        json: async () => ({ jsonrpc: '2.0', id: '2', result: { structuredContent: { conversations: [{ id: 'c-1', page_id: 'foreign-page', snippet: 'hi' }] } } }),
-      };
+    const foreignHarness = makeHarness('live', async (url, init) => {
+      expect(url).toBe(LIVE_URL);
+      expect(init.headers).toMatchObject({ 'x-pancake-page-access-token': TOKEN_V1, 'x-pancake-read-only': 'true' });
+      const req = JSON.parse(init.body);
+      const result = req.method === 'tools/list' ? { tools: [{ name: 'list_pages' }] }
+        : req.params.name === 'list_pages' ? { structuredContent: { pages: [{ id: 'page-owned' }] } }
+        : { structuredContent: { conversations: [{ id: 'c-1', page_id: 'foreign-page', snippet: 'hi' }] } };
+      return { status: 200, ok: true, json: async () => ({ jsonrpc: '2.0', id: req.id, result }) };
     });
     await foreignHarness.service.validateAndConnect(ADMIN, { pageId: 'page-owned', mcpServerUrl: LIVE_URL, mcpToken: TOKEN_V1 });
     await expect(foreignHarness.service.syncConversations(ADMIN, CONN_ID))

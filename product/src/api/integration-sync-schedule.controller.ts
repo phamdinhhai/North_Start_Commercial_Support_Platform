@@ -11,7 +11,7 @@ import {
   type WorkspaceScheduleListResponse,
 } from '../application/integration/recurring-sync-worker.service';
 
-const UPSERT_ALLOWED_KEYS = new Set(['connectorId', 'intervalSeconds', 'enabled', 'maxBackoffSeconds']);
+const UPSERT_ALLOWED_KEYS = new Set(['connectorId', 'intervalSeconds', 'intervalMinutes', 'enabled', 'maxBackoffSeconds']);
 const PAUSE_ALLOWED_KEYS = new Set(['reason']);
 
 @Controller('integrations')
@@ -111,10 +111,15 @@ export class IntegrationSyncScheduleController {
         throw new IntegrationSyncScheduleError('INPUT_INVALID', 400, `Unexpected field: ${key}`);
       }
     }
-    if (typeof record.connectorId !== 'string' || !record.connectorId.trim()) {
+    if (record.connectorId !== undefined && (typeof record.connectorId !== 'string' || !record.connectorId.trim())) {
       throw new IntegrationSyncScheduleError('INPUT_INVALID', 400, 'connectorId must be a non-empty string');
     }
-    if (typeof record.intervalSeconds !== 'number' || !Number.isSafeInteger(record.intervalSeconds)) {
+    if (record.intervalSeconds !== undefined && record.intervalMinutes !== undefined) {
+      throw new IntegrationSyncScheduleError('INPUT_INVALID', 400, 'Provide only one interval unit');
+    }
+    const intervalSeconds = record.intervalSeconds !== undefined ? record.intervalSeconds
+      : typeof record.intervalMinutes === 'number' && Number.isSafeInteger(record.intervalMinutes) ? record.intervalMinutes * 60 : undefined;
+    if (typeof intervalSeconds !== 'number' || !Number.isSafeInteger(intervalSeconds)) {
       throw new IntegrationSyncScheduleError('INPUT_INVALID', 400, 'intervalSeconds must be an integer');
     }
     if (record.enabled !== undefined && typeof record.enabled !== 'boolean') {
@@ -127,8 +132,8 @@ export class IntegrationSyncScheduleController {
       throw new IntegrationSyncScheduleError('INPUT_INVALID', 400, 'maxBackoffSeconds must be an integer');
     }
     return {
-      connectorId: record.connectorId.trim(),
-      intervalSeconds: record.intervalSeconds,
+      ...(record.connectorId !== undefined ? { connectorId: record.connectorId.trim() } : {}),
+      intervalSeconds,
       ...(record.enabled !== undefined ? { enabled: record.enabled } : {}),
       ...(record.maxBackoffSeconds !== undefined ? { maxBackoffSeconds: record.maxBackoffSeconds } : {}),
     };

@@ -204,18 +204,47 @@ export function sealCredentialBundle(
   bundle: ConnectorCredentialBundle,
 ): Buffer {
   const key = selectSealKey(keyOrRing, metadata);
+  return sealJsonPayload(key, buildCredentialAad(metadata), bundle);
+}
+
+function sealJsonPayload(key: Buffer, aad: Buffer, payload: object): Buffer {
   const nonce = randomBytes(12);
   const cipher = createCipheriv('aes-256-gcm', key, nonce);
-  cipher.setAAD(buildCredentialAad(metadata));
-  const ciphertext = Buffer.concat([cipher.update(Buffer.from(JSON.stringify(bundle), 'utf8')), cipher.final()]);
+  cipher.setAAD(aad);
+  const ciphertext = Buffer.concat([cipher.update(Buffer.from(JSON.stringify(payload), 'utf8')), cipher.final()]);
   return Buffer.concat([nonce, cipher.getAuthTag(), ciphertext]);
 }
 
-function decryptWithAad(key: Buffer, aad: Buffer, sealed: Buffer): ConnectorCredentialBundle {
+function decryptWithAad<T = ConnectorCredentialBundle>(key: Buffer, aad: Buffer, sealed: Buffer): T {
   const decipher = createDecipheriv('aes-256-gcm', key, sealed.subarray(0, 12));
   decipher.setAAD(aad);
   decipher.setAuthTag(sealed.subarray(12, 28));
-  return JSON.parse(Buffer.concat([decipher.update(sealed.subarray(28)), decipher.final()]).toString('utf8')) as ConnectorCredentialBundle;
+  return JSON.parse(Buffer.concat([decipher.update(sealed.subarray(28)), decipher.final()]).toString('utf8')) as T;
+}
+
+export function sealWorkspaceOAuthPayload(
+  keyring: CredentialKeyring, scope: readonly string[], payload: object,
+): { readonly keyId: string; readonly ciphertext: Buffer } {
+  const keyId = keyring.activeKeyId;
+  const key = keyring.keys.get(keyId);
+  if (!key) throw new CredentialBrokerError('CREDENTIAL_UNAVAILABLE', 503);
+  return { keyId, ciphertext: sealJsonPayload(key, workspaceOAuthAad(keyId, scope), payload) };
+}
+
+export function openWorkspaceOAuthPayload<T>(
+  keyring: CredentialKeyring, scope: readonly string[], keyId: string, ciphertext: Buffer,
+): T {
+  const key = keyring.keys.get(keyId);
+  if (!key || ciphertext.length < 29) throw new CredentialBrokerError('CREDENTIAL_UNAVAILABLE', 503);
+  try {
+    return decryptWithAad<T>(key, workspaceOAuthAad(keyId, scope), ciphertext);
+  } catch {
+    throw new CredentialBrokerError('CREDENTIAL_UNAVAILABLE', 503);
+  }
+}
+
+function workspaceOAuthAad(keyId: string, scope: readonly string[]): Buffer {
+  return Buffer.from(JSON.stringify(['workspace-oauth/v1', keyId, ...scope]), 'utf8');
 }
 
 export function openCredentialBundle(

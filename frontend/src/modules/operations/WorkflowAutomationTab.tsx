@@ -6,6 +6,8 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { EmptyState, ErrorNotice } from '@/app/shared';
 import { northStart, useSession } from '@/providers/north-start';
+import { WorkflowGovernedActionsSection } from './WorkflowGovernedActionsSection';
+import { WorkflowTemplatesCard } from './WorkflowTemplatesCard';
 import {
   formatDateTimeVi,
   type AutomationRuleConfig,
@@ -72,16 +74,11 @@ function buildInitialRules(serverRules?: readonly AutomationRuleConfig[]): Autom
   return BOUNDED_RULES_META.map((meta) => {
     const existing = byKey.get(meta.ruleKey);
     return {
-      id: existing?.id ?? null,
-      workspaceId: existing?.workspaceId,
-      ruleKey: meta.ruleKey,
-      displayName: existing?.displayName ?? meta.displayName,
-      enabled: existing?.enabled ?? true,
+      id: existing?.id ?? null, workspaceId: existing?.workspaceId, ruleKey: meta.ruleKey,
+      displayName: existing?.displayName ?? meta.displayName, enabled: existing?.enabled ?? true,
       thresholdMinutes: existing?.thresholdMinutes ?? meta.defaultThresholdMinutes,
-      severity: existing?.severity ?? meta.defaultSeverity,
-      isCustomized: existing?.isCustomized ?? false,
-      updatedBy: existing?.updatedBy ?? null,
-      updatedAt: existing?.updatedAt ?? null,
+      severity: existing?.severity ?? meta.defaultSeverity, isCustomized: existing?.isCustomized ?? false,
+      updatedBy: existing?.updatedBy ?? null, updatedAt: existing?.updatedAt ?? null,
     };
   });
 }
@@ -328,6 +325,7 @@ export function WorkflowAutomationTab() {
         </Card>
       )}
 
+      <WorkflowTemplatesCard busy={busy !== null || loading} killSwitchActive={killSwitchActive} onDryRun={() => void runEvaluate(true)} />
       <Card>
         <CardHeader className="flex-row flex-wrap items-center justify-between gap-2">
           <div>
@@ -412,6 +410,8 @@ export function WorkflowAutomationTab() {
           })}
         </CardContent>
       </Card>
+
+      <WorkflowGovernedActionsSection refreshSignal={revision} />
 
       <Card data-testid="automation-runs-table">
         <CardHeader className="flex-row items-center justify-between gap-2">

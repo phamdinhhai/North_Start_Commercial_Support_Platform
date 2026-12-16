@@ -3,7 +3,7 @@ import type { LeadId } from '../domain/lead/lead';
 import type { DistributionProposalStatus } from '../domain/distribution/distribution.types';
 import { AUTH_CONTEXT_RESOLVER, type AuthContextResolver } from '../ports/auth';
 import { DISTRIBUTION_FEATURE_CONFIG } from '../ports/distribution';
-import type { DistributionFeatureConfig } from '../domain/distribution/distribution.types';
+import { distributionEnabledForWorkspace, type DistributionFeatureConfig } from '../domain/distribution/distribution.types';
 import { DistributionReadError, DistributionReadService } from '../application/distribution/distribution-read.service';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -35,6 +35,9 @@ export class DistributionReadController {
     const ctx = this.auth.resolve({ headers });
     if (!ctx) {
       throw new HttpException({ code: 'UNAUTHENTICATED', message: 'Authentication required.' }, 401);
+    }
+    if (!distributionEnabledForWorkspace(this.config, ctx.workspaceId)) {
+      throw new HttpException({ code: 'DISTRIBUTION_DISABLED', message: 'Distribution visibility is disabled.' }, 404);
     }
     return ctx;
   }

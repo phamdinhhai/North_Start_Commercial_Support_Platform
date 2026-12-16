@@ -1,5 +1,16 @@
+import { createHash } from 'node:crypto';
+import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { describe, it, expect } from 'vitest';
-import { Migrator, loadMigrations, type MigrationFile, type TransactionRunner } from './migrator';
+import {
+  Migrator,
+  loadMigrations,
+  resolveMigrationsDir,
+  verifyMigrationsManifest,
+  type MigrationFile,
+  type TransactionRunner,
+} from './migrator';
 import type { QueryResult, QueryResultRow } from 'pg';
 import type { SqlExecutor } from './postgres.service';
 
@@ -103,6 +114,21 @@ describe('Migrator — PH3 T3-08', () => {
       '051_adr012_organization_and_identity_graph',
       '052_wave7_crm_flexibility_and_governance',
       '053_wave8_batch3_checkpoints_invitations_pos_orders',
+      '054_workspace_integration_app_config',
+      '055_attention_exact_warning_seconds',
+      '056_automation_occurrence_integrity',
+      '057_crm_product_price_history',
+      '059_crm_product_price_history_integrity',
+      '060_oauth_exchanged_grant_custody',
+      '061_oauth_exchanged_grant_hardening',
+      '062_attribution_causal_revision_order',
+      '063_crm_search_and_price_revision_order',
+      '064_w1_direct_order_lines_and_quotes',
+      '065_durable_oauth_activation_fence',
+      '066_w1_quote_and_revision_integrity',
+      '067_ai_budget_and_automation_action_index',
+      '068_h2_durable_agent_runtime_and_proposals',
+      '069_external_v2_account_first_connections',
     ]);
     expect(files.every((m) => m.up.length > 0 && m.down.length > 0)).toBe(true);
 
@@ -135,6 +161,16 @@ describe('Migrator — PH3 T3-08', () => {
     expect(distribution?.up).toContain('FOR EACH STATEMENT EXECUTE FUNCTION distribution_proposal_truncate_guard()');
     expect(distribution?.up).not.toContain('FOR EACH STATEMENT EXECUTE FUNCTION distribution_proposal_guard()');
     expect(distribution?.down).toContain('DROP FUNCTION distribution_proposal_truncate_guard();');
+
+    const attentionExactWarn = files.find((m) => m.version === '055_attention_exact_warning_seconds');
+    expect(attentionExactWarn?.up).toContain('breach_warning_elapsed_seconds');
+    expect(attentionExactWarn?.down).toContain('DROP COLUMN IF EXISTS breach_warning_elapsed_seconds');
+
+    const autoOccurrence = files.find((m) => m.version === '056_automation_occurrence_integrity');
+    expect(autoOccurrence?.up).toContain('automation_occurrence_key');
+    expect(autoOccurrence?.up).toContain('idx_pilot_work_item_active_occurrence');
+    expect(autoOccurrence?.up).toContain('idx_audit_record_wf_action_occurrence');
+    expect(autoOccurrence?.down).toContain('DROP COLUMN IF EXISTS automation_occurrence_key');
   });
 
   it('applies pending migrations in order and becomes idempotent', async () => {
@@ -189,5 +225,68 @@ describe('Migrator — PH3 T3-08', () => {
     db.queries.length = 0;
     await migrator.down(1);
     expect(db.queries[0]).toContain('pg_advisory_xact_lock');
+  });
+
+  it('resolveMigrationsDir prefers explicit NORTH_START_MIGRATIONS_DIR for isolated immutable release bundles (P0 §3)', () => {
+    const tmp = mkdtempSync(join(tmpdir(), 'ns-mig-isolated-'));
+    try {
+      const migDir = join(tmp, 'migrations');
+      mkdirSync(migDir, { recursive: true });
+      writeFileSync(join(migDir, '001_domain.up.sql'), 'SELECT 1;', 'utf8');
+      writeFileSync(join(migDir, '001_domain.down.sql'), 'SELECT 1;', 'utf8');
+      const resolved = resolveMigrationsDir({ NORTH_START_MIGRATIONS_DIR: migDir });
+      expect(resolved).toBe(migDir);
+      expect(loadMigrations(resolved).map((m) => m.version)).toEqual(['001_domain']);
+    } finally {
+      rmSync(tmp, { recursive: true, force: true });
+    }
+  });
+
+  it('verifyMigrationsManifest enforces SHA-256 integrity and fails closed on missing, tampered, or unexpected files (§3.2)', () => {
+    const tmp = mkdtempSync(join(tmpdir(), 'ns-mig-manifest-'));
+    try {
+      const migDir = join(tmp, 'migrations');
+      const manifestPath = join(tmp, 'migrations-manifest.json');
+      mkdirSync(migDir, { recursive: true });
+      const upSql = 'SELECT 1;';
+      const downSql = 'SELECT 2;';
+      writeFileSync(join(migDir, '001_domain.up.sql'), upSql, 'utf8');
+      writeFileSync(join(migDir, '001_domain.down.sql'), downSql, 'utf8');
+      const sha = (s: string) => createHash('sha256').update(s, 'utf8').digest('hex');
+      const validManifest = {
+        schema: 'north-start-migrations-manifest/v1',
+        buildSha: 'test-sha',
+        builtAt: '2026-12-15T06:00:00.000Z',
+        count: 1,
+        head: '001_domain',
+        migrations: [
+          { version: '001_domain', upSha256: sha(upSql), downSha256: sha(downSql) },
+        ],
+      };
+      writeFileSync(manifestPath, JSON.stringify(validManifest), 'utf8');
+
+      // 1. Valid manifest passes via loadMigrations() automatically
+      expect(verifyMigrationsManifest(migDir, manifestPath).head).toBe('001_domain');
+      expect(loadMigrations(migDir).map((m) => m.version)).toEqual(['001_domain']);
+
+      // 2. Tampered file fails closed
+      writeFileSync(join(migDir, '001_domain.up.sql'), 'SELECT 999;', 'utf8');
+      expect(() => loadMigrations(migDir)).toThrow(/checksum mismatch/i);
+      writeFileSync(join(migDir, '001_domain.up.sql'), upSql, 'utf8');
+
+      // 3. Unexpected extra SQL file fails closed
+      writeFileSync(join(migDir, '002_injected.up.sql'), 'SELECT 3;', 'utf8');
+      expect(() => loadMigrations(migDir)).toThrow(/Unexpected migration file/i);
+      rmSync(join(migDir, '002_injected.up.sql'));
+
+      // 4. Missing declared file fails closed
+      rmSync(join(migDir, '001_domain.down.sql'));
+      expect(() => loadMigrations(migDir)).toThrow(/missing/i);
+
+      // 5. Missing explicit NORTH_START_MIGRATIONS_DIR fails closed
+      expect(() => resolveMigrationsDir({ NORTH_START_MIGRATIONS_DIR: join(tmp, 'does-not-exist') })).toThrow(/does not exist/i);
+    } finally {
+      rmSync(tmp, { recursive: true, force: true });
+    }
   });
 });

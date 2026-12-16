@@ -68,7 +68,7 @@ import { ConversationAttentionService } from '../application/attention/conversat
 import { PgAttentionStore } from '../infra/attention/pg-attention.store';
 import { PgTimezoneValidator } from '../infra/attention/pg-timezone-validator';
 import { ATTENTION_STORE, CONVERSATION_ATTENTION_SERVICE, TIMEZONE_CATALOG_PROBE } from '../ports/conversation-attention';
-import { attentionFeatureMode } from '../infra/attention/attention-feature-mode';
+import { resolveAttentionWorkspaceGate } from '../infra/attention/attention-feature-mode';
 import { createAttentionReceiptIntakeObserver } from '../infra/attention/attention-receipt-intake-observer';
 import { createAttentionSourceLinkReconciler } from '../infra/attention/attention-source-link-reconciler';
 import { DistributionReadController } from '../api/distribution-read.controller';
@@ -113,7 +113,7 @@ import {
       useFactory: (store: import('../ports/conversation-attention').AttentionStore, loop: PilotLoopService, policy: LeadAccessPolicy, timezoneProbe: import('../ports/conversation-attention').TimezoneCatalogProbe) =>
         new ConversationAttentionService(store, async (ctx, leadId) => {
           requirePilotLeadAccess(ctx, await loop.get(leadId as LeadId), policy);
-        }, contentDigester(), timezoneProbe, attentionFeatureMode()) },
+        }, contentDigester(), timezoneProbe, resolveAttentionWorkspaceGate()) },
     {provide:SourceContinuityService,inject:[PostgresService,PilotLoopService,LEAD_ACCESS_POLICY,SOURCE_OPERATIONAL_MODE],
       useFactory:(db:PostgresService,loop:PilotLoopService,policy:LeadAccessPolicy,operationalEnabled:boolean)=>{
         const read=async(ctx:Parameters<typeof requirePilotLeadAccess>[0],id:string)=>{requirePilotLeadAccess(ctx,await loop.get(id as LeadId),policy);};
@@ -124,7 +124,7 @@ import {
           }
           const state=await loop.get(id as LeadId);requirePilotLeadAccess(ctx,state,policy);requireOwner(state!,ctx.userId,'associate source evidence');
         };
-        const linkObserver = createAttentionSourceLinkReconciler({ enabled: attentionFeatureMode() });
+        const linkObserver = createAttentionSourceLinkReconciler({ enabled: resolveAttentionWorkspaceGate() });
         return new SourceContinuityService(new PgSourceEpisodeLinkStore(db, linkObserver),mutate,read,contentDigester(),operationalEnabled);
       }},
     {provide:LinkedSourceEvidenceQuery,inject:[SourceContinuityService,PostgresService],
@@ -141,7 +141,7 @@ import {
         const unavailable = async (): Promise<never> => { throw new SourceIntegrationError('DURABLE_STORAGE_REQUIRED', 503); };
         const receiptObserver = resolvePilotStoreMode() === 'postgres'
           ? createAttentionReceiptIntakeObserver({
-              enabled: attentionFeatureMode(),
+              enabled: resolveAttentionWorkspaceGate(),
               attentionStore,
               digester: () => contentDigester(),
             })
@@ -155,7 +155,7 @@ import {
       } },
     { provide: SYNTHETIC_PILOT_MODE, useFactory: () => syntheticPilotOnly() },
     { provide: ManagerExceptionsService, inject: [PostgresService], useFactory: (db: PostgresService) =>
-      new ManagerExceptionsService(resolvePilotStoreMode() === 'postgres' ? new PgManagerExceptionsReader(db, { includeAttention: attentionFeatureMode() }) : {
+      new ManagerExceptionsService(resolvePilotStoreMode() === 'postgres' ? new PgManagerExceptionsReader(db, { includeAttention: resolveAttentionWorkspaceGate() }) : {
         scan: async () => { throw new ManagerExceptionsUnavailable(); },
       }) },
     AssertionDeliveryOps,

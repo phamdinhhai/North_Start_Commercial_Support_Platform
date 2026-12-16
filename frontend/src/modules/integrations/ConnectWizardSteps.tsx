@@ -1,213 +1,303 @@
-import { ArrowRight, CheckCircle2, ExternalLink, RefreshCw, ShieldAlert } from 'lucide-react';
+import { useState } from 'react';
+import { AlertCircle, BookOpen, Check, CheckCircle2, ChevronDown, ExternalLink, HelpCircle, Lock, Plus, RefreshCw } from 'lucide-react';
 import { Link } from 'react-router';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import {
-  authStrategyLabels,
-  executionMechanismLabels,
-  statusLabels,
-  type ConnectorManifest,
-  type ProviderCatalogEntry,
-} from './ProviderCatalog';
-import {
-  destinationRouteByModule,
-  executionModeLabel,
-  syncStateLabel,
-  type DirectConnectResult,
-  type IntegrationSyncResult,
-} from './connect-wizard-helpers';
+import { PlatformLogo } from '@/components/PlatformLogo';
+import { northStart } from '@/providers/north-start';
+import type { ConnectorManifest, ProviderCatalogEntry } from './ProviderCatalog';
+import { ConnectPreparationPanel, type PreparationMethodOption } from './ConnectPreparationPanel';
+import { destinationRouteByModule, syncStateLabel, type IntegrationSyncResult } from './connect-wizard-helpers';
+import { formatSyncOutcomeSummary, type EpxBusinessCapability } from './epx-profiles';
+import type { ConnectorBlockerSummary } from './epx-recommendation';
+import type { ExplorerActivationOutcome } from './ResourceExplorerStep';
+import { PLATFORM_COPY, resolvePlatformCopy, resolveProviderCapabilities } from './integration-onboarding-helpers';
+import { summarizeAccountActivationOutcome } from './resource-batching';
 
-export function ConnectWizardPrerequisitesStep({
-  provider,
-  connectors,
-  selectedConnector,
-  activePrerequisites,
-  isAdmin,
-  connectorLiveReady,
-  connectorLiveConfigurable,
-  canCreateSyntheticConnection,
-  onSelectConnector,
-  onContinue,
-}: {
-  readonly provider: ProviderCatalogEntry;
-  readonly connectors: readonly ConnectorManifest[];
-  readonly selectedConnector: ConnectorManifest | undefined;
-  readonly activePrerequisites: readonly string[];
-  readonly isAdmin: boolean;
-  readonly connectorLiveReady: boolean;
-  readonly connectorLiveConfigurable: boolean;
-  readonly canCreateSyntheticConnection: boolean;
-  readonly onSelectConnector: (connector: ConnectorManifest) => void;
-  readonly onContinue: () => void;
-}) {
+export { PLATFORM_COPY, resolvePlatformCopy, resolveProviderCapabilities };
+
+const WIZARD_STAGES = [
+  { stage: 1, title: '1. Kết nối', subtitle: 'Xác thực tài khoản nền tảng' },
+  { stage: 2, title: '2. Chọn dữ liệu', subtitle: 'Chọn tài khoản, Trang & phạm vi' },
+  { stage: 3, title: '3. Hoàn tất', subtitle: 'Trạng thái kích hoạt & đồng bộ' },
+] as const;
+
+export function WizardStepper({ activeStage }: { readonly activeStage: 1 | 2 | 3 }) {
   return (
-    <div className="mt-4 space-y-4 text-sm">
-      {connectors.length > 0 && (
-        <div className="space-y-2">
-          <p className="text-xs font-semibold text-foreground">
-            {connectors.length > 1 ? 'Chọn phương thức kết nối & xác thực' : 'Phương thức kết nối & xác thực'}
-          </p>
-          <div className="grid gap-2 sm:grid-cols-2" role="radiogroup" aria-label="Phương thức kết nối">
-            {connectors.map(connector => {
-              const active = connector.connectorId === selectedConnector?.connectorId;
-              return (
-                <button
-                  key={connector.connectorId}
-                  type="button"
-                  role="radio"
-                  aria-checked={active}
-                  onClick={() => onSelectConnector(connector)}
-                  className={`rounded-lg border p-3 text-left text-xs transition ${
-                    active ? 'border-primary bg-accent/60' : 'bg-background hover:border-primary/60'
-                  }`}
-                >
-                  <div className="flex flex-wrap items-center justify-between gap-1.5">
-                    <span className="font-semibold text-foreground">{connector.displayName}</span>
-                    <Badge variant={connector.official ? 'secondary' : 'outline'}>
-                      {connector.official ? 'Chính thức' : 'Không chính thức'}
-                    </Badge>
-                  </div>
-                  <p className="mt-1 text-muted-foreground">
-                    {connector.authStrategies.map(s => authStrategyLabels[s]).join(' + ')} ·{' '}
-                    {connector.executionMechanisms.map(m => executionMechanismLabels[m]).join(' · ')}
-                  </p>
-                  <p className="mt-1 text-muted-foreground">
-                    Trạng thái: {statusLabels[connector.status]} ·{' '}
-                    {connector.liveVerified
-                      ? 'Sẵn sàng live'
-                      : connector.syntheticVerified
-                        ? 'Đã kiểm chứng cách ly'
-                        : connector.implemented
-                          ? 'Đã triển khai'
-                          : 'Chưa triển khai'}
-                  </p>
-                </button>
-              );
-            })}
-          </div>
-        </div>
-      )}
-      <p className="text-muted-foreground">{provider.requirementsSummary}</p>
-      {activePrerequisites.length > 0 && (
-        <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-950">
-          <p className="flex items-center gap-1.5 font-semibold">
-            <ShieldAlert className="size-4 shrink-0" aria-hidden="true" />
-            {selectedConnector && !selectedConnector.implemented
-              ? 'Phương thức này chưa sẵn sàng thực thi trong môi trường hiện tại'
-              : 'Điều kiện cần cho kết nối live chưa hoàn tất'}
-          </p>
-          <ul className="mt-2 list-disc space-y-1 pl-4">
-            {activePrerequisites.map(item => <li key={item}>{item}</li>)}
-          </ul>
-        </div>
-      )}
-      <p className="text-xs text-muted-foreground">
-        <span className="font-medium text-foreground">Hành động khuyến nghị:</span> {provider.nextAction}
-      </p>
-      <div className="flex flex-wrap items-center gap-2 pt-2">
-        {connectorLiveReady ? (
-          <Button type="button" size="sm" onClick={onContinue}>
-            Tiếp tục cấp quyền live <ArrowRight className="ml-1 size-4" />
-          </Button>
-        ) : connectorLiveConfigurable ? (
-          <Button type="button" size="sm" onClick={onContinue}>
-            Tiếp tục nhập thông tin xác thực live <ArrowRight className="ml-1 size-4" />
-          </Button>
-        ) : canCreateSyntheticConnection ? (
-          <Button type="button" size="sm" onClick={onContinue}>
-            Tiếp tục thiết lập kết nối môi trường cách ly <ArrowRight className="ml-1 size-4" />
-          </Button>
-        ) : (
-          <p className="text-xs text-muted-foreground">
-            {!isAdmin
-              ? 'Cần quyền Quản trị viên (Admin) của không gian làm việc để thiết lập kết nối.'
-              : selectedConnector && !selectedConnector.implemented
-                ? 'Phương thức đã chọn chưa triển khai runtime thực thi. Hãy chọn phương thức đã kiểm chứng ở trên hoặc liên hệ quản trị hạ tầng.'
-                : 'Cần quản trị hạ tầng cấu hình ứng dụng nhà cung cấp trước khi bắt đầu kết nối trực tiếp.'}
-          </p>
-        )}
-      </div>
-    </div>
+    <ol aria-label="Tiến trình thiết lập kết nối" data-testid="epx-wizard-stepper" className="grid gap-3 sm:grid-cols-3">
+      {WIZARD_STAGES.map((item) => {
+        const done = activeStage > item.stage;
+        const current = activeStage === item.stage;
+        return (
+          <li
+            key={item.stage}
+            aria-current={current ? 'step' : undefined}
+            className={`flex items-start gap-2.5 rounded-lg border px-3 py-2.5 transition-colors ${
+              current ? 'border-primary/40 bg-primary/5' : done ? 'border-emerald-200/80 bg-emerald-50/40' : 'border-border/60 bg-background'
+            }`}
+          >
+            <span className={`mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full text-[11px] font-semibold ${done ? 'bg-emerald-600 text-white' : current ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground'}`}>
+              {done ? <Check className="size-3" aria-hidden="true" /> : item.stage}
+            </span>
+            <div className="min-w-0">
+              <p className={`text-xs font-semibold ${current || done ? 'text-foreground' : 'text-muted-foreground'}`}>{item.title}</p>
+              <p className="mt-0.5 text-[11px] leading-4 text-muted-foreground">{item.subtitle}</p>
+            </div>
+          </li>
+        );
+      })}
+    </ol>
   );
 }
 
-export function ConnectWizardSyncStep({
-  createdConnectionId,
-  validatedConnection,
-  resourceLabel,
-  validatedResourceId,
-  pending,
-  hasError,
-  onTriggerSync,
+export function CalmUnavailableView({
+  platformName, logoKey, connectorId, setupSteps, isAdmin, appConfigRevision, workspaceId,
+  primaryBlocker = null, allMethods = [], selectedFields = [],
+  eligibleAlternatives = [], onSwitchMethod, onRecheckEligibility, rechecking = false,
+  onAppConfigSaved, onOpenGuide, onClose,
 }: {
-  readonly createdConnectionId: string | null;
-  readonly validatedConnection: DirectConnectResult | null;
-  readonly resourceLabel: string;
-  readonly validatedResourceId: string;
-  readonly pending: boolean;
-  readonly hasError: boolean;
-  readonly onTriggerSync: () => void;
+  readonly platformName: string; readonly logoKey: string; readonly connectorId?: string;
+  readonly setupSteps: readonly string[]; readonly isAdmin: boolean; readonly appConfigRevision: number;
+  readonly workspaceId?: string; readonly primaryBlocker?: ConnectorBlockerSummary | null;
+  readonly allMethods?: readonly PreparationMethodOption[]; readonly selectedFields?: ConnectorManifest['fields'];
+  readonly eligibleAlternatives?: readonly { readonly connectorId: string; readonly label: string }[];
+  readonly onSwitchMethod?: (connectorId: string) => void; readonly onRecheckEligibility?: () => void;
+  readonly rechecking?: boolean; readonly onAppConfigSaved: () => void; readonly onOpenGuide: () => void; readonly onClose: () => void;
 }) {
+  const [showSteps, setShowSteps] = useState(false);
   return (
-    <div className="mt-4 space-y-3 text-sm">
-      <p className="flex items-center gap-2 font-medium text-emerald-700">
-        <CheckCircle2 className="size-4" aria-hidden="true" />
-        Đã tạo kết nối thành công {createdConnectionId ? `(${createdConnectionId.slice(0, 8)}…)` : ''}.
-      </p>
-      {validatedConnection && (
-        <p className="text-xs text-muted-foreground">
-          Đã xác thực thông tin bí mật chỉ đọc cho {resourceLabel} <strong>{validatedResourceId}</strong> (phiên bản bí mật v{validatedConnection.credentialVersion} · chế độ {executionModeLabel[validatedConnection.executionMode]}).
-        </p>
-      )}
-      <p className="text-xs text-muted-foreground">
-        Kết nối chưa tự động coi là đã đồng bộ cho đến khi máy chủ thực thi đồng bộ và ghi nhận dữ liệu thực tế từ nguồn.
-      </p>
-      <div className="flex flex-wrap gap-2">
-        <Button type="button" size="sm" disabled={pending} onClick={onTriggerSync}>
-          <RefreshCw className="mr-1 size-4" />
-          {pending ? 'Đang đồng bộ từ nguồn…' : hasError ? 'Thử khởi tạo đồng bộ lại' : 'Khởi tạo đồng bộ'}
-        </Button>
+    <div data-testid="epx-calm-unavailable-card" className="mx-auto max-w-lg space-y-4 py-4 text-center">
+      <div className="flex flex-col items-center gap-2.5">
+        <PlatformLogo platform={logoKey} size="lg" framed />
+        <h4 className="text-lg font-semibold text-foreground">Kết nối {platformName}</h4>
       </div>
+      <div className="space-y-1.5 rounded-xl border border-slate-200 bg-slate-50/90 px-5 py-4 text-sm">
+        <p className="font-semibold text-slate-900">Kết nối chưa được bật cho không gian này</p>
+        <p className="text-xs leading-5 text-slate-600">Quản trị viên hệ thống cần cho phép kết nối {platformName} trước khi bạn tiếp tục.</p>
+        <p className="text-xs text-slate-500">Dữ liệu hiện có không bị ảnh hưởng.</p>
+      </div>
+      {eligibleAlternatives.length > 0 && onSwitchMethod && (
+        <div data-testid="epx-eligible-alternative-box" className="space-y-2 rounded-xl border border-emerald-200 bg-emerald-50/70 px-4 py-3 text-xs text-emerald-950">
+          <p className="font-semibold">Phương thức khác cho {platformName} đang sẵn sàng</p>
+          <div className="flex flex-wrap justify-center gap-2">
+            {eligibleAlternatives.map((alt) => (
+              <Button key={alt.connectorId} type="button" size="sm" onClick={() => onSwitchMethod(alt.connectorId)} data-testid={`epx-switch-eligible-${alt.connectorId}`}>
+                Chuyển sang {alt.label}
+              </Button>
+            ))}
+          </div>
+        </div>
+      )}
+      <div className="flex flex-wrap items-center justify-center gap-2">
+        {onRecheckEligibility && (
+          <Button type="button" variant="outline" size="sm" disabled={rechecking} onClick={onRecheckEligibility} data-testid="epx-recheck-eligibility-btn">
+            <RefreshCw className={`mr-1.5 size-3.5 ${rechecking ? 'animate-spin' : ''}`} aria-hidden="true" />
+            {rechecking ? 'Đang kiểm tra…' : 'Kiểm tra lại trạng thái'}
+          </Button>
+        )}
+        <Button type="button" variant="outline" size="sm" onClick={() => setShowSteps((v) => !v)}>
+          <BookOpen className="mr-1.5 size-3.5" aria-hidden="true" />Xem hướng dẫn thiết lập
+        </Button>
+        <Button type="button" variant="ghost" size="sm" onClick={onClose}>Đóng</Button>
+      </div>
+      {showSteps && (
+        <div className="space-y-2 rounded-lg border bg-background p-4 text-left text-xs">
+          <p className="font-semibold text-foreground">Các bước chuẩn bị cho {platformName}</p>
+          <ol className="list-decimal space-y-1.5 pl-4 text-muted-foreground">
+            {setupSteps.map((step) => <li key={step} className="leading-5">{step}</li>)}
+          </ol>
+          <button type="button" onClick={onOpenGuide} className="inline-flex items-center gap-1 pt-1 font-medium text-primary hover:underline">
+            Mở tài liệu hướng dẫn đầy đủ <ExternalLink className="size-3" aria-hidden="true" />
+          </button>
+        </div>
+      )}
+      {isAdmin && (
+        <details open data-testid="admin-prepare-config-disclosure" className="group rounded-lg border border-border/80 bg-background text-left text-xs">
+          <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-3.5 py-2.5 font-medium text-muted-foreground select-none hover:text-foreground">
+            <span>Chuẩn bị cấu hình trước (Quản trị viên)</span>
+            <ChevronDown className="size-3.5 transition-transform group-open:rotate-180" aria-hidden="true" />
+          </summary>
+          <div className="border-t border-border/70 p-3.5">
+            <ConnectPreparationPanel
+              platformName={platformName} connectorId={connectorId} workspaceId={workspaceId}
+              appConfigRevision={appConfigRevision} primaryBlocker={primaryBlocker}
+              allMethods={allMethods} selectedFields={selectedFields}
+              onSwitchMethod={onSwitchMethod} onAppConfigSaved={onAppConfigSaved} onOpenGuide={onOpenGuide}
+            />
+          </div>
+        </details>
+      )}
     </div>
   );
 }
 
 export function ConnectWizardDoneStep({
-  provider,
-  syncResult,
-  onClose,
+  platformName, logoKey, provider, selectedCapability, syncResult, accountOutcome, onAddMoreResources, onClose,
 }: {
-  readonly provider: ProviderCatalogEntry;
-  readonly syncResult: IntegrationSyncResult | null;
-  readonly onClose: () => void;
+  readonly platformName: string; readonly logoKey: string; readonly provider: ProviderCatalogEntry;
+  readonly selectedCapability?: EpxBusinessCapability; readonly syncResult: IntegrationSyncResult | null;
+  readonly accountOutcome?: ExplorerActivationOutcome | null;
+  readonly onAddMoreResources?: () => void; readonly onClose: () => void;
 }) {
+  const [retryingId, setRetryingId] = useState<string | null>(null);
+  const [retriedMap, setRetriedMap] = useState<Readonly<Record<string, string>>>({});
+  const outcomeSummary = syncResult
+    ? formatSyncOutcomeSummary({ fetched: syncResult.counts?.recordsAcquired ?? syncResult.recordsAcquired, persisted: syncResult.counts?.newlyAdmitted, duplicates: syncResult.counts?.duplicates, failed: syncResult.counts?.failedRecords })
+    : null;
+
+  const destinationLinks = new Map<string, string>();
+  if (selectedCapability) destinationLinks.set(selectedCapability.destinationRoute, selectedCapability.destinationRoute === '/ads' ? 'Mở Hiệu suất Quảng cáo' : `Mở ${selectedCapability.destinationLabel}`);
+  for (const mod of provider.destinationModules) {
+    const route = destinationRouteByModule[mod];
+    if (route && !destinationLinks.has(route)) destinationLinks.set(route, route === '/ads' ? 'Mở Hiệu suất Quảng cáo' : `Mở ${mod}`);
+  }
+
+  async function retrySingleConnectionSync(connectionId: string) {
+    if (retryingId) return;
+    setRetryingId(connectionId);
+    try {
+      const res = await northStart.request<IntegrationSyncResult>(`/v1/integrations/connections/${encodeURIComponent(connectionId)}/sync`, {
+        method: 'POST', body: JSON.stringify({ idempotencyKey: crypto.randomUUID(), mode: 'initial', syncWindowDays: accountOutcome?.syncWindowDays ?? 30 }), redirectOnForbidden: false,
+      });
+      setRetriedMap((m) => ({ ...m, [connectionId]: syncStateLabel[res.state] ?? res.state }));
+    } catch { setRetriedMap((m) => ({ ...m, [connectionId]: 'Lỗi thử lại' })); }
+    finally { setRetryingId(null); }
+  }
+
+  const triggeredByConn = new Map((accountOutcome?.syncTriggered ?? []).map((t) => [t.connectionId, t]));
+  const failedByConn = new Map((accountOutcome?.syncFailed ?? []).map((f) => [f.connectionId, f]));
+  const overview = accountOutcome
+    ? summarizeAccountActivationOutcome({
+        platformName,
+        selectedCount: accountOutcome.selectedCount,
+        activatedCount: accountOutcome.activated.length,
+        bindFailedCount: accountOutcome.failed.length,
+        syncTriggered: accountOutcome.syncTriggered,
+        syncFailedCount: accountOutcome.syncFailed.length,
+      })
+    : null;
+  const headerTone = overview?.overallPhase === 'completed'
+    ? 'text-emerald-700'
+    : overview?.overallPhase === 'failed'
+      ? 'text-rose-700'
+      : 'text-amber-700';
+
   return (
-    <div className="mt-4 space-y-3 text-sm">
-      <p className="flex items-center gap-2 font-medium text-emerald-700">
-        <CheckCircle2 className="size-4" aria-hidden="true" />
-        Kết nối đã sẵn sàng trong Trung tâm tích hợp.
-      </p>
-      {syncResult && (
-        <dl className="grid gap-2 rounded-lg border bg-muted/30 p-3 text-xs sm:grid-cols-2">
-          <div><dt className="text-muted-foreground">Trạng thái tác vụ</dt><dd className="font-semibold text-foreground">{syncStateLabel[syncResult.state]}</dd></div>
-          <div><dt className="text-muted-foreground">Chế độ thực thi</dt><dd className="font-semibold text-foreground">{executionModeLabel[syncResult.executionMode]}</dd></div>
-          <div><dt className="text-muted-foreground">Bản ghi đã ghi nhận</dt><dd className="font-semibold text-foreground">{syncResult.recordsAcquired === null ? 'UNKNOWN' : syncResult.recordsAcquired} · Độ đầy đủ {syncResult.completeness}</dd></div>
-          <div><dt className="text-muted-foreground">Mã tác vụ</dt><dd className="font-mono text-[11px] text-foreground">{syncResult.syncJobId}</dd></div>
-          <div className="sm:col-span-2"><dt className="text-muted-foreground">Bước tiếp theo</dt><dd className="text-foreground">{syncResult.nextAction}</dd></div>
-        </dl>
-      )}
-      <div className="flex flex-wrap gap-2 pt-1">
-        {provider.destinationModules.map(mod => {
-          const route = destinationRouteByModule[mod];
-          if (!route) return null;
-          return (
-            <Link key={mod} to={route} className="inline-flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-xs font-medium hover:bg-accent">
-              Mở {mod} <ExternalLink className="size-3.5" aria-hidden="true" />
-            </Link>
-          );
-        })}
-        <Button type="button" variant="outline" size="sm" onClick={onClose}>Hoàn tất</Button>
+    <div className="mx-auto max-w-xl space-y-4 py-4 text-center text-sm" data-testid="epx-wizard-done-step">
+      <div className="flex flex-col items-center gap-2">
+        <PlatformLogo platform={logoKey} size="lg" framed />
+        <p className={`flex items-center gap-1.5 text-base font-semibold ${overview ? headerTone : 'text-emerald-700'}`} data-testid="done-status-headline">
+          {overview && overview.overallPhase !== 'completed'
+            ? <AlertCircle className="size-5" aria-hidden="true" />
+            : <CheckCircle2 className="size-5" aria-hidden="true" />}
+          {overview ? overview.headline : `Đã kết nối ${platformName}`}
+        </p>
+        {accountOutcome && (
+          <p className="text-xs text-muted-foreground">
+            {accountOutcome.principalLabel} · Đã chọn {overview?.selectedCount ?? accountOutcome.activated.length} · Kích hoạt {accountOutcome.activated.length} nguồn
+            {accountOutcome.historyMode === 'custom_range' && accountOutcome.sinceDate && accountOutcome.untilDate
+              ? ` (${accountOutcome.sinceDate} → ${accountOutcome.untilDate})`
+              : accountOutcome.historyMode === 'all_available'
+                ? ' (Toàn bộ khả dụng · tối đa 365 ngày)'
+                : ` (${accountOutcome.syncWindowDays} ngày)`}
+          </p>
+        )}
       </div>
+
+      {overview && (
+        <div className="grid grid-cols-2 gap-2 rounded-lg border bg-muted/20 p-2.5 text-left text-[11px] sm:grid-cols-4" data-testid="done-truthful-counts">
+          <div><span className="text-muted-foreground">Hoàn tất đồng bộ</span><p className="font-semibold text-emerald-700">{overview.completedSyncCount}</p></div>
+          <div><span className="text-muted-foreground">Đang chạy / Chờ</span><p className="font-semibold text-sky-700">{overview.inProgressSyncCount}</p></div>
+          <div><span className="text-muted-foreground">Một phần / Lỗi</span><p className="font-semibold text-amber-800">{overview.partialSyncCount + overview.failedSyncCount + overview.bindFailedCount}</p></div>
+          <div><span className="text-muted-foreground">Bản ghi thu / lưu</span><p className="font-semibold text-foreground">{overview.totalRecordsAcquired} / {overview.totalRecordsPersisted}</p></div>
+        </div>
+      )}
+
+      {accountOutcome && (
+        <ul className="max-h-72 divide-y divide-border/70 overflow-y-auto rounded-lg border bg-background text-left text-xs" data-testid="done-resource-list">
+          {accountOutcome.activated.map((item) => {
+            const triggered = triggeredByConn.get(item.connectionId);
+            const syncErr = failedByConn.get(item.connectionId);
+            const retried = retriedMap[item.connectionId];
+            const jobState = String(triggered?.state ?? '').toUpperCase();
+            const isComplete = jobState === 'COMPLETED';
+            const isPartialOrActive = jobState === 'PARTIAL' || jobState === 'RUNNING' || jobState === 'QUEUED' || jobState === 'REQUESTED';
+            const isErrorState = Boolean(syncErr) || jobState === 'FAILED' || jobState === 'RETRY_SCHEDULED' || jobState === 'REAUTHORIZATION_REQUIRED';
+            const pillClass = isErrorState && !retried
+              ? 'bg-rose-100 text-rose-900'
+              : isComplete
+                ? 'bg-emerald-100 text-emerald-800'
+                : isPartialOrActive
+                  ? 'bg-amber-100 text-amber-900'
+                  : 'bg-slate-100 text-slate-800';
+            return (
+              <li key={item.connectionId} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2.5">
+                <div className="min-w-0">
+                  <p className="truncate font-medium text-foreground">{item.displayName}</p>
+                  <p className="font-mono text-[11px] text-muted-foreground">{item.resourceId}</p>
+                  {triggered && (triggered.recordsAcquired != null || triggered.recordsPersisted != null) && (
+                    <p className="mt-0.5 text-[11px] text-muted-foreground">
+                      Thu được {triggered.recordsAcquired ?? 0} · Đã lưu {triggered.recordsPersisted ?? 0}
+                      {triggered.dateCoverage ? ` · ${triggered.dateCoverage.effectiveSince} → ${triggered.dateCoverage.effectiveUntil}` : ''}
+                    </p>
+                  )}
+                  {syncErr && !retried && <p className="mt-0.5 text-[11px] text-amber-800">{syncErr.message}</p>}
+                </div>
+                <div className="flex items-center gap-2">
+                  <span className={`rounded-full px-2 py-0.5 text-[10px] font-medium ${pillClass}`}>
+                    {retried ?? (triggered ? (syncStateLabel[triggered.state as IntegrationSyncResult['state']] ?? triggered.state) : syncErr ? 'Chưa đồng bộ' : 'Đã gắn (Chờ đồng bộ)')}
+                  </span>
+                  {isErrorState && (
+                    <Button type="button" size="sm" variant="outline" className="h-7 px-2 text-[11px]" disabled={retryingId === item.connectionId} onClick={() => void retrySingleConnectionSync(item.connectionId)} data-testid={`done-retry-sync-${item.connectionId}`}>
+                      <RefreshCw className={`mr-1 size-3 ${retryingId === item.connectionId ? 'animate-spin' : ''}`} aria-hidden="true" />Thử lại
+                    </Button>
+                  )}
+                </div>
+              </li>
+            );
+          })}
+          {accountOutcome.failed.map((fail) => (
+            <li key={fail.resourceId} className="flex items-start gap-2 bg-rose-50/60 px-3 py-2 text-rose-900">
+              <AlertCircle className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
+              <div><span className="font-mono font-medium">{fail.resourceId}</span>: {fail.message}</div>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      {outcomeSummary && (
+        <p className={`rounded-lg border px-3.5 py-2.5 text-xs font-medium ${syncResult?.state === 'COMPLETED' ? 'border-emerald-200 bg-emerald-50/70 text-emerald-950' : 'bg-muted/20'}`} data-testid="epx-sync-outcome-summary">{outcomeSummary}</p>
+      )}
+      {syncResult && (
+        <div className="rounded-lg border bg-muted/20 px-3.5 py-2.5 text-left text-xs text-muted-foreground">
+          <p><strong className="text-foreground">Trạng thái:</strong> {syncStateLabel[syncResult.state]}</p>
+          <p className="mt-1"><strong className="text-foreground">Tiếp theo:</strong> {syncResult.nextAction}</p>
+        </div>
+      )}
+
+      <div className="flex flex-wrap justify-center gap-2 pt-1">
+        {Array.from(destinationLinks.entries()).map(([route, label]) => (
+          <Link key={route} to={route} className="inline-flex h-9 items-center gap-1.5 rounded-md bg-primary px-4 text-xs font-medium text-primary-foreground hover:bg-primary/90">
+            {label} <ExternalLink className="size-3.5" aria-hidden="true" />
+          </Link>
+        ))}
+        {onAddMoreResources && (
+          <Button type="button" variant="outline" size="sm" className="h-9" onClick={onAddMoreResources} data-testid="done-add-more-resources-btn">
+            <Plus className="mr-1.5 size-3.5" aria-hidden="true" />Thêm nguồn khác từ tài khoản này
+          </Button>
+        )}
+        <Button type="button" variant="outline" size="sm" className="h-9" onClick={onClose}>Hoàn tất &amp; Đóng</Button>
+      </div>
+    </div>
+  );
+}
+
+export function WizardFooter({ onOpenHelp }: { readonly onOpenHelp: () => void }) {
+  return (
+    <div className="mt-6 flex items-center justify-between border-t border-border/70 pt-3 text-xs text-muted-foreground">
+      <span className="inline-flex items-center gap-1.5"><Lock className="size-3.5 text-emerald-600" aria-hidden="true" />✓ Đồng bộ chỉ đọc</span>
+      <button type="button" onClick={onOpenHelp} className="inline-flex items-center gap-1 text-muted-foreground transition-colors hover:text-foreground">
+        <HelpCircle className="size-3.5" aria-hidden="true" />Trợ giúp
+      </button>
     </div>
   );
 }

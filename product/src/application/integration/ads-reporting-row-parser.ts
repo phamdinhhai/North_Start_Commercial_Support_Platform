@@ -42,8 +42,9 @@ const CURRENCY_RE = /^[A-Z]{3}$/u;
 const SAFE_ID_RE = /^[A-Za-z0-9._:/-]{1,160}$/u;
 
 const META_METRIC_KEYS = ['impressions', 'clicks', 'spend', 'reach', 'cpc', 'cpm', 'ctr'] as const;
-const GOOGLE_METRIC_KEYS = ['impressions', 'clicks', 'costMicros', 'cost_micros', 'conversions', 'ctr', 'averageCpc'] as const;
-const TIKTOK_METRIC_KEYS = ['impressions', 'clicks', 'spend', 'conversion', 'conversions', 'cpc', 'cpm', 'ctr'] as const;
+const GOOGLE_METRIC_KEYS = ['impressions', 'clicks', 'costMicros', 'cost_micros', 'conversions', 'conversionsValue', 'conversions_value', 'ctr', 'averageCpc'] as const;
+const TIKTOK_METRIC_KEYS = ['impressions', 'clicks', 'spend', 'conversion', 'conversions', 'total_complete_payment_value', 'cpc', 'cpm', 'ctr'] as const;
+const TIKTOK_STRING_METADATA_KEYS: ReadonlySet<string> = new Set(['campaign_name', 'currency']);
 
 const META_INTENT_KEYS = ['date_start', 'date_stop', 'account_currency', 'currency', 'metrics', ...META_METRIC_KEYS] as const;
 const GOOGLE_INTENT_KEYS = ['metrics', 'segments', 'date', 'periodStart', 'periodEnd', 'currency', ...GOOGLE_METRIC_KEYS] as const;
@@ -99,6 +100,17 @@ function parseFiniteMetric(raw: unknown): number | null {
     if (Number.isFinite(parsed) && parsed >= 0) return parsed;
   }
   return null;
+}
+
+function stripTikTokMetricMetadata(source: Record<string, unknown>): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(source)) {
+    if (TIKTOK_STRING_METADATA_KEYS.has(key) && (typeof value === 'string' || value === null || value === undefined)) {
+      continue;
+    }
+    out[key] = value;
+  }
+  return out;
 }
 
 /**
@@ -224,18 +236,20 @@ export function classifyAdsRow(ctx: AdsRowParseContext, rawRow: unknown): Classi
     if (hasNestedMetrics && !isRecord(rawRow.metrics)) {
       return { kind: 'malformed_reporting', reason: 'invalid_metrics' };
     }
-    const metricObj = isRecord(rawRow.metrics) ? rawRow.metrics : rawRow;
+    const metricCampaignName = isRecord(rawRow.metrics) ? rawRow.metrics.campaign_name : undefined;
+    const metricCurrency = isRecord(rawRow.metrics) ? rawRow.metrics.currency : undefined;
+    const numericMetricObj = isRecord(rawRow.metrics) ? stripTikTokMetricMetadata(rawRow.metrics) : rawRow;
     const campaignId = validId(dimObj.campaign_id ?? rawRow.campaign_id);
     if (!campaignId) return { kind: 'malformed_reporting', reason: 'invalid_native_resource_id' };
     const statDay = validIsoDay(dimObj.stat_time_day ?? rawRow.stat_time_day);
     periodStart = validIsoDay(rawRow.periodStart ?? rawRow.start_date) ?? statDay;
     periodEnd = validIsoDay(rawRow.periodEnd ?? rawRow.end_date) ?? statDay;
-    currency = validCurrency(rawRow.currency ?? dimObj.currency ?? ctx.accountCurrency);
-    metrics = extractStrictMetrics(metricObj, TIKTOK_METRIC_KEYS, isRecord(rawRow.metrics));
+    currency = validCurrency(rawRow.currency ?? dimObj.currency ?? metricCurrency ?? ctx.accountCurrency);
+    metrics = extractStrictMetrics(numericMetricObj, TIKTOK_METRIC_KEYS, isRecord(rawRow.metrics));
     rowTimezone = rawRow.account_timezone ?? rawRow.timezone ?? dimObj.timezone;
     nativeResourceId = `advertisers/${ctx.advertiserScope}/campaigns/${campaignId}`;
     units = 'tiktok-standard';
-    campaignName = safeDisplayText(dimObj.campaign_name ?? rawRow.campaign_name, 128);
+    campaignName = safeDisplayText(dimObj.campaign_name ?? metricCampaignName ?? rawRow.campaign_name, 128);
     campaignStatus = safeDisplayText(dimObj.campaign_status ?? rawRow.campaign_status, 32);
   }
 

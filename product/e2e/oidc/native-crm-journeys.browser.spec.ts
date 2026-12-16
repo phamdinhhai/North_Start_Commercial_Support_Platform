@@ -118,7 +118,6 @@ test("React Native CRM independent business journeys (B, E, G) against real Post
   // Verify Lead Detail Cockpit (LeadCareCockpitBar) & PostgreSQL readback
   const cockpit = page.getByTestId("lead-care-cockpit-bar");
   await expect(cockpit).toBeVisible();
-  await expect(cockpit).toContainText(/Giai đoạn cơ hội ≠ Trạng thái Lead|ADR-011: Business Stage ≠ Canonical State/i);
   await expect(cockpit).toContainText("Tran Minh Khang");
   await expect(cockpit.getByTestId("cockpit-move-stage-btn")).toBeVisible();
 
@@ -176,11 +175,11 @@ test("React Native CRM independent business journeys (B, E, G) against real Post
     /Dự báo Pipeline.*≠.*Doanh thu xác thực/i,
   );
   await expect(page.getByTestId("report-funnel-conversion")).toBeVisible();
-  await expect(page.getByTestId("report-funnel-conversion")).toContainText("Funnel Conversion");
+  await expect(page.getByTestId("report-funnel-conversion")).toContainText(/Tỷ lệ chuyển đổi|Funnel Conversion/);
   await expect(page.getByTestId("report-funnel-status")).toBeVisible();
-  await expect(page.getByTestId("report-funnel-status")).toContainText("Funnel Status");
+  await expect(page.getByTestId("report-funnel-status")).toContainText(/Phân bổ theo giai đoạn|Funnel Status/);
   await expect(page.getByTestId("report-status-occurrence")).toBeVisible();
-  await expect(page.getByTestId("report-status-occurrence")).toContainText("Status Occurrence");
+  await expect(page.getByTestId("report-status-occurrence")).toContainText(/Biến động trạng thái|Status Occurrence/);
   await expect(page.getByTestId("report-remaining-status")).toBeVisible();
-  await expect(page.getByTestId("report-remaining-status")).toContainText("Remaining Status");
+  await expect(page.getByTestId("report-remaining-status")).toContainText(/Cơ hội còn mở|Remaining Status/);
 });

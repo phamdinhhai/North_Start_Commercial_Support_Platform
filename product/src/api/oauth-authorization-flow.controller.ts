@@ -1,6 +1,7 @@
 import { Body, Controller, Delete, Get, Header, Headers, HttpException, Inject, Param, Post, Query, Res } from '@nestjs/common';
 import { RouteConfig } from '@nestjs/platform-fastify';
 import { AUTH_CONTEXT_RESOLVER, type AuthContext, type AuthContextResolver } from '../ports/auth';
+import type { ExchangedGrantDurability } from '../ports/exchanged-oauth-grant';
 import {
   OAUTH_AUTHORIZATION_FLOW_SERVICE,
   OAuthAuthorizationFlowService,
@@ -36,7 +37,7 @@ export interface OAuthCallbackHttpResponse {
   readonly scopes: readonly string[];
   readonly additionalCredentialsRequired: readonly string[];
   readonly resourceDiscoveryKind: string;
-  readonly stateStoreDurability: 'process_local_single_instance';
+  readonly stateStoreDurability: ExchangedGrantDurability;
 }
 
 /**
@@ -60,10 +61,7 @@ export class OAuthAuthorizationFlowController {
     @Headers() headers: Record<string, string | undefined>,
     @Param('grantId') grantId: string,
   ): Promise<OAuthDiscoveredResourcesResult> {
-    return this.executeAsync(headers, true, (ctx) => {
-      const devToken = this.extractOptionalHeader(headers, 'x-google-ads-developer-token');
-      return this.oauth.discoverGrantResources(ctx, grantId, devToken ? { developerToken: devToken } : {});
-    });
+    return this.executeAsync(headers, true, (ctx) => this.oauth.discoverGrantResources(ctx, grantId));
   }
 
   @Post('grants/:grantId/activate')
@@ -82,11 +80,11 @@ export class OAuthAuthorizationFlowController {
 
   @Delete('grants/:grantId')
   @Header('Cache-Control', 'no-store')
-  cancelGrant(
+  async cancelGrant(
     @Headers() headers: Record<string, string | undefined>,
     @Param('grantId') grantId: string,
-  ): { readonly cancelled: true; readonly grantId: string; readonly connectorId: string } {
-    return this.executeSync(headers, true, (ctx) => this.oauth.cancelGrant(ctx, grantId));
+  ): Promise<{ readonly cancelled: true; readonly grantId: string; readonly connectorId: string }> {
+    return this.executeAsync(headers, true, (ctx) => this.oauth.cancelGrant(ctx, grantId));
   }
 
   @Get(':connectorId/status')
@@ -94,8 +92,8 @@ export class OAuthAuthorizationFlowController {
   status(
     @Headers() headers: Record<string, string | undefined>,
     @Param('connectorId') connectorId: string,
-  ): OAuthConnectorStatus {
-    return this.executeSync(headers, false, () => this.oauth.getStatus(connectorId));
+  ): Promise<OAuthConnectorStatus> {
+    return this.executeAsync(headers, false, (ctx) => this.oauth.getScopedStatus(connectorId, ctx));
   }
 
   @Post(':connectorId/start')
@@ -104,8 +102,8 @@ export class OAuthAuthorizationFlowController {
   start(
     @Headers() headers: Record<string, string | undefined>,
     @Param('connectorId') connectorId: string,
-  ): StartOAuthResult {
-    return this.executeSync(headers, true, (ctx) => this.oauth.startAuthorization(connectorId, ctx));
+  ): Promise<StartOAuthResult> {
+    return this.executeAsync(headers, true, (ctx) => this.oauth.startScopedAuthorization(connectorId, ctx));
   }
 
   @Get(':connectorId/callback')
@@ -200,15 +198,6 @@ export class OAuthAuthorizationFlowController {
     }
   }
 
-  private extractOptionalHeader(headers: Record<string, string | undefined>, name: string): string | undefined {
-    const target = name.toLowerCase();
-    for (const [key, value] of Object.entries(headers ?? {})) {
-      if (key.toLowerCase() === target && typeof value === 'string' && value.trim()) {
-        return value.trim();
-      }
-    }
-    return undefined;
-  }
 
   private parseCallbackBody(body: unknown): { code?: string; authCode?: string; state: string } {
     if (!body || typeof body !== 'object' || Array.isArray(body)) {

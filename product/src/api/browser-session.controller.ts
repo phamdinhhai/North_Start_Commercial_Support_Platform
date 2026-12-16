@@ -1,13 +1,22 @@
 import { Body, Controller, Get, Headers, HttpException, Inject, Optional, Post, Query, Res } from '@nestjs/common';
 import { RouteConfig } from '@nestjs/platform-fastify';
-import { BROWSER_SESSION, BrowserSessionError, type BrowserSessionPort } from '../ports/browser-session';
+import {
+  BROWSER_SESSION,
+  BROWSER_SESSION_IDENTITY_RESOLVER,
+  BrowserSessionError,
+  sanitizeSessionLabel,
+  type BrowserSessionContext,
+  type BrowserSessionIdentityResolver,
+  type BrowserSessionPort,
+} from '../ports/browser-session';
 import { AUTH_CONTEXT_RESOLVER, type AuthContextResolver } from '../ports/auth';
 import { SYNTHETIC_PILOT_MODE } from '../ports/pilot-mode';
 import { SOURCE_OPERATIONAL_MODE, SOURCE_SYNTHETIC_MODE } from '../ports/source-fixture-decoder';
 import { DISTRIBUTION_FEATURE_CONFIG } from '../ports/distribution';
-import type { DistributionFeatureConfig } from '../domain/distribution/distribution.types';
+import { distributionEnabledForWorkspace, type DistributionFeatureConfig } from '../domain/distribution/distribution.types';
 import { BUILD_IDENTITY, type BuildIdentity } from '../ports/runtime-policy';
 import { liveSourceMode, resolveRuntimeClassification, RuntimePolicyError } from '../application/runtime/runtime-policy';
+import { SourceIntegrationService } from '../application/source-integration/source-integration.service';
 
 interface SessionReply { header(name: string, value: string | readonly string[]): SessionReply; code(status: number): SessionReply; send(body?: unknown): unknown }
 @Controller('auth')
@@ -18,7 +27,9 @@ export class BrowserSessionController {
     @Optional() @Inject(SOURCE_SYNTHETIC_MODE) private readonly sourceIntegration = false,
     @Optional() @Inject(DISTRIBUTION_FEATURE_CONFIG) private readonly distributionConfig?: DistributionFeatureConfig,
     @Optional() @Inject(BUILD_IDENTITY) private readonly buildIdentity?: BuildIdentity,
-    @Optional() @Inject(SOURCE_OPERATIONAL_MODE) private readonly sourceOperational?: boolean) { }
+    @Optional() @Inject(SOURCE_OPERATIONAL_MODE) private readonly sourceOperational?: boolean,
+    @Optional() @Inject(BROWSER_SESSION_IDENTITY_RESOLVER) private readonly identityResolver?: BrowserSessionIdentityResolver | null,
+    @Optional() @Inject(SourceIntegrationService) private readonly source?: Partial<Pick<SourceIntegrationService, 'hasScopedPancakeInbox' | 'hasRetainedPancakeInbox'>>) { }
 
   @Get('login')
   async login(
@@ -68,17 +79,23 @@ export class BrowserSessionController {
     const buildSha = this.buildIdentity?.buildSha?.slice(0, 12)
       ?? ((process.env.APP_BUILD_SHA ?? process.env.GITHUB_SHA ?? '').trim().slice(0, 12) || undefined);
     const context = this.auth.resolve({ headers });
-    const view = this.sessions.viewAsync
+    const rawView = this.sessions.viewAsync
       ? await this.sessions.viewAsync(headers, context)
       : this.sessions.view(headers, context);
+    const view = await this.sanitizeAndEnrichSessionView(rawView);
     const sourceIntegration = this.sourceOperational !== undefined
       ? this.sourceOperational
       : (this.sourceIntegration || liveSourceMode(process.env));
+    const scopedPancakeInbox = !sourceIntegration && view.authenticated && context && view.context?.workspaceId === context.workspaceId
+      && view.context.userId === context.userId && this.source
+      ? await ((this.source.hasScopedPancakeInbox?.(context) ?? Promise.resolve(false)).then(found => found || (this.source?.hasRetainedPancakeInbox?.(context) ?? Promise.resolve(false)))).catch(() => false)
+      : false;
     return reply.header('Cache-Control', 'no-store').send({
       ...view,
       syntheticOnly: this.syntheticOnly,
       sourceIntegration,
-      distributionEnabled: Boolean(this.distributionConfig?.enabled),
+      scopedPancakeInbox,
+      distributionEnabled: this.distributionConfig ? distributionEnabledForWorkspace(this.distributionConfig, view.context?.workspaceId) : false,
       runtime: {
         version: this.buildIdentity?.version ?? process.env.npm_package_version ?? '0.1.0',
         deploymentMode: classification.deploymentMode,
@@ -129,6 +146,28 @@ export class BrowserSessionController {
     } catch (error) {
       throw this.failure(error, 'Session logout could not be completed.');
     }
+  }
+  private async sanitizeAndEnrichSessionView(view: Awaited<ReturnType<BrowserSessionPort['view']>>) {
+    if (!view.authenticated || !view.context) return view;
+    let displayName = sanitizeSessionLabel(view.context.displayName);
+    let workspaceName = sanitizeSessionLabel(view.context.workspaceName);
+    if (!this.sessions.viewAsync && !view.context.isDemo && this.identityResolver && (!displayName || !workspaceName)) {
+      const resolved = await this.identityResolver.resolve(view.context).catch(() => null);
+      if (resolved) {
+        displayName = displayName ?? sanitizeSessionLabel(resolved.displayName);
+        workspaceName = workspaceName ?? sanitizeSessionLabel(resolved.workspaceName);
+      }
+    }
+    const { workspaceId, userId, role, isDemo } = view.context;
+    const safeContext: BrowserSessionContext = {
+      workspaceId,
+      userId,
+      role,
+      isDemo,
+      ...(displayName ? { displayName } : {}),
+      ...(workspaceName ? { workspaceName } : {}),
+    };
+    return { ...view, context: safeContext };
   }
   private redirect(reply: SessionReply, result: { location: string; cookies: readonly string[] }) {
     return reply.header('Cache-Control', 'no-store').header('Referrer-Policy', 'no-referrer')

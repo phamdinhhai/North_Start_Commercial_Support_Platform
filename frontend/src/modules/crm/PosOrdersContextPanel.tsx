@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
-import { Package, ShieldAlert } from 'lucide-react';
+import { Package } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { ErrorNotice } from '@/app/shared';
+import { DisclosureSection, StatusChip } from '@/design-system/components';
+import { formatUnavailableState, type SemanticTone } from '@/design-system/terminology';
 import { northStart, useSession } from '@/providers/north-start';
 import { formatDateTimeVi, formatMoneyMinor } from '@/api/w4-types';
 
@@ -43,24 +45,15 @@ interface PosOrdersResponse {
 }
 
 const PAYMENT_STATUS_META: Readonly<
-  Record<PosOrderPaymentStatus, { readonly label: string; readonly className: string }>
+  Record<PosOrderPaymentStatus, { readonly label: string; readonly tone: SemanticTone }>
 > = {
-  UNVERIFIED_ORDER_OBSERVATION: {
-    label: 'UNVERIFIED_ORDER_OBSERVATION · Đơn POS chưa xác thực',
-    className: 'border-slate-300 bg-slate-50 text-slate-700',
-  },
-  UNVERIFIED_PAYMENT_OBSERVATION: {
-    label: 'UNVERIFIED_PAYMENT_OBSERVATION · Ghi nhận thanh toán chưa đối soát',
-    className: 'border-amber-300 bg-amber-50 text-amber-900',
-  },
-  UNVERIFIED_REFUND_OBSERVATION: {
-    label: 'UNVERIFIED_REFUND_OBSERVATION · Ghi nhận hoàn tiền chưa đối soát',
-    className: 'border-rose-300 bg-rose-50 text-rose-900',
-  },
+  UNVERIFIED_ORDER_OBSERVATION: { label: 'Đơn POS chưa xác thực', tone: 'neutral' },
+  UNVERIFIED_PAYMENT_OBSERVATION: { label: 'Thanh toán chưa đối soát', tone: 'warning' },
+  UNVERIFIED_REFUND_OBSERVATION: { label: 'Hoàn tiền chưa đối soát', tone: 'danger' },
 };
 
 function formatPosAmount(amountMinor: number | null, currency: string | null): string {
-  if (amountMinor === null || !currency) return 'UNKNOWN';
+  if (amountMinor === null || !currency) return formatUnavailableState('unknown');
   return formatMoneyMinor(amountMinor, currency);
 }
 
@@ -72,7 +65,6 @@ function summarizeLineItems(items: readonly PosOrderLineItem[]): string {
 
 /**
  * Pancake POS Order-Context Readback Panel (§9 / ADR-008).
- *
  * Surfaces typed POS orders/payments/refunds from `GET /v1/crm/pos-orders` strictly
  * as unverified operational context — NEVER Verified Revenue, NEVER Leads or SLA.
  */
@@ -137,36 +129,41 @@ export function PosOrdersContextPanel({ revision = 0 }: { readonly revision?: nu
 
   if (!canViewPosOrders || unavailable) return null;
 
+  const truthNote =
+    'Quan sát đơn hàng Pancake POS chỉ phục vụ đối chiếu vận hành — KHÔNG tự động cộng vào Doanh thu đã xác thực (Verified Revenue) và KHÔNG tự tạo Lead hay SLA hội thoại.';
+
+  if (!loading && !error && items.length === 0) {
+    return (
+      <section aria-label="Quan sát đơn hàng Pancake POS" data-testid="pos-orders-context-panel">
+        <DisclosureSection
+          title="Ngữ cảnh đơn hàng POS (Chưa có dữ liệu)"
+          summary="Dữ liệu đối chiếu vận hành từ Pancake POS"
+        >
+          <p className="text-xs leading-5 text-muted-foreground">{truthNote}</p>
+        </DisclosureSection>
+      </section>
+    );
+  }
+
   return (
     <section className="space-y-3" aria-label="Quan sát đơn hàng Pancake POS" data-testid="pos-orders-context-panel">
       <Card>
-        <CardHeader className="space-y-2.5 pb-3">
+        <CardHeader className="space-y-1.5 pb-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <CardTitle className="flex items-center gap-2 text-base">
               <Package className="size-4 text-primary" aria-hidden="true" />
-              Quan sát đơn hàng Pancake POS (Ngữ cảnh vận hành)
+              Ngữ cảnh đơn hàng POS
             </CardTitle>
             <Badge variant="outline" className="tabular-nums">
-              {loading ? 'Đang tải…' : `${items.length} quan sát đơn POS`}
+              {loading ? 'Đang tải…' : `${items.length} đơn POS`}
             </Badge>
           </div>
-          <div
-            className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50/70 p-3 text-xs text-amber-950"
-            data-testid="pos-orders-adr008-banner"
-          >
-            <ShieldAlert className="mt-0.5 size-4 shrink-0 text-amber-700" aria-hidden="true" />
-            <p className="leading-5">
-              <strong>ADR-008:</strong> Quan sát đơn hàng Pancake POS — Ngữ cảnh đơn hàng/thanh toán/hoàn tiền từ POS,
-              KHÔNG tự động cộng vào Doanh thu đã xác thực (Verified Revenue) và KHÔNG tự tạo Lead hay SLA hội thoại.
-            </p>
-          </div>
+          <p className="text-xs leading-5 text-muted-foreground">{truthNote}</p>
         </CardHeader>
         <CardContent className="space-y-3 text-xs">
           <ErrorNotice message={error} />
           {loading ? (
-            <p className="text-muted-foreground">Đang tải quan sát đơn hàng Pancake POS…</p>
-          ) : items.length === 0 ? (
-            <p className="text-muted-foreground">Chưa có quan sát đơn hàng Pancake POS nào trong không gian làm việc.</p>
+            <p className="text-muted-foreground">Đang tải dữ liệu đơn hàng POS…</p>
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full border-collapse text-left text-xs" aria-label="Bảng quan sát đơn hàng Pancake POS">
@@ -175,10 +172,10 @@ export function PosOrdersContextPanel({ revision = 0 }: { readonly revision?: nu
                     <th scope="col" className="py-2 pr-3 font-medium">Mã đơn / Cửa hàng</th>
                     <th scope="col" className="py-2 pr-3 font-medium">Khách hàng</th>
                     <th scope="col" className="py-2 pr-3 font-medium">Trạng thái đơn</th>
-                    <th scope="col" className="py-2 pr-3 font-medium">Phân loại quan sát (ADR-008)</th>
-                    <th scope="col" className="py-2 pr-3 font-medium text-right">Giá trị / Hoàn tiền</th>
+                    <th scope="col" className="py-2 pr-3 font-medium">Trạng thái đối soát</th>
+                    <th scope="col" className="py-2 pr-3 text-right font-medium">Giá trị / Hoàn tiền</th>
                     <th scope="col" className="py-2 pr-3 font-medium">Sản phẩm</th>
-                    <th scope="col" className="py-2 font-medium text-right">Cập nhật POS</th>
+                    <th scope="col" className="py-2 text-right font-medium">Cập nhật POS</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y">
@@ -192,14 +189,8 @@ export function PosOrdersContextPanel({ revision = 0 }: { readonly revision?: nu
                           <div className="text-[11px] text-muted-foreground">Shop: {order.shopId}</div>
                         </td>
                         <td className="py-2.5 pr-3 font-medium">{order.customerName}</td>
-                        <td className="py-2.5 pr-3">
-                          <Badge variant="secondary">{order.orderStatus}</Badge>
-                        </td>
-                        <td className="py-2.5 pr-3">
-                          <Badge variant="outline" className={statusMeta.className}>
-                            {statusMeta.label}
-                          </Badge>
-                        </td>
+                        <td className="py-2.5 pr-3"><Badge variant="secondary">{order.orderStatus}</Badge></td>
+                        <td className="py-2.5 pr-3"><StatusChip label={statusMeta.label} tone={statusMeta.tone} /></td>
                         <td className="py-2.5 pr-3 text-right tabular-nums">
                           <div className="font-semibold">{formatPosAmount(order.totalAmountMinor, order.currency)}</div>
                           {hasRefund && (
@@ -210,7 +201,7 @@ export function PosOrdersContextPanel({ revision = 0 }: { readonly revision?: nu
                         </td>
                         <td className="py-2.5 pr-3 text-muted-foreground">{summarizeLineItems(order.lineItems)}</td>
                         <td className="py-2.5 text-right whitespace-nowrap text-muted-foreground">
-                          {order.providerUpdatedAt ? formatDateTimeVi(order.providerUpdatedAt) : 'UNKNOWN'}
+                          {order.providerUpdatedAt ? formatDateTimeVi(order.providerUpdatedAt) : formatUnavailableState('unknown')}
                         </td>
                       </tr>
                     );

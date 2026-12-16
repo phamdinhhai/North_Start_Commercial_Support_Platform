@@ -1,11 +1,12 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { PlusCircle, Receipt } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { ErrorNotice } from '@/app/shared';
+import { ErrorNotice, useRemote } from '@/app/shared';
 import { northStart, NorthStartPermissionProvider, useSession } from '@/providers/north-start';
+import type { CrmLeadContextResponse, CrmProfileResponse } from '@/api/crm-types';
 import {
   type RevenueOrderRecord,
   type RevenueOrderSourceSystem,
@@ -13,13 +14,56 @@ import {
   type RevenuePaymentMethod,
   type RevenuePaymentRecord,
 } from '@/api/w4-types';
+import { isEducationProfile, isUuidLike } from '@/modules/crm/assignee-display';
 import { LeadOrderCard } from './LeadOrderCard';
 import { buildCorroboratePaymentPayload, buildRecordPaymentPayload } from './revenue-contract';
 
-export function LeadOrdersPanel({ leadId, revision }: { readonly leadId: string; readonly revision: number }) {
+function resolveContextCustomerId(ctx?: CrmLeadContextResponse | null): string | null {
+  if (!ctx) return null;
+  if (ctx.customer) return ctx.customer.customerId ?? ctx.customer.id ?? null;
+  const linked = ctx.linkedCustomer;
+  if (!linked) return null;
+  if ('customer' in linked && linked.customer) {
+    return linked.customer.customerId ?? linked.customer.id ?? null;
+  }
+  const direct = linked as { readonly customerId?: string; readonly id?: string };
+  return direct.customerId ?? direct.id ?? null;
+}
+
+export function LeadOrdersPanel({
+  leadId,
+  revision,
+  dealId,
+  customerId,
+}: {
+  readonly leadId: string;
+  readonly revision: number;
+  readonly dealId?: string | null;
+  readonly customerId?: string | null;
+}) {
   const { session, generation } = useSession();
   const canCreate = NorthStartPermissionProvider.canIntake(session);
   const canCorroborate = NorthStartPermissionProvider.canManage(session);
+
+  const profile = useRemote<CrmProfileResponse>('/v1/crm/profile', revision);
+  const leadContext = useRemote<CrmLeadContextResponse>(
+    leadId ? `/v1/crm/leads/${encodeURIComponent(leadId)}/context` : null,
+    revision,
+  );
+  const isEducation = isEducationProfile(profile.data);
+  const resolvedCustomerId = useMemo(() => {
+    const candidate = customerId ?? resolveContextCustomerId(leadContext.data);
+    return candidate && isUuidLike(candidate) ? candidate : null;
+  }, [customerId, leadContext.data]);
+  const leadDeals = useMemo(() => (leadContext.data?.deals ?? []).filter(
+    deal => !resolvedCustomerId || !deal.customerId || deal.customerId === resolvedCustomerId,
+  ), [leadContext.data, resolvedCustomerId]);
+  const defaultDealId = useMemo(() => {
+    const requestedDeal = leadDeals.find(deal => (deal.dealId ?? deal.id) === dealId);
+    const activeDeal = requestedDeal ?? leadDeals.find(deal => deal.subStatusCategory !== 'cancel');
+    const candidate = activeDeal?.dealId ?? activeDeal?.id ?? '';
+    return isUuidLike(candidate) ? candidate : '';
+  }, [dealId, leadDeals]);
 
   const [orders, setOrders] = useState<RevenueOrderRecord[] | null>(null);
   const [unavailable, setUnavailable] = useState(false);
@@ -33,6 +77,7 @@ export function LeadOrdersPanel({ leadId, revision }: { readonly leadId: string;
   const [grossAmount, setGrossAmount] = useState('');
   const [sourceSystem, setSourceSystem] = useState<RevenueOrderSourceSystem>('native_crm');
   const [externalOrderRef, setExternalOrderRef] = useState('');
+  const [selectedDealId, setSelectedDealId] = useState('');
 
   // Append payment form
   const [paymentOrderId, setPaymentOrderId] = useState<string | null>(null);
@@ -47,6 +92,10 @@ export function LeadOrdersPanel({ leadId, revision }: { readonly leadId: string;
   const [corroborateNote, setCorroborateNote] = useState('');
 
   const epochRef = useRef(0);
+
+  useEffect(() => {
+    setSelectedDealId(defaultDealId);
+  }, [defaultDealId]);
 
   useEffect(() => {
     let alive = true;
@@ -87,6 +136,12 @@ export function LeadOrdersPanel({ leadId, revision }: { readonly leadId: string;
 
   if (unavailable || orders === null) return null;
 
+  const orderNoun = isEducation ? 'Đơn ghi danh khóa học' : 'Đơn hàng thương mại';
+  const orderNounLower = isEducation ? 'đơn ghi danh khóa học' : 'đơn hàng thương mại';
+  const amountFieldLabel = isEducation ? 'Tổng học phí (VND) *' : 'Tổng giá trị đơn hàng (VND) *';
+  const createButtonLabel = isEducation ? 'Tạo đơn ghi danh' : 'Tạo đơn hàng';
+  const saveButtonLabel = isEducation ? 'Lưu đơn ghi danh' : 'Lưu đơn hàng';
+
   async function submitOrder(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (busy || !canCreate) return;
@@ -95,6 +150,7 @@ export function LeadOrdersPanel({ leadId, revision }: { readonly leadId: string;
       setError('Số tiền đơn hàng phải lớn hơn 0 (VND).');
       return;
     }
+    const effectiveDealId = isUuidLike(selectedDealId) ? selectedDealId : null;
     const token = ++epochRef.current;
     const ticket = northStart.generation;
     setBusy('create-order');
@@ -105,6 +161,8 @@ export function LeadOrdersPanel({ leadId, revision }: { readonly leadId: string;
         method: 'POST',
         body: JSON.stringify({
           leadId,
+          ...(effectiveDealId ? { dealId: effectiveDealId } : {}),
+          ...(resolvedCustomerId ? { customerId: resolvedCustomerId } : {}),
           grossAmountMinor: amountMinor,
           currency: 'VND',
           sourceSystem,
@@ -116,11 +174,15 @@ export function LeadOrdersPanel({ leadId, revision }: { readonly leadId: string;
       setGrossAmount('');
       setExternalOrderRef('');
       setShowOrderForm(false);
-      setNotice('Đã tạo đơn ghi danh khóa học. Doanh thu vẫn ở trạng thái UNKNOWN cho tới khi đối soát chứng từ thanh toán.');
+      setNotice(`Đã tạo ${orderNounLower}. Doanh thu vẫn ở trạng thái UNKNOWN cho tới khi đối soát chứng từ thanh toán.`);
       setLocalRevision(v => v + 1);
     } catch (cause: any) {
       if (token !== epochRef.current || ticket !== northStart.generation) return;
-      setError(cause?.status === 403 ? 'Bạn không có quyền tạo đơn ghi danh cho hồ sơ này.' : cause?.message || 'Không thể tạo đơn ghi danh.');
+      setError(
+        cause?.status === 403
+          ? `Bạn không có quyền tạo ${orderNounLower} cho hồ sơ này.`
+          : cause?.message || `Không thể tạo ${orderNounLower}.`,
+      );
     } finally {
       if (token === epochRef.current && ticket === northStart.generation) setBusy(null);
     }
@@ -226,7 +288,7 @@ export function LeadOrdersPanel({ leadId, revision }: { readonly leadId: string;
       <CardHeader className="flex-row flex-wrap items-center justify-between gap-2">
         <div>
           <CardTitle className="flex items-center gap-2 text-base">
-            <Receipt className="size-4 text-primary" aria-hidden="true" /> Đơn ghi danh & Đối soát thanh toán (ADR-008)
+            <Receipt className="size-4 text-primary" aria-hidden="true" /> {orderNoun} &amp; Đối soát thanh toán (ADR-008)
           </CardTitle>
           <p className="mt-1 text-xs text-muted-foreground">
             Phân biệt rõ thanh toán do Sales ghi nhận (Claimed) và doanh thu đã đối soát chứng từ (Corroborated).
@@ -242,7 +304,7 @@ export function LeadOrdersPanel({ leadId, revision }: { readonly leadId: string;
             data-testid="toggle-create-order-button"
           >
             <PlusCircle className="mr-1.5 size-3.5" aria-hidden="true" />
-            {showOrderForm ? 'Đóng biểu mẫu' : 'Tạo đơn ghi danh'}
+            {showOrderForm ? 'Đóng biểu mẫu' : createButtonLabel}
           </Button>
         )}
       </CardHeader>
@@ -258,10 +320,10 @@ export function LeadOrdersPanel({ leadId, revision }: { readonly leadId: string;
             onSubmit={event => void submitOrder(event)}
             data-testid="create-order-form"
           >
-            <p className="font-semibold text-foreground">Tạo đơn ghi danh khóa học mới (VND)</p>
+            <p className="font-semibold text-foreground">Tạo {orderNounLower} mới (VND)</p>
             <div className="grid gap-3 sm:grid-cols-3">
               <div className="grid gap-1">
-                <Label htmlFor="order-gross-amount" className="text-xs">Tổng học phí (VND) *</Label>
+                <Label htmlFor="order-gross-amount" className="text-xs">{amountFieldLabel}</Label>
                 <Input
                   id="order-gross-amount"
                   type="number"
@@ -295,17 +357,39 @@ export function LeadOrdersPanel({ leadId, revision }: { readonly leadId: string;
                 />
               </div>
             </div>
+            {leadDeals.length > 0 && (
+              <div className="grid gap-1">
+                <Label htmlFor="order-linked-deal" className="text-xs">Gắn cơ hội kinh doanh (tùy chọn)</Label>
+                <select
+                  id="order-linked-deal"
+                  value={selectedDealId}
+                  onChange={e => setSelectedDealId(e.target.value)}
+                  className="h-9 rounded-md border bg-background px-2.5 text-xs"
+                >
+                  <option value="">Không gắn cơ hội</option>
+                  {leadDeals.map(deal => {
+                    const id = deal.dealId ?? deal.id ?? '';
+                    if (!isUuidLike(id)) return null;
+                    return (
+                      <option key={id} value={id}>
+                        {deal.title} ({deal.stageKey})
+                      </option>
+                    );
+                  })}
+                </select>
+              </div>
+            )}
             <div className="flex justify-end gap-2">
               <Button type="button" size="sm" variant="ghost" onClick={() => setShowOrderForm(false)}>Hủy</Button>
               <Button type="submit" size="sm" disabled={busy === 'create-order'} data-testid="submit-create-order-button">
-                {busy === 'create-order' ? 'Đang tạo…' : 'Lưu đơn ghi danh'}
+                {busy === 'create-order' ? 'Đang tạo…' : saveButtonLabel}
               </Button>
             </div>
           </form>
         )}
 
         {orders.length === 0 ? (
-          <p className="text-muted-foreground">Chưa có đơn ghi danh khóa học nào cho hồ sơ này.</p>
+          <p className="text-muted-foreground">Chưa có {orderNounLower} nào cho hồ sơ này.</p>
         ) : (
           <div className="space-y-3">
             {orders.map(order => (

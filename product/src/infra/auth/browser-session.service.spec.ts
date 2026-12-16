@@ -326,4 +326,33 @@ describe('R4 browser sessions', () => {
     now += 301_000;
     expect(service.prepare({ cookie: fullCookie }, 'GET')).toMatchObject({ kind: 'rejected', status: 401 });
   });
+
+  it('§44: enriches authenticated viewAsync context with sanitized displayName and workspaceName', async () => {
+    const f = await fixture();
+    const service = new BrowserSessionService(
+      config,
+      f.auth,
+      f.exchange,
+      () => Date.now(),
+      null,
+      {
+        resolve: async (ctx) => {
+          expect(ctx).toEqual(f.ctx);
+          return { displayName: 'Alice Tran', workspaceName: 'Pilot Education' };
+        },
+      },
+    );
+    const begin = service.begin();
+    const state = new URL(begin.location).searchParams.get('state')!;
+    const done = await service.complete({ state, code: 'ok' }, { cookie: pair(begin.cookies[0]) });
+    const sessionCookie = pair(done.cookies[1]);
+
+    const view = await service.viewAsync({ cookie: sessionCookie }, f.ctx);
+    expect(view.context).toEqual({
+      ...f.ctx,
+      displayName: 'Alice Tran',
+      workspaceName: 'Pilot Education',
+    });
+    expect(JSON.stringify(view)).not.toContain('verified-test-access');
+  });
 });

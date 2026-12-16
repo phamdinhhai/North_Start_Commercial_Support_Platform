@@ -16,6 +16,7 @@ import {
   type CreateCustomerStoreInput,
   type CreateDealStoreInput,
   type CrmLeadExtensionRecord,
+  type CrmProductPriceRevision,
   type DuplicateCandidateQuery,
   type LinkCustomerLeadStoreInput,
   type ListDealsStoreQuery,
@@ -64,6 +65,8 @@ import {
  * Parameterized SQL ($1, $2, ...), atomic audit_record writes (I-05), separate tables (I-01/I-02).
  */
 export class PgNativeCrmStore implements NativeCrmStore {
+  readonly supportsScopedCustomerList = true;
+  readonly supportsScopedDealList = true;
   constructor(private readonly db: TransactionRunner & SqlExecutor) {}
 
   async getWorkspaceProfile(workspaceId: string): Promise<CrmWorkspaceProfile | null> {
@@ -192,6 +195,35 @@ export class PgNativeCrmStore implements NativeCrmStore {
         ],
       );
       const item = mapProductCatalog(saved.rows[0]);
+      // Serialize price revision history under locked product row (handles concurrent same-code first inserts).
+      await tx.query('SELECT id FROM crm_product_catalog WHERE workspace_id = $1 AND id = $2::uuid FOR UPDATE', [input.workspaceId, item.id]);
+      const latestRev = await tx.query<{ price_minor: string | number; currency: string; max_rev: number; total_rows: number }>(
+        `SELECT latest.price_minor, latest.currency, agg.max_rev, agg.total_rows
+           FROM (
+             SELECT COALESCE(MAX(revision_no), 0)::int AS max_rev, COUNT(*)::int AS total_rows
+               FROM crm_product_price_revision
+              WHERE workspace_id = $1 AND product_id = $2::uuid
+           ) agg
+           LEFT JOIN LATERAL (
+             SELECT price_minor, currency
+               FROM crm_product_price_revision
+              WHERE workspace_id = $1 AND product_id = $2::uuid
+              ORDER BY (revision_no IS NULL) ASC, revision_no DESC NULLS LAST, effective_from DESC, id DESC
+              LIMIT 1
+           ) latest ON true`,
+        [input.workspaceId, item.id],
+      );
+      const revState = latestRev.rows[0];
+      const hasPrior = Number(revState?.total_rows ?? 0) > 0;
+      const priceChanged = !hasPrior || Number(revState?.price_minor) !== item.priceMinor || revState?.currency !== item.currency;
+      if (priceChanged) {
+        const nextRevNo = Math.max(Number(revState?.max_rev ?? 0), Number(revState?.total_rows ?? 0)) + 1;
+        await tx.query(
+          `INSERT INTO crm_product_price_revision (id, workspace_id, product_id, price_minor, currency, revision_no, created_by)
+           VALUES ($1::uuid, $2, $3::uuid, $4, $5, $6, $7)`,
+          [randomUUID(), input.workspaceId, item.id, item.priceMinor, item.currency, nextRevNo, input.actorId],
+        );
+      }
       await appendCrmAudit(tx, {
         entityType: 'crm-product-catalog',
         entityId: item.id,
@@ -205,6 +237,26 @@ export class PgNativeCrmStore implements NativeCrmStore {
       });
       return item;
     });
+  }
+
+  async listCatalogPriceHistory(workspaceId: string, productId: string): Promise<readonly CrmProductPriceRevision[]> {
+    const res = await this.db.query<any>(
+      `SELECT id, product_id, price_minor, currency, revision_no, effective_from, created_by, created_at
+         FROM crm_product_price_revision
+        WHERE workspace_id = $1 AND product_id = $2::uuid
+        ORDER BY (revision_no IS NULL) DESC, revision_no ASC NULLS FIRST, effective_from ASC, id ASC`,
+      [workspaceId, productId],
+    );
+    return res.rows.map((row) => ({
+      id: row.id,
+      productId: row.product_id,
+      priceMinor: Number(row.price_minor),
+      currency: row.currency,
+      revisionNo: row.revision_no === null || row.revision_no === undefined ? null : Number(row.revision_no),
+      effectiveFrom: new Date(row.effective_from).toISOString(),
+      createdBy: row.created_by,
+      createdAt: new Date(row.created_at).toISOString(),
+    }));
   }
 
   async seedEducationCatalog(workspaceId: string, actorId: string): Promise<readonly CrmProductCatalogItem[]> {
@@ -223,7 +275,20 @@ export class PgNativeCrmStore implements NativeCrmStore {
             course.priceMinor, course.currency, course.durationLabel, course.active, actorId,
           ],
         );
-        seeded.push(mapProductCatalog(saved.rows[0]));
+        const item = mapProductCatalog(saved.rows[0]);
+        await tx.query('SELECT id FROM crm_product_catalog WHERE workspace_id = $1 AND id = $2::uuid FOR UPDATE', [workspaceId, item.id]);
+        const existingRev = await tx.query<{ cnt: number }>(
+          'SELECT COUNT(*)::int AS cnt FROM crm_product_price_revision WHERE workspace_id = $1 AND product_id = $2::uuid',
+          [workspaceId, item.id],
+        );
+        if (Number(existingRev.rows[0]?.cnt ?? 0) === 0) {
+          await tx.query(
+            `INSERT INTO crm_product_price_revision (id, workspace_id, product_id, price_minor, currency, revision_no, created_by)
+             VALUES ($1::uuid, $2, $3::uuid, $4, $5, 1, $6)`,
+            [randomUUID(), workspaceId, item.id, item.priceMinor, item.currency, actorId],
+          );
+        }
+        seeded.push(item);
       }
       await appendCrmAudit(tx, {
         entityType: 'crm-product-catalog',
@@ -296,7 +361,7 @@ export class PgNativeCrmStore implements NativeCrmStore {
   findDuplicateCandidates(workspaceId: string, query: DuplicateCandidateQuery): Promise<readonly CrmDuplicateCandidate[]> {
     return queryDuplicateCandidates(this.db, workspaceId, query);
   }
-  listCustomers(workspaceId: string, options?: { readonly search?: string; readonly limit?: number }): Promise<readonly CrmCustomer[]> {
+  listCustomers(workspaceId: string, options?: { readonly search?: string; readonly limit?: number; readonly authorizedSalesUserId?: string }): Promise<readonly CrmCustomer[]> {
     return listCustomersQuery(this.db, workspaceId, options);
   }
   createCustomer(input: CreateCustomerStoreInput): Promise<CrmCustomerDetail> {

@@ -10,7 +10,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const SCRIPT_DIR = dirname(fileURLToPath(import.meta.url));
 export const DEFAULT_REPO_ROOT = resolve(SCRIPT_DIR, '..', '..');
-export const EXPECTED_CONNECTOR_COUNT = 14;
+export const EXPECTED_CONNECTOR_COUNT = 17;
 
 const BASE64_32_RE = /^[A-Za-z0-9+/]{43}=$/u;
 const CLIENT_ID_RE = /^[A-Za-z0-9._:-]{1,200}$/u;
@@ -107,6 +107,23 @@ export function parseBackendControllers(repoRoot = DEFAULT_REPO_ROOT) {
   }
   const controllers = [];
   for (const name of readdirSync(apiDir).sort()) {
+    if (name === 'universal-mcp.controller.ts') {
+      const text = readText(resolve(apiDir, name));
+      const prefix = text.match(/@Controller\(\s*['"]([^'"]+)['"]\s*\)/)?.[1];
+      if (!prefix || !/@Post\(\s*['"]:connectorId\/connect['"]\s*\)/.test(text)) continue;
+      const allowedFields = extractQuotedList(text.match(/CONNECT_ALLOWED_KEYS\s*=\s*new Set\(\[([\s\S]*?)\]\)/)?.[1] ?? '');
+      const epPrefix = `/v1/${prefix.replace(/^\/+/, '')}/`;
+      for (const ep of composedMap.keys()) {
+        if (!ep.startsWith(epPrefix) || !ep.endsWith('/connect')) continue;
+        controllers.push({
+          file: name, connectEndpoint: ep,
+          dtoType: text.match(/private\s+parseConnectBody\([^)]*\):\s*(Connect[A-Za-z0-9_]+)/)?.[1] ?? 'ConnectUniversalMcpInput',
+          allowedFields, requiredFields: ['token'],
+          hasRotate: false, hasRevoke: false, hasSync: false, hasCompanionIntake: false,
+        });
+      }
+      continue;
+    }
     if (!name.endsWith('-connector.controller.ts')) continue;
     const text = readText(resolve(apiDir, name));
     const prefix = text.match(/@Controller\(\s*['"]([^'"]+)['"]\s*\)/)?.[1];

@@ -1,11 +1,15 @@
 import { useState } from 'react';
-import { LogOut, RefreshCw, ShieldAlert } from 'lucide-react';
+import { Building2, Check, Copy, LogOut, RefreshCw, ShieldAlert, UserRound } from 'lucide-react';
 import { HttpError } from 'ra-core';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { ErrorNotice, PageTitle } from '@/app/shared';
+import { Card, CardContent } from '@/components/ui/card';
+import { ErrorNotice } from '@/app/shared';
 import { useSessionActions } from '@/app/useSessionActions';
-import { northStart, roleLabel, useSession } from '@/providers/north-start';
+import { DisclosureSection, PageHeader, StatusChip } from '@/design-system/components';
+import { formatRoleLabel, type SemanticTone } from '@/design-system/terminology';
+import {
+  northStart, NorthStartPermissionProvider, subjectLabel, useSession, workspaceDisplayLabel,
+} from '@/providers/north-start';
 import { CrmWorkspaceConfigPanel } from './CrmWorkspaceConfigPanel';
 import { WorkspaceMembersPanel } from './WorkspaceMembersPanel';
 import { WorkspaceOnboardingCard } from './WorkspaceOnboardingCard';
@@ -27,11 +31,42 @@ export function resolveSsoLogoutRedirect(payload?: SsoLogoutResponse | null): st
   return '/v1/app/';
 }
 
+function roleBadgeTone(role?: string): SemanticTone {
+  switch ((role ?? '').trim().toLowerCase()) {
+    case 'admin':
+      return 'info';
+    case 'manager':
+      return 'success';
+    case 'sales':
+      return 'warning';
+    default:
+      return 'neutral';
+  }
+}
+
 export function SettingsPage() {
   const { session } = useSession();
   const { pending, error, run } = useSessionActions();
   const [ssoPending, setSsoPending] = useState(false);
   const [ssoError, setSsoError] = useState('');
+  const [copiedKey, setCopiedKey] = useState<'workspace' | 'user' | ''>('');
+
+  const canManage = NorthStartPermissionProvider.canManage(session);
+  const workspaceName = workspaceDisplayLabel(session);
+  const userName = subjectLabel(session);
+  const roleText = formatRoleLabel(session.context?.role);
+  const busy = pending || ssoPending;
+
+  async function copyTechnicalId(kind: 'workspace' | 'user', value?: string) {
+    if (!value) return;
+    try {
+      await navigator.clipboard.writeText(value);
+      setCopiedKey(kind);
+      window.setTimeout(() => setCopiedKey(current => (current === kind ? '' : current)), 2000);
+    } catch {
+      setCopiedKey('');
+    }
+  }
 
   async function logoutKeycloakSso() {
     if (pending || ssoPending) return;
@@ -59,11 +94,6 @@ export function SettingsPage() {
     }
   }
 
-  const primaryFields = [
-    ['Không gian làm việc', session.context?.workspaceId],
-    ['Người dùng', session.context?.displayName ?? session.context?.userId],
-    ['Vai trò', roleLabel(session.context?.role)],
-  ];
   const technicalFields = [
     ['Phương thức đăng nhập', session.runtime?.authMode ?? 'OpenID Connect'],
     ['Phiên bản hệ thống', session.runtime ? `${session.runtime.version}${session.runtime.buildSha ? ` (${session.runtime.buildSha})` : ''}` : 'Chưa xác định'],
@@ -71,83 +101,221 @@ export function SettingsPage() {
     ['Chế độ kết nối nền tảng', session.runtime?.providerExecutionMode ?? 'Chưa xác định'],
   ];
 
-  const busy = pending || ssoPending;
-
   return (
-    <>
-      <PageTitle title="Cài đặt không gian làm việc" />
-      <WorkspaceOnboardingCard />
-      <Card className="max-w-3xl shadow-panel">
-        <CardHeader><CardTitle>Phiên và danh tính</CardTitle></CardHeader>
-        <CardContent>
-          <ErrorNotice message={error} />
-          <dl className="grid gap-5 sm:grid-cols-3">
-            {primaryFields.map(([label, value]) => <div key={label}>
-              <dt className="text-sm text-muted-foreground">{label}</dt>
-              <dd className="mt-1 break-all text-sm font-medium">{value ?? 'Chưa xác định'}</dd>
-            </div>)}
-          </dl>
-          <details
-            className="mt-5 rounded-lg border bg-muted/20 p-3 text-xs"
-            data-testid="session-technical-details"
-          >
-            <summary className="cursor-pointer font-medium text-muted-foreground">
-              Thông tin kỹ thuật phiên (Nâng cao)
-            </summary>
-            <dl className="mt-3 grid gap-4 sm:grid-cols-2">
-              {technicalFields.map(([label, value]) => <div key={label}>
-                <dt className="text-xs text-muted-foreground">{label}</dt>
-                <dd className="mt-0.5 break-all text-xs font-medium">{value ?? 'Chưa xác định'}</dd>
-              </div>)}
+    <div className="space-y-8">
+      <PageHeader
+        eyebrow="Quản trị"
+        title="Cài đặt không gian làm việc"
+        description="Quản lý thông tin không gian làm việc, phân quyền nhân sự, cấu hình quy trình bán hàng và chẩn đoán phiên đăng nhập."
+        meta={<StatusChip label={roleText} tone={roleBadgeTone(session.context?.role)} />}
+      />
+
+      {/* Section 1: Không gian làm việc */}
+      <section aria-labelledby="settings-workspace-heading" className="space-y-4">
+        <div>
+          <h2 id="settings-workspace-heading" className="text-base font-semibold text-foreground">
+            Không gian làm việc
+          </h2>
+          <p className="text-xs text-muted-foreground">
+            Danh tính đang hoạt động và hướng dẫn khởi tạo nhanh cho không gian làm việc hiện tại.
+          </p>
+        </div>
+
+        <WorkspaceOnboardingCard />
+
+        <Card className="max-w-4xl shadow-panel" data-testid="workspace-identity-summary">
+          <CardContent className="pt-5">
+            <ErrorNotice message={error} />
+            <dl className="grid gap-5 sm:grid-cols-3">
+              <div className="min-w-0">
+                <dt className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
+                  <Building2 className="size-3.5 shrink-0" aria-hidden="true" />
+                  Không gian làm việc
+                </dt>
+                <dd className="mt-1 truncate text-sm font-semibold text-foreground" data-testid="settings-workspace-name">
+                  {workspaceName}
+                </dd>
+              </div>
+              <div className="min-w-0">
+                <dt className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
+                  <UserRound className="size-3.5 shrink-0" aria-hidden="true" />
+                  Tài khoản hiện tại
+                </dt>
+                <dd className="mt-1 truncate text-sm font-semibold text-foreground" data-testid="settings-user-display-name">
+                  {userName}
+                </dd>
+              </div>
+              <div className="min-w-0">
+                <dt className="text-xs font-medium text-muted-foreground">Vai trò hiệu lực</dt>
+                <dd className="mt-1.5">
+                  <StatusChip label={roleText} tone={roleBadgeTone(session.context?.role)} />
+                </dd>
+              </div>
             </dl>
-          </details>
-          <div className="mt-5 flex flex-wrap gap-3">
-            <Button variant="outline" disabled={busy} title={busy ? 'Đang xử lý yêu cầu phiên…' : 'Kiểm tra lại trạng thái phiên đăng nhập'} onClick={() => void run('refresh')}><RefreshCw /> Kiểm tra phiên</Button>
-          </div>
-        </CardContent>
-      </Card>
+          </CardContent>
+        </Card>
+      </section>
 
-      <Card className="mt-6 max-w-3xl shadow-panel" data-testid="logout-boundary-card">
-        <CardHeader><CardTitle>Ranh giới phiên và đăng xuất</CardTitle></CardHeader>
-        <CardContent className="space-y-4">
-          <ErrorNotice message={ssoError} />
-          <div className="rounded-lg border border-amber-200 bg-amber-50/70 p-3 text-xs leading-5 text-amber-950">
-            <p className="flex items-center gap-1.5 font-semibold">
-              <ShieldAlert className="size-4 shrink-0" aria-hidden="true" />
-              Đăng xuất người dùng không thu hồi kết nối nhà cung cấp bên ngoài.
-            </p>
-            <p className="mt-1">
-              Các kết nối nền tảng (Pancake, Ads, CRM) sử dụng thông tin xác thực cấp workspace độc lập với phiên đăng nhập của từng người dùng. Muốn ngắt hoặc thu hồi kết nối nền tảng, hãy thực hiện trực tiếp tại Trung tâm tích hợp.
+      {/* Section 2: Nhân sự & Phân quyền */}
+      {canManage && (
+        <section aria-labelledby="settings-members-heading" className="space-y-3">
+          <div>
+            <h2 id="settings-members-heading" className="text-base font-semibold text-foreground">
+              Nhân sự &amp; Phân quyền
+            </h2>
+            <p className="text-xs text-muted-foreground">
+              Mời thành viên mới qua email công việc và quản lý vai trò truy cập trong không gian làm việc.
             </p>
           </div>
+          <WorkspaceMembersPanel />
+        </section>
+      )}
 
-          {/* Logout boundary (§11): Đăng xuất phiên North Start (BFF) via POST /v1/auth/logout vs Keycloak SSO via POST /v1/auth/logout-sso */}
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div className="rounded-lg border p-4">
-              <h3 className="text-sm font-semibold">Đăng xuất phiên North Start</h3>
-              <p className="mt-1.5 text-xs leading-5 text-muted-foreground">
-                Chỉ kết thúc phiên trình duyệt cục bộ tại North Start. Các kết nối nhà cung cấp bên ngoài vẫn tiếp tục chạy an toàn.
-              </p>
-              <Button className="mt-3" variant="outline" size="sm" disabled={busy} onClick={() => void run('logout')}>
-                <LogOut /> Đăng xuất phiên North Start
-              </Button>
+      {/* Section 3: Cấu hình CRM */}
+      {canManage && (
+        <section aria-labelledby="settings-crm-heading" className="space-y-3">
+          <div>
+            <h2 id="settings-crm-heading" className="text-base font-semibold text-foreground">
+              Cấu hình CRM
+            </h2>
+            <p className="text-xs text-muted-foreground">
+              Thiết lập bộ khởi tạo ngành, chi nhánh, giai đoạn bán hàng và trường dữ liệu tùy chỉnh.
+            </p>
+          </div>
+          <CrmWorkspaceConfigPanel />
+        </section>
+      )}
+
+      {/* Section 4: Quản trị kỹ thuật (Nâng cao) */}
+      <section aria-labelledby="settings-technical-heading" className="max-w-4xl space-y-3">
+        <h2 id="settings-technical-heading" className="sr-only">
+          Quản trị kỹ thuật (Nâng cao)
+        </h2>
+        <DisclosureSection
+          title="Quản trị kỹ thuật (Nâng cao)"
+          summary="Mã định danh hệ thống (UUID), chẩn đoán phiên và đăng xuất Keycloak SSO"
+          defaultOpen={false}
+          testId="session-technical-details"
+        >
+          <div className="space-y-5">
+            <div className="space-y-3">
+              <h3 className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+                Mã định danh kỹ thuật
+              </h3>
+              <dl className="grid gap-3 sm:grid-cols-2">
+                <div className="rounded-lg border bg-muted/20 p-3">
+                  <dt className="text-[11px] text-muted-foreground">Workspace ID</dt>
+                  <dd className="mt-1 flex items-center justify-between gap-2">
+                    <code className="truncate font-mono text-xs text-foreground" data-testid="technical-workspace-id">
+                      {session.context?.workspaceId ?? 'Chưa xác định'}
+                    </code>
+                    {session.context?.workspaceId && (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="ghost"
+                        className="h-7 shrink-0 px-2 text-xs"
+                        onClick={() => void copyTechnicalId('workspace', session.context?.workspaceId)}
+                        data-testid="copy-workspace-id-btn"
+                      >
+                        {copiedKey === 'workspace' ? <Check className="mr-1 size-3.5 text-emerald-600" aria-hidden="true" /> : <Copy className="mr-1 size-3.5" aria-hidden="true" />}
+                        {copiedKey === 'workspace' ? 'Đã chép' : 'Sao chép'}
+                      </Button>
+                    )}
+                  </dd>
+                </div>
+
+                <div className="rounded-lg border bg-muted/20 p-3">
+                  <dt className="text-[11px] text-muted-foreground">User ID</dt>
+                  <dd className="mt-1 flex items-center justify-between gap-2">
+                    <code className="truncate font-mono text-xs text-foreground" data-testid="technical-user-id">
+                      {session.context?.userId ?? 'Chưa xác định'}
+                    </code>
+                    {session.context?.userId && (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="ghost"
+                        className="h-7 shrink-0 px-2 text-xs"
+                        onClick={() => void copyTechnicalId('user', session.context?.userId)}
+                        data-testid="copy-user-id-btn"
+                      >
+                        {copiedKey === 'user' ? <Check className="mr-1 size-3.5 text-emerald-600" aria-hidden="true" /> : <Copy className="mr-1 size-3.5" aria-hidden="true" />}
+                        {copiedKey === 'user' ? 'Đã chép' : 'Sao chép'}
+                      </Button>
+                    )}
+                  </dd>
+                </div>
+              </dl>
             </div>
 
-            <div className="rounded-lg border p-4">
-              <h3 className="text-sm font-semibold">Đăng xuất hoàn toàn khỏi Keycloak SSO</h3>
-              <p className="mt-1.5 text-xs leading-5 text-muted-foreground">
-                Kết thúc phiên North Start và chuyển hướng tới hệ thống đăng nhập tập trung (Keycloak SSO) để đóng phiên trên toàn hệ thống.
-              </p>
-              <Button className="mt-3" variant="destructive" size="sm" disabled={busy} onClick={() => void logoutKeycloakSso()}>
-                <LogOut /> {ssoPending ? 'Đang đăng xuất SSO…' : 'Đăng xuất hoàn toàn khỏi Keycloak SSO'}
-              </Button>
+            <div className="space-y-3 border-t border-border/70 pt-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+                  Chẩn đoán phiên làm việc
+                </h3>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={busy}
+                  title={busy ? 'Đang xử lý yêu cầu phiên…' : 'Kiểm tra lại trạng thái phiên đăng nhập'}
+                  onClick={() => void run('refresh')}
+                >
+                  <RefreshCw className="mr-1.5 size-3.5" aria-hidden="true" /> Kiểm tra phiên
+                </Button>
+              </div>
+              <dl className="grid gap-3 sm:grid-cols-2">
+                {technicalFields.map(([label, value]) => (
+                  <div key={label} className="rounded-lg border bg-muted/20 px-3 py-2">
+                    <dt className="text-[11px] text-muted-foreground">{label}</dt>
+                    <dd className="mt-0.5 break-all text-xs font-medium text-foreground">{value ?? 'Chưa xác định'}</dd>
+                  </div>
+                ))}
+              </dl>
+            </div>
+
+            <div className="space-y-4 border-t border-border/70 pt-4" data-testid="logout-boundary-card">
+              <h3 className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+                Ranh giới phiên và đăng xuất
+              </h3>
+              <ErrorNotice message={ssoError} />
+              <div className="rounded-lg border border-amber-200 bg-amber-50/70 p-3 text-xs leading-5 text-amber-950">
+                <p className="flex items-center gap-1.5 font-semibold">
+                  <ShieldAlert className="size-4 shrink-0" aria-hidden="true" />
+                  Đăng xuất người dùng không thu hồi kết nối nhà cung cấp bên ngoài.
+                </p>
+                <p className="mt-1">
+                  Các kết nối nền tảng (Pancake, Ads, CRM) sử dụng thông tin xác thực cấp không gian làm việc độc lập với phiên đăng nhập của từng người dùng. Muốn ngắt hoặc thu hồi kết nối nền tảng, hãy thực hiện trực tiếp tại Trung tâm tích hợp.
+                </p>
+              </div>
+
+              {/* Logout boundary (§11): Đăng xuất phiên North Start (BFF) via POST /v1/auth/logout vs Keycloak SSO via POST /v1/auth/logout-sso */}
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div className="rounded-lg border bg-background p-4">
+                  <h4 className="text-sm font-semibold">Đăng xuất phiên North Start</h4>
+                  <p className="mt-1.5 text-xs leading-5 text-muted-foreground">
+                    Chỉ kết thúc phiên trình duyệt cục bộ tại North Start. Các kết nối nhà cung cấp bên ngoài vẫn tiếp tục chạy an toàn.
+                  </p>
+                  <Button className="mt-3" variant="outline" size="sm" disabled={busy} onClick={() => void run('logout')}>
+                    <LogOut className="mr-1.5 size-3.5" aria-hidden="true" /> Đăng xuất phiên North Start
+                  </Button>
+                </div>
+
+                <div className="rounded-lg border bg-background p-4">
+                  <h4 className="text-sm font-semibold">Đăng xuất hoàn toàn khỏi Keycloak SSO</h4>
+                  <p className="mt-1.5 text-xs leading-5 text-muted-foreground">
+                    Kết thúc phiên North Start và chuyển hướng tới hệ thống đăng nhập tập trung (Keycloak SSO) để đóng phiên trên toàn hệ thống.
+                  </p>
+                  <Button className="mt-3" variant="destructive" size="sm" disabled={busy} onClick={() => void logoutKeycloakSso()}>
+                    <LogOut className="mr-1.5 size-3.5" aria-hidden="true" /> {ssoPending ? 'Đang đăng xuất SSO…' : 'Đăng xuất hoàn toàn khỏi Keycloak SSO'}
+                  </Button>
+                </div>
+              </div>
             </div>
           </div>
-        </CardContent>
-      </Card>
-
-      <CrmWorkspaceConfigPanel />
-      <WorkspaceMembersPanel />
-    </>
+        </DisclosureSection>
+      </section>
+    </div>
   );
 }

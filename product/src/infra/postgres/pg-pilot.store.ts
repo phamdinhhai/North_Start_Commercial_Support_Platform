@@ -17,6 +17,7 @@ import {
   toOutcome,
   toWork,
 } from '../../infra/postgres/repositories/pilot-persistence.types';
+import { upsertPilotWorkItems } from '../../infra/postgres/repositories/pilot-work-item.persistence';
 import { decodePilotQueueCursor, encodePilotQueueCursor, PilotDomainError, PilotStaleVersionError } from '../../ports/pilot-loop.types';
 import { assertSameEnvelope } from '../../ports/pilot-loop.store';
 import type { PilotLoopState, AuditHistoryEntry, PilotQueueItem, PilotQueuePage, PilotQueueQuery } from '../../ports/pilot-loop.types';
@@ -96,7 +97,8 @@ export class PgPilotStore implements PilotLoopStore {
       ),
       this.db.query<WorkDbRow>(
         `SELECT id, lead_id, workspace_id, action, responsible_party, origin, status, completion_evidence,
-                occurred_at, due_at, evidence_ref, recorded_at, supersedes_work_id, actor, reason, declaration, confirmed
+                occurred_at, due_at, evidence_ref, recorded_at, supersedes_work_id, actor, reason, declaration, confirmed,
+                automation_occurrence_key
            FROM pilot_work_item WHERE lead_id = $1 ORDER BY recorded_at`,
         [leadId],
       ),
@@ -339,47 +341,7 @@ export class PgPilotStore implements PilotLoopStore {
         );
       }
 
-      for (const w of state.workItems) {
-        // Current-state projection upsert: immutable identity (lead, action, party,
-        // origin, supersedes) set once; status/evidence/time are the evolving
-        // projection — full history lives in audit_record (I-05, canonical
-        // projection selects current state, like lead.status).
-        await tx.query(
-          `INSERT INTO pilot_work_item (id, lead_id, workspace_id, action, responsible_party, origin, status,
-                                         completion_evidence, occurred_at, due_at, evidence_ref, recorded_at,
-                                         supersedes_work_id, actor, reason, declaration, confirmed)
-           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)
-           ON CONFLICT (id) DO UPDATE
-              SET status = EXCLUDED.status,
-                  completion_evidence = EXCLUDED.completion_evidence,
-                  occurred_at = EXCLUDED.occurred_at,
-                  due_at = EXCLUDED.due_at,
-                  evidence_ref = EXCLUDED.evidence_ref,
-                  actor = EXCLUDED.actor,
-                  reason = EXCLUDED.reason,
-                  declaration = EXCLUDED.declaration,
-                  confirmed = EXCLUDED.confirmed`,
-          [
-            w.id,
-            w.leadId,
-            w.workspaceId,
-            w.action,
-            w.responsibleParty,
-            w.origin,
-            w.status,
-            w.completionEvidence,
-            w.occurredAt,
-            w.dueAt ?? null,
-            w.evidenceRef ?? null,
-            w.recordedAt,
-            w.supersedesWorkId ?? null,
-            w.actor,
-            w.reason ?? null,
-            w.declaration ?? null,
-            w.confirmed ?? null,
-          ],
-        );
-      }
+      await upsertPilotWorkItems(tx, state.workItems);
 
       for (const o of state.outcomes) {
         await tx.query(

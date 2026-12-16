@@ -1,9 +1,19 @@
 import { Module } from '@nestjs/common';
 import { ManualAdapter } from '../adapters/manual/manual-adapter';
+import { AiCenterController } from '../api/ai-center.controller';
 import { AiSalesCopilotController } from '../api/ai-sales-copilot.controller';
+import { AiModelGatewayService } from '../application/assist/ai-model-gateway.service';
 import { AiSalesCopilotService } from '../application/assist/ai-sales-copilot.service';
+import { CommercialIntelligenceAgentsService } from '../application/assist/commercial-intelligence-agents.service';
+import { CommercialSemanticLayerService } from '../application/assist/commercial-semantic-layer.service';
+import { CommercialSkillRunnerService } from '../application/assist/commercial-skill-runner.service';
+import { DurableAgentRuntimeService } from '../application/assist/durable-agent-runtime.service';
+import { UniversalCopilotService } from '../application/assist/universal-copilot.service';
+import { WorkflowAutomationService } from '../application/automation/workflow-automation.service';
+import { NativeCrmService } from '../application/crm/native-crm.service';
 import { KnowledgeService } from '../application/knowledge/knowledge.service';
 import { PilotLoopService } from '../application/pilot/pilot-loop.service';
+import { RevenueContinuityService } from '../application/revenue/revenue-continuity.service';
 import { SourceIntegrationService } from '../application/source-integration/source-integration.service';
 import { AuditStore } from '../infra/audit/audit-store';
 import {
@@ -11,21 +21,38 @@ import {
   PgCopilotCorrectionStore,
 } from '../infra/assist/copilot-correction-audit.store';
 import { createConfiguredModelProvider } from '../infra/assist/http-model-provider';
+import {
+  InMemoryModelBudgetLedger,
+  PgModelBudgetLedger,
+} from '../infra/assist/pg-model-budget-ledger';
+import {
+  InMemoryDurableAgentRuntimeStore,
+  PgDurableAgentRuntimeStore,
+} from '../infra/assist/pg-durable-agent-runtime.store';
 import { InMemoryPilotStore } from '../infra/pilot/in-memory-pilot.store';
 import { PgPilotStore } from '../infra/postgres/pg-pilot.store';
 import { PostgresModule } from '../infra/postgres/postgres.module';
 import { PostgresService, resolvePilotStoreMode } from '../infra/postgres/postgres.service';
 import { RbacService } from '../infra/rbac/rbac.service';
 import {
+  DURABLE_AGENT_RUNTIME_STORE,
+  type DurableAgentRuntimeStore,
+} from '../ports/durable-agent-runtime';
+import {
   COPILOT_CORRECTION_STORE,
+  MODEL_BUDGET_LEDGER,
   MODEL_PROVIDER,
   type CopilotCorrectionStore,
+  type ModelBudgetLedger,
   type ModelProvider,
 } from '../ports/model-provider';
 import { PILOT_STORE, type PilotLoopStore } from '../ports/pilot-loop.store';
 import { SYNTHETIC_PILOT_MODE } from '../ports/pilot-mode';
 import { LEAD_ACCESS_POLICY, type LeadAccessPolicy } from '../ports/rbac';
+import { NativeCrmModule } from './native-crm.module';
 import { PilotLoopModule } from './pilot-loop.module';
+import { RevenueContinuityModule } from './revenue-continuity.module';
+import { WorkflowAutomationModule } from './workflow-automation.module';
 
 /**
  * Self-contained NestJS module for the 4-Tier AI Sales Copilot (J05).
@@ -37,8 +64,8 @@ import { PilotLoopModule } from './pilot-loop.module';
  * - Enforces I-03 draft-only (zero mutations) and I-09 Lead-scoped RBAC.
  */
 @Module({
-  imports: [PostgresModule, PilotLoopModule],
-  controllers: [AiSalesCopilotController],
+  imports: [PostgresModule, PilotLoopModule, NativeCrmModule, RevenueContinuityModule, WorkflowAutomationModule],
+  controllers: [AiSalesCopilotController, AiCenterController],
   providers: [
     RbacService,
     { provide: LEAD_ACCESS_POLICY, useExisting: RbacService },
@@ -59,8 +86,18 @@ import { PilotLoopModule } from './pilot-loop.module';
         new PilotLoopService(store, adapter, syntheticOnly),
     },
     {
+      provide: MODEL_BUDGET_LEDGER,
+      inject: [PostgresService],
+      useFactory: (db: PostgresService): ModelBudgetLedger =>
+        resolvePilotStoreMode() === 'postgres'
+          ? new PgModelBudgetLedger(db)
+          : new InMemoryModelBudgetLedger(),
+    },
+    {
       provide: MODEL_PROVIDER,
-      useFactory: (): ModelProvider => createConfiguredModelProvider(process.env),
+      inject: [MODEL_BUDGET_LEDGER],
+      useFactory: (ledger: ModelBudgetLedger): ModelProvider =>
+        createConfiguredModelProvider(process.env, ledger),
     },
     {
       provide: COPILOT_CORRECTION_STORE,
@@ -69,6 +106,11 @@ import { PilotLoopModule } from './pilot-loop.module';
         resolvePilotStoreMode() === 'postgres'
           ? new PgCopilotCorrectionStore(db)
           : new InMemoryCopilotCorrectionStore(),
+    },
+    {
+      provide: AiModelGatewayService,
+      inject: [MODEL_PROVIDER],
+      useFactory: (modelProvider: ModelProvider) => new AiModelGatewayService(modelProvider, process.env),
     },
     {
       provide: AiSalesCopilotService,
@@ -80,6 +122,7 @@ import { PilotLoopModule } from './pilot-loop.module';
         SYNTHETIC_PILOT_MODE,
         MODEL_PROVIDER,
         COPILOT_CORRECTION_STORE,
+        AiModelGatewayService,
       ],
       useFactory: (
         source: SourceIntegrationService,
@@ -89,6 +132,7 @@ import { PilotLoopModule } from './pilot-loop.module';
         syntheticWorkspace: boolean,
         modelProvider: ModelProvider,
         correctionStore: CopilotCorrectionStore,
+        gateway: AiModelGatewayService,
       ) =>
         new AiSalesCopilotService(
           source,
@@ -100,9 +144,192 @@ import { PilotLoopModule } from './pilot-loop.module';
           undefined,
           modelProvider,
           correctionStore,
+          gateway,
         ),
     },
+    {
+      provide: CommercialIntelligenceAgentsService,
+      inject: [
+        PilotLoopService,
+        LEAD_ACCESS_POLICY,
+        NativeCrmService,
+        RevenueContinuityService,
+        WorkflowAutomationService,
+        KnowledgeService,
+        SYNTHETIC_PILOT_MODE,
+      ],
+      useFactory: (
+        pilotLoop: PilotLoopService,
+        leadAccessPolicy: LeadAccessPolicy,
+        nativeCrm: NativeCrmService,
+        revenue: RevenueContinuityService,
+        automation: WorkflowAutomationService,
+        knowledge: KnowledgeService,
+        syntheticWorkspace: boolean,
+      ) =>
+        new CommercialIntelligenceAgentsService({
+          pilotLoop,
+          leadAccessPolicy,
+          nativeCrm,
+          revenue,
+          automation,
+          knowledge,
+          syntheticWorkspace,
+        }),
+    },
+    {
+      provide: DURABLE_AGENT_RUNTIME_STORE,
+      inject: [PostgresService],
+      useFactory: (db: PostgresService): DurableAgentRuntimeStore =>
+        resolvePilotStoreMode() === 'postgres'
+          ? new PgDurableAgentRuntimeStore(db)
+          : new InMemoryDurableAgentRuntimeStore(),
+    },
+    {
+      provide: DurableAgentRuntimeService,
+      inject: [
+        DURABLE_AGENT_RUNTIME_STORE,
+        CommercialIntelligenceAgentsService,
+        PILOT_STORE,
+        PilotLoopService,
+        LEAD_ACCESS_POLICY,
+        WorkflowAutomationService,
+        KnowledgeService,
+        MODEL_PROVIDER,
+        AiModelGatewayService,
+        SYNTHETIC_PILOT_MODE,
+      ],
+      useFactory: (
+        store: DurableAgentRuntimeStore,
+        agents: CommercialIntelligenceAgentsService,
+        pilotStore: PilotLoopStore,
+        pilotLoop: PilotLoopService,
+        leadAccessPolicy: LeadAccessPolicy,
+        automation: WorkflowAutomationService,
+        knowledge: KnowledgeService,
+        modelProvider: ModelProvider,
+        gateway: AiModelGatewayService,
+        syntheticWorkspace: boolean,
+      ) =>
+        new DurableAgentRuntimeService({
+          store,
+          agents,
+          pilotStore,
+          pilotLoop,
+          leadAccessPolicy,
+          automation,
+          knowledge,
+          modelProvider,
+          gateway,
+          syntheticWorkspace,
+        }),
+    },
+    {
+      provide: CommercialSemanticLayerService,
+      inject: [
+        PILOT_STORE,
+        PilotLoopService,
+        LEAD_ACCESS_POLICY,
+        KnowledgeService,
+        WorkflowAutomationService,
+        DurableAgentRuntimeService,
+        SYNTHETIC_PILOT_MODE,
+      ],
+      useFactory: (
+        pilotStore: PilotLoopStore,
+        pilotLoop: PilotLoopService,
+        leadAccessPolicy: LeadAccessPolicy,
+        knowledge: KnowledgeService,
+        automation: WorkflowAutomationService,
+        agentRuntime: DurableAgentRuntimeService,
+        syntheticWorkspace: boolean,
+      ) =>
+        new CommercialSemanticLayerService({
+          pilotStore,
+          pilotLoop,
+          leadAccessPolicy,
+          knowledge,
+          automation,
+          agentRuntime,
+          syntheticWorkspace,
+        }),
+    },
+    {
+      provide: CommercialSkillRunnerService,
+      inject: [
+        CommercialSemanticLayerService,
+        KnowledgeService,
+        CommercialIntelligenceAgentsService,
+        AiSalesCopilotService,
+        SYNTHETIC_PILOT_MODE,
+      ],
+      useFactory: (
+        semanticLayer: CommercialSemanticLayerService,
+        knowledge: KnowledgeService,
+        agents: CommercialIntelligenceAgentsService,
+        salesCopilot: AiSalesCopilotService,
+        syntheticWorkspace: boolean,
+      ) =>
+        new CommercialSkillRunnerService({
+          semanticLayer,
+          knowledge,
+          agents,
+          salesCopilot,
+          syntheticWorkspace,
+        }),
+    },
+    {
+      provide: UniversalCopilotService,
+      inject: [
+        PILOT_STORE,
+        PilotLoopService,
+        LEAD_ACCESS_POLICY,
+        KnowledgeService,
+        CommercialIntelligenceAgentsService,
+        WorkflowAutomationService,
+        AiModelGatewayService,
+        CommercialSemanticLayerService,
+        CommercialSkillRunnerService,
+        SYNTHETIC_PILOT_MODE,
+      ],
+      useFactory: (
+        pilotStore: PilotLoopStore,
+        pilotLoop: PilotLoopService,
+        leadAccessPolicy: LeadAccessPolicy,
+        knowledge: KnowledgeService,
+        agents: CommercialIntelligenceAgentsService,
+        automation: WorkflowAutomationService,
+        gateway: AiModelGatewayService,
+        semanticLayer: CommercialSemanticLayerService,
+        skillRunner: CommercialSkillRunnerService,
+        syntheticWorkspace: boolean,
+      ) =>
+        new UniversalCopilotService({
+          pilotStore,
+          pilotLoop,
+          leadAccessPolicy,
+          knowledge,
+          agents,
+          automation,
+          gateway,
+          semanticLayer,
+          skillRunner,
+          syntheticWorkspace,
+        }),
+    },
   ],
-  exports: [AiSalesCopilotService, MODEL_PROVIDER, COPILOT_CORRECTION_STORE],
+  exports: [
+    AiSalesCopilotService,
+    AiModelGatewayService,
+    CommercialSemanticLayerService,
+    CommercialSkillRunnerService,
+    UniversalCopilotService,
+    CommercialIntelligenceAgentsService,
+    DurableAgentRuntimeService,
+    DURABLE_AGENT_RUNTIME_STORE,
+    MODEL_PROVIDER,
+    MODEL_BUDGET_LEDGER,
+    COPILOT_CORRECTION_STORE,
+  ],
 })
 export class AiSalesCopilotModule {}

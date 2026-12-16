@@ -89,6 +89,67 @@ export class WorkflowAutomationController {
     return this.run(headers, (ctx) => this.service.evaluate(ctx, body));
   }
 
+  @Post('draft-from-prompt')
+  @HttpCode(200)
+  @Header('Cache-Control', 'no-store')
+  @RouteConfig({ bodyLimit: 4096 })
+  draftFromPrompt(
+    @Headers() headers: Record<string, string | undefined>,
+    @Body() body: unknown,
+  ) {
+    return this.run(headers, (ctx) => this.service.draftFromPrompt(ctx, body));
+  }
+
+  @Post('drafts/dry-run')
+  @HttpCode(200)
+  @Header('Cache-Control', 'no-store')
+  @RouteConfig({ bodyLimit: 8192 })
+  dryRunDraft(
+    @Headers() headers: Record<string, string | undefined>,
+    @Body() body: unknown,
+  ) {
+    return this.run(headers, (ctx) => this.service.dryRunDraft(ctx, body));
+  }
+
+  @Post('drafts/save')
+  @HttpCode(200)
+  @Header('Cache-Control', 'no-store')
+  @RouteConfig({ bodyLimit: 8192 })
+  saveVersionedDraft(
+    @Headers() headers: Record<string, string | undefined>,
+    @Body() body: unknown,
+  ) {
+    return this.run(headers, (ctx) => this.service.saveVersionedDraft(ctx, body));
+  }
+
+  @Get('drafts')
+  @Header('Cache-Control', 'no-store')
+  listSavedDrafts(@Headers() headers: Record<string, string | undefined>) {
+    return this.run(headers, (ctx) => this.service.listSavedDrafts(ctx));
+  }
+
+  @Post('drafts/:draftId/activate')
+  @HttpCode(200)
+  @Header('Cache-Control', 'no-store')
+  @RouteConfig({ bodyLimit: 4096 })
+  activateSavedDraft(
+    @Headers() headers: Record<string, string | undefined>,
+    @Param('draftId') draftId: string,
+    @Body() body: unknown,
+  ) {
+    return this.run(headers, (ctx) => this.service.activateSavedDraft(ctx, draftId, body));
+  }
+
+  @Post('drafts/:draftId/pause')
+  @HttpCode(200)
+  @Header('Cache-Control', 'no-store')
+  pauseSavedDraft(
+    @Headers() headers: Record<string, string | undefined>,
+    @Param('draftId') draftId: string,
+  ) {
+    return this.run(headers, (ctx) => this.service.pauseSavedDraft(ctx, draftId));
+  }
+
   @Get('runs')
   @Header('Cache-Control', 'no-store')
   listRuns(

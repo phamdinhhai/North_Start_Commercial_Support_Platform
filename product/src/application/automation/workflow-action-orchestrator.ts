@@ -8,6 +8,7 @@ import {
   WORKFLOW_AUTOMATION_SERVICE_IDENTITY,
   WORKFLOW_WORKER_TOPOLOGY,
   buildActionIdempotencyKey,
+  buildBusinessOccurrenceKey,
   buildInternalWorkItemTitle,
   buildRuleVersion,
   isActionableOverdueFinding,
@@ -71,7 +72,29 @@ export async function materializeOverdueFollowUpActions(
     const ruleId = resolveRuleId(rule);
     const ruleVersion = buildRuleVersion(rule);
     const leadId = resolveFindingLeadScopeId(finding);
-    const idempotencyKey = buildActionIdempotencyKey(workspaceId, ruleId, leadId, windowBucket);
+    const occurrenceKey = buildBusinessOccurrenceKey(
+      workspaceId,
+      finding.ruleKey,
+      finding.targetEntityType,
+      finding.targetEntityId,
+    );
+
+    // Unbounded typed occurrence lookup (CP-03 §4 — zero 50-row cap)
+    let existingOpen = await deps.store.findOpenGovernedActionByOccurrenceKey(
+      workspaceId,
+      occurrenceKey,
+    );
+    if (existingOpen) {
+      const reconciled = await tryReconcileTerminalOpenAction(deps, workspaceId, existingOpen);
+      if (!reconciled) {
+        actionsReplayed += 1;
+        actions.push(existingOpen);
+        continue;
+      }
+      existingOpen = null;
+    }
+
+    const idempotencyKey = buildActionIdempotencyKey(workspaceId, ruleId, occurrenceKey, windowBucket);
     const title = buildInternalWorkItemTitle(finding.ruleKey, leadId);
     const createdAtIso = deps.clock().toISOString();
 
@@ -79,6 +102,7 @@ export async function materializeOverdueFollowUpActions(
       ? await deps.workItemExecutor.createOrGetWorkItem({
           workspaceId,
           leadId,
+          occurrenceKey,
           idempotencyKey,
           ruleId,
           ruleKey: finding.ruleKey,
@@ -111,6 +135,7 @@ export async function materializeOverdueFollowUpActions(
       targetEntityType: finding.targetEntityType,
       targetEntityId: finding.targetEntityId,
       windowBucket,
+      occurrenceKey,
       idempotencyKey,
       serviceIdentity: WORKFLOW_AUTOMATION_SERVICE_IDENTITY,
       capabilities: GOVERNED_ACTION_CAPABILITIES,
@@ -133,6 +158,56 @@ export async function materializeOverdueFollowUpActions(
   return { actionsCreated, actionsReplayed, actions: Object.freeze(actions) };
 }
 
+async function tryReconcileTerminalOpenAction(
+  deps: WorkflowActionOrchestratorDeps,
+  workspaceId: string,
+  action: WorkflowGovernedActionRecord,
+): Promise<boolean> {
+  if (!deps.workItemExecutor || !action.workItemId || action.workItemCreationMode !== 'authoritative_pilot_work_item') {
+    return false;
+  }
+  const snapshot = await deps.workItemExecutor.getWorkItemStatus(
+    workspaceId,
+    action.leadId,
+    action.workItemId,
+  );
+  if (!snapshot) return false;
+  if (snapshot.status === 'completed') {
+    try {
+      await deps.store.resolveGovernedAction({
+        workspaceId,
+        findingId: action.findingId,
+        actorId: snapshot.actor,
+        resolutionEvidence: formatWorkItemCompletionEvidence(snapshot),
+        resolvedAtIso: deps.clock().toISOString(),
+        workItemStatus: snapshot.status,
+      });
+    } catch (error) {
+      if (!(error instanceof WorkflowAutomationError && error.code === 'ACTION_ALREADY_TERMINAL')) {
+        throw error;
+      }
+    }
+    return true;
+  }
+  if (snapshot.status === 'cancelled') {
+    try {
+      await deps.store.cancelGovernedAction({
+        workspaceId,
+        findingId: action.findingId,
+        actorId: snapshot.actor,
+        reason: `PilotWorkItem ${snapshot.workItemId} cancelled by ${snapshot.actor}`,
+        cancelledAtIso: deps.clock().toISOString(),
+      });
+    } catch (error) {
+      if (!(error instanceof WorkflowAutomationError && error.code === 'ACTION_ALREADY_TERMINAL')) {
+        throw error;
+      }
+    }
+    return true;
+  }
+  return false;
+}
+
 /**
  * Reconciles open governed actions whose authoritative `PilotWorkItem` has been completed
  * (or cancelled) through the Pilot command path, appending audit-backed automation evidence.
@@ -147,7 +222,7 @@ export async function reconcileWorkspaceCompletedWorkItems(
 
   const openActions = await deps.store.listGovernedActions(workspaceId, {
     status: 'open',
-    limit: 50,
+    limit: 10_000,
   });
   const synced: WorkflowGovernedActionRecord[] = [];
 

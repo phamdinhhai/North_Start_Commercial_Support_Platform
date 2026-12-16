@@ -1,5 +1,5 @@
 import {beforeAll,afterAll,describe,it,expect,vi} from 'vitest';
-import {randomUUID} from 'node:crypto';
+import {randomBytes,randomUUID} from 'node:crypto';
 import { FastifyAdapter, type NestFastifyApplication } from '@nestjs/platform-fastify';
 import { Test } from '@nestjs/testing';
 import { decodePancakeSynthetic, PANCAKE_SYNTHETIC_FIXTURE } from '../../adapters/pancake-synthetic/pancake-synthetic';
@@ -15,6 +15,8 @@ import { createSyntheticActionPorts } from '../governed-action/synthetic-runtime
 import {PostgresService} from '../postgres/postgres.service';
 import {Migrator,loadMigrations} from '../postgres/migrator';
 import {PgSourceIntegrationStore} from './pg-source-integration.store';
+import {PgCredentialBroker} from '../integration/pg-credential-broker';
+import {PgMembershipStore} from '../membership/pg-membership.store';
 import {installContentDigester} from '../../ports/content-digester-runtime';
 import {configuredContentDigester} from '../crypto/configured-content-digester';
 import type {AuthContext} from '../../ports/auth';
@@ -283,5 +285,90 @@ suite('durable synthetic source evidence',()=>{
     expect(view.delivery).toMatchObject({receiptCount:2,quarantineCount:1});
     expect(view.delivery?.lastReceiptAt).toMatch(/^\d{4}-/);
     expect(await s.listConnections('unrelated-workspace')).toEqual([]);
+  });
+  it('paginates scoped Pancake conversations only after matching live credential and receipt provenance', async () => {
+    const member = await new PgMembershipStore(db).grant({
+      workspaceId: ctx.workspaceId, issuer: 'https://fixture.invalid', subject: 'pancake-inbox-admin', baseRole: 'admin',
+    });
+    const admin = { ...ctx, userId: member.userId };
+    const broker = new PgCredentialBroker(db, randomBytes(32));
+    const pageId = 'pancake-inbox-page';
+    const rest = 'pancake-page-token-api';
+    const mcp = 'pancake-remote-mcp';
+    const live = { provider: 'pancake', route: 'pancake-page-api', pageId } as const;
+    const restConnection = await s.createConnection(admin, live);
+    const mcpConnection = await s.createConnection(admin, live);
+    const unboundConnection = await s.createConnection(admin, live);
+    const syntheticConnection = await s.createConnection(admin, { ...live, route: 'pancake-synthetic' });
+    expect(await s.hasScopedPancakeInbox(ctx.workspaceId, [rest])).toBe(false);
+
+    await broker.store(admin, {
+      workspaceId: ctx.workspaceId, connectionId: restConnection.id, connectorId: rest, resourceId: pageId,
+      bundle: { strategy: 'page-access-token', pageId, pageAccessToken: randomUUID(), baseUrl: 'https://fixture.invalid/' },
+      allowedCapabilities: ['read'], allowedExecutionModes: ['live'],
+    });
+    await broker.store(admin, {
+      workspaceId: ctx.workspaceId, connectionId: mcpConnection.id, connectorId: mcp, resourceId: pageId,
+      bundle: { strategy: 'mcp-token', pageId, mcpToken: randomUUID(), mcpServerUrl: 'https://fixture.invalid/mcp' },
+      allowedCapabilities: ['read'], allowedExecutionModes: ['live'],
+    });
+    expect(await s.hasScopedPancakeInbox(ctx.workspaceId, [rest])).toBe(true);
+    expect(await s.hasScopedPancakeInbox('unrelated-workspace', [rest])).toBe(false);
+
+    async function intake(connection: typeof restConnection, conversationId: string, connector: string) {
+      const synthetic = connection.route === 'pancake-synthetic';
+      return s.intake(admin, connection.id, o({
+        accountId: pageId, route: connection.route, synthetic,
+        sourceAuthority: synthetic ? 'synthetic_fixture' : 'authorized_live_api',
+        native: { system: 'pancake', pageId, conversationId, messageId: randomUUID(), eventId: null, revision: null },
+        rawPayload: { utterance: 'Invented message', speaker: 'customer', original: { connector } },
+      }));
+    }
+    await intake(syntheticConnection, 'synthetic', rest);
+    await intake(mcpConnection, 'other-method', mcp);
+    await intake(unboundConnection, 'missing-credential', rest);
+    await intake(restConnection, 'incorrect-provenance', mcp);
+    const firstReceipt = await intake(restConnection, 'first-rest', rest);
+    await intake(restConnection, 'first-rest', mcp);
+    await intake(restConnection, 'second-rest', rest);
+
+    const scope = { limit: 1, actorRole: 'admin', scopedPancakeConnectors: [rest] } as const;
+    const first = await s.conversationPage(ctx.workspaceId, admin.userId, scope);
+    expect(first.items.map((item) => item.conversationId)).toEqual(['first-rest']);
+    expect(first.items[0].messages.map((item) => item.receiptId)).toEqual([firstReceipt.receiptId]);
+    expect(first.items[0].associatedLeads?.map((lead) => lead.leadId)).toEqual([firstReceipt.leadId]);
+    expect(first.nextCursor).toBeTruthy();
+    const cursor = first.nextCursor!;
+    const second = await s.conversationPage(ctx.workspaceId, admin.userId, { ...scope, cursor });
+    expect(second.items.map((item) => item.conversationId)).toEqual(['second-rest']);
+    expect(second.nextCursor).toBeNull();
+    await expect(s.conversationPage(ctx.workspaceId, admin.userId, { ...scope, cursor, scopedPancakeConnectors: [mcp] }))
+      .rejects.toMatchObject({ code: 'INPUT_INVALID', status: 400 });
+    await db.query('UPDATE connector_credential SET expires_at=now() WHERE workspace_id=$1 AND connection_id=$2', [ctx.workspaceId, restConnection.id]);
+    expect(await s.hasScopedPancakeInbox(ctx.workspaceId, [rest])).toBe(false);
+    const retainedAfterExpiry = await s.conversationPage(ctx.workspaceId, admin.userId, scope);
+    expect(retainedAfterExpiry.items.map((item) => item.conversationId)).toEqual(['first-rest']);
+    expect(retainedAfterExpiry.items[0].messages.map((item) => item.receiptId)).toEqual([firstReceipt.receiptId]);
+    await db.query('UPDATE connector_credential SET expires_at=NULL WHERE workspace_id=$1 AND connection_id=$2', [ctx.workspaceId, restConnection.id]);
+    await broker.revoke(admin, restConnection.id);
+    expect(await s.hasScopedPancakeInbox(ctx.workspaceId, [rest])).toBe(false);
+    const retainedAfterRevoke = await s.conversationPage(ctx.workspaceId, admin.userId, scope);
+    expect(retainedAfterRevoke.items.map((item) => item.conversationId)).toEqual(['first-rest']);
+
+    // GR02-E-02: post-revoke Lead RBAC + cross-workspace isolation + intake denial fail-closed
+    const unassignedSales = await s.conversationPage(ctx.workspaceId, 'sales-unassigned', {
+      ...scope,
+      actorRole: 'sales',
+    });
+    expect(unassignedSales.items).toEqual([]);
+    const foreignWorkspace = await s.conversationPage('unrelated-workspace', admin.userId, scope);
+    expect(foreignWorkspace.items).toEqual([]);
+    expect(await s.hasRetainedPancakeInbox('unrelated-workspace', [rest])).toBe(false);
+
+    await s.revokeConnection(admin, restConnection.id);
+    await expect(intake(restConnection, 'post-revoke-attempt', rest)).rejects.toMatchObject({
+      code: 'CONNECTION_REVOKED',
+      status: 403,
+    });
   });
 });

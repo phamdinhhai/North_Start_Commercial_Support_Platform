@@ -19,7 +19,7 @@ const CONNECTION_ID = '99999999-9999-4999-8999-999999999931';
 const TOKEN_V1 = 'gads_mcp_tok_v1_0123456789';
 const TOKEN_V2 = 'gads_mcp_tok_v2_9876543210';
 const SYNTHETIC_URL = 'http://127.0.0.1:49184/mcp';
-const LIVE_URL = 'https://mcp.googleads.googleapis.com/mcp';
+const LIVE_URL = 'https://ads-mcp.operator-sidecar.example/mcp';
 const adminCtx: AuthContext = { workspaceId: 'ws-gads-mcp', userId: 'u-admin', role: 'admin', isDemo: false };
 
 function makeHarness(mode: 'disabled' | 'synthetic' | 'live' = 'synthetic', withRecorder = true) {
@@ -91,6 +91,7 @@ describe('GoogleAdsMcpConnectorService', () => {
   it('enforces SSRF URL allowlist and read-only MCP tool allowlist', () => {
     expect(resolveAllowedGoogleAdsMcpUrl('live', LIVE_URL)).toBe(LIVE_URL);
     expect(resolveAllowedGoogleAdsMcpUrl('synthetic', SYNTHETIC_URL)).toBe(SYNTHETIC_URL);
+    expect(() => resolveAllowedGoogleAdsMcpUrl('live', 'https://mcp.googleads.googleapis.com/mcp')).toThrowError();
     expect(() => resolveAllowedGoogleAdsMcpUrl('live', 'https://evil.invalid/mcp')).toThrowError();
     expect(() => resolveAllowedGoogleAdsMcpUrl('synthetic', LIVE_URL)).toThrowError();
 

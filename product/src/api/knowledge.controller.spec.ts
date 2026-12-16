@@ -64,6 +64,10 @@ describe('KB-01 KnowledgeController HTTP boundary', () => {
       },
     });
     expect(ingested.created).toBe(true);
+    // GR02-G-04: Default ingestion is 'draft' and hidden from search until explicitly approved
+    expect(ingested.document.approvalStatus).toBe('draft');
+    expect((await controller.search({}, { q: 'installment schedules', limit: '5' })).hits).toHaveLength(0);
+    await controller.approve({}, ingested.document.documentId, { expectedRevision: 1 });
 
     const listed = await controller.list({}, { status: 'active', limit: '10' });
     expect(listed.items).toHaveLength(1);

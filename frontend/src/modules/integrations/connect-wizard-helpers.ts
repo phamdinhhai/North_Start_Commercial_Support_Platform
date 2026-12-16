@@ -1,3 +1,4 @@
+import type { IntegrationSyncResponse } from '@/api/types';
 import { HttpError } from 'ra-core';
 
 export const PANCAKE_PAGE_TOKEN_CONNECTOR_ID = 'pancake-page-token-api';
@@ -70,31 +71,22 @@ export interface DirectConnectResult {
   readonly validatedAt: string;
 }
 
-export interface IntegrationSyncResult {
-  readonly syncJobId: string;
-  readonly connectionId: string;
-  readonly provider: string;
-  readonly connectorId?: string;
-  readonly mode: 'initial' | 'manual';
-  readonly state: 'QUEUED' | 'RUNNING' | 'COMPLETED' | 'FAILED' | 'REAUTHORIZATION_REQUIRED';
-  readonly executionMode: 'disabled' | 'synthetic' | 'live';
-  readonly completeness: 'UNKNOWN';
-  readonly recordsAcquired: number | null;
-  readonly idempotentReplay: boolean;
-  readonly requestedAt: string;
-  readonly nextAction: string;
-}
+export type IntegrationSyncResult = IntegrationSyncResponse;
 
 export const syncStateLabel: Readonly<Record<IntegrationSyncResult['state'], string>> = {
-  QUEUED: 'Đã xếp hàng (QUEUED)',
-  RUNNING: 'Đang chạy (RUNNING)',
-  COMPLETED: 'Hoàn tất (COMPLETED)',
-  FAILED: 'Thất bại (FAILED)',
-  REAUTHORIZATION_REQUIRED: 'Cần cấp quyền lại (REAUTHORIZATION_REQUIRED)',
+  REQUESTED: 'Đã yêu cầu',
+  QUEUED: 'Đã xếp hàng',
+  RUNNING: 'Đang chạy',
+  PARTIAL: 'Đồng bộ một phần',
+  COMPLETED: 'Hoàn tất',
+  FAILED: 'Thất bại',
+  RETRY_SCHEDULED: 'Đã lên lịch thử lại',
+  PAUSED: 'Đã tạm dừng',
+  REAUTHORIZATION_REQUIRED: 'Cần cấp quyền lại',
 };
 
 export const executionModeLabel: Readonly<Record<IntegrationSyncResult['executionMode'], string>> = {
-  disabled: 'Tắt (disabled)',
+  disabled: 'Tắt',
   synthetic: 'Môi trường cách ly (synthetic)',
   live: 'Trực tiếp (live)',
 };
@@ -108,7 +100,7 @@ export const destinationRouteByModule: Readonly<Record<string, string>> = {
 export function formatSyncError(cause: unknown): string {
   if (cause instanceof HttpError) {
     const code = typeof cause.body?.code === 'string' ? cause.body.code : '';
-    if (cause.status === 403 && code === 'PROVIDER_EXECUTION_DISABLED') return '403 PROVIDER_EXECUTION_DISABLED: Môi trường hiện tại đang tắt thực thi nhà cung cấp. Bật PROVIDER_EXECUTION_MODE hoặc liên hệ quản trị hạ tầng rồi thử lại.';
+    if (cause.status === 403 && code === 'PROVIDER_EXECUTION_DISABLED') return 'Kết nối chưa được bật cho không gian này. Vui lòng liên hệ quản trị viên hệ thống.';
     if (cause.status === 403) return `403 ${code || 'FORBIDDEN'}: Cần quyền Quản trị viên (Admin) ở phiên không phải demo để khởi tạo đồng bộ.`;
     if (cause.status === 409 && code === 'REAUTHORIZATION_REQUIRED') return '409 REAUTHORIZATION_REQUIRED: Kết nối đã bị thu hồi hoặc hết hiệu lực. Cần cấp quyền lại trước khi đồng bộ.';
     if (cause.status === 409) return `409 ${code || 'CONFLICT'}: Không thể đồng bộ kết nối ở trạng thái hiện tại.`;
@@ -128,7 +120,7 @@ export function formatConnectError(cause: unknown): string {
       return 'BASE_URL_NOT_ALLOWED: API Origin không thuộc danh sách allowlist cho chế độ thực thi hiện tại.';
     }
     if (cause.status === 403 && code === 'PROVIDER_EXECUTION_DISABLED') {
-      return '403 PROVIDER_EXECUTION_DISABLED: Thực thi nhà cung cấp đang tắt trong môi trường hiện tại.';
+      return 'Kết nối chưa được bật cho không gian này. Vui lòng liên hệ quản trị viên hệ thống.';
     }
     return code ? `${cause.status} ${code}` : 'Không thể tạo kết nối.';
   }

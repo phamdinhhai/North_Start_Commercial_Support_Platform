@@ -76,7 +76,9 @@ test('Native CRM Education Pipeline, Customer 360, and Lead CRM Context follow C
   assert.match(pipeline, /Business Stage/);
   assert.match(pipeline, /Canonical State \(CE-1\)/);
 
-  assert.match(layout, /\['\/customers',\s*'Khách hàng 360'/);
+  const nav = readFileSync(resolve(root, 'src/design-system/navigation.ts'), 'utf8');
+  assert.match(layout, /getVisibleNavGroups/);
+  assert.match(nav, /to:\s*'\/customers'[\s\S]*label:\s*'Khách hàng 360'/);
   assert.match(customers, /\/v1\/crm\/customers/);
   assert.match(customers, /link-lead/);
   assert.match(customers, /unlink-lead/);
@@ -127,10 +129,12 @@ test('Overview uses server-side dashboard summary with 7d/30d/all windows, 404 f
   assert.match(overview, /data-testid="persona-quick-actions"/);
 });
 
-test('KnowledgePage supports real approved workspace docs and ConnectWizard supports Pancake page discovery without retaining secrets', () => {
+test('KnowledgePage supports real approved workspace docs and ConnectWizard supports Account-First Pancake page discovery without retaining secrets', () => {
   const knowledge = readFileSync(resolve(root, 'src/modules/knowledge/KnowledgePage.tsx'), 'utf8');
   const wizard = readFileSync(resolve(root, 'src/modules/integrations/ConnectWizard.tsx'), 'utf8');
-  const discovery = readFileSync(resolve(root, 'src/modules/integrations/PancakePageDiscoveryPanel.tsx'), 'utf8');
+  const authStep = readFileSync(resolve(root, 'src/modules/integrations/AccountAuthStep.tsx'), 'utf8');
+  const explorerStep = readFileSync(resolve(root, 'src/modules/integrations/ResourceExplorerStep.tsx'), 'utf8');
+  const helpers = readFileSync(resolve(root, 'src/modules/integrations/integration-onboarding-helpers.ts'), 'utf8');
 
   assert.match(knowledge, /const canManage = NorthStartPermissionProvider\.canManage\(session\);/);
   assert.match(knowledge, /sourceKind:\s*'workspace_authored'/);
@@ -146,9 +150,11 @@ test('KnowledgePage supports real approved workspace docs and ConnectWizard supp
   assert.match(knowledge, /name="effectiveUntil"/);
   assert.match(knowledge, /Phê duyệt tài liệu/);
 
-  assert.match(wizard, /\/v1\/integrations\/connectors\/pancake-token\/discover-pages/);
-  assert.match(wizard, /setDiscoveredPages\(\[\]\)/);
-  assert.match(wizard, /PancakePageDiscoveryPanel/);
-  assert.match(discovery, /Khám phá danh sách Trang từ Account Token/);
-  assert.doesNotMatch(discovery, /localStorage|sessionStorage/);
+  assert.match(wizard, /<AccountAuthStep/);
+  assert.match(wizard, /<ResourceExplorerStep/);
+  assert.match(authStep, /\/v1\/integrations\/accounts\/authenticate-token/);
+  assert.match(helpers, /Tiếp tục & Khám phá Trang/);
+  assert.match(explorerStep, /MultiResourcePicker/);
+  assert.doesNotMatch(authStep, /localStorage|sessionStorage/);
+  assert.doesNotMatch(explorerStep, /localStorage|sessionStorage/);
 });

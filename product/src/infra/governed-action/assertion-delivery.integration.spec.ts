@@ -1,4 +1,5 @@
 import { spawnSync } from 'node:child_process';
+import type { QueryResultRow } from 'pg';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { resolve } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -7,7 +8,7 @@ import type { AssertionEnvelope } from '../../domain/commercial-event/commercial
 import { canonicalJson } from '../../domain/governed-action/canonical-json';
 import { verifyReadbackEvidenceDigest } from '../../domain/governed-action/action-outcome-assertion';
 import { loadMigrations, Migrator } from '../postgres/migrator';
-import { PostgresService } from '../postgres/postgres.service';
+import { PostgresService, type SqlExecutor } from '../postgres/postgres.service';
 import { createHmacContentDigester, InMemoryWorkspaceKeyring } from '../../ports/content-digester';
 import { AssertionDeliveryOps } from './assertion-delivery.ops';
 import { PgActionStore } from './pg-action.store';
@@ -269,20 +270,43 @@ suite('durable assertion delivery PostgreSQL (R3 A-03)', () => {
     await a.service.execute(actor, a.p.id);
     await b.service.execute(actor, b.p.id);
 
-    const seenTokens = new Set<string>();
-    let calls = 0;
-    const sink = {
-      emit: async (e: AssertionEnvelope) => {
-        calls++;
-        const tok = (await db.query<{ lease_token: string }>(
-          'SELECT lease_token FROM assertion_outbox WHERE workspace_id=$1 AND assertion_id=$2', [ws, e.assertionId])).rows[0]?.lease_token;
-        if (tok) seenTokens.add(tok);
-        await new PgAssertionInbox(db).emit(e);
+    const expected = (await db.query<{ assertion_id: string }>(
+      'SELECT assertion_id FROM assertion_outbox WHERE workspace_id=$1 AND proposal_id IN ($2,$3)',
+      [ws, a.p.id, b.p.id],
+    )).rows.map(row => row.assertion_id).sort();
+    expect(expected).toHaveLength(2);
+
+    const claims: { assertionId: string; token: string }[] = [];
+    const claimReader: SqlExecutor = {
+      async query<T extends QueryResultRow>(sql: string, params?: unknown[]) {
+        const result = await db.query<T>(sql, params);
+        if (sql.includes('RETURNING o.workspace_id,o.assertion_id,o.envelope,o.attempts,o.lease_token')) {
+          for (const row of result.rows) claims.push({ assertionId: row.assertion_id, token: row.lease_token });
+        }
+        return result;
       },
     };
-    await Promise.all([new PgAssertionDelivery(db, sink, opts).runOnce(), new PgAssertionDelivery(db, sink, opts).runOnce()]);
-    expect(calls).toBe(2);
-    expect(seenTokens.size).toBe(2);
+    const calls: string[] = [];
+    const inbox = new PgAssertionInbox(db);
+    const sink = {
+      emit: async (e: AssertionEnvelope) => {
+        calls.push(e.assertionId);
+        await inbox.emit(e);
+      },
+    };
+    const worker = new PgAssertionDelivery(claimReader, sink);
+    await Promise.all([worker.runOnce(), new PgAssertionDelivery(claimReader, sink).runOnce()]);
+    expect(claims.map(row => row.assertionId).sort()).toEqual(expected);
+    expect(claims.every(row => typeof row.token === 'string' && row.token.length > 0)).toBe(true);
+    expect(new Set(claims.map(row => row.token)).size).toBe(2);
+    expect(calls.sort()).toEqual(expected);
+    const delivered = (await worker.inspect(ws)).filter(row => expected.includes(row.assertionId));
+    expect(delivered.map(row => [row.assertionId, row.status, row.attempts]).sort())
+      .toEqual(expected.map(id => [id, 'DELIVERED', 1]));
+    const admitted = (await db.query<{ assertion_id: string }>(
+      'SELECT assertion_id FROM assertion_inbox WHERE workspace_id=$1 AND assertion_id IN ($2,$3)', [ws, ...expected],
+    )).rows.map(row => row.assertion_id).sort();
+    expect(admitted).toEqual(expected);
   });
 
   it('reclaims expired leases, marks exhausted expired leases FAILED, and preserves schema rollback symmetry', async () => {

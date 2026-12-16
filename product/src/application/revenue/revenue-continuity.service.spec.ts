@@ -8,6 +8,7 @@ import {
   VERIFIED_REVENUE_RULE,
 } from '../../domain/revenue/revenue.types';
 import { AuditStore } from '../../infra/audit/audit-store';
+import { InMemoryNativeCrmStore } from '../../infra/crm/in-memory-native-crm.store';
 import { InMemoryPilotStore } from '../../infra/pilot/in-memory-pilot.store';
 import { RbacService } from '../../infra/rbac/rbac.service';
 import { InMemoryRevenueContinuityStore } from '../../infra/revenue/in-memory-revenue-continuity.store';
@@ -23,8 +24,8 @@ const SALES_2: AuthContext = { workspaceId: 'ws-rev', userId: 'u-sales-2', role:
 const VIEWER: AuthContext = { workspaceId: 'ws-rev', userId: 'u-viewer', role: 'viewer', isDemo: false };
 const OTHER_WS_ADMIN: AuthContext = { workspaceId: 'ws-other', userId: 'u-other', role: 'admin', isDemo: false };
 
-function makeHarness() {
-  const store = new InMemoryRevenueContinuityStore();
+function makeHarness(crm?: InMemoryNativeCrmStore) {
+  const store = new InMemoryRevenueContinuityStore(crm);
   const pilotLoop = new PilotLoopService(
     new InMemoryPilotStore(new AuditStore()),
     new ManualAdapter(),
@@ -48,6 +49,27 @@ async function seedLead(pilotLoop: PilotLoopService, workspaceId: string, ownerU
 }
 
 describe('RevenueContinuityService (ADR-008, I-05, I-08, I-09)', () => {
+  it('admits the currently linked customer and rejects an unrelated customer in memory mode', async () => {
+    const crm = new InMemoryNativeCrmStore();
+    const { store, pilotLoop, service } = makeHarness(crm);
+    const { workspaceId, userId: actorId } = SALES_1;
+    const leadId = (await seedLead(pilotLoop, workspaceId, actorId, 'Order association lead')).lead.id;
+    const { customer } = await crm.createCustomer({
+      workspaceId, actorId, displayName: 'Order association customer',
+      notes: null, customFields: {}, contactPoints: [],
+    });
+    const order = { leadId, customerId: customer.id, grossAmountMinor: 1000 };
+    await expect(service.createOrder(SALES_1, order)).rejects.toMatchObject({ code: 'INPUT_INVALID', status: 400 });
+    expect(await store.listOrders(workspaceId, { leadId })).toHaveLength(0);
+    expect(store.getAuditLog()).toHaveLength(0);
+    await crm.linkCustomerLead({
+      workspaceId, leadId, customerId: customer.id, actorId, reason: 'Verified relationship', evidenceRef: 'fixture',
+    });
+    await expect(service.createOrder(SALES_1, order)).resolves.toMatchObject({
+      order: { leadId, customerId: customer.id, verifiedRevenueStatus: 'UNKNOWN' },
+    });
+  });
+
   it('I-08 & ADR-008: claimed payments never become verified revenue; corroboration emits versioned attribution and keeps VND/USD separate', async () => {
     const { store, pilotLoop, service } = makeHarness();
     const leadVnd = await seedLead(pilotLoop, 'ws-rev', SALES_1.userId, 'Học viên VND');

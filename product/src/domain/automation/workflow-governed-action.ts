@@ -53,6 +53,7 @@ export interface WorkflowGovernedActionRecord {
   readonly targetEntityType: WorkflowTargetEntityType;
   readonly targetEntityId: string;
   readonly windowBucket: string;
+  readonly occurrenceKey: string;
   readonly idempotencyKey: string;
   readonly serviceIdentity: typeof WORKFLOW_AUTOMATION_SERVICE_IDENTITY;
   readonly capabilities: readonly WorkflowAutomationCapability[];
@@ -95,13 +96,28 @@ export function resolveFindingLeadScopeId(
   return leadId.length > 0 ? leadId : finding.targetEntityId;
 }
 
+/**
+ * Typed business occurrence identity for a governed automation finding (CP-03 §4).
+ * Independent of rolling `windowBucket` and never derived from human-readable `reason` text.
+ * Preserves independent obligations on the same Lead (e.g. two overdue WorkItems produce
+ * two distinct occurrence keys).
+ */
+export function buildBusinessOccurrenceKey(
+  workspaceId: string,
+  ruleKey: WorkflowRuleKey,
+  targetEntityType: WorkflowTargetEntityType,
+  targetEntityId: string,
+): string {
+  return `occ:${workspaceId.trim()}:${ruleKey}:${targetEntityType}:${targetEntityId.trim()}`;
+}
+
 export function buildActionIdempotencyKey(
   workspaceId: string,
   ruleId: string,
-  leadId: string,
+  scopeKey: string,
   windowBucket: string,
 ): string {
-  return `${workspaceId}|${ruleId}|${leadId}|${windowBucket}`;
+  return `${workspaceId}|${ruleId}|${scopeKey}|${windowBucket}`;
 }
 
 export function buildInternalWorkItemTitle(ruleKey: WorkflowRuleKey, leadId: string): string {

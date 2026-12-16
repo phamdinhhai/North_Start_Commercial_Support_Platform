@@ -137,6 +137,7 @@ test('parseEnvFile parses comments, exports, quotes, JSON values, and base64 val
 
 test('buildLocalEnvTemplate generates durable CONTENT_DIGEST_KEYS_JSON (not ephemeral) and NEVER overwrites existing valid keys (§3.2–3.3)', () => {
   const generatedText = buildLocalEnvTemplate({}, {});
+  assert.equal(parseEnvFile(generatedText).PROVIDER_EXECUTION_MODE, 'disabled');
   assert.equal(generatedText.includes('CONTENT_DIGEST_EPHEMERAL'), false);
   const generated = parseEnvFile(generatedText);
   assert.equal(isStrictBase64Key32(generated.CREDENTIAL_CUSTODY_KEY), true);

@@ -70,6 +70,13 @@ export async function readManagedAds(page, fixture) {
   return reporting.data.items;
 }
 
+export async function adsMetricCell(page, row, column) {
+  const headers = await page.getByTestId('ads-reporting').getByRole('columnheader').allTextContents();
+  const index = headers.indexOf(column);
+  assert.ok(index >= 0, `Missing Ads column: ${column}`);
+  return row.getByRole('cell').nth(index);
+}
+
 export async function assertManagedAdsRows(page, fixture) {
   const rows = await readManagedAds(page, fixture);
   assert.equal(rows.length, 1, fixture.provider);
@@ -89,9 +96,13 @@ export async function assertManagedAdsRows(page, fixture) {
   await expect(rendered).toContainText(reportDate);
   await expect(rendered).toContainText(timezone);
   await expect(rendered).toContainText(fixture.metrics.spend);
-  await expect(rendered.getByRole('cell', { name: fixture.metrics.impressions, exact: true })).toBeVisible();
-  await expect(rendered.getByRole('cell', { name: fixture.metrics.clicks ?? 'Chưa có dữ liệu', exact: true })).toBeVisible();
-  const spend = rendered.getByRole('cell', { name: fixture.metrics.spend, exact: true });
+  await expect(await adsMetricCell(page, rendered, 'Lượt hiển thị')).toHaveText(fixture.metrics.impressions);
+  await expect(await adsMetricCell(page, rendered, 'Lượt nhấp')).toHaveText(fixture.metrics.clicks ?? 'Chưa có dữ liệu');
+  const ctr = fixture.metrics.clicks == null ? 'Chưa có dữ liệu'
+    : `${(Number(fixture.metrics.clicks) / Number(fixture.metrics.impressions) * 100).toFixed(2)}%`;
+  await expect(await adsMetricCell(page, rendered, 'CTR')).toHaveText(ctr);
+  const spend = await adsMetricCell(page, rendered, 'Chi tiêu');
+  await expect(spend).toHaveText(fixture.metrics.spend);
   await expect(spend).toBeInViewport();
   return row.id;
 }

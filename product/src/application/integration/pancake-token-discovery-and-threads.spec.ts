@@ -101,8 +101,14 @@ describe('PancakeTokenConnectorService page discovery, dual-token, and bounded t
     );
     expect(discovered).toEqual({
       pages: [
-        { pageId: 'tt_1001', name: 'TikTok Shop VN', platform: 'tiktok', connected: true, isActivated: true, shopId: '9001' },
-        { pageId: 'fb_2002', name: 'Facebook Main', platform: 'facebook', connected: false, isActivated: true, shopId: null },
+        {
+          pageId: 'tt_1001', name: 'TikTok Shop VN', platform: 'tiktok', connected: true, isActivated: true, shopId: '9001',
+          isQueryable: true, unavailableReason: null, capabilities: ['pages', 'conversations', 'messages', 'customers', 'tags'],
+        },
+        {
+          pageId: 'fb_2002', name: 'Facebook Main', platform: 'facebook', connected: false, isActivated: true, shopId: null,
+          isQueryable: true, unavailableReason: null, capabilities: ['pages', 'conversations', 'messages', 'customers', 'tags'],
+        },
       ],
     });
     expect(JSON.stringify(discovered)).not.toContain(ACCOUNT_JWT);
@@ -112,12 +118,15 @@ describe('PancakeTokenConnectorService page discovery, dual-token, and bounded t
     const { service: source, observations } = makeSource();
     const tiktokConvId = 'ttbm_YWJjZGVmMTIz==';
     const failConvId = 'ttbm_ZmFpbF90aHJlYWQ==';
+    let convCall = 0;
     const fetcher = vi.fn<PancakeHttpFetcher>(async (url) => {
       const parsed = new URL(url);
-      if (parsed.pathname.endsWith('/conversations') && parsed.searchParams.get('current_count') === '1') {
-        return { status: 200, ok: true, json: async () => ({ success: true, conversations: [] }) };
-      }
       if (parsed.pathname.endsWith('/conversations')) {
+        convCall += 1;
+        const offset = Number(parsed.searchParams.get('current_count') ?? '0');
+        if (convCall === 1 || offset > 0) {
+          return { status: 200, ok: true, json: async () => ({ success: true, conversations: [] }) };
+        }
         return {
           status: 200,
           ok: true,
@@ -144,7 +153,7 @@ describe('PancakeTokenConnectorService page discovery, dual-token, and bounded t
       }
       if (parsed.pathname.includes(encodeURIComponent(tiktokConvId))) {
         expect(parsed.searchParams.get('customer_id')).toBe('cust-tt-1');
-        expect(parsed.searchParams.get('current_count')).toBe('20');
+        expect(parsed.searchParams.get('current_count')).toBe('0');
         return {
           status: 200,
           ok: true,
@@ -191,12 +200,12 @@ describe('PancakeTokenConnectorService page discovery, dual-token, and bounded t
     });
   });
 
-  it('falls back from /api/public_api/v1 to /api/v1/pages for non-JWT token on 401 and vice-versa for JWT', async () => {
+  it('falls back from /api/public_api/v2 -> /api/public_api/v1 -> /api/v1/pages for non-JWT token on 401', async () => {
     const { service: source } = makeSource();
     const calls: string[] = [];
     const fetcher = vi.fn<PancakeHttpFetcher>(async (url) => {
       calls.push(url);
-      if (url.includes('/api/public_api/v1/')) {
+      if (url.includes('/api/public_api/')) {
         return { status: 401, ok: false, json: async () => ({ success: false }) };
       }
       return { status: 200, ok: true, json: async () => ({ success: true, conversations: [] }) };
@@ -213,14 +222,16 @@ describe('PancakeTokenConnectorService page discovery, dual-token, and bounded t
       pageAccessToken: NON_JWT_TOKEN,
       baseUrl: SYNTHETIC_BASE,
     });
-    expect(calls).toHaveLength(2);
-    expect(calls[0]).toContain('/api/public_api/v1/pages/page-fallback-1/conversations');
-    expect(calls[1]).toContain('/api/v1/pages/page-fallback-1/conversations');
+    expect(calls).toHaveLength(3);
+    expect(calls[0]).toContain('/api/public_api/v2/pages/page-fallback-1/conversations');
+    expect(calls[1]).toContain('/api/public_api/v1/pages/page-fallback-1/conversations');
+    expect(calls[2]).toContain('/api/v1/pages/page-fallback-1/conversations');
   });
 
   it('caps thread message fetches to top 10 conversations in a batch', async () => {
     const { service: source } = makeSource();
     let threadCalls = 0;
+    let convCalls = 0;
     const fetcher = vi.fn<PancakeHttpFetcher>(async (url) => {
       const parsed = new URL(url);
       if (parsed.pathname.endsWith('/messages')) {
@@ -231,7 +242,9 @@ describe('PancakeTokenConnectorService page discovery, dual-token, and bounded t
           json: async () => ({ success: true, messages: [{ id: `m-${threadCalls}`, message: 'hello' }] }),
         };
       }
-      if (parsed.searchParams.get('current_count') === '1') {
+      convCalls += 1;
+      const offset = Number(parsed.searchParams.get('current_count') ?? '0');
+      if (convCalls === 1 || offset > 0) {
         return { status: 200, ok: true, json: async () => ({ success: true, conversations: [] }) };
       }
       const conversations = Array.from({ length: 15 }, (_, i) => ({

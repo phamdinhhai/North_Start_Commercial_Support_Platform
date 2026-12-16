@@ -21,8 +21,14 @@ import {
   RevenueContinuityError,
 } from '../ports/revenue-continuity';
 
-const ALLOWED_ORDERS_QUERY_KEYS = new Set(['leadId']);
+const ALLOWED_ORDERS_QUERY_KEYS = new Set(['leadId', 'customerId']);
+const ALLOWED_QUOTES_QUERY_KEYS = new Set(['customerId', 'leadId']);
 const ALLOWED_INTELLIGENCE_QUERY_KEYS = new Set(['window']);
+
+function extractIdempotencyKeyHeader(headers: Record<string, string | undefined>): string | undefined {
+  const raw = headers['idempotency-key'] ?? headers['Idempotency-Key'];
+  return typeof raw === 'string' && raw.trim() ? raw.trim() : undefined;
+}
 
 function toHttpException(err: unknown): HttpException {
   if (err instanceof HttpException) return err;
@@ -91,6 +97,7 @@ export class RevenueContinuityController {
       }
       return this.revenue.listOrders(ctx, {
         ...(typeof query.leadId === 'string' && query.leadId.trim() ? { leadId: query.leadId } : {}),
+        ...(typeof query.customerId === 'string' && query.customerId.trim() ? { customerId: query.customerId } : {}),
       });
     });
   }
@@ -98,9 +105,11 @@ export class RevenueContinuityController {
   @Post('orders')
   @HttpCode(201)
   @Header('Cache-Control', 'no-store')
-  @RouteConfig({ bodyLimit: 32_768 })
+  @RouteConfig({ bodyLimit: 65_536 })
   createOrder(@Headers() headers: Record<string, string | undefined>, @Body() body: unknown) {
-    return this.run(headers, (ctx) => this.revenue.createOrder(ctx, body));
+    return this.run(headers, (ctx) =>
+      this.revenue.createOrder(ctx, body, { idempotencyKey: extractIdempotencyKeyHeader(headers) }),
+    );
   }
 
   @Post('orders/:orderId/payments')
@@ -112,7 +121,57 @@ export class RevenueContinuityController {
     @Param('orderId') orderId: string,
     @Body() body: unknown,
   ) {
-    return this.run(headers, (ctx) => this.revenue.recordPaymentEvidence(ctx, orderId, body));
+    return this.run(headers, (ctx) =>
+      this.revenue.recordPaymentEvidence(ctx, orderId, body, { idempotencyKey: extractIdempotencyKeyHeader(headers) }),
+    );
+  }
+
+  @Get('quotes')
+  @Header('Cache-Control', 'no-store')
+  listQuotes(
+    @Headers() headers: Record<string, string | undefined>,
+    @Query() query: Record<string, unknown> = {},
+  ) {
+    return this.run(headers, (ctx) => {
+      for (const [key, value] of Object.entries(query)) {
+        if (!ALLOWED_QUOTES_QUERY_KEYS.has(key) || typeof value !== 'string') {
+          throw new RevenueContinuityError('INPUT_INVALID', 400, `Unsupported query parameter: ${key}`);
+        }
+      }
+      return this.revenue.listQuotes(ctx, {
+        ...(typeof query.customerId === 'string' && query.customerId.trim() ? { customerId: query.customerId } : {}),
+        ...(typeof query.leadId === 'string' && query.leadId.trim() ? { leadId: query.leadId } : {}),
+      });
+    });
+  }
+
+  @Post('quotes')
+  @HttpCode(201)
+  @Header('Cache-Control', 'no-store')
+  @RouteConfig({ bodyLimit: 65_536 })
+  createQuote(@Headers() headers: Record<string, string | undefined>, @Body() body: unknown) {
+    return this.run(headers, (ctx) => this.revenue.createQuote(ctx, body));
+  }
+
+  @Post('quotes/:quoteId/issue')
+  @HttpCode(200)
+  @Header('Cache-Control', 'no-store')
+  issueQuote(@Headers() headers: Record<string, string | undefined>, @Param('quoteId') quoteId: string) {
+    return this.run(headers, (ctx) => this.revenue.issueQuote(ctx, quoteId));
+  }
+
+  @Post('quotes/:quoteId/accept')
+  @HttpCode(200)
+  @Header('Cache-Control', 'no-store')
+  acceptQuote(@Headers() headers: Record<string, string | undefined>, @Param('quoteId') quoteId: string) {
+    return this.run(headers, (ctx) => this.revenue.acceptQuote(ctx, quoteId));
+  }
+
+  @Post('quotes/:quoteId/convert-to-order')
+  @HttpCode(201)
+  @Header('Cache-Control', 'no-store')
+  convertQuoteToOrder(@Headers() headers: Record<string, string | undefined>, @Param('quoteId') quoteId: string) {
+    return this.run(headers, (ctx) => this.revenue.convertQuoteToOrder(ctx, quoteId));
   }
 
   @Post('payments/:paymentId/corroborate')

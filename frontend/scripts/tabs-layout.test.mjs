@@ -47,7 +47,7 @@ test('built CSS generates matching data-[orientation=...] rules for Tabs horizon
   assert.match(css, /:where\(\.group\\\/tabs\)\[data-orientation=vertical\] \*\)\{width:100%\}/);
 });
 
-test('LeadDetail horizontal Tabs stacks above EvidenceHistory/SourceAssociationPanel without aside pointer interception at 1440px', async (t) => {
+test('LeadDetail horizontal Tabs stacks above the audit timeline and source links without aside pointer interception at 1440px', async (t) => {
   const browserPath = findBrowserExecutable();
   if (!browserPath || !existsSync(join(distDir, 'index.html'))) {
     t.skip('No local Chromium/Edge binary or frontend/dist build available');
@@ -69,6 +69,7 @@ test('LeadDetail horizontal Tabs stacks above EvidenceHistory/SourceAssociationP
         lead: { id: 'lead-1', displayName: 'Layout Check Lead', status: 'Contacting', owner: 'admin-1' },
         version: 3,
         currentContext: 'Initial commercial context',
+        sourceEnvelopeId: 'env-1',
         workItems: [],
         outcomes: [],
       }));
@@ -86,7 +87,17 @@ test('LeadDetail horizontal Tabs stacks above EvidenceHistory/SourceAssociationP
     }
     if (url === '/v1/pilot/leads/lead-1/timeline' || url === '/v1/pilot/leads/lead-1/evidence') {
       res.writeHead(200, { 'content-type': 'application/json' });
-      res.end(JSON.stringify({ items: [{ id: 'ev-1', summary: 'payload_' + 'x'.repeat(80) }] }));
+      res.end(JSON.stringify(url.endsWith('/timeline') ? {
+        history: [{
+          id: 'event-1',
+          eventType: 'lead_transition',
+          actor: 'admin-1',
+          previousValue: 'Accepted',
+          newValue: 'Contacting',
+          reason: 'Tiếp tục tư vấn',
+          timestamp: '2026-12-08T11:00:00.000Z',
+        }],
+      } : { items: [{ envelopeId: 'env-1', rawPayload: { utterance: 'Primary evidence' } }] }));
       return;
     }
     if (url === '/v1/source-integrations/leads/lead-1/source-links') {
@@ -203,8 +214,9 @@ test('LeadDetail horizontal Tabs stacks above EvidenceHistory/SourceAssociationP
     let foundHistoryTab = false;
     for (let i = 0; i < 30; i++) {
       foundHistoryTab = await evalJs(`(() => {
-        const btn = [...document.querySelectorAll('[role="tab"]')].find(el => el.textContent.includes('Lịch sử'));
-        if (btn) { btn.click(); return true; }
+        const header = document.querySelector('[data-testid="lead-sales-decision-header"]');
+        const btn = header?.querySelector('button');
+        if (header?.querySelectorAll('dt').length === 5 && btn) { btn.click(); return true; }
         return false;
       })()`);
       if (foundHistoryTab) break;
@@ -213,7 +225,7 @@ test('LeadDetail horizontal Tabs stacks above EvidenceHistory/SourceAssociationP
     if (!foundHistoryTab) {
       const dom = await evalJs(`({ path: location.hash, title: document.title, text: document.body.innerText.slice(0, 1000),
         tabs: [...document.querySelectorAll('[role="tab"]')].map(el => ({ label: el.textContent, selected: el.getAttribute('aria-selected') })) })`);
-      assert.fail(`History tab button must render and be clickable. ${JSON.stringify({ dom, trace })}`);
+      assert.fail(`Five Sales summary questions and a link to the history tab must render. ${JSON.stringify({ dom, trace })}`);
     }
 
     // Wait for SourceAssociationPanel links and evidence to render and verify history tab is active
@@ -221,9 +233,13 @@ test('LeadDetail horizontal Tabs stacks above EvidenceHistory/SourceAssociationP
     for (let i = 0; i < 30; i++) {
       panelReady = await evalJs(`(() => {
         const btn = [...document.querySelectorAll('[role="tab"]')].find(el => el.textContent.includes('Lịch sử'));
-        if (btn && btn.getAttribute('aria-selected') !== 'true') btn.click();
+        if (btn?.getAttribute('aria-selected') !== 'true') return false;
         const panel = document.querySelector('[data-testid="source-link-rcpt-1234567890"]')?.closest('[data-slot="tabs-content"]');
-        return Boolean(panel && !panel.hidden && panel.offsetParent !== null);
+        const timeline = document.querySelector('[data-testid="lead-audit-timeline"]');
+        return Boolean(panel && !panel.hidden && panel.offsetParent !== null &&
+          timeline?.innerText.includes('Cập nhật trạng thái') &&
+          timeline?.innerText.includes('Tiếp tục tư vấn') &&
+          timeline?.querySelector('details:not([open])'));
       })()`);
       if (panelReady) break;
       await new Promise((r) => setTimeout(r, 100));
@@ -292,7 +308,7 @@ test('LeadDetail horizontal Tabs stacks above EvidenceHistory/SourceAssociationP
     assert.ok(layout.contentRight <= layout.asideLeft, `TabsContent right (${layout.contentRight}) must not overlap aside left (${layout.asideLeft})`);
 
     const labels = layout.hitChecks.map((c) => c.text);
-    for (const expected of ['Audit', 'Bằng chứng gốc', 'Unlink', 'Reject', 'Link']) {
+    for (const expected of ['Nhật ký', 'Bằng chứng gốc', 'Unlink', 'Reject', 'Link']) {
       assert.ok(labels.includes(expected), `Expected button "${expected}" in History tab, saw ${JSON.stringify(labels)}`);
     }
     for (const check of layout.hitChecks) {

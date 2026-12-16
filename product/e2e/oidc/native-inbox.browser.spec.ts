@@ -209,7 +209,7 @@ test('OIDC draft cites the current PostgreSQL knowledge revision without mutatin
   const ingest = (expectedRevision: number, content: string) => api(page, '/v1/knowledge/documents', {
     method: 'POST',
     body: JSON.stringify({ externalKey: 'draft-fixture', expectedRevision, title: 'Draft fixture policy', content,
-      isSynthetic: true, provenance: { sourceKind: 'synthetic_fixture', sourceSystem: 'native-inbox-qa',
+      isSynthetic: true, approvalStatus: 'approved', provenance: { sourceKind: 'synthetic_fixture', sourceSystem: 'native-inbox-qa',
         sourceRef: 'draft-policy', capturedAt: new Date().toISOString() } }),
   });
   expect((await ingest(0, topic + ' was previously available.')).status).toBe(201);

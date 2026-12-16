@@ -1,9 +1,12 @@
 import { randomBytes, createHash } from 'node:crypto';
 import {
   BrowserSessionError,
+  sanitizeSessionLabel,
   type BrowserHeaders,
   type BrowserLoginStart,
   type BrowserRedirectResult,
+  type BrowserSessionContext,
+  type BrowserSessionIdentityResolver,
   type BrowserSessionPort,
   type BrowserSessionPreparation,
   type BrowserSessionStore,
@@ -69,6 +72,7 @@ export class BrowserSessionService implements BrowserSessionPort {
     exchange?: BrowserCodeExchange,
     private readonly now: () => number = Date.now,
     private readonly store?: BrowserSessionStore | null,
+    private readonly identityResolver?: BrowserSessionIdentityResolver | null,
   ) {
     this.enabled = config !== null && authenticator !== null;
     this.ssoLogoutAvailable = Boolean(this.enabled && config?.endSessionEndpoint);
@@ -220,13 +224,36 @@ export class BrowserSessionService implements BrowserSessionPort {
   }
 
   async viewAsync(headers: BrowserHeaders, context: AuthContext | null): Promise<BrowserSessionView> {
-    if (!this.store) return this.view(headers, context);
-    const id = cookieValue(headers, SESSION_COOKIE);
-    if (!id) return this.buildView(undefined, undefined, context);
-    const record = await this.store.getSession(digestOpaque(id), this.now());
-    const session = record ? { token: record.accessToken, csrf: record.csrfToken, expires: record.expiresAt, workspace: record.workspaceId } : undefined;
-    const pre = !session ? this.preMembership.lookup(id, this.now()) : undefined;
-    return this.buildView(session, pre, context);
+    let base: BrowserSessionView;
+    if (!this.store) {
+      base = this.view(headers, context);
+    } else {
+      const id = cookieValue(headers, SESSION_COOKIE);
+      if (!id) {
+        base = this.buildView(undefined, undefined, context);
+      } else {
+        const record = await this.store.getSession(digestOpaque(id), this.now());
+        const session = record
+          ? { token: record.accessToken, csrf: record.csrfToken, expires: record.expiresAt, workspace: record.workspaceId }
+          : undefined;
+        const pre = !session ? this.preMembership.lookup(id, this.now()) : undefined;
+        base = this.buildView(session, pre, context);
+      }
+    }
+    if (!base.authenticated || !base.hasMembership || !base.context || base.context.isDemo || !this.identityResolver) {
+      return base;
+    }
+    const resolved = await this.identityResolver.resolve(base.context).catch(() => null);
+    if (!resolved) return base;
+    const displayName = sanitizeSessionLabel(resolved.displayName);
+    const workspaceName = sanitizeSessionLabel(resolved.workspaceName);
+    if (!displayName && !workspaceName) return base;
+    const enrichedContext: BrowserSessionContext = {
+      ...base.context,
+      ...(displayName ? { displayName } : {}),
+      ...(workspaceName ? { workspaceName } : {}),
+    };
+    return { ...base, context: enrichedContext };
   }
 
   async resolvePreMembershipIdentity(headers: BrowserHeaders): Promise<VerifiedInvitationIdentity | null> {

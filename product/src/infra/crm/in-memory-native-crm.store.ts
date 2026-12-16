@@ -1,4 +1,8 @@
 import { randomUUID } from 'node:crypto';
+import {
+  normalizeVietnameseSearchText,
+  phoneDigitVariants,
+} from '../../domain/crm/search-normalization';
 import type {
   CrmContactPoint,
   CrmCustomer,
@@ -234,12 +238,26 @@ export class InMemoryNativeCrmStore implements NativeCrmStore {
 
   async listCustomers(
     workspaceId: string,
-    options?: { readonly search?: string; readonly limit?: number },
+    options?: { readonly search?: string; readonly limit?: number; readonly authorizedSalesUserId?: string },
   ): Promise<readonly CrmCustomer[]> {
-    const search = options?.search?.trim().toLowerCase();
-    const limit = Math.max(1, Math.min(200, options?.limit ?? 50));
+    const rawSearch = options?.search?.trim() ?? '';
+    const normSearch = normalizeVietnameseSearchText(rawSearch);
+    const lowerRaw = rawSearch.toLowerCase();
+    const phoneDigits = phoneDigitVariants(rawSearch);
+    const limit = Math.max(1, Math.min(5_000, options?.limit ?? 50));
     const list = [...this.customers.values()]
-      .filter((c) => c.workspaceId === workspaceId && (!search || c.displayName.toLowerCase().includes(search)))
+      .filter((c) => {
+        if (c.workspaceId !== workspaceId) return false;
+        if (!rawSearch) return true;
+        if (normalizeVietnameseSearchText(c.displayName).includes(normSearch)) return true;
+        if (c.displayName.toLowerCase().includes(lowerRaw)) return true;
+        return this.contactPoints.some((cp) => {
+          if (cp.workspaceId !== workspaceId || cp.customerId !== c.id) return false;
+          if (cp.normalizedValue.toLowerCase().includes(lowerRaw)) return true;
+          const cpDigits = cp.normalizedValue.replace(/[^0-9]/gu, '');
+          return phoneDigits.some((d) => cpDigits.includes(d));
+        });
+      })
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt) || a.id.localeCompare(b.id))
       .slice(0, limit);
     return list.map((customer) => {

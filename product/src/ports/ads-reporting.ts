@@ -13,7 +13,13 @@ export interface AdsReportingProjection extends AdsReportingObservation {
   readonly revision: number;
   readonly freshness: 'current' | 'unknown';
 }
+export interface AdsReportingAdmission {
+  readonly duplicate: boolean;
+  readonly revised: boolean;
+  readonly contextConflict: boolean;
+}
 export interface AdsReportingStore {
+  admitReportingRow?(input: AdsReportingObservationInput, nativeDeliveryId: string, provenance: Record<string, unknown>): Promise<AdsReportingAdmission>;
   record(input: AdsReportingObservationInput): Promise<AdsReportingObservation>;
   recordWithDelivery?(input: AdsReportingObservationInput, nativeDeliveryId: string, provenance?: Record<string, unknown>): Promise<AdsReportingObservation>;
   recordDelivery(observationId: string, workspaceId: string, nativeDeliveryId: string, provenance?: Record<string, unknown>): Promise<{ duplicate: boolean }>;

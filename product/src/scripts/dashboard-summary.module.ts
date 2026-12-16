@@ -5,6 +5,7 @@ import {
   InMemoryDashboardSummaryReader,
   PgDashboardSummaryReader,
 } from '../infra/dashboard/pg-dashboard-summary.reader';
+import { resolveAttentionWorkspaceGate } from '../infra/attention/attention-feature-mode';
 import { PostgresModule } from '../infra/postgres/postgres.module';
 import { PostgresService, resolvePilotStoreMode } from '../infra/postgres/postgres.service';
 import { DASHBOARD_SUMMARY_READER, type DashboardSummaryReader } from '../ports/dashboard-summary';
@@ -26,7 +27,7 @@ import { PilotLoopModule } from './pilot-loop.module';
       inject: [PostgresService],
       useFactory: (db: PostgresService): DashboardSummaryReader =>
         resolvePilotStoreMode() === 'postgres'
-          ? new PgDashboardSummaryReader(db)
+          ? new PgDashboardSummaryReader(db, resolveAttentionWorkspaceGate())
           : new InMemoryDashboardSummaryReader(),
     },
     {

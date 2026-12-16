@@ -1,0 +1,143 @@
+{
+  "manifestVersion": "OPTION-B-LOCAL-RUNTIME-2026-12-15",
+  "capturedAt": "2026-12-15T12:16:27.191Z",
+  "timezone": "Asia/Ho_Chi_Minh",
+  "deploymentClassification": "local_operational_runtime_controlled",
+  "publicProductionStatus": "NO-GO",
+  "release": {
+    "targetSha": "c19f4bdd95d0daf13db84374a3425e15808587c7",
+    "shortSha": "c19f4bdd95d0",
+    "branch": "candidate/gr02-trains-ad-batch3",
+    "draftPr": "https://github.com/phamdinhhai/North_Start_Commercial_Support_Platform/pull/9",
+    "draftPrState": "OPEN_DRAFT_HOLD",
+    "protectedMainSha": "be8000cbe14d6802e3ddee111ac5b0d7d8d73b93",
+    "hostedCiRuns": {
+      "push": "https://github.com/phamdinhhai/North_Start_Commercial_Support_Platform/actions/runs/49519491529",
+      "pullRequest": "https://github.com/phamdinhhai/North_Start_Commercial_Support_Platform/actions/runs/49519501781",
+      "status": "4/4 PASS"
+    },
+    "immutableReleaseRoot": "D:/ns-runtime/releases/c19f4bdd95d0",
+    "isolatedFromDevWorktree": true,
+    "previousRollbackRelease": {
+      "sha": "ac46ae136f3c3a2986ed95fef195396027044ef2",
+      "path": "D:/ns-runtime/releases/ac46ae136f3c"
+    },
+    "historicalRollbackRelease": {
+      "sha": "307ab0e907388d07e7fe0299a3abf5cf75cdde49",
+      "path": "D:/ns-runtime/releases/307ab0e90738"
+    }
+  },
+  "artifacts": {
+    "apiBuildSha": "c19f4bdd95d0daf13db84374a3425e15808587c7",
+    "frontendBuildSha": "c19f4bdd95d0daf13db84374a3425e15808587c7",
+    "frontendIndexHtmlSha256": "d3cabf8c6d9c4e0a221bb3891471b1af5c190e87938c772f50b2e952b9ca5e25",
+    "frontendAssetCount": 69,
+    "migrationsCount": 67,
+    "migrationHead": "068_h2_durable_agent_runtime_and_proposals",
+    "absentMigrationNumbers": ["058"],
+    "migrationsManifestSha256": "9493583d40a833595615440c6d959b96853b8db0a9e66b601dc54349e4f1b2d"
+  },
+  "processes": {
+    "api": {
+      "origin": "http://127.0.0.1:3000",
+      "appUrl": "http://127.0.0.1:3000/v1/app/",
+      "readinessUrl": "http://127.0.0.1:3000/health/readiness",
+      "readinessHttpStatus": 200,
+      "pid": 3412,
+      "startedAt": "2026-12-15T12:11:22.4621926Z",
+      "workingDirectory": "D:/ns-runtime/releases/c19f4bdd95d0/product"
+    },
+    "syncWorker": {
+      "script": "dist/scripts/sync-worker.js",
+      "pid": 13820,
+      "startedAt": "2026-12-15T12:11:27.221Z",
+      "buildSha": "c19f4bdd95d0daf13db84374a3425e15808587c7"
+    },
+    "database": {
+      "container": "ns-op-pg-55460",
+      "target": "postgres://127.0.0.1:55460/north_start_op",
+      "appliedMigrations": 67,
+      "migrationHead": "068_h2_durable_agent_runtime_and_proposals",
+      "latencyMs": 1
+    },
+    "identityProvider": {
+      "container": "ns-op-kc-keycloak-1",
+      "origin": "http://127.0.0.1:8081",
+      "realm": "north-start",
+      "authMode": "oidc-local-idp"
+    }
+  },
+  "governanceModes": {
+    "providerExecutionMode": "disabled",
+    "providerReadPilotAllowlistActive": false,
+    "authorizedLiveProviders": "0/17",
+    "modelProviderMode": "disabled",
+    "externalOutboundWrites": "prohibited",
+    "hubspot": "DEFERRED",
+    "zaloPersonal": "POLICY_RESTRICTED"
+  },
+  "backup": {
+    "pre068BackupPath": "D:/ns-backups/option-b-promote-20261215/north_start_op_pre068.sql",
+    "sizeBytes": 9932980,
+    "sha256": "7CF6BF90196A9AA68A6F1832B4B73A4CBD131B8E27351D27E81162BD24CAFE0A",
+    "createdAt": "2026-12-15T11:53:35.9028684Z",
+    "rehearsalClonePassed": true,
+    "pg16DurableAgentSuitePassed": "7/7"
+  },
+  "workspaces": [
+    {
+      "workspaceId": "ws-pilot-owner",
+      "classification": "existing_pilot_workspace_preserved",
+      "ownerRole": "admin"
+    },
+    {
+      "workspaceId": "owner-demo-general-sales",
+      "classification": "synthetic_demo_general_sales",
+      "starterKitKey": "general_sales_default",
+      "ownerRole": "admin",
+      "seededCounts": {
+        "catalogItems": 4,
+        "customers": 7,
+        "leads": 7,
+        "deals": 7,
+        "quotes": 3,
+        "orders": 2,
+        "workItemsQueue": 4,
+        "knowledgeDocs": 4,
+        "aiRuns": 5,
+        "aiProposals": {
+          "pending_review": 5,
+          "approved": 2,
+          "executed": 1,
+          "rejected": 1
+        },
+        "automationRuns": 1
+      }
+    },
+    {
+      "workspaceId": "owner-demo-education-telesales",
+      "classification": "synthetic_demo_education_telesales",
+      "starterKitKey": "education_telesales_sashi",
+      "ownerRole": "admin",
+      "seededCounts": {
+        "branches": 2,
+        "catalogItems": 6,
+        "customers": 6,
+        "leads": 6,
+        "deals": 6,
+        "quotes": 3,
+        "orders": 2,
+        "workItemsQueue": 4,
+        "knowledgeDocs": 4,
+        "aiRuns": 4,
+        "aiProposals": {
+          "pending_review": 4,
+          "approved": 2,
+          "executed": 1,
+          "rejected": 1
+        },
+        "automationRuns": 1
+      }
+    }
+  ]
+}

@@ -114,16 +114,25 @@ describe('GoogleAdsServiceAccountConnectorService (§13 / W8-E)', () => {
     expect(() => resolveAllowedGoogleAdsSaBaseUrl('synthetic', 'https://googleads.googleapis.com')).toThrowError();
   });
 
-  it('fails closed when developerToken is missing or malformed', async () => {
-    const { service } = makeHarness('live', true, null, null);
-    await expect(
-      service.validateAndConnect(adminCtx, {
-        customerId: '1234567890',
-        clientEmail: 'ads-reader@northstart-prod.iam.gserviceaccount.com',
-        projectId: 'northstart-prod',
-        privateKeyPem: KEY_V1,
-      }),
-    ).rejects.toMatchObject({ code: 'INPUT_INVALID', status: 400 });
+  it('connects, syncs, and rotates without developerToken (post-Sept 9, 2026 sunset) while rejecting malformed optional developerToken', async () => {
+    const { service, fetcher } = makeHarness('live', true, null, null);
+    const connected = await service.validateAndConnect(adminCtx, {
+      customerId: '1234567890',
+      clientEmail: 'ads-reader@northstart-prod.iam.gserviceaccount.com',
+      projectId: 'northstart-prod',
+      privateKeyPem: KEY_V1,
+    });
+    expect(connected.status).toBe('active');
+    expect(connected.credentialVersion).toBe(1);
+
+    const synced = await service.syncCampaigns(adminCtx, CONNECTION_ID, { limit: 5 });
+    expect(synced.campaignsCount).toBe(2);
+    const [, adsInit] = fetcher.mock.calls[1]!;
+    expect(adsInit.headers['developer-token']).toBeUndefined();
+    expect(adsInit.headers['x-goog-user-project']).toBe('northstart-prod');
+
+    const rotated = await service.rotateCredential(adminCtx, CONNECTION_ID, { privateKeyPem: KEY_V2, expectedVersion: 1 });
+    expect(rotated.credentialVersion).toBe(2);
 
     await expect(
       service.validateAndConnect(adminCtx, {
@@ -174,7 +183,7 @@ describe('GoogleAdsServiceAccountConnectorService (§13 / W8-E)', () => {
 
     // Call 1: Google Ads API search uses exchanged OAuth2 access_token + mandatory developer-token header
     const [adsUrl, adsInit] = fetcher.mock.calls[1]!;
-    expect(adsUrl).toBe('https://googleads.googleapis.com/v18/customers/1234567890/googleAds:search');
+    expect(adsUrl).toBe('https://googleads.googleapis.com/v24/customers/1234567890/googleAds:search');
     expect(adsInit.headers.authorization).toBe(`Bearer ${EXCHANGED_ACCESS_TOKEN}`);
     expect(adsInit.headers['developer-token']).toBe(DEV_TOKEN);
     expect(adsInit.headers['x-goog-user-project']).toBe('northstart-prod');
@@ -248,6 +257,8 @@ describe('GoogleAdsServiceAccountConnectorService (§13 / W8-E)', () => {
     expect(searchCall?.[1].body).toContain('customer.currency_code');
     expect(searchCall?.[1].body).toContain('customer.time_zone');
     expect(searchCall?.[1].body).toContain('metrics.conversions');
+    expect(searchCall?.[1].body).toContain('metrics.conversions_value');
+    expect(searchCall?.[1].body).toContain('PARAMETERS omit_unselected_resource_names=true');
     expect(synced.syncOutcome).toBe('persisted_new_records');
     expect(synced.persistence.recordsPersisted).toBe(1);
     expect(synced.persistence.mode).toBe('reporting_observations');

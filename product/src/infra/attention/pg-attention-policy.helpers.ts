@@ -61,13 +61,15 @@ export async function configurePolicyInTx(
   const snapshotId = randomUUID();
   const nextRevision = currentRevision + 1;
 
+  const breachWarningElapsedSeconds = input.breachWarningElapsedSeconds ?? null;
+
   await tx.query(
     `INSERT INTO attention_sla_policy_revision(
        id, workspace_id, policy_id, policy_revision, enabled, clock_mode, revision_strategy,
        dst_ambiguity_policy, archive_policy, next_response_mode, first_response_target_seconds,
-       next_response_target_seconds, breach_warning_ratio_percent, iana_timezone,
-       weekly_schedule, holiday_overrides, created_by
-     ) VALUES ($1::uuid,$2,$3::uuid,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15::jsonb,$16::jsonb,$17)`,
+       next_response_target_seconds, breach_warning_ratio_percent, breach_warning_elapsed_seconds,
+       iana_timezone, weekly_schedule, holiday_overrides, created_by
+     ) VALUES ($1::uuid,$2,$3::uuid,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16::jsonb,$17::jsonb,$18)`,
     [
       snapshotId,
       ctx.workspaceId,
@@ -82,6 +84,7 @@ export async function configurePolicyInTx(
       input.firstResponseTargetSeconds,
       input.nextResponseTargetSeconds,
       input.breachWarningRatioPercent,
+      breachWarningElapsedSeconds,
       input.ianaTimezone,
       JSON.stringify(input.weeklySchedule),
       JSON.stringify(input.holidayOverrides),
@@ -117,6 +120,7 @@ export async function configurePolicyInTx(
     firstResponseTargetSeconds: input.firstResponseTargetSeconds,
     nextResponseTargetSeconds: input.nextResponseTargetSeconds,
     breachWarningRatioPercent: input.breachWarningRatioPercent,
+    breachWarningElapsedSeconds,
     ianaTimezone: input.ianaTimezone,
     weeklySchedule: input.weeklySchedule,
     holidayOverrides: input.holidayOverrides,
@@ -176,6 +180,8 @@ export async function configurePolicyInTx(
       clockMode: input.clockMode,
       revisionStrategy: input.revisionStrategy,
       dstAmbiguityPolicy: input.dstAmbiguityPolicy,
+      breachWarningRatioPercent: input.breachWarningRatioPercent,
+      breachWarningElapsedSeconds,
       ianaTimezone: input.ianaTimezone,
       digestKid: digest.kid,
     },

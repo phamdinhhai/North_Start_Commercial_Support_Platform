@@ -476,4 +476,18 @@ describe('NativeCrmService — Canonical Invariants & Education Profile', () => 
     expect(secondIntake.duplicateCandidates.length).toBeGreaterThanOrEqual(1);
     expect(recordCandidate.mock.calls.length).toBeGreaterThanOrEqual(2);
   });
+
+  it('allows Sales to view their own newly created unlinked Customer 360 while strictly denying other owners (§44)', async () => {
+    const { service } = makeHarness('real');
+    const salesOwnCust = await service.createCustomer(salesA1, { displayName: 'Khách Sales 1 tự tạo', phone: '0911000111' });
+    const managerCust = await service.createCustomer(managerA, { displayName: 'Pham Minh Thu', phone: '0911000222' });
+
+    const sales1List = await service.listCustomers(salesA1);
+    expect(sales1List.items.map((c) => c.id)).toEqual([salesOwnCust.customer.id]);
+    expect((await service.getCustomer(salesA1, salesOwnCust.customer.id)).customer.id).toBe(salesOwnCust.customer.id);
+
+    await expect(service.getCustomer(salesA1, managerCust.customer.id)).rejects.toMatchObject({ code: 'LEAD_ACCESS_DENIED', status: 403 });
+    expect((await service.listCustomers(salesA2)).items).toEqual([]);
+    await expect(service.getCustomer(salesA2, salesOwnCust.customer.id)).rejects.toMatchObject({ code: 'LEAD_ACCESS_DENIED', status: 403 });
+  });
 });

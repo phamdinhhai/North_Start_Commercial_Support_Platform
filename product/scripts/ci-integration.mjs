@@ -16,6 +16,7 @@ const requiredSuites = [
   'src/infra/sync/fabricated-delivery.integration.spec.ts',
   'src/infra/observability/operator-health.qa.integration.spec.ts',
   'src/infra/sync/sync-checkpoint.integration.spec.ts',
+  'src/infra/sync/pg-runtime-restart-sync.integration.spec.ts',
   'src/infra/sync/pg-ads-sync.integration.spec.ts',
   'src/infra/sync/managed-pancake-schedule.integration.spec.ts',
   'src/infra/sync/pancake-technical-schedule.integration.spec.ts',
@@ -48,6 +49,7 @@ const requiredSuites = [
   'src/infra/governed-action/assertion-delivery.integration.spec.ts',
   'src/infra/research-capture/research-receipt.integration.spec.ts',
   'src/infra/attention/attention-pg.integration.spec.ts',
+  'src/infra/attention/attention-exact-600s-lifecycle-pg.integration.spec.ts',
   'src/infra/attention/attention-receipt-intake-wiring.integration.spec.ts',
   'src/infra/attention/attention-source-link-reconciliation.integration.spec.ts',
   'src/infra/attention/attention-reconciliation-resolution.integration.spec.ts',
@@ -74,6 +76,7 @@ const requiredSuites = [
   'src/infra/knowledge/knowledge-pg.integration.spec.ts',
   'src/infra/auth/browser-session-pg.integration.spec.ts',
   'src/infra/integration/pg-credential-broker.integration.spec.ts',
+  'src/infra/integration/pg-workspace-integration-app-config.integration.spec.ts',
   'src/infra/integration/pg-live-ads-authority.integration.spec.ts',
   'src/infra/sync/pg-integration-sync-job.integration.spec.ts',
   'src/infra/sync/pg-integration-sync-schedule.integration.spec.ts',
@@ -88,6 +91,10 @@ const requiredSuites = [
   'src/infra/crm/pg-pos-order-observation.integration.spec.ts',
   'src/infra/membership/pg-workspace-invitation.integration.spec.ts',
   'src/infra/automation/pg-native-crm-automation-workitem.integration.spec.ts',
+  'src/infra/workflow/duplicate-workitem-reconciliation-pg.integration.spec.ts',
+  'src/infra/integration/pg-exchanged-oauth-grant.store.integration.spec.ts',
+  'src/infra/assist/pg-model-budget-ledger.integration.spec.ts',
+  'src/infra/assist/durable-agent-runtime-pg.integration.spec.ts',
 ];
 
 /** Every PostgreSQL suite on disk must be required, so a new suite can never be silently skipped. */

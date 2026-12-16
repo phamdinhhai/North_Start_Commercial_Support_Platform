@@ -29,6 +29,7 @@ import type {
 import type { ProviderExecutionMode } from '../../ports/runtime-policy';
 import type { SourceConnection, SourceObservation, SourceReceipt } from '../../ports/source-observation';
 import { canAdvanceSyncCheckpoint, classifyConnectorSyncOutcome, type ConnectorSyncOutcome } from './connector-sync-outcome';
+import { parsePancakePosTimestampMs } from './ads-protocol-helpers';
 
 export const PANCAKE_POS_ORDER_REVENUE_STATUS = 'UNVERIFIED_ORDER_OBSERVATION' as const;
 
@@ -125,13 +126,8 @@ function toMinorInt(explicitMinor: unknown, fallbackAmount: unknown): number | n
 }
 
 function safeIsoTimestamp(raw: unknown): string | null {
-  if (typeof raw === 'number' && Number.isFinite(raw) && raw > 0) {
-    const d = new Date(raw > 1e12 ? raw : raw * 1000);
-    return Number.isFinite(d.getTime()) ? d.toISOString() : null;
-  }
-  if (typeof raw !== 'string') return null;
-  const ms = Date.parse(raw);
-  return Number.isFinite(ms) ? new Date(ms).toISOString() : null;
+  const ms = parsePancakePosTimestampMs(raw);
+  return ms !== null ? new Date(ms).toISOString() : null;
 }
 
 function resolvePaymentStatus(raw: Record<string, unknown>, orderStatus: string, refundAmountMinor: number | null): PosOrderPaymentStatus {

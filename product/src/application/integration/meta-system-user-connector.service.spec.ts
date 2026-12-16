@@ -103,7 +103,7 @@ describe('MetaSystemUserConnectorService', () => {
 
     expect(resolveAllowedMetaGraphBaseUrl('live')).toBe('https://graph.facebook.com');
     expect(resolveAllowedMetaGraphBaseUrl('synthetic', SYNTHETIC_URL)).toBe(SYNTHETIC_URL);
-    for (const bad of ['https://evil.invalid', 'http://127.0.0.1:49155', 'https://graph.facebook.com/v21.0']) {
+    for (const bad of ['https://evil.invalid', 'http://127.0.0.1:49155', 'https://graph.facebook.com/v22.0']) {
       expect(() => resolveAllowedMetaGraphBaseUrl('live', bad)).toThrowError();
     }
     expect(() => resolveAllowedMetaGraphBaseUrl('synthetic', 'https://graph.facebook.com')).toThrowError();
@@ -117,7 +117,7 @@ describe('MetaSystemUserConnectorService', () => {
       businessId: 'biz-99',
     });
     expect(fetcher).toHaveBeenCalledWith(
-      'https://graph.facebook.com/v21.0/act_1000001?fields=id%2Cname%2Ccurrency',
+      'https://graph.facebook.com/v22.0/act_1000001?fields=id%2Cname%2Ccurrency',
       expect.objectContaining({ method: 'GET' }),
     );
     expect(connected).toMatchObject({
@@ -195,7 +195,7 @@ describe('MetaSystemUserConnectorService', () => {
     });
     await expect(
       service.validateAndConnect(adminCtx, { adAccountId: 'act_1000001', systemUserToken: TOKEN_V1, baseUrl: SYNTHETIC_URL }),
-    ).rejects.toMatchObject({ code: 'TOKEN_VALIDATION_FAILED', status: 401 });
+    ).rejects.toMatchObject({ code: 'TOKEN_VALIDATION_FAILED', status: 422 });
   });
 
   it('persists protocol-faithful /insights reporting rows and classifies discovery-only fallback truthfully', async () => {
@@ -217,6 +217,8 @@ describe('MetaSystemUserConnectorService', () => {
         expect(url).toContain('level=campaign');
         expect(url).toContain('time_increment=1');
         expect(url).toContain('account_currency');
+        expect(url).toContain('actions');
+        expect(url).toContain('action_values');
         return {
           status: 200,
           ok: true,

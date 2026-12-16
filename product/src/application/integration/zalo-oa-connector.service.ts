@@ -11,6 +11,7 @@ import {
 } from '../../ports/source-observation';
 import { resolveRuntimeClassification } from '../runtime/runtime-policy';
 import type { SourceIntegrationService } from '../source-integration/source-integration.service';
+import { isZaloAuthErrorCode, isZaloRateLimitErrorCode } from './ads-protocol-helpers';
 import { AesGcmCredentialBroker, deriveCustodyKeyFromEnv } from './aes-gcm-credential-broker';
 
 export const ZALO_OA_CONNECTOR_SERVICE = Symbol('ZALO_OA_CONNECTOR_SERVICE');
@@ -27,7 +28,7 @@ const DEFAULT_TIMEOUT_MS = 10_000;
 
 export type ZaloOaConnectorErrorCode =
   | 'UNAUTHORIZED' | 'FORBIDDEN' | 'INPUT_INVALID' | 'PROVIDER_EXECUTION_DISABLED'
-  | 'BASE_URL_NOT_ALLOWED' | 'TOKEN_VALIDATION_FAILED' | 'CONNECTION_NOT_FOUND'
+  | 'BASE_URL_NOT_ALLOWED' | 'TOKEN_VALIDATION_FAILED' | 'RATE_LIMITED' | 'CONNECTION_NOT_FOUND'
   | 'CONNECTION_REVOKED' | 'CREDENTIAL_REVOKED' | 'CREDENTIAL_VERSION_CONFLICT'
   | 'PROVIDER_UNAVAILABLE' | 'PROVIDER_RESPONSE_INVALID' | 'SOURCE_INTEGRATION_DISABLED';
 
@@ -80,7 +81,8 @@ const SOURCE_ERROR_MAP: Readonly<Record<string, [ZaloOaConnectorErrorCode, numbe
 };
 const SYNC_ERROR_MAP: Readonly<Record<string, [IntegrationSyncError['code'], number]>> = {
   CREDENTIAL_REVOKED: ['REAUTHORIZATION_REQUIRED', 409], CONNECTION_REVOKED: ['REAUTHORIZATION_REQUIRED', 409],
-  TOKEN_VALIDATION_FAILED: ['REAUTHORIZATION_REQUIRED', 409], PROVIDER_EXECUTION_DISABLED: ['PROVIDER_EXECUTION_DISABLED', 403],
+  TOKEN_VALIDATION_FAILED: ['REAUTHORIZATION_REQUIRED', 409], RATE_LIMITED: ['SYNC_UNAVAILABLE', 429],
+  PROVIDER_EXECUTION_DISABLED: ['PROVIDER_EXECUTION_DISABLED', 403],
   UNAUTHORIZED: ['UNAUTHORIZED', 401], FORBIDDEN: ['FORBIDDEN', 403],
   CONNECTION_NOT_FOUND: ['CONNECTION_NOT_FOUND', 404], SOURCE_INTEGRATION_DISABLED: ['SOURCE_INTEGRATION_DISABLED', 404],
 };
@@ -293,6 +295,9 @@ export class ZaloOaConnectorService {
       });
     } catch { throw new ZaloOaConnectorError('PROVIDER_UNAVAILABLE', 502, 'Unable to reach Zalo OA API endpoint'); }
     finally { clearTimeout(timer); }
+    if (response.status === 429) {
+      throw new ZaloOaConnectorError('RATE_LIMITED', 429, 'Zalo OA API rate limit exceeded; retry later');
+    }
     if (response.status === 401 || response.status === 403) {
       throw new ZaloOaConnectorError('TOKEN_VALIDATION_FAILED', 401, 'Zalo OA API rejected the access token');
     }
@@ -301,6 +306,9 @@ export class ZaloOaConnectorService {
     try { payload = await response.json(); } catch { throw new ZaloOaConnectorError('PROVIDER_RESPONSE_INVALID', 502, 'Invalid JSON from Zalo OA API'); }
     if (JSON.stringify(payload).includes(token)) throw new ZaloOaConnectorError('PROVIDER_RESPONSE_INVALID', 502, 'Provider response failed safety check');
     if (isRecord(payload) && typeof payload.error === 'number' && payload.error !== 0) {
+      if (isZaloRateLimitErrorCode(payload.error)) {
+        throw new ZaloOaConnectorError('RATE_LIMITED', 429, 'Zalo OA API rate limit exceeded; retry later');
+      }
       if (isZaloAuthErrorCode(payload.error)) {
         throw new ZaloOaConnectorError('TOKEN_VALIDATION_FAILED', 401, 'Zalo OA API rejected the access token');
       }
@@ -408,9 +416,6 @@ export class ZaloOaSyncHandler implements ConnectorSyncHandler {
 
 function deterministicZaloOaReceiptId(oaId: string, conversationId: string, messageId: string): string {
   return `zalo-oa-${createHash('sha256').update(`${oaId}\0${conversationId}\0${messageId}`, 'utf8').digest('hex').slice(0, 32)}`;
-}
-function isZaloAuthErrorCode(code: number): boolean {
-  return code === -216 || code === -213 || code === -204 || code === -201 || code === 401 || code === 403;
 }
 function extractSafeId(value: unknown): string | null {
   if (typeof value !== 'string' && typeof value !== 'number') return null;

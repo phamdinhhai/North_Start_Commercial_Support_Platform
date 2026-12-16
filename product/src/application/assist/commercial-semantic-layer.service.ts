@@ -1,0 +1,348 @@
+import type { LeadId } from '../../domain/lead/lead';
+import type { AuthContext, AuthRole } from '../../ports/auth';
+import { DurableAgentRuntimeError } from '../../ports/durable-agent-runtime';
+import { KnowledgeError } from '../../ports/knowledge';
+import type { PilotLoopStore } from '../../ports/pilot-loop.store';
+import type { PilotLoopState } from '../../ports/pilot-loop.types';
+import type { LeadAccessPolicy } from '../../ports/rbac';
+import type { WorkflowAutomationService } from '../automation/workflow-automation.service';
+import type { KnowledgeService } from '../knowledge/knowledge.service';
+import { canViewPilotLead, requirePilotLeadAccess } from '../pilot/lead-access';
+import type { PilotLoopService } from '../pilot/pilot-loop.service';
+import type { DurableAgentRuntimeService } from './durable-agent-runtime.service';
+
+export type SemanticMetricQueryId =
+  | 'workspace_pipeline_summary'
+  | 'lead_context_snapshot'
+  | 'overdue_work_queue'
+  | 'knowledge_coverage_summary'
+  | 'ads_performance_summary'
+  | 'agent_ops_summary';
+
+export interface SemanticDateRange {
+  readonly from: string;
+  readonly to: string;
+}
+
+export interface SemanticProvenance {
+  readonly sourceServices: readonly string[];
+  readonly dataClassification: 'synthetic' | 'real';
+  readonly authoritative: boolean;
+  readonly queryMode: 'deterministic_typed';
+}
+
+export interface SemanticCitation {
+  readonly sourceId: string;
+  readonly title: string;
+  readonly excerpt: string;
+  readonly href: string;
+}
+
+export interface SemanticQueryResult<TData extends Readonly<Record<string, unknown>> = Readonly<Record<string, unknown>>> {
+  readonly queryId: SemanticMetricQueryId;
+  readonly workspaceId: string;
+  readonly currency: string;
+  readonly timezone: string;
+  readonly dateRange: SemanticDateRange;
+  readonly provenance: SemanticProvenance;
+  readonly completeness: 'UNKNOWN';
+  readonly summary: string;
+  readonly data: TData;
+  readonly citations: readonly SemanticCitation[];
+}
+
+export interface CommercialSemanticLayerDeps {
+  readonly pilotStore: Pick<PilotLoopStore, 'leads' | 'load'>;
+  readonly pilotLoop?: Pick<PilotLoopService, 'get'>;
+  readonly leadAccessPolicy: LeadAccessPolicy;
+  readonly knowledge?: Partial<Pick<KnowledgeService, 'listDocuments' | 'search'>>;
+  readonly automation?: Partial<Pick<WorkflowAutomationService, 'getRules' | 'listActions' | 'listRuns'>>;
+  readonly agentRuntime?: Pick<DurableAgentRuntimeService, 'getAgentOpsMetrics'>;
+  readonly syntheticWorkspace?: boolean;
+  readonly defaultCurrency?: string;
+  readonly defaultTimezone?: string;
+  readonly clock?: () => Date;
+}
+
+const ALL_ROLES = new Set<AuthRole>(['admin', 'manager', 'sales', 'viewer']);
+const OPERATOR_AND_SALES = new Set<AuthRole>(['admin', 'manager', 'sales']);
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}/;
+const VALID_QUERIES = new Set<SemanticMetricQueryId>([
+  'workspace_pipeline_summary',
+  'lead_context_snapshot',
+  'overdue_work_queue',
+  'knowledge_coverage_summary',
+  'ads_performance_summary',
+  'agent_ops_summary',
+]);
+
+/**
+ * §16 Commercial Semantic Layer.
+ * Typed, deterministic metric & entity queries backed by domain services — zero raw SQL from prompts.
+ * Preserves currency, timezone, dateRange, provenance, completeness='UNKNOWN', and strict RBAC/workspace isolation.
+ */
+export class CommercialSemanticLayerService {
+  private readonly clock: () => Date;
+  private readonly syntheticWorkspace: boolean;
+  private readonly currency: string;
+  private readonly timezone: string;
+
+  constructor(private readonly deps: CommercialSemanticLayerDeps) {
+    this.clock = deps.clock ?? (() => new Date());
+    this.syntheticWorkspace = Boolean(deps.syntheticWorkspace);
+    this.currency = deps.defaultCurrency ?? 'VND';
+    this.timezone = deps.defaultTimezone ?? 'Asia/Ho_Chi_Minh';
+  }
+
+  private authorize(actor: AuthContext | null | undefined, allowedRoles: ReadonlySet<AuthRole>): AuthContext {
+    if (!actor || !actor.workspaceId?.trim() || !actor.userId?.trim()) {
+      throw new DurableAgentRuntimeError('UNAUTHORIZED', 401, 'Authenticated session required');
+    }
+    if (actor.isDemo || !allowedRoles.has(actor.role)) {
+      throw new DurableAgentRuntimeError('FORBIDDEN', 403, 'Actor is not authorized for this semantic query');
+    }
+    return actor;
+  }
+
+  private resolveDateRange(input?: Readonly<Record<string, unknown>>): SemanticDateRange {
+    const now = this.clock();
+    const defaultTo = now.toISOString().slice(0, 10);
+    const defaultFrom = new Date(now.getTime() - 30 * 86_400_000).toISOString().slice(0, 10);
+    const from = typeof input?.from === 'string' && ISO_DATE_RE.test(input.from.trim()) ? input.from.trim().slice(0, 10) : defaultFrom;
+    const to = typeof input?.to === 'string' && ISO_DATE_RE.test(input.to.trim()) ? input.to.trim().slice(0, 10) : defaultTo;
+    return Object.freeze({ from, to });
+  }
+
+  private async loadLead(leadId: string): Promise<PilotLoopState | undefined> {
+    return this.deps.pilotLoop ? this.deps.pilotLoop.get(leadId as LeadId) : this.deps.pilotStore.load(leadId);
+  }
+
+  private async loadAuthorizedLeads(actor: AuthContext, limit = 25): Promise<readonly PilotLoopState[]> {
+    const page = await this.deps.pilotStore.leads({
+      workspaceId: actor.workspaceId,
+      actorId: actor.userId,
+      actorRole: actor.role,
+      classification: this.syntheticWorkspace ? 'synthetic' : 'all',
+      limit,
+    });
+    const out: PilotLoopState[] = [];
+    for (const item of page.items) {
+      const state = await this.loadLead(item.leadId);
+      if (state && state.lead.workspaceId === actor.workspaceId && canViewPilotLead(actor, state, this.deps.leadAccessPolicy)) {
+        out.push(state);
+      }
+    }
+    return Object.freeze(out);
+  }
+
+  async query(
+    actor: AuthContext | null,
+    queryId: SemanticMetricQueryId,
+    input: Readonly<Record<string, unknown>> = {},
+  ): Promise<SemanticQueryResult> {
+    if (!VALID_QUERIES.has(queryId)) {
+      throw new DurableAgentRuntimeError('INPUT_INVALID', 400, `Unsupported semantic query "${String(queryId)}"`);
+    }
+    const dateRange = this.resolveDateRange(input);
+    switch (queryId) {
+      case 'workspace_pipeline_summary':
+        return this.queryWorkspacePipelineSummary(actor, dateRange);
+      case 'lead_context_snapshot':
+        return this.queryLeadContextSnapshot(actor, input, dateRange);
+      case 'overdue_work_queue':
+        return this.queryOverdueWorkQueue(actor, input, dateRange);
+      case 'knowledge_coverage_summary':
+        return this.queryKnowledgeCoverageSummary(actor, dateRange);
+      case 'ads_performance_summary':
+        return this.queryAdsPerformanceSummary(actor, dateRange);
+      case 'agent_ops_summary':
+        return this.queryAgentOpsSummary(actor, dateRange);
+    }
+  }
+
+  private wrap<T extends Readonly<Record<string, unknown>>>(
+    queryId: SemanticMetricQueryId,
+    workspaceId: string,
+    dateRange: SemanticDateRange,
+    sourceServices: readonly string[],
+    authoritative: boolean,
+    summary: string,
+    data: T,
+    citations: readonly SemanticCitation[],
+    currency = this.currency,
+  ): SemanticQueryResult<T> {
+    return Object.freeze({
+      queryId,
+      workspaceId,
+      currency,
+      timezone: this.timezone,
+      dateRange,
+      provenance: Object.freeze({
+        sourceServices: Object.freeze([...sourceServices]),
+        dataClassification: this.syntheticWorkspace ? 'synthetic' : 'real',
+        authoritative,
+        queryMode: 'deterministic_typed' as const,
+      }),
+      completeness: 'UNKNOWN' as const,
+      summary,
+      data: Object.freeze(data),
+      citations: Object.freeze(citations),
+    });
+  }
+
+  private async queryWorkspacePipelineSummary(actor: AuthContext | null, dateRange: SemanticDateRange): Promise<SemanticQueryResult> {
+    const ctx = this.authorize(actor, ALL_ROLES);
+    const leads = ctx.role === 'viewer' ? [] : await this.loadAuthorizedLeads(ctx, 50);
+    const byStatus: Record<string, number> = {};
+    let openCount = 0;
+    let wonCount = 0;
+    let lostCount = 0;
+    for (const s of leads) {
+      byStatus[s.lead.status] = (byStatus[s.lead.status] ?? 0) + 1;
+      if (s.lead.status === 'Won') wonCount += 1;
+      else if (s.lead.status === 'Lost') lostCount += 1;
+      else openCount += 1;
+    }
+    const summary = ctx.role === 'viewer'
+      ? 'Vai trò Người xem (Viewer) chỉ xem báo cáo tổng hợp ở cấp không gian làm việc; chi tiết từng Lead được giới hạn theo chính sách I-09.'
+      : `Phễu thương mại trong phạm vi quyền có ${leads.length} Lead (${openCount} đang mở, ${wonCount} Won, ${lostCount} Lost; độ đầy đủ UNKNOWN).`;
+    return this.wrap(
+      'workspace_pipeline_summary', ctx.workspaceId, dateRange, ['PilotLoopStore'], true, summary,
+      { totalAuthorizedLeads: leads.length, openLeads: openCount, wonLeads: wonCount, lostLeads: lostCount, byStatus: Object.freeze(byStatus) },
+      [{ sourceId: `semantic:pipeline:${ctx.workspaceId}`, title: 'Tổng quan phễu Lead (Semantic Layer)', excerpt: summary, href: '/reports' }],
+    );
+  }
+
+  private async queryLeadContextSnapshot(
+    actor: AuthContext | null,
+    input: Readonly<Record<string, unknown>>,
+    dateRange: SemanticDateRange,
+  ): Promise<SemanticQueryResult> {
+    const ctx = this.authorize(actor, OPERATOR_AND_SALES);
+    const leadId = typeof input.leadId === 'string' ? input.leadId.trim() : '';
+    if (!UUID_RE.test(leadId)) {
+      throw new DurableAgentRuntimeError('INPUT_INVALID', 400, 'leadId must be a valid UUID');
+    }
+    const state = await this.loadLead(leadId);
+    requirePilotLeadAccess(ctx, state, this.deps.leadAccessPolicy);
+    const lead = state!;
+    const nowIso = this.clock().toISOString();
+    const overdueWorkCount = lead.workItems.filter(
+      (w) => w.responsibleParty === 'internal' && (w.status === 'open' || w.status === 'accepted') && typeof w.dueAt === 'string' && w.dueAt < nowIso,
+    ).length;
+    const openWorkCount = lead.workItems.filter(
+      (w) => w.responsibleParty === 'internal' && ['open', 'accepted', 'proposed'].includes(w.status),
+    ).length;
+    const rawPayload = lead.envelope?.rawPayload as { utterance?: unknown } | undefined;
+    const latestUtterance = typeof rawPayload?.utterance === 'string' ? rawPayload.utterance.slice(0, 240) : null;
+    const summary = `Lead "${lead.lead.displayName}" (trạng thái ${lead.lead.status}) có ${openWorkCount} việc nội bộ đang mở (${overdueWorkCount} quá hạn).`;
+    return this.wrap(
+      'lead_context_snapshot', ctx.workspaceId, dateRange, ['PilotLoopService'], true, summary,
+      {
+        leadId: lead.lead.id, displayName: lead.lead.displayName, status: lead.lead.status,
+        ownerUserId: lead.ownerUserId ?? null, openWorkCount, overdueWorkCount,
+        hasHandoff: Boolean(lead.handoff), latestUtterance,
+      },
+      [{ sourceId: `lead:${lead.lead.id}`, title: `Lead: ${lead.lead.displayName}`, excerpt: summary, href: `/leads/${lead.lead.id}` }],
+    );
+  }
+
+  private async queryOverdueWorkQueue(
+    actor: AuthContext | null,
+    input: Readonly<Record<string, unknown>>,
+    dateRange: SemanticDateRange,
+  ): Promise<SemanticQueryResult> {
+    const ctx = this.authorize(actor, OPERATOR_AND_SALES);
+    const limit = typeof input.limit === 'number' && Number.isFinite(input.limit) ? Math.min(20, Math.max(1, Math.floor(input.limit))) : 10;
+    const nowIso = this.clock().toISOString();
+    const leads = await this.loadAuthorizedLeads(ctx, 25);
+    const items: Array<{ readonly leadId: string; readonly displayName: string; readonly status: string; readonly overdueCount: number; readonly openInternalCount: number }> = [];
+    for (const state of leads) {
+      if (state.lead.status === 'Won' || state.lead.status === 'Lost') continue;
+      const overdueCount = state.workItems.filter(
+        (w) => w.responsibleParty === 'internal' && (w.status === 'open' || w.status === 'accepted') && typeof w.dueAt === 'string' && w.dueAt < nowIso,
+      ).length;
+      const openInternalCount = state.workItems.filter(
+        (w) => w.responsibleParty === 'internal' && ['open', 'accepted', 'proposed'].includes(w.status),
+      ).length;
+      if (overdueCount > 0 || openInternalCount === 0) {
+        items.push(Object.freeze({ leadId: state.lead.id, displayName: state.lead.displayName, status: state.lead.status, overdueCount, openInternalCount }));
+      }
+      if (items.length >= limit) break;
+    }
+    const summary = items.length > 0
+      ? `Có ${items.length} Lead cần ưu tiên xử lý trong hàng đợi (${items.filter((i) => i.overdueCount > 0).length} có việc quá hạn).`
+      : 'Hiện không có Lead nào quá hạn hoặc bỏ trống công việc theo dõi nội bộ.';
+    return this.wrap(
+      'overdue_work_queue', ctx.workspaceId, dateRange, ['PilotLoopStore'], true, summary,
+      { totalPriorityLeads: items.length, items: Object.freeze(items) },
+      items.map((u) => ({
+        sourceId: `lead:${u.leadId}`,
+        title: `Lead: ${u.displayName}`,
+        excerpt: `Trạng thái ${u.status} · ${u.overdueCount > 0 ? `${u.overdueCount} việc quá hạn` : 'Chưa có việc theo dõi nội bộ'}`,
+        href: `/leads/${u.leadId}`,
+      })),
+    );
+  }
+
+  private async queryKnowledgeCoverageSummary(actor: AuthContext | null, dateRange: SemanticDateRange): Promise<SemanticQueryResult> {
+    const ctx = this.authorize(actor, ALL_ROLES);
+    if ((ctx.role === 'admin' || ctx.role === 'manager') && this.deps.knowledge?.listDocuments) {
+      try {
+        const docs = await this.deps.knowledge.listDocuments(ctx, { limit: 100, includeExpired: true });
+        const nowMs = this.clock().getTime();
+        const approved = docs.items.filter((d) => d.status === 'active' && d.approvalStatus === 'approved' && (!d.effectiveUntil || Date.parse(d.effectiveUntil) > nowMs)).length;
+        const draft = docs.items.filter((d) => d.status === 'active' && d.approvalStatus === 'draft').length;
+        const expired = docs.items.filter((d) => d.status === 'active' && d.effectiveUntil && Date.parse(d.effectiveUntil) <= nowMs).length;
+        const summary = `Kho tri thức có ${approved} tài liệu đã phê duyệt hiệu lực, ${draft} bản nháp chờ duyệt và ${expired} tài liệu hết hạn.`;
+        return this.wrap(
+          'knowledge_coverage_summary', ctx.workspaceId, dateRange, ['KnowledgeService'], true, summary,
+          { enabled: true, totalDocuments: docs.items.length, approvedActive: approved, draftPendingApproval: draft, expired },
+          [{ sourceId: `kb:coverage:${ctx.workspaceId}`, title: 'Độ phủ Kho tri thức', excerpt: summary, href: '/knowledge' }],
+        );
+      } catch (err) {
+        if (!(err instanceof KnowledgeError && err.code === 'KNOWLEDGE_DISABLED')) throw err;
+      }
+    }
+    const summary = 'Kho tri thức chỉ trả về các tài liệu đã phê duyệt theo đúng phạm vi vai trò; độ đầy đủ tri thức là UNKNOWN.';
+    return this.wrap(
+      'knowledge_coverage_summary', ctx.workspaceId, dateRange, ['KnowledgeService'], false, summary,
+      { enabled: Boolean(this.deps.knowledge), scopedRole: ctx.role, detailRestricted: true },
+      [{ sourceId: `kb:coverage:${ctx.workspaceId}`, title: 'Kho tri thức', excerpt: summary, href: '/knowledge' }],
+    );
+  }
+
+  private async queryAdsPerformanceSummary(actor: AuthContext | null, dateRange: SemanticDateRange): Promise<SemanticQueryResult> {
+    const ctx = this.authorize(actor, ALL_ROLES);
+    const summary = `Báo cáo hiệu suất quảng cáo Meta Ads, TikTok Ads và Google Ads giai đoạn ${dateRange.from}..${dateRange.to} được tổng hợp chỉ đọc theo từng tài khoản và tiền tệ gốc (không cộng gộp khác tiền tệ; độ đầy đủ UNKNOWN).`;
+    return this.wrap(
+      'ads_performance_summary', ctx.workspaceId, dateRange, ['AdsReportingSurface'], false, summary,
+      { platformsSupported: Object.freeze(['meta-ads', 'tiktok-ads', 'google-ads']), readOnlyOnly: true, attributionCompleteness: 'UNKNOWN' },
+      [{ sourceId: 'surface:ads-reporting', title: 'Quảng cáo & Chiến dịch (Ads Intelligence)', excerpt: 'Dữ liệu chỉ đọc đồng bộ từ các tài khoản quảng cáo đã kích hoạt (bảo toàn chiến dịch 0 chi tiêu và chỉ số null trung thực).', href: '/ads' }],
+      'MULTI_CURRENCY_UNAGGREGATED',
+    );
+  }
+
+  private async queryAgentOpsSummary(actor: AuthContext | null, dateRange: SemanticDateRange): Promise<SemanticQueryResult> {
+    const ctx = this.authorize(actor, OPERATOR_AND_SALES);
+    const metrics = this.deps.agentRuntime ? await this.deps.agentRuntime.getAgentOpsMetrics(ctx) : null;
+    const rules = (ctx.role === 'admin' || ctx.role === 'manager') && this.deps.automation?.getRules
+      ? await this.deps.automation.getRules(ctx) : null;
+    const actions = (ctx.role === 'admin' || ctx.role === 'manager') && this.deps.automation?.listActions
+      ? await this.deps.automation.listActions(ctx, { status: 'open', limit: 25 }) : null;
+    const killSwitchActive = Boolean(metrics?.killSwitchActive || rules?.killSwitchActive);
+    const summary = `Vận hành AI & Tự động hóa: ${metrics ? `${metrics.completedRuns}/${metrics.totalRuns} lượt chạy hoàn tất` : 'chưa ghi nhận lượt chạy'}, ${actions ? `${actions.items.length} hành động tự động hóa đang mở` : 'phạm vi Sales'}, Kill-Switch ${killSwitchActive ? 'ĐANG BẬT' : 'đang tắt'}.`;
+    return this.wrap(
+      'agent_ops_summary', ctx.workspaceId, dateRange,
+      [...(metrics ? ['DurableAgentRuntimeService'] : []), ...(rules ? ['WorkflowAutomationService'] : ['CommercialSemanticLayerService'])],
+      Boolean(metrics || rules), summary,
+      {
+        totalRuns: metrics?.totalRuns ?? 0, completedRuns: metrics?.completedRuns ?? 0,
+        failedRuns: metrics?.failedRuns ?? 0, openGovernedActionsCount: actions?.items.length ?? null,
+        killSwitchActive,
+      },
+      [{ sourceId: `ops:agent-summary:${ctx.workspaceId}`, title: 'Vận hành AI & Tự động hóa', excerpt: summary, href: '/ai-center' }],
+    );
+  }
+}

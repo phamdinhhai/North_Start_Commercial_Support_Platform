@@ -18,9 +18,19 @@ import { OidcAuthenticator, type OidcDecision } from './oidc-authenticator';
 import { loadOidcConfig, resolveAuthMode } from './oidc-config';
 import { OidcTokenVerifier } from './oidc-token-verifier';
 import { VerifiedContextRegistry } from './verified-context-registry';
-import { BROWSER_SESSION, type BrowserSessionPort, type BrowserSessionStore } from '../../ports/browser-session';
+import {
+  BROWSER_SESSION,
+  BROWSER_SESSION_IDENTITY_RESOLVER,
+  type BrowserSessionIdentityResolver,
+  type BrowserSessionPort,
+  type BrowserSessionStore,
+} from '../../ports/browser-session';
 import { BrowserSessionService } from './browser-session.service';
 import { loadBrowserSessionConfig } from './browser-session-config';
+import {
+  InMemoryBrowserSessionIdentityResolver,
+  PgBrowserSessionIdentityResolver,
+} from './pg-browser-session-identity.resolver';
 import { PgBrowserSessionStore, resolveBrowserSessionEncryptionKey } from './pg-browser-session.store';
 
 /**
@@ -99,16 +109,30 @@ export function earlyReply(decision: OidcDecision): { status: number; body: Reco
       useFactory: (auth: OidcAuthenticator | null): VerifiedIdentityResolver | null => auth,
     },
     {
+      provide: BROWSER_SESSION_IDENTITY_RESOLVER,
+      inject: [PostgresService, MEMBERSHIP_STORE],
+      useFactory: (db: PostgresService, memberships: MembershipStore): BrowserSessionIdentityResolver | null => {
+        if (resolveAuthMode() !== 'oidc') return null;
+        return resolvePilotStoreMode() === 'postgres'
+          ? new PgBrowserSessionIdentityResolver(db)
+          : new InMemoryBrowserSessionIdentityResolver(memberships);
+      },
+    },
+    {
       provide: BROWSER_SESSION,
-      inject: [OIDC_AUTHENTICATOR, PostgresService],
-      useFactory: (auth: OidcAuthenticator | null, db: PostgresService) => {
+      inject: [OIDC_AUTHENTICATOR, PostgresService, BROWSER_SESSION_IDENTITY_RESOLVER],
+      useFactory: (
+        auth: OidcAuthenticator | null,
+        db: PostgresService,
+        identityResolver: BrowserSessionIdentityResolver | null,
+      ) => {
         const config = loadBrowserSessionConfig();
         let store: BrowserSessionStore | null = null;
         if (config && auth && resolvePilotStoreMode() === 'postgres') {
           const key = resolveBrowserSessionEncryptionKey();
           if (key) store = new PgBrowserSessionStore(db, key);
         }
-        return new BrowserSessionService(config, auth, undefined, Date.now, store);
+        return new BrowserSessionService(config, auth, undefined, Date.now, store, identityResolver);
       },
     },
   ],
@@ -118,6 +142,7 @@ export function earlyReply(decision: OidcDecision): { status: number; body: Reco
     MEMBERSHIP_ADMIN_CONFIG,
     WORKSPACE_INVITATION_STORE,
     VERIFIED_IDENTITY_RESOLVER,
+    BROWSER_SESSION_IDENTITY_RESOLVER,
     BROWSER_SESSION,
   ],
 })

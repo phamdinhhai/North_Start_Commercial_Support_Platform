@@ -10,6 +10,7 @@ import { PostgresModule } from '../infra/postgres/postgres.module';
 import { PostgresService, resolvePilotStoreMode } from '../infra/postgres/postgres.service';
 import { RbacService } from '../infra/rbac/rbac.service';
 import { createRevenueContinuityStore } from '../infra/revenue/pg-revenue-continuity.store';
+import { NATIVE_CRM_STORE, type NativeCrmStore } from '../ports/native-crm';
 import { PILOT_STORE, type PilotLoopStore } from '../ports/pilot-loop.store';
 import { SYNTHETIC_PILOT_MODE } from '../ports/pilot-mode';
 import { LEAD_ACCESS_POLICY, type LeadAccessPolicy } from '../ports/rbac';
@@ -19,6 +20,7 @@ import {
   type RevenueContinuityStore,
 } from '../ports/revenue-continuity';
 import { PilotLoopModule } from './pilot-loop.module';
+import { NativeCrmModule } from './native-crm.module';
 
 /**
  * Self-contained NestJS module for Closed-Loop Revenue Continuity,
@@ -32,7 +34,7 @@ import { PilotLoopModule } from './pilot-loop.module';
  *   only for local/test/sandbox runs.
  */
 @Module({
-  imports: [PostgresModule, PilotLoopModule],
+  imports: [PostgresModule, PilotLoopModule, NativeCrmModule],
   controllers: [RevenueContinuityController],
   providers: [
     RbacService,
@@ -55,9 +57,9 @@ import { PilotLoopModule } from './pilot-loop.module';
     },
     {
       provide: REVENUE_CONTINUITY_STORE,
-      inject: [PostgresService],
-      useFactory: (db: PostgresService): RevenueContinuityStore =>
-        createRevenueContinuityStore(db, process.env),
+      inject: [PostgresService, NATIVE_CRM_STORE],
+      useFactory: (db: PostgresService, crm: NativeCrmStore): RevenueContinuityStore =>
+        createRevenueContinuityStore(db, process.env, crm),
     },
     {
       provide: RevenueContinuityService,

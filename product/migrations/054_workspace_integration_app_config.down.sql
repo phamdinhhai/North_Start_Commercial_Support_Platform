@@ -1,0 +1,2 @@
+DROP TABLE oauth_mcp_pending_state;
+DROP TABLE workspace_integration_app_config;

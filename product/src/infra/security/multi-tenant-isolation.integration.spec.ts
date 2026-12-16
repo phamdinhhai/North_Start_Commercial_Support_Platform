@@ -89,6 +89,14 @@ suite('Multi-Tenant Workspace Isolation PostgreSQL integration (Wave 3 + Wave 4 
       customFieldValues: {},
       actorId: actorA,
     });
+    await crmStore.linkCustomerLead({
+      workspaceId: wsA,
+      customerId: customerA.customer.id,
+      leadId: leadAId,
+      reason: 'Tenant isolation fixture association',
+      evidenceRef: 'tenant-isolation-fixture',
+      actorId: actorA,
+    });
 
     expect(await crmStore.getWorkspaceProfile(wsB)).toBeNull();
     expect(await crmStore.listCatalog(wsB)).toEqual([]);

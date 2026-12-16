@@ -203,4 +203,87 @@ describe('application/attention/ConversationAttentionService — policy & valida
       svc.listLeadObligations(salesOwnerCtx, LEAD_EFF, { asOfIso: '2026-04-31T00:00:00Z' }),
     ).rejects.toMatchObject({ code: 'INPUT_INVALID', status: 400 });
   });
+
+  it('§22: accepts optional breachWarningElapsedSeconds, preserves legacy payloads, and rejects invalid values (400/422)', async () => {
+    const store = makePolicyMockStore();
+    const capturedInputs: unknown[] = [];
+    store.configurePolicy = vi.fn().mockImplementation(async (_ctx, input) => {
+      capturedInputs.push(input);
+      return {
+        snapshotId: 'snap-exact',
+        policyId: 'pol-exact',
+        workspaceId: WS,
+        policyRevision: (input.expectedRevision ?? 0) + 1,
+        enabled: input.enabled,
+        clockMode: input.clockMode,
+        revisionStrategy: input.revisionStrategy,
+        dstAmbiguityPolicy: input.dstAmbiguityPolicy,
+        archivePolicy: input.archivePolicy,
+        nextResponseMode: input.nextResponseMode,
+        firstResponseTargetSeconds: input.firstResponseTargetSeconds,
+        nextResponseTargetSeconds: input.nextResponseTargetSeconds,
+        breachWarningRatioPercent: input.breachWarningRatioPercent,
+        breachWarningElapsedSeconds: input.breachWarningElapsedSeconds ?? null,
+        ianaTimezone: input.ianaTimezone,
+        weeklySchedule: input.weeklySchedule,
+        holidayOverrides: input.holidayOverrides,
+      };
+    });
+    const svc = new ConversationAttentionService(
+      store,
+      vi.fn().mockResolvedValue(true),
+      makeDigester(),
+      { hasTimezone: vi.fn().mockResolvedValue(true) },
+      true,
+    );
+
+    // Exact 600s warning on 900s SLA succeeds
+    const exact = await svc.configurePolicy(adminCtx, {
+      ...validPolicyBody,
+      firstResponseTargetSeconds: 900,
+      breachWarningRatioPercent: 67,
+      breachWarningElapsedSeconds: 600,
+    });
+    expect(exact.breachWarningElapsedSeconds).toBe(600);
+
+    // Explicit null and legacy omission both succeed
+    const cleared = await svc.configurePolicy(adminCtx, {
+      ...validPolicyBody,
+      firstResponseTargetSeconds: 900,
+      breachWarningElapsedSeconds: null,
+    });
+    expect(cleared.breachWarningElapsedSeconds).toBeNull();
+    const legacy = await svc.configurePolicy(adminCtx, validPolicyBody);
+    expect(legacy.breachWarningElapsedSeconds).toBeNull();
+    expect(capturedInputs).toHaveLength(3);
+
+    // Non-number type and unknown keys rejected with 400 INPUT_INVALID
+    await expect(
+      svc.configurePolicy(adminCtx, { ...validPolicyBody, breachWarningElapsedSeconds: '600' }),
+    ).rejects.toMatchObject({ code: 'INPUT_INVALID', status: 400 });
+    await expect(
+      svc.configurePolicy(adminCtx, { ...validPolicyBody, breachWarningElapsedSeconds: 600, unexpectedKey: true }),
+    ).rejects.toMatchObject({ code: 'INPUT_INVALID', status: 400 });
+
+    // Boundary & non-integer values rejected with 422 POLICY_UNKNOWN
+    for (const bad of [0, -1, 600.5, 900, 1200]) {
+      await expect(
+        svc.configurePolicy(adminCtx, {
+          ...validPolicyBody,
+          firstResponseTargetSeconds: 900,
+          breachWarningElapsedSeconds: bad,
+        }),
+      ).rejects.toMatchObject({ code: 'POLICY_UNKNOWN', status: 422 });
+    }
+    // Must also be strictly below nextResponseTargetSeconds when nextResponseTargetSeconds < firstResponseTargetSeconds
+    await expect(
+      svc.configurePolicy(adminCtx, {
+        ...validPolicyBody,
+        firstResponseTargetSeconds: 900,
+        nextResponseMode: 'after_each_human_reply',
+        nextResponseTargetSeconds: 600,
+        breachWarningElapsedSeconds: 600,
+      }),
+    ).rejects.toMatchObject({ code: 'POLICY_UNKNOWN', status: 422 });
+  });
 });

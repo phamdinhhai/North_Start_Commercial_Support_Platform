@@ -9,7 +9,7 @@ import type {
   DistributionProposalStatus,
   FairnessStrategy,
 } from '../../domain/distribution/distribution.types';
-import { DEFAULT_DISTRIBUTION_FEATURE_CONFIG } from '../../domain/distribution/distribution.types';
+import { DEFAULT_DISTRIBUTION_FEATURE_CONFIG, distributionEnabledForWorkspace } from '../../domain/distribution/distribution.types';
 import type { DistributionPersistenceStore } from '../../ports/distribution';
 import type { LeadAccessPolicy } from '../../ports/rbac';
 import type { PilotLoopStore } from '../../ports/pilot-loop.store';
@@ -229,7 +229,7 @@ export class DistributionReadService {
   }
 
   private assertEnabledAndAuthenticated(ctx: AuthContext): void {
-    if (!this.config.enabled) {
+    if (!distributionEnabledForWorkspace(this.config, ctx?.workspaceId)) {
       throw new DistributionReadError('DISTRIBUTION_DISABLED', 404);
     }
     if (

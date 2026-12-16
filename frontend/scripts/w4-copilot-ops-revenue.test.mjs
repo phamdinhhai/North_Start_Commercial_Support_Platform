@@ -56,9 +56,10 @@ test('Operations Center routes, sidebar RBAC, and Distribution/Attention/Automat
   const slaTab = readFileSync(resolve(root, 'src/modules/operations/AttentionSlaTab.tsx'), 'utf8');
   const autoTab = readFileSync(resolve(root, 'src/modules/operations/WorkflowAutomationTab.tsx'), 'utf8');
 
+  const nav = readFileSync(resolve(root, 'src/design-system/navigation.ts'), 'utf8');
   assert.match(app, /<Route path="\/operations" element=\{<OperationsCenterPage \/>\} \/>/);
-  assert.match(layout, /\['\/operations',\s*'Điều hành & SLA'/);
-  assert.match(layout, /to !== '\/operations' \|\| canManage/);
+  assert.match(layout, /getVisibleNavGroups\(resolveNavCapabilities/);
+  assert.match(nav, /to:\s*'\/operations'[\s\S]*label:\s*'Điều hành & SLA'[\s\S]*isVisible:\s*isManagerOrAdmin/);
 
   assert.match(opsPage, /NorthStartPermissionProvider\.canManage\(session\)/);
   assert.match(opsPage, /DistributionCenterTab/);
