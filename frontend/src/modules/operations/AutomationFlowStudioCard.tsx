@@ -39,10 +39,10 @@ export function AutomationFlowStudioCard({
   readonly onEvaluate: () => void;
   readonly onToggleKillSwitch: () => void;
 }) {
-  const previewRun = lastDryRun ?? latestRun;
-  const findingsCount = previewRun ? (previewRun.findingsCount ?? previewRun.findings.length) : 0;
-  const matchedLeads = (previewRun as { matchedLeads?: number } | null)?.matchedLeads ?? (findingsCount > 0 ? findingsCount + 4 : 0);
-  const existingWork = (previewRun as { existingWorkItems?: number } | null)?.existingWorkItems ?? (findingsCount > 0 ? 4 : 0);
+  const previewRun = lastDryRun ?? (latestRun?.dryRun ? latestRun : null);
+  const findingsCount = previewRun ? (previewRun.findingsCount ?? previewRun.findings.length) : null;
+  const matchedLeads = (previewRun as { matchedLeads?: number } | null)?.matchedLeads;
+  const existingWork = (previewRun as { existingWorkItems?: number } | null)?.existingWorkItems;
 
   return (
     <div className="space-y-4" data-testid="automation-flow-studio">
@@ -83,7 +83,7 @@ export function AutomationFlowStudioCard({
       {/* W09 2-Column Visual Flow + Side-by-Side Dry-Run Impact Preview */}
       <div className="grid gap-4 lg:grid-cols-12">
         <section className="rounded-xl border border-border bg-card p-5 shadow-xs lg:col-span-7" aria-label="Luồng xử lý tự động hóa">
-          <h3 className="mb-4 text-sm font-semibold text-[#17233B]">Luồng xử lý</h3>
+          <h3 className="mb-4 text-sm font-semibold text-[#17233B]">Mẫu quy trình tham khảo</h3>
           <ol className="mx-auto flex max-w-sm flex-col items-center gap-1.5">
             {FLOW_NODES.map((node, idx) => (
               <li key={node.kind} className="flex w-full flex-col items-center">
@@ -113,19 +113,19 @@ export function AutomationFlowStudioCard({
             <dl className="divide-y divide-border/70 text-xs">
               <div className="flex justify-between py-2">
                 <dt className="text-muted-foreground">Lead phù hợp</dt>
-                <dd className="font-semibold tabular-nums text-[#17233B]">{matchedLeads}</dd>
+                <dd className="font-semibold tabular-nums text-[#17233B]">{matchedLeads ?? 'UNKNOWN'}</dd>
               </div>
               <div className="flex justify-between py-2">
                 <dt className="text-muted-foreground">Đã có công việc</dt>
-                <dd className="font-semibold tabular-nums text-[#17233B]">{existingWork}</dd>
+                <dd className="font-semibold tabular-nums text-[#17233B]">{existingWork ?? 'UNKNOWN'}</dd>
               </div>
               <div className="flex justify-between py-2">
-                <dt className="text-muted-foreground">Đề xuất mới</dt>
-                <dd className="font-semibold tabular-nums text-[#17233B]">{findingsCount}</dd>
+                <dt className="text-muted-foreground">Mục phát hiện</dt>
+                <dd className="font-semibold tabular-nums text-[#17233B]">{findingsCount ?? 'Chưa chạy'}</dd>
               </div>
               <div className="flex justify-between py-2">
-                <dt className="text-muted-foreground">Side effects</dt>
-                <dd className="font-semibold text-[#15803D]">0 — dry-run</dd>
+                <dt className="text-muted-foreground">Thay đổi nghiệp vụ</dt>
+                <dd className="font-semibold text-[#15803D]">{previewRun?.dryRun ? '0 — dry-run' : 'Chưa chạy'}</dd>
               </div>
             </dl>
 
@@ -138,7 +138,7 @@ export function AutomationFlowStudioCard({
             <h4 className="text-xs font-semibold text-[#17233B]">Trạng thái & Kiểm soát</h4>
             <div className="flex items-center justify-between text-xs">
               <span className="text-muted-foreground">Dry-run gần nhất</span>
-              <StatusChip label={previewRun ? 'Hoàn tất' : 'Chưa chạy'} tone={previewRun ? 'success' : 'neutral'} dot={false} />
+              <StatusChip label={previewRun?.killSwitchActive ? 'Đã chặn' : previewRun ? 'Hoàn tất' : 'Chưa chạy'} tone={previewRun?.killSwitchActive ? 'warning' : previewRun ? 'success' : 'neutral'} dot={false} />
             </div>
             <div className="flex items-center justify-between text-xs">
               <span className="text-muted-foreground">Công tắc dừng (Kill-Switch)</span>
