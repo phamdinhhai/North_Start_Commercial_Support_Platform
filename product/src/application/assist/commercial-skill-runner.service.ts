@@ -21,6 +21,7 @@ import {
   type EvidenceSufficiencyStatus,
 } from './evidence-sufficiency-gate';
 import { validateGeneratedOutput } from './output-claim-validator';
+import { safeEvidenceExcerpt } from './safe-evidence-excerpt';
 
 export interface CommercialSkillCitation {
   readonly sourceId: string; readonly title: string; readonly excerpt: string; readonly href: string;
@@ -304,8 +305,17 @@ export class CommercialSkillRunnerService {
 
     const citations: CommercialSkillCitation[] = gate.accepted.map((doc) => ({
       sourceId: `kb:${doc.documentId}:r${doc.revisionNumber}`, title: doc.title,
-      excerpt: doc.snippet.slice(0, 240), href: '/knowledge',
-    }));
+      excerpt: safeEvidenceExcerpt(doc.title, doc.snippet, query), href: '/knowledge',
+    })).filter(citation => citation.excerpt);
+    if (citations.length === 0) {
+      return {
+        status: 'abstained' as const,
+        sufficiencyStatus: 'INSUFFICIENT_EVIDENCE' as const,
+        summary: 'Không tìm thấy đoạn trích đủ căn cứ để trả lời câu hỏi này.',
+        artifact: { matchedDocumentsCount: 0 },
+        citations,
+      };
+    }
     const candidateAnswer = `Căn cứ tài liệu đã phê duyệt trong Kho tri thức:\n` + citations.map((c, i) => `[${i + 1}] ${c.title}: ${c.excerpt}`).join('\n');
     const validation = validateGeneratedOutput({ outputText: candidateAnswer, sources: citations, userQuery: query });
     if (!validation.passed) {

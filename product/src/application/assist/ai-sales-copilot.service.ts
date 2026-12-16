@@ -16,6 +16,7 @@ import { DefaultInMemoryCopilotCorrectionStore, parseCorrectionPayload, tryModel
 import type { AiModelGatewayService } from './ai-model-gateway.service';
 import { evaluateEvidenceSufficiency, stripPromptInjectionClauses, type EvidenceSufficiencyStatus } from './evidence-sufficiency-gate';
 import { validateGeneratedOutput, type OutputValidationResult } from './output-claim-validator';
+import { safeEvidenceExcerpt } from './safe-evidence-excerpt';
 import { getCopilotPhrasing, type CopilotPhrasingTemplate, type CopilotProfileFamily } from './copilot-phrasing';
 import {
   COURSE_RULES, PHONE_RE, detectGoal, detectLevel, detectObjections, detectSchedule, excerptOf, findSignal,
@@ -312,8 +313,8 @@ export class AiSalesCopilotService {
         const matched = sufficiencyStatus === 'SUFFICIENT_APPROVED' ? gate.accepted : [];
         sources = Object.freeze(matched.map((hit) => ({
           documentId: hit.documentId, revisionNumber: hit.revisionNumber, title: hit.title,
-          excerpt: hit.snippet.slice(0, 400), href: `/v1/knowledge/documents/${encodeURIComponent(hit.documentId)}`,
-        })));
+          excerpt: safeEvidenceExcerpt(hit.title, hit.snippet, latestCustomer.text, 400), href: `/v1/knowledge/documents/${encodeURIComponent(hit.documentId)}`,
+        })).filter(source => source.excerpt));
         if (sources.length > 0) {
           const candidateDraft = phrasing.draftIntro +
             sources.map((src, idx) => `[${idx + 1}] ${src.title}: ${src.excerpt}`).join('\n\n') +
