@@ -42,6 +42,22 @@
     "operationalSha": "0d569fa48481953ce134e389aacb0a96907ac968",
     "evidenceEntry": "../GR03/00-OWNER-START-HERE.md",
     "releaseDecision": "HOLD",
+    "integratedCandidate": {
+      "branch": "candidate/gr03-pdx-integrated",
+      "sha": "65d3a6d08b3fb834b8a8f6a9bff0d9deff3e5f9d",
+      "remote": "origin/candidate/gr03-pdx-integrated",
+      "mainAnchor": "4c9b5ebd1bfd9ee6c903732fe309821ef2a66091",
+      "pdxAnchor": "c7976e5c428d79b545ffed17485bfd12adcc3520",
+      "migrationHead": "070_copilot_thread_history",
+      "runtimeMigrationHead": "069_external_v2_account_first_connections",
+      "frontendContractTests": "119/119 PASS",
+      "frontendBuild": "PASS",
+      "pgGate": "PENDING_FINAL_RERUN_AFTER_PRIOR_GOOGLE_ADS_SCHEDULER_TIMEOUT",
+      "hostedCi": "49818212354 IN_PROGRESS",
+      "releaseStatus": "HOLD",
+      "controlledPilot": "HOLD",
+      "publicProduction": "NO-GO"
+    },
     "observations": [
       {
         "id": "GR03-ADS-01",
