@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>North Start — PDX Wave 2 Interaction-Level Vision Acceptance</title>
+  <style>
+    body { font-family: Inter, system-ui, sans-serif; background:#F5F7FB; color:#17233B; margin:0; padding:24px; }
+    .wrap { max-width:1480px; margin:0 auto; }
+    header, .card { background:#fff; border:1px solid #E2E8F0; border-radius:12px; padding:18px 22px; margin-bottom:18px; }
+    h1 { margin:0 0 6px; font-size:22px; } h2 { margin:0; font-size:16px; }
+    .meta { color:#52627A; font-size:12px; margin:6px 0 0; }
+    .head { display:flex; justify-content:space-between; align-items:center; gap:12px; margin-bottom:12px; }
+    .badge { font-size:11px; font-weight:700; padding:4px 10px; border-radius:999px; }
+    .pass { background:#ECFDF5; color:#15803D; } .fail { background:#FEF2F2; color:#B91C1C; }
+    .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(320px,1fr)); gap:12px; }
+    figure { margin:0; border:1px solid #E2E8F0; border-radius:10px; overflow:hidden; background:#F8FAFC; }
+    figcaption { padding:6px 10px; font-size:11px; font-weight:600; background:#fff; border-bottom:1px solid #E2E8F0; }
+    img { width:100%; height:auto; display:block; }
+    video { width:100%; max-width:960px; border-radius:10px; border:1px solid #E2E8F0; }
+    .links { margin-top:10px; display:flex; gap:10px; flex-wrap:wrap; font-size:12px; }
+    .links a { color:#2457D6; font-weight:600; text-decoration:none; padding:6px 10px; background:#EEF4FF; border-radius:8px; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <h1>North Start — PDX Wave 2 Interaction-Level Vision Acceptance</h1>
+      <p class="meta">Branch: <code>candidate/pdx-ui-excellence</code> · Candidate SHA: <code>472e1aa66cb2c0ded4b8a395d6648167488a6ac5</code> · Node v22.21.0 · Browser 158.0.8127.109 · Mode: <code>synthetic_isolated_loopback</code> · Copilot Persistence: <code>interim_session_storage</code></p>
+      <p class="meta">Passed Journeys: <strong>7/7</strong> · Console Errors: <strong>0</strong> · Captured UTC: 2026-12-16T11:37:29.277Z</p>
+      <div class="links">
+        <a href="visual-index.html">← Static Before/After Visual Index</a>
+        <a href="videos/pdx-interactions-walkthrough.webm">▶ Interaction Walkthrough Video (WebM)</a>
+        <a href="traces/pdx-interactions-journey.zip">📦 Interaction Playwright Trace (.zip)</a>
+        <a href="manifest-interactions.json">manifest-interactions.json</a>
+      </div>
+    </header>
+    <section class="card">
+      <h2>Interactive Multi-Journey Recording (1366×768)</h2>
+      <div style="margin-top:10px"><video controls src="videos/pdx-interactions-walkthrough.webm"></video></div>
+    </section>
+    
+    <section class="card">
+      <div class="head">
+        <div><h2>J-C360 — Customer 360 Record Workspace + Tabs + W1 Commerce Dialog + Back</h2></div>
+        <span class="badge pass">PASS</span>
+      </div>
+      <div class="grid">
+        <figure><figcaption>J1-01-c360-overview__1366x768.png</figcaption><a href="interactions/J1-01-c360-overview__1366x768.png" target="_blank"><img src="interactions/J1-01-c360-overview__1366x768.png" alt="J-C360" loading="lazy" /></a></figure><figure><figcaption>J1-02-c360-commerce-tab__1366x768.png</figcaption><a href="interactions/J1-02-c360-commerce-tab__1366x768.png" target="_blank"><img src="interactions/J1-02-c360-commerce-tab__1366x768.png" alt="J-C360" loading="lazy" /></a></figure><figure><figcaption>J1-03-c360-quote-dialog__1366x768.png</figcaption><a href="interactions/J1-03-c360-quote-dialog__1366x768.png" target="_blank"><img src="interactions/J1-03-c360-quote-dialog__1366x768.png" alt="J-C360" loading="lazy" /></a></figure>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="head">
+        <div><h2>J-SALES — Sales Workbench Kanban (Stage Totals + Rotting Tint) ↔ Reusable EnterpriseDataGrid (Sort + Compact)</h2></div>
+        <span class="badge pass">PASS</span>
+      </div>
+      <div class="grid">
+        <figure><figcaption>J2-01-pipeline-kanban-rotting__1366x768.png</figcaption><a href="interactions/J2-01-pipeline-kanban-rotting__1366x768.png" target="_blank"><img src="interactions/J2-01-pipeline-kanban-rotting__1366x768.png" alt="J-SALES" loading="lazy" /></a></figure><figure><figcaption>J2-02-pipeline-datagrid-compact-sorted__1366x768.png</figcaption><a href="interactions/J2-02-pipeline-datagrid-compact-sorted__1366x768.png" target="_blank"><img src="interactions/J2-02-pipeline-datagrid-compact-sorted__1366x768.png" alt="J-SALES" loading="lazy" /></a></figure>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="head">
+        <div><h2>J-LEAD-PEEK — Lead Grid Stage Strip + Pancake/Attio Side Peek Drawer + Escape Close</h2></div>
+        <span class="badge pass">PASS</span>
+      </div>
+      <div class="grid">
+        <figure><figcaption>J3-01-lead-side-peek-drawer__1366x768.png</figcaption><a href="interactions/J3-01-lead-side-peek-drawer__1366x768.png" target="_blank"><img src="interactions/J3-01-lead-side-peek-drawer__1366x768.png" alt="J-LEAD-PEEK" loading="lazy" /></a></figure>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="head">
+        <div><h2>J-COPILOT-RECOVERY — Copilot 503 Error → Retry Recovery → Interim Reload Persistence → Escape Focus Return</h2></div>
+        <span class="badge pass">PASS</span>
+      </div>
+      <div class="grid">
+        <figure><figcaption>J4-01-copilot-503-error__1366x768.png</figcaption><a href="interactions/J4-01-copilot-503-error__1366x768.png" target="_blank"><img src="interactions/J4-01-copilot-503-error__1366x768.png" alt="J-COPILOT-RECOVERY" loading="lazy" /></a></figure><figure><figcaption>J4-02-copilot-recovered__1366x768.png</figcaption><a href="interactions/J4-02-copilot-recovered__1366x768.png" target="_blank"><img src="interactions/J4-02-copilot-recovered__1366x768.png" alt="J-COPILOT-RECOVERY" loading="lazy" /></a></figure>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="head">
+        <div><h2>J-KEYBOARD-INBOX-RECOVERY — Keyboard Ctrl+K Navigation + Inbox 403 Fail-Closed Clearing + Recovery</h2></div>
+        <span class="badge pass">PASS</span>
+      </div>
+      <div class="grid">
+        <figure><figcaption>J5-01-ctrl-k-palette__1366x768.png</figcaption><a href="interactions/J5-01-ctrl-k-palette__1366x768.png" target="_blank"><img src="interactions/J5-01-ctrl-k-palette__1366x768.png" alt="J-KEYBOARD-INBOX-RECOVERY" loading="lazy" /></a></figure><figure><figcaption>J5-02-inbox-403-fail-closed__1366x768.png</figcaption><a href="interactions/J5-02-inbox-403-fail-closed__1366x768.png" target="_blank"><img src="interactions/J5-02-inbox-403-fail-closed__1366x768.png" alt="J-KEYBOARD-INBOX-RECOVERY" loading="lazy" /></a></figure><figure><figcaption>J5-03-inbox-recovered__1366x768.png</figcaption><a href="interactions/J5-03-inbox-recovered__1366x768.png" target="_blank"><img src="interactions/J5-03-inbox-recovered__1366x768.png" alt="J-KEYBOARD-INBOX-RECOVERY" loading="lazy" /></a></figure>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="head">
+        <div><h2>J-MOBILE-AI — Mobile 390×844 AI Workspace Active Thread Above Fold + Thread Switcher Toggle</h2></div>
+        <span class="badge pass">PASS</span>
+      </div>
+      <div class="grid">
+        <figure><figcaption>J6-01-mobile-ai-workspace__390x844.png</figcaption><a href="interactions/J6-01-mobile-ai-workspace__390x844.png" target="_blank"><img src="interactions/J6-01-mobile-ai-workspace__390x844.png" alt="J-MOBILE-AI" loading="lazy" /></a></figure><figure><figcaption>J6-02-mobile-ai-threads-open__390x844.png</figcaption><a href="interactions/J6-02-mobile-ai-threads-open__390x844.png" target="_blank"><img src="interactions/J6-02-mobile-ai-threads-open__390x844.png" alt="J-MOBILE-AI" loading="lazy" /></a></figure>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="head">
+        <div><h2>J-A11Y-REFLOW — 200% Zoom Reflow (683×384) + DOM Accessibility Audit (Landmarks, Skip Link, Named Controls)</h2></div>
+        <span class="badge pass">PASS</span>
+      </div>
+      <div class="grid">
+        <figure><figcaption>J7-01-reflow-200pct-overview__683x384.png</figcaption><a href="interactions/J7-01-reflow-200pct-overview__683x384.png" target="_blank"><img src="interactions/J7-01-reflow-200pct-overview__683x384.png" alt="J-A11Y-REFLOW" loading="lazy" /></a></figure>
+      </div>
+    </section>
+  </div>
+</body>
+</html>

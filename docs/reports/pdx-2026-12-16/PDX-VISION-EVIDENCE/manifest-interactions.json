@@ -1,0 +1,96 @@
+{
+  "environment": {
+    "candidateBranch": "candidate/pdx-ui-excellence",
+    "candidateSha": "472e1aa66cb2c0ded4b8a395d6648167488a6ac5",
+    "workingTreeDirty": true,
+    "capturedAtUtc": "2026-12-16T11:37:29.277Z",
+    "nodeVersion": "v22.21.0",
+    "browserVersion": "158.0.8127.109",
+    "fixtureMode": "synthetic_isolated_loopback",
+    "copilotPersistenceKind": "interim_session_storage"
+  },
+  "summary": {
+    "totalJourneys": 7,
+    "passedJourneys": 7,
+    "consoleErrors": [],
+    "a11yAudit": {
+      "unnamedButtons": 0,
+      "positiveTabIndex": 0,
+      "hasMain": true,
+      "hasSkipLink": true
+    }
+  },
+  "video": "videos/pdx-interactions-walkthrough.webm",
+  "trace": "traces/pdx-interactions-journey.zip",
+  "journeys": [
+    {
+      "id": "J-C360",
+      "title": "Customer 360 Record Workspace + Tabs + W1 Commerce Dialog + Back",
+      "passed": true,
+      "screenshots": [
+        "interactions/J1-01-c360-overview__1366x768.png",
+        "interactions/J1-02-c360-commerce-tab__1366x768.png",
+        "interactions/J1-03-c360-quote-dialog__1366x768.png"
+      ]
+    },
+    {
+      "id": "J-SALES",
+      "title": "Sales Workbench Kanban (Stage Totals + Rotting Tint) ↔ Reusable EnterpriseDataGrid (Sort + Compact)",
+      "passed": true,
+      "screenshots": [
+        "interactions/J2-01-pipeline-kanban-rotting__1366x768.png",
+        "interactions/J2-02-pipeline-datagrid-compact-sorted__1366x768.png"
+      ]
+    },
+    {
+      "id": "J-LEAD-PEEK",
+      "title": "Lead Grid Stage Strip + Pancake/Attio Side Peek Drawer + Escape Close",
+      "passed": true,
+      "screenshots": [
+        "interactions/J3-01-lead-side-peek-drawer__1366x768.png"
+      ]
+    },
+    {
+      "id": "J-COPILOT-RECOVERY",
+      "title": "Copilot 503 Error → Retry Recovery → Interim Reload Persistence → Escape Focus Return",
+      "passed": true,
+      "screenshots": [
+        "interactions/J4-01-copilot-503-error__1366x768.png",
+        "interactions/J4-02-copilot-recovered__1366x768.png"
+      ]
+    },
+    {
+      "id": "J-KEYBOARD-INBOX-RECOVERY",
+      "title": "Keyboard Ctrl+K Navigation + Inbox 403 Fail-Closed Clearing + Recovery",
+      "passed": true,
+      "screenshots": [
+        "interactions/J5-01-ctrl-k-palette__1366x768.png",
+        "interactions/J5-02-inbox-403-fail-closed__1366x768.png",
+        "interactions/J5-03-inbox-recovered__1366x768.png"
+      ]
+    },
+    {
+      "id": "J-MOBILE-AI",
+      "title": "Mobile 390×844 AI Workspace Active Thread Above Fold + Thread Switcher Toggle",
+      "passed": true,
+      "screenshots": [
+        "interactions/J6-01-mobile-ai-workspace__390x844.png",
+        "interactions/J6-02-mobile-ai-threads-open__390x844.png"
+      ]
+    },
+    {
+      "id": "J-A11Y-REFLOW",
+      "title": "200% Zoom Reflow (683×384) + DOM Accessibility Audit (Landmarks, Skip Link, Named Controls)",
+      "passed": true,
+      "a11yAudit": {
+        "unnamedButtons": 0,
+        "positiveTabIndex": 0,
+        "hasMain": true,
+        "hasSkipLink": true
+      },
+      "screenshots": [
+        "interactions/J7-01-reflow-200pct-overview__683x384.png"
+      ]
+    }
+  ]
+}
