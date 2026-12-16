@@ -20,9 +20,9 @@
         "id": "H3-AI-01",
         "scope": "Copilot comparison answered with Lead data; deterministic route and skill mislabeled",
         "severity": "P0-Product",
-        "status": "WRONG_DOMAIN_AND_EXECUTION_ATTRIBUTION_RETESTED_METRIC_ANSWER_OPEN",
-        "successor": "2da6915791b7370b85b12bf1d2e7c754a177162c",
-        "residuals": ["reload drops visible history", "F12 accepts documents unrelated to the requested payment method", "current hosted quality unverified"]
+        "status": "WRONG_DOMAIN_AND_EXECUTION_ATTRIBUTION_RETESTED_PAYMENT_METHOD_PATCHED_IN_ASSEMBLED_SOURCE_METRIC_ANSWER_OPEN",
+        "successor": "bcafb13",
+        "residuals": ["reload drops visible history", "independent 150-case citation/expiry/conflict gate remains failed on 6fccf46 and successor rerun pending", "current hosted quality unverified"]
       },
       {
         "id": "GR03-DATA-01",
@@ -37,7 +37,8 @@
         "severity": "P0-Product",
         "scope": "Normal OIDC entry for two active memberships returns raw LOGIN_MEMBERSHIP_REQUIRED",
         "baseline": "6fccf46b6fdb04b47643b5a1fa670940319276aa",
-        "status": "REPRODUCED_SYNTH_E2E"
+        "status": "FIXED_FOCUSED_AUTH_TESTS_BROWSER_RETEST_PENDING",
+        "successor": "0434b8fe7af7d29c19548cba3e37365d88bf9748"
       }
     ]
   },
