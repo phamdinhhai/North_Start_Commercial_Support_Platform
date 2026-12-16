@@ -9,12 +9,12 @@ import { northStart, useSession } from '@/providers/north-start';
 import {
   buildAdsReportingCsv,
   computeRowCtr,
-  filterReportingRows,
+  resolveRowSpendAmount,
   formatCurrencyAmount,
   formatIntegerMetric,
   listReportingAccounts,
   reportingProviders,
-  summarizeReportingRows,
+
   type AdsReportingRow,
   type ReportingAccountOption,
   type ReportingFilters,
@@ -23,19 +23,17 @@ import {
 
 export { reportingProviders, type ReportingAccountOption, type ReportingFilters, type ReportingProvider };
 
-interface ServerAdsSummary {
-  readonly scope?: 'full' | 'loaded';
-  readonly totalRows?: number;
-  readonly totalSpendVnd?: number | null;
-  readonly totalImpressions?: number | null;
-  readonly totalClicks?: number | null;
-  readonly totalLeads?: number | null;
-  readonly cplVnd?: number | null;
-  readonly completeness?: string;
-  readonly coverage?: ReadonlyArray<{ readonly provider: string; readonly label: string; readonly status: string; readonly statusLabel: string }>;
-  readonly dailySeries?: ReadonlyArray<{ readonly date: string; readonly meta: number; readonly tiktok: number }>;
+type AdsMetric = number | 'UNKNOWN';
+interface MetricBucket {
+  provider: ReportingProvider; currency: string; timezone: string; period: string;
+  queryShape: string; units: string; level: string; spend: AdsMetric; impressions: AdsMetric; clicks: AdsMetric;
 }
-
+interface ServerAdsSummary {
+  scope: 'full'; totalRows: number; buckets: MetricBucket[];
+  dailyBuckets: Array<MetricBucket & { date: string }>;
+  completeness: string; latestObservedAt: string | null;
+  accounts: Array<{ id: string; provider: ReportingProvider }>;
+}
 type ReportingState =
   | { status: 'error' }
   | {
@@ -48,11 +46,6 @@ type ReportingState =
 type ReportingPage = { items: AdsReportingRow[]; nextCursor?: string | null; summary?: ServerAdsSummary };
 const missing = 'Chưa có dữ liệu';
 
-function formatCompactVnd(amount: number): string {
-  if (amount >= 1_000_000) return `${(amount / 1_000_000).toFixed(1).replace('.', ',')} triệu`;
-  return `${formatIntegerMetric(amount)} đ`;
-}
-
 export function DurableAdsReporting({
   filters,
   accountFilter = '',
@@ -64,7 +57,11 @@ export function DurableAdsReporting({
   readonly searchKeyword?: string;
   readonly onAccountsDiscovered?: (accounts: readonly ReportingAccountOption[]) => void;
 }) {
-  const query = new URLSearchParams({ ...filters }).toString();
+  const query = new URLSearchParams({
+    ...filters, summary: 'full',
+    ...(accountFilter ? { advertiserScope: accountFilter } : {}),
+    ...(searchKeyword.trim() ? { campaignSearch: searchKeyword.trim() } : {}),
+  }).toString();
   const path = query ? `/v1/ads/reporting?${query}` : '/v1/ads/reporting';
   const { generation } = useSession();
   return (
@@ -72,8 +69,6 @@ export function DurableAdsReporting({
       key={`${generation}:${path}`}
       path={path}
       filtered={Boolean(query || accountFilter || searchKeyword.trim())}
-      accountFilter={accountFilter}
-      searchKeyword={searchKeyword}
       onAccountsDiscovered={onAccountsDiscovered}
     />
   );
@@ -82,20 +77,18 @@ export function DurableAdsReporting({
 function ReportingRequest({
   path,
   filtered,
-  accountFilter,
-  searchKeyword,
   onAccountsDiscovered,
 }: {
   readonly path: string;
   readonly filtered: boolean;
-  readonly accountFilter: string;
-  readonly searchKeyword: string;
   readonly onAccountsDiscovered?: (accounts: readonly ReportingAccountOption[]) => void;
 }) {
   const [attempt, setAttempt] = useState(0);
   const [state, setState] = useState<ReportingState>();
   const [loadingMore, setLoadingMore] = useState(false);
   const [loadMoreError, setLoadMoreError] = useState(false);
+  const [exportStatus, setExportStatus] = useState<'idle' | 'loading' | 'failed'>('idle');
+  const exportRequest = useRef<AbortController | null>(null);
   const pageRequest = useRef<AbortController | null>(null);
 
   useEffect(() => {
@@ -104,7 +97,9 @@ function ReportingRequest({
       if (!Array.isArray(data.items)) throw new Error('INVALID_REPORTING_RESPONSE');
       if (!controller.signal.aborted) {
         setState({ status: 'ready', rows: data.items, nextCursor: data.nextCursor ?? null, serverSummary: data.summary });
-        onAccountsDiscovered?.(listReportingAccounts(data.items));
+        onAccountsDiscovered?.(data.summary?.accounts?.map(a => ({
+          ...a, label: reportingProviders[a.provider] + ' · ' + a.id,
+        })) ?? listReportingAccounts(data.items));
       }
     }).catch(() => {
       if (!controller.signal.aborted) setState({ status: 'error' });
@@ -112,15 +107,20 @@ function ReportingRequest({
     return () => {
       controller.abort();
       pageRequest.current?.abort();
+      exportRequest.current?.abort();
     };
   }, [attempt, path, onAccountsDiscovered]);
 
-  const visibleRows = useMemo(
-    () => (state?.status === 'ready' ? filterReportingRows(state.rows, { accountId: accountFilter, keyword: searchKeyword }) : []),
-    [state, accountFilter, searchKeyword],
-  );
-  const loadedSummary = useMemo(() => summarizeReportingRows(visibleRows), [visibleRows]);
-  const serverSummary = state?.status === 'ready' && !accountFilter && !searchKeyword.trim() ? state.serverSummary : undefined;
+  const visibleRows = state?.status === 'ready' ? state.rows : [];
+  const serverSummary = state?.status === 'ready' ? state.serverSummary : undefined;
+  const [bucketIndex, setBucketIndex] = useState(0);
+  const bucket = serverSummary?.buckets?.[bucketIndex];
+  const daily = useMemo(() => (serverSummary?.dailyBuckets ?? [])
+    .filter(d => bucket && d.provider === bucket.provider && d.currency === bucket.currency &&
+      d.units === bucket.units && d.timezone === bucket.timezone && d.queryShape === bucket.queryShape &&
+      d.level === bucket.level && d.period === bucket.period)
+    .sort((a,b) => a.date.localeCompare(b.date)), [serverSummary, bucket]);
+  const chartAvailable = daily.length > 0 && daily.every(d => typeof d.spend === 'number');
 
   async function loadMore() {
     if (state?.status !== 'ready' || !state.nextCursor || pageRequest.current) return;
@@ -138,7 +138,7 @@ function ReportingRequest({
       if (!Array.isArray(page.items)) throw new Error('INVALID_REPORTING_RESPONSE');
       const rows = [...state.rows, ...page.items];
       setState({ status: 'ready', rows, nextCursor: page.nextCursor ?? null, serverSummary: page.summary ?? state.serverSummary });
-      onAccountsDiscovered?.(listReportingAccounts(rows));
+      if (!state.serverSummary) onAccountsDiscovered?.(listReportingAccounts(rows));
     } catch {
       if (!controller.signal.aborted) setLoadMoreError(true);
     } finally {
@@ -152,9 +152,36 @@ function ReportingRequest({
     setAttempt(n => n + 1);
   }
 
-  function exportCsv() {
-    if (visibleRows.length === 0) return;
-    const csv = buildAdsReportingCsv(visibleRows);
+  async function exportCsv() {
+    if (state?.status !== 'ready' || exportRequest.current) return;
+    const controller = new AbortController();
+    exportRequest.current = controller;
+    setExportStatus('loading');
+    try {
+      const rows: AdsReportingRow[] = [];
+      const seen = new Set<string>();
+      const base = new URL(path, window.location.origin);
+      base.searchParams.delete('summary');
+      let cursor: string | null = null;
+      do {
+        if (cursor) base.searchParams.set('after', cursor);
+        const page: ReportingPage = await northStart.request(base.pathname + base.search, { signal: controller.signal });
+        if (controller.signal.aborted) return;
+        rows.push(...page.items);
+        cursor = page.nextCursor ?? null;
+        if (cursor && (!page.items.length || seen.has(cursor))) throw new Error('INVALID_REPORTING_CURSOR');
+        if (cursor) seen.add(cursor);
+      } while (cursor);
+      download(buildAdsReportingCsv(rows));
+      setExportStatus('idle');
+    } catch {
+      if (!controller.signal.aborted) setExportStatus('failed');
+    } finally {
+      exportRequest.current = null;
+    }
+  }
+
+  function download(csv: string) {
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
@@ -166,33 +193,12 @@ function ReportingRequest({
     URL.revokeObjectURL(url);
   }
 
-  const impressionsDisplay = serverSummary?.totalImpressions ?? loadedSummary.totalImpressions;
-  const leadsDisplay = typeof serverSummary?.totalLeads === 'number' ? serverSummary.totalLeads : null;
-  const cplDisplay = typeof serverSummary?.cplVnd === 'number' ? serverSummary.cplVnd : null;
-
-  const dailySeries = serverSummary?.dailySeries ?? [];
-  const coverageItems: CoverageItem[] = serverSummary?.coverage?.length
-    ? serverSummary.coverage.map((c) => ({
-        key: c.provider,
-        label: c.label,
-        statusLabel: c.statusLabel,
-        tone: c.status === 'reconciled' ? 'success' : 'warning',
-      }))
-    : [
-        {
-          key: 'scope',
-          label: 'Phạm vi bản ghi',
-          statusLabel: state?.status === 'ready' && state.nextCursor ? 'Một phần (còn trang)' : 'Theo bản ghi đã tải',
-          tone: state?.status === 'ready' && state.nextCursor ? 'warning' : 'neutral',
-        },
-        {
-          key: 'completeness',
-          label: 'Đối soát nguồn',
-          statusLabel: serverSummary?.completeness ?? 'UNKNOWN',
-          tone: 'warning',
-        },
-      ];
-
+  const ctr = bucket && typeof bucket.clicks === 'number' && typeof bucket.impressions === 'number' && bucket.impressions > 0
+    ? (100 * bucket.clicks / bucket.impressions).toFixed(2) + '%' : missing;
+  const coverageItems: CoverageItem[] = [
+    { key: 'scope', label: 'Bản ghi trong phạm vi lọc', statusLabel: String(serverSummary?.totalRows ?? missing), tone: 'neutral' },
+    { key: 'coverage', label: 'Độ phủ so với nguồn', statusLabel: 'Chưa xác định', tone: 'warning' },
+  ];
   return (
     <div className="space-y-4" data-testid="ads-reporting">
       {!state && (
@@ -220,84 +226,33 @@ function ReportingRequest({
 
       {state?.status === 'ready' && visibleRows.length > 0 && (
         <>
-          {/* W06 Top 4 Full-Scope KPI Cards */}
+          {serverSummary?.buckets?.length ? <label className="block text-sm">Phạm vi chỉ số
+            <select className="ml-2 max-w-full rounded border px-2 py-1" value={bucketIndex} onChange={e => setBucketIndex(Number(e.target.value))}>
+              {serverSummary.buckets.map((b, i) => <option key={i} value={i}>
+                {reportingProviders[b.provider]} · {b.currency} · {b.timezone} · {b.queryShape} · {b.level} · {b.period} · {b.units}
+              </option>)}
+            </select>
+          </label> : null}
           <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4" data-testid="ads-kpi-strip">
-            <div className="rounded-xl border border-border bg-card p-4 shadow-xs" data-testid="ads-kpi-spend">
-              <p className="text-xs font-medium text-muted-foreground">Chi phí</p>
-              {typeof serverSummary?.totalSpendVnd === 'number' ? (
-                <p className="mt-1.5 text-2xl font-bold tracking-tight tabular-nums text-[#17233B]">
-                  {formatCompactVnd(serverSummary.totalSpendVnd)}
-                </p>
-              ) : loadedSummary.spendByCurrency.length === 0 ? (
-                <p className="mt-1.5 text-sm font-semibold text-muted-foreground">{missing}</p>
-              ) : (
-                <div className="mt-1.5 space-y-0.5">
-                  {loadedSummary.spendByCurrency.map((entry) => (
-                    <p key={entry.currency} className="text-xl font-bold tracking-tight tabular-nums text-[#17233B]">
-                      {formatCurrencyAmount(entry.amount, entry.currency)}
-                    </p>
-                  ))}
-                </div>
-              )}
-              <p className="mt-1 text-xs text-muted-foreground">
-                {serverSummary?.scope === 'full' ? 'VND · toàn phạm vi kỳ đã chọn' : 'Theo tiền tệ gốc · không cộng gộp'}
-              </p>
-            </div>
-
-            <div className="rounded-xl border border-border bg-card p-4 shadow-xs">
-              <p className="text-xs font-medium text-muted-foreground">Lượt hiển thị</p>
-              <p className="mt-1.5 text-2xl font-bold tracking-tight tabular-nums text-[#17233B]">
-                {impressionsDisplay !== null ? formatIntegerMetric(impressionsDisplay) : missing}
-              </p>
-              <p className="mt-1 text-xs text-muted-foreground">Theo dữ liệu nguồn đồng bộ</p>
-            </div>
-
-            <div className="rounded-xl border border-border bg-card p-4 shadow-xs">
-              <p className="text-xs font-medium text-muted-foreground">{leadsDisplay !== null ? 'Lead' : 'Lượt nhấp'}</p>
-              <p className="mt-1.5 text-2xl font-bold tracking-tight tabular-nums text-[#17233B]">
-                {leadsDisplay !== null
-                  ? formatIntegerMetric(leadsDisplay)
-                  : loadedSummary.totalClicks !== null
-                    ? formatIntegerMetric(loadedSummary.totalClicks)
-                    : missing}
-              </p>
-              <p className="mt-1 text-xs text-muted-foreground">
-                {leadsDisplay !== null ? 'Theo định nghĩa nền tảng nguồn' : 'Tổng lượt nhấp đã đồng bộ'}
-              </p>
-            </div>
-
-            <div className="rounded-xl border border-border bg-card p-4 shadow-xs">
-              <p className="text-xs font-medium text-muted-foreground">{cplDisplay !== null ? 'CPL' : 'Tỷ lệ nhấp (CTR)'}</p>
-              <p className="mt-1.5 text-2xl font-bold tracking-tight tabular-nums text-[#17233B]">
-                {cplDisplay !== null
-                  ? `${formatIntegerMetric(cplDisplay)} đ`
-                  : loadedSummary.ctrPercent !== null
-                    ? `${loadedSummary.ctrPercent.toFixed(2)}%`
-                    : `${missing} (UNKNOWN)`}
-              </p>
-              <p className="mt-1 text-xs text-muted-foreground">
-                {cplDisplay !== null ? 'Chi phí / Lead theo nguồn' : 'Không nội suy khi thiếu mẫu số'}
-              </p>
-            </div>
+            {[
+              ['Chi phí', typeof bucket?.spend === 'number' ? formatCurrencyAmount(bucket.spend, bucket.currency) : missing],
+              ['Lượt hiển thị', typeof bucket?.impressions === 'number' ? formatIntegerMetric(bucket.impressions) : missing],
+              ['Lượt nhấp', typeof bucket?.clicks === 'number' ? formatIntegerMetric(bucket.clicks) : missing],
+              ['Tỷ lệ nhấp (CTR)', ctr],
+            ].map(([label, value], i) => <div className="rounded-xl border border-border bg-card p-4 shadow-xs" key={label} data-testid={i === 0 ? 'ads-kpi-spend' : undefined}>
+              <p className="text-xs text-muted-foreground">{label}</p><p className="mt-1 text-xl font-semibold tabular-nums">{value}</p>
+            </div>)}
           </div>
-
           {/* W06 Middle 2-Column Analytics Row: Daily Trend Chart + Data Coverage & Embedded AI Analysis */}
           <div className="grid gap-4 lg:grid-cols-12">
             <section className="rounded-xl border border-border bg-card p-4 shadow-xs lg:col-span-7">
               <div className="mb-3 flex items-center justify-between gap-2">
                 <h2 className="text-base font-semibold text-[#17233B]">Hiệu suất theo ngày</h2>
-                <span className="text-xs text-muted-foreground">Meta & TikTok</span>
+                <span className="text-xs text-muted-foreground">Chi phí · {bucket?.currency}</span>
               </div>
               <SparkLineChart
-                labels={dailySeries.map((d) => d.date)}
-                series={
-                  dailySeries.length > 0
-                    ? [
-                        { key: 'meta', label: 'Meta', color: '#2457D6', values: dailySeries.map((d) => d.meta) },
-                        { key: 'tiktok', label: 'TikTok', color: '#0D9488', values: dailySeries.map((d) => d.tiktok) },
-                      ]
-                    : []
-                }
+                labels={daily.map(d => d.date)}
+                series={chartAvailable && bucket ? [{ key: 'spend', label: 'Chi phí (' + bucket.currency + ')', color: '#2457D6', values: daily.map(d => Number(d.spend)) }] : []}
                 ariaLabel="Biểu đồ hiệu suất quảng cáo theo ngày"
                 footnote={serverSummary?.completeness === 'PARTIAL' ? 'một số nguồn đang đối soát' : 'nguồn quảng cáo chỉ đọc'}
               />
@@ -310,9 +265,7 @@ function ReportingRequest({
                 {
                   key: 'period',
                   label: 'Cập nhật gần nhất',
-                  statusLabel: loadedSummary.latestObservedAt
-                    ? loadedSummary.latestObservedAt.slice(0, 16).replace('T', ' ')
-                    : loadedSummary.latestPeriodEnd ?? 'UNKNOWN',
+                  statusLabel: serverSummary?.latestObservedAt?.slice(0, 16).replace('T', ' ') ?? missing,
                 },
               ]}
               footer={
@@ -338,11 +291,11 @@ function ReportingRequest({
                   </span>
                   <span className="inline-flex items-center gap-1 rounded-full border border-border bg-muted/40 px-2 py-0.5">
                     <Clock className="size-3.5" aria-hidden="true" />
-                    {loadedSummary.latestPeriodEnd ? `Kỳ mới nhất: ${loadedSummary.latestPeriodEnd}` : 'Độ mới: UNKNOWN'}
+                    {serverSummary?.latestObservedAt?.slice(0, 10) ?? 'Độ mới chưa xác định'}
                   </span>
                   <span data-testid="ads-reporting-scope" className="text-xs text-muted-foreground">
                     {serverSummary?.scope === 'full'
-                      ? `Tổng hợp toàn phạm vi (${serverSummary.totalRows ?? state.rows.length} chiến dịch).`
+                      ? `Tổng hợp toàn phạm vi (${serverSummary.totalRows ?? state.rows.length} bản ghi).`
                       : `Hiển thị ${visibleRows.length}/${state.rows.length} bản ghi đã tải.${state.nextCursor ? ' Còn bản ghi chưa tải.' : ''}`}
                   </span>
                 </div>
@@ -352,15 +305,16 @@ function ReportingRequest({
                 variant="outline"
                 size="sm"
                 className="h-8 text-xs"
-                disabled={visibleRows.length === 0}
+                disabled={visibleRows.length === 0 || exportStatus === 'loading'}
                 onClick={exportCsv}
                 data-testid="ads-export-csv-btn"
               >
                 <Download className="mr-1.5 size-3.5" aria-hidden="true" />
-                Xuất toàn phạm vi (CSV)
+                {exportStatus === 'loading' ? 'Đang xuất…' : 'Xuất toàn phạm vi (CSV)'}
               </Button>
             </div>
 
+            {exportStatus === 'failed' && <p role="alert">Xuất chưa hoàn tất. Hãy thử lại.</p>}
             <div className="overflow-x-auto rounded-lg border border-border" role="region" aria-label="Bảng số liệu chiến dịch" tabIndex={0}>
               <table className="w-full min-w-[780px] text-left text-sm">
                 <thead className="bg-muted/40 text-xs text-muted-foreground">
@@ -373,11 +327,9 @@ function ReportingRequest({
                 <tbody className="divide-y divide-border/70">
                   {visibleRows.map(row => {
                     const ctr = computeRowCtr(row);
-                    const spendVal = row.latestMetrics.spend ?? row.latestMetrics.costMicros ?? row.latestMetrics.cost_micros;
-                    const spendDisplay = typeof spendVal === 'number'
-                      ? formatCurrencyAmount(spendVal, row.currency)
-                      : spendVal ?? missing;
-                    const reconciled = row.provider === 'meta-ads';
+                    const amount = resolveRowSpendAmount(row);
+                    const spendDisplay = amount === null ? missing : formatCurrencyAmount(amount, row.currency);
+                    const coverage = row.completeness === 'complete' ? 'Đủ theo nguồn' : row.completeness === 'partial' ? 'Một phần' : 'Chưa xác định';
                     return (
                       <tr key={row.id} className="hover:bg-muted/20">
                         <td className="px-3 py-3">
@@ -413,7 +365,7 @@ function ReportingRequest({
                           {spendDisplay}
                         </td>
                         <td className="px-3 py-3">
-                          <StatusChip label={reconciled ? 'Đã đối soát' : 'Chưa đủ'} tone={reconciled ? 'success' : 'warning'} dot={false} />
+                          <StatusChip label={coverage} tone={row.completeness === 'complete' ? 'success' : 'warning'} dot={false} />
                         </td>
                       </tr>
                     );

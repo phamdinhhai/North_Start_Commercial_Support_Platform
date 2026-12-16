@@ -263,6 +263,11 @@ export class PgAdsReportingStore implements AdsReportingStore, AdsReportingPageS
     if (options.provider) { values.push(options.provider); filters.push(`o.provider=$${values.length}`); }
     if (options.periodStart) { values.push(options.periodStart); filters.push(`o.period_start >= $${values.length}`); }
     if (options.periodEnd) { values.push(options.periodEnd); filters.push(`o.period_end <= $${values.length}`); }
+    if (options.advertiserScope) { values.push(options.advertiserScope); filters.push(`o.advertiser_scope=$${values.length}`); }
+    if (options.campaignSearch) {
+      values.push(options.campaignSearch);
+      filters.push(`strpos(lower(concat_ws(' ',o.dimensions->>'campaignName',o.native_resource_id)), lower($${values.length}::text)) > 0`);
+    }
     if (options.after) {
       values.push(options.after);
       filters.push(`(o.period_start,o.observed_at,o.id) < (

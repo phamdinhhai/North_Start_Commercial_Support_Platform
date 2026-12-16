@@ -38,4 +38,7 @@ export interface AdsReportingFilters {
   readonly provider?: AdsReportingProvider;
   readonly periodStart?: string;
   readonly periodEnd?: string;
+  /** Account and campaign filters are applied before pagination and totals. */
+  readonly advertiserScope?: string;
+  readonly campaignSearch?: string;
 }

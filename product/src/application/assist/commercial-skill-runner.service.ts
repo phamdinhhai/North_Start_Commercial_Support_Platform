@@ -344,8 +344,10 @@ export class CommercialSkillRunnerService {
     const surfaceRoute = readBoundedText(input.surfaceRoute, 128);
     if (surfaceRoute === '/ads' || isAdsReportTopic(topic)) {
       const ads = await this.deps.semanticLayer.query(actor, 'ads_performance_summary', input);
+      const observed = typeof ads.data.rowCount === 'number' && ads.data.rowCount > 0;
       return {
-        status: 'abstained' as const, sufficiencyStatus: 'INSUFFICIENT_EVIDENCE' as const,
+        status: observed ? 'executed' as const : 'abstained' as const,
+        sufficiencyStatus: observed ? 'SUFFICIENT_APPROVED' as const : 'INSUFFICIENT_EVIDENCE' as const,
         summary: ads.summary, artifact: { ...ads.data, currency: ads.currency, timezone: ads.timezone, dateRange: ads.dateRange, provenance: ads.provenance },
         citations: ads.citations,
       };

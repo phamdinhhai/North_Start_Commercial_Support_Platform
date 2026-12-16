@@ -1,3 +1,4 @@
+import { adsObservationSummary } from './ads-observation-summary';
 import type { LeadId } from '../../domain/lead/lead';
 import type { AuthContext, AuthRole } from '../../ports/auth';
 import { DurableAgentRuntimeError } from '../../ports/durable-agent-runtime';
@@ -10,7 +11,7 @@ import type { KnowledgeService } from '../knowledge/knowledge.service';
 import { canViewPilotLead, requirePilotLeadAccess } from '../pilot/lead-access';
 import type { PilotLoopService } from '../pilot/pilot-loop.service';
 import type { DurableAgentRuntimeService } from './durable-agent-runtime.service';
-import type { AdsReportingPageStore, AdsReportingProjection } from '../../ports/ads-reporting';
+import type { AdsReportingPageStore } from '../../ports/ads-reporting';
 
 export type SemanticMetricQueryId =
   | 'workspace_pipeline_summary'
@@ -318,47 +319,17 @@ export class CommercialSemanticLayerService {
   private async queryAdsPerformanceSummary(actor: AuthContext | null, dateRange: SemanticDateRange): Promise<SemanticQueryResult> {
     const ctx = this.authorize(actor, ALL_ROLES);
     if (this.deps.adsReporting) {
-      const rows: AdsReportingProjection[] = [];
-      let after: string | undefined;
-      for (let page = 0; page < 100; page += 1) {
-        const result = await this.deps.adsReporting.listPage(ctx.workspaceId, {
-          periodStart: dateRange.from,
-          periodEnd: dateRange.to,
-          limit: 100,
-          ...(after ? { after } : {}),
-        });
-        rows.push(...result.items);
-        if (!result.nextCursor || result.items.length === 0) break;
-        after = result.nextCursor;
-      }
-      const totals = new Map<string, { currency: string; units: string; timezone: string; queryShape: string; impressions: number | 'UNKNOWN'; clicks: number | 'UNKNOWN'; spend: number | 'UNKNOWN'; rows: number }>();
-      for (const row of rows) {
-        const key = [row.currency, row.units, row.accountTimezone, row.queryShape].join('|');
-        const bucket = totals.get(key) ?? {
-          currency: row.currency,
-          units: row.units,
-          timezone: row.accountTimezone,
-          queryShape: row.queryShape,
-          impressions: 0,
-          clicks: 0,
-          spend: 0,
-          rows: 0,
-        };
-        bucket.impressions = this.addMetric(bucket.impressions, row.latestMetrics.impressions);
-        bucket.clicks = this.addMetric(bucket.clicks, row.latestMetrics.clicks);
-        bucket.spend = this.addMetric(bucket.spend, row.latestMetrics.spend ?? row.latestMetrics.costMicros ?? row.latestMetrics.cost_micros);
-        bucket.rows += 1;
-        totals.set(row.currency, bucket);
-      }
-      const currencies = [...totals.values()];
-      const summary = rows.length > 0
-        ? `Đã đọc ${rows.length} bản ghi quảng cáo trong ${dateRange.from}–${dateRange.to}, tách riêng ${currencies.length} tiền tệ gốc. Độ đầy đủ nguồn vẫn UNKNOWN.`
-        : `Chưa có bản ghi quảng cáo trong ${dateRange.from}–${dateRange.to}. Độ đầy đủ nguồn UNKNOWN.`;
+      const result = await adsObservationSummary(this.deps.adsReporting, ctx.workspaceId, {
+        periodStart: dateRange.from, periodEnd: dateRange.to,
+      });
+      const amounts = result.buckets.map(b =>
+        `${b.provider} (${b.timezone}, ${b.queryShape}): ${b.spend} ${b.currency}, ${b.clicks} lượt nhấp`);
+      const summary = `${result.totalRows} bản ghi trong kỳ ${dateRange.from} – ${dateRange.to}. ${amounts.slice(0, 6).join('; ')}. Độ phủ nguồn chưa được đối soát.`;
       return this.wrap(
         'ads_performance_summary', ctx.workspaceId, dateRange, ['AdsReportingStore'], false, summary,
-        { rowCount: rows.length, currencies: Object.freeze(currencies), providers: Object.freeze([...new Set(rows.map(row => row.provider))]), completeness: 'UNKNOWN' },
-        rows.length > 0 ? [{ sourceId: `ads:reporting:${ctx.workspaceId}`, title: 'Báo cáo Quảng cáo', excerpt: summary, href: '/ads' }] : [],
-        currencies.length === 1 ? currencies[0].currency : 'MULTI_CURRENCY',
+        { rowCount: result.totalRows, currencies: result.buckets, completeness: 'UNKNOWN' },
+        result.totalRows ? [{ sourceId: `ads:reporting:${ctx.workspaceId}`, title: 'Báo cáo Quảng cáo', excerpt: summary, href: '/ads' }] : [],
+        result.buckets.length === 1 ? result.buckets[0].currency : 'MULTI_CURRENCY_UNAGGREGATED',
       );
     }
     const summary = 'Trợ lý chưa đọc được số liệu quảng cáo cho yêu cầu này. Mở Quảng cáo & Chiến dịch để kiểm tra tài khoản, kỳ báo cáo và tiền tệ.';
@@ -368,13 +339,6 @@ export class CommercialSemanticLayerService {
       [],
       'MULTI_CURRENCY_UNAGGREGATED',
     );
-  }
-
-  private addMetric(current: number | 'UNKNOWN', value: unknown): number | 'UNKNOWN' {
-    if (current === 'UNKNOWN') return current;
-    if (typeof value === 'number' && Number.isFinite(value)) return current + value;
-    if (typeof value === 'string' && value.trim() !== '' && Number.isFinite(Number(value))) return current + Number(value);
-    return 'UNKNOWN';
   }
 
   private async queryAgentOpsSummary(actor: AuthContext | null, dateRange: SemanticDateRange): Promise<SemanticQueryResult> {

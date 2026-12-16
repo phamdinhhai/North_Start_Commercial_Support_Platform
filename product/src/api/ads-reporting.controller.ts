@@ -1,3 +1,4 @@
+import { adsObservationSummary } from '../application/assist/ads-observation-summary';
 import { Controller, Get, Headers, HttpException, Inject, Query } from '@nestjs/common';
 import { AUTH_CONTEXT_RESOLVER, type AuthContextResolver } from '../ports/auth';
 import { ADS_REPORTING_STORE } from '../ports/ads-reporting-token';
@@ -31,8 +32,20 @@ export class AdsReportingController {
     if (after !== undefined && !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/iu.test(after)) {
       throw new HttpException({ code: 'INPUT_INVALID' }, 400);
     }
-    const filters = { ...(provider ? { provider } : {}), ...(query.periodStart ? { periodStart: query.periodStart } : {}), ...(query.periodEnd ? { periodEnd: query.periodEnd } : {}) };
+    if ([query.advertiserScope, query.campaignSearch].some(v => v !== undefined && typeof v !== 'string')) throw new HttpException({ code: 'INPUT_INVALID' }, 400);
+    const advertiserScope = query.advertiserScope?.trim();
+    const campaignSearch = query.campaignSearch?.trim();
+    if (advertiserScope && advertiserScope.length > 160) throw new HttpException({ code: 'INPUT_INVALID' }, 400);
+    if (campaignSearch && campaignSearch.length > 160) throw new HttpException({ code: 'INPUT_INVALID' }, 400);
+    const filters = {
+      ...(provider ? { provider } : {}),
+      ...(query.periodStart ? { periodStart: query.periodStart } : {}),
+      ...(query.periodEnd ? { periodEnd: query.periodEnd } : {}),
+      ...(advertiserScope ? { advertiserScope } : {}),
+      ...(campaignSearch ? { campaignSearch } : {}),
+    };
     const page = await this.store.listPage(ctx.workspaceId, { ...filters, limit, ...(after ? { after } : {}) });
-    return { ...page, attribution: 'UNKNOWN', revenue: 'UNKNOWN' };
+    const summary = query.summary === 'full' && !after ? await adsObservationSummary(this.store, ctx.workspaceId, filters) : undefined;
+    return { ...page, ...(summary ? { summary } : {}), attribution: 'UNKNOWN', revenue: 'UNKNOWN' };
   }
 }

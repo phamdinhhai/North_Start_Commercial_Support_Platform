@@ -17,6 +17,14 @@ describe('AdsReportingController', () => {
     await expect(controller.list({}, { limit: '101' })).rejects.toMatchObject({ status: 400 });
     await expect(controller.list({}, { after: 'bad' })).rejects.toMatchObject({ status: 400 });
   });
+  it('passes account and campaign scope before pagination', async () => {
+    await new AdsReportingController(auth, store as never).list({}, {
+      advertiserScope: 'act_1001', campaignSearch: 'IELTS', limit: '25',
+    });
+    expect(store.listPage).toHaveBeenLastCalledWith('ws-a', {
+      advertiserScope: 'act_1001', campaignSearch: 'IELTS', limit: 25,
+    });
+  });
   it('rejects invalid provider, non-calendar dates, and reversed date filters at the API boundary', async () => {
     await expect(new AdsReportingController(auth, store as never).list({}, { provider: 'facebook-ads' })).rejects.toMatchObject({ status: 400 });
     await expect(new AdsReportingController(auth, store as never).list({}, { periodEnd: 'bad' })).rejects.toMatchObject({ status: 400 });

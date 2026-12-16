@@ -34,7 +34,7 @@ export function AdsPage() {
 
   const handleAccountsDiscovered = useCallback((nextAccounts: readonly ReportingAccountOption[]) => {
     setAccounts(nextAccounts);
-    setAccountFilter((curr) => (curr && !nextAccounts.some((acc) => acc.id === curr) ? '' : curr));
+
   }, []);
 
   function applyFilters(event: FormEvent<HTMLFormElement>) {
@@ -147,7 +147,7 @@ export function AdsPage() {
             >
               <option value="">Tất cả tài khoản ({accounts.length})</option>
               {accounts.map((acc) => (
-                <option key={acc.id} value={acc.id}>{acc.label}</option>
+                <option key={acc.provider + acc.id} value={acc.provider + '/' + acc.id}>{acc.label}</option>
               ))}
             </select>
           </label>
@@ -207,8 +207,8 @@ export function AdsPage() {
       </form>
 
       <DurableAdsReporting
-        filters={filters}
-        accountFilter={accountFilter}
+        filters={accountFilter ? { ...filters, provider: accountFilter.split('/')[0] as ReportingProvider } : filters}
+        accountFilter={accountFilter.slice(accountFilter.indexOf('/') + 1)}
         searchKeyword={searchKeyword}
         onAccountsDiscovered={handleAccountsDiscovered}
       />
