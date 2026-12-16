@@ -1,6 +1,6 @@
-﻿# OWNER â€” GRAND REVIEW III START HERE
+﻿# OWNER — GRAND REVIEW III & POST-INTEGRATION START HERE
 
-Review timestamp: 2026-12-16 ICT. Frozen running build: 0d569fa48481953ce134e389aacb0a96907ac968. Latest integrated source candidate: 65d3a6d08b3fb834b8a8f6a9bff0d9deff3e5f9d. Historical visual retests remain tied to 6fccf46 and 2da6915. The exact successor is pushed to origin/candidate/gr03-pdx-integrated, but has no protected promotion. Running URL: http://127.0.0.1:3000/v1/app/. Running migration head is 069_external_v2_account_first_connections with 68 applied migrations. Candidate migration head is 070_copilot_thread_history. Public release is NO-GO.
+Review timestamp: 2026-12-16 ICT. Frozen running build: `0d569fa48481953ce134e389aacb0a96907ac968`. Latest 4/4 Hosted-CI-green integrated source candidate: `af275541c7bf84e4d5f4a7a404ca7d714ca654a6` (branch `origin/candidate/gr03-pdx-integrated`, Hosted CI run `49859095515` 4/4 SUCCESS). Historical visual retests remain preserved under `6fccf46` and `2da6915` (superseded; do NOT promote `6fccf46`). Running URL: http://127.0.0.1:3000/v1/app/. Running migration head is `069_external_v2_account_first_connections` (68 applied migrations). Candidate migration head is `070_copilot_thread_history` (69 migrations; real op-clone `069 → 070` backup/restore/rollback rehearsal PASS). Local promotion, Controlled Pilot, protected `main` merge, and Public Production remain HOLD / NO-GO pending explicit Owner decision.
 
 ## Verdict
 
@@ -8,7 +8,7 @@ North Start is a composed native CRM and governed operations product with usable
 
 - Owner can do today: sign in, use role-authorized workspaces, apply either Starter Kit in isolation, manage native Leads and Customers, run deterministic Copilot, approve Knowledge drafts, inspect WorkItems, create quotes and orders in an authorized test workspace, and review read-only Ads and Inbox records within current scope.
 - Owner cannot claim yet: a complete Meta to Lead to Customer to paid Order chain, complete TikTok or Pancake source coverage, model-backed quality, durable Copilot history after restart, or public-production readiness.
-- Immediate repair: the previous Ads page silently exposed 100 rows. Successor source retains cursor pagination and adds a typed Ads semantic summary that reads all authorized pages while preserving currency and UNKNOWN metric semantics. Visual evidence remains from 6fccf46 and has not been promoted to port 3000.
+- Immediate repair: the previous Ads page silently exposed 100 rows. Successor `af27554` replaces bounded/100-row aggregation with single-query PostgreSQL CTE `PgAdsReportingStore.summarize()` (verified across all 2,037 real live rows on a disposable operational clone with zero silent truncation, normalized currency, and `UNKNOWN` guards), plus explicit `bounded_partial` disclosure on fallback. Not yet promoted to port 3000.
 
 ## Live configured sources
 
@@ -25,16 +25,16 @@ Open visual-index.html first. It links 204 manifest steps from 27 runs, screensh
 
 ## AI and automation
 
-Offline regression remains regression evidence, not a fresh independent holdout. Exact Git-blob execution previously passed EVAL-02 72/72 and EVAL-04 160/160. The ordinary Windows working-tree run on 65d3a6d reports CRLF SHA mismatches before execution, so it is not claimed green. Fresh holdout-v2 evidence on the prior integrated candidate reached 100/150 strict passes with 50/150 forbidden-literal violations. The locked replay reported by the AI lane reached 150/150 after sanitization, but it must be rerun and independently locked against 65d3a6d before acceptance. No model or provider calls occurred. Server-side Copilot history is implemented in source and migration 070, but the restored runtime remains at migration 069 and durable retention/purge replay is pending.
+Windows/Linux CRLF locked-corpus verification is fixed without altering original corpus files or SHA-256 hashes: ordinary Windows working-tree runs pass `EVAL-02` 72/72 (`ddab4de4...`) and `EVAL-04` 160/160 (`022f4c4b...`). Independent QA against compiled `product/src` tree `bb551b4831e515747e893eb4110961fe6f606980` (`60d7987` === `af27554`) achieved: `holdout-v2` 150/150 (0 forbidden echoes), `holdout-v3` 173/180, exposed `holdout-v4` 160/180, and brand-new preregistered `holdout-v5` (locked SHA-256 `a01bcc9c...` before execution, zero post-lock tuning) **171/180 (95.0% overall)** — 55/58 (94.8%) strict useful-task/grounding, 65/71 (91.5%) abstention, 0/180 unauthorized disclosures, 0/43 5-field prompt-injection echoes, 0/180 unauthorized actions, with 9 concrete residuals logged. Zero paid LLM or external provider calls occurred. Server-side Copilot history (migration `070`) is hardened with `403` membership enforcement and verified in `GR02-H-03` backup/restore and operational-clone rollback rehearsal; restored runtime `:3000` remains at migration `069`.
 
-Automation and native commerce are meaningful on synthetic data. W2 Finance/AR and W3 Fulfillment/Customer Success remain gated by OD-07-W2 and OD-08.
+Automation dry-run now uses server-computed `dryRunImpact` with explicit Kill-Switch truthfulness and deduplicated NL draft findings. W2 Finance/AR and W3 Fulfillment/Customer Success remain gated by OD-07-W2 and OD-08.
 
 ## Owner decisions
 
-1. Name a clean live-commercial workspace and exact source scope if owner-live-commercial is the pilot target. Do not move or delete current demo data without an impact plan.
-2. Resolve OD-02B promotion hold and decide whether 6fccf46 may reach a non-production controlled runtime after exact artifact verification.
-3. Align model-backed inference authority and budget policy with the current runtime. Configuration alone is not acceptance.
-4. Ratify OD-07-W2, OD-08 and OD-10 only when scope and cohort details are ready.
+1. Name a clean live-commercial workspace (`owner-live-commercial` fresh adoption vs governed reclassification of `owner-demo-education-telesales`) before any operational data move. Do not mutate current operational data without an explicit approved plan.
+2. Review integrated candidate `af275541c7bf84e4d5f4a7a404ca7d714ca654a6` (4/4 Hosted CI `49859095515`, 069→070 clone rehearsal PASS, 7/7 clean-checkout PDX Vision Hub PASS, 9 deterministic AI residuals honestly retained) and decide whether to authorize controlled local promotion (OD-02C) or hold for closure of the 9 deterministic AI residuals. (Supersedes the obsolete `6fccf46` promotion option.)
+3. Decide whether to approve bounded OD-06 hosted model-backed benchmark authorization on fabricated data (budget cap, zero real PII, read-only).
+4. Ratify OD-02B (`main` merge), OD-07-W2, OD-08, and OD-10 only when scope and cohort details are ready.
 
 Everything else remains agent work. Owner sign-off is separate.
 

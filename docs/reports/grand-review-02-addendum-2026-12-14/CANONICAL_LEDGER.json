@@ -3,13 +3,15 @@
   "generatedAt": "2026-12-16T10:40:00Z",
   "timezone": "Asia/Ho_Chi_Minh",
   "pdxWorkstream": {
-    "branch": "candidate/pdx-ui-excellence",
+    "branch": "candidate/pdx-ui-excellence (integrated into candidate/gr03-pdx-integrated)",
     "baseAnchorSha": "96cb66f449a6fe3acdc929ad5f588bf58e3069ce",
     "acceptedCheckpointAnchorSha": "c7976e5c428d79b545ffed17485bfd12adcc3520",
-    "status": "WAVE2_INTERACTION_AND_A11Y_VERIFIED_SYNTHETIC_PENDING_MAIN_INTEGRATION",
+    "wave2SourceAnchorSha": "472e1aa66cb2c0ded4b8a395d6648167488a6ac5",
+    "wave2EvidenceAnchorSha": "6992d5c4ee77c0760da0e1aa81077829ccabf237",
+    "status": "INTEGRATED_WAVE2_VERIFIED_CLEAN_CHECKOUT_ON_AF27554_PENDING_OWNER_PROMOTION_DECISION",
     "promotionAuthorization": "HOLD_NOT_AUTHORIZED",
-    "integrationOwner": "Main Agent (semantic integration of GR03 + PDX into one unified candidate)",
-    "copilotPersistenceClassification": "INTERIM_CLIENT_SESSION_STORAGE_UX_ONLY_NOT_DURABLE_SERVER_HISTORY",
+    "integrationOwner": "Main Agent (semantic integration of GR03 + PDX into candidate/gr03-pdx-integrated)",
+    "copilotPersistenceClassification": "SERVER_SIDE_POSTGRES_070_IMPLEMENTED_AND_CI_VERIFIED_LOCAL_RUNTIME_REMAINS_069",
     "visualIndex": "../pdx-2026-12-16/PDX-VISION-EVIDENCE/visual-index.html",
     "interactionVisualIndex": "../pdx-2026-12-16/PDX-VISION-EVIDENCE/visual-index-interactions.html",
     "deliverables": [
@@ -44,18 +46,29 @@
     "releaseDecision": "HOLD",
     "integratedCandidate": {
       "branch": "candidate/gr03-pdx-integrated",
-      "sha": "65d3a6d08b3fb834b8a8f6a9bff0d9deff3e5f9d",
+      "sha": "af275541c7bf84e4d5f4a7a404ca7d714ca654a6",
+      "productTreeSha": "9eb0f91be8cfeaf1c980f7bdee87dee3962c672f",
+      "productSrcTreeSha": "bb551b4831e515747e893eb4110961fe6f606980",
+      "frontendTreeSha": "22534bba589d8024be6cf20fbbd8b810bf10c028",
       "remote": "origin/candidate/gr03-pdx-integrated",
       "mainAnchor": "4c9b5ebd1bfd9ee6c903732fe309821ef2a66091",
       "pdxAnchor": "c7976e5c428d79b545ffed17485bfd12adcc3520",
+      "pdxWave2SourceAnchor": "472e1aa66cb2c0ded4b8a395d6648167488a6ac5",
+      "pdxWave2EvidenceAnchor": "6992d5c4ee77c0760da0e1aa81077829ccabf237",
       "migrationHead": "070_copilot_thread_history",
+      "candidateMigrationsApplied": 69,
       "runtimeMigrationHead": "069_external_v2_account_first_connections",
+      "runtimeMigrationsApplied": 68,
       "frontendContractTests": "119/119 PASS",
-      "frontendBuild": "PASS",
-      "pgGate": "PENDING_FINAL_RERUN_AFTER_PRIOR_GOOGLE_ADS_SCHEDULER_TIMEOUT",
-      "hostedCi": "49818212354 IN_PROGRESS",
-      "releaseStatus": "HOLD",
+      "frontendBuild": "PASS (indexHtmlSha256=af0b5013bc00b10a9de0c76927a2a3a13106526177b63ee03d058a6f931f2559)",
+      "backendBuild": "PASS (migrationsManifestSha256=fa35eb64d362d242de41e5d3b3bedf58d94d20d82df64cf7b93d4956769156b7)",
+      "pgGate": "PASS (0 missing/skipped suites; pg-ads-sync 7/7 PASS; real op-clone 069->070 backup/restore/rollback PASS)",
+      "hostedCi": "49859095515 4/4 SUCCESS (https://github.com/phamdinhhai/North_Start_Commercial_Support_Platform/actions/runs/49859095515)",
+      "pdxVisionEvidenceHub": "PASS 7/7 clean-checkout (workingTreeDirty=false, consoleErrors=0, C:\\Users\\admin\\AppData\\Local\\NorthStart\\GR03\\2026-12-16\\pdx-final-af27554\\visual-index-interactions.html)",
+      "independentAiQa": "product/src tree bb551b4831e515747e893eb4110961fe6f606980 (60d7987 === af27554): EVAL-02 72/72, EVAL-04 160/160, holdout-v2 150/150 (0 echo), holdout-v3 173/180, holdout-v4 exposed 160/180, fresh preregistered holdout-v5 171/180 (95.0% overall, 55/58=94.8% useful-task, 65/71=91.5% abstention, 0/180 unauth disclosures, 0/43 5-field prompt-injection echoes, 0/180 unauth actions; 9 residuals logged; deterministic-only, 0 LLM calls)",
+      "releaseStatus": "HOLD (ENGINEERING_QUALIFIED_WITH_AI_ABSTENTION_RESIDUALS_PENDING_OWNER_DECISION)",
       "controlledPilot": "HOLD",
+      "protectedMainMerge": "HOLD",
       "publicProduction": "NO-GO"
     },
     "observations": [
@@ -63,24 +76,30 @@
         "id": "GR03-ADS-01",
         "parent": "EPX",
         "severity": "P0-Product",
-        "scope": "Public mixed-provider reporting silently ends at 100 rows",
-        "status": "FIXED_INDEPENDENT_BROWSER_PG_RETESTED_LIVE_PENDING",
-        "successor": "6fccf46b6fdb04b47643b5a1fa670940319276aa"
+        "scope": "Public mixed-provider reporting silently ended at 100 rows; semantic summary now uses single-query SQL CTE with full-scope/bounded_partial disclosure and currency/UNKNOWN guards",
+        "status": "FIXED_AND_VERIFIED_ON_CI_AND_2037_LIVE_CLONE_ROWS_PROMOTION_PENDING",
+        "historicalBaseline": "6fccf46b6fdb04b47643b5a1fa670940319276aa",
+        "successor": "af275541c7bf84e4d5f4a7a404ca7d714ca654a6"
       },
       {
         "id": "H3-AI-01",
-        "scope": "Copilot comparison answered with Lead data; deterministic route and skill mislabeled",
+        "scope": "Copilot Ads domain routing, durable 070 history, CRLF locked eval integrity, and fresh independent holdout quality",
         "severity": "P0-Product",
-        "status": "WRONG_DOMAIN_AND_EXECUTION_ATTRIBUTION_RETESTED_PAYMENT_METHOD_PATCHED_IN_ASSEMBLED_SOURCE_METRIC_ANSWER_OPEN",
-        "successor": "bcafb13",
-        "residuals": ["reload drops visible history", "independent 150-case citation/expiry/conflict gate remains failed on 6fccf46 and successor rerun pending", "current hosted quality unverified"]
+        "status": "SUBSTANTIALLY_REMEDIATED_DETERMINISTIC_RESIDUALS_OPEN_MODEL_BENCHMARK_GATED",
+        "historicalBaseline": "bcafb13",
+        "successor": "af275541c7bf84e4d5f4a7a404ca7d714ca654a6",
+        "residuals": [
+          "fresh preregistered holdout-v5 reached 171/180 (95.0% overall, 55/58=94.8% useful-task, 65/71=91.5% abstention, 0 unauth disclosures/actions) with 9 concrete residuals (4 unsupported-facet drafts, 2 sibling-tier false abstentions, 2 policy-polarity conflict misses, 1 umbrella-title false abstention)",
+          "hosted model-backed inference quality remains UNVERIFIED pending separate OD-06 authorization",
+          "operational runtime :3000 remains on 0d569fa (migration 069) until Owner authorizes promotion"
+        ]
       },
       {
         "id": "GR03-DATA-01",
         "parent": "EPX",
         "severity": "P1",
-        "scope": "Active live-mode bindings and observations in demo-labelled workspace; intended audience unresolved",
-        "status": "RESTRICTED_EVIDENCE_SEPARATE_PLACEMENT_DECISION"
+        "scope": "Active live-mode bindings and observations sit in demo-labelled owner-demo-education-telesales while owner-live-commercial is empty",
+        "status": "READ_ONLY_RECONCILED_SEPARATE_OWNER_PLACEMENT_DECISION_REQUIRED"
       },
       {
         "id": "GR03-IAM-01",
@@ -88,8 +107,8 @@
         "severity": "P0-Product",
         "scope": "Normal OIDC entry for two active memberships returns raw LOGIN_MEMBERSHIP_REQUIRED",
         "baseline": "6fccf46b6fdb04b47643b5a1fa670940319276aa",
-        "status": "FIXED_FOCUSED_AUTH_TESTS_BROWSER_RETEST_PENDING",
-        "successor": "0434b8fe7af7d29c19548cba3e37365d88bf9748"
+        "status": "FIXED_AND_CI_VERIFIED",
+        "successor": "af275541c7bf84e4d5f4a7a404ca7d714ca654a6"
       }
     ]
   },
