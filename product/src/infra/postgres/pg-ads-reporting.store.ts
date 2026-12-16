@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import { PostgresService, type SqlExecutor } from './postgres.service';
-import type { AdsReportingObservation, AdsReportingObservationInput, AdsReportingStore } from '../../ports/ads-reporting';
+import type { AdsReportingFilters, AdsReportingObservation, AdsReportingObservationInput, AdsReportingPageStore, AdsReportingStore } from '../../ports/ads-reporting';
 
 function reportingDay(value: unknown): string {
   if (!(value instanceof Date)) return String(value);
@@ -12,7 +12,7 @@ function reportingDay(value: unknown): string {
   return `${year}-${month}-${day}`;
 }
 
-export class PgAdsReportingStore implements AdsReportingStore {
+export class PgAdsReportingStore implements AdsReportingStore, AdsReportingPageStore {
   constructor(private readonly db: PostgresService) {}
 
   async recordWithDelivery(
@@ -253,19 +253,36 @@ export class PgAdsReportingStore implements AdsReportingStore {
     return {revision,conflict};
     });
   }
-  async list(workspaceId: string, options: { readonly provider?: AdsReportingObservationInput['provider']; readonly periodStart?: string; readonly periodEnd?: string } = {}) {
+  async list(workspaceId: string, options: AdsReportingFilters = {}) {
+    return (await this.listPage(workspaceId, { ...options, limit: 100 })).items;
+  }
+
+  async listPage(workspaceId: string, options: AdsReportingFilters & { readonly limit: number; readonly after?: string }) {
     const values: unknown[] = [workspaceId];
     const filters = ['o.workspace_id=$1'];
     if (options.provider) { values.push(options.provider); filters.push(`o.provider=$${values.length}`); }
     if (options.periodStart) { values.push(options.periodStart); filters.push(`o.period_start >= $${values.length}`); }
     if (options.periodEnd) { values.push(options.periodEnd); filters.push(`o.period_end <= $${values.length}`); }
+    if (options.after) {
+      values.push(options.after);
+      filters.push(`(o.period_start,o.observed_at,o.id) < (
+        SELECT cursor_row.period_start,cursor_row.observed_at,cursor_row.id
+        FROM ads_reporting_observation cursor_row
+        WHERE cursor_row.workspace_id=$1 AND cursor_row.id=$${values.length}::uuid
+      )`);
+    }
+    values.push(options.limit + 1);
     const result = await this.db.query<Record<string, unknown>>(`SELECT o.*,COALESCE(r.metrics,o.metrics) AS latest_metrics,
       COALESCE(r.revision,0)::int AS revision FROM ads_reporting_observation o
       LEFT JOIN LATERAL (SELECT metrics,revision FROM ads_reporting_metric_revision WHERE observation_id=o.id ORDER BY revision DESC LIMIT 1) r ON true
-      WHERE ${filters.join(' AND ')} ORDER BY o.period_start DESC,o.observed_at DESC,o.id DESC LIMIT 100`, values);
-    return result.rows.map(row => ({
+      WHERE ${filters.join(' AND ')} ORDER BY o.period_start DESC,o.observed_at DESC,o.id DESC LIMIT $${values.length}`, values);
+    const items = result.rows.slice(0, options.limit).map(row => ({
       id: String(row.id), workspaceId: String(row.workspace_id), connectionId: String(row.connection_id), provider: row.provider as AdsReportingObservationInput['provider'],
       credentialVersion: Number(row.credential_version), nativeResourceId: String(row.native_resource_id), advertiserScope: String(row.advertiser_scope), periodStart: reportingDay(row.period_start), periodEnd: reportingDay(row.period_end), accountTimezone: String(row.account_timezone), currency: String(row.currency), units: String(row.units), queryShape: String(row.query_shape), dimensions: row.dimensions as Record<string, unknown>, metrics: row.metrics as Record<string, unknown>, contextDigest: row.context_digest as Record<string, unknown>, completeness: row.completeness as AdsReportingObservationInput['completeness'], observedAt: new Date(String(row.observed_at)).toISOString(), latestMetrics: row.latest_metrics as Record<string, unknown>, revision: Number(row.revision), freshness: 'current' as const,
     }));
+    return {
+      items,
+      nextCursor: result.rows.length > options.limit ? items[items.length - 1].id : null,
+    };
   }
 }

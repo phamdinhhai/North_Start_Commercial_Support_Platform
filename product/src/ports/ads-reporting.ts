@@ -24,5 +24,18 @@ export interface AdsReportingStore {
   recordWithDelivery?(input: AdsReportingObservationInput, nativeDeliveryId: string, provenance?: Record<string, unknown>): Promise<AdsReportingObservation>;
   recordDelivery(observationId: string, workspaceId: string, nativeDeliveryId: string, provenance?: Record<string, unknown>): Promise<{ duplicate: boolean }>;
   revise(observationId: string, metrics: Record<string, unknown>, contextDigest: Record<string, unknown>): Promise<{ revision: number; conflict: boolean }>;
-  list(workspaceId: string, options?: { readonly provider?: AdsReportingProvider; readonly periodStart?: string; readonly periodEnd?: string }): Promise<readonly AdsReportingProjection[]>;
+  list(workspaceId: string, options?: AdsReportingFilters): Promise<readonly AdsReportingProjection[]>;
+}
+
+export interface AdsReportingPageStore {
+  listPage(workspaceId: string, options: AdsReportingFilters & {
+    readonly limit: number;
+    readonly after?: string;
+  }): Promise<{ readonly items: readonly AdsReportingProjection[]; readonly nextCursor: string | null }>;
+}
+
+export interface AdsReportingFilters {
+  readonly provider?: AdsReportingProvider;
+  readonly periodStart?: string;
+  readonly periodEnd?: string;
 }

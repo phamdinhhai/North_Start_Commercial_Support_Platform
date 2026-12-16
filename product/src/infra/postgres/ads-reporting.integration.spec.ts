@@ -39,6 +39,34 @@ suite('typed Ads reporting PostgreSQL persistence', () => {
     expect((await db.query('SELECT count(*)::int AS count FROM ads_reporting_delivery WHERE observation_id=$1', [observation.id])).rows[0].count).toBe(1);
   });
 
+  it('continues past 100 observations across providers with tied timestamps', async () => {
+    const pageWorkspace = `${workspaceId}-paging`;
+    const pageConnection = randomUUID();
+    await db.query('INSERT INTO workspace(id,name) VALUES($1,$1)', [pageWorkspace]);
+    await db.query("INSERT INTO source_connection(id,workspace_id,provider,route,page_id,status) VALUES($1,$2,'google-ads','google-ads-reporting','fixture','active')", [pageConnection, pageWorkspace]);
+    await db.query(`INSERT INTO ads_reporting_observation (
+      id,workspace_id,connection_id,provider,purpose,credential_version,native_resource_id,advertiser_scope,
+      period_start,period_end,account_timezone,currency,units,query_shape,context_digest,completeness,observed_at
+    ) SELECT gen_random_uuid(),$1,$2,CASE WHEN n<=105 THEN 'tiktok-ads' ELSE 'meta-ads' END,
+      'acquisition-reporting',1,n::text,'fixture',CASE WHEN n<=105 THEN date '2026-12-16' ELSE date '2026-12-15' END,
+      date '2026-12-16','Asia/Ho_Chi_Minh','VND','units','fixture','{}','unknown','2026-12-16T01:02:03.987654Z'
+    FROM generate_series(1,130) n`, [pageWorkspace, pageConnection]);
+
+    const first = await store.listPage(pageWorkspace, { limit: 100 });
+    expect(first.items).toHaveLength(100);
+    expect(first.items.every(row => row.provider === 'tiktok-ads')).toBe(true);
+    expect(first.nextCursor).toBe(first.items[99].id);
+    const second = await store.listPage(pageWorkspace, { limit: 100, after: first.nextCursor! });
+    expect(second.items).toHaveLength(30);
+    expect(second.items.filter(row => row.provider === 'meta-ads')).toHaveLength(25);
+    expect(new Set([...first.items, ...second.items].map(row => row.id)).size).toBe(130);
+    expect(second.nextCursor).toBeNull();
+
+    const meta = await store.listPage(pageWorkspace, { limit: 100, provider: 'meta-ads' });
+    expect(meta.items).toHaveLength(25);
+    expect(await store.listPage(workspaceId, { limit: 100, after: first.nextCursor! })).toEqual({ items: [], nextCursor: null });
+  });
+
   it('records append-only revisions and immutable-context conflicts', async () => {
     const observation = await store.record({ ...base, nativeResourceId: 'customer/124' });
     await expect(store.revise(observation.id, { costMicros: '2' }, base.contextDigest)).resolves.toEqual({ revision: 1, conflict: false });

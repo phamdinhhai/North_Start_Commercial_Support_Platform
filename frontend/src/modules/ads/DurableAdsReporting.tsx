@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Clock, Download, ShieldCheck } from 'lucide-react';
 import { PlatformLogo } from '@/components/PlatformLogo';
 import { Button } from '@/components/ui/button';
@@ -20,7 +20,12 @@ import {
 
 export { reportingProviders, type ReportingAccountOption, type ReportingFilters, type ReportingProvider };
 
-type ReportingState = { status: 'error' } | { status: 'ready'; rows: readonly AdsReportingRow[] };
+type ReportingState = { status: 'error' } | {
+  status: 'ready';
+  rows: readonly AdsReportingRow[];
+  nextCursor: string | null;
+};
+type ReportingPage = { items: AdsReportingRow[]; nextCursor?: string | null };
 const missing = 'Chưa có dữ liệu';
 
 export function DurableAdsReporting({
@@ -64,19 +69,25 @@ function ReportingRequest({
 }) {
   const [attempt, setAttempt] = useState(0);
   const [state, setState] = useState<ReportingState>();
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [loadMoreError, setLoadMoreError] = useState(false);
+  const pageRequest = useRef<AbortController | null>(null);
 
   useEffect(() => {
     const controller = new AbortController();
-    void northStart.request<{ items: AdsReportingRow[] }>(path, { signal: controller.signal }).then(data => {
+    void northStart.request<ReportingPage>(path, { signal: controller.signal }).then(data => {
       if (!Array.isArray(data.items)) throw new Error('INVALID_REPORTING_RESPONSE');
       if (!controller.signal.aborted) {
-        setState({ status: 'ready', rows: data.items });
+        setState({ status: 'ready', rows: data.items, nextCursor: data.nextCursor ?? null });
         onAccountsDiscovered?.(listReportingAccounts(data.items));
       }
     }).catch(() => {
       if (!controller.signal.aborted) setState({ status: 'error' });
     });
-    return () => controller.abort();
+    return () => {
+      controller.abort();
+      pageRequest.current?.abort();
+    };
   }, [attempt, path, onAccountsDiscovered]);
 
   const visibleRows = useMemo(
@@ -84,6 +95,31 @@ function ReportingRequest({
     [state, accountFilter, searchKeyword],
   );
   const summary = useMemo(() => summarizeReportingRows(visibleRows), [visibleRows]);
+
+  async function loadMore() {
+    if (state?.status !== 'ready' || !state.nextCursor || pageRequest.current) return;
+    const controller = new AbortController();
+    pageRequest.current = controller;
+    setLoadingMore(true);
+    setLoadMoreError(false);
+    const separator = path.includes('?') ? '&' : '?';
+    try {
+      const page = await northStart.request<ReportingPage>(
+        path + separator + new URLSearchParams({ after: state.nextCursor }),
+        { signal: controller.signal },
+      );
+      if (controller.signal.aborted) return;
+      if (!Array.isArray(page.items)) throw new Error('INVALID_REPORTING_RESPONSE');
+      const rows = [...state.rows, ...page.items];
+      setState({ status: 'ready', rows, nextCursor: page.nextCursor ?? null });
+      onAccountsDiscovered?.(listReportingAccounts(rows));
+    } catch {
+      if (!controller.signal.aborted) setLoadMoreError(true);
+    } finally {
+      pageRequest.current = null;
+      if (!controller.signal.aborted) setLoadingMore(false);
+    }
+  }
 
   function retry() {
     setState(undefined);
@@ -143,7 +179,7 @@ function ReportingRequest({
             data-testid="ads-export-csv-btn"
           >
             <Download className="mr-1.5 size-3.5" aria-hidden="true" />
-            Xuất CSV
+            Xuất CSV bản ghi đang hiển thị
           </Button>
         )}
       </div>
@@ -169,9 +205,16 @@ function ReportingRequest({
         </div>
       )}
 
+      {state?.status === 'ready' && (
+        <p className="mt-3 text-xs text-muted-foreground" data-testid="ads-reporting-scope">
+          Đã tải {state.rows.length} bản ghi. Tìm kiếm, bộ lọc tài khoản, các chỉ số bên dưới và CSV chỉ dùng bản ghi đã tải.
+          {state.nextCursor && ' Còn bản ghi chưa tải.'}
+        </p>
+      )}
+
       {state?.status === 'ready' && (visibleRows.length === 0 ? (
         <p role="status" data-testid="ads-reporting-empty" className="mt-4 text-sm text-muted-foreground">
-          {filtered ? 'Không có báo cáo phù hợp. Hãy điều chỉnh bộ lọc.' : 'Workspace chưa có báo cáo chiến dịch.'}
+          {state.nextCursor ? 'Chưa có báo cáo phù hợp trong các bản ghi đã tải.' : filtered ? 'Không có báo cáo phù hợp. Hãy điều chỉnh bộ lọc.' : 'Workspace chưa có báo cáo chiến dịch.'}
         </p>
       ) : (
         <>
@@ -276,6 +319,14 @@ function ReportingRequest({
           </p>
         </>
       ))}
+      {state?.status === 'ready' && state.nextCursor && (
+        <div className="mt-4 flex flex-wrap items-center gap-3">
+          <Button type="button" variant="outline" disabled={loadingMore} onClick={() => void loadMore()}>
+            {loadingMore ? 'Đang tải thêm…' : 'Tải thêm bản ghi'}
+          </Button>
+          {loadMoreError && <p role="alert" className="text-sm text-destructive">Không tải được trang tiếp theo. Hãy thử lại.</p>}
+        </div>
+      )}
     </section>
   );
 }

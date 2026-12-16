@@ -283,7 +283,7 @@ describe('§12 Protocol-Faithful OAuth-to-Product Lifecycle E2E (Loopback HTTP)'
     });
     const resolver: AuthContextResolver = { resolve: () => ADMIN_A };
     const oauthController = new OAuthAuthorizationFlowController(resolver, oauthService);
-    const adsReadController = new AdsReportingController(resolver, adsStore);
+    const adsReadController = new AdsReportingController(resolver, { listPage: async (workspaceId, options) => ({ items: await adsStore.list(workspaceId, options), nextCursor: null }) });
 
     const metaConnector = new MetaAdsOAuthConnectorService(source.port, broker, undefined, SYNTHETIC_RUNTIME, () => new Date(clockMs), null, adsBridge);
     const googleConnector = new GoogleAdsOAuthConnectorService(source.port, broker, undefined, SYNTHETIC_RUNTIME, () => new Date(clockMs), null, adsBridge);

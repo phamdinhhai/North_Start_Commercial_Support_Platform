@@ -277,7 +277,7 @@ describe('§13 Real Connector Checkpoint Incremental Sync, Pagination, Revisions
     const { store: adsStore, observations } = createRevisionAwareAdsStore();
     const checkpoints = new InMemoryConnectorCheckpointStore(() => nowDate);
     const adsBridge = new AdsConnectorDestinationBridge(adsStore, checkpoints);
-    const adsController = new AdsReportingController({ resolve: () => ADMIN }, adsStore);
+    const adsController = new AdsReportingController({ resolve: () => ADMIN }, { listPage: async (workspaceId, options) => ({ items: await adsStore.list(workspaceId, options), nextCursor: null }) });
 
     const makeMeta = () => new MetaAdsOAuthConnectorService(source.port, broker, undefined, SYNTHETIC_RUNTIME, () => nowDate, null, adsBridge);
     const googleConnector = new GoogleAdsOAuthConnectorService(source.port, broker, undefined, SYNTHETIC_RUNTIME, () => nowDate, null, adsBridge);
