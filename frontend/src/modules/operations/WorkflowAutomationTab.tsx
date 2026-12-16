@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
-import { Play, Power, RefreshCw, Save, ShieldAlert, TestTube2 } from 'lucide-react';
+import { RefreshCw, Save, ShieldAlert } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { EmptyState, ErrorNotice } from '@/app/shared';
 import { northStart, useSession } from '@/providers/north-start';
+import { AutomationFlowStudioCard } from './AutomationFlowStudioCard';
 import { WorkflowGovernedActionsSection } from './WorkflowGovernedActionsSection';
 import { WorkflowTemplatesCard } from './WorkflowTemplatesCard';
 import {
@@ -227,68 +228,22 @@ export function WorkflowAutomationTab() {
 
   return (
     <div className="space-y-5" data-testid="workflow-automation-tab">
-      <Card className={killSwitchActive ? 'border-red-300 bg-red-50/50' : 'border-teal-200 bg-teal-50/30'}>
-        <CardContent className="flex flex-wrap items-center justify-between gap-4 p-4">
-          <div className="flex items-start gap-3">
-            <Power className={`mt-0.5 size-5 shrink-0 ${killSwitchActive ? 'text-red-700' : 'text-teal-700'}`} />
-            <div>
-              <p className="text-sm font-semibold">
-                Công tắc ngắt khẩn cấp (Global Kill-Switch):{' '}
-                <span className={killSwitchActive ? 'text-red-800' : 'text-teal-800'}>
-                  {killSwitchActive ? 'ĐANG NGẮT TOÀN BỘ' : 'Bình thường (Cho phép đánh giá)'}
-                </span>
-              </p>
-              <p className="mt-1 text-xs text-muted-foreground">
-                Khi bật Kill-Switch, mọi quy tắc tự động hóa nội bộ đều tạm dừng phát hành cảnh báo. Tự động hóa không bao giờ tự gửi tin cho khách hàng hay thay đổi trạng thái Lead.
-              </p>
-            </div>
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <Button
-              type="button"
-              size="sm"
-              variant={killSwitchActive ? 'default' : 'destructive'}
-              aria-pressed={killSwitchActive}
-              disabled={busy !== null || loading}
-              title={busy !== null || loading ? 'Đang đồng bộ trạng thái tự động hóa…' : (killSwitchActive ? 'Tắt công tắc ngắt khẩn cấp' : 'Bật công tắc ngắt khẩn cấp')}
-              data-testid="automation-kill-switch-toggle"
-              onClick={() =>
-                void saveRules(
-                  !killSwitchActive,
-                  rules,
-                  !killSwitchActive ? 'Đã kích hoạt Global Kill-Switch.' : 'Đã tắt Global Kill-Switch.',
-                )
-              }
-            >
-              <Power className="mr-1.5 size-3.5" />
-              {killSwitchActive ? 'Tắt Kill-Switch' : 'Bật Kill-Switch'}
-            </Button>
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              disabled={busy !== null || loading}
-              title={busy !== null || loading ? 'Đang xử lý yêu cầu tự động hóa…' : 'Chạy thử các quy tắc mà không ghi nhật ký thực thi'}
-              data-testid="automation-dry-run-button"
-              onClick={() => void runEvaluate(true)}
-            >
-              <TestTube2 className="mr-1.5 size-3.5" />
-              {busy === 'dry-run' ? 'Đang chạy thử…' : 'Chạy thử (Dry-run)'}
-            </Button>
-            <Button
-              type="button"
-              size="sm"
-              disabled={busy !== null || loading}
-              title={busy !== null || loading ? 'Đang xử lý yêu cầu tự động hóa…' : 'Chạy đánh giá các quy tắc và lưu vết kiểm toán'}
-              data-testid="automation-evaluate-button"
-              onClick={() => void runEvaluate(false)}
-            >
-              <Play className="mr-1.5 size-3.5" />
-              {busy === 'evaluate' ? 'Đang đánh giá…' : 'Đánh giá ngay'}
-            </Button>
-          </div>
-        </CardContent>
-      </Card>
+      <AutomationFlowStudioCard
+        killSwitchActive={killSwitchActive}
+        busy={busy}
+        loading={loading}
+        lastDryRun={lastDryRun}
+        latestRun={runs[0] ?? null}
+        onDryRun={() => void runEvaluate(true)}
+        onEvaluate={() => void runEvaluate(false)}
+        onToggleKillSwitch={() =>
+          void saveRules(
+            !killSwitchActive,
+            rules,
+            !killSwitchActive ? 'Đã kích hoạt Global Kill-Switch.' : 'Đã tắt Global Kill-Switch.',
+          )
+        }
+      />
 
       <ErrorNotice message={error || actionError} />
       <div aria-live="polite" aria-atomic="true">

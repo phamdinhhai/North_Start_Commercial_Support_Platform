@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Clock, ShieldCheck, SlidersHorizontal, Workflow } from 'lucide-react';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { EmptyState, PageTitle } from '@/app/shared';
+import { DisclosureSection } from '@/design-system/components';
 import { NorthStartPermissionProvider, useSession } from '@/providers/north-start';
 import { DistributionCenterTab } from './DistributionCenterTab';
 import { AttentionSlaTab } from './AttentionSlaTab';
@@ -34,8 +35,10 @@ export function OperationsCenterPage() {
           Trung tâm Điều hành & SLA chỉ dành cho vai trò quản lý và quản trị viên không gian làm việc.
         </EmptyState>
       ) : (
-        <>
-          <ManagerOpsCopilotCard />
+        <div className="space-y-4">
+          <DisclosureSection title="Trợ lý Điều hành Quản lý (AI)" summary="Tổng hợp ngoại lệ phân bổ, công việc quá hạn & SLA">
+            <ManagerOpsCopilotCard />
+          </DisclosureSection>
           <Tabs value={tab} onValueChange={value => setTab(value as typeof tab)}>
           <TabsList className="mb-5 flex-wrap" aria-label="Danh mục trung tâm điều hành">
             <TabsTrigger value="distribution" data-testid="ops-tab-distribution">
@@ -59,7 +62,7 @@ export function OperationsCenterPage() {
             <WorkflowAutomationTab />
           </TabsContent>
         </Tabs>
-        </>
+        </div>
       )}
 
       {/* Governance invariants: I-03 (proposal-only), I-05 (append-only audit), CE-1 boundary */}

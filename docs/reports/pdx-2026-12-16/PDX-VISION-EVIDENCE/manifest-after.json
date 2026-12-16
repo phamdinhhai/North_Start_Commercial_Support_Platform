@@ -1,0 +1,186 @@
+{
+  "phase": "after",
+  "capturedAt": "2026-12-16T10:36:18.145Z",
+  "syntheticOnly": true,
+  "entries": [
+    {
+      "id": "W01-overview",
+      "label": "W01 — Dashboard & Daily Work Center",
+      "route": "#/",
+      "viewport": "1366x768",
+      "file": "after/W01-overview__1366x768.png",
+      "durationMs": 1592,
+      "horizontalOverflow": false,
+      "consoleErrors": []
+    },
+    {
+      "id": "W02-leads",
+      "label": "W02 — Lead Data Grid & Saved Views",
+      "route": "#/leads",
+      "viewport": "1366x768",
+      "file": "after/W02-leads__1366x768.png",
+      "durationMs": 532,
+      "horizontalOverflow": false,
+      "consoleErrors": []
+    },
+    {
+      "id": "W03-inbox",
+      "label": "W03 — Omnichannel Inbox & Sales Workbench",
+      "route": "#/inbox",
+      "viewport": "1366x768",
+      "file": "after/W03-inbox__1366x768.png",
+      "durationMs": 976,
+      "horizontalOverflow": false,
+      "consoleErrors": []
+    },
+    {
+      "id": "W04-customers",
+      "label": "W04 — Customer 360 & Sales Pipeline",
+      "route": "#/customers",
+      "viewport": "1366x768",
+      "file": "after/W04-customers__1366x768.png",
+      "durationMs": 507,
+      "horizontalOverflow": false,
+      "consoleErrors": []
+    },
+    {
+      "id": "W05-ai-workspace",
+      "label": "W05 — AI Workspace & Copilot",
+      "route": "#/ai-center",
+      "viewport": "1366x768",
+      "file": "after/W05-ai-workspace__1366x768.png",
+      "durationMs": 516,
+      "horizontalOverflow": false,
+      "consoleErrors": []
+    },
+    {
+      "id": "W06-marketing-ads",
+      "label": "W06 — Marketing Intelligence",
+      "route": "#/ads",
+      "viewport": "1366x768",
+      "file": "after/W06-marketing-ads__1366x768.png",
+      "durationMs": 533,
+      "horizontalOverflow": false,
+      "consoleErrors": []
+    },
+    {
+      "id": "W07-integrations",
+      "label": "W07 — Account & Data Source Hub",
+      "route": "#/integrations",
+      "viewport": "1366x768",
+      "file": "after/W07-integrations__1366x768.png",
+      "durationMs": 529,
+      "horizontalOverflow": false,
+      "consoleErrors": []
+    },
+    {
+      "id": "W08-knowledge",
+      "label": "W08 — Knowledge Workspace",
+      "route": "#/knowledge?document=doc-001",
+      "viewport": "1366x768",
+      "file": "after/W08-knowledge__1366x768.png",
+      "durationMs": 520,
+      "horizontalOverflow": false,
+      "consoleErrors": []
+    },
+    {
+      "id": "W09-automation",
+      "label": "W09 — Intelligent Automation Studio",
+      "route": "#/operations",
+      "viewport": "1366x768",
+      "file": "after/W09-automation__1366x768.png",
+      "durationMs": 976,
+      "horizontalOverflow": false,
+      "consoleErrors": []
+    },
+    {
+      "id": "W01-overview",
+      "label": "W01 — Dashboard & Daily Work Center",
+      "route": "#/",
+      "viewport": "1440x900",
+      "file": "after/W01-overview__1440x900.png",
+      "horizontalOverflow": false
+    },
+    {
+      "id": "W05-ai-workspace",
+      "label": "W05 — AI Workspace & Copilot",
+      "route": "#/ai-center",
+      "viewport": "1440x900",
+      "file": "after/W05-ai-workspace__1440x900.png",
+      "horizontalOverflow": false
+    },
+    {
+      "id": "W06-marketing-ads",
+      "label": "W06 — Marketing Intelligence",
+      "route": "#/ads",
+      "viewport": "1440x900",
+      "file": "after/W06-marketing-ads__1440x900.png",
+      "horizontalOverflow": false
+    },
+    {
+      "id": "W01-overview",
+      "label": "W01 — Dashboard & Daily Work Center",
+      "route": "#/",
+      "viewport": "1920x1080",
+      "file": "after/W01-overview__1920x1080.png",
+      "horizontalOverflow": false
+    },
+    {
+      "id": "W03-inbox",
+      "label": "W03 — Omnichannel Inbox & Sales Workbench",
+      "route": "#/inbox",
+      "viewport": "1920x1080",
+      "file": "after/W03-inbox__1920x1080.png",
+      "horizontalOverflow": false
+    },
+    {
+      "id": "W08-knowledge",
+      "label": "W08 — Knowledge Workspace",
+      "route": "#/knowledge?document=doc-001",
+      "viewport": "1024x768",
+      "file": "after/W08-knowledge__1024x768.png",
+      "horizontalOverflow": false
+    },
+    {
+      "id": "W02-leads",
+      "label": "W02 — Lead Data Grid & Saved Views",
+      "route": "#/leads",
+      "viewport": "1024x768",
+      "file": "after/W02-leads__1024x768.png",
+      "horizontalOverflow": false
+    },
+    {
+      "id": "W01-overview",
+      "label": "W01 — Dashboard & Daily Work Center",
+      "route": "#/",
+      "viewport": "390x844",
+      "file": "after/W01-overview__390x844.png",
+      "horizontalOverflow": false
+    },
+    {
+      "id": "W05-ai-workspace",
+      "label": "W05 — AI Workspace & Copilot",
+      "route": "#/ai-center",
+      "viewport": "390x844",
+      "file": "after/W05-ai-workspace__390x844.png",
+      "horizontalOverflow": false
+    },
+    {
+      "id": "W08-knowledge",
+      "label": "W08 — Knowledge Workspace",
+      "route": "#/knowledge?document=doc-001",
+      "viewport": "390x844",
+      "file": "after/W08-knowledge__390x844.png",
+      "horizontalOverflow": false
+    }
+  ],
+  "interactions": [
+    {
+      "id": "copilot-reload-persistence",
+      "passed": true,
+      "durationMs": 2532
+    }
+  ],
+  "video": "videos/pdx-after-walkthrough.webm",
+  "trace": "traces/pdx-after-journey.zip"
+}

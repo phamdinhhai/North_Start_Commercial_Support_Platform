@@ -1,0 +1,186 @@
+{
+  "phase": "before",
+  "capturedAt": "2026-12-16T10:22:17.348Z",
+  "syntheticOnly": true,
+  "entries": [
+    {
+      "id": "W01-overview",
+      "label": "W01 — Dashboard & Daily Work Center",
+      "route": "#/",
+      "viewport": "1366x768",
+      "file": "before/W01-overview__1366x768.png",
+      "durationMs": 1814,
+      "horizontalOverflow": false,
+      "consoleErrors": []
+    },
+    {
+      "id": "W02-leads",
+      "label": "W02 — Lead Data Grid & Saved Views",
+      "route": "#/leads",
+      "viewport": "1366x768",
+      "file": "before/W02-leads__1366x768.png",
+      "durationMs": 534,
+      "horizontalOverflow": false,
+      "consoleErrors": []
+    },
+    {
+      "id": "W03-inbox",
+      "label": "W03 — Omnichannel Inbox & Sales Workbench",
+      "route": "#/inbox",
+      "viewport": "1366x768",
+      "file": "before/W03-inbox__1366x768.png",
+      "durationMs": 536,
+      "horizontalOverflow": false,
+      "consoleErrors": [
+        "TypeError: Cannot read properties of undefined (reading 'map')\n    at http://127.0.0.1:57717/v1/app/assets/InboxPage-C3E4UGod.js:1:16168\n    at Array.map (<anonymous>)\n    at K (http://127.0.0.1:57717/v1/app/assets/InboxPage-C3E4UGod.js:1:15232)\n    at So (http://127.0.0.1:57717/v1/app/assets/vendor-react-oVBe9VvP.js:8:47492)\n    at hc (http://127.0.0.1:57717/v1/app/assets/vendor-react-oVBe9VvP.js:8:69991)\n    at Mc (http://127.0.0.1:57717/v1/app/assets/vendor-react-oVBe9VvP.js:8:80256)\n    at Mu (http://127.0.0.1:57717/v1/app/assets/vendor-react-oVBe9VvP.js:8:115622)\n    at ku (http://127.0.0.1:57717/v1/app/assets/vendor-react-oVBe9VvP.js:8:114703)\n    at Ou (http://127.0.0.1:57717/v1/app/assets/vendor-react-oVBe9VvP.js:8:114541)\n    at gu (http://127.0.0.1:57717/v1/app/assets/vendor-react-oVBe9VvP.js:8:111406)"
+      ]
+    },
+    {
+      "id": "W04-customers",
+      "label": "W04 — Customer 360 & Sales Pipeline",
+      "route": "#/customers",
+      "viewport": "1366x768",
+      "file": "before/W04-customers__1366x768.png",
+      "durationMs": 524,
+      "horizontalOverflow": false,
+      "consoleErrors": []
+    },
+    {
+      "id": "W05-ai-workspace",
+      "label": "W05 — AI Workspace & Copilot",
+      "route": "#/ai-center",
+      "viewport": "1366x768",
+      "file": "before/W05-ai-workspace__1366x768.png",
+      "durationMs": 521,
+      "horizontalOverflow": false,
+      "consoleErrors": []
+    },
+    {
+      "id": "W06-marketing-ads",
+      "label": "W06 — Marketing Intelligence",
+      "route": "#/ads",
+      "viewport": "1366x768",
+      "file": "before/W06-marketing-ads__1366x768.png",
+      "durationMs": 506,
+      "horizontalOverflow": false,
+      "consoleErrors": []
+    },
+    {
+      "id": "W07-integrations",
+      "label": "W07 — Account & Data Source Hub",
+      "route": "#/integrations",
+      "viewport": "1366x768",
+      "file": "before/W07-integrations__1366x768.png",
+      "durationMs": 509,
+      "horizontalOverflow": false,
+      "consoleErrors": []
+    },
+    {
+      "id": "W08-knowledge",
+      "label": "W08 — Knowledge Workspace",
+      "route": "#/knowledge?document=doc-001",
+      "viewport": "1366x768",
+      "file": "before/W08-knowledge__1366x768.png",
+      "durationMs": 518,
+      "horizontalOverflow": false,
+      "consoleErrors": []
+    },
+    {
+      "id": "W09-automation",
+      "label": "W09 — Intelligent Automation Studio",
+      "route": "#/operations",
+      "viewport": "1366x768",
+      "file": "before/W09-automation__1366x768.png",
+      "durationMs": 957,
+      "horizontalOverflow": false,
+      "consoleErrors": []
+    },
+    {
+      "id": "W01-overview",
+      "label": "W01 — Dashboard & Daily Work Center",
+      "route": "#/",
+      "viewport": "1440x900",
+      "file": "before/W01-overview__1440x900.png",
+      "horizontalOverflow": false
+    },
+    {
+      "id": "W05-ai-workspace",
+      "label": "W05 — AI Workspace & Copilot",
+      "route": "#/ai-center",
+      "viewport": "1440x900",
+      "file": "before/W05-ai-workspace__1440x900.png",
+      "horizontalOverflow": false
+    },
+    {
+      "id": "W06-marketing-ads",
+      "label": "W06 — Marketing Intelligence",
+      "route": "#/ads",
+      "viewport": "1440x900",
+      "file": "before/W06-marketing-ads__1440x900.png",
+      "horizontalOverflow": false
+    },
+    {
+      "id": "W01-overview",
+      "label": "W01 — Dashboard & Daily Work Center",
+      "route": "#/",
+      "viewport": "1920x1080",
+      "file": "before/W01-overview__1920x1080.png",
+      "horizontalOverflow": false
+    },
+    {
+      "id": "W03-inbox",
+      "label": "W03 — Omnichannel Inbox & Sales Workbench",
+      "route": "#/inbox",
+      "viewport": "1920x1080",
+      "file": "before/W03-inbox__1920x1080.png",
+      "horizontalOverflow": false
+    },
+    {
+      "id": "W08-knowledge",
+      "label": "W08 — Knowledge Workspace",
+      "route": "#/knowledge?document=doc-001",
+      "viewport": "1024x768",
+      "file": "before/W08-knowledge__1024x768.png",
+      "horizontalOverflow": false
+    },
+    {
+      "id": "W02-leads",
+      "label": "W02 — Lead Data Grid & Saved Views",
+      "route": "#/leads",
+      "viewport": "1024x768",
+      "file": "before/W02-leads__1024x768.png",
+      "horizontalOverflow": false
+    },
+    {
+      "id": "W01-overview",
+      "label": "W01 — Dashboard & Daily Work Center",
+      "route": "#/",
+      "viewport": "390x844",
+      "file": "before/W01-overview__390x844.png",
+      "horizontalOverflow": false
+    },
+    {
+      "id": "W05-ai-workspace",
+      "label": "W05 — AI Workspace & Copilot",
+      "route": "#/ai-center",
+      "viewport": "390x844",
+      "file": "before/W05-ai-workspace__390x844.png",
+      "horizontalOverflow": false
+    },
+    {
+      "id": "W08-knowledge",
+      "label": "W08 — Knowledge Workspace",
+      "route": "#/knowledge?document=doc-001",
+      "viewport": "390x844",
+      "file": "before/W08-knowledge__390x844.png",
+      "horizontalOverflow": false
+    }
+  ],
+  "interactions": [
+    {
+      "id": "copilot-reload-persistence",
+      "passed": false,
+      "durationMs": 2829
+    }
+  ]
+}

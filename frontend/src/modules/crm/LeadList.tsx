@@ -1,12 +1,14 @@
 import { useMemo, useState, type FormEvent } from 'react';
 import { Link } from 'react-router';
 import { useListContext, useRecordContext } from 'ra-core';
-import { ArrowUpRight, Plus, Search, Send, ShieldAlert } from 'lucide-react';
+import { ArrowUpRight, Columns3, Plus, Rows3, Search, Send, ShieldAlert, Upload } from 'lucide-react';
 import { List } from '@/components/admin/list';
 import { DataTable } from '@/components/admin/data-table';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { ErrorNotice, PageTitle, StatusBadge } from '@/app/shared';
+import { ErrorNotice } from '@/app/shared';
+import { PageHeader, StatusChip } from '@/design-system/components';
+import { formatLeadStatus, stripInlineUuid } from '@/design-system/terminology';
 import { northStart, NorthStartPermissionProvider, useSession, workspaceClassification, type LeadRecord } from '@/providers/north-start';
 import type { CrmBulkOperationResult } from '@/api/crm-types';
 import {
@@ -18,36 +20,72 @@ import {
 import { resolveAssigneeDisplayName, type AuthorizedAssigneeEntry } from './assignee-display';
 import { useAssigneeDirectory } from './use-assignee-directory';
 
-function LeadName() {
-  const record = useRecordContext<LeadRecord>();
-  return <div className="flex items-center gap-3 py-2">
-    <span aria-hidden="true" className="grid size-10 shrink-0 place-items-center rounded-full bg-accent text-sm font-semibold text-accent-foreground">
-      {record?.displayName.slice(0, 2).toUpperCase()}
-    </span>
-    <div>
-      <p className="font-semibold">{record?.displayName}</p>
-      <p className="mt-1 font-mono text-xs text-muted-foreground">{record?.id}</p>
-    </div>
-  </div>;
-}
+type GridDensity = 'comfortable' | 'compact';
+type OptionalColumnKey = 'need' | 'source' | 'owner' | 'followup';
 
-function LeadStatus() {
-  return <StatusBadge value={useRecordContext<LeadRecord>()?.status ?? 'UNKNOWN'} />;
-}
+const SOURCE_LABELS: Readonly<Record<string, string>> = {
+  meta_ads: 'Meta',
+  meta_lead_ads: 'Meta',
+  tiktok_ads: 'TikTok',
+  pancake_chat: 'Pancake',
+  google_ads: 'Google',
+  manual: 'Trực tiếp',
+};
 
-function LeadOwnerCell({
+function LeadName({
   directory,
   currentUserId,
+  compact,
 }: {
   readonly directory: ReadonlyMap<string, AuthorizedAssigneeEntry>;
   readonly currentUserId?: string;
+  readonly compact: boolean;
 }) {
   const record = useRecordContext<LeadRecord>();
-  const label = resolveAssigneeDisplayName(record?.ownerUserId, directory, {
+  const owner = resolveAssigneeDisplayName(record?.ownerUserId, directory, {
     emptyLabel: 'Chưa phân công',
     currentUserId,
   });
-  return <span className="text-sm text-foreground">{label}</span>;
+  const display = stripInlineUuid(record?.displayName) || record?.displayName || 'Khách tiềm năng';
+  return (
+    <div className={compact ? 'py-0.5' : 'py-1.5'}>
+      <p className="font-semibold text-[#17233B]">{display}</p>
+      <p className="text-[11px] text-muted-foreground">Phụ trách: {owner}</p>
+    </div>
+  );
+}
+
+function LeadNeedCell() {
+  const record = useRecordContext<LeadRecord>();
+  const text = typeof record?.currentContext === 'string' && record.currentContext.trim()
+    ? record.currentContext.trim()
+    : 'Chưa ghi nhận nhu cầu';
+  return <span className="line-clamp-1 max-w-xs text-sm text-foreground" title={text}>{text}</span>;
+}
+
+function LeadSourceCell() {
+  const record = useRecordContext<LeadRecord>();
+  const raw = typeof record?.sourceChannel === 'string' ? record.sourceChannel : '';
+  return <span className="text-xs font-medium text-muted-foreground">{SOURCE_LABELS[raw] ?? (raw || 'Nội bộ')}</span>;
+}
+
+function LeadStatusCell() {
+  const record = useRecordContext<LeadRecord>();
+  const st = formatLeadStatus(record?.status);
+  return <StatusChip label={st.label} tone={st.tone} dot={false} />;
+}
+
+function LeadFollowupCell() {
+  const record = useRecordContext<LeadRecord>();
+  const raw = typeof record?.nextActionAt === 'string' ? record.nextActionAt : '';
+  if (!raw) return <span className="text-xs text-muted-foreground">Chưa đặt</span>;
+  const dt = new Date(raw);
+  if (Number.isNaN(dt.getTime())) return <span className="text-xs text-muted-foreground">Chưa đặt</span>;
+  const today = new Date().toDateString();
+  const label = dt.toDateString() === today
+    ? `Hôm nay ${dt.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}`
+    : dt.toLocaleDateString('vi-VN');
+  return <span className="text-xs tabular-nums text-foreground">{label}</span>;
 }
 
 function BulkSelectCell({
@@ -78,6 +116,13 @@ function SearchableTable() {
   const assigneeDirectory = useAssigneeDirectory();
   const { data = [], setFilters } = useListContext<LeadRecord>();
   const [query, setQuery] = useState('');
+  const [sourceFilter, setSourceFilter] = useState('all');
+  const [statusFilter, setStatusFilter] = useState('all');
+  const [density, setDensity] = useState<GridDensity>('comfortable');
+  const [showColumnMenu, setShowColumnMenu] = useState(false);
+  const [visibleCols, setVisibleCols] = useState<Record<OptionalColumnKey, boolean>>({
+    need: true, source: true, owner: false, followup: true,
+  });
   const [activeView, setActiveView] = useState<ActiveLeadSmartView>(BUILTIN_LEAD_SMART_VIEWS[0]);
   const [selectedLeadIds, setSelectedLeadIds] = useState<string[]>([]);
   const [bulkReason, setBulkReason] = useState('');
@@ -86,12 +131,25 @@ function SearchableTable() {
   const [bulkNotice, setBulkNotice] = useState('');
 
   const visibleRows = useMemo(
-    () => data.filter(lead => matchesLeadSmartView(lead, activeView, session.context?.userId)),
-    [data, activeView, session.context?.userId],
+    () => data.filter(lead => {
+      if (!matchesLeadSmartView(lead, activeView, session.context?.userId)) return false;
+      if (sourceFilter !== 'all' && String(lead.sourceChannel ?? '') !== sourceFilter) return false;
+      if (statusFilter !== 'all' && String(lead.status ?? '').toLowerCase() !== statusFilter) return false;
+      return true;
+    }),
+    [data, activeView, session.context?.userId, sourceFilter, statusFilter],
   );
 
   function toggleLead(id: string) {
     setSelectedLeadIds(prev => (prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]));
+  }
+
+  function selectAllVisible() {
+    setSelectedLeadIds(visibleRows.map(r => r.leadId ?? r.id).filter(Boolean));
+  }
+
+  function toggleColumn(key: OptionalColumnKey) {
+    setVisibleCols(prev => ({ ...prev, [key]: !prev[key] }));
   }
 
   async function submitBulkProposals(event: FormEvent<HTMLFormElement>) {
@@ -133,95 +191,196 @@ function SearchableTable() {
     }
   }
 
-  return <>
-    <SmartViewsBar
-      activeView={activeView}
-      currentQuery={query}
-      onSelectView={view => {
-        setActiveView(view);
-        setSelectedLeadIds([]);
-      }}
-    />
+  return (
+    <div className="space-y-3 rounded-xl border border-border bg-card p-4 shadow-xs">
+      <SmartViewsBar
+        activeView={activeView}
+        currentQuery={query}
+        onSelectView={view => {
+          setActiveView(view);
+          setSelectedLeadIds([]);
+        }}
+      />
 
-    <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-card p-4">
-      <div className="relative w-full sm:w-80">
-        <Search className="absolute left-3 top-2.5 size-4 text-muted-foreground" />
-        <Input type="search" aria-label="Tìm theo tên khách tiềm năng" placeholder="Tìm theo tên…" className="pl-9" value={query} data-testid="lead-search-input"
-          onChange={event => {
-            const value = event.target.value;
-            setQuery(value);
-            setFilters({ q: value }, { displayedFilters: {} });
-          }} />
-      </div>
-      <p className="text-sm text-muted-foreground">
-        {visibleRows.length} hồ sơ{activeView.key !== 'builtin:all' ? ` (lọc từ ${data.length})` : ' trong trang'}
-      </p>
-    </div>
-
-    <ErrorNotice message={bulkError} />
-    {bulkNotice && (
-      <p role="status" className="mb-4 rounded-lg border border-teal-200 bg-teal-50 p-3 text-sm text-teal-900">
-        {bulkNotice}
-      </p>
-    )}
-
-    {canManage && selectedLeadIds.length > 0 && (
-      <form
-        onSubmit={event => void submitBulkProposals(event)}
-        className="mb-4 space-y-2 rounded-xl border border-amber-300 bg-amber-50/70 p-3.5 text-xs"
-        data-testid="bulk-distribution-proposals-bar"
-      >
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="font-semibold text-amber-950">Đã chọn {selectedLeadIds.length} Lead để đề xuất phân phối</span>
+      {/* W02 Compact Filter + Column Visibility + Density Toolbar */}
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="relative min-w-[200px] flex-1 sm:max-w-xs">
+          <Search className="absolute left-3 top-2.5 size-4 text-muted-foreground" />
           <Input
-            value={bulkReason}
-            required
-            onChange={e => setBulkReason(e.target.value)}
-            placeholder="Lý do phân bổ kiểm toán *"
-            className="h-8 w-64 bg-white text-xs"
-            data-testid="bulk-distribution-reason-input"
+            type="search"
+            aria-label="Tìm theo tên hoặc nhu cầu"
+            placeholder="Tìm tên, nhu cầu…"
+            className="h-9 pl-9 text-xs"
+            value={query}
+            data-testid="lead-search-input"
+            onChange={event => {
+              const value = event.target.value;
+              setQuery(value);
+              setFilters({ q: value }, { displayedFilters: {} });
+            }}
           />
-          <Button type="submit" size="sm" className="h-8 text-xs" disabled={bulkBusy} data-testid="bulk-distribution-submit-btn">
-            <Send className="mr-1.5 size-3.5" /> {bulkBusy ? 'Đang gửi…' : 'Tạo đề xuất phân phối'}
-          </Button>
-          <Button type="button" size="sm" variant="ghost" className="h-8 text-xs" disabled={bulkBusy} onClick={() => setSelectedLeadIds([])}>
-            Bỏ chọn
-          </Button>
         </div>
-        {/* Governance invariant: I-03 / DIST-POL-04 — proposals never transfer ownership without recipient acceptance. */}
-        <p className="flex items-center gap-1.5 text-[11px] text-amber-900">
-          <ShieldAlert className="size-3.5 shrink-0" />
-          Đề xuất phân phối hàng loạt không tự động nhận bàn giao hay thay đổi người phụ trách thay Sales.
-        </p>
-      </form>
-    )}
 
-    <DataTable data={visibleRows} bulkActionButtons={false} rowClick="show">
-      {canManage && (
-        <DataTable.Col label="" disableSort>
-          <BulkSelectCell selectedIds={selectedLeadIds} onToggle={toggleLead} />
-        </DataTable.Col>
+        <select
+          aria-label="Lọc theo nguồn"
+          value={sourceFilter}
+          onChange={e => setSourceFilter(e.target.value)}
+          className="h-9 rounded-md border border-border bg-card px-2.5 text-xs text-foreground"
+        >
+          <option value="all">Nguồn: Tất cả</option>
+          <option value="meta_ads">Meta</option>
+          <option value="pancake_chat">Pancake</option>
+          <option value="tiktok_ads">TikTok</option>
+        </select>
+
+        <select
+          aria-label="Lọc theo giai đoạn"
+          value={statusFilter}
+          onChange={e => setStatusFilter(e.target.value)}
+          className="h-9 rounded-md border border-border bg-card px-2.5 text-xs text-foreground"
+        >
+          <option value="all">Trạng thái: Tất cả</option>
+          <option value="new">Mới tiếp nhận</option>
+          <option value="contacting">Đang liên hệ</option>
+          <option value="followup">Đang chăm sóc</option>
+          <option value="qualified">Đủ điều kiện</option>
+        </select>
+
+        <div className="relative">
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            className="h-9 gap-1.5 text-xs"
+            onClick={() => setShowColumnMenu(v => !v)}
+            data-testid="lead-column-picker-btn"
+          >
+            <Columns3 className="size-3.5" aria-hidden="true" /> Cột hiển thị
+          </Button>
+          {showColumnMenu && (
+            <div className="absolute right-0 z-30 mt-1.5 w-48 rounded-lg border border-border bg-card p-2 shadow-md text-xs space-y-1">
+              {([
+                ['need', 'Nhu cầu'],
+                ['source', 'Nguồn'],
+                ['followup', 'Theo dõi'],
+              ] as const).map(([key, label]) => (
+                <label key={key} className="flex cursor-pointer items-center gap-2 rounded px-2 py-1 hover:bg-muted/50">
+                  <input type="checkbox" checked={visibleCols[key]} onChange={() => toggleColumn(key)} />
+                  <span>{label}</span>
+                </label>
+              ))}
+            </div>
+          )}
+        </div>
+
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          className="h-9 gap-1.5 text-xs"
+          onClick={() => setDensity(d => (d === 'compact' ? 'comfortable' : 'compact'))}
+          data-testid="lead-density-toggle"
+        >
+          <Rows3 className="size-3.5" aria-hidden="true" />
+          {density === 'compact' ? 'Compact' : 'Thoải mái'}
+        </Button>
+
+        <span className="ml-auto text-xs text-muted-foreground">
+          {visibleRows.length} hồ sơ{activeView.key !== 'builtin:all' ? ` (lọc từ ${data.length})` : ''}
+        </span>
+      </div>
+
+      <ErrorNotice message={bulkError} />
+      {bulkNotice && (
+        <p role="status" className="rounded-lg border border-teal-200 bg-teal-50 p-3 text-xs text-teal-900">
+          {bulkNotice}
+        </p>
       )}
-      <DataTable.Col label="Khách tiềm năng" disableSort><LeadName /></DataTable.Col>
-      <DataTable.Col label="Trạng thái công việc" disableSort><LeadStatus /></DataTable.Col>
-      <DataTable.Col label="Người phụ trách" disableSort>
-        <LeadOwnerCell directory={assigneeDirectory} currentUserId={session.context?.userId} />
-      </DataTable.Col>
-      <DataTable.Col source="version" label="Phiên bản" disableSort />
-      <DataTable.Col label="" disableSort><ArrowUpRight className="size-4 text-muted-foreground" /></DataTable.Col>
-    </DataTable>
-  </>;
+
+      {canManage && selectedLeadIds.length > 0 && (
+        <form
+          onSubmit={event => void submitBulkProposals(event)}
+          className="space-y-2 rounded-lg border border-[#2457D6]/30 bg-[#EEF4FF]/60 p-3 text-xs"
+          data-testid="bulk-distribution-proposals-bar"
+        >
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="font-semibold text-[#17233B]">
+              Đã chọn {selectedLeadIds.length} Lead
+            </span>
+            {selectedLeadIds.length < visibleRows.length && (
+              <button type="button" onClick={selectAllVisible} className="font-medium text-[#2457D6] hover:underline">
+                Chọn tất cả ({visibleRows.length}) trong trang
+              </button>
+            )}
+            <Input
+              value={bulkReason}
+              required
+              onChange={e => setBulkReason(e.target.value)}
+              placeholder="Lý do phân bổ kiểm toán *"
+              className="h-8 w-56 bg-white text-xs"
+              data-testid="bulk-distribution-reason-input"
+            />
+            <Button type="submit" size="sm" className="h-8 text-xs" disabled={bulkBusy} data-testid="bulk-distribution-submit-btn">
+              <Send className="mr-1.5 size-3.5" /> {bulkBusy ? 'Đang gửi…' : 'Đề xuất phân giao'}
+            </Button>
+            <Button type="button" size="sm" variant="ghost" className="h-8 text-xs" disabled={bulkBusy} onClick={() => setSelectedLeadIds([])}>
+              Bỏ chọn
+            </Button>
+          </div>
+          {/* Governance invariant: I-03 / DIST-POL-04 — proposals never transfer ownership without recipient acceptance. */}
+          <p className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
+            <ShieldAlert className="size-3.5 shrink-0 text-[#2457D6]" />
+            Đề xuất phân phối hàng loạt không tự động chuyển quyền phụ trách cho tới khi Sales xác nhận nhận bàn giao.
+          </p>
+        </form>
+      )}
+
+      <div className={density === 'compact' ? '[&_td]:py-1.5 [&_th]:py-2' : '[&_td]:py-2.5 [&_th]:py-2.5'}>
+        <DataTable data={visibleRows} bulkActionButtons={false} rowClick="show">
+          {canManage && (
+            <DataTable.Col label="" disableSort>
+              <BulkSelectCell selectedIds={selectedLeadIds} onToggle={toggleLead} />
+            </DataTable.Col>
+          )}
+          <DataTable.Col label="Khách hàng" disableSort>
+            <LeadName directory={assigneeDirectory} currentUserId={session.context?.userId} compact={density === 'compact'} />
+          </DataTable.Col>
+          {visibleCols.need && <DataTable.Col label="Nhu cầu" disableSort><LeadNeedCell /></DataTable.Col>}
+          {visibleCols.source && <DataTable.Col label="Nguồn" disableSort><LeadSourceCell /></DataTable.Col>}
+          <DataTable.Col label="Giai đoạn" disableSort><LeadStatusCell /></DataTable.Col>
+          {visibleCols.followup && <DataTable.Col label="Theo dõi" disableSort><LeadFollowupCell /></DataTable.Col>}
+          <DataTable.Col label="" disableSort><ArrowUpRight className="size-4 text-muted-foreground" /></DataTable.Col>
+        </DataTable>
+      </div>
+    </div>
+  );
 }
 
 export function LeadList() {
   const { session } = useSession();
   const canCreate = NorthStartPermissionProvider.canIntake(session);
   const isReal = workspaceClassification(session) === 'real';
-  return <>
-    <PageTitle title="Khách tiềm năng" description="Xem các hồ sơ bạn được cấp quyền truy cập."
-      action={canCreate && <Button render={<Link to="/leads/create" />} data-testid="lead-create-link"><Plus /> {isReal ? 'Tiếp nhận Lead' : 'Tạo Lead'}</Button>} />
-    <List perPage={25} sort={{ field: 'id', order: 'ASC' }} disableBreadcrumb title={false} actions={false} exporter={false} storeKey={false}>
-      <SearchableTable />
-    </List>
-  </>;
+  return (
+    <div className="space-y-4">
+      <PageHeader
+        title="Khách hàng tiềm năng"
+        description="Danh sách nghiệp vụ theo phạm vi phân quyền · Chế độ xem cá nhân và phân giao có kiểm toán."
+        actions={
+          canCreate && (
+            <div className="flex items-center gap-2">
+              <Button variant="outline" size="sm" className="h-9 text-xs" render={<Link to="/leads/create" />}>
+                <Upload className="mr-1.5 size-3.5" aria-hidden="true" /> Nhập dữ liệu
+              </Button>
+              <Button size="sm" className="h-9 text-xs" render={<Link to="/leads/create" />} data-testid="lead-create-link">
+                <Plus className="mr-1 size-4" aria-hidden="true" /> {isReal ? 'Thêm khách' : 'Thêm khách'}
+              </Button>
+            </div>
+          )
+        }
+      />
+      <List perPage={25} sort={{ field: 'id', order: 'ASC' }} disableBreadcrumb title={false} actions={false} exporter={false} storeKey={false}>
+        <SearchableTable />
+      </List>
+    </div>
+  );
 }

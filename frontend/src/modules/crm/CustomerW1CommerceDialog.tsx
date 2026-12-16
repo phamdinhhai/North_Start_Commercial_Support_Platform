@@ -193,7 +193,7 @@ export function CustomerW1CommerceDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[88vh] max-w-2xl overflow-y-auto" data-testid="customer-w1-commerce-dialog">
+      <DialogContent className="max-h-[90vh] w-[calc(100vw-2rem)] max-w-3xl overflow-y-auto p-6" data-testid="customer-w1-commerce-dialog">
         <DialogHeader>
           <DialogTitle>Đơn hàng trực tiếp & Báo giá — {customer?.displayName ?? ''}</DialogTitle>
           <DialogDescription>
@@ -261,19 +261,21 @@ export function CustomerW1CommerceDialog({
                     </div>
                   ))}
                 </div>
-                <div className="flex flex-wrap items-end justify-between gap-2">
-                  <Button type="button" size="sm" variant="outline" onClick={() => setLines((prev) => [...prev, { key: `line-${Date.now()}`, productId: '', quantity: '1', discountMinor: '0' }])}>
-                    <Plus className="mr-1 size-3.5" /> Thêm dòng
-                  </Button>
-                  <div className="flex items-end gap-2">
+                <div className="space-y-3 border-t border-border/70 pt-3">
+                  <div className="grid gap-3 sm:grid-cols-2">
                     <div>
-                      <Label className="text-xs">Giảm toàn đơn</Label>
-                      <Input type="number" min={0} value={orderDiscount} onChange={(e) => { setOrderDiscount(e.target.value); setIdemKey(createIdemKey('w1-order')); }} className="mt-1 h-9 w-28 text-xs" />
+                      <Label className="text-xs">Giảm toàn đơn (VND)</Label>
+                      <Input type="number" min={0} value={orderDiscount} onChange={(e) => { setOrderDiscount(e.target.value); setIdemKey(createIdemKey('w1-order')); }} className="mt-1 h-9 w-full text-xs" />
                     </div>
                     <div>
-                      <Label className="text-xs">Ghi chú</Label>
-                      <Input value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Tùy chọn" className="mt-1 h-9 w-36 text-xs" />
+                      <Label className="text-xs">Ghi chú thương mại</Label>
+                      <Input value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Điều kiện áp dụng, ưu đãi…" className="mt-1 h-9 w-full text-xs" />
                     </div>
+                  </div>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <Button type="button" size="sm" variant="outline" onClick={() => setLines((prev) => [...prev, { key: `line-${Date.now()}`, productId: '', quantity: '1', discountMinor: '0' }])}>
+                      <Plus className="mr-1 size-3.5" /> Thêm dòng sản phẩm
+                    </Button>
                     <Button type="submit" size="sm" disabled={busy} data-testid="w1-submit-btn">
                       {busy ? 'Đang lưu...' : tab === 'orders' ? 'Tạo đơn trực tiếp' : 'Tạo báo giá nháp'}
                     </Button>

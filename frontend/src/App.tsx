@@ -2,7 +2,7 @@
 import {Suspense,lazy,useEffect,useMemo,useState} from 'react';
 import {CoreAdminContext,CoreAdminUI,CustomRoutes,Resource,memoryStore} from 'ra-core';
 import {QueryClient} from '@tanstack/react-query';
-import {Route} from 'react-router';
+import {Navigate,Route} from 'react-router';
 import {SessionProvider,useSession,NorthStartDataProvider,NorthStartAuthProvider,NorthStartPermissionProvider} from '@/providers/north-start';
 import {i18nProvider} from '@/lib/i18nProvider';
 import {Layout} from '@/app/Layout';
@@ -92,6 +92,15 @@ function WorkspaceAdmin() {
           <Route path="/integrations" element={<IntegrationsPage />} />
           <Route path="/reports" element={<ReportsPage />} />
           <Route path="/settings" element={<SettingsPage />} />
+          {/* PDX-01 canonical route aliases preserving legacy routes */}
+          <Route path="/home" element={<Navigate to="/" replace />} />
+          <Route path="/sales" element={<Navigate to="/pipeline" replace />} />
+          <Route path="/marketing" element={<Navigate to="/ads" replace />} />
+          <Route path="/work" element={<Navigate to="/tasks" replace />} />
+          <Route path="/analytics" element={<Navigate to="/reports" replace />} />
+          <Route path="/ai" element={<Navigate to="/ai-center" replace />} />
+          <Route path="/automation" element={<Navigate to="/operations" replace />} />
+          <Route path="/admin" element={<Navigate to="/settings" replace />} />
         </CustomRoutes>
       </CoreAdminUI>
     </Suspense>

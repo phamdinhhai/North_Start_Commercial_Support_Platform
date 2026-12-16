@@ -52,7 +52,8 @@ function roleTone(role?: string): SemanticTone {
 }
 
 function initialsOf(label: string): string {
-  const parts = label.trim().split(/\s+/).filter(Boolean);
+  const cleaned = label.replace(/\([^)]*\)/g, ' ').replace(/[^A-Za-zÀ-ỹ0-9\s]/g, ' ').trim();
+  const parts = cleaned.split(/\s+/).filter(Boolean);
   if (parts.length === 0) return 'NS';
   if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
   return `${parts[0][0] ?? ''}${parts[parts.length - 1][0] ?? ''}`.toUpperCase();
@@ -66,34 +67,34 @@ function AppSidebar() {
   const workspaceName = workspaceDisplayLabel(session);
 
   return (
-    <Sidebar variant="floating" collapsible="icon">
-      <SidebarHeader className="pb-3 pt-4">
-        <Link to="/" aria-label="North Start · Tổng quan" className="flex min-w-0 items-center gap-3 px-2">
-          <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-primary text-primary-foreground">
-            <Compass className="size-5" aria-hidden="true" />
+    <Sidebar variant="sidebar" collapsible="icon" className="border-r border-border bg-card">
+      <SidebarHeader className="border-b border-border/70 pb-3 pt-3.5">
+        <Link to="/" aria-label="North Start · Tổng quan" className="flex min-w-0 items-center gap-2.5 px-2">
+          <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-[#2457D6] text-xs font-bold text-white shadow-xs">
+            <Compass className="size-4" aria-hidden="true" />
           </span>
           <span className="min-w-0 group-data-[collapsible=icon]:hidden">
-            <strong className="block truncate text-base leading-tight tracking-tight">North Start</strong>
-            <span className="block truncate text-[11px] font-normal text-muted-foreground">{workspaceName}</span>
+            <strong className="block truncate text-[15px] font-bold leading-tight tracking-tight text-[#17233B]">North Start</strong>
+            <span className="block truncate text-[11px] font-normal text-muted-foreground" title={workspaceName}>{workspaceName}</span>
           </span>
         </Link>
       </SidebarHeader>
-      <SidebarContent>
+      <SidebarContent className="px-1 py-1">
         <nav aria-label="Primary navigation · Điều hướng chính" className="flex flex-col gap-0.5">
           {groups.map(group => (
-            <SidebarGroup key={group.key} className="py-1.5">
-              <SidebarGroupLabel className="h-7 text-[11px] font-semibold tracking-wide text-sidebar-foreground/60 uppercase">
+            <SidebarGroup key={group.key} className="px-1.5 py-1">
+              <SidebarGroupLabel className="h-6 px-2 text-[10px] font-semibold tracking-wider text-muted-foreground/80 uppercase">
                 {group.label}
               </SidebarGroupLabel>
               <SidebarGroupContent>
-                <SidebarMenu>
+                <SidebarMenu className="gap-0.5">
                   {group.items.map(item => {
                     const Icon = NAV_ICONS[item.icon];
                     const active = matchesNavPath(pathname, item.to);
                     return (
                       <SidebarMenuItem key={item.to}>
                         <SidebarMenuButton
-                          className="h-9"
+                          className="h-8 rounded-lg px-2.5 text-[13px] font-medium data-[active=true]:bg-[#EEF4FF] data-[active=true]:font-semibold data-[active=true]:text-[#2457D6]"
                           isActive={active}
                           tooltip={item.label}
                           render={
@@ -105,7 +106,7 @@ function AppSidebar() {
                           }
                         >
                           <Icon className="size-4 shrink-0" aria-hidden="true" />
-                          <span className="truncate">{item.label}</span>
+                          <span className="truncate">{item.shortLabel ?? item.label}</span>
                         </SidebarMenuButton>
                       </SidebarMenuItem>
                     );
@@ -162,17 +163,17 @@ function AccountIdentityMenu({
         aria-label="Tài khoản và không gian làm việc"
         data-testid="account-menu-trigger"
         onClick={() => setOpen(prev => !prev)}
-        className="flex max-w-64 items-center gap-2.5 rounded-lg border border-border/80 bg-background px-2.5 py-1.5 text-left transition-colors hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        className="flex max-w-80 items-center gap-2.5 rounded-lg border border-border bg-card px-2.5 py-1.5 text-left transition-colors hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
         <span
           aria-hidden="true"
-          className="grid size-7 shrink-0 place-items-center rounded-full bg-primary/10 text-xs font-semibold text-primary"
+          className="grid size-7 shrink-0 place-items-center rounded-full bg-[#EEF4FF] text-xs font-semibold text-[#2457D6]"
         >
           {initialsOf(displayName)}
         </span>
         <span className="hidden min-w-0 sm:block">
           <span className="block truncate text-xs font-semibold text-foreground">{displayName}</span>
-          <span className="block truncate text-[11px] text-muted-foreground">
+          <span className="block truncate text-[11px] text-muted-foreground" title={`${workspaceName} · ${roleLabelText}`}>
             {workspaceName} · {roleLabelText}
           </span>
         </span>
@@ -272,12 +273,12 @@ export function Layout({ children }: { children?: ReactNode }) {
       </a>
       <AppSidebar />
       <div className="ml-auto flex h-svh w-full min-w-0 flex-col overflow-x-hidden peer-data-[state=expanded]:md:w-[calc(100%-var(--sidebar-width))] peer-data-[state=collapsed]:md:w-[calc(100%-var(--sidebar-width-icon)-1rem)]">
-        <header className="flex h-16 min-w-0 shrink-0 items-center gap-3 border-b bg-card px-page">
+        <header className="flex h-14 min-w-0 shrink-0 items-center gap-3 border-b border-border bg-card px-page">
           <SidebarTrigger aria-label="Bật hoặc tắt điều hướng" />
-          <p className="min-w-0 flex-1 truncate text-sm font-semibold">{title}</p>
-          {session.syntheticOnly && (
-            <Badge variant="outline" className="hidden shrink-0 sm:inline-flex">
-              Dữ liệu giả lập
+          <p className="min-w-0 flex-1 truncate text-sm font-semibold text-[#17233B]">{title}</p>
+          {(session.syntheticOnly || session.runtime?.dataClassification === 'synthetic') && (
+            <Badge variant="outline" className="hidden shrink-0 border-amber-200 bg-amber-50/70 text-[11px] font-medium text-amber-900 sm:inline-flex">
+              Không gian minh họa
             </Badge>
           )}
           <UniversalCopilotTrigger />

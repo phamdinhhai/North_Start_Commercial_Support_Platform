@@ -3,6 +3,7 @@ import { FolderPlus, RefreshCw, ShieldOff, Users } from 'lucide-react';
 import { PlatformLogo } from '@/components/PlatformLogo';
 import { Button } from '@/components/ui/button';
 import { StatusChip } from '@/design-system/components';
+import { SyncProgressBar } from '@/design-system/pdx-primitives';
 import { northStart } from '@/providers/north-start';
 
 export interface ParentAccountSummary {
@@ -146,6 +147,15 @@ export function ParentAccountsStrip({
                     {platformLabel} · Đã bật {boundCount} / {acc.discoveredCount} nguồn dữ liệu
                     {lastSynced ? ` · Đồng bộ gần nhất: ${lastSynced}` : ''}
                   </p>
+                  {acc.discoveredCount > 0 && (
+                    <div className="mt-2 max-w-xs">
+                      <SyncProgressBar
+                        completed={boundCount}
+                        total={acc.discoveredCount}
+                        caption={`Đã kích hoạt ${boundCount}/${acc.discoveredCount} nguồn khả dụng · chỉ đọc`}
+                      />
+                    </div>
+                  )}
                 </div>
               </div>
               {acc.lifecycleState !== 'REVOKED' && (
