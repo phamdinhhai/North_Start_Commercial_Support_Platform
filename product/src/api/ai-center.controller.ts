@@ -15,6 +15,7 @@ import {
 import { RouteConfig } from '@nestjs/platform-fastify';
 import { AiModelGatewayService } from '../application/assist/ai-model-gateway.service';
 import { listSkillsForRole } from '../application/assist/commercial-skill-registry';
+import { CommercialSkillRunnerService } from '../application/assist/commercial-skill-runner.service';
 import { DurableAgentRuntimeService } from '../application/assist/durable-agent-runtime.service';
 import { UniversalCopilotService } from '../application/assist/universal-copilot.service';
 import { AUTH_CONTEXT_RESOLVER, type AuthContext, type AuthContextResolver } from '../ports/auth';
@@ -41,6 +42,7 @@ export class AiCenterController {
     @Inject(DurableAgentRuntimeService) private readonly runtime: DurableAgentRuntimeService,
     @Optional() @Inject(AiModelGatewayService) private readonly gateway?: AiModelGatewayService,
     @Optional() @Inject(UniversalCopilotService) private readonly copilot?: UniversalCopilotService,
+    @Optional() @Inject(CommercialSkillRunnerService) private readonly skillRunner?: CommercialSkillRunnerService,
   ) {}
 
   private async run<T>(
@@ -107,6 +109,16 @@ export class AiCenterController {
     return this.run(headers, (ctx) => this.runtime.runSalesDailyBrief(ctx, body));
   }
 
+  @Post('runs/:runId/cancel')
+  @HttpCode(200)
+  @Header('Cache-Control', 'no-store')
+  cancelRun(
+    @Headers() headers: Record<string, string | undefined>,
+    @Param('runId') runId: string,
+  ) {
+    return this.run(headers, (ctx) => this.runtime.cancelRun(ctx, runId));
+  }
+
   @Post('runs/:agentId')
   @HttpCode(200)
   @Header('Cache-Control', 'no-store')
@@ -167,6 +179,21 @@ export class AiCenterController {
     });
   }
 
+  @Post('skills/:skillId/execute')
+  @HttpCode(200)
+  @Header('Cache-Control', 'no-store')
+  @RouteConfig({ bodyLimit: 8192 })
+  executeSkill(
+    @Headers() headers: Record<string, string | undefined>,
+    @Param('skillId') skillId: string,
+    @Body() body: unknown,
+  ) {
+    return this.run(headers, async (ctx) => {
+      if (!this.skillRunner) throw new HttpException({ code: 'SKILL_RUNNER_UNAVAILABLE' }, 503);
+      return this.skillRunner.executeSkill(ctx, skillId, body);
+    });
+  }
+
   @Get('gateway')
   @Header('Cache-Control', 'no-store')
   getGatewayPolicy(@Headers() headers: Record<string, string | undefined>) {
@@ -207,6 +234,27 @@ export class AiCenterController {
     return this.run(headers, async (ctx) => {
       if (!this.copilot) throw new HttpException({ code: 'UNIVERSAL_COPILOT_UNAVAILABLE' }, 503);
       return this.copilot.ask(ctx, body);
+    });
+  }
+
+  @Get('copilot/threads')
+  @Header('Cache-Control', 'no-store')
+  listCopilotThreads(@Headers() headers: Record<string, string | undefined>) {
+    return this.run(headers, async (ctx) => {
+      if (!this.copilot) throw new HttpException({ code: 'UNIVERSAL_COPILOT_UNAVAILABLE' }, 503);
+      return { items: this.copilot.listThreads(ctx) };
+    });
+  }
+
+  @Get('copilot/threads/:threadId')
+  @Header('Cache-Control', 'no-store')
+  getCopilotThread(
+    @Headers() headers: Record<string, string | undefined>,
+    @Param('threadId') threadId: string,
+  ) {
+    return this.run(headers, async (ctx) => {
+      if (!this.copilot) throw new HttpException({ code: 'UNIVERSAL_COPILOT_UNAVAILABLE' }, 503);
+      return this.copilot.getThread(ctx, threadId);
     });
   }
 }

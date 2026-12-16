@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ArrowRight, Send, ShieldAlert, Sparkles, X } from 'lucide-react';
+import { ArrowRight, RotateCcw, Send, ShieldAlert, Sparkles, X } from 'lucide-react';
 import { Link, useLocation } from 'react-router';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -19,14 +19,32 @@ interface CopilotAction {
   readonly actionType: 'navigate' | 'run_agent' | 'review_proposals';
 }
 
+interface CopilotTrace {
+  readonly traceId: string;
+  readonly skillId: string;
+  readonly version: string;
+  readonly durationMs: number;
+  readonly authorityLevel: string;
+}
+
 interface UniversalCopilotReply {
+  readonly status?: string;
+  readonly threadId?: string;
+  readonly turnNumber?: number;
   readonly answer: string;
   readonly intent: string;
   readonly sufficiencyStatus: string;
   readonly skillsUsed: readonly string[];
+  readonly trace?: CopilotTrace;
+  readonly artifact?: Readonly<Record<string, unknown>>;
   readonly citations: readonly CopilotCitation[];
   readonly suggestedActions: readonly CopilotAction[];
   readonly routeProvider: string;
+}
+
+interface TurnEntry {
+  readonly question: string;
+  readonly reply: UniversalCopilotReply;
 }
 
 const QUICK_PROMPTS: readonly string[] = [
@@ -44,6 +62,18 @@ const SUFFICIENCY_TONE: Readonly<Record<string, string>> = {
   CONTRADICTORY_EVIDENCE: 'border-amber-300 bg-amber-50 text-amber-950',
 };
 
+function summarizeArtifact(artifact?: Readonly<Record<string, unknown>>): string[] {
+  if (!artifact) return [];
+  const entries: string[] = [];
+  for (const [key, value] of Object.entries(artifact)) {
+    if (entries.length >= 4) break;
+    if (typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean') {
+      entries.push(`${key}: ${String(value)}`);
+    }
+  }
+  return entries;
+}
+
 export function UniversalCopilotTrigger() {
   const { session } = useSession();
   const { pathname } = useLocation();
@@ -51,9 +81,17 @@ export function UniversalCopilotTrigger() {
   const [question, setQuestion] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const [reply, setReply] = useState<UniversalCopilotReply | null>(null);
+  const [threadId, setThreadId] = useState<string | null>(null);
+  const [turns, setTurns] = useState<readonly TurnEntry[]>([]);
 
   if (!session.authenticated) return null;
+
+  function resetThread() {
+    setThreadId(null);
+    setTurns([]);
+    setError('');
+    setQuestion('');
+  }
 
   async function askCopilot(promptText: string) {
     const trimmed = promptText.trim();
@@ -61,12 +99,15 @@ export function UniversalCopilotTrigger() {
     setBusy(true);
     setError('');
     try {
+      const payload: Record<string, unknown> = { question: trimmed, route: pathname };
+      if (threadId) payload.threadId = threadId;
       const res = await northStart.request<UniversalCopilotReply>('/v1/ai-center/copilot/ask', {
         method: 'POST',
-        body: JSON.stringify({ question: trimmed, route: pathname }),
+        body: JSON.stringify(payload),
         redirectOnForbidden: false,
       });
-      setReply(res);
+      if (res.threadId) setThreadId(res.threadId);
+      setTurns((prev) => [...prev, { question: trimmed, reply: res }]);
       setQuestion('');
     } catch (cause: any) {
       setError(cause?.message || 'Không thể kết nối Trợ lý AI.');
@@ -102,9 +143,24 @@ export function UniversalCopilotTrigger() {
                   Ngữ cảnh: {pathname} · Vai trò: {roleLabel(session.context?.role)} · I-03 Draft-Only
                 </p>
               </div>
-              <Button type="button" size="icon" variant="ghost" aria-label="Đóng Trợ lý AI" onClick={() => setOpen(false)}>
-                <X className="size-4" aria-hidden="true" />
-              </Button>
+              <div className="flex items-center gap-1">
+                {turns.length > 0 && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    onClick={resetThread}
+                    data-testid="universal-copilot-new-thread"
+                    className="h-7 px-2 text-[11px]"
+                  >
+                    <RotateCcw className="mr-1 size-3" aria-hidden="true" />
+                    Cuộc trò chuyện mới
+                  </Button>
+                )}
+                <Button type="button" size="icon" variant="ghost" aria-label="Đóng Trợ lý AI" onClick={() => setOpen(false)}>
+                  <X className="size-4" aria-hidden="true" />
+                </Button>
+              </div>
             </div>
 
             <div className="flex-1 space-y-4 overflow-y-auto p-4 text-xs">
@@ -131,52 +187,72 @@ export function UniversalCopilotTrigger() {
                 </p>
               )}
 
-              {reply && (
-                <div className="space-y-3 rounded-xl border bg-background p-3.5" data-testid="universal-copilot-reply">
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <Badge variant="outline" className={`font-mono text-[10px] ${SUFFICIENCY_TONE[reply.sufficiencyStatus] ?? ''}`}>
-                      {reply.sufficiencyStatus}
-                    </Badge>
-                    <Badge variant="outline" className="font-mono text-[10px]">{reply.routeProvider}</Badge>
-                    <Badge variant="outline" className="text-[10px]">
-                      <ShieldAlert className="mr-1 size-3" aria-hidden="true" />Không tự thay đổi dữ liệu
-                    </Badge>
-                  </div>
-                  <p className="whitespace-pre-line text-xs leading-5 text-foreground">{reply.answer}</p>
+              {turns.map((turn, idx) => {
+                const { reply } = turn;
+                const artifactItems = summarizeArtifact(reply.artifact);
+                return (
+                  <div key={`${reply.trace?.traceId ?? idx}`} className="space-y-2.5 rounded-xl border bg-background p-3.5" data-testid="universal-copilot-reply">
+                    <p className="rounded-md bg-muted/40 px-2.5 py-1.5 text-[11px] font-medium text-foreground">
+                      Bạn: {turn.question}
+                    </p>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <Badge variant="outline" className={`font-mono text-[10px] ${SUFFICIENCY_TONE[reply.sufficiencyStatus] ?? ''}`}>
+                        {reply.sufficiencyStatus}
+                      </Badge>
+                      <Badge variant="outline" className="font-mono text-[10px]">{reply.routeProvider}</Badge>
+                      {reply.trace && (
+                        <Badge variant="secondary" className="font-mono text-[10px]" data-testid="universal-copilot-trace-badge">
+                          {reply.trace.skillId} · {reply.trace.durationMs}ms
+                        </Badge>
+                      )}
+                      <Badge variant="outline" className="text-[10px]">
+                        <ShieldAlert className="mr-1 size-3" aria-hidden="true" />Không tự thay đổi dữ liệu
+                      </Badge>
+                    </div>
+                    <p className="whitespace-pre-line text-xs leading-5 text-foreground">{reply.answer}</p>
 
-                  {reply.citations.length > 0 && (
-                    <div className="space-y-1.5 border-t pt-2.5">
-                      <p className="font-semibold text-muted-foreground">Căn cứ & Trích dẫn ({reply.citations.length})</p>
-                      <ul className="space-y-1.5">
-                        {reply.citations.map((c) => (
-                          <li key={c.sourceId} className="rounded-md border bg-muted/20 p-2">
-                            <Link to={c.href} onClick={() => setOpen(false)} className="font-medium text-primary hover:underline">
-                              {c.title}
-                            </Link>
-                            <p className="mt-0.5 text-[11px] text-muted-foreground">{c.excerpt}</p>
-                          </li>
+                    {artifactItems.length > 0 && (
+                      <div className="flex flex-wrap gap-1.5 rounded-md border bg-muted/20 p-2 font-mono text-[10px] text-muted-foreground" data-testid="universal-copilot-artifact">
+                        {artifactItems.map((line) => (
+                          <span key={line} className="rounded bg-card px-1.5 py-0.5">{line}</span>
                         ))}
-                      </ul>
-                    </div>
-                  )}
+                      </div>
+                    )}
 
-                  {reply.suggestedActions.length > 0 && (
-                    <div className="flex flex-wrap gap-2 border-t pt-2.5">
-                      {reply.suggestedActions.map((act) => (
-                        <Link
-                          key={act.label}
-                          to={act.route}
-                          onClick={() => setOpen(false)}
-                          className="inline-flex items-center gap-1 rounded-md border bg-card px-2.5 py-1.5 text-[11px] font-medium text-foreground hover:bg-muted"
-                        >
-                          {act.label}
-                          <ArrowRight className="size-3" aria-hidden="true" />
-                        </Link>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              )}
+                    {reply.citations.length > 0 && (
+                      <div className="space-y-1.5 border-t pt-2.5">
+                        <p className="font-semibold text-muted-foreground">Căn cứ & Trích dẫn ({reply.citations.length})</p>
+                        <ul className="space-y-1.5">
+                          {reply.citations.map((c) => (
+                            <li key={c.sourceId} className="rounded-md border bg-muted/20 p-2">
+                              <Link to={c.href} onClick={() => setOpen(false)} className="font-medium text-primary hover:underline">
+                                {c.title}
+                              </Link>
+                              <p className="mt-0.5 text-[11px] text-muted-foreground">{c.excerpt}</p>
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    )}
+
+                    {reply.suggestedActions.length > 0 && (
+                      <div className="flex flex-wrap gap-2 border-t pt-2.5">
+                        {reply.suggestedActions.map((act) => (
+                          <Link
+                            key={act.label}
+                            to={act.route}
+                            onClick={() => setOpen(false)}
+                            className="inline-flex items-center gap-1 rounded-md border bg-card px-2.5 py-1.5 text-[11px] font-medium text-foreground hover:bg-muted"
+                          >
+                            {act.label}
+                            <ArrowRight className="size-3" aria-hidden="true" />
+                          </Link>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
             </div>
 
             <form
@@ -189,7 +265,7 @@ export function UniversalCopilotTrigger() {
               <Input
                 value={question}
                 onChange={(e) => setQuestion(e.target.value)}
-                placeholder="Hỏi về Lead, SLA, Kho tri thức, chiến dịch…"
+                placeholder={threadId ? 'Hỏi tiếp trong cuộc trò chuyện này…' : 'Hỏi về Lead, SLA, Kho tri thức, chiến dịch…'}
                 disabled={busy}
                 className="h-9 text-xs"
                 data-testid="universal-copilot-input"

@@ -124,7 +124,14 @@ export async function syncTikTokMcpCampaignReport(input: {
 }): Promise<{
   recordsAcquired: number;
   toolName: string;
-  report: { pages: number; persistence: AdsBridgePersistResult; credentialVersion: number };
+  report: {
+    pages: number;
+    persistence: AdsBridgePersistResult;
+    credentialVersion: number;
+    syncStatus: 'COMPLETE' | 'PARTIAL';
+    truncated: boolean;
+    continuationCursor: string | null;
+  };
 }> {
   const { actor, connectionId, advertiserId, mode, destination, credentialVersion } = input;
   if (!ID_RE.test(advertiserId)) throw new UniversalMcpError('INPUT_INVALID', 400, 'Invalid TikTok advertiser ID');
@@ -155,6 +162,8 @@ export async function syncTikTokMcpCampaignReport(input: {
     const rows: Record<string, unknown>[] = [];
     const seen = new Set<string>();
     let pagesFetched = 0;
+    let truncated = false;
+    let continuationCursor: string | null = null;
 
     for (let page = 1; page <= MAX_PAGES; page += 1) {
       input.requireSyncGrant();
@@ -212,8 +221,12 @@ export async function syncTikTokMcpCampaignReport(input: {
 
       const totalPages = extractTotalPages(reply);
       if (totalPages !== null) {
-        if (totalPages > MAX_PAGES) invalid('TikTok report exceeded bounded page limit');
         if (page >= totalPages || totalPages === 0) break;
+        if (page === MAX_PAGES && totalPages > MAX_PAGES) {
+          truncated = true;
+          continuationCursor = `page:${page + 1}/${totalPages}`;
+          break;
+        }
       } else {
         break;
       }
@@ -244,7 +257,14 @@ export async function syncTikTokMcpCampaignReport(input: {
     return {
       recordsAcquired: rows.length,
       toolName: TIKTOK_OFFICIAL_REPORT_TOOL,
-      report: { pages: pagesFetched, persistence, credentialVersion },
+      report: {
+        pages: pagesFetched,
+        persistence,
+        credentialVersion,
+        syncStatus: truncated ? 'PARTIAL' : 'COMPLETE',
+        truncated,
+        continuationCursor,
+      },
     };
   });
 }

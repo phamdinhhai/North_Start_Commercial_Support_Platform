@@ -558,6 +558,15 @@ export class UniversalRemoteMcpService {
       // (HTTP 401 is reserved strictly for North Start application session expiration).
       if (code === 'MCP_BINDING_REVOKED') throw new UniversalMcpError('TOKEN_VALIDATION_FAILED', 422, 'MCP server rejected provider token');
       if (code === 'MCP_LIVE_TRANSPORT_FORBIDDEN') throw new UniversalMcpError('BASE_URL_NOT_ALLOWED', 400, 'MCP endpoint is forbidden');
+      const errStatus = error && typeof error === 'object' && 'status' in error ? (error as { status?: unknown }).status : undefined;
+      if (
+        code === 'MCP_TOOL_NOT_ALLOWED'
+        || code === 'MCP_TOOL_NOT_READ_ONLY'
+        || code === 'TOOL_NOT_ALLOWED'
+        || (code === 'MCP_TRANSPORT_ERROR' && errStatus === 403)
+      ) {
+        throw new UniversalMcpError('TOOL_NOT_ALLOWED', 403, 'MCP tool is outside the read-only allowlist');
+      }
       throw new UniversalMcpError('PROVIDER_UNAVAILABLE', 502, 'MCP endpoint call failed');
     }
   }

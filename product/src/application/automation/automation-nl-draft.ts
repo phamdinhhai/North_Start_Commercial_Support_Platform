@@ -1,5 +1,12 @@
-import { WorkflowAutomationError } from '../../ports/workflow-automation';
-import type { WorkflowRuleKey, WorkflowSeverity } from '../../domain/automation/workflow-automation';
+import { randomUUID } from 'node:crypto';
+import type { AuthContext, AuthRole } from '../../ports/auth';
+import { WorkflowAutomationError, type WorkflowAutomationStore } from '../../ports/workflow-automation';
+import {
+  WORKFLOW_RULE_KEYS,
+  type WorkflowRuleConfig,
+  type WorkflowRuleKey,
+  type WorkflowSeverity,
+} from '../../domain/automation/workflow-automation';
 
 export interface AutomationNlDraftResult {
   readonly draftOnly: true;
@@ -14,6 +21,42 @@ export interface AutomationNlDraftResult {
   readonly impactPreview: string;
   readonly dryRunRecommended: true;
 }
+
+export interface AutomationDraftDryRunResult {
+  readonly valid: boolean;
+  readonly permissionErrors: readonly string[];
+  readonly schemaErrors: readonly string[];
+  readonly estimatedAffectedEntities: number;
+  readonly sideEffectsBlocked: true;
+  readonly killSwitchActive: boolean;
+  readonly readyToSaveAsDraft: boolean;
+  readonly matchedRuleKey: WorkflowRuleKey | null;
+  readonly thresholdMinutes: number | null;
+  readonly severity: WorkflowSeverity | null;
+  readonly previewSummary: string;
+}
+
+export interface SavedAutomationDraftRecord {
+  readonly draftId: string;
+  readonly workspaceId: string;
+  readonly version: number;
+  readonly activated: false;
+  readonly requiresExplicitActivation: true;
+  readonly matchedRuleKey: WorkflowRuleKey;
+  readonly displayName: string;
+  readonly thresholdMinutes: number;
+  readonly severity: WorkflowSeverity;
+  readonly prompt: string;
+  readonly triggerSummary: string;
+  readonly createdBy: string;
+  readonly createdAt: string;
+}
+
+const VALID_RULE_KEYS = new Set<string>(WORKFLOW_RULE_KEYS);
+const VALID_SEVERITIES = new Set<string>(['info', 'warning', 'critical']);
+const OPERATOR_ROLES = new Set<AuthRole>(['admin', 'manager']);
+const ALLOWED_ACTIONS = new Set<string>(['ALERT_INTERNAL', 'CREATE_INTERNAL_WORK_ITEM', 'REMIND_MANAGER']);
+const FORBIDDEN_ACTION_RE = /(send|outbound|message|mutate|status|delete|webhook|external)/i;
 
 function foldVi(raw: string): string {
   return raw.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[đĐ]/g, 'd').toLowerCase();
@@ -109,4 +152,163 @@ export function buildAutomationDraftFromPrompt(body: unknown): AutomationNlDraft
     impactPreview: 'Cảnh báo cho Quản lý/Admin để phân công thủ công hoặc rà soát chính sách phân phối.',
     dryRunRecommended: true,
   });
+}
+
+interface ParsedDraftPayload {
+  readonly matchedRuleKey: WorkflowRuleKey | null;
+  readonly displayName: string;
+  readonly thresholdMinutes: number | null;
+  readonly severity: WorkflowSeverity | null;
+  readonly prompt: string;
+  readonly triggerSummary: string;
+  readonly schemaErrors: readonly string[];
+  readonly permissionErrors: readonly string[];
+}
+
+export function validateAutomationDraft(actor: AuthContext, body: unknown): ParsedDraftPayload {
+  const schemaErrors: string[] = [];
+  const permissionErrors: string[] = [];
+
+  if (!OPERATOR_ROLES.has(actor.role)) {
+    permissionErrors.push(`RBAC_DENIED: Vai trò "${actor.role}" không có quyền chạy thử hoặc lưu quy tắc tự động hóa (chỉ Admin/Manager).`);
+  }
+  if (!body || typeof body !== 'object' || Array.isArray(body)) {
+    schemaErrors.push('BODY_INVALID: Dữ liệu bản nháp phải là JSON object.');
+    return { matchedRuleKey: null, displayName: '', thresholdMinutes: null, severity: null, prompt: '', triggerSummary: '', schemaErrors, permissionErrors };
+  }
+  const obj = body as Record<string, unknown>;
+  const rawRuleKey = typeof obj.matchedRuleKey === 'string' ? obj.matchedRuleKey.trim() : typeof obj.ruleKey === 'string' ? obj.ruleKey.trim() : '';
+  const matchedRuleKey = VALID_RULE_KEYS.has(rawRuleKey) ? (rawRuleKey as WorkflowRuleKey) : null;
+  if (!matchedRuleKey) {
+    schemaErrors.push(`UNKNOWN_RULE_KEY: Mã quy tắc "${rawRuleKey || 'trống'}" không thuộc 5 quy tắc chuẩn được phép.`);
+  }
+
+  const rawMinutes = obj.thresholdMinutes ?? obj.suggestedThresholdMinutes;
+  const thresholdMinutes = typeof rawMinutes === 'number' && Number.isInteger(rawMinutes) && rawMinutes >= 1 && rawMinutes <= 43200
+    ? rawMinutes : null;
+  if (thresholdMinutes === null) {
+    schemaErrors.push('THRESHOLD_INVALID: thresholdMinutes phải là số nguyên từ 1 đến 43200 phút.');
+  }
+
+  const rawSeverity = typeof obj.severity === 'string' ? obj.severity.trim() : typeof obj.suggestedSeverity === 'string' ? obj.suggestedSeverity.trim() : '';
+  const severity = VALID_SEVERITIES.has(rawSeverity) ? (rawSeverity as WorkflowSeverity) : null;
+  if (!severity) {
+    schemaErrors.push('SEVERITY_INVALID: severity phải thuộc tập info | warning | critical.');
+  }
+
+  if (obj.activated === true) {
+    permissionErrors.push('AUTO_ACTIVATION_FORBIDDEN: Bản nháp không được tự động kích hoạt (activated phải là false).');
+  }
+  const requestedActions = Array.isArray(obj.requestedActions) ? obj.requestedActions : [];
+  for (const act of requestedActions) {
+    const label = typeof act === 'string' ? act.trim() : '';
+    if (!label || !ALLOWED_ACTIONS.has(label) || FORBIDDEN_ACTION_RE.test(label)) {
+      permissionErrors.push(`ACTION_FORBIDDEN_I03: Hành động "${label || 'unknown'}" vượt phạm vi cảnh báo nội bộ an toàn.`);
+    }
+  }
+
+  const displayName = typeof obj.displayName === 'string' && obj.displayName.trim().length > 0
+    ? obj.displayName.trim().slice(0, 160) : (matchedRuleKey ?? 'Bản nháp quy tắc');
+  const prompt = typeof obj.prompt === 'string' ? obj.prompt.trim().slice(0, 500) : '';
+  const triggerSummary = typeof obj.triggerSummary === 'string' && obj.triggerSummary.trim().length > 0
+    ? obj.triggerSummary.trim().slice(0, 300)
+    : `Ngưỡng ${thresholdMinutes ?? '?'} phút (${severity ?? '?'})`;
+
+  return { matchedRuleKey, displayName, thresholdMinutes, severity, prompt, triggerSummary, schemaErrors, permissionErrors };
+}
+
+export async function runAutomationDraftDryRun(
+  actor: AuthContext,
+  body: unknown,
+  store: Pick<WorkflowAutomationStore, 'getWorkspaceRules' | 'collectFindings'>,
+  nowIso: string,
+): Promise<AutomationDraftDryRunResult> {
+  const parsed = validateAutomationDraft(actor, body);
+  let killSwitchActive = false;
+  let estimatedAffectedEntities = 0;
+
+  if (parsed.permissionErrors.length === 0) {
+    const wsRules = await store.getWorkspaceRules(actor.workspaceId);
+    killSwitchActive = wsRules.killSwitchActive;
+    if (parsed.schemaErrors.length === 0 && parsed.matchedRuleKey && parsed.thresholdMinutes !== null && parsed.severity) {
+      const baseRule = wsRules.rules.find((r) => r.ruleKey === parsed.matchedRuleKey);
+      const probeRule: WorkflowRuleConfig = {
+        id: baseRule?.id ?? null,
+        workspaceId: actor.workspaceId,
+        ruleKey: parsed.matchedRuleKey,
+        displayName: parsed.displayName,
+        enabled: true,
+        thresholdMinutes: parsed.thresholdMinutes,
+        severity: parsed.severity,
+        isCustomized: true,
+        updatedBy: actor.userId,
+        updatedAt: nowIso,
+      };
+      const findings = await store.collectFindings(actor.workspaceId, [probeRule], nowIso);
+      estimatedAffectedEntities = findings.length;
+    }
+  }
+
+  const valid = parsed.schemaErrors.length === 0 && parsed.permissionErrors.length === 0;
+  const readyToSaveAsDraft = valid;
+  const previewSummary = !valid
+    ? `Chưa đạt kiểm định (${parsed.schemaErrors.length} lỗi lược đồ, ${parsed.permissionErrors.length} lỗi quyền hạn). Không thực hiện thay đổi nào.`
+    : killSwitchActive
+      ? `Bản nháp hợp lệ về lược đồ (${estimatedAffectedEntities} thực thể ước tính chịu tác động), nhưng Kill-Switch không gian làm việc đang BẬT — vẫn có thể lưu bản nháp chưa kích hoạt.`
+      : `Dry-Run thành công (chặn mọi tác động phụ): ước tính ${estimatedAffectedEntities} thực thể phù hợp ngưỡng ${parsed.thresholdMinutes} phút. Sẵn sàng lưu bản nháp chưa kích hoạt.`;
+
+  return Object.freeze({
+    valid,
+    permissionErrors: Object.freeze([...parsed.permissionErrors]),
+    schemaErrors: Object.freeze([...parsed.schemaErrors]),
+    estimatedAffectedEntities,
+    sideEffectsBlocked: true as const,
+    killSwitchActive,
+    readyToSaveAsDraft,
+    matchedRuleKey: parsed.matchedRuleKey,
+    thresholdMinutes: parsed.thresholdMinutes,
+    severity: parsed.severity,
+    previewSummary,
+  });
+}
+
+export class WorkspaceAutomationDraftStore {
+  private readonly draftsByWorkspace = new Map<string, SavedAutomationDraftRecord[]>();
+
+  save(actor: AuthContext, body: unknown, nowIso: string): SavedAutomationDraftRecord {
+    const parsed = validateAutomationDraft(actor, body);
+    if (parsed.permissionErrors.length > 0) {
+      throw new WorkflowAutomationError('FORBIDDEN', 403, parsed.permissionErrors[0]);
+    }
+    if (parsed.schemaErrors.length > 0 || !parsed.matchedRuleKey || parsed.thresholdMinutes === null || !parsed.severity) {
+      throw new WorkflowAutomationError('INPUT_INVALID', 400, parsed.schemaErrors[0] ?? 'Invalid draft payload');
+    }
+    const list = this.draftsByWorkspace.get(actor.workspaceId) ?? [];
+    const prevVersion = list
+      .filter((d) => d.matchedRuleKey === parsed.matchedRuleKey)
+      .reduce((max, d) => Math.max(max, d.version), 0);
+    const record: SavedAutomationDraftRecord = Object.freeze({
+      draftId: randomUUID(),
+      workspaceId: actor.workspaceId,
+      version: prevVersion + 1,
+      activated: false as const,
+      requiresExplicitActivation: true as const,
+      matchedRuleKey: parsed.matchedRuleKey,
+      displayName: parsed.displayName,
+      thresholdMinutes: parsed.thresholdMinutes,
+      severity: parsed.severity,
+      prompt: parsed.prompt,
+      triggerSummary: parsed.triggerSummary,
+      createdBy: actor.userId,
+      createdAt: nowIso,
+    });
+    list.unshift(record);
+    if (list.length > 100) list.pop();
+    this.draftsByWorkspace.set(actor.workspaceId, list);
+    return record;
+  }
+
+  list(workspaceId: string): readonly SavedAutomationDraftRecord[] {
+    return Object.freeze([...(this.draftsByWorkspace.get(workspaceId) ?? [])]);
+  }
 }

@@ -282,6 +282,43 @@ export async function exchangeMcpOAuthCode(input: {
   return { accessToken, refreshToken, expiresAt };
 }
 
+const MAX_FALLBACK_MCP_RESPONSE_BYTES = 2_097_152;
+const FALLBACK_MUTATING_TOOL_RE = /(create|update|delete|remove|mutate|write|send|publish|pause|resume|set_|add_|edit_|tag_)/i;
+const LAYERED_META_TOOLS = new Set(['list_tools', 'get_tools', 'get_tool_schema', 'describe_tool', 'call_tool', 'execute_tool']);
+
+async function readBoundedMcpResponseText(res: Response, maxBytes = MAX_FALLBACK_MCP_RESPONSE_BYTES): Promise<string> {
+  const declaredLen = Number(res.headers?.get?.('content-length') ?? 'NaN');
+  if (Number.isFinite(declaredLen) && declaredLen > maxBytes) {
+    void res.body?.cancel?.().catch(() => undefined);
+    throw new UniversalMcpError('PROVIDER_RESPONSE_INVALID', 502, 'MCP response exceeded 2 MiB bound');
+  }
+  const reader = res.body?.getReader?.();
+  if (reader) {
+    const chunks: Buffer[] = [];
+    let total = 0;
+    try {
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        total += value.byteLength;
+        if (total > maxBytes) {
+          await reader.cancel();
+          throw new UniversalMcpError('PROVIDER_RESPONSE_INVALID', 502, 'MCP response exceeded 2 MiB bound');
+        }
+        chunks.push(Buffer.from(value));
+      }
+      return Buffer.concat(chunks).toString('utf8');
+    } finally {
+      reader.releaseLock();
+    }
+  }
+  const text = await res.text();
+  if (Buffer.byteLength(text, 'utf8') > maxBytes) {
+    throw new UniversalMcpError('PROVIDER_RESPONSE_INVALID', 502, 'MCP response exceeded 2 MiB bound');
+  }
+  return text;
+}
+
 export async function defaultStreamableHttpMcpCall(
   fetcher: UniversalHttpFetcher,
   defaultTimeoutMs: number,
@@ -311,7 +348,7 @@ export async function defaultStreamableHttpMcpCall(
       return { result: {}, sessionId: res.headers.get('mcp-session-id') ?? sessionId };
     }
     if (!res.ok) throw new UniversalMcpError('PROVIDER_UNAVAILABLE', 502);
-    const text = await res.text();
+    const text = await readBoundedMcpResponseText(res);
     const ct = (res.headers.get('content-type') ?? '').toLowerCase();
     let parsed: unknown;
     if (ct.includes('text/event-stream')) {
@@ -321,14 +358,23 @@ export async function defaultStreamableHttpMcpCall(
     if (!isRecord(parsed) || !isRecord(parsed.result)) throw new UniversalMcpError('PROVIDER_RESPONSE_INVALID', 502);
     return { result: parsed.result, sessionId: res.headers.get('mcp-session-id') ?? sessionId };
   };
+  if (input.method === 'tools/call') {
+    const name = typeof input.params.name === 'string' ? input.params.name : '';
+    const isLayeredMeta = input.allowLayeredMetaTools === true && LAYERED_META_TOOLS.has(name);
+    const allowed = (input.allowedTools.has(name) && !FALLBACK_MUTATING_TOOL_RE.test(name)) || isLayeredMeta;
+    if (!allowed) throw new UniversalMcpError('TOOL_NOT_ALLOWED', 403, 'Tool outside allowlist');
+    if (isLayeredMeta && (name === 'call_tool' || name === 'execute_tool')) {
+      const args = isRecord(input.params.arguments) ? input.params.arguments : {};
+      const targetRaw = args.tool_name ?? args.toolName ?? args.tool ?? args.name;
+      const target = typeof targetRaw === 'string' ? targetRaw.trim() : '';
+      if (!target || !input.allowedTools.has(target) || FALLBACK_MUTATING_TOOL_RE.test(target)) {
+        throw new UniversalMcpError('TOOL_NOT_ALLOWED', 403, `Layered target tool '${target || 'unknown'}' is outside read-only allowlist`);
+      }
+    }
+  }
   const init = await rpc(1, 'initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'north-start-universal-mcp', version: '1.0.0' } });
   await rpc(null, 'notifications/initialized', undefined, init.sessionId).catch(() => undefined);
   if (input.method === 'initialize') return init.result;
-  if (input.method === 'tools/call') {
-    const name = typeof input.params.name === 'string' ? input.params.name : '';
-    const allowed = input.allowedTools.has(name) || (input.allowLayeredMetaTools === true && ['list_tools', 'get_tools', 'get_tool_schema', 'describe_tool', 'call_tool', 'execute_tool'].includes(name));
-    if (!allowed) throw new UniversalMcpError('TOOL_NOT_ALLOWED', 403, 'Tool outside allowlist');
-  }
   const res = await rpc(2, input.method, { ...input.params }, init.sessionId);
   return res.result;
 }
@@ -336,7 +382,7 @@ export async function defaultStreamableHttpMcpCall(
 export class UniversalMcpSyncHandler implements ConnectorSyncHandler {
   constructor(
     readonly connectorId: OfficialMcpConnectorId,
-    private readonly service: { syncConnection(ctx: AuthContext | null, connectorId: OfficialMcpConnectorId, connectionId: string): Promise<{ readonly recordsAcquired: number; readonly toolName: string; readonly report?: { readonly pages: number; readonly persistence: AdsBridgePersistResult; readonly credentialVersion: number } }> },
+    private readonly service: { syncConnection(ctx: AuthContext | null, connectorId: OfficialMcpConnectorId, connectionId: string): Promise<{ readonly recordsAcquired: number; readonly toolName: string; readonly report?: { readonly pages: number; readonly persistence: AdsBridgePersistResult; readonly credentialVersion: number; readonly syncStatus?: 'COMPLETE' | 'PARTIAL'; readonly truncated?: boolean; readonly continuationCursor?: string | null } }> },
     private readonly broker: Pick<CredentialBrokerPort, 'inspect'>,
   ) {}
 
@@ -351,9 +397,10 @@ export class UniversalMcpSyncHandler implements ConnectorSyncHandler {
     try {
       const synced = await this.service.syncConnection(ctx, this.connectorId, connection.id);
       if (synced.report) {
-        const { pages, persistence: p, credentialVersion } = synced.report;
-        const state = p.syncOutcome === 'partial_persistence' ? 'PARTIAL'
-          : p.syncOutcome === 'reauthorization_required' ? 'REAUTHORIZATION_REQUIRED'
+        const { pages, persistence: p, credentialVersion, truncated, syncStatus } = synced.report;
+        const isPartial = truncated === true || syncStatus === 'PARTIAL' || p.syncOutcome === 'partial_persistence';
+        const state = p.syncOutcome === 'reauthorization_required' ? 'REAUTHORIZATION_REQUIRED'
+          : isPartial ? 'PARTIAL'
           : ['persisted_new_records', 'replayed_no_new_records', 'empty_provider_result'].includes(p.syncOutcome)
             ? 'COMPLETED' : 'FAILED';
         return {

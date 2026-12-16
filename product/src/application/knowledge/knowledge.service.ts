@@ -54,6 +54,7 @@ import {
   type KnowledgeStore,
   type KnowledgeTombstoneResult,
 } from '../../ports/knowledge';
+import { expandVietnameseCommercialQuery, rankHybridKnowledgeHits } from './hybrid-retrieval-ranker';
 
 const READ_ROLES = new Set<AuthRole>(['admin', 'manager', 'sales', 'viewer']);
 const WRITE_ROLES = new Set<AuthRole>(['admin', 'manager']);
@@ -386,26 +387,27 @@ export class KnowledgeService {
       throw new KnowledgeError('INPUT_INVALID', 400);
     }
     const trimmedQuery = query.query.trim();
-    const terms = uniqueQueryTerms(trimmedQuery);
+    const expandedQuery = expandVietnameseCommercialQuery(trimmedQuery);
+    const terms = uniqueQueryTerms(expandedQuery);
     const asOfIso = this.clock().toISOString();
     if (terms.length === 0) {
-      return {
-        query: trimmedQuery,
-        retrievalMode: KNOWLEDGE_RETRIEVAL_MODE,
-        asOf: asOfIso,
-        totalCandidates: 0,
-        hits: [],
-        completeness: 'UNKNOWN',
-      };
+      return { query: trimmedQuery, retrievalMode: KNOWLEDGE_RETRIEVAL_MODE, asOf: asOfIso, totalCandidates: 0, hits: [], completeness: 'UNKNOWN' };
     }
-
     const loaded = await this.store.loadActiveLexicalCandidates(actor.workspaceId, {
       ...(query.sourceKind ? { sourceKind: query.sourceKind } : {}),
       ...(query.isSynthetic !== undefined ? { isSynthetic: query.isSynthetic } : {}),
       queryTerms: terms,
       asOfIso,
     });
-    const hits = rankLexicalChunks(trimmedQuery, loaded.candidates, limit);
+    const lexicalHits = rankLexicalChunks(expandedQuery, loaded.candidates, Math.max(limit * 2, 10));
+    const hybrid = rankHybridKnowledgeHits({
+      query: trimmedQuery,
+      candidates: lexicalHits,
+      ...(query.isSynthetic !== undefined ? { expectedSynthetic: query.isSynthetic } : {}),
+      nowMs: Date.parse(loaded.asOf),
+      limit,
+    });
+    const hits = hybrid.hits.map((h) => ({ ...h.candidate, score: h.hybridScore > 0 ? h.hybridScore : h.candidate.score }));
     return {
       query: trimmedQuery,
       retrievalMode: KNOWLEDGE_RETRIEVAL_MODE,

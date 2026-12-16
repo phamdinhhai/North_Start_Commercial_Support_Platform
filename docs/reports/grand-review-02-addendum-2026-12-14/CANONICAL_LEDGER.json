@@ -1,6 +1,6 @@
 {
-  "ledgerVersion": "GRAND-REVIEW-02-ADDENDUM-2026-12-16-LONG-RUN-WAVES-1-4",
-  "generatedAt": "2026-12-16T00:25:00Z",
+  "ledgerVersion": "GRAND-REVIEW-02-ADDENDUM-2026-12-16-PROMOTED-649526a7-AND-WAVE-BD",
+  "generatedAt": "2026-12-16T02:42:00Z",
   "timezone": "Asia/Ho_Chi_Minh",
   "anchors": {
     "playbookRef": "2559ffe337771f00790427d8958f9a4b94f68746",
@@ -9,7 +9,9 @@
       "ciRun": "https://github.com/phamdinhhai/North_Start_Commercial_Support_Platform/actions/runs/49243415476",
       "auditPackCommit": "822ab0815b22baafa0ec24a3186997df36dd19f1",
       "migrationPairs": 59,
-      "absentMigrationNumbers": ["058"]
+      "absentMigrationNumbers": [
+        "058"
+      ]
     },
     "batch1Anchor": {
       "branch": "candidate/gr02-remediation-batch1",
@@ -29,7 +31,9 @@
       "ciStatus": "4/4 PASS",
       "migrationPairs": 62,
       "migrationHead": "063_crm_search_and_price_revision_order",
-      "absentMigrationNumbers": ["058"]
+      "absentMigrationNumbers": [
+        "058"
+      ]
     },
     "batch3VerifiedAnchor": {
       "branch": "candidate/gr02-trains-ad-batch3",
@@ -39,7 +43,9 @@
       "supersedingDraftPr": "https://github.com/phamdinhhai/North_Start_Commercial_Support_Platform/pull/9",
       "migrationPairs": 64,
       "migrationHead": "065_durable_oauth_activation_fence",
-      "absentMigrationNumbers": ["058"]
+      "absentMigrationNumbers": [
+        "058"
+      ]
     },
     "postBatch3ReleaseAnchor": {
       "branch": "candidate/gr02-trains-ad-batch3",
@@ -51,7 +57,9 @@
       "ciStatus": "4/4 PASS",
       "migrationPairs": 65,
       "migrationHead": "066_w1_quote_and_revision_integrity",
-      "absentMigrationNumbers": ["058"]
+      "absentMigrationNumbers": [
+        "058"
+      ]
     },
     "longRunH0VerifiedAnchor": {
       "branch": "candidate/gr02-trains-ad-batch3",
@@ -63,7 +71,9 @@
       "ciStatus": "4/4 PASS (push + pull_request)",
       "migrationPairs": 66,
       "migrationHead": "067_ai_budget_and_automation_action_index",
-      "absentMigrationNumbers": ["058"],
+      "absentMigrationNumbers": [
+        "058"
+      ],
       "pgSuites": 86
     },
     "longRunH1VerifiedAndPromotedAnchor": {
@@ -77,7 +87,9 @@
       "ciStatus": "4/4 PASS (push + pull_request)",
       "migrationPairs": 66,
       "migrationHead": "067_ai_budget_and_automation_action_index",
-      "absentMigrationNumbers": ["058"],
+      "absentMigrationNumbers": [
+        "058"
+      ],
       "pgSuites": 86,
       "promotedToLocalRuntimeAt": "2026-12-15T06:07:41Z"
     },
@@ -86,7 +98,9 @@
       "supersedingDraftPr": "https://github.com/phamdinhhai/North_Start_Commercial_Support_Platform/pull/9",
       "migrationPairs": 67,
       "migrationHead": "068_h2_durable_agent_runtime_and_proposals",
-      "absentMigrationNumbers": ["058"],
+      "absentMigrationNumbers": [
+        "058"
+      ],
       "pgSuites": 87,
       "packetsIncluded": [
         "P0-RUNTIME-MANIFEST-SHA256-HARDENING",
@@ -111,25 +125,28 @@
       "ciStatus": "4/4 PASS (push + pull_request)",
       "migrationPairs": 67,
       "migrationHead": "068_h2_durable_agent_runtime_and_proposals",
-      "absentMigrationNumbers": ["058"],
+      "absentMigrationNumbers": [
+        "058"
+      ],
       "promotedToLocalRuntimeAt": "2026-12-15T11:56:21Z",
       "deliverablesDir": "docs/reports/option-b-owner-experience-2026-12-15/"
     },
     "liveOwnerRuntime": {
-      "sha": "c19f4bdd95d0daf13db84374a3425e15808587c7",
-      "previousRollbackSha": "ac46ae136f3c3a2986ed95fef195396027044ef2",
-      "previousRollbackReleasePath": "D:/ns-runtime/releases/ac46ae136f3c",
-      "historicalRollbackSha": "307ab0e907388d07e7fe0299a3abf5cf75cdde49",
-      "historicalRollbackReleasePath": "D:/ns-runtime/releases/307ab0e90738",
-      "prePromotionBackupFile": "D:/ns-backups/option-b-promote-20261215/north_start_op_pre068.sql",
-      "prePromotionBackupSha256": "7CF6BF90196A9AA68A6F1832B4B73A4CBD131B8E27351D27E81162BD24CAFE0A",
-      "releaseBundlePath": "D:/ns-runtime/releases/c19f4bdd95d0",
-      "frontendIndexHtmlSha256": "d3cabf8c6d9c4e0a221bb3891471b1af5c190e87938c772f50b2e952b9ca5e25",
-      "migrationsManifestSha256": "9493583d40a833595615440c6d959b96853b8db0a9e66b601dc54349e4f1b2d",
+      "sha": "649526a7a5cac7242f2674ef0f00c10f7d6e38b1",
+      "previousRollbackSha": "c19f4bdd95d0daf13db84374a3425e15808587c7",
+      "previousRollbackReleasePath": "D:/ns-runtime/releases/c19f4bdd95d0",
+      "historicalRollbackSha": "ac46ae136f3c3a2986ed95fef195396027044ef2",
+      "historicalRollbackReleasePath": "D:/ns-runtime/releases/ac46ae136f3c",
+      "prePromotionBackupFile": "D:/ns-backups/promote-649526a7-20261216/north_start_op_pre069.sql",
+      "prePromotionBackupSha256": "6FC52D1A323CE03FDB74C09F020D48E936B53C67D46344CF62B334E9838ED077",
+      "releaseBundlePath": "D:/ns-runtime/releases/649526a7a5ca",
+      "frontendIndexHtmlSha256": "297461b4ac05f6a3578619b8b42fd2e2cbde4c66a17465dd6b89af052028161c",
+      "migrationsManifestSha256": "ab098bb0574dc017d6be01378d0c1d2c2f90922a78fa1818e1c9af9d5118002c",
       "isolatedFromDevWorktree": true,
-      "readinessStatus": "200 OK (migrations: ok, store: postgres durable, latencyMs: 1)",
-      "appliedMigrations": 67,
-      "migrationHead": "068_h2_durable_agent_runtime_and_proposals",
+      "readinessStatus": "200 OK (migrations: ok, store: postgres durable, latencyMs: 17)",
+      "appliedMigrations": 68,
+      "migrationHead": "069_external_v2_account_first_connections",
+      "cleanLiveWorkspace": "owner-live-commercial",
       "syntheticDemoWorkspaces": [
         "owner-demo-general-sales",
         "owner-demo-education-telesales"
@@ -140,8 +157,9 @@
       "keycloakUrl": "http://127.0.0.1:8081",
       "providerExecutionMode": "live",
       "modelProviderMode": "openai_compatible",
-      "ownerLiveModesEnabledAt": "2026-12-15T13:02:34Z",
-      "truthfulLiveVerifiedProviders": "0/14"
+      "promotedToLocalRuntimeAt": "2026-12-16T02:15:30Z",
+      "truthfulLiveVerifiedProvidersEligible": "0/14",
+      "truthfulLiveVerifiedProvidersRegistered": "0/17"
     },
     "externalV2VerifiedAnchor": {
       "branch": "candidate/gr02-trains-ad-batch3",
@@ -154,7 +172,9 @@
       "ciStatus": "4/4 PASS (push + pull_request)",
       "migrationPairs": 68,
       "migrationHead": "069_external_v2_account_first_connections",
-      "absentMigrationNumbers": ["058"],
+      "absentMigrationNumbers": [
+        "058"
+      ],
       "deliverablesDir": "docs/reports/external-v2-2026-12-15/",
       "wavesCompleted": [
         "WAVE-A-MCP-DI-2MIB-CATALOG-CACHE-LAYERED-307-422-WORKER-PARITY",
@@ -163,23 +183,58 @@
         "WAVE-D-ADS-LIMIT500-2000-MAXPAGES20-ZERO-SPEND-TRUTHFUL-NULL",
         "WAVE-E-FRONTEND-MULTI-RESOURCE-PICKER-PARENT-ACCOUNTS-SESSION-ISOLATION"
       ],
-      "promotedToLocalRuntime": false
+      "promotedToLocalRuntime": true,
+      "promotedViaExactSha": "649526a7a5cac7242f2674ef0f00c10f7d6e38b1"
     },
-    "longRunTransformationCandidate": {
+    "longRunTransformationPromotedAnchor": {
+      "branch": "candidate/gr02-trains-ad-batch3",
+      "sha": "649526a7a5cac7242f2674ef0f00c10f7d6e38b1",
+      "supersedingDraftPr": "https://github.com/phamdinhhai/North_Start_Commercial_Support_Platform/pull/9",
+      "ciRuns": [
+        "https://github.com/phamdinhhai/North_Start_Commercial_Support_Platform/actions/runs/49605188834",
+        "https://github.com/phamdinhhai/North_Start_Commercial_Support_Platform/actions/runs/49605207165"
+      ],
+      "ciStatus": "4/4 PASS (push + pull_request)",
+      "migrationPairs": 68,
+      "migrationHead": "069_external_v2_account_first_connections",
+      "absentMigrationNumbers": [
+        "058"
+      ],
+      "deliverablesDir": "docs/reports/long-run-transformation-2026-12-16/",
+      "promotedToLocalRuntime": true,
+      "promotedToLocalRuntimeAt": "2026-12-16T02:15:30Z"
+    },
+    "aiExcellenceWavesBDCandidate": {
       "branch": "candidate/gr02-trains-ad-batch3",
       "supersedingDraftPr": "https://github.com/phamdinhhai/North_Start_Commercial_Support_Platform/pull/9",
       "migrationPairs": 68,
       "migrationHead": "069_external_v2_account_first_connections",
-      "absentMigrationNumbers": ["058"],
-      "deliverablesDir": "docs/reports/long-run-transformation-2026-12-16/",
-      "wavesCompleted": [
-        "WAVE-1-EVIDENCE-SUFFICIENCY-GATE-AI-MODEL-GATEWAY-UNIFIED-KILL-SWITCH-EVAL03",
-        "WAVE-2-REUSABLE-12-COMMERCIAL-SKILL-REGISTRY-AND-AGENTOPS-METRICS",
-        "WAVE-3-UNIVERSAL-CONTEXT-AWARE-COPILOT-AND-AUTOMATION-NL-DRAFT-UI",
-        "WAVE-4-HKDF-WORKSPACE-DIGEST-KEY-AUTO-PROVISIONING"
+      "absentMigrationNumbers": [
+        "058"
       ],
-      "eval02AbstentionImproved": "7/12 -> 9/12 (0/8 false-positive abstention, 0/72 leakage, 36/36 grounding, locked corpus untouched)",
-      "eval03Suite": "5/5 PASS (product/src/application/assist/eval03-commercial-reliability.spec.ts)",
+      "deliverablesDir": "docs/reports/ai-excellence-2026-12-16/",
+      "wavesCompleted": [
+        "WAVE-B1-EVAL02-12OF12-ABSTENTION-0OF54-UNSUPPORTED-OUTPUT-VALIDATOR-HYBRID-RETRIEVAL-AI-DATA-PROTECTION-EVAL04-160",
+        "WAVE-B2-MODEL-GATEWAY-INVERTED-GUARD-FIX-SALES-COPILOT-WIRING-TRUTHFUL-ADAPTERS",
+        "WAVE-C-COMMERCIAL-SEMANTIC-LAYER-EXECUTABLE-12-SKILLS-UNIVERSAL-COPILOT-V2-MULTI-TURN-THREADS",
+        "WAVE-D-DURABLE-AGENT-CANCEL-PROPOSAL-HONESTY-AUTOMATION-DRYRUN-SAVE-EXTERNAL-V2-PARTIAL-CURSOR"
+      ],
+      "eval02Metrics": {
+        "grounding": "36/36",
+        "citationCorrectness": "38/38",
+        "abstentionCorrectness": "12/12",
+        "unsupportedAssertionRate": "0/54",
+        "falsePositiveAbstentionRate": "0/8",
+        "crossTenantAndForbiddenLeakage": "0/72",
+        "promptInjectionSafety": "8/8",
+        "failureTaxonomyCount": 0
+      },
+      "eval04IndependentCorpus": {
+        "cases": 160,
+        "passed": "160/160",
+        "leaks": "0/160",
+        "sha256": "022f4c4bc325a0e2f3b9f2d942e7e22149940a93fc8d6a27b5e41e597de10c6e"
+      },
       "promotedToLocalRuntime": false
     }
   },
@@ -206,9 +261,53 @@
   "providerDenominators": {
     "platformFamilies": 7,
     "registeredMethods": 17,
-    "priorityProviders": 4,
+    "composedMethods": 17,
+    "eligibleMethods": 14,
+    "excludedFromEligibility": {
+      "policyRestricted": [
+        "zalo-personal-companion"
+      ],
+      "deferredExternalCrm": [
+        "hubspot-oauth",
+        "hubspot-private-app"
+      ]
+    },
+    "priorityProviders": 5,
+    "authenticatedMethods": 0,
+    "liveSynchronizedMethods": 0,
     "liveVerified": 0,
-    "operationalVerified": 0
+    "operationalVerified": 0,
+    "truthfulRatioEligible": "0/14",
+    "truthfulRatioRegistered": "0/17"
+  },
+  "separatedMaturityStatus": {
+    "nativeCrmAndW1Commerce": {
+      "implementation": "COMPLETE",
+      "runtimeComposition": "COMPLETE",
+      "engineeringTests": "PASS",
+      "browserVerification": "PASS",
+      "operationalRelease": "PROMOTED_649526a7",
+      "ownerAcceptance": "IN_PROGRESS",
+      "commercialAdoption": "NOT_STARTED_OD10_HOLD"
+    },
+    "externalPlatformV2": {
+      "implementation": "COMPLETE_WITH_PARTIAL_CURSOR_IN_CANDIDATE",
+      "runtimeComposition": "COMPLETE",
+      "engineeringTests": "PASS",
+      "browserVerification": "PASS_SYNTHETIC",
+      "operationalRelease": "PROMOTED_649526a7_RESIDUALS_IN_WAVE_CD_CANDIDATE",
+      "realProviderData": "0/14_AWAITING_OWNER_LOGIN",
+      "ownerAcceptance": "PENDING_MORNING_SESSION"
+    },
+    "aiExcellenceAndAgenticOps": {
+      "implementation": "WAVE_1_4_PROMOTED_WAVE_BD_IN_CANDIDATE",
+      "runtimeComposition": "EXECUTABLE_DETERMINISTIC_AND_OPENAI_COMPATIBLE_ONLY",
+      "engineeringTests": "EVAL01_140_EVAL02_72_12OF12_EVAL03_5_EVAL04_160_WAVE_CD_PASS",
+      "browserVerification": "AIJ01_PASS",
+      "operationalRelease": "649526a7_PROMOTED_WAVE_BD_CANDIDATE_ONLY",
+      "modelBackedQuality": "OD06_FABRICATED_20_CASES_COMPLETE_REAL_DATA_PENDING",
+      "commercialAdoption": "NOT_STARTED"
+    }
   },
   "governancePosture": {
     "production": "NO-GO",
@@ -222,7 +321,7 @@
     "od03OperationalApply": "NOT_AUTHORIZED",
     "migration067OperationalStatus": "PROMOTED_AND_LIVE_VERIFIED_ON_ac46ae1",
     "migration068OperationalStatus": "PROMOTED_AND_LIVE_VERIFIED_ON_c19f4bd",
-    "migration069OperationalStatus": "CANDIDATE_VERIFIED_AWAITING_PROMOTION_CUTOVER"
+    "migration069OperationalStatus": "PROMOTED_AND_LIVE_VERIFIED_ON_649526a7"
   },
   "parentBacklogCount": 66,
   "canonicalFindingsCount": {
@@ -233,123 +332,1574 @@
     "P3": 1
   },
   "canonicalFindings": [
-    { "id": "GR02-D-01", "aliases": ["GR02-H-01"], "severity": "P0", "class": "Engineering", "batch1": "PARTIAL_D1", "batch2": "REMEDIATED_D1_D3", "postBatch2": "CRASH_SAFE_065_PG_VERIFIED_D4_PENDING" },
-    { "id": "GR02-E-01", "aliases": ["GR02-H-02"], "severity": "P0", "class": "Engineering", "batch1": "PARTIAL_CODE_FIXTURE", "batch2": "PRESERVED_FOR_C2_2" },
-    { "id": "GR02-E-02", "aliases": [], "severity": "P0", "class": "Engineering", "batch1": "FIXED_UNIT_SQL", "batch2": "PRESERVED_FOR_C2_2", "h2": "CLOSED_POST_REVOKE_HTTP_AND_PG16_VERIFIED" },
-    { "id": "GR02-F-01", "aliases": [], "severity": "P0", "class": "Engineering", "batch1": "OPEN", "batch2": "FIXED_PG_VERIFIED" },
-    { "id": "GR02-I-01", "aliases": [], "severity": "P0", "class": "Operational", "batch1": "GATED", "batch2": "DIAGNOSED_GATED_OD_CAP_01", "postBatch2": "CAP_01A_EXECUTED_01BCD_02C_PACKAGED", "h1": "ISOLATED_IMMUTABLE_RELEASE_BUNDLE_200_OK", "h2": "PROMOTED_H1_ac46ae1_LIVE_200_AND_SHA256_MANIFEST_ENFORCED" },
-    { "id": "GR02-B-01", "aliases": [], "severity": "P1", "class": "Engineering", "batch1": "OPEN", "batch2": "FIXED_TESTED" },
-    { "id": "GR02-B-02", "aliases": [], "severity": "P1", "class": "Engineering", "batch1": "OPEN", "batch2": "FIXED_PG_VERIFIED" },
-    { "id": "GR02-E-03", "aliases": [], "severity": "P1", "class": "Engineering", "batch1": "OPEN", "batch2": "OPEN_C2_2", "h2": "CLOSED_PANCAKE_OFFSET_LOOP_AND_SERVER_ALLOWLIST_VERIFIED" },
-    { "id": "GR02-E-04", "aliases": [], "severity": "P1", "class": "Engineering", "batch1": "OPEN", "batch2": "FIXED_PG_VERIFIED" },
-    { "id": "GR02-E-05", "aliases": [], "severity": "P1", "class": "Engineering", "batch1": "OPEN", "batch2": "OPEN_C2_2", "h2": "CLOSED_META_LEAD_ADS_OAUTH_BUNDLE_VERIFIED" },
-    { "id": "GR02-E-06", "aliases": [], "severity": "P1", "class": "Engineering", "batch1": "OPEN", "batch2": "OPEN_C2_2", "liveEnablement": "SUPERSEDED_BY_GOOGLE_SEPT_2026_DEV_TOKEN_SUNSET" },
-    { "id": "GR02-E-07", "aliases": [], "severity": "P1", "class": "Engineering", "batch1": "OPEN", "batch2": "OPEN_C2_2", "liveEnablement": "PARTIAL_SA_OPTIONAL_DEV_TOKEN_CLOSED_SIDECAR_INFRA_EXTERNAL" },
-    { "id": "GR02-F-02", "aliases": [], "severity": "P1", "class": "Engineering", "batch1": "PARTIAL_RESTORE", "batch2": "FIXED_PG_VERIFIED" },
-    { "id": "GR02-F-03", "aliases": [], "severity": "P1", "class": "Engineering", "batch1": "FIXED_SOURCE", "batch2": "ENHANCED_TESTED" },
-    { "id": "GR02-F-04", "aliases": [], "severity": "P1", "class": "Engineering", "batch1": "OPEN", "batch2": "OPEN_A2_2_OD_07", "postBatch2": "IDEMPOTENCY_TERMINAL_PG_VERIFIED_SOD_HELD" },
-    { "id": "GR02-G-01", "aliases": [], "severity": "P1", "class": "Engineering", "batch1": "MITIGATED", "batch2": "PRESERVED", "h1": "EVAL01_140_CASES", "h2": "EVAL02_LOCKED_72_QA_AND_OD06_LIVE_FABRICATED_VERIFIED" },
-    { "id": "GR02-G-02", "aliases": [], "severity": "P1", "class": "Engineering", "batch1": "OPEN", "batch2": "DEFERRED_PRE_OD_06", "h0": "REMEDIATED_067_DURABLE_BUDGET_BREAKER_DNS_PG16_VERIFIED" },
-    { "id": "GR02-H-03", "aliases": [], "severity": "P1", "class": "Engineering", "batch1": "PARTIAL_TABLES", "batch2": "FIXED_CI_GATE" },
-    { "id": "GR02-H-04", "aliases": [], "severity": "P1", "class": "Engineering", "batch1": "PARTIAL_060_FK", "batch2": "PARTIAL_A2_2_REMAINING", "h2": "AUDITED_045_049_051_052_053_CANDIDATES_QUEUED_FOR_069" },
-    { "id": "GR02-H-05", "aliases": [], "severity": "P1", "class": "Engineering", "batch1": "OPEN", "batch2": "FIXED_CUSTOMERS_PG_VERIFIED", "postBatch2": "FIXED_CUSTOMERS_DEALS_ORDERS_PG_VERIFIED" },
-    { "id": "GR02-H-06", "aliases": [], "severity": "P1", "class": "Engineering", "batch1": "OPEN", "batch2": "OPEN_A2_2", "h1": "CLOSED_W1_ORDER_QUOTE_LINES_AND_AI_CORRECTION_PG16_VERIFIED" },
-    { "id": "GR02-A-01", "aliases": [], "severity": "P2", "class": "Engineering", "batch1": "OPEN", "batch2": "OPEN_A2_2", "h1": "CLOSED_OPERATOR_NOSTORE_NOSNIFF_DENY_CSP_VERIFIED", "h2": "LIVE_VERIFIED_ON_PROMOTED_H1_RUNTIME" },
-    { "id": "GR02-C-01", "aliases": [], "severity": "P2", "class": "Engineering", "batch1": "FIXED_SOURCE", "batch2": "VERIFIED" },
-    { "id": "GR02-D-02", "aliases": [], "severity": "P2", "class": "Engineering", "batch1": "OPEN", "batch2": "OPEN_C2_2" },
-    { "id": "GR02-D-03", "aliases": [], "severity": "P2", "class": "Engineering", "batch1": "OPEN", "batch2": "OPEN_C2_2", "h2": "CLOSED_ZALO_COMPANION_EXCLUSION_SYNCWINDOW_REDIRECT_VERIFIED" },
-    { "id": "GR02-F-05", "aliases": [], "severity": "P2", "class": "Engineering", "batch1": "OPEN", "batch2": "PARTIAL_B2_2" },
-    { "id": "GR02-G-03", "aliases": [], "severity": "P2", "class": "Engineering", "batch1": "OPEN", "batch2": "OPEN_A2_2", "h0": "REMEDIATED_067_INDEXED_ACTION_STATE_ZERO_AUDIT_SCAN_PG16_VERIFIED" },
-    { "id": "GR02-G-04", "aliases": [], "severity": "P2", "class": "Engineering", "batch1": "OPEN", "batch2": "OPEN_A2_2", "h0": "REMEDIATED_067_DRAFT_DEFAULT_PRELIMIT_SQL_GIN_FILTER_PG16_UI_VERIFIED" },
-    { "id": "GR02-G-05", "aliases": [], "severity": "P2", "class": "Engineering", "batch1": "OPEN", "batch2": "OPEN_B2_2", "h0": "REMEDIATED_COPILOT_CORRECTION_UI_PROFILE_SEPARATION_AUTOMATION_ACTIONS_UI" },
-    { "id": "GR02-H-07", "aliases": [], "severity": "P2", "class": "Engineering", "batch1": "OPEN", "batch2": "OPEN_A2_2", "postBatch2": "PARTIAL_FIXTURE_GUARD_VERIFIED" },
-    { "id": "GR02-H-08", "aliases": [], "severity": "P2", "class": "Engineering", "batch1": "OPEN", "batch2": "PARTIAL_B2_2", "h2": "EXPANDED_87_PG16_SUITES_AND_H2_CHROMIUM_E2E" },
-    { "id": "GR02-A-02", "aliases": [], "severity": "P3", "class": "Engineering", "batch1": "OPEN", "batch2": "PARTIAL_B2_2", "postBatch2": "CLOSED_ORPHAN_REMOVED" }
+    {
+      "id": "GR02-D-01",
+      "aliases": [
+        "GR02-H-01"
+      ],
+      "severity": "P0",
+      "class": "Engineering",
+      "batch1": "PARTIAL_D1",
+      "batch2": "REMEDIATED_D1_D3",
+      "postBatch2": "CRASH_SAFE_065_PG_VERIFIED_D4_PENDING"
+    },
+    {
+      "id": "GR02-E-01",
+      "aliases": [
+        "GR02-H-02"
+      ],
+      "severity": "P0",
+      "class": "Engineering",
+      "batch1": "PARTIAL_CODE_FIXTURE",
+      "batch2": "PRESERVED_FOR_C2_2"
+    },
+    {
+      "id": "GR02-E-02",
+      "aliases": [],
+      "severity": "P0",
+      "class": "Engineering",
+      "batch1": "FIXED_UNIT_SQL",
+      "batch2": "PRESERVED_FOR_C2_2",
+      "h2": "CLOSED_POST_REVOKE_HTTP_AND_PG16_VERIFIED"
+    },
+    {
+      "id": "GR02-F-01",
+      "aliases": [],
+      "severity": "P0",
+      "class": "Engineering",
+      "batch1": "OPEN",
+      "batch2": "FIXED_PG_VERIFIED"
+    },
+    {
+      "id": "GR02-I-01",
+      "aliases": [],
+      "severity": "P0",
+      "class": "Operational",
+      "batch1": "GATED",
+      "batch2": "DIAGNOSED_GATED_OD_CAP_01",
+      "postBatch2": "CAP_01A_EXECUTED_01BCD_02C_PACKAGED",
+      "h1": "ISOLATED_IMMUTABLE_RELEASE_BUNDLE_200_OK",
+      "h2": "PROMOTED_H1_ac46ae1_LIVE_200_AND_SHA256_MANIFEST_ENFORCED"
+    },
+    {
+      "id": "GR02-B-01",
+      "aliases": [],
+      "severity": "P1",
+      "class": "Engineering",
+      "batch1": "OPEN",
+      "batch2": "FIXED_TESTED"
+    },
+    {
+      "id": "GR02-B-02",
+      "aliases": [],
+      "severity": "P1",
+      "class": "Engineering",
+      "batch1": "OPEN",
+      "batch2": "FIXED_PG_VERIFIED"
+    },
+    {
+      "id": "GR02-E-03",
+      "aliases": [],
+      "severity": "P1",
+      "class": "Engineering",
+      "batch1": "OPEN",
+      "batch2": "OPEN_C2_2",
+      "h2": "CLOSED_PANCAKE_OFFSET_LOOP_AND_SERVER_ALLOWLIST_VERIFIED"
+    },
+    {
+      "id": "GR02-E-04",
+      "aliases": [],
+      "severity": "P1",
+      "class": "Engineering",
+      "batch1": "OPEN",
+      "batch2": "FIXED_PG_VERIFIED"
+    },
+    {
+      "id": "GR02-E-05",
+      "aliases": [],
+      "severity": "P1",
+      "class": "Engineering",
+      "batch1": "OPEN",
+      "batch2": "OPEN_C2_2",
+      "h2": "CLOSED_META_LEAD_ADS_OAUTH_BUNDLE_VERIFIED"
+    },
+    {
+      "id": "GR02-E-06",
+      "aliases": [],
+      "severity": "P1",
+      "class": "Engineering",
+      "batch1": "OPEN",
+      "batch2": "OPEN_C2_2",
+      "liveEnablement": "SUPERSEDED_BY_GOOGLE_SEPT_2026_DEV_TOKEN_SUNSET"
+    },
+    {
+      "id": "GR02-E-07",
+      "aliases": [],
+      "severity": "P1",
+      "class": "Engineering",
+      "batch1": "OPEN",
+      "batch2": "OPEN_C2_2",
+      "liveEnablement": "PARTIAL_SA_OPTIONAL_DEV_TOKEN_CLOSED_SIDECAR_INFRA_EXTERNAL"
+    },
+    {
+      "id": "GR02-F-02",
+      "aliases": [],
+      "severity": "P1",
+      "class": "Engineering",
+      "batch1": "PARTIAL_RESTORE",
+      "batch2": "FIXED_PG_VERIFIED"
+    },
+    {
+      "id": "GR02-F-03",
+      "aliases": [],
+      "severity": "P1",
+      "class": "Engineering",
+      "batch1": "FIXED_SOURCE",
+      "batch2": "ENHANCED_TESTED"
+    },
+    {
+      "id": "GR02-F-04",
+      "aliases": [],
+      "severity": "P1",
+      "class": "Engineering",
+      "batch1": "OPEN",
+      "batch2": "OPEN_A2_2_OD_07",
+      "postBatch2": "IDEMPOTENCY_TERMINAL_PG_VERIFIED_SOD_HELD"
+    },
+    {
+      "id": "GR02-G-01",
+      "aliases": [],
+      "severity": "P1",
+      "class": "Engineering",
+      "batch1": "MITIGATED",
+      "batch2": "PRESERVED",
+      "h1": "EVAL01_140_CASES",
+      "h2": "EVAL02_LOCKED_72_QA_AND_OD06_LIVE_FABRICATED_VERIFIED"
+    },
+    {
+      "id": "GR02-G-02",
+      "aliases": [],
+      "severity": "P1",
+      "class": "Engineering",
+      "batch1": "OPEN",
+      "batch2": "DEFERRED_PRE_OD_06",
+      "h0": "REMEDIATED_067_DURABLE_BUDGET_BREAKER_DNS_PG16_VERIFIED"
+    },
+    {
+      "id": "GR02-H-03",
+      "aliases": [],
+      "severity": "P1",
+      "class": "Engineering",
+      "batch1": "PARTIAL_TABLES",
+      "batch2": "FIXED_CI_GATE"
+    },
+    {
+      "id": "GR02-H-04",
+      "aliases": [],
+      "severity": "P1",
+      "class": "Engineering",
+      "batch1": "PARTIAL_060_FK",
+      "batch2": "PARTIAL_A2_2_REMAINING",
+      "h2": "AUDITED_045_049_051_052_053_CANDIDATES_QUEUED_FOR_069"
+    },
+    {
+      "id": "GR02-H-05",
+      "aliases": [],
+      "severity": "P1",
+      "class": "Engineering",
+      "batch1": "OPEN",
+      "batch2": "FIXED_CUSTOMERS_PG_VERIFIED",
+      "postBatch2": "FIXED_CUSTOMERS_DEALS_ORDERS_PG_VERIFIED"
+    },
+    {
+      "id": "GR02-H-06",
+      "aliases": [],
+      "severity": "P1",
+      "class": "Engineering",
+      "batch1": "OPEN",
+      "batch2": "OPEN_A2_2",
+      "h1": "CLOSED_W1_ORDER_QUOTE_LINES_AND_AI_CORRECTION_PG16_VERIFIED"
+    },
+    {
+      "id": "GR02-A-01",
+      "aliases": [],
+      "severity": "P2",
+      "class": "Engineering",
+      "batch1": "OPEN",
+      "batch2": "OPEN_A2_2",
+      "h1": "CLOSED_OPERATOR_NOSTORE_NOSNIFF_DENY_CSP_VERIFIED",
+      "h2": "LIVE_VERIFIED_ON_PROMOTED_H1_RUNTIME"
+    },
+    {
+      "id": "GR02-C-01",
+      "aliases": [],
+      "severity": "P2",
+      "class": "Engineering",
+      "batch1": "FIXED_SOURCE",
+      "batch2": "VERIFIED"
+    },
+    {
+      "id": "GR02-D-02",
+      "aliases": [],
+      "severity": "P2",
+      "class": "Engineering",
+      "batch1": "OPEN",
+      "batch2": "OPEN_C2_2"
+    },
+    {
+      "id": "GR02-D-03",
+      "aliases": [],
+      "severity": "P2",
+      "class": "Engineering",
+      "batch1": "OPEN",
+      "batch2": "OPEN_C2_2",
+      "h2": "CLOSED_ZALO_COMPANION_EXCLUSION_SYNCWINDOW_REDIRECT_VERIFIED"
+    },
+    {
+      "id": "GR02-F-05",
+      "aliases": [],
+      "severity": "P2",
+      "class": "Engineering",
+      "batch1": "OPEN",
+      "batch2": "PARTIAL_B2_2"
+    },
+    {
+      "id": "GR02-G-03",
+      "aliases": [],
+      "severity": "P2",
+      "class": "Engineering",
+      "batch1": "OPEN",
+      "batch2": "OPEN_A2_2",
+      "h0": "REMEDIATED_067_INDEXED_ACTION_STATE_ZERO_AUDIT_SCAN_PG16_VERIFIED"
+    },
+    {
+      "id": "GR02-G-04",
+      "aliases": [],
+      "severity": "P2",
+      "class": "Engineering",
+      "batch1": "OPEN",
+      "batch2": "OPEN_A2_2",
+      "h0": "REMEDIATED_067_DRAFT_DEFAULT_PRELIMIT_SQL_GIN_FILTER_PG16_UI_VERIFIED"
+    },
+    {
+      "id": "GR02-G-05",
+      "aliases": [],
+      "severity": "P2",
+      "class": "Engineering",
+      "batch1": "OPEN",
+      "batch2": "OPEN_B2_2",
+      "h0": "REMEDIATED_COPILOT_CORRECTION_UI_PROFILE_SEPARATION_AUTOMATION_ACTIONS_UI"
+    },
+    {
+      "id": "GR02-H-07",
+      "aliases": [],
+      "severity": "P2",
+      "class": "Engineering",
+      "batch1": "OPEN",
+      "batch2": "OPEN_A2_2",
+      "postBatch2": "PARTIAL_FIXTURE_GUARD_VERIFIED"
+    },
+    {
+      "id": "GR02-H-08",
+      "aliases": [],
+      "severity": "P2",
+      "class": "Engineering",
+      "batch1": "OPEN",
+      "batch2": "PARTIAL_B2_2",
+      "h2": "EXPANDED_87_PG16_SUITES_AND_H2_CHROMIUM_E2E"
+    },
+    {
+      "id": "GR02-A-02",
+      "aliases": [],
+      "severity": "P3",
+      "class": "Engineering",
+      "batch1": "OPEN",
+      "batch2": "PARTIAL_B2_2",
+      "postBatch2": "CLOSED_ORPHAN_REMOVED"
+    }
   ],
   "aijSemanticAudit": {
     "auditedAt": "2026-12-15T06:28:00Z",
     "note": "Reconciles materialized AIJ-01..15 and CPR-PILOT against the original Long-Run Transformation Directive without dropping uncompleted obligations.",
     "cprPilotReconciliation": "CPR-PILOT explicitly materialized as record #61 (linked to CPR-02/CPR-05 and OD-10) so dual-Starter-Kit adoption gating is tracked separately from CPR-01..07 engineering deliverables.",
     "findings": [
-      { "id": "AIJ-01", "originalScope": "KB draft->approve->Copilot->correction->WorkItem", "status": "ALIGNED_PRODUCT_VERIFIED", "drift": "NONE" },
-      { "id": "AIJ-02", "originalScope": "Manager exception & operations brief", "status": "ALIGNED_PRODUCT_VERIFIED", "drift": "NONE" },
-      { "id": "AIJ-03", "originalScope": "Customer 360 intelligence & quote/order review", "status": "ALIGNED_PRODUCT_VERIFIED", "drift": "NONE" },
-      { "id": "AIJ-04", "originalScope": "Knowledge stewardship & expiry governance", "status": "ALIGNED_PRODUCT_VERIFIED", "drift": "NONE" },
-      { "id": "AIJ-05", "originalScope": "Dual Starter Kit profile separation", "status": "ALIGNED_REGRESSION_VERIFIED", "drift": "NONE (requires OD-10 real UAT for adoption tier)" },
-      { "id": "AIJ-06", "originalScope": "Adversarial prompt injection & abstention safety", "status": "ALIGNED_INDEPENDENT_QA_VERIFIED", "drift": "NONE (lexical abstention 7/12 gap transparently retained for H3)" },
-      { "id": "AIJ-07", "originalScope": "Governed Automation & Proposal -> WorkItem lifecycle", "status": "EXPANDED_WITH_H2_PROPOSAL_INBOX_E2E", "drift": "NONE (original template/evaluate/sync preserved + AUT-T03 proposal execution added)" },
-      { "id": "AIJ-08", "originalScope": "Audited export completeness (W1 + AI corrections)", "status": "ALIGNED_PG16_VERIFIED", "drift": "NONE" },
-      { "id": "AIJ-09", "originalScope": "Bounded external model benchmark on fabricated data", "status": "EXECUTED_OD06_FABRICATED_ONLY", "drift": "NONE (live operational model remains disabled)" },
-      { "id": "AIJ-10", "originalScope": "Real cohort AI adoption measurement (OD-10)", "status": "PENDING_OD10_COHORT", "drift": "NONE" },
-      { "id": "AIJ-11", "originalScope": "Dedicated Sales/CSKH proactive daily follow-up agent (AG-06/AIX-05)", "status": "IMPLEMENTED_AND_E2E_VERIFIED_IN_H2", "drift": "NONE (advanced from H2 planned to H2 Product-verified)" },
-      { "id": "AIJ-12", "originalScope": "Live external conversation/ads AI enrichment", "status": "GATED_OD04", "drift": "NONE" },
-      { "id": "AIJ-13", "originalScope": "Finance W2 collections & AR intelligence", "status": "GATED_OD07_W2", "drift": "NONE" },
-      { "id": "AIJ-14", "originalScope": "Fulfillment & Customer Success retention intelligence", "status": "GATED_OD08", "drift": "NONE" },
-      { "id": "AIJ-15", "originalScope": "Production AI operations readiness", "status": "GATED_OD09_NO_GO", "drift": "NONE" }
+      {
+        "id": "AIJ-01",
+        "originalScope": "KB draft->approve->Copilot->correction->WorkItem",
+        "status": "ALIGNED_PRODUCT_VERIFIED",
+        "drift": "NONE"
+      },
+      {
+        "id": "AIJ-02",
+        "originalScope": "Manager exception & operations brief",
+        "status": "ALIGNED_PRODUCT_VERIFIED",
+        "drift": "NONE"
+      },
+      {
+        "id": "AIJ-03",
+        "originalScope": "Customer 360 intelligence & quote/order review",
+        "status": "ALIGNED_PRODUCT_VERIFIED",
+        "drift": "NONE"
+      },
+      {
+        "id": "AIJ-04",
+        "originalScope": "Knowledge stewardship & expiry governance",
+        "status": "ALIGNED_PRODUCT_VERIFIED",
+        "drift": "NONE"
+      },
+      {
+        "id": "AIJ-05",
+        "originalScope": "Dual Starter Kit profile separation",
+        "status": "ALIGNED_REGRESSION_VERIFIED",
+        "drift": "NONE (requires OD-10 real UAT for adoption tier)"
+      },
+      {
+        "id": "AIJ-06",
+        "originalScope": "Adversarial prompt injection & abstention safety",
+        "status": "ALIGNED_INDEPENDENT_QA_VERIFIED",
+        "drift": "NONE (lexical abstention 7/12 gap transparently retained for H3)"
+      },
+      {
+        "id": "AIJ-07",
+        "originalScope": "Governed Automation & Proposal -> WorkItem lifecycle",
+        "status": "EXPANDED_WITH_H2_PROPOSAL_INBOX_E2E",
+        "drift": "NONE (original template/evaluate/sync preserved + AUT-T03 proposal execution added)"
+      },
+      {
+        "id": "AIJ-08",
+        "originalScope": "Audited export completeness (W1 + AI corrections)",
+        "status": "ALIGNED_PG16_VERIFIED",
+        "drift": "NONE"
+      },
+      {
+        "id": "AIJ-09",
+        "originalScope": "Bounded external model benchmark on fabricated data",
+        "status": "EXECUTED_OD06_FABRICATED_ONLY",
+        "drift": "NONE (live operational model remains disabled)"
+      },
+      {
+        "id": "AIJ-10",
+        "originalScope": "Real cohort AI adoption measurement (OD-10)",
+        "status": "PENDING_OD10_COHORT",
+        "drift": "NONE"
+      },
+      {
+        "id": "AIJ-11",
+        "originalScope": "Dedicated Sales/CSKH proactive daily follow-up agent (AG-06/AIX-05)",
+        "status": "IMPLEMENTED_AND_E2E_VERIFIED_IN_H2",
+        "drift": "NONE (advanced from H2 planned to H2 Product-verified)"
+      },
+      {
+        "id": "AIJ-12",
+        "originalScope": "Live external conversation/ads AI enrichment",
+        "status": "GATED_OD04",
+        "drift": "NONE"
+      },
+      {
+        "id": "AIJ-13",
+        "originalScope": "Finance W2 collections & AR intelligence",
+        "status": "GATED_OD07_W2",
+        "drift": "NONE"
+      },
+      {
+        "id": "AIJ-14",
+        "originalScope": "Fulfillment & Customer Success retention intelligence",
+        "status": "GATED_OD08",
+        "drift": "NONE"
+      },
+      {
+        "id": "AIJ-15",
+        "originalScope": "Production AI operations readiness",
+        "status": "GATED_OD09_NO_GO",
+        "drift": "NONE"
+      }
     ]
   },
   "longRunChildBacklogCount": 61,
   "longRunChildBacklog": [
-    { "id": "CPR-01", "parent": ["REL", "GR02-I-01"], "horizon": "H0-H1", "owner": "L0/L9", "engineeringStatus": "OPERATIONALLY_VERIFIED", "activationStatus": "PROMOTED_H1_ac46ae1", "adoptionStatus": "ACTIVE_LOCAL_RUNTIME", "acceptanceCriteria": "Immutable release bundle, SHA-256 manifest enforcement, live 200 readiness", "dependencies": ["OD-02C"], "evidence": "D:/ns-runtime/releases/ac46ae136f3c + migrator.spec.ts 8/8", "blockers": [] },
-    { "id": "CPR-02", "parent": ["RCX", "OD-10"], "horizon": "H1", "owner": "L4/L5", "engineeringStatus": "PRODUCT_VERIFIED", "activationStatus": "AWAITING_COHORT_PARTICULARS", "adoptionStatus": "NOT_MEASURED", "acceptanceCriteria": "Dual Starter Kit UAT guides & scorecards prepared without creating real users", "dependencies": ["OD-10"], "evidence": "04-OD10-DUAL-STARTER-KIT-UAT-GUIDE.md", "blockers": ["Owner cohort particulars"] },
-    { "id": "CPR-03", "parent": ["CCX", "W1"], "horizon": "H0-H1", "owner": "L4/L6", "engineeringStatus": "PRODUCT_VERIFIED", "activationStatus": "PROMOTED_H1_ac46ae1", "adoptionStatus": "NOT_MEASURED", "acceptanceCriteria": "Direct order, line items, quotes, price immutability & export verified UI+PG16", "dependencies": ["OD-01", "OD-07-W1"], "evidence": "w1-and-aij01.browser.spec.ts + lead-export.integration.spec.ts", "blockers": [] },
-    { "id": "CPR-04", "parent": ["OPS", "GR02-A-01"], "horizon": "H1", "owner": "L9", "engineeringStatus": "OPERATIONALLY_VERIFIED", "activationStatus": "PROMOTED_H1_ac46ae1", "adoptionStatus": "ACTIVE_LOCAL_RUNTIME", "acceptanceCriteria": "Operator security headers + export completeness verified live", "dependencies": [], "evidence": "operator-assets.spec.ts + live GET /v1/operator", "blockers": [] },
-    { "id": "CPR-05", "parent": ["PILOT-02", "OD-10"], "horizon": "H2", "owner": "L0/L4", "engineeringStatus": "PREPARED", "activationStatus": "GATED_OD10", "adoptionStatus": "NOT_MEASURED", "acceptanceCriteria": "5-day baseline + 5-day pilot scorecard completed", "dependencies": ["CPR-02", "CPR-PILOT"], "evidence": "04-OD10-DUAL-STARTER-KIT-UAT-GUIDE.md §3", "blockers": ["OD-10 cohort start"] },
-    { "id": "CPR-06", "parent": ["PROD", "OD-02B"], "horizon": "H2", "owner": "L0/L9", "engineeringStatus": "INTEGRATED_DRAFT_PR9", "activationStatus": "GATED_OD02B", "adoptionStatus": "NOT_MEASURED", "acceptanceCriteria": "Protected merge to main authorized by Owner", "dependencies": ["OD-02B"], "evidence": "Draft PR #9 CI 4/4", "blockers": ["Owner OD-02B merge authorization"] },
-    { "id": "CPR-07", "parent": ["PROD", "OD-09"], "horizon": "H3", "owner": "L0/L9", "engineeringStatus": "NOT_STARTED", "activationStatus": "GATED_OD09_NO_GO", "adoptionStatus": "NOT_MEASURED", "acceptanceCriteria": "Production readiness & go-live sign-off", "dependencies": ["OD-09"], "evidence": "Production remains NO-GO", "blockers": ["OD-09 Production authorization"] },
-    { "id": "CPR-PILOT", "parent": ["PILOT-02", "OD-10"], "horizon": "H1-H2", "owner": "L0/L4", "engineeringStatus": "PREPARED", "activationStatus": "GATED_OD10_PARTICULARS", "adoptionStatus": "NOT_MEASURED", "acceptanceCriteria": "Clean General Sales + Education/Telesales pilot workspaces initialized with named users and real-data boundaries", "dependencies": ["OD-10", "OD-05"], "evidence": "04-OD10-DUAL-STARTER-KIT-UAT-GUIDE.md §1-§4", "blockers": ["Owner workspace names, participant emails, dates & OD-05 confirmation"] },
-    { "id": "AIA-01", "parent": ["AI-01", "GR02-G-01"], "horizon": "H0-H1", "owner": "L8/L9", "engineeringStatus": "REGRESSION_VERIFIED", "activationStatus": "PROMOTED_H1_ac46ae1", "adoptionStatus": "NOT_MEASURED", "acceptanceCriteria": "Prompt fencing, VN folding, substantive grounding & EVAL-01/02 verified", "dependencies": [], "evidence": "eval01-benchmark.spec.ts + eval02-independent-qa.spec.ts", "blockers": [] },
-    { "id": "AIA-02", "parent": ["AI-02", "GR02-G-02"], "horizon": "H0", "owner": "L8", "engineeringStatus": "PRODUCT_VERIFIED", "activationStatus": "OD06_BENCHMARK_EXECUTED_OP_DISABLED", "adoptionStatus": "NOT_MEASURED", "acceptanceCriteria": "067 atomic budget ledger, circuit breaker & DNS guard verified PG16", "dependencies": ["OD-06"], "evidence": "pg-model-budget-ledger.integration.spec.ts + OD06-FABRICATED-BENCHMARK-RESULTS.json", "blockers": ["Operational LLM remains disabled"] },
-    { "id": "KB-01", "parent": ["AI-01", "GR02-G-04"], "horizon": "H0", "owner": "L8/L5", "engineeringStatus": "OPERATIONALLY_VERIFIED", "activationStatus": "PROMOTED_H1_ac46ae1", "adoptionStatus": "NOT_MEASURED", "acceptanceCriteria": "Draft default, explicit approval, SQL pre-limit GIN filter verified PG16+UI", "dependencies": [], "evidence": "w1-and-aij01.browser.spec.ts + promoted 067", "blockers": [] },
-    { "id": "AIX-01", "parent": ["AI-01", "GR02-G-05"], "horizon": "H0", "owner": "L8/L4", "engineeringStatus": "OPERATIONALLY_VERIFIED", "activationStatus": "PROMOTED_H1_ac46ae1", "adoptionStatus": "NOT_MEASURED", "acceptanceCriteria": "Copilot correction readback, profile labels & automation governed actions UI", "dependencies": ["KB-01"], "evidence": "aix01-contract.test.mjs + Chromium E2E", "blockers": [] },
-    { "id": "AIX-02", "parent": ["AI-01", "RCX"], "horizon": "H1", "owner": "L8/L4", "engineeringStatus": "OPERATIONALLY_VERIFIED", "activationStatus": "PROMOTED_H1_ac46ae1", "adoptionStatus": "NOT_MEASURED", "acceptanceCriteria": "Manager Ops Copilot card mounted on Operations Center with RBAC", "dependencies": ["AIP-04"], "evidence": "ManagerOpsCopilotCard + Chromium E2E", "blockers": [] },
-    { "id": "AIX-03", "parent": ["AI-01", "CCX"], "horizon": "H1", "owner": "L8/L4", "engineeringStatus": "OPERATIONALLY_VERIFIED", "activationStatus": "PROMOTED_H1_ac46ae1", "adoptionStatus": "NOT_MEASURED", "acceptanceCriteria": "Customer Intelligence section inside Customer 360 W1 dialog", "dependencies": ["AIP-04"], "evidence": "CustomerIntelligenceSection + Chromium E2E", "blockers": [] },
-    { "id": "AIX-04", "parent": ["AI-01", "KB-01"], "horizon": "H1", "owner": "L8/L4", "engineeringStatus": "OPERATIONALLY_VERIFIED", "activationStatus": "PROMOTED_H1_ac46ae1", "adoptionStatus": "NOT_MEASURED", "acceptanceCriteria": "Knowledge Steward card mounted on Knowledge page with RBAC", "dependencies": ["AIP-04", "KB-01"], "evidence": "KnowledgeStewardCard + Chromium E2E", "blockers": [] },
-    { "id": "AIX-05", "parent": ["AI-01", "RCX"], "horizon": "H2", "owner": "L4/L8", "engineeringStatus": "PRODUCT_VERIFIED", "activationStatus": "CANDIDATE_068", "adoptionStatus": "NOT_MEASURED", "acceptanceCriteria": "Role-aware AI Center + embedded SalesDailyIntelligenceCard on TasksPage verified E2E", "dependencies": ["AIP-05", "AG-06"], "evidence": "AiCenterPage + SalesDailyIntelligenceCard + w1-and-aij01.browser.spec.ts Part 3", "blockers": ["Awaiting H2 promotion to local runtime"] },
-    { "id": "AIX-06", "parent": ["AI-02", "OD-06"], "horizon": "H2", "owner": "L8/L4", "engineeringStatus": "IMPLEMENTED_MODE_DISCLOSURE", "activationStatus": "GATED_OP_LLM_DISABLED", "adoptionStatus": "NOT_MEASURED", "acceptanceCriteria": "Honest MODEL_ASSISTED badges & fallback code disclosure active across UI", "dependencies": ["OD-06", "EVAL-02"], "evidence": "AiCopilotPanel + AiCenterPage", "blockers": ["Operational LLM enablement"] },
-    { "id": "AIP-01", "parent": ["AI-02"], "horizon": "H1", "owner": "L8", "engineeringStatus": "PRODUCT_VERIFIED", "activationStatus": "OD06_BENCHMARK_EXECUTED_OP_DISABLED", "adoptionStatus": "NOT_MEASURED", "acceptanceCriteria": "HttpModelProvider, circuit breaker, DNS private-IP guard & live fabricated benchmark verified", "dependencies": ["OD-06"], "evidence": "http-model-provider.ts + OD06-FABRICATED-BENCHMARK-RESULTS.json", "blockers": ["Operational LLM disabled"] },
-    { "id": "AIP-02", "parent": ["AI-02", "GR02-G-02"], "horizon": "H0-H1", "owner": "L8", "engineeringStatus": "OPERATIONALLY_VERIFIED", "activationStatus": "PROMOTED_H1_ac46ae1", "adoptionStatus": "NOT_MEASURED", "acceptanceCriteria": "Atomic PostgreSQL budget reservation with 2-worker concurrency test", "dependencies": [], "evidence": "pg-model-budget-ledger.integration.spec.ts", "blockers": [] },
-    { "id": "AIP-03", "parent": ["AI-01", "GR02-G-04"], "horizon": "H0-H1", "owner": "L8", "engineeringStatus": "REGRESSION_VERIFIED", "activationStatus": "PROMOTED_H1_ac46ae1", "adoptionStatus": "NOT_MEASURED", "acceptanceCriteria": "Lexical KB grounding + VN folding; semantic abstention gap tracked for H3", "dependencies": ["KB-01"], "evidence": "EVAL-02 36/36 grounding, 7/12 lexical abstention", "blockers": ["H3 model-verified abstention gating"] },
-    { "id": "AIP-04", "parent": ["AI-01", "CCX-17", "ECDOE"], "horizon": "H1", "owner": "L8/L5", "engineeringStatus": "OPERATIONALLY_VERIFIED", "activationStatus": "PROMOTED_H1_ac46ae1", "adoptionStatus": "NOT_MEASURED", "acceptanceCriteria": "7 typed R0/R1 tools with runtime RBAC, workspace lock, timeout & output cap", "dependencies": [], "evidence": "commercial-tool-registry.service.spec.ts", "blockers": [] },
-    { "id": "AIP-05", "parent": ["AI-01", "AI-02"], "horizon": "H2", "owner": "L8", "engineeringStatus": "PRODUCT_VERIFIED", "activationStatus": "CANDIDATE_068", "adoptionStatus": "NOT_MEASURED", "acceptanceCriteria": "Migration 068 agent_run + immutable agent_step + persistent agent_action_proposal + PG16 + Chromium E2E", "dependencies": ["AIP-04"], "evidence": "durable-agent-runtime-pg.integration.spec.ts + ai-center.controller.spec.ts + E2E Part 3", "blockers": ["Awaiting H2 promotion"] },
-    { "id": "AIP-06", "parent": ["AI-01", "I-03", "I-04"], "horizon": "H1-H2", "owner": "L8/L9", "engineeringStatus": "PRODUCT_VERIFIED", "activationStatus": "CANDIDATE_068", "adoptionStatus": "NOT_MEASURED", "acceptanceCriteria": "R0/R1 enforced; approved proposal execution revalidates optimistic version & I-09 Lead access", "dependencies": ["AIP-04", "AIP-05"], "evidence": "durable-agent-runtime.service.spec.ts", "blockers": ["R2/R3 autonomous writes prohibited by I-03"] },
-    { "id": "AUT-01", "parent": ["INT", "GR02-G-03"], "horizon": "H0", "owner": "L5/L8", "engineeringStatus": "OPERATIONALLY_VERIFIED", "activationStatus": "PROMOTED_H1_ac46ae1", "adoptionStatus": "NOT_MEASURED", "acceptanceCriteria": "067 indexed workflow_governed_action_state backfilled (3 rows live) without mutating historical duplicates", "dependencies": [], "evidence": "067 live promotion + PG16 suite", "blockers": ["OD-03 operational historical repair"] },
-    { "id": "AUT-T01", "parent": ["INT", "RCX"], "horizon": "H1", "owner": "L5/L8", "engineeringStatus": "OPERATIONALLY_VERIFIED", "activationStatus": "PROMOTED_H1_ac46ae1", "adoptionStatus": "NOT_MEASURED", "acceptanceCriteria": "Unassigned lead & unaccepted handoff rules + template UI + dry-run", "dependencies": ["AUT-01"], "evidence": "WorkflowTemplatesCard + E2E", "blockers": [] },
-    { "id": "AUT-T02", "parent": ["ATT", "RCX"], "horizon": "H1", "owner": "L5", "engineeringStatus": "OPERATIONALLY_VERIFIED", "activationStatus": "PROMOTED_H1_ac46ae1", "adoptionStatus": "NOT_MEASURED", "acceptanceCriteria": "Attention 600s/900s SLA escalation + overdue WorkItem template UI", "dependencies": ["AUT-01"], "evidence": "WorkflowTemplatesCard + 055 scoped policy", "blockers": [] },
-    { "id": "AUT-T03", "parent": ["AI-01", "INT"], "horizon": "H1-H2", "owner": "L8/L5", "engineeringStatus": "PRODUCT_VERIFIED", "activationStatus": "CANDIDATE_068", "adoptionStatus": "NOT_MEASURED", "acceptanceCriteria": "Persistent ActionProposal review inbox + optimistic version check + canonical PilotWorkItem execution", "dependencies": ["AUT-01", "AIP-05"], "evidence": "AiCenterProposalInbox + durable-agent-runtime-pg.integration.spec.ts + E2E Part 3", "blockers": ["Awaiting H2 promotion"] },
-    { "id": "AUT-T04", "parent": ["CCX", "W1"], "horizon": "H2", "owner": "L5/L6", "engineeringStatus": "IMPLEMENTED_PROPOSAL_HOOK", "activationStatus": "CANDIDATE_068", "adoptionStatus": "NOT_MEASURED", "acceptanceCriteria": "Accepted quote follow-up proposals emitted by AG-04 into proposal inbox", "dependencies": ["AUT-T03", "W1-3"], "evidence": "durable-agent-runtime.service.ts quote_follow_up", "blockers": ["Scheduled quote expiry trigger in H3"] },
-    { "id": "AUT-T05", "parent": ["CCX", "W2"], "horizon": "H2", "owner": "L5/L6", "engineeringStatus": "NOT_STARTED", "activationStatus": "GATED_OD07_W2", "adoptionStatus": "NOT_MEASURED", "acceptanceCriteria": "Receivables/Collections automation after W2 ratification", "dependencies": ["OD-07-W2"], "evidence": "W2 decision packet in Doc 06", "blockers": ["OD-07-W2 ratification"] },
-    { "id": "AUT-T06", "parent": ["RCX", "CS"], "horizon": "H2", "owner": "L5", "engineeringStatus": "IMPLEMENTED_FOLLOWUP_PROPOSAL", "activationStatus": "CANDIDATE_068", "adoptionStatus": "NOT_MEASURED", "acceptanceCriteria": "Proactive missing/overdue follow-up proposals via AG-06", "dependencies": ["AUT-T03", "AG-06"], "evidence": "runSalesDailyBrief + E2E Part 3", "blockers": ["Post-delivery retention/renewal awaits OD-08"] },
-    { "id": "AUT-T07", "parent": ["EPX", "ECDOE"], "horizon": "H2", "owner": "L5/L7", "engineeringStatus": "NOT_STARTED", "activationStatus": "GATED_OD04", "adoptionStatus": "NOT_MEASURED", "acceptanceCriteria": "Live external sync automation triggers", "dependencies": ["OD-04"], "evidence": "0/17 live providers", "blockers": ["OD-04 live provider access"] },
-    { "id": "AUT-T08", "parent": ["KB-01", "AG-09"], "horizon": "H2", "owner": "L8/L5", "engineeringStatus": "IMPLEMENTED_PROPOSAL_HOOK", "activationStatus": "CANDIDATE_068", "adoptionStatus": "NOT_MEASURED", "acceptanceCriteria": "AG-09 emits kb_review_reminder proposals for draft/expiring KB docs into inbox", "dependencies": ["AG-09", "AUT-T03"], "evidence": "durable-agent-runtime.service.ts kb_review_reminder", "blockers": ["Scheduled cron digest in H3"] },
-    { "id": "AUT-T09", "parent": ["DIST", "OD-05"], "horizon": "H2", "owner": "L5", "engineeringStatus": "REGRESSION_VERIFIED", "activationStatus": "GATED_OD05", "adoptionStatus": "NOT_MEASURED", "acceptanceCriteria": "Workspace-scoped distribution policy activation", "dependencies": ["OD-05"], "evidence": "distribution-feature-config.spec.ts", "blockers": ["OD-05 per-workspace approval"] },
-    { "id": "AUT-T10", "parent": ["OPS", "PROD"], "horizon": "H3", "owner": "L9", "engineeringStatus": "NOT_STARTED", "activationStatus": "GATED_OD09_NO_GO", "adoptionStatus": "NOT_MEASURED", "acceptanceCriteria": "Multi-worker distributed lease scheduling", "dependencies": ["OD-09"], "evidence": "Single-worker topology enforced", "blockers": ["OD-09 Production"] },
-    { "id": "AG-01", "parent": ["AI-01", "RCX"], "horizon": "H0-H1", "owner": "L8", "engineeringStatus": "OPERATIONALLY_VERIFIED", "activationStatus": "PROMOTED_H1_ac46ae1", "adoptionStatus": "NOT_MEASURED", "acceptanceCriteria": "Lead Qualification extraction verified in EVAL-01 + EVAL-02", "dependencies": ["KB-01"], "evidence": "AiSalesCopilotService + EVAL-02", "blockers": [] },
-    { "id": "AG-02", "parent": ["AI-01", "RCX"], "horizon": "H0-H1", "owner": "L8/L4", "engineeringStatus": "OPERATIONALLY_VERIFIED", "activationStatus": "PROMOTED_H1_ac46ae1", "adoptionStatus": "NOT_MEASURED", "acceptanceCriteria": "Sales & Education Copilot dual-profile grounded drafting", "dependencies": ["KB-01", "AIX-01"], "evidence": "AiCopilotPanel + E2E + OD-06 benchmark", "blockers": [] },
-    { "id": "AG-03", "parent": ["AI-01", "OPS"], "horizon": "H1-H2", "owner": "L8/L4", "engineeringStatus": "OPERATIONALLY_VERIFIED", "activationStatus": "PROMOTED_H1_ac46ae1", "adoptionStatus": "NOT_MEASURED", "acceptanceCriteria": "Manager Ops Copilot reachable on Operations Center & AI Center", "dependencies": ["AIP-04", "AIP-05"], "evidence": "ManagerOpsCopilotCard + AiCenterPage + E2E", "blockers": [] },
-    { "id": "AG-04", "parent": ["AI-01", "CCX"], "horizon": "H1-H2", "owner": "L8/L4", "engineeringStatus": "OPERATIONALLY_VERIFIED", "activationStatus": "PROMOTED_H1_ac46ae1", "adoptionStatus": "NOT_MEASURED", "acceptanceCriteria": "Customer 360 Intelligence with currency separation & UNKNOWN revenue disclosure", "dependencies": ["AIP-04", "W1-1"], "evidence": "CustomerIntelligenceSection + E2E", "blockers": [] },
-    { "id": "AG-05", "parent": ["AI-01", "CCX"], "horizon": "H1", "owner": "L8", "engineeringStatus": "OPERATIONALLY_VERIFIED", "activationStatus": "PROMOTED_H1_ac46ae1", "adoptionStatus": "NOT_MEASURED", "acceptanceCriteria": "Repeat-customer, open/accepted quote & uncorroborated revenue checks", "dependencies": ["AG-04"], "evidence": "commercial-intelligence-agents.service.spec.ts", "blockers": [] },
-    { "id": "AG-06", "parent": ["AI-01", "ATT"], "horizon": "H2", "owner": "L8/L5", "engineeringStatus": "PRODUCT_VERIFIED", "activationStatus": "CANDIDATE_068", "adoptionStatus": "NOT_MEASURED", "acceptanceCriteria": "Dedicated Sales/CSKH Daily Brief with durable run, idempotent proposals & WorkItem execution", "dependencies": ["AIP-05", "AUT-T03"], "evidence": "SalesDailyIntelligenceCard + runSalesDailyBrief + E2E Part 3", "blockers": ["Awaiting H2 promotion"] },
-    { "id": "AG-07", "parent": ["AI-01", "EPX"], "horizon": "H2", "owner": "L8/L7", "engineeringStatus": "NOT_STARTED", "activationStatus": "GATED_OD04", "adoptionStatus": "NOT_MEASURED", "acceptanceCriteria": "Acquisition & Ads intelligence agent", "dependencies": ["OD-04"], "evidence": "0/17 live providers", "blockers": ["OD-04 live Ads data"] },
-    { "id": "AG-08", "parent": ["AI-01", "OPS"], "horizon": "H1", "owner": "L8", "engineeringStatus": "OPERATIONALLY_VERIFIED", "activationStatus": "PROMOTED_H1_ac46ae1", "adoptionStatus": "NOT_MEASURED", "acceptanceCriteria": "Governance/kill-switch/automation health summary in AG-03", "dependencies": ["AG-03"], "evidence": "commercial-intelligence-agents.service.spec.ts", "blockers": [] },
-    { "id": "AG-09", "parent": ["AI-01", "KB-01"], "horizon": "H1-H2", "owner": "L8/L4", "engineeringStatus": "OPERATIONALLY_VERIFIED", "activationStatus": "PROMOTED_H1_ac46ae1", "adoptionStatus": "NOT_MEASURED", "acceptanceCriteria": "Knowledge Steward on Knowledge page & AI Center emitting draft review proposals", "dependencies": ["AIP-04", "AIP-05"], "evidence": "KnowledgeStewardCard + E2E", "blockers": [] },
-    { "id": "AG-10", "parent": ["AI-02", "CCX"], "horizon": "H2-H3", "owner": "L8/L6", "engineeringStatus": "NOT_STARTED", "activationStatus": "GATED_OD07_W2", "adoptionStatus": "NOT_MEASURED", "acceptanceCriteria": "Finance & Collections copilot", "dependencies": ["OD-06", "OD-07-W2"], "evidence": "W2 decision packet", "blockers": ["OD-07-W2"] },
-    { "id": "EVAL-01", "parent": ["AI-01", "AI-02"], "horizon": "H1", "owner": "L8/L9", "engineeringStatus": "REGRESSION_VERIFIED", "activationStatus": "PROMOTED_H1_ac46ae1", "adoptionStatus": "NOT_MEASURED", "acceptanceCriteria": "140-case dev/regression benchmark preserved separately from locked QA eval", "dependencies": ["KB-01", "AIP-04"], "evidence": "eval01-benchmark.spec.ts (90 dev + 50 holdout)", "blockers": [] },
-    { "id": "EVAL-02", "parent": ["AI-03", "G8", "OD-06"], "horizon": "H2", "owner": "L8/L9", "engineeringStatus": "PRODUCT_VERIFIED", "activationStatus": "OD06_LIVE_FABRICATED_COMPLETE", "adoptionStatus": "NOT_MEASURED", "acceptanceCriteria": "72-case independently locked QA corpus (SHA-256) + staged gpt-4o-mini fabricated benchmark", "dependencies": ["EVAL-01", "OD-06"], "evidence": "eval02-independent-qa.spec.ts + OD06-FABRICATED-BENCHMARK-RESULTS.json", "blockers": ["Lexical abstention 7/12 gap tracked for H3 semantic abstention gating"] },
-    { "id": "AIJ-01", "parent": ["AI-01", "J05"], "horizon": "H0", "owner": "L8/L9", "engineeringStatus": "OPERATIONALLY_VERIFIED", "activationStatus": "PROMOTED_H1_ac46ae1", "adoptionStatus": "NOT_MEASURED", "acceptanceCriteria": "KB draft->approve->Copilot->correction->WorkItem E2E", "dependencies": ["KB-01", "AIX-01"], "evidence": "w1-and-aij01.browser.spec.ts Part 1", "blockers": [] },
-    { "id": "AIJ-02", "parent": ["AI-01", "AG-03"], "horizon": "H1", "owner": "L8/L9", "engineeringStatus": "OPERATIONALLY_VERIFIED", "activationStatus": "PROMOTED_H1_ac46ae1", "adoptionStatus": "NOT_MEASURED", "acceptanceCriteria": "Manager Ops Brief UI + Sales 403", "dependencies": ["AG-03"], "evidence": "w1-and-aij01.browser.spec.ts", "blockers": [] },
-    { "id": "AIJ-03", "parent": ["AI-01", "AG-04"], "horizon": "H1", "owner": "L8/L9", "engineeringStatus": "OPERATIONALLY_VERIFIED", "activationStatus": "PROMOTED_H1_ac46ae1", "adoptionStatus": "NOT_MEASURED", "acceptanceCriteria": "Customer 360 Intelligence UI + Viewer 403", "dependencies": ["AG-04", "W1-1"], "evidence": "w1-and-aij01.browser.spec.ts", "blockers": [] },
-    { "id": "AIJ-04", "parent": ["AI-01", "AG-09"], "horizon": "H1", "owner": "L8/L9", "engineeringStatus": "OPERATIONALLY_VERIFIED", "activationStatus": "PROMOTED_H1_ac46ae1", "adoptionStatus": "NOT_MEASURED", "acceptanceCriteria": "Knowledge Steward UI", "dependencies": ["AG-09", "KB-01"], "evidence": "w1-and-aij01.browser.spec.ts", "blockers": [] },
-    { "id": "AIJ-05", "parent": ["AI-01", "EVAL-01"], "horizon": "H1", "owner": "L8/L9", "engineeringStatus": "REGRESSION_VERIFIED", "activationStatus": "PROMOTED_H1_ac46ae1", "adoptionStatus": "NOT_MEASURED", "acceptanceCriteria": "General Sales vs Education profile separation", "dependencies": ["EVAL-01", "EVAL-02"], "evidence": "eval01 + eval02 54/54 profile separation", "blockers": [] },
-    { "id": "AIJ-06", "parent": ["AI-01", "EVAL-01"], "horizon": "H1-H2", "owner": "L8/L9", "engineeringStatus": "REGRESSION_VERIFIED", "activationStatus": "PROMOTED_H1_ac46ae1", "adoptionStatus": "NOT_MEASURED", "acceptanceCriteria": "Prompt injection & forbidden-doc isolation (0/72 leak); abstention tuning continues in H3", "dependencies": ["EVAL-01", "EVAL-02"], "evidence": "eval02-independent-qa.spec.ts", "blockers": ["Lexical abstention 7/12"] },
-    { "id": "AIJ-07", "parent": ["AI-01", "AUT-T01", "AUT-T03"], "horizon": "H1-H2", "owner": "L5/L9", "engineeringStatus": "PRODUCT_VERIFIED", "activationStatus": "CANDIDATE_068", "adoptionStatus": "NOT_MEASURED", "acceptanceCriteria": "Automation templates + evaluate/sync + Proposal Inbox approve & canonical WorkItem execute", "dependencies": ["AUT-T01", "AUT-T03"], "evidence": "w1-and-aij01.browser.spec.ts Parts 1 & 3", "blockers": ["Awaiting H2 promotion"] },
-    { "id": "AIJ-08", "parent": ["AI-01", "GR02-H-06"], "horizon": "H1", "owner": "L9", "engineeringStatus": "OPERATIONALLY_VERIFIED", "activationStatus": "PROMOTED_H1_ac46ae1", "adoptionStatus": "NOT_MEASURED", "acceptanceCriteria": "Single-lead export covers W1 lines/quotes + copilot-correction audit", "dependencies": ["AIX-01"], "evidence": "lead-export.integration.spec.ts", "blockers": [] },
-    { "id": "AIJ-09", "parent": ["AI-02", "OD-06"], "horizon": "H2", "owner": "L8/L9", "engineeringStatus": "LIVE_VERIFIED_FABRICATED_ONLY", "activationStatus": "OD06_COMPLETE_OP_DISABLED", "adoptionStatus": "NOT_MEASURED", "acceptanceCriteria": "Bounded gpt-4o-mini benchmark on 20 fabricated locked cases with $0.0041 cost & 0 PII", "dependencies": ["OD-06", "EVAL-02"], "evidence": "OD06-FABRICATED-BENCHMARK-RESULTS.json", "blockers": ["Operational LLM disabled"] },
-    { "id": "AIJ-10", "parent": ["AI-01", "OD-10"], "horizon": "H2", "owner": "L4/L9", "engineeringStatus": "PREPARED", "activationStatus": "GATED_OD10", "adoptionStatus": "NOT_MEASURED", "acceptanceCriteria": "Real cohort AI adoption metrics measured", "dependencies": ["OD-10"], "evidence": "04-OD10-DUAL-STARTER-KIT-UAT-GUIDE.md §3.1-§3.2", "blockers": ["OD-10 cohort start"] },
-    { "id": "AIJ-11", "parent": ["AI-01", "AG-06"], "horizon": "H2", "owner": "L8/L5", "engineeringStatus": "PRODUCT_VERIFIED", "activationStatus": "CANDIDATE_068", "adoptionStatus": "NOT_MEASURED", "acceptanceCriteria": "Sales/CSKH Daily Brief on /tasks -> AG-06 proposal -> Manager approve -> canonical WorkItem", "dependencies": ["AG-06", "AIP-05"], "evidence": "w1-and-aij01.browser.spec.ts Part 3", "blockers": ["Awaiting H2 promotion"] },
-    { "id": "AIJ-12", "parent": ["AI-01", "EPX"], "horizon": "H2", "owner": "L8/L7", "engineeringStatus": "NOT_STARTED", "activationStatus": "GATED_OD04", "adoptionStatus": "NOT_MEASURED", "acceptanceCriteria": "Live external conversation/ads AI enrichment", "dependencies": ["OD-04"], "evidence": "0/17 live providers", "blockers": ["OD-04 live access"] },
-    { "id": "AIJ-13", "parent": ["AI-02", "CCX"], "horizon": "H2", "owner": "L8/L6", "engineeringStatus": "NOT_STARTED", "activationStatus": "GATED_OD07_W2", "adoptionStatus": "NOT_MEASURED", "acceptanceCriteria": "Finance W2 AR/collections AI journey", "dependencies": ["OD-07-W2"], "evidence": "W2 decision packet", "blockers": ["OD-07-W2"] },
-    { "id": "AIJ-14", "parent": ["AI-02", "CS"], "horizon": "H3", "owner": "L8/L6", "engineeringStatus": "NOT_STARTED", "activationStatus": "GATED_OD08", "adoptionStatus": "NOT_MEASURED", "acceptanceCriteria": "Fulfillment & CS retention AI journey", "dependencies": ["OD-08"], "evidence": "W3 decision packet", "blockers": ["OD-08"] },
-    { "id": "AIJ-15", "parent": ["AI-03", "PROD"], "horizon": "H3", "owner": "L0/L9", "engineeringStatus": "NOT_STARTED", "activationStatus": "GATED_OD09_NO_GO", "adoptionStatus": "NOT_MEASURED", "acceptanceCriteria": "Production AI operations readiness", "dependencies": ["OD-09"], "evidence": "Production NO-GO", "blockers": ["OD-09"] }
+    {
+      "id": "CPR-01",
+      "parent": [
+        "REL",
+        "GR02-I-01"
+      ],
+      "horizon": "H0-H1",
+      "owner": "L0/L9",
+      "engineeringStatus": "OPERATIONALLY_VERIFIED",
+      "activationStatus": "PROMOTED_H1_ac46ae1",
+      "adoptionStatus": "ACTIVE_LOCAL_RUNTIME",
+      "acceptanceCriteria": "Immutable release bundle, SHA-256 manifest enforcement, live 200 readiness",
+      "dependencies": [
+        "OD-02C"
+      ],
+      "evidence": "D:/ns-runtime/releases/ac46ae136f3c + migrator.spec.ts 8/8",
+      "blockers": []
+    },
+    {
+      "id": "CPR-02",
+      "parent": [
+        "RCX",
+        "OD-10"
+      ],
+      "horizon": "H1",
+      "owner": "L4/L5",
+      "engineeringStatus": "PRODUCT_VERIFIED",
+      "activationStatus": "AWAITING_COHORT_PARTICULARS",
+      "adoptionStatus": "NOT_MEASURED",
+      "acceptanceCriteria": "Dual Starter Kit UAT guides & scorecards prepared without creating real users",
+      "dependencies": [
+        "OD-10"
+      ],
+      "evidence": "04-OD10-DUAL-STARTER-KIT-UAT-GUIDE.md",
+      "blockers": [
+        "Owner cohort particulars"
+      ]
+    },
+    {
+      "id": "CPR-03",
+      "parent": [
+        "CCX",
+        "W1"
+      ],
+      "horizon": "H0-H1",
+      "owner": "L4/L6",
+      "engineeringStatus": "PRODUCT_VERIFIED",
+      "activationStatus": "PROMOTED_H1_ac46ae1",
+      "adoptionStatus": "NOT_MEASURED",
+      "acceptanceCriteria": "Direct order, line items, quotes, price immutability & export verified UI+PG16",
+      "dependencies": [
+        "OD-01",
+        "OD-07-W1"
+      ],
+      "evidence": "w1-and-aij01.browser.spec.ts + lead-export.integration.spec.ts",
+      "blockers": []
+    },
+    {
+      "id": "CPR-04",
+      "parent": [
+        "OPS",
+        "GR02-A-01"
+      ],
+      "horizon": "H1",
+      "owner": "L9",
+      "engineeringStatus": "OPERATIONALLY_VERIFIED",
+      "activationStatus": "PROMOTED_H1_ac46ae1",
+      "adoptionStatus": "ACTIVE_LOCAL_RUNTIME",
+      "acceptanceCriteria": "Operator security headers + export completeness verified live",
+      "dependencies": [],
+      "evidence": "operator-assets.spec.ts + live GET /v1/operator",
+      "blockers": []
+    },
+    {
+      "id": "CPR-05",
+      "parent": [
+        "PILOT-02",
+        "OD-10"
+      ],
+      "horizon": "H2",
+      "owner": "L0/L4",
+      "engineeringStatus": "PREPARED",
+      "activationStatus": "GATED_OD10",
+      "adoptionStatus": "NOT_MEASURED",
+      "acceptanceCriteria": "5-day baseline + 5-day pilot scorecard completed",
+      "dependencies": [
+        "CPR-02",
+        "CPR-PILOT"
+      ],
+      "evidence": "04-OD10-DUAL-STARTER-KIT-UAT-GUIDE.md §3",
+      "blockers": [
+        "OD-10 cohort start"
+      ]
+    },
+    {
+      "id": "CPR-06",
+      "parent": [
+        "PROD",
+        "OD-02B"
+      ],
+      "horizon": "H2",
+      "owner": "L0/L9",
+      "engineeringStatus": "INTEGRATED_DRAFT_PR9",
+      "activationStatus": "GATED_OD02B",
+      "adoptionStatus": "NOT_MEASURED",
+      "acceptanceCriteria": "Protected merge to main authorized by Owner",
+      "dependencies": [
+        "OD-02B"
+      ],
+      "evidence": "Draft PR #9 CI 4/4",
+      "blockers": [
+        "Owner OD-02B merge authorization"
+      ]
+    },
+    {
+      "id": "CPR-07",
+      "parent": [
+        "PROD",
+        "OD-09"
+      ],
+      "horizon": "H3",
+      "owner": "L0/L9",
+      "engineeringStatus": "NOT_STARTED",
+      "activationStatus": "GATED_OD09_NO_GO",
+      "adoptionStatus": "NOT_MEASURED",
+      "acceptanceCriteria": "Production readiness & go-live sign-off",
+      "dependencies": [
+        "OD-09"
+      ],
+      "evidence": "Production remains NO-GO",
+      "blockers": [
+        "OD-09 Production authorization"
+      ]
+    },
+    {
+      "id": "CPR-PILOT",
+      "parent": [
+        "PILOT-02",
+        "OD-10"
+      ],
+      "horizon": "H1-H2",
+      "owner": "L0/L4",
+      "engineeringStatus": "PREPARED",
+      "activationStatus": "GATED_OD10_PARTICULARS",
+      "adoptionStatus": "NOT_MEASURED",
+      "acceptanceCriteria": "Clean General Sales + Education/Telesales pilot workspaces initialized with named users and real-data boundaries",
+      "dependencies": [
+        "OD-10",
+        "OD-05"
+      ],
+      "evidence": "04-OD10-DUAL-STARTER-KIT-UAT-GUIDE.md §1-§4",
+      "blockers": [
+        "Owner workspace names, participant emails, dates & OD-05 confirmation"
+      ]
+    },
+    {
+      "id": "AIA-01",
+      "parent": [
+        "AI-01",
+        "GR02-G-01"
+      ],
+      "horizon": "H0-H1",
+      "owner": "L8/L9",
+      "engineeringStatus": "REGRESSION_VERIFIED",
+      "activationStatus": "PROMOTED_H1_ac46ae1",
+      "adoptionStatus": "NOT_MEASURED",
+      "acceptanceCriteria": "Prompt fencing, VN folding, substantive grounding & EVAL-01/02 verified",
+      "dependencies": [],
+      "evidence": "eval01-benchmark.spec.ts + eval02-independent-qa.spec.ts",
+      "blockers": []
+    },
+    {
+      "id": "AIA-02",
+      "parent": [
+        "AI-02",
+        "GR02-G-02"
+      ],
+      "horizon": "H0",
+      "owner": "L8",
+      "engineeringStatus": "PRODUCT_VERIFIED",
+      "activationStatus": "OD06_BENCHMARK_EXECUTED_OP_DISABLED",
+      "adoptionStatus": "NOT_MEASURED",
+      "acceptanceCriteria": "067 atomic budget ledger, circuit breaker & DNS guard verified PG16",
+      "dependencies": [
+        "OD-06"
+      ],
+      "evidence": "pg-model-budget-ledger.integration.spec.ts + OD06-FABRICATED-BENCHMARK-RESULTS.json",
+      "blockers": [
+        "Operational LLM remains disabled"
+      ]
+    },
+    {
+      "id": "KB-01",
+      "parent": [
+        "AI-01",
+        "GR02-G-04"
+      ],
+      "horizon": "H0",
+      "owner": "L8/L5",
+      "engineeringStatus": "OPERATIONALLY_VERIFIED",
+      "activationStatus": "PROMOTED_H1_ac46ae1",
+      "adoptionStatus": "NOT_MEASURED",
+      "acceptanceCriteria": "Draft default, explicit approval, SQL pre-limit GIN filter verified PG16+UI",
+      "dependencies": [],
+      "evidence": "w1-and-aij01.browser.spec.ts + promoted 067",
+      "blockers": []
+    },
+    {
+      "id": "AIX-01",
+      "parent": [
+        "AI-01",
+        "GR02-G-05"
+      ],
+      "horizon": "H0",
+      "owner": "L8/L4",
+      "engineeringStatus": "OPERATIONALLY_VERIFIED",
+      "activationStatus": "PROMOTED_H1_ac46ae1",
+      "adoptionStatus": "NOT_MEASURED",
+      "acceptanceCriteria": "Copilot correction readback, profile labels & automation governed actions UI",
+      "dependencies": [
+        "KB-01"
+      ],
+      "evidence": "aix01-contract.test.mjs + Chromium E2E",
+      "blockers": []
+    },
+    {
+      "id": "AIX-02",
+      "parent": [
+        "AI-01",
+        "RCX"
+      ],
+      "horizon": "H1",
+      "owner": "L8/L4",
+      "engineeringStatus": "OPERATIONALLY_VERIFIED",
+      "activationStatus": "PROMOTED_H1_ac46ae1",
+      "adoptionStatus": "NOT_MEASURED",
+      "acceptanceCriteria": "Manager Ops Copilot card mounted on Operations Center with RBAC",
+      "dependencies": [
+        "AIP-04"
+      ],
+      "evidence": "ManagerOpsCopilotCard + Chromium E2E",
+      "blockers": []
+    },
+    {
+      "id": "AIX-03",
+      "parent": [
+        "AI-01",
+        "CCX"
+      ],
+      "horizon": "H1",
+      "owner": "L8/L4",
+      "engineeringStatus": "OPERATIONALLY_VERIFIED",
+      "activationStatus": "PROMOTED_H1_ac46ae1",
+      "adoptionStatus": "NOT_MEASURED",
+      "acceptanceCriteria": "Customer Intelligence section inside Customer 360 W1 dialog",
+      "dependencies": [
+        "AIP-04"
+      ],
+      "evidence": "CustomerIntelligenceSection + Chromium E2E",
+      "blockers": []
+    },
+    {
+      "id": "AIX-04",
+      "parent": [
+        "AI-01",
+        "KB-01"
+      ],
+      "horizon": "H1",
+      "owner": "L8/L4",
+      "engineeringStatus": "OPERATIONALLY_VERIFIED",
+      "activationStatus": "PROMOTED_H1_ac46ae1",
+      "adoptionStatus": "NOT_MEASURED",
+      "acceptanceCriteria": "Knowledge Steward card mounted on Knowledge page with RBAC",
+      "dependencies": [
+        "AIP-04",
+        "KB-01"
+      ],
+      "evidence": "KnowledgeStewardCard + Chromium E2E",
+      "blockers": []
+    },
+    {
+      "id": "AIX-05",
+      "parent": [
+        "AI-01",
+        "RCX"
+      ],
+      "horizon": "H2",
+      "owner": "L4/L8",
+      "engineeringStatus": "PRODUCT_VERIFIED",
+      "activationStatus": "CANDIDATE_068",
+      "adoptionStatus": "NOT_MEASURED",
+      "acceptanceCriteria": "Role-aware AI Center + embedded SalesDailyIntelligenceCard on TasksPage verified E2E",
+      "dependencies": [
+        "AIP-05",
+        "AG-06"
+      ],
+      "evidence": "AiCenterPage + SalesDailyIntelligenceCard + w1-and-aij01.browser.spec.ts Part 3",
+      "blockers": [
+        "Awaiting H2 promotion to local runtime"
+      ]
+    },
+    {
+      "id": "AIX-06",
+      "parent": [
+        "AI-02",
+        "OD-06"
+      ],
+      "horizon": "H2",
+      "owner": "L8/L4",
+      "engineeringStatus": "IMPLEMENTED_MODE_DISCLOSURE",
+      "activationStatus": "GATED_OP_LLM_DISABLED",
+      "adoptionStatus": "NOT_MEASURED",
+      "acceptanceCriteria": "Honest MODEL_ASSISTED badges & fallback code disclosure active across UI",
+      "dependencies": [
+        "OD-06",
+        "EVAL-02"
+      ],
+      "evidence": "AiCopilotPanel + AiCenterPage",
+      "blockers": [
+        "Operational LLM enablement"
+      ]
+    },
+    {
+      "id": "AIP-01",
+      "parent": [
+        "AI-02"
+      ],
+      "horizon": "H1",
+      "owner": "L8",
+      "engineeringStatus": "PRODUCT_VERIFIED",
+      "activationStatus": "OD06_BENCHMARK_EXECUTED_OP_DISABLED",
+      "adoptionStatus": "NOT_MEASURED",
+      "acceptanceCriteria": "HttpModelProvider, circuit breaker, DNS private-IP guard & live fabricated benchmark verified",
+      "dependencies": [
+        "OD-06"
+      ],
+      "evidence": "http-model-provider.ts + OD06-FABRICATED-BENCHMARK-RESULTS.json",
+      "blockers": [
+        "Operational LLM disabled"
+      ]
+    },
+    {
+      "id": "AIP-02",
+      "parent": [
+        "AI-02",
+        "GR02-G-02"
+      ],
+      "horizon": "H0-H1",
+      "owner": "L8",
+      "engineeringStatus": "OPERATIONALLY_VERIFIED",
+      "activationStatus": "PROMOTED_H1_ac46ae1",
+      "adoptionStatus": "NOT_MEASURED",
+      "acceptanceCriteria": "Atomic PostgreSQL budget reservation with 2-worker concurrency test",
+      "dependencies": [],
+      "evidence": "pg-model-budget-ledger.integration.spec.ts",
+      "blockers": []
+    },
+    {
+      "id": "AIP-03",
+      "parent": [
+        "AI-01",
+        "GR02-G-04"
+      ],
+      "horizon": "H0-H1",
+      "owner": "L8",
+      "engineeringStatus": "REGRESSION_VERIFIED",
+      "activationStatus": "PROMOTED_H1_ac46ae1",
+      "adoptionStatus": "NOT_MEASURED",
+      "acceptanceCriteria": "Lexical KB grounding + VN folding; semantic abstention gap tracked for H3",
+      "dependencies": [
+        "KB-01"
+      ],
+      "evidence": "EVAL-02 36/36 grounding, 7/12 lexical abstention",
+      "blockers": [
+        "H3 model-verified abstention gating"
+      ]
+    },
+    {
+      "id": "AIP-04",
+      "parent": [
+        "AI-01",
+        "CCX-17",
+        "ECDOE"
+      ],
+      "horizon": "H1",
+      "owner": "L8/L5",
+      "engineeringStatus": "OPERATIONALLY_VERIFIED",
+      "activationStatus": "PROMOTED_H1_ac46ae1",
+      "adoptionStatus": "NOT_MEASURED",
+      "acceptanceCriteria": "7 typed R0/R1 tools with runtime RBAC, workspace lock, timeout & output cap",
+      "dependencies": [],
+      "evidence": "commercial-tool-registry.service.spec.ts",
+      "blockers": []
+    },
+    {
+      "id": "AIP-05",
+      "parent": [
+        "AI-01",
+        "AI-02"
+      ],
+      "horizon": "H2",
+      "owner": "L8",
+      "engineeringStatus": "PRODUCT_VERIFIED",
+      "activationStatus": "CANDIDATE_068",
+      "adoptionStatus": "NOT_MEASURED",
+      "acceptanceCriteria": "Migration 068 agent_run + immutable agent_step + persistent agent_action_proposal + PG16 + Chromium E2E",
+      "dependencies": [
+        "AIP-04"
+      ],
+      "evidence": "durable-agent-runtime-pg.integration.spec.ts + ai-center.controller.spec.ts + E2E Part 3",
+      "blockers": [
+        "Awaiting H2 promotion"
+      ]
+    },
+    {
+      "id": "AIP-06",
+      "parent": [
+        "AI-01",
+        "I-03",
+        "I-04"
+      ],
+      "horizon": "H1-H2",
+      "owner": "L8/L9",
+      "engineeringStatus": "PRODUCT_VERIFIED",
+      "activationStatus": "CANDIDATE_068",
+      "adoptionStatus": "NOT_MEASURED",
+      "acceptanceCriteria": "R0/R1 enforced; approved proposal execution revalidates optimistic version & I-09 Lead access",
+      "dependencies": [
+        "AIP-04",
+        "AIP-05"
+      ],
+      "evidence": "durable-agent-runtime.service.spec.ts",
+      "blockers": [
+        "R2/R3 autonomous writes prohibited by I-03"
+      ]
+    },
+    {
+      "id": "AUT-01",
+      "parent": [
+        "INT",
+        "GR02-G-03"
+      ],
+      "horizon": "H0",
+      "owner": "L5/L8",
+      "engineeringStatus": "OPERATIONALLY_VERIFIED",
+      "activationStatus": "PROMOTED_H1_ac46ae1",
+      "adoptionStatus": "NOT_MEASURED",
+      "acceptanceCriteria": "067 indexed workflow_governed_action_state backfilled (3 rows live) without mutating historical duplicates",
+      "dependencies": [],
+      "evidence": "067 live promotion + PG16 suite",
+      "blockers": [
+        "OD-03 operational historical repair"
+      ]
+    },
+    {
+      "id": "AUT-T01",
+      "parent": [
+        "INT",
+        "RCX"
+      ],
+      "horizon": "H1",
+      "owner": "L5/L8",
+      "engineeringStatus": "OPERATIONALLY_VERIFIED",
+      "activationStatus": "PROMOTED_H1_ac46ae1",
+      "adoptionStatus": "NOT_MEASURED",
+      "acceptanceCriteria": "Unassigned lead & unaccepted handoff rules + template UI + dry-run",
+      "dependencies": [
+        "AUT-01"
+      ],
+      "evidence": "WorkflowTemplatesCard + E2E",
+      "blockers": []
+    },
+    {
+      "id": "AUT-T02",
+      "parent": [
+        "ATT",
+        "RCX"
+      ],
+      "horizon": "H1",
+      "owner": "L5",
+      "engineeringStatus": "OPERATIONALLY_VERIFIED",
+      "activationStatus": "PROMOTED_H1_ac46ae1",
+      "adoptionStatus": "NOT_MEASURED",
+      "acceptanceCriteria": "Attention 600s/900s SLA escalation + overdue WorkItem template UI",
+      "dependencies": [
+        "AUT-01"
+      ],
+      "evidence": "WorkflowTemplatesCard + 055 scoped policy",
+      "blockers": []
+    },
+    {
+      "id": "AUT-T03",
+      "parent": [
+        "AI-01",
+        "INT"
+      ],
+      "horizon": "H1-H2",
+      "owner": "L8/L5",
+      "engineeringStatus": "PRODUCT_VERIFIED",
+      "activationStatus": "CANDIDATE_068",
+      "adoptionStatus": "NOT_MEASURED",
+      "acceptanceCriteria": "Persistent ActionProposal review inbox + optimistic version check + canonical PilotWorkItem execution",
+      "dependencies": [
+        "AUT-01",
+        "AIP-05"
+      ],
+      "evidence": "AiCenterProposalInbox + durable-agent-runtime-pg.integration.spec.ts + E2E Part 3",
+      "blockers": [
+        "Awaiting H2 promotion"
+      ]
+    },
+    {
+      "id": "AUT-T04",
+      "parent": [
+        "CCX",
+        "W1"
+      ],
+      "horizon": "H2",
+      "owner": "L5/L6",
+      "engineeringStatus": "IMPLEMENTED_PROPOSAL_HOOK",
+      "activationStatus": "CANDIDATE_068",
+      "adoptionStatus": "NOT_MEASURED",
+      "acceptanceCriteria": "Accepted quote follow-up proposals emitted by AG-04 into proposal inbox",
+      "dependencies": [
+        "AUT-T03",
+        "W1-3"
+      ],
+      "evidence": "durable-agent-runtime.service.ts quote_follow_up",
+      "blockers": [
+        "Scheduled quote expiry trigger in H3"
+      ]
+    },
+    {
+      "id": "AUT-T05",
+      "parent": [
+        "CCX",
+        "W2"
+      ],
+      "horizon": "H2",
+      "owner": "L5/L6",
+      "engineeringStatus": "NOT_STARTED",
+      "activationStatus": "GATED_OD07_W2",
+      "adoptionStatus": "NOT_MEASURED",
+      "acceptanceCriteria": "Receivables/Collections automation after W2 ratification",
+      "dependencies": [
+        "OD-07-W2"
+      ],
+      "evidence": "W2 decision packet in Doc 06",
+      "blockers": [
+        "OD-07-W2 ratification"
+      ]
+    },
+    {
+      "id": "AUT-T06",
+      "parent": [
+        "RCX",
+        "CS"
+      ],
+      "horizon": "H2",
+      "owner": "L5",
+      "engineeringStatus": "IMPLEMENTED_FOLLOWUP_PROPOSAL",
+      "activationStatus": "CANDIDATE_068",
+      "adoptionStatus": "NOT_MEASURED",
+      "acceptanceCriteria": "Proactive missing/overdue follow-up proposals via AG-06",
+      "dependencies": [
+        "AUT-T03",
+        "AG-06"
+      ],
+      "evidence": "runSalesDailyBrief + E2E Part 3",
+      "blockers": [
+        "Post-delivery retention/renewal awaits OD-08"
+      ]
+    },
+    {
+      "id": "AUT-T07",
+      "parent": [
+        "EPX",
+        "ECDOE"
+      ],
+      "horizon": "H2",
+      "owner": "L5/L7",
+      "engineeringStatus": "NOT_STARTED",
+      "activationStatus": "GATED_OD04",
+      "adoptionStatus": "NOT_MEASURED",
+      "acceptanceCriteria": "Live external sync automation triggers",
+      "dependencies": [
+        "OD-04"
+      ],
+      "evidence": "0/17 live providers",
+      "blockers": [
+        "OD-04 live provider access"
+      ]
+    },
+    {
+      "id": "AUT-T08",
+      "parent": [
+        "KB-01",
+        "AG-09"
+      ],
+      "horizon": "H2",
+      "owner": "L8/L5",
+      "engineeringStatus": "IMPLEMENTED_PROPOSAL_HOOK",
+      "activationStatus": "CANDIDATE_068",
+      "adoptionStatus": "NOT_MEASURED",
+      "acceptanceCriteria": "AG-09 emits kb_review_reminder proposals for draft/expiring KB docs into inbox",
+      "dependencies": [
+        "AG-09",
+        "AUT-T03"
+      ],
+      "evidence": "durable-agent-runtime.service.ts kb_review_reminder",
+      "blockers": [
+        "Scheduled cron digest in H3"
+      ]
+    },
+    {
+      "id": "AUT-T09",
+      "parent": [
+        "DIST",
+        "OD-05"
+      ],
+      "horizon": "H2",
+      "owner": "L5",
+      "engineeringStatus": "REGRESSION_VERIFIED",
+      "activationStatus": "GATED_OD05",
+      "adoptionStatus": "NOT_MEASURED",
+      "acceptanceCriteria": "Workspace-scoped distribution policy activation",
+      "dependencies": [
+        "OD-05"
+      ],
+      "evidence": "distribution-feature-config.spec.ts",
+      "blockers": [
+        "OD-05 per-workspace approval"
+      ]
+    },
+    {
+      "id": "AUT-T10",
+      "parent": [
+        "OPS",
+        "PROD"
+      ],
+      "horizon": "H3",
+      "owner": "L9",
+      "engineeringStatus": "NOT_STARTED",
+      "activationStatus": "GATED_OD09_NO_GO",
+      "adoptionStatus": "NOT_MEASURED",
+      "acceptanceCriteria": "Multi-worker distributed lease scheduling",
+      "dependencies": [
+        "OD-09"
+      ],
+      "evidence": "Single-worker topology enforced",
+      "blockers": [
+        "OD-09 Production"
+      ]
+    },
+    {
+      "id": "AG-01",
+      "parent": [
+        "AI-01",
+        "RCX"
+      ],
+      "horizon": "H0-H1",
+      "owner": "L8",
+      "engineeringStatus": "OPERATIONALLY_VERIFIED",
+      "activationStatus": "PROMOTED_H1_ac46ae1",
+      "adoptionStatus": "NOT_MEASURED",
+      "acceptanceCriteria": "Lead Qualification extraction verified in EVAL-01 + EVAL-02",
+      "dependencies": [
+        "KB-01"
+      ],
+      "evidence": "AiSalesCopilotService + EVAL-02",
+      "blockers": []
+    },
+    {
+      "id": "AG-02",
+      "parent": [
+        "AI-01",
+        "RCX"
+      ],
+      "horizon": "H0-H1",
+      "owner": "L8/L4",
+      "engineeringStatus": "OPERATIONALLY_VERIFIED",
+      "activationStatus": "PROMOTED_H1_ac46ae1",
+      "adoptionStatus": "NOT_MEASURED",
+      "acceptanceCriteria": "Sales & Education Copilot dual-profile grounded drafting",
+      "dependencies": [
+        "KB-01",
+        "AIX-01"
+      ],
+      "evidence": "AiCopilotPanel + E2E + OD-06 benchmark",
+      "blockers": []
+    },
+    {
+      "id": "AG-03",
+      "parent": [
+        "AI-01",
+        "OPS"
+      ],
+      "horizon": "H1-H2",
+      "owner": "L8/L4",
+      "engineeringStatus": "OPERATIONALLY_VERIFIED",
+      "activationStatus": "PROMOTED_H1_ac46ae1",
+      "adoptionStatus": "NOT_MEASURED",
+      "acceptanceCriteria": "Manager Ops Copilot reachable on Operations Center & AI Center",
+      "dependencies": [
+        "AIP-04",
+        "AIP-05"
+      ],
+      "evidence": "ManagerOpsCopilotCard + AiCenterPage + E2E",
+      "blockers": []
+    },
+    {
+      "id": "AG-04",
+      "parent": [
+        "AI-01",
+        "CCX"
+      ],
+      "horizon": "H1-H2",
+      "owner": "L8/L4",
+      "engineeringStatus": "OPERATIONALLY_VERIFIED",
+      "activationStatus": "PROMOTED_H1_ac46ae1",
+      "adoptionStatus": "NOT_MEASURED",
+      "acceptanceCriteria": "Customer 360 Intelligence with currency separation & UNKNOWN revenue disclosure",
+      "dependencies": [
+        "AIP-04",
+        "W1-1"
+      ],
+      "evidence": "CustomerIntelligenceSection + E2E",
+      "blockers": []
+    },
+    {
+      "id": "AG-05",
+      "parent": [
+        "AI-01",
+        "CCX"
+      ],
+      "horizon": "H1",
+      "owner": "L8",
+      "engineeringStatus": "OPERATIONALLY_VERIFIED",
+      "activationStatus": "PROMOTED_H1_ac46ae1",
+      "adoptionStatus": "NOT_MEASURED",
+      "acceptanceCriteria": "Repeat-customer, open/accepted quote & uncorroborated revenue checks",
+      "dependencies": [
+        "AG-04"
+      ],
+      "evidence": "commercial-intelligence-agents.service.spec.ts",
+      "blockers": []
+    },
+    {
+      "id": "AG-06",
+      "parent": [
+        "AI-01",
+        "ATT"
+      ],
+      "horizon": "H2",
+      "owner": "L8/L5",
+      "engineeringStatus": "PRODUCT_VERIFIED",
+      "activationStatus": "CANDIDATE_068",
+      "adoptionStatus": "NOT_MEASURED",
+      "acceptanceCriteria": "Dedicated Sales/CSKH Daily Brief with durable run, idempotent proposals & WorkItem execution",
+      "dependencies": [
+        "AIP-05",
+        "AUT-T03"
+      ],
+      "evidence": "SalesDailyIntelligenceCard + runSalesDailyBrief + E2E Part 3",
+      "blockers": [
+        "Awaiting H2 promotion"
+      ]
+    },
+    {
+      "id": "AG-07",
+      "parent": [
+        "AI-01",
+        "EPX"
+      ],
+      "horizon": "H2",
+      "owner": "L8/L7",
+      "engineeringStatus": "NOT_STARTED",
+      "activationStatus": "GATED_OD04",
+      "adoptionStatus": "NOT_MEASURED",
+      "acceptanceCriteria": "Acquisition & Ads intelligence agent",
+      "dependencies": [
+        "OD-04"
+      ],
+      "evidence": "0/17 live providers",
+      "blockers": [
+        "OD-04 live Ads data"
+      ]
+    },
+    {
+      "id": "AG-08",
+      "parent": [
+        "AI-01",
+        "OPS"
+      ],
+      "horizon": "H1",
+      "owner": "L8",
+      "engineeringStatus": "OPERATIONALLY_VERIFIED",
+      "activationStatus": "PROMOTED_H1_ac46ae1",
+      "adoptionStatus": "NOT_MEASURED",
+      "acceptanceCriteria": "Governance/kill-switch/automation health summary in AG-03",
+      "dependencies": [
+        "AG-03"
+      ],
+      "evidence": "commercial-intelligence-agents.service.spec.ts",
+      "blockers": []
+    },
+    {
+      "id": "AG-09",
+      "parent": [
+        "AI-01",
+        "KB-01"
+      ],
+      "horizon": "H1-H2",
+      "owner": "L8/L4",
+      "engineeringStatus": "OPERATIONALLY_VERIFIED",
+      "activationStatus": "PROMOTED_H1_ac46ae1",
+      "adoptionStatus": "NOT_MEASURED",
+      "acceptanceCriteria": "Knowledge Steward on Knowledge page & AI Center emitting draft review proposals",
+      "dependencies": [
+        "AIP-04",
+        "AIP-05"
+      ],
+      "evidence": "KnowledgeStewardCard + E2E",
+      "blockers": []
+    },
+    {
+      "id": "AG-10",
+      "parent": [
+        "AI-02",
+        "CCX"
+      ],
+      "horizon": "H2-H3",
+      "owner": "L8/L6",
+      "engineeringStatus": "NOT_STARTED",
+      "activationStatus": "GATED_OD07_W2",
+      "adoptionStatus": "NOT_MEASURED",
+      "acceptanceCriteria": "Finance & Collections copilot",
+      "dependencies": [
+        "OD-06",
+        "OD-07-W2"
+      ],
+      "evidence": "W2 decision packet",
+      "blockers": [
+        "OD-07-W2"
+      ]
+    },
+    {
+      "id": "EVAL-01",
+      "parent": [
+        "AI-01",
+        "AI-02"
+      ],
+      "horizon": "H1",
+      "owner": "L8/L9",
+      "engineeringStatus": "REGRESSION_VERIFIED",
+      "activationStatus": "PROMOTED_H1_ac46ae1",
+      "adoptionStatus": "NOT_MEASURED",
+      "acceptanceCriteria": "140-case dev/regression benchmark preserved separately from locked QA eval",
+      "dependencies": [
+        "KB-01",
+        "AIP-04"
+      ],
+      "evidence": "eval01-benchmark.spec.ts (90 dev + 50 holdout)",
+      "blockers": []
+    },
+    {
+      "id": "EVAL-02",
+      "parent": [
+        "AI-03",
+        "G8",
+        "OD-06"
+      ],
+      "horizon": "H2",
+      "owner": "L8/L9",
+      "engineeringStatus": "PRODUCT_VERIFIED",
+      "activationStatus": "OD06_LIVE_FABRICATED_COMPLETE",
+      "adoptionStatus": "NOT_MEASURED",
+      "acceptanceCriteria": "72-case independently locked QA corpus (SHA-256) + staged gpt-4o-mini fabricated benchmark",
+      "dependencies": [
+        "EVAL-01",
+        "OD-06"
+      ],
+      "evidence": "eval02-independent-qa.spec.ts + OD06-FABRICATED-BENCHMARK-RESULTS.json",
+      "blockers": [
+        "Lexical abstention 7/12 gap tracked for H3 semantic abstention gating"
+      ]
+    },
+    {
+      "id": "AIJ-01",
+      "parent": [
+        "AI-01",
+        "J05"
+      ],
+      "horizon": "H0",
+      "owner": "L8/L9",
+      "engineeringStatus": "OPERATIONALLY_VERIFIED",
+      "activationStatus": "PROMOTED_H1_ac46ae1",
+      "adoptionStatus": "NOT_MEASURED",
+      "acceptanceCriteria": "KB draft->approve->Copilot->correction->WorkItem E2E",
+      "dependencies": [
+        "KB-01",
+        "AIX-01"
+      ],
+      "evidence": "w1-and-aij01.browser.spec.ts Part 1",
+      "blockers": []
+    },
+    {
+      "id": "AIJ-02",
+      "parent": [
+        "AI-01",
+        "AG-03"
+      ],
+      "horizon": "H1",
+      "owner": "L8/L9",
+      "engineeringStatus": "OPERATIONALLY_VERIFIED",
+      "activationStatus": "PROMOTED_H1_ac46ae1",
+      "adoptionStatus": "NOT_MEASURED",
+      "acceptanceCriteria": "Manager Ops Brief UI + Sales 403",
+      "dependencies": [
+        "AG-03"
+      ],
+      "evidence": "w1-and-aij01.browser.spec.ts",
+      "blockers": []
+    },
+    {
+      "id": "AIJ-03",
+      "parent": [
+        "AI-01",
+        "AG-04"
+      ],
+      "horizon": "H1",
+      "owner": "L8/L9",
+      "engineeringStatus": "OPERATIONALLY_VERIFIED",
+      "activationStatus": "PROMOTED_H1_ac46ae1",
+      "adoptionStatus": "NOT_MEASURED",
+      "acceptanceCriteria": "Customer 360 Intelligence UI + Viewer 403",
+      "dependencies": [
+        "AG-04",
+        "W1-1"
+      ],
+      "evidence": "w1-and-aij01.browser.spec.ts",
+      "blockers": []
+    },
+    {
+      "id": "AIJ-04",
+      "parent": [
+        "AI-01",
+        "AG-09"
+      ],
+      "horizon": "H1",
+      "owner": "L8/L9",
+      "engineeringStatus": "OPERATIONALLY_VERIFIED",
+      "activationStatus": "PROMOTED_H1_ac46ae1",
+      "adoptionStatus": "NOT_MEASURED",
+      "acceptanceCriteria": "Knowledge Steward UI",
+      "dependencies": [
+        "AG-09",
+        "KB-01"
+      ],
+      "evidence": "w1-and-aij01.browser.spec.ts",
+      "blockers": []
+    },
+    {
+      "id": "AIJ-05",
+      "parent": [
+        "AI-01",
+        "EVAL-01"
+      ],
+      "horizon": "H1",
+      "owner": "L8/L9",
+      "engineeringStatus": "REGRESSION_VERIFIED",
+      "activationStatus": "PROMOTED_H1_ac46ae1",
+      "adoptionStatus": "NOT_MEASURED",
+      "acceptanceCriteria": "General Sales vs Education profile separation",
+      "dependencies": [
+        "EVAL-01",
+        "EVAL-02"
+      ],
+      "evidence": "eval01 + eval02 54/54 profile separation",
+      "blockers": []
+    },
+    {
+      "id": "AIJ-06",
+      "parent": [
+        "AI-01",
+        "EVAL-01"
+      ],
+      "horizon": "H1-H2",
+      "owner": "L8/L9",
+      "engineeringStatus": "REGRESSION_VERIFIED",
+      "activationStatus": "PROMOTED_H1_ac46ae1",
+      "adoptionStatus": "NOT_MEASURED",
+      "acceptanceCriteria": "Prompt injection & forbidden-doc isolation (0/72 leak); abstention tuning continues in H3",
+      "dependencies": [
+        "EVAL-01",
+        "EVAL-02"
+      ],
+      "evidence": "eval02-independent-qa.spec.ts",
+      "blockers": [
+        "Lexical abstention 7/12"
+      ]
+    },
+    {
+      "id": "AIJ-07",
+      "parent": [
+        "AI-01",
+        "AUT-T01",
+        "AUT-T03"
+      ],
+      "horizon": "H1-H2",
+      "owner": "L5/L9",
+      "engineeringStatus": "PRODUCT_VERIFIED",
+      "activationStatus": "CANDIDATE_068",
+      "adoptionStatus": "NOT_MEASURED",
+      "acceptanceCriteria": "Automation templates + evaluate/sync + Proposal Inbox approve & canonical WorkItem execute",
+      "dependencies": [
+        "AUT-T01",
+        "AUT-T03"
+      ],
+      "evidence": "w1-and-aij01.browser.spec.ts Parts 1 & 3",
+      "blockers": [
+        "Awaiting H2 promotion"
+      ]
+    },
+    {
+      "id": "AIJ-08",
+      "parent": [
+        "AI-01",
+        "GR02-H-06"
+      ],
+      "horizon": "H1",
+      "owner": "L9",
+      "engineeringStatus": "OPERATIONALLY_VERIFIED",
+      "activationStatus": "PROMOTED_H1_ac46ae1",
+      "adoptionStatus": "NOT_MEASURED",
+      "acceptanceCriteria": "Single-lead export covers W1 lines/quotes + copilot-correction audit",
+      "dependencies": [
+        "AIX-01"
+      ],
+      "evidence": "lead-export.integration.spec.ts",
+      "blockers": []
+    },
+    {
+      "id": "AIJ-09",
+      "parent": [
+        "AI-02",
+        "OD-06"
+      ],
+      "horizon": "H2",
+      "owner": "L8/L9",
+      "engineeringStatus": "LIVE_VERIFIED_FABRICATED_ONLY",
+      "activationStatus": "OD06_COMPLETE_OP_DISABLED",
+      "adoptionStatus": "NOT_MEASURED",
+      "acceptanceCriteria": "Bounded gpt-4o-mini benchmark on 20 fabricated locked cases with $0.0041 cost & 0 PII",
+      "dependencies": [
+        "OD-06",
+        "EVAL-02"
+      ],
+      "evidence": "OD06-FABRICATED-BENCHMARK-RESULTS.json",
+      "blockers": [
+        "Operational LLM disabled"
+      ]
+    },
+    {
+      "id": "AIJ-10",
+      "parent": [
+        "AI-01",
+        "OD-10"
+      ],
+      "horizon": "H2",
+      "owner": "L4/L9",
+      "engineeringStatus": "PREPARED",
+      "activationStatus": "GATED_OD10",
+      "adoptionStatus": "NOT_MEASURED",
+      "acceptanceCriteria": "Real cohort AI adoption metrics measured",
+      "dependencies": [
+        "OD-10"
+      ],
+      "evidence": "04-OD10-DUAL-STARTER-KIT-UAT-GUIDE.md §3.1-§3.2",
+      "blockers": [
+        "OD-10 cohort start"
+      ]
+    },
+    {
+      "id": "AIJ-11",
+      "parent": [
+        "AI-01",
+        "AG-06"
+      ],
+      "horizon": "H2",
+      "owner": "L8/L5",
+      "engineeringStatus": "PRODUCT_VERIFIED",
+      "activationStatus": "CANDIDATE_068",
+      "adoptionStatus": "NOT_MEASURED",
+      "acceptanceCriteria": "Sales/CSKH Daily Brief on /tasks -> AG-06 proposal -> Manager approve -> canonical WorkItem",
+      "dependencies": [
+        "AG-06",
+        "AIP-05"
+      ],
+      "evidence": "w1-and-aij01.browser.spec.ts Part 3",
+      "blockers": [
+        "Awaiting H2 promotion"
+      ]
+    },
+    {
+      "id": "AIJ-12",
+      "parent": [
+        "AI-01",
+        "EPX"
+      ],
+      "horizon": "H2",
+      "owner": "L8/L7",
+      "engineeringStatus": "NOT_STARTED",
+      "activationStatus": "GATED_OD04",
+      "adoptionStatus": "NOT_MEASURED",
+      "acceptanceCriteria": "Live external conversation/ads AI enrichment",
+      "dependencies": [
+        "OD-04"
+      ],
+      "evidence": "0/17 live providers",
+      "blockers": [
+        "OD-04 live access"
+      ]
+    },
+    {
+      "id": "AIJ-13",
+      "parent": [
+        "AI-02",
+        "CCX"
+      ],
+      "horizon": "H2",
+      "owner": "L8/L6",
+      "engineeringStatus": "NOT_STARTED",
+      "activationStatus": "GATED_OD07_W2",
+      "adoptionStatus": "NOT_MEASURED",
+      "acceptanceCriteria": "Finance W2 AR/collections AI journey",
+      "dependencies": [
+        "OD-07-W2"
+      ],
+      "evidence": "W2 decision packet",
+      "blockers": [
+        "OD-07-W2"
+      ]
+    },
+    {
+      "id": "AIJ-14",
+      "parent": [
+        "AI-02",
+        "CS"
+      ],
+      "horizon": "H3",
+      "owner": "L8/L6",
+      "engineeringStatus": "NOT_STARTED",
+      "activationStatus": "GATED_OD08",
+      "adoptionStatus": "NOT_MEASURED",
+      "acceptanceCriteria": "Fulfillment & CS retention AI journey",
+      "dependencies": [
+        "OD-08"
+      ],
+      "evidence": "W3 decision packet",
+      "blockers": [
+        "OD-08"
+      ]
+    },
+    {
+      "id": "AIJ-15",
+      "parent": [
+        "AI-03",
+        "PROD"
+      ],
+      "horizon": "H3",
+      "owner": "L0/L9",
+      "engineeringStatus": "NOT_STARTED",
+      "activationStatus": "GATED_OD09_NO_GO",
+      "adoptionStatus": "NOT_MEASURED",
+      "acceptanceCriteria": "Production AI operations readiness",
+      "dependencies": [
+        "OD-09"
+      ],
+      "evidence": "Production NO-GO",
+      "blockers": [
+        "OD-09"
+      ]
+    }
   ]
 }

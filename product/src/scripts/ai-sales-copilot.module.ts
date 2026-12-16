@@ -5,6 +5,8 @@ import { AiSalesCopilotController } from '../api/ai-sales-copilot.controller';
 import { AiModelGatewayService } from '../application/assist/ai-model-gateway.service';
 import { AiSalesCopilotService } from '../application/assist/ai-sales-copilot.service';
 import { CommercialIntelligenceAgentsService } from '../application/assist/commercial-intelligence-agents.service';
+import { CommercialSemanticLayerService } from '../application/assist/commercial-semantic-layer.service';
+import { CommercialSkillRunnerService } from '../application/assist/commercial-skill-runner.service';
 import { DurableAgentRuntimeService } from '../application/assist/durable-agent-runtime.service';
 import { UniversalCopilotService } from '../application/assist/universal-copilot.service';
 import { WorkflowAutomationService } from '../application/automation/workflow-automation.service';
@@ -106,6 +108,11 @@ import { WorkflowAutomationModule } from './workflow-automation.module';
           : new InMemoryCopilotCorrectionStore(),
     },
     {
+      provide: AiModelGatewayService,
+      inject: [MODEL_PROVIDER],
+      useFactory: (modelProvider: ModelProvider) => new AiModelGatewayService(modelProvider, process.env),
+    },
+    {
       provide: AiSalesCopilotService,
       inject: [
         SourceIntegrationService,
@@ -115,6 +122,7 @@ import { WorkflowAutomationModule } from './workflow-automation.module';
         SYNTHETIC_PILOT_MODE,
         MODEL_PROVIDER,
         COPILOT_CORRECTION_STORE,
+        AiModelGatewayService,
       ],
       useFactory: (
         source: SourceIntegrationService,
@@ -124,6 +132,7 @@ import { WorkflowAutomationModule } from './workflow-automation.module';
         syntheticWorkspace: boolean,
         modelProvider: ModelProvider,
         correctionStore: CopilotCorrectionStore,
+        gateway: AiModelGatewayService,
       ) =>
         new AiSalesCopilotService(
           source,
@@ -135,6 +144,7 @@ import { WorkflowAutomationModule } from './workflow-automation.module';
           undefined,
           modelProvider,
           correctionStore,
+          gateway,
         ),
     },
     {
@@ -176,44 +186,6 @@ import { WorkflowAutomationModule } from './workflow-automation.module';
           : new InMemoryDurableAgentRuntimeStore(),
     },
     {
-      provide: AiModelGatewayService,
-      inject: [MODEL_PROVIDER],
-      useFactory: (modelProvider: ModelProvider) => new AiModelGatewayService(modelProvider, process.env),
-    },
-    {
-      provide: UniversalCopilotService,
-      inject: [
-        PILOT_STORE,
-        PilotLoopService,
-        LEAD_ACCESS_POLICY,
-        KnowledgeService,
-        CommercialIntelligenceAgentsService,
-        WorkflowAutomationService,
-        AiModelGatewayService,
-        SYNTHETIC_PILOT_MODE,
-      ],
-      useFactory: (
-        pilotStore: PilotLoopStore,
-        pilotLoop: PilotLoopService,
-        leadAccessPolicy: LeadAccessPolicy,
-        knowledge: KnowledgeService,
-        agents: CommercialIntelligenceAgentsService,
-        automation: WorkflowAutomationService,
-        gateway: AiModelGatewayService,
-        syntheticWorkspace: boolean,
-      ) =>
-        new UniversalCopilotService({
-          pilotStore,
-          pilotLoop,
-          leadAccessPolicy,
-          knowledge,
-          agents,
-          automation,
-          gateway,
-          syntheticWorkspace,
-        }),
-    },
-    {
       provide: DurableAgentRuntimeService,
       inject: [
         DURABLE_AGENT_RUNTIME_STORE,
@@ -252,10 +224,105 @@ import { WorkflowAutomationModule } from './workflow-automation.module';
           syntheticWorkspace,
         }),
     },
+    {
+      provide: CommercialSemanticLayerService,
+      inject: [
+        PILOT_STORE,
+        PilotLoopService,
+        LEAD_ACCESS_POLICY,
+        KnowledgeService,
+        WorkflowAutomationService,
+        DurableAgentRuntimeService,
+        SYNTHETIC_PILOT_MODE,
+      ],
+      useFactory: (
+        pilotStore: PilotLoopStore,
+        pilotLoop: PilotLoopService,
+        leadAccessPolicy: LeadAccessPolicy,
+        knowledge: KnowledgeService,
+        automation: WorkflowAutomationService,
+        agentRuntime: DurableAgentRuntimeService,
+        syntheticWorkspace: boolean,
+      ) =>
+        new CommercialSemanticLayerService({
+          pilotStore,
+          pilotLoop,
+          leadAccessPolicy,
+          knowledge,
+          automation,
+          agentRuntime,
+          syntheticWorkspace,
+        }),
+    },
+    {
+      provide: CommercialSkillRunnerService,
+      inject: [
+        CommercialSemanticLayerService,
+        KnowledgeService,
+        CommercialIntelligenceAgentsService,
+        AiSalesCopilotService,
+        SYNTHETIC_PILOT_MODE,
+      ],
+      useFactory: (
+        semanticLayer: CommercialSemanticLayerService,
+        knowledge: KnowledgeService,
+        agents: CommercialIntelligenceAgentsService,
+        salesCopilot: AiSalesCopilotService,
+        syntheticWorkspace: boolean,
+      ) =>
+        new CommercialSkillRunnerService({
+          semanticLayer,
+          knowledge,
+          agents,
+          salesCopilot,
+          syntheticWorkspace,
+        }),
+    },
+    {
+      provide: UniversalCopilotService,
+      inject: [
+        PILOT_STORE,
+        PilotLoopService,
+        LEAD_ACCESS_POLICY,
+        KnowledgeService,
+        CommercialIntelligenceAgentsService,
+        WorkflowAutomationService,
+        AiModelGatewayService,
+        CommercialSemanticLayerService,
+        CommercialSkillRunnerService,
+        SYNTHETIC_PILOT_MODE,
+      ],
+      useFactory: (
+        pilotStore: PilotLoopStore,
+        pilotLoop: PilotLoopService,
+        leadAccessPolicy: LeadAccessPolicy,
+        knowledge: KnowledgeService,
+        agents: CommercialIntelligenceAgentsService,
+        automation: WorkflowAutomationService,
+        gateway: AiModelGatewayService,
+        semanticLayer: CommercialSemanticLayerService,
+        skillRunner: CommercialSkillRunnerService,
+        syntheticWorkspace: boolean,
+      ) =>
+        new UniversalCopilotService({
+          pilotStore,
+          pilotLoop,
+          leadAccessPolicy,
+          knowledge,
+          agents,
+          automation,
+          gateway,
+          semanticLayer,
+          skillRunner,
+          syntheticWorkspace,
+        }),
+    },
   ],
   exports: [
     AiSalesCopilotService,
     AiModelGatewayService,
+    CommercialSemanticLayerService,
+    CommercialSkillRunnerService,
     UniversalCopilotService,
     CommercialIntelligenceAgentsService,
     DurableAgentRuntimeService,

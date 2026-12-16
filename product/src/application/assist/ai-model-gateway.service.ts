@@ -17,9 +17,12 @@ export type AiTaskClass =
 
 export type DataSensitivityPolicy = 'synthetic_only' | 'redacted_pii_only' | 'local_only';
 
+export type ModelAdapterStatus = 'executable' | 'registry_only';
+
 export interface ModelProviderProfile {
   readonly providerFamily: ModelProviderFamily;
   readonly displayName: string;
+  readonly adapterStatus: ModelAdapterStatus;
   readonly defaultModel: string;
   readonly capabilities: Readonly<{
     readonly chat: boolean;
@@ -177,7 +180,7 @@ export class AiModelGatewayService {
     const policy = this.getWorkspacePolicyInternal(input.workspaceId);
     const route = policy.taskRoutes.find((r) => r.taskClass === input.taskClass) ?? DEFAULT_TASK_ROUTES[0];
     if (route.preferredProvider !== 'deterministic_local' && route.preferredProvider !== 'local_ollama') {
-      if (input.dataClassification === 'real' && !route.allowExternalProviderForRealData && !this.modelProvider.isEnabled()) {
+      if (input.dataClassification === 'real' && !route.allowExternalProviderForRealData) {
         return Object.freeze({
           selectedProvider: 'deterministic_local',
           selectedModel: 'north-start-rules-v2',
@@ -285,7 +288,8 @@ export class AiModelGatewayService {
     const emergencyAiDisabled = this.isEmergencyDisabled(workspaceId);
     const providerEnabled = !emergencyAiDisabled && this.modelProvider.isEnabled();
     const rawMode = (this.env.MODEL_PROVIDER_MODE ?? '').trim().toLowerCase();
-    const activeModelId = (this.env.MODEL_PROVIDER_MODEL ?? 'gpt-4o-mini').trim() || 'gpt-4o-mini';
+    const activeModelId =
+      (this.env.MODEL_PROVIDER_MODEL_ID ?? this.env.MODEL_PROVIDER_MODEL ?? 'gpt-4o-mini').trim() || 'gpt-4o-mini';
     const openaiConfigured = Boolean(this.env.MODEL_PROVIDER_API_KEY || this.env.OPENAI_API_KEY);
     const anthropicConfigured = Boolean(this.env.ANTHROPIC_API_KEY);
     const geminiConfigured = Boolean(this.env.GEMINI_API_KEY);
@@ -313,8 +317,9 @@ export class AiModelGatewayService {
       {
         providerFamily: 'deterministic_local',
         displayName: 'North Start Deterministic Engine (Zero-Egress)',
+        adapterStatus: 'executable',
         defaultModel: 'north-start-rules-v2',
-        capabilities: { chat: true, structuredOutput: true, toolCalling: true, streaming: false, embedding: false, reranking: true },
+        capabilities: { chat: false, structuredOutput: true, toolCalling: false, streaming: false, embedding: false, reranking: false },
         dataBoundary: 'local_only',
         configured: true,
         active: activeProviderFamily === 'deterministic_local',
@@ -324,8 +329,9 @@ export class AiModelGatewayService {
       {
         providerFamily: 'openai_compatible',
         displayName: 'OpenAI-Compatible Gateway',
+        adapterStatus: 'executable',
         defaultModel: activeModelId,
-        capabilities: { chat: true, structuredOutput: true, toolCalling: true, streaming: true, embedding: true, reranking: false },
+        capabilities: { chat: true, structuredOutput: true, toolCalling: false, streaming: false, embedding: false, reranking: false },
         dataBoundary: 'redacted_pii_only',
         configured: openaiConfigured,
         active: activeProviderFamily === 'openai_compatible',
@@ -334,9 +340,10 @@ export class AiModelGatewayService {
       },
       {
         providerFamily: 'anthropic_compatible',
-        displayName: 'Anthropic Claude Adapter (Capability-Ready)',
+        displayName: 'Anthropic Claude Adapter (Registry-Only)',
+        adapterStatus: 'registry_only',
         defaultModel: 'claude-3-5-haiku-latest',
-        capabilities: { chat: true, structuredOutput: true, toolCalling: true, streaming: true, embedding: false, reranking: false },
+        capabilities: { chat: false, structuredOutput: false, toolCalling: false, streaming: false, embedding: false, reranking: false },
         dataBoundary: 'redacted_pii_only',
         configured: anthropicConfigured,
         active: activeProviderFamily === 'anthropic_compatible',
@@ -345,9 +352,10 @@ export class AiModelGatewayService {
       },
       {
         providerFamily: 'google_gemini',
-        displayName: 'Google Gemini Adapter (Capability-Ready)',
+        displayName: 'Google Gemini Adapter (Registry-Only)',
+        adapterStatus: 'registry_only',
         defaultModel: 'gemini-2.5-flash',
-        capabilities: { chat: true, structuredOutput: true, toolCalling: true, streaming: true, embedding: true, reranking: false },
+        capabilities: { chat: false, structuredOutput: false, toolCalling: false, streaming: false, embedding: false, reranking: false },
         dataBoundary: 'redacted_pii_only',
         configured: geminiConfigured,
         active: activeProviderFamily === 'google_gemini',
@@ -356,9 +364,10 @@ export class AiModelGatewayService {
       },
       {
         providerFamily: 'local_ollama',
-        displayName: 'Local Private Model Runtime (Zero External Egress)',
+        displayName: 'Local Private Model Runtime (Registry-Only)',
+        adapterStatus: 'registry_only',
         defaultModel: 'qwen2.5:7b-instruct',
-        capabilities: { chat: true, structuredOutput: true, toolCalling: true, streaming: true, embedding: true, reranking: false },
+        capabilities: { chat: false, structuredOutput: false, toolCalling: false, streaming: false, embedding: false, reranking: false },
         dataBoundary: 'local_only',
         configured: ollamaConfigured,
         active: activeProviderFamily === 'local_ollama',
@@ -367,8 +376,12 @@ export class AiModelGatewayService {
       },
     ]);
 
-    const perReqMicro = Number(this.env.MODEL_MAX_COST_MICRO_USD_PER_REQUEST ?? '50000');
-    const dailyMicro = Number(this.env.MODEL_MAX_DAILY_COST_MICRO_USD ?? '5000000');
+    const perReqMicro = Number(
+      this.env.MODEL_PROVIDER_MAX_COST_MICRO_USD ?? this.env.MODEL_MAX_COST_MICRO_USD_PER_REQUEST ?? '50000',
+    );
+    const dailyMicro = Number(
+      this.env.MODEL_PROVIDER_DAILY_CAP_MICRO_USD ?? this.env.MODEL_MAX_DAILY_COST_MICRO_USD ?? '5000000',
+    );
 
     return Object.freeze({
       workspaceId,

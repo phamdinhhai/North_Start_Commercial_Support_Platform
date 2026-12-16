@@ -1,4 +1,3 @@
-import { createHash } from 'node:crypto';
 import type { LeadId } from '../../domain/lead/lead';
 import { UNKNOWN_SENTINEL } from '../../domain/unknown-states/unknown-states';
 import type { AuthContext, AuthRole } from '../../ports/auth';
@@ -10,7 +9,7 @@ import {
 } from '../../ports/durable-agent-runtime';
 import type { ModelGenerationMode, ModelProvider } from '../../ports/model-provider';
 import type { PilotLoopStore } from '../../ports/pilot-loop.store';
-import { PilotStaleVersionError, type PilotLoopState, type WorkItem, type WorkStatus } from '../../ports/pilot-loop.types';
+import { PilotStaleVersionError, type PilotLoopState, type WorkItem } from '../../ports/pilot-loop.types';
 import type { LeadAccessPolicy } from '../../ports/rbac';
 import type { WorkflowAutomationService } from '../automation/workflow-automation.service';
 import type { KnowledgeService } from '../knowledge/knowledge.service';
@@ -20,27 +19,15 @@ import type {
   CommercialIntelligenceAgentsService, CustomerIntelligenceResult,
   KnowledgeStewardBriefResult, ManagerOpsBriefResult,
 } from './commercial-intelligence-agents.service';
+import {
+  ACTIVE_WORK_STATUSES, AGENT_CATALOG_SPECS, ALL_AUTH_ROLES, clampQueryLimit, CONTROL_CHAR_RE,
+  deriveProposalWorkItemId, ISO_TS_RE, MANAGER_ROLES, MAX_PROPOSAL_EMIT, MAX_STALE_RETRIES,
+  OPERATOR_AND_SALES_ROLES, parsePlainObject, PROPOSAL_EXECUTION_SUPPORT, requireExpectedVersion,
+  sanitizeText, UUID_RE, VALID_AGENT_IDS, VALID_PROPOSAL_STATUSES, VALID_REVIEW_DECISIONS,
+  VALID_TRIGGERS, withExecutionSupport,
+} from './durable-agent-runtime.helpers';
 
-const ALL_AUTH_ROLES = new Set<AuthRole>(['admin', 'manager', 'sales', 'viewer']);
-const OPERATOR_AND_SALES_ROLES = new Set<AuthRole>(['admin', 'manager', 'sales']);
-const MANAGER_ROLES = new Set<AuthRole>(['admin', 'manager']);
-const CONTROL_CHAR_RE = /[\x00-\x1f\x7f]/g;
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const ISO_TS_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?(?:Z|[+-]\d{2}:\d{2})$/;
-const VALID_AGENT_IDS = new Set<DurableAgentId>(['AG-03_MANAGER_OPS_COPILOT', 'AG-04_CUSTOMER_INTELLIGENCE', 'AG-06_SALES_FOLLOWUP_AGENT', 'AG-09_KNOWLEDGE_STEWARD']);
-const VALID_PROPOSAL_STATUSES = new Set<AgentProposalStatus>(['pending_review', 'approved', 'rejected', 'executed', 'cancelled']);
-const VALID_TRIGGERS = new Set<AgentTriggerKind>(['manual', 'fixture', 'scheduled_preview']);
-const VALID_REVIEW_DECISIONS = new Set<'approved' | 'rejected' | 'cancelled'>(['approved', 'rejected', 'cancelled']);
-const ACTIVE_WORK_STATUSES = new Set<WorkStatus>(['open', 'accepted', 'proposed']);
-const MAX_PROPOSAL_EMIT = 10;
-const MAX_STALE_RETRIES = 3;
-
-const AGENT_CATALOG_SPECS: ReadonlyArray<Omit<AgentCatalogEntry, 'generationMode' | 'autoSendForbidden' | 'commercialStateMutated'>> = [
-  { agentId: 'AG-03_MANAGER_OPS_COPILOT', version: '1.0', displayName: 'Manager Ops Copilot', description: 'Tổng hợp ngoại lệ tự động hóa, SLA quá hạn và trạng thái Kho tri thức cho Quản lý.', effectClass: 'R0_READ', allowedRoles: Object.freeze(['admin', 'manager'] as const), supportedTemplates: Object.freeze(['AG-03', 'AUT-T03']) },
-  { agentId: 'AG-04_CUSTOMER_INTELLIGENCE', version: '1.0', displayName: 'Customer Intelligence 360', description: 'Phân tích hồ sơ Khách hàng 360, đơn hàng W1, báo giá đã chấp thuận và đề xuất chăm sóc.', effectClass: 'R1_PROPOSAL', allowedRoles: Object.freeze(['admin', 'manager', 'sales'] as const), supportedTemplates: Object.freeze(['AG-04', 'AUT-T03']) },
-  { agentId: 'AG-06_SALES_FOLLOWUP_AGENT', version: '1.0', displayName: 'Sales Daily Brief & Follow-up', description: 'Rà soát Lead được phân công cần theo dõi/quá hạn và đề xuất WorkItem chờ duyệt (I-03).', effectClass: 'R1_PROPOSAL', allowedRoles: Object.freeze(['admin', 'manager', 'sales'] as const), supportedTemplates: Object.freeze(['AG-06', 'AUT-T03']) },
-  { agentId: 'AG-09_KNOWLEDGE_STEWARD', version: '1.0', displayName: 'Knowledge Steward', description: 'Kiểm tra tài liệu Kho tri thức bản nháp/sắp hết hạn và phát hành đề xuất phê duyệt.', effectClass: 'R1_PROPOSAL', allowedRoles: Object.freeze(['admin', 'manager'] as const), supportedTemplates: Object.freeze(['AG-09', 'AUT-T03']) },
-];
+export { PROPOSAL_EXECUTION_SUPPORT };
 
 export interface DurableAgentRuntimeDeps {
   readonly store: DurableAgentRuntimeStore;
@@ -48,9 +35,7 @@ export interface DurableAgentRuntimeDeps {
   readonly pilotStore: Pick<PilotLoopStore, 'leads' | 'load' | 'save'>;
   readonly pilotLoop?: Pick<PilotLoopService, 'get' | 'queue'>;
   readonly leadAccessPolicy: LeadAccessPolicy;
-  readonly automation?: Pick<WorkflowAutomationService, 'listActions'> & {
-    readonly isKillSwitchActive?: (workspaceId: string) => Promise<boolean>;
-  };
+  readonly automation?: Pick<WorkflowAutomationService, 'listActions'> & { readonly isKillSwitchActive?: (workspaceId: string) => Promise<boolean> };
   readonly gateway?: { readonly isEmergencyDisabled: (workspaceId: string) => boolean };
   readonly knowledge?: Pick<KnowledgeService, 'listDocuments'>;
   readonly modelProvider?: Pick<ModelProvider, 'providerId' | 'isEnabled'> & { readonly getMode?: () => ModelGenerationMode };
@@ -77,43 +62,9 @@ export interface ExecutedProposalWorkItemResult {
   readonly autoSendForbidden: true; readonly leadStatusMutated: false;
 }
 
-const sanitizeText = (raw: string, maxLen: number, fallback: string): string => {
-  const cleaned = raw.replace(CONTROL_CHAR_RE, ' ').replace(/\s+/g, ' ').trim();
-  return cleaned.length < 3 ? fallback : cleaned.slice(0, maxLen);
-};
-
-function deriveProposalWorkItemId(proposalId: string): string {
-  const d = createHash('sha256').update(`agent_proposal:pilot_work_item:${proposalId}`, 'utf8').digest();
-  d[6] = (d[6] & 0x0f) | 0x50;
-  d[8] = (d[8] & 0x3f) | 0x80;
-  const h = d.subarray(0, 16).toString('hex');
-  return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20, 32)}`;
-}
-
-function parsePlainObject(body: unknown, allowedKeys: ReadonlySet<string>): Record<string, unknown> {
-  if (body === undefined || body === null) return {};
-  if (typeof body !== 'object' || Array.isArray(body)) {
-    throw new DurableAgentRuntimeError('INPUT_INVALID', 400, 'Request body must be a JSON object');
-  }
-  const obj = body as Record<string, unknown>;
-  for (const key of Object.keys(obj)) {
-    if (!allowedKeys.has(key)) throw new DurableAgentRuntimeError('INPUT_INVALID', 400, `Unknown field "${key}"`);
-  }
-  return obj;
-}
-
-function clampQueryLimit(raw: unknown, fallback: number): number {
-  if (raw === undefined || raw === null || raw === '') return fallback;
-  const parsed = typeof raw === 'number' ? raw : Number(raw);
-  if (!Number.isFinite(parsed) || parsed < 1) throw new DurableAgentRuntimeError('INPUT_INVALID', 400, 'limit must be positive');
-  return Math.min(100, Math.floor(parsed));
-}
-
-function requireExpectedVersion(raw: unknown): number {
-  if (typeof raw !== 'number' || !Number.isInteger(raw) || raw < 1) {
-    throw new DurableAgentRuntimeError('INPUT_INVALID', 400, 'expectedVersion must be a positive integer');
-  }
-  return raw;
+export interface CancelledAgentRunResult {
+  readonly run: AgentRunRecord; readonly steps: readonly AgentStepRecord[];
+  readonly cancelled: true; readonly auditEvent: string;
 }
 
 /**
@@ -140,7 +91,9 @@ export class DurableAgentRuntimeService {
     return actor;
   }
 
-  private resolveCatalogGenerationMode(): ModelGenerationMode {
+  /** §13 Truthful Catalog Disclosure: deterministic-only agents always report DETERMINISTIC_RULES. */
+  private resolveCatalogGenerationMode(deterministicOnly = true): ModelGenerationMode {
+    if (deterministicOnly) return 'DETERMINISTIC_RULES';
     const provider = this.deps.modelProvider;
     if (!provider || !provider.isEnabled()) return 'DETERMINISTIC_RULES';
     if (typeof provider.getMode === 'function') return provider.getMode();
@@ -187,14 +140,10 @@ export class DurableAgentRuntimeService {
   }
 
   async getAgentOpsMetrics(actor: AuthContext | null): Promise<{
-    readonly workspaceId: string;
-    readonly totalRuns: number;
-    readonly completedRuns: number;
-    readonly failedRuns: number;
+    readonly workspaceId: string; readonly totalRuns: number; readonly completedRuns: number;
+    readonly failedRuns: number; readonly cancelledRuns: number;
     readonly proposalsByStatus: Readonly<Record<AgentProposalStatus, number>>;
-    readonly approvalRate: number | null;
-    readonly executionRate: number | null;
-    readonly killSwitchActive: boolean;
+    readonly approvalRate: number | null; readonly executionRate: number | null; readonly killSwitchActive: boolean;
   }> {
     const ctx = this.authorize(actor, OPERATOR_AND_SALES_ROLES);
     const [runs, proposals] = await Promise.all([
@@ -214,22 +163,21 @@ export class DurableAgentRuntimeService {
       || (this.deps.automation?.isKillSwitchActive && (await this.deps.automation.isKillSwitchActive(ctx.workspaceId))),
     );
     return Object.freeze({
-      workspaceId: ctx.workspaceId,
-      totalRuns: runs.length,
+      workspaceId: ctx.workspaceId, totalRuns: runs.length,
       completedRuns: runs.filter((r) => r.status === 'completed').length,
       failedRuns: runs.filter((r) => r.status === 'failed').length,
-      proposalsByStatus: Object.freeze(counts),
-      approvalRate,
-      executionRate,
-      killSwitchActive,
+      cancelledRuns: runs.filter((r) => r.status === 'cancelled').length,
+      proposalsByStatus: Object.freeze(counts), approvalRate, executionRate, killSwitchActive,
     });
   }
 
   listAgentCatalog(actor: AuthContext | null): readonly AgentCatalogEntry[] {
     this.authorize(actor, ALL_AUTH_ROLES);
-    const generationMode = this.resolveCatalogGenerationMode();
     return Object.freeze(
-      AGENT_CATALOG_SPECS.map((spec) => Object.freeze({ ...spec, generationMode, autoSendForbidden: true as const, commercialStateMutated: false as const })),
+      AGENT_CATALOG_SPECS.map(({ deterministicOnly, ...spec }) => Object.freeze({
+        ...spec, generationMode: this.resolveCatalogGenerationMode(deterministicOnly),
+        autoSendForbidden: true as const, commercialStateMutated: false as const,
+      })),
     );
   }
 
@@ -294,7 +242,7 @@ export class DurableAgentRuntimeService {
           payloadJson: { leadId: c.state.lead.id, displayName: safeName, leadStatus: c.state.lead.status, overdueCount: c.overdueCount, proposedCount: c.proposedCount, openInternalCount: c.openInternalCount, suggestedAction: `Gọi lại và cập nhật tiến độ tư vấn cho ${safeName}` },
           idempotencyKey: `ag06:followup:${dateBucket}:${c.state.lead.id}`, createdBy: ctx.userId,
         });
-        proposals.push(upserted.proposal);
+        proposals.push(withExecutionSupport(upserted.proposal));
         if (upserted.created) createdCount += 1;
       }
       await this.recordStep(ctx.workspaceId, run.id, steps, 'proposal_emit', 'agent_runtime.upsert_proposal', 'completed', { proposalsEmittedCount: proposals.length, createdCount, replayedCount: proposals.length - createdCount }, t3);
@@ -358,7 +306,7 @@ export class DurableAgentRuntimeService {
             payloadJson: { customerId: result.customerId, acceptedQuotesCount: result.acceptedQuotesCount },
             idempotencyKey: `ag04:quote-followup:${dateBucket}:${result.customerId}`, createdBy: ctx.userId,
           });
-          proposals.push(upserted.proposal);
+          proposals.push(withExecutionSupport(upserted.proposal));
           await this.recordStep(ctx.workspaceId, run.id, steps, 'proposal_emit', 'agent_runtime.upsert_proposal', 'completed', { proposalId: upserted.proposal.id, created: upserted.created }, tEmit);
         }
       } else {
@@ -375,7 +323,7 @@ export class DurableAgentRuntimeService {
               payloadJson: { documentId: draft.documentId, revisionNumber: draft.revisionNumber, category: draft.category, href: draft.href },
               idempotencyKey: `ag09:kb-review:${draft.documentId}:r${draft.revisionNumber}`, createdBy: ctx.userId,
             });
-            proposals.push(upserted.proposal);
+            proposals.push(withExecutionSupport(upserted.proposal));
           }
           await this.recordStep(ctx.workspaceId, run.id, steps, 'proposal_emit', 'agent_runtime.upsert_proposal', 'completed', { proposalsEmittedCount: proposals.length }, tEmit);
         }
@@ -392,6 +340,28 @@ export class DurableAgentRuntimeService {
       await this.failRunSafely(ctx.workspaceId, run.id, steps, [], error);
       throw error;
     }
+  }
+
+  /** Transitions an active agent run (queued/running) to cancelled with an append-only audit step. */
+  async cancelRun(actor: AuthContext | null, runId: string): Promise<CancelledAgentRunResult> {
+    const ctx = this.authorize(actor, OPERATOR_AND_SALES_ROLES);
+    const existing = await this.deps.store.getRun(ctx.workspaceId, runId);
+    if (!existing) throw new DurableAgentRuntimeError('NOT_FOUND', 404, 'Agent run not found');
+    if (ctx.role === 'sales' && existing.run.actorUserId !== ctx.userId) throw new DurableAgentRuntimeError('FORBIDDEN', 403, 'Sales may only cancel their own agent runs');
+    if (existing.run.status !== 'queued' && existing.run.status !== 'running') throw new DurableAgentRuntimeError('INVALID_STATE_TRANSITION', 409, 'Only active runs can be cancelled');
+    const cancelledAt = this.clock().toISOString();
+    const auditStep = await this.deps.store.appendStep({
+      workspaceId: ctx.workspaceId, runId: existing.run.id, stepIndex: existing.steps.length + 1,
+      stepKind: 'fallback', toolId: 'agent_runtime.cancel_run', status: 'skipped',
+      provenanceJson: { eventType: 'agent_run_cancelled', cancelledBy: ctx.userId, actorRole: ctx.role, previousStatus: existing.run.status, cancelledAt },
+      durationMs: 0,
+    });
+    const cancelledRun = await this.deps.store.completeRun({
+      workspaceId: ctx.workspaceId, runId: existing.run.id, status: 'cancelled',
+      outputJson: { cancelledBy: ctx.userId, cancelledAt, previousStatus: existing.run.status },
+      toolsInvoked: existing.run.toolsInvoked, stepCount: existing.steps.length + 1, errorCode: 'RUN_CANCELLED',
+    });
+    return Object.freeze({ run: cancelledRun, steps: Object.freeze([...existing.steps, auditStep]), cancelled: true as const, auditEvent: 'agent_run_cancelled' });
   }
 
   async listRuns(actor: AuthContext | null, query?: { readonly agentId?: string; readonly limit?: unknown }): Promise<readonly AgentRunRecord[]> {
@@ -422,8 +392,8 @@ export class DurableAgentRuntimeService {
       if (!VALID_PROPOSAL_STATUSES.has(query.status as AgentProposalStatus)) throw new DurableAgentRuntimeError('INPUT_INVALID', 400, 'Invalid status filter');
       status = query.status as AgentProposalStatus;
     }
-    const rows = await this.deps.store.listProposals(ctx.workspaceId, { status, limit: ctx.role === 'sales' ? 100 : limit });
-    if (ctx.role !== 'sales') return rows;
+    const rows = (await this.deps.store.listProposals(ctx.workspaceId, { status, limit: ctx.role === 'sales' ? 100 : limit })).map(withExecutionSupport);
+    if (ctx.role !== 'sales') return Object.freeze(rows);
     const visible: AgentActionProposalRecord[] = [];
     for (const p of rows) {
       if (p.targetEntityType === 'lead') {
@@ -450,10 +420,10 @@ export class DurableAgentRuntimeService {
       if (cleaned.length > 500) throw new DurableAgentRuntimeError('INPUT_INVALID', 400, 'reviewNote exceeds 500 characters');
       reviewNote = cleaned.length > 0 ? cleaned : null;
     }
-    const proposal = await this.deps.store.reviewProposal({
+    const proposal = withExecutionSupport(await this.deps.store.reviewProposal({
       workspaceId: ctx.workspaceId, proposalId, expectedVersion,
       nextStatus: decision as 'approved' | 'rejected' | 'cancelled', actorUserId: ctx.userId, reviewNote,
-    });
+    }));
     return Object.freeze({ proposal, autoSendForbidden: true as const, commercialStateMutated: false as const });
   }
 
@@ -513,9 +483,9 @@ export class DurableAgentRuntimeService {
       }
     }
 
-    const executedProposal = await this.deps.store.markProposalExecuted({
+    const executedProposal = withExecutionSupport(await this.deps.store.markProposalExecuted({
       workspaceId: ctx.workspaceId, proposalId: proposal.id, expectedVersion, actorUserId: ctx.userId, workItemId: createdWorkItem!.id,
-    });
+    }));
     return Object.freeze({ proposal: executedProposal, workItem: createdWorkItem!, autoSendForbidden: true as const, leadStatusMutated: false as const });
   }
 }

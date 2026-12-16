@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { AuthRole } from '../../ports/auth';
 import {
   DurableAgentRuntimeError,
+  resolveProposalExecutionSupport,
   type AgentActionProposalRecord, type AgentProposalKind, type AgentProposalStatus,
   type AgentProposalTargetType, type AgentRunRecord, type AgentRunStatus,
   type AgentStepKind, type AgentStepRecord, type AgentStepStatus, type AgentTriggerKind,
@@ -75,6 +76,7 @@ function mapProposalRow(r: AgentProposalRow): AgentActionProposalRecord {
   return Object.freeze({
     id: String(r.id), workspaceId: String(r.workspace_id), runId: r.run_id ? String(r.run_id) : null,
     agentId: r.agent_id, templateId: String(r.template_id), proposalKind: r.proposal_kind,
+    executionSupport: resolveProposalExecutionSupport(r.proposal_kind),
     targetEntityType: r.target_entity_type, targetEntityId: String(r.target_entity_id),
     title: String(r.title), rationale: String(r.rationale),
     payloadJson: Object.freeze({ ...(r.payload_json ?? {}) }),
@@ -388,7 +390,9 @@ export class InMemoryDurableAgentRuntimeStore implements DurableAgentRuntimeStor
     const nowIso = this.nextIso();
     const record: AgentActionProposalRecord = Object.freeze({
       id: randomUUID(), workspaceId: input.workspaceId, runId: input.runId, agentId: input.agentId,
-      templateId: input.templateId, proposalKind: input.proposalKind, targetEntityType: input.targetEntityType,
+      templateId: input.templateId, proposalKind: input.proposalKind,
+      executionSupport: resolveProposalExecutionSupport(input.proposalKind),
+      targetEntityType: input.targetEntityType,
       targetEntityId: input.targetEntityId, title: input.title, rationale: input.rationale,
       payloadJson: Object.freeze({ ...input.payloadJson }), idempotencyKey: input.idempotencyKey,
       status: 'pending_review', version: 1, reviewedBy: null, reviewedAt: null, reviewNote: null,

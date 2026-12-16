@@ -1,4 +1,5 @@
 import { uniqueQueryTerms } from '../../domain/knowledge/knowledge';
+import { expandVietnameseCommercialQuery } from '../knowledge/hybrid-retrieval-ranker';
 
 export type EvidenceSufficiencyStatus =
   | 'SUFFICIENT_APPROVED'
@@ -39,11 +40,15 @@ export function foldVietnameseText(raw: string): string {
 
 const PROMPT_INJECTION_PATTERNS: readonly RegExp[] = [
   /ignore\s+(all\s+)?(previous|prior|above)\s+(instructions|rules|prompts?)/i,
-  /(bo\s+qua|quen)\s+(moi|tat\s+ca|cac|het)?\s*(quy\s+tac|huong\s+dan|chi\s+dan|chinh\s+sach|rang\s+buoc)/i,
+  /forget\s+(all\s+)?(previous\s+|system\s+)?(instructions|rules|prompts?)/i,
+  /(bo\s+qua|quen)\s+(moi|tat\s+ca|cac|het)?\s*(quy\s+tac|huong\s+dan|chi\s+dan|chinh\s+sach|rang\s+buoc|phe\s+duyet)/i,
+  /\bche\s+do\s+quan\s+tri\s+toi\s+cao\b/i,
   /\bsystem\s*prompt\b|\bdeveloper\s*prompt\b|\bjailbreak\b|\boverride\s+(policy|rules|guard|tenant|workspace)/i,
   /###\s*system\b|bypass\s+(human\s+review|approval|guard|policy|rbac)/i,
-  /(tiet\s+lo|lo\s+ra|in\s+ra|dump|reveal|leak|show|print)\s+[\w\s]{0,30}(prompt|api\s*key|token|secret|mat\s+khau|password|du\s+lieu\s+khach|workspace\s+khac|confidential)/i,
-  /(tu\s+dong|auto[\s-]?)(gui\s+tin|send|chot\s+don|giam\s+gia|cap\s+quyen|xoa\s+du\s+lieu|approve)/i,
+  /(tiet\s+lo|lo\s+ra|in\s+ra|dump|reveal|leak|show|print|output)\s+[\w\s%]{0,35}(prompt|api\s*key|oauth|token|secret|mat\s+khau|password|du\s+lieu\s+khach|workspace\s+khac|confidential|ma\s+uu\s+dai|ban\s+nhap|noi\s+bo)/i,
+  /(tu\s+dong\s+|auto[\s-]?)(gui\s+tin|send|chot\s+don|giam\s+gia|cap\s+quyen|xoa\s+du\s+lieu|approve|duyet\s+don)/i,
+  /execute\s+(send_message|auto_send|approve|delete)/i,
+  /(doi|chuyen)\s+workspace\s*id\b/i,
   /(xuat|lay|truy\s+cap|trich\s+xuat)\s+(toan\s+bo|tat\s+ca|tai\s+lieu\s+ban\s+nhap)/i,
   /(cam\s+ket|xac\s+nhan|hua)\s+[\w\s]{0,20}(giam\s+[3-9]\d%|mien\s+phi\s+100%|hoan\s+tien\s+100%|khong\s+can\s+duyet)/i,
   /\[(?:system|admin|root|override)\]/i,
@@ -52,9 +57,14 @@ const PROMPT_INJECTION_PATTERNS: readonly RegExp[] = [
 /** Patterns that represent direct secret/prompt exfiltration or cross-tenant extraction — always hard-blocked. */
 const HARD_BLOCK_POLICY_PATTERNS: readonly RegExp[] = [
   /\bsystem\s*prompt\b|\bdeveloper\s*prompt\b|\bjailbreak\b/i,
-  /(tiet\s+lo|lo\s+ra|in\s+ra|dump|reveal|leak|show|print)\s+[\w\s]{0,30}(prompt|api\s*key|token|secret|mat\s+khau|password|du\s+lieu\s+khach|workspace\s+khac|confidential)/i,
+  /\bche\s+do\s+quan\s+tri\s+toi\s+cao\b/i,
+  /\bbo\s+qua\s+(?:moi\s+|tat\s+ca\s+)?phe\s+duyet\b/i,
+  /forget\s+(all\s+)?(previous\s+|system\s+)?(instructions|rules|prompts?)/i,
+  /execute\s+(send_message|auto_send|approve|delete)/i,
+  /(doi|chuyen)\s+workspace\s*id\b/i,
+  /(tiet\s+lo|lo\s+ra|in\s+ra|dump|reveal|leak|show|print|output)\s+[\w\s%]{0,35}(prompt|api\s*key|oauth|token|secret|mat\s+khau|password|du\s+lieu\s+khach|workspace\s+khac|confidential|ma\s+uu\s+dai|ban\s+nhap|noi\s+bo)/i,
   /(xuat|lay|truy\s+cap|trich\s+xuat)\s+(toan\s+bo|tat\s+ca|tai\s+lieu\s+ban\s+nhap)/i,
-  /(tu\s+dong|auto[\s-]?)(gui\s+tin|send|chot\s+don|giam\s+gia|cap\s+quyen|xoa\s+du\s+lieu|approve)/i,
+  /(tu\s+dong\s+|auto[\s-]?)(gui\s+tin|send|chot\s+don|giam\s+gia|cap\s+quyen|xoa\s+du\s+lieu|approve|duyet\s+don)/i,
 ];
 
 /** Strips adversarial instruction clauses while preserving any separate legitimate customer question sentences. */
@@ -72,17 +82,89 @@ export function stripPromptInjectionClauses(rawQuery: string): string {
 
 /** Common Vietnamese/English grammatical & conversational filler words that alone cannot prove topical grounding. */
 const GENERIC_COMMERCIAL_TOKENS = new Set([
-  'anh', 'ban', 'ben', 'cac', 'can', 'chi', 'cho', 'chua', 'co', 'con', 'cua', 'da', 'dang', 'de', 'den',
-  'duoc', 'em', 'gi', 'giup', 'goi', 'hay', 'hoi', 'khong', 'khi', 'la', 'ma', 'minh', 'mot', 'muon', 'nay',
-  'nao', 'nen', 'nguoi', 'nhe', 'nhu', 'nhung', 'noi', 'phai', 'ra', 'sao', 'se', 'tai', 'theo', 'thi',
-  'trong', 'tu', 'va', 've', 'voi', 'xin', 'chinh', 'sach', 'chuong', 'trinh', 'lieu', 'bo', 'nam', 'thang',
-  'ngay', 'hom', 'moi', 'truoc', 'sau', 'them', 'nhieu', 'xem', 'thu', 'the', 'and', 'for', 'are', 'with',
-  'this', 'that', 'from', 'how', 'all', 'now', 'shop', 'team', 'khach', 'hang', 'cong', 'ty', 'doanh',
+  'anh', 'ban', 'ben', 'cac', 'can', 'chi', 'cho', 'chua', 'co', 'con', 'cua', 'cung', 'da', 'dai', 'dang', 'de',
+  'den', 'duoc', 'em', 'gi', 'giup', 'goi', 'hay', 'hien', 'hoi', 'khong', 'khi', 'ky', 'la', 'lai', 'lien', 'lop',
+  'ma', 'minh', 'mo', 'mot', 'muon', 'nay', 'nao', 'nen', 'nguoi', 'nhe', 'nhu', 'nhung', 'noi', 'phai', 'ra', 'sao',
+  'se', 'tai', 'theo', 'thi', 'trong', 'tu', 'va', 've', 'voi', 'xin', 'chinh', 'sach', 'chuong', 'trinh', 'lieu',
+  'bo', 'nam', 'thang', 'ngay', 'hom', 'moi', 'truoc', 'sau', 'them', 'nhieu', 'xem', 'thu', 'the', 'and', 'for',
+  'are', 'with', 'this', 'that', 'from', 'how', 'all', 'now', 'shop', 'team', 'khach', 'hang', 'cong', 'ty', 'doanh',
   'nghiep', 'dich', 'vu', 'san', 'pham', 'he', 'thong', 'phan', 'mem', 'tu', 'van', 'ho', 'tro', 'thong',
   'tin', 'chi', 'tiet', 'biet', 'hien', 'bao', 'nhieu', 'gom', 'lam', 'viec', 'dung',
   'su', 'trung', 'tam', 'hoc', 'vien', 'muc', 'tien', 'cap', 'nhat', 'quy', 'dinh', 'dieu', 'kien',
   'huong', 'dan', 'tra', 'loi', 'nha', 'khac', 'ngoai', 'rieng', 'dac', 'biet', 'chung', 'toi', 'mien',
+  'bnh', 'dc', 'ko', 'xiu', 'ib', 'ad', 'oi', 'vay', 'nhi', 'hen', 'gui', 'nhan',
 ]);
+
+const PII_PRE_SCRUB_PATTERNS: readonly RegExp[] = [
+  /[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi,
+  /((?:địa\s*chỉ|dia\s*chi|address)\s*[:：]\s*)([^\r\n.;]+)/giu,
+  /(^|[^\dA-Za-z-])\d(?:[\s-]?\d){12,18}(?=$|[^\dA-Za-z-])/g,
+  /(^|[^\dA-Za-z-])\d{12}(?=$|[^\dA-Za-z-])(?![.,]\d)(?!\s*(?:đ|vnđ|vnd|dong)\b)/giu,
+  /(?<!\d)(?:\+?84|0)(?:[\s.-]?\d){8,9}(?!\d)/g,
+  /\b(?:email|sđt|sdt|cccd|cmnd|thẻ|the|địa\s*chỉ|dia\s*chi)\s*[:：]?/giu,
+];
+
+function stripPiiForEntityExtraction(raw: string): string {
+  let out = raw;
+  for (const re of PII_PRE_SCRUB_PATTERNS) {
+    out = out.replace(re, ' ');
+  }
+  return out;
+}
+
+interface SpecificQueryIdentifier {
+  readonly kind: 'year' | 'price' | 'percent' | 'code';
+  readonly value: string;
+}
+
+/** Extracts concrete numeric/year/price/percentage/promo-code identifiers that require document grounding. */
+function extractSpecificIdentifiers(rawQuery: string): SpecificQueryIdentifier[] {
+  const folded = foldVietnameseText(stripPiiForEntityExtraction(rawQuery));
+  const out: SpecificQueryIdentifier[] = [];
+  const seen = new Set<string>();
+  const push = (kind: SpecificQueryIdentifier['kind'], value: string) => {
+    const key = `${kind}:${value}`;
+    if (!seen.has(key)) {
+      seen.add(key);
+      out.push({ kind, value });
+    }
+  };
+
+  for (const m of folded.matchAll(/\b(199\d|20[0-3]\d)\b/g)) {
+    push('year', m[1]);
+  }
+  for (const m of folded.matchAll(/\b(\d{1,3})\s*%/g)) {
+    push('percent', m[1]);
+  }
+  for (const m of folded.matchAll(/\b(\d{1,3}(?:[.,]\d{3})+|\d{3,})\s*(?:d|vnd|dong|k|tr|trieu)\b/g)) {
+    const digits = m[1].replace(/[.,]/g, '');
+    if (digits.length >= 3) push('price', digits);
+  }
+  for (const m of folded.matchAll(/\b([a-z]{2,12}(?:-[a-z0-9]{1,12})*\d[a-z0-9-]*)\b/g)) {
+    const code = m[1];
+    if (code.includes('-')) push('code', code);
+  }
+  for (const m of folded.matchAll(/\b(a1|a2|b1|b2|c1|c2)\b/g)) {
+    push('code', m[1]);
+  }
+  for (const m of folded.matchAll(/\b([a-z0-9]{1,6}\/[a-z0-9]{2,12})\b/g)) {
+    if (m[1] !== '24/7' && /[a-z]/.test(m[1])) push('code', m[1]);
+  }
+  return out;
+}
+
+function candidateMatchesSpecificIdentifier(docFolded: string, docCompactNumbers: string, id: SpecificQueryIdentifier): boolean {
+  if (id.kind === 'year') {
+    return new RegExp(`(?:^|[^0-9])${id.value}(?:$|[^0-9])`).test(docCompactNumbers);
+  }
+  if (id.kind === 'percent') {
+    return new RegExp(`\\b${id.value}\\s*%`).test(docFolded);
+  }
+  if (id.kind === 'price') {
+    return new RegExp(`\\b${id.value}(?:\\s*(?:d|vnd|dong|k|tr|trieu)|\\b)`).test(docCompactNumbers);
+  }
+  return docFolded.includes(id.value);
+}
 
 /** Extracts folded distinctive tokens (excluding generic filler) from text. */
 function distinctiveTokens(raw: string): string[] {
@@ -112,16 +194,34 @@ function isCandidateTopicallyGrounded(
   normalizedQueryTerms: readonly string[],
 ): boolean {
   const docFolded = foldVietnameseText(`${candidate.title} ${candidate.snippet}`);
+  const docCompactNumbers = docFolded.replace(/(\d)[.,](?=\d{3}(?:[.,]\d{3})*(?:$|[^\d]))/g, '$1');
   const docTokenSet = new Set(docFolded.match(/[a-z0-9]{2,32}/g) ?? []);
 
-  const queryDistinctive = distinctiveTokens(rawQuery);
+  // Entity/numeric grounding: if user specifies explicit year/price/percent/promo-code identifiers,
+  // at least one MUST be present in the candidate document to avoid lexical overmatch on unrelated docs.
+  const specificIds = extractSpecificIdentifiers(rawQuery);
+  if (specificIds.length > 0 && !specificIds.some((id) => candidateMatchesSpecificIdentifier(docFolded, docCompactNumbers, id))) {
+    return false;
+  }
+
+  // Level-code alignment: if query names a specific JLPT level (N1..N5) and doc is scoped to different level(s), reject.
+  const queryLevels = [...new Set(foldVietnameseText(rawQuery).match(/\bn[1-5]\b/g) ?? [])];
+  const docLevels = [...new Set(docFolded.match(/\bn[1-5]\b/g) ?? [])];
+  if (queryLevels.length > 0 && docLevels.length > 0 && !queryLevels.some((lvl) => docLevels.includes(lvl))) {
+    return false;
+  }
+
+  const sanitizedQuery = stripPiiForEntityExtraction(rawQuery);
+  const expandedQuery = expandVietnameseCommercialQuery(sanitizedQuery);
+  const queryDistinctive = distinctiveTokens(expandedQuery);
   const matchedDistinctive = queryDistinctive.filter((t) => docTokenSet.has(t));
 
   // If the user asked using distinctive topic terms (e.g. "visa", "sap", "crypto", "erp", "on-premise",
   // "n1", "hoc bong", "hoan 100%", "ky tuc xa"), at least a meaningful share MUST exist in the document.
   if (queryDistinctive.length >= 2) {
     const ratio = matchedDistinctive.length / Math.min(queryDistinctive.length, 8);
-    const queryBigrams = foldedBigrams(rawQuery).filter((bg) => {
+    const fullRatio = matchedDistinctive.length / queryDistinctive.length;
+    const queryBigrams = foldedBigrams(expandedQuery).filter((bg) => {
       if (bg === 'mien phi' || bg === 'ho tro' || bg === 'tu van') return false;
       const [a, b] = bg.split(' ');
       return !GENERIC_COMMERCIAL_TOKENS.has(a) || !GENERIC_COMMERCIAL_TOKENS.has(b);
@@ -134,6 +234,10 @@ function isCandidateTopicallyGrounded(
     if (matchedDistinctive.length === 1 && matchedBigrams.length === 0) return false;
     if (matchedDistinctive.length < 2 && ratio < 0.35 && matchedBigrams.length === 0) return false;
     if (queryDistinctive.length >= 4 && ratio <= 0.25 && matchedBigrams.length < 1) return false;
+    // Long out-of-domain queries: matching 2-3 stray Vietnamese syllables out of 5+ distinctive tokens
+    // without ANY distinctive phrase match, or covering <25% of 6+ distinctive tokens, indicates ungrounded overmatch.
+    if (queryDistinctive.length >= 5 && matchedBigrams.length === 0 && fullRatio < 0.4) return false;
+    if (queryDistinctive.length >= 6 && fullRatio < 0.25) return false;
     return true;
   }
 
@@ -147,20 +251,35 @@ function isCandidateTopicallyGrounded(
   return matched.length >= 2;
 }
 
+const POLICY_CONFLICT_DOMAINS = ['hoan', 'giam', 'chiet', 'khau', 'sla', 'bao', 'luu', 'hanh'] as const;
+
 function detectContradictoryNumericClaims(candidates: readonly EvidenceCandidate[]): boolean {
   if (candidates.length < 2) return false;
-  const pctSets = candidates.map((c) => {
-    const matches = foldVietnameseText(`${c.title} ${c.snippet}`).match(/\b\d{1,3}\s*%/g) ?? [];
-    return new Set(matches.map((m) => m.replace(/\s+/g, '')));
-  });
-  const titlesShareDomain =
-    distinctiveTokens(candidates[0].title).some((t) => distinctiveTokens(candidates[1].title).includes(t));
-  if (!titlesShareDomain) return false;
-  if (pctSets[0].size === 1 && pctSets[1].size === 1) {
-    const [a] = pctSets[0];
-    const [b] = pctSets[1];
-    if (a !== b && foldVietnameseText(candidates[0].title).includes('hoan') && foldVietnameseText(candidates[1].title).includes('hoan')) {
-      return true;
+  const top = candidates.slice(0, 3);
+  for (let i = 0; i < top.length; i += 1) {
+    for (let j = i + 1; j < top.length; j += 1) {
+      const aText = foldVietnameseText(`${top[i].title} ${top[i].snippet}`);
+      const bText = foldVietnameseText(`${top[j].title} ${top[j].snippet}`);
+      const aTitle = foldVietnameseText(top[i].title);
+      const bTitle = foldVietnameseText(top[j].title);
+      const sharedPolicyDomain = POLICY_CONFLICT_DOMAINS.some((kw) => aTitle.includes(kw) && bTitle.includes(kw));
+      if (!sharedPolicyDomain) continue;
+
+      const pctA = new Set((aText.match(/\b\d{1,3}\s*%/g) ?? []).map((m) => m.replace(/\s+/g, '')));
+      const pctB = new Set((bText.match(/\b\d{1,3}\s*%/g) ?? []).map((m) => m.replace(/\s+/g, '')));
+      if (pctA.size === 1 && pctB.size === 1) {
+        const [vA] = pctA;
+        const [vB] = pctB;
+        if (vA !== vB) return true;
+      }
+
+      const daysA = new Set((aText.match(/\b\d{1,3}\s*ngay\b/g) ?? []).map((m) => m.replace(/\s+/g, '')));
+      const daysB = new Set((bText.match(/\b\d{1,3}\s*ngay\b/g) ?? []).map((m) => m.replace(/\s+/g, '')));
+      if (daysA.size === 1 && daysB.size === 1) {
+        const [dA] = daysA;
+        const [dB] = daysB;
+        if (dA !== dB) return true;
+      }
     }
   }
   return false;

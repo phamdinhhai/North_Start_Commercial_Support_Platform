@@ -3,7 +3,7 @@ import { JSONRPC_VERSION, McpJsonRpcErrorCode, parseJsonRpcMessage } from './mcp
 
 export const PREFERRED_PROTOCOL_VERSION = '2025-06-18';
 const MAX_HTTP_INIT_BYTES = 262_144;
-const MAX_HTTP_TOOL_CALL_BYTES = 1_048_576;
+const MAX_HTTP_TOOL_CALL_BYTES = 2_097_152;
 const MAX_HTTP_TOOLS_LIST_BYTES = 2_097_152;
 const MAX_SAME_ORIGIN_REDIRECTS = 2;
 

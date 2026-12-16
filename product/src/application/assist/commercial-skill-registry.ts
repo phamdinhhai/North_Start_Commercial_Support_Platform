@@ -21,6 +21,7 @@ export interface CommercialSkillDefinition {
   readonly category: 'perception' | 'intelligence' | 'drafting' | 'operations' | 'data_quality';
   readonly description: string;
   readonly effectClass: 'R0_READ' | 'R1_PROPOSAL';
+  readonly executionStatus: 'executable';
   readonly reusableAcross: readonly ('copilot' | 'agents' | 'automation')[];
   readonly allowedRoles: readonly AuthRole[];
   readonly requiredTools: readonly string[];
@@ -39,6 +40,7 @@ export const COMMERCIAL_SKILL_REGISTRY: readonly CommercialSkillDefinition[] = O
     category: 'perception',
     description: 'Tóm tắt diễn biến hội thoại theo vai trò khách hàng/nhân viên giữ nguyên nguồn gốc receipt.',
     effectClass: 'R0_READ',
+    executionStatus: 'executable',
     reusableAcross: ['copilot', 'agents', 'automation'],
     allowedRoles: ['admin', 'manager', 'sales'],
     requiredTools: ['source.read_protected_conversation'],
@@ -51,6 +53,7 @@ export const COMMERCIAL_SKILL_REGISTRY: readonly CommercialSkillDefinition[] = O
     category: 'perception',
     description: 'Trích xuất nhu cầu sản phẩm/khóa học, trình độ, lịch học, mục tiêu và băn khoăn có phân tầng Confirmed/Inferred/Unknown.',
     effectClass: 'R0_READ',
+    executionStatus: 'executable',
     reusableAcross: ['copilot', 'agents', 'automation'],
     allowedRoles: ['admin', 'manager', 'sales'],
     requiredTools: ['source.read_protected_conversation'],
@@ -63,6 +66,7 @@ export const COMMERCIAL_SKILL_REGISTRY: readonly CommercialSkillDefinition[] = O
     category: 'perception',
     description: 'Nhận diện ý định mua hàng, hỏi giá, khiếu nại, bảo lưu hoặc rủi ro vi phạm SLA.',
     effectClass: 'R0_READ',
+    executionStatus: 'executable',
     reusableAcross: ['copilot', 'agents', 'automation'],
     allowedRoles: ['admin', 'manager', 'sales'],
     requiredTools: ['source.read_protected_conversation'],
@@ -75,6 +79,7 @@ export const COMMERCIAL_SKILL_REGISTRY: readonly CommercialSkillDefinition[] = O
     category: 'intelligence',
     description: 'Gợi ý trường phân loại Lead (General Sales / Education) kèm bằng chứng, không tự ghi đè trạng thái CE-1.',
     effectClass: 'R1_PROPOSAL',
+    executionStatus: 'executable',
     reusableAcross: ['copilot', 'agents', 'automation'],
     allowedRoles: ['admin', 'manager', 'sales'],
     requiredTools: ['crm.read_lead_context'],
@@ -87,6 +92,7 @@ export const COMMERCIAL_SKILL_REGISTRY: readonly CommercialSkillDefinition[] = O
     category: 'intelligence',
     description: 'Hợp nhất hồ sơ khách hàng, Lead liên kết, Báo giá, Đơn hàng W1 và lịch sử tương tác theo đúng phạm vi I-09.',
     effectClass: 'R0_READ',
+    executionStatus: 'executable',
     reusableAcross: ['copilot', 'agents'],
     allowedRoles: ['admin', 'manager', 'sales'],
     requiredTools: ['crm.read_customer_360'],
@@ -99,6 +105,7 @@ export const COMMERCIAL_SKILL_REGISTRY: readonly CommercialSkillDefinition[] = O
     category: 'intelligence',
     description: 'Đối chiếu nhu cầu khách với danh mục sản phẩm & bảng giá đã phê duyệt (tuyệt đối không tự bịa giá).',
     effectClass: 'R0_READ',
+    executionStatus: 'executable',
     reusableAcross: ['copilot', 'agents'],
     allowedRoles: ['admin', 'manager', 'sales'],
     requiredTools: ['kb.search_approved'],
@@ -111,6 +118,7 @@ export const COMMERCIAL_SKILL_REGISTRY: readonly CommercialSkillDefinition[] = O
     category: 'drafting',
     description: 'Sinh bản nháp tiếng Việt bắt buộc đi qua Evidence Sufficiency Gate và từ chối trung thực khi thiếu căn cứ.',
     effectClass: 'R1_PROPOSAL',
+    executionStatus: 'executable',
     reusableAcross: ['copilot', 'agents'],
     allowedRoles: ['admin', 'manager', 'sales'],
     requiredTools: ['kb.search_approved'],
@@ -123,6 +131,7 @@ export const COMMERCIAL_SKILL_REGISTRY: readonly CommercialSkillDefinition[] = O
     category: 'operations',
     description: 'Phát hiện Lead chưa có việc mở hoặc quá hạn và phát hành đề xuất WorkItem chờ phê duyệt.',
     effectClass: 'R1_PROPOSAL',
+    executionStatus: 'executable',
     reusableAcross: ['copilot', 'agents', 'automation'],
     allowedRoles: ['admin', 'manager', 'sales'],
     requiredTools: ['pilot.list_authorized_leads'],
@@ -135,6 +144,7 @@ export const COMMERCIAL_SKILL_REGISTRY: readonly CommercialSkillDefinition[] = O
     category: 'intelligence',
     description: 'Nhận diện báo giá đã chấp thuận chưa chuyển thành đơn hàng hoặc Deal bị đình trệ.',
     effectClass: 'R0_READ',
+    executionStatus: 'executable',
     reusableAcross: ['copilot', 'agents', 'automation'],
     allowedRoles: ['admin', 'manager', 'sales'],
     requiredTools: ['crm.read_customer_360'],
@@ -147,6 +157,7 @@ export const COMMERCIAL_SKILL_REGISTRY: readonly CommercialSkillDefinition[] = O
     category: 'operations',
     description: 'Xếp hạng công việc quá hạn, bàn giao chờ nhận và khách hàng cần ưu tiên theo SLA.',
     effectClass: 'R0_READ',
+    executionStatus: 'executable',
     reusableAcross: ['copilot', 'agents'],
     allowedRoles: ['admin', 'manager', 'sales'],
     requiredTools: ['pilot.list_authorized_leads'],
@@ -159,6 +170,7 @@ export const COMMERCIAL_SKILL_REGISTRY: readonly CommercialSkillDefinition[] = O
     category: 'intelligence',
     description: 'Trả lời câu hỏi về phễu chuyển đổi, hiệu suất Ads và doanh thu dựa trên truy vấn xác định.',
     effectClass: 'R0_READ',
+    executionStatus: 'executable',
     reusableAcross: ['copilot', 'agents'],
     allowedRoles: ['admin', 'manager', 'sales', 'viewer'],
     requiredTools: ['ops.read_manager_exceptions'],
@@ -171,6 +183,7 @@ export const COMMERCIAL_SKILL_REGISTRY: readonly CommercialSkillDefinition[] = O
     category: 'data_quality',
     description: 'Phát hiện tài liệu KB nháp/sắp hết hạn, dữ liệu trùng lặp hoặc luồng đồng bộ kết nối suy giảm.',
     effectClass: 'R1_PROPOSAL',
+    executionStatus: 'executable',
     reusableAcross: ['copilot', 'agents', 'automation'],
     allowedRoles: ['admin', 'manager'],
     requiredTools: ['assist.draft_kb_steward_proposal'],

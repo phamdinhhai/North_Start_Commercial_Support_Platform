@@ -19,7 +19,13 @@ export async function readMetaMcpCampaignDay(
   account: DiscoveredMcpResource,
   now: Date,
   call: (toolName: string, args: Record<string, unknown>) => Promise<Record<string, unknown>>,
-): Promise<{ rows: readonly Record<string, unknown>[]; pages: number }> {
+): Promise<{
+  rows: readonly Record<string, unknown>[];
+  pages: number;
+  syncStatus: 'COMPLETE' | 'PARTIAL';
+  truncated: boolean;
+  continuationCursor: string | null;
+}> {
   const { currency, timezoneName: timezone } = account.metadata;
   if (typeof currency !== 'string' || !/^[A-Z]{3}$/.test(currency) || typeof timezone !== 'string') {
     throw new UniversalMcpError('PROVIDER_RESPONSE_INVALID', 502, 'Meta Ads account reporting requires provider currency and timezone');
@@ -91,12 +97,17 @@ export async function readMetaMcpCampaignDay(
     }
     const pagination = payload.pagination;
     const nextCursor = (isRecord(pagination) ? pagination.next_cursor : undefined) ?? payload.next_cursor;
-    if (nextCursor === undefined || nextCursor === null || nextCursor === '') return { rows, pages: page };
+    if (nextCursor === undefined || nextCursor === null || nextCursor === '') {
+      return { rows, pages: page, syncStatus: 'COMPLETE', truncated: false, continuationCursor: null };
+    }
     if (typeof nextCursor !== 'string' || nextCursor.length > 1024 || seenCursors.has(nextCursor)) invalidReport();
+    if (page === MAX_PAGES) {
+      return { rows, pages: page, syncStatus: 'PARTIAL', truncated: true, continuationCursor: nextCursor };
+    }
     seenCursors.add(nextCursor);
     cursor = nextCursor;
   }
-  throw new UniversalMcpError('PROVIDER_RESPONSE_INVALID', 502, 'Meta Ads report exceeded the bounded page limit');
+  return { rows, pages: MAX_PAGES, syncStatus: 'PARTIAL', truncated: true, continuationCursor: cursor ?? null };
 }
 
 function invalidReport(): never {
@@ -106,6 +117,9 @@ export interface MetaMcpReportSyncResult {
   readonly pages: number;
   readonly persistence: AdsBridgePersistResult;
   readonly credentialVersion: number;
+  readonly syncStatus: 'COMPLETE' | 'PARTIAL';
+  readonly truncated: boolean;
+  readonly continuationCursor: string | null;
 }
 
 export async function syncMetaMcpCampaignReport(input: {
@@ -132,7 +146,7 @@ export async function syncMetaMcpCampaignReport(input: {
       throw new UniversalMcpError('REPORTING_NOT_SUPPORTED', 501);
     }
     const now = input.now();
-    const { rows, pages } = await readMetaMcpCampaignDay(account, now, (name, args) => {
+    const { rows, pages, syncStatus, truncated, continuationCursor } = await readMetaMcpCampaignDay(account, now, (name, args) => {
       input.requireSyncGrant();
       return input.call(name, args);
     });
@@ -145,6 +159,10 @@ export async function syncMetaMcpCampaignReport(input: {
       advertiserScope: accountId, credentialVersion, executionMode: mode, rows,
       queryShape: 'meta_ads.mcp.campaign.daily', syncedAt: now.toISOString(), checkpointLease,
     });
-    return { recordsAcquired: rows.length, toolName: TOOL_NAME, report: { pages, persistence, credentialVersion } };
+    return {
+      recordsAcquired: rows.length,
+      toolName: TOOL_NAME,
+      report: { pages, persistence, credentialVersion, syncStatus, truncated, continuationCursor },
+    };
   });
 }

@@ -68,7 +68,7 @@ function assertLayeredDispatchArgsAllowed(
   const targetRaw = args.tool_name ?? args.toolName ?? args.tool ?? args.name;
   const target = typeof targetRaw === 'string' ? targetRaw.trim() : '';
   if (!target || !allowedTools.has(target) || MUTATING_VERB_RE.test(target)) {
-    throw new McpRuntimeError('MCP_TRANSPORT_ERROR', 403, `Layered target tool '${target || 'unknown'}' is outside the read-only allowlist`);
+    throw new McpRuntimeError('MCP_TOOL_NOT_ALLOWED', 403, `Layered target tool '${target || 'unknown'}' is outside the read-only allowlist`);
   }
 }
 
@@ -177,13 +177,13 @@ export async function callStreamableHttpMcp(input: StreamableHttpMcpCallInput): 
       const name = input.params.name;
       const args = input.params.arguments;
       if (typeof name !== 'string' || !args || typeof args !== 'object' || Array.isArray(args)) {
-        throw new McpRuntimeError('MCP_TRANSPORT_ERROR', 502, 'Tool is outside the read-only contract');
+        throw new McpRuntimeError('MCP_TOOL_NOT_ALLOWED', 403, 'Tool is outside the read-only contract');
       }
       if (allowLayered && LAYERED_META_TOOL_NAMES.has(name)) {
         assertLayeredDispatchArgsAllowed(name, args as Record<string, unknown>, input.allowedTools);
       }
       if (tools.filter((tool) => tool.name === name).length !== 1 || !approved.some((tool) => tool.name === name)) {
-        throw new McpRuntimeError('MCP_TRANSPORT_ERROR', 502, 'Tool is outside the read-only contract');
+        throw new McpRuntimeError('MCP_TOOL_NOT_ALLOWED', 403, 'Tool is outside the read-only contract');
       }
       result = await session.callTool(name, args as Record<string, unknown>, options);
     }

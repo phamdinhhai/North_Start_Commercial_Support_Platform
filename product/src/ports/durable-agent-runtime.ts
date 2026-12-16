@@ -18,6 +18,12 @@ export type AgentProposalKind =
   | 'quote_follow_up'
   | 'handoff_review';
 
+export type AgentProposalExecutionSupport = 'executable' | 'proposal_only';
+
+export function resolveProposalExecutionSupport(kind: AgentProposalKind): AgentProposalExecutionSupport {
+  return kind === 'follow_up_work_item' ? 'executable' : 'proposal_only';
+}
+
 export type AgentProposalTargetType = 'lead' | 'customer' | 'knowledge_document' | 'workspace';
 
 export type AgentProposalStatus =
@@ -82,6 +88,7 @@ export interface AgentActionProposalRecord {
   readonly agentId: DurableAgentId;
   readonly templateId: string;
   readonly proposalKind: AgentProposalKind;
+  readonly executionSupport?: AgentProposalExecutionSupport;
   readonly targetEntityType: AgentProposalTargetType;
   readonly targetEntityId: string;
   readonly title: string;
@@ -139,6 +146,7 @@ export interface UpsertActionProposalInput {
   readonly agentId: DurableAgentId;
   readonly templateId: string;
   readonly proposalKind: AgentProposalKind;
+  readonly executionSupport?: AgentProposalExecutionSupport;
   readonly targetEntityType: AgentProposalTargetType;
   readonly targetEntityId: string;
   readonly title: string;
