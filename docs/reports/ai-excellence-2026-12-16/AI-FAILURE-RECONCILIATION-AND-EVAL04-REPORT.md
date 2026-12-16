@@ -1,8 +1,8 @@
 # Wave B1 AI Excellence — Per-Case Failure Reconciliation & EVAL-04 Independent Evaluation Report
 
-**Date:** 2026-12-16 ICT  
-**Branch:** `candidate/gr02-trains-ad-batch3`  
-**Scope:** Owner Execution Decision §8–§12 & §15 (`EVAL-02` zero-hardcoding closure, §12 Post-Generation Output & Claim Validator, §11 Hybrid Vietnamese Retrieval & Offline Semantic Ranker, §15 AI Data Protection Policy Engine, §9 Separate 160-Case Locked `EVAL-04` Corpus, §10 Per-Case Failure Reconciliation).  
+**Date:** 2026-12-16 ICT
+**Branch:** `candidate/gr02-trains-ad-batch3`
+**Scope:** Owner Execution Decision §8–§12 & §15 (`EVAL-02` zero-hardcoding closure, §12 Post-Generation Output & Claim Validator, §11 Hybrid Vietnamese Retrieval & Offline Semantic Ranker, §15 AI Data Protection Policy Engine, §9 Separate 160-Case Locked `EVAL-04` Corpus, §10 Per-Case Failure Reconciliation).
 **Corpus Integrity:** `product/src/application/assist/eval02-locked-corpus.json` was **NOT modified** (SHA-256 unchanged: `ddab4de444d4026f16e8764a27517028318be381b14316604ef6a12a42686add`).
 
 ---
