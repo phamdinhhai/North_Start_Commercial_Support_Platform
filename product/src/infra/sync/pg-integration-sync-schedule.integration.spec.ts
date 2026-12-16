@@ -64,7 +64,7 @@ suite('PgIntegrationSyncScheduleStore PostgreSQL integration (migration 044)', (
     const server = createServer((req, res) => {
       providerCalls += 1;
       const url = new URL(req.url ?? '/', 'http://127.0.0.1');
-      if (req.method !== 'GET' || url.pathname !== `/api/public_api/v1/pages/${pageId}/conversations`) {
+      if (req.method !== 'GET' || (url.pathname !== `/api/public_api/v2/pages/${pageId}/conversations` && url.pathname !== `/api/public_api/v1/pages/${pageId}/conversations`)) {
         res.writeHead(404).end();
         return;
       }
