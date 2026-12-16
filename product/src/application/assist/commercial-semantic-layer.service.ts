@@ -10,6 +10,7 @@ import type { KnowledgeService } from '../knowledge/knowledge.service';
 import { canViewPilotLead, requirePilotLeadAccess } from '../pilot/lead-access';
 import type { PilotLoopService } from '../pilot/pilot-loop.service';
 import type { DurableAgentRuntimeService } from './durable-agent-runtime.service';
+import type { AdsReportingPageStore, AdsReportingProjection } from '../../ports/ads-reporting';
 
 export type SemanticMetricQueryId =
   | 'workspace_pipeline_summary'
@@ -58,6 +59,7 @@ export interface CommercialSemanticLayerDeps {
   readonly knowledge?: Partial<Pick<KnowledgeService, 'listDocuments' | 'search'>>;
   readonly automation?: Partial<Pick<WorkflowAutomationService, 'getRules' | 'listActions' | 'listRuns'>>;
   readonly agentRuntime?: Pick<DurableAgentRuntimeService, 'getAgentOpsMetrics'>;
+  readonly adsReporting?: AdsReportingPageStore;
   readonly syntheticWorkspace?: boolean;
   readonly defaultCurrency?: string;
   readonly defaultTimezone?: string;
@@ -315,6 +317,40 @@ export class CommercialSemanticLayerService {
 
   private async queryAdsPerformanceSummary(actor: AuthContext | null, dateRange: SemanticDateRange): Promise<SemanticQueryResult> {
     const ctx = this.authorize(actor, ALL_ROLES);
+    if (this.deps.adsReporting) {
+      const rows: AdsReportingProjection[] = [];
+      let after: string | undefined;
+      for (let page = 0; page < 100; page += 1) {
+        const result = await this.deps.adsReporting.listPage(ctx.workspaceId, {
+          periodStart: dateRange.from,
+          periodEnd: dateRange.to,
+          limit: 100,
+          ...(after ? { after } : {}),
+        });
+        rows.push(...result.items);
+        if (!result.nextCursor || result.items.length === 0) break;
+        after = result.nextCursor;
+      }
+      const totals = new Map<string, { impressions: number; clicks: number; spend: number; rows: number }>();
+      for (const row of rows) {
+        const bucket = totals.get(row.currency) ?? { impressions: 0, clicks: 0, spend: 0, rows: 0 };
+        bucket.impressions += this.metric(row.latestMetrics.impressions);
+        bucket.clicks += this.metric(row.latestMetrics.clicks);
+        bucket.spend += this.metric(row.latestMetrics.spend ?? row.latestMetrics.costMicros ?? row.latestMetrics.cost_micros);
+        bucket.rows += 1;
+        totals.set(row.currency, bucket);
+      }
+      const currencies = [...totals.entries()].map(([currency, values]) => ({ currency, ...values }));
+      const summary = rows.length > 0
+        ? `Đã đọc ${rows.length} bản ghi quảng cáo trong ${dateRange.from}–${dateRange.to}, tách riêng ${currencies.length} tiền tệ gốc. Độ đầy đủ nguồn vẫn UNKNOWN.`
+        : `Chưa có bản ghi quảng cáo trong ${dateRange.from}–${dateRange.to}. Độ đầy đủ nguồn UNKNOWN.`;
+      return this.wrap(
+        'ads_performance_summary', ctx.workspaceId, dateRange, ['AdsReportingStore'], false, summary,
+        { rowCount: rows.length, currencies: Object.freeze(currencies), providers: Object.freeze([...new Set(rows.map(row => row.provider))]), completeness: 'UNKNOWN' },
+        rows.length > 0 ? [{ sourceId: `ads:reporting:${ctx.workspaceId}`, title: 'Báo cáo Quảng cáo', excerpt: summary, href: '/ads' }] : [],
+        currencies.length === 1 ? currencies[0].currency : 'MULTI_CURRENCY',
+      );
+    }
     const summary = 'Trợ lý chưa đọc được số liệu quảng cáo cho yêu cầu này. Mở Quảng cáo & Chiến dịch để kiểm tra tài khoản, kỳ báo cáo và tiền tệ.';
     return this.wrap(
       'ads_performance_summary', ctx.workspaceId, dateRange, ['AdsReportingSurface'], false, summary,
@@ -322,6 +358,12 @@ export class CommercialSemanticLayerService {
       [],
       'MULTI_CURRENCY_UNAGGREGATED',
     );
+  }
+
+  private metric(value: unknown): number {
+    if (typeof value === 'number' && Number.isFinite(value)) return value;
+    if (typeof value === 'string' && value.trim() !== '' && Number.isFinite(Number(value))) return Number(value);
+    return 0;
   }
 
   private async queryAgentOpsSummary(actor: AuthContext | null, dateRange: SemanticDateRange): Promise<SemanticQueryResult> {

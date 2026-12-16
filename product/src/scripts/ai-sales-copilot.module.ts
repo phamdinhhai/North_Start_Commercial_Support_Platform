@@ -33,6 +33,7 @@ import { InMemoryPilotStore } from '../infra/pilot/in-memory-pilot.store';
 import { PgPilotStore } from '../infra/postgres/pg-pilot.store';
 import { PostgresModule } from '../infra/postgres/postgres.module';
 import { PostgresService, resolvePilotStoreMode } from '../infra/postgres/postgres.service';
+import { PgAdsReportingStore } from '../infra/postgres/pg-ads-reporting.store';
 import { RbacService } from '../infra/rbac/rbac.service';
 import {
   DURABLE_AGENT_RUNTIME_STORE,
@@ -47,6 +48,8 @@ import {
   type ModelProvider,
 } from '../ports/model-provider';
 import { PILOT_STORE, type PilotLoopStore } from '../ports/pilot-loop.store';
+import { ADS_REPORTING_STORE } from '../ports/ads-reporting-token';
+import type { AdsReportingPageStore } from '../ports/ads-reporting';
 import { SYNTHETIC_PILOT_MODE } from '../ports/pilot-mode';
 import { LEAD_ACCESS_POLICY, type LeadAccessPolicy } from '../ports/rbac';
 import { NativeCrmModule } from './native-crm.module';
@@ -234,6 +237,7 @@ import { WorkflowAutomationModule } from './workflow-automation.module';
         WorkflowAutomationService,
         DurableAgentRuntimeService,
         SYNTHETIC_PILOT_MODE,
+        PostgresService,
       ],
       useFactory: (
         pilotStore: PilotLoopStore,
@@ -243,6 +247,7 @@ import { WorkflowAutomationModule } from './workflow-automation.module';
         automation: WorkflowAutomationService,
         agentRuntime: DurableAgentRuntimeService,
         syntheticWorkspace: boolean,
+        db: PostgresService,
       ) =>
         new CommercialSemanticLayerService({
           pilotStore,
@@ -252,6 +257,7 @@ import { WorkflowAutomationModule } from './workflow-automation.module';
           automation,
           agentRuntime,
           syntheticWorkspace,
+          adsReporting: new PgAdsReportingStore(db),
         }),
     },
     {
