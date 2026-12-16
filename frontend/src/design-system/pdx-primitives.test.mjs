@@ -56,4 +56,10 @@ test('PDX-02..09 upgraded modules stay under 500 lines and close GR03 UI/UX regr
   assert.match(read('modules/inbox/NativeConversationPanel.tsx'), /data-testid="inbox-channel-filter-strip"/);
   assert.match(read('modules/inbox/InboxInternalNoteComposer.tsx'), /Ghi chú nội bộ \/ bản nháp \(không gửi ra ngoài\)/);
   assert.match(read('modules/operations/AutomationFlowStudioCard.tsx'), /0 — dry-run/);
+  assert.match(read('design-system/EnterpriseDataGrid.tsx'), /aria-sort/);
+  assert.match(read('modules/crm/Customer360RecordWorkspace.tsx'), /data-testid="customer-360-workspace"/);
+  assert.match(read('modules/crm/PipelineDealListGrid.tsx'), /EnterpriseDataGrid/);
+  assert.match(read('modules/assist/copilot-thread-store.ts'), /INTERIM_SESSION_COPILOT_STORE/);
+  assert.match(read('modules/assist/AiWorkspaceConversationView.tsx'), /data-testid="ai-workspace-mobile-bar"/);
+  assert.match(read('styles.css'), /prefers-reduced-motion:\s*reduce/);
 });

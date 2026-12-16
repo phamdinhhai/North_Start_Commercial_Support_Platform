@@ -211,7 +211,10 @@ export function AiCenterPage() {
       )}
 
       <Tabs value={tab} onValueChange={(value) => setTab(value as AiCenterTab)}>
-        <TabsList className="mb-3 flex-wrap" aria-label="Danh mục AI Workspace và Quản trị AI">
+        <TabsList
+          className="mb-3 w-full max-w-full justify-start gap-1 max-md:flex-nowrap max-md:overflow-x-auto md:w-fit md:flex-wrap group-data-[orientation=horizontal]/tabs:h-auto min-h-9 [&_[data-slot=tabs-trigger]]:h-auto [&_[data-slot=tabs-trigger]]:min-h-8 [&_[data-slot=tabs-trigger]]:flex-none"
+          aria-label="Danh mục AI Workspace và Quản trị AI"
+        >
           <TabsTrigger value="workspace" data-testid="ai-center-tab-workspace">
             <Sparkles className="mr-1.5 size-4" aria-hidden="true" /> AI Workspace
           </TabsTrigger>

@@ -40,7 +40,10 @@ export function OperationsCenterPage() {
             <ManagerOpsCopilotCard />
           </DisclosureSection>
           <Tabs value={tab} onValueChange={value => setTab(value as typeof tab)}>
-          <TabsList className="mb-5 flex-wrap" aria-label="Danh mục trung tâm điều hành">
+          <TabsList
+            className="mb-5 flex-wrap justify-start gap-1 max-w-full group-data-[orientation=horizontal]/tabs:h-auto min-h-9 [&_[data-slot=tabs-trigger]]:h-auto [&_[data-slot=tabs-trigger]]:min-h-8 [&_[data-slot=tabs-trigger]]:flex-none"
+            aria-label="Danh mục trung tâm điều hành"
+          >
             <TabsTrigger value="distribution" data-testid="ops-tab-distribution">
               <SlidersHorizontal className="mr-1.5 size-4" aria-hidden="true" /> Điều phối phân bổ
             </TabsTrigger>

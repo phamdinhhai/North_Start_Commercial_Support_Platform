@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { ArrowRight, ExternalLink, Maximize2, Minimize2, RotateCcw, Send, ShieldAlert, Sparkles, X } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { ArrowRight, ExternalLink, Maximize2, Minimize2, RefreshCw, RotateCcw, Send, ShieldAlert, Sparkles, X } from 'lucide-react';
 import { Link, useLocation } from 'react-router';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -67,10 +67,26 @@ export function UniversalCopilotTrigger() {
   const [open, setOpen] = useState(false);
   const [expanded, setExpanded] = useState(false);
   const [question, setQuestion] = useState('');
+  const [lastFailedQuestion, setLastFailedQuestion] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [threads, setThreads] = useState<readonly StoredCopilotThread[]>([]);
   const [activeThreadId, setActiveThreadId] = useState<string | null>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    setTimeout(() => inputRef.current?.focus(), 20);
+    function onKeyDown(e: KeyboardEvent) {
+      if (e.key === 'Escape') {
+        syncPersist(threads, activeThreadId, false);
+        setTimeout(() => triggerRef.current?.focus(), 20);
+      }
+    }
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [open, threads, activeThreadId]);
 
   useEffect(() => {
     if (!session.authenticated || !workspaceId || !userId) {
@@ -136,7 +152,9 @@ export function UniversalCopilotTrigger() {
       const nextThreads = [updatedThread, ...threads.filter((t) => t.id !== resolvedId)];
       syncPersist(nextThreads, resolvedId, true);
       setQuestion('');
+      setLastFailedQuestion('');
     } catch (cause: any) {
+      setLastFailedQuestion(trimmed);
       setError(cause?.message || 'Không thể kết nối Trợ lý AI.');
     } finally {
       setBusy(false);
@@ -146,6 +164,7 @@ export function UniversalCopilotTrigger() {
   return (
     <>
       <Button
+        ref={triggerRef}
         type="button"
         size="sm"
         variant={open ? 'default' : 'outline'}
@@ -254,9 +273,22 @@ export function UniversalCopilotTrigger() {
             </div>
 
             {error && (
-              <p role="alert" className="rounded-lg border border-rose-200 bg-rose-50 p-2.5 text-rose-900">
-                {error}
-              </p>
+              <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-rose-200 bg-rose-50 p-2.5 text-rose-900" data-testid="universal-copilot-error">
+                <span>{error}</span>
+                {lastFailedQuestion && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    className="h-7 bg-white text-[11px]"
+                    disabled={busy}
+                    onClick={() => void askCopilot(lastFailedQuestion)}
+                    data-testid="universal-copilot-retry"
+                  >
+                    <RefreshCw className="mr-1 size-3" aria-hidden="true" /> Thử lại
+                  </Button>
+                )}
+              </div>
             )}
 
             {turns.map((turn, idx) => {
@@ -356,6 +388,7 @@ export function UniversalCopilotTrigger() {
             }}
           >
             <Input
+              ref={inputRef}
               aria-label="Câu hỏi cho trợ lý"
               value={question}
               onChange={(e) => setQuestion(e.target.value)}

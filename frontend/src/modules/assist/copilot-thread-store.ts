@@ -1,8 +1,22 @@
 /**
- * Workspace- and user-scoped Copilot thread persistence (PDX-05 / GR03-J22).
- * Stores ONLY non-secret conversation UI state (questions, grounded replies, context route)
- * keyed by workspaceId + userId so turns survive navigation and page reload without cross-tenant leakage.
+ * INTERIM client-side Copilot thread continuity cache (PDX-05 / GR03-J22).
+ *
+ * GOVERNANCE CLASSIFICATION:
+ * This sessionStorage implementation is an INTERIM UX improvement so turns are not lost
+ * during ordinary navigation or browser reload. It is NOT durable server-side conversation history.
+ * Durable cross-device / multi-session persistence requires Main Agent's backend thread API
+ * (`/v1/ai-center/copilot/threads`), which plugs cleanly into `CopilotThreadStorageAdapter` below.
+ *
+ * Stores ONLY non-secret conversation UI state keyed strictly by `workspaceId + userId`.
  */
+
+export type CopilotPersistenceKind = 'interim_session_storage' | 'server_durable_api';
+
+export interface CopilotThreadStorageAdapter {
+  readonly kind: CopilotPersistenceKind;
+  load(workspaceId?: string, userId?: string): PersistedCopilotState | Promise<PersistedCopilotState>;
+  save(workspaceId: string | undefined, userId: string | undefined, next: PersistedCopilotState): void | Promise<void>;
+}
 
 export interface StoredCopilotCitation {
   readonly sourceId: string;
@@ -127,6 +141,12 @@ export function saveCopilotState(
     // Ignore storage quota/privacy mode failures safely.
   }
 }
+
+export const INTERIM_SESSION_COPILOT_STORE: CopilotThreadStorageAdapter = {
+  kind: 'interim_session_storage',
+  load: loadCopilotState,
+  save: saveCopilotState,
+};
 
 export function extractArtifactTable(artifact?: Readonly<Record<string, unknown>>): {
   readonly title?: string;

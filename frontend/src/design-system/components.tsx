@@ -66,8 +66,8 @@ export function PageHeader({
   readonly className?: string;
 }) {
   return (
-    <header className={cn('flex flex-wrap items-start justify-between gap-3 border-b border-border/80 pb-4', className)}>
-      <div className="min-w-0 flex-1 space-y-1">
+    <header className={cn('flex flex-col gap-3 border-b border-border/80 pb-4 sm:flex-row sm:flex-wrap sm:items-start sm:justify-between', className)}>
+      <div className="w-full min-w-0 space-y-1 sm:w-auto sm:min-w-[240px] sm:flex-1">
         {eyebrow && (
           <p className="text-[11px] font-semibold tracking-wide text-primary/90 uppercase">{eyebrow}</p>
         )}

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router';
-import { KanbanSquare, ListChecks, Plus, RefreshCw, Sparkles } from 'lucide-react';
+import { KanbanSquare, ListChecks, Plus, RefreshCw, Sparkles, Table2 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { ErrorNotice, useRemote } from '@/app/shared';
@@ -21,6 +21,7 @@ import {
 import { TasksPage } from '@/modules/tasks/TasksPage';
 import { CreateDealDialog } from './CreateDealDialog';
 import { PipelineDealCard, formatDealExpectedValue } from './PipelineDealCard';
+import { PipelineDealListGrid } from './PipelineDealListGrid';
 import { PipelineForecastAndBulkBar } from './PipelineForecastAndBulkBar';
 import { StageTransitionDialog } from './StageTransitionDialog';
 import { isEducationProfile, resolvePipelineHeading } from './assignee-display';
@@ -49,6 +50,7 @@ export function EducationPipelinePage() {
   const assigneeDirectory = useAssigneeDirectory();
 
   const [viewMode, setViewMode] = useState<'crm' | 'workitems'>('crm');
+  const [crmLayout, setCrmLayout] = useState<'kanban' | 'list'>('kanban');
   const [revision, setRevision] = useState(0);
   const [selectedPipelineId, setSelectedPipelineId] = useState('');
   const [selectedBranchId, setSelectedBranchId] = useState('');
@@ -220,6 +222,14 @@ export function EducationPipelinePage() {
 
         {crmActive && (
           <div className="flex flex-wrap items-center gap-2">
+            <div className="flex rounded-lg border border-border bg-background p-0.5" role="group" aria-label="Bố cục cơ hội">
+              <Button type="button" size="sm" variant={crmLayout === 'kanban' ? 'default' : 'ghost'} className="h-7 px-2 text-xs" onClick={() => setCrmLayout('kanban')} data-testid="pipeline-layout-kanban">
+                <KanbanSquare className="mr-1 size-3.5" aria-hidden="true" /> Kanban
+              </Button>
+              <Button type="button" size="sm" variant={crmLayout === 'list' ? 'default' : 'ghost'} className="h-7 px-2 text-xs" onClick={() => setCrmLayout('list')} data-testid="pipeline-layout-list">
+                <Table2 className="mr-1 size-3.5" aria-hidden="true" /> Danh sách
+              </Button>
+            </div>
             {pipelines.length > 1 && (
               <select aria-label="Chọn quy trình bán hàng" value={activePipelineId} onChange={e => { setSelectedPipelineId(e.target.value); setSelectedDealIds([]); }} className="h-8 rounded-md border border-border bg-background px-2.5 text-xs" data-testid="pipeline-switcher">
                 {pipelines.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
@@ -267,34 +277,49 @@ export function EducationPipelinePage() {
             </p>
           )}
 
-          <div className="max-w-full min-w-0 overflow-x-auto pb-2" data-testid="education-kanban-board">
-            <div className="flex min-w-max items-start gap-3.5">
-              {stages.map((stage, stageIndex) => {
-                const key = resolveStageKey(stage);
-                const stageDeals = dealItems.filter(d => d.stageKey === key);
-                const nextStage = stages[stageIndex + 1];
-                return (
-                  <section
-                    key={key}
-                    className="w-[280px] shrink-0 rounded-xl border border-border/80 bg-muted/35 p-3 sm:w-[296px]"
-                    data-testid={`pipeline-stage-${key}`}
-                  >
-                    <div className="mb-2 flex items-center justify-between gap-2">
-                      <div className="flex min-w-0 items-center gap-1.5">
-                        {stage.levelCode && (
-                          <Badge variant="outline" className="shrink-0 bg-background font-mono text-[10px]" data-testid={`stage-level-code-${key}`}>
-                            {stage.levelCode}
-                          </Badge>
-                        )}
-                        <h2 className="truncate text-sm font-semibold text-foreground">{formatStageLabel(stage.label)}</h2>
+          {crmLayout === 'list' ? (
+            <PipelineDealListGrid
+              deals={dealItems}
+              stages={stages}
+              canManage={canManage}
+              canIntake={canIntake}
+              busy={busyId !== null}
+              selectedDealIds={selectedDealIds}
+              assigneeDirectory={assigneeDirectory}
+              currentUserId={session.context?.userId}
+              onSelectionChange={setSelectedDealIds}
+              onOpenTransition={target => setTransitionDialog({ deal: target, targetStageKey: target.stageKey })}
+            />
+          ) : (
+            <div className="max-w-full min-w-0 overflow-x-auto pb-2" data-testid="education-kanban-board">
+              <div className="flex min-w-max items-start gap-3.5">
+                {stages.map((stage, stageIndex) => {
+                  const key = resolveStageKey(stage);
+                  const stageDeals = dealItems.filter(d => d.stageKey === key);
+                  const stageTotalMinor = stageDeals.reduce((sum, d) => sum + (d.expectedValueMinor ?? 0), 0);
+                  const nextStage = stages[stageIndex + 1];
+                  return (
+                    <section
+                      key={key}
+                      className="w-[280px] shrink-0 rounded-xl border border-border/80 bg-muted/35 p-3 sm:w-[296px]"
+                      data-testid={`pipeline-stage-${key}`}
+                    >
+                      <div className="mb-1 flex items-center justify-between gap-2">
+                        <div className="flex min-w-0 items-center gap-1.5">
+                          {stage.levelCode && (
+                            <Badge variant="outline" className="shrink-0 bg-background font-mono text-[10px]" data-testid={`stage-level-code-${key}`}>
+                              {stage.levelCode}
+                            </Badge>
+                          )}
+                          <h2 className="truncate text-sm font-semibold text-foreground">{formatStageLabel(stage.label)}</h2>
+                        </div>
+                        <Badge variant="secondary" className="tabular-nums">{stageDeals.length}</Badge>
                       </div>
-                      <Badge variant="secondary" className="tabular-nums">{stageDeals.length}</Badge>
-                    </div>
-                    {typeof stage.probabilityPct === 'number' && (
-                      <p className="mb-2.5 text-[11px] text-muted-foreground">
-                        Trọng số dự báo: {stage.probabilityPct}%{stage.rottingAfterDays ? ` · Hạn SLA ${stage.rottingAfterDays} ngày` : ''}
+                      <p className="mb-2.5 text-[11px] font-medium tabular-nums text-muted-foreground">
+                        {stageTotalMinor > 0 ? `${formatDealExpectedValue(stageTotalMinor)}` : '0 ₫'}
+                        {typeof stage.probabilityPct === 'number' ? ` · ${stage.probabilityPct}%` : ''}
+                        {stage.rottingAfterDays ? ` · SLA ${stage.rottingAfterDays}n` : ''}
                       </p>
-                    )}
 
                     <div className="space-y-2.5">
                       {stageDeals.map(deal => {
@@ -322,10 +347,11 @@ export function EducationPipelinePage() {
                       )}
                     </div>
                   </section>
-                );
-              })}
+                  );
+                })}
+              </div>
             </div>
-          </div>
+          )}
 
           <DisclosureSection
             title={isEducationWorkspace ? 'Cấu hình danh mục khóa học / Sản phẩm' : 'Cấu hình danh mục sản phẩm / Dịch vụ'}

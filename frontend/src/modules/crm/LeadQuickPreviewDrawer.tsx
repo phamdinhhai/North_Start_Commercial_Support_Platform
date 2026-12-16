@@ -1,5 +1,5 @@
+import { useEffect, useState } from 'react';
 import { ArrowUpRight, CalendarClock, Check, Copy, Sparkles, UserRound, X } from 'lucide-react';
-import { useState } from 'react';
 import { Link } from 'react-router';
 import { Button } from '@/components/ui/button';
 import { StatusChip } from '@/design-system/components';
@@ -34,6 +34,15 @@ export function LeadQuickPreviewDrawer({
   readonly onClose: () => void;
 }) {
   const [copied, setCopied] = useState(false);
+
+  useEffect(() => {
+    if (!lead) return;
+    function onKeyDown(e: KeyboardEvent) {
+      if (e.key === 'Escape') onClose();
+    }
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [lead, onClose]);
 
   if (!lead) return null;
 

@@ -5,29 +5,36 @@
   "pdxWorkstream": {
     "branch": "candidate/pdx-ui-excellence",
     "baseAnchorSha": "96cb66f449a6fe3acdc929ad5f588bf58e3069ce",
-    "status": "ENGINEERING_AND_VISUAL_QA_VERIFIED_SYNTHETIC",
+    "acceptedCheckpointAnchorSha": "c7976e5c428d79b545ffed17485bfd12adcc3520",
+    "status": "WAVE2_INTERACTION_AND_A11Y_VERIFIED_SYNTHETIC_PENDING_MAIN_INTEGRATION",
     "promotionAuthorization": "HOLD_NOT_AUTHORIZED",
+    "integrationOwner": "Main Agent (semantic integration of GR03 + PDX into one unified candidate)",
+    "copilotPersistenceClassification": "INTERIM_CLIENT_SESSION_STORAGE_UX_ONLY_NOT_DURABLE_SERVER_HISTORY",
     "visualIndex": "../pdx-2026-12-16/PDX-VISION-EVIDENCE/visual-index.html",
+    "interactionVisualIndex": "../pdx-2026-12-16/PDX-VISION-EVIDENCE/visual-index-interactions.html",
     "deliverables": [
       "../pdx-2026-12-16/PDX-COMPETITIVE-PATTERN-MATRIX.md",
       "../pdx-2026-12-16/PDX-DESIGN-SYSTEM-CONTRACT.md",
       "../pdx-2026-12-16/PDX-IMPLEMENTATION-AND-JOURNEY-CLOSURE.md",
-      "../pdx-2026-12-16/PDX-OWNER-WALKTHROUGH.md"
+      "../pdx-2026-12-16/PDX-OWNER-WALKTHROUGH.md",
+      "../pdx-2026-12-16/PDX-TO-MAIN-INTEGRATION-CONTRACT.md"
     ],
-    "wavesCompleted": ["PDX-01", "PDX-02", "PDX-03", "PDX-04", "PDX-05", "PDX-06", "PDX-07", "PDX-08", "PDX-10"],
+    "wavesCompleted": ["PDX-01", "PDX-02", "PDX-03", "PDX-04", "PDX-05", "PDX-06", "PDX-07", "PDX-08", "PDX-10", "PDX-WAVE2-INTERACTION-DEPTH"],
     "gr03UiRegressionsClosedInCandidate": [
-      "GR03-J22 Copilot reload history loss (copilotReloadPersisted: false -> true) & non-blocking side panel",
+      "GR03-J22 Copilot interim sessionStorage continuity + non-blocking side panel + 503 Retry recovery + Escape focus return (durable server thread seam exported for Main Agent)",
       "GR03-J21 Knowledge laptop-width approval selector clipping & raw provenance key crowding",
-      "GR03-J01 Shell avatar initials bug ('N(' -> 'NH') & sidebar fold clipping at 1366x768",
-      "GR03-J17 Customer W1 Commerce dialog right-edge cramping",
-      "GR03-J12 3-pane Omnichannel Inbox with fail-closed 403/409 clearing",
+      "GR03-J01 Shell avatar initials bug ('N(' -> 'NH'), sidebar fold clipping at 1366x768, PageHeader mobile stacking & wrapped TabsList mobile pointer-interception fix",
+      "GR03-J17 Customer 360 5-tab Record Workspace & spacious W1 Commerce dialog",
+      "GR03-J12 3-pane Omnichannel Inbox with fail-closed 403/409 clearing & recovery",
       "GR03-J08 Marketing Intelligence full-scope summary preference, SVG daily trend & Data Coverage panel",
-      "GR03-J24 Automation Studio visual flow + side-by-side 0-side-effect Dry-Run preview"
+      "GR03-J24 Automation Studio visual flow + side-by-side 0-side-effect Dry-Run preview",
+      "Sales Workbench Kanban (stage VND totals + rotting tints) <-> reusable EnterpriseDataGrid<T> list view",
+      "Mobile 390x844 AI Workspace compact thread switcher & WCAG 200% zoom reflow + DOM a11y audit"
     ],
     "verification": {
       "frontendContractAndCdpTests": "119/119 PASS (0 fail, 0 skipped)",
       "buildAndArtifactCheck": "tsc --noEmit + vite build + verify:build-artifacts OK",
-      "visualEvidence": "19 BEFORE + 19 AFTER Chromium screenshots across 5 viewports (0 console errors, 0 overflow), WebM walkthrough & Playwright trace"
+      "visualEvidence": "19 BEFORE + 19 AFTER static captures across 5 viewports + 7/7 multi-step interactive Chromium journeys (13 interaction screenshots, WebM video, Playwright trace, 0 console errors, unnamedButtons=0, positiveTabIndex=0, hasMain=true, hasSkipLink=true)"
     }
   },
   "gr03Review": {
