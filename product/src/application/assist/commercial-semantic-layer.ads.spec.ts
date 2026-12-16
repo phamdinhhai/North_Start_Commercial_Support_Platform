@@ -27,4 +27,18 @@ describe('CommercialSemanticLayerService Ads query', () => {
     expect(result.provenance.sourceServices).toEqual(['AdsReportingStore']);
     expect(result.summary).toContain('205');
   });
+
+  it('keeps missing metrics UNKNOWN instead of turning them into zero', async () => {
+    const service = new CommercialSemanticLayerService({
+      pilotStore: { leads: async () => ({ items: [] }), load: async () => undefined },
+      leadAccessPolicy: {} as never,
+      adsReporting: { listPage: async () => ({ items: [{ ...row(1), latestMetrics: { impressions: 1 } }], nextCursor: null }) },
+      clock: () => new Date('2026-12-16T12:00:00.000Z'),
+    });
+    const result = await service.query(actor, 'ads_performance_summary', { from: '2026-12-16', to: '2026-12-16' });
+    const data = result.data as { currencies: Array<{ spend: unknown; impressions: unknown; clicks: unknown }> };
+    expect(data.currencies[0].spend).toBe('UNKNOWN');
+    expect(data.currencies[0].impressions).toBe(1);
+    expect(data.currencies[0].clicks).toBe('UNKNOWN');
+  });
 });

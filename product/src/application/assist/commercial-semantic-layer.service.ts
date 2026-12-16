@@ -331,12 +331,12 @@ export class CommercialSemanticLayerService {
         if (!result.nextCursor || result.items.length === 0) break;
         after = result.nextCursor;
       }
-      const totals = new Map<string, { impressions: number; clicks: number; spend: number; rows: number }>();
+      const totals = new Map<string, { impressions: number | 'UNKNOWN'; clicks: number | 'UNKNOWN'; spend: number | 'UNKNOWN'; rows: number }>();
       for (const row of rows) {
         const bucket = totals.get(row.currency) ?? { impressions: 0, clicks: 0, spend: 0, rows: 0 };
-        bucket.impressions += this.metric(row.latestMetrics.impressions);
-        bucket.clicks += this.metric(row.latestMetrics.clicks);
-        bucket.spend += this.metric(row.latestMetrics.spend ?? row.latestMetrics.costMicros ?? row.latestMetrics.cost_micros);
+        bucket.impressions = this.addMetric(bucket.impressions, row.latestMetrics.impressions);
+        bucket.clicks = this.addMetric(bucket.clicks, row.latestMetrics.clicks);
+        bucket.spend = this.addMetric(bucket.spend, row.latestMetrics.spend ?? row.latestMetrics.costMicros ?? row.latestMetrics.cost_micros);
         bucket.rows += 1;
         totals.set(row.currency, bucket);
       }
@@ -360,10 +360,11 @@ export class CommercialSemanticLayerService {
     );
   }
 
-  private metric(value: unknown): number {
-    if (typeof value === 'number' && Number.isFinite(value)) return value;
-    if (typeof value === 'string' && value.trim() !== '' && Number.isFinite(Number(value))) return Number(value);
-    return 0;
+  private addMetric(current: number | 'UNKNOWN', value: unknown): number | 'UNKNOWN' {
+    if (current === 'UNKNOWN') return current;
+    if (typeof value === 'number' && Number.isFinite(value)) return current + value;
+    if (typeof value === 'string' && value.trim() !== '' && Number.isFinite(Number(value))) return current + Number(value);
+    return 'UNKNOWN';
   }
 
   private async queryAgentOpsSummary(actor: AuthContext | null, dateRange: SemanticDateRange): Promise<SemanticQueryResult> {
