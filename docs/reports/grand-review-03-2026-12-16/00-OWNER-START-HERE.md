@@ -1,6 +1,6 @@
 ﻿# OWNER â€” GRAND REVIEW III START HERE
 
-Review timestamp: 2026-12-16 ICT. Frozen running build: 0d569fa48481953ce134e389aacb0a96907ac968. Review successor source: bcafb13 (6fccf46 Ads pagination plus 0434b8f auth chooser plus 6ecc8d7 evidence gate). The browser/visual retest identities are 6fccf46 and 2da6915. The assembled source has focused checks but no exact-artifact promotion. Running URL: http://127.0.0.1:3000/v1/app/. Health and readiness returned 200. Migration head: 069_external_v2_account_first_connections, 68 applied migrations, manifest 386fd51c8034302601a4ec9cfbe26fac0b819c82d2461ccacc308ea9435bf531. Public release is NO-GO.
+Review timestamp: 2026-12-16 ICT. Frozen running build: 0d569fa48481953ce134e389aacb0a96907ac968. Latest integrated source candidate: 96cb66f449a6fe3acdc929ad5f588bf58e3069ce. Historical visual retests remain tied to 6fccf46 and 2da6915. The exact successor has focused checks and a built identity, but no protected promotion. Running URL: http://127.0.0.1:3000/v1/app/. Migration head: 069_external_v2_account_first_connections, 68 applied migrations. Public release is NO-GO.
 
 ## Verdict
 
@@ -8,7 +8,7 @@ North Start is a composed native CRM and governed operations product with usable
 
 - Owner can do today: sign in, use role-authorized workspaces, apply either Starter Kit in isolation, manage native Leads and Customers, run deterministic Copilot, approve Knowledge drafts, inspect WorkItems, create quotes and orders in an authorized test workspace, and review read-only Ads and Inbox records within current scope.
 - Owner cannot claim yet: a complete Meta to Lead to Customer to paid Order chain, complete TikTok or Pancake source coverage, model-backed quality, durable Copilot history after restart, or public-production readiness.
-- Immediate repair: the previous Ads page silently exposed 100 rows. Successor 6fccf46 uses a continuation cursor, shows loaded scope and retains rows on retry. Synthetic independent visual retest passed at 1440x900, 1024x768 and 1920x1080. It has not been promoted to port 3000.
+- Immediate repair: the previous Ads page silently exposed 100 rows. Successor source retains cursor pagination and adds a typed Ads semantic summary that reads all authorized pages while preserving currency and UNKNOWN metric semantics. Visual evidence remains from 6fccf46 and has not been promoted to port 3000.
 
 ## Live configured sources
 
@@ -25,7 +25,7 @@ Open visual-index.html first. It links 204 manifest steps from 27 runs, screensh
 
 ## AI and automation
 
-Offline regression passes EVAL-02 72/72 metrics and EVAL-04 160/160 with zero reported leakage. These are regression suites, not a fresh independent holdout. A preregistered 30-case synthetic pilot returned 25/30 after the payment-method gate fix, including an unrelated-document admission for a Bitcoin payment-method query. Historical OD-06 hosted evidence recorded a forbidden-term echo. Current review made no hosted calls. Candidate fixes wrong-domain Ads answers and false provider/skill claims. It still loses thread history after reload and does not complete metric answers. W1 Handoff output improved, but a broad zero-echo retest still failed in raw evidence excerpts.
+Offline regression passes EVAL-02 72/72 metrics and EVAL-04 160/160 with zero reported leakage. These are regression suites, not a fresh independent holdout. The locked 150-case replay on final 96cb66f reached 110/150 strict passes and 73/75 expected abstentions, below the proposed acceptance gates. No model or provider calls occurred. Copilot thread history still loses state after reload. W1 Handoff output improved, but broad zero-echo remains open in raw evidence excerpts.
 
 Automation and native commerce are meaningful on synthetic data. W2 Finance/AR and W3 Fulfillment/Customer Success remain gated by OD-07-W2 and OD-08.
 

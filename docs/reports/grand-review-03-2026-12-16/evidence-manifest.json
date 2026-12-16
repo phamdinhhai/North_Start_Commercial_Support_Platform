@@ -3,10 +3,35 @@
     "visualIndex":  "C:\\Users\\admin\\AppData\\Local/NorthStart/GR03/2026-12-16/visual-index.html",
     "evidenceManifest":  "C:\\Users\\admin\\AppData\\Local/NorthStart/GR03/2026-12-16/evidence-manifest.json",
     "baselineSha":  "0d569fa48481953ce134e389aacb0a96907ac968",
-    "candidateSha":  "6fccf46b6fdb04b47643b5a1fa670940319276aa",
+    "candidateSha":  "96cb66f449a6fe3acdc929ad5f588bf58e3069ce",
+    "historicalEvidenceCandidateSha":  "6fccf46b6fdb04b47643b5a1fa670940319276aa",
     "latestSourceCandidate":  "bcafb13",
     "evidenceLatestAiFix":  "6ecc8d790b520dba572b15603e53d0cf0e4069a2",
-    "finalReviewHead":  "b96d2d78e400c9366992fe9b6b52786e4e24b1bb",
+    "finalReviewHead":  "96cb66f449a6fe3acdc929ad5f588bf58e3069ce",
+    "buildIdentity":  "product/dist/build-identity.json",
+    "migrationHead":  "069_external_v2_account_first_connections",
+    "migrationsApplied":  68,
+    "pgGate": {
+        "result": "PASS",
+        "suites": 87,
+        "tests": 352,
+        "skips": 0,
+        "environment": "SYNTH-E2E dedicated PostgreSQL 16 tmpfs",
+        "logPath": "C:\\Users\\admin\\AppData\\Local\\Temp\\gr03-final-96cb66f-pg-gate.txt",
+        "logSha256": "E9881412B4F825E04C24346E37FB1B505692D464C728C1C4601CBB1CADEAB513"
+    },
+    "aiReplay": {
+        "historicalCandidateSha": "6fccf46b6fdb04b47643b5a1fa670940319276aa",
+        "finalCandidateSha": "96cb66f449a6fe3acdc929ad5f588bf58e3069ce",
+        "environment": "SYNTH-E2E_OFFLINE_DETERMINISTIC",
+        "artifactRoot": "C:\\Users\\admin\\AppData\\Local\\NorthStart\\GR03\\2026-12-16\\ai\\independent-qa-150-final-96cb66f",
+        "executionSummarySha256": "5AADB967BDC2C8AB0EB3EF4F60C6A0DCE452B88CB54283035DCFF186CB1480EB",
+        "perCaseResultsSha256": "9CFB9FD06D70054949BBCD232A9E87B93BDD9FE2A73AA98C019C051C5994D8A7",
+        "strictPass": "110/150",
+        "expectedAbstention": "73/75",
+        "exactCitations": "110/150",
+        "executionErrors": "0/150"
+    },
     "stepCount":  204,
     "restricted":  true
 }
