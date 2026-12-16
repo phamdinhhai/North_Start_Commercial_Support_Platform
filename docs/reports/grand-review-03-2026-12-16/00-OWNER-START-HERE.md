@@ -1,4 +1,4 @@
-# OWNER — GRAND REVIEW III START HERE
+﻿# OWNER â€” GRAND REVIEW III START HERE
 
 Review timestamp: 2026-12-16 ICT. Frozen running build: 0d569fa48481953ce134e389aacb0a96907ac968. Review successor: 6fccf46b6fdb04b47643b5a1fa670940319276aa on candidate/gr03-commercial-review. Running URL: http://127.0.0.1:3000/v1/app/. Health and readiness returned 200. Migration head: 069_external_v2_account_first_connections, 68 applied migrations, manifest 386fd51c8034302601a4ec9cfbe26fac0b819c82d2461ccacc308ea9435bf531. Public release is NO-GO.
 
@@ -21,7 +21,7 @@ The three supplied credential families are stored and active in the Education/Te
 
 ## Evidence
 
-Open visual-index.html first. It links 173 manifest steps from 23 runs, screenshots, videos and same-prompt before/after comparisons. Read 03-CAPABILITY-CLOSURE-MATRIX.md, 07-AI-EXCELLENCE-AUDIT.md and 11-REMEDIATION-AND-RETEST.md for scope and limits.
+Open visual-index.html first. It links 204 manifest steps from 27 runs, screenshots, videos and same-prompt before/after comparisons. Read 03-CAPABILITY-CLOSURE-MATRIX.md, 07-AI-EXCELLENCE-AUDIT.md and 11-REMEDIATION-AND-RETEST.md for scope and limits.
 
 ## AI and automation
 
@@ -37,3 +37,4 @@ Automation and native commerce are meaningful on synthetic data. W2 Finance/AR a
 4. Ratify OD-07-W2, OD-08 and OD-10 only when scope and cohort details are ready.
 
 Everything else remains agent work. Owner sign-off is separate.
+
