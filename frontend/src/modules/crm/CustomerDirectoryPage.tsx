@@ -18,6 +18,7 @@ import { OrganizationIdentityPanel } from './OrganizationIdentityPanel';
 import { PosOrdersContextPanel } from './PosOrdersContextPanel';
 import { RepeatEpisodeDialog } from './RepeatEpisodeDialog';
 import { CopyableContactChip } from './CopyableContactChip';
+import { Customer360RecordWorkspace } from './Customer360RecordWorkspace';
 import { canManageW1Commerce } from '../revenue/w1-commerce-contract';
 
 // Governance: I-01/I-06/I-07 & I-05 (Customer != Lead, manual audited links, no auto-merge)
@@ -33,6 +34,7 @@ export function CustomerDirectoryPage() {
 
   const [revision, setRevision] = useState(0);
   const [search, setSearch] = useState('');
+  const [activeCustomerId, setActiveCustomerId] = useState<string | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
   const [linkDialog, setLinkDialog] = useState<{ customer: CrmCustomerRecord; mode: 'link' | 'unlink'; leadId?: string } | null>(null);
   const [repeatCustomer, setRepeatCustomer] = useState<CrmCustomerRecord | null>(null);
@@ -76,6 +78,7 @@ export function CustomerDirectoryPage() {
   const items = canBrowse ? (customers.data?.items ?? customers.data?.customers ?? []) : [];
   const leadById = useMemo(() => new Map((leads.data?.items ?? []).map(l => [l.leadId, l])), [leads.data?.items]);
   const allDeals = deals.data?.items ?? [];
+  const activeCustomer = activeCustomerId ? items.find(c => resolveCustomerId(c) === activeCustomerId) ?? null : null;
 
   async function createCustomer(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -199,7 +202,16 @@ export function CustomerDirectoryPage() {
             </p>
           </CompactToolbar>
 
-          {!customers.loading && items.length === 0 ? (
+          {activeCustomer ? (
+            <Customer360RecordWorkspace
+              customer={activeCustomer} leadById={leadById} allDeals={allDeals} revision={revision}
+              canUseW1Commerce={canUseW1Commerce} canCreateRepeatEpisode={canCreateRepeatEpisode} canManageLinks={canManageLinks}
+              onBack={() => setActiveCustomerId(null)}
+              onOpenCommerce={() => { setError(''); setCommerceCustomer(activeCustomer); }}
+              onOpenRepeat={() => { setError(''); setRepeatCustomer(activeCustomer); }}
+              onOpenLinkLead={() => { setError(''); setTargetLeadId(''); setLinkReason(''); setLinkEvidenceRef(''); setLinkDialog({ customer: activeCustomer, mode: 'link' }); }}
+            />
+          ) : !customers.loading && items.length === 0 ? (
             <EmptyState title={isSales ? 'Chưa có hồ sơ trong Khách hàng của tôi' : 'Chưa có hồ sơ Khách hàng 360'}>
               <p className="mb-3">
                 {isSales
@@ -251,29 +263,26 @@ export function CustomerDirectoryPage() {
                         </CardTitle>
                         <p className="mt-0.5 font-mono text-xs text-muted-foreground">{formatShortCode(customerId)}</p>
                       </div>
-                      {(canUseW1Commerce || canCreateRepeatEpisode || canManageLinks) && (
-                        <div className="flex flex-wrap gap-1.5">
-                          {canUseW1Commerce && (
-                            <Button type="button" size="sm" variant="outline" onClick={() => { setError(''); setCommerceCustomer(customer); }} data-testid={`customer-w1-commerce-btn-${customerId}`}>
-                              <ShoppingCart className="mr-1.5 size-3.5" aria-hidden="true" /> Đơn hàng & Báo giá
-                            </Button>
-                          )}
-                          {canCreateRepeatEpisode && (
-                            <Button type="button" size="sm" variant="outline" onClick={() => { setError(''); setRepeatCustomer(customer); }} data-testid={`repeat-episode-btn-${customerId}`}>
-                              <RefreshCcw className="mr-1.5 size-3.5" aria-hidden="true" /> Tạo cơ hội tái mua / gia hạn
-                            </Button>
-                          )}
-                          {canManageLinks && (
-                            <Button
-                              type="button" size="sm" variant="outline"
-                              onClick={() => { setError(''); setTargetLeadId(''); setLinkReason(''); setLinkEvidenceRef(''); setLinkDialog({ customer, mode: 'link' }); }}
-                              data-testid={`link-lead-btn-${customerId}`}
-                            >
-                              <Link2 className="mr-1.5 size-3.5" aria-hidden="true" /> Liên kết Lead
-                            </Button>
-                          )}
-                        </div>
-                      )}
+                      <div className="flex flex-wrap gap-1.5">
+                        <Button type="button" size="sm" onClick={() => setActiveCustomerId(customerId)} data-testid={`open-customer-360-btn-${customerId}`}>
+                          Hồ sơ 360
+                        </Button>
+                        {canUseW1Commerce && (
+                          <Button type="button" size="sm" variant="outline" onClick={() => { setError(''); setCommerceCustomer(customer); }} data-testid={`customer-w1-commerce-btn-${customerId}`}>
+                            <ShoppingCart className="mr-1.5 size-3.5" aria-hidden="true" /> Đơn hàng & Báo giá
+                          </Button>
+                        )}
+                        {canCreateRepeatEpisode && (
+                          <Button type="button" size="sm" variant="outline" onClick={() => { setError(''); setRepeatCustomer(customer); }} data-testid={`repeat-episode-btn-${customerId}`}>
+                            <RefreshCcw className="mr-1.5 size-3.5" aria-hidden="true" /> Tái mua / Gia hạn
+                          </Button>
+                        )}
+                        {canManageLinks && (
+                          <Button type="button" size="sm" variant="outline" onClick={() => { setError(''); setTargetLeadId(''); setLinkReason(''); setLinkEvidenceRef(''); setLinkDialog({ customer, mode: 'link' }); }} data-testid={`link-lead-btn-${customerId}`}>
+                            <Link2 className="mr-1.5 size-3.5" aria-hidden="true" /> Liên kết Lead
+                          </Button>
+                        )}
+                      </div>
                     </CardHeader>
                     <CardContent className="space-y-3 text-sm">
                       <div className="space-y-1.5">

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ArrowRight, Check, Copy, ExternalLink, FileSpreadsheet, Plus, Search, Send, Sparkles } from 'lucide-react';
+import { ArrowRight, Check, ChevronDown, Copy, ExternalLink, FileSpreadsheet, MessageSquare, Plus, Search, Send, Sparkles } from 'lucide-react';
 import { Link } from 'react-router';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -76,6 +76,7 @@ export function AiWorkspaceConversationView({
   const [search, setSearch] = useState('');
   const [prompt, setPrompt] = useState('');
   const [contextScope, setContextScope] = useState<'Marketing' | 'Khách hàng' | 'Kho tri thức' | 'Vận hành'>('Marketing');
+  const [mobileRailOpen, setMobileRailOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [copiedTurnIdx, setCopiedTurnIdx] = useState<number | null>(null);
   const [error, setError] = useState('');
@@ -164,9 +165,33 @@ export function AiWorkspaceConversationView({
   }
 
   return (
-    <div className="grid gap-4 lg:grid-cols-12" data-testid="ai-workspace-main">
-      {/* Left Rail: Searchable Threads + Active Runs & Pending Proposals */}
-      <aside className="flex flex-col justify-between gap-4 rounded-xl border border-border bg-card p-4 shadow-xs lg:col-span-3">
+    <div className="space-y-3 lg:grid lg:grid-cols-12 lg:gap-4 lg:space-y-0" data-testid="ai-workspace-main">
+      {/* Mobile-first compact thread & task switcher bar (< lg) so conversation sits immediately above the fold on 390x844 */}
+      <div className="flex items-center justify-between gap-2 rounded-xl border border-border bg-card px-3 py-2 shadow-xs lg:hidden" data-testid="ai-workspace-mobile-bar">
+        <button
+          type="button"
+          onClick={() => setMobileRailOpen((v) => !v)}
+          aria-expanded={mobileRailOpen}
+          data-testid="ai-workspace-mobile-threads-toggle"
+          className="inline-flex min-w-0 items-center gap-1.5 text-xs font-semibold text-[#17233B]"
+        >
+          <MessageSquare className="size-3.5 shrink-0 text-[#2457D6]" aria-hidden="true" />
+          <span className="truncate">{activeThread?.title ?? 'Cuộc trò chuyện'}</span>
+          <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] tabular-nums text-muted-foreground">{threads.length}</span>
+          <ChevronDown className={`size-3.5 shrink-0 text-muted-foreground transition-transform ${mobileRailOpen ? 'rotate-180' : ''}`} aria-hidden="true" />
+        </button>
+        <div className="flex shrink-0 items-center gap-1.5">
+          <Button type="button" size="sm" variant="outline" className="h-7 px-2 text-[11px]" onClick={onOpenProposals}>
+            Duyệt ({pendingProposalsCount})
+          </Button>
+          <Button type="button" size="sm" className="h-7 px-2 text-[11px]" onClick={createNewThread}>
+            <Plus className="size-3" /> Mới
+          </Button>
+        </div>
+      </div>
+
+      {/* Left Rail: Searchable Threads + Active Runs & Pending Proposals (collapsible on mobile, docked on desktop) */}
+      <aside className={`${mobileRailOpen ? 'flex' : 'hidden'} flex-col justify-between gap-4 rounded-xl border border-border bg-card p-4 shadow-xs lg:col-span-3 lg:flex`}>
         <div className="space-y-3">
           <div className="flex items-center justify-between gap-2">
             <h2 className="text-sm font-semibold text-[#17233B]">Gần đây</h2>
@@ -192,7 +217,7 @@ export function AiWorkspaceConversationView({
                 <li key={t.id}>
                   <button
                     type="button"
-                    onClick={() => setActiveId(t.id)}
+                    onClick={() => { setActiveId(t.id); setMobileRailOpen(false); }}
                     className={`w-full rounded-lg border px-3 py-2 text-left transition-colors ${
                       selected
                         ? 'border-[#2457D6]/35 bg-[#EEF4FF] text-[#17233B]'

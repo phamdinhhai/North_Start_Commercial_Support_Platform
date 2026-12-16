@@ -292,7 +292,10 @@ export function CrmWorkspaceConfigPanel() {
         </div>
 
         <Tabs value={tier} onValueChange={v => setTier(v as ConfigTier)}>
-          <TabsList aria-label="3 cấp cấu hình quy trình bán hàng" className="flex-wrap">
+          <TabsList
+          aria-label="3 cấp cấu hình quy trình bán hàng"
+          className="flex-wrap justify-start gap-1 max-w-full group-data-[orientation=horizontal]/tabs:h-auto min-h-9 [&_[data-slot=tabs-trigger]]:h-auto [&_[data-slot=tabs-trigger]]:min-h-8 [&_[data-slot=tabs-trigger]]:flex-none"
+        >
             <TabsTrigger value="tier1" data-testid="crm-config-tier1-tab">
               <Rocket className="mr-1.5 size-3.5" /> Cấp 1 · Thiết lập cơ bản
             </TabsTrigger>
