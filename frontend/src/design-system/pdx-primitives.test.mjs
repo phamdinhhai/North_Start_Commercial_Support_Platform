@@ -50,6 +50,10 @@ test('PDX-02..09 upgraded modules stay under 500 lines and close GR03 UI/UX regr
   }
   assert.match(read('modules/crm/LeadList.tsx'), /data-testid="lead-column-picker-btn"/);
   assert.match(read('modules/crm/LeadList.tsx'), /data-testid="lead-density-toggle"/);
-  assert.match(read('modules/inbox/NativeConversationPanel.tsx'), /Ghi chú nội bộ \/ bản nháp \(không gửi ra ngoài\)/);
+  assert.match(read('modules/crm/LeadList.tsx'), /data-testid="lead-stage-counter-strip"/);
+  assert.match(read('modules/crm/LeadQuickPreviewDrawer.tsx'), /data-testid="lead-quick-preview-drawer"/);
+  assert.match(read('app/QuickCommandPalette.tsx'), /data-testid="global-quick-search-trigger"/);
+  assert.match(read('modules/inbox/NativeConversationPanel.tsx'), /data-testid="inbox-channel-filter-strip"/);
+  assert.match(read('modules/inbox/InboxInternalNoteComposer.tsx'), /Ghi chú nội bộ \/ bản nháp \(không gửi ra ngoài\)/);
   assert.match(read('modules/operations/AutomationFlowStudioCard.tsx'), /0 — dry-run/);
 });
