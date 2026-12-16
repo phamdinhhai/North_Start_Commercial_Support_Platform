@@ -1,0 +1,15 @@
+# Visual audit
+
+Independent Visual QA opened the baseline and successor screenshots. The [visual index](visual-index.html) presents the same prompt at the same viewport. The underlying files and reviewer observations remain accessible in [visual inspection](visual-inspection.md). No operational customer screenshot, raw session trace or hosted vision processing was needed.
+
+| Surface and persona | Before | Successor or outstanding impact |
+|---|---|---|
+| Copilot, sales/owner, 1366×768 | J22 baseline 06 shows an affirmative green evidence badge over unrelated overdue-Lead advice. At 08 the cost follow-up cites a Lead funnel. A new-thread button wraps the heading | J22 successor 06/08 show amber “Chưa đủ căn cứ,” Ads destination links and inspectable processing details. Two visible turns disappear on reload in step 11 |
+| Mobile Copilot, 390×844 | The icon-only trigger had no accessible name. Header wrapped to three lines and context disappeared | Trigger and submit have accessible names. Correct refusal visible, title/role still truncate. Scope limited to this journey |
+| Handoff, sales | W1 04 copied a customer instruction into the generated handoff. No Lead transition observed | Candidate W1 04 removed it from the handoff. Raw quoted sources still show it twice in Tier 1, see the separately preserved broad failing run. Keep source traceability and make quotation boundaries obvious |
+| Knowledge, manager | Approved badge and revision link legible. Raw source keys crowd the UI, approval selector clips at laptop width | Reproduced J21 09. Draft exclusion, approval, search and persistence passed. Layout remediation pending |
+| Workspace and role menu | Short synthetic workspace name truncated in shell. Logout was discoverable and survived reload | Actual multi-workspace transition needs a separate browser run |
+| Integration Center | Ordinary nav → new connection → Discover worked, two views were visually similar. On fixture only two of eight eligible resources initially fit the visible panel | Selection, batch result and errors have browser evidence. Ordinary live user still needs matched data coverage |
+| Starter Kits and commerce | General Sales and Education show distinct stages. Education labels truncate. A quote row shows status and amount together, with a visible convert action | PG corroborated the conversion. Dialog content is tight at the right edge |
+
+Measurements are reviewer-observed scripted tasks. W1 baseline took 61.292 s for the instrumented scenario; timings include waits and fixture actions across users. They are unsuitable for estimating productivity gains. No customer satisfaction, accessibility conformance, operating SLA or mobile support claim is made. Collect click/error counts from per-step traces where recorded. Broader zoom, keyboard focus and reduced-motion audit still pending.

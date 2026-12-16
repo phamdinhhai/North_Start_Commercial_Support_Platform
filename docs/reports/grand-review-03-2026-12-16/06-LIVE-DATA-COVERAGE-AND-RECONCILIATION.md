@@ -1,0 +1,15 @@
+# Live commercial data
+
+All three platforms have live-mode parent authorizations, active ciphertext custody and durable product records in owner-demo-education-telesales. None of these records are in owner-live-commercial. The latter has two active admins and no connected sources, Leads, Ads observations or chat receipts. In the education workspace, two admins, one manager, one Sales and one Viewer are active. It contains 468 Leads. Credential supply is complete.
+
+| LIVE-OP | Active parent | Discovered on active parent | Bound | Selected scope | Jobs and durable result |
+|---|---:|---|---:|---|---|
+| Meta | 1 | 8 queryable | 5 | campaigns and daily insights, 90 d | 5 completed jobs, 2 persisted positive counts. 48 acquired, 38 observed rows on 13 native resources. Nov 16–Dec 9, VND, timezone UNKNOWN |
+| TikTok | 1 | 8 queryable | 8 | campaigns and daily insights, 90 d | 8 completed jobs, 5 persisted positive counts. 1,999 observations on 394 native resources. Nov 15–Dec 15, VND, Asia/Bangkok and Asia/Ho_Chi_Minh |
+| Pancake | 1 | 29 Pages, 3 queryable | 3 active | conversations and customers, 365 d | 620 receipts across 60 Page/conversation pairs, 462 distinct messages. 158 object-aligned and 462 stored. Additional revoked binding excluded from active scope |
+
+All job completeness values were UNKNOWN. A zero-persisted job has several possible explanations. The source-side zero/duplicate/retention distinction has not been verified. The per-resource file reports acquired, persisted, duplicates, first/last dates and last success for each active binding. The four historical Pancake jobs and three active bindings have different denominators. Receipt timestamps include Sep 5 2025 through Dec 15 2026. This exceeds the selected 365-day span and needs comparison with the provider's actual filtering semantics. A message can yield several records. 462 distinct Lead IDs associated with these receipts warrant identity-lifecycle review before staff use the workspace for intake.
+
+The signed-in operational Ads view initially showed 100 TikTok rows and omitted Meta from that view. The public API returned no continuation pointer despite 2,037 persisted Ads observations. The UI, public Ads controller and composed PostgreSQL store use a different read path from the paginated integration adapter. Inbox returned the first 50 Pancake conversations and a continuation cursor. Provider-side discovery totals, token validity today, full history, Page/message continuity, metric parity, cross-route deduplication and comparison to a matched upstream sample remain pending. No real conversations were processed by a hosted model.
+
+See [workspace aggregates](data/sanitized-live-data.json), [individual active resource results](data/per-resource-reconciliation.json), [query recipe](data/read-only-query-recipe.md) and [destination observation](data/ads-inbox-destination-status.json). These restricted local files contain pseudonyms and counts only. Provider synchronization, credentials and workspaces were left in place.

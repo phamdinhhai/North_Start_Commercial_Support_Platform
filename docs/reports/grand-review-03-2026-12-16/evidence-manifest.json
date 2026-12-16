@@ -1,0 +1,11 @@
+﻿{
+    "externalRoot":  "C:\\Users\\admin\\AppData\\Local/NorthStart/GR03/2026-12-16",
+    "visualIndex":  "C:\\Users\\admin\\AppData\\Local\\NorthStart\\GR03\\2026-12-16\\visual-index.html",
+    "evidenceManifest":  "C:\\Users\\admin\\AppData\\Local\\NorthStart\\GR03\\2026-12-16\\evidence-manifest.json",
+    "baselineSha":  "0d569fa48481953ce134e389aacb0a96907ac968",
+    "candidateSha":  "6fccf46b6fdb04b47643b5a1fa670940319276aa",
+    "latestSourceCandidate":  "bcafb13",
+    "finalLocalHead":  "9274d66e8e5dc839b510b0ccc9c11b61d647a998",
+    "stepCount":  173,
+    "restricted":  true
+}
