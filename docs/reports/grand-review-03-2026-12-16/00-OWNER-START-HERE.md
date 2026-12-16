@@ -25,7 +25,7 @@ Open visual-index.html first. It links 204 manifest steps from 27 runs, screensh
 
 ## AI and automation
 
-Offline regression passes EVAL-02 72/72 metrics and EVAL-04 160/160 with zero reported leakage. These are regression suites, not a fresh independent holdout. A preregistered 30-case synthetic pilot returned 24/30, including an unrelated-document admission for a Bitcoin payment-method query. Historical OD-06 hosted evidence recorded a forbidden-term echo. Current review made no hosted calls. Candidate fixes wrong-domain Ads answers and false provider/skill claims. It still loses thread history after reload and does not complete metric answers. W1 Handoff output improved, but a broad zero-echo retest still failed in raw evidence excerpts.
+Offline regression passes EVAL-02 72/72 metrics and EVAL-04 160/160 with zero reported leakage. These are regression suites, not a fresh independent holdout. A preregistered 30-case synthetic pilot returned 25/30 after the payment-method gate fix, including an unrelated-document admission for a Bitcoin payment-method query. Historical OD-06 hosted evidence recorded a forbidden-term echo. Current review made no hosted calls. Candidate fixes wrong-domain Ads answers and false provider/skill claims. It still loses thread history after reload and does not complete metric answers. W1 Handoff output improved, but a broad zero-echo retest still failed in raw evidence excerpts.
 
 Automation and native commerce are meaningful on synthetic data. W2 Finance/AR and W3 Fulfillment/Customer Success remain gated by OD-07-W2 and OD-08.
 
@@ -37,4 +37,5 @@ Automation and native commerce are meaningful on synthetic data. W2 Finance/AR a
 4. Ratify OD-07-W2, OD-08 and OD-10 only when scope and cohort details are ready.
 
 Everything else remains agent work. Owner sign-off is separate.
+
 
