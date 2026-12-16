@@ -140,11 +140,11 @@ function createFixtureResponses() {
         integrations: { activeConnections: 3, syncHealthStatus: 'healthy', healthyStreams: 3, degradedSchedules: 0 },
         managerCockpit: { unassignedLeads: 18, overdueWorkItems: 7, pendingHandoffs: 3, attentionBreaching: 4, degradedSyncs: 0 },
         recentLeads: leads,
-        dailyTrend: [
-          { date: '10/12', meta: 45, tiktok: 30 }, { date: '11/12', meta: 52, tiktok: 37 },
-          { date: '12/12', meta: 48, tiktok: 43 }, { date: '13/12', meta: 64, tiktok: 47 },
-          { date: '14/12', meta: 57, tiktok: 52 }, { date: '15/12', meta: 78, tiktok: 66 },
-          { date: '16/12', meta: 71, tiktok: 69 },
+        leadTrend: [
+          { date: '2026-12-10', count: 75 }, { date: '2026-12-11', count: 89 },
+          { date: '2026-12-12', count: 91 }, { date: '2026-12-13', count: 111 },
+          { date: '2026-12-14', count: 109 }, { date: '2026-12-15', count: 144 },
+          { date: '2026-12-16', count: 140 },
         ],
       });
     }

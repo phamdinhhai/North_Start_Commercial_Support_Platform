@@ -40,7 +40,9 @@ export function NativeConversationPanel() {
 
   const [queueSearch, setQueueSearch] = useState('');
   const [queueFilter, setQueueFilter] = useState<QueueFilter>('all');
-  const [channelFilter, setChannelFilter] = useState<'all' | 'pancake' | 'meta' | 'tiktok'>('all');
+  // Ads providers are reporting sources. They do not create Inbox conversations.
+  // Keep the filter aligned with the conversation adapters exposed by this route.
+  const [channelFilter, setChannelFilter] = useState('all');
   const [internalDraft, setInternalDraft] = useState('');
   const [draftSavedNotice, setDraftSavedNotice] = useState('');
 
@@ -58,6 +60,8 @@ export function NativeConversationPanel() {
     setContextData(null);
     setContextLoading(false);
     setContextError('');
+    setInternalDraft('');
+    setDraftSavedNotice('');
   }
 
   async function load(next?: string | null) {
@@ -107,6 +111,7 @@ export function NativeConversationPanel() {
     setContextData(null);
     setContextError('');
     setContextLoading(true);
+    setInternalDraft('');
     setDraftSavedNotice('');
     try {
       const path = buildProtectedConversationContextPath({
@@ -141,6 +146,7 @@ export function NativeConversationPanel() {
     setItems([]);
     setCursor(null);
     setHasMore(false);
+    setChannelFilter('all');
     setSelectedCanonicalId(null);
     setContextData(null);
     setContextError('');
@@ -167,12 +173,7 @@ export function NativeConversationPanel() {
     const q = queueSearch.trim().toLowerCase();
     return items.filter(item => {
       if (queueFilter === 'unlinked' && item.associatedLeads?.length) return false;
-      if (channelFilter !== 'all') {
-        const prov = (item.provider ?? '').toLowerCase();
-        if (channelFilter === 'pancake' && !prov.includes('pancake')) return false;
-        if (channelFilter === 'meta' && !prov.includes('meta')) return false;
-        if (channelFilter === 'tiktok' && !prov.includes('tiktok')) return false;
-      }
+      if (channelFilter !== 'all' && item.provider !== channelFilter) return false;
       if (!q) return true;
       const hay = [
         item.conversationId,
@@ -184,7 +185,10 @@ export function NativeConversationPanel() {
     });
   }, [items, queueSearch, queueFilter, channelFilter]);
 
-  const selectedItem = items.find(i => i.canonicalId === selectedCanonicalId) ?? filteredItems[0] ?? null;
+  const channels = [...new Set(items.map(item => item.provider))].filter(
+    provider => provider === 'pancake' || provider === 'meta-page' || provider === 'zalo-personal',
+  );
+  const selectedItem = filteredItems.find(i => i.canonicalId === selectedCanonicalId) ?? null;
   const contextItem = contextData?.item ?? null;
   const displayMessages = contextError ? [] : (contextItem?.messages ?? selectedItem?.messages ?? []);
   const activeLeads = contextError ? [] : (contextItem?.associatedLeads ?? selectedItem?.associatedLeads ?? []);
@@ -200,24 +204,20 @@ export function NativeConversationPanel() {
 
       {/* Callio-inspired Channel Filter Strip with real platform logos */}
       <div className="flex flex-wrap items-center gap-1.5 rounded-xl border border-border bg-card px-3 py-2 shadow-xs" role="group" aria-label="Lọc theo kênh hội thoại" data-testid="inbox-channel-filter-strip">
-        {([
-          { key: 'all', label: 'Tất cả kênh', logo: null },
-          { key: 'pancake', label: 'Pancake Chat', logo: 'pancake' },
-          { key: 'meta', label: 'Meta', logo: 'meta' },
-          { key: 'tiktok', label: 'TikTok', logo: 'tiktok' },
-        ] as const).map(ch => {
-          const active = channelFilter === ch.key;
+        {['all', ...channels].map(key => {
+          const active = channelFilter === key;
           return (
             <button
-              key={ch.key}
+              key={key}
               type="button"
-              onClick={() => setChannelFilter(ch.key)}
+              aria-pressed={active}
+              onClick={() => { setChannelFilter(key); resetProtectedContext(); }}
               className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors ${
                 active ? 'border-[#2457D6]/40 bg-[#EEF4FF] font-semibold text-[#2457D6]' : 'border-transparent text-muted-foreground hover:bg-muted/50 hover:text-foreground'
               }`}
             >
-              {ch.logo && <PlatformLogo platform={ch.logo} size="sm" />}
-              <span>{ch.label}</span>
+              {key !== 'all' && <PlatformLogo platform={key} size="sm" />}
+              <span>{key === 'all' ? 'Tất cả kênh' : providerShortLabel(key)}</span>
             </button>
           );
         })}
@@ -363,7 +363,7 @@ export function NativeConversationPanel() {
               )}
 
               {/* Inline AI Draft Suggestion */}
-              <AiIntelligenceBanner
+              {!contextError && <AiIntelligenceBanner
                 title="AI · Gợi ý bản nháp & Bước tiếp theo"
                 actions={
                   <div className="flex flex-wrap gap-2">
@@ -385,14 +385,14 @@ export function NativeConversationPanel() {
                 }
               >
                 <p>Hỏi thêm nhu cầu cụ thể và khung giờ liên hệ. Mọi phản hồi chỉ là bản nháp nội bộ — không tự gửi ra nền tảng ngoài.</p>
-              </AiIntelligenceBanner>
+              </AiIntelligenceBanner>}
 
               {/* Callio-inspired Amber Internal Note / Draft Composer + Pancake 1-click suggestion chips */}
-              <InboxInternalNoteComposer
+              {!contextError && <InboxInternalNoteComposer
                 value={internalDraft}
                 onChange={setInternalDraft}
                 notice={draftSavedNotice}
-              />
+              />}
 
               {contextItem && (
                 <AiCopilotPanel

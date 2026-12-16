@@ -407,6 +407,7 @@ export interface CrmLeadContextResponse {
 }
 
 export interface DashboardSummaryResponse {
+  readonly leadTrend?: readonly { readonly date: string; readonly count: number }[];
   readonly window?: '7d' | '30d' | 'all';
   readonly classification?: string;
   readonly generatedAt?: string;

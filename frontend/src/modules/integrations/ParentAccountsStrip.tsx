@@ -3,7 +3,6 @@ import { FolderPlus, RefreshCw, ShieldOff, Users } from 'lucide-react';
 import { PlatformLogo } from '@/components/PlatformLogo';
 import { Button } from '@/components/ui/button';
 import { StatusChip } from '@/design-system/components';
-import { SyncProgressBar } from '@/design-system/pdx-primitives';
 import { northStart } from '@/providers/north-start';
 
 export interface ParentAccountSummary {
@@ -130,7 +129,6 @@ export function ParentAccountsStrip({
       <ul className="divide-y divide-border/70">
         {accounts.map((acc) => {
           const badge = LIFECYCLE_LABELS[acc.lifecycleState] ?? { label: acc.lifecycleState, tone: 'info' as const };
-          const boundCount = acc.boundCount ?? acc.selectedCount ?? 0;
           const platformLabel = FAMILY_DISPLAY_NAMES[acc.providerFamily] ?? acc.providerFamily;
           const lastSynced = formatSyncTime(acc.lastSyncedAt);
           const isBusy = busyId === acc.id;
@@ -144,18 +142,13 @@ export function ParentAccountsStrip({
                     <StatusChip label={badge.label} tone={badge.tone} />
                   </div>
                   <p className="mt-0.5 text-[11px] text-muted-foreground">
-                    {platformLabel} · Đã bật {boundCount} / {acc.discoveredCount} nguồn dữ liệu
-                    {lastSynced ? ` · Đồng bộ gần nhất: ${lastSynced}` : ''}
+                    {platformLabel} · Phát hiện {acc.discoveredCount} nguồn
+                    {acc.selectedCount !== undefined ? ` · Đã chọn ${acc.selectedCount}` : ''}
+                    {acc.boundCount !== undefined ? ` · Đã gắn ${acc.boundCount}` : ''}
                   </p>
-                  {acc.discoveredCount > 0 && (
-                    <div className="mt-2 max-w-xs">
-                      <SyncProgressBar
-                        completed={boundCount}
-                        total={acc.discoveredCount}
-                        caption={`Đã kích hoạt ${boundCount}/${acc.discoveredCount} nguồn khả dụng · chỉ đọc`}
-                      />
-                    </div>
-                  )}
+                  <p className="mt-0.5 text-[11px] text-muted-foreground">
+                    {lastSynced ? `Yêu cầu đồng bộ gần nhất: ${lastSynced}` : 'Chưa ghi nhận yêu cầu đồng bộ'}
+                  </p>
                 </div>
               </div>
               {acc.lifecycleState !== 'REVOKED' && (

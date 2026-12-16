@@ -30,14 +30,7 @@ interface WorkItem {
   origin?: 'human' | 'ai_proposal' | 'automation' | string;
 }
 
-interface DailyPoint {
-  date: string;
-  meta: number;
-  tiktok: number;
-}
-
 type ExtendedDashboardSummary = DashboardSummaryResponse & {
-  dailyTrend?: readonly DailyPoint[];
   todayWorkItems?: readonly WorkItem[];
 };
 
@@ -179,13 +172,10 @@ export function Overview() {
   const windowLabel = WINDOW_LABELS.find(([k]) => k === windowKey)?.[1] ?? windowKey;
   const greetingName = session.context?.displayName?.trim() || formatRoleLabel(role);
 
-  const trend = summary?.dailyTrend ?? [];
+  const trend = summary?.leadTrend ?? [];
   const trendLabels = trend.map((p) => p.date);
   const trendSeries = trend.length > 0
-    ? [
-        { key: 'meta', label: 'Meta', color: '#2457D6', values: trend.map((p) => p.meta) },
-        { key: 'tiktok', label: 'TikTok', color: '#0D9488', values: trend.map((p) => p.tiktok) },
-      ]
+    ? [{ key: 'created', label: 'Lead mới', color: '#2457D6', values: trend.map((p) => p.count) }]
     : [];
 
   // I-08 governance: unverified revenue ("Chưa xác định (UNKNOWN)" in canonical API) is surfaced honestly as
@@ -301,8 +291,8 @@ export function Overview() {
             <SparkLineChart
               labels={trendLabels}
               series={trendSeries}
-              ariaLabel="Biểu đồ xu hướng khách tiềm năng theo nguồn"
-              footnote={classification === 'synthetic' ? 'dữ liệu minh họa' : `kỳ ${windowLabel}`}
+              ariaLabel="Biểu đồ số Lead mới theo ngày UTC"
+              footnote={`${windowKey === 'all' ? '30 ngày gần nhất' : windowLabel} · ngày UTC`}
             />
           </CardContent>
         </Card>

@@ -110,6 +110,7 @@ export class DashboardSummaryService {
       personaView: personaViewFor(actor.role),
       generatedAt: nowIso,
       leads: metrics.leads,
+      ...(metrics.leadTrend ? { leadTrend: metrics.leadTrend } : {}),
       workItems: metrics.workItems,
       attention: metrics.attention,
       ...(metrics.attentionAvailable !== undefined ? { attentionAvailable: metrics.attentionAvailable } : {}),

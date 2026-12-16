@@ -122,7 +122,7 @@ function createInteractiveFixtureServer() {
           window: '30d', leads: { total: 1284, unassigned: 18 }, workItems: { open: 28, dueToday: 9, overdue: 7, pendingAcceptance: 3 },
           attentionAvailable: true, attention: { openObligations: 14, overdueObligations: 4 },
           integrations: { activeConnections: 3, syncHealthStatus: 'healthy' }, recentLeads: leads,
-          dailyTrend: [{ date: '10/12', meta: 45, tiktok: 30 }, { date: '13/12', meta: 64, tiktok: 47 }, { date: '16/12', meta: 71, tiktok: 69 }],
+          leadTrend: [{ date: '2026-12-10', count: 75 }, { date: '2026-12-13', count: 111 }, { date: '2026-12-16', count: 140 }],
         });
       }
       if (p === '/v1/pilot/leads') return send(200, { items: leads, total: leads.length, nextCursor: null });

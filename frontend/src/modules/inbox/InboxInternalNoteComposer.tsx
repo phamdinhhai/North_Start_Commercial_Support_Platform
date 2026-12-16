@@ -4,12 +4,12 @@ import { Button } from '@/components/ui/button';
 
 const QUICK_DRAFT_CHIPS: ReadonlyArray<{ readonly label: string; readonly text: string }> = [
   {
-    label: 'Hỏi khung giờ học',
-    text: 'Chào bạn, bạn thuận tiện học vào buổi tối thứ 2-4-6 hay 3-5-7 để mình xếp lịch kiểm tra đầu vào miễn phí nhé?',
+    label: 'Hỏi thời gian liên hệ',
+    text: 'Chào bạn, bạn có thể cho mình biết thời gian thuận tiện để liên hệ lại không?',
   },
   {
-    label: 'Gửi học phí chuẩn',
-    text: 'Gói Kaiwa nhóm nhỏ 24 buổi hiện có mức học phí 4.800.000đ theo bảng giá đã duyệt. Bạn muốn nhận lịch khai giảng gần nhất không ạ?',
+    label: 'Xác nhận nhu cầu',
+    text: 'Bạn có thể chia sẻ thêm về nhu cầu để mình chuẩn bị thông tin phù hợp không?',
   },
 ];
 
@@ -66,7 +66,7 @@ export function InboxInternalNoteComposer({
       <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-amber-950/80">
         <span className="flex items-center gap-1">
           <ShieldCheck className="size-3.5 text-[#0D9488]" aria-hidden="true" />
-          Chỉ lưu cục bộ để Sales đối chiếu; gửi tin ra ngoài hiện bị khóa.
+          Bản nháp trong phiên hiện tại; chưa ghi vào hồ sơ và không gửi ra ngoài.
         </span>
         <div className="flex items-center gap-2">
           {notice && <span className="font-medium text-[#0D9488]">{notice}</span>}

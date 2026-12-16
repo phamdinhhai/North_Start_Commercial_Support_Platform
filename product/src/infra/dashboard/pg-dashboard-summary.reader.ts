@@ -14,6 +14,7 @@ interface DashboardSummaryRow {
   readonly leads_total: number;
   readonly leads_unassigned: number;
   readonly leads_by_status: Record<string, number> | null;
+  readonly lead_trend: DashboardSummaryMetrics['leadTrend'];
   readonly work_open: number;
   readonly work_overdue: number;
   readonly work_due_today: number;
@@ -61,7 +62,7 @@ const EMPTY_ATTENTION_METRICS_SQL = `
 function dashboardSummarySql(includeAttention: boolean): string {
   return `
 WITH scoped_leads AS (
-  SELECT l.id, l.display_name, l.status, l.owner_user_id, l.updated_at
+  SELECT l.id, l.display_name, l.status, l.owner_user_id, l.created_at, l.updated_at
     FROM lead l
     JOIN commercial_envelope e
       ON e.id = l.source_envelope_id
@@ -109,6 +110,22 @@ lead_totals AS (
     COUNT(*)::int AS total,
     COUNT(*) FILTER (WHERE owner_user_id IS NULL OR btrim(owner_user_id) = '')::int AS unassigned
   FROM scoped_leads
+),
+lead_trend AS (
+  SELECT jsonb_agg(jsonb_build_object('date', days.day::date::text, 'count', COALESCE(counts.total, 0))
+    ORDER BY days.day) AS points
+  FROM generate_series(
+    COALESCE($3::timestamptz AT TIME ZONE 'UTC', ($7::timestamptz AT TIME ZONE 'UTC') - interval '29 days')::date::timestamp,
+    $7::timestamptz AT TIME ZONE 'UTC',
+    interval '1 day'
+  ) AS days(day)
+  LEFT JOIN (
+    SELECT (created_at AT TIME ZONE 'UTC')::date AS day, COUNT(*)::int AS total
+    FROM scoped_leads
+    WHERE created_at >= COALESCE($3::timestamptz, $7::timestamptz - interval '29 days')
+      AND created_at <= $6::timestamptz
+    GROUP BY 1
+  ) counts ON counts.day = days.day::date
 ),
 lead_status_counts AS (
   SELECT COALESCE(jsonb_object_agg(status, cnt), '{}'::jsonb) AS by_status
@@ -242,6 +259,7 @@ SELECT
   lt.total AS leads_total,
   lt.unassigned AS leads_unassigned,
   lsc.by_status AS leads_by_status,
+  ltd.points AS lead_trend,
   wm.open AS work_open,
   wm.overdue AS work_overdue,
   wm.due_today AS work_due_today,
@@ -257,6 +275,7 @@ SELECT
   rl.items AS recent_leads
 FROM lead_totals lt
 CROSS JOIN lead_status_counts lsc
+CROSS JOIN lead_trend ltd
 CROSS JOIN work_metrics wm
 CROSS JOIN manager_metrics mm
 CROSS JOIN attention_metrics am
@@ -335,6 +354,7 @@ export class PgDashboardSummaryReader implements DashboardSummaryReader {
         degradedSchedules: Number(row.integrations_degraded_schedules) || 0,
       },
       recentLeads: normalizeRecentLeads(row.recent_leads),
+      leadTrend: row.lead_trend,
       ...(query.scope === 'workspace' ? { managerCockpit: {
         unassignedLeads: Number(row.leads_unassigned) || 0,
         pendingAcceptances: Number(row.work_pending_acceptance) || 0,

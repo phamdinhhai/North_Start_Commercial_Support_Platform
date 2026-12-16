@@ -68,6 +68,7 @@ export interface ManagerCockpitCounts {
 }
 
 export interface DashboardSummaryMetrics {
+  readonly leadTrend?: readonly { readonly date: string; readonly count: number }[];
   readonly managerCockpit?: ManagerCockpitCounts;
   readonly attentionAvailable?: boolean;
   readonly leads: {

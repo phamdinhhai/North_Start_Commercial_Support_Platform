@@ -179,6 +179,7 @@ suite('DashboardSummary PostgreSQL integration — role-scoped RBAC & classifica
 
   it('aggregates workspace-wide metrics for admin/manager without cross-workspace or synthetic leakage', async () => {
     const adminRes = await service.getSummary(adminA, { classification: 'real', window: '7d' });
+    expect(adminRes.leadTrend?.at(-1)).toEqual({ date: '2026-12-08', count: 4 });
     expect(adminRes.personaView).toBe('owner_admin');
     expect(adminRes.leads).toEqual({
       total: 4,
@@ -228,6 +229,7 @@ suite('DashboardSummary PostgreSQL integration — role-scoped RBAC & classifica
 
   it('enforces strict I-09 rep scoping for sales and viewer with zero cross-rep leakage', async () => {
     const repARes = await service.getSummary(repA, { classification: 'real', window: '7d' });
+    expect(repARes.leadTrend?.at(-1)).toEqual({ date: '2026-12-08', count: 2 });
     expect(repARes.personaView).toBe('sales');
     expect(repARes.managerCockpit).toBeUndefined();
     // Rep A sees ONLY owned leadRepAOwned + active handoff/work leadHandoffToRepA (NOT Rep B or Unassigned Pool)
