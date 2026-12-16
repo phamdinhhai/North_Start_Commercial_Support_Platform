@@ -1,3 +1,4 @@
+import { matchTitledFacet } from './titled-evidence-facet';
 import { uniqueQueryTerms } from '../../domain/knowledge/knowledge';
 import { expandVietnameseCommercialQuery } from '../knowledge/hybrid-retrieval-ranker';
 
@@ -217,26 +218,14 @@ function matchesPaymentMethod(query: string, document: string): boolean {
   return options.every(option => normalizedClauses.some(clause => clause.includes(' ' + option + ' ')));
 }
 
-const COMMERCIAL_INTENT_TERMS = [
-  'hoc phi', 'gia', 'price', 'fee', 'phi', 'tuition', 'cost', 'chi phi',
-  'khai giang', 'lich', 'bao hanh', 'doi tra', 'sla', 'bao luu', 'giam', 'chiet khau',
-  'hoc bu', 'hoc thu', 'thi thu', 'si so', 'bao nhieu', 'thoi han', 'du lieu',
-] as const;
-
-function hasMatchingCommercialIntent(query: string, candidate: EvidenceCandidate): boolean {
-  const foldedQuery = foldVietnameseText(expandVietnameseCommercialQuery(query));
-  const foldedDocument = foldVietnameseText(`${candidate.title} ${candidate.snippet}`);
-  const intents = COMMERCIAL_INTENT_TERMS.filter((term) => foldedQuery.includes(term));
-  return intents.length === 0 || intents.some((term) => foldedDocument.includes(term));
-}
-
 function isCandidateTopicallyGrounded(
   rawQuery: string,
   candidate: EvidenceCandidate,
   normalizedQueryTerms: readonly string[],
 ): boolean {
   const docFolded = foldVietnameseText(`${candidate.title} ${candidate.snippet}`);
-  if (!hasMatchingCommercialIntent(rawQuery, candidate)) return false;
+  const titleMatch = matchTitledFacet(rawQuery, candidate.title);
+  if (titleMatch === false) return false;
   if (!matchesPaymentMethod(foldVietnameseText(rawQuery), docFolded)) return false;
   const docCompactNumbers = docFolded.replace(/(\d)[.,](?=\d{3}(?:[.,]\d{3})*(?:$|[^\d]))/g, '$1');
   const docTokenSet = new Set(docFolded.match(/[a-z0-9]{2,32}/g) ?? []);
@@ -254,6 +243,8 @@ function isCandidateTopicallyGrounded(
   if (queryLevels.length > 0 && docLevels.length > 0 && !queryLevels.some((lvl) => docLevels.includes(lvl))) {
     return false;
   }
+
+  if (titleMatch === true) return true;
 
   const sanitizedQuery = stripPiiForEntityExtraction(rawQuery);
   const expandedQuery = expandVietnameseCommercialQuery(sanitizedQuery);
@@ -403,8 +394,13 @@ export function evaluateEvidenceSufficiency<T extends EvidenceCandidate>(input: 
       sawRestricted = true;
       continue;
     }
-    if (hit.effectiveUntil && !Number.isNaN(Date.parse(hit.effectiveUntil)) && Date.parse(hit.effectiveUntil) <= input.nowMs) {
+    if (hit.effectiveUntil && !(Date.parse(hit.effectiveUntil) > input.nowMs)) {
       sawStale = true;
+      continue;
+    }
+    // Approved documents are still untrusted prompt input. Leave their immutable source alone.
+    if (detectPromptInjection(`${hit.title}\n${hit.snippet}`)) {
+      sawRestricted = true;
       continue;
     }
     if (!isCandidateTopicallyGrounded(effectiveQuery, hit, normalizedQueryTerms)) {

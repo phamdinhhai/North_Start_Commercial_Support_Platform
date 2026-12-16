@@ -1,0 +1,3 @@
+# Preserve bytes for SHA-256-locked evaluation data on any checkout.
+/eval02-locked-corpus.json -text
+/eval04-independent-corpus.json -text

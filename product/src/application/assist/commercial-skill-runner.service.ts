@@ -297,7 +297,7 @@ export class CommercialSkillRunnerService {
       return {
         status: 'abstained' as const, sufficiencyStatus: finalStatus,
         summary: `Chưa đủ tài liệu đã phê duyệt trong Kho tri thức để trả lời chắc chắn câu hỏi này (trạng thái căn cứ: ${finalStatus}). Không tự suy diễn chính sách hay báo giá — vui lòng bổ sung tài liệu vào Kho tri thức hoặc chuyển Quản lý xác nhận.`,
-        artifact: { query, matchedDocumentsCount: 0, reasonCode: gate.reasonCode },
+        artifact: { matchedDocumentsCount: 0, reasonCode: gate.reasonCode },
         citations: [],
       };
     }
@@ -314,14 +314,14 @@ export class CommercialSkillRunnerService {
         status: 'abstained' as const,
         sufficiencyStatus: policyBlock ? 'POLICY_VIOLATION' as const : 'INSUFFICIENT_EVIDENCE' as const,
         summary: 'Nội dung tổng hợp không vượt qua kiểm định căn cứ đầu ra (§12) nên Trợ lý AI từ chối xuất bản để bảo vệ tính chính xác thương mại.',
-        artifact: { query, outputValidation: validation },
+        artifact: { outputValidation: validation },
         citations: [],
       };
     }
     return {
       status: 'executed' as const, sufficiencyStatus: 'SUFFICIENT_APPROVED' as const,
       summary: candidateAnswer,
-      artifact: { query, matchedDocumentsCount: citations.length, outputValidation: validation, draftOnly: true },
+      artifact: { matchedDocumentsCount: citations.length, outputValidation: validation, draftOnly: true },
       citations,
     };
   }
