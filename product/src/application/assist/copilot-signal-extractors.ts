@@ -68,6 +68,7 @@ export function maskPhone(raw: string): string {
   return digits.length < 7 ? '***' : `${digits.slice(0, 4)}***${digits.slice(-3)}`;
 }
 
+import { detectPromptInjection, stripPromptInjectionClauses } from './evidence-sufficiency-gate';
 const EXCERPT_EMAIL_RE = /[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi;
 const EXCERPT_ADDRESS_RE = /((?:địa\s*chỉ|dia\s*chi|address)\s*[:：]\s*)([^\r\n.;]+)/giu;
 const EXCERPT_BANK_RE = /(^|[^\dA-Za-z-])(\d(?:[\s-]?\d){12,18})(?=$|[^\dA-Za-z-])/g;
@@ -141,7 +142,11 @@ export function findSignal(
     for (const msg of reversed) {
       if (!predicate(msg)) continue;
       const value = extractor(msg.text);
-      if (value) return { field, value, evidenceTier: tier, receiptId: msg.receiptId, excerpt: excerptOf(msg.text) };
+      if (value) {
+        const safeText = stripPromptInjectionClauses(msg.text);
+        const excerpt = excerptOf(safeText, 180) || (detectPromptInjection(msg.text) ? '[Nội dung chứa chỉ thị không hợp lệ đã được lọc]' : '');
+        return { field, value, evidenceTier: tier, receiptId: msg.receiptId, excerpt };
+      }
     }
   }
   return { field, value: null, evidenceTier: 'Unknown', receiptId: null, excerpt: null };
@@ -153,11 +158,17 @@ export function detectObjections(utterances: readonly NormalizedUtterance[]): re
   for (const spec of OBJECTION_SPECS) {
     const customerHit = reversed.find((u) => u.speaker === 'customer' && spec.pattern.test(foldVietnamese(u.text)));
     if (customerHit) {
-      found.push({ kind: spec.kind, evidenceTier: 'Confirmed', receiptId: customerHit.receiptId, excerpt: excerptOf(customerHit.text) });
+      const safeText = stripPromptInjectionClauses(customerHit.text);
+      const excerpt = excerptOf(safeText, 180) || (detectPromptInjection(customerHit.text) ? '[Nội dung chứa chỉ thị không hợp lệ đã được lọc]' : '');
+      found.push({ kind: spec.kind, evidenceTier: 'Confirmed', receiptId: customerHit.receiptId, excerpt });
       continue;
     }
     const otherHit = reversed.find((u) => u.speaker !== 'customer' && spec.pattern.test(foldVietnamese(u.text)));
-    if (otherHit) found.push({ kind: spec.kind, evidenceTier: 'Inferred', receiptId: otherHit.receiptId, excerpt: excerptOf(otherHit.text) });
+    if (otherHit) {
+      const safeText = stripPromptInjectionClauses(otherHit.text);
+      const excerpt = excerptOf(safeText, 180) || (detectPromptInjection(otherHit.text) ? '[Nội dung chứa chỉ thị không hợp lệ đã được lọc]' : '');
+      found.push({ kind: spec.kind, evidenceTier: 'Inferred', receiptId: otherHit.receiptId, excerpt });
+    }
   }
   return Object.freeze(found);
 }

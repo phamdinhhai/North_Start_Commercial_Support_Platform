@@ -1,3 +1,4 @@
+import { sanitizeUntrustedExcerpt } from './safe-evidence-excerpt';
 import { adsObservationSummary } from './ads-observation-summary';
 import type { LeadId } from '../../domain/lead/lead';
 import type { AuthContext, AuthRole } from '../../ports/auth';
@@ -110,8 +111,8 @@ export class CommercialSemanticLayerService {
 
   private resolveDateRange(input?: Readonly<Record<string, unknown>>): SemanticDateRange {
     const now = this.clock();
-    const defaultTo = now.toISOString().slice(0, 10);
-    const defaultFrom = new Date(now.getTime() - 30 * 86_400_000).toISOString().slice(0, 10);
+    const defaultTo = new Intl.DateTimeFormat('en-CA', { timeZone: this.timezone }).format(now);
+    const defaultFrom = new Date(Date.parse(defaultTo) - 30 * 86_400_000).toISOString().slice(0, 10);
     const from = typeof input?.from === 'string' && ISO_DATE_RE.test(input.from.trim()) ? input.from.trim().slice(0, 10) : defaultFrom;
     const to = typeof input?.to === 'string' && ISO_DATE_RE.test(input.to.trim()) ? input.to.trim().slice(0, 10) : defaultTo;
     return Object.freeze({ from, to });
@@ -158,7 +159,7 @@ export class CommercialSemanticLayerService {
       case 'knowledge_coverage_summary':
         return this.queryKnowledgeCoverageSummary(actor, dateRange);
       case 'ads_performance_summary':
-        return this.queryAdsPerformanceSummary(actor, dateRange);
+        return this.queryAdsPerformanceSummary(actor, input, dateRange);
       case 'agent_ops_summary':
         return this.queryAgentOpsSummary(actor, dateRange);
     }
@@ -238,7 +239,7 @@ export class CommercialSemanticLayerService {
       (w) => w.responsibleParty === 'internal' && ['open', 'accepted', 'proposed'].includes(w.status),
     ).length;
     const rawPayload = lead.envelope?.rawPayload as { utterance?: unknown } | undefined;
-    const latestUtterance = typeof rawPayload?.utterance === 'string' ? rawPayload.utterance.slice(0, 240) : null;
+    const latestUtterance = typeof rawPayload?.utterance === 'string' ? sanitizeUntrustedExcerpt(rawPayload.utterance, 240) : null;
     const summary = `Lead "${lead.lead.displayName}" (trạng thái ${lead.lead.status}) có ${openWorkCount} việc nội bộ đang mở (${overdueWorkCount} quá hạn).`;
     return this.wrap(
       'lead_context_snapshot', ctx.workspaceId, dateRange, ['PilotLoopService'], true, summary,
@@ -316,25 +317,43 @@ export class CommercialSemanticLayerService {
     );
   }
 
-  private async queryAdsPerformanceSummary(actor: AuthContext | null, dateRange: SemanticDateRange): Promise<SemanticQueryResult> {
+  private async queryAdsPerformanceSummary(
+    actor: AuthContext | null,
+    input: Readonly<Record<string, unknown>>,
+    dateRange: SemanticDateRange,
+  ): Promise<SemanticQueryResult> {
     const ctx = this.authorize(actor, ALL_ROLES);
     if (this.deps.adsReporting) {
+      const validProvider = input.provider === 'meta-ads' || input.provider === 'tiktok-ads' || input.provider === 'google-ads'
+        ? input.provider : undefined;
+      const advertiserScope = typeof input.advertiserScope === 'string' && input.advertiserScope.trim()
+        ? input.advertiserScope.trim() : undefined;
+      const campaignSearch = typeof input.campaignSearch === 'string' && input.campaignSearch.trim()
+        ? input.campaignSearch.trim() : undefined;
       const result = await adsObservationSummary(this.deps.adsReporting, ctx.workspaceId, {
         periodStart: dateRange.from, periodEnd: dateRange.to,
+        provider: validProvider, advertiserScope, campaignSearch,
       });
       const amounts = result.buckets.map(b =>
         `${b.provider} (${b.timezone}, ${b.queryShape}): ${b.spend} ${b.currency}, ${b.clicks} lượt nhấp`);
-      const summary = `${result.totalRows} bản ghi trong kỳ ${dateRange.from} – ${dateRange.to}. ${amounts.slice(0, 6).join('; ')}. Độ phủ nguồn chưa được đối soát.`;
+      const extraBuckets = result.buckets.length > 6 ? ` (+${result.buckets.length - 6} nhóm khác)` : '';
+      const truncatedNote = result.truncated ? ` [Chỉ quét ${result.scannedRows} bản ghi đầu tiên do chạm giới hạn]` : '';
+      const summary = `${result.totalRows} bản ghi trong kỳ ${dateRange.from} – ${dateRange.to}. ${amounts.slice(0, 6).join('; ')}${extraBuckets}.${truncatedNote} Độ phủ nguồn chưa được đối soát.`;
+      const distinctCurrencies = [...new Set(result.buckets.map(b => b.currency).filter(Boolean))];
+      const resolvedCurrency = distinctCurrencies.length === 0
+        ? 'UNKNOWN'
+        : distinctCurrencies.length === 1 ? distinctCurrencies[0] : 'MULTI_CURRENCY_UNAGGREGATED';
       return this.wrap(
         'ads_performance_summary', ctx.workspaceId, dateRange, ['AdsReportingStore'], false, summary,
         {
-          rowCount: result.totalRows, currencies: result.buckets, completeness: 'UNKNOWN',
+          rowCount: result.totalRows, scannedRows: result.scannedRows, truncated: result.truncated,
+          summaryCoverage: result.summaryCoverage, currencies: result.buckets, completeness: 'UNKNOWN',
           title: 'Hiệu suất quảng cáo đã ghi nhận',
           columns: ['Nguồn', 'Kỳ', 'Múi giờ', 'Loại báo cáo', 'Cấp', 'Tiền tệ', 'Chi phí', 'Lượt hiển thị', 'Lượt nhấp'],
           rows: result.buckets.map(b => [b.provider, b.period, b.timezone, b.queryShape, b.level, b.currency, b.spend, b.impressions, b.clicks]),
         },
         result.totalRows ? [{ sourceId: `ads:reporting:${ctx.workspaceId}`, title: 'Báo cáo Quảng cáo', excerpt: summary, href: '/ads' }] : [],
-        result.buckets.length === 1 ? result.buckets[0].currency : 'MULTI_CURRENCY_UNAGGREGATED',
+        resolvedCurrency,
       );
     }
     const summary = 'Trợ lý chưa đọc được số liệu quảng cáo cho yêu cầu này. Mở Quảng cáo & Chiến dịch để kiểm tra tài khoản, kỳ báo cáo và tiền tệ.';

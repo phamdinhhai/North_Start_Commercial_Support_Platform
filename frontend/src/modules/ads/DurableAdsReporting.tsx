@@ -29,10 +29,11 @@ interface MetricBucket {
   queryShape: string; units: string; level: string; spend: AdsMetric; impressions: AdsMetric; clicks: AdsMetric;
 }
 interface ServerAdsSummary {
-  scope: 'full'; totalRows: number; buckets: MetricBucket[];
+  scope: 'full' | 'bounded_partial'; totalRows: number; buckets: MetricBucket[];
   dailyBuckets: Array<MetricBucket & { date: string }>;
   completeness: string; latestObservedAt: string | null;
   accounts: Array<{ id: string; provider: ReportingProvider }>;
+  truncated?: boolean; scannedRows?: number;
 }
 type ReportingState =
   | { status: 'error' }
@@ -68,7 +69,7 @@ export function DurableAdsReporting({
     <ReportingRequest
       key={`${generation}:${path}`}
       path={path}
-      filtered={Boolean(query || accountFilter || searchKeyword.trim())}
+      filtered={Boolean(filters.provider || filters.periodStart || filters.periodEnd || accountFilter || searchKeyword.trim())}
       onAccountsDiscovered={onAccountsDiscovered}
     />
   );
@@ -114,7 +115,9 @@ function ReportingRequest({
   const visibleRows = state?.status === 'ready' ? state.rows : [];
   const serverSummary = state?.status === 'ready' ? state.serverSummary : undefined;
   const [bucketIndex, setBucketIndex] = useState(0);
-  const bucket = serverSummary?.buckets?.[bucketIndex];
+  const buckets = serverSummary?.buckets ?? [];
+  const safeBucketIndex = Math.min(bucketIndex, Math.max(0, buckets.length - 1));
+  const bucket = buckets[safeBucketIndex];
   const daily = useMemo(() => (serverSummary?.dailyBuckets ?? [])
     .filter(d => bucket && d.provider === bucket.provider && d.currency === bucket.currency &&
       d.units === bucket.units && d.timezone === bucket.timezone && d.queryShape === bucket.queryShape &&
@@ -226,9 +229,9 @@ function ReportingRequest({
 
       {state?.status === 'ready' && visibleRows.length > 0 && (
         <>
-          {serverSummary?.buckets?.length ? <label className="block text-sm">Phạm vi chỉ số
-            <select className="ml-2 max-w-full rounded border px-2 py-1" value={bucketIndex} onChange={e => setBucketIndex(Number(e.target.value))}>
-              {serverSummary.buckets.map((b, i) => <option key={i} value={i}>
+          {buckets.length ? <label className="block text-sm">Phạm vi chỉ số
+            <select className="ml-2 max-w-full rounded border px-2 py-1" value={safeBucketIndex} onChange={e => setBucketIndex(Number(e.target.value))}>
+              {buckets.map((b, i) => <option key={i} value={i}>
                 {reportingProviders[b.provider]} · {b.currency} · {b.timezone} · {b.queryShape} · {b.level} · {b.period} · {b.units}
               </option>)}
             </select>
@@ -248,13 +251,13 @@ function ReportingRequest({
             <section className="rounded-xl border border-border bg-card p-4 shadow-xs lg:col-span-7">
               <div className="mb-3 flex items-center justify-between gap-2">
                 <h2 className="text-base font-semibold text-[#17233B]">Hiệu suất theo ngày</h2>
-                <span className="text-xs text-muted-foreground">Chi phí · {bucket?.currency}</span>
+                <span className="text-xs text-muted-foreground">Chi phí · {bucket?.currency ?? 'UNKNOWN'}</span>
               </div>
               <SparkLineChart
                 labels={daily.map(d => d.date)}
                 series={chartAvailable && bucket ? [{ key: 'spend', label: 'Chi phí (' + bucket.currency + ')', color: '#2457D6', values: daily.map(d => Number(d.spend)) }] : []}
                 ariaLabel="Biểu đồ hiệu suất quảng cáo theo ngày"
-                footnote={serverSummary?.completeness === 'PARTIAL' ? 'một số nguồn đang đối soát' : 'nguồn quảng cáo chỉ đọc'}
+                footnote="Nguồn quảng cáo chỉ đọc · độ phủ đối soát nguồn: UNKNOWN"
               />
             </section>
 
@@ -283,7 +286,7 @@ function ReportingRequest({
           <section className="rounded-xl border border-border bg-card p-4 shadow-xs space-y-3" aria-labelledby="ads-reporting-title">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="space-y-1">
-                <h2 id="ads-reporting-title" className="text-base font-semibold text-[#17233B]">Chiến dịch</h2>
+                <h2 id="ads-reporting-title" className="text-base font-semibold text-[#17233B]">Báo cáo chiến dịch</h2>
                 <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground" data-testid="ads-provenance-strip">
                   <span className="inline-flex items-center gap-1 rounded-full border border-border bg-muted/40 px-2 py-0.5 font-medium text-foreground">
                     <ShieldCheck className="size-3.5 text-emerald-600" aria-hidden="true" />
@@ -295,7 +298,7 @@ function ReportingRequest({
                   </span>
                   <span data-testid="ads-reporting-scope" className="text-xs text-muted-foreground">
                     {serverSummary?.scope === 'full'
-                      ? `Tổng hợp toàn phạm vi (${serverSummary.totalRows ?? state.rows.length} bản ghi).`
+                      ? `Tổng hợp ${serverSummary.totalRows ?? state.rows.length} bản ghi đã lưu (đối soát nguồn: UNKNOWN).`
                       : `Hiển thị ${visibleRows.length}/${state.rows.length} bản ghi đã tải.${state.nextCursor ? ' Còn bản ghi chưa tải.' : ''}`}
                   </span>
                 </div>
@@ -316,10 +319,10 @@ function ReportingRequest({
 
             {exportStatus === 'failed' && <p role="alert">Xuất chưa hoàn tất. Hãy thử lại.</p>}
             <div className="overflow-x-auto rounded-lg border border-border" role="region" aria-label="Bảng số liệu chiến dịch" tabIndex={0}>
-              <table className="w-full min-w-[780px] text-left text-sm">
+              <table className="w-full min-w-[820px] text-left text-sm">
                 <thead className="bg-muted/40 text-xs text-muted-foreground">
                   <tr>
-                    {['Chiến dịch', 'Nền tảng', 'Kỳ báo cáo', 'Lượt hiển thị', 'Lượt nhấp / CTR', 'Chi phí', 'Độ phủ'].map(name => (
+                    {['Chiến dịch', 'Nền tảng', 'Kỳ báo cáo', 'Lượt hiển thị', 'Lượt nhấp', 'CTR', 'Chi tiêu', 'Độ phủ'].map(name => (
                       <th key={name} scope="col" className="px-3 py-2.5 font-medium">{name}</th>
                     ))}
                   </tr>
@@ -328,14 +331,15 @@ function ReportingRequest({
                   {visibleRows.map(row => {
                     const ctr = computeRowCtr(row);
                     const amount = resolveRowSpendAmount(row);
-                    const spendDisplay = amount === null ? missing : formatCurrencyAmount(amount, row.currency);
-                    const coverage = row.completeness === 'complete' ? 'Đủ theo nguồn' : row.completeness === 'partial' ? 'Một phần' : 'Chưa xác định';
+                    const rawSpend = typeof row.latestMetrics.spend === 'string' && row.latestMetrics.spend.trim() ? row.latestMetrics.spend.trim() : null;
+                    const spendDisplay = rawSpend ?? (amount === null ? missing : formatCurrencyAmount(amount, row.currency));
+                    const coverage = row.completeness === 'complete' ? 'Ghi nhận đầy đủ (chưa đối soát)' : row.completeness === 'partial' ? 'Một phần' : 'Chưa xác định';
                     return (
                       <tr key={row.id} className="hover:bg-muted/20">
                         <td className="px-3 py-3">
                           <div className="flex flex-wrap items-center gap-1.5">
                             <span className="font-medium text-[#17233B]">
-                              {row.dimensions.campaignName ?? (row.dimensions.entityLevel ? `Chiến dịch (${row.dimensions.entityLevel})` : missing)}
+                              {row.dimensions.campaignName ?? missing}
                             </span>
                             {typeof row.revision === 'number' && row.revision > 0 && (
                               <span className="rounded border border-teal-200 bg-teal-50 px-1.5 py-0.5 font-mono text-[10px] text-teal-800">
@@ -344,6 +348,7 @@ function ReportingRequest({
                             )}
                           </div>
                           <p className="text-[11px] text-muted-foreground">{row.nativeResourceId}</p>
+                          <p className="text-[10px] font-mono text-muted-foreground">{row.currency} / {row.units}</p>
                         </td>
                         <td className="whitespace-nowrap px-3 py-3 text-xs">
                           <span className="inline-flex items-center gap-1.5 font-medium text-foreground">
@@ -353,19 +358,22 @@ function ReportingRequest({
                         </td>
                         <td className="whitespace-nowrap px-3 py-3 text-xs text-muted-foreground">
                           <div>{row.periodStart} – {row.periodEnd}</div>
+                          <div className="text-[10px] font-mono">{row.accountTimezone}</div>
                         </td>
                         <td className="px-3 py-3 font-mono text-xs tabular-nums">
                           {typeof row.latestMetrics.impressions === 'number' ? formatIntegerMetric(row.latestMetrics.impressions) : (row.latestMetrics.impressions ?? missing)}
                         </td>
                         <td className="px-3 py-3 font-mono text-xs tabular-nums">
                           {typeof row.latestMetrics.clicks === 'number' ? formatIntegerMetric(row.latestMetrics.clicks) : (row.latestMetrics.clicks ?? missing)}
-                          {ctr !== null && <span className="ml-1.5 text-muted-foreground">({ctr.toFixed(2)}%)</span>}
+                        </td>
+                        <td className="px-3 py-3 font-mono text-xs tabular-nums text-muted-foreground">
+                          {ctr !== null ? `${ctr.toFixed(2)}%` : missing}
                         </td>
                         <td className="px-3 py-3 font-mono text-xs font-semibold tabular-nums text-[#17233B]">
                           <span title={String(row.latestMetrics.spend ?? row.latestMetrics.costMicros ?? row.latestMetrics.cost_micros ?? missing)}>{spendDisplay}</span>
                         </td>
                         <td className="px-3 py-3">
-                          <StatusChip label={coverage} tone={row.completeness === 'complete' ? 'success' : 'warning'} dot={false} />
+                          <StatusChip label={coverage} tone="warning" dot={false} />
                         </td>
                       </tr>
                     );

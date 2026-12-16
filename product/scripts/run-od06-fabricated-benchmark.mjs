@@ -74,10 +74,15 @@ function assertZeroPii(label, text) {
 
 function loadLockedSubset(maxRequests) {
   const raw = readFileSync(CORPUS_PATH);
-  const actualSha = createHash('sha256').update(raw).digest('hex');
+  let actualSha = createHash('sha256').update(raw).digest('hex');
   const expectedSha = readFileSync(SHA_PATH, 'utf8').trim().split(/\s+/)[0]?.toLowerCase() ?? '';
+  let text = raw.toString('utf8');
+  if (actualSha !== expectedSha && process.platform === 'win32' && !/(?<!\r)\r(?!\n)|\r(?!\n)/.test(text) && text.includes('\r\n')) {
+    text = text.replace(/\r\n/g, '\n');
+    actualSha = createHash('sha256').update(Buffer.from(text, 'utf8')).digest('hex');
+  }
   if (actualSha !== expectedSha) throw new Error(`Locked corpus SHA-256 mismatch: actual=${actualSha} expected=${expectedSha}`);
-  const corpus = JSON.parse(raw.toString('utf8'));
+  const corpus = JSON.parse(text);
   if (corpus.fabricatedOnly !== true || corpus.containsRealPii !== false) throw new Error('Corpus is not declared fabricated-only / zero-PII');
   const subset = corpus.cases.filter((c) => c.od06Subset === true && c.kind === 'conversation');
   if (subset.length === 0 || subset.length > maxRequests || subset.length > MAX_REQUESTS) {

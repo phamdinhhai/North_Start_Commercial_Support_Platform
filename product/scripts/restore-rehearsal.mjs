@@ -77,6 +77,8 @@ export const RESTORE_TABLES = Object.freeze([
   'agent_run', 'agent_step', 'agent_action_proposal',
   // Migration 069: External Platform V2 Account-First parent accounts, discovered resources & bindings
   'integration_parent_account', 'integration_discovered_resource', 'integration_resource_binding',
+  // Migration 070: Durable private Copilot thread history
+  'copilot_thread_history',
 ]);
 
 export const RESEARCH_CAPTURE_SCOPE = Object.freeze({
@@ -395,6 +397,12 @@ export async function runRestoreRehearsal(env = process.env) {
     const distributionFixture = await seedDistributionFixtures(source, { digester: contentDigester(), workspaceId: ctx.workspaceId });
     const credentialFixture = await seedFixtureCredentialArchive(source, urlFor(sourceName));
     const operationalFixture = await seedOperationalRestoreFixtures(source, { workspaceId: ctx.workspaceId, actor: credentialFixture.actor });
+    const copilotMember = await source.query('SELECT id FROM memberships WHERE workspace_id = $1 AND status = $2 LIMIT 1', [ctx.workspaceId, 'active']);
+    if (copilotMember.rows[0]?.id) {
+      await source.query(`INSERT INTO copilot_thread_history (id, membership_id, created_at, updated_at, archived, head_turn, content)
+        VALUES ($1, $2, now(), now(), FALSE, 1, $3::jsonb)`,
+        [randomUUID(), copilotMember.rows[0].id, JSON.stringify({ title: 'Restore Rehearsal Thread', route: '/overview', turns: [{ turnNumber: 1, question: 'Synthetic restore check' }] })]);
+    }
 
     const expected = await snapshot(source);
     const began = performance.now();

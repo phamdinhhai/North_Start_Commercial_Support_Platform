@@ -1,3 +1,5 @@
-# Preserve bytes for SHA-256-locked evaluation data on any checkout.
-/eval02-locked-corpus.json -text
-/eval04-independent-corpus.json -text
+# Enforce canonical LF bytes for SHA-256-locked evaluation corpora across Windows and Linux.
+/eval02-locked-corpus.json text eol=lf
+/eval04-independent-corpus.json text eol=lf
+/eval02-locked-corpus.sha256 text eol=lf
+/eval04-independent-corpus.sha256 text eol=lf

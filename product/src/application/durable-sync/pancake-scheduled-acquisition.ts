@@ -84,7 +84,7 @@ export function createPancakeScheduledAcquisition<Observation = never, PancakeOb
         const { streamId, cadenceMs, rescanCompleted } = job;
         let status: string;
         try {
-          const recurring = { maxPages: 1, maxItems: 100, minIntervalMs: cadenceMs, rescanCompleted };
+          const recurring = { maxPages: 1, maxItems: 100, minIntervalMs: cadenceMs, rescanCompleted, signal };
           const outcome = 'tiktokAds' in job
             ? await runTikTokAdsRecurringSync(job, owner, {
               ...recurring, requestTimeoutMs: 5_000, leaseMs: 12_000, maxElapsedMs: 6_000,
@@ -98,12 +98,12 @@ export function createPancakeScheduledAcquisition<Observation = never, PancakeOb
               ...recurring, requestTimeoutMs: 5_000, leaseMs: 12_000, maxElapsedMs: 6_000,
             }, job.googleAds.ports)
             : 'metaLead' in job ? await runManaged(job.streamId, job.cadenceMs, true,
-            job.metaLead, job.metaLead.request, job.metaLead.store, owner, 'meta-page')
+            job.metaLead, job.metaLead.request, job.metaLead.store, owner, 'meta-page', signal)
             : 'pancakeTechnical' in job ? await runManaged(job.streamId, job.cadenceMs, true,
-              job.pancakeTechnical, job.pancakeTechnical.request, job.pancakeTechnical.store, owner, 'pancake')
+              job.pancakeTechnical, job.pancakeTechnical.request, job.pancakeTechnical.store, owner, 'pancake', signal)
             : 'managed' in job
             ? await runManaged(job.streamId, job.cadenceMs, job.rescanCompleted,
-              job.managed, job.request, ports!.managedCheckpointStore!(job.managed.actorId), owner, 'pancake')
+              job.managed, job.request, ports!.managedCheckpointStore!(job.managed.actorId), owner, 'pancake', signal)
             : await runPancakeSyntheticSync(job.principal, owner, {
               ...recurring, requestTimeoutMs: 2_000, leaseMs: 10_000, maxElapsedMs: 3_000,
             }, ports!, job.request, streamId);
@@ -127,7 +127,7 @@ export function createPancakeScheduledAcquisition<Observation = never, PancakeOb
 
 async function runManaged<Observation>(streamId: string, cadenceMs: number, rescanCompleted: boolean | undefined,
   { workspaceId, connectionId, pageId }: { workspaceId: string; connectionId: string; pageId: string },
-  request: DurablePageRequest, store: SyncCheckpointStore<Observation>, owner: string, provider: 'pancake' | 'meta-page') {
+  request: DurablePageRequest, store: SyncCheckpointStore<Observation>, owner: string, provider: 'pancake' | 'meta-page', signal?: AbortSignal) {
   const stream = await store.getStream(workspaceId, streamId);
   if (!stream || stream.workspaceId !== workspaceId || stream.connectionId !== connectionId ||
       stream.provider !== provider || stream.accountId !== pageId) {
@@ -136,7 +136,7 @@ async function runManaged<Observation>(streamId: string, cadenceMs: number, resc
   if (stream.completed && !rescanCompleted) return { status: 'complete' };
   return runDurableOfflineSync({ connectionId, provider, accountId: pageId, mode: 'offline-synthetic' },
     workspaceId, streamId, owner, { maxPages: 1, maxItems: 100, requestTimeoutMs: 5_000, leaseMs: 12_000,
-      maxElapsedMs: 6_000, minIntervalMs: cadenceMs, rescanCompleted,
+      maxElapsedMs: 6_000, minIntervalMs: cadenceMs, rescanCompleted, signal,
       // Request resolves and refreshes the managed grant under the due lease and the request deadline.
       authorizeFetch: async () => {},
     }, request, store);

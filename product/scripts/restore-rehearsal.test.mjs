@@ -396,6 +396,7 @@ describe('restore-rehearsal Wave 3–7 schema coverage (GR08-F03)', () => {
       'connector_sync_checkpoint',
       'workspace_invitation',
       'pos_order_observation',
+      'copilot_thread_history',
     ];
     for (const table of expectedExplicit) {
       assert.ok(RESTORE_TABLES.includes(table), `Missing ${table} in RESTORE_TABLES`);

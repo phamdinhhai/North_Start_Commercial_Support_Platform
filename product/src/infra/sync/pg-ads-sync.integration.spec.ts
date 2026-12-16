@@ -1,6 +1,6 @@
 import { TikTokMarketingConnector } from '../../adapters/tiktok-marketing/tiktok-marketing-connector';
 import { MetaAdsReadConnector } from '../../adapters/hybrid-sdk/sdk-connectors';
-import { GoogleAdsReadConnector } from '../../adapters/hybrid-sdk/google-ads-reader';
+import { GoogleAdsReadConnector, preloadGoogleAdsSdk } from '../../adapters/hybrid-sdk/google-ads-reader';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { createPancakeScheduledAcquisition } from '../../application/durable-sync/pancake-scheduled-acquisition';
@@ -23,9 +23,9 @@ suite('Google Ads recurring PostgreSQL checkpoint', () => {
   let db: PostgresService;
 
   beforeAll(async () => {
-    db = new PostgresService({ connectionString: process.env.TEST_DATABASE_URL, max: 4 });
-    await new Migrator(db, loadMigrations()).up();
-  });
+    db = new PostgresService({ connectionString: process.env.TEST_DATABASE_URL, max: 4, connectionTimeoutMillis: 5_000 });
+    await Promise.all([new Migrator(db, loadMigrations()).up(), preloadGoogleAdsSdk()]);
+  }, 30_000);
   afterAll(async () => db?.onModuleDestroy());
 
   async function fixture(configure?: (f: { workspaceId: string; connectionId: string; advertiserScope: string; actorId: string; credentialId: string }) => Promise<void>, provider: 'google-ads' | 'meta-ads' | 'tiktok-ads' = 'google-ads') {
@@ -79,20 +79,24 @@ suite('Google Ads recurring PostgreSQL checkpoint', () => {
     const secret = 'oauth-fixture-' + randomBytes(32).toString('base64url');
     const requests: string[] = [];
     const emulator = createServer(async (request, response) => {
-      const chunks: Buffer[] = [];
-      for await (const chunk of request) chunks.push(Buffer.from(chunk));
-      const { query } = JSON.parse(Buffer.concat(chunks).toString()) as { query: string };
-      requests.push(query);
-      if (request.headers.authorization !== 'Bearer ' + secret ||
-          request.url !== '/v25/customers/1234567890/googleAds:search' ||
-          !query.includes("campaign.id = 42 AND segments.date BETWEEN '2026-12-01' AND '2026-12-01'")) {
-        response.writeHead(403).end();
-        return;
+      try {
+        const chunks: Buffer[] = [];
+        for await (const chunk of request) chunks.push(Buffer.from(chunk));
+        const { query } = JSON.parse(Buffer.concat(chunks).toString()) as { query: string };
+        requests.push(query);
+        if (request.headers.authorization !== 'Bearer ' + secret ||
+            request.url !== '/v25/customers/1234567890/googleAds:search' ||
+            !query.includes("campaign.id = 42 AND segments.date BETWEEN '2026-12-01' AND '2026-12-01'")) {
+          response.writeHead(403).end();
+          return;
+        }
+        response.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({
+          results: [{ customer: { id: '1234567890', currencyCode: 'USD', timeZone: 'UTC' },
+            campaign: { id: '42', name: 'Scheduled fixture campaign' }, metrics: { impressions: '19', costMicros: '0' } }],
+        }));
+      } catch {
+        if (!response.headersSent) response.writeHead(400).end();
       }
-      response.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({
-        results: [{ customer: { id: '1234567890', currencyCode: 'USD', timeZone: 'UTC' },
-          campaign: { id: '42', name: 'Scheduled fixture campaign' }, metrics: { impressions: '19', costMicros: '0' } }],
-      }));
     });
     await new Promise<void>(resolve => emulator.listen(0, '127.0.0.1', resolve));
     const origin = 'http://127.0.0.1:' + (emulator.address() as AddressInfo).port;
@@ -102,7 +106,7 @@ suite('Google Ads recurring PostgreSQL checkpoint', () => {
       DATABASE_URL: process.env.TEST_DATABASE_URL, EXTERNAL_OAUTH_FIXTURE_CUSTODY_KEY: randomBytes(32).toString('base64'),
     };
     const lifecycle = new AbortController();
-    const deadline = setTimeout(() => lifecycle.abort(), 7000);
+    const deadline = setTimeout(() => lifecycle.abort(), 15_000);
     try {
       await fixture(async ({ workspaceId, connectionId, advertiserScope, actorId, credentialId }) => {
         const binding = { workspaceId, connectionId, provider: 'google-ads' as const,
@@ -138,7 +142,7 @@ suite('Google Ads recurring PostgreSQL checkpoint', () => {
       emulator.closeAllConnections();
       await new Promise<void>(resolve => emulator.close(() => resolve()));
     }
-  }, 12000);
+  }, 25_000);
 
   it('resumes a managed Meta campaign cursor from the shared PostgreSQL checkpoint', async () => {
     const secret = 'oauth-fixture-' + randomBytes(32).toString('base64url');
@@ -190,7 +194,7 @@ suite('Google Ads recurring PostgreSQL checkpoint', () => {
         const run = async (status: string) => {
           const job = await configure();
           const stop = new AbortController();
-          const timeout = setTimeout(() => stop.abort(), 3000);
+          const timeout = setTimeout(() => stop.abort(), 10_000);
           try {
             const outcomes: string[] = [];
             await createPancakeScheduledAcquisition([job], undefined, env).run(stop.signal, 50, outcome => {

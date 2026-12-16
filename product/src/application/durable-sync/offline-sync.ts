@@ -1,7 +1,7 @@
 import type {OfflineConnection,TransportResponse} from '../../ports/provider-transport';
 import type {DurablePageRequest,SyncCheckpointStore,SyncLease,SyncPage,SyncFailure} from '../../ports/durable-sync';
 import {SourceIntegrationError} from '../../ports/source-observation';
-export interface DurableSyncOptions {readonly maxPages:number;readonly maxItems:number;readonly requestTimeoutMs:number;readonly leaseMs:number;readonly maxElapsedMs?:number;readonly maxFailures?:number;readonly authorizeFetch:()=>Promise<void>;readonly minIntervalMs?:number;readonly rescanCompleted?:boolean;}
+export interface DurableSyncOptions {readonly maxPages:number;readonly maxItems:number;readonly requestTimeoutMs:number;readonly leaseMs:number;readonly maxElapsedMs?:number;readonly maxFailures?:number;readonly authorizeFetch:()=>Promise<void>;readonly minIntervalMs?:number;readonly rescanCompleted?:boolean;readonly signal?:AbortSignal;}
 const invalid=()=>{throw new SourceIntegrationError('INPUT_INVALID',400);};
 const nextRetry=(retryAfter:string|undefined,count:number)=>{
  let ms=retryAfter!==undefined&&/^\d+$/.test(retryAfter)?Number(retryAfter)*1000:NaN;
@@ -32,12 +32,14 @@ export async function runDurableOfflineSync<Observation>(connection:OfflineConne
  try {
   if(lease.stream.workspaceId!==workspaceId||lease.stream.connectionId!==connection.connectionId||lease.stream.provider!==connection.provider||lease.stream.accountId!==connection.accountId)throw new SourceIntegrationError('SYNC_CONNECTION_BINDING_INVALID',403);
   const authorizeFetch=async()=>{try{await options.authorizeFetch();}catch{throw new SourceIntegrationError('CREDENTIAL_REVOKED',403);}};
-  await authorizeFetch();
   while(pages<options.maxPages&&(!lease.stream.completed||options.rescanCompleted)){
+   if(options.signal?.aborted)return {status:'bounded',cursor,pages,items};
    const remaining=maxElapsed-(Date.now()-started);if(remaining<=0)return {status:'bounded',cursor,pages,items};
    await authorizeFetch();
+   if(options.signal?.aborted)return {status:'bounded',cursor,pages,items};
    const requestRemaining=maxElapsed-(Date.now()-started);if(requestRemaining<=0)return {status:'bounded',cursor,pages,items};
-   const response=await requestWithDeadline(request,cursor,Math.min(requestRemaining,options.requestTimeoutMs),lease);
+   const response=await requestWithDeadline(request,cursor,Math.min(requestRemaining,options.requestTimeoutMs),lease,options.signal);
+   if(options.signal?.aborted)return {status:'bounded',cursor,pages,items};
    if(response.status==='timeout')return await fail('TIMEOUT','timeout');
    if(response.status==='rate-limited')return await fail('RATE_LIMITED','rate-limited',response.retryAfter);
    if(response.status!=='page')return await fail('TIMEOUT','provider-error');
@@ -71,11 +73,13 @@ export async function runDurableOfflineSync<Observation>(connection:OfflineConne
   return await fail('DATABASE_UNAVAILABLE','persistence-failed');
  }finally{await store.releaseLease(workspaceId,streamId,token);}
 }
-async function requestWithDeadline(request:DurablePageRequest,cursor:string|null,ms:number,lease:SyncLease){
+async function requestWithDeadline(request:DurablePageRequest,cursor:string|null,ms:number,lease:SyncLease,parentSignal?:AbortSignal){
  const controller=new AbortController();let timer:ReturnType<typeof setTimeout>|undefined;
+ const onParentAbort=()=>controller.abort();
+ if(parentSignal){if(parentSignal.aborted)return {status:'timeout'} as const;parentSignal.addEventListener('abort',onParentAbort,{once:true});}
  try{return await Promise.race([Promise.resolve().then(()=>request(cursor,controller.signal,lease)).catch(error=>{
   if(error instanceof SourceIntegrationError && (error.code==='SYNC_CREDENTIAL_CHANGED'||error.code==='CREDENTIAL_REVOKED'))throw error;
   return {status:'provider-error'} as const;
  }),new Promise<TransportResponse>(resolve=>{timer=setTimeout(()=>{controller.abort();resolve({status:'timeout'});},ms);})]);}
- finally{if(timer!==undefined)clearTimeout(timer);}
+ finally{if(timer!==undefined)clearTimeout(timer);parentSignal?.removeEventListener('abort',onParentAbort);}
 }

@@ -151,27 +151,40 @@ export class UniversalCopilotService {
     return { ...response, threadId: thread.threadId, turnNumber };
   }
 
+  private async requireActiveMembershipGrant(auth: AuthContext): Promise<string> {
+    const grantId = await this.threads.begin(auth);
+    if (!grantId) throw new DurableAgentRuntimeError('FORBIDDEN', 403, 'Copilot membership is no longer active');
+    return grantId;
+  }
+
   async listThreads(actor: AuthContext | null): Promise<readonly CopilotThreadSummary[]> {
     const auth = this.authorizeActor(actor);
+    await this.requireActiveMembershipGrant(auth);
     return (await this.threads.list(auth)).map(thread => this.toSummary(thread));
   }
 
   async getThread(actor: AuthContext | null, threadId: string): Promise<CopilotThreadDetail> {
-    const thread = await this.resolveOwnedThread(this.authorizeActor(actor), threadId);
+    const auth = this.authorizeActor(actor);
+    await this.requireActiveMembershipGrant(auth);
+    const thread = await this.resolveOwnedThread(auth, threadId);
     return { ...this.toSummary(thread), turns: thread.turns };
   }
 
   async archiveThread(actor: AuthContext | null, threadId: string, archived: boolean): Promise<{ archived: boolean }> {
+    const auth = this.authorizeActor(actor);
+    await this.requireActiveMembershipGrant(auth);
     this.validateThreadId(threadId);
-    if (!await this.threads.archive(this.authorizeActor(actor), threadId, archived)) {
+    if (!await this.threads.archive(auth, threadId, archived)) {
       throw new DurableAgentRuntimeError('NOT_FOUND', 404, 'Copilot thread not found');
     }
     return { archived };
   }
 
   async deleteThread(actor: AuthContext | null, threadId: string): Promise<{ deleted: true }> {
+    const auth = this.authorizeActor(actor);
+    await this.requireActiveMembershipGrant(auth);
     this.validateThreadId(threadId);
-    if (!await this.threads.delete(this.authorizeActor(actor), threadId)) {
+    if (!await this.threads.delete(auth, threadId)) {
       throw new DurableAgentRuntimeError('NOT_FOUND', 404, 'Copilot thread not found');
     }
     return { deleted: true };
@@ -296,11 +309,21 @@ export class UniversalCopilotService {
     }
 
     const adsContext = route === '/ads' || thread.turns.at(-1)?.intent === 'ads_marketing_summary';
-    const costFollowup = /\bchi\s+phi\b/.test(folded) && !/\b(khoa|hoc|jlpt|kaiwa|san pham)\b/.test(folded);
-    if (isAdsReportTopic(question) || (adsContext && costFollowup)) {
-      const previousRange = costFollowup ? thread.turns.at(-1)?.adsDateRange : undefined;
+    const adsFollowup = /\b(chi\s+phi|luot\s+nhap|clicks?|ctr|impressions?|hien\s+thi|meta|tiktok|google|chien\s+dich|so\s+sanh)\b/.test(folded)
+      && !/\b(khoa|hoc|jlpt|kaiwa|san pham)\b/.test(folded);
+    if (isAdsReportTopic(question) || (adsContext && adsFollowup)) {
+      const previousRange = adsContext ? thread.turns.at(-1)?.adsDateRange : undefined;
+      const mentionedProviders = [
+        /\bmeta\b|\bfacebook\b/.test(folded) ? 'meta-ads' : null,
+        /\btiktok\b/.test(folded) ? 'tiktok-ads' : null,
+        /\bgoogle\b/.test(folded) ? 'google-ads' : null,
+      ].filter((p): p is 'meta-ads' | 'tiktok-ads' | 'google-ads' => p !== null);
+      const singleProvider = mentionedProviders.length === 1 ? mentionedProviders[0] : undefined;
       const skillRes = await this.skillRunner.executeSkill(auth, 'report_explain', {
-        ...previousRange, topic: question, surfaceRoute: '/ads',
+        ...previousRange,
+        ...(singleProvider ? { provider: singleProvider } : {}),
+        topic: question,
+        surfaceRoute: '/ads',
       });
       return this.fromSkill(auth, grantId, thread, question, skillRes, {
         status: responseStatus, intent: 'ads_marketing_summary',

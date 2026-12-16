@@ -27,11 +27,42 @@ export interface AdsReportingStore {
   list(workspaceId: string, options?: AdsReportingFilters): Promise<readonly AdsReportingProjection[]>;
 }
 
+export type AdsSummaryMetric = number | 'UNKNOWN';
+
+export interface AdsSummaryBucket {
+  provider: string;
+  currency: string;
+  units: string;
+  timezone: string;
+  queryShape: string;
+  level: string;
+  period: string;
+  rows: number;
+  impressions: AdsSummaryMetric;
+  clicks: AdsSummaryMetric;
+  spend: AdsSummaryMetric;
+  ambiguousRows?: number;
+}
+
+export interface AdsObservationSummary {
+  readonly scope: 'full' | 'bounded_partial';
+  readonly summaryCoverage: 'complete' | 'bounded_partial';
+  readonly truncated: boolean;
+  readonly scannedRows: number;
+  readonly totalRows: number;
+  readonly buckets: readonly AdsSummaryBucket[];
+  readonly dailyBuckets: readonly (AdsSummaryBucket & { readonly date: string })[];
+  readonly latestObservedAt: string | null;
+  readonly accounts: readonly { readonly id: string; readonly provider: string }[];
+  readonly completeness: 'UNKNOWN';
+}
+
 export interface AdsReportingPageStore {
   listPage(workspaceId: string, options: AdsReportingFilters & {
     readonly limit: number;
     readonly after?: string;
   }): Promise<{ readonly items: readonly AdsReportingProjection[]; readonly nextCursor: string | null }>;
+  summarize?(workspaceId: string, options: AdsReportingFilters): Promise<AdsObservationSummary>;
 }
 
 export interface AdsReportingFilters {

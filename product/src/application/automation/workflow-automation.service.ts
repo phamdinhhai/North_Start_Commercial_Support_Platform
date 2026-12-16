@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { AuthContext, AuthRole } from '../../ports/auth';
 import {
+  computeDryRunImpact,
   deduplicateFindings,
   type WorkflowEvaluationRunRecord,
   type WorkflowWorkspaceRulesView,
@@ -328,6 +329,7 @@ export class WorkflowAutomationService {
         findingsCount: findings.length,
         startedAt: startedAtIso,
         completedAt: completedAtIso,
+        dryRunImpact: computeDryRunImpact(findings),
         findings: Object.freeze(
           findings.map((draft) =>
             Object.freeze({

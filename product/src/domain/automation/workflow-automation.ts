@@ -147,6 +147,14 @@ export interface WorkflowFindingRecord extends WorkflowFindingDraft {
   readonly createdAt: string;
 }
 
+export interface WorkflowDryRunImpact {
+  readonly matchedLeadsCount: number;
+  readonly existingOpenWorkItemsCount: number;
+  readonly newActionableFindingsCount: number;
+  readonly sideEffectsCount: 0;
+  readonly sideEffectsBlocked: true;
+}
+
 export interface WorkflowEvaluationRunRecord {
   readonly runId: string;
   readonly workspaceId: string;
@@ -158,6 +166,23 @@ export interface WorkflowEvaluationRunRecord {
   readonly startedAt: string;
   readonly completedAt: string;
   readonly findings: readonly WorkflowFindingRecord[];
+  readonly dryRunImpact?: WorkflowDryRunImpact;
+}
+
+export function computeDryRunImpact(findings: readonly WorkflowFindingDraft[]): WorkflowDryRunImpact {
+  const leadIds = new Set<string>();
+  let existingWorkItems = 0;
+  for (const f of findings) {
+    if (f.targetEntityType === 'lead') leadIds.add(f.targetEntityId);
+    if (f.targetEntityType === 'work_item') existingWorkItems += 1;
+  }
+  return Object.freeze({
+    matchedLeadsCount: leadIds.size,
+    existingOpenWorkItemsCount: existingWorkItems,
+    newActionableFindingsCount: findings.length,
+    sideEffectsCount: 0 as const,
+    sideEffectsBlocked: true as const,
+  });
 }
 
 export function isWorkflowRuleKey(value: unknown): value is WorkflowRuleKey {

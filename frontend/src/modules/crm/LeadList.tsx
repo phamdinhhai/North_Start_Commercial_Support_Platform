@@ -431,7 +431,7 @@ export function LeadList() {
   return (
     <div className="space-y-4">
       <PageHeader
-        title="Khách hàng tiềm năng"
+        title="Khách tiềm năng"
         description="Danh sách nghiệp vụ theo phạm vi phân quyền · Chế độ xem cá nhân và phân giao có kiểm toán."
         actions={
           canCreate && (

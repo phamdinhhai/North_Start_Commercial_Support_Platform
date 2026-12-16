@@ -108,7 +108,7 @@ export async function assertManagedAdsRows(page, fixture) {
 }
 
 export async function assertAdsAvailabilityStates(page, url) {
-  const reporting = '**/v1/ads/reporting';
+  const reporting = '**/v1/ads/reporting*';
   let release;
   const held = new Promise(resolve => { release = resolve; });
   const holdReporting = async route => { await held; await route.continue(); };

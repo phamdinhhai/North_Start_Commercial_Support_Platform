@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import { PostgresService, type SqlExecutor } from './postgres.service';
-import type { AdsReportingFilters, AdsReportingObservation, AdsReportingObservationInput, AdsReportingPageStore, AdsReportingStore } from '../../ports/ads-reporting';
+import type { AdsObservationSummary, AdsReportingFilters, AdsReportingObservation, AdsReportingObservationInput, AdsReportingPageStore, AdsReportingStore, AdsSummaryBucket } from '../../ports/ads-reporting';
 
 function reportingDay(value: unknown): string {
   if (!(value instanceof Date)) return String(value);
@@ -257,7 +257,7 @@ export class PgAdsReportingStore implements AdsReportingStore, AdsReportingPageS
     return (await this.listPage(workspaceId, { ...options, limit: 100 })).items;
   }
 
-  async listPage(workspaceId: string, options: AdsReportingFilters & { readonly limit: number; readonly after?: string }) {
+  private buildWhereClause(workspaceId: string, options: AdsReportingFilters & { readonly after?: string }) {
     const values: unknown[] = [workspaceId];
     const filters = ['o.workspace_id=$1'];
     if (options.provider) { values.push(options.provider); filters.push(`o.provider=$${values.length}`); }
@@ -276,11 +276,16 @@ export class PgAdsReportingStore implements AdsReportingStore, AdsReportingPageS
         WHERE cursor_row.workspace_id=$1 AND cursor_row.id=$${values.length}::uuid
       )`);
     }
+    return { values, whereSql: filters.join(' AND ') };
+  }
+
+  async listPage(workspaceId: string, options: AdsReportingFilters & { readonly limit: number; readonly after?: string }) {
+    const { values, whereSql } = this.buildWhereClause(workspaceId, options);
     values.push(options.limit + 1);
     const result = await this.db.query<Record<string, unknown>>(`SELECT o.*,COALESCE(r.metrics,o.metrics) AS latest_metrics,
       COALESCE(r.revision,0)::int AS revision FROM ads_reporting_observation o
       LEFT JOIN LATERAL (SELECT metrics,revision FROM ads_reporting_metric_revision WHERE observation_id=o.id ORDER BY revision DESC LIMIT 1) r ON true
-      WHERE ${filters.join(' AND ')} ORDER BY o.period_start DESC,o.observed_at DESC,o.id DESC LIMIT $${values.length}`, values);
+      WHERE ${whereSql} ORDER BY o.period_start DESC,o.observed_at DESC,o.id DESC LIMIT $${values.length}`, values);
     const items = result.rows.slice(0, options.limit).map(row => ({
       id: String(row.id), workspaceId: String(row.workspace_id), connectionId: String(row.connection_id), provider: row.provider as AdsReportingObservationInput['provider'],
       credentialVersion: Number(row.credential_version), nativeResourceId: String(row.native_resource_id), advertiserScope: String(row.advertiser_scope), periodStart: reportingDay(row.period_start), periodEnd: reportingDay(row.period_end), accountTimezone: String(row.account_timezone), currency: String(row.currency), units: String(row.units), queryShape: String(row.query_shape), dimensions: row.dimensions as Record<string, unknown>, metrics: row.metrics as Record<string, unknown>, contextDigest: row.context_digest as Record<string, unknown>, completeness: row.completeness as AdsReportingObservationInput['completeness'], observedAt: new Date(String(row.observed_at)).toISOString(), latestMetrics: row.latest_metrics as Record<string, unknown>, revision: Number(row.revision), freshness: 'current' as const,
@@ -288,6 +293,131 @@ export class PgAdsReportingStore implements AdsReportingStore, AdsReportingPageS
     return {
       items,
       nextCursor: result.rows.length > options.limit ? items[items.length - 1].id : null,
+    };
+  }
+
+  async summarize(workspaceId: string, options: AdsReportingFilters): Promise<AdsObservationSummary> {
+    const { values, whereSql } = this.buildWhereClause(workspaceId, options);
+    const numRe = `'^[[:space:]]*[0-9]+(\\.[0-9]+)?[[:space:]]*$'`;
+    const sql = `
+      WITH scoped AS (
+        SELECT
+          o.provider,
+          COALESCE(NULLIF(UPPER(BTRIM(o.currency)), ''), 'UNKNOWN') AS currency,
+          o.units,
+          o.account_timezone AS timezone,
+          o.query_shape,
+          COALESCE(NULLIF(o.dimensions->>'entityLevel', ''), 'source') AS entity_level,
+          CASE WHEN o.period_start = o.period_end THEN 'daily'
+               ELSE to_char(o.period_start, 'YYYY-MM-DD') || '/' || to_char(o.period_end, 'YYYY-MM-DD') END AS period_label,
+          to_char(o.period_start, 'YYYY-MM-DD') AS period_start_str,
+          o.period_start,
+          o.period_end,
+          o.advertiser_scope,
+          o.native_resource_id,
+          o.observed_at,
+          COALESCE(r.metrics, o.metrics) AS lm
+        FROM ads_reporting_observation o
+        LEFT JOIN LATERAL (
+          SELECT metrics FROM ads_reporting_metric_revision
+          WHERE observation_id = o.id ORDER BY revision DESC LIMIT 1
+        ) r ON true
+        WHERE ${whereSql}
+      ),
+      parsed AS (
+        SELECT
+          s.*,
+          COUNT(*) OVER (
+            PARTITION BY s.provider, s.currency, s.units, s.timezone, s.query_shape,
+              s.entity_level, s.period_label, s.advertiser_scope, s.native_resource_id, s.period_start, s.period_end
+          ) > 1 AS is_ambiguous,
+          CASE WHEN (s.lm->>'impressions') ~ ${numRe} THEN (s.lm->>'impressions')::numeric ELSE NULL END AS imp_val,
+          CASE WHEN (s.lm->>'clicks') ~ ${numRe} THEN (s.lm->>'clicks')::numeric ELSE NULL END AS clk_val,
+          CASE
+            WHEN s.currency = 'UNKNOWN' THEN NULL
+            WHEN s.lm ? 'spend' AND s.units <> 'micros' AND (s.lm->>'spend') ~ ${numRe} THEN (s.lm->>'spend')::numeric
+            WHEN COALESCE(s.lm->>'costMicros', s.lm->>'cost_micros') ~ ${numRe} THEN COALESCE(s.lm->>'costMicros', s.lm->>'cost_micros')::numeric / 1000000.0
+            ELSE NULL
+          END AS spend_val
+        FROM scoped s
+      ),
+      bucket_agg AS (
+        SELECT
+          provider, currency, units, timezone, query_shape, entity_level, period_label,
+          COUNT(*)::int AS rows,
+          COUNT(*) FILTER (WHERE is_ambiguous)::int AS ambiguous_rows,
+          CASE WHEN BOOL_OR(is_ambiguous OR imp_val IS NULL) THEN NULL ELSE SUM(imp_val) END AS impressions,
+          CASE WHEN BOOL_OR(is_ambiguous OR clk_val IS NULL) THEN NULL ELSE SUM(clk_val) END AS clicks,
+          CASE WHEN BOOL_OR(is_ambiguous OR spend_val IS NULL) THEN NULL ELSE SUM(spend_val) END AS spend
+        FROM parsed
+        GROUP BY provider, currency, units, timezone, query_shape, entity_level, period_label
+        ORDER BY provider, currency, timezone, query_shape, entity_level, period_label
+      ),
+      daily_agg AS (
+        SELECT
+          period_start_str AS date,
+          provider, currency, units, timezone, query_shape, entity_level, period_label,
+          COUNT(*)::int AS rows,
+          COUNT(*) FILTER (WHERE is_ambiguous)::int AS ambiguous_rows,
+          CASE WHEN BOOL_OR(is_ambiguous OR imp_val IS NULL) THEN NULL ELSE SUM(imp_val) END AS impressions,
+          CASE WHEN BOOL_OR(is_ambiguous OR clk_val IS NULL) THEN NULL ELSE SUM(clk_val) END AS clicks,
+          CASE WHEN BOOL_OR(is_ambiguous OR spend_val IS NULL) THEN NULL ELSE SUM(spend_val) END AS spend
+        FROM parsed
+        WHERE period_label = 'daily'
+        GROUP BY period_start_str, provider, currency, units, timezone, query_shape, entity_level, period_label
+        ORDER BY period_start_str, provider, currency
+      ),
+      acct_agg AS (
+        SELECT DISTINCT provider, advertiser_scope AS id FROM parsed ORDER BY provider, advertiser_scope
+      )
+      SELECT
+        (SELECT COUNT(*)::int FROM parsed) AS total_rows,
+        (SELECT MAX(observed_at) FROM parsed) AS latest_observed_at,
+        COALESCE((SELECT json_agg(row_to_json(b)) FROM bucket_agg b), '[]'::json) AS buckets,
+        COALESCE((SELECT json_agg(row_to_json(d)) FROM daily_agg d), '[]'::json) AS daily_buckets,
+        COALESCE((SELECT json_agg(row_to_json(a)) FROM acct_agg a), '[]'::json) AS accounts`;
+    const res = await this.db.query<Record<string, unknown>>(sql, values);
+    const row = res.rows[0] ?? {};
+    const toMetric = (v: unknown): number | 'UNKNOWN' => {
+      if (v === null || v === undefined) return 'UNKNOWN';
+      const n = Number(v);
+      return Number.isFinite(n) && n >= 0 ? n : 'UNKNOWN';
+    };
+    const mapBucket = (b: Record<string, unknown>): AdsSummaryBucket => ({
+      provider: String(b.provider),
+      currency: String(b.currency),
+      units: String(b.units),
+      timezone: String(b.timezone),
+      queryShape: String(b.query_shape),
+      level: String(b.entity_level),
+      period: String(b.period_label),
+      rows: Number(b.rows ?? 0),
+      ambiguousRows: Number(b.ambiguous_rows ?? 0),
+      impressions: toMetric(b.impressions),
+      clicks: toMetric(b.clicks),
+      spend: toMetric(b.spend),
+    });
+    const totalRows = Number(row.total_rows ?? 0);
+    const buckets = ((row.buckets as Record<string, unknown>[]) ?? []).map(mapBucket);
+    const dailyBuckets = ((row.daily_buckets as Record<string, unknown>[]) ?? []).map(d => ({
+      date: String(d.date),
+      ...mapBucket(d),
+    }));
+    const accounts = ((row.accounts as Array<{ id: string; provider: string }>) ?? []).map(a => ({
+      id: String(a.id),
+      provider: String(a.provider),
+    }));
+    return {
+      scope: 'full',
+      summaryCoverage: 'complete',
+      truncated: false,
+      scannedRows: totalRows,
+      totalRows,
+      buckets,
+      dailyBuckets,
+      latestObservedAt: row.latest_observed_at ? new Date(String(row.latest_observed_at)).toISOString() : null,
+      accounts,
+      completeness: 'UNKNOWN',
     };
   }
 }

@@ -21,7 +21,7 @@ import {
   type EvidenceSufficiencyStatus,
 } from './evidence-sufficiency-gate';
 import { validateGeneratedOutput } from './output-claim-validator';
-import { safeEvidenceExcerpt } from './safe-evidence-excerpt';
+import { safeEvidenceExcerpt, sanitizeUntrustedExcerpt } from './safe-evidence-excerpt';
 
 export interface CommercialSkillCitation {
   readonly sourceId: string; readonly title: string; readonly excerpt: string; readonly href: string;
@@ -188,12 +188,13 @@ export class CommercialSkillRunnerService {
     const customer = utterances.filter((u) => u.speaker === 'customer').length;
     const staff = utterances.filter((u) => u.speaker === 'staff').length;
     const latest = [...utterances].reverse().find((u) => u.speaker === 'customer') ?? utterances[utterances.length - 1];
-    const summary = `Tóm tắt ${utterances.length} lượt trao đổi (${customer} khách hàng, ${staff} tư vấn viên). Nội dung gần nhất: "${latest.text.slice(0, 180)}".`;
+    const safeLatest = sanitizeUntrustedExcerpt(latest.text, 180) || '[Nội dung đã được lọc]';
+    const summary = `Tóm tắt ${utterances.length} lượt trao đổi (${customer} khách hàng, ${staff} tư vấn viên). Nội dung gần nhất: "${safeLatest}".`;
     return {
       status: 'executed' as const, sufficiencyStatus: 'SUFFICIENT_APPROVED' as const, summary,
-      artifact: { messageCount: utterances.length, customerCount: customer, staffCount: staff, latestUtterance: latest.text.slice(0, 240) },
+      artifact: { messageCount: utterances.length, customerCount: customer, staffCount: staff, latestUtterance: sanitizeUntrustedExcerpt(latest.text, 240) },
       citations: utterances.filter((u) => u.receiptId).slice(0, 3).map((u) => ({
-        sourceId: `receipt:${u.receiptId}`, title: `Receipt ${u.receiptId}`, excerpt: u.text.slice(0, 160), href: '/inbox',
+        sourceId: `receipt:${u.receiptId}`, title: `Receipt ${u.receiptId}`, excerpt: sanitizeUntrustedExcerpt(u.text, 160), href: '/inbox',
       })),
     };
   }
@@ -282,10 +283,15 @@ export class CommercialSkillRunnerService {
     if (query.length < 2) throw new DurableAgentRuntimeError('INPUT_INVALID', 400, `${skillId} requires query or question`);
     const nowMs = this.clock().getTime();
     const search = await this.deps.knowledge.search(actor, { query: query.slice(0, 256), isSynthetic: this.syntheticWorkspace, limit: 5 }).catch(() => ({ hits: [] }));
-    const rawCandidates = search.hits.map((h) => ({
-      documentId: h.documentId, revisionNumber: h.revisionNumber, title: h.title,
-      snippet: h.snippet, matchedTerms: h.matchedTerms, isSynthetic: h.isSynthetic,
-    }));
+    const rawCandidates = search.hits.map((h) => {
+      const extra = h as unknown as { approvalStatus?: string; status?: string; effectiveFrom?: string | null; effectiveUntil?: string | null };
+      return {
+        documentId: h.documentId, revisionNumber: h.revisionNumber, title: h.title,
+        snippet: h.snippet, matchedTerms: h.matchedTerms, isSynthetic: h.isSynthetic,
+        approvalStatus: extra.approvalStatus, status: extra.status,
+        effectiveFrom: extra.effectiveFrom ?? null, effectiveUntil: extra.effectiveUntil ?? null,
+      };
+    });
     const hybrid = rankHybridKnowledgeHits({ query, candidates: rawCandidates, expectedSynthetic: this.syntheticWorkspace, nowMs, limit: 4 });
     const gate = evaluateEvidenceSufficiency({
       rawQuery: query, candidates: hybrid.hits.length > 0 ? hybrid.hits.map((h) => h.candidate) : rawCandidates,

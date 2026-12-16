@@ -22,10 +22,13 @@ type QueueFilter = 'all' | 'unlinked';
 
 function providerShortLabel(provider?: string | null): string {
   switch ((provider ?? '').toLowerCase()) {
+    case 'pancake':
     case 'pancake_chat': return 'Pancake';
+    case 'meta-page':
     case 'meta_lead_ads':
-    case 'meta_ads': return 'Meta';
-    case 'tiktok_ads': return 'TikTok';
+    case 'meta_ads': return 'Meta Page';
+    case 'zalo-personal': return 'Zalo cá nhân';
+    case 'zalo-oa': return 'Zalo OA';
     default: return provider || 'Nguồn ngoài';
   }
 }
@@ -186,7 +189,7 @@ export function NativeConversationPanel() {
   }, [items, queueSearch, queueFilter, channelFilter]);
 
   const channels = [...new Set(items.map(item => item.provider))].filter(
-    provider => provider === 'pancake' || provider === 'meta-page' || provider === 'zalo-personal',
+    provider => provider === 'pancake' || provider === 'meta-page' || provider === 'zalo-personal' || provider === 'zalo-oa',
   );
   const selectedItem = filteredItems.find(i => i.canonicalId === selectedCanonicalId) ?? null;
   const contextItem = contextData?.item ?? null;
@@ -303,6 +306,8 @@ export function NativeConversationPanel() {
           )}
         </section>
 
+        {/* Active Conversation Article: Center Thread + Right Customer 360 */}
+        <article className="grid gap-4 lg:col-span-9 lg:grid-cols-9" aria-label={selectedItem?.conversationId ?? 'Chi tiết hội thoại'}>
         {/* Center Pane: Synced Read-Only Thread + AI Suggestion + Explicit Internal Note Box */}
         <section
           className="flex flex-col justify-between rounded-xl border border-border bg-card p-4 shadow-xs lg:col-span-6"
@@ -320,7 +325,10 @@ export function NativeConversationPanel() {
             <div className="space-y-4">
               <div className="flex flex-wrap items-start justify-between gap-2 border-b border-border pb-3">
                 <div>
-                  <h3 className="text-base font-semibold text-[#17233B]">{activeTitle}</h3>
+                  <h3 className="text-base font-semibold text-[#17233B]">{selectedItem.conversationId}</h3>
+                  {activeTitle !== selectedItem.conversationId && (
+                    <p className="text-xs font-medium text-[#2457D6]">{activeTitle}</p>
+                  )}
                   <p className="text-xs text-muted-foreground">
                     Hội thoại đã đồng bộ · chỉ đọc · {providerShortLabel(selectedItem.provider)} · Trang {selectedItem.pageId ?? 'UNKNOWN'}
                   </p>
@@ -357,14 +365,14 @@ export function NativeConversationPanel() {
                     )}
                   </div>
                   <p className="text-[11px] text-muted-foreground">
-                    Provenance: verification {contextData?.verification ?? selectedItem.verification ?? 'UNVERIFIED'} · completeness {contextData?.completeness ?? selectedItem.completeness ?? 'UNKNOWN'} · Customer / Sender identity: UNKNOWN (không suy diễn danh tính từ receipt)
+                    Authority {contextData?.verification ?? selectedItem.verification ?? 'UNVERIFIED'} · verification {contextData?.verification ?? selectedItem.verification ?? 'UNVERIFIED'} · completeness {contextData?.completeness ?? selectedItem.completeness ?? 'UNKNOWN'} · Customer / Sender identity: UNKNOWN (không suy diễn danh tính từ receipt)
                   </p>
                 </>
               )}
 
-              {/* Inline AI Draft Suggestion */}
+              {/* Quick Internal Draft Template (Static — non-AI) */}
               {!contextError && <AiIntelligenceBanner
-                title="AI · Gợi ý bản nháp & Bước tiếp theo"
+                title="Mẫu câu gợi ý nhanh (tĩnh)"
                 actions={
                   <div className="flex flex-wrap gap-2">
                     <Button
@@ -471,6 +479,7 @@ export function NativeConversationPanel() {
             <p className="text-xs text-muted-foreground">Chọn hội thoại để xem ngữ cảnh Khách hàng 360.</p>
           )}
         </aside>
+        </article>
       </div>
     </div>
   );

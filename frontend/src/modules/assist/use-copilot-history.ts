@@ -82,9 +82,17 @@ export function useCopilotHistory(enabled: boolean) {
       setThreads(previous => [{ ...next, turns: [] }, ...previous.filter(thread => thread.id !== id)]);
       setActive(next);
     } catch (cause) {
-      if (ticket === version.current && typeof cause === 'object' && cause && 'status' in cause &&
-          (cause.status === 401 || cause.status === 403 || cause.status === 404 || cause.status === 409)) {
-        clear();
+      if (ticket === version.current && typeof cause === 'object' && cause && 'status' in cause) {
+        if (cause.status === 401 || cause.status === 403) {
+          clear();
+          setThreads([]);
+        } else if (cause.status === 404) {
+          const staleId = active?.id;
+          clear();
+          if (staleId) setThreads(prev => prev.filter(thread => thread.id !== staleId));
+        } else if (cause.status === 409) {
+          clear();
+        }
       }
       throw cause;
     }

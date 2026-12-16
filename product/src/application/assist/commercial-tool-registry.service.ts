@@ -144,10 +144,32 @@ export class CommercialToolRegistryService implements CommercialToolRegistry {
       throw new CommercialToolError('INPUT_INVALID', 400, 'Tool input must be a JSON object');
     }
     const obj = raw as Record<string, unknown>;
+    const inspectNested = (val: unknown, depth: number): void => {
+      if (depth > 4) throw new CommercialToolError('INPUT_INVALID', 400, 'Tool parameter nesting depth exceeded');
+      if (typeof val === 'string') {
+        if (/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/.test(val)) {
+          throw new CommercialToolError('INPUT_INVALID', 400, 'Disallowed control characters in tool parameter');
+        }
+        return;
+      }
+      if (Array.isArray(val)) {
+        for (const item of val) inspectNested(item, depth + 1);
+        return;
+      }
+      if (val && typeof val === 'object') {
+        for (const k of Object.keys(val as Record<string, unknown>)) {
+          if (FORBIDDEN_INPUT_KEYS.has(k) || k === '__proto__' || k === 'constructor' || k === 'prototype') {
+            throw new CommercialToolError('INPUT_INVALID', 400, `Disallowed nested tool parameter: ${k}`);
+          }
+          inspectNested((val as Record<string, unknown>)[k], depth + 1);
+        }
+      }
+    };
     for (const key of Object.keys(obj)) {
       if (FORBIDDEN_INPUT_KEYS.has(key) || !allowedKeys.has(key)) {
         throw new CommercialToolError('INPUT_INVALID', 400, `Disallowed or unknown tool parameter: ${key}`);
       }
+      inspectNested(obj[key], 1);
     }
     return obj;
   }

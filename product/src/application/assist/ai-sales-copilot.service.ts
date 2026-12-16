@@ -16,7 +16,7 @@ import { DefaultInMemoryCopilotCorrectionStore, parseCorrectionPayload, tryModel
 import type { AiModelGatewayService } from './ai-model-gateway.service';
 import { evaluateEvidenceSufficiency, stripPromptInjectionClauses, type EvidenceSufficiencyStatus } from './evidence-sufficiency-gate';
 import { validateGeneratedOutput, type OutputValidationResult } from './output-claim-validator';
-import { safeEvidenceExcerpt } from './safe-evidence-excerpt';
+import { safeEvidenceExcerpt, sanitizeUntrustedExcerpt } from './safe-evidence-excerpt';
 import { getCopilotPhrasing, type CopilotPhrasingTemplate, type CopilotProfileFamily } from './copilot-phrasing';
 import {
   COURSE_RULES, PHONE_RE, detectGoal, detectLevel, detectObjections, detectSchedule, excerptOf, findSignal,
@@ -252,7 +252,7 @@ export class AiSalesCopilotService {
     const unknownCount = utterances.length - customerCount - staffCount;
     const latestCustomer = [...utterances].reverse().find((u) => u.speaker === 'customer') ?? null;
     const inquiryText = latestCustomer && stripPromptInjectionClauses(latestCustomer.text);
-    const latestCustomerInquiry = inquiryText ? excerptOf(inquiryText, 240) : null;
+    const latestCustomerInquiry = inquiryText ? sanitizeUntrustedExcerpt(inquiryText, 240) : null;
 
     // Tier 1: Perception
     const courseNeed = findSignal(utterances, 'courseInterest', (t) => matchFirst(t, COURSE_RULES));
@@ -319,7 +319,7 @@ export class AiSalesCopilotService {
           const candidateDraft = phrasing.draftIntro +
             sources.map((src, idx) => `[${idx + 1}] ${src.title}: ${src.excerpt}`).join('\n\n') +
             phrasing.draftOutro;
-          const detCheck = validateGeneratedOutput({ outputText: candidateDraft, sources, userQuery: latestCustomer.text });
+          const detCheck = validateGeneratedOutput({ outputText: [candidateDraft, summary].join('\n'), sources, userQuery: latestCustomer.text });
           outputValidation = detCheck;
           if (detCheck.passed) {
             deterministicValidated = true;

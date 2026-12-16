@@ -159,10 +159,18 @@ function fixtureFetch(baseUrl: string, customerId: string, signal?: AbortSignal)
       },
       body: await request.text(),
       redirect: 'error',
-      signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(2500)]) : AbortSignal.timeout(2500),
+      signal: signal ?? AbortSignal.timeout(5_000),
     });
     return boundedResponse(response);
   };
+}
+
+let googleAdsSdkPromise: Promise<GoogleAdsSdk> | undefined;
+
+/** Preload the OpenPromo Google Ads SDK module once per process so scheduled request deadlines measure I/O, not cold ESM loading. */
+export function preloadGoogleAdsSdk(): Promise<GoogleAdsSdk> {
+  googleAdsSdkPromise ??= import('@openpromo/google-ads').then(({ Google }) => Google);
+  return googleAdsSdkPromise;
 }
 
 /** Read one fixed-size customer-scoped Google Ads Search page from a local emulator. */
@@ -228,7 +236,7 @@ export class GoogleAdsReadConnector {
 
   private async search(query: string, pageToken?: string): Promise<unknown> {
     if (pageToken !== undefined && !cursor(pageToken)) throw new Error('GOOGLE_ADS_CURSOR_INVALID');
-    this.sdk ??= import('@openpromo/google-ads').then(({ Google }) => ({
+    this.sdk ??= preloadGoogleAdsSdk().then((Google) => ({
       Google,
       client: Google.createClient(this.clientOptions),
     }));
@@ -240,7 +248,7 @@ export class GoogleAdsReadConnector {
       });
     } catch (error) {
       if (error instanceof SyntaxError) throw new Error('GOOGLE_ADS_SCHEMA_INVALID');
-      if (error instanceof Error && error.message === 'GOOGLE_ADS_RESPONSE_TOO_LARGE') throw error;
+      if (error instanceof Error && (error.message === 'GOOGLE_ADS_RESPONSE_TOO_LARGE' || error.name === 'AbortError' || error.name === 'TimeoutError')) throw error;
       const status = error instanceof Google.Errors.GoogleAdsError ? error.httpStatus : null;
       throw new SdkReadError(status === 401 ? 'AUTH_EXPIRED' : status === 403 ? 'FORBIDDEN'
         : status === 429 ? 'RATE_LIMITED' : 'PROVIDER_UNAVAILABLE', status);

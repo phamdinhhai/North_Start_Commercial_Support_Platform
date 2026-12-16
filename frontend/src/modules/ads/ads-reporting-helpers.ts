@@ -110,9 +110,10 @@ export function listReportingAccounts(rows: readonly AdsReportingRow[]): readonl
   const seen = new Map<string, ReportingAccountOption>();
   for (const row of rows) {
     const id = resolveRowAccountKey(row);
-    if (!id || seen.has(id)) continue;
+    const key = `${row.provider}/${id}`;
+    if (!id || seen.has(key)) continue;
     const providerName = reportingProviders[row.provider] ?? row.provider;
-    seen.set(id, { id, label: `${providerName} · ${id}`, provider: row.provider });
+    seen.set(key, { id, label: `${providerName} · ${id}`, provider: row.provider });
   }
   return [...seen.values()].sort((a, b) => a.label.localeCompare(b.label, 'vi'));
 }
@@ -201,6 +202,7 @@ const ZERO_DECIMAL_CURRENCIES = new Set(['VND', 'JPY', 'KRW', 'IDR']);
 
 export function formatCurrencyAmount(amount: number, currency: string): string {
   const code = currency.trim().toUpperCase();
+  if (!code || code === 'UNKNOWN') return 'Chưa rõ tiền tệ (UNKNOWN)';
   const fractionDigits = ZERO_DECIMAL_CURRENCIES.has(code) ? 0 : 2;
   const formatted = new Intl.NumberFormat('vi-VN', {
     minimumFractionDigits: fractionDigits,

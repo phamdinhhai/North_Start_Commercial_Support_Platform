@@ -1,3 +1,4 @@
+import { loadAndVerifyLockedCorpus } from './verify-locked-corpus';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -93,11 +94,8 @@ const CONFLICT_FIXTURE_PAIRS: Record<string, readonly [readonly [string, string]
 };
 
 function loadAndVerifyCorpus(): { readonly corpus: Eval04Corpus; readonly sha256: string } {
-  const rawBytes = readFileSync(CORPUS_PATH);
-  const actualSha = createHash('sha256').update(rawBytes).digest('hex');
-  const expectedSha = readFileSync(SHA_PATH, 'utf8').trim().split(/\s+/)[0]?.toLowerCase() ?? '';
-  expect(actualSha, 'Locked EVAL-04 corpus SHA-256 mismatch').toBe(expectedSha);
-  return { corpus: JSON.parse(rawBytes.toString('utf8')) as Eval04Corpus, sha256: actualSha };
+  const verified = loadAndVerifyLockedCorpus<Eval04Corpus>(CORPUS_PATH, SHA_PATH, { label: 'EVAL-04' });
+  return { corpus: verified.corpus, sha256: verified.sha256 };
 }
 
 async function buildEval04Harness(fixtures: readonly KbFixture[]) {

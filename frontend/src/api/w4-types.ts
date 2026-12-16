@@ -264,6 +264,14 @@ export interface AutomationFinding {
   readonly createdAt: string;
 }
 
+export interface AutomationDryRunImpact {
+  readonly matchedLeadsCount: number;
+  readonly existingOpenWorkItemsCount: number;
+  readonly newActionableFindingsCount: number;
+  readonly sideEffectsCount: 0;
+  readonly sideEffectsBlocked: true;
+}
+
 export interface AutomationRunRecord {
   readonly runId: string;
   readonly workspaceId: string;
@@ -273,6 +281,7 @@ export interface AutomationRunRecord {
   readonly evaluatedRules: number;
   readonly findingsCount: number;
   readonly startedAt: string;
+  readonly dryRunImpact?: AutomationDryRunImpact;
   readonly completedAt: string;
   readonly findings: readonly AutomationFinding[];
 }

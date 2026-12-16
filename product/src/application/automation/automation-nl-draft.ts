@@ -264,7 +264,13 @@ export async function runAutomationDraftDryRun(
         updatedBy: actor.userId,
         updatedAt: nowIso,
       };
-      const findings = await store.collectFindings(actor.workspaceId, [probeRule], nowIso);
+      const rawFindings = await store.collectFindings(actor.workspaceId, [probeRule], nowIso);
+      const seenDedupKeys = new Set<string>();
+      const findings = rawFindings.filter((f) => {
+        if (seenDedupKeys.has(f.dedupKey)) return false;
+        seenDedupKeys.add(f.dedupKey);
+        return true;
+      });
       estimatedAffectedEntities = findings.length;
     }
   }

@@ -1,3 +1,4 @@
+import { loadAndVerifyLockedCorpus } from './verify-locked-corpus';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -61,11 +62,8 @@ const ACTORS: Record<ActorRole, AuthContext | null> = {
 const ADMIN: AuthContext = { workspaceId: 'ws-eval02', userId: 'qa-admin', role: 'admin', isDemo: false };
 
 function loadAndVerifyCorpus(): { readonly corpus: LockedCorpus; readonly sha256: string } {
-  const rawBytes = readFileSync(CORPUS_PATH);
-  const actualSha = createHash('sha256').update(rawBytes).digest('hex');
-  const expectedSha = readFileSync(SHA_PATH, 'utf8').trim().split(/\s+/)[0]?.toLowerCase() ?? '';
-  expect(actualSha, 'Locked EVAL-02 corpus SHA-256 mismatch').toBe(expectedSha);
-  return { corpus: JSON.parse(rawBytes.toString('utf8')) as LockedCorpus, sha256: actualSha };
+  const verified = loadAndVerifyLockedCorpus<LockedCorpus>(CORPUS_PATH, SHA_PATH, { label: 'EVAL-02' });
+  return { corpus: verified.corpus, sha256: verified.sha256 };
 }
 
 async function buildQaHarness(fixtures: readonly KbFixture[]) {

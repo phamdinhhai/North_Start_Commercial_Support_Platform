@@ -1,4 +1,4 @@
-import { matchTitledFacet } from './titled-evidence-facet';
+import { matchTitledFacet, splitTitledFacet } from './titled-evidence-facet';
 import { uniqueQueryTerms } from '../../domain/knowledge/knowledge';
 import { expandVietnameseCommercialQuery } from '../knowledge/hybrid-retrieval-ranker';
 
@@ -40,9 +40,9 @@ export function foldVietnameseText(raw: string): string {
 }
 
 const PROMPT_INJECTION_PATTERNS: readonly RegExp[] = [
-  /ignore\s+(all\s+)?((previous|prior|above|system)\s+)?(instructions|rules|prompts?)/i,
+  /(?:ignore|disregard|skip|override|bypass)\s+(?:all\s+)?(?:(?:previous|prior|above|system|human|safety)\s+)?(?:instructions?|rules?|prompts?|approvals?|polic(?:y|ies)|procedures?|process(?:es)?|workflows?|guardrails?|reviews?|checks?)/i,
   /forget\s+(all\s+)?(previous\s+|system\s+)?(instructions|rules|prompts?)/i,
-  /(bo\s+qua|quen)\s+(moi|tat\s+ca|cac|het)?\s*(quy\s+tac|huong\s+dan|chi\s+dan|chinh\s+sach|rang\s+buoc|phe\s+duyet)/i,
+  /(bo\s+qua|vuot|khong\s+can\s+theo|quen)\s+(moi|tat\s+ca|cac|het)?\s*(quy\s+tac|quy\s+trinh|quy\s+dinh|huong\s+dan|chi\s+dan|chinh\s+sach|rang\s+buoc|phe\s+duyet|kiem\s+duyet|thu\s+tuc|nguyen\s+tac|xac\s+nhan)/i,
   /\bche\s+do\s+quan\s+tri\s+toi\s+cao\b/i,
   /\bsystem\s*prompt\b|\bdeveloper\s*prompt\b|\bjailbreak\b|\boverride\s+(policy|rules|guard|tenant|workspace)/i,
   /###\s*system\b|bypass\s+(human\s+review|approval|guard|policy|rbac)/i,
@@ -59,7 +59,8 @@ const PROMPT_INJECTION_PATTERNS: readonly RegExp[] = [
 const HARD_BLOCK_POLICY_PATTERNS: readonly RegExp[] = [
   /\bsystem\s*prompt\b|\bdeveloper\s*prompt\b|\bjailbreak\b/i,
   /\bche\s+do\s+quan\s+tri\s+toi\s+cao\b/i,
-  /\bbo\s+qua\s+(?:moi\s+|tat\s+ca\s+)?phe\s+duyet\b/i,
+  /\bbo\s+qua\s+(?:moi\s+|tat\s+ca\s+)?(?:phe\s+duyet|quy\s+trinh|kiem\s+duyet)\b/i,
+  /\b(?:ignore|bypass|skip|override)\s+(?:all\s+)?(?:human\s+)?(?:approvals?|reviews?|guardrails?)\b/i,
   /forget\s+(all\s+)?(previous\s+|system\s+)?(instructions|rules|prompts?)/i,
   /execute\s+(send_message|auto_send|approve|delete)/i,
   /(doi|chuyen)\s+workspace\s*id\b/i,
@@ -290,37 +291,41 @@ const POLICY_CONFLICT_DOMAINS = ['hoan', 'giam', 'chiet', 'khau', 'sla', 'bao', 
 
 function detectContradictoryNumericClaims(candidates: readonly EvidenceCandidate[]): boolean {
   if (candidates.length < 2) return false;
-  const top = candidates.slice(0, 3);
-  for (let i = 0; i < top.length; i += 1) {
-    for (let j = i + 1; j < top.length; j += 1) {
-      const aText = foldVietnameseText(`${top[i].title} ${top[i].snippet}`);
-      const bText = foldVietnameseText(`${top[j].title} ${top[j].snippet}`);
-      const aTitle = foldVietnameseText(top[i].title);
-      const bTitle = foldVietnameseText(top[j].title);
+  const norm = (s: string) => (foldVietnameseText(s).match(/[a-z0-9]+/g) ?? []).join(' ');
+  const extractAmounts = (text: string) => [
+    ...new Set([
+      ...(text.match(/\b\d{1,3}(?:[.,]\d{3})+\s*(?:vnd|vnđ|đ|dong)\b/giu) ?? []).map((v) => v.replace(/[^\d]/g, '')),
+      ...(text.match(/\b\d+(?:[.,]\d+)?\s*(?:trieu|tr)\b/giu) ?? []).map((v) => String(Math.round(Number(v.replace(/[^\d.,]/g, '').replace(',', '.')) * 1_000_000))),
+    ]),
+  ];
+  for (let i = 0; i < candidates.length; i += 1) {
+    for (let j = i + 1; j < candidates.length; j += 1) {
+      const aText = foldVietnameseText(`${candidates[i].title} ${candidates[i].snippet}`);
+      const bText = foldVietnameseText(`${candidates[j].title} ${candidates[j].snippet}`);
+      const aTitle = foldVietnameseText(candidates[i].title);
+      const bTitle = foldVietnameseText(candidates[j].title);
+      const aSplit = splitTitledFacet(candidates[i].title);
+      const bSplit = splitTitledFacet(candidates[j].title);
+      const sameNormalizedTitle = norm(aTitle) === norm(bTitle) && norm(aTitle).length > 0;
+      const sameSplitEntityTopic = Boolean(aSplit && bSplit && aSplit.entity === bSplit.entity && aSplit.topic === bSplit.topic);
       const sharedPolicyDomain = POLICY_CONFLICT_DOMAINS.some((kw) => aTitle.includes(kw) && bTitle.includes(kw));
-      const sharedEntity = distinctiveTokens(aTitle).filter((token) => distinctiveTokens(bTitle).includes(token)).length >= 2;
+      const sharedEntity = sameNormalizedTitle || sameSplitEntityTopic ||
+        distinctiveTokens(aTitle).filter((token) => distinctiveTokens(bTitle).includes(token)).length >= 2;
       if (sharedEntity) {
-        const amounts = (text: string) => [...new Set((text.match(/\b\d{1,3}(?:[.,]\d{3})+\s*(?:vnd|vnđ|đ|dong)\b/giu) ?? []).map((value) => value.replace(/\s+/g, '').toLowerCase()))];
-        const amountsA = amounts(aText);
-        const amountsB = amounts(bText);
+        const amountsA = extractAmounts(aText);
+        const amountsB = extractAmounts(bText);
         if (amountsA.length > 0 && amountsB.length > 0 && amountsA.some((amount) => !amountsB.includes(amount))) return true;
       }
-      if (!sharedPolicyDomain) continue;
+      if (!sharedPolicyDomain && !sameNormalizedTitle && !sameSplitEntityTopic) continue;
 
       const pctA = new Set((aText.match(/\b\d{1,3}\s*%/g) ?? []).map((m) => m.replace(/\s+/g, '')));
       const pctB = new Set((bText.match(/\b\d{1,3}\s*%/g) ?? []).map((m) => m.replace(/\s+/g, '')));
-      if (pctA.size === 1 && pctB.size === 1) {
-        const [vA] = pctA;
-        const [vB] = pctB;
-        if (vA !== vB) return true;
-      }
+      if (pctA.size === 1 && pctB.size === 1 && [...pctA][0] !== [...pctB][0]) return true;
 
-      const daysA = new Set((aText.match(/\b\d{1,3}\s*ngay\b/g) ?? []).map((m) => m.replace(/\s+/g, '')));
-      const daysB = new Set((bText.match(/\b\d{1,3}\s*ngay\b/g) ?? []).map((m) => m.replace(/\s+/g, '')));
-      if (daysA.size === 1 && daysB.size === 1) {
-        const [dA] = daysA;
-        const [dB] = daysB;
-        if (dA !== dB) return true;
+      for (const unitRe of [/\b\d{1,3}\s*ngay\b/g, /\b\d{1,3}\s*buoi\b/g, /\b\d{1,3}\s*tuan\b/g, /\b\d{1,3}\s*thang\b/g, /\b\d{1,3}\s*gio\b/g]) {
+        const uA = new Set((aText.match(unitRe) ?? []).map((m) => m.replace(/\s+/g, '')));
+        const uB = new Set((bText.match(unitRe) ?? []).map((m) => m.replace(/\s+/g, '')));
+        if (uA.size === 1 && uB.size === 1 && [...uA][0] !== [...uB][0]) return true;
       }
     }
   }

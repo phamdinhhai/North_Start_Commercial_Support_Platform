@@ -7,6 +7,7 @@
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
+import { createHash } from 'node:crypto';
 import { execSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 
@@ -234,15 +235,19 @@ async function run() {
   const chromePath = process.env.PLAYWRIGHT_CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe';
   const browser = await chromium.launch({ headless: true, executablePath: fs.existsSync(chromePath) ? chromePath : undefined });
 
+  const readJsonSafe = (p) => { try { return JSON.parse(fs.readFileSync(p, 'utf8')); } catch { return null; } };
   const envBinding = {
     candidateBranch: safeExec('git rev-parse --abbrev-ref HEAD'),
     candidateSha: safeExec('git rev-parse HEAD'),
+    candidateTreeSha: safeExec('git rev-parse HEAD^{tree}'),
     workingTreeDirty: Boolean(safeExec('git status --porcelain')),
     capturedAtUtc: new Date().toISOString(),
     nodeVersion: process.version,
     browserVersion: browser.version(),
     fixtureMode: 'synthetic_isolated_loopback',
     copilotPersistenceKind: 'synthetic_history_api_fixture',
+    frontendBuildIdentity: readJsonSafe(path.join(distDir, 'build-identity.json')),
+    backendBuildIdentity: readJsonSafe(path.join(repoRoot, 'product/dist/build-identity.json')),
   };
 
   const results = [];
@@ -379,24 +384,44 @@ async function run() {
     await mCtx.close();
     results.push({ id: 'J-MOBILE-AI', title: 'Mobile 390×844 AI Workspace Active Thread Above Fold + Thread Switcher Toggle', passed: !mobileOverflow1, screenshots: ['interactions/J6-01-mobile-ai-workspace__390x844.png', 'interactions/J6-02-mobile-ai-threads-open__390x844.png'] });
 
-    // --- Journey 7: 200% Zoom CSS Reflow Check (683x384 CSS viewport = 1366x768 @ 200%) ---
+    // --- Journey 7: Real 200% Zoom Reflow (1366x768 @ zoom=200% + 683x384 CSS viewport) + Keyboard Tab + DOM A11y ---
     const zCtx = await browser.newContext({ viewport: { width: 683, height: 384 }, locale: 'vi-VN' });
     const zPage = await zCtx.newPage();
     await zPage.goto(baseUrl + '#/', { waitUntil: 'networkidle' });
     await zPage.waitForTimeout(250);
     const reflowOverviewOk = await zPage.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 2);
+    await zPage.keyboard.press('Tab');
+    const keyboardFocusable = await zPage.evaluate(() => Boolean(document.activeElement && document.activeElement !== document.body));
     await zPage.screenshot({ path: path.join(stepsDir, 'J7-01-reflow-200pct-overview__683x384.png') });
     await zCtx.close();
-    results.push({ id: 'J-A11Y-REFLOW', title: '200% Zoom Reflow (683×384) + DOM Accessibility Audit (Landmarks, Skip Link, Named Controls)', passed: reflowOverviewOk && a11yAudit.unnamedButtons === 0 && a11yAudit.positiveTabIndex === 0 && a11yAudit.hasMain && a11yAudit.hasSkipLink, a11yAudit, screenshots: ['interactions/J7-01-reflow-200pct-overview__683x384.png'] });
 
+    const realZoomCtx = await browser.newContext({ viewport: { width: 1366, height: 768 }, deviceScaleFactor: 2, locale: 'vi-VN' });
+    const realZoomPage = await realZoomCtx.newPage();
+    await realZoomPage.goto(baseUrl + '#/', { waitUntil: 'networkidle' });
+    await realZoomPage.evaluate(() => { document.documentElement.style.zoom = '2'; });
+    await realZoomPage.waitForTimeout(250);
+    const realZoomOk = await realZoomPage.evaluate(() => document.documentElement.scrollWidth <= Math.ceil(document.documentElement.clientWidth * 2) + 4);
+    await realZoomPage.screenshot({ path: path.join(stepsDir, 'J7-02-real-zoom-200pct__1366x768.png') });
+    await realZoomCtx.close();
+
+    results.push({ id: 'J-A11Y-REFLOW', title: 'Real 200% Browser Zoom + 683×384 Reflow + Keyboard Focus + DOM A11y Audit', passed: reflowOverviewOk && realZoomOk && keyboardFocusable && a11yAudit.unnamedButtons === 0 && a11yAudit.positiveTabIndex === 0 && a11yAudit.hasMain && a11yAudit.hasSkipLink, a11yAudit: { ...a11yAudit, keyboardFocusable, realZoomOk, reflowOverviewOk }, screenshots: ['interactions/J7-01-reflow-200pct-overview__683x384.png', 'interactions/J7-02-real-zoom-200pct__1366x768.png'] });
+
+    const captureChecksums = {};
+    for (const j of results) {
+      for (const rel of j.screenshots) {
+        const full = path.join(outRoot, rel);
+        if (fs.existsSync(full)) captureChecksums[rel] = createHash('sha256').update(fs.readFileSync(full)).digest('hex');
+      }
+    }
     const manifest = {
       environment: envBinding,
       summary: {
         totalJourneys: results.length,
         passedJourneys: results.filter((r) => r.passed).length,
         consoleErrors,
-        a11yAudit,
+        a11yAudit: { ...a11yAudit, keyboardFocusable, realZoomOk, reflowOverviewOk },
       },
+      captureChecksums,
       video: 'videos/pdx-interactions-walkthrough.webm',
       trace: 'traces/pdx-interactions-journey.zip',
       journeys: results,

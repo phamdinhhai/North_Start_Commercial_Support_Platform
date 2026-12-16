@@ -1,0 +1,3 @@
+# Preserve canonical LF endings for SHA-256-locked evaluation corpora across Windows and Linux checkouts.
+product/src/application/assist/*-corpus.json text eol=lf
+product/src/application/assist/*-corpus.sha256 text eol=lf

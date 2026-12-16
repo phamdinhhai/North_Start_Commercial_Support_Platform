@@ -1,3 +1,4 @@
+import { sanitizeUntrustedExcerpt } from './safe-evidence-excerpt';
 import { randomUUID } from 'node:crypto';
 import type { AuthContext } from '../../ports/auth';
 import {
@@ -151,7 +152,7 @@ export async function tryModelAssistedDraft(input: {
       Object.freeze({
         sourceId: `receipt:${utterance.receiptId}`,
         sourceKind: 'source_receipt' as const,
-        excerpt: `[${utterance.speaker}] ${utterance.text.slice(0, 240)}`,
+        excerpt: `[${utterance.speaker}] ${sanitizeUntrustedExcerpt(utterance.text, 240)}`,
       }),
     );
   }
@@ -159,7 +160,7 @@ export async function tryModelAssistedDraft(input: {
   const authorizedIds = new Set(evidence.map((item) => item.sourceId));
   const conversationLines = input.utterances
     .slice(-8)
-    .map((u) => `[${u.speaker}${u.receiptId ? ` receipt=${u.receiptId}` : ''}]: ${u.text.slice(0, 320)}`)
+    .map((u) => `[${u.speaker}${u.receiptId ? ` receipt=${u.receiptId}` : ''}]: ${sanitizeUntrustedExcerpt(u.text, 320)}`)
     .join('\n');
 
   const userPrompt = [

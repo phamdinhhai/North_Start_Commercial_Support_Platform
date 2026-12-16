@@ -267,11 +267,11 @@ export function rankHybridKnowledgeHits<T extends HybridRankCandidate>(input: {
       filteredOutCount += 1;
       continue;
     }
-    if (c.effectiveUntil && !Number.isNaN(Date.parse(c.effectiveUntil)) && Date.parse(c.effectiveUntil) <= input.nowMs) {
+    if (c.effectiveUntil && !(Date.parse(c.effectiveUntil) > input.nowMs)) {
       filteredOutCount += 1;
       continue;
     }
-    if (c.effectiveFrom && !Number.isNaN(Date.parse(c.effectiveFrom)) && Date.parse(c.effectiveFrom) > input.nowMs) {
+    if (c.effectiveFrom && !(Date.parse(c.effectiveFrom) <= input.nowMs)) {
       filteredOutCount += 1;
       continue;
     }

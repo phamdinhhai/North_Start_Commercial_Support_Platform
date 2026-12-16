@@ -9,11 +9,11 @@ const FLOW_NODES: ReadonlyArray<{
   readonly title: string;
   readonly isAi?: boolean;
 }> = [
-  { kind: 'TRIGGER', title: 'Lead chưa được chăm sóc' },
-  { kind: 'CONDITION', title: 'Chưa có follow-up đang mở' },
-  { kind: 'AI SKILL', title: 'Đề xuất bước tiếp theo', isAi: true },
-  { kind: 'HUMAN APPROVAL', title: 'Manager xem xét' },
-  { kind: 'CANONICAL ACTION', title: 'Tạo WorkItem được duyệt' },
+  { kind: 'TRIGGER', title: 'Lead chưa phân công / Công việc quá hạn' },
+  { kind: 'CONDITION', title: 'Đối chiếu ngưỡng quy tắc đã bật (xác định)' },
+  { kind: 'GUARDRAIL', title: 'Kiểm tra Kill-Switch & khử trùng lặp', isAi: true },
+  { kind: 'GOVERNANCE', title: 'Ghi nhận phát hiện kèm nhật ký kiểm toán' },
+  { kind: 'CANONICAL ACTION', title: 'Tạo công việc nội bộ có kiểm soát (không gửi ngoài)' },
 ];
 
 /**
@@ -41,8 +41,17 @@ export function AutomationFlowStudioCard({
 }) {
   const previewRun = lastDryRun ?? (latestRun?.dryRun ? latestRun : null);
   const findingsCount = previewRun ? (previewRun.findingsCount ?? previewRun.findings.length) : null;
-  const matchedLeads = (previewRun as { matchedLeads?: number } | null)?.matchedLeads;
-  const existingWork = (previewRun as { existingWorkItems?: number } | null)?.existingWorkItems;
+  const matchedLeads = previewRun?.dryRunImpact?.matchedLeadsCount;
+  const existingWork = previewRun?.dryRunImpact?.existingOpenWorkItemsCount;
+  const sideEffectsLabel = !previewRun
+    ? 'Chưa chạy'
+    : previewRun.killSwitchActive
+      ? '0 — bị chặn bởi Kill-Switch'
+      : previewRun.dryRun && previewRun.dryRunImpact?.sideEffectsBlocked
+        ? '0 — dry-run (đã xác nhận)'
+        : previewRun.dryRun
+          ? '0 — dry-run'
+          : 'UNKNOWN';
 
   return (
     <div className="space-y-4" data-testid="automation-flow-studio">
@@ -125,7 +134,7 @@ export function AutomationFlowStudioCard({
               </div>
               <div className="flex justify-between py-2">
                 <dt className="text-muted-foreground">Thay đổi nghiệp vụ</dt>
-                <dd className="font-semibold text-[#15803D]">{previewRun?.dryRun ? '0 — dry-run' : 'Chưa chạy'}</dd>
+                <dd className="font-semibold text-[#15803D]">{sideEffectsLabel}</dd>
               </div>
             </dl>
 
