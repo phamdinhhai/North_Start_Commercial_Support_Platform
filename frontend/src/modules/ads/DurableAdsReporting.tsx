@@ -97,7 +97,7 @@ function ReportingRequest({
       if (!Array.isArray(data.items)) throw new Error('INVALID_REPORTING_RESPONSE');
       if (!controller.signal.aborted) {
         setState({ status: 'ready', rows: data.items, nextCursor: data.nextCursor ?? null, serverSummary: data.summary });
-        onAccountsDiscovered?.(data.summary?.accounts?.map(a => ({
+        if (!path.includes('campaignSearch=') && !path.includes('advertiserScope=')) onAccountsDiscovered?.(data.summary?.accounts?.map(a => ({
           ...a, label: reportingProviders[a.provider] + ' · ' + a.id,
         })) ?? listReportingAccounts(data.items));
       }
@@ -362,7 +362,7 @@ function ReportingRequest({
                           {ctr !== null && <span className="ml-1.5 text-muted-foreground">({ctr.toFixed(2)}%)</span>}
                         </td>
                         <td className="px-3 py-3 font-mono text-xs font-semibold tabular-nums text-[#17233B]">
-                          {spendDisplay}
+                          <span title={String(row.latestMetrics.spend ?? row.latestMetrics.costMicros ?? row.latestMetrics.cost_micros ?? missing)}>{spendDisplay}</span>
                         </td>
                         <td className="px-3 py-3">
                           <StatusChip label={coverage} tone={row.completeness === 'complete' ? 'success' : 'warning'} dot={false} />
