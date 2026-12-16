@@ -1,5 +1,9 @@
 # H3 Execution Register & `OD-10` Real Cohort Readiness Package
 
+## GR03 observation on December 16
+
+The [GR03 handoff](../GR03/00-OWNER-START-HERE.md) records source, runtime and independent retest identities. H3-AI-01 still requires grounded business metrics, retrieval quality, persistent thread UX and current model evaluation. GR03-ADS-01 passed isolated pagination and recovery tests. GR03-DATA-01 tracks restricted workspace placement. GR03-IAM-01 tracks the multi-membership sign-in failure. OD-10 remains in preparation. The original register and its historical verdicts follow.
+
 **Date:** 2026-12-16 ICT
 **Baseline Anchored:** Promoted Local Runtime `649526a7a5cac7242f2674ef0f00c10f7d6e38b1` (`68` migrations, head `069`, CI `49605188834` / `49605207165` 4/4 PASS, clean workspace `owner-live-commercial`) · Rollback Preserved: `c19f4bdd95d0daf13db84374a3425e15808587c7` · Successor Candidate: Wave B–D AI Excellence, Copilot V2, Executable 12 Skills, Automation Dry-Run/Save & External V2 PARTIAL+cursor (`docs/reports/ai-excellence-2026-12-16/`)
 **Governance Posture:** Protected `main` (`be8000cb`) **HOLD** · Draft PR #9 **OPEN/DRAFT/HOLD** · Public Production **NO-GO** · `OD-10` Real Cohort **PREPARATION ONLY (NO REAL INVITATIONS SENT)**

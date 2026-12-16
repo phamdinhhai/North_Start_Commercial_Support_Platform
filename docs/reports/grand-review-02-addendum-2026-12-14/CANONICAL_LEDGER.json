@@ -2,6 +2,45 @@
   "ledgerVersion": "GRAND-REVIEW-02-ADDENDUM-2026-12-16-PROMOTED-5b2955f1-AND-LIVE-CLOSURE",
   "generatedAt": "2026-12-16T06:00:00Z",
   "timezone": "Asia/Ho_Chi_Minh",
+  "gr03Review": {
+    "baselineObservedUtc": "2026-12-16T08:17:12.995Z",
+    "operationalSha": "0d569fa48481953ce134e389aacb0a96907ac968",
+    "evidenceEntry": "../GR03/00-OWNER-START-HERE.md",
+    "releaseDecision": "HOLD",
+    "observations": [
+      {
+        "id": "GR03-ADS-01",
+        "parent": "EPX",
+        "severity": "P0-Product",
+        "scope": "Public mixed-provider reporting silently ends at 100 rows",
+        "status": "FIXED_INDEPENDENT_BROWSER_PG_RETESTED_LIVE_PENDING",
+        "successor": "6fccf46b6fdb04b47643b5a1fa670940319276aa"
+      },
+      {
+        "id": "H3-AI-01",
+        "scope": "Copilot comparison answered with Lead data; deterministic route and skill mislabeled",
+        "severity": "P0-Product",
+        "status": "WRONG_DOMAIN_AND_EXECUTION_ATTRIBUTION_RETESTED_METRIC_ANSWER_OPEN",
+        "successor": "2da6915791b7370b85b12bf1d2e7c754a177162c",
+        "residuals": ["reload drops visible history", "F12 accepts documents unrelated to the requested payment method", "current hosted quality unverified"]
+      },
+      {
+        "id": "GR03-DATA-01",
+        "parent": "EPX",
+        "severity": "P1",
+        "scope": "Active live-mode bindings and observations in demo-labelled workspace; intended audience unresolved",
+        "status": "RESTRICTED_EVIDENCE_SEPARATE_PLACEMENT_DECISION"
+      },
+      {
+        "id": "GR03-IAM-01",
+        "parent": "J-RCX-06",
+        "severity": "P0-Product",
+        "scope": "Normal OIDC entry for two active memberships returns raw LOGIN_MEMBERSHIP_REQUIRED",
+        "baseline": "6fccf46b6fdb04b47643b5a1fa670940319276aa",
+        "status": "REPRODUCED_SYNTH_E2E"
+      }
+    ]
+  },
   "anchors": {
     "playbookRef": "2559ffe337771f00790427d8958f9a4b94f68746",
     "frozenAuditBaseline": {
