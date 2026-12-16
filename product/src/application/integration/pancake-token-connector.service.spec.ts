@@ -240,7 +240,7 @@ describe('PancakeTokenConnectorService', () => {
     expect(inspected?.connectorId).toBe('pancake-page-token-api');
 
     const [calledUrl, init] = fetcher.mock.calls[0];
-    expect(calledUrl).toBe(`${SYNTHETIC_BASE}/api/public_api/v1/pages/page-vn-01/conversations?page_access_token=${SECRET_TOKEN}&current_count=0`);
+    expect(calledUrl).toBe(`${SYNTHETIC_BASE}/api/public_api/v2/pages/page-vn-01/conversations?page_access_token=${SECRET_TOKEN}`);
     expect(init.method).toBe('GET');
     expect(init.redirect).toBe('error');
   });
@@ -333,7 +333,7 @@ describe('PancakeTokenConnectorService', () => {
     expect(observations[1].rawPayload.speaker).toBe('staff');
     expect(JSON.stringify(observations)).not.toContain(ROTATED_TOKEN);
 
-    const syncCallUrl = fetcher.mock.calls.find(([u]) => u.includes(`page_access_token=${ROTATED_TOKEN}`) && u.includes('current_count=0'))?.[0];
+    const syncCallUrl = fetcher.mock.calls.find(([u]) => u.includes(`page_access_token=${ROTATED_TOKEN}`) && u.includes('/conversations'))?.[0];
     expect(syncCallUrl).toContain(`page_access_token=${ROTATED_TOKEN}`);
 
     const secondSync = await connector.syncConversations(adminCtx, CONNECTION_ID, { limit: 10 });
@@ -463,7 +463,7 @@ describe('PancakeTokenConnectorService', () => {
     expect(connected.executionMode).toBe('live');
     expect(connections.get(CONNECTION_ID)?.route).toBe('pancake-page-api');
     expect(connections.get(CONNECTION_ID)?.health).toBe('LIVE_READ_ONLY');
-    expect(fetcher.mock.calls[0][0]).toMatch(/^https:\/\/pages\.fm\/api\/public_api\/v1\/pages\/page-live-vn\/conversations\?/);
+    expect(fetcher.mock.calls[0][0]).toMatch(/^https:\/\/pages\.fm\/api\/public_api\/v2\/pages\/page-live-vn\/conversations\?/);
 
     const synced = await liveConnector.syncConversations(adminCtx, CONNECTION_ID, { limit: 5 });
     expect(synced.executionMode).toBe('live');

@@ -3,10 +3,9 @@ import type { AuthContext } from '../../ports/auth';
 import {
   InMemoryIntegrationSyncJobStore,
   IntegrationSyncError,
-  MAX_SYNC_WINDOW_DAYS,
-  MIN_SYNC_WINDOW_DAYS,
   type ConnectorSyncDispatcherPort,
   type ConnectorSyncDispatchOutcome,
+  type IntegrationSyncDateCoverage,
   type IntegrationSyncJobCounts,
   type IntegrationSyncJobListResponse,
   type IntegrationSyncJobRecord,
@@ -15,6 +14,7 @@ import {
   type IntegrationSyncResponse,
   type IntegrationSyncTriggerMode,
 } from '../../ports/integration-sync';
+import { resolveSyncHistoryWindow } from './sync-history-window';
 import type { OperatorSyncState } from '../../ports/operator-sync-health';
 import type { RuntimeClassification } from '../../ports/runtime-policy';
 import { SourceIntegrationError, type SourceConnection } from '../../ports/source-observation';
@@ -70,7 +70,11 @@ function normalizeDispatchCounts(outcome: ConnectorSyncDispatchOutcome): Integra
 function jobRecordToResponse(
   job: IntegrationSyncJobRecord,
   idempotentReplay: boolean,
-  extras?: { readonly syncOutcome?: ConnectorSyncDispatchOutcome['syncOutcome']; readonly cursorWatermark?: string | null },
+  extras?: {
+    readonly syncOutcome?: ConnectorSyncDispatchOutcome['syncOutcome'];
+    readonly cursorWatermark?: string | null;
+    readonly dateCoverage?: IntegrationSyncDateCoverage;
+  },
 ): IntegrationSyncResponse {
   return {
     syncJobId: job.syncJobId,
@@ -93,6 +97,7 @@ function jobRecordToResponse(
     errorCode: job.errorCode,
     ...(extras?.syncOutcome !== undefined ? { syncOutcome: extras.syncOutcome } : {}),
     ...(extras?.cursorWatermark !== undefined ? { cursorWatermark: extras.cursorWatermark } : {}),
+    ...(extras?.dateCoverage !== undefined ? { dateCoverage: extras.dateCoverage } : {}),
   };
 }
 
@@ -140,20 +145,8 @@ export class IntegrationSyncService {
       throw new IntegrationSyncError('INPUT_INVALID', 400, 'idempotencyKey is invalid');
     }
 
-    const syncWindowDays = request.syncWindowDays;
-    if (
-      syncWindowDays !== undefined &&
-      (typeof syncWindowDays !== 'number'
-        || !Number.isSafeInteger(syncWindowDays)
-        || syncWindowDays < MIN_SYNC_WINDOW_DAYS
-        || syncWindowDays > MAX_SYNC_WINDOW_DAYS)
-    ) {
-      throw new IntegrationSyncError(
-        'INPUT_INVALID',
-        400,
-        `syncWindowDays must be an integer between ${MIN_SYNC_WINDOW_DAYS} and ${MAX_SYNC_WINDOW_DAYS}`,
-      );
-    }
+    const resolvedHistory = resolveSyncHistoryWindow(request, this.now());
+    const syncWindowDays = resolvedHistory.syncWindowDays;
 
     let runtime: Pick<RuntimeClassification, 'deploymentMode' | 'providerExecutionMode' | 'liveProvidersAuthorized'>;
     try {
@@ -308,6 +301,7 @@ export class IntegrationSyncService {
         return jobRecordToResponse(finished, false, {
           syncOutcome: dispatched.syncOutcome,
           cursorWatermark: dispatched.cursorWatermark,
+          dateCoverage: resolvedHistory.dateCoverage,
         });
       }
 

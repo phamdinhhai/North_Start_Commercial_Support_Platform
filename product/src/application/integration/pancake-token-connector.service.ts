@@ -25,13 +25,14 @@ import {
   defaultPancakeFetcher,
   discoverPancakePages,
   fetchPancakeConversations,
-  generatePancakePageAccessToken,
+  generatePancakePageAccessTokenDetailed,
   MAX_PANCAKE_PAGINATION_PAGES,
   PancakeTokenConnectorError,
   probePancakeEndpoint,
   resolveAllowedPancakeBaseUrl,
   type DiscoveredPancakePage,
   type PancakeHttpFetcher,
+  type PancakeTokenHint,
 } from './pancake-token-http';
 import {
   buildPancakeSourceObservation,
@@ -75,7 +76,12 @@ export interface ConnectPancakeAccountPagesResult {
   readonly failed: readonly { readonly pageId: string; readonly code: string; readonly message: string }[];
   readonly discoveredCount: number;
 }
-export interface ConnectPancakeTokenInput { readonly pageId: string; readonly pageAccessToken: string; readonly baseUrl?: string; }
+export interface ConnectPancakeTokenInput {
+  readonly pageId: string;
+  readonly pageAccessToken: string;
+  readonly baseUrl?: string;
+  readonly tokenHint?: PancakeTokenHint;
+}
 export interface RotatePancakeTokenInput { readonly pageAccessToken: string; readonly baseUrl?: string; readonly expectedVersion?: number; }
 export interface SyncPancakeConversationsInput {
   readonly limit?: number;
@@ -162,8 +168,8 @@ export class PancakeTokenConnectorService {
     const actor = this.requireAdmin(ctx);
     const executionMode = this.requireExecutionMode(actor, ['discover', 'validate', 'read']);
     const userToken = this.validateToken(input?.accessToken);
-    if (!Array.isArray(input?.pageIds) || input.pageIds.length === 0 || input.pageIds.length > 50) {
-      throw new PancakeTokenConnectorError('INPUT_INVALID', 400, 'pageIds must contain between 1 and 50 selected pages');
+    if (!Array.isArray(input?.pageIds) || input.pageIds.length === 0 || input.pageIds.length > 500) {
+      throw new PancakeTokenConnectorError('INPUT_INVALID', 400, 'pageIds must contain between 1 and 500 selected pages');
     }
     const baseUrl = resolveAllowedPancakeBaseUrl(executionMode, input?.baseUrl);
     const discovered = await discoverPancakePages(this.fetcher, baseUrl, userToken);
@@ -185,9 +191,29 @@ export class PancakeTokenConnectorService {
           continue;
         }
         this.assertPageAllowed(actor, pageId, ['validate', 'read']);
-        const derivedPageToken = await generatePancakePageAccessToken(baseUrl, pageId, userToken, this.fetcher);
-        const effectiveToken = derivedPageToken ?? userToken;
-        const conn = await this.validateAndConnect(actor, { pageId, pageAccessToken: effectiveToken, baseUrl });
+        const generated = await generatePancakePageAccessTokenDetailed(baseUrl, pageId, userToken, this.fetcher);
+        let conn: PancakeTokenConnectionResult;
+        if (generated.token) {
+          try {
+            conn = await this.validateAndConnect(actor, { pageId, pageAccessToken: generated.token, baseUrl, tokenHint: 'page-token' });
+          } catch (pageErr) {
+            if (pageErr instanceof PancakeTokenConnectorError && pageErr.code === 'TOKEN_VALIDATION_FAILED') {
+              conn = await this.validateAndConnect(actor, { pageId, pageAccessToken: userToken, baseUrl, tokenHint: 'account-jwt' });
+            } else { throw pageErr; }
+          }
+        } else {
+          try {
+            conn = await this.validateAndConnect(actor, { pageId, pageAccessToken: userToken, baseUrl, tokenHint: 'account-jwt' });
+          } catch (fallbackErr) {
+            if (fallbackErr instanceof PancakeTokenConnectorError && fallbackErr.code === 'TOKEN_VALIDATION_FAILED' && generated.reason) {
+              throw new PancakeTokenConnectorError(
+                'TOKEN_VALIDATION_FAILED', 422,
+                `Pancake could not generate page_access_token (${generated.reason}) and rejected direct user-token read. Ensure this Pancake user has Admin permission on the Page or paste the Page Access Token from Settings -> Tools.`,
+              );
+            }
+            throw fallbackErr;
+          }
+        }
         activated.push(conn);
       } catch (err) {
         const code = err instanceof PancakeTokenConnectorError ? err.code : 'PROVIDER_UNAVAILABLE';
@@ -210,7 +236,7 @@ export class PancakeTokenConnectorService {
     const token = this.validateToken(input?.pageAccessToken);
     const baseUrl = resolveAllowedPancakeBaseUrl(executionMode, input?.baseUrl);
 
-    await probePancakeEndpoint(this.fetcher, baseUrl, pageId, token);
+    await probePancakeEndpoint(this.fetcher, baseUrl, pageId, token, input?.tokenHint);
 
     const route: SourceConnection['route'] = executionMode === 'live' ? 'pancake-page-api' : 'pancake-synthetic';
     const connection = await this.callSource(() =>

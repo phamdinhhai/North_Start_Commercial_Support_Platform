@@ -119,6 +119,9 @@ export async function readMetaMcpCampaignDay(
 function invalidReport(): never {
   throw new UniversalMcpError('PROVIDER_RESPONSE_INVALID', 502, 'Meta Ads returned an invalid or incomplete campaign report');
 }
+/** Canonical observation queryShape shared across MCP and Graph API fallback to prevent cross-route double counting (§10). */
+export const META_CANONICAL_CAMPAIGN_DAILY_QUERY_SHAPE = 'meta_ads.campaign.daily';
+
 export interface MetaMcpReportSyncResult {
   readonly pages: number;
   readonly persistence: AdsBridgePersistResult;
@@ -126,6 +129,7 @@ export interface MetaMcpReportSyncResult {
   readonly syncStatus: 'COMPLETE' | 'PARTIAL';
   readonly truncated: boolean;
   readonly continuationCursor: string | null;
+  readonly acquisitionRoute?: 'mcp' | 'graph_v27_fallback';
 }
 
 export async function syncMetaMcpCampaignReport(input: {
@@ -168,10 +172,18 @@ export async function syncMetaMcpCampaignReport(input: {
     let truncated = false;
     let continuationCursor: string | null = null;
     let toolName = TOOL_NAME;
-    let queryShape = 'meta_ads.mcp.campaign.daily';
+    let acquisitionRoute: 'mcp' | 'graph_v27_fallback' = 'mcp';
+    const queryShape = META_CANONICAL_CAMPAIGN_DAILY_QUERY_SHAPE;
 
     const runGraphFallback = async () => {
       if (!input.graphFallback) throw new UniversalMcpError('PROVIDER_UNAVAILABLE', 502, 'Meta Graph API v27.0 fallback not configured');
+      if (account.metadata.graphApiFallbackAvailable === false) {
+        throw new UniversalMcpError(
+          'OAUTH_RESOURCE_NOT_AUTHORIZED',
+          403,
+          'Meta Graph API fallback denied: credential audience is not eligible for Graph API reporting',
+        );
+      }
       input.requireSyncGrant();
       const fb = await input.graphFallback(accountId, syncWindowDays, account);
       rows = fb.rows;
@@ -180,7 +192,7 @@ export async function syncMetaMcpCampaignReport(input: {
       truncated = false;
       continuationCursor = null;
       toolName = 'meta_graph_v27_insights_fallback';
-      queryShape = 'meta_ads.graph_v27.insights.daily';
+      acquisitionRoute = 'graph_v27_fallback';
     };
 
     if (!hasMcpTool || mcpDisabledForAccount) {
@@ -220,7 +232,7 @@ export async function syncMetaMcpCampaignReport(input: {
     return {
       recordsAcquired: rows!.length,
       toolName,
-      report: { pages: pages!, persistence, credentialVersion, syncStatus, truncated, continuationCursor },
+      report: { pages: pages!, persistence, credentialVersion, syncStatus, truncated, continuationCursor, acquisitionRoute },
     };
   });
 }

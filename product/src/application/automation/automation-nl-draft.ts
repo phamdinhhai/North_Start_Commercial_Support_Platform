@@ -40,7 +40,11 @@ export interface SavedAutomationDraftRecord {
   readonly draftId: string;
   readonly workspaceId: string;
   readonly version: number;
-  readonly activated: false;
+  readonly activated: boolean;
+  readonly activationState?: 'DRAFT_INACTIVE' | 'ACTIVATED' | 'PAUSED';
+  readonly activatedBy?: string | null;
+  readonly activatedAt?: string | null;
+  readonly activationReceiptId?: string | null;
   readonly requiresExplicitActivation: true;
   readonly matchedRuleKey: WorkflowRuleKey;
   readonly displayName: string;
@@ -50,6 +54,22 @@ export interface SavedAutomationDraftRecord {
   readonly triggerSummary: string;
   readonly createdBy: string;
   readonly createdAt: string;
+}
+
+export interface ActivatedAutomationDraftReceipt {
+  readonly activationReceiptId: string;
+  readonly draftId: string;
+  readonly workspaceId: string;
+  readonly version: number;
+  readonly ruleKey: WorkflowRuleKey;
+  readonly status: 'ACTIVATED' | 'PAUSED';
+  readonly activatedBy: string;
+  readonly activatedAt: string;
+  readonly runId: string | null;
+  readonly findingsCount: number;
+  readonly actionsCreated: number;
+  readonly killSwitchReversible: true;
+  readonly draft: SavedAutomationDraftRecord;
 }
 
 const VALID_RULE_KEYS = new Set<string>(WORKFLOW_RULE_KEYS);
@@ -291,7 +311,11 @@ export class WorkspaceAutomationDraftStore {
       draftId: randomUUID(),
       workspaceId: actor.workspaceId,
       version: prevVersion + 1,
-      activated: false as const,
+      activated: false,
+      activationState: 'DRAFT_INACTIVE',
+      activatedBy: null,
+      activatedAt: null,
+      activationReceiptId: null,
       requiresExplicitActivation: true as const,
       matchedRuleKey: parsed.matchedRuleKey,
       displayName: parsed.displayName,
@@ -311,4 +335,97 @@ export class WorkspaceAutomationDraftStore {
   list(workspaceId: string): readonly SavedAutomationDraftRecord[] {
     return Object.freeze([...(this.draftsByWorkspace.get(workspaceId) ?? [])]);
   }
+
+  find(workspaceId: string, draftId: string): SavedAutomationDraftRecord | null {
+    const list = this.draftsByWorkspace.get(workspaceId) ?? [];
+    return list.find((d) => d.draftId === draftId) ?? null;
+  }
+
+  updateActivation(
+    workspaceId: string,
+    draftId: string,
+    patch: { readonly activated: boolean; readonly activationState: 'ACTIVATED' | 'PAUSED'; readonly actorId: string; readonly atIso: string; readonly receiptId: string },
+  ): SavedAutomationDraftRecord | null {
+    const list = this.draftsByWorkspace.get(workspaceId) ?? [];
+    const idx = list.findIndex((d) => d.draftId === draftId);
+    if (idx < 0) return null;
+    const updated: SavedAutomationDraftRecord = Object.freeze({
+      ...list[idx],
+      activated: patch.activated,
+      activationState: patch.activationState,
+      activatedBy: patch.actorId,
+      activatedAt: patch.atIso,
+      activationReceiptId: patch.receiptId,
+    });
+    list[idx] = updated;
+    return updated;
+  }
+}
+
+export async function activateSavedAutomationDraft(input: {
+  readonly actor: AuthContext;
+  readonly draftId: unknown;
+  readonly body: unknown;
+  readonly draftStore: WorkspaceAutomationDraftStore;
+  readonly store: Pick<WorkflowAutomationStore, 'getWorkspaceRules' | 'saveWorkspaceRules'>;
+  readonly executeRun: (workspaceId: string, actorId: string) => Promise<{ readonly run: { readonly runId: string; readonly findings: readonly unknown[] }; readonly actionsCreated: number }>;
+  readonly nowIso: string;
+}): Promise<ActivatedAutomationDraftReceipt> {
+  const { actor, draftId, body, draftStore, store, executeRun, nowIso } = input;
+  const id = typeof draftId === 'string' ? draftId.trim() : '';
+  if (!id) throw new WorkflowAutomationError('INPUT_INVALID', 400, 'draftId is required');
+  const obj = body && typeof body === 'object' && !Array.isArray(body) ? (body as Record<string, unknown>) : {};
+  if (obj.confirmActivation !== true) {
+    throw new WorkflowAutomationError('INPUT_INVALID', 400, 'Explicit confirmActivation=true is required');
+  }
+  const existing = draftStore.find(actor.workspaceId, id);
+  if (!existing) throw new WorkflowAutomationError('ACTION_NOT_FOUND', 404, 'Saved automation draft not found');
+  const wsRules = await store.getWorkspaceRules(actor.workspaceId);
+  if (wsRules.killSwitchActive) {
+    throw new WorkflowAutomationError('KILL_SWITCH_ACTIVE', 409, 'Workspace automation kill-switch is active');
+  }
+  await store.saveWorkspaceRules({
+    workspaceId: actor.workspaceId, actorId: actor.userId, killSwitchActive: false,
+    rules: [{ ruleKey: existing.matchedRuleKey, enabled: true, thresholdMinutes: existing.thresholdMinutes, severity: existing.severity }],
+    updatedAtIso: nowIso,
+  });
+  const executed = await executeRun(actor.workspaceId, actor.userId);
+  const receiptId = randomUUID();
+  const updated = draftStore.updateActivation(actor.workspaceId, id, {
+    activated: true, activationState: 'ACTIVATED', actorId: actor.userId, atIso: nowIso, receiptId,
+  }) ?? existing;
+  return Object.freeze({
+    activationReceiptId: receiptId, draftId: id, workspaceId: actor.workspaceId, version: updated.version,
+    ruleKey: updated.matchedRuleKey, status: 'ACTIVATED', activatedBy: actor.userId, activatedAt: nowIso,
+    runId: executed.run.runId, findingsCount: executed.run.findings.length, actionsCreated: executed.actionsCreated,
+    killSwitchReversible: true, draft: updated,
+  });
+}
+
+export async function pauseSavedAutomationDraft(input: {
+  readonly actor: AuthContext;
+  readonly draftId: unknown;
+  readonly draftStore: WorkspaceAutomationDraftStore;
+  readonly store: Pick<WorkflowAutomationStore, 'saveWorkspaceRules'>;
+  readonly nowIso: string;
+}): Promise<ActivatedAutomationDraftReceipt> {
+  const { actor, draftId, draftStore, store, nowIso } = input;
+  const id = typeof draftId === 'string' ? draftId.trim() : '';
+  if (!id) throw new WorkflowAutomationError('INPUT_INVALID', 400, 'draftId is required');
+  const existing = draftStore.find(actor.workspaceId, id);
+  if (!existing) throw new WorkflowAutomationError('ACTION_NOT_FOUND', 404, 'Saved automation draft not found');
+  await store.saveWorkspaceRules({
+    workspaceId: actor.workspaceId, actorId: actor.userId,
+    rules: [{ ruleKey: existing.matchedRuleKey, enabled: false, thresholdMinutes: existing.thresholdMinutes, severity: existing.severity }],
+    updatedAtIso: nowIso,
+  });
+  const receiptId = randomUUID();
+  const updated = draftStore.updateActivation(actor.workspaceId, id, {
+    activated: false, activationState: 'PAUSED', actorId: actor.userId, atIso: nowIso, receiptId,
+  }) ?? existing;
+  return Object.freeze({
+    activationReceiptId: receiptId, draftId: id, workspaceId: actor.workspaceId, version: updated.version,
+    ruleKey: updated.matchedRuleKey, status: 'PAUSED', activatedBy: actor.userId, activatedAt: nowIso,
+    runId: null, findingsCount: 0, actionsCreated: 0, killSwitchReversible: true, draft: updated,
+  });
 }

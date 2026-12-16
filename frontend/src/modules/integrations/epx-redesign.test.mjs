@@ -113,9 +113,10 @@ test('ConnectWizard implements clean 3-stage Account-First flow, calm unavailabl
   assert.match(authStep, /\[SYNTHETIC DEMO\]/);
   assert.match(wizard, /<AccountAuthStep/);
   assert.match(wizard, /<ResourceExplorerStep/);
-  assert.match(explorerStep, /\/bindings/);
-  assert.match(explorerStep, /\/activate-bulk/);
-  assert.match(explorerStep, /\/sync/);
+  const batching = read('resource-batching.ts');
+  assert.match(explorerStep + batching, /\/bindings/);
+  assert.match(explorerStep + batching, /\/activate-bulk/);
+  assert.match(explorerStep + batching, /\/sync/);
   assert.match(explorerStep, /DISCOVERY_FAILED_RETRYABLE/);
   assert.match(explorerStep, /Thử khám phá lại/);
 });

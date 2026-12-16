@@ -2,33 +2,36 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AlertCircle, CheckCircle2, Database, RefreshCw, XCircle } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { northStart } from '@/providers/north-start';
-import { EPX_SYNC_WINDOWS, normalizeSyncWindowDays, resolveEpxErrorRecovery, type EpxErrorRecoveryGuide } from './epx-profiles';
+import {
+  EPX_SYNC_WINDOWS,
+  normalizeSyncWindowDays,
+  resolveEpxErrorRecovery,
+  validateCustomDateRange,
+  type EpxErrorRecoveryGuide,
+  type EpxHistoryMode,
+} from './epx-profiles';
 import { EpxErrorRecoveryCard, extractErrorCode, extractErrorMessage } from './EpxInlineAppConfig';
 import { MultiResourcePicker, type SelectableExternalResource } from './MultiResourcePicker';
 import { defaultSelectedIds, normalizeRawResource, resolveDatasetsForConnector } from './integration-onboarding-helpers';
+import { runBatchedActivationAndSync, type BatchSyncProgress, type ExplorerSyncTriggeredItem } from './resource-batching';
+
+export type { ExplorerSyncTriggeredItem };
 
 export interface ExplorerActivationOutcome {
   readonly parentAccountId: string;
   readonly connectorId: string;
   readonly principalLabel: string;
+  readonly selectedCount?: number;
+  readonly batchCount?: number;
   readonly activated: readonly { readonly resourceId: string; readonly displayName: string; readonly connectionId: string; readonly reused?: boolean }[];
   readonly failed: readonly { readonly resourceId: string; readonly code: string; readonly message: string }[];
-  readonly syncTriggered: readonly { readonly connectionId: string; readonly resourceId: string; readonly syncJobId: string; readonly state: string }[];
+  readonly syncTriggered: readonly ExplorerSyncTriggeredItem[];
   readonly syncFailed: readonly { readonly connectionId: string; readonly resourceId: string; readonly code: string; readonly message: string }[];
   readonly syncWindowDays: number;
+  readonly historyMode?: EpxHistoryMode;
+  readonly sinceDate?: string;
+  readonly untilDate?: string;
   readonly selectedDatasets: readonly string[];
-}
-
-interface BulkBindResponse {
-  readonly parentAccountId: string; readonly grantId: string; readonly connectorId: string;
-  readonly activated: readonly { readonly resourceId: string; readonly displayName: string; readonly connectionId: string; readonly reused?: boolean }[];
-  readonly failed: readonly { readonly resourceId: string; readonly code: string; readonly message: string }[];
-}
-
-interface AccountSyncResponse {
-  readonly parentAccountId: string;
-  readonly triggered: readonly { readonly connectionId: string; readonly resourceId: string; readonly syncJobId: string; readonly state: string }[];
-  readonly failed: readonly { readonly connectionId: string; readonly resourceId: string; readonly code: string; readonly message: string }[];
 }
 
 export interface ResourceExplorerStepProps {
@@ -54,7 +57,11 @@ export function ResourceExplorerStep({
   const [resources, setResources] = useState<readonly SelectableExternalResource[]>(() => initialResources ?? []);
   const [selectedIds, setSelectedIds] = useState<readonly string[]>(() => defaultSelectedIds(initialResources ?? []));
   const [selectedDatasets, setSelectedDatasets] = useState<readonly string[]>(() => datasetOptions.map((d) => d.id));
+  const [historyMode, setHistoryMode] = useState<EpxHistoryMode>('preset_30d');
   const [syncWindowDays, setSyncWindowDays] = useState<number>(30);
+  const [sinceDate, setSinceDate] = useState<string>('');
+  const [untilDate, setUntilDate] = useState<string>('');
+  const [batchProgress, setBatchProgress] = useState<BatchSyncProgress | null>(null);
   const [busy, setBusy] = useState<'idle' | 'loading' | 'retry' | 'submitting'>(initialResources ? 'idle' : 'loading');
   const [errorState, setErrorState] = useState<{ readonly guide: EpxErrorRecoveryGuide; readonly detail?: string } | null>(null);
   const mountedRef = useRef(true);
@@ -126,55 +133,55 @@ export function ResourceExplorerStep({
 
   async function confirmAndSync() {
     if (busy !== 'idle' || selectedIds.length === 0) return;
-    const validWindow = normalizeSyncWindowDays(syncWindowDays);
-    if (validWindow === null) { setErrorState({ guide: resolveEpxErrorRecovery('INPUT_INVALID', 'Khoảng thời gian đồng bộ phải nằm trong 1..90 ngày.') }); return; }
+    let effectiveWindow = 30;
+    if (historyMode === 'custom_range') {
+      const check = validateCustomDateRange(sinceDate.trim(), untilDate.trim());
+      if (!check.ok) { setErrorState({ guide: resolveEpxErrorRecovery('INPUT_INVALID', check.message) }); return; }
+      effectiveWindow = check.spanDays;
+    } else if (historyMode === 'all_available') {
+      effectiveWindow = 365;
+    } else {
+      const validWindow = normalizeSyncWindowDays(syncWindowDays);
+      if (validWindow === null) { setErrorState({ guide: resolveEpxErrorRecovery('INPUT_INVALID', 'Khoảng thời gian đồng bộ phải nằm trong 1..365 ngày.') }); return; }
+      effectiveWindow = validWindow;
+    }
+
     const ticket = northStart.generation;
     setBusy('submitting'); setErrorState(null);
     try {
-      const resourcesPayload = selectedIds.map((rid) => {
+      const items = selectedIds.map((rid) => {
         const matched = resources.find((r) => r.resourceId === rid);
-        return { resourceId: rid, ...(matched?.displayName ? { resourceName: matched.displayName } : {}), selectedDatasets, syncWindowDays: validWindow };
+        return { resourceId: rid, ...(matched?.displayName ? { resourceName: matched.displayName } : {}), selectedDatasets, syncWindowDays: effectiveWindow };
       });
-      const bindPath = parentAccountId
-        ? `/v1/integrations/accounts/${encodeURIComponent(parentAccountId)}/bindings`
-        : `/v1/integrations/oauth/grants/${encodeURIComponent(grantId!)}/activate-bulk`;
-      const bound = await northStart.request<BulkBindResponse>(bindPath, {
-        method: 'POST', body: JSON.stringify({ resources: resourcesPayload }), redirectOnForbidden: false,
+      const res = await runBatchedActivationAndSync({
+        request: (p, init) => northStart.request(p, init),
+        extractCode: extractErrorCode,
+        extractMessage: extractErrorMessage,
+        connectorId, parentAccountId, grantId, items, syncWindowDays: effectiveWindow, historyMode,
+        sinceDate: sinceDate.trim(), untilDate: untilDate.trim(),
+        isActive: () => mountedRef.current && ticket === northStart.generation,
+        onProgress: setBatchProgress,
       });
-      if (!mountedRef.current || ticket !== northStart.generation) return;
-      if (bound.activated.length === 0) {
-        const firstFail = bound.failed[0];
-        setErrorState({ guide: resolveEpxErrorRecovery(firstFail?.code ?? 'ACTIVATION_FAILED', firstFail?.message) });
+      if (!res) return;
+      if (res.activated.length === 0) {
+        const firstFail = res.failed[0];
+        setErrorState({ guide: resolveEpxErrorRecovery(firstFail?.code ?? 'ACTIVATION_FAILED', firstFail?.message), detail: firstFail?.message });
         return;
       }
-      const effectiveAccountId = bound.parentAccountId || parentAccountId || '';
-      let syncTriggered: ExplorerActivationOutcome['syncTriggered'] = [];
-      let syncFailed: ExplorerActivationOutcome['syncFailed'] = [];
-      if (effectiveAccountId) {
-        try {
-          const syncRes = await northStart.request<AccountSyncResponse>(
-            `/v1/integrations/accounts/${encodeURIComponent(effectiveAccountId)}/sync`,
-            { method: 'POST', body: JSON.stringify({ connectionIds: bound.activated.map((a) => a.connectionId), syncWindowDays: validWindow, mode: 'initial' }), redirectOnForbidden: false },
-          );
-          syncTriggered = syncRes.triggered ?? [];
-          syncFailed = syncRes.failed ?? [];
-        } catch (syncErr) {
-          const code = extractErrorCode(syncErr) ?? 'SYNC_UNAVAILABLE';
-          const message = extractErrorMessage(syncErr, 'Không thể khởi chạy đồng bộ tự động.');
-          syncFailed = bound.activated.map((a) => ({ connectionId: a.connectionId, resourceId: a.resourceId, code, message }));
-        }
-      }
-      if (!mountedRef.current || ticket !== northStart.generation) return;
       onCompleted({
-        parentAccountId: effectiveAccountId, connectorId: bound.connectorId || connectorId, principalLabel,
-        activated: bound.activated, failed: bound.failed, syncTriggered, syncFailed, syncWindowDays: validWindow, selectedDatasets,
+        parentAccountId: res.effectiveAccountId, connectorId: res.resolvedConnectorId, principalLabel,
+        selectedCount: selectedIds.length, batchCount: res.batchCount,
+        activated: res.activated, failed: res.failed, syncTriggered: res.syncTriggered, syncFailed: res.syncFailed,
+        syncWindowDays: effectiveWindow, historyMode,
+        ...(historyMode === 'custom_range' ? { sinceDate: sinceDate.trim(), untilDate: untilDate.trim() } : {}),
+        selectedDatasets,
       });
     } catch (cause) {
       if (!mountedRef.current || ticket !== northStart.generation) return;
       const detail = extractErrorMessage(cause, 'Không thể kích hoạt các nguồn dữ liệu đã chọn.');
       setErrorState({ guide: resolveEpxErrorRecovery(extractErrorCode(cause), detail), detail });
     } finally {
-      if (mountedRef.current && ticket === northStart.generation) setBusy('idle');
+      if (mountedRef.current && ticket === northStart.generation) { setBusy('idle'); setBatchProgress(null); }
     }
   }
 
@@ -227,17 +234,55 @@ export function ResourceExplorerStep({
           <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="Khoảng lịch sử đồng bộ">
             {EPX_SYNC_WINDOWS.map((win) => (
               <button
-                key={win.value} type="button" role="radio" aria-checked={syncWindowDays === win.value} disabled={busy !== 'idle'}
-                onClick={() => setSyncWindowDays(win.value)} data-testid={`sync-window-${win.value}`}
-                className={`rounded-md border px-2.5 py-1.5 text-xs font-medium transition-colors ${syncWindowDays === win.value ? 'border-primary bg-primary text-primary-foreground' : 'bg-background text-foreground hover:border-primary/50'}`}
+                key={win.value} type="button" role="radio" aria-checked={historyMode === win.mode} disabled={busy !== 'idle'}
+                onClick={() => { setHistoryMode(win.mode); setSyncWindowDays(win.value); }} data-testid={`sync-window-${win.value}`}
+                className={`rounded-md border px-2.5 py-1.5 text-xs font-medium transition-colors ${historyMode === win.mode ? 'border-primary bg-primary text-primary-foreground' : 'bg-background text-foreground hover:border-primary/50'}`}
               >
-                {win.value} ngày
+                {win.shortLabel}
               </button>
             ))}
+            <button
+              type="button" role="radio" aria-checked={historyMode === 'custom_range'} disabled={busy !== 'idle'}
+              onClick={() => setHistoryMode('custom_range')} data-testid="sync-window-custom"
+              className={`rounded-md border px-2.5 py-1.5 text-xs font-medium transition-colors ${historyMode === 'custom_range' ? 'border-primary bg-primary text-primary-foreground' : 'bg-background text-foreground hover:border-primary/50'}`}
+            >
+              Tùy chỉnh
+            </button>
+            <button
+              type="button" role="radio" aria-checked={historyMode === 'all_available'} disabled={busy !== 'idle'}
+              onClick={() => { setHistoryMode('all_available'); setSyncWindowDays(365); }} data-testid="sync-window-all"
+              className={`rounded-md border px-2.5 py-1.5 text-xs font-medium transition-colors ${historyMode === 'all_available' ? 'border-primary bg-primary text-primary-foreground' : 'bg-background text-foreground hover:border-primary/50'}`}
+            >
+              Toàn bộ khả dụng
+            </button>
           </div>
-          <p className="text-[11px] text-muted-foreground">Áp dụng đồng bộ ban đầu cho toàn bộ nguồn bạn chọn.</p>
+          {historyMode === 'custom_range' && (
+            <div className="grid grid-cols-2 gap-2 pt-1" data-testid="sync-custom-date-inputs">
+              <label className="space-y-0.5 text-[11px] text-muted-foreground">
+                <span>Từ ngày</span>
+                <input type="date" value={sinceDate} onChange={(e) => setSinceDate(e.target.value)} disabled={busy !== 'idle'} data-testid="sync-since-date" className="w-full rounded-md border border-input bg-background px-2 py-1 text-xs text-foreground" />
+              </label>
+              <label className="space-y-0.5 text-[11px] text-muted-foreground">
+                <span>Đến ngày</span>
+                <input type="date" value={untilDate} onChange={(e) => setUntilDate(e.target.value)} disabled={busy !== 'idle'} data-testid="sync-until-date" className="w-full rounded-md border border-input bg-background px-2 py-1 text-xs text-foreground" />
+              </label>
+            </div>
+          )}
+          <p className="text-[11px] text-muted-foreground">
+            {historyMode === 'all_available'
+              ? 'Chia lô lịch sử tối đa 365 ngày theo giới hạn API nhà cung cấp và ghi nhận rõ phạm vi ngày thực thu.'
+              : 'Áp dụng đồng bộ ban đầu cho toàn bộ nguồn bạn chọn (tự động chia lô khi chọn trên 50 nguồn).'}
+          </p>
         </div>
       </div>
+
+      {batchProgress && (
+        <div className="rounded-lg border border-sky-200 bg-sky-50/70 px-3.5 py-2 text-xs text-sky-950" data-testid="explorer-batch-progress">
+          {batchProgress.phase === 'binding'
+            ? `Đang kích hoạt lô ${batchProgress.currentBatch}/${batchProgress.totalBatches} (${batchProgress.processedCount}/${batchProgress.totalCount} nguồn)…`
+            : `Đang khởi chạy đồng bộ lô ${batchProgress.currentBatch}/${batchProgress.totalBatches} (${batchProgress.processedCount}/${batchProgress.totalCount} nguồn)…`}
+        </div>
+      )}
 
       <div className="flex flex-wrap items-center gap-2 pt-1">
         <Button type="button" className="flex-1" disabled={busy !== 'idle' || selectedIds.length === 0} onClick={() => void confirmAndSync()} data-testid="explorer-confirm-sync-btn">

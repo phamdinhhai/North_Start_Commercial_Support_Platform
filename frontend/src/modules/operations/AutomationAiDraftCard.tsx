@@ -31,10 +31,20 @@ interface DraftDryRunResponse {
 interface SavedDraftResponse {
   readonly draftId: string;
   readonly version: number;
-  readonly activated: false;
+  readonly activated: boolean;
+  readonly activationState?: 'DRAFT_INACTIVE' | 'ACTIVATED' | 'PAUSED';
   readonly requiresExplicitActivation: true;
   readonly matchedRuleKey: string;
   readonly displayName: string;
+}
+
+interface ActivationReceiptResponse {
+  readonly activationReceiptId: string;
+  readonly status: 'ACTIVATED' | 'PAUSED';
+  readonly runId: string | null;
+  readonly findingsCount: number;
+  readonly actionsCreated: number;
+  readonly ruleKey: string;
 }
 
 export function AutomationAiDraftCard() {
@@ -42,10 +52,12 @@ export function AutomationAiDraftCard() {
   const [busy, setBusy] = useState(false);
   const [dryRunBusy, setDryRunBusy] = useState(false);
   const [saveBusy, setSaveBusy] = useState(false);
+  const [activateBusy, setActivateBusy] = useState(false);
   const [error, setError] = useState('');
   const [draft, setDraft] = useState<NlDraftResponse | null>(null);
   const [dryRun, setDryRun] = useState<DraftDryRunResponse | null>(null);
   const [saved, setSaved] = useState<SavedDraftResponse | null>(null);
+  const [receipt, setReceipt] = useState<ActivationReceiptResponse | null>(null);
 
   async function generateDraft() {
     if (busy || prompt.trim().length < 5) return;
@@ -101,6 +113,7 @@ export function AutomationAiDraftCard() {
     if (!draft || saveBusy) return;
     setSaveBusy(true);
     setError('');
+    setReceipt(null);
     try {
       const res = await northStart.request<SavedDraftResponse>('/v1/automation/drafts/save', {
         method: 'POST',
@@ -112,6 +125,42 @@ export function AutomationAiDraftCard() {
       setError(cause?.message || 'Không thể lưu bản nháp quy tắc.');
     } finally {
       setSaveBusy(false);
+    }
+  }
+
+  async function activateSavedDraft() {
+    if (!saved || activateBusy) return;
+    setActivateBusy(true);
+    setError('');
+    try {
+      const res = await northStart.request<ActivationReceiptResponse>(
+        `/v1/automation/drafts/${encodeURIComponent(saved.draftId)}/activate`,
+        { method: 'POST', body: JSON.stringify({ confirmActivation: true }), redirectOnForbidden: false },
+      );
+      setReceipt(res);
+      setSaved((prev) => (prev ? { ...prev, activated: true, activationState: 'ACTIVATED' } : prev));
+    } catch (cause: any) {
+      setError(cause?.message || 'Không thể kích hoạt quy tắc (kiểm tra quyền Admin/Manager hoặc Kill-Switch).');
+    } finally {
+      setActivateBusy(false);
+    }
+  }
+
+  async function pauseSavedDraft() {
+    if (!saved || activateBusy) return;
+    setActivateBusy(true);
+    setError('');
+    try {
+      const res = await northStart.request<ActivationReceiptResponse>(
+        `/v1/automation/drafts/${encodeURIComponent(saved.draftId)}/pause`,
+        { method: 'POST', body: '{}', redirectOnForbidden: false },
+      );
+      setReceipt(res);
+      setSaved((prev) => (prev ? { ...prev, activated: false, activationState: 'PAUSED' } : prev));
+    } catch (cause: any) {
+      setError(cause?.message || 'Không thể tạm dừng quy tắc.');
+    } finally {
+      setActivateBusy(false);
     }
   }
 
@@ -194,10 +243,46 @@ export function AutomationAiDraftCard() {
           )}
 
           {saved && (
-            <p className="flex items-center gap-1.5 rounded-md border border-sky-200 bg-sky-50 p-2 text-[11px] text-sky-950" data-testid="automation-nl-saved-draft">
-              <CheckCircle2 className="size-3.5 shrink-0" aria-hidden="true" />
-              Đã lưu bản nháp v{saved.version} ({saved.matchedRuleKey}) ở trạng thái chưa kích hoạt — cần Admin/Manager bật thủ công.
-            </p>
+            <div className="space-y-2 rounded-md border border-sky-200 bg-sky-50 p-2 text-[11px] text-sky-950" data-testid="automation-nl-saved-draft">
+              <p className="flex items-center gap-1.5">
+                <CheckCircle2 className="size-3.5 shrink-0" aria-hidden="true" />
+                {saved.activated
+                  ? `Đã kích hoạt bản nháp v${saved.version} (${saved.matchedRuleKey}) — có thể tạm dừng hoặc tắt bằng Kill-Switch bất cứ lúc nào.`
+                  : `Đã lưu bản nháp v${saved.version} (${saved.matchedRuleKey}) ở trạng thái chưa kích hoạt — cần Admin/Manager bật thủ công.`}
+              </p>
+              <div className="flex flex-wrap gap-2">
+                {!saved.activated ? (
+                  <Button
+                    type="button"
+                    size="sm"
+                    disabled={activateBusy || dryRun?.killSwitchActive === true}
+                    onClick={() => void activateSavedDraft()}
+                    data-testid="automation-nl-activate-draft-btn"
+                    className="h-7 text-[11px]"
+                  >
+                    {activateBusy ? 'Đang kích hoạt…' : 'Xác nhận & Kích hoạt quy tắc'}
+                  </Button>
+                ) : (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    disabled={activateBusy}
+                    onClick={() => void pauseSavedDraft()}
+                    data-testid="automation-nl-pause-draft-btn"
+                    className="h-7 text-[11px]"
+                  >
+                    {activateBusy ? 'Đang tạm dừng…' : 'Tạm dừng quy tắc'}
+                  </Button>
+                )}
+              </div>
+              {receipt && (
+                <p className="font-mono text-[10px] text-sky-900" data-testid="automation-nl-activation-receipt">
+                  Biên nhận: {receipt.activationReceiptId} · Trạng thái: {receipt.status}
+                  {receipt.runId ? ` · Run: ${receipt.runId} · Phát hiện: ${receipt.findingsCount} · Hành động tạo mới: ${receipt.actionsCreated}` : ''}
+                </p>
+              )}
+            </div>
           )}
         </div>
       )}

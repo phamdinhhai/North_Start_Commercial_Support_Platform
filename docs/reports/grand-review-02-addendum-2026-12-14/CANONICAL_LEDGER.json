@@ -1,6 +1,6 @@
 {
-  "ledgerVersion": "GRAND-REVIEW-02-ADDENDUM-2026-12-16-PROMOTED-649526a7-AND-WAVE-BD",
-  "generatedAt": "2026-12-16T02:42:00Z",
+  "ledgerVersion": "GRAND-REVIEW-02-ADDENDUM-2026-12-16-PROMOTED-5b2955f1-AND-LIVE-CLOSURE",
+  "generatedAt": "2026-12-16T06:00:00Z",
   "timezone": "Asia/Ho_Chi_Minh",
   "anchors": {
     "playbookRef": "2559ffe337771f00790427d8958f9a4b94f68746",
@@ -158,8 +158,37 @@
       "providerExecutionMode": "live",
       "modelProviderMode": "openai_compatible",
       "promotedToLocalRuntimeAt": "2026-12-16T02:15:30Z",
+      "supersededByPromotedSha": "5b2955f1269ac11f59dc0f085b9c6be170c3c98c",
       "truthfulLiveVerifiedProvidersEligible": "0/14",
       "truthfulLiveVerifiedProvidersRegistered": "0/17"
+    },
+    "accountFirstPromotedRuntimeAnchor": {
+      "branch": "candidate/gr02-trains-ad-batch3",
+      "sha": "5b2955f1269ac11f59dc0f085b9c6be170c3c98c",
+      "supersedingDraftPr": "https://github.com/phamdinhhai/North_Start_Commercial_Support_Platform/pull/9",
+      "ciRuns": [
+        "https://github.com/phamdinhhai/North_Start_Commercial_Support_Platform/actions/runs/49719980826",
+        "https://github.com/phamdinhhai/North_Start_Commercial_Support_Platform/actions/runs/49719988551"
+      ],
+      "ciStatus": "4/4 PASS (push + pull_request)",
+      "prePromotionBackupFile": "D:/ns-backups/promote-5b2955f1-20261216/north_start_op_pre_5b2955f1.sql",
+      "prePromotionBackupSha256": "83D328CAB1C520B63ECC72D606D268DE06DD68E695D76C8D639C1564F85F9485",
+      "releaseBundlePath": "D:/ns-runtime/releases/5b2955f1269a",
+      "rollbackBundlesPreserved": [
+        "D:/ns-runtime/releases/649526a7a5ca",
+        "D:/ns-runtime/releases/c19f4bdd95d0"
+      ],
+      "appliedMigrations": 68,
+      "migrationHead": "069_external_v2_account_first_connections",
+      "cleanLiveWorkspaceStatus": "owner-live-commercial: 0 synthetic rows, 0 connections (100% clean)",
+      "ownerLiveConnectionsObservedInDemoWorkspace": {
+        "workspaceId": "owner-demo-education-telesales",
+        "metaAds": "LIVE_SYNCED (5/5 accounts, 48 acquired, 38 persisted in ads_reporting_observation)",
+        "tiktokAds": "LIVE_SYNCED (8/8 advertisers via 1-click MCP OAuth/DCR, 1999 acquired & persisted in ads_reporting_observation)",
+        "pancakeChat": "LIVE_DISCOVERED_29_PAGES_BINDING_BLOCKED_ON_5b2955f1 (fixed via public_api/v2 in successor candidate)"
+      },
+      "truthfulLiveVerifiedProvidersInCleanLiveWorkspace": "0/14",
+      "truthfulLiveVerifiedProvidersAcrossOwnerHost": "2/14 (Meta Ads + TikTok Ads synced real data in owner-demo-education-telesales; Pancake Chat pending promotion of public_api/v2 fix)"
     },
     "externalV2VerifiedAnchor": {
       "branch": "candidate/gr02-trains-ad-batch3",

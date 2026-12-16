@@ -5,6 +5,7 @@ import {
   IntegrationSyncError,
   MAX_SYNC_WINDOW_DAYS,
   MIN_SYNC_WINDOW_DAYS,
+  type IntegrationHistoryMode,
   type IntegrationSyncJobListResponse,
   type IntegrationSyncJobRecord,
   type IntegrationSyncRequest,
@@ -12,7 +13,7 @@ import {
 } from '../ports/integration-sync';
 import { IntegrationSyncService } from '../application/integration/integration-sync.service';
 
-const ALLOWED_KEYS = new Set(['idempotencyKey', 'mode', 'syncWindowDays']);
+const ALLOWED_KEYS = new Set(['idempotencyKey', 'mode', 'syncWindowDays', 'historyMode', 'sinceDate', 'untilDate']);
 
 @Controller('integrations')
 export class IntegrationSyncController {
@@ -116,10 +117,22 @@ export class IntegrationSyncController {
         `syncWindowDays must be an integer between ${MIN_SYNC_WINDOW_DAYS} and ${MAX_SYNC_WINDOW_DAYS}`,
       );
     }
+    if (record.historyMode !== undefined && typeof record.historyMode !== 'string') {
+      throw new IntegrationSyncError('INPUT_INVALID', 400, 'historyMode must be a string');
+    }
+    if (record.sinceDate !== undefined && typeof record.sinceDate !== 'string') {
+      throw new IntegrationSyncError('INPUT_INVALID', 400, 'sinceDate must be a YYYY-MM-DD string');
+    }
+    if (record.untilDate !== undefined && typeof record.untilDate !== 'string') {
+      throw new IntegrationSyncError('INPUT_INVALID', 400, 'untilDate must be a YYYY-MM-DD string');
+    }
     return {
       ...(record.idempotencyKey !== undefined ? { idempotencyKey: record.idempotencyKey } : {}),
       ...(record.mode !== undefined ? { mode: record.mode } : {}),
       ...(record.syncWindowDays !== undefined ? { syncWindowDays: record.syncWindowDays } : {}),
+      ...(record.historyMode !== undefined ? { historyMode: record.historyMode as IntegrationHistoryMode } : {}),
+      ...(record.sinceDate !== undefined ? { sinceDate: record.sinceDate } : {}),
+      ...(record.untilDate !== undefined ? { untilDate: record.untilDate } : {}),
     };
   }
 

@@ -3,7 +3,10 @@ import type { AuthContext } from '../../ports/auth';
 import type { CredentialBrokerPort } from '../../ports/connector-credential-bundle';
 import type { ExchangedOAuthGrantStore } from '../../ports/exchanged-oauth-grant';
 import type { RuntimeClassification } from '../../ports/runtime-policy';
+import type { IntegrationHistoryMode, IntegrationSyncDateCoverage } from '../../ports/integration-sync';
 import {
+  ACTIVATION_BATCH_SIZE,
+  MAX_ACCOUNT_ACTIVATION_RESOURCES,
   activateDirectTokenGrantBulk,
   activateMcpOAuthGrantBulk,
   activateNativeGrantBulk,
@@ -41,6 +44,8 @@ import { UniversalMcpError, type UniversalHttpFetcher } from './universal-remote
 import type { UniversalRemoteMcpService } from './universal-remote-mcp.service';
 
 export {
+  ACTIVATION_BATCH_SIZE,
+  MAX_ACCOUNT_ACTIVATION_RESOURCES,
   type BulkActivationFailureItem,
   type BulkActivationResourceItem,
   type BulkActivationResultItem,
@@ -73,9 +78,23 @@ export interface AuthenticateDirectTokenResult {
   readonly discoveryErrorCode?: string;
 }
 
+export interface AccountSyncTriggeredItem {
+  readonly connectionId: string;
+  readonly resourceId: string;
+  readonly syncJobId: string;
+  readonly state: string;
+  readonly recordsAcquired?: number | null;
+  readonly recordsPersisted?: number | null;
+  readonly newlyAdmitted?: number | null;
+  readonly duplicates?: number | null;
+  readonly completeness?: 'UNKNOWN' | 'PARTIAL' | 'COMPLETE';
+  readonly nextAction?: string;
+  readonly dateCoverage?: IntegrationSyncDateCoverage;
+}
+
 export interface AccountSyncResult {
   readonly parentAccountId: string;
-  readonly triggered: readonly { readonly connectionId: string; readonly resourceId: string; readonly syncJobId: string; readonly state: string }[];
+  readonly triggered: readonly AccountSyncTriggeredItem[];
   readonly failed: readonly { readonly connectionId: string; readonly resourceId: string; readonly code: string; readonly message: string }[];
 }
 
@@ -310,7 +329,14 @@ export class AccountFirstIntegrationService {
 
   async syncAccount(
     actor: AuthContext, accountId: string,
-    options: { readonly connectionIds?: readonly string[]; readonly syncWindowDays?: number; readonly mode?: 'initial' | 'manual' } = {},
+    options: {
+      readonly connectionIds?: readonly string[];
+      readonly syncWindowDays?: number;
+      readonly mode?: 'initial' | 'manual';
+      readonly historyMode?: IntegrationHistoryMode;
+      readonly sinceDate?: string;
+      readonly untilDate?: string;
+    } = {},
   ): Promise<AccountSyncResult> {
     const account = await this.requireAccount(actor, accountId);
     if (account.lifecycleState === 'REVOKED') throw new UniversalMcpError('CONNECTION_REVOKED', 409, 'Parent account is revoked');
@@ -320,14 +346,32 @@ export class AccountFirstIntegrationService {
     const targets = filterSet ? active.filter((b) => filterSet.has(b.sourceConnectionId)) : active;
     if (targets.length === 0) throw new UniversalMcpError('INPUT_INVALID', 400, 'No active bound resources found to sync');
 
-    const triggered: { readonly connectionId: string; readonly resourceId: string; readonly syncJobId: string; readonly state: string }[] = [];
+    const triggered: AccountSyncTriggeredItem[] = [];
     const failed: { readonly connectionId: string; readonly resourceId: string; readonly code: string; readonly message: string }[] = [];
     for (const binding of targets) {
       try {
         const res = await this.extra.syncService.triggerSync(actor, binding.sourceConnectionId, {
-          mode: options.mode ?? 'manual', syncWindowDays: options.syncWindowDays ?? binding.syncWindowDays,
+          mode: options.mode ?? 'manual',
+          ...(options.historyMode ? { historyMode: options.historyMode } : {}),
+          ...(options.sinceDate ? { sinceDate: options.sinceDate } : {}),
+          ...(options.untilDate ? { untilDate: options.untilDate } : {}),
+          ...(options.historyMode !== 'custom_range' && options.historyMode !== 'all_available'
+            ? { syncWindowDays: options.syncWindowDays ?? binding.syncWindowDays }
+            : {}),
         });
-        triggered.push({ connectionId: binding.sourceConnectionId, resourceId: binding.resourceId, syncJobId: res.syncJobId, state: res.state });
+        triggered.push({
+          connectionId: binding.sourceConnectionId,
+          resourceId: binding.resourceId,
+          syncJobId: res.syncJobId,
+          state: res.state,
+          recordsAcquired: res.counts?.recordsAcquired ?? res.recordsAcquired ?? null,
+          recordsPersisted: res.counts?.recordsPersisted ?? null,
+          newlyAdmitted: res.counts?.newlyAdmitted ?? null,
+          duplicates: res.counts?.duplicates ?? null,
+          completeness: res.completeness,
+          nextAction: res.nextAction,
+          ...(res.dateCoverage ? { dateCoverage: res.dateCoverage } : {}),
+        });
       } catch (err) {
         const code = err && typeof err === 'object' && 'code' in err ? String((err as { code: unknown }).code) : 'SYNC_UNAVAILABLE';
         failed.push({ connectionId: binding.sourceConnectionId, resourceId: binding.resourceId, code, message: err instanceof Error ? err.message : 'Sync trigger failed' });

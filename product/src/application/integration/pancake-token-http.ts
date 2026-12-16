@@ -42,7 +42,13 @@ const DEFAULT_TIMEOUT_MS = 10_000;
 export const DEFAULT_MAX_PANCAKE_PAGINATION_PAGES = 5;
 export const MAX_PANCAKE_PAGINATION_PAGES = 10;
 
-type PancakeEndpointStrategy = 'account-jwt' | 'page-token';
+type PancakeEndpointStrategy = 'account-jwt' | 'page-token-v2' | 'page-token-v1';
+export type PancakeTokenHint = 'page-token' | 'account-jwt';
+
+export interface PancakePageTokenGenerationOutcome {
+  readonly token: string | null;
+  readonly reason: string | null;
+}
 
 export async function discoverPancakePages(
   fetcher: PancakeHttpFetcher,
@@ -124,47 +130,35 @@ export async function discoverPancakePages(
  * `POST /api/v1/pages/:pageId/generate_page_access_token?access_token=...` (docs.pancake.biz).
  * Returns null if the token is already page-scoped or endpoint is unavailable so caller can safely fall back.
  */
-export async function generatePancakePageAccessToken(
-  baseUrl: string,
-  pageId: string,
-  userAccessToken: string,
-  httpFetch: PancakeHttpFetcher = (u, i) => fetch(u, i),
-): Promise<string | null> {
+export async function generatePancakePageAccessTokenDetailed(
+  baseUrl: string, pageId: string, userAccessToken: string, httpFetch: PancakeHttpFetcher = (u, i) => fetch(u, i),
+): Promise<PancakePageTokenGenerationOutcome> {
   const url = new URL(`/api/v1/pages/${encodeURIComponent(pageId)}/generate_page_access_token`, baseUrl);
+  url.searchParams.set('page_id', pageId);
   url.searchParams.set('access_token', userAccessToken);
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), DEFAULT_TIMEOUT_MS);
   try {
-    const res = await httpFetch(url.toString(), {
-      method: 'POST',
-      headers: { accept: 'application/json' },
-      redirect: 'error',
-      signal: controller.signal,
-    });
-    if (!res.ok) return null;
+    const res = await httpFetch(url.toString(), { method: 'POST', headers: { accept: 'application/json' }, redirect: 'error', signal: controller.signal });
     const body = await res.json().catch(() => null);
-    if (!isRecord(body) || body.success === false) return null;
+    const providerMsg = isRecord(body) && typeof body.message === 'string' ? sanitizeText(body.message, 160) : null;
+    if (!res.ok) return { token: null, reason: providerMsg ?? `HTTP ${res.status}` };
+    if (!isRecord(body) || body.success === false) return { token: null, reason: providerMsg ?? 'Pancake denied page token generation' };
     const rawToken = body.page_access_token ?? (isRecord(body.data) ? body.data.page_access_token : undefined);
-    if (typeof rawToken === 'string' && rawToken.trim().length >= 8 && rawToken.trim().length <= 4096) {
-      return rawToken.trim();
-    }
-    return null;
-  } catch {
-    return null;
-  } finally {
-    clearTimeout(timer);
-  }
+    return typeof rawToken === 'string' && rawToken.trim().length >= 8 && rawToken.trim().length <= 4096
+      ? { token: rawToken.trim(), reason: null }
+      : { token: null, reason: 'Pancake did not return page_access_token' };
+  } catch { return { token: null, reason: 'Unable to reach Pancake generate_page_access_token' }; }
+  finally { clearTimeout(timer); }
 }
 
+export async function generatePancakePageAccessToken(
+  baseUrl: string, pageId: string, userAccessToken: string, httpFetch: PancakeHttpFetcher = (u, i) => fetch(u, i),
+): Promise<string | null> { return (await generatePancakePageAccessTokenDetailed(baseUrl, pageId, userAccessToken, httpFetch)).token; }
+
 export async function probePancakeEndpoint(
-  fetcher: PancakeHttpFetcher,
-  baseUrl: string,
-  pageId: string,
-  token: string,
-): Promise<void> {
-  // Pancake OpenAPI `current_count` is a 0-based pagination offset, never a limit.
-  await fetchConversationsPageWithFallback(fetcher, baseUrl, pageId, token, 0);
-}
+  fetcher: PancakeHttpFetcher, baseUrl: string, pageId: string, token: string, tokenHint?: PancakeTokenHint,
+): Promise<void> { await fetchConversationsPageWithFallback(fetcher, baseUrl, pageId, token, 0, undefined, tokenHint); }
 
 export async function fetchPancakeConversations(
   fetcher: PancakeHttpFetcher,
@@ -186,11 +180,12 @@ export async function fetchPancakeConversations(
   const collected: Record<string, unknown>[] = [];
   const seenConvIds = new Set<string>();
   let offset = 0;
+  let lastConversationId: string | undefined;
   let pagesProcessed = 0;
-  let resolvedStrategy: PancakeEndpointStrategy = isJwtToken(token) ? 'account-jwt' : 'page-token';
+  let resolvedStrategy: PancakeEndpointStrategy = isJwtToken(token) ? 'account-jwt' : 'page-token-v2';
 
   for (let page = 0; page < boundedMaxPages && collected.length < limit; page += 1) {
-    const { record, strategy } = await fetchConversationsPageWithFallback(fetcher, baseUrl, pageId, token, offset);
+    const { record, strategy } = await fetchConversationsPageWithFallback(fetcher, baseUrl, pageId, token, offset, lastConversationId);
     resolvedStrategy = strategy;
     pagesProcessed += 1;
     const rawConversations = Array.isArray(record.conversations)
@@ -200,10 +195,12 @@ export async function fetchPancakeConversations(
     if (rawConversations.length === 0) break;
 
     let newlySeen = 0;
+    let batchLastId: string | undefined;
     for (const item of rawConversations) {
       if (!isRecord(item)) continue;
       const convId = extractSafeId(item.id ?? item.conversation_id);
       if (!convId) continue;
+      batchLastId = convId;
       if ((extractSafeId(item.page_id) ?? pageId) !== pageId) {
         throw new PancakeTokenConnectorError('PROVIDER_RESPONSE_INVALID', 502, 'Foreign page_id in response');
       }
@@ -214,11 +211,14 @@ export async function fetchPancakeConversations(
       if (collected.length >= limit) break;
     }
 
-    // Infinite-loop guard: terminate immediately if provider ignored `current_count` offset
-    // and returned zero newly observed conversations, or offset failed to advance.
+    // Infinite-loop guard: terminate immediately if provider returned zero newly observed conversations.
     const nextOffset = offset + rawConversations.length;
     if (newlySeen === 0 || nextOffset <= offset) break;
     offset = nextOffset;
+    if (strategy === 'page-token-v2') {
+      if (!batchLastId || batchLastId === lastConversationId) break;
+      lastConversationId = batchLastId;
+    }
   }
 
   const bounded = collected.slice(0, limit);
@@ -231,11 +231,11 @@ export async function fetchPancakeConversations(
     const inlineMsgs = Array.isArray(item.messages) ? item.messages.slice(0, MAX_MESSAGES_PER_CONVERSATION) : [];
     let resolvedMsgs = inlineMsgs;
 
-    if (resolvedMsgs.length === 0 && resolvedStrategy === 'account-jwt' && threadFetchCount < MAX_THREAD_MESSAGE_FETCHES) {
+    if (resolvedMsgs.length === 0 && threadFetchCount < MAX_THREAD_MESSAGE_FETCHES) {
       const customerId = extractCustomerId(item);
-      if (customerId) {
+      if (customerId || resolvedStrategy !== 'account-jwt') {
         threadFetchCount += 1;
-        resolvedMsgs = await fetchThreadMessagesGracefully(fetcher, baseUrl, pageId, convId, customerId, token, maxMessages);
+        resolvedMsgs = await fetchThreadMessagesGracefully(fetcher, baseUrl, pageId, convId, customerId, token, maxMessages, resolvedStrategy);
       }
     }
 
@@ -318,8 +318,8 @@ async function fetchExactConversationPageWithFallback(
   const strategies: readonly PancakeEndpointStrategy[] = preferredStrategy
     ? [preferredStrategy]
     : isJwtToken(token)
-      ? ['account-jwt', 'page-token']
-      : ['page-token', 'account-jwt'];
+      ? ['account-jwt', 'page-token-v1']
+      : ['page-token-v1', 'account-jwt'];
   let lastAuthError: PancakeTokenConnectorError | null = null;
   for (const strategy of strategies) {
     try {
@@ -361,21 +361,32 @@ async function fetchConversationsPageWithFallback(
   pageId: string,
   token: string,
   offset: number,
+  lastConversationId?: string,
+  tokenHint?: PancakeTokenHint,
 ): Promise<{ record: Record<string, unknown>; strategy: PancakeEndpointStrategy }> {
-  const strategies: readonly PancakeEndpointStrategy[] = isJwtToken(token)
-    ? ['account-jwt', 'page-token']
-    : ['page-token', 'account-jwt'];
+  const strategies: readonly PancakeEndpointStrategy[] =
+    tokenHint === 'page-token'
+      ? ['page-token-v2', 'page-token-v1', 'account-jwt']
+      : tokenHint === 'account-jwt'
+        ? ['account-jwt', 'page-token-v2', 'page-token-v1']
+        : isJwtToken(token)
+          ? ['account-jwt', 'page-token-v2', 'page-token-v1']
+          : ['page-token-v2', 'page-token-v1', 'account-jwt'];
   let lastAuthError: PancakeTokenConnectorError | null = null;
+  let lastNotFoundOrUnavailable: PancakeTokenConnectorError | null = null;
 
   for (const strategy of strategies) {
     try {
-      const url = buildConversationsUrl(baseUrl, pageId, token, offset, strategy);
+      const url = buildConversationsUrl(baseUrl, pageId, token, offset, strategy, lastConversationId);
       const payload = await executeBoundedGet(fetcher, url, token);
       if (!isRecord(payload)) {
         throw new PancakeTokenConnectorError('PROVIDER_RESPONSE_INVALID', 502);
       }
       if (payload.success === false) {
-        throw new PancakeTokenConnectorError('TOKEN_VALIDATION_FAILED', 422, 'Pancake rejected the provided token');
+        const providerMsg = typeof payload.message === 'string' && payload.message.trim()
+          ? `Pancake rejected the provided token (${sanitizeText(payload.message, 120)})`
+          : 'Pancake rejected the provided token';
+        throw new PancakeTokenConnectorError('TOKEN_VALIDATION_FAILED', 422, providerMsg);
       }
       return { record: payload, strategy };
     } catch (error) {
@@ -383,10 +394,14 @@ async function fetchConversationsPageWithFallback(
         lastAuthError = error;
         continue;
       }
+      if (error instanceof PancakeTokenConnectorError && error.code === 'PROVIDER_UNAVAILABLE' && /HTTP 404/.test(error.message)) {
+        lastNotFoundOrUnavailable = error;
+        continue;
+      }
       throw error;
     }
   }
-  throw lastAuthError ?? new PancakeTokenConnectorError('TOKEN_VALIDATION_FAILED', 422, 'Pancake rejected the provided token');
+  throw lastAuthError ?? lastNotFoundOrUnavailable ?? new PancakeTokenConnectorError('TOKEN_VALIDATION_FAILED', 422, 'Pancake rejected the provided token');
 }
 
 function buildConversationsUrl(
@@ -395,13 +410,20 @@ function buildConversationsUrl(
   token: string,
   offset: number,
   strategy: PancakeEndpointStrategy,
+  lastConversationId?: string,
 ): string {
   const path = strategy === 'account-jwt'
     ? `/api/v1/pages/${encodeURIComponent(pageId)}/conversations`
-    : `/api/public_api/v1/pages/${encodeURIComponent(pageId)}/conversations`;
+    : strategy === 'page-token-v2'
+      ? `/api/public_api/v2/pages/${encodeURIComponent(pageId)}/conversations`
+      : `/api/public_api/v1/pages/${encodeURIComponent(pageId)}/conversations`;
   const url = new URL(path, baseUrl);
   url.searchParams.set(strategy === 'account-jwt' ? 'access_token' : 'page_access_token', token);
-  url.searchParams.set('current_count', String(offset));
+  if (strategy === 'page-token-v2') {
+    if (lastConversationId) url.searchParams.set('last_conversation_id', lastConversationId);
+  } else {
+    url.searchParams.set('current_count', String(offset));
+  }
   return url.toString();
 }
 
@@ -410,18 +432,18 @@ async function fetchThreadMessagesGracefully(
   baseUrl: string,
   pageId: string,
   convId: string,
-  customerId: string,
+  customerId: string | null,
   token: string,
   maxMessages: number,
+  strategy: PancakeEndpointStrategy = 'account-jwt',
 ): Promise<unknown[]> {
   try {
-    const url = new URL(
-      `/api/v1/pages/${encodeURIComponent(pageId)}/conversations/${encodeURIComponent(convId)}/messages`,
-      baseUrl,
-    );
-    url.searchParams.set('access_token', token);
-    url.searchParams.set('customer_id', customerId);
-    // Offset 0 reads the most recent page of messages instead of skipping ahead.
+    const path = strategy === 'account-jwt'
+      ? `/api/v1/pages/${encodeURIComponent(pageId)}/conversations/${encodeURIComponent(convId)}/messages`
+      : `/api/public_api/v1/pages/${encodeURIComponent(pageId)}/conversations/${encodeURIComponent(convId)}/messages`;
+    const url = new URL(path, baseUrl);
+    url.searchParams.set(strategy === 'account-jwt' ? 'access_token' : 'page_access_token', token);
+    if (customerId) url.searchParams.set('customer_id', customerId);
     url.searchParams.set('current_count', '0');
     const payload = await executeBoundedGet(fetcher, url.toString(), token);
     if (!isRecord(payload) || payload.success === false) return [];
@@ -441,29 +463,15 @@ async function executeBoundedGet(fetcher: PancakeHttpFetcher, url: string, token
   const timer = setTimeout(() => controller.abort(), DEFAULT_TIMEOUT_MS);
   let response: PancakeHttpResponse;
   try {
-    response = await fetcher(url, {
-      method: 'GET',
-      headers: { accept: 'application/json' },
-      redirect: 'error',
-      signal: controller.signal,
-    });
+    response = await fetcher(url, { method: 'GET', headers: { accept: 'application/json' }, redirect: 'error', signal: controller.signal });
   } catch {
     throw new PancakeTokenConnectorError('PROVIDER_UNAVAILABLE', 502, 'Unable to reach Pancake endpoint');
-  } finally {
-    clearTimeout(timer);
-  }
-  if (response.status === 401 || response.status === 403) {
-    throw new PancakeTokenConnectorError('TOKEN_VALIDATION_FAILED', 422, 'Pancake rejected the provided token');
-  }
-  if (!response.ok) {
-    throw new PancakeTokenConnectorError('PROVIDER_UNAVAILABLE', 502, `Pancake endpoint returned HTTP ${response.status}`);
-  }
+  } finally { clearTimeout(timer); }
+  if (response.status === 401 || response.status === 403) throw new PancakeTokenConnectorError('TOKEN_VALIDATION_FAILED', 422, 'Pancake rejected the provided token');
+  if (!response.ok) throw new PancakeTokenConnectorError('PROVIDER_UNAVAILABLE', 502, `Pancake endpoint returned HTTP ${response.status}`);
   let payload: unknown;
-  try {
-    payload = await response.json();
-  } catch {
-    throw new PancakeTokenConnectorError('PROVIDER_RESPONSE_INVALID', 502, 'Invalid JSON from Pancake endpoint');
-  }
+  try { payload = await response.json(); }
+  catch { throw new PancakeTokenConnectorError('PROVIDER_RESPONSE_INVALID', 502, 'Invalid JSON from Pancake endpoint'); }
   const serialized = JSON.stringify(payload);
   if (serialized.includes(token) || serialized.includes(encodeURIComponent(token))) {
     throw new PancakeTokenConnectorError('PROVIDER_RESPONSE_INVALID', 502, 'Provider response failed safety check');

@@ -76,12 +76,33 @@ export interface IntegrationSyncJobListResponse {
 }
 
 export const MIN_SYNC_WINDOW_DAYS = 1;
-export const MAX_SYNC_WINDOW_DAYS = 90;
+export const MAX_SYNC_WINDOW_DAYS = 365;
+
+export type IntegrationHistoryMode =
+  | 'preset_7d'
+  | 'preset_30d'
+  | 'preset_90d'
+  | 'preset_365d'
+  | 'custom_range'
+  | 'all_available';
+
+export interface IntegrationSyncDateCoverage {
+  readonly historyMode: IntegrationHistoryMode;
+  readonly requestedSince: string | null;
+  readonly requestedUntil: string | null;
+  readonly effectiveSince: string;
+  readonly effectiveUntil: string;
+  readonly effectiveWindowDays: number;
+  readonly boundedByProviderLimit: boolean;
+}
 
 export interface IntegrationSyncRequest {
   readonly idempotencyKey?: string;
   readonly mode?: IntegrationSyncTriggerMode;
   readonly syncWindowDays?: number;
+  readonly historyMode?: IntegrationHistoryMode;
+  readonly sinceDate?: string;
+  readonly untilDate?: string;
 }
 
 export interface IntegrationSyncResponse {
@@ -105,6 +126,7 @@ export interface IntegrationSyncResponse {
   readonly errorCode?: string | null;
   readonly syncOutcome?: ConnectorSyncOutcome;
   readonly cursorWatermark?: string | null;
+  readonly dateCoverage?: IntegrationSyncDateCoverage;
 }
 
 export interface ConnectorSyncDispatchOutcome {

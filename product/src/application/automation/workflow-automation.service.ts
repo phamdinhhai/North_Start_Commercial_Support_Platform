@@ -38,9 +38,12 @@ import {
   type WorkflowAutomationServiceContext,
 } from './workflow-automation.validation';
 import {
+  activateSavedAutomationDraft,
   buildAutomationDraftFromPrompt,
+  pauseSavedAutomationDraft,
   runAutomationDraftDryRun,
   WorkspaceAutomationDraftStore,
+  type ActivatedAutomationDraftReceipt,
   type AutomationDraftDryRunResult,
   type AutomationNlDraftResult,
   type SavedAutomationDraftRecord,
@@ -134,15 +137,22 @@ export class WorkflowAutomationService {
     return Object.freeze({ items: this.draftStore.list(actor.workspaceId) });
   }
 
+  /** §15 Explicit authorized activation & pause recovery for saved drafts (never auto-activated). */
+  async activateSavedDraft(ctx: AuthContext | null, draftId: unknown, body: unknown): Promise<ActivatedAutomationDraftReceipt> {
+    const actor = this.authorize(ctx);
+    const windowBucket = String(Math.floor(this.clock().getTime() / DEFAULT_TICK_IDEMPOTENCY_WINDOW_MS));
+    return activateSavedAutomationDraft({
+      actor, draftId, body, draftStore: this.draftStore, store: this.store, nowIso: this.clock().toISOString(),
+      executeRun: (ws, uid) => this.executeEvaluation(ws, uid, false, false, windowBucket),
+    });
+  }
+  async pauseSavedDraft(ctx: AuthContext | null, draftId: unknown): Promise<ActivatedAutomationDraftReceipt> {
+    return pauseSavedAutomationDraft({ actor: this.authorize(ctx), draftId, draftStore: this.draftStore, store: this.store, nowIso: this.clock().toISOString() });
+  }
   async updateRules(ctx: AuthContext | null, body: unknown): Promise<WorkflowWorkspaceRulesView> {
     const actor = this.authorize(ctx);
     const parsed = parseUpdateRulesBody(body);
-    return this.store.saveWorkspaceRules({
-      workspaceId: actor.workspaceId,
-      actorId: actor.userId,
-      ...parsed,
-      updatedAtIso: this.clock().toISOString(),
-    });
+    return this.store.saveWorkspaceRules({ workspaceId: actor.workspaceId, actorId: actor.userId, ...parsed, updatedAtIso: this.clock().toISOString() });
   }
 
   async evaluate(ctx: AuthContext | null, body: unknown): Promise<WorkflowEvaluationRunRecord> {

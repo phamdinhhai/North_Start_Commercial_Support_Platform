@@ -90,7 +90,7 @@ describe('IntegrationSyncController', () => {
     await expect(controller.trigger({}, CONNECTION_ID, { extra: true })).rejects.toMatchObject({ status: 400 });
     await expect(controller.trigger({}, CONNECTION_ID, { mode: 'backfill' })).rejects.toMatchObject({ status: 400 });
     await expect(controller.trigger({}, CONNECTION_ID, { syncWindowDays: 0 })).rejects.toMatchObject({ status: 400 });
-    await expect(controller.trigger({}, CONNECTION_ID, { syncWindowDays: 91 })).rejects.toMatchObject({ status: 400 });
+    await expect(controller.trigger({}, CONNECTION_ID, { syncWindowDays: 366 })).rejects.toMatchObject({ status: 400 });
     await expect(controller.trigger({}, CONNECTION_ID, { syncWindowDays: 7.5 })).rejects.toMatchObject({ status: 400 });
     await expect(controller.trigger({}, CONNECTION_ID, { syncWindowDays: '30' })).rejects.toMatchObject({ status: 400 });
     await expect(controller.trigger({}, CONNECTION_ID, ['not-an-object'])).rejects.toMatchObject({ status: 400 });

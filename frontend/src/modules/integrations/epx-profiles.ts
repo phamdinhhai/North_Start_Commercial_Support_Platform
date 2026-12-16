@@ -216,18 +216,44 @@ export const EPX_METHOD_BUSINESS_LABELS: Readonly<Record<string, { readonly labe
 };
 
 export const MIN_SYNC_WINDOW_DAYS = 1;
-export const MAX_SYNC_WINDOW_DAYS = 90;
+export const MAX_SYNC_WINDOW_DAYS = 365;
+
+export type EpxHistoryMode =
+  | 'preset_7d'
+  | 'preset_30d'
+  | 'preset_90d'
+  | 'preset_365d'
+  | 'custom_range'
+  | 'all_available';
 
 export const EPX_SYNC_WINDOWS = [
-  { value: 7, label: '7 ngày gần nhất (Nhanh · Khuyến nghị thử nghiệm)' },
-  { value: 30, label: '30 ngày gần nhất (Tiêu chuẩn)' },
-  { value: 90, label: '90 ngày gần nhất (Dữ liệu lịch sử có giới hạn)' },
+  { value: 7, mode: 'preset_7d' as const, shortLabel: '7 ngày', label: '7 ngày gần nhất (Nhanh · Khuyến nghị thử nghiệm)' },
+  { value: 30, mode: 'preset_30d' as const, shortLabel: '30 ngày', label: '30 ngày gần nhất (Tiêu chuẩn)' },
+  { value: 90, mode: 'preset_90d' as const, shortLabel: '90 ngày', label: '90 ngày gần nhất (Quý gần nhất)' },
+  { value: 365, mode: 'preset_365d' as const, shortLabel: '365 ngày', label: '365 ngày gần nhất (12 tháng · Chia lô tự động)' },
 ] as const;
 
 export function normalizeSyncWindowDays(raw: unknown): number | null {
   if (typeof raw !== 'number' || !Number.isSafeInteger(raw)) return null;
   if (raw < MIN_SYNC_WINDOW_DAYS || raw > MAX_SYNC_WINDOW_DAYS) return null;
   return raw;
+}
+
+export function validateCustomDateRange(sinceDate: string, untilDate: string): { readonly ok: true; readonly spanDays: number } | { readonly ok: false; readonly message: string } {
+  const isoRe = /^\d{4}-\d{2}-\d{2}$/;
+  if (!isoRe.test(sinceDate) || !isoRe.test(untilDate)) {
+    return { ok: false, message: 'Vui lòng chọn đầy đủ ngày bắt đầu và ngày kết thúc (YYYY-MM-DD).' };
+  }
+  const startMs = Date.parse(`${sinceDate}T00:00:00.000Z`);
+  const endMs = Date.parse(`${untilDate}T00:00:00.000Z`);
+  if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || startMs > endMs) {
+    return { ok: false, message: 'Ngày bắt đầu phải trước hoặc bằng ngày kết thúc.' };
+  }
+  const spanDays = Math.floor((endMs - startMs) / 86_400_000) + 1;
+  if (spanDays > MAX_SYNC_WINDOW_DAYS) {
+    return { ok: false, message: `Khoảng ngày tùy chỉnh tối đa ${MAX_SYNC_WINDOW_DAYS} ngày mỗi lượt đồng bộ.` };
+  }
+  return { ok: true, spanDays };
 }
 
 export function formatSyncOutcomeSummary(stats: {

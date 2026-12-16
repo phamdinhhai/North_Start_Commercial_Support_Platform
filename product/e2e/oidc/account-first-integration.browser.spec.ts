@@ -497,6 +497,7 @@ async function mountMockApi(
       const body = JSON.parse(route.request().postData() ?? "{}");
       state.syncCalledWith.push({ accountId, ...body });
       const connIds = (body.connectionIds ?? []) as string[];
+      const isScaleAccount = accountId === "44444444-4444-4444-8444-444444444444";
       return route.fulfill({
         status: 201,
         contentType: "application/json",
@@ -506,7 +507,9 @@ async function mountMockApi(
             connectionId: cid,
             resourceId: `res_${i + 1}`,
             syncJobId: `job-${i + 1}`,
-            state: "COMPLETED",
+            state: isScaleAccount && i === 0 ? "RUNNING" : "COMPLETED",
+            recordsAcquired: isScaleAccount && i === 0 ? 0 : 12,
+            recordsPersisted: isScaleAccount && i === 0 ? 0 : 12,
           })),
           failed: [],
         }),
@@ -540,6 +543,94 @@ async function mountMockApi(
             resourceId: r.resourceId,
             displayName: r.resourceName ?? r.resourceId,
             connectionId: `33330000-0000-4000-8000-0000000000${String(i + 1).padStart(2, "0")}`,
+          })),
+          failed: [],
+        }),
+      });
+    }
+
+    if (pathname === "/v1/integrations/oauth/grants/mcp-grant-tiktok-125/discover" && method === "POST") {
+      const resources125 = Array.from({ length: 125 }, (_, i) => ({
+        resourceId: `7700000000000000${String(i + 1).padStart(3, "0")}`,
+        displayName: `TikTok Scale Advertiser #${i + 1}`,
+        resourceType: "advertiser",
+        parentOrgName: "Scale Agency BC",
+        currency: "VND",
+        timezone: "Asia/Ho_Chi_Minh",
+        status: "ACTIVE",
+        isQueryable: true,
+        alreadyBound: false,
+        capabilities: ["advertisers", "campaigns", "reports"],
+      }));
+      return route.fulfill({
+        status: 201,
+        contentType: "application/json",
+        body: JSON.stringify({
+          principalLabel: "TikTok Business Center (125 Advertisers)",
+          discoveryState: "RESOURCE_SELECTION_REQUIRED",
+          resources: resources125,
+        }),
+      });
+    }
+
+    if (pathname === "/v1/integrations/oauth/grants/mcp-grant-tiktok-125/activate-bulk" && method === "POST") {
+      const body = JSON.parse(route.request().postData() ?? "{}");
+      state.bindingsCalledWith.push({ grantId: "mcp-grant-tiktok-125", ...body });
+      const items = (body.resources ?? []) as { resourceId: string; resourceName?: string }[];
+      return route.fulfill({
+        status: 201,
+        contentType: "application/json",
+        body: JSON.stringify({
+          parentAccountId: "44444444-4444-4444-8444-444444444444",
+          grantId: "mcp-grant-tiktok-125",
+          connectorId: "tiktok-ads-mcp",
+          activated: items.map((r, i) => ({
+            resourceId: r.resourceId,
+            displayName: r.resourceName ?? r.resourceId,
+            connectionId: `44440000-0000-4000-8000-00000000${String(state.bindingsCalledWith.length * 100 + i + 1).padStart(4, "0")}`,
+          })),
+          failed: [],
+        }),
+      });
+    }
+
+    if (pathname === "/v1/integrations/accounts/44444444-4444-4444-8444-444444444444/bindings" && method === "POST") {
+      const body = JSON.parse(route.request().postData() ?? "{}");
+      state.bindingsCalledWith.push({ accountId: "44444444-4444-4444-8444-444444444444", ...body });
+      const items = (body.resources ?? []) as { resourceId: string; resourceName?: string }[];
+      return route.fulfill({
+        status: 201,
+        contentType: "application/json",
+        body: JSON.stringify({
+          parentAccountId: "44444444-4444-4444-8444-444444444444",
+          grantId: "mcp-grant-tiktok-125",
+          connectorId: "tiktok-ads-mcp",
+          activated: items.map((r, i) => ({
+            resourceId: r.resourceId,
+            displayName: r.resourceName ?? r.resourceId,
+            connectionId: `44440000-0000-4000-8000-00000000${String(state.bindingsCalledWith.length * 100 + i + 1).padStart(4, "0")}`,
+          })),
+          failed: [],
+        }),
+      });
+    }
+
+    if (pathname === "/v1/integrations/accounts/44444444-4444-4444-8444-444444444444/sync" && method === "POST") {
+      const body = JSON.parse(route.request().postData() ?? "{}");
+      state.syncCalledWith.push({ accountId: "44444444-4444-4444-8444-444444444444", ...body });
+      const connIds = (body.connectionIds ?? []) as string[];
+      return route.fulfill({
+        status: 201,
+        contentType: "application/json",
+        body: JSON.stringify({
+          parentAccountId: "44444444-4444-4444-8444-444444444444",
+          triggered: connIds.map((cid, i) => ({
+            connectionId: cid,
+            resourceId: `scale_${i + 1}`,
+            syncJobId: `scale-job-${i + 1}`,
+            state: i === 0 ? "RUNNING" : "COMPLETED",
+            recordsAcquired: i === 0 ? 0 : 12,
+            recordsPersisted: i === 0 ? 0 : 12,
           })),
           failed: [],
         }),
@@ -700,5 +791,28 @@ test.describe("P0 Owner UAT Account-First 3-Stage Integration Center (§12, §23
     await expect(page.getByTestId("resource-explorer-step")).toBeVisible();
     await expect(page.getByTestId("resource-checkbox-9001112222")).toBeDisabled();
     await expect(page.getByTestId("resource-checkbox-9001113333")).toBeEnabled();
+
+    // =========================================================================
+    // 5. SCALE > 50 RESOURCES (125 ADVERTISERS AUTO-BATCHED 50+50+25) + 365D HISTORY + TRUTHFUL RUNNING STATUS (§7–§9)
+    // =========================================================================
+    const bindCountBefore125 = state.bindingsCalledWith.length;
+    await page.goto("about:blank");
+    await page.goto(`${baseUrl}/v1/app/#/integrations?mcpGrant=mcp-grant-tiktok-125&connectorId=tiktok-ads-mcp`);
+    await expect(page.getByTestId("resource-explorer-step")).toBeVisible();
+    await expect(page.getByTestId("explorer-account-badge")).toContainText("Đã tìm thấy 125 nguồn dữ liệu");
+    // Verify flexible history controls exist: 365d, custom range, and all available
+    await expect(page.getByTestId("sync-window-365")).toBeVisible();
+    await expect(page.getByTestId("sync-window-custom")).toBeVisible();
+    await expect(page.getByTestId("sync-window-all")).toBeVisible();
+    await page.getByTestId("sync-window-365").click();
+    await page.getByTestId("multi-resource-select-all").click();
+    await page.getByTestId("explorer-confirm-sync-btn").click();
+    await expect(page.getByTestId("done-resource-list")).toBeVisible();
+    // 125 resources must automatically partition into 3 sequential batches (50 + 50 + 25)
+    const scaleBatches = state.bindingsCalledWith.slice(bindCountBefore125) as { resources: unknown[] }[];
+    expect(scaleBatches.map((b) => b.resources.length)).toEqual([50, 50, 25]);
+    // Because some jobs are RUNNING, Stage 3 headline MUST NOT falsely claim "hoàn tất đồng bộ"
+    await expect(page.getByTestId("done-status-headline")).toContainText("Đang đồng bộ");
+    await expect(page.getByTestId("done-truthful-counts")).toBeVisible();
   });
 });

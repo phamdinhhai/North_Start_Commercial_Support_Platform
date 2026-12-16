@@ -4,8 +4,10 @@ import { AUTH_CONTEXT_RESOLVER, type AuthContext, type AuthContextResolver } fro
 import {
   ACCOUNT_FIRST_INTEGRATION_SERVICE,
   AccountFirstIntegrationService,
+  MAX_ACCOUNT_ACTIVATION_RESOURCES,
   type BulkActivationResourceItem,
 } from '../application/integration/account-first-integration.service';
+import type { IntegrationHistoryMode } from '../ports/integration-sync';
 import type { McpAuthHeaderMode } from '../application/integration/official-mcp-profiles';
 import { UniversalMcpError } from '../application/integration/universal-remote-mcp-helpers';
 import { OAuthFlowError } from '../application/integration/oauth-flow-types';
@@ -20,8 +22,8 @@ function parseResourceItems(body: unknown): {
     throw new UniversalMcpError('INPUT_INVALID', 400, 'Request body must be a JSON object');
   }
   const record = body as Record<string, unknown>;
-  if (!Array.isArray(record.resources) || record.resources.length === 0 || record.resources.length > 50) {
-    throw new UniversalMcpError('INPUT_INVALID', 400, 'resources must be a non-empty array of up to 50 items');
+  if (!Array.isArray(record.resources) || record.resources.length === 0 || record.resources.length > MAX_ACCOUNT_ACTIVATION_RESOURCES) {
+    throw new UniversalMcpError('INPUT_INVALID', 400, `resources must be a non-empty array of up to ${MAX_ACCOUNT_ACTIVATION_RESOURCES} items`);
   }
   const items: BulkActivationResourceItem[] = record.resources.map((raw) => {
     if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
@@ -117,7 +119,7 @@ export class AccountFirstIntegrationController {
 
   @Post('accounts/:accountId/bindings')
   @Header('Cache-Control', 'no-store')
-  @RouteConfig({ bodyLimit: 32_768 })
+  @RouteConfig({ bodyLimit: 131_072 })
   bindAccountResources(
     @Headers() headers: Record<string, string | undefined>,
     @Param('accountId') accountId: string,
@@ -132,7 +134,7 @@ export class AccountFirstIntegrationController {
 
   @Post('accounts/:accountId/sync')
   @Header('Cache-Control', 'no-store')
-  @RouteConfig({ bodyLimit: 16_384 })
+  @RouteConfig({ bodyLimit: 65_536 })
   syncAccount(
     @Headers() headers: Record<string, string | undefined>,
     @Param('accountId') accountId: string,
@@ -148,7 +150,10 @@ export class AccountFirstIntegrationController {
         ? r.syncWindowDays
         : undefined;
       const mode = r.mode === 'initial' || r.mode === 'manual' ? r.mode : undefined;
-      return this.accounts.syncAccount(ctx, accountId, { connectionIds, syncWindowDays, mode });
+      const historyMode = typeof r.historyMode === 'string' ? (r.historyMode as IntegrationHistoryMode) : undefined;
+      const sinceDate = typeof r.sinceDate === 'string' && r.sinceDate.trim() ? r.sinceDate.trim() : undefined;
+      const untilDate = typeof r.untilDate === 'string' && r.untilDate.trim() ? r.untilDate.trim() : undefined;
+      return this.accounts.syncAccount(ctx, accountId, { connectionIds, syncWindowDays, mode, historyMode, sinceDate, untilDate });
     });
   }
 
@@ -175,7 +180,7 @@ export class AccountFirstIntegrationController {
 
   @Post('oauth/grants/:grantId/activate-bulk')
   @Header('Cache-Control', 'no-store')
-  @RouteConfig({ bodyLimit: 32_768 })
+  @RouteConfig({ bodyLimit: 131_072 })
   activateGrantBulk(
     @Headers() headers: Record<string, string | undefined>,
     @Param('grantId') grantId: string,

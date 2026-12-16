@@ -88,7 +88,7 @@ describe('IntegrationSyncService', () => {
     await expect(service.triggerSync(admin, 'not-a-uuid')).rejects.toMatchObject({ code: 'INPUT_INVALID', status: 400 });
     await expect(service.triggerSync(admin, CONNECTION_ID, { idempotencyKey: 'bad key with spaces' })).rejects.toMatchObject({ code: 'INPUT_INVALID', status: 400 });
     await expect(service.triggerSync(admin, CONNECTION_ID, { syncWindowDays: 0 })).rejects.toMatchObject({ code: 'INPUT_INVALID', status: 400 });
-    await expect(service.triggerSync(admin, CONNECTION_ID, { syncWindowDays: 91 })).rejects.toMatchObject({ code: 'INPUT_INVALID', status: 400 });
+    await expect(service.triggerSync(admin, CONNECTION_ID, { syncWindowDays: 366 })).rejects.toMatchObject({ code: 'INPUT_INVALID', status: 400 });
     await expect(service.triggerSync(admin, CONNECTION_ID, { syncWindowDays: 14.5 })).rejects.toMatchObject({ code: 'INPUT_INVALID', status: 400 });
   });
 
