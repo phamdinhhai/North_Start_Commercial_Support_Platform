@@ -136,20 +136,27 @@ export async function generatePancakePageAccessTokenDetailed(
   const url = new URL(`/api/v1/pages/${encodeURIComponent(pageId)}/generate_page_access_token`, baseUrl);
   url.searchParams.set('page_id', pageId);
   url.searchParams.set('access_token', userAccessToken);
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), DEFAULT_TIMEOUT_MS);
-  try {
-    const res = await httpFetch(url.toString(), { method: 'POST', headers: { accept: 'application/json' }, redirect: 'error', signal: controller.signal });
-    const body = await res.json().catch(() => null);
-    const providerMsg = isRecord(body) && typeof body.message === 'string' ? sanitizeText(body.message, 160) : null;
-    if (!res.ok) return { token: null, reason: providerMsg ?? `HTTP ${res.status}` };
-    if (!isRecord(body) || body.success === false) return { token: null, reason: providerMsg ?? 'Pancake denied page token generation' };
-    const rawToken = body.page_access_token ?? (isRecord(body.data) ? body.data.page_access_token : undefined);
-    return typeof rawToken === 'string' && rawToken.trim().length >= 8 && rawToken.trim().length <= 4096
-      ? { token: rawToken.trim(), reason: null }
-      : { token: null, reason: 'Pancake did not return page_access_token' };
-  } catch { return { token: null, reason: 'Unable to reach Pancake generate_page_access_token' }; }
-  finally { clearTimeout(timer); }
+  for (let attempt = 0; attempt <= MAX_RATE_LIMIT_RETRIES; attempt += 1) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), DEFAULT_TIMEOUT_MS);
+    try {
+      const res = await httpFetch(url.toString(), { method: 'POST', headers: { accept: 'application/json' }, redirect: 'error', signal: controller.signal });
+      if (res.status === 429 && attempt < MAX_RATE_LIMIT_RETRIES) {
+        await sleepMs(rateLimitBackoffMs(url.toString(), attempt));
+        continue;
+      }
+      const body = await res.json().catch(() => null);
+      const providerMsg = isRecord(body) && typeof body.message === 'string' ? sanitizeText(body.message, 160) : null;
+      if (!res.ok) return { token: null, reason: providerMsg ?? `HTTP ${res.status}` };
+      if (!isRecord(body) || body.success === false) return { token: null, reason: providerMsg ?? 'Pancake denied page token generation' };
+      const rawToken = body.page_access_token ?? (isRecord(body.data) ? body.data.page_access_token : undefined);
+      return typeof rawToken === 'string' && rawToken.trim().length >= 8 && rawToken.trim().length <= 4096
+        ? { token: rawToken.trim(), reason: null }
+        : { token: null, reason: 'Pancake did not return page_access_token' };
+    } catch { return { token: null, reason: 'Unable to reach Pancake generate_page_access_token' }; }
+    finally { clearTimeout(timer); }
+  }
+  return { token: null, reason: 'HTTP 429' };
 }
 
 export async function generatePancakePageAccessToken(
@@ -458,15 +465,24 @@ async function fetchThreadMessagesGracefully(
   }
 }
 
+const MAX_RATE_LIMIT_RETRIES = 2;
+const rateLimitBackoffMs = (url: string, attempt: number): number =>
+  (url.startsWith('http://127.0.0.1') || url.startsWith('http://localhost') ? 10 : 450) * (attempt + 1);
+const sleepMs = async (ms: number): Promise<void> => { if (ms > 0) await new Promise((r) => setTimeout(r, ms)); };
+
 async function executeBoundedGet(fetcher: PancakeHttpFetcher, url: string, token: string): Promise<unknown> {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), DEFAULT_TIMEOUT_MS);
-  let response: PancakeHttpResponse;
-  try {
-    response = await fetcher(url, { method: 'GET', headers: { accept: 'application/json' }, redirect: 'error', signal: controller.signal });
-  } catch {
-    throw new PancakeTokenConnectorError('PROVIDER_UNAVAILABLE', 502, 'Unable to reach Pancake endpoint');
-  } finally { clearTimeout(timer); }
+  let response: PancakeHttpResponse | null = null;
+  for (let attempt = 0; attempt <= MAX_RATE_LIMIT_RETRIES; attempt += 1) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), DEFAULT_TIMEOUT_MS);
+    try { response = await fetcher(url, { method: 'GET', headers: { accept: 'application/json' }, redirect: 'error', signal: controller.signal }); }
+    catch { throw new PancakeTokenConnectorError('PROVIDER_UNAVAILABLE', 502, 'Unable to reach Pancake endpoint'); }
+    finally { clearTimeout(timer); }
+    if (response.status === 429 && attempt < MAX_RATE_LIMIT_RETRIES) { await sleepMs(rateLimitBackoffMs(url, attempt)); continue; }
+    break;
+  }
+  if (!response) throw new PancakeTokenConnectorError('PROVIDER_UNAVAILABLE', 502, 'Unable to reach Pancake endpoint');
+  if (response.status === 429) throw new PancakeTokenConnectorError('PROVIDER_UNAVAILABLE', 429, 'Pancake rate limit exceeded (HTTP 429); retry shortly');
   if (response.status === 401 || response.status === 403) throw new PancakeTokenConnectorError('TOKEN_VALIDATION_FAILED', 422, 'Pancake rejected the provided token');
   if (!response.ok) throw new PancakeTokenConnectorError('PROVIDER_UNAVAILABLE', 502, `Pancake endpoint returned HTTP ${response.status}`);
   let payload: unknown;

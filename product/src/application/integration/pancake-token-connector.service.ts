@@ -178,7 +178,11 @@ export class PancakeTokenConnectorService {
     const activated: PancakeTokenConnectionResult[] = [];
     const failed: { readonly pageId: string; readonly code: string; readonly message: string }[] = [];
 
-    for (const rawPageId of uniqueIds) {
+    for (let idx = 0; idx < uniqueIds.length; idx += 1) {
+      const rawPageId = uniqueIds[idx];
+      if (idx > 0 && executionMode === 'live') {
+        await new Promise((resolve) => setTimeout(resolve, 250));
+      }
       try {
         const pageId = this.validatePageId(rawPageId);
         const matchedPage = discoveredMap.get(pageId);

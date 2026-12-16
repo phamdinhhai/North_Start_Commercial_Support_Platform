@@ -150,6 +150,70 @@ describe('Pancake public_api/v2 binding, Account-First scale (>50), Flexible His
     expect(res.failed[0].message).toContain('User is not admin of page');
   });
 
+  it('retries Pancake HTTP 429 with backoff and batches multi-page binding into one connectAccountPages call', async () => {
+    const source = makeMockSourcePort();
+    const broker = new AesGcmCredentialBroker(CUSTODY_KEY);
+    let convAttempts = 0;
+    const fetcher = vi.fn(async (url: string, init: { method: 'GET' | 'POST' }) => {
+      if (url.includes('/api/v1/pages?access_token=')) {
+        return {
+          status: 200,
+          ok: true,
+          json: async () => ({
+            categorized: {
+              activated: [
+                { id: 'pg_1', name: 'Page 1', platform: 'tiktok_business_messaging', is_activated: true, connected: true },
+                { id: 'pg_2', name: 'Page 2', platform: 'tiktok_business_messaging', is_activated: true, connected: true },
+                { id: 'pg_3', name: 'Page 3', platform: 'tiktok_business_messaging', is_activated: true, connected: true },
+              ],
+            },
+          }),
+        };
+      }
+      if (init.method === 'POST' && url.includes('/generate_page_access_token')) {
+        return { status: 200, ok: true, json: async () => ({ success: true, page_access_token: 'pk_derived_token_12345678' }) };
+      }
+      convAttempts += 1;
+      // Simulate transient HTTP 429 on first attempt -> must retry and succeed!
+      if (convAttempts === 1) {
+        return { status: 429, ok: false, json: async () => ({ success: false, message: 'Too Many Requests' }) };
+      }
+      return { status: 200, ok: true, json: async () => ({ success: true, conversations: [] }) };
+    });
+
+    const pancake = new PancakeTokenConnectorService(
+      source,
+      broker,
+      fetcher as never,
+      () => ({ deploymentMode: 'pilot', providerExecutionMode: 'synthetic', liveProvidersAuthorized: false }),
+      FIXED_NOW,
+    );
+    const connectSpy = vi.spyOn(pancake, 'connectAccountPages');
+    const grantStore = makeInMemoryGrantStore();
+    const svc = new AccountFirstIntegrationService(
+      null, grantStore, {} as never, {} as never, broker, () => FIXED_NOW().getTime(),
+      {
+        pancakeToken: pancake,
+        resolveRuntime: () => ({ deploymentMode: 'pilot', providerExecutionMode: 'synthetic', liveProvidersAuthorized: false }),
+      },
+    );
+
+    const auth = await svc.authenticateDirectToken(ADMIN, {
+      connectorId: 'pancake-page-token-api',
+      token: 'fabricated-pancake-user-token-123456',
+      baseUrl: 'http://127.0.0.1:4199',
+    });
+    const bound = await svc.bindAccountResources(ADMIN, auth.parentAccountId, [
+      { resourceId: 'pg_1' }, { resourceId: 'pg_2' }, { resourceId: 'pg_3' },
+    ]);
+
+    expect(bound.failed).toEqual([]);
+    expect(bound.activated).toHaveLength(3);
+    // Single batched connectAccountPages call instead of 3 separate discover+bind cycles!
+    expect(connectSpy).toHaveBeenCalledTimes(1);
+    expect(convAttempts).toBe(4); // 1 transient 429 + 3 successful probes
+  });
+
   it.each([1, 8, 25, 50, 51, 125, 200])(
     'activates %i fabricated resources seamlessly via automatic bounded multi-batching with idempotent retry (§7)',
     async (count) => {

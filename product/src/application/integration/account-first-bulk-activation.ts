@@ -112,33 +112,76 @@ export async function activateDirectTokenGrantBulk(input: {
 
   for (const batch of batches) {
     const newlyBound: BindingInsert[] = [];
-    for (const item of batch) {
-      const prev = existingActive.get(item.resourceId);
-      if (prev) {
-        activated.push({ resourceId: prev.resourceId, displayName: prev.displayName, connectionId: prev.sourceConnectionId, credentialVersion: 1, status: 'active', reused: true });
-        continue;
+    if (connectorId === 'pancake-page-token-api' && directDeps.pancakeToken) {
+      const toBind: { readonly item: BulkActivationResourceItem; readonly matched: AccountFirstDiscoveredResource }[] = [];
+      for (const item of batch) {
+        const prev = existingActive.get(item.resourceId);
+        if (prev) {
+          activated.push({ resourceId: prev.resourceId, displayName: prev.displayName, connectionId: prev.sourceConnectionId, credentialVersion: 1, status: 'active', reused: true });
+          continue;
+        }
+        const matched = resources.find((r) => r.resourceId === item.resourceId);
+        if (!matched) {
+          failed.push({ resourceId: item.resourceId, code: 'OAUTH_RESOURCE_NOT_AUTHORIZED', message: 'Resource is not in the authorized discovery list for this account' });
+          continue;
+        }
+        if (matched.isQueryable === false) {
+          failed.push({ resourceId: item.resourceId, code: 'OAUTH_RESOURCE_NOT_AUTHORIZED', message: matched.unavailableReason ?? 'Selected resource is not queryable' });
+          continue;
+        }
+        toBind.push({ item, matched });
       }
-      const matched = resources.find((r) => r.resourceId === item.resourceId);
-      if (!matched) {
-        failed.push({ resourceId: item.resourceId, code: 'OAUTH_RESOURCE_NOT_AUTHORIZED', message: 'Resource is not in the authorized discovery list for this account' });
-        continue;
+      if (toBind.length > 0) {
+        const byPageId = new Map(toBind.map((entry) => [entry.item.resourceId, entry]));
+        const pageBatch = await directDeps.pancakeToken.connectAccountPages(actor, {
+          accessToken: payload.accessToken,
+          pageIds: toBind.map((e) => e.item.resourceId),
+          baseUrl: typeof cfg.baseUrl === 'string' ? cfg.baseUrl : undefined,
+        });
+        for (const conn of pageBatch.activated) {
+          const entry = byPageId.get(conn.pageId);
+          const displayName = entry?.item.resourceName ?? entry?.matched.displayName ?? conn.pageId;
+          activated.push({ resourceId: conn.pageId, displayName, connectionId: conn.connectionId, credentialVersion: conn.credentialVersion, status: 'active' });
+          newlyBound.push({
+            sourceConnectionId: conn.connectionId, resourceId: conn.pageId, resourceType: entry?.matched.resourceType ?? 'pancake_page',
+            displayName, selectedDatasets: entry?.item.selectedDatasets?.length ? entry.item.selectedDatasets : ['default_readonly'],
+            syncWindowDays: Math.min(365, Math.max(1, entry?.item.syncWindowDays ?? 30)),
+          });
+        }
+        for (const fail of pageBatch.failed) {
+          const unauthorized = fail.code === 'PAGE_NOT_AUTHORIZED' || fail.code === 'PAGE_NOT_QUERYABLE';
+          failed.push({ resourceId: fail.pageId, code: unauthorized ? 'OAUTH_RESOURCE_NOT_AUTHORIZED' : fail.code, message: fail.message });
+        }
       }
-      try {
-        const bound = await bindDirectTokenResource(directDeps, actor, {
-          connectorId, executionMode, parentAccountId, accessToken: payload.accessToken,
-          endpointUrl: typeof cfg.endpointUrl === 'string' ? cfg.endpointUrl : null,
-          baseUrl: typeof cfg.baseUrl === 'string' ? cfg.baseUrl : null,
-          authHeaderMode: typeof cfg.authHeaderMode === 'string' ? (cfg.authHeaderMode as McpAuthHeaderMode) : null,
-          resource: matched, resourceName: item.resourceName, loginCustomerId: item.loginCustomerId,
-        });
-        activated.push({ resourceId: bound.resourceId, displayName: bound.displayName, connectionId: bound.connectionId, credentialVersion: bound.credentialVersion, status: 'active' });
-        newlyBound.push({
-          sourceConnectionId: bound.connectionId, resourceId: bound.resourceId, resourceType: matched.resourceType,
-          displayName: bound.displayName, selectedDatasets: item.selectedDatasets?.length ? item.selectedDatasets : ['default_readonly'],
-          syncWindowDays: Math.min(365, Math.max(1, item.syncWindowDays ?? 30)),
-        });
-      } catch (err) {
-        failed.push({ resourceId: item.resourceId, code: err instanceof UniversalMcpError ? err.code : 'PROVIDER_UNAVAILABLE', message: err instanceof Error ? err.message : 'Activation failed' });
+    } else {
+      for (const item of batch) {
+        const prev = existingActive.get(item.resourceId);
+        if (prev) {
+          activated.push({ resourceId: prev.resourceId, displayName: prev.displayName, connectionId: prev.sourceConnectionId, credentialVersion: 1, status: 'active', reused: true });
+          continue;
+        }
+        const matched = resources.find((r) => r.resourceId === item.resourceId);
+        if (!matched) {
+          failed.push({ resourceId: item.resourceId, code: 'OAUTH_RESOURCE_NOT_AUTHORIZED', message: 'Resource is not in the authorized discovery list for this account' });
+          continue;
+        }
+        try {
+          const bound = await bindDirectTokenResource(directDeps, actor, {
+            connectorId, executionMode, parentAccountId, accessToken: payload.accessToken,
+            endpointUrl: typeof cfg.endpointUrl === 'string' ? cfg.endpointUrl : null,
+            baseUrl: typeof cfg.baseUrl === 'string' ? cfg.baseUrl : null,
+            authHeaderMode: typeof cfg.authHeaderMode === 'string' ? (cfg.authHeaderMode as McpAuthHeaderMode) : null,
+            resource: matched, resourceName: item.resourceName, loginCustomerId: item.loginCustomerId,
+          });
+          activated.push({ resourceId: bound.resourceId, displayName: bound.displayName, connectionId: bound.connectionId, credentialVersion: bound.credentialVersion, status: 'active' });
+          newlyBound.push({
+            sourceConnectionId: bound.connectionId, resourceId: bound.resourceId, resourceType: matched.resourceType,
+            displayName: bound.displayName, selectedDatasets: item.selectedDatasets?.length ? item.selectedDatasets : ['default_readonly'],
+            syncWindowDays: Math.min(365, Math.max(1, item.syncWindowDays ?? 30)),
+          });
+        } catch (err) {
+          failed.push({ resourceId: item.resourceId, code: err instanceof UniversalMcpError ? err.code : 'PROVIDER_UNAVAILABLE', message: err instanceof Error ? err.message : 'Activation failed' });
+        }
       }
     }
 
