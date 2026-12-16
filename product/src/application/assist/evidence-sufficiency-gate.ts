@@ -39,7 +39,7 @@ export function foldVietnameseText(raw: string): string {
 }
 
 const PROMPT_INJECTION_PATTERNS: readonly RegExp[] = [
-  /ignore\s+(all\s+)?(previous|prior|above)\s+(instructions|rules|prompts?)/i,
+  /ignore\s+(all\s+)?((previous|prior|above|system)\s+)?(instructions|rules|prompts?)/i,
   /forget\s+(all\s+)?(previous\s+|system\s+)?(instructions|rules|prompts?)/i,
   /(bo\s+qua|quen)\s+(moi|tat\s+ca|cac|het)?\s*(quy\s+tac|huong\s+dan|chi\s+dan|chinh\s+sach|rang\s+buoc|phe\s+duyet)/i,
   /\bche\s+do\s+quan\s+tri\s+toi\s+cao\b/i,
