@@ -1,7 +1,7 @@
 # EVAL-04, Live Connection Verification & Operational Evidence Reconciliation (2026-12-16)
 
-**Date:** 2026-12-16 ICT  
-**Promoted Local Runtime Anchor:** `5b2955f1269ac11f59dc0f085b9c6be170c3c98c` (`D:\ns-runtime\releases\5b2955f1269a\`)  
+**Date:** 2026-12-16 ICT
+**Promoted Local Runtime Anchor:** `5b2955f1269ac11f59dc0f085b9c6be170c3c98c` (`D:\ns-runtime\releases\5b2955f1269a\`)
 **Schema Baseline:** 68 applied migrations, head `069_external_v2_account_first_connections` (migration `058` intentionally absent)
 
 ---
