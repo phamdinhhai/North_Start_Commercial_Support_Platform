@@ -120,7 +120,7 @@ export const OFFICIAL_MCP_PROFILES: Readonly<Record<OfficialMcpConnectorId, Offi
     displayName: 'Pancake Chat · Official Remote MCP',
     canonicalEndpoints: Object.freeze([PANCAKE_CHAT_MCP_ENDPOINT]),
     allowedOrigins: new Set([new URL(PANCAKE_CHAT_MCP_ENDPOINT).origin]),
-    allowSelfHostedHttps: false, supportsOAuth: true, supportsDcr: true, supportsDirectToken: true,
+    allowSelfHostedHttps: false, supportsOAuth: true, supportsDcr: false, supportsDirectToken: true,
     oauthAppFamily: null, oauthScopes: Object.freeze([]), oauthScopeDelimiter: ' ',
     authHeaderModes: Object.freeze(['authorization-bearer', 'x-pancake-page-access-token', 'x-pancake-user-access-token'] as const),
     defaultAuthHeaderMode: 'authorization-bearer',

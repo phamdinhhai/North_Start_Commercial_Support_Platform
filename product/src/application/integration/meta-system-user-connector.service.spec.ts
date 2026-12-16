@@ -195,7 +195,7 @@ describe('MetaSystemUserConnectorService', () => {
     });
     await expect(
       service.validateAndConnect(adminCtx, { adAccountId: 'act_1000001', systemUserToken: TOKEN_V1, baseUrl: SYNTHETIC_URL }),
-    ).rejects.toMatchObject({ code: 'TOKEN_VALIDATION_FAILED', status: 401 });
+    ).rejects.toMatchObject({ code: 'TOKEN_VALIDATION_FAILED', status: 422 });
   });
 
   it('persists protocol-faithful /insights reporting rows and classifies discovery-only fallback truthfully', async () => {

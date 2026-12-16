@@ -101,8 +101,14 @@ describe('PancakeTokenConnectorService page discovery, dual-token, and bounded t
     );
     expect(discovered).toEqual({
       pages: [
-        { pageId: 'tt_1001', name: 'TikTok Shop VN', platform: 'tiktok', connected: true, isActivated: true, shopId: '9001' },
-        { pageId: 'fb_2002', name: 'Facebook Main', platform: 'facebook', connected: false, isActivated: true, shopId: null },
+        {
+          pageId: 'tt_1001', name: 'TikTok Shop VN', platform: 'tiktok', connected: true, isActivated: true, shopId: '9001',
+          isQueryable: true, unavailableReason: null, capabilities: ['pages', 'conversations', 'messages', 'customers', 'tags'],
+        },
+        {
+          pageId: 'fb_2002', name: 'Facebook Main', platform: 'facebook', connected: false, isActivated: true, shopId: null,
+          isQueryable: true, unavailableReason: null, capabilities: ['pages', 'conversations', 'messages', 'customers', 'tags'],
+        },
       ],
     });
     expect(JSON.stringify(discovered)).not.toContain(ACCOUNT_JWT);

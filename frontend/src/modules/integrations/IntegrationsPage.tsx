@@ -151,12 +151,12 @@ export function IntegrationsPage() {
   const location = useLocation();
   const manage = NorthStartPermissionProvider.canManage(session);
   const admin = NorthStartPermissionProvider.canAdmin(session);
-  const hasOAuthReturn = /[?&](oauthGrant|oauthError)=/.test(location.search);
+  const hasOAuthReturn = /[?&](oauthGrant|mcpGrant|oauthError)=/.test(location.search);
 
   const [revision, setRevision] = useState(0);
   const [activeTab, setActiveTab] = useState<IntegrationTab>(hasOAuthReturn ? 'discover' : 'connections');
   const [managedConnectionId, setManagedConnectionId] = useState<string | null>(null);
-  const [discoverSelection, setDiscoverSelection] = useState<{ readonly providerId?: string; readonly connectorId?: string; readonly expandAll?: boolean }>({});
+  const [discoverSelection, setDiscoverSelection] = useState<{ readonly providerId?: string; readonly connectorId?: string; readonly parentAccountId?: string; readonly expandAll?: boolean }>({});
   const [focusSearchToken, setFocusSearchToken] = useState(0);
   const [showGuideDrawer, setShowGuideDrawer] = useState(false);
   const [showDiagnostics, setShowDiagnostics] = useState(false);
@@ -179,7 +179,12 @@ export function IntegrationsPage() {
   useEffect(() => {
     setManagedConnectionId(null);
     setActiveTab(hasOAuthReturn ? 'discover' : 'connections');
-  }, [generation, hasOAuthReturn]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- reset only on session change; OAuth-return params are stripped by the catalog after it consumes them
+  }, [generation]);
+
+  useEffect(() => {
+    if (hasOAuthReturn) setActiveTab('discover');
+  }, [hasOAuthReturn]);
 
   const [hybridState, setHybridState] = useState<{ data?: ConnectorHealthReport; loading: boolean; disabled: boolean; error?: string }>({ loading: false, disabled: false });
   useEffect(() => {
@@ -216,7 +221,7 @@ export function IntegrationsPage() {
     { id: 'sync', label: 'Lịch sử đồng bộ', count: syncReport?.items.length },
   ];
 
-  function openNewConnection(selection?: { readonly providerId?: string; readonly connectorId?: string; readonly expandAll?: boolean }) {
+  function openNewConnection(selection?: { readonly providerId?: string; readonly connectorId?: string; readonly parentAccountId?: string; readonly expandAll?: boolean }) {
     setManagedConnectionId(null);
     setDiscoverSelection(selection ?? {});
     setActiveTab('discover');
@@ -283,55 +288,41 @@ export function IntegrationsPage() {
           ) : connections.loading && !connections.loaded ? (
             <p className="text-sm text-muted-foreground">Đang tải danh sách kết nối…</p>
           ) : connectionList.length === 0 ? (
-            <div className="overflow-hidden rounded-xl border border-border bg-card shadow-xs" data-testid="quick-connect-list">
-              <div className="border-b border-border/70 px-4 py-3">
-                <p className="text-sm font-semibold text-foreground">Bắt đầu bằng một nền tảng ưu tiên</p>
-                <p className="text-xs text-muted-foreground">Chưa có kết nối nào trong không gian làm việc. Chọn nền tảng để thiết lập trong vài bước.</p>
-              </div>
-              <ul className="divide-y divide-border/70">
-                {PRIORITY_QUICK_CONNECT.map((item) => (
-                  <li key={item.key}>
-                    <button
-                      type="button"
-                      onClick={() => openNewConnection({
-                        providerId: item.providerId,
-                        connectorId: resolveRecommendedConnectorId({
-                          showcaseKey: item.key,
-                          providerId: item.providerId,
-                          defaultConnectorId: item.connectorId,
-                          eligibility: eligibility.data,
-                        }) ?? item.connectorId,
-                      })}
-                      data-testid={`quick-connect-${item.key}`}
-                      className="flex w-full items-center gap-3.5 px-4 py-3.5 text-left transition-colors hover:bg-muted/35"
-                    >
-                      <PlatformLogo platform={item.logoKey} size="md" framed className="shrink-0" />
-                      <div className="min-w-0 flex-1">
-                        <p className="text-sm font-semibold text-foreground">{item.name}</p>
-                        <p className="mt-0.5 truncate text-xs text-muted-foreground">{item.subtitle}</p>
-                      </div>
-                      <span className="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-primary">
-                        Kết nối
-                        <ChevronRight className="size-4" aria-hidden="true" />
-                      </span>
-                    </button>
-                  </li>
-                ))}
-              </ul>
-              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border/80 bg-muted/15 px-4 py-2.5 text-xs">
-                <button
-                  type="button"
-                  onClick={() => openNewConnection({ expandAll: true })}
-                  className="font-medium text-primary hover:underline"
-                >
-                  Khám phá tất cả nền tảng
-                </button>
-                <IntegrationGuideTrigger onClick={() => setShowGuideDrawer(true)} />
+            <div className="space-y-4">
+              <ParentAccountsStrip enabled={admin} revision={revision} onManageAccount={(a) => openNewConnection({ providerId: a.providerFamily, connectorId: a.connectorId, parentAccountId: a.id })} onRevoked={() => setRevision(v => v + 1)} />
+              <div className="overflow-hidden rounded-xl border border-border bg-card shadow-xs" data-testid="quick-connect-list">
+                <div className="border-b border-border/70 px-4 py-3">
+                  <p className="text-sm font-semibold text-foreground">Bắt đầu bằng một nền tảng ưu tiên</p>
+                  <p className="text-xs text-muted-foreground">Chưa có kết nối nào trong không gian làm việc. Chọn nền tảng để thiết lập trong vài bước.</p>
+                </div>
+                <ul className="divide-y divide-border/70">
+                  {PRIORITY_QUICK_CONNECT.map((item) => (
+                    <li key={item.key}>
+                      <button
+                        type="button"
+                        onClick={() => openNewConnection({ providerId: item.providerId, connectorId: resolveRecommendedConnectorId({ showcaseKey: item.key, providerId: item.providerId, defaultConnectorId: item.connectorId, eligibility: eligibility.data }) ?? item.connectorId })}
+                        data-testid={`quick-connect-${item.key}`}
+                        className="flex w-full items-center gap-3.5 px-4 py-3.5 text-left transition-colors hover:bg-muted/35"
+                      >
+                        <PlatformLogo platform={item.logoKey} size="md" framed className="shrink-0" />
+                        <div className="min-w-0 flex-1">
+                          <p className="text-sm font-semibold text-foreground">{item.name}</p>
+                          <p className="mt-0.5 truncate text-xs text-muted-foreground">{item.subtitle}</p>
+                        </div>
+                        <span className="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-primary">Kết nối<ChevronRight className="size-4" aria-hidden="true" /></span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border/80 bg-muted/15 px-4 py-2.5 text-xs">
+                  <button type="button" onClick={() => openNewConnection({ expandAll: true })} className="font-medium text-primary hover:underline">Khám phá tất cả nền tảng</button>
+                  <IntegrationGuideTrigger onClick={() => setShowGuideDrawer(true)} />
+                </div>
               </div>
             </div>
           ) : (
             <div className="space-y-4">
-              <ParentAccountsStrip enabled={admin} revision={revision} onRevoked={() => setRevision(v => v + 1)} />
+              <ParentAccountsStrip enabled={admin} revision={revision} onManageAccount={(a) => openNewConnection({ providerId: a.providerFamily, connectorId: a.connectorId, parentAccountId: a.id })} onRevoked={() => setRevision(v => v + 1)} />
               <div className="space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <p className="text-xs text-muted-foreground">
@@ -380,6 +371,7 @@ export function IntegrationsPage() {
           key={generation}
           initialProviderId={discoverSelection.providerId}
           initialConnectorId={discoverSelection.connectorId}
+          initialParentAccountId={discoverSelection.parentAccountId}
           defaultExpandSecondary={Boolean(discoverSelection.expandAll)}
           focusSearchToken={focusSearchToken}
           workspaceConnections={connectionList}

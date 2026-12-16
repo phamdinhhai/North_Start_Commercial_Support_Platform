@@ -12,7 +12,12 @@ const PAGE_LIMIT = 100;
 const MAX_PAGES = 20;
 
 export function isEligibleMetaAccount(resource: DiscoveredMcpResource, accountId: string): boolean {
-  return resource.resourceId === accountId && resource.metadata.isAdsMcpEnabled !== false && resource.metadata.isQueryable !== false;
+  if (resource.resourceId !== accountId) return false;
+  if (resource.isQueryable === false || resource.metadata.isQueryable === false) return false;
+  if (resource.metadata.isAdsMcpEnabled === false && resource.metadata.graphApiFallbackAvailable !== true) {
+    return false;
+  }
+  return true;
 }
 
 export async function readMetaMcpCampaignDay(
@@ -70,11 +75,12 @@ export async function readMetaMcpCampaignDay(
         || (entity.account_currency !== undefined && entity.account_currency !== currency)) invalidReport();
       const amount = entity.amount_spent;
       if (isRecord(amount) && amount.unit !== undefined && amount.unit !== currency) invalidReport();
+      const unwrapMetric = (raw: unknown): unknown => (isRecord(raw) && 'value' in raw ? raw.value : raw);
       const candidates = {
-        spend: isRecord(amount) ? amount.value : amount,
-        impressions: entity.impressions,
-        clicks: entity.clicks,
-        reach: entity.reach,
+        spend: unwrapMetric(amount),
+        impressions: unwrapMetric(entity.impressions),
+        clicks: unwrapMetric(entity.clicks),
+        reach: unwrapMetric(entity.reach),
       };
       const metrics: Record<string, number | null> = {};
       let hasObservedMetric = false;
@@ -131,9 +137,15 @@ export async function syncMetaMcpCampaignReport(input: {
   readonly binding: LiveAdsBindingRecorder;
   readonly credentialVersion: number;
   readonly now: () => Date;
+  readonly syncWindowDays?: number;
   readonly discover: () => Promise<UniversalMcpDiscoverResult>;
   readonly requireSyncGrant: () => void;
   readonly call: (toolName: string, args: Record<string, unknown>) => Promise<Record<string, unknown>>;
+  readonly graphFallback?: (
+    accountId: string,
+    syncWindowDays: number,
+    account: DiscoveredMcpResource,
+  ) => Promise<{ readonly rows: readonly Record<string, unknown>[]; readonly pages: number }>;
 }): Promise<{ recordsAcquired: number; toolName: string; report: MetaMcpReportSyncResult }> {
   const { actor, connectionId, accountId, mode, destination, credentialVersion } = input;
   const connectorId = 'meta-ads-mcp';
@@ -142,27 +154,73 @@ export async function syncMetaMcpCampaignReport(input: {
     const discovered = await input.discover();
     const account = discovered.resources.find((resource) => isEligibleMetaAccount(resource, accountId));
     if (!account) throw new UniversalMcpError('OAUTH_RESOURCE_NOT_AUTHORIZED', 403);
-    if (!discovered.allowedReadOnlyTools.some((tool) => tool.name === TOOL_NAME)) {
+    const hasMcpTool = discovered.allowedReadOnlyTools.some((tool) => tool.name === TOOL_NAME);
+    const mcpDisabledForAccount = account.metadata.isAdsMcpEnabled === false;
+    if (!hasMcpTool && !input.graphFallback) {
       throw new UniversalMcpError('REPORTING_NOT_SUPPORTED', 501);
     }
+
     const now = input.now();
-    const { rows, pages, syncStatus, truncated, continuationCursor } = await readMetaMcpCampaignDay(account, now, (name, args) => {
+    const syncWindowDays = input.syncWindowDays ?? 30;
+    let rows: readonly Record<string, unknown>[];
+    let pages: number;
+    let syncStatus: 'COMPLETE' | 'PARTIAL' = 'COMPLETE';
+    let truncated = false;
+    let continuationCursor: string | null = null;
+    let toolName = TOOL_NAME;
+    let queryShape = 'meta_ads.mcp.campaign.daily';
+
+    const runGraphFallback = async () => {
+      if (!input.graphFallback) throw new UniversalMcpError('PROVIDER_UNAVAILABLE', 502, 'Meta Graph API v27.0 fallback not configured');
       input.requireSyncGrant();
-      return input.call(name, args);
-    });
+      const fb = await input.graphFallback(accountId, syncWindowDays, account);
+      rows = fb.rows;
+      pages = fb.pages;
+      syncStatus = 'COMPLETE';
+      truncated = false;
+      continuationCursor = null;
+      toolName = 'meta_graph_v27_insights_fallback';
+      queryShape = 'meta_ads.graph_v27.insights.daily';
+    };
+
+    if (!hasMcpTool || mcpDisabledForAccount) {
+      await runGraphFallback();
+    } else {
+      try {
+        const res = await readMetaMcpCampaignDay(account, now, (name, args) => {
+          input.requireSyncGrant();
+          return input.call(name, args);
+        });
+        rows = res.rows;
+        pages = res.pages;
+        syncStatus = res.syncStatus;
+        truncated = res.truncated;
+        continuationCursor = res.continuationCursor;
+      } catch (mcpErr) {
+        if (input.graphFallback && mcpErr instanceof UniversalMcpError
+          && (mcpErr.code === 'PROVIDER_UNAVAILABLE' || mcpErr.code === 'PROVIDER_RESPONSE_INVALID' || mcpErr.code === 'REPORTING_NOT_SUPPORTED')) {
+          await runGraphFallback();
+        } else {
+          throw mcpErr;
+        }
+      }
+    }
+
     input.requireSyncGrant();
     await input.binding.bindReportingAccount(actor, {
       connectionId, provider: 'meta-ads', connectorId, accountScope: accountId, credentialVersion, executionMode: mode,
     });
     const persistence = await destination.persistBatch({
       workspaceId: actor.workspaceId, connectionId, connectorId, provider: 'meta-ads',
-      advertiserScope: accountId, credentialVersion, executionMode: mode, rows,
-      queryShape: 'meta_ads.mcp.campaign.daily', syncedAt: now.toISOString(), checkpointLease,
+      advertiserScope: accountId, credentialVersion, executionMode: mode, rows: rows!,
+      accountCurrency: typeof account.metadata.currency === 'string' ? account.metadata.currency : (account.currency ?? null),
+      accountTimezone: typeof account.metadata.timezoneName === 'string' ? account.metadata.timezoneName : (account.timezone ?? null),
+      queryShape, syncedAt: now.toISOString(), checkpointLease,
     });
     return {
-      recordsAcquired: rows.length,
-      toolName: TOOL_NAME,
-      report: { pages, persistence, credentialVersion, syncStatus, truncated, continuationCursor },
+      recordsAcquired: rows!.length,
+      toolName,
+      report: { pages: pages!, persistence, credentialVersion, syncStatus, truncated, continuationCursor },
     };
   });
 }

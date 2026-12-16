@@ -210,7 +210,7 @@ describe('Verified Ads / POS / Zalo Protocol Fixes', () => {
 
       fetcher.mockResolvedValueOnce({ status: 200, ok: true, json: async () => ({ code: 40102, message: 'Invalid token' }) });
       await expect(connector.validateAndConnect(ADMIN, { advertiserId: '7001', accessToken: 'tt_token_12345678' }))
-        .rejects.toMatchObject({ code: 'TOKEN_VALIDATION_FAILED', status: 401 });
+        .rejects.toMatchObject({ code: 'TOKEN_VALIDATION_FAILED', status: 422 });
     });
 
     it('parses TikTok reporting rows with metrics.campaign_name, metrics.currency, & total_complete_payment_value without quarantining', () => {
@@ -382,7 +382,7 @@ describe('Verified Ads / POS / Zalo Protocol Fixes', () => {
 
       fetcher.mockResolvedValueOnce({ status: 400, ok: false, json: async () => ({ error: { code: 102, message: 'Session expired' } }) });
       await expect(connector.validateAndConnect(ADMIN, { adAccountId: 'act_123', accessToken: 'EAA_meta_token_123456' }))
-        .rejects.toMatchObject({ code: 'TOKEN_VALIDATION_FAILED', status: 401 });
+        .rejects.toMatchObject({ code: 'TOKEN_VALIDATION_FAILED', status: 422 });
     });
   });
 

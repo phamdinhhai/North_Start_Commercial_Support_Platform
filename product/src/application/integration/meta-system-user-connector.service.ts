@@ -20,6 +20,7 @@ import {
   isMetaAuthErrorCode, isMetaRateLimitErrorCode, META_INSIGHTS_FIELDS, resolveMetaGraphApiVersion,
 } from './ads-protocol-helpers';
 import { AesGcmCredentialBroker, deriveCustodyKeyFromEnv } from './aes-gcm-credential-broker';
+import { discoverMetaGraphAdAccounts, type MetaGraphNormalizedAccount } from './meta-graph-hybrid';
 import { resolveScopedConnectorExecutionMode, type ScopedPilotReadOperation } from './provider-scoped-activation';
 
 export const META_SYSTEM_USER_CONNECTOR_SERVICE = Symbol('META_SYSTEM_USER_CONNECTOR_SERVICE');
@@ -57,6 +58,7 @@ export interface LiveAdsBindingRecorder {
   }): Promise<unknown>;
   revokeBinding?(ctx: AuthContext, connectionId: string): Promise<unknown>;
 }
+export interface DiscoverMetaSystemUserAccountsInput { readonly systemUserToken: string; readonly baseUrl?: string; }
 export interface ConnectMetaSystemUserInput { readonly adAccountId: string; readonly systemUserToken: string; readonly businessId?: string; readonly baseUrl?: string; }
 export interface RotateMetaSystemUserInput { readonly systemUserToken: string; readonly businessId?: string; readonly baseUrl?: string; readonly expectedVersion?: number; }
 export interface SyncMetaInsightsInput { readonly limit?: number; }
@@ -160,6 +162,42 @@ export class MetaSystemUserConnectorService {
     destinationBridge: AdsConnectorDestinationBridge | null = null,
   ) {
     this.destinationBridge = destinationBridge ?? new AdsConnectorDestinationBridge(null, null);
+  }
+
+  async discoverAdAccounts(
+    ctx: AuthContext | null,
+    input: DiscoverMetaSystemUserAccountsInput,
+  ): Promise<{ readonly accounts: readonly MetaGraphNormalizedAccount[] }> {
+    const actor = this.requireAdmin(ctx);
+    const executionMode = this.requireExecutionMode(actor, ['discover']);
+    const token = this.validateToken(input?.systemUserToken);
+    const baseUrl = resolveAllowedMetaGraphBaseUrl(executionMode, input?.baseUrl);
+    try {
+      const accounts = await discoverMetaGraphAdAccounts(
+        token,
+        async (url, init) => {
+          const res = await this.fetcher(url, {
+            method: 'GET',
+            headers: (init.headers ?? {}) as Record<string, string>,
+            redirect: 'error',
+            signal: init.signal ?? undefined,
+          });
+          return { status: res.status, ok: res.ok, json: () => res.json() } as unknown as Response;
+        },
+        { baseUrl, timeoutMs: DEFAULT_TIMEOUT_MS, now: this.now },
+      );
+      return Object.freeze({ accounts });
+    } catch (err) {
+      if (err instanceof MetaSystemUserConnectorError) throw err;
+      const code = err && typeof err === 'object' && 'code' in err ? String((err as { code: unknown }).code) : '';
+      if (code === 'TOKEN_VALIDATION_FAILED') {
+        throw new MetaSystemUserConnectorError('TOKEN_VALIDATION_FAILED', 422, 'Meta Graph API rejected the System User token');
+      }
+      if (err && typeof err === 'object' && 'status' in err && (err as { status: unknown }).status === 429) {
+        throw new MetaSystemUserConnectorError('RATE_LIMITED', 429, 'Meta Graph API rate limit exceeded; retry later');
+      }
+      throw new MetaSystemUserConnectorError('PROVIDER_UNAVAILABLE', 502, err instanceof Error ? err.message : 'Meta Graph API discovery failed');
+    }
   }
 
   async validateAndConnect(ctx: AuthContext | null, input: ConnectMetaSystemUserInput): Promise<MetaSystemUserConnectionResult> {
@@ -331,7 +369,7 @@ export class MetaSystemUserConnectorService {
       const errCode = isRecord(errBody) && isRecord(errBody.error) ? errBody.error.code : undefined;
       if (isMetaRateLimitErrorCode(errCode)) throw new MetaSystemUserConnectorError('RATE_LIMITED', 429, 'Meta Graph API rate limit exceeded; retry later');
       if (response.status === 401 || response.status === 403 || isMetaAuthErrorCode(errCode)) {
-        throw new MetaSystemUserConnectorError('TOKEN_VALIDATION_FAILED', 401, 'Meta Graph API rejected the System User token');
+        throw new MetaSystemUserConnectorError('TOKEN_VALIDATION_FAILED', 422, 'Meta Graph API rejected the System User token');
       }
       throw new MetaSystemUserConnectorError('PROVIDER_UNAVAILABLE', 502, `Meta Graph API returned HTTP ${response.status}`);
     }
@@ -341,7 +379,7 @@ export class MetaSystemUserConnectorService {
     if (isRecord(payload) && isRecord(payload.error)) {
       const code = payload.error.code;
       if (isMetaRateLimitErrorCode(code)) throw new MetaSystemUserConnectorError('RATE_LIMITED', 429, 'Meta Graph API rate limit exceeded; retry later');
-      if (isMetaAuthErrorCode(code)) throw new MetaSystemUserConnectorError('TOKEN_VALIDATION_FAILED', 401, 'Meta Graph API authentication/permission error');
+      if (isMetaAuthErrorCode(code)) throw new MetaSystemUserConnectorError('TOKEN_VALIDATION_FAILED', 422, 'Meta Graph API authentication/permission error');
       throw new MetaSystemUserConnectorError('PROVIDER_RESPONSE_INVALID', 502, 'Meta Graph API returned an error payload');
     }
     return payload;

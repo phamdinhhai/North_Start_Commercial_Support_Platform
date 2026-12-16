@@ -64,6 +64,14 @@ export interface NormalizedPancakeMessage {
   readonly displayName: string;
 }
 
+export const PANCAKE_PAGE_CAPABILITIES: readonly string[] = Object.freeze([
+  'pages',
+  'conversations',
+  'messages',
+  'customers',
+  'tags',
+]);
+
 export interface DiscoveredPancakePage {
   readonly pageId: string;
   readonly name: string;
@@ -71,6 +79,9 @@ export interface DiscoveredPancakePage {
   readonly connected: boolean;
   readonly isActivated: boolean;
   readonly shopId: string | null;
+  readonly isQueryable: boolean;
+  readonly unavailableReason: string | null;
+  readonly capabilities: readonly string[];
 }
 
 export const defaultPancakeFetcher: PancakeHttpFetcher = async (url, init) => {

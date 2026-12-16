@@ -8,11 +8,11 @@ export type McpAuthHeaderMode = 'authorization-bearer' | 'x-api-key' | 'x-pancak
 export interface McpEndpointPreset { readonly url: string; readonly label: string; readonly helper: string; }
 
 export interface McpConnectorProfile {
-  readonly connectorId: string; readonly providerFamily: string; readonly displayName: string;
-  readonly canonicalEndpoints: readonly string[]; readonly supportsOAuth: boolean;
-  readonly supportsDcr: boolean; readonly supportsDirectToken: boolean;
+  readonly connectorId: string; readonly providerFamily?: string; readonly providerId?: string;
+  readonly displayName: string; readonly canonicalEndpoints: readonly string[];
+  readonly supportsOAuth: boolean; readonly supportsDcr: boolean; readonly supportsDirectToken: boolean;
   readonly authHeaderModes: readonly McpAuthHeaderMode[]; readonly readOnlyToolCount: number;
-  readonly configured: boolean; readonly source: string;
+  readonly configured: boolean; readonly oauthConfigured?: boolean; readonly source: string;
 }
 
 export interface McpConnectorMeta {
@@ -30,27 +30,27 @@ export function isUniversalMcpConnector(connectorId?: string): connectorId is Un
 }
 
 export const MCP_AUTH_HEADER_LABELS: Readonly<Record<McpAuthHeaderMode, string>> = {
-  'authorization-bearer': 'Authorization: Bearer Token',
-  'x-api-key': 'Header X-Api-Key',
-  'x-pancake-page-access-token': 'Header X-Pancake-Page-Access-Token',
-  'x-pancake-user-access-token': 'Header X-Pancake-User-Access-Token',
+  'authorization-bearer': 'Mã truy cập tiêu chuẩn',
+  'x-api-key': 'Mã khóa API cửa hàng',
+  'x-pancake-page-access-token': 'Mã truy cập Trang Pancake',
+  'x-pancake-user-access-token': 'Mã tài khoản Pancake',
 };
 
 export const MCP_ENDPOINT_PRESETS: Readonly<Record<UniversalMcpConnectorId, readonly McpEndpointPreset[]>> = {
   'meta-ads-mcp': [
-    { url: 'https://mcp.facebook.com/ads', label: 'Meta Ads MCP chính thức (mcp.facebook.com/ads)', helper: 'Streamable HTTP · Chỉ đọc chiến dịch & báo cáo Meta Ads' },
+    { url: 'https://mcp.facebook.com/ads', label: 'Meta Ads chính thức', helper: 'Kết nối chỉ đọc chiến dịch & báo cáo Meta Ads' },
   ],
   'tiktok-ads-mcp': [
-    { url: 'https://business-api.tiktok.com/open_mcp/tt-ads-mcp-flat', label: 'TikTok Ads MCP · Flat (khuyến nghị)', helper: 'Streamable HTTP · Danh sách công cụ phẳng ổn định nhất' },
-    { url: 'https://business-api.tiktok.com/open_mcp/tt-ads-mcp-layer', label: 'TikTok Ads MCP · Layered', helper: 'Streamable HTTP · Nhóm công cụ phân lớp có kiểm soát chỉ đọc' },
+    { url: 'https://business-api.tiktok.com/open_mcp/tt-ads-mcp-flat', label: 'TikTok Ads · Tiêu chuẩn (khuyến nghị)', helper: 'Kết nối chỉ đọc ổn định cho báo cáo chiến dịch' },
+    { url: 'https://business-api.tiktok.com/open_mcp/tt-ads-mcp-layer', label: 'TikTok Ads · Phân lớp', helper: 'Kết nối chỉ đọc theo nhóm tài nguyên' },
   ],
   'google-ads-mcp': [],
   'pancake-remote-mcp': [
-    { url: 'https://mcp.pancake.biz/mcp', label: 'Pancake Chat MCP chính thức (mcp.pancake.biz/mcp)', helper: 'Máy chủ Remote MCP hội thoại Pancake chính thức · OAuth 2.1 DCR' },
+    { url: 'https://mcp.pancake.biz/mcp', label: 'Pancake Chat chính thức', helper: 'Dịch vụ đồng bộ hội thoại Pancake chính thức' },
   ],
   'pancake-pos-mcp': [
-    { url: 'https://mcp-pos.pancake.biz/mcp', label: 'Pancake POS MCP (mcp-pos.pancake.biz/mcp)', helper: 'Máy chủ Remote MCP đơn hàng & danh mục Pancake POS' },
-    { url: 'https://pos.pages.fm/mcp', label: 'Pancake POS · pages.fm (pos.pages.fm/mcp)', helper: 'Đường dẫn dự phòng trong allowlist Pancake POS' },
+    { url: 'https://mcp-pos.pancake.biz/mcp', label: 'Pancake POS chính thức', helper: 'Dịch vụ đồng bộ đơn hàng & danh mục Pancake POS' },
+    { url: 'https://pos.pages.fm/mcp', label: 'Pancake POS · Dự phòng', helper: 'Đường dẫn dự phòng trong danh sách cho phép' },
   ],
 };
 
@@ -58,37 +58,37 @@ export const MCP_CONNECTOR_META: Readonly<Record<UniversalMcpConnectorId, McpCon
   'meta-ads-mcp': {
     connectorId: 'meta-ads-mcp', defaultAuthHeaderMode: 'authorization-bearer', supportsOAuth: true, supportsDcr: false, editableEndpoint: false,
     oauthButtonLabel: 'Tiếp tục với Meta',
-    resourceLabel: 'Tài khoản quảng cáo Meta (Ad Account ID)', resourcePlaceholder: 'Tự động phát hiện sau khi xác thực (act_...)',
-    tokenLabel: 'Meta System User Token (chỉ đọc)', tokenPlaceholder: 'Nhập Employee System User Token từ Meta Business',
-    helperSummary: 'Đăng nhập Meta hoặc dùng Employee System User Token để tự động khám phá và chọn nhiều tài khoản quảng cáo.',
+    resourceLabel: 'Tài khoản quảng cáo Meta', resourcePlaceholder: 'Tự động phát hiện sau khi xác thực',
+    tokenLabel: 'Meta System User Token (chỉ đọc)', tokenPlaceholder: 'Dán Employee System User Token từ Meta Business',
+    helperSummary: 'Nhập System User Token chỉ đọc từ Meta Business để tự động khám phá và chọn nhiều Tài khoản quảng cáo.',
   },
   'tiktok-ads-mcp': {
     connectorId: 'tiktok-ads-mcp', defaultAuthHeaderMode: 'authorization-bearer', supportsOAuth: true, supportsDcr: true, editableEndpoint: false,
     oauthButtonLabel: 'Tiếp tục với TikTok',
-    resourceLabel: 'TikTok Advertiser ID', resourcePlaceholder: 'Tự động phát hiện sau khi đăng nhập TikTok',
-    tokenLabel: 'Mã truy cập TikTok Ads (chỉ đọc)', tokenPlaceholder: 'Nhập Bearer Token chỉ đọc từ TikTok Ads',
-    helperSummary: 'Kết nối tài khoản TikTok Ads trong 1 chạm, tự động khám phá và chọn nhiều tài khoản quảng cáo cùng lúc.',
+    resourceLabel: 'Tài khoản quảng cáo TikTok', resourcePlaceholder: 'Tự động phát hiện sau khi đăng nhập TikTok',
+    tokenLabel: 'Mã truy cập TikTok Ads (chỉ đọc)', tokenPlaceholder: 'Dán mã truy cập chỉ đọc từ TikTok Ads',
+    helperSummary: 'Kết nối tài khoản TikTok for Business trong 1 chạm, tự động khám phá và chọn nhiều tài khoản quảng cáo cùng lúc.',
   },
   'google-ads-mcp': {
     connectorId: 'google-ads-mcp', defaultAuthHeaderMode: 'authorization-bearer', supportsOAuth: false, supportsDcr: false, editableEndpoint: true,
     oauthButtonLabel: 'Tiếp tục với Google Ads',
-    resourceLabel: 'Google Ads Customer ID (10 chữ số)', resourcePlaceholder: 'Nhập Customer ID 10 chữ số',
-    tokenLabel: 'Bearer Token của máy chủ Google Ads MCP tự triển khai', tokenPlaceholder: 'Nhập Bearer Token từ dịch vụ MCP nội bộ',
-    helperSummary: 'Dịch vụ Google Ads MCP do hạ tầng vận hành. Nhập URL HTTPS và mã truy cập chỉ đọc.',
+    resourceLabel: 'Tài khoản Google Ads', resourcePlaceholder: 'Tự động phát hiện sau khi xác thực',
+    tokenLabel: 'Mã truy cập dịch vụ Google Ads nội bộ', tokenPlaceholder: 'Dán mã truy cập chỉ đọc từ quản trị viên',
+    helperSummary: 'Dịch vụ Google Ads do doanh nghiệp tự triển khai. Nhập địa chỉ HTTPS nội bộ và mã truy cập chỉ đọc.',
   },
   'pancake-remote-mcp': {
     connectorId: 'pancake-remote-mcp', defaultAuthHeaderMode: 'authorization-bearer', supportsOAuth: true, supportsDcr: true, editableEndpoint: false,
     oauthButtonLabel: 'Tiếp tục với Pancake',
-    resourceLabel: 'Trang Pancake (Page ID)', resourcePlaceholder: 'Tự động phát hiện sau khi đăng nhập Pancake',
-    tokenLabel: 'Mã truy cập Pancake (Bearer hoặc Page/Account Token)', tokenPlaceholder: 'Nhập mã truy cập từ Pancake',
-    helperSummary: 'Kết nối 1 chạm qua Pancake Remote MCP (OAuth 2.1) hoặc dùng Account/Page Token để tự động khám phá tất cả Trang.',
+    resourceLabel: 'Trang Pancake', resourcePlaceholder: 'Tự động phát hiện sau khi xác thực Pancake',
+    tokenLabel: 'Mã tài khoản Pancake (User Access Token)', tokenPlaceholder: 'Dán User Access Token chỉ đọc từ Pancake',
+    helperSummary: 'Xác thực tài khoản Pancake để tự động khám phá và chọn nhiều Trang cùng lúc.',
   },
   'pancake-pos-mcp': {
     connectorId: 'pancake-pos-mcp', defaultAuthHeaderMode: 'x-api-key', supportsOAuth: false, supportsDcr: false, editableEndpoint: false,
     oauthButtonLabel: 'Tiếp tục với Pancake POS',
-    resourceLabel: 'Cửa hàng Pancake POS (Shop ID)', resourcePlaceholder: 'Nhập mã cửa hàng Pancake POS',
-    tokenLabel: 'Pancake POS API Key (X-Api-Key)', tokenPlaceholder: 'Nhập API Key cửa hàng Pancake POS',
-    helperSummary: 'Khám phá danh sách Cửa hàng chỉ đọc bằng header X-Api-Key qua Pancake POS MCP.',
+    resourceLabel: 'Cửa hàng Pancake POS', resourcePlaceholder: 'Tự động phát hiện sau khi xác thực',
+    tokenLabel: 'Pancake POS API Key', tokenPlaceholder: 'Dán API Key cửa hàng Pancake POS',
+    helperSummary: 'Nhập API Key để tự động khám phá và chọn các cửa hàng Pancake POS cần đồng bộ.',
   },
 };
 
@@ -107,7 +107,7 @@ export function buildMcpEndpointOptions(
   for (const raw of profileEndpoints) {
     const url = raw.trim();
     if (!url) continue;
-    merged.push(byUrl.get(url) ?? { url, label: url, helper: 'Endpoint thuộc allowlist do máy chủ cung cấp' });
+    merged.push(byUrl.get(url) ?? { url, label: url, helper: 'Địa chỉ thuộc danh sách cho phép của hệ thống' });
     byUrl.delete(url);
   }
   return [...merged, ...byUrl.values()];

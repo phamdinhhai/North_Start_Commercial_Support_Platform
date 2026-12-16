@@ -175,14 +175,17 @@ export class PancakeTokenConnectorService {
     for (const rawPageId of uniqueIds) {
       try {
         const pageId = this.validatePageId(rawPageId);
-        if (!discoveredMap.has(pageId)) {
+        const matchedPage = discoveredMap.get(pageId);
+        if (!matchedPage) {
           failed.push({ pageId, code: 'PAGE_NOT_AUTHORIZED', message: 'Selected page is not accessible under this Pancake account token' });
           continue;
         }
+        if (matchedPage.isQueryable === false) {
+          failed.push({ pageId, code: 'PAGE_NOT_QUERYABLE', message: matchedPage.unavailableReason ?? 'Selected page is inactivated in Pancake' });
+          continue;
+        }
         this.assertPageAllowed(actor, pageId, ['validate', 'read']);
-        const derivedPageToken = executionMode === 'live'
-          ? await generatePancakePageAccessToken(baseUrl, pageId, userToken, this.fetcher)
-          : null;
+        const derivedPageToken = await generatePancakePageAccessToken(baseUrl, pageId, userToken, this.fetcher);
         const effectiveToken = derivedPageToken ?? userToken;
         const conn = await this.validateAndConnect(actor, { pageId, pageAccessToken: effectiveToken, baseUrl });
         activated.push(conn);

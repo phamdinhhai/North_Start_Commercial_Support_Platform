@@ -1,5 +1,11 @@
 import type { AuthContext } from '../../ports/auth';
 import type { AdsConnectorDestinationBridge, AdsBridgePersistResult } from './ads-connector-destination.bridge';
+import {
+  isTikTokAuthErrorCode,
+  isTikTokRateLimitErrorCode,
+  splitIsoDateRangeIntoChunks,
+} from './ads-protocol-helpers';
+import { subtractIsoDays } from './connector-checkpoint-window';
 import type { LiveAdsBindingRecorder } from './meta-system-user-connector.service';
 import {
   UniversalMcpError,
@@ -12,28 +18,69 @@ import {
 export const TIKTOK_OFFICIAL_REPORT_TOOL = 'report_integrated_get';
 export const TIKTOK_OFFICIAL_ADVERTISER_INFO_TOOL = 'advertiser_info_get';
 
+const DEFAULT_REPORT_METRICS: readonly string[] = Object.freeze(['impressions', 'clicks', 'spend']);
 const MAX_PAGES = 20;
 const PAGE_SIZE = 100;
+const MAX_RATE_LIMIT_RETRIES = 2;
 const DAY_RE = /^\d{4}-\d{2}-\d{2}$/u;
 const STAT_DAY_RE = /^(\d{4}-\d{2}-\d{2})(?:[ T]00:00:00(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})?)?$/u;
 const ID_RE = /^[1-9]\d{0,23}$/u;
+const INVALID_METRIC_RE = /Invalid metric fields?:\s*\[?([^\]\n.]+)\]?/i;
 
 function invalid(message: string): never {
   throw new UniversalMcpError('PROVIDER_RESPONSE_INVALID', 502, message);
 }
 
-function unwrapMcpObject(raw: Record<string, unknown>, context: string): Record<string, unknown> {
+/** Extracts TikTok invalid metric field names from provider error messages like `Invalid metric fields: [foo, bar]`. */
+export function parseInvalidTikTokMetricFields(message: string): readonly string[] {
+  const match = INVALID_METRIC_RE.exec(message);
+  if (!match) return [];
+  return match[1]
+    .split(/[,\s]+/)
+    .map((s) => s.replace(/^['"`]+|['"`]+$/g, '').trim())
+    .filter((s) => /^[a-zA-Z0-9_]+$/.test(s));
+}
+
+async function sleepMs(ms: number): Promise<void> {
+  if (ms <= 0) return;
+  await new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function inspectMcpPayload(raw: Record<string, unknown>, context: string): {
+  readonly ok: true;
+  readonly payload: Record<string, unknown>;
+} | {
+  readonly ok: false;
+  readonly code: number | null;
+  readonly message: string;
+} {
   if (raw.isError === true) invalid(`${context} returned MCP isError=true`);
   const extracted = extractMcpResultPayload(raw);
   if (!isRecord(extracted)) invalid(`${context} returned non-object payload`);
-  if (extracted.error || (extracted.code !== undefined && extracted.code !== 0)) {
-    invalid(`${context} returned a provider error`);
+  const code = typeof extracted.code === 'number' ? extracted.code : null;
+  const message = typeof extracted.message === 'string'
+    ? extracted.message
+    : (typeof extracted.error === 'string' ? extracted.error : `${context} returned a provider error`);
+  if (extracted.error || (code !== null && code !== 0)) {
+    return { ok: false, code, message };
   }
-  return extracted;
+  return { ok: true, payload: extracted };
+}
+
+async function invokeWithLayeredDispatch(
+  call: (tool: string, args: Record<string, unknown>) => Promise<Record<string, unknown>>,
+  toolName: string,
+  args: Record<string, unknown>,
+  useLayered: 'call_tool' | 'execute_tool' | null,
+): Promise<Record<string, unknown>> {
+  if (useLayered) {
+    return call(useLayered, { tool_name: toolName, arguments: args });
+  }
+  return call(toolName, args);
 }
 
 function eligible(resource: DiscoveredMcpResource, advertiserId: string): boolean {
-  return resource.resourceId === advertiserId && resource.metadata.isQueryable !== false;
+  return resource.resourceId === advertiserId && resource.isQueryable !== false && resource.metadata.isQueryable !== false;
 }
 
 function extractListRows(reply: Record<string, unknown>): unknown[] | null {
@@ -62,22 +109,34 @@ async function resolveAdvertiserContext(
   resource: DiscoveredMcpResource,
   advertiserId: string,
   discovered: UniversalMcpDiscoverResult,
+  layeredTool: 'call_tool' | 'execute_tool' | null,
   requireSyncGrant: () => void,
   call: (tool: string, args: Record<string, unknown>) => Promise<Record<string, unknown>>,
 ): Promise<{ readonly currency: string; readonly timezone: string }> {
-  let currency = typeof resource.metadata.currency === 'string' ? resource.metadata.currency.trim().toUpperCase() : null;
-  let timezone = typeof resource.metadata.timezoneName === 'string' ? resource.metadata.timezoneName.trim() : null;
+  let currency = typeof resource.metadata.currency === 'string'
+    ? resource.metadata.currency.trim().toUpperCase()
+    : (typeof resource.currency === 'string' ? resource.currency.trim().toUpperCase() : null);
+  let timezone = typeof resource.metadata.timezoneName === 'string'
+    ? resource.metadata.timezoneName.trim()
+    : (typeof resource.timezone === 'string' ? resource.timezone.trim() : null);
 
-  if ((!currency || !timezone) && discovered.allowedReadOnlyTools.some((t) => t.name === TIKTOK_OFFICIAL_ADVERTISER_INFO_TOOL)) {
+  const hasFlatInfo = discovered.allowedReadOnlyTools.some((t) => t.name === TIKTOK_OFFICIAL_ADVERTISER_INFO_TOOL);
+  if ((!currency || !timezone) && (hasFlatInfo || layeredTool)) {
     requireSyncGrant();
-    const infoReply = unwrapMcpObject(
-      await call(TIKTOK_OFFICIAL_ADVERTISER_INFO_TOOL, {
-        advertiser_ids: [advertiserId],
-        fields: ['advertiser_id', 'currency', 'timezone'],
-      }),
-      'TikTok advertiser info',
+    const rawInfo = await invokeWithLayeredDispatch(
+      call,
+      TIKTOK_OFFICIAL_ADVERTISER_INFO_TOOL,
+      { advertiser_ids: [advertiserId], fields: ['advertiser_id', 'currency', 'timezone'] },
+      hasFlatInfo ? null : layeredTool,
     );
-    const list = extractListRows(infoReply) ?? [];
+    const inspected = inspectMcpPayload(rawInfo, 'TikTok advertiser info');
+    if (!inspected.ok) {
+      if (isTikTokAuthErrorCode(inspected.code)) {
+        throw new UniversalMcpError('TOKEN_VALIDATION_FAILED', 422, inspected.message);
+      }
+      invalid(inspected.message);
+    }
+    const list = extractListRows(inspected.payload) ?? [];
     const match = list.find(
       (entry) => isRecord(entry) && String(entry.advertiser_id ?? entry.id ?? '') === advertiserId,
     ) as Record<string, unknown> | undefined;
@@ -118,6 +177,9 @@ export async function syncTikTokMcpCampaignReport(input: {
   readonly binding: LiveAdsBindingRecorder;
   readonly credentialVersion: number;
   readonly now: () => Date;
+  readonly syncWindowDays?: number;
+  readonly metrics?: readonly string[];
+  readonly retryDelayMs?: number;
   readonly discover: () => Promise<UniversalMcpDiscoverResult>;
   readonly requireSyncGrant: () => void;
   readonly call: (tool: string, args: Record<string, unknown>) => Promise<Record<string, unknown>>;
@@ -146,89 +208,123 @@ export async function syncTikTokMcpCampaignReport(input: {
     const discovered = await input.discover();
     const resource = discovered.resources.find((item) => eligible(item, advertiserId));
     if (!resource) throw new UniversalMcpError('OAUTH_RESOURCE_NOT_AUTHORIZED', 403);
-    if (!discovered.allowedReadOnlyTools.some((tool) => tool.name === TIKTOK_OFFICIAL_REPORT_TOOL)) {
+    const hasFlatReport = discovered.allowedReadOnlyTools.some((tool) => tool.name === TIKTOK_OFFICIAL_REPORT_TOOL);
+    const layeredTool = hasFlatReport ? null : (discovered.layeredDispatchTool ?? null);
+    if (!hasFlatReport && !layeredTool) {
       throw new UniversalMcpError('REPORTING_NOT_SUPPORTED', 501);
     }
 
     const { currency, timezone } = await resolveAdvertiserContext(
-      resource,
-      advertiserId,
-      discovered,
-      input.requireSyncGrant,
-      input.call,
+      resource, advertiserId, discovered, layeredTool, input.requireSyncGrant, input.call,
     );
-    const day = formatReportingDay(input.now(), timezone);
+    const endDate = formatReportingDay(input.now(), timezone);
+    const windowDays = input.syncWindowDays && input.syncWindowDays > 1 ? Math.min(365, Math.trunc(input.syncWindowDays)) : 1;
+    const startDate = windowDays > 1 ? subtractIsoDays(endDate, windowDays - 1) : endDate;
+    const chunks = splitIsoDateRangeIntoChunks(startDate, endDate, 30, 12);
+    const retryDelayMs = input.retryDelayMs ?? 250;
 
+    let activeMetrics = [...(input.metrics?.length ? input.metrics : DEFAULT_REPORT_METRICS)];
     const rows: Record<string, unknown>[] = [];
     const seen = new Set<string>();
     let pagesFetched = 0;
     let truncated = false;
     let continuationCursor: string | null = null;
 
-    for (let page = 1; page <= MAX_PAGES; page += 1) {
-      input.requireSyncGrant();
-      const reply = unwrapMcpObject(
-        await input.call(TIKTOK_OFFICIAL_REPORT_TOOL, {
-          advertiser_id: advertiserId,
-          report_type: 'BASIC',
-          service_type: 'AUCTION',
-          data_level: 'AUCTION_CAMPAIGN',
-          dimensions: ['campaign_id', 'stat_time_day'],
-          metrics: ['impressions', 'clicks', 'spend'],
-          start_date: day,
-          end_date: day,
-          page,
-          page_size: PAGE_SIZE,
-        }),
-        'TikTok report',
-      );
-      pagesFetched = page;
-
-      const raw = extractListRows(reply);
-      if (!raw || raw.length > PAGE_SIZE) invalid('TikTok report rows are invalid');
-
-      for (const value of raw) {
-        if (!isRecord(value)) invalid('TikTok report row is invalid');
-        const dimensions = isRecord(value.dimensions) ? value.dimensions : value;
-        const metrics = isRecord(value.metrics) ? value.metrics : value;
-        const campaignId = String(dimensions.campaign_id ?? value.campaign_id ?? '').trim();
-        const rawDate = String(dimensions.stat_time_day ?? value.stat_time_day ?? '').trim();
-        const dateMatch = STAT_DAY_RE.exec(rawDate);
-        const reportDate = dateMatch ? dateMatch[1] : '';
-        if (!ID_RE.test(campaignId) || reportDate !== day || seen.has(campaignId)) {
-          invalid('TikTok report scope or duplicate is invalid');
+    for (const chunk of chunks) {
+      for (let page = 1; page <= MAX_PAGES; page += 1) {
+        let reply: Record<string, unknown> | null = null;
+        for (let attempt = 0; attempt <= MAX_RATE_LIMIT_RETRIES + 2; attempt += 1) {
+          input.requireSyncGrant();
+          const rawReply = await invokeWithLayeredDispatch(
+            input.call,
+            TIKTOK_OFFICIAL_REPORT_TOOL,
+            {
+              advertiser_id: advertiserId,
+              report_type: 'BASIC',
+              service_type: 'AUCTION',
+              data_level: 'AUCTION_CAMPAIGN',
+              dimensions: ['campaign_id', 'stat_time_day'],
+              metrics: activeMetrics,
+              start_date: chunk.startDate,
+              end_date: chunk.endDate,
+              page,
+              page_size: PAGE_SIZE,
+            },
+            layeredTool,
+          );
+          const inspected = inspectMcpPayload(rawReply, 'TikTok report');
+          if (inspected.ok) {
+            reply = inspected.payload;
+            break;
+          }
+          if (isTikTokAuthErrorCode(inspected.code)) {
+            throw new UniversalMcpError('TOKEN_VALIDATION_FAILED', 422, inspected.message);
+          }
+          if (isTikTokRateLimitErrorCode(inspected.code) && attempt < MAX_RATE_LIMIT_RETRIES) {
+            await sleepMs(retryDelayMs * (attempt + 1));
+            continue;
+          }
+          const badFields = parseInvalidTikTokMetricFields(inspected.message);
+          if (badFields.length > 0) {
+            const badSet = new Set(badFields);
+            const pruned = activeMetrics.filter((m) => !badSet.has(m));
+            if (pruned.length > 0 && pruned.length < activeMetrics.length) {
+              activeMetrics = pruned;
+              continue;
+            }
+          }
+          invalid(inspected.message);
         }
-        const impressions = metrics.impressions ?? null;
-        const clicks = metrics.clicks ?? null;
-        const spend = metrics.spend ?? null;
-        const validMetrics = [impressions, clicks, spend].every(
-          (v) => v === null
-            || (typeof v === 'number' && Number.isFinite(v) && v >= 0)
-            || (typeof v === 'string' && /^\d+(?:\.\d+)?$/u.test(v)),
-        );
-        if (!validMetrics) invalid('TikTok report metrics are invalid');
-        seen.add(campaignId);
-        rows.push({
-          advertiser_id: advertiserId,
-          campaign_id: campaignId,
-          stat_time_day: day,
-          currency,
-          account_timezone: timezone,
-          metrics: { impressions, clicks, spend },
-          dimensions: { advertiserId, campaignId, reportDate: day },
-        });
-      }
+        if (!reply) invalid('TikTok report exhausted retries');
+        pagesFetched += 1;
 
-      const totalPages = extractTotalPages(reply);
-      if (totalPages !== null) {
-        if (page >= totalPages || totalPages === 0) break;
-        if (page === MAX_PAGES && totalPages > MAX_PAGES) {
-          truncated = true;
-          continuationCursor = `page:${page + 1}/${totalPages}`;
+        const raw = extractListRows(reply);
+        if (!raw || raw.length > PAGE_SIZE) invalid('TikTok report rows are invalid');
+
+        for (const value of raw) {
+          if (!isRecord(value)) invalid('TikTok report row is invalid');
+          const dimensions = isRecord(value.dimensions) ? value.dimensions : value;
+          const metrics = isRecord(value.metrics) ? value.metrics : value;
+          const campaignId = String(dimensions.campaign_id ?? value.campaign_id ?? '').trim();
+          const rawDate = String(dimensions.stat_time_day ?? value.stat_time_day ?? '').trim();
+          const dateMatch = STAT_DAY_RE.exec(rawDate);
+          const reportDate = dateMatch ? dateMatch[1] : '';
+          const dedupKey = `${campaignId}:${reportDate}`;
+          if (!ID_RE.test(campaignId) || !reportDate || reportDate < chunk.startDate || reportDate > chunk.endDate || seen.has(dedupKey)) {
+            invalid('TikTok report scope or duplicate is invalid');
+          }
+          const impressions = metrics.impressions ?? null;
+          const clicks = metrics.clicks ?? null;
+          const spend = metrics.spend ?? null;
+          const validMetrics = [impressions, clicks, spend].every(
+            (v) => v === null
+              || (typeof v === 'number' && Number.isFinite(v) && v >= 0)
+              || (typeof v === 'string' && /^\d+(?:\.\d+)?$/u.test(v)),
+          );
+          if (!validMetrics) invalid('TikTok report metrics are invalid');
+          seen.add(dedupKey);
+          rows.push({
+            advertiser_id: advertiserId,
+            campaign_id: campaignId,
+            stat_time_day: reportDate,
+            currency,
+            account_timezone: timezone,
+            metrics: { impressions, clicks, spend },
+            dimensions: { advertiserId, campaignId, reportDate },
+          });
+        }
+
+        const totalPages = extractTotalPages(reply);
+        if (totalPages !== null) {
+          if (page >= totalPages || totalPages === 0) break;
+          if (page === MAX_PAGES && totalPages > MAX_PAGES) {
+            truncated = true;
+            continuationCursor = `page:${page + 1}/${totalPages}`;
+            break;
+          }
+        } else {
           break;
         }
-      } else {
-        break;
       }
     }
 

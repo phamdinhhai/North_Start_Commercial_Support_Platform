@@ -28,7 +28,7 @@ const UNAUTH_RESOLVER: AuthContextResolver = { resolve: () => null };
 const SAMPLE_PROFILES: readonly UniversalMcpProfileSummary[] = [
   {
     connectorId: 'meta-ads-mcp', providerId: 'meta', displayName: 'Meta Ads · Official Remote MCP',
-    configured: true, supportsOAuth: true, supportsDcr: false, supportsDirectToken: true,
+    configured: true, oauthConfigured: true, supportsOAuth: true, supportsDcr: false, supportsDirectToken: true,
     canonicalEndpoints: ['https://mcp.facebook.com/ads'], allowSelfHostedHttps: false,
     authHeaderModes: ['authorization-bearer'], defaultAuthHeaderMode: 'authorization-bearer',
     readOnlyToolCount: 14, source: 'workspace', redirectUri: 'https://app.example.com/v1/integrations/mcp/meta-ads-mcp/oauth/callback',

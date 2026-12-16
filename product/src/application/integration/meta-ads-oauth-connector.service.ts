@@ -363,7 +363,7 @@ export class MetaAdsOAuthConnectorService {
       const errCode = isRecord(errBody) && isRecord(errBody.error) ? errBody.error.code : undefined;
       if (isMetaRateLimitErrorCode(errCode)) throw new MetaAdsOAuthConnectorError('RATE_LIMITED', 429, 'Meta Graph API rate limit exceeded; retry later');
       if (response.status === 401 || response.status === 403 || isMetaAuthErrorCode(errCode)) {
-        throw new MetaAdsOAuthConnectorError('TOKEN_VALIDATION_FAILED', 401, 'Meta Graph API rejected the OAuth access token');
+        throw new MetaAdsOAuthConnectorError('TOKEN_VALIDATION_FAILED', 422, 'Meta Graph API rejected the OAuth access token');
       }
       throw new MetaAdsOAuthConnectorError('PROVIDER_UNAVAILABLE', 502, `Meta Graph API returned HTTP ${response.status}`);
     }
@@ -373,7 +373,7 @@ export class MetaAdsOAuthConnectorService {
     if (isRecord(payload) && isRecord(payload.error)) {
       const code = payload.error.code;
       if (isMetaRateLimitErrorCode(code)) throw new MetaAdsOAuthConnectorError('RATE_LIMITED', 429, 'Meta Graph API rate limit exceeded; retry later');
-      if (isMetaAuthErrorCode(code)) throw new MetaAdsOAuthConnectorError('TOKEN_VALIDATION_FAILED', 401, 'Meta Graph API authentication/permission error');
+      if (isMetaAuthErrorCode(code)) throw new MetaAdsOAuthConnectorError('TOKEN_VALIDATION_FAILED', 422, 'Meta Graph API authentication/permission error');
       throw new MetaAdsOAuthConnectorError('PROVIDER_RESPONSE_INVALID', 502, 'Meta Graph API returned an error payload');
     }
     return payload;

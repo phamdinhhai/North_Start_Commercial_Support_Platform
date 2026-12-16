@@ -168,7 +168,7 @@ describe('TikTokAdsConnectorService', () => {
     });
     await expect(
       service.validateAndConnect(adminCtx, { advertiserId: '7000000001', accessToken: TOKEN_V1, baseUrl: SYNTHETIC_URL }),
-    ).rejects.toMatchObject({ code: 'TOKEN_VALIDATION_FAILED', status: 401 });
+    ).rejects.toMatchObject({ code: 'TOKEN_VALIDATION_FAILED', status: 422 });
 
     const connected = await service.validateAndConnect(adminCtx, {
       advertiserId: '7000000001',

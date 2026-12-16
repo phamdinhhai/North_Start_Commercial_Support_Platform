@@ -3,7 +3,6 @@ import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
 import type { AuthContext } from '../../ports/auth';
 import type { ProviderExecutionMode } from '../../ports/runtime-policy';
 import type { SourceConnection } from '../../ports/source-observation';
-import type { DeploymentOAuthClientConfig } from '../../ports/workspace-oauth-config';
 import { resolveMetaGraphApiVersion } from './ads-protocol-helpers';
 import type {
   McpAuthHeaderMode, OfficialMcpConnectorId, OfficialMcpDiscoveredTool, OfficialMcpProfile,
@@ -61,6 +60,13 @@ export interface DiscoveredMcpResource {
   readonly resourceName: string;
   readonly displayName: string;
   readonly resourceType: 'meta_ad_account' | 'tiktok_advertiser' | 'pancake_page' | 'pancake_pos_shop' | 'google_ads_customer';
+  readonly parentOrgName?: string | null;
+  readonly currency?: string | null;
+  readonly timezone?: string | null;
+  readonly status?: string | null;
+  readonly isQueryable?: boolean;
+  readonly unavailableReason?: string | null;
+  readonly capabilities?: readonly string[];
   readonly metadata: Readonly<Record<string, string | number | boolean | null>>;
 }
 
@@ -69,6 +75,7 @@ export interface UniversalMcpProfileSummary {
   readonly providerId: OfficialMcpProfile['providerId'];
   readonly displayName: string;
   readonly configured: boolean;
+  readonly oauthConfigured: boolean;
   readonly supportsOAuth: boolean;
   readonly supportsDcr: boolean;
   readonly supportsDirectToken: boolean;
@@ -89,6 +96,7 @@ export interface UniversalMcpDiscoverResult {
   readonly allowedReadOnlyTools: readonly OfficialMcpDiscoveredTool[];
   readonly blockedToolNames: readonly string[];
   readonly resources: readonly DiscoveredMcpResource[];
+  readonly layeredDispatchTool?: 'call_tool' | 'execute_tool' | null;
 }
 
 export interface UniversalMcpConnectResult {
@@ -232,19 +240,27 @@ export function normalizeDiscoveredMcpResources(
       if (!rawId) continue;
       const id = rawId.startsWith('act_') ? rawId : /^\d+$/.test(rawId) ? `act_${rawId}` : rawId;
       const label = cleanLabel(row.ad_account_name ?? row.name, id);
+      const businessObj = isRecord(row.business) ? row.business : null;
+      const parentOrgName = typeof businessObj?.name === 'string' && businessObj.name.trim()
+        ? businessObj.name.trim().slice(0, 128)
+        : (typeof row.business_name === 'string' && row.business_name.trim() ? row.business_name.trim().slice(0, 128) : null);
+      const currency = typeof row.currency === 'string' ? row.currency.trim() : null;
+      const timezone = typeof row.timezone_name === 'string' ? row.timezone_name.trim()
+        : (typeof row.timezone === 'string' ? row.timezone.trim() : null);
+      const status = typeof row.status === 'string' ? row.status.trim()
+        : (typeof row.account_status === 'number' ? String(row.account_status) : null);
+      const isQueryable = row.is_queryable !== false;
       out.set(id, {
-        resourceId: id,
-        resourceName: label,
-        displayName: label,
-        resourceType: 'meta_ad_account',
+        resourceId: id, resourceName: label, displayName: label, resourceType: 'meta_ad_account',
+        parentOrgName, currency, timezone, status, isQueryable,
+        capabilities: ['account_metadata', 'campaigns', 'daily_insights'],
         metadata: {
-          currency: typeof row.currency === 'string' ? row.currency : null,
-          ...(typeof row.timezone_name === 'string' || typeof row.timezone === 'string'
-            ? { timezoneName: String(row.timezone_name ?? row.timezone) } : {}),
-          ...(typeof row.business_name === 'string' && row.business_name.trim()
-            ? { businessName: row.business_name.trim().slice(0, 128) } : {}),
+          currency,
+          ...(timezone ? { timezoneName: timezone, timezone } : {}),
+          ...(parentOrgName ? { businessName: parentOrgName, parentOrgName } : {}),
+          ...(status ? { status } : {}),
           ...(typeof row.is_ads_mcp_enabled === 'boolean' ? { isAdsMcpEnabled: row.is_ads_mcp_enabled } : {}),
-          ...(typeof row.is_queryable === 'boolean' ? { isQueryable: row.is_queryable } : {}),
+          isQueryable,
         },
       });
     }
@@ -252,22 +268,45 @@ export function normalizeDiscoveredMcpResources(
     for (const row of pickRows(payload, ['advertisers', 'list', 'data']).slice(0, 100)) {
       if (!isRecord(row)) continue;
       const id = cleanId(row.advertiser_id ?? row.id);
-      const label = cleanLabel(row.advertiser_name ?? row.name, id ?? '');
-      if (id) out.set(id, { resourceId: id, resourceName: label, displayName: label, resourceType: 'tiktok_advertiser', metadata: {} });
+      if (!id) continue;
+      const label = cleanLabel(row.advertiser_name ?? row.name, id);
+      const currency = typeof row.currency === 'string' ? row.currency.trim() : null;
+      const timezone = typeof row.timezone === 'string' ? row.timezone.trim()
+        : (typeof row.timezone_name === 'string' ? row.timezone_name.trim() : null);
+      const status = typeof row.status === 'string' ? row.status.trim() : null;
+      const isQueryable = row.is_queryable !== false;
+      out.set(id, {
+        resourceId: id, resourceName: label, displayName: label, resourceType: 'tiktok_advertiser',
+        currency, timezone, status, isQueryable,
+        capabilities: ['advertiser_metadata', 'campaigns', 'daily_insights'],
+        metadata: {
+          ...(currency ? { currency } : {}),
+          ...(timezone ? { timezoneName: timezone, timezone } : {}),
+          ...(status ? { status } : {}),
+          isQueryable,
+        },
+      });
     }
   } else if (connectorId === 'pancake-remote-mcp') {
     for (const row of pickRows(payload, ['pages', 'data']).slice(0, 100)) {
       if (!isRecord(row)) continue;
       const id = cleanId(row.page_id ?? row.id);
       const label = cleanLabel(row.name, id ?? '');
-      if (id) out.set(id, { resourceId: id, resourceName: label, displayName: label, resourceType: 'pancake_page', metadata: { platform: 'pancake' } });
+      if (id) {
+        out.set(id, {
+          resourceId: id, resourceName: label, displayName: label, resourceType: 'pancake_page',
+          isQueryable: row.is_activated !== false,
+          capabilities: ['pages', 'conversations', 'messages', 'customers', 'tags'],
+          metadata: { platform: 'pancake', isQueryable: row.is_activated !== false },
+        });
+      }
     }
   } else if (connectorId === 'pancake-pos-mcp') {
     for (const row of pickRows(payload, ['shops', 'data']).slice(0, 100)) {
       if (!isRecord(row)) continue;
       const id = cleanId(row.shop_id ?? row.id);
       const label = cleanLabel(row.name ?? row.shop_name, id ?? '');
-      if (id) out.set(id, { resourceId: id, resourceName: label, displayName: label, resourceType: 'pancake_pos_shop', metadata: { platform: 'pancake-pos' } });
+      if (id) out.set(id, { resourceId: id, resourceName: label, displayName: label, resourceType: 'pancake_pos_shop', isQueryable: true, capabilities: ['shops', 'orders', 'customers'], metadata: { platform: 'pancake-pos' } });
     }
   } else {
     for (const row of pickRows(payload, ['resourceNames', 'resource_names', 'customers', 'data']).slice(0, 100)) {
@@ -275,8 +314,22 @@ export function normalizeDiscoveredMcpResources(
       const digits = raw ? raw.replace(/^customers\//, '').replace(/-/g, '').trim() : '';
       if (!/^\d{10}$/.test(digits)) continue;
       const formatted = `Google Ads ${digits.slice(0, 3)}-${digits.slice(3, 6)}-${digits.slice(6)}`;
-      const label = isRecord(row) ? cleanLabel(row.descriptiveName ?? row.name, formatted) : formatted;
-      out.set(digits, { resourceId: digits, resourceName: label, displayName: label, resourceType: 'google_ads_customer', metadata: { resourceName: `customers/${digits}` } });
+      const rec = isRecord(row) ? row : null;
+      const label = rec ? cleanLabel(rec.descriptiveName ?? rec.descriptive_name ?? rec.name, formatted) : formatted;
+      const isManager = rec?.manager === true;
+      const parentOrgName = rec && typeof rec.parentOrgName === 'string' ? rec.parentOrgName.trim()
+        : (rec && typeof rec.managerName === 'string' ? rec.managerName.trim() : null);
+      const unavailableReason = isManager ? 'Google Ads MCC manager account cannot be queried directly; select a client account.' : null;
+      out.set(digits, {
+        resourceId: digits, resourceName: label, displayName: label, resourceType: 'google_ads_customer',
+        parentOrgName, isQueryable: !isManager, unavailableReason,
+        capabilities: ['customer_hierarchy', 'campaigns', 'daily_insights'],
+        metadata: {
+          resourceName: `customers/${digits}`,
+          ...(isManager ? { manager: true, isQueryable: false, unavailableReason } : { isQueryable: true }),
+          ...(parentOrgName ? { parentOrgName } : {}),
+        },
+      });
     }
   }
   return Object.freeze([...out.values()]);
@@ -316,95 +369,6 @@ export function pickPinnedOAuthUrl(candidate: unknown, fallbackUrl: string, mode
     if (mode === 'synthetic') return p.protocol === 'http:' && (p.hostname === '127.0.0.1' || p.hostname === 'localhost') ? p.toString() : fallbackUrl;
     return p.protocol === 'https:' && p.origin === allowedOrigin ? p.toString() : fallbackUrl;
   } catch { return fallbackUrl; }
-}
-
-export async function registerDynamicMcpClient(input: {
-  readonly fetcher: UniversalHttpFetcher; readonly dcrUrl: string; readonly redirectUri: string;
-  readonly profile: OfficialMcpProfile; readonly mode: Exclude<ProviderExecutionMode, 'disabled'>;
-  readonly fallback: { readonly authorizeUrl: string; readonly tokenUrl: string }; readonly timeoutMs: number;
-}): Promise<{ readonly clientId: string; readonly clientSecret: string; readonly authorizeUrl: string; readonly tokenUrl: string }> {
-  const res = await input.fetcher(input.dcrUrl, {
-    method: 'POST', redirect: 'error', signal: AbortSignal.timeout(input.timeoutMs),
-    headers: { 'content-type': 'application/json', accept: 'application/json' },
-    body: JSON.stringify({
-      client_name: 'North Start Commercial Support Platform', redirect_uris: [input.redirectUri],
-      grant_types: ['authorization_code', 'refresh_token'], response_types: ['code'],
-      token_endpoint_auth_method: 'none', scope: input.profile.oauthScopes.join(input.profile.oauthScopeDelimiter),
-    }),
-  }).catch(() => { throw new UniversalMcpError('OAUTH_DCR_FAILED', 502, 'Dynamic client registration request failed'); });
-  if (!res.ok) throw new UniversalMcpError('OAUTH_DCR_FAILED', 502, `DCR endpoint returned HTTP ${res.status}`);
-  const body = await res.json().catch(() => null);
-  if (!isRecord(body) || typeof body.client_id !== 'string' || !body.client_id.trim()) {
-    throw new UniversalMcpError('OAUTH_DCR_FAILED', 502, 'DCR response omitted client_id');
-  }
-  const allowedOrigin = new URL(input.dcrUrl).origin;
-  return {
-    clientId: body.client_id.trim(),
-    clientSecret: typeof body.client_secret === 'string' ? body.client_secret.trim() : '',
-    authorizeUrl: pickPinnedOAuthUrl(body.authorization_endpoint, input.fallback.authorizeUrl, input.mode, allowedOrigin),
-    tokenUrl: pickPinnedOAuthUrl(body.token_endpoint, input.fallback.tokenUrl, input.mode, allowedOrigin),
-  };
-}
-
-export async function exchangeMcpOAuthCode(input: {
-  readonly fetcher: UniversalHttpFetcher; readonly tokenUrl: string; readonly config: DeploymentOAuthClientConfig;
-  readonly code: string; readonly codeVerifier: string; readonly resourceUrl: string; readonly timeoutMs: number; readonly nowMs: number;
-}): Promise<{ readonly accessToken: string; readonly refreshToken: string | null; readonly expiresAt: string | null }> {
-  const params = new URLSearchParams({
-    grant_type: 'authorization_code', client_id: input.config.clientId, redirect_uri: input.config.redirectUri,
-    code: input.code, code_verifier: input.codeVerifier, resource: input.resourceUrl,
-    ...(input.config.clientSecret ? { client_secret: input.config.clientSecret } : {}),
-  });
-  const res = await input.fetcher(input.tokenUrl, {
-    method: 'POST', redirect: 'error', signal: AbortSignal.timeout(input.timeoutMs),
-    headers: { 'content-type': 'application/x-www-form-urlencoded', accept: 'application/json' },
-    body: params.toString(),
-  }).catch(() => { throw new UniversalMcpError('OAUTH_TOKEN_EXCHANGE_FAILED', 502, 'OAuth token exchange failed'); });
-  if (!res.ok) throw new UniversalMcpError('OAUTH_TOKEN_EXCHANGE_FAILED', 502, `OAuth token endpoint returned HTTP ${res.status}`);
-  const raw = await res.json().catch(() => null);
-  if (!isRecord(raw) || (input.config.clientSecret && JSON.stringify(raw).includes(input.config.clientSecret))) {
-    throw new UniversalMcpError('OAUTH_TOKEN_EXCHANGE_FAILED', 502, 'Invalid OAuth token payload');
-  }
-  const record = isRecord(raw.data) && typeof raw.data.access_token === 'string' ? raw.data : raw;
-  const accessToken = typeof record.access_token === 'string' ? record.access_token.trim() : '';
-  if (!accessToken) throw new UniversalMcpError('OAUTH_TOKEN_EXCHANGE_FAILED', 502, 'OAuth token payload omitted access_token');
-  const refreshToken = typeof record.refresh_token === 'string' && record.refresh_token.trim() ? record.refresh_token.trim() : null;
-  const expSec = typeof record.expires_in === 'string' ? Number(record.expires_in) : record.expires_in;
-  const expiresAt = typeof expSec === 'number' && Number.isFinite(expSec) && expSec > 0 ? new Date(input.nowMs + expSec * 1000).toISOString() : null;
-  return { accessToken, refreshToken, expiresAt };
-}
-
-export async function defaultStreamableMcpCall(
-  fetcher: UniversalHttpFetcher, input: StreamableHttpMcpCallerInput, defaultTimeoutMs: number,
-): Promise<Record<string, unknown>> {
-  const authHeaders: Record<string, string> =
-    !input.authHeaderMode || input.authHeaderMode === 'authorization-bearer'
-      ? { authorization: `Bearer ${input.token}` }
-      : { [input.authHeaderMode]: input.token };
-  const rpc = async (id: number, method: string, params: Record<string, unknown>, sessionId?: string) => {
-    const res = await fetcher(input.url, {
-      method: 'POST', redirect: 'error', signal: AbortSignal.timeout(input.timeoutMs ?? defaultTimeoutMs),
-      headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream', 'mcp-protocol-version': '2025-06-18', ...input.fixedHeaders, ...authHeaders, ...(sessionId ? { 'mcp-session-id': sessionId } : {}) },
-      body: JSON.stringify({ jsonrpc: '2.0', id, method, params }),
-    });
-    if (res.status === 401 || res.status === 403) throw new UniversalMcpError('TOKEN_VALIDATION_FAILED', 401);
-    if (!res.ok) throw new UniversalMcpError('PROVIDER_UNAVAILABLE', 502);
-    const text = await res.text();
-    const ct = (res.headers.get('content-type') ?? '').toLowerCase();
-    const rawLine = ct.includes('text/event-stream')
-      ? text.split(/\r?\n/u).filter((l) => l.startsWith('data:')).map((l) => l.slice(5).trim()).reverse().find(Boolean)
-      : text;
-    const parsed: unknown = rawLine ? JSON.parse(rawLine) : null;
-    if (!isRecord(parsed) || !isRecord(parsed.result)) throw new UniversalMcpError('PROVIDER_RESPONSE_INVALID', 502);
-    return { result: parsed.result, sessionId: res.headers.get('mcp-session-id') ?? sessionId };
-  };
-  const init = await rpc(1, 'initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'north-start-universal-mcp', version: '1.0.0' } });
-  if (input.method === 'initialize') return init.result;
-  if (input.method === 'tools/call') {
-    const name = typeof input.params.name === 'string' ? input.params.name : '';
-    if (!input.allowedTools.has(name)) throw new UniversalMcpError('TOOL_NOT_ALLOWED', 403, 'Tool outside allowlist');
-  }
-  return (await rpc(2, input.method, { ...input.params }, init.sessionId)).result;
 }
 
 /** Bounded AES-256-GCM sealed store for pending MCP OAuth grants awaiting resource selection. */

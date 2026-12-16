@@ -8,27 +8,31 @@ const repoRoot = path.resolve(here, '../../../..');
 
 const read = (file) => fs.readFileSync(path.resolve(here, file), 'utf8');
 
-const REDESIGNED_UI_FILES = [
-  'IntegrationsPage.tsx',
-  'ProviderCatalog.tsx',
-  'ConnectWizard.tsx',
-  'ConnectWizardSteps.tsx',
-  'ConnectPreparationPanel.tsx',
-  'OAuthConnectStep.tsx',
-  'UniversalMcpWizardPanel.tsx',
-  'EpxInlineAppConfig.tsx',
-  'IntegrationAppConfigDrawer.tsx',
-  'IntegrationGuideDrawer.tsx',
-  'EpxConnectionWorkspace.tsx',
-  'epx-eligibility.ts',
-  'epx-recommendation.ts',
+const ACCOUNT_FIRST_UI_FILES = [
+  ['IntegrationsPage.tsx', 500],
+  ['ProviderCatalog.tsx', 450],
+  ['ConnectWizard.tsx', 420],
+  ['AccountAuthStep.tsx', 360],
+  ['ResourceExplorerStep.tsx', 340],
+  ['ConnectWizardSteps.tsx', 340],
+  ['MultiResourcePicker.tsx', 240],
+  ['ParentAccountsStrip.tsx', 220],
+  ['mcp-connect-helpers.ts', 120],
+  ['integration-onboarding-helpers.ts', 500],
+  ['ConnectPreparationPanel.tsx', 500],
+  ['EpxInlineAppConfig.tsx', 500],
+  ['IntegrationAppConfigDrawer.tsx', 500],
+  ['IntegrationGuideDrawer.tsx', 500],
+  ['EpxConnectionWorkspace.tsx', 500],
+  ['epx-eligibility.ts', 500],
+  ['epx-recommendation.ts', 500],
 ];
 
-test('All redesigned EPX integration files stay strictly under 500 lines and avoid browser secret storage', () => {
-  for (const file of REDESIGNED_UI_FILES) {
+test('All account-first integration files stay within strict line limits and avoid browser secret storage', () => {
+  for (const [file, maxLines] of ACCOUNT_FIRST_UI_FILES) {
     const src = read(file);
     const lines = src.split(/\r?\n/).length;
-    assert.ok(lines < 500, `${file} must stay < 500 lines (got ${lines})`);
+    assert.ok(lines < maxLines, `${file} must stay < ${maxLines} lines (got ${lines})`);
     assert.doesNotMatch(src, /localStorage|sessionStorage/, `${file} must not touch browser storage`);
   }
 });
@@ -52,9 +56,10 @@ test('IntegrationsPage implements clean SaaS header, 3-tab underline nav, and pr
   assert.match(page, /useIntegrationEligibility/);
   assert.match(page, /useWorkspaceConnections/);
   assert.match(page, /data-testid="quick-connect-list"/);
+  assert.match(page, /oauthGrant\|mcpGrant\|oauthError/);
 });
 
-test('ProviderCatalog exposes searchable grouped catalog, quiet admin OAuth link, and working guide drawer', () => {
+test('ProviderCatalog exposes searchable grouped catalog, quiet admin OAuth link, callback handling, and working guide drawer', () => {
   const catalog = read('ProviderCatalog.tsx');
   assert.match(catalog, /type="search"/);
   assert.match(catalog, /Khám phá tất cả nền tảng/);
@@ -62,16 +67,19 @@ test('ProviderCatalog exposes searchable grouped catalog, quiet admin OAuth link
   assert.match(catalog, /triggerVariant="quiet"/);
   assert.match(catalog, /IntegrationGuideDrawer/);
   assert.match(catalog, /resolveProviderActiveCount/);
+  assert.match(catalog, /params\.get\('mcpGrant'\)/);
+  assert.match(catalog, /initialParentAccountId/);
   assert.doesNotMatch(catalog, /href="#"/, 'Footer links must never be dead # links');
 });
 
-test('ConnectWizard implements concise 3-stage flow, calm unavailable state, and removes 4-box prerequisite wall', () => {
+test('ConnectWizard implements clean 3-stage Account-First flow, calm unavailable state, and removes 4-box prerequisite wall', () => {
   const wizard = read('ConnectWizard.tsx');
   const steps = read('ConnectWizardSteps.tsx');
   const prep = read('ConnectPreparationPanel.tsx');
   const inlineCfg = read('EpxInlineAppConfig.tsx');
-  const oauth = read('OAuthConnectStep.tsx');
-  const mcp = read('UniversalMcpWizardPanel.tsx');
+  const authStep = read('AccountAuthStep.tsx');
+  const explorerStep = read('ResourceExplorerStep.tsx');
+  const helpers = read('integration-onboarding-helpers.ts');
 
   assert.doesNotMatch(wizard, /EpxPrerequisiteChecklist/, 'Must not mount 4-box prerequisite matrix');
   assert.match(steps, /1\. Kết nối/);
@@ -86,6 +94,7 @@ test('ConnectWizard implements concise 3-stage flow, calm unavailable state, and
   assert.match(steps, /data-testid="epx-eligible-alternative-box"/);
   assert.match(steps, /Chuẩn bị cấu hình trước \(Quản trị viên\)/);
   assert.match(steps, /✓ Đồng bộ chỉ đọc/);
+  assert.match(steps, /Thêm nguồn khác từ tài khoản này/);
   assert.match(prep, /data-testid="epx-method-switcher"/);
   assert.match(prep, /data-testid="epx-copy-workspace-id"/);
   assert.match(prep, /data-testid="epx-direct-readiness-checklist"/);
@@ -93,32 +102,62 @@ test('ConnectWizard implements concise 3-stage flow, calm unavailable state, and
   assert.match(inlineCfg, /requiresWorkspaceOAuthApp/);
   assert.match(inlineCfg, /data-testid="epx-callback-localhost-notice"/);
 
-  const mcpHelpers = read('mcp-connect-helpers.ts');
-  assert.match(oauth, /Tiếp tục với Meta/);
-  assert.match(oauth, /Tiếp tục với Google Ads/);
-  assert.match(oauth, /Cách kết nối khác/);
-  assert.match(mcpHelpers, /Tiếp tục với TikTok/);
-  assert.match(mcpHelpers, /Tiếp tục với Pancake/);
-  assert.match(mcp, /meta\.oauthButtonLabel/);
-  assert.match(mcp, /data-testid="mcp-alternative-methods"/);
-  assert.match(wizard, /sanitizeConnectorField/);
-  assert.match(wizard, /Cách lấy mã truy cập/);
-  assert.match(wizard, /Kiểm tra kết nối/);
+  assert.match(helpers, /Tiếp tục với Meta/);
+  assert.match(helpers, /Tiếp tục với Google Ads/);
+  assert.match(helpers, /Tiếp tục với TikTok/);
+  assert.match(authStep, /Đổi cách kết nối/);
+  assert.match(authStep, /Cách lấy mã truy cập/);
+  assert.match(authStep, /oauthConfigured === true/);
+  assert.match(authStep, /\/v1\/integrations\/accounts\/authenticate-token/);
+  assert.match(authStep, /owner-demo-/);
+  assert.match(authStep, /\[SYNTHETIC DEMO\]/);
+  assert.match(wizard, /<AccountAuthStep/);
+  assert.match(wizard, /<ResourceExplorerStep/);
+  assert.match(explorerStep, /\/bindings/);
+  assert.match(explorerStep, /\/activate-bulk/);
+  assert.match(explorerStep, /\/sync/);
+  assert.match(explorerStep, /DISCOVERY_FAILED_RETRYABLE/);
+  assert.match(explorerStep, /Thử khám phá lại/);
 });
 
-test('Ordinary user-facing UI files contain zero forbidden protocol or raw env-var jargon', () => {
+test('§24 Permanent Account-First UX Non-Regression Gate: bans legacy stacked files, single-select resource pickers, and protocol jargon', () => {
+  const forbiddenDeletedFiles = [
+    'UniversalMcpWizardPanel.tsx',
+    'McpOAuthGrantPanel.tsx',
+    'OAuthConnectStep.tsx',
+    'PancakePageDiscoveryPanel.tsx',
+    'McpConnectStep.tsx',
+  ];
+  for (const deleted of forbiddenDeletedFiles) {
+    assert.equal(
+      fs.existsSync(path.resolve(here, deleted)),
+      false,
+      `Obsolete legacy wizard file ${deleted} must remain deleted and never reappear`,
+    );
+  }
+
+  for (const noSelectFile of ['AccountAuthStep.tsx', 'ResourceExplorerStep.tsx', 'MultiResourcePicker.tsx']) {
+    const src = read(noSelectFile);
+    assert.doesNotMatch(src, /<select\b/, `${noSelectFile} must NEVER render a single-select <select> for discovered resources`);
+  }
+
   const ordinaryUiFiles = [
     'IntegrationsPage.tsx',
     'ProviderCatalog.tsx',
     'ConnectWizard.tsx',
     'ConnectWizardSteps.tsx',
+    'AccountAuthStep.tsx',
+    'ResourceExplorerStep.tsx',
+    'MultiResourcePicker.tsx',
+    'ParentAccountsStrip.tsx',
     'ConnectPreparationPanel.tsx',
-    'OAuthConnectStep.tsx',
-    'UniversalMcpWizardPanel.tsx',
     'EpxInlineAppConfig.tsx',
     'IntegrationAppConfigDrawer.tsx',
+    'mcp-connect-helpers.ts',
+    'epx-profiles.ts',
+    'integration-onboarding-helpers.ts',
   ];
-  const forbidden = [
+  const forbiddenJargon = [
     /JSON-RPC/i,
     /\bPKCE\b/,
     /Auto-DCR/i,
@@ -126,13 +165,29 @@ test('Ordinary user-facing UI files contain zero forbidden protocol or raw env-v
     /AES-256-GCM/,
     /\d+\s+công cụ chỉ đọc/,
     /4 nhóm trách nhiệm/,
+    /Authorization:\s*Bearer/i,
+    /X-Pancake-Page-Access-Token/,
+    /X-Pancake-User-Access-Token/,
+    /Kết nối máy chủ MCP/i,
+    /Remote MCP/i,
+    /Self-hosted MCP Sidecar/i,
+    /Account-first/i,
   ];
   for (const file of ordinaryUiFiles) {
     const src = read(file);
-    for (const pattern of forbidden) {
-      assert.doesNotMatch(src, pattern, `${file} must not expose protocol jargon matching ${pattern}`);
+    for (const pattern of forbiddenJargon) {
+      assert.doesNotMatch(src, pattern, `${file} must not expose forbidden jargon matching ${pattern}`);
     }
   }
+
+  const strip = read('ParentAccountsStrip.tsx');
+  assert.match(strip, /res\.items \?\? res\.accounts \?\? \[\]/);
+  assert.match(strip, /Quản lý \/ Thêm nguồn/);
+  assert.match(strip, /Khám phá thêm/);
+  assert.match(strip, /Ngắt kết nối/);
+
+  const explorer = read('ResourceExplorerStep.tsx');
+  assert.doesNotMatch(explorer, /\/grants\/\$\{encodeURIComponent\([^)]+\)\}\/activate`/, 'ResourceExplorerStep must NEVER bypass bulk activation for N=1');
 });
 
 test('Eligibility reconciliation keeps workspace connection counts 1:1 and never inflates 0 connections', () => {

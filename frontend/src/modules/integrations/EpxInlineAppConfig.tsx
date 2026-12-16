@@ -56,7 +56,7 @@ export interface WorkspaceAppConfigSummary {
 const CALLBACK_LOCALHOST_FALLBACK_VI: Readonly<Record<string, string>> = {
   'google-ads': 'Hỗ trợ địa chỉ cục bộ 127.0.0.1 khi kiểm thử; dùng HTTPS công khai cho môi trường vận hành.',
   meta: 'Hỗ trợ localhost ở chế độ Development Mode; cần HTTPS công khai khi chuyển ứng dụng sang Live.',
-  tiktok: 'Yêu cầu URL gọi lại HTTPS công khai (không hỗ trợ localhost); có thể dùng MCP hoặc mã truy cập trực tiếp.',
+  tiktok: 'Yêu cầu URL gọi lại HTTPS công khai (không hỗ trợ localhost); có thể dùng đăng nhập nhanh 1 chạm hoặc mã truy cập trực tiếp.',
   'zalo-oa': 'Yêu cầu URL gọi lại HTTPS công khai với tên miền đã xác thực trên Zalo Developers.',
 };
 

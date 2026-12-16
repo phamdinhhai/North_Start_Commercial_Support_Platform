@@ -103,7 +103,7 @@ export const authStrategyLabels: Readonly<Record<AuthStrategyType, string>> = {
   'developer-token-bundle': 'Mã nhà phát triển',
   'private-app-token': 'Private App Token',
   'unofficial-session': 'Ứng dụng cục bộ',
-  'mcp-token': 'Dịch vụ MCP',
+  'mcp-token': 'Dịch vụ kết nối chính thức',
 };
 
 export const executionMechanismLabels: Readonly<Record<ExecutionMechanism, string>> = {
@@ -111,8 +111,8 @@ export const executionMechanismLabels: Readonly<Record<ExecutionMechanism, strin
   'graph-api': 'Graph API',
   'official-sdk': 'Bộ tích hợp chính thức',
   'community-sdk': 'Bộ tích hợp cộng đồng',
-  'remote-mcp': 'Dịch vụ Remote MCP',
-  'local-mcp': 'Dịch vụ MCP tự triển khai',
+  'remote-mcp': 'Dịch vụ đám mây chính thức',
+  'local-mcp': 'Dịch vụ tự triển khai',
   'browser-companion': 'Ứng dụng cục bộ',
   webhook: 'Sự kiện tự động',
 };
@@ -125,10 +125,10 @@ export interface ConnectorMethodSummary {
 
 export function classifyConnectorMethod(connector: ConnectorManifest): ConnectorMethodSummary {
   if (connector.connectorId === 'google-ads-mcp') {
-    return { headline: 'Dịch vụ MCP tự triển khai', hostingLabel: 'Self-hosted MCP Sidecar', hostingTone: 'warning' };
+    return { headline: 'Dịch vụ tự triển khai', hostingLabel: 'Tự triển khai (Quản trị viên)', hostingTone: 'warning' };
   }
   if (['tiktok-ads-mcp', 'meta-ads-mcp', 'pancake-remote-mcp', 'pancake-pos-mcp'].includes(connector.connectorId)) {
-    return { headline: 'Kết nối qua dịch vụ MCP', hostingLabel: 'Remote MCP chính thức', hostingTone: 'info' };
+    return { headline: 'Kết nối tài khoản nền tảng', hostingLabel: 'Kết nối chính thức', hostingTone: 'info' };
   }
   if (connector.runtimeLocation === 'local-companion') {
     return { headline: 'Ứng dụng cục bộ trên máy trạm', hostingLabel: 'Giới hạn chính sách', hostingTone: 'danger' };
@@ -142,6 +142,7 @@ export function classifyConnectorMethod(connector: ConnectorManifest): Connector
 export function ProviderCatalog({
   initialProviderId,
   initialConnectorId,
+  initialParentAccountId,
   defaultExpandSecondary = false,
   focusSearchToken = 0,
   workspaceConnections,
@@ -154,6 +155,7 @@ export function ProviderCatalog({
 }: {
   readonly initialProviderId?: string;
   readonly initialConnectorId?: string;
+  readonly initialParentAccountId?: string;
   readonly defaultExpandSecondary?: boolean;
   readonly focusSearchToken?: number;
   readonly workspaceConnections?: readonly ConnectionJobsSummary[];
@@ -174,7 +176,7 @@ export function ProviderCatalog({
   const [showSecondary, setShowSecondary] = useState(defaultExpandSecondary);
   const [showGuideDrawer, setShowGuideDrawer] = useState(false);
   const [wizardState, setWizardState] = useState<{
-    readonly providerId: string; readonly connectorId?: string; readonly oauthGrantId?: string;
+    readonly providerId: string; readonly connectorId?: string; readonly oauthGrantId?: string; readonly parentAccountId?: string;
   }>();
   const [pendingOAuthReturn, setPendingOAuthReturn] = useState<{ readonly grantId: string; readonly connectorId: string } | null>(null);
   const [oauthReturnError, setOAuthReturnError] = useState<{ readonly code?: string; readonly detail: string } | null>(null);
@@ -199,13 +201,13 @@ export function ProviderCatalog({
     const normalized = normalizeProviderFamilyKey(initialProviderId);
     const matched = providers.find((p) => normalizeProviderFamilyKey(p.id) === normalized);
     if (!matched) return;
-    setWizardState({ providerId: matched.id, connectorId: initialConnectorId });
+    setWizardState({ providerId: matched.id, connectorId: initialConnectorId, parentAccountId: initialParentAccountId });
     onInitialProviderHandled?.();
-  }, [initialProviderId, initialConnectorId, providers, onInitialProviderHandled]);
+  }, [initialProviderId, initialConnectorId, initialParentAccountId, providers, onInitialProviderHandled]);
 
   useEffect(() => {
     const params = new URLSearchParams(location.search);
-    const oauthGrant = params.get('oauthGrant')?.trim() ?? '';
+    const oauthGrant = (params.get('oauthGrant') ?? params.get('mcpGrant') ?? '').trim();
     const oauthError = params.get('oauthError')?.trim() ?? '';
     const connectorId = params.get('connectorId')?.trim() ?? '';
     if (!oauthGrant && !oauthError) return;
@@ -332,10 +334,11 @@ export function ProviderCatalog({
         <>
           {wizardProvider && verified ? (
             <ConnectWizard
-              key={`${wizardProvider.id}:${wizardState?.connectorId ?? 'default'}:${wizardState?.oauthGrantId ?? 'none'}`}
+              key={`${wizardProvider.id}:${wizardState?.connectorId ?? 'default'}:${wizardState?.oauthGrantId ?? 'none'}:${wizardState?.parentAccountId ?? 'new'}`}
               provider={wizardProvider}
               initialConnectorId={wizardState?.connectorId}
               initialOAuthGrantId={wizardState?.oauthGrantId ?? null}
+              initialParentAccountId={wizardState?.parentAccountId ?? null}
               environment={verified.environment}
               eligibility={eligibility}
               eligibilityLoading={eligibilityLoading}

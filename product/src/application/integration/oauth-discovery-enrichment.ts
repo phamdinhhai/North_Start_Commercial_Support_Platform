@@ -79,7 +79,8 @@ export async function enrichGoogleAdsDiscoveredCustomers(input: {
 
   const enriched: DiscoveredOAuthResource[] = [];
   const seenIds = new Set<string>(input.baseResources.map((r) => r.resourceId));
-  const pendingMccIds: string[] = [];
+  const pendingMccs: { readonly id: string; readonly name: string }[] = [];
+  const googleCapabilities = 'customer_hierarchy,campaigns,daily_insights';
 
   for (const base of input.baseResources.slice(0, MAX_GOOGLE_CUSTOMERS_TO_ENRICH)) {
     const searchUrl = `https://googleads.googleapis.com/${input.apiVersion}/customers/${encodeURIComponent(base.resourceId)}/googleAds:search`;
@@ -93,7 +94,10 @@ export async function enrichGoogleAdsDiscoveredCustomers(input: {
     const first = rows && rows.length > 0 && isRecord(rows[0]) ? rows[0] : null;
     const customer = first && isRecord(first.customer) ? first.customer : null;
     if (!customer) {
-      enriched.push(base);
+      enriched.push({
+        ...base,
+        metadata: { ...base.metadata, isQueryable: true, capabilities: googleCapabilities },
+      });
       continue;
     }
     const descriptiveName = customer.descriptiveName ?? customer.descriptive_name;
@@ -101,25 +105,34 @@ export async function enrichGoogleAdsDiscoveredCustomers(input: {
     const timeZone = safeMetaString(customer.timeZone ?? customer.time_zone);
     const status = safeMetaString(customer.status);
     const manager = typeof customer.manager === 'boolean' ? customer.manager : null;
+    const displayName = sanitizeLabel(descriptiveName, base.displayName);
+    const isManager = manager === true;
+    const unavailableReason = isManager
+      ? 'Google Ads MCC manager account cannot be queried for campaign insights directly; select a child client account.'
+      : null;
 
     enriched.push({
       ...base,
-      displayName: sanitizeLabel(descriptiveName, base.displayName),
+      displayName,
       metadata: {
         ...base.metadata,
         ...(currencyCode !== null ? { currencyCode } : {}),
         ...(timeZone !== null ? { timeZone } : {}),
         ...(status !== null ? { status } : {}),
         ...(manager !== null ? { manager } : {}),
+        isQueryable: !isManager,
+        ...(unavailableReason ? { unavailableReason } : {}),
+        capabilities: googleCapabilities,
       },
     });
-    if (manager === true) pendingMccIds.push(base.resourceId);
+    if (isManager) pendingMccs.push({ id: base.resourceId, name: displayName });
   }
   for (const remaining of input.baseResources.slice(MAX_GOOGLE_CUSTOMERS_TO_ENRICH)) {
     enriched.push(remaining);
   }
 
-  for (const mccId of pendingMccIds) {
+  for (const mcc of pendingMccs) {
+    const mccId = mcc.id;
     const childUrl = `https://googleads.googleapis.com/${input.apiVersion}/customers/${encodeURIComponent(mccId)}/googleAds:search`;
     const rows = await safeGaqlSearch({
       url: childUrl,
@@ -141,6 +154,9 @@ export async function enrichGoogleAdsDiscoveredCustomers(input: {
       const timeZone = safeMetaString(client.timeZone ?? client.time_zone);
       const status = safeMetaString(client.status);
       const manager = typeof client.manager === 'boolean' ? client.manager : false;
+      const unavailableReason = manager
+        ? 'Google Ads sub-MCC manager account cannot be queried directly; select a child client account.'
+        : null;
       enriched.push({
         resourceId: rawId,
         displayName: sanitizeLabel(client.descriptiveName ?? client.descriptive_name, formatGoogleCustomerLabel(rawId)),
@@ -148,10 +164,14 @@ export async function enrichGoogleAdsDiscoveredCustomers(input: {
         metadata: {
           resourceName: `customers/${rawId}`,
           loginCustomerId: mccId,
+          parentOrgName: mcc.name,
           ...(currencyCode !== null ? { currencyCode } : {}),
           ...(timeZone !== null ? { timeZone } : {}),
           ...(status !== null ? { status } : {}),
           manager,
+          isQueryable: !manager,
+          ...(unavailableReason ? { unavailableReason } : {}),
+          capabilities: googleCapabilities,
         },
       });
     }

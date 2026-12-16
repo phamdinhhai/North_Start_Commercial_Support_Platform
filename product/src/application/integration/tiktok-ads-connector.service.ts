@@ -355,7 +355,7 @@ export class TikTokAdsConnectorService {
         throw new TikTokAdsConnectorError('RATE_LIMITED', 429, 'TikTok Marketing API rate limit exceeded; retry later');
       }
       if (isTikTokAuthErrorCode(payload.code)) {
-        throw new TikTokAdsConnectorError('TOKEN_VALIDATION_FAILED', 401, 'TikTok Marketing API rejected the access token');
+        throw new TikTokAdsConnectorError('TOKEN_VALIDATION_FAILED', 422, 'TikTok Marketing API rejected the access token');
       }
       throw new TikTokAdsConnectorError('PROVIDER_RESPONSE_INVALID', 502, 'TikTok Marketing API returned an error response');
     }
@@ -377,7 +377,7 @@ export class TikTokAdsConnectorService {
     } catch { throw new TikTokAdsConnectorError('PROVIDER_UNAVAILABLE', 502, 'Unable to reach TikTok Marketing API endpoint'); }
     finally { clearTimeout(timer); }
     if (response.status === 429) throw new TikTokAdsConnectorError('RATE_LIMITED', 429, 'TikTok Marketing API rate limit exceeded; retry later');
-    if (response.status === 401 || response.status === 403) throw new TikTokAdsConnectorError('TOKEN_VALIDATION_FAILED', 401, 'TikTok Marketing API rejected the access token');
+    if (response.status === 401 || response.status === 403) throw new TikTokAdsConnectorError('TOKEN_VALIDATION_FAILED', 422, 'TikTok Marketing API rejected the access token');
     if (!response.ok) throw new TikTokAdsConnectorError('PROVIDER_UNAVAILABLE', 502, `TikTok Marketing API returned HTTP ${response.status}`);
     let payload: unknown;
     try { payload = await response.json(); } catch { throw new TikTokAdsConnectorError('PROVIDER_RESPONSE_INVALID', 502, 'Invalid JSON from TikTok Marketing API'); }

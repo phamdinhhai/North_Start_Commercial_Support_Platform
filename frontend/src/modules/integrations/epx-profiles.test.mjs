@@ -16,11 +16,12 @@ test('epx-profiles.ts stays under 500 lines and covers all 7 platform families w
   }
 });
 
-test('epx-profiles.ts classifies all 4 prerequisite owners and labels Google Ads MCP truthfully as Self-hosted Sidecar', () => {
+test('epx-profiles.ts classifies all 4 prerequisite owners and labels Google Ads self-hosted truthfully without MCP jargon', () => {
   for (const owner of ['platform_operator', 'workspace_admin', 'provider_account_owner', 'system_managed']) {
     assert.ok(src.includes(owner), `Missing prerequisite owner: ${owner}`);
   }
-  assert.match(src, /'google-ads-mcp':[\s\S]*Self-hosted MCP Sidecar/);
+  assert.match(src, /'google-ads-mcp':[\s\S]*Tự triển khai/);
+  assert.doesNotMatch(src, /Self-hosted MCP Sidecar/);
   assert.match(src, /formatSyncOutcomeSummary/);
   assert.match(src, /resolveEpxErrorRecovery/);
 });

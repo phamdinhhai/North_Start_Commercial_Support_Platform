@@ -6,13 +6,47 @@ import {
   AccountFirstIntegrationService,
   type BulkActivationResourceItem,
 } from '../application/integration/account-first-integration.service';
+import type { McpAuthHeaderMode } from '../application/integration/official-mcp-profiles';
 import { UniversalMcpError } from '../application/integration/universal-remote-mcp-helpers';
 import { OAuthFlowError } from '../application/integration/oauth-flow-types';
 
 const UUID_RE = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
+function parseResourceItems(body: unknown): {
+  readonly items: BulkActivationResourceItem[];
+  readonly additionalCredentials?: Record<string, string>;
+} {
+  if (!body || typeof body !== 'object' || Array.isArray(body)) {
+    throw new UniversalMcpError('INPUT_INVALID', 400, 'Request body must be a JSON object');
+  }
+  const record = body as Record<string, unknown>;
+  if (!Array.isArray(record.resources) || record.resources.length === 0 || record.resources.length > 50) {
+    throw new UniversalMcpError('INPUT_INVALID', 400, 'resources must be a non-empty array of up to 50 items');
+  }
+  const items: BulkActivationResourceItem[] = record.resources.map((raw) => {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+      throw new UniversalMcpError('INPUT_INVALID', 400, 'Every resource entry must be an object');
+    }
+    const r = raw as Record<string, unknown>;
+    if (typeof r.resourceId !== 'string' || !r.resourceId.trim()) {
+      throw new UniversalMcpError('INPUT_INVALID', 400, 'Each resource must include a non-empty resourceId');
+    }
+    return {
+      resourceId: r.resourceId.trim(),
+      ...(typeof r.resourceName === 'string' ? { resourceName: r.resourceName.trim() } : {}),
+      ...(Array.isArray(r.selectedDatasets) ? { selectedDatasets: r.selectedDatasets.filter((x): x is string => typeof x === 'string') } : {}),
+      ...(typeof r.syncWindowDays === 'number' && Number.isInteger(r.syncWindowDays) ? { syncWindowDays: r.syncWindowDays } : {}),
+      ...(typeof r.loginCustomerId === 'string' ? { loginCustomerId: r.loginCustomerId.trim() } : {}),
+    };
+  });
+  const additionalCredentials = record.additionalCredentials && typeof record.additionalCredentials === 'object' && !Array.isArray(record.additionalCredentials)
+    ? (record.additionalCredentials as Record<string, string>)
+    : undefined;
+  return { items, additionalCredentials };
+}
+
 /**
- * §14–§15 Account-First Parent Account & Multi-Resource Bulk Activation HTTP Surface.
+ * §14–§15 Account-First Parent Account, Direct-Token Auth, Multi-Resource Binding & Bulk Sync HTTP Surface.
  */
 @Controller('integrations')
 export class AccountFirstIntegrationController {
@@ -21,10 +55,101 @@ export class AccountFirstIntegrationController {
     @Inject(ACCOUNT_FIRST_INTEGRATION_SERVICE) private readonly accounts: AccountFirstIntegrationService,
   ) {}
 
+  @Post('accounts/authenticate-token')
+  @Header('Cache-Control', 'no-store')
+  @RouteConfig({ bodyLimit: 16_384 })
+  authenticateDirectToken(
+    @Headers() headers: Record<string, string | undefined>,
+    @Body() body: unknown,
+  ) {
+    return this.execute(headers, (ctx) => {
+      if (!body || typeof body !== 'object' || Array.isArray(body)) {
+        throw new UniversalMcpError('INPUT_INVALID', 400, 'Request body must be a JSON object');
+      }
+      const r = body as Record<string, unknown>;
+      if (typeof r.connectorId !== 'string' || !r.connectorId.trim()) {
+        throw new UniversalMcpError('INPUT_INVALID', 400, 'connectorId is required');
+      }
+      if (typeof r.token !== 'string' || !r.token.trim()) {
+        throw new UniversalMcpError('INPUT_INVALID', 400, 'token is required');
+      }
+      return this.accounts.authenticateDirectToken(ctx, {
+        connectorId: r.connectorId.trim(),
+        token: r.token.trim(),
+        ...(typeof r.baseUrl === 'string' && r.baseUrl.trim() ? { baseUrl: r.baseUrl.trim() } : {}),
+        ...(typeof r.endpointUrl === 'string' && r.endpointUrl.trim() ? { endpointUrl: r.endpointUrl.trim() } : {}),
+        ...(typeof r.authHeaderMode === 'string' && r.authHeaderMode.trim()
+          ? { authHeaderMode: r.authHeaderMode.trim() as McpAuthHeaderMode }
+          : {}),
+      });
+    });
+  }
+
   @Get('accounts')
   @Header('Cache-Control', 'no-store')
   listAccounts(@Headers() headers: Record<string, string | undefined>) {
     return this.execute(headers, (ctx) => this.accounts.listAccounts(ctx));
+  }
+
+  @Get('accounts/:accountId/resources')
+  @Header('Cache-Control', 'no-store')
+  getAccountResources(
+    @Headers() headers: Record<string, string | undefined>,
+    @Param('accountId') accountId: string,
+  ) {
+    return this.execute(headers, (ctx) => {
+      if (!UUID_RE.test(accountId)) throw new UniversalMcpError('INPUT_INVALID', 400, 'Invalid accountId');
+      return this.accounts.getAccountResources(ctx, accountId);
+    });
+  }
+
+  @Post('accounts/:accountId/discover')
+  @Header('Cache-Control', 'no-store')
+  discoverAccountResources(
+    @Headers() headers: Record<string, string | undefined>,
+    @Param('accountId') accountId: string,
+  ) {
+    return this.execute(headers, (ctx) => {
+      if (!UUID_RE.test(accountId)) throw new UniversalMcpError('INPUT_INVALID', 400, 'Invalid accountId');
+      return this.accounts.discoverAccountResources(ctx, accountId);
+    });
+  }
+
+  @Post('accounts/:accountId/bindings')
+  @Header('Cache-Control', 'no-store')
+  @RouteConfig({ bodyLimit: 32_768 })
+  bindAccountResources(
+    @Headers() headers: Record<string, string | undefined>,
+    @Param('accountId') accountId: string,
+    @Body() body: unknown,
+  ) {
+    return this.execute(headers, (ctx) => {
+      if (!UUID_RE.test(accountId)) throw new UniversalMcpError('INPUT_INVALID', 400, 'Invalid accountId');
+      const { items, additionalCredentials } = parseResourceItems(body);
+      return this.accounts.bindAccountResources(ctx, accountId, items, additionalCredentials);
+    });
+  }
+
+  @Post('accounts/:accountId/sync')
+  @Header('Cache-Control', 'no-store')
+  @RouteConfig({ bodyLimit: 16_384 })
+  syncAccount(
+    @Headers() headers: Record<string, string | undefined>,
+    @Param('accountId') accountId: string,
+    @Body() body: unknown,
+  ) {
+    return this.execute(headers, (ctx) => {
+      if (!UUID_RE.test(accountId)) throw new UniversalMcpError('INPUT_INVALID', 400, 'Invalid accountId');
+      const r = body && typeof body === 'object' && !Array.isArray(body) ? (body as Record<string, unknown>) : {};
+      const connectionIds = Array.isArray(r.connectionIds)
+        ? r.connectionIds.filter((id): id is string => typeof id === 'string' && UUID_RE.test(id))
+        : undefined;
+      const syncWindowDays = typeof r.syncWindowDays === 'number' && Number.isInteger(r.syncWindowDays)
+        ? r.syncWindowDays
+        : undefined;
+      const mode = r.mode === 'initial' || r.mode === 'manual' ? r.mode : undefined;
+      return this.accounts.syncAccount(ctx, accountId, { connectionIds, syncWindowDays, mode });
+    });
   }
 
   @Post('accounts/:accountId/revoke')
@@ -57,32 +182,7 @@ export class AccountFirstIntegrationController {
     @Body() body: unknown,
   ) {
     return this.execute(headers, (ctx) => {
-      if (!body || typeof body !== 'object' || Array.isArray(body)) {
-        throw new UniversalMcpError('INPUT_INVALID', 400, 'Request body must be a JSON object');
-      }
-      const record = body as Record<string, unknown>;
-      if (!Array.isArray(record.resources) || record.resources.length === 0 || record.resources.length > 50) {
-        throw new UniversalMcpError('INPUT_INVALID', 400, 'resources must be a non-empty array of up to 50 items');
-      }
-      const items: BulkActivationResourceItem[] = record.resources.map((raw) => {
-        if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
-          throw new UniversalMcpError('INPUT_INVALID', 400, 'Every resource entry must be an object');
-        }
-        const r = raw as Record<string, unknown>;
-        if (typeof r.resourceId !== 'string' || !r.resourceId.trim()) {
-          throw new UniversalMcpError('INPUT_INVALID', 400, 'Each resource must include a non-empty resourceId');
-        }
-        return {
-          resourceId: r.resourceId.trim(),
-          ...(typeof r.resourceName === 'string' ? { resourceName: r.resourceName.trim() } : {}),
-          ...(Array.isArray(r.selectedDatasets) ? { selectedDatasets: r.selectedDatasets.filter((x): x is string => typeof x === 'string') } : {}),
-          ...(typeof r.syncWindowDays === 'number' && Number.isInteger(r.syncWindowDays) ? { syncWindowDays: r.syncWindowDays } : {}),
-          ...(typeof r.loginCustomerId === 'string' ? { loginCustomerId: r.loginCustomerId.trim() } : {}),
-        };
-      });
-      const additionalCredentials = record.additionalCredentials && typeof record.additionalCredentials === 'object' && !Array.isArray(record.additionalCredentials)
-        ? (record.additionalCredentials as Record<string, string>)
-        : undefined;
+      const { items, additionalCredentials } = parseResourceItems(body);
       return this.accounts.activateGrantBulk(ctx, grantId, items, additionalCredentials);
     });
   }

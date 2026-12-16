@@ -9,6 +9,7 @@ import {
   isRecord,
   normalizeConversationMessages,
   normalizeTimestamp,
+  PANCAKE_PAGE_CAPABILITIES,
   PancakeTokenConnectorError,
   redactSensitiveUrlTokens,
   resolveAllowedPancakeBaseUrl,
@@ -60,38 +61,61 @@ export async function discoverPancakePages(
 
   const categorized = isRecord(payload.categorized) ? payload.categorized : null;
   const fromActivated = Boolean(categorized && Array.isArray(categorized.activated));
-  const rawPages = fromActivated
+  const rawActivated = fromActivated
     ? (categorized!.activated as unknown[])
     : Array.isArray(payload.pages)
       ? payload.pages
       : Array.isArray(payload.data)
         ? payload.data
         : null;
-  if (!rawPages) {
+  const rawInactivated = categorized && Array.isArray(categorized.inactivated)
+    ? (categorized.inactivated as unknown[])
+    : [];
+  const rawRestricted = categorized && Array.isArray(categorized.restricted)
+    ? (categorized.restricted as unknown[])
+    : [];
+  if (!rawActivated && rawInactivated.length === 0 && rawRestricted.length === 0) {
     throw new PancakeTokenConnectorError('PROVIDER_RESPONSE_INVALID', 502, 'Pancake pages response missing page list');
   }
 
+  const seen = new Set<string>();
   const pages: DiscoveredPancakePage[] = [];
-  for (const item of rawPages.slice(0, MAX_DISCOVERED_PAGES)) {
-    if (!isRecord(item)) continue;
-    const pageId = extractSafeId(item.id ?? item.page_id);
-    if (!pageId) continue;
-    const rawName = typeof item.name === 'string' ? item.name : typeof item.page_name === 'string' ? item.page_name : pageId;
-    const name = sanitizeText(rawName, 128) || pageId;
-    const platform = typeof item.platform === 'string' ? sanitizeText(item.platform, 64) || null : null;
-    const connected = typeof item.connected === 'boolean'
-      ? item.connected
-      : typeof item.is_connected === 'boolean'
-        ? item.is_connected
-        : false;
-    const isActivated = typeof item.is_activated === 'boolean'
-      ? item.is_activated
-      : typeof item.isActivated === 'boolean'
-        ? item.isActivated
-        : fromActivated;
-    const shopId = extractSafeId(item.shop_id ?? item.shopId);
-    pages.push({ pageId, name, platform, connected, isActivated, shopId });
-  }
+  const pushPages = (items: readonly unknown[], forcedInactive: boolean, reason: string | null) => {
+    for (const item of items) {
+      if (pages.length >= MAX_DISCOVERED_PAGES) break;
+      if (!isRecord(item)) continue;
+      const pageId = extractSafeId(item.id ?? item.page_id);
+      if (!pageId || seen.has(pageId)) continue;
+      seen.add(pageId);
+      const rawName = typeof item.name === 'string' ? item.name : typeof item.page_name === 'string' ? item.page_name : pageId;
+      const name = sanitizeText(rawName, 128) || pageId;
+      const platform = typeof item.platform === 'string' ? sanitizeText(item.platform, 64) || null : null;
+      const connected = typeof item.connected === 'boolean'
+        ? item.connected
+        : typeof item.is_connected === 'boolean'
+          ? item.is_connected
+          : false;
+      const isActivated = forcedInactive
+        ? false
+        : typeof item.is_activated === 'boolean'
+          ? item.is_activated
+          : typeof item.isActivated === 'boolean'
+            ? item.isActivated
+            : fromActivated;
+      const isQueryable = !forcedInactive && isActivated !== false;
+      const unavailableReason = isQueryable
+        ? null
+        : (reason ?? 'Page is inactivated or restricted in Pancake and cannot be queried');
+      const shopId = extractSafeId(item.shop_id ?? item.shopId);
+      pages.push({
+        pageId, name, platform, connected, isActivated, shopId,
+        isQueryable, unavailableReason, capabilities: PANCAKE_PAGE_CAPABILITIES,
+      });
+    }
+  };
+  pushPages(rawActivated ?? [], false, null);
+  pushPages(rawInactivated, true, 'Page is inactivated in Pancake; activate it in Pancake before syncing.');
+  pushPages(rawRestricted, true, 'Page access is restricted in Pancake; grant admin permissions before syncing.');
   return pages;
 }
 

@@ -120,40 +120,11 @@ function makeInMemoryDurableGrants(): ExchangedOAuthGrantStore {
       records.set(grantId, updated);
       return updated;
     },
-    async claim(_actor, grantId, claimToken) {
-      const rec = records.get(grantId)!;
-      const updated: ExchangedOAuthGrantRecord = { ...rec, status: 'claimed', claimToken, activationPhase: 'claimed' };
-      records.set(grantId, updated);
-      return updated;
-    },
-    async recordPersistedSideEffect(_actor, grantId, _claim, input) {
-      const rec = records.get(grantId)!;
-      const updated: ExchangedOAuthGrantRecord = {
-        ...rec,
-        activationPhase: 'persisted',
-        persistedConnectionId: input.connectionId,
-        persistedCredentialVersion: input.credentialVersion,
-        persistedResourceId: input.resourceId,
-      };
-      records.set(grantId, updated);
-      return updated;
-    },
-    async finalize(_actor, grantId, _claim, ref) {
-      const rec = records.get(grantId)!;
-      const updated: ExchangedOAuthGrantRecord = { ...rec, status: 'completed', activationPhase: 'completed', activationResultRef: ref };
-      records.set(grantId, updated);
-      return updated;
-    },
-    async release(_actor, grantId) {
-      const rec = records.get(grantId);
-      if (rec) records.set(grantId, { ...rec, status: 'pending', claimToken: null });
-    },
-    async cancel(_actor, grantId) {
-      const rec = records.get(grantId)!;
-      const updated: ExchangedOAuthGrantRecord = { ...rec, status: 'cancelled', activationPhase: 'cancelled' };
-      records.set(grantId, updated);
-      return updated;
-    },
+    async claim(_actor, grantId, claimToken) { const next: ExchangedOAuthGrantRecord = { ...records.get(grantId)!, status: 'claimed', claimToken, activationPhase: 'claimed' }; records.set(grantId, next); return next; },
+    async recordPersistedSideEffect(_actor, grantId, _claim, input) { const next: ExchangedOAuthGrantRecord = { ...records.get(grantId)!, activationPhase: 'persisted', persistedConnectionId: input.connectionId, persistedCredentialVersion: input.credentialVersion, persistedResourceId: input.resourceId }; records.set(grantId, next); return next; },
+    async finalize(_actor, grantId, _claim, ref) { const next: ExchangedOAuthGrantRecord = { ...records.get(grantId)!, status: 'completed', activationPhase: 'completed', activationResultRef: ref }; records.set(grantId, next); return next; },
+    async release(_actor, grantId) { const rec = records.get(grantId); if (rec) records.set(grantId, { ...rec, status: 'pending', claimToken: null }); },
+    async cancel(_actor, grantId) { const next: ExchangedOAuthGrantRecord = { ...records.get(grantId)!, status: 'cancelled', activationPhase: 'cancelled' }; records.set(grantId, next); return next; },
     scrubExpired: async () => 0,
   };
 }
@@ -162,7 +133,7 @@ describe('External Platform V2 — Account-First, Auth Lifecycle & Data Complete
   it('§6/§7: prioritizes TikTok Flat endpoint and prevents TikTok Marketing App config from hijacking MCP DCR', async () => {
     expect(OFFICIAL_MCP_PROFILES['tiktok-ads-mcp'].canonicalEndpoints[0]).toContain('tt-ads-mcp-flat');
     expect(OFFICIAL_MCP_PROFILES['pancake-remote-mcp'].supportsOAuth).toBe(true);
-    expect(OFFICIAL_MCP_PROFILES['pancake-remote-mcp'].supportsDcr).toBe(true);
+    expect(OFFICIAL_MCP_PROFILES['pancake-remote-mcp'].supportsDcr).toBe(false);
 
     const { source } = makeInMemorySource();
     const broker = new AesGcmCredentialBroker(randomBytes(32));

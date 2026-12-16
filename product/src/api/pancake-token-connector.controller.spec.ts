@@ -201,7 +201,10 @@ describe('PancakeTokenConnectorController', () => {
       { accessToken: TOKEN_V1, baseUrl: SYNTHETIC_BASE },
     );
     expect(res).toEqual({
-      pages: [{ pageId: 'p-10', name: 'Shop A', platform: 'facebook', connected: true, isActivated: true, shopId: 's-1' }],
+      pages: [{
+        pageId: 'p-10', name: 'Shop A', platform: 'facebook', connected: true, isActivated: true, shopId: 's-1',
+        isQueryable: true, unavailableReason: null, capabilities: ['pages', 'conversations', 'messages', 'customers', 'tags'],
+      }],
     });
     expect(JSON.stringify(res)).not.toContain(TOKEN_V1);
 

@@ -179,7 +179,7 @@ describe('MetaAdsOAuthConnectorService', () => {
     fetcher.mockResolvedValueOnce({ status: 401, ok: false, json: async () => ({ error: { code: 190 } }) });
     await expect(
       service.rotateToken(adminCtx, CONNECTION_ID, { accessToken: TOKEN_V2 }),
-    ).rejects.toMatchObject({ code: 'TOKEN_VALIDATION_FAILED', status: 401 });
+    ).rejects.toMatchObject({ code: 'TOKEN_VALIDATION_FAILED', status: 422 });
   });
 
   it('persists protocol-faithful /insights reporting rows and falls back truthfully to campaign_discovery_preview when insights are empty', async () => {

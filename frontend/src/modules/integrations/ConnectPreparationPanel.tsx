@@ -142,7 +142,7 @@ export function ConnectPreparationPanel({
 
       {isTikTokMcp && (
         <p className="rounded-md border border-sky-200/80 bg-sky-50/70 px-3 py-2 text-[11px] leading-4 text-sky-950">
-          TikTok Ads MCP hỗ trợ 2 chế độ dịch vụ chính thức: Layered (mặc định, gọn nhẹ) và Flat (đầy đủ) — kết nối trực tiếp mà không cần đăng ký ứng dụng trước.
+          TikTok Ads hỗ trợ đăng nhập 1 chạm trực tiếp để tự động khám phá danh sách Advertiser mà không cần đăng ký ứng dụng trước.
         </p>
       )}
 

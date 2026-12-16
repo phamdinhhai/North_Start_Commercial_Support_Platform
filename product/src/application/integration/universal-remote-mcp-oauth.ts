@@ -10,104 +10,23 @@ import {
   type OAuthAuthorizationStateSecret, type WorkspaceOAuthConfigStore,
 } from '../../ports/workspace-oauth-config';
 import {
-  OFFICIAL_MCP_PROFILES, type McpAuthHeaderMode, type OfficialMcpConnectorId,
-  type OfficialMcpDiscoveredTool, type OfficialMcpProfile,
+  OFFICIAL_MCP_PROFILES, type OfficialMcpConnectorId, type OfficialMcpProfile,
 } from './official-mcp-profiles';
 import {
   isRecord, pickPinnedOAuthUrl, UniversalMcpError,
-  type DiscoveredMcpResource, type UniversalMcpErrorCode,
+  type DiscoveredMcpResource, type StreamableHttpMcpCaller, type StreamableHttpMcpCallerInput,
+  type UniversalHttpFetcher, type UniversalMcpConnectResult, type UniversalMcpDiscoverResult,
+  type UniversalMcpErrorCode, type UniversalMcpOAuthCallbackResult, type UniversalMcpOAuthStartResult,
+  type UniversalMcpProfileSummary, type UniversalMcpSourcePort,
 } from './universal-remote-mcp-helpers';
 import type { McpPendingGrantBridge, OAuthActivateGrantResult, OAuthDiscoveredResourcesResult } from './oauth-flow-types';
 import type { StrategicOAuthConnectorId } from './oauth-provider-descriptors';
 
-export interface UniversalMcpSourcePort {
-  createConnection(ctx: AuthContext, input: Pick<SourceConnection, 'provider' | 'route' | 'pageId'>): Promise<SourceConnection>;
-  connection(ctx: AuthContext, id: string): Promise<SourceConnection>;
-  revokeConnection(ctx: AuthContext, id: string): Promise<SourceConnection>;
-}
-
-export interface UniversalMcpProfileSummary {
-  readonly connectorId: OfficialMcpConnectorId;
-  readonly providerId: OfficialMcpProfile['providerId'];
-  readonly displayName: string;
-  readonly configured: boolean;
-  readonly supportsOAuth: boolean;
-  readonly supportsDcr: boolean;
-  readonly supportsDirectToken: boolean;
-  readonly canonicalEndpoints: readonly string[];
-  readonly allowSelfHostedHttps: boolean;
-  readonly authHeaderModes: readonly McpAuthHeaderMode[];
-  readonly defaultAuthHeaderMode: McpAuthHeaderMode;
-  readonly readOnlyToolCount: number;
-  readonly source: 'workspace' | 'deployment' | 'dcr_automatic' | 'direct_token' | 'direct_token_only';
-  readonly redirectUri: string | null;
-  readonly operatorSidecarConfigured?: boolean;
-}
-
-export interface UniversalMcpDiscoverResult {
-  readonly connectorId: OfficialMcpConnectorId;
-  readonly endpointUrl: string;
-  readonly authHeaderMode: McpAuthHeaderMode;
-  readonly allowedReadOnlyTools: readonly OfficialMcpDiscoveredTool[];
-  readonly blockedToolNames: readonly string[];
-  readonly resources: readonly DiscoveredMcpResource[];
-}
-
-export interface UniversalMcpConnectResult {
-  readonly connectionId: string;
-  readonly provider: SourceConnection['provider'];
-  readonly connectorId: OfficialMcpConnectorId;
-  readonly authStrategy: 'mcp-token';
-  readonly resourceId: string;
-  readonly resourceName?: string;
-  readonly endpointUrl: string;
-  readonly credentialVersion: number;
-  readonly status: 'active';
-  readonly executionMode: Exclude<ProviderExecutionMode, 'disabled'>;
-  readonly validatedAt: string;
-  readonly adAccountId?: string;
-  readonly advertiserId?: string;
-  readonly pageId?: string;
-  readonly shopId?: string;
-  readonly customerId?: string;
-}
-
-export interface UniversalMcpOAuthStartResult {
-  readonly connectorId: OfficialMcpConnectorId;
-  readonly endpointUrl: string;
-  readonly authorizeUrl: string;
-  readonly redirectUri: string;
-  readonly stateExpiresAt: string;
-  readonly dcrUsed: boolean;
-}
-
-export interface UniversalMcpOAuthCallbackResult {
-  readonly ok: boolean;
-  readonly connectorId?: OfficialMcpConnectorId;
-  readonly grantId?: string;
-  readonly resources?: readonly DiscoveredMcpResource[];
-  readonly errorCode?: UniversalMcpErrorCode;
-  readonly redirectUrl: string;
-}
-
-export interface StreamableHttpMcpCallerInput {
-  readonly url: string;
-  readonly token: string;
-  readonly authHeaderMode?: McpAuthHeaderMode;
-  readonly method: 'initialize' | 'tools/list' | 'tools/call';
-  readonly params: Readonly<Record<string, unknown>>;
-  readonly allowedOrigins?: ReadonlySet<string> | null;
-  readonly allowSelfHostedHttps?: boolean;
-  readonly allowLoopbackHttp?: boolean;
-  readonly allowedTools: ReadonlySet<string>;
-  readonly allowLayeredMetaTools?: boolean;
-  readonly bypassCatalogCache?: boolean;
-  readonly fixedHeaders?: Readonly<Record<string, string>>;
-  readonly timeoutMs?: number;
-}
-
-export type StreamableHttpMcpCaller = (input: StreamableHttpMcpCallerInput) => Promise<Record<string, unknown>>;
-export type UniversalHttpFetcher = (url: string, init: RequestInit) => Promise<Response>;
+export type {
+  StreamableHttpMcpCaller, StreamableHttpMcpCallerInput, UniversalHttpFetcher,
+  UniversalMcpConnectResult, UniversalMcpDiscoverResult, UniversalMcpOAuthCallbackResult,
+  UniversalMcpOAuthStartResult, UniversalMcpProfileSummary, UniversalMcpSourcePort,
+};
 
 export interface ExtendedMcpOAuthStateSecret extends OAuthAuthorizationStateSecret {
   readonly endpointUrl?: string;
@@ -382,7 +301,7 @@ export async function defaultStreamableHttpMcpCall(
 export class UniversalMcpSyncHandler implements ConnectorSyncHandler {
   constructor(
     readonly connectorId: OfficialMcpConnectorId,
-    private readonly service: { syncConnection(ctx: AuthContext | null, connectorId: OfficialMcpConnectorId, connectionId: string): Promise<{ readonly recordsAcquired: number; readonly toolName: string; readonly report?: { readonly pages: number; readonly persistence: AdsBridgePersistResult; readonly credentialVersion: number; readonly syncStatus?: 'COMPLETE' | 'PARTIAL'; readonly truncated?: boolean; readonly continuationCursor?: string | null } }> },
+    private readonly service: { syncConnection(ctx: AuthContext | null, connectorId: OfficialMcpConnectorId, connectionId: string, options?: { readonly syncWindowDays?: number }): Promise<{ readonly recordsAcquired: number; readonly toolName: string; readonly report?: { readonly pages: number; readonly persistence: AdsBridgePersistResult; readonly credentialVersion: number; readonly syncStatus?: 'COMPLETE' | 'PARTIAL'; readonly truncated?: boolean; readonly continuationCursor?: string | null } }> },
     private readonly broker: Pick<CredentialBrokerPort, 'inspect'>,
   ) {}
 
@@ -393,9 +312,15 @@ export class UniversalMcpSyncHandler implements ConnectorSyncHandler {
     return meta !== null && meta.connectorId === this.connectorId && meta.authStrategy === 'mcp-token';
   }
 
-  async execute(ctx: AuthContext, connection: SourceConnection): Promise<ConnectorSyncDispatchOutcome> {
+  async execute(
+    ctx: AuthContext,
+    connection: SourceConnection,
+    request?: { readonly syncWindowDays?: number },
+  ): Promise<ConnectorSyncDispatchOutcome> {
     try {
-      const synced = await this.service.syncConnection(ctx, this.connectorId, connection.id);
+      const synced = await this.service.syncConnection(ctx, this.connectorId, connection.id, {
+        ...(request?.syncWindowDays !== undefined ? { syncWindowDays: request.syncWindowDays } : {}),
+      });
       if (synced.report) {
         const { pages, persistence: p, credentialVersion, truncated, syncStatus } = synced.report;
         const isPartial = truncated === true || syncStatus === 'PARTIAL' || p.syncOutcome === 'partial_persistence';

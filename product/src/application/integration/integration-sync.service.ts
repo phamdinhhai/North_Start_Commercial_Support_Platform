@@ -243,6 +243,7 @@ export class IntegrationSyncService {
       workspaceId: actor.workspaceId,
       connectionId: connection.id,
       provider: connection.provider,
+      connectorId: resolvedConnectorId,
       mode,
       executionMode: effectiveExecutionMode,
       idempotencyKey: idempotencyKey ?? null,
@@ -269,12 +270,14 @@ export class IntegrationSyncService {
       const dispatched = await this.dispatcher.dispatch(actor, connection, {
         mode,
         executionMode: effectiveExecutionMode,
+        ...(resolvedConnectorId ? { expectedConnectorId: resolvedConnectorId } : {}),
         ...(syncWindowDays !== undefined ? { syncWindowDays } : {}),
       });
 
       if (!dispatched) {
         await this.safeFailJob(actor.workspaceId, lease.job.syncJobId, lease.leaseToken, {
           state: 'FAILED',
+          connectorId: resolvedConnectorId,
           errorCode: 'SYNC_NOT_SUPPORTED',
           nextAction: `Kết nối ${connection.provider} chưa có bộ thực thi đồng bộ trực tiếp được hỗ trợ.`,
         });
@@ -359,6 +362,7 @@ export class IntegrationSyncService {
             : null;
         await this.safeFailJob(actor.workspaceId, lease.job.syncJobId, lease.leaseToken, {
           state: failState,
+          connectorId: resolvedConnectorId,
           errorCode: error.code,
           nextRetryAt,
           nextAction: error.message,
@@ -369,6 +373,7 @@ export class IntegrationSyncService {
       const nextRetryAt = new Date(this.now().getTime() + DEFAULT_RETRY_BACKOFF_MS).toISOString();
       await this.safeFailJob(actor.workspaceId, lease.job.syncJobId, lease.leaseToken, {
         state: 'RETRY_SCHEDULED',
+        connectorId: resolvedConnectorId,
         errorCode: 'SYNC_UNAVAILABLE',
         nextRetryAt,
         nextAction: 'Đồng bộ thất bại do lỗi tạm thời; vui lòng thử lại sau.',
@@ -458,6 +463,7 @@ export class IntegrationSyncService {
     leaseToken: string,
     failure: {
       readonly state: 'FAILED' | 'RETRY_SCHEDULED' | 'REAUTHORIZATION_REQUIRED';
+      readonly connectorId?: string | null;
       readonly errorCode: string;
       readonly nextRetryAt?: string | null;
       readonly nextAction: string;

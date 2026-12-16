@@ -16,7 +16,7 @@ import {
 
 const here = dirname(fileURLToPath(import.meta.url));
 
-test('UNIVERSAL_MCP_CONNECTOR_IDS and isUniversalMcpConnector classify exactly the 5 official MCP connectors', () => {
+test('UNIVERSAL_MCP_CONNECTOR_IDS and isUniversalMcpConnector classify exactly the 5 official connectors', () => {
   assert.deepEqual([...UNIVERSAL_MCP_CONNECTOR_IDS], [
     'meta-ads-mcp',
     'tiktok-ads-mcp',
@@ -26,25 +26,18 @@ test('UNIVERSAL_MCP_CONNECTOR_IDS and isUniversalMcpConnector classify exactly t
   ]);
 
   for (const id of UNIVERSAL_MCP_CONNECTOR_IDS) {
-    assert.equal(isUniversalMcpConnector(id), true, `expected ${id} to be recognized as universal MCP`);
+    assert.equal(isUniversalMcpConnector(id), true, `expected ${id} to be recognized`);
   }
 
   for (const nonMcp of [
-    undefined,
-    '',
-    'meta-ads-oauth',
-    'tiktok-ads-oauth',
-    'google-ads-oauth',
-    'pancake-page-token-api',
-    'pancake-pos-api',
-    'zalo-oa-oauth',
-    'hubspot-private-app',
+    undefined, '', 'meta-ads-oauth', 'tiktok-ads-oauth', 'google-ads-oauth',
+    'pancake-page-token-api', 'pancake-pos-api', 'zalo-oa-oauth', 'hubspot-private-app',
   ]) {
-    assert.equal(isUniversalMcpConnector(nonMcp), false, `expected ${String(nonMcp)} not to be universal MCP`);
+    assert.equal(isUniversalMcpConnector(nonMcp), false, `expected ${String(nonMcp)} not to be recognized`);
   }
 });
 
-test('MCP_ENDPOINT_PRESETS and endpoint builders expose canonical endpoints and editable Google Ads MCP', () => {
+test('MCP_ENDPOINT_PRESETS and endpoint builders expose canonical endpoints without protocol jargon', () => {
   assert.equal(MCP_ENDPOINT_PRESETS['meta-ads-mcp'][0]?.url, 'https://mcp.facebook.com/ads');
   assert.deepEqual(
     MCP_ENDPOINT_PRESETS['tiktok-ads-mcp'].map((p) => p.url),
@@ -72,20 +65,20 @@ test('MCP_ENDPOINT_PRESETS and endpoint builders expose canonical endpoints and 
     'http://127.0.0.1:4100/mcp',
   ]);
   assert.equal(merged[0]?.url, 'https://mcp.pancake.biz/mcp');
-  assert.match(merged[0]?.label ?? '', /Pancake Chat MCP/);
+  assert.match(merged[0]?.label ?? '', /Pancake Chat/);
   assert.equal(merged[1]?.url, 'http://127.0.0.1:4100/mcp');
   assert.equal(new Set(merged.map((item) => item.url)).size, merged.length);
 });
 
-test('getDefaultMcpAuthHeaderMode separates X-Api-Key and Bearer (OAuth 2.1 DCR) cleanly', () => {
+test('getDefaultMcpAuthHeaderMode preserves backend auth header defaults while UI labels stay free of raw HTTP headers', () => {
   assert.equal(getDefaultMcpAuthHeaderMode('pancake-remote-mcp'), 'authorization-bearer');
   assert.equal(getDefaultMcpAuthHeaderMode('pancake-pos-mcp'), 'x-api-key');
   for (const id of ['meta-ads-mcp', 'tiktok-ads-mcp', 'google-ads-mcp']) {
-    assert.equal(getDefaultMcpAuthHeaderMode(id), 'authorization-bearer', `expected Bearer default for ${id}`);
+    assert.equal(getDefaultMcpAuthHeaderMode(id), 'authorization-bearer', `expected authorization-bearer default for ${id}`);
   }
-  assert.match(MCP_AUTH_HEADER_LABELS['authorization-bearer'], /Bearer/);
-  assert.match(MCP_AUTH_HEADER_LABELS['x-api-key'], /X-Api-Key/);
-  assert.match(MCP_AUTH_HEADER_LABELS['x-pancake-page-access-token'], /X-Pancake-Page-Access-Token/);
+  for (const label of Object.values(MCP_AUTH_HEADER_LABELS)) {
+    assert.doesNotMatch(label, /Authorization:|X-Api-Key|X-Pancake-/i, `Auth header label must use plain business copy: ${label}`);
+  }
   assert.equal(MCP_CONNECTOR_META['tiktok-ads-mcp'].supportsDcr, true);
   assert.equal(MCP_CONNECTOR_META['tiktok-ads-mcp'].supportsOAuth, true);
   assert.equal(MCP_CONNECTOR_META['pancake-remote-mcp'].supportsOAuth, true);
@@ -94,14 +87,17 @@ test('getDefaultMcpAuthHeaderMode separates X-Api-Key and Bearer (OAuth 2.1 DCR)
   assert.equal(MCP_CONNECTOR_META['meta-ads-mcp'].supportsDcr, false);
 });
 
-test('Universal MCP UI modules stay within strict line limits, preserve exports, and enforce secret/a11y rules', () => {
+test('Account-First integration modules stay within strict line limits and enforce secret/a11y rules', () => {
   const limits = [
     ['mcp-connect-helpers.ts', 120],
-    ['UniversalMcpWizardPanel.tsx', 360],
-    ['ConnectWizard.tsx', 495],
+    ['AccountAuthStep.tsx', 360],
+    ['ResourceExplorerStep.tsx', 340],
+    ['MultiResourcePicker.tsx', 240],
+    ['ParentAccountsStrip.tsx', 220],
+    ['ConnectWizard.tsx', 420],
+    ['ConnectWizardSteps.tsx', 340],
     ['ProviderCatalog.tsx', 450],
     ['IntegrationAppConfigDrawer.tsx', 500],
-    ['McpConnectStep.tsx', 500],
   ];
   for (const [file, maxLines] of limits) {
     const src = readFileSync(resolve(here, file), 'utf8');
@@ -110,18 +106,12 @@ test('Universal MCP UI modules stay within strict line limits, preserve exports,
     assert.doesNotMatch(src, /localStorage|sessionStorage/, `${file} must never persist secrets in browser storage`);
   }
 
-  const panel = readFileSync(resolve(here, 'UniversalMcpWizardPanel.tsx'), 'utf8');
-  assert.match(panel, /data-testid="universal-mcp-wizard-panel"/);
-  assert.match(panel, /<PlatformLogo\b/);
-  assert.match(panel, /\/v1\/integrations\/mcp\/profiles/);
-  assert.match(panel, /\/v1\/integrations\/mcp\/\$\{encodeURIComponent\(connectorId\)\}\/discover/);
-  assert.match(panel, /\/v1\/integrations\/mcp\/\$\{encodeURIComponent\(connectorId\)\}\/connect/);
-  assert.match(panel, /\/v1\/integrations\/mcp\/\$\{encodeURIComponent\(connectorId\)\}\/oauth\/start/);
-  assert.doesNotMatch(panel, /role="status"/, 'UniversalMcpWizardPanel must not render role="status"');
-
-  const legacy = readFileSync(resolve(here, 'McpConnectStep.tsx'), 'utf8');
-  assert.match(legacy, /export function McpConnectStep\b/);
-  assert.match(legacy, /export function ConnectorCredentialForm\b/);
+  const authStep = readFileSync(resolve(here, 'AccountAuthStep.tsx'), 'utf8');
+  assert.match(authStep, /data-testid="account-auth-step"/);
+  assert.match(authStep, /\/v1\/integrations\/mcp\/profiles/);
+  assert.match(authStep, /\/v1\/integrations\/accounts\/authenticate-token/);
+  assert.match(authStep, /\/v1\/integrations\/mcp\/\$\{encodeURIComponent\(connectorId\)\}\/oauth\/start/);
+  assert.doesNotMatch(authStep, /role="status"/, 'AccountAuthStep must not render competing role="status"');
 
   const catalog = readFileSync(resolve(here, 'ProviderCatalog.tsx'), 'utf8');
   assert.match(catalog, /IntegrationAppConfigDrawer/);

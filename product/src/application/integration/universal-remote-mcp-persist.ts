@@ -1,11 +1,22 @@
 import { CredentialBrokerError, type ConnectorCapability, type CredentialBrokerPort, type McpTokenBundle } from '../../ports/connector-credential-bundle';
 import type { AuthContext } from '../../ports/auth';
+import type { ExchangedOAuthGrantStore } from '../../ports/exchanged-oauth-grant';
 import type { ProviderExecutionMode } from '../../ports/runtime-policy';
 import { SourceIntegrationError } from '../../ports/source-observation';
+import { runDurableMcpActivation, runDurableMcpCallbackSave } from './exchanged-grant-bridge';
 import { normalizeGoogleAdsCustomerId } from './google-ads-oauth-connector.service';
-import type { McpAuthHeaderMode, OfficialMcpProfile } from './official-mcp-profiles';
-import { mapUniversalMcpSourceError, RESOURCE_ID_RE, UniversalMcpError } from './universal-remote-mcp-helpers';
-import type { UniversalMcpConnectResult, UniversalMcpSourcePort } from './universal-remote-mcp-oauth';
+import { isEligibleMetaAccount } from './meta-ads-mcp-report';
+import { OFFICIAL_MCP_PROFILES, type McpAuthHeaderMode, type OfficialMcpConnectorId, type OfficialMcpProfile } from './official-mcp-profiles';
+import {
+  APP_INTEGRATIONS_BASE, mapUniversalMcpSourceError, PendingMcpGrantStore, pickPinnedOAuthUrl,
+  resolveMcpOAuthEndpoints, RESOURCE_ID_RE, UniversalMcpError,
+  type DiscoveredMcpResource, type UniversalMcpErrorCode,
+} from './universal-remote-mcp-helpers';
+import {
+  exchangeMcpOAuthCode, type McpOAuthStateManager, type UniversalHttpFetcher,
+  type UniversalMcpConnectResult, type UniversalMcpDiscoverResult, type UniversalMcpOAuthCallbackResult,
+  type UniversalMcpSourcePort,
+} from './universal-remote-mcp-oauth';
 
 export function mapMcpBrokerError(error: unknown): UniversalMcpError {
   if (error instanceof CredentialBrokerError) {
@@ -106,4 +117,143 @@ export async function persistUniversalMcpConnection(input: {
     endpointUrl: data.endpointUrl, credentialVersion: metadata.credentialVersion, status: 'active',
     executionMode: mode, validatedAt: metadata.rotatedAt,
   });
+}
+
+export async function activateDurableMcpGrant(input: {
+  readonly store: ExchangedOAuthGrantStore;
+  readonly source: UniversalMcpSourcePort;
+  readonly broker: CredentialBrokerPort;
+  readonly actor: AuthContext;
+  readonly grantId: string;
+  readonly resourceId: string;
+  readonly resourceName?: string;
+  readonly loginCustomerId?: string;
+  readonly now: () => number;
+  readonly requireExecutionMode: (connectorId: OfficialMcpConnectorId) => Exclude<ProviderExecutionMode, 'disabled'>;
+}): Promise<UniversalMcpConnectResult> {
+  const { store, source, broker, actor, grantId, loginCustomerId, now, requireExecutionMode } = input;
+  return runDurableMcpActivation({
+    store, actor, grantId, resourceId: input.resourceId,
+    normalizeResourceId: (connectorId, rawId) => validateMcpResourceId(OFFICIAL_MCP_PROFILES[connectorId], rawId),
+    validateResource: (connectorId, resources, rawId) => {
+      const profile = OFFICIAL_MCP_PROFILES[connectorId];
+      const mode = requireExecutionMode(profile.connectorId);
+      const normalizedId = validateMcpResourceId(profile, rawId);
+      if (!resources.some((r) => profile.connectorId === 'meta-ads-mcp' ? isEligibleMetaAccount(r, normalizedId) : r.resourceId === normalizedId)) {
+        throw new UniversalMcpError('OAUTH_RESOURCE_NOT_AUTHORIZED', 403, 'Selected resourceId is not in the provider-authorized resource list for this grant');
+      }
+      return { mode, normalizedId };
+    },
+    persist: async ({
+      connectorId, mode, endpointUrl, authHeaderMode, token, resourceId,
+      refreshToken, tokenExpiresAt, tokenEndpoint, oauthClientId, oauthClientSecret, grantedScopes, dcrUsed, resource,
+    }) => {
+      const result = await persistUniversalMcpConnection({
+        source, broker, actor, profile: OFFICIAL_MCP_PROFILES[connectorId], mode,
+        data: {
+          endpointUrl, authHeaderMode, token, resourceId,
+          resourceName: validateMcpOptionalLabel(input.resourceName) ?? resource?.displayName, loginCustomerId,
+          refreshToken, tokenExpiresAt, tokenEndpoint, oauthClientId, oauthClientSecret, grantedScopes, dcrUsed,
+          currency: typeof resource?.metadata?.currency === 'string' ? resource.metadata.currency : null,
+          timezoneName: typeof resource?.metadata?.timezoneName === 'string' ? resource.metadata.timezoneName : null,
+        },
+      });
+      return {
+        result,
+        rollback: async () => {
+          await broker.revoke(actor, result.connectionId).catch(() => undefined);
+          await source.revokeConnection(actor, result.connectionId).catch(() => undefined);
+        },
+      };
+    },
+    recoverPersisted: async ({ connectorId, mode, connectionId, credentialVersion, resourceId, endpointUrl }) => {
+      const profile = OFFICIAL_MCP_PROFILES[connectorId];
+      const meta = await broker.inspect(actor, connectionId);
+      return Object.freeze({
+        connectionId, provider: profile.sourceProvider, connectorId, authStrategy: 'mcp-token' as const,
+        resourceId, [profile.resourceFieldKey]: resourceId,
+        endpointUrl, credentialVersion: meta?.credentialVersion ?? credentialVersion,
+        status: 'active' as const, executionMode: mode,
+        validatedAt: meta?.rotatedAt ?? new Date(now()).toISOString(),
+      });
+    },
+  });
+}
+
+const appRedirect = (params: Record<string, string>) => `${APP_INTEGRATIONS_BASE}?${new URLSearchParams(params).toString()}`;
+
+export async function runUniversalMcpOAuthCallback(input: {
+  readonly profile: OfficialMcpProfile;
+  readonly actor: AuthContext;
+  readonly mode: Exclude<ProviderExecutionMode, 'disabled'>;
+  readonly query: Readonly<Record<string, string | undefined>>;
+  readonly states: McpOAuthStateManager;
+  readonly durableGrants: ExchangedOAuthGrantStore | null;
+  readonly pendingGrants: PendingMcpGrantStore;
+  readonly fetcher: UniversalHttpFetcher;
+  readonly env: NodeJS.ProcessEnv;
+  readonly stateTtlMs: number;
+  readonly timeoutMs: number;
+  readonly now: () => number;
+  readonly resolveEndpoint: (profile: OfficialMcpProfile, mode: Exclude<ProviderExecutionMode, 'disabled'>, raw?: string) => string;
+  readonly executeDiscovery: (profile: OfficialMcpProfile, mode: Exclude<ProviderExecutionMode, 'disabled'>, endpointUrl: string, authHeaderMode: McpAuthHeaderMode, token: string) => Promise<UniversalMcpDiscoverResult>;
+}): Promise<UniversalMcpOAuthCallbackResult> {
+  const { profile, actor, mode, query, states, durableGrants, pendingGrants, fetcher, env, stateTtlMs, timeoutMs, now } = input;
+  const rawError = typeof query.error === 'string' ? query.error.trim() : '';
+  const rawState = typeof query.state === 'string' ? query.state.trim() : '';
+  if (rawError) {
+    if (rawState && rawState.length <= 512) await states.consume(actor, profile.connectorId, rawState).catch(() => undefined);
+    const errorCode: UniversalMcpErrorCode = rawError.toLowerCase() === 'access_denied' ? 'OAUTH_CONSENT_DENIED' : 'OAUTH_PROVIDER_ERROR';
+    return Object.freeze({ ok: false, connectorId: profile.connectorId, errorCode, redirectUrl: appRedirect({ oauthError: errorCode, connectorId: profile.connectorId }) });
+  }
+  const code = typeof query.code === 'string' ? query.code.trim() : '';
+  if (!code || code.length > 2048 || !rawState || rawState.length > 512) throw new UniversalMcpError('INPUT_INVALID', 400, 'code and state are required');
+  const stateSecret = await states.consume(actor, profile.connectorId, rawState);
+  const endpointUrl = input.resolveEndpoint(profile, mode, stateSecret.endpointUrl);
+  const fallback = resolveMcpOAuthEndpoints(profile, mode, endpointUrl, env);
+  const allowedTokenOrigin = profile.connectorId === 'meta-ads-mcp' ? 'https://graph.facebook.com' : new URL(endpointUrl).origin;
+  const tokenUrl = pickPinnedOAuthUrl(stateSecret.tokenUrl, fallback.tokenUrl, mode, allowedTokenOrigin);
+  const exchanged = await exchangeMcpOAuthCode({
+    fetcher, tokenUrl, config: stateSecret.config, code,
+    codeVerifier: stateSecret.codeVerifier, resourceUrl: endpointUrl, timeoutMs, now,
+  });
+  const grantExpiresAt = new Date(now() + stateTtlMs).toISOString();
+  const grantId = durableGrants
+    ? await runDurableMcpCallbackSave({
+        store: durableGrants, actor, connectorId: profile.connectorId, mode,
+        expiresAt: grantExpiresAt, tokenExpiresAt: exchanged.expiresAt,
+        accessToken: exchanged.accessToken, refreshToken: exchanged.refreshToken,
+        grantedScopes: profile.oauthScopes, endpointUrl, resources: [],
+        discoveryState: 'DISCOVERY_PENDING', tokenEndpoint: tokenUrl,
+        oauthClientId: stateSecret.config.clientId, oauthClientSecret: stateSecret.config.clientSecret || null,
+        dcrUsed: stateSecret.dcrUsed === true,
+      })
+    : pendingGrants.create({
+        workspaceId: actor.workspaceId, userId: actor.userId, connectorId: profile.connectorId, endpointUrl, resources: [],
+        secret: { accessToken: exchanged.accessToken, refreshToken: exchanged.refreshToken, endpointUrl, authHeaderMode: 'authorization-bearer', expiresAt: exchanged.expiresAt, scopes: profile.oauthScopes },
+      }).grantId;
+  try {
+    const discovered = await input.executeDiscovery(profile, mode, endpointUrl, 'authorization-bearer', exchanged.accessToken);
+    if (durableGrants) {
+      await durableGrants.updateDiscovery(
+        actor, grantId, discovered.resources as unknown as readonly Record<string, unknown>[],
+        { discoveryState: 'RESOURCE_SELECTION_REQUIRED', lastDiscoveryError: null },
+      );
+    } else {
+      pendingGrants.updateResources(grantId, discovered.resources);
+    }
+    return Object.freeze({
+      ok: true, connectorId: profile.connectorId, grantId, resources: discovered.resources as readonly DiscoveredMcpResource[],
+      redirectUrl: appRedirect({ oauthGrant: grantId, connectorId: profile.connectorId }),
+    });
+  } catch (discoveryErr) {
+    const discoveryCode: UniversalMcpErrorCode = discoveryErr instanceof UniversalMcpError ? discoveryErr.code : 'PROVIDER_UNAVAILABLE';
+    if (durableGrants) {
+      await durableGrants.updateDiscovery(actor, grantId, [], { discoveryState: 'DISCOVERY_FAILED_RETRYABLE', lastDiscoveryError: discoveryCode }).catch(() => undefined);
+    }
+    return Object.freeze({
+      ok: true, connectorId: profile.connectorId, grantId, resources: [],
+      redirectUrl: appRedirect({ oauthGrant: grantId, connectorId: profile.connectorId, discoveryStatus: 'failed_retryable', discoveryError: discoveryCode }),
+    });
+  }
 }
