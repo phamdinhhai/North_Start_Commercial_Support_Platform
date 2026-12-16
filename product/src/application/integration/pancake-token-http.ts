@@ -233,7 +233,7 @@ export async function fetchPancakeConversations(
 
     if (resolvedMsgs.length === 0 && threadFetchCount < MAX_THREAD_MESSAGE_FETCHES) {
       const customerId = extractCustomerId(item);
-      if (customerId || resolvedStrategy !== 'account-jwt') {
+      if (customerId) {
         threadFetchCount += 1;
         resolvedMsgs = await fetchThreadMessagesGracefully(fetcher, baseUrl, pageId, convId, customerId, token, maxMessages, resolvedStrategy);
       }

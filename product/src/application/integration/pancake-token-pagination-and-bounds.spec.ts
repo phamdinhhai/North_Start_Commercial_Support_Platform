@@ -70,19 +70,19 @@ function makeSource() {
 }
 
 describe('PancakeTokenConnectorService pagination & server-side allowlist bounds (GR02-E-03)', () => {
-  it('paginates with 0-based current_count offset and terminates on empty page', async () => {
+  it('paginates with last_conversation_id cursor on official public_api/v2 and terminates on empty page', async () => {
     const { service: source, observations } = makeSource();
-    const seenOffsets: number[] = [];
+    const seenCursors: (string | null)[] = [];
     let isProbe = true;
     const fetcher = vi.fn<PancakeHttpFetcher>(async (url) => {
-      const offset = Number(new URL(url).searchParams.get('current_count') ?? '-1');
+      const cursor = new URL(url).searchParams.get('last_conversation_id');
       if (isProbe) {
         isProbe = false;
-        expect(offset).toBe(0);
+        expect(cursor).toBeNull();
         return { status: 200, ok: true, json: async () => ({ success: true, conversations: [] }) };
       }
-      seenOffsets.push(offset);
-      if (offset === 0) {
+      seenCursors.push(cursor);
+      if (cursor === null) {
         return {
           status: 200, ok: true,
           json: async () => ({
@@ -94,7 +94,7 @@ describe('PancakeTokenConnectorService pagination & server-side allowlist bounds
           }),
         };
       }
-      if (offset === 2) {
+      if (cursor === 'c-2') {
         return {
           status: 200, ok: true,
           json: async () => ({
@@ -116,7 +116,7 @@ describe('PancakeTokenConnectorService pagination & server-side allowlist bounds
     );
     await connector.validateAndConnect(adminCtx, { pageId: 'pg-ok', pageAccessToken: SECRET_TOKEN, baseUrl: SYNTHETIC_BASE });
     const res = await connector.syncConversations(adminCtx, CONNECTION_ID, { limit: 10 });
-    expect(seenOffsets).toEqual([0, 2, 3]);
+    expect(seenCursors).toEqual([null, 'c-2', 'c-3']);
     expect(res.fetchedConversations).toBe(3);
     expect(res.pagesProcessed).toBe(3);
     expect(observations.map((o) => o.native.conversationId)).toEqual(['c-1', 'c-2', 'c-3']);

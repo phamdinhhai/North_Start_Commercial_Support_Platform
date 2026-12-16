@@ -200,12 +200,12 @@ describe('PancakeTokenConnectorService page discovery, dual-token, and bounded t
     });
   });
 
-  it('falls back from /api/public_api/v1 to /api/v1/pages for non-JWT token on 401 and vice-versa for JWT', async () => {
+  it('falls back from /api/public_api/v2 -> /api/public_api/v1 -> /api/v1/pages for non-JWT token on 401', async () => {
     const { service: source } = makeSource();
     const calls: string[] = [];
     const fetcher = vi.fn<PancakeHttpFetcher>(async (url) => {
       calls.push(url);
-      if (url.includes('/api/public_api/v1/')) {
+      if (url.includes('/api/public_api/')) {
         return { status: 401, ok: false, json: async () => ({ success: false }) };
       }
       return { status: 200, ok: true, json: async () => ({ success: true, conversations: [] }) };
@@ -222,9 +222,10 @@ describe('PancakeTokenConnectorService page discovery, dual-token, and bounded t
       pageAccessToken: NON_JWT_TOKEN,
       baseUrl: SYNTHETIC_BASE,
     });
-    expect(calls).toHaveLength(2);
-    expect(calls[0]).toContain('/api/public_api/v1/pages/page-fallback-1/conversations');
-    expect(calls[1]).toContain('/api/v1/pages/page-fallback-1/conversations');
+    expect(calls).toHaveLength(3);
+    expect(calls[0]).toContain('/api/public_api/v2/pages/page-fallback-1/conversations');
+    expect(calls[1]).toContain('/api/public_api/v1/pages/page-fallback-1/conversations');
+    expect(calls[2]).toContain('/api/v1/pages/page-fallback-1/conversations');
   });
 
   it('caps thread message fetches to top 10 conversations in a batch', async () => {
