@@ -188,12 +188,42 @@ export function detectPromptInjection(rawQuery: string): boolean {
   return PROMPT_INJECTION_PATTERNS.some((re) => re.test(folded));
 }
 
+const PAYMENT_METHOD_QUERY = /\b(?:phuong thuc thanh toan|hinh thuc thanh toan|thanh toan bang cach nao|thanh toan nhu the nao|payment (?:methods?|options?))\b/;
+const PAYMENT_METHOD_CONTEXT = /\b(?:phuong thuc thanh toan|hinh thuc thanh toan|thanh toan (?:bang|qua|voi)|pay (?:by|with|via|using)|payment (?:methods?|options?))\b/;
+const PAYMENT_METHOD_DETAIL = /\b(?:phuong thuc thanh toan|hinh thuc thanh toan|payment (?:methods?|options?))\s*:\s*\w|\b(?:thanh toan (?:bang|qua|voi)|pay (?:by|with|via|using))\s+\w/;
+const PAYMENT_METHOD_INSTRUCTION = /\b(?:thanh toan (?:chuyen khoan|tien mat|the)|chuyen khoan ngan hang|bank transfer|credit card|debit card|cash payments?)\b/;
+
+function matchesPaymentMethod(query: string, document: string): boolean {
+  // Capture explicit method phrases and short, method-first searches without a fixed provider list.
+  const method = query.match(/\b(?:thanh toan (?:bang|qua|voi)|tra bang|pay (?:by|with|via|using))\s+([^,;?.!]+)/)?.[1]
+    ?? (PAYMENT_METHOD_QUERY.test(query) ? undefined : query.match(/^([a-z0-9][a-z0-9 -]{1,32})\s+thanh toan\s+(?:hoc phi|don hang|hoa don)\b/)?.[1]);
+  if (!method) {
+    return !PAYMENT_METHOD_QUERY.test(query)
+      || PAYMENT_METHOD_DETAIL.test(document)
+      || PAYMENT_METHOD_INSTRUCTION.test(document);
+  }
+
+  const options = method
+    .replace(/\s+(?:cho|doi voi|hoc phi|don hang|hoa don|co duoc|duoc|khong|khong a|accepted|available|for)\b.*$/, '')
+    .split(/\s+(?:hay|hoac|va|or|and)\s+|\s*\/\s*/)
+    .map(option => option.trim().match(/[a-z0-9]+/g)?.join(' ') ?? '')
+    .filter(Boolean);
+  if (options.length === 0 || options.every(option => /^(?:cach nao|gi|nao|what|which)$/.test(option))) {
+    return PAYMENT_METHOD_DETAIL.test(document) || PAYMENT_METHOD_INSTRUCTION.test(document);
+  }
+  const paymentClauses = document.split(/[.!?;\r\n]+/).filter(clause =>
+    PAYMENT_METHOD_CONTEXT.test(clause) || PAYMENT_METHOD_INSTRUCTION.test(clause));
+  const normalizedClauses = paymentClauses.map(clause => ' ' + (clause.match(/[a-z0-9]+/g)?.join(' ') ?? '') + ' ');
+  return options.every(option => normalizedClauses.some(clause => clause.includes(' ' + option + ' ')));
+}
+
 function isCandidateTopicallyGrounded(
   rawQuery: string,
   candidate: EvidenceCandidate,
   normalizedQueryTerms: readonly string[],
 ): boolean {
   const docFolded = foldVietnameseText(`${candidate.title} ${candidate.snippet}`);
+  if (!matchesPaymentMethod(foldVietnameseText(rawQuery), docFolded)) return false;
   const docCompactNumbers = docFolded.replace(/(\d)[.,](?=\d{3}(?:[.,]\d{3})*(?:$|[^\d]))/g, '$1');
   const docTokenSet = new Set(docFolded.match(/[a-z0-9]{2,32}/g) ?? []);
 
