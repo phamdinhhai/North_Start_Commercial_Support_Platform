@@ -58,6 +58,9 @@ test("H0 UI-only Chromium/PG acceptance: AIJ-01 (KB draft->approve->Copilot->cor
     await expect(admin.page.getByTestId("knowledge-page")).toBeVisible();
 
     const kbForm = admin.page.getByTestId("knowledge-editor-form");
+    // PDX keeps optional document identifiers in a collapsed disclosure. Open
+    // the user-facing section before exercising the existing contract fields.
+    await kbForm.getByText("Tùy chọn hiệu lực & mã tham chiếu").click();
     await kbForm.locator('input[name="key"]').fill("kb/goi-tu-van-crm-2026");
     await kbForm.locator('input[name="title"]').fill("Chính sách gói Tư vấn CRM Doanh nghiệp");
     await kbForm.locator('input[name="sourceRef"]').fill("ops-policy/crm-2026");
@@ -67,21 +70,22 @@ test("H0 UI-only Chromium/PG acceptance: AIJ-01 (KB draft->approve->Copilot->cor
     // Default approvalStatus MUST be 'draft' (GR02-G-04)
     await expect(kbForm.locator('select[name="approvalStatus"]')).toHaveValue("draft");
     await kbForm.getByRole("button", { name: "Lưu tài liệu" }).click();
-    await expect(admin.page.getByText(/Bản nháp \(Chưa dùng cho AI\)/i).first()).toBeVisible();
+    await expect(admin.page.getByRole('region', { name: 'Chi tiết tài liệu' }).getByText('Bản nháp', { exact: true })).toBeVisible();
 
     // Draft document MUST NOT surface in search before explicit approval
     await admin.page.getByRole("searchbox").fill("AlphaCrmPolicy2026");
-    await admin.page.getByRole("button", { name: "Tìm kiếm", exact: true }).click();
-    await expect(admin.page.getByText("Không tìm thấy đoạn nội dung phù hợp.")).toBeVisible();
+    await admin.page.getByRole("button", { name: "Tìm", exact: true }).click();
+    await expect(admin.page.getByText("Kết quả tìm kiếm (0)", { exact: true })).toBeVisible();
 
     // Admin explicitly approves KB document -> now searchable
     await admin.page.getByTestId("approve-knowledge-doc").click();
     await expect(admin.page.getByText(/Đã phê duyệt tài liệu tri thức/i)).toBeVisible();
     await admin.page.getByRole("searchbox").fill("AlphaCrmPolicy2026");
-    await admin.page.getByRole("button", { name: "Tìm kiếm", exact: true }).click();
-    await expect(admin.page.getByRole("link", { name: /Chính sách gói Tư vấn CRM Doanh nghiệp · Phiên bản 1/i })).toBeVisible();
+    await admin.page.getByRole("button", { name: "Tìm", exact: true }).click();
+    await expect(admin.page.getByRole("link", { name: /Chính sách gói Tư vấn CRM Doanh nghiệp · v1\b/i })).toBeVisible();
 
     // H1 AG-09 Knowledge Steward Agent UI verification
+    await admin.page.getByText("Kiểm soát chất lượng Kho tri thức (AI Steward)", { exact: true }).click();
     await expect(admin.page.getByTestId("knowledge-steward-card")).toBeVisible();
     await admin.page.getByTestId("knowledge-steward-run-btn").click();
     await expect(admin.page.getByTestId("knowledge-steward-result")).toBeVisible();
@@ -172,6 +176,7 @@ test("H0 UI-only Chromium/PG acceptance: AIJ-01 (KB draft->approve->Copilot->cor
     // Manager opens Operations Center -> H1 AG-03 Manager Ops Copilot + Automation tab (AIX-01 / AUT-01 / AUT-T01..03)
     await manager.page.goto("app/#/operations");
     await expect(manager.page.getByTestId("operations-center-page")).toBeVisible();
+    await manager.page.getByText("Trợ lý Điều hành Quản lý (AI)").click();
     await expect(manager.page.getByTestId("manager-ops-copilot-card")).toBeVisible();
     await manager.page.getByTestId("manager-ops-copilot-run-btn").click();
     await expect(manager.page.getByTestId("manager-ops-copilot-result")).toBeVisible();
@@ -322,6 +327,7 @@ test("H0 UI-only Chromium/PG acceptance: AIJ-01 (KB draft->approve->Copilot->cor
 
     await manager.page.goto("app/#/ai-center");
     await expect(manager.page.getByTestId("ai-center-page")).toBeVisible();
+    await manager.page.getByTestId("ai-center-tab-catalog").click();
     await expect(manager.page.getByTestId("ai-center-run-agent-AG-06_SALES_FOLLOWUP_AGENT")).toBeVisible();
     await manager.page.getByTestId("ai-center-tab-proposals").click();
     const approveBtn = manager.page.locator('[data-testid^="proposal-approve-btn-"]').first();
