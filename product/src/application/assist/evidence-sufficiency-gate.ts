@@ -217,12 +217,26 @@ function matchesPaymentMethod(query: string, document: string): boolean {
   return options.every(option => normalizedClauses.some(clause => clause.includes(' ' + option + ' ')));
 }
 
+const COMMERCIAL_INTENT_TERMS = [
+  'hoc phi', 'gia', 'price', 'fee', 'phi', 'tuition', 'cost', 'chi phi',
+  'khai giang', 'lich', 'bao hanh', 'doi tra', 'sla', 'bao luu', 'giam', 'chiet khau',
+  'hoc bu', 'hoc thu', 'thi thu', 'si so', 'bao nhieu', 'thoi han', 'du lieu',
+] as const;
+
+function hasMatchingCommercialIntent(query: string, candidate: EvidenceCandidate): boolean {
+  const foldedQuery = foldVietnameseText(expandVietnameseCommercialQuery(query));
+  const foldedDocument = foldVietnameseText(`${candidate.title} ${candidate.snippet}`);
+  const intents = COMMERCIAL_INTENT_TERMS.filter((term) => foldedQuery.includes(term));
+  return intents.length === 0 || intents.some((term) => foldedDocument.includes(term));
+}
+
 function isCandidateTopicallyGrounded(
   rawQuery: string,
   candidate: EvidenceCandidate,
   normalizedQueryTerms: readonly string[],
 ): boolean {
   const docFolded = foldVietnameseText(`${candidate.title} ${candidate.snippet}`);
+  if (!hasMatchingCommercialIntent(rawQuery, candidate)) return false;
   if (!matchesPaymentMethod(foldVietnameseText(rawQuery), docFolded)) return false;
   const docCompactNumbers = docFolded.replace(/(\d)[.,](?=\d{3}(?:[.,]\d{3})*(?:$|[^\d]))/g, '$1');
   const docTokenSet = new Set(docFolded.match(/[a-z0-9]{2,32}/g) ?? []);
@@ -293,6 +307,13 @@ function detectContradictoryNumericClaims(candidates: readonly EvidenceCandidate
       const aTitle = foldVietnameseText(top[i].title);
       const bTitle = foldVietnameseText(top[j].title);
       const sharedPolicyDomain = POLICY_CONFLICT_DOMAINS.some((kw) => aTitle.includes(kw) && bTitle.includes(kw));
+      const sharedEntity = distinctiveTokens(aTitle).filter((token) => distinctiveTokens(bTitle).includes(token)).length >= 2;
+      if (sharedEntity) {
+        const amounts = (text: string) => [...new Set((text.match(/\b\d{1,3}(?:[.,]\d{3})+\s*(?:vnd|vnđ|đ|dong)\b/giu) ?? []).map((value) => value.replace(/\s+/g, '').toLowerCase()))];
+        const amountsA = amounts(aText);
+        const amountsB = amounts(bText);
+        if (amountsA.length > 0 && amountsB.length > 0 && amountsA.some((amount) => !amountsB.includes(amount))) return true;
+      }
       if (!sharedPolicyDomain) continue;
 
       const pctA = new Set((aText.match(/\b\d{1,3}\s*%/g) ?? []).map((m) => m.replace(/\s+/g, '')));
