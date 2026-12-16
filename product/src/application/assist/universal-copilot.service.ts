@@ -131,7 +131,9 @@ export class UniversalCopilotService {
     // Persistent replay must not disclose a historical snapshot of a revoked source.
     const replayable = !this.threads.durable || response.intent === 'abstained_emergency_pause' ||
       response.intent === 'abstained_policy_violation';
+    const range = response.intent === 'ads_marketing_summary' ? response.artifact?.dateRange as { from: string; to: string } | undefined : undefined;
     const turn: CopilotThreadTurn = {
+      ...(range ? { adsDateRange: { from: range.from, to: range.to } } : {}),
       turnId: randomUUID(), turnNumber, question: !this.threads.durable ? question : 'Câu hỏi được bảo vệ',
       answer: replayable ? response.answer : 'Nội dung được bảo vệ. Hãy hỏi lại để kiểm tra quyền truy cập hiện tại.',
       intent: response.intent, sufficiencyStatus: response.sufficiencyStatus,
@@ -296,7 +298,10 @@ export class UniversalCopilotService {
     const adsContext = route === '/ads' || thread.turns.at(-1)?.intent === 'ads_marketing_summary';
     const costFollowup = /\bchi\s+phi\b/.test(folded) && !/\b(khoa|hoc|jlpt|kaiwa|san pham)\b/.test(folded);
     if (isAdsReportTopic(question) || (adsContext && costFollowup)) {
-      const skillRes = await this.skillRunner.executeSkill(auth, 'report_explain', { topic: question, surfaceRoute: '/ads' });
+      const previousRange = costFollowup ? thread.turns.at(-1)?.adsDateRange : undefined;
+      const skillRes = await this.skillRunner.executeSkill(auth, 'report_explain', {
+        ...previousRange, topic: question, surfaceRoute: '/ads',
+      });
       return this.fromSkill(auth, grantId, thread, question, skillRes, {
         status: responseStatus, intent: 'ads_marketing_summary',
         blockedByDataPolicy: routeDecision.blockedByDataPolicy,

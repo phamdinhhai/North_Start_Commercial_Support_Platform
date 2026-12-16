@@ -327,7 +327,12 @@ export class CommercialSemanticLayerService {
       const summary = `${result.totalRows} bản ghi trong kỳ ${dateRange.from} – ${dateRange.to}. ${amounts.slice(0, 6).join('; ')}. Độ phủ nguồn chưa được đối soát.`;
       return this.wrap(
         'ads_performance_summary', ctx.workspaceId, dateRange, ['AdsReportingStore'], false, summary,
-        { rowCount: result.totalRows, currencies: result.buckets, completeness: 'UNKNOWN' },
+        {
+          rowCount: result.totalRows, currencies: result.buckets, completeness: 'UNKNOWN',
+          title: 'Hiệu suất quảng cáo đã ghi nhận',
+          columns: ['Nguồn', 'Kỳ', 'Múi giờ', 'Loại báo cáo', 'Cấp', 'Tiền tệ', 'Chi phí', 'Lượt hiển thị', 'Lượt nhấp'],
+          rows: result.buckets.map(b => [b.provider, b.period, b.timezone, b.queryShape, b.level, b.currency, b.spend, b.impressions, b.clicks]),
+        },
         result.totalRows ? [{ sourceId: `ads:reporting:${ctx.workspaceId}`, title: 'Báo cáo Quảng cáo', excerpt: summary, href: '/ads' }] : [],
         result.buckets.length === 1 ? result.buckets[0].currency : 'MULTI_CURRENCY_UNAGGREGATED',
       );

@@ -343,7 +343,11 @@ export class CommercialSkillRunnerService {
     const topic = foldVietnameseText(readBoundedText(input.topic ?? input.question, 300));
     const surfaceRoute = readBoundedText(input.surfaceRoute, 128);
     if (surfaceRoute === '/ads' || isAdsReportTopic(topic)) {
-      const ads = await this.deps.semanticLayer.query(actor, 'ads_performance_summary', input);
+      const dayWindow = /\b(hom nay|today)\b/.test(topic) ? '1' : topic.match(/\b(7|30|90)\s*(?:ngay|days?)\b/)?.[1];
+      const reportingDay = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' }).format(this.clock());
+      const start = new Date(Date.parse(reportingDay) - (Number(dayWindow ?? 1) - 1) * 86_400_000);
+      const range = dayWindow ? { from: start.toISOString().slice(0, 10), to: reportingDay } : {};
+      const ads = await this.deps.semanticLayer.query(actor, 'ads_performance_summary', { ...input, ...range });
       const observed = typeof ads.data.rowCount === 'number' && ads.data.rowCount > 0;
       return {
         status: observed ? 'executed' as const : 'abstained' as const,

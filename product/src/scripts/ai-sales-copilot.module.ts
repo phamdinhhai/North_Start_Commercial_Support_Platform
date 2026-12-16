@@ -50,8 +50,6 @@ import {
   type ModelProvider,
 } from '../ports/model-provider';
 import { PILOT_STORE, type PilotLoopStore } from '../ports/pilot-loop.store';
-import { ADS_REPORTING_STORE } from '../ports/ads-reporting-token';
-import type { AdsReportingPageStore } from '../ports/ads-reporting';
 import { SYNTHETIC_PILOT_MODE } from '../ports/pilot-mode';
 import { LEAD_ACCESS_POLICY, type LeadAccessPolicy } from '../ports/rbac';
 import { NativeCrmModule } from './native-crm.module';
@@ -259,7 +257,7 @@ import { WorkflowAutomationModule } from './workflow-automation.module';
           automation,
           agentRuntime,
           syntheticWorkspace,
-          adsReporting: new PgAdsReportingStore(db),
+          adsReporting: resolvePilotStoreMode() === 'postgres' ? new PgAdsReportingStore(db) : undefined,
         }),
     },
     {

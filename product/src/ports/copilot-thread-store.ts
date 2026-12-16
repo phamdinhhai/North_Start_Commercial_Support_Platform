@@ -44,6 +44,7 @@ export type UniversalCopilotIntent =
 
 export interface CopilotThreadTurn {
   readonly turnId: string;
+  readonly adsDateRange?: { readonly from: string; readonly to: string };
   readonly turnNumber: number;
   readonly question: string;
   readonly answer: string;
