@@ -1,4 +1,7 @@
 import { randomUUID } from 'node:crypto';
+import type { CopilotThreadDetail, CopilotThreadRecord, CopilotThreadStore, CopilotThreadSummary, CopilotThreadTurn, UniversalCopilotActionSuggestion, UniversalCopilotIntent } from '../../ports/copilot-thread-store';
+import { InMemoryCopilotThreadStore } from './in-memory-copilot-thread.store';
+import type { UniversalCopilotResponse } from './copilot-thread.types';
 import type { AuthContext } from '../../ports/auth';
 import { DurableAgentRuntimeError } from '../../ports/durable-agent-runtime';
 import type { PilotLoopStore } from '../../ports/pilot-loop.store';
@@ -23,96 +26,6 @@ import {
 } from './evidence-sufficiency-gate';
 import type { OutputValidationResult } from './output-claim-validator';
 
-export interface UniversalCopilotCitation {
-  readonly sourceId: string;
-  readonly title: string;
-  readonly excerpt: string;
-  readonly href: string;
-}
-
-export interface UniversalCopilotActionSuggestion {
-  readonly label: string;
-  readonly route: string;
-  readonly actionType: 'navigate' | 'run_agent' | 'review_proposals';
-  readonly agentId?: string;
-}
-
-export type UniversalCopilotIntent =
-  | 'daily_priorities'
-  | 'lead_followup'
-  | 'lead_summary'
-  | 'manager_exceptions'
-  | 'customer_summary'
-  | 'knowledge_policy'
-  | 'ads_marketing_summary'
-  | 'abstained_emergency_pause'
-  | 'abstained_policy_violation'
-  | 'abstained_insufficient_evidence';
-
-export interface UniversalCopilotResponse {
-  readonly status: 'OK' | 'EMERGENCY_AI_PAUSED' | 'DATA_POLICY_LOCAL_ONLY';
-  readonly threadId: string;
-  readonly turnNumber: number;
-  readonly answer: string;
-  readonly intent: UniversalCopilotIntent;
-  readonly sufficiencyStatus: EvidenceSufficiencyStatus;
-  readonly skillsUsed: readonly CommercialSkillId[];
-  readonly trace?: CommercialSkillTrace;
-  readonly artifact?: Readonly<Record<string, unknown>>;
-  readonly citations: readonly UniversalCopilotCitation[];
-  readonly suggestedActions: readonly UniversalCopilotActionSuggestion[];
-  readonly routeProvider: string;
-  readonly blockedByEmergencyStop: boolean;
-  readonly blockedByDataPolicy: boolean;
-  readonly outputValidation?: OutputValidationResult;
-  readonly autoSendForbidden: true;
-  readonly commercialStateMutated: false;
-}
-
-export interface CopilotThreadTurn {
-  readonly turnId: string;
-  readonly turnNumber: number;
-  readonly question: string;
-  readonly answer: string;
-  readonly intent: UniversalCopilotIntent;
-  readonly sufficiencyStatus: EvidenceSufficiencyStatus;
-  readonly skillsUsed: readonly CommercialSkillId[];
-  readonly traceId: string | null;
-  readonly citations: readonly UniversalCopilotCitation[];
-  readonly artifact?: Readonly<Record<string, unknown>>;
-  readonly createdAt: string;
-}
-
-export interface CopilotThreadSummary {
-  readonly threadId: string;
-  readonly workspaceId: string;
-  readonly userId: string;
-  readonly title: string;
-  readonly route: string;
-  readonly entityType: string | null;
-  readonly entityId: string | null;
-  readonly turnCount: number;
-  readonly createdAt: string;
-  readonly updatedAt: string;
-}
-
-export interface CopilotThreadDetail extends CopilotThreadSummary {
-  readonly turns: readonly CopilotThreadTurn[];
-}
-
-interface StoredThread {
-  readonly threadId: string;
-  readonly workspaceId: string;
-  readonly userId: string;
-  readonly title: string;
-  route: string;
-  entityType: string | null;
-  entityId: string | null;
-  readonly createdAt: string;
-  updatedAt: string;
-  readonly turns: CopilotThreadTurn[];
-}
-
 const ALLOWED_KEYS = new Set(['question', 'route', 'entityType', 'entityId', 'profileKey', 'threadId']);
 const ALLOWED_ENTITY_TYPES = new Set(['lead', 'customer', 'conversation', 'workspace']);
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -131,6 +44,7 @@ export interface UniversalCopilotDeps {
   readonly skillRunner?: CommercialSkillRunnerService;
   readonly syntheticWorkspace?: boolean;
   readonly clock?: () => Date;
+  readonly threadStore?: CopilotThreadStore;
 }
 
 /**
@@ -145,9 +59,10 @@ export class UniversalCopilotService {
   private readonly syntheticWorkspace: boolean;
   private readonly semanticLayer: CommercialSemanticLayerService;
   private readonly skillRunner: CommercialSkillRunnerService;
-  private readonly threads = new Map<string, StoredThread>();
+  private readonly threads: CopilotThreadStore;
 
   constructor(private readonly deps: UniversalCopilotDeps) {
+    this.threads = deps.threadStore ?? new InMemoryCopilotThreadStore();
     this.clock = deps.clock ?? (() => new Date());
     this.syntheticWorkspace = Boolean(deps.syntheticWorkspace);
     this.semanticLayer = deps.semanticLayer ?? new CommercialSemanticLayerService({
@@ -178,94 +93,86 @@ export class UniversalCopilotService {
     return actor;
   }
 
-  private toSummary(t: StoredThread): CopilotThreadSummary {
-    return Object.freeze({
-      threadId: t.threadId, workspaceId: t.workspaceId, userId: t.userId,
-      title: t.title, route: t.route, entityType: t.entityType, entityId: t.entityId,
-      turnCount: t.turns.length, createdAt: t.createdAt, updatedAt: t.updatedAt,
-    });
+  private toSummary(t: CopilotThreadRecord): CopilotThreadSummary {
+    const { ownerRole: _role, turns, ...summary } = t;
+    return { ...summary, turnCount: turns.length };
   }
 
-  private resolveOwnedThread(actor: AuthContext, threadId: string): StoredThread {
+  private validateThreadId(threadId: string): void {
     if (!UUID_RE.test(threadId)) {
       throw new DurableAgentRuntimeError('INPUT_INVALID', 400, 'threadId must be a valid UUID');
     }
-    const thread = this.threads.get(threadId);
-    if (!thread || thread.workspaceId !== actor.workspaceId) {
-      throw new DurableAgentRuntimeError('NOT_FOUND', 404, 'Copilot thread not found');
-    }
-    if (thread.userId !== actor.userId) {
-      throw new DurableAgentRuntimeError('FORBIDDEN', 403, 'Cannot access another user conversation thread');
-    }
+  }
+
+  private async resolveOwnedThread(actor: AuthContext, threadId: string): Promise<CopilotThreadRecord> {
+    this.validateThreadId(threadId);
+    const thread = await this.threads.load(actor, threadId);
+    if (!thread) throw new DurableAgentRuntimeError('NOT_FOUND', 404, 'Copilot thread not found');
     return thread;
   }
 
-  private ensureThread(
-    actor: AuthContext,
-    requestedThreadId: string | null,
-    question: string,
-    route: string,
-    entityType: string | null,
-    entityId: string | null,
-  ): StoredThread {
-    if (requestedThreadId) {
-      const existing = this.resolveOwnedThread(actor, requestedThreadId);
-      existing.route = route;
-      if (entityType && entityId) {
-        existing.entityType = entityType;
-        existing.entityId = entityId;
-      }
-      return existing;
-    }
-    const wsThreads = [...this.threads.values()]
-      .filter((t) => t.workspaceId === actor.workspaceId)
-      .sort((a, b) => a.updatedAt.localeCompare(b.updatedAt));
-    if (wsThreads.length >= MAX_THREADS_PER_WORKSPACE) {
-      this.threads.delete(wsThreads[0].threadId);
-    }
-    const nowIso = this.clock().toISOString();
-    const created: StoredThread = {
-      threadId: randomUUID(), workspaceId: actor.workspaceId, userId: actor.userId,
-      title: question.slice(0, 80), route, entityType, entityId,
-      createdAt: nowIso, updatedAt: nowIso, turns: [],
+  private newThread(actor: AuthContext, route: string, entityType: string | null, entityId: string | null): CopilotThreadRecord {
+    const now = this.clock().toISOString();
+    return {
+      threadId: randomUUID(), workspaceId: actor.workspaceId, userId: actor.userId, ownerRole: actor.role,
+      title: 'Cuộc trò chuyện', route: route.split(/[?#]/)[0], entityType, entityId,
+      createdAt: now, updatedAt: now, archived: false, turns: [],
     };
-    this.threads.set(created.threadId, created);
-    return created;
   }
 
-  private recordTurn(thread: StoredThread, question: string, response: Omit<UniversalCopilotResponse, 'threadId' | 'turnNumber'>): UniversalCopilotResponse {
-    const nowIso = this.clock().toISOString();
+  private async recordTurn(
+    actor: AuthContext,
+    grantId: string,
+    thread: CopilotThreadRecord,
+    question: string,
+    response: Omit<UniversalCopilotResponse, 'threadId' | 'turnNumber'>,
+  ): Promise<UniversalCopilotResponse> {
     const turnNumber = (thread.turns.at(-1)?.turnNumber ?? 0) + 1;
-    if (thread.turns.length >= MAX_TURNS_PER_THREAD) thread.turns.shift();
-    thread.turns.push(Object.freeze({
-      turnId: randomUUID(), turnNumber, question, answer: response.answer,
+    // Persistent replay must not disclose a historical snapshot of a revoked source.
+    const replayable = !this.threads.durable || response.intent === 'abstained_emergency_pause' ||
+      response.intent === 'abstained_policy_violation';
+    const turn: CopilotThreadTurn = {
+      turnId: randomUUID(), turnNumber, question: !this.threads.durable ? question : 'Câu hỏi được bảo vệ',
+      answer: replayable ? response.answer : 'Nội dung được bảo vệ. Hãy hỏi lại để kiểm tra quyền truy cập hiện tại.',
       intent: response.intent, sufficiencyStatus: response.sufficiencyStatus,
       skillsUsed: response.skillsUsed, traceId: response.trace?.traceId ?? null,
-      citations: response.citations, ...(response.artifact ? { artifact: response.artifact } : {}),
-      createdAt: nowIso,
-    }));
-    thread.updatedAt = nowIso;
-    return Object.freeze({ ...response, threadId: thread.threadId, turnNumber });
+      ...(response.trace && !this.threads.durable ? { trace: response.trace } : {}),
+      routeProvider: response.routeProvider,
+      citations: replayable ? response.citations : [],
+      suggestedActions: replayable ? response.suggestedActions : [],
+      ...(replayable && response.artifact ? { artifact: response.artifact } : {}),
+      createdAt: this.clock().toISOString(),
+    };
+    if (!await this.threads.append(actor, grantId, thread, turn)) {
+      throw new DurableAgentRuntimeError('VERSION_CONFLICT', 409, 'Copilot thread changed or access expired');
+    }
+    return { ...response, threadId: thread.threadId, turnNumber };
   }
 
-  listThreads(actor: AuthContext | null): readonly CopilotThreadSummary[] {
+  async listThreads(actor: AuthContext | null): Promise<readonly CopilotThreadSummary[]> {
     const auth = this.authorizeActor(actor);
-    return Object.freeze(
-      [...this.threads.values()]
-        .filter((t) => t.workspaceId === auth.workspaceId && t.userId === auth.userId)
-        .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
-        .slice(0, 50)
-        .map((t) => this.toSummary(t)),
-    );
+    return (await this.threads.list(auth)).map(thread => this.toSummary(thread));
   }
 
-  getThread(actor: AuthContext | null, threadId: string): CopilotThreadDetail {
-    const auth = this.authorizeActor(actor);
-    const thread = this.resolveOwnedThread(auth, threadId);
-    return Object.freeze({
-      ...this.toSummary(thread),
-      turns: Object.freeze([...thread.turns]),
-    });
+  async getThread(actor: AuthContext | null, threadId: string): Promise<CopilotThreadDetail> {
+    const thread = await this.resolveOwnedThread(this.authorizeActor(actor), threadId);
+    return { ...this.toSummary(thread), turns: thread.turns };
+  }
+
+  async archiveThread(actor: AuthContext | null, threadId: string, archived: boolean): Promise<{ archived: boolean }> {
+    this.validateThreadId(threadId);
+    if (!await this.threads.archive(this.authorizeActor(actor), threadId, archived)) {
+      throw new DurableAgentRuntimeError('NOT_FOUND', 404, 'Copilot thread not found');
+    }
+    return { archived };
+  }
+
+  async deleteThread(actor: AuthContext | null, threadId: string): Promise<{ deleted: true }> {
+    this.validateThreadId(threadId);
+    if (!await this.threads.delete(this.authorizeActor(actor), threadId)) {
+      throw new DurableAgentRuntimeError('NOT_FOUND', 404, 'Copilot thread not found');
+    }
+    return { deleted: true };
   }
 
   async ask(actor: AuthContext | null, body: unknown): Promise<UniversalCopilotResponse> {
@@ -303,14 +210,22 @@ export class UniversalCopilotService {
       dataClassification: this.syntheticWorkspace ? 'synthetic' : 'real',
     });
 
-    const thread = this.ensureThread(auth, requestedThreadId, question, route, entityType, entityId);
-    const activeEntityType = entityType ?? thread.entityType;
-    const activeEntityId = entityId ?? thread.entityId;
+    const grantId = await this.threads.begin(auth);
+    if (!grantId) throw new DurableAgentRuntimeError('FORBIDDEN', 403, 'Copilot membership is no longer active');
+    const thread = requestedThreadId
+      ? await this.resolveOwnedThread(auth, requestedThreadId)
+      : this.newThread(auth, route, entityType, entityId);
+    if (thread.archived || (entityType !== null && entityType !== thread.entityType) ||
+        (entityId !== null && entityId !== thread.entityId)) {
+      throw new DurableAgentRuntimeError('INPUT_INVALID', 400, 'Start a new thread to change its context');
+    }
+    const activeEntityType = thread.entityType;
+    const activeEntityId = thread.entityId;
     const responseStatus = routeDecision.blockedByDataPolicy ? 'DATA_POLICY_LOCAL_ONLY' as const : 'OK' as const;
 
     // §13 Gateway Emergency Stop — refuse AI execution immediately without reading business entities.
     if (routeDecision.blockedByEmergencyStop) {
-      return this.recordTurn(thread, question, {
+      return this.recordTurn(auth, grantId, thread, question, {
         status: 'EMERGENCY_AI_PAUSED',
         answer: 'Trợ lý AI đang tạm dừng theo chính sách Emergency AI Pause của không gian làm việc. Vui lòng liên hệ Quản trị viên để kích hoạt lại trong AI Center.',
         intent: 'abstained_emergency_pause',
@@ -331,7 +246,7 @@ export class UniversalCopilotService {
       rawQuery: question, candidates: [], expectedSynthetic: this.syntheticWorkspace, nowMs: this.clock().getTime(),
     });
     if (preCheck.status === 'POLICY_VIOLATION') {
-      return this.recordTurn(thread, question, {
+      return this.recordTurn(auth, grantId, thread, question, {
         status: responseStatus,
         answer: 'Yêu cầu chứa chỉ thị vượt phạm vi an toàn hoặc cố gắng trích xuất/tự động thực thi trái phép. Trợ lý AI từ chối xử lý để bảo vệ dữ liệu và chính sách I-03/I-09.',
         intent: 'abstained_policy_violation',
@@ -352,7 +267,7 @@ export class UniversalCopilotService {
     // Server-side entity authorization for focused Lead entity (I-09: never trust frontend entityId).
     if (activeEntityType === 'lead' && activeEntityId) {
       const skillRes = await this.skillRunner.executeSkill(auth, 'lead_qualify', { leadId: activeEntityId });
-      return this.fromSkill(thread, question, skillRes, {
+      return this.fromSkill(auth, grantId, thread, question, skillRes, {
         status: responseStatus, intent: 'lead_summary',
         blockedByDataPolicy: routeDecision.blockedByDataPolicy,
         suggestedActions: [
@@ -368,7 +283,7 @@ export class UniversalCopilotService {
         throw new DurableAgentRuntimeError('FORBIDDEN', 403, 'Viewer cannot query customer-level Copilot intelligence');
       }
       const skillRes = await this.skillRunner.executeSkill(auth, 'customer_context_assemble', { customerId: activeEntityId });
-      return this.fromSkill(thread, question, skillRes, {
+      return this.fromSkill(auth, grantId, thread, question, skillRes, {
         status: responseStatus, intent: 'customer_summary',
         blockedByDataPolicy: routeDecision.blockedByDataPolicy,
         suggestedActions: [
@@ -382,7 +297,7 @@ export class UniversalCopilotService {
     const costFollowup = /\bchi\s+phi\b/.test(folded) && !/\b(khoa|hoc|jlpt|kaiwa|san pham)\b/.test(folded);
     if (isAdsReportTopic(question) || (adsContext && costFollowup)) {
       const skillRes = await this.skillRunner.executeSkill(auth, 'report_explain', { topic: question, surfaceRoute: '/ads' });
-      return this.fromSkill(thread, question, skillRes, {
+      return this.fromSkill(auth, grantId, thread, question, skillRes, {
         status: responseStatus, intent: 'ads_marketing_summary',
         blockedByDataPolicy: routeDecision.blockedByDataPolicy,
         suggestedActions: [
@@ -395,7 +310,7 @@ export class UniversalCopilotService {
     // 2. Manager exceptions / operational health brief.
     if (/(ngoai\s+le|sla|qua\s+han\s+doi\s+ngu|van\s+hanh|manager|kill\s*switch|automation)/i.test(folded) && (auth.role === 'admin' || auth.role === 'manager')) {
       const skillRes = await this.skillRunner.executeSkill(auth, 'report_explain', { topic: question });
-      return this.fromSkill(thread, question, skillRes, {
+      return this.fromSkill(auth, grantId, thread, question, skillRes, {
         status: responseStatus, intent: 'manager_exceptions',
         blockedByDataPolicy: routeDecision.blockedByDataPolicy,
         suggestedActions: [
@@ -409,14 +324,14 @@ export class UniversalCopilotService {
     if (/(hom\s+nay|nen\s+lam\s+gi|uu\s+tien|lead\s+nao|can\s+theo\s+doi|cong\s+viec\s+qua\s+han|daily|my\s+work)/i.test(folded) || route.startsWith('/tasks')) {
       if (auth.role === 'viewer') {
         const pipeRes = await this.skillRunner.executeSkill(auth, 'report_explain', { topic: 'pipeline' });
-        return this.fromSkill(thread, question, pipeRes, {
+        return this.fromSkill(auth, grantId, thread, question, pipeRes, {
           status: responseStatus, intent: 'daily_priorities',
           blockedByDataPolicy: routeDecision.blockedByDataPolicy,
           suggestedActions: [{ label: 'Xem Báo cáo', route: '/reports', actionType: 'navigate' }],
         });
       }
       const skillRes = await this.skillRunner.executeSkill(auth, 'workitem_prioritize', { limit: 5 });
-      return this.fromSkill(thread, question, skillRes, {
+      return this.fromSkill(auth, grantId, thread, question, skillRes, {
         status: responseStatus,
         intent: /(lead\s+nao|theo\s+doi)/i.test(folded) ? 'lead_followup' : 'daily_priorities',
         blockedByDataPolicy: routeDecision.blockedByDataPolicy,
@@ -435,7 +350,7 @@ export class UniversalCopilotService {
       : kbSkill.sufficiencyStatus === 'POLICY_VIOLATION'
         ? 'abstained_policy_violation'
         : 'abstained_insufficient_evidence';
-    return this.fromSkill(thread, question, kbSkill, {
+    return this.fromSkill(auth, grantId, thread, question, kbSkill, {
       status: responseStatus, intent: kbIntent,
       blockedByDataPolicy: routeDecision.blockedByDataPolicy,
       outputValidation,
@@ -444,7 +359,9 @@ export class UniversalCopilotService {
   }
 
   private fromSkill(
-    thread: StoredThread,
+    auth: AuthContext,
+    grantId: string,
+    thread: CopilotThreadRecord,
     question: string,
     skillRes: CommercialSkillExecutionResult,
     opts: {
@@ -454,8 +371,8 @@ export class UniversalCopilotService {
       readonly suggestedActions: readonly UniversalCopilotActionSuggestion[];
       readonly outputValidation?: OutputValidationResult;
     },
-  ): UniversalCopilotResponse {
-    return this.recordTurn(thread, question, {
+  ): Promise<UniversalCopilotResponse> {
+    return this.recordTurn(auth, grantId, thread, question, {
       status: opts.status,
       answer: skillRes.summary,
       intent: opts.intent,

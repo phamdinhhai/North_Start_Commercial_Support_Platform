@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   Header,
   Headers,
@@ -242,7 +243,7 @@ export class AiCenterController {
   listCopilotThreads(@Headers() headers: Record<string, string | undefined>) {
     return this.run(headers, async (ctx) => {
       if (!this.copilot) throw new HttpException({ code: 'UNIVERSAL_COPILOT_UNAVAILABLE' }, 503);
-      return { items: this.copilot.listThreads(ctx) };
+      return { items: await this.copilot.listThreads(ctx) };
     });
   }
 
@@ -255,6 +256,37 @@ export class AiCenterController {
     return this.run(headers, async (ctx) => {
       if (!this.copilot) throw new HttpException({ code: 'UNIVERSAL_COPILOT_UNAVAILABLE' }, 503);
       return this.copilot.getThread(ctx, threadId);
+    });
+  }
+
+  @Post('copilot/threads/:threadId/archive')
+  @HttpCode(200)
+  @Header('Cache-Control', 'no-store')
+  @RouteConfig({ bodyLimit: 256 })
+  archiveCopilotThread(
+    @Headers() headers: Record<string, string | undefined>,
+    @Param('threadId') threadId: string,
+    @Body() body: unknown,
+  ) {
+    return this.run(headers, async (ctx) => {
+      if (!this.copilot) throw new HttpException({ code: 'UNIVERSAL_COPILOT_UNAVAILABLE' }, 503);
+      if (!body || typeof body !== 'object' || !('archived' in body) ||
+          typeof body.archived !== 'boolean' || Object.keys(body).length !== 1) {
+        throw new HttpException({ code: 'INPUT_INVALID' }, 400);
+      }
+      return this.copilot.archiveThread(ctx, threadId, body.archived);
+    });
+  }
+
+  @Delete('copilot/threads/:threadId')
+  @Header('Cache-Control', 'no-store')
+  deleteCopilotThread(
+    @Headers() headers: Record<string, string | undefined>,
+    @Param('threadId') threadId: string,
+  ) {
+    return this.run(headers, async (ctx) => {
+      if (!this.copilot) throw new HttpException({ code: 'UNIVERSAL_COPILOT_UNAVAILABLE' }, 503);
+      return this.copilot.deleteThread(ctx, threadId);
     });
   }
 }

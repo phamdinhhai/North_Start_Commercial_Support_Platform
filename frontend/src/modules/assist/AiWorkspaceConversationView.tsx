@@ -1,78 +1,42 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { ArrowRight, Check, ChevronDown, Copy, ExternalLink, FileSpreadsheet, MessageSquare, Plus, Search, Send, Sparkles } from 'lucide-react';
 import { Link } from 'react-router';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { AiIntelligenceBanner } from '@/design-system/pdx-primitives';
-import { northStart, useSession } from '@/providers/north-start';
-import {
-  extractArtifactTable,
-  loadCopilotState,
-  saveCopilotState,
-  type StoredCopilotReply,
-  type StoredCopilotThread,
-  type StoredCopilotTurn,
-} from './copilot-thread-store';
+import { useSession } from '@/providers/north-start';
+import { extractArtifactTable } from './copilot-thread-store';
+import { useCopilotHistory } from './use-copilot-history';
 
-const SEED_THREADS: readonly StoredCopilotThread[] = [
-  {
-    id: 'seed-ads-week',
-    title: 'Phân tích Ads tuần này',
-    contextLabel: 'Marketing',
-    route: '/ads',
-    updatedAt: '2026-12-16T09:30:00.000Z',
-    turns: [
-      {
-        question: 'So sánh Meta và TikTok Ads trong 7 ngày.',
-        askedAt: '2026-12-16T09:30:00.000Z',
-        reply: {
-          threadId: 'seed-ads-week',
-          intent: 'ads_comparison',
-          sufficiencyStatus: 'SUFFICIENT_APPROVED',
-          skillsUsed: ['ads_performance_compare'],
-          routeProvider: 'deterministic_typed_query',
-          answer: 'Tổng hợp theo truy vấn Ads đã cấp quyền trong 7 ngày gần nhất. Không suy diễn lượt chuyển đổi quảng cáo thành doanh thu kế toán.',
-          artifact: {
-            title: 'So sánh hiệu suất',
-            columns: ['Nền tảng', 'Chi phí', 'Lead được ghi nhận'],
-            rows: [
-              ['Meta', '16,5 triệu VND', '450'],
-              ['TikTok', '5,1 triệu VND', '130'],
-            ],
-          },
-          citations: [
-            { sourceId: 'ads-7d', title: 'Truy vấn Ads đã cấp quyền (10/12 – 16/12)', excerpt: 'Meta: 5 tài khoản đã nhập · TikTok: 8 tài khoản đang đối soát.', href: '/ads' },
-          ],
-          suggestedActions: [
-            { label: 'Mở báo cáo', route: '/ads', actionType: 'navigate' },
-          ],
-        },
-      },
-    ],
-  },
-];
+const scopeRoutes = {
+  Marketing: '/ads', 'Khách hàng': '/customers', 'Kho tri thức': '/knowledge', 'Vận hành': '/operations',
+} as const;
 
 /**
  * First-class W05 AI Workspace conversation & artifact surface (PDX-05).
  * Separated from AI Workforce Administration while linking directly to durable runs and proposals.
  */
-export function AiWorkspaceConversationView({
-  activeRunsCount,
-  pendingProposalsCount,
-  onOpenRuns,
-  onOpenProposals,
-}: {
+export function AiWorkspaceConversationView(props: WorkspaceProps) {
+  const { session, generation } = useSession();
+  if (!session.authenticated || !session.context) return null;
+  return <ConversationWorkspace key={generation} {...props} />;
+}
+
+interface WorkspaceProps {
   readonly activeRunsCount: number;
   readonly pendingProposalsCount: number;
   readonly onOpenRuns: () => void;
   readonly onOpenProposals: () => void;
-}) {
-  const { session } = useSession();
-  const workspaceId = session.context?.workspaceId;
-  const userId = session.context?.userId;
+}
 
-  const [threads, setThreads] = useState<readonly StoredCopilotThread[]>(SEED_THREADS);
-  const [activeId, setActiveId] = useState<string>(SEED_THREADS[0].id);
+function ConversationWorkspace({
+  activeRunsCount,
+  pendingProposalsCount,
+  onOpenRuns,
+  onOpenProposals,
+}: WorkspaceProps) {
+  const history = useCopilotHistory(true);
+  const { threads, active: activeThread } = history;
   const [search, setSearch] = useState('');
   const [prompt, setPrompt] = useState('');
   const [contextScope, setContextScope] = useState<'Marketing' | 'Khách hàng' | 'Kho tri thức' | 'Vận hành'>('Marketing');
@@ -89,76 +53,28 @@ export function AiWorkspaceConversationView({
     }).catch(() => undefined);
   }
 
-  useEffect(() => {
-    const saved = loadCopilotState(workspaceId, userId);
-    if (saved.threads.length > 0) {
-      setThreads(saved.threads);
-      setActiveId(saved.activeThreadId ?? saved.threads[0].id);
-    }
-  }, [workspaceId, userId]);
-
   const visibleThreads = useMemo(() => {
     const q = search.trim().toLowerCase();
     if (!q) return threads;
     return threads.filter((t) => t.title.toLowerCase().includes(q) || t.contextLabel.toLowerCase().includes(q));
   }, [threads, search]);
 
-  const activeThread = threads.find((t) => t.id === activeId) ?? visibleThreads[0] ?? null;
-
   function createNewThread() {
-    const id = `thread-${Date.now()}`;
-    const blank: StoredCopilotThread = {
-      id,
-      title: `Cuộc trò chuyện mới (${contextScope})`,
-      contextLabel: contextScope,
-      route: '/ai-center',
-      updatedAt: new Date().toISOString(),
-      turns: [],
-    };
-    const next = [blank, ...threads];
-    setThreads(next);
-    setActiveId(id);
+    history.clear();
     setPrompt('');
     setError('');
   }
 
   async function submitPrompt() {
     const trimmed = prompt.trim();
-    if (!trimmed || busy) return;
+    if (!trimmed || busy || history.loading || activeThread?.archived) return;
     setBusy(true);
     setError('');
     try {
-      const res = await northStart.request<StoredCopilotReply>('/v1/ai-center/copilot/ask', {
-        method: 'POST',
-        body: JSON.stringify({ question: trimmed, route: '/ai-center', threadId: activeThread?.id }),
-        redirectOnForbidden: false,
-      });
-      const turn: StoredCopilotTurn = { question: trimmed, reply: res, askedAt: new Date().toISOString() };
-      const targetId = activeThread?.id ?? res.threadId ?? `thread-${Date.now()}`;
-      const existing = threads.find((t) => t.id === targetId);
-      const updated: StoredCopilotThread = existing
-        ? {
-            ...existing,
-            title: existing.turns.length === 0 ? (trimmed.length > 44 ? `${trimmed.slice(0, 44)}…` : trimmed) : existing.title,
-            contextLabel: contextScope,
-            updatedAt: turn.askedAt,
-            turns: [...existing.turns, turn],
-          }
-        : {
-            id: targetId,
-            title: trimmed.length > 44 ? `${trimmed.slice(0, 44)}…` : trimmed,
-            contextLabel: contextScope,
-            route: '/ai-center',
-            updatedAt: turn.askedAt,
-            turns: [turn],
-          };
-      const nextThreads = [updated, ...threads.filter((t) => t.id !== targetId)];
-      setThreads(nextThreads);
-      setActiveId(targetId);
-      saveCopilotState(workspaceId, userId, { activeThreadId: targetId, panelOpen: false, threads: nextThreads });
+      await history.submit(trimmed, activeThread?.route ?? scopeRoutes[contextScope]);
       setPrompt('');
-    } catch (cause: any) {
-      setError(cause?.message || 'Không thể gửi yêu cầu tới Trợ lý AI.');
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Không thể gửi yêu cầu tới Trợ lý AI.');
     } finally {
       setBusy(false);
     }
@@ -217,7 +133,8 @@ export function AiWorkspaceConversationView({
                 <li key={t.id}>
                   <button
                     type="button"
-                    onClick={() => { setActiveId(t.id); setMobileRailOpen(false); }}
+                    disabled={busy || history.loading}
+                    onClick={() => { void history.select(t.id); setMobileRailOpen(false); }}
                     className={`w-full rounded-lg border px-3 py-2 text-left transition-colors ${
                       selected
                         ? 'border-[#2457D6]/35 bg-[#EEF4FF] text-[#17233B]'
@@ -226,7 +143,7 @@ export function AiWorkspaceConversationView({
                   >
                     <p className="truncate text-xs font-semibold text-[#17233B]">{t.title}</p>
                     <p className="mt-0.5 text-[11px] text-muted-foreground">
-                      {t.turns.length} lượt · {t.contextLabel}
+                      {t.turnCount} lượt · {t.contextLabel}{t.archived ? ' · Đã lưu trữ' : ''}
                     </p>
                   </button>
                 </li>
@@ -271,7 +188,8 @@ export function AiWorkspaceConversationView({
                 <button
                   key={scope}
                   type="button"
-                  onClick={() => setContextScope(scope)}
+                  disabled={busy || history.loading}
+                  onClick={() => { setContextScope(scope); createNewThread(); }}
                   className={`rounded-md px-2 py-1 text-[11px] transition-colors ${
                     contextScope === scope ? 'bg-[#17233B] text-white' : 'bg-muted/50 text-muted-foreground hover:text-foreground'
                   }`}
@@ -282,7 +200,20 @@ export function AiWorkspaceConversationView({
             </div>
           </div>
 
-          {error && <p role="alert" className="rounded-lg bg-rose-50 p-3 text-xs text-rose-800">{error}</p>}
+          {history.loading && <p role="status" className="text-sm">Đang tải cuộc trò chuyện…</p>}
+          {(error || history.error) && <p role="alert" className="rounded-lg bg-rose-50 p-3 text-xs text-rose-800">{error || history.error}</p>}
+          {activeThread && <div className="flex flex-wrap gap-2">
+            <Button type="button" size="sm" variant="outline" disabled={busy || history.loading}
+              onClick={() => void history.updateActive(activeThread.archived ? 'restore' : 'archive')}>
+              {activeThread.archived ? 'Khôi phục cuộc trò chuyện' : 'Lưu trữ cuộc trò chuyện'}
+            </Button>
+            <Button type="button" size="sm" variant="outline" disabled={busy || history.loading}
+              onClick={() => {
+                if (window.confirm('Xóa cuộc trò chuyện này?')) void history.updateActive('delete');
+              }}>
+              Xóa cuộc trò chuyện
+            </Button>
+          </div>}
 
           {!activeThread || activeThread.turns.length === 0 ? (
             <div className="grid min-h-56 place-items-center text-center">
@@ -402,14 +333,14 @@ export function AiWorkspaceConversationView({
             onChange={(e) => setPrompt(e.target.value)}
             placeholder="Hỏi tiếp hoặc yêu cầu thực hiện một công việc thương mại…"
             aria-label="Nhập yêu cầu cho AI Workspace"
-            disabled={busy}
+            disabled={busy || history.loading}
             className="w-full rounded-lg border border-border bg-background px-3.5 py-2.5 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
           />
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="text-[11px] text-muted-foreground">
-              Ngữ cảnh đang gắn: <strong>{contextScope}</strong> · Chỉ đọc & đề xuất (I-03)
+              Ngữ cảnh đang gắn: <strong>{activeThread?.contextLabel ?? contextScope}</strong> · Chỉ đọc & đề xuất (I-03)
             </span>
-            <Button type="submit" size="sm" disabled={busy || prompt.trim().length < 2} className="h-9 px-4 text-xs">
+            <Button type="submit" size="sm" disabled={busy || history.loading || activeThread?.archived || prompt.trim().length < 2} className="h-9 px-4 text-xs">
               <Send className="mr-1.5 size-3.5" aria-hidden="true" />
               {busy ? 'Đang xử lý…' : 'Gửi yêu cầu'}
             </Button>

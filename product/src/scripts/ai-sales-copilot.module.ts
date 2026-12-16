@@ -9,6 +9,8 @@ import { CommercialSemanticLayerService } from '../application/assist/commercial
 import { CommercialSkillRunnerService } from '../application/assist/commercial-skill-runner.service';
 import { DurableAgentRuntimeService } from '../application/assist/durable-agent-runtime.service';
 import { UniversalCopilotService } from '../application/assist/universal-copilot.service';
+import { PgCopilotThreadStore } from '../infra/assist/pg-copilot-thread.store';
+import { resolveAuthMode } from '../ports/auth-mode';
 import { WorkflowAutomationService } from '../application/automation/workflow-automation.service';
 import { NativeCrmService } from '../application/crm/native-crm.service';
 import { KnowledgeService } from '../application/knowledge/knowledge.service';
@@ -297,6 +299,7 @@ import { WorkflowAutomationModule } from './workflow-automation.module';
         CommercialSemanticLayerService,
         CommercialSkillRunnerService,
         SYNTHETIC_PILOT_MODE,
+        PostgresService,
       ],
       useFactory: (
         pilotStore: PilotLoopStore,
@@ -309,6 +312,7 @@ import { WorkflowAutomationModule } from './workflow-automation.module';
         semanticLayer: CommercialSemanticLayerService,
         skillRunner: CommercialSkillRunnerService,
         syntheticWorkspace: boolean,
+        db: PostgresService,
       ) =>
         new UniversalCopilotService({
           pilotStore,
@@ -321,6 +325,9 @@ import { WorkflowAutomationModule } from './workflow-automation.module';
           semanticLayer,
           skillRunner,
           syntheticWorkspace,
+          ...(resolvePilotStoreMode() === 'postgres' && resolveAuthMode() === 'oidc'
+            ? { threadStore: new PgCopilotThreadStore(db) }
+            : {}),
         }),
     },
   ],

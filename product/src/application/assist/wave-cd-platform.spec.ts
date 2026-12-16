@@ -140,7 +140,7 @@ describe('Wave C-D Platform Packages 1..4', () => {
       const reply = await copilot.ask(ADMIN, { question, threadId: first.threadId });
       expect(reply.turnNumber).toBe(i);
     }
-    expect(copilot.getThread(ADMIN, first.threadId).turns.map(t => t.turnNumber)).toEqual(
+    expect((await copilot.getThread(ADMIN, first.threadId)).turns.map(t => t.turnNumber)).toEqual(
       Array.from({ length: 20 }, (_, i) => i + 3),
     );
   });
@@ -269,12 +269,12 @@ describe('Wave C-D Platform Packages 1..4', () => {
     expect(turn2.threadId).toBe(turn1.threadId);
     expect(turn2.turnNumber).toBe(2);
     expect(turn2.intent).toBe('knowledge_policy');
-    expect(copilot.listThreads(SALES_A)).toHaveLength(1);
-    expect(copilot.getThread(SALES_A, turn1.threadId).turns).toHaveLength(2);
+    expect(await copilot.listThreads(SALES_A)).toHaveLength(1);
+    expect((await copilot.getThread(SALES_A, turn1.threadId)).turns).toHaveLength(2);
 
     // Prevent cross-user (403) and cross-tenant (404) thread hijacking
-    expect(() => copilot.getThread(SALES_B, turn1.threadId)).toThrowError(expect.objectContaining({ code: 'FORBIDDEN', status: 403 }));
-    expect(() => copilot.getThread(FOREIGN_ADMIN, turn1.threadId)).toThrowError(expect.objectContaining({ code: 'NOT_FOUND', status: 404 }));
+    await expect(copilot.getThread(SALES_B, turn1.threadId)).rejects.toMatchObject({ code: 'NOT_FOUND', status: 404 });
+    await expect(copilot.getThread(FOREIGN_ADMIN, turn1.threadId)).rejects.toMatchObject({ code: 'NOT_FOUND', status: 404 });
 
     // Server-side entity authorization for lead entityId
     await expect(copilot.ask(SALES_B, { question: 'Tóm tắt lead này', entityType: 'lead', entityId: leadAId })).rejects.toMatchObject({ code: 'LEAD_ACCESS_DENIED', status: 403 });
@@ -315,7 +315,7 @@ describe('Wave C-D Platform Packages 1..4', () => {
     expect(threadDetail.json().turns).toHaveLength(2);
 
     const hijackRes = await app.inject({ method: 'GET', url: `/v1/ai-center/copilot/threads/${turn1.threadId}`, headers: { authorization: 'salesB' } });
-    expect(hijackRes.statusCode).toBe(403);
+    expect(hijackRes.statusCode).toBe(404);
 
     const running = await runtimeStore.createRun({
       workspaceId: ADMIN.workspaceId, agentId: 'AG-03_MANAGER_OPS_COPILOT', agentVersion: '1.0',

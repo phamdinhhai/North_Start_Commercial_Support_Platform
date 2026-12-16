@@ -24,9 +24,10 @@ test('PDX-05 Copilot side panel is non-blocking, persists turns by workspace+use
   const workspace = read('modules/assist/AiWorkspaceConversationView.tsx');
   assert.doesNotMatch(drawer, /bg-black\/30|aria-modal="true"/, 'Copilot panel must not block main workspace with a dimmed modal backdrop');
   assert.match(drawer, /data-testid="copilot-context-chip"/);
-  assert.match(drawer, /loadCopilotState/);
-  assert.match(drawer, /saveCopilotState/);
-  assert.match(store, /\$\{KEY_PREFIX\}\$\{ws\}:\$\{uid\}/, 'Copilot persistence must be strictly scoped by workspaceId + userId');
+  assert.match(drawer, /useCopilotHistory/);
+  assert.match(workspace, /useCopilotHistory/);
+  assert.match(store, /\/v1\/ai-center\/copilot\/threads/);
+  assert.doesNotMatch(store, /storage\.(getItem|setItem)/, 'Protected answers must stay out of browser persistence');
   assert.match(workspace, /data-testid="ai-workspace-main"/);
   assert.match(workspace, /Evidence & giới hạn/);
 });
@@ -59,7 +60,6 @@ test('PDX-02..09 upgraded modules stay under 500 lines and close GR03 UI/UX regr
   assert.match(read('design-system/EnterpriseDataGrid.tsx'), /aria-sort/);
   assert.match(read('modules/crm/Customer360RecordWorkspace.tsx'), /data-testid="customer-360-workspace"/);
   assert.match(read('modules/crm/PipelineDealListGrid.tsx'), /EnterpriseDataGrid/);
-  assert.match(read('modules/assist/copilot-thread-store.ts'), /INTERIM_SESSION_COPILOT_STORE/);
   assert.match(read('modules/assist/AiWorkspaceConversationView.tsx'), /data-testid="ai-workspace-mobile-bar"/);
   assert.match(read('styles.css'), /prefers-reduced-motion:\s*reduce/);
 });

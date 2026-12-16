@@ -5,16 +5,9 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { AiIntelligenceBanner } from '@/design-system/pdx-primitives';
-import { northStart, roleLabel, useSession } from '@/providers/north-start';
-import {
-  extractArtifactTable,
-  loadCopilotState,
-  resolveRouteContextLabel,
-  saveCopilotState,
-  type StoredCopilotReply,
-  type StoredCopilotThread,
-  type StoredCopilotTurn,
-} from './copilot-thread-store';
+import { roleLabel, useSession } from '@/providers/north-start';
+import { extractArtifactTable, resolveRouteContextLabel } from './copilot-thread-store';
+import { useCopilotHistory } from './use-copilot-history';
 
 const QUICK_PROMPTS: readonly string[] = [
   'Hôm nay tôi nên làm gì?',
@@ -58,20 +51,23 @@ function summarizeArtifact(artifact?: Readonly<Record<string, unknown>>): string
  * strictly scoped to workspaceId + userId (fixes GR03-J22 reload loss).
  */
 export function UniversalCopilotTrigger() {
-  const { session } = useSession();
-  const { pathname } = useLocation();
-  const workspaceId = session.context?.workspaceId;
-  const userId = session.context?.userId;
-  const contextLabel = resolveRouteContextLabel(pathname);
+  const { session, generation } = useSession();
+  if (!session.authenticated || !session.context) return null;
+  return <CopilotDrawer key={generation} role={session.context.role} />;
+}
 
+function CopilotDrawer({ role }: { readonly role: string }) {
+  const { pathname } = useLocation();
   const [open, setOpen] = useState(false);
+  const history = useCopilotHistory(open);
+  const activeThreadId = history.active?.id ?? null;
+  const turns = history.active?.turns ?? [];
+  const contextLabel = history.active?.contextLabel ?? resolveRouteContextLabel(pathname);
   const [expanded, setExpanded] = useState(false);
   const [question, setQuestion] = useState('');
   const [lastFailedQuestion, setLastFailedQuestion] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const [threads, setThreads] = useState<readonly StoredCopilotThread[]>([]);
-  const [activeThreadId, setActiveThreadId] = useState<string | null>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
@@ -80,82 +76,33 @@ export function UniversalCopilotTrigger() {
     setTimeout(() => inputRef.current?.focus(), 20);
     function onKeyDown(e: KeyboardEvent) {
       if (e.key === 'Escape') {
-        syncPersist(threads, activeThreadId, false);
+        setOpen(false);
         setTimeout(() => triggerRef.current?.focus(), 20);
       }
     }
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [open, threads, activeThreadId]);
-
-  useEffect(() => {
-    if (!session.authenticated || !workspaceId || !userId) {
-      setThreads([]);
-      setActiveThreadId(null);
-      setOpen(false);
-      return;
-    }
-    const restored = loadCopilotState(workspaceId, userId);
-    setThreads(restored.threads);
-    setActiveThreadId(restored.activeThreadId);
-    setOpen(restored.panelOpen);
-  }, [session.authenticated, workspaceId, userId]);
-
-  const activeThread = threads.find((t) => t.id === activeThreadId) ?? null;
-  const turns: readonly StoredCopilotTurn[] = activeThread?.turns ?? [];
-
-  function syncPersist(nextThreads: readonly StoredCopilotThread[], nextActiveId: string | null, nextOpen: boolean) {
-    setThreads(nextThreads);
-    setActiveThreadId(nextActiveId);
-    setOpen(nextOpen);
-    saveCopilotState(workspaceId, userId, {
-      activeThreadId: nextActiveId,
-      panelOpen: nextOpen,
-      threads: nextThreads,
-    });
-  }
-
-  if (!session.authenticated) return null;
+  }, [open]);
 
   function resetThread() {
     setError('');
     setQuestion('');
-    syncPersist(threads, null, true);
+    setLastFailedQuestion('');
+    history.clear();
   }
 
   async function askCopilot(promptText: string) {
     const trimmed = promptText.trim();
-    if (!trimmed || busy) return;
+    if (!trimmed || busy || history.loading) return;
     setBusy(true);
     setError('');
     try {
-      const payload: Record<string, unknown> = { question: trimmed, route: pathname };
-      if (activeThreadId) payload.threadId = activeThreadId;
-      const res = await northStart.request<StoredCopilotReply>('/v1/ai-center/copilot/ask', {
-        method: 'POST',
-        body: JSON.stringify(payload),
-        redirectOnForbidden: false,
-      });
-      const resolvedId = res.threadId || activeThreadId || `local-thread-${Date.now()}`;
-      const newTurn: StoredCopilotTurn = { question: trimmed, reply: res, askedAt: new Date().toISOString() };
-      const existing = threads.find((t) => t.id === resolvedId);
-      const updatedThread: StoredCopilotThread = existing
-        ? { ...existing, updatedAt: newTurn.askedAt, contextLabel, route: pathname, turns: [...existing.turns, newTurn] }
-        : {
-            id: resolvedId,
-            title: trimmed.length > 42 ? `${trimmed.slice(0, 42)}…` : trimmed,
-            contextLabel,
-            route: pathname,
-            updatedAt: newTurn.askedAt,
-            turns: [newTurn],
-          };
-      const nextThreads = [updatedThread, ...threads.filter((t) => t.id !== resolvedId)];
-      syncPersist(nextThreads, resolvedId, true);
+      await history.submit(trimmed, history.active?.route ?? pathname);
       setQuestion('');
       setLastFailedQuestion('');
-    } catch (cause: any) {
+    } catch (cause) {
       setLastFailedQuestion(trimmed);
-      setError(cause?.message || 'Không thể kết nối Trợ lý AI.');
+      setError(cause instanceof Error ? cause.message : 'Không thể kết nối Trợ lý AI.');
     } finally {
       setBusy(false);
     }
@@ -168,7 +115,7 @@ export function UniversalCopilotTrigger() {
         type="button"
         size="sm"
         variant={open ? 'default' : 'outline'}
-        onClick={() => syncPersist(threads, activeThreadId, !open)}
+        onClick={() => setOpen(!open)}
         aria-label="Trợ lý AI"
         aria-expanded={open}
         data-testid="universal-copilot-trigger"
@@ -204,7 +151,7 @@ export function UniversalCopilotTrigger() {
                   Ngữ cảnh: {contextLabel}
                 </span>
                 <span className="rounded-md bg-muted px-2 py-0.5 text-[11px] text-muted-foreground">
-                  {roleLabel(session.context?.role)} · Chỉ đọc
+                  {roleLabel(role)} · Chỉ đọc
                 </span>
               </div>
             </div>
@@ -247,7 +194,7 @@ export function UniversalCopilotTrigger() {
                 variant="ghost"
                 className="size-7"
                 aria-label="Đóng Trợ lý AI"
-                onClick={() => syncPersist(threads, activeThreadId, false)}
+                onClick={() => setOpen(false)}
               >
                 <X className="size-4" aria-hidden="true" />
               </Button>
@@ -272,9 +219,9 @@ export function UniversalCopilotTrigger() {
               </div>
             </div>
 
-            {error && (
+            {(error || history.error) && (
               <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-rose-200 bg-rose-50 p-2.5 text-rose-900" data-testid="universal-copilot-error">
-                <span>{error}</span>
+                <span>{error || history.error}</span>
                 {lastFailedQuestion && (
                   <Button
                     type="button"
@@ -397,7 +344,7 @@ export function UniversalCopilotTrigger() {
               className="h-9 text-xs"
               data-testid="universal-copilot-input"
             />
-            <Button type="submit" size="sm" aria-label="Gửi câu hỏi" disabled={busy || question.trim().length < 2} data-testid="universal-copilot-send">
+            <Button type="submit" size="sm" aria-label="Gửi câu hỏi" disabled={busy || history.loading || question.trim().length < 2} data-testid="universal-copilot-send">
               <Send className="size-3.5" aria-hidden="true" />
             </Button>
           </form>

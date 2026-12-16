@@ -1,22 +1,4 @@
-/**
- * INTERIM client-side Copilot thread continuity cache (PDX-05 / GR03-J22).
- *
- * GOVERNANCE CLASSIFICATION:
- * This sessionStorage implementation is an INTERIM UX improvement so turns are not lost
- * during ordinary navigation or browser reload. It is NOT durable server-side conversation history.
- * Durable cross-device / multi-session persistence requires Main Agent's backend thread API
- * (`/v1/ai-center/copilot/threads`), which plugs cleanly into `CopilotThreadStorageAdapter` below.
- *
- * Stores ONLY non-secret conversation UI state keyed strictly by `workspaceId + userId`.
- */
-
-export type CopilotPersistenceKind = 'interim_session_storage' | 'server_durable_api';
-
-export interface CopilotThreadStorageAdapter {
-  readonly kind: CopilotPersistenceKind;
-  load(workspaceId?: string, userId?: string): PersistedCopilotState | Promise<PersistedCopilotState>;
-  save(workspaceId: string | undefined, userId: string | undefined, next: PersistedCopilotState): void | Promise<void>;
-}
+import { northStart } from '@/providers/north-start';
 
 export interface StoredCopilotCitation {
   readonly sourceId: string;
@@ -67,23 +49,8 @@ export interface StoredCopilotThread {
   readonly route: string;
   readonly updatedAt: string;
   readonly turns: readonly StoredCopilotTurn[];
-}
-
-interface PersistedCopilotState {
-  readonly activeThreadId: string | null;
-  readonly panelOpen: boolean;
-  readonly threads: readonly StoredCopilotThread[];
-}
-
-const KEY_PREFIX = 'ns.pdx.copilot.v1:';
-const MAX_THREADS = 12;
-const MAX_TURNS_PER_THREAD = 20;
-
-function storageKey(workspaceId?: string, userId?: string): string | null {
-  const ws = (workspaceId ?? '').trim();
-  const uid = (userId ?? '').trim();
-  if (!ws || !uid) return null;
-  return `${KEY_PREFIX}${ws}:${uid}`;
+  readonly turnCount: number;
+  readonly archived?: boolean;
 }
 
 export function resolveRouteContextLabel(pathname: string): string {
@@ -101,52 +68,73 @@ export function resolveRouteContextLabel(pathname: string): string {
   return 'Tổng quan';
 }
 
-export function loadCopilotState(workspaceId?: string, userId?: string): PersistedCopilotState {
-  const empty: PersistedCopilotState = { activeThreadId: null, panelOpen: false, threads: [] };
-  const key = storageKey(workspaceId, userId);
-  if (!key || typeof window === 'undefined') return empty;
-  try {
-    const raw = window.sessionStorage.getItem(key);
-    if (!raw) return empty;
-    const parsed = JSON.parse(raw) as Partial<PersistedCopilotState>;
-    const threads = Array.isArray(parsed.threads) ? parsed.threads.slice(0, MAX_THREADS) : [];
-    return {
-      activeThreadId: typeof parsed.activeThreadId === 'string' ? parsed.activeThreadId : threads[0]?.id ?? null,
-      panelOpen: Boolean(parsed.panelOpen),
-      threads,
-    };
-  } catch {
-    return empty;
-  }
+interface ApiThread {
+  readonly threadId: string;
+  readonly route: string;
+  readonly title: string;
+  readonly updatedAt: string;
+  readonly turnCount: number;
+  readonly archived: boolean;
 }
 
-export function saveCopilotState(
-  workspaceId: string | undefined,
-  userId: string | undefined,
-  next: PersistedCopilotState,
-): void {
-  const key = storageKey(workspaceId, userId);
-  if (!key || typeof window === 'undefined') return;
-  try {
-    const bounded: PersistedCopilotState = {
-      activeThreadId: next.activeThreadId,
-      panelOpen: next.panelOpen,
-      threads: next.threads.slice(0, MAX_THREADS).map((t) => ({
-        ...t,
-        turns: t.turns.slice(-MAX_TURNS_PER_THREAD),
-      })),
-    };
-    window.sessionStorage.setItem(key, JSON.stringify(bounded));
-  } catch {
-    // Ignore storage quota/privacy mode failures safely.
-  }
-}
-
-export const INTERIM_SESSION_COPILOT_STORE: CopilotThreadStorageAdapter = {
-  kind: 'interim_session_storage',
-  load: loadCopilotState,
-  save: saveCopilotState,
+type ApiThreadDetail = ApiThread & {
+  readonly turns: ReadonlyArray<StoredCopilotReply & {
+    readonly question: string;
+    readonly createdAt: string;
+  }>;
 };
+
+const endpoint = '/v1/ai-center/copilot/threads';
+const scoped = { redirectOnForbidden: false } as const;
+
+function mapThread(thread: ApiThread): StoredCopilotThread {
+  return { ...thread, id: thread.threadId, contextLabel: resolveRouteContextLabel(thread.route), turns: [] };
+}
+
+/** Remove the old client snapshots without reading or uploading their contents. */
+export function clearInterimCopilotCache(): void {
+  try {
+    const storage = window.sessionStorage;
+    for (let i = storage.length - 1; i >= 0; i--) {
+      const key = storage.key(i);
+      if (key?.startsWith('ns.pdx.copilot.v1:')) storage.removeItem(key);
+    }
+  } catch {
+    // Browser storage may be blocked.
+  }
+}
+
+export async function listCopilotThreads(): Promise<StoredCopilotThread[]> {
+  const { items } = await northStart.request<{ items: ApiThread[] }>(endpoint, scoped);
+  return items.map(mapThread);
+}
+
+export async function getCopilotThread(id: string): Promise<StoredCopilotThread> {
+  const detail = await northStart.request<ApiThreadDetail>(`${endpoint}/${encodeURIComponent(id)}`, scoped);
+  return { ...mapThread(detail), turns: detail.turns.map(turn => ({
+    question: turn.question, askedAt: turn.createdAt, reply: turn,
+  })) };
+}
+
+export async function archiveCopilotThread(id: string, archived: boolean): Promise<void> {
+  await northStart.request(`${endpoint}/${encodeURIComponent(id)}/archive`, {
+    ...scoped, method: 'POST', body: JSON.stringify({ archived }),
+  });
+}
+
+export async function deleteCopilotThread(id: string): Promise<void> {
+  await northStart.request(`${endpoint}/${encodeURIComponent(id)}`, { ...scoped, method: 'DELETE' });
+}
+
+export async function submitCopilotTurn(
+  question: string, route: string, threadId?: string,
+): Promise<{ id: string; turn: StoredCopilotTurn }> {
+  const reply = await northStart.request<StoredCopilotReply>('/v1/ai-center/copilot/ask', {
+    ...scoped, method: 'POST', body: JSON.stringify({ question, route, threadId }),
+  });
+  if (!reply.threadId) throw new Error('Phản hồi thiếu cuộc trò chuyện.');
+  return { id: reply.threadId, turn: { question, reply, askedAt: new Date().toISOString() } };
+}
 
 export function extractArtifactTable(artifact?: Readonly<Record<string, unknown>>): {
   readonly title?: string;
