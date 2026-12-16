@@ -206,7 +206,7 @@ function Editor({ document, isSyntheticMode, onSaved, onCancel }: {
         </label>
       </div>
 
-      <DisclosureSection title="Tùy chọn hiệu lực" summary="Không bắt buộc">
+      <DisclosureSection title="Tùy chọn hiệu lực & mã tham chiếu" summary="Không bắt buộc">
         <div className="space-y-3">
           {!isSyntheticMode && (
             <div className="grid gap-3 sm:grid-cols-2">

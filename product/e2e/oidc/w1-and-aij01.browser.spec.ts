@@ -74,15 +74,15 @@ test("H0 UI-only Chromium/PG acceptance: AIJ-01 (KB draft->approve->Copilot->cor
 
     // Draft document MUST NOT surface in search before explicit approval
     await admin.page.getByRole("searchbox").fill("AlphaCrmPolicy2026");
-    await admin.page.getByRole("button", { name: "Tìm", exact: true }).click();
+    await admin.page.getByRole("button", { name: "Tìm kiếm", exact: true }).click();
     await expect(admin.page.getByText("Kết quả tìm kiếm (0)", { exact: true })).toBeVisible();
 
     // Admin explicitly approves KB document -> now searchable
     await admin.page.getByTestId("approve-knowledge-doc").click();
     await expect(admin.page.getByText(/Đã phê duyệt tài liệu tri thức/i)).toBeVisible();
     await admin.page.getByRole("searchbox").fill("AlphaCrmPolicy2026");
-    await admin.page.getByRole("button", { name: "Tìm", exact: true }).click();
-    await expect(admin.page.getByRole("link", { name: /Chính sách gói Tư vấn CRM Doanh nghiệp · v1\b/i })).toBeVisible();
+    await admin.page.getByRole("button", { name: "Tìm kiếm", exact: true }).click();
+    await expect(admin.page.getByRole("link", { name: /Chính sách gói Tư vấn CRM Doanh nghiệp · Phiên bản 1\b/i })).toBeVisible();
 
     // H1 AG-09 Knowledge Steward Agent UI verification
     await admin.page.getByText("Kiểm soát chất lượng Kho tri thức (AI Steward)", { exact: true }).click();

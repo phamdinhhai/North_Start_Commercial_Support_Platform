@@ -288,6 +288,11 @@ export function NativeConversationPanel() {
                         {leadName && leadName !== item.conversationId && <p className="truncate text-[11px] font-medium text-[#2457D6]">{leadName}</p>}
                         <p className="mt-0.5 line-clamp-1 text-xs text-muted-foreground">{preview}</p>
                         <p className="mt-1 text-[11px] text-muted-foreground">{providerShortLabel(item.provider)} · {item.messages?.[item.messages.length - 1]?.observedAt?.slice(11, 16) || 'Đã đồng bộ'}</p>
+                        {item.messageHistoryTruncated && (
+                          <p className="mt-1 text-[11px] font-medium text-amber-800">
+                            Giới hạn {item.messageHistoryLimit ?? item.messages.length} tin gần nhất · completeness vẫn UNKNOWN
+                          </p>
+                        )}
                       </button>
                       {(item.associatedLeads?.length ?? 0) > 0 && (
                         <div className="mt-1.5 flex flex-wrap gap-1 border-t border-border/50 pt-1.5">
