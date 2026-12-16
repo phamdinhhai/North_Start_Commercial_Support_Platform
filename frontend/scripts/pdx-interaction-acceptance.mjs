@@ -13,7 +13,7 @@ import { createRequire } from 'node:module';
 const frontendDir = path.resolve(import.meta.dirname, '..');
 const repoRoot = path.resolve(frontendDir, '..');
 const distDir = path.join(frontendDir, 'dist');
-const outRoot = path.join(repoRoot, 'docs/reports/pdx-2026-12-16/PDX-VISION-EVIDENCE');
+const outRoot = process.env.PDX_INTERACTION_EVIDENCE_DIR ? path.resolve(process.env.PDX_INTERACTION_EVIDENCE_DIR) : path.join(repoRoot, 'docs/reports/pdx-2026-12-16/PDX-VISION-EVIDENCE');
 const stepsDir = path.join(outRoot, 'interactions');
 fs.mkdirSync(stepsDir, { recursive: true });
 fs.mkdirSync(path.join(outRoot, 'videos'), { recursive: true });
@@ -48,6 +48,10 @@ const MIME = {
 function createInteractiveFixtureServer() {
   const nowIso = '2026-12-16T10:15:00.000Z';
   let copilotCalls = 0;
+  const fixtureThread = {
+    threadId: '00000000-0000-4000-8000-000000000504', title: 'Đối chiếu quảng cáo',
+    route: '/ads', updatedAt: nowIso, turnCount: 0, archived: false, turns: [],
+  };
 
   const leads = [
     { id: 'lead-001', leadId: 'lead-001', displayName: 'Nguyễn Minh Anh', status: 'new', ownerUserId: 'user-sales-a', version: 2, isSynthetic: true, currentContext: 'Quan tâm khóa Kaiwa giao tiếp đi làm (N4)', sourceChannel: 'meta_ads', nextActionAt: '2026-12-16T14:00:00.000Z' },
@@ -154,14 +158,21 @@ function createInteractiveFixtureServer() {
       }
       if (p === '/v1/revenue/orders') return send(200, { items: [{ id: 'ord-1', orderModel: 'itemized_w1', orderStatus: 'confirmed', grossAmountMinor: 4800000, currency: 'VND', verifiedRevenueStatus: 'UNKNOWN', lineItems: [] }] });
       if (p === '/v1/revenue/quotes') return send(200, { items: [{ id: 'q-1', quoteNumber: 'BG-2026-014', versionNo: 1, status: 'accepted', totalMinor: 8900000, currency: 'VND', validUntil: '2026-12-30T23:59:59.000Z' }] });
+      if (p === '/v1/ai-center/copilot/threads') {
+        const { turns, ...summary } = fixtureThread;
+        return send(200, { items: turns.length ? [summary] : [] });
+      }
+      if (p === `/v1/ai-center/copilot/threads/${fixtureThread.threadId}`) {
+        return fixtureThread.turns.length ? send(200, fixtureThread) : send(404, { code: 'NOT_FOUND' });
+      }
       if (p === '/v1/ai-center/copilot/ask' && req.method === 'POST') {
         copilotCalls += 1;
         // Inject deterministic transient 503 on call #1 to verify honest error + Retry recovery!
         if (copilotCalls === 1) {
           return send(503, { code: 'COPILOT_TEMP_UNAVAILABLE', message: 'Dịch vụ Trợ lý AI tạm bận (503). Vui lòng thử lại.' });
         }
-        return send(200, {
-          status: 'ok', threadId: 'thread-interact-1', turnNumber: copilotCalls - 1,
+        const reply = {
+          status: 'OK', threadId: fixtureThread.threadId, turnNumber: copilotCalls - 1,
           intent: 'ads_comparison', sufficiencyStatus: 'SUFFICIENT_APPROVED',
           skillsUsed: ['ads_performance_compare'], routeProvider: 'deterministic_typed_query',
           answer: 'Khôi phục thành công sau lỗi 503: Meta Ads đạt 450 Lead (16,5 triệu VND) và TikTok Ads đạt 130 Lead (5,1 triệu VND).',
@@ -169,7 +180,10 @@ function createInteractiveFixtureServer() {
           artifact: { title: 'So sánh hiệu suất 7 ngày', columns: ['Nền tảng', 'Chi phí', 'Lead'], rows: [['Meta Ads', '16,5 triệu', '450'], ['TikTok Ads', '5,1 triệu', '130']] },
           citations: [{ sourceId: 'ads-src', title: 'Báo cáo Ads đồng bộ (10/12 – 16/12)', excerpt: 'Dữ liệu chỉ đọc theo quyền truy cập.', href: '/ads' }],
           suggestedActions: [{ label: 'Mở báo cáo Marketing', route: '/ads', actionType: 'navigate' }],
-        });
+        };
+        fixtureThread.turns.push({ ...reply, question: 'So sánh Meta và TikTok Ads', createdAt: nowIso });
+        fixtureThread.turnCount = fixtureThread.turns.length;
+        return send(200, reply);
       }
       if (p === '/v1/source-integrations/conversations') {
         return send(200, {
@@ -228,7 +242,7 @@ async function run() {
     nodeVersion: process.version,
     browserVersion: browser.version(),
     fixtureMode: 'synthetic_isolated_loopback',
-    copilotPersistenceKind: 'interim_session_storage',
+    copilotPersistenceKind: 'synthetic_history_api_fixture',
   };
 
   const results = [];
@@ -291,7 +305,7 @@ async function run() {
     const peekClosed = (await page.locator('[data-testid="lead-quick-preview-drawer"]').count()) === 0;
     results.push({ id: 'J-LEAD-PEEK', title: 'Lead Grid Stage Strip + Pancake/Attio Side Peek Drawer + Escape Close', passed: peekClosed, screenshots: ['interactions/J3-01-lead-side-peek-drawer__1366x768.png'] });
 
-    // --- Journey 4: Copilot 503 Error -> Retry Recovery + Interim Reload Persistence ---
+    // --- Journey 4: Copilot 503 Error -> Retry Recovery + Fixture History API Reopen ---
     await page.goto(baseUrl + '#/ads', { waitUntil: 'networkidle' });
     await page.locator('[data-testid="universal-copilot-trigger"]').click();
     await page.waitForSelector('[data-testid="universal-copilot-input"]');
@@ -305,12 +319,13 @@ async function run() {
     await page.waitForTimeout(250);
     await page.screenshot({ path: path.join(stepsDir, 'J4-02-copilot-recovered__1366x768.png') });
     await page.reload({ waitUntil: 'networkidle' });
-    await page.waitForTimeout(300);
+    await page.locator('[data-testid="universal-copilot-trigger"]').click();
+    await page.waitForSelector('[data-testid="universal-copilot-reply"]');
     const persisted = (await page.locator('[data-testid="universal-copilot-reply"]').count()) > 0;
     await page.keyboard.press('Escape');
     await page.waitForTimeout(150);
     const closedByEsc = (await page.locator('[data-testid="universal-copilot-drawer"]').count()) === 0;
-    results.push({ id: 'J-COPILOT-RECOVERY', title: 'Copilot 503 Error → Retry Recovery → Interim Reload Persistence → Escape Focus Return', passed: persisted && closedByEsc, screenshots: ['interactions/J4-01-copilot-503-error__1366x768.png', 'interactions/J4-02-copilot-recovered__1366x768.png'] });
+    results.push({ id: 'J-COPILOT-RECOVERY', title: 'Copilot 503 Error → Retry Recovery → Fixture History API Reopen → Escape Focus Return', passed: persisted && closedByEsc, screenshots: ['interactions/J4-01-copilot-503-error__1366x768.png', 'interactions/J4-02-copilot-recovered__1366x768.png'] });
 
     // --- Journey 5: Keyboard Ctrl+K Navigation + Inbox 403 Fail-Closed & Recovery ---
     await page.keyboard.press('Control+k');
