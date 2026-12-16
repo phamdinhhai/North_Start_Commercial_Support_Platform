@@ -4,6 +4,7 @@ import {
   sanitizeSessionLabel,
   type BrowserHeaders,
   type BrowserLoginStart,
+  type BrowserLoginCompletion,
   type BrowserRedirectResult,
   type BrowserSessionContext,
   type BrowserSessionIdentityResolver,
@@ -133,7 +134,7 @@ export class BrowserSessionService implements BrowserSessionPort {
     return this.buildLoginStart(config, tx.state, tx.binding, tx.verifier, tx.nonce, Boolean(inviteTokenHash), switchAccount);
   }
 
-  async complete(query: { code?: string; state?: string; error?: string }, headers: BrowserHeaders): Promise<BrowserLoginStart> {
+  async complete(query: { code?: string; state?: string; error?: string }, headers: BrowserHeaders): Promise<BrowserLoginCompletion> {
     const config = this.requireConfig();
     const nowMs = this.now();
     const state = typeof query.state === 'string' && OPAQUE.test(query.state) ? query.state : '';
@@ -153,11 +154,24 @@ export class BrowserSessionService implements BrowserSessionPort {
     const decision = await this.authenticator!.authenticate({
       authorization: `Bearer ${tokens.accessToken}`,
       ...(transaction.workspace ? { 'x-workspace-id': transaction.workspace } : {}),
-    });
+    }, !transaction.workspace && !transaction.inviteTokenHash);
     const afterNow = this.now();
     const expires = Math.min(tokens.expiresAt, afterNow + 900_000);
     const previousId = cookieValue(headers, SESSION_COOKIE);
     const id = opaque(), csrf = opaque();
+
+    if (!transaction.inviteTokenHash && decision.kind === 'unauthenticated' &&
+        decision.reason === 'workspace_selection_required' && decision.choices?.length) {
+      if (expires <= afterNow) throw new BrowserSessionError('LOGIN_EXPIRED', 401);
+      const location = transaction.returnTo ?? '/v1/operator';
+      const workspaceChoices = await Promise.all(decision.choices.map(async context => {
+        const labels = await this.identityResolver?.resolve(context).catch(() => null);
+        const label = sanitizeSessionLabel(labels?.workspaceName) ?? context.workspaceId;
+        const params = new URLSearchParams({ workspace: context.workspaceId, returnTo: location });
+        return { label, loginPath: '/v1/auth/login?' + params.toString() };
+      }));
+      return { location, workspaceChoices, cookies: [this.cookie(LOGIN_COOKIE, '', 0)] };
+    }
 
     if (transaction.inviteTokenHash || decision.kind !== 'authenticated') {
       const eligible = transaction.inviteTokenHash || (!transaction.workspace && decision.kind === 'unauthenticated' &&

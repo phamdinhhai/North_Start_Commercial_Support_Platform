@@ -27,6 +27,13 @@ export interface BrowserSessionView {
   readonly expiresAt?: string;
 }
 export interface BrowserLoginStart { readonly location: string; readonly cookies: readonly string[] }
+export interface BrowserWorkspaceChoice {
+  readonly label: string;
+  readonly loginPath: string;
+}
+export interface BrowserLoginCompletion extends BrowserLoginStart {
+  readonly workspaceChoices?: readonly BrowserWorkspaceChoice[];
+}
 export interface BrowserRedirectResult {
   readonly location: string;
   readonly cookies: readonly string[];
@@ -67,7 +74,7 @@ export interface BrowserSessionPort {
   begin(workspace?: string, returnTo?: string): BrowserLoginStart;
   beginAsync?(workspace?: string, returnTo?: string): Promise<BrowserLoginStart>;
   beginInvitationLogin?(headers: BrowserHeaders, body: unknown): Promise<BrowserLoginStart>;
-  complete(query: { code?: string; state?: string; error?: string }, headers: BrowserHeaders): Promise<BrowserLoginStart>;
+  complete(query: { code?: string; state?: string; error?: string }, headers: BrowserHeaders): Promise<BrowserLoginCompletion>;
   prepare(headers: BrowserHeaders, method: string): BrowserSessionPreparation;
   prepareAsync?(headers: BrowserHeaders, method: string): Promise<BrowserSessionPreparation>;
   view(headers: BrowserHeaders, context: AuthContext | null): BrowserSessionView;

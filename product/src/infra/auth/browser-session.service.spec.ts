@@ -30,6 +30,35 @@ async function fixture() {
   return { service, auth, members, exchange, begin, result, cookie, ctx, advance: () => { now += 301_000; } };
 }
 describe('R4 browser sessions', () => {
+  it('offers only active workspace choices and rechecks selected membership before issuing a session', async () => {
+    const f = await fixture();
+    await f.members.grant({ workspaceId: 'ws-b', issuer: config.oidc.issuer, subject: 'alice', baseRole: 'viewer' });
+    await f.members.grant({ workspaceId: 'ws-foreign', issuer: config.oidc.issuer, subject: 'other', baseRole: 'admin' });
+    const complete = (start: ReturnType<typeof f.service.begin>) => f.service.complete(
+      { state: new URL(start.location).searchParams.get('state')!, code: 'workspace-login' },
+      { cookie: pair(start.cookies[0]) },
+    );
+    const choice = await complete(f.service.begin(undefined, '/v1/app/#/leads'));
+    expect(choice.workspaceChoices?.map(item => item.label).sort()).toEqual(['ws-a', 'ws-b']);
+    expect(choice.cookies).toHaveLength(1);
+    expect(choice.cookies[0]).toContain('north_login=;');
+    expect(JSON.stringify(choice)).not.toContain('verified-test-access');
+    expect(JSON.stringify(choice)).not.toContain(f.ctx.userId);
+
+    const link = new URL(choice.workspaceChoices!.find(item => item.label === 'ws-b')!.loginPath, config.origin);
+    const workspace = link.searchParams.get('workspace')!;
+    const returnTo = link.searchParams.get('returnTo')!;
+    expect(returnTo).toBe('/v1/app/#/leads');
+    const selected = await complete(f.service.begin(workspace, returnTo));
+    expect(selected.location).toBe(config.origin + '/v1/app/#/leads');
+    const headers: BrowserHeaders = { cookie: pair(selected.cookies[1]) };
+    expect(f.service.prepare(headers, 'GET')).toEqual({ kind: 'session' });
+    expect(await f.auth.authenticate(headers)).toMatchObject({ context: { workspaceId: 'ws-b', role: 'viewer' } });
+
+    await f.members.revoke({ workspaceId: 'ws-b', issuer: config.oidc.issuer, subject: 'alice' });
+    await expect(complete(f.service.begin(workspace, returnTo))).rejects.toMatchObject({ code: 'LOGIN_MEMBERSHIP_REQUIRED' });
+  });
+
   it('rotates session and CSRF credentials on reauthentication and refuses the previous session', async () => {
     const f = await fixture();
     const oldCsrf = f.service.view({ cookie: f.cookie }, f.ctx).csrfToken;

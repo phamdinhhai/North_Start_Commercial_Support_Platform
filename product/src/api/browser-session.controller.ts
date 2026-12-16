@@ -5,6 +5,7 @@ import {
   BROWSER_SESSION_IDENTITY_RESOLVER,
   BrowserSessionError,
   sanitizeSessionLabel,
+  type BrowserWorkspaceChoice,
   type BrowserSessionContext,
   type BrowserSessionIdentityResolver,
   type BrowserSessionPort,
@@ -19,6 +20,22 @@ import { liveSourceMode, resolveRuntimeClassification, RuntimePolicyError } from
 import { SourceIntegrationService } from '../application/source-integration/source-integration.service';
 
 interface SessionReply { header(name: string, value: string | readonly string[]): SessionReply; code(status: number): SessionReply; send(body?: unknown): unknown }
+
+function escapeHtml(value: string): string {
+  return value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;').replaceAll("'", '&#39;');
+}
+
+function workspaceChoicePage(choices: readonly BrowserWorkspaceChoice[]): string {
+  const options = choices.map(choice => `<li><a href="${escapeHtml(choice.loginPath)}">${escapeHtml(choice.label)}</a></li>`);
+  return `<!doctype html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Chọn không gian làm việc | North Start</title></head><body><main>
+    <h1>Chọn không gian làm việc</h1>
+    <p>Chọn một không gian bạn có quyền truy cập để tiếp tục vào North Start.</p>
+    <ul>${options.join('')}</ul>
+    <p><a href="/v1/app/">Quay lại North Start</a></p>
+    </main></body></html>`;
+}
+
 @Controller('auth')
 export class BrowserSessionController {
   constructor(@Inject(BROWSER_SESSION) private readonly sessions: BrowserSessionPort,
@@ -51,7 +68,14 @@ export class BrowserSessionController {
   }
   @Get('callback')
   async callback(@Query() query: { code?: string; state?: string; error?: string }, @Headers() headers: Record<string, string | undefined>, @Res() reply: SessionReply) {
-    try { return this.redirect(reply, await this.sessions.complete(query, headers)); } catch (error) { throw this.failure(error); }
+    try {
+      const result = await this.sessions.complete(query, headers);
+      if (!result.workspaceChoices) return this.redirect(reply, result);
+      return reply.header('Cache-Control', 'no-store').header('Referrer-Policy', 'no-referrer')
+        .header('Content-Security-Policy', "default-src 'none'; frame-ancestors 'none'; base-uri 'none'")
+        .header('Content-Type', 'text/html; charset=utf-8').header('Set-Cookie', result.cookies)
+        .code(200).send(workspaceChoicePage(result.workspaceChoices));
+    } catch (error) { throw this.failure(error); }
   }
   @RouteConfig({ bodyLimit: 1024 })
   @Post('invitation-login')

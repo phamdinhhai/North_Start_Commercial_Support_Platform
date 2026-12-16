@@ -32,6 +32,25 @@ function createAuthResolver(): AuthContextResolver {
 }
 
 describe('BrowserSessionController — §3.1 runtime identity & §11 RP-initiated SSO logout', () => {
+  it('renders only escaped authorized choices after a verified callback, with private response headers', async () => {
+    const sessions: BrowserSessionPort = {
+      enabled: true, begin: vi.fn(), prepare: vi.fn(), logout: vi.fn(), view: vi.fn(),
+      complete: vi.fn().mockResolvedValue({
+        location: '/v1/app/', cookies: ['north_login='],
+        workspaceChoices: [{ label: '<Test & Sales>', loginPath: '/v1/auth/login?workspace=ws-a&returnTo=%2Fv1%2Fapp%2F' }],
+      }),
+    };
+    const controller = new BrowserSessionController(sessions, createAuthResolver());
+    const spy = createReplySpy();
+    await controller.callback({ code: 'fixture-code', state: 'fixture-state' }, {}, spy.reply);
+    const { statusCode, headers, body } = spy.getResult();
+    expect(statusCode).toBe(200);
+    expect(headers).toMatchObject({ 'cache-control': 'no-store', 'referrer-policy': 'no-referrer' });
+    expect(body).toContain('&lt;Test &amp; Sales&gt;');
+    expect(body).toContain('workspace=ws-a&amp;returnTo=');
+    expect(body).not.toContain('fixture-code');
+  });
+
   const envKeys = [
     'DEPLOYMENT_MODE',
     'AUTH_MODE',

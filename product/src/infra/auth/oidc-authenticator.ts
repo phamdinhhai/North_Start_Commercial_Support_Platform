@@ -27,7 +27,8 @@ const INTERNAL_USER_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a
 export type OidcDecision =
   | { readonly kind: 'none' }
   | { readonly kind: 'authenticated'; readonly context: AuthContext }
-  | { readonly kind: 'unauthenticated'; readonly reason: TokenRejectionReason | 'malformed_authorization' | 'unknown_identity' | 'no_membership' | 'workspace_selection_required' }
+  | { readonly kind: 'unauthenticated'; readonly reason: TokenRejectionReason | 'malformed_authorization' | 'unknown_identity' | 'no_membership' }
+  | { readonly kind: 'unauthenticated'; readonly reason: 'workspace_selection_required'; readonly choices?: readonly AuthContext[] }
   | { readonly kind: 'forbidden'; readonly reason: 'workspace_not_member' }
   | { readonly kind: 'invalid_request'; readonly reason: 'workspace_header_invalid' };
 
@@ -59,7 +60,7 @@ export class OidcAuthenticator implements VerifiedIdentityResolver {
     return Object.freeze({ issuer: verified.principal.issuer, subject: verified.principal.subject });
   }
 
-  async authenticate(headers: Record<string, HeaderValue>): Promise<OidcDecision> {
+  async authenticate(headers: Record<string, HeaderValue>, includeWorkspaceChoices = false): Promise<OidcDecision> {
     const authorization = single(headers['authorization']);
     if (authorization === undefined) return { kind: 'none' };
     if (authorization === null || !/^Bearer [^\s]+$/.test(authorization)) {
@@ -86,7 +87,17 @@ export class OidcAuthenticator implements VerifiedIdentityResolver {
       return { kind: 'authenticated', context: toContext(match.workspaceId, userId, match.baseRole) };
     }
     if (active.length === 0) return { kind: 'unauthenticated', reason: 'no_membership' };
-    if (active.length > 1) return { kind: 'unauthenticated', reason: 'workspace_selection_required' };
+    if (active.length > 1) {
+      return {
+        kind: 'unauthenticated',
+        reason: 'workspace_selection_required',
+        ...(includeWorkspaceChoices ? {
+          choices: active
+            .filter(membership => WORKSPACE_ID_PATTERN.test(membership.workspaceId))
+            .map(membership => toContext(membership.workspaceId, userId, membership.baseRole)),
+        } : {}),
+      };
+    }
     return { kind: 'authenticated', context: toContext(active[0].workspaceId, userId, active[0].baseRole) };
   }
 }
