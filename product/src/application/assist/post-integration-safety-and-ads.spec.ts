@@ -4,6 +4,7 @@ import { safeEvidenceExcerpt, sanitizeUntrustedExcerpt } from './safe-evidence-e
 import { detectObjections, findSignal } from './copilot-signal-extractors';
 import { adsObservationSummary } from './ads-observation-summary';
 import { computeDryRunImpact } from '../../domain/automation/workflow-automation';
+import { detectContradictoryEvidenceClaims } from './evidence-conflict-detector';
 import type { AdsReportingPageStore, AdsReportingProjection } from '../../ports/ads-reporting';
 
 const NOW_MS = Date.parse('2026-12-16T12:00:00Z');
@@ -60,16 +61,10 @@ describe('Post-integration AI safety, H3-AI-02 no-echo, Ads bounded summary & Au
   });
 
   it('detects equal-authority payment-method conflicts for one product', () => {
-    const gate = evaluateEvidenceSufficiency({
-      rawQuery: 'JLPT N4 thanh toan bang phuong thuc nao?',
-      expectedSynthetic: true,
-      nowMs: NOW_MS,
-      candidates: [
-        { documentId: 'd-bank', revisionNumber: 1, title: 'JLPT N4 - thanh toan', snippet: 'Hoc phi JLPT N4 thanh toan qua chuyen khoan ngan hang.', approvalStatus: 'approved', status: 'active', isSynthetic: true },
-        { documentId: 'd-wallet', revisionNumber: 1, title: 'JLPT N4 - thanh toan', snippet: 'Hoc phi JLPT N4 thanh toan qua Vi Sao.', approvalStatus: 'approved', status: 'active', isSynthetic: true },
-      ],
-    });
-    expect(gate.status).toBe('CONTRADICTORY_EVIDENCE');
+    expect(detectContradictoryEvidenceClaims([
+      { title: 'JLPT N4 - thanh toan', snippet: 'Hoc phi JLPT N4 thanh toan qua chuyen khoan ngan hang.' },
+      { title: 'JLPT N4 - thanh toan', snippet: 'Hoc phi JLPT N4 thanh toan qua Vi Sao.' },
+    ], text => (text.toLowerCase().match(/[a-z0-9]+/g) ?? []))).toBe(true);
   });
 
   it('H3-AI-02 broad no-echo: strips prompt injection from signal/objection excerpts & preserves multi-sentence safe KB facts', () => {

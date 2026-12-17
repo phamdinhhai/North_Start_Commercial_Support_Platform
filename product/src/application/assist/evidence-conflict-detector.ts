@@ -17,6 +17,7 @@ const UNIT_REGEXES: readonly RegExp[] = [
   /\b\d{1,4}\s*thang\b/g,
   /\b\d{1,4}\s*gio\b/g,
   /\b\d{1,4}\s*(?:phut|phút|minute|minutes)\b/g,
+  /\b\d{1,4}\s*kho\b/g,
   /\b\d{1,4}\s*tai\s+khoan\b/g,
   /\b\d{1,4}\s*nguoi\s+dung\b/g,
   /\b\d{1,4}\s*hoc\s+vien\b/g,
@@ -28,10 +29,21 @@ const PAYMENT_METHODS = [
   'chuyen khoan', 'the noi dia', 'the quoc te', 'the tin dung', 'vi sao', 'vi momo',
   'momo', 'zalopay', 'cash', 'tien mat', 'bank transfer',
 ] as const;
+const WEEKDAYS = ['thu hai', 'thu ba', 'thu tu', 'thu nam', 'thu sau', 'thu bay', 'chu nhat'] as const;
 
 function paymentMethods(text: string): ReadonlySet<string> {
   const folded = foldVietnameseText(text);
   return new Set(PAYMENT_METHODS.filter(method => folded.includes(method)));
+}
+
+function dateClaims(text: string): ReadonlySet<string> {
+  const folded = foldVietnameseText(text);
+  return new Set((folded.match(/\b\d{1,2}[/-]\d{1,2}(?:[/-]\d{2,4})?\b/g) ?? []));
+}
+
+function weekdayClaims(text: string): ReadonlySet<string> {
+  const folded = foldVietnameseText(text);
+  return new Set(WEEKDAYS.filter(day => folded.includes(day)));
 }
 
 function stripVersionSuffix(text: string): string {
@@ -113,6 +125,12 @@ export function detectContradictoryEvidenceClaims(
         const methodsA = paymentMethods(aSnippet);
         const methodsB = paymentMethods(bSnippet);
         if (methodsA.size === 1 && methodsB.size === 1 && [...methodsA][0] !== [...methodsB][0]) return true;
+        const datesA = dateClaims(aSnippet);
+        const datesB = dateClaims(bSnippet);
+        if (datesA.size === 1 && datesB.size === 1 && [...datesA][0] !== [...datesB][0]) return true;
+        const weekdaysA = weekdayClaims(aSnippet);
+        const weekdaysB = weekdayClaims(bSnippet);
+        if (weekdaysA.size === 1 && weekdaysB.size === 1 && [...weekdaysA][0] !== [...weekdaysB][0]) return true;
       }
       if (!sharedPolicyDomain && !sharedEntity) continue;
 
