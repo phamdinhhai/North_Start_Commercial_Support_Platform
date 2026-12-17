@@ -31,6 +31,9 @@ const PAYMENT_METHODS = [
   'momo', 'zalopay', 'cash', 'tien mat', 'bank transfer',
 ] as const;
 const WEEKDAYS = ['thu hai', 'thu ba', 'thu tu', 'thu nam', 'thu sau', 'thu bay', 'chu nhat'] as const;
+const WEEKDAY_RE = new RegExp(`\\b(?:${WEEKDAYS.join('|')})\\b`, 'g');
+const CLOCK_RANGE_RE = /\b([01]?\d|2[0-3])(?:\s*h\s*|:)([0-5]\d)\s*(?:den|toi|to|[-–—])\s*([01]?\d|2[0-3])(?:\s*h\s*|:)([0-5]\d)\b/g;
+const RECURRING_WEEKLY_RE = /\b(?:hang tuan|moi tuan|weekly|every week)\b/;
 
 function paymentMethods(text: string): ReadonlySet<string> {
   const folded = foldVietnameseText(text);
@@ -43,8 +46,39 @@ function dateClaims(text: string): ReadonlySet<string> {
 }
 
 function weekdayClaims(text: string): ReadonlySet<string> {
-  const folded = foldVietnameseText(text);
-  return new Set(WEEKDAYS.filter(day => folded.includes(day)));
+  return new Set(text.match(WEEKDAY_RE) ?? []);
+}
+
+function scheduleClaims(text: string, kind: 'weekdays' | 'clock'): Map<string, Set<string>> {
+  const claims = new Map<string, Set<string>>();
+  for (const clause of text.split(/(?<!\d)[.!?]|[;\n]/)) {
+    const matches = kind === 'weekdays' ? [...clause.matchAll(WEEKDAY_RE)] : [...clause.matchAll(CLOCK_RANGE_RE)];
+    if (matches.length === 0 || (kind === 'weekdays' && !RECURRING_WEEKLY_RE.test(clause))) continue;
+    // Compare the same schedule description with its value removed. Keep cohort,
+    // shift, location and other qualifiers alongside the normalized schedule.
+    const placeholders = kind === 'weekdays'
+      ? clause.replace(WEEKDAY_RE, '@').replace(/@(?:\s*(?:,|va|and)\s*@)+/g, '@')
+      : clause.replace(CLOCK_RANGE_RE, '@');
+    const scope = placeholders.trim().replace(/[.!?]+$/, '').replace(/\s+/g, ' ');
+    const values = kind === 'weekdays'
+      ? matches.map(match => match[0])
+      : matches.map(([, startHour, startMinute, endHour, endMinute]) =>
+        `${Number(startHour) * 60 + Number(startMinute)}-${Number(endHour) * 60 + Number(endMinute)}`);
+    const claim = [...new Set(values)].sort().join(',');
+    const sameScope = claims.get(scope) ?? new Set<string>();
+    sameScope.add(claim);
+    claims.set(scope, sameScope);
+  }
+  return claims;
+}
+
+function hasScheduleMismatch(a: string, b: string, kind: 'weekdays' | 'clock'): boolean {
+  const aClaims = scheduleClaims(a, kind);
+  const bClaims = scheduleClaims(b, kind);
+  return [...aClaims].some(([scope, values]) => {
+    const other = bClaims.get(scope);
+    return values.size === 1 && other?.size === 1 && !other.has([...values][0]);
+  });
 }
 
 function stripVersionSuffix(text: string): string {
@@ -163,6 +197,13 @@ function isSameOrNestedTopic(aTopic: string, bTopic: string): boolean {
   return ` ${aTopic} `.includes(` ${bTopic} `) || ` ${bTopic} `.includes(` ${aTopic} `);
 }
 
+function pricingDocumentTopic(topic: string): string {
+  // A trailing document number is ambiguous in product names, instalment
+  // labels and unspecified topics. Strip it only from an explicitly named
+  // price document, after the entity title has already been separated.
+  return topic.replace(/^((?:bang|bieu) (?:gia|phi)(?: (?:vnd|usd|eur))?|price (?:list|sheet)(?: (?:vnd|usd|eur))?) \d{1,3}$/, '$1');
+}
+
 export function detectContradictoryEvidenceClaims(
   candidates: readonly ConflictCandidate[],
   distinctiveTokens: (text: string) => readonly string[],
@@ -184,7 +225,7 @@ export function detectContradictoryEvidenceClaims(
       const sameSplitEntityTopic = Boolean(
         aSplit && bSplit
         && stripLeadingEntityClassifier(aSplit.entity) === stripLeadingEntityClassifier(bSplit.entity)
-        && isSameOrNestedTopic(aSplit.topic, bSplit.topic),
+        && isSameOrNestedTopic(pricingDocumentTopic(aSplit.topic), pricingDocumentTopic(bSplit.topic)),
       );
       const differentSplitFacet = Boolean(aSplit && bSplit && !sameSplitEntityTopic);
       const aTokens = distinctiveTokens(stripVersionSuffix(aTitle));
@@ -218,6 +259,7 @@ export function detectContradictoryEvidenceClaims(
         const weekdaysA = weekdayClaims(aSnippet);
         const weekdaysB = weekdayClaims(bSnippet);
         if (weekdaysA.size === 1 && weekdaysB.size === 1 && [...weekdaysA][0] !== [...weekdaysB][0]) return true;
+        if (hasScheduleMismatch(aSnippet, bSnippet, 'weekdays') || hasScheduleMismatch(aSnippet, bSnippet, 'clock')) return true;
         if (hasGenericUnitMismatch(aSnippet, bSnippet)) return true;
       }
       if (!sharedPolicyDomain && !sharedEntity) continue;
