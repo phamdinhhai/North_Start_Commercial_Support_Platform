@@ -11,8 +11,8 @@ interface ScopedPriceFacet extends Facet {
   readonly bodySource: RegExp;
 }
 
-const priceTopic = /\b(hoc phi|gia|gia ban|bang gia|(?<!mien |hoan )phi|le phi|chi phi|phi khoi tao|cost|price|pricing|fee|one time fee|tuition)\b/;
-const priceBody = /\b(hoc phi|gia|gia ban|bang gia|(?<!hoan )phi|mien phi|free|le phi|chi phi|phi khoi tao|cost|price|pricing|fee|one time fee|tuition|vnd|dong|trieu|usd|eur)\b/;
+const priceTopic = /\b(hoc phi|gia|gia ban|bang gia|tien cuoc|muc cuoc|(?<!mien |hoan )phi|le phi|chi phi|phi khoi tao|cost|price|pricing|fee|one time fee|tuition)\b/;
+const priceBody = /\b(hoc phi|gia|gia ban|bang gia|tien cuoc|muc cuoc|(?<!hoan )phi|mien phi|free|le phi|chi phi|phi khoi tao|cost|price|pricing|fee|one time fee|tuition|vnd|dong|trieu|usd|eur)\b/;
 
 const scopedPrices: readonly ScopedPriceFacet[] = [
   {
@@ -33,7 +33,7 @@ const scopedPrices: readonly ScopedPriceFacet[] = [
 ];
 
 const facets: readonly Facet[] = [
-  { query: /\b((?<!hoan )hoc phi|gia|gia ban|bao phi|(?<!mien |hoan |hoan hoc )phi|bao nhieu tien|may tien|cost|price|pricing|fee|one time fee|tuition|how much)\b/, source: priceTopic, bodySource: priceBody, isPrice: true },
+  { query: /\b((?<!hoan )hoc phi|gia|gia ban|bao phi|tien cuoc|muc cuoc|tinh tien|(?<!mien |hoan |hoan hoc )phi|bao nhieu tien|may tien|cost|price|pricing|fee|one time fee|tuition|how much)\b/, source: priceTopic, bodySource: priceBody, isPrice: true },
   { query: /\b(hoc bu|makeup class)\b/, source: /\b(hoc bu|makeup class)\b/, bodySource: /\b(hoc bu|makeup class|buoi bu)\b/ },
   { query: /\b(doi lich|reschedule)\b/, source: /\b(doi lich|reschedule)\b/, bodySource: /\b(doi lich|reschedule|chuyen lich)\b/ },
   { query: /\b(khai giang|kg|start date)\b/, source: /\b(khai giang|start date)\b/, bodySource: /\b(khai giang|start date|mo lop)\b/ },
@@ -42,7 +42,7 @@ const facets: readonly Facet[] = [
   { query: /\b(hoc thu|dung thu|trial)\b/, source: /\b(hoc thu|dung thu|trial)\b/ },
   { query: /\b(si so|may nguoi|class size)\b/, source: /\b(si so|class size)\b/, bodySource: /\b(si so|class size|hoc vien|quy mo)\b/ },
   { query: /\b(mock|mo phong)\b/, source: /\b(mo phong|mock)\b/, bodySource: /\b(mo phong|mock|thi thu)\b/ },
-  { query: /\b(thu may|lop toi|lich hoc|schedule)\b/, source: /\b(lich|schedule)\b/, bodySource: /\b(lich|schedule|thu hai|thu ba|thu tu|thu nam|thu sau|thu bay|chu nhat|buoi toi|ca toi|khung gio)\b/ },
+  { query: /\b(thu may|lop toi|lich hoc|khung gio|may gio|schedule)\b/, source: /\b(lich|schedule)\b/, bodySource: /\b(lich|schedule|thu hai|thu ba|thu tu|thu nam|thu sau|thu bay|chu nhat|buoi toi|ca toi|khung gio)\b/ },
   { query: /\b(dat coc|coc|deposit)\b/, source: /\b(dat coc|deposit)\b/, bodySource: /\b(dat coc|coc|deposit)\b/ },
   { query: /\b(thanh toan|chuyen khoan|tra gop|the tin dung|payment method|payment)\b/, source: /\b(thanh toan|chuyen khoan|tra gop|payment|hoc phi|gia|phi)\b/, bodySource: /\b(thanh toan|chuyen khoan|tra gop|the tin dung|payment|hoc phi|gia|phi|dong phi|dot)\b/ },
   { query: /\b(truy cap|xem video|access period)\b/, source: /\b(truy cap|access period)\b/, bodySource: /\b(truy cap|xem video|video|ghi hinh|access)\b/ },
@@ -79,6 +79,17 @@ export function stripLeadingEntityClassifier(entity: string): string {
   return stripped.split(' ').length >= 2 ? stripped : entity;
 }
 
+export function removeTitledEntity(text: string, title: string): string {
+  const split = splitTitledFacet(title);
+  if (!split) return text;
+  const padded = ` ${words(text)} `;
+  const entity = ` ${split.entity} `;
+  const core = ` ${stripLeadingEntityClassifier(split.entity)} `;
+  if (padded.includes(entity)) return padded.replaceAll(entity, ' ').trim();
+  if (padded.includes(core)) return padded.replaceAll(core, ' ').trim();
+  return text;
+}
+
 function stripTopicVersionSuffix(topic: string): string {
   return topic.replace(/\b(?:phien ban|ban|version|v)\s+[a-z0-9]+\b$/i, '').trim();
 }
@@ -108,7 +119,7 @@ export function matchTitledFacet(rawQuery: string, rawTitle: string, rawSnippet?
   const split = splitTitledFacet(rawTitle);
   if (!split) return undefined;
   const { entity, topic } = split;
-  const query = words(rawQuery);
+  const query = words(rawQuery).replace(/\b(?:lop|goi) (tieu chuan|co ban|vip)\b/g, '$1');
   if (entity.split(' ').length < 2 || !topic) return undefined;
 
   const coreEntity = stripLeadingEntityClassifier(entity);
