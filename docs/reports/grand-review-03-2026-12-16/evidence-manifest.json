@@ -499,8 +499,10 @@
       "migrationsCount": 69,
       "migrationHead": "070_copilot_thread_history",
       "migrationsManifestSha256": "bbc759447202a5d874ff16b7bf16c848c9c9692b530b24bc5af4feeeabb07978",
-      "source": "product/dist/build-identity.json"
-    }
+      "source": "product/dist/build-identity.json",
+      "builtFromCommit": "db45e49633f062cf8b643a7eae0c8aa8e874eb0b"
+    },
+    "governanceHead": "982c9c7"
   },
   "archiveContainerIdentities": {
     "original": {
