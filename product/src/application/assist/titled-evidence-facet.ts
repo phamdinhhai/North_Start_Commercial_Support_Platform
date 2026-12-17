@@ -65,6 +65,14 @@ const facets: readonly Facet[] = [
   { query: /\b(chiet khau|dai ly|nha phan phoi|reseller|distributor)\b/, source: /\b(chiet khau|dai ly|nha phan phoi|phan phoi|reseller|distributor)\b/ },
   { query: /\b(ky tuc xa|ktx|noi tru|cho o|dormitory|housing)\b/, source: /\b(ky tuc xa|ktx|noi tru|cho o|dormitory|housing)\b/ },
   { query: /\b(hoc bong|scholarship)\b/, source: /\b(hoc bong|scholarship)\b/ },
+  { query: /\b(dia diem|co so|o dau|hoc o dau|location|campus|venue|address)\b/, source: /\b(dia diem|co so|location|campus|venue|address)\b/, bodySource: /\b(dia diem|co so|chi nhanh|phong|tang|quan|duong|location|campus|venue|room|floor|branch|street|district|online)\b/ },
+  { query: /\b(chung chi|bang cap|certificate|certification|diploma)\b/, source: /\b(chung chi|bang cap|certificate|certification|diploma)\b/, bodySource: /\b(chung chi|bang cap|cap chung chi|certificate|certification|diploma|credential)\b/ },
+  { query: /\b(thoi gian giao hang|giao hang|van chuyen|delivery time|lead time|shipping|delivery)\b/, source: /\b(giao hang|van chuyen|delivery|lead time|shipping)\b/, bodySource: /\b(giao hang|van chuyen|ban giao|delivery|lead time|shipping|business days?|ngay lam viec)\b/ },
+  { query: /\b(khu vuc phuc vu|pham vi phuc vu|vung phuc vu|service area|coverage area|service region)\b/, source: /\b(khu vuc|pham vi|service area|coverage|region)\b/, bodySource: /\b(khu vuc|pham vi|tinh|thanh pho|toan quoc|service area|coverage|region|nationwide|cities)\b/ },
+  { query: /\b(thong bao huy|bao huy|huy dich vu|huy goi|cancellation notice|cancellation|cancel)\b/, source: /\b(huy|cancellation|cancel)\b/, bodySource: /\b(huy|bao truoc|thong bao huy|cancellation|cancel|notice|days? prior)\b/ },
+  { query: /\b(yeu cau dau vao|dieu kien dau vao|trinh do dau vao|entry requirement|prerequisite|eligibility)\b/, source: /\b(dau vao|entry requirement|prerequisite|eligibility)\b/, bodySource: /\b(dau vao|yeu cau|trinh do|toi thieu|entry requirement|prerequisite|minimum|band|score|level)\b/ },
+  { query: /\b(gio ho tro|thoi gian ho tro|khung gio ho tro|support hours|working hours|office hours)\b/, source: /\b(gio ho tro|thoi gian ho tro|support hours|working hours|ho tro)\b/, bodySource: /\b(gio ho tro|ho tro|support hours|support|working hours|24\/7|\d{1,2}[:h]\d{2})\b/ },
+  { query: /\b(thoi han doi tra|han doi tra|return window|return period)\b/, source: /\b(doi tra|return)\b/, bodySource: /\b(doi tra|return|ngay|days?)\b/ },
 ];
 
 const NON_POLICY_NOTE_TOPIC = /\b(ghi chu|note|internal note|noi bo)\b/;

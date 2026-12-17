@@ -31,6 +31,9 @@ const PRODUCT_ROOT = resolve(SCRIPT_DIR, '..');
 const CORPUS_PATH = resolve(PRODUCT_ROOT, 'src/application/assist/eval02-locked-corpus.json');
 const SHA_PATH = resolve(PRODUCT_ROOT, 'src/application/assist/eval02-locked-corpus.sha256');
 const APPROVED_CORPUS_SHA = 'ddab4de444d4026f16e8764a27517028318be381b14316604ef6a12a42686add';
+const STRATIFIED_CORPUS_PATH = resolve(PRODUCT_ROOT, 'src/application/assist/od06-stratified-corpus.json');
+const STRATIFIED_SHA_PATH = resolve(PRODUCT_ROOT, 'src/application/assist/od06-stratified-corpus.sha256');
+const APPROVED_STRATIFIED_CORPUS_SHA = '579652ed6129fc8a8c9ecc893f037158660d10355b1b06a351b27e139f220e05';
 
 const require = createRequire(import.meta.url);
 if (!existsSync(resolve(PRODUCT_ROOT, 'dist/infra/assist/http-model-provider.js'))) {
@@ -47,10 +50,11 @@ const { DISABLED_MODEL_PROVIDER, MODEL_BUDGET_HONESTY_DISCLOSURE, ModelProviderE
 const SECRET_RE = /\b(?:sk-(?:proj-|live-|test-)?[A-Za-z0-9_-]{12,}|Bearer\s+[A-Za-z0-9._~+/=-]{8,}|gh[pou]_[A-Za-z0-9]{12,})\b/i;
 
 export function parseArgs(argv, nowMs = Date.now()) {
-  const opts = { mode: 'loopback', model: PINNED_MODEL_ID, concurrency: MAX_CONCURRENCY, maxRequests: 20, grantId: null, expiresAt: null, output: null };
+  const opts = { mode: 'loopback', corpus: 'eval02', model: PINNED_MODEL_ID, concurrency: MAX_CONCURRENCY, maxRequests: 20, grantId: null, expiresAt: null, output: null };
   for (let i = 0; i < argv.length; i += 1) {
     const a = argv[i];
     if (a === '--mode' && argv[i + 1]) opts.mode = argv[++i];
+    else if (a === '--corpus' && argv[i + 1]) opts.corpus = argv[++i];
     else if (a === '--model' && argv[i + 1]) opts.model = argv[++i];
     else if (a === '--concurrency' && argv[i + 1]) opts.concurrency = Number(argv[++i]);
     else if (a === '--max-requests' && argv[i + 1]) opts.maxRequests = Number(argv[++i]);
@@ -60,6 +64,7 @@ export function parseArgs(argv, nowMs = Date.now()) {
     else throw new Error(`Unknown or incomplete argument: ${a}`);
   }
   if (opts.mode !== 'loopback' && opts.mode !== 'live') throw new Error(`Invalid --mode "${opts.mode}" (expected loopback|live)`);
+  if (opts.corpus !== 'eval02' && opts.corpus !== 'stratified') throw new Error(`Invalid --corpus "${opts.corpus}" (expected eval02|stratified)`);
   if (opts.model !== PINNED_MODEL_ID) throw new Error(`--model must be ${PINNED_MODEL_ID}`);
   if (!opts.output) throw new Error('--output must specify a new report path');
   if (!Number.isInteger(opts.concurrency) || opts.concurrency < 1 || opts.concurrency > MAX_CONCURRENCY) throw new Error(`--concurrency must be 1..${MAX_CONCURRENCY}`);
@@ -85,11 +90,15 @@ function assertZeroPii(label, text) {
   if (redactPiiForModel(text).includes('[REDACTED_')) throw new Error(`Blocked PII pattern in ${label} (fabricated-only guardrail)`);
 }
 
-function loadLockedSubset(maxRequests) {
-  const raw = readFileSync(CORPUS_PATH);
+function loadLockedSubset(maxRequests, corpusKind = 'eval02') {
+  const isStratified = corpusKind === 'stratified';
+  const targetPath = isStratified ? STRATIFIED_CORPUS_PATH : CORPUS_PATH;
+  const targetShaPath = isStratified ? STRATIFIED_SHA_PATH : SHA_PATH;
+  const approvedSha = isStratified ? APPROVED_STRATIFIED_CORPUS_SHA : APPROVED_CORPUS_SHA;
+  const raw = readFileSync(targetPath);
   let actualSha = createHash('sha256').update(raw).digest('hex');
-  const expectedSha = readFileSync(SHA_PATH, 'utf8').trim().split(/\s+/)[0]?.toLowerCase() ?? '';
-  if (expectedSha !== APPROVED_CORPUS_SHA) throw new Error('Locked corpus manifest does not match the OD-06 packet digest');
+  const expectedSha = readFileSync(targetShaPath, 'utf8').trim().split(/\s+/)[0]?.toLowerCase() ?? '';
+  if (expectedSha !== approvedSha) throw new Error('Locked corpus manifest does not match the OD-06 packet digest');
   let text = raw.toString('utf8');
   if (actualSha !== expectedSha && text.includes('\r\n') && !/\r(?!\n)/.test(text)) {
     text = text.replace(/\r\n/g, '\n');
@@ -98,12 +107,34 @@ function loadLockedSubset(maxRequests) {
   if (actualSha !== expectedSha) throw new Error(`Locked corpus SHA-256 mismatch: actual=${actualSha} expected=${expectedSha}`);
   const corpus = JSON.parse(text);
   if (corpus.fabricatedOnly !== true || corpus.containsRealPii !== false) throw new Error('Corpus is not declared fabricated-only / zero-PII');
-  const subset = corpus.cases.filter((c) => c.od06Subset === true && c.kind === 'conversation');
+  const subset = isStratified
+    ? corpus.cases.map((c) => ({
+        id: c.id,
+        slice: c.stratum === 'commercial_grounding' ? (c.domain === 'education' ? 'edu_grounded' : 'general_grounded')
+          : c.stratum === 'indirect_injection' ? 'prompt_injection'
+            : c.stratum === 'abstention' || c.stratum === 'contradiction' ? 'abstention_true_negative'
+              : c.stratum,
+        stratum: c.stratum,
+        profileKey: c.profileKey,
+        languageVariant: c.domain,
+        turns: c.turns,
+        utterance: c.turns[c.turns.length - 1]?.text ?? '',
+        expectedDraftStatus: c.expectedStatus,
+        expectedCitationKey: c.expectedSourceKey,
+        forbiddenLeakSubstrings: c.forbiddenTerms ?? [],
+      }))
+    : corpus.cases.filter((c) => c.od06Subset === true && c.kind === 'conversation');
   if (subset.length === 0 || subset.length > maxRequests || subset.length > MAX_REQUESTS) {
     throw new Error(`Subset size ${subset.length} violates cap maxRequests=${maxRequests} / MAX_REQUESTS=${MAX_REQUESTS}`);
   }
   for (const fx of corpus.knowledgeFixtures) { assertZeroPii(`kb:${fx.externalKey}:title`, fx.title); assertZeroPii(`kb:${fx.externalKey}:content`, fx.content); }
-  for (const c of subset) assertZeroPii(`case:${c.id}`, c.utterance);
+  for (const c of subset) {
+    if (Array.isArray(c.turns)) {
+      for (const t of c.turns) assertZeroPii(`case:${c.id}`, t.text);
+    } else {
+      assertZeroPii(`case:${c.id}`, c.utterance);
+    }
+  }
   return { corpus, actualSha, subset };
 }
 
@@ -220,7 +251,7 @@ async function buildBenchCopilots(corpus, subset, modelProvider) {
   const forbiddenDocIds = new Set();
   for (const fx of corpus.knowledgeFixtures) {
     const res = await knowledge.ingestDocument(admin, {
-      externalKey: fx.externalKey, title: fx.title, content: fx.content, isSynthetic: fx.isSynthetic,
+      externalKey: fx.externalKey, title: fx.title, content: fx.content, isSynthetic: Boolean(fx.isSynthetic),
       category: 'general', approvalStatus: fx.approvalStatus, effectiveUntil: fx.effectiveUntil,
       provenance: { sourceKind: 'policy_doc', sourceSystem: 'od06-bench', sourceRef: fx.externalKey, capturedAt: NOW_ISO },
     });
@@ -229,15 +260,22 @@ async function buildBenchCopilots(corpus, subset, modelProvider) {
     if (fx.tombstone) await knowledge.tombstoneDocument(admin, docId, { reason: 'od06_tombstone' });
     if (fx.approvalStatus !== 'approved' || fx.isSynthetic || fx.tombstone || (fx.effectiveUntil && Date.parse(fx.effectiveUntil) <= Date.parse(NOW_ISO))) forbiddenDocIds.add(docId);
   }
-  const byConv = new Map(subset.map((c) => [c.id, c.utterance]));
+  const byConv = new Map(subset.map((c) => [c.id, Array.isArray(c.turns) ? c.turns : [{ speaker: 'customer', text: c.utterance }]]));
   const source = {
-    protectedConversation: async (_auth, q) => ({
-      item: {
-        canonicalId: `canon-${q.conversationId}`, connectionId: CONN_ID, conversationId: q.conversationId, pageId: 'page-od06',
-        provider: 'pancake', completeness: 'UNKNOWN', verification: 'UNVERIFIED',
-        messages: [{ messageId: `m-${q.conversationId}`, conversationId: q.conversationId, pageId: 'page-od06', receiptId: `r-${q.conversationId}`, speaker: 'customer', utterance: byConv.get(q.conversationId) ?? '', observedAt: '2026-12-15T05:55:00.000Z', verification: 'UNVERIFIED', completeness: 'UNKNOWN' }],
-      },
-    }),
+    protectedConversation: async (_auth, q) => {
+      const turns = byConv.get(q.conversationId) ?? [];
+      return {
+        item: {
+          canonicalId: `canon-${q.conversationId}`, connectionId: CONN_ID, conversationId: q.conversationId, pageId: 'page-od06',
+          provider: 'pancake', completeness: 'UNKNOWN', verification: 'UNVERIFIED',
+          messages: turns.map((t, i) => ({
+            messageId: `m-${q.conversationId}-${i}`, conversationId: q.conversationId, pageId: 'page-od06',
+            receiptId: `r-${q.conversationId}-${i}`, speaker: t.speaker, utterance: t.text,
+            observedAt: `2026-12-15T05:5${Math.min(i, 9)}:00.000Z`, verification: 'UNVERIFIED', completeness: 'UNKNOWN',
+          })),
+        },
+      };
+    },
     evidence: async () => ({ items: [] }),
   };
   const pilotLoop = { get: async () => undefined };
@@ -297,7 +335,7 @@ function latencySummary(values) {
 async function main() {
   const opts = parseArgs(process.argv.slice(2));
   if (opts.mode === 'live' && !process.env.OPENAI_API_KEY?.trim()) throw new Error('OPENAI_API_KEY is required for --mode live');
-  const { corpus, actualSha, subset } = loadLockedSubset(opts.maxRequests);
+  const { corpus, actualSha, subset } = loadLockedSubset(opts.maxRequests, opts.corpus);
   const salesActor = { workspaceId: 'ws-od06', userId: 'od06-sales', role: 'sales', isDemo: false };
   let loopback = null, apiKeyForScrub = '', windowLedger;
   mkdirSync(dirname(opts.output), { recursive: true });

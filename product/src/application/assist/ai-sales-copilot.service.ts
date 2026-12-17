@@ -252,7 +252,9 @@ export class AiSalesCopilotService {
     const customerCount = utterances.filter((u) => u.speaker === 'customer').length;
     const staffCount = utterances.filter((u) => u.speaker === 'staff').length;
     const unknownCount = utterances.length - customerCount - staffCount;
-    const [latestCustomer = null, priorCustomer] = utterances.filter(u => u.speaker === 'customer').reverse();
+    const lastCustomerIdx = utterances.map(u => u.speaker).lastIndexOf('customer');
+    const latestCustomer = lastCustomerIdx >= 0 ? utterances[lastCustomerIdx] : null;
+    const priorConversationTurns = lastCustomerIdx > 0 ? utterances.slice(0, lastCustomerIdx).map(u => ({ speaker: u.speaker, text: u.text })) : [];
     const inquiryText = latestCustomer && stripPromptInjectionClauses(latestCustomer.text);
     const latestCustomerInquiry = inquiryText ? sanitizeUntrustedExcerpt(inquiryText, 240) : null;
     // Tier 1: Perception (strip adversarial injection clauses before signal/objection extraction)
@@ -276,7 +278,7 @@ export class AiSalesCopilotService {
     const nextBestAction = this.recommendNextBestAction(utterances, latestCustomer, extractedNeeds, objections, input.hasOverdueWork, phrasing);
     // Tier 3: Real-KB Grounded Reply Draft & Handoff Brief through Hybrid Ranker + §21 Evidence Gate + §12 Output Validator
     const knowledgeQuestion = latestCustomer && (input.mode === 'CONVERSATION_ANALYSIS'
-      ? resolveConversationQuestion(latestCustomer.text, priorCustomer?.text)
+      ? resolveConversationQuestion(latestCustomer.text, priorConversationTurns)
       : latestCustomer.text);
     const terms = knowledgeQuestion?.slice(0, 500).match(/[\p{L}\p{N}]{2,32}/gu)?.slice(0, 32).join(' ').slice(0, 256).trim();
     let draftStatus: CopilotDraftStatus = 'INSUFFICIENT_CONTEXT';

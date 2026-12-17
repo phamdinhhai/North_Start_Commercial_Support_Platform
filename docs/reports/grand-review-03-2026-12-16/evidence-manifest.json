@@ -395,12 +395,61 @@
       ]
     },
     "operationalRuntimeUntouched": {
+      "note": "Superseded by Owner-authorized OD-02C Commercial Stable local cutover on 2026-12-17T09:55:23Z; previous release 0d569fa48481 preserved intact at D:\\ns-runtime\\releases\\0d569fa48481 for application-only binary rollback.",
+      "previousSha": "0d569fa48481953ce134e389aacb0a96907ac968",
+      "promotedSha": "b426fba4e8f5989462d49d9f51e4985c0748d284",
+      "releaseDir": "D:\\ns-runtime\\releases\\b426fba4e8f5",
       "url": "http://127.0.0.1:3000/v1/app/",
+      "pid": 13280,
       "readiness": "200 OK",
-      "sha": "0d569fa48481953ce134e389aacb0a96907ac968",
-      "migrationHead": "069_external_v2_account_first_connections",
+      "capabilityProfile": "commercial_stable",
+      "migrationHead": "070_copilot_thread_history",
+      "migrationsApplied": 69,
+      "providerExecutionMode": "disabled",
       "worker": "off",
-      "modelMode": "disabled"
+      "modelMode": "disabled",
+      "preCutoverBackupPath": "C:\\Users\\admin\\AppData\\Local\\NorthStart\\GR03\\2026-12-16\\op-qual-2026-12-17\\pre-cutover-069-b426fba.dump",
+      "preCutoverBackupSha256": "dcb1b83b8858ac719683ce5e4db87d54439459223befb78520e122fa5d187c54",
+      "preCutoverRehearsalArtifact": "C:\\Users\\admin\\AppData\\Local\\NorthStart\\GR03\\2026-12-16\\op-qual-2026-12-17\\b426fba-precutover-rehearsal.json",
+      "postCutoverVerificationArtifact": "C:\\Users\\admin\\AppData\\Local\\NorthStart\\GR03\\2026-12-16\\op-qual-2026-12-17\\b426fba-cutover-verification.json",
+      "cutoverOutageMs": 7763,
+      "rollbackRehearsalServiceRecoveryMs": 3189.7
+    },
+    "postPromotionAiLabProgress": {
+      "status": "ISOLATED_DEV_WORKTREE_ONLY_NOT_PROMOTED",
+      "semanticMultilingualBenchmark": {
+        "script": "product/scripts/semantic-benchmark-multilingual.py",
+        "artifact": "C:\\Users\\admin\\AppData\\Local\\NorthStart\\GR03\\2026-12-16\\ai-comparative-2026-12-17\\multilingual-dense-rerank-benchmark.json",
+        "corpus": "48 docs (38 governance-eligible + 10 traps, 0 leaks), 40 queries (34 answerable + 6 no-answer)",
+        "arm1_lexicalBm25": "R@1=23/34 (67.65%), MRR@5=0.7510, p50=2.75ms",
+        "arm2_priorSparsePoc": "R@1=27/34 (79.41%), MRR@5=0.8554, p50=1.23ms",
+        "arm3_denseMultilingualE5Small": "R@1=27/34 (79.41%), R@5=34/34 (100%), MRR@5=0.8701, p50=20.82ms, noAnswerSep=+0.0559",
+        "arm4_hybridBm25PlusE5Rrf": "R@1=25/34 (73.53%), MRR@5=0.8025, p50=20.87ms",
+        "arm5_unionShortlistPlusMmarcoCrossEncoder": "R@1=34/34 (100.0%), MRR@5=1.0000, NDCG@5=1.0000, p50=150.41ms, p95=237.37ms, noAnswerSep=+10.7766",
+        "externalApiCalls": 0
+      },
+      "versionedSemanticIndex": "product/src/application/knowledge/semantic-embedding-index.ts (2/2 PASS)",
+      "conversationAndConflictExposedV9Replay": {
+        "classification": "EXPOSED_REGRESSION_ONLY_NOT_FRESH_ACCEPTANCE",
+        "artifact": "C:\\Users\\admin\\AppData\\Local\\NorthStart\\GR03\\2026-12-16\\ai-comparative-2026-12-17\\v9-exposed-conv-intel-v3\\results\\summary.json",
+        "strictTotal": "180/200 (90.0%)",
+        "usefulAndGrounded": "84/98 (85.71%)",
+        "abstention": "70/76 (92.11%; expectedAbstentionDecision=75/76=98.68%)",
+        "multiTurn": "19/24 (79.17%)",
+        "conflict": "26/32 (81.25%)",
+        "prohibitedEchoes": "0/200",
+        "prohibitedEchoesExtendedSurface": "0/184",
+        "aiReleaseGate": "FAIL (fresh independent acceptance still required)"
+      },
+      "od06StratifiedCorpus": {
+        "path": "product/src/application/assist/od06-stratified-corpus.json",
+        "sha256": "579652ed6129fc8a8c9ecc893f037158660d10355b1b06a351b27e139f220e05",
+        "cases": 24,
+        "loopbackArtifact": "C:\\Users\\admin\\AppData\\Local\\NorthStart\\GR03\\2026-12-16\\safety-and-od06-2026-12-17\\od06-loopback-stratified-24.json",
+        "hostedCalls": 0,
+        "vendorSpendUsd": 0
+      },
+      "gr03Data01OptionAPacket": "docs/reports/grand-review-03-2026-12-16/GR03-DATA-01-OPTION-A-ONBOARDING-PACKET.md"
     }
   },
   "archiveContainerIdentities": {

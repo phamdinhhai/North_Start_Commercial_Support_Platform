@@ -12,11 +12,11 @@ const NEGATIVE_POLICY_GLOBAL_RE = new RegExp(NEGATIVE_POLICY_RE.source, 'gi');
 const AFFIRMATIVE_POLICY_RE = /\b(co\s+(?:ho\s+tro|ap\s+dung|bao\s+gom|hoc\s+thu|bao\s+hanh|hoan\s+tien|xuat)|duoc\s+(?:ap\s+dung|phep|hoan|bao\s+luu|doi\s+tra|hoc\s+thu|mien\s+phi)|ho\s+tro\s+(?:tra\s+gop|xuat|doi|hoan|bao\s+luu|hoc\s+thu|24\/7|trien\s+khai)|(?<!khong\s+|chua\s+)ap\s+dung|cho\s+phep|bao\s+gom|mien\s+phi|chap\s+nhan|supported|included|allowed|eligible|available)\b/i;
 
 const UNIT_REGEXES: readonly RegExp[] = [
-  /\b\d{1,4}\s*ngay\b/g,
-  /\b\d{1,4}\s*buoi\b/g,
-  /\b\d{1,4}\s*tuan\b/g,
-  /\b\d{1,4}\s*thang\b/g,
-  /\b\d{1,4}\s*gio\b/g,
+  /\b\d{1,4}\s*(?:ngay lam viec|ngay|business days?|days?)\b/g,
+  /\b\d{1,4}\s*(?:buoi|sessions?)\b/g,
+  /\b\d{1,4}\s*(?:tuan|weeks?)\b/g,
+  /\b\d{1,4}\s*(?:thang|months?)\b/g,
+  /\b\d{1,4}\s*(?:gio|hours?)\b/g,
   /\b\d{1,4}\s*(?:phut|phút|minute|minutes)\b/g,
   /\b\d{1,4}\s*kho\b/g,
   /\b\d{1,4}\s*tai\s+khoan\b/g,
@@ -27,13 +27,20 @@ const UNIT_REGEXES: readonly RegExp[] = [
 ];
 
 const PAYMENT_METHODS = [
-  'chuyen khoan', 'the noi dia', 'the quoc te', 'the tin dung', 'vi sao', 'vi momo',
-  'momo', 'zalopay', 'cash', 'tien mat', 'bank transfer',
+  'chuyen khoan', 'the noi dia', 'the ghi no', 'the quoc te', 'the tin dung', 'vi sao', 'vi momo',
+  'momo', 'zalopay', 'cash', 'tien mat', 'bank transfer', 'wire transfer',
+  'credit card', 'debit card', 'paypal', 'qr', 'invoice', 'hoa don', 'tra gop', 'installment',
 ] as const;
-const WEEKDAYS = ['thu hai', 'thu ba', 'thu tu', 'thu nam', 'thu sau', 'thu bay', 'chu nhat'] as const;
+const WEEKDAYS = [
+  'thu hai', 'thu ba', 'thu tu', 'thu nam', 'thu sau', 'thu bay', 'chu nhat',
+  'mondays', 'tuesdays', 'wednesdays', 'thursdays', 'fridays', 'saturdays', 'sundays',
+  'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday',
+  'mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun',
+] as const;
 const WEEKDAY_RE = new RegExp(`\\b(?:${WEEKDAYS.join('|')})\\b`, 'g');
 const CLOCK_RANGE_RE = /\b([01]?\d|2[0-3])(?:\s*h\s*|:)([0-5]\d)\s*(?:den|toi|to|[-–—])\s*([01]?\d|2[0-3])(?:\s*h\s*|:)([0-5]\d)\b/g;
-const RECURRING_WEEKLY_RE = /\b(?:hang tuan|moi tuan|weekly|every week)\b/;
+const AMPM_CLOCK_RANGE_RE = /\b(1[0-2]|0?[1-9])(?::([0-5]\d))?\s*(am|pm)\s*(?:to|until|[-–—])\s*(1[0-2]|0?[1-9])(?::([0-5]\d))?\s*(am|pm)\b/gi;
+const RECURRING_WEEKLY_RE = /\b(?:hang tuan|moi tuan|weekly|every week|every|on|thu hai|thu ba|thu tu|thu nam|thu sau|thu bay|chu nhat|monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b/;
 
 function paymentMethods(text: string): ReadonlySet<string> {
   const folded = foldVietnameseText(text);
@@ -45,8 +52,77 @@ function dateClaims(text: string): ReadonlySet<string> {
   return new Set((folded.match(/\b\d{1,2}[/-]\d{1,2}(?:[/-]\d{2,4})?\b/g) ?? []));
 }
 
-function weekdayClaims(text: string): ReadonlySet<string> {
-  return new Set(text.match(WEEKDAY_RE) ?? []);
+function ampmRanges(text: string): ReadonlySet<string> {
+  const out = new Set<string>();
+  const toMin = (h: string, m: string | undefined, mer: string) => {
+    let hr = Number(h) % 12;
+    if (mer.toLowerCase() === 'pm') hr += 12;
+    return hr * 60 + Number(m ?? '0');
+  };
+  for (const m of text.matchAll(AMPM_CLOCK_RANGE_RE)) {
+    out.add(`${toMin(m[1], m[2], m[3])}-${toMin(m[4], m[5], m[6])}`);
+  }
+  return out;
+}
+
+function entryLevelClaims(text: string): ReadonlySet<string> {
+  const out = new Set<string>();
+  for (const m of text.matchAll(/\b(?:ielts\s+\d(?:\.\d)?|toeic\s+\d{3,4}|band\s+\d(?:\.\d)?|[abc][12]|n[1-5]|hsk\s*[1-6]|toefl\s+\d{2,3})\b/g)) {
+    out.add(m[0].replace(/\s+/g, ' '));
+  }
+  return out;
+}
+
+function campusLocationClaims(text: string): ReadonlySet<string> {
+  const out = new Set<string>();
+  for (const m of text.matchAll(/\b(?:co so\s+[a-z0-9]+|chi nhanh\s+[a-z0-9]+|quan\s+\d{1,2}|district\s+\d{1,2}|campus\s+[a-z0-9]+|building\s+[a-z0-9]+|room\s+[a-z0-9]+|floor\s+\d{1,2}|tang\s+\d{1,2}|ha noi|hanoi|ho chi minh|hcmc|da nang|danang|online|truc tuyen)\b/g)) {
+    out.add(m[0].replace(/\s+/g, ' '));
+  }
+  return out;
+}
+
+function setsDisjointAndNonEmpty(a: ReadonlySet<string>, b: ReadonlySet<string>): boolean {
+  if (a.size === 0 || b.size === 0) return false;
+  for (const v of a) if (b.has(v)) return false;
+  return true;
+}
+
+const SHIFT_MARKER_RE = /\b(?:buoi sang|buoi chieu|buoi toi|ca sang|ca chieu|ca toi|morning|afternoon|evening|night)\b/;
+
+function extractPredicateValueMap(snippet: string): Map<string, string> {
+  const out = new Map<string, string>();
+  for (const rawClause of snippet.split(/(?<!\d)[.!?]|[;\n]/)) {
+    const clause = rawClause.trim().replace(/\s+/g, ' ');
+    if (clause.length < 18 || SHIFT_MARKER_RE.test(clause)) continue;
+    const match = clause.match(/^([a-z0-9][a-z0-9 -]{10,110}?)(?:\s+(?:la|is|are)\s+|:\s+)(.+)$/);
+    if (!match) continue;
+    const pred = match[1].trim();
+    const val = match[2].trim().replace(/[.!?]+$/, '').trim();
+    if (pred.split(' ').length >= 3 && val.length >= 2) {
+      out.set(pred, val);
+    }
+  }
+  return out;
+}
+
+function hasSamePredicateValueConflict(aSnippet: string, bSnippet: string): boolean {
+  const aMap = extractPredicateValueMap(aSnippet);
+  const bMap = extractPredicateValueMap(bSnippet);
+  for (const [pred, aVal] of aMap) {
+    const bVal = bMap.get(pred);
+    if (!bVal || aVal === bVal) continue;
+    // Currency amounts are compared with format normalization by extractAmounts().
+    if (extractAmounts(aVal).length > 0 && extractAmounts(bVal).length > 0) continue;
+    return true;
+  }
+  return false;
+}
+
+function setsDifferOnSameTopic(a: ReadonlySet<string>, b: ReadonlySet<string>): boolean {
+  if (a.size === 0 || b.size === 0) return false;
+  if (a.size !== b.size) return true;
+  for (const v of a) if (!b.has(v)) return true;
+  return false;
 }
 
 function scheduleClaims(text: string, kind: 'weekdays' | 'clock'): Map<string, Set<string>> {
@@ -252,13 +328,23 @@ export function detectContradictoryEvidenceClaims(
         // describe the same product and neither source is scoped to a different tier.
         const methodsA = paymentMethods(aSnippet);
         const methodsB = paymentMethods(bSnippet);
-        if (methodsA.size === 1 && methodsB.size === 1 && [...methodsA][0] !== [...methodsB][0]) return true;
+        if (setsDifferOnSameTopic(methodsA, methodsB) && (aSplit?.topic.includes('payment') || aSplit?.topic.includes('thanh toan') || (methodsA.size === 1 && methodsB.size === 1))) return true;
         const datesA = dateClaims(aSnippet);
         const datesB = dateClaims(bSnippet);
         if (datesA.size === 1 && datesB.size === 1 && [...datesA][0] !== [...datesB][0]) return true;
-        const weekdaysA = weekdayClaims(aSnippet);
-        const weekdaysB = weekdayClaims(bSnippet);
+        const weekdaysA = new Set(aSnippet.match(WEEKDAY_RE) ?? []);
+        const weekdaysB = new Set(bSnippet.match(WEEKDAY_RE) ?? []);
         if (weekdaysA.size === 1 && weekdaysB.size === 1 && [...weekdaysA][0] !== [...weekdaysB][0]) return true;
+        const ampmA = ampmRanges(aSnippet);
+        const ampmB = ampmRanges(bSnippet);
+        if (setsDisjointAndNonEmpty(ampmA, ampmB)) return true;
+        const locA = campusLocationClaims(aSnippet);
+        const locB = campusLocationClaims(bSnippet);
+        if (setsDisjointAndNonEmpty(locA, locB)) return true;
+        const lvlA = entryLevelClaims(aSnippet);
+        const lvlB = entryLevelClaims(bSnippet);
+        if (setsDisjointAndNonEmpty(lvlA, lvlB)) return true;
+        if (hasSamePredicateValueConflict(aSnippet, bSnippet)) return true;
         if (hasScheduleMismatch(aSnippet, bSnippet, 'weekdays') || hasScheduleMismatch(aSnippet, bSnippet, 'clock')) return true;
         if (hasGenericUnitMismatch(aSnippet, bSnippet)) return true;
       }

@@ -8,13 +8,13 @@
 
 ---
 
-## 17 December 2026 | Commercial Stable Fast-Track Qualification (`b426fba`) — HOLD FOR OWNER DECISION
+## 17 December 2026 | Commercial Stable Local Promotion EXECUTED & VERIFIED (`b426fba`)
 
-**HOLD (Awaiting Explicit Owner OD-02C Commercial Stable Authorization).** The latest 4/4 Hosted-CI-green candidate is **`b426fba4e8f5989462d49d9f51e4985c0748d284`** ([CI 50017862845](https://github.com/phamdinhhai/North_Start_Commercial_Support_Platform/actions/runs/50017862845): 4/4 SUCCESS, `migrationsManifestSha256: 0310bc97d4c13c9e010ba5e785e79a26c9e77a4fe560c2a22c1cca5cdc95488e`, frontend `indexHtmlSha256: b49b124ca692afd435b217b2149c8f467d3a4a420c747bbd7b4f4fe4803c82aa`, 78 assets). Operational runtime `http://127.0.0.1:3000/v1/app/` remains untouched on `0d569fa48481953ce134e389aacb0a96907ac968` (`200 OK`, 68 migrations head `069`, worker OFF, model DISABLED).
+**PROMOTED & VERIFIED (Local Loopback Only — Public Production remains NO-GO).** Exact executable candidate **`b426fba4e8f5989462d49d9f51e4985c0748d284`** ([CI 50017862845](https://github.com/phamdinhhai/North_Start_Commercial_Support_Platform/actions/runs/50017862845) 4/4 SUCCESS) is now serving **`http://127.0.0.1:3000/v1/app/`** from immutable release `D:\ns-runtime\releases\b426fba4e8f5` (PID `13280`, backend `migrationsManifestSha256: 6309865d9542ea64487e98eaf75d3bb9baa0b2f40f1847dc09d661475b71e347`, frontend `indexHtmlSha256: b49b124ca692afd435b217b2149c8f467d3a4a420c747bbd7b4f4fe4803c82aa`, 78 assets).
 
-- **Commercial Stable Server-Side Isolation (`NORTH_START_CAPABILITY_PROFILE=commercial_stable`):** Verified in unit/HTTP (`commercial-stable-http.spec.ts` 3/3), frontend (`119/119`), and live composed PG16 + compiled `dist/main.js` smoke (`commercial-stable-composed-pg-15bfe7f.json`): all 9 unqualified AI/Automation/Agent/Gateway/MCP/Sync capability classes return `403 CAPABILITY_DISABLED`, `/v1/auth/session` reports `capabilityProfile: "commercial_stable"`, and Commercial Core endpoints remain operational (`200`). Full matrix in [COMMERCIAL-STABLE-CAPABILITY-INVENTORY.md](COMMERCIAL-STABLE-CAPABILITY-INVENTORY.md).
-- **Zero-Data-Loss Binary Rollback Compatibility Proven (`prev-binary-070-compat.json`):** Restored read-only `op-backup.dump` (`north_start_op`) into disposable PG16, migrated `069 → 070`, inserted a post-cutover `copilot_thread_history` row, and executed baseline `0d569fa48481`'s `Migrator.up()` (`[]`) + `PostgresReadinessProbe.readiness()` → **`200 OK` (`migrations: ok`)** with `retainedCopilotRows: 1` and `retainedAdsRows: 2037` (`compatibleWithoutDataLoss: true`). Binary rollback to `0d569fa` requires **no destructive `070.down.sql` downgrade**.
-- **AI Gate Separation:** Unqualified AI capabilities remain **FAIL** on independent acceptance (`v9` fresh `141/200` preserved; `v9` exposed replay on `b426fba` `162/200`, `0/200` echoes, `0/184` extended echoes — EXPOSED REGRESSION ONLY) and are strictly excluded when `NORTH_START_CAPABILITY_PROFILE=commercial_stable`.
+- **Pre-Cutover Rehearsal (`b426fba-precutover-rehearsal.json`):** DB-only restore + `070` = `3.35 s`; `b426fba` full-service start → ready = `2.95 s`; `0d569fa` app-only rollback start → ready (retaining populated `070`) = `3.19 s` (`retainedCopilotRows: 1`, `retainedAdsRows: 2037`); `WORKFLOW_AUTOMATION_WORKER_WORKSPACES` cleared; standalone worker launch refused (`CAPABILITY_DISABLED`).
+- **Pre-Cutover Verified Backup & Cutover:** Quiesced `0d569fa` (PID `25276`, `0` active DB writers), captured read-only `pre-cutover-069-b426fba.dump` (`4,551,680` bytes, `1,181 ms`, `pg_restore --list` PASS, SHA-256 `dcb1b83b8858ac719683ce5e4db87d54439459223befb78520e122fa5d187c54`), applied migration `070_copilot_thread_history`, started `b426fba4e8f5` (`4.19 s` migrate + start; **`7.76 s` total cutover outage**).
+- **Live Post-Cutover Verification (`b426fba-cutover-verification.json`):** Real Keycloak `:8081` OIDC login (`authenticated: true`), `capabilityProfile: "commercial_stable"`, `11/11` Commercial Core routes `200 OK`, `14/14` disabled AI/Automation/Agent/MCP/Sync routes `403 CAPABILITY_DISABLED`, Viewer RBAC (`200`/`403`/`403`), cross-workspace rejected (`400 AMBIGUOUS_AUTHENTICATION`), live Ads UI displaying all `2,037` rows (`UNKNOWN` completeness), live AI Center UI showing truthful disabled banner (`0` page errors). Previous release `0d569fa48481` remains intact at `D:\ns-runtime\releases\0d569fa48481` (note: rollback to `0d569fa` restores prior deterministic AI surfaces with external models disabled and worker OFF; do not treat `0d569fa` as Commercial Stable).
 
 ## 17 December 2026 | Earlier Controlled local decision (`d4f2b2f`)
 
@@ -196,9 +196,11 @@ Execute these strictly read-only / non-destructive verification checks immediate
    - Confirm summary reflects all **`2,037` rows** (`38` Meta + `1,999` TikTok, `scope: full`, zero silent 100-row truncation), normalized `VND` currency buckets, explicit `UNKNOWN` completeness disclosure, and working keyset "Load more" pagination beyond row 50/100.
 4. **Omnichannel Inbox (`/inbox`) Projection Check:**
    - Open `/inbox` and confirm the first `50` conversations load cleanly with continuation cursor intact and `UNKNOWN` completeness / `UNVERIFIED` markers preserved.
-5. **Durable Private Copilot History (`070`) Verification (Test/Demo Account Only):**
-   - Open Universal Copilot drawer (`Trợ lý AI`), run a read-only deterministic query (e.g., Ads comparison prompt), verify honest evidence/abstention behavior (zero false-green overdue-Lead misrouting), then **reload the browser page** (`F5`) and verify the thread survives reload via PostgreSQL `copilot_thread_history`.
-   - Optionally archive and delete the test thread to confirm clean lifecycle operation.
+5. **Commercial Stable Disabled AI & Migration `070` Preservation Check (DO NOT Invoke Copilot):**
+   - Verify `GET /v1/auth/session` reports `capabilityProfile: "commercial_stable"` and `capabilities.aiCopilot === false`.
+   - Verify AI / Copilot / Automation / Agent / Gateway / MCP / Live-Sync routes fail closed server-side with HTTP `403 { "code": "CAPABILITY_DISABLED" }`.
+   - Verify UI renders disabled states truthfully in Navigation, `/ai-center`, and `UniversalCopilotDrawer` without attempting live Copilot execution.
+   - Verify PostgreSQL table `copilot_thread_history` (migration `070`) is present and preserves any stored history without invoking Copilot endpoints.
 6. **RBAC Negative Boundary Spot-Check:**
    - As a scoped `Viewer`, confirm `/ads` read succeeds (`200`) while restricted customer/AI/connector-eligibility mutations remain denied (`403`).
 7. **Evidence Log Closure:**

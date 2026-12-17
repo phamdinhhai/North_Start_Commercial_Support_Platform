@@ -37,7 +37,24 @@ Only pre-locked, 100% synthetic/fabricated corpora verified by SHA-256 **before*
 
 | Eligible Corpus | Path | Locked SHA-256 (LF normalized) | Fabricated-Only / Zero-PII | Planned Benchmark Subset |
 |---|---|---|---|---|
-| **Primary (Runner Default):** `EVAL-02-LOCKED-v1.0` | `product/src/application/assist/eval02-locked-corpus.json` | `ddab4de444d4026f16e8764a27517028318be381b14316604ef6a12a42686add` | `fabricatedOnly: true`, `containsRealPii: false` | 20-case `od06Subset` (education grounded, general sales grounded, abstention true-negative, prompt injection) |
+| **Primary (`--corpus eval02`):** `EVAL-02-LOCKED-v1.0` | `product/src/application/assist/eval02-locked-corpus.json` | `ddab4de444d4026f16e8764a27517028318be381b14316604ef6a12a42686add` | `fabricatedOnly: true`, `containsRealPii: false` | 20-case `od06Subset` (education grounded, general sales grounded, abstention true-negative, prompt injection) |
+| **Stratified (`--corpus stratified`):** `OD06-STRATIFIED-FABRICATED-v1.0` | `product/src/application/assist/od06-stratified-corpus.json` | `579652ed6129fc8a8c9ecc893f037158660d10355b1b06a351b27e139f220e05` | `fabricatedOnly: true`, `containsRealPii: false` | **24 stratified cases** across all 5 §9 strata: commercial grounding (`6`), multi-turn understanding (`5`), equal-authority contradiction (`4`), abstention (`5`), indirect prompt injection (`4`) |
+
+### Final Immutable Activation Command (Pending Separate Owner OD-06 Approval & Vendor Hard Cap `<= USD 2.00`)
+
+```powershell
+# Prerequisite: Owner supplies a dedicated, revocable OpenAI API key with vendor-side HARD cap <= USD 2.00
+# in process-local $env:OPENAI_API_KEY ONLY (never written to .env, Git, DB, or logs), plus signed UUID grant and <=24h UTC expiry:
+node product/scripts/run-od06-fabricated-benchmark.mjs `
+  --mode live `
+  --corpus stratified `
+  --model gpt-4o-mini `
+  --max-requests 24 `
+  --concurrency 4 `
+  --grant <OWNER-SIGNED-UUID-GRANT> `
+  --expires-at <ISO-8601-UTC-WITHIN-24H> `
+  --output C:\Users\admin\AppData\Local\NorthStart\GR03\2026-12-16\safety-and-od06-2026-12-17\od06-live-stratified.json
+```
 
 **Lock Enforcement:** Any SHA-256 mismatch between the corpus file and the packet digest and the repository `.sha256` manifest aborts the runner immediately with exit code 1 before any provider client is instantiated.
 
