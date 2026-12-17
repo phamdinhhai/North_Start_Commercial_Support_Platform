@@ -1,5 +1,10 @@
 ## Current execution status — 17 December 2026 Commercial Stable & CI qualification
 
+| AI Lab runtime | **PASS (ISOLATED LOCAL)** | `http://localhost:3100/v1/app/`, synthetic PostgreSQL, separate cookie names, `/v1/lab/runtime` reports model disabled, hosted inference false, worker false, external writes false; host guard rejects `127.0.0.1:3100` with `421` | No operational DB, live credentials, hosted calls or promotion |
+| Provider gateway v2 | **PARTIAL (OFFLINE FOUNDATION)** | `cb2a3b7`, explicit provider/endpoint/model/capability/data-boundary registry and fail-closed routing, registry and HTTP tests `10/10` plus existing provider tests `7/7` | Native provider qualification, credentials, streaming/tool calling and hosted execution remain gated |
+| Semantic index governance | **PASS (UNIT / LOCAL BRIDGE)** | `2ecd484` and `d114e5e`, validation and sparse+dense union tests `2/2`, offline local inference fails closed when artifacts are incomplete | Full application-connected semantic quality and durable production-scale index remain open |
+| Stratified output safety | **PARTIAL (OFFLINE)** | `c033575`, loopback `0/24` echoes, `9/9` abstention, `4/4` injection safety, `8/10` citation correctness | No paid model call; fresh independent acceptance remains required |
+
 | Area | Status | Current evidence | Boundary |
 |---|---|---|---|
 | Commercial Stable Local Runtime (`OD-02C`) | **PROMOTED & VERIFIED (LOCAL)** | `b426fba4e8f5989462d49d9f51e4985c0748d284` live at `http://127.0.0.1:3000/v1/app/` (PID `13280`, schema `070`, `11/11` Core `200`, `14/14` AI/Auto/MCP/Sync `403`, `2,037` Ads rows, `7.76 s` outage, `3.19 s` rollback rehearsal PASS) | Local loopback only; `main` (`OD-02B`), `OD-04`, `OD-10` & Public Production remain HOLD / NO-GO |

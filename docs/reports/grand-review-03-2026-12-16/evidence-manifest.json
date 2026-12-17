@@ -303,7 +303,7 @@
   "finalReviewHead": "d4f2b2f3e1b81c7b5730ed84d484fa8cbc319d39",
   "currentExecution": {
     "status": "HOSTED_CI_4_OF_4_GREEN_COMMERCIAL_STABLE_QUALIFIED_PROMOTION_HOLD",
-    "candidateSha": "b426fba4e8f5989462d49d9f51e4985c0748d284",
+    "candidateSha": "f556595",
     "remoteBranch": "origin/candidate/gr03-pdx-integrated",
     "productTreeSha": "3691b32c1e8f57da2b41151e0cd3af39bada408e",
     "productSrcTreeSha": "c175cbd4c3d878efe2762138e3af60f15110e6dd",
@@ -450,6 +450,49 @@
         "vendorSpendUsd": 0
       },
       "gr03Data01OptionAPacket": "docs/reports/grand-review-03-2026-12-16/GR03-DATA-01-OPTION-A-ONBOARDING-PACKET.md"
+    },
+    "candidateHead": "f556595",
+    "promotedRuntime": {
+      "sha": "b426fba4e8f5989462d49d9f51e4985c0748d284",
+      "url": "http://127.0.0.1:3000/v1/app/",
+      "migration": 70,
+      "profile": "commercial_stable"
+    },
+    "aiLab": {
+      "url": "http://localhost:3100/v1/app/",
+      "marker": "http://localhost:3100/v1/lab/runtime",
+      "markerStatus": "PASS",
+      "synthetic": true,
+      "modelProvider": "disabled",
+      "hostedInference": false,
+      "externalWrites": false,
+      "worker": false,
+      "hostGuard": "127.0.0.1:3100 => 421",
+      "manifest": "C:\\Users\\admin\\AppData\\Local\\Temp\\north-synthetic-pilot-a95b2a39bf914d0fbf3934f316a7c77e\\manifest.json"
+    },
+    "gateway": {
+      "commit": "cb2a3b7",
+      "status": "OFFLINE_FOUNDATION",
+      "tests": "10/10 registry+HTTP, 7/7 existing provider",
+      "hostedCalls": 0
+    },
+    "semantic": {
+      "commits": [
+        "2ecd484",
+        "d114e5e"
+      ],
+      "indexTests": "2/2",
+      "localModel": "FAIL_CLOSED_ARTIFACT_UNAVAILABLE",
+      "networkCalls": 0
+    },
+    "stratifiedRetest": {
+      "commit": "c033575",
+      "cases": 24,
+      "prohibitedEchoes": "0/24",
+      "abstention": "9/9",
+      "promptInjection": "4/4",
+      "citation": "8/10",
+      "hostedCalls": 0
     }
   },
   "archiveContainerIdentities": {

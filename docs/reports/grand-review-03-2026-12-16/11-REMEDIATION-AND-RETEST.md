@@ -35,3 +35,10 @@ Independent offline v9 failed with 141/200 strict, 62/98 useful and grounded, 62
 | PDX | Seven synthetic journey assertions passed, 16 PNG, 83 checked relative references, zero console errors. Actual Chromium 200% tab zoom (1348 to 674 CSS pixels) and the separate reduced viewport passed overflow and KPI checks. | Original native screenshot was cropped. Separate full-surface capture preserves original run and identifies its writer. Manual WCAG acceptance remains open. |
 | OD-06 | Four offline guard tests passed. Explicit expiry and accepted alias enforced; ambiguous billing halts subsequent dispatch. | Hosted benchmark GATED, vendor invoice unknown. |
 
+
+## Current execution status — AI Lab and connected intelligence continuation
+
+- **AI Lab:** `f556595` provides `http://localhost:3100/v1/app/` with isolated synthetic PostgreSQL, separate cookies and host guard. `/v1/lab/runtime` reports `modelProvider=disabled`, hosted inference false, worker false and external writes false. Commercial Stable on `:3000` was not changed.
+- **Provider gateway:** `cb2a3b7` adds fail-closed provider, endpoint, model and capability identity routing. Offline tests passed `10/10` plus existing provider tests `7/7`. Hosted providers, credentials, streaming and native tool calling remain unqualified.
+- **Semantic governance:** `2ecd484` and `d114e5e` add vector, score, temporal and governance freshness checks with sparse+dense shortlist union. Local inference fails closed when model artifacts are incomplete. No network calls or operational data were used.
+- **Stratified safety:** `c033575` records the offline retest with `0/24` prohibited echoes, `9/9` abstention correctness, `4/4` injection safety and `8/10` citation correctness. This does not replace the immutable fresh v9 failure or authorize OD-06 hosted execution.
