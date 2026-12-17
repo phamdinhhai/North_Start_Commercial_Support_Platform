@@ -146,6 +146,15 @@ async function run() {
 
     // --- Journey 4: Copilot 503 Error -> Retry Recovery + Fixture History API Reopen ---
     await page.goto(baseUrl + '#/ads', { waitUntil: 'networkidle' });
+    const reportRequest = page.waitForRequest(request => {
+      const url = new URL(request.url());
+      return url.pathname === '/v1/ads/reporting' && url.searchParams.get('campaignSearch') === 'Đợt 1';
+    });
+    await page.getByTestId('ads-search-input').fill('Đợt 1');
+    await page.getByRole('button', { name: 'Áp dụng' }).click();
+    const appliedReport = new URL((await reportRequest).url());
+    await page.getByTestId('ads-search-input').fill('Bản nháp');
+    const draftScopeUnchanged = new URLSearchParams(new URL(page.url()).hash.split('?')[1]).get('campaignSearch') === 'Đợt 1';
     await page.locator('[data-testid="universal-copilot-trigger"]').click();
     await page.waitForSelector('[data-testid="universal-copilot-input"]');
     await page.locator('[data-testid="universal-copilot-input"]').fill('So sánh Meta và TikTok Ads');
@@ -153,7 +162,11 @@ async function run() {
     await page.waitForSelector('[data-testid="universal-copilot-error"]');
     await page.waitForTimeout(250);
     await page.screenshot({ path: path.join(stepsDir, 'J4-01-copilot-503-error__1366x768.png') });
+    const retryRequest = page.waitForRequest(request => new URL(request.url()).pathname === '/v1/ai-center/copilot/ask');
     await page.locator('[data-testid="universal-copilot-retry"]').click();
+    const retryScope = new URL((await retryRequest).postDataJSON().route, baseUrl);
+    appliedReport.searchParams.delete('summary');
+    const retryScopeMatches = retryScope.searchParams.toString() === appliedReport.searchParams.toString();
     await page.waitForSelector('[data-testid="universal-copilot-reply"]');
     await page.waitForTimeout(250);
     await page.screenshot({ path: path.join(stepsDir, 'J4-02-copilot-recovered__1366x768.png') });
@@ -164,7 +177,18 @@ async function run() {
     await page.keyboard.press('Escape');
     await page.waitForTimeout(150);
     const closedByEsc = (await page.locator('[data-testid="universal-copilot-drawer"]').count()) === 0;
-    results.push({ id: 'J-COPILOT-RECOVERY', title: 'Copilot 503 Error → Retry Recovery → Fixture History API Reopen → Escape Focus Return', passed: persisted && closedByEsc, screenshots: ['interactions/J4-01-copilot-503-error__1366x768.png', 'interactions/J4-02-copilot-recovered__1366x768.png'] });
+    const reloadedScope = await page.getByTestId('ads-search-input').inputValue() === 'Đợt 1';
+    await page.getByTestId('ads-search-input').fill('Đợt 2');
+    await page.getByRole('button', { name: 'Áp dụng' }).click();
+    await page.getByTestId('universal-copilot-trigger').click();
+    await page.waitForSelector('[data-testid="universal-copilot-reply"]');
+    const continuedRequest = page.waitForRequest(request => new URL(request.url()).pathname === '/v1/ai-center/copilot/ask');
+    await page.getByTestId('universal-copilot-input').fill('Chi phí quảng cáo?');
+    await page.getByTestId('universal-copilot-send').click();
+    const continued = (await continuedRequest).postDataJSON();
+    const continuedScopeMatches = Boolean(continued.threadId) && new URL(continued.route, baseUrl).searchParams.get('campaignSearch') === 'Đợt 2';
+    await page.keyboard.press('Escape');
+    results.push({ id: 'J-COPILOT-RECOVERY', title: 'Ads Filter Scope + Copilot 503 Retry + Fixture History Reopen', passed: persisted && closedByEsc && draftScopeUnchanged && retryScopeMatches && reloadedScope && continuedScopeMatches, screenshots: ['interactions/J4-01-copilot-503-error__1366x768.png', 'interactions/J4-02-copilot-recovered__1366x768.png'] });
 
     // --- Journey 5: Keyboard Ctrl+K Navigation + Inbox 403 Fail-Closed & Recovery ---
     await page.keyboard.press('Control+k');

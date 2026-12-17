@@ -23,8 +23,8 @@ export type SemanticMetricQueryId =
   | 'agent_ops_summary';
 
 export interface SemanticDateRange {
-  readonly from: string;
-  readonly to: string;
+  readonly from?: string;
+  readonly to?: string;
 }
 
 export interface SemanticProvenance {
@@ -118,6 +118,21 @@ export class CommercialSemanticLayerService {
     return Object.freeze({ from, to });
   }
 
+  private resolveAdsScreenRange(input: Readonly<Record<string, unknown>>): SemanticDateRange {
+    function isoDay(value: unknown): string | undefined {
+      if (value === undefined) return undefined;
+      if (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/u.test(value)) {
+        const parsed = Date.parse(value);
+        if (Number.isFinite(parsed) && new Date(parsed).toISOString().slice(0, 10) === value) return value;
+      }
+      throw new DurableAgentRuntimeError('INPUT_INVALID', 400, 'Invalid Ads reporting date');
+    }
+    const from = isoDay(input.from);
+    const to = isoDay(input.to);
+    if (from && to && from > to) throw new DurableAgentRuntimeError('INPUT_INVALID', 400, 'Invalid Ads reporting period');
+    return { ...(from ? { from } : {}), ...(to ? { to } : {}) };
+  }
+
   private async loadLead(leadId: string): Promise<PilotLoopState | undefined> {
     return this.deps.pilotLoop ? this.deps.pilotLoop.get(leadId as LeadId) : this.deps.pilotStore.load(leadId);
   }
@@ -148,7 +163,8 @@ export class CommercialSemanticLayerService {
     if (!VALID_QUERIES.has(queryId)) {
       throw new DurableAgentRuntimeError('INPUT_INVALID', 400, `Unsupported semantic query "${String(queryId)}"`);
     }
-    const dateRange = this.resolveDateRange(input);
+    const dateRange = queryId === 'ads_performance_summary' && input.screenAdsScope === true
+      ? this.resolveAdsScreenRange(input) : this.resolveDateRange(input);
     switch (queryId) {
       case 'workspace_pipeline_summary':
         return this.queryWorkspacePipelineSummary(actor, dateRange);
@@ -330,6 +346,9 @@ export class CommercialSemanticLayerService {
         ? input.advertiserScope.trim() : undefined;
       const campaignSearch = typeof input.campaignSearch === 'string' && input.campaignSearch.trim()
         ? input.campaignSearch.trim() : undefined;
+      if ((input.provider !== undefined && !validProvider) || (advertiserScope?.length ?? 0) > 160 || (campaignSearch?.length ?? 0) > 160) {
+        throw new DurableAgentRuntimeError('INPUT_INVALID', 400, 'Invalid Ads reporting filter');
+      }
       const result = await adsObservationSummary(this.deps.adsReporting, ctx.workspaceId, {
         periodStart: dateRange.from, periodEnd: dateRange.to,
         provider: validProvider, advertiserScope, campaignSearch,
@@ -338,7 +357,8 @@ export class CommercialSemanticLayerService {
         `${b.provider} (${b.timezone}, ${b.queryShape}): ${b.spend} ${b.currency}, ${b.clicks} lượt nhấp`);
       const extraBuckets = result.buckets.length > 6 ? ` (+${result.buckets.length - 6} nhóm khác)` : '';
       const truncatedNote = result.truncated ? ` [Chỉ quét ${result.scannedRows} bản ghi đầu tiên do chạm giới hạn]` : '';
-      const summary = `${result.totalRows} bản ghi trong kỳ ${dateRange.from} – ${dateRange.to}. ${amounts.slice(0, 6).join('; ')}${extraBuckets}.${truncatedNote} Độ phủ nguồn chưa được đối soát.`;
+      const period = dateRange.from || dateRange.to ? `${dateRange.from ?? '…'} – ${dateRange.to ?? '…'}` : 'toàn bộ thời gian';
+      const summary = `${result.totalRows} bản ghi (${period}). ${amounts.slice(0, 6).join('; ')}${extraBuckets}.${truncatedNote} Độ phủ nguồn chưa được đối soát.`;
       const distinctCurrencies = [...new Set(result.buckets.map(b => b.currency).filter(Boolean))];
       const resolvedCurrency = distinctCurrencies.length === 0
         ? 'UNKNOWN'

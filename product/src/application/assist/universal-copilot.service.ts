@@ -170,9 +170,9 @@ export class UniversalCopilotService {
     // Persistent replay must not disclose a historical snapshot of a revoked source.
     const replayable = !this.threads.durable || response.intent === 'abstained_emergency_pause' ||
       response.intent === 'abstained_policy_violation';
-    const range = response.intent === 'ads_marketing_summary' ? response.artifact?.dateRange as { from: string; to: string } | undefined : undefined;
+    const range = response.intent === 'ads_marketing_summary' ? response.artifact?.dateRange as { from?: string; to?: string } | undefined : undefined;
     const turn: CopilotThreadTurn = {
-      ...(range ? { adsDateRange: { from: range.from, to: range.to } } : {}),
+      ...(range?.from && range?.to ? { adsDateRange: { from: range.from, to: range.to } } : {}),
       turnId: randomUUID(), turnNumber, question: !this.threads.durable ? question : 'Câu hỏi được bảo vệ',
       answer: replayable ? response.answer : 'Nội dung được bảo vệ. Hãy hỏi lại để kiểm tra quyền truy cập hiện tại.',
       intent: response.intent, sufficiencyStatus: response.sufficiencyStatus,
@@ -259,7 +259,12 @@ export class UniversalCopilotService {
       }
       entityId = obj.entityId.trim();
     }
-    const route = typeof obj.route === 'string' ? obj.route.trim().slice(0, 512) : '/';
+    const rawRoute = typeof obj.route === 'string' ? obj.route.trim() : '/';
+    const screenAdsScope = rawRoute.startsWith('/ads?');
+    if (screenAdsScope && rawRoute.length > 8192) {
+      throw new DurableAgentRuntimeError('INPUT_INVALID', 400, 'Ads reporting scope is too long');
+    }
+    const route = screenAdsScope ? rawRoute : rawRoute.slice(0, 512);
     const routePath = route.split(/[?#]/)[0] || '/';
     const routeQuery = route.includes('?') ? new URLSearchParams(route.split('?')[1]?.split('#')[0] ?? '') : new URLSearchParams();
     const routeDecision = this.deps.gateway.resolveRouteForTask({
@@ -355,7 +360,7 @@ export class UniversalCopilotService {
     const adsFollowup = /\b(chi\s+phi|luot\s+nhap|clicks?|ctr|impressions?|hien\s+thi|meta|tiktok|google|chien\s+dich|so\s+sanh)\b/.test(folded)
       && !/\b(khoa|hoc|jlpt|kaiwa|san pham)\b/.test(folded);
     if (isAdsReportTopic(question) || (adsContext && adsFollowup)) {
-      const previousRange = adsContext ? thread.turns.at(-1)?.adsDateRange : undefined;
+      const previousRange = adsContext && !screenAdsScope ? thread.turns.at(-1)?.adsDateRange : undefined;
       const mentionedProviders = [
         /\bmeta\b|\bfacebook\b/.test(folded) ? 'meta-ads' : null,
         /\btiktok\b/.test(folded) ? 'tiktok-ads' : null,
@@ -364,12 +369,13 @@ export class UniversalCopilotService {
       const singleProvider = mentionedProviders.length === 1 ? mentionedProviders[0] : undefined;
       const skillRes = await this.skillRunner.executeSkill(auth, 'report_explain', {
         ...previousRange,
-        ...(singleProvider ? { provider: singleProvider } : {}),
-        ...(routeQuery.get('provider') ? { provider: routeQuery.get('provider') } : {}),
+        ...(!screenAdsScope && singleProvider ? { provider: singleProvider } : {}),
+        ...(screenAdsScope ? { screenAdsScope: true } : {}),
+        ...(routeQuery.has('provider') ? { provider: routeQuery.get('provider') } : {}),
         ...(routeQuery.get('advertiserScope') ? { advertiserScope: routeQuery.get('advertiserScope') } : {}),
         ...(routeQuery.get('campaignSearch') ? { campaignSearch: routeQuery.get('campaignSearch') } : {}),
-        ...(routeQuery.get('periodStart') ? { from: routeQuery.get('periodStart') } : {}),
-        ...(routeQuery.get('periodEnd') ? { to: routeQuery.get('periodEnd') } : {}),
+        ...(routeQuery.has('periodStart') ? { from: routeQuery.get('periodStart') } : {}),
+        ...(routeQuery.has('periodEnd') ? { to: routeQuery.get('periodEnd') } : {}),
         topic: question,
         surfaceRoute: '/ads',
       });

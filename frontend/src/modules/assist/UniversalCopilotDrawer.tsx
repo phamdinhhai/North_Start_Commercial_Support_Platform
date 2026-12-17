@@ -57,17 +57,19 @@ export function UniversalCopilotTrigger() {
 }
 
 function CopilotDrawer({ role }: { readonly role: string }) {
-  const { pathname } = useLocation();
+  const { pathname, search } = useLocation();
+  const adsScope = pathname === '/ads' ? `/ads?${new URLSearchParams(search)}` : null;
   const [open, setOpen] = useState(false);
   const history = useCopilotHistory(open);
   const activeThreadId = history.active?.id ?? null;
   const turns = history.active?.turns ?? [];
-  const contextLabel = history.active?.contextLabel ?? resolveRouteContextLabel(pathname);
+  const contextLabel = adsScope ? resolveRouteContextLabel(pathname) : history.active?.contextLabel ?? resolveRouteContextLabel(pathname);
   const [expanded, setExpanded] = useState(false);
   const [question, setQuestion] = useState('');
-  const [lastFailedQuestion, setLastFailedQuestion] = useState('');
+  const [lastFailure, setLastFailure] = useState<{ question: string; adsScope: string | null; message: string } | null>(null);
+  const lastFailedQuestion = lastFailure?.adsScope === adsScope ? lastFailure?.question : undefined;
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
+  const error = lastFailedQuestion ? lastFailure?.message : undefined;
   const triggerRef = useRef<HTMLButtonElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
@@ -85,9 +87,8 @@ function CopilotDrawer({ role }: { readonly role: string }) {
   }, [open]);
 
   function resetThread() {
-    setError('');
     setQuestion('');
-    setLastFailedQuestion('');
+    setLastFailure(null);
     history.clear();
   }
 
@@ -95,14 +96,16 @@ function CopilotDrawer({ role }: { readonly role: string }) {
     const trimmed = promptText.trim();
     if (!trimmed || busy || history.loading) return;
     setBusy(true);
-    setError('');
+    setLastFailure(null);
     try {
-      await history.submit(trimmed, history.active?.route ?? `${pathname}${window.location.search}`);
+      await history.submit(trimmed, adsScope ?? history.active?.route.split('?')[0] ?? pathname);
       setQuestion('');
-      setLastFailedQuestion('');
+      setLastFailure(null);
     } catch (cause) {
-      setLastFailedQuestion(trimmed);
-      setError(cause instanceof Error ? cause.message : 'Không thể kết nối Trợ lý AI.');
+      setLastFailure({
+        question: trimmed, adsScope,
+        message: cause instanceof Error ? cause.message : 'Không thể kết nối Trợ lý AI.',
+      });
     } finally {
       setBusy(false);
     }

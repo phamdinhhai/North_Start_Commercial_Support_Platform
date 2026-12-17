@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { CommercialSemanticLayerService } from './commercial-semantic-layer.service';
 import { AdsReportingController } from '../../api/ads-reporting.controller';
 import type { AdsReportingPageStore } from '../../ports/ads-reporting';
@@ -126,4 +126,26 @@ describe('CommercialSemanticLayerService Ads query', () => {
     await expect(service.query(demo, 'ads_performance_summary', semanticScope))
       .rejects.toMatchObject({ status: 403 });
   });
+  it('matches unbounded and one-sided Ads screen periods and rejects invalid filters', async () => {
+    const listPage = vi.fn(async () => ({ items: [row(1)], nextCursor: null }));
+    const service = new CommercialSemanticLayerService({
+      pilotStore: { leads: async () => ({ items: [] }), load: async () => undefined },
+      leadAccessPolicy: {} as never,
+      adsReporting: { listPage },
+    });
+    for (const bounds of [{}, { from: '2026-10-01' }, { to: '2026-12-20' }]) {
+      const result = await service.query(actor, 'ads_performance_summary', { screenAdsScope: true, ...bounds });
+      expect(result.dateRange).toEqual(bounds);
+      expect(listPage).toHaveBeenLastCalledWith(actor.workspaceId, expect.objectContaining({
+        periodStart: 'from' in bounds ? bounds.from : undefined,
+        periodEnd: 'to' in bounds ? bounds.to : undefined,
+      }));
+    }
+    for (const input of [{ from: '2026-02-30' }, { from: '2026-12-20', to: '2026-12-18' },
+      { provider: 'unsupported' }, { campaignSearch: 'a'.repeat(161) }]) {
+      await expect(service.query(actor, 'ads_performance_summary', { screenAdsScope: true, ...input }))
+        .rejects.toMatchObject({ status: 400 });
+    }
+  });
+
 });

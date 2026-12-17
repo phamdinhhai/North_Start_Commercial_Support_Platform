@@ -1,4 +1,5 @@
 import { useCallback, useState, type FormEvent } from 'react';
+import { useSearchParams } from 'react-router';
 import { RotateCcw, Search } from 'lucide-react';
 import { PlatformLogo } from '@/components/PlatformLogo';
 import { Button } from '@/components/ui/button';
@@ -20,23 +21,36 @@ const DATE_PRESETS = [
 ];
 
 export function AdsPage() {
-  const [provider, setProvider] = useState<ReportingProvider | ''>('');
-  const [accountFilter, setAccountFilter] = useState('');
-  const [searchKeyword, setSearchKeyword] = useState('');
-  const [periodStart, setPeriodStart] = useState('');
-  const [periodEnd, setPeriodEnd] = useState('');
+  const [params, setParams] = useSearchParams();
+  const appliedProvider = params.get('provider') as ReportingProvider | null;
+  const advertiserScope = params.get('advertiserScope') ?? '';
+  const appliedSearch = params.get('campaignSearch') ?? '';
+  const filters: ReportingFilters = {
+    ...(appliedProvider ? { provider: appliedProvider } : {}),
+    ...(params.has('periodStart') ? { periodStart: params.get('periodStart')! } : {}),
+    ...(params.has('periodEnd') ? { periodEnd: params.get('periodEnd')! } : {}),
+  };
+  const [provider, setProvider] = useState<ReportingProvider | ''>(appliedProvider ?? '');
+  const [accountFilter, setAccountFilter] = useState(appliedProvider && advertiserScope ? `${appliedProvider}/${advertiserScope}` : '');
+  const [searchKeyword, setSearchKeyword] = useState(appliedSearch);
+  const [periodStart, setPeriodStart] = useState(filters.periodStart ?? '');
+  const [periodEnd, setPeriodEnd] = useState(filters.periodEnd ?? '');
   const [activePreset, setActivePreset] = useState<7 | 30 | 90 | null>(null);
-  const [filters, setFilters] = useState<ReportingFilters>({});
   const [accounts, setAccounts] = useState<readonly ReportingAccountOption[]>([]);
 
   const invalidDates = Boolean(periodStart && periodEnd && periodStart > periodEnd);
   const hasActiveControls = Boolean(provider || accountFilter || searchKeyword.trim() || periodStart || periodEnd);
 
-  function syncAdsContext(next: Record<string, string | undefined>) {
-    const params = new URLSearchParams();
-    for (const [key, value] of Object.entries(next)) if (value) params.set(key, value);
-    const search = params.toString();
-    window.history.replaceState(window.history.state, '', `${window.location.pathname}${search ? `?${search}` : ''}${window.location.hash}`);
+  function applyScope(start: string, end: string) {
+    const next = new URLSearchParams();
+    const slash = accountFilter.indexOf('/');
+    const selectedProvider = slash >= 0 ? accountFilter.slice(0, slash) : provider;
+    if (selectedProvider) next.set('provider', selectedProvider);
+    if (slash >= 0) next.set('advertiserScope', accountFilter.slice(slash + 1));
+    if (searchKeyword.trim()) next.set('campaignSearch', searchKeyword.trim());
+    if (start) next.set('periodStart', start);
+    if (end) next.set('periodEnd', end);
+    setParams(next, { replace: true });
   }
 
   const handleAccountsDiscovered = useCallback((nextAccounts: readonly ReportingAccountOption[]) => {
@@ -47,12 +61,7 @@ export function AdsPage() {
   function applyFilters(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (invalidDates) return;
-    setFilters({
-      ...(provider ? { provider } : {}),
-      ...(periodStart ? { periodStart } : {}),
-      ...(periodEnd ? { periodEnd } : {}),
-    });
-    syncAdsContext({ provider: provider || undefined, advertiserScope: accountFilter ? accountFilter.slice(accountFilter.indexOf('/') + 1) : undefined, campaignSearch: searchKeyword.trim() || undefined, periodStart: periodStart || undefined, periodEnd: periodEnd || undefined });
+    applyScope(periodStart, periodEnd);
   }
 
   function applyDatePreset(days: 7 | 30 | 90) {
@@ -60,12 +69,7 @@ export function AdsPage() {
     setPeriodStart(range.periodStart);
     setPeriodEnd(range.periodEnd);
     setActivePreset(days);
-    setFilters({
-      ...(provider ? { provider } : {}),
-      periodStart: range.periodStart,
-      periodEnd: range.periodEnd,
-    });
-    syncAdsContext({ provider: provider || undefined, advertiserScope: accountFilter ? accountFilter.slice(accountFilter.indexOf('/') + 1) : undefined, campaignSearch: searchKeyword.trim() || undefined, periodStart: range.periodStart, periodEnd: range.periodEnd });
+    applyScope(range.periodStart, range.periodEnd);
   }
 
   function resetAllFilters() {
@@ -75,8 +79,7 @@ export function AdsPage() {
     setPeriodStart('');
     setPeriodEnd('');
     setActivePreset(null);
-    setFilters({});
-    syncAdsContext({});
+    setParams({}, { replace: true });
   }
 
   return (
@@ -217,9 +220,9 @@ export function AdsPage() {
       </form>
 
       <DurableAdsReporting
-        filters={accountFilter ? { ...filters, provider: accountFilter.split('/')[0] as ReportingProvider } : filters}
-        accountFilter={accountFilter.slice(accountFilter.indexOf('/') + 1)}
-        searchKeyword={searchKeyword}
+        filters={filters}
+        accountFilter={advertiserScope}
+        searchKeyword={appliedSearch}
         onAccountsDiscovered={handleAccountsDiscovered}
       />
     </section>
