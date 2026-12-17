@@ -331,7 +331,7 @@ function ReportingRequest({
                         <tr key={c.key} className="hover:bg-muted/20" data-testid="ads-campaign-summary-row">
                           <td className="px-2.5 py-2">
                             <div className="flex flex-wrap items-center gap-1.5">
-                              <span className="font-medium text-[#17233B]">{c.campaignName ?? 'Tên chiến dịch chưa đồng bộ'}</span>
+                              <span className="font-medium text-[#17233B]">{c.campaignName ?? missing}</span>
                               {c.campaignStatus && <span className="rounded border border-border bg-muted/50 px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground">{c.campaignStatus}</span>}
                             </div>
                             <p className="text-[11px] text-muted-foreground">{c.nativeResourceId}</p>
@@ -364,7 +364,7 @@ function ReportingRequest({
                           <tr key={row.id} className="hover:bg-muted/20" data-testid="ads-daily-observation-row">
                             <td className="px-2.5 py-2">
                               <div className="flex flex-wrap items-center gap-1.5">
-                                <span className="font-medium text-[#17233B]">{resolveCampaignDisplayName(row) ?? 'Tên chiến dịch chưa đồng bộ'}</span>
+                                <span className="font-medium text-[#17233B]">{resolveCampaignDisplayName(row) ?? missing}</span>
                                 {typeof row.revision === 'number' && row.revision > 0 && (
                                   <span className="rounded border border-teal-200 bg-teal-50 px-1.5 py-0.5 font-mono text-[10px] text-teal-800">Rev {row.revision}</span>
                                 )}
