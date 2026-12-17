@@ -138,6 +138,44 @@ test('real OIDC redirect and UI-only complete commercial journey survives app re
   await recipientContext.close();
 });
 
+test('Copilot history survives a composed backend restart and requires a fresh authorized session', async ({ page, browser, request }) => {
+  await login(page, 'owner');
+  const question = 'Compare Meta Ads and TikTok Ads';
+  const first = await page.evaluate(async text => {
+    const session = await (await fetch('/v1/auth/session')).json();
+    const response = await fetch('/v1/ai-center/copilot/ask', {
+      method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': session.csrfToken },
+      body: JSON.stringify({ question: text, route: '/ads' }),
+    });
+    return { status: response.status, body: await response.json() };
+  }, question);
+  expect(first).toMatchObject({ status: 200, body: { turnNumber: 1, intent: 'ads_marketing_summary' } });
+  const path = `/v1/ai-center/copilot/threads/${first.body.threadId}`;
+  const restarted = await request.post('http://127.0.0.1:3412/restart', {
+    headers: { 'x-qa-control': process.env.QA_CONTROL_SECRET! }, timeout: 10000,
+  });
+  expect(restarted.ok()).toBe(true);
+  expect(await page.evaluate(async url => (await fetch(url)).status, path)).toBe(401);
+  const fresh = await browser.newContext();
+  try {
+    const reader = await fresh.newPage();
+    await login(reader, 'owner');
+    const detail = await reader.evaluate(async url => {
+      const result = await fetch(url);
+      return { status: result.status, body: await result.json() };
+    }, path);
+    expect(detail).toMatchObject({ status: 200, body: {
+      threadId: first.body.threadId, turns: [{ turnNumber: 1, citations: [], suggestedActions: [] }],
+    } });
+    expect(JSON.stringify(detail.body)).not.toContain(question);
+    await reader.locator('#logout').click();
+    await login(reader, 'foreign');
+    expect(await reader.evaluate(async url => (await fetch(url)).status, path)).toBe(404);
+  } finally {
+    await fresh.close();
+  }
+});
+
 test('signed admin HTTP lifecycle composition remains planning-only and sales denied', async ({ page }) => {
   await login(page, 'admin');
   const result = await page.evaluate(async () => {
