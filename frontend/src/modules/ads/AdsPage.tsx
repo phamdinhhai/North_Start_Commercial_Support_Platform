@@ -159,6 +159,9 @@ export function AdsPage() {
               onChange={(e) => setAccountFilter(e.target.value)}
             >
               <option value="">Tất cả tài khoản ({accounts.length})</option>
+              {accountFilter && !accounts.some(acc => `${acc.provider}/${acc.id}` === accountFilter) && (
+                <option value={accountFilter}>Tài khoản đang lọc</option>
+              )}
               {accounts.map((acc) => (
                 <option key={acc.provider + acc.id} value={acc.provider + '/' + acc.id}>{acc.label}</option>
               ))}
@@ -174,6 +177,7 @@ export function AdsPage() {
                 aria-label="Tìm kiếm chiến dịch"
                 className={`${fieldClass} pl-9`}
                 value={searchKeyword}
+                maxLength={160}
                 onChange={(e) => setSearchKeyword(e.target.value)}
                 placeholder="Tên chiến dịch, mã nguồn…"
                 data-testid="ads-search-input"
