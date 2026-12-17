@@ -76,6 +76,15 @@ suite('source bounded reads and locking',()=>{
       cursor=page.nextCursor??undefined;
     } while(cursor);
     expect(seen).toHaveLength(5);expect(new Set(seen).size).toBe(5);
+    let pageQueries = 0;
+    const counted = new PgSourceIntegrationStore({query: (...args: Parameters<SqlExecutor['query']>) => {
+      pageQueries++;
+      return db.query(...args);
+    }} as PostgresService);
+    const batchPage = await counted.conversationPage(ctx.workspaceId,ctx.userId,{actorRole:'admin',limit:20});
+    expect(pageQueries).toBe(2);
+    expect(batchPage.items.map(item=>item.canonicalId)).toEqual(seen);
+    expect(batchPage.items.every(item=>item.associatedLeads?.length===1 && item.associationState==='known')).toBe(true);
 
     await store.intake(ctx,connections[0].id,conversationObservation('mixed-conversation','p1','meta'));
     await store.intake(ctx,connections[0].id,conversationObservation('mixed-conversation','p1','meta'));
@@ -85,6 +94,7 @@ suite('source bounded reads and locking',()=>{
     const mixedScoped=await store.conversationPage(ctx.workspaceId,'sales-owner',{actorRole:'sales',conversationId:'mixed-conversation',limit:20});
     expect(mixedScoped.items).toHaveLength(1);
     expect(mixedScoped.items[0].messages).toHaveLength(1);
+    expect(mixedScoped.items[0].associatedLeads?.map(lead=>lead.leadId)).toEqual([mixedLeads[0].id]);
     expect(mixedScoped.items[0].messageHistoryTruncated).toBe(false);
 
     // Same native conversation ID is isolated by connection/provider namespace.
@@ -112,6 +122,9 @@ suite('source bounded reads and locking',()=>{
     expect(bounded.items[0].messages).toHaveLength(100);
     expect(bounded.items[0].messageHistoryLimit).toBe(100);
     expect(bounded.items[0].messageHistoryTruncated).toBe(true);
+    expect(bounded.items[0].associatedLeads).toHaveLength(101);
+    const leadIds=bounded.items[0].associatedLeads!.map(lead=>lead.leadId);
+    expect(leadIds).toEqual([...leadIds].sort());
   }, 120000);
   it('fails closed when an explicit effective link crosses an inaccessible origin Lead', async()=>{
     const c=await connectWithPage('origin-effective-page');

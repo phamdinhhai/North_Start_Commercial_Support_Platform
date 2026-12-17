@@ -272,31 +272,45 @@ export class PgSourceIntegrationStore implements SourceIntegrationStore {
     const rows=await this.db.query<any>(`WITH ${receiptScope}keys AS (SELECT r.workspace_id,r.connection_id,r.native_system,r.page_id,r.conversation_id,min(r.created_at) sort_time,min(r.id::text)::uuid sort_id FROM ${receiptTable} r JOIN source_connection c ON c.workspace_id=r.workspace_id AND c.id=r.connection_id${historicalLifecycleScope} LEFT JOIN LATERAL (SELECT effective_lead_id,action FROM source_episode_link sl0 WHERE sl0.workspace_id=r.workspace_id AND sl0.connection_id=r.connection_id AND sl0.receipt_id=r.receipt_id ORDER BY sl0.version DESC LIMIT 1) sl ON TRUE LEFT JOIN lead l ON l.workspace_id=r.workspace_id AND l.id=CASE WHEN sl.action='link' THEN sl.effective_lead_id ELSE r.lead_id END LEFT JOIN lead origin_l ON origin_l.workspace_id=r.workspace_id AND origin_l.id=r.lead_id WHERE ${baseWhere} GROUP BY r.workspace_id,r.connection_id,r.native_system,r.page_id,r.conversation_id), selected AS (SELECT * FROM keys k WHERE TRUE ${cursorWhere} ORDER BY k.sort_time,k.sort_id LIMIT $${conversationLimitParam}), ranked AS (SELECT k.sort_time,k.sort_id,to_char(k.sort_time AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS sort_time_cursor,r.id,r.receipt_id,r.connection_id,r.native_system,r.page_id,r.conversation_id,r.message_id,r.created_at,ROW_NUMBER() OVER (PARTITION BY r.workspace_id,r.connection_id,r.native_system,r.page_id,r.conversation_id ORDER BY r.created_at,r.id) AS message_rank,COALESCE(e.raw_payload->>'utterance',NULL) utterance,COALESCE(e.raw_payload->>'speaker','unknown') speaker FROM selected k JOIN ${receiptTable} r ON r.workspace_id=k.workspace_id AND r.connection_id=k.connection_id AND r.native_system IS NOT DISTINCT FROM k.native_system AND r.page_id IS NOT DISTINCT FROM k.page_id AND r.conversation_id=k.conversation_id LEFT JOIN LATERAL (SELECT effective_lead_id,action FROM source_episode_link sl1 WHERE sl1.workspace_id=r.workspace_id AND sl1.connection_id=r.connection_id AND sl1.receipt_id=r.receipt_id ORDER BY sl1.version DESC LIMIT 1) sl1 ON TRUE LEFT JOIN lead l ON l.workspace_id=r.workspace_id AND l.id=CASE WHEN sl1.action='link' THEN sl1.effective_lead_id ELSE r.lead_id END LEFT JOIN lead origin_l ON origin_l.workspace_id=r.workspace_id AND origin_l.id=r.lead_id LEFT JOIN commercial_envelope e ON e.id=r.envelope_id AND e.workspace_id=r.workspace_id WHERE ($2 IN ('admin','manager') OR ((l.owner_user_id=$3 OR EXISTS (SELECT 1 FROM pilot_work_item aw WHERE aw.workspace_id=r.workspace_id AND aw.lead_id=l.id AND aw.actor=$3 AND aw.status IN ('proposed','accepted','open','awaiting-external'))) AND (COALESCE(sl1.action,'') <> 'link' OR origin_l.owner_user_id=$3 OR EXISTS (SELECT 1 FROM pilot_work_item ow WHERE ow.workspace_id=r.workspace_id AND ow.lead_id=origin_l.id AND ow.actor=$3 AND ow.status IN ('proposed','accepted','open','awaiting-external'))))) ) SELECT * FROM ranked WHERE message_rank <= $${messageLimitParam} ORDER BY sort_time,sort_id,created_at,id`,args);
     const grouped=new Map<string,any>();for(const row of rows.rows){const id=String(row.conversation_id),connectionId=String(row.connection_id),canonicalId=JSON.stringify([workspaceId,connectionId,row.native_system??null,row.page_id??null,id]);let group=grouped.get(canonicalId);if(!group){group={_sortTime:String(row.sort_time_cursor),_sortId:String(row.sort_id),canonicalId,conversationId:id,connectionId,pageId:row.page_id??null,provider:nativeSystemToProvider(row.native_system),messages:[],_messageHistoryTruncated:false};grouped.set(canonicalId,group);}if(Number(row.message_rank)>messageHistoryLimit){group._messageHistoryTruncated=true;}else{group.messages.push({messageId:row.message_id??null,conversationId:id,pageId:row.page_id??null,observedAt:new Date(row.created_at).toISOString(),utterance:row.utterance??null,speaker:row.speaker,receiptId:row.receipt_id,verification:'UNVERIFIED',completeness:'UNKNOWN'});}}
     const groups=[...grouped.values()],visible=groups.slice(0,limit),cursorGroup=visible.at(-1);
-    // Resolve only currently authorized Lead associations for the visible conversations.
-    // The query applies the same workspace, active-connection and Lead policy before
-    // returning identifiers, so inaccessible origin/effective Leads never reach the UI.
-    for (const group of visible) {
+    // Resolve authorized associations for the visible page, including Leads outside the bounded message history.
+    if (visible.length > 0) {
       const associationScope = scopedConnectors ? scopedPancakeReceipts(8) : '';
-      const assoc=await this.db.query<{lead_id:string;display_name:string;status:string}>(`WITH ${associationScope}latest AS (
-        SELECT DISTINCT ON (workspace_id,connection_id,receipt_id) workspace_id,connection_id,receipt_id,effective_lead_id,action
-        FROM source_episode_link WHERE workspace_id=$1 ORDER BY workspace_id,connection_id,receipt_id,version DESC
-      ) SELECT DISTINCT ON (l.id) l.id::text AS lead_id,l.display_name,l.status
-        FROM ${receiptTable} r JOIN source_connection c ON c.workspace_id=r.workspace_id AND c.id=r.connection_id
-        LEFT JOIN latest sl ON sl.workspace_id=r.workspace_id AND sl.connection_id=r.connection_id AND sl.receipt_id=r.receipt_id
-        JOIN lead l ON l.workspace_id=r.workspace_id AND l.id=COALESCE(sl.effective_lead_id,r.lead_id)
-        JOIN lead origin_l ON origin_l.workspace_id=r.workspace_id AND origin_l.id=r.lead_id
-        WHERE r.workspace_id=$1 AND r.connection_id=$2::uuid AND r.conversation_id=$3
-          AND r.native_system IS NOT DISTINCT FROM $4 AND r.page_id IS NOT DISTINCT FROM $5
-          AND COALESCE(sl.action,'link')<>'reject'
-          AND ($6 IN ('admin','manager') OR ((l.owner_user_id=$7 OR EXISTS (
-            SELECT 1 FROM pilot_work_item aw WHERE aw.workspace_id=r.workspace_id AND aw.lead_id=l.id AND aw.actor=$7
-              AND aw.status IN ('proposed','accepted','open','awaiting-external'))) AND (COALESCE(sl.action,'') <> 'link' OR origin_l.owner_user_id=$7 OR EXISTS (
-            SELECT 1 FROM pilot_work_item ow WHERE ow.workspace_id=r.workspace_id AND ow.lead_id=origin_l.id AND ow.actor=$7
-              AND ow.status IN ('proposed','accepted','open','awaiting-external')))))
-      ORDER BY l.id,l.display_name`,[workspaceId,group.connectionId,group.conversationId,providerToNativeSystem(group.provider),group.pageId,actorRole,actorId,...(scopedConnectors ? [scopedConnectors] : [])]);
-      const associatedLeads=assoc.rows.map(row=>({leadId:row.lead_id,displayName:row.display_name,status:row.status}));
-      group.associatedLeads=associatedLeads;
-      group.associationState=associatedLeads.length?'known':'none';
+      const associations = await this.db.query<{group_index:number;lead_id:string;display_name:string;status:string}>(`WITH ${associationScope}visible AS (
+        SELECT * FROM unnest($2::uuid[], $3::text[], $4::text[], $5::text[])
+          WITH ORDINALITY AS v(connection_id, conversation_id, native_system, page_id, ordinal)
+      )
+      SELECT DISTINCT ON (v.ordinal,l.id) (v.ordinal - 1)::int AS group_index,l.id::text AS lead_id,l.display_name,l.status
+      FROM visible v
+      JOIN ${receiptTable} r ON r.workspace_id=$1 AND r.connection_id=v.connection_id AND r.conversation_id=v.conversation_id
+        AND r.native_system IS NOT DISTINCT FROM v.native_system AND r.page_id IS NOT DISTINCT FROM v.page_id
+      JOIN source_connection c ON c.workspace_id=r.workspace_id AND c.id=r.connection_id${historicalLifecycleScope}
+      LEFT JOIN LATERAL (
+        SELECT effective_lead_id,action FROM source_episode_link sl0
+        WHERE sl0.workspace_id=r.workspace_id AND sl0.connection_id=r.connection_id AND sl0.receipt_id=r.receipt_id
+        ORDER BY sl0.version DESC LIMIT 1
+      ) sl ON TRUE
+      JOIN lead l ON l.workspace_id=r.workspace_id AND l.id=COALESCE(sl.effective_lead_id,r.lead_id)
+      JOIN lead origin_l ON origin_l.workspace_id=r.workspace_id AND origin_l.id=r.lead_id
+      WHERE COALESCE(sl.action,'link')<>'reject'
+        AND ($6 IN ('admin','manager') OR ((l.owner_user_id=$7 OR EXISTS (
+          SELECT 1 FROM pilot_work_item aw WHERE aw.workspace_id=r.workspace_id AND aw.lead_id=l.id AND aw.actor=$7
+            AND aw.status IN ('proposed','accepted','open','awaiting-external'))) AND (COALESCE(sl.action,'') <> 'link' OR origin_l.owner_user_id=$7 OR EXISTS (
+          SELECT 1 FROM pilot_work_item ow WHERE ow.workspace_id=r.workspace_id AND ow.lead_id=origin_l.id AND ow.actor=$7
+            AND ow.status IN ('proposed','accepted','open','awaiting-external')))))
+      ORDER BY v.ordinal,l.id,l.display_name`,[
+        workspaceId,visible.map(group=>group.connectionId),visible.map(group=>group.conversationId),
+        visible.map(group=>providerToNativeSystem(group.provider)),visible.map(group=>group.pageId),
+        actorRole,actorId,...(scopedConnectors ? [scopedConnectors] : []),
+      ]);
+      for (const group of visible) {
+        group.associatedLeads = [];
+        group.associationState = 'none';
+      }
+      for (const row of associations.rows) {
+        const group = visible[row.group_index];
+        group.associatedLeads.push({leadId:row.lead_id,displayName:row.display_name,status:row.status});
+        group.associationState = 'known';
+      }
     }
     return {items:visible.map(group=>{const {_sortTime,_sortId,_messageHistoryTruncated,...publicGroup}=group;return {...publicGroup,messageHistoryLimit,messageHistoryTruncated:Boolean(_messageHistoryTruncated),completeness:'UNKNOWN',verification:'UNVERIFIED'}}),nextCursor:groups.length>limit&&cursorGroup?Buffer.from(JSON.stringify({scope:cursorScope,time:cursorGroup._sortTime,id:cursorGroup._sortId})).toString('base64url'):null};
   }
