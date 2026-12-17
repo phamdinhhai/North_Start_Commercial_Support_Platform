@@ -1,10 +1,10 @@
-## Current execution status — 17 December 2026 amendment
+## Current execution status — 17 December 2026 Commercial Stable & CI qualification
 
-- **Integrated candidate:** `cbf66c3`, with typed commercial evidence (`091ffb3`), durable OD-06 authorization accounting (`aab5b8f`) and Commercial Stable capability enforcement (`cbf66c3`). Typecheck passed. Full Vitest passed `2629/2629` executed tests with `349` skipped.
-- **Conversation Intelligence:** typed offering-duration evidence is verified in focused tests and an exposed replay improved to `162/200`, but multi-turn is `9/24`. This does not close the fresh v9 failure. Semantic retrieval and independent fresh acceptance remain open.
-- **Commercial Stable:** server-side AI and automation route denial, startup flag validation and worker refusal are implemented and focused qualification passed. A clean release packet and Owner OD-02C authorization are still required.
-- **Credential incident:** `CRED-2026-12-17-MCP-01` remains OPEN with connector use blocked. No rotation or access-log verification is claimed.
-- **OD-06:** durable grant and reservation accounting is verified offline. Hosted model calls and vendor-side spending enforcement remain untested and gated.
+- **Published & 4/4 Hosted-CI-green candidate:** `b426fba4e8f5989462d49d9f51e4985c0748d284` on `origin/candidate/gr03-pdx-integrated` ([CI 50017862845](https://github.com/phamdinhhai/North_Start_Commercial_Support_Platform/actions/runs/50017862845): 4/4 SUCCESS, 0 missing/0 skipped PG integration suites, coverage >=80%, backup/restore PASS, frontend 119/119, browser operator workflow PASS). The 349 offline skips are exclusively the 85 `TEST_DATABASE_URL`-guarded PostgreSQL integration spec files.
+- **Commercial Stable (`NORTH_START_CAPABILITY_PROFILE=commercial_stable`):** QUALIFIED — HOLD FOR OWNER OD-02C DECISION. All 9 unqualified AI/Automation/Agent/MCP/Sync capability classes return `403 CAPABILITY_DISABLED`; 11 Commercial Core endpoints return `200`; `/v1/auth/session` + React UI expose truthful disabled states; composed PG16 compiled binary smoke PASS; **previous binary `0d569fa` compatibility with retained populated migration `070`** verified (`readiness: 200 OK`, zero data loss).
+- **Conversation, Knowledge Intelligence & Full-Response Safety:** Full-response safety suite PASS (`3/3`, `0` canary echoes); 4-arm comparative AI suite PASS (`Arm A` 5/8 → `Arm B` 6/8 → `Arm C/D` 8/8, `Arm E` GATED `OD-06`); exposed `v9` replay on `b426fba` reached `162/200` strict with `0/200` prohibited echoes and `0/184` extended echoes (`9/24` multi-turn). Classified strictly as **EXPOSED REGRESSION ONLY** — fresh `v9` (`141/200` on `d4f2b2f`) remains immutable FAIL; AI release gate remains **FAIL** until fresh independent acceptance passes.
+- **OD-06:** Durable authorization ledger stress tests (`9/9`) and loopback benchmark (`13/13`, `0/20` echoes both arms, `0` hosted calls, `USD 0.00`) PASS. Live hosted benchmark remains **GATED** pending vendor hard billing cap `<= USD 2.00` and Owner sign-off.
+- **Credential incident:** `CRED-2026-12-17-MCP-01` remains **OPEN** (`OWNER_REVOCATION_PENDING`) with connector use blocked. No rotation or access-log verification is claimed.
 # Remediation and retest
 
 | ID | Severity | Before | Fix / successor | Retest |

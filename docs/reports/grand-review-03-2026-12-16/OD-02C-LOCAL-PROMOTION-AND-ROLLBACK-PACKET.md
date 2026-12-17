@@ -8,7 +8,15 @@
 
 ---
 
-## 17 December 2026 | Controlled local decision
+## 17 December 2026 | Commercial Stable Fast-Track Qualification (`b426fba`) — HOLD FOR OWNER DECISION
+
+**HOLD (Awaiting Explicit Owner OD-02C Commercial Stable Authorization).** The latest 4/4 Hosted-CI-green candidate is **`b426fba4e8f5989462d49d9f51e4985c0748d284`** ([CI 50017862845](https://github.com/phamdinhhai/North_Start_Commercial_Support_Platform/actions/runs/50017862845): 4/4 SUCCESS, `migrationsManifestSha256: 0310bc97d4c13c9e010ba5e785e79a26c9e77a4fe560c2a22c1cca5cdc95488e`, frontend `indexHtmlSha256: b49b124ca692afd435b217b2149c8f467d3a4a420c747bbd7b4f4fe4803c82aa`, 78 assets). Operational runtime `http://127.0.0.1:3000/v1/app/` remains untouched on `0d569fa48481953ce134e389aacb0a96907ac968` (`200 OK`, 68 migrations head `069`, worker OFF, model DISABLED).
+
+- **Commercial Stable Server-Side Isolation (`NORTH_START_CAPABILITY_PROFILE=commercial_stable`):** Verified in unit/HTTP (`commercial-stable-http.spec.ts` 3/3), frontend (`119/119`), and live composed PG16 + compiled `dist/main.js` smoke (`commercial-stable-composed-pg-15bfe7f.json`): all 9 unqualified AI/Automation/Agent/Gateway/MCP/Sync capability classes return `403 CAPABILITY_DISABLED`, `/v1/auth/session` reports `capabilityProfile: "commercial_stable"`, and Commercial Core endpoints remain operational (`200`). Full matrix in [COMMERCIAL-STABLE-CAPABILITY-INVENTORY.md](COMMERCIAL-STABLE-CAPABILITY-INVENTORY.md).
+- **Zero-Data-Loss Binary Rollback Compatibility Proven (`prev-binary-070-compat.json`):** Restored read-only `op-backup.dump` (`north_start_op`) into disposable PG16, migrated `069 → 070`, inserted a post-cutover `copilot_thread_history` row, and executed baseline `0d569fa48481`'s `Migrator.up()` (`[]`) + `PostgresReadinessProbe.readiness()` → **`200 OK` (`migrations: ok`)** with `retainedCopilotRows: 1` and `retainedAdsRows: 2037` (`compatibleWithoutDataLoss: true`). Binary rollback to `0d569fa` requires **no destructive `070.down.sql` downgrade**.
+- **AI Gate Separation:** Unqualified AI capabilities remain **FAIL** on independent acceptance (`v9` fresh `141/200` preserved; `v9` exposed replay on `b426fba` `162/200`, `0/200` echoes, `0/184` extended echoes — EXPOSED REGRESSION ONLY) and are strictly excluded when `NORTH_START_CAPABILITY_PROFILE=commercial_stable`.
+
+## 17 December 2026 | Earlier Controlled local decision (`d4f2b2f`)
 
 **HOLD.** The frozen product is `d4f2b2f3e1b81c7b5730ed84d484fa8cbc319d39`. [CI 49980220172](https://github.com/phamdinhhai/North_Start_Commercial_Support_Platform/actions/runs/49980220172) passed all four jobs, including PostgreSQL, browser operator workflow and backup/restore. The local app continues to serve `0d569fa48481953ce134e389aacb0a96907ac968` on port 3000 with schema 069. Keep the worker stopped. Its configured workspace list includes four workspaces.
 

@@ -1,12 +1,12 @@
-## Current execution status — 17 December 2026 amendment
+## Current execution status — 17 December 2026 Commercial Stable & CI qualification
 
 | Area | Status | Current evidence | Boundary |
 |---|---|---|---|
-| Candidate integration | IN PROGRESS | `cbf66c3`, typecheck PASS, full Vitest `2629 passed / 349 skipped` | No local promotion or hosted release claim |
-| Commercial Stable profile | QUALIFICATION READY | `cbf66c3`, server-side capability profile, focused `3/3`, health `7/7`, build PASS | Owner OD-02C authorization required |
-| Conversation / Knowledge Intelligence | PARTIAL | `b3c15db`, exposed replay `162/200`, multi-turn `9/24` | Exposed regression only, no fresh acceptance |
-| OD-06 model benchmark | GATED / NOT TESTED | `aab5b8f`, durable reservation ledger tests `3/3`, hosted calls `0` | Explicit OD-06 activation remains required |
-| Credential incident | OPEN | `CRED-2026-12-17-MCP-01`, connector blocked | Owner revocation or rotation evidence pending |
+| Candidate integration & Hosted CI | PASS (4/4 CI) / HOLD | `b426fba4e8f5989462d49d9f51e4985c0748d284` on `origin/candidate/gr03-pdx-integrated`; [CI 50017862845](https://github.com/phamdinhhai/North_Start_Commercial_Support_Platform/actions/runs/50017862845) 4/4 SUCCESS (0 missing/0 skipped PG integration; 349 offline skips = 85 `TEST_DATABASE_URL`-guarded PG specs) | Local promotion (`OD-02C`), `main` (`OD-02B`) and Public Production remain HOLD / NO-GO |
+| Commercial Stable profile | QUALIFICATION READY (HOLD) | `b426fba`, 9 capability classes blocked `403 CAPABILITY_DISABLED`, `/v1/auth/session` + React UI truthful (`119/119`), composed PG16 smoke PASS, `0d569fa` zero-data-loss `070` compat PASS | Explicit Owner `OD-02C` Commercial Stable authorization required |
+| Conversation, Knowledge & Comparative AI | PARTIAL / AI GATE FAIL | `b426fba`, 4-arm comparative suite PASS (`Arm A` 5/8 → `Arm B` 6/8 → `Arm C/D` 8/8; `Arm E` GATED), full-response safety `3/3` PASS (`0` echoes), exposed `v9` replay `162/200` (`0/200` echoes, `0/184` extended, `9/24` multi-turn) | Exposed regression only; immutable fresh `v9` (`141/200`) FAIL preserved; independent fresh acceptance still required |
+| OD-06 model benchmark | PREREQUISITES PASS / LIVE GATED | `b426fba`, ledger stress `9/9` PASS, loopback `13/13` PASS (`0/20` echoes both arms, p50 `47 ms`, p95 `68 ms`), hosted calls `0`, spend `USD 0.00` | Vendor hard cap `<= USD 2.00` + explicit Owner `OD-06` sign-off required |
+| Credential incident | OPEN | `CRED-2026-12-17-MCP-01` (`onepanel-hjienmqchosting`), connector blocked | Owner issuer revocation/rotation + sanitized access-log evidence pending |
 | Archive provenance | RECORDED | Original ZIP `63cdb31d...`; repackaged ZIP `5f4afd60...`; payloads `37/37` identical | Container repackager unknown |
 
 This section is the current status. Historical rows and prior release recommendations below remain evidence records and are not current authorization.

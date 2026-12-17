@@ -93,6 +93,23 @@
       "protectedMainMerge": "HOLD",
       "publicProduction": "NO-GO"
     },
+    "checkpointB426fba": {
+      "sha": "b426fba4e8f5989462d49d9f51e4985c0748d284",
+      "branch": "origin/candidate/gr03-pdx-integrated",
+      "productTreeSha": "3691b32c1e8f57da2b41151e0cd3af39bada408e",
+      "productSrcTreeSha": "c175cbd4c3d878efe2762138e3af60f15110e6dd",
+      "frontendTreeSha": "0577bd239b8b86df10fc56020b3edbf451e2edb6",
+      "hostedCi": "https://github.com/phamdinhhai/North_Start_Commercial_Support_Platform/actions/runs/50017862845",
+      "ciResult": "4/4 SUCCESS (0 missing/0 skipped PG integration, coverage >=80%, backup/restore PASS, frontend 119/119, browser operator workflow PASS)",
+      "commercialStable": "QUALIFIED_READY_FOR_OWNER_OD_02C_DECISION_HOLD (9 blocked capability classes 403 CAPABILITY_DISABLED, composed PG16 verified, prev binary 0d569fa 200 OK with retained populated migration 070 zero-data-loss proven)",
+      "aiComparativeAndSafety": "4-arm offline comparative suite PASS (Arm A 5/8 -> Arm B 6/8 -> Arm C/D 8/8, Arm E GATED OD-06); full-response-safety 3/3 PASS; exposed v9 regression replay on b426fba 162/200 strict, 0/200 prohibited echoes, 0/184 extended echoes (EXPOSED REGRESSION ONLY; fresh v9 141/200 FAIL preserved; AI release gate remains FAIL)",
+      "od06": "PREREQUISITES_VERIFIED_OFFLINE_LIVE_GATED (9/9 ledger stress tests PASS, loopback 13/13 0 echoes both arms, 0 hosted calls, USD 0.00)",
+      "credentialIncident": "CRED-2026-12-17-MCP-01 OPEN (OWNER_REVOCATION_PENDING)",
+      "releaseStatus": "HOLD_PENDING_OWNER_OD_02C_COMMERCIAL_STABLE_DECISION",
+      "controlledPilot": "HOLD",
+      "protectedMainMerge": "HOLD",
+      "publicProduction": "NO-GO"
+    },
     "observations": [
       {
         "id": "GR03-ADS-01",

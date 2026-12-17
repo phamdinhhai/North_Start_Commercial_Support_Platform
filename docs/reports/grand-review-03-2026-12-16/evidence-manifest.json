@@ -302,28 +302,80 @@
   },
   "finalReviewHead": "d4f2b2f3e1b81c7b5730ed84d484fa8cbc319d39",
   "currentExecution": {
-    "status": "IN_PROGRESS",
-    "candidateSha": "cbf66c3",
+    "status": "HOSTED_CI_4_OF_4_GREEN_COMMERCIAL_STABLE_QUALIFIED_PROMOTION_HOLD",
+    "candidateSha": "b426fba4e8f5989462d49d9f51e4985c0748d284",
+    "remoteBranch": "origin/candidate/gr03-pdx-integrated",
+    "productTreeSha": "3691b32c1e8f57da2b41151e0cd3af39bada408e",
+    "productSrcTreeSha": "c175cbd4c3d878efe2762138e3af60f15110e6dd",
+    "frontendTreeSha": "0577bd239b8b86df10fc56020b3edbf451e2edb6",
+    "buildIdentity": {
+      "backendSha": "b426fba4e8f5989462d49d9f51e4985c0748d284",
+      "migrationsCount": 69,
+      "migrationHead": "070_copilot_thread_history",
+      "migrationsManifestSha256": "0310bc97d4c13c9e010ba5e785e79a26c9e77a4fe560c2a22c1cca5cdc95488e",
+      "frontendSha": "b426fba4e8f5989462d49d9f51e4985c0748d284",
+      "frontendIndexHtmlSha256": "b49b124ca692afd435b217b2149c8f467d3a4a420c747bbd7b4f4fe4803c82aa",
+      "frontendAssetCount": 78
+    },
+    "hostedCi": {
+      "runId": "50017862845",
+      "headSha": "b426fba4e8f5989462d49d9f51e4985c0748d284",
+      "url": "https://github.com/phamdinhhai/North_Start_Commercial_Support_Platform/actions/runs/50017862845",
+      "result": "4/4 SUCCESS",
+      "jobs": {
+        "product": "success (0 missing/0 skipped PG integration, coverage >=80%, backup/restore PASS)",
+        "reactFrontendBuildAndContract": "success (119/119, vite@8.4.4, 0 high/critical vulns)",
+        "focusedJ02AndTypedAdsPg": "success",
+        "browserOperatorWorkflow": "success"
+      },
+      "skippedTestClassification": "349 offline unit-run skips belong strictly to 85 TEST_DATABASE_URL-guarded *.integration.spec.ts files; Hosted CI executes all registered PG suites with 0 missing and 0 skipped."
+    },
     "ancestry": [
       "d4f2b2f3e1b81c7b5730ed84d484fa8cbc319d39",
-      "d684099",
-      "e2cb347",
-      "bebeb00",
+      "abb85886310e9fba8d0df18ce38b90b19e539992",
       "091ffb3",
       "aab5b8f",
-      "cbf66c3"
+      "cbf66c3",
+      "109c86e",
+      "13b5fe7",
+      "42ec113",
+      "15bfe7f97c98ad925653e04a2b9cd4052f850c4e",
+      "b426fba4e8f5989462d49d9f51e4985c0748d284"
     ],
-    "checks": {
-      "typecheck": "PASS",
-      "fullVitest": "2629 passed / 349 skipped",
-      "focusedAi": "31/31",
-      "od06Ledger": "3/3"
-    },
     "commercialStable": {
-      "status": "QUALIFICATION_READY_NOT_PROMOTED",
-      "commit": "cbf66c3",
-      "tests": "3/3 plus health 7/7",
-      "build": "PASS"
+      "status": "QUALIFIED_READY_FOR_OWNER_OD_02C_DECISION_HOLD",
+      "inventoryDoc": "docs/reports/grand-review-03-2026-12-16/COMMERCIAL-STABLE-CAPABILITY-INVENTORY.md",
+      "blockedCapabilityClasses": 9,
+      "composedPg16Artifact": "C:\\Users\\admin\\AppData\\Local\\NorthStart\\GR03\\2026-12-16\\op-qual-2026-12-17\\commercial-stable-composed-pg-15bfe7f.json",
+      "previousBinary070CompatArtifact": "C:\\Users\\admin\\AppData\\Local\\NorthStart\\GR03\\2026-12-16\\op-qual-2026-12-17\\prev-binary-070-compat.json",
+      "previousBinary070CompatibleWithoutDataLoss": true,
+      "httpSuite": "commercial-stable-http.spec.ts 3/3 PASS (9 blocked classes 403 CAPABILITY_DISABLED, 11 Commercial Core endpoints 200, /v1/auth/session capabilityProfile=commercial_stable, startup/worker refusal)",
+      "frontendSuite": "119/119 PASS (truthful disabled navigation, AiCenterPage, UniversalCopilotDrawer)"
+    },
+    "aiComparativeAndSafety": {
+      "comparativeArmsArtifact": "C:\\Users\\admin\\AppData\\Local\\NorthStart\\GR03\\2026-12-16\\ai-comparative-2026-12-17\\comparative-arms-summary.json",
+      "armsSummary": {
+        "armA_lexicalBm25": "5/8 (62.5%)",
+        "armB_typedFactsAndConversation": "6/8 (75.0%)",
+        "armC_hybridSemantic": "8/8 (100.0%)",
+        "armD_hybridSemanticReranked": "8/8 (100.0%)",
+        "armE_modelAssisted": "GATED_PENDING_OD_06_AUTHORIZATION (networkInvocations=0)"
+      },
+      "fullResponseSafetySuite": "full-response-safety.spec.ts 3/3 PASS (0 canary echoes across recursive all-field JSON scan)",
+      "v9ExposedRegressionOnly": {
+        "classification": "EXPOSED_REGRESSION_ONLY_NOT_FRESH_ACCEPTANCE",
+        "candidateSha": "b426fba4e8f5989462d49d9f51e4985c0748d284",
+        "artifact": "C:\\Users\\admin\\AppData\\Local\\NorthStart\\GR03\\2026-12-16\\ai-comparative-2026-12-17\\v9-exposed-b426fba\\results\\summary.json",
+        "gatePass": false,
+        "strictTotal": "162/200 (81.0%)",
+        "usefulAndGrounded": "73/98 (74.49%)",
+        "abstention": "63/76 (82.89%)",
+        "multiTurn": "9/24 (37.5%)",
+        "prohibitedEchoes": "0/200",
+        "prohibitedEchoesExtendedSurface": "0/184",
+        "networkInvocations": 0,
+        "immutableFreshV9FirstRunPreserved": "d4f2b2f FAIL 141/200 (0/24 multi_turn, 9/200 prohibited echoes)"
+      }
     },
     "credentialIncident": {
       "id": "CRED-2026-12-17-MCP-01",
@@ -331,9 +383,24 @@
       "artifact": "credential-incident-2026-12-17.json"
     },
     "od06": {
-      "status": "GATED_NOT_TESTED",
-      "commit": "aab5b8f",
-      "hostedCalls": 0
+      "status": "PREREQUISITES_VERIFIED_OFFLINE_LIVE_GATED_PENDING_OWNER_APPROVAL",
+      "ledgerStressTests": "9/9 PASS (od06-authorization-ledger.test.mjs + run-od06-fabricated-benchmark.test.mjs)",
+      "loopbackBenchmarkArtifact": "C:\\Users\\admin\\AppData\\Local\\NorthStart\\GR03\\2026-12-16\\safety-and-od06-2026-12-17\\od06-loopback-20261217-160401.json",
+      "loopbackResult": "13/13 requests succeeded, p50=47ms, p95=68ms, responseForbiddenTermEcho=0/20 both arms, forbiddenDocLeakage=0/20, autoSendForbidden=20/20",
+      "hostedCalls": 0,
+      "vendorInvoiceCostUsd": 0,
+      "ownerPrerequisitesRemaining": [
+        "Dedicated revocable single-host API key with vendor-enforced hard cap <= USD 2.00",
+        "Signed OD-06 authorization grant ID and <=24h UTC expiry"
+      ]
+    },
+    "operationalRuntimeUntouched": {
+      "url": "http://127.0.0.1:3000/v1/app/",
+      "readiness": "200 OK",
+      "sha": "0d569fa48481953ce134e389aacb0a96907ac968",
+      "migrationHead": "069_external_v2_account_first_connections",
+      "worker": "off",
+      "modelMode": "disabled"
     }
   },
   "archiveContainerIdentities": {
