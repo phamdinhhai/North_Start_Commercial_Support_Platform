@@ -1,6 +1,6 @@
 # OWNER — GRAND REVIEW III & POST-INTEGRATION START HERE
 
-Review timestamp: 2026-12-16 ICT. Frozen running build: `0d569fa48481953ce134e389aacb0a96907ac968`. Latest 4/4 Hosted-CI-green integrated source candidate: `af275541c7bf84e4d5f4a7a404ca7d714ca654a6` (branch `origin/candidate/gr03-pdx-integrated`, Hosted CI run `49859095515` 4/4 SUCCESS). Historical visual retests remain preserved under `6fccf46` and `2da6915` (superseded; do NOT promote `6fccf46`). Running URL: http://127.0.0.1:3000/v1/app/. Running migration head is `069_external_v2_account_first_connections` (68 applied migrations). Candidate migration head is `070_copilot_thread_history` (69 migrations; real op-clone `069 → 070` backup/restore/rollback rehearsal PASS). Local promotion, Controlled Pilot, protected `main` merge, and Public Production remain HOLD / NO-GO pending explicit Owner decision.
+Review timestamp: 2026-12-17 ICT. Frozen running build: `0d569fa48481953ce134e389aacb0a96907ac968`. Latest 4/4 Hosted-CI-green integrated source candidate: `f7cdefec79519e5304a9ebd102b8f7c8eb452e2d` (branch `origin/candidate/gr03-pdx-integrated`, Hosted CI run `49961486117` 4/4 SUCCESS, `vite@8.4.4` resolving `GHSA-p4f5-76q4-ffq7` with 0 vulnerabilities). Historical anchors `af275541`, `6fccf46`, and `2da6915` remain preserved (superseded; do NOT promote `6fccf46`). Running URL: http://127.0.0.1:3000/v1/app/. Running migration head is `069_external_v2_account_first_connections` (68 applied migrations). Candidate migration head is `070_copilot_thread_history` (69 migrations; real op-clone `069 → 070` backup/restore RTO `2.44s` and lossless export/reimport rollback rehearsal PASS). Local promotion, Controlled Pilot, protected `main` merge, and Public Production remain HOLD / NO-GO pending explicit Owner decision.
 
 ## Verdict
 
@@ -32,8 +32,8 @@ Automation dry-run now uses server-computed `dryRunImpact` with explicit Kill-Sw
 ## Owner decisions
 
 1. Name a clean live-commercial workspace (`owner-live-commercial` fresh adoption vs governed reclassification of `owner-demo-education-telesales`) before any operational data move. Do not mutate current operational data without an explicit approved plan.
-2. Review integrated candidate `af275541c7bf84e4d5f4a7a404ca7d714ca654a6` (4/4 Hosted CI `49859095515`, 069→070 clone rehearsal PASS, 7/7 clean-checkout PDX Vision Hub PASS, 9 deterministic AI residuals honestly retained) and decide whether to authorize controlled local promotion (OD-02C) or hold for closure of the 9 deterministic AI residuals. (Supersedes the obsolete `6fccf46` promotion option.)
-3. Decide whether to approve bounded OD-06 hosted model-backed benchmark authorization on fabricated data (budget cap, zero real PII, read-only).
+2. Review integrated candidate `f7cdefec79519e5304a9ebd102b8f7c8eb452e2d` (4/4 Hosted CI `49961486117`, `vite@8.4.4` 0 vulns, `OD-02C-LOCAL-PROMOTION-AND-ROLLBACK-PACKET.md` with lossless rollback & `WORKFLOW_AUTOMATION_WORKER_WORKSPACES` guard, portable Vision Hub `pdx-wave3-f7cdefe.zip`, and honest `holdout-v8` 194/210 with AI gate FAIL on 2 injection + abstention residuals) and decide whether to authorize controlled local promotion (OD-02C) with AI surfaces explicitly classified or hold for closure of the `holdout-v8` residuals.
+3. Decide whether to approve bounded `OD-06-BOUNDED-BENCHMARK-PACKET.md` hosted model-backed benchmark authorization on fabricated data (hard cap `<= USD 2.00`, zero real PII, read-only).
 4. Ratify OD-02B (`main` merge), OD-07-W2, OD-08, and OD-10 only when scope and cohort details are ready.
 
 Everything else remains agent work. Owner sign-off is separate.
