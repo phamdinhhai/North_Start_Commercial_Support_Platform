@@ -350,7 +350,7 @@ function ReportingRequest({
                           <td className="px-2.5 py-2 font-mono text-xs tabular-nums">{c.impressions !== null ? formatIntegerMetric(c.impressions) : missing}</td>
                           <td className="px-2.5 py-2 font-mono text-xs tabular-nums">{c.clicks !== null ? formatIntegerMetric(c.clicks) : missing}</td>
                           <td className="px-2.5 py-2 font-mono text-xs tabular-nums text-muted-foreground">{c.ctrPercent !== null ? `${c.ctrPercent.toFixed(2)}%` : missing}</td>
-                          <td className="px-2.5 py-2 font-mono text-xs font-semibold tabular-nums text-[#17233B]">{c.spend !== null ? formatCurrencyAmount(c.spend, c.currency) : missing}</td>
+                          <td className="px-2.5 py-2 font-mono text-xs font-semibold tabular-nums text-[#17233B]">{c.exactSingleDayRawSpend ?? (c.spend !== null ? formatCurrencyAmount(c.spend, c.currency) : missing)}</td>
                           <td className="px-2.5 py-2"><StatusChip label={c.completeness === 'partial' ? 'Một phần' : 'Chưa xác định'} tone="warning" dot={false} /></td>
                         </tr>
                       ))

@@ -64,6 +64,7 @@ export interface AggregatedCampaignDisplayRow {
   readonly impressions: number | null;
   readonly clicks: number | null;
   readonly spend: number | null;
+  readonly exactSingleDayRawSpend: string | null;
   readonly ctrPercent: number | null;
   readonly completeness: 'complete' | 'partial' | 'unknown';
 }
@@ -322,6 +323,9 @@ export function aggregateRowsByCampaign(rows: readonly AdsReportingRow[]): reado
       if (r.completeness === 'partial') completeness = 'partial';
     }
     const ctrPercent = impressions !== null && impressions > 0 && clicks !== null ? (clicks / impressions) * 100 : null;
+    const singleRaw = deduped.length === 1 && typeof deduped[0]!.latestMetrics.spend === 'string' && deduped[0]!.latestMetrics.spend.trim()
+      ? deduped[0]!.latestMetrics.spend.trim()
+      : null;
     out.push({
       key,
       provider: sample.provider,
@@ -339,6 +343,7 @@ export function aggregateRowsByCampaign(rows: readonly AdsReportingRow[]): reado
       impressions,
       clicks,
       spend,
+      exactSingleDayRawSpend: singleRaw,
       ctrPercent,
       completeness,
     });
