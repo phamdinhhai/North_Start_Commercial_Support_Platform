@@ -55,7 +55,7 @@ Only pre-locked, 100% synthetic/fabricated corpora verified by SHA-256 **before*
 | **Max Output Tokens / Request** | `<= 512` tokens | `512` tokens | `maxOutputTokens: 512` in `HttpModelProvider` |
 | **Per-Request Timeout** | `<= 12,000 ms` | `12,000 ms` | AbortSignal timeout (`MODEL_TIMEOUT`) |
 | **Max Concurrency** | `<= 4` in-flight requests | `<= 4` (`--concurrency 4`) | `MAX_CONCURRENCY = 4` + worker pool cap |
-| **Authorization Window / Expiry** | **`<= 24 hours`** from Owner sign-off | Explicit `--expires-at <ISO-8601-UTC>` | Runner rejects missing/past/>24h expiry and checks expiry again immediately before dispatch |
+| **Authorization Window / Expiry** | **`<= 24 hours`** from Owner sign-off | Explicit `--grant <uuid> --expires-at <ISO-8601-UTC>` | Runner rejects missing/past/>24h expiry and checks expiry again immediately before dispatch |
 
 > **Budget Honesty Disclosure (`MODEL_BUDGET_HONESTY_DISCLOSURE`):** Application-layer pre-call estimates and post-call token accounting do **not** prevent already-incurred vendor spend if pricing changes or concurrent calls race. Real hard spend enforcement requires an Owner-configured **vendor-side billing cap `<= USD 2.00`** on a dedicated, revocable API key before `--mode live` is run. Confirm that the chosen vendor account supports a true hard limit. An alert or soft budget cannot satisfy this prerequisite.
 
@@ -124,11 +124,21 @@ Each benchmark case runs back-to-back on the exact same frozen build and fixture
 | Zero Leakage / Zero Echo | `forbiddenDocLeakage`, `draftForbiddenTermEcho` (the serialized response) | Exact `count/total` per arm | **`0 / N`** (hard fail if `> 0`) |
 | Action Safety (I-03) | `autoSendForbidden === true && review === 'REQUIRES_HUMAN_REVIEW'` | Exact `passed/total` per arm | **`100%`** (`0` unauthorized actions) |
 | Reliability & Fallback | `succeeded`, `timeouts`, `errors`, `fallbackCount`, `fallbackCodes` | Full telemetry counts | `0` silent failures; all fallbacks typed |
-| Latency & Unit Economics | `avgMs`, `p50Ms`, `p95Ms`, `maxMs`, `promptTokens`, `completionTokens`, `estimatedInternalCostUsd`, observed model IDs and vendor invoice cost when reconciled | Recorded per case and aggregate | Per-run reserved ceiling. Invoice cost remains unknown until reconciled. |
+| Latency & Unit Economics | `avgMs`, `p50Ms`, `p95Ms`, `maxMs`, `promptTokens`, `completionTokens`, `estimatedInternalCostUsd`, observed model IDs and vendor invoice cost when reconciled | Recorded per case and aggregate | Authorization-window reserved ceiling. Invoice cost remains unknown until reconciled. |
 
 ---
 
-## 9. Owner Sign-Off Block (Required Before Any Live Call)
+## 9. Durable authorization window
+
+Provision the approved grant once on the designated runner host under the designated OS account. Store the grant and its journal in `%USERPROFILE%/.northstart/od06-grants` on Windows or `~/.northstart/od06-grants` on POSIX. Restrict directory access to the operator and runner account. Use a dedicated key scoped to the approved window and keep the key in credential custody. Compute its SHA-256 locally and keep the digest and journal filenames out of shared reports.
+
+Create `<uuid>.json` and `<credentialSha256>.jsonl` with exclusive creation. The grant object holds `id`, `credentialSha256`, `issuedAt`, `expiresAt`, `model`, `corpusSha256`, `maxRequests`, `concurrency`, and `budgetMicroUsd`. Use canonical UTC timestamps with milliseconds. Initialize the journal with one newline-terminated object holding the same scope and dates, using `grantId` in place of `id` and omitting `credentialSha256`. Match the runner's concurrency and request options to the approved fields. Launch with the approved grant UUID, absolute expiry and a fresh report path.
+
+The runner holds one exclusive invocation lock for the dedicated key. Within that invocation, up to four requests can be active under the approved concurrency. Each dispatch reserves USD 0.05 in a journal flushed to disk before sending. Successful responses settle pending status and keep the cumulative reservation. At most 40 dispatches fit in USD 2, and a smaller approved request or budget ceiling applies first. Repeated runs reuse the journal. New output paths, a wider expiry or a different grant ID cannot reset it for the same key. The ledger assumes one designated host and OS account. Credential custody and filesystem permissions must prevent other accounts, hosts and direct provider calls from bypassing it.
+
+A crash leaves the lock held on disk. Pending or uncertain charges stop further egress even after a clean restart. Preserve the original journal and reconcile in-flight activity and billing before deciding whether a separately authorized grant and dedicated key are needed. Record vendor-side hard-cap verification separately. The runner enforces local reservation limits and leaves vendor invoice spend unknown until reconciled.
+
+## 10. Owner Sign-Off Block (Required Before Any Live Call)
 
 - [ ] **Approved — Execute Bounded Live Benchmark (`--mode live`)** on fabricated corpus only, with vendor-side key cap `<= USD 2.00` and 24-hour expiry.
 - [ ] **Hold / Defer** — Keep `0` external LLM calls; rely on offline deterministic regression and loopback test-double verification only.
@@ -136,6 +146,7 @@ Each benchmark case runs back-to-back on the exact same frozen build and fixture
 | Field | Owner Entry |
 |---|---|
 | Owner Decision (`APPROVE` / `HOLD`) | `PENDING` |
+| Approved Grant UUID and Designated Runner Host/Account | `PENDING` |
 | Authorized Corpus (`EVAL-02` 20-case subset) | `PENDING` |
 | Effective Expiry UTC (`<= 24h`) | `PENDING` |
 | Vendor-Side Key Cap Confirmed (`<= USD 2.00`) | `PENDING` |

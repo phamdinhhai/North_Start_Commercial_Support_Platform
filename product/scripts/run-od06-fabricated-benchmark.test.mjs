@@ -18,7 +18,8 @@ test('requires a new destination and explicit bounded UTC authority for the allo
   assert.throws(() => parseArgs([...liveArgs, '--expires-at', '2026-12-17T00:00:00Z'], now), /expired/);
   const valid = [...liveArgs, '--expires-at', '2026-12-17T12:34:56Z'];
   assert.throws(() => parseArgs([...valid, '--model', 'unapproved'], now), /--model must be/);
-  assert.equal(parseArgs(valid, now).model, 'gpt-4o-mini');
+  assert.throws(() => parseArgs(valid, now), /--grant is required/);
+  assert.equal(parseArgs([...valid, '--grant', 'fixture-grant'], now).model, 'gpt-4o-mini');
 });
 
 const request = { systemPrompt: 'Fixture system prompt', userPrompt: 'Fixture question', evidence: [] };

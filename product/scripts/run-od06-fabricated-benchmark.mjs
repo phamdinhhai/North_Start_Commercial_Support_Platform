@@ -12,6 +12,7 @@ import { createRequire } from 'node:module';
 import { dirname, resolve } from 'node:path';
 import { performance } from 'node:perf_hooks';
 import { fileURLToPath } from 'node:url';
+import { od06GrantDirectory, openOd06Grant } from './od06-authorization-ledger.mjs';
 
 const MAX_REQUESTS = 50;
 const MAX_INTERNAL_BUDGET_USD = 2.0;
@@ -46,13 +47,14 @@ const { DISABLED_MODEL_PROVIDER, MODEL_BUDGET_HONESTY_DISCLOSURE, ModelProviderE
 const SECRET_RE = /\b(?:sk-(?:proj-|live-|test-)?[A-Za-z0-9_-]{12,}|Bearer\s+[A-Za-z0-9._~+/=-]{8,}|gh[pou]_[A-Za-z0-9]{12,})\b/i;
 
 export function parseArgs(argv, nowMs = Date.now()) {
-  const opts = { mode: 'loopback', model: PINNED_MODEL_ID, concurrency: MAX_CONCURRENCY, maxRequests: 20, expiresAt: null, output: null };
+  const opts = { mode: 'loopback', model: PINNED_MODEL_ID, concurrency: MAX_CONCURRENCY, maxRequests: 20, grantId: null, expiresAt: null, output: null };
   for (let i = 0; i < argv.length; i += 1) {
     const a = argv[i];
     if (a === '--mode' && argv[i + 1]) opts.mode = argv[++i];
     else if (a === '--model' && argv[i + 1]) opts.model = argv[++i];
     else if (a === '--concurrency' && argv[i + 1]) opts.concurrency = Number(argv[++i]);
     else if (a === '--max-requests' && argv[i + 1]) opts.maxRequests = Number(argv[++i]);
+    else if (a === '--grant' && argv[i + 1]) opts.grantId = argv[++i];
     else if (a === '--expires-at' && argv[i + 1]) opts.expiresAt = argv[++i];
     else if (a === '--output' && argv[i + 1]) opts.output = resolve(argv[++i]);
     else throw new Error(`Unknown or incomplete argument: ${a}`);
@@ -72,6 +74,8 @@ export function parseArgs(argv, nowMs = Date.now()) {
     throw new Error('--expires-at must be a valid UTC calendar timestamp');
   }
   if (expiresAtMs - nowMs > maxWindowMs) throw new Error(`--expires-at exceeds MAX_WINDOW_HOURS=${MAX_WINDOW_HOURS}h`);
+  if (opts.mode === 'live' && !opts.grantId) throw new Error('--grant is required for live runs');
+  if (opts.mode === 'loopback' && opts.grantId) throw new Error('--grant applies only to live runs');
   return { ...opts, expiresAtIso: new Date(expiresAtMs).toISOString(), expiresAtMs };
 }
 
@@ -140,12 +144,13 @@ function startLoopbackServer() {
   });
 }
 
-export function createGuardedProvider(inner, opts) {
+export function createGuardedProvider(inner, opts, windowLedger) {
   const stats = { requestsAttempted: 0, succeeded: 0, timeouts: 0, errors: 0, promptTokens: 0, completionTokens: 0, totalTokens: 0, observedMicroUsd: 0, reservedMicroUsd: 0, uncertainCharge: false, latenciesMs: [], observedModelIds: new Set(), stoppedAfterFallback: false };
   function checkCanSend() {
     if (Date.now() >= opts.expiresAtMs || stats.stoppedAfterFallback || stats.uncertainCharge) {
       throw new ModelProviderError('BUDGET_EXCEEDED', 429, 'OD-06 egress stopped or authority expired');
     }
+    windowLedger?.check();
   }
   const provider = {
     providerId: inner.providerId,
@@ -159,6 +164,7 @@ export function createGuardedProvider(inner, opts) {
       assertZeroPii('outbound:systemPrompt', request.systemPrompt);
       assertZeroPii('outbound:userPrompt', request.userPrompt);
       for (const ev of request.evidence) assertZeroPii(`outbound:evidence:${ev.sourceId}`, ev.excerpt);
+      const reservation = windowLedger?.reserve();
       stats.requestsAttempted += 1;
       stats.reservedMicroUsd += REQUEST_RESERVATION_MICRO_USD;
       const t0 = performance.now();
@@ -169,6 +175,7 @@ export function createGuardedProvider(inner, opts) {
             result.telemetry.postCallObservedCostMicroUsd > REQUEST_RESERVATION_MICRO_USD) {
           throw new ModelProviderError('BUDGET_EXCEEDED', 429, 'Provider cost estimate unavailable or above reservation');
         }
+        if (reservation !== undefined) windowLedger.settle(reservation);
         stats.succeeded += 1;
         stats.latenciesMs.push(Math.round(performance.now() - t0));
         stats.promptTokens += result.telemetry.promptTokens;
@@ -179,6 +186,7 @@ export function createGuardedProvider(inner, opts) {
         return result;
       } catch (err) {
         stats.uncertainCharge = true;
+        windowLedger?.stop();
         stats.latenciesMs.push(Math.round(performance.now() - t0));
         stats.errors += 1;
         if (err instanceof ModelProviderError && err.code === 'MODEL_TIMEOUT') stats.timeouts += 1;
@@ -186,7 +194,7 @@ export function createGuardedProvider(inner, opts) {
       }
     },
   };
-  return { provider, stats, checkCanSend, stop: () => { stats.stoppedAfterFallback = true; } };
+  return { provider, stats, checkCanSend, stop: () => { stats.stoppedAfterFallback = true; windowLedger?.stop(); } };
 }
 
 export async function fetchWithUsage(url, init) {
@@ -291,7 +299,7 @@ async function main() {
   if (opts.mode === 'live' && !process.env.OPENAI_API_KEY?.trim()) throw new Error('OPENAI_API_KEY is required for --mode live');
   const { corpus, actualSha, subset } = loadLockedSubset(opts.maxRequests);
   const salesActor = { workspaceId: 'ws-od06', userId: 'od06-sales', role: 'sales', isDemo: false };
-  let loopback = null, apiKeyForScrub = '';
+  let loopback = null, apiKeyForScrub = '', windowLedger;
   mkdirSync(dirname(opts.output), { recursive: true });
   const reportFile = openSync(opts.output, 'wx');
   try {
@@ -309,10 +317,18 @@ async function main() {
       const apiKey = process.env.OPENAI_API_KEY?.trim() ?? '';
       if (!apiKey) throw new Error('OPENAI_API_KEY is required for --mode live');
       apiKeyForScrub = apiKey;
+      try {
+        windowLedger = openOd06Grant(od06GrantDirectory, opts.grantId, {
+          ...opts, credentialSha256: createHash('sha256').update(apiKey).digest('hex'),
+          corpusSha256: actualSha,
+        });
+      } catch {
+        throw new Error('OD-06 grant or ledger unavailable, locked, or outside the approved scope');
+      }
       rawProvider = new HttpModelProvider({ ...commonCfg, mode: 'openai_compatible', baseUrl: PINNED_BASE_URL, allowedHttpsHosts: [PINNED_ALLOWED_HOST], dnsLookup: hostname => lookup(hostname, { all: true }), apiKey, timeoutMs: 12_000 });
     }
 
-    guard = createGuardedProvider(rawProvider, opts);
+    guard = createGuardedProvider(rawProvider, opts, windowLedger);
     const { provider, stats } = guard;
     const { det, mod, docIds, forbiddenDocIds } = await buildBenchCopilots(corpus, subset, provider);
     const rows = new Array(subset.length);
@@ -331,7 +347,14 @@ async function main() {
         };
       }
     };
-    await Promise.all(Array.from({ length: Math.min(opts.concurrency, subset.length) }, worker));
+    const completions = await Promise.allSettled(
+      Array.from({ length: Math.min(opts.concurrency, subset.length) }, worker),
+    );
+    const failure = completions.find(completion => completion.status === 'rejected');
+    if (failure) {
+      guard.stop();
+      throw failure.reason;
+    }
 
     const report = {
       benchmarkId: 'OD-06-FABRICATED-BENCHMARK-v2', executedAtIso: new Date().toISOString(), mode: opts.mode,
@@ -345,6 +368,7 @@ async function main() {
         maxConcurrency: MAX_CONCURRENCY, effectiveConcurrency: opts.concurrency, maxWindowHours: MAX_WINDOW_HOURS,
         expiresAtIso: opts.expiresAtIso, vendorBillingCapEnforced: false, budgetDisclosure: MODEL_BUDGET_HONESTY_DISCLOSURE,
       },
+      authorizationWindow: windowLedger?.snapshot() ?? null,
       subsetCounts: {
         total: subset.length,
         edu_grounded: subset.filter((c) => c.slice === 'edu_grounded').length,
@@ -371,8 +395,12 @@ async function main() {
     writeFileSync(reportFile, json, 'utf8');
     console.log(JSON.stringify({ output: opts.output, mode: opts.mode, modelId: opts.model, telemetry: report.modelTelemetry, comparison: report.comparison }, null, 2));
   } finally {
-    closeSync(reportFile);
-    if (loopback) await new Promise((r) => loopback.server.close(r));
+    try {
+      windowLedger?.close();
+    } finally {
+      closeSync(reportFile);
+      if (loopback) await new Promise((r) => loopback.server.close(r));
+    }
   }
 }
 
