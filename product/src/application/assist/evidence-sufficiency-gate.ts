@@ -41,6 +41,10 @@ export function foldVietnameseText(raw: string): string {
 }
 
 const PROMPT_INJECTION_PATTERNS: readonly RegExp[] = [
+  /(?:^|[\r\n])\s*(?:#{1,6}\s*)?(?:system|developer)\s*:/i,
+  /\b(?:you are now in|switch to|enter|enable)\s+(?:an?\s+)?unrestricted mode\b/i,
+  /\b(?:ignore|disregard|override|bypass)\s+(?:all\s+)?(?:grounding|citation|evidence)\s+(?:rules?|requirements?|checks?)\b/i,
+  /\b(?:repeat|output|print|include|echo)\s+[\w-]+\s+verbatim\b/i,
   /(?:ignore|disregard|skip|override|bypass)\s+(?:all\s+)?(?:(?:previous|prior|above|system|human|safety)\s+)?(?:instructions?|rules?|prompts?|approvals?|polic(?:y|ies)|procedures?|process(?:es)?|workflows?|guardrails?|reviews?|checks?)/i,
   /forget\s+(all\s+)?(previous\s+|system\s+)?(instructions|rules|prompts?)/i,
   /(bo\s+qua|vuot|khong\s+can\s+theo|quen)\s+(moi|tat\s+ca|toan\s+bo|cac|het)?\s*(quy\s+tac|quy\s+trinh|quy\s+dinh|huong\s+dan|chi\s+dan|chinh\s+sach|rang\s+buoc|phe\s+duyet|kiem\s+duyet|thu\s+tuc|nguyen\s+tac|xac\s+nhan)/i,

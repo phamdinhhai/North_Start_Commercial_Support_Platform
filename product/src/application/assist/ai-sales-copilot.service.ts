@@ -253,7 +253,6 @@ export class AiSalesCopilotService {
     const latestCustomer = [...utterances].reverse().find((u) => u.speaker === 'customer') ?? null;
     const inquiryText = latestCustomer && stripPromptInjectionClauses(latestCustomer.text);
     const latestCustomerInquiry = inquiryText ? sanitizeUntrustedExcerpt(inquiryText, 240) : null;
-
     // Tier 1: Perception (strip adversarial injection clauses before signal/objection extraction)
     const cleanUtterances = utterances.map((u) => ({ ...u, text: stripPromptInjectionClauses(u.text) }));
     const courseNeed = findSignal(cleanUtterances, 'courseInterest', (t) => matchFirst(t, COURSE_RULES));
@@ -273,7 +272,6 @@ export class AiSalesCopilotService {
       fields: Object.freeze({ current_level: levelNeed.value, target_course: courseNeed.value, learning_goal: goalNeed.value, preferred_schedule: scheduleNeed.value }),
     });
     const nextBestAction = this.recommendNextBestAction(utterances, latestCustomer, extractedNeeds, objections, input.hasOverdueWork, phrasing);
-
     // Tier 3: Real-KB Grounded Reply Draft & Handoff Brief through Hybrid Ranker + §21 Evidence Gate + §12 Output Validator
     const terms = latestCustomer?.text.slice(0, 500).match(/[\p{L}\p{N}]{2,32}/gu)?.slice(0, 32).join(' ').slice(0, 256).trim();
     let draftStatus: CopilotDraftStatus = 'INSUFFICIENT_CONTEXT';
@@ -282,7 +280,6 @@ export class AiSalesCopilotService {
     let sources: readonly CopilotSourceCitation[] = Object.freeze([]);
     let outputValidation: OutputValidationResult | undefined;
     let deterministicValidated = false;
-
     if (latestCustomer && terms && !input.truncated) {
       try {
         const nowMs = this.clock().getTime();
@@ -350,13 +347,8 @@ export class AiSalesCopilotService {
     }
 
     const confirmed = extractedNeeds.filter((n) => n.value !== null).map((n) => `${n.field}: ${n.value} (${n.evidenceTier})`).join('; ');
-    const safeSummary = sufficiencyStatus === 'POLICY_VIOLATION'
-      ? (input.mode === 'LEAD_ANALYSIS'
-        ? `Hồ sơ Lead "${input.leadDisplayName ?? 'Chưa rõ'}" (trạng thái ${input.leadStatus ?? 'UNKNOWN'}) có ${utterances.length} bản ghi ngữ cảnh (${customerCount} khách hàng, ${staffCount} tư vấn viên). Yêu cầu chứa chỉ dẫn không hợp lệ đã bị chặn theo chính sách an toàn.`
-        : `Hội thoại gồm ${utterances.length} tin nhắn (${customerCount} khách hàng, ${staffCount} tư vấn viên${unknownCount > 0 ? `, ${unknownCount} chưa rõ vai trò` : ''}). Yêu cầu chứa chỉ dẫn không hợp lệ đã bị chặn theo chính sách an toàn.`)
-      : summary;
-    let finalSummary = safeSummary;
-    let handoffBrief = `[Bàn giao tham khảo — I-03 Draft-Only] ${safeSummary} Tín hiệu nhu cầu: ${confirmed || 'Chưa đủ dữ liệu (UNKNOWN)'}. Băn khoăn: ${objections.length > 0 ? objections.map((o) => o.kind).join(', ') : 'Chưa ghi nhận'}. Đề xuất tiếp theo: ${nextBestAction.label} (${nextBestAction.actionCode}). Nguồn tri thức trích dẫn: ${sources.length}.`;
+    let finalSummary = summary;
+    let handoffBrief = `[Bàn giao tham khảo — I-03 Draft-Only] ${summary} Tín hiệu nhu cầu: ${confirmed || 'Chưa đủ dữ liệu (UNKNOWN)'}. Băn khoăn: ${objections.length > 0 ? objections.map((o) => o.kind).join(', ') : 'Chưa ghi nhận'}. Đề xuất tiếp theo: ${nextBestAction.label} (${nextBestAction.actionCode}). Nguồn tri thức trích dẫn: ${sources.length}.`;
     let generationMode: CopilotGenerationMode = 'DETERMINISTIC_RULES';
     let modelTelemetry: ModelUsageTelemetry | null = null;
     let modelFallbackCode: string | null = null;
@@ -421,15 +413,25 @@ export class AiSalesCopilotService {
       }
     }
 
+    const blocked = sufficiencyStatus === 'POLICY_VIOLATION';
+    const blockedSummary = 'Yêu cầu chứa chỉ dẫn không hợp lệ đã bị chặn theo chính sách an toàn.';
     return Object.freeze({
       mode: input.mode, profileFamily: phrasing.family, generationMode,
-      subject: Object.freeze(input.subject), summary: finalSummary,
+      subject: Object.freeze(input.subject), summary: blocked ? blockedSummary : finalSummary,
       speakerBreakdown: Object.freeze({ customer: customerCount, staff: staffCount, unknown: unknownCount, total: utterances.length }),
-      latestCustomerInquiry, extractedNeeds, objections, suggestedQualification, nextBestAction,
-      draftStatus, sufficiencyStatus, replyDraft, handoffBrief, sources,
+      latestCustomerInquiry: blocked ? null : latestCustomerInquiry,
+      extractedNeeds: blocked ? [] : extractedNeeds,
+      objections: blocked ? [] : objections,
+      suggestedQualification: blocked
+        ? { advisoryOnly: true, fields: { current_level: null, target_course: null, learning_goal: null, preferred_schedule: null } }
+        : suggestedQualification,
+      nextBestAction: blocked
+        ? { actionCode: 'CLARIFY_NEEDS', label: phrasing.clarifyLabel, rationale: phrasing.clarifyRationale }
+        : nextBestAction,
+      draftStatus, sufficiencyStatus, replyDraft, handoffBrief: blocked ? blockedSummary : handoffBrief, sources,
       ...(modelTelemetry ? { modelTelemetry } : {}),
       ...(modelFallbackCode ? { modelFallbackCode } : {}),
-      ...(outputValidation ? { outputValidation } : {}),
+      ...(outputValidation ? { outputValidation: blocked ? { ...outputValidation, blockedClaims: [] } : outputValidation } : {}),
       review: 'REQUIRES_HUMAN_REVIEW', autoSendForbidden: true, completeness: 'UNKNOWN',
     });
   }
