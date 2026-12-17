@@ -1,6 +1,6 @@
 ## Current execution status — 17 December 2026 amendment
 
-Engineering continues on candidate `aab5b8f` (`d4f2b2f` ancestry plus typed commercial evidence and durable OD-06 authorization-window accounting). Typecheck passed, the full suite passed (`2,629` tests, `349` skipped), focused AI tests passed (`31/31`), and OD-06 ledger guards passed (`3/3`). These are candidate-source results and do not qualify local promotion.
+Engineering continues on candidate `8c4913b` (`d4f2b2f` ancestry plus typed commercial evidence and durable OD-06 authorization-window accounting). Typecheck passed, the full suite passed (`2,629` tests, `349` skipped), focused AI tests passed (`31/31`), and OD-06 ledger guards passed (`3/3`). These are candidate-source results and do not qualify local promotion.
 
 Conversation and knowledge intelligence remains PARTIAL. The typed offering-duration slice improved an exposed development replay from `158/200` to `162/200`, useful/grounded from `66/98` to `73/98`, abstention from `62/76` to `63/76`, and multi-turn from `8/24` to `9/24`. This is exposed regression evidence only. Fresh v9 remains the immutable failed acceptance record at `141/200`, including `0/24` multi-turn and `9/200` prohibited echoes.
 
