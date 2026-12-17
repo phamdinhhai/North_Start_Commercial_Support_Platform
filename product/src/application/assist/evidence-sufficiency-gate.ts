@@ -216,7 +216,7 @@ function matchesPaymentMethod(query: string, document: string): boolean {
     .split(/\s+(?:hay|hoac|va|or|and)\s+|\s*\/\s*/)
     .map(option => option.trim().match(/[a-z0-9]+/g)?.join(' ') ?? '')
     .filter(Boolean);
-  if (options.length === 0 || options.every(option => /^(?:cach nao|gi|nao|what|which)$/.test(option))) {
+  if (options.length === 0 || options.every(option => /^(?:cach nao|phuong thuc nao|hinh thuc nao|gi|nao|what|which)$/.test(option))) {
     return PAYMENT_METHOD_DETAIL.test(document) || PAYMENT_METHOD_INSTRUCTION.test(document);
   }
   const paymentClauses = document.split(/[.!?;\r\n]+/).filter(clause =>
