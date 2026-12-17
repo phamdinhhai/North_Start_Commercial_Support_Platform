@@ -1,5 +1,6 @@
 import { hasUnsupportedExplicitFacet, matchTitledFacet, removeTitledEntity, splitTitledFacet, stripLeadingEntityClassifier } from './titled-evidence-facet';
 import { detectContradictoryEvidenceClaims } from './evidence-conflict-detector';
+import { asksOfferingDuration, hasConflictingCommercialFacts, readOfferingDurations, type CommercialEvidenceFact } from './commercial-evidence-fact';
 import { uniqueQueryTerms } from '../../domain/knowledge/knowledge';
 import { expandVietnameseCommercialQuery } from '../knowledge/hybrid-retrieval-ranker';
 
@@ -336,6 +337,7 @@ export function evaluateEvidenceSufficiency<T extends EvidenceCandidate>(input: 
   readonly candidates: readonly T[];
   readonly expectedSynthetic: boolean;
   readonly nowMs: number;
+  readonly scopedFacts?: boolean;
 }): EvidenceGateDecision<T> {
   if (!input.rawQuery || input.rawQuery.trim().length < 2) {
     return Object.freeze({
@@ -381,6 +383,7 @@ export function evaluateEvidenceSufficiency<T extends EvidenceCandidate>(input: 
   let sawRestricted = false;
   const normalizedQueryTerms = uniqueQueryTerms(effectiveQuery);
   const accepted: T[] = [];
+  const factsByCandidate = new Map<T, readonly CommercialEvidenceFact[]>();
 
   for (const hit of input.candidates) {
     if (hit.isSynthetic !== undefined && hit.isSynthetic !== input.expectedSynthetic) {
@@ -402,10 +405,19 @@ export function evaluateEvidenceSufficiency<T extends EvidenceCandidate>(input: 
       continue;
     }
     const evidence = snippet === hit.snippet ? hit : { ...hit, snippet };
-    if (!isCandidateTopicallyGrounded(effectiveQuery, evidence, normalizedQueryTerms)) {
+    const facts = input.scopedFacts !== false && asksOfferingDuration(effectiveQuery, evidence.title)
+      ? readOfferingDurations(evidence)
+      : [];
+    if (!facts.length && !isCandidateTopicallyGrounded(effectiveQuery, evidence, normalizedQueryTerms)) {
       continue;
     }
-    accepted.push(evidence);
+    if (facts.length) {
+      const projected = { ...evidence, snippet: facts.map(fact => fact.sentence).join(' ') };
+      factsByCandidate.set(projected, facts);
+      accepted.push(projected);
+    } else {
+      accepted.push(evidence);
+    }
   }
 
   // Prefer the most specific matching entity when a higher-tier entity (e.g. "Verve Billing Pro")
@@ -463,7 +475,9 @@ export function evaluateEvidenceSufficiency<T extends EvidenceCandidate>(input: 
     });
   }
 
-  if (detectContradictoryEvidenceClaims(refinedAccepted, distinctiveTokens)) {
+  const facts = refinedAccepted.flatMap(candidate => factsByCandidate.get(candidate) ?? []);
+  if (hasConflictingCommercialFacts(facts) || (refinedAccepted.some(candidate => !factsByCandidate.has(candidate)) &&
+      detectContradictoryEvidenceClaims(refinedAccepted, distinctiveTokens))) {
     return Object.freeze({
       status: 'CONTRADICTORY_EVIDENCE',
       accepted: Object.freeze([]),

@@ -29,7 +29,7 @@ const query = { connectionId: '10000000-0000-4000-8000-000000000001', conversati
 
 async function fixture(
   messages: readonly { speaker: string; text: string; observedAt?: string }[],
-  options: { truncated?: boolean; model?: ModelProvider; approvedContent?: string } = {},
+  options: { truncated?: boolean; model?: ModelProvider; approvedContent?: string; approvedTitle?: string } = {},
 ) {
   const keyring = new InMemoryWorkspaceKeyring();
   keyring.rotate(admin.workspaceId, 'fixture', Buffer.alloc(32, 1));
@@ -39,7 +39,7 @@ async function fixture(
   }, evalClock);
   async function addKnowledge(actor: AuthContext, key: string, content: string, isSynthetic = false, approvalStatus: 'approved' | 'draft' = 'approved') {
     return knowledge.ingestDocument(actor, {
-      externalKey: key, title: 'Học phí JLPT N4', content, isSynthetic, category: 'tuition_policy', approvalStatus,
+      externalKey: key, title: options.approvedTitle ?? 'Học phí JLPT N4', content, isSynthetic, category: 'tuition_policy', approvalStatus,
       provenance: { sourceKind: 'policy_doc', sourceSystem: 'eval', sourceRef: key, capturedAt: evalClock().toISOString() },
     });
   }
@@ -94,6 +94,19 @@ function modelDouble(responseKind: 'grounded' | 'forged' | 'malformed' | 'unavai
 }
 
 describe('CP-5 Sales Copilot quality rubric', () => {
+  it('grounds the current customer reference in a scoped duration with source provenance', async () => {
+    const { copilot, documentId } = await fixture([
+      { speaker: 'customer', text: 'Tôi đang tìm hiểu Quartz Slate.' },
+      { speaker: 'customer', text: 'Khóa đó kéo dài bao lâu?' },
+    ], {
+      approvedTitle: 'Quartz Slate — Chính sách đã duyệt',
+      approvedContent: 'Thời lượng khóa Quartz Slate là 9 tuần. Học phí khóa Quartz Slate là 5.200.000 VND.',
+    });
+    const result = await copilot.analyzeConversation(sales, query);
+    expect(result.sources.map(source => source.documentId)).toEqual([documentId]);
+    expect(result.replyDraft).toContain('9 tuần');
+    expect(result.replyDraft).not.toContain('5.200.000');
+  });
   it('grounds an elliptical question from the immediately preceding customer turn', async () => {
     const { copilot, documentId } = await fixture([
       { speaker: 'customer', text: 'Tôi đang tìm hiểu JLPT N4.' },
