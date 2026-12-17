@@ -1,0 +1,24 @@
+﻿{
+  "artifact": "ai-lab-browser-acceptance-2026-12-17",
+  "baseUrl": "http://localhost:3100/v1/app/",
+  "capturedAt": "2026-12-17T16:09:30.731Z",
+  "runtime": {
+    "markerUrl": "http://localhost:3100/v1/lab/runtime",
+    "markerStatus": 200,
+    "marker": {"environment":"ai_lab","data":"synthetic","modelProvider":"disabled","hostedInference":false,"externalWrites":false,"worker":false},
+    "readinessStatus": 200,
+    "hostGuardStatus": 421,
+    "operationalOriginProbe": "127.0.0.1:3100 rejected with LAB_HOST_REQUIRED"
+  },
+  "authenticatedBrowser": {
+    "identity": "owner",
+    "sessionStatus": 200,
+    "labBannerVisible": true,
+    "loginScreenshot": "C:/Users/admin/AppData/Local/NorthStart/GR03/ai-lab-authenticated.png",
+    "copilotScreenshot": "C:/Users/admin/AppData/Local/NorthStart/GR03/ai-lab-copilot-acceptance.png",
+    "copilot": {"askStatus":200,"threadHistoryStatus":200,"responseRendered":true,"mode":"DETERMINISTIC_RULES","evidenceStatus":"INSUFFICIENT_EVIDENCE"},
+    "requests": ["GET /v1/auth/login 302","GET /v1/auth/callback 302","GET /v1/auth/session 200","GET /v1/ai-center/copilot/threads 200","POST /v1/ai-center/copilot/ask 200","GET /v1/ai-center/copilot/threads/:id 200"]
+  },
+  "reload": {"pageReloadCompleted":true,"historyEndpointRevalidated":true,"drawerReopens":false,"note":"The drawer is closed by default after a full page reload. Server history was fetched successfully before and after the reload."},
+  "limitations": ["This run used the existing synthetic loopback identity and deterministic model mode. No hosted provider call or operational data was used.","The runtime marker currently reports fixed lab safety fields. A follow-up implementation should derive them from effective process configuration and database identity."]
+}
