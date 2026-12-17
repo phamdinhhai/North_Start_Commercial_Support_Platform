@@ -1,4 +1,4 @@
-import { splitTitledFacet } from './titled-evidence-facet';
+import { splitTitledFacet, stripLeadingEntityClassifier } from './titled-evidence-facet';
 import { foldVietnameseForHybrid as foldVietnameseText } from '../knowledge/hybrid-retrieval-ranker';
 
 export interface ConflictCandidate {
@@ -8,7 +8,8 @@ export interface ConflictCandidate {
 
 const POLICY_CONFLICT_DOMAINS = ['hoan', 'giam', 'chiet', 'khau', 'sla', 'bao', 'luu', 'hanh'] as const;
 const NEGATIVE_POLICY_RE = /\b(khong\s+(?:ho\s+tro|ap\s+dung|bao\s+gom|cho\s+phep|duoc|hoan|mien\s+phi|chap\s+nhan|cung\s+cap|bao\s+luu|doi\s+tra|xuat)|not\s+(?:supported|included|allowed|applicable|available|refundable)|no\s+(?:refund|trial|warranty|discount|support)|khong\s+co\s+(?:ho\s+tro|uu\s+dai|hoc\s+thu|bao\s+hanh|hoan\s+tien))\b/i;
-const AFFIRMATIVE_POLICY_RE = /\b(co\s+(?:ho\s+tro|ap\s+dung|bao\s+gom|hoc\s+thu|bao\s+hanh|hoan\s+tien|xuat)|duoc\s+(?:ap\s+dung|phep|hoan|bao\s+luu|doi\s+tra|hoc\s+thu|mien\s+phi)|ho\s+tro\s+(?:tra\s+gop|xuat|doi|hoan|bao\s+luu|hoc\s+thu|24\/7|trien\s+khai)|cho\s+phep|bao\s+gom|mien\s+phi|chap\s+nhan|supported|included|allowed|eligible|available)\b/i;
+const NEGATIVE_POLICY_GLOBAL_RE = new RegExp(NEGATIVE_POLICY_RE.source, 'gi');
+const AFFIRMATIVE_POLICY_RE = /\b(co\s+(?:ho\s+tro|ap\s+dung|bao\s+gom|hoc\s+thu|bao\s+hanh|hoan\s+tien|xuat)|duoc\s+(?:ap\s+dung|phep|hoan|bao\s+luu|doi\s+tra|hoc\s+thu|mien\s+phi)|ho\s+tro\s+(?:tra\s+gop|xuat|doi|hoan|bao\s+luu|hoc\s+thu|24\/7|trien\s+khai)|(?<!khong\s+|chua\s+)ap\s+dung|cho\s+phep|bao\s+gom|mien\s+phi|chap\s+nhan|supported|included|allowed|eligible|available)\b/i;
 
 const UNIT_REGEXES: readonly RegExp[] = [
   /\b\d{1,4}\s*ngay\b/g,
@@ -54,13 +55,91 @@ function stripVersionSuffix(text: string): string {
     .trim();
 }
 
+function normalizeCurrencyNumber(raw: string): string | null {
+  if (/^\d{1,3}(?:[.,]\d{3})+$/.test(raw)) {
+    return raw.replace(/[.,]/g, '');
+  }
+  if (/^\d{1,3}(?:[.,]\d{3})+[.,]\d{1,2}$/.test(raw)) {
+    const lastSep = Math.max(raw.lastIndexOf('.'), raw.lastIndexOf(','));
+    const intPart = raw.slice(0, lastSep).replace(/[.,]/g, '');
+    const fracPart = raw.slice(lastSep + 1);
+    const num = Number(`${intPart}.${fracPart}`);
+    return Number.isFinite(num) ? String(num) : null;
+  }
+  if (/^\d+(?:[.,]\d+)?$/.test(raw)) {
+    const num = Number(raw.replace(',', '.'));
+    return Number.isFinite(num) ? String(num) : null;
+  }
+  return null;
+}
+
 function extractAmounts(text: string): readonly string[] {
-  return [
-    ...new Set([
-      ...(text.match(/\b\d{1,3}(?:[.,]\d{3})+\s*(?:vnd|vnđ|đ|dong)\b/giu) ?? []).map((v) => v.replace(/[^\d]/g, '')),
-      ...(text.match(/\b\d+(?:[.,]\d+)?\s*(?:trieu|tr)\b/giu) ?? []).map((v) => String(Math.round(Number(v.replace(/[^\d.,]/g, '').replace(',', '.')) * 1_000_000))),
-    ]),
-  ];
+  const out = new Set<string>();
+  for (const m of text.matchAll(/\b(\d+(?:[.,]\d+)*)\s*(vnd|vnđ|dong|usd|eur)\b/giu)) {
+    const norm = normalizeCurrencyNumber(m[1]);
+    const rawUnit = m[2].toLowerCase();
+    const unit = rawUnit === 'dong' || rawUnit === 'vnđ' ? 'vnd' : rawUnit;
+    if (norm !== null) out.add(`${unit}:${norm}`);
+  }
+  for (const m of text.matchAll(/\b(\d{1,3}(?:[.,]\d{3})+|\d{4,})\s*(?:đ|d)\b/giu)) {
+    const norm = normalizeCurrencyNumber(m[1]);
+    if (norm !== null) out.add(`vnd:${norm}`);
+  }
+  for (const m of text.matchAll(/\b(\d+(?:[.,]\d+)?)\s*(?:trieu|tr)\b/giu)) {
+    const num = Number(m[1].replace(',', '.'));
+    if (Number.isFinite(num)) out.add(`vnd:${Math.round(num * 1_000_000)}`);
+  }
+  return [...out];
+}
+
+const NON_UNIT_FOLLOW_WORDS = new Set([
+  'vnd', 'dong', 'usd', 'eur', 'trieu', 'tr', 'nghin', 'ngan', 'phan', 'tram',
+  'va', 'hoac', 'den', 'toi', 'la', 'cho', 'cua', 'trong', 'tu', 'voi', 'neu', 'khi',
+  'theo', 'tren', 'duoi', 'tai', 'bang', 'qua', 'sau', 'truoc', 'moi', 'co', 'khong',
+  'duoc', 'se', 'da', 'dang', 'ma', 'thi', 'nhu', 'de', 've', 'con', 'chi', 'cac', 'nhung',
+  'and', 'or', 'to', 'of', 'in', 'for', 'with', 'per', 'at', 'on', 'by', 'is', 'are', 'from',
+]);
+const NON_UNIT_PREFIX_WORDS = new Set(['thu', 'part', 'cap', 'phien', 'ban', 'version', 'so', 'ma', 'tang', 'phong', 'nhom']);
+
+function extractGenericUnitCounts(foldedSnippet: string): Map<string, Set<string>> {
+  const cleaned = foldedSnippet
+    .replace(/\b\d{1,2}[/-]\d{1,2}(?:[/-]\d{2,4})?\b/g, ' ')
+    .replace(/\b\d{1,2}:\d{2}\b/g, ' ')
+    .replace(/\b\d+(?:[.,]\d+)*\s*(?:vnd|vnđ|dong|usd|eur|trieu|tr|%)\b/gi, ' ')
+    .replace(/\b(?:\d{1,3}(?:[.,]\d{3})+|\d{4,})\s*d\b/gi, ' ');
+  const map = new Map<string, Set<string>>();
+  const record = (numRaw: string, unit: string) => {
+    if (/^(?:19|20)\d\d$/.test(numRaw)) return;
+    const key = unit.toLowerCase();
+    if (NON_UNIT_FOLLOW_WORDS.has(key)) return;
+    const num = Number(numRaw.replace(',', '.'));
+    if (!Number.isFinite(num)) return;
+    let set = map.get(key);
+    if (!set) {
+      set = new Set<string>();
+      map.set(key, set);
+    }
+    set.add(String(num));
+  };
+  for (const m of cleaned.matchAll(/\b(\d+(?:[.,]\d+)?)\s+([a-z]{2,20})\b/g)) {
+    const before = cleaned.slice(Math.max(0, (m.index ?? 0) - 16), m.index ?? 0).trim().split(/\s+/).pop() ?? '';
+    if (NON_UNIT_PREFIX_WORDS.has(before)) continue;
+    record(m[1], m[2]);
+  }
+  for (const m of cleaned.matchAll(/\b(\d+(?:[.,]\d+)?)\s*(kb|mb|gb|tb)\b/g)) {
+    record(m[1], m[2]);
+  }
+  return map;
+}
+
+function hasGenericUnitMismatch(aSnippet: string, bSnippet: string): boolean {
+  const aCounts = extractGenericUnitCounts(aSnippet);
+  const bCounts = extractGenericUnitCounts(bSnippet);
+  for (const [unit, aVals] of aCounts) {
+    const bVals = bCounts.get(unit);
+    if (aVals.size === 1 && bVals && bVals.size === 1 && [...aVals][0] !== [...bVals][0]) return true;
+  }
+  return false;
 }
 
 const VARIANT_TIER_TOKENS = new Set([
@@ -98,7 +177,11 @@ export function detectContradictoryEvidenceClaims(
       const aSplit = splitTitledFacet(stripVersionSuffix(aTitle));
       const bSplit = splitTitledFacet(stripVersionSuffix(bTitle));
       const sameNormalizedTitle = norm(aTitle) === norm(bTitle) && norm(aTitle).length > 0;
-      const sameSplitEntityTopic = Boolean(aSplit && bSplit && aSplit.entity === bSplit.entity && isSameOrNestedTopic(aSplit.topic, bSplit.topic));
+      const sameSplitEntityTopic = Boolean(
+        aSplit && bSplit
+        && stripLeadingEntityClassifier(aSplit.entity) === stripLeadingEntityClassifier(bSplit.entity)
+        && isSameOrNestedTopic(aSplit.topic, bSplit.topic),
+      );
       const differentSplitFacet = Boolean(aSplit && bSplit && !sameSplitEntityTopic);
       const aTokens = distinctiveTokens(stripVersionSuffix(aTitle));
       const bTokens = distinctiveTokens(stripVersionSuffix(bTitle));
@@ -116,8 +199,8 @@ export function detectContradictoryEvidenceClaims(
         if (amountsA.length > 0 && amountsB.length > 0 && amountsA.some((amount) => !amountsB.includes(amount))) return true;
         const negA = NEGATIVE_POLICY_RE.test(aSnippet);
         const negB = NEGATIVE_POLICY_RE.test(bSnippet);
-        const affA = AFFIRMATIVE_POLICY_RE.test(aSnippet);
-        const affB = AFFIRMATIVE_POLICY_RE.test(bSnippet);
+        const affA = AFFIRMATIVE_POLICY_RE.test(aSnippet.replace(NEGATIVE_POLICY_GLOBAL_RE, ' '));
+        const affB = AFFIRMATIVE_POLICY_RE.test(bSnippet.replace(NEGATIVE_POLICY_GLOBAL_RE, ' '));
         if ((negA && !negB && affB) || (negB && !negA && affA)) return true;
 
         // Payment method claims are mutually exclusive when two approved sources
@@ -131,6 +214,7 @@ export function detectContradictoryEvidenceClaims(
         const weekdaysA = weekdayClaims(aSnippet);
         const weekdaysB = weekdayClaims(bSnippet);
         if (weekdaysA.size === 1 && weekdaysB.size === 1 && [...weekdaysA][0] !== [...weekdaysB][0]) return true;
+        if (hasGenericUnitMismatch(aSnippet, bSnippet)) return true;
       }
       if (!sharedPolicyDomain && !sharedEntity) continue;
 

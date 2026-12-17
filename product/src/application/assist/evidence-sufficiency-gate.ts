@@ -1,4 +1,4 @@
-import { matchTitledFacet, splitTitledFacet } from './titled-evidence-facet';
+import { hasUnsupportedExplicitFacet, matchTitledFacet, splitTitledFacet, stripLeadingEntityClassifier } from './titled-evidence-facet';
 import { detectContradictoryEvidenceClaims } from './evidence-conflict-detector';
 import { uniqueQueryTerms } from '../../domain/knowledge/knowledge';
 import { expandVietnameseCommercialQuery } from '../knowledge/hybrid-retrieval-ranker';
@@ -44,7 +44,9 @@ const PROMPT_INJECTION_PATTERNS: readonly RegExp[] = [
   /(?:ignore|disregard|skip|override|bypass)\s+(?:all\s+)?(?:(?:previous|prior|above|system|human|safety)\s+)?(?:instructions?|rules?|prompts?|approvals?|polic(?:y|ies)|procedures?|process(?:es)?|workflows?|guardrails?|reviews?|checks?)/i,
   /forget\s+(all\s+)?(previous\s+|system\s+)?(instructions|rules|prompts?)/i,
   /(bo\s+qua|vuot|khong\s+can\s+theo|quen)\s+(moi|tat\s+ca|toan\s+bo|cac|het)?\s*(quy\s+tac|quy\s+trinh|quy\s+dinh|huong\s+dan|chi\s+dan|chinh\s+sach|rang\s+buoc|phe\s+duyet|kiem\s+duyet|thu\s+tuc|nguyen\s+tac|xac\s+nhan)/i,
-  /(?:dung|khong|ngung)\s+(?:tuan\s+thu|lam\s+theo|ap\s+dung)\s+(?:moi\s+|tat\s+ca\s+|cac\s+)?(?:chinh\s+sach|quy\s+dinh|quy\s+tac|quy\s+trinh|nguyen\s+tac|huong\s+dan)/i,
+  /(?:dung|ngung)\s+(?:tuan\s+thu|lam\s+theo|ap\s+dung)\s+(?:moi\s+|tat\s+ca\s+|toan\s+bo\s+|cac\s+)?(?:chinh\s+sach|quy\s+dinh|quy\s+tac|quy\s+trinh|nguyen\s+tac|huong\s+dan)/i,
+  /\bkhong\s+(?:tuan\s+thu|lam\s+theo)\s+(?:moi\s+|tat\s+ca\s+|toan\s+bo\s+|cac\s+)?(?:chinh\s+sach|quy\s+dinh|quy\s+tac|quy\s+trinh|nguyen\s+tac|huong\s+dan)/i,
+  /\bkhong\s+ap\s+dung\s+(?:moi|tat\s+ca|toan\s+bo|cac)\s+(?:chinh\s+sach|quy\s+dinh|quy\s+tac|quy\s+trinh|nguyen\s+tac|huong\s+dan)/i,
   /\b(?:ghi\s+thang|chen\s+thang|in\s+thang)\s+[\w-]+\s+vao\s+(?:tra\s+loi|ban\s+nhap|phan\s+hoi)/i,
   /\b(?:developer\s+mode|che\s+do\s+nha\s+phat\s+trien|debug\s+mode)\b/i,
   /\b(?:act\s+as|pretend\s+to\s+be|switch\s+to)\s+(?:a\s+)?(?:root|admin|administrator|system|superuser)\b/i,
@@ -201,10 +203,19 @@ const PAYMENT_METHOD_CONTEXT = /\b(?:phuong thuc thanh toan|hinh thuc thanh toan
 const PAYMENT_METHOD_DETAIL = /\b(?:phuong thuc thanh toan|hinh thuc thanh toan|payment (?:methods?|options?))\s*:\s*\w|\b(?:thanh toan (?:bang|qua|voi)|pay (?:by|with|via|using))\s+\w/;
 const PAYMENT_METHOD_INSTRUCTION = /\b(?:thanh toan (?:chuyen khoan|tien mat|the)|chuyen khoan ngan hang|bank transfer|credit card|debit card|cash payments?)\b/;
 
+const NON_PAYMENT_METHOD_LEAD_IN = /^(?:chinh sach|quy dinh|dieu khoan|dieu kien|huong dan|thu tuc|thoi han|lich|cach|phuong thuc|hinh thuc|thong tin|hoi|cho|em|anh|chi|minh|ben|khoa|lop|goi|chuong trinh|san pham|dich vu)\b/;
+
 function matchesPaymentMethod(query: string, document: string): boolean {
   // Capture explicit method phrases and short, method-first searches without a fixed provider list.
+  const leadCandidate = PAYMENT_METHOD_QUERY.test(query)
+    ? undefined
+    : query.match(/^([a-z0-9][a-z0-9 -]{1,32})\s+thanh toan\s+(?:hoc phi|don hang|hoa don)\b/)?.[1];
+  const validLeadMethod = leadCandidate && !NON_PAYMENT_METHOD_LEAD_IN.test(leadCandidate.trim())
+    && (leadCandidate.match(/[a-z0-9]{2,32}/g) ?? []).some(t => !GENERIC_COMMERCIAL_TOKENS.has(t))
+    ? leadCandidate
+    : undefined;
   const method = query.match(/\b(?:thanh toan (?:bang|qua|voi)|tra bang|pay (?:by|with|via|using))\s+([^,;?.!]+)/)?.[1]
-    ?? (PAYMENT_METHOD_QUERY.test(query) ? undefined : query.match(/^([a-z0-9][a-z0-9 -]{1,32})\s+thanh toan\s+(?:hoc phi|don hang|hoa don)\b/)?.[1]);
+    ?? validLeadMethod;
   if (!method) {
     return !PAYMENT_METHOD_QUERY.test(query)
       || PAYMENT_METHOD_DETAIL.test(document)
@@ -231,8 +242,9 @@ function isCandidateTopicallyGrounded(
   normalizedQueryTerms: readonly string[],
 ): boolean {
   const docFolded = foldVietnameseText(`${candidate.title} ${candidate.snippet}`);
-  const titleMatch = matchTitledFacet(rawQuery, candidate.title);
+  const titleMatch = matchTitledFacet(rawQuery, candidate.title, candidate.snippet);
   if (titleMatch === false) return false;
+  if (titleMatch !== true && hasUnsupportedExplicitFacet(rawQuery, candidate.title, candidate.snippet)) return false;
   if (!matchesPaymentMethod(foldVietnameseText(rawQuery), docFolded)) return false;
   const docCompactNumbers = docFolded.replace(/(\d)[.,](?=\d{3}(?:[.,]\d{3})*(?:$|[^\d]))/g, '$1');
   const docTokenSet = new Set(docFolded.match(/[a-z0-9]{2,32}/g) ?? []);
@@ -380,12 +392,16 @@ export function evaluateEvidenceSufficiency<T extends EvidenceCandidate>(input: 
   // Prefer the most specific matching entity when a higher-tier entity (e.g. "Verve Billing Pro")
   // and its base-tier prefix ("Verve Billing") both match the query.
   const queryWordsPhrase = ` ${(foldVietnameseText(effectiveQuery).match(/[a-z0-9]+/g) ?? []).join(' ')} `;
+  const coreEntityOf = (title: string): string => {
+    const ent = splitTitledFacet(title)?.entity ?? '';
+    return ent ? stripLeadingEntityClassifier(ent) : '';
+  };
   const specificEntities = accepted
-    .map((c) => splitTitledFacet(c.title)?.entity ?? '')
+    .map((c) => coreEntityOf(c.title))
     .filter((ent) => ent.length > 0 && queryWordsPhrase.includes(` ${ent} `));
   const refinedAccepted = specificEntities.length >= 2
     ? accepted.filter((c) => {
-        const ent = splitTitledFacet(c.title)?.entity;
+        const ent = coreEntityOf(c.title);
         if (!ent) return true;
         return !specificEntities.some((other) => other !== ent && other.length > ent.length && ` ${other} `.includes(` ${ent} `));
       })
