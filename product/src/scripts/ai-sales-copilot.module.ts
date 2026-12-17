@@ -51,6 +51,7 @@ import {
 } from '../ports/model-provider';
 import { PILOT_STORE, type PilotLoopStore } from '../ports/pilot-loop.store';
 import { SYNTHETIC_PILOT_MODE } from '../ports/pilot-mode';
+import { createConfiguredLoopbackModelProvider } from '../infra/assist/configured-loopback-model-provider';
 import { LEAD_ACCESS_POLICY, type LeadAccessPolicy } from '../ports/rbac';
 import { NativeCrmModule } from './native-crm.module';
 import { PilotLoopModule } from './pilot-loop.module';
@@ -98,9 +99,14 @@ import { WorkflowAutomationModule } from './workflow-automation.module';
     },
     {
       provide: MODEL_PROVIDER,
-      inject: [MODEL_BUDGET_LEDGER],
-      useFactory: (ledger: ModelBudgetLedger): ModelProvider =>
-        createConfiguredModelProvider(process.env, ledger),
+      inject: [MODEL_BUDGET_LEDGER, SYNTHETIC_PILOT_MODE],
+      useFactory: (ledger: ModelBudgetLedger, syntheticOnly: boolean): ModelProvider => {
+        if (process.env.MODEL_PROVIDER_MODE === 'loopback_registry') {
+          if (!syntheticOnly) throw new Error('Loopback model registry requires synthetic pilot mode');
+          return createConfiguredLoopbackModelProvider(process.env.MODEL_PROVIDER_LOOPBACK_ENDPOINTS ?? '', ledger);
+        }
+        return createConfiguredModelProvider(process.env, ledger);
+      },
     },
     {
       provide: COPILOT_CORRECTION_STORE,

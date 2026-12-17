@@ -45,8 +45,29 @@ const DEFAULT_INPUT_MICRO_USD_PER_1K = 150;
 const DEFAULT_OUTPUT_MICRO_USD_PER_1K = 600;
 const MAX_RESPONSE_BYTES = 131_072;
 
+function structuredModelRequest(protocol: HttpModelProviderConfig['structuredProtocol']): Record<string, unknown> {
+  return protocol === 'draft_tool'
+    ? { tools: [{ type: 'function', function: { name: 'draft_structured_result', parameters: { type: 'object' } } }], tool_choice: { type: 'function', function: { name: 'draft_structured_result' } } }
+    : { response_format: { type: 'json_object' } };
+}
+
+function extractStructuredContent(message: unknown, protocol: HttpModelProviderConfig['structuredProtocol']): string | null {
+  if (!message || typeof message !== 'object') return null;
+  const record = message as Record<string, unknown>;
+  if (protocol === 'draft_tool') {
+    const calls = record.tool_calls;
+    const args = Array.isArray(calls) && calls[0] && typeof calls[0] === 'object'
+      ? (calls[0] as Record<string, unknown>).function
+      : undefined;
+    const content = args && typeof args === 'object' ? (args as Record<string, unknown>).arguments : undefined;
+    return typeof content === 'string' ? content : null;
+  }
+  return typeof record.content === 'string' ? record.content : null;
+}
+
 export interface HttpModelProviderConfig {
   readonly mode: Exclude<ModelProviderMode, 'disabled'>;
+  readonly structuredProtocol?: 'json_object' | 'draft_tool';
   readonly baseUrl: string;
   readonly modelId: string;
   readonly apiKey?: string;
@@ -155,6 +176,9 @@ export class HttpModelProvider implements ModelProvider {
   private inFlightRequests = 0;
 
   constructor(private readonly config: HttpModelProviderConfig) {
+    if (config.structuredProtocol === 'draft_tool' && config.mode !== 'test_double') {
+      throw new ModelProviderError('FORBIDDEN', 403, 'Draft tool transport is qualified for offline fixtures only');
+    }
     const validated = validateModelBaseUrl(config.baseUrl, config.mode, config.allowedHttpsHosts);
     if (!config.modelId || !config.modelId.trim()) {
       throw new ModelProviderError('PROVIDER_UNAVAILABLE', 400, 'modelId is required');
@@ -314,7 +338,7 @@ export class HttpModelProvider implements ModelProvider {
           model: this.config.modelId.trim(),
           temperature: 0,
           max_tokens: effectiveMaxOutputTokens,
-          response_format: { type: 'json_object' },
+          ...structuredModelRequest(this.config.structuredProtocol),
           messages: [
             { role: 'system', content: systemContent },
             { role: 'user', content: userContent },
@@ -360,9 +384,7 @@ export class HttpModelProvider implements ModelProvider {
 
     const choices = completionEnvelope.choices;
     const firstChoice = Array.isArray(choices) && choices.length > 0 ? (choices[0] as Record<string, unknown>) : null;
-    const contentText = typeof (firstChoice?.message as Record<string, unknown> | undefined)?.content === 'string'
-      ? String((firstChoice?.message as Record<string, unknown>).content)
-      : null;
+    const contentText = extractStructuredContent(firstChoice?.message, this.config.structuredProtocol);
     if (!contentText) {
       await this.finishReservation('ambiguous', request.context, 'MISSING_CONTENT', reservationCommitted);
       throw new ModelProviderError('SCHEMA_VALIDATION_FAILED', 502, 'Missing choices[0].message.content');
@@ -424,6 +446,7 @@ export class HttpModelProvider implements ModelProvider {
 
     const telemetry: ModelUsageTelemetry = Object.freeze({
       providerId: this.providerId,
+      returnedModelId: typeof completionEnvelope.model === 'string' ? completionEnvelope.model.trim() : undefined,
       modelId: typeof completionEnvelope.model === 'string' && completionEnvelope.model.trim()
         ? completionEnvelope.model.trim()
         : this.config.modelId.trim(),

@@ -96,6 +96,10 @@ export const MODEL_BUDGET_HONESTY_DISCLOSURE =
 export interface ModelUsageTelemetry {
   readonly providerId: string;
   readonly modelId: string;
+  readonly endpointId?: string;
+  readonly requestedModelId?: string;
+  readonly returnedModelId?: string;
+  readonly protocol?: 'test_double';
   readonly promptTokens: number;
   readonly completionTokens: number;
   readonly totalTokens: number;
