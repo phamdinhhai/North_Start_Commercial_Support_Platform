@@ -16,7 +16,7 @@ const priceBody = /\b(hoc phi|gia|gia ban|bang gia|tien cuoc|muc cuoc|(?<!hoan )
 
 const scopedPrices: readonly ScopedPriceFacet[] = [
   {
-    query: /\b(monthly (fee|cost|price)|thue thang|phi thang)\b/,
+    query: /\b(monthly (fee|cost|price)|thue thang|phi thang|phi theo thang|dong theo thang)\b/,
     source: /\b(monthly|phi thang|gia thang|thue thang)\b/,
     bodySource: /\b(monthly|per month|phi thang|gia thang|thue thang|hang thang|moi thang)\b|\/\s*(?:thang|month)\b/,
   },
@@ -33,9 +33,9 @@ const scopedPrices: readonly ScopedPriceFacet[] = [
 ];
 
 const facets: readonly Facet[] = [
-  { query: /\b((?<!hoan )hoc phi|gia|gia ban|bao phi|tien cuoc|muc cuoc|tinh tien|(?<!mien |hoan |hoan hoc )phi|bao nhieu tien|may tien|cost|price|pricing|fee|one time fee|tuition|how much)\b/, source: priceTopic, bodySource: priceBody, isPrice: true },
+  { query: /\b((?<!hoan )hoc phi|gia|gia ban|bao phi|tien cuoc|muc cuoc|tinh tien|may trieu|dong nguyen khoa|moi thang mat bao nhieu|(?<!mien |hoan |hoan hoc )phi|bao nhieu tien|may tien|cost|price|pricing|fee|one time fee|tuition|how much)\b/, source: priceTopic, bodySource: priceBody, isPrice: true },
   { query: /\b(hoc bu|makeup class)\b/, source: /\b(hoc bu|makeup class)\b/, bodySource: /\b(hoc bu|makeup class|buoi bu)\b/ },
-  { query: /\b(doi lich|reschedule)\b/, source: /\b(doi lich|reschedule)\b/, bodySource: /\b(doi lich|reschedule|chuyen lich)\b/ },
+  { query: /\b(doi lich|doi buoi hoc|chuyen buoi hoc|reschedule)\b/, source: /\b(doi lich|doi buoi hoc|chuyen buoi hoc|reschedule)\b/, bodySource: /\b(doi lich|doi buoi hoc|chuyen buoi hoc|reschedule|chuyen lich)\b/ },
   { query: /\b(khai giang|kg|start date)\b/, source: /\b(khai giang|start date)\b/, bodySource: /\b(khai giang|start date|mo lop)\b/ },
   { query: /\b(bao luu|deferral)\b/, source: /\b(bao luu|deferral)\b/ },
   { query: /\b(doi lop|chuyen lop)\b/, source: /\b(doi lop|chuyen lop)\b/ },
