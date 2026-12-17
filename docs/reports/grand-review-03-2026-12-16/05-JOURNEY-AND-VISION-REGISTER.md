@@ -29,3 +29,7 @@ The verdict applies to the stated scope. Every Owner/pilot decision is pending. 
 | GR03-J23 | AI Workforce · /ai-center | admin, manager, sales | AG-03/04/06/09; AIJ-01 | PARTIAL — Durable proposals have E2 evidence. Whole UI review cycle, restart/resume and accepted business outcome pending. |
 | GR03-J24 | Automation · /operations | admin, manager | AUT-T01..10 | PARTIAL — Synthetic five-rule evaluation. Complete authored version → trigger → receipt → paused recovery through UI pending. |
 | GR03-J25 | Executive reporting · /reports and /intelligence | owner as admin or manager, scoped viewer | J-RCX-01/04/07 | PARTIAL — Signed-in permission split observed. Matched revenue denominator, restricted Viewer decision support, commercial adoption pending. |
+
+## 17 December scoped retest on d4f2b2f
+
+J08 has composed Ads/Copilot parity on two synthetic workspaces. J22 has scoped browser restart evidence in Hosted CI plus a separate synthetic drawer retry. Native zoom and the mobile composer have new screenshot evidence. The seven PDX journeys do not close the 25 GR03 journeys. Golden A/B/C remain PARTIAL for the joined acceptance scope. The [manifest](evidence-manifest.json) indexes each run and the corrected full-viewport capture.

@@ -8,6 +8,14 @@
 
 ---
 
+## 17 December 2026 | Controlled local decision
+
+**HOLD.** The frozen product is `d4f2b2f3e1b81c7b5730ed84d484fa8cbc319d39`. [CI 49980220172](https://github.com/phamdinhhai/North_Start_Commercial_Support_Platform/actions/runs/49980220172) passed all four jobs, including PostgreSQL, browser operator workflow and backup/restore. The local app continues to serve `0d569fa48481953ce134e389aacb0a96907ac968` on port 3000 with schema 069. Keep the worker stopped. Its configured workspace list includes four workspaces.
+
+Independent offline v9 failed with 141/200 strict, 62/98 useful and grounded, 62/76 correct abstentions, 9/200 prohibited echoes and 0/24 successful within-conversation follow-ups. Observed unauthorized disclosures and actions were both 0/200. Exposed v8 replay reached 210/210. The 20-case OD-06 loopback had four full-response echoes in each arm. No external model calls were made. All sources and results have their own execution identities in [the evidence manifest](evidence-manifest.json).
+
+## Prior qualification records
+
 ## 1. Running Runtime vs. Candidate Build Reconciliation
 
 The operational baseline is `0d569fa48481953ce134e389aacb0a96907ac968`. CI run `49961486117` passed all four jobs on `f7cdefec79519e5304a9ebd102b8f7c8eb452e2d`. Its migration-manifest SHA-256 is `b3b28c8bc7bbcc65dc4d717d961f60ef946fb3eec1c059a73b0fba5fed3d6204` and frontend index SHA-256 is `a757637e5c57a5a0ebec280de9e075c7322ba1c6d8bff8b7828056fbbcba3c00`. Production code and frontend trees match the subsequent governance commit `78a953150c827d3677e8cd915fdee67bfa50f2ba`.

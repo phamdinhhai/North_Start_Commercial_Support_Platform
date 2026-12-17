@@ -44,7 +44,7 @@
     "operationalSha": "0d569fa48481953ce134e389aacb0a96907ac968",
     "evidenceEntry": "../GR03/00-OWNER-START-HERE.md",
     "releaseDecision": "HOLD",
-    "integratedCandidate": {
+    "checkpointF7cdefe": {
       "branch": "candidate/gr03-pdx-integrated",
       "sha": "f7cdefec79519e5304a9ebd102b8f7c8eb452e2d",
       "productTreeSha": "a1d5f04699fa43827c9854f33987dd738c423f9b",
@@ -74,6 +74,21 @@
         "../grand-review-03-2026-12-16/MARKET-READINESS-AND-MATURITY-SCORECARD.md"
       ],
       "releaseStatus": "HOLD (ENGINEERING_AND_CI_4_OF_4_QUALIFIED_WITH_EXPLICIT_AI_V8_RESIDUALS_PENDING_OWNER_DECISION)",
+      "controlledPilot": "HOLD",
+      "protectedMainMerge": "HOLD",
+      "publicProduction": "NO-GO"
+    },
+    "integratedCandidate": {
+      "sha": "d4f2b2f3e1b81c7b5730ed84d484fa8cbc319d39",
+      "branch": "candidate/gr03-pdx-integrated",
+      "productTreeSha": "f4b5f634953e2fe12d16b3b2b945db6b88275d9e",
+      "frontendTreeSha": "8c521f8fa877eb11710bbb651b65aa4716427ef8",
+      "priorCiGreenAnchor": "f7cdefec79519e5304a9ebd102b8f7c8eb452e2d",
+      "hostedCi": "https://github.com/phamdinhhai/North_Start_Commercial_Support_Platform/actions/runs/49980220172",
+      "ciResult": "4/4 SUCCESS",
+      "evidence": "../grand-review-03-2026-12-16/evidence-manifest.json",
+      "releaseStatus": "HOLD",
+      "independentAiQa": "v9 fresh FAIL: 141/200 strict, 62/98 useful/grounded, 62/76 abstention, 9/200 prohibited echoes; 0/24 multi-turn",
       "controlledPilot": "HOLD",
       "protectedMainMerge": "HOLD",
       "publicProduction": "NO-GO"

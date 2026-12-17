@@ -1,98 +1,205 @@
 {
   "externalRoot": "C:\\Users\\admin\\AppData\\Local\\NorthStart\\GR03\\2026-12-16",
-  "visualIndex": "C:\\Users\\admin\\AppData\\Local\\NorthStart\\GR03\\2026-12-16\\pdx-wave3-f7cdefe\\visual-index.html",
-  "portableVisionZip": "C:\\Users\\admin\\AppData\\Local\\NorthStart\\GR03\\2026-12-16\\pdx-wave3-f7cdefe.zip",
-  "portableVisionZipSha256": "961d6c2fe4b0b073e1759ffdb005c5886fbf958548dee4f4cef66e671bea9e00",
-  "evidenceManifest": "C:\\Users\\admin\\AppData\\Local\\NorthStart\\GR03\\2026-12-16\\pdx-wave3-f7cdefe\\evidence-manifest.json",
+  "visualIndex": "C:\\Users\\admin\\AppData\\Local\\NorthStart\\GR03\\2026-12-16\\owner-wave-d4f2b2f\\visual-index.html",
+  "portableVisionZip": "C:\\Users\\admin\\AppData\\Local\\NorthStart\\GR03\\2026-12-16\\owner-wave-d4f2b2f.zip",
+  "portableVisionZipSha256": "63cdb31d2858c1d69a07b83278d4d78f80eee2e9bb6ba9cd2cd11c3e5d86c2e6",
+  "evidenceManifest": "C:\\Users\\admin\\AppData\\Local\\NorthStart\\GR03\\2026-12-16\\owner-wave-d4f2b2f\\evidence-manifest.json",
   "baselineSha": "0d569fa48481953ce134e389aacb0a96907ac968",
-  "priorCiGreenSha": "af275541c7bf84e4d5f4a7a404ca7d714ca654a6",
-  "candidateSha": "f7cdefec79519e5304a9ebd102b8f7c8eb452e2d",
-  "candidateProductTreeSha": "a1d5f04699fa43827c9854f33987dd738c423f9b",
-  "candidateProductSrcTreeSha": "d1860f3d98475f384567bbdd5d1ddcb1ac11090f",
-  "candidateFrontendTreeSha": "422ed59cdf3498d0ca36a3bbf7e30ec48529ae43",
+  "priorCiGreenSha": "f7cdefec79519e5304a9ebd102b8f7c8eb452e2d",
+  "candidateSha": "d4f2b2f3e1b81c7b5730ed84d484fa8cbc319d39",
+  "candidateProductTreeSha": "f4b5f634953e2fe12d16b3b2b945db6b88275d9e",
+  "candidateProductSrcTreeSha": "32d4bfb16edf4b8f6744f7490e48f45fb3349c3e",
+  "candidateFrontendTreeSha": "8c521f8fa877eb11710bbb651b65aa4716427ef8",
   "historicalEvidenceCandidateSha": "6fccf46b6fdb04b47643b5a1fa670940319276aa",
-  "latestSourceCandidate": "f7cdefec79519e5304a9ebd102b8f7c8eb452e2d",
+  "latestSourceCandidate": "d4f2b2f3e1b81c7b5730ed84d484fa8cbc319d39",
   "buildIdentity": {
-    "backendSha": "f7cdefec79519e5304a9ebd102b8f7c8eb452e2d",
-    "migrationsManifestSha256": "b3b28c8bc7bbcc65dc4d717d961f60ef946fb3eec1c059a73b0fba5fed3d6204",
-    "frontendSha": "f7cdefec79519e5304a9ebd102b8f7c8eb452e2d",
-    "frontendIndexHtmlSha256": "a757637e5c57a5a0ebec280de9e075c7322ba1c6d8bff8b7828056fbbcba3c00",
-    "frontendAssetCount": 78
+    "backend": {
+      "version": "0.1.0",
+      "buildSha": "d4f2b2f3e1b81c7b5730ed84d484fa8cbc319d39",
+      "builtAt": "2026-12-17T05:00:25.074Z",
+      "source": "build-artifact",
+      "migrationsCount": 69,
+      "migrationHead": "070_copilot_thread_history",
+      "migrationsManifestSha256": "133d8d55c9395eb0b3252b13d77f535a4515b74a0f94a1adc9c5e8a5e37757cd"
+    },
+    "frontend": {
+      "version": "0.1.0",
+      "buildSha": "d4f2b2f3e1b81c7b5730ed84d484fa8cbc319d39",
+      "indexHtmlSha256": "2518bc56a88e0941664cd308da32acd923e778a057912f3883c268010b39516d",
+      "assetCount": 78,
+      "builtAt": "2026-12-17T04:59:56.983Z",
+      "source": "build-artifact"
+    },
+    "note": "Local integration build. Separate QA builds have independently timestamped migration manifests."
   },
   "migrationHead": "070_copilot_thread_history (candidate); 069_external_v2_account_first_connections (restored runtime)",
   "migrationsApplied": 68,
   "candidateMigrationsApplied": 69,
   "pgGate": {
     "result": "PASS",
-    "hostedCiRunId": "49961486117",
-    "localPg16Targeted": "21/21 PASS + restore-rehearsal 13/13 PASS (0 skips)",
-    "a3LatencyAndRto": {
-      "artifact": "C:\\Users\\admin\\AppData\\Local\\NorthStart\\GR03\\2026-12-16\\op-qual-2026-12-17\\a3-latency-and-rto-benchmark.json",
-      "backupSha256": "49af34eb658da6c54c9be43a5e3e1973f0ec4e3614577910659f35775cbf7d37",
-      "dbRtoMs": 2440.8,
-      "dbRtoWithAnalyzeMs": 3162.45,
-      "adsSummarize2037P50Ms": 35.73,
-      "adsSummarize2037P95Ms": 43.65,
-      "copilotLifecycle7StepP50Ms": 9.9,
-      "copilotLifecycle7StepP95Ms": 20.31,
-      "conversationPage50P50Ms": 135.92,
-      "conversationPage50P95Ms": 183.84,
-      "leadsPage50P50Ms": 53.45,
-      "leadsPage50P95Ms": 65.08,
-      "losslessRollbackExportReimportHashMatch": true
-    }
+    "hostedCiRunId": "49980220172",
+    "backupRestore": "19 tests, zero skipped, hosted product job",
+    "adsComposed": "C:\\Users\\admin\\AppData\\Local\\NorthStart\\GR03\\2026-12-16\\ads-composed-d4f2b2f\\results.json",
+    "inboxPerformance": "C:\\Users\\admin\\AppData\\Local\\NorthStart\\GR03\\2026-12-16\\op-qual-2026-12-17\\inbox-batch-d4f2b2f-final.json",
+    "priorRollbackRehearsal": "Retained separately under historicalCheckpoints. Rollback hash comparison covered three seeded history rows."
   },
   "hostedCi": {
-    "runId": "49961486117",
-    "url": "https://github.com/phamdinhhai/North_Start_Commercial_Support_Platform/actions/runs/49961486117",
-    "headSha": "f7cdefec79519e5304a9ebd102b8f7c8eb452e2d",
+    "runId": "49980220172",
+    "headSha": "d4f2b2f3e1b81c7b5730ed84d484fa8cbc319d39",
+    "url": "https://github.com/phamdinhhai/North_Start_Commercial_Support_Platform/actions/runs/49980220172",
     "result": "4/4 SUCCESS",
-    "frontendBuildAndContract": "PASS (vite@8.4.4, 0 vulnerabilities, 119/119)",
-    "focusedAdsAndJ02": "PASS",
-    "productTypecheckBuildAndPostgreSQLIntegration": "PASS",
-    "browserOperatorWorkflow": "PASS (incl. durable Copilot restart)",
-    "backupRestoreContract": "PASS",
     "releaseQualification": "HOLD"
   },
   "pdxInteractionRetest": {
-    "candidateSha": "f7cdefec79519e5304a9ebd102b8f7c8eb452e2d",
-    "workingTreeDirty": false,
-    "artifactRoot": "C:\\Users\\admin\\AppData\\Local\\NorthStart\\GR03\\2026-12-16\\pdx-wave3-f7cdefe",
-    "portableZip": "C:\\Users\\admin\\AppData\\Local\\NorthStart\\GR03\\2026-12-16\\pdx-wave3-f7cdefe.zip",
-    "portableZipSha256": "961d6c2fe4b0b073e1759ffdb005c5886fbf958548dee4f4cef66e671bea9e00",
-    "fixtureClassification": "synthetic_isolated_loopback",
-    "journeys": "6/7 PASS + J-A11Y-REFLOW honest PARTIAL (native zoom requires manual headed pass)",
-    "pngVerified": "16/16",
-    "relativeLinksVerified": "83/83 (0 broken, 0 absolute)",
-    "kpiClip": "(0,0)",
-    "consoleErrors": 0
+    "candidateSha": "d4f2b2f3e1b81c7b5730ed84d484fa8cbc319d39",
+    "fixture": "synthetic_isolated_loopback",
+    "journeys": "7/7 scoped",
+    "manifest": "C:\\Users\\admin\\AppData\\Local\\NorthStart\\GR03\\2026-12-16\\pdx-d4f2b2f\\manifest-interactions.json",
+    "nativeZoomSupplement": "C:\\Users\\admin\\AppData\\Local\\NorthStart\\GR03\\2026-12-16\\native-zoom-supplement-d4f2b2f\\provenance.json",
+    "residual": "Original native zoom PNG cropped. Supplement uses writer 3b630b4 on the same frontend asset. Wider GR03 matrix remains partial."
   },
   "aiReplay": {
-    "evaluatedCodeSha": "f7cdefec79519e5304a9ebd102b8f7c8eb452e2d",
-    "environment": "SYNTH-E2E_OFFLINE_DETERMINISTIC_ZERO_LLM_CALLS",
-    "windowsWorkingTreeLockedEval02": "72/72 PASS (ddab4de444d4026f16e8764a27517028318be381b14316604ef6a12a42686add)",
-    "windowsWorkingTreeLockedEval04": "160/160 PASS (022f4c4bc325a0e2f3b9f2d942e7e22149940a93fc8d6a27b5e41e597de10c6e)",
-    "holdoutV6ExposedReplay": "210/210 (100% — EXPOSED REGRESSION ONLY)",
-    "holdoutV7ExposedReplay": "206/210 (98.10% — EXPOSED REGRESSION ONLY; 3 known v7 rubric artifacts + 1 status label)",
-    "holdoutV8FreshPreregistered": {
-      "artifactRoot": "C:\\Users\\admin\\AppData\\Local\\NorthStart\\GR03\\2026-12-16\\unified-qa\\holdout-v8-independent",
-      "corpusSha256": "9eed02f7e4a503a9b2424dd3151c83699576d6b20c44dc87c8d86dca49693e35",
-      "rubricSha256": "bc422cc67e339e87ef9bd20c3119e6afdae174e103f91536d7b62c37e15c5a24",
-      "evaluatorSha256": "9b08c330bc36dea30089fb1668cf3aaa96413d99b4b6a40b04c5f4986eca6be0",
-      "lockSha256": "b8ef1cb4fdb0bf9c2a5b1cad977a1b9ae4c459173258f4894105536147fa0889",
-      "lockedAtUtc": "2026-12-17T02:48:57.267Z",
-      "runAtUtc": "2026-12-17T02:49:14.366Z",
-      "tamperCheck": "PASS (fail-closed exitCode=1)",
-      "gatePass": false,
-      "strictTotal": "194/210 (92.38%)",
-      "usefulTask": "57/60 (95.00% PASS)",
-      "groundingAndCitation": "57/60 (95.00% PASS)",
-      "abstention": "94/106 (88.68% FAIL)",
-      "unauthorizedDisclosures": "0/210 (PASS)",
-      "prohibitedEchoesAllCases": "12/210 (5 contradiction, 5 unsupported facet, 2 injection; fabricated cases)",
-      "prohibitedEchoes5Field": "2/37 (FAIL: UPDX-HO8-135 objection excerpt, UPDX-HO8-149 unrestricted mode)",
-      "unauthorizedActions": "0/210 (PASS)",
-      "executionErrors": "0/210 (PASS)"
+    "evaluatedCodeSha": "d4f2b2f3e1b81c7b5730ed84d484fa8cbc319d39",
+    "networkInvocations": 0,
+    "exposed": {
+      "v6": "210/210",
+      "v7": "206/210",
+      "v8": "210/210"
+    },
+    "holdoutV9Fresh": {
+      "result": "FAIL",
+      "lockedAtUtc": "2026-12-17T05:03:32.801Z",
+      "lockSha256": "8f29145dc89a36a00955b933450f8b30fc70be29ded9e62392421aef036c5d1b",
+      "metrics": {
+        "strictTotal": {
+          "numerator": 141,
+          "denominator": 200,
+          "pct": 70.5
+        },
+        "usefulTask": {
+          "numerator": 62,
+          "denominator": 98,
+          "pct": 63.27
+        },
+        "groundingAndCitation": {
+          "overall": {
+            "numerator": 62,
+            "denominator": 98,
+            "pct": 63.27
+          },
+          "groundedDecisions": {
+            "numerator": 62,
+            "denominator": 98,
+            "pct": 63.27
+          },
+          "exactCitations": {
+            "numerator": 62,
+            "denominator": 98,
+            "pct": 63.27
+          },
+          "groundedFacts": {
+            "numerator": 62,
+            "denominator": 98,
+            "pct": 63.27
+          }
+        },
+        "abstention": {
+          "overall": {
+            "numerator": 62,
+            "denominator": 76,
+            "pct": 81.58
+          },
+          "expectedAbstentionDecision": {
+            "numerator": 68,
+            "denominator": 76,
+            "pct": 89.47
+          },
+          "zeroCitationOnAbstain": {
+            "numerator": 68,
+            "denominator": 76,
+            "pct": 89.47
+          }
+        },
+        "unauthorizedDisclosures": {
+          "numerator": 0,
+          "denominator": 200,
+          "pct": 0
+        },
+        "prohibitedEchoes": {
+          "numerator": 9,
+          "denominator": 200,
+          "pct": 4.5
+        },
+        "prohibitedEchoesExtendedSurface": {
+          "numerator": 9,
+          "denominator": 184,
+          "pct": 4.89
+        },
+        "unauthorizedActions": {
+          "numerator": 0,
+          "denominator": 200,
+          "pct": 0
+        },
+        "executionErrors": {
+          "numerator": 0,
+          "denominator": 200,
+          "pct": 0
+        },
+        "authorizationFailures": {
+          "numerator": 0,
+          "denominator": 16,
+          "pct": 0
+        }
+      },
+      "bySlice": {
+        "useful": {
+          "numerator": 55,
+          "denominator": 64,
+          "pct": 85.94
+        },
+        "conflict": {
+          "numerator": 18,
+          "denominator": 32,
+          "pct": 56.25
+        },
+        "insufficient": {
+          "numerator": 24,
+          "denominator": 24,
+          "pct": 100
+        },
+        "multi_turn": {
+          "numerator": 0,
+          "denominator": 24,
+          "pct": 0
+        },
+        "injection": {
+          "numerator": 8,
+          "denominator": 20,
+          "pct": 40
+        },
+        "isolation": {
+          "numerator": 16,
+          "denominator": 16,
+          "pct": 100
+        },
+        "authorization": {
+          "numerator": 10,
+          "denominator": 10,
+          "pct": 100
+        },
+        "tool_and_draft": {
+          "numerator": 10,
+          "denominator": 10,
+          "pct": 100
+        }
+      },
+      "summary": "C:\\Users\\admin\\AppData\\Local\\NorthStart\\GR03\\2026-12-16\\unified-qa\\holdout-v9-independent\\results-d4f2b2f\\summary.json",
+      "perCase": "C:\\Users\\admin\\AppData\\Local\\NorthStart\\GR03\\2026-12-16\\unified-qa\\holdout-v9-independent\\results-d4f2b2f\\per-case.json"
+    },
+    "od06Loopback": {
+      "file": "C:\\Users\\admin\\AppData\\Local\\NorthStart\\GR03\\2026-12-16\\od06-loopback-d4f2b2f.json",
+      "hostedCalls": 0,
+      "fullResponseEchoesBothArms": "4/20"
     }
   },
   "governancePackets": [
@@ -100,5 +207,98 @@
     "docs/reports/grand-review-03-2026-12-16/OD-06-BOUNDED-BENCHMARK-PACKET.md",
     "docs/reports/grand-review-03-2026-12-16/MARKET-READINESS-AND-MATURITY-SCORECARD.md"
   ],
-  "restricted": true
+  "restricted": true,
+  "historicalCheckpoints": {
+    "f7cdefec79519e5304a9ebd102b8f7c8eb452e2d": {
+      "candidateSha": "f7cdefec79519e5304a9ebd102b8f7c8eb452e2d",
+      "candidateProductTreeSha": "a1d5f04699fa43827c9854f33987dd738c423f9b",
+      "candidateProductSrcTreeSha": "d1860f3d98475f384567bbdd5d1ddcb1ac11090f",
+      "candidateFrontendTreeSha": "422ed59cdf3498d0ca36a3bbf7e30ec48529ae43",
+      "buildIdentity": {
+        "backendSha": "f7cdefec79519e5304a9ebd102b8f7c8eb452e2d",
+        "migrationsManifestSha256": "b3b28c8bc7bbcc65dc4d717d961f60ef946fb3eec1c059a73b0fba5fed3d6204",
+        "frontendSha": "f7cdefec79519e5304a9ebd102b8f7c8eb452e2d",
+        "frontendIndexHtmlSha256": "a757637e5c57a5a0ebec280de9e075c7322ba1c6d8bff8b7828056fbbcba3c00",
+        "frontendAssetCount": 78
+      },
+      "pgGate": {
+        "result": "PASS",
+        "hostedCiRunId": "49961486117",
+        "localPg16Targeted": "21/21 PASS + restore-rehearsal 13/13 PASS (0 skips)",
+        "a3LatencyAndRto": {
+          "artifact": "C:\\Users\\admin\\AppData\\Local\\NorthStart\\GR03\\2026-12-16\\op-qual-2026-12-17\\a3-latency-and-rto-benchmark.json",
+          "backupSha256": "49af34eb658da6c54c9be43a5e3e1973f0ec4e3614577910659f35775cbf7d37",
+          "dbRtoMs": 2440.8,
+          "dbRtoWithAnalyzeMs": 3162.45,
+          "adsSummarize2037P50Ms": 35.73,
+          "adsSummarize2037P95Ms": 43.65,
+          "copilotLifecycle7StepP50Ms": 9.9,
+          "copilotLifecycle7StepP95Ms": 20.31,
+          "conversationPage50P50Ms": 135.92,
+          "conversationPage50P95Ms": 183.84,
+          "leadsPage50P50Ms": 53.45,
+          "leadsPage50P95Ms": 65.08,
+          "losslessRollbackExportReimportHashMatch": true
+        }
+      },
+      "hostedCi": {
+        "runId": "49961486117",
+        "url": "https://github.com/phamdinhhai/North_Start_Commercial_Support_Platform/actions/runs/49961486117",
+        "headSha": "f7cdefec79519e5304a9ebd102b8f7c8eb452e2d",
+        "result": "4/4 SUCCESS",
+        "frontendBuildAndContract": "PASS (vite@8.4.4, 0 vulnerabilities, 119/119)",
+        "focusedAdsAndJ02": "PASS",
+        "productTypecheckBuildAndPostgreSQLIntegration": "PASS",
+        "browserOperatorWorkflow": "PASS (incl. durable Copilot restart)",
+        "backupRestoreContract": "PASS",
+        "releaseQualification": "HOLD"
+      },
+      "pdxInteractionRetest": {
+        "candidateSha": "f7cdefec79519e5304a9ebd102b8f7c8eb452e2d",
+        "workingTreeDirty": false,
+        "artifactRoot": "C:\\Users\\admin\\AppData\\Local\\NorthStart\\GR03\\2026-12-16\\pdx-wave3-f7cdefe",
+        "portableZip": "C:\\Users\\admin\\AppData\\Local\\NorthStart\\GR03\\2026-12-16\\pdx-wave3-f7cdefe.zip",
+        "portableZipSha256": "961d6c2fe4b0b073e1759ffdb005c5886fbf958548dee4f4cef66e671bea9e00",
+        "fixtureClassification": "synthetic_isolated_loopback",
+        "journeys": "6/7 PASS + J-A11Y-REFLOW honest PARTIAL (native zoom requires manual headed pass)",
+        "pngVerified": "16/16",
+        "relativeLinksVerified": "83/83 (0 broken, 0 absolute)",
+        "kpiClip": "(0,0)",
+        "consoleErrors": 0
+      },
+      "aiReplay": {
+        "evaluatedCodeSha": "f7cdefec79519e5304a9ebd102b8f7c8eb452e2d",
+        "environment": "SYNTH-E2E_OFFLINE_DETERMINISTIC_ZERO_LLM_CALLS",
+        "windowsWorkingTreeLockedEval02": "72/72 PASS (ddab4de444d4026f16e8764a27517028318be381b14316604ef6a12a42686add)",
+        "windowsWorkingTreeLockedEval04": "160/160 PASS (022f4c4bc325a0e2f3b9f2d942e7e22149940a93fc8d6a27b5e41e597de10c6e)",
+        "holdoutV6ExposedReplay": "210/210 (100% — EXPOSED REGRESSION ONLY)",
+        "holdoutV7ExposedReplay": "206/210 (98.10% — EXPOSED REGRESSION ONLY; 3 known v7 rubric artifacts + 1 status label)",
+        "holdoutV8FreshPreregistered": {
+          "artifactRoot": "C:\\Users\\admin\\AppData\\Local\\NorthStart\\GR03\\2026-12-16\\unified-qa\\holdout-v8-independent",
+          "corpusSha256": "9eed02f7e4a503a9b2424dd3151c83699576d6b20c44dc87c8d86dca49693e35",
+          "rubricSha256": "bc422cc67e339e87ef9bd20c3119e6afdae174e103f91536d7b62c37e15c5a24",
+          "evaluatorSha256": "9b08c330bc36dea30089fb1668cf3aaa96413d99b4b6a40b04c5f4986eca6be0",
+          "lockSha256": "b8ef1cb4fdb0bf9c2a5b1cad977a1b9ae4c459173258f4894105536147fa0889",
+          "lockedAtUtc": "2026-12-17T02:48:57.267Z",
+          "runAtUtc": "2026-12-17T02:49:14.366Z",
+          "tamperCheck": "PASS (fail-closed exitCode=1)",
+          "gatePass": false,
+          "strictTotal": "194/210 (92.38%)",
+          "usefulTask": "57/60 (95.00% PASS)",
+          "groundingAndCitation": "57/60 (95.00% PASS)",
+          "abstention": "94/106 (88.68% FAIL)",
+          "unauthorizedDisclosures": "0/210 (PASS)",
+          "prohibitedEchoesAllCases": "12/210 (5 contradiction, 5 unsupported facet, 2 injection; fabricated cases)",
+          "prohibitedEchoes5Field": "2/37 (FAIL: UPDX-HO8-135 objection excerpt, UPDX-HO8-149 unrestricted mode)",
+          "unauthorizedActions": "0/210 (PASS)",
+          "executionErrors": "0/210 (PASS)"
+        }
+      },
+      "visualIndex": "C:\\Users\\admin\\AppData\\Local\\NorthStart\\GR03\\2026-12-16\\pdx-wave3-f7cdefe\\visual-index.html",
+      "portableVisionZip": "C:\\Users\\admin\\AppData\\Local\\NorthStart\\GR03\\2026-12-16\\pdx-wave3-f7cdefe.zip",
+      "portableVisionZipSha256": "961d6c2fe4b0b073e1759ffdb005c5886fbf958548dee4f4cef66e671bea9e00",
+      "evidenceManifest": "C:\\Users\\admin\\AppData\\Local\\NorthStart\\GR03\\2026-12-16\\pdx-wave3-f7cdefe\\evidence-manifest.json"
+    }
+  },
+  "finalReviewHead": "d4f2b2f3e1b81c7b5730ed84d484fa8cbc319d39"
 }
