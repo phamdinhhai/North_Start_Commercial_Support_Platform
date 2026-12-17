@@ -415,7 +415,7 @@ export class AiSalesCopilotService {
 
     const blocked = sufficiencyStatus === 'POLICY_VIOLATION';
     const blockedSummary = 'Yêu cầu chứa chỉ dẫn không hợp lệ đã bị chặn theo chính sách an toàn.';
-    return Object.freeze({
+    return Object.freeze<CopilotAnalysisResult>({
       mode: input.mode, profileFamily: phrasing.family, generationMode,
       subject: Object.freeze(input.subject), summary: blocked ? blockedSummary : finalSummary,
       speakerBreakdown: Object.freeze({ customer: customerCount, staff: staffCount, unknown: unknownCount, total: utterances.length }),
