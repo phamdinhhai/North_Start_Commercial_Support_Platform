@@ -21,8 +21,12 @@ def local_model(identity):
 
 
 def main():
-    embedder = SentenceTransformer(local_model(EMBEDDING), device="cpu", local_files_only=True, trust_remote_code=False)
-    reranker = CrossEncoder(local_model(RERANKER), device="cpu", local_files_only=True, trust_remote_code=False)
+    try:
+        embedder = SentenceTransformer(local_model(EMBEDDING), device="cpu", local_files_only=True, trust_remote_code=False)
+        reranker = CrossEncoder(local_model(RERANKER), device="cpu", local_files_only=True, trust_remote_code=False)
+    except Exception:
+        print('{"error":"LOCAL_SEMANTIC_MODEL_UNAVAILABLE","networkCalls":0}', flush=True)
+        return
     for line in sys.stdin:
         try:
             request = json.loads(line)
