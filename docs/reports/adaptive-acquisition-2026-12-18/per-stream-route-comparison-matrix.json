@@ -1,0 +1,297 @@
+{
+  "schemaVersion": "1.0.0",
+  "generatedAtUtc": "2026-12-18T00:40:00Z",
+  "baselineSha": "d95ff2ba41bbde9b2a83830783a831232c36d428",
+  "hostedCiAnchor": "50125090134",
+  "liveValidationExecuted": false,
+  "historicalReuseAudit": {
+    "adaptiveIntegrationResearch20261114": {
+      "path": "docs/research/adaptive-integration-2026-11-14/README.md",
+      "reusedFindings": [
+        "Pancake Phoenix WS dropped 10,301 events during capture and lacks replay completeness -> classified RESEARCH_ONLY.",
+        "Never deduplicate Pancake events by (objectId, message_count) within 500ms because tag/status/assignment updates keep message_count unchanged.",
+        "Official Pancake POS webhooks use configured secret headers (not app HMAC yet), 30s 2xx timeout, 10m+30m retry, and API-based recovery.",
+        "pos.on('data-change') is UI context only, never a confirmed order or commercial transition."
+      ],
+      "boundaryPreserved": "ADR-009 metadata-only privacy; zero cookie/session extraction; zero unapproved live traffic."
+    },
+    "hybridBrowserRuntime": {
+      "path": "product/src/adapters/hybrid-browser-runtime/",
+      "files": 10,
+      "reusedCapabilities": [
+        "Explicit Configure/Start/Upload/Stop/Disconnect user consent lifecycle",
+        "Bounded durable local outbox (1,000 records) with explicit receipt ACK & restart gap reporting",
+        "Metadata-only DOM observer (no raw DOM, cookies, tokens, or message bodies)"
+      ],
+      "admissibleUse": "Human-authorized UI verification, official export assistance, and ADR-009 metadata-only observation only."
+    },
+    "browserCompanion": {
+      "path": "product/src/adapters/browser-companion/",
+      "files": 17,
+      "reusedCapabilities": [
+        "ADR-009 no-body-digest guardrail (adr009-no-body-digest.spec.ts)",
+        "Strict workspace/connection/page scope drift rejection (drift.mjs)",
+        "Restart-safe pending upload outbox with conflict retention"
+      ],
+      "admissibleUse": "Research/local companion and future operator-approved official export assistance; NOT unattended content scraping."
+    }
+  },
+  "routeFamilies": [
+    "official_rest_sdk_mcp",
+    "provider_webhook_push",
+    "official_event_stream_ws",
+    "native_bulk_scheduled_export",
+    "browser_assisted_export",
+    "managed_oss_elt",
+    "provider_downstream_destination",
+    "manual_controlled_import"
+  ],
+  "perStreamRouteMatrix": [
+    {
+      "streamId": "pancake.conversations_messages",
+      "provider": "pancake",
+      "objectType": "conversation_message",
+      "primaryOngoingRoute": "provider_webhook_push",
+      "primaryBackfillRoute": "official_rest_sdk_mcp",
+      "reconciliationRoute": "official_rest_sdk_mcp",
+      "routes": {
+        "official_rest_sdk_mcp": {
+          "status": "QUALIFIED_OFFLINE",
+          "mode": ["backfill", "on_demand_enrichment", "reconciliation"],
+          "fieldCoverage": ["conversationId", "messageId", "occurredAt", "sanitizedText", "attachments", "speaker", "displayName", "channel", "tags", "referral", "avatarUrl"],
+          "authorityPrecedence": 1,
+          "replaySupport": "bounded_cursor_current_count_and_last_conversation_id",
+          "freshnessTargetMinutes": 15,
+          "limitations": "Rate limit HTTP 429 on rapid multi-page fan-out; upstream total denominator UNKNOWN unless bounded by conversation window."
+        },
+        "provider_webhook_push": {
+          "status": "QUALIFIED_OFFLINE",
+          "mode": ["ongoing_events"],
+          "fieldCoverage": ["conversationId", "messageId", "occurredAt", "lifecycle", "channel", "phoneDetection", "attachmentPresence"],
+          "authorityPrecedence": 2,
+          "replaySupport": "provider_retry_plus_rest_gap_reconciliation",
+          "freshnessTargetMinutes": 1,
+          "limitations": "Requires signed/configured secret validation, ACK strictly post-durable-accept, and REST history reconciliation for missed events."
+        },
+        "official_event_stream_ws": {
+          "status": "RESEARCH_ONLY",
+          "mode": [],
+          "fieldCoverage": ["metadata_only_observed_in_research"],
+          "authorityPrecedence": 99,
+          "replaySupport": "none_verified",
+          "freshnessTargetMinutes": null,
+          "limitations": "Only private browser Phoenix WS observed (10,301 dropped events); not an official/approved operational route."
+        },
+        "native_bulk_scheduled_export": {
+          "status": "CANDIDATE_OPERATOR_ASSISTED",
+          "mode": ["manual_import", "reconciliation"],
+          "fieldCoverage": ["ad_origin_conversations_partial", "crm_contact_fields_separate_from_full_chat"],
+          "authorityPrecedence": 4,
+          "replaySupport": "operator_export_with_checksum",
+          "freshnessTargetMinutes": 1440,
+          "limitations": "CRM/ad-origin exports do not guarantee full message/media history; schema drift validated on import."
+        },
+        "browser_assisted_export": {
+          "status": "QUALIFIED_OFFLINE_METADATA_ONLY",
+          "mode": ["on_demand_enrichment", "manual_import"],
+          "fieldCoverage": ["metadata_only_under_adr009", "official_export_trigger_assisted"],
+          "authorityPrecedence": 5,
+          "replaySupport": "local_outbox_1000_manual_retry",
+          "freshnessTargetMinutes": null,
+          "limitations": "Human-authorized only; zero message body/media scraping (ADR-009); no CAPTCHA/MFA bypass."
+        },
+        "managed_oss_elt": {
+          "status": "UNSUPPORTED",
+          "mode": [],
+          "fieldCoverage": [],
+          "authorityPrecedence": 99,
+          "replaySupport": "none",
+          "freshnessTargetMinutes": null,
+          "limitations": "No official Airbyte Pancake connector."
+        },
+        "provider_downstream_destination": {
+          "status": "CANDIDATE_POS_ONLY",
+          "mode": ["reconciliation"],
+          "fieldCoverage": ["pos_orders_customers_via_google_sheets_or_lark"],
+          "authorityPrecedence": 6,
+          "replaySupport": "destination_snapshot",
+          "freshnessTargetMinutes": 60,
+          "limitations": "Applies to Pancake POS (Sheets/Lark sync), NEVER complete Pancake Chat message history."
+        },
+        "manual_controlled_import": {
+          "status": "QUALIFIED_OFFLINE",
+          "mode": ["manual_import", "reconciliation"],
+          "fieldCoverage": ["csv_normalized_conversations_and_contacts"],
+          "authorityPrecedence": 7,
+          "replaySupport": "idempotent_file_checksum",
+          "freshnessTargetMinutes": null,
+          "limitations": "Operator-initiated fallback and independent reconciliation."
+        }
+      }
+    },
+    {
+      "streamId": "meta_ads.campaign_insights_and_metadata",
+      "provider": "meta-ads",
+      "objectType": "ads_reporting_observation",
+      "primaryOngoingRoute": "official_rest_sdk_mcp",
+      "primaryBackfillRoute": "official_rest_sdk_mcp",
+      "reconciliationRoute": "native_bulk_scheduled_export",
+      "routes": {
+        "official_rest_sdk_mcp": {
+          "status": "QUALIFIED_OFFLINE",
+          "mode": ["backfill", "ongoing_events", "on_demand_enrichment", "reconciliation"],
+          "fieldCoverage": ["campaignId", "campaignName_via_campaigns_join", "status", "objective", "adsetId", "adId", "spend", "impressions", "clicks", "inline_link_clicks", "reach_non_additive", "frequency_non_additive", "actions", "action_values"],
+          "authorityPrecedence": 1,
+          "replaySupport": "incremental_lookback_revision_and_paging_next",
+          "freshnessTargetMinutes": 60,
+          "limitations": "Delayed attribution revisions require incremental refresh window; reach/frequency non-additive across days."
+        },
+        "provider_webhook_push": {
+          "status": "QUALIFIED_OFFLINE_LEADGEN_ONLY",
+          "mode": ["ongoing_events"],
+          "fieldCoverage": ["leadgen_submission_ids_and_form_metadata_only"],
+          "authorityPrecedence": 2,
+          "replaySupport": "polling_backfill_reconciliation_required",
+          "freshnessTargetMinutes": 2,
+          "limitations": "Valid for Meta Lead Ads (leadgen) only; NEVER a complete Ads Insights reporting feed."
+        },
+        "official_event_stream_ws": {
+          "status": "UNSUPPORTED",
+          "mode": [],
+          "fieldCoverage": [],
+          "authorityPrecedence": 99,
+          "replaySupport": "none",
+          "freshnessTargetMinutes": null,
+          "limitations": "Meta Marketing API does not provide a WebSocket Ads Insights stream."
+        },
+        "native_bulk_scheduled_export": {
+          "status": "QUALIFIED_OFFLINE",
+          "mode": ["reconciliation", "manual_import"],
+          "fieldCoverage": ["campaign_daily_spend_impressions_clicks_conversions_csv"],
+          "authorityPrecedence": 2,
+          "replaySupport": "checksum_idempotent_csv_ingest",
+          "freshnessTargetMinutes": 1440,
+          "limitations": "Requires identical timezone/currency/attribution-window scope to compare with API totals; emailed links are NOT auto-fetched attachments."
+        },
+        "browser_assisted_export": {
+          "status": "CANDIDATE_OPERATOR_ASSISTED",
+          "mode": ["manual_import"],
+          "fieldCoverage": ["official_ads_manager_csv_download"],
+          "authorityPrecedence": 5,
+          "replaySupport": "operator_download",
+          "freshnessTargetMinutes": null,
+          "limitations": "Prefer official CSV export over DOM scraping; zero CAPTCHA/MFA bypass."
+        },
+        "managed_oss_elt": {
+          "status": "COMPARATIVE_SPIKE_ONLY",
+          "mode": [],
+          "fieldCoverage": ["airbyte_source_facebook_marketing_campaigns_adsets_ads_creatives_insights", "bigquery_facebook_ads_transfer"],
+          "authorityPrecedence": 3,
+          "replaySupport": "airbyte_incremental_state_cursor",
+          "freshnessTargetMinutes": 60,
+          "limitations": "Airbyte uses ELv2/MIT mix and still calls Meta Graph API under identical ads_read permissions; BigQuery Transfer requires paid GCP billing + authorization. Not activated."
+        },
+        "provider_downstream_destination": {
+          "status": "COMPARATIVE_SPIKE_ONLY",
+          "mode": [],
+          "fieldCoverage": ["bigquery_transfer_tables"],
+          "authorityPrecedence": 4,
+          "replaySupport": "partition_backfill",
+          "freshnessTargetMinutes": 1440,
+          "limitations": "Requires approved GCP project and explicit data-processing authorization."
+        },
+        "manual_controlled_import": {
+          "status": "QUALIFIED_OFFLINE",
+          "mode": ["manual_import", "reconciliation"],
+          "fieldCoverage": ["csv_campaign_daily_reconciliation"],
+          "authorityPrecedence": 6,
+          "replaySupport": "checksum_idempotent",
+          "freshnessTargetMinutes": null,
+          "limitations": "Operator upload with strict schema-drift & currency/timezone validation."
+        }
+      }
+    },
+    {
+      "streamId": "tiktok_ads.campaign_reports_and_metadata",
+      "provider": "tiktok-ads",
+      "objectType": "ads_reporting_observation",
+      "primaryOngoingRoute": "official_rest_sdk_mcp",
+      "primaryBackfillRoute": "official_rest_sdk_mcp",
+      "reconciliationRoute": "native_bulk_scheduled_export",
+      "routes": {
+        "official_rest_sdk_mcp": {
+          "status": "QUALIFIED_OFFLINE",
+          "mode": ["backfill", "ongoing_events", "on_demand_enrichment", "reconciliation"],
+          "fieldCoverage": ["campaignId", "campaignName_via_campaign_get_join", "status", "objective", "campaignType_smart_plus_spark", "spend", "impressions", "clicks", "reach_non_additive", "frequency_non_additive", "conversion", "total_complete_payment_value", "video_watched_2s", "video_watched_6s", "video_views_p100", "likes", "comments", "shares"],
+          "authorityPrecedence": 1,
+          "replaySupport": "30_day_partition_chunks_and_async_bulk_report_candidate",
+          "freshnessTargetMinutes": 60,
+          "limitations": "Synchronous report limited to 30-day chunks per request; Ads, Instant Forms, messaging, and creative assets remain separate scopes."
+        },
+        "provider_webhook_push": {
+          "status": "QUALIFIED_OFFLINE_LEADGEN_ONLY",
+          "mode": ["ongoing_events"],
+          "fieldCoverage": ["tiktok_instant_form_submissions_only"],
+          "authorityPrecedence": 2,
+          "replaySupport": "polling_backfill_reconciliation_required",
+          "freshnessTargetMinutes": 5,
+          "limitations": "Scoped to permitted Instant Form lead events only; not a reporting stream."
+        },
+        "official_event_stream_ws": {
+          "status": "UNSUPPORTED",
+          "mode": [],
+          "fieldCoverage": [],
+          "authorityPrecedence": 99,
+          "replaySupport": "none",
+          "freshnessTargetMinutes": null,
+          "limitations": "TikTok Marketing API has no official WebSocket reporting stream."
+        },
+        "native_bulk_scheduled_export": {
+          "status": "QUALIFIED_OFFLINE",
+          "mode": ["reconciliation", "manual_import"],
+          "fieldCoverage": ["ads_manager_custom_scheduled_csv_report"],
+          "authorityPrecedence": 2,
+          "replaySupport": "checksum_idempotent_csv_ingest",
+          "freshnessTargetMinutes": 1440,
+          "limitations": "Scheduled report email often delivers an authenticated download link (NOT an auto-accessible attachment); requires operator download or authorized retrieval verification."
+        },
+        "browser_assisted_export": {
+          "status": "CANDIDATE_OPERATOR_ASSISTED",
+          "mode": ["manual_import"],
+          "fieldCoverage": ["official_tiktok_ads_manager_csv_download"],
+          "authorityPrecedence": 5,
+          "replaySupport": "operator_download",
+          "freshnessTargetMinutes": null,
+          "limitations": "Human-authorized download only; zero CAPTCHA/MFA bypass."
+        },
+        "managed_oss_elt": {
+          "status": "COMPARATIVE_SPIKE_ONLY",
+          "mode": [],
+          "fieldCoverage": ["airbyte_source_tiktok_marketing_advertisers_campaigns_adgroups_ads_reports"],
+          "authorityPrecedence": 3,
+          "replaySupport": "airbyte_incremental_state",
+          "freshnessTargetMinutes": 60,
+          "limitations": "Still bound by TikTok Marketing API permissions and app approval; ELv2 license review required; not activated."
+        },
+        "provider_downstream_destination": {
+          "status": "UNSUPPORTED",
+          "mode": [],
+          "fieldCoverage": [],
+          "authorityPrecedence": 99,
+          "replaySupport": "none",
+          "freshnessTargetMinutes": null,
+          "limitations": "No native TikTok Ads-to-North-Start downstream warehouse activated."
+        },
+        "manual_controlled_import": {
+          "status": "QUALIFIED_OFFLINE",
+          "mode": ["manual_import", "reconciliation"],
+          "fieldCoverage": ["csv_campaign_daily_reconciliation"],
+          "authorityPrecedence": 6,
+          "replaySupport": "checksum_idempotent",
+          "freshnessTargetMinutes": null,
+          "limitations": "Operator upload with schema-drift & currency/timezone guardrails."
+        }
+      }
+    }
+  ]
+}

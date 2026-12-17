@@ -1,5 +1,11 @@
 import type { AuthContext } from '../../ports/auth';
 import type { SourceConversation } from '../../ports/source-observation';
+import {
+  detectMissingDatePartitions,
+  type AdaptiveExecutionMode,
+  type AdaptivePolicyEngine,
+  type RouteSelectionDecision,
+} from '../acquisition/adaptive-policy-engine';
 import { aggregateAdsObservationsByCampaign, type AdsCampaignAggregationResult, type AdsReportingObservationWithProvenance } from '../ads/ads-metric-registry';
 import type { LeadFormIntakeRecord } from '../integration/lead-form-intake.service';
 import type { MediaAssetService } from '../media/media-asset.service';
@@ -11,6 +17,7 @@ export interface ConnectedPlatformDataSources {
   readonly listConnectionHealth: (actor: AuthContext) => Promise<readonly ConnectedSourceHealthItem[]>;
   readonly searchCatalog: (actor: AuthContext, query: string) => Promise<readonly CatalogMatchItem[]>;
   readonly mediaAssets?: MediaAssetService;
+  readonly adaptivePolicyEngine?: AdaptivePolicyEngine;
 }
 
 export interface ConnectedSourceHealthItem {
@@ -322,6 +329,78 @@ export class ConnectedPlatformAiWorkbench {
       assetProvenance: gated.input.provenance,
       draftOnly: true as const,
       autoSendForbidden: true as const,
+    });
+  }
+
+  /**
+   * §6 Adaptive Agent Proposal: AI inspects canonical Ads observations only, detects missing
+   * date partitions & unnamed-campaign field gaps, and asks the deterministic AdaptivePolicyEngine
+   * whether a bounded repair/enrichment job is permitted (AI NEVER grants permissions).
+   */
+  async proposeMissingDataRepair(
+    actor: AuthContext | null,
+    input: {
+      readonly provider: 'meta-ads' | 'tiktok-ads';
+      readonly accountOrResource: string;
+      readonly expectedStart: string;
+      readonly expectedEnd: string;
+      readonly requiredScopes: readonly string[];
+      readonly executionMode: AdaptiveExecutionMode;
+    },
+  ): Promise<{
+    readonly missingPartitions: readonly string[];
+    readonly unnamedCampaignCount: number;
+    readonly policyDecision: RouteSelectionDecision | null;
+    readonly proposalStatus: 'PROPOSED_BOUNDED_REPAIR' | 'NO_GAPS_DETECTED' | 'DENIED_BY_POLICY';
+    readonly aiPermissionGrantForbidden: true;
+    readonly draftOnly: true;
+  }> {
+    const auth = this.requireAuth(actor);
+    const observations = (await this.sources.listAdsObservations(auth)).filter(
+      (o) => o.provider === input.provider && o.advertiserScope === input.accountOrResource,
+    );
+    const observedDays = new Set(observations.map((o) => o.periodStart));
+    const missingPartitions = detectMissingDatePartitions(input.expectedStart, input.expectedEnd, observedDays);
+    const agg = aggregateAdsObservationsByCampaign(observations);
+    const unnamedCampaignCount = agg.campaigns.filter((c) => !c.campaignName).length;
+
+    if (missingPartitions.length === 0 && unnamedCampaignCount === 0) {
+      return Object.freeze({
+        missingPartitions,
+        unnamedCampaignCount,
+        policyDecision: null,
+        proposalStatus: 'NO_GAPS_DETECTED' as const,
+        aiPermissionGrantForbidden: true as const,
+        draftOnly: true as const,
+      });
+    }
+    if (!this.sources.adaptivePolicyEngine) {
+      return Object.freeze({
+        missingPartitions,
+        unnamedCampaignCount,
+        policyDecision: null,
+        proposalStatus: 'DENIED_BY_POLICY' as const,
+        aiPermissionGrantForbidden: true as const,
+        draftOnly: true as const,
+      });
+    }
+    const desiredMode = missingPartitions.length > 0 ? 'backfill' : 'on_demand_enrichment';
+    const decision = this.sources.adaptivePolicyEngine.selectRoute(auth, {
+      provider: input.provider,
+      accountOrResource: input.accountOrResource,
+      objectType: 'ads_reporting_observation',
+      desiredMode,
+      requiredScopes: input.requiredScopes,
+      executionMode: input.executionMode,
+      requestedBy: 'ai_agent_proposal',
+    });
+    return Object.freeze({
+      missingPartitions,
+      unnamedCampaignCount,
+      policyDecision: decision,
+      proposalStatus: decision.allowed ? ('PROPOSED_BOUNDED_REPAIR' as const) : ('DENIED_BY_POLICY' as const),
+      aiPermissionGrantForbidden: true as const,
+      draftOnly: true as const,
     });
   }
 }

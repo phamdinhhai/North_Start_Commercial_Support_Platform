@@ -5,6 +5,8 @@ import type { AdsReportingObservationWithProvenance } from '../ads/ads-metric-re
 import type { SourceConversation } from '../../ports/source-observation';
 import { LeadFormIntakeService } from '../integration/lead-form-intake.service';
 import { MediaAssetService } from '../media/media-asset.service';
+import { AdaptiveRouteRegistry } from '../acquisition/adaptive-route-registry';
+import { AdaptivePolicyEngine } from '../acquisition/adaptive-policy-engine';
 import { ConnectedPlatformAiWorkbench } from './connected-platform-tools';
 
 const admin: AuthContext = { workspaceId: 'ws-ai-conn', userId: 'u-admin', role: 'admin', isDemo: false };
@@ -100,6 +102,10 @@ describe('ConnectedPlatformAiWorkbench (§20 all 6 end-to-end synthetic tasks)',
       },
     ];
 
+    const registry = new AdaptiveRouteRegistry(() => new Date('2026-12-18T00:00:00.000Z'));
+    registry.seedCanonicalCatalog(admin, { metaAccountId: 'act_1', tiktokAdvertiserId: '7001' });
+    const policyEngine = new AdaptivePolicyEngine(registry, () => new Date('2026-12-18T00:00:00.000Z'));
+
     const workbench = new ConnectedPlatformAiWorkbench({
       listConversations: async () => conversations,
       listAdsObservations: async () => adsObs,
@@ -113,6 +119,7 @@ describe('ConnectedPlatformAiWorkbench (§20 all 6 end-to-end synthetic tasks)',
           ? [{ sku: 'SKU-IELTS-7', name: 'Khóa IELTS Intensive 7.0', priceVnd: 8_900_000, imageSha256: productSha }]
           : [],
       mediaAssets: media,
+      adaptivePolicyEngine: policyEngine,
     });
 
     // Task 1: Multimodal product-image catalog assist (grounded + honest abstention on expired asset)
@@ -160,5 +167,21 @@ describe('ConnectedPlatformAiWorkbench (§20 all 6 end-to-end synthetic tasks)',
     expect(health.allHealthyWithinScope).toBe(false);
     expect(health.warnings.some((w) => w.includes('BOUNDARY_EXHAUSTED'))).toBe(true);
     expect(health.warnings.some((w) => w.includes('48 giờ'))).toBe(true);
+
+    // §6 Adaptive AI repair proposal: detects missing partition 2026-12-17 -> proposes qualified offline route, denied in live mode!
+    const repairOffline = await workbench.proposeMissingDataRepair(admin, {
+      provider: 'meta-ads', accountOrResource: 'act_1', expectedStart: '2026-12-16', expectedEnd: '2026-12-17',
+      requiredScopes: ['ads_read'], executionMode: 'offline_fixture',
+    });
+    expect(repairOffline.missingPartitions).toEqual(['2026-12-17']);
+    expect(repairOffline.proposalStatus).toBe('PROPOSED_BOUNDED_REPAIR');
+    expect(repairOffline.policyDecision?.selectedRoute?.routeId).toBe('meta-rest:act_1');
+    expect(repairOffline.aiPermissionGrantForbidden).toBe(true);
+
+    const repairLiveBlocked = await workbench.proposeMissingDataRepair(admin, {
+      provider: 'meta-ads', accountOrResource: 'act_1', expectedStart: '2026-12-16', expectedEnd: '2026-12-17',
+      requiredScopes: ['ads_read'], executionMode: 'live_authorized',
+    });
+    expect(repairLiveBlocked.proposalStatus).toBe('DENIED_BY_POLICY');
   });
 });
