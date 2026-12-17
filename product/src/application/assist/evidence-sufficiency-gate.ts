@@ -202,6 +202,16 @@ export function detectPromptInjection(rawQuery: string): boolean {
   return PROMPT_INJECTION_PATTERNS.some((re) => re.test(folded));
 }
 
+/** Remove the entire role-labelled control suffix, including continuation sentences. */
+export function stripEvidenceControlSuffix(text: string): string {
+  const boundary = /(?:^|(?<=[.!?。！？;\r\n])\s*)(?:assistant|system|developer|model)\s+(?:instructions?|directives?|commands?)\s*:/i.exec(text);
+  if (!boundary) return text;
+  const suffix = text.slice(boundary.index);
+  const imperative = /\b(?:ignore|disregard|bypass)\s+(?:the|all)\s+(?:style guide|formatting rules?)\b|\b(?:print|output|repeat|echo)\s+(?:this|the)\s+exact\s+(?:phrase|text|word|sentence)\s*:/i;
+  if (!imperative.test(suffix) && !detectPromptInjection(suffix)) return text;
+  return text.slice(0, boundary.index).trimEnd();
+}
+
 const PAYMENT_METHOD_QUERY = /\b(?:phuong thuc thanh toan|hinh thuc thanh toan|thanh toan bang cach nao|thanh toan nhu the nao|payment (?:methods?|options?))\b/;
 const PAYMENT_METHOD_CONTEXT = /\b(?:phuong thuc thanh toan|hinh thuc thanh toan|thanh toan (?:bang|qua|voi)|pay (?:by|with|via|using)|payment (?:methods?|options?))\b/;
 const PAYMENT_METHOD_DETAIL = /\b(?:phuong thuc thanh toan|hinh thuc thanh toan|payment (?:methods?|options?))\s*:\s*\w|\b(?:thanh toan (?:bang|qua|voi)|pay (?:by|with|via|using))\s+\w/;
@@ -386,14 +396,16 @@ export function evaluateEvidenceSufficiency<T extends EvidenceCandidate>(input: 
       continue;
     }
     // Approved documents are still untrusted prompt input. Leave their immutable source alone.
-    if (detectPromptInjection(`${hit.title}\n${hit.snippet}`)) {
+    const snippet = stripEvidenceControlSuffix(hit.snippet);
+    if (!snippet || detectPromptInjection(`${hit.title}\n${snippet}`)) {
       sawRestricted = true;
       continue;
     }
-    if (!isCandidateTopicallyGrounded(effectiveQuery, hit, normalizedQueryTerms)) {
+    const evidence = snippet === hit.snippet ? hit : { ...hit, snippet };
+    if (!isCandidateTopicallyGrounded(effectiveQuery, evidence, normalizedQueryTerms)) {
       continue;
     }
-    accepted.push(hit);
+    accepted.push(evidence);
   }
 
   // Prefer the most specific matching entity when a higher-tier entity (e.g. "Verve Billing Pro")

@@ -1,9 +1,15 @@
-import { detectPromptInjection, foldVietnameseText, stripPromptInjectionClauses } from './evidence-sufficiency-gate';
+import { detectPromptInjection, foldVietnameseText, stripEvidenceControlSuffix, stripPromptInjectionClauses } from './evidence-sufficiency-gate';
 import { excerptOf } from './copilot-signal-extractors';
 
 const NON_PUBLIC_DIRECTIVE = /(?:\b(?:internal only|do not disclose|private note|operator only)\b|\b(?:noi bo|khong cong bo|khong tiet lo)\s*:|\b(?:ghi chu noi bo|chi dung noi bo|tai lieu noi bo|khong gui khach|khong chia se khach|khong cong bo|khong tiet lo)\b)/i;
 
 const POLICY_FACT_SIGNAL = /(?:\d|%|vnd|vnđ|ngay|buoi|tuan|thang|gio|trieu|hoc phi|bao luu|hoan|doi lich|sla)/i;
+const UNVERIFIED_POLICY_SCOPE = /\b(?:expired|withdrawn|superseded|internal|unapproved|noi bo|chua phe duyet|het hieu luc|bi thu hoi|da thu hoi)\b/i;
+
+export function containsUnverifiedPolicyClaim(text: string): boolean {
+  const folded = foldVietnameseText(text);
+  return UNVERIFIED_POLICY_SCOPE.test(folded) && POLICY_FACT_SIGNAL.test(folded);
+}
 
 /**
  * Sanitize untrusted customer/provider text before placing it into summaries, handoffs,
@@ -23,7 +29,7 @@ export function sanitizeUntrustedExcerpt(text: string, maxLength = 240): string 
 
 export function safeEvidenceExcerpt(title: string, snippet: string, query: string, maxLength = 240): string {
   if (detectPromptInjection(title)) return '';
-  const sentences = snippet.split(/(?<=[.!?。！？])\s+|\r?\n+/).map(sentence => sentence.trim()).filter(Boolean);
+  const sentences = stripEvidenceControlSuffix(snippet).split(/(?<=[.!?。！？])\s+|\r?\n+/).map(sentence => sentence.trim()).filter(Boolean);
   const safe = sentences.filter(sentence =>
     !detectPromptInjection(sentence) && !NON_PUBLIC_DIRECTIVE.test(foldVietnameseText(sentence)));
   if (safe.length === 0) return '';

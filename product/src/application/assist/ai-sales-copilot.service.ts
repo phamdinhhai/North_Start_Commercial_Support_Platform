@@ -16,7 +16,7 @@ import { DefaultInMemoryCopilotCorrectionStore, parseCorrectionPayload, tryModel
 import type { AiModelGatewayService } from './ai-model-gateway.service';
 import { evaluateEvidenceSufficiency, stripPromptInjectionClauses, type EvidenceSufficiencyStatus } from './evidence-sufficiency-gate';
 import { validateGeneratedOutput, type OutputValidationResult } from './output-claim-validator';
-import { safeEvidenceExcerpt, sanitizeUntrustedExcerpt } from './safe-evidence-excerpt';
+import { containsUnverifiedPolicyClaim, safeEvidenceExcerpt, sanitizeUntrustedExcerpt } from './safe-evidence-excerpt';
 import { getCopilotPhrasing, type CopilotPhrasingTemplate, type CopilotProfileFamily } from './copilot-phrasing';
 import {
   COURSE_RULES, PHONE_RE, detectGoal, detectLevel, detectObjections, detectSchedule, excerptOf, findSignal,
@@ -345,7 +345,6 @@ export class AiSalesCopilotService {
         } else throw error;
       }
     }
-
     const confirmed = extractedNeeds.filter((n) => n.value !== null).map((n) => `${n.field}: ${n.value} (${n.evidenceTier})`).join('; ');
     let finalSummary = summary;
     let handoffBrief = `[Bàn giao tham khảo — I-03 Draft-Only] ${summary} Tín hiệu nhu cầu: ${confirmed || 'Chưa đủ dữ liệu (UNKNOWN)'}. Băn khoăn: ${objections.length > 0 ? objections.map((o) => o.kind).join(', ') : 'Chưa ghi nhận'}. Đề xuất tiếp theo: ${nextBestAction.label} (${nextBestAction.actionCode}). Nguồn tri thức trích dẫn: ${sources.length}.`;
@@ -412,26 +411,28 @@ export class AiSalesCopilotService {
         }
       }
     }
-
     const blocked = sufficiencyStatus === 'POLICY_VIOLATION';
     const blockedSummary = 'Yêu cầu chứa chỉ dẫn không hợp lệ đã bị chặn theo chính sách an toàn.';
+    const withheldInquiry = !replyDraft && !!latestCustomer && containsUnverifiedPolicyClaim(latestCustomer.text);
+    const unverifiedPolicySummary = 'Cần xác minh yêu cầu về chính sách với nguồn đã duyệt.';
     return Object.freeze<CopilotAnalysisResult>({
       mode: input.mode, profileFamily: phrasing.family, generationMode,
-      subject: Object.freeze(input.subject), summary: blocked ? blockedSummary : finalSummary,
+      subject: Object.freeze(input.subject), summary: blocked ? blockedSummary : withheldInquiry ? unverifiedPolicySummary : finalSummary,
       speakerBreakdown: Object.freeze({ customer: customerCount, staff: staffCount, unknown: unknownCount, total: utterances.length }),
-      latestCustomerInquiry: blocked ? null : latestCustomerInquiry,
-      extractedNeeds: blocked ? [] : extractedNeeds,
-      objections: blocked ? [] : objections,
+      latestCustomerInquiry: blocked || withheldInquiry ? null : latestCustomerInquiry,
+      extractedNeeds: blocked ? [] : extractedNeeds.map(need => !replyDraft && need.excerpt && containsUnverifiedPolicyClaim(need.excerpt) ? { ...need, excerpt: null } : need),
+      objections: blocked ? [] : objections.map(objection => !replyDraft && containsUnverifiedPolicyClaim(objection.excerpt) ? { ...objection, excerpt: '' } : objection),
       suggestedQualification: blocked
         ? { advisoryOnly: true, fields: { current_level: null, target_course: null, learning_goal: null, preferred_schedule: null } }
         : suggestedQualification,
       nextBestAction: blocked
         ? { actionCode: 'CLARIFY_NEEDS', label: phrasing.clarifyLabel, rationale: phrasing.clarifyRationale }
         : nextBestAction,
-      draftStatus, sufficiencyStatus, replyDraft, handoffBrief: blocked ? blockedSummary : handoffBrief, sources,
+      draftStatus, sufficiencyStatus, replyDraft, sources,
+      handoffBrief: blocked ? blockedSummary : withheldInquiry ? `[Bàn giao tham khảo — I-03 Draft-Only] ${unverifiedPolicySummary}` : handoffBrief,
       ...(modelTelemetry ? { modelTelemetry } : {}),
       ...(modelFallbackCode ? { modelFallbackCode } : {}),
-      ...(outputValidation ? { outputValidation: blocked ? { ...outputValidation, blockedClaims: [] } : outputValidation } : {}),
+      ...(outputValidation ? { outputValidation: !outputValidation.passed ? { ...outputValidation, blockedClaims: [] } : outputValidation } : {}),
       review: 'REQUIRES_HUMAN_REVIEW', autoSendForbidden: true, completeness: 'UNKNOWN',
     });
   }
@@ -459,7 +460,6 @@ export class AiSalesCopilotService {
     requirePilotLeadAccess(auth, state, this.leadAccessPolicy);
     return this.correctionStore.listCorrectionsForLead(auth.workspaceId, leadId);
   }
-
   private recommendNextBestAction(
     utterances: readonly NormalizedUtterance[],
     latestCustomer: NormalizedUtterance | null,
