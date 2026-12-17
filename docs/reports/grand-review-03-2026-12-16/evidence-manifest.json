@@ -303,7 +303,7 @@
   "finalReviewHead": "d4f2b2f3e1b81c7b5730ed84d484fa8cbc319d39",
   "currentExecution": {
     "status": "HOSTED_CI_4_OF_4_GREEN_COMMERCIAL_STABLE_QUALIFIED_PROMOTION_HOLD",
-    "candidateSha": "350c3e4e956b35cef33890fbe5d5c5703913d747",
+    "candidateSha": "1ce0328cd0160ff23ed9ab4ea89c15150cdbd060",
     "remoteBranch": "origin/candidate/gr03-pdx-integrated",
     "productTreeSha": "3691b32c1e8f57da2b41151e0cd3af39bada408e",
     "productSrcTreeSha": "c175cbd4c3d878efe2762138e3af60f15110e6dd",
@@ -451,7 +451,7 @@
       },
       "gr03Data01OptionAPacket": "docs/reports/grand-review-03-2026-12-16/GR03-DATA-01-OPTION-A-ONBOARDING-PACKET.md"
     },
-    "candidateHead": "350c3e4e956b35cef33890fbe5d5c5703913d747",
+    "candidateHead": "1ce0328cd0160ff23ed9ab4ea89c15150cdbd060",
     "promotedRuntime": {
       "sha": "b426fba4e8f5989462d49d9f51e4985c0748d284",
       "url": "http://127.0.0.1:3000/v1/app/",

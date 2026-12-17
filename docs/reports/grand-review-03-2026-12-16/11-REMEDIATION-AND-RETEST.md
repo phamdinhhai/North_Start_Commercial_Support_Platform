@@ -1,6 +1,6 @@
 ## Current checkpoint ? 17 December 2026
 
-The current documentation/evidence candidate is `350c3e4e956b35cef33890fbe5d5c5703913d747` (`350c3e4`). The build passes with migration `070` and 69 migrations. Commercial Stable remains unchanged at `http://127.0.0.1:3000/v1/app/` on promoted runtime `b426fba4e8f5989462d49d9f51e4985c0748d284`. The isolated AI Lab remains available at `http://localhost:3100/v1/app/` with synthetic PostgreSQL, model execution disabled, worker disabled and external writes disabled.
+The current documentation/evidence candidate is `1ce0328cd0160ff23ed9ab4ea89c15150cdbd060` (`350c3e4`). The build passes with migration `070` and 69 migrations. Commercial Stable remains unchanged at `http://127.0.0.1:3000/v1/app/` on promoted runtime `b426fba4e8f5989462d49d9f51e4985c0748d284`. The isolated AI Lab remains available at `http://localhost:3100/v1/app/` with synthetic PostgreSQL, model execution disabled, worker disabled and external writes disabled.
 
 The full Vitest run completed with `2,638 passed`, `352 skipped`, and three timeout failures in two existing Google Ads fixture tests plus the Commercial Stable HTTP setup hook. Typecheck, build, and the focused AI, semantic, conversation, evaluation and AI Lab suites pass. The timeout failures remain a verification residual and are not classified as AI-regression failures.
 

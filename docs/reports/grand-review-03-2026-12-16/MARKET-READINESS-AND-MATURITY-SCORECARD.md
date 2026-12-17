@@ -1,6 +1,6 @@
 ## Current status ? 17 December 2026
 
-Current documentation/evidence candidate `350c3e4e956b35cef33890fbe5d5c5703913d747` is build-verified with migration `070` and 69 migrations. Commercial Stable remains promoted at `http://127.0.0.1:3000/v1/app/` on `b426fba4e8f5989462d49d9f51e4985c0748d284`. AI Lab remains isolated at `http://localhost:3100/v1/app/`. The full Vitest run recorded `2,638 passed`, `352 skipped`, and three timeout failures in existing Google Ads and Commercial Stable HTTP setup tests. Typecheck, build and focused AI/Lab verification pass. The credential incident `CRED-2026-12-17-MCP-01` remains open pending Owner issuer-side revocation or rotation evidence and sanitized access-log review.
+Current documentation/evidence candidate `1ce0328cd0160ff23ed9ab4ea89c15150cdbd060` is build-verified with migration `070` and 69 migrations. Commercial Stable remains promoted at `http://127.0.0.1:3000/v1/app/` on `b426fba4e8f5989462d49d9f51e4985c0748d284`. AI Lab remains isolated at `http://localhost:3100/v1/app/`. The full Vitest run recorded `2,638 passed`, `352 skipped`, and three timeout failures in existing Google Ads and Commercial Stable HTTP setup tests. Typecheck, build and focused AI/Lab verification pass. The credential incident `CRED-2026-12-17-MCP-01` remains open pending Owner issuer-side revocation or rotation evidence and sanitized access-log review.
 
 This section is the current status. Historical release recommendations below remain evidence records.
 
