@@ -374,7 +374,7 @@ async function run() {
     await mCtx.close();
     results.push({ id: 'J-MOBILE-AI', title: 'Mobile 390×844 AI Workspace Active Thread Above Fold + Thread Switcher Toggle', passed: !mobileOverflow1, screenshots: ['interactions/J6-01-mobile-ai-workspace__390x844.png', 'interactions/J6-02-mobile-ai-threads-open__390x844.png'] });
 
-    // --- Journey 7: Real 200% Zoom Reflow (1366x768 @ zoom=200% + 683x384 CSS viewport) + Keyboard Tab + DOM A11y ---
+    // --- Journey 7: Narrow reflow + CSS zoom simulation. Native browser zoom needs a headed/manual pass.
     const zCtx = await browser.newContext({ viewport: { width: 683, height: 384 }, locale: 'vi-VN' });
     const zPage = await zCtx.newPage();
     await zPage.goto(baseUrl + '#/', { waitUntil: 'networkidle' });
@@ -394,7 +394,7 @@ async function run() {
     await realZoomPage.screenshot({ path: path.join(stepsDir, 'J7-02-real-zoom-200pct__1366x768.png') });
     await realZoomCtx.close();
 
-    results.push({ id: 'J-A11Y-REFLOW', title: 'Real 200% Browser Zoom + 683×384 Reflow + Keyboard Focus + DOM A11y Audit', passed: reflowOverviewOk && realZoomOk && keyboardFocusable && a11yAudit.unnamedButtons === 0 && a11yAudit.positiveTabIndex === 0 && a11yAudit.hasMain && a11yAudit.hasSkipLink, a11yAudit: { ...a11yAudit, keyboardFocusable, realZoomOk, reflowOverviewOk }, screenshots: ['interactions/J7-01-reflow-200pct-overview__683x384.png', 'interactions/J7-02-real-zoom-200pct__1366x768.png'] });
+    results.push({ id: 'J-A11Y-REFLOW', title: 'Narrow Reflow + CSS Zoom Simulation + Keyboard Focus + DOM A11y Audit', passed: false, status: 'PARTIAL', residual: 'Native browser zoom was not verified by this headless harness. The second capture is a CSS zoom simulation and requires a headed/manual retest.', a11yAudit: { ...a11yAudit, keyboardFocusable, cssZoomSimulationOk: realZoomOk, reflowOverviewOk, nativeBrowserZoomVerified: false }, screenshots: ['interactions/J7-01-reflow-200pct-overview__683x384.png', 'interactions/J7-02-real-zoom-200pct__1366x768.png'] });
 
     const captureChecksums = {};
     for (const j of results) {

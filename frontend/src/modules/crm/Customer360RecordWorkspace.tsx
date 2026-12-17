@@ -140,7 +140,7 @@ export function Customer360RecordWorkspace({
       id: `order-${o.id}`,
       time: `Đơn hàng (${o.orderStatus})`,
       title: formatW1Money(o.grossAmountMinor, o.currency),
-      detail: `Doanh thu xác minh: ${o.verifiedRevenueStatus === 'CORROBORATED' ? formatW1Money(o.verifiedRevenueMinor ?? 0, o.currency) : 'UNKNOWN (chờ đối soát chứng từ)'}`,
+      detail: `Doanh thu xác minh: ${o.verifiedRevenueStatus === 'CORROBORATED' && o.verifiedRevenueMinor != null ? formatW1Money(o.verifiedRevenueMinor, o.currency) : 'UNKNOWN (chờ đối soát chứng từ)'}`,
     })),
   ];
 
@@ -354,7 +354,7 @@ export function Customer360RecordWorkspace({
                     <span className="tabular-nums">{formatW1Money(o.grossAmountMinor, o.currency)}</span>
                   </div>
                   <p className="text-muted-foreground">
-                    Xác minh tiền thu: {o.verifiedRevenueStatus === 'CORROBORATED' ? formatW1Money(o.verifiedRevenueMinor ?? 0, o.currency) : 'UNKNOWN'}
+                    Xác minh tiền thu: {o.verifiedRevenueStatus === 'CORROBORATED' && o.verifiedRevenueMinor != null ? formatW1Money(o.verifiedRevenueMinor, o.currency) : 'UNKNOWN'}
                   </p>
                 </div>
               ))}
