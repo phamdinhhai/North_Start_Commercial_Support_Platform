@@ -165,12 +165,11 @@ function createInteractiveFixtureServer() {
         }
         const reply = {
           status: 'OK', threadId: fixtureThread.threadId, turnNumber: copilotCalls - 1,
-          intent: 'ads_comparison', sufficiencyStatus: 'SUFFICIENT_APPROVED',
-          skillsUsed: ['ads_performance_compare'], routeProvider: 'deterministic_typed_query',
-          answer: 'Khôi phục thành công sau lỗi 503: Meta Ads đạt 450 Lead (16,5 triệu VND) và TikTok Ads đạt 130 Lead (5,1 triệu VND).',
-          trace: { traceId: `tr-int-${copilotCalls}`, skillId: 'ads_performance_compare', version: '1.0', durationMs: 38, authorityLevel: 'READ_ONLY' },
-          artifact: { title: 'So sánh hiệu suất 7 ngày', columns: ['Nền tảng', 'Chi phí', 'Lead'], rows: [['Meta Ads', '16,5 triệu', '450'], ['TikTok Ads', '5,1 triệu', '130']] },
-          citations: [{ sourceId: 'ads-src', title: 'Báo cáo Ads đồng bộ (10/12 – 16/12)', excerpt: 'Dữ liệu chỉ đọc theo quyền truy cập.', href: '/ads' }],
+          intent: 'ads_marketing_summary', sufficiencyStatus: 'INSUFFICIENT_EVIDENCE',
+          skillsUsed: ['report_explain'], routeProvider: 'deterministic_typed_query',
+          answer: 'Chưa có dữ liệu quảng cáo trong kỳ đã chọn.',
+          trace: { traceId: `tr-int-${copilotCalls}`, skillId: 'report_explain', version: '1.0', durationMs: 38, authorityLevel: 'READ_ONLY' },
+          citations: [],
           suggestedActions: [{ label: 'Mở báo cáo Marketing', route: '/ads', actionType: 'navigate' }],
         };
         fixtureThread.turns.push({ ...reply, question: 'So sánh Meta và TikTok Ads', createdAt: nowIso });
