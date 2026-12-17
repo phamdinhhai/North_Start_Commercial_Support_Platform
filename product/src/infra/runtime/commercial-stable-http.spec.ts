@@ -137,4 +137,3 @@ describe('Commercial Stable across the composed HTTP application', () => {
     expect(() => assertSyncWorkerAllowed({})).not.toThrow();
   });
 });
-

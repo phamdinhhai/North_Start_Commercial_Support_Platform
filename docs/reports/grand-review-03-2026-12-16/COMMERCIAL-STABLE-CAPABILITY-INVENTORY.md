@@ -1,6 +1,6 @@
 # Commercial Stable Capability Inventory & Server Enforcement Matrix (§3)
 
-**Profile Flag:** `NORTH_START_CAPABILITY_PROFILE=commercial_stable`  
+**Profile Flag:** `NORTH_START_CAPABILITY_PROFILE=commercial_stable`
 **Enforcement Architecture:** Fail-closed Fastify `onRequest` allowlist (`product/src/infra/runtime/commercial-stable-http.ts`) + NestJS conditional module composition (`product/src/app.module.ts`) + startup configuration conflict validation (`product/src/infra/runtime/runtime-capability-profile.ts`) + standalone worker launch refusal (`product/src/scripts/sync-worker.ts`) + truthful `/v1/auth/session` capability flags & frontend disabled UI (`Layout.tsx`, `AiCenterPage.tsx`, `UniversalCopilotDrawer.tsx`).
 
 ---
