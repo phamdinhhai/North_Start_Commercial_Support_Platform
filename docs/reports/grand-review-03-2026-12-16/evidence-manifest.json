@@ -303,7 +303,7 @@
   "finalReviewHead": "d4f2b2f3e1b81c7b5730ed84d484fa8cbc319d39",
   "currentExecution": {
     "status": "HOSTED_CI_4_OF_4_GREEN_COMMERCIAL_STABLE_QUALIFIED_PROMOTION_HOLD",
-    "candidateSha": "db45e49633f062cf8b643a7eae0c8aa8e874eb0b",
+    "candidateSha": "3c55e29d4e61a5b4dd468de88119e702dd88ea2a",
     "remoteBranch": "origin/candidate/gr03-pdx-integrated",
     "productTreeSha": "3691b32c1e8f57da2b41151e0cd3af39bada408e",
     "productSrcTreeSha": "c175cbd4c3d878efe2762138e3af60f15110e6dd",
@@ -318,17 +318,10 @@
       "frontendAssetCount": 78
     },
     "hostedCi": {
-      "runId": "50017862845",
-      "headSha": "b426fba4e8f5989462d49d9f51e4985c0748d284",
-      "url": "https://github.com/phamdinhhai/North_Start_Commercial_Support_Platform/actions/runs/50017862845",
-      "result": "4/4 SUCCESS",
-      "jobs": {
-        "product": "success (0 missing/0 skipped PG integration, coverage >=80%, backup/restore PASS)",
-        "reactFrontendBuildAndContract": "success (119/119, vite@8.4.4, 0 high/critical vulns)",
-        "focusedJ02AndTypedAdsPg": "success",
-        "browserOperatorWorkflow": "success"
-      },
-      "skippedTestClassification": "349 offline unit-run skips belong strictly to 85 TEST_DATABASE_URL-guarded *.integration.spec.ts files; Hosted CI executes all registered PG suites with 0 missing and 0 skipped."
+      "runId": "50087828309",
+      "headSha": "3c55e29d4e61a5b4dd468de88119e702dd88ea2a",
+      "url": "https://github.com/phamdinhhai/North_Start_Commercial_Support_Platform/actions/runs/50087828309",
+      "result": "4/4 SUCCESS"
     },
     "ancestry": [
       "d4f2b2f3e1b81c7b5730ed84d484fa8cbc319d39",
@@ -451,7 +444,7 @@
       },
       "gr03Data01OptionAPacket": "docs/reports/grand-review-03-2026-12-16/GR03-DATA-01-OPTION-A-ONBOARDING-PACKET.md"
     },
-    "candidateHead": "db45e49633f062cf8b643a7eae0c8aa8e874eb0b",
+    "candidateHead": "3c55e29d4e61a5b4dd468de88119e702dd88ea2a",
     "promotedRuntime": {
       "sha": "b426fba4e8f5989462d49d9f51e4985c0748d284",
       "url": "http://127.0.0.1:3000/v1/app/",
@@ -495,14 +488,15 @@
       "hostedCalls": 0
     },
     "candidateBuildArtifact": {
-      "buildSha": "db45e49633f062cf8b643a7eae0c8aa8e874eb0b",
+      "buildSha": "3c55e29d4e61a5b4dd468de88119e702dd88ea2a",
+      "builtAt": "2026-12-17T15:33:42.175Z",
       "migrationsCount": 69,
       "migrationHead": "070_copilot_thread_history",
-      "migrationsManifestSha256": "bbc759447202a5d874ff16b7bf16c848c9c9692b530b24bc5af4feeeabb07978",
+      "migrationsManifestSha256": "fd64a409f90849ec32120e8b0692fab8a9393e710197a755c9bfc498b54d9df9",
       "source": "product/dist/build-identity.json",
-      "builtFromCommit": "db45e49"
+      "builtFromCommit": "3c55e29"
     },
-    "governanceChangeSet": "76421e6"
+    "governanceChangeSet": "239531a"
   },
   "archiveContainerIdentities": {
     "original": {
