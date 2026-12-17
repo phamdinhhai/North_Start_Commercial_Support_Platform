@@ -502,7 +502,7 @@
       "source": "product/dist/build-identity.json",
       "builtFromCommit": "db45e49"
     },
-    "governanceHead": "9433dca"
+    "governanceChangeSet": "76421e6"
   },
   "archiveContainerIdentities": {
     "original": {
