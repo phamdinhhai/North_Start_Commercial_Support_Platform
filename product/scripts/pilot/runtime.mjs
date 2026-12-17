@@ -1,7 +1,7 @@
 import 'reflect-metadata';
 import { createRequire } from 'node:module';
 import { createServer } from 'node:http';
-import { writeFileSync, existsSync, unlinkSync } from 'node:fs';
+import { writeFileSync, existsSync, unlinkSync, readFileSync } from 'node:fs';
 import { validateManifest, connection, cleanEnvironment, assertOwnedServer, appOrigin } from './safety.mjs';
 import pg from 'pg';
 import { startIdp } from '../../e2e/oidc/fixture-idp.mjs';
@@ -39,6 +39,10 @@ const { Migrator, loadMigrations } = require('../../dist/infra/postgres/migrator
 const { AppModule } = require('../../dist/app.module.js');
 const { MEMBERSHIP_STORE } = require('../../dist/ports/auth.js');
 const db = new PostgresService();
+const buildIdentity = (() => {
+  try { return JSON.parse(readFileSync(new URL('../../dist/build-identity.json', import.meta.url), 'utf8')); }
+  catch { return null; }
+})();
 let app, idp, control, closing = false;
 async function close(code = 0) {
   if (closing) return; closing = true;
@@ -68,10 +72,19 @@ async function start() {
       if (req.headers.host !== `localhost:${m.appPort}`) return reply.code(421).send({ code: 'LAB_HOST_REQUIRED' });
       done();
     });
-    http.get('/v1/lab/runtime', async (_req, reply) => reply.header('cache-control', 'no-store').send({
-      environment: 'ai_lab', data: 'synthetic', modelProvider: 'disabled',
-      hostedInference: false, externalWrites: false, worker: false,
-    }));
+    http.get('/v1/lab/runtime', async (_req, reply) => {
+      const database = await db.query('SELECT current_database() AS database, current_setting(\'server_version\') AS server_version');
+      const worker = process.env.WORKFLOW_AUTOMATION_WORKER_ENABLED === 'true';
+      const providerMode = process.env.MODEL_PROVIDER_MODE ?? 'disabled';
+      return reply.header('cache-control', 'no-store').send({
+        environment: 'ai_lab', data: 'synthetic', modelProvider: providerMode,
+        hostedInference: providerMode !== 'disabled' && process.env.PROVIDER_EXECUTION_MODE !== 'synthetic',
+        externalWrites: process.env.ASSERTION_DELIVERY_ENABLED === 'true', worker,
+        database: { identity: database.rows[0]?.database ?? 'unknown', serverVersion: database.rows[0]?.server_version ?? 'unknown' },
+        build: buildIdentity ? { buildSha: buildIdentity.buildSha, migrationHead: buildIdentity.migrationHead, migrationsCount: buildIdentity.migrationsCount } : null,
+        restrictions: { syntheticOnly: process.env.SYNTHETIC_PILOT_ONLY === 'true', host: `localhost:${m.appPort}` },
+      });
+    });
   }
   const mounted = registerFrontend(http, { aiLab: m.aiLab });
   if (m.aiLab && !mounted) throw new Error('AI Lab requires a built React frontend');

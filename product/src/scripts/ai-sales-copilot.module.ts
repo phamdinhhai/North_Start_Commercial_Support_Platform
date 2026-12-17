@@ -9,6 +9,8 @@ import { CommercialSemanticLayerService } from '../application/assist/commercial
 import { CommercialSkillRunnerService } from '../application/assist/commercial-skill-runner.service';
 import { DurableAgentRuntimeService } from '../application/assist/durable-agent-runtime.service';
 import { UniversalCopilotService } from '../application/assist/universal-copilot.service';
+import { ModelManagementService } from '../application/assist/model-management.service';
+import { CoreBrainService } from '../application/assist/core-brain.service';
 import { PgCopilotThreadStore } from '../infra/assist/pg-copilot-thread.store';
 import { resolveAuthMode } from '../ports/auth-mode';
 import { WorkflowAutomationService } from '../application/automation/workflow-automation.service';
@@ -72,6 +74,12 @@ import { WorkflowAutomationModule } from './workflow-automation.module';
   controllers: [AiSalesCopilotController, AiCenterController],
   providers: [
     RbacService,
+    ModelManagementService,
+    {
+      provide: CoreBrainService,
+      inject: [CommercialIntelligenceAgentsService, AiModelGatewayService],
+      useFactory: (agents: CommercialIntelligenceAgentsService, gateway: AiModelGatewayService) => new CoreBrainService(agents, gateway),
+    },
     { provide: LEAD_ACCESS_POLICY, useExisting: RbacService },
     AuditStore,
     ManualAdapter,

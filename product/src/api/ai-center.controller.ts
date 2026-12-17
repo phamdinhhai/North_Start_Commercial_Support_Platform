@@ -15,6 +15,8 @@ import {
 } from '@nestjs/common';
 import { RouteConfig } from '@nestjs/platform-fastify';
 import { AiModelGatewayService } from '../application/assist/ai-model-gateway.service';
+import { ModelManagementService } from '../application/assist/model-management.service';
+import { CoreBrainService } from '../application/assist/core-brain.service';
 import { listSkillsForRole } from '../application/assist/commercial-skill-registry';
 import { CommercialSkillRunnerService } from '../application/assist/commercial-skill-runner.service';
 import { DurableAgentRuntimeService } from '../application/assist/durable-agent-runtime.service';
@@ -42,6 +44,8 @@ export class AiCenterController {
     @Inject(AUTH_CONTEXT_RESOLVER) private readonly auth: AuthContextResolver,
     @Inject(DurableAgentRuntimeService) private readonly runtime: DurableAgentRuntimeService,
     @Optional() @Inject(AiModelGatewayService) private readonly gateway?: AiModelGatewayService,
+    @Optional() @Inject(ModelManagementService) private readonly modelManagement?: ModelManagementService,
+    @Optional() @Inject(CoreBrainService) private readonly coreBrain?: CoreBrainService,
     @Optional() @Inject(UniversalCopilotService) private readonly copilot?: UniversalCopilotService,
     @Optional() @Inject(CommercialSkillRunnerService) private readonly skillRunner?: CommercialSkillRunnerService,
   ) {}
@@ -215,6 +219,79 @@ export class AiCenterController {
     return this.run(headers, async (ctx) => {
       if (!this.gateway) throw new HttpException({ code: 'AI_GATEWAY_UNAVAILABLE' }, 503);
       return this.gateway.updateWorkspacePolicy(ctx, body);
+    });
+  }
+
+  @Get('models')
+  @Header('Cache-Control', 'no-store')
+  listManagedModels(@Headers() headers: Record<string, string | undefined>) {
+    return this.run(headers, async (ctx) => {
+      if (!this.modelManagement) throw new HttpException({ code: 'MODEL_MANAGEMENT_UNAVAILABLE' }, 503);
+      return { catalog: this.modelManagement.catalog(ctx), ...this.modelManagement.snapshot(ctx) };
+    });
+  }
+
+  @Post('models/connections')
+  @HttpCode(201)
+  @Header('Cache-Control', 'no-store')
+  @RouteConfig({ bodyLimit: 4096 })
+  addManagedConnection(@Headers() headers: Record<string, string | undefined>, @Body() body: unknown) {
+    return this.run(headers, async (ctx) => {
+      if (!this.modelManagement) throw new HttpException({ code: 'MODEL_MANAGEMENT_UNAVAILABLE' }, 503);
+      return this.modelManagement.addConnection(ctx, body);
+    });
+  }
+
+  @Post('models/connections/:connectionId/models')
+  @HttpCode(201)
+  @Header('Cache-Control', 'no-store')
+  @RouteConfig({ bodyLimit: 4096 })
+  registerManagedModel(@Headers() headers: Record<string, string | undefined>, @Param('connectionId') connectionId: string, @Body() body: unknown) {
+    return this.run(headers, async (ctx) => {
+      if (!this.modelManagement) throw new HttpException({ code: 'MODEL_MANAGEMENT_UNAVAILABLE' }, 503);
+      return this.modelManagement.registerModel(ctx, connectionId, body);
+    });
+  }
+
+  @Post('models/connections/:connectionId/test')
+  @HttpCode(200)
+  @Header('Cache-Control', 'no-store')
+  testManagedConnection(@Headers() headers: Record<string, string | undefined>, @Param('connectionId') connectionId: string) {
+    return this.run(headers, async (ctx) => {
+      if (!this.modelManagement) throw new HttpException({ code: 'MODEL_MANAGEMENT_UNAVAILABLE' }, 503);
+      return this.modelManagement.testConnection(ctx, connectionId);
+    });
+  }
+
+  @Post('models/assign')
+  @HttpCode(200)
+  @Header('Cache-Control', 'no-store')
+  @RouteConfig({ bodyLimit: 4096 })
+  assignManagedModel(@Headers() headers: Record<string, string | undefined>, @Body() body: unknown) {
+    return this.run(headers, async (ctx) => {
+      if (!this.modelManagement) throw new HttpException({ code: 'MODEL_MANAGEMENT_UNAVAILABLE' }, 503);
+      return this.modelManagement.assign(ctx, body);
+    });
+  }
+
+  @Post('models/connections/:connectionId/disable')
+  @HttpCode(200)
+  @Header('Cache-Control', 'no-store')
+  disableManagedConnection(@Headers() headers: Record<string, string | undefined>, @Param('connectionId') connectionId: string) {
+    return this.run(headers, async (ctx) => {
+      if (!this.modelManagement) throw new HttpException({ code: 'MODEL_MANAGEMENT_UNAVAILABLE' }, 503);
+      return this.modelManagement.disable(ctx, connectionId);
+    });
+  }
+
+  @Post('core-brain/ask')
+  @HttpCode(200)
+  @Header('Cache-Control', 'no-store')
+  @RouteConfig({ bodyLimit: 8192 })
+  askCoreBrain(@Headers() headers: Record<string, string | undefined>, @Body() body: unknown) {
+    return this.run(headers, async (ctx) => {
+      if (!this.coreBrain) throw new HttpException({ code: 'CORE_BRAIN_UNAVAILABLE' }, 503);
+      return this.coreBrain.ask(ctx, body);
     });
   }
 
