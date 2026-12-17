@@ -65,10 +65,14 @@ function tokenize(text: string): string[] {
   return fold(text).match(/[a-z0-9]{2,32}|[0-9]/g) ?? [];
 }
 
-function l2Normalize(vec: readonly number[]): readonly number[] {
+function l2Normalize(vec: readonly number[], dimensions: number): readonly number[] {
+  if (!Array.isArray(vec) || vec.length !== dimensions) throw new Error('EMBEDDING_DIM_MISMATCH');
   let normSq = 0;
-  for (const v of vec) normSq += v * v;
-  if (normSq <= 0) return vec.map(() => 0);
+  for (const v of vec) {
+    if (!Number.isFinite(v)) throw new Error('EMBEDDING_NON_FINITE');
+    normSq += v * v;
+  }
+  if (!Number.isFinite(normSq) || normSq <= 0) throw new Error('EMBEDDING_INVALID_NORM');
   const inv = 1 / Math.sqrt(normSq);
   return vec.map((v) => v * inv);
 }
@@ -82,7 +86,7 @@ function dotProduct(a: readonly number[], b: readonly number[]): number {
 
 function documentContentHash(doc: SemanticIndexDocument): string {
   return createHash('sha256')
-    .update(`${doc.workspaceId}|${doc.documentId}|${doc.revisionNumber}|${doc.title}|${doc.content}`, 'utf8')
+    .update(JSON.stringify([doc.title, doc.content]), 'utf8')
     .digest('hex');
 }
 
@@ -95,15 +99,9 @@ function isGovernanceEligible(
   if (doc.workspaceId !== workspaceId) return false;
   if (doc.approvalStatus !== 'approved' || doc.status !== 'active') return false;
   if (doc.isSynthetic !== expectedSynthetic) return false;
-  if (doc.effectiveFrom) {
-    const fromMs = Date.parse(doc.effectiveFrom);
-    if (Number.isFinite(fromMs) && nowMs < fromMs) return false;
-  }
-  if (doc.effectiveUntil) {
-    const untilMs = Date.parse(doc.effectiveUntil);
-    if (Number.isFinite(untilMs) && nowMs > untilMs) return false;
-  }
-  return true;
+  const fromMs = doc.effectiveFrom == null ? -Infinity : Date.parse(doc.effectiveFrom);
+  const untilMs = doc.effectiveUntil == null ? Infinity : Date.parse(doc.effectiveUntil);
+  return Number.isFinite(nowMs) && fromMs < untilMs && fromMs <= nowMs && nowMs < untilMs;
 }
 
 function computeBm25Scores(query: string, entries: readonly SemanticIndexEntry[]): readonly number[] {
@@ -167,24 +165,34 @@ export class VersionedSemanticIndex {
   async upsertDocuments(docs: readonly SemanticIndexDocument[]): Promise<{ indexed: number; skippedUnchanged: number }> {
     const toIndex = docs.filter((d) => this.needsReindex(d));
     const skippedUnchanged = docs.length - toIndex.length;
-    if (toIndex.length === 0) return { indexed: 0, skippedUnchanged };
+    if (toIndex.length === 0) {
+      for (const doc of docs) {
+        const key = this.entryKey(doc);
+        const existing = this.entries.get(key);
+        if (existing) this.entries.set(key, Object.freeze({ ...existing, doc: { ...doc } }));
+      }
+      return { indexed: 0, skippedUnchanged };
+    }
 
     const texts = toIndex.map((d) => `${d.title}\n${d.content}`);
     const vectors = await this.embedder.embedBatch(texts, 'passage');
     if (vectors.length !== toIndex.length) {
       throw new Error(`EMBEDDING_COUNT_MISMATCH: expected ${toIndex.length}, got ${vectors.length}`);
     }
+    const normalized = vectors.map((vec) => l2Normalize(vec, this.embedder.dimensions));
     const nowIso = this.clock().toISOString();
+    for (const doc of docs) {
+      const key = this.entryKey(doc);
+      const existing = this.entries.get(key);
+      if (existing && !this.needsReindex(doc)) this.entries.set(key, Object.freeze({ ...existing, doc: { ...doc } }));
+    }
     for (let i = 0; i < toIndex.length; i += 1) {
       const doc = toIndex[i];
-      const vec = l2Normalize(vectors[i]);
-      if (vec.length !== this.embedder.dimensions) {
-        throw new Error(`EMBEDDING_DIM_MISMATCH: expected ${this.embedder.dimensions}, got ${vec.length}`);
-      }
+      const vec = normalized[i];
       const key = this.entryKey(doc);
       this.entries.set(key, Object.freeze({
         key,
-        doc,
+        doc: { ...doc },
         contentSha256: documentContentHash(doc),
         embeddingModelId: this.embedder.modelId,
         embeddingModelVersion: this.embedder.modelVersion,
@@ -233,6 +241,7 @@ export class VersionedSemanticIndex {
     readonly nowMs?: number;
     readonly limit?: number;
     readonly rerankTopK?: number;
+    readonly currentDocuments?: readonly SemanticIndexDocument[];
   }): Promise<SemanticSearchResult> {
     const t0 = performance.now();
     const nowMs = input.nowMs ?? this.clock().getTime();
@@ -240,7 +249,14 @@ export class VersionedSemanticIndex {
     const allEntries = [...this.entries.values()];
 
     // Strict fail-closed governance pre-filter BEFORE any lexical/dense/reranker scoring
-    const eligible = allEntries.filter((e) =>
+    const current = input.currentDocuments
+      ? new Map(input.currentDocuments.map((doc) => [this.entryKey(doc), doc]))
+      : null;
+    const candidates = allEntries.flatMap((entry) => {
+      const doc = current ? current.get(entry.key) : entry.doc;
+      return doc && entry.contentSha256 === documentContentHash(doc) ? [{ ...entry, doc }] : [];
+    });
+    const eligible = candidates.filter((e) =>
       e.embeddingModelId === this.embedder.modelId &&
       e.embeddingModelVersion === this.embedder.modelVersion &&
       isGovernanceEligible(e.doc, input.workspaceId, input.expectedSynthetic, nowMs),
@@ -264,8 +280,9 @@ export class VersionedSemanticIndex {
     const bm25Scores = computeBm25Scores(input.query, eligible);
     let denseScores = eligible.map(() => 0);
     if (input.mode !== 'lexical') {
-      const [qVecRaw] = await this.embedder.embedBatch([input.query], 'query');
-      const qVec = l2Normalize(qVecRaw);
+      const vectors = await this.embedder.embedBatch([input.query], 'query');
+      if (vectors.length !== 1) throw new Error('EMBEDDING_COUNT_MISMATCH');
+      const qVec = l2Normalize(vectors[0], this.embedder.dimensions);
       denseScores = eligible.map((e) => dotProduct(qVec, e.vector));
     }
 
@@ -276,7 +293,7 @@ export class VersionedSemanticIndex {
     const denseRank = new Map<number, number>();
     lexOrder.forEach((idx, r) => lexRank.set(idx, r + 1));
     denseOrder.forEach((idx, r) => denseRank.set(idx, r + 1));
-    const maxBm25 = Math.max(...bm25Scores, 1e-6);
+    const maxBm25 = bm25Scores.reduce((max, score) => Math.max(max, score), 1e-6);
 
     const kRrf = 30;
     const scored = eligible.map((entry, idx) => {
@@ -296,15 +313,19 @@ export class VersionedSemanticIndex {
 
     let finalHits = scored;
     if (input.mode === 'hybrid_reranked' && this.reranker) {
-      const topK = Math.min(input.rerankTopK ?? Math.max(limit * 3, 10), scored.length);
-      const shortlist = scored.slice(0, topK);
+      const topK = Math.min(25, Math.max(1, input.rerankTopK ?? limit));
+      const sparse = lexOrder.filter((idx) => bm25Scores[idx] > 0).slice(0, topK);
+      const shortlist = [...new Set([...sparse, ...denseOrder.slice(0, topK)])].map((idx) => {
+        return scored.find((hit) => hit.doc === eligible[idx].doc)!;
+      });
       const passages = shortlist.map((h) => `${h.doc.title}. ${h.doc.content}`);
       const rerankScores = await this.reranker.scorePairs(input.query, passages);
+      if (rerankScores.length !== shortlist.length || rerankScores.some((score) => !Number.isFinite(score))) throw new Error('RERANK_SCORE_INVALID');
       finalHits = shortlist
         .map((h, i) => ({
           ...h,
-          rerankerScore: rerankScores[i] ?? 0,
-          score: rerankScores[i] ?? 0,
+          rerankerScore: rerankScores[i],
+          score: rerankScores[i],
         }))
         .sort((a, b) => b.score - a.score || a.doc.documentId.localeCompare(b.doc.documentId));
     }
