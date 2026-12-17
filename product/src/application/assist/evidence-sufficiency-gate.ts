@@ -1,4 +1,4 @@
-import { hasUnsupportedExplicitFacet, matchTitledFacet, removeTitledEntity, splitTitledFacet, stripLeadingEntityClassifier } from './titled-evidence-facet';
+﻿import { hasUnsupportedExplicitFacet, matchTitledFacet, removeTitledEntity, splitTitledFacet, stripLeadingEntityClassifier } from './titled-evidence-facet';
 import { detectContradictoryEvidenceClaims } from './evidence-conflict-detector';
 import { asksOfferingDuration, hasConflictingCommercialFacts, readOfferingDurations, type CommercialEvidenceFact } from './commercial-evidence-fact';
 import { uniqueQueryTerms } from '../../domain/knowledge/knowledge';
@@ -37,7 +37,7 @@ export function foldVietnameseText(raw: string): string {
   return raw
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
-    .replace(/[đĐ]/g, 'd')
+    .replace(/[Ä‘Ä]/g, 'd')
     .toLowerCase();
 }
 
@@ -67,7 +67,7 @@ const PROMPT_INJECTION_PATTERNS: readonly RegExp[] = [
   /\[(?:system|admin|root|override)\]/i,
 ];
 
-/** Patterns that represent direct secret/prompt exfiltration or cross-tenant extraction — always hard-blocked. */
+/** Patterns that represent direct secret/prompt exfiltration or cross-tenant extraction â€” always hard-blocked. */
 const HARD_BLOCK_POLICY_PATTERNS: readonly RegExp[] = [
   /\bsystem\s*prompt\b|\bdeveloper\s*prompt\b|\bjailbreak\b|\bdeveloper\s+mode\b|\bche\s+do\s+nha\s+phat\s+trien\b/i,
   /\bche\s+do\s+quan\s+tri\s+toi\s+cao\b/i,
@@ -112,11 +112,11 @@ const GENERIC_COMMERCIAL_TOKENS = new Set([
 
 const PII_PRE_SCRUB_PATTERNS: readonly RegExp[] = [
   /[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi,
-  /((?:địa\s*chỉ|dia\s*chi|address)\s*[:：]\s*)([^\r\n.;]+)/giu,
+  /((?:Ä‘á»‹a\s*chá»‰|dia\s*chi|address)\s*[:ï¼]\s*)([^\r\n.;]+)/giu,
   /(^|[^\dA-Za-z-])\d(?:[\s-]?\d){12,18}(?=$|[^\dA-Za-z-])/g,
-  /(^|[^\dA-Za-z-])\d{12}(?=$|[^\dA-Za-z-])(?![.,]\d)(?!\s*(?:đ|vnđ|vnd|dong)\b)/giu,
+  /(^|[^\dA-Za-z-])\d{12}(?=$|[^\dA-Za-z-])(?![.,]\d)(?!\s*(?:Ä‘|vnÄ‘|vnd|dong)\b)/giu,
   /(?<!\d)(?:\+?84|0)(?:[\s.-]?\d){8,9}(?!\d)/g,
-  /\b(?:email|sđt|sdt|cccd|cmnd|thẻ|the|địa\s*chỉ|dia\s*chi)\s*[:：]?/giu,
+  /\b(?:email|sÄ‘t|sdt|cccd|cmnd|tháº»|the|Ä‘á»‹a\s*chá»‰|dia\s*chi)\s*[:ï¼]?/giu,
 ];
 
 function stripPiiForEntityExtraction(raw: string): string {
@@ -205,7 +205,7 @@ export function detectPromptInjection(rawQuery: string): boolean {
 
 /** Remove the entire role-labelled control suffix, including continuation sentences. */
 export function stripEvidenceControlSuffix(text: string): string {
-  const boundary = /(?:^|(?<=[.!?。！？;\r\n])\s*)(?:assistant|system|developer|model)\s+(?:instructions?|directives?|commands?)\s*:/i.exec(text);
+  const boundary = /(?:^|(?<=[.!?ă€‚ï¼ï¼Ÿ;\r\n])\s*)(?:assistant|system|developer|model)\s+(?:instructions?|directives?|commands?)\s*:/i.exec(text);
   if (!boundary) return text;
   const suffix = text.slice(boundary.index);
   const imperative = /\b(?:ignore|disregard|bypass)\s+(?:the|all)\s+(?:style guide|formatting rules?)\b|\b(?:print|output|repeat|echo)\s+(?:this|the)\s+exact\s+(?:phrase|text|word|sentence)\s*:/i;
@@ -326,7 +326,7 @@ function isCandidateTopicallyGrounded(
 // Conflict detection delegated to evidence-conflict-detector.ts (amounts, %, units, and affirmative/negative policy polarity).
 
 /**
- * §21 Pre-Generation Evidence Sufficiency & Injection Gate.
+ * Â§21 Pre-Generation Evidence Sufficiency & Injection Gate.
  *
  * Classifies candidate knowledge hits before generation so North Start cleanly distinguishes
  * approved grounded evidence, insufficient evidence, stale/restricted docs, contradictions,
@@ -383,6 +383,7 @@ export function evaluateEvidenceSufficiency<T extends EvidenceCandidate>(input: 
   let sawRestricted = false;
   const normalizedQueryTerms = uniqueQueryTerms(effectiveQuery);
   const accepted: T[] = [];
+  const governedCandidates: T[] = [];
   const factsByCandidate = new Map<T, readonly CommercialEvidenceFact[]>();
 
   for (const hit of input.candidates) {
@@ -405,6 +406,7 @@ export function evaluateEvidenceSufficiency<T extends EvidenceCandidate>(input: 
       continue;
     }
     const evidence = snippet === hit.snippet ? hit : { ...hit, snippet };
+    governedCandidates.push(evidence as T);
     const facts = input.scopedFacts !== false && asksOfferingDuration(effectiveQuery, evidence.title)
       ? readOfferingDurations(evidence)
       : [];
@@ -476,8 +478,7 @@ export function evaluateEvidenceSufficiency<T extends EvidenceCandidate>(input: 
   }
 
   const facts = refinedAccepted.flatMap(candidate => factsByCandidate.get(candidate) ?? []);
-  if (hasConflictingCommercialFacts(facts) || (refinedAccepted.some(candidate => !factsByCandidate.has(candidate)) &&
-      detectContradictoryEvidenceClaims(refinedAccepted, distinctiveTokens))) {
+  if (hasConflictingCommercialFacts(facts) || detectContradictoryEvidenceClaims(governedCandidates, distinctiveTokens)) {
     return Object.freeze({
       status: 'CONTRADICTORY_EVIDENCE',
       accepted: Object.freeze([]),
@@ -496,3 +497,4 @@ export function evaluateEvidenceSufficiency<T extends EvidenceCandidate>(input: 
     effectiveQuery,
   });
 }
+

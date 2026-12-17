@@ -65,6 +65,15 @@ function ampmRanges(text: string): ReadonlySet<string> {
   return out;
 }
 
+function clockRanges(text: string): ReadonlySet<string> {
+  const out = new Set<string>();
+  const range = /\b([01]?\d|2[0-3])\s*(?::|h)\s*([0-5]\d)\s*(?:den|toi|to|[-–—])\s*([01]?\d|2[0-3])\s*(?::|h)\s*([0-5]\d)\b/g;
+  for (const match of text.matchAll(range)) {
+    out.add(`${Number(match[1]) * 60 + Number(match[2])}-${Number(match[3]) * 60 + Number(match[4])}`);
+  }
+  return out;
+}
+
 function entryLevelClaims(text: string): ReadonlySet<string> {
   const out = new Set<string>();
   for (const m of text.matchAll(/\b(?:ielts\s+\d(?:\.\d)?|toeic\s+\d{3,4}|band\s+\d(?:\.\d)?|[abc][12]|n[1-5]|hsk\s*[1-6]|toefl\s+\d{2,3})\b/g)) {
@@ -161,6 +170,7 @@ function stripVersionSuffix(text: string): string {
   return text
     .replace(/\((?:ban|version|v|phien\s+ban|tai\s+lieu|chinh\s+sach)?\s*[a-z0-9.]+\)/gi, ' ')
     .replace(/\b(?:ban|phien\s+ban)\s+[a-z0-9]+\b/gi, ' ')
+    .replace(/\brev\s+[a-z0-9]+\b/gi, ' ')
     .replace(/\b[ab]\b$/gi, ' ')
     .trim();
 }
@@ -338,6 +348,9 @@ export function detectContradictoryEvidenceClaims(
         const ampmA = ampmRanges(aSnippet);
         const ampmB = ampmRanges(bSnippet);
         if (setsDisjointAndNonEmpty(ampmA, ampmB)) return true;
+        const clockA = clockRanges(aSnippet);
+        const clockB = clockRanges(bSnippet);
+        if (setsDisjointAndNonEmpty(clockA, clockB) && !SHIFT_MARKER_RE.test(aSnippet) && !SHIFT_MARKER_RE.test(bSnippet)) return true;
         const locA = campusLocationClaims(aSnippet);
         const locB = campusLocationClaims(bSnippet);
         if (setsDisjointAndNonEmpty(locA, locB)) return true;
