@@ -35,8 +35,24 @@ export async function captureNativeTabZoom(chromium, url, screenshot, measureKpi
     await page.waitForFunction(width => Math.abs(innerWidth * 2 - width) <= 2, before.width);
     const after = await metrics();
     const clippedKpis = await page.evaluate(measureKpiClipping);
-    await page.screenshot({ path: screenshot });
+    // Let Chromium capture the compositor viewport. Playwright's default clip
+    // uses the reduced CSS viewport after tab zoom and can crop the image.
+    const cdp = await context.newCDPSession(page);
+    const capture = await cdp.send('Page.captureScreenshot', {
+      format: 'png', fromSurface: true, captureBeyondViewport: false,
+    });
+    const png = Buffer.from(capture.data, 'base64');
+    const screenshotPixels = { width: png.readUInt32BE(16), height: png.readUInt32BE(20) };
+    const expectedPixels = {
+      width: Math.round(before.width * before.pixelRatio),
+      height: Math.round(before.height * before.pixelRatio),
+    };
+    if (screenshotPixels.width !== expectedPixels.width || screenshotPixels.height !== expectedPixels.height) {
+      throw new Error(`Native zoom screenshot was cropped: expected ${expectedPixels.width}x${expectedPixels.height}, got ${screenshotPixels.width}x${screenshotPixels.height}`);
+    }
+    await writeFile(screenshot, png);
     return { browser: context.browser()?.version(), tabZoom, before, after, clippedKpis,
+      screenshotPixels, expectedPixels, screenshotMethod: 'CDP Page.captureScreenshot viewport surface',
       passed: tabZoom === 2 && after.pixelRatio === 2 * before.pixelRatio && after.overflow <= 2 && clippedKpis === 0 };
   } finally {
     try { await context?.close(); } finally { await rm(extension, { recursive: true, force: true }); }
