@@ -303,7 +303,7 @@
   "finalReviewHead": "d4f2b2f3e1b81c7b5730ed84d484fa8cbc319d39",
   "currentExecution": {
     "status": "HOSTED_CI_4_OF_4_GREEN_COMMERCIAL_STABLE_QUALIFIED_PROMOTION_HOLD",
-    "candidateSha": "3c55e29d4e61a5b4dd468de88119e702dd88ea2a",
+    "candidateSha": "b8bdbfe2c6a57e054717032dc2258d2478c36a99",
     "remoteBranch": "origin/candidate/gr03-pdx-integrated",
     "productTreeSha": "3691b32c1e8f57da2b41151e0cd3af39bada408e",
     "productSrcTreeSha": "c175cbd4c3d878efe2762138e3af60f15110e6dd",
@@ -318,9 +318,9 @@
       "frontendAssetCount": 78
     },
     "hostedCi": {
-      "runId": "50087828309",
-      "headSha": "3c55e29d4e61a5b4dd468de88119e702dd88ea2a",
-      "url": "https://github.com/phamdinhhai/North_Start_Commercial_Support_Platform/actions/runs/50087828309",
+      "runId": "50103858072",
+      "headSha": "b8bdbfe2c6a57e054717032dc2258d2478c36a99",
+      "url": "https://github.com/phamdinhhai/North_Start_Commercial_Support_Platform/actions/runs/50103858072",
       "result": "4/4 SUCCESS"
     },
     "ancestry": [
@@ -442,9 +442,34 @@
         "hostedCalls": 0,
         "vendorSpendUsd": 0
       },
-      "gr03Data01OptionAPacket": "docs/reports/grand-review-03-2026-12-16/GR03-DATA-01-OPTION-A-ONBOARDING-PACKET.md"
+      "gr03Data01OptionAPacket": "docs/reports/grand-review-03-2026-12-16/GR03-DATA-01-OPTION-A-ONBOARDING-PACKET.md",
+      "browserAcceptance": {
+        "artifact": "docs/reports/grand-review-03-2026-12-16/ai-lab-browser-acceptance-2026-12-17.json",
+        "result": "PASS_AUTHENTICATED_COPILOT_HISTORY_RELOAD",
+        "hostedCalls": 0,
+        "hostGuard": "127.0.0.1:3100 => 421"
+      },
+      "semanticArtifactPreflight": {
+        "commit": "1563d36",
+        "status": "INCOMPLETE_ARTIFACTS",
+        "e5": "READY",
+        "mmarco": "INCOMPLETE_MISSING_CONFIG_JSON",
+        "networkCalls": 0,
+        "runtime": "FAIL_CLOSED"
+      },
+      "sdkSpike": {
+        "commit": "ee42446",
+        "adr": "docs/architecture/ADR-VERCEL-AI-SDK-OFFLINE-SPIKE.md",
+        "tests": "3/3 PASS",
+        "hostedCalls": 0
+      },
+      "modelManagementAndCoreBrain": {
+        "commit": "4b673b5",
+        "tests": "10 focused PASS",
+        "promotion": "NOT PROMOTED"
+      }
     },
-    "candidateHead": "3c55e29d4e61a5b4dd468de88119e702dd88ea2a",
+    "candidateHead": "b8bdbfe2c6a57e054717032dc2258d2478c36a99",
     "promotedRuntime": {
       "sha": "b426fba4e8f5989462d49d9f51e4985c0748d284",
       "url": "http://127.0.0.1:3000/v1/app/",
@@ -461,7 +486,14 @@
       "externalWrites": false,
       "worker": false,
       "hostGuard": "127.0.0.1:3100 => 421",
-      "manifest": "C:\\Users\\admin\\AppData\\Local\\Temp\\north-synthetic-pilot-a95b2a39bf914d0fbf3934f316a7c77e\\manifest.json"
+      "manifest": "C:\\Users\\admin\\AppData\\Local\\Temp\\north-synthetic-pilot-a95b2a39bf914d0fbf3934f316a7c77e\\manifest.json",
+      "markerEvidence": {
+        "runtimeCommit": "4eab98f",
+        "effectiveConfig": true,
+        "databaseIdentity": true,
+        "buildIdentity": true,
+        "liveMarkerVerified": true
+      }
     },
     "gateway": {
       "commit": "cb2a3b7",
@@ -488,15 +520,15 @@
       "hostedCalls": 0
     },
     "candidateBuildArtifact": {
-      "buildSha": "3c55e29d4e61a5b4dd468de88119e702dd88ea2a",
-      "builtAt": "2026-12-17T15:33:42.175Z",
+      "buildSha": "b8bdbfe2c6a57e054717032dc2258d2478c36a99",
+      "builtAt": "2026-12-17T16:51:04.797Z",
       "migrationsCount": 69,
       "migrationHead": "070_copilot_thread_history",
-      "migrationsManifestSha256": "fd64a409f90849ec32120e8b0692fab8a9393e710197a755c9bfc498b54d9df9",
+      "migrationsManifestSha256": "85a24ae3a7fb4c571c8e680434112a2c160b5d8ce8466e0b8223c93dafcc593c",
       "source": "product/dist/build-identity.json",
-      "builtFromCommit": "3c55e29"
+      "builtFromCommit": "b8bdbfe"
     },
-    "governanceChangeSet": "239531a"
+    "governanceChangeSet": "e109c31"
   },
   "archiveContainerIdentities": {
     "original": {

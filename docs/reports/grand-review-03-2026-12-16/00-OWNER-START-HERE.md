@@ -1,6 +1,10 @@
 ## Current execution status — 17 December 2026 OD-02C Commercial Stable Promoted & AI Lab Continuation
 
-**Current engineering candidate:** `3c55e29d4e61a5b4dd468de88119e702dd88ea2a` (build verified with migration `070` and 69 migrations; no promotion performed). The promoted Commercial Stable runtime on port `3000` is unchanged. The isolated AI Lab is available at `http://localhost:3100/v1/app/` with synthetic PostgreSQL, separate cookies, model/worker/external-write flags disabled, and runtime marker `GET /v1/lab/runtime`. `127.0.0.1:3100` is rejected with `421` to prevent origin mixing.
+**Current engineering candidate:** `b8bdbfe2c6a57e054717032dc2258d2478c36a99` (Hosted CI `50103858072`, 4/4 SUCCESS; build migration `070`, 69 migrations; no promotion performed) (build verified with migration `070` and 69 migrations; no promotion performed). The promoted Commercial Stable runtime on port `3000` is unchanged. The isolated AI Lab is available at `http://localhost:3100/v1/app/` with synthetic PostgreSQL, separate cookies, model/worker/external-write flags disabled, and runtime marker `GET /v1/lab/runtime`. `127.0.0.1:3100` is rejected with `421` to prevent origin mixing.
+
+**AI Lab acceptance:** Authenticated OIDC browser acceptance passed for login, synthetic PostgreSQL readiness, Universal Copilot ask, thread history and reload. Evidence: `ai-lab-browser-acceptance-2026-12-17.json`. Effective marker verification is recorded from Lab commit `4eab98f`.
+
+**Working Core Brain slices:** Vercel AI SDK offline spike `3/3` (`ee42446`), Model Management and bounded typed-tool Core Brain `10` focused tests (`4b673b5`). No hosted calls or promotion.
 
 **AI gateway foundation:** `cb2a3b7` adds explicit provider, endpoint, model revision, capability, data-boundary and qualification identities with fail-closed routing. Synthetic loopback registry mode remains opt-in and disabled by default. **Semantic index foundation:** `2ecd484` plus `d114e5e` validates vectors, effective windows, reranker outputs, governance freshness and offline local inference availability. No hosted calls or operational data were used.
 
