@@ -1,4 +1,4 @@
-﻿# OWNER — GRAND REVIEW III & POST-INTEGRATION START HERE
+# OWNER — GRAND REVIEW III & POST-INTEGRATION START HERE
 
 Review timestamp: 2026-12-16 ICT. Frozen running build: `0d569fa48481953ce134e389aacb0a96907ac968`. Latest 4/4 Hosted-CI-green integrated source candidate: `af275541c7bf84e4d5f4a7a404ca7d714ca654a6` (branch `origin/candidate/gr03-pdx-integrated`, Hosted CI run `49859095515` 4/4 SUCCESS). Historical visual retests remain preserved under `6fccf46` and `2da6915` (superseded; do NOT promote `6fccf46`). Running URL: http://127.0.0.1:3000/v1/app/. Running migration head is `069_external_v2_account_first_connections` (68 applied migrations). Candidate migration head is `070_copilot_thread_history` (69 migrations; real op-clone `069 → 070` backup/restore/rollback rehearsal PASS). Local promotion, Controlled Pilot, protected `main` merge, and Public Production remain HOLD / NO-GO pending explicit Owner decision.
 

@@ -1,4 +1,4 @@
-﻿# Remediation and retest
+# Remediation and retest
 
 | ID | Severity | Before | Fix / successor | Retest |
 |---|---|---|---|---|
