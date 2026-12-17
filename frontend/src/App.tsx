@@ -106,4 +106,13 @@ function WorkspaceAdmin() {
     </Suspense>
   </CoreAdminContext>;
 }
-export default function App(){return <SessionProvider><Workspace/></SessionProvider>;}
+export default function App() {
+  return <SessionProvider>
+    {document.documentElement.dataset.aiLab === 'true' && (
+      <aside aria-label="M?i tr??ng th? nghi?m" className="fixed right-3 bottom-2 z-40 rounded-md border bg-background px-3 py-1 text-xs shadow-sm">
+        AI Intelligence Lab ? D? li?u gi? l?p ? M? h?nh ngo?i ?? t?t
+      </aside>
+    )}
+    <Workspace />
+  </SessionProvider>;
+}

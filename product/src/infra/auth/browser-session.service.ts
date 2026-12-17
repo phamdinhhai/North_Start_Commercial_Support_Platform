@@ -80,6 +80,14 @@ export class BrowserSessionService implements BrowserSessionPort {
     this.exchange = config ? exchange ?? codeExchange(config) : null;
   }
 
+  private get sessionCookieName(): string {
+    return this.config?.labCookies ? 'north_lab_session' : SESSION_COOKIE;
+  }
+
+  private get loginCookieName(): string {
+    return this.config?.labCookies ? 'north_lab_login' : LOGIN_COOKIE;
+  }
+
   begin(workspace?: string, returnTo?: string): BrowserLoginStart {
     if (this.store) throw new BrowserSessionError('DURABLE_STORE_REQUIRES_ASYNC', 503);
     return this.beginInMemory(workspace, returnTo);
@@ -113,7 +121,7 @@ export class BrowserSessionService implements BrowserSessionPort {
       return this.startLogin(undefined, INVITATION_RETURN_TO, digestOpaque(input.inviteToken));
     }
     if (keys[0] !== 'switchAccount' || input.switchAccount !== true) throw new BrowserSessionError('INPUT_INVALID');
-    const id = cookieValue(headers, SESSION_COOKIE);
+    const id = cookieValue(headers, this.sessionCookieName);
     const pending = id ? this.preMembership.lookup(id, this.now()) : undefined;
     if (!pending?.inviteTokenHash) throw new BrowserSessionError('INVITATION_LOGIN_EXPIRED', 409);
     if (!checkBrowserMutationCsrf(headers, 'POST', config.origin, pending.csrf)) {
@@ -140,7 +148,7 @@ export class BrowserSessionService implements BrowserSessionPort {
     const state = typeof query.state === 'string' && OPAQUE.test(query.state) ? query.state : '';
     const key = digestOpaque(state);
     const transaction = await this.consumeLoginTransaction(state, key, nowMs);
-    const binding = cookieValue(headers, LOGIN_COOKIE);
+    const binding = cookieValue(headers, this.loginCookieName);
     if (!transaction || !binding || !equalOpaque(transaction.binding, digestOpaque(binding)) || transaction.expires <= nowMs ||
         query.error !== undefined || typeof query.code !== 'string' || query.code.length < 1 || query.code.length > 2048 ||
         /[\u0000- \u007f]/.test(query.code)) {
@@ -157,7 +165,7 @@ export class BrowserSessionService implements BrowserSessionPort {
     }, !transaction.workspace && !transaction.inviteTokenHash);
     const afterNow = this.now();
     const expires = Math.min(tokens.expiresAt, afterNow + 900_000);
-    const previousId = cookieValue(headers, SESSION_COOKIE);
+    const previousId = cookieValue(headers, this.sessionCookieName);
     const id = opaque(), csrf = opaque();
 
     if (!transaction.inviteTokenHash && decision.kind === 'unauthenticated' &&
@@ -170,7 +178,7 @@ export class BrowserSessionService implements BrowserSessionPort {
         const params = new URLSearchParams({ workspace: context.workspaceId, returnTo: location });
         return { label, loginPath: '/v1/auth/login?' + params.toString() };
       }));
-      return { location, workspaceChoices, cookies: [this.cookie(LOGIN_COOKIE, '', 0)] };
+      return { location, workspaceChoices, cookies: [this.cookie(this.loginCookieName, '', 0)] };
     }
 
     if (transaction.inviteTokenHash || decision.kind !== 'authenticated') {
@@ -208,8 +216,8 @@ export class BrowserSessionService implements BrowserSessionPort {
   prepare(headers: BrowserHeaders, method: string): BrowserSessionPreparation {
     if (!this.enabled) return { kind: 'none' };
     if (this.store) throw new BrowserSessionError('DURABLE_STORE_REQUIRES_ASYNC', 503);
-    const id = cookieValue(headers, SESSION_COOKIE);
-    if (!id && hasNamedCookie(headers, SESSION_COOKIE)) return { kind: 'rejected', status: 400, code: 'SESSION_COOKIE_INVALID' };
+    const id = cookieValue(headers, this.sessionCookieName);
+    if (!id && hasNamedCookie(headers, this.sessionCookieName)) return { kind: 'rejected', status: 400, code: 'SESSION_COOKIE_INVALID' };
     if (!id) return { kind: 'none' };
     const session = this.lookup(id);
     if (session) return this.applyPreparedSession(headers, method, session);
@@ -220,8 +228,8 @@ export class BrowserSessionService implements BrowserSessionPort {
   async prepareAsync(headers: BrowserHeaders, method: string): Promise<BrowserSessionPreparation> {
     if (!this.store) return this.prepare(headers, method);
     if (!this.enabled) return { kind: 'none' };
-    const id = cookieValue(headers, SESSION_COOKIE);
-    if (!id && hasNamedCookie(headers, SESSION_COOKIE)) return { kind: 'rejected', status: 400, code: 'SESSION_COOKIE_INVALID' };
+    const id = cookieValue(headers, this.sessionCookieName);
+    if (!id && hasNamedCookie(headers, this.sessionCookieName)) return { kind: 'rejected', status: 400, code: 'SESSION_COOKIE_INVALID' };
     if (!id) return { kind: 'none' };
     const record = await this.store.getSession(digestOpaque(id), this.now());
     if (record) return this.applyPreparedSession(headers, method, { token: record.accessToken, csrf: record.csrfToken, expires: record.expiresAt, workspace: record.workspaceId });
@@ -231,7 +239,7 @@ export class BrowserSessionService implements BrowserSessionPort {
 
   view(headers: BrowserHeaders, context: AuthContext | null): BrowserSessionView {
     if (this.store) throw new BrowserSessionError('DURABLE_STORE_REQUIRES_ASYNC', 503);
-    const id = cookieValue(headers, SESSION_COOKIE);
+    const id = cookieValue(headers, this.sessionCookieName);
     const session = id ? this.lookup(id) : undefined;
     const pre = !session && id ? this.preMembership.lookup(id, this.now()) : undefined;
     return this.buildView(session, pre, context);
@@ -242,7 +250,7 @@ export class BrowserSessionService implements BrowserSessionPort {
     if (!this.store) {
       base = this.view(headers, context);
     } else {
-      const id = cookieValue(headers, SESSION_COOKIE);
+      const id = cookieValue(headers, this.sessionCookieName);
       if (!id) {
         base = this.buildView(undefined, undefined, context);
       } else {
@@ -272,7 +280,7 @@ export class BrowserSessionService implements BrowserSessionPort {
 
   async resolvePreMembershipIdentity(headers: BrowserHeaders): Promise<VerifiedInvitationIdentity | null> {
     if (!this.enabled || !this.authenticator) return null;
-    const id = cookieValue(headers, SESSION_COOKIE);
+    const id = cookieValue(headers, this.sessionCookieName);
     if (!id) return null;
     const pre = this.preMembership.lookup(id, this.now());
     if (!pre) return null;
@@ -285,13 +293,13 @@ export class BrowserSessionService implements BrowserSessionPort {
   }
 
   resolvePendingInvitationHash(headers: BrowserHeaders): string | undefined {
-    const id = cookieValue(headers, SESSION_COOKIE);
+    const id = cookieValue(headers, this.sessionCookieName);
     return id ? this.preMembership.lookup(id, this.now())?.inviteTokenHash : undefined;
   }
 
   async upgradePreMembershipSession(headers: BrowserHeaders, workspaceId: string): Promise<{ readonly cookies: readonly string[] } | null> {
     if (!this.enabled || !this.authenticator) return null;
-    const id = cookieValue(headers, SESSION_COOKIE);
+    const id = cookieValue(headers, this.sessionCookieName);
     if (!id) return null;
     const preKey = digestOpaque(id);
     const pre = this.preMembership.lookup(id, this.now());
@@ -309,26 +317,26 @@ export class BrowserSessionService implements BrowserSessionPort {
       this.sessions.set(digestOpaque(newId), { token: pre.token, csrf: newCsrf, expires: pre.expires, workspace: workspaceId });
     }
     this.preMembership.deleteByDigest(preKey);
-    return { cookies: [this.cookie(SESSION_COOKIE, newId, Math.max(1, Math.floor((pre.expires - afterNow) / 1000)))] };
+    return { cookies: [this.cookie(this.sessionCookieName, newId, Math.max(1, Math.floor((pre.expires - afterNow) / 1000)))] };
   }
 
   logout(headers: BrowserHeaders): string {
     if (this.store) throw new BrowserSessionError('DURABLE_STORE_REQUIRES_ASYNC', 503);
-    const id = cookieValue(headers, SESSION_COOKIE);
+    const id = cookieValue(headers, this.sessionCookieName);
     if (id) { const d = digestOpaque(id); this.sessions.delete(d); this.preMembership.deleteByDigest(d); }
-    return this.cookie(SESSION_COOKIE, '', 0);
+    return this.cookie(this.sessionCookieName, '', 0);
   }
 
   async logoutAsync(headers: BrowserHeaders): Promise<string> {
     if (!this.store) return this.logout(headers);
-    const id = cookieValue(headers, SESSION_COOKIE);
+    const id = cookieValue(headers, this.sessionCookieName);
     if (id) { const d = digestOpaque(id); await this.store.revokeSession(d, this.now()); this.preMembership.deleteByDigest(d); }
-    return this.cookie(SESSION_COOKIE, '', 0);
+    return this.cookie(this.sessionCookieName, '', 0);
   }
 
   async logoutSso(headers: BrowserHeaders): Promise<BrowserRedirectResult> {
-    const id = cookieValue(headers, SESSION_COOKIE);
-    if (!id && hasNamedCookie(headers, SESSION_COOKIE)) throw new BrowserSessionError('SESSION_COOKIE_INVALID', 400);
+    const id = cookieValue(headers, this.sessionCookieName);
+    if (!id && hasNamedCookie(headers, this.sessionCookieName)) throw new BrowserSessionError('SESSION_COOKIE_INVALID', 400);
     if (this.config) {
       if (headers.origin !== this.config.origin) throw new BrowserSessionError('CSRF_REQUIRED', 403);
       if (id) {
@@ -340,7 +348,7 @@ export class BrowserSessionService implements BrowserSessionPort {
         }
       }
     }
-    const cookies = [await this.logoutAsync(headers), this.cookie(LOGIN_COOKIE, '', 0)];
+    const cookies = [await this.logoutAsync(headers), this.cookie(this.loginCookieName, '', 0)];
     const postLogoutRedirectUri = this.config ? `${this.config.origin}/v1/app/` : '/v1/app/';
     if (this.config?.endSessionEndpoint) {
       const target = new URL(this.config.endSessionEndpoint);
@@ -368,7 +376,7 @@ export class BrowserSessionService implements BrowserSessionPort {
   private redirectWithSession(config: BrowserSessionConfig, destination: string, id: string, expires: number, nowMs: number): BrowserLoginStart {
     return {
       location: `${config.origin}${destination}`,
-      cookies: [this.cookie(LOGIN_COOKIE, '', 0), this.cookie(SESSION_COOKIE, id, Math.max(1, Math.floor((expires - nowMs) / 1000)))],
+      cookies: [this.cookie(this.loginCookieName, '', 0), this.cookie(this.sessionCookieName, id, Math.max(1, Math.floor((expires - nowMs) / 1000)))],
     };
   }
 
@@ -427,7 +435,7 @@ export class BrowserSessionService implements BrowserSessionPort {
       state, nonce, code_challenge_method: 'S256', code_challenge: createHash('sha256').update(verifier).digest('base64url'),
       ...(switchAccount ? { prompt: 'login' } : {}),
     }).toString();
-    return { location: target.href, cookies: [this.cookie(LOGIN_COOKIE, binding, 300)] };
+    return { location: target.href, cookies: [this.cookie(this.loginCookieName, binding, 300)] };
   }
 
   private lookup(id: string) {

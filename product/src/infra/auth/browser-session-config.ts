@@ -10,6 +10,7 @@ export interface BrowserSessionConfig {
   readonly clientId: string;
   readonly redirectUri: string;
   readonly secure: boolean;
+  readonly labCookies?: true;
 }
 export function developmentTokensAllowed(env: NodeJS.ProcessEnv = process.env): boolean {
   try {
@@ -32,6 +33,8 @@ export function loadBrowserSessionConfig(env: NodeJS.ProcessEnv = process.env): 
     return url;
   };
   const origin = endpoint('OIDC_BROWSER_ORIGIN');
+  const labCookies = env.NORTH_START_LAB_RUNTIME === 'true';
+  if (labCookies && (!local || origin.origin !== 'http://localhost:3100')) throw new Error('AI Lab browser origin invalid');
   if (origin.pathname !== '/' || origin.search) throw new Error('OIDC_BROWSER_ORIGIN must be an origin');
   const authorization = endpoint('OIDC_AUTHORIZATION_ENDPOINT');
   const token = endpoint('OIDC_TOKEN_ENDPOINT');
@@ -66,6 +69,7 @@ export function loadBrowserSessionConfig(env: NodeJS.ProcessEnv = process.env): 
     ...(endSessionEndpoint ? { endSessionEndpoint } : {}),
     clientId,
     redirectUri: `${origin.origin}/v1/auth/callback`,
+    ...(labCookies ? { labCookies: true } : {}),
     secure: origin.protocol === 'https:',
   });
 }

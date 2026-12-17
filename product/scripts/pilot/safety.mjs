@@ -2,6 +2,9 @@ import { tmpdir } from 'node:os';
 import { resolve, dirname, join, basename } from 'node:path';
 import { lstatSync, readFileSync, realpathSync } from 'node:fs';
 export const pgBin = 'C:/Program Files/PostgreSQL/17/bin';
+export function appOrigin(m) {
+  return `http://${m.aiLab ? 'localhost' : '127.0.0.1'}:${m.appPort}`;
+}
 export function validateManifest(file) {
   const absolute = resolve(file), home = dirname(absolute);
   if (dirname(home) !== resolve(tmpdir()) || !/^north-synthetic-pilot-[a-f0-9]{32}$/.test(basename(home)) || basename(absolute) !== 'manifest.json')
@@ -9,6 +12,7 @@ export function validateManifest(file) {
   for (const target of [home, absolute]) if (lstatSync(target).isSymbolicLink()) throw new Error('Links refused');
   const m = JSON.parse(readFileSync(absolute, 'utf8'));
   if (m.kind !== 'LOCAL_SYNTHETIC_ONLY_V1' || !/^[a-f0-9]{32}$/.test(m.id) || basename(home) !== `north-synthetic-pilot-${m.id}` ||
+      (m.aiLab !== undefined && (m.aiLab !== true || m.appPort !== 3100)) ||
       m.data !== join(home, 'data') || !/^pilot_[a-f0-9]{32}$/.test(m.database) || m.role !== `pilot_${m.id}` ||
       !/^[a-f0-9]{64}$/.test(m.password) || !/^[a-f0-9]{64}$/.test(m.adminPassword) || !/^[a-f0-9]{64}$/.test(m.control) ||
       ![m.pgPort, m.appPort, m.idpPort, m.controlPort].every(p => Number.isInteger(p) && p > 1024 && p < 65536) ||
