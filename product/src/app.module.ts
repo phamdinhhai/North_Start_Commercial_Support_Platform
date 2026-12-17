@@ -1,5 +1,6 @@
 import { ConversationDraftController } from './api/conversation-draft.controller';
 import { ConversationDraftService } from './application/assist/conversation-draft.service';
+import { commercialStableEnabled } from './infra/runtime/runtime-capability-profile';
 import { KnowledgeService } from './application/knowledge/knowledge.service';
 import { IntegrationController } from './api/integration.controller';
 import { isDeepStrictEqual } from 'node:util';
@@ -161,16 +162,18 @@ function operatorTagComposition(db: PostgresService, members: MembershipReader, 
   return { commands, proposals };
 }
 
+const includeAi = !commercialStableEnabled(process.env);
+
 /** Composition root for the manual pilot loop and health delivery. */
 @Module({
-  imports: [HealthModule, PilotLoopModule, OidcAuthModule, NativeCrmModule, DashboardSummaryModule, AiSalesCopilotModule, WorkflowAutomationModule, RevenueContinuityModule, ConnectorsModule],
-  controllers: [ConversationDraftController, OperatorClientController, IntegrationController, HybridObservationController, PancakeWebhookController, MetaLeadAdsFixtureController, MetaObservationAdmissionController, SyntheticProviderOAuthController, ConnectorHealthController, MetricsController, MembershipController, WorkspaceInvitationController, BrowserSessionController, SourceIntegrationController, SourceContinuityController, OperatorTagFixtureController, AdsReportingController, GoogleAdsAcquisitionController, MetaAdsAcquisitionController, TikTokAdsAcquisitionController, AdsMcpController],
+  imports: [HealthModule, PilotLoopModule, OidcAuthModule, NativeCrmModule, DashboardSummaryModule, ...(includeAi ? [AiSalesCopilotModule, WorkflowAutomationModule] : []), RevenueContinuityModule, ConnectorsModule],
+  controllers: [...(includeAi ? [ConversationDraftController] : []), OperatorClientController, IntegrationController, HybridObservationController, PancakeWebhookController, MetaLeadAdsFixtureController, MetaObservationAdmissionController, SyntheticProviderOAuthController, ConnectorHealthController, MetricsController, MembershipController, WorkspaceInvitationController, BrowserSessionController, SourceIntegrationController, SourceContinuityController, OperatorTagFixtureController, AdsReportingController, GoogleAdsAcquisitionController, MetaAdsAcquisitionController, TikTokAdsAcquisitionController, AdsMcpController],
   providers: [
     { provide: BUILD_IDENTITY, useFactory: () => loadBuildIdentity(process.env) },
-    { provide: ConversationDraftService, inject: [SourceIntegrationService, KnowledgeService],
+    ...(includeAi ? [{ provide: ConversationDraftService, inject: [SourceIntegrationService, KnowledgeService],
       useFactory: (source: SourceIntegrationService, knowledge: KnowledgeService) =>
         new ConversationDraftService(source, knowledge, process.env.CONVERSATION_DRAFT_FIXTURE_ENABLED === 'true'
-          && process.env.AUTH_MODE === 'oidc' && isSyntheticRuntimeAllowed()) },
+          && process.env.AUTH_MODE === 'oidc' && isSyntheticRuntimeAllowed()) }] : []),
     { provide: MCP_ADS_ADAPTERS, useFactory: () => {
       if (!isSyntheticRuntimeAllowed() || process.env.AUTH_MODE !== 'oidc') return [];
       const google = process.env.NORTHSTAR_DONOR_GOOGLE_MCP_URL;
@@ -210,7 +213,7 @@ function operatorTagComposition(db: PostgresService, members: MembershipReader, 
       useFactory: (value: ReturnType<typeof operatorTagComposition>) => value?.commands ?? null },
     { provide: SourceGovernedProposalService, inject: [OPERATOR_TAG_COMPOSITION],
       useFactory: (value: ReturnType<typeof operatorTagComposition>) => value?.proposals ?? null },
-    AssertionDeliveryRunner,
+    ...(includeAi ? [AssertionDeliveryRunner] : []),
     { provide: IntegrationIntake, inject: [PostgresService], useFactory: (db: PostgresService) => new IntegrationIntake(new PgIntegrationStore(db)) },
     { provide: HYBRID_FIXTURE_READER, inject: [SYNTHETIC_PROVIDER_OAUTH],
       useFactory: (oauth: SyntheticProviderOAuthService | null) => new ConfiguredHybridFixtureReader(undefined, oauth?.managedReader) },

@@ -13,7 +13,11 @@ import {
   validateProductionTransportConfig,
 } from './infra/security/production-http-hardening';
 
+import { registerCommercialStableHttp } from './infra/runtime/commercial-stable-http';
+import { commercialStableEnabled, validateCommercialStableConfig } from './infra/runtime/runtime-capability-profile';
+
 async function bootstrap() {
+  validateCommercialStableConfig(process.env);
   // ADR-009: deployment keys are required before accepting any commercial content.
   installContentDigester(configuredContentDigester(process.env));
   validateProductionTransportConfig(process.env);
@@ -29,6 +33,7 @@ async function bootstrap() {
   app.setGlobalPrefix('v1', { exclude: ['health', 'health/readiness', 'v1/health', 'v1/health/readiness'] });
   const fastify = app.getHttpAdapter().getInstance();
   registerProductionSecurityHeaders(fastify, process.env);
+  if (commercialStableEnabled(process.env)) registerCommercialStableHttp(fastify);
   const frontendMounted = registerFrontendApp(fastify);
 
   const host = process.env.HOST?.trim() || '127.0.0.1';
