@@ -119,10 +119,14 @@ function ReportingRequest({
   const serverSummary = state?.status === 'ready' ? state.serverSummary : undefined;
   const [bucketIndex, setBucketIndex] = useState(0);
   const [tableView, setTableView] = useState<'campaign' | 'daily'>('campaign');
+  const [matchKpiScope, setMatchKpiScope] = useState(false);
   const buckets = serverSummary?.buckets ?? [];
   const safeBucketIndex = Math.min(bucketIndex, Math.max(0, buckets.length - 1));
   const bucket = buckets[safeBucketIndex];
-  const scopedRows = useMemo(() => filterRowsForBucket(visibleRows, bucket), [visibleRows, bucket]);
+  const scopedRows = useMemo(
+    () => (matchKpiScope && bucket ? filterRowsForBucket(visibleRows, bucket) : visibleRows),
+    [visibleRows, bucket, matchKpiScope],
+  );
   const aggregatedCampaigns = useMemo(() => aggregateRowsByCampaign(scopedRows), [scopedRows]);
   const daily = useMemo(() => (serverSummary?.dailyBuckets ?? [])
     .filter(d => bucket && d.provider === bucket.provider && d.currency === bucket.currency &&
@@ -235,13 +239,26 @@ function ReportingRequest({
 
       {state?.status === 'ready' && visibleRows.length > 0 && (
         <>
-          {buckets.length ? <label className="block text-sm">Phạm vi chỉ số
-            <select className="ml-2 max-w-full rounded border px-2 py-1" value={safeBucketIndex} onChange={e => setBucketIndex(Number(e.target.value))}>
-              {buckets.map((b, i) => <option key={i} value={i}>
-                {reportingProviders[b.provider]} · {b.currency} · {b.timezone} · {b.queryShape} · {b.level} · {b.period} · {b.units}
-              </option>)}
-            </select>
-          </label> : null}
+          {buckets.length ? <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+            <label className="block">Phạm vi chỉ số
+              <select className="ml-2 max-w-full rounded border px-2 py-1" value={safeBucketIndex} onChange={e => setBucketIndex(Number(e.target.value))}>
+                {buckets.map((b, i) => <option key={i} value={i}>
+                  {reportingProviders[b.provider]} · {b.currency} · {b.timezone} · {b.queryShape} · {b.level} · {b.period} · {b.units}
+                </option>)}
+              </select>
+            </label>
+            {buckets.length > 1 && (
+              <button
+                type="button"
+                onClick={() => setMatchKpiScope(v => !v)}
+                aria-pressed={matchKpiScope}
+                data-testid="ads-scope-parity-toggle"
+                className={`rounded-lg border px-2.5 py-1 text-xs font-medium ${matchKpiScope ? 'border-[#2457D6]/40 bg-[#EEF4FF] text-[#2457D6]' : 'border-amber-300 bg-amber-50 text-amber-900'}`}
+              >
+                {matchKpiScope ? 'Bảng đang khớp đúng phạm vi thẻ KPI' : `Có ${buckets.length} phạm vi · Bấm để lọc bảng theo thẻ KPI`}
+              </button>
+            )}
+          </div> : null}
           <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4" data-testid="ads-kpi-strip">
             {[
               ['Chi phí', typeof bucket?.spend === 'number' ? formatCurrencyAmount(bucket.spend, bucket.currency) : missing],

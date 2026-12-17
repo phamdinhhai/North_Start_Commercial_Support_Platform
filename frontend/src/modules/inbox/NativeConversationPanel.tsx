@@ -270,8 +270,8 @@ export function NativeConversationPanel() {
                       }`}
                     >
                       <button type="button" onClick={() => void openProtectedContext(item)} data-testid={`inspect-protected-context-${item.conversationId}`} aria-pressed={isSelected} className="w-full text-left">
-                        <h3 className="truncate text-xs font-semibold text-[#17233B]">{displayTitle}</h3>
-                        {displayTitle !== item.conversationId && <p className="truncate font-mono text-[10px] text-muted-foreground">{item.conversationId}</p>}
+                        {displayTitle !== item.conversationId && <p className="truncate text-xs font-semibold text-[#17233B]">{displayTitle}</p>}
+                        <h3 className={displayTitle !== item.conversationId ? 'truncate font-mono text-[10px] text-muted-foreground' : 'truncate text-xs font-semibold text-[#17233B]'}>{item.conversationId}</h3>
                         <p className="mt-0.5 line-clamp-1 text-xs text-muted-foreground">{preview}</p>
                         <p className="mt-1 text-[11px] text-muted-foreground">{providerShortLabel(item.provider)}{item.channel ? ` · ${item.channel}` : ''} · {lastMsg?.observedAt?.slice(11, 16) || 'Đã đồng bộ'}</p>
                         {item.messageHistoryTruncated && (
