@@ -23,6 +23,21 @@
     "source": "product/package.json",
     "packages": [
       {
+        "name": "@ai-sdk/anthropic",
+        "range": "3.0.3",
+        "scope": "dependency"
+      },
+      {
+        "name": "@ai-sdk/google",
+        "range": "3.0.2",
+        "scope": "dependency"
+      },
+      {
+        "name": "@ai-sdk/openai",
+        "range": "3.0.2",
+        "scope": "dependency"
+      },
+      {
         "name": "@hubspot/api-client",
         "range": "14.1.3",
         "scope": "dependency"
@@ -86,6 +101,11 @@
         "name": "@vitest/coverage-v8",
         "range": "5.1.0",
         "scope": "devDependency"
+      },
+      {
+        "name": "ai",
+        "range": "7.1.10",
+        "scope": "dependency"
       },
       {
         "name": "class-transformer",
