@@ -16,7 +16,7 @@ import {
   getVisibleNavGroups, matchesNavPath, resolveNavCapabilities, resolveNavPageTitle, type NavIconKey,
 } from '@/design-system/navigation';
 import { formatRoleLabel, type SemanticTone } from '@/design-system/terminology';
-import { buildLoginHref, subjectLabel, useSession, workspaceDisplayLabel } from '@/providers/north-start';
+import { buildLoginHref, isCommercialStable, subjectLabel, useSession, workspaceDisplayLabel } from '@/providers/north-start';
 import { UniversalCopilotTrigger } from '@/modules/assist/UniversalCopilotDrawer';
 import { QuickCommandPalette } from './QuickCommandPalette';
 import { useSessionActions } from './useSessionActions';
@@ -66,6 +66,7 @@ function AppSidebar() {
   const { setOpenMobile } = useSidebar();
   const groups = getVisibleNavGroups(resolveNavCapabilities(session.context?.role));
   const workspaceName = workspaceDisplayLabel(session);
+  const commercialStable = isCommercialStable(session);
 
   return (
     <Sidebar variant="sidebar" collapsible="icon" className="border-r border-border bg-card">
@@ -92,22 +93,36 @@ function AppSidebar() {
                   {group.items.map(item => {
                     const Icon = NAV_ICONS[item.icon];
                     const active = matchesNavPath(pathname, item.to);
+                    const disabledInStable = commercialStable && (item.to === '/ai-center' || item.to === '/automation');
+                    const navTooltip = disabledInStable
+                      ? `${item.label} (đang tắt trong chế độ Commercial Stable)`
+                      : item.label;
                     return (
                       <SidebarMenuItem key={item.to}>
                         <SidebarMenuButton
-                          className="h-8 rounded-lg px-2.5 text-[13px] font-medium data-[active=true]:bg-[#EEF4FF] data-[active=true]:font-semibold data-[active=true]:text-[#2457D6]"
+                          className={`h-8 rounded-lg px-2.5 text-[13px] font-medium data-[active=true]:bg-[#EEF4FF] data-[active=true]:font-semibold data-[active=true]:text-[#2457D6]${disabledInStable ? ' text-muted-foreground opacity-75' : ''}`}
                           isActive={active}
-                          tooltip={item.label}
+                          tooltip={navTooltip}
                           render={
                             <Link
                               to={item.to}
                               aria-current={active ? 'page' : undefined}
+                              aria-description={disabledInStable ? 'Tắt trong chế độ Commercial Stable' : undefined}
+                              data-commercial-stable-disabled={disabledInStable ? 'true' : undefined}
                               onClick={() => setOpenMobile(false)}
                             />
                           }
                         >
                           <Icon className="size-4 shrink-0" aria-hidden="true" />
                           <span className="truncate">{item.shortLabel ?? item.label}</span>
+                          {disabledInStable && (
+                            <span
+                              data-testid={`nav-disabled-badge-${item.icon}`}
+                              className="ml-auto rounded border border-slate-300 bg-slate-100 px-1.5 py-0.5 text-[10px] font-medium text-slate-600 group-data-[collapsible=icon]:hidden"
+                            >
+                              Tắt
+                            </span>
+                          )}
                         </SidebarMenuButton>
                       </SidebarMenuItem>
                     );
@@ -267,6 +282,7 @@ export function Layout({ children }: { children?: ReactNode }) {
   const { pathname } = useLocation();
   const { pending, error, run } = useSessionActions();
   const title = resolveNavPageTitle(pathname);
+  const commercialStable = isCommercialStable(session);
 
   return (
     <SidebarProvider className="overflow-x-hidden">
@@ -293,7 +309,18 @@ export function Layout({ children }: { children?: ReactNode }) {
               Không gian minh họa
             </Badge>
           )}
-          <UniversalCopilotTrigger />
+          {commercialStable ? (
+            <Badge
+              variant="outline"
+              data-testid="commercial-stable-badge"
+              title="Chế độ Commercial Stable đang bật: AI Copilot, AI Workforce và Tự động hóa đã được tắt ở máy chủ."
+              className="inline-flex shrink-0 border-slate-300 bg-slate-100/80 text-[11px] font-medium text-slate-700"
+            >
+              Commercial Stable
+            </Badge>
+          ) : (
+            <UniversalCopilotTrigger />
+          )}
           <AccountIdentityMenu pending={pending} onAction={action => void run(action)} />
         </header>
         <div aria-live="polite" aria-atomic="true" className="sr-only">

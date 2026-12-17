@@ -5,7 +5,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { AiIntelligenceBanner } from '@/design-system/pdx-primitives';
-import { roleLabel, useSession } from '@/providers/north-start';
+import { isCommercialStable, roleLabel, useSession } from '@/providers/north-start';
 import { extractArtifactTable, resolveRouteContextLabel } from './copilot-thread-store';
 import { useCopilotHistory } from './use-copilot-history';
 
@@ -52,15 +52,17 @@ function summarizeArtifact(artifact?: Readonly<Record<string, unknown>>): string
  */
 export function UniversalCopilotTrigger() {
   const { session, generation } = useSession();
-  if (!session.authenticated || !session.context) return null;
+  if (!session.authenticated || !session.context || isCommercialStable(session)) return null;
   return <CopilotDrawer key={generation} role={session.context.role} />;
 }
 
 function CopilotDrawer({ role }: { readonly role: string }) {
+  const { session } = useSession();
+  const commercialStable = isCommercialStable(session);
   const { pathname, search } = useLocation();
   const adsScope = pathname === '/ads' ? `/ads?${new URLSearchParams(search)}` : null;
   const [open, setOpen] = useState(false);
-  const history = useCopilotHistory(open);
+  const history = useCopilotHistory(open && !commercialStable);
   const activeThreadId = history.active?.id ?? null;
   const turns = history.active?.turns ?? [];
   const contextLabel = adsScope ? resolveRouteContextLabel(pathname) : history.active?.contextLabel ?? resolveRouteContextLabel(pathname);
@@ -94,7 +96,7 @@ function CopilotDrawer({ role }: { readonly role: string }) {
 
   async function askCopilot(promptText: string) {
     const trimmed = promptText.trim();
-    if (!trimmed || busy || history.loading) return;
+    if (commercialStable || !trimmed || busy || history.loading) return;
     setBusy(true);
     setLastFailure(null);
     try {
@@ -205,6 +207,19 @@ function CopilotDrawer({ role }: { readonly role: string }) {
           </div>
 
           <div className="flex-1 space-y-3.5 overflow-y-auto p-4 text-xs">
+            {commercialStable ? (
+              <div
+                role="status"
+                data-testid="universal-copilot-commercial-stable-notice"
+                className="space-y-2 rounded-lg border border-slate-200 bg-slate-50/80 p-3 text-slate-800"
+              >
+                <p className="font-semibold text-[#17233B]">Commercial Stable</p>
+                <p className="leading-5">
+                  Chế độ Commercial Stable đang bật: các tính năng AI Copilot, AI Workforce và Tự động hóa đã được tắt ở máy chủ (CAPABILITY_DISABLED). Toàn bộ nghiệp vụ Commercial Core vẫn hoạt động đầy đủ.
+                </p>
+              </div>
+            ) : (
+            <>
             <div className="space-y-1.5">
               <p className="font-medium text-muted-foreground">Gợi ý nhanh theo ngữ cảnh</p>
               <div className="flex flex-wrap gap-1.5">
@@ -328,8 +343,11 @@ function CopilotDrawer({ role }: { readonly role: string }) {
                 </div>
               );
             })}
+            </>
+            )}
           </div>
 
+          {!commercialStable && (
           <form
             className="flex items-center gap-2 border-t border-border bg-card p-3"
             onSubmit={(e) => {
@@ -351,6 +369,7 @@ function CopilotDrawer({ role }: { readonly role: string }) {
               <Send className="size-3.5" aria-hidden="true" />
             </Button>
           </form>
+          )}
         </aside>
       )}
     </>

@@ -27,6 +27,18 @@ function escapeHtml(value: string): string {
     .replaceAll('"', '&quot;').replaceAll("'", '&#39;');
 }
 
+function isCommercialStableProfile(env: NodeJS.ProcessEnv): boolean {
+  const profile = env.NORTH_START_CAPABILITY_PROFILE;
+  if (profile === undefined) return false;
+  if (profile !== 'commercial_stable') {
+    throw new HttpException(
+      { code: 'CAPABILITY_PROFILE_INVALID', message: 'Runtime capability profile is invalid.' },
+      503,
+    );
+  }
+  return true;
+}
+
 const CHOICE_STYLE = `
   :root { color-scheme: light; font: 100%/1.5 system-ui, sans-serif; color: #17233b; background: #f5f7fb; }
   body { min-height: 100svh; margin: 0; padding: 1rem; box-sizing: border-box; display: grid; place-items: center; }
@@ -117,6 +129,7 @@ export class BrowserSessionController {
       const code = error instanceof RuntimePolicyError ? error.code : 'RUNTIME_POLICY_INVALID';
       throw new HttpException({ code, message: 'Runtime policy classification failed.' }, 503);
     }
+    const commercialStable = isCommercialStableProfile(process.env);
     const buildSha = this.buildIdentity?.buildSha?.slice(0, 12)
       ?? ((process.env.APP_BUILD_SHA ?? process.env.GITHUB_SHA ?? '').trim().slice(0, 12) || undefined);
     const context = this.auth.resolve({ headers });
@@ -137,6 +150,16 @@ export class BrowserSessionController {
       sourceIntegration,
       scopedPancakeInbox,
       distributionEnabled: this.distributionConfig ? distributionEnabledForWorkspace(this.distributionConfig, view.context?.workspaceId) : false,
+      capabilityProfile: commercialStable ? 'commercial_stable' : 'full',
+      capabilities: {
+        aiCopilot: !commercialStable,
+        embeddedAi: !commercialStable,
+        aiWorkforce: !commercialStable,
+        automation: !commercialStable,
+        externalSync: !commercialStable,
+        modelGateway: !commercialStable,
+        commercialCore: true,
+      },
       runtime: {
         version: this.buildIdentity?.version ?? process.env.npm_package_version ?? '0.1.0',
         deploymentMode: classification.deploymentMode,

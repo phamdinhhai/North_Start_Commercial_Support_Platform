@@ -7,7 +7,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { EmptyState, ErrorNotice } from '@/app/shared';
 import { PageHeader } from '@/design-system/components';
-import { NorthStartPermissionProvider, northStart, roleLabel, useSession } from '@/providers/north-start';
+import { NorthStartPermissionProvider, isCommercialStable, northStart, roleLabel, useSession } from '@/providers/north-start';
 import { formatDateTimeVi, type CopilotGenerationMode } from '@/api/w4-types';
 import type {
   AgentAllowedRole,
@@ -50,6 +50,7 @@ const RUN_STATUS_LABELS: Readonly<Record<AgentRunRecord['status'], string>> = {
  */
 export function AiCenterPage() {
   const { session, generation } = useSession();
+  const commercialStable = isCommercialStable(session);
   const userRole = (session.context?.role ?? 'viewer') as AgentAllowedRole;
   const canViewRuns = NorthStartPermissionProvider.canIntake(session);
 
@@ -71,6 +72,12 @@ export function AiCenterPage() {
   const epochRef = useRef(0);
 
   useEffect(() => {
+    if (commercialStable) {
+      setLoadingCatalog(false);
+      setLoadingRuns(false);
+      setError('');
+      return;
+    }
     const token = ++epochRef.current;
     const ticket = northStart.generation;
     const controller = new AbortController();
@@ -120,7 +127,7 @@ export function AiCenterPage() {
       epochRef.current += 1;
       controller.abort();
     };
-  }, [canViewRuns, refreshSignal, generation]);
+  }, [canViewRuns, commercialStable, refreshSignal, generation]);
 
   async function runAgent(agent: AgentCatalogEntry) {
     const endpoint = RUNNABLE_ENDPOINTS[agent.agentId];
@@ -168,6 +175,21 @@ export function AiCenterPage() {
     } finally {
       if (ticket === northStart.generation) setLoadingRunId(null);
     }
+  }
+
+  if (commercialStable) {
+    return (
+      <div className="space-y-4" data-testid="ai-center-page">
+        <PageHeader title="AI Workspace" description="Chế độ Commercial Stable đang hoạt động." meta={<Badge variant="outline" data-testid="ai-center-commercial-stable-badge" className="text-[11px]">Commercial Stable</Badge>} />
+        <Card data-testid="ai-center-commercial-stable-notice" className="border-slate-200 bg-slate-50/70">
+          <CardHeader><CardTitle className="flex items-center gap-2 text-base"><ShieldAlert className="size-4 text-slate-700" aria-hidden="true" />Tính năng AI &amp; Tự động hóa đang tắt</CardTitle></CardHeader>
+          <CardContent className="space-y-3 text-sm text-muted-foreground">
+            <p className="text-foreground">Chế độ Commercial Stable đang bật: các tính năng AI Copilot, AI Workforce và Tự động hóa đã được tắt ở máy chủ (CAPABILITY_DISABLED). Toàn bộ nghiệp vụ Commercial Core vẫn hoạt động đầy đủ.</p>
+            <div className="flex flex-wrap gap-3 text-xs"><Link to="/leads" className="font-medium text-primary hover:underline">Mở Khách tiềm năng →</Link><Link to="/customers" className="font-medium text-primary hover:underline">Mở Khách hàng 360 →</Link><Link to="/knowledge" className="font-medium text-primary hover:underline">Mở Kho tri thức →</Link></div>
+          </CardContent>
+        </Card>
+      </div>
+    );
   }
 
   return (

@@ -51,35 +51,78 @@ describe('Commercial Stable across the composed HTTP application', () => {
     try { await app?.close(); } finally { vi.unstubAllEnvs(); }
   });
 
-  it('starts with existing commercial auth and read paths intact', async () => {
+  it('starts with existing commercial auth, session capability flags and read paths intact', async () => {
     expect((await server.inject('/health')).statusCode).toBe(200);
     expect((await server.inject('/health/readiness')).statusCode).toBe(200);
-    for (const url of ['/v1/pilot/leads', '/v1/crm/customers', '/v1/crm/deals', '/v1/revenue/quotes', '/v1/revenue/orders', '/v1/ads/reporting', '/v1/source-integrations/conversations']) {
+    const sessionRes = await server.inject({ url: '/v1/auth/session', headers: { authorization: 'Bearer fixture' } });
+    expect(sessionRes.statusCode).toBe(200);
+    expect(sessionRes.json()).toMatchObject({
+      capabilityProfile: 'commercial_stable',
+      capabilities: {
+        aiCopilot: false,
+        embeddedAi: false,
+        aiWorkforce: false,
+        automation: false,
+        externalSync: false,
+        modelGateway: false,
+        commercialCore: true,
+      },
+    });
+    for (const url of [
+      '/v1/pilot/leads', '/v1/crm/customers', '/v1/crm/deals', '/v1/crm/catalog',
+      '/v1/revenue/quotes', '/v1/revenue/orders', '/v1/ads/reporting',
+      '/v1/source-integrations/conversations', '/v1/dashboard/summary',
+      '/v1/integrations/catalog', '/v1/integrations/eligibility',
+    ]) {
       const result = await server.inject({ url, headers: { authorization: 'Bearer fixture' } });
       expect(result.statusCode, url).toBe(200);
     }
     expect((await server.inject('/v1/crm/customers')).statusCode).toBe(401);
   });
 
-  it('does not compose AI workforce or automation and denies calls before handlers', async () => {
+  it('does not compose AI workforce or automation and denies all 9 gated capability classes before handlers', async () => {
     expect(() => app.get(DurableAgentRuntimeService)).toThrow();
     expect(() => app.get(WorkflowAutomationService)).toThrow();
     expect(() => app.get(AssertionDeliveryRunner)).toThrow();
     for (const [method, url] of [
+      // 1. Universal Copilot
       ['POST', '/v1/ai-center/copilot/ask'],
-      ['GET', '/v1/ai-center/copilot/threads'],
-      ['GET', '/v1/ai-center/runs/example'],
+      ['POST', '/v1/ai/copilot/ask'],
+      // 2. Embedded AI
       ['POST', '/v1/copilot/analyze-lead'],
       ['POST', '/v1/assist/conversations/draft'],
+      ['POST', '/v1/copilot/conversations/conv-1/analyze'],
+      // 3. AI Workforce & Agents
+      ['GET', '/v1/ai-center/runs/example'],
+      ['POST', '/v1/ai-center/agents/run'],
+      ['POST', '/v1/agents/proposals/prop-1/approve'],
+      // 4. Typed tools & internal skill runner
+      ['POST', '/v1/ai-center/skills/run'],
+      ['POST', '/v1/ai/tools/execute'],
+      // 5. Persisted AI artifact / thread history access
+      ['GET', '/v1/ai-center/copilot/threads'],
+      ['GET', '/v1/ai-center/copilot/threads/00000000-0000-4000-8000-000000000001'],
+      ['DELETE', '/v1/ai-center/copilot/threads/00000000-0000-4000-8000-000000000001'],
+      // 6. Automation triggers & rules
       ['GET', '/v1/automation/rules'],
-      ['POST', '/v1/internal/assertion-delivery'],
       ['POST', '/v1/automation/evaluate'],
+      ['POST', '/v1/automation/dry-run'],
+      ['POST', '/v1/automation/kill-switch'],
+      // 7. Model gateway
+      ['GET', '/v1/ai-center/gateway/policy'],
+      ['POST', '/v1/ai-center/gateway/policy'],
+      // 8. External sync / MCP / assertion delivery / alternative API entry points
+      ['POST', '/v1/internal/assertion-delivery'],
       ['POST', '/v1/ads/mcp/query'],
+      ['POST', '/v1/integrations/accounts/connect'],
+      ['POST', '/v1/integrations/sync'],
+      ['POST', '/v1/conversations/conv-1/draft'],
+      // 9. Fail-closed default for unreviewed routes & non-whitelisted methods
       ['GET', '/v1/crm/future-unreviewed'],
       ['POST', '/v1/ads/reporting'],
     ] as const) {
-      const result = await server.inject({ method, url });
-      expect(result.statusCode, url).toBe(403);
+      const result = await server.inject({ method, url, headers: { authorization: 'Bearer fixture' } });
+      expect(result.statusCode, `${method} ${url}`).toBe(403);
       expect(result.json()).toEqual({ code: 'CAPABILITY_DISABLED' });
     }
   });
