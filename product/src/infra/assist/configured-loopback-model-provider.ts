@@ -1,4 +1,4 @@
-import { ModelProviderRegistry } from '../../application/assist/model-provider-registry';
+import { ModelProviderRegistry } from '../../ports/model-provider-registry';
 import {
   assertModelRequestContext, ModelProviderError, type ModelBudgetLedger, type ModelProvider,
   type ModelGenerateStructuredRequest,

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { ModelProvider } from '../../ports/model-provider';
+import type { ModelProvider } from './model-provider';
 import { ModelProviderRegistry } from './model-provider-registry';
 
 const provider = (id: string, enabled = true): ModelProvider => ({

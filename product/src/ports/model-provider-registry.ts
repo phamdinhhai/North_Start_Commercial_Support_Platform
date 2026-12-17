@@ -1,4 +1,4 @@
-import { ModelProviderError, type ModelProvider } from '../../ports/model-provider';
+import { ModelProviderError, type ModelProvider } from './model-provider';
 
 export type ModelCapability =
   | 'text_generation'
