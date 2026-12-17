@@ -37,6 +37,7 @@ const facets: readonly Facet[] = [
   { query: /\b(hoc bu|makeup class)\b/, source: /\b(hoc bu|makeup class)\b/, bodySource: /\b(hoc bu|makeup class|buoi bu)\b/ },
   { query: /\b(doi lich|doi buoi hoc|chuyen buoi hoc|reschedule)\b/, source: /\b(doi lich|doi buoi hoc|chuyen buoi hoc|reschedule)\b/, bodySource: /\b(doi lich|doi buoi hoc|chuyen buoi hoc|reschedule|chuyen lich)\b/ },
   { query: /\b(khai giang|kg|start date)\b/, source: /\b(khai giang|start date)\b/, bodySource: /\b(khai giang|start date|mo lop)\b/ },
+  { query: /\b(han (?:chot )?(?:dang ky|ghi danh|nop ho so)|(?:registration|enrollment|application) deadline)\b/, source: /\b(han (?:chot )?(?:dang ky|ghi danh|nop ho so)|(?:registration|enrollment|application) deadline)\b/ },
   { query: /\b(bao luu|deferral)\b/, source: /\b(bao luu|deferral)\b/ },
   { query: /\b(doi lop|chuyen lop)\b/, source: /\b(doi lop|chuyen lop)\b/ },
   { query: /\b(hoc thu|dung thu|trial)\b/, source: /\b(hoc thu|dung thu|trial)\b/ },
