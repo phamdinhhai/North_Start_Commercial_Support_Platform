@@ -1,3 +1,10 @@
+## Current execution status — 17 December 2026 amendment
+
+- **Integrated candidate:** `cbf66c3`, with typed commercial evidence (`091ffb3`), durable OD-06 authorization accounting (`aab5b8f`) and Commercial Stable capability enforcement (`cbf66c3`). Typecheck passed. Full Vitest passed `2629/2629` executed tests with `349` skipped.
+- **Conversation Intelligence:** typed offering-duration evidence is verified in focused tests and an exposed replay improved to `162/200`, but multi-turn is `9/24`. This does not close the fresh v9 failure. Semantic retrieval and independent fresh acceptance remain open.
+- **Commercial Stable:** server-side AI and automation route denial, startup flag validation and worker refusal are implemented and focused qualification passed. A clean release packet and Owner OD-02C authorization are still required.
+- **Credential incident:** `CRED-2026-12-17-MCP-01` remains OPEN with connector use blocked. No rotation or access-log verification is claimed.
+- **OD-06:** durable grant and reservation accounting is verified offline. Hosted model calls and vendor-side spending enforcement remain untested and gated.
 # Remediation and retest
 
 | ID | Severity | Before | Fix / successor | Retest |

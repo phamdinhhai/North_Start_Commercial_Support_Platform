@@ -1,3 +1,12 @@
+## Current execution status — 17 December 2026 amendment
+
+Engineering continues on candidate `aab5b8f` (`d4f2b2f` ancestry plus typed commercial evidence and durable OD-06 authorization-window accounting). Typecheck passed, the full suite passed (`2,629` tests, `349` skipped), focused AI tests passed (`31/31`), and OD-06 ledger guards passed (`3/3`). These are candidate-source results and do not qualify local promotion.
+
+Conversation and knowledge intelligence remains PARTIAL. The typed offering-duration slice improved an exposed development replay from `158/200` to `162/200`, useful/grounded from `66/98` to `73/98`, abstention from `62/76` to `63/76`, and multi-turn from `8/24` to `9/24`. This is exposed regression evidence only. Fresh v9 remains the immutable failed acceptance record at `141/200`, including `0/24` multi-turn and `9/200` prohibited echoes.
+
+The credential incident `CRED-2026-12-17-MCP-01` concerns the Antigravity MCP registration `onepanel-hjienmqchosting`. Connector use and secret requests are blocked. No rotation or incident closure is claimed. Owner action is revocation or rotation at the issuer and a sanitized access-log review. See [credential-incident-2026-12-17.json](credential-incident-2026-12-17.json) and [credential-safe-process-inspection.md](credential-safe-process-inspection.md).
+
+Commercial Stable profile work is isolated and not promoted. OD-06 remains authorization-gated with no hosted calls. Local promotion, protected main, live sync, external writes, Finance W2, Fulfillment W3, real cohorts and public production remain HOLD or NO-GO.
 # OWNER — GRAND REVIEW III & POST-INTEGRATION START HERE
 
 ## 17 December 2026 | Controlled local decision

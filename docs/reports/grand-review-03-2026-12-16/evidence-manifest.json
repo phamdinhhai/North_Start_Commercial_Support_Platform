@@ -300,5 +300,51 @@
       "evidenceManifest": "C:\\Users\\admin\\AppData\\Local\\NorthStart\\GR03\\2026-12-16\\pdx-wave3-f7cdefe\\evidence-manifest.json"
     }
   },
-  "finalReviewHead": "d4f2b2f3e1b81c7b5730ed84d484fa8cbc319d39"
+  "finalReviewHead": "cbf66c3",
+  "currentExecution": {
+    "status": "IN_PROGRESS",
+    "candidateSha": "cbf66c3",
+    "ancestry": [
+      "d4f2b2f3e1b81c7b5730ed84d484fa8cbc319d39",
+      "d684099",
+      "e2cb347",
+      "bebeb00",
+      "091ffb3",
+      "aab5b8f",
+      "cbf66c3"
+    ],
+    "checks": {
+      "typecheck": "PASS",
+      "fullVitest": "2629 passed / 349 skipped",
+      "focusedAi": "31/31",
+      "od06Ledger": "3/3"
+    },
+    "commercialStable": {
+      "status": "QUALIFICATION_READY_NOT_PROMOTED",
+      "commit": "cbf66c3",
+      "tests": "3/3 plus health 7/7",
+      "build": "PASS"
+    },
+    "credentialIncident": {
+      "id": "CRED-2026-12-17-MCP-01",
+      "status": "OWNER_REVOCATION_PENDING",
+      "artifact": "credential-incident-2026-12-17.json"
+    },
+    "od06": {
+      "status": "GATED_NOT_TESTED",
+      "commit": "aab5b8f",
+      "hostedCalls": 0
+    }
+  },
+  "archiveContainerIdentities": {
+    "original": {
+      "sha256": "63cdb31d2858c1d69a07b83278d4d78f80eee2e9bb6ba9cd2cd11c3e5d86c2e6",
+      "path": "C:\\Users\\admin\\AppData\\Local\\NorthStart\\GR03\\2026-12-16\\owner-wave-d4f2b2f.zip"
+    },
+    "repackaged": {
+      "sha256": "5f4afd6046a67985194c31f64df08a2e6db9e9be72b01c3df2aec9a3272a28c8",
+      "path": "C:\\Users\\admin\\AppData\\Local\\NorthStart\\GR03\\2026-12-16\\owner-wave-d4f2b2f (2).zip"
+    },
+    "payloadComparison": "37/37 decompressed files byte-identical after outer directory normalization"
+  }
 }

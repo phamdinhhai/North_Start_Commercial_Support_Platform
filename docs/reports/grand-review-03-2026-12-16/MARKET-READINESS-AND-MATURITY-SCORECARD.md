@@ -1,3 +1,15 @@
+## Current execution status — 17 December 2026 amendment
+
+| Area | Status | Current evidence | Boundary |
+|---|---|---|---|
+| Candidate integration | IN PROGRESS | `cbf66c3`, typecheck PASS, full Vitest `2629 passed / 349 skipped` | No local promotion or hosted release claim |
+| Commercial Stable profile | QUALIFICATION READY | `cbf66c3`, server-side capability profile, focused `3/3`, health `7/7`, build PASS | Owner OD-02C authorization required |
+| Conversation / Knowledge Intelligence | PARTIAL | `b3c15db`, exposed replay `162/200`, multi-turn `9/24` | Exposed regression only, no fresh acceptance |
+| OD-06 model benchmark | GATED / NOT TESTED | `aab5b8f`, durable reservation ledger tests `3/3`, hosted calls `0` | Explicit OD-06 activation remains required |
+| Credential incident | OPEN | `CRED-2026-12-17-MCP-01`, connector blocked | Owner revocation or rotation evidence pending |
+| Archive provenance | RECORDED | Original ZIP `63cdb31d...`; repackaged ZIP `5f4afd60...`; payloads `37/37` identical | Container repackager unknown |
+
+This section is the current status. Historical rows and prior release recommendations below remain evidence records and are not current authorization.
 # North Start — Market Readiness, Operational SLO & Product Maturity Scorecard
 
 **Document Class:** Executive Release Qualification & Product Maturity Scorecard (GR03 / Post-Integration)  
