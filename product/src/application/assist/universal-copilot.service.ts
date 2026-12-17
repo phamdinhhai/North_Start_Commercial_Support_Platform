@@ -259,7 +259,9 @@ export class UniversalCopilotService {
       }
       entityId = obj.entityId.trim();
     }
-    const route = typeof obj.route === 'string' ? obj.route.trim().slice(0, 128) : '/';
+    const route = typeof obj.route === 'string' ? obj.route.trim().slice(0, 512) : '/';
+    const routePath = route.split(/[?#]/)[0] || '/';
+    const routeQuery = route.includes('?') ? new URLSearchParams(route.split('?')[1]?.split('#')[0] ?? '') : new URLSearchParams();
     const routeDecision = this.deps.gateway.resolveRouteForTask({
       workspaceId: auth.workspaceId,
       taskClass: 'copilot_drafting',
@@ -349,7 +351,7 @@ export class UniversalCopilotService {
       });
     }
 
-    const adsContext = route === '/ads' || thread.turns.at(-1)?.intent === 'ads_marketing_summary';
+    const adsContext = routePath === '/ads' || thread.turns.at(-1)?.intent === 'ads_marketing_summary';
     const adsFollowup = /\b(chi\s+phi|luot\s+nhap|clicks?|ctr|impressions?|hien\s+thi|meta|tiktok|google|chien\s+dich|so\s+sanh)\b/.test(folded)
       && !/\b(khoa|hoc|jlpt|kaiwa|san pham)\b/.test(folded);
     if (isAdsReportTopic(question) || (adsContext && adsFollowup)) {
@@ -363,6 +365,11 @@ export class UniversalCopilotService {
       const skillRes = await this.skillRunner.executeSkill(auth, 'report_explain', {
         ...previousRange,
         ...(singleProvider ? { provider: singleProvider } : {}),
+        ...(routeQuery.get('provider') ? { provider: routeQuery.get('provider') } : {}),
+        ...(routeQuery.get('advertiserScope') ? { advertiserScope: routeQuery.get('advertiserScope') } : {}),
+        ...(routeQuery.get('campaignSearch') ? { campaignSearch: routeQuery.get('campaignSearch') } : {}),
+        ...(routeQuery.get('periodStart') ? { from: routeQuery.get('periodStart') } : {}),
+        ...(routeQuery.get('periodEnd') ? { to: routeQuery.get('periodEnd') } : {}),
         topic: question,
         surfaceRoute: '/ads',
       });

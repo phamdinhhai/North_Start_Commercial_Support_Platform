@@ -32,6 +32,13 @@ export function AdsPage() {
   const invalidDates = Boolean(periodStart && periodEnd && periodStart > periodEnd);
   const hasActiveControls = Boolean(provider || accountFilter || searchKeyword.trim() || periodStart || periodEnd);
 
+  function syncAdsContext(next: Record<string, string | undefined>) {
+    const params = new URLSearchParams();
+    for (const [key, value] of Object.entries(next)) if (value) params.set(key, value);
+    const search = params.toString();
+    window.history.replaceState(window.history.state, '', `${window.location.pathname}${search ? `?${search}` : ''}${window.location.hash}`);
+  }
+
   const handleAccountsDiscovered = useCallback((nextAccounts: readonly ReportingAccountOption[]) => {
     setAccounts(nextAccounts);
 
@@ -45,6 +52,7 @@ export function AdsPage() {
       ...(periodStart ? { periodStart } : {}),
       ...(periodEnd ? { periodEnd } : {}),
     });
+    syncAdsContext({ provider: provider || undefined, advertiserScope: accountFilter ? accountFilter.slice(accountFilter.indexOf('/') + 1) : undefined, campaignSearch: searchKeyword.trim() || undefined, periodStart: periodStart || undefined, periodEnd: periodEnd || undefined });
   }
 
   function applyDatePreset(days: 7 | 30 | 90) {
@@ -57,6 +65,7 @@ export function AdsPage() {
       periodStart: range.periodStart,
       periodEnd: range.periodEnd,
     });
+    syncAdsContext({ provider: provider || undefined, advertiserScope: accountFilter ? accountFilter.slice(accountFilter.indexOf('/') + 1) : undefined, campaignSearch: searchKeyword.trim() || undefined, periodStart: range.periodStart, periodEnd: range.periodEnd });
   }
 
   function resetAllFilters() {
@@ -67,6 +76,7 @@ export function AdsPage() {
     setPeriodEnd('');
     setActivePreset(null);
     setFilters({});
+    syncAdsContext({});
   }
 
   return (

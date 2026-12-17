@@ -97,7 +97,7 @@ function CopilotDrawer({ role }: { readonly role: string }) {
     setBusy(true);
     setError('');
     try {
-      await history.submit(trimmed, history.active?.route ?? pathname);
+      await history.submit(trimmed, history.active?.route ?? `${pathname}${window.location.search}`);
       setQuestion('');
       setLastFailedQuestion('');
     } catch (cause) {
