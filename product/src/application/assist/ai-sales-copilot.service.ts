@@ -15,6 +15,7 @@ import type { SourceIntegrationService } from '../source-integration/source-inte
 import { DefaultInMemoryCopilotCorrectionStore, parseCorrectionPayload, tryModelAssistedDraft } from './copilot-model-assist';
 import type { AiModelGatewayService } from './ai-model-gateway.service';
 import { evaluateEvidenceSufficiency, stripPromptInjectionClauses, type EvidenceSufficiencyStatus } from './evidence-sufficiency-gate';
+import { resolveConversationQuestion } from './copilot-conversation-reference';
 import { validateGeneratedOutput, type OutputValidationResult } from './output-claim-validator';
 import { containsUnverifiedPolicyClaim, safeEvidenceExcerpt, sanitizeUntrustedExcerpt } from './safe-evidence-excerpt';
 import { getCopilotPhrasing, type CopilotPhrasingTemplate, type CopilotProfileFamily } from './copilot-phrasing';
@@ -165,6 +166,7 @@ export class AiSalesCopilotService {
     ) throw new AiSalesCopilotError('CONVERSATION_NOT_FOUND', 404);
 
     const utterances: NormalizedUtterance[] = context.messages
+      .filter(msg => msg.conversationId === conversationId && (msg.pageId === null || msg.pageId === pageId))
       .filter((msg) => typeof msg.utterance === 'string' && msg.utterance.trim().length > 0)
       .map((msg) => ({ speaker: normalizeSpeaker(msg.speaker), text: msg.utterance!.trim(), receiptId: msg.receiptId ?? null, observedAt: msg.observedAt ?? null }));
 
@@ -250,7 +252,7 @@ export class AiSalesCopilotService {
     const customerCount = utterances.filter((u) => u.speaker === 'customer').length;
     const staffCount = utterances.filter((u) => u.speaker === 'staff').length;
     const unknownCount = utterances.length - customerCount - staffCount;
-    const latestCustomer = [...utterances].reverse().find((u) => u.speaker === 'customer') ?? null;
+    const [latestCustomer = null, priorCustomer] = utterances.filter(u => u.speaker === 'customer').reverse();
     const inquiryText = latestCustomer && stripPromptInjectionClauses(latestCustomer.text);
     const latestCustomerInquiry = inquiryText ? sanitizeUntrustedExcerpt(inquiryText, 240) : null;
     // Tier 1: Perception (strip adversarial injection clauses before signal/objection extraction)
@@ -273,14 +275,17 @@ export class AiSalesCopilotService {
     });
     const nextBestAction = this.recommendNextBestAction(utterances, latestCustomer, extractedNeeds, objections, input.hasOverdueWork, phrasing);
     // Tier 3: Real-KB Grounded Reply Draft & Handoff Brief through Hybrid Ranker + §21 Evidence Gate + §12 Output Validator
-    const terms = latestCustomer?.text.slice(0, 500).match(/[\p{L}\p{N}]{2,32}/gu)?.slice(0, 32).join(' ').slice(0, 256).trim();
+    const knowledgeQuestion = latestCustomer && (input.mode === 'CONVERSATION_ANALYSIS'
+      ? resolveConversationQuestion(latestCustomer.text, priorCustomer?.text)
+      : latestCustomer.text);
+    const terms = knowledgeQuestion?.slice(0, 500).match(/[\p{L}\p{N}]{2,32}/gu)?.slice(0, 32).join(' ').slice(0, 256).trim();
     let draftStatus: CopilotDraftStatus = 'INSUFFICIENT_CONTEXT';
     let sufficiencyStatus: EvidenceSufficiencyStatus = 'INSUFFICIENT_EVIDENCE';
     let replyDraft: string | null = null;
     let sources: readonly CopilotSourceCitation[] = Object.freeze([]);
     let outputValidation: OutputValidationResult | undefined;
     let deterministicValidated = false;
-    if (latestCustomer && terms && !input.truncated) {
+    if (knowledgeQuestion && terms && !input.truncated) {
       try {
         const nowMs = this.clock().getTime();
         const searchResult = await this.knowledge.search(actor, {
@@ -293,14 +298,14 @@ export class AiSalesCopilotService {
           return { ...hit, approvalStatus: extra.approvalStatus, status: extra.status, effectiveUntil: extra.effectiveUntil ?? null };
         });
         const hybrid = rankHybridKnowledgeHits({
-          query: latestCustomer.text,
+          query: knowledgeQuestion,
           candidates: rawCandidates,
           expectedSynthetic: this.syntheticWorkspace,
           nowMs,
           limit: 3,
         });
         const gate = evaluateEvidenceSufficiency({
-          rawQuery: latestCustomer.text,
+          rawQuery: knowledgeQuestion,
           candidates: hybrid.hits.length > 0 ? hybrid.hits.map((h) => h.candidate) : rawCandidates,
           expectedSynthetic: this.syntheticWorkspace,
           nowMs,
@@ -315,13 +320,13 @@ export class AiSalesCopilotService {
         const matched = sufficiencyStatus === 'SUFFICIENT_APPROVED' ? gate.accepted : [];
         sources = Object.freeze(matched.map((hit) => ({
           documentId: hit.documentId, revisionNumber: hit.revisionNumber, title: hit.title,
-          excerpt: safeEvidenceExcerpt(hit.title, hit.snippet, latestCustomer.text, 400), href: `/v1/knowledge/documents/${encodeURIComponent(hit.documentId)}`,
+          excerpt: safeEvidenceExcerpt(hit.title, hit.snippet, knowledgeQuestion, 400), href: `/v1/knowledge/documents/${encodeURIComponent(hit.documentId)}`,
         })).filter(source => source.excerpt));
         if (sources.length > 0) {
           const candidateDraft = phrasing.draftIntro +
             sources.map((src, idx) => `[${idx + 1}] ${src.title}: ${src.excerpt}`).join('\n\n') +
             phrasing.draftOutro;
-          const detCheck = validateGeneratedOutput({ outputText: [candidateDraft, summary].join('\n'), sources, userQuery: latestCustomer.text });
+          const detCheck = validateGeneratedOutput({ outputText: [candidateDraft, summary].join('\n'), sources, userQuery: knowledgeQuestion });
           outputValidation = detCheck;
           if (detCheck.passed) {
             deterministicValidated = true;
