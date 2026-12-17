@@ -10,6 +10,7 @@ import { createHash } from 'node:crypto';
 import { execSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { createInteractiveFixtureServer } from './pdx-interaction-fixtures.mjs';
+import { captureNativeTabZoom } from './pdx-native-tab-zoom.mjs';
 import { writePortableVisionHub } from './pdx-vision-hub-builder.mjs';
 
 const frontendDir = path.resolve(import.meta.dirname, '..');
@@ -229,7 +230,7 @@ async function run() {
       screenshots: ['interactions/J6-01-mobile-ai-workspace__390x844.png', 'interactions/J6-02-mobile-ai-threads-open__390x844.png'],
     });
 
-    // --- Journey 7: Narrow reflow + CSS zoom simulation. Native browser zoom needs a headed/manual pass.
+    // --- Journey 7: Reduced effective viewport and native browser zoom are measured separately.
     const measureKpiClipping = () => {
       const grid = document.querySelector('[data-testid="server-kpi-grid"]');
       if (!grid) return -1;
@@ -246,17 +247,16 @@ async function run() {
     await zPage.screenshot({ path: path.join(stepsDir, 'J7-01-reflow-200pct-overview__683x384.png') });
     await zCtx.close();
 
-    const realZoomCtx = await browser.newContext({ viewport: { width: 1366, height: 768 }, deviceScaleFactor: 2, locale: 'vi-VN' });
-    const realZoomPage = await realZoomCtx.newPage();
-    await realZoomPage.goto(baseUrl + '#/', { waitUntil: 'networkidle' });
-    await realZoomPage.evaluate(() => { document.documentElement.style.zoom = '2'; });
-    await realZoomPage.waitForTimeout(250);
-    const realZoomOk = await realZoomPage.evaluate(() => document.documentElement.scrollWidth <= Math.ceil(document.documentElement.clientWidth * 2) + 4);
-    const kpiClippedAtZoom200 = await realZoomPage.evaluate(measureKpiClipping);
-    await realZoomPage.screenshot({ path: path.join(stepsDir, 'J7-02-real-zoom-200pct__1366x768.png') });
-    await realZoomCtx.close();
-
-    results.push({ id: 'J-A11Y-REFLOW', title: 'Narrow Reflow + CSS Zoom Simulation + Keyboard Focus + DOM A11y Audit', passed: false, status: 'PARTIAL', residual: 'Native browser zoom was not verified by this headless harness. The second capture is a CSS zoom simulation and requires a headed/manual retest.', a11yAudit: { ...a11yAudit, keyboardFocusable, cssZoomSimulationOk: realZoomOk, reflowOverviewOk, kpiClippedAtReflow, kpiClippedAtZoom200, nativeBrowserZoomVerified: false }, screenshots: ['interactions/J7-01-reflow-200pct-overview__683x384.png', 'interactions/J7-02-real-zoom-200pct__1366x768.png'] });
+    const nativeCapture = 'interactions/J7-02-native-tab-zoom-200pct.png';
+    const nativeZoom = await captureNativeTabZoom(chromium, baseUrl + '#/', path.join(outRoot, nativeCapture), measureKpiClipping);
+    const accessibility = { ...a11yAudit, keyboardFocusable, reflowOverviewOk, kpiClippedAtReflow, nativeZoom };
+    results.push({
+      id: 'J-A11Y-REFLOW', title: 'Native Chromium tab zoom at 200%, narrow reflow and keyboard focus',
+      passed: nativeZoom.passed && reflowOverviewOk && kpiClippedAtReflow === 0 && keyboardFocusable &&
+        a11yAudit.unnamedButtons === 0 && a11yAudit.positiveTabIndex === 0 && a11yAudit.hasMain && a11yAudit.hasSkipLink,
+      a11yAudit: accessibility,
+      screenshots: ['interactions/J7-01-reflow-200pct-overview__683x384.png', nativeCapture],
+    });
 
     const captureChecksums = {};
     for (const j of results) {
@@ -271,7 +271,7 @@ async function run() {
         totalJourneys: results.length,
         passedJourneys: results.filter((r) => r.passed).length,
         consoleErrors,
-        a11yAudit: { ...a11yAudit, keyboardFocusable, realZoomOk, reflowOverviewOk, kpiClippedAtReflow, kpiClippedAtZoom200 },
+        a11yAudit: accessibility,
       },
       captureChecksums,
       video: 'videos/pdx-interactions-walkthrough.webm',
@@ -279,7 +279,7 @@ async function run() {
       journeys: results,
     };
     const { linkIntegrity } = writePortableVisionHub(outRoot, manifest);
-    console.log(`[PDX INTERACTIONS] sha=${envBinding.candidateSha.slice(0, 8)} passed=${manifest.summary.passedJourneys}/${manifest.summary.totalJourneys} consoleErrors=${consoleErrors.length} links=${linkIntegrity.checkedCount} brokenLinks=${linkIntegrity.brokenLinks.length} absLinks=${linkIntegrity.absoluteLinks.length} kpiClip=(${kpiClippedAtReflow},${kpiClippedAtZoom200}) a11y=${JSON.stringify(a11yAudit)}`);
+    console.log(`[PDX INTERACTIONS] sha=${envBinding.candidateSha.slice(0, 8)} passed=${manifest.summary.passedJourneys}/${manifest.summary.totalJourneys} consoleErrors=${consoleErrors.length} links=${linkIntegrity.checkedCount} brokenLinks=${linkIntegrity.brokenLinks.length} absLinks=${linkIntegrity.absoluteLinks.length} kpiClip=(${kpiClippedAtReflow},${nativeZoom.clippedKpis}) a11y=${JSON.stringify(a11yAudit)}`);
     if (manifest.summary.passedJourneys !== manifest.summary.totalJourneys || consoleErrors.length > 0 || !linkIntegrity.passed) {
       process.exitCode = 1;
     }
