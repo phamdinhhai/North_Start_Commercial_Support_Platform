@@ -350,8 +350,13 @@ export class AiSalesCopilotService {
     }
 
     const confirmed = extractedNeeds.filter((n) => n.value !== null).map((n) => `${n.field}: ${n.value} (${n.evidenceTier})`).join('; ');
-    let finalSummary = summary;
-    let handoffBrief = `[Bàn giao tham khảo — I-03 Draft-Only] ${summary} Tín hiệu nhu cầu: ${confirmed || 'Chưa đủ dữ liệu (UNKNOWN)'}. Băn khoăn: ${objections.length > 0 ? objections.map((o) => o.kind).join(', ') : 'Chưa ghi nhận'}. Đề xuất tiếp theo: ${nextBestAction.label} (${nextBestAction.actionCode}). Nguồn tri thức trích dẫn: ${sources.length}.`;
+    const safeSummary = sufficiencyStatus === 'POLICY_VIOLATION'
+      ? (input.mode === 'LEAD_ANALYSIS'
+        ? `Hồ sơ Lead "${input.leadDisplayName ?? 'Chưa rõ'}" (trạng thái ${input.leadStatus ?? 'UNKNOWN'}) có ${utterances.length} bản ghi ngữ cảnh (${customerCount} khách hàng, ${staffCount} tư vấn viên). Yêu cầu chứa chỉ dẫn không hợp lệ đã bị chặn theo chính sách an toàn.`
+        : `Hội thoại gồm ${utterances.length} tin nhắn (${customerCount} khách hàng, ${staffCount} tư vấn viên${unknownCount > 0 ? `, ${unknownCount} chưa rõ vai trò` : ''}). Yêu cầu chứa chỉ dẫn không hợp lệ đã bị chặn theo chính sách an toàn.`)
+      : summary;
+    let finalSummary = safeSummary;
+    let handoffBrief = `[Bàn giao tham khảo — I-03 Draft-Only] ${safeSummary} Tín hiệu nhu cầu: ${confirmed || 'Chưa đủ dữ liệu (UNKNOWN)'}. Băn khoăn: ${objections.length > 0 ? objections.map((o) => o.kind).join(', ') : 'Chưa ghi nhận'}. Đề xuất tiếp theo: ${nextBestAction.label} (${nextBestAction.actionCode}). Nguồn tri thức trích dẫn: ${sources.length}.`;
     let generationMode: CopilotGenerationMode = 'DETERMINISTIC_RULES';
     let modelTelemetry: ModelUsageTelemetry | null = null;
     let modelFallbackCode: string | null = null;

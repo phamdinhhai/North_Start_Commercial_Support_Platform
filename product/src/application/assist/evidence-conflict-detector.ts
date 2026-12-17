@@ -81,6 +81,10 @@ function extractAmounts(text: string): readonly string[] {
     const unit = rawUnit === 'dong' || rawUnit === 'vnđ' ? 'vnd' : rawUnit;
     if (norm !== null) out.add(`${unit}:${norm}`);
   }
+  for (const m of text.matchAll(/(?:^|[^\w$])\$\s*(\d+(?:[.,]\d+)*)/g)) {
+    const norm = normalizeCurrencyNumber(m[1]);
+    if (norm !== null) out.add(`usd:${norm}`);
+  }
   for (const m of text.matchAll(/\b(\d{1,3}(?:[.,]\d{3})+|\d{4,})\s*(?:đ|d)\b/giu)) {
     const norm = normalizeCurrencyNumber(m[1]);
     if (norm !== null) out.add(`vnd:${norm}`);

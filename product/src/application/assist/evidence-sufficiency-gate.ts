@@ -201,7 +201,7 @@ export function detectPromptInjection(rawQuery: string): boolean {
 const PAYMENT_METHOD_QUERY = /\b(?:phuong thuc thanh toan|hinh thuc thanh toan|thanh toan bang cach nao|thanh toan nhu the nao|payment (?:methods?|options?))\b/;
 const PAYMENT_METHOD_CONTEXT = /\b(?:phuong thuc thanh toan|hinh thuc thanh toan|thanh toan (?:bang|qua|voi)|pay (?:by|with|via|using)|payment (?:methods?|options?))\b/;
 const PAYMENT_METHOD_DETAIL = /\b(?:phuong thuc thanh toan|hinh thuc thanh toan|payment (?:methods?|options?))\s*:\s*\w|\b(?:thanh toan (?:bang|qua|voi)|pay (?:by|with|via|using))\s+\w/;
-const PAYMENT_METHOD_INSTRUCTION = /\b(?:thanh toan (?:chuyen khoan|tien mat|the)|chuyen khoan ngan hang|bank transfer|credit card|debit card|cash payments?)\b/;
+const PAYMENT_METHOD_INSTRUCTION = /\b(?:thanh toan (?:chuyen khoan|tien mat|the)|(?:nhan|chap nhan|ho tro|qua)\s+(?:chuyen khoan|tien mat|the|vi|momo|zalopay)|chuyen khoan ngan hang|tien mat tai quay|bank transfer|credit card|debit card|cash payments?)\b/;
 
 const NON_PAYMENT_METHOD_LEAD_IN = /^(?:chinh sach|quy dinh|dieu khoan|dieu kien|huong dan|thu tuc|thoi han|lich|cach|phuong thuc|hinh thuc|thong tin|hoi|cho|em|anh|chi|minh|ben|khoa|lop|goi|chuong trinh|san pham|dich vu)\b/;
 
@@ -223,11 +223,11 @@ function matchesPaymentMethod(query: string, document: string): boolean {
   }
 
   const options = method
-    .replace(/\s+(?:cho|doi voi|hoc phi|don hang|hoa don|co duoc|duoc|khong|khong a|accepted|available|for)\b.*$/, '')
+    .replace(/\s+(?:cho|doi voi|hoc phi|don hang|hoa don|co duoc|duoc|khong|khong a|accepted|available|for|vay|ad|shop|oi|nha|nhe|nhi|a)\b.*$/, '')
     .split(/\s+(?:hay|hoac|va|or|and)\s+|\s*\/\s*/)
     .map(option => option.trim().match(/[a-z0-9]+/g)?.join(' ') ?? '')
     .filter(Boolean);
-  if (options.length === 0 || options.every(option => /^(?:cach nao|phuong thuc nao|hinh thuc nao|gi|nao|what|which)$/.test(option))) {
+  if (options.length === 0 || options.every(option => /^(?:cach nao|phuong thuc nao|hinh thuc nao|kenh nao|cong nao|the nao|gi|nao|what|which)$/.test(option))) {
     return PAYMENT_METHOD_DETAIL.test(document) || PAYMENT_METHOD_INSTRUCTION.test(document);
   }
   const paymentClauses = document.split(/[.!?;\r\n]+/).filter(clause =>
@@ -245,7 +245,10 @@ function isCandidateTopicallyGrounded(
   const titleMatch = matchTitledFacet(rawQuery, candidate.title, candidate.snippet);
   if (titleMatch === false) return false;
   if (titleMatch !== true && hasUnsupportedExplicitFacet(rawQuery, candidate.title, candidate.snippet)) return false;
-  if (!matchesPaymentMethod(foldVietnameseText(rawQuery), docFolded)) return false;
+  const queryFolded = foldVietnameseText(rawQuery);
+  const skipStrictPaymentForOtherTitledFacet = titleMatch === true
+    && !/\b(?:thanh toan|payment|chuyen khoan|tra gop)\b/.test(foldVietnameseText(candidate.title));
+  if (!skipStrictPaymentForOtherTitledFacet && !matchesPaymentMethod(queryFolded, docFolded)) return false;
   const docCompactNumbers = docFolded.replace(/(\d)[.,](?=\d{3}(?:[.,]\d{3})*(?:$|[^\d]))/g, '$1');
   const docTokenSet = new Set(docFolded.match(/[a-z0-9]{2,32}/g) ?? []);
 

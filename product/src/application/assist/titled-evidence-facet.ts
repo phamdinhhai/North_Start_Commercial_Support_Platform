@@ -33,13 +33,13 @@ const scopedPrices: readonly ScopedPriceFacet[] = [
 ];
 
 const facets: readonly Facet[] = [
-  { query: /\b((?<!hoan )hoc phi|gia|gia ban|bao phi|(?<!mien |hoan )phi|bao nhieu tien|may tien|cost|price|pricing|fee|one time fee|tuition|how much)\b/, source: priceTopic, bodySource: priceBody, isPrice: true },
+  { query: /\b((?<!hoan )hoc phi|gia|gia ban|bao phi|(?<!mien |hoan |hoan hoc )phi|bao nhieu tien|may tien|cost|price|pricing|fee|one time fee|tuition|how much)\b/, source: priceTopic, bodySource: priceBody, isPrice: true },
   { query: /\b(hoc bu|makeup class)\b/, source: /\b(hoc bu|makeup class)\b/, bodySource: /\b(hoc bu|makeup class|buoi bu)\b/ },
   { query: /\b(doi lich|reschedule)\b/, source: /\b(doi lich|reschedule)\b/, bodySource: /\b(doi lich|reschedule|chuyen lich)\b/ },
   { query: /\b(khai giang|kg|start date)\b/, source: /\b(khai giang|start date)\b/, bodySource: /\b(khai giang|start date|mo lop)\b/ },
   { query: /\b(bao luu|deferral)\b/, source: /\b(bao luu|deferral)\b/ },
   { query: /\b(doi lop|chuyen lop)\b/, source: /\b(doi lop|chuyen lop)\b/ },
-  { query: /\b(hoc thu|trial)\b/, source: /\b(hoc thu|dung thu|trial)\b/ },
+  { query: /\b(hoc thu|dung thu|trial)\b/, source: /\b(hoc thu|dung thu|trial)\b/ },
   { query: /\b(si so|may nguoi|class size)\b/, source: /\b(si so|class size)\b/, bodySource: /\b(si so|class size|hoc vien|quy mo)\b/ },
   { query: /\b(mock|mo phong)\b/, source: /\b(mo phong|mock)\b/, bodySource: /\b(mo phong|mock|thi thu)\b/ },
   { query: /\b(thu may|lop toi|lich hoc|schedule)\b/, source: /\b(lich|schedule)\b/, bodySource: /\b(lich|schedule|thu hai|thu ba|thu tu|thu nam|thu sau|thu bay|chu nhat|buoi toi|ca toi|khung gio)\b/ },
@@ -60,7 +60,7 @@ const facets: readonly Facet[] = [
   { query: /\b(ghi am|thu am|call recording)\b/, source: /\b(ghi am|thu am|call recording)\b/ },
   { query: /\b(hoc trong bao lau|thoi luong|duration)\b/, source: /\b(giai doan|thoi luong|duration)\b/, bodySource: /\b(giai doan|thoi luong|duration|tuan|thang|buoi|lo trinh)\b/ },
   { query: /\b(hoan tien|hoan hoc phi|hoan phi|refund)\b/, source: /\b(hoan tien|hoan hoc phi|hoan phi|refund)\b/, bodySource: /\b(hoan tien|hoan hoc phi|hoan phi|hoan tra|hoan lai|duoc hoan|hoan \d+|refund)\b/ },
-  { query: /\b(hoa don|vat|invoice)\b/, source: /\b(hoa don|vat|invoice)\b/ },
+  { query: /\b((?<!may in )hoa don|vat|invoice)\b/, source: /\b(hoa don|vat|invoice)\b/ },
   { query: /\b(chiet khau|dai ly|nha phan phoi|reseller|distributor)\b/, source: /\b(chiet khau|dai ly|nha phan phoi|phan phoi|reseller|distributor)\b/ },
   { query: /\b(ky tuc xa|ktx|noi tru|cho o|dormitory|housing)\b/, source: /\b(ky tuc xa|ktx|noi tru|cho o|dormitory|housing)\b/ },
   { query: /\b(hoc bong|scholarship)\b/, source: /\b(hoc bong|scholarship)\b/ },
@@ -125,6 +125,8 @@ export function matchTitledFacet(rawQuery: string, rawTitle: string, rawSnippet?
   if (NON_POLICY_NOTE_TOPIC.test(topic)) return false;
 
   const request = queryPhrase.replace(matchedEntityPhrase, ' ');
+  const explicitFacets = activeExplicitFacets(request);
+  const nonPriceFacets = explicitFacets.filter(facet => !facet.isPrice);
   const scopedPrice = scopedPrices.find(facet => facet.query.test(request));
   if (scopedPrice) {
     if (priceTopic.test(topic)) {
@@ -132,13 +134,13 @@ export function matchTitledFacet(rawQuery: string, rawTitle: string, rawSnippet?
       if (scopedPrices.some(other => other !== scopedPrice && other.source.test(topic))) return false;
       return rawSnippet !== undefined ? scopedPrice.bodySource.test(fold(`${rawTitle} ${rawSnippet}`)) : false;
     }
+    if (nonPriceFacets.some(facet => facet.source.test(topic))) return true;
     return facets.some(facet => facet.source.test(topic)) ? false : undefined;
   }
 
   const cleanTopic = stripTopicVersionSuffix(topic);
   if (cleanTopic.split(' ').length >= 2 && request.includes(` ${cleanTopic} `)) return true;
 
-  const explicitFacets = activeExplicitFacets(request);
   if (explicitFacets.length === 0) return undefined;
   if (explicitFacets.some(facet => facet.source.test(topic))) return true;
   // Reject only when the title explicitly scopes itself to a different known facet;
@@ -157,11 +159,14 @@ export function hasUnsupportedExplicitFacet(rawQuery: string, rawTitle: string, 
     else if (request.includes(` ${coreEntity} `)) request = request.replace(` ${coreEntity} `, ' ');
   }
   const docFolded = fold(`${rawTitle} ${rawSnippet}`);
-  const scopedPrice = scopedPrices.find(facet => facet.query.test(request));
-  if (scopedPrice && !scopedPrice.bodySource.test(docFolded)) return true;
-
   const explicitFacets = activeExplicitFacets(request);
-  if (explicitFacets.length === 0) return false;
   const docWords = ` ${words(`${rawTitle} ${rawSnippet}`)} `;
+  const scopedPrice = scopedPrices.find(facet => facet.query.test(request));
+  if (scopedPrice && !scopedPrice.bodySource.test(docFolded)) {
+    const nonPriceFacets = explicitFacets.filter(facet => !facet.isPrice);
+    if (!nonPriceFacets.some(facet => (facet.bodySource ?? facet.source).test(docWords))) return true;
+  }
+
+  if (explicitFacets.length === 0) return false;
   return !explicitFacets.some(facet => (facet.bodySource ?? facet.source).test(docWords));
 }
