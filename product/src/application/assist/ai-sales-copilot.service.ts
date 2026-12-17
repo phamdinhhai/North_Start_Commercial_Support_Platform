@@ -477,27 +477,16 @@ export class AiSalesCopilotService {
     const lastMs = last?.observedAt ? Date.parse(last.observedAt) : Number.NaN;
     const unansweredMin = last?.speaker === 'customer' && !Number.isNaN(lastMs) ? (this.clock().getTime() - lastMs) / 60_000 : 0;
     if (hasOverdueWork || unansweredMin >= UNANSWERED_SLA_MINUTES) {
-      return {
-        actionCode: 'ESCALATE_UNANSWERED_SLA', label: 'Ưu tiên xử lý cảnh báo SLA chưa phản hồi',
-        rationale: hasOverdueWork ? 'Hồ sơ có công việc nội bộ quá hạn cần xử lý ngay để tránh đứt gãy tư vấn.'
-          : `Tin nhắn gần nhất của khách hàng chưa được phản hồi trong hơn ${UNANSWERED_SLA_MINUTES} phút.`,
-      };
+      return { actionCode: 'ESCALATE_UNANSWERED_SLA', label: 'Ưu tiên xử lý cảnh báo SLA chưa phản hồi', rationale: hasOverdueWork ? 'Hồ sơ có công việc nội bộ quá hạn cần xử lý ngay để tránh đứt gãy tư vấn.' : `Tin nhắn gần nhất của khách hàng chưa được phản hồi trong hơn ${UNANSWERED_SLA_MINUTES} phút.` };
     }
     const corpus = utterances.filter((u) => u.speaker === 'customer').map((u) => u.text).join(' ');
-    if (/đặt\s*cọc|đóng\s*cọc|giữ\s*chỗ|chuyển\s*khoản|đăng\s*ký\s*(ngay|luôn|học)|deposit|enroll/iu.test(corpus)) {
-      return { actionCode: 'FOLLOW_UP_DEPOSIT', label: phrasing.depositLabel, rationale: phrasing.depositRationale };
-    }
-    if (objections.some((o) => o.kind === 'tuition' || o.kind === 'schedule') || /học\s*phí|lịch\s*khai\s*giảng|lịch\s*học|trả\s*góp|tuition|schedule|price|fee|báo\s*giá/iu.test(corpus)) {
-      return { actionCode: 'SEND_TUITION_AND_SCHEDULE', label: phrasing.pricingScheduleLabel, rationale: phrasing.pricingScheduleRationale };
-    }
+    if (/đặt\s*cọc|đóng\s*cọc|giữ\s*chỗ|chuyển\s*khoản|đăng\s*ký\s*(ngay|luôn|học)|deposit|enroll/iu.test(corpus)) return { actionCode: 'FOLLOW_UP_DEPOSIT', label: phrasing.depositLabel, rationale: phrasing.depositRationale };
+    if (objections.some((o) => o.kind === 'tuition' || o.kind === 'schedule') || /học\s*phí|lịch\s*khai\s*giảng|lịch\s*học|trả\s*góp|tuition|schedule|price|fee|báo\s*giá/iu.test(corpus)) return { actionCode: 'SEND_TUITION_AND_SCHEDULE', label: phrasing.pricingScheduleLabel, rationale: phrasing.pricingScheduleRationale };
     const course = needs.find((n) => n.field === 'courseInterest')?.value;
     const level = needs.find((n) => n.field === 'levelSignal')?.value;
     const goal = needs.find((n) => n.field === 'goalSignal')?.value;
     if (/test\s*đầu\s*vào|kiểm\s*tra\s*trình\s*độ|xếp\s*lớp|placement/iu.test(corpus) || ((course || goal) && (!level || level === 'Beginner / Mất gốc'))) {
-      return {
-        actionCode: 'BOOK_LEVEL_TEST', label: phrasing.assessmentLabel,
-        rationale: latestCustomer ? phrasing.assessmentRationaleWithInquiry : phrasing.assessmentRationaleFallback,
-      };
+      return { actionCode: 'BOOK_LEVEL_TEST', label: phrasing.assessmentLabel, rationale: latestCustomer ? phrasing.assessmentRationaleWithInquiry : phrasing.assessmentRationaleFallback };
     }
     return { actionCode: 'CLARIFY_NEEDS', label: phrasing.clarifyLabel, rationale: phrasing.clarifyRationale };
   }
