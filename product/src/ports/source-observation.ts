@@ -111,9 +111,64 @@ export interface SourceEvidence {
 }
 export interface SourceEvidencePageOptions { readonly limit?: number; readonly cursor?: string }
 export interface SourceEvidencePage { readonly items: readonly SourceEvidence[]; readonly nextCursor: string | null }
-export interface SourceConversationMessage { readonly messageId: string | null; readonly conversationId: string; readonly pageId: string | null; readonly observedAt: string; readonly utterance: string | null; readonly speaker: string; readonly receiptId: string; readonly verification: 'UNVERIFIED'; readonly completeness: 'UNKNOWN' }
+export interface SourceConversationAttachment {
+  readonly id: string | null;
+  readonly kind: 'image' | 'video' | 'audio' | 'file' | 'sticker' | 'template' | 'unknown';
+  readonly url: string | null;
+  readonly previewUrl: string | null;
+  readonly mimeType: string | null;
+  readonly fileName: string | null;
+  readonly sizeBytes: number | null;
+  readonly width: number | null;
+  readonly height: number | null;
+  readonly stickerId: string | null;
+  readonly assetState: 'reference_only' | 'unavailable' | 'expired' | 'unsupported';
+}
+export interface SourceConversationReferral {
+  readonly adId: string | null;
+  readonly postId: string | null;
+  readonly source: string | null;
+  readonly ref: string | null;
+  readonly ctwaClid: string | null;
+}
+export interface SourceConversationMessage {
+  readonly messageId: string | null;
+  readonly conversationId: string;
+  readonly pageId: string | null;
+  readonly observedAt: string;
+  readonly ingestedAt?: string;
+  readonly timeSource?: 'source_occurred_at' | 'ingested_at';
+  readonly utterance: string | null;
+  readonly speaker: string;
+  readonly receiptId: string;
+  readonly contentType?: 'text' | 'attachment' | 'mixed' | 'sticker' | 'deleted' | 'empty';
+  readonly attachments?: readonly SourceConversationAttachment[];
+  readonly hadHtml?: boolean;
+  readonly verification: 'UNVERIFIED';
+  readonly completeness: 'UNKNOWN';
+}
 export interface SourceConversationLead { readonly leadId: string; readonly displayName: string; readonly status: string }
-export interface SourceConversation { readonly canonicalId: string; readonly conversationId: string; readonly connectionId: string; readonly pageId: string | null; readonly provider: SourceProvider | null; readonly messages: readonly SourceConversationMessage[]; readonly associatedLeads?: readonly SourceConversationLead[]; readonly associationState?: 'known' | 'none' | 'partial'; readonly messageHistoryLimit?: number; readonly messageHistoryTruncated?: boolean; readonly completeness: 'UNKNOWN'; readonly verification: 'UNVERIFIED' }
+export interface SourceConversation {
+  readonly canonicalId: string;
+  readonly conversationId: string;
+  readonly connectionId: string;
+  readonly pageId: string | null;
+  readonly provider: SourceProvider | null;
+  readonly displayName?: string | null;
+  readonly channel?: string | null;
+  readonly tags?: readonly string[];
+  readonly customerAvatarUrl?: string | null;
+  readonly referral?: SourceConversationReferral | null;
+  readonly lastActivityAt?: string | null;
+  readonly historicalLeadAmplificationCount?: number;
+  readonly messages: readonly SourceConversationMessage[];
+  readonly associatedLeads?: readonly SourceConversationLead[];
+  readonly associationState?: 'known' | 'none' | 'partial';
+  readonly messageHistoryLimit?: number;
+  readonly messageHistoryTruncated?: boolean;
+  readonly completeness: 'UNKNOWN';
+  readonly verification: 'UNVERIFIED';
+}
 export interface SourceConversationPage { readonly items: readonly SourceConversation[]; readonly nextCursor: string | null }
 export type PancakeInboxConnector = 'pancake-page-token-api' | 'pancake-remote-mcp';
 export interface SourceConversationQuery extends SourceEvidencePageOptions {

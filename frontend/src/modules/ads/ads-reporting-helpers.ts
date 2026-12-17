@@ -22,11 +22,13 @@ export interface AdsReportingRow {
   readonly accountTimezone: string;
   readonly currency: string;
   readonly units: string;
+  readonly queryShape?: string;
   readonly revision?: number;
   readonly observedAt?: string;
   readonly freshness?: 'current' | 'unknown';
   readonly completeness?: 'complete' | 'partial' | 'unknown';
   readonly dimensions: { readonly campaignName?: string; readonly entityLevel?: string };
+  readonly provenance?: { readonly campaignName?: string; readonly campaignStatus?: string; readonly objective?: string; readonly campaignType?: string };
   readonly latestMetrics: {
     readonly impressions?: string | number | null;
     readonly clicks?: string | number | null;
@@ -34,6 +36,36 @@ export interface AdsReportingRow {
     readonly cost_micros?: string | number | null;
     readonly spend?: string | number | null;
   };
+}
+
+export interface AdsBucketScope {
+  readonly provider: ReportingProvider;
+  readonly currency: string;
+  readonly timezone: string;
+  readonly units: string;
+  readonly queryShape?: string;
+  readonly level?: string;
+}
+
+export interface AggregatedCampaignDisplayRow {
+  readonly key: string;
+  readonly provider: ReportingProvider;
+  readonly nativeResourceId: string;
+  readonly campaignName: string | null;
+  readonly campaignStatus: string | null;
+  readonly objective: string | null;
+  readonly currency: string;
+  readonly accountTimezone: string;
+  readonly units: string;
+  readonly periodStart: string;
+  readonly periodEnd: string;
+  readonly dayCount: number;
+  readonly observationCount: number;
+  readonly impressions: number | null;
+  readonly clicks: number | null;
+  readonly spend: number | null;
+  readonly ctrPercent: number | null;
+  readonly completeness: 'complete' | 'partial' | 'unknown';
 }
 
 export interface CurrencySpendTotal {
@@ -129,7 +161,7 @@ export function filterReportingRows(
     if (accountId && resolveRowAccountKey(row) !== accountId) return false;
     if (!needle) return true;
     const haystack = [
-      row.dimensions.campaignName ?? '',
+      resolveCampaignDisplayName(row) ?? '',
       row.dimensions.entityLevel ?? '',
       row.nativeResourceId,
       row.advertiserScope ?? '',
@@ -221,6 +253,99 @@ function escapeCsvCell(raw: string | number | null | undefined): string {
   return /[",\r\n]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
 }
 
+export function resolveCampaignDisplayName(row: AdsReportingRow): string | null {
+  const fromDim = row.dimensions?.campaignName?.trim();
+  if (fromDim) return fromDim;
+  const fromProv = row.provenance?.campaignName?.trim();
+  return fromProv || null;
+}
+
+/**
+ * ADS-01: Filters reporting rows to the exact active metric bucket scope so KPI cards,
+ * trend chart, and table never mix currencies/providers/timezones/units.
+ */
+export function filterRowsForBucket(
+  rows: readonly AdsReportingRow[],
+  bucket: AdsBucketScope | null | undefined,
+): readonly AdsReportingRow[] {
+  if (!bucket) return rows;
+  return rows.filter((row) => {
+    if (row.provider !== bucket.provider) return false;
+    if (row.currency !== bucket.currency) return false;
+    if (row.accountTimezone !== bucket.timezone) return false;
+    if (row.units !== bucket.units) return false;
+    if (bucket.queryShape && row.queryShape && row.queryShape !== bucket.queryShape) return false;
+    return true;
+  });
+}
+
+/**
+ * ADS-02: Aggregates daily Ads observations into 1 canonical row per campaign within compatible
+ * scope, deduplicating revised days by latest `observedAt` and computing weighted CTR.
+ */
+export function aggregateRowsByCampaign(rows: readonly AdsReportingRow[]): readonly AggregatedCampaignDisplayRow[] {
+  const groups = new Map<string, AdsReportingRow[]>();
+  for (const row of rows) {
+    const key = `${row.provider}|${row.currency}|${row.accountTimezone}|${row.units}|${row.nativeResourceId}`;
+    const list = groups.get(key);
+    if (list) list.push(row);
+    else groups.set(key, [row]);
+  }
+  const out: AggregatedCampaignDisplayRow[] = [];
+  for (const [key, list] of groups.entries()) {
+    const sample = list[0]!;
+    const latestByPeriod = new Map<string, AdsReportingRow>();
+    for (const row of list) {
+      const pKey = `${row.periodStart}|${row.periodEnd}`;
+      const existing = latestByPeriod.get(pKey);
+      if (!existing || (row.observedAt ?? '') >= (existing.observedAt ?? '')) latestByPeriod.set(pKey, row);
+    }
+    const deduped = [...latestByPeriod.values()].sort((a, b) => a.periodStart.localeCompare(b.periodStart));
+    let impressions: number | null = null;
+    let clicks: number | null = null;
+    let spend: number | null = null;
+    let campaignName: string | null = null;
+    let campaignStatus: string | null = null;
+    let objective: string | null = null;
+    let completeness: 'complete' | 'partial' | 'unknown' = 'unknown';
+
+    for (const r of deduped) {
+      campaignName = campaignName ?? resolveCampaignDisplayName(r);
+      campaignStatus = campaignStatus ?? r.provenance?.campaignStatus?.trim() ?? null;
+      objective = objective ?? r.provenance?.objective?.trim() ?? null;
+      const imp = parseMetricNumber(r.latestMetrics.impressions);
+      const clk = parseMetricNumber(r.latestMetrics.clicks);
+      const sp = resolveRowSpendAmount(r);
+      if (imp !== null) impressions = (impressions ?? 0) + imp;
+      if (clk !== null) clicks = (clicks ?? 0) + clk;
+      if (sp !== null) spend = (spend ?? 0) + sp;
+      if (r.completeness === 'partial') completeness = 'partial';
+    }
+    const ctrPercent = impressions !== null && impressions > 0 && clicks !== null ? (clicks / impressions) * 100 : null;
+    out.push({
+      key,
+      provider: sample.provider,
+      nativeResourceId: sample.nativeResourceId,
+      campaignName,
+      campaignStatus,
+      objective,
+      currency: sample.currency,
+      accountTimezone: sample.accountTimezone,
+      units: sample.units,
+      periodStart: deduped[0]!.periodStart,
+      periodEnd: deduped[deduped.length - 1]!.periodEnd,
+      dayCount: deduped.length,
+      observationCount: list.length,
+      impressions,
+      clicks,
+      spend,
+      ctrPercent,
+      completeness,
+    });
+  }
+  return out.sort((a, b) => (b.spend ?? -1) - (a.spend ?? -1) || a.nativeResourceId.localeCompare(b.nativeResourceId));
+}
+
 export function buildAdsReportingCsv(rows: readonly AdsReportingRow[]): string {
   const headers = [
     'Provider', 'AccountScope', 'NativeResourceId', 'CampaignName', 'EntityLevel',
@@ -237,7 +362,7 @@ export function buildAdsReportingCsv(rows: readonly AdsReportingRow[]): string {
       row.provider,
       row.advertiserScope ?? '',
       row.nativeResourceId,
-      row.dimensions.campaignName ?? '',
+      resolveCampaignDisplayName(row) ?? '',
       row.dimensions.entityLevel ?? '',
       row.periodStart,
       row.periodEnd,

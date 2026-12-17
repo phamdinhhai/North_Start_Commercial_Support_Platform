@@ -2,6 +2,16 @@ import { createHash } from 'node:crypto';
 import type { ProviderExecutionMode } from '../../ports/runtime-policy';
 import type { SourceObservation } from '../../ports/source-observation';
 import type { ScopedPilotResourceBounds } from './provider-scoped-activation';
+import {
+  classifyPancakeContentType,
+  describePancakeAttachmentFallback,
+  extractPancakeAttachments,
+  extractPancakeConversationMetadata,
+  sanitizePancakeHtmlContent,
+  type PancakeConversationReferral,
+  type PancakeMessageAttachment,
+  type PancakeMessageContentType,
+} from './pancake-content-sanitizer';
 
 const DEFAULT_LIVE_BASE_URL = 'https://pages.fm';
 const ALLOWED_LIVE_ORIGINS = new Set(['https://pages.fm', 'https://pos.pages.fm', 'https://api.pancake.vn']);
@@ -62,6 +72,14 @@ export interface NormalizedPancakeMessage {
   readonly speaker: 'customer' | 'staff' | 'unknown';
   readonly occurredAt: string | null;
   readonly displayName: string;
+  readonly contentType?: PancakeMessageContentType;
+  readonly attachments?: readonly PancakeMessageAttachment[];
+  readonly hadHtml?: boolean;
+  readonly channel?: string | null;
+  readonly tags?: readonly string[];
+  readonly customerAvatarUrl?: string | null;
+  readonly referral?: PancakeConversationReferral | null;
+  readonly replyToMessageId?: string | null;
 }
 
 export const PANCAKE_PAGE_CAPABILITIES: readonly string[] = Object.freeze([
@@ -153,20 +171,44 @@ export function normalizeConversationMessages(
   pageId: string,
   displayName: string,
   convUpdatedAt: unknown,
+  rawConversation?: Record<string, unknown>,
 ): NormalizedPancakeMessage[] {
   const normalized: NormalizedPancakeMessage[] = [];
+  const baseConvMeta = rawConversation ? extractPancakeConversationMetadata(rawConversation) : null;
   for (const rawMsg of rawMsgs) {
     if (!isRecord(rawMsg)) continue;
     const msgId = extractSafeId(rawMsg.id ?? rawMsg.message_id);
     if (!msgId) continue;
+    const rawText = rawMsg.message ?? rawMsg.original_message ?? rawMsg.snippet;
+    const sanitized = sanitizePancakeHtmlContent(rawText, MAX_UTTERANCE_LENGTH);
+    const attachments = extractPancakeAttachments(rawMsg);
+    const isRemoved = rawMsg.is_removed === true || rawMsg.is_deleted === true;
+    const contentType = classifyPancakeContentType(sanitized.text, attachments, isRemoved);
+    const utterance = sanitized.text || (attachments.length > 0 ? describePancakeAttachmentFallback(attachments) : '');
+    const msgMeta = rawConversation
+      ? extractPancakeConversationMetadata(rawConversation, rawMsg)
+      : extractPancakeConversationMetadata({}, rawMsg);
+    const replyToMessageId = extractSafeId(
+      rawMsg.parent_id ??
+        rawMsg.reply_to ??
+        (isRecord(rawMsg.replied_message) ? rawMsg.replied_message.id : undefined),
+    );
     normalized.push({
       messageId: msgId,
       conversationId: convId,
       pageId,
-      utterance: extractUtterance(rawMsg.message ?? rawMsg.original_message ?? rawMsg.snippet),
+      utterance,
       speaker: extractSpeaker(rawMsg, pageId),
       occurredAt: normalizeTimestamp(rawMsg.inserted_at ?? rawMsg.updated_at ?? convUpdatedAt),
       displayName,
+      contentType,
+      ...(attachments.length > 0 ? { attachments } : {}),
+      ...(sanitized.hadHtml ? { hadHtml: true } : {}),
+      ...(msgMeta.channel ?? baseConvMeta?.channel ? { channel: msgMeta.channel ?? baseConvMeta?.channel } : {}),
+      ...(baseConvMeta && baseConvMeta.tags.length > 0 ? { tags: baseConvMeta.tags } : {}),
+      ...(baseConvMeta?.customerAvatarUrl ? { customerAvatarUrl: baseConvMeta.customerAvatarUrl } : {}),
+      ...(msgMeta.referral ?? baseConvMeta?.referral ? { referral: msgMeta.referral ?? baseConvMeta?.referral } : {}),
+      ...(replyToMessageId ? { replyToMessageId } : {}),
     });
   }
   return normalized;
@@ -204,7 +246,7 @@ export function sanitizeText(value: string, maxLen: number): string {
 }
 
 export function extractUtterance(value: unknown): string {
-  return typeof value === 'string' ? value.replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/g, '').slice(0, MAX_UTTERANCE_LENGTH) : '';
+  return sanitizePancakeHtmlContent(value, MAX_UTTERANCE_LENGTH).text;
 }
 
 function extractSpeaker(msg: Record<string, unknown>, pageId: string): 'customer' | 'staff' | 'unknown' {
@@ -327,6 +369,14 @@ export function buildPancakeSourceObservation(input: {
         executionMode,
         conversationId: msg.conversationId,
         messageId: msg.messageId,
+        ...(msg.contentType ? { contentType: msg.contentType } : {}),
+        ...(msg.attachments && msg.attachments.length > 0 ? { attachments: msg.attachments } : {}),
+        ...(msg.hadHtml ? { hadHtml: true } : {}),
+        ...(msg.channel ? { channel: msg.channel } : {}),
+        ...(msg.tags && msg.tags.length > 0 ? { tags: msg.tags } : {}),
+        ...(msg.customerAvatarUrl ? { customerAvatarUrl: msg.customerAvatarUrl } : {}),
+        ...(msg.referral ? { referral: msg.referral } : {}),
+        ...(msg.replyToMessageId ? { replyToMessageId: msg.replyToMessageId } : {}),
       },
     },
   };

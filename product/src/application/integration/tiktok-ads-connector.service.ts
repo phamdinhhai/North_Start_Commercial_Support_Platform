@@ -19,9 +19,8 @@ import {
 import {
   buildSyncLeaseOwner, DEFAULT_CHECKPOINT_LEASE_TTL_MS, isCheckpointLeaseConflict, normalizeLookbackDays,
 } from './connector-checkpoint-window';
-import {
-  isTikTokAuthErrorCode, isTikTokRateLimitErrorCode, splitIsoDateRangeIntoChunks, TIKTOK_REPORT_METRICS,
-} from './ads-protocol-helpers';
+import { isTikTokAuthErrorCode, isTikTokRateLimitErrorCode, splitIsoDateRangeIntoChunks, TIKTOK_REPORT_METRICS } from './ads-protocol-helpers';
+import { enrichTikTokReportRowsWithCampaigns, indexTikTokCampaignMetadata, tiktokRowsNeedCampaignMetadata } from './tiktok-campaign-enrichment';
 import { AesGcmCredentialBroker, deriveCustodyKeyFromEnv } from './aes-gcm-credential-broker';
 import { resolveScopedConnectorExecutionMode, type ScopedPilotReadOperation } from './provider-scoped-activation';
 
@@ -269,9 +268,12 @@ export class TikTokAdsConnectorService {
           inc.reportingSinceDate, inc.reportingUntilDate,
         );
         const hasReportRows = report.rows.length > 0;
-        const rows = hasReportRows
-          ? report.rows
-          : (await this.fetchCampaignList(baseUrl, connection.pageId, lease.bundle.accessToken, limit)).slice(0, limit);
+        let rows: unknown[] = report.rows;
+        if (hasReportRows && tiktokRowsNeedCampaignMetadata(report.rows)) {
+          try { rows = enrichTikTokReportRowsWithCampaigns(report.rows, indexTikTokCampaignMetadata(await this.fetchCampaignList(baseUrl, connection.pageId, lease.bundle.accessToken, Math.max(limit, 100)))); } catch { /* non-fatal enrichment */ }
+        } else if (!hasReportRows) {
+          rows = (await this.fetchCampaignList(baseUrl, connection.pageId, lease.bundle.accessToken, limit)).slice(0, limit);
+        }
         const queryShape = hasReportRows ? 'tiktok_ads.oauth.report_integrated.daily' : 'tiktok_ads.oauth.campaigns';
         const persistence = await this.destinationBridge.persistBatch({
           workspaceId: actor.workspaceId, connectionId: connection.id, connectorId: TIKTOK_ADS_CONNECTOR_ID,

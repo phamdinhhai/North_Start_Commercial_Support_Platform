@@ -18,7 +18,7 @@ export const GOOGLE_ADS_REPORTING_SELECT_FIELDS =
   'campaign.id, campaign.name, campaign.status, segments.date, customer.currency_code, customer.time_zone, metrics.impressions, metrics.clicks, metrics.cost_micros, metrics.conversions, metrics.conversions_value';
 
 export const META_INSIGHTS_FIELDS =
-  'campaign_id,campaign_name,date_start,date_stop,account_currency,impressions,clicks,spend,reach,cpc,cpm,ctr,actions,action_values';
+  'campaign_id,campaign_name,adset_id,adset_name,ad_id,ad_name,date_start,date_stop,account_currency,impressions,clicks,inline_link_clicks,outbound_clicks,spend,reach,frequency,cpc,cpm,ctr,actions,action_values,video_play_actions';
 
 export const TIKTOK_REPORT_METRICS: readonly string[] = Object.freeze([
   'campaign_name',
@@ -26,10 +26,21 @@ export const TIKTOK_REPORT_METRICS: readonly string[] = Object.freeze([
   'impressions',
   'clicks',
   'spend',
+  'reach',
+  'frequency',
   'conversion',
+  'cost_per_conversion',
+  'total_complete_payment_value',
   'cpc',
   'cpm',
   'ctr',
+  'video_play_actions',
+  'video_watched_2s',
+  'video_watched_6s',
+  'video_views_p100',
+  'likes',
+  'comments',
+  'shares',
 ]);
 
 /** TikTok auth/reauth codes (excludes 40100 & 40133 which are retryable rate-limit codes). */

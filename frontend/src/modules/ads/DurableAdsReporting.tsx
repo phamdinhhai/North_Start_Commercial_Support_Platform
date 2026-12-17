@@ -7,8 +7,11 @@ import { StatusChip } from '@/design-system/components';
 import { AiIntelligenceBanner, DataCoveragePanel, SparkLineChart, type CoverageItem } from '@/design-system/pdx-primitives';
 import { northStart, useSession } from '@/providers/north-start';
 import {
+  aggregateRowsByCampaign,
   buildAdsReportingCsv,
   computeRowCtr,
+  filterRowsForBucket,
+  resolveCampaignDisplayName,
   resolveRowSpendAmount,
   formatCurrencyAmount,
   formatIntegerMetric,
@@ -115,9 +118,12 @@ function ReportingRequest({
   const visibleRows = state?.status === 'ready' ? state.rows : [];
   const serverSummary = state?.status === 'ready' ? state.serverSummary : undefined;
   const [bucketIndex, setBucketIndex] = useState(0);
+  const [tableView, setTableView] = useState<'campaign' | 'daily'>('campaign');
   const buckets = serverSummary?.buckets ?? [];
   const safeBucketIndex = Math.min(bucketIndex, Math.max(0, buckets.length - 1));
   const bucket = buckets[safeBucketIndex];
+  const scopedRows = useMemo(() => filterRowsForBucket(visibleRows, bucket), [visibleRows, bucket]);
+  const aggregatedCampaigns = useMemo(() => aggregateRowsByCampaign(scopedRows), [scopedRows]);
   const daily = useMemo(() => (serverSummary?.dailyBuckets ?? [])
     .filter(d => bucket && d.provider === bucket.provider && d.currency === bucket.currency &&
       d.units === bucket.units && d.timezone === bucket.timezone && d.queryShape === bucket.queryShape &&
@@ -263,23 +269,33 @@ function ReportingRequest({
                   </span>
                   <span data-testid="ads-reporting-scope" className="text-xs text-muted-foreground">
                     {serverSummary?.scope === 'full'
-                      ? `Tổng hợp ${serverSummary.totalRows ?? state.rows.length} bản ghi đã lưu (đối soát nguồn: UNKNOWN).`
-                      : `Hiển thị ${visibleRows.length}/${state.rows.length} bản ghi đã tải.${state.nextCursor ? ' Còn bản ghi chưa tải.' : ''}`}
+                      ? `Phạm vi hiện tại: ${aggregatedCampaigns.length} chiến dịch / ${scopedRows.length} bản ghi đã tải (tổng ${serverSummary.totalRows ?? state.rows.length} bản ghi, đối soát nguồn: UNKNOWN).`
+                      : `Hiển thị ${aggregatedCampaigns.length} chiến dịch (${scopedRows.length}/${state.rows.length} bản ghi đã tải).${state.nextCursor ? ' Còn bản ghi chưa tải.' : ''}`}
                   </span>
                 </div>
               </div>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                className="h-8 text-xs"
-                disabled={visibleRows.length === 0 || exportStatus === 'loading'}
-                onClick={exportCsv}
-                data-testid="ads-export-csv-btn"
-              >
-                <Download className="mr-1.5 size-3.5" aria-hidden="true" />
-                {exportStatus === 'loading' ? 'Đang xuất…' : 'Xuất toàn phạm vi (CSV)'}
-              </Button>
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="inline-flex rounded-lg border border-border bg-muted/30 p-0.5 text-xs" role="group" aria-label="Chế độ xem bảng chiến dịch">
+                  <button type="button" onClick={() => setTableView('campaign')} aria-pressed={tableView === 'campaign'} data-testid="ads-view-campaign-btn" className={`rounded-md px-2.5 py-1 font-medium ${tableView === 'campaign' ? 'bg-white text-[#2457D6] shadow-xs' : 'text-muted-foreground hover:text-foreground'}`}>
+                    Theo chiến dịch ({aggregatedCampaigns.length})
+                  </button>
+                  <button type="button" onClick={() => setTableView('daily')} aria-pressed={tableView === 'daily'} data-testid="ads-view-daily-btn" className={`rounded-md px-2.5 py-1 font-medium ${tableView === 'daily' ? 'bg-white text-[#2457D6] shadow-xs' : 'text-muted-foreground hover:text-foreground'}`}>
+                    Theo ngày ({scopedRows.length})
+                  </button>
+                </div>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="h-8 text-xs"
+                  disabled={scopedRows.length === 0 || exportStatus === 'loading'}
+                  onClick={exportCsv}
+                  data-testid="ads-export-csv-btn"
+                >
+                  <Download className="mr-1.5 size-3.5" aria-hidden="true" />
+                  {exportStatus === 'loading' ? 'Đang xuất…' : 'Xuất toàn phạm vi (CSV)'}
+                </Button>
+              </div>
             </div>
 
             {exportStatus === 'failed' && <p role="alert">Xuất chưa hoàn tất. Hãy thử lại.</p>}
@@ -293,56 +309,72 @@ function ReportingRequest({
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border/70">
-                  {visibleRows.map(row => {
-                    const ctr = computeRowCtr(row);
-                    const amount = resolveRowSpendAmount(row);
-                    const rawSpend = typeof row.latestMetrics.spend === 'string' && row.latestMetrics.spend.trim() ? row.latestMetrics.spend.trim() : null;
-                    const spendDisplay = rawSpend ?? (amount === null ? missing : formatCurrencyAmount(amount, row.currency));
-                    const coverage = row.completeness === 'complete' ? 'Ghi nhận đầy đủ (chưa đối soát)' : row.completeness === 'partial' ? 'Một phần' : 'Chưa xác định';
-                    return (
-                      <tr key={row.id} className="hover:bg-muted/20">
-                        <td className="px-2.5 py-2">
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            <span className="font-medium text-[#17233B]">
-                              {row.dimensions.campaignName ?? missing}
+                  {tableView === 'campaign'
+                    ? aggregatedCampaigns.map(c => (
+                        <tr key={c.key} className="hover:bg-muted/20" data-testid="ads-campaign-summary-row">
+                          <td className="px-2.5 py-2">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span className="font-medium text-[#17233B]">{c.campaignName ?? 'Tên chiến dịch chưa đồng bộ'}</span>
+                              {c.campaignStatus && <span className="rounded border border-border bg-muted/50 px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground">{c.campaignStatus}</span>}
+                            </div>
+                            <p className="text-[11px] text-muted-foreground">{c.nativeResourceId}</p>
+                            <p className="text-[10px] font-mono text-muted-foreground">{c.currency} / {c.units} · {c.dayCount} ngày ({c.observationCount} bản ghi)</p>
+                          </td>
+                          <td className="whitespace-nowrap px-2.5 py-2 text-xs">
+                            <span className="inline-flex items-center gap-1.5 font-medium text-foreground">
+                              <PlatformLogo platform={c.provider} size="sm" />
+                              <span>{reportingProviders[c.provider] ?? c.provider}</span>
                             </span>
-                            {typeof row.revision === 'number' && row.revision > 0 && (
-                              <span className="rounded border border-teal-200 bg-teal-50 px-1.5 py-0.5 font-mono text-[10px] text-teal-800">
-                                Rev {row.revision}
+                          </td>
+                          <td className="whitespace-nowrap px-2.5 py-2 text-xs text-muted-foreground">
+                            <div>{c.periodStart} – {c.periodEnd}</div>
+                            <div className="text-[10px] font-mono">{c.accountTimezone}</div>
+                          </td>
+                          <td className="px-2.5 py-2 font-mono text-xs tabular-nums">{c.impressions !== null ? formatIntegerMetric(c.impressions) : missing}</td>
+                          <td className="px-2.5 py-2 font-mono text-xs tabular-nums">{c.clicks !== null ? formatIntegerMetric(c.clicks) : missing}</td>
+                          <td className="px-2.5 py-2 font-mono text-xs tabular-nums text-muted-foreground">{c.ctrPercent !== null ? `${c.ctrPercent.toFixed(2)}%` : missing}</td>
+                          <td className="px-2.5 py-2 font-mono text-xs font-semibold tabular-nums text-[#17233B]">{c.spend !== null ? formatCurrencyAmount(c.spend, c.currency) : missing}</td>
+                          <td className="px-2.5 py-2"><StatusChip label={c.completeness === 'partial' ? 'Một phần' : 'Chưa xác định'} tone="warning" dot={false} /></td>
+                        </tr>
+                      ))
+                    : scopedRows.map(row => {
+                        const ctr = computeRowCtr(row);
+                        const amount = resolveRowSpendAmount(row);
+                        const rawSpend = typeof row.latestMetrics.spend === 'string' && row.latestMetrics.spend.trim() ? row.latestMetrics.spend.trim() : null;
+                        const spendDisplay = rawSpend ?? (amount === null ? missing : formatCurrencyAmount(amount, row.currency));
+                        const coverage = row.completeness === 'complete' ? 'Ghi nhận đầy đủ (chưa đối soát)' : row.completeness === 'partial' ? 'Một phần' : 'Chưa xác định';
+                        return (
+                          <tr key={row.id} className="hover:bg-muted/20" data-testid="ads-daily-observation-row">
+                            <td className="px-2.5 py-2">
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <span className="font-medium text-[#17233B]">{resolveCampaignDisplayName(row) ?? 'Tên chiến dịch chưa đồng bộ'}</span>
+                                {typeof row.revision === 'number' && row.revision > 0 && (
+                                  <span className="rounded border border-teal-200 bg-teal-50 px-1.5 py-0.5 font-mono text-[10px] text-teal-800">Rev {row.revision}</span>
+                                )}
+                              </div>
+                              <p className="text-[11px] text-muted-foreground">{row.nativeResourceId}</p>
+                              <p className="text-[10px] font-mono text-muted-foreground">{row.currency} / {row.units}</p>
+                            </td>
+                            <td className="whitespace-nowrap px-2.5 py-2 text-xs">
+                              <span className="inline-flex items-center gap-1.5 font-medium text-foreground">
+                                <PlatformLogo platform={row.provider} size="sm" />
+                                <span>{reportingProviders[row.provider] ?? row.provider}</span>
                               </span>
-                            )}
-                          </div>
-                          <p className="text-[11px] text-muted-foreground">{row.nativeResourceId}</p>
-                          <p className="text-[10px] font-mono text-muted-foreground">{row.currency} / {row.units}</p>
-                        </td>
-                        <td className="whitespace-nowrap px-2.5 py-2 text-xs">
-                          <span className="inline-flex items-center gap-1.5 font-medium text-foreground">
-                            <PlatformLogo platform={row.provider} size="sm" />
-                            <span>{reportingProviders[row.provider] ?? row.provider}</span>
-                          </span>
-                        </td>
-                        <td className="whitespace-nowrap px-2.5 py-2 text-xs text-muted-foreground">
-                          <div>{row.periodStart} – {row.periodEnd}</div>
-                          <div className="text-[10px] font-mono">{row.accountTimezone}</div>
-                        </td>
-                        <td className="px-2.5 py-2 font-mono text-xs tabular-nums">
-                          {typeof row.latestMetrics.impressions === 'number' ? formatIntegerMetric(row.latestMetrics.impressions) : (row.latestMetrics.impressions ?? missing)}
-                        </td>
-                        <td className="px-2.5 py-2 font-mono text-xs tabular-nums">
-                          {typeof row.latestMetrics.clicks === 'number' ? formatIntegerMetric(row.latestMetrics.clicks) : (row.latestMetrics.clicks ?? missing)}
-                        </td>
-                        <td className="px-2.5 py-2 font-mono text-xs tabular-nums text-muted-foreground">
-                          {ctr !== null ? `${ctr.toFixed(2)}%` : missing}
-                        </td>
-                        <td className="px-2.5 py-2 font-mono text-xs font-semibold tabular-nums text-[#17233B]">
-                          <span title={String(row.latestMetrics.spend ?? row.latestMetrics.costMicros ?? row.latestMetrics.cost_micros ?? missing)}>{spendDisplay}</span>
-                        </td>
-                        <td className="px-2.5 py-2">
-                          <StatusChip label={coverage} tone="warning" dot={false} />
-                        </td>
-                      </tr>
-                    );
-                  })}
+                            </td>
+                            <td className="whitespace-nowrap px-2.5 py-2 text-xs text-muted-foreground">
+                              <div>{row.periodStart} – {row.periodEnd}</div>
+                              <div className="text-[10px] font-mono">{row.accountTimezone}</div>
+                            </td>
+                            <td className="px-2.5 py-2 font-mono text-xs tabular-nums">{typeof row.latestMetrics.impressions === 'number' ? formatIntegerMetric(row.latestMetrics.impressions) : (row.latestMetrics.impressions ?? missing)}</td>
+                            <td className="px-2.5 py-2 font-mono text-xs tabular-nums">{typeof row.latestMetrics.clicks === 'number' ? formatIntegerMetric(row.latestMetrics.clicks) : (row.latestMetrics.clicks ?? missing)}</td>
+                            <td className="px-2.5 py-2 font-mono text-xs tabular-nums text-muted-foreground">{ctr !== null ? `${ctr.toFixed(2)}%` : missing}</td>
+                            <td className="px-2.5 py-2 font-mono text-xs font-semibold tabular-nums text-[#17233B]">
+                              <span title={String(row.latestMetrics.spend ?? row.latestMetrics.costMicros ?? row.latestMetrics.cost_micros ?? missing)}>{spendDisplay}</span>
+                            </td>
+                            <td className="px-2.5 py-2"><StatusChip label={coverage} tone="warning" dot={false} /></td>
+                          </tr>
+                        );
+                      })}
                 </tbody>
               </table>
             </div>

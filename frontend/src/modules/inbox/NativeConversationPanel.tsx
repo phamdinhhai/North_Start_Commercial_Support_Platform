@@ -16,22 +16,16 @@ import {
 } from './protected-conversation-context';
 import { InboxLeadIntakeDrawer } from './InboxLeadIntakeDrawer';
 import { InboxInternalNoteComposer } from './InboxInternalNoteComposer';
+import {
+  formatAttachmentBadge,
+  formatMessageTimestamp,
+  providerShortLabel,
+  resolveConversationDisplayTitle,
+  summarizeConversationLeads,
+} from './inbox-display-helpers';
 import { AiCopilotPanel } from '@/modules/assist/AiCopilotPanel';
 
 type QueueFilter = 'all' | 'unlinked';
-
-function providerShortLabel(provider?: string | null): string {
-  switch ((provider ?? '').toLowerCase()) {
-    case 'pancake':
-    case 'pancake_chat': return 'Pancake';
-    case 'meta-page':
-    case 'meta_lead_ads':
-    case 'meta_ads': return 'Meta Page';
-    case 'zalo-personal': return 'Zalo cá nhân';
-    case 'zalo-oa': return 'Zalo OA';
-    default: return provider || 'Nguồn ngoài';
-  }
-}
 
 export function NativeConversationPanel() {
   const { generation } = useSession();
@@ -193,9 +187,11 @@ export function NativeConversationPanel() {
   );
   const selectedItem = filteredItems.find(i => i.canonicalId === selectedCanonicalId) ?? null;
   const contextItem = contextData?.item ?? null;
+  const activeConv = contextItem ?? selectedItem;
   const displayMessages = contextError ? [] : (contextItem?.messages ?? selectedItem?.messages ?? []);
   const activeLeads = contextError ? [] : (contextItem?.associatedLeads ?? selectedItem?.associatedLeads ?? []);
-  const activeTitle = activeLeads[0]?.displayName || selectedItem?.conversationId || 'Chọn hội thoại';
+  const activeLeadSummary = summarizeConversationLeads(activeLeads);
+  const activeTitle = resolveConversationDisplayTitle(activeConv);
 
   return (
     <div className="space-y-3" data-testid="inbox-three-pane-workbench">
@@ -248,20 +244,8 @@ export function NativeConversationPanel() {
             />
           </div>
           <div className="mb-2.5 flex gap-3 border-b border-border text-xs">
-            <button
-              type="button"
-              onClick={() => setQueueFilter('all')}
-              className={`border-b-2 pb-1.5 font-medium ${queueFilter === 'all' ? 'border-[#2457D6] text-[#2457D6]' : 'border-transparent text-muted-foreground hover:text-foreground'}`}
-            >
-              Tất cả
-            </button>
-            <button
-              type="button"
-              onClick={() => setQueueFilter('unlinked')}
-              className={`border-b-2 pb-1.5 font-medium ${queueFilter === 'unlinked' ? 'border-[#2457D6] text-[#2457D6]' : 'border-transparent text-muted-foreground hover:text-foreground'}`}
-            >
-              Chưa gắn Lead
-            </button>
+            <button type="button" onClick={() => setQueueFilter('all')} className={`border-b-2 pb-1.5 font-medium ${queueFilter === 'all' ? 'border-[#2457D6] text-[#2457D6]' : 'border-transparent text-muted-foreground hover:text-foreground'}`}>Tất cả</button>
+            <button type="button" onClick={() => setQueueFilter('unlinked')} className={`border-b-2 pb-1.5 font-medium ${queueFilter === 'unlinked' ? 'border-[#2457D6] text-[#2457D6]' : 'border-transparent text-muted-foreground hover:text-foreground'}`}>Chưa gắn Lead</button>
           </div>
 
           {!filteredItems.length ? (
@@ -272,8 +256,10 @@ export function NativeConversationPanel() {
             <ul className="space-y-1.5 overflow-y-auto max-h-[540px]">
               {filteredItems.map(item => {
                 const isSelected = selectedItem?.canonicalId === item.canonicalId;
-                const leadName = item.associatedLeads?.[0]?.displayName || '';
-                const preview = item.messages?.[item.messages.length - 1]?.utterance || 'Chưa có nội dung trích đoạn';
+                const displayTitle = resolveConversationDisplayTitle(item);
+                const leadSummary = summarizeConversationLeads(item.associatedLeads);
+                const lastMsg = item.messages?.[item.messages.length - 1];
+                const preview = lastMsg?.utterance || (lastMsg?.attachments?.length ? formatAttachmentBadge(lastMsg.attachments[0]!) : 'Chưa có nội dung trích đoạn');
                 return (
                   <li key={item.canonicalId}>
                     <article
@@ -284,29 +270,29 @@ export function NativeConversationPanel() {
                       }`}
                     >
                       <button type="button" onClick={() => void openProtectedContext(item)} data-testid={`inspect-protected-context-${item.conversationId}`} aria-pressed={isSelected} className="w-full text-left">
-                        <h3 className="truncate text-xs font-semibold text-[#17233B]">{item.conversationId}</h3>
-                        {leadName && leadName !== item.conversationId && <p className="truncate text-[11px] font-medium text-[#2457D6]">{leadName}</p>}
+                        <h3 className="truncate text-xs font-semibold text-[#17233B]">{displayTitle}</h3>
+                        {displayTitle !== item.conversationId && <p className="truncate font-mono text-[10px] text-muted-foreground">{item.conversationId}</p>}
                         <p className="mt-0.5 line-clamp-1 text-xs text-muted-foreground">{preview}</p>
-                        <p className="mt-1 text-[11px] text-muted-foreground">{providerShortLabel(item.provider)} · {item.messages?.[item.messages.length - 1]?.observedAt?.slice(11, 16) || 'Đã đồng bộ'}</p>
+                        <p className="mt-1 text-[11px] text-muted-foreground">{providerShortLabel(item.provider)}{item.channel ? ` · ${item.channel}` : ''} · {lastMsg?.observedAt?.slice(11, 16) || 'Đã đồng bộ'}</p>
                         {item.messageHistoryTruncated && (
                           <p className="mt-1 text-[11px] font-medium text-amber-800">
                             Giới hạn {item.messageHistoryLimit ?? item.messages.length} tin gần nhất · completeness vẫn UNKNOWN
                           </p>
                         )}
                       </button>
-                      {(item.associatedLeads?.length ?? 0) > 0 && (
-                        <div className="mt-1.5 flex flex-wrap gap-1 border-t border-border/50 pt-1.5">
-                          {(item.associatedLeads ?? []).map(lead => (
-                            <Link
-                              key={lead.leadId}
-                              to={`/leads/${encodeURIComponent(lead.leadId)}/show`}
-                              data-testid={`conversation-lead-${lead.leadId}`}
-                              className="inline-flex items-center gap-1 rounded bg-white/80 px-1.5 py-0.5 text-[11px] font-medium text-[#2457D6] hover:underline"
-                            >
-                              <span className="truncate max-w-[140px]">{lead.displayName ?? lead.leadId}</span>
-                              <ExternalLink className="size-2.5 shrink-0" />
-                            </Link>
-                          ))}
+                      {leadSummary.primary && (
+                        <div className="mt-1.5 flex flex-wrap items-center gap-1 border-t border-border/50 pt-1.5">
+                          <Link
+                            to={`/leads/${encodeURIComponent(leadSummary.primary.leadId)}/show`}
+                            data-testid={`conversation-lead-${leadSummary.primary.leadId}`}
+                            className="inline-flex items-center gap-1 rounded bg-white/80 px-1.5 py-0.5 text-[11px] font-medium text-[#2457D6] hover:underline"
+                          >
+                            <span className="truncate max-w-[140px]">{leadSummary.primary.displayName ?? leadSummary.primary.leadId}</span>
+                            <ExternalLink className="size-2.5 shrink-0" />
+                          </Link>
+                          {leadSummary.additionalCount > 0 && (
+                            <span className="rounded bg-amber-50 px-1.5 py-0.5 text-[10px] font-medium text-amber-800">+{leadSummary.additionalCount} bản ghi lịch sử</span>
+                          )}
                         </div>
                       )}
                     </article>
@@ -362,9 +348,18 @@ export function NativeConversationPanel() {
                         return (
                           <div key={`${m.receiptId}-${i}`} className={`flex ${isOutboundSpeaker ? 'justify-end' : 'justify-start'}`}>
                             <div className={`max-w-[85%] rounded-xl px-3.5 py-2.5 text-xs leading-5 ${isOutboundSpeaker ? 'bg-[#EEF4FF] text-[#17233B]' : 'bg-muted/60 text-foreground'}`}>
-                              <p className="whitespace-pre-wrap break-words">{m.utterance ?? 'Bản ghi không có nội dung tin nhắn.'}</p>
+                              <p className="whitespace-pre-wrap break-words">{m.utterance || (m.attachments?.length ? formatAttachmentBadge(m.attachments[0]!) : 'Bản ghi không có nội dung tin nhắn.')}</p>
+                              {Array.isArray(m.attachments) && m.attachments.length > 0 && (
+                                <div className="mt-1.5 flex flex-wrap gap-1">
+                                  {m.attachments.map((att, ai) => (
+                                    <span key={att.id ?? ai} className="inline-flex items-center rounded border border-border/70 bg-white/70 px-1.5 py-0.5 text-[10px] font-medium text-foreground">
+                                      {formatAttachmentBadge(att)}
+                                    </span>
+                                  ))}
+                                </div>
+                              )}
                               <p className="mt-1 text-[10px] text-muted-foreground">
-                                {m.speaker} · {m.observedAt?.slice(11, 16) || m.observedAt} · {m.completeness}
+                                {m.speaker} · {formatMessageTimestamp(m)} · {m.completeness}
                               </p>
                             </div>
                           </div>
@@ -383,19 +378,9 @@ export function NativeConversationPanel() {
                 title="Mẫu câu gợi ý nhanh (tĩnh)"
                 actions={
                   <div className="flex flex-wrap gap-2">
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="outline"
-                      className="h-7 bg-white text-xs"
-                      onClick={() => setInternalDraft('Chào bạn, bạn vui lòng chia sẻ mục tiêu và khung giờ thuận tiện để mình xếp lịch tư vấn chi tiết nhé.')}
-                    >
-                      Đưa vào bản nháp nội bộ
-                    </Button>
+                    <Button type="button" size="sm" variant="outline" className="h-7 bg-white text-xs" onClick={() => setInternalDraft('Chào bạn, bạn vui lòng chia sẻ mục tiêu và khung giờ thuận tiện để mình xếp lịch tư vấn chi tiết nhé.')}>Đưa vào bản nháp nội bộ</Button>
                     {contextItem && (
-                      <Button type="button" size="sm" variant="outline" className="h-7 border-teal-300 bg-teal-50 text-xs text-teal-900" onClick={() => setDraftSavedNotice('Dùng khung Trợ lý AI hoặc tạo Lead bên phải để tạo đề xuất follow-up có kiểm toán.')}>
-                        Tạo đề xuất follow-up
-                      </Button>
+                      <Button type="button" size="sm" variant="outline" className="h-7 border-teal-300 bg-teal-50 text-xs text-teal-900" onClick={() => setDraftSavedNotice('Dùng khung Trợ lý AI hoặc tạo Lead bên phải để tạo đề xuất follow-up có kiểm toán.')}>Tạo đề xuất follow-up</Button>
                     )}
                   </div>
                 }
@@ -452,10 +437,12 @@ export function NativeConversationPanel() {
               </dl>
 
               <div data-testid="conversation-leads" className="space-y-1.5">
-                <p className="font-semibold text-muted-foreground">Lead liên kết ({activeLeads.length})</p>
-                {activeLeads.length > 0 ? (
+                <p className="font-semibold text-muted-foreground">
+                  Lead liên kết ({activeLeadSummary.all.length}){activeLeadSummary.additionalCount > 0 ? ` · ${activeLeadSummary.additionalCount} bản ghi lịch sử trùng` : ''}
+                </p>
+                {activeLeadSummary.all.length > 0 ? (
                   <div className="space-y-1.5">
-                    {activeLeads.map(lead => (
+                    {activeLeadSummary.all.slice(0, 5).map(lead => (
                       <Link
                         key={lead.leadId}
                         to={`/leads/${encodeURIComponent(lead.leadId)}/show`}

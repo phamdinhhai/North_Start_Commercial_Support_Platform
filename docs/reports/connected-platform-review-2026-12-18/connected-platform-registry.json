@@ -1,0 +1,391 @@
+{
+  "schemaVersion": "north-start-connected-platform-registry/v1",
+  "generatedAtUtc": "2026-12-17T17:25:00Z",
+  "timezone": "Asia/Ho_Chi_Minh",
+  "baselineAnchors": {
+    "commercialStableRuntimeSha": "b426fba4e8f5989462d49d9f51e4985c0748d284",
+    "commercialStableUrl": "http://127.0.0.1:3000/v1/app/",
+    "commercialStableMigrationHead": "070_copilot_thread_history",
+    "aiLabRuntimeUrl": "http://localhost:3100/v1/lab/runtime",
+    "startingDevHead": "7071e0d",
+    "operationalDbAuditedReadOnly": "postgres://127.0.0.1:55460/north_start_op"
+  },
+  "statusTaxonomy": [
+    "DOCUMENTED",
+    "IMPLEMENTED",
+    "OFFLINE_CONTRACT_VERIFIED",
+    "LIVE_READ_VERIFIED",
+    "BACKFILL_PARTIAL",
+    "BOUNDARY_EXHAUSTED",
+    "RECONCILED_COMPLETE_WITHIN_SCOPE",
+    "UNKNOWN",
+    "NOT_SUPPORTED",
+    "NOT_AUTHORIZED",
+    "SOURCE_UNAVAILABLE",
+    "TRUNCATED",
+    "STALE",
+    "PRODUCT_E2E_VERIFIED",
+    "WRITE_GATED"
+  ],
+  "PROVIDER_CAPABILITY_MATRIX": [
+    {
+      "capabilityId": "PAN-C01",
+      "provider": "pancake",
+      "surface": "pancake_chat",
+      "channels": ["facebook", "instagram", "tiktok_chat", "zalo_oa", "whatsapp", "line"],
+      "priority": "P0",
+      "businessObjective": "Account/Page discovery, explicit binding, native channel and permission inventory",
+      "officialDocUrl": "https://developer.pancake.biz/",
+      "endpointOrTool": "GET /pages (Public API v1) / official MCP",
+      "authType": "page_access_token / user_access_token",
+      "implementationPaths": ["product/src/application/integration/pancake-token-connector.service.ts", "product/src/application/integration/pancake-token-http.ts"],
+      "statuses": {
+        "documentation": "DOCUMENTED",
+        "implementation": "IMPLEMENTED",
+        "offlineVerification": "OFFLINE_CONTRACT_VERIFIED",
+        "liveVerification": "LIVE_READ_VERIFIED",
+        "dataCoverage": "RECONCILED_COMPLETE_WITHIN_SCOPE",
+        "productE2E": "PRODUCT_E2E_VERIFIED"
+      },
+      "gate": "OD-04 (read-only live activation gated; Commercial Stable disabled)"
+    },
+    {
+      "capabilityId": "PAN-C02",
+      "provider": "pancake",
+      "surface": "pancake_chat",
+      "channels": ["facebook", "instagram", "tiktok_chat", "zalo_oa"],
+      "priority": "P0",
+      "businessObjective": "Independent conversation directory with cursor pagination, display names, tags and state",
+      "officialDocUrl": "https://developer.pancake.biz/",
+      "endpointOrTool": "GET /pages/{page_id}/conversations (last_conversation_id cursor)",
+      "authType": "page_access_token",
+      "implementationPaths": ["product/src/application/integration/pancake-token-http.ts", "product/src/infra/source-integration/pg-source-integration.store.ts"],
+      "statuses": {
+        "documentation": "DOCUMENTED",
+        "implementation": "IMPLEMENTED",
+        "offlineVerification": "OFFLINE_CONTRACT_VERIFIED",
+        "liveVerification": "BACKFILL_PARTIAL",
+        "dataCoverage": "UNKNOWN",
+        "productE2E": "OFFLINE_CONTRACT_VERIFIED"
+      },
+      "knownGaps": ["PAN-04: Historical projection lacked displayName/channel/tags; upgraded in CP-M2"],
+      "gate": "OD-04 read-only"
+    },
+    {
+      "capabilityId": "PAN-C03",
+      "provider": "pancake",
+      "surface": "pancake_chat",
+      "channels": ["facebook", "instagram", "tiktok_chat", "zalo_oa"],
+      "priority": "P0",
+      "businessObjective": "Bounded historical message acquisition with source event timestamps and sanitized content",
+      "officialDocUrl": "https://developer.pancake.biz/",
+      "endpointOrTool": "GET /pages/{page_id}/conversations/{conversation_id}/messages (current_count paging)",
+      "authType": "page_access_token",
+      "implementationPaths": ["product/src/application/integration/pancake-token-normalize.ts", "product/src/application/integration/pancake-content-sanitizer.ts", "product/src/infra/source-integration/pg-source-integration.store.ts"],
+      "statuses": {
+        "documentation": "DOCUMENTED",
+        "implementation": "IMPLEMENTED",
+        "offlineVerification": "OFFLINE_CONTRACT_VERIFIED",
+        "liveVerification": "BACKFILL_PARTIAL",
+        "dataCoverage": "UNKNOWN",
+        "productE2E": "OFFLINE_CONTRACT_VERIFIED"
+      },
+      "knownGaps": ["PAN-01 (580/626 historical HTML envelopes), PAN-02 (462 message-seeded Leads across 60 convs), PAN-03 (created_at vs occurredAt) — forward fixes delivered in CP-M1/CP-M2; historical repair gated under OD-03"],
+      "gate": "OD-04 read-only; OD-03 for historical repair"
+    },
+    {
+      "capabilityId": "PAN-C04",
+      "provider": "pancake",
+      "surface": "pancake_chat",
+      "channels": ["facebook", "instagram", "tiktok_chat", "zalo_oa"],
+      "priority": "P0",
+      "businessObjective": "Customer profile directory (page_customers), PSID, phone/email where authorized, identity evidence",
+      "officialDocUrl": "https://developer.pancake.biz/",
+      "endpointOrTool": "GET /pages/{page_id}/page_customers",
+      "authType": "page_access_token",
+      "implementationPaths": ["product/src/application/integration/pancake-token-normalize.ts"],
+      "statuses": {
+        "documentation": "DOCUMENTED",
+        "implementation": "IMPLEMENTED",
+        "offlineVerification": "OFFLINE_CONTRACT_VERIFIED",
+        "liveVerification": "UNKNOWN",
+        "dataCoverage": "UNKNOWN",
+        "productE2E": "OFFLINE_CONTRACT_VERIFIED"
+      },
+      "gate": "OD-04 read-only + PII minimization scope"
+    },
+    {
+      "capabilityId": "PAN-C05",
+      "provider": "pancake",
+      "surface": "pancake_chat",
+      "channels": ["facebook", "instagram", "tiktok_chat", "zalo_oa"],
+      "priority": "P0",
+      "businessObjective": "Avatars and inbound media descriptors (image/video/audio/file/sticker) via Shared Media Asset Service",
+      "officialDocUrl": "https://developer.pancake.biz/",
+      "endpointOrTool": "GET /pages/{page_id}/avatar/{psid} + message attachments[]",
+      "authType": "page_access_token",
+      "implementationPaths": ["product/src/application/media/media-asset.service.ts", "product/src/application/integration/pancake-content-sanitizer.ts"],
+      "statuses": {
+        "documentation": "DOCUMENTED",
+        "implementation": "IMPLEMENTED",
+        "offlineVerification": "OFFLINE_CONTRACT_VERIFIED",
+        "liveVerification": "UNKNOWN",
+        "dataCoverage": "UNKNOWN",
+        "productE2E": "OFFLINE_CONTRACT_VERIFIED"
+      },
+      "knownGaps": ["PAN-05: Inbound media downloadability/URL expiry varies by channel and requires authorized live verification"],
+      "gate": "OD-04 read-only + media retention policy"
+    },
+    {
+      "capabilityId": "PAN-C06..C15",
+      "provider": "pancake",
+      "surface": "pancake_chat",
+      "channels": ["facebook", "instagram", "tiktok_chat", "zalo_oa"],
+      "priority": "P0/P1",
+      "businessObjective": "Tags, staff directory, conversation state, ad/post/referral context, notes, posts/comments, stats, webhooks, call logs",
+      "officialDocUrl": "https://developer.pancake.biz/",
+      "endpointOrTool": "GET /tags, /users, /posts, /statistics/*, /sip_call_logs, webhooks",
+      "authType": "page_access_token",
+      "implementationPaths": ["docs/reports/r4.13-pancake-deep-admission/functional-catalog.md", "product/src/application/integration/pancake-content-sanitizer.ts"],
+      "statuses": {
+        "documentation": "DOCUMENTED",
+        "implementation": "IMPLEMENTED",
+        "offlineVerification": "OFFLINE_CONTRACT_VERIFIED",
+        "liveVerification": "UNKNOWN",
+        "dataCoverage": "UNKNOWN",
+        "productE2E": "DOCUMENTED"
+      },
+      "gate": "OD-04 read-only; webhooks separately gated"
+    },
+    {
+      "capabilityId": "PAN-C16..C19",
+      "provider": "pancake",
+      "surface": "pancake_chat",
+      "channels": ["facebook", "instagram", "tiktok_chat", "zalo_oa"],
+      "priority": "P1/P2",
+      "businessObjective": "Outbound send/reply, media upload/send, tag/assign/read-state mutations, routing",
+      "officialDocUrl": "https://developer.pancake.biz/",
+      "endpointOrTool": "POST /messages, /upload_contents, /tags, /assign, /read",
+      "authType": "page_access_token",
+      "implementationPaths": ["docs/reports/r4.13.2-pancake-full-validation/official-send-message-contract.md"],
+      "statuses": {
+        "documentation": "DOCUMENTED",
+        "implementation": "WRITE_GATED",
+        "offlineVerification": "WRITE_GATED",
+        "liveVerification": "WRITE_GATED",
+        "dataCoverage": "NOT_AUTHORIZED",
+        "productE2E": "WRITE_GATED"
+      },
+      "gate": "EXPLICIT OUTBOUND WRITE AUTHORIZATION REQUIRED (GATED)"
+    },
+    {
+      "capabilityId": "PAN-C20",
+      "provider": "pancake",
+      "surface": "pancake_pos",
+      "channels": ["pos"],
+      "priority": "P2",
+      "businessObjective": "Independent POS surface for products, orders, inventory, payment evidence (separate token/scope from Chat)",
+      "officialDocUrl": "https://docs.pancake.biz/pancake/st-f12/st-p3?lang=vi",
+      "endpointOrTool": "POS REST /orders, /products (separate API key)",
+      "authType": "pos_api_key",
+      "implementationPaths": ["product/src/application/integration/pancake-pos-connector.service.ts", "product/src/application/integration/pancake-pos-destination.bridge.ts"],
+      "statuses": {
+        "documentation": "DOCUMENTED",
+        "implementation": "IMPLEMENTED",
+        "offlineVerification": "OFFLINE_CONTRACT_VERIFIED",
+        "liveVerification": "NOT_AUTHORIZED",
+        "dataCoverage": "UNKNOWN",
+        "productE2E": "OFFLINE_CONTRACT_VERIFIED"
+      },
+      "gate": "Separate POS surface & OD-07-W2/OD-08 for Finance/Fulfillment"
+    },
+    {
+      "capabilityId": "META-C01..C06",
+      "provider": "meta-ads",
+      "surface": "meta_marketing_api",
+      "channels": ["facebook", "instagram", "audience_network", "messenger"],
+      "priority": "P0",
+      "businessObjective": "Account discovery, independent Campaign/AdSet/Ad metadata, bounded paginated Insights with full campaign name enrichment",
+      "officialDocUrl": "https://developers.facebook.com/docs/marketing-api/insights/",
+      "endpointOrTool": "GET /{version}/{act_id}/campaigns, /adsets, /ads, /insights (paging.next)",
+      "authType": "system_user_token / oauth2",
+      "implementationPaths": ["product/src/application/integration/meta-system-user-connector.service.ts", "product/src/application/integration/ads-reporting-row-parser.ts", "product/src/application/ads/ads-metric-registry.ts"],
+      "statuses": {
+        "documentation": "DOCUMENTED",
+        "implementation": "IMPLEMENTED",
+        "offlineVerification": "OFFLINE_CONTRACT_VERIFIED",
+        "liveVerification": "BACKFILL_PARTIAL",
+        "dataCoverage": "TRUNCATED",
+        "productE2E": "OFFLINE_CONTRACT_VERIFIED"
+      },
+      "knownGaps": ["META-01 (bounded 20/100 sample without paging.next) & META-02 (38/38 historical rows missing campaignName) — remediated in CP-M3; re-sync requires OD-04"],
+      "gate": "OD-04 read-only"
+    },
+    {
+      "capabilityId": "META-C07..C10",
+      "provider": "meta-ads",
+      "surface": "meta_marketing_api",
+      "channels": ["facebook", "instagram"],
+      "priority": "P0/P1",
+      "businessObjective": "Creative metadata/assets, actions & action_values (messaging, lead, conversion, video), breakdowns & Page linkage",
+      "officialDocUrl": "https://developers.facebook.com/docs/marketing-apis/",
+      "endpointOrTool": "GET /{version}/{act_id}/adcreatives, /insights (actions, action_values, video_play_actions)",
+      "authType": "system_user_token / oauth2",
+      "implementationPaths": ["product/src/application/integration/ads-protocol-helpers.ts", "product/src/application/ads/ads-metric-registry.ts", "product/src/application/media/media-asset.service.ts"],
+      "statuses": {
+        "documentation": "DOCUMENTED",
+        "implementation": "IMPLEMENTED",
+        "offlineVerification": "OFFLINE_CONTRACT_VERIFIED",
+        "liveVerification": "UNKNOWN",
+        "dataCoverage": "UNKNOWN",
+        "productE2E": "OFFLINE_CONTRACT_VERIFIED"
+      },
+      "gate": "OD-04 read-only"
+    },
+    {
+      "capabilityId": "META-C11..C12",
+      "provider": "meta-ads",
+      "surface": "meta_lead_ads",
+      "channels": ["facebook", "instagram"],
+      "priority": "P0/P1",
+      "businessObjective": "Lead Form discovery, schema/revision, submission retrieval, idempotent CRM intake (distinct from Ads Insights)",
+      "officialDocUrl": "https://developers.facebook.com/docs/marketing-api/guides/lead-ads/retrieving/",
+      "endpointOrTool": "GET /{page_id}/leadgen_forms, /{form_id}/leads, leadgen webhook",
+      "authType": "page_leads_retrieval_permission",
+      "implementationPaths": ["product/src/application/integration/meta-lead-ads-connector.service.ts", "product/src/application/integration/lead-form-intake.service.ts"],
+      "statuses": {
+        "documentation": "DOCUMENTED",
+        "implementation": "IMPLEMENTED",
+        "offlineVerification": "OFFLINE_CONTRACT_VERIFIED",
+        "liveVerification": "NOT_AUTHORIZED",
+        "dataCoverage": "UNKNOWN",
+        "productE2E": "OFFLINE_CONTRACT_VERIFIED"
+      },
+      "gate": "Separate Page leads_retrieval permission + OD-04"
+    },
+    {
+      "capabilityId": "META-C15..C16",
+      "provider": "meta-ads",
+      "surface": "meta_marketing_api",
+      "channels": ["facebook", "instagram"],
+      "priority": "P2",
+      "businessObjective": "Campaign/AdSet/Ad mutations and Conversions API (CAPI) egress",
+      "officialDocUrl": "https://developers.facebook.com/docs/marketing-apis/",
+      "endpointOrTool": "POST /{id}, POST /{pixel_id}/events",
+      "authType": "ads_management",
+      "implementationPaths": [],
+      "statuses": {
+        "documentation": "DOCUMENTED",
+        "implementation": "WRITE_GATED",
+        "offlineVerification": "WRITE_GATED",
+        "liveVerification": "WRITE_GATED",
+        "dataCoverage": "NOT_AUTHORIZED",
+        "productE2E": "WRITE_GATED"
+      },
+      "gate": "EXPLICIT WRITE & DATA-EGRESS AUTHORIZATION REQUIRED (GATED)"
+    },
+    {
+      "capabilityId": "TIK-C01..C08",
+      "provider": "tiktok-ads",
+      "surface": "tiktok_marketing_api",
+      "channels": ["tiktok"],
+      "priority": "P0/P1",
+      "businessObjective": "Advertiser/Campaign/AdGroup/Ad metadata hierarchy, expanded reporting metrics (video 2s/6s/completion, engagement, conversions, value), Smart+/Spark preservation",
+      "officialDocUrl": "https://business-api.tiktok.com/portal/docs/api-reference/v1.3",
+      "endpointOrTool": "GET /open_api/v1.3/advertiser/info, /campaign/get, /adgroup/get, /ad/get, /report/integrated/get",
+      "authType": "oauth2_access_token",
+      "implementationPaths": ["product/src/adapters/tiktok-marketing/tiktok-marketing-connector.ts", "product/src/adapters/tiktok-marketing/tiktok-report-observation.ts", "product/src/application/integration/tiktok-ads-connector.service.ts", "product/src/application/ads/ads-metric-registry.ts"],
+      "statuses": {
+        "documentation": "DOCUMENTED",
+        "implementation": "IMPLEMENTED",
+        "offlineVerification": "OFFLINE_CONTRACT_VERIFIED",
+        "liveVerification": "BACKFILL_PARTIAL",
+        "dataCoverage": "UNKNOWN",
+        "productE2E": "OFFLINE_CONTRACT_VERIFIED"
+      },
+      "knownGaps": ["TIK-01 (only impressions/clicks/spend on historical 1,999 rows) & TIK-02 (1,999/1,999 missing campaignName) — remediated in CP-M3; re-sync requires OD-04"],
+      "gate": "OD-04 read-only"
+    },
+    {
+      "capabilityId": "TIK-C09..C14",
+      "provider": "tiktok-ads",
+      "surface": "tiktok_lead_gen_and_messaging",
+      "channels": ["tiktok"],
+      "priority": "P1/P2",
+      "businessObjective": "TikTok Instant Form Lead Generation (idempotent intake) and Business Messaging (separate scope from Ads)",
+      "officialDocUrl": "https://business-api.tiktok.com/portal/docs/api-reference/v1.3",
+      "endpointOrTool": "Instant Form API + LeadFormIntakeService",
+      "authType": "lead_gen_scope (separate from Ads & Pancake)",
+      "implementationPaths": ["product/src/application/integration/lead-form-intake.service.ts"],
+      "statuses": {
+        "documentation": "DOCUMENTED",
+        "implementation": "IMPLEMENTED",
+        "offlineVerification": "OFFLINE_CONTRACT_VERIFIED",
+        "liveVerification": "NOT_AUTHORIZED",
+        "dataCoverage": "UNKNOWN",
+        "productE2E": "OFFLINE_CONTRACT_VERIFIED"
+      },
+      "gate": "Separate scope + OD-04"
+    },
+    {
+      "capabilityId": "TIK-C16",
+      "provider": "tiktok-ads",
+      "surface": "tiktok_marketing_api",
+      "channels": ["tiktok"],
+      "priority": "P2",
+      "businessObjective": "Ads mutations and Events API conversion feedback",
+      "officialDocUrl": "https://business-api.tiktok.com/portal/docs/api-reference/v1.3",
+      "endpointOrTool": "POST /campaign/update, /event/track",
+      "authType": "ads_write",
+      "implementationPaths": [],
+      "statuses": {
+        "documentation": "DOCUMENTED",
+        "implementation": "WRITE_GATED",
+        "offlineVerification": "WRITE_GATED",
+        "liveVerification": "WRITE_GATED",
+        "dataCoverage": "NOT_AUTHORIZED",
+        "productE2E": "WRITE_GATED"
+      },
+      "gate": "EXPLICIT WRITE & EGRESS AUTHORIZATION REQUIRED (GATED)"
+    }
+  ],
+  "PROVIDER_FIELD_COVERAGE_MATRIX": [
+    {"provider": "pancake", "entity": "message", "field": "utterance_sanitized", "historicalDbCoverage": "46/626 clean; 580/626 raw HTML/entities (PAN-01)", "postFixStatus": "OFFLINE_CONTRACT_VERIFIED (sanitized on ingest + readback)"},
+    {"provider": "pancake", "entity": "message", "field": "occurredAt_event_time", "historicalDbCoverage": "620/620 stored in observation JSON; 0/620 projected (PAN-03 used created_at)", "postFixStatus": "OFFLINE_CONTRACT_VERIFIED (projected as observedAt; ingestedAt kept separate)"},
+    {"provider": "pancake", "entity": "message", "field": "attachments_media_descriptors", "historicalDbCoverage": "UNKNOWN (not projected historically; PAN-05)", "postFixStatus": "OFFLINE_CONTRACT_VERIFIED (extracted into MediaAssetDescriptor[]; live downloadability UNKNOWN until OD-04)"},
+    {"provider": "pancake", "entity": "conversation", "field": "displayName_and_channel", "historicalDbCoverage": "Stored in observation; not projected on conversation list (PAN-04)", "postFixStatus": "OFFLINE_CONTRACT_VERIFIED (projected directly; technical ID tucked in provenance)"},
+    {"provider": "pancake", "entity": "lead_intake", "field": "conversation_to_lead_cardinality", "historicalDbCoverage": "462 Leads for 60 conversations (402 surplus; PAN-02)", "postFixStatus": "OFFLINE_CONTRACT_VERIFIED (1 canonical Lead per conversation forward; historical repair gated OD-03)"},
+    {"provider": "meta-ads", "entity": "campaign_observation", "field": "campaignName", "historicalDbCoverage": "0/38 present (38/38 missing; META-02/ADS-02)", "postFixStatus": "OFFLINE_CONTRACT_VERIFIED (enriched from /campaigns metadata + persisted in dimensions.campaignName)"},
+    {"provider": "meta-ads", "entity": "campaign_observation", "field": "actions_conversions_link_clicks_video", "historicalDbCoverage": "0/38 present (only spend/impressions/clicks/reach/cpc/cpm/ctr)", "postFixStatus": "OFFLINE_CONTRACT_VERIFIED (parser + metric registry extended)"},
+    {"provider": "tiktok-ads", "entity": "campaign_observation", "field": "campaignName", "historicalDbCoverage": "0/1999 present (1999/1999 missing; TIK-02/ADS-02)", "postFixStatus": "OFFLINE_CONTRACT_VERIFIED (enriched from /campaign/get + dimensions.campaignName)"},
+    {"provider": "tiktok-ads", "entity": "campaign_observation", "field": "video_2s_6s_completion_engagement_conversion", "historicalDbCoverage": "0/1999 present (only spend/clicks/impressions; TIK-01)", "postFixStatus": "OFFLINE_CONTRACT_VERIFIED (query + parser + metric registry extended)"}
+  ],
+  "BUSINESS_USE_CASE_DATA_DEPENDENCY_MATRIX": [
+    {"useCase": "Omnichannel Inbox", "requiredEntities": ["Conversation directory", "Sanitized messages", "Media descriptors", "Source occurredAt"], "status": "OFFLINE_CONTRACT_VERIFIED", "liveReadinessGap": "Historical 402 surplus Leads (OD-03) and re-sync of media/profiles (OD-04)"},
+    {"useCase": "Customer 360 & Lead Intake", "requiredEntities": ["External participant", "Canonical Customer", "1-per-conversation Lead policy", "Tags/notes"], "status": "OFFLINE_CONTRACT_VERIFIED", "liveReadinessGap": "Reversible OD-03 historical cleanup + OD-04 profile sync"},
+    {"useCase": "Marketing Intelligence (Ads)", "requiredEntities": ["Account/Campaign/AdSet/Ad metadata", "Full-scope campaign aggregation", "Weighted CTR/CPC/CPM", "Scope parity"], "status": "OFFLINE_CONTRACT_VERIFIED", "liveReadinessGap": "Re-sync with campaign names & expanded metrics (OD-04); upstream denominator UNKNOWN"},
+    {"useCase": "Lead Form Direct CRM Intake", "requiredEntities": ["Form schema/revision", "Submission ID", "Idempotent intake", "Exact attribution tier"], "status": "OFFLINE_CONTRACT_VERIFIED", "liveReadinessGap": "Page leads_retrieval / TikTok Lead Gen scope + OD-04"},
+    {"useCase": "AI Core Brain Connected Analysis", "requiredEntities": ["Typed domain tools", "Canonical scopes", "Freshness & coverage disclosure", "Draft-only I-03"], "status": "OFFLINE_CONTRACT_VERIFIED", "liveReadinessGap": "AI gate still FAIL on independent fresh holdout; OD-06 live gated"}
+  ],
+  "SYNC_COVERAGE_AND_RECONCILIATION_LEDGER": {
+    "historicalSnapshotReadOnly": {
+      "workspaceId": "owner-demo-education-telesales",
+      "snapshotNote": "Observed read-only counts on north_start_op; NOT upstream provider denominators (completeness=UNKNOWN).",
+      "pancake": {"receipts": 620, "distinctMessages": 462, "distinctPageConversations": 60, "distinctSeededLeads": 462, "missingOccurredAt": 0, "htmlOrEntityEnvelopes": 580, "upstreamDenominator": "UNKNOWN"},
+      "metaAds": {"observationRows": 38, "distinctResources": 13, "missingCampaignName": 38, "queryShapes": ["meta_ads.system_user.insights"], "currencies": ["VND"], "upstreamDenominator": "UNKNOWN"},
+      "tiktokAds": {"observationRows": 1999, "distinctResources": 394, "missingCampaignName": 1999, "queryShapes": ["tiktok_ads.mcp.campaign.daily"], "currencies": ["VND"], "upstreamDenominator": "UNKNOWN"}
+    },
+    "designatedFutureLiveWorkspace": {
+      "workspaceId": "owner-live-commercial",
+      "pancakeReceipts": 0,
+      "adsObservations": 0,
+      "leads": 0,
+      "status": "CLEAN_READY_PENDING_OD_04_AND_OD_10"
+    }
+  },
+  "PROVIDER_PERMISSION_AND_OPERATION_MATRIX": [
+    {"provider": "pancake", "readOperations": ["pages", "conversations", "messages", "page_customers", "tags", "users", "avatar"], "writeOperations": ["send_message", "upload_contents", "assign", "tags", "read_state"], "currentCommercialStablePolicy": "DISABLED (PROVIDER_EXECUTION_MODE=disabled, worker OFF)", "requiredLiveGate": "OD-04 (read-only) / Separate Write Gate (outbound)"},
+    {"provider": "meta-ads", "readOperations": ["adaccounts", "campaigns", "adsets", "ads", "adcreatives", "insights", "leadgen_forms (separate perm)"], "writeOperations": ["campaign_mutate", "capi_egress"], "currentCommercialStablePolicy": "DISABLED", "requiredLiveGate": "OD-04 (read-only) / Separate Write+Egress Gate"},
+    {"provider": "tiktok-ads", "readOperations": ["advertiser/info", "campaign/get", "adgroup/get", "ad/get", "report/integrated/get", "instant_forms (separate perm)"], "writeOperations": ["campaign_mutate", "events_api_egress"], "currentCommercialStablePolicy": "DISABLED", "requiredLiveGate": "OD-04 (read-only) / Separate Write+Egress Gate"}
+  ]
+}

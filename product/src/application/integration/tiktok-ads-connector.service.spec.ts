@@ -5,6 +5,7 @@ import type { AuthContext } from '../../ports/auth';
 import { InMemoryConnectorCheckpointStore } from '../../ports/connector-destination';
 import type { SourceConnection } from '../../ports/source-observation';
 import { AdsConnectorDestinationBridge } from './ads-connector-destination.bridge';
+import { TIKTOK_REPORT_METRICS } from './ads-protocol-helpers';
 import { AesGcmCredentialBroker } from './aes-gcm-credential-broker';
 import {
   TIKTOK_ADS_CONNECTOR_ID,
@@ -197,9 +198,7 @@ describe('TikTokAdsConnectorService', () => {
       if (url.includes('/open_api/v1.3/report/integrated/get/')) {
         const parsed = new URL(url);
         expect(parsed.searchParams.get('dimensions')).toBe(JSON.stringify(['campaign_id', 'stat_time_day']));
-        expect(parsed.searchParams.get('metrics')).toBe(
-          JSON.stringify(['campaign_name', 'currency', 'impressions', 'clicks', 'spend', 'conversion', 'cpc', 'cpm', 'ctr']),
-        );
+        expect(parsed.searchParams.get('metrics')).toBe(JSON.stringify(TIKTOK_REPORT_METRICS));
         return {
           status: 200,
           ok: true,

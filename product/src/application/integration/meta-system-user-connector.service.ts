@@ -16,9 +16,8 @@ import {
   formatAdsSyncNextAction,
   type AdsBridgePersistResult,
 } from './ads-connector-destination.bridge';
-import {
-  isMetaAuthErrorCode, isMetaRateLimitErrorCode, META_INSIGHTS_FIELDS, resolveMetaGraphApiVersion,
-} from './ads-protocol-helpers';
+import { isMetaAuthErrorCode, isMetaRateLimitErrorCode, resolveMetaGraphApiVersion } from './ads-protocol-helpers';
+import { DEFAULT_META_INSIGHTS_MAX_PAGES, enrichMetaInsightsWithCampaigns, fetchMetaPaginatedInsights, indexMetaCampaignMetadata } from './meta-insights-enrichment';
 import { AesGcmCredentialBroker, deriveCustodyKeyFromEnv } from './aes-gcm-credential-broker';
 import { discoverMetaGraphAdAccounts, type MetaGraphNormalizedAccount } from './meta-graph-hybrid';
 import { resolveScopedConnectorExecutionMode, type ScopedPilotReadOperation } from './provider-scoped-activation';
@@ -286,11 +285,17 @@ export class MetaSystemUserConnectorService {
     const lease = await this.resolveLease(actor, connection, 'sync', executionMode);
     const baseUrl = resolveAllowedMetaGraphBaseUrl(executionMode, lease.bundle.baseUrl);
 
-    const insightRows = await this.fetchCampaignInsights(baseUrl, connection.pageId, lease.bundle.systemUserToken, limit);
-    const rows = insightRows.length > 0
-      ? insightRows
-      : await this.fetchCampaignDiscovery(baseUrl, connection.pageId, lease.bundle.systemUserToken, limit);
-    const queryShape = insightRows.length > 0 ? 'meta_ads.system_user.insights' : 'meta_ads.system_user.campaigns';
+    const insightsResult = await this.fetchCampaignInsights(baseUrl, connection.pageId, lease.bundle.systemUserToken, limit);
+    let rows: unknown[] = insightsResult.rows as unknown[];
+    if (insightsResult.rows.length > 0) {
+      try {
+        const discovery = await this.fetchCampaignDiscovery(baseUrl, connection.pageId, lease.bundle.systemUserToken, Math.max(limit, 100));
+        rows = enrichMetaInsightsWithCampaigns(insightsResult.rows, indexMetaCampaignMetadata(discovery));
+      } catch { /* non-fatal enrichment; never fabricate missing campaign names */ }
+    } else {
+      rows = await this.fetchCampaignDiscovery(baseUrl, connection.pageId, lease.bundle.systemUserToken, limit);
+    }
+    const queryShape = insightsResult.rows.length > 0 ? 'meta_ads.system_user.insights' : 'meta_ads.system_user.campaigns';
     const syncedAt = this.now().toISOString();
     const persistence = await this.destinationBridge.persistBatch({
       workspaceId: actor.workspaceId,
@@ -313,17 +318,13 @@ export class MetaSystemUserConnectorService {
     };
   }
 
-  private async fetchCampaignInsights(baseUrl: string, adAccountId: string, token: string, limit: number): Promise<unknown[]> {
-    const url = new URL(`/${resolveMetaGraphApiVersion()}/${encodeURIComponent(adAccountId)}/insights`, baseUrl);
-    url.searchParams.set('level', 'campaign');
-    url.searchParams.set('time_increment', '1');
-    url.searchParams.set('fields', META_INSIGHTS_FIELDS);
-    url.searchParams.set('limit', String(limit));
-    const payload = await this.executeBoundedGet(url.toString(), token);
-    if (!isRecord(payload) || !Array.isArray(payload.data)) {
+  private async fetchCampaignInsights(baseUrl: string, adAccountId: string, token: string, limit: number) {
+    try {
+      return await fetchMetaPaginatedInsights({ baseUrl, adAccountId, limit, maxPages: DEFAULT_META_INSIGHTS_MAX_PAGES, executeGet: (u) => this.executeBoundedGet(u, token) });
+    } catch (error) {
+      if (error instanceof MetaSystemUserConnectorError) throw error;
       throw new MetaSystemUserConnectorError('PROVIDER_RESPONSE_INVALID', 502, 'Meta insights response missing data array');
     }
-    return payload.data.slice(0, limit);
   }
 
   private async fetchCampaignDiscovery(baseUrl: string, adAccountId: string, token: string, limit: number): Promise<unknown[]> {

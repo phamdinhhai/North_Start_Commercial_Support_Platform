@@ -35,7 +35,7 @@ export {
   type PancakeTokenConnectorErrorCode,
 };
 
-const MAX_MESSAGES_PER_CONVERSATION = 50;
+const MAX_MESSAGES_PER_CONVERSATION = 100;
 const MAX_THREAD_MESSAGE_FETCHES = 10;
 const MAX_DISCOVERED_PAGES = 200;
 const DEFAULT_TIMEOUT_MS = 10_000;
@@ -176,12 +176,12 @@ export async function fetchPancakeConversations(
   conversationId?: string,
   maxMessages = 20,
   maxPages = DEFAULT_MAX_PANCAKE_PAGINATION_PAGES,
-): Promise<{ conversationCount: number; pagesProcessed: number; messages: NormalizedPancakeMessage[] }> {
+): Promise<{ conversationCount: number; pagesProcessed: number; truncated: boolean; messages: NormalizedPancakeMessage[] }> {
   const boundedMaxPages = Math.min(Math.max(1, Math.trunc(maxPages)), MAX_PANCAKE_PAGINATION_PAGES);
   if (conversationId) {
     const exact = await fetchExactConversationMessages(fetcher, baseUrl, pageId, token, conversationId, maxMessages, boundedMaxPages);
     const normalized = normalizeConversationMessages(exact.messages.slice(0, maxMessages), conversationId, pageId, conversationId, null);
-    return { conversationCount: 1, pagesProcessed: exact.pagesProcessed, messages: normalized.slice(0, maxMessages) };
+    return { conversationCount: 1, pagesProcessed: exact.pagesProcessed, truncated: exact.truncated, messages: normalized.slice(0, maxMessages) };
   }
 
   const collected: Record<string, unknown>[] = [];
@@ -189,6 +189,7 @@ export async function fetchPancakeConversations(
   let offset = 0;
   let lastConversationId: string | undefined;
   let pagesProcessed = 0;
+  let truncated = false;
   let resolvedStrategy: PancakeEndpointStrategy = isJwtToken(token) ? 'account-jwt' : 'page-token-v2';
 
   for (let page = 0; page < boundedMaxPages && collected.length < limit; page += 1) {
@@ -215,7 +216,10 @@ export async function fetchPancakeConversations(
       seenConvIds.add(convId);
       newlySeen += 1;
       collected.push(item);
-      if (collected.length >= limit) break;
+      if (collected.length >= limit) {
+        if (rawConversations.length > newlySeen) truncated = true;
+        break;
+      }
     }
 
     // Infinite-loop guard: terminate immediately if provider returned zero newly observed conversations.
@@ -226,6 +230,7 @@ export async function fetchPancakeConversations(
       if (!batchLastId || batchLastId === lastConversationId) break;
       lastConversationId = batchLastId;
     }
+    if (page + 1 >= boundedMaxPages && collected.length < limit) truncated = true;
   }
 
   const bounded = collected.slice(0, limit);
@@ -246,7 +251,7 @@ export async function fetchPancakeConversations(
       }
     }
 
-    const normalizedThread = normalizeConversationMessages(resolvedMsgs, convId, pageId, displayName, item.updated_at).slice(0, maxMessages);
+    const normalizedThread = normalizeConversationMessages(resolvedMsgs, convId, pageId, displayName, item.updated_at, item).slice(0, maxMessages);
     if (normalizedThread.length > 0) {
       messages.push(...normalizedThread);
     } else {
@@ -262,7 +267,7 @@ export async function fetchPancakeConversations(
       });
     }
   }
-  return { conversationCount: bounded.length, pagesProcessed, messages };
+  return { conversationCount: bounded.length, pagesProcessed, truncated, messages };
 }
 
 async function fetchExactConversationMessages(
@@ -273,11 +278,12 @@ async function fetchExactConversationMessages(
   conversationId: string,
   maxMessages: number,
   maxPages: number,
-): Promise<{ messages: Record<string, unknown>[]; pagesProcessed: number }> {
+): Promise<{ messages: Record<string, unknown>[]; pagesProcessed: number; truncated: boolean }> {
   const collected: Record<string, unknown>[] = [];
   const seenMsgIds = new Set<string>();
   let offset = 0;
   let pagesProcessed = 0;
+  let truncated = false;
   let preferredStrategy: PancakeEndpointStrategy | null = null;
 
   for (let page = 0; page < maxPages && collected.length < maxMessages; page += 1) {
@@ -302,15 +308,19 @@ async function fetchExactConversationMessages(
       seenMsgIds.add(msgId);
       newlySeen += 1;
       collected.push(message);
-      if (collected.length >= maxMessages) break;
+      if (collected.length >= maxMessages) {
+        if (rawMessages.length > newlySeen) truncated = true;
+        break;
+      }
     }
 
     const nextOffset = offset + rawMessages.length;
     if (newlySeen === 0 || nextOffset <= offset) break;
     offset = nextOffset;
+    if (page + 1 >= maxPages && collected.length < maxMessages) truncated = true;
   }
 
-  return { messages: collected.slice(0, maxMessages), pagesProcessed };
+  return { messages: collected.slice(0, maxMessages), pagesProcessed, truncated };
 }
 
 async function fetchExactConversationPageWithFallback(
@@ -386,24 +396,17 @@ async function fetchConversationsPageWithFallback(
     try {
       const url = buildConversationsUrl(baseUrl, pageId, token, offset, strategy, lastConversationId);
       const payload = await executeBoundedGet(fetcher, url, token);
-      if (!isRecord(payload)) {
-        throw new PancakeTokenConnectorError('PROVIDER_RESPONSE_INVALID', 502);
-      }
+      if (!isRecord(payload)) throw new PancakeTokenConnectorError('PROVIDER_RESPONSE_INVALID', 502);
       if (payload.success === false) {
         const providerMsg = typeof payload.message === 'string' && payload.message.trim()
-          ? `Pancake rejected the provided token (${sanitizeText(payload.message, 120)})`
-          : 'Pancake rejected the provided token';
+          ? `Pancake rejected the provided token (${sanitizeText(payload.message, 120)})` : 'Pancake rejected the provided token';
         throw new PancakeTokenConnectorError('TOKEN_VALIDATION_FAILED', 422, providerMsg);
       }
       return { record: payload, strategy };
     } catch (error) {
-      if (error instanceof PancakeTokenConnectorError && error.code === 'TOKEN_VALIDATION_FAILED') {
-        lastAuthError = error;
-        continue;
-      }
+      if (error instanceof PancakeTokenConnectorError && error.code === 'TOKEN_VALIDATION_FAILED') { lastAuthError = error; continue; }
       if (error instanceof PancakeTokenConnectorError && error.code === 'PROVIDER_UNAVAILABLE' && /HTTP 404/.test(error.message)) {
-        lastNotFoundOrUnavailable = error;
-        continue;
+        lastNotFoundOrUnavailable = error; continue;
       }
       throw error;
     }
@@ -454,15 +457,9 @@ async function fetchThreadMessagesGracefully(
     url.searchParams.set('current_count', '0');
     const payload = await executeBoundedGet(fetcher, url.toString(), token);
     if (!isRecord(payload) || payload.success === false) return [];
-    const list = Array.isArray(payload.messages)
-      ? payload.messages
-      : Array.isArray(payload.data)
-        ? payload.data
-        : [];
+    const list = Array.isArray(payload.messages) ? payload.messages : Array.isArray(payload.data) ? payload.data : [];
     return list.slice(0, Math.min(maxMessages, MAX_MESSAGES_PER_CONVERSATION));
-  } catch {
-    return [];
-  }
+  } catch { return []; }
 }
 
 const MAX_RATE_LIMIT_RETRIES = 2;

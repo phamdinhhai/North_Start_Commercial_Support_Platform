@@ -1,10 +1,32 @@
+export interface ProtectedConversationAttachment {
+  readonly id?: string | null;
+  readonly kind: string;
+  readonly url?: string | null;
+  readonly previewUrl?: string | null;
+  readonly fileName?: string | null;
+  readonly assetState?: 'reference_only' | 'unavailable' | 'expired' | 'unsupported';
+}
+
+export interface ProtectedConversationReferral {
+  readonly adId?: string | null;
+  readonly postId?: string | null;
+  readonly source?: string | null;
+  readonly ref?: string | null;
+  readonly ctwaClid?: string | null;
+}
+
 export interface ProtectedConversationMessage {
   readonly messageId: string | null;
   readonly conversationId?: string;
   readonly pageId?: string | null;
   readonly observedAt: string;
+  readonly ingestedAt?: string;
+  readonly timeSource?: 'source_occurred_at' | 'ingested_at';
   readonly utterance: string | null;
   readonly speaker: string;
+  readonly contentType?: string;
+  readonly attachments?: readonly ProtectedConversationAttachment[];
+  readonly hadHtml?: boolean;
   readonly completeness: string;
   readonly verification: string;
   readonly receiptId: string;
@@ -22,6 +44,13 @@ export interface ProtectedConversationItem {
   readonly connectionId: string;
   readonly pageId: string | null;
   readonly provider: string | null;
+  readonly displayName?: string | null;
+  readonly channel?: string | null;
+  readonly tags?: readonly string[];
+  readonly customerAvatarUrl?: string | null;
+  readonly referral?: ProtectedConversationReferral | null;
+  readonly lastActivityAt?: string | null;
+  readonly historicalLeadAmplificationCount?: number;
   readonly messages: readonly ProtectedConversationMessage[];
   readonly messageHistoryLimit?: number;
   readonly messageHistoryTruncated?: boolean;

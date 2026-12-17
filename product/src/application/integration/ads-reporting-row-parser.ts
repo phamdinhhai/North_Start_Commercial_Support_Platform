@@ -41,10 +41,36 @@ const ISO_DAY_RE = /^\d{4}-\d{2}-\d{2}$/u;
 const CURRENCY_RE = /^[A-Z]{3}$/u;
 const SAFE_ID_RE = /^[A-Za-z0-9._:/-]{1,160}$/u;
 
-const META_METRIC_KEYS = ['impressions', 'clicks', 'spend', 'reach', 'cpc', 'cpm', 'ctr'] as const;
+const META_METRIC_KEYS = [
+  'impressions', 'clicks', 'inline_link_clicks', 'outbound_clicks', 'spend', 'reach', 'frequency',
+  'cpc', 'cpm', 'ctr', 'leads', 'messaging_started', 'conversions', 'conversion_value', 'video_views', 'engagements',
+] as const;
 const GOOGLE_METRIC_KEYS = ['impressions', 'clicks', 'costMicros', 'cost_micros', 'conversions', 'conversionsValue', 'conversions_value', 'ctr', 'averageCpc'] as const;
-const TIKTOK_METRIC_KEYS = ['impressions', 'clicks', 'spend', 'conversion', 'conversions', 'total_complete_payment_value', 'cpc', 'cpm', 'ctr'] as const;
+const TIKTOK_METRIC_KEYS = [
+  'impressions', 'clicks', 'spend', 'reach', 'frequency', 'conversion', 'conversions', 'cost_per_conversion',
+  'total_complete_payment_value', 'cpc', 'cpm', 'ctr',
+  'video_play_actions', 'video_watched_2s', 'video_watched_6s', 'video_views_p100', 'likes', 'comments', 'shares',
+] as const;
 const TIKTOK_STRING_METADATA_KEYS: ReadonlySet<string> = new Set(['campaign_name', 'currency']);
+
+function extractMetaActionNumeric(list: unknown, allowedTypes: ReadonlySet<string>): number | null {
+  if (!Array.isArray(list)) return null;
+  let total = 0;
+  let found = false;
+  for (const entry of list) {
+    if (!isRecord(entry) || typeof entry.action_type !== 'string') continue;
+    if (!allowedTypes.has(entry.action_type)) continue;
+    const val = parseFiniteMetric(entry.value);
+    if (val !== null) { total += val; found = true; }
+  }
+  return found ? total : null;
+}
+
+const META_LEAD_ACTIONS = new Set(['lead', 'onsite_conversion.lead_grouped', 'offsite_conversion.fb_pixel_lead']);
+const META_MESSAGING_ACTIONS = new Set(['onsite_conversion.messaging_conversation_started_7d', 'onsite_conversion.messaging_first_reply']);
+const META_CONVERSION_ACTIONS = new Set(['purchase', 'omni_purchase', 'offsite_conversion.fb_pixel_purchase']);
+const META_ENGAGEMENT_ACTIONS = new Set(['post_engagement', 'page_engagement']);
+const META_VIDEO_ACTIONS = new Set(['video_view']);
 
 const META_INTENT_KEYS = ['date_start', 'date_stop', 'account_currency', 'currency', 'metrics', ...META_METRIC_KEYS] as const;
 const GOOGLE_INTENT_KEYS = ['metrics', 'segments', 'date', 'periodStart', 'periodEnd', 'currency', ...GOOGLE_METRIC_KEYS] as const;
@@ -198,6 +224,13 @@ export function classifyAdsRow(ctx: AdsRowParseContext, rawRow: unknown): Classi
   let rowTimezone: unknown = null;
   let campaignName: string | null = null;
   let campaignStatus: string | null = null;
+  let objective: string | null = null;
+  let campaignType: string | null = null;
+  let adsetId: string | null = null;
+  let adsetName: string | null = null;
+  let adId: string | null = null;
+  let adName: string | null = null;
+  let creativeId: string | null = null;
 
   if (ctx.provider === 'meta-ads') {
     const campaignId = validId(rawRow.campaign_id);
@@ -207,11 +240,31 @@ export function classifyAdsRow(ctx: AdsRowParseContext, rawRow: unknown): Classi
     currency = validCurrency(rawRow.account_currency ?? rawRow.currency ?? ctx.accountCurrency);
     const metricSource = isRecord(rawRow.metrics) ? rawRow.metrics : rawRow;
     metrics = extractStrictMetrics(metricSource, META_METRIC_KEYS, isRecord(rawRow.metrics));
+    if (metrics) {
+      const leads = extractMetaActionNumeric(rawRow.actions, META_LEAD_ACTIONS);
+      const messaging = extractMetaActionNumeric(rawRow.actions, META_MESSAGING_ACTIONS);
+      const conversions = extractMetaActionNumeric(rawRow.actions, META_CONVERSION_ACTIONS);
+      const engagements = extractMetaActionNumeric(rawRow.actions, META_ENGAGEMENT_ACTIONS);
+      const videoViews = extractMetaActionNumeric(rawRow.video_play_actions ?? rawRow.actions, META_VIDEO_ACTIONS);
+      const conversionValue = extractMetaActionNumeric(rawRow.action_values, META_CONVERSION_ACTIONS);
+      if (leads !== null && metrics.leads === undefined) metrics.leads = leads;
+      if (messaging !== null && metrics.messaging_started === undefined) metrics.messaging_started = messaging;
+      if (conversions !== null && metrics.conversions === undefined) metrics.conversions = conversions;
+      if (engagements !== null && metrics.engagements === undefined) metrics.engagements = engagements;
+      if (videoViews !== null && metrics.video_views === undefined) metrics.video_views = videoViews;
+      if (conversionValue !== null && metrics.conversion_value === undefined) metrics.conversion_value = conversionValue;
+    }
     rowTimezone = rawRow.account_timezone ?? rawRow.timezone;
     nativeResourceId = `${ctx.advertiserScope}/campaigns/${campaignId}`;
     units = 'meta-standard';
     campaignName = safeDisplayText(rawRow.campaign_name, 128);
     campaignStatus = safeDisplayText(rawRow.campaign_status ?? rawRow.effective_status, 32);
+    objective = safeDisplayText(rawRow.objective, 64);
+    adsetId = validId(rawRow.adset_id);
+    adsetName = safeDisplayText(rawRow.adset_name, 128);
+    adId = validId(rawRow.ad_id);
+    adName = safeDisplayText(rawRow.ad_name, 128);
+    creativeId = validId(rawRow.creative_id ?? (isRecord(rawRow.creative) ? rawRow.creative.id : undefined));
   } else if (ctx.provider === 'google-ads') {
     const campaign = isRecord(rawRow.campaign) ? rawRow.campaign : null;
     const segments = isRecord(rawRow.segments) ? rawRow.segments : null;
@@ -251,6 +304,12 @@ export function classifyAdsRow(ctx: AdsRowParseContext, rawRow: unknown): Classi
     units = 'tiktok-standard';
     campaignName = safeDisplayText(dimObj.campaign_name ?? metricCampaignName ?? rawRow.campaign_name, 128);
     campaignStatus = safeDisplayText(dimObj.campaign_status ?? rawRow.campaign_status, 32);
+    objective = safeDisplayText(dimObj.objective ?? dimObj.objective_type ?? rawRow.objective ?? rawRow.objective_type, 64);
+    campaignType = safeDisplayText(dimObj.campaign_type ?? rawRow.campaign_type, 64);
+    adsetId = validId(dimObj.adgroup_id ?? rawRow.adgroup_id);
+    adsetName = safeDisplayText(dimObj.adgroup_name ?? rawRow.adgroup_name, 128);
+    adId = validId(dimObj.ad_id ?? rawRow.ad_id);
+    adName = safeDisplayText(dimObj.ad_name ?? rawRow.ad_name, 128);
   }
 
   if (!periodStart || !periodEnd || periodEnd < periodStart) {
@@ -261,6 +320,7 @@ export function classifyAdsRow(ctx: AdsRowParseContext, rawRow: unknown): Classi
 
   const accountTimezone = resolveTimezone(rowTimezone, ctx.accountTimezone);
   const attributionContext = resolveAttributionContext(rawRow, ctx.attributionContext);
+  // Keep dimensions strictly stable for campaign-rename deduplication (§5); mutable display/hierarchy metadata belongs in provenance.
   const dimensions: Record<string, unknown> = { entityLevel: 'campaign', nativeResourceId };
   const contextDigest: Record<string, unknown> = {
     connectorId: ctx.connectorId,
@@ -298,6 +358,13 @@ export function classifyAdsRow(ctx: AdsRowParseContext, rawRow: unknown): Classi
     attributionState: 'UNKNOWN',
     ...(campaignName ? { campaignName } : {}),
     ...(campaignStatus ? { campaignStatus } : {}),
+    ...(objective ? { objective } : {}),
+    ...(campaignType ? { campaignType } : {}),
+    ...(adsetId ? { adsetId } : {}),
+    ...(adsetName ? { adsetName } : {}),
+    ...(adId ? { adId } : {}),
+    ...(adName ? { adName } : {}),
+    ...(creativeId ? { creativeId } : {}),
   };
 
   const nativeDeliveryId = buildDeliveryId(ctx.connectorId, ctx.connectionId, nativeResourceId, periodStart, periodEnd, {

@@ -109,6 +109,7 @@ export interface PancakeConversationSyncResult {
   readonly executionMode: Exclude<ProviderExecutionMode, 'disabled'>;
   readonly fetchedConversations: number;
   readonly pagesProcessed?: number;
+  readonly truncated?: boolean;
   readonly acquiredReceipts: number;
   readonly duplicateReceipts: number;
   readonly completeness: 'UNKNOWN';
@@ -335,8 +336,8 @@ export class PancakeTokenConnectorService {
     if (input.conversationId !== undefined && !PAGE_ID_RE.test(input.conversationId)) {
       throw new PancakeTokenConnectorError('INPUT_INVALID', 400, 'conversationId is invalid');
     }
-    if (input.maxMessages !== undefined && (!Number.isSafeInteger(input.maxMessages) || input.maxMessages < 1 || input.maxMessages > 50)) {
-      throw new PancakeTokenConnectorError('INPUT_INVALID', 400, 'maxMessages must be between 1 and 50');
+    if (input.maxMessages !== undefined && (!Number.isSafeInteger(input.maxMessages) || input.maxMessages < 1 || input.maxMessages > 100)) {
+      throw new PancakeTokenConnectorError('INPUT_INVALID', 400, 'maxMessages must be between 1 and 100');
     }
     if (!Number.isSafeInteger(maxPages) || maxPages < 1 || maxPages > MAX_PANCAKE_PAGINATION_PAGES) {
       throw new PancakeTokenConnectorError('INPUT_INVALID', 400, `maxPages must be between 1 and ${MAX_PANCAKE_PAGINATION_PAGES}`);
@@ -358,7 +359,7 @@ export class PancakeTokenConnectorService {
     } catch (error) { throw this.mapBrokerError(error); }
 
     const baseUrl = resolveAllowedPancakeBaseUrl(executionMode, lease.bundle.baseUrl);
-    const { conversationCount, pagesProcessed, messages } = await fetchPancakeConversations(
+    const { conversationCount, pagesProcessed, truncated, messages } = await fetchPancakeConversations(
       this.fetcher, baseUrl, connection.pageId, lease.bundle.pageAccessToken, limit, conversationId, maxMessages, maxPages,
     );
 
@@ -379,7 +380,7 @@ export class PancakeTokenConnectorService {
 
     return {
       connectionId: connection.id, provider: 'pancake', pageId: connection.pageId, executionMode,
-      fetchedConversations: conversationCount, pagesProcessed,
+      fetchedConversations: conversationCount, pagesProcessed, truncated,
       acquiredReceipts: receipts.length - duplicateReceipts, duplicateReceipts,
       completeness: 'UNKNOWN', syncedAt: observedAt, receipts,
     };

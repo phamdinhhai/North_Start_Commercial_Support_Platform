@@ -9,6 +9,19 @@ export const TIKTOK_CAMPAIGN_REPORT_QUERY = {
   metrics: ['impressions', 'clicks', 'spend'],
 } as const;
 
+export const TIKTOK_EXPANDED_CAMPAIGN_REPORT_QUERY = {
+  version: 'tiktok-basic-auction-campaign-local-day-v2',
+  reportType: 'BASIC',
+  serviceType: 'AUCTION',
+  dataLevel: 'AUCTION_CAMPAIGN',
+  dimensions: ['campaign_id', 'stat_time_day'],
+  metrics: [
+    'campaign_name', 'currency', 'impressions', 'clicks', 'spend', 'reach', 'frequency',
+    'conversion', 'cost_per_conversion', 'total_complete_payment_value', 'cpc', 'cpm', 'ctr',
+    'video_play_actions', 'video_watched_2s', 'video_watched_6s', 'video_views_p100', 'likes', 'comments', 'shares',
+  ],
+} as const;
+
 type Scope = {
   readonly workspaceId: string;
   readonly connectionId: string;
