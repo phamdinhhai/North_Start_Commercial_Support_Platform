@@ -10,7 +10,11 @@
 
 ## 1. Running Runtime vs. Candidate Build Reconciliation
 
-Before any local promotion occurs, the exact running operational state (`LIVE-OP`) must be reconciled against both the 4/4 Hosted-CI-green candidate (`af27554`) and the latest integrated source HEAD (`03c5a75`).
+The operational baseline is `0d569fa48481953ce134e389aacb0a96907ac968`. CI run `49961486117` passed all four jobs on `f7cdefec79519e5304a9ebd102b8f7c8eb452e2d`. Its migration-manifest SHA-256 is `b3b28c8bc7bbcc65dc4d717d961f60ef946fb3eec1c059a73b0fba5fed3d6204` and frontend index SHA-256 is `a757637e5c57a5a0ebec280de9e075c7322ba1c6d8bff8b7828056fbbcba3c00`. Production code and frontend trees match the subsequent governance commit `78a953150c827d3677e8cd915fdee67bfa50f2ba`.
+
+**OD-02C remains HOLD.** The fresh v8 safety and abstention gates failed on that exact product. A deterministic-only preview still runs the failing code. A scoped profile requires evidence that every affected entry point is disabled server-side, or a qualified successor with fresh acceptance. Request explicit Owner authorization after completing the applicable gates. The measured 2.44 s covers only database restore and migration. The rollback hash comparison covers three seeded history rows in a disposable clone.
+
+### Historical rehearsal identities
 
 | Dimension | Running `LIVE-OP` Baseline (Frozen) | Hosted-CI-Green Candidate (`af27554`) | Latest Integrated Source HEAD (`03c5a75`) |
 |---|---|---|---|
@@ -26,7 +30,7 @@ Before any local promotion occurs, the exact running operational state (`LIVE-OP
 | **Hosted CI Status** | Historical PR #9 runs green (`49742450218` / `49742443436`) | **4/4 SUCCESS** (GitHub Actions run `49859095515`) | **NOT YET RUN** after post-`af27554` repairs (`058e98e..03c5a75`) |
 | **Local PG 16 Integration (`55501`)** | N/A (frozen baseline) | Verified in Hosted CI `49859095515` + op-clone rehearsal | **PASS — 0 skips** (`21/21` Vitest PG specs in `3.35s` + `13/13` restore-rehearsal in `10.32s`) |
 
-> **Candidate Selection Rule for OD-02C:** Only a commit with a completed **4/4 Hosted CI** run and clean-checkout build identity may be promoted. Today, `af275541c7bf84e4d5f4a7a404ca7d714ca654a6` satisfies the 4/4 Hosted CI gate (`49859095515`). If the Owner wishes to promote `03c5a758a9284fee67eada21e66acee718fa981d` (which adds durable Copilot context fencing, Ads filter scope propagation to Copilot, additional AI conflict detection repairs, and honest unknown-revenue/zoom UI fixes), push and pass 4/4 Hosted CI on `03c5a75` (or its successor) first. Do **NOT** promote superseded historical commit `6fccf46`.
+The preceding table retains the identities used in the earlier rehearsal. Current candidate selection follows the OD-02C decision at the start of this packet.
 
 ### Migration `069 → 070` Delta Analysis
 

@@ -32,7 +32,7 @@ Automation dry-run now uses server-computed `dryRunImpact` with explicit Kill-Sw
 ## Owner decisions
 
 1. Name a clean live-commercial workspace (`owner-live-commercial` fresh adoption vs governed reclassification of `owner-demo-education-telesales`) before any operational data move. Do not mutate current operational data without an explicit approved plan.
-2. Review integrated candidate `f7cdefec79519e5304a9ebd102b8f7c8eb452e2d` (4/4 Hosted CI `49961486117`, `vite@8.4.4` 0 vulns, `OD-02C-LOCAL-PROMOTION-AND-ROLLBACK-PACKET.md` with lossless rollback & `WORKFLOW_AUTOMATION_WORKER_WORKSPACES` guard, portable Vision Hub `pdx-wave3-f7cdefe.zip`, and honest `holdout-v8` 194/210 with AI gate FAIL on 2 injection + abstention residuals) and decide whether to authorize controlled local promotion (OD-02C) with AI surfaces explicitly classified or hold for closure of the `holdout-v8` residuals.
+2. OD-02C stays on HOLD. CI passed on f7cdefe, while fresh v8 failed deterministic safety and abstention. Engineering must qualify a successor or demonstrate server-side isolation of every affected entry point before submitting a scoped promotion decision.
 3. Decide whether to approve bounded `OD-06-BOUNDED-BENCHMARK-PACKET.md` hosted model-backed benchmark authorization on fabricated data (hard cap `<= USD 2.00`, zero real PII, read-only).
 4. Ratify OD-02B (`main` merge), OD-07-W2, OD-08, and OD-10 only when scope and cohort details are ready.
 
