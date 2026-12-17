@@ -4,6 +4,13 @@ import json
 import os
 import sys
 
+# The process is offline by construction. A caller may point HF_HOME at a
+# pre-approved, locally mounted artifact cache without changing the model
+# identities or allowing network fallback.
+approved_cache = os.environ.get("NORTH_START_SEMANTIC_CACHE", "").strip()
+if approved_cache:
+    os.environ["HF_HOME"] = approved_cache
+
 os.environ["HF_HUB_OFFLINE"] = "1"
 os.environ["TRANSFORMERS_OFFLINE"] = "1"
 os.environ["HF_HUB_DISABLE_TELEMETRY"] = "1"
