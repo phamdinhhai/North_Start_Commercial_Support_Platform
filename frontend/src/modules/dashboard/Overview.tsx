@@ -184,7 +184,7 @@ export function Overview() {
     {
       key: 'leads',
       label: 'Khách tiềm năng',
-      value: isBusy ? '…' : (typeof leadsTotal === 'number' ? leadsTotal.toLocaleString('vi-VN') : <StatusChip label={formatUnavailableState('no_records')} tone="neutral" />),
+      value: isBusy ? '…' : (typeof leadsTotal === 'number' ? leadsTotal.toLocaleString('vi-VN') : <StatusChip label={formatUnavailableState('no_records')} tone="neutral" className="max-w-full whitespace-normal text-left leading-tight" />),
       hint: `Kỳ ${windowLabel} · Chưa phân công: ${leadsUnassigned}`,
       tone: leadsUnassigned > 0 ? 'warning' : 'neutral',
       to: '/leads',
@@ -200,7 +200,7 @@ export function Overview() {
     {
       key: 'integrations',
       label: 'Nguồn dữ liệu kết nối',
-      value: summaryLoading ? '…' : activeConnections > 0 ? `${activeConnections} nguồn` : <StatusChip label={formatUnavailableState('not_connected')} tone="neutral" />,
+      value: summaryLoading ? '…' : activeConnections > 0 ? `${activeConnections} nguồn` : <StatusChip label={formatUnavailableState('not_connected')} tone="neutral" className="max-w-full whitespace-normal text-left leading-tight" />,
       hint: activeConnections > 0 ? 'Đồng bộ chỉ đọc theo lịch' : 'Chưa kết nối nền tảng ngoài',
       tone: 'neutral',
       to: isManagerOrAdmin ? '/integrations' : undefined,
@@ -209,8 +209,8 @@ export function Overview() {
       key: 'verified-revenue',
       label: 'Tiền thu xác minh',
       value: (
-        <span data-testid="verified-revenue-kpi" title="Chỉ ghi nhận khi có chứng từ thanh toán đã đối soát" className="inline-flex items-center">
-          <StatusChip label={formatUnavailableState('revenue_unknown')} tone="info" />
+        <span data-testid="verified-revenue-kpi" title="Chỉ ghi nhận khi có chứng từ thanh toán đã đối soát" className="inline-flex max-w-full items-center">
+          <StatusChip label={formatUnavailableState('revenue_unknown')} tone="info" className="max-w-full whitespace-normal text-left leading-tight" />
         </span>
       ),
       hint: 'Không phải doanh thu kế toán · Cần đối soát',
@@ -226,14 +226,15 @@ export function Overview() {
   ];
 
   return (
-    <div className="space-y-5" data-testid="overview-command-center">
+    <div className="min-w-0 space-y-5" data-testid="overview-command-center">
       <PageHeader
+        className="min-w-0"
         title="Tổng quan kinh doanh"
         description={`Xin chào ${greetingName} · Tổng quan ${windowLabel} (${classification === 'real' ? 'Dữ liệu vận hành' : 'Không gian minh họa'})`}
         meta={isAcceptanceWorkspace ? <StatusChip label="Không gian nghiệm thu" tone="warning" /> : undefined}
         actions={
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="flex rounded-lg border border-border bg-card p-0.5" role="group" aria-label="Khung thời gian tổng hợp">
+          <div className="flex max-w-full flex-wrap items-center gap-2">
+            <div className="flex max-w-full flex-wrap rounded-lg border border-border bg-card p-0.5" role="group" aria-label="Khung thời gian tổng hợp">
               {WINDOW_LABELS.map(([key, label]) => (
                 <Button
                   key={key}
@@ -264,8 +265,8 @@ export function Overview() {
         </div>
       )}
 
-      <div className="space-y-2" data-testid="server-kpi-grid">
-        <MetricStrip items={kpiItems} />
+      <div className="@container space-y-2" data-testid="server-kpi-grid">
+        <MetricStrip items={kpiItems} className="grid-cols-1 sm:grid-cols-1 lg:grid-cols-1 @lg:grid-cols-2 @4xl:grid-cols-4 [&>*]:min-w-0" />
         <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
           <p>
             {summaryFallback
@@ -283,7 +284,7 @@ export function Overview() {
 
       {/* W01 Middle 2-Column Executive Row: Lead Trend Chart + Priority Exceptions & AI Executive Brief */}
       <div className="grid gap-4 lg:grid-cols-12">
-        <Card className="border-border bg-card shadow-xs lg:col-span-7">
+        <Card className="min-w-0 border-border bg-card shadow-xs lg:col-span-7">
           <CardHeader className="pb-2">
             <CardTitle className="text-base font-semibold text-[#17233B]">Xu hướng khách tiềm năng</CardTitle>
           </CardHeader>
@@ -297,7 +298,7 @@ export function Overview() {
           </CardContent>
         </Card>
 
-        <Card className="border-border bg-card shadow-xs lg:col-span-5">
+        <Card className="min-w-0 border-border bg-card shadow-xs lg:col-span-5">
           <CardHeader className="pb-2">
             <CardTitle className="text-base font-semibold text-[#17233B]">Việc cần xử lý</CardTitle>
           </CardHeader>
@@ -404,7 +405,7 @@ export function Overview() {
           <h2 className="text-sm font-semibold text-[#17233B]">Lối tắt theo vai trò</h2>
           <StatusChip label={formatRoleLabel(role)} tone="neutral" dot={false} />
         </div>
-        <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-5">
+        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 xl:grid-cols-5">
           {actions.map((action) => {
             const Icon = action.icon;
             return (

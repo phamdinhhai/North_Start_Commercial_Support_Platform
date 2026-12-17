@@ -144,31 +144,33 @@ export function CustomerDirectoryPage() {
   }
 
   return (
-    <div className="space-y-5" data-testid="customer-directory-page">
-      <PageHeader
-        eyebrow={isSales ? 'Hồ sơ khách hàng · Phạm vi của tôi' : 'Hồ sơ khách hàng'}
-        title={isSales ? 'Khách hàng của tôi' : 'Khách hàng 360'}
-        description={
-          isSales
-            ? 'Danh sách khách hàng do bạn tạo hoặc gắn với hồ sơ Lead trong phạm vi phụ trách. Liên kết định danh toàn tổ chức do Quản lý xác nhận.'
-            : 'Danh bạ khách hàng đa kênh tách biệt với từng hồ sơ cơ hội. Mọi liên kết đều do nhân sự xác nhận kèm lý do và có thể hoàn tác.'
-        }
-        meta={isSales ? <StatusChip label="Phạm vi của tôi" tone="info" /> : undefined}
-        actions={
-          <div className="flex flex-wrap gap-2">
-            {canCreateCustomer && (
-              <Button type="button" size="sm" onClick={() => { setError(''); setCreateOpen(true); }} data-testid="create-customer-btn">
-                <Plus className="mr-1.5 size-4" aria-hidden="true" /> Tạo Khách hàng 360
-              </Button>
-            )}
-            {canBrowse && (
-              <Button type="button" size="sm" variant="outline" onClick={() => setRevision(v => v + 1)}>
-                <RefreshCw className="size-4" aria-hidden="true" />
-              </Button>
-            )}
-          </div>
-        }
-      />
+    <div className="space-y-4" data-testid="customer-directory-page">
+      {!activeCustomer && (
+        <PageHeader
+          eyebrow={isSales ? 'Hồ sơ khách hàng · Phạm vi của tôi' : 'Hồ sơ khách hàng'}
+          title={isSales ? 'Khách hàng của tôi' : 'Khách hàng 360'}
+          description={
+            isSales
+              ? 'Danh sách khách hàng do bạn tạo hoặc gắn với hồ sơ Lead trong phạm vi phụ trách. Liên kết định danh toàn tổ chức do Quản lý xác nhận.'
+              : 'Danh bạ khách hàng đa kênh tách biệt với từng hồ sơ cơ hội. Mọi liên kết đều do nhân sự xác nhận kèm lý do và có thể hoàn tác.'
+          }
+          meta={isSales ? <StatusChip label="Phạm vi của tôi" tone="info" /> : undefined}
+          actions={
+            <div className="flex flex-wrap gap-2">
+              {canCreateCustomer && (
+                <Button type="button" size="sm" onClick={() => { setError(''); setCreateOpen(true); }} data-testid="create-customer-btn">
+                  <Plus className="mr-1.5 size-4" aria-hidden="true" /> Tạo Khách hàng 360
+                </Button>
+              )}
+              {canBrowse && (
+                <Button type="button" size="sm" variant="outline" onClick={() => setRevision(v => v + 1)} aria-label="Làm mới danh bạ khách hàng">
+                  <RefreshCw className="size-4" aria-hidden="true" />
+                </Button>
+              )}
+            </div>
+          }
+        />
+      )}
 
       <ErrorNotice message={error || customers.error} />
       {notice && (
@@ -183,6 +185,15 @@ export function CustomerDirectoryPage() {
           description="Tài khoản hiện tại không có quyền xem danh bạ khách hàng. Vui lòng xem hồ sơ trong phạm vi được phân quyền."
           recoveryTo="/leads"
           recoveryLabel="Mở Khách tiềm năng"
+        />
+      ) : activeCustomer ? (
+        <Customer360RecordWorkspace
+          customer={activeCustomer} leadById={leadById} allDeals={allDeals} revision={revision}
+          canUseW1Commerce={canUseW1Commerce} canCreateRepeatEpisode={canCreateRepeatEpisode} canManageLinks={canManageLinks}
+          onBack={() => setActiveCustomerId(null)}
+          onOpenCommerce={() => { setError(''); setCommerceCustomer(activeCustomer); }}
+          onOpenRepeat={() => { setError(''); setRepeatCustomer(activeCustomer); }}
+          onOpenLinkLead={() => { setError(''); setTargetLeadId(''); setLinkReason(''); setLinkEvidenceRef(''); setLinkDialog({ customer: activeCustomer, mode: 'link' }); }}
         />
       ) : (
         <>
@@ -202,16 +213,7 @@ export function CustomerDirectoryPage() {
             </p>
           </CompactToolbar>
 
-          {activeCustomer ? (
-            <Customer360RecordWorkspace
-              customer={activeCustomer} leadById={leadById} allDeals={allDeals} revision={revision}
-              canUseW1Commerce={canUseW1Commerce} canCreateRepeatEpisode={canCreateRepeatEpisode} canManageLinks={canManageLinks}
-              onBack={() => setActiveCustomerId(null)}
-              onOpenCommerce={() => { setError(''); setCommerceCustomer(activeCustomer); }}
-              onOpenRepeat={() => { setError(''); setRepeatCustomer(activeCustomer); }}
-              onOpenLinkLead={() => { setError(''); setTargetLeadId(''); setLinkReason(''); setLinkEvidenceRef(''); setLinkDialog({ customer: activeCustomer, mode: 'link' }); }}
-            />
-          ) : !customers.loading && items.length === 0 ? (
+          {!customers.loading && items.length === 0 ? (
             <EmptyState title={isSales ? 'Chưa có hồ sơ trong Khách hàng của tôi' : 'Chưa có hồ sơ Khách hàng 360'}>
               <p className="mb-3">
                 {isSales

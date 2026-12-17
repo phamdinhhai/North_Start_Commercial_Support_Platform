@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import {
   ArrowLeft, Briefcase, Clock, ExternalLink, FileText, Link2, MessageSquare,
-  RefreshCcw, Repeat, ShoppingCart,
+  RefreshCcw, Repeat, ShoppingCart, UserRound,
 } from 'lucide-react';
 import { Link } from 'react-router';
 import { Badge } from '@/components/ui/badge';
@@ -17,6 +17,23 @@ import { CopyableContactChip } from './CopyableContactChip';
 import { CustomerIntelligenceSection } from './CustomerIntelligenceSection';
 
 type WorkspaceTab = 'overview' | 'conversations' | 'deals' | 'commerce' | 'tasks';
+type TimelineKind = 'lead' | 'deal' | 'quote' | 'order';
+
+interface TimelineEventItem {
+  readonly id: string;
+  readonly kind: TimelineKind;
+  readonly badge: string;
+  readonly title: string;
+  readonly valueLabel?: string;
+  readonly detail: string;
+}
+
+const TIMELINE_META: Readonly<Record<TimelineKind, { readonly icon: typeof Link2; readonly iconClass: string; readonly pillClass: string }>> = {
+  lead: { icon: Link2, iconClass: 'border-blue-200 bg-[#EEF4FF] text-[#2457D6]', pillClass: 'bg-[#EEF4FF] text-[#2457D6]' },
+  deal: { icon: Briefcase, iconClass: 'border-indigo-200 bg-indigo-50 text-indigo-700', pillClass: 'bg-indigo-50 text-indigo-700' },
+  quote: { icon: FileText, iconClass: 'border-teal-200 bg-teal-50 text-teal-700', pillClass: 'bg-teal-50 text-teal-700' },
+  order: { icon: ShoppingCart, iconClass: 'border-emerald-200 bg-emerald-50 text-emerald-700', pillClass: 'bg-emerald-50 text-emerald-700' },
+};
 
 interface QueueWorkItem {
   readonly id?: string;
@@ -112,84 +129,111 @@ export function Customer360RecordWorkspace({
   const linkedLeadIds = new Set(linkedLeads.map((l) => l.leadId));
   const relatedTasks = (queueRes.data?.items ?? []).filter((w) => !w.leadId || linkedLeadIds.has(w.leadId));
   const primaryDeal = customerDeals[0];
+  const primaryLead = linkedLeads[0] ? leadById.get(linkedLeads[0].leadId) : undefined;
+  const ownerLabel = primaryDeal?.ownerUserId ?? primaryLead?.ownerUserId ?? null;
   const contactPoints = customer.contactPoints ?? [];
   const isRepeat = customerDeals.length > 1 || linkedLeads.length > 1;
 
-  const timelineEvents = [
-    ...linkedLeads.map((l) => ({
+  const timelineEvents: readonly TimelineEventItem[] = [
+    ...linkedLeads.map((l): TimelineEventItem => ({
       id: `lead-${l.leadId}`,
-      time: 'Hồ sơ Lead đã liên kết',
-      title: `Lead: ${l.displayName ?? formatShortCode(l.leadId)}`,
+      kind: 'lead',
+      badge: 'Lead liên kết',
+      title: l.displayName ?? formatShortCode(l.leadId),
+      valueLabel: l.status ? formatLeadStatus(l.status).label : undefined,
       detail: openContext || 'Liên kết thủ công có kiểm chứng (I-01/I-06, không tự gộp danh tính).',
     })),
-    ...customerDeals.map((d) => ({
+    ...customerDeals.map((d): TimelineEventItem => ({
       id: `deal-${d.id ?? d.dealId ?? d.title}`,
-      time: formatStageLabel(d.stageKey),
-      title: `Cơ hội: ${d.title}`,
-      detail: typeof d.expectedValueMinor === 'number'
-        ? `Giá trị dự kiến: ${formatW1Money(d.expectedValueMinor, d.currency ?? 'VND')}`
-        : 'Đang theo dõi trên bảng tiến độ bán hàng.',
+      kind: 'deal',
+      badge: formatStageLabel(d.stageKey),
+      title: d.title,
+      valueLabel: typeof d.expectedValueMinor === 'number' ? formatW1Money(d.expectedValueMinor, d.currency ?? 'VND') : undefined,
+      detail: 'Cơ hội đang theo dõi trên bảng tiến độ bán hàng.',
     })),
-    ...quotes.map((q) => ({
+    ...quotes.map((q): TimelineEventItem => ({
       id: `quote-${q.id}`,
-      time: `Báo giá ${q.quoteNumber} (v${q.versionNo})`,
-      title: `${formatW1Money(q.totalMinor, q.currency)} · ${q.status}`,
+      kind: 'quote',
+      badge: `Báo giá ${q.quoteNumber} · v${q.versionNo}`,
+      title: `Trạng thái: ${q.status}`,
+      valueLabel: formatW1Money(q.totalMinor, q.currency),
       detail: 'Báo giá có phiên bản và snapshot giá bất biến từ danh mục.',
     })),
-    ...orders.map((o) => ({
+    ...orders.map((o): TimelineEventItem => ({
       id: `order-${o.id}`,
-      time: `Đơn hàng (${o.orderStatus})`,
-      title: formatW1Money(o.grossAmountMinor, o.currency),
+      kind: 'order',
+      badge: `Đơn hàng · ${o.orderStatus}`,
+      title: 'Đơn hàng trực tiếp gắn Khách hàng 360',
+      valueLabel: formatW1Money(o.grossAmountMinor, o.currency),
       detail: `Doanh thu xác minh: ${o.verifiedRevenueStatus === 'CORROBORATED' && o.verifiedRevenueMinor != null ? formatW1Money(o.verifiedRevenueMinor, o.currency) : 'UNKNOWN (chờ đối soát chứng từ)'}`,
     })),
   ];
 
   return (
-    <div className="space-y-4" data-testid="customer-360-workspace">
-      {/* EntityHeader (W04) */}
-      <div className="rounded-xl border border-border bg-card p-5 shadow-xs space-y-4">
+    <div className="space-y-3" data-testid="customer-360-workspace">
+      {/* Compact & Actionable EntityHeader (W04) */}
+      <div className="rounded-xl border border-border bg-card p-4 shadow-xs space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/70 pb-2.5 text-xs">
+          <button
+            type="button"
+            onClick={onBack}
+            data-testid="customer-360-back-btn"
+            className="inline-flex items-center gap-1.5 font-semibold text-[#2457D6] hover:underline"
+          >
+            <ArrowLeft className="size-3.5" aria-hidden="true" /> Quay lại danh bạ Khách hàng 360
+          </button>
+          <div className="flex flex-wrap items-center gap-2 text-[11px] text-muted-foreground">
+            <span className="inline-flex items-center gap-1 rounded-md bg-muted/60 px-2 py-0.5 text-foreground">
+              <UserRound className="size-3 text-muted-foreground" aria-hidden="true" />
+              Phụ trách: <strong className="font-medium">{ownerLabel ? formatShortCode(ownerLabel) : 'Chưa phân công'}</strong>
+            </span>
+            <span className="hidden sm:inline">·</span>
+            <span>{linkedLeads.length} Lead · {customerDeals.length} Cơ hội · {quotes.length + orders.length} Báo giá/Đơn</span>
+          </div>
+        </div>
+
         <div className="flex flex-wrap items-start justify-between gap-3">
-          <div className="space-y-1.5">
-            <button
-              type="button"
-              onClick={onBack}
-              data-testid="customer-360-back-btn"
-              className="inline-flex items-center gap-1.5 text-xs font-medium text-[#2457D6] hover:underline"
-            >
-              <ArrowLeft className="size-3.5" aria-hidden="true" /> Quay lại danh bạ Khách hàng 360
-            </button>
+          <div className="min-w-0 space-y-1.5">
             <div className="flex flex-wrap items-center gap-2">
-              <h1 className="text-2xl font-bold tracking-tight text-[#17233B]">{customer.displayName}</h1>
-              <Badge variant="outline" className="font-mono text-xs">{formatShortCode(customerId)}</Badge>
+              <h1 className="text-xl font-bold tracking-tight text-[#17233B]">{customer.displayName}</h1>
+              <Badge variant="outline" className="font-mono text-[11px]">{formatShortCode(customerId)}</Badge>
               {primaryDeal && <StatusChip label={formatStageLabel(primaryDeal.stageKey)} tone="info" dot={false} />}
               {isRepeat && (
-                <Badge variant="secondary" className="gap-1 text-xs">
+                <Badge variant="secondary" className="gap-1 text-[11px]">
                   <Repeat className="size-3" aria-hidden="true" /> Tái mua / Nhiều cơ hội
                 </Badge>
               )}
             </div>
-            <div className="flex flex-wrap items-center gap-1.5 pt-1">
+            <div className="flex flex-wrap items-center gap-1.5">
               {customer.phone && <CopyableContactChip kind="SĐT" value={customer.phone} />}
               {customer.email && <CopyableContactChip kind="Email" value={customer.email} />}
               {contactPoints.map((cp, idx) => (
                 <CopyableContactChip key={cp.id ?? `${cp.kind}-${idx}`} kind={cp.kind} value={cp.maskedValue ?? cp.value ?? ''} />
               ))}
+              {primaryLead && (
+                <Link
+                  to={`/leads/${encodeURIComponent(primaryLead.leadId)}/show`}
+                  className="inline-flex items-center gap-1 rounded-md border border-border/80 bg-muted/30 px-2 py-0.5 text-[11px] font-medium text-[#2457D6] hover:border-[#2457D6]/40 hover:bg-[#EEF4FF]/60"
+                >
+                  Hồ sơ Lead chính <ExternalLink className="size-3" aria-hidden="true" />
+                </Link>
+              )}
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-1.5">
             {canUseW1Commerce && (
-              <Button type="button" size="sm" onClick={onOpenCommerce} data-testid="c360-open-commerce-btn">
+              <Button type="button" size="sm" className="h-8 text-xs" onClick={onOpenCommerce} data-testid="c360-open-commerce-btn">
                 <ShoppingCart className="mr-1.5 size-3.5" aria-hidden="true" /> Tạo báo giá / Đơn hàng
               </Button>
             )}
             {canCreateRepeatEpisode && (
-              <Button type="button" size="sm" variant="outline" onClick={onOpenRepeat}>
+              <Button type="button" size="sm" variant="outline" className="h-8 text-xs" onClick={onOpenRepeat}>
                 <RefreshCcw className="mr-1.5 size-3.5" aria-hidden="true" /> Cơ hội tái mua
               </Button>
             )}
             {canManageLinks && (
-              <Button type="button" size="sm" variant="outline" onClick={onOpenLinkLead}>
+              <Button type="button" size="sm" variant="outline" className="h-8 text-xs" onClick={onOpenLinkLead}>
                 <Link2 className="mr-1.5 size-3.5" aria-hidden="true" /> Liên kết Lead
               </Button>
             )}
@@ -252,20 +296,42 @@ export function Customer360RecordWorkspace({
               {canUseW1Commerce && <CustomerIntelligenceSection customerId={customerId} />}
             </div>
 
-            <div className="space-y-4 lg:col-span-7">
-              <h2 className="text-sm font-semibold text-[#17233B]">Lịch sử tương tác & Dòng thời gian</h2>
-              <ol className="space-y-3 border-l-2 border-border pl-4 text-xs">
-                {timelineEvents.length === 0 ? (
-                  <li className="text-muted-foreground">Chưa có sự kiện thương mại nào được ghi nhận cho khách hàng này.</li>
-                ) : (
-                  timelineEvents.map((ev) => (
-                    <li key={ev.id} className="space-y-0.5">
-                      <p className="font-semibold text-[#17233B]">{ev.time} · {ev.title}</p>
-                      <p className="text-muted-foreground">{ev.detail}</p>
-                    </li>
-                  ))
-                )}
-              </ol>
+            <div className="space-y-3 lg:col-span-7">
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="text-sm font-semibold text-[#17233B]">Lịch sử tương tác & Dòng thời gian</h2>
+                <span className="text-[11px] font-medium text-muted-foreground">{timelineEvents.length} sự kiện</span>
+              </div>
+              {timelineEvents.length === 0 ? (
+                <p className="rounded-lg border border-dashed border-border p-3 text-xs text-muted-foreground">
+                  Chưa có sự kiện thương mại nào được ghi nhận cho khách hàng này.
+                </p>
+              ) : (
+                <ol className="relative space-y-2.5 before:absolute before:left-3.5 before:top-2 before:bottom-2 before:w-px before:bg-border text-xs" data-testid="c360-timeline-list">
+                  {timelineEvents.map((ev) => {
+                    const meta = TIMELINE_META[ev.kind];
+                    const Icon = meta.icon;
+                    return (
+                      <li key={ev.id} className="relative flex items-start gap-3">
+                        <span className={`relative z-10 grid size-7 shrink-0 place-items-center rounded-full border ${meta.iconClass}`}>
+                          <Icon className="size-3.5" aria-hidden="true" />
+                        </span>
+                        <div className="min-w-0 flex-1 rounded-lg border border-border/80 bg-background/70 px-3 py-2">
+                          <div className="flex flex-wrap items-center justify-between gap-1.5">
+                            <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+                              <span className={`rounded px-1.5 py-0.5 text-[10px] font-semibold ${meta.pillClass}`}>{ev.badge}</span>
+                              <span className="truncate font-semibold text-[#17233B]">{ev.title}</span>
+                            </div>
+                            {ev.valueLabel && (
+                              <span className="shrink-0 font-semibold tabular-nums text-[#17233B]">{ev.valueLabel}</span>
+                            )}
+                          </div>
+                          <p className="mt-1 text-muted-foreground">{ev.detail}</p>
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ol>
+              )}
 
               <div className="border-t border-border pt-3 space-y-2">
                 <h3 className="text-xs font-semibold text-[#17233B]">Công việc đang mở ({relatedTasks.length})</h3>

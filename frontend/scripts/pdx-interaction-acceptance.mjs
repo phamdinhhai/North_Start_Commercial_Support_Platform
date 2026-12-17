@@ -4,12 +4,13 @@
  * error injection & recovery, keyboard-only Ctrl+K navigation, 200% zoom reflow, and DOM a11y checks.
  * Binds every evidence manifest & HTML report to exact Git SHA, branch, Node/Chrome environment.
  */
-import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { execSync } from 'node:child_process';
 import { createRequire } from 'node:module';
+import { createInteractiveFixtureServer } from './pdx-interaction-fixtures.mjs';
+import { writePortableVisionHub } from './pdx-vision-hub-builder.mjs';
 
 const frontendDir = path.resolve(import.meta.dirname, '..');
 const repoRoot = path.resolve(frontendDir, '..');
@@ -31,196 +32,9 @@ function safeExec(cmd) {
   try { return execSync(cmd, { cwd: repoRoot, encoding: 'utf8' }).trim(); } catch { return 'unknown'; }
 }
 
-const MIME = {
-  '.html': 'text/html; charset=utf-8', '.js': 'application/javascript; charset=utf-8',
-  '.css': 'text/css; charset=utf-8', '.json': 'application/json; charset=utf-8',
-  '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2',
-};
-
-function createInteractiveFixtureServer() {
-  const nowIso = '2026-12-16T10:15:00.000Z';
-  let copilotCalls = 0;
-  const fixtureThread = {
-    threadId: '00000000-0000-4000-8000-000000000504', title: 'Đối chiếu quảng cáo',
-    route: '/ads', updatedAt: nowIso, turnCount: 0, archived: false, turns: [],
-  };
-
-  const leads = [
-    { id: 'lead-001', leadId: 'lead-001', displayName: 'Nguyễn Minh Anh', status: 'new', ownerUserId: 'user-sales-a', version: 2, isSynthetic: true, currentContext: 'Quan tâm khóa Kaiwa giao tiếp đi làm (N4)', sourceChannel: 'meta_ads', nextActionAt: '2026-12-16T14:00:00.000Z' },
-    { id: 'lead-002', leadId: 'lead-002', displayName: 'Trần Hoàng Bảo', status: 'contacting', ownerUserId: 'user-sales-a', version: 3, isSynthetic: true, currentContext: 'Cần lộ trình luyện thi JLPT N3 trong 6 tháng', sourceChannel: 'pancake_chat', nextActionAt: '2026-12-16T16:30:00.000Z' },
-    { id: 'lead-003', leadId: 'lead-003', displayName: 'Lê Thu Hà', status: 'followup', ownerUserId: 'user-sales-b', version: 4, isSynthetic: true, currentContext: 'Hỏi học phí gói Kaiwa 1:1 buổi tối', sourceChannel: 'tiktok_ads', nextActionAt: '2026-12-17T09:00:00.000Z' },
-  ];
-
-  const deals = [
-    {
-      id: 'deal-1', dealId: 'deal-1', title: 'Khóa Kaiwa Giao Tiếp N4', customerId: 'cust-001', leadId: 'lead-001',
-      leadDisplayName: 'Nguyễn Minh Anh', stageKey: 'qualified', stageLabel: 'Đang tư vấn',
-      expectedValueMinor: 4800000, currency: 'VND', status: 'open', ownerUserId: 'user-sales-a',
-      canonicalLeadStatus: 'contacting', rotting: { daysInStage: 2, isWarning: false, isRotting: false },
-    },
-    {
-      id: 'deal-rotting-1', dealId: 'deal-rotting-1', title: 'Gói JLPT N3 Doanh nghiệp (8 HV)', customerId: 'cust-002', leadId: 'lead-002',
-      leadDisplayName: 'Trần Hoàng Bảo', stageKey: 'proposal_sent', stageLabel: 'Báo giá',
-      expectedValueMinor: 38400000, currency: 'VND', status: 'open', ownerUserId: 'user-sales-a',
-      canonicalLeadStatus: 'followup', rotting: { daysInStage: 8, isWarning: true, isRotting: true },
-    },
-    {
-      id: 'deal-3', dealId: 'deal-3', title: 'Kaiwa 1:1 Lộ trình 3 tháng', customerId: 'cust-001', leadId: 'lead-003',
-      leadDisplayName: 'Lê Thu Hà', stageKey: 'new_inquiry', stageLabel: 'Tiếp nhận mới',
-      expectedValueMinor: 8900000, currency: 'VND', status: 'open', ownerUserId: 'user-sales-b',
-      canonicalLeadStatus: 'new', rotting: { daysInStage: 4, isWarning: true, isRotting: false },
-    },
-  ];
-
-  const customers = [
-    {
-      id: 'cust-001', customerId: 'cust-001', displayName: 'Nguyễn Minh Anh',
-      contactPoints: [{ kind: 'SĐT', value: '0901-234-567' }, { kind: 'Facebook', value: 'fb.minhanh.demo' }],
-      linkedLeads: [{ leadId: 'lead-001', displayName: 'Nguyễn Minh Anh', status: 'contacting', linkedAt: nowIso }],
-      createdAt: '2026-12-10T09:00:00.000Z',
-    },
-    {
-      id: 'cust-002', customerId: 'cust-002', displayName: 'Trần Hoàng Bảo',
-      contactPoints: [{ kind: 'SĐT', value: '0912-888-222' }, { kind: 'Zalo', value: 'zalo.hoangbao' }],
-      linkedLeads: [{ leadId: 'lead-002', displayName: 'Trần Hoàng Bảo', status: 'qualified', linkedAt: nowIso }],
-      createdAt: '2026-12-08T11:30:00.000Z',
-    },
-  ];
-
-  return new Promise((resolve) => {
-    const server = http.createServer((req, res) => {
-      const url = new URL(req.url, 'http://127.0.0.1');
-      const p = url.pathname;
-      const send = (code, data) => {
-        res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8' });
-        res.end(JSON.stringify(data));
-      };
-
-      if (p.startsWith('/v1/app/') || p === '/v1/app') {
-        const rel = p.replace(/^\/v1\/app\/?/, '') || 'index.html';
-        const fp = path.join(distDir, rel);
-        const resolved = fs.existsSync(fp) && fs.statSync(fp).isFile() ? fp : path.join(distDir, 'index.html');
-        res.writeHead(200, { 'Content-Type': MIME[path.extname(resolved)] ?? 'application/octet-stream' });
-        fs.createReadStream(resolved).pipe(res);
-        return;
-      }
-
-      if (p === '/v1/auth/session') {
-        return send(200, {
-          authenticated: true, hasMembership: true, csrfToken: 'pdx-csrf',
-          loginAvailable: true, syntheticOnly: false, sourceIntegration: true, scopedPancakeInbox: true, distributionEnabled: true,
-          runtime: { version: '0.1.0', deploymentMode: 'controlled_pilot', authMode: 'oidc', providerExecutionMode: 'synthetic', dataClassification: 'synthetic', buildSha: safeExec('git rev-parse --short HEAD') },
-          context: { workspaceId: 'ws-edu-demo', workspaceName: 'Education & Telesales · Minh họa', userId: 'user-owner', role: 'admin', displayName: 'Nguyễn Hải (Owner)' },
-        });
-      }
-      if (p === '/v1/dashboard/summary') {
-        return send(200, {
-          window: '30d', leads: { total: 1284, unassigned: 18 }, workItems: { open: 28, dueToday: 9, overdue: 7, pendingAcceptance: 3 },
-          attentionAvailable: true, attention: { openObligations: 14, overdueObligations: 4 },
-          integrations: { activeConnections: 3, syncHealthStatus: 'healthy' }, recentLeads: leads,
-          leadTrend: [{ date: '2026-12-10', count: 75 }, { date: '2026-12-13', count: 111 }, { date: '2026-12-16', count: 140 }],
-        });
-      }
-      if (p === '/v1/pilot/leads') return send(200, { items: leads, total: leads.length, nextCursor: null });
-      if (p === '/v1/pilot/queue') {
-        return send(200, {
-          items: [
-            { id: 'wi-1', leadId: 'lead-001', action: 'Gọi xác nhận lịch học Kaiwa tối 2-4-6', status: 'open', actorDisplayName: 'Minh Thư (Sales)', dueAt: '2026-12-16T14:00:00.000Z' },
-          ],
-        });
-      }
-      if (p === '/v1/crm/customers') return send(200, { items: customers });
-      if (p === '/v1/crm/deals') return send(200, { items: deals });
-      if (p === '/v1/crm/profile') {
-        return send(200, {
-          templateKey: 'education_telesales', templateName: 'Education & Telesales',
-          pipelines: [{
-            id: 'pipe-edu', name: 'Quy trình Tư vấn Khóa học', isDefault: true,
-            stages: [
-              { key: 'new_inquiry', stageKey: 'new_inquiry', label: 'Tiếp nhận mới', levelCode: 'L1', probabilityPct: 15, rottingAfterDays: 3 },
-              { key: 'qualified', stageKey: 'qualified', label: 'Đang tư vấn', levelCode: 'L2', probabilityPct: 45, rottingAfterDays: 5 },
-              { key: 'proposal_sent', stageKey: 'proposal_sent', label: 'Báo giá', levelCode: 'L3', probabilityPct: 75, rottingAfterDays: 5 },
-              { key: 'won', stageKey: 'won', label: 'Chốt đơn', levelCode: 'L4', probabilityPct: 100 },
-            ],
-          }],
-        });
-      }
-      if (p === '/v1/crm/catalog') {
-        return send(200, { items: [{ id: 'prod-1', code: 'KAIWA-24', name: 'Khóa Kaiwa giao tiếp 24 buổi', priceMinor: 4800000, currency: 'VND', active: true }] });
-      }
-      if (p === '/v1/revenue/orders') return send(200, { items: [{ id: 'ord-1', orderModel: 'itemized_w1', orderStatus: 'confirmed', grossAmountMinor: 4800000, currency: 'VND', verifiedRevenueStatus: 'UNKNOWN', lineItems: [] }] });
-      if (p === '/v1/revenue/quotes') return send(200, { items: [{ id: 'q-1', quoteNumber: 'BG-2026-014', versionNo: 1, status: 'accepted', totalMinor: 8900000, currency: 'VND', validUntil: '2026-12-30T23:59:59.000Z' }] });
-      if (p === '/v1/ai-center/copilot/threads') {
-        const { turns, ...summary } = fixtureThread;
-        return send(200, { items: turns.length ? [summary] : [] });
-      }
-      if (p === `/v1/ai-center/copilot/threads/${fixtureThread.threadId}`) {
-        return fixtureThread.turns.length ? send(200, fixtureThread) : send(404, { code: 'NOT_FOUND' });
-      }
-      if (p === '/v1/ai-center/copilot/ask' && req.method === 'POST') {
-        copilotCalls += 1;
-        // Inject deterministic transient 503 on call #1 to verify honest error + Retry recovery!
-        if (copilotCalls === 1) {
-          return send(503, { code: 'COPILOT_TEMP_UNAVAILABLE', message: 'Dịch vụ Trợ lý AI tạm bận (503). Vui lòng thử lại.' });
-        }
-        const reply = {
-          status: 'OK', threadId: fixtureThread.threadId, turnNumber: copilotCalls - 1,
-          intent: 'ads_marketing_summary', sufficiencyStatus: 'INSUFFICIENT_EVIDENCE',
-          skillsUsed: ['report_explain'], routeProvider: 'deterministic_typed_query',
-          answer: 'Chưa có dữ liệu quảng cáo trong kỳ đã chọn.',
-          trace: { traceId: `tr-int-${copilotCalls}`, skillId: 'report_explain', version: '1.0', durationMs: 38, authorityLevel: 'READ_ONLY' },
-          citations: [],
-          suggestedActions: [{ label: 'Mở báo cáo Marketing', route: '/ads', actionType: 'navigate' }],
-        };
-        fixtureThread.turns.push({ ...reply, question: 'So sánh Meta và TikTok Ads', createdAt: nowIso });
-        fixtureThread.turnCount = fixtureThread.turns.length;
-        return send(200, reply);
-      }
-      if (p === '/v1/source-integrations/conversations') {
-        return send(200, {
-          items: [
-            {
-              canonicalId: 'conv-1', conversationId: 'pk-conv-101', connectionId: '00000000-0000-4000-8000-000000000001',
-              pageId: 'page-edu-1', provider: 'pancake', verification: 'UNVERIFIED', completeness: 'UNKNOWN', associationState: 'known',
-              associatedLeads: [{ leadId: 'lead-001', displayName: 'Nguyễn Minh Anh' }],
-              messages: [{ receiptId: 'r1', messageId: 'm1', speaker: 'customer', utterance: 'Em muốn học Kaiwa đi làm buổi tối ạ.', observedAt: nowIso, completeness: 'UNKNOWN', verification: 'UNVERIFIED' }],
-            },
-            {
-              canonicalId: 'conv-denied', conversationId: 'pk-conv-denied', connectionId: '00000000-0000-4000-8000-000000000002',
-              pageId: 'page-restricted', provider: 'pancake', verification: 'UNVERIFIED', completeness: 'UNKNOWN', associationState: 'none',
-              associatedLeads: [], messages: [],
-            },
-          ],
-          nextCursor: null,
-        });
-      }
-      if (p.includes('/pk-conv-denied/context')) {
-        return send(403, { code: 'FORBIDDEN', message: 'Không có quyền đọc hội thoại ngoài phạm vi.' });
-      }
-      if (p.includes('/pk-conv-101/context')) {
-        return send(200, {
-          verification: 'UNVERIFIED', completeness: 'UNKNOWN',
-          item: {
-            canonicalId: 'conv-1', conversationId: 'pk-conv-101', connectionId: '00000000-0000-4000-8000-000000000001',
-            pageId: 'page-edu-1', provider: 'pancake', verification: 'UNVERIFIED', completeness: 'UNKNOWN', associationState: 'known',
-            associatedLeads: [{ leadId: 'lead-001', displayName: 'Nguyễn Minh Anh' }],
-            messages: [{ receiptId: 'r1', messageId: 'm1', speaker: 'customer', utterance: 'Em muốn học Kaiwa đi làm buổi tối ạ.', observedAt: nowIso, completeness: 'UNKNOWN', verification: 'UNVERIFIED' }],
-          },
-        });
-      }
-      if (p === '/v1/ads/reporting') return send(200, { items: [], nextCursor: null });
-      if (p === '/v1/ai-center/agents') return send(200, { items: [] });
-      if (p === '/v1/ai-center/runs') return send(200, { items: [] });
-      if (p === '/v1/ai-center/proposals') return send(200, { items: [] });
-      return send(200, { items: [], ok: true });
-    });
-    server.listen(0, '127.0.0.1', () => resolve({ server, port: server.address().port }));
-  });
-}
-
 async function run() {
   const { chromium } = loadPlaywright();
-  const { server, port } = await createInteractiveFixtureServer();
+  const { server, port } = await createInteractiveFixtureServer({ distDir, buildSha: safeExec('git rev-parse --short HEAD') });
   const baseUrl = `http://127.0.0.1:${port}/v1/app/`;
   const chromePath = process.env.PLAYWRIGHT_CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe';
   const browser = await chromium.launch({ headless: true, executablePath: fs.existsSync(chromePath) ? chromePath : undefined });
@@ -254,25 +68,54 @@ async function run() {
     const page = await ctx.newPage();
     page.on('pageerror', (e) => consoleErrors.push(String(e)));
 
-    // --- Journey 1: Customer 360 Record Workspace & Tab Navigation ---
+    // --- Journey 1: Customer 360 Record Workspace + Quote HTTP 201 Persistence + Canonical Readback ---
     await page.goto(baseUrl + '#/customers', { waitUntil: 'networkidle' });
     await page.waitForTimeout(300);
     await page.locator('[data-testid="open-customer-360-btn-cust-001"]').click();
     await page.waitForSelector('[data-testid="customer-360-workspace"]');
     await page.waitForTimeout(300);
+    const directoryHeaderHidden = (await page.locator('[data-testid="create-customer-btn"]').count()) === 0;
+    const timelineVisible = await page.locator('[data-testid="c360-timeline-list"]').isVisible();
     await page.screenshot({ path: path.join(stepsDir, 'J1-01-c360-overview__1366x768.png') });
     await page.locator('[data-testid="c360-tab-commerce"]').click();
     await page.waitForTimeout(250);
     await page.screenshot({ path: path.join(stepsDir, 'J1-02-c360-commerce-tab__1366x768.png') });
     await page.locator('[data-testid="c360-commerce-tab-create-btn"]').click();
     await page.waitForSelector('[data-testid="customer-w1-commerce-dialog"]');
+    await page.locator('[data-testid="w1-tab-quotes"]').click();
+    await page.waitForSelector('[data-testid="w1-line-product-0"]');
     await page.waitForTimeout(250);
     await page.screenshot({ path: path.join(stepsDir, 'J1-03-c360-quote-dialog__1366x768.png') });
+    await page.locator('[data-testid="w1-line-product-0"]').selectOption('prod-1');
+    await page.locator('[data-testid="w1-line-qty-0"]').fill('2');
+    const [quotePostRes] = await Promise.all([
+      page.waitForResponse((r) => (r.url().includes('/v1/revenue/quotes') || r.url().includes('/v1/commerce/quotes')) && r.request().method() === 'POST'),
+      page.locator('[data-testid="w1-submit-btn"]').click(),
+    ]);
+    const quotePostStatus = quotePostRes.status();
+    await page.waitForSelector('[data-testid="w1-quote-item-q-2"]');
+    await page.waitForTimeout(250);
+    const dialogQuoteText = await page.locator('[data-testid="w1-quote-item-q-2"]').textContent();
+    const quoteReadbackInDialog = Boolean(dialogQuoteText && dialogQuoteText.includes('BG-2026-015') && dialogQuoteText.includes('9.600.000'));
+    await page.screenshot({ path: path.join(stepsDir, 'J1-04-c360-quote-persisted__1366x768.png') });
     await page.keyboard.press('Escape');
-    await page.waitForTimeout(200);
+    await page.waitForTimeout(250);
+    const c360TextAfterSubmit = await page.locator('[data-testid="customer-360-workspace"]').textContent();
+    const quoteReadbackInC360 = Boolean(c360TextAfterSubmit && c360TextAfterSubmit.includes('BG-2026-015'));
     await page.locator('[data-testid="customer-360-back-btn"]').click();
     const backOk = await page.locator('[data-testid="customer-card-cust-001"]').isVisible();
-    results.push({ id: 'J-C360', title: 'Customer 360 Record Workspace + Tabs + W1 Commerce Dialog + Back', passed: backOk, screenshots: ['interactions/J1-01-c360-overview__1366x768.png', 'interactions/J1-02-c360-commerce-tab__1366x768.png', 'interactions/J1-03-c360-quote-dialog__1366x768.png'] });
+    results.push({
+      id: 'J-C360',
+      title: 'Customer 360 Record Workspace + Tabs + Quote HTTP 201 Persistence & Readback + Back',
+      passed: directoryHeaderHidden && timelineVisible && quotePostStatus === 201 && quoteReadbackInDialog && quoteReadbackInC360 && backOk,
+      verification: { directoryHeaderHidden, timelineVisible, quotePostStatus, quoteReadbackInDialog, quoteReadbackInC360, backOk },
+      screenshots: [
+        'interactions/J1-01-c360-overview__1366x768.png',
+        'interactions/J1-02-c360-commerce-tab__1366x768.png',
+        'interactions/J1-03-c360-quote-dialog__1366x768.png',
+        'interactions/J1-04-c360-quote-persisted__1366x768.png',
+      ],
+    });
 
     // --- Journey 2: Sales Workbench Kanban (Stage Totals + Rotting) <-> Reusable EnterpriseDataGrid ---
     await page.goto(baseUrl + '#/pipeline', { waitUntil: 'networkidle' });
@@ -360,26 +203,44 @@ async function run() {
       fs.unlinkSync(videoPath);
     }
 
-    // --- Journey 6: Mobile 390x844 AI Workspace Compact Thread Switcher ---
+    // --- Journey 6: Mobile 390x844 AI Workspace Conversation-First + Composer Above Fold ---
     const mCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, locale: 'vi-VN' });
     const mPage = await mCtx.newPage();
     await mPage.goto(baseUrl + '#/ai-center', { waitUntil: 'networkidle' });
     await mPage.waitForSelector('[data-testid="ai-workspace-mobile-bar"]');
     await mPage.waitForTimeout(300);
+    const mobilePolicyToggle = mPage.locator('[data-testid="ai-center-mobile-policy-toggle"]');
+    const mobilePolicyCollapsed = (await mobilePolicyToggle.getAttribute('aria-expanded')) === 'false';
+    const composerBox = await mPage.locator('textarea[aria-label="Nhập yêu cầu cho AI Workspace"]').boundingBox();
+    const sendBtnBox = await mPage.locator('[data-testid="ai-workspace-main"] button[type="submit"]').boundingBox();
+    const composerAboveFold = Boolean(composerBox && composerBox.y + composerBox.height <= 844);
+    const sendAboveFold = Boolean(sendBtnBox && sendBtnBox.y + sendBtnBox.height <= 844);
     const mobileOverflow1 = await mPage.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth + 2);
     await mPage.screenshot({ path: path.join(stepsDir, 'J6-01-mobile-ai-workspace__390x844.png') });
     await mPage.locator('[data-testid="ai-workspace-mobile-threads-toggle"]').click();
     await mPage.waitForTimeout(250);
     await mPage.screenshot({ path: path.join(stepsDir, 'J6-02-mobile-ai-threads-open__390x844.png') });
     await mCtx.close();
-    results.push({ id: 'J-MOBILE-AI', title: 'Mobile 390×844 AI Workspace Active Thread Above Fold + Thread Switcher Toggle', passed: !mobileOverflow1, screenshots: ['interactions/J6-01-mobile-ai-workspace__390x844.png', 'interactions/J6-02-mobile-ai-threads-open__390x844.png'] });
+    results.push({
+      id: 'J-MOBILE-AI',
+      title: 'Mobile 390×844 AI Workspace Conversation-First + Composer Above Fold + Thread Switcher',
+      passed: !mobileOverflow1 && mobilePolicyCollapsed && composerAboveFold && sendAboveFold,
+      verification: { mobileOverflow: mobileOverflow1, mobilePolicyCollapsed, composerAboveFold, sendAboveFold },
+      screenshots: ['interactions/J6-01-mobile-ai-workspace__390x844.png', 'interactions/J6-02-mobile-ai-threads-open__390x844.png'],
+    });
 
     // --- Journey 7: Narrow reflow + CSS zoom simulation. Native browser zoom needs a headed/manual pass.
+    const measureKpiClipping = () => {
+      const grid = document.querySelector('[data-testid="server-kpi-grid"]');
+      if (!grid) return -1;
+      return [...grid.querySelectorAll('a, div, span')].filter((el) => el.clientWidth > 0 && el.scrollWidth > el.clientWidth + 2).length;
+    };
     const zCtx = await browser.newContext({ viewport: { width: 683, height: 384 }, locale: 'vi-VN' });
     const zPage = await zCtx.newPage();
     await zPage.goto(baseUrl + '#/', { waitUntil: 'networkidle' });
     await zPage.waitForTimeout(250);
     const reflowOverviewOk = await zPage.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 2);
+    const kpiClippedAtReflow = await zPage.evaluate(measureKpiClipping);
     await zPage.keyboard.press('Tab');
     const keyboardFocusable = await zPage.evaluate(() => Boolean(document.activeElement && document.activeElement !== document.body));
     await zPage.screenshot({ path: path.join(stepsDir, 'J7-01-reflow-200pct-overview__683x384.png') });
@@ -391,10 +252,11 @@ async function run() {
     await realZoomPage.evaluate(() => { document.documentElement.style.zoom = '2'; });
     await realZoomPage.waitForTimeout(250);
     const realZoomOk = await realZoomPage.evaluate(() => document.documentElement.scrollWidth <= Math.ceil(document.documentElement.clientWidth * 2) + 4);
+    const kpiClippedAtZoom200 = await realZoomPage.evaluate(measureKpiClipping);
     await realZoomPage.screenshot({ path: path.join(stepsDir, 'J7-02-real-zoom-200pct__1366x768.png') });
     await realZoomCtx.close();
 
-    results.push({ id: 'J-A11Y-REFLOW', title: 'Narrow Reflow + CSS Zoom Simulation + Keyboard Focus + DOM A11y Audit', passed: false, status: 'PARTIAL', residual: 'Native browser zoom was not verified by this headless harness. The second capture is a CSS zoom simulation and requires a headed/manual retest.', a11yAudit: { ...a11yAudit, keyboardFocusable, cssZoomSimulationOk: realZoomOk, reflowOverviewOk, nativeBrowserZoomVerified: false }, screenshots: ['interactions/J7-01-reflow-200pct-overview__683x384.png', 'interactions/J7-02-real-zoom-200pct__1366x768.png'] });
+    results.push({ id: 'J-A11Y-REFLOW', title: 'Narrow Reflow + CSS Zoom Simulation + Keyboard Focus + DOM A11y Audit', passed: false, status: 'PARTIAL', residual: 'Native browser zoom was not verified by this headless harness. The second capture is a CSS zoom simulation and requires a headed/manual retest.', a11yAudit: { ...a11yAudit, keyboardFocusable, cssZoomSimulationOk: realZoomOk, reflowOverviewOk, kpiClippedAtReflow, kpiClippedAtZoom200, nativeBrowserZoomVerified: false }, screenshots: ['interactions/J7-01-reflow-200pct-overview__683x384.png', 'interactions/J7-02-real-zoom-200pct__1366x768.png'] });
 
     const captureChecksums = {};
     for (const j of results) {
@@ -409,82 +271,22 @@ async function run() {
         totalJourneys: results.length,
         passedJourneys: results.filter((r) => r.passed).length,
         consoleErrors,
-        a11yAudit: { ...a11yAudit, keyboardFocusable, realZoomOk, reflowOverviewOk },
+        a11yAudit: { ...a11yAudit, keyboardFocusable, realZoomOk, reflowOverviewOk, kpiClippedAtReflow, kpiClippedAtZoom200 },
       },
       captureChecksums,
       video: 'videos/pdx-interactions-walkthrough.webm',
       trace: 'traces/pdx-interactions-journey.zip',
       journeys: results,
     };
-    fs.writeFileSync(path.join(outRoot, 'manifest-interactions.json'), JSON.stringify(manifest, null, 2), 'utf8');
-    writeInteractionIndexHtml(outRoot, manifest);
-    console.log(`[PDX INTERACTIONS] sha=${envBinding.candidateSha.slice(0, 8)} passed=${manifest.summary.passedJourneys}/${manifest.summary.totalJourneys} consoleErrors=${consoleErrors.length} a11y=${JSON.stringify(a11yAudit)}`);
-    if (manifest.summary.passedJourneys !== manifest.summary.totalJourneys || consoleErrors.length > 0) {
+    const { linkIntegrity } = writePortableVisionHub(outRoot, manifest);
+    console.log(`[PDX INTERACTIONS] sha=${envBinding.candidateSha.slice(0, 8)} passed=${manifest.summary.passedJourneys}/${manifest.summary.totalJourneys} consoleErrors=${consoleErrors.length} links=${linkIntegrity.checkedCount} brokenLinks=${linkIntegrity.brokenLinks.length} absLinks=${linkIntegrity.absoluteLinks.length} kpiClip=(${kpiClippedAtReflow},${kpiClippedAtZoom200}) a11y=${JSON.stringify(a11yAudit)}`);
+    if (manifest.summary.passedJourneys !== manifest.summary.totalJourneys || consoleErrors.length > 0 || !linkIntegrity.passed) {
       process.exitCode = 1;
     }
   } finally {
     await browser.close();
     server.close();
   }
-}
-
-function writeInteractionIndexHtml(rootDir, manifest) {
-  const cards = manifest.journeys.map((j) => `
-    <section class="card">
-      <div class="head">
-        <div><h2>${j.id} — ${j.title}</h2></div>
-        <span class="badge ${j.passed ? 'pass' : 'fail'}">${j.passed ? 'PASS' : 'FAIL'}</span>
-      </div>
-      <div class="grid">
-        ${j.screenshots.map((s) => `<figure><figcaption>${path.basename(s)}</figcaption><a href="${s}" target="_blank"><img src="${s}" alt="${j.id}" loading="lazy" /></a></figure>`).join('')}
-      </div>
-    </section>`).join('\n');
-
-  const html = `<!doctype html>
-<html lang="vi">
-<head>
-  <meta charset="utf-8" /><meta name="viewport" content="width=device-width,initial-scale=1" />
-  <title>North Start — PDX Wave 2 Interaction-Level Vision Acceptance</title>
-  <style>
-    body { font-family: Inter, system-ui, sans-serif; background:#F5F7FB; color:#17233B; margin:0; padding:24px; }
-    .wrap { max-width:1480px; margin:0 auto; }
-    header, .card { background:#fff; border:1px solid #E2E8F0; border-radius:12px; padding:18px 22px; margin-bottom:18px; }
-    h1 { margin:0 0 6px; font-size:22px; } h2 { margin:0; font-size:16px; }
-    .meta { color:#52627A; font-size:12px; margin:6px 0 0; }
-    .head { display:flex; justify-content:space-between; align-items:center; gap:12px; margin-bottom:12px; }
-    .badge { font-size:11px; font-weight:700; padding:4px 10px; border-radius:999px; }
-    .pass { background:#ECFDF5; color:#15803D; } .fail { background:#FEF2F2; color:#B91C1C; }
-    .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(320px,1fr)); gap:12px; }
-    figure { margin:0; border:1px solid #E2E8F0; border-radius:10px; overflow:hidden; background:#F8FAFC; }
-    figcaption { padding:6px 10px; font-size:11px; font-weight:600; background:#fff; border-bottom:1px solid #E2E8F0; }
-    img { width:100%; height:auto; display:block; }
-    video { width:100%; max-width:960px; border-radius:10px; border:1px solid #E2E8F0; }
-    .links { margin-top:10px; display:flex; gap:10px; flex-wrap:wrap; font-size:12px; }
-    .links a { color:#2457D6; font-weight:600; text-decoration:none; padding:6px 10px; background:#EEF4FF; border-radius:8px; }
-  </style>
-</head>
-<body>
-  <div class="wrap">
-    <header>
-      <h1>North Start — PDX Wave 2 Interaction-Level Vision Acceptance</h1>
-      <p class="meta">Branch: <code>${manifest.environment.candidateBranch}</code> · Candidate SHA: <code>${manifest.environment.candidateSha}</code> · Node ${manifest.environment.nodeVersion} · Browser ${manifest.environment.browserVersion} · Mode: <code>${manifest.environment.fixtureMode}</code> · Copilot Persistence: <code>${manifest.environment.copilotPersistenceKind}</code></p>
-      <p class="meta">Passed Journeys: <strong>${manifest.summary.passedJourneys}/${manifest.summary.totalJourneys}</strong> · Console Errors: <strong>${manifest.summary.consoleErrors.length}</strong> · Captured UTC: ${manifest.environment.capturedAtUtc}</p>
-      <div class="links">
-        <a href="visual-index.html">← Static Before/After Visual Index</a>
-        <a href="${manifest.video}">▶ Interaction Walkthrough Video (WebM)</a>
-        <a href="${manifest.trace}">📦 Interaction Playwright Trace (.zip)</a>
-        <a href="manifest-interactions.json">manifest-interactions.json</a>
-      </div>
-    </header>
-    <section class="card">
-      <h2>Interactive Multi-Journey Recording (1366×768)</h2>
-      <div style="margin-top:10px"><video controls src="${manifest.video}"></video></div>
-    </section>
-    ${cards}
-  </div>
-</body>
-</html>`;
-  fs.writeFileSync(path.join(rootDir, 'visual-index-interactions.html'), html, 'utf8');
 }
 
 run().catch((err) => {
