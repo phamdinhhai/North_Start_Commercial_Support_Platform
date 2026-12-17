@@ -303,7 +303,7 @@
   "finalReviewHead": "d4f2b2f3e1b81c7b5730ed84d484fa8cbc319d39",
   "currentExecution": {
     "status": "HOSTED_CI_4_OF_4_GREEN_COMMERCIAL_STABLE_QUALIFIED_PROMOTION_HOLD",
-    "candidateSha": "f556595",
+    "candidateSha": "42baaa1",
     "remoteBranch": "origin/candidate/gr03-pdx-integrated",
     "productTreeSha": "3691b32c1e8f57da2b41151e0cd3af39bada408e",
     "productSrcTreeSha": "c175cbd4c3d878efe2762138e3af60f15110e6dd",
@@ -486,7 +486,7 @@
       "networkCalls": 0
     },
     "stratifiedRetest": {
-      "commit": "c033575",
+      "commit": "42baaa1",
       "cases": 24,
       "prohibitedEchoes": "0/24",
       "abstention": "9/9",
