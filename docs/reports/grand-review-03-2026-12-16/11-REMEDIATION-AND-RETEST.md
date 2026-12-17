@@ -1,3 +1,11 @@
+## Current checkpoint ? 17 December 2026
+
+The current documentation/evidence candidate is `350c3e4e956b35cef33890fbe5d5c5703913d747` (`350c3e4`). The build passes with migration `070` and 69 migrations. Commercial Stable remains unchanged at `http://127.0.0.1:3000/v1/app/` on promoted runtime `b426fba4e8f5989462d49d9f51e4985c0748d284`. The isolated AI Lab remains available at `http://localhost:3100/v1/app/` with synthetic PostgreSQL, model execution disabled, worker disabled and external writes disabled.
+
+The full Vitest run completed with `2,638 passed`, `352 skipped`, and three timeout failures in two existing Google Ads fixture tests plus the Commercial Stable HTTP setup hook. Typecheck, build, and the focused AI, semantic, conversation, evaluation and AI Lab suites pass. The timeout failures remain a verification residual and are not classified as AI-regression failures.
+
+The credential incident `CRED-2026-12-17-MCP-01` remains `OWNER_REVOCATION_PENDING`. The affected connector registration is isolated and secret requests are blocked. Issuer-side revocation or rotation and sanitized access-log review remain Owner actions.
+
 ## Current execution status — 17 December 2026 Commercial Stable & CI qualification
 
 - **Published & 4/4 Hosted-CI-green candidate:** `b426fba4e8f5989462d49d9f51e4985c0748d284` on `origin/candidate/gr03-pdx-integrated` ([CI 50017862845](https://github.com/phamdinhhai/North_Start_Commercial_Support_Platform/actions/runs/50017862845): 4/4 SUCCESS, 0 missing/0 skipped PG integration suites, coverage >=80%, backup/restore PASS, frontend 119/119, browser operator workflow PASS). The 349 offline skips are exclusively the 85 `TEST_DATABASE_URL`-guarded PostgreSQL integration spec files.

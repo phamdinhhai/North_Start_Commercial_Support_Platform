@@ -1,3 +1,9 @@
+## Current status ? 17 December 2026
+
+Current documentation/evidence candidate `350c3e4e956b35cef33890fbe5d5c5703913d747` is build-verified with migration `070` and 69 migrations. Commercial Stable remains promoted at `http://127.0.0.1:3000/v1/app/` on `b426fba4e8f5989462d49d9f51e4985c0748d284`. AI Lab remains isolated at `http://localhost:3100/v1/app/`. The full Vitest run recorded `2,638 passed`, `352 skipped`, and three timeout failures in existing Google Ads and Commercial Stable HTTP setup tests. Typecheck, build and focused AI/Lab verification pass. The credential incident `CRED-2026-12-17-MCP-01` remains open pending Owner issuer-side revocation or rotation evidence and sanitized access-log review.
+
+This section is the current status. Historical release recommendations below remain evidence records.
+
 ## Current execution status — 17 December 2026 Commercial Stable & CI qualification
 
 | AI Lab runtime | **PASS (ISOLATED LOCAL)** | `http://localhost:3100/v1/app/`, synthetic PostgreSQL, separate cookie names, `/v1/lab/runtime` reports model disabled, hosted inference false, worker false, external writes false; host guard rejects `127.0.0.1:3100` with `421` | No operational DB, live credentials, hosted calls or promotion |
