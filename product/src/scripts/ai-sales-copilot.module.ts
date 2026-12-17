@@ -289,6 +289,7 @@ import { WorkflowAutomationModule } from './workflow-automation.module';
       inject: [
         PILOT_STORE,
         PilotLoopService,
+        NativeCrmService,
         LEAD_ACCESS_POLICY,
         KnowledgeService,
         CommercialIntelligenceAgentsService,
@@ -302,6 +303,7 @@ import { WorkflowAutomationModule } from './workflow-automation.module';
       useFactory: (
         pilotStore: PilotLoopStore,
         pilotLoop: PilotLoopService,
+        nativeCrm: NativeCrmService,
         leadAccessPolicy: LeadAccessPolicy,
         knowledge: KnowledgeService,
         agents: CommercialIntelligenceAgentsService,
@@ -315,6 +317,7 @@ import { WorkflowAutomationModule } from './workflow-automation.module';
         new UniversalCopilotService({
           pilotStore,
           pilotLoop,
+          nativeCrm,
           leadAccessPolicy,
           knowledge,
           agents,

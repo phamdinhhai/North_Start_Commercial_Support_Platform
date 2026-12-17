@@ -1,7 +1,9 @@
 import { randomUUID } from 'node:crypto';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { UniversalCopilotService, type UniversalCopilotDeps } from '../../application/assist/universal-copilot.service';
 import type { AuthContext } from '../../ports/auth';
 import type { CopilotThreadRecord, CopilotThreadTurn } from '../../ports/copilot-thread-store';
+import type { PilotLoopState } from '../../ports/pilot-loop.types';
 import { loadMigrations, Migrator } from '../postgres/migrator';
 import { PostgresService } from '../postgres/postgres.service';
 import { PgCopilotThreadStore } from './pg-copilot-thread.store';
@@ -95,5 +97,62 @@ suite('Copilot history in PostgreSQL', () => {
     );
     expect(await repository.list(actor)).toEqual([]);
     expect(await repository.append(actor, grant!, thread(), turn(1))).toBe(false);
+  });
+
+  it('does not replay a thread after an operator is granted a different role', async () => {
+    const grant = await repository.begin(actor);
+    const first = thread();
+    expect(await repository.append(actor, grant!, first, turn(1))).toBe(true);
+    await db.query("UPDATE memberships SET status='revoked', revoked_at=now() WHERE id=$1", [grant]);
+    const managerGrant = (await db.query<{ id: string }>(
+      "INSERT INTO memberships(workspace_id,user_id,identity_id,base_role) VALUES($1,$2,$3,'manager') RETURNING id",
+      [actor.workspaceId, actor.userId, identity],
+    )).rows[0].id;
+    const manager = { ...actor, role: 'manager' as const };
+    expect(await repository.load(manager, first.threadId)).toBeUndefined();
+    expect(await repository.list(manager)).toEqual([]);
+    expect(await repository.archive(manager, first.threadId, true)).toBe(false);
+    expect(await repository.delete(manager, first.threadId)).toBe(false);
+    expect(await repository.begin(manager)).toBe(managerGrant);
+  });
+
+  it('reopens safe metadata and omits historical content after source access changes', async () => {
+    const manager = { ...actor, role: 'manager' as const };
+    const grant = (await repository.begin(manager))!;
+    const secret = 'synthetic historical source content';
+    const leadId = randomUUID();
+    const leadThread = { ...thread(), entityType: 'lead', entityId: leadId, ownerRole: manager.role };
+    const kbThread = { ...thread(), ownerRole: manager.role };
+    const saved: CopilotThreadTurn = {
+      ...turn(1), intent: 'knowledge_policy', question: secret, answer: secret,
+      citations: [{ sourceId: 'retired-knowledge-revision', title: secret, excerpt: secret, href: '/knowledge' }],
+      suggestedActions: [{ label: secret, route: '/knowledge', actionType: 'navigate' }],
+      artifact: { summary: secret },
+    };
+    expect(await repository.append(manager, grant, leadThread, { ...saved, intent: 'lead_summary' })).toBe(true);
+    expect(await repository.append(manager, grant, kbThread, saved)).toBe(true);
+
+    const restartedPool = new PostgresService({ connectionString: process.env.TEST_DATABASE_URL });
+    let leadVisible = true;
+    try {
+      const copilot = new UniversalCopilotService({
+        threadStore: new PgCopilotThreadStore(restartedPool),
+        pilotStore: { load: vi.fn(async () => ({ lead: { id: leadId, workspaceId: actor.workspaceId }, workItems: [] }) as unknown as PilotLoopState) },
+        leadAccessPolicy: { canAccessLead: () => leadVisible },
+        knowledge: {}, agents: {}, gateway: {},
+      } as unknown as UniversalCopilotDeps);
+      expect((await copilot.getThread(manager, leadThread.threadId)).turns.map(entry => entry.turnNumber)).toEqual([1]);
+      const replay = await copilot.getThread(manager, kbThread.threadId);
+      expect(replay.turns[0]).toMatchObject({ citations: [], suggestedActions: [] });
+      expect(JSON.stringify(replay)).not.toContain(secret);
+      expect(JSON.stringify(replay)).not.toContain('retired-knowledge-revision');
+      leadVisible = false;
+      await expect(copilot.getThread(manager, leadThread.threadId)).rejects.toMatchObject({ status: 404 });
+      expect((await copilot.listThreads(manager)).map(entry => entry.threadId)).toEqual([kbThread.threadId]);
+      await db.query("UPDATE memberships SET status='revoked', revoked_at=now() WHERE id=$1", [grant]);
+      await expect(copilot.getThread(manager, kbThread.threadId)).rejects.toMatchObject({ status: 403 });
+    } finally {
+      await restartedPool.onModuleDestroy();
+    }
   });
 });

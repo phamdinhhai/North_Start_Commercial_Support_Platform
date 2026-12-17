@@ -12,6 +12,10 @@ import {
 
 const unavailable = 'Không thể tải lịch sử trò chuyện.';
 
+function historyErrorStatus(cause: unknown) {
+  return cause && typeof cause === 'object' && 'status' in cause ? cause.status : undefined;
+}
+
 export function useCopilotHistory(enabled: boolean) {
   const [threads, setThreads] = useState<StoredCopilotThread[]>([]);
   const [active, setActive] = useState<StoredCopilotThread | null>(null);
@@ -35,8 +39,11 @@ export function useCopilotHistory(enabled: boolean) {
         const detail = await getCopilotThread(first.id);
         if (ticket === version.current) setActive(detail);
       }
-    }).catch(() => {
-      if (ticket === version.current) setError(unavailable);
+    }).catch(cause => {
+      if (ticket !== version.current) return;
+      const status = historyErrorStatus(cause);
+      if (status === 401 || status === 403 || status === 404) setThreads([]);
+      setError(unavailable);
     }).finally(() => {
       if (ticket === version.current) setLoading(false);
     });
@@ -57,8 +64,12 @@ export function useCopilotHistory(enabled: boolean) {
     try {
       const detail = await getCopilotThread(id);
       if (ticket === version.current) setActive(detail);
-    } catch {
-      if (ticket === version.current) setError(unavailable);
+    } catch (cause) {
+      if (ticket !== version.current) return;
+      const status = historyErrorStatus(cause);
+      if (status === 401 || status === 403) setThreads([]);
+      else if (status === 404) setThreads(previous => previous.filter(thread => thread.id !== id));
+      setError(unavailable);
     } finally {
       if (ticket === version.current) setLoading(false);
     }

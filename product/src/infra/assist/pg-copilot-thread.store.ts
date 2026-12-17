@@ -22,7 +22,7 @@ export class PgCopilotThreadStore implements CopilotThreadStore {
   async load(actor: AuthContext, threadId: string): Promise<CopilotThreadRecord | undefined> {
     const result = await this.db.query<{ content: CopilotThreadRecord; archived: boolean }>(
       `SELECT content, archived FROM copilot_thread_history
-       WHERE membership_id = (${membership}) AND id = $4 AND ${retained}`,
+       WHERE membership_id = (${membership}) AND id = $4 AND content->>'ownerRole' = $3 AND ${retained}`,
       [actor.workspaceId, actor.userId, actor.role, threadId],
     );
     const row = result.rows[0];
@@ -32,7 +32,7 @@ export class PgCopilotThreadStore implements CopilotThreadStore {
   async list(actor: AuthContext): Promise<readonly CopilotThreadRecord[]> {
     const result = await this.db.query<{ content: CopilotThreadRecord; archived: boolean }>(
       `SELECT content, archived FROM copilot_thread_history
-       WHERE membership_id = (${membership}) AND ${retained}
+       WHERE membership_id = (${membership}) AND content->>'ownerRole' = $3 AND ${retained}
        ORDER BY updated_at DESC, id DESC LIMIT 50`,
       [actor.workspaceId, actor.userId, actor.role],
     );
@@ -59,9 +59,9 @@ export class PgCopilotThreadStore implements CopilotThreadStore {
           )
         : await tx.query(
             `UPDATE copilot_thread_history SET updated_at = $3, content = $4::jsonb, head_turn = $5
-             WHERE id = $1 AND membership_id = $2 AND head_turn = $5 - 1
+             WHERE id = $1 AND membership_id = $2 AND content->>'ownerRole' = $6 AND head_turn = $5 - 1
                AND NOT archived AND ${retained}`,
-            [thread.threadId, membershipId, turn.createdAt, content, turn.turnNumber],
+            [thread.threadId, membershipId, turn.createdAt, content, turn.turnNumber, actor.role],
           );
       return result.rowCount === 1;
     });
@@ -70,14 +70,14 @@ export class PgCopilotThreadStore implements CopilotThreadStore {
   async archive(actor: AuthContext, threadId: string, archived: boolean): Promise<boolean> {
     const result = await this.db.query(
       `UPDATE copilot_thread_history SET archived = $5 WHERE membership_id = (${membership})
-       AND id = $4 AND ${retained}`, [actor.workspaceId, actor.userId, actor.role, threadId, archived],
+       AND id = $4 AND content->>'ownerRole' = $3 AND ${retained}`, [actor.workspaceId, actor.userId, actor.role, threadId, archived],
     );
     return result.rowCount === 1;
   }
 
   async delete(actor: AuthContext, threadId: string): Promise<boolean> {
     const result = await this.db.query(
-      `DELETE FROM copilot_thread_history WHERE membership_id = (${membership}) AND id = $4`,
+      `DELETE FROM copilot_thread_history WHERE membership_id = (${membership}) AND id = $4 AND content->>'ownerRole' = $3`,
       [actor.workspaceId, actor.userId, actor.role, threadId],
     );
     return result.rowCount === 1;

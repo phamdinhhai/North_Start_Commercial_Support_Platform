@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import type { LeadId } from '../../domain/lead/lead';
 import type { CopilotThreadDetail, CopilotThreadRecord, CopilotThreadStore, CopilotThreadSummary, CopilotThreadTurn, UniversalCopilotActionSuggestion, UniversalCopilotIntent } from '../../ports/copilot-thread-store';
 import { InMemoryCopilotThreadStore } from './in-memory-copilot-thread.store';
 import type { UniversalCopilotResponse } from './copilot-thread.types';
@@ -8,6 +9,8 @@ import type { PilotLoopStore } from '../../ports/pilot-loop.store';
 import type { LeadAccessPolicy } from '../../ports/rbac';
 import type { WorkflowAutomationService } from '../automation/workflow-automation.service';
 import type { KnowledgeService } from '../knowledge/knowledge.service';
+import type { NativeCrmService } from '../crm/native-crm.service';
+import { canViewPilotLead } from '../pilot/lead-access';
 import type { PilotLoopService } from '../pilot/pilot-loop.service';
 import type { AiModelGatewayService } from './ai-model-gateway.service';
 import type { CommercialIntelligenceAgentsService } from './commercial-intelligence-agents.service';
@@ -32,9 +35,23 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 const MAX_THREADS_PER_WORKSPACE = 200;
 const MAX_TURNS_PER_THREAD = 20;
 
+function protectHistoricalTurn(turn: CopilotThreadTurn): CopilotThreadTurn {
+  return {
+    turnId: turn.turnId, turnNumber: turn.turnNumber, createdAt: turn.createdAt,
+    intent: turn.intent, sufficiencyStatus: turn.sufficiencyStatus,
+    skillsUsed: turn.skillsUsed, routeProvider: turn.routeProvider,
+    traceId: null,
+    question: 'Câu hỏi được bảo vệ',
+    answer: 'Nội dung được bảo vệ. Hãy hỏi lại để kiểm tra quyền truy cập hiện tại.',
+    citations: [],
+    suggestedActions: [],
+  };
+}
+
 export interface UniversalCopilotDeps {
   readonly pilotStore: Pick<PilotLoopStore, 'leads' | 'load'>;
   readonly pilotLoop?: Pick<PilotLoopService, 'get'>;
+  readonly nativeCrm?: Pick<NativeCrmService, 'getCustomer'>;
   readonly leadAccessPolicy: LeadAccessPolicy;
   readonly knowledge: Pick<KnowledgeService, 'search'>;
   readonly agents: CommercialIntelligenceAgentsService;
@@ -107,8 +124,27 @@ export class UniversalCopilotService {
   private async resolveOwnedThread(actor: AuthContext, threadId: string): Promise<CopilotThreadRecord> {
     this.validateThreadId(threadId);
     const thread = await this.threads.load(actor, threadId);
-    if (!thread) throw new DurableAgentRuntimeError('NOT_FOUND', 404, 'Copilot thread not found');
+    if (!thread || !await this.canReadThreadContext(actor, thread)) {
+      throw new DurableAgentRuntimeError('NOT_FOUND', 404, 'Copilot thread not found');
+    }
     return thread;
+  }
+
+  private async canReadThreadContext(actor: AuthContext, thread: CopilotThreadRecord): Promise<boolean> {
+    if (!this.threads.durable || !thread.entityId) return true;
+    if (thread.entityType === 'lead') {
+      const lead = await (this.deps.pilotLoop?.get(thread.entityId as LeadId) ?? this.deps.pilotStore.load(thread.entityId));
+      return !!lead && lead.lead.workspaceId === actor.workspaceId && canViewPilotLead(actor, lead, this.deps.leadAccessPolicy);
+    }
+    if (thread.entityType !== 'customer') return thread.entityType === 'workspace';
+    if (!this.deps.nativeCrm) return false;
+    try {
+      await this.deps.nativeCrm.getCustomer(actor, thread.entityId);
+      return true;
+    } catch (cause) {
+      if (cause && typeof cause === 'object' && 'status' in cause && (cause.status === 403 || cause.status === 404)) return false;
+      throw cause;
+    }
   }
 
   private newThread(actor: AuthContext, route: string, entityType: string | null, entityId: string | null): CopilotThreadRecord {
@@ -127,6 +163,9 @@ export class UniversalCopilotService {
     question: string,
     response: Omit<UniversalCopilotResponse, 'threadId' | 'turnNumber'>,
   ): Promise<UniversalCopilotResponse> {
+    if (!await this.canReadThreadContext(actor, thread)) {
+      throw new DurableAgentRuntimeError('NOT_FOUND', 404, 'Copilot thread context not found');
+    }
     const turnNumber = (thread.turns.at(-1)?.turnNumber ?? 0) + 1;
     // Persistent replay must not disclose a historical snapshot of a revoked source.
     const replayable = !this.threads.durable || response.intent === 'abstained_emergency_pause' ||
@@ -160,20 +199,22 @@ export class UniversalCopilotService {
   async listThreads(actor: AuthContext | null): Promise<readonly CopilotThreadSummary[]> {
     const auth = this.authorizeActor(actor);
     await this.requireActiveMembershipGrant(auth);
-    return (await this.threads.list(auth)).map(thread => this.toSummary(thread));
+    const threads = await this.threads.list(auth);
+    const visible = await Promise.all(threads.map(thread => this.canReadThreadContext(auth, thread)));
+    return threads.filter((_, index) => visible[index]).map(thread => this.toSummary(thread));
   }
 
   async getThread(actor: AuthContext | null, threadId: string): Promise<CopilotThreadDetail> {
     const auth = this.authorizeActor(actor);
     await this.requireActiveMembershipGrant(auth);
     const thread = await this.resolveOwnedThread(auth, threadId);
-    return { ...this.toSummary(thread), turns: thread.turns };
+    return { ...this.toSummary(thread), turns: this.threads.durable ? thread.turns.map(protectHistoricalTurn) : thread.turns };
   }
 
   async archiveThread(actor: AuthContext | null, threadId: string, archived: boolean): Promise<{ archived: boolean }> {
     const auth = this.authorizeActor(actor);
     await this.requireActiveMembershipGrant(auth);
-    this.validateThreadId(threadId);
+    await this.resolveOwnedThread(auth, threadId);
     if (!await this.threads.archive(auth, threadId, archived)) {
       throw new DurableAgentRuntimeError('NOT_FOUND', 404, 'Copilot thread not found');
     }
