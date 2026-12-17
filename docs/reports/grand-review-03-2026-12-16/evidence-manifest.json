@@ -528,7 +528,14 @@
       "source": "product/dist/build-identity.json",
       "builtFromCommit": "b8bdbfe"
     },
-    "governanceChangeSet": "e109c31"
+    "governanceChangeSet": "ef80239",
+    "governanceCi": {
+      "runId": "50107578189",
+      "headSha": "ef80239a4f67796b63fc1d37be8ca430828a6684",
+      "url": "https://github.com/phamdinhhai/North_Start_Commercial_Support_Platform/actions/runs/50107578189",
+      "result": "4/4 SUCCESS",
+      "scope": "documentation-only after executable/build candidate b8bdbfe"
+    }
   },
   "archiveContainerIdentities": {
     "original": {
