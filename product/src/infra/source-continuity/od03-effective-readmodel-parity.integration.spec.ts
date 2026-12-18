@@ -231,6 +231,28 @@ suite('§7 P03 Commercial Identity (ID01), OD-03 Effective Read-Model Parity & D
       revenueLeadsTotal: 3, automationFindings: 3, customerLinkedLeads: 1,
     });
 
+    // Edge guard: if a Lead with a relinked receipt STILL owns another un-relinked receipt, it MUST NOT be hidden!
+    const extraRcptId = 'rm-rcpt-partial-own';
+    const extraTs = '2026-12-10T08:10:00.000Z';
+    const extraEnv = createEnvelope({
+      workspaceId: subWs, connection: conn.id, externalRecordId: extraRcptId,
+      externalEventType: 'upsert-observed', sourceCapturedAt: extraTs,
+      rawPayload: { utterance: 'own receipt', speaker: 'customer', original: {} },
+      isSynthetic: true, acquisitionMode: 'imported_record', acquisitionSource: 'manual',
+    });
+    await db.query(
+      `INSERT INTO commercial_envelope(id,schema_version,workspace_id,connection,external_record_id,external_event_type,source_captured_at,ingested_at,raw_payload,raw_payload_hash,raw_payload_digest,mapping_status,is_synthetic,acquisition_mode,acquisition_source)
+       VALUES($1,1,$2,$3,$4,'upsert-observed',$5,$6,$7::jsonb,$8,$9::jsonb,'mapped',true,'imported_record','manual')`,
+      [extraEnv.envelopeId, subWs, conn.id, extraRcptId, extraEnv.sourceCapturedAt, extraEnv.ingestedAt, JSON.stringify(extraEnv.rawPayload), extraEnv.rawPayloadHash, JSON.stringify(extraEnv.rawPayloadDigest)],
+    );
+    await db.query(
+      `INSERT INTO source_receipt(id,workspace_id,connection_id,receipt_id,native_system,page_id,conversation_id,message_id,lead_id,envelope_id,observation,receipt_digest,disposition)
+       VALUES($1,$2,$3,$4,'pancake','pg-rm-1','conv-own-2','m-own-2',$5,$6,$7::jsonb,$8::jsonb,'stored')`,
+      [randomUUID(), subWs, conn.id, extraRcptId, safeGroup[1]!.leadId, extraEnv.envelopeId, JSON.stringify({ occurredAt: extraTs }), JSON.stringify(digester.digest(subWs, 'receipt', extraRcptId))],
+    );
+    expect((await countEffectiveWorkspaceLeads(db, subWs)).effectiveTotal).toBe(4);
+    expect((await pilotStore.leads({ workspaceId: subWs, actorId: subAdmin.userId, actorRole: 'admin', classification: 'synthetic', limit: 50 })).items.length).toBe(4);
+
     // Rollback append-only relinks (version 2 -> origin leadId) -> EVERY read-model restores identically!
     for (const s of safeGroup.slice(1)) {
       const rb = {

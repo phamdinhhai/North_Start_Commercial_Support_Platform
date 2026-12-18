@@ -23,22 +23,40 @@ function assertSafeAlias(alias: string): string {
  */
 export function effectiveLeadNotSupersededSql(leadAlias = 'l'): string {
   const a = assertSafeAlias(leadAlias);
-  return `NOT EXISTS (
-    SELECT 1
-      FROM source_receipt _od03_r
-      JOIN LATERAL (
-        SELECT _od03_sl.effective_lead_id, _od03_sl.action
-          FROM source_episode_link _od03_sl
-         WHERE _od03_sl.workspace_id = _od03_r.workspace_id
-           AND _od03_sl.connection_id = _od03_r.connection_id
-           AND _od03_sl.receipt_id = _od03_r.receipt_id
-         ORDER BY _od03_sl.version DESC
-         LIMIT 1
-      ) _od03_eff ON TRUE
-     WHERE _od03_r.workspace_id = ${a}.workspace_id
-       AND _od03_r.lead_id = ${a}.id
-       AND _od03_eff.action = 'link'
-       AND _od03_eff.effective_lead_id <> ${a}.id
+  return `NOT (
+    EXISTS (
+      SELECT 1
+        FROM source_receipt _od03_r
+        JOIN LATERAL (
+          SELECT _od03_sl.effective_lead_id, _od03_sl.action
+            FROM source_episode_link _od03_sl
+           WHERE _od03_sl.workspace_id = _od03_r.workspace_id
+             AND _od03_sl.connection_id = _od03_r.connection_id
+             AND _od03_sl.receipt_id = _od03_r.receipt_id
+           ORDER BY _od03_sl.version DESC
+           LIMIT 1
+        ) _od03_eff ON TRUE
+       WHERE _od03_r.workspace_id = ${a}.workspace_id
+         AND _od03_r.lead_id = ${a}.id
+         AND _od03_eff.action = 'link'
+         AND _od03_eff.effective_lead_id <> ${a}.id
+    )
+    AND NOT EXISTS (
+      SELECT 1
+        FROM source_receipt _od03_own
+        LEFT JOIN LATERAL (
+          SELECT _od03_sl2.effective_lead_id, _od03_sl2.action
+            FROM source_episode_link _od03_sl2
+           WHERE _od03_sl2.workspace_id = _od03_own.workspace_id
+             AND _od03_sl2.connection_id = _od03_own.connection_id
+             AND _od03_sl2.receipt_id = _od03_own.receipt_id
+           ORDER BY _od03_sl2.version DESC
+           LIMIT 1
+        ) _od03_eff2 ON TRUE
+       WHERE _od03_own.workspace_id = ${a}.workspace_id
+         AND _od03_own.lead_id = ${a}.id
+         AND NOT (_od03_eff2.action = 'link' AND _od03_eff2.effective_lead_id IS NOT NULL AND _od03_eff2.effective_lead_id <> ${a}.id)
+    )
   )`;
 }
 
