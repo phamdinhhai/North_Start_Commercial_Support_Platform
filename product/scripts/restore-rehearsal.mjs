@@ -79,6 +79,9 @@ export const RESTORE_TABLES = Object.freeze([
   'integration_parent_account', 'integration_discovered_resource', 'integration_resource_binding',
   // Migration 070: Durable private Copilot thread history
   'copilot_thread_history',
+  // Migration 071: Durable adaptive acquisition, revision reconciler, media assets & lead form intake
+  'adaptive_acquisition_route', 'adaptive_acquisition_job', 'adaptive_route_receipt', 'adaptive_reconciled_record',
+  'media_asset_record', 'lead_form_schema_revision', 'lead_form_submission_receipt',
 ]);
 
 export const RESEARCH_CAPTURE_SCOPE = Object.freeze({
