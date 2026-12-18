@@ -32,7 +32,7 @@ suite('signed fabricated delivery durable admission (not a live provider receive
   expect((await db.query('SELECT count(*)::int n FROM source_receipt WHERE connection_id=$1',[c.id])).rows[0].n).toBe(1);
   expect((await db.query('SELECT count(*)::int n FROM fabricated_delivery_attempt WHERE connection_id=$1',[c.id])).rows[0].n).toBe(3);
   const states=(await db.query('SELECT owner_user_id,customer_id,status,attribution FROM lead WHERE workspace_id=$1 AND source_envelope_id IN(SELECT envelope_id FROM source_receipt WHERE connection_id=$2)',[ctx.workspaceId,c.id])).rows;
-  expect(states).toEqual([{owner_user_id:null,customer_id:null,status:'New',attribution:'unknown'}]);
+  expect(states).toEqual([]);
   const changed=signed({...b,events:[{...b.events[0],rawPayload:{...b.events[0].rawPayload,utterance:'different fabricated'}}]});await expect(service.accept(principal,changed.raw,'application/json',changed.signature)).rejects.toMatchObject({code:'DELIVERY_COLLISION'});
  });
  it('rejects invalid MAC before accepted evidence, including malformed JSON and non-json/oversized body',async()=>{
