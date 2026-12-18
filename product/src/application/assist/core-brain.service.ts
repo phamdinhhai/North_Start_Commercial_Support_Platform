@@ -1,28 +1,75 @@
+import { randomUUID } from 'node:crypto';
 import type { AuthContext } from '../../ports/auth';
 import { DurableAgentRuntimeError } from '../../ports/durable-agent-runtime';
-import type { CommercialToolExecutionResult, CommercialToolRegistry, CommercialToolId } from '../../ports/commercial-tool-registry';
-import type { AiModelGatewayService } from './ai-model-gateway.service';
-import type { CommercialIntelligenceAgentsService } from './commercial-intelligence-agents.service';
+import { CommercialToolError, type CommercialToolRegistry, type CommercialToolId } from '../../ports/commercial-tool-registry';
+import { ModelProviderError, type ModelProvider, type ModelStructuredOutputContract } from '../../ports/model-provider';
 
-export interface CoreBrainRequest {
+export interface CoreBrainProviderResolver {
+  resolveProvider(actor: AuthContext, task: 'complex_reasoning'): Promise<ModelProvider>;
+}
+
+export interface CoreBrainDeps {
+  readonly tools: CommercialToolRegistry;
+  readonly providerResolver?: CoreBrainProviderResolver;
+  readonly fallbackProvider: ModelProvider;
+  readonly clock?: () => Date;
+}
+
+export interface CoreBrainInput {
   readonly question: string;
-  readonly toolId?: string;
-  readonly toolInput?: Readonly<Record<string, unknown>>;
-  readonly maxToolCalls?: number;
+  readonly maxToolSteps?: number;
+  readonly signal?: AbortSignal;
+}
+
+export interface CoreBrainPlan {
+  readonly goal: string;
+  readonly toolId: CommercialToolId;
+  readonly toolInput: Readonly<Record<string, unknown>>;
+  readonly completionCriteria: readonly string[];
 }
 
 export interface CoreBrainResponse {
+  readonly requestId: string;
+  readonly executionMode: 'MODEL_ASSISTED' | 'MODEL_ASSISTED_TEST_DOUBLE' | 'DETERMINISTIC_RULES';
+  readonly plan: CoreBrainPlan;
   readonly answer: string;
-  readonly executionMode: 'DETERMINISTIC' | 'MODEL_ASSISTED_TEST_DOUBLE';
-  readonly plan: Readonly<{ goal: string; toolId: string; completionCriteria: readonly string[] }>;
-  readonly toolResult: Readonly<Record<string, unknown>>;
-  readonly evidence: Readonly<{ sourceService: string; authoritative: boolean; completeness: string }>;
-  readonly trace: Readonly<{ routeProvider: string; toolCalls: number; bounded: true }>;
+  readonly citations: readonly { readonly sourceId: string; readonly quote: string }[];
+  readonly toolCalls: number;
+  readonly providerId: string;
+  readonly persistedReceipt: false;
   readonly autoSendForbidden: true;
   readonly commercialStateMutated: false;
 }
 
-const ALLOWED_TOOLS = new Set<CommercialToolId>(['crm.read_lead_context', 'crm.read_customer_360', 'kb.search_approved', 'ops.read_manager_exceptions']);
+const TOOL_IDS = new Set<CommercialToolId>([
+  'crm.read_lead_context', 'crm.read_customer_360', 'kb.search_approved', 'ops.read_manager_exceptions',
+]);
+
+interface PlanOutput { readonly goal: string; readonly toolId: string; readonly toolInput: Record<string, unknown>; readonly completionCriteria: string[]; }
+interface AnswerOutput { readonly answer: string; }
+
+const PLAN_CONTRACT: ModelStructuredOutputContract<PlanOutput> = Object.freeze({
+  schemaId: 'north_start_core_brain_plan', schemaVersion: '1',
+  parse(raw: unknown): PlanOutput {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new ModelProviderError('SCHEMA_VALIDATION_FAILED', 502, 'Core Brain plan must be an object');
+    const value = raw as Record<string, unknown>;
+    if (typeof value.goal !== 'string' || typeof value.toolId !== 'string' || !value.toolInput || typeof value.toolInput !== 'object' || Array.isArray(value.toolInput) || !Array.isArray(value.completionCriteria)) {
+      throw new ModelProviderError('SCHEMA_VALIDATION_FAILED', 502, 'Core Brain plan fields are invalid');
+    }
+    if (!TOOL_IDS.has(value.toolId as CommercialToolId) || value.completionCriteria.some((item) => typeof item !== 'string')) throw new ModelProviderError('SCHEMA_VALIDATION_FAILED', 502, 'Core Brain plan tool is invalid');
+    return Object.freeze({ goal: value.goal.slice(0, 600), toolId: value.toolId, toolInput: value.toolInput as Record<string, unknown>, completionCriteria: value.completionCriteria.slice(0, 5) as string[] });
+  },
+});
+
+const ANSWER_CONTRACT: ModelStructuredOutputContract<AnswerOutput> = Object.freeze({
+  schemaId: 'north_start_core_brain_answer', schemaVersion: '1',
+  parse(raw: unknown): AnswerOutput {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw) || typeof (raw as Record<string, unknown>).answer !== 'string') throw new ModelProviderError('SCHEMA_VALIDATION_FAILED', 502, 'Core Brain answer is invalid');
+    const answer = ((raw as Record<string, unknown>).answer as string).trim();
+    if (!answer || answer.length > 4000) throw new ModelProviderError('SCHEMA_VALIDATION_FAILED', 502, 'Core Brain answer bounds invalid');
+    return Object.freeze({ answer });
+  },
+});
 
 function requireActor(actor: AuthContext | null): AuthContext {
   if (!actor?.workspaceId?.trim() || !actor.userId?.trim()) throw new DurableAgentRuntimeError('UNAUTHORIZED', 401, 'Authenticated session required');
@@ -30,58 +77,39 @@ function requireActor(actor: AuthContext | null): AuthContext {
   return actor;
 }
 
-function parseBody(body: unknown): CoreBrainRequest {
-  if (!body || typeof body !== 'object' || Array.isArray(body)) throw new DurableAgentRuntimeError('INPUT_INVALID', 400, 'Request body must be a JSON object');
-  const value = body as Record<string, unknown>;
-  const question = typeof value.question === 'string' ? value.question.trim() : '';
-  if (question.length < 2 || question.length > 600) throw new DurableAgentRuntimeError('INPUT_INVALID', 400, 'question must be 2..600 characters');
-  const toolId = value.toolId === undefined ? undefined : typeof value.toolId === 'string' ? value.toolId : '';
-  if (toolId !== undefined && (!ALLOWED_TOOLS.has(toolId as CommercialToolId))) throw new DurableAgentRuntimeError('INPUT_INVALID', 400, 'Unknown or unsupported tool');
-  const toolInput = value.toolInput === undefined ? {} : value.toolInput;
-  if (!toolInput || typeof toolInput !== 'object' || Array.isArray(toolInput)) throw new DurableAgentRuntimeError('INPUT_INVALID', 400, 'toolInput must be an object');
-  const maxToolCalls = value.maxToolCalls === undefined ? 1 : Number(value.maxToolCalls);
-  if (!Number.isInteger(maxToolCalls) || maxToolCalls < 1 || maxToolCalls > 3) throw new DurableAgentRuntimeError('INPUT_INVALID', 400, 'maxToolCalls must be 1..3');
-  return { question, ...(toolId ? { toolId } : {}), toolInput: toolInput as Readonly<Record<string, unknown>>, maxToolCalls };
-}
-
 export class CoreBrainService {
-  private readonly registry: CommercialToolRegistry;
+  private readonly clock: () => Date;
+  constructor(private readonly deps: CoreBrainDeps) { this.clock = deps.clock ?? (() => new Date()); }
 
-  constructor(
-    agents: CommercialIntelligenceAgentsService,
-    private readonly gateway: Pick<AiModelGatewayService, 'resolveRouteForTask'>,
-  ) {
-    this.registry = agents.toolRegistry;
-  }
-
-  async ask(actor: AuthContext | null, body: unknown): Promise<CoreBrainResponse> {
+  async ask(actor: AuthContext | null, input: CoreBrainInput): Promise<CoreBrainResponse> {
     const auth = requireActor(actor);
-    const input = parseBody(body);
-    const route = this.gateway.resolveRouteForTask({ workspaceId: auth.workspaceId, taskClass: 'complex_reasoning', dataClassification: 'synthetic' });
-    const selectedTool = (input.toolId ?? this.inferTool(input.question)) as CommercialToolId;
-    const result = await this.registry.executeTool(auth, selectedTool, input.toolInput ?? {});
-    const plan = Object.freeze({ goal: input.question, toolId: selectedTool, completionCriteria: Object.freeze(['authorized tool completed', 'evidence provenance present', 'output remains draft-only']) });
-    return Object.freeze({
-      answer: this.summarize(input.question, selectedTool, result),
-      executionMode: route.selectedProvider === 'deterministic_local' ? 'DETERMINISTIC' : 'MODEL_ASSISTED_TEST_DOUBLE',
-      plan,
-      toolResult: result.data as Readonly<Record<string, unknown>>,
-      evidence: Object.freeze({ sourceService: result.provenance.sourceService, authoritative: result.provenance.authoritative, completeness: result.provenance.completeness }),
-      trace: Object.freeze({ routeProvider: route.selectedProvider, toolCalls: 1, bounded: true as const }),
-      autoSendForbidden: true,
-      commercialStateMutated: false,
+    if (!input || typeof input.question !== 'string' || input.question.trim().length < 2 || input.question.length > 600) throw new DurableAgentRuntimeError('INPUT_INVALID', 400, 'question must be 2..600 characters');
+    const maxSteps = input.maxToolSteps ?? 2;
+    if (!Number.isInteger(maxSteps) || maxSteps < 1 || maxSteps > 3) throw new DurableAgentRuntimeError('INPUT_INVALID', 400, 'maxToolSteps must be 1..3');
+    if (input.signal?.aborted) throw new DurableAgentRuntimeError('INVALID_STATE_TRANSITION', 409, 'Core Brain request cancelled');
+    const requestId = randomUUID();
+    const provider = this.deps.providerResolver ? await this.deps.providerResolver.resolveProvider(auth, 'complex_reasoning') : this.deps.fallbackProvider;
+    if (!provider.isEnabled()) throw new ModelProviderError('MODEL_DISABLED', 503, 'No qualified Core Brain provider is enabled');
+    const planResult = await provider.generateStructured({
+      context: { auth, workspaceId: auth.workspaceId, correlationId: requestId, purpose: 'copilot_analysis', timeoutMs: 10_000, maxOutputTokens: 500, requireEvidenceCitations: true, draftOnly: true },
+      systemPrompt: 'Create a bounded commercial plan. Select exactly one authorized read-only tool. Never invent IDs or permissions.',
+      userPrompt: input.question,
+      evidence: [], outputContract: PLAN_CONTRACT,
     });
-  }
-
-  private inferTool(question: string): CommercialToolId {
-    const text = question.toLocaleLowerCase();
-    if (text.includes('khách hàng') || text.includes('customer')) return 'crm.read_customer_360';
-    if (text.includes('tri thức') || text.includes('knowledge')) return 'kb.search_approved';
-    if (text.includes('quản lý') || text.includes('manager')) return 'ops.read_manager_exceptions';
-    return 'crm.read_lead_context';
-  }
-
-  private summarize(question: string, toolId: CommercialToolId, result: CommercialToolExecutionResult): string {
-    return `Đã xử lý câu hỏi “${question}” bằng kế hoạch bounded và tool ${toolId}. Dữ liệu được đọc từ ${result.provenance.sourceService}. Kết quả vẫn cần người dùng kiểm tra trước mọi hành động.`;
+    const plan = planResult.output;
+    if (!TOOL_IDS.has(plan.toolId as CommercialToolId)) throw new DurableAgentRuntimeError('INPUT_INVALID', 400, 'Model selected an unauthorized tool');
+    let toolResult;
+    try { toolResult = await this.deps.tools.executeTool(auth, plan.toolId as CommercialToolId, plan.toolInput); }
+    catch (error) { if (error instanceof CommercialToolError) throw error; throw new DurableAgentRuntimeError('INVALID_STATE_TRANSITION', 502, 'Authorized tool execution failed'); }
+    if (input.signal?.aborted) throw new DurableAgentRuntimeError('INVALID_STATE_TRANSITION', 409, 'Core Brain request cancelled');
+    const sourceId = `tool:${toolResult.toolId}:${requestId}`;
+    const answerResult = await provider.generateStructured({
+      context: { auth, workspaceId: auth.workspaceId, correlationId: requestId, purpose: 'copilot_analysis', timeoutMs: 10_000, maxOutputTokens: 700, requireEvidenceCitations: true, draftOnly: true },
+      systemPrompt: 'Synthesize a concise grounded commercial answer. Cite the supplied tool evidence. Do not claim mutations or approvals.',
+      userPrompt: JSON.stringify({ question: input.question, plan, result: toolResult.data }),
+      evidence: [{ sourceId, sourceKind: 'handoff_context', excerpt: JSON.stringify(toolResult.data).slice(0, 1600) }],
+      outputContract: ANSWER_CONTRACT,
+    });
+    return Object.freeze({ requestId, executionMode: provider.providerId.includes('test-double') ? 'MODEL_ASSISTED_TEST_DOUBLE' : 'MODEL_ASSISTED', plan: Object.freeze({ ...plan, toolId: plan.toolId as CommercialToolId }), answer: answerResult.output.answer, citations: Object.freeze(answerResult.citations), toolCalls: 1, providerId: provider.providerId, persistedReceipt: false, autoSendForbidden: true, commercialStateMutated: false });
   }
 }
