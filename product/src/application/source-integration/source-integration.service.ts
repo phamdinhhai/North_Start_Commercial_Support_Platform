@@ -144,9 +144,11 @@ export class SourceIntegrationService {
     this.assertVisibleLiveConnection(ctx, connection, 'read');
     return connection;
   }
-  async intake(ctx: AuthContext, connectionId: string, value: unknown, options: {claimResponsibility:boolean} = {claimResponsibility:false}) {
+  async intake(ctx: AuthContext, connectionId: string, value: unknown, options: { claimResponsibility: boolean; retainWithoutLead?: boolean } = { claimResponsibility: false }) {
     this.admin(ctx, 'sync');
-    if (!options || Object.keys(options).join() !== 'claimResponsibility' || typeof options.claimResponsibility !== 'boolean') throw new SourceIntegrationError('INPUT_INVALID', 400);
+    const optKeys = options && typeof options === 'object' ? Object.keys(options).sort().join() : '';
+    const validOptKeys = optKeys === 'claimResponsibility' || (optKeys === 'claimResponsibility,retainWithoutLead' && typeof options.retainWithoutLead === 'boolean');
+    if (!validOptKeys || typeof options.claimResponsibility !== 'boolean') throw new SourceIntegrationError('INPUT_INVALID', 400);
     if (!this.enabled && options.claimResponsibility) throw new SourceIntegrationError('SOURCE_SCOPE_MISMATCH', 403);
     const observation = validateSourceObservation(value);
     if (observation.synthetic && !this.allowedModes.synthetic) throw new SourceIntegrationError('SOURCE_SCOPE_MISMATCH', 403);

@@ -137,7 +137,7 @@ test('authorized J01 context is audited and cleared in React and the legacy oper
       leadlessFix.payload.data.conversation = { id: leadlessId, type: 'INBOX' };
       leadlessFix.payload.data.message = { ...leadlessFix.payload.data.message, id: 'synthetic-j01-leadless-msg', page_id: pageId, conversation_id: leadlessId, message: 'Hỗ trợ kỹ thuật không tạo Lead' };
       const leadlessIntake = await api(page, '/v1/source-integrations/connections/' + connectionId + '/observations', {
-        method: 'POST', body: JSON.stringify({ fixture: leadlessFix, claimResponsibility: false }),
+        method: 'POST', body: JSON.stringify({ fixture: leadlessFix, claimResponsibility: false, retainWithoutLead: true }),
       });
       expect(leadlessIntake.status).toBe(201);
       expect(leadlessIntake.body.leadId).toBeNull();

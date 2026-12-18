@@ -16,22 +16,16 @@ import {
 const DEFAULT_LIVE_BASE_URL = 'https://pages.fm';
 const ALLOWED_LIVE_ORIGINS = new Set(['https://pages.fm', 'https://pos.pages.fm', 'https://api.pancake.vn']);
 const JWT_TOKEN_RE = /^eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/;
+const OFFSETLESS_ISO_UTC_RE = /^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?)$/;
 const MAX_UTTERANCE_LENGTH = 4096;
+const MAX_PROTECTED_EVIDENCE_BYTES = 16_384;
+const MAX_EVIDENCE_STRING_CHARS = 2048;
 
 export type PancakeTokenConnectorErrorCode =
-  | 'UNAUTHORIZED'
-  | 'FORBIDDEN'
-  | 'INPUT_INVALID'
-  | 'PROVIDER_EXECUTION_DISABLED'
-  | 'BASE_URL_NOT_ALLOWED'
-  | 'TOKEN_VALIDATION_FAILED'
-  | 'CONNECTION_NOT_FOUND'
-  | 'CONNECTION_REVOKED'
-  | 'CREDENTIAL_REVOKED'
-  | 'CREDENTIAL_VERSION_CONFLICT'
-  | 'PROVIDER_UNAVAILABLE'
-  | 'PROVIDER_RESPONSE_INVALID'
-  | 'SOURCE_INTEGRATION_DISABLED';
+  | 'UNAUTHORIZED' | 'FORBIDDEN' | 'INPUT_INVALID' | 'PROVIDER_EXECUTION_DISABLED'
+  | 'BASE_URL_NOT_ALLOWED' | 'TOKEN_VALIDATION_FAILED' | 'CONNECTION_NOT_FOUND'
+  | 'CONNECTION_REVOKED' | 'CREDENTIAL_REVOKED' | 'CREDENTIAL_VERSION_CONFLICT'
+  | 'PROVIDER_UNAVAILABLE' | 'PROVIDER_RESPONSE_INVALID' | 'SOURCE_INTEGRATION_DISABLED';
 
 /**
  * Redacts query-parameter tokens (`access_token`, `page_access_token`, `api_key`, `token`, `secret`)
@@ -53,53 +47,46 @@ export class PancakeTokenConnectorError extends Error {
   }
 }
 
-export interface PancakeHttpResponse {
-  readonly status: number;
-  readonly ok: boolean;
-  readonly json: () => Promise<unknown>;
-}
+export interface PancakeHttpResponse { readonly status: number; readonly ok: boolean; readonly json: () => Promise<unknown>; }
 
 export type PancakeHttpFetcher = (
   url: string,
   init: { readonly method: 'GET' | 'POST'; readonly headers: Record<string, string>; readonly redirect: 'error'; readonly signal?: AbortSignal },
 ) => Promise<PancakeHttpResponse>;
 
+export interface PancakeFieldAuthority {
+  readonly occurredAt: 'message_inserted_at' | 'message_updated_at' | 'unknown_omitted';
+  readonly speaker: 'from_admin_id' | 'from_id_match_page' | 'from_id_non_page' | 'is_from_page_flag' | 'unknown_omitted';
+}
+export interface PancakeFieldLossAccounting {
+  readonly droppedFields: readonly string[];
+  readonly truncatedFields: readonly string[];
+  readonly originalByteSize: number;
+  readonly retainedByteSize: number;
+}
 export interface NormalizedPancakeMessage {
-  readonly messageId: string;
-  readonly conversationId: string;
-  readonly pageId: string;
-  readonly utterance: string;
-  readonly speaker: 'customer' | 'staff' | 'unknown';
-  readonly occurredAt: string | null;
-  readonly displayName: string;
-  readonly contentType?: PancakeMessageContentType;
-  readonly attachments?: readonly PancakeMessageAttachment[];
-  readonly hadHtml?: boolean;
-  readonly channel?: string | null;
-  readonly tags?: readonly string[];
-  readonly customerAvatarUrl?: string | null;
-  readonly referral?: PancakeConversationReferral | null;
+  readonly messageId: string; readonly conversationId: string; readonly pageId: string;
+  readonly utterance: string; readonly speaker: 'customer' | 'staff' | 'unknown';
+  readonly occurredAt: string | null; readonly displayName: string;
+  readonly lifecycle?: 'upsert-observed' | 'deletion-labelled'; readonly revision?: string | null;
+  readonly isRemoved?: boolean; readonly removedBy?: string | null; readonly excludeFromAiRetrieval?: boolean;
+  readonly fieldAuthority?: PancakeFieldAuthority;
+  readonly protectedEvidencePayload?: Readonly<Record<string, unknown>>;
+  readonly fieldLossAccounting?: PancakeFieldLossAccounting;
+  readonly contentType?: PancakeMessageContentType; readonly attachments?: readonly PancakeMessageAttachment[];
+  readonly hadHtml?: boolean; readonly channel?: string | null; readonly tags?: readonly string[];
+  readonly customerAvatarUrl?: string | null; readonly referral?: PancakeConversationReferral | null;
   readonly replyToMessageId?: string | null;
 }
 
 export const PANCAKE_PAGE_CAPABILITIES: readonly string[] = Object.freeze([
-  'pages',
-  'conversations',
-  'messages',
-  'customers',
-  'tags',
+  'pages', 'conversations', 'messages', 'customers', 'tags',
 ]);
 
 export interface DiscoveredPancakePage {
-  readonly pageId: string;
-  readonly name: string;
-  readonly platform: string | null;
-  readonly connected: boolean;
-  readonly isActivated: boolean;
-  readonly shopId: string | null;
-  readonly isQueryable: boolean;
-  readonly unavailableReason: string | null;
-  readonly capabilities: readonly string[];
+  readonly pageId: string; readonly name: string; readonly platform: string | null;
+  readonly connected: boolean; readonly isActivated: boolean; readonly shopId: string | null;
+  readonly isQueryable: boolean; readonly unavailableReason: string | null; readonly capabilities: readonly string[];
 }
 
 export const defaultPancakeFetcher: PancakeHttpFetcher = async (url, init) => {
@@ -161,8 +148,78 @@ function parseSafeUrl(raw: string): URL {
   }
 }
 
-export function deterministicPancakeReceiptId(pageId: string, conversationId: string, messageId: string): string {
-  return `pk-tok-${createHash('sha256').update(`${pageId}\0${conversationId}\0${messageId}`, 'utf8').digest('hex').slice(0, 32)}`;
+export function deterministicPancakeReceiptId(
+  pageId: string,
+  conversationId: string,
+  messageId: string,
+  revision?: string | null,
+): string {
+  const material = revision ? `${pageId}\0${conversationId}\0${messageId}\0${revision}` : `${pageId}\0${conversationId}\0${messageId}`;
+  return `pk-tok-${createHash('sha256').update(material, 'utf8').digest('hex').slice(0, 32)}`;
+}
+
+export function derivePancakeMessageRevision(rawMsg: Record<string, unknown>, isRemoved: boolean): string | null {
+  const editHistory = Array.isArray(rawMsg.edit_history) ? rawMsg.edit_history : [];
+  if (!isRemoved && editHistory.length === 0) return null;
+  const removedBy = extractSafeId(rawMsg.removed_by);
+  const hash = createHash('sha256')
+    .update(JSON.stringify({ isRemoved, removedBy, editCount: editHistory.length, editHistory }), 'utf8')
+    .digest('hex')
+    .slice(0, 12);
+  return isRemoved ? `removed:v${editHistory.length}:${hash}` : `edit:v${editHistory.length}:${hash}`;
+}
+
+export function buildProtectedEvidencePayload(
+  rawMsg: Record<string, unknown>,
+  preTruncatedFields: readonly string[] = [],
+  maxBytes = MAX_PROTECTED_EVIDENCE_BYTES,
+): { readonly payload: Readonly<Record<string, unknown>>; readonly fieldLossAccounting: PancakeFieldLossAccounting } {
+  const rawSerialized = JSON.stringify(rawMsg);
+  const originalByteSize = Buffer.byteLength(rawSerialized, 'utf8');
+  const truncatedSet = new Set<string>(preTruncatedFields);
+  const droppedFields: string[] = [];
+  const retained: Record<string, unknown> = {};
+  let retainedByteSize = 2; // "{}"
+
+  const sanitizeEvidenceValue = (key: string, value: unknown): unknown => {
+    if (typeof value === 'string') {
+      const redacted = redactSensitiveUrlTokens(value);
+      if (redacted.length > MAX_EVIDENCE_STRING_CHARS) {
+        truncatedSet.add(key);
+        return redacted.slice(0, MAX_EVIDENCE_STRING_CHARS);
+      }
+      return redacted;
+    }
+    if (value === null || typeof value === 'number' || typeof value === 'boolean') return value;
+    const serialized = redactSensitiveUrlTokens(JSON.stringify(value));
+    if (serialized.length > MAX_EVIDENCE_STRING_CHARS) {
+      truncatedSet.add(key);
+      return serialized.slice(0, MAX_EVIDENCE_STRING_CHARS);
+    }
+    try { return JSON.parse(serialized); } catch { return serialized; }
+  };
+
+  for (const [key, value] of Object.entries(rawMsg)) {
+    if (value === undefined) continue;
+    const safeVal = sanitizeEvidenceValue(key, value);
+    const entryBytes = Buffer.byteLength(JSON.stringify(key) + ':' + JSON.stringify(safeVal), 'utf8') + (retainedByteSize > 2 ? 1 : 0);
+    if (retainedByteSize + entryBytes > maxBytes) {
+      droppedFields.push(key);
+      continue;
+    }
+    retained[key] = safeVal;
+    retainedByteSize += entryBytes;
+  }
+
+  return {
+    payload: Object.freeze(retained),
+    fieldLossAccounting: Object.freeze({
+      droppedFields: Object.freeze(droppedFields),
+      truncatedFields: Object.freeze([...truncatedSet]),
+      originalByteSize,
+      retainedByteSize,
+    }),
+  };
 }
 
 export function normalizeConversationMessages(
@@ -170,7 +227,7 @@ export function normalizeConversationMessages(
   convId: string,
   pageId: string,
   displayName: string,
-  convUpdatedAt: unknown,
+  _convUpdatedAt?: unknown,
   rawConversation?: Record<string, unknown>,
 ): NormalizedPancakeMessage[] {
   const normalized: NormalizedPancakeMessage[] = [];
@@ -179,12 +236,18 @@ export function normalizeConversationMessages(
     if (!isRecord(rawMsg)) continue;
     const msgId = extractSafeId(rawMsg.id ?? rawMsg.message_id);
     if (!msgId) continue;
-    const rawText = rawMsg.message ?? rawMsg.original_message ?? rawMsg.snippet;
+    const rawText = rawMsg.message ?? rawMsg.original_message;
+    const preTruncated: string[] = [];
+    if (typeof rawText === 'string' && rawText.length > MAX_UTTERANCE_LENGTH) preTruncated.push('message');
     const sanitized = sanitizePancakeHtmlContent(rawText, MAX_UTTERANCE_LENGTH);
     const attachments = extractPancakeAttachments(rawMsg);
     const isRemoved = rawMsg.is_removed === true || rawMsg.is_deleted === true;
-    const contentType = classifyPancakeContentType(sanitized.text, attachments, isRemoved);
-    const utterance = sanitized.text || (attachments.length > 0 ? describePancakeAttachmentFallback(attachments) : '');
+    const removedBy = isRemoved ? extractSafeId(rawMsg.removed_by) : null;
+    const revision = derivePancakeMessageRevision(rawMsg, isRemoved);
+    const contentType = classifyPancakeContentType(isRemoved ? '' : sanitized.text, attachments, isRemoved);
+    const utterance = isRemoved
+      ? ''
+      : (sanitized.text || (attachments.length > 0 ? describePancakeAttachmentFallback(attachments) : ''));
     const msgMeta = rawConversation
       ? extractPancakeConversationMetadata(rawConversation, rawMsg)
       : extractPancakeConversationMetadata({}, rawMsg);
@@ -193,17 +256,28 @@ export function normalizeConversationMessages(
         rawMsg.reply_to ??
         (isRecord(rawMsg.replied_message) ? rawMsg.replied_message.id : undefined),
     );
+    const speakerRes = extractSpeakerWithAuthority(rawMsg, pageId);
+    const tsRes = extractTimestampWithAuthority(rawMsg);
+    const evidence = buildProtectedEvidencePayload(rawMsg, preTruncated);
     normalized.push({
       messageId: msgId,
       conversationId: convId,
       pageId,
       utterance,
-      speaker: extractSpeaker(rawMsg, pageId),
-      occurredAt: normalizeTimestamp(rawMsg.inserted_at ?? rawMsg.updated_at ?? convUpdatedAt),
+      speaker: speakerRes.speaker,
+      occurredAt: tsRes.occurredAt,
       displayName,
+      lifecycle: isRemoved ? 'deletion-labelled' : 'upsert-observed',
+      revision,
+      isRemoved,
+      ...(removedBy ? { removedBy } : {}),
+      excludeFromAiRetrieval: isRemoved,
+      fieldAuthority: Object.freeze({ occurredAt: tsRes.authority, speaker: speakerRes.authority }),
+      protectedEvidencePayload: evidence.payload,
+      fieldLossAccounting: evidence.fieldLossAccounting,
       contentType,
       ...(attachments.length > 0 ? { attachments } : {}),
-      ...(sanitized.hadHtml ? { hadHtml: true } : {}),
+      ...(sanitized.hadHtml && !isRemoved ? { hadHtml: true } : {}),
       ...(msgMeta.channel ?? baseConvMeta?.channel ? { channel: msgMeta.channel ?? baseConvMeta?.channel } : {}),
       ...(baseConvMeta && baseConvMeta.tags.length > 0 ? { tags: baseConvMeta.tags } : {}),
       ...(baseConvMeta?.customerAvatarUrl ? { customerAvatarUrl: baseConvMeta.customerAvatarUrl } : {}),
@@ -249,17 +323,41 @@ export function extractUtterance(value: unknown): string {
   return sanitizePancakeHtmlContent(value, MAX_UTTERANCE_LENGTH).text;
 }
 
-function extractSpeaker(msg: Record<string, unknown>, pageId: string): 'customer' | 'staff' | 'unknown' {
+export function extractSpeakerWithAuthority(
+  msg: Record<string, unknown>,
+  pageId: string,
+): { readonly speaker: 'customer' | 'staff' | 'unknown'; readonly authority: PancakeFieldAuthority['speaker'] } {
   const from = isRecord(msg.from) ? msg.from : null;
-  if (from && typeof from.id === 'string') return from.id === pageId ? 'staff' : 'customer';
-  if (msg.is_from_page === true) return 'staff';
-  if (msg.is_from_page === false) return 'customer';
-  return 'unknown';
+  if (from && extractSafeId(from.admin_id)) return { speaker: 'staff', authority: 'from_admin_id' };
+  const fromId = from ? extractSafeId(from.id) : null;
+  if (fromId) {
+    return fromId === pageId
+      ? { speaker: 'staff', authority: 'from_id_match_page' }
+      : { speaker: 'customer', authority: 'from_id_non_page' };
+  }
+  if (msg.is_from_page === true) return { speaker: 'staff', authority: 'is_from_page_flag' };
+  if (msg.is_from_page === false) return { speaker: 'customer', authority: 'is_from_page_flag' };
+  return { speaker: 'unknown', authority: 'unknown_omitted' };
 }
 
+function extractTimestampWithAuthority(
+  msg: Record<string, unknown>,
+): { readonly occurredAt: string | null; readonly authority: PancakeFieldAuthority['occurredAt'] } {
+  const inserted = normalizeTimestamp(msg.inserted_at);
+  if (inserted) return { occurredAt: inserted, authority: 'message_inserted_at' };
+  const updated = normalizeTimestamp(msg.updated_at);
+  if (updated) return { occurredAt: updated, authority: 'message_updated_at' };
+  return { occurredAt: null, authority: 'unknown_omitted' };
+}
+
+/** Parses Pancake REST timestamps: offset-less ISO datetimes are explicitly UTC+0 (+ 'Z'). */
 export function normalizeTimestamp(value: unknown): string | null {
   if (typeof value !== 'string') return null;
-  const ms = Date.parse(value);
+  const trimmed = value.trim();
+  if (!trimmed) return null;
+  const offsetless = OFFSETLESS_ISO_UTC_RE.exec(trimmed);
+  const normalizedInput = offsetless ? `${offsetless[1]}T${offsetless[2]}Z` : trimmed;
+  const ms = Date.parse(normalizedInput);
   return Number.isFinite(ms) ? new Date(ms).toISOString() : null;
 }
 
@@ -268,26 +366,18 @@ export function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 export const PANCAKE_SOURCE_ERROR_MAP: Readonly<Record<string, [PancakeTokenConnectorErrorCode, number]>> = {
-  CONNECTION_NOT_FOUND: ['CONNECTION_NOT_FOUND', 404],
-  CONNECTION_REVOKED: ['CONNECTION_REVOKED', 409],
-  SOURCE_INTEGRATION_DISABLED: ['SOURCE_INTEGRATION_DISABLED', 404],
-  UNAUTHORIZED: ['UNAUTHORIZED', 401],
-  FORBIDDEN: ['FORBIDDEN', 403],
-  INPUT_INVALID: ['INPUT_INVALID', 400],
-  SOURCE_TRUST_INVALID: ['INPUT_INVALID', 400],
-  SOURCE_NATIVE_INVALID: ['INPUT_INVALID', 400],
+  CONNECTION_NOT_FOUND: ['CONNECTION_NOT_FOUND', 404], CONNECTION_REVOKED: ['CONNECTION_REVOKED', 409],
+  SOURCE_INTEGRATION_DISABLED: ['SOURCE_INTEGRATION_DISABLED', 404], UNAUTHORIZED: ['UNAUTHORIZED', 401],
+  FORBIDDEN: ['FORBIDDEN', 403], INPUT_INVALID: ['INPUT_INVALID', 400],
+  SOURCE_TRUST_INVALID: ['INPUT_INVALID', 400], SOURCE_NATIVE_INVALID: ['INPUT_INVALID', 400],
   SOURCE_SCOPE_MISMATCH: ['PROVIDER_EXECUTION_DISABLED', 403],
 };
 
 export const PANCAKE_BROKER_ERROR_MAP: Readonly<Record<string, [PancakeTokenConnectorErrorCode, number]>> = {
-  CREDENTIAL_REVOKED: ['CREDENTIAL_REVOKED', 403],
-  CREDENTIAL_CONNECTION_INACTIVE: ['CREDENTIAL_REVOKED', 403],
-  CREDENTIAL_VERSION_CONFLICT: ['CREDENTIAL_VERSION_CONFLICT', 409],
-  CREDENTIAL_NOT_FOUND: ['CONNECTION_NOT_FOUND', 404],
-  FORBIDDEN: ['FORBIDDEN', 403],
-  CREDENTIAL_SCOPE_MISMATCH: ['FORBIDDEN', 403],
-  CREDENTIAL_CAPABILITY_DENIED: ['FORBIDDEN', 403],
-  CREDENTIAL_EXECUTION_MODE_DENIED: ['PROVIDER_EXECUTION_DISABLED', 403],
+  CREDENTIAL_REVOKED: ['CREDENTIAL_REVOKED', 403], CREDENTIAL_CONNECTION_INACTIVE: ['CREDENTIAL_REVOKED', 403],
+  CREDENTIAL_VERSION_CONFLICT: ['CREDENTIAL_VERSION_CONFLICT', 409], CREDENTIAL_NOT_FOUND: ['CONNECTION_NOT_FOUND', 404],
+  FORBIDDEN: ['FORBIDDEN', 403], CREDENTIAL_SCOPE_MISMATCH: ['FORBIDDEN', 403],
+  CREDENTIAL_CAPABILITY_DENIED: ['FORBIDDEN', 403], CREDENTIAL_EXECUTION_MODE_DENIED: ['PROVIDER_EXECUTION_DISABLED', 403],
 };
 
 export function resolveEnforcedPancakeSyncBounds(
@@ -338,6 +428,8 @@ export function buildPancakeSourceObservation(input: {
   readonly msg: NormalizedPancakeMessage;
 }): SourceObservation {
   const { connectorId, pageId, route, executionMode, observedAt, msg } = input;
+  const isRemoved = msg.isRemoved === true || msg.lifecycle === 'deletion-labelled';
+  const revision = msg.revision ?? null;
   return {
     schemaVersion: 1,
     provider: 'pancake',
@@ -347,21 +439,21 @@ export function buildPancakeSourceObservation(input: {
     sourceAuthority: executionMode === 'live' ? 'authorized_live_api' : 'synthetic_fixture',
     completeness: 'UNKNOWN',
     verification: 'UNVERIFIED',
-    receiptId: deterministicPancakeReceiptId(pageId, msg.conversationId, msg.messageId),
+    receiptId: deterministicPancakeReceiptId(pageId, msg.conversationId, msg.messageId, revision),
     native: {
       system: 'pancake',
       pageId,
       conversationId: msg.conversationId,
       messageId: msg.messageId,
       eventId: null,
-      revision: null,
+      revision,
     },
     observedAt,
     occurredAt: msg.occurredAt,
-    lifecycle: 'upsert-observed',
+    lifecycle: isRemoved ? 'deletion-labelled' : 'upsert-observed',
     displayName: msg.displayName,
     rawPayload: {
-      utterance: msg.utterance,
+      utterance: isRemoved ? '' : msg.utterance,
       speaker: msg.speaker,
       original: {
         connector: connectorId,
@@ -369,6 +461,11 @@ export function buildPancakeSourceObservation(input: {
         executionMode,
         conversationId: msg.conversationId,
         messageId: msg.messageId,
+        ...(revision ? { revision } : {}),
+        ...(isRemoved ? { isRemoved: true, excludeFromAiRetrieval: true, removedBy: msg.removedBy ?? null } : { excludeFromAiRetrieval: false }),
+        ...(msg.fieldAuthority ? { fieldAuthority: msg.fieldAuthority } : {}),
+        ...(msg.protectedEvidencePayload ? { protectedEvidencePayload: msg.protectedEvidencePayload } : {}),
+        ...(msg.fieldLossAccounting ? { fieldLossAccounting: msg.fieldLossAccounting } : {}),
         ...(msg.contentType ? { contentType: msg.contentType } : {}),
         ...(msg.attachments && msg.attachments.length > 0 ? { attachments: msg.attachments } : {}),
         ...(msg.hadHtml ? { hadHtml: true } : {}),

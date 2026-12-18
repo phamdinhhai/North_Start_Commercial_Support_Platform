@@ -10,7 +10,8 @@ import { CommercialSkillRunnerService } from '../application/assist/commercial-s
 import { DurableAgentRuntimeService } from '../application/assist/durable-agent-runtime.service';
 import { UniversalCopilotService } from '../application/assist/universal-copilot.service';
 import { ModelManagementService } from '../application/assist/model-management.service';
-import { CoreBrainService } from '../application/assist/core-brain.service';
+import { CoreBrainService, createDurableCoreBrainReceiptStore } from '../application/assist/core-brain.service';
+import { createMultiProviderModelAdapter } from '../infra/assist/multi-provider-model-adapters';
 import { PgCopilotThreadStore } from '../infra/assist/pg-copilot-thread.store';
 import { resolveAuthMode } from '../ports/auth-mode';
 import { WorkflowAutomationService } from '../application/automation/workflow-automation.service';
@@ -77,16 +78,37 @@ import { WorkflowAutomationModule } from './workflow-automation.module';
     RbacService,
     {
       provide: ModelManagementService,
-      inject: [PostgresService, MODEL_PROVIDER],
-      useFactory: (db: PostgresService, fallback: ModelProvider) => new ModelManagementService(db as unknown as ModelManagementStore, () => fallback),
+      inject: [PostgresService, MODEL_PROVIDER, SYNTHETIC_PILOT_MODE],
+      useFactory: (db: PostgresService, fallback: ModelProvider, syntheticOnly: boolean) =>
+        new ModelManagementService(
+          db as unknown as ModelManagementStore,
+          ({ provider, baseUrl, modelId }) => {
+            if (provider === 'deterministic') return fallback;
+            const isLoopback = /^http:\/\/(?:127\.0\.0\.1|localhost):\d{1,5}(?:\/|$)/.test(baseUrl);
+            return createMultiProviderModelAdapter({
+              provider,
+              baseUrl,
+              modelId,
+              allowLoopbackForTest: isLoopback && (syntheticOnly || process.env.NODE_ENV !== 'production'),
+              enableLocalOllama: provider === 'local_ollama' && isLoopback,
+              apiKey: process.env.MODEL_PROVIDER_API_KEY?.trim(),
+            });
+          },
+        ),
     },
     {
       provide: CoreBrainService,
-      inject: [CommercialIntelligenceAgentsService, ModelManagementService, MODEL_PROVIDER],
-      useFactory: (agents: CommercialIntelligenceAgentsService, modelManagement: ModelManagementService, fallback: ModelProvider) => new CoreBrainService({
+      inject: [CommercialIntelligenceAgentsService, ModelManagementService, MODEL_PROVIDER, DURABLE_AGENT_RUNTIME_STORE],
+      useFactory: (
+        agents: CommercialIntelligenceAgentsService,
+        modelManagement: ModelManagementService,
+        fallback: ModelProvider,
+        runtimeStore: DurableAgentRuntimeStore,
+      ) => new CoreBrainService({
         tools: agents.toolRegistry,
         providerResolver: modelManagement,
         fallbackProvider: fallback,
+        receiptStore: createDurableCoreBrainReceiptStore(runtimeStore),
       }),
     },
     { provide: LEAD_ACCESS_POLICY, useExisting: RbacService },

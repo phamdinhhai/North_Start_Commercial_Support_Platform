@@ -104,7 +104,7 @@ export class PgSourceIntegrationStore implements SourceIntegrationStore {
     return rows.rows.map(r=>({...connection(r),delivery:{receiptCount:r.receipt_count,quarantineCount:r.quarantine_count,
       lastReceiptAt:r.last_receipt_at===null?null:new Date(r.last_receipt_at).toISOString()}}));
   }
-  async intake(ctx:AuthContext,connectionId:string,o:SourceObservation,options={claimResponsibility:false}):Promise<SourceReceipt> {
+  async intake(ctx:AuthContext,connectionId:string,o:SourceObservation,options:{claimResponsibility:boolean;retainWithoutLead?:boolean}={claimResponsibility:false}):Promise<SourceReceipt> {
     return this.db.withTransaction(async tx=>{
       const c=(await tx.query<ConnectionRow>('SELECT * FROM source_connection WHERE workspace_id=$1 AND id::text=$2 FOR UPDATE',[ctx.workspaceId,connectionId])).rows[0];
       if(!c)return fail('CONNECTION_NOT_FOUND',404);
@@ -180,7 +180,7 @@ export class PgSourceIntegrationStore implements SourceIntegrationStore {
             rawCategory !== null ||
             orig?.hasExplicitCommercialTrigger === false ||
             orig?.noCommercialLeadSeed === true ||
-            (orig?.event_type === 'messaging' && options.claimResponsibility !== true);
+            options.retainWithoutLead === true;
           const isLegacyDirectSyntheticFixture =
             o.synthetic === true && !isAutomatedPipelineActor && !isExplicitStrictSynthetic;
 

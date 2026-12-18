@@ -15,16 +15,25 @@ import {
 import { resolveRuntimeClassification } from '../runtime/runtime-policy';
 import type { SourceIntegrationService } from '../source-integration/source-integration.service';
 import { AesGcmCredentialBroker, deriveCustodyKeyFromEnv } from './aes-gcm-credential-broker';
-import { OFFICIAL_MCP_PROFILES, PANCAKE_CHAT_MCP_ENDPOINT, PANCAKE_CHAT_MCP_HEADERS } from './official-mcp-profiles';
+import { MUTATING_MCP_TOOL_VERB_RE, OFFICIAL_MCP_PROFILES, PANCAKE_CHAT_MCP_ENDPOINT, PANCAKE_CHAT_MCP_HEADERS } from './official-mcp-profiles';
 import { redactSensitiveUrlTokens } from './pancake-token-http';
+import { normalizeTimestamp } from './pancake-token-normalize';
 import { resolveScopedConnectorExecutionMode, type ScopedPilotReadOperation } from './provider-scoped-activation';
 
 export const PANCAKE_MCP_CONNECTOR_SERVICE = Symbol('PANCAKE_MCP_CONNECTOR_SERVICE');
 export const PANCAKE_REMOTE_MCP_CONNECTOR_ID = 'pancake-remote-mcp';
 
-/** Strict read-only MCP tool allowlist; write/send/delete/tag-mutate tools are rejected (403 TOOL_NOT_ALLOWED). */
+/** Fail-closed denial pattern for any write/send/delete/mutation tool name. */
+export const PANCAKE_MCP_DENIED_MUTATION_RE =
+  /(create|update|delete|remove|mutate|write|send|reply|publish|pause|resume|assign|archive|close|ban|block|set_|add_|edit_|tag_|post_|put_|patch_|mark_)/i;
+
+/** Schema-verified read-only Pancake Chat MCP tools (pages, conversations, messages, customers, tags, users, posts, statistics, ads). */
 export const ALLOWED_PANCAKE_MCP_READ_ONLY_TOOLS: ReadonlySet<string> = new Set([
-  'list_conversations', 'get_conversations', 'list_pages', 'get_messages',
+  'list_pages', 'get_pages', 'get_page', 'list_conversations', 'get_conversations', 'get_conversation', 'search_conversations',
+  'get_messages', 'list_messages', 'list_customers', 'get_customers', 'get_page_customers', 'get_customer',
+  'list_tags', 'get_tags', 'list_users', 'get_users', 'list_posts', 'get_posts', 'get_post',
+  'get_statistics', 'get_customer_statistics', 'get_user_statistics', 'get_page_statistics', 'get_tags_statistics', 'get_engagement_statistics',
+  'list_ads', 'get_ads', 'get_ad_statistics',
 ]);
 
 export const PANCAKE_MCP_ORIGINS = OFFICIAL_MCP_PROFILES[PANCAKE_REMOTE_MCP_CONNECTOR_ID].allowedOrigins;
@@ -122,7 +131,7 @@ export function resolveAllowedPancakeMcpUrl(executionMode: Exclude<ProviderExecu
 }
 
 export function assertAllowedPancakeMcpTool(toolName: unknown, annotations?: { readonly readOnlyHint?: boolean; readonly destructiveHint?: boolean }): string {
-  if (typeof toolName !== 'string' || !ALLOWED_PANCAKE_MCP_READ_ONLY_TOOLS.has(toolName) || annotations?.destructiveHint === true || annotations?.readOnlyHint === false) {
+  if (typeof toolName !== 'string' || !ALLOWED_PANCAKE_MCP_READ_ONLY_TOOLS.has(toolName) || MUTATING_MCP_TOOL_VERB_RE.test(toolName) || PANCAKE_MCP_DENIED_MUTATION_RE.test(toolName) || annotations?.destructiveHint === true || annotations?.readOnlyHint === false) {
     throw new PancakeMcpConnectorError('TOOL_NOT_ALLOWED', 403, 'Requested MCP tool is not in the read-only allowlist');
   }
   return toolName;
@@ -237,14 +246,21 @@ export class PancakeMcpConnectorService {
 
     const allowedTools: PancakeMcpDiscoveredTool[] = [];
     const blockedToolNames: string[] = [];
+    const nameCounts = new Map<string, number>();
+    for (const item of rawTools) {
+      const n = isRecord(item) && typeof item.name === 'string' ? item.name.trim() : '';
+      if (n && !/[\x00-\x1f\x7f]/.test(n)) nameCounts.set(n, (nameCounts.get(n) ?? 0) + 1);
+    }
+    const emitted = new Set<string>();
     for (const item of rawTools) {
       if (!isRecord(item)) continue;
       const name = typeof item.name === 'string' ? item.name.trim() : '';
-      if (!name || /[\x00-\x1f\x7f]/.test(name)) continue;
+      if (!name || /[\x00-\x1f\x7f]/.test(name) || emitted.has(name)) continue;
+      emitted.add(name);
       const ann = isRecord(item.annotations) ? item.annotations : undefined;
-      if (ALLOWED_PANCAKE_MCP_READ_ONLY_TOOLS.has(name) && ann?.destructiveHint !== true && ann?.readOnlyHint !== false) {
-        allowedTools.push({ name, description: typeof item.description === 'string' ? item.description.slice(0, 256) : null, readOnly: true });
-      } else blockedToolNames.push(name);
+      const isSafe = nameCounts.get(name) === 1 && ALLOWED_PANCAKE_MCP_READ_ONLY_TOOLS.has(name) && !MUTATING_MCP_TOOL_VERB_RE.test(name) && !PANCAKE_MCP_DENIED_MUTATION_RE.test(name) && ann?.destructiveHint !== true && ann?.readOnlyHint !== false;
+      if (isSafe) allowedTools.push({ name, description: typeof item.description === 'string' ? item.description.slice(0, 256) : null, readOnly: true });
+      else blockedToolNames.push(name);
     }
     return { connectionId: connection.id, provider: 'pancake', connectorId: PANCAKE_REMOTE_MCP_CONNECTOR_ID, pageId: connection.pageId, executionMode, allowedTools, blockedToolNames, discoveredAt: this.now().toISOString() };
   }
@@ -321,7 +337,7 @@ export class PancakeMcpConnectorService {
     try {
       response = await this.fetcher(url, {
         method: 'POST',
-        headers: { 'content-type': 'application/json', accept: 'application/json', ...PANCAKE_CHAT_MCP_HEADERS, ...authHeaders },
+        headers: { 'content-type': 'application/json', accept: 'application/json', ...authHeaders, ...PANCAKE_CHAT_MCP_HEADERS },
         body: JSON.stringify({ jsonrpc: '2.0', id: `ns-${method}`, method, params }),
         redirect: 'error', signal: controller.signal,
       });
@@ -350,9 +366,7 @@ export class PancakeMcpConnectorService {
   }
   private requireExecutionMode(actor: AuthContext, operations: readonly ScopedPilotReadOperation[]): Exclude<ProviderExecutionMode, 'disabled'> {
     try {
-      const resolved = resolveScopedConnectorExecutionMode(this.resolveRuntime(), {
-        workspaceId: actor.workspaceId, connectorId: PANCAKE_REMOTE_MCP_CONNECTOR_ID, operations, now: this.now(),
-      });
+      const resolved = resolveScopedConnectorExecutionMode(this.resolveRuntime(), { workspaceId: actor.workspaceId, connectorId: PANCAKE_REMOTE_MCP_CONNECTOR_ID, operations, now: this.now() });
       if (!resolved) throw new PancakeMcpConnectorError('PROVIDER_EXECUTION_DISABLED', 403, 'Provider execution is disabled');
       return resolved;
     } catch (error) {
@@ -375,45 +389,33 @@ export class PancakeMcpConnectorService {
     throw new PancakeMcpConnectorError('INPUT_INVALID', 400, 'authHeaderMode must be authorization-bearer, x-pancake-page-access-token, x-pancake-user-access-token, or x-api-key');
   }
   private validateToken(token: unknown): string {
-    if (typeof token !== 'string' || token.trim().length < 8 || token.trim().length > 2048 || /[\s\x00-\x1f\x7f]/.test(token.trim())) {
-      throw new PancakeMcpConnectorError('INPUT_INVALID', 400, 'mcpToken format is invalid');
-    }
+    if (typeof token !== 'string' || token.trim().length < 8 || token.trim().length > 2048 || /[\s\x00-\x1f\x7f]/.test(token.trim())) throw new PancakeMcpConnectorError('INPUT_INVALID', 400, 'mcpToken format is invalid');
     return token.trim();
   }
-  private validateConnectionId(connectionId: unknown): void {
-    if (typeof connectionId !== 'string' || !UUID_RE.test(connectionId)) throw new PancakeMcpConnectorError('INPUT_INVALID', 400, 'connectionId must be a valid UUID');
-  }
+  private validateConnectionId(connectionId: unknown): void { if (typeof connectionId !== 'string' || !UUID_RE.test(connectionId)) throw new PancakeMcpConnectorError('INPUT_INVALID', 400, 'connectionId must be a valid UUID'); }
   private async loadActiveConnection(actor: AuthContext, connectionId: string): Promise<SourceConnection> {
     const connection = await this.callSource(() => this.source.connection(actor, connectionId));
     if (connection.workspaceId !== actor.workspaceId || connection.provider !== 'pancake') throw new PancakeMcpConnectorError('CONNECTION_NOT_FOUND', 404);
     if (connection.status !== 'active') throw new PancakeMcpConnectorError('CONNECTION_REVOKED', 409, 'Connection has been revoked');
     return connection;
   }
-  private async resolveLease(
-    actor: AuthContext, connection: SourceConnection, capability: ConnectorCapability, executionMode: Exclude<ProviderExecutionMode, 'disabled'>,
-  ) {
+  private async resolveLease(actor: AuthContext, connection: SourceConnection, capability: ConnectorCapability, executionMode: Exclude<ProviderExecutionMode, 'disabled'>) {
     try {
       const { bundle } = await this.broker.resolve<PancakeMcpCredentialBundle | (McpTokenBundle & { readonly authHeaderMode?: PancakeMcpAuthHeaderMode })>({
         workspaceId: actor.workspaceId, connectionId: connection.id, connectorId: PANCAKE_REMOTE_MCP_CONNECTOR_ID,
         resourceId: connection.pageId, capability, executionMode, connectionStatus: connection.status,
       });
-      return bundle.strategy === 'mcp-token'
-        ? { strategy: bundle.strategy, url: bundle.mcpServerUrl, token: bundle.mcpToken, headerMode: bundle.authHeaderMode }
-        : { strategy: bundle.strategy, url: bundle.baseUrl, token: bundle.apiKey, headerMode: bundle.keyHeader };
+      return bundle.strategy === 'mcp-token' ? { strategy: bundle.strategy, url: bundle.mcpServerUrl, token: bundle.mcpToken, headerMode: bundle.authHeaderMode } : { strategy: bundle.strategy, url: bundle.baseUrl, token: bundle.apiKey, headerMode: bundle.keyHeader };
     } catch (error) { throw this.mapBrokerError(error); }
   }
   private async callSource<T>(fn: () => Promise<T>): Promise<T> {
-    try { return await fn(); }
-    catch (error) {
+    try { return await fn(); } catch (error) {
       const mapped = error instanceof SourceIntegrationError ? SOURCE_ERROR_MAP[error.code] : undefined;
       if (mapped) throw new PancakeMcpConnectorError(mapped[0], mapped[1]);
       throw new PancakeMcpConnectorError('PROVIDER_UNAVAILABLE', 503);
     }
   }
-  private connectionResult(
-    connectionId: string, pageId: string, mcpServerUrl: string, credentialVersion: number,
-    status: 'active' | 'revoked', executionMode: Exclude<ProviderExecutionMode, 'disabled'>, validatedAt: string,
-  ): PancakeMcpConnectionResult {
+  private connectionResult(connectionId: string, pageId: string, mcpServerUrl: string, credentialVersion: number, status: 'active' | 'revoked', executionMode: Exclude<ProviderExecutionMode, 'disabled'>, validatedAt: string): PancakeMcpConnectionResult {
     return { connectionId, provider: 'pancake', connectorId: PANCAKE_REMOTE_MCP_CONNECTOR_ID, authStrategy: 'mcp-token', pageId, mcpServerUrl, credentialVersion, status, executionMode, validatedAt };
   }
   private mapBrokerError(error: unknown): PancakeMcpConnectorError {
@@ -454,7 +456,6 @@ export class PancakeMcpSyncHandler implements ConnectorSyncHandler {
 const isRecord = (v: unknown): v is Record<string, unknown> => Boolean(v) && typeof v === 'object' && !Array.isArray(v);
 const safeId = (v: unknown): string | null => (typeof v === 'string' && v.trim() && v.trim().length <= 200 && !/[\x00-\x1f\x7f]/.test(v.trim()) ? v.trim() : null);
 const safeUtterance = (v: unknown): string => (typeof v === 'string' ? v.replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/g, '').slice(0, MAX_UTTERANCE_LENGTH) : '');
-const safeTimestamp = (v: unknown): string | null => (typeof v === 'string' && Number.isFinite(Date.parse(v)) ? new Date(Date.parse(v)).toISOString() : null);
 
 function extractMcpRows(result: Record<string, unknown>, key: string): unknown[] {
   const pick = (o: unknown) => (Array.isArray(o) ? o : isRecord(o) ? (Array.isArray(o[key]) ? o[key] : Array.isArray(o.data) ? o.data : null) : null);
@@ -481,16 +482,14 @@ function normalizeConversations(rawConversations: unknown[], pageId: string) {
     if ((safeId(item.page_id) ?? pageId) !== pageId) throw new PancakeMcpConnectorError('PROVIDER_RESPONSE_INVALID', 502, 'Foreign page_id in MCP response');
     const displayName = (typeof item.customer_name === 'string' ? item.customer_name.replace(/[\x00-\x1f\x7f]/g, '').trim().slice(0, 128) : '') || `Pancake ${convId}`;
     const rawMsgs = Array.isArray(item.messages) ? item.messages.slice(0, MAX_MESSAGES_PER_CONVERSATION) : [];
-    if (rawMsgs.length > 0) {
-      for (const m of rawMsgs) {
-        const msgId = isRecord(m) ? safeId(m.id ?? m.message_id) : null;
-        if (!isRecord(m) || !msgId) continue;
-        out.push({
-          messageId: msgId, conversationId: convId, utterance: safeUtterance(m.message ?? m.original_message ?? m.snippet),
-          speaker: m.is_from_page === true ? 'staff' : m.is_from_page === false ? 'customer' : 'unknown',
-          occurredAt: safeTimestamp(m.inserted_at ?? m.updated_at ?? item.updated_at), displayName,
-        });
-      }
+    for (const m of rawMsgs) {
+      const msgId = isRecord(m) ? safeId(m.id ?? m.message_id) : null;
+      if (!isRecord(m) || !msgId) continue;
+      out.push({
+        messageId: msgId, conversationId: convId, utterance: m.is_removed === true ? '' : safeUtterance(m.message ?? m.original_message),
+        speaker: m.is_from_page === true ? 'staff' : m.is_from_page === false ? 'customer' : 'unknown',
+        occurredAt: normalizeTimestamp(m.inserted_at ?? m.updated_at), displayName,
+      });
     }
   }
   return out;

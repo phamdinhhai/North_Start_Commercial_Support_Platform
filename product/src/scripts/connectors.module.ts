@@ -398,13 +398,14 @@ function liveAdsRecorder(liveAds: PgLiveAdsAuthority) {
     { provide: ADAPTIVE_RECONCILER_STORE, inject: [PostgresService], useFactory: (db: PostgresService) => new PgCrossRouteReconcilerStore(db) },
     {
       provide: ADAPTIVE_CONNECTOR_DISPATCHER,
-      inject: [ADAPTIVE_ACQUISITION_STORE, ADAPTIVE_GOVERNANCE_STORE, ADAPTIVE_RECONCILER_STORE, PostgresService],
+      inject: [ADAPTIVE_ACQUISITION_STORE, ADAPTIVE_GOVERNANCE_STORE, ADAPTIVE_RECONCILER_STORE, PostgresService, CREDENTIAL_BROKER],
       useFactory: (
         acq: PgAdaptiveAcquisitionStore,
         gov: PgAdaptiveGovernanceStore,
         rec: PgCrossRouteReconcilerStore,
         db: PostgresService,
-      ) => new AdaptiveConnectorDispatcherService(acq, gov, rec, new PgSourceIntegrationStore(db)),
+        broker: CredentialBrokerPort,
+      ) => new AdaptiveConnectorDispatcherService(acq, gov, rec, new PgSourceIntegrationStore(db), { credentialBroker: broker }),
     },
     { provide: MEDIA_ASSET_STORE, inject: [PostgresService], useFactory: (db: PostgresService) => new PgMediaAssetStore(db) },
     { provide: LEAD_FORM_INTAKE_STORE, inject: [PostgresService], useFactory: (db: PostgresService) => new PgLeadFormIntakeStore(db) },

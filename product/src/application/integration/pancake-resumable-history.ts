@@ -5,12 +5,22 @@ import {
   type PancakeConversationReferral,
   type PancakeMessageAttachment,
 } from '../../ports/pancake-content-sanitizer';
+import {
+  buildProtectedEvidencePayload,
+  derivePancakeMessageRevision,
+  extractSafeId,
+  extractSpeakerWithAuthority,
+  normalizeTimestamp,
+  type PancakeFieldAuthority,
+  type PancakeFieldLossAccounting,
+} from './pancake-token-normalize';
 
 export interface PancakeHistoricalBatchCursor {
   readonly conversationOffset: number;
   readonly activeConversationId: string | null;
   readonly activeMessageOffset: number;
   readonly batchesCompleted: number;
+  readonly lastConversationId?: string | null;
 }
 
 export type PancakeFieldCoverageStatus =
@@ -33,6 +43,13 @@ export interface PancakeRichMessageRecord {
   readonly quotedText: string | null;
   readonly attachments: readonly PancakeMessageAttachment[];
   readonly lifecycle: 'active' | 'deleted';
+  readonly revision?: string | null;
+  readonly isRemoved?: boolean;
+  readonly removedBy?: string | null;
+  readonly excludeFromAiRetrieval?: boolean;
+  readonly fieldAuthority?: PancakeFieldAuthority;
+  readonly protectedEvidencePayload?: Readonly<Record<string, unknown>>;
+  readonly fieldLossAccounting?: PancakeFieldLossAccounting;
 }
 
 export interface PancakeRichConversationRecord {
@@ -63,7 +80,7 @@ export interface PancakeBatchAcquisitionOutcome {
 }
 
 export interface PancakeHistoricalPageSource {
-  readonly fetchConversationDirectory: (offset: number, limit: number) => Promise<readonly Record<string, unknown>[]>;
+  readonly fetchConversationDirectory: (offset: number, limit: number, lastConversationId?: string | null) => Promise<readonly Record<string, unknown>[]>;
   readonly fetchConversationMessages: (conversationId: string, offset: number, limit: number) => Promise<{
     readonly messages: readonly Record<string, unknown>[];
     readonly hasMore: boolean;
@@ -95,9 +112,14 @@ export async function runPancakeResumableHistoryBatch(input: {
     activeConversationId: null,
     activeMessageOffset: 0,
     batchesCompleted: 0,
+    lastConversationId: null,
   };
   const convLimit = Math.max(1, input.conversationBatchSize ?? 20);
-  const directory = await input.source.fetchConversationDirectory(startCursor.conversationOffset, convLimit);
+  const directory = await input.source.fetchConversationDirectory(
+    startCursor.conversationOffset,
+    convLimit,
+    startCursor.lastConversationId ?? null,
+  );
 
   const conversations: PancakeRichConversationRecord[] = [];
   let budgetLeft = Math.max(1, input.maxMessagesPerBatch);
@@ -174,15 +196,21 @@ export async function runPancakeResumableHistoryBatch(input: {
         const senderId = str(from?.id ?? rawMsg.sender_id);
         const senderName = str(from?.name ?? rawMsg.sender_name);
         if (senderId || senderName) seenFields.senderIdentity = true;
-        const speaker: 'customer' | 'staff' | 'unknown' =
-          senderId === input.pageId || rawMsg.is_from_page === true
-            ? 'staff'
-            : senderId || rawMsg.is_from_page === false
-              ? 'customer'
-              : 'unknown';
-        const occurredAt = str(rawMsg.inserted_at ?? rawMsg.updated_at);
+        const speakerRes = extractSpeakerWithAuthority(rawMsg, input.pageId);
+        const occurredAt = normalizeTimestamp(rawMsg.inserted_at ?? rawMsg.updated_at);
+        const occurredAtAuthority: PancakeFieldAuthority['occurredAt'] = normalizeTimestamp(rawMsg.inserted_at)
+          ? 'message_inserted_at'
+          : normalizeTimestamp(rawMsg.updated_at)
+            ? 'message_updated_at'
+            : 'unknown_omitted';
         if (occurredAt) seenFields.occurredAt = true;
-        const sanitized = sanitizePancakeHtmlContent(rawMsg.message ?? rawMsg.original_message ?? rawMsg.snippet);
+        const isRemoved = rawMsg.is_removed === true || rawMsg.is_deleted === true;
+        const removedBy = isRemoved ? extractSafeId(rawMsg.removed_by) : null;
+        const revision = derivePancakeMessageRevision(rawMsg, isRemoved);
+        const rawText = rawMsg.message ?? rawMsg.original_message;
+        const preTruncated = typeof rawText === 'string' && rawText.length > 4096 ? ['message'] : [];
+        const sanitized = sanitizePancakeHtmlContent(rawText);
+        const evidence = buildProtectedEvidencePayload(rawMsg, preTruncated);
         const attachments = extractPancakeAttachments(rawMsg);
         if (attachments.length > 0) {
           seenFields.attachmentsPresent = true;
@@ -201,13 +229,20 @@ export async function runPancakeResumableHistoryBatch(input: {
           pageId: input.pageId,
           senderId,
           senderName,
-          speaker,
+          speaker: speakerRes.speaker,
           occurredAt,
-          text: sanitized.text,
+          text: isRemoved ? '' : sanitized.text,
           replyToMessageId,
           quotedText,
           attachments,
-          lifecycle: rawMsg.is_removed === true || rawMsg.is_deleted === true ? 'deleted' : 'active',
+          lifecycle: isRemoved ? 'deleted' : 'active',
+          revision,
+          isRemoved,
+          removedBy,
+          excludeFromAiRetrieval: isRemoved,
+          fieldAuthority: Object.freeze({ occurredAt: occurredAtAuthority, speaker: speakerRes.authority }),
+          protectedEvidencePayload: evidence.payload,
+          fieldLossAccounting: evidence.fieldLossAccounting,
         });
         totalAcquired += 1;
         budgetLeft -= 1;
@@ -260,11 +295,14 @@ export async function runPancakeResumableHistoryBatch(input: {
   }
 
   if (!nextCursor && directory.length === convLimit) {
+    const tailConv = directory.at(-1);
+    const tailConvId = tailConv ? str(tailConv.id ?? tailConv.conversation_id) : null;
     nextCursor = {
       conversationOffset: startCursor.conversationOffset + directory.length,
       activeConversationId: null,
       activeMessageOffset: 0,
       batchesCompleted: startCursor.batchesCompleted + 1,
+      lastConversationId: tailConvId,
     };
   }
 

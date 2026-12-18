@@ -1,4 +1,6 @@
+import { createHash } from 'node:crypto';
 import type { AuthContext } from '../../ports/auth';
+import { DurableAdaptiveError } from '../../ports/adaptive-acquisition';
 import type {
   AdaptiveAcquisitionStorePort,
   CrossRouteReconcilerPort,
@@ -33,7 +35,7 @@ export class PancakeDurableHistoryService {
   constructor(
     private readonly acquisition: AdaptiveAcquisitionStorePort,
     private readonly reconciler: CrossRouteReconcilerPort,
-    private readonly sourceStore: Pick<SourceIntegrationStore, 'intake'>,
+    private readonly sourceStore: Pick<SourceIntegrationStore, 'intake'> & Partial<Pick<SourceIntegrationStore, 'getConnection'>>,
   ) {}
 
   async executeResumableHistoryJob(
@@ -46,12 +48,30 @@ export class PancakeDurableHistoryService {
       readonly source: PancakeHistoricalPageSource;
       readonly maxMessagesPerBatch: number;
       readonly maxBatchesThisRun: number;
+      readonly executionMode?: 'offline_fixture' | 'live_authorized';
+      readonly conversationBatchSize?: number;
       readonly interactionCategory?: 'sales_inquiry' | 'customer_service' | 'support_ticket' | 'order_follow_up' | 'unknown';
       readonly hasExplicitCommercialTrigger?: boolean;
       readonly existingJobId?: string;
       readonly idempotencySalt?: string;
     },
   ): Promise<DurablePancakeHistoryBatchResult> {
+    const executionMode: 'offline_fixture' | 'live_authorized' = input.executionMode ?? 'offline_fixture';
+    const isLive = executionMode === 'live_authorized';
+    const expectedRoute: 'pancake-page-api' | 'pancake-synthetic' = isLive ? 'pancake-page-api' : 'pancake-synthetic';
+    const sourceAuthority = isLive ? 'authorized_live_api' as const : 'synthetic_fixture' as const;
+
+    if (this.sourceStore.getConnection) {
+      const conn = await this.sourceStore.getConnection(actor.workspaceId, input.connectionId);
+      if (conn && conn.route !== expectedRoute) {
+        throw new DurableAdaptiveError(
+          'EXECUTION_NAMESPACE_MISMATCH',
+          403,
+          `Execution mode ${executionMode} cannot write to connection route ${conn.route}`,
+        );
+      }
+    }
+
     const jobId = input.existingJobId
       ? input.existingJobId
       : (
@@ -59,14 +79,14 @@ export class PancakeDurableHistoryService {
             routeId: input.routeId,
             mode: 'backfill',
             requiredScopes: ['messages.read'],
-            executionMode: 'offline_fixture',
+            executionMode,
             requestedBy: 'human_operator',
             idempotencySalt: input.idempotencySalt,
           })
         ).job.jobId;
 
     const leased = await this.acquisition.claimLease(actor, jobId, input.workerId, {
-      executionMode: 'offline_fixture',
+      executionMode,
       requiredScopes: ['messages.read'],
     });
 
@@ -92,6 +112,7 @@ export class PancakeDurableHistoryService {
         source: input.source,
         cursor,
         maxMessagesPerBatch: input.maxMessagesPerBatch,
+        conversationBatchSize: input.conversationBatchSize,
       });
       lastOutcome = outcome;
       batchesExecuted += 1;
@@ -99,6 +120,18 @@ export class PancakeDurableHistoryService {
 
       for (const conv of outcome.conversations) {
         const nowIso = new Date().toISOString();
+        const latestMsg = conv.messages.at(-1);
+        const stableVersionBasis = [
+          executionMode,
+          input.pageId,
+          conv.conversationId,
+          latestMsg?.messageId ?? '',
+          latestMsg?.occurredAt ?? '',
+          latestMsg?.revision ?? '',
+          String(conv.messages.length),
+        ].join('\0');
+        const sourceVersion = `v-${createHash('sha256').update(stableVersionBasis, 'utf8').digest('hex').slice(0, 16)}`;
+
         await this.reconciler.ingest(actor, {
           routeId: input.routeId,
           routeFamily: 'official_rest_sdk_mcp',
@@ -106,10 +139,10 @@ export class PancakeDurableHistoryService {
           provider: 'pancake',
           accountOrResource: input.pageId,
           objectType: 'conversation_message',
-          nativeKey: conv.conversationId,
-          partitionDay: nowIso.slice(0, 10),
-          occurredAt: conv.messages.at(-1)?.occurredAt ?? nowIso,
-          sourceVersion: String(batchesExecuted),
+          nativeKey: isLive ? `live:${conv.conversationId}` : conv.conversationId,
+          partitionDay: (latestMsg?.occurredAt ?? nowIso).slice(0, 10),
+          occurredAt: latestMsg?.occurredAt ?? nowIso,
+          sourceVersion,
           lifecycleAction: 'upsert',
           fields: {
             customerName: conv.customerName ?? '__UNKNOWN__',
@@ -117,40 +150,55 @@ export class PancakeDurableHistoryService {
             channel: conv.channel ?? '__UNKNOWN__',
             tagsCount: conv.tags.length,
             assigneeStaffName: conv.assigneeStaffName ?? '__UNKNOWN__',
+            executionNamespace: executionMode,
           },
         });
 
         for (const msg of conv.messages) {
+          const isRemoved = msg.lifecycle === 'deleted' || msg.isRemoved === true;
+          const revision = msg.revision ?? null;
+          const receiptPrefix = isLive ? 'pk-live-hist' : 'pk-hist';
+          const receiptId = revision
+            ? `${receiptPrefix}:${input.pageId}:${conv.conversationId}:${msg.messageId}:${revision}`
+            : `${receiptPrefix}:${input.pageId}:${conv.conversationId}:${msg.messageId}`;
           const obs: SourceObservation = {
             schemaVersion: 1,
-            receiptId: `pk-hist:${input.pageId}:${conv.conversationId}:${msg.messageId}`,
+            receiptId,
             provider: 'pancake',
-            route: 'pancake-synthetic',
+            route: expectedRoute,
             accountId: input.pageId,
-            sourceAuthority: 'synthetic_fixture',
+            sourceAuthority,
             displayName: conv.customerName ?? `Pancake ${conv.conversationId}`,
-            lifecycle: msg.lifecycle === 'deleted' ? 'deletion-labelled' : 'upsert-observed',
-            occurredAt: msg.occurredAt ?? 'unknown',
+            lifecycle: isRemoved ? 'deletion-labelled' : 'upsert-observed',
+            occurredAt: msg.occurredAt,
             observedAt: nowIso,
             completeness: 'UNKNOWN',
             verification: 'UNVERIFIED',
-            synthetic: true,
+            synthetic: !isLive,
             native: {
               system: 'pancake',
               pageId: input.pageId,
               conversationId: conv.conversationId,
               messageId: msg.messageId,
               eventId: null,
-              revision: null,
+              revision,
             },
             rawPayload: {
-              utterance: msg.text,
+              utterance: isRemoved ? '' : msg.text,
               speaker: msg.speaker,
               original: {
                 connector: 'pancake-page-token-api',
+                executionMode,
                 commercialIntakePolicy: 'strict',
-                interactionCategory: input.interactionCategory ?? 'unknown',
-                hasExplicitCommercialTrigger: input.hasExplicitCommercialTrigger === true,
+                // D02: NEVER trust caller sales_inquiry / trigger claims on live ingress!
+                interactionCategory: isLive ? 'unknown' : (input.interactionCategory ?? 'unknown'),
+                hasExplicitCommercialTrigger: isLive ? false : (input.hasExplicitCommercialTrigger === true),
+                commercialTriggerVerified: false,
+                ...(isRemoved ? { isRemoved: true, excludeFromAiRetrieval: true, removedBy: msg.removedBy ?? null } : { excludeFromAiRetrieval: false }),
+                ...(revision ? { revision } : {}),
+                ...(msg.fieldAuthority ? { fieldAuthority: msg.fieldAuthority } : {}),
+                ...(msg.protectedEvidencePayload ? { protectedEvidencePayload: msg.protectedEvidencePayload } : {}),
+                ...(msg.fieldLossAccounting ? { fieldLossAccounting: msg.fieldLossAccounting } : {}),
                 channel: conv.channel,
                 tags: conv.tags,
                 customerAvatarUrl: conv.customerAvatarUrl,

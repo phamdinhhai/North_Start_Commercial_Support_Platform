@@ -14,12 +14,19 @@ export class SourceFixtureIntake {
     const connection = await this.activeConnection(ctx, connectionId);
     if (!input || typeof input !== 'object' || Array.isArray(input)) throw new SourceIntegrationError('INPUT_INVALID', 400);
     const value = input as Record<string, unknown>;
-    if (Object.keys(value).sort().join() !== 'claimResponsibility,fixture' || typeof value.claimResponsibility !== 'boolean') {
+    const keys = Object.keys(value).sort().join();
+    const hasRetainFlag = keys === 'claimResponsibility,fixture,retainWithoutLead';
+    if ((keys !== 'claimResponsibility,fixture' && !hasRetainFlag) || typeof value.claimResponsibility !== 'boolean' || (hasRetainFlag && typeof value.retainWithoutLead !== 'boolean')) {
       throw new SourceIntegrationError('INPUT_INVALID', 400);
     }
-    return this.service.intake(ctx, connectionId, this.decode(connection.provider, value.fixture), {
-      claimResponsibility: value.claimResponsibility,
-    });
+    return this.service.intake(
+      ctx,
+      connectionId,
+      this.decode(connection.provider, value.fixture),
+      hasRetainFlag
+        ? { claimResponsibility: value.claimResponsibility, retainWithoutLead: value.retainWithoutLead as boolean }
+        : { claimResponsibility: value.claimResponsibility },
+    );
   }
   async decodeForPancakeProposal(ctx: AuthContext, connectionId: string, fixture: unknown) {
     const connection = await this.activeConnection(ctx, connectionId);

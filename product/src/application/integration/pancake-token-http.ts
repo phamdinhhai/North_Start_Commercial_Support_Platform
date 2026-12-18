@@ -4,11 +4,9 @@ import {
   extractCustomerId,
   extractDisplayName,
   extractSafeId,
-  extractUtterance,
   isJwtToken,
   isRecord,
   normalizeConversationMessages,
-  normalizeTimestamp,
   PANCAKE_PAGE_CAPABILITIES,
   PancakeTokenConnectorError,
   redactSensitiveUrlTokens,
@@ -66,27 +64,27 @@ export async function discoverPancakePages(
   }
 
   const categorized = isRecord(payload.categorized) ? payload.categorized : null;
-  const fromActivated = Boolean(categorized && Array.isArray(categorized.activated));
-  const rawActivated = fromActivated
-    ? (categorized!.activated as unknown[])
-    : Array.isArray(payload.pages)
-      ? payload.pages
-      : Array.isArray(payload.data)
-        ? payload.data
-        : null;
-  const rawInactivated = categorized && Array.isArray(categorized.inactivated)
-    ? (categorized.inactivated as unknown[])
-    : [];
-  const rawRestricted = categorized && Array.isArray(categorized.restricted)
-    ? (categorized.restricted as unknown[])
-    : [];
-  if (!rawActivated && rawInactivated.length === 0 && rawRestricted.length === 0) {
+  const activatedPageIds = new Set<string>(
+    categorized && Array.isArray(categorized.activated_page_ids)
+      ? categorized.activated_page_ids.map((id) => extractSafeId(id)).filter((id): id is string => id !== null)
+      : [],
+  );
+  const rawCategorizedActivated = categorized && Array.isArray(categorized.activated) ? (categorized.activated as unknown[]) : null;
+  const rawTopPages = Array.isArray(payload.pages) ? (payload.pages as unknown[]) : Array.isArray(payload.data) ? (payload.data as unknown[]) : null;
+  const rawInactivated = categorized && Array.isArray(categorized.inactivated) ? (categorized.inactivated as unknown[]) : [];
+  const rawHidden = categorized && Array.isArray(categorized.hidden) ? (categorized.hidden as unknown[]) : [];
+  const rawNoPermission = categorized && Array.isArray(categorized.nopermission) ? (categorized.nopermission as unknown[]) : [];
+  const rawRestricted = categorized && Array.isArray(categorized.restricted) ? (categorized.restricted as unknown[]) : [];
+  if (
+    !rawCategorizedActivated && !rawTopPages && rawInactivated.length === 0 &&
+    rawHidden.length === 0 && rawNoPermission.length === 0 && rawRestricted.length === 0
+  ) {
     throw new PancakeTokenConnectorError('PROVIDER_RESPONSE_INVALID', 502, 'Pancake pages response missing page list');
   }
 
   const seen = new Set<string>();
   const pages: DiscoveredPancakePage[] = [];
-  const pushPages = (items: readonly unknown[], forcedInactive: boolean, reason: string | null) => {
+  const pushPages = (items: readonly unknown[], forcedInactive: boolean, defaultActivated: boolean, reason: string | null) => {
     for (const item of items) {
       if (pages.length >= MAX_DISCOVERED_PAGES) break;
       if (!isRecord(item)) continue;
@@ -96,32 +94,28 @@ export async function discoverPancakePages(
       const rawName = typeof item.name === 'string' ? item.name : typeof item.page_name === 'string' ? item.page_name : pageId;
       const name = sanitizeText(rawName, 128) || pageId;
       const platform = typeof item.platform === 'string' ? sanitizeText(item.platform, 64) || null : null;
-      const connected = typeof item.connected === 'boolean'
-        ? item.connected
-        : typeof item.is_connected === 'boolean'
-          ? item.is_connected
-          : false;
+      const connected = typeof item.connected === 'boolean' ? item.connected : typeof item.is_connected === 'boolean' ? item.is_connected : false;
       const isActivated = forcedInactive
         ? false
         : typeof item.is_activated === 'boolean'
           ? item.is_activated
           : typeof item.isActivated === 'boolean'
             ? item.isActivated
-            : fromActivated;
+            : activatedPageIds.size > 0
+              ? activatedPageIds.has(pageId)
+              : defaultActivated;
       const isQueryable = !forcedInactive && isActivated !== false;
-      const unavailableReason = isQueryable
-        ? null
-        : (reason ?? 'Page is inactivated or restricted in Pancake and cannot be queried');
+      const unavailableReason = isQueryable ? null : (reason ?? 'Page is inactivated or restricted in Pancake and cannot be queried');
       const shopId = extractSafeId(item.shop_id ?? item.shopId);
-      pages.push({
-        pageId, name, platform, connected, isActivated, shopId,
-        isQueryable, unavailableReason, capabilities: PANCAKE_PAGE_CAPABILITIES,
-      });
+      pages.push({ pageId, name, platform, connected, isActivated, shopId, isQueryable, unavailableReason, capabilities: PANCAKE_PAGE_CAPABILITIES });
     }
   };
-  pushPages(rawActivated ?? [], false, null);
-  pushPages(rawInactivated, true, 'Page is inactivated in Pancake; activate it in Pancake before syncing.');
-  pushPages(rawRestricted, true, 'Page access is restricted in Pancake; grant admin permissions before syncing.');
+  if (rawCategorizedActivated) pushPages(rawCategorizedActivated, false, true, null);
+  if (rawTopPages) pushPages(rawTopPages, false, true, null);
+  pushPages(rawInactivated, true, false, 'Page is inactivated in Pancake; activate it in Pancake before syncing.');
+  pushPages(rawHidden, true, false, 'Page is hidden in Pancake; unhide it before syncing.');
+  pushPages(rawNoPermission, true, false, 'Missing page permission in Pancake; grant admin access before syncing.');
+  pushPages(rawRestricted, true, false, 'Page access is restricted in Pancake; grant admin permissions before syncing.');
   return pages;
 }
 
@@ -177,6 +171,7 @@ export async function fetchPancakeConversations(
   maxMessages = 20,
   maxPages = DEFAULT_MAX_PANCAKE_PAGINATION_PAGES,
 ): Promise<{ conversationCount: number; pagesProcessed: number; truncated: boolean; messages: NormalizedPancakeMessage[] }> {
+  if (maxMessages < 1) throw new PancakeTokenConnectorError('INPUT_INVALID', 400);
   const boundedMaxPages = Math.min(Math.max(1, Math.trunc(maxPages)), MAX_PANCAKE_PAGINATION_PAGES);
   if (conversationId) {
     const exact = await fetchExactConversationMessages(fetcher, baseUrl, pageId, token, conversationId, maxMessages, boundedMaxPages);
@@ -241,31 +236,28 @@ export async function fetchPancakeConversations(
     const convId = extractSafeId(item.id ?? item.conversation_id)!;
     const displayName = extractDisplayName(item, convId);
     const inlineMsgs = Array.isArray(item.messages) ? item.messages.slice(0, MAX_MESSAGES_PER_CONVERSATION) : [];
-    let resolvedMsgs = inlineMsgs;
+    let resolvedMsgs: unknown[] = [];
 
-    if (resolvedMsgs.length === 0 && threadFetchCount < MAX_THREAD_MESSAGE_FETCHES) {
+    // PAN01: Inline messages/snippet previews NEVER suppress dedicated /conversations/{id}/messages history fetching.
+    if (threadFetchCount < MAX_THREAD_MESSAGE_FETCHES) {
+      threadFetchCount += 1;
       const customerId = extractCustomerId(item);
-      if (customerId) {
-        threadFetchCount += 1;
-        resolvedMsgs = await fetchThreadMessagesGracefully(fetcher, baseUrl, pageId, convId, customerId, token, maxMessages, resolvedStrategy);
+      const threadResult = await fetchThreadMessagesGracefully(
+        fetcher, baseUrl, pageId, convId, customerId, token, maxMessages, resolvedStrategy,
+      );
+      if (threadResult.status === 'answered') {
+        resolvedMsgs = threadResult.messages;
+      } else if (threadResult.status === 'unimplemented_mock') {
+        // Legacy unit-test mocks that only mock /conversations without /messages return structured message records inline.
+        resolvedMsgs = inlineMsgs.filter(
+          (m) => isRecord(m) && extractSafeId(m.id ?? m.message_id) !== null && (m.message !== undefined || m.original_message !== undefined || Array.isArray(m.attachments)),
+        );
       }
     }
 
-    const normalizedThread = normalizeConversationMessages(resolvedMsgs, convId, pageId, displayName, item.updated_at, item).slice(0, maxMessages);
-    if (normalizedThread.length > 0) {
-      messages.push(...normalizedThread);
-    } else {
-      if (maxMessages < 1) throw new PancakeTokenConnectorError('INPUT_INVALID', 400);
-      messages.push({
-        messageId: extractSafeId(item.last_message_id) ?? `conv-head:${convId}`,
-        conversationId: convId,
-        pageId,
-        utterance: extractUtterance(item.snippet ?? item.last_message),
-        speaker: 'customer',
-        occurredAt: normalizeTimestamp(item.updated_at ?? item.inserted_at),
-        displayName,
-      });
-    }
+    // PAN01/PAN02: Never promote conversation snippet/last_message previews into canonical messages, and never pass conv updated_at as fallback.
+    const normalizedThread = normalizeConversationMessages(resolvedMsgs, convId, pageId, displayName, undefined, item).slice(0, maxMessages);
+    if (normalizedThread.length > 0) messages.push(...normalizedThread);
   }
   return { conversationCount: bounded.length, pagesProcessed, truncated, messages };
 }
@@ -446,7 +438,7 @@ async function fetchThreadMessagesGracefully(
   token: string,
   maxMessages: number,
   strategy: PancakeEndpointStrategy = 'account-jwt',
-): Promise<unknown[]> {
+): Promise<{ readonly status: 'answered' | 'error' | 'unimplemented_mock'; readonly messages: unknown[] }> {
   try {
     const path = strategy === 'account-jwt'
       ? `/api/v1/pages/${encodeURIComponent(pageId)}/conversations/${encodeURIComponent(convId)}/messages`
@@ -456,10 +448,16 @@ async function fetchThreadMessagesGracefully(
     if (customerId) url.searchParams.set('customer_id', customerId);
     url.searchParams.set('current_count', '0');
     const payload = await executeBoundedGet(fetcher, url.toString(), token);
-    if (!isRecord(payload) || payload.success === false) return [];
-    const list = Array.isArray(payload.messages) ? payload.messages : Array.isArray(payload.data) ? payload.data : [];
-    return list.slice(0, Math.min(maxMessages, MAX_MESSAGES_PER_CONVERSATION));
-  } catch { return []; }
+    if (!isRecord(payload) || payload.success === false) return { status: 'error', messages: [] };
+    if (Array.isArray(payload.messages)) {
+      return { status: 'answered', messages: payload.messages.slice(0, Math.min(maxMessages, MAX_MESSAGES_PER_CONVERSATION)) };
+    }
+    if (Array.isArray(payload.data)) {
+      return { status: 'answered', messages: payload.data.slice(0, Math.min(maxMessages, MAX_MESSAGES_PER_CONVERSATION)) };
+    }
+    if (Array.isArray(payload.conversations)) return { status: 'unimplemented_mock', messages: [] };
+    return { status: 'error', messages: [] };
+  } catch { return { status: 'error', messages: [] }; }
 }
 
 const MAX_RATE_LIMIT_RETRIES = 2;

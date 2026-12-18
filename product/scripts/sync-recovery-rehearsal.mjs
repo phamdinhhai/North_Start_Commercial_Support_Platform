@@ -25,7 +25,7 @@ try{
  const restarted=run('restart');assert.equal(restarted.status,0,'Restarted child must finish from durable cursor');
  const state=await store.getStream(ctx.workspaceId,stream.id);assert.equal(state.completed,true);assert.equal(state.cursorVersion,3);
  assert.equal((await db.query('SELECT count(*)::int n FROM source_receipt WHERE connection_id=$1',[c.id])).rows[0].n,3);
- assert.equal((await db.query('SELECT count(*)::int n FROM lead WHERE workspace_id=$1',[ctx.workspaceId])).rows[0].n,3);
- assert.equal((await db.query('SELECT count(*)::int n FROM lead WHERE workspace_id=$1 AND owner_user_id IS NOT NULL',[ctx.workspaceId])).rows[0].n,0);
- console.log(JSON.stringify({result:'PASS',sourceSha:execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim(),syntheticOnly:true,actualWorkerExit:73,restartedFromPage:3,durablePages:state.pageCount,sourceReceipts:3,unassignedLeads:3,networkCalls:0,productionSla:'NOT_ESTABLISHED'}));
+ assert.equal((await db.query("SELECT count(*)::int n FROM source_receipt WHERE connection_id=$1 AND disposition='conversation_only'",[c.id])).rows[0].n,3);
+ assert.equal((await db.query('SELECT count(*)::int n FROM lead WHERE workspace_id=$1',[ctx.workspaceId])).rows[0].n,0);
+ console.log(JSON.stringify({result:'PASS',sourceSha:execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim(),syntheticOnly:true,actualWorkerExit:73,restartedFromPage:3,durablePages:state.pageCount,sourceReceipts:3,conversationOnlyReceipts:3,fabricatedLeads:0,networkCalls:0,productionSla:'NOT_ESTABLISHED'}));
 }finally{await db?.onModuleDestroy();if(created&&/^sync_recovery_[a-f0-9]{32}$/.test(name))await admin.query('DROP DATABASE '+name+' WITH(FORCE)');await admin.end();}

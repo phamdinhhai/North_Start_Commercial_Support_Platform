@@ -20,6 +20,8 @@ export type CommercialToolId =
   | 'crm.read_customer_360'
   | 'kb.search_approved'
   | 'ops.read_manager_exceptions'
+  | 'ads.read_campaign_summary'
+  | 'inbox.read_conversation_summary'
   | 'assist.draft_qualification_proposal'
   | 'assist.draft_followup_proposal'
   | 'assist.draft_kb_steward_proposal';

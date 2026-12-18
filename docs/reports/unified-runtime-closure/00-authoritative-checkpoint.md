@@ -1,59 +1,58 @@
 # North Start Unified Runtime Closure — Authoritative Checkpoint
 
-**Date:** 2026-12-18 ICT
-**Single-Owner Integration & Execution Owner:** Antigravity (Codex retired as an independent agent per Owner Directive)
-**Canonical Workspace:** `D:/AI-for-Enterprise/ns-unified-runtime-closure`
-**Single Active Integration Branch:** `candidate/unified-runtime-closure`
-**Protected Commercial Stable Runtime:** `http://127.0.0.1:3000` (`b426fba`, migration `070`) — untouched
-**Protected AI Lab Runtime:** `http://localhost:3100` — untouched
-**Protected Operational Database:** `127.0.0.1:55460/north_start_op` — untouched (read-only)
-**Security Incident:** `CRED-2026-12-17-MCP-01` remains **OPEN** (`OWNER_REVOCATION_PENDING`)
+- **Date:** 2026-12-18 ICT
+- **Single-Owner Integration & Execution Owner:** Antigravity (Codex retired as an independent agent per Owner Directive)
+- **Canonical Workspace:** `D:/AI-for-Enterprise/ns-unified-runtime-closure`
+- **Single Active Integration Branch:** `candidate/unified-runtime-closure`
+- **Protected Commercial Stable Runtime:** `http://127.0.0.1:3000` (`b426fba`, migration `070`) — untouched
+- **Protected AI Lab Runtime:** `http://localhost:3100` — untouched
+- **Protected Operational Database:** `127.0.0.1:55460/north_start_op` — untouched (read-only)
+- **Security Incident:** `CRED-2026-12-17-MCP-01` remains **OPEN** (`OWNER_REVOCATION_PENDING`)
 
 ---
 
-## 1. Phase 0 Consolidation Status (Unified Baseline)
+## 1. Phase 0 Consolidation & CI Closure
 
-- **Consolidated Sources:**
-  - Unified base (`candidate/unified-runtime-closure` @ `6213d19b6995842c3b3549b7f936d805c50c0326`, carrying Codex PG16 Model Management, migration `090`, Core Brain bounded optional follow-up tool step, migration `072` `conversation_only` check constraint, latest-source-activity Inbox ordering).
-  - Restored all 25 missing Antigravity artifacts & implementations from `candidate/gr03-pdx-integrated` @ `8e478e61f697297cba27d7d02417f6640c855525` (`adaptive-connector-dispatcher.service.ts`, `adaptive-connector-dispatch.integration.spec.ts`, `pinned-ip-media-fetcher.ts`, `media-rbac-and-transport.integration.spec.ts`, `ads-scope-chart-plan.ts`, `AdsTrendAndCoverageRow.tsx`, 30-stream 5-layer inventory, 30×9 route comparison matrix, 4 genuine `OD-04` packets, `OD-03` redacted 297-candidate mapping + 60-group/462-lead/100-workitem rehearsal).
-  - Reconciled the single overlapping file (`product/src/infra/source-integration/pg-source-integration.store.ts`):
-    - Enforces central `evaluateCommercialIntakePolicy` on ALL live ingress (`!o.synthetic`), NEVER trusting caller-supplied `sales_inquiry`/`strict`/`hasExplicitCommercialTrigger` markers and verifying actual open vs closed (`Won`/`Lost`) Lead status (`ID01`).
-    - Tightens leadless conversation & media RBAC (`ID02`) so unassigned non-admin/manager roles fail closed (`CONVERSATION_NOT_FOUND` / `403`).
-    - Preserves non-commercial conversation-only semantics across automated sync/webhook pipelines (`sync-worker:*`, `fabricated-service:*`) and explicit strict synthetic tests while keeping legacy direct R4.11–R4.16 synthetic fixtures intact.
-  - Remediated both Hosted CI `50256410763` failures with semantic regression protection:
-    - `pg-runtime-restart-sync.integration.spec.ts`: verifies `0` accidental Leads on non-commercial restart-sync fixture while retaining full checkpoint/lease/fencing/overlap/restart/readback assertions AND adds an explicit commercial fixture proving 1 Lead creation & reuse across 2 messages.
-    - `product/e2e/oidc/native-inbox.browser.spec.ts`: preserves Lead-linked legacy operator inspection (`claimResponsibility: true`), adds `finally` connection revocation preventing leak into Test 2 (exact 56 canonical articles with deterministic timestamps), and adds a dedicated leadless conversation admin-allowed / unassigned-sales-denied step.
-  - Pinned official Pancake specifications in `docs/research/p02-pancake-official-specs-2026-12-18/`:
-    - `openapi.yaml` (`192,093` bytes, SHA-256 `DD94FEE2F0F2F0360707165A60CFA2FB66571039E32F4340267914E21F7F4825`)
-    - `webhook.yaml` (`41,826` bytes, SHA-256 `1C6914028A8C51902E5F5F22D8BFA3E288D56C3D0B7042C2F069A33F4F947AA3`)
-    - `SPEC-CHECKSUMS-AND-MAPPING.md`
+- **Unified Sources:** Consolidated AG `8e478e61f697297cba27d7d02417f6640c855525` + Codex `6213d19b6995842c3b3549b7f936d805c50c0326` onto `candidate/unified-runtime-closure` preserving Migrations `072` and `090` (no `091`).
+- **CI Remediations Verified:**
+  - `pg-runtime-restart-sync.integration.spec.ts`: asserts `0` accidental Leads on non-commercial restart-sync fixture + explicit commercial fixture proving 1 Lead creation & reuse across 2 messages.
+  - `product/scripts/sync-recovery-rehearsal.mjs`: updated stale lead assertion (`0` fabricated Leads, `3` `conversation_only` receipts, `3` durable pages across exit-73 crash recovery).
+  - `product/e2e/oidc/native-inbox.browser.spec.ts` + `journey.browser.spec.ts`: explicit optional `retainWithoutLead?: boolean` on synthetic intake preserves legacy UI intake tests while adding leadless admin-ok / unassigned-sales-denied RBAC coverage and `finally` connection revocation.
+- **Archival Bundle & Manifest (`branch-consolidation-manifest.json/.md`):**
+  - Pre-cleanup archival git bundle verified at `D:/ns-archives/north-start-pre-cleanup-2026-12-18.bundle` (`83,755,388` bytes, `713` refs, SHA-256 `6C25785746426CC54D488413EC77BD220C6FF224184903F8A3B2B3B424698537`, `git bundle verify` PASS + mirror restore verified).
+  - Classified all `188` worktrees (`1 KEEP_ACTIVE`, `3 KEEP_OPERATIONAL_OR_GATED`, `37 BLOCKED_UNMERGED_OR_DIRTY`, `147 ARCHIVE_AND_REMOVE`) and `42` remote refs (`1 KEEP_ACTIVE`, `9 KEEP_OPERATIONAL_OR_GATED`, `32 ARCHIVE_AND_REMOVE`).
 
 ---
 
-## 2. Local Verification Matrix (Pre-Push Phase 0 Unified Tree)
+## 2. Phase 1 & 2 — P02 Connected Data Completeness & P03 Commercial Integrity Closure
 
-| Gate | Command / Scope | Result |
-|---|---|---|
-| Product Typecheck | `npm run typecheck` | **PASS** |
-| Strict Architecture | `npm run architecture:check:strict` | **PASS** (0 findings) |
-| Security Audit | `npm run security:audit` | **PASS** (0 waivers) |
-| Product Build & Identity | `npm run build` | **PASS** |
-| Backup / Restore Scripts | `npm run test:backup` | **PASS** |
-| PG16 Integration Gate | `CI=true node scripts/ci-integration.mjs` (fresh empty `north_start_ci`) | **PASS — 96 suites, 371 tests, 0 skips** |
-| Product Unit Suite | `npm test` + individual `google-ads-reader.spec.ts` | **PASS — 379 unit files** (93 PG integration files executed in PG16 gate above) |
-| Frontend Typecheck | `npm run typecheck` | **PASS** |
-| Frontend Contracts | `npm run test:contract` | **PASS** (`129` tests, `0` fail) |
-| Frontend Build | `npm run build` | **PASS** |
+- **Pinned Official Pancake Specifications (`docs/research/p02-pancake-official-specs-2026-12-18/`):**
+  - `openapi.yaml` (upstream SHA-256 `DD94FEE2...`, normalized SHA-256 `EFF5E519...`)
+  - `webhook.yaml` (upstream SHA-256 `1C691402...`, normalized SHA-256 `EA7F68CB...`)
+- **Blocking Source Findings Closed (Offline Contract & PG16 Verified, Zero Live Calls):**
+  - `D01` & `D05`: `adaptive-connector-dispatcher.service.ts` enforces server-side allowlisted origins (`https://pages.fm`, `https://graph.facebook.com`, `https://business-api.tiktok.com`), `CREDENTIAL_BROKER` server-side auth injection with secret redaction, official Pancake v2/v1 (`last_conversation_id`, `current_count`, `page_customers`) / Meta v25.0 / TikTok v1.3 endpoints, HTTP 200 `{ success: false }` & `{ code !== 0 }` quirks, `AbortSignal.timeout(15_000)`, incremental streaming byte cap (`5 MiB`), and atomic grant metering.
+  - `D02`: `pancake-durable-history.service.ts` supports explicit `offline_fixture` vs `live_authorized` isolation, deterministic SHA-256 `sourceVersion` (not `batchesExecuted`), and `commercialTriggerVerified: false` on live ingress.
+  - `D03`: `pancake-webhook.controller.ts` adds native Pancake Chat admission matching pinned `webhook.yaml` (all 5 events, timing-safe per-connection callback secret, optional IP allowlist `203.171.22.6`, `page_id` tenant binding, `request_id` idempotency, monotonic `conversation` `version` dedup, `< 5s` ACK; zero live webhook registration).
+  - `D04`: `pancake-mcp-connector.service.ts` expands read-only tool allowlist across all 9 Pancake Chat read domains with unconditional `X-Pancake-Read-Only: true` and fail-closed write/mutation refusal.
+  - `PAN01`–`PAN04`: `pancake-token-http.ts` & `pancake-token-normalize.ts` decouple full thread fetch from previews, parse offset-less UTC+0 ISO timestamps, parse `pages[]` + `categorized.*`, eliminate timestamp fallback & sender inference, emit revision-aware `is_removed` tombstones (`excludeFromAiRetrieval: true`), and track `fieldLossAccounting` alongside protected evidence copies.
+  - `META01` + MarCom-OS `4f9e58b5` Reuse + TikTok `v1.3`/`v2.0`: `ads-read-contract.ts`, `meta-system-user-connector.service.ts`, and `tiktok-native-reporting.ts` enforce IANA timezone/ISO currency, calendar-day round-trip, exact decimal/int64 parsing, Meta resumable cursor pagination (`CursorLoopGuard`), operation-gated async report tasks (refused under GET-only grants), non-additive `reach`/`frequency` guards, TikTok `v1.3`/`v2.0` capability pinning + `STANDARD`/`SMART_PLUS`/`SPARK`/`GMV_MAX` separation + revision ledger.
+  - `ID01` & `ID02`: Central `evaluateCommercialIntakePolicy` enforced on ALL live ingress (`pg-source-integration.store.ts`, real open vs Won/Lost checks, zero trust of caller-supplied triggers) and least-privileged leadless conversation/media RBAC (`pg-media-asset.store.ts`).
+  - **P03 Exact-Decimal Attribution (`exact-attribution-contract.ts`):** Workspace + account-namespace scoped `BigInt` micro-unit (`10^-6`) attribution with explicit `unattributedRevenue` conservation, currency mismatch refusal, conflicting-event rejection, and `// OPEN: MM-1` seam preserved.
+  - **Updated `OD-04` Packets (`OD-04-LIVE-QUALIFICATION-PACKETS-2026-12-18.md`):** All 4 packets updated to exact pinned official Pancake v2/v1, Meta Graph v25.0, and TikTok v1.3 GET-only endpoints (zero synthetic paths).
 
 ---
 
-## 3. Evidence Classification & Open Workstreams
+## 3. Phase 3 — AI Core Brain, Multi-Provider Adapters & Governed RAG
 
-- **Evidence Level:** `PG_VERIFIED` + `OFFLINE_CONTRACT_VERIFIED` for this unified SHA; Hosted CI 4/4 verification triggered upon push. Previous AG composed browser PASS labels are NOT carried over and will be re-run on the unified SHA.
-- **No Owner Gates Crossed:** `0` live provider calls (`OD-04`), `0` hosted LLM calls (`OD-06`), `0` operational DB mutations (`OD-03`), `0` webhook subscription writes, `0` protected `main` merges (`OD-02B`), `0` local promotions (`OD-02C`).
-- **Next Immediate Phases (In Execution):**
-  1. **Phase 0.4:** Confirm Hosted CI 4/4 `SUCCESS`, publish `branch-consolidation-manifest`, create verified local git bundle backup, and safely remove only verified clean redundant dev branches/worktrees.
-  2. **Phase 1 (P02):** Close `D01`, `D02`, `D03`, `D04`, `D05`, `PAN01–PAN04`, `META01` + native Meta/TikTok contracts (reusing validated MarCom-OS `4f9e58b5` guardrails).
-  3. **Phase 2 (P03):** Complete route-independent identity/reconciliation verification, exact-decimal attribution contract, `OD-03` funnel freshness check, and updated `OD-04` packets bound to exact unified SHA.
-  4. **Phase 3 (AI Core Brain / Model Center / RAG):** Wire `CoreBrainService` `persistedReceipt: true` to durable PG16 run store, implement real contract-tested multi-provider adapters (OpenAI, Anthropic, Google Gemini, OpenRouter, OpenAI-compatible, Ollama) with model-specific capability qualification, and connect local E5 + mMARCO reranker to governed RAG.
-  5. **Phase 4:** Run clean-tree composed multi-viewport Chromium acceptance on the final unified SHA and verify Hosted CI 4/4 `SUCCESS`.
+- **Core Brain Durable Receipts (`core-brain.service.ts` + `ai-sales-copilot.module.ts`):** Wired to `DURABLE_AGENT_RUNTIME_STORE` (`agent_run` + `agent_step`), returning `persistedReceipt: true` and `runId` across composed runtime, with bounded 3-step tool loop (adding authorized read-only Ads & Inbox tools), inter-step cancellation, deterministic numeric claim verification, `autoSendForbidden: true`, and `commercialStateMutated: false`.
+- **Multi-Provider Native Model Adapters (`multi-provider-model-adapters.ts`):** Real contract-tested HTTP protocol adapters for all 6 families (`openai`, `anthropic`, `google`, `openrouter`, `openai_compatible`, `local_ollama`) with strict egress allowlists (rejecting arbitrary loopback in live mode), `redirect: 'error'`, timeouts, secret redaction, and schema validation.
+- **Model-Specific Qualification (`model-management.service.ts` + `ai-center.controller.ts`):** Removed blanket qualification in `testConnection()`; added `qualifyModel()` and admin-only `POST /v1/ai-center/models/connections/:connectionId/models/:modelId/qualify` promoting ONLY the challenged model after structured-output verification.
+- **Governed RAG Retriever (`governed-rag-retriever.ts`):** 384-d E5 cosine similarity + Vietnamese accent-insensitive BM25 fallback + mMARCO MiniLMv2 reranker hook + pre-rank workspace/RBAC/approved/tombstone filtering + fetch-time revocation recheck + verifiable citations & truthful abstention.
+
+---
+
+## 4. Verification & Evidence Classification
+
+- **Local Verification:** `git diff --check` PASS, `typecheck` PASS, `eslint` PASS (0 errors), `architecture:check:strict` PASS (0 findings), `security:audit` PASS (0 waivers), `npm run build` PASS, `sync-recovery-rehearsal.mjs` PASS (`3` `conversation_only` receipts, `0` fabricated Leads), `14/14` integrated P02/P03/AI & PG16 suites PASS (`54/54` tests), plus `EVAL-04` (`160/160`, `0` leaks), `OD-06` stratified regression, and locked corpus verification PASS.
+- **Evidence Level:** `NATIVE_CONTRACT_VERIFIED` + `PG_VERIFIED` + `OFFLINE_CONTRACT_VERIFIED` on this unified commit; Hosted CI 4/4 verification triggered upon push, followed by Phase 0.4 verified safe cleanup and clean-tree composed multi-viewport browser acceptance on the final green SHA.
+- **Owner Gates Preserved (Zero Crossed):** `OD-02B`, `OD-02C`, `OD-03`, `OD-04`, `OD-06`, `OD-07-W2/08`, `OD-10`, Production `NO-GO`, `:3000` / `:3100` / `:55460` untouched.

@@ -25,6 +25,7 @@ import { AUTH_CONTEXT_RESOLVER, type AuthContext, type AuthContextResolver } fro
 import { CommercialToolError } from '../ports/commercial-tool-registry';
 import { DurableAgentRuntimeError } from '../ports/durable-agent-runtime';
 import { KnowledgeError } from '../ports/knowledge';
+import { ModelProviderError } from '../ports/model-provider';
 import { NativeCrmError } from '../ports/native-crm';
 import { PilotDomainError } from '../ports/pilot-loop.types';
 import { RevenueContinuityError } from '../ports/revenue-continuity';
@@ -62,6 +63,7 @@ export class AiCenterController {
       if (
         error instanceof DurableAgentRuntimeError ||
         error instanceof CommercialToolError ||
+        error instanceof ModelProviderError ||
         error instanceof NativeCrmError ||
         error instanceof KnowledgeError ||
         error instanceof RevenueContinuityError ||
@@ -227,7 +229,7 @@ export class AiCenterController {
   listManagedModels(@Headers() headers: Record<string, string | undefined>) {
     return this.run(headers, async (ctx) => {
       if (!this.modelManagement) throw new HttpException({ code: 'MODEL_MANAGEMENT_UNAVAILABLE' }, 503);
-      return { catalog: this.modelManagement.catalog(ctx), ...this.modelManagement.snapshot(ctx) };
+      return { catalog: this.modelManagement.catalog(ctx), ...(await this.modelManagement.snapshot(ctx)) };
     });
   }
 
@@ -260,6 +262,20 @@ export class AiCenterController {
     return this.run(headers, async (ctx) => {
       if (!this.modelManagement) throw new HttpException({ code: 'MODEL_MANAGEMENT_UNAVAILABLE' }, 503);
       return this.modelManagement.testConnection(ctx, connectionId);
+    });
+  }
+
+  @Post('models/connections/:connectionId/models/:modelId/qualify')
+  @HttpCode(200)
+  @Header('Cache-Control', 'no-store')
+  qualifyManagedModel(
+    @Headers() headers: Record<string, string | undefined>,
+    @Param('connectionId') connectionId: string,
+    @Param('modelId') modelId: string,
+  ) {
+    return this.run(headers, async (ctx) => {
+      if (!this.modelManagement) throw new HttpException({ code: 'MODEL_MANAGEMENT_UNAVAILABLE' }, 503);
+      return this.modelManagement.qualifyModel(ctx, connectionId, modelId);
     });
   }
 

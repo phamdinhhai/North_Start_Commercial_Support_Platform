@@ -1,19 +1,19 @@
 import { randomUUID } from 'node:crypto';
 import type { AuthContext } from '../../ports/auth';
-import type { ModelProvider } from '../../ports/model-provider';
+import { ModelProviderError, type ModelProvider, type ModelStructuredOutputContract } from '../../ports/model-provider';
 import type { ModelManagementStore } from '../../ports/model-management-store';
 import { DurableAgentRuntimeError } from '../../ports/durable-agent-runtime';
 
 export type ManagedProviderFamily = 'openai' | 'anthropic' | 'google' | 'openrouter' | 'openai_compatible' | 'local_ollama' | 'deterministic';
 export type ManagedConnectionStatus = 'not_configured' | 'configured_untested' | 'offline_verified' | 'disabled';
+export type ManagedModelQualification = 'registry_only' | 'offline_contract_verified' | 'offline_verified' | 'synthetic_verified' | 'live_verified';
 
 export interface ManagedModel {
   readonly modelId: string;
   readonly displayName: string;
   readonly capabilities: readonly string[];
-  readonly qualification: 'offline_verified' | 'registry_only';
+  readonly qualification: ManagedModelQualification;
 }
-
 export interface ManagedProviderConnection {
   readonly connectionId: string;
   readonly provider: ManagedProviderFamily;
@@ -24,11 +24,50 @@ export interface ManagedProviderConnection {
   readonly lastCheckedAt: string | null;
   readonly credentialConfigured: false;
 }
-
 export interface ModelManagementSnapshot {
   readonly connections: readonly ManagedProviderConnection[];
   readonly assignments: Readonly<Record<string, string>>;
 }
+export interface QualifyModelOptions { readonly timeoutMs?: number; }
+export interface QualifyModelResult {
+  readonly connection: ManagedProviderConnection;
+  readonly modelId: string;
+  readonly qualification: 'offline_contract_verified';
+  readonly challengeVerified: true;
+  readonly providerId: string;
+  readonly latencyMs: number;
+}
+
+const MODEL_ID_RE = /^[A-Za-z0-9._:-]{2,100}$/;
+const LOOPBACK_HTTP_RE = /^http:\/\/(?:127\.0\.0\.1|localhost):\d{1,5}(?:\/|$)/;
+const QUALIFIED_STATES = new Set(['offline_verified', 'offline_contract_verified', 'synthetic_verified', 'live_verified']);
+const OFFICIAL_HTTPS_HOSTS: Readonly<Partial<Record<ManagedProviderFamily, string>>> = Object.freeze({
+  openai: 'api.openai.com', anthropic: 'api.anthropic.com',
+  google: 'generativelanguage.googleapis.com', openrouter: 'openrouter.ai',
+});
+const CATALOG: readonly { provider: ManagedProviderFamily; displayName: string; adapter: 'executable' | 'registry_only' }[] = Object.freeze([
+  { provider: 'openai', displayName: 'OpenAI', adapter: 'executable' },
+  { provider: 'anthropic', displayName: 'Anthropic Claude', adapter: 'executable' },
+  { provider: 'google', displayName: 'Google Gemini', adapter: 'executable' },
+  { provider: 'openrouter', displayName: 'OpenRouter', adapter: 'executable' },
+  { provider: 'openai_compatible', displayName: 'Custom OpenAI-compatible', adapter: 'executable' },
+  { provider: 'local_ollama', displayName: 'Local Ollama', adapter: 'executable' },
+  { provider: 'deterministic', displayName: 'North Start deterministic', adapter: 'executable' },
+]);
+
+interface QualificationChallengeOutput { readonly status: 'ok'; readonly qualifiedModelId: string; readonly echoNonce: string; }
+
+const QUALIFICATION_CHALLENGE_CONTRACT: ModelStructuredOutputContract<QualificationChallengeOutput> = Object.freeze({
+  schemaId: 'north_start_model_qualification_challenge', schemaVersion: '1',
+  parse(raw: unknown): QualificationChallengeOutput {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new ModelProviderError('SCHEMA_VALIDATION_FAILED', 502, 'Qualification output must be object');
+    const obj = raw as Record<string, unknown>;
+    if (obj.status !== 'ok' || typeof obj.qualifiedModelId !== 'string' || typeof obj.echoNonce !== 'string') {
+      throw new ModelProviderError('SCHEMA_VALIDATION_FAILED', 502, 'Qualification challenge fields invalid');
+    }
+    return Object.freeze({ status: 'ok' as const, qualifiedModelId: obj.qualifiedModelId.trim(), echoNonce: obj.echoNonce.trim() });
+  },
+});
 
 function rowConnection(row: Record<string, unknown>, models: readonly ManagedModel[]): ManagedProviderConnection {
   return Object.freeze({
@@ -40,16 +79,6 @@ function rowConnection(row: Record<string, unknown>, models: readonly ManagedMod
   });
 }
 
-const CATALOG: readonly { provider: ManagedProviderFamily; displayName: string; adapter: 'executable' | 'registry_only' }[] = Object.freeze([
-  { provider: 'openai', displayName: 'OpenAI', adapter: 'registry_only' },
-  { provider: 'anthropic', displayName: 'Anthropic Claude', adapter: 'registry_only' },
-  { provider: 'google', displayName: 'Google Gemini', adapter: 'registry_only' },
-  { provider: 'openrouter', displayName: 'OpenRouter', adapter: 'registry_only' },
-  { provider: 'openai_compatible', displayName: 'Custom OpenAI-compatible', adapter: 'executable' },
-  { provider: 'local_ollama', displayName: 'Local Ollama', adapter: 'registry_only' },
-  { provider: 'deterministic', displayName: 'North Start deterministic', adapter: 'executable' },
-]);
-
 function requireAdmin(actor: AuthContext | null): asserts actor is AuthContext {
   if (!actor?.workspaceId?.trim() || !actor.userId?.trim()) throw new DurableAgentRuntimeError('UNAUTHORIZED', 401, 'Authenticated session required');
   if (actor.isDemo || actor.role !== 'admin') throw new DurableAgentRuntimeError('FORBIDDEN', 403, 'AI Model Management requires workspace admin');
@@ -60,6 +89,52 @@ function objectBody(body: unknown): Record<string, unknown> {
   return body as Record<string, unknown>;
 }
 
+function validateConnectionUrl(provider: ManagedProviderFamily, baseUrl: unknown): string | null {
+  if (provider === 'openai_compatible') {
+    if (typeof baseUrl !== 'string' || !/^http:\/\/127\.0\.0\.1:\d{1,5}(?:\/|$)/.test(baseUrl)) {
+      throw new DurableAgentRuntimeError('INPUT_INVALID', 400, 'Offline custom endpoints must use loopback HTTP');
+    }
+    return baseUrl.trim();
+  }
+  if (provider === 'local_ollama') {
+    if (typeof baseUrl !== 'string' || !LOOPBACK_HTTP_RE.test(baseUrl)) {
+      throw new DurableAgentRuntimeError('INPUT_INVALID', 400, 'Local Ollama endpoints must use loopback HTTP');
+    }
+    return baseUrl.trim();
+  }
+  if (baseUrl === undefined || baseUrl === null || baseUrl === '') return null;
+  if (typeof baseUrl !== 'string') throw new DurableAgentRuntimeError('INPUT_INVALID', 400, 'baseUrl must be a string');
+  const trimmed = baseUrl.trim();
+  if (LOOPBACK_HTTP_RE.test(trimmed)) return trimmed;
+  let parsed: URL;
+  try { parsed = new URL(trimmed); } catch { throw new DurableAgentRuntimeError('INPUT_INVALID', 400, 'Invalid provider baseUrl'); }
+  const officialHost = OFFICIAL_HTTPS_HOSTS[provider];
+  if (parsed.protocol !== 'https:' || !officialHost || parsed.hostname.toLowerCase() !== officialHost) {
+    throw new DurableAgentRuntimeError('INPUT_INVALID', 400, `Provider ${provider} requires official HTTPS origin or loopback HTTP for offline testing`);
+  }
+  return trimmed;
+}
+
+function buildTransportProbe(provider: ManagedProviderFamily, rawBaseUrl: string) {
+  const base = rawBaseUrl.replace(/\/+$/, '');
+  const headers: Record<string, string> = { 'content-type': 'application/json' };
+  if (provider === 'anthropic') {
+    headers['anthropic-version'] = '2023-06-01';
+    return { url: base.endsWith('/v1/messages') ? base : `${base}/v1/messages`, headers, body: { model: 'connection-test', max_tokens: 1, messages: [{ role: 'user', content: 'connection test' }] } };
+  }
+  if (provider === 'google') {
+    return { url: `${base}/v1beta/models/connection-test:generateContent`, headers, body: { contents: [{ role: 'user', parts: [{ text: 'connection test' }] }], generationConfig: { maxOutputTokens: 1 } } };
+  }
+  if (provider === 'openrouter') {
+    return { url: base.endsWith('/api/v1/chat/completions') ? base : `${base}/api/v1/chat/completions`, headers, body: { model: 'connection-test', messages: [{ role: 'user', content: 'connection test' }], max_tokens: 1 } };
+  }
+  if (provider === 'local_ollama') {
+    return { url: base.endsWith('/api/chat') ? base : `${base}/api/chat`, headers, body: { model: 'connection-test', stream: false, format: 'json', messages: [{ role: 'user', content: 'connection test' }] } };
+  }
+  const url = base.endsWith('/chat/completions') ? base : `${base}${base.endsWith('/v1') ? '' : '/v1'}/chat/completions`;
+  return { url, headers, body: { model: 'connection-test', messages: [{ role: 'user', content: 'connection test' }], max_tokens: 1 } };
+}
+
 export class ModelManagementService {
   constructor(
     private readonly db?: ModelManagementStore,
@@ -67,9 +142,6 @@ export class ModelManagementService {
     private readonly fetchImpl: typeof fetch = fetch,
   ) {}
 
-
-
-  /** Durable resolver is supplied by the PostgreSQL integration in production. */
   async resolveProvider(actor: AuthContext, task: string): Promise<ModelProvider | null> {
     if (!this.db) return null;
     const rows = await this.db.query<any>(`SELECT c.id AS connection_id, c.provider, c.base_url, c.status, m.model_id, m.qualification
@@ -78,14 +150,16 @@ export class ModelManagementService {
       WHERE a.workspace_id=$1 AND a.task=$2 AND a.enabled=true`, [actor.workspaceId, task]);
     const selected = rows.rows[0];
     if (!selected) return null;
-    if (selected.status === 'disabled' || !['offline_verified', 'offline_contract_verified', 'synthetic_verified', 'live_verified'].includes(selected.qualification)) throw new Error('MODEL_ASSIGNMENT_NOT_QUALIFIED');
+    if (selected.status === 'disabled' || !QUALIFIED_STATES.has(selected.qualification)) throw new Error('MODEL_ASSIGNMENT_NOT_QUALIFIED');
     if (!this.providerFactory || !selected.base_url) throw new Error('MODEL_PROVIDER_FACTORY_UNAVAILABLE');
     const current = await this.db.query<any>(`SELECT c.status, m.qualification, a.enabled
       FROM ai_model_assignment a JOIN ai_model_connection c ON c.workspace_id=a.workspace_id AND c.id=a.connection_id
       JOIN ai_model_definition m ON m.workspace_id=a.workspace_id AND m.connection_id=a.connection_id AND m.model_id=a.model_id
       WHERE a.workspace_id=$1 AND a.task=$2 AND a.connection_id=$3 AND a.model_id=$4`, [actor.workspaceId, task, selected.connection_id, selected.model_id]);
     const latest = current.rows[0];
-    if (!latest || latest.enabled !== true || latest.status === 'disabled' || !['offline_verified', 'offline_contract_verified', 'synthetic_verified', 'live_verified'].includes(latest.qualification)) throw new Error('MODEL_ASSIGNMENT_NOT_QUALIFIED');
+    if (!latest || latest.enabled !== true || latest.status === 'disabled' || !QUALIFIED_STATES.has(latest.qualification)) {
+      throw new Error('MODEL_ASSIGNMENT_NOT_QUALIFIED');
+    }
     return this.providerFactory({ provider: selected.provider, baseUrl: selected.base_url, modelId: selected.model_id });
   }
 
@@ -96,104 +170,172 @@ export class ModelManagementService {
 
   async snapshot(actor: AuthContext | null): Promise<ModelManagementSnapshot> {
     requireAdmin(actor);
-    const auth = actor;
     if (!this.db) throw new DurableAgentRuntimeError('INVALID_STATE_TRANSITION', 503, 'Durable model management store is unavailable');
     const [connections, models, assignments] = await Promise.all([
-      this.db.query<any>('SELECT * FROM ai_model_connection WHERE workspace_id=$1 ORDER BY updated_at DESC', [auth.workspaceId]),
-      this.db.query<any>('SELECT * FROM ai_model_definition WHERE workspace_id=$1 ORDER BY model_id', [auth.workspaceId]),
-      this.db.query<any>('SELECT task,connection_id,model_id FROM ai_model_assignment WHERE workspace_id=$1 AND enabled=true', [auth.workspaceId]),
+      this.db.query<any>('SELECT * FROM ai_model_connection WHERE workspace_id=$1 ORDER BY updated_at DESC', [actor.workspaceId]),
+      this.db.query<any>('SELECT * FROM ai_model_definition WHERE workspace_id=$1 ORDER BY model_id', [actor.workspaceId]),
+      this.db.query<any>('SELECT task,connection_id,model_id FROM ai_model_assignment WHERE workspace_id=$1 AND enabled=true', [actor.workspaceId]),
     ]);
     const grouped = new Map<string, ManagedModel[]>();
-    for (const model of models.rows) grouped.set(model.connection_id, [...(grouped.get(model.connection_id) ?? []), { modelId: model.model_id, displayName: model.display_name, capabilities: model.capabilities, qualification: model.qualification }]);
-    return { connections: connections.rows.map((row: any) => rowConnection(row, grouped.get(row.id) ?? [])), assignments: Object.fromEntries(assignments.rows.map((row: any) => [row.task, `${row.connection_id}:${row.model_id}`])) };
+    for (const m of models.rows) {
+      grouped.set(m.connection_id, [...(grouped.get(m.connection_id) ?? []), { modelId: m.model_id, displayName: m.display_name, capabilities: m.capabilities, qualification: m.qualification }]);
+    }
+    return {
+      connections: connections.rows.map((row: any) => rowConnection(row, grouped.get(row.id) ?? [])),
+      assignments: Object.fromEntries(assignments.rows.map((row: any) => [row.task, `${row.connection_id}:${row.model_id}`])),
+    };
   }
 
   async addConnection(actor: AuthContext | null, body: unknown): Promise<ManagedProviderConnection> {
     requireAdmin(actor);
     const input = objectBody(body);
-    const provider = input.provider;
-    const displayName = input.displayName;
-    const baseUrl = input.baseUrl;
-    if (!CATALOG.some((item) => item.provider === provider) || typeof displayName !== 'string' || !displayName.trim()) {
+    if (!CATALOG.some((item) => item.provider === input.provider) || typeof input.displayName !== 'string' || !input.displayName.trim()) {
       throw new DurableAgentRuntimeError('INPUT_INVALID', 400, 'provider and displayName are required');
     }
-    if (provider === 'openai_compatible' && (typeof baseUrl !== 'string' || !/^http:\/\/127\.0\.0\.1:\d{1,5}(?:\/|$)/.test(baseUrl))) {
-      throw new DurableAgentRuntimeError('INPUT_INVALID', 400, 'Offline custom endpoints must use loopback HTTP');
-    }
+    const validatedUrl = validateConnectionUrl(input.provider as ManagedProviderFamily, input.baseUrl);
     if (!this.db) throw new DurableAgentRuntimeError('INVALID_STATE_TRANSITION', 503, 'Durable model management store is unavailable');
     const connection: ManagedProviderConnection = Object.freeze({
-      connectionId: `conn_${randomUUID()}`,
-      provider: provider as ManagedProviderFamily,
-      displayName: displayName.trim().slice(0, 80),
-      baseUrl: typeof baseUrl === 'string' ? baseUrl : null,
-      status: 'configured_untested',
-      models: Object.freeze([]),
-      lastCheckedAt: null,
-      credentialConfigured: false,
+      connectionId: `conn_${randomUUID()}`, provider: input.provider as ManagedProviderFamily,
+      displayName: input.displayName.trim().slice(0, 80), baseUrl: validatedUrl,
+      status: 'configured_untested', models: Object.freeze([]), lastCheckedAt: null, credentialConfigured: false,
     });
-    await this.db.query('INSERT INTO ai_model_connection(id,workspace_id,provider,display_name,base_url,status) VALUES($1,$2,$3,$4,$5,$6)', [connection.connectionId, actor.workspaceId, connection.provider, connection.displayName, connection.baseUrl, connection.status]);
+    await this.db.query(
+      'INSERT INTO ai_model_connection(id,workspace_id,provider,display_name,base_url,status) VALUES($1,$2,$3,$4,$5,$6)',
+      [connection.connectionId, actor.workspaceId, connection.provider, connection.displayName, connection.baseUrl, connection.status],
+    );
     return connection;
   }
 
   async registerModel(actor: AuthContext | null, connectionId: string, body: unknown): Promise<ManagedProviderConnection> {
     requireAdmin(actor);
     const input = objectBody(body);
-    const modelId = input.modelId;
-    const displayName = input.displayName;
-    if (typeof modelId !== 'string' || !/^[A-Za-z0-9._:-]{2,100}$/.test(modelId) || typeof displayName !== 'string' || !displayName.trim()) {
+    if (typeof input.modelId !== 'string' || !MODEL_ID_RE.test(input.modelId) || typeof input.displayName !== 'string' || !input.displayName.trim()) {
       throw new DurableAgentRuntimeError('INPUT_INVALID', 400, 'modelId and displayName are required');
     }
     if (!this.db) throw new DurableAgentRuntimeError('INVALID_STATE_TRANSITION', 503, 'Durable model management store is unavailable');
     const currentResult = await this.db.query<any>('SELECT * FROM ai_model_connection WHERE workspace_id=$1 AND id=$2 AND status<>$3', [actor.workspaceId, connectionId, 'disabled']);
-    const current = currentResult.rows[0];
-    if (!current) throw new DurableAgentRuntimeError('INPUT_INVALID', 404, 'Model connection is unavailable');
-    await this.db.query('INSERT INTO ai_model_definition(connection_id,workspace_id,model_id,display_name,capabilities,qualification) VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT(connection_id,model_id) DO UPDATE SET display_name=EXCLUDED.display_name,updated_at=now()', [connectionId, actor.workspaceId, modelId, displayName.trim().slice(0,100), JSON.stringify(['text_generation','structured_output']), 'registry_only']);
+    if (!currentResult.rows[0]) throw new DurableAgentRuntimeError('INPUT_INVALID', 404, 'Model connection is unavailable');
+    await this.db.query(
+      'INSERT INTO ai_model_definition(connection_id,workspace_id,model_id,display_name,capabilities,qualification) VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT(connection_id,model_id) DO UPDATE SET display_name=EXCLUDED.display_name,updated_at=now()',
+      [connectionId, actor.workspaceId, input.modelId, input.displayName.trim().slice(0, 100), JSON.stringify(['text_generation', 'structured_output']), 'registry_only'],
+    );
     return (await this.snapshot(actor)).connections.find((item) => item.connectionId === connectionId)!;
   }
 
+  /** Verifies transport reachability only; leaves models `registry_only` until `qualifyModel(...)` succeeds. */
   async testConnection(actor: AuthContext | null, connectionId: string): Promise<ManagedProviderConnection> {
     requireAdmin(actor);
     if (!this.db) throw new DurableAgentRuntimeError('INVALID_STATE_TRANSITION', 503, 'Durable model management store is unavailable');
-    const result = await this.db.query<any>('SELECT * FROM ai_model_connection WHERE workspace_id=$1 AND id=$2', [actor.workspaceId, connectionId]);
-    const current = result.rows[0];
+    const current = (await this.db.query<any>('SELECT * FROM ai_model_connection WHERE workspace_id=$1 AND id=$2', [actor.workspaceId, connectionId])).rows[0];
     if (!current) throw new DurableAgentRuntimeError('INPUT_INVALID', 404, 'Model connection not found');
-    if (current.provider !== 'deterministic' && current.provider !== 'openai_compatible') throw new DurableAgentRuntimeError('INVALID_STATE_TRANSITION', 409, 'Provider adapter is registry-only and cannot be tested offline');
-    if (current.provider === 'openai_compatible') {
-      if (!current.base_url) throw new DurableAgentRuntimeError('INPUT_INVALID', 400, 'Synthetic endpoint base URL is required');
-      const normalizedBase = current.base_url.replace(/\/+$/, '');
-      const endpoint = normalizedBase.endsWith('/chat/completions')
-        ? normalizedBase
-        : `${normalizedBase}${normalizedBase.endsWith('/v1') ? '' : '/v1'}/chat/completions`;
-      const controller = new AbortController();
-      const timeout = setTimeout(() => controller.abort(), 3_000);
+    if (current.status === 'disabled') throw new DurableAgentRuntimeError('INVALID_STATE_TRANSITION', 409, 'Disabled model connection cannot be tested');
+    const provider = current.provider as ManagedProviderFamily;
+    if (provider !== 'deterministic') {
+      if (!current.base_url || typeof current.base_url !== 'string') {
+        throw new DurableAgentRuntimeError('INPUT_INVALID', 400, 'Provider endpoint base URL is required for connection testing');
+      }
+      const probe = buildTransportProbe(provider, current.base_url);
       try {
-        const response = await this.fetchImpl(endpoint, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ model: 'connection-test', messages: [{ role: 'user', content: 'connection test' }], max_tokens: 1 }), signal: controller.signal });
+        const response = await this.fetchImpl(probe.url, {
+          method: 'POST', headers: probe.headers, redirect: 'error', body: JSON.stringify(probe.body), signal: AbortSignal.timeout(3_000),
+        });
         if (!response.ok) throw new Error(`HTTP ${response.status}`);
-        const payload = await response.json() as Record<string, unknown>;
+        const payload = (await response.json()) as Record<string, unknown>;
         if (!payload || typeof payload !== 'object') throw new Error('invalid JSON response');
       } catch (error) {
-        throw new DurableAgentRuntimeError('INVALID_STATE_TRANSITION', 503, `Synthetic endpoint verification failed: ${error instanceof Error ? error.message : 'unknown error'}`);
-      } finally { clearTimeout(timeout); }
+        throw new DurableAgentRuntimeError('INVALID_STATE_TRANSITION', 503, `Endpoint transport verification failed: ${error instanceof Error ? error.message : 'unknown error'}`);
+      }
     }
-    await this.db.withTransaction(async (tx) => { await tx.query('UPDATE ai_model_connection SET status=$1,last_checked_at=now(),updated_at=now() WHERE workspace_id=$2 AND id=$3', ['offline_verified', actor.workspaceId, connectionId]); await tx.query('UPDATE ai_model_definition SET qualification=$1,updated_at=now() WHERE workspace_id=$2 AND connection_id=$3', ['offline_contract_verified', actor.workspaceId, connectionId]); });
+    await this.db.query('UPDATE ai_model_connection SET status=$1,last_checked_at=now(),updated_at=now() WHERE workspace_id=$2 AND id=$3', ['offline_verified', actor.workspaceId, connectionId]);
     return (await this.snapshot(actor)).connections.find((item) => item.connectionId === connectionId)!;
+  }
+
+  /** Qualifies ONE exact `(connectionId, modelId)` via a structured-output capability challenge. */
+  async qualifyModel(actor: AuthContext | null, connectionId: string, modelId: string, options?: QualifyModelOptions): Promise<QualifyModelResult> {
+    requireAdmin(actor);
+    if (!connectionId?.trim() || typeof modelId !== 'string' || !MODEL_ID_RE.test(modelId)) {
+      throw new DurableAgentRuntimeError('INPUT_INVALID', 400, 'Valid connectionId and modelId are required');
+    }
+    if (!this.db) throw new DurableAgentRuntimeError('INVALID_STATE_TRANSITION', 503, 'Durable model management store is unavailable');
+    const target = (await this.db.query<any>(
+      `SELECT c.id AS connection_id, c.provider, c.base_url, c.status, m.model_id, m.qualification
+         FROM ai_model_connection c JOIN ai_model_definition m ON m.workspace_id=c.workspace_id AND m.connection_id=c.id
+        WHERE c.workspace_id=$1 AND c.id=$2 AND m.model_id=$3`,
+      [actor.workspaceId, connectionId, modelId],
+    )).rows[0];
+    if (!target) throw new DurableAgentRuntimeError('NOT_FOUND', 404, 'Registered model not found on connection');
+    if (target.status === 'disabled') throw new DurableAgentRuntimeError('INVALID_STATE_TRANSITION', 409, 'Disabled model connection cannot be qualified');
+
+    const provider = target.provider as ManagedProviderFamily;
+    const timeoutMs = Math.max(500, Math.min(15_000, Math.floor(options?.timeoutMs ?? 5_000)));
+    let providerId = 'deterministic-local';
+    let latencyMs = 0;
+
+    if (provider !== 'deterministic') {
+      if (!target.base_url || typeof target.base_url !== 'string') throw new DurableAgentRuntimeError('INPUT_INVALID', 400, 'Provider endpoint base URL is required');
+      if (!this.providerFactory) throw new DurableAgentRuntimeError('INVALID_STATE_TRANSITION', 503, 'Model provider factory is unavailable');
+      const adapter = this.providerFactory({ provider, baseUrl: target.base_url, modelId });
+      if (!adapter.isEnabled()) throw new DurableAgentRuntimeError('INVALID_STATE_TRANSITION', 503, 'Provider adapter is disabled');
+      providerId = adapter.providerId;
+      const nonce = randomUUID().slice(0, 12);
+      const probeSourceId = `qual-probe:${nonce}`;
+      const startedMs = Date.now();
+      try {
+        const result = await adapter.generateStructured({
+          context: { auth: actor, workspaceId: actor.workspaceId, correlationId: `qual-${randomUUID()}`, purpose: 'copilot_analysis', timeoutMs, maxOutputTokens: 256, requireEvidenceCitations: true, draftOnly: true },
+          systemPrompt: 'Respond with JSON {"status":"ok","qualifiedModelId":"<exact modelId>","echoNonce":"<exact nonce>","citations":[{"sourceId":"<probeSourceId>","quote":"<nonce>"}]}',
+          userPrompt: JSON.stringify({ modelId, nonce, probeSourceId }),
+          evidence: [{ sourceId: probeSourceId, sourceKind: 'handoff_context', excerpt: `Model qualification challenge for ${modelId} nonce=${nonce}` }],
+          outputContract: QUALIFICATION_CHALLENGE_CONTRACT,
+        });
+        latencyMs = Math.max(0, Date.now() - startedMs);
+        if (result.output.status !== 'ok' || result.output.echoNonce !== nonce || result.output.qualifiedModelId !== modelId ||
+            !result.citations.some((c) => c.sourceId === probeSourceId) || !result.autoSendForbidden || !result.draftOnly) {
+          throw new DurableAgentRuntimeError('INVALID_STATE_TRANSITION', 422, 'Model qualification challenge verification failed');
+        }
+      } catch (error) {
+        if (error instanceof DurableAgentRuntimeError) throw error;
+        const code = error instanceof ModelProviderError ? error.code : 'QUALIFICATION_FAILED';
+        throw new DurableAgentRuntimeError('INVALID_STATE_TRANSITION', 422, `Model qualification challenge failed (${code})`);
+      }
+    }
+
+    await this.db.query(
+      'UPDATE ai_model_definition SET qualification=$1,updated_at=now() WHERE workspace_id=$2 AND connection_id=$3 AND model_id=$4',
+      ['offline_contract_verified', actor.workspaceId, connectionId, modelId],
+    );
+    const connection = (await this.snapshot(actor)).connections.find((item) => item.connectionId === connectionId)!;
+    return Object.freeze({ connection, modelId, qualification: 'offline_contract_verified' as const, challengeVerified: true as const, providerId, latencyMs });
   }
 
   async assign(actor: AuthContext | null, body: unknown): Promise<ModelManagementSnapshot> {
     requireAdmin(actor);
     const input = objectBody(body);
-    if (typeof input.task !== 'string' || typeof input.connectionId !== 'string' || typeof input.modelId !== 'string') throw new DurableAgentRuntimeError('INPUT_INVALID', 400, 'task, connectionId and modelId are required');
+    if (typeof input.task !== 'string' || typeof input.connectionId !== 'string' || typeof input.modelId !== 'string') {
+      throw new DurableAgentRuntimeError('INPUT_INVALID', 400, 'task, connectionId and modelId are required');
+    }
     if (!this.db) throw new DurableAgentRuntimeError('INVALID_STATE_TRANSITION', 503, 'Durable model management store is unavailable');
-    const found = await this.db.query<any>('SELECT c.status,m.qualification FROM ai_model_connection c JOIN ai_model_definition m ON m.workspace_id=c.workspace_id AND m.connection_id=c.id WHERE c.workspace_id=$1 AND c.id=$2 AND m.model_id=$3', [actor.workspaceId,input.connectionId,input.modelId]);
-    if (!found.rows[0] || found.rows[0].status === 'disabled' || !['offline_verified', 'offline_contract_verified', 'synthetic_verified', 'live_verified'].includes(found.rows[0].qualification)) throw new DurableAgentRuntimeError('FORBIDDEN', 403, 'Only qualified model can be assigned');
-    await this.db.query('INSERT INTO ai_model_assignment(workspace_id,task,connection_id,model_id) VALUES($1,$2,$3,$4) ON CONFLICT(workspace_id,task) DO UPDATE SET connection_id=EXCLUDED.connection_id,model_id=EXCLUDED.model_id,enabled=true,updated_at=now()', [actor.workspaceId,input.task,input.connectionId,input.modelId]);
+    const found = await this.db.query<any>(
+      'SELECT c.status,m.qualification FROM ai_model_connection c JOIN ai_model_definition m ON m.workspace_id=c.workspace_id AND m.connection_id=c.id WHERE c.workspace_id=$1 AND c.id=$2 AND m.model_id=$3',
+      [actor.workspaceId, input.connectionId, input.modelId],
+    );
+    if (!found.rows[0] || found.rows[0].status === 'disabled' || !QUALIFIED_STATES.has(found.rows[0].qualification)) {
+      throw new DurableAgentRuntimeError('FORBIDDEN', 403, 'Only qualified model can be assigned');
+    }
+    await this.db.query(
+      'INSERT INTO ai_model_assignment(workspace_id,task,connection_id,model_id) VALUES($1,$2,$3,$4) ON CONFLICT(workspace_id,task) DO UPDATE SET connection_id=EXCLUDED.connection_id,model_id=EXCLUDED.model_id,enabled=true,updated_at=now()',
+      [actor.workspaceId, input.task, input.connectionId, input.modelId],
+    );
     return this.snapshot(actor);
   }
 
   async disable(actor: AuthContext | null, connectionId: string): Promise<ManagedProviderConnection> {
     requireAdmin(actor);
     if (!this.db) throw new DurableAgentRuntimeError('INVALID_STATE_TRANSITION', 503, 'Durable model management store is unavailable');
-    await this.db.withTransaction(async (tx) => { await tx.query('UPDATE ai_model_connection SET status=$1,updated_at=now() WHERE workspace_id=$2 AND id=$3', ['disabled',actor.workspaceId,connectionId]); await tx.query('UPDATE ai_model_assignment SET enabled=false,updated_at=now() WHERE workspace_id=$1 AND connection_id=$2', [actor.workspaceId,connectionId]); });
+    await this.db.withTransaction(async (tx) => {
+      await tx.query('UPDATE ai_model_connection SET status=$1,updated_at=now() WHERE workspace_id=$2 AND id=$3', ['disabled', actor.workspaceId, connectionId]);
+      await tx.query('UPDATE ai_model_assignment SET enabled=false,updated_at=now() WHERE workspace_id=$1 AND connection_id=$2', [actor.workspaceId, connectionId]);
+    });
     return (await this.snapshot(actor)).connections.find((item) => item.connectionId === connectionId)!;
   }
 }
