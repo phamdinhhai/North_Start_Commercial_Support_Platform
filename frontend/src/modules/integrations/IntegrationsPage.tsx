@@ -26,6 +26,7 @@ import {
 } from './epx-eligibility';
 import { IntegrationGuideDrawer, IntegrationGuideTrigger } from './IntegrationGuideDrawer';
 import { ParentAccountsStrip } from './ParentAccountsStrip';
+import { AdaptiveRouteCoverageSection } from './AdaptiveRouteCoverageCard';
 
 const apiSurfaceNames: ReadonlyMap<string, string> = new Map([
   ['tiktok-marketing', 'TikTok Marketing'], ['google-ads', 'Google Ads'], ['pancake-pos', 'Pancake POS'],
@@ -418,6 +419,7 @@ export function IntegrationsPage() {
             </Card>
           </div>
           {sourceEnabled && manage && <MetaPreLeadReview receiptRevision={revision} />}
+          <AdaptiveRouteCoverageSection />
           {sourceEnabled && manage && (
             <details className="rounded-xl border bg-card p-4" onToggle={event => setShowDiagnostics(event.currentTarget.open)}>
               <summary className="flex cursor-pointer items-center gap-2 text-sm font-semibold">

@@ -72,3 +72,18 @@ export function formatMessageTimestamp(msg: ProtectedConversationMessage): strin
   if (msg.timeSource === 'source_occurred_at') return `${hhmm} (giờ nguồn)`;
   return hhmm || 'Chưa rõ giờ';
 }
+
+export function isSafeRenderableMediaUrl(raw?: string | null): string | null {
+  if (!raw || typeof raw !== 'string') return null;
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  if (trimmed.startsWith('/v1/media/') || trimmed.startsWith('data:image/')) return trimmed;
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol === 'https:') return parsed.toString();
+    if (parsed.protocol === 'http:' && parsed.hostname === '127.0.0.1') return parsed.toString();
+    return null;
+  } catch {
+    return null;
+  }
+}

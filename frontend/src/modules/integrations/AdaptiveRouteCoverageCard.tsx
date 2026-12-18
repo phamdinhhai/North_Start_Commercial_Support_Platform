@@ -1,8 +1,74 @@
+import { useState } from 'react';
 import { AlertTriangle, CheckCircle2, Info, Wrench } from 'lucide-react';
 import {
   summarizeAdaptiveRouteCoverage,
   type AdaptiveRouteOverviewInput,
 } from './epx-status-diagnostics';
+
+const DEFAULT_ADAPTIVE_ROUTES: readonly AdaptiveRouteOverviewInput[] = [
+  {
+    routeId: 'pancake-rest-history',
+    provider: 'pancake',
+    routeFamily: 'official_rest_sdk_mcp',
+    objectType: 'pancake.messages & conversations',
+    qualificationState: 'QUALIFIED_OFFLINE',
+    availableCapabilities: ['backfill', 'incremental', 'reconciliation'],
+    qualifiedCapabilities: ['backfill', 'reconciliation'],
+    freshnessMinutes: null,
+    missingPartitions: ['live-page-history-od04'],
+    fieldOrMediaGaps: ['media_binaries_od04_separate_approval', 'upstream_total_denominator_unknown'],
+    visibleConflictCount: 0,
+    upstreamDenominatorKnown: false,
+    unavailableReason: 'Live Pancake qualification đang chờ phê duyệt OD-04-ADAPTIVE-PAN-META (tách biệt tải media).',
+  },
+  {
+    routeId: 'meta-ads-insights',
+    provider: 'meta-ads',
+    routeFamily: 'official_rest_sdk_mcp',
+    objectType: 'meta_ads.campaigns & reporting_insights',
+    qualificationState: 'QUALIFIED_OFFLINE',
+    availableCapabilities: ['backfill', 'reconciliation'],
+    qualifiedCapabilities: ['backfill', 'reconciliation'],
+    freshnessMinutes: null,
+    missingPartitions: ['live-7d-parity-od04'],
+    fieldOrMediaGaps: [],
+    visibleConflictCount: 0,
+    upstreamDenominatorKnown: false,
+    unavailableReason: 'Đang chờ phê duyệt OD-04-ADAPTIVE-META để đối chiếu live Graph API với Ads Manager CSV.',
+  },
+  {
+    routeId: 'tiktok-ads-insights',
+    provider: 'tiktok-ads',
+    routeFamily: 'official_rest_sdk_mcp',
+    objectType: 'tiktok_ads.campaigns & reporting_insights',
+    qualificationState: 'QUALIFIED_OFFLINE',
+    availableCapabilities: ['backfill', 'reconciliation'],
+    qualifiedCapabilities: ['backfill', 'reconciliation'],
+    freshnessMinutes: null,
+    missingPartitions: ['live-7d-parity-od04'],
+    fieldOrMediaGaps: ['lead_webhook_write_excluded'],
+    visibleConflictCount: 0,
+    upstreamDenominatorKnown: false,
+    unavailableReason: 'Đang chờ phê duyệt OD-04-ADAPTIVE-TIK (chỉ đọc; loại trừ ghi đăng ký webhook).',
+  },
+];
+
+export function AdaptiveRouteCoverageSection() {
+  const [proposedRouteId, setProposedRouteId] = useState<string | null>(null);
+  return (
+    <div className="space-y-2">
+      <AdaptiveRouteCoverageCard
+        routes={DEFAULT_ADAPTIVE_ROUTES}
+        onProposeRepair={(routeId) => setProposedRouteId(routeId)}
+      />
+      {proposedRouteId && (
+        <p role="status" data-testid="adaptive-repair-proposal-notice" className="rounded-lg border border-[#2457D6]/30 bg-[#EEF4FF] px-3 py-2 text-xs text-[#17233B]">
+          Đã ghi nhận đề xuất bù chỉ đọc cho tuyến <span className="font-mono font-semibold">{proposedRouteId}</span> (trạng thái chờ duyệt OD-04 — không tự gọi API ngoài).
+        </p>
+      )}
+    </div>
+  );
+}
 
 export function AdaptiveRouteCoverageCard({
   routes,
