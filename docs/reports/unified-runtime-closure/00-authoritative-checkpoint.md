@@ -5,7 +5,7 @@ Date: 2026-12-18 ICT
 ## Candidate
 
 - Branch: `candidate/unified-runtime-closure`
-- Current pushed SHA: `0501ef702306b852964c68fce999380e36e7608b`
+- Current pushed SHA: `49d07d3436c9bd38e8bde8f86598c55d718c1c7f`
 - Integration base: Antigravity `9462687f7fb87e12f3121a1bc0d2e754a41bf645`
 - Codex work was cherry-picked into the base with migration `090_ai_model_management` retained after `072_adaptive_grants_and_proposals`.
 - Codex `091_conversation_only_intake` remains removed. Conversation-only behavior is represented by the existing `072` schema and application policy.
@@ -32,7 +32,8 @@ Date: 2026-12-18 ICT
 
 ## Hosted CI
 
-- Run `50254437647` is running for SHA `0501ef702306b852964c68fce999380e36e7608b`.
+- Run `50256006365` is running for SHA `49d07d3436c9bd38e8bde8f86598c55d718c1c7f`.
+- The preceding run exposed one remaining stale sync assertion expecting three automatically seeded Leads from support-only history. That assertion now reflects conversation-only retention.
 - The prior run `50254262311` passed the focused J02/Ads and frontend jobs. Its PostgreSQL job exposed a second stale assertion in fabricated-delivery intake expecting a Lead for a support-only synthetic receipt. That expectation now reflects the approved conversation-only policy.
 - Run `50252782026` also exercised migration `072` and passed the focused J02/Ads job, but its browser Inbox job was still in progress when this report was superseded.
 - Previous run `50250874816` reached frontend and focused PostgreSQL success, but the product job failed in `pancake-webhook.integration.spec.ts` with `persistence-failed` caused by the missing `conversation_only` migration constraint.
