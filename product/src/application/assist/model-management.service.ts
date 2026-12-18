@@ -72,14 +72,20 @@ export class ModelManagementService {
   /** Durable resolver is supplied by the PostgreSQL integration in production. */
   async resolveProvider(actor: AuthContext, task: string): Promise<ModelProvider | null> {
     if (!this.db) return null;
-    const rows = await this.db.query<any>(`SELECT c.provider, c.base_url, c.status, m.model_id, m.qualification
+    const rows = await this.db.query<any>(`SELECT c.id AS connection_id, c.provider, c.base_url, c.status, m.model_id, m.qualification
       FROM ai_model_assignment a JOIN ai_model_connection c ON c.workspace_id=a.workspace_id AND c.id=a.connection_id
       JOIN ai_model_definition m ON m.workspace_id=a.workspace_id AND m.connection_id=a.connection_id AND m.model_id=a.model_id
       WHERE a.workspace_id=$1 AND a.task=$2 AND a.enabled=true`, [actor.workspaceId, task]);
     const selected = rows.rows[0];
     if (!selected) return null;
-    if (selected.status === 'disabled' || !['offline_contract_verified', 'synthetic_verified', 'live_verified'].includes(selected.qualification)) throw new Error('MODEL_ASSIGNMENT_NOT_QUALIFIED');
+    if (selected.status === 'disabled' || !['offline_verified', 'offline_contract_verified', 'synthetic_verified', 'live_verified'].includes(selected.qualification)) throw new Error('MODEL_ASSIGNMENT_NOT_QUALIFIED');
     if (!this.providerFactory || !selected.base_url) throw new Error('MODEL_PROVIDER_FACTORY_UNAVAILABLE');
+    const current = await this.db.query<any>(`SELECT c.status, m.qualification, a.enabled
+      FROM ai_model_assignment a JOIN ai_model_connection c ON c.workspace_id=a.workspace_id AND c.id=a.connection_id
+      JOIN ai_model_definition m ON m.workspace_id=a.workspace_id AND m.connection_id=a.connection_id AND m.model_id=a.model_id
+      WHERE a.workspace_id=$1 AND a.task=$2 AND a.connection_id=$3 AND a.model_id=$4`, [actor.workspaceId, task, selected.connection_id, selected.model_id]);
+    const latest = current.rows[0];
+    if (!latest || latest.enabled !== true || latest.status === 'disabled' || !['offline_verified', 'offline_contract_verified', 'synthetic_verified', 'live_verified'].includes(latest.qualification)) throw new Error('MODEL_ASSIGNMENT_NOT_QUALIFIED');
     return this.providerFactory({ provider: selected.provider, baseUrl: selected.base_url, modelId: selected.model_id });
   }
 
@@ -179,7 +185,7 @@ export class ModelManagementService {
     if (typeof input.task !== 'string' || typeof input.connectionId !== 'string' || typeof input.modelId !== 'string') throw new DurableAgentRuntimeError('INPUT_INVALID', 400, 'task, connectionId and modelId are required');
     if (!this.db) throw new DurableAgentRuntimeError('INVALID_STATE_TRANSITION', 503, 'Durable model management store is unavailable');
     const found = await this.db.query<any>('SELECT c.status,m.qualification FROM ai_model_connection c JOIN ai_model_definition m ON m.workspace_id=c.workspace_id AND m.connection_id=c.id WHERE c.workspace_id=$1 AND c.id=$2 AND m.model_id=$3', [actor.workspaceId,input.connectionId,input.modelId]);
-    if (!found.rows[0] || found.rows[0].status === 'disabled' || found.rows[0].qualification !== 'offline_contract_verified') throw new DurableAgentRuntimeError('FORBIDDEN', 403, 'Only qualified model can be assigned');
+    if (!found.rows[0] || found.rows[0].status === 'disabled' || !['offline_verified', 'offline_contract_verified', 'synthetic_verified', 'live_verified'].includes(found.rows[0].qualification)) throw new DurableAgentRuntimeError('FORBIDDEN', 403, 'Only qualified model can be assigned');
     await this.db.query('INSERT INTO ai_model_assignment(workspace_id,task,connection_id,model_id) VALUES($1,$2,$3,$4) ON CONFLICT(workspace_id,task) DO UPDATE SET connection_id=EXCLUDED.connection_id,model_id=EXCLUDED.model_id,enabled=true,updated_at=now()', [actor.workspaceId,input.task,input.connectionId,input.modelId]);
     return this.snapshot(actor);
   }
