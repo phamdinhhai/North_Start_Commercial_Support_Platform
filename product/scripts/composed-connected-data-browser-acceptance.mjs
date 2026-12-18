@@ -350,13 +350,17 @@ async function main() {
 
     assertions.inboxAndMedia = { convOrderDesc: true, supportWithoutLeadVisible: true, imgInfo, audioPlayback, pdfAndRevoke, lightboxOk: true };
 
-    // 5. REAL CHROMIUM VERIFICATION — ADS REPORTING (AG-08 Split Per-Scope KPIs + Single-Scope Lock)
+    // 5. REAL CHROMIUM VERIFICATION — ADS REPORTING (AG-08 Split Per-Scope KPIs + Single-Scope Lock + 1280x720 In-Viewport Check)
+    await page.setViewportSize({ width: 1280, height: 720 });
     await page.goto('http://127.0.0.1:3410/v1/app/#/ads', { waitUntil: 'networkidle' });
     await page.waitForSelector('[data-testid="ads-split-scope-kpis"]');
     const metaCardVisible = await page.locator('[data-testid="ads-scope-card-meta-ads"]').isVisible();
     const tiktokCardVisible = await page.locator('[data-testid="ads-scope-card-tiktok-ads"]').isVisible();
     assert.equal(metaCardVisible, true);
     assert.equal(tiktokCardVisible, true);
+    const secondRowBox = await page.locator('[data-testid="ads-reporting"] tbody tr').nth(1).boundingBox();
+    assert.ok(secondRowBox && secondRowBox.y < 720, `Expected 2nd campaign row visible in 1280x720 viewport, got y=${secondRowBox?.y}`);
+    await page.setViewportSize({ width: 1440, height: 900 });
     await page.screenshot({ path: path.join(outDir, '03-composed-ads-split-and-scoped-1440x900.png') });
     await page.locator('[data-testid="ads-scope-card-meta-ads"]').click();
     await page.waitForSelector('[data-testid="ads-kpi-strip"]');

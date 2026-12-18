@@ -214,7 +214,7 @@ function ReportingRequest({
     { key: 'coverage', label: 'Độ phủ so với nguồn', statusLabel: 'Chưa xác định', tone: 'warning' },
   ];
   return (
-    <div className="space-y-4" data-testid="ads-reporting">
+    <div className="space-y-2.5" data-testid="ads-reporting">
       {!state && (
         <div role="status" data-testid="ads-reporting-loading" className="rounded-xl border border-border bg-card p-6 text-sm text-muted-foreground">
           Đang tải báo cáo chiến dịch…
@@ -240,9 +240,10 @@ function ReportingRequest({
 
       {state?.status === 'ready' && visibleRows.length > 0 && (
         <>
-          {buckets.length ? <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
-            <label className="block">Phạm vi chỉ số
-              <select className="ml-2 max-w-full rounded border px-2 py-1" value={safeBucketIndex} onChange={e => setBucketIndex(Number(e.target.value))}>
+          {buckets.length ? <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+            <label className="inline-flex items-center gap-1.5 min-w-0">
+              <span className="shrink-0">Phạm vi chỉ số</span>
+              <select className="max-w-[340px] truncate rounded border px-2 py-1 text-xs" value={safeBucketIndex} onChange={e => setBucketIndex(Number(e.target.value))}>
                 {buckets.map((b, i) => <option key={i} value={i}>
                   {reportingProviders[b.provider]} · {b.currency} · {b.timezone} · {b.queryShape} · {b.level} · {b.period} · {b.units}
                 </option>)}
@@ -254,14 +255,14 @@ function ReportingRequest({
                 onClick={() => setMatchKpiScope(v => !v)}
                 aria-pressed={matchKpiScope}
                 data-testid="ads-scope-parity-toggle"
-                className={`rounded-lg border px-2.5 py-1 text-xs font-medium ${matchKpiScope ? 'border-[#2457D6]/40 bg-[#EEF4FF] text-[#2457D6]' : 'border-amber-300 bg-amber-50 text-amber-900'}`}
+                className={`shrink-0 rounded-lg border px-2 py-1 text-xs font-medium ${matchKpiScope ? 'border-[#2457D6]/40 bg-[#EEF4FF] text-[#2457D6]' : 'border-amber-300 bg-amber-50 text-amber-900'}`}
               >
-                {matchKpiScope ? 'Bảng đang khớp đúng phạm vi thẻ KPI' : `Có ${buckets.length} phạm vi · Bấm để lọc bảng theo thẻ KPI`}
+                {matchKpiScope ? 'Khớp 1 phạm vi KPI' : `Tách ${buckets.length} phạm vi · Bấm lọc 1 phạm vi`}
               </button>
             )}
           </div> : null}
           {buckets.length > 1 && !matchKpiScope ? (
-            <div className="grid gap-2 md:grid-cols-2" data-testid="ads-split-scope-kpis">
+            <div className="grid gap-2 md:grid-cols-3" data-testid="ads-split-scope-kpis">
               {buckets.map((b, i) => {
                 const bCtr = typeof b.clicks === 'number' && typeof b.impressions === 'number' && b.impressions > 0
                   ? `${(100 * b.clicks / b.impressions).toFixed(2)}%` : missing;
@@ -273,21 +274,18 @@ function ReportingRequest({
                     type="button"
                     data-testid={`ads-scope-card-${b.provider}`}
                     onClick={() => { setBucketIndex(i); setMatchKpiScope(true); }}
-                    className="rounded-xl border border-border bg-card px-3 py-2 text-left shadow-xs transition-colors hover:border-[#2457D6]/50 hover:bg-[#EEF4FF]/30"
+                    className="rounded-lg border border-border bg-card px-2.5 py-1.5 text-left shadow-xs transition-colors hover:border-[#2457D6]/50 hover:bg-[#EEF4FF]/30"
                   >
-                    <div className="flex items-center justify-between gap-2 pb-1 border-b border-border/60">
-                      <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#17233B]">
+                    <div className="flex items-center justify-between gap-1 text-[11px]">
+                      <span className="inline-flex items-center gap-1 font-semibold text-[#17233B] truncate">
                         <PlatformLogo platform={b.provider} size="sm" />
                         {reportingProviders[b.provider]} · {b.currency}
                       </span>
-                      <span className="text-[10px] text-muted-foreground">{b.period}</span>
+                      <span className="font-semibold tabular-nums text-[#17233B]">{typeof b.spend === 'number' ? formatCurrencyAmount(b.spend, b.currency) : missing}</span>
                     </div>
-                    <div className="mt-1 grid grid-cols-4 gap-1.5 text-xs">
-                      <div><p className="text-[10px] text-muted-foreground">Chi phí</p><p className="font-semibold tabular-nums">{typeof b.spend === 'number' ? formatCurrencyAmount(b.spend, b.currency) : missing}</p></div>
-                      <div><p className="text-[10px] text-muted-foreground">Hiển thị</p><p className="font-semibold tabular-nums">{typeof b.impressions === 'number' ? formatIntegerMetric(b.impressions) : missing}</p></div>
-                      <div><p className="text-[10px] text-muted-foreground">Nhấp</p><p className="font-semibold tabular-nums">{typeof b.clicks === 'number' ? formatIntegerMetric(b.clicks) : missing}</p></div>
-                      <div><p className="text-[10px] text-muted-foreground">CTR · CPC</p><p className="font-semibold tabular-nums">{bCtr} · {bCpc}</p></div>
-                    </div>
+                    <p className="mt-0.5 truncate text-[10px] tabular-nums text-muted-foreground">
+                      HT {typeof b.impressions === 'number' ? formatIntegerMetric(b.impressions) : missing} · Click {typeof b.clicks === 'number' ? formatIntegerMetric(b.clicks) : missing} · CTR {bCtr} · CPC {bCpc}
+                    </p>
                   </button>
                 );
               })}
@@ -306,7 +304,7 @@ function ReportingRequest({
           )}
 
           {/* W06 Primary Campaign Data Table (above fold at 1280x720) + Provenance Strip + Full-Scope Export */}
-          <section className="rounded-xl border border-border bg-card p-3.5 shadow-xs space-y-2.5" aria-labelledby="ads-reporting-title">
+          <section className="rounded-xl border border-border bg-card p-3 shadow-xs space-y-2" aria-labelledby="ads-reporting-title">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="space-y-1">
                 <h2 id="ads-reporting-title" className="text-base font-semibold text-[#17233B]">Báo cáo chiến dịch</h2>
