@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import type { SqlExecutor } from '../../infra/postgres/postgres.service';
 import type { AuthContext } from '../../ports/auth';
 import type { ModelProvider } from '../../ports/model-provider';
 import type { PostgresService } from '../../infra/postgres/postgres.service';
@@ -83,16 +84,20 @@ export class ModelManagementService {
     return Object.freeze(CATALOG.map((item) => ({ ...item })));
   }
 
-  snapshot(actor: AuthContext | null): ModelManagementSnapshot {
-    requireAdmin(actor);
-    const value = this.state(actor.workspaceId);
-    return Object.freeze({
-      connections: Object.freeze([...value.connections.values()]),
-      assignments: Object.freeze(Object.fromEntries(value.assignments)),
-    });
+  async snapshot(actor: AuthContext | null): Promise<ModelManagementSnapshot> {
+    const auth = requireAdmin(actor);
+    if (!this.db) throw new DurableAgentRuntimeError('PROVIDER_UNAVAILABLE', 503, 'Durable model management store is unavailable');
+    const [connections, models, assignments] = await Promise.all([
+      this.db.query<any>('SELECT * FROM ai_model_connection WHERE workspace_id=$1 ORDER BY updated_at DESC', [auth.workspaceId]),
+      this.db.query<any>('SELECT * FROM ai_model_definition WHERE workspace_id=$1 ORDER BY model_id', [auth.workspaceId]),
+      this.db.query<any>('SELECT task,connection_id,model_id FROM ai_model_assignment WHERE workspace_id=$1 AND enabled=true', [auth.workspaceId]),
+    ]);
+    const grouped = new Map<string, ManagedModel[]>();
+    for (const model of models.rows) grouped.set(model.connection_id, [...(grouped.get(model.connection_id) ?? []), { modelId: model.model_id, displayName: model.display_name, capabilities: model.capabilities, qualification: model.qualification }]);
+    return { connections: connections.rows.map((row: any) => rowConnection(row, grouped.get(row.id) ?? [])), assignments: Object.fromEntries(assignments.rows.map((row: any) => [row.task, `${row.connection_id}:${row.model_id}`])) };
   }
 
-  addConnection(actor: AuthContext | null, body: unknown): ManagedProviderConnection {
+  async addConnection(actor: AuthContext | null, body: unknown): Promise<ManagedProviderConnection> {
     requireAdmin(actor);
     const input = objectBody(body);
     const provider = input.provider;
@@ -104,6 +109,7 @@ export class ModelManagementService {
     if (provider === 'openai_compatible' && (typeof baseUrl !== 'string' || !/^http:\/\/127\.0\.0\.1:\d{1,5}(?:\/|$)/.test(baseUrl))) {
       throw new DurableAgentRuntimeError('INPUT_INVALID', 400, 'Offline custom endpoints must use loopback HTTP');
     }
+    if (!this.db) throw new DurableAgentRuntimeError('PROVIDER_UNAVAILABLE', 503, 'Durable model management store is unavailable');
     const connection: ManagedProviderConnection = Object.freeze({
       connectionId: `conn_${randomUUID()}`,
       provider: provider as ManagedProviderFamily,
@@ -114,11 +120,11 @@ export class ModelManagementService {
       lastCheckedAt: null,
       credentialConfigured: false,
     });
-    this.state(actor.workspaceId).connections.set(connection.connectionId, connection);
+    await this.db.query('INSERT INTO ai_model_connection(id,workspace_id,provider,display_name,base_url,status) VALUES($1,$2,$3,$4,$5,$6)', [connection.connectionId, actor.workspaceId, connection.provider, connection.displayName, connection.baseUrl, connection.status]);
     return connection;
   }
 
-  registerModel(actor: AuthContext | null, connectionId: string, body: unknown): ManagedProviderConnection {
+  async registerModel(actor: AuthContext | null, connectionId: string, body: unknown): Promise<ManagedProviderConnection> {
     requireAdmin(actor);
     const input = objectBody(body);
     const modelId = input.modelId;
@@ -126,45 +132,40 @@ export class ModelManagementService {
     if (typeof modelId !== 'string' || !/^[A-Za-z0-9._:-]{2,100}$/.test(modelId) || typeof displayName !== 'string' || !displayName.trim()) {
       throw new DurableAgentRuntimeError('INPUT_INVALID', 400, 'modelId and displayName are required');
     }
-    const state = this.state(actor.workspaceId);
-    const current = state.connections.get(connectionId);
-    if (!current || current.status === 'disabled') throw new DurableAgentRuntimeError('INPUT_INVALID', 404, 'Model connection is unavailable');
-    const model: ManagedModel = Object.freeze({ modelId, displayName: displayName.trim().slice(0, 100), capabilities: Object.freeze(['text_generation', 'structured_output']), qualification: current.provider === 'deterministic' ? 'offline_verified' : 'registry_only' });
-    const updated = Object.freeze({ ...current, models: Object.freeze([...current.models.filter((item) => item.modelId !== modelId), model]) });
-    state.connections.set(connectionId, updated);
-    return updated;
+    if (!this.db) throw new DurableAgentRuntimeError('PROVIDER_UNAVAILABLE', 503, 'Durable model management store is unavailable');
+    const currentResult = await this.db.query<any>('SELECT * FROM ai_model_connection WHERE workspace_id=$1 AND id=$2 AND status<>$3', [actor.workspaceId, connectionId, 'disabled']);
+    const current = currentResult.rows[0];
+    if (!current) throw new DurableAgentRuntimeError('INPUT_INVALID', 404, 'Model connection is unavailable');
+    await this.db.query('INSERT INTO ai_model_definition(connection_id,workspace_id,model_id,display_name,capabilities,qualification) VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT(connection_id,model_id) DO UPDATE SET display_name=EXCLUDED.display_name,updated_at=now()', [connectionId, actor.workspaceId, modelId, displayName.trim().slice(0,100), JSON.stringify(['text_generation','structured_output']), 'registry_only']);
+    return (await this.snapshot(actor)).connections.find((item) => item.connectionId === connectionId)!;
   }
 
-  testConnection(actor: AuthContext | null, connectionId: string): ManagedProviderConnection {
+  async testConnection(actor: AuthContext | null, connectionId: string): Promise<ManagedProviderConnection> {
     requireAdmin(actor);
-    const state = this.state(actor.workspaceId);
-    const current = state.connections.get(connectionId);
+    if (!this.db) throw new DurableAgentRuntimeError('PROVIDER_UNAVAILABLE', 503, 'Durable model management store is unavailable');
+    const result = await this.db.query<any>('SELECT * FROM ai_model_connection WHERE workspace_id=$1 AND id=$2', [actor.workspaceId, connectionId]);
+    const current = result.rows[0];
     if (!current) throw new DurableAgentRuntimeError('INPUT_INVALID', 404, 'Model connection not found');
     if (current.provider !== 'deterministic' && current.provider !== 'openai_compatible') throw new DurableAgentRuntimeError('INVALID_STATE_TRANSITION', 409, 'Provider adapter is registry-only and cannot be tested offline');
-    const updated = Object.freeze({ ...current, status: 'offline_verified' as const, lastCheckedAt: new Date().toISOString() });
-    state.connections.set(connectionId, updated);
-    return updated;
+    await this.db.query('UPDATE ai_model_connection SET status=$1,last_checked_at=now(),updated_at=now() WHERE workspace_id=$2 AND id=$3', ['offline_verified', actor.workspaceId, connectionId]);
+    return (await this.snapshot(actor)).connections.find((item) => item.connectionId === connectionId)!;
   }
 
-  assign(actor: AuthContext | null, body: unknown): ModelManagementSnapshot {
+  async assign(actor: AuthContext | null, body: unknown): Promise<ModelManagementSnapshot> {
     requireAdmin(actor);
     const input = objectBody(body);
     if (typeof input.task !== 'string' || typeof input.connectionId !== 'string' || typeof input.modelId !== 'string') throw new DurableAgentRuntimeError('INPUT_INVALID', 400, 'task, connectionId and modelId are required');
-    const state = this.state(actor.workspaceId);
-    const connection = state.connections.get(input.connectionId);
-    if (!connection || connection.status !== 'offline_verified' || !connection.models.some((model) => model.modelId === input.modelId)) throw new DurableAgentRuntimeError('FORBIDDEN', 403, 'Only an offline-verified model can be assigned');
-    state.assignments.set(input.task, `${input.connectionId}:${input.modelId}`);
+    if (!this.db) throw new DurableAgentRuntimeError('PROVIDER_UNAVAILABLE', 503, 'Durable model management store is unavailable');
+    const found = await this.db.query<any>('SELECT c.status,m.qualification FROM ai_model_connection c JOIN ai_model_definition m ON m.workspace_id=c.workspace_id AND m.connection_id=c.id WHERE c.workspace_id=$1 AND c.id=$2 AND m.model_id=$3', [actor.workspaceId,input.connectionId,input.modelId]);
+    if (!found.rows[0] || found.rows[0].status === 'disabled' || found.rows[0].qualification !== 'offline_contract_verified') throw new DurableAgentRuntimeError('FORBIDDEN', 403, 'Only qualified model can be assigned');
+    await this.db.query('INSERT INTO ai_model_assignment(workspace_id,task,connection_id,model_id) VALUES($1,$2,$3,$4) ON CONFLICT(workspace_id,task) DO UPDATE SET connection_id=EXCLUDED.connection_id,model_id=EXCLUDED.model_id,enabled=true,updated_at=now()', [actor.workspaceId,input.task,input.connectionId,input.modelId]);
     return this.snapshot(actor);
   }
 
-  disable(actor: AuthContext | null, connectionId: string): ManagedProviderConnection {
+  async disable(actor: AuthContext | null, connectionId: string): Promise<ManagedProviderConnection> {
     requireAdmin(actor);
-    const state = this.state(actor.workspaceId);
-    const current = state.connections.get(connectionId);
-    if (!current) throw new DurableAgentRuntimeError('INPUT_INVALID', 404, 'Model connection not found');
-    const updated = Object.freeze({ ...current, status: 'disabled' as const });
-    state.connections.set(connectionId, updated);
-    for (const [task, assigned] of state.assignments) if (assigned.startsWith(`${connectionId}:`)) state.assignments.delete(task);
-    return updated;
+    if (!this.db) throw new DurableAgentRuntimeError('PROVIDER_UNAVAILABLE', 503, 'Durable model management store is unavailable');
+    await this.db.withTransaction(async (tx) => { await tx.query('UPDATE ai_model_connection SET status=$1,updated_at=now() WHERE workspace_id=$2 AND id=$3', ['disabled',actor.workspaceId,connectionId]); await tx.query('UPDATE ai_model_assignment SET enabled=false,updated_at=now() WHERE workspace_id=$1 AND connection_id=$2', [actor.workspaceId,connectionId]); });
+    return (await this.snapshot(actor)).connections.find((item) => item.connectionId === connectionId)!;
   }
 }
