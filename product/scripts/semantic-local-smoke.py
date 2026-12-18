@@ -8,8 +8,9 @@ import time
 
 def run_once(cache: str):
     started = time.perf_counter()
+    bridge = os.path.join(os.path.dirname(__file__), "local-semantic-inference.py")
     proc = subprocess.Popen(
-        [sys.executable, "product/scripts/local-semantic-inference.py"],
+        [sys.executable, bridge],
         stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
         text=True, env={**os.environ, "NORTH_START_SEMANTIC_CACHE": cache},
     )
