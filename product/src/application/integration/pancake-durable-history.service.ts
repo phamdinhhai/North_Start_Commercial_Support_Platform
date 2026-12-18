@@ -209,6 +209,9 @@ export class PancakeDurableHistoryService {
         ].join('\0');
         const sourceVersion = `v-${createHash('sha256').update(stableVersionBasis, 'utf8').digest('hex').slice(0, 16)}`;
 
+        const contextDigest = mappedContext
+          ? createHash('sha256').update(JSON.stringify(mappedContext), 'utf8').digest('hex').slice(0, 16)
+          : null;
         await this.reconciler.ingest(actor, {
           routeId: input.routeId, routeFamily: 'official_rest_sdk_mcp', authorityPrecedence: 100,
           provider: 'pancake', accountOrResource: input.pageId, objectType: 'conversation_message',
@@ -225,6 +228,7 @@ export class PancakeDurableHistoryService {
             latestActivityAt: maxOccurredAt ?? '__UNKNOWN__',
             aiTrainingAuthorized: false,
             ...(mappedContext ? {
+              contextDigest: contextDigest ?? '__UNKNOWN__',
               contextCustomersCount: mappedContext.customers.length,
               contextNotesCount: mappedContext.notes.length,
               contextAdClicksCount: mappedContext.adClicks.length,
@@ -235,9 +239,11 @@ export class PancakeDurableHistoryService {
             } : {}),
             executionNamespace: executionMode,
           },
+          // §1 Persist full authorized MessagesResponse context ONCE at conversation-level reconciled receipt!
+          ...(mappedContext ? { rawPayload: { conversationId: conv.conversationId, contextDigest, messagesResponseContext: mappedContext } } : {}),
         });
 
-        // §3 Persist independent conversation records including zero-message threads (`conversation_only`, 0 Leads)!
+        // §1 / §3 Persist zero-message threads as `conversation_metadata_only` (0 Leads, NEVER inflates message counts!)
         if (conv.messages.length === 0) {
           const receiptId = `${isLive ? 'pk-live-conv' : 'pk-conv'}:${input.pageId}:${conv.conversationId}`;
           await this.sourceStore.intake(actor, input.connectionId, {
@@ -251,10 +257,10 @@ export class PancakeDurableHistoryService {
               utterance: '', speaker: 'unknown',
               original: {
                 connector: 'pancake-page-token-api', executionMode, commercialIntakePolicy: 'strict',
-                zeroMessageConversation: true, interactionCategory: 'unknown',
-                hasExplicitCommercialTrigger: false, commercialTriggerVerified: false,
+                recordKind: 'conversation_metadata_only', zeroMessageConversation: true, isMessageReceipt: false,
+                interactionCategory: 'unknown', hasExplicitCommercialTrigger: false, commercialTriggerVerified: false,
                 channel: conv.channel, tags: conv.tags, customerAvatarUrl: conv.customerAvatarUrl,
-                ...(mappedContext ? { messagesResponseContext: mappedContext } : {}),
+                ...(mappedContext ? { contextRef: { conversationId: conv.conversationId, contextDigest, notesCount: mappedContext.notes.length, adClicksCount: mappedContext.adClicks.length, recentOrdersCount: mappedContext.recentOrders.length, maskedPiiCount: mappedContext.maskedPiiFields.length } } : {}),
               },
             },
           });
@@ -288,7 +294,8 @@ export class PancakeDurableHistoryService {
                 ...(msg.fieldAuthority ? { fieldAuthority: msg.fieldAuthority } : {}),
                 ...(msg.protectedEvidencePayload ? { protectedEvidencePayload: msg.protectedEvidencePayload } : {}),
                 ...(msg.fieldLossAccounting ? { fieldLossAccounting: msg.fieldLossAccounting } : {}),
-                ...(mappedContext ? { messagesResponseContext: mappedContext } : {}),
+                // §1 Lightweight reference only (avoids N* duplication of full customer context across every message receipt)
+                ...(mappedContext ? { contextRef: { conversationId: conv.conversationId, contextDigest, notesCount: mappedContext.notes.length, adClicksCount: mappedContext.adClicks.length, recentOrdersCount: mappedContext.recentOrders.length } } : {}),
                 channel: conv.channel, tags: conv.tags, customerAvatarUrl: conv.customerAvatarUrl, attachments: msg.attachments,
               },
             },

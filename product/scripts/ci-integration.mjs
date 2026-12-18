@@ -109,6 +109,7 @@ const requiredSuites = [
   'src/infra/source-continuity/od03-effective-readmodel-parity.integration.spec.ts',
   'src/infra/assist/pg-ai-model-runtime-and-rag.integration.spec.ts',
   'src/infra/acquisition/pancake-executable-parity.integration.spec.ts',
+  'src/infra/acquisition/p02-preflight-and-extended-streams.integration.spec.ts',
 ];
 
 /** Every PostgreSQL suite on disk must be required, so a new suite can never be silently skipped. */

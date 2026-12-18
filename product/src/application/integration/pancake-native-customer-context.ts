@@ -158,6 +158,53 @@ export function buildPancakeIdentityEvidence(
   });
 }
 
+const PII_KEY_RE = /^(?:phone|phones|phone_number|phone_numbers|recent_phone_numbers|conv_phone_numbers|conv_recent_phone_numbers|bill_phone_number|customer_phone|shipping_phone|email|emails|recent_emails|fb_email|customer_email|address|full_address|shipping_address|billing_address|street_address)$/i;
+const INLINE_EMAIL_RE = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g;
+const INLINE_PHONE_RE = /(?<!\d)(?:\+?\d[\d\s().-]{7,14}\d)(?!\d)/g;
+
+/**
+ * §1 Recursive field-level PII masker for nested `MessagesResponse` objects, notes,
+ * customer profiles, and recent orders when `allowContactPii === false`.
+ */
+export function redactPiiRecursive<T>(value: T, maskedPaths: string[], path = '', depth = 0): T {
+  if (depth > 8 || value === null || value === undefined) return value;
+  if (typeof value === 'string') {
+    let next: string = value;
+    if (INLINE_EMAIL_RE.test(next)) {
+      INLINE_EMAIL_RE.lastIndex = 0;
+      next = next.replace(INLINE_EMAIL_RE, '[REDACTED_PII]');
+      if (path && !maskedPaths.includes(path)) maskedPaths.push(path);
+    }
+    INLINE_EMAIL_RE.lastIndex = 0;
+    if (INLINE_PHONE_RE.test(next)) {
+      INLINE_PHONE_RE.lastIndex = 0;
+      next = next.replace(INLINE_PHONE_RE, '[REDACTED_PII]');
+      if (path && !maskedPaths.includes(path)) maskedPaths.push(path);
+    }
+    INLINE_PHONE_RE.lastIndex = 0;
+    return next as unknown as T;
+  }
+  if (Array.isArray(value)) {
+    return Object.freeze(value.map((item, idx) => redactPiiRecursive(item, maskedPaths, `${path}[${idx}]`, depth + 1))) as unknown as T;
+  }
+  if (typeof value === 'object') {
+    const out: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
+      const childPath = path ? `${path}.${k}` : k;
+      if (PII_KEY_RE.test(k)) {
+        if (v !== null && v !== undefined && (!Array.isArray(v) || v.length > 0) && v !== '') {
+          if (!maskedPaths.includes(childPath)) maskedPaths.push(childPath);
+        }
+        out[k] = Array.isArray(v) ? Object.freeze([]) : '[REDACTED_PII]';
+      } else {
+        out[k] = redactPiiRecursive(v, maskedPaths, childPath, depth + 1);
+      }
+    }
+    return Object.freeze(out) as unknown as T;
+  }
+  return value;
+}
+
 export async function fetchPancakeCustomerDirectory(input: {
   readonly workspaceId: string;
   readonly accountId: string;
@@ -167,6 +214,7 @@ export async function fetchPancakeCustomerDirectory(input: {
   readonly pageSize?: number;
   readonly startPage?: number;
   readonly maxPages?: number;
+  readonly allowContactPii?: boolean;
   readonly fetchPage: (params: {
     readonly pageId: string;
     readonly sinceSec: number;
@@ -220,13 +268,16 @@ export async function fetchPancakeCustomerDirectory(input: {
       if (seenIds.has(dedupKey)) continue;
       seenIds.add(dedupKey);
       newlyAdded += 1;
+      const allowPii = input.allowContactPii !== false;
+      const rawNotes = recArray(raw.notes, 30);
+      const safeNotes = allowPii ? rawNotes : redactPiiRecursive(rawNotes, [], 'notes');
       records.push(Object.freeze({
         identity,
         name: safeStr(raw.name, 160),
         gender: safeStr(raw.gender, 32),
-        phoneNumbers: strArray(raw.phone_numbers ?? raw.recent_phone_numbers),
-        emails: strArray(raw.emails ?? raw.recent_emails),
-        notes: recArray(raw.notes, 30),
+        phoneNumbers: allowPii ? strArray(raw.phone_numbers ?? raw.recent_phone_numbers) : Object.freeze([]),
+        emails: allowPii ? strArray(raw.emails ?? raw.recent_emails) : Object.freeze([]),
+        notes: safeNotes,
         tags: strArray(raw.tags, 30),
         updatedAt: normalizeTimestamp(raw.updated_at),
         insertedAt: normalizeTimestamp(raw.inserted_at),
@@ -275,11 +326,13 @@ export function mapPancakeMessagesResponseContext(input: {
     return strArray(resp[key]);
   };
 
+  const scrub = <T>(val: T, rootPath: string): T => (allowPii ? val : redactPiiRecursive(val, maskedPiiFields, rootPath));
   const customersRaw = Array.isArray(resp.customers) ? resp.customers.filter(isRec) : [];
+  const safeMatchedWaFb = scrub(recArray(resp.matched_wa_fb_customers, 20), 'matched_wa_fb_customers');
   const customers = Object.freeze(
-    customersRaw.slice(0, 20).map((c) => buildPancakeIdentityEvidence(input, c, resp.matched_wa_fb_customers)),
+    customersRaw.slice(0, 20).map((c) => buildPancakeIdentityEvidence(input, scrub(c, 'customers'), safeMatchedWaFb)),
   );
-  const pageCustomer = isRec(conv?.page_customer) ? Object.freeze({ ...conv.page_customer }) : null;
+  const pageCustomer = isRec(conv?.page_customer) ? scrub(Object.freeze({ ...conv.page_customer }), 'conversation.page_customer') : null;
   const rawMessageCount = conv?.message_count ?? resp.message_count;
   const messageCount = typeof rawMessageCount === 'number' && Number.isSafeInteger(rawMessageCount) && rawMessageCount >= 0
     ? rawMessageCount
@@ -316,22 +369,22 @@ export function mapPancakeMessagesResponseContext(input: {
     workspaceId: input.workspaceId,
     pageId: input.pageId,
     conversationId: input.conversationId,
-    convFrom: isRec(resp.conv_from) ? Object.freeze({ ...resp.conv_from }) : null,
+    convFrom: isRec(resp.conv_from) ? scrub(Object.freeze({ ...resp.conv_from }), 'conv_from') : null,
     customers,
-    convCustomers: recArray(resp.conv_customers, 50),
+    convCustomers: scrub(recArray(resp.conv_customers, 50), 'conv_customers'),
     profileUpdatedAt: normalizeTimestamp(resp.profile_updated_at),
     canInbox: typeof resp.can_inbox === 'boolean' ? resp.can_inbox : null,
     readWatermarks: recArray(resp.read_watermarks, 50),
-    notes: recArray(resp.notes, 50),
-    recentOrders: recArray(resp.recent_orders, 50),
+    notes: scrub(recArray(resp.notes, 50), 'notes'),
+    recentOrders: scrub(recArray(resp.recent_orders, 50), 'recent_orders'),
     adClicks: recArray(resp.ad_clicks, 50),
-    post: isRec(resp.post) ? Object.freeze({ ...resp.post }) : null,
-    activities: recArray(resp.activities, 50),
+    post: isRec(resp.post) ? scrub(Object.freeze({ ...resp.post }), 'post') : null,
+    activities: scrub(recArray(resp.activities, 50), 'activities'),
     recentEmails: maybePiiStrings('recent_emails'),
     recentPhoneNumbers: maybePiiStrings('recent_phone_numbers'),
     convPhoneNumbers: maybePiiStrings('conv_phone_numbers'),
     convRecentPhoneNumbers: maybePiiStrings('conv_recent_phone_numbers'),
-    matchedWaFbCustomers: recArray(resp.matched_wa_fb_customers, 20),
+    matchedWaFbCustomers: safeMatchedWaFb,
     allowUseDataForTrainingAi: typeof resp.allow_use_data_for_training_ai === 'boolean' ? resp.allow_use_data_for_training_ai : null,
     aiTrainingAuthorized: false as const,
     conversationContext: Object.freeze({

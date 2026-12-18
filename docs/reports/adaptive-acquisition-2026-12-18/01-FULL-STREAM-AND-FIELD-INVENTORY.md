@@ -1,9 +1,9 @@
 # North Start — Full Stream & Field Inventory (Truthful Rebaseline)
 
-- **Generated:** 2026-12-18T22:18:00+07:00
+- **Generated:** 2026-12-18T23:12:00+07:00
 - **Workspace:** `D:/AI-for-Enterprise/ns-unified-runtime-closure`
 - **Branch:** `candidate/unified-runtime-closure`
-- **Summary:** 24/30 implemented & offline contract verified, 22/30 PG16 verified, 8/30 composed offline verified, **0/30 live verified (`OD-04` HOLD)**; 2 separate avatar enrichment tracks (`page_avatar`, `customer_avatar`) implemented & composed offline, 0/2 live.
+- **Summary:** 29/30 implemented & offline contract verified (only `pancake.call_logs` remains honestly `UNSUPPORTED_BY_CURRENT_CONNECTOR`), 27/30 PG16 verified, 8/30 composed offline verified, **0/30 live verified (`OD-04` HOLD)**; 2 separate avatar enrichment tracks (`page_avatar`, `customer_avatar`) implemented & composed offline, 0/2 live.
 - **Live Provider Verification:** **0/30 (`OD-04` HOLD)** — zero live provider API calls executed; offline native protocol verification uses controlled transport injection on the exact same live code path.
 
 | # | Stream ID | Platform | Impl | Contract | PG16 | Composed | Live | Primary Native Route |
@@ -14,7 +14,7 @@
 | 4 | `pancake.media_attachments` | pancake | IMPLEMENTED | VERIFIED_OFFLINE | VERIFIED_OFFLINE_PG16 | VERIFIED_COMPOSED_OFFLINE | NOT_VERIFIED_OD04_HOLD | official_rest_sdk_mcp + PgMediaAssetStore (redirect-guarded SSRF + magic-byte validation) |
 | 5 | `pancake.tags` | pancake | IMPLEMENTED | VERIFIED_OFFLINE | VERIFIED_OFFLINE_PG16 | NOT_VERIFIED | NOT_VERIFIED_OD04_HOLD | official_rest_sdk_mcp (Page tags catalog + conversation tag list) |
 | 6 | `pancake.staff_assignment` | pancake | IMPLEMENTED | VERIFIED_OFFLINE | VERIFIED_OFFLINE_PG16 | NOT_VERIFIED | NOT_VERIFIED_OD04_HOLD | official_rest_sdk_mcp (Page staff list + conversation assignee_ids) |
-| 7 | `pancake.statistics` | pancake | DECLARED_ONLY | NOT_VERIFIED | NOT_VERIFIED | NOT_VERIFIED | NOT_VERIFIED_OD04_HOLD | official_rest_sdk_mcp (Pancake Page Statistics API) |
+| 7 | `pancake.statistics` | pancake | IMPLEMENTED | VERIFIED_OFFLINE | VERIFIED_OFFLINE_PG16 | NOT_VERIFIED | NOT_VERIFIED_OD04_HOLD | official_rest_sdk_mcp (GET /api/public_api/v1/pages/{page_id}/statistics/pages & /statistics/tags via `ingestPancakeStatisticsStream`) |
 | 8 | `pancake.pos` | pancake | IMPLEMENTED | VERIFIED_OFFLINE | VERIFIED_OFFLINE_PG16 | NOT_VERIFIED | NOT_VERIFIED_OD04_HOLD | official_rest_sdk_mcp (Pancake POS Orders API -> pos_order_observation) |
 | 9 | `meta_ads.accounts` | meta-ads | IMPLEMENTED | VERIFIED_OFFLINE | VERIFIED_OFFLINE_PG16 | NOT_VERIFIED | NOT_VERIFIED_OD04_HOLD | official_rest_sdk_mcp (Graph API /me/adaccounts & /act_{id}) |
 | 10 | `meta_ads.campaigns` | meta-ads | IMPLEMENTED | VERIFIED_OFFLINE | VERIFIED_OFFLINE_PG16 | VERIFIED_COMPOSED_OFFLINE | NOT_VERIFIED_OD04_HOLD | official_rest_sdk_mcp (GET https://graph.facebook.com/v25.0/act_{id}/campaigns resumable cursor >100 campaigns) |
@@ -31,13 +31,13 @@
 | 21 | `tiktok_ads.reporting_insights` | tiktok-ads | IMPLEMENTED | VERIFIED_OFFLINE | VERIFIED_OFFLINE_PG16 | VERIFIED_COMPOSED_OFFLINE | NOT_VERIFIED_OD04_HOLD | official_rest_sdk_mcp (GET https://business-api.tiktok.com/open_api/v1.3/report/integrated/get/ page_info >100 rows, real advertiser currency/timezone, canonical PgAdsReportingStore readback) |
 | 22 | `tiktok_ads.lead_forms` | tiktok-ads | IMPLEMENTED | VERIFIED_OFFLINE | VERIFIED_OFFLINE_PG16 | NOT_VERIFIED | NOT_VERIFIED_OD04_HOLD | official_rest_sdk_mcp (Lead Task Create/Download polling backfill) + optional webhook -> PgLeadFormIntakeStore |
 | 23 | `pancake.page_directory` | pancake | IMPLEMENTED | VERIFIED_OFFLINE | NOT_VERIFIED | NOT_VERIFIED | NOT_VERIFIED_OD04_HOLD | official_rest_sdk_mcp (Account-First Resource Discovery) |
-| 24 | `pancake.customer_notes` | pancake | DECLARED_ONLY | NOT_VERIFIED | NOT_VERIFIED | NOT_VERIFIED | NOT_VERIFIED_OD04_HOLD | official_rest_sdk_mcp (Page customer detail notes) |
-| 25 | `pancake.posts_and_comments` | pancake | DEFERRED | NOT_VERIFIED | NOT_VERIFIED | NOT_VERIFIED | NOT_VERIFIED_OD04_HOLD | official_rest_sdk_mcp (Pancake Posts/Comments API) |
+| 24 | `pancake.customer_notes` | pancake | IMPLEMENTED | VERIFIED_OFFLINE | VERIFIED_OFFLINE_PG16 | NOT_VERIFIED | NOT_VERIFIED_OD04_HOLD | official_rest_sdk_mcp (`page_customers.notes` & `MessagesResponse.notes` via `ingestPancakeCustomerNotesStream`, recursive PII masking) |
+| 25 | `pancake.posts_and_comments` | pancake | IMPLEMENTED | VERIFIED_OFFLINE | VERIFIED_OFFLINE_PG16 | NOT_VERIFIED | NOT_VERIFIED_OD04_HOLD | official_rest_sdk_mcp (GET /api/public_api/v1/pages/{page_id}/posts via `ingestPancakePostsStream`) |
 | 26 | `pancake.call_logs` | pancake | NOT_IMPLEMENTED | NOT_VERIFIED | NOT_VERIFIED | NOT_VERIFIED | NOT_VERIFIED_OD04_HOLD | UNSUPPORTED_BY_CURRENT_CONNECTOR (manual structured import fallback only) |
-| 27 | `pancake.staff_performance` | pancake | DEFERRED | NOT_VERIFIED | NOT_VERIFIED | NOT_VERIFIED | NOT_VERIFIED_OD04_HOLD | official_rest_sdk_mcp (Pancake Statistics by Staff) |
+| 27 | `pancake.staff_performance` | pancake | IMPLEMENTED | VERIFIED_OFFLINE | VERIFIED_OFFLINE_PG16 | NOT_VERIFIED | NOT_VERIFIED_OD04_HOLD | official_rest_sdk_mcp (GET /api/public_api/v1/pages/{page_id}/statistics/users via `ingestPancakeStaffPerformanceStream`) |
 | 28 | `pancake.ad_referrals` | pancake | IMPLEMENTED | VERIFIED_OFFLINE | VERIFIED_OFFLINE_PG16 | NOT_VERIFIED | NOT_VERIFIED_OD04_HOLD | official_rest_sdk_mcp (Extracted from conversation referral payload via extractPancakeConversationMetadata) |
 | 29 | `pancake.pos_catalog_inventory` | pancake | IMPLEMENTED | VERIFIED_OFFLINE | NOT_VERIFIED | NOT_VERIFIED | NOT_VERIFIED_OD04_HOLD | official_rest_sdk_mcp (Pancake POS Products/Variations API) |
-| 30 | `pancake.crm_customers_legacy` | pancake | DEFERRED | NOT_VERIFIED | NOT_VERIFIED | NOT_VERIFIED | NOT_VERIFIED_OD04_HOLD | manual_structured_import / read-only migration adapter |
+| 30 | `pancake.crm_customers_legacy` | pancake | IMPLEMENTED | VERIFIED_OFFLINE | VERIFIED_OFFLINE_PG16 | NOT_VERIFIED | NOT_VERIFIED_OD04_HOLD | manual_structured_import / read-only migration adapter (`ingestPancakeLegacyCrmCustomersStream`, I-01/I-06 enforced) |
 
 ## Separate Avatar Enrichment Tracks (Measured Independently)
 

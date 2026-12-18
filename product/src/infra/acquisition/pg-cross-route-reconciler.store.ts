@@ -204,4 +204,13 @@ export class PgCrossRouteReconcilerStore {
     );
     return res.rows[0]?.n ?? 0;
   }
+
+  async getRecord(actor: AuthContext | null, canonicalKey: string): Promise<DurableReconciledRecordView | null> {
+    const auth = requireActor(actor);
+    const res = await this.db.query<ReconciledRow>(
+      `SELECT * FROM adaptive_reconciled_record WHERE workspace_id=$1 AND canonical_key=$2 LIMIT 1`,
+      [auth.workspaceId, canonicalKey],
+    );
+    return res.rows[0] ? mapRow(res.rows[0]) : null;
+  }
 }

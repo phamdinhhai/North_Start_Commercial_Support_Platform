@@ -211,6 +211,10 @@ export interface CrossRouteReconcilerPort {
     actor: AuthContext | null,
     delivery: RevisionAwareDelivery,
   ): Promise<{ readonly receiptId: string; readonly disposition: RevisionAwareDisposition; readonly record: CrossRouteReconciledView }>;
+  getRecord?(
+    actor: AuthContext | null,
+    canonicalKey: string,
+  ): Promise<CrossRouteReconciledView | null>;
 }
 
 export type MediaDomainKind = 'avatar' | 'conversation_attachment' | 'ad_creative' | 'knowledge_asset';

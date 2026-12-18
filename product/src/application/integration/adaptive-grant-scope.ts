@@ -1,6 +1,7 @@
 import { DurableAdaptiveError } from '../../ports/adaptive-acquisition';
 import type { AdaptiveGrantSnapshot } from '../../ports/adaptive-runtime-ports';
 import { PANCAKE_CONSERVATIVE_MAX_CALLS_PER_SEC_PER_PAGE } from './pancake-resumable-history.helpers';
+import { redactSensitiveUrlTokens } from './pancake-token-normalize';
 
 const ISO_DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
 const ICT_OFFSET_MS = 7 * 60 * 60 * 1000;
@@ -110,12 +111,12 @@ export function resolveImmutablePancakeGrantScope(input: {
   if (g.workspaceId !== input.workspaceId || g.provider !== input.provider || g.accountOrResource !== input.accountOrResource) {
     throw new DurableAdaptiveError('GRANT_RESOURCE_MISMATCH', 403, 'Persisted grant does not match route workspace/provider/resource');
   }
+  if (g.status === 'exhausted' || g.requestsUsed >= g.maxRequests) throw new DurableAdaptiveError('GRANT_REQUEST_BUDGET_EXHAUSTED', 403, 'Grant request budget already exhausted');
+  if (g.bytesUsed >= g.maxBytes) throw new DurableAdaptiveError('GRANT_BYTE_BUDGET_EXHAUSTED', 403, 'Grant byte budget already exhausted');
   if (g.status !== 'active') throw new DurableAdaptiveError('GRANT_INACTIVE', 403, `Grant status is ${g.status}`);
   if (nowMs < Date.parse(g.startsAt) || nowMs > Date.parse(g.expiresAt)) {
     throw new DurableAdaptiveError('GRANT_OUTSIDE_ACTIVE_WINDOW', 403, 'Grant is outside startsAt..expiresAt');
   }
-  if (g.requestsUsed >= g.maxRequests) throw new DurableAdaptiveError('GRANT_REQUEST_BUDGET_EXHAUSTED', 403, 'Grant request budget already exhausted');
-  if (g.bytesUsed >= g.maxBytes) throw new DurableAdaptiveError('GRANT_BYTE_BUDGET_EXHAUSTED', 403, 'Grant byte budget already exhausted');
 
   const effStartDay = input.callerPartitionStart ?? g.dateWindowStart;
   const effEndDay = input.callerPartitionEnd ?? g.dateWindowEnd;
@@ -149,4 +150,76 @@ export function resolveImmutablePancakeGrantScope(input: {
     allowCustomerDirectory,
     mediaRetrievalAuthorized,
   });
+}
+
+/**
+ * §1 Keeps Meta Lead Forms excluded unless BOTH `ads_lead_forms` data category AND
+ * explicit Page-specific authorization (`accountOrResource === pageId` or `meta_page_lead_forms:<pageId>`)
+ * are established on the persisted grant. An Ad Account grant `act_...` alone NEVER authorizes Page Lead Forms!
+ */
+export function assertMetaLeadFormsPageAuthorized(
+  grant: AdaptiveGrantSnapshot | null,
+  leadFormPageId: string | undefined,
+): void {
+  if (!grant) {
+    throw new DurableAdaptiveError('GRANT_REQUIRED', 403, 'Persisted grant required for Meta leadgen_forms');
+  }
+  if (!grant.allowedDataCategories.includes('ads_lead_forms')) {
+    throw new DurableAdaptiveError('GRANT_DATA_CATEGORY_DENIED', 403, 'leadgen_forms edge requires explicit ads_lead_forms grant category');
+  }
+  const pageId = typeof leadFormPageId === 'string' ? leadFormPageId.trim() : '';
+  if (!pageId) {
+    throw new DurableAdaptiveError('PAGE_LEAD_FORMS_AUTHORIZATION_REQUIRED', 403, 'Meta leadgen_forms requires an explicit authorized leadFormPageId');
+  }
+  const pageBound = grant.accountOrResource === pageId || grant.allowedDataCategories.includes(`meta_page_lead_forms:${pageId}`);
+  if (!pageBound) {
+    throw new DurableAdaptiveError(
+      'PAGE_LEAD_FORMS_AUTHORIZATION_REQUIRED',
+      403,
+      `Ad account grant ${grant.accountOrResource} does not establish Page-specific authorization for leadgen_forms on page ${pageId}`,
+    );
+  }
+}
+
+export function scrubSecretText(text: string, secret?: string): string {
+  let out = redactSensitiveUrlTokens(text);
+  if (secret && secret.length >= 4) {
+    out = out.split(secret).join('[REDACTED]');
+    const encoded = encodeURIComponent(secret);
+    if (encoded !== secret) out = out.split(encoded).join('[REDACTED]');
+  }
+  return out;
+}
+
+export async function readBoundedResponseUtf8(res: Response, maxBytes: number): Promise<{ readonly text: string; readonly bytes: number }> {
+  const declaredLen = res.headers?.get('content-length');
+  if (declaredLen !== null && declaredLen !== undefined && Number.isFinite(Number(declaredLen)) && Number(declaredLen) > maxBytes) {
+    await res.body?.cancel().catch(() => undefined);
+    throw new DurableAdaptiveError('PROVIDER_RESPONSE_TOO_LARGE', 413, `Response content-length exceeds ${maxBytes} byte cap`);
+  }
+  if (res.body && typeof res.body.getReader === 'function') {
+    const reader = res.body.getReader();
+    const chunks: Uint8Array[] = [];
+    let totalBytes = 0;
+    try {
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        if (!value || value.byteLength === 0) continue;
+        totalBytes += value.byteLength;
+        if (totalBytes > maxBytes) {
+          await reader.cancel().catch(() => undefined);
+          throw new DurableAdaptiveError('PROVIDER_RESPONSE_TOO_LARGE', 413, `Streaming response exceeded ${maxBytes} byte cap`);
+        }
+        chunks.push(value);
+      }
+    } finally {
+      reader.releaseLock?.();
+    }
+    return { text: Buffer.concat(chunks).toString('utf8'), bytes: totalBytes };
+  }
+  const rawText = await res.text();
+  const bytes = Buffer.byteLength(rawText, 'utf8');
+  if (bytes > maxBytes) throw new DurableAdaptiveError('PROVIDER_RESPONSE_TOO_LARGE', 413, `Response exceeded ${maxBytes} byte cap`);
+  return { text: rawText, bytes };
 }

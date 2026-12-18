@@ -11,17 +11,19 @@ import type { SourceIntegrationStore } from '../../ports/source-observation';
 import type { AdsReportingStore } from '../../ports/ads-reporting';
 import { PancakeDurableHistoryService } from './pancake-durable-history.service';
 import type { PancakeHistoricalPageSource } from './pancake-resumable-history';
-import { isRecord, redactSensitiveUrlTokens } from './pancake-token-normalize';
+import { isRecord } from './pancake-token-normalize';
 import type { AdsConnectorDestinationBridge } from './ads-connector-destination.bridge';
+import { dispatchNativeAdsAcquisition, type NativeAdsHierarchyEdge } from './adaptive-ads-native-dispatcher';
 import {
-  dispatchNativeAdsAcquisition,
-  type NativeAdsHierarchyEdge,
-} from './adaptive-ads-native-dispatcher';
-import {
+  assertMetaLeadFormsPageAuthorized,
   PACKET1_DEFAULT_CUSTOMER_MAX_PAGES,
+  readBoundedResponseUtf8,
   resolveImmutablePancakeGrantScope,
+  scrubSecretText,
   type ResolvedPancakeGrantScope,
 } from './adaptive-grant-scope';
+import { loadVerifiedPancakeCalibrationMode, resolveBoundPancakeCurrentCountMode } from './pancake-calibration.service';
+import { executePancakeDurableCustomerDirectoryJob, type CanonicalCustomerProjector } from './pancake-durable-customer-directory.service';
 import { fetchPancakeCustomerDirectory } from './pancake-native-customer-context';
 
 export const DEFAULT_MAX_RESPONSE_BYTES = 5 * 1024 * 1024;
@@ -57,6 +59,7 @@ export interface AdaptiveDispatcherOptions {
   readonly fetcher?: typeof fetch;
   readonly adsReportingStore?: AdsReportingStore | null;
   readonly adsDestinationBridge?: AdsConnectorDestinationBridge | null;
+  readonly projectCanonicalCustomer?: CanonicalCustomerProjector;
 }
 
 interface MeteredRequestOpts {
@@ -101,49 +104,6 @@ function resolveBoundaryOrigin(
   return officialOrigin;
 }
 
-function scrubSecretText(text: string, secret?: string): string {
-  let out = redactSensitiveUrlTokens(text);
-  if (secret && secret.length >= 4) {
-    out = out.split(secret).join('[REDACTED]');
-    const encoded = encodeURIComponent(secret);
-    if (encoded !== secret) out = out.split(encoded).join('[REDACTED]');
-  }
-  return out;
-}
-
-async function readBoundedResponseUtf8(res: Response, maxBytes: number): Promise<{ readonly text: string; readonly bytes: number }> {
-  const declaredLen = res.headers?.get('content-length');
-  if (declaredLen !== null && declaredLen !== undefined && Number.isFinite(Number(declaredLen)) && Number(declaredLen) > maxBytes) {
-    await res.body?.cancel().catch(() => undefined);
-    throw new DurableAdaptiveError('PROVIDER_RESPONSE_TOO_LARGE', 413, `Response content-length exceeds ${maxBytes} byte cap`);
-  }
-  if (res.body && typeof res.body.getReader === 'function') {
-    const reader = res.body.getReader();
-    const chunks: Uint8Array[] = [];
-    let totalBytes = 0;
-    try {
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        if (!value || value.byteLength === 0) continue;
-        totalBytes += value.byteLength;
-        if (totalBytes > maxBytes) {
-          await reader.cancel().catch(() => undefined);
-          throw new DurableAdaptiveError('PROVIDER_RESPONSE_TOO_LARGE', 413, `Streaming response exceeded ${maxBytes} byte cap`);
-        }
-        chunks.push(value);
-      }
-    } finally {
-      reader.releaseLock?.();
-    }
-    return { text: Buffer.concat(chunks).toString('utf8'), bytes: totalBytes };
-  }
-  const rawText = await res.text();
-  const bytes = Buffer.byteLength(rawText, 'utf8');
-  if (bytes > maxBytes) throw new DurableAdaptiveError('PROVIDER_RESPONSE_TOO_LARGE', 413, `Response exceeded ${maxBytes} byte cap`);
-  return { text: rawText, bytes };
-}
-
 /**
  * B.2 / P02 Real NestJS-Composed Adaptive Connector Dispatcher.
  * Enforces server-side allowlisted provider origins & credential custody in live_authorized mode,
@@ -159,6 +119,7 @@ export class AdaptiveConnectorDispatcherService implements AdaptiveConnectorDisp
   private readonly fetcher: typeof fetch;
   private readonly adsReportingStore?: AdsReportingStore | null;
   private readonly adsDestinationBridge?: AdsConnectorDestinationBridge | null;
+  private readonly projectCanonicalCustomer?: CanonicalCustomerProjector;
 
   constructor(
     private readonly acquisition: AdaptiveAcquisitionStorePort,
@@ -175,6 +136,7 @@ export class AdaptiveConnectorDispatcherService implements AdaptiveConnectorDisp
     this.fetcher = options.fetcher ?? fetch;
     this.adsReportingStore = options.adsReportingStore ?? null;
     this.adsDestinationBridge = options.adsDestinationBridge ?? null;
+    this.projectCanonicalCustomer = options.projectCanonicalCustomer;
   }
 
   private async resolveLiveCredential(workspaceId: string, connectionId: string, route: DurableAdaptiveRoute): Promise<AdaptiveDispatcherCredential> {
@@ -296,7 +258,9 @@ export class AdaptiveConnectorDispatcherService implements AdaptiveConnectorDisp
 
     const liveCred = isLive ? await this.resolveLiveCredential(actor.workspaceId, input.connectionId, route) : {};
     const stats = { requests: 0, bytes: 0 };
-    const serverDerivedCategory = route.provider === 'pancake' ? 'conversation_metadata' : 'ads_insights';
+    const serverDerivedCategory = route.provider === 'pancake'
+      ? (route.objectType === 'customer_profile' ? 'customer_directory' : 'conversation_metadata')
+      : 'ads_insights';
     if (isLive && input.dataCategory && input.dataCategory !== serverDerivedCategory) {
       throw new DurableAdaptiveError('GRANT_DATA_CATEGORY_MISMATCH', 403, `Caller-supplied category ${input.dataCategory} cannot override server-derived category ${serverDerivedCategory}`);
     }
@@ -337,6 +301,35 @@ export class AdaptiveConnectorDispatcherService implements AdaptiveConnectorDisp
             callerMaxCallsPerSecond: input.maxCallsPerSecondPerPage, callerAllowContactPii: input.allowContactPii,
           })
         : null;
+      if (route.objectType === 'customer_profile') {
+        const pageId = route.accountOrResource;
+        const tok = liveCred.pancakePageAccessToken;
+        if (isLive && !tok) throw new DurableAdaptiveError('LIVE_CREDENTIAL_UNAVAILABLE', 403, 'Missing Pancake page_access_token');
+        return executePancakeDurableCustomerDirectoryJob({
+          actor, route, workerId: input.workerId, executionMode: input.executionMode,
+          grantScope, partitionStart: effectivePartitionStart, partitionEnd: effectivePartitionEnd,
+          pageSize: input.pageSize, maxPagesPerRun: input.maxPagesPerRun,
+          existingJobId: input.existingJobId, idempotencySalt: input.idempotencySalt,
+          stats, acquisition: this.acquisition, reconciler: this.reconciler,
+          projectCanonicalCustomer: this.projectCanonicalCustomer,
+          fetchPage: async ({ sinceSec, untilSec, pageNumber, pageSize }) => {
+            const u = isLive
+              ? new URL(`/api/public_api/v1/pages/${encodeURIComponent(pageId)}/page_customers`, baseOrigin)
+              : new URL(`/v1/pages/${encodeURIComponent(pageId)}/page_customers`, baseOrigin);
+            if (isLive && tok) u.searchParams.set('page_access_token', tok);
+            u.searchParams.set('since', String(sinceSec)); u.searchParams.set('until', String(untilSec));
+            u.searchParams.set('page_number', String(pageNumber)); u.searchParams.set('page_size', String(pageSize));
+            const payload = await this.meteredGetJson<{ readonly customers?: readonly Record<string, unknown>[]; readonly data?: readonly Record<string, unknown>[]; readonly total?: number }>(
+              route, u.toString(), { ...meterBase, secretToRedact: tok },
+            );
+            return { customers: Array.isArray(payload.customers) ? payload.customers : Array.isArray(payload.data) ? payload.data : [], total: typeof payload.total === 'number' ? payload.total : null };
+          },
+        });
+      }
+      const verifiedMode = isLive ? await loadVerifiedPancakeCalibrationMode(this.reconciler, actor, route.accountOrResource) : null;
+      const boundCurrentCountMode = resolveBoundPancakeCurrentCountMode({
+        isLive, callerRequestedMode: input.currentCountMode, verifiedServerMode: verifiedMode,
+      });
       const source = this.buildPancakeSource(route, baseOrigin, isLive, liveCred.pancakePageAccessToken, meterBase, grantScope);
       const res = await this.pancakeHistory.executeResumableHistoryJob(actor, {
         routeId: route.routeId, connectionId: input.connectionId, pageId: route.accountOrResource,
@@ -347,15 +340,12 @@ export class AdaptiveConnectorDispatcherService implements AdaptiveConnectorDisp
         maxMessages: grantScope?.maxMessages ?? input.maxMessages,
         grantWindowStart: grantScope?.grantWindowStartUtc ?? null,
         grantWindowEndExclusive: grantScope?.grantWindowEndExclusiveUtc ?? null,
-        sinceSec: grantScope?.sinceSec,
-        untilSec: grantScope?.untilSec,
+        sinceSec: grantScope?.sinceSec, untilSec: grantScope?.untilSec,
         maxCallsPerSecondPerPage: grantScope?.maxCallsPerSecondPerPage ?? input.maxCallsPerSecondPerPage,
-        currentCountMode: input.currentCountMode,
+        currentCountMode: boundCurrentCountMode,
         mediaRetrievalAuthorized: grantScope?.mediaRetrievalAuthorized ?? false,
         allowContactPii: grantScope?.allowContactPii ?? false,
-        dataCategory: meterBase.dataCategory,
-        partitionStart: effectivePartitionStart,
-        partitionEnd: effectivePartitionEnd,
+        dataCategory: meterBase.dataCategory, partitionStart: effectivePartitionStart, partitionEnd: effectivePartitionEnd,
         interactionCategory: input.interactionCategory ?? 'unknown', hasExplicitCommercialTrigger: input.hasExplicitCommercialTrigger === true,
         existingJobId: input.existingJobId, idempotencySalt: input.idempotencySalt,
       });
@@ -367,10 +357,10 @@ export class AdaptiveConnectorDispatcherService implements AdaptiveConnectorDisp
       };
     }
 
-    // §4 Validate requested Ads hierarchy edges against persisted grant categories (never leadgen_forms without ads_lead_forms!)
+    // §1 / §4 Meta Lead Forms stay excluded unless BOTH ads_lead_forms AND Page-specific authorization are established!
     const requestedEdges = (input.includeHierarchyEdges ?? []) as readonly NativeAdsHierarchyEdge[];
-    if (isLive && persistedGrant && requestedEdges.includes('leadgen_forms') && !persistedGrant.allowedDataCategories.includes('ads_lead_forms')) {
-      throw new DurableAdaptiveError('GRANT_DATA_CATEGORY_DENIED', 403, 'leadgen_forms edge requires explicit ads_lead_forms grant category');
+    if (isLive && requestedEdges.includes('leadgen_forms')) {
+      assertMetaLeadFormsPageAuthorized(persistedGrant, input.leadFormPageId);
     }
 
     return dispatchNativeAdsAcquisition({
@@ -457,6 +447,7 @@ export class AdaptiveConnectorDispatcherService implements AdaptiveConnectorDisp
             workspaceId: meterBase.workspaceId, accountId: pageId, pageId,
             sinceSec, untilSec, pageSize: PANCAKE_V1_CUSTOMERS_PAGE_SIZE,
             maxPages: PACKET1_DEFAULT_CUSTOMER_MAX_PAGES,
+            allowContactPii: grantScope?.allowContactPii === true,
             fetchPage: async ({ pageNumber, pageSize }) => {
               const u = new URL(`/api/public_api/v1/pages/${encodeURIComponent(pageId)}/page_customers`, baseOrigin);
               u.searchParams.set('page_access_token', pancakeToken);

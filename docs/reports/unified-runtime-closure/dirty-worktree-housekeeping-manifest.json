@@ -1,8 +1,8 @@
 {
   "schemaVersion": "2026-12-18.dirty-worktree-housekeeping.v2-nul",
-  "generatedAt": "2026-12-18T15:19:04.541Z",
+  "generatedAt": "2026-12-18T16:09:42.376Z",
   "porcelainCommand": "git status --porcelain=v1 -z -uall",
-  "unifiedReferenceSha": "1fc2febeafbbb395723b3cd715de92ea99380d90",
+  "unifiedReferenceSha": "18afb72c35f75a2adfa2be891640ed65b4723946",
   "archiveRoot": "D:/ns-archives/dirty-worktree-rescue-2026-12-18-v2",
   "totalAuditedWorktrees": 38,
   "counts": {
@@ -10,8 +10,8 @@
     "GENERATED_ONLY": 1,
     "DUPLICATE_OF_UNIFIED": 0,
     "UNIQUE_RECOVERABLE": 32,
-    "HOLD_SENSITIVE_MANUAL_REVIEW": 2,
-    "ERROR": 2
+    "HOLD_SENSITIVE_MANUAL_REVIEW": 3,
+    "ERROR": 1
   },
   "policy": "Zero destructive reset, zero force deletion; pre-export secret scan; staged/unstaged patches + exact untracked files SHA-256 verified; unresolved worktrees retained.",
   "worktrees": [
@@ -207,9 +207,60 @@
       "path": "C:/Users/admin/AppData/Local/Temp/ns-gr03-pdx-qa",
       "branch": "detached",
       "head": "90d03f0ef440801df022618f840770c66c55a20b",
-      "category": "ERROR",
-      "error": "spawnSync git ENOBUFS",
-      "dirtyCount": 0,
+      "isAncestorOfUnified": true,
+      "dirtyCount": 12,
+      "category": "HOLD_SENSITIVE_MANUAL_REVIEW",
+      "sensitiveReason": "SENSITIVE_DIFF_CONTENT",
+      "entries": [
+        {
+          "xy": " M",
+          "path": "docs/reports/pdx-2026-12-16/PDX-VISION-EVIDENCE/interactions/J1-02-c360-commerce-tab__1366x768.png"
+        },
+        {
+          "xy": " M",
+          "path": "docs/reports/pdx-2026-12-16/PDX-VISION-EVIDENCE/interactions/J4-01-copilot-503-error__1366x768.png"
+        },
+        {
+          "xy": " M",
+          "path": "docs/reports/pdx-2026-12-16/PDX-VISION-EVIDENCE/interactions/J4-02-copilot-recovered__1366x768.png"
+        },
+        {
+          "xy": " M",
+          "path": "docs/reports/pdx-2026-12-16/PDX-VISION-EVIDENCE/interactions/J5-01-ctrl-k-palette__1366x768.png"
+        },
+        {
+          "xy": " M",
+          "path": "docs/reports/pdx-2026-12-16/PDX-VISION-EVIDENCE/interactions/J5-02-inbox-403-fail-closed__1366x768.png"
+        },
+        {
+          "xy": " M",
+          "path": "docs/reports/pdx-2026-12-16/PDX-VISION-EVIDENCE/interactions/J5-03-inbox-recovered__1366x768.png"
+        },
+        {
+          "xy": " M",
+          "path": "docs/reports/pdx-2026-12-16/PDX-VISION-EVIDENCE/interactions/J6-01-mobile-ai-workspace__390x844.png"
+        },
+        {
+          "xy": " M",
+          "path": "docs/reports/pdx-2026-12-16/PDX-VISION-EVIDENCE/interactions/J6-02-mobile-ai-threads-open__390x844.png"
+        },
+        {
+          "xy": " M",
+          "path": "docs/reports/pdx-2026-12-16/PDX-VISION-EVIDENCE/manifest-interactions.json"
+        },
+        {
+          "xy": " M",
+          "path": "docs/reports/pdx-2026-12-16/PDX-VISION-EVIDENCE/traces/pdx-interactions-journey.zip"
+        },
+        {
+          "xy": " M",
+          "path": "docs/reports/pdx-2026-12-16/PDX-VISION-EVIDENCE/videos/pdx-interactions-walkthrough.webm"
+        },
+        {
+          "xy": " M",
+          "path": "docs/reports/pdx-2026-12-16/PDX-VISION-EVIDENCE/visual-index-interactions.html"
+        }
+      ],
       "archivedArtifacts": []
     },
     {
@@ -3617,7 +3668,7 @@
           "path": ".scratch/twenty-inspect/"
         }
       ],
-      "archivedArtifactsCount": 0,
+      "archivedArtifactsCount": 7,
       "archiveDir": "D:/ns-archives/dirty-worktree-rescue-2026-12-18-v2/north-star-subagent-f"
     },
     {

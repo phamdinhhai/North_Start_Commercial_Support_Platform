@@ -1,6 +1,6 @@
 # Dirty Worktree Housekeeping Manifest (2026-12-18 — NUL-Delimited v2)
 
-- **Unified Reference SHA:** `1fc2febeafbbb395723b3cd715de92ea99380d90`
+- **Unified Reference SHA:** `18afb72c35f75a2adfa2be891640ed65b4723946`
 - **Porcelain Parser:** `git status --porcelain=v1 -z -uall` (NUL-delimited; eliminates leading-character path truncation)
 - **Rescue Archive Root (non-secret unique files + patches):** `D:/ns-archives/dirty-worktree-rescue-2026-12-18-v2`
 - **Policy:** Zero destructive reset, zero force deletion; pre-export secret scan on filenames, contents & diffs; every exported patch/file SHA-256 verified; `HOLD_SENSITIVE_MANUAL_REVIEW` untouched; unresolved worktrees retained.
@@ -10,11 +10,11 @@
 | Category | Count | Disposition |
 |---|---:|---|
 | `UNIQUE_RECOVERABLE` | 32 | Staged/unstaged diffs + exact files archived to `D:/ns-archives/dirty-worktree-rescue-2026-12-18-v2` with verified non-zero SHA-256 checksums; worktrees retained pending review |
-| `HOLD_SENSITIVE_MANUAL_REVIEW` | 2 | Untouched — secret/credential/dump filename or pattern detected before export |
+| `HOLD_SENSITIVE_MANUAL_REVIEW` | 3 | Untouched — secret/credential/dump filename or pattern detected before export |
 | `GENERATED_ONLY` | 1 | Generated build/coverage artifacts only (zero source/doc diffs) |
 | `DUPLICATE_OF_UNIFIED` | 0 | Byte-identical SHA-256 already present in unified tree |
 | `CLEAN` | 1 | Clean |
-| `ERROR` | 2 | Missing/corrupt worktree entry requiring manual inspection |
+| `ERROR` | 1 | Missing/corrupt worktree entry requiring manual inspection |
 
 ## Per-Worktree Breakdown
 
@@ -23,11 +23,11 @@
 | `gr03-f12-6fccf46` | `detached` | `6ecc8d79` | 2 | false | `HOLD_SENSITIVE_MANUAL_REVIEW` | 0 |
 | `gr03-full-ci-6fccf46` | `detached` | `6fccf46b` | 23 | true | `UNIQUE_RECOVERABLE` | 23 |
 | `gr03-secondary-2da6915` | `detached` | `2da69157` | 12 | true | `UNIQUE_RECOVERABLE` | 13 |
-| `ns-gr03-pdx-qa` | `detached` | `90d03f0e` | 0 | n/a | `ERROR` | 0 |
+| `ns-gr03-pdx-qa` | `detached` | `90d03f0e` | 12 | true | `HOLD_SENSITIVE_MANUAL_REVIEW` | 0 |
 | `north-star-subagent-b` | `subagent-b-rea-protocol` | `c9c2de81` | 2 | true | `UNIQUE_RECOVERABLE` | 2 |
 | `north-star-subagent-c` | `subagent-c-pancake` | `c9c2de81` | 2 | true | `UNIQUE_RECOVERABLE` | 2 |
 | `north-star-subagent-e` | `subagent-e-browser-companion` | `c9c2de81` | 828 | true | `UNIQUE_RECOVERABLE` | 828 |
-| `north-star-subagent-f` | `subagent-f-omnichannel-crm` | `5d6c2067` | 7 | true | `UNIQUE_RECOVERABLE` | 0 |
+| `north-star-subagent-f` | `subagent-f-omnichannel-crm` | `5d6c2067` | 7 | true | `UNIQUE_RECOVERABLE` | 7 |
 | `north-star-subagent-h` | `subagent-h-vietnam-ecosystem` | `5d6c2067` | 1 | true | `UNIQUE_RECOVERABLE` | 1 |
 | `north-star-subagent-i` | `subagent-i-qa-review` | `5d6c2067` | 2 | true | `UNIQUE_RECOVERABLE` | 3 |
 | `north-star-unified-review` | `work/unified-review` | `4130a2da` | 1 | false | `GENERATED_ONLY` | 0 |

@@ -18,6 +18,7 @@ import {
   PANCAKE_CHAT_WEBHOOK_EVENTS,
 } from '../../api/pancake-webhook.controller';
 import { AdaptiveConnectorDispatcherService } from './adaptive-connector-dispatcher.service';
+import { recordPancakeCalibrationEvidence } from './pancake-calibration.service';
 import { AesGcmCredentialBroker } from './aes-gcm-credential-broker';
 import { PancakeDurableHistoryService } from './pancake-durable-history.service';
 import {
@@ -78,14 +79,16 @@ function makeInMemoryRuntime(route: DurableAdaptiveRoute, connRoute: SourceConne
     markProposalDispatched: async () => { throw new Error('unused'); },
   };
 
+  const reconciledMap = new Map<string, { canonicalKey: string; provider: string; objectType: string; resolvedFields: Record<string, string | number | boolean | null>; conflicts: []; hasVisibleConflict: false }>();
   const reconciler: CrossRouteReconcilerPort = {
     ingest: async (_a, delivery) => {
       reconciled.push(delivery);
-      return {
-        receiptId: `rec-${reconciled.length}`, disposition: 'admitted',
-        record: { canonicalKey: delivery.nativeKey, provider: delivery.provider, objectType: delivery.objectType, resolvedFields: {}, conflicts: [], hasVisibleConflict: false },
-      };
+      const canonicalKey = `${delivery.provider}|${delivery.objectType}|${delivery.accountOrResource}|${delivery.nativeKey}`;
+      const record = { canonicalKey, provider: delivery.provider, objectType: delivery.objectType, resolvedFields: { ...(delivery.fields ?? {}) }, conflicts: [] as [], hasVisibleConflict: false as const };
+      reconciledMap.set(canonicalKey, record);
+      return { receiptId: `rec-${reconciled.length}`, disposition: 'admitted', record };
     },
+    getRecord: async (_a, canonicalKey) => reconciledMap.get(canonicalKey) ?? null,
   };
 
   const sourceStore = {
@@ -242,6 +245,14 @@ describe('P02 Pancake Native Data Plane & Adaptive Dispatcher Closure (D01-D05, 
       routeId: route.routeId, connectionId: route.connectionId!, workerId: 'w-1',
       baseUrl: 'https://graph.facebook.com', executionMode: 'live_authorized',
     })).rejects.toMatchObject({ code: 'LIVE_ORIGIN_NOT_ALLOWLISTED', status: 403 });
+
+    // Record verified server-side current_count calibration evidence (offset_from_newest) before live >30-msg dispatch
+    await recordPancakeCalibrationEvidence(rt.reconciler, ADMIN, route.routeId, {
+      pageId: 'page-live-01', verifiedMode: 'offset_from_newest', probeConversationId: 'conv-live-1',
+      probeMessageCount: 31, probePage0Count: 30, probePage1Count: 1, probeDisjointCount: 1, probeRequestsUsed: 2,
+      calibratedAt: '2026-12-18T08:00:00.000Z', evidenceDigest: 'p02-closure-cal',
+    });
+    rt.reconciled.length = 0;
 
     // Official live dispatch acquires 31 messages across 2 v1 pages (current_count=0 & 30) + v2 directory + v1 page_customers
     recordedRequests.length = 0;

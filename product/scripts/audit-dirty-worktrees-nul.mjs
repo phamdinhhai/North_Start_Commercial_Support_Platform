@@ -22,9 +22,31 @@ const GENERATED_ONLY_RE = /(?:^|\/)(?:dist|coverage|playwright-report|test-resul
 function git(cwd, args, asBuffer = false) {
   return execFileSync('git', ['-C', cwd, ...args], {
     encoding: asBuffer ? undefined : 'utf8',
-    maxBuffer: 64 * 1024 * 1024,
+    maxBuffer: 256 * 1024 * 1024,
     stdio: ['ignore', 'pipe', 'pipe'],
   });
+}
+
+function safeGitDiff(cwd, cached) {
+  const baseArgs = cached ? ['diff', '--cached'] : ['diff'];
+  try {
+    return { buf: git(cwd, [...baseArgs, '--binary'], true), mode: 'binary' };
+  } catch {
+    return { buf: git(cwd, [...baseArgs, '--no-binary'], true), mode: 'no-binary-fallback' };
+  }
+}
+
+function inspectNestedDir(absDir, relPath) {
+  if (existsSync(join(absDir, '.git'))) {
+    let head = '';
+    let remote = '';
+    let nestedDirty = 0;
+    try { head = git(absDir, ['rev-parse', 'HEAD']).trim(); } catch { /* ignore */ }
+    try { remote = git(absDir, ['remote', 'get-url', 'origin']).trim(); } catch { /* ignore */ }
+    try { nestedDirty = parsePorcelainV1Z(git(absDir, ['status', '--porcelain=v1', '-z'], true)).length; } catch { /* ignore */ }
+    return { kind: 'nested_git_repo', relPath, head, remote, nestedDirtyCount: nestedDirty };
+  }
+  return { kind: 'untracked_directory', relPath };
 }
 
 function sha256Buffer(buf) {
@@ -115,8 +137,10 @@ for (const wt of worktrees) {
       continue;
     }
 
-    const unstagedBuf = git(wt.path, ['diff', '--binary'], true);
-    const stagedBuf = git(wt.path, ['diff', '--cached', '--binary'], true);
+    const unstagedDiff = safeGitDiff(wt.path, false);
+    const stagedDiff = safeGitDiff(wt.path, true);
+    const unstagedBuf = unstagedDiff.buf;
+    const stagedBuf = stagedDiff.buf;
 
     // Pre-export sensitivity scan on filenames + diffs + file contents
     let sensitiveReason = null;
@@ -196,11 +220,40 @@ for (const wt of worktrees) {
     }
 
     for (const e of entries) {
-      const src = join(wt.path, e.path);
-      if (!existsSync(src) || !statSync(src).isFile()) continue;
+      const cleanRel = e.path.replace(/\/+$/, '');
+      const src = join(wt.path, cleanRel);
+      if (!existsSync(src)) {
+        // Deleted tracked file: archive exact HEAD blob snapshot so deletion is 100% recoverable!
+        try {
+          const headBuf = git(wt.path, ['show', `HEAD:${cleanRel}`], true);
+          const expectedHash = sha256Buffer(headBuf);
+          const dest = join(wtArchive, 'deleted-from-head', cleanRel);
+          mkdirSync(dirname(dest), { recursive: true });
+          writeFileSync(dest, headBuf);
+          const verifiedHash = sha256Buffer(readFileSync(dest));
+          if (verifiedHash !== expectedHash) throw new Error(`SHA256_VERIFY_FAILED:deleted:${cleanRel}`);
+          archivedArtifacts.push({ kind: 'deleted_head_snapshot', xy: e.xy, relPath: e.path, bytes: headBuf.length, sha256: verifiedHash });
+        } catch { /* ignore if not in HEAD */ }
+        continue;
+      }
+      const st = statSync(src);
+      if (st.isDirectory()) {
+        const dirInfo = inspectNestedDir(src, e.path);
+        const infoJson = `${JSON.stringify(dirInfo, null, 2)}\n`;
+        const infoBuf = Buffer.from(infoJson, 'utf8');
+        const expectedHash = sha256Buffer(infoBuf);
+        const dest = join(wtArchive, 'directories', `${cleanRel.replace(/[\\/]/g, '__')}.json`);
+        mkdirSync(dirname(dest), { recursive: true });
+        writeFileSync(dest, infoBuf);
+        const verifiedHash = sha256Buffer(readFileSync(dest));
+        if (verifiedHash !== expectedHash) throw new Error(`SHA256_VERIFY_FAILED:dir:${cleanRel}`);
+        archivedArtifacts.push({ kind: dirInfo.kind, xy: e.xy, relPath: e.path, bytes: infoBuf.length, sha256: verifiedHash });
+        continue;
+      }
+      if (!st.isFile()) continue;
       const srcBuf = readFileSync(src);
       const expectedHash = sha256Buffer(srcBuf);
-      const dest = join(wtArchive, 'files', e.path);
+      const dest = join(wtArchive, 'files', cleanRel);
       mkdirSync(dirname(dest), { recursive: true });
       copyFileSync(src, dest);
       const verifiedHash = sha256Buffer(readFileSync(dest));
