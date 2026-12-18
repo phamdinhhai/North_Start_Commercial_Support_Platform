@@ -5,7 +5,7 @@ Date: 2026-12-18 ICT
 ## Candidate
 
 - Branch: `candidate/unified-runtime-closure`
-- Current pushed SHA: `92080497a4f913d47a57bc3452919001e0723d1f`
+- Current pushed SHA: `f8f6e44c8a8521f8f762b8165c63691e771ee221`
 - Integration base: Antigravity `9462687f7fb87e12f3121a1bc0d2e754a41bf645`
 - Codex work was cherry-picked into the base with migration `090_ai_model_management` retained after `072_adaptive_grants_and_proposals`.
 - Codex `091_conversation_only_intake` remains removed. Conversation-only behavior is represented by the existing `072` schema and application policy.
@@ -32,7 +32,8 @@ Date: 2026-12-18 ICT
 
 ## Hosted CI
 
-- Run `50252782026` is running for SHA `92080497a4f913d47a57bc3452919001e0723d1f`.
+- Run `50253998002` is running for SHA `f8f6e44c8a8521f8f762b8165c63691e771ee221`.
+- Run `50252782026` also exercised migration `072` and passed the focused J02/Ads job, but its browser Inbox job was still in progress when this report was superseded.
 - Previous run `50250874816` reached frontend and focused PostgreSQL success, but the product job failed in `pancake-webhook.integration.spec.ts` with `persistence-failed` caused by the missing `conversation_only` migration constraint.
 
 ## Evidence classification
