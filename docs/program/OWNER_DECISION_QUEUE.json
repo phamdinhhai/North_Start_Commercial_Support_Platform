@@ -1,0 +1,280 @@
+{
+  "schema_version": 1,
+  "note": "Reference proposals only, not grants; preparation_tasks are engineering prerequisites, not legal/operational authority. Revalidate after candidate changes. Some approvals sequential.",
+  "decisions": [
+    {
+      "id": "O-CRED",
+      "gate": "CRED-2026-12-17-MCP-01",
+      "status": "HOLD",
+      "preparation_tasks": [
+        "W01-02",
+        "W10-01"
+      ],
+      "agent_preparation": "Containment, sanitized incident/access review, issuer-specific revocation and replacement checklist; distinguish independent direct API credentials.",
+      "owner_action": "Revoke/rotate at issuer, confirm access review and incident closure as applicable.",
+      "post_approval": "Requalify only affected approved routes; never reuse exposed credential or infer direct API permission.",
+      "packet_ref": null,
+      "decision_ref": null,
+      "notes": "Refresh exact scope, evidence, candidate, expiry and prerequisites; this entry is not authorization."
+    },
+    {
+      "id": "O-PAN",
+      "gate": "OD-04 Packet 1 — Pancake metadata/history",
+      "status": "HOLD",
+      "preparation_tasks": [
+        "W01-03",
+        "W01-06",
+        "W02-17",
+        "W02-03",
+        "W02-04"
+      ],
+      "agent_preparation": "Prepare smallest calibration and bounded acquisition on exact SHA, safe receipt masking, native UI comparator and disposable staging. Packet reference: 1 Page, Dec 4–17 2026 ICT, 40 GET incl. <=3 probe, <=25 conversations, <=300 messages, <=10 MB, <=4 calls/s/Page, concurrency 1, no binary.",
+      "owner_action": "Confirm actual Page and exact field/date/operation scope; secure independent Page token if needed; explicit packet approval and source comparison evidence.",
+      "post_approval": "Calibrate using approved probe; ambiguous remains partial. Reconcile bounded native data; repair any failed engineering criterion. No ongoing sync.",
+      "packet_ref": null,
+      "decision_ref": null,
+      "notes": "Refresh exact scope, evidence, candidate, expiry and prerequisites; this entry is not authorization."
+    },
+    {
+      "id": "O-META",
+      "gate": "OD-04 Packet 3 — Meta direct Graph API",
+      "status": "HOLD",
+      "preparation_tasks": [
+        "W01-03",
+        "W03-01",
+        "W03-02",
+        "W03-06"
+      ],
+      "agent_preparation": "Exact independent System User credential route; same account/date/currency/timezone/grain CSV comparator, candidate and staging; reference packet 11–17 Dec 2026, 30 GET, 15 MB, 100 campaigns, 250 daily rows, concurrency 1; no forms/POST/media.",
+      "owner_action": "Confirm account and grant; supply matching Ads Manager export securely.",
+      "post_approval": "Execute bounded approved GET, reconcile eligible subset and UI/PG/CSV; no operational sync.",
+      "packet_ref": null,
+      "decision_ref": null,
+      "notes": "Refresh exact scope, evidence, candidate, expiry and prerequisites; this entry is not authorization."
+    },
+    {
+      "id": "O-TIK",
+      "gate": "OD-04 Packet 4 — TikTok",
+      "status": "HOLD",
+      "preparation_tasks": [
+        "W01-03",
+        "W04-01",
+        "W04-02",
+        "W04-06"
+      ],
+      "agent_preparation": "Direct OAuth and MCP separated; reference packet 11–17 Dec 2026 advertiser timezone, 25 GET, 15 MB, 100 campaigns, 200 rows, concurrency 1. Prepare matching CSV.",
+      "owner_action": "Supply compatible independent direct token, or resolve incident and approve separately specified MCP route; confirm advertiser and matching CSV.",
+      "post_approval": "Execute only approved route; no automatic switch or expanded scope.",
+      "packet_ref": null,
+      "decision_ref": null,
+      "notes": "Refresh exact scope, evidence, candidate, expiry and prerequisites; this entry is not authorization."
+    },
+    {
+      "id": "O-MEDIA",
+      "gate": "OD-04 Packet 2 — Pancake media",
+      "status": "HOLD",
+      "preparation_tasks": [
+        "W02-05",
+        "W02-18",
+        "W02-19"
+      ],
+      "agent_preparation": "Prepare allowlisted pinned-IP retrieval, exact qualifying references from approved Packet 1, per-file <=5 MB, <=10 assets/15 GET/25 MB total, concurrency 1, 24h TTL.",
+      "owner_action": "After reference acquisition, approve exact media scope separately.",
+      "post_approval": "Retrieve and validate authorized assets; verify role access/revoke/cleanup. No indefinite retention.",
+      "packet_ref": null,
+      "decision_ref": null,
+      "notes": "Refresh exact scope, evidence, candidate, expiry and prerequisites; this entry is not authorization."
+    },
+    {
+      "id": "O-EXTRA",
+      "gate": "Additional narrowly scoped OD-04 operations",
+      "status": "HOLD",
+      "preparation_tasks": [
+        "W02-08",
+        "W02-09",
+        "W02-10",
+        "W02-11",
+        "W02-12",
+        "W02-14",
+        "W02-15",
+        "W02-16",
+        "W03-05",
+        "W03-07",
+        "W03-08",
+        "W04-05",
+        "W04-07",
+        "W04-08",
+        "W04-10"
+      ],
+      "agent_preparation": "Split into separate packets per stream, resource, API method, field and purpose (notes/stats/posts/calls/staff, POS Shop, CRM import, lead-form Page, media, report creation POST, subscription).",
+      "owner_action": "Approve only each independently enumerated packet needed by pilot; authorize data categories and operations explicitly.",
+      "post_approval": "No blanket approval of O-EXTRA; run each scoped grant and report limitations separately.",
+      "packet_ref": null,
+      "decision_ref": null,
+      "notes": "Refresh exact scope, evidence, candidate, expiry and prerequisites; this entry is not authorization."
+    },
+    {
+      "id": "O-SYNC",
+      "gate": "Operational synchronization and webhook activation",
+      "status": "HOLD",
+      "preparation_tasks": [
+        "W01-04",
+        "W01-08",
+        "W02-21",
+        "W03-09",
+        "W04-09",
+        "W04-10"
+      ],
+      "agent_preparation": "Prepare schedules, actual resource scopes, native event registration coexistence, quotas, slot/cost impact, health, kill switch and rollback; independent bounded qualification evidence.",
+      "owner_action": "Approve per-provider continuous read grant and any registration, slot, cost or configuration changes separately.",
+      "post_approval": "Activate only approved schedule/receiver; preserve existing n8n/chatbot callbacks; reconcile ongoing freshness and gaps.",
+      "packet_ref": null,
+      "decision_ref": null,
+      "notes": "Refresh exact scope, evidence, candidate, expiry and prerequisites; this entry is not authorization."
+    },
+    {
+      "id": "O-REPAIR",
+      "gate": "OD-03 historical repair",
+      "status": "HOLD",
+      "preparation_tasks": [
+        "W05-04",
+        "W05-05"
+      ],
+      "agent_preparation": "Prepare exact refreshed authorized snapshot/mapping, dependency review, exclusions, backup/restore, dry run and reversible apply/rollback; confirm identity evidence.",
+      "owner_action": "Approve precise snapshot/map; separate decision for dependency-sensitive and ambiguous candidates; authorize protected DB change.",
+      "post_approval": "Revalidate drift before apply; verify all read models; rollback on invariant failure.",
+      "packet_ref": null,
+      "decision_ref": null,
+      "notes": "Refresh exact scope, evidence, candidate, expiry and prerequisites; this entry is not authorization."
+    },
+    {
+      "id": "O-AI",
+      "gate": "OD-06 hosted model qualification",
+      "status": "HOLD",
+      "preparation_tasks": [
+        "W07-07",
+        "W07-06"
+      ],
+      "agent_preparation": "Pin model/capability/isolated synthetic-only AI Lab, vendor hard cap, sealed eval, dedicated credential, no customer egress; preserve approved envelope only if packet retains it.",
+      "owner_action": "Approve exact model, synthetic-only scope, vendor cap and budget; secure credential entry.",
+      "post_approval": "Run only approved qualification; reconcile usage and fresh independent quality results. Customer data use separate.",
+      "packet_ref": null,
+      "decision_ref": null,
+      "notes": "Refresh exact scope, evidence, candidate, expiry and prerequisites; this entry is not authorization."
+    },
+    {
+      "id": "O-ACTIONS",
+      "gate": "External action execution authority",
+      "status": "HOLD",
+      "preparation_tasks": [
+        "W08-06"
+      ],
+      "agent_preparation": "Prepare exact typed actions, resource/version, risk, approval, idempotency, cancellation, provider scopes and dry-run.",
+      "owner_action": "Explicitly approve each external action class and permitted scope; human proposal approval alone does not grant provider access.",
+      "post_approval": "Apply only authorized payload, maintain audit and stop controls.",
+      "packet_ref": null,
+      "decision_ref": null,
+      "notes": "Refresh exact scope, evidence, candidate, expiry and prerequisites; this entry is not authorization."
+    },
+    {
+      "id": "O-FIN",
+      "gate": "OD-07-W2 Finance",
+      "status": "HOLD",
+      "preparation_tasks": [
+        "W09-02"
+      ],
+      "agent_preparation": "Prepare W2 business policy and execution scope, synthetic rehearsal and rollback.",
+      "owner_action": "Approve applicable business policy and separately authorize external financial actions.",
+      "post_approval": "Execute approved scope only; reconcile exact financial effects.",
+      "packet_ref": null,
+      "decision_ref": null,
+      "notes": "Refresh exact scope, evidence, candidate, expiry and prerequisites; this entry is not authorization."
+    },
+    {
+      "id": "O-FUL",
+      "gate": "OD-08 Fulfillment",
+      "status": "HOLD",
+      "preparation_tasks": [
+        "W09-03"
+      ],
+      "agent_preparation": "Prepare W3 scope, synthetic order/inventory/fulfillment rehearsal, roles and rollback.",
+      "owner_action": "Approve applicable business policy and separately authorize external fulfillment actions.",
+      "post_approval": "Execute approved scope only; verify order/stock transitions.",
+      "packet_ref": null,
+      "decision_ref": null,
+      "notes": "Refresh exact scope, evidence, candidate, expiry and prerequisites; this entry is not authorization."
+    },
+    {
+      "id": "O-CLEANUP",
+      "gate": "Sensitive/local archival housekeeping",
+      "status": "HOLD",
+      "preparation_tasks": [
+        "W00-04"
+      ],
+      "agent_preparation": "Preserve sensitive holds and unresolved paths; restore-proof archives, classify unique work and secrets; nonblocking.",
+      "owner_action": "Only if necessary review sensitive artifacts or authorize genuinely destructive cleanup not already delegated.",
+      "post_approval": "Never force-delete or export secrets; retain unresolved artifacts.",
+      "packet_ref": null,
+      "decision_ref": null,
+      "notes": "Refresh exact scope, evidence, candidate, expiry and prerequisites; this entry is not authorization."
+    },
+    {
+      "id": "O-MAIN",
+      "gate": "OD-02B protected main",
+      "status": "HOLD",
+      "preparation_tasks": [
+        "W10-06"
+      ],
+      "agent_preparation": "Prepare exact PR/SHA, full CI, independent review, migration/rollback evidence and release decision.",
+      "owner_action": "Explicit protected-main merge approval.",
+      "post_approval": "Merge only exact approved candidate; verify resulting SHA and CI.",
+      "packet_ref": null,
+      "decision_ref": null,
+      "notes": "Refresh exact scope, evidence, candidate, expiry and prerequisites; this entry is not authorization."
+    },
+    {
+      "id": "O-PROMOTE",
+      "gate": "OD-02C operational promotion",
+      "status": "HOLD",
+      "preparation_tasks": [
+        "W10-06",
+        "W10-02"
+      ],
+      "agent_preparation": "Prepare exact successor, protected stable backup/restore, schema 070 upgrade/cutover/rollback rehearsal, gate dependencies.",
+      "owner_action": "Approve local operational promotion separately from merge.",
+      "post_approval": "Perform only approved cutover, verify post-cutover, rollback on failure.",
+      "packet_ref": null,
+      "decision_ref": null,
+      "notes": "Refresh exact scope, evidence, candidate, expiry and prerequisites; this entry is not authorization."
+    },
+    {
+      "id": "O-PILOT",
+      "gate": "OD-10 real internal pilot",
+      "status": "HOLD",
+      "preparation_tasks": [
+        "W10-06",
+        "W10-04"
+      ],
+      "agent_preparation": "Prepare one-enterprise onboarding, UAT, source reconciliation, required operational grants, measurement baseline and incident plan.",
+      "owner_action": "Approve pilot resource/data/role scope, operating mode and user UAT.",
+      "post_approval": "Observe actual operator outcomes and resolve failures before accepting internal beta.",
+      "packet_ref": null,
+      "decision_ref": null,
+      "notes": "Refresh exact scope, evidence, candidate, expiry and prerequisites; this entry is not authorization."
+    },
+    {
+      "id": "O-PROD",
+      "gate": "OD-09 public production (later, separately gated)",
+      "status": "HOLD",
+      "preparation_tasks": [
+        "W10-06"
+      ],
+      "agent_preparation": "Prepare applicable readiness and separate public scope only when authorized; internal pilot not implied public release.",
+      "owner_action": "Explicit public production decision after all applicable prerequisites.",
+      "post_approval": "No public deployment unless separately approved.",
+      "packet_ref": null,
+      "decision_ref": null,
+      "notes": "Refresh exact scope, evidence, candidate, expiry and prerequisites; this entry is not authorization."
+    }
+  ]
+}

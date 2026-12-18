@@ -56,6 +56,8 @@ export interface AdaptiveDispatcherOptions {
   readonly resolveCredential?: AdaptiveCredentialResolver;
   readonly maxResponseBytes?: number;
   readonly requestTimeoutMs?: number;
+  readonly maxRateLimitRetries?: number;
+  readonly retryBaseDelayMs?: number;
   readonly fetcher?: typeof fetch;
   readonly adsReportingStore?: AdsReportingStore | null;
   readonly adsDestinationBridge?: AdsConnectorDestinationBridge | null;
@@ -116,6 +118,8 @@ export class AdaptiveConnectorDispatcherService implements AdaptiveConnectorDisp
   private readonly resolveCredential?: AdaptiveCredentialResolver;
   private readonly maxResponseBytes: number;
   private readonly requestTimeoutMs: number;
+  private readonly maxRateLimitRetries: number;
+  private readonly retryBaseDelayMs: number;
   private readonly fetcher: typeof fetch;
   private readonly adsReportingStore?: AdsReportingStore | null;
   private readonly adsDestinationBridge?: AdsConnectorDestinationBridge | null;
@@ -133,6 +137,8 @@ export class AdaptiveConnectorDispatcherService implements AdaptiveConnectorDisp
     this.resolveCredential = options.resolveCredential;
     this.maxResponseBytes = Math.max(256, options.maxResponseBytes ?? DEFAULT_MAX_RESPONSE_BYTES);
     this.requestTimeoutMs = Math.max(250, options.requestTimeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS);
+    this.maxRateLimitRetries = Math.max(0, Math.min(3, Math.trunc(options.maxRateLimitRetries ?? 0)));
+    this.retryBaseDelayMs = Math.max(0, Math.min(2_000, Math.trunc(options.retryBaseDelayMs ?? 25)));
     this.fetcher = options.fetcher ?? fetch;
     this.adsReportingStore = options.adsReportingStore ?? null;
     this.adsDestinationBridge = options.adsDestinationBridge ?? null;
@@ -187,65 +193,77 @@ export class AdaptiveConnectorDispatcherService implements AdaptiveConnectorDisp
 
   private async meteredGetJson<T>(route: DurableAdaptiveRoute, url: string, opts: MeteredRequestOpts): Promise<T> {
     const mustMeter = opts.executionMode === 'live_authorized' || opts.enforceGrantMetering;
-    let streamByteCeiling = this.maxResponseBytes;
-    let grantByteCapped = false;
-    if (mustMeter) {
-      const pre = await this.meterGrant(route, opts, 1, 0);
-      if (typeof pre.remainingBytes === 'number') {
-        if (pre.remainingBytes <= 0) {
-          throw new DurableAdaptiveError('GRANT_BYTE_BUDGET_EXHAUSTED', 403, 'Grant byte budget exhausted before outbound fetch');
-        }
-        if (pre.remainingBytes < streamByteCeiling) {
-          streamByteCeiling = pre.remainingBytes;
-          grantByteCapped = true;
+    for (let attempt = 0; attempt <= this.maxRateLimitRetries; attempt += 1) {
+      let streamByteCeiling = this.maxResponseBytes;
+      let grantByteCapped = false;
+      if (mustMeter) {
+        const pre = await this.meterGrant(route, opts, 1, 0);
+        if (typeof pre.remainingBytes === 'number') {
+          if (pre.remainingBytes <= 0) {
+            throw new DurableAdaptiveError('GRANT_BYTE_BUDGET_EXHAUSTED', 403, 'Grant byte budget exhausted before outbound fetch');
+          }
+          if (pre.remainingBytes < streamByteCeiling) {
+            streamByteCeiling = pre.remainingBytes;
+            grantByteCapped = true;
+          }
         }
       }
-    }
 
-    let res: Response;
-    try {
-      res = await this.fetcher(url, {
-        method: 'GET', headers: { accept: 'application/json', ...(opts.headers ?? {}) },
-        redirect: 'error', signal: AbortSignal.timeout(this.requestTimeoutMs),
-      });
-    } catch (error) {
-      throw new DurableAdaptiveError('PROVIDER_FETCH_FAILED', 502, error instanceof Error ? scrubSecretText(error.message, opts.secretToRedact) : 'Provider fetch failed');
-    }
-
-    let rawText: string;
-    let byteLen: number;
-    try {
-      const bounded = await readBoundedResponseUtf8(res, streamByteCeiling);
-      rawText = bounded.text;
-      byteLen = bounded.bytes;
-    } catch (error) {
-      if (error instanceof DurableAdaptiveError) {
-        if (grantByteCapped && error.code === 'PROVIDER_RESPONSE_TOO_LARGE') {
-          throw new DurableAdaptiveError('GRANT_BYTE_BUDGET_EXHAUSTED', 403, 'Response stream aborted: exceeded remaining grant byte budget');
-        }
-        throw error;
+      let res: Response;
+      try {
+        res = await this.fetcher(url, {
+          method: 'GET', headers: { accept: 'application/json', ...(opts.headers ?? {}) },
+          redirect: 'error', signal: AbortSignal.timeout(this.requestTimeoutMs),
+        });
+      } catch (error) {
+        throw new DurableAdaptiveError('PROVIDER_FETCH_FAILED', 502, error instanceof Error ? scrubSecretText(error.message, opts.secretToRedact) : 'Provider fetch failed');
       }
-      throw new DurableAdaptiveError('PROVIDER_STREAM_FAILED', 502, error instanceof Error ? scrubSecretText(error.message, opts.secretToRedact) : 'Response stream failed');
-    }
 
-    opts.stats.requests += 1;
-    opts.stats.bytes += byteLen;
-    if (mustMeter && byteLen > 0) await this.meterGrant(route, opts, 0, byteLen);
+      let rawText: string;
+      let byteLen: number;
+      try {
+        const bounded = await readBoundedResponseUtf8(res, streamByteCeiling);
+        rawText = bounded.text;
+        byteLen = bounded.bytes;
+      } catch (error) {
+        if (error instanceof DurableAdaptiveError) {
+          if (grantByteCapped && error.code === 'PROVIDER_RESPONSE_TOO_LARGE') {
+            throw new DurableAdaptiveError('GRANT_BYTE_BUDGET_EXHAUSTED', 403, 'Response stream aborted: exceeded remaining grant byte budget');
+          }
+          throw error;
+        }
+        throw new DurableAdaptiveError('PROVIDER_STREAM_FAILED', 502, error instanceof Error ? scrubSecretText(error.message, opts.secretToRedact) : 'Response stream failed');
+      }
 
-    if (!res.ok) throw new DurableAdaptiveError(res.status === 429 ? 'PROVIDER_RATE_LIMITED' : 'PROVIDER_HTTP_ERROR', 502, `HTTP ${res.status}`);
-    if (opts.secretToRedact && (rawText.includes(opts.secretToRedact) || rawText.includes(encodeURIComponent(opts.secretToRedact)))) {
-      throw new DurableAdaptiveError('PROVIDER_RESPONSE_INVALID', 502, 'Provider response failed secret-echo safety check');
-    }
+      opts.stats.requests += 1;
+      opts.stats.bytes += byteLen;
+      if (mustMeter && byteLen > 0) await this.meterGrant(route, opts, 0, byteLen);
 
-    let parsed: unknown;
-    try { parsed = JSON.parse(rawText); } catch { throw new DurableAdaptiveError('PROVIDER_RESPONSE_INVALID', 502, 'Invalid JSON from provider'); }
-    if (route.provider === 'pancake' && isRecord(parsed) && parsed.success === false) {
-      throw new DurableAdaptiveError('PROVIDER_API_ERROR', 502, typeof parsed.message === 'string' ? scrubSecretText(parsed.message, opts.secretToRedact) : 'Pancake returned success=false');
+      if (res.status === 429 && attempt < this.maxRateLimitRetries) {
+        const retryAfterSec = Number(res.headers?.get?.('retry-after') ?? '');
+        const delayMs = Number.isFinite(retryAfterSec) && retryAfterSec >= 0
+          ? Math.min(2_000, Math.round(retryAfterSec * 1000))
+          : this.retryBaseDelayMs * (attempt + 1);
+        if (delayMs > 0) await new Promise((resolve) => setTimeout(resolve, delayMs));
+        continue;
+      }
+
+      if (!res.ok) throw new DurableAdaptiveError(res.status === 429 ? 'PROVIDER_RATE_LIMITED' : 'PROVIDER_HTTP_ERROR', 502, `HTTP ${res.status}`);
+      if (opts.secretToRedact && (rawText.includes(opts.secretToRedact) || rawText.includes(encodeURIComponent(opts.secretToRedact)))) {
+        throw new DurableAdaptiveError('PROVIDER_RESPONSE_INVALID', 502, 'Provider response failed secret-echo safety check');
+      }
+
+      let parsed: unknown;
+      try { parsed = JSON.parse(rawText); } catch { throw new DurableAdaptiveError('PROVIDER_RESPONSE_INVALID', 502, 'Invalid JSON from provider'); }
+      if (route.provider === 'pancake' && isRecord(parsed) && parsed.success === false) {
+        throw new DurableAdaptiveError('PROVIDER_API_ERROR', 502, typeof parsed.message === 'string' ? scrubSecretText(parsed.message, opts.secretToRedact) : 'Pancake returned success=false');
+      }
+      if (route.provider === 'tiktok-ads' && isRecord(parsed) && typeof parsed.code === 'number' && parsed.code !== 0) {
+        throw new DurableAdaptiveError(parsed.code === 40100 ? 'PROVIDER_RATE_LIMITED' : 'PROVIDER_API_ERROR', 502, typeof parsed.message === 'string' ? scrubSecretText(parsed.message, opts.secretToRedact) : `TikTok returned code ${parsed.code}`);
+      }
+      return parsed as T;
     }
-    if (route.provider === 'tiktok-ads' && isRecord(parsed) && typeof parsed.code === 'number' && parsed.code !== 0) {
-      throw new DurableAdaptiveError(parsed.code === 40100 ? 'PROVIDER_RATE_LIMITED' : 'PROVIDER_API_ERROR', 502, typeof parsed.message === 'string' ? scrubSecretText(parsed.message, opts.secretToRedact) : `TikTok returned code ${parsed.code}`);
-    }
-    return parsed as T;
+    throw new DurableAdaptiveError('PROVIDER_RATE_LIMITED', 502, 'HTTP 429');
   }
 
   async dispatchConnectorJob(actor: AuthContext, input: AdaptiveConnectorDispatchInput): Promise<AdaptiveConnectorDispatchResult> {

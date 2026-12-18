@@ -202,6 +202,61 @@ export class AdaptiveAcquisitionController {
         reconciled: reconciled.record,
         syntheticControlPlaneOnly: true,
         operationalCoverageMutated: false,
+        gapStatus: 'REPAIR_PROPOSAL_COMPLETED_AWAITING_MISSING_RECORDS' as const,
+        dataGapResolved: false,
+      };
+    } catch (err) {
+      this.mapError(err);
+    }
+  }
+
+  /**
+   * W01-08 Verifies whether a dispatched repair proposal's missing records have actually arrived
+   * and reconciled in durable storage (`DATA_GAP_RESOLVED`) vs remaining pending (`REPAIR_PROPOSAL_COMPLETED_AWAITING_MISSING_RECORDS`).
+   */
+  @Post('proposals/:proposalId/verify-gap-resolution')
+  @Header('Cache-Control', 'no-store')
+  async verifyGapResolution(
+    @Headers() headers: Record<string, string | undefined>,
+    @Param('proposalId') proposalId: string,
+    @Body() body: { readonly expectedCanonicalKeys?: readonly string[] },
+  ) {
+    try {
+      const ctx = this.resolveAuth(headers);
+      if (ctx.role !== 'admin') throw new HttpException({ code: 'FORBIDDEN' }, 403);
+      if (!UUID_RE.test(proposalId)) throw new HttpException({ code: 'INPUT_INVALID' }, 400);
+      const proposals = await this.governance.listRepairProposals(ctx);
+      const proposal = proposals.find((p) => p.proposalId === proposalId);
+      if (!proposal) throw new HttpException({ code: 'PROPOSAL_NOT_FOUND' }, 404);
+      const expectedKeys = Array.isArray(body?.expectedCanonicalKeys)
+        ? body.expectedCanonicalKeys.filter((k): k is string => typeof k === 'string' && k.trim().length > 0)
+        : [];
+      if (expectedKeys.length === 0 || !this.reconciler.getRecord) {
+        return {
+          proposalId,
+          gapStatus: 'REPAIR_PROPOSAL_COMPLETED_AWAITING_MISSING_RECORDS' as const,
+          dataGapResolved: false,
+          verifiedCount: 0,
+          missingKeys: expectedKeys,
+        };
+      }
+      const missingKeys: string[] = [];
+      let verifiedCount = 0;
+      for (const key of expectedKeys) {
+        const rec = await this.reconciler.getRecord(ctx, key);
+        if (rec && rec.resolvedFields.syntheticControlPlaneOnly !== true) {
+          verifiedCount += 1;
+        } else {
+          missingKeys.push(key);
+        }
+      }
+      const resolved = missingKeys.length === 0 && verifiedCount === expectedKeys.length;
+      return {
+        proposalId,
+        gapStatus: resolved ? ('DATA_GAP_RESOLVED' as const) : ('REPAIR_PROPOSAL_COMPLETED_AWAITING_MISSING_RECORDS' as const),
+        dataGapResolved: resolved,
+        verifiedCount,
+        missingKeys,
       };
     } catch (err) {
       this.mapError(err);

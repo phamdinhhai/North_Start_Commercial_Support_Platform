@@ -117,6 +117,7 @@ export async function executePancakeDurableCustomerDirectoryJob(params: {
       workspaceId: params.actor.workspaceId, accountId: pageId, pageId,
       sinceSec: cp.sinceSec, untilSec: cp.untilSec,
       pageSize, startPage: cp.nextPageNumber, maxPages: maxPagesPerRun,
+      priorAcquiredCount: cp.cumulativeAcquired,
       allowContactPii, fetchPage: params.fetchPage,
     });
     const nowIso = new Date().toISOString();
@@ -124,9 +125,27 @@ export async function executePancakeDurableCustomerDirectoryJob(params: {
     for (const rec of dir.records) {
       const nativeKey = rec.identity.pageCustomerId ?? rec.identity.psid ?? rec.identity.globalCustomerId ?? 'unknown';
       const versionHash = createHash('sha256')
-        .update(JSON.stringify({ id: rec.identity, name: rec.name, updatedAt: rec.updatedAt, notes: rec.notes.length, tags: rec.tags }), 'utf8')
+        .update(JSON.stringify({
+          id: rec.identity,
+          name: rec.name,
+          gender: rec.gender,
+          phoneNumbers: rec.phoneNumbers,
+          emails: rec.emails,
+          notes: rec.notes,
+          tags: rec.tags,
+          updatedAt: rec.updatedAt,
+          insertedAt: rec.insertedAt,
+          avatarUrl: rec.avatarUrl,
+          allowUseDataForTrainingAi: rec.allowUseDataForTrainingAi,
+        }), 'utf8')
         .digest('hex')
         .slice(0, 16);
+      const sourceOccurredAt = rec.updatedAt ?? rec.insertedAt ?? null;
+      const sourceOccurredAtAuthority = rec.updatedAt
+        ? 'provider_updated_at'
+        : rec.insertedAt
+          ? 'provider_inserted_at'
+          : 'observed_fallback_missing_source_time';
       const projected = params.projectCanonicalCustomer
         ? await params.projectCanonicalCustomer(params.actor, rec)
         : null;
@@ -134,8 +153,8 @@ export async function executePancakeDurableCustomerDirectoryJob(params: {
         routeId: params.route.routeId, routeFamily: params.route.routeFamily, authorityPrecedence: params.route.authorityPrecedence,
         provider: 'pancake', accountOrResource: pageId, objectType: 'customer_profile',
         nativeKey: params.executionMode === 'live_authorized' ? `live:cust:${nativeKey}` : `cust:${nativeKey}`,
-        partitionDay: (rec.updatedAt ?? nowIso).slice(0, 10),
-        occurredAt: rec.updatedAt ?? nowIso, effectiveAt: nowIso,
+        partitionDay: (sourceOccurredAt ?? nowIso).slice(0, 10),
+        occurredAt: sourceOccurredAt ?? nowIso, effectiveAt: nowIso,
         sourceVersion: `cust:${versionHash}`, lifecycleAction: 'upsert',
         fields: {
           pageCustomerId: rec.identity.pageCustomerId ?? '__UNKNOWN__',
@@ -144,6 +163,9 @@ export async function executePancakeDurableCustomerDirectoryJob(params: {
           globalCustomerScopeVerification: rec.identity.globalCustomerScopeVerification,
           mergeAuthority: rec.identity.mergeAuthority,
           displayName: rec.name ?? '__UNKNOWN__',
+          gender: rec.gender ?? '__UNKNOWN__',
+          sourceOccurredAt: sourceOccurredAt ?? '__UNKNOWN__',
+          sourceOccurredAtAuthority,
           notesCount: rec.notes.length,
           tagsCount: rec.tags.length,
           piiAuthorized: allowContactPii,
@@ -151,12 +173,17 @@ export async function executePancakeDurableCustomerDirectoryJob(params: {
           ...(projected ? { canonicalCustomerId: projected.customerId } : {}),
           executionNamespace: params.executionMode,
         },
-        rawPayload: { identity: rec.identity, name: rec.name, notes: rec.notes, tags: rec.tags, phoneNumbers: rec.phoneNumbers, emails: rec.emails, avatarUrl: rec.avatarUrl },
+        rawPayload: { identity: rec.identity, name: rec.name, gender: rec.gender, notes: rec.notes, tags: rec.tags, phoneNumbers: rec.phoneNumbers, emails: rec.emails, avatarUrl: rec.avatarUrl, sourceOccurredAt, sourceOccurredAtAuthority },
       });
       persistedThisRun += 1;
     }
 
-    const done = dir.exhausted || dir.nextPageNumber === null;
+    const done = !dir.providerDriftDetected && (dir.exhausted || dir.nextPageNumber === null);
+    const completeness = dir.providerDriftDetected
+      ? 'PARTIAL_PROVIDER_DRIFT'
+      : done
+        ? 'COMPLETED'
+        : 'PARTIAL_BUDGET_BOUNDED';
     cp = {
       version: 1,
       nextPageNumber: dir.nextPageNumber ?? (cp.nextPageNumber + dir.pagesFetched),
@@ -177,8 +204,17 @@ export async function executePancakeDurableCustomerDirectoryJob(params: {
         pagesCompleted: cp.pagesCompleted, nextPageNumber: done ? null : cp.nextPageNumber,
         reportedTotal: cp.reportedTotal, cumulativeAcquired: cp.cumulativeAcquired,
         cumulativePersisted: cp.cumulativePersisted, leadsCreated: 0,
+        completeness, providerDriftDetected: dir.providerDriftDetected, driftReason: dir.driftReason,
       },
     });
+    return {
+      jobId: leased.jobId, routeId: params.route.routeId, provider: 'pancake', executionMode: params.executionMode,
+      outboundRequestsCount: params.stats.requests, outboundBytesCount: params.stats.bytes,
+      recordsAcquired: cp.cumulativeAcquired, recordsPersisted: cp.cumulativePersisted,
+      leadsCreated: 0,
+      historyCompleteness: completeness,
+      checkpoint: cp,
+    };
   }
 
   return {

@@ -1,0 +1,122 @@
+import type { AuthContext } from '../../ports/auth';
+import type { TransactionRunner } from '../postgres/migrator';
+import type { SqlExecutor } from '../postgres/postgres.service';
+import { PgNativeCrmStore } from './pg-native-crm.store';
+
+export interface ProjectablePancakeCustomerRecord {
+  readonly identity: {
+    readonly pageId: string;
+    readonly pageCustomerId: string | null;
+    readonly psid: string | null;
+    readonly globalCustomerId: string | null;
+    readonly globalCustomerScopeVerification: 'UNVERIFIED_DOCUMENTED_GLOBAL_ID' | 'NOT_PRESENT';
+  };
+  readonly name: string | null;
+  readonly phoneNumbers: readonly string[];
+  readonly emails: readonly string[];
+  readonly tags: readonly string[];
+  readonly allowUseDataForTrainingAi: boolean | null;
+}
+
+export type PgCanonicalCustomerProjector = (
+  actor: AuthContext,
+  record: ProjectablePancakeCustomerRecord,
+) => Promise<{ readonly customerId: string; readonly created: boolean }>;
+
+function maskPhone(raw: string): string {
+  const digits = raw.replace(/\D/g, '');
+  if (digits.length <= 4) return '****';
+  return `${digits.slice(0, 3)}****${digits.slice(-3)}`;
+}
+
+function maskEmail(raw: string): string {
+  const [local, domain] = raw.split('@');
+  if (!local || !domain) return '***';
+  return `${local.slice(0, 2)}***@${domain}`;
+}
+
+/**
+ * W02-02 Real PostgreSQL Canonical Customer Projector for Pancake Customer Directory.
+ * - Matches an existing canonical `crm_customer` ONLY by exact workspace + `(pancake, pageId, pageCustomerId|psid)`
+ *   composite native key stored in `crm_customer.custom_fields->>'pancakeNativeKey'`.
+ * - NEVER auto-merges across different pages, display names, or shared/unverified phones (I-06).
+ * - NEVER fabricates a commercial Lead (I-01).
+ * - Stores authorized masked contact points only when `record.phoneNumbers`/`record.emails` were explicitly permitted by grant.
+ */
+export function createPgPancakeCanonicalCustomerProjector(
+  db: TransactionRunner & SqlExecutor,
+): PgCanonicalCustomerProjector {
+  const crmStore = new PgNativeCrmStore(db);
+
+  return async (actor: AuthContext, record: ProjectablePancakeCustomerRecord) => {
+    const nativeId = record.identity.pageCustomerId ?? record.identity.psid ?? record.identity.globalCustomerId;
+    if (!nativeId) {
+      throw new Error('Cannot project Pancake customer without native identifier');
+    }
+    const pancakeNativeKey = `pancake:${record.identity.pageId}:${nativeId}`;
+
+    const existing = await db.query<{ readonly id: string }>(
+      `SELECT id FROM crm_customer
+        WHERE workspace_id = $1
+          AND custom_fields->>'pancakeNativeKey' = $2
+        ORDER BY created_at ASC
+        LIMIT 1`,
+      [actor.workspaceId, pancakeNativeKey],
+    );
+    if (existing.rows[0]) {
+      return Object.freeze({ customerId: existing.rows[0].id, created: false });
+    }
+
+    const contactPoints: Array<{
+      readonly kind: 'phone' | 'email';
+      readonly normalizedValue: string;
+      readonly maskedValue: string;
+      readonly isPrimary: boolean;
+    }> = [];
+    record.phoneNumbers.forEach((phone, idx) => {
+      const normalized = phone.replace(/[^\d+]/g, '').trim();
+      if (normalized) {
+        contactPoints.push({
+          kind: 'phone',
+          normalizedValue: normalized,
+          maskedValue: maskPhone(normalized),
+          isPrimary: idx === 0,
+        });
+      }
+    });
+    record.emails.forEach((email, idx) => {
+      const normalized = email.trim().toLowerCase();
+      if (normalized && normalized.includes('@')) {
+        contactPoints.push({
+          kind: 'email',
+          normalizedValue: normalized,
+          maskedValue: maskEmail(normalized),
+          isPrimary: idx === 0,
+        });
+      }
+    });
+
+    const displayName = record.name?.trim() || `Pancake Customer ${nativeId.slice(0, 12)}`;
+    const created = await crmStore.createCustomer({
+      workspaceId: actor.workspaceId,
+      actorId: actor.userId,
+      displayName,
+      notes: null,
+      customFields: {
+        pancakeNativeKey,
+        sourceProvider: 'pancake',
+        pancakePageId: record.identity.pageId,
+        pancakePageCustomerId: record.identity.pageCustomerId,
+        pancakePsid: record.identity.psid,
+        pancakeGlobalCustomerId: record.identity.globalCustomerId,
+        globalCustomerScopeVerification: record.identity.globalCustomerScopeVerification,
+        mergeAuthority: 'EVIDENCE_ONLY_NO_AUTO_MERGE',
+        aiTrainingAuthorized: false,
+        allowUseDataForTrainingAi: record.allowUseDataForTrainingAi,
+        tags: [...record.tags],
+      },
+      contactPoints,
+    });
+    return Object.freeze({ customerId: created.customer.id, created: true });
+  };
+}

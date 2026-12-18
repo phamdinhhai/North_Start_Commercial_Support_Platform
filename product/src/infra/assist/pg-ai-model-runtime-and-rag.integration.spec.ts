@@ -295,8 +295,13 @@ suite('§9 AI Per-Connection Encrypted Custody, Pre-Step Core Brain Persistence 
       expect(result.citations[0]!.documentId).toBe(approvedDoc.documentId);
       expect(result.citations[0]!.excerpt).toContain('12.500.000');
       expect(result.citations.some((h) => h.excerpt.includes('chua duyet') || h.excerpt.includes('99.000.000'))).toBe(false);
-      // On hosts with cached local E5/mMARCO weights, verifies real hybrid_e5_semantic + rerankerUsed=true; on bare CI falls back cleanly!
-      expect(['hybrid_e5_semantic', 'lexical_vietnamese_fallback']).toContain(result.retrievalMode);
+      // W07-04 AC1: When REQUIRE_LOCAL_SEMANTIC_RAG=1 (cached-weight host with HF_HUB_OFFLINE=1), strictly assert hybrid_e5_semantic + rerankerUsed=true (ZERO silent fallback!).
+      const requireSemantic = process.env.REQUIRE_LOCAL_SEMANTIC_RAG === '1';
+      if (requireSemantic) {
+        expect(result.retrievalMode).toBe('hybrid_e5_semantic');
+      } else {
+        expect(['hybrid_e5_semantic', 'lexical_vietnamese_fallback']).toContain(result.retrievalMode);
+      }
 
       // §7 Composed CoreBrain -> CommercialIntelligenceAgentsService (`kb.search_approved`) -> GovernedRagRetriever -> PgDurableRagIndexStore + LocalPythonSemanticBridge!
       const agentsWithSemantic = new CommercialIntelligenceAgentsService({
@@ -313,8 +318,13 @@ suite('§9 AI Per-Connection Encrypted Custody, Pre-Step Core Brain Persistence 
       const ragData = ragToolOut.data as { status: string; retrievalMode: string; rerankerUsed: boolean; citations: Array<{ documentId: string }> };
       expect(ragData.status).toBe('GROUNDED');
       expect(ragData.citations[0]!.documentId).toBe(approvedDoc.documentId);
-      expect(['hybrid_e5_semantic', 'lexical_vietnamese_fallback']).toContain(ragData.retrievalMode);
-      expect(ragData.rerankerUsed).toBe(ragData.retrievalMode === 'hybrid_e5_semantic');
+      if (requireSemantic) {
+        expect(ragData.retrievalMode).toBe('hybrid_e5_semantic');
+        expect(ragData.rerankerUsed).toBe(true);
+      } else {
+        expect(['hybrid_e5_semantic', 'lexical_vietnamese_fallback']).toContain(ragData.retrievalMode);
+        expect(ragData.rerankerUsed).toBe(ragData.retrievalMode === 'hybrid_e5_semantic');
+      }
       console.log('[§7-COMPOSED-RAG-PROOF]', JSON.stringify({ retrievalMode: ragData.retrievalMode, rerankerUsed: ragData.rerankerUsed, status: ragData.status, citations: ragData.citations.length }));
 
       // Separate explicit fallback verification when semantic bridge is disabled/absent: honest lexical_vietnamese_fallback + rerankerUsed=false!

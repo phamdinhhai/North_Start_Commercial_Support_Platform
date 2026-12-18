@@ -60,6 +60,8 @@ export interface PancakeCustomerDirectoryPageResult {
   readonly exhausted: boolean;
   readonly nextPageNumber: number | null;
   readonly invalidRecordsQuarantined: number;
+  readonly providerDriftDetected: boolean;
+  readonly driftReason: string | null;
 }
 
 export interface PancakeMessagesResponseContext {
@@ -158,18 +160,54 @@ export function buildPancakeIdentityEvidence(
   });
 }
 
-const PII_KEY_RE = /^(?:phone|phones|phone_number|phone_numbers|recent_phone_numbers|conv_phone_numbers|conv_recent_phone_numbers|bill_phone_number|customer_phone|shipping_phone|email|emails|recent_emails|fb_email|customer_email|address|full_address|shipping_address|billing_address|street_address)$/i;
+const PII_KEY_RE = /^(?:phone|phones|phone_number|phone_numbers|recent_phone_numbers|conv_phone_numbers|conv_recent_phone_numbers|bill_phone_number|customer_phone|shipping_phone|sdt|so_dien_thoai|mobile|mobile_phone|tel|telephone|hotline|caller|callee|caller_number|callee_number|email|emails|recent_emails|fb_email|customer_email|mail|address|full_address|shipping_address|billing_address|street_address|diachi|dia_chi|cccd|cmnd|id_card|citizen_id|bank_account|so_tai_khoan|tax_code|mst)$/i;
+const AUTHORIZED_NATIVE_ID_KEYS = new Set([
+  'id', 'page_id', 'conversation_id', 'message_id', 'fb_id', 'psid', 'global_id',
+  'customer_id', 'page_customer_id', 'thread_id', 'ad_id', 'post_id', 'campaign_id',
+  'adset_id', 'adgroup_id', 'order_id', 'call_id', 'user_id', 'tag_id', 'form_id',
+  'leadgen_id', 'account_id', 'advertiser_id', 'admin_id', 'sip_id', 'crm_customer_id',
+  'receipt_id', 'canonical_customer_id', 'workspace_id', 'connection_id',
+]);
 const INLINE_EMAIL_RE = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g;
 const INLINE_PHONE_RE = /(?<!\d)(?:\+?\d[\d\s().-]{7,14}\d)(?!\d)/g;
+const SIGNED_URL_RE = /(https?:\/\/[^\s"'<>?]+)\?([^\s"'<>]+)/gi;
+
+export function scrubUrlQueryStrings(text: string): { readonly value: string; readonly scrubbed: boolean } {
+  let scrubbed = false;
+  const value = text.replace(SIGNED_URL_RE, (_full, base: string) => {
+    scrubbed = true;
+    return `${base}?[REDACTED_QUERY]`;
+  });
+  return { value, scrubbed };
+}
 
 /**
- * §1 Recursive field-level PII masker for nested `MessagesResponse` objects, notes,
- * customer profiles, and recent orders when `allowContactPii === false`.
+ * W01-06 Recursive fail-closed field-level PII & signed-URL masker for nested `MessagesResponse`
+ * objects, notes, customer profiles, call logs, and recent orders when `allowContactPii === false`.
+ * - Fails closed (`'[REDACTED_DEPTH_EXCEEDED]'`) when `depth > 8`.
+ * - Preserves authorized native ID keys from inline phone regex corruption.
+ * - Redacts Vietnamese/English PII aliases, numeric PII on PII keys, and signed URL query strings.
  */
-export function redactPiiRecursive<T>(value: T, maskedPaths: string[], path = '', depth = 0): T {
-  if (depth > 8 || value === null || value === undefined) return value;
+export function redactPiiRecursive<T>(value: T, maskedPaths: string[], path = '', depth = 0, parentKey?: string): T {
+  if (value === null || value === undefined) return value;
+  if (depth > 8) {
+    const markerPath = path || 'depth_exceeded';
+    if (!maskedPaths.includes(markerPath)) maskedPaths.push(markerPath);
+    return '[REDACTED_DEPTH_EXCEEDED]' as unknown as T;
+  }
   if (typeof value === 'string') {
+    const keyLower = parentKey?.toLowerCase();
+    if (keyLower && AUTHORIZED_NATIVE_ID_KEYS.has(keyLower)) {
+      const urlChecked = scrubUrlQueryStrings(value);
+      if (urlChecked.scrubbed && path && !maskedPaths.includes(path)) maskedPaths.push(path);
+      return urlChecked.value as unknown as T;
+    }
     let next: string = value;
+    const urlChecked = scrubUrlQueryStrings(next);
+    if (urlChecked.scrubbed) {
+      next = urlChecked.value;
+      if (path && !maskedPaths.includes(path)) maskedPaths.push(path);
+    }
     if (INLINE_EMAIL_RE.test(next)) {
       INLINE_EMAIL_RE.lastIndex = 0;
       next = next.replace(INLINE_EMAIL_RE, '[REDACTED_PII]');
@@ -185,19 +223,18 @@ export function redactPiiRecursive<T>(value: T, maskedPaths: string[], path = ''
     return next as unknown as T;
   }
   if (Array.isArray(value)) {
-    return Object.freeze(value.map((item, idx) => redactPiiRecursive(item, maskedPaths, `${path}[${idx}]`, depth + 1))) as unknown as T;
+    return Object.freeze(value.map((item, idx) => redactPiiRecursive(item, maskedPaths, `${path}[${idx}]`, depth + 1, parentKey))) as unknown as T;
   }
   if (typeof value === 'object') {
     const out: Record<string, unknown> = {};
     for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
       const childPath = path ? `${path}.${k}` : k;
       if (PII_KEY_RE.test(k)) {
-        if (v !== null && v !== undefined && (!Array.isArray(v) || v.length > 0) && v !== '') {
-          if (!maskedPaths.includes(childPath)) maskedPaths.push(childPath);
-        }
-        out[k] = Array.isArray(v) ? Object.freeze([]) : '[REDACTED_PII]';
+        const hasSensitiveValue = v !== null && v !== undefined && (!Array.isArray(v) || v.length > 0) && v !== '';
+        if (hasSensitiveValue && !maskedPaths.includes(childPath)) maskedPaths.push(childPath);
+        out[k] = Array.isArray(v) ? Object.freeze([]) : (hasSensitiveValue ? '[REDACTED_PII]' : v);
       } else {
-        out[k] = redactPiiRecursive(v, maskedPaths, childPath, depth + 1);
+        out[k] = redactPiiRecursive(v, maskedPaths, childPath, depth + 1, k);
       }
     }
     return Object.freeze(out) as unknown as T;
@@ -214,6 +251,7 @@ export async function fetchPancakeCustomerDirectory(input: {
   readonly pageSize?: number;
   readonly startPage?: number;
   readonly maxPages?: number;
+  readonly priorAcquiredCount?: number;
   readonly allowContactPii?: boolean;
   readonly fetchPage: (params: {
     readonly pageId: string;
@@ -235,6 +273,9 @@ export async function fetchPancakeCustomerDirectory(input: {
   let reportedTotal: number | null = null;
   let exhausted = false;
   let invalidRecordsQuarantined = 0;
+  let providerDriftDetected = false;
+  let driftReason: string | null = null;
+  const priorAcquired = Math.max(0, Math.trunc(input.priorAcquiredCount ?? 0));
 
   while (pagesFetched < maxPages) {
     const res = await input.fetchPage({
@@ -246,11 +287,21 @@ export async function fetchPancakeCustomerDirectory(input: {
     });
     pagesFetched += 1;
     if (typeof res.total === 'number' && Number.isSafeInteger(res.total) && res.total >= 0) {
+      if (reportedTotal !== null && reportedTotal !== res.total) {
+        providerDriftDetected = true;
+        driftReason = `REPORTED_TOTAL_CHANGED_${reportedTotal}_TO_${res.total}`;
+      }
       reportedTotal = res.total;
     }
     const items = Array.isArray(res.customers) ? res.customers : [];
     if (items.length === 0) {
-      exhausted = true;
+      if (reportedTotal !== null && (priorAcquired + records.length) < reportedTotal) {
+        providerDriftDetected = true;
+        driftReason = driftReason ?? `EMPTY_PAGE_BEFORE_REPORTED_TOTAL_${priorAcquired + records.length}_OF_${reportedTotal}`;
+        exhausted = false;
+      } else {
+        exhausted = true;
+      }
       break;
     }
     let newlyAdded = 0;
@@ -271,6 +322,8 @@ export async function fetchPancakeCustomerDirectory(input: {
       const allowPii = input.allowContactPii !== false;
       const rawNotes = recArray(raw.notes, 30);
       const safeNotes = allowPii ? rawNotes : redactPiiRecursive(rawNotes, [], 'notes');
+      const rawAvatar = safeStr(raw.avatar ?? raw.avatar_url, 1024);
+      const safeAvatar = rawAvatar && !allowPii ? scrubUrlQueryStrings(rawAvatar).value : rawAvatar;
       records.push(Object.freeze({
         identity,
         name: safeStr(raw.name, 160),
@@ -281,13 +334,25 @@ export async function fetchPancakeCustomerDirectory(input: {
         tags: strArray(raw.tags, 30),
         updatedAt: normalizeTimestamp(raw.updated_at),
         insertedAt: normalizeTimestamp(raw.inserted_at),
-        avatarUrl: safeStr(raw.avatar ?? raw.avatar_url, 1024),
+        avatarUrl: safeAvatar,
         allowUseDataForTrainingAi: typeof raw.allow_use_data_for_training_ai === 'boolean' ? raw.allow_use_data_for_training_ai : null,
         aiTrainingAuthorized: false as const,
       }));
     }
-    if (items.length < pageSize || newlyAdded === 0 || (reportedTotal !== null && records.length >= reportedTotal)) {
-      exhausted = items.length < pageSize || (reportedTotal !== null && records.length >= reportedTotal);
+    if (newlyAdded === 0) {
+      providerDriftDetected = true;
+      driftReason = driftReason ?? 'DUPLICATE_ONLY_PAGE_WITHOUT_EXHAUSTION';
+      exhausted = false;
+      break;
+    }
+    if (items.length < pageSize || (reportedTotal !== null && (priorAcquired + records.length) >= reportedTotal)) {
+      if (reportedTotal !== null && (priorAcquired + records.length) < reportedTotal && items.length < pageSize) {
+        providerDriftDetected = true;
+        driftReason = driftReason ?? `SHORT_PAGE_BEFORE_REPORTED_TOTAL_${priorAcquired + records.length}_OF_${reportedTotal}`;
+        exhausted = false;
+      } else {
+        exhausted = !providerDriftDetected;
+      }
       break;
     }
     pageNumber += 1;
@@ -301,6 +366,8 @@ export async function fetchPancakeCustomerDirectory(input: {
     exhausted,
     nextPageNumber: exhausted ? null : pageNumber,
     invalidRecordsQuarantined,
+    providerDriftDetected,
+    driftReason,
   });
 }
 

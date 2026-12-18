@@ -136,6 +136,7 @@ import {
   MEDIA_ASSET_STORE,
 } from '../ports/adaptive-runtime-ports';
 import { AdaptiveConnectorDispatcherService } from '../application/integration/adaptive-connector-dispatcher.service';
+import { createPgPancakeCanonicalCustomerProjector } from '../infra/crm/pg-pancake-canonical-customer-projector';
 import { AdaptiveAcquisitionController } from '../api/adaptive-acquisition.controller';
 import { MediaAssetController } from '../api/media-asset.controller';
 import { PgAdaptiveAcquisitionStore } from '../infra/acquisition/pg-adaptive-acquisition.store';
@@ -421,6 +422,7 @@ function liveAdsRecorder(liveAds: PgLiveAdsAuthority) {
         credentialBroker: broker,
         adsReportingStore,
         adsDestinationBridge,
+        projectCanonicalCustomer: createPgPancakeCanonicalCustomerProjector(db),
       }),
     },
     { provide: MEDIA_ASSET_STORE, inject: [PostgresService], useFactory: (db: PostgresService) => new PgMediaAssetStore(db) },

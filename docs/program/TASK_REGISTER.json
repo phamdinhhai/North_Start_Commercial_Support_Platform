@@ -1,0 +1,4061 @@
+{
+  "schema_version": 1,
+  "program": "NORTH START / master autonomous completion",
+  "reference_executable_sha": "ac6a6c6b9c0be28616cb07898ce4606af671376d",
+  "reference_doc_head": "4b3a87c60444e83568117635939ec42aeb80f12e",
+  "current_executable_sha": "ac6a6c6b9c0be28616cb07898ce4606af671376d",
+  "reference_ci": "50337228386 (4/4 at reviewed baseline)",
+  "master_file": "NORTH-START-MASTER-PRODUCT-COMPLETION-AND-AUTONOMOUS-EXECUTION-ORDER.md",
+  "master_sha256": "fa1b0ed481f6b1cca62f99f440f3e3a35ffe0ab55c5a4e2ed78c8aa121c7d272",
+  "baseline_note": "Seed register, not an assertion of newly verified completion. Reuse exact evidence after review. Reported 29/30 implemented, 27/30 PG16, 8/30 composed, 0/30 live at reference; some new streams only normalize supplied rows.",
+  "tasks": [
+    {
+      "id": "W00-01",
+      "workstream": "W00",
+      "title": "Rebaseline one integrated candidate",
+      "priority": "P0",
+      "dependencies": [],
+      "master_ref": "§2, §3.1",
+      "stream_id": null,
+      "build": "Inspect current branch, clean tree, migration graph, existing runtime/evidence; keep protected stable and AI Lab isolated.",
+      "acceptance": [
+        "Current SHA and executable diff recorded; exact CI and builds verified",
+        "Stable b426fba / schema 070 and operational DB untouched; disposable environments isolated",
+        "No competing permanent integration branch"
+      ],
+      "owner": "Antigravity / assign specialist",
+      "reviewer": null,
+      "engineering_status": "BACKLOG",
+      "layers": {
+        "L0": "PENDING",
+        "L1": "PENDING",
+        "L2": "PENDING",
+        "L3": "PENDING",
+        "L4": "PENDING"
+      },
+      "criteria_status": [
+        "PENDING",
+        "PENDING",
+        "PENDING"
+      ],
+      "evidence_refs": [],
+      "verified_sha": null,
+      "blocker": null,
+      "next_action": "Inspect existing implementation; reuse valid evidence and close only remaining gaps.",
+      "live_status": "NOT_REQUIRED_FOR_THIS_TASK",
+      "operational_status": "NOT_REQUIRED_FOR_THIS_TASK",
+      "owner_gates": []
+    },
+    {
+      "id": "W00-02",
+      "workstream": "W00",
+      "title": "Import all original goals into task register",
+      "priority": "P0",
+      "dependencies": [
+        "W00-01"
+      ],
+      "master_ref": "§3.1, §16",
+      "stream_id": null,
+      "build": "Map G01–G16, Extended North Star, PDX, AI and W2/W3 commitments to task IDs; add missing mandatory work with criteria/dependencies.",
+      "acceptance": [
+        "Every existing goal mapped or explicitly retained with disposition",
+        "Single authoritative register; no dropped scope or duplicated source of status",
+        "Owner gates and frozen quality thresholds preserved"
+      ],
+      "owner": "Antigravity / assign specialist",
+      "reviewer": null,
+      "engineering_status": "BACKLOG",
+      "layers": {
+        "L0": "PENDING",
+        "L1": "PENDING",
+        "L2": "PENDING",
+        "L3": "PENDING",
+        "L4": "PENDING"
+      },
+      "criteria_status": [
+        "PENDING",
+        "PENDING",
+        "PENDING"
+      ],
+      "evidence_refs": [],
+      "verified_sha": null,
+      "blocker": null,
+      "next_action": "Inspect existing implementation; reuse valid evidence and close only remaining gaps.",
+      "live_status": "NOT_REQUIRED_FOR_THIS_TASK",
+      "operational_status": "NOT_REQUIRED_FOR_THIS_TASK",
+      "owner_gates": []
+    },
+    {
+      "id": "W00-03",
+      "workstream": "W00",
+      "title": "Initialize evidence and independent QA discipline",
+      "priority": "P0",
+      "dependencies": [
+        "W00-01"
+      ],
+      "master_ref": "§3.2–3.3, §16",
+      "stream_id": null,
+      "build": "Establish per-task evidence IDs, versioned acceptance cases, protected holdout and reviewer assignment.",
+      "acceptance": [
+        "Exact-SHA evidence schema and safe artifact paths usable",
+        "No self-certified completions; independent reviewer assigned",
+        "Existing test coverage/quality floors retained"
+      ],
+      "owner": "Antigravity / assign specialist",
+      "reviewer": null,
+      "engineering_status": "BACKLOG",
+      "layers": {
+        "L0": "PENDING",
+        "L1": "PENDING",
+        "L2": "PENDING",
+        "L3": "PENDING",
+        "L4": "PENDING"
+      },
+      "criteria_status": [
+        "PENDING",
+        "PENDING",
+        "PENDING"
+      ],
+      "evidence_refs": [],
+      "verified_sha": null,
+      "blocker": null,
+      "next_action": "Inspect existing implementation; reuse valid evidence and close only remaining gaps.",
+      "live_status": "NOT_REQUIRED_FOR_THIS_TASK",
+      "operational_status": "NOT_REQUIRED_FOR_THIS_TASK",
+      "owner_gates": []
+    },
+    {
+      "id": "W00-04",
+      "workstream": "W00",
+      "title": "Recover and safely clean residual worktrees",
+      "priority": "P2",
+      "dependencies": [
+        "W00-01"
+      ],
+      "master_ref": "§13.3",
+      "stream_id": null,
+      "build": "Resolve remaining unique/sensitive/error entries; inspect nested repositories, dirty/untracked/deleted/binary content, restore archived samples; retain sensitive holds.",
+      "acceptance": [
+        "Recoverability verified beyond checksum counts",
+        "No unreviewed deletion, no secret exports or operational runtime changes",
+        "Residuals logged with exact disposition"
+      ],
+      "owner": "Antigravity / assign specialist",
+      "reviewer": null,
+      "engineering_status": "BACKLOG",
+      "layers": {
+        "L0": "PENDING",
+        "L1": "PENDING",
+        "L2": "PENDING",
+        "L3": "PENDING",
+        "L4": "PENDING"
+      },
+      "criteria_status": [
+        "PENDING",
+        "PENDING",
+        "PENDING"
+      ],
+      "evidence_refs": [],
+      "verified_sha": null,
+      "blocker": null,
+      "next_action": "Inspect existing implementation; reuse valid evidence and close only remaining gaps.",
+      "live_status": "NOT_VERIFIED",
+      "operational_status": "NOT_ACCEPTED",
+      "owner_gates": [
+        "O-CLEANUP"
+      ]
+    },
+    {
+      "id": "W01-01",
+      "workstream": "W01",
+      "title": "Pin authoritative native contracts and field catalog",
+      "priority": "P0",
+      "dependencies": [
+        "W00-01"
+      ],
+      "master_ref": "§5, §15",
+      "stream_id": null,
+      "build": "Read R01–R06; pin REST/Webhook YAML and Meta/TikTok SDK/API versions; map source fields and actual routes; distinguish unsupported vs unimplemented.",
+      "acceptance": [
+        "30 exact stream IDs + 2 avatar tracks mapped",
+        "Native contract tests assert required request/response fields, auth, error bodies and pagination",
+        "Sources/version/checksum and research gaps recorded"
+      ],
+      "owner": "Antigravity / assign specialist",
+      "reviewer": null,
+      "engineering_status": "BACKLOG",
+      "layers": {
+        "L0": "PENDING",
+        "L1": "PENDING",
+        "L2": "PENDING",
+        "L3": "PENDING",
+        "L4": "PENDING"
+      },
+      "criteria_status": [
+        "PENDING",
+        "PENDING",
+        "PENDING"
+      ],
+      "evidence_refs": [],
+      "verified_sha": null,
+      "blocker": null,
+      "next_action": "Inspect existing implementation; reuse valid evidence and close only remaining gaps.",
+      "live_status": "NOT_REQUIRED_FOR_THIS_TASK",
+      "operational_status": "NOT_REQUIRED_FOR_THIS_TASK",
+      "owner_gates": []
+    },
+    {
+      "id": "W01-02",
+      "workstream": "W01",
+      "title": "Unify provider connection and credential lifecycle",
+      "priority": "P0",
+      "dependencies": [
+        "W00-01"
+      ],
+      "master_ref": "§5.1",
+      "stream_id": null,
+      "build": "Reuse Credential Broker, OAuth, direct token, supported MCP; discover/select/reconnect/disconnect/revoke with server origin and resource binding.",
+      "acceptance": [
+        "Wrong workspace/resource/token type/revocation rejected",
+        "No secrets in UI/logs/URLs outside prescribed transport",
+        "Actual composed discovery and operator status readback"
+      ],
+      "owner": "Antigravity / assign specialist",
+      "reviewer": null,
+      "engineering_status": "BACKLOG",
+      "layers": {
+        "L0": "PENDING",
+        "L1": "PENDING",
+        "L2": "PENDING",
+        "L3": "PENDING",
+        "L4": "PENDING"
+      },
+      "criteria_status": [
+        "PENDING",
+        "PENDING",
+        "PENDING"
+      ],
+      "evidence_refs": [],
+      "verified_sha": null,
+      "blocker": null,
+      "next_action": "Inspect existing implementation; reuse valid evidence and close only remaining gaps.",
+      "live_status": "NOT_VERIFIED",
+      "operational_status": "NOT_ACCEPTED",
+      "owner_gates": [
+        "O-CRED",
+        "O-PAN",
+        "O-META",
+        "O-TIK"
+      ]
+    },
+    {
+      "id": "W01-03",
+      "workstream": "W01",
+      "title": "Immutable grant and transport limits",
+      "priority": "P0",
+      "dependencies": [
+        "W01-02"
+      ],
+      "master_ref": "§5.2",
+      "stream_id": null,
+      "build": "Enforce grant operation/category/field/date, cumulative request/byte/record/rate/concurrency budgets at enqueue/lease/call/persistence; retries/redirects metered.",
+      "acceptance": [
+        "Restart and multi-job budgets exact",
+        "Mid-stream oversized response aborts; mid-run revocation prevents unauthorized calls/commits",
+        "Boundary overfetch discarded before persistence/logging; no arbitrary origin or widened scope"
+      ],
+      "owner": "Antigravity / assign specialist",
+      "reviewer": null,
+      "engineering_status": "BACKLOG",
+      "layers": {
+        "L0": "PENDING",
+        "L1": "PENDING",
+        "L2": "PENDING",
+        "L3": "PENDING",
+        "L4": "PENDING"
+      },
+      "criteria_status": [
+        "PENDING",
+        "PENDING",
+        "PENDING"
+      ],
+      "evidence_refs": [],
+      "verified_sha": null,
+      "blocker": null,
+      "next_action": "Inspect existing implementation; reuse valid evidence and close only remaining gaps.",
+      "live_status": "NOT_VERIFIED",
+      "operational_status": "NOT_ACCEPTED",
+      "owner_gates": [
+        "O-PAN",
+        "O-META",
+        "O-TIK"
+      ]
+    },
+    {
+      "id": "W01-04",
+      "workstream": "W01",
+      "title": "Durable scheduling, leasing and checkpoint recovery",
+      "priority": "P0",
+      "dependencies": [
+        "W01-03"
+      ],
+      "master_ref": "§5.2",
+      "stream_id": null,
+      "build": "Use existing jobs/worker/scheduler, heartbeats, fencing, retry/backoff, dead letter, kill switch, incremental overlap and continuation.",
+      "acceptance": [
+        "Crash/restart each checkpoint boundary without loss/duplicate",
+        "Two workers cannot double apply; rate/backoff/revoke obeyed",
+        "Actual scheduler/worker/HTTP paths and health readback proven"
+      ],
+      "owner": "Antigravity / assign specialist",
+      "reviewer": null,
+      "engineering_status": "BACKLOG",
+      "layers": {
+        "L0": "PENDING",
+        "L1": "PENDING",
+        "L2": "PENDING",
+        "L3": "PENDING",
+        "L4": "PENDING"
+      },
+      "criteria_status": [
+        "PENDING",
+        "PENDING",
+        "PENDING"
+      ],
+      "evidence_refs": [],
+      "verified_sha": null,
+      "blocker": null,
+      "next_action": "Inspect existing implementation; reuse valid evidence and close only remaining gaps.",
+      "live_status": "NOT_VERIFIED",
+      "operational_status": "NOT_ACCEPTED",
+      "owner_gates": [
+        "O-SYNC"
+      ]
+    },
+    {
+      "id": "W01-05",
+      "workstream": "W01",
+      "title": "Canonical receipts and revision reconciliation",
+      "priority": "P0",
+      "dependencies": [
+        "W01-03"
+      ],
+      "master_ref": "§5.3",
+      "stream_id": null,
+      "build": "Separate receipt, object identity, source/effective/observed time, revision, authority, canonical record, field provenance; handle tombstones and late updates.",
+      "acceptance": [
+        "Cross-route replay idempotent; conflict quarantined; late stale cannot overwrite",
+        "Partial absence not deletion; unknown not zero; rollback atomic",
+        "No synthetic live rows; actual canonical consumer readback"
+      ],
+      "owner": "Antigravity / assign specialist",
+      "reviewer": null,
+      "engineering_status": "BACKLOG",
+      "layers": {
+        "L0": "PENDING",
+        "L1": "PENDING",
+        "L2": "PENDING",
+        "L3": "PENDING",
+        "L4": "PENDING"
+      },
+      "criteria_status": [
+        "PENDING",
+        "PENDING",
+        "PENDING"
+      ],
+      "evidence_refs": [],
+      "verified_sha": null,
+      "blocker": null,
+      "next_action": "Inspect existing implementation; reuse valid evidence and close only remaining gaps.",
+      "live_status": "NOT_REQUIRED_FOR_THIS_TASK",
+      "operational_status": "NOT_REQUIRED_FOR_THIS_TASK",
+      "owner_gates": []
+    },
+    {
+      "id": "W01-06",
+      "workstream": "W01",
+      "title": "Field-level privacy and safe evidence",
+      "priority": "P0",
+      "dependencies": [
+        "W01-03"
+      ],
+      "master_ref": "§5.3, §6.1",
+      "stream_id": null,
+      "build": "Replace depth-limit passthrough, raw copies and regex-only masking with recursive allowed fields and fail-closed unknown/deep objects; separate source IDs, PII, URLs and evidence.",
+      "acceptance": [
+        "Nested aliases/numeric PII/depth >8/signed URLs negative tests",
+        "Authorized identifiers preserved; prohibited data absent from receipts, logs, AI, exports",
+        "Retention/deletion and RBAC verified"
+      ],
+      "owner": "Antigravity / assign specialist",
+      "reviewer": null,
+      "engineering_status": "BACKLOG",
+      "layers": {
+        "L0": "PENDING",
+        "L1": "PENDING",
+        "L2": "PENDING",
+        "L3": "PENDING",
+        "L4": "PENDING"
+      },
+      "criteria_status": [
+        "PENDING",
+        "PENDING",
+        "PENDING"
+      ],
+      "evidence_refs": [],
+      "verified_sha": null,
+      "blocker": null,
+      "next_action": "Inspect existing implementation; reuse valid evidence and close only remaining gaps.",
+      "live_status": "NOT_REQUIRED_FOR_THIS_TASK",
+      "operational_status": "NOT_REQUIRED_FOR_THIS_TASK",
+      "owner_gates": []
+    },
+    {
+      "id": "W01-07",
+      "workstream": "W01",
+      "title": "Route comparison and dynamic coverage",
+      "priority": "P0",
+      "dependencies": [
+        "W01-01",
+        "W01-04",
+        "W01-05"
+      ],
+      "master_ref": "§5.4",
+      "stream_id": null,
+      "build": "Maintain per-stream route choices; compare REST/SDK/MCP/webhook/export/import/downstream/ELT; record denominator, distinct IDs, freshness, conflicts, terminal reason and cost.",
+      "acceptance": [
+        "No fabricated coverage percentage for unknown denominator",
+        "Budget-bounded and repeated cursor paths visibly partial",
+        "Route matrix and Integration Center derive from durable runtime, not static flags"
+      ],
+      "owner": "Antigravity / assign specialist",
+      "reviewer": null,
+      "engineering_status": "BACKLOG",
+      "layers": {
+        "L0": "PENDING",
+        "L1": "PENDING",
+        "L2": "PENDING",
+        "L3": "PENDING",
+        "L4": "PENDING"
+      },
+      "criteria_status": [
+        "PENDING",
+        "PENDING",
+        "PENDING"
+      ],
+      "evidence_refs": [],
+      "verified_sha": null,
+      "blocker": null,
+      "next_action": "Inspect existing implementation; reuse valid evidence and close only remaining gaps.",
+      "live_status": "NOT_REQUIRED_FOR_THIS_TASK",
+      "operational_status": "NOT_REQUIRED_FOR_THIS_TASK",
+      "owner_gates": []
+    },
+    {
+      "id": "W01-08",
+      "workstream": "W01",
+      "title": "Executable automatic gap repair",
+      "priority": "P0",
+      "dependencies": [
+        "W01-04",
+        "W01-05",
+        "W01-07"
+      ],
+      "master_ref": "§5.4",
+      "stream_id": null,
+      "build": "Detect missing partition, propose/authorize, schedule actual native adapter, ingest and reconcile; resolve only after verified source readback.",
+      "acceptance": [
+        "Injected missing records recovered end-to-end",
+        "Restart and revoked grant tested; no fake partitionRepaired marker",
+        "Actual coverage, audit and operator repair reason visible"
+      ],
+      "owner": "Antigravity / assign specialist",
+      "reviewer": null,
+      "engineering_status": "BACKLOG",
+      "layers": {
+        "L0": "PENDING",
+        "L1": "PENDING",
+        "L2": "PENDING",
+        "L3": "PENDING",
+        "L4": "PENDING"
+      },
+      "criteria_status": [
+        "PENDING",
+        "PENDING",
+        "PENDING"
+      ],
+      "evidence_refs": [],
+      "verified_sha": null,
+      "blocker": null,
+      "next_action": "Inspect existing implementation; reuse valid evidence and close only remaining gaps.",
+      "live_status": "NOT_VERIFIED",
+      "operational_status": "NOT_ACCEPTED",
+      "owner_gates": [
+        "O-SYNC"
+      ]
+    },
+    {
+      "id": "W01-09",
+      "workstream": "W01",
+      "title": "Canonical import/export reconciliation alternatives",
+      "priority": "P0",
+      "dependencies": [
+        "W01-05",
+        "W01-07"
+      ],
+      "master_ref": "§5.4",
+      "stream_id": null,
+      "build": "Build authorized import parsers and source diff tooling; prove idempotency with native routes, schema validation, exact scope and fallback selection.",
+      "acceptance": [
+        "Same native identity through CSV and REST does not duplicate",
+        "Source vs DB diff lists missing/extra/revision/invalid IDs",
+        "Controlled import and export workflow; no browser capture bypass"
+      ],
+      "owner": "Antigravity / assign specialist",
+      "reviewer": null,
+      "engineering_status": "BACKLOG",
+      "layers": {
+        "L0": "PENDING",
+        "L1": "PENDING",
+        "L2": "PENDING",
+        "L3": "PENDING",
+        "L4": "PENDING"
+      },
+      "criteria_status": [
+        "PENDING",
+        "PENDING",
+        "PENDING"
+      ],
+      "evidence_refs": [],
+      "verified_sha": null,
+      "blocker": null,
+      "next_action": "Inspect existing implementation; reuse valid evidence and close only remaining gaps.",
+      "live_status": "NOT_REQUIRED_FOR_THIS_TASK",
+      "operational_status": "NOT_REQUIRED_FOR_THIS_TASK",
+      "owner_gates": []
+    },
+    {
+      "id": "W02-01",
+      "workstream": "W02",
+      "title": "Page discovery and resource lifecycle",
+      "priority": "P0",
+      "dependencies": [
+        "W01-01",
+        "W01-02"
+      ],
+      "master_ref": "§6.1–6.5",
+      "stream_id": "pancake.page_directory",
+      "build": "Native Account/Page discovery, names/channel/timezone/status, scope selection and Page token binding.",
+      "acceptance": [
+        "Exact eligible Page IDs; scoped switching; revoked resource denied",
+        "No automatic token regeneration",
+        "Actual Connection Center labels and health"
+      ],
+      "owner": "Antigravity / assign specialist",
+      "reviewer": null,
+      "engineering_status": "BACKLOG",
+      "layers": {
+        "L0": "PENDING",
+        "L1": "PENDING",
+        "L2": "PENDING",
+        "L3": "PENDING",
+        "L4": "PENDING"
+      },
+      "criteria_status": [
+        "PENDING",
+        "PENDING",
+        "PENDING"
+      ],
+      "evidence_refs": [],
+      "verified_sha": null,
+      "blocker": null,
+      "next_action": "Inspect existing implementation; reuse valid evidence and close only remaining gaps.",
+      "live_status": "NOT_VERIFIED",
+      "operational_status": "NOT_ACCEPTED",
+      "owner_gates": [
+        "O-PAN"
+      ]
+    },
+    {
+      "id": "W02-02",
+      "workstream": "W02",
+      "title": "Durable Customer Directory to CRM",
+      "priority": "P0",
+      "dependencies": [
+        "W02-01",
+        "W01-04",
+        "W01-05",
+        "W01-06",
+        "W05-01"
+      ],
+      "master_ref": "§6.1–6.5",
+      "stream_id": "pancake.customer_profiles",
+      "build": "Use required since/until/page_number/page_size/total; wire production projectCanonicalCustomer; retain PSID, page/global IDs and allowed profile context; fix changed-field revision and distinct count across restart.",
+      "acceptance": [
+        ">100 customers and multi-page restart, changed/duplicate/empty pages truthful",
+        "Actual factory -> canonical customer list/Customer 360; 0 fabricated Leads",
+        "No now-as-source-time; out-of-scope PII excluded"
+      ],
+      "owner": "Antigravity / assign specialist",
+      "reviewer": null,
+      "engineering_status": "BACKLOG",
+      "layers": {
+        "L0": "PENDING",
+        "L1": "PENDING",
+        "L2": "PENDING",
+        "L3": "PENDING",
+        "L4": "PENDING"
+      },
+      "criteria_status": [
+        "PENDING",
+        "PENDING",
+        "PENDING"
+      ],
+      "evidence_refs": [],
+      "verified_sha": null,
+      "blocker": null,
+      "next_action": "Inspect existing implementation; reuse valid evidence and close only remaining gaps.",
+      "live_status": "NOT_VERIFIED",
+      "operational_status": "NOT_ACCEPTED",
+      "owner_gates": [
+        "O-PAN"
+      ]
+    },
+    {
+      "id": "W02-03",
+      "workstream": "W02",
+      "title": "Native conversation directory",
+      "priority": "P0",
+      "dependencies": [
+        "W02-01",
+        "W01-04",
+        "W01-05",
+        "W05-02"
+      ],
+      "master_ref": "§6.1–6.5",
+      "stream_id": "pancake.conversations",
+      "build": "v2 last_conversation_id; Page/channel, participants, INBOX/COMMENT, tags, assignment, latest activity, read state and authorized date filter.",
+      "acceptance": [
+        ">60 rows, same IDs on two Pages, repeated cursor and concurrent updates",
+        "Zero-message support accessible; no preview-as-message",
+        "Actual Inbox order, filter, paging and role access"
+      ],
+      "owner": "Antigravity / assign specialist",
+      "reviewer": null,
+      "engineering_status": "BACKLOG",
+      "layers": {
+        "L0": "PENDING",
+        "L1": "PENDING",
+        "L2": "PENDING",
+        "L3": "PENDING",
+        "L4": "PENDING"
+      },
+      "criteria_status": [
+        "PENDING",
+        "PENDING",
+        "PENDING"
+      ],
+      "evidence_refs": [],
+      "verified_sha": null,
+      "blocker": null,
+      "next_action": "Inspect existing implementation; reuse valid evidence and close only remaining gaps.",
+      "live_status": "NOT_VERIFIED",
+      "operational_status": "NOT_ACCEPTED",
+      "owner_gates": [
+        "O-PAN"
+      ]
+    },
+    {
+      "id": "W02-04",
+      "workstream": "W02",
+      "title": "Native history, lifecycle and continuity",
+      "priority": "P0",
+      "dependencies": [
+        "W02-03",
+        "W02-17",
+        "W01-06",
+        "W05-02"
+      ],
+      "master_ref": "§6.1–6.5",
+      "stream_id": "pancake.messages",
+      "build": "Calibrated current_count path, 30 native batch, overlap/dedup, edits/tombstone, role/time/reply-to, context links, grant window and record cap.",
+      "acceptance": [
+        "0/1/30/31/60/61/250+ histories, restart and arrivals during backfill",
+        "Exact distinct IDs, chronology, source timestamps and known sender; no fabricated messages",
+        "Uncalibrated native mode stays partial; history API and scroll readback"
+      ],
+      "owner": "Antigravity / assign specialist",
+      "reviewer": null,
+      "engineering_status": "BACKLOG",
+      "layers": {
+        "L0": "PENDING",
+        "L1": "PENDING",
+        "L2": "PENDING",
+        "L3": "PENDING",
+        "L4": "PENDING"
+      },
+      "criteria_status": [
+        "PENDING",
+        "PENDING",
+        "PENDING"
+      ],
+      "evidence_refs": [],
+      "verified_sha": null,
+      "blocker": null,
+      "next_action": "Inspect existing implementation; reuse valid evidence and close only remaining gaps.",
+      "live_status": "NOT_VERIFIED",
+      "operational_status": "NOT_ACCEPTED",
+      "owner_gates": [
+        "O-PAN"
+      ]
+    },
+    {
+      "id": "W02-05",
+      "workstream": "W02",
+      "title": "Authorized media retrieval and playback",
+      "priority": "P0",
+      "dependencies": [
+        "W02-04",
+        "W01-03",
+        "W01-06"
+      ],
+      "master_ref": "§6.1–6.5",
+      "stream_id": "pancake.media_attachments",
+      "build": "Reference-only under metadata grants; pinned-IP fetch, redirect/MIME/byte caps, refresh, scoped cache/TTL/revoke, signed URL protection and Range streaming.",
+      "acceptance": [
+        "Decodable image, playable/seekable audio/video, valid multi-object PDF/download",
+        "Assigned staff authorized; foreign/revoked denied; TTL purge verified",
+        "Metadata grant never retrieves bytes; real application media viewer"
+      ],
+      "owner": "Antigravity / assign specialist",
+      "reviewer": null,
+      "engineering_status": "BACKLOG",
+      "layers": {
+        "L0": "PENDING",
+        "L1": "PENDING",
+        "L2": "PENDING",
+        "L3": "PENDING",
+        "L4": "PENDING"
+      },
+      "criteria_status": [
+        "PENDING",
+        "PENDING",
+        "PENDING"
+      ],
+      "evidence_refs": [],
+      "verified_sha": null,
+      "blocker": null,
+      "next_action": "Inspect existing implementation; reuse valid evidence and close only remaining gaps.",
+      "live_status": "NOT_VERIFIED",
+      "operational_status": "NOT_ACCEPTED",
+      "owner_gates": [
+        "O-MEDIA"
+      ]
+    },
+    {
+      "id": "W02-06",
+      "workstream": "W02",
+      "title": "Tag catalog and associations",
+      "priority": "P0",
+      "dependencies": [
+        "W02-01",
+        "W01-05"
+      ],
+      "master_ref": "§6.1–6.5",
+      "stream_id": "pancake.tags",
+      "build": "Native tags and customer/conversation relationships; name/ID, rename/delete/history where supported.",
+      "acceptance": [
+        "Exact IDs and relationships across routes; no label-only merge",
+        "Rename/delete revisions preserve historical evidence",
+        "Inbox and Customer 360 filters match canonical data"
+      ],
+      "owner": "Antigravity / assign specialist",
+      "reviewer": null,
+      "engineering_status": "BACKLOG",
+      "layers": {
+        "L0": "PENDING",
+        "L1": "PENDING",
+        "L2": "PENDING",
+        "L3": "PENDING",
+        "L4": "PENDING"
+      },
+      "criteria_status": [
+        "PENDING",
+        "PENDING",
+        "PENDING"
+      ],
+      "evidence_refs": [],
+      "verified_sha": null,
+      "blocker": null,
+      "next_action": "Inspect existing implementation; reuse valid evidence and close only remaining gaps.",
+      "live_status": "NOT_VERIFIED",
+      "operational_status": "NOT_ACCEPTED",
+      "owner_gates": [
+        "O-PAN"
+      ]
+    },
+    {
+      "id": "W02-07",
+      "workstream": "W02",
+      "title": "Staff directory and assignment",
+      "priority": "P0",
+      "dependencies": [
+        "W02-01",
+        "W01-05"
+      ],
+      "master_ref": "§6.1–6.5",
+      "stream_id": "pancake.staff_assignment",
+      "build": "Read users/assignment and authorized history; staff IDs, display names, role/state, unknown/bot/system distinctions.",
+      "acceptance": [
+        "Assignment change and unassigned cases; identity not guessed",
+        "Correct staff and role-specific access; stale assignment revoked",
+        "Inbox/manager views match canonical links"
+      ],
+      "owner": "Antigravity / assign specialist",
+      "reviewer": null,
+      "engineering_status": "BACKLOG",
+      "layers": {
+        "L0": "PENDING",
+        "L1": "PENDING",
+        "L2": "PENDING",
+        "L3": "PENDING",
+        "L4": "PENDING"
+      },
+      "criteria_status": [
+        "PENDING",
+        "PENDING",
+        "PENDING"
+      ],
+      "evidence_refs": [],
+      "verified_sha": null,
+      "blocker": null,
+      "next_action": "Inspect existing implementation; reuse valid evidence and close only remaining gaps.",
+      "live_status": "NOT_VERIFIED",
+      "operational_status": "NOT_ACCEPTED",
+      "owner_gates": [
+        "O-PAN"
+      ]
+    },
+    {
+      "id": "W02-08",
+      "workstream": "W02",
+      "title": "Page and tag statistics",
+      "priority": "P0",
+      "dependencies": [
+        "W02-01",
+        "W01-04",
+        "W01-05"
+      ],
+      "master_ref": "§6.1–6.5",
+      "stream_id": "pancake.statistics",
+      "build": "Wire supplied-row normalizers to official statistics endpoint, date/grain/units and durable pagination; research engagement/feedback/ads scope; remove 0/-1 defaults.",
+      "acceptance": [
+        "Actual dispatcher fetch -> PG -> manager read model",
+        "Unknown/null not 0; timezone and source total parity",
+        "No statistics counted as messages or duplicate aggregate sums"
+      ],
+      "owner": "Antigravity / assign specialist",
+      "reviewer": null,
+      "engineering_status": "BACKLOG",
+      "layers": {
+        "L0": "PENDING",
+        "L1": "PENDING",
+        "L2": "PENDING",
+        "L3": "PENDING",
+        "L4": "PENDING"
+      },
+      "criteria_status": [
+        "PENDING",
+        "PENDING",
+        "PENDING"
+      ],
+      "evidence_refs": [],
+      "verified_sha": null,
+      "blocker": null,
+      "next_action": "Inspect existing implementation; reuse valid evidence and close only remaining gaps.",
+      "live_status": "NOT_VERIFIED",
+      "operational_status": "NOT_ACCEPTED",
+      "owner_gates": [
+        "O-EXTRA"
+      ]
+    },
+    {
+      "id": "W02-09",
+      "workstream": "W02",
+      "title": "Customer notes and authorized context",
+      "priority": "P0",
+      "dependencies": [
+        "W02-02",
+        "W02-04",
+        "W01-06"
+      ],
+      "master_ref": "§6.1–6.5",
+      "stream_id": "pancake.customer_notes",
+      "build": "Acquire supported notes through page_customers/MessagesResponse; preserve native IDs, author/time, edits/removals; fail-closed privacy.",
+      "acceptance": [
+        "Native acquisition, changed note text with same count processed",
+        "No fabricated author/date, masked forbidden fields",
+        "Notes visible through Customer 360/AI with role isolation"
+      ],
+      "owner": "Antigravity / assign specialist",
+      "reviewer": null,
+      "engineering_status": "BACKLOG",
+      "layers": {
+        "L0": "PENDING",
+        "L1": "PENDING",
+        "L2": "PENDING",
+        "L3": "PENDING",
+        "L4": "PENDING"
+      },
+      "criteria_status": [
+        "PENDING",
+        "PENDING",
+        "PENDING"
+      ],
+      "evidence_refs": [],
+      "verified_sha": null,
+      "blocker": null,
+      "next_action": "Inspect existing implementation; reuse valid evidence and close only remaining gaps.",
+      "live_status": "NOT_VERIFIED",
+      "operational_status": "NOT_ACCEPTED",
+      "owner_gates": [
+        "O-EXTRA"
+      ]
+    },
+    {
+      "id": "W02-10",
+      "workstream": "W02",
+      "title": "Posts and actual comment records",
+      "priority": "P0",
+      "dependencies": [
+        "W02-03",
+        "W01-04",
+        "W01-05"
+      ],
+      "master_ref": "§6.1–6.5",
+      "stream_id": "pancake.posts_and_comments",
+      "build": "Fetch documented posts and comment conversation/message paths; separate post metadata/count from individual comments, edits and acquisition relationships.",
+      "acceptance": [
+        "Post count not reported as comment history",
+        "Supported native pages/restarts; explicit proven gaps if individual records unavailable",
+        "Product acquisition and comment thread readback"
+      ],
+      "owner": "Antigravity / assign specialist",
+      "reviewer": null,
+      "engineering_status": "BACKLOG",
+      "layers": {
+        "L0": "PENDING",
+        "L1": "PENDING",
+        "L2": "PENDING",
+        "L3": "PENDING",
+        "L4": "PENDING"
+      },
+      "criteria_status": [
+        "PENDING",
+        "PENDING",
+        "PENDING"
+      ],
+      "evidence_refs": [],
+      "verified_sha": null,
+      "blocker": null,
+      "next_action": "Inspect existing implementation; reuse valid evidence and close only remaining gaps.",
+      "live_status": "NOT_VERIFIED",
+      "operational_status": "NOT_ACCEPTED",
+      "owner_gates": [
+        "O-EXTRA"
+      ]
+    },
+    {
+      "id": "W02-11",
+      "workstream": "W02",
+      "title": "Call log metadata and alternatives",
+      "priority": "P0",
+      "dependencies": [
+        "W02-01",
+        "W01-04",
+        "W01-06"
+      ],
+      "master_ref": "§6.1–6.5",
+      "stream_id": "pancake.call_logs",
+      "build": "Research documented sip_call_logs endpoint and scope, window/paging, ID/status/duration/agent; implement authorized metadata or prove limitation and alternative import.",
+      "acceptance": [
+        "Pinned schema and permission/availability evidence",
+        "Native emulator/import durable readback and exact units; no call recording without separate approval",
+        "Unsupported-by-current-connector remains backlog until proven"
+      ],
+      "owner": "Antigravity / assign specialist",
+      "reviewer": null,
+      "engineering_status": "BACKLOG",
+      "layers": {
+        "L0": "PENDING",
+        "L1": "PENDING",
+        "L2": "PENDING",
+        "L3": "PENDING",
+        "L4": "PENDING"
+      },
+      "criteria_status": [
+        "PENDING",
+        "PENDING",
+        "PENDING"
+      ],
+      "evidence_refs": [],
+      "verified_sha": null,
+      "blocker": null,
+      "next_action": "Inspect existing implementation; reuse valid evidence and close only remaining gaps.",
+      "live_status": "NOT_VERIFIED",
+      "operational_status": "NOT_ACCEPTED",
+      "owner_gates": [
+        "O-EXTRA"
+      ]
+    },
+    {
+      "id": "W02-12",
+      "workstream": "W02",
+      "title": "Staff performance statistics",
+      "priority": "P0",
+      "dependencies": [
+        "W02-07",
+        "W02-08"
+      ],
+      "master_ref": "§6.1–6.5",
+      "stream_id": "pancake.staff_performance",
+      "build": "Wire statistics/users to native scheduling; map user IDs, metrics and response units by Page timezone.",
+      "acceptance": [
+        "Missing metrics remain null; no fake rankings",
+        "Source grain and distinct staff IDs reconciled",
+        "Manager drilldown/readback and restricted roles"
+      ],
+      "owner": "Antigravity / assign specialist",
+      "reviewer": null,
+      "engineering_status": "BACKLOG",
+      "layers": {
+        "L0": "PENDING",
+        "L1": "PENDING",
+        "L2": "PENDING",
+        "L3": "PENDING",
+        "L4": "PENDING"
+      },
+      "criteria_status": [
+        "PENDING",
+        "PENDING",
+        "PENDING"
+      ],
+      "evidence_refs": [],
+      "verified_sha": null,
+      "blocker": null,
+      "next_action": "Inspect existing implementation; reuse valid evidence and close only remaining gaps.",
+      "live_status": "NOT_VERIFIED",
+      "operational_status": "NOT_ACCEPTED",
+      "owner_gates": [
+        "O-EXTRA"
+      ]
+    },
+    {
+      "id": "W02-13",
+      "workstream": "W02",
+      "title": "Ad referral and acquisition evidence",
+      "priority": "P0",
+      "dependencies": [
+        "W02-04",
+        "W05-01"
+      ],
+      "master_ref": "§6.1–6.5",
+      "stream_id": "pancake.ad_referrals",
+      "build": "Map ad_clicks/referral/post/ads lookup/export_data (advertising-origin only), exact account/ad references and chronology.",
+      "acceptance": [
+        "Exact link where evidence exists; ambiguous/unattributed explicit",
+        "No duplicate spend or conversion of click to message/qualified Lead",
+        "Customer and marketing readback and AI citations"
+      ],
+      "owner": "Antigravity / assign specialist",
+      "reviewer": null,
+      "engineering_status": "BACKLOG",
+      "layers": {
+        "L0": "PENDING",
+        "L1": "PENDING",
+        "L2": "PENDING",
+        "L3": "PENDING",
+        "L4": "PENDING"
+      },
+      "criteria_status": [
+        "PENDING",
+        "PENDING",
+        "PENDING"
+      ],
+      "evidence_refs": [],
+      "verified_sha": null,
+      "blocker": null,
+      "next_action": "Inspect existing implementation; reuse valid evidence and close only remaining gaps.",
+      "live_status": "NOT_VERIFIED",
+      "operational_status": "NOT_ACCEPTED",
+      "owner_gates": [
+        "O-PAN"
+      ]
+    },
+    {
+      "id": "W02-14",
+      "workstream": "W02",
+      "title": "POS orders, payments and returns",
+      "priority": "P0",
+      "dependencies": [
+        "W01-01",
+        "W01-04",
+        "W05-01"
+      ],
+      "master_ref": "§6.1–6.5",
+      "stream_id": "pancake.pos",
+      "build": "Separate authorized POS route, reuse POS connector; orders/items/customer refs, lifecycle, cancellations/refunds/payments with exact amounts.",
+      "acceptance": [
+        "Independent Shop scope and correct POS contracts",
+        "Replay/revisions; paid vs order value vs settlement separate",
+        "Actual authorized read-model consumer; no real order/payment action"
+      ],
+      "owner": "Antigravity / assign specialist",
+      "reviewer": null,
+      "engineering_status": "BACKLOG",
+      "layers": {
+        "L0": "PENDING",
+        "L1": "PENDING",
+        "L2": "PENDING",
+        "L3": "PENDING",
+        "L4": "PENDING"
+      },
+      "criteria_status": [
+        "PENDING",
+        "PENDING",
+        "PENDING"
+      ],
+      "evidence_refs": [],
+      "verified_sha": null,
+      "blocker": null,
+      "next_action": "Inspect existing implementation; reuse valid evidence and close only remaining gaps.",
+      "live_status": "NOT_VERIFIED",
+      "operational_status": "NOT_ACCEPTED",
+      "owner_gates": [
+        "O-EXTRA"
+      ]
+    },
+    {
+      "id": "W02-15",
+      "workstream": "W02",
+      "title": "POS catalog, SKU and stock",
+      "priority": "P0",
+      "dependencies": [
+        "W02-14"
+      ],
+      "master_ref": "§6.1–6.5",
+      "stream_id": "pancake.pos_catalog_inventory",
+      "build": "Separate POS catalog/variant/SKU/location/price and inventory snapshots; official export alternative.",
+      "acceptance": [
+        "SKU namespace exact and freshness explicit; missing stock not assumed available",
+        "Versioned durable import/native acquisition",
+        "Product lookup and authorized inventory readback"
+      ],
+      "owner": "Antigravity / assign specialist",
+      "reviewer": null,
+      "engineering_status": "BACKLOG",
+      "layers": {
+        "L0": "PENDING",
+        "L1": "PENDING",
+        "L2": "PENDING",
+        "L3": "PENDING",
+        "L4": "PENDING"
+      },
+      "criteria_status": [
+        "PENDING",
+        "PENDING",
+        "PENDING"
+      ],
+      "evidence_refs": [],
+      "verified_sha": null,
+      "blocker": null,
+      "next_action": "Inspect existing implementation; reuse valid evidence and close only remaining gaps.",
+      "live_status": "NOT_VERIFIED",
+      "operational_status": "NOT_ACCEPTED",
+      "owner_gates": [
+        "O-EXTRA"
+      ]
+    },
+    {
+      "id": "W02-16",
+      "workstream": "W02",
+      "title": "Legacy CRM import and customer continuity",
+      "priority": "P0",
+      "dependencies": [
+        "W02-02",
+        "W01-09"
+      ],
+      "master_ref": "§6.1–6.5",
+      "stream_id": "pancake.crm_customers_legacy",
+      "build": "Separate CRM scope, structured import preview/map/source IDs, conflict review and reversible projection.",
+      "acceptance": [
+        "Validated real format contract, zero unintended Leads",
+        "Ambiguous identity held, replay no duplication",
+        "CRM list and rollback proof"
+      ],
+      "owner": "Antigravity / assign specialist",
+      "reviewer": null,
+      "engineering_status": "BACKLOG",
+      "layers": {
+        "L0": "PENDING",
+        "L1": "PENDING",
+        "L2": "PENDING",
+        "L3": "PENDING",
+        "L4": "PENDING"
+      },
+      "criteria_status": [
+        "PENDING",
+        "PENDING",
+        "PENDING"
+      ],
+      "evidence_refs": [],
+      "verified_sha": null,
+      "blocker": null,
+      "next_action": "Inspect existing implementation; reuse valid evidence and close only remaining gaps.",
+      "live_status": "NOT_VERIFIED",
+      "operational_status": "NOT_ACCEPTED",
+      "owner_gates": [
+        "O-EXTRA"
+      ]
+    },
+    {
+      "id": "W02-17",
+      "workstream": "W02",
+      "title": "Safe Pancake pagination calibration harness",
+      "priority": "P0",
+      "dependencies": [
+        "W01-01",
+        "W01-03"
+      ],
+      "master_ref": "§6.1, §14.1",
+      "stream_id": null,
+      "build": "Use server-bound calibration; exact native request receipts, API version/page/authority; compare both distinct candidate indices and full sets with valid timestamps; prepare <=3 GET live probe.",
+      "acceptance": [
+        "Ambiguous/missing timestamps or one-sided probe fail closed; 60-message equal indices inconclusive",
+        "Fixture calibration never accepted as live; persisted evidence validated on restart",
+        "Minimal Owner packet ready; no unapproved call"
+      ],
+      "owner": "Antigravity / assign specialist",
+      "reviewer": null,
+      "engineering_status": "BACKLOG",
+      "layers": {
+        "L0": "PENDING",
+        "L1": "PENDING",
+        "L2": "PENDING",
+        "L3": "PENDING",
+        "L4": "PENDING"
+      },
+      "criteria_status": [
+        "PENDING",
+        "PENDING",
+        "PENDING"
+      ],
+      "evidence_refs": [],
+      "verified_sha": null,
+      "blocker": null,
+      "next_action": "Inspect existing implementation; reuse valid evidence and close only remaining gaps.",
+      "live_status": "NOT_VERIFIED",
+      "operational_status": "NOT_ACCEPTED",
+      "owner_gates": [
+        "O-PAN"
+      ]
+    },
+    {
+      "id": "W02-18",
+      "workstream": "W02",
+      "title": "Page avatar enrichment",
+      "priority": "P0",
+      "dependencies": [
+        "W02-01",
+        "W01-06"
+      ],
+      "master_ref": "§6.2",
+      "stream_id": "enrichment.pancake.page_avatar",
+      "build": "Associate native Page identity to avatar reference and authorized retrieval path; separate binary policy.",
+      "acceptance": [
+        "Correct Page on switch and missing/error fallback",
+        "No unauthorized download or signed URL leakage",
+        "Actual UI avatar with reason on failure"
+      ],
+      "owner": "Antigravity / assign specialist",
+      "reviewer": null,
+      "engineering_status": "BACKLOG",
+      "layers": {
+        "L0": "PENDING",
+        "L1": "PENDING",
+        "L2": "PENDING",
+        "L3": "PENDING",
+        "L4": "PENDING"
+      },
+      "criteria_status": [
+        "PENDING",
+        "PENDING",
+        "PENDING"
+      ],
+      "evidence_refs": [],
+      "verified_sha": null,
+      "blocker": null,
+      "next_action": "Inspect existing implementation; reuse valid evidence and close only remaining gaps.",
+      "live_status": "NOT_VERIFIED",
+      "operational_status": "NOT_ACCEPTED",
+      "owner_gates": [
+        "O-MEDIA"
+      ]
+    },
+    {
+      "id": "W02-19",
+      "workstream": "W02",
+      "title": "Customer avatar enrichment",
+      "priority": "P0",
+      "dependencies": [
+        "W02-02",
+        "W01-06"
+      ],
+      "master_ref": "§6.2",
+      "stream_id": "enrichment.pancake.customer_avatar",
+      "build": "Use official avatar endpoint/metadata linked to exact PSID/Page; safe redirect, cache, scope.",
+      "acceptance": [
+        "Same-name/different customer never shares wrong avatar",
+        "Correct role/revocation and binary grant boundary",
+        "UI fallback and reference readback"
+      ],
+      "owner": "Antigravity / assign specialist",
+      "reviewer": null,
+      "engineering_status": "BACKLOG",
+      "layers": {
+        "L0": "PENDING",
+        "L1": "PENDING",
+        "L2": "PENDING",
+        "L3": "PENDING",
+        "L4": "PENDING"
+      },
+      "criteria_status": [
+        "PENDING",
+        "PENDING",
+        "PENDING"
+      ],
+      "evidence_refs": [],
+      "verified_sha": null,
+      "blocker": null,
+      "next_action": "Inspect existing implementation; reuse valid evidence and close only remaining gaps.",
+      "live_status": "NOT_VERIFIED",
+      "operational_status": "NOT_ACCEPTED",
+      "owner_gates": [
+        "O-MEDIA"
+      ]
+    },
+    {
+      "id": "W02-20",
+      "workstream": "W02",
+      "title": "Full MessagesResponse context projection",
+      "priority": "P0",
+      "dependencies": [
+        "W02-02",
+        "W02-04",
+        "W01-06"
+      ],
+      "master_ref": "§6.3",
+      "stream_id": null,
+      "build": "Persist one allowed conversation-context revision; project customers, notes, read watermarks, recent orders, ad clicks, activities, policy signals into typed consumers.",
+      "acceptance": [
+        "No N× duplicates, no unrestricted nested raw copies",
+        "Revision, field coverage, allowed purpose and AI consent signal retained",
+        "Actual CRM/Inbox/attribution/AI consumers read correct context"
+      ],
+      "owner": "Antigravity / assign specialist",
+      "reviewer": null,
+      "engineering_status": "BACKLOG",
+      "layers": {
+        "L0": "PENDING",
+        "L1": "PENDING",
+        "L2": "PENDING",
+        "L3": "PENDING",
+        "L4": "PENDING"
+      },
+      "criteria_status": [
+        "PENDING",
+        "PENDING",
+        "PENDING"
+      ],
+      "evidence_refs": [],
+      "verified_sha": null,
+      "blocker": null,
+      "next_action": "Inspect existing implementation; reuse valid evidence and close only remaining gaps.",
+      "live_status": "NOT_REQUIRED_FOR_THIS_TASK",
+      "operational_status": "NOT_REQUIRED_FOR_THIS_TASK",
+      "owner_gates": []
+    },
+    {
+      "id": "W02-21",
+      "workstream": "W02",
+      "title": "Durable Pancake webhook and catch-up",
+      "priority": "P0",
+      "dependencies": [
+        "W02-03",
+        "W02-04",
+        "W01-04"
+      ],
+      "master_ref": "§6.4",
+      "stream_id": null,
+      "build": "Verify five native event groups, trusted proxy, durable admission and worker fetch; recover event gaps, suspended callbacks, out-of-order updates.",
+      "acceptance": [
+        "Durable ack under proposed 5s target, retry/dedup/restart and actual worker consumption",
+        "Offline gap recover with REST; no live callback modification",
+        "Coexistence/fanout, slot impact and kill-switch runbook"
+      ],
+      "owner": "Antigravity / assign specialist",
+      "reviewer": null,
+      "engineering_status": "BACKLOG",
+      "layers": {
+        "L0": "PENDING",
+        "L1": "PENDING",
+        "L2": "PENDING",
+        "L3": "PENDING",
+        "L4": "PENDING"
+      },
+      "criteria_status": [
+        "PENDING",
+        "PENDING",
+        "PENDING"
+      ],
+      "evidence_refs": [],
+      "verified_sha": null,
+      "blocker": null,
+      "next_action": "Inspect existing implementation; reuse valid evidence and close only remaining gaps.",
+      "live_status": "NOT_VERIFIED",
+      "operational_status": "NOT_ACCEPTED",
+      "owner_gates": [
+        "O-SYNC"
+      ]
+    },
+    {
+      "id": "W03-01",
+      "workstream": "W03",
+      "title": "Ad Account discovery and metadata",
+      "priority": "P0",
+      "dependencies": [
+        "W01-01",
+        "W01-02"
+      ],
+      "master_ref": "§7.1–7.3",
+      "stream_id": "meta_ads.accounts",
+      "build": "Native authorized discovery, account ID/name/status/currency/timezone; bind actual direct/MCP route per credential.",
+      "acceptance": [
+        "All eligible native IDs; wrong account denied",
+        "Currency and timezone valid; no UNKNOWN silently used for report sums",
+        "Connection Center and account selector read actual metadata"
+      ],
+      "owner": "Antigravity / assign specialist",
+      "reviewer": null,
+      "engineering_status": "BACKLOG",
+      "layers": {
+        "L0": "PENDING",
+        "L1": "PENDING",
+        "L2": "PENDING",
+        "L3": "PENDING",
+        "L4": "PENDING"
+      },
+      "criteria_status": [
+        "PENDING",
+        "PENDING",
+        "PENDING"
+      ],
+      "evidence_refs": [],
+      "verified_sha": null,
+      "blocker": null,
+      "next_action": "Inspect existing implementation; reuse valid evidence and close only remaining gaps.",
+      "live_status": "NOT_VERIFIED",
+      "operational_status": "NOT_ACCEPTED",
+      "owner_gates": [
+        "O-META"
+      ]
+    },
+    {
+      "id": "W03-02",
+      "workstream": "W03",
+      "title": "Campaign hierarchy and metadata",
+      "priority": "P0",
+      "dependencies": [
+        "W03-01",
+        "W01-04",
+        "W01-05"
+      ],
+      "master_ref": "§7.1–7.3",
+      "stream_id": "meta_ads.campaigns",
+      "build": "Native campaign edge with resumable pagination, historical name/status/objective/budget revisions.",
+      "acceptance": [
+        ">100 records, page loop and restart; exact IDs and parent",
+        "Missing names explicit, enriched without rewriting metrics",
+        "Product campaign explorer and selection"
+      ],
+      "owner": "Antigravity / assign specialist",
+      "reviewer": null,
+      "engineering_status": "BACKLOG",
+      "layers": {
+        "L0": "PENDING",
+        "L1": "PENDING",
+        "L2": "PENDING",
+        "L3": "PENDING",
+        "L4": "PENDING"
+      },
+      "criteria_status": [
+        "PENDING",
+        "PENDING",
+        "PENDING"
+      ],
+      "evidence_refs": [],
+      "verified_sha": null,
+      "blocker": null,
+      "next_action": "Inspect existing implementation; reuse valid evidence and close only remaining gaps.",
+      "live_status": "NOT_VERIFIED",
+      "operational_status": "NOT_ACCEPTED",
+      "owner_gates": [
+        "O-META"
+      ]
+    },
+    {
+      "id": "W03-03",
+      "workstream": "W03",
+      "title": "Ad Set hierarchy",
+      "priority": "P0",
+      "dependencies": [
+        "W03-02"
+      ],
+      "master_ref": "§7.1–7.3",
+      "stream_id": "meta_ads.adsets",
+      "build": "Independent multi-page native edge; campaign relationship, targeting/bidding/optimization and schedule as authorized.",
+      "acceptance": [
+        "Every eligible child linked to correct parent; missing parent held",
+        "Independent cursor and restart; no silent page truncation",
+        "Product drilldown and scope parity"
+      ],
+      "owner": "Antigravity / assign specialist",
+      "reviewer": null,
+      "engineering_status": "BACKLOG",
+      "layers": {
+        "L0": "PENDING",
+        "L1": "PENDING",
+        "L2": "PENDING",
+        "L3": "PENDING",
+        "L4": "PENDING"
+      },
+      "criteria_status": [
+        "PENDING",
+        "PENDING",
+        "PENDING"
+      ],
+      "evidence_refs": [],
+      "verified_sha": null,
+      "blocker": null,
+      "next_action": "Inspect existing implementation; reuse valid evidence and close only remaining gaps.",
+      "live_status": "NOT_VERIFIED",
+      "operational_status": "NOT_ACCEPTED",
+      "owner_gates": [
+        "O-META"
+      ]
+    },
+    {
+      "id": "W03-04",
+      "workstream": "W03",
+      "title": "Ad hierarchy and creative links",
+      "priority": "P0",
+      "dependencies": [
+        "W03-03"
+      ],
+      "master_ref": "§7.1–7.3",
+      "stream_id": "meta_ads.ads",
+      "build": "Native ad edge, parent links, status and references; independent checkpoints.",
+      "acceptance": [
+        "Exact native ad IDs and parent relationships",
+        "Changed status/revision correct after replay",
+        "Actual ad drilldown, no double-count parent/child"
+      ],
+      "owner": "Antigravity / assign specialist",
+      "reviewer": null,
+      "engineering_status": "BACKLOG",
+      "layers": {
+        "L0": "PENDING",
+        "L1": "PENDING",
+        "L2": "PENDING",
+        "L3": "PENDING",
+        "L4": "PENDING"
+      },
+      "criteria_status": [
+        "PENDING",
+        "PENDING",
+        "PENDING"
+      ],
+      "evidence_refs": [],
+      "verified_sha": null,
+      "blocker": null,
+      "next_action": "Inspect existing implementation; reuse valid evidence and close only remaining gaps.",
+      "live_status": "NOT_VERIFIED",
+      "operational_status": "NOT_ACCEPTED",
+      "owner_gates": [
+        "O-META"
+      ]
+    },
+    {
+      "id": "W03-05",
+      "workstream": "W03",
+      "title": "Creative metadata and asset intelligence",
+      "priority": "P0",
+      "dependencies": [
+        "W03-04",
+        "W01-06"
+      ],
+      "master_ref": "§7.1–7.3",
+      "stream_id": "meta_ads.creatives_media",
+      "build": "Copy, format, CTA, destination, asset refs and supported metrics; authorized binary retrieval separate; video/image readback.",
+      "acceptance": [
+        "Actual creative IDs and linked ads; unavailable assets reason",
+        "Media transport and RBAC proven; metadata grant excludes bytes",
+        "Creative library, preview and correct performance scope"
+      ],
+      "owner": "Antigravity / assign specialist",
+      "reviewer": null,
+      "engineering_status": "BACKLOG",
+      "layers": {
+        "L0": "PENDING",
+        "L1": "PENDING",
+        "L2": "PENDING",
+        "L3": "PENDING",
+        "L4": "PENDING"
+      },
+      "criteria_status": [
+        "PENDING",
+        "PENDING",
+        "PENDING"
+      ],
+      "evidence_refs": [],
+      "verified_sha": null,
+      "blocker": null,
+      "next_action": "Inspect existing implementation; reuse valid evidence and close only remaining gaps.",
+      "live_status": "NOT_VERIFIED",
+      "operational_status": "NOT_ACCEPTED",
+      "owner_gates": [
+        "O-EXTRA"
+      ]
+    },
+    {
+      "id": "W03-06",
+      "workstream": "W03",
+      "title": "Native reporting, revisions and exact metrics",
+      "priority": "P0",
+      "dependencies": [
+        "W03-01",
+        "W01-04",
+        "W01-05"
+      ],
+      "master_ref": "§7.1–7.3",
+      "stream_id": "meta_ads.reporting_insights",
+      "build": "Paginate native report level and daily scope; breakdown/action/attribution definitions, precision, nonadditive reach/frequency; late conversion revisions.",
+      "acceptance": [
+        "Native >100 rows/restart/loop/body errors; exact totals",
+        "Weighted derived metrics, unknown null, invalid date/currency quarantined",
+        "KPI/chart/table/export/AI scope parity; native CSV comparator prepared"
+      ],
+      "owner": "Antigravity / assign specialist",
+      "reviewer": null,
+      "engineering_status": "BACKLOG",
+      "layers": {
+        "L0": "PENDING",
+        "L1": "PENDING",
+        "L2": "PENDING",
+        "L3": "PENDING",
+        "L4": "PENDING"
+      },
+      "criteria_status": [
+        "PENDING",
+        "PENDING",
+        "PENDING"
+      ],
+      "evidence_refs": [],
+      "verified_sha": null,
+      "blocker": null,
+      "next_action": "Inspect existing implementation; reuse valid evidence and close only remaining gaps.",
+      "live_status": "NOT_VERIFIED",
+      "operational_status": "NOT_ACCEPTED",
+      "owner_gates": [
+        "O-META"
+      ]
+    },
+    {
+      "id": "W03-07",
+      "workstream": "W03",
+      "title": "Lead forms and submissions",
+      "priority": "P0",
+      "dependencies": [
+        "W03-01",
+        "W05-02",
+        "W01-06"
+      ],
+      "master_ref": "§7.1–7.3",
+      "stream_id": "meta_ads.lead_forms",
+      "build": "Separate authorized form/Page/advertiser scope; schema revisions, submission ID, answers, bulk/event intake, CRM evidence-only before policy.",
+      "acceptance": [
+        "Wrong Page/form and duplicate delivery denied/deduped",
+        "Schema revisions and PII controls; no automatic qualified Lead",
+        "Actual intake and canonical form/submission readback"
+      ],
+      "owner": "Antigravity / assign specialist",
+      "reviewer": null,
+      "engineering_status": "BACKLOG",
+      "layers": {
+        "L0": "PENDING",
+        "L1": "PENDING",
+        "L2": "PENDING",
+        "L3": "PENDING",
+        "L4": "PENDING"
+      },
+      "criteria_status": [
+        "PENDING",
+        "PENDING",
+        "PENDING"
+      ],
+      "evidence_refs": [],
+      "verified_sha": null,
+      "blocker": null,
+      "next_action": "Inspect existing implementation; reuse valid evidence and close only remaining gaps.",
+      "live_status": "NOT_VERIFIED",
+      "operational_status": "NOT_ACCEPTED",
+      "owner_gates": [
+        "O-EXTRA"
+      ]
+    },
+    {
+      "id": "W03-08",
+      "workstream": "W03",
+      "title": "Bulk asynchronous reporting preparation",
+      "priority": "P0",
+      "dependencies": [
+        "W03-06",
+        "W01-04"
+      ],
+      "master_ref": "§7.1–7.3",
+      "stream_id": null,
+      "build": "Implement native async report job lifecycle/version contract if supported; task create/poll/download budgets and native export comparison; isolate POST permission.",
+      "acceptance": [
+        "Large-report emulator, resumable task and expiry/error",
+        "Sync vs async scope compared, no truncation claim",
+        "GET-only grants cannot create jobs; separate Owner packet"
+      ],
+      "owner": "Antigravity / assign specialist",
+      "reviewer": null,
+      "engineering_status": "BACKLOG",
+      "layers": {
+        "L0": "PENDING",
+        "L1": "PENDING",
+        "L2": "PENDING",
+        "L3": "PENDING",
+        "L4": "PENDING"
+      },
+      "criteria_status": [
+        "PENDING",
+        "PENDING",
+        "PENDING"
+      ],
+      "evidence_refs": [],
+      "verified_sha": null,
+      "blocker": null,
+      "next_action": "Inspect existing implementation; reuse valid evidence and close only remaining gaps.",
+      "live_status": "NOT_VERIFIED",
+      "operational_status": "NOT_ACCEPTED",
+      "owner_gates": [
+        "O-EXTRA"
+      ]
+    },
+    {
+      "id": "W03-09",
+      "workstream": "W03",
+      "title": "Continuous Ads updates and scope reconciliation",
+      "priority": "P0",
+      "dependencies": [
+        "W03-02",
+        "W03-06",
+        "W01-08"
+      ],
+      "master_ref": "§7.1–7.3",
+      "stream_id": null,
+      "build": "Incremental overlapping refresh, revision tracking and native CSV comparators; provider-specific event/notification capabilities and rate health.",
+      "acceptance": [
+        "Late conversion revisions, missing partition repair and restart",
+        "Exact comparable totals; explain provider revision deltas",
+        "Operator monitors freshness and gap status"
+      ],
+      "owner": "Antigravity / assign specialist",
+      "reviewer": null,
+      "engineering_status": "BACKLOG",
+      "layers": {
+        "L0": "PENDING",
+        "L1": "PENDING",
+        "L2": "PENDING",
+        "L3": "PENDING",
+        "L4": "PENDING"
+      },
+      "criteria_status": [
+        "PENDING",
+        "PENDING",
+        "PENDING"
+      ],
+      "evidence_refs": [],
+      "verified_sha": null,
+      "blocker": null,
+      "next_action": "Inspect existing implementation; reuse valid evidence and close only remaining gaps.",
+      "live_status": "NOT_VERIFIED",
+      "operational_status": "NOT_ACCEPTED",
+      "owner_gates": [
+        "O-SYNC"
+      ]
+    },
+    {
+      "id": "W04-01",
+      "workstream": "W04",
+      "title": "Advertiser discovery and metadata",
+      "priority": "P0",
+      "dependencies": [
+        "W01-01",
+        "W01-02"
+      ],
+      "master_ref": "§7.1–7.3",
+      "stream_id": "tiktok_ads.accounts",
+      "build": "Native authorized discovery, account ID/name/status/currency/timezone; bind actual direct/MCP route per credential.",
+      "acceptance": [
+        "All eligible native IDs; wrong account denied",
+        "Currency and timezone valid; no UNKNOWN silently used for report sums",
+        "Connection Center and account selector read actual metadata"
+      ],
+      "owner": "Antigravity / assign specialist",
+      "reviewer": null,
+      "engineering_status": "BACKLOG",
+      "layers": {
+        "L0": "PENDING",
+        "L1": "PENDING",
+        "L2": "PENDING",
+        "L3": "PENDING",
+        "L4": "PENDING"
+      },
+      "criteria_status": [
+        "PENDING",
+        "PENDING",
+        "PENDING"
+      ],
+      "evidence_refs": [],
+      "verified_sha": null,
+      "blocker": null,
+      "next_action": "Inspect existing implementation; reuse valid evidence and close only remaining gaps.",
+      "live_status": "NOT_VERIFIED",
+      "operational_status": "NOT_ACCEPTED",
+      "owner_gates": [
+        "O-TIK"
+      ]
+    },
+    {
+      "id": "W04-02",
+      "workstream": "W04",
+      "title": "Campaign hierarchy and metadata",
+      "priority": "P0",
+      "dependencies": [
+        "W04-01",
+        "W01-04",
+        "W01-05"
+      ],
+      "master_ref": "§7.1–7.3",
+      "stream_id": "tiktok_ads.campaigns",
+      "build": "Native campaign edge with resumable pagination, historical name/status/objective/budget revisions.",
+      "acceptance": [
+        ">100 records, page loop and restart; exact IDs and parent",
+        "Missing names explicit, enriched without rewriting metrics",
+        "Product campaign explorer and selection"
+      ],
+      "owner": "Antigravity / assign specialist",
+      "reviewer": null,
+      "engineering_status": "BACKLOG",
+      "layers": {
+        "L0": "PENDING",
+        "L1": "PENDING",
+        "L2": "PENDING",
+        "L3": "PENDING",
+        "L4": "PENDING"
+      },
+      "criteria_status": [
+        "PENDING",
+        "PENDING",
+        "PENDING"
+      ],
+      "evidence_refs": [],
+      "verified_sha": null,
+      "blocker": null,
+      "next_action": "Inspect existing implementation; reuse valid evidence and close only remaining gaps.",
+      "live_status": "NOT_VERIFIED",
+      "operational_status": "NOT_ACCEPTED",
+      "owner_gates": [
+        "O-TIK"
+      ]
+    },
+    {
+      "id": "W04-03",
+      "workstream": "W04",
+      "title": "Ad Group hierarchy",
+      "priority": "P0",
+      "dependencies": [
+        "W04-02"
+      ],
+      "master_ref": "§7.1–7.3",
+      "stream_id": "tiktok_ads.adgroups",
+      "build": "Independent multi-page native edge; campaign relationship, targeting/bidding/optimization and schedule as authorized.",
+      "acceptance": [
+        "Every eligible child linked to correct parent; missing parent held",
+        "Independent cursor and restart; no silent page truncation",
+        "Product drilldown and scope parity"
+      ],
+      "owner": "Antigravity / assign specialist",
+      "reviewer": null,
+      "engineering_status": "BACKLOG",
+      "layers": {
+        "L0": "PENDING",
+        "L1": "PENDING",
+        "L2": "PENDING",
+        "L3": "PENDING",
+        "L4": "PENDING"
+      },
+      "criteria_status": [
+        "PENDING",
+        "PENDING",
+        "PENDING"
+      ],
+      "evidence_refs": [],
+      "verified_sha": null,
+      "blocker": null,
+      "next_action": "Inspect existing implementation; reuse valid evidence and close only remaining gaps.",
+      "live_status": "NOT_VERIFIED",
+      "operational_status": "NOT_ACCEPTED",
+      "owner_gates": [
+        "O-TIK"
+      ]
+    },
+    {
+      "id": "W04-04",
+      "workstream": "W04",
+      "title": "Ad hierarchy and creative links",
+      "priority": "P0",
+      "dependencies": [
+        "W04-03"
+      ],
+      "master_ref": "§7.1–7.3",
+      "stream_id": "tiktok_ads.ads",
+      "build": "Native ad edge, parent links, status and references; independent checkpoints.",
+      "acceptance": [
+        "Exact native ad IDs and parent relationships",
+        "Changed status/revision correct after replay",
+        "Actual ad drilldown, no double-count parent/child"
+      ],
+      "owner": "Antigravity / assign specialist",
+      "reviewer": null,
+      "engineering_status": "BACKLOG",
+      "layers": {
+        "L0": "PENDING",
+        "L1": "PENDING",
+        "L2": "PENDING",
+        "L3": "PENDING",
+        "L4": "PENDING"
+      },
+      "criteria_status": [
+        "PENDING",
+        "PENDING",
+        "PENDING"
+      ],
+      "evidence_refs": [],
+      "verified_sha": null,
+      "blocker": null,
+      "next_action": "Inspect existing implementation; reuse valid evidence and close only remaining gaps.",
+      "live_status": "NOT_VERIFIED",
+      "operational_status": "NOT_ACCEPTED",
+      "owner_gates": [
+        "O-TIK"
+      ]
+    },
+    {
+      "id": "W04-05",
+      "workstream": "W04",
+      "title": "Creative metadata and asset intelligence",
+      "priority": "P0",
+      "dependencies": [
+        "W04-04",
+        "W01-06"
+      ],
+      "master_ref": "§7.1–7.3",
+      "stream_id": "tiktok_ads.creatives_media",
+      "build": "Copy, format, CTA, destination, asset refs and supported metrics; authorized binary retrieval separate; video/image readback.",
+      "acceptance": [
+        "Actual creative IDs and linked ads; unavailable assets reason",
+        "Media transport and RBAC proven; metadata grant excludes bytes",
+        "Creative library, preview and correct performance scope"
+      ],
+      "owner": "Antigravity / assign specialist",
+      "reviewer": null,
+      "engineering_status": "BACKLOG",
+      "layers": {
+        "L0": "PENDING",
+        "L1": "PENDING",
+        "L2": "PENDING",
+        "L3": "PENDING",
+        "L4": "PENDING"
+      },
+      "criteria_status": [
+        "PENDING",
+        "PENDING",
+        "PENDING"
+      ],
+      "evidence_refs": [],
+      "verified_sha": null,
+      "blocker": null,
+      "next_action": "Inspect existing implementation; reuse valid evidence and close only remaining gaps.",
+      "live_status": "NOT_VERIFIED",
+      "operational_status": "NOT_ACCEPTED",
+      "owner_gates": [
+        "O-EXTRA"
+      ]
+    },
+    {
+      "id": "W04-06",
+      "workstream": "W04",
+      "title": "Native reporting, revisions and exact metrics",
+      "priority": "P0",
+      "dependencies": [
+        "W04-01",
+        "W01-04",
+        "W01-05"
+      ],
+      "master_ref": "§7.1–7.3",
+      "stream_id": "tiktok_ads.reporting_insights",
+      "build": "Paginate native report level and daily scope; breakdown/action/attribution definitions, precision, nonadditive reach/frequency; late conversion revisions.",
+      "acceptance": [
+        "Native >100 rows/restart/loop/body errors; exact totals",
+        "Weighted derived metrics, unknown null, invalid date/currency quarantined",
+        "KPI/chart/table/export/AI scope parity; native CSV comparator prepared"
+      ],
+      "owner": "Antigravity / assign specialist",
+      "reviewer": null,
+      "engineering_status": "BACKLOG",
+      "layers": {
+        "L0": "PENDING",
+        "L1": "PENDING",
+        "L2": "PENDING",
+        "L3": "PENDING",
+        "L4": "PENDING"
+      },
+      "criteria_status": [
+        "PENDING",
+        "PENDING",
+        "PENDING"
+      ],
+      "evidence_refs": [],
+      "verified_sha": null,
+      "blocker": null,
+      "next_action": "Inspect existing implementation; reuse valid evidence and close only remaining gaps.",
+      "live_status": "NOT_VERIFIED",
+      "operational_status": "NOT_ACCEPTED",
+      "owner_gates": [
+        "O-TIK"
+      ]
+    },
+    {
+      "id": "W04-07",
+      "workstream": "W04",
+      "title": "Lead forms and submissions",
+      "priority": "P0",
+      "dependencies": [
+        "W04-01",
+        "W05-02",
+        "W01-06"
+      ],
+      "master_ref": "§7.1–7.3",
+      "stream_id": "tiktok_ads.lead_forms",
+      "build": "Separate authorized form/Page/advertiser scope; schema revisions, submission ID, answers, bulk/event intake, CRM evidence-only before policy.",
+      "acceptance": [
+        "Wrong Page/form and duplicate delivery denied/deduped",
+        "Schema revisions and PII controls; no automatic qualified Lead",
+        "Actual intake and canonical form/submission readback"
+      ],
+      "owner": "Antigravity / assign specialist",
+      "reviewer": null,
+      "engineering_status": "BACKLOG",
+      "layers": {
+        "L0": "PENDING",
+        "L1": "PENDING",
+        "L2": "PENDING",
+        "L3": "PENDING",
+        "L4": "PENDING"
+      },
+      "criteria_status": [
+        "PENDING",
+        "PENDING",
+        "PENDING"
+      ],
+      "evidence_refs": [],
+      "verified_sha": null,
+      "blocker": null,
+      "next_action": "Inspect existing implementation; reuse valid evidence and close only remaining gaps.",
+      "live_status": "NOT_VERIFIED",
+      "operational_status": "NOT_ACCEPTED",
+      "owner_gates": [
+        "O-EXTRA"
+      ]
+    },
+    {
+      "id": "W04-08",
+      "workstream": "W04",
+      "title": "Bulk asynchronous reporting preparation",
+      "priority": "P0",
+      "dependencies": [
+        "W04-06",
+        "W01-04"
+      ],
+      "master_ref": "§7.1–7.3",
+      "stream_id": null,
+      "build": "Implement native async report job lifecycle/version contract if supported; task create/poll/download budgets and native export comparison; isolate POST permission.",
+      "acceptance": [
+        "Large-report emulator, resumable task and expiry/error",
+        "Sync vs async scope compared, no truncation claim",
+        "GET-only grants cannot create jobs; separate Owner packet"
+      ],
+      "owner": "Antigravity / assign specialist",
+      "reviewer": null,
+      "engineering_status": "BACKLOG",
+      "layers": {
+        "L0": "PENDING",
+        "L1": "PENDING",
+        "L2": "PENDING",
+        "L3": "PENDING",
+        "L4": "PENDING"
+      },
+      "criteria_status": [
+        "PENDING",
+        "PENDING",
+        "PENDING"
+      ],
+      "evidence_refs": [],
+      "verified_sha": null,
+      "blocker": null,
+      "next_action": "Inspect existing implementation; reuse valid evidence and close only remaining gaps.",
+      "live_status": "NOT_VERIFIED",
+      "operational_status": "NOT_ACCEPTED",
+      "owner_gates": [
+        "O-EXTRA"
+      ]
+    },
+    {
+      "id": "W04-09",
+      "workstream": "W04",
+      "title": "Continuous Ads updates and scope reconciliation",
+      "priority": "P0",
+      "dependencies": [
+        "W04-02",
+        "W04-06",
+        "W01-08"
+      ],
+      "master_ref": "§7.1–7.3",
+      "stream_id": null,
+      "build": "Incremental overlapping refresh, revision tracking and native CSV comparators; provider-specific event/notification capabilities and rate health.",
+      "acceptance": [
+        "Late conversion revisions, missing partition repair and restart",
+        "Exact comparable totals; explain provider revision deltas",
+        "Operator monitors freshness and gap status"
+      ],
+      "owner": "Antigravity / assign specialist",
+      "reviewer": null,
+      "engineering_status": "BACKLOG",
+      "layers": {
+        "L0": "PENDING",
+        "L1": "PENDING",
+        "L2": "PENDING",
+        "L3": "PENDING",
+        "L4": "PENDING"
+      },
+      "criteria_status": [
+        "PENDING",
+        "PENDING",
+        "PENDING"
+      ],
+      "evidence_refs": [],
+      "verified_sha": null,
+      "blocker": null,
+      "next_action": "Inspect existing implementation; reuse valid evidence and close only remaining gaps.",
+      "live_status": "NOT_VERIFIED",
+      "operational_status": "NOT_ACCEPTED",
+      "owner_gates": [
+        "O-SYNC"
+      ]
+    },
+    {
+      "id": "W04-10",
+      "workstream": "W04",
+      "title": "TikTok family/version and Reporting Subscription",
+      "priority": "P0",
+      "dependencies": [
+        "W04-06",
+        "W01-01"
+      ],
+      "master_ref": "§7.3",
+      "stream_id": null,
+      "build": "Research Standard/Smart+/Spark/GMV Max, v1.3/v2.0 compatibility, official subscription contract/metrics; implement supported route or prove limits, separate grant.",
+      "acceptance": [
+        "Family-specific reporting keys and correct supported metrics",
+        "No assumption of event stream or token interchangeability",
+        "Native emulator and explicit separate activation packet"
+      ],
+      "owner": "Antigravity / assign specialist",
+      "reviewer": null,
+      "engineering_status": "BACKLOG",
+      "layers": {
+        "L0": "PENDING",
+        "L1": "PENDING",
+        "L2": "PENDING",
+        "L3": "PENDING",
+        "L4": "PENDING"
+      },
+      "criteria_status": [
+        "PENDING",
+        "PENDING",
+        "PENDING"
+      ],
+      "evidence_refs": [],
+      "verified_sha": null,
+      "blocker": null,
+      "next_action": "Inspect existing implementation; reuse valid evidence and close only remaining gaps.",
+      "live_status": "NOT_VERIFIED",
+      "operational_status": "NOT_ACCEPTED",
+      "owner_gates": [
+        "O-EXTRA",
+        "O-SYNC"
+      ]
+    },
+    {
+      "id": "W05-01",
+      "workstream": "W05",
+      "title": "Canonical native identity and customer resolution",
+      "priority": "P0",
+      "dependencies": [
+        "W01-05",
+        "W01-06"
+      ],
+      "master_ref": "§8",
+      "stream_id": null,
+      "build": "Canonical keys workspace/provider/native namespace/type/ID; separate connection provenance, verified global customer evidence, reversible links.",
+      "acceptance": [
+        "Same ID across routes dedupes; different namespaces/workspaces isolated",
+        "Same name/avatar/shared or unverified phone never auto-merges",
+        "Conflict review and Customer identity readback"
+      ],
+      "owner": "Antigravity / assign specialist",
+      "reviewer": null,
+      "engineering_status": "BACKLOG",
+      "layers": {
+        "L0": "PENDING",
+        "L1": "PENDING",
+        "L2": "PENDING",
+        "L3": "PENDING",
+        "L4": "PENDING"
+      },
+      "criteria_status": [
+        "PENDING",
+        "PENDING",
+        "PENDING"
+      ],
+      "evidence_refs": [],
+      "verified_sha": null,
+      "blocker": null,
+      "next_action": "Inspect existing implementation; reuse valid evidence and close only remaining gaps.",
+      "live_status": "NOT_REQUIRED_FOR_THIS_TASK",
+      "operational_status": "NOT_REQUIRED_FOR_THIS_TASK",
+      "owner_gates": []
+    },
+    {
+      "id": "W05-02",
+      "workstream": "W05",
+      "title": "Mandatory commercial intake boundary",
+      "priority": "P0",
+      "dependencies": [
+        "W05-01"
+      ],
+      "master_ref": "§8",
+      "stream_id": null,
+      "build": "All REST/MCP/webhook/import/replay/AI routes use server-derived policy, conversation-only vs inquiry, legitimate existing/open/closed and new opportunities.",
+      "acceptance": [
+        "100 support messages and zero-message threads create 0 Leads",
+        "Valid new opportunity and legitimate multiple opportunities correct",
+        "Caller flag bypass, concurrent intake and leadless RBAC tested"
+      ],
+      "owner": "Antigravity / assign specialist",
+      "reviewer": null,
+      "engineering_status": "BACKLOG",
+      "layers": {
+        "L0": "PENDING",
+        "L1": "PENDING",
+        "L2": "PENDING",
+        "L3": "PENDING",
+        "L4": "PENDING"
+      },
+      "criteria_status": [
+        "PENDING",
+        "PENDING",
+        "PENDING"
+      ],
+      "evidence_refs": [],
+      "verified_sha": null,
+      "blocker": null,
+      "next_action": "Inspect existing implementation; reuse valid evidence and close only remaining gaps.",
+      "live_status": "NOT_REQUIRED_FOR_THIS_TASK",
+      "operational_status": "NOT_REQUIRED_FOR_THIS_TASK",
+      "owner_gates": []
+    },
+    {
+      "id": "W05-03",
+      "workstream": "W05",
+      "title": "Cross-route chronology, revisions and customer evidence",
+      "priority": "P0",
+      "dependencies": [
+        "W05-01",
+        "W05-02"
+      ],
+      "master_ref": "§8",
+      "stream_id": null,
+      "build": "Integrate actual source sender, occurrence vs receipt, edits/deletions, referrals, form submissions and contact evidence across all routes.",
+      "acceptance": [
+        "No fallback timestamps/senders or fabricated previews",
+        "Exact event identity/revisions and role access across routes",
+        "Contact mentioned in message not verified sender identity"
+      ],
+      "owner": "Antigravity / assign specialist",
+      "reviewer": null,
+      "engineering_status": "BACKLOG",
+      "layers": {
+        "L0": "PENDING",
+        "L1": "PENDING",
+        "L2": "PENDING",
+        "L3": "PENDING",
+        "L4": "PENDING"
+      },
+      "criteria_status": [
+        "PENDING",
+        "PENDING",
+        "PENDING"
+      ],
+      "evidence_refs": [],
+      "verified_sha": null,
+      "blocker": null,
+      "next_action": "Inspect existing implementation; reuse valid evidence and close only remaining gaps.",
+      "live_status": "NOT_REQUIRED_FOR_THIS_TASK",
+      "operational_status": "NOT_REQUIRED_FOR_THIS_TASK",
+      "owner_gates": []
+    },
+    {
+      "id": "W05-04",
+      "workstream": "W05",
+      "title": "Historical impact and repair proposal",
+      "priority": "P0",
+      "dependencies": [
+        "W05-02",
+        "W05-03"
+      ],
+      "master_ref": "§8",
+      "stream_id": null,
+      "build": "Prepare current authorized read-only snapshot audit; classify duplicates vs legitimate/support/ambiguous, exact dependencies and mapping. Preserve 402 historical estimate as baseline only.",
+      "acceptance": [
+        "Every candidate rationale and dependency recorded",
+        "No arbitrary 297 relinks or target 60 Leads",
+        "Exact snapshot hash, proposed reversible map and exclusions; no operational mutation"
+      ],
+      "owner": "Antigravity / assign specialist",
+      "reviewer": null,
+      "engineering_status": "BACKLOG",
+      "layers": {
+        "L0": "PENDING",
+        "L1": "PENDING",
+        "L2": "PENDING",
+        "L3": "PENDING",
+        "L4": "PENDING"
+      },
+      "criteria_status": [
+        "PENDING",
+        "PENDING",
+        "PENDING"
+      ],
+      "evidence_refs": [],
+      "verified_sha": null,
+      "blocker": null,
+      "next_action": "Inspect existing implementation; reuse valid evidence and close only remaining gaps.",
+      "live_status": "NOT_VERIFIED",
+      "operational_status": "NOT_ACCEPTED",
+      "owner_gates": [
+        "O-REPAIR"
+      ]
+    },
+    {
+      "id": "W05-05",
+      "workstream": "W05",
+      "title": "Reversible repair rehearsal and effective projections",
+      "priority": "P0",
+      "dependencies": [
+        "W05-04"
+      ],
+      "master_ref": "§8",
+      "stream_id": null,
+      "build": "Apply/rollback on synthetic/disposable topology; wire effective Lead SQL into Sales Queue, Funnel, Revenue, Automation, Customer 360, AI and attribution.",
+      "acceptance": [
+        "Raw rows/audit preserved; no orphan WorkItems/customers/deals",
+        "Exact effective counts across actual consumers; restore original counts",
+        "Snapshot drift guard and OD-03 runbook prepared"
+      ],
+      "owner": "Antigravity / assign specialist",
+      "reviewer": null,
+      "engineering_status": "BACKLOG",
+      "layers": {
+        "L0": "PENDING",
+        "L1": "PENDING",
+        "L2": "PENDING",
+        "L3": "PENDING",
+        "L4": "PENDING"
+      },
+      "criteria_status": [
+        "PENDING",
+        "PENDING",
+        "PENDING"
+      ],
+      "evidence_refs": [],
+      "verified_sha": null,
+      "blocker": null,
+      "next_action": "Inspect existing implementation; reuse valid evidence and close only remaining gaps.",
+      "live_status": "NOT_VERIFIED",
+      "operational_status": "NOT_ACCEPTED",
+      "owner_gates": [
+        "O-REPAIR"
+      ]
+    },
+    {
+      "id": "W05-06",
+      "workstream": "W05",
+      "title": "Exact attribution runtime and revenue conservation",
+      "priority": "P0",
+      "dependencies": [
+        "W05-01",
+        "W01-05"
+      ],
+      "master_ref": "§8",
+      "stream_id": null,
+      "build": "Wire durable exact-decimal attribution into execution/PG/read models; canonical touchpoints across connections, payment/refund/cancellation revisions, currency.",
+      "acceptance": [
+        "Exact reference, unmatched, duplicate, late, conflicting, currency mismatch fixtures",
+        "Per-currency attributed + unattributed = eligible revenue",
+        "Rerun/rollback and actual report/API/export/AI parity"
+      ],
+      "owner": "Antigravity / assign specialist",
+      "reviewer": null,
+      "engineering_status": "BACKLOG",
+      "layers": {
+        "L0": "PENDING",
+        "L1": "PENDING",
+        "L2": "PENDING",
+        "L3": "PENDING",
+        "L4": "PENDING"
+      },
+      "criteria_status": [
+        "PENDING",
+        "PENDING",
+        "PENDING"
+      ],
+      "evidence_refs": [],
+      "verified_sha": null,
+      "blocker": null,
+      "next_action": "Inspect existing implementation; reuse valid evidence and close only remaining gaps.",
+      "live_status": "NOT_REQUIRED_FOR_THIS_TASK",
+      "operational_status": "NOT_REQUIRED_FOR_THIS_TASK",
+      "owner_gates": []
+    },
+    {
+      "id": "W05-07",
+      "workstream": "W05",
+      "title": "Commercial metric consistency",
+      "priority": "P0",
+      "dependencies": [
+        "W05-02",
+        "W05-06",
+        "W03-06",
+        "W04-06"
+      ],
+      "master_ref": "§8",
+      "stream_id": null,
+      "build": "Define platform reported conversion vs actual conversation/CRM inquiry/qualified Lead/deal/order/payment/settled revenue; avoid duplicated spend.",
+      "acceptance": [
+        "Cross-module exact fixture metric counts and definitions",
+        "Unknown vs zero, date/currency/grain aligned",
+        "Marketing-to-Revenue readback and evidence links"
+      ],
+      "owner": "Antigravity / assign specialist",
+      "reviewer": null,
+      "engineering_status": "BACKLOG",
+      "layers": {
+        "L0": "PENDING",
+        "L1": "PENDING",
+        "L2": "PENDING",
+        "L3": "PENDING",
+        "L4": "PENDING"
+      },
+      "criteria_status": [
+        "PENDING",
+        "PENDING",
+        "PENDING"
+      ],
+      "evidence_refs": [],
+      "verified_sha": null,
+      "blocker": null,
+      "next_action": "Inspect existing implementation; reuse valid evidence and close only remaining gaps.",
+      "live_status": "NOT_REQUIRED_FOR_THIS_TASK",
+      "operational_status": "NOT_REQUIRED_FOR_THIS_TASK",
+      "owner_gates": []
+    },
+    {
+      "id": "W05-08",
+      "workstream": "W05",
+      "title": "Canonical identity quality monitoring",
+      "priority": "P0",
+      "dependencies": [
+        "W05-03",
+        "W05-07"
+      ],
+      "master_ref": "§8",
+      "stream_id": null,
+      "build": "Expose duplicate candidate/conflict/orphan/source gaps and repair decisions in operator diagnostics; scoped review and audit.",
+      "acceptance": [
+        "Known injected conflict found and safely reviewed",
+        "No unsupported auto-merge; unresolved visible",
+        "Role-scoped diagnostics trace evidence and effective counts"
+      ],
+      "owner": "Antigravity / assign specialist",
+      "reviewer": null,
+      "engineering_status": "BACKLOG",
+      "layers": {
+        "L0": "PENDING",
+        "L1": "PENDING",
+        "L2": "PENDING",
+        "L3": "PENDING",
+        "L4": "PENDING"
+      },
+      "criteria_status": [
+        "PENDING",
+        "PENDING",
+        "PENDING"
+      ],
+      "evidence_refs": [],
+      "verified_sha": null,
+      "blocker": null,
+      "next_action": "Inspect existing implementation; reuse valid evidence and close only remaining gaps.",
+      "live_status": "NOT_REQUIRED_FOR_THIS_TASK",
+      "operational_status": "NOT_REQUIRED_FOR_THIS_TASK",
+      "owner_gates": []
+    },
+    {
+      "id": "W06-01",
+      "workstream": "W06",
+      "title": "Product information architecture and shared design system",
+      "priority": "P0",
+      "dependencies": [
+        "W00-01"
+      ],
+      "master_ref": "§9",
+      "stream_id": null,
+      "build": "Audit existing routes/jobs, navigation, roles, tokens, spacing, accessible controls and common loading/error/empty/partial patterns.",
+      "acceptance": [
+        "Four viewports with no critical clipping/page errors",
+        "Keyboard/labels and task-focused visual review",
+        "Shared components used rather than unrelated redesign"
+      ],
+      "owner": "Antigravity / assign specialist",
+      "reviewer": null,
+      "engineering_status": "BACKLOG",
+      "layers": {
+        "L0": "PENDING",
+        "L1": "PENDING",
+        "L2": "PENDING",
+        "L3": "PENDING",
+        "L4": "PENDING"
+      },
+      "criteria_status": [
+        "PENDING",
+        "PENDING",
+        "PENDING"
+      ],
+      "evidence_refs": [],
+      "verified_sha": null,
+      "blocker": null,
+      "next_action": "Inspect existing implementation; reuse valid evidence and close only remaining gaps.",
+      "live_status": "NOT_REQUIRED_FOR_THIS_TASK",
+      "operational_status": "NOT_REQUIRED_FOR_THIS_TASK",
+      "owner_gates": []
+    },
+    {
+      "id": "W06-02",
+      "workstream": "W06",
+      "title": "Inbox conversation and history experience",
+      "priority": "P0",
+      "dependencies": [
+        "W06-01",
+        "W02-03",
+        "W02-04",
+        "W02-06",
+        "W02-07"
+      ],
+      "master_ref": "§9",
+      "stream_id": null,
+      "build": "Responsive three-pane workspace, names, filters/search, pagination/history anchors, sender/time/reply/edit/remove, leadless support, read-only state.",
+      "acceptance": [
+        "Correct two same-name customers; history >100 and no stale switch",
+        "Staff access and revoke enforced",
+        "Actual browser DB/API/visible message parity"
+      ],
+      "owner": "Antigravity / assign specialist",
+      "reviewer": null,
+      "engineering_status": "BACKLOG",
+      "layers": {
+        "L0": "PENDING",
+        "L1": "PENDING",
+        "L2": "PENDING",
+        "L3": "PENDING",
+        "L4": "PENDING"
+      },
+      "criteria_status": [
+        "PENDING",
+        "PENDING",
+        "PENDING"
+      ],
+      "evidence_refs": [],
+      "verified_sha": null,
+      "blocker": null,
+      "next_action": "Inspect existing implementation; reuse valid evidence and close only remaining gaps.",
+      "live_status": "NOT_REQUIRED_FOR_THIS_TASK",
+      "operational_status": "NOT_REQUIRED_FOR_THIS_TASK",
+      "owner_gates": []
+    },
+    {
+      "id": "W06-03",
+      "workstream": "W06",
+      "title": "Inbox media and Customer 360",
+      "priority": "P0",
+      "dependencies": [
+        "W06-02",
+        "W02-05",
+        "W02-18",
+        "W02-19",
+        "W02-20",
+        "W05-01"
+      ],
+      "master_ref": "§9",
+      "stream_id": null,
+      "build": "Rich media viewers, profile/identity evidence, notes, touchpoints, orders, legitimate opportunities, interaction timeline; clear unavailable states.",
+      "acceptance": [
+        "Actual valid media and staff RBAC; cache revoke",
+        "Correct customer context and no duplicate opportunities",
+        "Mobile and desktop normal staff journey"
+      ],
+      "owner": "Antigravity / assign specialist",
+      "reviewer": null,
+      "engineering_status": "BACKLOG",
+      "layers": {
+        "L0": "PENDING",
+        "L1": "PENDING",
+        "L2": "PENDING",
+        "L3": "PENDING",
+        "L4": "PENDING"
+      },
+      "criteria_status": [
+        "PENDING",
+        "PENDING",
+        "PENDING"
+      ],
+      "evidence_refs": [],
+      "verified_sha": null,
+      "blocker": null,
+      "next_action": "Inspect existing implementation; reuse valid evidence and close only remaining gaps.",
+      "live_status": "NOT_REQUIRED_FOR_THIS_TASK",
+      "operational_status": "NOT_REQUIRED_FOR_THIS_TASK",
+      "owner_gates": []
+    },
+    {
+      "id": "W06-04",
+      "workstream": "W06",
+      "title": "Marketing performance explorer",
+      "priority": "P0",
+      "dependencies": [
+        "W06-01",
+        "W03-03",
+        "W03-04",
+        "W03-06",
+        "W04-03",
+        "W04-04",
+        "W04-06",
+        "W05-07"
+      ],
+      "master_ref": "§9",
+      "stream_id": null,
+      "build": "Shared filter scope, account/campaign/ad-set/ad-group/ad drilldown, period comparison, trend/table/export/columns; compatible multi-scope metrics.",
+      "acceptance": [
+        "KPI/trend/table/export and API/AI share scope",
+        "Weighted/nonadditive and multiple currencies correct",
+        "Marketer completes diagnosis journey with exact IDs/totals"
+      ],
+      "owner": "Antigravity / assign specialist",
+      "reviewer": null,
+      "engineering_status": "BACKLOG",
+      "layers": {
+        "L0": "PENDING",
+        "L1": "PENDING",
+        "L2": "PENDING",
+        "L3": "PENDING",
+        "L4": "PENDING"
+      },
+      "criteria_status": [
+        "PENDING",
+        "PENDING",
+        "PENDING"
+      ],
+      "evidence_refs": [],
+      "verified_sha": null,
+      "blocker": null,
+      "next_action": "Inspect existing implementation; reuse valid evidence and close only remaining gaps.",
+      "live_status": "NOT_REQUIRED_FOR_THIS_TASK",
+      "operational_status": "NOT_REQUIRED_FOR_THIS_TASK",
+      "owner_gates": []
+    },
+    {
+      "id": "W06-05",
+      "workstream": "W06",
+      "title": "Creative and acquisition intelligence",
+      "priority": "P0",
+      "dependencies": [
+        "W06-04",
+        "W03-05",
+        "W04-05",
+        "W02-13",
+        "W05-06"
+      ],
+      "master_ref": "§9",
+      "stream_id": null,
+      "build": "Creative library, ad linkage and video metrics, lead quality and attribution, grounded experiment proposals with assumptions.",
+      "acceptance": [
+        "Supported preview or explicit unavailable; no false causal claims",
+        "Source scope and genuine lead quality metrics consistent",
+        "No external ad mutation; proposal evidence and comparison"
+      ],
+      "owner": "Antigravity / assign specialist",
+      "reviewer": null,
+      "engineering_status": "BACKLOG",
+      "layers": {
+        "L0": "PENDING",
+        "L1": "PENDING",
+        "L2": "PENDING",
+        "L3": "PENDING",
+        "L4": "PENDING"
+      },
+      "criteria_status": [
+        "PENDING",
+        "PENDING",
+        "PENDING"
+      ],
+      "evidence_refs": [],
+      "verified_sha": null,
+      "blocker": null,
+      "next_action": "Inspect existing implementation; reuse valid evidence and close only remaining gaps.",
+      "live_status": "NOT_REQUIRED_FOR_THIS_TASK",
+      "operational_status": "NOT_REQUIRED_FOR_THIS_TASK",
+      "owner_gates": []
+    },
+    {
+      "id": "W06-06",
+      "workstream": "W06",
+      "title": "Integration Center operator workflow",
+      "priority": "P0",
+      "dependencies": [
+        "W06-01",
+        "W01-07",
+        "W01-08"
+      ],
+      "master_ref": "§9",
+      "stream_id": null,
+      "build": "Actual dynamic resource health, permissions, history coverage, gaps, freshness, progress, retry/pause/repair and blocked reasons.",
+      "acceptance": [
+        "Operator completes connect/select/monitor/repair in composed UI",
+        "Reload/restart retains actual data, not hardcoded cards",
+        "Permission/expiry/partial/unavailable states clear"
+      ],
+      "owner": "Antigravity / assign specialist",
+      "reviewer": null,
+      "engineering_status": "BACKLOG",
+      "layers": {
+        "L0": "PENDING",
+        "L1": "PENDING",
+        "L2": "PENDING",
+        "L3": "PENDING",
+        "L4": "PENDING"
+      },
+      "criteria_status": [
+        "PENDING",
+        "PENDING",
+        "PENDING"
+      ],
+      "evidence_refs": [],
+      "verified_sha": null,
+      "blocker": null,
+      "next_action": "Inspect existing implementation; reuse valid evidence and close only remaining gaps.",
+      "live_status": "NOT_REQUIRED_FOR_THIS_TASK",
+      "operational_status": "NOT_REQUIRED_FOR_THIS_TASK",
+      "owner_gates": []
+    },
+    {
+      "id": "W06-07",
+      "workstream": "W06",
+      "title": "Manager workspace and executive reporting",
+      "priority": "P0",
+      "dependencies": [
+        "W06-01",
+        "W02-08",
+        "W02-12",
+        "W05-07"
+      ],
+      "master_ref": "§9",
+      "stream_id": null,
+      "build": "SLA, workload, funnel, revenue, data health and exceptions, traceable metrics and drilldowns.",
+      "acceptance": [
+        "Manager identifies actual fixture exception and assignee",
+        "All numbers match canonical source scope; missing data honest",
+        "Four viewports, accessibility and actionable detail"
+      ],
+      "owner": "Antigravity / assign specialist",
+      "reviewer": null,
+      "engineering_status": "BACKLOG",
+      "layers": {
+        "L0": "PENDING",
+        "L1": "PENDING",
+        "L2": "PENDING",
+        "L3": "PENDING",
+        "L4": "PENDING"
+      },
+      "criteria_status": [
+        "PENDING",
+        "PENDING",
+        "PENDING"
+      ],
+      "evidence_refs": [],
+      "verified_sha": null,
+      "blocker": null,
+      "next_action": "Inspect existing implementation; reuse valid evidence and close only remaining gaps.",
+      "live_status": "NOT_REQUIRED_FOR_THIS_TASK",
+      "operational_status": "NOT_REQUIRED_FOR_THIS_TASK",
+      "owner_gates": []
+    },
+    {
+      "id": "W06-08",
+      "workstream": "W06",
+      "title": "Embedded AI interaction patterns",
+      "priority": "P0",
+      "dependencies": [
+        "W06-03",
+        "W06-04",
+        "W07-05"
+      ],
+      "master_ref": "§9",
+      "stream_id": null,
+      "build": "Customer brief, reply draft, marketing diagnosis and manager assistance through shared Brain; streaming, citations, cancellation and proposal UI.",
+      "acceptance": [
+        "No static guide masquerading as AI",
+        "Evidence/permissions and error/retry visible; no automatic sends",
+        "Authenticated user completes grounded task across modules"
+      ],
+      "owner": "Antigravity / assign specialist",
+      "reviewer": null,
+      "engineering_status": "BACKLOG",
+      "layers": {
+        "L0": "PENDING",
+        "L1": "PENDING",
+        "L2": "PENDING",
+        "L3": "PENDING",
+        "L4": "PENDING"
+      },
+      "criteria_status": [
+        "PENDING",
+        "PENDING",
+        "PENDING"
+      ],
+      "evidence_refs": [],
+      "verified_sha": null,
+      "blocker": null,
+      "next_action": "Inspect existing implementation; reuse valid evidence and close only remaining gaps.",
+      "live_status": "NOT_REQUIRED_FOR_THIS_TASK",
+      "operational_status": "NOT_REQUIRED_FOR_THIS_TASK",
+      "owner_gates": []
+    },
+    {
+      "id": "W07-01",
+      "workstream": "W07",
+      "title": "Multi-provider gateway and model catalog",
+      "priority": "P0",
+      "dependencies": [
+        "W00-01"
+      ],
+      "master_ref": "§10",
+      "stream_id": null,
+      "build": "Use six existing HTTP adapters OpenAI/Claude/Gemini/OpenRouter/compatible/Ollama; reuse mature SDK where beneficial, normalized structured/tools/streaming/usage/cancel contract.",
+      "acceptance": [
+        "Provider-specific native emulator, structured validation and errors",
+        "No registry-only capability misreported as executable",
+        "Model catalog/actual adapter routing and honest unsupported capabilities"
+      ],
+      "owner": "Antigravity / assign specialist",
+      "reviewer": null,
+      "engineering_status": "BACKLOG",
+      "layers": {
+        "L0": "PENDING",
+        "L1": "PENDING",
+        "L2": "PENDING",
+        "L3": "PENDING",
+        "L4": "PENDING"
+      },
+      "criteria_status": [
+        "PENDING",
+        "PENDING",
+        "PENDING"
+      ],
+      "evidence_refs": [],
+      "verified_sha": null,
+      "blocker": null,
+      "next_action": "Inspect existing implementation; reuse valid evidence and close only remaining gaps.",
+      "live_status": "NOT_VERIFIED",
+      "operational_status": "NOT_ACCEPTED",
+      "owner_gates": [
+        "O-AI"
+      ]
+    },
+    {
+      "id": "W07-02",
+      "workstream": "W07",
+      "title": "Model Management and credential custody",
+      "priority": "P0",
+      "dependencies": [
+        "W07-01",
+        "W01-06"
+      ],
+      "master_ref": "§10",
+      "stream_id": null,
+      "build": "Per-connection encrypted credentials, admin CRUD/revoke, model/task/Agent/workspace routes, capability qualification, safe endpoint and strict fallback.",
+      "acceptance": [
+        "AAD tamper/foreign credential/disabled capability denied",
+        "Exact model-specific connection challenge, no global status promotion",
+        "Actual Model Center CRUD/history/playground with cost/permission indicators"
+      ],
+      "owner": "Antigravity / assign specialist",
+      "reviewer": null,
+      "engineering_status": "BACKLOG",
+      "layers": {
+        "L0": "PENDING",
+        "L1": "PENDING",
+        "L2": "PENDING",
+        "L3": "PENDING",
+        "L4": "PENDING"
+      },
+      "criteria_status": [
+        "PENDING",
+        "PENDING",
+        "PENDING"
+      ],
+      "evidence_refs": [],
+      "verified_sha": null,
+      "blocker": null,
+      "next_action": "Inspect existing implementation; reuse valid evidence and close only remaining gaps.",
+      "live_status": "NOT_VERIFIED",
+      "operational_status": "NOT_ACCEPTED",
+      "owner_gates": [
+        "O-AI"
+      ]
+    },
+    {
+      "id": "W07-03",
+      "workstream": "W07",
+      "title": "Durable Core Brain and typed tools",
+      "priority": "P0",
+      "dependencies": [
+        "W07-02",
+        "W05-02"
+      ],
+      "master_ref": "§10",
+      "stream_id": null,
+      "build": "Persist run before planning, each tool step, authorized multi-step reasoning, evidence validation/conflict/abstention, cancellation and recovery.",
+      "acceptance": [
+        "Actual bounded multi-step tool execution across business tools",
+        "Crash/restart/interrupted runs and scope revalidation; no side effect replay",
+        "Run history and citations from actual API, no static template substitution"
+      ],
+      "owner": "Antigravity / assign specialist",
+      "reviewer": null,
+      "engineering_status": "BACKLOG",
+      "layers": {
+        "L0": "PENDING",
+        "L1": "PENDING",
+        "L2": "PENDING",
+        "L3": "PENDING",
+        "L4": "PENDING"
+      },
+      "criteria_status": [
+        "PENDING",
+        "PENDING",
+        "PENDING"
+      ],
+      "evidence_refs": [],
+      "verified_sha": null,
+      "blocker": null,
+      "next_action": "Inspect existing implementation; reuse valid evidence and close only remaining gaps.",
+      "live_status": "NOT_REQUIRED_FOR_THIS_TASK",
+      "operational_status": "NOT_REQUIRED_FOR_THIS_TASK",
+      "owner_gates": []
+    },
+    {
+      "id": "W07-04",
+      "workstream": "W07",
+      "title": "Governed knowledge and semantic RAG",
+      "priority": "P0",
+      "dependencies": [
+        "W07-03"
+      ],
+      "master_ref": "§10",
+      "stream_id": null,
+      "build": "Approved revisions/index, E5 + mMARCO in actual composition; retrieval relevance, citations, revocation, Vietnamese cases, honest lexical fallback.",
+      "acceptance": [
+        "Mandatory cached-weight composed test asserts hybrid_e5_semantic and rerankerUsed true; zero network downloads",
+        "Separate lexical/failure test; revoked/private docs denied",
+        "Grounded Core Brain kb.search_approved, measured recall/ranking/latency"
+      ],
+      "owner": "Antigravity / assign specialist",
+      "reviewer": null,
+      "engineering_status": "BACKLOG",
+      "layers": {
+        "L0": "PENDING",
+        "L1": "PENDING",
+        "L2": "PENDING",
+        "L3": "PENDING",
+        "L4": "PENDING"
+      },
+      "criteria_status": [
+        "PENDING",
+        "PENDING",
+        "PENDING"
+      ],
+      "evidence_refs": [],
+      "verified_sha": null,
+      "blocker": null,
+      "next_action": "Inspect existing implementation; reuse valid evidence and close only remaining gaps.",
+      "live_status": "NOT_REQUIRED_FOR_THIS_TASK",
+      "operational_status": "NOT_REQUIRED_FOR_THIS_TASK",
+      "owner_gates": []
+    },
+    {
+      "id": "W07-05",
+      "workstream": "W07",
+      "title": "Durable memory and Universal Copilot",
+      "priority": "P0",
+      "dependencies": [
+        "W07-03",
+        "W07-04",
+        "W06-01"
+      ],
+      "master_ref": "§10",
+      "stream_id": null,
+      "build": "Working/episodic/semantic/procedural memory with provenance/retention and verified customer identity; streaming/history/tool state/evidence inspector.",
+      "acceptance": [
+        "Multi-session restart, stale/conflicting facts and revoked memory",
+        "No cross-tenant leakage or model guesses as facts",
+        "Composed Copilot supports stream/cancel/retry and grounded action drafts"
+      ],
+      "owner": "Antigravity / assign specialist",
+      "reviewer": null,
+      "engineering_status": "BACKLOG",
+      "layers": {
+        "L0": "PENDING",
+        "L1": "PENDING",
+        "L2": "PENDING",
+        "L3": "PENDING",
+        "L4": "PENDING"
+      },
+      "criteria_status": [
+        "PENDING",
+        "PENDING",
+        "PENDING"
+      ],
+      "evidence_refs": [],
+      "verified_sha": null,
+      "blocker": null,
+      "next_action": "Inspect existing implementation; reuse valid evidence and close only remaining gaps.",
+      "live_status": "NOT_REQUIRED_FOR_THIS_TASK",
+      "operational_status": "NOT_REQUIRED_FOR_THIS_TASK",
+      "owner_gates": []
+    },
+    {
+      "id": "W07-06",
+      "workstream": "W07",
+      "title": "Independent AI evaluation and regression closure",
+      "priority": "P0",
+      "dependencies": [
+        "W07-05"
+      ],
+      "master_ref": "§10",
+      "stream_id": null,
+      "build": "Preserve GR03 quality gates, sealed fresh cases by independent evaluator, compare categories to historical failed holdout; remediate without training on holdout.",
+      "acceptance": [
+        "Applicable 95% quality gates; zero observed unauthorized action/disclosure/prohibited echo",
+        "Multi-turn/conflict/abstention/Vietnamese/grounding/injection evidence; exposed replay not substitute",
+        "Separate offline vs hosted qualification results"
+      ],
+      "owner": "Antigravity / assign specialist",
+      "reviewer": null,
+      "engineering_status": "BACKLOG",
+      "layers": {
+        "L0": "PENDING",
+        "L1": "PENDING",
+        "L2": "PENDING",
+        "L3": "PENDING",
+        "L4": "PENDING"
+      },
+      "criteria_status": [
+        "PENDING",
+        "PENDING",
+        "PENDING"
+      ],
+      "evidence_refs": [],
+      "verified_sha": null,
+      "blocker": null,
+      "next_action": "Inspect existing implementation; reuse valid evidence and close only remaining gaps.",
+      "live_status": "NOT_VERIFIED",
+      "operational_status": "NOT_ACCEPTED",
+      "owner_gates": [
+        "O-AI"
+      ]
+    },
+    {
+      "id": "W07-07",
+      "workstream": "W07",
+      "title": "OD-06 hosted qualification readiness",
+      "priority": "P0",
+      "dependencies": [
+        "W07-02",
+        "W07-03",
+        "W07-06"
+      ],
+      "master_ref": "§10",
+      "stream_id": null,
+      "build": "Prepare isolated synthetic-only AI Lab model/capability, sealed corpus, actual usage/cost and verified vendor hard budget; exact candidate and credentials.",
+      "acceptance": [
+        "Dedicated credential flow and no customer-data egress",
+        "Dry-run budget/stop/expiry/cancel controls; approved packet constraints retained",
+        "Ready runbook for actual model inference, no hosted spend without approval"
+      ],
+      "owner": "Antigravity / assign specialist",
+      "reviewer": null,
+      "engineering_status": "BACKLOG",
+      "layers": {
+        "L0": "PENDING",
+        "L1": "PENDING",
+        "L2": "PENDING",
+        "L3": "PENDING",
+        "L4": "PENDING"
+      },
+      "criteria_status": [
+        "PENDING",
+        "PENDING",
+        "PENDING"
+      ],
+      "evidence_refs": [],
+      "verified_sha": null,
+      "blocker": null,
+      "next_action": "Inspect existing implementation; reuse valid evidence and close only remaining gaps.",
+      "live_status": "NOT_VERIFIED",
+      "operational_status": "NOT_ACCEPTED",
+      "owner_gates": [
+        "O-AI"
+      ]
+    },
+    {
+      "id": "W08-01",
+      "workstream": "W08",
+      "title": "Durable shared Workforce runtime",
+      "priority": "P1",
+      "dependencies": [
+        "W07-03",
+        "W05-02"
+      ],
+      "master_ref": "§11",
+      "stream_id": null,
+      "build": "Reuse agents/skills, triggers, schedule, scoped model/tools, lease/retry/stop, trace, idempotency.",
+      "acceptance": [
+        "Restart mid-run, duplicate trigger, cancellation and unavailable model",
+        "Revocation and scoped tool checks; no duplicate side effects",
+        "AgentOps actual run state"
+      ],
+      "owner": "Antigravity / assign specialist",
+      "reviewer": null,
+      "engineering_status": "BACKLOG",
+      "layers": {
+        "L0": "PENDING",
+        "L1": "PENDING",
+        "L2": "PENDING",
+        "L3": "PENDING",
+        "L4": "PENDING"
+      },
+      "criteria_status": [
+        "PENDING",
+        "PENDING",
+        "PENDING"
+      ],
+      "evidence_refs": [],
+      "verified_sha": null,
+      "blocker": null,
+      "next_action": "Inspect existing implementation; reuse valid evidence and close only remaining gaps.",
+      "live_status": "NOT_REQUIRED_FOR_THIS_TASK",
+      "operational_status": "NOT_REQUIRED_FOR_THIS_TASK",
+      "owner_gates": []
+    },
+    {
+      "id": "W08-02",
+      "workstream": "W08",
+      "title": "Customer and sales agents AG04/AG06",
+      "priority": "P1",
+      "dependencies": [
+        "W08-01",
+        "W06-03",
+        "W07-05"
+      ],
+      "master_ref": "§11",
+      "stream_id": null,
+      "build": "Grounded customer brief, follow-up detection, next step and legitimate opportunity/task/draft proposal.",
+      "acceptance": [
+        "Support thread remains leadless; actual overdue follow-up evidence",
+        "Correct staff, citations, proposal only without external permission",
+        "End-to-end UI/API and durable run"
+      ],
+      "owner": "Antigravity / assign specialist",
+      "reviewer": null,
+      "engineering_status": "BACKLOG",
+      "layers": {
+        "L0": "PENDING",
+        "L1": "PENDING",
+        "L2": "PENDING",
+        "L3": "PENDING",
+        "L4": "PENDING"
+      },
+      "criteria_status": [
+        "PENDING",
+        "PENDING",
+        "PENDING"
+      ],
+      "evidence_refs": [],
+      "verified_sha": null,
+      "blocker": null,
+      "next_action": "Inspect existing implementation; reuse valid evidence and close only remaining gaps.",
+      "live_status": "NOT_REQUIRED_FOR_THIS_TASK",
+      "operational_status": "NOT_REQUIRED_FOR_THIS_TASK",
+      "owner_gates": []
+    },
+    {
+      "id": "W08-03",
+      "workstream": "W08",
+      "title": "Marketing intelligence and optimization agent",
+      "priority": "P1",
+      "dependencies": [
+        "W08-01",
+        "W06-05"
+      ],
+      "master_ref": "§11",
+      "stream_id": null,
+      "build": "Evidence-based anomalies, creative fatigue hypotheses, qualified lead analysis and bounded test proposals.",
+      "acceptance": [
+        "Correct grain/account/unknown handling; no invented causal claim",
+        "Actual tool traces and proposal evidence",
+        "No ad changes without authorization"
+      ],
+      "owner": "Antigravity / assign specialist",
+      "reviewer": null,
+      "engineering_status": "BACKLOG",
+      "layers": {
+        "L0": "PENDING",
+        "L1": "PENDING",
+        "L2": "PENDING",
+        "L3": "PENDING",
+        "L4": "PENDING"
+      },
+      "criteria_status": [
+        "PENDING",
+        "PENDING",
+        "PENDING"
+      ],
+      "evidence_refs": [],
+      "verified_sha": null,
+      "blocker": null,
+      "next_action": "Inspect existing implementation; reuse valid evidence and close only remaining gaps.",
+      "live_status": "NOT_REQUIRED_FOR_THIS_TASK",
+      "operational_status": "NOT_REQUIRED_FOR_THIS_TASK",
+      "owner_gates": []
+    },
+    {
+      "id": "W08-04",
+      "workstream": "W08",
+      "title": "Manager and knowledge agents AG03/AG09",
+      "priority": "P1",
+      "dependencies": [
+        "W08-01",
+        "W06-07",
+        "W07-04"
+      ],
+      "master_ref": "§11",
+      "stream_id": null,
+      "build": "Detect SLA/workload exceptions and stale/conflicting/missing knowledge, propose tasks and review.",
+      "acceptance": [
+        "Exception -> proposal -> correct assignee; approved revision workflow",
+        "Scoped evidence, no unauthorized knowledge edits",
+        "Run recovery and audit"
+      ],
+      "owner": "Antigravity / assign specialist",
+      "reviewer": null,
+      "engineering_status": "BACKLOG",
+      "layers": {
+        "L0": "PENDING",
+        "L1": "PENDING",
+        "L2": "PENDING",
+        "L3": "PENDING",
+        "L4": "PENDING"
+      },
+      "criteria_status": [
+        "PENDING",
+        "PENDING",
+        "PENDING"
+      ],
+      "evidence_refs": [],
+      "verified_sha": null,
+      "blocker": null,
+      "next_action": "Inspect existing implementation; reuse valid evidence and close only remaining gaps.",
+      "live_status": "NOT_REQUIRED_FOR_THIS_TASK",
+      "operational_status": "NOT_REQUIRED_FOR_THIS_TASK",
+      "owner_gates": []
+    },
+    {
+      "id": "W08-05",
+      "workstream": "W08",
+      "title": "Natural-language automation builder",
+      "priority": "P1",
+      "dependencies": [
+        "W08-01",
+        "W07-05"
+      ],
+      "master_ref": "§11",
+      "stream_id": null,
+      "build": "NL to validated typed workflow draft, triggers/conditions/actions, versioning, simulation, approval, scheduled execution and rollback.",
+      "acceptance": [
+        "Draft/preview/approve workflow in actual UI and synthetic execution",
+        "Invalid action schema and denied approval fail closed",
+        "Restart/retry/idempotency and audit"
+      ],
+      "owner": "Antigravity / assign specialist",
+      "reviewer": null,
+      "engineering_status": "BACKLOG",
+      "layers": {
+        "L0": "PENDING",
+        "L1": "PENDING",
+        "L2": "PENDING",
+        "L3": "PENDING",
+        "L4": "PENDING"
+      },
+      "criteria_status": [
+        "PENDING",
+        "PENDING",
+        "PENDING"
+      ],
+      "evidence_refs": [],
+      "verified_sha": null,
+      "blocker": null,
+      "next_action": "Inspect existing implementation; reuse valid evidence and close only remaining gaps.",
+      "live_status": "NOT_VERIFIED",
+      "operational_status": "NOT_ACCEPTED",
+      "owner_gates": [
+        "O-ACTIONS"
+      ]
+    },
+    {
+      "id": "W08-06",
+      "workstream": "W08",
+      "title": "Approval Inbox and governed action dispatch",
+      "priority": "P1",
+      "dependencies": [
+        "W08-05"
+      ],
+      "master_ref": "§11",
+      "stream_id": null,
+      "build": "Bind exact payload/actor/scope/revision, edit invalidates approval, reject/expire, dispatch authorization, receipt/feedback/kill switch.",
+      "acceptance": [
+        "Replay/double-click no duplicate action; stale/edited approval denied",
+        "No model-controlled privilege; provider authorization separate",
+        "Real proposal-to-action-to-audit journey"
+      ],
+      "owner": "Antigravity / assign specialist",
+      "reviewer": null,
+      "engineering_status": "BACKLOG",
+      "layers": {
+        "L0": "PENDING",
+        "L1": "PENDING",
+        "L2": "PENDING",
+        "L3": "PENDING",
+        "L4": "PENDING"
+      },
+      "criteria_status": [
+        "PENDING",
+        "PENDING",
+        "PENDING"
+      ],
+      "evidence_refs": [],
+      "verified_sha": null,
+      "blocker": null,
+      "next_action": "Inspect existing implementation; reuse valid evidence and close only remaining gaps.",
+      "live_status": "NOT_VERIFIED",
+      "operational_status": "NOT_ACCEPTED",
+      "owner_gates": [
+        "O-ACTIONS"
+      ]
+    },
+    {
+      "id": "W09-01",
+      "workstream": "W09",
+      "title": "Commercial domain and role lifecycle",
+      "priority": "P1",
+      "dependencies": [
+        "W05-02"
+      ],
+      "master_ref": "§12",
+      "stream_id": null,
+      "build": "Audit CRM, qualification/assignment, Sales Pipeline, WorkItems, quotes/orders/payments and state transitions; reuse domain services.",
+      "acceptance": [
+        "Role/state invariants enforced; invalid transitions rejected",
+        "Durable relations and restart; exact business records",
+        "Actual operator actions in application"
+      ],
+      "owner": "Antigravity / assign specialist",
+      "reviewer": null,
+      "engineering_status": "BACKLOG",
+      "layers": {
+        "L0": "PENDING",
+        "L1": "PENDING",
+        "L2": "PENDING",
+        "L3": "PENDING",
+        "L4": "PENDING"
+      },
+      "criteria_status": [
+        "PENDING",
+        "PENDING",
+        "PENDING"
+      ],
+      "evidence_refs": [],
+      "verified_sha": null,
+      "blocker": null,
+      "next_action": "Inspect existing implementation; reuse valid evidence and close only remaining gaps.",
+      "live_status": "NOT_REQUIRED_FOR_THIS_TASK",
+      "operational_status": "NOT_REQUIRED_FOR_THIS_TASK",
+      "owner_gates": []
+    },
+    {
+      "id": "W09-02",
+      "workstream": "W09",
+      "title": "Finance W2 engineering and rehearsal",
+      "priority": "P1",
+      "dependencies": [
+        "W09-01",
+        "W05-06"
+      ],
+      "master_ref": "§12",
+      "stream_id": null,
+      "build": "Complete existing W2 scope: exact payment/refund/settlement/revenue contracts, accounting evidence, role controls, synthetic rollback.",
+      "acceptance": [
+        "Existing W2 goal-specific tests and exact amounts/conservation",
+        "No real financial posting; approval/rollback runbook",
+        "Finance consumer and operator journey verified"
+      ],
+      "owner": "Antigravity / assign specialist",
+      "reviewer": null,
+      "engineering_status": "BACKLOG",
+      "layers": {
+        "L0": "PENDING",
+        "L1": "PENDING",
+        "L2": "PENDING",
+        "L3": "PENDING",
+        "L4": "PENDING"
+      },
+      "criteria_status": [
+        "PENDING",
+        "PENDING",
+        "PENDING"
+      ],
+      "evidence_refs": [],
+      "verified_sha": null,
+      "blocker": null,
+      "next_action": "Inspect existing implementation; reuse valid evidence and close only remaining gaps.",
+      "live_status": "NOT_VERIFIED",
+      "operational_status": "NOT_ACCEPTED",
+      "owner_gates": [
+        "O-FIN"
+      ]
+    },
+    {
+      "id": "W09-03",
+      "workstream": "W09",
+      "title": "Fulfillment W3 engineering and rehearsal",
+      "priority": "P1",
+      "dependencies": [
+        "W09-01",
+        "W02-15"
+      ],
+      "master_ref": "§12",
+      "stream_id": null,
+      "build": "Complete original W3 scope: catalog/availability/order/fulfillment, lifecycle, exceptions, roles, synthetic recovery.",
+      "acceptance": [
+        "Existing W3 goal-specific tests and inventory freshness",
+        "No real order or external fulfillment execution",
+        "Actual composed state transitions and rollback"
+      ],
+      "owner": "Antigravity / assign specialist",
+      "reviewer": null,
+      "engineering_status": "BACKLOG",
+      "layers": {
+        "L0": "PENDING",
+        "L1": "PENDING",
+        "L2": "PENDING",
+        "L3": "PENDING",
+        "L4": "PENDING"
+      },
+      "criteria_status": [
+        "PENDING",
+        "PENDING",
+        "PENDING"
+      ],
+      "evidence_refs": [],
+      "verified_sha": null,
+      "blocker": null,
+      "next_action": "Inspect existing implementation; reuse valid evidence and close only remaining gaps.",
+      "live_status": "NOT_VERIFIED",
+      "operational_status": "NOT_ACCEPTED",
+      "owner_gates": [
+        "O-FUL"
+      ]
+    },
+    {
+      "id": "W09-04",
+      "workstream": "W09",
+      "title": "Golden Journey A Marketing to Revenue",
+      "priority": "P1",
+      "dependencies": [
+        "W09-01",
+        "W05-07",
+        "W06-05",
+        "W07-05"
+      ],
+      "master_ref": "§12",
+      "stream_id": null,
+      "build": "Campaign/form/referral -> legitimate inquiry/Lead -> qualification -> deal/quote/order -> payment/refund -> attribution -> AI optimization proposal.",
+      "acceptance": [
+        "Authenticated composed UI/API/PG/AI end-to-end, not separate fixtures",
+        "Exact IDs, money, unallocated bucket, duplicate/refund/denial cases",
+        "Effective funnel and revenue reports consistent after restart"
+      ],
+      "owner": "Antigravity / assign specialist",
+      "reviewer": null,
+      "engineering_status": "BACKLOG",
+      "layers": {
+        "L0": "PENDING",
+        "L1": "PENDING",
+        "L2": "PENDING",
+        "L3": "PENDING",
+        "L4": "PENDING"
+      },
+      "criteria_status": [
+        "PENDING",
+        "PENDING",
+        "PENDING"
+      ],
+      "evidence_refs": [],
+      "verified_sha": null,
+      "blocker": null,
+      "next_action": "Inspect existing implementation; reuse valid evidence and close only remaining gaps.",
+      "live_status": "NOT_REQUIRED_FOR_THIS_TASK",
+      "operational_status": "NOT_REQUIRED_FOR_THIS_TASK",
+      "owner_gates": []
+    },
+    {
+      "id": "W09-05",
+      "workstream": "W09",
+      "title": "Golden Journey B Customer Lifecycle",
+      "priority": "P1",
+      "dependencies": [
+        "W09-01",
+        "W06-03",
+        "W08-02"
+      ],
+      "master_ref": "§12",
+      "stream_id": null,
+      "build": "Existing/new customer -> history/media/notes -> AI brief -> follow-up -> legitimate opportunity or support -> purchase/retention.",
+      "acceptance": [
+        "Same name/multichannel/zero-message/multiple legitimate opportunities correct",
+        "Staff access, cancelled proposal, no spurious Leads/tasks",
+        "User completes workflow end-to-end with evidence"
+      ],
+      "owner": "Antigravity / assign specialist",
+      "reviewer": null,
+      "engineering_status": "BACKLOG",
+      "layers": {
+        "L0": "PENDING",
+        "L1": "PENDING",
+        "L2": "PENDING",
+        "L3": "PENDING",
+        "L4": "PENDING"
+      },
+      "criteria_status": [
+        "PENDING",
+        "PENDING",
+        "PENDING"
+      ],
+      "evidence_refs": [],
+      "verified_sha": null,
+      "blocker": null,
+      "next_action": "Inspect existing implementation; reuse valid evidence and close only remaining gaps.",
+      "live_status": "NOT_REQUIRED_FOR_THIS_TASK",
+      "operational_status": "NOT_REQUIRED_FOR_THIS_TASK",
+      "owner_gates": []
+    },
+    {
+      "id": "W09-06",
+      "workstream": "W09",
+      "title": "Golden Journey C Manager Operations",
+      "priority": "P1",
+      "dependencies": [
+        "W09-01",
+        "W08-04",
+        "W08-06",
+        "W06-06"
+      ],
+      "master_ref": "§12",
+      "stream_id": null,
+      "build": "Detect overdue/quality/anomaly -> evidence -> AI explanation -> manager approval/assignment -> action/outcome/audit.",
+      "acceptance": [
+        "Conflicting/stale data, rejected/expired approval, restart/retrigger",
+        "Exact assignee, metrics and result; no external mutation",
+        "Composed manager workflow"
+      ],
+      "owner": "Antigravity / assign specialist",
+      "reviewer": null,
+      "engineering_status": "BACKLOG",
+      "layers": {
+        "L0": "PENDING",
+        "L1": "PENDING",
+        "L2": "PENDING",
+        "L3": "PENDING",
+        "L4": "PENDING"
+      },
+      "criteria_status": [
+        "PENDING",
+        "PENDING",
+        "PENDING"
+      ],
+      "evidence_refs": [],
+      "verified_sha": null,
+      "blocker": null,
+      "next_action": "Inspect existing implementation; reuse valid evidence and close only remaining gaps.",
+      "live_status": "NOT_REQUIRED_FOR_THIS_TASK",
+      "operational_status": "NOT_REQUIRED_FOR_THIS_TASK",
+      "owner_gates": []
+    },
+    {
+      "id": "W09-07",
+      "workstream": "W09",
+      "title": "Customer Success and remaining approved North Star outcomes",
+      "priority": "P1",
+      "dependencies": [
+        "W00-02",
+        "W09-01"
+      ],
+      "master_ref": "§12",
+      "stream_id": null,
+      "build": "Complete mapped G01–G16/Extended North Star/Customer Success residual requirements; split later release scope only with existing approved disposition.",
+      "acceptance": [
+        "Every original goal has evidence or precise open dependency",
+        "No dropped original commitments",
+        "Business lifecycle and original goal-specific acceptance tests"
+      ],
+      "owner": "Antigravity / assign specialist",
+      "reviewer": null,
+      "engineering_status": "BACKLOG",
+      "layers": {
+        "L0": "PENDING",
+        "L1": "PENDING",
+        "L2": "PENDING",
+        "L3": "PENDING",
+        "L4": "PENDING"
+      },
+      "criteria_status": [
+        "PENDING",
+        "PENDING",
+        "PENDING"
+      ],
+      "evidence_refs": [],
+      "verified_sha": null,
+      "blocker": null,
+      "next_action": "Inspect existing implementation; reuse valid evidence and close only remaining gaps.",
+      "live_status": "NOT_REQUIRED_FOR_THIS_TASK",
+      "operational_status": "NOT_REQUIRED_FOR_THIS_TASK",
+      "owner_gates": []
+    },
+    {
+      "id": "W10-01",
+      "workstream": "W10",
+      "title": "Independent security and privacy verification",
+      "priority": "P1",
+      "dependencies": [
+        "W01-03",
+        "W01-06",
+        "W02-05",
+        "W07-02",
+        "W08-06"
+      ],
+      "master_ref": "§13–16",
+      "stream_id": null,
+      "build": "Run relevant ASVS checks, RBAC/IDOR, SSRF/DNS/rebinding, XSS, webhook auth/proxy, PII retention, egress, prompt injection and credential incident containment.",
+      "acceptance": [
+        "Zero unresolved high/critical engineering release blockers",
+        "All mandatory negative tests and revocation/cleanup pass",
+        "Independent reviewer and redacted evidence; affected MCP remains held"
+      ],
+      "owner": "Antigravity / assign specialist",
+      "reviewer": null,
+      "engineering_status": "BACKLOG",
+      "layers": {
+        "L0": "PENDING",
+        "L1": "PENDING",
+        "L2": "PENDING",
+        "L3": "PENDING",
+        "L4": "PENDING"
+      },
+      "criteria_status": [
+        "PENDING",
+        "PENDING",
+        "PENDING"
+      ],
+      "evidence_refs": [],
+      "verified_sha": null,
+      "blocker": null,
+      "next_action": "Inspect existing implementation; reuse valid evidence and close only remaining gaps.",
+      "live_status": "NOT_REQUIRED_FOR_THIS_TASK",
+      "operational_status": "NOT_REQUIRED_FOR_THIS_TASK",
+      "owner_gates": []
+    },
+    {
+      "id": "W10-02",
+      "workstream": "W10",
+      "title": "Reliability, backup/restore and upgrade rehearsal",
+      "priority": "P1",
+      "dependencies": [
+        "W00-01",
+        "W01-04",
+        "W05-05"
+      ],
+      "master_ref": "§13–16",
+      "stream_id": null,
+      "build": "Fresh install and upgrade from stable schema 070 to current; PG restore, migration rollback constraints, cutover and app rollback; measure recovery.",
+      "acceptance": [
+        "No migration conflicts or unexplained timeouts/skips",
+        "Restored data invariants exact; documented RTO/RPO and app vs DB rollback",
+        "Protected stable and operational DB not mutated"
+      ],
+      "owner": "Antigravity / assign specialist",
+      "reviewer": null,
+      "engineering_status": "BACKLOG",
+      "layers": {
+        "L0": "PENDING",
+        "L1": "PENDING",
+        "L2": "PENDING",
+        "L3": "PENDING",
+        "L4": "PENDING"
+      },
+      "criteria_status": [
+        "PENDING",
+        "PENDING",
+        "PENDING"
+      ],
+      "evidence_refs": [],
+      "verified_sha": null,
+      "blocker": null,
+      "next_action": "Inspect existing implementation; reuse valid evidence and close only remaining gaps.",
+      "live_status": "NOT_REQUIRED_FOR_THIS_TASK",
+      "operational_status": "NOT_REQUIRED_FOR_THIS_TASK",
+      "owner_gates": []
+    },
+    {
+      "id": "W10-03",
+      "workstream": "W10",
+      "title": "Performance and realistic workload acceptance",
+      "priority": "P1",
+      "dependencies": [
+        "W06-02",
+        "W06-04",
+        "W07-05",
+        "W01-08"
+      ],
+      "master_ref": "§13–16",
+      "stream_id": null,
+      "build": "Measure representative one-enterprise cold/warm p50/p95/p99, error rate, job throughput, DB query plans, webhook ack, AI latency separately.",
+      "acceptance": [
+        "Proposed p95 list/detail <=1s, useful initial content <=2s, ack under 5s or explicit agreed bounded exception",
+        "250+ messages, >100 rows, multi-account/concurrent workers",
+        "No silent performance waiver; reproducible host/workload"
+      ],
+      "owner": "Antigravity / assign specialist",
+      "reviewer": null,
+      "engineering_status": "BACKLOG",
+      "layers": {
+        "L0": "PENDING",
+        "L1": "PENDING",
+        "L2": "PENDING",
+        "L3": "PENDING",
+        "L4": "PENDING"
+      },
+      "criteria_status": [
+        "PENDING",
+        "PENDING",
+        "PENDING"
+      ],
+      "evidence_refs": [],
+      "verified_sha": null,
+      "blocker": null,
+      "next_action": "Inspect existing implementation; reuse valid evidence and close only remaining gaps.",
+      "live_status": "NOT_REQUIRED_FOR_THIS_TASK",
+      "operational_status": "NOT_REQUIRED_FOR_THIS_TASK",
+      "owner_gates": []
+    },
+    {
+      "id": "W10-04",
+      "workstream": "W10",
+      "title": "Full composed browser and role regression",
+      "priority": "P1",
+      "dependencies": [
+        "W09-04",
+        "W09-05",
+        "W09-06",
+        "W06-08",
+        "W06-06",
+        "W07-06"
+      ],
+      "master_ref": "§13–16",
+      "stream_id": null,
+      "build": "Authenticated actual app on four viewport sizes, staff/manager/admin, all critical journeys, no fake frontend or test-only projector.",
+      "acceptance": [
+        "Exact matching frontend/backend SHA and disposable PG",
+        "Positive and denied journeys, real media/stream/approval, no unexpected errors",
+        "Independent task-based UX review and sanitized evidence"
+      ],
+      "owner": "Antigravity / assign specialist",
+      "reviewer": null,
+      "engineering_status": "BACKLOG",
+      "layers": {
+        "L0": "PENDING",
+        "L1": "PENDING",
+        "L2": "PENDING",
+        "L3": "PENDING",
+        "L4": "PENDING"
+      },
+      "criteria_status": [
+        "PENDING",
+        "PENDING",
+        "PENDING"
+      ],
+      "evidence_refs": [],
+      "verified_sha": null,
+      "blocker": null,
+      "next_action": "Inspect existing implementation; reuse valid evidence and close only remaining gaps.",
+      "live_status": "NOT_REQUIRED_FOR_THIS_TASK",
+      "operational_status": "NOT_REQUIRED_FOR_THIS_TASK",
+      "owner_gates": []
+    },
+    {
+      "id": "W10-05",
+      "workstream": "W10",
+      "title": "Owner packet consolidation and qualification tooling",
+      "priority": "P0",
+      "dependencies": [
+        "W01-09",
+        "W02-17",
+        "W05-04",
+        "W07-07"
+      ],
+      "master_ref": "§13–16",
+      "stream_id": null,
+      "build": "Prepare exact per-gate packets, resource/credential refs, dates, operations, budgets, comparison data, runbooks, expiry, rollback and cleanup.",
+      "acceptance": [
+        "All decisions precise and independently actionable; no routine engineering asks",
+        "Optional early calibration identified once; no live calls without grant",
+        "Post-approval sequence and no broadened authority"
+      ],
+      "owner": "Antigravity / assign specialist",
+      "reviewer": null,
+      "engineering_status": "BACKLOG",
+      "layers": {
+        "L0": "PENDING",
+        "L1": "PENDING",
+        "L2": "PENDING",
+        "L3": "PENDING",
+        "L4": "PENDING"
+      },
+      "criteria_status": [
+        "PENDING",
+        "PENDING",
+        "PENDING"
+      ],
+      "evidence_refs": [],
+      "verified_sha": null,
+      "blocker": null,
+      "next_action": "Inspect existing implementation; reuse valid evidence and close only remaining gaps.",
+      "live_status": "NOT_REQUIRED_FOR_THIS_TASK",
+      "operational_status": "NOT_REQUIRED_FOR_THIS_TASK",
+      "owner_gates": []
+    },
+    {
+      "id": "W10-06",
+      "workstream": "W10",
+      "title": "Single candidate final engineering exit dossier",
+      "priority": "P1",
+      "dependencies": [
+        "W00-01",
+        "W00-02",
+        "W00-03",
+        "W01-01",
+        "W01-02",
+        "W01-03",
+        "W01-04",
+        "W01-05",
+        "W01-06",
+        "W01-07",
+        "W01-08",
+        "W01-09",
+        "W02-01",
+        "W02-02",
+        "W02-03",
+        "W02-04",
+        "W02-05",
+        "W02-06",
+        "W02-07",
+        "W02-08",
+        "W02-09",
+        "W02-10",
+        "W02-11",
+        "W02-12",
+        "W02-13",
+        "W02-14",
+        "W02-15",
+        "W02-16",
+        "W02-17",
+        "W02-18",
+        "W02-19",
+        "W02-20",
+        "W02-21",
+        "W03-01",
+        "W03-02",
+        "W03-03",
+        "W03-04",
+        "W03-05",
+        "W03-06",
+        "W03-07",
+        "W03-08",
+        "W03-09",
+        "W04-01",
+        "W04-02",
+        "W04-03",
+        "W04-04",
+        "W04-05",
+        "W04-06",
+        "W04-07",
+        "W04-08",
+        "W04-09",
+        "W04-10",
+        "W05-01",
+        "W05-02",
+        "W05-03",
+        "W05-04",
+        "W05-05",
+        "W05-06",
+        "W05-07",
+        "W05-08",
+        "W06-01",
+        "W06-02",
+        "W06-03",
+        "W06-04",
+        "W06-05",
+        "W06-06",
+        "W06-07",
+        "W06-08",
+        "W07-01",
+        "W07-02",
+        "W07-03",
+        "W07-04",
+        "W07-05",
+        "W07-06",
+        "W07-07",
+        "W08-01",
+        "W08-02",
+        "W08-03",
+        "W08-04",
+        "W08-05",
+        "W08-06",
+        "W09-01",
+        "W09-02",
+        "W09-03",
+        "W09-04",
+        "W09-05",
+        "W09-06",
+        "W09-07",
+        "W10-01",
+        "W10-02",
+        "W10-03",
+        "W10-04",
+        "W10-05"
+      ],
+      "master_ref": "§16",
+      "stream_id": null,
+      "build": "Revalidate exact final executable SHA, CI 4/4, 30+2 inventory, goal map, independent reviews, evidence manifest, migration/rollback and Owner queue.",
+      "acceptance": [
+        "Every mandatory task L0–L4 independently accepted or genuine blocker with all independent work done",
+        "No unresolved engineering defect, unjustified unsupported stream or stale evidence",
+        "Clean exact candidate, all mandatory suites, final dossier; not production GO"
+      ],
+      "owner": "Antigravity / assign specialist",
+      "reviewer": null,
+      "engineering_status": "BACKLOG",
+      "layers": {
+        "L0": "PENDING",
+        "L1": "PENDING",
+        "L2": "PENDING",
+        "L3": "PENDING",
+        "L4": "PENDING"
+      },
+      "criteria_status": [
+        "PENDING",
+        "PENDING",
+        "PENDING"
+      ],
+      "evidence_refs": [],
+      "verified_sha": null,
+      "blocker": null,
+      "next_action": "Inspect existing implementation; reuse valid evidence and close only remaining gaps.",
+      "live_status": "NOT_REQUIRED_FOR_THIS_TASK",
+      "operational_status": "NOT_REQUIRED_FOR_THIS_TASK",
+      "owner_gates": []
+    }
+  ]
+}
