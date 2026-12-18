@@ -1,7 +1,7 @@
 {
-  "schemaVersion": "2.0.0",
-  "generatedAtUtc": "2026-12-18T07:04:11.233Z",
-  "directiveRef": "NORTH START — Unified Candidate, Runtime Closure & Bounded Live Readiness Order (Part B §6)",
+  "schemaVersion": "2026-12-18.per-stream-route-comparison-matrix.v3",
+  "generatedAtUtc": "2026-12-18T13:41:12.816Z",
+  "directiveRef": "NORTH START — Native Data Acceptance & Product Completion Continuation (§2-§8)",
   "liveValidationExecuted": false,
   "totalStreamsCovered": 30,
   "historicalReuseAudit": {
@@ -3758,5 +3758,8 @@
         }
       }
     }
-  ]
+  ],
+  "workspace": "D:/AI-for-Enterprise/ns-unified-runtime-closure",
+  "branch": "candidate/unified-runtime-closure",
+  "liveVerifiedCount": "0/30"
 }

@@ -197,6 +197,8 @@ export class PgAdaptiveAcquisitionStore {
       readonly partitionEnd?: string | null;
       readonly maxRetries?: number;
       readonly idempotencySalt?: string;
+      readonly operation?: string;
+      readonly dataCategory?: string;
     },
   ): Promise<{ readonly job: DurableAdaptiveJob; readonly deduplicated: boolean }> {
     const auth = requireActor(actor);
@@ -210,7 +212,12 @@ export class PgAdaptiveAcquisitionStore {
       if (!route.acquisition_modes.includes(input.mode)) {
         throw new DurableAdaptiveError('MODE_NOT_SUPPORTED', 400, `Route does not support mode ${input.mode}`);
       }
-      const check = await this.revalidateDispatchAuthority(tx, auth.workspaceId, route, input.executionMode, input.requiredScopes);
+      const check = await this.revalidateDispatchAuthority(tx, auth.workspaceId, route, input.executionMode, input.requiredScopes, {
+        operation: input.operation,
+        dataCategory: input.dataCategory,
+        partitionStart: input.partitionStart,
+        partitionEnd: input.partitionEnd,
+      });
       if (!check.ok) throw new DurableAdaptiveError(check.code, 403, check.reason);
 
       const idemKey = createHash('sha256')

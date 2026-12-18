@@ -5,6 +5,7 @@ import {
   type WorkflowRuleConfig,
 } from '../../domain/automation/workflow-automation';
 import type { SqlExecutor } from '../postgres/postgres.service';
+import { effectiveLeadNotSupersededSql } from '../source-continuity/effective-lead-projection';
 
 const MAX_FINDINGS_PER_RULE = 100;
 
@@ -44,6 +45,7 @@ async function evaluateUnassignedLeads(
             GREATEST(0, FLOOR(EXTRACT(EPOCH FROM ($2::timestamptz - l.created_at)) / 60))::int AS age_minutes
        FROM lead l
       WHERE l.workspace_id = $1
+        AND ${effectiveLeadNotSupersededSql('l')}
         AND (l.owner_user_id IS NULL OR btrim(l.owner_user_id) = '')
         AND l.status NOT IN ('Won', 'Lost')
         AND l.created_at <= ($2::timestamptz - ($3::int * interval '1 minute'))

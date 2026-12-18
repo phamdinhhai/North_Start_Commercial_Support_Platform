@@ -1,6 +1,12 @@
 import { randomUUID } from 'node:crypto';
 import type { AuthContext } from '../../ports/auth';
-import { DurableAgentRuntimeError, type DurableAgentId, type DurableAgentRuntimeStore } from '../../ports/durable-agent-runtime';
+import {
+  DurableAgentRuntimeError,
+  type AgentRunRecord,
+  type AgentStepRecord,
+  type DurableAgentId,
+  type DurableAgentRuntimeStore,
+} from '../../ports/durable-agent-runtime';
 import { CommercialToolError, type CommercialToolExecutionResult, type CommercialToolId, type CommercialToolRegistry } from '../../ports/commercial-tool-registry';
 import { ModelProviderError, type ModelEvidenceSnippet, type ModelProvider, type ModelStructuredOutputContract } from '../../ports/model-provider';
 
@@ -80,13 +86,18 @@ export interface CoreBrainResponse {
   readonly commercialStateMutated: false;
 }
 
+import {
+  CORE_BRAIN_AGENT_ID,
+  createDurableCoreBrainReceiptStore,
+  verifyNumericClaimsAgainstEvidence,
+} from './core-brain.helpers';
+export { createDurableCoreBrainReceiptStore, verifyNumericClaimsAgainstEvidence } from './core-brain.helpers';
+
 export const CORE_BRAIN_ALLOWED_TOOL_IDS: ReadonlySet<CommercialToolId> = new Set<CommercialToolId>([
   'crm.read_lead_context', 'crm.read_customer_360', 'kb.search_approved',
   'ops.read_manager_exceptions', 'ads.read_campaign_summary', 'inbox.read_conversation_summary',
 ]);
 const TOOL_IDS = CORE_BRAIN_ALLOWED_TOOL_IDS;
-const CORE_BRAIN_AGENT_ID = 'CORE_BRAIN' as unknown as DurableAgentId;
-const NUMBER_TOKEN_RE = /(?<![A-Za-z0-9_])(\d{1,3}(?:[.,]\d{3})+(?:[.,]\d+)?|\d+(?:[.,]\d+)?)(%?)(?![A-Za-z0-9_])/g;
 
 interface PlanOutput {
   readonly goal: string;
@@ -153,131 +164,45 @@ function requireActor(actor: AuthContext | null): AuthContext {
   return actor;
 }
 
-function normalizeNumericToken(rawDigits: string): string {
-  if (/^\d{1,3}(?:\.\d{3})+$/.test(rawDigits)) return rawDigits.replace(/\./g, '');
-  if (/^\d{1,3}(?:,\d{3})+$/.test(rawDigits)) return rawDigits.replace(/,/g, '');
-  if (/^\d{1,3}(?:\.\d{3})+,\d+$/.test(rawDigits)) return rawDigits.replace(/\./g, '').replace(',', '.');
-  if (/^\d{1,3}(?:,\d{3})+\.\d+$/.test(rawDigits)) return rawDigits.replace(/,/g, '');
-  if (/^\d+,\d+$/.test(rawDigits)) return rawDigits.replace(',', '.');
-  return rawDigits;
-}
-
-function addNumericVariants(target: Set<string>, n: number): void {
-  if (!Number.isFinite(n)) return;
-  const abs = Math.abs(n);
-  target.add(String(abs));
-  if (!Number.isInteger(abs)) {
-    target.add(Number(abs.toFixed(2)).toString());
-    target.add(Number(abs.toFixed(1)).toString());
-  }
-  if (abs > 0 && abs <= 1) {
-    const pct = abs * 100;
-    target.add(String(pct));
-    target.add(Number(pct.toFixed(2)).toString());
-    target.add(Number(pct.toFixed(1)).toString());
-    target.add(String(Math.round(pct)));
-  }
-}
-
-function collectEvidenceNumbers(value: unknown, target: Set<string>, depth = 0): void {
-  if (depth > 8 || value === null || value === undefined) return;
-  if (typeof value === 'number') { addNumericVariants(target, value); return; }
-  if (typeof value === 'string') {
-    for (const m of value.matchAll(NUMBER_TOKEN_RE)) {
-      const canonical = normalizeNumericToken(m[1]);
-      target.add(canonical);
-      const parsed = Number(canonical);
-      if (Number.isFinite(parsed)) addNumericVariants(target, parsed);
-    }
-    return;
-  }
-  if (Array.isArray(value)) { for (const item of value) collectEvidenceNumbers(item, target, depth + 1); return; }
-  if (typeof value === 'object') { for (const val of Object.values(value as Record<string, unknown>)) collectEvidenceNumbers(val, target, depth + 1); }
-}
-
-export function verifyNumericClaimsAgainstEvidence(answer: string, evidencePayloads: readonly unknown[]): CoreBrainNumericVerification {
-  const evidenceNumbers = new Set<string>();
-  for (const payload of evidencePayloads) collectEvidenceNumbers(payload, evidenceNumbers);
-  const extracted: string[] = [];
-  const supported: string[] = [];
-  const unsupported: string[] = [];
-  const seen = new Set<string>();
-  for (const match of answer.matchAll(NUMBER_TOKEN_RE)) {
-    const display = `${match[1]}${match[2]}`;
-    if (seen.has(display)) continue;
-    seen.add(display);
-    extracted.push(display);
-    const canonical = normalizeNumericToken(match[1]);
-    const numVal = Number(canonical);
-    if (evidenceNumbers.has(canonical) || (Number.isFinite(numVal) && evidenceNumbers.has(String(numVal)))) supported.push(display);
-    else unsupported.push(display);
-  }
-  return Object.freeze({
-    verified: unsupported.length === 0,
-    extractedNumbers: Object.freeze(extracted),
-    supportedNumbers: Object.freeze(supported),
-    unsupportedNumbers: Object.freeze(unsupported),
-    action: unsupported.length === 0 ? 'VERIFIED' : 'REFUSED_UNSUPPORTED_NUMBERS',
-  });
-}
-
-/** Adapts `DurableAgentRuntimeStore` (`agent_run` + `agent_step`) as a durable Core Brain receipt store. */
-export function createDurableCoreBrainReceiptStore(store: DurableAgentRuntimeStore): CoreBrainReceiptStore {
-  return {
-    async recordRunReceipt(input: CoreBrainReceiptInput): Promise<CoreBrainReceiptRecord> {
-      const run = await store.createRun({
-        workspaceId: input.workspaceId, agentId: CORE_BRAIN_AGENT_ID, agentVersion: '1.0', triggerKind: 'manual',
-        generationMode: input.executionMode, actorUserId: input.actorUserId, actorRole: input.actorRole,
-        inputSummary: { requestId: input.requestId, question: input.question.slice(0, 600), providerId: input.providerId },
-        budgetTokensMax: 1200, timeoutMs: 30_000,
-      });
-      let stepIndex = 1;
-      await store.appendStep({
-        workspaceId: input.workspaceId, runId: run.id, stepIndex, stepKind: 'context_load', toolId: 'core_brain.plan',
-        status: input.plan ? 'completed' : 'failed',
-        provenanceJson: { requestId: input.requestId, providerId: input.providerId, executionMode: input.executionMode, plan: input.plan },
-        durationMs: 0,
-      });
-      for (const inv of input.toolInvocations) {
-        stepIndex += 1;
-        await store.appendStep({
-          workspaceId: input.workspaceId, runId: run.id, stepIndex, stepKind: 'tool_call', toolId: inv.toolId, status: inv.status,
-          provenanceJson: { requestId: input.requestId, evidenceSourceId: inv.evidenceSourceId ?? null, errorCode: inv.errorCode ?? null },
-          durationMs: inv.durationMs,
-        });
-      }
-      stepIndex += 1;
-      await store.appendStep({
-        workspaceId: input.workspaceId, runId: run.id, stepIndex, stepKind: 'verify', toolId: 'core_brain.verify',
-        status: input.status === 'completed' ? 'completed' : input.status === 'cancelled' ? 'skipped' : 'failed',
-        provenanceJson: {
-          requestId: input.requestId, providerId: input.providerId, citations: input.citations,
-          numericVerification: input.numericVerification, autoSendForbidden: true, commercialStateMutated: false,
-        },
-        durationMs: 0,
-      });
-      const completed = await store.completeRun({
-        workspaceId: input.workspaceId, runId: run.id, status: input.status,
-        outputJson: {
-          requestId: input.requestId, providerId: input.providerId, executionMode: input.executionMode,
-          answer: input.answer, citations: input.citations, numericVerification: input.numericVerification,
-          autoSendForbidden: true, commercialStateMutated: false,
-        },
-        toolsInvoked: input.toolInvocations.map((t) => t.toolId), stepCount: stepIndex, errorCode: input.errorCode ?? null,
-      });
-      return Object.freeze({ runId: completed.id, persistedAt: completed.completedAt ?? completed.createdAt });
-    },
-  };
-}
-
 export class CoreBrainService {
   private readonly clock: () => Date;
   private readonly receiptStore?: CoreBrainReceiptStore;
+  private readonly runtimeStore?: DurableAgentRuntimeStore;
 
   constructor(private readonly deps: CoreBrainDeps) {
     this.clock = deps.clock ?? (() => new Date());
+    this.runtimeStore = deps.durableRuntimeStore;
     this.receiptStore = deps.receiptStore
       ?? (deps.durableRuntimeStore ? createDurableCoreBrainReceiptStore(deps.durableRuntimeStore) : undefined);
+  }
+
+  /** §9 Workspace & RBAC-scoped Core Brain run history (sales/viewer see only own runs). */
+  async listRuns(actor: AuthContext | null, options?: { readonly limit?: number }): Promise<readonly AgentRunRecord[]> {
+    const auth = requireActor(actor);
+    if (!this.runtimeStore) return Object.freeze([]);
+    const limit = Math.max(1, Math.min(100, Math.floor(options?.limit ?? 25)));
+    const all = await this.runtimeStore.listRuns(auth.workspaceId, { agentId: CORE_BRAIN_AGENT_ID, limit });
+    const scoped = auth.role === 'admin' || auth.role === 'manager'
+      ? all
+      : all.filter((r) => r.actorUserId === auth.userId);
+    return Object.freeze(scoped);
+  }
+
+  /** §9 Workspace & RBAC-scoped single Core Brain run detail with durable step-by-step trace. */
+  async getRun(
+    actor: AuthContext | null,
+    runId: string,
+  ): Promise<{ readonly run: AgentRunRecord; readonly steps: readonly AgentStepRecord[] }> {
+    const auth = requireActor(actor);
+    if (!this.runtimeStore) throw new DurableAgentRuntimeError('NOT_FOUND', 404, 'Core Brain run store unavailable');
+    const found = await this.runtimeStore.getRun(auth.workspaceId, runId);
+    if (!found || found.run.agentId !== CORE_BRAIN_AGENT_ID) {
+      throw new DurableAgentRuntimeError('NOT_FOUND', 404, 'Core Brain run not found');
+    }
+    if (auth.role !== 'admin' && auth.role !== 'manager' && found.run.actorUserId !== auth.userId) {
+      throw new DurableAgentRuntimeError('FORBIDDEN', 403, 'Insufficient role to inspect another actor Core Brain run');
+    }
+    return found;
   }
 
   private resolveAuthorizedToolIds(auth: AuthContext): ReadonlySet<CommercialToolId> {
@@ -321,7 +246,35 @@ export class CoreBrainService {
       unsupportedNumbers: Object.freeze([]), action: 'VERIFIED',
     });
 
+    // §9 Persist run (`status = 'running'`) BEFORE planning or tool execution so crashes/cancels are auditable!
+    let liveRunId: string | null = null;
+    let persistedSteps = 0;
+    if (this.runtimeStore) {
+      const created = await this.runtimeStore.createRun({
+        workspaceId: auth.workspaceId, agentId: CORE_BRAIN_AGENT_ID, agentVersion: '1.0', triggerKind: 'manual',
+        generationMode: executionMode, actorUserId: auth.userId, actorRole: auth.role,
+        inputSummary: { requestId, question: input.question.slice(0, 600), providerId: provider.providerId },
+        budgetTokensMax: 1200, timeoutMs: 30_000,
+      });
+      liveRunId = created.id;
+    }
+    const appendLiveStep = async (
+      stepKind: 'context_load' | 'tool_call' | 'verify',
+      toolId: string,
+      status: 'completed' | 'failed' | 'skipped',
+      provenanceJson: Record<string, unknown>,
+      durationMs: number,
+    ) => {
+      if (!this.runtimeStore || !liveRunId) return;
+      persistedSteps += 1;
+      await this.runtimeStore.appendStep({
+        workspaceId: auth.workspaceId, runId: liveRunId, stepIndex: persistedSteps,
+        stepKind, toolId, status, provenanceJson, durationMs,
+      });
+    };
+
     try {
+      const planStart = this.clock().getTime();
       const planResult = await provider.generateStructured({
         context: { auth, workspaceId: auth.workspaceId, correlationId: requestId, purpose: 'copilot_analysis', timeoutMs: 10_000, maxOutputTokens: 500, requireEvidenceCitations: true, draftOnly: true },
         systemPrompt: `Create a bounded commercial plan. Authorized read-only tools: ${[...authorizedToolIds].join(', ')}. Select one authorized read-only tool and optional follow-up steps (max ${maxSteps}). Never invent IDs or permissions.`,
@@ -335,6 +288,9 @@ export class CoreBrainService {
         ...(plan.additionalSteps ? { additionalSteps: plan.additionalSteps } : {}),
         ...(plan.needsIterativeRefinement !== undefined ? { needsIterativeRefinement: plan.needsIterativeRefinement } : {}),
       });
+      await appendLiveStep('context_load', 'core_brain.plan', 'completed', {
+        requestId, providerId: provider.providerId, executionMode, plan: responsePlan,
+      }, Math.max(0, this.clock().getTime() - planStart));
 
       const stepQueue: CoreBrainToolStepSpec[] = [{ toolId: plan.toolId, toolInput: plan.toolInput }];
       if (plan.followUpToolId) stepQueue.push({ toolId: plan.followUpToolId, toolInput: plan.followUpToolInput ?? {} });
@@ -363,18 +319,23 @@ export class CoreBrainService {
         try {
           const result = await this.deps.tools.executeTool(auth, nextStep.toolId, nextStep.toolInput);
           const sourceId = `tool:${result.toolId}:${requestId}:step${stepIdx}`;
+          const durationMs = Math.max(0, this.clock().getTime() - startedMs);
           toolResults.push(result);
-          toolInvocations.push(Object.freeze({ stepIndex: stepIdx, toolId: result.toolId, status: 'completed', durationMs: Math.max(0, this.clock().getTime() - startedMs), evidenceSourceId: sourceId }));
+          toolInvocations.push(Object.freeze({ stepIndex: stepIdx, toolId: result.toolId, status: 'completed', durationMs, evidenceSourceId: sourceId }));
           evidenceSnippets.push(Object.freeze({ sourceId, sourceKind: 'handoff_context', excerpt: JSON.stringify(result.data).slice(0, 1600) }));
+          await appendLiveStep('tool_call', result.toolId, 'completed', { requestId, evidenceSourceId: sourceId }, durationMs);
         } catch (error) {
           const errorCode = error instanceof CommercialToolError ? error.code : 'TOOL_EXECUTION_FAILED';
-          toolInvocations.push(Object.freeze({ stepIndex: stepIdx, toolId: nextStep.toolId, status: 'failed', durationMs: Math.max(0, this.clock().getTime() - startedMs), errorCode }));
+          const durationMs = Math.max(0, this.clock().getTime() - startedMs);
+          toolInvocations.push(Object.freeze({ stepIndex: stepIdx, toolId: nextStep.toolId, status: 'failed', durationMs, errorCode }));
+          await appendLiveStep('tool_call', nextStep.toolId, 'failed', { requestId, errorCode }, durationMs);
           if (error instanceof CommercialToolError) throw error;
           throw new DurableAgentRuntimeError('INVALID_STATE_TRANSITION', 502, 'Authorized tool execution failed');
         }
       }
 
       this.checkNotCancelled(input.signal);
+      const synthStart = this.clock().getTime();
       const answerResult = await provider.generateStructured({
         context: { auth, workspaceId: auth.workspaceId, correlationId: requestId, purpose: 'copilot_analysis', timeoutMs: 10_000, maxOutputTokens: 700, requireEvidenceCitations: true, draftOnly: true },
         systemPrompt: 'Synthesize a concise grounded commercial answer. Cite the supplied tool evidence. Use ONLY numbers present in tool evidence. Do not claim mutations or approvals.',
@@ -387,20 +348,40 @@ export class CoreBrainService {
         ? answerResult.output.answer
         : `Không thể xác nhận số liệu (${numericVerification.unsupportedNumbers.join(', ')}) vì không khớp bằng chứng công cụ trả về. Vui lòng kiểm tra trực tiếp dữ liệu nguồn.`;
       const citations = Object.freeze(answerResult.citations);
-      const receipt = this.receiptStore
-        ? await this.receiptStore.recordRunReceipt({
-            requestId, workspaceId: auth.workspaceId, actorUserId: auth.userId, actorRole: auth.role,
-            question: input.question, executionMode, providerId: provider.providerId, plan: responsePlan,
-            toolInvocations: Object.freeze([...toolInvocations]), citations, numericVerification,
-            status: 'completed', answer: finalAnswer, errorCode: numericVerification.verified ? null : 'UNSUPPORTED_NUMERIC_CLAIM',
-          })
-        : null;
+      let runId: string | null = liveRunId;
+      let persistedReceipt = false;
+
+      if (this.runtimeStore && liveRunId) {
+        await appendLiveStep('verify', 'core_brain.verify', 'completed', {
+          requestId, providerId: provider.providerId, citations, numericVerification,
+          autoSendForbidden: true, commercialStateMutated: false,
+        }, Math.max(0, this.clock().getTime() - synthStart));
+        await this.runtimeStore.completeRun({
+          workspaceId: auth.workspaceId, runId: liveRunId, status: 'completed',
+          outputJson: {
+            requestId, providerId: provider.providerId, executionMode, answer: finalAnswer,
+            citations, numericVerification, autoSendForbidden: true, commercialStateMutated: false,
+          },
+          toolsInvoked: toolInvocations.map((t) => t.toolId), stepCount: persistedSteps,
+          errorCode: numericVerification.verified ? null : 'UNSUPPORTED_NUMERIC_CLAIM',
+        });
+        persistedReceipt = true;
+      } else if (this.receiptStore) {
+        const receipt = await this.receiptStore.recordRunReceipt({
+          requestId, workspaceId: auth.workspaceId, actorUserId: auth.userId, actorRole: auth.role,
+          question: input.question, executionMode, providerId: provider.providerId, plan: responsePlan,
+          toolInvocations: Object.freeze([...toolInvocations]), citations, numericVerification,
+          status: 'completed', answer: finalAnswer, errorCode: numericVerification.verified ? null : 'UNSUPPORTED_NUMERIC_CLAIM',
+        });
+        runId = receipt.runId;
+        persistedReceipt = true;
+      }
 
       return Object.freeze({
-        requestId, runId: receipt ? receipt.runId : null, executionMode, plan: responsePlan,
+        requestId, runId, executionMode, plan: responsePlan,
         answer: finalAnswer, citations, toolCalls: toolResults.length,
         toolsInvoked: Object.freeze(toolResults.map((r) => r.toolId)), numericVerification,
-        providerId: provider.providerId, persistedReceipt: receipt !== null,
+        providerId: provider.providerId, persistedReceipt,
         autoSendForbidden: true as const, commercialStateMutated: false as const,
       });
     } catch (error) {
@@ -408,13 +389,25 @@ export class CoreBrainService {
         (error instanceof DurableAgentRuntimeError && error.status === 409 && /cancelled/i.test(error.message));
       const errorCode = error instanceof DurableAgentRuntimeError || error instanceof CommercialToolError || error instanceof ModelProviderError
         ? error.code : 'CORE_BRAIN_FAILED';
-      if (this.receiptStore) {
+      const terminalStatus = isCancelled ? 'cancelled' : 'failed';
+      if (this.runtimeStore && liveRunId) {
+        try {
+          await appendLiveStep('verify', 'core_brain.verify', isCancelled ? 'skipped' : 'failed', {
+            requestId, providerId: provider.providerId, errorCode, autoSendForbidden: true, commercialStateMutated: false,
+          }, 0);
+          await this.runtimeStore.completeRun({
+            workspaceId: auth.workspaceId, runId: liveRunId, status: terminalStatus,
+            outputJson: { requestId, providerId: provider.providerId, executionMode, errorCode, autoSendForbidden: true, commercialStateMutated: false },
+            toolsInvoked: toolInvocations.map((t) => t.toolId), stepCount: persistedSteps, errorCode,
+          });
+        } catch { /* preserve primary error */ }
+      } else if (this.receiptStore) {
         try {
           await this.receiptStore.recordRunReceipt({
             requestId, workspaceId: auth.workspaceId, actorUserId: auth.userId, actorRole: auth.role,
             question: input.question, executionMode, providerId: provider.providerId, plan: responsePlan,
             toolInvocations: Object.freeze([...toolInvocations]), citations: Object.freeze([]),
-            numericVerification: emptyVerification, status: isCancelled ? 'cancelled' : 'failed', answer: null, errorCode,
+            numericVerification: emptyVerification, status: terminalStatus, answer: null, errorCode,
           });
         } catch { /* preserve primary error */ }
       }

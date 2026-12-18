@@ -104,6 +104,10 @@ const requiredSuites = [
   'src/infra/media/pg-media-and-lead-forms.integration.spec.ts',
   'src/infra/media/media-rbac-and-transport.integration.spec.ts',
   'src/infra/source-continuity/od03-rehearsal.integration.spec.ts',
+  'src/infra/integration/pg-pancake-native-webhook.integration.spec.ts',
+  'src/infra/acquisition/native-ads-dispatcher-parity.integration.spec.ts',
+  'src/infra/source-continuity/od03-effective-readmodel-parity.integration.spec.ts',
+  'src/infra/assist/pg-ai-model-runtime-and-rag.integration.spec.ts',
 ];
 
 /** Every PostgreSQL suite on disk must be required, so a new suite can never be silently skipped. */

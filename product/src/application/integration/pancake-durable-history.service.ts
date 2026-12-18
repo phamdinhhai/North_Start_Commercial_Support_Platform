@@ -11,6 +11,8 @@ import {
   type PancakeBatchAcquisitionOutcome,
   type PancakeHistoricalBatchCursor,
   type PancakeHistoricalPageSource,
+  type PancakeHistoryQuarantineEvent,
+  type PancakePageRateLimiter,
 } from './pancake-resumable-history';
 
 export interface DurablePancakeHistoryBatchResult {
@@ -23,12 +25,21 @@ export interface DurablePancakeHistoryBatchResult {
   readonly finalCursor: PancakeHistoricalBatchCursor | null;
   readonly historyCompleteness: PancakeBatchAcquisitionOutcome['historyCompleteness'];
   readonly fieldCoverage: PancakeBatchAcquisitionOutcome['fieldCoverage'];
+  readonly consumedSourceRecords: number;
+  readonly acceptedMessages: number;
+  readonly quarantinedRecords: number;
+  readonly cumulativeConversations: number;
+  readonly cumulativeMessages: number;
+  readonly outOfWindowDiscardedCount: number;
+  readonly stoppedByChronologyCutoff: boolean;
+  readonly reachedCumulativeBudgetLimit: boolean;
+  readonly quarantineEvents: readonly PancakeHistoryQuarantineEvent[];
 }
 
 /**
- * AG-03 End-to-End Durable Pancake Resumable History Orchestrator.
+ * §3 / AG-03 End-to-End Durable Pancake Resumable History Orchestrator.
  * Connects PgAdaptiveAcquisitionStore (durable job/lease/fencing/checkpoint) ->
- * runPancakeResumableHistoryBatch() -> PgSourceIntegrationStore.intake() (with strict AG-02 policy)
+ * runPancakeResumableHistoryBatch() -> PgSourceIntegrationStore.intake() (strict AG-02 policy)
  * -> PgCrossRouteReconcilerStore (revision-aware conversation metadata reconciliation).
  */
 export class PancakeDurableHistoryService {
@@ -54,6 +65,20 @@ export class PancakeDurableHistoryService {
       readonly hasExplicitCommercialTrigger?: boolean;
       readonly existingJobId?: string;
       readonly idempotencySalt?: string;
+      readonly maxConversations?: number;
+      readonly maxMessages?: number;
+      readonly grantWindowStart?: string | number | null;
+      readonly grantWindowEnd?: string | number | null;
+      readonly sinceSec?: number;
+      readonly untilSec?: number;
+      readonly orderBy?: 'inserted_at' | 'updated_at';
+      readonly fields?: string;
+      readonly rateLimiter?: PancakePageRateLimiter;
+      readonly maxCallsPerSecondPerPage?: number;
+      readonly maxRetries429?: number;
+      readonly retryBaseDelayMs?: number;
+      readonly sleep?: (ms: number) => Promise<void>;
+      readonly nowMs?: () => number;
     },
   ): Promise<DurablePancakeHistoryBatchResult> {
     const executionMode: 'offline_fixture' | 'live_authorized' = input.executionMode ?? 'offline_fixture';
@@ -104,6 +129,7 @@ export class PancakeDurableHistoryService {
     let totalPersisted = 0;
     const seenLeads = new Set<string>();
     const seenCursors = new Set<string>();
+    const allQuarantineEvents: PancakeHistoryQuarantineEvent[] = [];
     let lastOutcome: PancakeBatchAcquisitionOutcome | null = null;
 
     while (batchesExecuted < Math.max(1, input.maxBatchesThisRun)) {
@@ -113,10 +139,25 @@ export class PancakeDurableHistoryService {
         cursor,
         maxMessagesPerBatch: input.maxMessagesPerBatch,
         conversationBatchSize: input.conversationBatchSize,
+        maxConversations: input.maxConversations,
+        maxMessages: input.maxMessages,
+        grantWindowStart: input.grantWindowStart,
+        grantWindowEnd: input.grantWindowEnd,
+        sinceSec: input.sinceSec,
+        untilSec: input.untilSec,
+        orderBy: input.orderBy,
+        fields: input.fields,
+        rateLimiter: input.rateLimiter,
+        maxCallsPerSecondPerPage: input.maxCallsPerSecondPerPage,
+        maxRetries429: input.maxRetries429,
+        retryBaseDelayMs: input.retryBaseDelayMs,
+        sleep: input.sleep,
+        nowMs: input.nowMs,
       });
       lastOutcome = outcome;
       batchesExecuted += 1;
       totalAcquired += outcome.totalMessagesAcquiredInBatch;
+      if (outcome.quarantineEvents.length > 0) allQuarantineEvents.push(...outcome.quarantineEvents);
 
       for (const conv of outcome.conversations) {
         const nowIso = new Date().toISOString();
@@ -229,13 +270,29 @@ export class PancakeDurableHistoryService {
       if (nextCursorJson) seenCursors.add(nextCursorJson);
       cursor = outcome.nextCursor;
 
+      const finalStatus = outcome.reachedCumulativeBudgetLimit
+        ? 'partial'
+        : cursor === null
+          ? 'completed'
+          : 'running';
       await this.acquisition.advanceCheckpoint(actor, {
         jobId,
         workerId: input.workerId,
         fencingToken: leased.fencingToken,
-        cursor: nextCursorJson ?? 'EXHAUSTED_RETURNED_PAGES',
-        nextStatus: cursor === null ? 'completed' : 'running',
-        executionReceipt: { batchesExecuted, totalAcquired, totalPersisted },
+        cursor: nextCursorJson ?? (outcome.reachedCumulativeBudgetLimit ? 'CUMULATIVE_BUDGET_REACHED' : 'EXHAUSTED_RETURNED_PAGES'),
+        nextStatus: finalStatus,
+        executionReceipt: {
+          batchesExecuted,
+          totalAcquired,
+          totalPersisted,
+          consumedSourceRecords: outcome.consumedSourceRecords,
+          acceptedMessages: outcome.acceptedMessages,
+          quarantinedRecords: outcome.quarantinedRecords,
+          cumulativeConversations: outcome.cumulativeConversations,
+          cumulativeMessages: outcome.cumulativeMessages,
+          outOfWindowDiscardedCount: outcome.outOfWindowDiscardedCount,
+          stoppedByChronologyCutoff: outcome.stoppedByChronologyCutoff,
+        },
       });
       if (cursor === null) break;
     }
@@ -250,6 +307,15 @@ export class PancakeDurableHistoryService {
       finalCursor: cursor,
       historyCompleteness: lastOutcome?.historyCompleteness ?? 'EXHAUSTED_RETURNED_PAGES_DENOMINATOR_UNKNOWN',
       fieldCoverage: lastOutcome?.fieldCoverage ?? {},
+      consumedSourceRecords: lastOutcome?.consumedSourceRecords ?? 0,
+      acceptedMessages: lastOutcome?.acceptedMessages ?? 0,
+      quarantinedRecords: lastOutcome?.quarantinedRecords ?? 0,
+      cumulativeConversations: lastOutcome?.cumulativeConversations ?? 0,
+      cumulativeMessages: lastOutcome?.cumulativeMessages ?? 0,
+      outOfWindowDiscardedCount: lastOutcome?.outOfWindowDiscardedCount ?? 0,
+      stoppedByChronologyCutoff: lastOutcome?.stoppedByChronologyCutoff ?? false,
+      reachedCumulativeBudgetLimit: lastOutcome?.reachedCumulativeBudgetLimit ?? false,
+      quarantineEvents: Object.freeze(allQuarantineEvents),
     };
   }
 }

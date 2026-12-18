@@ -1,0 +1,348 @@
+/**
+ * §4 Pancake Native Customer Directory, Full MessagesResponse Context & 7-State Field Coverage.
+ * Pinned against `docs/research/p02-pancake-official-specs-2026-12-18/openapi.yaml`
+ * (normalized SHA-256 eff5e519c278aafcfb86776cf2c570128fd3ed847dafdd1e86744e1de84e5d96).
+ *
+ * Rules:
+ * - Customer directory uses `GET /api/public_api/v1/pages/{page_id}/page_customers` with required `since`, `until`,
+ *   `page_number` (1-based), `page_size <= 100`, and `total` denominator. NEVER invents `GET /page_customers/{id}` (PUT-only).
+ * - Preserves distinct `pageCustomerId`, page-scoped `psid`, global `customerId` (explicitly marked unverified),
+ *   `threadId`, `pageId`, `accountId`, `workspaceId`, and `matchedWaFbCustomers` as relationship evidence (I-01/I-06).
+ * - `allow_use_data_for_training_ai` is captured strictly as a privacy signal; read authorization NEVER authorizes AI training.
+ */
+
+import { DurableAdaptiveError } from '../../ports/adaptive-acquisition';
+import { normalizeTimestamp } from './pancake-token-normalize';
+
+export const PANCAKE_PAGE_CUSTOMERS_MAX_PAGE_SIZE = 100;
+
+export type PancakeFieldMatrixState =
+  | 'present'
+  | 'null'
+  | 'absent'
+  | 'unauthorized'
+  | 'unmapped'
+  | 'unsupported'
+  | 'truncated';
+
+export interface PancakeProviderIdentityEvidence {
+  readonly workspaceId: string;
+  readonly accountId: string;
+  readonly pageId: string;
+  readonly pageCustomerId: string | null;
+  readonly psid: string | null;
+  readonly globalCustomerId: string | null;
+  readonly globalCustomerScopeVerification: 'UNVERIFIED_DOCUMENTED_GLOBAL_ID' | 'NOT_PRESENT';
+  readonly threadId: string | null;
+  readonly matchedWaFbCustomers: readonly Readonly<Record<string, unknown>>[];
+  readonly mergeAuthority: 'EVIDENCE_ONLY_NO_AUTO_MERGE';
+}
+
+export interface PancakeCustomerDirectoryRecord {
+  readonly identity: PancakeProviderIdentityEvidence;
+  readonly name: string | null;
+  readonly gender: string | null;
+  readonly phoneNumbers: readonly string[];
+  readonly emails: readonly string[];
+  readonly notes: readonly Readonly<Record<string, unknown>>[];
+  readonly tags: readonly string[];
+  readonly updatedAt: string | null;
+  readonly insertedAt: string | null;
+  readonly avatarUrl: string | null;
+  readonly allowUseDataForTrainingAi: boolean | null;
+  readonly aiTrainingAuthorized: false;
+}
+
+export interface PancakeCustomerDirectoryPageResult {
+  readonly records: readonly PancakeCustomerDirectoryRecord[];
+  readonly pagesFetched: number;
+  readonly reportedTotal: number | null;
+  readonly exhausted: boolean;
+  readonly nextPageNumber: number | null;
+  readonly invalidRecordsQuarantined: number;
+}
+
+export interface PancakeMessagesResponseContext {
+  readonly workspaceId: string;
+  readonly pageId: string;
+  readonly conversationId: string;
+  readonly convFrom: Readonly<Record<string, unknown>> | null;
+  readonly customers: readonly PancakeProviderIdentityEvidence[];
+  readonly convCustomers: readonly Readonly<Record<string, unknown>>[];
+  readonly profileUpdatedAt: string | null;
+  readonly canInbox: boolean | null;
+  readonly readWatermarks: readonly Readonly<Record<string, unknown>>[];
+  readonly notes: readonly Readonly<Record<string, unknown>>[];
+  readonly recentOrders: readonly Readonly<Record<string, unknown>>[];
+  readonly adClicks: readonly Readonly<Record<string, unknown>>[];
+  readonly post: Readonly<Record<string, unknown>> | null;
+  readonly activities: readonly Readonly<Record<string, unknown>>[];
+  readonly recentEmails: readonly string[];
+  readonly recentPhoneNumbers: readonly string[];
+  readonly convPhoneNumbers: readonly string[];
+  readonly convRecentPhoneNumbers: readonly string[];
+  readonly matchedWaFbCustomers: readonly Readonly<Record<string, unknown>>[];
+  readonly allowUseDataForTrainingAi: boolean | null;
+  readonly aiTrainingAuthorized: false;
+  readonly conversationContext: {
+    readonly pageCustomer: Readonly<Record<string, unknown>> | null;
+    readonly tagHistories: readonly Readonly<Record<string, unknown>>[];
+    readonly assigneeHistories: readonly Readonly<Record<string, unknown>>[];
+    readonly currentAssignUsers: readonly Readonly<Record<string, unknown>>[];
+    readonly messageCount: number | null;
+    readonly referral: Readonly<Record<string, unknown>> | null;
+  };
+  readonly fieldMatrix: Readonly<Record<string, PancakeFieldMatrixState>>;
+  readonly maskedPiiFields: readonly string[];
+}
+
+const isRec = (v: unknown): v is Record<string, unknown> => Boolean(v) && typeof v === 'object' && !Array.isArray(v);
+const safeStr = (v: unknown, max = 256): string | null =>
+  typeof v === 'string' && v.trim()
+    ? (/[\x00-\x1f\x7f]/.test(v) ? null : v.trim().slice(0, max))
+    : typeof v === 'number' && Number.isSafeInteger(v)
+      ? String(v)
+      : null;
+
+function recArray(v: unknown, max = 50): readonly Readonly<Record<string, unknown>>[] {
+  if (!Array.isArray(v)) return Object.freeze([]);
+  return Object.freeze(v.filter(isRec).slice(0, max).map((r) => Object.freeze({ ...r })));
+}
+
+function strArray(v: unknown, max = 30): readonly string[] {
+  if (!Array.isArray(v)) return Object.freeze([]);
+  const out: string[] = [];
+  for (const item of v) {
+    const s = safeStr(isRec(item) ? (item.phone_number ?? item.email ?? item.text ?? item.name ?? item.id) : item, 128);
+    if (s && !out.includes(s)) out.push(s);
+    if (out.length >= max) break;
+  }
+  return Object.freeze(out);
+}
+
+function classifyField(
+  obj: Record<string, unknown> | null,
+  key: string,
+  opts: { readonly authorized?: boolean; readonly unsupported?: boolean; readonly maxArray?: number } = {},
+): PancakeFieldMatrixState {
+  if (opts.unsupported) return 'unsupported';
+  if (opts.authorized === false) return 'unauthorized';
+  if (!obj || !(key in obj)) return 'absent';
+  const val = obj[key];
+  if (val === null || val === undefined) return 'null';
+  if (Array.isArray(val) && opts.maxArray !== undefined && val.length > opts.maxArray) return 'truncated';
+  return 'present';
+}
+
+export function buildPancakeIdentityEvidence(
+  scope: { readonly workspaceId: string; readonly accountId: string; readonly pageId: string },
+  raw: Record<string, unknown>,
+  matchedSource?: unknown,
+): PancakeProviderIdentityEvidence {
+  const globalCustomerId = safeStr(raw.customer_id);
+  const pageCustomerId = safeStr(raw.page_customer_id ?? raw.id);
+  const psid = safeStr(raw.fb_id ?? raw.psid ?? raw.global_id);
+  const threadId = safeStr(raw.thread_id);
+  const matchedWaFbCustomers = recArray(matchedSource ?? raw.matched_wa_fb_customers, 20);
+  return Object.freeze({
+    workspaceId: scope.workspaceId,
+    accountId: scope.accountId,
+    pageId: scope.pageId,
+    pageCustomerId,
+    psid,
+    globalCustomerId,
+    globalCustomerScopeVerification: globalCustomerId ? 'UNVERIFIED_DOCUMENTED_GLOBAL_ID' : 'NOT_PRESENT',
+    threadId,
+    matchedWaFbCustomers,
+    mergeAuthority: 'EVIDENCE_ONLY_NO_AUTO_MERGE' as const,
+  });
+}
+
+export async function fetchPancakeCustomerDirectory(input: {
+  readonly workspaceId: string;
+  readonly accountId: string;
+  readonly pageId: string;
+  readonly sinceSec: number;
+  readonly untilSec: number;
+  readonly pageSize?: number;
+  readonly startPage?: number;
+  readonly maxPages?: number;
+  readonly fetchPage: (params: {
+    readonly pageId: string;
+    readonly sinceSec: number;
+    readonly untilSec: number;
+    readonly pageNumber: number;
+    readonly pageSize: number;
+  }) => Promise<{ readonly customers?: readonly Record<string, unknown>[]; readonly total?: number | null }>;
+}): Promise<PancakeCustomerDirectoryPageResult> {
+  if (!Number.isSafeInteger(input.sinceSec) || !Number.isSafeInteger(input.untilSec) || input.sinceSec <= 0 || input.untilSec < input.sinceSec) {
+    throw new DurableAdaptiveError('PANCAKE_CUSTOMER_WINDOW_INVALID', 400, 'page_customers requires valid integer since <= until Unix seconds');
+  }
+  const pageSize = Math.max(1, Math.min(PANCAKE_PAGE_CUSTOMERS_MAX_PAGE_SIZE, Math.trunc(input.pageSize ?? 100)));
+  const maxPages = Math.max(1, Math.trunc(input.maxPages ?? 20));
+  let pageNumber = Math.max(1, Math.trunc(input.startPage ?? 1));
+  const seenIds = new Set<string>();
+  const records: PancakeCustomerDirectoryRecord[] = [];
+  let pagesFetched = 0;
+  let reportedTotal: number | null = null;
+  let exhausted = false;
+  let invalidRecordsQuarantined = 0;
+
+  while (pagesFetched < maxPages) {
+    const res = await input.fetchPage({
+      pageId: input.pageId,
+      sinceSec: input.sinceSec,
+      untilSec: input.untilSec,
+      pageNumber,
+      pageSize,
+    });
+    pagesFetched += 1;
+    if (typeof res.total === 'number' && Number.isSafeInteger(res.total) && res.total >= 0) {
+      reportedTotal = res.total;
+    }
+    const items = Array.isArray(res.customers) ? res.customers : [];
+    if (items.length === 0) {
+      exhausted = true;
+      break;
+    }
+    let newlyAdded = 0;
+    for (const raw of items) {
+      if (!isRec(raw)) {
+        invalidRecordsQuarantined += 1;
+        continue;
+      }
+      const identity = buildPancakeIdentityEvidence(input, raw);
+      const dedupKey = identity.pageCustomerId ?? identity.psid ?? identity.globalCustomerId;
+      if (!dedupKey) {
+        invalidRecordsQuarantined += 1;
+        continue;
+      }
+      if (seenIds.has(dedupKey)) continue;
+      seenIds.add(dedupKey);
+      newlyAdded += 1;
+      records.push(Object.freeze({
+        identity,
+        name: safeStr(raw.name, 160),
+        gender: safeStr(raw.gender, 32),
+        phoneNumbers: strArray(raw.phone_numbers ?? raw.recent_phone_numbers),
+        emails: strArray(raw.emails ?? raw.recent_emails),
+        notes: recArray(raw.notes, 30),
+        tags: strArray(raw.tags, 30),
+        updatedAt: normalizeTimestamp(raw.updated_at),
+        insertedAt: normalizeTimestamp(raw.inserted_at),
+        avatarUrl: safeStr(raw.avatar ?? raw.avatar_url, 1024),
+        allowUseDataForTrainingAi: typeof raw.allow_use_data_for_training_ai === 'boolean' ? raw.allow_use_data_for_training_ai : null,
+        aiTrainingAuthorized: false as const,
+      }));
+    }
+    if (items.length < pageSize || newlyAdded === 0 || (reportedTotal !== null && records.length >= reportedTotal)) {
+      exhausted = items.length < pageSize || (reportedTotal !== null && records.length >= reportedTotal);
+      break;
+    }
+    pageNumber += 1;
+  }
+
+  records.sort((a, b) => (a.identity.pageCustomerId ?? '').localeCompare(b.identity.pageCustomerId ?? ''));
+  return Object.freeze({
+    records: Object.freeze(records),
+    pagesFetched,
+    reportedTotal,
+    exhausted,
+    nextPageNumber: exhausted ? null : pageNumber + 1,
+    invalidRecordsQuarantined,
+  });
+}
+
+export function mapPancakeMessagesResponseContext(input: {
+  readonly workspaceId: string;
+  readonly accountId: string;
+  readonly pageId: string;
+  readonly conversationId: string;
+  readonly messagesResponse: Record<string, unknown>;
+  readonly conversation?: Record<string, unknown> | null;
+  readonly allowContactPii?: boolean;
+}): PancakeMessagesResponseContext {
+  const resp = input.messagesResponse;
+  const conv = input.conversation ?? null;
+  const allowPii = input.allowContactPii !== false;
+  const maskedPiiFields: string[] = [];
+
+  const maybePiiStrings = (key: string): readonly string[] => {
+    if (!allowPii) {
+      if (key in resp && resp[key] !== null && resp[key] !== undefined) maskedPiiFields.push(key);
+      return Object.freeze([]);
+    }
+    return strArray(resp[key]);
+  };
+
+  const customersRaw = Array.isArray(resp.customers) ? resp.customers.filter(isRec) : [];
+  const customers = Object.freeze(
+    customersRaw.slice(0, 20).map((c) => buildPancakeIdentityEvidence(input, c, resp.matched_wa_fb_customers)),
+  );
+  const pageCustomer = isRec(conv?.page_customer) ? Object.freeze({ ...conv.page_customer }) : null;
+  const rawMessageCount = conv?.message_count ?? resp.message_count;
+  const messageCount = typeof rawMessageCount === 'number' && Number.isSafeInteger(rawMessageCount) && rawMessageCount >= 0
+    ? rawMessageCount
+    : null;
+
+  const fieldMatrix: Record<string, PancakeFieldMatrixState> = {
+    conv_from: classifyField(resp, 'conv_from'),
+    customers: classifyField(resp, 'customers', { maxArray: 20 }),
+    conv_customers: classifyField(resp, 'conv_customers', { maxArray: 50 }),
+    profile_updated_at: classifyField(resp, 'profile_updated_at'),
+    can_inbox: classifyField(resp, 'can_inbox'),
+    read_watermarks: classifyField(resp, 'read_watermarks', { maxArray: 50 }),
+    notes: classifyField(resp, 'notes', { maxArray: 50 }),
+    recent_orders: classifyField(resp, 'recent_orders', { maxArray: 50 }),
+    ad_clicks: classifyField(resp, 'ad_clicks', { maxArray: 50 }),
+    post: classifyField(resp, 'post'),
+    activities: classifyField(resp, 'activities', { maxArray: 50 }),
+    recent_emails: classifyField(resp, 'recent_emails', { authorized: allowPii, maxArray: 30 }),
+    recent_phone_numbers: classifyField(resp, 'recent_phone_numbers', { authorized: allowPii, maxArray: 30 }),
+    conv_phone_numbers: classifyField(resp, 'conv_phone_numbers', { authorized: allowPii, maxArray: 30 }),
+    conv_recent_phone_numbers: classifyField(resp, 'conv_recent_phone_numbers', { authorized: allowPii, maxArray: 30 }),
+    matched_wa_fb_customers: classifyField(resp, 'matched_wa_fb_customers', { maxArray: 20 }),
+    allow_use_data_for_training_ai: classifyField(resp, 'allow_use_data_for_training_ai'),
+    'conversation.page_customer': classifyField(conv, 'page_customer'),
+    'conversation.tag_histories': classifyField(conv, 'tag_histories', { maxArray: 50 }),
+    'conversation.assignee_histories': classifyField(conv, 'assignee_histories', { maxArray: 50 }),
+    'conversation.current_assign_users': classifyField(conv, 'current_assign_users', { maxArray: 50 }),
+    'conversation.message_count': classifyField(conv, 'message_count'),
+    'conversation.referral': classifyField(conv, 'referral'),
+    'page_customers.get_by_id': 'unsupported',
+  };
+
+  return Object.freeze({
+    workspaceId: input.workspaceId,
+    pageId: input.pageId,
+    conversationId: input.conversationId,
+    convFrom: isRec(resp.conv_from) ? Object.freeze({ ...resp.conv_from }) : null,
+    customers,
+    convCustomers: recArray(resp.conv_customers, 50),
+    profileUpdatedAt: normalizeTimestamp(resp.profile_updated_at),
+    canInbox: typeof resp.can_inbox === 'boolean' ? resp.can_inbox : null,
+    readWatermarks: recArray(resp.read_watermarks, 50),
+    notes: recArray(resp.notes, 50),
+    recentOrders: recArray(resp.recent_orders, 50),
+    adClicks: recArray(resp.ad_clicks, 50),
+    post: isRec(resp.post) ? Object.freeze({ ...resp.post }) : null,
+    activities: recArray(resp.activities, 50),
+    recentEmails: maybePiiStrings('recent_emails'),
+    recentPhoneNumbers: maybePiiStrings('recent_phone_numbers'),
+    convPhoneNumbers: maybePiiStrings('conv_phone_numbers'),
+    convRecentPhoneNumbers: maybePiiStrings('conv_recent_phone_numbers'),
+    matchedWaFbCustomers: recArray(resp.matched_wa_fb_customers, 20),
+    allowUseDataForTrainingAi: typeof resp.allow_use_data_for_training_ai === 'boolean' ? resp.allow_use_data_for_training_ai : null,
+    aiTrainingAuthorized: false as const,
+    conversationContext: Object.freeze({
+      pageCustomer,
+      tagHistories: recArray(conv?.tag_histories, 50),
+      assigneeHistories: recArray(conv?.assignee_histories, 50),
+      currentAssignUsers: recArray(conv?.current_assign_users, 50),
+      messageCount,
+      referral: isRec(conv?.referral) ? Object.freeze({ ...conv.referral }) : null,
+    }),
+    fieldMatrix: Object.freeze(fieldMatrix),
+    maskedPiiFields: Object.freeze(maskedPiiFields),
+  });
+}

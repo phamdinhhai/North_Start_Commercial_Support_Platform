@@ -1,8 +1,19 @@
 import { randomUUID } from 'node:crypto';
 import type { AuthContext } from '../../ports/auth';
-import { ModelProviderError, type ModelProvider, type ModelStructuredOutputContract } from '../../ports/model-provider';
+import {
+  ModelProviderError,
+  type ModelBudgetLedger,
+  type ModelProvider,
+  type ModelStructuredOutputContract,
+} from '../../ports/model-provider';
 import type { ModelManagementStore } from '../../ports/model-management-store';
 import { DurableAgentRuntimeError } from '../../ports/durable-agent-runtime';
+import {
+  AesGcmModelCredentialCustody,
+  isEncryptedCredentialRef,
+  validateApiKeyInput,
+  type ModelCredentialCustody,
+} from './model-credential-custody';
 
 export type ManagedProviderFamily = 'openai' | 'anthropic' | 'google' | 'openrouter' | 'openai_compatible' | 'local_ollama' | 'deterministic';
 export type ManagedConnectionStatus = 'not_configured' | 'configured_untested' | 'offline_verified' | 'disabled';
@@ -22,7 +33,7 @@ export interface ManagedProviderConnection {
   readonly status: ManagedConnectionStatus;
   readonly models: readonly ManagedModel[];
   readonly lastCheckedAt: string | null;
-  readonly credentialConfigured: false;
+  readonly credentialConfigured: boolean;
 }
 export interface ModelManagementSnapshot {
   readonly connections: readonly ManagedProviderConnection[];
@@ -37,10 +48,26 @@ export interface QualifyModelResult {
   readonly providerId: string;
   readonly latencyMs: number;
 }
+export interface ModelProviderFactoryInput {
+  readonly connectionId: string;
+  readonly workspaceId: string;
+  readonly provider: ManagedProviderFamily;
+  readonly baseUrl: string;
+  readonly modelId: string;
+  readonly apiKey?: string;
+}
+export interface ModelManagementOptions {
+  readonly credentialCustody?: ModelCredentialCustody;
+  readonly budgetLedger?: ModelBudgetLedger;
+  readonly dailyBudgetCapMicroUsd?: number;
+  readonly maxConcurrentInFlight?: number;
+  readonly clock?: () => Date;
+}
 
 const MODEL_ID_RE = /^[A-Za-z0-9._:-]{2,100}$/;
 const LOOPBACK_HTTP_RE = /^http:\/\/(?:127\.0\.0\.1|localhost):\d{1,5}(?:\/|$)/;
 const QUALIFIED_STATES = new Set(['offline_verified', 'offline_contract_verified', 'synthetic_verified', 'live_verified']);
+const HOSTED_PROVIDERS = new Set<ManagedProviderFamily>(['openai', 'anthropic', 'google', 'openrouter']);
 const OFFICIAL_HTTPS_HOSTS: Readonly<Partial<Record<ManagedProviderFamily, string>>> = Object.freeze({
   openai: 'api.openai.com', anthropic: 'api.anthropic.com',
   google: 'generativelanguage.googleapis.com', openrouter: 'openrouter.ai',
@@ -75,7 +102,7 @@ function rowConnection(row: Record<string, unknown>, models: readonly ManagedMod
     displayName: String(row.display_name), baseUrl: typeof row.base_url === 'string' ? row.base_url : null,
     status: row.status as ManagedConnectionStatus, models: Object.freeze([...models]),
     lastCheckedAt: row.last_checked_at instanceof Date ? row.last_checked_at.toISOString() : (typeof row.last_checked_at === 'string' ? row.last_checked_at : null),
-    credentialConfigured: false,
+    credentialConfigured: isEncryptedCredentialRef(row.credential_ref),
   });
 }
 
@@ -115,52 +142,136 @@ function validateConnectionUrl(provider: ManagedProviderFamily, baseUrl: unknown
   return trimmed;
 }
 
-function buildTransportProbe(provider: ManagedProviderFamily, rawBaseUrl: string) {
+function buildTransportProbe(provider: ManagedProviderFamily, rawBaseUrl: string, apiKey?: string) {
   const base = rawBaseUrl.replace(/\/+$/, '');
   const headers: Record<string, string> = { 'content-type': 'application/json' };
+  const key = apiKey?.trim();
   if (provider === 'anthropic') {
+    if (key) headers['x-api-key'] = key;
     headers['anthropic-version'] = '2023-06-01';
     return { url: base.endsWith('/v1/messages') ? base : `${base}/v1/messages`, headers, body: { model: 'connection-test', max_tokens: 1, messages: [{ role: 'user', content: 'connection test' }] } };
   }
   if (provider === 'google') {
+    if (key) headers['x-goog-api-key'] = key;
     return { url: `${base}/v1beta/models/connection-test:generateContent`, headers, body: { contents: [{ role: 'user', parts: [{ text: 'connection test' }] }], generationConfig: { maxOutputTokens: 1 } } };
   }
   if (provider === 'openrouter') {
+    if (key) headers.authorization = `Bearer ${key}`;
     return { url: base.endsWith('/api/v1/chat/completions') ? base : `${base}/api/v1/chat/completions`, headers, body: { model: 'connection-test', messages: [{ role: 'user', content: 'connection test' }], max_tokens: 1 } };
   }
   if (provider === 'local_ollama') {
     return { url: base.endsWith('/api/chat') ? base : `${base}/api/chat`, headers, body: { model: 'connection-test', stream: false, format: 'json', messages: [{ role: 'user', content: 'connection test' }] } };
   }
+  if (key) headers.authorization = `Bearer ${key}`;
   const url = base.endsWith('/chat/completions') ? base : `${base}${base.endsWith('/v1') ? '' : '/v1'}/chat/completions`;
   return { url, headers, body: { model: 'connection-test', messages: [{ role: 'user', content: 'connection test' }], max_tokens: 1 } };
 }
 
 export class ModelManagementService {
+  private readonly credentialCustody?: ModelCredentialCustody;
+  private lazyCustody?: ModelCredentialCustody;
+  private readonly budgetLedger?: ModelBudgetLedger;
+  private readonly dailyBudgetCapMicroUsd?: number;
+  private readonly maxConcurrentInFlight?: number;
+  private readonly clock: () => Date;
+
   constructor(
     private readonly db?: ModelManagementStore,
-    private readonly providerFactory?: (input: { provider: ManagedProviderFamily; baseUrl: string; modelId: string }) => ModelProvider,
+    private readonly providerFactory?: (input: ModelProviderFactoryInput) => ModelProvider,
     private readonly fetchImpl: typeof fetch = fetch,
-  ) {}
+    options?: ModelManagementOptions,
+  ) {
+    this.credentialCustody = options?.credentialCustody;
+    this.budgetLedger = options?.budgetLedger;
+    this.dailyBudgetCapMicroUsd = options?.dailyBudgetCapMicroUsd;
+    this.maxConcurrentInFlight = options?.maxConcurrentInFlight;
+    this.clock = options?.clock ?? (() => new Date());
+  }
+
+  private getCustody(): ModelCredentialCustody {
+    if (this.credentialCustody) return this.credentialCustody;
+    if (!this.lazyCustody) this.lazyCustody = new AesGcmModelCredentialCustody();
+    return this.lazyCustody;
+  }
+
+  private resolveConnectionApiKey(params: {
+    readonly workspaceId: string;
+    readonly connectionId: string;
+    readonly provider: ManagedProviderFamily;
+    readonly baseUrl: string | null;
+    readonly credentialRef: unknown;
+    readonly requireHostedCredential: boolean;
+  }): string | undefined {
+    const { workspaceId, connectionId, provider, baseUrl, credentialRef, requireHostedCredential } = params;
+    if (provider === 'deterministic' || provider === 'local_ollama') return undefined;
+    const hasCredential = typeof credentialRef === 'string' && credentialRef.trim().length > 0;
+    const isHosted = HOSTED_PROVIDERS.has(provider);
+    const isNonLoopbackCustom = provider === 'openai_compatible' && Boolean(baseUrl && !LOOPBACK_HTTP_RE.test(baseUrl));
+    if (!hasCredential) {
+      if ((isHosted && requireHostedCredential) || isNonLoopbackCustom) {
+        throw new ModelProviderError('MODEL_CREDENTIAL_MISSING', 503, `Encrypted credential is missing for ${provider} connection ${connectionId}`);
+      }
+      return undefined;
+    }
+    return this.getCustody().decrypt(credentialRef, { workspaceId, connectionId, provider });
+  }
 
   async resolveProvider(actor: AuthContext, task: string): Promise<ModelProvider | null> {
     if (!this.db) return null;
-    const rows = await this.db.query<any>(`SELECT c.id AS connection_id, c.provider, c.base_url, c.status, m.model_id, m.qualification
+    const rows = await this.db.query<any>(`SELECT c.id AS connection_id, c.provider, c.base_url, c.status, c.credential_ref, m.model_id, m.qualification
       FROM ai_model_assignment a JOIN ai_model_connection c ON c.workspace_id=a.workspace_id AND c.id=a.connection_id
       JOIN ai_model_definition m ON m.workspace_id=a.workspace_id AND m.connection_id=a.connection_id AND m.model_id=a.model_id
       WHERE a.workspace_id=$1 AND a.task=$2 AND a.enabled=true`, [actor.workspaceId, task]);
     const selected = rows.rows[0];
     if (!selected) return null;
-    if (selected.status === 'disabled' || !QUALIFIED_STATES.has(selected.qualification)) throw new Error('MODEL_ASSIGNMENT_NOT_QUALIFIED');
-    if (!this.providerFactory || !selected.base_url) throw new Error('MODEL_PROVIDER_FACTORY_UNAVAILABLE');
-    const current = await this.db.query<any>(`SELECT c.status, m.qualification, a.enabled
+    if (selected.status === 'disabled' || !QUALIFIED_STATES.has(selected.qualification)) {
+      throw new ModelProviderError('FORBIDDEN', 403, 'MODEL_ASSIGNMENT_NOT_QUALIFIED');
+    }
+    if (!this.providerFactory) throw new ModelProviderError('PROVIDER_UNAVAILABLE', 503, 'MODEL_PROVIDER_FACTORY_UNAVAILABLE');
+
+    const current = await this.db.query<any>(`SELECT c.status, c.base_url, c.credential_ref, m.qualification, a.enabled
       FROM ai_model_assignment a JOIN ai_model_connection c ON c.workspace_id=a.workspace_id AND c.id=a.connection_id
       JOIN ai_model_definition m ON m.workspace_id=a.workspace_id AND m.connection_id=a.connection_id AND m.model_id=a.model_id
       WHERE a.workspace_id=$1 AND a.task=$2 AND a.connection_id=$3 AND a.model_id=$4`, [actor.workspaceId, task, selected.connection_id, selected.model_id]);
     const latest = current.rows[0];
     if (!latest || latest.enabled !== true || latest.status === 'disabled' || !QUALIFIED_STATES.has(latest.qualification)) {
-      throw new Error('MODEL_ASSIGNMENT_NOT_QUALIFIED');
+      throw new ModelProviderError('FORBIDDEN', 403, 'MODEL_ASSIGNMENT_NOT_QUALIFIED');
     }
-    return this.providerFactory({ provider: selected.provider, baseUrl: selected.base_url, modelId: selected.model_id });
+
+    const provider = selected.provider as ManagedProviderFamily;
+    const validatedUrl = provider === 'deterministic' ? '' : validateConnectionUrl(provider, latest.base_url);
+    if (provider !== 'deterministic' && !validatedUrl) {
+      throw new ModelProviderError('PROVIDER_UNAVAILABLE', 503, 'MODEL_PROVIDER_BASE_URL_REQUIRED');
+    }
+
+    const apiKey = this.resolveConnectionApiKey({
+      workspaceId: actor.workspaceId,
+      connectionId: String(selected.connection_id),
+      provider,
+      baseUrl: validatedUrl,
+      credentialRef: latest.credential_ref,
+      requireHostedCredential: true,
+    });
+
+    if (this.budgetLedger && (this.dailyBudgetCapMicroUsd !== undefined || this.maxConcurrentInFlight !== undefined)) {
+      const summary = await this.budgetLedger.getWorkspaceSummary(actor.workspaceId, this.clock().toISOString());
+      const committed = summary.settledMicroUsd + summary.activeReservedMicroUsd + summary.ambiguousMicroUsd;
+      if (this.dailyBudgetCapMicroUsd !== undefined && committed >= this.dailyBudgetCapMicroUsd) {
+        throw new ModelProviderError('BUDGET_EXCEEDED', 429, 'Workspace daily AI model budget cap reached');
+      }
+      if (this.maxConcurrentInFlight !== undefined && summary.activeInFlightCount >= this.maxConcurrentInFlight) {
+        throw new ModelProviderError('BUDGET_EXCEEDED', 429, 'Workspace concurrent AI model execution cap reached');
+      }
+    }
+
+    return this.providerFactory({
+      connectionId: String(selected.connection_id),
+      workspaceId: actor.workspaceId,
+      provider,
+      baseUrl: validatedUrl ?? '',
+      modelId: String(selected.model_id),
+      apiKey,
+    });
   }
 
   catalog(actor: AuthContext | null) {
@@ -206,6 +317,41 @@ export class ModelManagementService {
     return connection;
   }
 
+  async setConnectionCredential(actor: AuthContext | null, connectionId: string, body: unknown): Promise<ManagedProviderConnection> {
+    requireAdmin(actor);
+    const input = objectBody(body);
+    const apiKey = validateApiKeyInput(input.apiKey);
+    if (!this.db) throw new DurableAgentRuntimeError('INVALID_STATE_TRANSITION', 503, 'Durable model management store is unavailable');
+    const current = (await this.db.query<any>('SELECT * FROM ai_model_connection WHERE workspace_id=$1 AND id=$2', [actor.workspaceId, connectionId])).rows[0];
+    if (!current) throw new DurableAgentRuntimeError('NOT_FOUND', 404, 'Model connection not found');
+    if (current.status === 'disabled') throw new DurableAgentRuntimeError('INVALID_STATE_TRANSITION', 409, 'Disabled model connection cannot store credentials');
+    if (current.provider === 'deterministic') {
+      throw new DurableAgentRuntimeError('INPUT_INVALID', 400, 'Deterministic provider does not accept external credentials');
+    }
+    const encryptedRef = this.getCustody().encrypt(apiKey, {
+      workspaceId: actor.workspaceId,
+      connectionId,
+      provider: String(current.provider),
+    });
+    await this.db.query(
+      'UPDATE ai_model_connection SET credential_ref=$1,updated_at=now() WHERE workspace_id=$2 AND id=$3',
+      [encryptedRef, actor.workspaceId, connectionId],
+    );
+    return (await this.snapshot(actor)).connections.find((item) => item.connectionId === connectionId)!;
+  }
+
+  async revokeConnectionCredential(actor: AuthContext | null, connectionId: string): Promise<ManagedProviderConnection> {
+    requireAdmin(actor);
+    if (!this.db) throw new DurableAgentRuntimeError('INVALID_STATE_TRANSITION', 503, 'Durable model management store is unavailable');
+    const current = (await this.db.query<any>('SELECT * FROM ai_model_connection WHERE workspace_id=$1 AND id=$2', [actor.workspaceId, connectionId])).rows[0];
+    if (!current) throw new DurableAgentRuntimeError('NOT_FOUND', 404, 'Model connection not found');
+    await this.db.query(
+      'UPDATE ai_model_connection SET credential_ref=NULL,updated_at=now() WHERE workspace_id=$1 AND id=$2',
+      [actor.workspaceId, connectionId],
+    );
+    return (await this.snapshot(actor)).connections.find((item) => item.connectionId === connectionId)!;
+  }
+
   async registerModel(actor: AuthContext | null, connectionId: string, body: unknown): Promise<ManagedProviderConnection> {
     requireAdmin(actor);
     const input = objectBody(body);
@@ -231,14 +377,14 @@ export class ModelManagementService {
     if (current.status === 'disabled') throw new DurableAgentRuntimeError('INVALID_STATE_TRANSITION', 409, 'Disabled model connection cannot be tested');
     const provider = current.provider as ManagedProviderFamily;
     if (provider !== 'deterministic') {
-      if (!current.base_url || typeof current.base_url !== 'string') {
-        throw new DurableAgentRuntimeError('INPUT_INVALID', 400, 'Provider endpoint base URL is required for connection testing');
-      }
-      const probe = buildTransportProbe(provider, current.base_url);
+      if (!current.base_url || typeof current.base_url !== 'string') throw new DurableAgentRuntimeError('INPUT_INVALID', 400, 'Provider endpoint base URL is required for connection testing');
+      const apiKey = this.resolveConnectionApiKey({
+        workspaceId: actor.workspaceId, connectionId, provider, baseUrl: current.base_url,
+        credentialRef: current.credential_ref, requireHostedCredential: !LOOPBACK_HTTP_RE.test(current.base_url),
+      });
+      const probe = buildTransportProbe(provider, current.base_url, apiKey);
       try {
-        const response = await this.fetchImpl(probe.url, {
-          method: 'POST', headers: probe.headers, redirect: 'error', body: JSON.stringify(probe.body), signal: AbortSignal.timeout(3_000),
-        });
+        const response = await this.fetchImpl(probe.url, { method: 'POST', headers: probe.headers, redirect: 'error', body: JSON.stringify(probe.body), signal: AbortSignal.timeout(3_000) });
         if (!response.ok) throw new Error(`HTTP ${response.status}`);
         const payload = (await response.json()) as Record<string, unknown>;
         if (!payload || typeof payload !== 'object') throw new Error('invalid JSON response');
@@ -258,7 +404,7 @@ export class ModelManagementService {
     }
     if (!this.db) throw new DurableAgentRuntimeError('INVALID_STATE_TRANSITION', 503, 'Durable model management store is unavailable');
     const target = (await this.db.query<any>(
-      `SELECT c.id AS connection_id, c.provider, c.base_url, c.status, m.model_id, m.qualification
+      `SELECT c.id AS connection_id, c.provider, c.base_url, c.status, c.credential_ref, m.model_id, m.qualification
          FROM ai_model_connection c JOIN ai_model_definition m ON m.workspace_id=c.workspace_id AND m.connection_id=c.id
         WHERE c.workspace_id=$1 AND c.id=$2 AND m.model_id=$3`,
       [actor.workspaceId, connectionId, modelId],
@@ -274,7 +420,11 @@ export class ModelManagementService {
     if (provider !== 'deterministic') {
       if (!target.base_url || typeof target.base_url !== 'string') throw new DurableAgentRuntimeError('INPUT_INVALID', 400, 'Provider endpoint base URL is required');
       if (!this.providerFactory) throw new DurableAgentRuntimeError('INVALID_STATE_TRANSITION', 503, 'Model provider factory is unavailable');
-      const adapter = this.providerFactory({ provider, baseUrl: target.base_url, modelId });
+      const apiKey = this.resolveConnectionApiKey({
+        workspaceId: actor.workspaceId, connectionId, provider, baseUrl: target.base_url,
+        credentialRef: target.credential_ref, requireHostedCredential: !LOOPBACK_HTTP_RE.test(target.base_url),
+      });
+      const adapter = this.providerFactory({ connectionId, workspaceId: actor.workspaceId, provider, baseUrl: target.base_url, modelId, apiKey });
       if (!adapter.isEnabled()) throw new DurableAgentRuntimeError('INVALID_STATE_TRANSITION', 503, 'Provider adapter is disabled');
       providerId = adapter.providerId;
       const nonce = randomUUID().slice(0, 12);
@@ -295,8 +445,7 @@ export class ModelManagementService {
         }
       } catch (error) {
         if (error instanceof DurableAgentRuntimeError) throw error;
-        const code = error instanceof ModelProviderError ? error.code : 'QUALIFICATION_FAILED';
-        throw new DurableAgentRuntimeError('INVALID_STATE_TRANSITION', 422, `Model qualification challenge failed (${code})`);
+        throw new DurableAgentRuntimeError('INVALID_STATE_TRANSITION', 422, `Model qualification challenge failed (${error instanceof ModelProviderError ? error.code : 'QUALIFICATION_FAILED'})`);
       }
     }
 

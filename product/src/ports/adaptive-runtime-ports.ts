@@ -53,13 +53,21 @@ export interface AdaptiveAcquisitionStorePort {
       readonly partitionEnd?: string | null;
       readonly maxRetries?: number;
       readonly idempotencySalt?: string;
+      readonly operation?: string;
+      readonly dataCategory?: string;
     },
   ): Promise<{ readonly job: DurableAdaptiveJob; readonly deduplicated: boolean }>;
   claimLease(
     actor: AuthContext | null,
     jobId: string,
     workerId: string,
-    options?: { readonly ttlSeconds?: number; readonly executionMode?: 'offline_fixture' | 'live_authorized'; readonly requiredScopes?: readonly string[] },
+    options?: {
+      readonly ttlSeconds?: number;
+      readonly executionMode?: 'offline_fixture' | 'live_authorized';
+      readonly requiredScopes?: readonly string[];
+      readonly operation?: string;
+      readonly dataCategory?: string;
+    },
   ): Promise<DurableAdaptiveJob>;
   advanceCheckpoint(
     actor: AuthContext | null,
@@ -90,7 +98,13 @@ export interface OutboundGrantMeterInput {
 }
 
 export type OutboundGrantMeterOutcome =
-  | { readonly ok: true; readonly grantId: string | null; readonly grantKind: 'bounded_live_qualification' | 'operational_read' | null }
+  | {
+      readonly ok: true;
+      readonly grantId: string | null;
+      readonly grantKind: 'bounded_live_qualification' | 'operational_read' | null;
+      readonly remainingRequests?: number;
+      readonly remainingBytes?: number;
+    }
   | { readonly ok: false; readonly code: string; readonly reason: string };
 
 export interface AdaptiveGovernanceStorePort {

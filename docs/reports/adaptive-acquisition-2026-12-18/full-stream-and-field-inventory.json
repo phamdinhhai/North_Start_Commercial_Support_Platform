@@ -1,9 +1,9 @@
 {
-  "schemaVersion": "2026-12-18.adaptive-stream-inventory.v4",
-  "generatedAt": "2026-12-18T14:15:00+07:00",
-  "directiveRef": "NORTH START — Unified Candidate, Runtime Closure & Bounded Live Readiness Order (Part B §6)",
-  "workspace": "D:/AI-for-Enterprise/ns-gr03-pdx",
-  "branch": "candidate/gr03-pdx-integrated",
+  "schemaVersion": "2026-12-18.adaptive-stream-inventory.v5",
+  "generatedAt": "2026-12-18T20:42:00+07:00",
+  "directiveRef": "NORTH START — Native Data Acceptance & Product Completion Continuation (§2-§8)",
+  "workspace": "D:/AI-for-Enterprise/ns-unified-runtime-closure",
+  "branch": "candidate/unified-runtime-closure",
   "liveVerificationStatus": "NOT_LIVE_QUALIFIED_OD04_HOLD",
   "totalStreams": 30,
   "streams": [
@@ -33,13 +33,13 @@
         "official_rest_sdk_mcp",
         "manual_structured_import"
       ],
-      "primaryRoute": "official_rest_sdk_mcp (Pancake Page Customers API)",
+      "primaryRoute": "official_rest_sdk_mcp (GET /api/public_api/v1/pages/{page_id}/page_customers with since/until/page_number/page_size<=100/total)",
       "fallbackRoute": "manual_structured_import (CSV/JSON customer export)",
       "enrichmentOrReconciliationRoute": "official_rest_sdk_mcp (on-demand customer detail enrichment)",
       "authAndScopeRequirements": "Pancake Page Access Token (read-only page_customers scope); per-page grant",
       "webhookAvailabilityAndVerification": "UNKNOWN — no verified signed customer-profile webhook contract",
       "historicalBackfillCapabilityAndLimits": "Paginated customer directory; denominator UNKNOWN until full crawl completes",
-      "paginationAndCursorSemantics": "Offset/page_number pagination with updated_at watermark",
+      "paginationAndCursorSemantics": "Independent page_customers paginator (since/until/page_number/page_size<=100/total); never invents GET /page_customers/{id}",
       "rateLimitAndQuotaProfile": "Strict burst throttling (HTTP 429 observed in prior live attempt; requires bounded concurrency=1 and exponential backoff)",
       "mediaOrAssetHandling": "Customer avatar_url stored via PgMediaAssetStore (reference_only or temporary_cache with magic-byte + SSRF check)",
       "privacyAndRetentionConstraints": "PII (name, phone, email); ADR-009 redaction in logs; I-01 Customer != Lead; I-06 no auto-merge",
@@ -66,7 +66,11 @@
           "composed": "VERIFIED_COMPOSED_OFFLINE",
           "live": "NOT_VERIFIED_OD04_HOLD"
         }
-      }
+      },
+      "evidenceFiles": [
+        "product/src/application/integration/pancake-native-customer-context.ts",
+        "product/src/application/integration/pancake-native-history-and-context.spec.ts"
+      ]
     },
     {
       "streamId": "pancake.conversations",
@@ -96,11 +100,11 @@
         "provider_webhook_push",
         "manual_structured_import"
       ],
-      "primaryRoute": "official_rest_sdk_mcp (GET /v1/pages/{pageId}/conversations)",
+      "primaryRoute": "official_rest_sdk_mcp (GET /api/public_api/v2/pages/{page_id}/conversations with last_conversation_id, 60/call, since/until preserved across checkpoints)",
       "fallbackRoute": "manual_structured_import",
       "enrichmentOrReconciliationRoute": "official_rest_sdk_mcp (periodic sliding-window reconciliation)",
       "authAndScopeRequirements": "Pancake Page Access Token with conversations read scope",
-      "webhookAvailabilityAndVerification": "UNVERIFIED — webhook signature verification & delivery completeness not yet live-qualified",
+      "webhookAvailabilityAndVerification": "Native Pancake Chat webhook verified offline on PG16 (pg-pancake-native-webhook.integration.spec.ts: 5 event types, advisory lock, request_id idempotency, monotonic version dedup, trusted-proxy IP check); live webhook subscription EXCLUDED from read-only OD-04",
       "historicalBackfillCapabilityAndLimits": "Resumable multi-batch cursor via runPancakeResumableHistoryBatch (no 100-item ceiling)",
       "paginationAndCursorSemantics": "conversationOffset + activeConversationId + updated_at cursor",
       "rateLimitAndQuotaProfile": "HTTP 429 on multi-page parallel bursts; adaptive backpressure & lease ceiling required",
@@ -116,7 +120,11 @@
         "pg16": "VERIFIED_OFFLINE_PG16",
         "composed": "VERIFIED_COMPOSED_OFFLINE",
         "live": "NOT_VERIFIED_OD04_HOLD"
-      }
+      },
+      "evidenceFiles": [
+        "product/src/application/integration/pancake-resumable-history.ts",
+        "product/src/infra/integration/pg-pancake-native-webhook.integration.spec.ts"
+      ]
     },
     {
       "streamId": "pancake.messages",
@@ -148,13 +156,13 @@
         "provider_webhook_push",
         "approved_browser_companion_metadata_only"
       ],
-      "primaryRoute": "official_rest_sdk_mcp (GET /v1/pages/{pageId}/conversations/{convId}/messages)",
+      "primaryRoute": "official_rest_sdk_mcp (GET /api/public_api/v1/pages/{page_id}/conversations/{conversation_id}/messages; current_count omitted on first call, 30/call newest-to-oldest, overlap dedup & boundary overfetch filter)",
       "fallbackRoute": "manual_structured_import (transcript archive)",
       "enrichmentOrReconciliationRoute": "official_rest_sdk_mcp (resumable multi-batch backfill + revision reconciliation)",
       "authAndScopeRequirements": "Pancake Page Access Token; ADR-009 forbids unapproved browser body capture",
       "webhookAvailabilityAndVerification": "UNVERIFIED — private WebSocket/webhook replay completeness unverified; REST backfill authoritative",
       "historicalBackfillCapabilityAndLimits": "Multi-batch resumable cursor beyond 100-message cap (tested 250 msgs across 3 batches); source archive retention window UNKNOWN",
-      "paginationAndCursorSemantics": "activeMessageOffset + message_id deduplication + source occurred_at chronology",
+      "paginationAndCursorSemantics": "Exact pinned openapi.yaml (eff5e519...): current_count omitted on first call, +30 steps newest-to-oldest, overlap anchor repair, invalid-ID quarantine, <=5 calls/sec/page limiter",
       "rateLimitAndQuotaProfile": "Per-conversation message fetch subject to HTTP 429; durable job queue + fencing token leases",
       "mediaOrAssetHandling": "Attachments extracted separately into pancake.media_attachments stream",
       "privacyAndRetentionConstraints": "Immutable raw source receipt (I-12); HTML stripped for UI XSS safety; ADR-009 metadata-only browser boundary",
@@ -169,7 +177,12 @@
         "pg16": "VERIFIED_OFFLINE_PG16",
         "composed": "VERIFIED_COMPOSED_OFFLINE",
         "live": "NOT_VERIFIED_OD04_HOLD"
-      }
+      },
+      "evidenceFiles": [
+        "product/src/application/integration/pancake-resumable-history.ts",
+        "product/src/application/integration/pancake-native-history-and-context.spec.ts",
+        "product/src/infra/acquisition/adaptive-connector-dispatch.integration.spec.ts"
+      ]
     },
     {
       "streamId": "pancake.media_attachments",
@@ -441,10 +454,14 @@
       "verificationLayers": {
         "implementation": "IMPLEMENTED",
         "contract": "VERIFIED_OFFLINE",
-        "pg16": "NOT_VERIFIED",
+        "pg16": "VERIFIED_OFFLINE_PG16",
         "composed": "NOT_VERIFIED",
         "live": "NOT_VERIFIED_OD04_HOLD"
-      }
+      },
+      "evidenceFiles": [
+        "product/src/application/integration/adaptive-ads-native-dispatcher.ts",
+        "product/src/infra/acquisition/native-ads-dispatcher-parity.integration.spec.ts"
+      ]
     },
     {
       "streamId": "meta_ads.campaigns",
@@ -472,7 +489,7 @@
         "official_rest_sdk_mcp",
         "manual_structured_import"
       ],
-      "primaryRoute": "official_rest_sdk_mcp (Graph API /act_{id}/campaigns)",
+      "primaryRoute": "official_rest_sdk_mcp (GET https://graph.facebook.com/v25.0/act_{id}/campaigns resumable cursor >100 campaigns)",
       "fallbackRoute": "manual_structured_import (Ads Manager CSV export)",
       "enrichmentOrReconciliationRoute": "Revision-aware reconciliation on updated_time",
       "authAndScopeRequirements": "ads_read",
@@ -492,7 +509,11 @@
         "pg16": "VERIFIED_OFFLINE_PG16",
         "composed": "VERIFIED_COMPOSED_OFFLINE",
         "live": "NOT_VERIFIED_OD04_HOLD"
-      }
+      },
+      "evidenceFiles": [
+        "product/src/application/integration/adaptive-ads-native-dispatcher.ts",
+        "product/src/infra/acquisition/native-ads-dispatcher-parity.integration.spec.ts"
+      ]
     },
     {
       "streamId": "meta_ads.adsets",
@@ -670,7 +691,7 @@
         "official_rest_sdk_mcp",
         "manual_structured_import"
       ],
-      "primaryRoute": "official_rest_sdk_mcp (Graph API /act_{id}/insights, time_increment=1, async report jobs for wide windows)",
+      "primaryRoute": "official_rest_sdk_mcp (GET https://graph.facebook.com/v25.0/act_{id}/insights resumable cursor >100 rows, null metrics preserved, non-additive reach/frequency guarded, canonical PgAdsReportingStore readback)",
       "fallbackRoute": "manual_structured_import (Ads Manager native CSV export for parity reconciliation)",
       "enrichmentOrReconciliationRoute": "Revision-aware rolling re-pull for 7d/28d attribution restatement window",
       "authAndScopeRequirements": "ads_read",
@@ -690,7 +711,11 @@
         "pg16": "VERIFIED_OFFLINE_PG16",
         "composed": "VERIFIED_COMPOSED_OFFLINE",
         "live": "NOT_VERIFIED_OD04_HOLD"
-      }
+      },
+      "evidenceFiles": [
+        "product/src/application/integration/adaptive-ads-native-dispatcher.ts",
+        "product/src/infra/acquisition/native-ads-dispatcher-parity.integration.spec.ts"
+      ]
     },
     {
       "streamId": "meta_ads.lead_forms",
@@ -782,10 +807,14 @@
       "verificationLayers": {
         "implementation": "IMPLEMENTED",
         "contract": "VERIFIED_OFFLINE",
-        "pg16": "NOT_VERIFIED",
+        "pg16": "VERIFIED_OFFLINE_PG16",
         "composed": "NOT_VERIFIED",
         "live": "NOT_VERIFIED_OD04_HOLD"
-      }
+      },
+      "evidenceFiles": [
+        "product/src/application/integration/adaptive-ads-native-dispatcher.ts",
+        "product/src/infra/acquisition/native-ads-dispatcher-parity.integration.spec.ts"
+      ]
     },
     {
       "streamId": "tiktok_ads.campaigns",
@@ -812,7 +841,7 @@
         "official_rest_sdk_mcp",
         "manual_structured_import"
       ],
-      "primaryRoute": "official_rest_sdk_mcp (GET /open_api/v1.3/campaign/get/)",
+      "primaryRoute": "official_rest_sdk_mcp (GET https://business-api.tiktok.com/open_api/v1.3/campaign/get/ page_info >100 campaigns; preserves STANDARD/SMART_PLUS/SPARK/GMV_MAX)",
       "fallbackRoute": "manual_structured_import (TikTok Ads Manager CSV)",
       "enrichmentOrReconciliationRoute": "Revision-aware reconciliation on modify_time",
       "authAndScopeRequirements": "Campaign Read scope",
@@ -832,7 +861,11 @@
         "pg16": "VERIFIED_OFFLINE_PG16",
         "composed": "VERIFIED_COMPOSED_OFFLINE",
         "live": "NOT_VERIFIED_OD04_HOLD"
-      }
+      },
+      "evidenceFiles": [
+        "product/src/application/integration/adaptive-ads-native-dispatcher.ts",
+        "product/src/infra/acquisition/native-ads-dispatcher-parity.integration.spec.ts"
+      ]
     },
     {
       "streamId": "tiktok_ads.adgroups",
@@ -1009,7 +1042,7 @@
         "official_rest_sdk_mcp",
         "manual_structured_import"
       ],
-      "primaryRoute": "official_rest_sdk_mcp (GET /open_api/v1.3/report/integrated/get/ + async task for large windows)",
+      "primaryRoute": "official_rest_sdk_mcp (GET https://business-api.tiktok.com/open_api/v1.3/report/integrated/get/ page_info >100 rows, real advertiser currency/timezone, canonical PgAdsReportingStore readback)",
       "fallbackRoute": "manual_structured_import (TikTok Ads Manager CSV export for parity verification)",
       "enrichmentOrReconciliationRoute": "Revision-aware rolling re-pull for attribution restatement window",
       "authAndScopeRequirements": "Reporting Read scope",
@@ -1029,7 +1062,11 @@
         "pg16": "VERIFIED_OFFLINE_PG16",
         "composed": "VERIFIED_COMPOSED_OFFLINE",
         "live": "NOT_VERIFIED_OD04_HOLD"
-      }
+      },
+      "evidenceFiles": [
+        "product/src/application/integration/adaptive-ads-native-dispatcher.ts",
+        "product/src/infra/acquisition/native-ads-dispatcher-parity.integration.spec.ts"
+      ]
     },
     {
       "streamId": "tiktok_ads.lead_forms",
@@ -1356,10 +1393,14 @@
       "verificationLayers": {
         "implementation": "IMPLEMENTED",
         "contract": "VERIFIED_OFFLINE",
-        "pg16": "NOT_VERIFIED",
+        "pg16": "VERIFIED_OFFLINE_PG16",
         "composed": "NOT_VERIFIED",
         "live": "NOT_VERIFIED_OD04_HOLD"
-      }
+      },
+      "evidenceFiles": [
+        "product/src/application/integration/pancake-native-customer-context.ts",
+        "product/src/infra/source-continuity/od03-effective-readmodel-parity.integration.spec.ts"
+      ]
     },
     {
       "streamId": "pancake.pos_catalog_inventory",
@@ -1452,18 +1493,22 @@
       }
     }
   ],
-  "liveVerificationSummary": "0/30 LIVE_VERIFIED (OD-04 HOLD)",
+  "liveVerificationSummary": {
+    "totalStreams": 30,
+    "implemented": 24,
+    "contractVerifiedOffline": 24,
+    "pg16VerifiedOffline": 18,
+    "composedVerifiedOffline": 8,
+    "liveVerified": 0,
+    "separateAvatarTracks": 2,
+    "separateAvatarTracksLiveVerified": 0,
+    "honestStatus": "24/30 implemented & offline contract verified, 18/30 PG16 verified, 8/30 composed offline verified, 0/30 live verified (OD-04 HOLD); 2 separate avatar enrichment tracks (page_avatar, customer_avatar) implemented offline, 0/2 live."
+  },
   "independentlyMeasurableEnrichments": [
     {
-      "enrichmentId": "enrichment.pancake.page_avatar",
-      "parentStream": "pancake.page_directory",
-      "fields": [
-        "page_avatar_url",
-        "asset_id",
-        "detected_mime_type",
-        "sha256",
-        "asset_state"
-      ],
+      "trackId": "enrichment.pancake.page_avatar",
+      "ownerService": "product/src/application/integration/pancake-avatar-media.service.ts",
+      "defaultPolicy": "reference_only (allowlisted CDN 301 check, token-redacted; binary download requires explicit OD-04 media grant)",
       "verificationLayers": {
         "implementation": "IMPLEMENTED",
         "contract": "VERIFIED_OFFLINE",
@@ -1473,15 +1518,9 @@
       }
     },
     {
-      "enrichmentId": "enrichment.pancake.customer_avatar",
-      "parentStream": "pancake.customer_profiles",
-      "fields": [
-        "customer_avatar_url",
-        "asset_id",
-        "detected_mime_type",
-        "sha256",
-        "asset_state"
-      ],
+      "trackId": "enrichment.pancake.customer_avatar",
+      "ownerService": "product/src/application/integration/pancake-avatar-media.service.ts",
+      "defaultPolicy": "reference_only (separate from page_avatar; binary download requires explicit OD-04 media grant)",
       "verificationLayers": {
         "implementation": "IMPLEMENTED",
         "contract": "VERIFIED_OFFLINE",

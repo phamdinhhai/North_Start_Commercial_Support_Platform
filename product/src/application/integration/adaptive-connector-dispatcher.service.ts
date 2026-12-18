@@ -8,9 +8,12 @@ import type {
   ApiKeyBundle, CredentialBrokerPort, OAuth2CredentialBundle, PageAccessTokenBundle, SystemUserTokenBundle,
 } from '../../ports/connector-credential-bundle';
 import type { SourceIntegrationStore } from '../../ports/source-observation';
+import type { AdsReportingStore } from '../../ports/ads-reporting';
 import { PancakeDurableHistoryService } from './pancake-durable-history.service';
 import type { PancakeHistoricalPageSource } from './pancake-resumable-history';
 import { isRecord, redactSensitiveUrlTokens } from './pancake-token-normalize';
+import type { AdsConnectorDestinationBridge } from './ads-connector-destination.bridge';
+import { dispatchNativeAdsAcquisition } from './adaptive-ads-native-dispatcher';
 
 export const DEFAULT_MAX_RESPONSE_BYTES = 5 * 1024 * 1024;
 export const DEFAULT_REQUEST_TIMEOUT_MS = 15_000;
@@ -43,6 +46,8 @@ export interface AdaptiveDispatcherOptions {
   readonly maxResponseBytes?: number;
   readonly requestTimeoutMs?: number;
   readonly fetcher?: typeof fetch;
+  readonly adsReportingStore?: AdsReportingStore | null;
+  readonly adsDestinationBridge?: AdsConnectorDestinationBridge | null;
 }
 
 interface MeteredRequestOpts {
@@ -143,6 +148,8 @@ export class AdaptiveConnectorDispatcherService implements AdaptiveConnectorDisp
   private readonly maxResponseBytes: number;
   private readonly requestTimeoutMs: number;
   private readonly fetcher: typeof fetch;
+  private readonly adsReportingStore?: AdsReportingStore | null;
+  private readonly adsDestinationBridge?: AdsConnectorDestinationBridge | null;
 
   constructor(
     private readonly acquisition: AdaptiveAcquisitionStorePort,
@@ -157,6 +164,8 @@ export class AdaptiveConnectorDispatcherService implements AdaptiveConnectorDisp
     this.maxResponseBytes = Math.max(256, options.maxResponseBytes ?? DEFAULT_MAX_RESPONSE_BYTES);
     this.requestTimeoutMs = Math.max(250, options.requestTimeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS);
     this.fetcher = options.fetcher ?? fetch;
+    this.adsReportingStore = options.adsReportingStore ?? null;
+    this.adsDestinationBridge = options.adsDestinationBridge ?? null;
   }
 
   private async resolveLiveCredential(workspaceId: string, connectionId: string, route: DurableAdaptiveRoute): Promise<AdaptiveDispatcherCredential> {
@@ -189,7 +198,12 @@ export class AdaptiveConnectorDispatcherService implements AdaptiveConnectorDisp
     throw new DurableAdaptiveError('LIVE_CREDENTIAL_UNAVAILABLE', 403, `Unable to resolve active live credential for ${route.provider}`);
   }
 
-  private async meterGrant(route: DurableAdaptiveRoute, opts: MeteredRequestOpts, reserveRequests: number, reserveBytes: number): Promise<void> {
+  private async meterGrant(
+    route: DurableAdaptiveRoute,
+    opts: MeteredRequestOpts,
+    reserveRequests: number,
+    reserveBytes: number,
+  ): Promise<{ readonly remainingRequests?: number; readonly remainingBytes?: number }> {
     const outcome = await this.governance.authorizeAndMeterOutboundRequest({
       workspaceId: opts.workspaceId, provider: route.provider, accountOrResource: route.accountOrResource,
       connectionId: route.connectionId ?? opts.connectionId, grantRef: route.authorizationGrantRef,
@@ -197,11 +211,25 @@ export class AdaptiveConnectorDispatcherService implements AdaptiveConnectorDisp
       partitionStart: opts.partitionStart, partitionEnd: opts.partitionEnd, reserveRequests, reserveBytes,
     });
     if (!outcome.ok) throw new DurableAdaptiveError(outcome.code, 403, scrubSecretText(outcome.reason, opts.secretToRedact));
+    return { remainingRequests: outcome.remainingRequests, remainingBytes: outcome.remainingBytes };
   }
 
   private async meteredGetJson<T>(route: DurableAdaptiveRoute, url: string, opts: MeteredRequestOpts): Promise<T> {
     const mustMeter = opts.executionMode === 'live_authorized' || opts.enforceGrantMetering;
-    if (mustMeter) await this.meterGrant(route, opts, 1, 0);
+    let streamByteCeiling = this.maxResponseBytes;
+    let grantByteCapped = false;
+    if (mustMeter) {
+      const pre = await this.meterGrant(route, opts, 1, 0);
+      if (typeof pre.remainingBytes === 'number') {
+        if (pre.remainingBytes <= 0) {
+          throw new DurableAdaptiveError('GRANT_BYTE_BUDGET_EXHAUSTED', 403, 'Grant byte budget exhausted before outbound fetch');
+        }
+        if (pre.remainingBytes < streamByteCeiling) {
+          streamByteCeiling = pre.remainingBytes;
+          grantByteCapped = true;
+        }
+      }
+    }
 
     let res: Response;
     try {
@@ -216,11 +244,16 @@ export class AdaptiveConnectorDispatcherService implements AdaptiveConnectorDisp
     let rawText: string;
     let byteLen: number;
     try {
-      const bounded = await readBoundedResponseUtf8(res, this.maxResponseBytes);
+      const bounded = await readBoundedResponseUtf8(res, streamByteCeiling);
       rawText = bounded.text;
       byteLen = bounded.bytes;
     } catch (error) {
-      if (error instanceof DurableAdaptiveError) throw error;
+      if (error instanceof DurableAdaptiveError) {
+        if (grantByteCapped && error.code === 'PROVIDER_RESPONSE_TOO_LARGE') {
+          throw new DurableAdaptiveError('GRANT_BYTE_BUDGET_EXHAUSTED', 403, 'Response stream aborted: exceeded remaining grant byte budget');
+        }
+        throw error;
+      }
       throw new DurableAdaptiveError('PROVIDER_STREAM_FAILED', 502, error instanceof Error ? scrubSecretText(error.message, opts.secretToRedact) : 'Response stream failed');
     }
 
@@ -254,10 +287,14 @@ export class AdaptiveConnectorDispatcherService implements AdaptiveConnectorDisp
 
     const liveCred = isLive ? await this.resolveLiveCredential(actor.workspaceId, input.connectionId, route) : {};
     const stats = { requests: 0, bytes: 0 };
+    const serverDerivedCategory = route.provider === 'pancake' ? 'conversation_metadata' : 'ads_insights';
+    if (isLive && input.dataCategory && input.dataCategory !== serverDerivedCategory) {
+      throw new DurableAdaptiveError('GRANT_DATA_CATEGORY_MISMATCH', 403, `Caller-supplied category ${input.dataCategory} cannot override server-derived category ${serverDerivedCategory}`);
+    }
     const meterBase: MeteredRequestOpts = {
       workspaceId: actor.workspaceId, connectionId: input.connectionId, executionMode: input.executionMode,
       enforceGrantMetering: Boolean(input.enforceGrantMetering || isLive), operation: 'backfill',
-      dataCategory: input.dataCategory ?? (route.provider === 'pancake' ? 'conversation_metadata' : 'ads_insights'),
+      dataCategory: isLive ? serverDerivedCategory : (input.dataCategory ?? serverDerivedCategory),
       partitionStart: input.partitionStart, partitionEnd: input.partitionEnd, stats,
     };
 
@@ -279,41 +316,31 @@ export class AdaptiveConnectorDispatcherService implements AdaptiveConnectorDisp
       };
     }
 
-    const { job } = await this.acquisition.enqueueJob(actor, {
-      routeId: route.routeId, mode: 'backfill', requiredScopes: ['ads.read'], executionMode: input.executionMode,
-      requestedBy: 'human_operator', partitionStart: input.partitionStart ?? null, partitionEnd: input.partitionEnd ?? null,
+    return dispatchNativeAdsAcquisition({
+      actor,
+      route,
+      connectionId: input.connectionId,
+      workerId: input.workerId,
+      baseOrigin,
+      executionMode: input.executionMode,
+      accessToken: route.provider === 'meta-ads' ? liveCred.metaAccessToken : liveCred.tiktokAccessToken,
+      partitionStart: input.partitionStart,
+      partitionEnd: input.partitionEnd,
+      existingJobId: input.existingJobId,
       idempotencySalt: input.idempotencySalt,
+      stats,
+      acquisition: this.acquisition,
+      reconciler: this.reconciler,
+      adsReportingStore: this.adsReportingStore,
+      adsDestinationBridge: this.adsDestinationBridge,
+      meteredFetch: async (req) => this.meteredGetJson(route, req.url, {
+        ...meterBase,
+        dataCategory: isLive ? req.dataCategory : (input.dataCategory ?? req.dataCategory),
+        operation: req.operation ?? meterBase.operation,
+        headers: req.headers,
+        secretToRedact: req.secretToRedact,
+      }),
     });
-    const leased = await this.acquisition.claimLease(actor, job.jobId, input.workerId, { executionMode: input.executionMode, requiredScopes: ['ads.read'] });
-    const { nameById, insightRows } = await this.fetchAdsCampaignsAndInsights(route, baseOrigin, isLive, liveCred, meterBase, input.partitionStart, input.partitionEnd);
-
-    let persisted = 0;
-    for (const row of insightRows) {
-      const camp = nameById.get(row.campaignId);
-      await this.reconciler.ingest(actor, {
-        routeId: route.routeId, routeFamily: route.routeFamily, authorityPrecedence: route.authorityPrecedence,
-        provider: route.provider, accountOrResource: route.accountOrResource, objectType: 'ads_reporting_observation',
-        nativeKey: isLive ? `live:${row.campaignId}:${row.date}` : `${row.campaignId}:${row.date}`,
-        partitionDay: row.date, occurredAt: `${row.date}T00:00:00.000Z`, sourceVersion: row.revision ?? '1', lifecycleAction: 'upsert',
-        fields: {
-          campaignId: row.campaignId, campaignName: camp?.name ?? '__UNKNOWN__', campaignStatus: camp?.status ?? '__UNKNOWN__',
-          currency: row.currency, spend: row.spend, impressions: row.impressions, clicks: row.clicks, executionNamespace: input.executionMode,
-        },
-      });
-      persisted += 1;
-    }
-
-    await this.acquisition.advanceCheckpoint(actor, {
-      jobId: leased.jobId, workerId: input.workerId, fencingToken: leased.fencingToken,
-      cursor: `ads:${persisted}:${stats.requests}`, nextStatus: 'completed',
-      executionReceipt: { executionMode: input.executionMode, outboundRequestsCount: stats.requests, outboundBytesCount: stats.bytes, recordsAcquired: insightRows.length, recordsPersisted: persisted },
-    });
-    return {
-      jobId: leased.jobId, routeId: route.routeId, provider: route.provider, executionMode: input.executionMode,
-      outboundRequestsCount: stats.requests, outboundBytesCount: stats.bytes,
-      recordsAcquired: insightRows.length, recordsPersisted: persisted, leadsCreated: 0,
-      historyCompleteness: 'BOUNDED_PARTITION_DENOMINATOR_UNKNOWN',
-    };
   }
 
   private buildPancakeSource(
@@ -339,26 +366,41 @@ export class AdaptiveConnectorDispatcherService implements AdaptiveConnectorDisp
     const customerCache = new Map<string, Record<string, unknown>>();
     let customersLoaded = false;
     return {
-      fetchConversationDirectory: async (_offset, _limit, lastConversationId) => {
+      paginationMode: 'pancake_native_v1',
+      fetchConversationDirectory: async (_offset, _limit, lastConversationId, query) => {
         const u = new URL(`/api/public_api/v2/pages/${encodeURIComponent(pageId)}/conversations`, baseOrigin);
         u.searchParams.set('page_access_token', pancakeToken);
         if (lastConversationId) u.searchParams.set('last_conversation_id', lastConversationId);
+        if (query?.sinceSec !== undefined) u.searchParams.set('since', String(query.sinceSec));
+        if (query?.untilSec !== undefined) u.searchParams.set('until', String(query.untilSec));
+        if (query?.orderBy) u.searchParams.set('order_by', query.orderBy);
+        if (query?.fields) u.searchParams.set('fields', query.fields);
         const payload = await this.meteredGetJson<{ readonly conversations?: readonly Record<string, unknown>[] }>(route, u.toString(), { ...meterBase, secretToRedact: pancakeToken });
         return Array.isArray(payload.conversations) ? payload.conversations : [];
       },
-      fetchConversationMessages: async (conversationId, offset) => {
+      fetchConversationMessages: async (conversationId, currentCount) => {
         const u = new URL(`/api/public_api/v1/pages/${encodeURIComponent(pageId)}/conversations/${encodeURIComponent(conversationId)}/messages`, baseOrigin);
         u.searchParams.set('page_access_token', pancakeToken);
-        u.searchParams.set('current_count', String(offset));
-        const payload = await this.meteredGetJson<{ readonly messages?: readonly Record<string, unknown>[] }>(route, u.toString(), { ...meterBase, secretToRedact: pancakeToken });
-        const messages = Array.isArray(payload.messages) ? payload.messages : [];
-        return { messages, hasMore: messages.length >= PANCAKE_V1_MESSAGES_PAGE_SIZE };
+        if (currentCount > 0) u.searchParams.set('current_count', String(currentCount));
+        const payload = await this.meteredGetJson<Record<string, unknown>>(route, u.toString(), { ...meterBase, secretToRedact: pancakeToken });
+        const messages = Array.isArray(payload.messages) ? (payload.messages as Record<string, unknown>[]) : [];
+        return {
+          messages,
+          hasMore: messages.length >= PANCAKE_V1_MESSAGES_PAGE_SIZE,
+          pageId: typeof payload.page_id === 'string' ? payload.page_id : null,
+          conversationId: typeof payload.conversation_id === 'string' ? payload.conversation_id : null,
+          messageCount: typeof payload.message_count === 'number' ? payload.message_count : null,
+          rawResponse: payload,
+        };
       },
       fetchCustomerProfile: async (customerId) => {
         if (!customersLoaded) {
           customersLoaded = true;
+          const nowSec = Math.floor(Date.now() / 1000);
           const u = new URL(`/api/public_api/v1/pages/${encodeURIComponent(pageId)}/page_customers`, baseOrigin);
           u.searchParams.set('page_access_token', pancakeToken);
+          u.searchParams.set('since', String(nowSec - 30 * 86400));
+          u.searchParams.set('until', String(nowSec));
           u.searchParams.set('page_number', '1');
           u.searchParams.set('page_size', String(PANCAKE_V1_CUSTOMERS_PAGE_SIZE));
           const payload = await this.meteredGetJson<{ readonly customers?: readonly Record<string, unknown>[]; readonly data?: readonly Record<string, unknown>[] }>(route, u.toString(), { ...meterBase, secretToRedact: pancakeToken });
@@ -369,60 +411,6 @@ export class AdaptiveConnectorDispatcherService implements AdaptiveConnectorDisp
         }
         return customerCache.get(customerId) ?? null;
       },
-    };
-  }
-
-  private async fetchAdsCampaignsAndInsights(
-    route: DurableAdaptiveRoute, baseOrigin: string, isLive: boolean, liveCred: AdaptiveDispatcherCredential,
-    meterBase: MeteredRequestOpts, partitionStart?: string | null, partitionEnd?: string | null,
-  ): Promise<{
-    readonly nameById: Map<string, { readonly id: string; readonly name: string; readonly status?: string }>;
-    readonly insightRows: readonly { readonly campaignId: string; readonly date: string; readonly currency: string; readonly spend: number | string; readonly impressions: number | string; readonly clicks: number | string; readonly revision?: string }[];
-  }> {
-    if (!isLive) {
-      const campaigns = await this.meteredGetJson<{ readonly items: readonly { readonly id: string; readonly name: string; readonly status?: string }[] }>(route, `${baseOrigin}/v1/${route.provider}/${encodeURIComponent(route.accountOrResource)}/campaigns`, meterBase);
-      const insights = await this.meteredGetJson<{ readonly items: readonly { readonly campaignId: string; readonly date: string; readonly currency: string; readonly spend: number; readonly impressions: number; readonly clicks: number; readonly revision?: string }[] }>(route, `${baseOrigin}/v1/${route.provider}/${encodeURIComponent(route.accountOrResource)}/insights`, meterBase);
-      return { nameById: new Map(campaigns.items.map((c) => [c.id, c])), insightRows: insights.items };
-    }
-    if (route.provider === 'meta-ads') {
-      const tok = liveCred.metaAccessToken;
-      if (!tok) throw new DurableAdaptiveError('LIVE_CREDENTIAL_UNAVAILABLE', 403, 'Missing Meta Ads Bearer token');
-      const act = route.accountOrResource.startsWith('act_') ? route.accountOrResource : `act_${route.accountOrResource}`;
-      const headers = { Authorization: `Bearer ${tok}` };
-      const camps = await this.meteredGetJson<{ readonly data?: readonly { readonly id: string; readonly name: string; readonly status?: string }[] }>(route, `${baseOrigin}/v25.0/${encodeURIComponent(act)}/campaigns?fields=id,name,status&limit=100`, { ...meterBase, headers, secretToRedact: tok });
-      const insUrl = new URL(`/v25.0/${encodeURIComponent(act)}/insights`, baseOrigin);
-      insUrl.searchParams.set('level', 'campaign');
-      insUrl.searchParams.set('time_increment', '1');
-      insUrl.searchParams.set('fields', 'campaign_id,campaign_name,date_start,spend,impressions,clicks,account_currency');
-      if (partitionStart && partitionEnd) insUrl.searchParams.set('time_range', JSON.stringify({ since: partitionStart, until: partitionEnd }));
-      const ins = await this.meteredGetJson<{ readonly data?: readonly Record<string, unknown>[] }>(route, insUrl.toString(), { ...meterBase, headers, secretToRedact: tok });
-      return {
-        nameById: new Map((camps.data ?? []).map((c) => [c.id, c])),
-        insightRows: (ins.data ?? []).map((r) => ({ campaignId: String(r.campaign_id ?? ''), date: String(r.date_start ?? partitionStart ?? '1970-01-01'), currency: String(r.account_currency ?? 'UNKNOWN'), spend: String(r.spend ?? '0'), impressions: String(r.impressions ?? '0'), clicks: String(r.clicks ?? '0') })),
-      };
-    }
-    const tok = liveCred.tiktokAccessToken;
-    if (!tok) throw new DurableAdaptiveError('LIVE_CREDENTIAL_UNAVAILABLE', 403, 'Missing TikTok Ads Access-Token');
-    const headers = { 'Access-Token': tok };
-    const campUrl = new URL('/open_api/v1.3/campaign/get/', baseOrigin);
-    campUrl.searchParams.set('advertiser_id', route.accountOrResource);
-    campUrl.searchParams.set('page', '1');
-    campUrl.searchParams.set('page_size', '100');
-    const camps = await this.meteredGetJson<{ readonly data?: { readonly list?: readonly Record<string, unknown>[] } }>(route, campUrl.toString(), { ...meterBase, headers, secretToRedact: tok });
-    const repUrl = new URL('/open_api/v1.3/report/integrated/get/', baseOrigin);
-    repUrl.searchParams.set('advertiser_id', route.accountOrResource);
-    repUrl.searchParams.set('report_type', 'BASIC');
-    repUrl.searchParams.set('data_level', 'AUCTION_CAMPAIGN');
-    repUrl.searchParams.set('dimensions', JSON.stringify(['campaign_id', 'stat_time_day']));
-    repUrl.searchParams.set('metrics', JSON.stringify(['spend', 'impressions', 'clicks']));
-    repUrl.searchParams.set('page', '1');
-    repUrl.searchParams.set('page_size', '100');
-    if (partitionStart) repUrl.searchParams.set('start_date', partitionStart);
-    if (partitionEnd) repUrl.searchParams.set('end_date', partitionEnd);
-    const rep = await this.meteredGetJson<{ readonly data?: { readonly list?: readonly { readonly dimensions?: Record<string, unknown>; readonly metrics?: Record<string, unknown> }[] } }>(route, repUrl.toString(), { ...meterBase, headers, secretToRedact: tok });
-    return {
-      nameById: new Map((camps.data?.list ?? []).map((c) => [String(c.campaign_id ?? ''), { id: String(c.campaign_id ?? ''), name: String(c.campaign_name ?? '__UNKNOWN__'), status: typeof c.operation_status === 'string' ? c.operation_status : undefined }])),
-      insightRows: (rep.data?.list ?? []).map((r) => ({ campaignId: String(r.dimensions?.campaign_id ?? ''), date: String(r.dimensions?.stat_time_day ?? partitionStart ?? '1970-01-01').slice(0, 10), currency: 'UNKNOWN', spend: String(r.metrics?.spend ?? '0'), impressions: String(r.metrics?.impressions ?? '0'), clicks: String(r.metrics?.clicks ?? '0') })),
     };
   }
 }

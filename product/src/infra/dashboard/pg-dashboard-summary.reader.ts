@@ -9,6 +9,7 @@ import {
   type DashboardSummaryReaderQuery,
 } from '../../ports/dashboard-summary';
 import type { SqlExecutor } from '../postgres/postgres.service';
+import { effectiveLeadNotSupersededSql } from '../source-continuity/effective-lead-projection';
 
 interface DashboardSummaryRow {
   readonly leads_total: number;
@@ -69,6 +70,7 @@ WITH scoped_leads AS (
      AND e.workspace_id = l.workspace_id
    WHERE l.workspace_id = $1
      AND e.is_synthetic = $2
+     AND ${effectiveLeadNotSupersededSql('l')}
      AND ($3::timestamptz IS NULL OR GREATEST(l.created_at, l.updated_at) >= $3::timestamptz)
      AND (
        $4 = 'workspace'

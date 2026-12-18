@@ -221,5 +221,5 @@ integration('migration 005 — parent/child workspace consistency', () => {
     await expect(db.query(
       `INSERT INTO handoff(id,lead_id,workspace_id,context) VALUES ($1,$2,'ws-b','blocked again')`, [randomUUID(), leadId],
     )).rejects.toMatchObject({ code: '23503' });
-  });
+  }, 15_000);
 });

@@ -64,7 +64,13 @@ export interface LiveDispatchCheckInput {
 }
 
 export type DispatchAuthorityOutcome =
-  | { readonly ok: true; readonly grantId: string | null; readonly grantKind: AdaptiveGrantKind | null }
+  | {
+      readonly ok: true;
+      readonly grantId: string | null;
+      readonly grantKind: AdaptiveGrantKind | null;
+      readonly remainingRequests?: number;
+      readonly remainingBytes?: number;
+    }
   | { readonly ok: false; readonly code: string; readonly reason: string };
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -243,8 +249,8 @@ export class PgAdaptiveGovernanceStore {
     if (!input.connectionId) {
       return { ok: false, code: 'CONNECTION_REQUIRED_FAIL_CLOSED', reason: 'Live dispatch requires a bound active source_connection' };
     }
-    const conn = (await tx.query<{ status: string; provider: string }>(
-      `SELECT status, provider FROM source_connection WHERE workspace_id=$1 AND id::text=$2`,
+    const conn = (await tx.query<{ status: string; provider: string; page_id: string }>(
+      `SELECT status, provider, page_id FROM source_connection WHERE workspace_id=$1 AND id::text=$2`,
       [input.workspaceId, input.connectionId],
     )).rows[0];
     if (!conn || conn.status !== 'active') {
@@ -253,15 +259,21 @@ export class PgAdaptiveGovernanceStore {
     if (conn.provider !== input.provider) {
       return { ok: false, code: 'CONNECTION_PROVIDER_MISMATCH', reason: `Connection provider ${conn.provider} != route provider ${input.provider}` };
     }
+    if (conn.page_id !== input.accountOrResource) {
+      return { ok: false, code: 'CONNECTION_RESOURCE_MISMATCH', reason: `Connection resource ${conn.page_id} != route resource ${input.accountOrResource}` };
+    }
 
-    // 3. Credential MUST exist (NEVER skip when cred is missing!), be active, unexpired, and allow live mode!
-    const cred = (await tx.query<{ state: string; revoked_at: Date | null; expires_at: Date | null; allowed_execution_modes: string[] }>(
-      `SELECT state, revoked_at, expires_at, allowed_execution_modes FROM connector_credential
+    // 3. Credential MUST exist (NEVER skip when cred is missing!), match route resource, be active, unexpired, and allow live mode!
+    const cred = (await tx.query<{ state: string; revoked_at: Date | null; expires_at: Date | null; allowed_execution_modes: string[]; resource_id: string }>(
+      `SELECT state, revoked_at, expires_at, allowed_execution_modes, resource_id FROM connector_credential
         WHERE workspace_id=$1 AND connection_id=$2 ORDER BY credential_version DESC LIMIT 1`,
       [input.workspaceId, input.connectionId],
     )).rows[0];
     if (!cred) {
       return { ok: false, code: 'CREDENTIAL_MISSING_FAIL_CLOSED', reason: 'Live dispatch denied: no connector_credential found for connection' };
+    }
+    if (cred.resource_id !== input.accountOrResource) {
+      return { ok: false, code: 'CREDENTIAL_RESOURCE_MISMATCH', reason: 'Credential resource binding does not match route target resource' };
     }
     if (cred.state !== 'active' || cred.revoked_at !== null) {
       return { ok: false, code: 'CREDENTIAL_REVOKED', reason: 'Underlying connector_credential is revoked' };
@@ -343,7 +355,13 @@ export class PgAdaptiveGovernanceStore {
         [grant.grant_id, input.workspaceId, JSON.stringify({ reqInc, byteInc, nextReq, nextBytes, at: nowIso })],
       );
     }
-    return { ok: true, grantId: grant.grant_id, grantKind: grant.grant_kind };
+    return {
+      ok: true,
+      grantId: grant.grant_id,
+      grantKind: grant.grant_kind,
+      remainingRequests: Math.max(0, Number(grant.max_requests) - nextReq),
+      remainingBytes: Math.max(0, Number(grant.max_bytes) - nextBytes),
+    };
   }
 
   /**

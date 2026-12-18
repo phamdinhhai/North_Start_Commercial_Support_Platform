@@ -19,6 +19,7 @@ import {
 } from '../../infra/postgres/repositories/pilot-persistence.types';
 import { upsertPilotWorkItems } from '../../infra/postgres/repositories/pilot-work-item.persistence';
 import { decodePilotQueueCursor, encodePilotQueueCursor, PilotDomainError, PilotStaleVersionError } from '../../ports/pilot-loop.types';
+import { effectiveLeadNotSupersededSql } from '../source-continuity/effective-lead-projection';
 import { assertSameEnvelope } from '../../ports/pilot-loop.store';
 import type { PilotLoopState, AuditHistoryEntry, PilotQueueItem, PilotQueuePage, PilotQueueQuery } from '../../ports/pilot-loop.types';
 import type { EvidenceRefRecord, PilotLoopStore } from '../../ports/pilot-loop.store';
@@ -51,7 +52,7 @@ export class PgPilotStore implements PilotLoopStore {
   async leads(query: PilotLeadQuery) {
     const afterId=decodeLeadCursor(query.after,query);
     const params: unknown[]=[query.workspaceId,query.classification ?? 'real'];
-    const where=[`l.workspace_id=$1`,`($2='all' OR e.is_synthetic=($2='synthetic'))`];
+    const where=[`l.workspace_id=$1`,`($2='all' OR e.is_synthetic=($2='synthetic'))`,effectiveLeadNotSupersededSql('l')];
     if(afterId){params.push(afterId);where.push(`l.id>$${params.length}::uuid`);}
     where.push(`($${params.length+1} IN ('admin','manager') OR l.owner_user_id=$${params.length+2} OR EXISTS(SELECT 1 FROM pilot_work_item w WHERE w.lead_id=l.id AND w.workspace_id=$1 AND w.actor=$${params.length+2} AND w.status IN ('proposed','accepted','open','awaiting-external')))`);
     params.push(query.actorRole,query.actorId);

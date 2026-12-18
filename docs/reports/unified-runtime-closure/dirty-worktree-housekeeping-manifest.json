@@ -1,0 +1,1585 @@
+{
+  "generatedAt": "2026-12-18T13:07:33.131Z",
+  "unifiedHead": "198f54188ec57558a48dc555788c152e7b4200ff",
+  "rescueArchiveRoot": "D:/ns-archives/dirty-worktree-rescue-2026-12-18",
+  "policy": "Zero destructive reset, zero force deletion; UNIQUE_RECOVERABLE archived with SHA-256 verification; HOLD_SENSITIVE_MANUAL_REVIEW left untouched",
+  "counts": {
+    "totalAudited": 37,
+    "GENERATED_ONLY": 1,
+    "DUPLICATE_OF_UNIFIED": 0,
+    "UNIQUE_RECOVERABLE": 34,
+    "HOLD_SENSITIVE_MANUAL_REVIEW": 1,
+    "CLEAN": 0
+  },
+  "worktrees": [
+    {
+      "name": "gr03-f12-6fccf46",
+      "path": "C:/Users/admin/AppData/Local/Temp/gr03-f12-6fccf46",
+      "head": "6ecc8d790b520dba572b15603e53d0cf0e4069a2",
+      "branch": null,
+      "mergedIntoUnified": false,
+      "dirtyCount": 2,
+      "category": "UNIQUE_RECOVERABLE",
+      "rescueSummary": {
+        "destDir": "D:/ns-archives/dirty-worktree-rescue-2026-12-18/gr03-f12-6fccf46",
+        "patchSha": null,
+        "copiedCount": 0,
+        "verifiedChecksums": true
+      },
+      "files": [
+        {
+          "rel": "roduct/src/application/assist/eval02-locked-corpus.json",
+          "code": "M ",
+          "kind": "DELETED_OR_MISSING"
+        },
+        {
+          "rel": "product/src/application/assist/eval04-independent-corpus.json",
+          "code": " M",
+          "kind": "DUPLICATE_OF_UNIFIED",
+          "sha256": "022f4c4bc325a0e2f3b9f2d942e7e22149940a93fc8d6a27b5e41e597de10c6e"
+        }
+      ]
+    },
+    {
+      "name": "gr03-full-ci-6fccf46",
+      "path": "C:/Users/admin/AppData/Local/Temp/gr03-full-ci-6fccf46",
+      "head": "6fccf46b6fdb04b47643b5a1fa670940319276aa",
+      "branch": null,
+      "mergedIntoUnified": true,
+      "dirtyCount": 23,
+      "category": "UNIQUE_RECOVERABLE",
+      "rescueSummary": {
+        "destDir": "D:/ns-archives/dirty-worktree-rescue-2026-12-18/gr03-full-ci-6fccf46",
+        "patchSha": null,
+        "copiedCount": 23,
+        "verifiedChecksums": true
+      },
+      "files": [
+        {
+          "rel": "PG-CI-CHECKPOINT.md",
+          "code": "??",
+          "kind": "UNIQUE_RECOVERABLE",
+          "sha256": "10a6d91137c3ddc4fc1c983cd60b17901461ed4ee215ded741f125fc97f9f883",
+          "size": 2768
+        },
+        {
+          "rel": "diagnostic-managed-cold-exit.txt",
+          "code": "??",
+          "kind": "UNIQUE_RECOVERABLE",
+          "sha256": "13bf7b3039c63bf5a50491fa3cfd8eb4e699d1ba1436315aef9cbe5711530354",
+          "size": 3
+        },
+        {
+          "rel": "diagnostic-managed-cold-stderr.txt",
+          "code": "??",
+          "kind": "UNIQUE_RECOVERABLE",
+          "sha256": "1528f17c06c8ff41cd3b9b8d90357d6aacd46c0ad4897355fafd94028a0707c7",
+          "size": 1440
+        },
+        {
+          "rel": "diagnostic-managed-cold-stdout.txt",
+          "code": "??",
+          "kind": "UNIQUE_RECOVERABLE",
+          "sha256": "e4d0ebc1fc8b6fbd2a2c868b4720a234c3232aad59b18dbad06248424ba41ddb",
+          "size": 32678
+        },
+        {
+          "rel": "diagnostic-managed-cold.json",
+          "code": "??",
+          "kind": "UNIQUE_RECOVERABLE",
+          "sha256": "9da8320d4be8b448bec1dd719fc99b4ef954cc2f66c939da6c7cf9c51bfa5930",
+          "size": 1639
+        },
+        {
+          "rel": "diagnostic-managed-warm-exit.txt",
+          "code": "??",
+          "kind": "UNIQUE_RECOVERABLE",
+          "sha256": "13bf7b3039c63bf5a50491fa3cfd8eb4e699d1ba1436315aef9cbe5711530354",
+          "size": 3
+        },
+        {
+          "rel": "diagnostic-managed-warm-stderr.txt",
+          "code": "??",
+          "kind": "UNIQUE_RECOVERABLE",
+          "sha256": "1597245a2d13787b6bd0869fd50be3f2a96e3d457d1ade29b457235240a9d19d",
+          "size": 1440
+        },
+        {
+          "rel": "diagnostic-managed-warm-stdout.txt",
+          "code": "??",
+          "kind": "UNIQUE_RECOVERABLE",
+          "sha256": "c00128b5c7a74f89decc1740eb0b0da00dc88e5d5ca5b92daf9058015390a946",
+          "size": 32664
+        },
+        {
+          "rel": "diagnostic-managed-warm.json",
+          "code": "??",
+          "kind": "UNIQUE_RECOVERABLE",
+          "sha256": "d3c2b981af7c42d2f1ac25af8a95233541c7dbf1e7de715fb341f0077beac872",
+          "size": 1639
+        },
+        {
+          "rel": "diagnostic-receipts-exit.txt",
+          "code": "??",
+          "kind": "UNIQUE_RECOVERABLE",
+          "sha256": "13bf7b3039c63bf5a50491fa3cfd8eb4e699d1ba1436315aef9cbe5711530354",
+          "size": 3
+        },
+        {
+          "rel": "diagnostic-receipts-stderr.txt",
+          "code": "??",
+          "kind": "UNIQUE_RECOVERABLE",
+          "sha256": "4be677fc11c5daa5f3f960fc9ea5a9b635d2e4ac508c945c61baa5efeaed0e8e",
+          "size": 1440
+        },
+        {
+          "rel": "diagnostic-receipts-stdout.txt",
+          "code": "??",
+          "kind": "UNIQUE_RECOVERABLE",
+          "sha256": "24dde94ac74b991c98864b16054e0ab117dae67850834db1f1333a0720c4b0d4",
+          "size": 40290
+        },
+        {
+          "rel": "diagnostic-receipts.json",
+          "code": "??",
+          "kind": "UNIQUE_RECOVERABLE",
+          "sha256": "e6b11bfb9f4fdbdaa755aa8594c571700750d39795fbc712ed53e8f0ff0dda18",
+          "size": 6005
+        },
+        {
+          "rel": "full-pg-ci-configured-exit.txt",
+          "code": "??",
+          "kind": "UNIQUE_RECOVERABLE",
+          "sha256": "f1b2f662800122bed0ff255693df89c4487fbdcf453d3524a42d4ec20c3d9c04",
+          "size": 3
+        },
+        {
+          "rel": "full-pg-ci-configured-stderr.txt",
+          "code": "??",
+          "kind": "UNIQUE_RECOVERABLE",
+          "sha256": "4c77c56d7c6c65dab752b2684446d587130a46f8aa56e6e9f647d6d9d22a8131",
+          "size": 2918
+        },
+        {
+          "rel": "full-pg-ci-configured-stdout.txt",
+          "code": "??",
+          "kind": "UNIQUE_RECOVERABLE",
+          "sha256": "4a4bf360723d51a46aef0ee7dc542ccca950b3f4eeb0bd959c6d6dfd37f8db96",
+          "size": 3120
+        },
+        {
+          "rel": "full-pg-ci-exit.txt",
+          "code": "??",
+          "kind": "UNIQUE_RECOVERABLE",
+          "sha256": "f1b2f662800122bed0ff255693df89c4487fbdcf453d3524a42d4ec20c3d9c04",
+          "size": 3
+        },
+        {
+          "rel": "full-pg-ci-retry-exit.txt",
+          "code": "??",
+          "kind": "UNIQUE_RECOVERABLE",
+          "sha256": "f1b2f662800122bed0ff255693df89c4487fbdcf453d3524a42d4ec20c3d9c04",
+          "size": 3
+        },
+        {
+          "rel": "full-pg-ci-retry-stderr.txt",
+          "code": "??",
+          "kind": "UNIQUE_RECOVERABLE",
+          "sha256": "74f73119fcb91e54ac65b277f78ba8ba5edb33ed839b374d04a48a01a1c78d08",
+          "size": 8132
+        },
+        {
+          "rel": "full-pg-ci-retry-stdout.txt",
+          "code": "??",
+          "kind": "UNIQUE_RECOVERABLE",
+          "sha256": "b8a79572462b034ab613b092db9561de02e0ce4e910288f6ad03da0f4d7c2575",
+          "size": 121464
+        },
+        {
+          "rel": "full-pg-ci-stderr.txt",
+          "code": "??",
+          "kind": "UNIQUE_RECOVERABLE",
+          "sha256": "0f504fef04bddd62226e44948ae4cd7fbc50de1c3815cc8c3f0337d5f99073a0",
+          "size": 1612
+        },
+        {
+          "rel": "full-pg-ci-stdout.txt",
+          "code": "??",
+          "kind": "UNIQUE_RECOVERABLE",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "size": 0
+        },
+        {
+          "rel": "pg-ci-checksums.txt",
+          "code": "??",
+          "kind": "UNIQUE_RECOVERABLE",
+          "sha256": "50853603da235fb9ed060df86b7132f98605b419ed1681b818c330840b651ecf",
+          "size": 649
+        }
+      ]
+    },
+    {
+      "name": "gr03-secondary-2da6915",
+      "path": "C:/Users/admin/AppData/Local/Temp/gr03-secondary-2da6915",
+      "head": "2da6915791b7370b85b12bf1d2e7c754a177162c",
+      "branch": null,
+      "mergedIntoUnified": true,
+      "dirtyCount": 12,
+      "category": "UNIQUE_RECOVERABLE",
+      "rescueSummary": {
+        "destDir": "D:/ns-archives/dirty-worktree-rescue-2026-12-18/gr03-secondary-2da6915",
+        "patchSha": "0d12c5d61779923d19c012f3ac3af472d2b4a4dabe5e537281d4157fd1c3e50c",
+        "copiedCount": 11,
+        "verifiedChecksums": true
+      },
+      "files": [
+        {
+          "rel": "roduct/e2e/oidc/commercial-continuity.browser.spec.ts",
+          "code": "M ",
+          "kind": "DELETED_OR_MISSING"
+        },
+        {
+          "rel": "product/e2e/oidc/draft-browser-fixture.mjs",
+          "code": " M",
+          "kind": "UNIQUE_RECOVERABLE",
+          "sha256": "4cc0dcbec2f2f9d74b6d42a15c9dbe47d3076bcd222b457e1d78f08a36120f3e",
+          "size": 1149
+        },
+        {
+          "rel": "product/e2e/oidc/j02-browser-fixture.mjs",
+          "code": " M",
+          "kind": "UNIQUE_RECOVERABLE",
+          "sha256": "39b0cb4bbaa97fa1c579fb3da9f693a660a053a4702b160e8a254b585cb02640",
+          "size": 3575
+        },
+        {
+          "rel": "product/e2e/oidc/native-crm-journeys.browser.spec.ts",
+          "code": " M",
+          "kind": "UNIQUE_RECOVERABLE",
+          "sha256": "8536e30ab45fab1b7a06149e0236ee87c5a12ecb92a953c0ed84d9f7e58a38c5",
+          "size": 9983
+        },
+        {
+          "rel": "product/e2e/oidc/native-inbox.browser.spec.ts",
+          "code": " M",
+          "kind": "UNIQUE_RECOVERABLE",
+          "sha256": "c323efceaca0985a3b32d28962a256037bf377c85557c8cb8df65d31e58ef524",
+          "size": 15807
+        },
+        {
+          "rel": "product/e2e/oidc/server.mjs",
+          "code": " M",
+          "kind": "UNIQUE_RECOVERABLE",
+          "sha256": "375154b151e8e2ab5f205cb94fd58172d0a310df3ededcc458890724af360189",
+          "size": 7023
+        },
+        {
+          "rel": "product/e2e/oidc/gr03-crm-server.mjs",
+          "code": "??",
+          "kind": "UNIQUE_RECOVERABLE",
+          "sha256": "d790329cf0ea080d0973b8dc001460478c066ab35ee5cebcf7ec6b63302be44a",
+          "size": 7025
+        },
+        {
+          "rel": "product/gr03-secondary-capture.cjs",
+          "code": "??",
+          "kind": "UNIQUE_RECOVERABLE",
+          "sha256": "dc6a8f252df00fe9458e78b7c40598ac9a6d4ed3ff22791c26c9310bc6ffee91",
+          "size": 4522
+        },
+        {
+          "rel": "product/gr03-secondary-followup.cjs",
+          "code": "??",
+          "kind": "UNIQUE_RECOVERABLE",
+          "sha256": "af0acc8f7a395cd9d67db1879857c272c95ae3f07275b90b684c7c1150b59889",
+          "size": 5072
+        },
+        {
+          "rel": "product/playwright.gr03-crm.config.ts",
+          "code": "??",
+          "kind": "UNIQUE_RECOVERABLE",
+          "sha256": "e72fcfa8b4e2845801a1ae4c468696c2a48ede4dbb75545e8e8388b9fa9cd534",
+          "size": 1099
+        },
+        {
+          "rel": "product/playwright.gr03-inbox.config.ts",
+          "code": "??",
+          "kind": "UNIQUE_RECOVERABLE",
+          "sha256": "581870e745b6d27a3984fdcb02f08c314eaca3978c0449dcc64fe540226dca42",
+          "size": 1090
+        },
+        {
+          "rel": "product/playwright.gr03-secondary.config.ts",
+          "code": "??",
+          "kind": "UNIQUE_RECOVERABLE",
+          "sha256": "f31619757c2a91ea6f17fb90d3659394eeafd89a6f5a63e732d79524260b6f0f",
+          "size": 1105
+        }
+      ]
+    },
+    {
+      "name": "ns-gr03-pdx-qa",
+      "path": "C:/Users/admin/AppData/Local/Temp/ns-gr03-pdx-qa",
+      "head": "90d03f0ef440801df022618f840770c66c55a20b",
+      "branch": null,
+      "mergedIntoUnified": true,
+      "dirtyCount": 12,
+      "category": "UNIQUE_RECOVERABLE",
+      "rescueSummary": {
+        "destDir": "D:/ns-archives/dirty-worktree-rescue-2026-12-18/ns-gr03-pdx-qa",
+        "patchSha": "3caba1aef14295ea618e9ca7b392710b684372d81fce435b99a1b7fcd1b50d58",
+        "copiedCount": 11,
+        "verifiedChecksums": true
+      },
+      "files": [
+        {
+          "rel": "ocs/reports/pdx-2026-12-16/PDX-VISION-EVIDENCE/interactions/J1-02-c360-commerce-tab__1366x768.png",
+          "code": "M ",
+          "kind": "DELETED_OR_MISSING"
+        },
+        {
+          "rel": "docs/reports/pdx-2026-12-16/PDX-VISION-EVIDENCE/interactions/J4-01-copilot-503-error__1366x768.png",
+          "code": " M",
+          "kind": "UNIQUE_RECOVERABLE",
+          "sha256": "c3e075eb6a41454ed880aac6641d6c48b86553e49d77acc71cbe9351cb328a26",
+          "size": 133769
+        },
+        {
+          "rel": "docs/reports/pdx-2026-12-16/PDX-VISION-EVIDENCE/interactions/J4-02-copilot-recovered__1366x768.png",
+          "code": " M",
+          "kind": "UNIQUE_RECOVERABLE",
+          "sha256": "f961e7571018903d9e3e67cbf48b297fd3f778a471a3cd81444c7dc5faff1bcf",
+          "size": 170655
+        },
+        {
+          "rel": "docs/reports/pdx-2026-12-16/PDX-VISION-EVIDENCE/interactions/J5-01-ctrl-k-palette__1366x768.png",
+          "code": " M",
+          "kind": "UNIQUE_RECOVERABLE",
+          "sha256": "f8a5f75fceece00f7ad495fc7f22e53d0da9900624bf73b4afa62df886918237",
+          "size": 175811
+        },
+        {
+          "rel": "docs/reports/pdx-2026-12-16/PDX-VISION-EVIDENCE/interactions/J5-02-inbox-403-fail-closed__1366x768.png",
+          "code": " M",
+          "kind": "UNIQUE_RECOVERABLE",
+          "sha256": "4ef226f98796fdb8fc57a102f9a96438326a472801fce7ae729fce49220574b7",
+          "size": 155539
+        },
+        {
+          "rel": "docs/reports/pdx-2026-12-16/PDX-VISION-EVIDENCE/interactions/J5-03-inbox-recovered__1366x768.png",
+          "code": " M",
+          "kind": "UNIQUE_RECOVERABLE",
+          "sha256": "b1eacde7e51f281b919f91d5026542002431f7526266eeceba234967b5a45936",
+          "size": 184274
+        },
+        {
+          "rel": "docs/reports/pdx-2026-12-16/PDX-VISION-EVIDENCE/interactions/J6-01-mobile-ai-workspace__390x844.png",
+          "code": " M",
+          "kind": "UNIQUE_RECOVERABLE",
+          "sha256": "d64771852f0fc6e32f01c814367f6fa14c1106d580fbbd649b1b5d0abdbd47b5",
+          "size": 66887
+        },
+        {
+          "rel": "docs/reports/pdx-2026-12-16/PDX-VISION-EVIDENCE/interactions/J6-02-mobile-ai-threads-open__390x844.png",
+          "code": " M",
+          "kind": "UNIQUE_RECOVERABLE",
+          "sha256": "b6057eb71576e33ffd6c5cbc1a0f90a8115edf93dffb6b837c8963969d4ad2d9",
+          "size": 63783
+        },
+        {
+          "rel": "docs/reports/pdx-2026-12-16/PDX-VISION-EVIDENCE/manifest-interactions.json",
+          "code": " M",
+          "kind": "UNIQUE_RECOVERABLE",
+          "sha256": "5dcdafe8b303110c196d010e5ef5b43645e05365eb212e8a639acdaa4b801d76",
+          "size": 3129
+        },
+        {
+          "rel": "docs/reports/pdx-2026-12-16/PDX-VISION-EVIDENCE/traces/pdx-interactions-journey.zip",
+          "code": " M",
+          "kind": "UNIQUE_RECOVERABLE",
+          "sha256": "c7429346a97780ef7afa44b874b20dff2413ca3cd18f28f795389fee321b9532",
+          "size": 34064472
+        },
+        {
+          "rel": "docs/reports/pdx-2026-12-16/PDX-VISION-EVIDENCE/videos/pdx-interactions-walkthrough.webm",
+          "code": " M",
+          "kind": "UNIQUE_RECOVERABLE",
+          "sha256": "27355de38ae7042954f3dcc39a2af1e96f1df65776a2474af096ea026191667c",
+          "size": 4776177
+        },
+        {
+          "rel": "docs/reports/pdx-2026-12-16/PDX-VISION-EVIDENCE/visual-index-interactions.html",
+          "code": " M",
+          "kind": "UNIQUE_RECOVERABLE",
+          "sha256": "ee36737ac6f882fb57ea4a4763fb8ff975eca312b927ad53273b4c920e6e1525",
+          "size": 8666
+        }
+      ]
+    },
+    {
+      "name": "north-star-subagent-b",
+      "path": "D:/AI-for-Enterprise/north-star-subagent-b",
+      "head": "c9c2de814d0bc7bec9e74a918a51d6a7a16067b2",
+      "branch": "refs/heads/subagent-b-rea-protocol",
+      "mergedIntoUnified": true,
+      "dirtyCount": 1,
+      "category": "UNIQUE_RECOVERABLE",
+      "rescueSummary": {
+        "destDir": "D:/ns-archives/dirty-worktree-rescue-2026-12-18/north-star-subagent-b",
+        "patchSha": null,
+        "copiedCount": 0,
+        "verifiedChecksums": true
+      },
+      "files": [
+        {
+          "rel": ".rea-work/",
+          "code": "??",
+          "kind": "UNIQUE_DIR"
+        }
+      ]
+    },
+    {
+      "name": "north-star-subagent-c",
+      "path": "D:/AI-for-Enterprise/north-star-subagent-c",
+      "head": "c9c2de814d0bc7bec9e74a918a51d6a7a16067b2",
+      "branch": "refs/heads/subagent-c-pancake",
+      "mergedIntoUnified": true,
+      "dirtyCount": 2,
+      "category": "UNIQUE_RECOVERABLE",
+      "rescueSummary": {
+        "destDir": "D:/ns-archives/dirty-worktree-rescue-2026-12-18/north-star-subagent-c",
+        "patchSha": null,
+        "copiedCount": 2,
+        "verifiedChecksums": true
+      },
+      "files": [
+        {
+          "rel": "product/src/adapters/adaptive-connectivity/message-lifecycle.spec.ts",
+          "code": "??",
+          "kind": "UNIQUE_RECOVERABLE",
+          "sha256": "25d83bde73137c9806dc441287a4d27de65d468048e0abaefcee9231c1e1fed7",
+          "size": 11209
+        },
+        {
+          "rel": "product/src/adapters/adaptive-connectivity/message-lifecycle.ts",
+          "code": "??",
+          "kind": "UNIQUE_RECOVERABLE",
+          "sha256": "29cbc7608f481f177dcbbb96829aaca755bba4ff577dccb0446fa22583a6dcdf",
+          "size": 13414
+        }
+      ]
+    },
+    {
+      "name": "north-star-subagent-e",
+      "path": "D:/AI-for-Enterprise/north-star-subagent-e",
+      "head": "c9c2de814d0bc7bec9e74a918a51d6a7a16067b2",
+      "branch": "refs/heads/subagent-e-browser-companion",
+      "mergedIntoUnified": true,
+      "dirtyCount": 8,
+      "category": "UNIQUE_RECOVERABLE",
+      "rescueSummary": {
+        "destDir": "D:/ns-archives/dirty-worktree-rescue-2026-12-18/north-star-subagent-e",
+        "patchSha": null,
+        "copiedCount": 6,
+        "verifiedChecksums": true
+      },
+      "files": [
+        {
+          "rel": "docs/research/browser-companion/",
+          "code": "??",
+          "kind": "UNIQUE_DIR"
+        },
+        {
+          "rel": "product/.npm-cache/",
+          "code": "??",
+          "kind": "UNIQUE_DIR"
+        },
+        {
+          "rel": "product/src/adapters/browser-companion/connection-supervisor.ts",
+          "code": "??",
+          "kind": "UNIQUE_RECOVERABLE",
+          "sha256": "739ace36f366b7cca2eaf92057a4aeab11e114083a07d83c478103eb18cd1973",
+          "size": 5363
+        },
+        {
+          "rel": "product/src/adapters/browser-companion/delegate-action.ts",
+          "code": "??",
+          "kind": "UNIQUE_RECOVERABLE",
+          "sha256": "f0ea9d3fd19b736475490be7f811653c0bfe68184f450f7cc5f41ecb71e8ef2e",
+          "size": 8085
+        },
+        {
+          "rel": "product/src/adapters/browser-companion/enrollment.ts",
+          "code": "??",
+          "kind": "UNIQUE_RECOVERABLE",
+          "sha256": "a55041dd9849fd7547cef054960d83e09824acd45a52e6027add553cb6cc0550",
+          "size": 11034
+        },
+        {
+          "rel": "product/src/adapters/browser-companion/outbox.ts",
+          "code": "??",
+          "kind": "UNIQUE_RECOVERABLE",
+          "sha256": "7a03bd21f1a55fd3ab2dad11887da3ec08925cbff06465f44162c6025be311c7",
+          "size": 6573
+        },
+        {
+          "rel": "product/src/adapters/browser-companion/permission-center.ts",
+          "code": "??",
+          "kind": "UNIQUE_RECOVERABLE",
+          "sha256": "5bc446a31338c1896e546d91345edc5b79d244bfaa3cdcac1f7c0f88fa5b4c92",
+          "size": 4794
+        },
+        {
+          "rel": "product/src/adapters/browser-companion/upload-client.ts",
+          "code": "??",
+          "kind": "UNIQUE_RECOVERABLE",
+          "sha256": "a22b758d5f2db1e0ece1867900c621caf417163e9486850ede2b40171f6e8f7a",
+          "size": 5614
+        }
+      ]
+    },
+    {
+      "name": "north-star-subagent-f",
+      "path": "D:/AI-for-Enterprise/north-star-subagent-f",
+      "head": "5d6c20673218f02c0972263126e8654eadee18c9",
+      "branch": "refs/heads/subagent-f-omnichannel-crm",
+      "mergedIntoUnified": true,
+      "dirtyCount": 1,
+      "category": "UNIQUE_RECOVERABLE",
+      "rescueSummary": {
+        "destDir": "D:/ns-archives/dirty-worktree-rescue-2026-12-18/north-star-subagent-f",
+        "patchSha": null,
+        "copiedCount": 0,
+        "verifiedChecksums": true
+      },
+      "files": [
+        {
+          "rel": ".scratch/",
+          "code": "??",
+          "kind": "UNIQUE_DIR"
+        }
+      ]
+    },
+    {
+      "name": "north-star-subagent-h",
+      "path": "D:/AI-for-Enterprise/north-star-subagent-h",
+      "head": "5d6c20673218f02c0972263126e8654eadee18c9",
+      "branch": "refs/heads/subagent-h-vietnam-ecosystem",
+      "mergedIntoUnified": true,
+      "dirtyCount": 1,
+      "category": "UNIQUE_RECOVERABLE",
+      "rescueSummary": {
+        "destDir": "D:/ns-archives/dirty-worktree-rescue-2026-12-18/north-star-subagent-h",
+        "patchSha": null,
+        "copiedCount": 0,
+        "verifiedChecksums": true
+      },
+      "files": [
+        {
+          "rel": "docs/research/vietnam-ecosystem-2026-11-17/",
+          "code": "??",
+          "kind": "UNIQUE_DIR"
+        }
+      ]
+    },
+    {
+      "name": "north-star-subagent-i",
+      "path": "D:/AI-for-Enterprise/north-star-subagent-i",
+      "head": "5d6c20673218f02c0972263126e8654eadee18c9",
+      "branch": "refs/heads/subagent-i-qa-review",
+      "mergedIntoUnified": true,
+      "dirtyCount": 2,
+      "category": "UNIQUE_RECOVERABLE",
+      "rescueSummary": {
+        "destDir": "D:/ns-archives/dirty-worktree-rescue-2026-12-18/north-star-subagent-i",
+        "patchSha": "c617dc91e10593abf887e653b7961075cd71b5dca0e49f68d615c1df6f765e9c",
+        "copiedCount": 1,
+        "verifiedChecksums": true
+      },
+      "files": [
+        {
+          "rel": "github/workflows/ci.yml",
+          "code": "M ",
+          "kind": "DELETED_OR_MISSING"
+        },
+        {
+          "rel": "docs/reports/subagent-i-independent-review.md",
+          "code": "??",
+          "kind": "UNIQUE_RECOVERABLE",
+          "sha256": "d7af85187f9d7cbd4bf05d42bbe4a57b7c4d90c99339a488a70d3ff3dce6547d",
+          "size": 29208
+        }
+      ]
+    },
+    {
+      "name": "north-star-unified-review",
+      "path": "D:/AI-for-Enterprise/north-star-unified-review",
+      "head": "4130a2da82e36cb1fffec9f76e76d35e97ac1455",
+      "branch": "refs/heads/work/unified-review",
+      "mergedIntoUnified": false,
+      "dirtyCount": 1,
+      "category": "GENERATED_ONLY",
+      "rescueSummary": null,
+      "files": [
+        {
+          "rel": "product/test-results/",
+          "code": "??",
+          "kind": "GENERATED_ONLY"
+        }
+      ]
+    },
+    {
+      "name": "agent-a1d2f6385007a268a",
+      "path": "D:/AI-for-Enterprise/North_Start_Commercial_Support_Platform/.claude/worktrees/agent-a1d2f6385007a268a",
+      "head": "6968a7f3f734629977f4b9d30a8620b37dafc57c",
+      "branch": "refs/heads/worktree-agent-a1d2f6385007a268a",
+      "mergedIntoUnified": true,
+      "dirtyCount": 6,
+      "category": "UNIQUE_RECOVERABLE",
+      "rescueSummary": {
+        "destDir": "D:/ns-archives/dirty-worktree-rescue-2026-12-18/agent-a1d2f6385007a268a",
+        "patchSha": "79648d90544627d32cfb4636cdb6e89279999041f75ec7c072afd388a4495a8c",
+        "copiedCount": 5,
+        "verifiedChecksums": true
+      },
+      "files": [
+        {
+          "rel": "github/workflows/ci.yml",
+          "code": "M ",
+          "kind": "DELETED_OR_MISSING"
+        },
+        {
+          "rel": "frontend/package.json",
+          "code": " M",
+          "kind": "UNIQUE_RECOVERABLE",
+          "sha256": "37f6a8ba9aea47c6e405182c4704d8fa51141fab6f71b44f316fc7a389629ed0",
+          "size": 1952
+        },
+        {
+          "rel": "frontend/scripts/w5-frontend-ga.test.mjs",
+          "code": " M",
+          "kind": "UNIQUE_RECOVERABLE",
+          "sha256": "cd5ea5e47e206ad694a2b789ad5408b8d339c37ab839d0067171d6d4ff44242c",
+          "size": 8437
+        },
+        {
+          "rel": "product/scripts/restore-rehearsal.mjs",
+          "code": " M",
+          "kind": "UNIQUE_RECOVERABLE",
+          "sha256": "238462f97b363301ffff007c40839cb47d0bea98bd5d424158ea0fd0c4c74733",
+          "size": 35741
+        },
+        {
+          "rel": "product/scripts/restore-rehearsal.test.mjs",
+          "code": " M",
+          "kind": "UNIQUE_RECOVERABLE",
+          "sha256": "b1d5560a94bccac829e0e2b9976f4ace43338ab35a434082d2f77b6e30d6ef8f",
+          "size": 18380
+        },
+        {
+          "rel": "frontend/scripts/verify-build-artifacts.mjs",
+          "code": "??",
+          "kind": "UNIQUE_RECOVERABLE",
+          "sha256": "e56c6a4f543e7aa1d7f6738e9a46d90e9fc3990af2d85ba47bbf47c031bcbd43",
+          "size": 3414
+        }
+      ]
+    },
+    {
+      "name": "agent-a34b1d7d7cde5d3a3",
+      "path": "D:/AI-for-Enterprise/North_Start_Commercial_Support_Platform/.claude/worktrees/agent-a34b1d7d7cde5d3a3",
+      "head": "5d6c20673218f02c0972263126e8654eadee18c9",
+      "branch": "refs/heads/worktree-agent-a34b1d7d7cde5d3a3",
+      "mergedIntoUnified": true,
+      "dirtyCount": 1,
+      "category": "UNIQUE_RECOVERABLE",
+      "rescueSummary": {
+        "destDir": "D:/ns-archives/dirty-worktree-rescue-2026-12-18/agent-a34b1d7d7cde5d3a3",
+        "patchSha": null,
+        "copiedCount": 0,
+        "verifiedChecksums": true
+      },
+      "files": [
+        {
+          "rel": "docs/reports/decision-governance-2026-11-27/",
+          "code": "??",
+          "kind": "UNIQUE_DIR"
+        }
+      ]
+    },
+    {
+      "name": "agent-a6ebcd6ccef0e170c",
+      "path": "D:/AI-for-Enterprise/North_Start_Commercial_Support_Platform/.claude/worktrees/agent-a6ebcd6ccef0e170c",
+      "head": "ab3428b33086cf85e5bc9a9805640c898358090b",
+      "branch": "refs/heads/worktree-agent-a6ebcd6ccef0e170c",
+      "mergedIntoUnified": true,
+      "dirtyCount": 5,
+      "category": "UNIQUE_RECOVERABLE",
+      "rescueSummary": {
+        "destDir": "D:/ns-archives/dirty-worktree-rescue-2026-12-18/agent-a6ebcd6ccef0e170c",
+        "patchSha": "4f58e6f088662f9a5d3732accccd45d5d2520061c486433b2960b00de0475655",
+        "copiedCount": 4,
+        "verifiedChecksums": true
+      },
+      "files": [
+        {
+          "rel": "rontend/scripts/frontend-contract.test.mjs",
+          "code": "M ",
+          "kind": "DELETED_OR_MISSING"
+        },
+        {
+          "rel": "frontend/src/modules/crm/LeadDetail.tsx",
+          "code": " M",
+          "kind": "UNIQUE_RECOVERABLE",
+          "sha256": "f43c038978b0e3401e2f38d8917be7aab0007ddb4eaeb1a2ea8da163c5ba0381",
+          "size": 16897
+        },
+        {
+          "rel": "frontend/src/modules/crm/SourceAssociationPanel.tsx",
+          "code": " M",
+          "kind": "UNIQUE_RECOVERABLE",
+          "sha256": "83d2aa28ec320ca27f55a07e3c8d05124f53d3b233cf2129c3f9071bfcf46501",
+          "size": 9968
+        },
+        {
+          "rel": "frontend/src/providers/north-start.tsx",
+          "code": " M",
+          "kind": "UNIQUE_RECOVERABLE",
+          "sha256": "cf20c34d0c06ba4e2a29b110c174647e81b5f5a07ae1c1cfec10b19c0847fad3",
+          "size": 7717
+        },
+        {
+          "rel": "frontend/src/modules/crm/source-association-authority.ts",
+          "code": "??",
+          "kind": "UNIQUE_RECOVERABLE",
+          "sha256": "e0fc7640bcab398542b87c79b7e8d6277eb8c8b173dd99fa189300f5de380968",
+          "size": 5213
+        }
+      ]
+    },
+    {
+      "name": "agent-a73c034db5441633d",
+      "path": "D:/AI-for-Enterprise/North_Start_Commercial_Support_Platform/.claude/worktrees/agent-a73c034db5441633d",
+      "head": "3f62cacd1d11db0ab87cff00fcc56e372ff692a9",
+      "branch": "refs/heads/fix/distribution-ci-integration-registry",
+      "mergedIntoUnified": true,
+      "dirtyCount": 1,
+      "category": "UNIQUE_RECOVERABLE",
+      "rescueSummary": {
+        "destDir": "D:/ns-archives/dirty-worktree-rescue-2026-12-18/agent-a73c034db5441633d",
+        "patchSha": "1e2001081aab6aef5d7f84b664fee4b9400addaa55f47a12f66ef06309b113e6",
+        "copiedCount": 0,
+        "verifiedChecksums": true
+      },
+      "files": [
+        {
+          "rel": "roduct/scripts/ci-integration.mjs",
+          "code": "M ",
+          "kind": "DELETED_OR_MISSING"
+        }
+      ]
+    },
+    {
+      "name": "agent-a8a51a4d1e4cc7355",
+      "path": "D:/AI-for-Enterprise/North_Start_Commercial_Support_Platform/.claude/worktrees/agent-a8a51a4d1e4cc7355",
+      "head": "5d6c20673218f02c0972263126e8654eadee18c9",
+      "branch": "refs/heads/worktree-agent-a8a51a4d1e4cc7355",
+      "mergedIntoUnified": true,
+      "dirtyCount": 4,
+      "category": "UNIQUE_RECOVERABLE",
+      "rescueSummary": {
+        "destDir": "D:/ns-archives/dirty-worktree-rescue-2026-12-18/agent-a8a51a4d1e4cc7355",
+        "patchSha": "d59d76f658608a5c53c86d721a91086f0261c05d87bba3548d145fc4a312376f",
+        "copiedCount": 3,
+        "verifiedChecksums": true
+      },
+      "files": [
+        {
+          "rel": "roduct/package-lock.json",
+          "code": "M ",
+          "kind": "DELETED_OR_MISSING"
+        },
+        {
+          "rel": "product/package.json",
+          "code": " M",
+          "kind": "UNIQUE_RECOVERABLE",
+          "sha256": "8e34e0ca578e40b162aab04ea80a545a79ba85acddc081fdc7ad51bef5c31835",
+          "size": 2060
+        },
+        {
+          "rel": "product/vitest.config.e2e.ts",
+          "code": " M",
+          "kind": "UNIQUE_RECOVERABLE",
+          "sha256": "1154696a446b568a38784bdfd46aef4936cd11c433826a8d84dc6a45c7799b85",
+          "size": 390
+        },
+        {
+          "rel": "product/e2e/operator.browser.e2e-spec.ts",
+          "code": "??",
+          "kind": "UNIQUE_RECOVERABLE",
+          "sha256": "bf4d25ddebc7ca79b8d4db02d58b2ded34a1ab21548300e354ff12221011b7c3",
+          "size": 6855
+        }
+      ]
+    },
+    {
+      "name": "agent-ab9603202f50cd0d3",
+      "path": "D:/AI-for-Enterprise/North_Start_Commercial_Support_Platform/.claude/worktrees/agent-ab9603202f50cd0d3",
+      "head": "5d6c20673218f02c0972263126e8654eadee18c9",
+      "branch": "refs/heads/worktree-agent-ab9603202f50cd0d3",
+      "mergedIntoUnified": true,
+      "dirtyCount": 1,
+      "category": "UNIQUE_RECOVERABLE",
+      "rescueSummary": {
+        "destDir": "D:/ns-archives/dirty-worktree-rescue-2026-12-18/agent-ab9603202f50cd0d3",
+        "patchSha": null,
+        "copiedCount": 0,
+        "verifiedChecksums": true
+      },
+      "files": [
+        {
+          "rel": "docs/reports/r3-operational-hardening-2026-11-27/",
+          "code": "??",
+          "kind": "UNIQUE_DIR"
+        }
+      ]
+    },
+    {
+      "name": "agent-afe07c8a0115dacbd",
+      "path": "D:/AI-for-Enterprise/North_Start_Commercial_Support_Platform/.claude/worktrees/agent-afe07c8a0115dacbd",
+      "head": "64bfb8972e5adfb92e51397e82eab55a1cf45eb3",
+      "branch": "refs/heads/worktree-agent-afe07c8a0115dacbd",
+      "mergedIntoUnified": true,
+      "dirtyCount": 12,
+      "category": "UNIQUE_RECOVERABLE",
+      "rescueSummary": {
+        "destDir": "D:/ns-archives/dirty-worktree-rescue-2026-12-18/agent-afe07c8a0115dacbd",
+        "patchSha": "b8b455c90fc1a491e7471d300b04dbfe0d0d4da7d1c98289c4d57480df92dcd2",
+        "copiedCount": 11,
+        "verifiedChecksums": true
+      },
+      "files": [
+        {
+          "rel": "roduct/src/adapters/hybrid-sdk/fixture-reader.ts",
+          "code": "M ",
+          "kind": "DELETED_OR_MISSING"
+        },
+        {
+          "rel": "product/src/adapters/hybrid-sdk/google-ads-reader.ts",
+          "code": " M",
+          "kind": "UNIQUE_RECOVERABLE",
+          "sha256": "885ea3f21964bccdb9b9f031a8756d03c110468888dd7426ef496dda08c33afa",
+          "size": 10848
+        },
+        {
+          "rel": "product/src/adapters/hybrid-sdk/provider-fact-quality.ts",
+          "code": " M",
+          "kind": "UNIQUE_RECOVERABLE",
+          "sha256": "f3b4eba83d0ff7d8898e30d38254b56101f84231cfe609bedf62b60b9e133b8a",
+          "size": 2390
+        },
+        {
+          "rel": "product/src/adapters/hybrid-sdk/sdk-connectors.ts",
+          "code": " M",
+          "kind": "UNIQUE_RECOVERABLE",
+          "sha256": "a1ed865adcfd6a6de6eed62263c2d0ae6252332df505c220738811f6a9cae43d",
+          "size": 16664
+        },
+        {
+          "rel": "product/src/api/ads-reporting.controller.ts",
+          "code": " M",
+          "kind": "UNIQUE_RECOVERABLE",
+          "sha256": "090d0acca7cc037428c13d61350fb9fe35b8c908b4f7e1f4255bbef3c67dd9d5",
+          "size": 2980
+        },
+        {
+          "rel": "product/src/api/google-ads-acquisition.controller.ts",
+          "code": " M",
+          "kind": "UNIQUE_RECOVERABLE",
+          "sha256": "08f00e73645780dd9f9c86039b7d72de15028a0aa76e85bef856a15361b57fc3",
+          "size": 3961
+        },
+        {
+          "rel": "product/src/api/meta-ads-acquisition.controller.ts",
+          "code": " M",
+          "kind": "UNIQUE_RECOVERABLE",
+          "sha256": "b7a7db6029923c038d44ea14c2ce6f706d79b5f20c393d1f089bb833c0c1da47",
+          "size": 3713
+        },
+        {
+          "rel": "product/src/api/tiktok-ads-acquisition.controller.ts",
+          "code": " M",
+          "kind": "UNIQUE_RECOVERABLE",
+          "sha256": "04417acbf59fa53de7a462825bb785e4649b8c478663c416c273f5b5a85718b2",
+          "size": 3845
+        },
+        {
+          "rel": "product/src/application/ads/google-ads-recurring-sync.ts",
+          "code": " M",
+          "kind": "UNIQUE_RECOVERABLE",
+          "sha256": "81ad1247add5b426e2f722b7830e3c352d135df701c95ecc317d70b9d0314d09",
+          "size": 11544
+        },
+        {
+          "rel": "product/src/application/ads/google-ads-reporting-application.ts",
+          "code": " M",
+          "kind": "UNIQUE_RECOVERABLE",
+          "sha256": "3350231c1588c1a5149ed60b314db81a5823d33e21544679bc7549d55407267d",
+          "size": 7335
+        },
+        {
+          "rel": "product/src/application/ads/meta-ads-reporting-application.ts",
+          "code": " M",
+          "kind": "UNIQUE_RECOVERABLE",
+          "sha256": "0a9183dc14c723a41c689bd4a0711915cb2d94258b0f87ab5409fe0f141081bc",
+          "size": 7086
+        },
+        {
+          "rel": "product/src/application/ads/tiktok-ads-reporting-application.ts",
+          "code": " M",
+          "kind": "UNIQUE_RECOVERABLE",
+          "sha256": "e0094a44d76e0365d3d4c20854c15f7acd76e5481ddce1541c3ad94afc047987",
+          "size": 7458
+        }
+      ]
+    },
+    {
+      "name": "meta-proposal-wiring",
+      "path": "D:/AI-for-Enterprise/North_Start_Commercial_Support_Platform/.claude/worktrees/external-platform-baseline/.claude/worktrees/meta-proposal-wiring",
+      "head": "fb8cf405170c496af0489b61b84bd7517626803b",
+      "branch": "refs/heads/feat/external-meta-proposal-wiring",
+      "category": "ERROR",
+      "error": "Command failed: git -C D:/AI-for-Enterprise/North_Start_Commercial_Support_Platform/.claude/worktrees/external-platform-baseline/.claude/worktrees/meta-proposal-wiring status --porcelain\nfatal: cannot change to 'D:/AI-for-Enterprise/North_Start_Commercial_Support_Platform/.claude/worktrees/external-platform-baseline/.claude/worktrees/meta-proposal-wiring': No such file or directory\n"
+    },
+    {
+      "name": "ns-ads-acceptance",
+      "path": "D:/AI-for-Enterprise/ns-ads-acceptance",
+      "head": "90d03f0ef440801df022618f840770c66c55a20b",
+      "branch": null,
+      "mergedIntoUnified": true,
+      "dirtyCount": 2,
+      "category": "UNIQUE_RECOVERABLE",
+      "rescueSummary": {
+        "destDir": "D:/ns-archives/dirty-worktree-rescue-2026-12-18/ns-ads-acceptance",
+        "patchSha": null,
+        "copiedCount": 2,
+        "verifiedChecksums": true
+      },
+      "files": [
+        {
+          "rel": "product/ads-verify.local.mjs",
+          "code": "??",
+          "kind": "UNIQUE_RECOVERABLE",
+          "sha256": "f35063a900498c5d3c626414e8069ed5ca02eed4436e806a4ed3d52e26434711",
+          "size": 5000
+        },
+        {
+          "rel": "product/e2e/oidc/ads-acceptance.local.mjs",
+          "code": "??",
+          "kind": "UNIQUE_RECOVERABLE",
+          "sha256": "0870b056468e7e724af2a69d3c4046de6cd6a88971c347d484a10205c800bb8d",
+          "size": 6978
+        }
+      ]
+    },
+    {
+      "name": "ns-ep-1202",
+      "path": "D:/AI-for-Enterprise/ns-ep-1202",
+      "head": "1414fe455961cff420bac388bed7394ce8106805",
+      "branch": "refs/heads/integration/product-rebaseline-20261203",
+      "mergedIntoUnified": true,
+      "dirtyCount": 1,
+      "category": "UNIQUE_RECOVERABLE",
+      "rescueSummary": {
+        "destDir": "D:/ns-archives/dirty-worktree-rescue-2026-12-18/ns-ep-1202",
+        "patchSha": "bb93f5212ea9f7571507af6fb58c4dad491f7eb9da9247e463d388bdb4fdf7f7",
+        "copiedCount": 0,
+        "verifiedChecksums": true
+      },
+      "files": [
+        {
+          "rel": "roduct/src/application/ads/tiktok-ads-reporting-application.spec.ts",
+          "code": "M ",
+          "kind": "DELETED_OR_MISSING"
+        }
+      ]
+    },
+    {
+      "name": "ns-ext-oauth-refresh",
+      "path": "D:/AI-for-Enterprise/ns-ext-oauth-refresh",
+      "head": "b10460eb893d85dff7053e9c0eaa63bb1845d484",
+      "branch": "refs/heads/feat/external-oauth-refresh",
+      "mergedIntoUnified": false,
+      "dirtyCount": 5,
+      "category": "HOLD_SENSITIVE_MANUAL_REVIEW",
+      "rescueSummary": null,
+      "files": [
+        {
+          "rel": "roduct/src/application/provider-credentials/synthetic-provider-oauth.service.ts",
+          "code": "M ",
+          "kind": "SENSITIVE_OR_SECRET"
+        },
+        {
+          "rel": "product/src/application/provider-credentials/test-only-credential-store.ts",
+          "code": " M",
+          "kind": "SENSITIVE_OR_SECRET"
+        },
+        {
+          "rel": "product/src/infra/auth/loopback-synthetic-oauth-exchange.spec.ts",
+          "code": " M",
+          "kind": "UNIQUE_RECOVERABLE",
+          "sha256": "1e4ea5b2051bd133fb31cf5780676ac9d8fe90b7ee72e6476d25ef5ea687f8df",
+          "size": 13159
+        },
+        {
+          "rel": "product/src/infra/auth/loopback-synthetic-oauth-exchange.ts",
+          "code": " M",
+          "kind": "UNIQUE_RECOVERABLE",
+          "sha256": "66a253ca2014b03842567012c3bb2b8a0f9c4ddf71f84b7762b19fd61569149c",
+          "size": 3182
+        },
+        {
+          "rel": "product/src/ports/synthetic-provider-oauth.ts",
+          "code": " M",
+          "kind": "UNIQUE_RECOVERABLE",
+          "sha256": "c870fed684e26f3232a0f36d054766125416101375c4c6c9228b8d8c4a78e02c",
+          "size": 1547
+        }
+      ]
+    },
+    {
+      "name": "ns-gr03-ads-composed",
+      "path": "D:/AI-for-Enterprise/ns-gr03-ads-composed",
+      "head": "d4f2b2f3e1b81c7b5730ed84d484fa8cbc319d39",
+      "branch": null,
+      "mergedIntoUnified": true,
+      "dirtyCount": 1,
+      "category": "UNIQUE_RECOVERABLE",
+      "rescueSummary": {
+        "destDir": "D:/ns-archives/dirty-worktree-rescue-2026-12-18/ns-gr03-ads-composed",
+        "patchSha": null,
+        "copiedCount": 1,
+        "verifiedChecksums": true
+      },
+      "files": [
+        {
+          "rel": "product/e2e/oidc/ads-composed-local.browser.spec.ts",
+          "code": "??",
+          "kind": "UNIQUE_RECOVERABLE",
+          "sha256": "00d005866198df2c0427d3e00638a1c34e62265d51fbb936fa14db08eb80842f",
+          "size": 6789
+        }
+      ]
+    },
+    {
+      "name": "ns-gr03-grounding",
+      "path": "D:/AI-for-Enterprise/ns-gr03-grounding",
+      "head": "64139497a95041a1f5844b87937e013c23a15cb9",
+      "branch": "refs/heads/work/gr03-grounding-repair",
+      "mergedIntoUnified": false,
+      "dirtyCount": 1,
+      "category": "UNIQUE_RECOVERABLE",
+      "rescueSummary": {
+        "destDir": "D:/ns-archives/dirty-worktree-rescue-2026-12-18/ns-gr03-grounding",
+        "patchSha": null,
+        "copiedCount": 0,
+        "verifiedChecksums": true
+      },
+      "files": [
+        {
+          "rel": "v6-replay/",
+          "code": "??",
+          "kind": "UNIQUE_DIR"
+        }
+      ]
+    },
+    {
+      "name": "ns-pdx-workstream",
+      "path": "D:/AI-for-Enterprise/ns-pdx-workstream",
+      "head": "6992d5c4ee77c0760da0e1aa81077829ccabf237",
+      "branch": "refs/heads/candidate/pdx-ui-excellence",
+      "mergedIntoUnified": true,
+      "dirtyCount": 1,
+      "category": "UNIQUE_RECOVERABLE",
+      "rescueSummary": {
+        "destDir": "D:/ns-archives/dirty-worktree-rescue-2026-12-18/ns-pdx-workstream",
+        "patchSha": null,
+        "copiedCount": 1,
+        "verifiedChecksums": true
+      },
+      "files": [
+        {
+          "rel": "docs/reports/pdx-2026-12-16/PDX-VISION-EVIDENCE.zip",
+          "code": "??",
+          "kind": "UNIQUE_RECOVERABLE",
+          "sha256": "b7324beb36f95aaeb1335b30237acd4abda6848abfa29eb0957c4ac7b543256e",
+          "size": 58069881
+        }
+      ]
+    },
+    {
+      "name": "ns-r3-final-i-20261119",
+      "path": "D:/AI-for-Enterprise/ns-r3-final-i-20261119",
+      "head": "c20a77fc740d417a5e713f8d93ea2e38ad40241f",
+      "branch": "refs/heads/work/r3-final-i-20261119",
+      "mergedIntoUnified": false,
+      "dirtyCount": 4,
+      "category": "UNIQUE_RECOVERABLE",
+      "rescueSummary": {
+        "destDir": "D:/ns-archives/dirty-worktree-rescue-2026-12-18/ns-r3-final-i-20261119",
+        "patchSha": null,
+        "copiedCount": 4,
+        "verifiedChecksums": true
+      },
+      "files": [
+        {
+          "rel": "docs/reports/r3-2026-11-18/final-qa-backup-verify.json",
+          "code": "??",
+          "kind": "UNIQUE_RECOVERABLE",
+          "sha256": "ce974da08710c96ddc9bbb0dc554c81f71251ca555ceaca86ee60a2dc6f4e7ba",
+          "size": 35422
+        },
+        {
+          "rel": "docs/reports/r3-2026-11-18/final-qa-http-results.json",
+          "code": "??",
+          "kind": "UNIQUE_RECOVERABLE",
+          "sha256": "f3ca13e951a1d896c549dc6451394c442e39e85898fc34a74ae7f1d300dcab47",
+          "size": 10393
+        },
+        {
+          "rel": "docs/reports/r3-2026-11-18/final-qa-restore.json",
+          "code": "??",
+          "kind": "UNIQUE_RECOVERABLE",
+          "sha256": "d6f7abfe819f60d2a7149bd4fc3faf0b640579c5f14d5f29dd2d37dac9953706",
+          "size": 1044
+        },
+        {
+          "rel": "docs/reports/r3-2026-11-18/final-qa-unit-results.json",
+          "code": "??",
+          "kind": "UNIQUE_RECOVERABLE",
+          "sha256": "f3dc1095099307870ee15c4d892c19aa81d9f407a376be3f767dcb277f26bfe3",
+          "size": 356838
+        }
+      ]
+    },
+    {
+      "name": "ns-r3-viewer-fix-20261119",
+      "path": "D:/AI-for-Enterprise/ns-r3-viewer-fix-20261119",
+      "head": "d1e99d3656559fda985499a5abbf162e6cb48595",
+      "branch": "refs/heads/work/r3-viewer-fix-20261119",
+      "mergedIntoUnified": false,
+      "dirtyCount": 2,
+      "category": "UNIQUE_RECOVERABLE",
+      "rescueSummary": {
+        "destDir": "D:/ns-archives/dirty-worktree-rescue-2026-12-18/ns-r3-viewer-fix-20261119",
+        "patchSha": null,
+        "copiedCount": 2,
+        "verifiedChecksums": true
+      },
+      "files": [
+        {
+          "rel": "docs/reports/r3-2026-11-18/viewer-fail-first.tmp.txt",
+          "code": "??",
+          "kind": "UNIQUE_RECOVERABLE",
+          "sha256": "3fddc490038a874a5ab8f4bf2979ac4f4eb4a007708c24a940e6e38e26fd9b1f",
+          "size": 28218
+        },
+        {
+          "rel": "docs/reports/r3-2026-11-18/viewer-suite.tmp.txt",
+          "code": "??",
+          "kind": "UNIQUE_RECOVERABLE",
+          "sha256": "1539cbb3e694a5fc165896ea345eb41ac9729a5712566be8a9be0133af27953d",
+          "size": 35306
+        }
+      ]
+    },
+    {
+      "name": "ns-r4-gaps",
+      "path": "D:/AI-for-Enterprise/ns-r4-gaps",
+      "head": "9ffae600447950c9edcec2d823153aa6fe202684",
+      "branch": "refs/heads/feat/r4-lvp-closure",
+      "mergedIntoUnified": true,
+      "dirtyCount": 1,
+      "category": "UNIQUE_RECOVERABLE",
+      "rescueSummary": {
+        "destDir": "D:/ns-archives/dirty-worktree-rescue-2026-12-18/ns-r4-gaps",
+        "patchSha": null,
+        "copiedCount": 1,
+        "verifiedChecksums": true
+      },
+      "files": [
+        {
+          "rel": "docs/north_start_third_party_research_catalog_2026-11-19.md",
+          "code": "??",
+          "kind": "UNIQUE_RECOVERABLE",
+          "sha256": "74d3e73c873fbcfb81d05453109b5ee7c041bcb6c6a0319f3a6c5bbbeeb28e92",
+          "size": 19201
+        }
+      ]
+    },
+    {
+      "name": "ns-r4-reliability",
+      "path": "D:/AI-for-Enterprise/ns-r4-reliability",
+      "head": "b56da66a3bf7fea8fd97431cf06eb1f5acbc1fbf",
+      "branch": "refs/heads/work/r4-reliability",
+      "mergedIntoUnified": false,
+      "dirtyCount": 1,
+      "category": "UNIQUE_RECOVERABLE",
+      "rescueSummary": {
+        "destDir": "D:/ns-archives/dirty-worktree-rescue-2026-12-18/ns-r4-reliability",
+        "patchSha": null,
+        "copiedCount": 0,
+        "verifiedChecksums": true
+      },
+      "files": [
+        {
+          "rel": "product/.pg-rel/",
+          "code": "??",
+          "kind": "UNIQUE_DIR"
+        }
+      ]
+    },
+    {
+      "name": "ns-r4131-qa",
+      "path": "D:/AI-for-Enterprise/ns-r4131-qa",
+      "head": "1cfb38af6389e3bdea7699edebb7a0f94445a9a9",
+      "branch": "refs/heads/work/r4131-qa",
+      "mergedIntoUnified": false,
+      "dirtyCount": 7,
+      "category": "UNIQUE_RECOVERABLE",
+      "rescueSummary": {
+        "destDir": "D:/ns-archives/dirty-worktree-rescue-2026-12-18/ns-r4131-qa",
+        "patchSha": null,
+        "copiedCount": 2,
+        "verifiedChecksums": true
+      },
+      "files": [
+        {
+          "rel": "product/src/adapters/pancake/pancake-history-overlap.spec.ts",
+          "code": "??",
+          "kind": "DUPLICATE_OF_UNIFIED",
+          "sha256": "d43011f1e88c56abe22a3b40ec4211cec567d70c382e951b427e7f2bd720ceb7"
+        },
+        {
+          "rel": "product/src/adapters/pancake/pancake-history-overlap.ts",
+          "code": "??",
+          "kind": "DUPLICATE_OF_UNIFIED",
+          "sha256": "d98d5991d57c62850a51b633b1359e969440e311829877a35efd8d1198a64943"
+        },
+        {
+          "rel": "product/src/adapters/pancake/pancake-history-response.spec.ts",
+          "code": "??",
+          "kind": "DUPLICATE_OF_UNIFIED",
+          "sha256": "d00c60de8cd8c00832550133bdf2d4b7a024e528dbaf1bbeeeef7c0986ff2cfd"
+        },
+        {
+          "rel": "product/src/adapters/pancake/pancake-history-response.ts",
+          "code": "??",
+          "kind": "DUPLICATE_OF_UNIFIED",
+          "sha256": "a8d45f836a8fc21a7d9bc35b045405fc9484976107d531a29aec349602c886e8"
+        },
+        {
+          "rel": "product/src/adapters/pancake/pancake-send-guard.spec.ts",
+          "code": "??",
+          "kind": "UNIQUE_RECOVERABLE",
+          "sha256": "b22b6f9f4956586b65a888aa5fc2869f66cf5de5aa61b0f5be5c0480151483d6",
+          "size": 1428
+        },
+        {
+          "rel": "product/src/adapters/pancake/pancake-send-guard.ts",
+          "code": "??",
+          "kind": "UNIQUE_RECOVERABLE",
+          "sha256": "9d0a1fb711376de274583fa572600675b38fb120536ffa28b9b54363d7a8113d",
+          "size": 1505
+        },
+        {
+          "rel": "product/src/application/pancake-admission/pancake-security-limitations.spec.ts",
+          "code": "??",
+          "kind": "DUPLICATE_OF_UNIFIED",
+          "sha256": "b62a87279f48d0a5d050263ffdb15cadff763f00f5d5b5b9ef3406b6bbf1ae4f"
+        }
+      ]
+    },
+    {
+      "name": "ns-r415-hybrid-preview",
+      "path": "D:/AI-for-Enterprise/ns-r415-hybrid-preview",
+      "head": "79c9e7b28bd0a0d8d6a29e9c5de1d92b1280160f",
+      "branch": "refs/heads/work/r415-hybrid-preview",
+      "mergedIntoUnified": false,
+      "dirtyCount": 4,
+      "category": "UNIQUE_RECOVERABLE",
+      "rescueSummary": {
+        "destDir": "D:/ns-archives/dirty-worktree-rescue-2026-12-18/ns-r415-hybrid-preview",
+        "patchSha": "01cc6a6c66dfd8ce691639da0f5de1c23b2287c31c17eaa50e436376afe8738d",
+        "copiedCount": 3,
+        "verifiedChecksums": true
+      },
+      "files": [
+        {
+          "rel": "roduct/scripts/hybrid-browser/durable-fixture.mjs",
+          "code": "M ",
+          "kind": "DELETED_OR_MISSING"
+        },
+        {
+          "rel": "product/scripts/hybrid-browser/preview.mjs",
+          "code": " M",
+          "kind": "UNIQUE_RECOVERABLE",
+          "sha256": "e04a567d2e9dfbc8c5a8615144f0c235392c098d46ff72bb68563cbe02365745",
+          "size": 8382
+        },
+        {
+          "rel": "product/scripts/hybrid-browser/preview-policy.mjs",
+          "code": "??",
+          "kind": "UNIQUE_RECOVERABLE",
+          "sha256": "3a17bd007eaf95a7686a4e858a85f18ff78c6f39c0295e3e13eec16e916e4e04",
+          "size": 2321
+        },
+        {
+          "rel": "product/scripts/hybrid-browser/preview-site.mjs",
+          "code": "??",
+          "kind": "UNIQUE_RECOVERABLE",
+          "sha256": "617c23dd67cf87d181bc4c11ced37835093e79e4a408263339844e9ead8985e6",
+          "size": 8937
+        }
+      ]
+    },
+    {
+      "name": "ns-r415-owner-acceptance",
+      "path": "D:/AI-for-Enterprise/ns-r415-owner-acceptance",
+      "head": "7ed1491c04747c3c8a5ff1b6d1023ceccc925426",
+      "branch": "refs/heads/release/r415-consolidated-owner-acceptance",
+      "mergedIntoUnified": true,
+      "dirtyCount": 9,
+      "category": "UNIQUE_RECOVERABLE",
+      "rescueSummary": {
+        "destDir": "D:/ns-archives/dirty-worktree-rescue-2026-12-18/ns-r415-owner-acceptance",
+        "patchSha": "3270051aabc8c40ccb544d35c9f4d32f9dec9027f35ad48cd920203e7a905bb1",
+        "copiedCount": 7,
+        "verifiedChecksums": true
+      },
+      "files": [
+        {
+          "rel": "github/workflows/ci.yml",
+          "code": "M ",
+          "kind": "DELETED_OR_MISSING"
+        },
+        {
+          "rel": "product/scripts/hybrid-browser/preview.mjs",
+          "code": " M",
+          "kind": "UNIQUE_RECOVERABLE",
+          "sha256": "88f975f41af351ed5bd466dfd94ca6ef48b24270d8921006ec4daac331135efc",
+          "size": 8236
+        },
+        {
+          "rel": "product/scripts/pilot/runtime.mjs",
+          "code": " M",
+          "kind": "UNIQUE_RECOVERABLE",
+          "sha256": "f6f1a5549027a3a7fff4dd59ed4c7cbb07b21a9c0be0b82516536217dac41e28",
+          "size": 5994
+        },
+        {
+          "rel": "product/scripts/hybrid-browser/preview-acceptance.mjs",
+          "code": "??",
+          "kind": "UNIQUE_RECOVERABLE",
+          "sha256": "262b90d0bdac1aed5cc1cb57bafbf17aaf2b26cbb91ef8a317dd8db1438cfb5c",
+          "size": 7120
+        },
+        {
+          "rel": "product/scripts/hybrid-browser/preview-browser.mjs",
+          "code": "??",
+          "kind": "UNIQUE_RECOVERABLE",
+          "sha256": "e10675554ece6374e60ca09f4a62ad610c29bb5fc7116562016bbb064b4bb086",
+          "size": 968
+        },
+        {
+          "rel": "product/scripts/hybrid-browser/preview-page.mjs",
+          "code": "??",
+          "kind": "DUPLICATE_OF_UNIFIED",
+          "sha256": "2857aeb68e58aedf563c43214a8655c0cc31701a38eb7717664fc2ab5f8e91c7"
+        },
+        {
+          "rel": "product/scripts/hybrid-browser/preview-policy.mjs",
+          "code": "??",
+          "kind": "UNIQUE_RECOVERABLE",
+          "sha256": "3d8e4e28fe554f1d3643d0b0b994bcf7e9cc0c1f36e41ca9b5871629c9b2b2bc",
+          "size": 4381
+        },
+        {
+          "rel": "product/scripts/hybrid-browser/preview-runtime.mjs",
+          "code": "??",
+          "kind": "UNIQUE_RECOVERABLE",
+          "sha256": "dcbb14fe19a582dd3a7647df4092e58c78e8e77359ca2f4d9f08bbab585ab0a1",
+          "size": 1392
+        },
+        {
+          "rel": "product/scripts/hybrid-browser/preview.test.mjs",
+          "code": "??",
+          "kind": "UNIQUE_RECOVERABLE",
+          "sha256": "bf7ab3bb10d2fd05666a143d20e1a4a23f27ee3287c1d0bf82f56cfcc1b80423",
+          "size": 6994
+        }
+      ]
+    },
+    {
+      "name": "ns-r4163-native-commercial-continuity",
+      "path": "D:/AI-for-Enterprise/ns-r4163-native-commercial-continuity",
+      "head": "77e86b9b381406a2c972826cf5a536b67dce10b8",
+      "branch": "refs/heads/feat/r4163-native-commercial-continuity",
+      "mergedIntoUnified": true,
+      "dirtyCount": 8,
+      "category": "UNIQUE_RECOVERABLE",
+      "rescueSummary": {
+        "destDir": "D:/ns-archives/dirty-worktree-rescue-2026-12-18/ns-r4163-native-commercial-continuity",
+        "patchSha": null,
+        "copiedCount": 7,
+        "verifiedChecksums": true
+      },
+      "files": [
+        {
+          "rel": "docs/reports/r4.16.3-native-commercial-continuity/baseline-freeze-checkpoint.md",
+          "code": "??",
+          "kind": "UNIQUE_RECOVERABLE",
+          "sha256": "475dde7d246dff733bd4cae24de0be3be1e7eaf8b8e542a7909d07f9c29a0d72",
+          "size": 2882
+        },
+        {
+          "rel": "docs/reports/r4.16.3-native-commercial-continuity/consolidation-assessment-r4.16.3.md",
+          "code": "??",
+          "kind": "UNIQUE_RECOVERABLE",
+          "sha256": "7513fd2c069452bcd6b02a550dada64a443e125e305cf32539b095f32c946b54",
+          "size": 1538
+        },
+        {
+          "rel": "docs/reports/r4.16.3-native-commercial-continuity/evidence-reconciliation-report.md",
+          "code": "??",
+          "kind": "UNIQUE_RECOVERABLE",
+          "sha256": "f209cd6e93d0d202874d121b9c95c0433f20f7858f48487eac0d526e00853925",
+          "size": 2225
+        },
+        {
+          "rel": "docs/reports/r4.16.3-native-commercial-continuity/independent-qa-2026-11-26.md",
+          "code": "??",
+          "kind": "UNIQUE_RECOVERABLE",
+          "sha256": "2c09c61366bc41fb6953c75f15bc57efc1002dc3ac93bd4940a7a6b383b5beb8",
+          "size": 5010
+        },
+        {
+          "rel": "docs/reports/r4.16.3-native-commercial-continuity/owner-acceptance-blockers.md",
+          "code": "??",
+          "kind": "UNIQUE_RECOVERABLE",
+          "sha256": "d33fdc71f45732df99d0764a29d6875c2802b52867cee099b00ebc2ee52f30d2",
+          "size": 998
+        },
+        {
+          "rel": "docs/reports/r4.16.3-native-commercial-continuity/residual-risk-register-2026-11-26.md",
+          "code": "??",
+          "kind": "UNIQUE_RECOVERABLE",
+          "sha256": "37d9bb55bb2a7212b903177d4ef731394ca48797f4c7f7069779e89eb50d803d",
+          "size": 1157
+        },
+        {
+          "rel": "docs/reports/r4.16.3-native-commercial-continuity/verification-canonical.json",
+          "code": "??",
+          "kind": "UNIQUE_RECOVERABLE",
+          "sha256": "a5f078024618eb13b531a20ca8c3f8f442d192ac399a93caa3e0bd7d8dba4fad",
+          "size": 4375
+        },
+        {
+          "rel": "docs/reports/r4.16.4-native-preparation/",
+          "code": "??",
+          "kind": "UNIQUE_DIR"
+        }
+      ]
+    },
+    {
+      "name": "ns-r46-ci",
+      "path": "D:/AI-for-Enterprise/ns-r46-ci",
+      "head": "351241aecfe789553b7e05dcea25664e60e9dbb1",
+      "branch": "refs/heads/work/r46-ci",
+      "mergedIntoUnified": false,
+      "dirtyCount": 1,
+      "category": "UNIQUE_RECOVERABLE",
+      "rescueSummary": {
+        "destDir": "D:/ns-archives/dirty-worktree-rescue-2026-12-18/ns-r46-ci",
+        "patchSha": null,
+        "copiedCount": 0,
+        "verifiedChecksums": true
+      },
+      "files": [
+        {
+          "rel": "product/.pg-r46-ci/",
+          "code": "??",
+          "kind": "UNIQUE_DIR"
+        }
+      ]
+    },
+    {
+      "name": "ns-r46-commercial",
+      "path": "D:/AI-for-Enterprise/ns-r46-commercial",
+      "head": "59d803ca1896d7f6db519186bee8889bd98c5c8c",
+      "branch": "refs/heads/work/r46-commercial",
+      "mergedIntoUnified": false,
+      "dirtyCount": 1,
+      "category": "UNIQUE_RECOVERABLE",
+      "rescueSummary": {
+        "destDir": "D:/ns-archives/dirty-worktree-rescue-2026-12-18/ns-r46-commercial",
+        "patchSha": null,
+        "copiedCount": 0,
+        "verifiedChecksums": true
+      },
+      "files": [
+        {
+          "rel": "product/.contact-pg/",
+          "code": "??",
+          "kind": "UNIQUE_DIR"
+        }
+      ]
+    },
+    {
+      "name": "ns-r46-data",
+      "path": "D:/AI-for-Enterprise/ns-r46-data",
+      "head": "f276715ec6e72bd8eb44b4624a8fdd9c764f7809",
+      "branch": "refs/heads/work/r46-data",
+      "mergedIntoUnified": false,
+      "dirtyCount": 1,
+      "category": "UNIQUE_RECOVERABLE",
+      "rescueSummary": {
+        "destDir": "D:/ns-archives/dirty-worktree-rescue-2026-12-18/ns-r46-data",
+        "patchSha": null,
+        "copiedCount": 0,
+        "verifiedChecksums": true
+      },
+      "files": [
+        {
+          "rel": "product/.pg-data-lifecycle/",
+          "code": "??",
+          "kind": "UNIQUE_DIR"
+        }
+      ]
+    },
+    {
+      "name": "ns-research-chatbotx-sashi",
+      "path": "D:/AI-for-Enterprise/ns-research-chatbotx-sashi",
+      "head": "060eb49367fd282288ce6121817a4fafdf17e94c",
+      "branch": "refs/heads/research/chatbotx-sashi",
+      "mergedIntoUnified": false,
+      "dirtyCount": 1,
+      "category": "UNIQUE_RECOVERABLE",
+      "rescueSummary": {
+        "destDir": "D:/ns-archives/dirty-worktree-rescue-2026-12-18/ns-research-chatbotx-sashi",
+        "patchSha": null,
+        "copiedCount": 1,
+        "verifiedChecksums": true
+      },
+      "files": [
+        {
+          "rel": "docs/research/strategic-capability-research/chatbotx-sashi.zip",
+          "code": "??",
+          "kind": "UNIQUE_RECOVERABLE",
+          "sha256": "c265a5f03c6d09651ef9db8d7e89c7c51b9c30a63185e73ea75c529baed91462",
+          "size": 57516
+        }
+      ]
+    }
+  ]
+}

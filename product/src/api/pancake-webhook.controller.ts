@@ -7,60 +7,33 @@ import { isObject } from '../application/integration/config';
 import { SOURCE_FIXTURE_DECODER, type SourceFixtureDecoder } from '../ports/source-fixture-decoder';
 import type { SourceObservation } from '../ports/source-observation';
 import { pancakeMessageMetadata, type PancakeMessageMetadata } from '../ports/pancake-message-sighting';
-
-export const PANCAKE_CHAT_WEBHOOK_EVENTS = ['messaging', 'conversation', 'post', 'subscription', 'connect_status'] as const;
-export type PancakeChatWebhookEventType = (typeof PANCAKE_CHAT_WEBHOOK_EVENTS)[number];
-export const PANCAKE_CHAT_OFFICIAL_SOURCE_IP = '203.171.22.6';
-export const PANCAKE_CHAT_WEBHOOK_ACK_DEADLINE_MS = 4_500;
-export const PANCAKE_CHAT_WEBHOOK_ADMISSION_STORE = Symbol('PANCAKE_CHAT_WEBHOOK_ADMISSION_STORE');
+import {
+  PANCAKE_CHAT_OFFICIAL_SOURCE_IP,
+  PANCAKE_CHAT_WEBHOOK_ACK_DEADLINE_MS,
+  PANCAKE_CHAT_WEBHOOK_ADMISSION_STORE,
+  PANCAKE_CHAT_WEBHOOK_EVENTS,
+  type NativePancakeChatWebhookAdmissionResult,
+  type PancakeChatWebhookAdmissionStore,
+  type PancakeChatWebhookAtomicResult,
+  type PancakeChatWebhookBinding,
+  type PancakeChatWebhookDurableRecord,
+  type PancakeChatWebhookEventType,
+} from '../ports/pancake-webhook';
+export {
+  PANCAKE_CHAT_OFFICIAL_SOURCE_IP,
+  PANCAKE_CHAT_WEBHOOK_ACK_DEADLINE_MS,
+  PANCAKE_CHAT_WEBHOOK_ADMISSION_STORE,
+  PANCAKE_CHAT_WEBHOOK_EVENTS,
+  type NativePancakeChatWebhookAdmissionResult,
+  type PancakeChatWebhookAdmissionStore,
+  type PancakeChatWebhookAtomicResult,
+  type PancakeChatWebhookBinding,
+  type PancakeChatWebhookDurableRecord,
+  type PancakeChatWebhookEventType,
+} from '../ports/pancake-webhook';
 
 const OFFICIAL_CHAT_EVENT_SET: ReadonlySet<string> = new Set(PANCAKE_CHAT_WEBHOOK_EVENTS);
 const MIN_CALLBACK_SECRET_BYTES = 32;
-
-export interface PancakeChatWebhookBinding {
-  readonly connectionId: string;
-  readonly workspaceId: string;
-  readonly boundPageId: string;
-  readonly callbackPathSecret: string;
-  readonly status: 'active' | 'revoked';
-  readonly enforceSourceIpAllowlist?: boolean;
-  readonly allowedSourceIps?: readonly string[];
-}
-
-export interface PancakeChatWebhookDurableRecord {
-  readonly admissionId: string;
-  readonly workspaceId: string;
-  readonly connectionId: string;
-  readonly pageId: string;
-  readonly eventType: PancakeChatWebhookEventType;
-  readonly requestId: string | null;
-  readonly conversationId: string | null;
-  readonly version: number | null;
-  readonly payloadDigest: string;
-  readonly receivedAt: string;
-}
-
-export interface PancakeChatWebhookAdmissionStore {
-  getBinding(connectionId: string): Promise<PancakeChatWebhookBinding | null>;
-  hasRequestId(workspaceId: string, connectionId: string, requestId: string): Promise<boolean>;
-  getConversationVersion(workspaceId: string, connectionId: string, conversationId: string): Promise<number | null>;
-  persistAdmission(record: PancakeChatWebhookDurableRecord): Promise<void>;
-}
-
-export interface NativePancakeChatWebhookAdmissionResult {
-  readonly accepted: boolean;
-  readonly disposition: 'admitted' | 'duplicate_request_id' | 'stale_version_ignored';
-  readonly eventType: PancakeChatWebhookEventType;
-  readonly pageId: string;
-  readonly requestId: string | null;
-  readonly conversationId: string | null;
-  readonly version: number | null;
-  readonly lastProcessedVersion?: number | null;
-  readonly admissionId: string | null;
-  readonly ackWithinMs: number;
-  readonly completeness: 'UNKNOWN';
-  readonly verification: 'UNVERIFIED';
-}
 
 export class InMemoryPancakeChatWebhookAdmissionStore implements PancakeChatWebhookAdmissionStore {
   private readonly bindings = new Map<string, PancakeChatWebhookBinding>();
@@ -91,9 +64,31 @@ export class InMemoryPancakeChatWebhookAdmissionStore implements PancakeChatWebh
   }
 }
 
-function normalizeClientIp(rawIp: string | undefined): string {
+export function normalizeClientIp(rawIp: string | undefined): string {
   const trimmed = (rawIp ?? '').split(',')[0]?.trim() ?? '';
   return trimmed.startsWith('::ffff:') ? trimmed.slice(7) : trimmed;
+}
+
+/** Only honours X-Forwarded-For when the direct socket peer is an explicitly configured trusted proxy. */
+export function resolveTrustedWebhookClientIp(
+  remoteSocketIp: string | undefined,
+  forwardedForHeader: string | string[] | undefined,
+  trustedProxyIps?: readonly string[],
+): string {
+  const peer = normalizeClientIp(remoteSocketIp);
+  if (!trustedProxyIps || trustedProxyIps.length === 0) return peer;
+  const trusted = new Set(trustedProxyIps.map((ip) => normalizeClientIp(ip)).filter(Boolean));
+  if (!peer || !trusted.has(peer)) return peer;
+  const headerStr = Array.isArray(forwardedForHeader) ? forwardedForHeader.join(',') : (forwardedForHeader ?? '');
+  const hops = headerStr.split(',').map((h) => normalizeClientIp(h)).filter(Boolean);
+  for (let i = hops.length - 1; i >= 0; i -= 1) {
+    if (!trusted.has(hops[i]!)) return hops[i]!;
+  }
+  return peer;
+}
+
+export function redactWebhookCallbackPath(pathOrUrl: string): string {
+  return pathOrUrl.replace(/(\/chat-webhook\/[^/?#]+\/)([^/?#]+)/gi, '$1[REDACTED]');
 }
 
 function assertTimingSafeSecret(provided: unknown, expected: string): void {
@@ -134,6 +129,8 @@ export async function admitNativePancakeChatWebhook(input: {
   readonly connectionId: string;
   readonly callbackSecret: string;
   readonly sourceIp?: string;
+  readonly forwardedFor?: string | string[];
+  readonly trustedProxyIps?: readonly string[];
   readonly payload: unknown;
   readonly ackDeadlineMs?: number;
   readonly now?: () => Date;
@@ -148,7 +145,10 @@ export async function admitNativePancakeChatWebhook(input: {
     const allowedIps = binding.allowedSourceIps && binding.allowedSourceIps.length > 0
       ? binding.allowedSourceIps
       : [PANCAKE_CHAT_OFFICIAL_SOURCE_IP];
-    const normalizedIp = normalizeClientIp(input.sourceIp);
+    const effectiveProxyList = binding.trustedProxyIps ?? input.trustedProxyIps;
+    const normalizedIp = input.forwardedFor !== undefined
+      ? resolveTrustedWebhookClientIp(input.sourceIp, input.forwardedFor, effectiveProxyList)
+      : normalizeClientIp(input.sourceIp);
     if (!normalizedIp || !allowedIps.includes(normalizedIp)) {
       throw new IntegrationError('WEBHOOK_SOURCE_IP_DENIED', 403);
     }
@@ -183,6 +183,29 @@ export async function admitNativePancakeChatWebhook(input: {
   }
 
   const runDurableAdmission = async (): Promise<NativePancakeChatWebhookAdmissionResult> => {
+    const payloadDigest = createHash('sha256').update(JSON.stringify(input.payload), 'utf8').digest('hex');
+    const admissionId = `pk-wh-${createHash('sha256').update(`${binding.workspaceId}\0${binding.connectionId}\0${eventType}\0${requestId ?? payloadDigest}\0${version ?? ''}`, 'utf8').digest('hex').slice(0, 24)}`;
+    const receivedAt = (input.now ? input.now() : new Date()).toISOString();
+    const durableRecord: PancakeChatWebhookDurableRecord = {
+      admissionId, workspaceId: binding.workspaceId, connectionId: binding.connectionId,
+      pageId, eventType, requestId, conversationId, version, payloadDigest, receivedAt,
+      protectedPayload: Object.freeze({ ...(input.payload as Record<string, unknown>) }),
+    };
+
+    if (input.store.admitAtomic) {
+      const atomic = await input.store.admitAtomic(durableRecord);
+      return {
+        accepted: atomic.disposition !== 'stale_version_ignored',
+        disposition: atomic.disposition,
+        eventType, pageId, requestId, conversationId, version,
+        ...(atomic.lastProcessedVersion !== undefined ? { lastProcessedVersion: atomic.lastProcessedVersion } : {}),
+        admissionId: atomic.disposition === 'admitted' ? admissionId : null,
+        queuedJobId: atomic.queuedJobId ?? null,
+        ackWithinMs: Date.now() - startedAt,
+        completeness: 'UNKNOWN', verification: 'UNVERIFIED',
+      };
+    }
+
     if (requestId && (await input.store.hasRequestId(binding.workspaceId, binding.connectionId, requestId))) {
       return {
         accepted: true, disposition: 'duplicate_request_id', eventType, pageId, requestId,
@@ -202,13 +225,7 @@ export async function admitNativePancakeChatWebhook(input: {
       }
     }
 
-    const payloadDigest = createHash('sha256').update(JSON.stringify(input.payload), 'utf8').digest('hex');
-    const admissionId = `pk-wh-${createHash('sha256').update(`${binding.workspaceId}\0${binding.connectionId}\0${eventType}\0${requestId ?? payloadDigest}\0${version ?? ''}`, 'utf8').digest('hex').slice(0, 24)}`;
-    const receivedAt = (input.now ? input.now() : new Date()).toISOString();
-    await input.store.persistAdmission({
-      admissionId, workspaceId: binding.workspaceId, connectionId: binding.connectionId,
-      pageId, eventType, requestId, conversationId, version, payloadDigest, receivedAt,
-    });
+    await input.store.persistAdmission(durableRecord);
     return {
       accepted: true, disposition: 'admitted', eventType, pageId, requestId,
       conversationId, version, admissionId, ackWithinMs: Date.now() - startedAt,
@@ -286,16 +303,23 @@ export class PancakeWebhookController {
   ): Promise<NativePancakeChatWebhookAdmissionResult> {
     try {
       if (!this.nativeStore) throw new IntegrationError('WEBHOOK_ADMISSION_NOT_CONFIGURED', 404);
-      const forwarded = req?.headers?.['x-forwarded-for'];
-      const sourceIp = typeof forwarded === 'string' ? forwarded : req?.ip;
-      return await admitNativePancakeChatWebhook({
+      const trustedProxyIps = (process.env.WEBHOOK_TRUSTED_PROXY_IPS ?? '')
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean);
+      const result = await admitNativePancakeChatWebhook({
         store: this.nativeStore,
         connectionId,
         callbackSecret,
-        sourceIp,
+        sourceIp: req?.ip,
+        forwardedFor: req?.headers?.['x-forwarded-for'],
+        trustedProxyIps,
         payload,
       });
+      await this.nativeStore.recordDeliveryHealth?.(connectionId, true, new Date().toISOString());
+      return result;
     } catch (error) {
+      await this.nativeStore?.recordDeliveryHealth?.(connectionId, false, new Date().toISOString()).catch(() => undefined);
       if (error instanceof IntegrationError) throw new HttpException({ code: error.code }, error.status);
       throw new HttpException({ code: 'INTAKE_UNAVAILABLE' }, 503);
     }

@@ -169,6 +169,11 @@ describe('P02 Pancake Native Data Plane & Adaptive Dispatcher Closure (D01-D05, 
         return;
       }
 
+      if (u.pathname === '/v25.0/act_9001') {
+        res.writeHead(200, { 'content-type': 'application/json' });
+        res.end(JSON.stringify({ id: 'act_9001', currency: 'VND', timezone_name: 'Asia/Ho_Chi_Minh', account_status: 1 }));
+        return;
+      }
       if (u.pathname === '/v25.0/act_9001/campaigns') {
         res.writeHead(200, { 'content-type': 'application/json' });
         res.end(JSON.stringify({ data: [{ id: 'camp-meta-1', name: 'Meta Live Q4', status: 'ACTIVE' }] }));
@@ -179,14 +184,19 @@ describe('P02 Pancake Native Data Plane & Adaptive Dispatcher Closure (D01-D05, 
         res.end(JSON.stringify({ data: [{ campaign_id: 'camp-meta-1', date_start: '2026-12-17', account_currency: 'VND', spend: '500000', impressions: '10000', clicks: '200' }] }));
         return;
       }
+      if (u.pathname === '/open_api/v1.3/advertiser/info/') {
+        res.writeHead(200, { 'content-type': 'application/json' });
+        res.end(JSON.stringify(tiktokErrorCode !== 0 ? { code: tiktokErrorCode, message: 'Too many requests', request_id: 'tt-req-err' } : { code: 0, message: 'OK', request_id: 'tt-req-adv', data: { list: [{ advertiser_id: '77001', currency: 'VND', timezone: 'Asia/Ho_Chi_Minh' }] } }));
+        return;
+      }
       if (u.pathname === '/open_api/v1.3/campaign/get/') {
         res.writeHead(200, { 'content-type': 'application/json' });
-        res.end(JSON.stringify(tiktokErrorCode !== 0 ? { code: tiktokErrorCode, message: 'Too many requests' } : { code: 0, data: { list: [{ campaign_id: 'camp-tt-1', campaign_name: 'TikTok Live Q4' }] } }));
+        res.end(JSON.stringify(tiktokErrorCode !== 0 ? { code: tiktokErrorCode, message: 'Too many requests', request_id: 'tt-req-err-c' } : { code: 0, message: 'OK', request_id: 'tt-req-camp', data: { list: [{ campaign_id: '7700100001', campaign_name: 'TikTok Live Q4' }] } }));
         return;
       }
       if (u.pathname === '/open_api/v1.3/report/integrated/get/') {
         res.writeHead(200, { 'content-type': 'application/json' });
-        res.end(JSON.stringify({ code: 0, data: { list: [{ dimensions: { campaign_id: 'camp-tt-1', stat_time_day: '2026-12-17 00:00:00' }, metrics: { spend: '250000', impressions: '5000', clicks: '90' } }] } }));
+        res.end(JSON.stringify({ code: 0, message: 'OK', request_id: 'tt-req-rep', data: { list: [{ dimensions: { campaign_id: '7700100001', stat_time_day: '2026-12-17 00:00:00' }, metrics: { spend: '250000', impressions: '5000', clicks: '90' } }] } }));
         return;
       }
       res.writeHead(404).end();
@@ -243,7 +253,7 @@ describe('P02 Pancake Native Data Plane & Adaptive Dispatcher Closure (D01-D05, 
     expect(res.recordsAcquired).toBe(31);
     expect(res.recordsPersisted).toBe(31);
     expect(recordedRequests.some((r) => r.url.startsWith('/api/public_api/v2/pages/page-live-01/conversations?page_access_token='))).toBe(true);
-    expect(recordedRequests.some((r) => r.url.includes('/api/public_api/v1/pages/page-live-01/conversations/conv-live-1/messages') && r.url.includes('current_count=0'))).toBe(true);
+    expect(recordedRequests.some((r) => r.url.includes('/api/public_api/v1/pages/page-live-01/conversations/conv-live-1/messages') && !r.url.includes('current_count='))).toBe(true);
     expect(recordedRequests.some((r) => r.url.includes('/api/public_api/v1/pages/page-live-01/conversations/conv-live-1/messages') && r.url.includes('current_count=30'))).toBe(true);
     expect(recordedRequests.some((r) => r.url.includes('/api/public_api/v1/pages/page-live-01/page_customers') && r.url.includes('page_size=100'))).toBe(true);
     expect(recordedRequests.every((r) => !r.url.startsWith('/v1/pages/'))).toBe(true);

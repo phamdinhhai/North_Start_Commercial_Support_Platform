@@ -11,6 +11,7 @@ import {
   Optional,
   Param,
   Post,
+  Put,
   Query,
 } from '@nestjs/common';
 import { RouteConfig } from '@nestjs/platform-fastify';
@@ -290,6 +291,34 @@ export class AiCenterController {
     });
   }
 
+  @Put('models/connections/:connectionId/credential')
+  @HttpCode(200)
+  @Header('Cache-Control', 'no-store')
+  @RouteConfig({ bodyLimit: 4096 })
+  setManagedConnectionCredential(
+    @Headers() headers: Record<string, string | undefined>,
+    @Param('connectionId') connectionId: string,
+    @Body() body: unknown,
+  ) {
+    return this.run(headers, async (ctx) => {
+      if (!this.modelManagement) throw new HttpException({ code: 'MODEL_MANAGEMENT_UNAVAILABLE' }, 503);
+      return this.modelManagement.setConnectionCredential(ctx, connectionId, body);
+    });
+  }
+
+  @Delete('models/connections/:connectionId/credential')
+  @HttpCode(200)
+  @Header('Cache-Control', 'no-store')
+  revokeManagedConnectionCredential(
+    @Headers() headers: Record<string, string | undefined>,
+    @Param('connectionId') connectionId: string,
+  ) {
+    return this.run(headers, async (ctx) => {
+      if (!this.modelManagement) throw new HttpException({ code: 'MODEL_MANAGEMENT_UNAVAILABLE' }, 503);
+      return this.modelManagement.revokeConnectionCredential(ctx, connectionId);
+    });
+  }
+
   @Post('models/connections/:connectionId/disable')
   @HttpCode(200)
   @Header('Cache-Control', 'no-store')
@@ -308,6 +337,30 @@ export class AiCenterController {
     return this.run(headers, async (ctx) => {
       if (!this.coreBrain) throw new HttpException({ code: 'CORE_BRAIN_UNAVAILABLE' }, 503);
       return this.coreBrain.ask(ctx, body as { readonly question: string; readonly maxToolSteps?: number; readonly signal?: AbortSignal });
+    });
+  }
+
+  @Get('core-brain/runs')
+  @Header('Cache-Control', 'no-store')
+  listCoreBrainRuns(
+    @Headers() headers: Record<string, string | undefined>,
+    @Query('limit') limit?: string,
+  ) {
+    return this.run(headers, async (ctx) => {
+      if (!this.coreBrain) throw new HttpException({ code: 'CORE_BRAIN_UNAVAILABLE' }, 503);
+      return { items: await this.coreBrain.listRuns(ctx, { limit: limit ? Number(limit) : undefined }) };
+    });
+  }
+
+  @Get('core-brain/runs/:runId')
+  @Header('Cache-Control', 'no-store')
+  getCoreBrainRun(
+    @Headers() headers: Record<string, string | undefined>,
+    @Param('runId') runId: string,
+  ) {
+    return this.run(headers, async (ctx) => {
+      if (!this.coreBrain) throw new HttpException({ code: 'CORE_BRAIN_UNAVAILABLE' }, 503);
+      return this.coreBrain.getRun(ctx, runId);
     });
   }
 

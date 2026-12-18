@@ -21,6 +21,7 @@ import {
 } from '../../domain/revenue/revenue.types';
 import type { RevenueIntelligenceStoreQuery } from '../../ports/revenue-continuity';
 import type { SqlExecutor } from '../postgres/postgres.service';
+import { effectiveLeadNotSupersededSql } from '../source-continuity/effective-lead-projection';
 import {
   assembleOrderWithRevenue,
   mapAttributionRecord,
@@ -245,6 +246,7 @@ export async function queryRevenueIntelligence(
          ON ext.workspace_id = l.workspace_id
         AND ext.lead_id = l.id
       WHERE l.workspace_id = $1
+        AND ${effectiveLeadNotSupersededSql('l')}
         AND ($2::timestamptz IS NULL OR l.created_at >= $2::timestamptz)
       GROUP BY COALESCE(ext.source_channel, 'unknown')`,
     [query.workspaceId, cutoffIso],

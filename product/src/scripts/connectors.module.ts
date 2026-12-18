@@ -143,6 +143,8 @@ import { PgAdaptiveGovernanceStore } from '../infra/acquisition/pg-adaptive-gove
 import { PgCrossRouteReconcilerStore } from '../infra/acquisition/pg-cross-route-reconciler.store';
 import { PgMediaAssetStore } from '../infra/media/pg-media-asset.store';
 import { PgLeadFormIntakeStore } from '../infra/integration/pg-lead-form-intake.store';
+import { PgPancakeWebhookAdmissionStore } from '../infra/integration/pg-pancake-webhook-admission.store';
+import { PANCAKE_CHAT_WEBHOOK_ADMISSION_STORE } from '../api/pancake-webhook.controller';
 
 const VALIDATED_CONNECTOR_COMPOSITION = Symbol('VALIDATED_CONNECTOR_COMPOSITION');
 
@@ -398,17 +400,36 @@ function liveAdsRecorder(liveAds: PgLiveAdsAuthority) {
     { provide: ADAPTIVE_RECONCILER_STORE, inject: [PostgresService], useFactory: (db: PostgresService) => new PgCrossRouteReconcilerStore(db) },
     {
       provide: ADAPTIVE_CONNECTOR_DISPATCHER,
-      inject: [ADAPTIVE_ACQUISITION_STORE, ADAPTIVE_GOVERNANCE_STORE, ADAPTIVE_RECONCILER_STORE, PostgresService, CREDENTIAL_BROKER],
+      inject: [
+        ADAPTIVE_ACQUISITION_STORE,
+        ADAPTIVE_GOVERNANCE_STORE,
+        ADAPTIVE_RECONCILER_STORE,
+        PostgresService,
+        CREDENTIAL_BROKER,
+        LIVE_ADS_REPORTING_STORE,
+        ADS_CONNECTOR_DESTINATION_BRIDGE,
+      ],
       useFactory: (
         acq: PgAdaptiveAcquisitionStore,
         gov: PgAdaptiveGovernanceStore,
         rec: PgCrossRouteReconcilerStore,
         db: PostgresService,
         broker: CredentialBrokerPort,
-      ) => new AdaptiveConnectorDispatcherService(acq, gov, rec, new PgSourceIntegrationStore(db), { credentialBroker: broker }),
+        adsReportingStore: AdsReportingStore | null,
+        adsDestinationBridge: AdsConnectorDestinationBridge,
+      ) => new AdaptiveConnectorDispatcherService(acq, gov, rec, new PgSourceIntegrationStore(db), {
+        credentialBroker: broker,
+        adsReportingStore,
+        adsDestinationBridge,
+      }),
     },
     { provide: MEDIA_ASSET_STORE, inject: [PostgresService], useFactory: (db: PostgresService) => new PgMediaAssetStore(db) },
     { provide: LEAD_FORM_INTAKE_STORE, inject: [PostgresService], useFactory: (db: PostgresService) => new PgLeadFormIntakeStore(db) },
+    {
+      provide: PANCAKE_CHAT_WEBHOOK_ADMISSION_STORE,
+      inject: [PostgresService],
+      useFactory: (db: PostgresService) => new PgPancakeWebhookAdmissionStore(db),
+    },
   ],
   exports: [
     CREDENTIAL_BROKER, LIVE_ADS_AUTHORITY, LIVE_ADS_REPORTING_STORE,
@@ -419,6 +440,7 @@ function liveAdsRecorder(liveAds: PgLiveAdsAuthority) {
     INTEGRATION_SYNC_SERVICE, RECURRING_SYNC_WORKER_SERVICE,
     INTEGRATION_CATALOG_SERVICE, INTEGRATION_ELIGIBILITY_SERVICE, OAUTH_AUTHORIZATION_FLOW_SERVICE, UNIVERSAL_REMOTE_MCP_SERVICE, OperatorSyncHealthQuery,
     ADAPTIVE_GOVERNANCE_STORE, ADAPTIVE_ACQUISITION_STORE, ADAPTIVE_RECONCILER_STORE, ADAPTIVE_CONNECTOR_DISPATCHER, MEDIA_ASSET_STORE, LEAD_FORM_INTAKE_STORE,
+    PANCAKE_CHAT_WEBHOOK_ADMISSION_STORE,
   ],
 })
 export class ConnectorsModule {}

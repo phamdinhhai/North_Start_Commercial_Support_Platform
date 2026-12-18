@@ -12,6 +12,7 @@ import type {
 import type { CreateCustomerStoreInput, DuplicateCandidateQuery } from '../../ports/native-crm';
 import type { TransactionRunner } from '../postgres/migrator';
 import type { SqlExecutor } from '../postgres/postgres.service';
+import { effectiveLeadNotSupersededSql } from '../source-continuity/effective-lead-projection';
 import {
   mapContactPoint,
   mapCustomer,
@@ -250,11 +251,16 @@ export async function listCustomersQuery(
             ORDER BY customer_id, lead_id, recorded_at DESC, id DESC
          ) active_link
          JOIN lead ld ON ld.workspace_id = $1 AND ld.id = active_link.lead_id
-        WHERE active_link.action = 'link' AND ${SALES_LEAD_ACCESS_EXISTS('ld', '$1', '$3')}`
-    : `SELECT DISTINCT ON (customer_id, lead_id) customer_id, lead_id, action
-         FROM crm_customer_lead_link
-        WHERE workspace_id = $1 AND customer_id = ANY($2::uuid[])
-        ORDER BY customer_id, lead_id, recorded_at DESC, id DESC`;
+        WHERE active_link.action = 'link' AND ${effectiveLeadNotSupersededSql('ld')} AND ${SALES_LEAD_ACCESS_EXISTS('ld', '$1', '$3')}`
+    : `SELECT active_link.customer_id, active_link.lead_id, active_link.action
+         FROM (
+           SELECT DISTINCT ON (customer_id, lead_id) customer_id, lead_id, action
+             FROM crm_customer_lead_link
+            WHERE workspace_id = $1 AND customer_id = ANY($2::uuid[])
+            ORDER BY customer_id, lead_id, recorded_at DESC, id DESC
+         ) active_link
+         JOIN lead ld ON ld.workspace_id = $1 AND ld.id = active_link.lead_id
+        WHERE active_link.action = 'link' AND ${effectiveLeadNotSupersededSql('ld')}`;
   const [cpRes, linkRes] = await Promise.all([
     db.query<CrmContactPointRow>(
       `SELECT * FROM crm_contact_point

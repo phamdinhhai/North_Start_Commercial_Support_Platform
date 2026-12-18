@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   attributeExactScopedRevenue,
+  canonicalNativeEventKey,
+  computeExactDecimalAttribution,
   dedupeScopedAttributionEvents,
   ExactAttributionError,
   formatMicrosToDecimal,
@@ -149,5 +151,142 @@ describe('P03 Exact-Decimal Commercial Attribution Contract (BigInt, Namespace-S
     expect(() => attributeExactScopedRevenue({
       orders: [], touchpoints: [], modelVersion: 'linear-multi-touch-v1',
     })).toThrow(/OPEN: MM-1/);
+  });
+
+  it('deduplicates same native event across multiple connections/routes without conflating different accountNamespaces (§7)', () => {
+    const ctxConnA = { workspaceId: 'ws-1', accountNamespace: 'meta:act_1001', connectionId: 'conn-webhook-1', routeId: 'meta-webhook' };
+    const ctxConnB = { workspaceId: 'ws-1', accountNamespace: 'meta:act_1001', connectionId: 'conn-sync-2', routeId: 'meta-sync-api' };
+    const ctxOtherNs = { workspaceId: 'ws-1', accountNamespace: 'meta:act_2002', connectionId: 'conn-sync-3', routeId: 'meta-sync-api' };
+
+    const viaConnA = normalizeScopedAttributionEvent({
+      schemaVersion: '1.0.0', ...ctxConnA, provider: 'meta', eventId: 'native-ev-42',
+      eventType: 'touchpoint', occurredAt: '2026-12-17T08:00:00Z', referenceId: 'REF-42', orderReference: 'REF-42',
+    }, ctxConnA);
+    const viaConnB = normalizeScopedAttributionEvent({
+      schemaVersion: '1.0.0', ...ctxConnB, provider: 'meta', eventId: 'native-ev-42',
+      eventType: 'touchpoint', occurredAt: '2026-12-17T15:00:00+07:00', referenceId: 'REF-42', orderReference: 'REF-42',
+    }, ctxConnB);
+    const otherNamespaceSameNativeId = normalizeScopedAttributionEvent({
+      schemaVersion: '1.0.0', ...ctxOtherNs, provider: 'meta', eventId: 'native-ev-42',
+      eventType: 'touchpoint', occurredAt: '2026-12-17T08:00:00Z', referenceId: 'REF-42', orderReference: 'REF-42',
+    }, ctxOtherNs);
+
+    // Canonical identity key excludes connectionId & routeId
+    expect(canonicalNativeEventKey(viaConnA)).toBe('ws-1:meta:meta:act_1001:native-ev-42');
+    expect(canonicalNativeEventKey(viaConnB)).toBe('ws-1:meta:meta:act_1001:native-ev-42');
+    expect(canonicalNativeEventKey(otherNamespaceSameNativeId)).toBe('ws-1:meta:meta:act_2002:native-ev-42');
+
+    // Same native event across 2 connections deduplicates to 1 (preserving both provenance entries), while other namespace stays distinct!
+    const deduped = dedupeScopedAttributionEvents([viaConnA, viaConnB, otherNamespaceSameNativeId]);
+    expect(deduped).toHaveLength(2);
+    const mergedFirst = deduped.find((e) => e.accountNamespace === 'meta:act_1001')!;
+    expect(mergedFirst.observedProvenance).toEqual([
+      { connectionId: 'conn-webhook-1', routeId: 'meta-webhook' },
+      { connectionId: 'conn-sync-2', routeId: 'meta-sync-api' },
+    ]);
+
+    // Conflicting content on same canonical native identity across different connections MUST fail-closed (409)
+    const conflictingConnB = normalizeScopedAttributionEvent({
+      schemaVersion: '1.0.0', ...ctxConnB, provider: 'meta', eventId: 'native-ev-42',
+      eventType: 'touchpoint', occurredAt: '2026-12-17T08:00:00Z', referenceId: 'REF-TAMPERED', orderReference: 'REF-42',
+    }, ctxConnB);
+    expect(() => dedupeScopedAttributionEvents([viaConnA, conflictingConnB])).toThrow(/Conflicting duplicate event/);
+  });
+
+  it('enforces refund/return/cancellation offsets, payment uniqueness, cross-route touchpoint dedup, and evidence-only referrals/lead-forms', () => {
+    const ctxRef = { workspaceId: 'ws-rev', accountNamespace: 'meta:act_500', connectionId: 'conn-1', routeId: 'meta-leadgen' };
+    const leadFormEv = normalizeScopedAttributionEvent({
+      schemaVersion: '1.0.0', ...ctxRef, eventId: 'lf-1', eventType: 'lead_form',
+      occurredAt: '2026-12-17T07:00:00Z', referenceId: 'LF-1',
+    }, ctxRef);
+    const referralEv = normalizeScopedAttributionEvent({
+      schemaVersion: '1.0.0', ...ctxRef, eventId: 'ref-1', eventType: 'referral',
+      occurredAt: '2026-12-17T07:05:00Z', referenceId: 'REF-ONLY',
+    }, ctxRef);
+    expect(leadFormEv).toMatchObject({ evidenceClass: 'evidence_only', qualifiesAsLead: false, countsAsRealizedRevenue: false });
+    expect(referralEv).toMatchObject({ evidenceClass: 'evidence_only', qualifiesAsLead: false, countsAsRealizedRevenue: false });
+
+    const summary = computeExactDecimalAttribution({
+      orders: [
+        {
+          // Corroborated 1000.50 minus corroborated partial refund 200.25 = 800.25 net eligible; duplicate paymentId deduped!
+          workspaceId: 'ws-rev', accountNamespace: 'meta:act_500', canonicalOrderId: 'ord-partial-refund',
+          sourceOrderReference: 'REF-A', occurredAt: '2026-12-17T10:00:00Z', currency: 'USD', eligibleNetRevenue: '1000.50',
+          payments: [
+            { paymentId: 'pay-1', entryKind: 'payment', verificationStatus: 'corroborated', amount: '1000.50', currency: 'USD', connectionId: 'conn-1' },
+            { paymentId: 'pay-1', entryKind: 'payment', verificationStatus: 'corroborated', amount: '1000.50', currency: 'USD', connectionId: 'conn-2' },
+            { paymentId: 'pay-unverified', entryKind: 'payment', verificationStatus: 'claimed', amount: '500.00', currency: 'USD' },
+            { paymentId: 'ref-1', entryKind: 'refund', verificationStatus: 'corroborated', amount: '200.25', currency: 'USD' },
+          ],
+        },
+        {
+          // Cancelled order excluded cleanly with exact BigInt conservation
+          workspaceId: 'ws-rev', accountNamespace: 'meta:act_500', canonicalOrderId: 'ord-cancelled',
+          sourceOrderReference: 'REF-A', occurredAt: '2026-12-17T10:30:00Z', currency: 'USD', eligibleNetRevenue: '300.00',
+          orderStatus: 'cancelled',
+        },
+        {
+          // Only a native referral exists -> stays unattributed (referral is evidence_only, NEVER counts as realized attribution!)
+          workspaceId: 'ws-rev', accountNamespace: 'meta:act_500', canonicalOrderId: 'ord-referral-only',
+          sourceOrderReference: 'REF-ONLY', occurredAt: '2026-12-17T11:00:00Z', currency: 'USD', eligibleNetRevenue: '150.00',
+        },
+        {
+          // Two distinct touchpoints tied at identical timestamp -> explicitly unattributed (ambiguous_evidence)
+          workspaceId: 'ws-rev', accountNamespace: 'meta:act_500', canonicalOrderId: 'ord-ambiguous',
+          sourceOrderReference: 'REF-TIE', occurredAt: '2026-12-17T12:00:00Z', currency: 'USD', eligibleNetRevenue: '50.00',
+        },
+      ],
+      touchpoints: [
+        // Same touchpoint observed over 2 different connections -> dedupes to 1, NO false ambiguity!
+        { workspaceId: 'ws-rev', provider: 'meta', accountNamespace: 'meta:act_500', eventId: 'tp-a', orderReference: 'REF-A', occurredAt: '2026-12-17T09:00:00Z', currency: 'USD', connectionId: 'conn-1', routeId: 'webhook' },
+        { workspaceId: 'ws-rev', provider: 'meta', accountNamespace: 'meta:act_500', eventId: 'tp-a', orderReference: 'REF-A', occurredAt: '2026-12-17T09:00:00Z', currency: 'USD', connectionId: 'conn-2', routeId: 'sync-api' },
+        // Evidence-only referral & lead form
+        { workspaceId: 'ws-rev', provider: 'meta', accountNamespace: 'meta:act_500', eventId: 'ref-only-1', orderReference: 'REF-ONLY', occurredAt: '2026-12-17T08:00:00Z', kind: 'referral', connectionId: 'conn-1' },
+        { workspaceId: 'ws-rev', provider: 'meta', accountNamespace: 'meta:act_500', eventId: 'lf-only-1', orderReference: 'REF-ONLY', occurredAt: '2026-12-17T08:05:00Z', kind: 'lead_form', connectionId: 'conn-1' },
+        // Distinct timestamp-tied touchpoints for REF-TIE
+        { workspaceId: 'ws-rev', provider: 'meta', accountNamespace: 'meta:act_500', eventId: 'tp-tie-1', orderReference: 'REF-TIE', occurredAt: '2026-12-17T11:30:00Z', currency: 'USD' },
+        { workspaceId: 'ws-rev', provider: 'meta', accountNamespace: 'meta:act_500', eventId: 'tp-tie-2', orderReference: 'REF-TIE', occurredAt: '2026-12-17T11:30:00Z', currency: 'USD' },
+      ],
+    });
+
+    expect(summary.deduplicatedTouchpointCount).toBe(5); // 6 raw -> 5 canonical (tp-a deduped across conn-1 & conn-2!)
+    expect(summary.evidenceOnlyRecords).toHaveLength(2);
+    expect(summary.evidenceOnlyRecords.every((r) => r.evidenceClass === 'evidence_only' && !r.qualifiesAsLead && !r.countsAsRealizedRevenue)).toBe(true);
+    expect(summary.results.find((r) => r.canonicalOrderId === 'ord-partial-refund')).toMatchObject({
+      touchpointId: 'tp-a', allocatedRevenue: '800.25', unattributedRevenue: '0', evidence: 'exact_scoped_order_reference',
+    });
+    expect(summary.results.find((r) => r.canonicalOrderId === 'ord-cancelled')).toMatchObject({
+      touchpointId: null, allocatedRevenue: '0', unattributedRevenue: '0', evidence: 'order_cancelled_or_returned',
+    });
+    expect(summary.results.find((r) => r.canonicalOrderId === 'ord-referral-only')).toMatchObject({
+      touchpointId: null, allocatedRevenue: '0', unattributedRevenue: '150', evidence: 'unmatched',
+    });
+    expect(summary.results.find((r) => r.canonicalOrderId === 'ord-ambiguous')).toMatchObject({
+      touchpointId: null, allocatedRevenue: '0', unattributedRevenue: '50', evidence: 'ambiguous_evidence',
+    });
+
+    // Exact BigInt conservation: allocated (800.25) + unattributed (200) === eligible (1000.25); gross (1500.50) - refund (200.25) - cancelled (300) === 1000.25
+    expect(summary.totalsByCurrency.USD).toMatchObject({
+      grossRevenue: '1500.5',
+      refundOffsetRevenue: '200.25',
+      cancelledExcludedRevenue: '300',
+      eligibleRevenue: '1000.25',
+      allocatedRevenue: '800.25',
+      unattributedRevenue: '200',
+      conservationVerified: true,
+    });
+
+    // Conflicting duplicate paymentId fails closed
+    expect(() => computeExactDecimalAttribution({
+      orders: [{
+        workspaceId: 'ws-rev', accountNamespace: 'meta:act_500', canonicalOrderId: 'ord-bad-pay',
+        sourceOrderReference: 'REF-BAD', occurredAt: '2026-12-17T10:00:00Z', currency: 'USD', eligibleNetRevenue: '100',
+        payments: [
+          { paymentId: 'pay-dup', entryKind: 'payment', verificationStatus: 'corroborated', amount: '100', currency: 'USD' },
+          { paymentId: 'pay-dup', entryKind: 'payment', verificationStatus: 'corroborated', amount: '200', currency: 'USD' },
+        ],
+      }],
+      touchpoints: [],
+    })).toThrow(/Conflicting duplicate payment/);
   });
 });
