@@ -6,9 +6,12 @@ import {
 } from '../ports/adaptive-acquisition';
 import {
   ADAPTIVE_ACQUISITION_STORE,
+  ADAPTIVE_CONNECTOR_DISPATCHER,
   ADAPTIVE_GOVERNANCE_STORE,
   ADAPTIVE_RECONCILER_STORE,
   type AdaptiveAcquisitionStorePort,
+  type AdaptiveConnectorDispatcherPort,
+  type AdaptiveConnectorDispatchInput,
   type AdaptiveGovernanceStorePort,
   type CrossRouteReconcilerPort,
 } from '../ports/adaptive-runtime-ports';
@@ -27,6 +30,7 @@ export class AdaptiveAcquisitionController {
     @Inject(ADAPTIVE_ACQUISITION_STORE) private readonly acquisition: AdaptiveAcquisitionStorePort,
     @Inject(ADAPTIVE_GOVERNANCE_STORE) private readonly governance: AdaptiveGovernanceStorePort,
     @Inject(ADAPTIVE_RECONCILER_STORE) private readonly reconciler: CrossRouteReconcilerPort,
+    @Inject(ADAPTIVE_CONNECTOR_DISPATCHER) private readonly dispatcher: AdaptiveConnectorDispatcherPort,
   ) {}
 
   private resolveAuth(headers: Record<string, string | undefined>) {
@@ -157,28 +161,67 @@ export class AdaptiveAcquisitionController {
         provider: (route?.provider ?? 'pancake'),
         accountOrResource: route?.accountOrResource ?? proposal.routeId,
         objectType: (route?.objectType ?? 'conversation_message'),
-        nativeKey: `repair:${proposal.proposalId}`,
+        nativeKey: `synthetic-control-plane:${proposal.proposalId}`,
         partitionDay: nowIso.slice(0, 10),
         occurredAt: nowIso,
         sourceVersion: '1',
         lifecycleAction: 'upsert',
-        fields: { partitionRepaired: true, proposalId: proposal.proposalId, executionMode: 'offline_fixture' },
+        fields: {
+          syntheticControlPlaneOnly: true,
+          operationalCoverageMutated: false,
+          proposalId: proposal.proposalId,
+          executionMode: 'offline_fixture',
+        },
       });
       const completedJob = await this.acquisition.advanceCheckpoint(ctx, {
         jobId: leased.jobId,
         workerId: 'composed-synthetic-worker',
         fencingToken: leased.fencingToken,
-        cursor: `repaired:${reconciled.receiptId}`,
+        cursor: `synthetic-control-plane:${reconciled.receiptId}`,
         nextStatus: 'completed',
-        executionReceipt: { receiptId: reconciled.receiptId, canonicalKey: reconciled.record.canonicalKey, recordsAcquired: 1, recordsPersisted: 1 },
+        executionReceipt: {
+          receiptId: reconciled.receiptId,
+          canonicalKey: reconciled.record.canonicalKey,
+          syntheticControlPlaneOnly: true,
+          operationalCoverageMutated: false,
+          recordsAcquired: 0,
+          recordsPersisted: 1,
+        },
       });
       const updatedProposal = await this.governance.markProposalDispatched(ctx, proposal.proposalId, completedJob.jobId, {
         receiptId: reconciled.receiptId,
         canonicalKey: reconciled.record.canonicalKey,
         conflictsCount: reconciled.record.conflicts.length,
         executionMode: 'offline_fixture',
+        syntheticControlPlaneOnly: true,
+        operationalCoverageMutated: false,
       });
-      return { proposal: updatedProposal, job: completedJob, reconciled: reconciled.record };
+      return {
+        proposal: updatedProposal,
+        job: completedJob,
+        reconciled: reconciled.record,
+        syntheticControlPlaneOnly: true,
+        operationalCoverageMutated: false,
+      };
+    } catch (err) {
+      this.mapError(err);
+    }
+  }
+
+  /** B.2 Real Connector-Protocol Dispatch through PancakeDurableHistoryService / Ads HTTP boundary + Per-Request Grant Metering. */
+  @Post('dispatch-connector')
+  @Header('Cache-Control', 'no-store')
+  async dispatchConnector(
+    @Headers() headers: Record<string, string | undefined>,
+    @Body() body: AdaptiveConnectorDispatchInput,
+  ) {
+    try {
+      const ctx = this.resolveAuth(headers);
+      if (ctx.role !== 'admin') throw new HttpException({ code: 'FORBIDDEN' }, 403);
+      if (!body?.routeId || !body.connectionId || !body.baseUrl || !body.workerId || !body.executionMode) {
+        throw new HttpException({ code: 'INPUT_INVALID' }, 400);
+      }
+      return await this.dispatcher.dispatchConnectorJob(ctx, body);
     } catch (err) {
       this.mapError(err);
     }

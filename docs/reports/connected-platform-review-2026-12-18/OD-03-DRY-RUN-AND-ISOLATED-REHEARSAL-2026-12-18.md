@@ -50,5 +50,21 @@ Executed on disposable PostgreSQL 16 (`ns-unified-qa-pg`, schema `072`) via CI-r
 
 ---
 
-## 4. Explicit Owner Decision Required (Still HOLD)
+## 4. Exact Redacted 297-Candidate Mapping, FK Dependency Audit & Effective Lead Funnel Projection (Part B §8)
+
+- **Redacted Zero-PII Mapping Artifact:** [`od03-safe21-redacted-mapping-2026-12-18.json`](od03-safe21-redacted-mapping-2026-12-18.json) (generated strictly read-only from `north_start_op` on `127.0.0.1:55460`; **zero mutations**, **zero PII** — conversation IDs hashed via MD5, only Lead UUIDs, timestamps, and statuses recorded).
+- **Exact Dry-Run Snapshot Identity (SHA-256):** `9b507dc699b64e8d0402595ed15ba892b61e91fc682a36fb8308d1d7abfd14ab` (must be re-verified immediately before any separately authorized operational execution).
+- **Canonical Selection Rationale:** Deterministic earliest Lead (`created_at ASC, id ASC`) per `conversation_id` across the 21 safe groups (`0` WorkItems, `0` Customer links). Note: 60 conversations do **NOT** imply 60 legitimate commercial opportunities — ordinary support threads are preserved independently as conversations and only explicitly qualified opportunities belong in active Sales pipeline.
+- **Exact Foreign-Key Dependency Audit on All 297 Surplus Leads (Read-Only from `north_start_op`):**
+  - `pilot_work_item`: **0** · `crm_customer_lead_link`: **0** · `crm_deal`: **0** · `crm_quote`: **0** · `crm_order`: **0** · `commercial_event`: **0** · `handoff`: **0** · `outcome`: **0** · `attribution_record`: **0**
+  - `source_receipt`: **330** (relinked append-only via `source_episode_link` without deleting raw `lead` rows)
+  - `attention_obligation`: **50** (**CRITICAL FINDING:** 50 `attention_obligation` rows reference surplus Leads in the 21 safe groups; therefore `source_episode_link` append-only relinking — which triggers `attention_source_link_reconciler` to reconcile `effective_lead_id` without deleting raw `lead` rows — is mandatory!)
+- **Effective Lead / Sales Pipeline / Reporting Funnel Projection (Verified on PG16 in `od03-rehearsal.integration.spec.ts`):**
+  - Before `OD-03-SAFE-21` apply: Raw `lead` rows = **468** · Effective active Lead funnel = **468**
+  - After `OD-03-SAFE-21` apply (297 append-only relinks): Raw `lead` rows = **468** (**0 deleted**, I-05/I-07 preserved) · **Effective active Lead funnel = `171`** (`468 - 297`: 31 single + 21 consolidated canonical + 113 excluded WorkItem-8 + 6 native CRM Leads) · Native CRM Customer links = **6** (untouched) · Excluded WorkItem-8 groups = **8** / **105 surplus** / **100 WorkItems** (untouched)
+  - After reversible rollback (297 version-2 relinks): Effective active Lead funnel returns to **468** identically (`594` append-only audit events).
+
+---
+
+## 5. Explicit Owner Decision Required (Still HOLD)
 - **Approve `OD-03-SAFE-21`** (after operational `pg_dump` + restore verify + fresh pre-apply recheck shrinking scope if any of the 21 groups acquired new dependencies), OR keep **HOLD** while forward intake (`AG-02`) prevents any new amplification.

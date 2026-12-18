@@ -43,10 +43,12 @@ test('authorized J01 context is audited and cleared in React and the legacy oper
   fixture.payload.page_id = pageId;
   fixture.payload.data.conversation = { id: nativeId, type: 'INBOX' };
   fixture.payload.data.message = { ...fixture.payload.data.message, id: 'synthetic-j01-message', page_id: pageId, conversation_id: nativeId, message: protectedText };
+  // Seed 1 explicitly claimed eligible Lead for legacy operator Lead-context path (§2.3)
   const intake = await api(page, '/v1/source-integrations/connections/' + connectionId + '/observations', {
-    method: 'POST', body: JSON.stringify({ fixture, claimResponsibility: false }),
+    method: 'POST', body: JSON.stringify({ fixture, claimResponsibility: true }),
   });
   expect(intake.status, 'write protected fixture receipt').toBe(201);
+  expect(intake.body.leadId, 'explicitly claimed J01 fixture links a Lead').toBeTruthy();
   const contextRoute = '/v1/source-integrations/conversations/' + nativeId + '/context';
   const path = contextRoute + '?' + new URLSearchParams({ connectionId, pageId, provider: 'pancake' });
   const protectedContext = page.getByTestId('protected-conversation-context');
@@ -125,6 +127,30 @@ test('authorized J01 context is audited and cleared in React and the legacy oper
       });
     });
 
+    await test.step('Leadless conversation is accessible to admin and denied to unassigned sales without fabricating a Lead', async () => {
+      const leadlessId = 'protected-j01-leadless';
+      const leadlessFix = JSON.parse(JSON.stringify(example.body.fixture));
+      leadlessFix.displayName = 'Support Only Leadless';
+      leadlessFix.receiptId = 'synthetic-j01-leadless-' + crypto.randomUUID();
+      delete leadlessFix.originalMeta;
+      leadlessFix.payload.page_id = pageId;
+      leadlessFix.payload.data.conversation = { id: leadlessId, type: 'INBOX' };
+      leadlessFix.payload.data.message = { ...leadlessFix.payload.data.message, id: 'synthetic-j01-leadless-msg', page_id: pageId, conversation_id: leadlessId, message: 'Hỗ trợ kỹ thuật không tạo Lead' };
+      const leadlessIntake = await api(page, '/v1/source-integrations/connections/' + connectionId + '/observations', {
+        method: 'POST', body: JSON.stringify({ fixture: leadlessFix, claimResponsibility: false }),
+      });
+      expect(leadlessIntake.status).toBe(201);
+      expect(leadlessIntake.body.leadId).toBeNull();
+      expect(leadlessIntake.body.disposition).toBe('conversation_only');
+      const leadlessPath = '/v1/source-integrations/conversations/' + leadlessId + '/context?' + new URLSearchParams({ connectionId, pageId, provider: 'pancake' });
+      expect((await api(page, leadlessPath)).status).toBe(200);
+      const salesCtx = await browser.newContext({ baseURL });
+      external.push(salesCtx);
+      const salesPage = await salesCtx.newPage();
+      await signIn(salesPage, 'owner');
+      expect(await api(salesPage, leadlessPath)).toEqual({ status: 404, body: { code: 'CONVERSATION_NOT_FOUND' } });
+    });
+
     await test.step('Revocation clears React and legacy context and adds no success audit', async () => {
       expect((await api(page, '/v1/source-integrations/connections/' + connectionId + '/revoke', {
         method: 'POST', body: '{}',
@@ -139,9 +165,10 @@ test('authorized J01 context is audited and cleared in React and the legacy oper
         "SELECT count(*)::int AS count FROM audit_record WHERE entity_id=$1 AND event_type='source.conversation_context.accessed'",
         [connectionId],
       );
-      expect(afterDenials.rows[0].count).toBe(3);
+      expect(afterDenials.rows[0].count).toBe(4);
     });
   } finally {
+    await api(page, '/v1/source-integrations/connections/' + connectionId + '/revoke', { method: 'POST', body: '{}' }).catch(() => undefined);
     await db.end();
     await Promise.allSettled([legacy.close(), ...external.map(context => context.close())]);
   }
@@ -157,24 +184,36 @@ test('React Native Inbox renders persisted synthetic intake with canonical ident
   const example = await api(page, `/v1/source-integrations/connections/${connectionId}/example`);
   expect(example.status).toBe(200);
   const baseFixture = example.body.fixture as Record<string, any>;
-  async function intake(conversationId: string, messageId: string) {
+  async function intake(conversationId: string, messageId: string, insertedAt?: string) {
     const fixture = JSON.parse(JSON.stringify(baseFixture));
     fixture.receiptId = `react-native-${crypto.randomUUID()}`;
     delete fixture.originalMeta;
     fixture.payload.page_id = 'react-native-page';
     fixture.payload.data.conversation = { id: conversationId, type: 'INBOX' };
     fixture.payload.data.message = {
-      ...fixture.payload.data.message, id: messageId, page_id: 'react-native-page', conversation_id: conversationId,
+      ...fixture.payload.data.message,
+      id: messageId,
+      page_id: 'react-native-page',
+      conversation_id: conversationId,
+      ...(insertedAt ? { inserted_at: insertedAt } : {}),
     };
     return api(page, `/v1/source-integrations/connections/${connectionId}/observations`, { method: 'POST', body: JSON.stringify({ fixture, claimResponsibility: false }) });
   }
-  expect((await intake('react-conversation-1', `react-message-${crypto.randomUUID()}`)).status).toBe(201);
+  expect((await intake('react-conversation-1', `react-message-${crypto.randomUUID()}`, '2026-12-18T12:00:00.000Z')).status).toBe(201);
   const conversationIds = Array.from({ length: 54 }, (_, i) => `react-conversation-${i + 2}`);
   for (let i = 0; i < conversationIds.length; i += 10) {
-    const results = await Promise.all(conversationIds.slice(i, i + 10).map(id => intake(id, `react-message-${crypto.randomUUID()}`)));
+    const results = await Promise.all(
+      conversationIds.slice(i, i + 10).map((id, offset) =>
+        intake(id, `react-message-${crypto.randomUUID()}`, new Date(Date.UTC(2026, 11, 17, 10, 0, i + offset)).toISOString()),
+      ),
+    );
     expect(results.every(result => result.status === 201)).toBe(true);
   }
-  const longMessages = await Promise.all(Array.from({ length: 101 }, () => intake('react-long-history', `react-message-${crypto.randomUUID()}`)));
+  const longMessages = await Promise.all(
+    Array.from({ length: 101 }, (_, idx) =>
+      intake('react-long-history', `react-message-${crypto.randomUUID()}`, new Date(Date.UTC(2026, 11, 18, 11, 0, idx)).toISOString()),
+    ),
+  );
   expect(longMessages.every(result => result.status === 201)).toBe(true);
   const projection = await api(page, '/v1/source-integrations/conversations?limit=100');
   expect(projection.status).toBe(200);

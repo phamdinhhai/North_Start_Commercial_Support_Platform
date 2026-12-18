@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Clock, Download, ShieldCheck } from 'lucide-react';
-import { Link } from 'react-router';
 import { PlatformLogo } from '@/components/PlatformLogo';
 import { Button } from '@/components/ui/button';
 import { StatusChip } from '@/design-system/components';
-import { AiIntelligenceBanner, DataCoveragePanel, SparkLineChart, type CoverageItem } from '@/design-system/pdx-primitives';
+import type { CoverageItem } from '@/design-system/pdx-primitives';
 import { northStart, useSession } from '@/providers/north-start';
+import { AdsTrendAndCoverageRow } from './AdsTrendAndCoverageRow';
 import {
   aggregateRowsByCampaign,
   buildAdsReportingCsv,
@@ -24,16 +24,20 @@ import {
   type ReportingProvider,
 } from './ads-reporting-helpers';
 
+import {
+  buildBucketScopeId,
+  buildDailyTrendPlan,
+  computeBucketDerivedMetrics,
+  type AdsDailyBucket,
+  type AdsMetricBucket,
+} from './ads-scope-chart-plan';
+
 export { reportingProviders, type ReportingAccountOption, type ReportingFilters, type ReportingProvider };
 
-type AdsMetric = number | 'UNKNOWN';
-interface MetricBucket {
-  provider: ReportingProvider; currency: string; timezone: string; period: string;
-  queryShape: string; units: string; level: string; spend: AdsMetric; impressions: AdsMetric; clicks: AdsMetric;
-}
+type MetricBucket = AdsMetricBucket;
 interface ServerAdsSummary {
   scope: 'full' | 'bounded_partial'; totalRows: number; buckets: MetricBucket[];
-  dailyBuckets: Array<MetricBucket & { date: string }>;
+  dailyBuckets: AdsDailyBucket[];
   completeness: string; latestObservedAt: string | null;
   accounts: Array<{ id: string; provider: ReportingProvider }>;
   truncated?: boolean; scannedRows?: number;
@@ -128,12 +132,12 @@ function ReportingRequest({
     [visibleRows, bucket, matchKpiScope],
   );
   const aggregatedCampaigns = useMemo(() => aggregateRowsByCampaign(scopedRows), [scopedRows]);
-  const daily = useMemo(() => (serverSummary?.dailyBuckets ?? [])
-    .filter(d => bucket && d.provider === bucket.provider && d.currency === bucket.currency &&
-      d.units === bucket.units && d.timezone === bucket.timezone && d.queryShape === bucket.queryShape &&
-      d.level === bucket.level && d.period === bucket.period)
-    .sort((a,b) => a.date.localeCompare(b.date)), [serverSummary, bucket]);
-  const chartAvailable = daily.length > 0 && daily.every(d => typeof d.spend === 'number');
+  const trendPlan = useMemo(
+    () => buildDailyTrendPlan(buckets, serverSummary?.dailyBuckets ?? [], matchKpiScope, bucket),
+    [buckets, serverSummary?.dailyBuckets, matchKpiScope, bucket],
+  );
+  const activeScopeId = trendPlan.activeScopeId;
+  const activeMetrics = useMemo(() => computeBucketDerivedMetrics(bucket), [bucket]);
 
   async function loadMore() {
     if (state?.status !== 'ready' || !state.nextCursor || pageRequest.current) return;
@@ -207,10 +211,12 @@ function ReportingRequest({
     URL.revokeObjectURL(url);
   }
 
-  const ctr = bucket && typeof bucket.clicks === 'number' && typeof bucket.impressions === 'number' && bucket.impressions > 0
-    ? (100 * bucket.clicks / bucket.impressions).toFixed(2) + '%' : missing;
+  const ctr = activeMetrics.ctrPercent !== null ? `${activeMetrics.ctrPercent.toFixed(2)}%` : missing;
+  const cpc = activeMetrics.cpc !== null && bucket ? formatCurrencyAmount(activeMetrics.cpc, bucket.currency) : missing;
+  const cpm = activeMetrics.cpm !== null && bucket ? formatCurrencyAmount(activeMetrics.cpm, bucket.currency) : missing;
   const coverageItems: CoverageItem[] = [
-    { key: 'scope', label: 'Bản ghi trong phạm vi lọc', statusLabel: String(serverSummary?.totalRows ?? missing), tone: 'neutral' },
+    { key: 'scope', label: 'Bản ghi trong phạm vi lọc', statusLabel: String(matchKpiScope ? scopedRows.length : (serverSummary?.totalRows ?? missing)), tone: 'neutral' },
+    { key: 'scope-mode', label: 'Chế độ phạm vi', statusLabel: activeScopeId ? '1 phạm vi khóa' : `Đa phạm vi (${buckets.length})`, tone: 'neutral' },
     { key: 'coverage', label: 'Độ phủ so với nguồn', statusLabel: 'Chưa xác định', tone: 'warning' },
   ];
   return (
@@ -250,15 +256,27 @@ function ReportingRequest({
               </select>
             </label>
             {buckets.length > 1 && (
-              <button
-                type="button"
-                onClick={() => setMatchKpiScope(v => !v)}
-                aria-pressed={matchKpiScope}
-                data-testid="ads-scope-parity-toggle"
-                className={`shrink-0 rounded-lg border px-2 py-1 text-xs font-medium ${matchKpiScope ? 'border-[#2457D6]/40 bg-[#EEF4FF] text-[#2457D6]' : 'border-amber-300 bg-amber-50 text-amber-900'}`}
-              >
-                {matchKpiScope ? 'Khớp 1 phạm vi KPI' : `Tách ${buckets.length} phạm vi · Bấm lọc 1 phạm vi`}
-              </button>
+              <div className="inline-flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setMatchKpiScope(v => !v)}
+                  aria-pressed={matchKpiScope}
+                  data-testid="ads-scope-parity-toggle"
+                  className={`shrink-0 rounded-lg border px-2 py-1 text-xs font-medium ${matchKpiScope ? 'border-[#2457D6]/40 bg-[#EEF4FF] text-[#2457D6]' : 'border-amber-300 bg-amber-50 text-amber-900'}`}
+                >
+                  {matchKpiScope ? 'Khớp 1 phạm vi KPI' : `Tách ${buckets.length} phạm vi · Bấm lọc 1 phạm vi`}
+                </button>
+                {matchKpiScope && (
+                  <button
+                    type="button"
+                    data-testid="ads-scope-reset-btn"
+                    onClick={() => { setMatchKpiScope(false); setBucketIndex(0); }}
+                    className="rounded-lg border border-border bg-card px-2 py-1 text-xs text-muted-foreground hover:text-foreground"
+                  >
+                    Đặt lại
+                  </button>
+                )}
+              </div>
             )}
           </div> : null}
           {buckets.length > 1 && !matchKpiScope ? (
@@ -291,14 +309,16 @@ function ReportingRequest({
               })}
             </div>
           ) : (
-            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4" data-testid="ads-kpi-strip">
+            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4" data-testid="ads-kpi-strip" data-scope-id={activeScopeId ?? 'none'}>
               {[
-                ['Chi phí', typeof bucket?.spend === 'number' ? formatCurrencyAmount(bucket.spend, bucket.currency) : missing],
-                ['Lượt hiển thị', typeof bucket?.impressions === 'number' ? formatIntegerMetric(bucket.impressions) : missing],
-                ['Lượt nhấp', typeof bucket?.clicks === 'number' ? formatIntegerMetric(bucket.clicks) : missing],
-                ['Tỷ lệ nhấp (CTR)', ctr],
-              ].map(([label, value], i) => <div className="rounded-xl border border-border bg-card p-3 shadow-xs" key={label} data-testid={i === 0 ? 'ads-kpi-spend' : undefined}>
-                <p className="text-xs text-muted-foreground">{label}</p><p className="mt-0.5 text-lg font-semibold tabular-nums">{value}</p>
+                ['Chi phí', typeof bucket?.spend === 'number' ? formatCurrencyAmount(bucket.spend, bucket.currency) : missing, `CPC ${cpc}`],
+                ['Lượt hiển thị', typeof bucket?.impressions === 'number' ? formatIntegerMetric(bucket.impressions) : missing, `CPM ${cpm}`],
+                ['Lượt nhấp', typeof bucket?.clicks === 'number' ? formatIntegerMetric(bucket.clicks) : missing, null],
+                ['Tỷ lệ nhấp (CTR)', ctr, activeScopeId ? buildBucketScopeId(bucket!).split('|').slice(0, 2).join(' · ') : null],
+              ].map(([label, value, sub], i) => <div className="rounded-xl border border-border bg-card p-3 shadow-xs" key={label} data-testid={i === 0 ? 'ads-kpi-spend' : undefined}>
+                <p className="text-xs text-muted-foreground">{label}</p>
+                <p className="mt-0.5 text-lg font-semibold tabular-nums">{value}</p>
+                {sub && <p className="text-[10px] font-mono text-muted-foreground truncate">{sub}</p>}
               </div>)}
             </div>
           )}
@@ -439,41 +459,15 @@ function ReportingRequest({
             )}
           </section>
 
-          {/* W06 Secondary Analytics Row: Daily Trend Chart + Data Coverage & Embedded AI Analysis */}
-          <div className="grid gap-4 lg:grid-cols-12">
-            <section className="rounded-xl border border-border bg-card p-4 shadow-xs lg:col-span-7">
-              <div className="mb-3 flex items-center justify-between gap-2">
-                <h2 className="text-base font-semibold text-[#17233B]">Hiệu suất theo ngày</h2>
-                <span className="text-xs text-muted-foreground">Chi phí · {bucket?.currency ?? 'UNKNOWN'}</span>
-              </div>
-              <SparkLineChart
-                labels={daily.map(d => d.date)}
-                series={chartAvailable && bucket ? [{ key: 'spend', label: 'Chi phí (' + bucket.currency + ')', color: '#2457D6', values: daily.map(d => Number(d.spend)) }] : []}
-                ariaLabel="Biểu đồ hiệu suất quảng cáo theo ngày"
-                footnote="Nguồn quảng cáo chỉ đọc · độ phủ đối soát nguồn: UNKNOWN"
-              />
-            </section>
-
-            <DataCoveragePanel
-              className="shadow-xs lg:col-span-5"
-              items={[
-                ...coverageItems,
-                {
-                  key: 'period',
-                  label: 'Cập nhật gần nhất',
-                  statusLabel: serverSummary?.latestObservedAt?.slice(0, 16).replace('T', ' ') ?? missing,
-                },
-              ]}
-              footer={
-                <AiIntelligenceBanner title="AI phân tích">
-                  Kiểm tra chênh lệch chi phí và độ phủ dữ liệu theo chiến dịch trước khi điều chỉnh ngân sách.{' '}
-                  <Link to="/ai-center" className="font-medium text-[#0D9488] hover:underline">
-                    Mở AI Workspace →
-                  </Link>
-                </AiIntelligenceBanner>
-              }
-            />
-          </div>
+          <AdsTrendAndCoverageRow
+            trendPlan={trendPlan}
+            bucketCount={buckets.length}
+            activeCurrency={bucket?.currency ?? 'UNKNOWN'}
+            activeScopeId={activeScopeId}
+            coverageItems={coverageItems}
+            latestObservedAt={serverSummary?.latestObservedAt ?? null}
+            missingLabel={missing}
+          />
         </>
       )}
     </div>

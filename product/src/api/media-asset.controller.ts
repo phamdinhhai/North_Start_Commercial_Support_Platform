@@ -14,10 +14,33 @@ function isMediaError(err: unknown): err is { readonly code: string; readonly st
   return Boolean(err) && typeof err === 'object' && typeof (err as { code?: unknown }).code === 'string' && typeof (err as { status?: unknown }).status === 'number';
 }
 
+function parseSingleByteRange(rangeHeader: string, totalSize: number): { readonly start: number; readonly end: number } | 'unsatisfiable' | null {
+  const m = rangeHeader.trim().match(/^bytes=(\d*)-(\d*)$/i);
+  if (!m) return null;
+  const [, rawStart, rawEnd] = m;
+  if (!rawStart && !rawEnd) return 'unsatisfiable';
+  let start: number;
+  let end: number;
+  if (!rawStart) {
+    const suffix = Number(rawEnd);
+    if (!Number.isInteger(suffix) || suffix <= 0) return 'unsatisfiable';
+    start = Math.max(0, totalSize - suffix);
+    end = totalSize - 1;
+  } else {
+    start = Number(rawStart);
+    end = rawEnd ? Math.min(totalSize - 1, Number(rawEnd)) : totalSize - 1;
+  }
+  if (!Number.isInteger(start) || !Number.isInteger(end) || start < 0 || start >= totalSize || end < start) {
+    return 'unsatisfiable';
+  }
+  return { start, end };
+}
+
 /**
- * AG-05 Authenticated Media Asset HTTP Controller.
- * Serves verified media bytes from PostgreSQL with workspace + conversation/lead RBAC,
- * nosniff, private no-store headers, explicit 410 on expired/revoked, and TTL purge endpoint.
+ * B.4 Authenticated Media Asset HTTP Controller.
+ * Serves verified media bytes from PostgreSQL with server-side canonical entity RBAC,
+ * HTTP Range 206 Partial Content for audio/video seek, nosniff, private no-store headers,
+ * pinned-IP provider retrieval, upstream refresh, explicit 410 on expired/revoked, and TTL purge.
  */
 @Controller('media')
 export class MediaAssetController {
@@ -63,6 +86,7 @@ export class MediaAssetController {
       const contentBytes = typeof body.contentBase64 === 'string' && body.contentBase64.length > 0
         ? Buffer.from(body.contentBase64, 'base64')
         : null;
+      const allowLoopbackForSynthetic = process.env.NORTH_START_ALLOW_SYNTHETIC_MEDIA_LOOPBACK === 'true';
       const record = await this.store.registerOrFetch(ctx, {
         domain: body.domain,
         storageMode: body.storageMode,
@@ -71,6 +95,7 @@ export class MediaAssetController {
         sourceUrl: body.sourceUrl ?? null,
         mimeType: body.mimeType ?? null,
         contentBytes,
+        allowLoopbackForSynthetic,
         ttlSeconds: body.ttlSeconds,
         ownerLeadId: body.ownerLeadId ?? null,
       });
@@ -99,10 +124,40 @@ export class MediaAssetController {
       }
       const mime = record.detectedMimeType ?? record.mimeType ?? 'application/octet-stream';
       const isAttachment = mime === 'application/pdf' || mime === 'text/csv' || mime === 'text/plain';
+      const total = bytes.byteLength;
+      const rangeHeader = headers.range ?? headers.Range;
+
+      if (rangeHeader) {
+        const parsed = parseSingleByteRange(rangeHeader, total);
+        if (parsed === 'unsatisfiable') {
+          reply
+            .code(416)
+            .header('Content-Range', `bytes */${total}`)
+            .header('Accept-Ranges', 'bytes')
+            .send({ code: 'RANGE_NOT_SATISFIABLE' });
+          return;
+        }
+        if (parsed) {
+          const slice = bytes.subarray(parsed.start, parsed.end + 1);
+          reply
+            .code(206)
+            .header('Content-Type', mime)
+            .header('Content-Length', String(slice.byteLength))
+            .header('Content-Range', `bytes ${parsed.start}-${parsed.end}/${total}`)
+            .header('Accept-Ranges', 'bytes')
+            .header('X-Content-Type-Options', 'nosniff')
+            .header('Cache-Control', 'private, no-store')
+            .header('Content-Disposition', isAttachment ? `attachment; filename="${record.assetId}"` : 'inline')
+            .send(slice);
+          return;
+        }
+      }
+
       reply
         .code(200)
         .header('Content-Type', mime)
-        .header('Content-Length', String(bytes.byteLength))
+        .header('Content-Length', String(total))
+        .header('Accept-Ranges', 'bytes')
         .header('X-Content-Type-Options', 'nosniff')
         .header('Cache-Control', 'private, no-store')
         .header('Content-Disposition', isAttachment ? `attachment; filename="${record.assetId}"` : 'inline')
@@ -117,6 +172,27 @@ export class MediaAssetController {
         return;
       }
       reply.code(500).send({ code: 'MEDIA_STREAM_ERROR' });
+    }
+  }
+
+  @Post(':assetId/refresh')
+  @Header('Cache-Control', 'no-store')
+  async refresh(
+    @Headers() headers: Record<string, string | undefined>,
+    @Param('assetId') assetId: string,
+    @Body() body: { readonly freshUrl?: string; readonly ttlSeconds?: number },
+  ) {
+    try {
+      const ctx = this.resolveAuth(headers);
+      if (ctx.role !== 'admin' && ctx.role !== 'manager') throw new HttpException({ code: 'FORBIDDEN' }, 403);
+      if (!UUID_RE.test(assetId) || !body?.freshUrl) throw new HttpException({ code: 'INPUT_INVALID' }, 400);
+      const allowLoopbackForSynthetic = process.env.NORTH_START_ALLOW_SYNTHETIC_MEDIA_LOOPBACK === 'true';
+      return await this.store.refreshFromUpstream(ctx, assetId, async () => body.freshUrl!, {
+        allowLoopbackForSynthetic,
+        ttlSeconds: body.ttlSeconds,
+      });
+    } catch (err) {
+      this.mapError(err);
     }
   }
 

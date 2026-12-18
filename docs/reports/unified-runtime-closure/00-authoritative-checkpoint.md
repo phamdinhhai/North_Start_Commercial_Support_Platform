@@ -1,53 +1,59 @@
-# North Start Unified Runtime Closure Checkpoint
+# North Start Unified Runtime Closure — Authoritative Checkpoint
 
-Date: 2026-12-18 ICT
+**Date:** 2026-12-18 ICT  
+**Single-Owner Integration & Execution Owner:** Antigravity (Codex retired as an independent agent per Owner Directive)  
+**Canonical Workspace:** `D:/AI-for-Enterprise/ns-unified-runtime-closure`  
+**Single Active Integration Branch:** `candidate/unified-runtime-closure`  
+**Protected Commercial Stable Runtime:** `http://127.0.0.1:3000` (`b426fba`, migration `070`) — untouched  
+**Protected AI Lab Runtime:** `http://localhost:3100` — untouched  
+**Protected Operational Database:** `127.0.0.1:55460/north_start_op` — untouched (read-only)  
+**Security Incident:** `CRED-2026-12-17-MCP-01` remains **OPEN** (`OWNER_REVOCATION_PENDING`)
 
-## Candidate
+---
 
-- Branch: `candidate/unified-runtime-closure`
-- Current pushed SHA: `49d07d3436c9bd38e8bde8f86598c55d718c1c7f`
-- Integration base: Antigravity `9462687f7fb87e12f3121a1bc0d2e754a41bf645`
-- Codex work was cherry-picked into the base with migration `090_ai_model_management` retained after `072_adaptive_grants_and_proposals`.
-- Codex `091_conversation_only_intake` remains removed. Conversation-only behavior is represented by the existing `072` schema and application policy.
-- Commercial Stable `b426fba`, port 3000, remains isolated.
+## 1. Phase 0 Consolidation Status (Unified Baseline)
 
-## Delivered on the unified branch
+- **Consolidated Sources:**
+  - Unified base (`candidate/unified-runtime-closure` @ `6213d19b6995842c3b3549b7f936d805c50c0326`, carrying Codex PG16 Model Management, migration `090`, Core Brain bounded optional follow-up tool step, migration `072` `conversation_only` check constraint, latest-source-activity Inbox ordering).
+  - Restored all 25 missing Antigravity artifacts & implementations from `candidate/gr03-pdx-integrated` @ `8e478e61f697297cba27d7d02417f6640c855525` (`adaptive-connector-dispatcher.service.ts`, `adaptive-connector-dispatch.integration.spec.ts`, `pinned-ip-media-fetcher.ts`, `media-rbac-and-transport.integration.spec.ts`, `ads-scope-chart-plan.ts`, `AdsTrendAndCoverageRow.tsx`, 30-stream 5-layer inventory, 30×9 route comparison matrix, 4 genuine `OD-04` packets, `OD-03` redacted 297-candidate mapping + 60-group/462-lead/100-workitem rehearsal).
+  - Reconciled the single overlapping file (`product/src/infra/source-integration/pg-source-integration.store.ts`):
+    - Enforces central `evaluateCommercialIntakePolicy` on ALL live ingress (`!o.synthetic`), NEVER trusting caller-supplied `sales_inquiry`/`strict`/`hasExplicitCommercialTrigger` markers and verifying actual open vs closed (`Won`/`Lost`) Lead status (`ID01`).
+    - Tightens leadless conversation & media RBAC (`ID02`) so unassigned non-admin/manager roles fail closed (`CONVERSATION_NOT_FOUND` / `403`).
+    - Preserves non-commercial conversation-only semantics across automated sync/webhook pipelines (`sync-worker:*`, `fabricated-service:*`) and explicit strict synthetic tests while keeping legacy direct R4.11–R4.16 synthetic fixtures intact.
+  - Remediated both Hosted CI `50256410763` failures with semantic regression protection:
+    - `pg-runtime-restart-sync.integration.spec.ts`: verifies `0` accidental Leads on non-commercial restart-sync fixture while retaining full checkpoint/lease/fencing/overlap/restart/readback assertions AND adds an explicit commercial fixture proving 1 Lead creation & reuse across 2 messages.
+    - `product/e2e/oidc/native-inbox.browser.spec.ts`: preserves Lead-linked legacy operator inspection (`claimResponsibility: true`), adds `finally` connection revocation preventing leak into Test 2 (exact 56 canonical articles with deterministic timestamps), and adds a dedicated leadless conversation admin-allowed / unassigned-sales-denied step.
+  - Pinned official Pancake specifications in `docs/research/p02-pancake-official-specs-2026-12-18/`:
+    - `openapi.yaml` (`192,093` bytes, SHA-256 `DD94FEE2F0F2F0360707165A60CFA2FB66571039E32F4340267914E21F7F4825`)
+    - `webhook.yaml` (`41,826` bytes, SHA-256 `1C6914028A8C51902E5F5F22D8BFA3E288D56C3D0B7042C2F069A33F4F947AA3`)
+    - `SPEC-CHECKSUMS-AND-MAPPING.md`
 
-- PostgreSQL-backed model management and model assignment resolution, including qualification checks for `offline_verified`, `offline_contract_verified`, `synthetic_verified`, and `live_verified`.
-- Synthetic loopback endpoint challenge and endpoint normalization.
-- Core Brain model planning and synthesis with a bounded optional second authorized read-only tool step.
-- Conversation-only intake policy wired into source ingestion without fabricating a Lead for support interactions.
-- Latest-source-activity Inbox ordering.
-- Durable adaptive route, job, lease, fencing, checkpoint, reconciliation, repair proposal, media and Lead Form stores from the Antigravity base.
-- Live dispatch grant validation remains separate from offline fixture execution. Missing credentials are rejected by the canonical live governance store.
-- Migration `072` now permits the `conversation_only` receipt disposition while preserving its down migration.
+---
 
-## Local verification
+## 2. Local Verification Matrix (Pre-Push Phase 0 Unified Tree)
 
-- `npm run typecheck` PASS.
-- `npm run architecture:check:strict` PASS with 0 findings.
-- Focused Core Brain tests PASS, 2/2.
-- Focused adaptive governance tests are skipped locally when `TEST_DATABASE_URL` is absent.
-- The prior hosted run on `e661241` failed one PostgreSQL integration assertion because migration `072` did not allow the new `conversation_only` disposition. This was corrected in `9208049`.
+| Gate | Command / Scope | Result |
+|---|---|---|
+| Product Typecheck | `npm run typecheck` | **PASS** |
+| Strict Architecture | `npm run architecture:check:strict` | **PASS** (0 findings) |
+| Security Audit | `npm run security:audit` | **PASS** (0 waivers) |
+| Product Build & Identity | `npm run build` | **PASS** |
+| Backup / Restore Scripts | `npm run test:backup` | **PASS** |
+| PG16 Integration Gate | `CI=true node scripts/ci-integration.mjs` (fresh empty `north_start_ci`) | **PASS — 96 suites, 371 tests, 0 skips** |
+| Product Unit Suite | `npm test` + individual `google-ads-reader.spec.ts` | **PASS — 379 unit files** (93 PG integration files executed in PG16 gate above) |
+| Frontend Typecheck | `npm run typecheck` | **PASS** |
+| Frontend Contracts | `npm run test:contract` | **PASS** (`129` tests, `0` fail) |
+| Frontend Build | `npm run build` | **PASS** |
 
-## Hosted CI
+---
 
-- Run `50256006365` is running for SHA `49d07d3436c9bd38e8bde8f86598c55d718c1c7f`.
-- The preceding run exposed one remaining stale sync assertion expecting three automatically seeded Leads from support-only history. That assertion now reflects conversation-only retention.
-- The prior run `50254262311` passed the focused J02/Ads and frontend jobs. Its PostgreSQL job exposed a second stale assertion in fabricated-delivery intake expecting a Lead for a support-only synthetic receipt. That expectation now reflects the approved conversation-only policy.
-- Run `50252782026` also exercised migration `072` and passed the focused J02/Ads job, but its browser Inbox job was still in progress when this report was superseded.
-- Previous run `50250874816` reached frontend and focused PostgreSQL success, but the product job failed in `pancake-webhook.integration.spec.ts` with `persistence-failed` caused by the missing `conversation_only` migration constraint.
+## 3. Evidence Classification & Open Workstreams
 
-## Evidence classification
-
-- The adaptive browser and PostgreSQL journeys inherited from Antigravity are composed offline synthetic evidence.
-- No provider-live calls, hosted model spending, external writes, webhook registration, production workers, OD-03 mutation, OD-04 execution, OD-06 activation, protected-main merge, or promotion occurred.
-- The current Core Brain response still reports `persistedReceipt: false`. Durable agent runtime exists separately, but a persisted Core Brain execution receipt is not yet wired into this service.
-
-## Remaining Owner-gated or open work
-
-- Confirm Hosted CI 4/4 on the current SHA.
-- Replace adaptive synthetic dispatch's fabricated repair observation with the connector adapter protocol and real durable raw receipt/reconciliation path.
-- Complete composed media RBAC and provider-linked retrieval evidence, full Ads scope parity, expanded 30-stream inventory, corrected OD-04 packets, OD-03 effective funnel rehearsal, application-connected RAG, and locked OD-06 retest.
-- Keep `CRED-2026-12-17-MCP-01` OPEN pending issuer-side revocation/rotation and sanitized access-log review.
-- No live qualification or operational promotion is authorized by this checkpoint.
+- **Evidence Level:** `PG_VERIFIED` + `OFFLINE_CONTRACT_VERIFIED` for this unified SHA; Hosted CI 4/4 verification triggered upon push. Previous AG composed browser PASS labels are NOT carried over and will be re-run on the unified SHA.
+- **No Owner Gates Crossed:** `0` live provider calls (`OD-04`), `0` hosted LLM calls (`OD-06`), `0` operational DB mutations (`OD-03`), `0` webhook subscription writes, `0` protected `main` merges (`OD-02B`), `0` local promotions (`OD-02C`).
+- **Next Immediate Phases (In Execution):**
+  1. **Phase 0.4:** Confirm Hosted CI 4/4 `SUCCESS`, publish `branch-consolidation-manifest`, create verified local git bundle backup, and safely remove only verified clean redundant dev branches/worktrees.
+  2. **Phase 1 (P02):** Close `D01`, `D02`, `D03`, `D04`, `D05`, `PAN01–PAN04`, `META01` + native Meta/TikTok contracts (reusing validated MarCom-OS `4f9e58b5` guardrails).
+  3. **Phase 2 (P03):** Complete route-independent identity/reconciliation verification, exact-decimal attribution contract, `OD-03` funnel freshness check, and updated `OD-04` packets bound to exact unified SHA.
+  4. **Phase 3 (AI Core Brain / Model Center / RAG):** Wire `CoreBrainService` `persistedReceipt: true` to durable PG16 run store, implement real contract-tested multi-provider adapters (OpenAI, Anthropic, Google Gemini, OpenRouter, OpenAI-compatible, Ollama) with model-specific capability qualification, and connect local E5 + mMARCO reranker to governed RAG.
+  5. **Phase 4:** Run clean-tree composed multi-viewport Chromium acceptance on the final unified SHA and verify Hosted CI 4/4 `SUCCESS`.

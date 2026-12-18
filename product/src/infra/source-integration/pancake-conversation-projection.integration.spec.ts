@@ -75,6 +75,7 @@ suite('PgSourceIntegrationStore Pancake PAN-01..04 PostgreSQL verification', () 
           connector: 'pancake-page-token-api',
           conversationId,
           messageId,
+          commercialTriggerVerified: true,
           ...originalExtra,
         },
       },
@@ -160,5 +161,25 @@ suite('PgSourceIntegrationStore Pancake PAN-01..04 PostgreSQL verification', () 
     expect(lastMsg.hadHtml).toBe(true);
     expect(lastMsg.attachments).toHaveLength(1);
     expect(lastMsg.attachments?.[0]?.kind).toBe('image');
+
+    // ID01 live ingress enforcement: caller-supplied sales_inquiry/hasExplicitCommercialTrigger MUST NOT seed a Lead without commercialTriggerVerified=true.
+    const unverifiedLive = mkObs(
+      'm-unverified-live',
+      'conv-live-support',
+      '2026-12-10T12:00:00.000Z',
+      'Khách hỏi bảo hành không có trigger server',
+      'Nguyễn Hỗ Trợ',
+      {
+        commercialTriggerVerified: false,
+        commercialIntakePolicy: 'strict',
+        interactionCategory: 'sales_inquiry',
+        hasExplicitCommercialTrigger: true,
+      },
+    );
+    const unverifiedReceipt = await store.intake(ctx, conn.id, unverifiedLive);
+    expect(unverifiedReceipt.leadId).toBeNull();
+    expect(unverifiedReceipt.disposition).toBe('conversation_only');
+    const finalLeadCount = (await db.query<{ n: number }>('SELECT count(*)::int AS n FROM lead WHERE workspace_id=$1', [ctx.workspaceId])).rows[0]!;
+    expect(finalLeadCount.n).toBe(2);
   });
 });

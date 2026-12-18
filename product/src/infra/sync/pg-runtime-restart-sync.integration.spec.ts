@@ -188,27 +188,28 @@ suite('Pancake HTTP incremental synchronization across separate PostgreSQL worke
         { version: 1, accepted_count: 1, duplicate_count: 0 },
         { version: 2, accepted_count: 1, duplicate_count: 1 },
       ]);
-      const receipts = await db.query<{ message_id: string; completeness: string; lead_id: string }>(
-        `SELECT message_id, observation->>'completeness' AS completeness, lead_id::text AS lead_id
+      const receipts = await db.query<{ message_id: string; completeness: string; lead_id: string | null; disposition: string }>(
+        `SELECT message_id, observation->>'completeness' AS completeness, lead_id::text AS lead_id, disposition
          FROM source_receipt WHERE workspace_id=$1 AND connection_id=$2 ORDER BY message_id`,
         [workspaceId, connection.id],
       );
-      expect(receipts.rows.map((r) => ({ message_id: r.message_id, completeness: r.completeness }))).toEqual([
-        { message_id: 'fixture-message-1', completeness: 'UNKNOWN' },
-        { message_id: 'fixture-message-2', completeness: 'UNKNOWN' },
+      expect(receipts.rows.map((r) => ({ message_id: r.message_id, completeness: r.completeness, disposition: r.disposition, lead_id: r.lead_id }))).toEqual([
+        { message_id: 'fixture-message-1', completeness: 'UNKNOWN', disposition: 'conversation_only', lead_id: null },
+        { message_id: 'fixture-message-2', completeness: 'UNKNOWN', disposition: 'conversation_only', lead_id: null },
       ]);
       const envelopeCount = await db.query<{ count: number }>(
         'SELECT count(*)::int AS count FROM commercial_envelope WHERE workspace_id=$1',
         [workspaceId],
       );
       expect(envelopeCount.rows[0]?.count).toBe(2);
+      // §2.3: Non-commercial sync fixture must NOT fabricate accidental Leads!
       const leadCount = await db.query<{ count: number }>(
         'SELECT count(*)::int AS count FROM lead WHERE workspace_id=$1',
         [workspaceId],
       );
-      expect(leadCount.rows[0]?.count).toBe(2);
+      expect(leadCount.rows[0]?.count).toBe(0);
 
-      // 6. Product readback via PgSourceIntegrationStore (connections, conversationPage, and per-lead evidence).
+      // 6. Product readback via PgSourceIntegrationStore (connections, conversationPage, and zero accidental Leads).
       const connections = await source.listConnections(workspaceId);
       const connSummary = connections.find((c) => c.id === connection.id);
       expect(connSummary?.delivery).toMatchObject({ receiptCount: 2, quarantineCount: 0 });
@@ -230,15 +231,47 @@ suite('Pancake HTTP incremental synchronization across separate PostgreSQL worke
         'fixture-message-1',
         'fixture-message-2',
       ]);
-      expect(conversations.items[0].associatedLeads).toHaveLength(2);
+      expect(conversations.items[0].associatedLeads).toHaveLength(0);
 
-      for (const row of receipts.rows) {
-        const evidence = await source.evidence(workspaceId, row.lead_id, ctx.userId);
-        expect(evidence).toHaveLength(1);
-        expect(evidence[0].receipt.completeness).toBe('UNKNOWN');
-        expect(evidence[0].receipt.verification).toBe('UNVERIFIED');
-        expect(JSON.stringify(evidence)).not.toContain(token);
-      }
+      // 7. Distinct explicit-commercial fixture proves legitimate Lead creation + reuse across messages in one conversation!
+      const commercialConvId = `conv-commercial-${randomUUID()}`;
+      const makeCommercialObs = (msgId: string, occurredAt: string) => ({
+        schemaVersion: 1 as const,
+        receiptId: `rcpt-comm-${msgId}`,
+        provider: 'pancake' as const,
+        route: 'pancake-synthetic' as const,
+        accountId: pageId,
+        sourceAuthority: 'synthetic_fixture' as const,
+        displayName: 'Commercial Buyer',
+        lifecycle: 'upsert-observed' as const,
+        occurredAt,
+        observedAt: occurredAt,
+        completeness: 'UNKNOWN' as const,
+        verification: 'UNVERIFIED' as const,
+        synthetic: true,
+        native: { system: 'pancake' as const, pageId, conversationId: commercialConvId, messageId: msgId, eventId: null, revision: null },
+        rawPayload: {
+          utterance: 'Mình muốn đăng ký khóa IELTS ngay hôm nay',
+          speaker: 'customer' as const,
+          original: { commercialIntakePolicy: 'strict', interactionCategory: 'sales_inquiry', hasExplicitCommercialTrigger: true },
+        },
+      });
+      const firstComm = await source.intake(ctx, connection.id, makeCommercialObs('comm-msg-1', '2026-12-18T08:00:00.000Z'));
+      const secondComm = await source.intake(ctx, connection.id, makeCommercialObs('comm-msg-2', '2026-12-18T08:05:00.000Z'));
+      expect(firstComm.leadId).toBeTruthy();
+      expect(secondComm.leadId).toBe(firstComm.leadId);
+      expect(secondComm.disposition).toBe('object_aligned');
+      const leadCountAfterCommercial = await db.query<{ count: number }>(
+        'SELECT count(*)::int AS count FROM lead WHERE workspace_id=$1',
+        [workspaceId],
+      );
+      expect(leadCountAfterCommercial.rows[0]?.count).toBe(1);
+
+      const evidence = await source.evidence(workspaceId, firstComm.leadId!, ctx.userId);
+      expect(evidence).toHaveLength(2);
+      expect(evidence[0].receipt.completeness).toBe('UNKNOWN');
+      expect(evidence[0].receipt.verification).toBe('UNVERIFIED');
+      expect(JSON.stringify(evidence)).not.toContain(token);
 
       const auditLeak = await db.query(
         'SELECT 1 FROM audit_record WHERE workspace_id=$1 AND new_value::text LIKE $2 LIMIT 1',

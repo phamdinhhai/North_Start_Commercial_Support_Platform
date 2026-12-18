@@ -25,22 +25,11 @@
 | **Pancake POS → Google Sheets / Lark Base** | POS Orders / Customers downstream tables | Downstream sync covers POS orders only; NEVER replaces Pancake Chat message/media history | **CANDIDATE_POS_ONLY** — usable only as optional POS reconciliation source if explicitly enabled |
 | **Ads Manager Scheduled Custom CSV (Meta & TikTok)** | Official CSV exports for independent reconciliation | Scheduled emails commonly contain user-authenticated download links (NOT automatically accessible attachments) | **QUALIFIED_OFFLINE (`manual_import` / `reconciliation`)** — ingested via checksum + schema-drift validated importer; operator downloads file |
 
-## 3. Exact Live Qualification Packets (Gated on Owner `OD-04` — Zero Live Calls Executed)
+## 3. Exact Live Qualification Packets (Superseded by 4-Packet 14-Point Specification — Zero Live Calls Executed)
 
-### Packet `OD-04-ADAPTIVE-PAN` (Pancake Multi-Route Read-Only Qualification)
-- **Allowed Resources:** 1–2 explicitly allowlisted `page_id`s in a designated pilot workspace.
-- **Routes Tested:** (1) `official_rest_sdk_mcp` bounded history read (`<= 5` pages, `<= 100` messages/conversation) + (2) `provider_webhook_push` signed/configured-secret read-only receipt capture (if webhook endpoint enabled) + (3) optional operator-exported CSV for reconciliation comparison.
-- **Denominators & Metrics:** Message count parity between webhook receipts and REST history over a fixed 24h window; duplicate rate; event lag; attachment/avatar/tag field completeness; 0 Lead amplification (`leads_created == unique_conversations`).
-- **Stop / Rollback Conditions:** Any HTTP 429 burst exceeding retry cap, any foreign `page_id`, any token leak in logs, or `> 1` Lead per conversation immediately halts sync without mutating operational CRM state.
+> **Canonical Pointer:** See [`OD-04-LIVE-QUALIFICATION-PACKETS-2026-12-18.md`](OD-04-LIVE-QUALIFICATION-PACKETS-2026-12-18.md) for the authoritative, verified **4-packet 14-point bounded read-only decision packets** (`OD-04-ADAPTIVE-PAN-META`, `OD-04-ADAPTIVE-PAN-MEDIA`, `OD-04-ADAPTIVE-META`, `OD-04-ADAPTIVE-TIK`) with concrete closed date windows (`2026-12-04..2026-12-17 ICT` for Pancake, `2026-12-11..2026-12-17` account TZ for Ads), exact verified connection IDs, webhook-write exclusions, and `CRED-2026-12-17-MCP-01` prerequisites.
 
-### Packet `OD-04-ADAPTIVE-META` (Meta Ads API + Native CSV Reconciliation Qualification)
-- **Allowed Resources:** 1 allowlisted `act_<id>` Ad Account (`ads_read` read-only).
-- **Routes Tested:** (1) `official_rest_sdk_mcp` (`/insights` multi-page + `/campaigns` independent join over fixed 7-day window) + (2) operator-downloaded Meta Ads Manager CSV for the EXACT same 7-day window, timezone, currency, and attribution setting.
-- **Denominators & Metrics:** Campaign count parity, exact spend/impressions/clicks variance (must be `0` or explicitly flagged `CONFLICT_VISIBLE`), named-campaign coverage (`campaignName != null`), zero double-counting across both routes.
-- **Stop / Rollback Conditions:** Scope/currency/timezone mismatch, schema drift, or auth error (`190`/`200`) stops and records `EXPIRED`/`DENIED` without silent overwrite.
-
-### Packet `OD-04-ADAPTIVE-TIK` (TikTok Ads API + Scheduled/Downloaded CSV Reconciliation Qualification)
-- **Allowed Resources:** 1 allowlisted `advertiser_id` (`campaign.read`, `report.read` read-only).
-- **Routes Tested:** (1) `official_rest_sdk_mcp` (`report/integrated/get` 7-day window + `/campaign/get` metadata join) + (2) operator-downloaded TikTok Ads Manager CSV for the identical 7-day window, timezone, and currency.
-- **Denominators & Metrics:** Campaign count parity, expanded video/engagement/conversion field coverage, Smart+/Spark campaign type retention, zero double-counting, explicit `UNKNOWN` for absent upstream denominators.
-- **Stop / Rollback Conditions:** Auth error (`40001`/`40102`/`40105`), rate limit (`40100`/`40133`) exhaustion, or schema drift stops and quarantines cleanly.
+### Summary Invariants Across All 4 Packets (`OD-04` HOLD)
+- **Pancake (`OD-04-ADAPTIVE-PAN-META` & separate `OD-04-ADAPTIVE-PAN-MEDIA`):** Conversations exist independently of Leads (`disposition = 'conversation_only'` for ordinary support/non-commercial threads). **Do NOT assume `1 Lead per conversation` is a valid business denominator.** Commercial intake MUST create **0 Leads** for non-commercial support conversations and create/reuse an eligible Lead ONLY when explicit commercial intent is verified. Metadata/history and binary media downloads require two separate Owner approvals.
+- **Meta Ads (`OD-04-ADAPTIVE-META`):** Direct `meta-system-user-token` Graph API (`GET` only; webhook subscriptions excluded) compared against Owner-exported Meta Ads Manager CSV over identical `act_...`, `2026-12-11..2026-12-17` inclusive range, timezone, currency, and attribution setting.
+- **TikTok Ads (`OD-04-ADAPTIVE-TIK`):** Gated on `CRED-2026-12-17-MCP-01` issuer revocation/rotation (or direct TikTok OAuth read-only token); `GET` only (Lead webhook subscriptions excluded) compared against Owner-exported TikTok Ads Manager CSV over identical `advertiser_id`, `2026-12-11..2026-12-17` inclusive range, timezone, and currency.

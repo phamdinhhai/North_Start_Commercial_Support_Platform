@@ -163,35 +163,92 @@ export class PgSourceIntegrationStore implements SourceIntegrationStore {
           VALUES($1,1,$2,$3,$4,$5,$6,$7,$8::jsonb,$9,$10::jsonb,'mapped',$11,$12,$13)`,[env.envelopeId,ctx.workspaceId,c.id,o.receiptId,o.lifecycle,env.sourceCapturedAt,env.ingestedAt,JSON.stringify(env.rawPayload),env.rawPayloadHash,JSON.stringify(env.rawPayloadDigest),o.synthetic,acquisitionMode,acquisitionSource]);
         if(mapped) {leadId=mapped.lead_id;disposition=n.eventId!==null && !sameEvent?'distinct_event':'object_aligned';}
         else {
-          // AG-02: Evaluate explicit Commercial Intake Semantics Policy inside the ingestion transaction!
-          const orig = o.rawPayload.original && typeof o.rawPayload.original === 'object' ? o.rawPayload.original : null;
+          // P03 ID01: Central Commercial Intake Policy inside the ingestion transaction on ALL live & pipeline routes!
+          const orig = o.rawPayload.original && typeof o.rawPayload.original === 'object' && !Array.isArray(o.rawPayload.original)
+            ? (o.rawPayload.original as Record<string, unknown>)
+            : null;
           const connectorName = typeof orig?.connector === 'string' ? orig.connector : null;
           const rawCategory = typeof orig?.interactionCategory === 'string' ? orig.interactionCategory : null;
           const interactionCategory: CommercialInteractionCategory =
             rawCategory === 'sales_inquiry' || rawCategory === 'customer_service' || rawCategory === 'support_ticket' || rawCategory === 'order_follow_up'
               ? rawCategory
               : 'unknown';
-          const policyStrictMode = orig?.commercialIntakePolicy === 'strict' || rawCategory !== null;
-          const reuseConversationLead = n.conversationId !== null && n.system === 'pancake' &&
-            (!o.synthetic || policyStrictMode || connectorName === 'pancake-page-token-api' || connectorName === 'pancake-remote-mcp');
-          let existingConversationLeadId: string | null = null;
-          if (reuseConversationLead) {
-            await tx.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))',[JSON.stringify(['source-conversation',ctx.workspaceId,n.system,n.pageId,n.conversationId])]);
-            const existingConv = (await tx.query<{lead_id:string}>(`SELECT lead_id FROM source_receipt WHERE workspace_id=$1 AND native_system=$2 AND page_id=$3 AND conversation_id=$4 AND lead_id IS NOT NULL ORDER BY created_at,id LIMIT 1`,[ctx.workspaceId,n.system,n.pageId,n.conversationId])).rows[0];
-            existingConversationLeadId = existingConv?.lead_id ?? null;
-          }
-          if (policyStrictMode) {
+          const isAutomatedPipelineActor =
+            ctx.userId.startsWith('sync-worker:') || ctx.userId.startsWith('fabricated-service:');
+          const isExplicitStrictSynthetic =
+            orig?.commercialIntakePolicy === 'strict' ||
+            rawCategory !== null ||
+            orig?.hasExplicitCommercialTrigger === false ||
+            orig?.noCommercialLeadSeed === true ||
+            (orig?.event_type === 'messaging' && options.claimResponsibility !== true);
+          const isLegacyDirectSyntheticFixture =
+            o.synthetic === true && !isAutomatedPipelineActor && !isExplicitStrictSynthetic;
+
+          if (isLegacyDirectSyntheticFixture) {
+            // Preserve legacy R4.11-R4.16 direct synthetic test fixtures without relaxing live, worker, webhook, or strict intake policy.
+            const reuseLegacyPancakeLead =
+              n.conversationId !== null && n.system === 'pancake' &&
+              (connectorName === 'pancake-page-token-api' || connectorName === 'pancake-remote-mcp');
+            let legacyExistingLeadId: string | null = null;
+            if (reuseLegacyPancakeLead) {
+              await tx.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))',[JSON.stringify(['source-conversation',ctx.workspaceId,n.system,n.pageId,n.conversationId])]);
+              const existingConv = (await tx.query<{lead_id:string}>(`SELECT lead_id FROM source_receipt WHERE workspace_id=$1 AND native_system=$2 AND page_id=$3 AND conversation_id=$4 AND lead_id IS NOT NULL ORDER BY created_at,id LIMIT 1`,[ctx.workspaceId,n.system,n.pageId,n.conversationId])).rows[0];
+              legacyExistingLeadId = existingConv?.lead_id ?? null;
+            }
+            if (legacyExistingLeadId) {
+              leadId = legacyExistingLeadId;
+              disposition = 'object_aligned';
+              await tx.query(`INSERT INTO source_native_message(workspace_id,native_system,page_id,message_id,lead_id) VALUES($1,$2,$3,$4,$5)`,[...args,leadId]);
+            } else {
+              const lead=createLead({workspaceId:ctx.workspaceId,displayName:o.displayName,conversationSource:n.system==='zalo-personal'?'zalo-personal:account':`${n.system}:page`});leadId=lead.id;disposition='stored';
+              await tx.query(`INSERT INTO lead(id,workspace_id,display_name,conversation_source,attribution,status,created_at,owner_user_id,source_envelope_id) VALUES($1,$2,$3,$4,'unknown','New',$5,$6,$7)`,[lead.id,ctx.workspaceId,lead.displayName,lead.conversationSource,lead.createdAt,options.claimResponsibility?ctx.userId:null,envelopeId]);
+              await tx.query(`INSERT INTO source_native_message(workspace_id,native_system,page_id,message_id,lead_id) VALUES($1,$2,$3,$4,$5)`,[...args,leadId]);
+              await audit(tx,ctx,lead.id,'source.lead.seeded',{leadId,envelopeId,owner:options.claimResponsibility?ctx.userId:null,explicitAdminClaim:options.claimResponsibility,attribution:'unknown',synthetic:true,intakePolicyAction:'legacy_synthetic_fixture'});
+            }
+          } else {
+            const existingClosedLeadIds: string[] = [];
+            let existingOpenLeadId: string | null = null;
+            if (n.conversationId !== null) {
+              await tx.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))',[JSON.stringify(['source-conversation',ctx.workspaceId,n.system,n.pageId,n.conversationId])]);
+              const priorLeads = await tx.query<{ lead_id: string; status: string }>(
+                `SELECT DISTINCT ON (l.id) l.id::text AS lead_id, l.status
+                   FROM source_receipt r
+                   JOIN lead l ON l.workspace_id=r.workspace_id AND l.id=r.lead_id
+                  WHERE r.workspace_id=$1 AND r.native_system=$2 AND r.page_id=$3 AND r.conversation_id=$4 AND r.lead_id IS NOT NULL
+                  ORDER BY l.id, r.created_at ASC`,
+                [ctx.workspaceId, n.system, n.pageId, n.conversationId],
+              );
+              for (const row of priorLeads.rows) {
+                if (row.status === 'Won' || row.status === 'Lost') existingClosedLeadIds.push(row.lead_id);
+                else if (!existingOpenLeadId) existingOpenLeadId = row.lead_id;
+              }
+            }
+            // Live ingress NEVER trusts caller-supplied sales_inquiry/strict markers or auto-seeds without server-verified trigger.
+            const hasVerifiedTrigger = o.synthetic
+              ? (orig?.hasExplicitCommercialTrigger === true || (orig?.commercialIntakePolicy === 'strict' && interactionCategory === 'sales_inquiry'))
+              : orig?.commercialTriggerVerified === true;
+            const existingCustomerId = typeof orig?.existingCustomerId === 'string'
+              ? orig.existingCustomerId
+              : typeof orig?.customerId === 'string'
+                ? orig.customerId
+                : null;
             const decision = evaluateCommercialIntakePolicy({
-              workspaceId: ctx.workspaceId, nativeSystem: n.system, pageId: n.pageId,
-              conversationId: n.conversationId, messageId: n.messageId, interactionCategory,
-              hasExplicitCommercialTrigger: orig?.hasExplicitCommercialTrigger === true || interactionCategory === 'sales_inquiry',
-              existingOpenLeadId: existingConversationLeadId, existingClosedLeadIds: [],
-              existingCustomerId: typeof orig?.existingCustomerId === 'string' ? orig.existingCustomerId : null,
+              workspaceId: ctx.workspaceId,
+              nativeSystem: n.system,
+              pageId: n.pageId,
+              conversationId: n.conversationId,
+              messageId: n.messageId,
+              interactionCategory,
+              hasExplicitCommercialTrigger: hasVerifiedTrigger,
+              existingOpenLeadId,
+              existingClosedLeadIds,
+              existingCustomerId,
               hasAmbiguousDuplicateCandidates: orig?.hasAmbiguousDuplicateCandidates === true,
               allowAutoSeedWithoutCommercialTrigger: false,
             });
             if (decision.action === 'align_existing_lead' && decision.targetLeadId) {
-              leadId = decision.targetLeadId; disposition = 'object_aligned';
+              leadId = decision.targetLeadId;
+              disposition = 'object_aligned';
               await tx.query(`INSERT INTO source_native_message(workspace_id,native_system,page_id,message_id,lead_id) VALUES($1,$2,$3,$4,$5)`,[...args,leadId]);
             } else if (decision.createsNewLead) {
               const lead=createLead({workspaceId:ctx.workspaceId,displayName:o.displayName,conversationSource:n.system==='zalo-personal'?'zalo-personal:account':`${n.system}:page`});leadId=lead.id;disposition='stored';
@@ -200,31 +257,9 @@ export class PgSourceIntegrationStore implements SourceIntegrationStore {
               await audit(tx,ctx,lead.id,'source.lead.seeded',{leadId,envelopeId,owner:options.claimResponsibility?ctx.userId:null,explicitAdminClaim:options.claimResponsibility,attribution:'unknown',synthetic:o.synthetic,intakePolicyAction:decision.action});
             } else {
               // Retain conversation & evidence WITHOUT fabricating a commercial Lead!
-              leadId = null; disposition = 'stored';
-              await audit(tx,ctx,envelopeId,'source.conversation.retained_without_lead',{envelopeId,conversationId:n.conversationId,intakePolicyAction:decision.action,reason:decision.reason});
-            }
-          } else if (existingConversationLeadId) {
-            leadId = existingConversationLeadId;
-            disposition = 'object_aligned';
-            await tx.query(`INSERT INTO source_native_message(workspace_id,native_system,page_id,message_id,lead_id) VALUES($1,$2,$3,$4,$5)`,[...args,leadId]);
-          } else {
-            const raw = (o.rawPayload.original && typeof o.rawPayload.original === 'object' && !Array.isArray(o.rawPayload.original)) ? o.rawPayload.original as Record<string, unknown> : {};
-            const category = raw.interactionCategory === 'customer_service' || raw.interactionCategory === 'support_ticket' || raw.interactionCategory === 'order_follow_up' || raw.interactionCategory === 'sales_inquiry' ? raw.interactionCategory : 'unknown';
-            const existingCustomerId = typeof raw.customerId === 'string' ? raw.customerId : null;
-            const decision = evaluateCommercialIntakePolicy({
-              workspaceId: ctx.workspaceId, nativeSystem: n.system, pageId: n.pageId, conversationId: n.conversationId,
-              messageId: n.messageId, interactionCategory: category, hasExplicitCommercialTrigger: raw.hasExplicitCommercialTrigger === true,
-              existingOpenLeadId: null, existingClosedLeadIds: [], existingCustomerId, hasAmbiguousDuplicateCandidates: false,
-              allowAutoSeedWithoutCommercialTrigger: o.synthetic && (connectorName !== null || options.claimResponsibility === true),
-            });
-            if (decision.createsNewLead) {
-              const lead=createLead({workspaceId:ctx.workspaceId,displayName:o.displayName,conversationSource:n.system==='zalo-personal'?'zalo-personal:account':`${n.system}:page`});leadId=lead.id;disposition='stored';
-              await tx.query(`INSERT INTO lead(id,workspace_id,display_name,conversation_source,attribution,status,created_at,owner_user_id,source_envelope_id) VALUES($1,$2,$3,$4,'unknown','New',$5,$6,$7)`,[lead.id,ctx.workspaceId,lead.displayName,lead.conversationSource,lead.createdAt,options.claimResponsibility?ctx.userId:null,envelopeId]);
-              await tx.query(`INSERT INTO source_native_message(workspace_id,native_system,page_id,message_id,lead_id) VALUES($1,$2,$3,$4,$5)`,[...args,leadId]);
-              await audit(tx,ctx,lead.id,'source.lead.seeded',{leadId,envelopeId,owner:options.claimResponsibility?ctx.userId:null,explicitAdminClaim:options.claimResponsibility,attribution:'unknown',synthetic:o.synthetic});
-            } else {
-              // Conversation evidence remains addressable without fabricating a Lead.
+              leadId = null;
               disposition = 'conversation_only';
+              await audit(tx,ctx,envelopeId,'source.conversation.retained_without_lead',{envelopeId,conversationId:n.conversationId,intakePolicyAction:decision.action,reason:decision.reason});
             }
           }
         }
@@ -319,7 +354,10 @@ export class PgSourceIntegrationStore implements SourceIntegrationStore {
       ...(scopedConnectors ? [scopedConnectors] : [])]);
     let position:null|{time:string;id:string}=null;
     if(options.cursor){try{const parsed=JSON.parse(Buffer.from(options.cursor,'base64url').toString('utf8'));if(parsed.scope!==cursorScope||typeof parsed.time!=='string'||typeof parsed.id!=='string')return fail('INPUT_INVALID',400);position=parsed;}catch{return fail('INPUT_INVALID',400);}}
-    const args:any[]=[workspaceId,actorRole,actorId],where=['r.workspace_id=$1','r.conversation_id IS NOT NULL',`($2 IN ('admin','manager') OR ((l.owner_user_id=$3 OR EXISTS (SELECT 1 FROM pilot_work_item aw WHERE aw.workspace_id=r.workspace_id AND aw.lead_id=l.id AND aw.actor=$3 AND aw.status IN ('proposed','accepted','open','awaiting-external'))) AND (COALESCE(sl.action,'') <> 'link' OR origin_l.owner_user_id=$3 OR EXISTS (SELECT 1 FROM pilot_work_item ow WHERE ow.workspace_id=r.workspace_id AND ow.lead_id=origin_l.id AND ow.actor=$3 AND ow.status IN ('proposed','accepted','open','awaiting-external')))))`];
+    // P03 ID02: Explicit staff assignment required for leadless conversation access (NEVER broad visibility via strict marker!)
+    const staffLeadlessClause = `($2 = 'sales' AND r.quarantine_reason IS NULL AND r.lead_id IS NULL AND r.envelope_id IS NOT NULL AND COALESCE(sl.action,'') <> 'link' AND e_auth.raw_payload #>> '{original,assigneeUserId}' = $3)`;
+    const staffLeadlessClauseRanked = `($2 = 'sales' AND r.quarantine_reason IS NULL AND r.lead_id IS NULL AND r.envelope_id IS NOT NULL AND COALESCE(sl1.action,'') <> 'link' AND e.raw_payload #>> '{original,assigneeUserId}' = $3)`;
+    const args:any[]=[workspaceId,actorRole,actorId],where=['r.workspace_id=$1','r.conversation_id IS NOT NULL',`($2 IN ('admin','manager') OR ${staffLeadlessClause} OR ((l.owner_user_id=$3 OR EXISTS (SELECT 1 FROM pilot_work_item aw WHERE aw.workspace_id=r.workspace_id AND aw.lead_id=l.id AND aw.actor=$3 AND aw.status IN ('proposed','accepted','open','awaiting-external'))) AND (COALESCE(sl.action,'') <> 'link' OR origin_l.owner_user_id=$3 OR EXISTS (SELECT 1 FROM pilot_work_item ow WHERE ow.workspace_id=r.workspace_id AND ow.lead_id=origin_l.id AND ow.actor=$3 AND ow.status IN ('proposed','accepted','open','awaiting-external')))))`];
     const receiptTable = scopedConnectors ? 'scoped_receipts' : 'source_receipt';
     if (scopedConnectors) args.push(scopedConnectors);
     const receiptScope = scopedConnectors ? scopedPancakeReceipts(args.length) : '';
@@ -328,7 +366,7 @@ export class PgSourceIntegrationStore implements SourceIntegrationStore {
     if(options.connectionId){args.push(options.connectionId);where.push(`r.connection_id=$${args.length}::uuid`);}
     if(nativeSystem){args.push(nativeSystem);where.push(`r.native_system=$${args.length}`);}
     const baseWhere=where.join(' AND ');
-    // AG-07: Latest eligible source activity DESC + newest messages window first!
+    // AG-07 / B.3: Latest eligible source activity DESC + newest messages window chronologically ASC!
     const cursorWhere=position?`AND (k.sort_time,k.sort_id)<($${args.length+1}::timestamptz,$${args.length+2}::uuid)`:'';
     if(position)args.push(position.time,position.id);
     const conversationLimitParam=args.length+1;args.push(limit+1);
@@ -336,7 +374,7 @@ export class PgSourceIntegrationStore implements SourceIntegrationStore {
     const messageLimitParam=args.length+1;args.push(messageHistoryLimit+1);
     const historicalLifecycleScope = scopedConnectors ? '' : " AND c.status='active'";
     const effectiveTimeSql = `COALESCE(CASE WHEN r.observation->>'occurredAt' ~ '^\\d{4}-\\d{2}-\\d{2}T' THEN (r.observation->>'occurredAt')::timestamptz END, r.created_at)`;
-    const rows=await this.db.query<any>(`WITH ${receiptScope}keys AS (SELECT r.workspace_id,r.connection_id,r.native_system,r.page_id,r.conversation_id,max(${effectiveTimeSql}) sort_time,max(r.id::text)::uuid sort_id FROM ${receiptTable} r JOIN source_connection c ON c.workspace_id=r.workspace_id AND c.id=r.connection_id${historicalLifecycleScope} LEFT JOIN LATERAL (SELECT effective_lead_id,action FROM source_episode_link sl0 WHERE sl0.workspace_id=r.workspace_id AND sl0.connection_id=r.connection_id AND sl0.receipt_id=r.receipt_id ORDER BY sl0.version DESC LIMIT 1) sl ON TRUE LEFT JOIN lead l ON l.workspace_id=r.workspace_id AND l.id=CASE WHEN sl.action='link' THEN sl.effective_lead_id ELSE r.lead_id END LEFT JOIN lead origin_l ON origin_l.workspace_id=r.workspace_id AND origin_l.id=r.lead_id WHERE ${baseWhere} GROUP BY r.workspace_id,r.connection_id,r.native_system,r.page_id,r.conversation_id), selected AS (SELECT * FROM keys k WHERE TRUE ${cursorWhere} ORDER BY k.sort_time DESC,k.sort_id DESC LIMIT $${conversationLimitParam}), ranked AS (SELECT k.sort_time,k.sort_id,to_char(k.sort_time AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS sort_time_cursor,r.id,r.receipt_id,r.connection_id,r.native_system,r.page_id,r.conversation_id,r.message_id,r.created_at,${effectiveTimeSql} AS effective_time,(r.observation->>'occurredAt' ~ '^\\d{4}-\\d{2}-\\d{2}T') AS has_occurred_at,r.observation->>'displayName' AS obs_display_name,e.raw_payload->'original' AS raw_original,ROW_NUMBER() OVER (PARTITION BY r.workspace_id,r.connection_id,r.native_system,r.page_id,r.conversation_id ORDER BY ${effectiveTimeSql} DESC,r.created_at DESC,r.id DESC) AS message_rank,COALESCE(e.raw_payload->>'utterance',NULL) utterance,COALESCE(e.raw_payload->>'speaker','unknown') speaker FROM selected k JOIN ${receiptTable} r ON r.workspace_id=k.workspace_id AND r.connection_id=k.connection_id AND r.native_system IS NOT DISTINCT FROM k.native_system AND r.page_id IS NOT DISTINCT FROM k.page_id AND r.conversation_id=k.conversation_id LEFT JOIN LATERAL (SELECT effective_lead_id,action FROM source_episode_link sl1 WHERE sl1.workspace_id=r.workspace_id AND sl1.connection_id=r.connection_id AND sl1.receipt_id=r.receipt_id ORDER BY sl1.version DESC LIMIT 1) sl1 ON TRUE LEFT JOIN lead l ON l.workspace_id=r.workspace_id AND l.id=CASE WHEN sl1.action='link' THEN sl1.effective_lead_id ELSE r.lead_id END LEFT JOIN lead origin_l ON origin_l.workspace_id=r.workspace_id AND origin_l.id=r.lead_id LEFT JOIN commercial_envelope e ON e.id=r.envelope_id AND e.workspace_id=r.workspace_id WHERE ($2 IN ('admin','manager') OR ((l.owner_user_id=$3 OR EXISTS (SELECT 1 FROM pilot_work_item aw WHERE aw.workspace_id=r.workspace_id AND aw.lead_id=l.id AND aw.actor=$3 AND aw.status IN ('proposed','accepted','open','awaiting-external'))) AND (COALESCE(sl1.action,'') <> 'link' OR origin_l.owner_user_id=$3 OR EXISTS (SELECT 1 FROM pilot_work_item ow WHERE ow.workspace_id=r.workspace_id AND ow.lead_id=origin_l.id AND ow.actor=$3 AND ow.status IN ('proposed','accepted','open','awaiting-external'))))) ) SELECT * FROM ranked WHERE message_rank <= $${messageLimitParam} ORDER BY sort_time DESC,sort_id DESC,effective_time DESC,created_at DESC,id DESC`,args);
+    const rows=await this.db.query<any>(`WITH ${receiptScope}keys AS (SELECT r.workspace_id,r.connection_id,r.native_system,r.page_id,r.conversation_id,max(${effectiveTimeSql}) sort_time,max(r.id::text)::uuid sort_id FROM ${receiptTable} r JOIN source_connection c ON c.workspace_id=r.workspace_id AND c.id=r.connection_id${historicalLifecycleScope} LEFT JOIN commercial_envelope e_auth ON e_auth.id=r.envelope_id AND e_auth.workspace_id=r.workspace_id LEFT JOIN LATERAL (SELECT effective_lead_id,action FROM source_episode_link sl0 WHERE sl0.workspace_id=r.workspace_id AND sl0.connection_id=r.connection_id AND sl0.receipt_id=r.receipt_id ORDER BY sl0.version DESC LIMIT 1) sl ON TRUE LEFT JOIN lead l ON l.workspace_id=r.workspace_id AND l.id=CASE WHEN sl.action='link' THEN sl.effective_lead_id ELSE r.lead_id END LEFT JOIN lead origin_l ON origin_l.workspace_id=r.workspace_id AND origin_l.id=r.lead_id WHERE ${baseWhere} GROUP BY r.workspace_id,r.connection_id,r.native_system,r.page_id,r.conversation_id), selected AS (SELECT * FROM keys k WHERE TRUE ${cursorWhere} ORDER BY k.sort_time DESC,k.sort_id DESC LIMIT $${conversationLimitParam}), ranked AS (SELECT k.sort_time,k.sort_id,to_char(k.sort_time AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS sort_time_cursor,r.id,r.receipt_id,r.connection_id,r.native_system,r.page_id,r.conversation_id,r.message_id,r.created_at,${effectiveTimeSql} AS effective_time,(r.observation->>'occurredAt' ~ '^\\d{4}-\\d{2}-\\d{2}T') AS has_occurred_at,r.observation->>'displayName' AS obs_display_name,e.raw_payload->'original' AS raw_original,ROW_NUMBER() OVER (PARTITION BY r.workspace_id,r.connection_id,r.native_system,r.page_id,r.conversation_id ORDER BY ${effectiveTimeSql} DESC,r.created_at DESC,r.id DESC) AS message_rank,COALESCE(e.raw_payload->>'utterance',NULL) utterance,COALESCE(e.raw_payload->>'speaker','unknown') speaker FROM selected k JOIN ${receiptTable} r ON r.workspace_id=k.workspace_id AND r.connection_id=k.connection_id AND r.native_system IS NOT DISTINCT FROM k.native_system AND r.page_id IS NOT DISTINCT FROM k.page_id AND r.conversation_id=k.conversation_id LEFT JOIN LATERAL (SELECT effective_lead_id,action FROM source_episode_link sl1 WHERE sl1.workspace_id=r.workspace_id AND sl1.connection_id=r.connection_id AND sl1.receipt_id=r.receipt_id ORDER BY sl1.version DESC LIMIT 1) sl1 ON TRUE LEFT JOIN lead l ON l.workspace_id=r.workspace_id AND l.id=CASE WHEN sl1.action='link' THEN sl1.effective_lead_id ELSE r.lead_id END LEFT JOIN lead origin_l ON origin_l.workspace_id=r.workspace_id AND origin_l.id=r.lead_id LEFT JOIN commercial_envelope e ON e.id=r.envelope_id AND e.workspace_id=r.workspace_id WHERE ($2 IN ('admin','manager') OR ${staffLeadlessClauseRanked} OR ((l.owner_user_id=$3 OR EXISTS (SELECT 1 FROM pilot_work_item aw WHERE aw.workspace_id=r.workspace_id AND aw.lead_id=l.id AND aw.actor=$3 AND aw.status IN ('proposed','accepted','open','awaiting-external'))) AND (COALESCE(sl1.action,'') <> 'link' OR origin_l.owner_user_id=$3 OR EXISTS (SELECT 1 FROM pilot_work_item ow WHERE ow.workspace_id=r.workspace_id AND ow.lead_id=origin_l.id AND ow.actor=$3 AND ow.status IN ('proposed','accepted','open','awaiting-external'))))) ) SELECT * FROM ranked WHERE message_rank <= $${messageLimitParam} ORDER BY sort_time DESC,sort_id DESC,effective_time ASC,created_at ASC,id ASC`,args);
     const grouped=new Map<string,any>();for(const row of rows.rows){const id=String(row.conversation_id),connectionId=String(row.connection_id),canonicalId=JSON.stringify([workspaceId,connectionId,row.native_system??null,row.page_id??null,id]);let group=grouped.get(canonicalId);if(!group){group={_sortTime:String(row.sort_time_cursor),_sortId:String(row.sort_id),canonicalId,conversationId:id,connectionId,pageId:row.page_id??null,provider:nativeSystemToProvider(row.native_system),displayName:null,channel:null,tags:[],customerAvatarUrl:null,referral:null,lastActivityAt:null,messages:[],_messageHistoryTruncated:false};grouped.set(canonicalId,group);}if(typeof row.obs_display_name==='string'&&row.obs_display_name.trim()){const cand=row.obs_display_name.trim();if(!group.displayName||group.displayName===`Pancake ${id}`||group.displayName===id)group.displayName=cand;}const orig=row.raw_original&&typeof row.raw_original==='object'&&!Array.isArray(row.raw_original)?row.raw_original:null;if(orig){if(!group.channel&&typeof orig.channel==='string')group.channel=orig.channel;if(!group.customerAvatarUrl&&typeof orig.customerAvatarUrl==='string')group.customerAvatarUrl=orig.customerAvatarUrl;if(!group.referral&&orig.referral&&typeof orig.referral==='object')group.referral=orig.referral;if(Array.isArray(orig.tags)){for(const t of orig.tags){if(typeof t==='string'&&!group.tags.includes(t))group.tags.push(t);}}}if(Number(row.message_rank)>messageHistoryLimit){group._messageHistoryTruncated=true;}else{const effectiveIso=new Date(row.effective_time??row.created_at).toISOString();const ingestedIso=new Date(row.created_at).toISOString();if(!group.lastActivityAt||effectiveIso>group.lastActivityAt)group.lastActivityAt=effectiveIso;const sanitized=row.utterance===null?null:sanitizePancakeHtmlContent(row.utterance);group.messages.push({messageId:row.message_id??null,conversationId:id,pageId:row.page_id??null,observedAt:effectiveIso,ingestedAt:ingestedIso,timeSource:row.has_occurred_at?'source_occurred_at':'ingested_at',utterance:sanitized===null?null:sanitized.text,speaker:row.speaker,receiptId:row.receipt_id,...(orig?.contentType?{contentType:orig.contentType}:{}),...(Array.isArray(orig?.attachments)&&orig.attachments.length>0?{attachments:orig.attachments}:{}),...(sanitized?.hadHtml||orig?.hadHtml?{hadHtml:true}:{}),verification:'UNVERIFIED',completeness:'UNKNOWN'});}}
     const groups=[...grouped.values()],visible=groups.slice(0,limit),cursorGroup=visible.at(-1);
     // Resolve authorized associations for the visible page, including Leads outside the bounded message history.

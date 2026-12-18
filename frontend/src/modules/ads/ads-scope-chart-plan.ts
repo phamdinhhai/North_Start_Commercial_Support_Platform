@@ -1,0 +1,162 @@
+import type { ReportingProvider } from './ads-reporting-helpers';
+
+const PROVIDER_LABELS: Readonly<Record<string, string>> = {
+  'google-ads': 'Google Ads',
+  'meta-ads': 'Meta Ads',
+  'tiktok-ads': 'TikTok Ads',
+};
+
+export type AdsMetricValue = number | 'UNKNOWN';
+
+export interface AdsMetricBucket {
+  readonly provider: ReportingProvider;
+  readonly currency: string;
+  readonly timezone: string;
+  readonly period: string;
+  readonly queryShape: string;
+  readonly units: string;
+  readonly level: string;
+  readonly spend: AdsMetricValue;
+  readonly impressions: AdsMetricValue;
+  readonly clicks: AdsMetricValue;
+}
+
+export interface AdsDailyBucket extends AdsMetricBucket {
+  readonly date: string;
+}
+
+export interface AdsTrendChartPanel {
+  readonly chartKey: string;
+  readonly title: string;
+  readonly currency: string;
+  readonly scopeIds: readonly string[];
+  readonly labels: readonly string[];
+  readonly series: readonly {
+    readonly key: string;
+    readonly label: string;
+    readonly color: string;
+    readonly values: readonly number[];
+  }[];
+}
+
+export interface AdsTrendChartPlan {
+  readonly mode: 'single_scope' | 'multi_scope_same_currency' | 'multi_scope_split_currency';
+  readonly activeScopeId: string | null;
+  readonly charts: readonly AdsTrendChartPanel[];
+}
+
+const SERIES_PALETTE = ['#2457D6', '#0D9488', '#D97706', '#7C3AED', '#E11D48', '#0284C7'] as const;
+
+export function buildBucketScopeId(b: Pick<AdsMetricBucket, 'provider' | 'currency' | 'timezone' | 'queryShape' | 'level' | 'period' | 'units'>): string {
+  return [b.provider, b.currency, b.timezone, b.queryShape, b.level, b.period, b.units].join('|');
+}
+
+export function computeBucketDerivedMetrics(b: Pick<AdsMetricBucket, 'spend' | 'impressions' | 'clicks'> | undefined): {
+  readonly ctrPercent: number | null;
+  readonly cpc: number | null;
+  readonly cpm: number | null;
+} {
+  if (!b) return { ctrPercent: null, cpc: null, cpm: null };
+  const spend = typeof b.spend === 'number' && Number.isFinite(b.spend) ? b.spend : null;
+  const impressions = typeof b.impressions === 'number' && Number.isFinite(b.impressions) ? b.impressions : null;
+  const clicks = typeof b.clicks === 'number' && Number.isFinite(b.clicks) ? b.clicks : null;
+  return {
+    ctrPercent: impressions !== null && impressions > 0 && clicks !== null ? (clicks / impressions) * 100 : null,
+    cpc: spend !== null && clicks !== null && clicks > 0 ? spend / clicks : null,
+    cpm: spend !== null && impressions !== null && impressions > 0 ? (spend / impressions) * 1000 : null,
+  };
+}
+
+/**
+ * B.5 Single-Scope vs Multi-Scope Daily Trend Chart Plan.
+ * - Single-scope focus (or 1 bucket): locks chart strictly to the exact active canonical scopeId.
+ * - Multi-scope overview: NEVER hides other scopes behind bucket[0] and NEVER sums across scopes or mixes currencies.
+ *   Same-currency scopes render as distinct colored series on one chart; mixed currencies split into separate currency charts.
+ */
+export function buildDailyTrendPlan(
+  buckets: readonly AdsMetricBucket[],
+  dailyBuckets: readonly AdsDailyBucket[],
+  matchKpiScope: boolean,
+  activeBucket: AdsMetricBucket | undefined,
+): AdsTrendChartPlan {
+  const isSingle = buckets.length <= 1 || matchKpiScope;
+  if (isSingle) {
+    const scopeId = activeBucket ? buildBucketScopeId(activeBucket) : null;
+    const matched = scopeId
+      ? dailyBuckets
+          .filter((d) => buildBucketScopeId(d) === scopeId)
+          .sort((a, b) => a.date.localeCompare(b.date))
+      : [];
+    const numeric = matched.length > 0 && matched.every((d) => typeof d.spend === 'number');
+    return {
+      mode: 'single_scope',
+      activeScopeId: scopeId,
+      charts: activeBucket
+        ? [{
+            chartKey: scopeId ?? 'single',
+            title: `${PROVIDER_LABELS[activeBucket.provider] ?? activeBucket.provider} · ${activeBucket.currency}`,
+            currency: activeBucket.currency,
+            scopeIds: scopeId ? [scopeId] : [],
+            labels: matched.map((d) => d.date),
+            series: numeric
+              ? [{
+                  key: scopeId!,
+                  label: `${PROVIDER_LABELS[activeBucket.provider] ?? activeBucket.provider} (${activeBucket.currency})`,
+                  color: SERIES_PALETTE[0],
+                  values: matched.map((d) => Number(d.spend)),
+                }]
+              : [],
+          }]
+        : [],
+    };
+  }
+
+  // Group compatible scopes by currency (NEVER mix currencies on one Y-axis!)
+  const byCurrency = new Map<string, AdsMetricBucket[]>();
+  for (const b of buckets) {
+    const list = byCurrency.get(b.currency);
+    if (list) list.push(b);
+    else byCurrency.set(b.currency, [b]);
+  }
+
+  const charts: AdsTrendChartPanel[] = [];
+  for (const [currency, groupBuckets] of byCurrency.entries()) {
+    const scopeIds = groupBuckets.map(buildBucketScopeId);
+    const scopeSet = new Set(scopeIds);
+    const groupDaily = dailyBuckets.filter((d) => scopeSet.has(buildBucketScopeId(d)));
+    const labels = [...new Set(groupDaily.map((d) => d.date))].sort((a, b) => a.localeCompare(b));
+    const series: AdsTrendChartPanel['series'][number][] = [];
+    groupBuckets.forEach((b, idx) => {
+      const sid = buildBucketScopeId(b);
+      const byDate = new Map<string, number>();
+      let allNumeric = true;
+      for (const d of groupDaily) {
+        if (buildBucketScopeId(d) !== sid) continue;
+        if (typeof d.spend !== 'number') { allNumeric = false; break; }
+        byDate.set(d.date, d.spend);
+      }
+      if (allNumeric && byDate.size > 0) {
+        series.push({
+          key: sid,
+          label: `${PROVIDER_LABELS[b.provider] ?? b.provider} (${b.currency})`,
+          color: SERIES_PALETTE[idx % SERIES_PALETTE.length]!,
+          values: labels.map((day) => byDate.get(day) ?? 0),
+        });
+      }
+    });
+    charts.push({
+      chartKey: `currency:${currency}`,
+      title: `Hiệu suất theo ngày (${currency} · ${groupBuckets.length} phạm vi tách biệt)`,
+      currency,
+      scopeIds,
+      labels,
+      series,
+    });
+  }
+
+  return {
+    mode: byCurrency.size > 1 ? 'multi_scope_split_currency' : 'multi_scope_same_currency',
+    activeScopeId: null,
+    charts,
+  };
+}

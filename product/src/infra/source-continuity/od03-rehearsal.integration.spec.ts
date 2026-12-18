@@ -160,6 +160,26 @@ suite('§8 OD-03 Full 60-Group / 462-Lead / 100-WorkItem Topology Rehearsal & Ro
         [wsId],
       )).rows;
 
+    const countEffectiveActiveLeads = async (): Promise<number> => {
+      const res = await db.query<{ c: string }>(
+        `SELECT COUNT(*)::text AS c FROM lead l
+         WHERE l.workspace_id = $1
+           AND NOT EXISTS (
+             SELECT 1 FROM source_receipt r
+             JOIN LATERAL (
+               SELECT sl.effective_lead_id, sl.action
+               FROM source_episode_link sl
+               WHERE sl.workspace_id = r.workspace_id AND sl.connection_id = r.connection_id AND sl.receipt_id = r.receipt_id
+               ORDER BY sl.version DESC LIMIT 1
+             ) eff ON TRUE
+             WHERE r.workspace_id = l.workspace_id AND r.lead_id = l.id
+               AND eff.action = 'link' AND eff.effective_lead_id <> l.id
+           )`,
+        [wsId],
+      );
+      return Number(res.rows[0]!.c);
+    };
+
     // Verify exact 60-group / 462-receipt-Lead / 468-total-Lead / 100-WorkItem pre-apply baseline!
     const before = await classify();
     expect(before).toEqual([
@@ -169,6 +189,7 @@ suite('§8 OD-03 Full 60-Group / 462-Lead / 100-WorkItem Topology Rehearsal & Ro
     ]);
     const totalLeadsBefore = Number((await db.query<{ c: string }>('SELECT COUNT(*)::text AS c FROM lead WHERE workspace_id=$1', [wsId])).rows[0]!.c);
     expect(totalLeadsBefore).toBe(468);
+    expect(await countEffectiveActiveLeads()).toBe(468);
 
     // Execute OD-03-SAFE-21 append-only consolidation across all 21 safe groups (297 relinks)!
     let appliedCount = 0;
@@ -193,8 +214,10 @@ suite('§8 OD-03 Full 60-Group / 462-Lead / 100-WorkItem Topology Rehearsal & Ro
     ]);
     const totalLeadsAfterApply = Number((await db.query<{ c: string }>('SELECT COUNT(*)::text AS c FROM lead WHERE workspace_id=$1', [wsId])).rows[0]!.c);
     const nativeLinksAfterApply = Number((await db.query<{ c: string }>('SELECT COUNT(*)::text AS c FROM crm_customer_lead_link WHERE workspace_id=$1', [wsId])).rows[0]!.c);
-    expect(totalLeadsAfterApply).toBe(468);
+    expect(totalLeadsAfterApply).toBe(468); // Raw immutable lead rows NEVER deleted (I-05/I-07)
     expect(nativeLinksAfterApply).toBe(6);
+    // B.8 Effective Lead / Sales Pipeline / Reporting projection excludes all 297 superseded duplicates (468 - 297 = 171)!
+    expect(await countEffectiveActiveLeads()).toBe(171);
 
     // Full reversible rollback of all 297 append-only relinks (version 2 -> origin_lead_id)!
     for (const grp of safeTargets) {
@@ -211,6 +234,7 @@ suite('§8 OD-03 Full 60-Group / 462-Lead / 100-WorkItem Topology Rehearsal & Ro
     // Post-rollback MUST equal pre-apply baseline 100% identically!
     const afterRollback = await classify();
     expect(afterRollback).toEqual(before);
+    expect(await countEffectiveActiveLeads()).toBe(468);
     const auditTotal = Number((await db.query<{ c: string }>(`SELECT COUNT(*)::text AS c FROM audit_record WHERE workspace_id=$1 AND event_type='source.episode-link.appended'`, [wsId])).rows[0]!.c);
     expect(auditTotal).toBe(594); // 297 apply + 297 rollback
   }, 60_000);

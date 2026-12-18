@@ -1,0 +1,2112 @@
+{
+  "schemaVersion": "1.0.0",
+  "generatedAtUtc": "2026-12-18T07:16:42.490Z",
+  "readOnlySourceDb": "north_start_op (127.0.0.1:55460) — ZERO MUTATIONS",
+  "operationalMutationExecuted": false,
+  "dryRunSnapshotSha256": "9b507dc699b64e8d0402595ed15ba892b61e91fc682a36fb8308d1d7abfd14ab",
+  "excludedGroupsSummary": {
+    "excludedGroupCount": 8,
+    "excludedSurplusLeads": 105,
+    "attachedWorkItems": 100,
+    "nativeCrmLeadsPreserved": 6,
+    "nativeCustomerLinksPreserved": 6
+  },
+  "canonicalSelectionRationale": "Deterministic earliest Lead (created_at ASC, id ASC) per conversation_id among the 21 safe groups with 0 WorkItems and 0 Customer links. Raw lead rows are NEVER deleted (I-05/I-07).",
+  "workspaceId": "owner-demo-education-telesales",
+  "safeGroupCount": 21,
+  "surplusLeadCount": 297,
+  "fkDependenciesOnSurplus297": {
+    "pilot_work_item": 0,
+    "crm_customer_lead_link": 0,
+    "crm_deal": 0,
+    "crm_quote": 0,
+    "crm_order": 0,
+    "commercial_event": 0,
+    "handoff": 0,
+    "outcome": 0,
+    "attribution_record": 0,
+    "attention_obligation": 50,
+    "source_receipt": 330
+  },
+  "mappings": [
+    {
+      "convHash": "078f975ae4f1720fad5555d53a745d98",
+      "canonicalLeadId": "a9f3b543-1ca5-470c-aef1-cc4ca5fd4755",
+      "surplusLeadId": "441f7d29-41b5-445f-8f8d-36f5ea22a4e5",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:43.733+00:00"
+    },
+    {
+      "convHash": "078f975ae4f1720fad5555d53a745d98",
+      "canonicalLeadId": "a9f3b543-1ca5-470c-aef1-cc4ca5fd4755",
+      "surplusLeadId": "12d3f837-42a2-46d6-9eda-7cdd7d78446f",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:43.758+00:00"
+    },
+    {
+      "convHash": "078f975ae4f1720fad5555d53a745d98",
+      "canonicalLeadId": "a9f3b543-1ca5-470c-aef1-cc4ca5fd4755",
+      "surplusLeadId": "a8479c31-a2c0-4a24-979c-e87bdcafa190",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:43.784+00:00"
+    },
+    {
+      "convHash": "078f975ae4f1720fad5555d53a745d98",
+      "canonicalLeadId": "a9f3b543-1ca5-470c-aef1-cc4ca5fd4755",
+      "surplusLeadId": "08a826bc-ff8e-4059-9a15-a8e9100eac12",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:43.807+00:00"
+    },
+    {
+      "convHash": "078f975ae4f1720fad5555d53a745d98",
+      "canonicalLeadId": "a9f3b543-1ca5-470c-aef1-cc4ca5fd4755",
+      "surplusLeadId": "27eda1e5-68f3-4f19-a84f-f4a0e5617705",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:43.832+00:00"
+    },
+    {
+      "convHash": "078f975ae4f1720fad5555d53a745d98",
+      "canonicalLeadId": "a9f3b543-1ca5-470c-aef1-cc4ca5fd4755",
+      "surplusLeadId": "4e4dfade-c8b3-4898-a2e4-b81b9a7f0396",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:43.86+00:00"
+    },
+    {
+      "convHash": "078f975ae4f1720fad5555d53a745d98",
+      "canonicalLeadId": "a9f3b543-1ca5-470c-aef1-cc4ca5fd4755",
+      "surplusLeadId": "8da289dc-7d31-4007-b61e-72d2626ecb11",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:43.883+00:00"
+    },
+    {
+      "convHash": "078f975ae4f1720fad5555d53a745d98",
+      "canonicalLeadId": "a9f3b543-1ca5-470c-aef1-cc4ca5fd4755",
+      "surplusLeadId": "b6847953-c942-40b6-976d-0cf828e4c197",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:43.906+00:00"
+    },
+    {
+      "convHash": "078f975ae4f1720fad5555d53a745d98",
+      "canonicalLeadId": "a9f3b543-1ca5-470c-aef1-cc4ca5fd4755",
+      "surplusLeadId": "b17113fe-3df7-4c50-bcf9-cb65068726e7",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:43.929+00:00"
+    },
+    {
+      "convHash": "078f975ae4f1720fad5555d53a745d98",
+      "canonicalLeadId": "a9f3b543-1ca5-470c-aef1-cc4ca5fd4755",
+      "surplusLeadId": "ec32945a-9700-44fe-bc10-26f936f88bc5",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:43.954+00:00"
+    },
+    {
+      "convHash": "078f975ae4f1720fad5555d53a745d98",
+      "canonicalLeadId": "a9f3b543-1ca5-470c-aef1-cc4ca5fd4755",
+      "surplusLeadId": "958424d0-62c0-432e-91d0-e390e59c8899",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:43.978+00:00"
+    },
+    {
+      "convHash": "078f975ae4f1720fad5555d53a745d98",
+      "canonicalLeadId": "a9f3b543-1ca5-470c-aef1-cc4ca5fd4755",
+      "surplusLeadId": "d08868fb-999b-4795-af6a-4e3b1e9b6c20",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:44+00:00"
+    },
+    {
+      "convHash": "0b500666bbbb2d3fb0fc2e8830dd4298",
+      "canonicalLeadId": "5a2d54e0-c302-443e-a8f2-3f72d73cb278",
+      "surplusLeadId": "4a257fa1-48a8-4082-a909-1a164300fa23",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:36.231+00:00"
+    },
+    {
+      "convHash": "0b500666bbbb2d3fb0fc2e8830dd4298",
+      "canonicalLeadId": "5a2d54e0-c302-443e-a8f2-3f72d73cb278",
+      "surplusLeadId": "5f3731d7-8ba9-452b-900d-ed559a50b321",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:36.252+00:00"
+    },
+    {
+      "convHash": "0b500666bbbb2d3fb0fc2e8830dd4298",
+      "canonicalLeadId": "5a2d54e0-c302-443e-a8f2-3f72d73cb278",
+      "surplusLeadId": "3841b3d4-3e76-4813-8d77-65218a82858d",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:36.277+00:00"
+    },
+    {
+      "convHash": "0b500666bbbb2d3fb0fc2e8830dd4298",
+      "canonicalLeadId": "5a2d54e0-c302-443e-a8f2-3f72d73cb278",
+      "surplusLeadId": "ac08515a-7b4c-4d56-9ce9-cc137a928604",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:36.301+00:00"
+    },
+    {
+      "convHash": "0b500666bbbb2d3fb0fc2e8830dd4298",
+      "canonicalLeadId": "5a2d54e0-c302-443e-a8f2-3f72d73cb278",
+      "surplusLeadId": "a5fe719e-f6fb-4bce-8ce4-b11b8662edd6",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:36.324+00:00"
+    },
+    {
+      "convHash": "0b500666bbbb2d3fb0fc2e8830dd4298",
+      "canonicalLeadId": "5a2d54e0-c302-443e-a8f2-3f72d73cb278",
+      "surplusLeadId": "3b11ea73-5d96-4f0e-8e22-c6b97aed75f7",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:36.355+00:00"
+    },
+    {
+      "convHash": "0b500666bbbb2d3fb0fc2e8830dd4298",
+      "canonicalLeadId": "5a2d54e0-c302-443e-a8f2-3f72d73cb278",
+      "surplusLeadId": "b3dd0fc5-82e9-4ca8-93e7-22b79aaee203",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:36.378+00:00"
+    },
+    {
+      "convHash": "0b500666bbbb2d3fb0fc2e8830dd4298",
+      "canonicalLeadId": "5a2d54e0-c302-443e-a8f2-3f72d73cb278",
+      "surplusLeadId": "ea003fc6-8754-42df-b104-ba5312db7a25",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:36.403+00:00"
+    },
+    {
+      "convHash": "0b500666bbbb2d3fb0fc2e8830dd4298",
+      "canonicalLeadId": "5a2d54e0-c302-443e-a8f2-3f72d73cb278",
+      "surplusLeadId": "6fa72e80-effc-4b52-9b69-883375549b89",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:36.432+00:00"
+    },
+    {
+      "convHash": "0b500666bbbb2d3fb0fc2e8830dd4298",
+      "canonicalLeadId": "5a2d54e0-c302-443e-a8f2-3f72d73cb278",
+      "surplusLeadId": "115e98d4-85cb-4a20-bcc6-f2ecd135347c",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:36.456+00:00"
+    },
+    {
+      "convHash": "0b500666bbbb2d3fb0fc2e8830dd4298",
+      "canonicalLeadId": "5a2d54e0-c302-443e-a8f2-3f72d73cb278",
+      "surplusLeadId": "edb43cb8-0a16-4e63-b584-020658c79d26",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:36.479+00:00"
+    },
+    {
+      "convHash": "0b500666bbbb2d3fb0fc2e8830dd4298",
+      "canonicalLeadId": "5a2d54e0-c302-443e-a8f2-3f72d73cb278",
+      "surplusLeadId": "550eeb7e-f028-4618-b87a-7042d5d297a2",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:36.502+00:00"
+    },
+    {
+      "convHash": "16683d4a021cd104761dd9f2f7d7c984",
+      "canonicalLeadId": "9f956d5e-1d63-425c-8465-f1e7e0bc02c9",
+      "surplusLeadId": "93434fd3-5bcd-4edd-82e8-56ef35fbf278",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:37.917+00:00"
+    },
+    {
+      "convHash": "16683d4a021cd104761dd9f2f7d7c984",
+      "canonicalLeadId": "9f956d5e-1d63-425c-8465-f1e7e0bc02c9",
+      "surplusLeadId": "7dbdb970-9754-431d-bf11-8af6a7bb25f1",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:37.943+00:00"
+    },
+    {
+      "convHash": "16683d4a021cd104761dd9f2f7d7c984",
+      "canonicalLeadId": "9f956d5e-1d63-425c-8465-f1e7e0bc02c9",
+      "surplusLeadId": "536d055c-0253-4210-a01d-5f7cfdad0810",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:37.966+00:00"
+    },
+    {
+      "convHash": "16683d4a021cd104761dd9f2f7d7c984",
+      "canonicalLeadId": "9f956d5e-1d63-425c-8465-f1e7e0bc02c9",
+      "surplusLeadId": "823bc8be-b0c7-421e-a541-f927cc1ac687",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:37.988+00:00"
+    },
+    {
+      "convHash": "16683d4a021cd104761dd9f2f7d7c984",
+      "canonicalLeadId": "9f956d5e-1d63-425c-8465-f1e7e0bc02c9",
+      "surplusLeadId": "f5d9dcd0-e869-4b0b-b89e-3adf0f40df3d",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:38.012+00:00"
+    },
+    {
+      "convHash": "16683d4a021cd104761dd9f2f7d7c984",
+      "canonicalLeadId": "9f956d5e-1d63-425c-8465-f1e7e0bc02c9",
+      "surplusLeadId": "1cc4d7cc-44a5-49b1-971b-95e257a58763",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:38.035+00:00"
+    },
+    {
+      "convHash": "16683d4a021cd104761dd9f2f7d7c984",
+      "canonicalLeadId": "9f956d5e-1d63-425c-8465-f1e7e0bc02c9",
+      "surplusLeadId": "2556a93b-4e98-4e07-aa58-f92c34a89f5c",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:38.058+00:00"
+    },
+    {
+      "convHash": "16683d4a021cd104761dd9f2f7d7c984",
+      "canonicalLeadId": "9f956d5e-1d63-425c-8465-f1e7e0bc02c9",
+      "surplusLeadId": "24c6b0e8-5413-48d8-9afa-2f502a65d00f",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:38.089+00:00"
+    },
+    {
+      "convHash": "16683d4a021cd104761dd9f2f7d7c984",
+      "canonicalLeadId": "9f956d5e-1d63-425c-8465-f1e7e0bc02c9",
+      "surplusLeadId": "87ade1bd-7c36-4efd-8bf4-c2a8fa20fd25",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:38.113+00:00"
+    },
+    {
+      "convHash": "16683d4a021cd104761dd9f2f7d7c984",
+      "canonicalLeadId": "9f956d5e-1d63-425c-8465-f1e7e0bc02c9",
+      "surplusLeadId": "25f7e527-beb7-435b-a43f-e52ac808830d",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:38.136+00:00"
+    },
+    {
+      "convHash": "16683d4a021cd104761dd9f2f7d7c984",
+      "canonicalLeadId": "9f956d5e-1d63-425c-8465-f1e7e0bc02c9",
+      "surplusLeadId": "8607f9ba-8a55-41e7-9ce1-6a0ee699d014",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:38.16+00:00"
+    },
+    {
+      "convHash": "16683d4a021cd104761dd9f2f7d7c984",
+      "canonicalLeadId": "9f956d5e-1d63-425c-8465-f1e7e0bc02c9",
+      "surplusLeadId": "ce51b4f5-4870-45c7-8583-bb189f9f4028",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:38.182+00:00"
+    },
+    {
+      "convHash": "16683d4a021cd104761dd9f2f7d7c984",
+      "canonicalLeadId": "9f956d5e-1d63-425c-8465-f1e7e0bc02c9",
+      "surplusLeadId": "3b6da81b-5ef4-4482-9cad-e7f484eee710",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:38.204+00:00"
+    },
+    {
+      "convHash": "1c1adfa480b705d0ee3a860da0ea216e",
+      "canonicalLeadId": "03271199-f720-4598-b84b-1adf478bcd8b",
+      "surplusLeadId": "b100f955-e88d-482c-90a1-64d7160999be",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:36.549+00:00"
+    },
+    {
+      "convHash": "1c1adfa480b705d0ee3a860da0ea216e",
+      "canonicalLeadId": "03271199-f720-4598-b84b-1adf478bcd8b",
+      "surplusLeadId": "5df225c1-3a40-443b-8180-9ff0742d6a70",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:36.575+00:00"
+    },
+    {
+      "convHash": "1c1adfa480b705d0ee3a860da0ea216e",
+      "canonicalLeadId": "03271199-f720-4598-b84b-1adf478bcd8b",
+      "surplusLeadId": "52fea7b0-36d1-47a6-9d6e-05e6cc9e7849",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:36.599+00:00"
+    },
+    {
+      "convHash": "1c1adfa480b705d0ee3a860da0ea216e",
+      "canonicalLeadId": "03271199-f720-4598-b84b-1adf478bcd8b",
+      "surplusLeadId": "03a2d600-3981-44f8-a5fd-4ea2456e98a4",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:36.624+00:00"
+    },
+    {
+      "convHash": "1c1adfa480b705d0ee3a860da0ea216e",
+      "canonicalLeadId": "03271199-f720-4598-b84b-1adf478bcd8b",
+      "surplusLeadId": "c267725f-cfec-4818-a06b-db6ca7923e7e",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:36.65+00:00"
+    },
+    {
+      "convHash": "1c1adfa480b705d0ee3a860da0ea216e",
+      "canonicalLeadId": "03271199-f720-4598-b84b-1adf478bcd8b",
+      "surplusLeadId": "73043d32-6551-46c2-9e1d-ccf63eead0d2",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:36.685+00:00"
+    },
+    {
+      "convHash": "1c1adfa480b705d0ee3a860da0ea216e",
+      "canonicalLeadId": "03271199-f720-4598-b84b-1adf478bcd8b",
+      "surplusLeadId": "79603317-554f-4a04-9e7f-356a955b552a",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:36.709+00:00"
+    },
+    {
+      "convHash": "1c1adfa480b705d0ee3a860da0ea216e",
+      "canonicalLeadId": "03271199-f720-4598-b84b-1adf478bcd8b",
+      "surplusLeadId": "d06e689c-db64-4438-8881-3c400c5e77df",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:36.731+00:00"
+    },
+    {
+      "convHash": "1c1adfa480b705d0ee3a860da0ea216e",
+      "canonicalLeadId": "03271199-f720-4598-b84b-1adf478bcd8b",
+      "surplusLeadId": "1bc539b0-c041-49f5-98a1-442e500f201e",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:36.754+00:00"
+    },
+    {
+      "convHash": "1c1adfa480b705d0ee3a860da0ea216e",
+      "canonicalLeadId": "03271199-f720-4598-b84b-1adf478bcd8b",
+      "surplusLeadId": "ed5071bd-17cd-402b-9291-03d43af6c6cc",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:36.778+00:00"
+    },
+    {
+      "convHash": "4054a7a0c3146320e94bfcd30f666410",
+      "canonicalLeadId": "1dfc8ec6-41c9-4cf5-a5f9-31b3da640602",
+      "surplusLeadId": "0c9cfc32-fb6f-4265-aeee-e2653e6f6fc6",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:41.54+00:00"
+    },
+    {
+      "convHash": "4054a7a0c3146320e94bfcd30f666410",
+      "canonicalLeadId": "1dfc8ec6-41c9-4cf5-a5f9-31b3da640602",
+      "surplusLeadId": "eaed4a4e-1d1d-49fd-a3dd-39a3c72376e5",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:41.563+00:00"
+    },
+    {
+      "convHash": "4054a7a0c3146320e94bfcd30f666410",
+      "canonicalLeadId": "1dfc8ec6-41c9-4cf5-a5f9-31b3da640602",
+      "surplusLeadId": "480b758b-89e6-4c11-b480-88f90da667a5",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:41.585+00:00"
+    },
+    {
+      "convHash": "4054a7a0c3146320e94bfcd30f666410",
+      "canonicalLeadId": "1dfc8ec6-41c9-4cf5-a5f9-31b3da640602",
+      "surplusLeadId": "7a67fbfa-0d58-40f2-8b9e-58f512cc3fbe",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:41.608+00:00"
+    },
+    {
+      "convHash": "4054a7a0c3146320e94bfcd30f666410",
+      "canonicalLeadId": "1dfc8ec6-41c9-4cf5-a5f9-31b3da640602",
+      "surplusLeadId": "e54b1f3a-073e-46ee-a603-fba9784a2e2c",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:41.638+00:00"
+    },
+    {
+      "convHash": "4054a7a0c3146320e94bfcd30f666410",
+      "canonicalLeadId": "1dfc8ec6-41c9-4cf5-a5f9-31b3da640602",
+      "surplusLeadId": "99f25049-16f2-4b50-8db2-cf5aa3dca5a4",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:41.742+00:00"
+    },
+    {
+      "convHash": "4054a7a0c3146320e94bfcd30f666410",
+      "canonicalLeadId": "1dfc8ec6-41c9-4cf5-a5f9-31b3da640602",
+      "surplusLeadId": "69347415-f632-488b-af4b-43ef04f42d6d",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:41.802+00:00"
+    },
+    {
+      "convHash": "4054a7a0c3146320e94bfcd30f666410",
+      "canonicalLeadId": "1dfc8ec6-41c9-4cf5-a5f9-31b3da640602",
+      "surplusLeadId": "441b95fd-4de5-4bcc-91ea-9520047eaee5",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:41.862+00:00"
+    },
+    {
+      "convHash": "4054a7a0c3146320e94bfcd30f666410",
+      "canonicalLeadId": "1dfc8ec6-41c9-4cf5-a5f9-31b3da640602",
+      "surplusLeadId": "616040cc-b08f-44ce-b30e-465c762b54fe",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:41.897+00:00"
+    },
+    {
+      "convHash": "4054a7a0c3146320e94bfcd30f666410",
+      "canonicalLeadId": "1dfc8ec6-41c9-4cf5-a5f9-31b3da640602",
+      "surplusLeadId": "3fc6d32f-19e8-45d4-a82b-ab820db5e0c2",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:41.943+00:00"
+    },
+    {
+      "convHash": "4054a7a0c3146320e94bfcd30f666410",
+      "canonicalLeadId": "1dfc8ec6-41c9-4cf5-a5f9-31b3da640602",
+      "surplusLeadId": "76dac619-68a7-4c29-81b6-f9c38ce6be68",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:41.98+00:00"
+    },
+    {
+      "convHash": "4054a7a0c3146320e94bfcd30f666410",
+      "canonicalLeadId": "1dfc8ec6-41c9-4cf5-a5f9-31b3da640602",
+      "surplusLeadId": "e957404f-333c-4448-b75e-b532a02f57b1",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:42.017+00:00"
+    },
+    {
+      "convHash": "4054a7a0c3146320e94bfcd30f666410",
+      "canonicalLeadId": "1dfc8ec6-41c9-4cf5-a5f9-31b3da640602",
+      "surplusLeadId": "20ecdce6-d420-4423-b076-91a7348475f9",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:42.051+00:00"
+    },
+    {
+      "convHash": "4054a7a0c3146320e94bfcd30f666410",
+      "canonicalLeadId": "1dfc8ec6-41c9-4cf5-a5f9-31b3da640602",
+      "surplusLeadId": "49584a3f-3b0a-49c8-ae29-471573995589",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:42.097+00:00"
+    },
+    {
+      "convHash": "4054a7a0c3146320e94bfcd30f666410",
+      "canonicalLeadId": "1dfc8ec6-41c9-4cf5-a5f9-31b3da640602",
+      "surplusLeadId": "d82a71dc-9f0b-47ac-b3e1-9fc1b4c406e0",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:42.136+00:00"
+    },
+    {
+      "convHash": "4054a7a0c3146320e94bfcd30f666410",
+      "canonicalLeadId": "1dfc8ec6-41c9-4cf5-a5f9-31b3da640602",
+      "surplusLeadId": "0ff1879b-ed0f-4794-8947-aa94d9599da6",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:42.172+00:00"
+    },
+    {
+      "convHash": "4054a7a0c3146320e94bfcd30f666410",
+      "canonicalLeadId": "1dfc8ec6-41c9-4cf5-a5f9-31b3da640602",
+      "surplusLeadId": "c9d00522-5ecd-415e-931a-b187ed0d76d8",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:42.214+00:00"
+    },
+    {
+      "convHash": "4054a7a0c3146320e94bfcd30f666410",
+      "canonicalLeadId": "1dfc8ec6-41c9-4cf5-a5f9-31b3da640602",
+      "surplusLeadId": "d87b6fbf-f082-48de-8872-0a5309c6a256",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:42.247+00:00"
+    },
+    {
+      "convHash": "4054a7a0c3146320e94bfcd30f666410",
+      "canonicalLeadId": "1dfc8ec6-41c9-4cf5-a5f9-31b3da640602",
+      "surplusLeadId": "b430cbda-259d-4f33-8d79-c8dabce5bc7d",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:42.284+00:00"
+    },
+    {
+      "convHash": "42f67e098f2bb25743b56349c8b6a770",
+      "canonicalLeadId": "74021e58-157b-4806-8300-cfead37a599e",
+      "surplusLeadId": "16846c82-53d0-425a-8a81-80e5349de762",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:37.582+00:00"
+    },
+    {
+      "convHash": "42f67e098f2bb25743b56349c8b6a770",
+      "canonicalLeadId": "74021e58-157b-4806-8300-cfead37a599e",
+      "surplusLeadId": "fa6725c0-924d-4eea-aecc-891ec2304a50",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:37.605+00:00"
+    },
+    {
+      "convHash": "42f67e098f2bb25743b56349c8b6a770",
+      "canonicalLeadId": "74021e58-157b-4806-8300-cfead37a599e",
+      "surplusLeadId": "8b384f7a-f2f7-49fc-b60b-f0458c04abe8",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:37.629+00:00"
+    },
+    {
+      "convHash": "42f67e098f2bb25743b56349c8b6a770",
+      "canonicalLeadId": "74021e58-157b-4806-8300-cfead37a599e",
+      "surplusLeadId": "f9ea6412-4784-48e6-8429-4e1ad0d80414",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:37.653+00:00"
+    },
+    {
+      "convHash": "42f67e098f2bb25743b56349c8b6a770",
+      "canonicalLeadId": "74021e58-157b-4806-8300-cfead37a599e",
+      "surplusLeadId": "50870fc4-c336-4041-81b8-5a17e779a0b7",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:37.678+00:00"
+    },
+    {
+      "convHash": "42f67e098f2bb25743b56349c8b6a770",
+      "canonicalLeadId": "74021e58-157b-4806-8300-cfead37a599e",
+      "surplusLeadId": "194d764a-45d5-400e-a41d-ba9f6065426f",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:37.707+00:00"
+    },
+    {
+      "convHash": "42f67e098f2bb25743b56349c8b6a770",
+      "canonicalLeadId": "74021e58-157b-4806-8300-cfead37a599e",
+      "surplusLeadId": "7cbf8d0d-77f1-4b7b-8ccd-c76d84da646f",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:37.733+00:00"
+    },
+    {
+      "convHash": "42f67e098f2bb25743b56349c8b6a770",
+      "canonicalLeadId": "74021e58-157b-4806-8300-cfead37a599e",
+      "surplusLeadId": "4a84bb70-e2bd-4d74-b38f-99b7c411d1bd",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:37.757+00:00"
+    },
+    {
+      "convHash": "42f67e098f2bb25743b56349c8b6a770",
+      "canonicalLeadId": "74021e58-157b-4806-8300-cfead37a599e",
+      "surplusLeadId": "fe073362-7d53-4244-8669-30f398a5d200",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:37.781+00:00"
+    },
+    {
+      "convHash": "42f67e098f2bb25743b56349c8b6a770",
+      "canonicalLeadId": "74021e58-157b-4806-8300-cfead37a599e",
+      "surplusLeadId": "52fe8042-01ad-4de5-b9b8-39791baf6aab",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:37.803+00:00"
+    },
+    {
+      "convHash": "42f67e098f2bb25743b56349c8b6a770",
+      "canonicalLeadId": "74021e58-157b-4806-8300-cfead37a599e",
+      "surplusLeadId": "9d0dcf74-9c58-43ca-ab63-e0ab71142753",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:37.825+00:00"
+    },
+    {
+      "convHash": "42f67e098f2bb25743b56349c8b6a770",
+      "canonicalLeadId": "74021e58-157b-4806-8300-cfead37a599e",
+      "surplusLeadId": "82b3ecfd-72a6-440f-9765-302dc0453ba3",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:37.849+00:00"
+    },
+    {
+      "convHash": "42f67e098f2bb25743b56349c8b6a770",
+      "canonicalLeadId": "74021e58-157b-4806-8300-cfead37a599e",
+      "surplusLeadId": "bbd19269-666d-4a05-b73d-3482e6e1406b",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:37.872+00:00"
+    },
+    {
+      "convHash": "47ff68d05ac305490f7610630edb92b0",
+      "canonicalLeadId": "de665b61-1f24-4c3b-99da-0017fcd0a417",
+      "surplusLeadId": "64e2b30c-a25a-42d4-bf08-e14e0e71d823",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:42.345+00:00"
+    },
+    {
+      "convHash": "47ff68d05ac305490f7610630edb92b0",
+      "canonicalLeadId": "de665b61-1f24-4c3b-99da-0017fcd0a417",
+      "surplusLeadId": "ce12ec50-72e3-42d0-96b6-7892c95b56ad",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:42.373+00:00"
+    },
+    {
+      "convHash": "47ff68d05ac305490f7610630edb92b0",
+      "canonicalLeadId": "de665b61-1f24-4c3b-99da-0017fcd0a417",
+      "surplusLeadId": "17db81ff-aeaf-4c4d-bfaa-65900e261d06",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:42.401+00:00"
+    },
+    {
+      "convHash": "47ff68d05ac305490f7610630edb92b0",
+      "canonicalLeadId": "de665b61-1f24-4c3b-99da-0017fcd0a417",
+      "surplusLeadId": "e9e70aa2-b7f2-45e6-aa96-617c5f3b6f95",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:42.429+00:00"
+    },
+    {
+      "convHash": "47ff68d05ac305490f7610630edb92b0",
+      "canonicalLeadId": "de665b61-1f24-4c3b-99da-0017fcd0a417",
+      "surplusLeadId": "3630459c-f811-4dfa-a9d1-b023c6f55d57",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:42.456+00:00"
+    },
+    {
+      "convHash": "47ff68d05ac305490f7610630edb92b0",
+      "canonicalLeadId": "de665b61-1f24-4c3b-99da-0017fcd0a417",
+      "surplusLeadId": "57fdc821-4f00-4c63-a302-d1bd0fc83326",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:42.482+00:00"
+    },
+    {
+      "convHash": "47ff68d05ac305490f7610630edb92b0",
+      "canonicalLeadId": "de665b61-1f24-4c3b-99da-0017fcd0a417",
+      "surplusLeadId": "7d275fa8-4bc8-4053-9405-1cdbdca9ac44",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:42.515+00:00"
+    },
+    {
+      "convHash": "47ff68d05ac305490f7610630edb92b0",
+      "canonicalLeadId": "de665b61-1f24-4c3b-99da-0017fcd0a417",
+      "surplusLeadId": "f2e2af9a-de0c-42de-ac3d-c7e8cf196c9c",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:42.541+00:00"
+    },
+    {
+      "convHash": "47ff68d05ac305490f7610630edb92b0",
+      "canonicalLeadId": "de665b61-1f24-4c3b-99da-0017fcd0a417",
+      "surplusLeadId": "cf874228-5c22-40af-be27-9178a7d2a136",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:42.565+00:00"
+    },
+    {
+      "convHash": "47ff68d05ac305490f7610630edb92b0",
+      "canonicalLeadId": "de665b61-1f24-4c3b-99da-0017fcd0a417",
+      "surplusLeadId": "3f1cc8f8-ed03-4b74-8b7e-b791560e1180",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:42.594+00:00"
+    },
+    {
+      "convHash": "47ff68d05ac305490f7610630edb92b0",
+      "canonicalLeadId": "de665b61-1f24-4c3b-99da-0017fcd0a417",
+      "surplusLeadId": "cbea6cb5-01a2-4888-8cc3-36ba011309e9",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:42.618+00:00"
+    },
+    {
+      "convHash": "47ff68d05ac305490f7610630edb92b0",
+      "canonicalLeadId": "de665b61-1f24-4c3b-99da-0017fcd0a417",
+      "surplusLeadId": "124dc5c3-982c-4277-b72e-ca8dee73abfc",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:42.652+00:00"
+    },
+    {
+      "convHash": "47ff68d05ac305490f7610630edb92b0",
+      "canonicalLeadId": "de665b61-1f24-4c3b-99da-0017fcd0a417",
+      "surplusLeadId": "5dc9f35b-60fa-4a6b-9a93-00bbb968a5a2",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:42.678+00:00"
+    },
+    {
+      "convHash": "47ff68d05ac305490f7610630edb92b0",
+      "canonicalLeadId": "de665b61-1f24-4c3b-99da-0017fcd0a417",
+      "surplusLeadId": "bd095737-5602-4853-b330-633f95602ab0",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:42.706+00:00"
+    },
+    {
+      "convHash": "47ff68d05ac305490f7610630edb92b0",
+      "canonicalLeadId": "de665b61-1f24-4c3b-99da-0017fcd0a417",
+      "surplusLeadId": "81d2b540-f568-49f8-8818-fbb200d1d331",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:42.733+00:00"
+    },
+    {
+      "convHash": "47ff68d05ac305490f7610630edb92b0",
+      "canonicalLeadId": "de665b61-1f24-4c3b-99da-0017fcd0a417",
+      "surplusLeadId": "3355e1ef-2176-40db-a59f-e05a2a2ef1fa",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:42.759+00:00"
+    },
+    {
+      "convHash": "47ff68d05ac305490f7610630edb92b0",
+      "canonicalLeadId": "de665b61-1f24-4c3b-99da-0017fcd0a417",
+      "surplusLeadId": "f29fed52-5211-4da4-85a2-a891037063f6",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:42.787+00:00"
+    },
+    {
+      "convHash": "47ff68d05ac305490f7610630edb92b0",
+      "canonicalLeadId": "de665b61-1f24-4c3b-99da-0017fcd0a417",
+      "surplusLeadId": "997ef2a4-5cf2-4e1c-9f20-700069722ba1",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:42.811+00:00"
+    },
+    {
+      "convHash": "47ff68d05ac305490f7610630edb92b0",
+      "canonicalLeadId": "de665b61-1f24-4c3b-99da-0017fcd0a417",
+      "surplusLeadId": "dcf7a34d-9bd2-4f8e-b14d-f042de308dc2",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:42.842+00:00"
+    },
+    {
+      "convHash": "4971adaa220a660f5d256bf806c9c700",
+      "canonicalLeadId": "7941bbcd-c0ff-49ea-8d14-c80bed529b67",
+      "surplusLeadId": "e48cdf5d-ad2a-4358-a1f1-ddaff5a3bbd3",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:35.007+00:00"
+    },
+    {
+      "convHash": "4971adaa220a660f5d256bf806c9c700",
+      "canonicalLeadId": "7941bbcd-c0ff-49ea-8d14-c80bed529b67",
+      "surplusLeadId": "854e487b-2496-41b4-b5c1-8b58c159fd80",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:35.039+00:00"
+    },
+    {
+      "convHash": "4971adaa220a660f5d256bf806c9c700",
+      "canonicalLeadId": "7941bbcd-c0ff-49ea-8d14-c80bed529b67",
+      "surplusLeadId": "9e84f2d7-396b-4869-b6ce-7e518f7840f7",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:35.065+00:00"
+    },
+    {
+      "convHash": "4971adaa220a660f5d256bf806c9c700",
+      "canonicalLeadId": "7941bbcd-c0ff-49ea-8d14-c80bed529b67",
+      "surplusLeadId": "7f541284-1967-4d59-8cf2-71056c5264b7",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:35.1+00:00"
+    },
+    {
+      "convHash": "4971adaa220a660f5d256bf806c9c700",
+      "canonicalLeadId": "7941bbcd-c0ff-49ea-8d14-c80bed529b67",
+      "surplusLeadId": "c054104e-b87e-4340-bfb6-26d981928c55",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:35.124+00:00"
+    },
+    {
+      "convHash": "4971adaa220a660f5d256bf806c9c700",
+      "canonicalLeadId": "7941bbcd-c0ff-49ea-8d14-c80bed529b67",
+      "surplusLeadId": "26e336f1-201e-4707-8684-b1bb7c3d5f03",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:35.148+00:00"
+    },
+    {
+      "convHash": "4971adaa220a660f5d256bf806c9c700",
+      "canonicalLeadId": "7941bbcd-c0ff-49ea-8d14-c80bed529b67",
+      "surplusLeadId": "24a73c64-b145-450f-b850-ce638e26d9e9",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:35.182+00:00"
+    },
+    {
+      "convHash": "4971adaa220a660f5d256bf806c9c700",
+      "canonicalLeadId": "7941bbcd-c0ff-49ea-8d14-c80bed529b67",
+      "surplusLeadId": "894275ff-f86d-4571-a858-4499ae868972",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:35.204+00:00"
+    },
+    {
+      "convHash": "4971adaa220a660f5d256bf806c9c700",
+      "canonicalLeadId": "7941bbcd-c0ff-49ea-8d14-c80bed529b67",
+      "surplusLeadId": "a326b78f-35e5-47fc-b944-6605e8cca7b6",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:35.228+00:00"
+    },
+    {
+      "convHash": "4971adaa220a660f5d256bf806c9c700",
+      "canonicalLeadId": "7941bbcd-c0ff-49ea-8d14-c80bed529b67",
+      "surplusLeadId": "d24f28d1-9009-4d96-a53c-aab6bba64984",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:35.251+00:00"
+    },
+    {
+      "convHash": "4971adaa220a660f5d256bf806c9c700",
+      "canonicalLeadId": "7941bbcd-c0ff-49ea-8d14-c80bed529b67",
+      "surplusLeadId": "2b718528-18ac-42d5-b93f-36494f104e35",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:35.276+00:00"
+    },
+    {
+      "convHash": "4971adaa220a660f5d256bf806c9c700",
+      "canonicalLeadId": "7941bbcd-c0ff-49ea-8d14-c80bed529b67",
+      "surplusLeadId": "bb6d28a6-06aa-4271-ad59-349a4d4c8870",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:35.304+00:00"
+    },
+    {
+      "convHash": "4971adaa220a660f5d256bf806c9c700",
+      "canonicalLeadId": "7941bbcd-c0ff-49ea-8d14-c80bed529b67",
+      "surplusLeadId": "bd14d984-b5df-467f-9915-954d21069501",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:35.328+00:00"
+    },
+    {
+      "convHash": "4971adaa220a660f5d256bf806c9c700",
+      "canonicalLeadId": "7941bbcd-c0ff-49ea-8d14-c80bed529b67",
+      "surplusLeadId": "280ea9e7-3019-4cdb-87e8-e0aaae4135ea",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:35.353+00:00"
+    },
+    {
+      "convHash": "4971adaa220a660f5d256bf806c9c700",
+      "canonicalLeadId": "7941bbcd-c0ff-49ea-8d14-c80bed529b67",
+      "surplusLeadId": "c34fbe31-1cc0-4d17-b11d-d4a94ae9a33c",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:35.389+00:00"
+    },
+    {
+      "convHash": "4971adaa220a660f5d256bf806c9c700",
+      "canonicalLeadId": "7941bbcd-c0ff-49ea-8d14-c80bed529b67",
+      "surplusLeadId": "4ff0b9f8-2f93-4b0c-8c66-6ee6638f3054",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:35.423+00:00"
+    },
+    {
+      "convHash": "4971adaa220a660f5d256bf806c9c700",
+      "canonicalLeadId": "7941bbcd-c0ff-49ea-8d14-c80bed529b67",
+      "surplusLeadId": "9795e129-76e3-48cf-9c17-fbcf4b46c4a3",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:35.448+00:00"
+    },
+    {
+      "convHash": "4971adaa220a660f5d256bf806c9c700",
+      "canonicalLeadId": "7941bbcd-c0ff-49ea-8d14-c80bed529b67",
+      "surplusLeadId": "fbe2bac2-d279-4ccf-95d3-cdae35c53841",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:35.472+00:00"
+    },
+    {
+      "convHash": "4971adaa220a660f5d256bf806c9c700",
+      "canonicalLeadId": "7941bbcd-c0ff-49ea-8d14-c80bed529b67",
+      "surplusLeadId": "758dd4ab-93ec-4c5a-ae8e-6d5647162d75",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:35.495+00:00"
+    },
+    {
+      "convHash": "54b184452c960274a615ecfe56182fec",
+      "canonicalLeadId": "fd6c5002-7f35-4bfd-83eb-cfe93586a79f",
+      "surplusLeadId": "a614cdec-2163-451c-8fa6-d4f85924765e",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:36.028+00:00"
+    },
+    {
+      "convHash": "54b184452c960274a615ecfe56182fec",
+      "canonicalLeadId": "fd6c5002-7f35-4bfd-83eb-cfe93586a79f",
+      "surplusLeadId": "457686d5-b433-444e-a47d-63245208102d",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:36.053+00:00"
+    },
+    {
+      "convHash": "54b184452c960274a615ecfe56182fec",
+      "canonicalLeadId": "fd6c5002-7f35-4bfd-83eb-cfe93586a79f",
+      "surplusLeadId": "217caac5-19f8-4be6-bf40-899f1f269a69",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:36.079+00:00"
+    },
+    {
+      "convHash": "54b184452c960274a615ecfe56182fec",
+      "canonicalLeadId": "fd6c5002-7f35-4bfd-83eb-cfe93586a79f",
+      "surplusLeadId": "80e3ac50-c129-47ea-b7db-5afb6ec51f35",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:36.116+00:00"
+    },
+    {
+      "convHash": "54b184452c960274a615ecfe56182fec",
+      "canonicalLeadId": "fd6c5002-7f35-4bfd-83eb-cfe93586a79f",
+      "surplusLeadId": "0bcc013c-ab7f-462f-a044-653eb8312f1d",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:36.138+00:00"
+    },
+    {
+      "convHash": "54b184452c960274a615ecfe56182fec",
+      "canonicalLeadId": "fd6c5002-7f35-4bfd-83eb-cfe93586a79f",
+      "surplusLeadId": "fcdc1944-5caf-4f44-9761-c22cf4668013",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:36.162+00:00"
+    },
+    {
+      "convHash": "54b184452c960274a615ecfe56182fec",
+      "canonicalLeadId": "fd6c5002-7f35-4bfd-83eb-cfe93586a79f",
+      "surplusLeadId": "9260ba66-e36c-402d-85a9-de4ed0827d74",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:36.185+00:00"
+    },
+    {
+      "convHash": "5fcdcea850176e048e78ba60e7fec705",
+      "canonicalLeadId": "31321ce8-9d7a-4e96-8c0e-8a44106f4133",
+      "surplusLeadId": "f2fedf1c-7e8b-48f2-b429-44e29b769246",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:08:01.502+00:00"
+    },
+    {
+      "convHash": "5fcdcea850176e048e78ba60e7fec705",
+      "canonicalLeadId": "31321ce8-9d7a-4e96-8c0e-8a44106f4133",
+      "surplusLeadId": "697c68ea-827c-4381-b5d9-f0c3fddf3e1c",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:08:01.526+00:00"
+    },
+    {
+      "convHash": "5fcdcea850176e048e78ba60e7fec705",
+      "canonicalLeadId": "31321ce8-9d7a-4e96-8c0e-8a44106f4133",
+      "surplusLeadId": "fafa9de4-bd11-41f9-8579-7ae0956548e0",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:08:01.551+00:00"
+    },
+    {
+      "convHash": "5fcdcea850176e048e78ba60e7fec705",
+      "canonicalLeadId": "31321ce8-9d7a-4e96-8c0e-8a44106f4133",
+      "surplusLeadId": "1108c457-547f-4ec4-b1c1-a726ef7e21d0",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:08:01.577+00:00"
+    },
+    {
+      "convHash": "5fcdcea850176e048e78ba60e7fec705",
+      "canonicalLeadId": "31321ce8-9d7a-4e96-8c0e-8a44106f4133",
+      "surplusLeadId": "35cbfa4c-2389-400e-8ab5-ab8310d2830c",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:08:01.603+00:00"
+    },
+    {
+      "convHash": "5fcdcea850176e048e78ba60e7fec705",
+      "canonicalLeadId": "31321ce8-9d7a-4e96-8c0e-8a44106f4133",
+      "surplusLeadId": "df16373a-4df9-40b9-b088-922e014b5e02",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:08:01.639+00:00"
+    },
+    {
+      "convHash": "5fcdcea850176e048e78ba60e7fec705",
+      "canonicalLeadId": "31321ce8-9d7a-4e96-8c0e-8a44106f4133",
+      "surplusLeadId": "97f850df-5dd3-41be-b752-7d1e223b9d9a",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:08:01.67+00:00"
+    },
+    {
+      "convHash": "5fcdcea850176e048e78ba60e7fec705",
+      "canonicalLeadId": "31321ce8-9d7a-4e96-8c0e-8a44106f4133",
+      "surplusLeadId": "c9ec138f-8e1f-41ae-99d6-95f1b45a4b02",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:08:01.7+00:00"
+    },
+    {
+      "convHash": "5fcdcea850176e048e78ba60e7fec705",
+      "canonicalLeadId": "31321ce8-9d7a-4e96-8c0e-8a44106f4133",
+      "surplusLeadId": "b3b15919-c183-4255-a535-0c9176c83991",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:08:01.73+00:00"
+    },
+    {
+      "convHash": "5fcdcea850176e048e78ba60e7fec705",
+      "canonicalLeadId": "31321ce8-9d7a-4e96-8c0e-8a44106f4133",
+      "surplusLeadId": "3ac44aca-0924-449a-84e8-fad15e521bb2",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:08:01.758+00:00"
+    },
+    {
+      "convHash": "5fcdcea850176e048e78ba60e7fec705",
+      "canonicalLeadId": "31321ce8-9d7a-4e96-8c0e-8a44106f4133",
+      "surplusLeadId": "aebf6b79-d5a1-4ad8-9310-75eb3c0c47c7",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:08:01.794+00:00"
+    },
+    {
+      "convHash": "5fcdcea850176e048e78ba60e7fec705",
+      "canonicalLeadId": "31321ce8-9d7a-4e96-8c0e-8a44106f4133",
+      "surplusLeadId": "3ea73abb-2f77-4cc0-a929-6d7ee30bdbf2",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:08:01.822+00:00"
+    },
+    {
+      "convHash": "5fcdcea850176e048e78ba60e7fec705",
+      "canonicalLeadId": "31321ce8-9d7a-4e96-8c0e-8a44106f4133",
+      "surplusLeadId": "94fee0ea-3d1b-4490-8b7a-1774de3c5a9c",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:08:01.857+00:00"
+    },
+    {
+      "convHash": "5fcdcea850176e048e78ba60e7fec705",
+      "canonicalLeadId": "31321ce8-9d7a-4e96-8c0e-8a44106f4133",
+      "surplusLeadId": "5f6fa92a-943a-48aa-86da-d35ee9dc840a",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:08:01.888+00:00"
+    },
+    {
+      "convHash": "5fcdcea850176e048e78ba60e7fec705",
+      "canonicalLeadId": "31321ce8-9d7a-4e96-8c0e-8a44106f4133",
+      "surplusLeadId": "15befc3a-6064-4edd-9028-e33772c99078",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:08:01.918+00:00"
+    },
+    {
+      "convHash": "5fcdcea850176e048e78ba60e7fec705",
+      "canonicalLeadId": "31321ce8-9d7a-4e96-8c0e-8a44106f4133",
+      "surplusLeadId": "31ae58bd-7869-44ea-9f2c-5131ccd67dc1",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:08:01.963+00:00"
+    },
+    {
+      "convHash": "5fcdcea850176e048e78ba60e7fec705",
+      "canonicalLeadId": "31321ce8-9d7a-4e96-8c0e-8a44106f4133",
+      "surplusLeadId": "54023793-0eb8-43d5-a9f6-2af936898cb2",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:08:02.005+00:00"
+    },
+    {
+      "convHash": "5fcdcea850176e048e78ba60e7fec705",
+      "canonicalLeadId": "31321ce8-9d7a-4e96-8c0e-8a44106f4133",
+      "surplusLeadId": "67946b4e-118e-410a-9ae4-613f02695ec2",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:08:02.036+00:00"
+    },
+    {
+      "convHash": "7e9a671c9115e1d1638b19b824756a59",
+      "canonicalLeadId": "d3e0ed6d-1f79-4810-90fc-4eb6937dd523",
+      "surplusLeadId": "f986c887-62d0-4cea-bbda-d3bede49a048",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:40.183+00:00"
+    },
+    {
+      "convHash": "7e9a671c9115e1d1638b19b824756a59",
+      "canonicalLeadId": "d3e0ed6d-1f79-4810-90fc-4eb6937dd523",
+      "surplusLeadId": "009b0f63-7745-4dc0-9b03-2d69a2f19414",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:40.203+00:00"
+    },
+    {
+      "convHash": "7e9a671c9115e1d1638b19b824756a59",
+      "canonicalLeadId": "d3e0ed6d-1f79-4810-90fc-4eb6937dd523",
+      "surplusLeadId": "595413c8-c7c3-42c3-9a2f-5414a8c807d7",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:40.227+00:00"
+    },
+    {
+      "convHash": "7e9a671c9115e1d1638b19b824756a59",
+      "canonicalLeadId": "d3e0ed6d-1f79-4810-90fc-4eb6937dd523",
+      "surplusLeadId": "13d4e583-c06d-43b9-9c28-e8713f8fcc5f",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:40.251+00:00"
+    },
+    {
+      "convHash": "7e9a671c9115e1d1638b19b824756a59",
+      "canonicalLeadId": "d3e0ed6d-1f79-4810-90fc-4eb6937dd523",
+      "surplusLeadId": "8402988e-fdd1-4bd9-b233-9b3d9b02e6ef",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:40.276+00:00"
+    },
+    {
+      "convHash": "7e9a671c9115e1d1638b19b824756a59",
+      "canonicalLeadId": "d3e0ed6d-1f79-4810-90fc-4eb6937dd523",
+      "surplusLeadId": "28c34498-57d5-413c-98cb-5d7b7d70f8d2",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:40.299+00:00"
+    },
+    {
+      "convHash": "7e9a671c9115e1d1638b19b824756a59",
+      "canonicalLeadId": "d3e0ed6d-1f79-4810-90fc-4eb6937dd523",
+      "surplusLeadId": "508c5fb8-d685-405b-944a-1505c7c38251",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:40.323+00:00"
+    },
+    {
+      "convHash": "7e9a671c9115e1d1638b19b824756a59",
+      "canonicalLeadId": "d3e0ed6d-1f79-4810-90fc-4eb6937dd523",
+      "surplusLeadId": "632fab7a-515c-49d1-bbf3-a32848850acc",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:40.355+00:00"
+    },
+    {
+      "convHash": "7e9a671c9115e1d1638b19b824756a59",
+      "canonicalLeadId": "d3e0ed6d-1f79-4810-90fc-4eb6937dd523",
+      "surplusLeadId": "7b9fc6c1-2979-4df5-8917-64d3a083cc2a",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:40.378+00:00"
+    },
+    {
+      "convHash": "7e9a671c9115e1d1638b19b824756a59",
+      "canonicalLeadId": "d3e0ed6d-1f79-4810-90fc-4eb6937dd523",
+      "surplusLeadId": "d1c2073f-539b-4b5b-a092-46d9d4c91a55",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:40.412+00:00"
+    },
+    {
+      "convHash": "7e9a671c9115e1d1638b19b824756a59",
+      "canonicalLeadId": "d3e0ed6d-1f79-4810-90fc-4eb6937dd523",
+      "surplusLeadId": "3f7a49d0-6b05-44ad-bc04-a4ff487fb489",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:40.439+00:00"
+    },
+    {
+      "convHash": "7e9a671c9115e1d1638b19b824756a59",
+      "canonicalLeadId": "d3e0ed6d-1f79-4810-90fc-4eb6937dd523",
+      "surplusLeadId": "8b2aaaca-c359-424e-aaf6-b3f252bd9ae9",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:40.465+00:00"
+    },
+    {
+      "convHash": "7e9a671c9115e1d1638b19b824756a59",
+      "canonicalLeadId": "d3e0ed6d-1f79-4810-90fc-4eb6937dd523",
+      "surplusLeadId": "6f0ec5ea-e182-4005-b640-51824be58198",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:40.49+00:00"
+    },
+    {
+      "convHash": "7e9a671c9115e1d1638b19b824756a59",
+      "canonicalLeadId": "d3e0ed6d-1f79-4810-90fc-4eb6937dd523",
+      "surplusLeadId": "2c47c345-d696-406f-85f6-36ff02548626",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:40.514+00:00"
+    },
+    {
+      "convHash": "80b95225707485bab3cab9592bdf1631",
+      "canonicalLeadId": "849b4319-c499-4f28-b84e-3db17988359e",
+      "surplusLeadId": "d1a77880-4dd6-4f2e-a6e4-85669e48b014",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:37.315+00:00"
+    },
+    {
+      "convHash": "80b95225707485bab3cab9592bdf1631",
+      "canonicalLeadId": "849b4319-c499-4f28-b84e-3db17988359e",
+      "surplusLeadId": "1a954b5e-131c-4d2e-b687-9ef5243f2533",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:37.339+00:00"
+    },
+    {
+      "convHash": "80b95225707485bab3cab9592bdf1631",
+      "canonicalLeadId": "849b4319-c499-4f28-b84e-3db17988359e",
+      "surplusLeadId": "e9d292ae-22a7-4206-a5f2-8c5c9703fce0",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:37.363+00:00"
+    },
+    {
+      "convHash": "80b95225707485bab3cab9592bdf1631",
+      "canonicalLeadId": "849b4319-c499-4f28-b84e-3db17988359e",
+      "surplusLeadId": "c6495566-677b-440b-a631-3ce22595c03f",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:37.387+00:00"
+    },
+    {
+      "convHash": "80b95225707485bab3cab9592bdf1631",
+      "canonicalLeadId": "849b4319-c499-4f28-b84e-3db17988359e",
+      "surplusLeadId": "53d0d965-5d9e-46e9-ae1d-249553ecfb75",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:37.409+00:00"
+    },
+    {
+      "convHash": "80b95225707485bab3cab9592bdf1631",
+      "canonicalLeadId": "849b4319-c499-4f28-b84e-3db17988359e",
+      "surplusLeadId": "c1ac941d-a36c-463a-9278-9d7b46c0043d",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:37.44+00:00"
+    },
+    {
+      "convHash": "80b95225707485bab3cab9592bdf1631",
+      "canonicalLeadId": "849b4319-c499-4f28-b84e-3db17988359e",
+      "surplusLeadId": "68feb63a-a683-4d65-b953-619c0acac0de",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:37.463+00:00"
+    },
+    {
+      "convHash": "80b95225707485bab3cab9592bdf1631",
+      "canonicalLeadId": "849b4319-c499-4f28-b84e-3db17988359e",
+      "surplusLeadId": "85d589c3-a63f-4be5-89f1-bd8787dab123",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:37.487+00:00"
+    },
+    {
+      "convHash": "80b95225707485bab3cab9592bdf1631",
+      "canonicalLeadId": "849b4319-c499-4f28-b84e-3db17988359e",
+      "surplusLeadId": "ae52906f-eed9-402c-89d2-da38f36bc022",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:37.511+00:00"
+    },
+    {
+      "convHash": "80b95225707485bab3cab9592bdf1631",
+      "canonicalLeadId": "849b4319-c499-4f28-b84e-3db17988359e",
+      "surplusLeadId": "5ba008a6-b8e2-4d4e-9b57-2f0aa6560d77",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:37.534+00:00"
+    },
+    {
+      "convHash": "921f13ffa518a0b762119f74341797a0",
+      "canonicalLeadId": "4d4cc1f1-f2b7-4078-b25a-df95c00df735",
+      "surplusLeadId": "d7a4da53-6d52-4209-a287-27302382b350",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:35.546+00:00"
+    },
+    {
+      "convHash": "921f13ffa518a0b762119f74341797a0",
+      "canonicalLeadId": "4d4cc1f1-f2b7-4078-b25a-df95c00df735",
+      "surplusLeadId": "965cda87-0567-49b0-ab84-ab0819c479af",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:35.573+00:00"
+    },
+    {
+      "convHash": "921f13ffa518a0b762119f74341797a0",
+      "canonicalLeadId": "4d4cc1f1-f2b7-4078-b25a-df95c00df735",
+      "surplusLeadId": "5a0e5ac1-9e8b-402b-b149-34df590a5610",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:35.598+00:00"
+    },
+    {
+      "convHash": "921f13ffa518a0b762119f74341797a0",
+      "canonicalLeadId": "4d4cc1f1-f2b7-4078-b25a-df95c00df735",
+      "surplusLeadId": "f61b2c9a-0150-4106-b3f9-78bd15755cb5",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:35.625+00:00"
+    },
+    {
+      "convHash": "921f13ffa518a0b762119f74341797a0",
+      "canonicalLeadId": "4d4cc1f1-f2b7-4078-b25a-df95c00df735",
+      "surplusLeadId": "3f8883d1-20ee-4ef3-b4ba-57dbebf8517d",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:35.649+00:00"
+    },
+    {
+      "convHash": "921f13ffa518a0b762119f74341797a0",
+      "canonicalLeadId": "4d4cc1f1-f2b7-4078-b25a-df95c00df735",
+      "surplusLeadId": "357d52af-db96-43d5-8341-3e08d15f16a8",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:35.673+00:00"
+    },
+    {
+      "convHash": "921f13ffa518a0b762119f74341797a0",
+      "canonicalLeadId": "4d4cc1f1-f2b7-4078-b25a-df95c00df735",
+      "surplusLeadId": "a178cf2b-ec7d-4618-9df2-9a3793f1abbb",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:35.697+00:00"
+    },
+    {
+      "convHash": "921f13ffa518a0b762119f74341797a0",
+      "canonicalLeadId": "4d4cc1f1-f2b7-4078-b25a-df95c00df735",
+      "surplusLeadId": "ae6c6fe0-43e9-47c1-a874-b9fb0cac26f6",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:35.729+00:00"
+    },
+    {
+      "convHash": "921f13ffa518a0b762119f74341797a0",
+      "canonicalLeadId": "4d4cc1f1-f2b7-4078-b25a-df95c00df735",
+      "surplusLeadId": "08dbdf7f-1371-4f0a-850e-3304f3eccf89",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:35.756+00:00"
+    },
+    {
+      "convHash": "921f13ffa518a0b762119f74341797a0",
+      "canonicalLeadId": "4d4cc1f1-f2b7-4078-b25a-df95c00df735",
+      "surplusLeadId": "5702399a-549b-4f52-91f1-8c361258ac3d",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:35.784+00:00"
+    },
+    {
+      "convHash": "921f13ffa518a0b762119f74341797a0",
+      "canonicalLeadId": "4d4cc1f1-f2b7-4078-b25a-df95c00df735",
+      "surplusLeadId": "06bf41b1-a035-4c6d-a5c3-eaaa1e156de3",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:35.811+00:00"
+    },
+    {
+      "convHash": "921f13ffa518a0b762119f74341797a0",
+      "canonicalLeadId": "4d4cc1f1-f2b7-4078-b25a-df95c00df735",
+      "surplusLeadId": "de0cbfda-1f65-4227-a6cb-f09db0b0655f",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:35.838+00:00"
+    },
+    {
+      "convHash": "921f13ffa518a0b762119f74341797a0",
+      "canonicalLeadId": "4d4cc1f1-f2b7-4078-b25a-df95c00df735",
+      "surplusLeadId": "33304040-9a9b-4360-ad46-7a3cf982b83d",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:35.866+00:00"
+    },
+    {
+      "convHash": "921f13ffa518a0b762119f74341797a0",
+      "canonicalLeadId": "4d4cc1f1-f2b7-4078-b25a-df95c00df735",
+      "surplusLeadId": "762d010e-ac49-4ac2-9af9-d10cad4d6383",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:35.894+00:00"
+    },
+    {
+      "convHash": "921f13ffa518a0b762119f74341797a0",
+      "canonicalLeadId": "4d4cc1f1-f2b7-4078-b25a-df95c00df735",
+      "surplusLeadId": "011ec812-b56d-45b3-bb62-52dbfced28e3",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:35.919+00:00"
+    },
+    {
+      "convHash": "921f13ffa518a0b762119f74341797a0",
+      "canonicalLeadId": "4d4cc1f1-f2b7-4078-b25a-df95c00df735",
+      "surplusLeadId": "d3ad4629-4684-43f1-adc7-18b3339e2700",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:35.945+00:00"
+    },
+    {
+      "convHash": "921f13ffa518a0b762119f74341797a0",
+      "canonicalLeadId": "4d4cc1f1-f2b7-4078-b25a-df95c00df735",
+      "surplusLeadId": "508e82ec-82b1-43df-a8f8-ee444a6bd885",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:35.971+00:00"
+    },
+    {
+      "convHash": "a3568f2fed3ee2dd32b558a6d201fef0",
+      "canonicalLeadId": "89c05a26-cb42-4e23-a5b1-b34e2e0b1604",
+      "surplusLeadId": "25a95ffe-47f9-4dfe-829b-e9fedfe082f7",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:44.048+00:00"
+    },
+    {
+      "convHash": "a3568f2fed3ee2dd32b558a6d201fef0",
+      "canonicalLeadId": "89c05a26-cb42-4e23-a5b1-b34e2e0b1604",
+      "surplusLeadId": "a049e57e-86fc-462f-9bc6-2c17be4bfc2e",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:44.075+00:00"
+    },
+    {
+      "convHash": "a3568f2fed3ee2dd32b558a6d201fef0",
+      "canonicalLeadId": "89c05a26-cb42-4e23-a5b1-b34e2e0b1604",
+      "surplusLeadId": "375ad29d-286b-4825-ac18-861025199192",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:44.098+00:00"
+    },
+    {
+      "convHash": "a3568f2fed3ee2dd32b558a6d201fef0",
+      "canonicalLeadId": "89c05a26-cb42-4e23-a5b1-b34e2e0b1604",
+      "surplusLeadId": "de166cf7-f2cc-4fad-b621-a56bf7b70ae9",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:44.121+00:00"
+    },
+    {
+      "convHash": "a3568f2fed3ee2dd32b558a6d201fef0",
+      "canonicalLeadId": "89c05a26-cb42-4e23-a5b1-b34e2e0b1604",
+      "surplusLeadId": "f30c7e8b-6eca-4df3-87bf-882835eb0ff3",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:44.143+00:00"
+    },
+    {
+      "convHash": "a3568f2fed3ee2dd32b558a6d201fef0",
+      "canonicalLeadId": "89c05a26-cb42-4e23-a5b1-b34e2e0b1604",
+      "surplusLeadId": "7b61528b-50ef-4ce3-ac90-b8827dbb8974",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:44.167+00:00"
+    },
+    {
+      "convHash": "a3568f2fed3ee2dd32b558a6d201fef0",
+      "canonicalLeadId": "89c05a26-cb42-4e23-a5b1-b34e2e0b1604",
+      "surplusLeadId": "b6263980-8dd7-4897-886d-a3e5378b967a",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:44.188+00:00"
+    },
+    {
+      "convHash": "a3568f2fed3ee2dd32b558a6d201fef0",
+      "canonicalLeadId": "89c05a26-cb42-4e23-a5b1-b34e2e0b1604",
+      "surplusLeadId": "dd8e3d8f-36ea-4137-bc03-b814e23d461d",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:44.217+00:00"
+    },
+    {
+      "convHash": "a3568f2fed3ee2dd32b558a6d201fef0",
+      "canonicalLeadId": "89c05a26-cb42-4e23-a5b1-b34e2e0b1604",
+      "surplusLeadId": "47743f72-daba-41b8-baf5-af7fb3f87c9e",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:44.241+00:00"
+    },
+    {
+      "convHash": "a3568f2fed3ee2dd32b558a6d201fef0",
+      "canonicalLeadId": "89c05a26-cb42-4e23-a5b1-b34e2e0b1604",
+      "surplusLeadId": "518cf21a-ad9b-4f59-b18d-5b8de850ea82",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:44.263+00:00"
+    },
+    {
+      "convHash": "a3568f2fed3ee2dd32b558a6d201fef0",
+      "canonicalLeadId": "89c05a26-cb42-4e23-a5b1-b34e2e0b1604",
+      "surplusLeadId": "433df048-3f68-43d3-99fc-3eefa1f5185f",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:44.288+00:00"
+    },
+    {
+      "convHash": "a3568f2fed3ee2dd32b558a6d201fef0",
+      "canonicalLeadId": "89c05a26-cb42-4e23-a5b1-b34e2e0b1604",
+      "surplusLeadId": "fec76d63-878b-4f2d-970e-d2e2ecde4248",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:44.312+00:00"
+    },
+    {
+      "convHash": "a3568f2fed3ee2dd32b558a6d201fef0",
+      "canonicalLeadId": "89c05a26-cb42-4e23-a5b1-b34e2e0b1604",
+      "surplusLeadId": "78f398a1-0537-4a55-8805-3bf873be123c",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:44.335+00:00"
+    },
+    {
+      "convHash": "a3568f2fed3ee2dd32b558a6d201fef0",
+      "canonicalLeadId": "89c05a26-cb42-4e23-a5b1-b34e2e0b1604",
+      "surplusLeadId": "226109cb-83f7-4239-8bd9-41f318a61c2a",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:44.358+00:00"
+    },
+    {
+      "convHash": "ca8efff9ca405fa6dab38aed20b26059",
+      "canonicalLeadId": "33633cb0-a5a5-4ac3-888d-a0762aa77d6a",
+      "surplusLeadId": "eebb2693-e6c9-4b67-b29d-6303b338fddb",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:41.297+00:00"
+    },
+    {
+      "convHash": "ca8efff9ca405fa6dab38aed20b26059",
+      "canonicalLeadId": "33633cb0-a5a5-4ac3-888d-a0762aa77d6a",
+      "surplusLeadId": "ab8f2d27-0982-4167-ab3e-5d623fb5cb3f",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:41.322+00:00"
+    },
+    {
+      "convHash": "ca8efff9ca405fa6dab38aed20b26059",
+      "canonicalLeadId": "33633cb0-a5a5-4ac3-888d-a0762aa77d6a",
+      "surplusLeadId": "bd85c6c2-86ad-4980-8e9f-a723e841c7b1",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:41.345+00:00"
+    },
+    {
+      "convHash": "ca8efff9ca405fa6dab38aed20b26059",
+      "canonicalLeadId": "33633cb0-a5a5-4ac3-888d-a0762aa77d6a",
+      "surplusLeadId": "d0567eda-cddd-4975-a8de-cba504319051",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:41.368+00:00"
+    },
+    {
+      "convHash": "ca8efff9ca405fa6dab38aed20b26059",
+      "canonicalLeadId": "33633cb0-a5a5-4ac3-888d-a0762aa77d6a",
+      "surplusLeadId": "56cfe5fd-b95b-424d-9768-2f9b2062f76f",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:41.394+00:00"
+    },
+    {
+      "convHash": "ca8efff9ca405fa6dab38aed20b26059",
+      "canonicalLeadId": "33633cb0-a5a5-4ac3-888d-a0762aa77d6a",
+      "surplusLeadId": "05365846-edb9-4847-9cb5-1117557e431c",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:41.425+00:00"
+    },
+    {
+      "convHash": "ca8efff9ca405fa6dab38aed20b26059",
+      "canonicalLeadId": "33633cb0-a5a5-4ac3-888d-a0762aa77d6a",
+      "surplusLeadId": "a9300e45-bf21-4c62-82fa-3aa5772c8ab5",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:41.449+00:00"
+    },
+    {
+      "convHash": "ca8efff9ca405fa6dab38aed20b26059",
+      "canonicalLeadId": "33633cb0-a5a5-4ac3-888d-a0762aa77d6a",
+      "surplusLeadId": "e65825af-8759-417d-85e6-958652111913",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:41.471+00:00"
+    },
+    {
+      "convHash": "ca8efff9ca405fa6dab38aed20b26059",
+      "canonicalLeadId": "33633cb0-a5a5-4ac3-888d-a0762aa77d6a",
+      "surplusLeadId": "0a672875-7e26-4e99-819e-128c4feb4366",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:41.494+00:00"
+    },
+    {
+      "convHash": "ceea88f6fbfe08d244ca2d1e0fdc4a96",
+      "canonicalLeadId": "d76f23ec-965e-4fb4-9843-102475d9bb6f",
+      "surplusLeadId": "8308f2b9-5548-4fb0-ba2d-b40c39ddf532",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:34.748+00:00"
+    },
+    {
+      "convHash": "ceea88f6fbfe08d244ca2d1e0fdc4a96",
+      "canonicalLeadId": "d76f23ec-965e-4fb4-9843-102475d9bb6f",
+      "surplusLeadId": "9b30b182-c198-4416-a839-9348fcb0efad",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:34.776+00:00"
+    },
+    {
+      "convHash": "ceea88f6fbfe08d244ca2d1e0fdc4a96",
+      "canonicalLeadId": "d76f23ec-965e-4fb4-9843-102475d9bb6f",
+      "surplusLeadId": "9f376a39-46b0-40df-9b8b-6b232500854e",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:34.802+00:00"
+    },
+    {
+      "convHash": "ceea88f6fbfe08d244ca2d1e0fdc4a96",
+      "canonicalLeadId": "d76f23ec-965e-4fb4-9843-102475d9bb6f",
+      "surplusLeadId": "22788d98-ce09-44ed-b6e8-58821d8bd6e9",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:34.827+00:00"
+    },
+    {
+      "convHash": "ceea88f6fbfe08d244ca2d1e0fdc4a96",
+      "canonicalLeadId": "d76f23ec-965e-4fb4-9843-102475d9bb6f",
+      "surplusLeadId": "ec53c40d-12b7-48c0-a501-cc659d05d96a",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:34.852+00:00"
+    },
+    {
+      "convHash": "ceea88f6fbfe08d244ca2d1e0fdc4a96",
+      "canonicalLeadId": "d76f23ec-965e-4fb4-9843-102475d9bb6f",
+      "surplusLeadId": "5552af4c-8900-41b6-bae8-b22fa4b4e1d8",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:34.895+00:00"
+    },
+    {
+      "convHash": "ceea88f6fbfe08d244ca2d1e0fdc4a96",
+      "canonicalLeadId": "d76f23ec-965e-4fb4-9843-102475d9bb6f",
+      "surplusLeadId": "3fb35376-ddc1-4b3c-acb9-03fbd2f6933c",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:34.918+00:00"
+    },
+    {
+      "convHash": "ceea88f6fbfe08d244ca2d1e0fdc4a96",
+      "canonicalLeadId": "d76f23ec-965e-4fb4-9843-102475d9bb6f",
+      "surplusLeadId": "08f32a8f-d47b-4d39-8dbf-837fc30f9ba3",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:34.943+00:00"
+    },
+    {
+      "convHash": "d1098b1dac09215338896d6d17bc64b9",
+      "canonicalLeadId": "22e34d7d-a465-47ae-988b-f9bb8e955ce0",
+      "surplusLeadId": "fe274b6d-bd49-4b67-93f3-fbc4f94dd163",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:42.9+00:00"
+    },
+    {
+      "convHash": "d1098b1dac09215338896d6d17bc64b9",
+      "canonicalLeadId": "22e34d7d-a465-47ae-988b-f9bb8e955ce0",
+      "surplusLeadId": "45b4313a-62a9-4d75-9248-936a7a994470",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:42.923+00:00"
+    },
+    {
+      "convHash": "d1098b1dac09215338896d6d17bc64b9",
+      "canonicalLeadId": "22e34d7d-a465-47ae-988b-f9bb8e955ce0",
+      "surplusLeadId": "fa92421b-30b5-4654-9ca8-0f1ae7ca8980",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:42.955+00:00"
+    },
+    {
+      "convHash": "d1098b1dac09215338896d6d17bc64b9",
+      "canonicalLeadId": "22e34d7d-a465-47ae-988b-f9bb8e955ce0",
+      "surplusLeadId": "532a7005-1fac-4505-b1d8-758c3b63c2bf",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:42.982+00:00"
+    },
+    {
+      "convHash": "d1098b1dac09215338896d6d17bc64b9",
+      "canonicalLeadId": "22e34d7d-a465-47ae-988b-f9bb8e955ce0",
+      "surplusLeadId": "12201cd9-1d3b-473d-8624-20998aa17bc7",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:43.005+00:00"
+    },
+    {
+      "convHash": "d1098b1dac09215338896d6d17bc64b9",
+      "canonicalLeadId": "22e34d7d-a465-47ae-988b-f9bb8e955ce0",
+      "surplusLeadId": "318ef27f-373f-416f-a9f1-febe9a8dce90",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:43.031+00:00"
+    },
+    {
+      "convHash": "d1098b1dac09215338896d6d17bc64b9",
+      "canonicalLeadId": "22e34d7d-a465-47ae-988b-f9bb8e955ce0",
+      "surplusLeadId": "3bdf7772-6b40-4a71-90e6-5f2102d5d8c9",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:43.059+00:00"
+    },
+    {
+      "convHash": "d1098b1dac09215338896d6d17bc64b9",
+      "canonicalLeadId": "22e34d7d-a465-47ae-988b-f9bb8e955ce0",
+      "surplusLeadId": "6da9e137-de52-4ea2-b868-2092e250deeb",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:43.088+00:00"
+    },
+    {
+      "convHash": "d1098b1dac09215338896d6d17bc64b9",
+      "canonicalLeadId": "22e34d7d-a465-47ae-988b-f9bb8e955ce0",
+      "surplusLeadId": "2033a758-da85-4bba-9ac8-4b7596f11caa",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:43.11+00:00"
+    },
+    {
+      "convHash": "d1098b1dac09215338896d6d17bc64b9",
+      "canonicalLeadId": "22e34d7d-a465-47ae-988b-f9bb8e955ce0",
+      "surplusLeadId": "92eec12b-f94a-4943-9f91-f88ce7fbd588",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:43.138+00:00"
+    },
+    {
+      "convHash": "d1098b1dac09215338896d6d17bc64b9",
+      "canonicalLeadId": "22e34d7d-a465-47ae-988b-f9bb8e955ce0",
+      "surplusLeadId": "f0c0a0cb-2377-4639-bd5c-962a9df52cf9",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:43.171+00:00"
+    },
+    {
+      "convHash": "d1098b1dac09215338896d6d17bc64b9",
+      "canonicalLeadId": "22e34d7d-a465-47ae-988b-f9bb8e955ce0",
+      "surplusLeadId": "7625ff71-f762-4e1a-aa61-43387fdf345d",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:43.194+00:00"
+    },
+    {
+      "convHash": "d1098b1dac09215338896d6d17bc64b9",
+      "canonicalLeadId": "22e34d7d-a465-47ae-988b-f9bb8e955ce0",
+      "surplusLeadId": "8a354fe9-88f7-457d-9395-18a19d183590",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:43.223+00:00"
+    },
+    {
+      "convHash": "d1098b1dac09215338896d6d17bc64b9",
+      "canonicalLeadId": "22e34d7d-a465-47ae-988b-f9bb8e955ce0",
+      "surplusLeadId": "15d6aaed-ee1d-4379-9183-b32c95614f48",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:43.252+00:00"
+    },
+    {
+      "convHash": "d1098b1dac09215338896d6d17bc64b9",
+      "canonicalLeadId": "22e34d7d-a465-47ae-988b-f9bb8e955ce0",
+      "surplusLeadId": "08812134-8510-430a-8fb3-de5b797b86aa",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:43.277+00:00"
+    },
+    {
+      "convHash": "d1098b1dac09215338896d6d17bc64b9",
+      "canonicalLeadId": "22e34d7d-a465-47ae-988b-f9bb8e955ce0",
+      "surplusLeadId": "d0217c47-42bd-4e59-ae83-059807fb1e8c",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:43.3+00:00"
+    },
+    {
+      "convHash": "d1098b1dac09215338896d6d17bc64b9",
+      "canonicalLeadId": "22e34d7d-a465-47ae-988b-f9bb8e955ce0",
+      "surplusLeadId": "99ac883d-e0ae-4d6c-8a78-696fc71919bf",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:43.327+00:00"
+    },
+    {
+      "convHash": "d1098b1dac09215338896d6d17bc64b9",
+      "canonicalLeadId": "22e34d7d-a465-47ae-988b-f9bb8e955ce0",
+      "surplusLeadId": "a10751dd-f66f-454a-a17a-32b8d95326d8",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:43.35+00:00"
+    },
+    {
+      "convHash": "d1098b1dac09215338896d6d17bc64b9",
+      "canonicalLeadId": "22e34d7d-a465-47ae-988b-f9bb8e955ce0",
+      "surplusLeadId": "72dc9319-254f-49f4-bb66-f4311d13c3c5",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:43.373+00:00"
+    },
+    {
+      "convHash": "d432111e26bf98469b42fd27460b01d2",
+      "canonicalLeadId": "de862329-492a-4011-b767-5237aa1b830d",
+      "surplusLeadId": "cc272f91-c7fd-4cab-82eb-c4c701cef869",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:36.83+00:00"
+    },
+    {
+      "convHash": "d432111e26bf98469b42fd27460b01d2",
+      "canonicalLeadId": "de862329-492a-4011-b767-5237aa1b830d",
+      "surplusLeadId": "693bf9ca-7f60-44f5-be3f-67a1187bacef",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:36.853+00:00"
+    },
+    {
+      "convHash": "d432111e26bf98469b42fd27460b01d2",
+      "canonicalLeadId": "de862329-492a-4011-b767-5237aa1b830d",
+      "surplusLeadId": "7ec73041-44dd-469e-aa2d-4c56214ff287",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:36.874+00:00"
+    },
+    {
+      "convHash": "d432111e26bf98469b42fd27460b01d2",
+      "canonicalLeadId": "de862329-492a-4011-b767-5237aa1b830d",
+      "surplusLeadId": "b1903457-f8dd-44e6-8f31-0395ce720afd",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:36.897+00:00"
+    },
+    {
+      "convHash": "d432111e26bf98469b42fd27460b01d2",
+      "canonicalLeadId": "de862329-492a-4011-b767-5237aa1b830d",
+      "surplusLeadId": "49b9139f-7570-46b1-85b9-299874fdf298",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:36.919+00:00"
+    },
+    {
+      "convHash": "d432111e26bf98469b42fd27460b01d2",
+      "canonicalLeadId": "de862329-492a-4011-b767-5237aa1b830d",
+      "surplusLeadId": "70864b08-e6bc-4a58-9346-29da569619a6",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:36.943+00:00"
+    },
+    {
+      "convHash": "d432111e26bf98469b42fd27460b01d2",
+      "canonicalLeadId": "de862329-492a-4011-b767-5237aa1b830d",
+      "surplusLeadId": "72922c21-f7fd-4fb7-92d3-91cf8a0fc879",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:36.965+00:00"
+    },
+    {
+      "convHash": "d432111e26bf98469b42fd27460b01d2",
+      "canonicalLeadId": "de862329-492a-4011-b767-5237aa1b830d",
+      "surplusLeadId": "2e6887ae-9274-45fe-ada9-25a4ecc506e3",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:36.997+00:00"
+    },
+    {
+      "convHash": "d432111e26bf98469b42fd27460b01d2",
+      "canonicalLeadId": "de862329-492a-4011-b767-5237aa1b830d",
+      "surplusLeadId": "fc1c09c5-7081-4b22-883d-dd4e1cc0edd9",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:37.021+00:00"
+    },
+    {
+      "convHash": "d432111e26bf98469b42fd27460b01d2",
+      "canonicalLeadId": "de862329-492a-4011-b767-5237aa1b830d",
+      "surplusLeadId": "20e3f49e-2a2f-47ab-97a0-e4516d1a0668",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:37.042+00:00"
+    },
+    {
+      "convHash": "d432111e26bf98469b42fd27460b01d2",
+      "canonicalLeadId": "de862329-492a-4011-b767-5237aa1b830d",
+      "surplusLeadId": "97be2da9-30aa-468d-bced-abc484f80cc4",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:37.065+00:00"
+    },
+    {
+      "convHash": "d432111e26bf98469b42fd27460b01d2",
+      "canonicalLeadId": "de862329-492a-4011-b767-5237aa1b830d",
+      "surplusLeadId": "203d681c-88da-4592-9a9e-766088600840",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:37.088+00:00"
+    },
+    {
+      "convHash": "d432111e26bf98469b42fd27460b01d2",
+      "canonicalLeadId": "de862329-492a-4011-b767-5237aa1b830d",
+      "surplusLeadId": "9b7f628c-9aa6-41e1-a9f3-b98ceeee4bf8",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:37.112+00:00"
+    },
+    {
+      "convHash": "d432111e26bf98469b42fd27460b01d2",
+      "canonicalLeadId": "de862329-492a-4011-b767-5237aa1b830d",
+      "surplusLeadId": "22ca03c5-fef8-4c77-a6dd-1921e4a99394",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:37.137+00:00"
+    },
+    {
+      "convHash": "d432111e26bf98469b42fd27460b01d2",
+      "canonicalLeadId": "de862329-492a-4011-b767-5237aa1b830d",
+      "surplusLeadId": "42eb93d2-a964-4490-8c65-594b6bf1d3d7",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:37.161+00:00"
+    },
+    {
+      "convHash": "d432111e26bf98469b42fd27460b01d2",
+      "canonicalLeadId": "de862329-492a-4011-b767-5237aa1b830d",
+      "surplusLeadId": "505947d1-4626-45ee-8d91-c1141e74463b",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:37.186+00:00"
+    },
+    {
+      "convHash": "d432111e26bf98469b42fd27460b01d2",
+      "canonicalLeadId": "de862329-492a-4011-b767-5237aa1b830d",
+      "surplusLeadId": "999fffed-0922-4838-836f-82d573036012",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:37.211+00:00"
+    },
+    {
+      "convHash": "d432111e26bf98469b42fd27460b01d2",
+      "canonicalLeadId": "de862329-492a-4011-b767-5237aa1b830d",
+      "surplusLeadId": "1e752af1-2b1b-4453-8d66-5b745a219441",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:37.24+00:00"
+    },
+    {
+      "convHash": "d432111e26bf98469b42fd27460b01d2",
+      "canonicalLeadId": "de862329-492a-4011-b767-5237aa1b830d",
+      "surplusLeadId": "5f89fbd4-b9d3-4a04-bd53-fbeab3e2e28d",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:37.265+00:00"
+    },
+    {
+      "convHash": "d8bd3bd1b7dde7eabe60e118f04e49f0",
+      "canonicalLeadId": "4c6bf8fb-f0c2-461c-8267-0d0a7c519840",
+      "surplusLeadId": "ad73ce25-09f3-41f1-87ae-88d100b48158",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:08:02.102+00:00"
+    },
+    {
+      "convHash": "d8bd3bd1b7dde7eabe60e118f04e49f0",
+      "canonicalLeadId": "4c6bf8fb-f0c2-461c-8267-0d0a7c519840",
+      "surplusLeadId": "0771c7af-80a6-493c-bc4d-c973cb60cbf6",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:08:02.132+00:00"
+    },
+    {
+      "convHash": "d8bd3bd1b7dde7eabe60e118f04e49f0",
+      "canonicalLeadId": "4c6bf8fb-f0c2-461c-8267-0d0a7c519840",
+      "surplusLeadId": "e24e311c-b4e7-4365-835e-20efd000d906",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:08:02.167+00:00"
+    },
+    {
+      "convHash": "d8bd3bd1b7dde7eabe60e118f04e49f0",
+      "canonicalLeadId": "4c6bf8fb-f0c2-461c-8267-0d0a7c519840",
+      "surplusLeadId": "9001c2e0-3c5b-43ba-a8b9-8a895d88f457",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:08:02.204+00:00"
+    },
+    {
+      "convHash": "d8bd3bd1b7dde7eabe60e118f04e49f0",
+      "canonicalLeadId": "4c6bf8fb-f0c2-461c-8267-0d0a7c519840",
+      "surplusLeadId": "efeda73a-35b8-4275-b4e1-f8a24b5a55f7",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:08:02.257+00:00"
+    },
+    {
+      "convHash": "d8bd3bd1b7dde7eabe60e118f04e49f0",
+      "canonicalLeadId": "4c6bf8fb-f0c2-461c-8267-0d0a7c519840",
+      "surplusLeadId": "9f3c60b5-206d-47af-9d50-23377954cb08",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:08:02.308+00:00"
+    },
+    {
+      "convHash": "d8bd3bd1b7dde7eabe60e118f04e49f0",
+      "canonicalLeadId": "4c6bf8fb-f0c2-461c-8267-0d0a7c519840",
+      "surplusLeadId": "a266dc42-e87f-4f55-939c-d5308648d7ae",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:08:02.357+00:00"
+    },
+    {
+      "convHash": "d8bd3bd1b7dde7eabe60e118f04e49f0",
+      "canonicalLeadId": "4c6bf8fb-f0c2-461c-8267-0d0a7c519840",
+      "surplusLeadId": "518581f9-ff0f-4adb-a44d-666f7fe72456",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:08:02.415+00:00"
+    },
+    {
+      "convHash": "d8bd3bd1b7dde7eabe60e118f04e49f0",
+      "canonicalLeadId": "4c6bf8fb-f0c2-461c-8267-0d0a7c519840",
+      "surplusLeadId": "3e672199-a3f2-48d7-9114-bc1fe8f308d8",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:08:02.455+00:00"
+    },
+    {
+      "convHash": "d8bd3bd1b7dde7eabe60e118f04e49f0",
+      "canonicalLeadId": "4c6bf8fb-f0c2-461c-8267-0d0a7c519840",
+      "surplusLeadId": "d4d80459-6765-4451-9c98-5530e2b54c2b",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:08:02.485+00:00"
+    },
+    {
+      "convHash": "d8bd3bd1b7dde7eabe60e118f04e49f0",
+      "canonicalLeadId": "4c6bf8fb-f0c2-461c-8267-0d0a7c519840",
+      "surplusLeadId": "1e5fa69f-331d-4ce6-a62f-6ea52147d202",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:08:02.515+00:00"
+    },
+    {
+      "convHash": "d8bd3bd1b7dde7eabe60e118f04e49f0",
+      "canonicalLeadId": "4c6bf8fb-f0c2-461c-8267-0d0a7c519840",
+      "surplusLeadId": "ac57b880-7b7c-4318-bb7b-a2fb10ecfa72",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:08:02.547+00:00"
+    },
+    {
+      "convHash": "d8bd3bd1b7dde7eabe60e118f04e49f0",
+      "canonicalLeadId": "4c6bf8fb-f0c2-461c-8267-0d0a7c519840",
+      "surplusLeadId": "5c5bbb9d-fb7b-4b42-9fbf-189fb4389761",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:08:02.575+00:00"
+    },
+    {
+      "convHash": "d8bd3bd1b7dde7eabe60e118f04e49f0",
+      "canonicalLeadId": "4c6bf8fb-f0c2-461c-8267-0d0a7c519840",
+      "surplusLeadId": "c93b1fa8-bad9-4a84-a146-aee56e3a8875",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:08:02.601+00:00"
+    },
+    {
+      "convHash": "d8bd3bd1b7dde7eabe60e118f04e49f0",
+      "canonicalLeadId": "4c6bf8fb-f0c2-461c-8267-0d0a7c519840",
+      "surplusLeadId": "0f6a174b-95a2-4f24-807a-4aee5c6ba17c",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:08:02.625+00:00"
+    },
+    {
+      "convHash": "de7fd7c01c69bcd0f56e6a4f30972abc",
+      "canonicalLeadId": "0d36c49e-58bb-4daa-87fe-01ee50757b8e",
+      "surplusLeadId": "08646c40-88f0-4ddd-ace8-a3207dbcf041",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:43.454+00:00"
+    },
+    {
+      "convHash": "de7fd7c01c69bcd0f56e6a4f30972abc",
+      "canonicalLeadId": "0d36c49e-58bb-4daa-87fe-01ee50757b8e",
+      "surplusLeadId": "a662d3a8-47f0-42e2-b076-51cb79574535",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:43.475+00:00"
+    },
+    {
+      "convHash": "de7fd7c01c69bcd0f56e6a4f30972abc",
+      "canonicalLeadId": "0d36c49e-58bb-4daa-87fe-01ee50757b8e",
+      "surplusLeadId": "83d60149-fb19-4176-878c-428699cf824e",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:43.498+00:00"
+    },
+    {
+      "convHash": "de7fd7c01c69bcd0f56e6a4f30972abc",
+      "canonicalLeadId": "0d36c49e-58bb-4daa-87fe-01ee50757b8e",
+      "surplusLeadId": "8adc1056-5847-4603-8f83-a33915a65d73",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:43.521+00:00"
+    },
+    {
+      "convHash": "de7fd7c01c69bcd0f56e6a4f30972abc",
+      "canonicalLeadId": "0d36c49e-58bb-4daa-87fe-01ee50757b8e",
+      "surplusLeadId": "6e5540d2-ccbd-422a-9751-a1d9caa00c7b",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:43.552+00:00"
+    },
+    {
+      "convHash": "de7fd7c01c69bcd0f56e6a4f30972abc",
+      "canonicalLeadId": "0d36c49e-58bb-4daa-87fe-01ee50757b8e",
+      "surplusLeadId": "816e2fe0-eb09-4f0e-bc1c-dc59bf4253c7",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:43.574+00:00"
+    },
+    {
+      "convHash": "de7fd7c01c69bcd0f56e6a4f30972abc",
+      "canonicalLeadId": "0d36c49e-58bb-4daa-87fe-01ee50757b8e",
+      "surplusLeadId": "955522e5-a68a-46fe-b4d7-4ae74b0c8f20",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:43.597+00:00"
+    },
+    {
+      "convHash": "de7fd7c01c69bcd0f56e6a4f30972abc",
+      "canonicalLeadId": "0d36c49e-58bb-4daa-87fe-01ee50757b8e",
+      "surplusLeadId": "d8ef2e4d-b6c5-49a4-a205-fa1939ad6a1a",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:43.619+00:00"
+    },
+    {
+      "convHash": "de7fd7c01c69bcd0f56e6a4f30972abc",
+      "canonicalLeadId": "0d36c49e-58bb-4daa-87fe-01ee50757b8e",
+      "surplusLeadId": "246c1a22-fd33-4848-b60f-df3d44da0f1f",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:43.64+00:00"
+    },
+    {
+      "convHash": "de7fd7c01c69bcd0f56e6a4f30972abc",
+      "canonicalLeadId": "0d36c49e-58bb-4daa-87fe-01ee50757b8e",
+      "surplusLeadId": "f37a1f0a-6700-4daf-be5c-b78b0fc45af3",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:43.663+00:00"
+    },
+    {
+      "convHash": "de7fd7c01c69bcd0f56e6a4f30972abc",
+      "canonicalLeadId": "0d36c49e-58bb-4daa-87fe-01ee50757b8e",
+      "surplusLeadId": "2aa7730f-1937-436d-a29b-4d4ac508c537",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:43.684+00:00"
+    },
+    {
+      "convHash": "e3ae72acd4b69a2274ea670623b063fb",
+      "canonicalLeadId": "9bdd1f16-6e5a-4486-bb24-a71f722a5957",
+      "surplusLeadId": "0b04c4e6-61a0-49b9-96ec-af6332cd5bf6",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:40.575+00:00"
+    },
+    {
+      "convHash": "e3ae72acd4b69a2274ea670623b063fb",
+      "canonicalLeadId": "9bdd1f16-6e5a-4486-bb24-a71f722a5957",
+      "surplusLeadId": "61caaec0-8ba8-4c97-8842-dc696c4b49b1",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:40.628+00:00"
+    },
+    {
+      "convHash": "e3ae72acd4b69a2274ea670623b063fb",
+      "canonicalLeadId": "9bdd1f16-6e5a-4486-bb24-a71f722a5957",
+      "surplusLeadId": "ab27774b-8692-4cd8-a75d-cf1437f7df77",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:40.662+00:00"
+    },
+    {
+      "convHash": "e3ae72acd4b69a2274ea670623b063fb",
+      "canonicalLeadId": "9bdd1f16-6e5a-4486-bb24-a71f722a5957",
+      "surplusLeadId": "1cfb32da-9c04-4703-9365-883e1c0d988e",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:40.698+00:00"
+    },
+    {
+      "convHash": "e3ae72acd4b69a2274ea670623b063fb",
+      "canonicalLeadId": "9bdd1f16-6e5a-4486-bb24-a71f722a5957",
+      "surplusLeadId": "36eab9ec-c6cf-48fa-b846-78e0775846ea",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:40.752+00:00"
+    },
+    {
+      "convHash": "e3ae72acd4b69a2274ea670623b063fb",
+      "canonicalLeadId": "9bdd1f16-6e5a-4486-bb24-a71f722a5957",
+      "surplusLeadId": "2b238c44-40c4-405f-805a-28c0b31fdf9c",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:40.826+00:00"
+    },
+    {
+      "convHash": "e3ae72acd4b69a2274ea670623b063fb",
+      "canonicalLeadId": "9bdd1f16-6e5a-4486-bb24-a71f722a5957",
+      "surplusLeadId": "a7ba8b0f-824d-43b2-a09c-36b0a55185f3",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:40.869+00:00"
+    },
+    {
+      "convHash": "e3ae72acd4b69a2274ea670623b063fb",
+      "canonicalLeadId": "9bdd1f16-6e5a-4486-bb24-a71f722a5957",
+      "surplusLeadId": "794ed18c-0cdf-4230-a1be-481adc6a90ce",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:40.912+00:00"
+    },
+    {
+      "convHash": "e3ae72acd4b69a2274ea670623b063fb",
+      "canonicalLeadId": "9bdd1f16-6e5a-4486-bb24-a71f722a5957",
+      "surplusLeadId": "181f8a86-d6d4-4690-9c1b-989a84c445a7",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:40.959+00:00"
+    },
+    {
+      "convHash": "e3ae72acd4b69a2274ea670623b063fb",
+      "canonicalLeadId": "9bdd1f16-6e5a-4486-bb24-a71f722a5957",
+      "surplusLeadId": "0ce0dc4a-0d1c-4f35-9810-4a7fedcbcfb7",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:40.994+00:00"
+    },
+    {
+      "convHash": "e3ae72acd4b69a2274ea670623b063fb",
+      "canonicalLeadId": "9bdd1f16-6e5a-4486-bb24-a71f722a5957",
+      "surplusLeadId": "4b9eccd5-aac4-48b2-a3e9-ff8ff5622bf3",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:41.04+00:00"
+    },
+    {
+      "convHash": "e3ae72acd4b69a2274ea670623b063fb",
+      "canonicalLeadId": "9bdd1f16-6e5a-4486-bb24-a71f722a5957",
+      "surplusLeadId": "77dd5ef6-7840-471c-a75a-ac1241b7b08b",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:41.064+00:00"
+    },
+    {
+      "convHash": "e3ae72acd4b69a2274ea670623b063fb",
+      "canonicalLeadId": "9bdd1f16-6e5a-4486-bb24-a71f722a5957",
+      "surplusLeadId": "d0b924c4-867f-4880-9e3b-95de5752d285",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:41.093+00:00"
+    },
+    {
+      "convHash": "e3ae72acd4b69a2274ea670623b063fb",
+      "canonicalLeadId": "9bdd1f16-6e5a-4486-bb24-a71f722a5957",
+      "surplusLeadId": "d20e8933-fcf1-4cbe-9e66-88db14847926",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:41.123+00:00"
+    },
+    {
+      "convHash": "e3ae72acd4b69a2274ea670623b063fb",
+      "canonicalLeadId": "9bdd1f16-6e5a-4486-bb24-a71f722a5957",
+      "surplusLeadId": "c014891d-8061-45ab-989a-608bc99e7e9e",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:41.147+00:00"
+    },
+    {
+      "convHash": "e3ae72acd4b69a2274ea670623b063fb",
+      "canonicalLeadId": "9bdd1f16-6e5a-4486-bb24-a71f722a5957",
+      "surplusLeadId": "2d2e5d61-39dc-4310-bf63-18a0189b2fdc",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:41.169+00:00"
+    },
+    {
+      "convHash": "e3ae72acd4b69a2274ea670623b063fb",
+      "canonicalLeadId": "9bdd1f16-6e5a-4486-bb24-a71f722a5957",
+      "surplusLeadId": "664a52be-4477-4b36-9ffe-a27510b9bc9b",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:41.198+00:00"
+    },
+    {
+      "convHash": "e3ae72acd4b69a2274ea670623b063fb",
+      "canonicalLeadId": "9bdd1f16-6e5a-4486-bb24-a71f722a5957",
+      "surplusLeadId": "43a2d2ca-d680-4cc5-ac04-c903db7580e8",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:41.227+00:00"
+    },
+    {
+      "convHash": "e3ae72acd4b69a2274ea670623b063fb",
+      "canonicalLeadId": "9bdd1f16-6e5a-4486-bb24-a71f722a5957",
+      "surplusLeadId": "776f4ffe-b6de-44b2-90bd-3bed1c78d33a",
+      "leadStatus": "New",
+      "createdAt": "2026-12-16T07:31:41.249+00:00"
+    }
+  ]
+}

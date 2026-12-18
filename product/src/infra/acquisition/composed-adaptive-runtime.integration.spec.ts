@@ -198,7 +198,9 @@ suite('AG-01/AG-02/AG-03/AG-05/AG-06/AG-07 Composed NestJS + PG16 Vertical Slice
       expect(dispatched.statusCode).toBe(201);
       expect(dispatched.json().proposal.status).toBe('completed');
       expect(dispatched.json().job.status).toBe('completed');
-      expect(dispatched.json().reconciled.resolvedFields.partitionRepaired).toBe(true);
+      expect(dispatched.json().syntheticControlPlaneOnly).toBe(true);
+      expect(dispatched.json().operationalCoverageMutated).toBe(false);
+      expect(dispatched.json().reconciled.resolvedFields.syntheticControlPlaneOnly).toBe(true);
     } finally {
       await app2.close();
     }
@@ -397,8 +399,35 @@ suite('AG-01/AG-02/AG-03/AG-05/AG-06/AG-07 Composed NestJS + PG16 Vertical Slice
       expect(page.items[1]!.messages[0]!.messageId).toBe('m-151');
       expect(page.items[1]!.messages.at(-1)!.messageId).toBe('m-250');
       expect(page.items[1]!.messageHistoryTruncated).toBe(true);
+      // P03 ID02: Unassigned leadless support conversations FAIL CLOSED for unassigned sales & viewer,
+      // while explicitly assigned sales staff CAN access their assigned leadless conversation!
+      const unassignedSalesPage = await sourceStore.conversationPage(wsId, 'sales-staff-1', { actorRole: 'sales', connectionId: conn.id });
+      expect(unassignedSalesPage.items.map((c) => c.conversationId)).not.toContain('conv-support-250');
+      await sourceStore.intake(adminCtx, conn.id, {
+        schemaVersion: 1,
+        receiptId: `rcpt-assigned-support-${randomUUID()}`,
+        provider: 'pancake',
+        route: 'pancake-synthetic',
+        accountId: 'pg-hist-250',
+        sourceAuthority: 'synthetic_fixture',
+        displayName: 'Assigned Support User',
+        lifecycle: 'upsert-observed',
+        occurredAt: '2026-12-18T11:00:00.000Z',
+        observedAt: '2026-12-18T11:00:01.000Z',
+        completeness: 'UNKNOWN',
+        verification: 'UNVERIFIED',
+        synthetic: true,
+        native: { system: 'pancake', pageId: 'pg-hist-250', conversationId: 'conv-support-assigned-1', messageId: 'm-assign-1', eventId: null, revision: null },
+        rawPayload: { utterance: 'Hỗ trợ tài khoản', speaker: 'customer', original: { commercialIntakePolicy: 'strict', interactionCategory: 'customer_service', assigneeUserId: 'sales-assigned-1' } },
+      });
+      const assignedSalesPage = await sourceStore.conversationPage(wsId, 'sales-assigned-1', { actorRole: 'sales', connectionId: conn.id });
+      expect(assignedSalesPage.items.map((c) => c.conversationId)).toEqual(['conv-support-assigned-1']);
+      const otherSalesPage = await sourceStore.conversationPage(wsId, 'sales-other-2', { actorRole: 'sales', connectionId: conn.id });
+      expect(otherSalesPage.items.length).toBe(0);
+      const viewerPage = await sourceStore.conversationPage(wsId, 'viewer-staff-1', { actorRole: 'viewer', connectionId: conn.id });
+      expect(viewerPage.items.length).toBe(0);
     } finally {
       await app.close();
     }
-  });
+  }, 20_000);
 });

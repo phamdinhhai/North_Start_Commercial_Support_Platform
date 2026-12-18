@@ -100,7 +100,9 @@ const requiredSuites = [
   'src/infra/acquisition/pg-adaptive-acquisition.integration.spec.ts',
   'src/infra/acquisition/pg-adaptive-governance.integration.spec.ts',
   'src/infra/acquisition/composed-adaptive-runtime.integration.spec.ts',
+  'src/infra/acquisition/adaptive-connector-dispatch.integration.spec.ts',
   'src/infra/media/pg-media-and-lead-forms.integration.spec.ts',
+  'src/infra/media/media-rbac-and-transport.integration.spec.ts',
   'src/infra/source-continuity/od03-rehearsal.integration.spec.ts',
 ];
 

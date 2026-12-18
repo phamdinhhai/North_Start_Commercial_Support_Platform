@@ -1,7 +1,24 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { lookup as dnsLookupDefault } from 'node:dns/promises';
 import type { AuthContext, AuthRole } from '../../ports/auth';
 import type { PostgresService } from '../postgres/postgres.service';
+import {
+  createPinnedIpMediaFetcher,
+  fetchMediaWithRedirectGuard,
+  isPrivateOrReservedIp,
+  MediaTransportError,
+  validateSsrfSafeMediaUrl,
+  type MediaDnsLookup,
+  type SafeMediaFetcher,
+} from './pinned-ip-media-fetcher';
+
+export {
+  createPinnedIpMediaFetcher,
+  fetchMediaWithRedirectGuard,
+  isPrivateOrReservedIp,
+  validateSsrfSafeMediaUrl,
+  type MediaDnsLookup,
+  type SafeMediaFetcher,
+};
 
 export type PgMediaDomain = 'avatar' | 'conversation_attachment' | 'ad_creative' | 'knowledge_asset';
 export type PgMediaStorageMode = 'reference_only' | 'temporary_cache' | 'durable_storage';
@@ -42,12 +59,6 @@ const ALLOWED_MIME_TYPES: ReadonlySet<string> = new Set([
   'video/mp4', 'video/webm', 'audio/mpeg', 'audio/ogg', 'audio/wav',
   'application/pdf', 'text/plain', 'text/csv',
 ]);
-const ALLOWED_HOST_SUFFIXES = [
-  '.pages.fm', 'pages.fm', '.pancake.vn', '.fbcdn.net', '.fbsbx.com',
-  '.cdninstagram.com', '.tiktokcdn.com', '.tiktokcdn-us.com', '.tiktokv.com', '.byteoversea.com',
-];
-const PRIVATE_IP_RE =
-  /^(?:localhost|.*\.localhost|127\.\d+\.\d+\.\d+|10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|169\.254\.\d+\.\d+|172\.(?:1[6-9]|2\d|3[01])\.\d+\.\d+|0\.0\.0\.0|\[::1\]|::1|\[fe80:.*\]|fc[0-9a-f]{2}:|fd[0-9a-f]{2}:|metadata\.google\.internal)$/i;
 
 /** Magic-byte MIME verification against actual binary content (prevents Content-Type spoofing). */
 export function detectMimeTypeFromBytes(bytes: Uint8Array): string | null {
@@ -80,130 +91,6 @@ export function redactUrl(raw: string | null): string | null {
   }
 }
 
-export function validateSsrfSafeMediaUrl(
-  rawUrl: string,
-  options: { readonly allowLoopbackForSynthetic?: boolean; readonly resolvedIp?: string | null } = {},
-): string {
-  let parsed: URL;
-  try { parsed = new URL(rawUrl.trim()); } catch { throw new PgMediaAssetError('URL_MALFORMED', 400); }
-  if (parsed.username || parsed.password) throw new PgMediaAssetError('URL_CREDENTIALS_FORBIDDEN', 400);
-  const host = parsed.hostname.toLowerCase();
-
-  if (options.allowLoopbackForSynthetic && parsed.protocol === 'http:' && host === '127.0.0.1') {
-    return parsed.toString();
-  }
-  if (parsed.protocol !== 'https:') throw new PgMediaAssetError('PROTOCOL_NOT_HTTPS', 400);
-  if (parsed.port && parsed.port !== '443') throw new PgMediaAssetError('NON_STANDARD_PORT_FORBIDDEN', 400);
-  if (PRIVATE_IP_RE.test(host)) throw new PgMediaAssetError('SSRF_PRIVATE_HOST_BLOCKED', 400);
-  if (options.resolvedIp && PRIVATE_IP_RE.test(options.resolvedIp.trim())) {
-    throw new PgMediaAssetError('SSRF_DNS_REBIND_PRIVATE_IP_BLOCKED', 400);
-  }
-  const allowed = ALLOWED_HOST_SUFFIXES.some((s) => (s.startsWith('.') ? host.endsWith(s) : host === s));
-  if (!allowed) throw new PgMediaAssetError('UNTRUSTED_MEDIA_HOST', 400);
-  return parsed.toString();
-}
-
-export type SafeMediaFetcher = (
-  url: string,
-  init: { readonly redirect: 'manual'; readonly signal?: AbortSignal },
-) => Promise<{
-  readonly status: number;
-  readonly headers: { readonly get: (name: string) => string | null };
-  readonly body?: { readonly getReader: () => { readonly read: () => Promise<{ readonly done: boolean; readonly value?: Uint8Array }>; readonly cancel: () => Promise<void> } } | null;
-  readonly arrayBuffer?: () => Promise<ArrayBuffer>;
-}>;
-
-export type MediaDnsLookup = (hostname: string) => Promise<readonly { readonly address: string }[]>;
-
-/**
- * AG-05 Production-Hardened Redirect-Aware, DNS/IP-Checked, Streaming Byte-Bounded Media Fetcher.
- * Validates host & resolved IPs on EVERY redirect hop, enforces AbortController timeout,
- * and aborts incrementally BEFORE buffering full response in RAM if maxBytes or job budget is exceeded!
- */
-export async function fetchMediaWithRedirectGuard(
-  initialUrl: string,
-  fetcher: SafeMediaFetcher,
-  options: {
-    readonly maxBytes: number;
-    readonly maxRedirects?: number;
-    readonly timeoutMs?: number;
-    readonly allowLoopbackForSynthetic?: boolean;
-    readonly dnsLookup?: MediaDnsLookup;
-    readonly jobBudget?: { remainingBytes: number };
-  },
-): Promise<{ readonly bytes: Buffer; readonly declaredMime: string | null; readonly finalUrl: string }> {
-  const resolveHost = async (raw: string): Promise<string> => {
-    const validated = validateSsrfSafeMediaUrl(raw, { allowLoopbackForSynthetic: options.allowLoopbackForSynthetic });
-    const parsed = new URL(validated);
-    if (!(options.allowLoopbackForSynthetic && parsed.protocol === 'http:' && parsed.hostname === '127.0.0.1')) {
-      const lookupFn: MediaDnsLookup = options.dnsLookup ?? ((h) => dnsLookupDefault(h, { all: true }));
-      const records = await lookupFn(parsed.hostname).catch(() => {
-        throw new PgMediaAssetError('SSRF_DNS_RESOLUTION_FAILED', 400);
-      });
-      if (!records.length) throw new PgMediaAssetError('SSRF_DNS_RESOLUTION_FAILED', 400);
-      for (const rec of records) {
-        validateSsrfSafeMediaUrl(validated, { resolvedIp: rec.address });
-      }
-    }
-    return validated;
-  };
-
-  let currentUrl = await resolveHost(initialUrl);
-  const maxRedirects = options.maxRedirects ?? 3;
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), Math.max(500, options.timeoutMs ?? 15_000));
-
-  try {
-    for (let hop = 0; hop <= maxRedirects; hop += 1) {
-      const res = await fetcher(currentUrl, { redirect: 'manual', signal: controller.signal });
-      if (res.status >= 300 && res.status < 400) {
-        const loc = res.headers.get('location');
-        if (!loc || hop === maxRedirects) throw new PgMediaAssetError('SSRF_REDIRECT_BLOCKED', 400);
-        currentUrl = await resolveHost(new URL(loc, currentUrl).toString());
-        continue;
-      }
-      if (res.status < 200 || res.status >= 300) {
-        throw new PgMediaAssetError(res.status === 404 || res.status === 410 ? 'UPSTREAM_MEDIA_EXPIRED' : 'UPSTREAM_MEDIA_ERROR', 502);
-      }
-      const contentLength = Number(res.headers.get('content-length') ?? 'NaN');
-      const effectiveCap = options.jobBudget ? Math.min(options.maxBytes, options.jobBudget.remainingBytes) : options.maxBytes;
-      if (Number.isFinite(contentLength) && contentLength > effectiveCap) {
-        throw new PgMediaAssetError('MEDIA_SIZE_EXCEEDED', 413);
-      }
-
-      let buf: Buffer;
-      if (res.body && typeof res.body.getReader === 'function') {
-        const reader = res.body.getReader();
-        const chunks: Buffer[] = [];
-        let total = 0;
-        for (;;) {
-          const { done, value } = await reader.read();
-          if (done) break;
-          if (!value) continue;
-          total += value.byteLength;
-          if (total > effectiveCap) {
-            await reader.cancel().catch(() => undefined);
-            throw new PgMediaAssetError('MEDIA_SIZE_EXCEEDED', 413);
-          }
-          chunks.push(Buffer.from(value));
-        }
-        buf = Buffer.concat(chunks, total);
-      } else if (res.arrayBuffer) {
-        buf = Buffer.from(await res.arrayBuffer());
-        if (buf.byteLength > effectiveCap) throw new PgMediaAssetError('MEDIA_SIZE_EXCEEDED', 413);
-      } else {
-        throw new PgMediaAssetError('UPSTREAM_MEDIA_ERROR', 502);
-      }
-      if (options.jobBudget) options.jobBudget.remainingBytes = Math.max(0, options.jobBudget.remainingBytes - buf.byteLength);
-      const declaredMime = res.headers.get('content-type')?.split(';')[0]?.trim().toLowerCase() ?? null;
-      return { bytes: buf, declaredMime, finalUrl: currentUrl };
-    }
-    throw new PgMediaAssetError('SSRF_REDIRECT_BLOCKED', 400);
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
 interface MediaRow {
   asset_id: string; workspace_id: string; domain: PgMediaDomain; storage_mode: PgMediaStorageMode;
   state: PgMediaState; provider: string; source_object_ref: string; source_url: string | null;
@@ -233,10 +120,17 @@ function requireActor(actor: AuthContext | null): AuthContext {
   return actor;
 }
 
+function rethrowTransport(err: unknown): never {
+  if (err instanceof PgMediaAssetError) throw err;
+  if (err instanceof MediaTransportError) throw new PgMediaAssetError(err.code, err.status, err.message);
+  throw err;
+}
+
 /**
- * §9 Persistent PostgreSQL Media Asset Store.
- * Supports durable records, magic-byte MIME validation, DNS/IP & redirect-aware SSRF controls,
- * authorized byte streaming, thumbnails, expired URL refresh, revocation, and retention expiry.
+ * Persistent PostgreSQL Media Asset Store (B.4).
+ * Enforces pinned-IP DNS-rebind-safe upstream retrieval, magic-byte MIME verification,
+ * server-side canonical Lead/WorkItem/Leadless-Conversation RBAC, upstream URL refresh,
+ * permanent revocation, and proactive TTL cleanup.
  */
 export class PgMediaAssetStore {
   constructor(
@@ -244,6 +138,21 @@ export class PgMediaAssetStore {
     private readonly now: () => Date = () => new Date(),
     private readonly maxBytes = 10 * 1024 * 1024,
   ) {}
+
+  private validateBytesAndMime(bytes: Buffer | null, declaredMime: string | null): { effectiveMime: string | null; detectedMime: string | null } {
+    if (bytes && bytes.byteLength > this.maxBytes) throw new PgMediaAssetError('MEDIA_SIZE_EXCEEDED', 413);
+    const detectedMime = bytes ? detectMimeTypeFromBytes(bytes) : null;
+    if (detectedMime && !ALLOWED_MIME_TYPES.has(detectedMime)) {
+      throw new PgMediaAssetError('MIME_MAGIC_BYTES_FORBIDDEN', 415, `Detected unsafe content type: ${detectedMime}`);
+    }
+    if (declaredMime && !ALLOWED_MIME_TYPES.has(declaredMime)) {
+      throw new PgMediaAssetError('UNSUPPORTED_MIME_TYPE', 415, `Unsupported MIME: ${declaredMime}`);
+    }
+    if (declaredMime && detectedMime && declaredMime !== detectedMime) {
+      throw new PgMediaAssetError('MIME_MAGIC_BYTES_MISMATCH', 415, `Declared ${declaredMime} != actual ${detectedMime}`);
+    }
+    return { effectiveMime: detectedMime ?? declaredMime, detectedMime };
+  }
 
   async registerOrFetch(
     actor: AuthContext | null,
@@ -258,6 +167,7 @@ export class PgMediaAssetStore {
       readonly fetcher?: SafeMediaFetcher;
       readonly dnsLookup?: MediaDnsLookup;
       readonly allowLoopbackForSynthetic?: boolean;
+      readonly jobBudget?: { remainingBytes: number; remainingRequests?: number };
       readonly ttlSeconds?: number;
       readonly ownerLeadId?: string | null;
       readonly thumbnailAssetId?: string | null;
@@ -269,34 +179,25 @@ export class PgMediaAssetStore {
     let declaredMime = input.mimeType?.trim().toLowerCase() ?? null;
 
     if (input.sourceUrl) {
-      normalizedUrl = validateSsrfSafeMediaUrl(input.sourceUrl, { allowLoopbackForSynthetic: input.allowLoopbackForSynthetic });
-      if (!bytes && input.storageMode !== 'reference_only' && input.fetcher) {
-        const fetched = await fetchMediaWithRedirectGuard(normalizedUrl, input.fetcher, {
-          maxBytes: this.maxBytes,
-          allowLoopbackForSynthetic: input.allowLoopbackForSynthetic,
-          dnsLookup: input.dnsLookup,
-        });
-        bytes = fetched.bytes;
-        declaredMime = declaredMime ?? fetched.declaredMime;
+      try {
+        normalizedUrl = validateSsrfSafeMediaUrl(input.sourceUrl, { allowLoopbackForSynthetic: input.allowLoopbackForSynthetic });
+        if (!bytes && input.storageMode !== 'reference_only') {
+          const activeFetcher = input.fetcher ?? createPinnedIpMediaFetcher();
+          const fetched = await fetchMediaWithRedirectGuard(normalizedUrl, activeFetcher, {
+            maxBytes: this.maxBytes,
+            allowLoopbackForSynthetic: input.allowLoopbackForSynthetic,
+            dnsLookup: input.dnsLookup,
+            jobBudget: input.jobBudget,
+          });
+          bytes = fetched.bytes;
+          declaredMime = declaredMime ?? fetched.declaredMime;
+        }
+      } catch (err) {
+        rethrowTransport(err);
       }
     }
 
-    if (bytes && bytes.byteLength > this.maxBytes) {
-      throw new PgMediaAssetError('MEDIA_SIZE_EXCEEDED', 413);
-    }
-
-    const detectedMime = bytes ? detectMimeTypeFromBytes(bytes) : null;
-    if (detectedMime && !ALLOWED_MIME_TYPES.has(detectedMime)) {
-      throw new PgMediaAssetError('MIME_MAGIC_BYTES_FORBIDDEN', 415, `Detected unsafe content type: ${detectedMime}`);
-    }
-    if (declaredMime && !ALLOWED_MIME_TYPES.has(declaredMime)) {
-      throw new PgMediaAssetError('UNSUPPORTED_MIME_TYPE', 415, `Unsupported MIME: ${declaredMime}`);
-    }
-    if (declaredMime && detectedMime && declaredMime !== detectedMime) {
-      throw new PgMediaAssetError('MIME_MAGIC_BYTES_MISMATCH', 415, `Declared ${declaredMime} != actual ${detectedMime}`);
-    }
-
-    const effectiveMime = detectedMime ?? declaredMime;
+    const { effectiveMime, detectedMime } = this.validateBytesAndMime(bytes, declaredMime);
     const sha256 = bytes ? createHash('sha256').update(bytes).digest('hex') : null;
     const state: PgMediaState =
       input.storageMode === 'reference_only'
@@ -326,6 +227,65 @@ export class PgMediaAssetStore {
     return mapMedia(row);
   }
 
+  /**
+   * Server-side canonical entity access resolution for non-admin/manager roles (B.4).
+   * - Lead-owned media: requires lead.owner_user_id = actor OR active pilot_work_item.actor = actor.
+   * - Workspace-shared assets (avatar / ad_creative / knowledge_asset) without owner_lead_id: allowed within workspace.
+   * - Leadless conversation_attachment: checks source_receipt in workspace; honors explicit assigneeUserId if set,
+   *   or permits workspace sales staff on unassigned leadless support conversations (viewer denied unless explicitly authorized).
+   */
+  private async hasCanonicalServerSideAccess(auth: AuthContext, row: MediaRow): Promise<boolean> {
+    if (row.owner_lead_id !== null) {
+      const leadCheck = await this.db.query<{ allowed: number }>(
+        `SELECT 1 AS allowed FROM lead l
+         WHERE l.workspace_id = $1 AND l.id::text = $2
+           AND (
+             l.owner_user_id = $3
+             OR EXISTS (
+               SELECT 1 FROM pilot_work_item w
+               WHERE w.workspace_id = $1 AND w.lead_id = l.id
+                 AND w.actor = $3 AND w.status NOT IN ('cancelled')
+             )
+           )
+         LIMIT 1`,
+        [auth.workspaceId, row.owner_lead_id, auth.userId],
+      );
+      return leadCheck.rows.length > 0;
+    }
+
+    if (row.domain === 'avatar' || row.domain === 'ad_creative' || row.domain === 'knowledge_asset') {
+      return auth.role === 'sales' || auth.role === 'viewer';
+    }
+
+    const receiptRes = await this.db.query<{ lead_id: string | null; assignee_user_id: string | null }>(
+      `SELECT r.lead_id,
+              COALESCE(
+                r.observation #>> '{assigneeUserId}',
+                e.raw_payload #>> '{original,assigneeUserId}'
+              ) AS assignee_user_id
+       FROM source_receipt r
+       LEFT JOIN commercial_envelope e ON e.id = r.envelope_id AND e.workspace_id = r.workspace_id
+       WHERE r.workspace_id = $1
+         AND (r.conversation_id = $2 OR r.message_id = $2 OR r.receipt_id = $2)
+       ORDER BY r.created_at DESC LIMIT 1`,
+      [auth.workspaceId, row.source_object_ref],
+    );
+    const matched = receiptRes.rows[0];
+    if (!matched) return false;
+    if (matched.lead_id) {
+      const linked = await this.db.query<{ allowed: number }>(
+        `SELECT 1 AS allowed FROM lead WHERE workspace_id=$1 AND id=$2::uuid AND owner_user_id=$3 LIMIT 1`,
+        [auth.workspaceId, matched.lead_id, auth.userId],
+      );
+      return linked.rows.length > 0;
+    }
+    if (matched.assignee_user_id) {
+      return auth.role === 'sales' && matched.assignee_user_id === auth.userId;
+    }
+    // P03 ID02: Unassigned leadless conversations fail closed for non-admin/manager staff!
+    return false;
+  }
+
   async streamAuthorized(
     actor: AuthContext | null,
     assetId: string,
@@ -339,9 +299,10 @@ export class PgMediaAssetStore {
     if (!row) throw new PgMediaAssetError('MEDIA_NOT_FOUND', 404);
     const isPrivileged = auth.role === 'admin' || auth.role === 'manager';
     if (!isPrivileged) {
-      const leadAllowed = row.owner_lead_id !== null && Boolean(options.authorizedLeadIds?.includes(row.owner_lead_id));
-      const sourceAllowed = row.owner_lead_id === null && Boolean(options.authorizedSourceRefs?.includes(row.source_object_ref));
-      if (!leadAllowed && !sourceAllowed) throw new PgMediaAssetError('FORBIDDEN', 403);
+      const explicitLead = row.owner_lead_id !== null && Boolean(options.authorizedLeadIds?.includes(row.owner_lead_id));
+      const explicitSource = row.owner_lead_id === null && Boolean(options.authorizedSourceRefs?.includes(row.source_object_ref));
+      const canonicalAllowed = explicitLead || explicitSource || (await this.hasCanonicalServerSideAccess(auth, row));
+      if (!canonicalAllowed) throw new PgMediaAssetError('FORBIDDEN', 403);
     }
     if (row.state === 'revoked') throw new PgMediaAssetError('MEDIA_REVOKED', 410);
     if (row.retention_expires_at && new Date(row.retention_expires_at).getTime() <= this.now().getTime()) {
@@ -357,10 +318,83 @@ export class PgMediaAssetStore {
     };
   }
 
+  /** Upstream-authorized URL refresh + pinned-IP re-fetch + magic-byte verification (B.4). */
+  async refreshFromUpstream(
+    actor: AuthContext | null,
+    assetId: string,
+    upstreamResolver: (existing: PgMediaAssetRecord) => Promise<string>,
+    options: {
+      readonly fetcher?: SafeMediaFetcher;
+      readonly dnsLookup?: MediaDnsLookup;
+      readonly allowLoopbackForSynthetic?: boolean;
+      readonly ttlSeconds?: number;
+      readonly jobBudget?: { remainingBytes: number; remainingRequests?: number };
+    } = {},
+  ): Promise<PgMediaAssetRecord> {
+    const auth = requireActor(actor);
+    if (auth.role !== 'admin' && auth.role !== 'manager') throw new PgMediaAssetError('FORBIDDEN', 403);
+    const existingRow = (await this.db.query<MediaRow>(
+      `SELECT * FROM media_asset_record WHERE workspace_id=$1 AND asset_id=$2`,
+      [auth.workspaceId, assetId],
+    )).rows[0];
+    if (!existingRow || existingRow.state === 'revoked') throw new PgMediaAssetError('MEDIA_NOT_FOUND_OR_REVOKED', 404);
+    const existing = mapMedia(existingRow);
+
+    const freshUrl = await upstreamResolver(existing);
+    let safeUrl: string;
+    let bytes: Buffer | null = null;
+    let declaredMime: string | null = existing.mimeType;
+    try {
+      safeUrl = validateSsrfSafeMediaUrl(freshUrl, { allowLoopbackForSynthetic: options.allowLoopbackForSynthetic });
+      if (existing.storageMode !== 'reference_only') {
+        const fetched = await fetchMediaWithRedirectGuard(safeUrl, options.fetcher ?? createPinnedIpMediaFetcher(), {
+          maxBytes: this.maxBytes,
+          allowLoopbackForSynthetic: options.allowLoopbackForSynthetic,
+          dnsLookup: options.dnsLookup,
+          jobBudget: options.jobBudget,
+        });
+        bytes = fetched.bytes;
+        declaredMime = fetched.declaredMime ?? declaredMime;
+        safeUrl = fetched.finalUrl;
+      }
+    } catch (err) {
+      rethrowTransport(err);
+    }
+
+    const { effectiveMime, detectedMime } = this.validateBytesAndMime(bytes, declaredMime);
+    const sha256 = bytes ? createHash('sha256').update(bytes).digest('hex') : existing.sha256;
+    const ts = this.now();
+    const retentionExpiresAt =
+      existing.storageMode === 'temporary_cache'
+        ? new Date(ts.getTime() + Math.min(Math.max(60, options.ttlSeconds ?? 3600), 7 * 86_400) * 1000).toISOString()
+        : existing.retentionExpiresAt;
+    const nextState: PgMediaState = bytes ? 'available' : 'reference_only';
+    const res = await this.db.query<MediaRow>(
+      `UPDATE media_asset_record
+          SET source_url=$3, redacted_source_url=$4, mime_type=$5, detected_mime_type=$6,
+              size_bytes=$7, sha256=$8, cached_content_b64=$9, retention_expires_at=$10,
+              state=$11, updated_at=$12
+        WHERE workspace_id=$1 AND asset_id=$2 AND state <> 'revoked' RETURNING *`,
+      [
+        auth.workspaceId, assetId, safeUrl, redactUrl(safeUrl), effectiveMime, detectedMime,
+        bytes ? bytes.byteLength : existing.sizeBytes, sha256,
+        bytes ? bytes.toString('base64') : existingRow.cached_content_b64,
+        retentionExpiresAt, nextState, ts.toISOString(),
+      ],
+    );
+    if (!res.rows[0]) throw new PgMediaAssetError('MEDIA_NOT_FOUND_OR_REVOKED', 404);
+    return mapMedia(res.rows[0]);
+  }
+
   async refreshExpiredUrl(actor: AuthContext | null, assetId: string, freshUrl: string, allowLoopbackForSynthetic = false): Promise<PgMediaAssetRecord> {
     const auth = requireActor(actor);
     if (auth.role !== 'admin' && auth.role !== 'manager') throw new PgMediaAssetError('FORBIDDEN', 403);
-    const safeUrl = validateSsrfSafeMediaUrl(freshUrl, { allowLoopbackForSynthetic });
+    let safeUrl: string;
+    try {
+      safeUrl = validateSsrfSafeMediaUrl(freshUrl, { allowLoopbackForSynthetic });
+    } catch (err) {
+      rethrowTransport(err);
+    }
     const nowIso = this.now().toISOString();
     const res = await this.db.query<MediaRow>(
       `UPDATE media_asset_record
@@ -387,7 +421,7 @@ export class PgMediaAssetStore {
     return mapMedia(res.rows[0]);
   }
 
-  /** AG-05 Scheduled / Proactive TTL Purge: scrubs expired temporary_cache bytes WITHOUT waiting for user access! */
+  /** Proactive TTL Purge: scrubs expired temporary_cache bytes WITHOUT waiting for user access. */
   async purgeExpiredTemporaryCache(workspaceId?: string): Promise<number> {
     const nowIso = this.now().toISOString();
     const res = workspaceId

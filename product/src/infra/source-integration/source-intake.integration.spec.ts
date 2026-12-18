@@ -321,7 +321,7 @@ suite('durable synthetic source evidence',()=>{
         accountId: pageId, route: connection.route, synthetic,
         sourceAuthority: synthetic ? 'synthetic_fixture' : 'authorized_live_api',
         native: { system: 'pancake', pageId, conversationId, messageId: randomUUID(), eventId: null, revision: null },
-        rawPayload: { utterance: 'Invented message', speaker: 'customer', original: { connector } },
+        rawPayload: { utterance: 'Invented message', speaker: 'customer', original: { connector, ...(!synthetic ? { commercialTriggerVerified: true } : {}) } },
       }));
     }
     await intake(syntheticConnection, 'synthetic', rest);

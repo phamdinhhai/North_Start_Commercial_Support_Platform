@@ -14,6 +14,7 @@ import type {
 export const ADAPTIVE_ACQUISITION_STORE = Symbol('ADAPTIVE_ACQUISITION_STORE');
 export const ADAPTIVE_GOVERNANCE_STORE = Symbol('ADAPTIVE_GOVERNANCE_STORE');
 export const ADAPTIVE_RECONCILER_STORE = Symbol('ADAPTIVE_RECONCILER_STORE');
+export const ADAPTIVE_CONNECTOR_DISPATCHER = Symbol('ADAPTIVE_CONNECTOR_DISPATCHER');
 export const MEDIA_ASSET_STORE = Symbol('MEDIA_ASSET_STORE');
 export const LEAD_FORM_INTAKE_STORE = Symbol('LEAD_FORM_INTAKE_STORE');
 
@@ -73,8 +74,28 @@ export interface AdaptiveAcquisitionStorePort {
   ): Promise<DurableAdaptiveJob>;
 }
 
+export interface OutboundGrantMeterInput {
+  readonly workspaceId: string;
+  readonly provider: string;
+  readonly accountOrResource: string;
+  readonly connectionId: string | null;
+  readonly grantRef: string | null;
+  readonly routeQualificationState: string;
+  readonly operation: string;
+  readonly dataCategory: string;
+  readonly partitionStart?: string | null;
+  readonly partitionEnd?: string | null;
+  readonly reserveRequests?: number;
+  readonly reserveBytes?: number;
+}
+
+export type OutboundGrantMeterOutcome =
+  | { readonly ok: true; readonly grantId: string | null; readonly grantKind: 'bounded_live_qualification' | 'operational_read' | null }
+  | { readonly ok: false; readonly code: string; readonly reason: string };
+
 export interface AdaptiveGovernanceStorePort {
   setKillSwitch(actor: AuthContext | null, provider: string, killed: boolean, reason: string): Promise<void>;
+  authorizeAndMeterOutboundRequest(input: OutboundGrantMeterInput): Promise<OutboundGrantMeterOutcome>;
   createRepairProposal(
     actor: AuthContext | null,
     input: {
@@ -97,10 +118,45 @@ export interface AdaptiveGovernanceStorePort {
   ): Promise<AdaptiveRepairProposalView>;
 }
 
+export interface AdaptiveConnectorDispatchInput {
+  readonly routeId: string;
+  readonly connectionId: string;
+  readonly workerId: string;
+  readonly baseUrl: string;
+  readonly executionMode: 'offline_fixture' | 'live_authorized';
+  readonly enforceGrantMetering?: boolean;
+  readonly dataCategory?: string;
+  readonly partitionStart?: string | null;
+  readonly partitionEnd?: string | null;
+  readonly maxMessagesPerBatch?: number;
+  readonly maxBatchesThisRun?: number;
+  readonly interactionCategory?: 'sales_inquiry' | 'customer_service' | 'support_ticket' | 'order_follow_up' | 'unknown';
+  readonly hasExplicitCommercialTrigger?: boolean;
+  readonly existingJobId?: string;
+  readonly idempotencySalt?: string;
+}
+
+export interface AdaptiveConnectorDispatchResult {
+  readonly jobId: string;
+  readonly routeId: string;
+  readonly provider: DurableRouteProvider;
+  readonly executionMode: 'offline_fixture' | 'live_authorized';
+  readonly outboundRequestsCount: number;
+  readonly outboundBytesCount: number;
+  readonly recordsAcquired: number;
+  readonly recordsPersisted: number;
+  readonly leadsCreated: number;
+  readonly historyCompleteness: string;
+}
+
+export interface AdaptiveConnectorDispatcherPort {
+  dispatchConnectorJob(actor: AuthContext, input: AdaptiveConnectorDispatchInput): Promise<AdaptiveConnectorDispatchResult>;
+}
+
 export interface CrossRouteReconciledView {
   readonly canonicalKey: string;
-  readonly provider: DurableRouteProvider;
-  readonly objectType: DurableObjectType;
+  readonly provider: string;
+  readonly objectType: string;
   readonly resolvedFields: Readonly<Record<string, RevisionFieldValue>>;
   readonly conflicts: readonly RevisionFieldConflict[];
   readonly hasVisibleConflict: boolean;
@@ -144,6 +200,7 @@ export interface MediaAssetStorePort {
       readonly sourceUrl?: string | null;
       readonly mimeType?: string | null;
       readonly contentBytes?: Buffer | null;
+      readonly allowLoopbackForSynthetic?: boolean;
       readonly ttlSeconds?: number;
       readonly ownerLeadId?: string | null;
     },
@@ -153,6 +210,12 @@ export interface MediaAssetStorePort {
     assetId: string,
     options?: { readonly authorizedLeadIds?: readonly string[]; readonly authorizedSourceRefs?: readonly string[] },
   ): Promise<{ readonly record: MediaAssetView; readonly bytes: Buffer | null }>;
+  refreshFromUpstream(
+    actor: AuthContext | null,
+    assetId: string,
+    upstreamResolver: (existing: MediaAssetView) => Promise<string>,
+    options?: { readonly allowLoopbackForSynthetic?: boolean; readonly ttlSeconds?: number },
+  ): Promise<MediaAssetView>;
   revoke(actor: AuthContext | null, assetId: string): Promise<MediaAssetView>;
   purgeExpiredTemporaryCache(workspaceId?: string): Promise<number>;
 }

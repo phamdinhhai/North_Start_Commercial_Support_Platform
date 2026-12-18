@@ -6,6 +6,7 @@
  */
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import http from 'node:http';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
@@ -82,9 +83,39 @@ function makeRealPlayableWav() {
   return buf;
 }
 
+function makeReadablePdf(text) {
+  const stream = `BT /F1 12 Tf 40 720 Td (${text.replace(/[()\\]/g, '')}) Tj ET`;
+  const objs = [
+    '1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n',
+    '2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n',
+    '3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>\nendobj\n',
+    `4 0 obj\n<< /Length ${Buffer.byteLength(stream, 'utf8')} >>\nstream\n${stream}\nendstream\nendobj\n`,
+    '5 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>\nendobj\n',
+  ];
+  let body = '%PDF-1.4\n';
+  const offsets = [0];
+  for (const o of objs) { offsets.push(Buffer.byteLength(body, 'utf8')); body += o; }
+  const xrefPos = Buffer.byteLength(body, 'utf8');
+  body += `xref\n0 ${objs.length + 1}\n0000000000 65535 f \n`;
+  for (let i = 1; i < offsets.length; i += 1) body += `${String(offsets[i]).padStart(10, '0')} 00000 n \n`;
+  body += `trailer\n<< /Size ${objs.length + 1} /Root 1 0 R >>\nstartxref\n${xrefPos}\n%%EOF\n`;
+  return Buffer.from(body, 'utf8');
+}
+
+function makeMinimalMp4() {
+  const ftyp = Buffer.from([0x00, 0x00, 0x00, 0x18, 0x66, 0x74, 0x79, 0x70, 0x69, 0x73, 0x6f, 0x6d, 0x00, 0x00, 0x02, 0x00, 0x69, 0x73, 0x6f, 0x6d, 0x69, 0x73, 0x6f, 0x32]);
+  const moov = Buffer.alloc(32);
+  moov.writeUInt32BE(32, 0); moov.write('moov', 4, 'ascii');
+  moov.writeUInt32BE(24, 8); moov.write('mvhd', 12, 'ascii');
+  const mdat = Buffer.alloc(128, 0x41);
+  mdat.writeUInt32BE(128, 0); mdat.write('mdat', 4, 'ascii');
+  return Buffer.concat([ftyp, moov, mdat]);
+}
+
 const REAL_PNG = makeRealPng(160, 90);
 const REAL_WAV = makeRealPlayableWav();
-const REAL_PDF = Buffer.from('%PDF-1.4\n1 0 obj << /Type /Catalog >> endobj\n%%EOF\n', 'utf8');
+const REAL_PDF = makeReadablePdf('North Start Course Brochure 2026');
+const REAL_MP4 = makeMinimalMp4();
 
 async function waitForReady(url, timeoutMs = 45_000) {
   const start = Date.now();
@@ -113,6 +144,31 @@ async function main() {
   await adminClient.query(`CREATE DATABASE ${dbName}`);
   await adminClient.end();
 
+  // External-boundary synthetic provider HTTP server (media CDN + Pancake REST protocol)
+  const providerServer = http.createServer((req, res) => {
+    const u = new URL(req.url ?? '/', 'http://127.0.0.1');
+    if (u.pathname === '/cdn/brochure.png') { res.writeHead(200, { 'Content-Type': 'image/png', 'Content-Length': String(REAL_PNG.byteLength) }); res.end(REAL_PNG); return; }
+    if (u.pathname === '/cdn/voice.wav') { res.writeHead(200, { 'Content-Type': 'audio/wav', 'Content-Length': String(REAL_WAV.byteLength) }); res.end(REAL_WAV); return; }
+    if (u.pathname === '/cdn/syllabus.pdf') { res.writeHead(200, { 'Content-Type': 'application/pdf', 'Content-Length': String(REAL_PDF.byteLength) }); res.end(REAL_PDF); return; }
+    if (u.pathname === '/cdn/preview.mp4') { res.writeHead(200, { 'Content-Type': 'video/mp4', 'Content-Length': String(REAL_MP4.byteLength) }); res.end(REAL_MP4); return; }
+    if (u.pathname.endsWith('/conversations')) {
+      const offset = Number(u.searchParams.get('offset') ?? '0');
+      const items = offset === 0 ? [{ id: 'conv-connector-dispatched', customer_id: 'cust-b2', customers: [{ id: 'cust-b2', name: 'Nguyễn Connector B2' }], type: 'INBOX', tags: ['support'] }] : [];
+      res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify({ conversations: items, hasMore: false })); return;
+    }
+    if (u.pathname.includes('/messages')) {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ messages: [{ id: 'msg-b2-1', from: { id: 'cust-b2', name: 'Nguyễn Connector B2' }, inserted_at: '2026-12-16T07:30:00.000Z', message: 'Tin nhắn qua connector HTTP thật (không tạo Lead).', attachments: [] }], hasMore: false }));
+      return;
+    }
+    if (u.pathname.includes('/customers/')) {
+      res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify({ customerId: 'cust-b2', customerName: 'Nguyễn Connector B2' })); return;
+    }
+    res.writeHead(404); res.end();
+  });
+  await new Promise((resolve) => providerServer.listen(0, '127.0.0.1', resolve));
+  const providerOrigin = `http://127.0.0.1:${providerServer.address().port}`;
+
   const controlSecret = randomBytes(32).toString('hex');
   const serverProc = spawn(process.execPath, ['e2e/oidc/server.mjs'], {
     cwd: productDir,
@@ -122,6 +178,7 @@ async function main() {
       QA_CONTROL_SECRET: controlSecret,
       NATIVE_INBOX_E2E: 'true',
       COMMERCIAL_CONTINUITY_E2E: 'false',
+      NORTH_START_ALLOW_SYNTHETIC_MEDIA_LOOPBACK: 'true',
     },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
@@ -162,25 +219,30 @@ async function main() {
         return { status: res.status, contentType: ct, body };
       }, { p, init });
 
-    // 2. Ingest REAL binary PNG, playable PCM WAV, PDF, and revoked PNG into PostgreSQL via real POST /v1/media/ingest
+    // 2. Provider-linked HTTP retrieval (NOT base64!) into PostgreSQL via POST /v1/media/ingest + pinned-IP transport
     const pngRes = await authedFetch('/v1/media/ingest', {
       method: 'POST',
-      body: JSON.stringify({ domain: 'conversation_attachment', storageMode: 'durable_storage', provider: 'pancake', sourceObjectRef: 'composed-conv:png', mimeType: 'image/png', contentBase64: REAL_PNG.toString('base64') }),
+      body: JSON.stringify({ domain: 'conversation_attachment', storageMode: 'durable_storage', provider: 'pancake', sourceObjectRef: 'composed-conv:png', sourceUrl: `${providerOrigin}/cdn/brochure.png` }),
     });
     assert.equal(pngRes.status, 201);
     const wavRes = await authedFetch('/v1/media/ingest', {
       method: 'POST',
-      body: JSON.stringify({ domain: 'conversation_attachment', storageMode: 'durable_storage', provider: 'pancake', sourceObjectRef: 'composed-conv:wav', mimeType: 'audio/wav', contentBase64: REAL_WAV.toString('base64') }),
+      body: JSON.stringify({ domain: 'conversation_attachment', storageMode: 'durable_storage', provider: 'pancake', sourceObjectRef: 'composed-conv:wav', sourceUrl: `${providerOrigin}/cdn/voice.wav` }),
     });
     assert.equal(wavRes.status, 201);
     const pdfRes = await authedFetch('/v1/media/ingest', {
       method: 'POST',
-      body: JSON.stringify({ domain: 'conversation_attachment', storageMode: 'durable_storage', provider: 'pancake', sourceObjectRef: 'composed-conv:pdf', mimeType: 'application/pdf', contentBase64: REAL_PDF.toString('base64') }),
+      body: JSON.stringify({ domain: 'conversation_attachment', storageMode: 'durable_storage', provider: 'pancake', sourceObjectRef: 'composed-conv:pdf', sourceUrl: `${providerOrigin}/cdn/syllabus.pdf` }),
     });
     assert.equal(pdfRes.status, 201);
+    const mp4Res = await authedFetch('/v1/media/ingest', {
+      method: 'POST',
+      body: JSON.stringify({ domain: 'conversation_attachment', storageMode: 'durable_storage', provider: 'pancake', sourceObjectRef: 'composed-conv:mp4', sourceUrl: `${providerOrigin}/cdn/preview.mp4` }),
+    });
+    assert.equal(mp4Res.status, 201);
     const revSeed = await authedFetch('/v1/media/ingest', {
       method: 'POST',
-      body: JSON.stringify({ domain: 'conversation_attachment', storageMode: 'durable_storage', provider: 'pancake', sourceObjectRef: 'composed-conv:revoked', mimeType: 'image/png', contentBase64: REAL_PNG.toString('base64') }),
+      body: JSON.stringify({ domain: 'conversation_attachment', storageMode: 'durable_storage', provider: 'pancake', sourceObjectRef: 'composed-conv:revoked', sourceUrl: `${providerOrigin}/cdn/brochure.png` }),
     });
     assert.equal(revSeed.status, 201);
     const revRes = await authedFetch(`/v1/media/${revSeed.body.assetId}/revoke`, { method: 'POST', body: JSON.stringify({}) });
@@ -284,11 +346,30 @@ async function main() {
     });
     assert.equal(routeRes.status, 201);
 
-    // 4. REAL CHROMIUM VERIFICATION — INBOX (AG-02, AG-05, AG-07)
+    // B.2 Real Connector-Protocol HTTP Dispatch through PancakeDurableHistoryService -> PG16 receipts!
+    const connDispatchRes = await authedFetch('/v1/integrations/adaptive/dispatch-connector', {
+      method: 'POST',
+      body: JSON.stringify({
+        routeId: 'pk-composed-browser-route', connectionId, workerId: 'composed-browser-worker',
+        baseUrl: providerOrigin, executionMode: 'offline_fixture',
+        maxMessagesPerBatch: 50, maxBatchesThisRun: 2, interactionCategory: 'customer_service',
+        idempotencySalt: 'composed-b2-dispatch',
+      }),
+    });
+    assert.equal(connDispatchRes.status, 201);
+    assert.equal(connDispatchRes.body.recordsAcquired, 1);
+    assert.equal(connDispatchRes.body.leadsCreated, 0);
+    assertions.connectorProtocolDispatch = connDispatchRes.body;
+
+    // 4. REAL CHROMIUM VERIFICATION — INBOX (AG-02, AG-05, AG-07, B.2, B.4)
     await page.goto('http://127.0.0.1:3410/v1/app/#/inbox', { waitUntil: 'networkidle' });
     await page.waitForSelector('[data-testid="inspect-protected-context-conv-sales-real-media"]');
     const convButtons = await page.locator('button[data-testid^="inspect-protected-context-"]').evaluateAll((els) => els.map((e) => e.getAttribute('data-testid')));
-    assert.deepEqual(convButtons, ['inspect-protected-context-conv-sales-real-media', 'inspect-protected-context-conv-support-no-lead']);
+    assert.deepEqual(convButtons, [
+      'inspect-protected-context-conv-sales-real-media',
+      'inspect-protected-context-conv-support-no-lead',
+      'inspect-protected-context-conv-connector-dispatched',
+    ]);
 
     await page.locator('[data-testid="inspect-protected-context-conv-sales-real-media"]').click();
     await page.waitForSelector('[data-testid="inbox-media-attachments"]');
@@ -318,28 +399,44 @@ async function main() {
     assert.ok(Number.isFinite(audioPlayback.duration) && audioPlayback.duration > 0.3, `Expected audio duration > 0.3s, got ${audioPlayback.duration}`);
     assert.ok(audioPlayback.advanced > 0, `Expected audio playback currentTime > 0, got ${audioPlayback.advanced}`);
 
-    // Assert REAL PDF download bytes + SHA-256 AND revoked asset 410 from real NestJS server!
-    const pdfAndRevoke = await page.evaluate(async ({ pdfUrl, revUrl }) => {
+    // Assert REAL multi-object readable PDF (>500B), MP4 Range 206 Partial Content, and revoked asset 410 from real NestJS server!
+    const pdfAndRevoke = await page.evaluate(async ({ pdfUrl, mp4Url, revUrl }) => {
       const pdfR = await fetch(pdfUrl, { credentials: 'same-origin' });
       const pdfBytes = new Uint8Array(await pdfR.arrayBuffer());
+      const pdfText = new TextDecoder().decode(pdfBytes);
+      const mp4RangeR = await fetch(mp4Url, { credentials: 'same-origin', headers: { Range: 'bytes=0-31' } });
+      const mp4Slice = new Uint8Array(await mp4RangeR.arrayBuffer());
       const revR = await fetch(revUrl, { credentials: 'same-origin' });
       return {
         pdfStatus: pdfR.status,
         pdfCt: pdfR.headers.get('content-type'),
-        pdfHeader: new TextDecoder().decode(pdfBytes.slice(0, 8)),
+        pdfHeader: pdfText.slice(0, 8),
+        pdfHasReadableTitle: pdfText.includes('North Start Course Brochure 2026'),
         pdfLen: pdfBytes.byteLength,
+        mp4RangeStatus: mp4RangeR.status,
+        mp4ContentRange: mp4RangeR.headers.get('content-range'),
+        mp4AcceptRanges: mp4RangeR.headers.get('accept-ranges'),
+        mp4SliceLen: mp4Slice.byteLength,
         revokedStatus: revR.status,
       };
-    }, { pdfUrl: pdfRes.body.streamUrl, revUrl: revSeed.body.streamUrl });
+    }, { pdfUrl: pdfRes.body.streamUrl, mp4Url: mp4Res.body.streamUrl, revUrl: revSeed.body.streamUrl });
     assert.equal(pdfAndRevoke.pdfStatus, 200);
     assert.equal(pdfAndRevoke.pdfCt, 'application/pdf');
     assert.equal(pdfAndRevoke.pdfHeader, '%PDF-1.4');
-    assert.equal(pdfAndRevoke.pdfLen, REAL_PDF.byteLength);
+    assert.equal(pdfAndRevoke.pdfHasReadableTitle, true);
+    assert.ok(pdfAndRevoke.pdfLen > 500, `Expected readable multi-object PDF > 500B, got ${pdfAndRevoke.pdfLen}`);
+    assert.equal(pdfAndRevoke.mp4RangeStatus, 206);
+    assert.equal(pdfAndRevoke.mp4AcceptRanges, 'bytes');
+    assert.equal(pdfAndRevoke.mp4SliceLen, 32);
     assert.equal(pdfAndRevoke.revokedStatus, 410);
 
     await page.screenshot({ path: path.join(outDir, '01-composed-inbox-media-1440x900.png') });
 
-    // Resize to 1280x720 + verify Lightbox modal
+    // Multi-viewport check: 1920x1080, 1280x720 (Lightbox), and Mobile 390x844
+    await page.setViewportSize({ width: 1920, height: 1080 });
+    await page.waitForTimeout(150);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.waitForTimeout(150);
     await page.setViewportSize({ width: 1280, height: 720 });
     await page.locator('[data-testid="media-image-trigger-0"]').click();
     await page.waitForSelector('[data-testid="inbox-media-lightbox"]');
@@ -348,9 +445,9 @@ async function main() {
     await page.locator('button[aria-label="Đóng xem trước ảnh"]').click();
     await page.setViewportSize({ width: 1440, height: 900 });
 
-    assertions.inboxAndMedia = { convOrderDesc: true, supportWithoutLeadVisible: true, imgInfo, audioPlayback, pdfAndRevoke, lightboxOk: true };
+    assertions.inboxAndMedia = { convOrderDesc: true, supportWithoutLeadVisible: true, providerLinkedHttpRetrieval: true, imgInfo, audioPlayback, pdfAndRevoke, lightboxOk: true };
 
-    // 5. REAL CHROMIUM VERIFICATION — ADS REPORTING (AG-08 Split Per-Scope KPIs + Single-Scope Lock + 1280x720 In-Viewport Check)
+    // 5. REAL CHROMIUM VERIFICATION — ADS REPORTING (B.5 Multi-Scope Trend + Single-Scope Lock + Reset + 1280x720 In-Viewport Check)
     await page.setViewportSize({ width: 1280, height: 720 });
     await page.goto('http://127.0.0.1:3410/v1/app/#/ads', { waitUntil: 'networkidle' });
     await page.waitForSelector('[data-testid="ads-split-scope-kpis"]');
@@ -358,16 +455,22 @@ async function main() {
     const tiktokCardVisible = await page.locator('[data-testid="ads-scope-card-tiktok-ads"]').isVisible();
     assert.equal(metaCardVisible, true);
     assert.equal(tiktokCardVisible, true);
+    const multiTrendMode = await page.locator('[data-testid="ads-daily-trend-section"]').getAttribute('data-trend-mode');
+    assert.equal(multiTrendMode, 'multi_scope_same_currency');
     const secondRowBox = await page.locator('[data-testid="ads-reporting"] tbody tr').nth(1).boundingBox();
     assert.ok(secondRowBox && secondRowBox.y < 720, `Expected 2nd campaign row visible in 1280x720 viewport, got y=${secondRowBox?.y}`);
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.screenshot({ path: path.join(outDir, '03-composed-ads-split-and-scoped-1440x900.png') });
     await page.locator('[data-testid="ads-scope-card-meta-ads"]').click();
     await page.waitForSelector('[data-testid="ads-kpi-strip"]');
+    const singleTrendMode = await page.locator('[data-testid="ads-daily-trend-section"]').getAttribute('data-trend-mode');
+    assert.equal(singleTrendMode, 'single_scope');
     const lockedTableText = (await page.locator('[data-testid="ads-reporting"]').textContent()) || '';
     assert.ok(lockedTableText.includes('Meta · Kaiwa N4 Composed PG16'));
     assert.ok(!lockedTableText.includes('TikTok · JLPT N3 Composed PG16'));
-    assertions.ads = { splitPerScopeKpisVisible: true, singleScopeFocusFiltersTable: true };
+    await page.locator('[data-testid="ads-scope-reset-btn"]').click();
+    await page.waitForSelector('[data-testid="ads-split-scope-kpis"]');
+    assertions.ads = { splitPerScopeKpisVisible: true, multiScopeTrendAligned: true, singleScopeFocusFiltersTableAndChart: true, resetRestoresOverview: true };
 
     // 6. REAL CHROMIUM VERIFICATION — INTEGRATION CENTER DURABLE ROUTES + PROPOSAL RELOAD PERSISTENCE (AG-06)
     await page.goto('http://127.0.0.1:3410/v1/app/#/integrations', { waitUntil: 'networkidle' });
@@ -403,7 +506,7 @@ async function main() {
       providerExecutionMode: 'synthetic_isolated_boundary_only',
       frontendBuildIdentity: readJson(path.join(repoRoot, 'frontend/dist/build-identity.json')),
       backendBuildIdentity: readJson(path.join(productDir, 'dist/build-identity.json')),
-      viewports: ['1440x900', '1280x720'],
+      viewports: ['1920x1080', '1440x900', '1280x720', '390x844'],
       pageErrors,
       assertions,
       screenshots: [
@@ -422,6 +525,7 @@ async function main() {
   } finally {
     await browser?.close();
     serverProc.kill('SIGTERM');
+    await new Promise((resolve) => providerServer.close(() => resolve()));
     try {
       const cleanup = new Client({ connectionString: adminUrl.toString() });
       await cleanup.connect();

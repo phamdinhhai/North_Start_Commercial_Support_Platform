@@ -346,6 +346,24 @@ export class PgAdaptiveGovernanceStore {
     return { ok: true, grantId: grant.grant_id, grantKind: grant.grant_kind };
   }
 
+  /**
+   * B.2 Per-Request & Per-Byte Atomic Outbound Grant Metering.
+   * Invoked before EVERY outbound HTTP request/page and after response bytes arrive so kill-switch,
+   * credential revocation, grant revocation/expiry, or budget exhaustion halts execution MID-RUN.
+   */
+  async authorizeAndMeterOutboundRequest(input: LiveDispatchCheckInput): Promise<DispatchAuthorityOutcome> {
+    return this.db.withTransaction((tx) => this.validateAndReserveLiveAuthorityInTx(tx, input));
+  }
+
+  async getGrant(actor: AuthContext | null, grantId: string): Promise<AdaptiveGrantRecord | null> {
+    if (!actor?.workspaceId?.trim()) throw new DurableAdaptiveError('UNAUTHORIZED', 401);
+    const row = (await this.db.query<GrantRow>(
+      `SELECT * FROM adaptive_acquisition_grant WHERE workspace_id=$1 AND grant_id=$2`,
+      [actor.workspaceId, grantId],
+    )).rows[0];
+    return row ? mapGrant(row) : null;
+  }
+
   // --- AG-06 Durable Repair Proposals (PostgreSQL-backed, Reload/Restart Safe, Audit Trail) ---
 
   async createRepairProposal(
