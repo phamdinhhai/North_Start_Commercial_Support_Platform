@@ -61,7 +61,11 @@ function objectBody(body: unknown): Record<string, unknown> {
 }
 
 export class ModelManagementService {
-  constructor(private readonly db?: ModelManagementStore, private readonly providerFactory?: (input: { provider: ManagedProviderFamily; baseUrl: string; modelId: string }) => ModelProvider) {}
+  constructor(
+    private readonly db?: ModelManagementStore,
+    private readonly providerFactory?: (input: { provider: ManagedProviderFamily; baseUrl: string; modelId: string }) => ModelProvider,
+    private readonly fetchImpl: typeof fetch = fetch,
+  ) {}
 
 
 
@@ -148,6 +152,22 @@ export class ModelManagementService {
     const current = result.rows[0];
     if (!current) throw new DurableAgentRuntimeError('INPUT_INVALID', 404, 'Model connection not found');
     if (current.provider !== 'deterministic' && current.provider !== 'openai_compatible') throw new DurableAgentRuntimeError('INVALID_STATE_TRANSITION', 409, 'Provider adapter is registry-only and cannot be tested offline');
+    if (current.provider === 'openai_compatible') {
+      if (!current.base_url) throw new DurableAgentRuntimeError('INPUT_INVALID', 400, 'Synthetic endpoint base URL is required');
+      const endpoint = current.base_url.replace(/\/+$/, '').endsWith('/chat/completions')
+        ? current.base_url
+        : `${current.base_url.replace(/\/+$/, '')}/v1/chat/completions`;
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 3_000);
+      try {
+        const response = await this.fetchImpl(endpoint, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ model: 'connection-test', messages: [{ role: 'user', content: 'connection test' }], max_tokens: 1 }), signal: controller.signal });
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        const payload = await response.json() as Record<string, unknown>;
+        if (!payload || typeof payload !== 'object') throw new Error('invalid JSON response');
+      } catch (error) {
+        throw new DurableAgentRuntimeError('INVALID_STATE_TRANSITION', 503, `Synthetic endpoint verification failed: ${error instanceof Error ? error.message : 'unknown error'}`);
+      } finally { clearTimeout(timeout); }
+    }
     await this.db.withTransaction(async (tx) => { await tx.query('UPDATE ai_model_connection SET status=$1,last_checked_at=now(),updated_at=now() WHERE workspace_id=$2 AND id=$3', ['offline_verified', actor.workspaceId, connectionId]); await tx.query('UPDATE ai_model_definition SET qualification=$1,updated_at=now() WHERE workspace_id=$2 AND connection_id=$3', ['offline_contract_verified', actor.workspaceId, connectionId]); });
     return (await this.snapshot(actor)).connections.find((item) => item.connectionId === connectionId)!;
   }
