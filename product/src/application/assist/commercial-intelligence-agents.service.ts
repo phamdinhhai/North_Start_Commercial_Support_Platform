@@ -112,9 +112,31 @@ export class CommercialIntelligenceAgentsService {
               throw new CommercialToolError('INPUT_INVALID', 400, 'query is required');
             }
             const limit = typeof input.limit === 'number' ? Math.min(10, Math.max(1, Math.floor(input.limit))) : 5;
+            if (deps.governedRagRetriever) {
+              const rag = await deps.governedRagRetriever.retrieve(actor, { query: input.query.trim(), limit });
+              return {
+                data: {
+                  status: rag.status,
+                  retrievalMode: rag.retrievalMode,
+                  rerankerUsed: rag.rerankerUsed,
+                  abstentionReason: rag.abstentionReason,
+                  citations: rag.citations,
+                  conflicts: rag.conflicts,
+                  hits: rag.citations,
+                },
+                provenance: {
+                  sourceService: 'GovernedRagRetriever+PgDurableRagIndexStore',
+                  retrievalMode: rag.retrievalMode,
+                  rerankerUsed: rag.rerankerUsed,
+                  dataClassification: synthetic ? 'synthetic' : 'real',
+                  authoritative: true,
+                  completeness: 'UNKNOWN',
+                },
+              };
+            }
             const res = await deps.knowledge.search(actor, { query: input.query.trim(), isSynthetic: synthetic, limit });
             return {
-              data: { hits: res.hits, totalCandidates: res.totalCandidates },
+              data: { hits: res.hits, totalCandidates: res.totalCandidates, retrievalMode: 'lexical_sql_only', rerankerUsed: false },
               provenance: { sourceService: 'KnowledgeService', dataClassification: synthetic ? 'synthetic' : 'real', authoritative: true, completeness: 'UNKNOWN' },
             };
           },

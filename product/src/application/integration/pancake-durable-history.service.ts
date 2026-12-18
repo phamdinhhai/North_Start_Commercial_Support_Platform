@@ -9,11 +9,13 @@ import type { SourceIntegrationStore, SourceObservation } from '../../ports/sour
 import {
   runPancakeResumableHistoryBatch,
   type PancakeBatchAcquisitionOutcome,
+  type PancakeCurrentCountMode,
   type PancakeHistoricalBatchCursor,
   type PancakeHistoricalPageSource,
   type PancakeHistoryQuarantineEvent,
   type PancakePageRateLimiter,
 } from './pancake-resumable-history';
+import { mapPancakeMessagesResponseContext } from './pancake-native-customer-context';
 
 export interface DurablePancakeHistoryBatchResult {
   readonly jobId: string;
@@ -69,6 +71,13 @@ export class PancakeDurableHistoryService {
       readonly maxMessages?: number;
       readonly grantWindowStart?: string | number | null;
       readonly grantWindowEnd?: string | number | null;
+      readonly grantWindowEndExclusive?: string | number | null;
+      readonly currentCountMode?: PancakeCurrentCountMode;
+      readonly mediaRetrievalAuthorized?: boolean;
+      readonly allowContactPii?: boolean;
+      readonly dataCategory?: string;
+      readonly partitionStart?: string | null;
+      readonly partitionEnd?: string | null;
       readonly sinceSec?: number;
       readonly untilSec?: number;
       readonly orderBy?: 'inserted_at' | 'updated_at';
@@ -106,6 +115,10 @@ export class PancakeDurableHistoryService {
             requiredScopes: ['messages.read'],
             executionMode,
             requestedBy: 'human_operator',
+            partitionStart: input.partitionStart ?? null,
+            partitionEnd: input.partitionEnd ?? null,
+            operation: 'backfill',
+            dataCategory: input.dataCategory ?? 'conversation_metadata',
             idempotencySalt: input.idempotencySalt,
           })
         ).job.jobId;
@@ -113,6 +126,8 @@ export class PancakeDurableHistoryService {
     const leased = await this.acquisition.claimLease(actor, jobId, input.workerId, {
       executionMode,
       requiredScopes: ['messages.read'],
+      operation: 'backfill',
+      dataCategory: input.dataCategory ?? 'conversation_metadata',
     });
 
     let cursor: PancakeHistoricalBatchCursor | null = null;
@@ -143,6 +158,9 @@ export class PancakeDurableHistoryService {
         maxMessages: input.maxMessages,
         grantWindowStart: input.grantWindowStart,
         grantWindowEnd: input.grantWindowEnd,
+        grantWindowEndExclusive: input.grantWindowEndExclusive,
+        currentCountMode: input.currentCountMode,
+        mediaRetrievalAuthorized: input.mediaRetrievalAuthorized,
         sinceSec: input.sinceSec,
         untilSec: input.untilSec,
         orderBy: input.orderBy,
@@ -161,39 +179,87 @@ export class PancakeDurableHistoryService {
 
       for (const conv of outcome.conversations) {
         const nowIso = new Date().toISOString();
-        const latestMsg = conv.messages.at(-1);
+        // §1 Reconcile newest activity independently of backfill order (NEVER oldest msg or ingest time!).
+        let maxOccurredMs: number | null = conv.latestActivityAt ? Date.parse(conv.latestActivityAt) : null;
+        let maxOccurredAt: string | null = conv.latestActivityAt ?? null;
+        for (const m of conv.messages) {
+          if (!m.occurredAt) continue;
+          const ms = Date.parse(m.occurredAt);
+          if (Number.isFinite(ms) && (maxOccurredMs === null || ms > maxOccurredMs)) {
+            maxOccurredMs = ms;
+            maxOccurredAt = m.occurredAt;
+          }
+        }
+        // §3 Wire full authorized MessagesResponse context into canonical ingestion (never unnecessary PII).
+        const mappedContext = conv.rawMessagesResponse
+          ? mapPancakeMessagesResponseContext({
+              workspaceId: actor.workspaceId,
+              accountId: input.pageId,
+              pageId: input.pageId,
+              conversationId: conv.conversationId,
+              messagesResponse: conv.rawMessagesResponse as Record<string, unknown>,
+              conversation: (conv.rawConversation as Record<string, unknown> | undefined) ?? null,
+              allowContactPii: input.allowContactPii === true,
+            })
+          : null;
         const stableVersionBasis = [
-          executionMode,
-          input.pageId,
-          conv.conversationId,
-          latestMsg?.messageId ?? '',
-          latestMsg?.occurredAt ?? '',
-          latestMsg?.revision ?? '',
-          String(conv.messages.length),
+          executionMode, input.pageId, conv.conversationId,
+          maxOccurredAt ?? '', String(conv.messages.length),
+          String(mappedContext?.conversationContext.messageCount ?? conv.expectedMessageCount ?? ''),
         ].join('\0');
         const sourceVersion = `v-${createHash('sha256').update(stableVersionBasis, 'utf8').digest('hex').slice(0, 16)}`;
 
         await this.reconciler.ingest(actor, {
-          routeId: input.routeId,
-          routeFamily: 'official_rest_sdk_mcp',
-          authorityPrecedence: 100,
-          provider: 'pancake',
-          accountOrResource: input.pageId,
-          objectType: 'conversation_message',
+          routeId: input.routeId, routeFamily: 'official_rest_sdk_mcp', authorityPrecedence: 100,
+          provider: 'pancake', accountOrResource: input.pageId, objectType: 'conversation_message',
           nativeKey: isLive ? `live:${conv.conversationId}` : conv.conversationId,
-          partitionDay: (latestMsg?.occurredAt ?? nowIso).slice(0, 10),
-          occurredAt: latestMsg?.occurredAt ?? nowIso,
-          sourceVersion,
-          lifecycleAction: 'upsert',
+          partitionDay: (maxOccurredAt ?? nowIso).slice(0, 10),
+          occurredAt: maxOccurredAt ?? nowIso,
+          sourceVersion, lifecycleAction: 'upsert',
           fields: {
             customerName: conv.customerName ?? '__UNKNOWN__',
             customerAvatarUrl: conv.customerAvatarUrl ?? '__UNKNOWN__',
             channel: conv.channel ?? '__UNKNOWN__',
             tagsCount: conv.tags.length,
             assigneeStaffName: conv.assigneeStaffName ?? '__UNKNOWN__',
+            latestActivityAt: maxOccurredAt ?? '__UNKNOWN__',
+            aiTrainingAuthorized: false,
+            ...(mappedContext ? {
+              contextCustomersCount: mappedContext.customers.length,
+              contextNotesCount: mappedContext.notes.length,
+              contextAdClicksCount: mappedContext.adClicks.length,
+              contextReadWatermarksCount: mappedContext.readWatermarks.length,
+              contextRecentOrdersCount: mappedContext.recentOrders.length,
+              contextProfileUpdatedAt: mappedContext.profileUpdatedAt ?? '__UNKNOWN__',
+              contextMaskedPiiCount: mappedContext.maskedPiiFields.length,
+            } : {}),
             executionNamespace: executionMode,
           },
         });
+
+        // §3 Persist independent conversation records including zero-message threads (`conversation_only`, 0 Leads)!
+        if (conv.messages.length === 0) {
+          const receiptId = `${isLive ? 'pk-live-conv' : 'pk-conv'}:${input.pageId}:${conv.conversationId}`;
+          await this.sourceStore.intake(actor, input.connectionId, {
+            schemaVersion: 1, receiptId, provider: 'pancake', route: expectedRoute,
+            accountId: input.pageId, sourceAuthority,
+            displayName: conv.customerName ?? `Pancake ${conv.conversationId}`,
+            lifecycle: 'upsert-observed', occurredAt: maxOccurredAt, observedAt: nowIso,
+            completeness: 'UNKNOWN', verification: 'UNVERIFIED', synthetic: !isLive,
+            native: { system: 'pancake', pageId: input.pageId, conversationId: conv.conversationId, messageId: `conv-meta:${conv.conversationId}`, eventId: null, revision: sourceVersion },
+            rawPayload: {
+              utterance: '', speaker: 'unknown',
+              original: {
+                connector: 'pancake-page-token-api', executionMode, commercialIntakePolicy: 'strict',
+                zeroMessageConversation: true, interactionCategory: 'unknown',
+                hasExplicitCommercialTrigger: false, commercialTriggerVerified: false,
+                channel: conv.channel, tags: conv.tags, customerAvatarUrl: conv.customerAvatarUrl,
+                ...(mappedContext ? { messagesResponseContext: mappedContext } : {}),
+              },
+            },
+          });
+          totalPersisted += 1;
+        }
 
         for (const msg of conv.messages) {
           const isRemoved = msg.lifecycle === 'deleted' || msg.isRemoved === true;
@@ -203,35 +269,17 @@ export class PancakeDurableHistoryService {
             ? `${receiptPrefix}:${input.pageId}:${conv.conversationId}:${msg.messageId}:${revision}`
             : `${receiptPrefix}:${input.pageId}:${conv.conversationId}:${msg.messageId}`;
           const obs: SourceObservation = {
-            schemaVersion: 1,
-            receiptId,
-            provider: 'pancake',
-            route: expectedRoute,
-            accountId: input.pageId,
-            sourceAuthority,
+            schemaVersion: 1, receiptId, provider: 'pancake', route: expectedRoute,
+            accountId: input.pageId, sourceAuthority,
             displayName: conv.customerName ?? `Pancake ${conv.conversationId}`,
             lifecycle: isRemoved ? 'deletion-labelled' : 'upsert-observed',
-            occurredAt: msg.occurredAt,
-            observedAt: nowIso,
-            completeness: 'UNKNOWN',
-            verification: 'UNVERIFIED',
-            synthetic: !isLive,
-            native: {
-              system: 'pancake',
-              pageId: input.pageId,
-              conversationId: conv.conversationId,
-              messageId: msg.messageId,
-              eventId: null,
-              revision,
-            },
+            occurredAt: msg.occurredAt, observedAt: nowIso,
+            completeness: 'UNKNOWN', verification: 'UNVERIFIED', synthetic: !isLive,
+            native: { system: 'pancake', pageId: input.pageId, conversationId: conv.conversationId, messageId: msg.messageId, eventId: null, revision },
             rawPayload: {
-              utterance: isRemoved ? '' : msg.text,
-              speaker: msg.speaker,
+              utterance: isRemoved ? '' : msg.text, speaker: msg.speaker,
               original: {
-                connector: 'pancake-page-token-api',
-                executionMode,
-                commercialIntakePolicy: 'strict',
-                // D02: NEVER trust caller sales_inquiry / trigger claims on live ingress!
+                connector: 'pancake-page-token-api', executionMode, commercialIntakePolicy: 'strict',
                 interactionCategory: isLive ? 'unknown' : (input.interactionCategory ?? 'unknown'),
                 hasExplicitCommercialTrigger: isLive ? false : (input.hasExplicitCommercialTrigger === true),
                 commercialTriggerVerified: false,
@@ -240,10 +288,8 @@ export class PancakeDurableHistoryService {
                 ...(msg.fieldAuthority ? { fieldAuthority: msg.fieldAuthority } : {}),
                 ...(msg.protectedEvidencePayload ? { protectedEvidencePayload: msg.protectedEvidencePayload } : {}),
                 ...(msg.fieldLossAccounting ? { fieldLossAccounting: msg.fieldLossAccounting } : {}),
-                channel: conv.channel,
-                tags: conv.tags,
-                customerAvatarUrl: conv.customerAvatarUrl,
-                attachments: msg.attachments,
+                ...(mappedContext ? { messagesResponseContext: mappedContext } : {}),
+                channel: conv.channel, tags: conv.tags, customerAvatarUrl: conv.customerAvatarUrl, attachments: msg.attachments,
               },
             },
           };
@@ -270,31 +316,31 @@ export class PancakeDurableHistoryService {
       if (nextCursorJson) seenCursors.add(nextCursorJson);
       cursor = outcome.nextCursor;
 
-      const finalStatus = outcome.reachedCumulativeBudgetLimit
+      const hasPartialStop = Boolean(
+        outcome.reachedCumulativeBudgetLimit ||
+        outcome.unresolvedGapReason ||
+        outcome.historyCompleteness === 'PARTIAL_UNCALIBRATED' ||
+        outcome.historyCompleteness === 'PARTIAL_GAP_UNRESOLVED',
+      );
+      const finalStatus = hasPartialStop
         ? 'partial'
         : cursor === null
           ? 'completed'
           : 'running';
       await this.acquisition.advanceCheckpoint(actor, {
-        jobId,
-        workerId: input.workerId,
-        fencingToken: leased.fencingToken,
-        cursor: nextCursorJson ?? (outcome.reachedCumulativeBudgetLimit ? 'CUMULATIVE_BUDGET_REACHED' : 'EXHAUSTED_RETURNED_PAGES'),
+        jobId, workerId: input.workerId, fencingToken: leased.fencingToken,
+        cursor: nextCursorJson ?? (hasPartialStop ? (outcome.unresolvedGapReason ?? 'CUMULATIVE_BUDGET_REACHED') : 'EXHAUSTED_RETURNED_PAGES'),
         nextStatus: finalStatus,
         executionReceipt: {
-          batchesExecuted,
-          totalAcquired,
-          totalPersisted,
-          consumedSourceRecords: outcome.consumedSourceRecords,
-          acceptedMessages: outcome.acceptedMessages,
-          quarantinedRecords: outcome.quarantinedRecords,
-          cumulativeConversations: outcome.cumulativeConversations,
-          cumulativeMessages: outcome.cumulativeMessages,
-          outOfWindowDiscardedCount: outcome.outOfWindowDiscardedCount,
+          batchesExecuted, totalAcquired, totalPersisted,
+          consumedSourceRecords: outcome.consumedSourceRecords, acceptedMessages: outcome.acceptedMessages,
+          quarantinedRecords: outcome.quarantinedRecords, cumulativeConversations: outcome.cumulativeConversations,
+          cumulativeMessages: outcome.cumulativeMessages, outOfWindowDiscardedCount: outcome.outOfWindowDiscardedCount,
           stoppedByChronologyCutoff: outcome.stoppedByChronologyCutoff,
+          historyCompleteness: outcome.historyCompleteness, unresolvedGapReason: outcome.unresolvedGapReason ?? null,
         },
       });
-      if (cursor === null) break;
+      if (cursor === null || hasPartialStop) break;
     }
 
     return {

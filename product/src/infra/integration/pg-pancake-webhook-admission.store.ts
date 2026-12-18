@@ -102,13 +102,13 @@ export class PgPancakeWebhookAdmissionStore implements PancakeChatWebhookAdmissi
       ]);
       await tx.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [lockScope]);
 
-      // Ensure durable webhook route row exists (needed for FK on adaptive_acquisition_job)
+      // Ensure durable webhook route row exists (needed for FK on adaptive_acquisition_job & worker claimLease)
       await tx.query(
         `INSERT INTO adaptive_acquisition_route (
            workspace_id, route_id, connection_id, provider, account_or_resource, object_type,
-           route_family, qualification_state, retention_policy, cost_estimate, rate_limit_behavior,
+           route_family, acquisition_modes, allowed_scope, qualification_state, retention_policy, cost_estimate, rate_limit_behavior,
            replay_support, authority_precedence, content_privacy_boundary, created_at, updated_at
-         ) VALUES ($1,$2,$3,'pancake',$4,'conversation_message','provider_webhook_push','QUALIFIED_OFFLINE','30d_raw_protected','zero_native','push_5s_ack','non_replayable_reconcile_rest',90,'metadata_only_adr009',$5,$5)
+         ) VALUES ($1,$2,$3,'pancake',$4,'conversation_message','provider_webhook_push',ARRAY['ongoing_events','backfill'],ARRAY['messages.read'],'QUALIFIED_OFFLINE','30d_raw_protected','zero_native','push_5s_ack','non_replayable_reconcile_rest',90,'metadata_only_adr009',$5,$5)
          ON CONFLICT (workspace_id, route_id) DO NOTHING`,
         [record.workspaceId, routeId, record.connectionId, record.pageId, record.receivedAt],
       );

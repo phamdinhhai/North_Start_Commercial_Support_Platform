@@ -248,7 +248,7 @@ export async function fetchPancakeCustomerDirectory(input: {
     pagesFetched,
     reportedTotal,
     exhausted,
-    nextPageNumber: exhausted ? null : pageNumber + 1,
+    nextPageNumber: exhausted ? null : pageNumber,
     invalidRecordsQuarantined,
   });
 }

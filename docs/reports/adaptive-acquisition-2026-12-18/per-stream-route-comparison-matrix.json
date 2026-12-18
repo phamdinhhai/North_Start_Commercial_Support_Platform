@@ -1,7 +1,7 @@
 {
-  "schemaVersion": "2026-12-18.per-stream-route-comparison-matrix.v3",
-  "generatedAtUtc": "2026-12-18T13:41:12.816Z",
-  "directiveRef": "NORTH START — Native Data Acceptance & Product Completion Continuation (§2-§8)",
+  "schemaVersion": "2026-12-18.per-stream-route-comparison-matrix.v4",
+  "generatedAtUtc": "2026-12-18T15:19:37.668Z",
+  "directiveRef": "NORTH START — Executable Parity & Bounded Live Qualification Order (§8)",
   "liveValidationExecuted": false,
   "totalStreamsCovered": 30,
   "historicalReuseAudit": {
@@ -3761,5 +3761,6 @@
   ],
   "workspace": "D:/AI-for-Enterprise/ns-unified-runtime-closure",
   "branch": "candidate/unified-runtime-closure",
-  "liveVerifiedCount": "0/30"
+  "liveVerifiedCount": "0/30",
+  "comparisonSemanticsNote": "The 270 matrix cells (30 streams x 9 route families) are engineering route comparisons only — NOT live or offline qualification counts (live qualification = 0/30)."
 }

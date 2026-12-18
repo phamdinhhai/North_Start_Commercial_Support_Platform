@@ -13,7 +13,16 @@ import { PancakeDurableHistoryService } from './pancake-durable-history.service'
 import type { PancakeHistoricalPageSource } from './pancake-resumable-history';
 import { isRecord, redactSensitiveUrlTokens } from './pancake-token-normalize';
 import type { AdsConnectorDestinationBridge } from './ads-connector-destination.bridge';
-import { dispatchNativeAdsAcquisition } from './adaptive-ads-native-dispatcher';
+import {
+  dispatchNativeAdsAcquisition,
+  type NativeAdsHierarchyEdge,
+} from './adaptive-ads-native-dispatcher';
+import {
+  PACKET1_DEFAULT_CUSTOMER_MAX_PAGES,
+  resolveImmutablePancakeGrantScope,
+  type ResolvedPancakeGrantScope,
+} from './adaptive-grant-scope';
+import { fetchPancakeCustomerDirectory } from './pancake-native-customer-context';
 
 export const DEFAULT_MAX_RESPONSE_BYTES = 5 * 1024 * 1024;
 export const DEFAULT_REQUEST_TIMEOUT_MS = 15_000;
@@ -291,20 +300,62 @@ export class AdaptiveConnectorDispatcherService implements AdaptiveConnectorDisp
     if (isLive && input.dataCategory && input.dataCategory !== serverDerivedCategory) {
       throw new DurableAdaptiveError('GRANT_DATA_CATEGORY_MISMATCH', 403, `Caller-supplied category ${input.dataCategory} cannot override server-derived category ${serverDerivedCategory}`);
     }
+
+    // §2 Load immutable persisted grant server-side (when store supports getGrant & grantRef is bound)
+    const persistedGrant = route.authorizationGrantRef && this.governance.getGrant
+      ? await this.governance.getGrant(actor, route.authorizationGrantRef)
+      : null;
+    if (isLive && this.governance.getGrant && !persistedGrant) {
+      throw new DurableAdaptiveError('GRANT_REQUIRED', 403, 'Persisted adaptive_acquisition_grant required for live_authorized dispatch');
+    }
+
+    const effectivePartitionStart = input.partitionStart ?? persistedGrant?.dateWindowStart ?? null;
+    const effectivePartitionEnd = input.partitionEnd ?? persistedGrant?.dateWindowEnd ?? null;
+    if (persistedGrant && effectivePartitionStart && effectivePartitionEnd) {
+      if (effectivePartitionStart < persistedGrant.dateWindowStart || effectivePartitionEnd > persistedGrant.dateWindowEnd) {
+        throw new DurableAdaptiveError(
+          'GRANT_DATE_WINDOW_EXCEEDED', 403,
+          `Requested partition ${effectivePartitionStart}..${effectivePartitionEnd} widens grant ${persistedGrant.dateWindowStart}..${persistedGrant.dateWindowEnd}`,
+        );
+      }
+    }
+
     const meterBase: MeteredRequestOpts = {
       workspaceId: actor.workspaceId, connectionId: input.connectionId, executionMode: input.executionMode,
       enforceGrantMetering: Boolean(input.enforceGrantMetering || isLive), operation: 'backfill',
       dataCategory: isLive ? serverDerivedCategory : (input.dataCategory ?? serverDerivedCategory),
-      partitionStart: input.partitionStart, partitionEnd: input.partitionEnd, stats,
+      partitionStart: effectivePartitionStart, partitionEnd: effectivePartitionEnd, stats,
     };
 
     if (route.provider === 'pancake') {
-      const source = this.buildPancakeSource(route, baseOrigin, isLive, liveCred.pancakePageAccessToken, meterBase);
+      const grantScope = persistedGrant || !isLive
+        ? resolveImmutablePancakeGrantScope({
+            grant: persistedGrant, isLive, provider: route.provider,
+            accountOrResource: route.accountOrResource, workspaceId: actor.workspaceId,
+            callerPartitionStart: input.partitionStart, callerPartitionEnd: input.partitionEnd,
+            callerMaxConversations: input.maxConversations, callerMaxMessages: input.maxMessages,
+            callerMaxCallsPerSecond: input.maxCallsPerSecondPerPage, callerAllowContactPii: input.allowContactPii,
+          })
+        : null;
+      const source = this.buildPancakeSource(route, baseOrigin, isLive, liveCred.pancakePageAccessToken, meterBase, grantScope);
       const res = await this.pancakeHistory.executeResumableHistoryJob(actor, {
         routeId: route.routeId, connectionId: input.connectionId, pageId: route.accountOrResource,
         workerId: input.workerId, source, executionMode: input.executionMode,
         conversationBatchSize: isLive ? PANCAKE_V2_CONVERSATIONS_PAGE_SIZE : undefined,
         maxMessagesPerBatch: input.maxMessagesPerBatch ?? 100, maxBatchesThisRun: input.maxBatchesThisRun ?? 4,
+        maxConversations: grantScope?.maxConversations ?? input.maxConversations,
+        maxMessages: grantScope?.maxMessages ?? input.maxMessages,
+        grantWindowStart: grantScope?.grantWindowStartUtc ?? null,
+        grantWindowEndExclusive: grantScope?.grantWindowEndExclusiveUtc ?? null,
+        sinceSec: grantScope?.sinceSec,
+        untilSec: grantScope?.untilSec,
+        maxCallsPerSecondPerPage: grantScope?.maxCallsPerSecondPerPage ?? input.maxCallsPerSecondPerPage,
+        currentCountMode: input.currentCountMode,
+        mediaRetrievalAuthorized: grantScope?.mediaRetrievalAuthorized ?? false,
+        allowContactPii: grantScope?.allowContactPii ?? false,
+        dataCategory: meterBase.dataCategory,
+        partitionStart: effectivePartitionStart,
+        partitionEnd: effectivePartitionEnd,
         interactionCategory: input.interactionCategory ?? 'unknown', hasExplicitCommercialTrigger: input.hasExplicitCommercialTrigger === true,
         existingJobId: input.existingJobId, idempotencySalt: input.idempotencySalt,
       });
@@ -316,35 +367,37 @@ export class AdaptiveConnectorDispatcherService implements AdaptiveConnectorDisp
       };
     }
 
+    // §4 Validate requested Ads hierarchy edges against persisted grant categories (never leadgen_forms without ads_lead_forms!)
+    const requestedEdges = (input.includeHierarchyEdges ?? []) as readonly NativeAdsHierarchyEdge[];
+    if (isLive && persistedGrant && requestedEdges.includes('leadgen_forms') && !persistedGrant.allowedDataCategories.includes('ads_lead_forms')) {
+      throw new DurableAdaptiveError('GRANT_DATA_CATEGORY_DENIED', 403, 'leadgen_forms edge requires explicit ads_lead_forms grant category');
+    }
+
     return dispatchNativeAdsAcquisition({
-      actor,
-      route,
-      connectionId: input.connectionId,
-      workerId: input.workerId,
-      baseOrigin,
-      executionMode: input.executionMode,
+      actor, route, connectionId: input.connectionId, workerId: input.workerId,
+      baseOrigin, executionMode: input.executionMode,
       accessToken: route.provider === 'meta-ads' ? liveCred.metaAccessToken : liveCred.tiktokAccessToken,
-      partitionStart: input.partitionStart,
-      partitionEnd: input.partitionEnd,
-      existingJobId: input.existingJobId,
-      idempotencySalt: input.idempotencySalt,
-      stats,
-      acquisition: this.acquisition,
-      reconciler: this.reconciler,
-      adsReportingStore: this.adsReportingStore,
-      adsDestinationBridge: this.adsDestinationBridge,
+      partitionStart: effectivePartitionStart, partitionEnd: effectivePartitionEnd,
+      includeHierarchyEdges: requestedEdges.length > 0 ? requestedEdges : undefined,
+      leadFormPageId: input.leadFormPageId,
+      reportGrain: input.reportGrain,
+      pageSize: input.pageSize,
+      maxPagesPerRun: input.maxPagesPerRun,
+      existingJobId: input.existingJobId, idempotencySalt: input.idempotencySalt,
+      stats, acquisition: this.acquisition, reconciler: this.reconciler,
+      adsReportingStore: this.adsReportingStore, adsDestinationBridge: this.adsDestinationBridge,
       meteredFetch: async (req) => this.meteredGetJson(route, req.url, {
         ...meterBase,
         dataCategory: isLive ? req.dataCategory : (input.dataCategory ?? req.dataCategory),
         operation: req.operation ?? meterBase.operation,
-        headers: req.headers,
-        secretToRedact: req.secretToRedact,
+        headers: req.headers, secretToRedact: req.secretToRedact,
       }),
     });
   }
 
   private buildPancakeSource(
-    route: DurableAdaptiveRoute, baseOrigin: string, isLive: boolean, pancakeToken: string | undefined, meterBase: MeteredRequestOpts,
+    route: DurableAdaptiveRoute, baseOrigin: string, isLive: boolean, pancakeToken: string | undefined,
+    meterBase: MeteredRequestOpts, grantScope: ResolvedPancakeGrantScope | null,
   ): PancakeHistoricalPageSource {
     const pageId = route.accountOrResource;
     if (!isLive) {
@@ -385,28 +438,47 @@ export class AdaptiveConnectorDispatcherService implements AdaptiveConnectorDisp
         const payload = await this.meteredGetJson<Record<string, unknown>>(route, u.toString(), { ...meterBase, secretToRedact: pancakeToken });
         const messages = Array.isArray(payload.messages) ? (payload.messages as Record<string, unknown>[]) : [];
         return {
-          messages,
-          hasMore: messages.length >= PANCAKE_V1_MESSAGES_PAGE_SIZE,
+          messages, hasMore: messages.length >= PANCAKE_V1_MESSAGES_PAGE_SIZE,
           pageId: typeof payload.page_id === 'string' ? payload.page_id : null,
           conversationId: typeof payload.conversation_id === 'string' ? payload.conversation_id : null,
           messageCount: typeof payload.message_count === 'number' ? payload.message_count : null,
           rawResponse: payload,
         };
       },
+      // §3 Canonical multi-page customer directory acquisition using approved grant date window (zero Date.now()-30d fallback!)
       fetchCustomerProfile: async (customerId) => {
         if (!customersLoaded) {
           customersLoaded = true;
+          if (grantScope?.allowCustomerDirectory === false) return null;
           const nowSec = Math.floor(Date.now() / 1000);
-          const u = new URL(`/api/public_api/v1/pages/${encodeURIComponent(pageId)}/page_customers`, baseOrigin);
-          u.searchParams.set('page_access_token', pancakeToken);
-          u.searchParams.set('since', String(nowSec - 30 * 86400));
-          u.searchParams.set('until', String(nowSec));
-          u.searchParams.set('page_number', '1');
-          u.searchParams.set('page_size', String(PANCAKE_V1_CUSTOMERS_PAGE_SIZE));
-          const payload = await this.meteredGetJson<{ readonly customers?: readonly Record<string, unknown>[]; readonly data?: readonly Record<string, unknown>[] }>(route, u.toString(), { ...meterBase, secretToRedact: pancakeToken });
-          for (const c of Array.isArray(payload.customers) ? payload.customers : Array.isArray(payload.data) ? payload.data : []) {
-            const cid = typeof c.id === 'string' || typeof c.id === 'number' ? String(c.id) : null;
-            if (cid) customerCache.set(cid, c);
+          const sinceSec = grantScope?.sinceSec ?? (nowSec - 14 * 86400);
+          const untilSec = grantScope?.untilSec ?? nowSec;
+          const dir = await fetchPancakeCustomerDirectory({
+            workspaceId: meterBase.workspaceId, accountId: pageId, pageId,
+            sinceSec, untilSec, pageSize: PANCAKE_V1_CUSTOMERS_PAGE_SIZE,
+            maxPages: PACKET1_DEFAULT_CUSTOMER_MAX_PAGES,
+            fetchPage: async ({ pageNumber, pageSize }) => {
+              const u = new URL(`/api/public_api/v1/pages/${encodeURIComponent(pageId)}/page_customers`, baseOrigin);
+              u.searchParams.set('page_access_token', pancakeToken);
+              u.searchParams.set('since', String(sinceSec));
+              u.searchParams.set('until', String(untilSec));
+              u.searchParams.set('page_number', String(pageNumber));
+              u.searchParams.set('page_size', String(pageSize));
+              const payload = await this.meteredGetJson<{ readonly customers?: readonly Record<string, unknown>[]; readonly data?: readonly Record<string, unknown>[]; readonly total?: number }>(
+                route, u.toString(), { ...meterBase, secretToRedact: pancakeToken },
+              );
+              const customers = Array.isArray(payload.customers) ? payload.customers : Array.isArray(payload.data) ? payload.data : [];
+              return { customers, total: typeof payload.total === 'number' ? payload.total : null };
+            },
+          });
+          for (const rec of dir.records) {
+            const rawLike: Record<string, unknown> = {
+              id: rec.identity.pageCustomerId, psid: rec.identity.psid, customer_id: rec.identity.globalCustomerId,
+              name: rec.name, avatar: rec.avatarUrl, updated_at: rec.updatedAt,
+              aiTrainingAuthorized: false, identityEvidence: rec.identity,
+            };
+            if (rec.identity.pageCustomerId) customerCache.set(rec.identity.pageCustomerId, rawLike);
+            if (rec.identity.psid) customerCache.set(rec.identity.psid, rawLike);
           }
         }
         return customerCache.get(customerId) ?? null;

@@ -205,6 +205,42 @@ export class CoreBrainService {
     return found;
   }
 
+  /** §7 Recovers orphaned/interrupted Core Brain runs stuck in `running` beyond `staleAfterMs` (admin/manager only). */
+  async recoverInterruptedRuns(
+    actor: AuthContext | null,
+    options?: { readonly staleAfterMs?: number },
+  ): Promise<{ readonly recoveredRunIds: readonly string[] }> {
+    const auth = requireActor(actor);
+    if (auth.role !== 'admin' && auth.role !== 'manager') {
+      throw new DurableAgentRuntimeError('FORBIDDEN', 403, 'Interrupted-run recovery requires admin or manager role');
+    }
+    if (!this.runtimeStore) return Object.freeze({ recoveredRunIds: Object.freeze([]) });
+    const staleAfterMs = Math.max(0, Math.floor(options?.staleAfterMs ?? 60_000));
+    const cutoffMs = this.clock().getTime() - staleAfterMs;
+    const candidates = await this.runtimeStore.listRuns(auth.workspaceId, { agentId: CORE_BRAIN_AGENT_ID, limit: 100 });
+    const recoveredRunIds: string[] = [];
+    for (const run of candidates) {
+      if (run.status !== 'running') continue;
+      const startedMs = Date.parse(run.startedAt);
+      if (staleAfterMs > 0 && Number.isFinite(startedMs) && startedMs > cutoffMs) continue;
+      const detail = await this.runtimeStore.getRun(auth.workspaceId, run.id);
+      const nextStepIdx = (detail?.steps.length ?? 0) + 1;
+      await this.runtimeStore.appendStep({
+        workspaceId: auth.workspaceId, runId: run.id, stepIndex: nextStepIdx,
+        stepKind: 'verify', toolId: 'core_brain.recover', status: 'failed',
+        provenanceJson: { reason: 'INTERRUPTED_RUN_RECOVERED', recoveredBy: auth.userId, staleAfterMs }, durationMs: 0,
+      });
+      await this.runtimeStore.completeRun({
+        workspaceId: auth.workspaceId, runId: run.id, status: 'failed',
+        outputJson: { recoveredBy: auth.userId, reason: 'INTERRUPTED_RUN_RECOVERED' },
+        toolsInvoked: ['core_brain.recover'], stepCount: nextStepIdx,
+        errorCode: 'INTERRUPTED_RUN_RECOVERED',
+      });
+      recoveredRunIds.push(run.id);
+    }
+    return Object.freeze({ recoveredRunIds: Object.freeze(recoveredRunIds) });
+  }
+
   private resolveAuthorizedToolIds(auth: AuthContext): ReadonlySet<CommercialToolId> {
     const listed = this.deps.tools.listAuthorizedTools(auth);
     if (!listed || listed.length === 0) return TOOL_IDS;

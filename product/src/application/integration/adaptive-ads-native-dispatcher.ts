@@ -3,8 +3,11 @@ import { META_INSIGHTS_FIELDS } from './ads-protocol-helpers';
 import {
   AdsCursorLoopError, CursorLoopGuard, META_HIERARCHY_FIELDS,
   validateScopedAccount, validateTikTokPageInfo,
-  type MetaHierarchyEdge, type ValidatedScopedAccount,
+  type ValidatedScopedAccount,
 } from './ads-read-contract';
+import {
+  allRequestedEdgesCompleted, runMetaHierarchyEdges, runTikTokHierarchyEdges,
+} from './adaptive-ads-hierarchy-edges';
 import { normalizeMetaAdAccountId } from './meta-system-user-connector.service';
 import {
   assertTikTokVersionCompatibility, normalizeTikTokNativeEntity, parseTikTokEnvelope,
@@ -20,11 +23,13 @@ import {
 } from './adaptive-ads-native-helpers';
 
 export {
+  allRequestedEdgesCompleted, type RequestedHierarchyEdge as NativeAdsHierarchyEdge,
+} from './adaptive-ads-hierarchy-edges';
+export {
   assertNativeAdsOperationAllowed, assertSafeNativeAdsAggregation,
-  type CompactCampaignMeta, type NativeAdsContinuationStatus, type NativeAdsDataCategory,
-  type NativeAdsDispatchInput, type NativeAdsDispatchResult, type NativeAdsJobCheckpoint,
-  type NativeAdsMeteredFetch, type NativeAdsOperationGrant, type NativeAdsProvider,
-  type NativeAdsRequestedOperation, type NormalizedInsightRow,
+  type CompactCampaignMeta, type NativeAdsContinuationStatus, type NativeAdsDataCategory, type NativeAdsDispatchInput,
+  type NativeAdsDispatchResult, type NativeAdsJobCheckpoint, type NativeAdsMeteredFetch, type NativeAdsOperationGrant,
+  type NativeAdsProvider, type NativeAdsRequestedOperation, type NormalizedInsightRow,
 } from './adaptive-ads-native-helpers';
 
 /**
@@ -96,24 +101,16 @@ export async function dispatchNativeAdsAcquisition(input: NativeAdsDispatchInput
   const observedAtIso = now().toISOString();
 
   const persistRow = async (row: NormalizedInsightRow, rawRow: Record<string, unknown>, account: ValidatedScopedAccount) => {
-    const metricHash = stableHash({
-      s: row.spend, i: row.impressions, c: row.clicks, r: row.reach, f: row.frequency,
-      cv: row.conversions, cvv: row.conversionValue, cur: row.currency, b: breakdowns, a: attributionSettings,
-    }).slice(0, 16);
-    const sourceVersion = row.explicitRevision
-      ? `rev:${row.explicitRevision}:${metricHash}`
-      : `snap:${input.snapshotVersion ?? observedAtIso}:${metricHash}`;
+    const metricHash = stableHash({ s: row.spend, i: row.impressions, c: row.clicks, r: row.reach, f: row.frequency, cv: row.conversions, cvv: row.conversionValue, cur: row.currency, b: breakdowns, a: attributionSettings }).slice(0, 16);
+    const sourceVersion = row.explicitRevision ? `rev:${row.explicitRevision}:${metricHash}` : `snap:${input.snapshotVersion ?? observedAtIso}:${metricHash}`;
     const partitionKey = `${reportGrain}:${row.entityId}:${row.dateStart}:${row.dateStop}${breakdowns.length ? `:${breakdowns.join(',')}` : ''}`;
     const fields: Record<string, RevisionFieldValue> = {
       entityLevel: reportGrain, entityId: row.entityId, campaignId: row.campaignId,
       campaignName: row.campaignName ?? '__UNKNOWN__', campaignStatus: row.campaignStatus ?? '__UNKNOWN__',
       ...(row.campaignFamily ? { campaignFamily: row.campaignFamily } : {}),
-      currency: row.currency, accountTimezone: account.timezone,
-      spend: row.spend, impressions: row.impressions, clicks: row.clicks,
-      ...(row.reach !== null ? { reach: row.reach } : {}),
-      ...(row.frequency !== null ? { frequency: row.frequency } : {}),
-      ...(row.conversions !== null ? { conversions: row.conversions } : {}),
-      ...(row.conversionValue !== null ? { conversionValue: row.conversionValue } : {}),
+      currency: row.currency, accountTimezone: account.timezone, spend: row.spend, impressions: row.impressions, clicks: row.clicks,
+      ...(row.reach !== null ? { reach: row.reach } : {}), ...(row.frequency !== null ? { frequency: row.frequency } : {}),
+      ...(row.conversions !== null ? { conversions: row.conversions } : {}), ...(row.conversionValue !== null ? { conversionValue: row.conversionValue } : {}),
       executionNamespace: input.executionMode,
     };
     await input.reconciler.ingest(input.actor, {
@@ -265,28 +262,16 @@ export async function dispatchNativeAdsAcquisition(input: NativeAdsDispatchInput
         }
       }
 
-      // 2b. Optional extra Meta hierarchy edges (adsets, ads, adcreatives, leadgen_forms)
+      // 2b. Optional bounded resumable multi-page Meta hierarchy edges (adsets, ads, adcreatives, leadgen_forms)
       if (!pauseStatus && cp.hierarchyComplete && input.includeHierarchyEdges?.length) {
-        for (const edge of input.includeHierarchyEdges) {
-          if (edge === 'adgroups') continue;
-          const metaEdge = edge as Exclude<MetaHierarchyEdge, 'account' | 'campaigns' | 'insights'>;
-          const edgePath = metaEdge === 'leadgen_forms'
-            ? `/${metaApiVersion}/${encodeURIComponent(requireSafeId(input.leadFormPageId, 'leadgen_forms.pageId'))}/leadgen_forms`
-            : `/${metaApiVersion}/${encodeURIComponent(accountId)}/${metaEdge}`;
-          const eu = new URL(edgePath, input.baseOrigin);
-          eu.searchParams.set('fields', META_HIERARCHY_FIELDS[metaEdge]);
-          eu.searchParams.set('limit', String(pageSize));
-          const ep = await input.meteredFetch<unknown>({
-            url: eu.toString(), dataCategory: metaEdge === 'leadgen_forms' ? 'ads_lead_forms' : 'ads_hierarchy_metadata', headers, secretToRedact,
-          });
-          if (!isRecord(ep) || !Array.isArray(ep.data)) throw new DurableAdaptiveError('PROVIDER_RESPONSE_INVALID', 502, `Meta ${metaEdge} invalid`);
-          pagesThisRun += 1;
-          for (const item of ep.data) {
-            if (!isRecord(item)) continue;
-            const eid = requireSafeId(item.id, `meta.${metaEdge}`);
-            await persistHierarchyRecord(metaEdge, eid, { name: cleanText(item.name) ?? '__UNKNOWN__', status: cleanText(item.status, 32) ?? '__UNKNOWN__' }, item);
-          }
-        }
+        const edgeRes = await runMetaHierarchyEdges({
+          accountId, baseOrigin: input.baseOrigin, metaApiVersion, pageSize, maxPagesPerRun,
+          pagesUsedSoFar: pagesThisRun, edges: input.includeHierarchyEdges, leadFormPageId: input.leadFormPageId,
+          headers, secretToRedact, checkpoint: cp, meteredFetch: input.meteredFetch, persistHierarchyRecord,
+          saveCheckpoint: async (nextCp) => { cp = nextCp; await saveCheckpoint('running', 'PARTIAL_BUDGET_BOUNDED'); },
+        });
+        cp = edgeRes.checkpoint; pagesThisRun = edgeRes.pagesConsumed;
+        if (edgeRes.pauseStatus) { pauseStatus = edgeRes.pauseStatus; pauseReason = edgeRes.pauseReason; }
       }
 
       // 3. Bounded resumable Meta Insights pagination (>100 rows)
@@ -407,6 +392,18 @@ export async function dispatchNativeAdsAcquisition(input: NativeAdsDispatchInput
         }
       }
 
+      // 2b. Optional bounded resumable multi-page TikTok hierarchy edges (adgroup/get/, ad/get/)
+      if (!pauseStatus && cp.hierarchyComplete && input.includeHierarchyEdges?.length) {
+        const edgeRes = await runTikTokHierarchyEdges({
+          advertiserId: accountId, baseOrigin: input.baseOrigin, tiktokApiVersion, pageSize, maxPagesPerRun,
+          pagesUsedSoFar: pagesThisRun, edges: input.includeHierarchyEdges,
+          headers, secretToRedact, checkpoint: cp, meteredFetch: input.meteredFetch, persistHierarchyRecord,
+          saveCheckpoint: async (nextCp) => { cp = nextCp; await saveCheckpoint('running', 'PARTIAL_BUDGET_BOUNDED'); },
+        });
+        cp = edgeRes.checkpoint; pagesThisRun = edgeRes.pagesConsumed;
+        if (edgeRes.pauseStatus) { pauseStatus = edgeRes.pauseStatus; pauseReason = edgeRes.pauseReason; }
+      }
+
       // 3. Bounded resumable TikTok Integrated Report pagination (>100 rows)
       if (!pauseStatus && !cp.insightsComplete) {
         const dataLevel = reportGrain === 'ad' ? 'AUCTION_AD' : reportGrain === 'adgroup' || reportGrain === 'adset' ? 'AUCTION_ADGROUP' : 'AUCTION_CAMPAIGN';
@@ -484,7 +481,8 @@ export async function dispatchNativeAdsAcquisition(input: NativeAdsDispatchInput
     }
   }
 
-  const completed = !pauseStatus && cp.hierarchyComplete && cp.insightsComplete;
+  const edgesDone = allRequestedEdgesCompleted(provider, input.includeHierarchyEdges, cp.completedEdges);
+  const completed = !pauseStatus && cp.hierarchyComplete && edgesDone && cp.insightsComplete;
   const continuationStatus: NativeAdsContinuationStatus = completed ? 'COMPLETED' : (pauseStatus ?? 'PARTIAL_BUDGET_BOUNDED');
   await saveCheckpoint(completed ? 'completed' : 'partial', continuationStatus);
 

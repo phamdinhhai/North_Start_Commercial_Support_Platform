@@ -92,6 +92,9 @@ export interface NativeAdsJobCheckpoint {
   readonly canonicalPersistedCount: number;
   readonly lastStatus: NativeAdsContinuationStatus;
   readonly campaigns: Readonly<Record<string, CompactCampaignMeta>>;
+  readonly edgeCursors?: Readonly<Record<string, string | null>>;
+  readonly edgePages?: Readonly<Record<string, number>>;
+  readonly completedEdges?: readonly string[];
 }
 
 export interface NormalizedInsightRow {
@@ -213,6 +216,8 @@ export function parseCheckpoint(raw: string | null, provider: NativeAdsProvider)
           hierarchyCount: Number(p.hierarchyCount ?? 0), insightsAcquiredCount: Number(p.insightsAcquiredCount ?? 0),
           insightsPersistedCount: Number(p.insightsPersistedCount ?? 0), canonicalPersistedCount: Number(p.canonicalPersistedCount ?? 0),
           lastStatus: p.lastStatus ?? 'PARTIAL_BUDGET_BOUNDED', campaigns: p.campaigns ?? {},
+          edgeCursors: p.edgeCursors ?? {}, edgePages: p.edgePages ?? {},
+          completedEdges: Array.isArray(p.completedEdges) ? [...p.completedEdges] : [],
         };
       }
     } catch { /* ignore malformed legacy cursor and start fresh */ }
@@ -223,6 +228,7 @@ export function parseCheckpoint(raw: string | null, provider: NativeAdsProvider)
     insightsComplete: false, insightsCursor: null, insightsPage: 1,
     hierarchyCount: 0, insightsAcquiredCount: 0, insightsPersistedCount: 0, canonicalPersistedCount: 0,
     lastStatus: 'PARTIAL_BUDGET_BOUNDED', campaigns: {},
+    edgeCursors: {}, edgePages: {}, completedEdges: [],
   };
 }
 

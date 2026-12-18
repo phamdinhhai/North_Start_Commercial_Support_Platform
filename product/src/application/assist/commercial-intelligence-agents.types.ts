@@ -5,6 +5,7 @@ import type { KnowledgeService } from '../knowledge/knowledge.service';
 import type { PilotLoopService } from '../pilot/pilot-loop.service';
 import type { RevenueContinuityService } from '../revenue/revenue-continuity.service';
 import type { WorkflowAutomationService } from '../automation/workflow-automation.service';
+import type { GovernedRagRetriever } from './governed-rag-retriever';
 
 export interface AgentActionRecommendation {
   readonly code: string;
@@ -118,6 +119,7 @@ export interface CommercialIntelligenceDeps {
   readonly revenue: Pick<RevenueContinuityService, 'listOrders' | 'listQuotes'>;
   readonly automation: Pick<WorkflowAutomationService, 'getRules' | 'listActions' | 'listRuns'>;
   readonly knowledge: Pick<KnowledgeService, 'listDocuments' | 'search'>;
+  readonly governedRagRetriever?: Pick<GovernedRagRetriever, 'retrieve'>;
   readonly syntheticWorkspace?: boolean;
   readonly clock?: () => Date;
 }

@@ -3,6 +3,10 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import { PostgresService } from '../postgres/postgres.service';
 import { Migrator, loadMigrations } from '../postgres/migrator';
 import { PgSourceIntegrationStore } from '../source-integration/pg-source-integration.store';
+import { PgAdaptiveGovernanceStore } from '../acquisition/pg-adaptive-governance.store';
+import { PgAdaptiveAcquisitionStore } from '../acquisition/pg-adaptive-acquisition.store';
+import { PgCrossRouteReconcilerStore } from '../acquisition/pg-cross-route-reconciler.store';
+import { AdaptiveConnectorDispatcherService } from '../../application/integration/adaptive-connector-dispatcher.service';
 import { PgPancakeWebhookAdmissionStore } from './pg-pancake-webhook-admission.store';
 import {
   admitNativePancakeChatWebhook,
@@ -135,5 +139,79 @@ suite('§5 Durable PostgreSQL Pancake Chat Native Webhook Admission (PG16)', () 
     for (let i = 0; i < 260; i += 1) await restartedStore.recordDeliveryHealth(conn.id, false, nowIso);
     for (let i = 0; i < 10; i += 1) await restartedStore.recordDeliveryHealth(conn.id, true, nowIso);
     expect(restartedStore.getSuspensionHealth(conn.id).suspensionRisk).toBe('critical_auto_suspend_imminent');
+  });
+
+  it('§5 real worker claims & executes webhook-admitted durable adaptive_acquisition_job through AdaptiveConnectorDispatcherService across restart, persists source_receipt & fails closed on revocation', async () => {
+    const source = new PgSourceIntegrationStore(db);
+    const conn = await source.createConnection(admin, {
+      provider: 'pancake', route: 'pancake-synthetic', pageId: 'pg-wh-worker-1',
+    });
+    const secret = randomBytes(24).toString('hex');
+    const whStore = new PgPancakeWebhookAdmissionStore(db);
+    whStore.registerBinding({
+      connectionId: conn.id, workspaceId, boundPageId: 'pg-wh-worker-1',
+      callbackPathSecret: secret, status: 'active',
+    });
+
+    // 1. Admit webhook event -> atomically creates durable adaptive_acquisition_job in PG16
+    const admitted = await admitNativePancakeChatWebhook({
+      store: whStore, connectionId: conn.id, callbackSecret: secret,
+      sourceIp: PANCAKE_CHAT_OFFICIAL_SOURCE_IP,
+      payload: { type: 'messaging', page_id: 'pg-wh-worker-1', conversation_id: 'conv-wh-9', request_id: 'req-wh-worker-1' },
+    });
+    expect(admitted.accepted).toBe(true);
+    expect(admitted.queuedJobId).toBeTruthy();
+
+    // 2. Simulate process restart: a fresh worker pool (dbRestart) claims & executes the exact queuedJobId via AdaptiveConnectorDispatcherService!
+    const govRestart = new PgAdaptiveGovernanceStore(dbRestart);
+    const acqRestart = new PgAdaptiveAcquisitionStore(dbRestart, () => new Date(), 8, govRestart);
+    const recRestart = new PgCrossRouteReconcilerStore(dbRestart);
+    const srcRestart = new PgSourceIntegrationStore(dbRestart);
+    const fixtureFetcher: typeof fetch = async (input) => {
+      const u = new URL(String(input));
+      if (u.pathname.endsWith('/conversations')) {
+        return new Response(JSON.stringify({ conversations: [{ id: 'conv-wh-9', page_id: 'pg-wh-worker-1', message_count: 1 }] }), { status: 200 });
+      }
+      if (u.pathname.endsWith('/conversations/conv-wh-9/messages')) {
+        return new Response(JSON.stringify({
+          messages: [{ id: 'msg-wh-9', conversation_id: 'conv-wh-9', page_id: 'pg-wh-worker-1', inserted_at: '2026-12-17T08:00:00Z', message: 'Reconciled after webhook' }],
+          hasMore: false,
+        }), { status: 200 });
+      }
+      return new Response('{}', { status: 200 });
+    };
+    const dispatcher = new AdaptiveConnectorDispatcherService(acqRestart, govRestart, recRestart, srcRestart, { fetcher: fixtureFetcher });
+    const exec = await dispatcher.dispatchConnectorJob(admin, {
+      routeId: `pk-webhook:${conn.id}`, connectionId: conn.id, workerId: 'worker-restart-1',
+      baseUrl: 'http://127.0.0.1:41999', executionMode: 'offline_fixture',
+      existingJobId: admitted.queuedJobId!,
+    });
+    expect(exec.jobId).toBe(admitted.queuedJobId);
+    expect(exec.recordsAcquired).toBe(1);
+    expect(exec.recordsPersisted).toBe(1);
+    expect(exec.leadsCreated).toBe(0);
+
+    // 3. Verify job transitioned queued -> completed in PG16 & source_receipt persisted
+    const jobRow = (await dbRestart.query<{ status: string }>(
+      `SELECT status FROM adaptive_acquisition_job WHERE workspace_id=$1 AND job_id=$2`,
+      [workspaceId, admitted.queuedJobId!],
+    )).rows[0]!;
+    expect(jobRow.status).toBe('completed');
+    const rcpt = await dbRestart.query<{ message_id: string }>(
+      `SELECT message_id FROM source_receipt WHERE workspace_id=$1 AND message_id='msg-wh-9'`,
+      [workspaceId],
+    );
+    expect(rcpt.rows).toHaveLength(1);
+
+    // 4. Revoked webhook binding fails closed with 403 immediately
+    whStore.registerBinding({
+      connectionId: conn.id, workspaceId, boundPageId: 'pg-wh-worker-1',
+      callbackPathSecret: secret, status: 'revoked',
+    });
+    await expect(admitNativePancakeChatWebhook({
+      store: whStore, connectionId: conn.id, callbackSecret: secret,
+      sourceIp: PANCAKE_CHAT_OFFICIAL_SOURCE_IP,
+      payload: { type: 'messaging', page_id: 'pg-wh-worker-1', conversation_id: 'conv-wh-10', request_id: 'req-wh-revoked' },
+    })).rejects.toMatchObject({ code: 'WEBHOOK_BINDING_NOT_FOUND', status: 404 });
   });
 });

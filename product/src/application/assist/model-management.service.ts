@@ -1,49 +1,23 @@
 import { randomUUID } from 'node:crypto';
 import type { AuthContext } from '../../ports/auth';
-import {
-  ModelProviderError,
-  type ModelBudgetLedger,
-  type ModelProvider,
-  type ModelStructuredOutputContract,
-} from '../../ports/model-provider';
+import { ModelProviderError, type ModelBudgetLedger, type ModelProvider, type ModelStructuredOutputContract } from '../../ports/model-provider';
 import type { ModelManagementStore } from '../../ports/model-management-store';
 import { DurableAgentRuntimeError } from '../../ports/durable-agent-runtime';
-import {
-  AesGcmModelCredentialCustody,
-  isEncryptedCredentialRef,
-  validateApiKeyInput,
-  type ModelCredentialCustody,
-} from './model-credential-custody';
+import { AesGcmModelCredentialCustody, isEncryptedCredentialRef, validateApiKeyInput, type ModelCredentialCustody } from './model-credential-custody';
 
 export type ManagedProviderFamily = 'openai' | 'anthropic' | 'google' | 'openrouter' | 'openai_compatible' | 'local_ollama' | 'deterministic';
 export type ManagedConnectionStatus = 'not_configured' | 'configured_untested' | 'offline_verified' | 'disabled';
 export type ManagedModelQualification = 'registry_only' | 'offline_contract_verified' | 'offline_verified' | 'synthetic_verified' | 'live_verified';
-
-export interface ManagedModel {
-  readonly modelId: string;
-  readonly displayName: string;
-  readonly capabilities: readonly string[];
-  readonly qualification: ManagedModelQualification;
-}
-export interface ManagedProviderConnection {
-  readonly connectionId: string;
-  readonly provider: ManagedProviderFamily;
-  readonly displayName: string;
-  readonly baseUrl: string | null;
-  readonly status: ManagedConnectionStatus;
-  readonly models: readonly ManagedModel[];
-  readonly lastCheckedAt: string | null;
-  readonly credentialConfigured: boolean;
-}
-export interface ModelManagementSnapshot {
-  readonly connections: readonly ManagedProviderConnection[];
-  readonly assignments: Readonly<Record<string, string>>;
-}
-export interface QualifyModelOptions { readonly timeoutMs?: number; }
+export type ModelQualificationCapability = 'structured_output' | 'tool_calling' | 'text_generation';
+export interface ManagedModel { readonly modelId: string; readonly displayName: string; readonly capabilities: readonly string[]; readonly qualifiedCapabilities: readonly ModelQualificationCapability[]; readonly qualification: ManagedModelQualification; }
+export interface ManagedProviderConnection { readonly connectionId: string; readonly provider: ManagedProviderFamily; readonly displayName: string; readonly baseUrl: string | null; readonly status: ManagedConnectionStatus; readonly models: readonly ManagedModel[]; readonly lastCheckedAt: string | null; readonly credentialConfigured: boolean; }
+export interface ModelManagementSnapshot { readonly connections: readonly ManagedProviderConnection[]; readonly assignments: Readonly<Record<string, string>>; }
+export interface QualifyModelOptions { readonly timeoutMs?: number; readonly capability?: ModelQualificationCapability; }
 export interface QualifyModelResult {
   readonly connection: ManagedProviderConnection;
   readonly modelId: string;
   readonly qualification: 'offline_contract_verified';
+  readonly verifiedCapability: ModelQualificationCapability;
   readonly challengeVerified: true;
   readonly providerId: string;
   readonly latencyMs: number;
@@ -216,9 +190,9 @@ export class ModelManagementService {
     return this.getCustody().decrypt(credentialRef, { workspaceId, connectionId, provider });
   }
 
-  async resolveProvider(actor: AuthContext, task: string): Promise<ModelProvider | null> {
+  async resolveProvider(actor: AuthContext, task: string, requiredCapability?: ModelQualificationCapability): Promise<ModelProvider | null> {
     if (!this.db) return null;
-    const rows = await this.db.query<any>(`SELECT c.id AS connection_id, c.provider, c.base_url, c.status, c.credential_ref, m.model_id, m.qualification
+    const rows = await this.db.query<any>(`SELECT c.id AS connection_id, c.provider, c.base_url, c.status, c.credential_ref, m.model_id, m.capabilities, m.qualification
       FROM ai_model_assignment a JOIN ai_model_connection c ON c.workspace_id=a.workspace_id AND c.id=a.connection_id
       JOIN ai_model_definition m ON m.workspace_id=a.workspace_id AND m.connection_id=a.connection_id AND m.model_id=a.model_id
       WHERE a.workspace_id=$1 AND a.task=$2 AND a.enabled=true`, [actor.workspaceId, task]);
@@ -229,13 +203,19 @@ export class ModelManagementService {
     }
     if (!this.providerFactory) throw new ModelProviderError('PROVIDER_UNAVAILABLE', 503, 'MODEL_PROVIDER_FACTORY_UNAVAILABLE');
 
-    const current = await this.db.query<any>(`SELECT c.status, c.base_url, c.credential_ref, m.qualification, a.enabled
+    const current = await this.db.query<any>(`SELECT c.status, c.base_url, c.credential_ref, m.capabilities, m.qualification, a.enabled
       FROM ai_model_assignment a JOIN ai_model_connection c ON c.workspace_id=a.workspace_id AND c.id=a.connection_id
       JOIN ai_model_definition m ON m.workspace_id=a.workspace_id AND m.connection_id=a.connection_id AND m.model_id=a.model_id
       WHERE a.workspace_id=$1 AND a.task=$2 AND a.connection_id=$3 AND a.model_id=$4`, [actor.workspaceId, task, selected.connection_id, selected.model_id]);
     const latest = current.rows[0];
     if (!latest || latest.enabled !== true || latest.status === 'disabled' || !QUALIFIED_STATES.has(latest.qualification)) {
       throw new ModelProviderError('FORBIDDEN', 403, 'MODEL_ASSIGNMENT_NOT_QUALIFIED');
+    }
+    if (requiredCapability) {
+      const caps = Array.isArray(latest.capabilities) ? (latest.capabilities as string[]) : [];
+      if (!caps.includes(`verified:${requiredCapability}`)) {
+        throw new ModelProviderError('FORBIDDEN', 403, `MODEL_CAPABILITY_NOT_QUALIFIED:${requiredCapability}`);
+      }
     }
 
     const provider = selected.provider as ManagedProviderFamily;
@@ -289,7 +269,9 @@ export class ModelManagementService {
     ]);
     const grouped = new Map<string, ManagedModel[]>();
     for (const m of models.rows) {
-      grouped.set(m.connection_id, [...(grouped.get(m.connection_id) ?? []), { modelId: m.model_id, displayName: m.display_name, capabilities: m.capabilities, qualification: m.qualification }]);
+      const rawCaps = Array.isArray(m.capabilities) ? (m.capabilities as string[]) : [];
+      const qualifiedCapabilities = rawCaps.filter((c) => c.startsWith('verified:')).map((c) => c.slice(9) as ModelQualificationCapability);
+      grouped.set(m.connection_id, [...(grouped.get(m.connection_id) ?? []), { modelId: m.model_id, displayName: m.display_name, capabilities: rawCaps.filter((c) => !c.startsWith('verified:')), qualifiedCapabilities, qualification: m.qualification }]);
     }
     return {
       connections: connections.rows.map((row: any) => rowConnection(row, grouped.get(row.id) ?? [])),
@@ -404,13 +386,15 @@ export class ModelManagementService {
     }
     if (!this.db) throw new DurableAgentRuntimeError('INVALID_STATE_TRANSITION', 503, 'Durable model management store is unavailable');
     const target = (await this.db.query<any>(
-      `SELECT c.id AS connection_id, c.provider, c.base_url, c.status, c.credential_ref, m.model_id, m.qualification
+      `SELECT c.id AS connection_id, c.provider, c.base_url, c.status, c.credential_ref, m.model_id, m.capabilities, m.qualification
          FROM ai_model_connection c JOIN ai_model_definition m ON m.workspace_id=c.workspace_id AND m.connection_id=c.id
         WHERE c.workspace_id=$1 AND c.id=$2 AND m.model_id=$3`,
       [actor.workspaceId, connectionId, modelId],
     )).rows[0];
     if (!target) throw new DurableAgentRuntimeError('NOT_FOUND', 404, 'Registered model not found on connection');
     if (target.status === 'disabled') throw new DurableAgentRuntimeError('INVALID_STATE_TRANSITION', 409, 'Disabled model connection cannot be qualified');
+
+    const verifiedCapability: ModelQualificationCapability = options?.capability ?? 'structured_output';
 
     const provider = target.provider as ManagedProviderFamily;
     const timeoutMs = Math.max(500, Math.min(15_000, Math.floor(options?.timeoutMs ?? 5_000)));
@@ -449,12 +433,14 @@ export class ModelManagementService {
       }
     }
 
+    const prevCaps = Array.isArray(target.capabilities) ? (target.capabilities as string[]) : ['text_generation', 'structured_output'];
+    const nextCaps = [...new Set([...prevCaps, verifiedCapability, `verified:${verifiedCapability}`])];
     await this.db.query(
-      'UPDATE ai_model_definition SET qualification=$1,updated_at=now() WHERE workspace_id=$2 AND connection_id=$3 AND model_id=$4',
-      ['offline_contract_verified', actor.workspaceId, connectionId, modelId],
+      'UPDATE ai_model_definition SET qualification=$1,capabilities=$2,updated_at=now() WHERE workspace_id=$3 AND connection_id=$4 AND model_id=$5',
+      ['offline_contract_verified', JSON.stringify(nextCaps), actor.workspaceId, connectionId, modelId],
     );
     const connection = (await this.snapshot(actor)).connections.find((item) => item.connectionId === connectionId)!;
-    return Object.freeze({ connection, modelId, qualification: 'offline_contract_verified' as const, challengeVerified: true as const, providerId, latencyMs });
+    return Object.freeze({ connection, modelId, qualification: 'offline_contract_verified' as const, verifiedCapability, challengeVerified: true as const, providerId, latencyMs });
   }
 
   async assign(actor: AuthContext | null, body: unknown): Promise<ModelManagementSnapshot> {

@@ -61,9 +61,12 @@ function createInMemoryModelStore(): ModelManagementStore {
       if (conn && conn.workspace_id === params[1]) conn.status = params[0];
       return { rows: [] as any };
     }
-    if (q.startsWith('UPDATE ai_model_definition SET qualification=$1,updated_at=now() WHERE workspace_id=$2 AND connection_id=$3 AND model_id=$4')) {
-      const m = models.get(`${params[2]}:${params[3]}`);
-      if (m && m.workspace_id === params[1]) m.qualification = params[0];
+    if (q.startsWith('UPDATE ai_model_definition SET qualification=$1,capabilities=$2,updated_at=now() WHERE workspace_id=$3 AND connection_id=$4 AND model_id=$5')) {
+      const m = models.get(`${params[3]}:${params[4]}`);
+      if (m && m.workspace_id === params[2]) {
+        m.qualification = params[0];
+        m.capabilities = JSON.parse(String(params[1]));
+      }
       return { rows: [] as any };
     }
     if (q.includes('FROM ai_model_connection c JOIN ai_model_definition m')) {

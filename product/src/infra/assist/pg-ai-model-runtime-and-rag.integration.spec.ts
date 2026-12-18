@@ -9,6 +9,8 @@ import { Migrator, loadMigrations } from '../postgres/migrator';
 import { AesGcmModelCredentialCustody } from '../../application/assist/model-credential-custody';
 import { ModelManagementService } from '../../application/assist/model-management.service';
 import { CoreBrainService } from '../../application/assist/core-brain.service';
+import { CORE_BRAIN_AGENT_ID } from '../../application/assist/core-brain.helpers';
+import { CommercialIntelligenceAgentsService } from '../../application/assist/commercial-intelligence-agents.service';
 import { GovernedRagRetriever } from '../../application/assist/governed-rag-retriever';
 import { PgDurableAgentRuntimeStore } from './pg-durable-agent-runtime.store';
 import { chunkKnowledgeText } from '../../domain/knowledge/knowledge';
@@ -95,14 +97,20 @@ suite('§9 AI Per-Connection Encrypted Custody, Pre-Step Core Brain Persistence 
     expect(rawRowA.credential_ref.startsWith('enc:v1:k-ai-test-1:')).toBe(true);
     expect(rawRowA.credential_ref).not.toContain(secretA);
 
-    // Register, qualify & assign Connection A -> resolveProvider decrypts ONLY Connection A's secret!
+    // Register, qualify `structured_output` ONLY & assign Connection A -> per-capability enforcement!
     await mgmt.registerModel(adminA, connA.connectionId, { modelId: 'gpt-4o-mini', displayName: 'GPT-4o Mini' });
-    await mgmt.qualifyModel(adminA, connA.connectionId, 'gpt-4o-mini');
+    const qualRes = await mgmt.qualifyModel(adminA, connA.connectionId, 'gpt-4o-mini', { capability: 'structured_output' });
+    expect(qualRes.verifiedCapability).toBe('structured_output');
+    expect(qualRes.connection.models[0]!.qualifiedCapabilities).toEqual(['structured_output']);
     await mgmt.assign(adminA, { task: 'complex_reasoning', connectionId: connA.connectionId, modelId: 'gpt-4o-mini' });
     capturedKeys.length = 0;
-    const resolved = await mgmt.resolveProvider(adminA, 'complex_reasoning');
+    const resolved = await mgmt.resolveProvider(adminA, 'complex_reasoning', 'structured_output');
     expect(resolved).not.toBeNull();
     expect(capturedKeys).toEqual([secretA]);
+    // Unqualified `tool_calling` capability MUST fail closed (no blanket qualification!)
+    await expect(mgmt.resolveProvider(adminA, 'complex_reasoning', 'tool_calling')).rejects.toMatchObject({ status: 403 });
+    await mgmt.qualifyModel(adminA, connA.connectionId, 'gpt-4o-mini', { capability: 'tool_calling' });
+    expect(await mgmt.resolveProvider(adminA, 'complex_reasoning', 'tool_calling')).not.toBeNull();
 
     // Copying Connection B's encrypted ciphertext into Connection A fails AAD verification!
     const rawRowB = (await db.query<{ credential_ref: string }>('SELECT credential_ref FROM ai_model_connection WHERE id=$1', [connB.connectionId])).rows[0]!;
@@ -195,6 +203,20 @@ suite('§9 AI Per-Connection Encrypted Custody, Pre-Step Core Brain Persistence 
     await expect(cancelBrain.ask(adminA, { question: 'Test cancel mid run', maxToolSteps: 1, signal: ac.signal })).rejects.toMatchObject({ status: 409 });
     const latestRuns = await afterRestart.listRuns(adminA, { limit: 5 });
     expect(latestRuns.some((r) => r.status === 'cancelled')).toBe(true);
+
+    // §7 Interrupted-run recovery: orphaned `running` Core Brain run is fenced to `failed` with INTERRUPTED_RUN_RECOVERED (admin/manager only)
+    const orphaned = await runtimeStore.createRun({
+      workspaceId: wsA, agentId: CORE_BRAIN_AGENT_ID, agentVersion: '1.0', triggerKind: 'manual',
+      generationMode: 'MODEL_ASSISTED_TEST_DOUBLE', actorUserId: adminA.userId, actorRole: 'admin',
+      inputSummary: { requestId: 'orphan-req', question: 'Orphaned run' }, budgetTokensMax: 1000, timeoutMs: 30_000,
+    });
+    await expect(afterRestart.recoverInterruptedRuns(salesA, { staleAfterMs: 0 })).rejects.toMatchObject({ status: 403 });
+    const recovered = await afterRestart.recoverInterruptedRuns(adminA, { staleAfterMs: 0 });
+    expect(recovered.recoveredRunIds).toContain(orphaned.id);
+    const orphanDetail = await afterRestart.getRun(adminA, orphaned.id);
+    expect(orphanDetail.run.status).toBe('failed');
+    expect(orphanDetail.run.errorCode).toBe('INTERRUPTED_RUN_RECOVERED');
+    expect(orphanDetail.steps.some((s) => s.toolId === 'core_brain.recover')).toBe(true);
   });
 
   it('retrieves ONLY approved active workspace chunks from PG16 PgDurableRagIndexStore, survives restart & revokes immediately, and runs offline local E5/mMARCO bridge', async () => {
@@ -260,7 +282,7 @@ suite('§9 AI Per-Connection Encrypted Custody, Pre-Step Core Brain Persistence 
 
     // Fresh store instance (simulating restart) + GovernedRagRetriever + offline local E5/mMARCO bridge!
     const ragSource = new PgDurableRagIndexStore(db);
-    const localBridge = new LocalPythonSemanticBridge({ timeoutMs: 45_000 });
+    const localBridge = new LocalPythonSemanticBridge({ timeoutMs: 60_000 });
     try {
       const retriever = new GovernedRagRetriever({
         source: ragSource,
@@ -276,6 +298,40 @@ suite('§9 AI Per-Connection Encrypted Custody, Pre-Step Core Brain Persistence 
       // On hosts with cached local E5/mMARCO weights, verifies real hybrid_e5_semantic + rerankerUsed=true; on bare CI falls back cleanly!
       expect(['hybrid_e5_semantic', 'lexical_vietnamese_fallback']).toContain(result.retrievalMode);
 
+      // §7 Composed CoreBrain -> CommercialIntelligenceAgentsService (`kb.search_approved`) -> GovernedRagRetriever -> PgDurableRagIndexStore + LocalPythonSemanticBridge!
+      const agentsWithSemantic = new CommercialIntelligenceAgentsService({
+        pilotLoop: { get: async () => undefined },
+        leadAccessPolicy: { canAccessLead: () => true } as never,
+        nativeCrm: { getCustomer: async () => ({} as never), getProfile: async () => ({} as never) },
+        revenue: { listOrders: async () => ({ items: [] } as never), listQuotes: async () => ({ items: [] } as never) },
+        automation: { getRules: async () => [], listActions: async () => [], listRuns: async () => [] } as never,
+        knowledge: { listDocuments: async () => [], search: async () => ({ hits: [], totalCandidates: 0 }) } as never,
+        governedRagRetriever: retriever,
+        syntheticWorkspace: true,
+      });
+      const ragToolOut = await agentsWithSemantic.toolRegistry.executeTool(adminA, 'kb.search_approved', { query: 'Hoc phi khoa IELTS 2026', limit: 5 });
+      const ragData = ragToolOut.data as { status: string; retrievalMode: string; rerankerUsed: boolean; citations: Array<{ documentId: string }> };
+      expect(ragData.status).toBe('GROUNDED');
+      expect(ragData.citations[0]!.documentId).toBe(approvedDoc.documentId);
+      expect(['hybrid_e5_semantic', 'lexical_vietnamese_fallback']).toContain(ragData.retrievalMode);
+      expect(ragData.rerankerUsed).toBe(ragData.retrievalMode === 'hybrid_e5_semantic');
+      console.log('[§7-COMPOSED-RAG-PROOF]', JSON.stringify({ retrievalMode: ragData.retrievalMode, rerankerUsed: ragData.rerankerUsed, status: ragData.status, citations: ragData.citations.length }));
+
+      // Separate explicit fallback verification when semantic bridge is disabled/absent: honest lexical_vietnamese_fallback + rerankerUsed=false!
+      const lexicalOnlyAgents = new CommercialIntelligenceAgentsService({
+        pilotLoop: { get: async () => undefined },
+        leadAccessPolicy: { canAccessLead: () => true } as never,
+        nativeCrm: { getCustomer: async () => ({} as never), getProfile: async () => ({} as never) },
+        revenue: { listOrders: async () => ({ items: [] } as never), listQuotes: async () => ({ items: [] } as never) },
+        automation: { getRules: async () => [], listActions: async () => [], listRuns: async () => [] } as never,
+        knowledge: { listDocuments: async () => [], search: async () => ({ hits: [], totalCandidates: 0 }) } as never,
+        governedRagRetriever: new GovernedRagRetriever({ source: ragSource }),
+        syntheticWorkspace: true,
+      });
+      const lexOut = (await lexicalOnlyAgents.toolRegistry.executeTool(adminA, 'kb.search_approved', { query: 'Hoc phi khoa IELTS 2026', limit: 5 })).data as { retrievalMode: string; rerankerUsed: boolean };
+      expect(lexOut.retrievalMode).toBe('lexical_vietnamese_fallback');
+      expect(lexOut.rerankerUsed).toBe(false);
+
       // Tombstone the approved doc -> fetch-time authorization IMMEDIATELY excludes it with ZERO stale cache!
       await knowledgeStore.tombstoneDocument({
         workspaceId: adminA.workspaceId,
@@ -289,5 +345,5 @@ suite('§9 AI Per-Connection Encrypted Custody, Pre-Step Core Brain Persistence 
     } finally {
       localBridge.close();
     }
-  }, 60_000);
+  }, 120_000);
 });

@@ -1,7 +1,7 @@
 {
-  "schemaVersion": "2026-12-18.adaptive-stream-inventory.v5",
-  "generatedAt": "2026-12-18T20:42:00+07:00",
-  "directiveRef": "NORTH START — Native Data Acceptance & Product Completion Continuation (§2-§8)",
+  "schemaVersion": "2026-12-18.adaptive-stream-inventory.v6",
+  "generatedAt": "2026-12-18T22:18:00+07:00",
+  "directiveRef": "NORTH START — Executable Parity & Bounded Live Qualification Order (§1-§9)",
   "workspace": "D:/AI-for-Enterprise/ns-unified-runtime-closure",
   "branch": "candidate/unified-runtime-closure",
   "liveVerificationStatus": "NOT_LIVE_QUALIFIED_OD04_HOLD",
@@ -27,7 +27,7 @@
         "custom_tags"
       ],
       "missingOrRestrictedFields": [
-        "cross_page_global_customer_id (UNKNOWN — page-scoped IDs observed)"
+        "cross_page_global_customer_id (global customer_id field documented in Pancake OpenAPI, cross-page identity authority remains unverified until live qualification; I-06 no auto-merge)"
       ],
       "supportedRouteFamilies": [
         "official_rest_sdk_mcp",
@@ -69,7 +69,8 @@
       },
       "evidenceFiles": [
         "product/src/application/integration/pancake-native-customer-context.ts",
-        "product/src/application/integration/pancake-native-history-and-context.spec.ts"
+        "product/src/application/integration/pancake-native-history-and-context.spec.ts",
+        "product/src/infra/acquisition/pancake-executable-parity.integration.spec.ts"
       ]
     },
     {
@@ -156,13 +157,13 @@
         "provider_webhook_push",
         "approved_browser_companion_metadata_only"
       ],
-      "primaryRoute": "official_rest_sdk_mcp (GET /api/public_api/v1/pages/{page_id}/conversations/{conversation_id}/messages; current_count omitted on first call, 30/call newest-to-oldest, overlap dedup & boundary overfetch filter)",
+      "primaryRoute": "official_rest_sdk_mcp (GET /api/public_api/v1/pages/{page_id}/conversations/{conversation_id}/messages; calibrated current_count modes offset_from_newest / backward_index_from_total / fail-safe uncalibrated_single_page, 30/call, overlap dedup, boundary overfetch discard, full MessagesResponse context & zero-msg conversation_only)",
       "fallbackRoute": "manual_structured_import (transcript archive)",
       "enrichmentOrReconciliationRoute": "official_rest_sdk_mcp (resumable multi-batch backfill + revision reconciliation)",
       "authAndScopeRequirements": "Pancake Page Access Token; ADR-009 forbids unapproved browser body capture",
       "webhookAvailabilityAndVerification": "UNVERIFIED — private WebSocket/webhook replay completeness unverified; REST backfill authoritative",
       "historicalBackfillCapabilityAndLimits": "Multi-batch resumable cursor beyond 100-message cap (tested 250 msgs across 3 batches); source archive retention window UNKNOWN",
-      "paginationAndCursorSemantics": "Exact pinned openapi.yaml (eff5e519...): current_count omitted on first call, +30 steps newest-to-oldest, overlap anchor repair, invalid-ID quarantine, <=5 calls/sec/page limiter",
+      "paginationAndCursorSemantics": "Separated activeHistoryIndexCursor vs activeMessageScannedCount with explicit currentCountMode calibration (<=3 GETs in Packet 1) + overlap message-ID anchors; repeated page / missing anchor / scope mismatch never silently complete",
       "rateLimitAndQuotaProfile": "Per-conversation message fetch subject to HTTP 429; durable job queue + fencing token leases",
       "mediaOrAssetHandling": "Attachments extracted separately into pancake.media_attachments stream",
       "privacyAndRetentionConstraints": "Immutable raw source receipt (I-12); HTML stripped for UI XSS safety; ADR-009 metadata-only browser boundary",
@@ -181,7 +182,8 @@
       "evidenceFiles": [
         "product/src/application/integration/pancake-resumable-history.ts",
         "product/src/application/integration/pancake-native-history-and-context.spec.ts",
-        "product/src/infra/acquisition/adaptive-connector-dispatch.integration.spec.ts"
+        "product/src/infra/acquisition/adaptive-connector-dispatch.integration.spec.ts",
+        "product/src/infra/acquisition/pancake-executable-parity.integration.spec.ts"
       ]
     },
     {
@@ -542,7 +544,7 @@
         "official_rest_sdk_mcp",
         "manual_structured_import"
       ],
-      "primaryRoute": "official_rest_sdk_mcp (Graph API /act_{id}/adsets)",
+      "primaryRoute": "official_rest_sdk_mcp (GET https://graph.facebook.com/v25.0/act_{id}/adsets resumable multi-page cursor via includeHierarchyEdges & per-edge checkpoints)",
       "fallbackRoute": "manual_structured_import",
       "enrichmentOrReconciliationRoute": "Metadata hierarchy sync linked to campaigns",
       "authAndScopeRequirements": "ads_read",
@@ -559,10 +561,14 @@
       "verificationLayers": {
         "implementation": "IMPLEMENTED",
         "contract": "VERIFIED_OFFLINE",
-        "pg16": "NOT_VERIFIED",
+        "pg16": "VERIFIED_OFFLINE_PG16",
         "composed": "NOT_VERIFIED",
         "live": "NOT_VERIFIED_OD04_HOLD"
-      }
+      },
+      "evidenceFiles": [
+        "product/src/application/integration/adaptive-ads-hierarchy-edges.ts",
+        "product/src/infra/acquisition/native-ads-dispatcher-parity.integration.spec.ts"
+      ]
     },
     {
       "streamId": "meta_ads.ads",
@@ -591,7 +597,7 @@
         "official_rest_sdk_mcp",
         "manual_structured_import"
       ],
-      "primaryRoute": "official_rest_sdk_mcp (Graph API /act_{id}/ads)",
+      "primaryRoute": "official_rest_sdk_mcp (GET https://graph.facebook.com/v25.0/act_{id}/ads resumable multi-page cursor via includeHierarchyEdges & per-edge checkpoints)",
       "fallbackRoute": "manual_structured_import",
       "enrichmentOrReconciliationRoute": "Hierarchy join with adsets & creatives",
       "authAndScopeRequirements": "ads_read",
@@ -608,10 +614,14 @@
       "verificationLayers": {
         "implementation": "IMPLEMENTED",
         "contract": "VERIFIED_OFFLINE",
-        "pg16": "NOT_VERIFIED",
+        "pg16": "VERIFIED_OFFLINE_PG16",
         "composed": "NOT_VERIFIED",
         "live": "NOT_VERIFIED_OD04_HOLD"
-      }
+      },
+      "evidenceFiles": [
+        "product/src/application/integration/adaptive-ads-hierarchy-edges.ts",
+        "product/src/infra/acquisition/native-ads-dispatcher-parity.integration.spec.ts"
+      ]
     },
     {
       "streamId": "meta_ads.creatives_media",
@@ -894,7 +904,7 @@
         "official_rest_sdk_mcp",
         "manual_structured_import"
       ],
-      "primaryRoute": "official_rest_sdk_mcp (GET /open_api/v1.3/adgroup/get/)",
+      "primaryRoute": "official_rest_sdk_mcp (GET https://business-api.tiktok.com/open_api/v1.3/adgroup/get/ resumable multi-page via includeHierarchyEdges & per-edge checkpoints)",
       "fallbackRoute": "manual_structured_import",
       "enrichmentOrReconciliationRoute": "Hierarchy sync linked to campaigns",
       "authAndScopeRequirements": "AdGroup Read scope",
@@ -911,10 +921,14 @@
       "verificationLayers": {
         "implementation": "IMPLEMENTED",
         "contract": "VERIFIED_OFFLINE",
-        "pg16": "NOT_VERIFIED",
+        "pg16": "VERIFIED_OFFLINE_PG16",
         "composed": "NOT_VERIFIED",
         "live": "NOT_VERIFIED_OD04_HOLD"
-      }
+      },
+      "evidenceFiles": [
+        "product/src/application/integration/adaptive-ads-hierarchy-edges.ts",
+        "product/src/infra/acquisition/native-ads-dispatcher-parity.integration.spec.ts"
+      ]
     },
     {
       "streamId": "tiktok_ads.ads",
@@ -945,7 +959,7 @@
         "official_rest_sdk_mcp",
         "manual_structured_import"
       ],
-      "primaryRoute": "official_rest_sdk_mcp (GET /open_api/v1.3/ad/get/)",
+      "primaryRoute": "official_rest_sdk_mcp (GET https://business-api.tiktok.com/open_api/v1.3/ad/get/ resumable multi-page via includeHierarchyEdges & per-edge checkpoints)",
       "fallbackRoute": "manual_structured_import",
       "enrichmentOrReconciliationRoute": "Hierarchy sync linked to adgroups & creatives",
       "authAndScopeRequirements": "Ad Read scope",
@@ -962,10 +976,14 @@
       "verificationLayers": {
         "implementation": "IMPLEMENTED",
         "contract": "VERIFIED_OFFLINE",
-        "pg16": "NOT_VERIFIED",
+        "pg16": "VERIFIED_OFFLINE_PG16",
         "composed": "NOT_VERIFIED",
         "live": "NOT_VERIFIED_OD04_HOLD"
-      }
+      },
+      "evidenceFiles": [
+        "product/src/application/integration/adaptive-ads-hierarchy-edges.ts",
+        "product/src/infra/acquisition/native-ads-dispatcher-parity.integration.spec.ts"
+      ]
     },
     {
       "streamId": "tiktok_ads.creatives_media",
@@ -1286,7 +1304,7 @@
       "supportedRouteFamilies": [
         "manual_structured_import"
       ],
-      "primaryRoute": "UNSUPPORTED_BY_CURRENT_CONNECTOR (manual structured import fallback only)",
+      "primaryRoute": "UNSUPPORTED_BY_CURRENT_CONNECTOR (manual structured import fallback only; not claimed provider-unavailable)",
       "fallbackRoute": "manual_structured_import",
       "enrichmentOrReconciliationRoute": "None until verified API contract exists",
       "authAndScopeRequirements": "UNKNOWN — telephony add-on scope unverified",
@@ -1529,5 +1547,12 @@
         "live": "NOT_VERIFIED_OD04_HOLD"
       }
     }
-  ]
+  ],
+  "verificationSummary": {
+    "implemented": 24,
+    "contract": 24,
+    "pg16": 22,
+    "composed": 8,
+    "live": 0
+  }
 }

@@ -293,4 +293,8 @@ export class LocalPythonSemanticBridge implements RagEmbeddingProvider, RagCross
     this.rl = null;
     this.proc = null;
   }
+
+  onModuleDestroy(): void {
+    this.close();
+  }
 }

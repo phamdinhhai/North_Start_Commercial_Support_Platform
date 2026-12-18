@@ -216,7 +216,7 @@ describe('§3 Pancake Native History Correctness (0/1/29/30/31/60/61/250/1000+ m
     const b2 = await runPancakeResumableHistoryBatch({ pageId: 'pg-cap', source: capEmu.source, cursor: b1.nextCursor, maxMessagesPerBatch: 15, maxMessages: 25 });
     expect(b2.cumulativeMessages).toBe(25);
     expect(b2.reachedCumulativeBudgetLimit).toBe(true);
-    expect(b2.historyCompleteness).toBe('PARTIAL_BATCH_RESUMABLE');
+    expect(b2.historyCompleteness).toBe('PARTIAL_BUDGET_BOUNDED');
   });
 });
 

@@ -13,7 +13,7 @@ import { ModelManagementService } from '../application/assist/model-management.s
 import { CoreBrainService } from '../application/assist/core-brain.service';
 import { GovernedRagRetriever } from '../application/assist/governed-rag-retriever';
 import { createMultiProviderModelAdapter } from '../infra/assist/multi-provider-model-adapters';
-import { PgDurableRagIndexStore } from '../infra/assist/durable-rag-index.store';
+import { LocalPythonSemanticBridge, PgDurableRagIndexStore } from '../infra/assist/durable-rag-index.store';
 import { GOVERNED_RAG_SOURCE, type GovernedRagSource } from '../ports/governed-rag';
 import { PgCopilotThreadStore } from '../infra/assist/pg-copilot-thread.store';
 import { resolveAuthMode } from '../ports/auth-mode';
@@ -123,9 +123,21 @@ import { WorkflowAutomationModule } from './workflow-automation.module';
       useFactory: (db: PostgresService): GovernedRagSource => new PgDurableRagIndexStore(db),
     },
     {
+      provide: LocalPythonSemanticBridge,
+      useFactory: (): LocalPythonSemanticBridge | null =>
+        process.env.NORTH_START_SEMANTIC_LOCAL_ENABLED === 'false'
+          ? null
+          : new LocalPythonSemanticBridge({ timeoutMs: 45_000 }),
+    },
+    {
       provide: GovernedRagRetriever,
-      inject: [GOVERNED_RAG_SOURCE],
-      useFactory: (source: GovernedRagSource) => new GovernedRagRetriever({ source }),
+      inject: [GOVERNED_RAG_SOURCE, LocalPythonSemanticBridge],
+      useFactory: (source: GovernedRagSource, bridge: LocalPythonSemanticBridge | null) =>
+        new GovernedRagRetriever({
+          source,
+          embeddingProvider: bridge ?? undefined,
+          reranker: bridge ? bridge.asReranker() : undefined,
+        }),
     },
     { provide: LEAD_ACCESS_POLICY, useExisting: RbacService },
     AuditStore,
@@ -220,6 +232,7 @@ import { WorkflowAutomationModule } from './workflow-automation.module';
         RevenueContinuityService,
         WorkflowAutomationService,
         KnowledgeService,
+        GovernedRagRetriever,
         SYNTHETIC_PILOT_MODE,
       ],
       useFactory: (
@@ -229,6 +242,7 @@ import { WorkflowAutomationModule } from './workflow-automation.module';
         revenue: RevenueContinuityService,
         automation: WorkflowAutomationService,
         knowledge: KnowledgeService,
+        governedRagRetriever: GovernedRagRetriever,
         syntheticWorkspace: boolean,
       ) =>
         new CommercialIntelligenceAgentsService({
@@ -238,6 +252,7 @@ import { WorkflowAutomationModule } from './workflow-automation.module';
           revenue,
           automation,
           knowledge,
+          governedRagRetriever,
           syntheticWorkspace,
         }),
     },

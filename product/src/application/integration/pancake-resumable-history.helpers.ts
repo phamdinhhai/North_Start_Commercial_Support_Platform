@@ -1,8 +1,14 @@
-import type {
-  PancakeConversationReferral,
-  PancakeMessageAttachment,
+import {
+  extractPancakeAttachments,
+  sanitizePancakeHtmlContent,
+  type PancakeConversationReferral,
+  type PancakeMessageAttachment,
 } from '../../ports/pancake-content-sanitizer';
 import {
+  buildProtectedEvidencePayload,
+  derivePancakeMessageRevision,
+  extractSafeId,
+  extractSpeakerWithAuthority,
   normalizeTimestamp,
   type PancakeFieldAuthority,
   type PancakeFieldLossAccounting,
@@ -11,6 +17,12 @@ import {
 export const PANCAKE_V2_CONVERSATIONS_FIXED_PAGE_SIZE = 60;
 export const PANCAKE_V1_MESSAGES_FIXED_PAGE_SIZE = 30;
 export const PANCAKE_DEFAULT_MAX_CALLS_PER_SEC_PER_PAGE = 5;
+export const PANCAKE_CONSERVATIVE_MAX_CALLS_PER_SEC_PER_PAGE = 4;
+
+export type PancakeCurrentCountMode =
+  | 'offset_from_newest'
+  | 'backward_index_from_total'
+  | 'uncalibrated_single_page';
 
 export interface PancakeHistoricalBatchCursor {
   readonly conversationOffset: number;
@@ -19,9 +31,13 @@ export interface PancakeHistoricalBatchCursor {
   readonly batchesCompleted: number;
   readonly lastConversationId?: string | null;
   readonly directoryExhausted?: boolean;
+  /** §1 Separated from scanned count: exact next `current_count` query value (null = omit on first page). */
+  readonly activeHistoryIndexCursor?: number | null;
+  readonly activeMessageScannedCount?: number;
   readonly activeMessageCurrentCount?: number;
   readonly activeMessageAnchorIds?: readonly string[];
   readonly activeExpectedMessageCount?: number | null;
+  readonly currentCountMode?: PancakeCurrentCountMode;
   readonly consumedSourceRecords?: number;
   readonly acceptedMessages?: number;
   readonly quarantinedRecords?: number;
@@ -29,6 +45,7 @@ export interface PancakeHistoricalBatchCursor {
   readonly cumulativeMessages?: number;
   readonly outOfWindowDiscardedCount?: number;
   readonly stoppedByChronologyCutoff?: boolean;
+  readonly unresolvedGapReason?: string | null;
 }
 
 export type PancakeFieldCoverageStatus =
@@ -88,13 +105,23 @@ export interface PancakeRichConversationRecord {
   readonly lifecycleStatus: 'open' | 'resolved' | 'archived' | 'unknown';
   readonly messages: readonly PancakeRichMessageRecord[];
   readonly historyCompleteForConversation: boolean;
+  /** §1 Max verified source event timestamp across conversation/messages (never oldest msg or ingest time). */
+  readonly latestActivityAt?: string | null;
   readonly expectedMessageCount?: number | null;
   readonly stoppedByChronologyCutoff?: boolean;
   readonly stoppedByRepeatedPage?: boolean;
+  readonly unresolvedGapReason?: string | null;
   readonly overlapDedupCount?: number;
   readonly rawConversation?: Readonly<Record<string, unknown>>;
   readonly rawMessagesResponse?: Readonly<Record<string, unknown>> | null;
 }
+
+export type PancakeHistoryCompleteness =
+  | 'PARTIAL_BATCH_RESUMABLE'
+  | 'PARTIAL_BUDGET_BOUNDED'
+  | 'PARTIAL_GAP_UNRESOLVED'
+  | 'PARTIAL_UNCALIBRATED'
+  | 'EXHAUSTED_RETURNED_PAGES_DENOMINATOR_UNKNOWN';
 
 export interface PancakeBatchAcquisitionOutcome {
   readonly conversations: readonly PancakeRichConversationRecord[];
@@ -102,7 +129,8 @@ export interface PancakeBatchAcquisitionOutcome {
   readonly nextCursor: PancakeHistoricalBatchCursor | null;
   readonly reachedBatchMessageLimit: boolean;
   readonly reachedCumulativeBudgetLimit?: boolean;
-  readonly historyCompleteness: 'PARTIAL_BATCH_RESUMABLE' | 'EXHAUSTED_RETURNED_PAGES_DENOMINATOR_UNKNOWN';
+  readonly historyCompleteness: PancakeHistoryCompleteness;
+  readonly unresolvedGapReason?: string | null;
   readonly fieldCoverage: Readonly<Record<string, PancakeFieldCoverageStatus>>;
   readonly consumedSourceRecords: number;
   readonly acceptedMessages: number;
@@ -225,4 +253,121 @@ export async function callWithRateAndRetry<T>(
 
 export function pageSignature(messages: readonly Record<string, unknown>[]): string {
   return messages.map((m, i) => str(m.id ?? m.message_id) ?? `invalid:${i}`).join('|');
+}
+
+export function computeNextNativeHistoryIndex(input: {
+  readonly mode: PancakeCurrentCountMode;
+  readonly currentHistoryIndex: number | null;
+  readonly scannedCount: number;
+  readonly pageLength: number;
+  readonly pageHasMore: boolean;
+  readonly expectedMessageCount: number | null;
+  readonly convId: string;
+}): {
+  readonly nextIndex: number | null;
+  readonly done: boolean;
+  readonly uncalibrated: boolean;
+  readonly gapReason: string | null;
+} {
+  if (input.mode === 'backward_index_from_total') {
+    const baseIdx = input.currentHistoryIndex ?? input.expectedMessageCount;
+    if (baseIdx === null) {
+      if (input.pageLength >= PANCAKE_V1_MESSAGES_FIXED_PAGE_SIZE || input.pageHasMore) {
+        return { nextIndex: null, done: false, uncalibrated: true, gapReason: `UNCALIBRATED_MISSING_MESSAGE_COUNT:${input.convId}` };
+      }
+      return { nextIndex: null, done: true, uncalibrated: false, gapReason: null };
+    }
+    const nextIdx = baseIdx - input.pageLength;
+    if (nextIdx <= 0) return { nextIndex: 0, done: true, uncalibrated: false, gapReason: null };
+    return { nextIndex: nextIdx, done: false, uncalibrated: false, gapReason: null };
+  }
+  if (input.mode === 'uncalibrated_single_page') {
+    if (input.pageLength >= PANCAKE_V1_MESSAGES_FIXED_PAGE_SIZE || input.pageHasMore) {
+      return { nextIndex: null, done: false, uncalibrated: true, gapReason: `CURRENT_COUNT_CALIBRATION_REQUIRED:${input.convId}` };
+    }
+    return { nextIndex: null, done: true, uncalibrated: false, gapReason: null };
+  }
+  return { nextIndex: input.scannedCount, done: false, uncalibrated: false, gapReason: null };
+}
+
+export function extractConversationAssigneeAndLifecycle(rawConv: Record<string, unknown>): {
+  readonly assigneeId: string | null;
+  readonly assigneeName: string | null;
+  readonly lifecycleStatus: PancakeRichConversationRecord['lifecycleStatus'];
+} {
+  const currentAssign = Array.isArray(rawConv.current_assign_users) && isRec(rawConv.current_assign_users[0]) ? rawConv.current_assign_users[0] : null;
+  const assignee = Array.isArray(rawConv.assignee_ids) && rawConv.assignee_ids.length > 0
+    ? { id: str(rawConv.assignee_ids[0]), name: str(currentAssign?.name ?? (isRec(rawConv.assignee) ? rawConv.assignee.name : rawConv.assignee_name)) }
+    : currentAssign
+      ? { id: str(currentAssign.id), name: str(currentAssign.name) }
+      : isRec(rawConv.assignee)
+        ? { id: str(rawConv.assignee.id), name: str(rawConv.assignee.name) }
+        : { id: null, name: null };
+  const rawLifecycle = str(rawConv.status ?? rawConv.lifecycle)?.toLowerCase();
+  const lifecycleStatus: PancakeRichConversationRecord['lifecycleStatus'] =
+    rawLifecycle === 'open' || rawLifecycle === 'resolved' || rawLifecycle === 'archived' ? rawLifecycle : 'unknown';
+  return { assigneeId: assignee.id, assigneeName: assignee.name, lifecycleStatus };
+}
+
+export function buildPancakeRichMessageRecord(input: {
+  readonly rawMsg: Record<string, unknown>; readonly msgId: string; readonly convId: string; readonly pageId: string;
+  readonly occurredAt: string | null; readonly occurredAtAuthority: PancakeFieldAuthority['occurredAt'];
+  readonly seenFields: { senderIdentity: boolean; replyTo: boolean; attachmentsPresent: boolean; attachmentsUnavailable: boolean; occurredAt: boolean };
+}): PancakeRichMessageRecord {
+  const { rawMsg, msgId, convId, pageId, occurredAt, occurredAtAuthority, seenFields } = input;
+  if (occurredAt) seenFields.occurredAt = true;
+  const from = isRec(rawMsg.from) ? rawMsg.from : null;
+  const senderId = str(from?.id ?? rawMsg.sender_id);
+  const senderName = str(from?.name ?? rawMsg.sender_name);
+  if (senderId || senderName) seenFields.senderIdentity = true;
+  const speakerRes = extractSpeakerWithAuthority(rawMsg, pageId);
+  const isRemoved = rawMsg.is_removed === true || rawMsg.is_deleted === true;
+  const removedBy = isRemoved ? extractSafeId(rawMsg.removed_by) : null;
+  const revision = derivePancakeMessageRevision(rawMsg, isRemoved);
+  const rawText = rawMsg.message ?? rawMsg.original_message;
+  const preTruncated = typeof rawText === 'string' && rawText.length > 4096 ? ['message'] : [];
+  const sanitized = sanitizePancakeHtmlContent(rawText);
+  const evidence = buildProtectedEvidencePayload(rawMsg, preTruncated);
+  const attachments = extractPancakeAttachments(rawMsg);
+  if (attachments.length > 0) {
+    seenFields.attachmentsPresent = true;
+    if (attachments.some((a) => a.assetState === 'expired' || a.assetState === 'unavailable')) seenFields.attachmentsUnavailable = true;
+  }
+  const replied = isRec(rawMsg.replied_message) ? rawMsg.replied_message : null;
+  const replyToMessageId = str(rawMsg.parent_id ?? rawMsg.reply_to ?? replied?.id);
+  const quotedText = replied ? sanitizePancakeHtmlContent(replied.message ?? replied.original_message).text || null : null;
+  if (replyToMessageId || quotedText) seenFields.replyTo = true;
+
+  return {
+    messageId: msgId, conversationId: convId, pageId, senderId, senderName,
+    speaker: speakerRes.speaker, occurredAt, text: isRemoved ? '' : sanitized.text,
+    replyToMessageId, quotedText, attachments, lifecycle: isRemoved ? 'deleted' : 'active',
+    revision, isRemoved, removedBy, excludeFromAiRetrieval: isRemoved,
+    fieldAuthority: Object.freeze({ occurredAt: occurredAtAuthority, speaker: speakerRes.authority }),
+    protectedEvidencePayload: evidence.payload, fieldLossAccounting: evidence.fieldLossAccounting,
+  };
+}
+
+export function buildPancakeFieldCoverage(
+  seenFields: {
+    customerProfile: boolean; customerAvatar: boolean; pageAvatar: boolean;
+    senderIdentity: boolean; replyTo: boolean; attachmentsPresent: boolean;
+    attachmentsUnavailable: boolean; tags: boolean; staffAssignee: boolean;
+    referral: boolean; occurredAt: boolean;
+  },
+  mediaRetrievalAuthorized: boolean | undefined,
+): Readonly<Record<string, PancakeFieldCoverageStatus>> {
+  return Object.freeze({
+    customerProfile: seenFields.customerProfile ? 'present' : 'source_omitted',
+    customerAvatar: seenFields.customerAvatar ? 'present' : 'source_omitted',
+    pageAvatar: seenFields.pageAvatar ? 'present' : 'source_omitted',
+    senderIdentity: seenFields.senderIdentity ? 'present' : 'source_omitted',
+    replyToAndQuotes: seenFields.replyTo ? 'present' : 'source_omitted',
+    mediaAttachments: mediaRetrievalAuthorized === false ? 'unauthorized_scope'
+      : seenFields.attachmentsUnavailable ? 'media_unavailable' : seenFields.attachmentsPresent ? 'present' : 'source_omitted',
+    tags: seenFields.tags ? 'present' : 'source_omitted',
+    staffAssignee: seenFields.staffAssignee ? 'present' : 'source_omitted',
+    referralEvidence: seenFields.referral ? 'present' : 'source_omitted',
+    sourceEventChronology: seenFields.occurredAt ? 'present' : 'source_omitted',
+  });
 }

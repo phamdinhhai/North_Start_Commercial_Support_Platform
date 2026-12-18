@@ -107,8 +107,28 @@ export type OutboundGrantMeterOutcome =
     }
   | { readonly ok: false; readonly code: string; readonly reason: string };
 
+export interface AdaptiveGrantSnapshot {
+  readonly grantId: string;
+  readonly workspaceId: string;
+  readonly provider: string;
+  readonly accountOrResource: string;
+  readonly grantKind: 'bounded_live_qualification' | 'operational_read';
+  readonly allowedOperations: readonly string[];
+  readonly allowedDataCategories: readonly string[];
+  readonly dateWindowStart: string;
+  readonly dateWindowEnd: string;
+  readonly maxRequests: number;
+  readonly requestsUsed: number;
+  readonly maxBytes: number;
+  readonly bytesUsed: number;
+  readonly startsAt: string;
+  readonly expiresAt: string;
+  readonly status: 'active' | 'revoked' | 'expired' | 'exhausted';
+}
+
 export interface AdaptiveGovernanceStorePort {
   setKillSwitch(actor: AuthContext | null, provider: string, killed: boolean, reason: string): Promise<void>;
+  getGrant?(actor: AuthContext | null, grantId: string): Promise<AdaptiveGrantSnapshot | null>;
   authorizeAndMeterOutboundRequest(input: OutboundGrantMeterInput): Promise<OutboundGrantMeterOutcome>;
   createRepairProposal(
     actor: AuthContext | null,
@@ -144,6 +164,16 @@ export interface AdaptiveConnectorDispatchInput {
   readonly partitionEnd?: string | null;
   readonly maxMessagesPerBatch?: number;
   readonly maxBatchesThisRun?: number;
+  readonly maxConversations?: number;
+  readonly maxMessages?: number;
+  readonly maxCallsPerSecondPerPage?: number;
+  readonly currentCountMode?: 'offset_from_newest' | 'backward_index_from_total' | 'uncalibrated_single_page';
+  readonly allowContactPii?: boolean;
+  readonly includeHierarchyEdges?: readonly ('adsets' | 'adgroups' | 'ads' | 'adcreatives' | 'leadgen_forms')[];
+  readonly leadFormPageId?: string;
+  readonly reportGrain?: 'campaign' | 'adset' | 'adgroup' | 'ad';
+  readonly pageSize?: number;
+  readonly maxPagesPerRun?: number;
   readonly interactionCategory?: 'sales_inquiry' | 'customer_service' | 'support_ticket' | 'order_follow_up' | 'unknown';
   readonly hasExplicitCommercialTrigger?: boolean;
   readonly existingJobId?: string;

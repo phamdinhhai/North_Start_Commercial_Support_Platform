@@ -331,4 +331,125 @@ suite('§6 Native Meta Graph v25.0 & TikTok v1.3 Dispatcher Parity + Canonical P
     });
     expect(partialRes.historyCompleteness).toBe('PARTIAL_BUDGET_BOUNDED');
   }, 25_000);
+
+  it('§4 executes bounded resumable multi-page Meta (adsets/ads/adcreatives + leadgen_forms grant gate) and TikTok (adgroup/get + ad/get across checkpoint resume) hierarchy edges through AdaptiveConnectorDispatcherService', async () => {
+    const source = new PgSourceIntegrationStore(db);
+    const broker = new PgCredentialBroker(db, randomBytes(32));
+    const gov = new PgAdaptiveGovernanceStore(db);
+    const acq = new PgAdaptiveAcquisitionStore(db, () => new Date(), 8, gov);
+    const rec = new PgCrossRouteReconcilerStore(db);
+
+    // A. Meta multi-page adsets + ads + adcreatives + fail-closed leadgen_forms without ads_lead_forms
+    const metaToken = 'meta-edge-secret-' + randomBytes(12).toString('hex');
+    const metaConn = await source.createConnection(admin, { provider: 'meta-ads', route: 'meta-ads-live', pageId: 'act_44556677' });
+    await broker.store(admin, {
+      workspaceId, connectionId: metaConn.id, connectorId: 'meta-system-user-token', resourceId: 'act_44556677',
+      bundle: { strategy: 'system-user-token', systemUserToken: metaToken, businessId: 'biz_44', scopes: ['ads_read'] },
+      allowedCapabilities: ['read', 'sync'], allowedExecutionModes: ['live'],
+    });
+    const metaGrant = await gov.createGrant(admin, {
+      provider: 'meta-ads', accountOrResource: 'act_44556677', grantKind: 'bounded_live_qualification',
+      allowedOperations: ['backfill', 'read'], allowedDataCategories: ['ads_account_metadata', 'ads_hierarchy_metadata', 'ads_insights'],
+      dateWindowStart: '2026-12-11', dateWindowEnd: '2026-12-17', maxRequests: 40, maxBytes: 5 * 1024 * 1024,
+      startsAt: '2026-12-01T00:00:00Z', expiresAt: '2026-12-31T23:59:59Z',
+    });
+    await acq.upsertRoute(admin, {
+      routeId: 'meta-edges-route', connectionId: metaConn.id, provider: 'meta-ads', accountOrResource: 'act_44556677',
+      objectType: 'ads_reporting_observation', routeFamily: 'official_rest_sdk_mcp', acquisitionModes: ['backfill'],
+      fieldCoverage: ['spend'], allowedScope: ['ads.read'], authorizationGrantRef: metaGrant.grantId, credentialId: metaConn.id,
+      qualificationState: 'QUALIFIED_OFFLINE', freshnessTargetMinutes: 60, retentionPolicy: '90d', costEstimate: 'low_api_quota',
+      rateLimitBehavior: 'backoff', replaySupport: 'full', authorityPrecedence: 100, contentPrivacyBoundary: 'full_authorized_content',
+      unavailableReason: null, lastSuccessAt: null, lastFailureReason: null,
+    });
+    const metaFetcher: typeof fetch = async (input) => {
+      const u = new URL(String(input));
+      if (u.pathname === '/v25.0/act_44556677') return new Response(JSON.stringify({ id: 'act_44556677', name: 'Edge Acct', currency: 'VND', timezone_name: 'Asia/Ho_Chi_Minh', account_status: 1 }), { status: 200 });
+      if (u.pathname === '/v25.0/act_44556677/campaigns') return new Response(JSON.stringify({ data: [{ id: 'c1', name: 'Camp 1', status: 'ACTIVE' }] }), { status: 200 });
+      if (u.pathname === '/v25.0/act_44556677/adsets' || u.pathname === '/v25.0/act_44556677/ads' || u.pathname === '/v25.0/act_44556677/adcreatives') {
+        const edge = u.pathname.split('/').pop()!;
+        const page = u.searchParams.get('after') === `${edge}-p2` ? 2 : 1;
+        return new Response(JSON.stringify({
+          data: [{ id: `${edge}_${page}_a`, name: `${edge} P${page}A`, status: 'ACTIVE', campaign_id: 'c1' }],
+          ...(page === 1 ? { paging: { cursors: { after: `${edge}-p2` }, next: `https://graph.facebook.com/v25.0/act_44556677/${edge}?after=${edge}-p2` } } : {}),
+        }), { status: 200 });
+      }
+      if (u.pathname === '/v25.0/act_44556677/insights') return new Response(JSON.stringify({ data: [{ campaign_id: 'c1', date_start: '2026-12-15', date_stop: '2026-12-15', account_currency: 'VND', spend: '50000', impressions: '100', clicks: '5' }] }), { status: 200 });
+      return new Response('{}', { status: 404 });
+    };
+    const metaDisp = new AdaptiveConnectorDispatcherService(acq, gov, rec, source, { credentialBroker: broker, fetcher: metaFetcher });
+    await expect(metaDisp.dispatchConnectorJob(admin, {
+      routeId: 'meta-edges-route', connectionId: metaConn.id, workerId: 'w-meta-lf',
+      baseUrl: 'https://graph.facebook.com', executionMode: 'live_authorized',
+      includeHierarchyEdges: ['leadgen_forms'], leadFormPageId: '123456',
+    })).rejects.toMatchObject({ code: 'GRANT_DATA_CATEGORY_DENIED', status: 403 });
+
+    const mRun1 = await metaDisp.dispatchConnectorJob(admin, {
+      routeId: 'meta-edges-route', connectionId: metaConn.id, workerId: 'w-meta-e1',
+      baseUrl: 'https://graph.facebook.com', executionMode: 'live_authorized',
+      includeHierarchyEdges: ['adsets', 'ads', 'adcreatives'], maxPagesPerRun: 4, idempotencySalt: 'meta-edges-1',
+    });
+    expect(mRun1.historyCompleteness).toBe('PARTIAL_BUDGET_BOUNDED');
+    const mRun2 = await metaDisp.dispatchConnectorJob(admin, {
+      routeId: 'meta-edges-route', connectionId: metaConn.id, workerId: 'w-meta-e2',
+      baseUrl: 'https://graph.facebook.com', executionMode: 'live_authorized',
+      includeHierarchyEdges: ['adsets', 'ads', 'adcreatives'], maxPagesPerRun: 10, existingJobId: mRun1.jobId,
+    });
+    expect(mRun2.historyCompleteness).toBe('COMPLETED');
+    const metaKeys = (await db.query<{ native_key: string }>(`SELECT native_key FROM adaptive_reconciled_record WHERE workspace_id=$1 AND account_or_resource='act_44556677' AND native_key LIKE 'meta-ads:hierarchy:%'`, [workspaceId])).rows.map((r) => r.native_key);
+    expect(metaKeys).toEqual(expect.arrayContaining(['meta-ads:hierarchy:adsets:adsets_1_a', 'meta-ads:hierarchy:adsets:adsets_2_a', 'meta-ads:hierarchy:ads:ads_1_a', 'meta-ads:hierarchy:ads:ads_2_a', 'meta-ads:hierarchy:adcreatives:adcreatives_1_a', 'meta-ads:hierarchy:adcreatives:adcreatives_2_a']));
+
+    // B. TikTok multi-page resumable adgroup/get/ + ad/get/ across checkpoint pause & resume
+    const tkAdv = '771122334455';
+    const tkToken = 'tk-edge-secret-' + randomBytes(12).toString('hex');
+    const tkConn = await source.createConnection(admin, { provider: 'tiktok-ads', route: 'tiktok-ads-live', pageId: tkAdv });
+    await broker.store(admin, {
+      workspaceId, connectionId: tkConn.id, connectorId: 'tiktok-ads-oauth', resourceId: tkAdv,
+      bundle: { strategy: 'oauth2-bundle', accessToken: tkToken, tokenType: 'Bearer', expiresAt: '2027-01-01T00:00:00Z', scopes: ['ad.read'] },
+      allowedCapabilities: ['read', 'sync'], allowedExecutionModes: ['live'],
+    });
+    const tkGrant = await gov.createGrant(admin, {
+      provider: 'tiktok-ads', accountOrResource: tkAdv, grantKind: 'bounded_live_qualification',
+      allowedOperations: ['backfill', 'read'], allowedDataCategories: ['ads_account_metadata', 'ads_hierarchy_metadata', 'ads_insights'],
+      dateWindowStart: '2026-12-11', dateWindowEnd: '2026-12-17', maxRequests: 40, maxBytes: 5 * 1024 * 1024,
+      startsAt: '2026-12-01T00:00:00Z', expiresAt: '2026-12-31T23:59:59Z',
+    });
+    await acq.upsertRoute(admin, {
+      routeId: 'tk-edges-route', connectionId: tkConn.id, provider: 'tiktok-ads', accountOrResource: tkAdv,
+      objectType: 'ads_reporting_observation', routeFamily: 'official_rest_sdk_mcp', acquisitionModes: ['backfill'],
+      fieldCoverage: ['spend'], allowedScope: ['ads.read'], authorizationGrantRef: tkGrant.grantId, credentialId: tkConn.id,
+      qualificationState: 'QUALIFIED_OFFLINE', freshnessTargetMinutes: 60, retentionPolicy: '90d', costEstimate: 'low_api_quota',
+      rateLimitBehavior: 'backoff', replaySupport: 'full', authorityPrecedence: 100, contentPrivacyBoundary: 'full_authorized_content',
+      unavailableReason: null, lastSuccessAt: null, lastFailureReason: null,
+    });
+    const tkFetcher: typeof fetch = async (input) => {
+      const u = new URL(String(input));
+      if (u.pathname === '/open_api/v1.3/advertiser/info/') return new Response(JSON.stringify({ code: 0, message: 'OK', request_id: 'r1', data: { list: [{ advertiser_id: tkAdv, name: 'TK Edge', currency: 'USD', timezone: 'Asia/Ho_Chi_Minh', status: 'STATUS_ENABLE' }] } }), { status: 200 });
+      if (u.pathname === '/open_api/v1.3/campaign/get/') return new Response(JSON.stringify({ code: 0, message: 'OK', request_id: 'r2', data: { list: [{ campaign_id: '9001', campaign_name: 'TK C1', objective_type: 'LEAD_GENERATION', operation_status: 'ENABLE' }], page_info: { page: 1, page_size: 1, total_number: 1, total_page: 1 } } }), { status: 200 });
+      if (u.pathname === '/open_api/v1.3/adgroup/get/' || u.pathname === '/open_api/v1.3/ad/get/') {
+        const isAdg = u.pathname.includes('adgroup');
+        const page = Number(u.searchParams.get('page') ?? '1');
+        return new Response(JSON.stringify({
+          code: 0, message: 'OK', request_id: `r-edge-${page}`,
+          data: { list: [{ [isAdg ? 'adgroup_id' : 'ad_id']: `${isAdg ? 'ag' : 'ad'}_${page}`, [isAdg ? 'adgroup_name' : 'ad_name']: `Item P${page}`, campaign_id: '9001', operation_status: 'ENABLE' }], page_info: { page, page_size: 1, total_number: 2, total_page: 2 } },
+        }), { status: 200 });
+      }
+      if (u.pathname === '/open_api/v1.3/report/integrated/get/') return new Response(JSON.stringify({ code: 0, message: 'OK', request_id: 'r-rep', data: { list: [{ dimensions: { campaign_id: '9001', stat_time_day: '2026-12-15 00:00:00' }, metrics: { spend: '15.00', impressions: '200', clicks: '4', currency: 'USD' } }], page_info: { page: 1, page_size: 1, total_number: 1, total_page: 1 } } }), { status: 200 });
+      return new Response('{}', { status: 404 });
+    };
+    const tkDisp = new AdaptiveConnectorDispatcherService(acq, gov, rec, source, { credentialBroker: broker, fetcher: tkFetcher });
+    const tRun1 = await tkDisp.dispatchConnectorJob(admin, {
+      routeId: 'tk-edges-route', connectionId: tkConn.id, workerId: 'w-tk-e1',
+      baseUrl: 'https://business-api.tiktok.com', executionMode: 'live_authorized',
+      includeHierarchyEdges: ['adgroups', 'ads'], pageSize: 1, maxPagesPerRun: 3, idempotencySalt: 'tk-edges-1',
+    });
+    expect(tRun1.historyCompleteness).toBe('PARTIAL_BUDGET_BOUNDED');
+    const tRun2 = await tkDisp.dispatchConnectorJob(admin, {
+      routeId: 'tk-edges-route', connectionId: tkConn.id, workerId: 'w-tk-e2',
+      baseUrl: 'https://business-api.tiktok.com', executionMode: 'live_authorized',
+      includeHierarchyEdges: ['adgroups', 'ads'], pageSize: 1, maxPagesPerRun: 10, existingJobId: tRun1.jobId,
+    });
+    expect(tRun2.historyCompleteness).toBe('COMPLETED');
+    const tkKeys = (await db.query<{ native_key: string }>(`SELECT native_key FROM adaptive_reconciled_record WHERE workspace_id=$1 AND account_or_resource=$2 AND native_key LIKE 'tiktok-ads:hierarchy:%'`, [workspaceId, tkAdv])).rows.map((r) => r.native_key);
+    expect(tkKeys).toEqual(expect.arrayContaining(['tiktok-ads:hierarchy:adgroups:ag_1', 'tiktok-ads:hierarchy:adgroups:ag_2', 'tiktok-ads:hierarchy:ads:ad_1', 'tiktok-ads:hierarchy:ads:ad_2']));
+  }, 25_000);
 });
