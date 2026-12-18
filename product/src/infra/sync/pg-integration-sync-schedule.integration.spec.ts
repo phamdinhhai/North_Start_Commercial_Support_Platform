@@ -64,6 +64,13 @@ suite('PgIntegrationSyncScheduleStore PostgreSQL integration (migration 044)', (
     const server = createServer((req, res) => {
       providerCalls += 1;
       const url = new URL(req.url ?? '/', 'http://127.0.0.1');
+      if (req.method === 'GET' && url.pathname === `/api/public_api/v1/pages/${pageId}/conversations/scheduled-thread/messages`) {
+        res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({
+          success: true,
+          messages: [{ id: 'scheduled-message', page_id: pageId, conversation_id: 'scheduled-thread', message: 'Fixture history', inserted_at: '2026-12-12T11:00:00Z' }],
+        }));
+        return;
+      }
       if (req.method !== 'GET' || (url.pathname !== `/api/public_api/v2/pages/${pageId}/conversations` && url.pathname !== `/api/public_api/v1/pages/${pageId}/conversations`)) {
         res.writeHead(404).end();
         return;
@@ -72,7 +79,6 @@ suite('PgIntegrationSyncScheduleStore PostgreSQL integration (migration 044)', (
         success: true,
         conversations: [{
           id: 'scheduled-thread', page_id: pageId, customer_name: 'Fabricated customer',
-          messages: [{ id: 'scheduled-message', message: 'Fixture history', inserted_at: '2026-12-12T11:00:00Z' }],
         }],
       }));
     }).listen(0, '127.0.0.1');
