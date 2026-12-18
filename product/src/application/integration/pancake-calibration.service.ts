@@ -81,15 +81,21 @@ export function evaluatePancakeCurrentCountProbe(input: {
     return { mode: 'uncalibrated_single_page', disjointCount: 0, reason: 'BOTH_CANDIDATE_PROBES_REQUIRED' };
   }
   const baseCount = input.page0.reportedMessageCount ?? input.probeMessageCount;
+  if (typeof input.page0.reportedMessageCount === 'number' && input.page0.reportedMessageCount !== input.probeMessageCount) {
+    return { mode: 'uncalibrated_single_page', disjointCount: 0, reason: 'CONCURRENT_MESSAGE_COUNT_DRIFT' };
+  }
   for (const p of [input.probeAtOffset30, input.probeAtTotalMinus30]) {
     if (typeof p.reportedMessageCount === 'number' && p.reportedMessageCount !== baseCount) {
       return { mode: 'uncalibrated_single_page', disjointCount: 0, reason: 'CONCURRENT_MESSAGE_COUNT_DRIFT' };
+    }
+    if (p.messageIds.length > 0 && !hasValidChronology(p)) {
+      return { mode: 'uncalibrated_single_page', disjointCount: 0, reason: 'INVALID_OR_NULL_PROBE_TIMESTAMPS' };
     }
   }
 
   const page0Set = new Set(input.page0.messageIds);
   const scoreProbe = (p: PancakeProbePage) => {
-    if (p.messageIds.length === 0 || !hasValidChronology(p)) {
+    if (p.messageIds.length === 0) {
       return { disjoint: 0, olderValid: false };
     }
     const disjoint = p.messageIds.filter((id) => !page0Set.has(id)).length;
@@ -308,11 +314,11 @@ export async function loadVerifiedPancakeCalibrationMode(
   const mode = rec.resolvedFields.verifiedMode;
   const disjoint = Number(rec.resolvedFields.probeDisjointCount ?? 0);
   const protocolVersion = rec.resolvedFields.protocolVersion;
-  if (protocolVersion && protocolVersion !== PANCAKE_CALIBRATION_PROTOCOL_VERSION) {
+  if (protocolVersion !== PANCAKE_CALIBRATION_PROTOCOL_VERSION) {
     return null;
   }
   const expiresAt = typeof rec.resolvedFields.expiresAt === 'string' ? Date.parse(rec.resolvedFields.expiresAt) : NaN;
-  if (Number.isFinite(expiresAt) && expiresAt <= nowMs) {
+  if (!Number.isFinite(expiresAt) || expiresAt <= nowMs) {
     return null;
   }
   if ((mode === 'offset_from_newest' || mode === 'backward_index_from_total') && disjoint > 0) {

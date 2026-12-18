@@ -39,7 +39,9 @@ function parseStrictDayOrNull(v: unknown): string | null {
   const s = safeStr(v, 32);
   if (!s) return null;
   const head = s.slice(0, 10);
-  return STRICT_DAY_RE.test(head) ? head : null;
+  if (!STRICT_DAY_RE.test(head)) return null;
+  const d = new Date(`${head}T00:00:00.000Z`);
+  return Number.isFinite(d.getTime()) && d.toISOString().slice(0, 10) === head ? head : null;
 }
 
 function stableVer(prefix: string, payload: unknown): string {
@@ -109,7 +111,7 @@ export async function ingestPancakeStatisticsStream(params: {
       metricScope: 'tag_daily',
       day,
       tagId,
-      tagName: safeStr(row.name ?? row.text, 80) ?? '__UNKNOWN__',
+      tagName: safeStr(safeRaw.name ?? safeRaw.text, 80) ?? '__UNKNOWN__',
       taggedCount: safeNum(row.count ?? row.total),
     };
     await params.reconciler.ingest(params.actor, {
@@ -346,7 +348,7 @@ export async function ingestPancakeStaffPerformanceStream(params: {
       countsAsCanonicalMessage: false,
       day: validDay,
       staffId,
-      staffName: safeStr(raw.name, 100) ?? '__UNKNOWN__',
+      staffName: safeStr(safeRaw.name, 100) ?? '__UNKNOWN__',
       repliedConversations: safeNum(raw.replied_conversations ?? raw.inbox_count),
       avgResponseSeconds: safeNum(raw.avg_response_time ?? raw.average_response_time),
       ordersCreated: safeNum(raw.order_count),

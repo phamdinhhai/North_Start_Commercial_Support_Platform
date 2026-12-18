@@ -160,7 +160,7 @@ export function buildPancakeIdentityEvidence(
   });
 }
 
-const PII_KEY_RE = /^(?:phone|phones|phone_number|phone_numbers|recent_phone_numbers|conv_phone_numbers|conv_recent_phone_numbers|bill_phone_number|customer_phone|shipping_phone|sdt|so_dien_thoai|mobile|mobile_phone|tel|telephone|hotline|caller|callee|caller_number|callee_number|email|emails|recent_emails|fb_email|customer_email|mail|address|full_address|shipping_address|billing_address|street_address|diachi|dia_chi|cccd|cmnd|id_card|citizen_id|bank_account|so_tai_khoan|tax_code|mst)$/i;
+const PII_KEY_RE = /^(?:phone|phones|phone_number|phone_numbers|phoneNumber|phoneNumbers|recent_phone_numbers|conv_phone_numbers|conv_recent_phone_numbers|bill_phone_number|customer_phone|shipping_phone|sdt|so_dien_thoai|mobile|mobile_phone|mobilePhone|tel|telephone|hotline|caller|callee|caller_number|callee_number|email|emails|recent_emails|fb_email|customer_email|mail|address|full_address|fullAddress|shipping_address|shippingAddress|billing_address|billingAddress|street_address|streetAddress|diachi|dia_chi|cccd|cmnd|id_card|idCard|citizen_id|citizenId|bank_account|bankAccount|so_tai_khoan|tax_code|taxCode|mst)$/i;
 const AUTHORIZED_NATIVE_ID_KEYS = new Set([
   'id', 'page_id', 'conversation_id', 'message_id', 'fb_id', 'psid', 'global_id',
   'customer_id', 'page_customer_id', 'thread_id', 'ad_id', 'post_id', 'campaign_id',
@@ -275,7 +275,9 @@ export async function fetchPancakeCustomerDirectory(input: {
   let invalidRecordsQuarantined = 0;
   let providerDriftDetected = false;
   let driftReason: string | null = null;
-  const priorAcquired = Math.max(0, Math.trunc(input.priorAcquiredCount ?? 0));
+  const priorAcquired = input.priorAcquiredCount !== undefined
+    ? Math.max(0, Math.trunc(input.priorAcquiredCount))
+    : Math.max(0, (pageNumber - 1) * pageSize);
 
   while (pagesFetched < maxPages) {
     const res = await input.fetchPage({
@@ -441,10 +443,10 @@ export function mapPancakeMessagesResponseContext(input: {
     convCustomers: scrub(recArray(resp.conv_customers, 50), 'conv_customers'),
     profileUpdatedAt: normalizeTimestamp(resp.profile_updated_at),
     canInbox: typeof resp.can_inbox === 'boolean' ? resp.can_inbox : null,
-    readWatermarks: recArray(resp.read_watermarks, 50),
+    readWatermarks: scrub(recArray(resp.read_watermarks, 50), 'read_watermarks'),
     notes: scrub(recArray(resp.notes, 50), 'notes'),
     recentOrders: scrub(recArray(resp.recent_orders, 50), 'recent_orders'),
-    adClicks: recArray(resp.ad_clicks, 50),
+    adClicks: scrub(recArray(resp.ad_clicks, 50), 'ad_clicks'),
     post: isRec(resp.post) ? scrub(Object.freeze({ ...resp.post }), 'post') : null,
     activities: scrub(recArray(resp.activities, 50), 'activities'),
     recentEmails: maybePiiStrings('recent_emails'),
@@ -456,11 +458,11 @@ export function mapPancakeMessagesResponseContext(input: {
     aiTrainingAuthorized: false as const,
     conversationContext: Object.freeze({
       pageCustomer,
-      tagHistories: recArray(conv?.tag_histories, 50),
-      assigneeHistories: recArray(conv?.assignee_histories, 50),
-      currentAssignUsers: recArray(conv?.current_assign_users, 50),
+      tagHistories: scrub(recArray(conv?.tag_histories, 50), 'conversation.tag_histories'),
+      assigneeHistories: scrub(recArray(conv?.assignee_histories, 50), 'conversation.assignee_histories'),
+      currentAssignUsers: scrub(recArray(conv?.current_assign_users, 50), 'conversation.current_assign_users'),
       messageCount,
-      referral: isRec(conv?.referral) ? Object.freeze({ ...conv.referral }) : null,
+      referral: isRec(conv?.referral) ? scrub(Object.freeze({ ...conv.referral }), 'conversation.referral') : null,
     }),
     fieldMatrix: Object.freeze(fieldMatrix),
     maskedPiiFields: Object.freeze(maskedPiiFields),

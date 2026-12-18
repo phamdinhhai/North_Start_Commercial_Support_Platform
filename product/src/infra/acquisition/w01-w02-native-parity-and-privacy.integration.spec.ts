@@ -14,7 +14,10 @@ import { PgSourceIntegrationStore } from '../source-integration/pg-source-integr
 import { PgNativeCrmStore } from '../crm/pg-native-crm.store';
 import { AdaptiveConnectorDispatcherService } from '../../application/integration/adaptive-connector-dispatcher.service';
 import { AdaptiveAcquisitionController } from '../../api/adaptive-acquisition.controller';
-import { redactPiiRecursive } from '../../application/integration/pancake-native-customer-context';
+import {
+  mapPancakeMessagesResponseContext,
+  redactPiiRecursive,
+} from '../../application/integration/pancake-native-customer-context';
 import {
   evaluatePancakeCurrentCountProbe,
   executeServerPancakeCalibrationProbe,
@@ -150,6 +153,30 @@ describePg('W01/W02 Native Parity, Privacy, Calibration, Canonical CRM Projectio
     expect(JSON.stringify(scrubbed)).toContain('[REDACTED_DEPTH_EXCEEDED]');
     expect(JSON.stringify(scrubbed)).not.toContain('0909888777');
     expect(maskedPaths.length).toBeGreaterThanOrEqual(6);
+
+    // Regression for QA blocking finding #1: mapPancakeMessagesResponseContext scrubs ad_clicks, referral, current_assign_users, assignee_histories, read_watermarks, tag_histories & camelCase PII
+    const ctx = mapPancakeMessagesResponseContext({
+      workspaceId: 'ws-mask', accountId: 'pg-1', pageId: 'pg-1', conversationId: 'c-1', allowContactPii: false,
+      messagesResponse: {
+        ad_clicks: [{ ad_id: '123456789012', url: 'https://fb.me/ad?fbclid=secret_click&phone=0901234567' }],
+        read_watermarks: [{ email: 'staff@corp.vn' }],
+      },
+      conversation: {
+        referral: { source_url: 'https://l.facebook.com/l.php?u=https://x.vn&token=topsecret' },
+        current_assign_users: [{ id: 'u1', email: 'sale@corp.vn', phoneNumber: '0908889999' }],
+        assignee_histories: [{ email: 'mgr@corp.vn', shippingAddress: '45 Le Loi' }],
+        tag_histories: [{ note: 'Call 0907776666' }],
+      },
+    });
+    const ctxJson = JSON.stringify(ctx);
+    expect(ctxJson).not.toContain('secret_click');
+    expect(ctxJson).not.toContain('topsecret');
+    expect(ctxJson).not.toContain('sale@corp.vn');
+    expect(ctxJson).not.toContain('0908889999');
+    expect(ctxJson).not.toContain('mgr@corp.vn');
+    expect(ctxJson).not.toContain('45 Le Loi');
+    expect(ctxJson).not.toContain('0907776666');
+    expect(ctxJson).toContain('123456789012');
   });
 
   it('W02-17: rejects total=60, null timestamps, one-sided & drifting probes; executes server metered <=3 GET probe and enforces expiration in PG16', async () => {
@@ -188,6 +215,14 @@ describePg('W01/W02 Native Parity, Privacy, Calibration, Canonical CRM Projectio
       probeAtTotalMinus30: { messageIds: makeIds('p0', 30), newestTimestampMs: 2000, oldestTimestampMs: 1000, reportedMessageCount: 45 },
     })).toMatchObject({ mode: 'uncalibrated_single_page', reason: 'CONCURRENT_MESSAGE_COUNT_DRIFT' });
 
+    // Regression for QA blocking finding #2: one probe having null or inverted timestamps MUST fail closed (never collapse disjoint to 0 and approve the other probe!)
+    expect(evaluatePancakeCurrentCountProbe({
+      probeMessageCount: 45,
+      page0: { messageIds: makeIds('p0', 30), newestTimestampMs: 2000, oldestTimestampMs: 1000 },
+      probeAtOffset30: { messageIds: makeIds('p1', 15), newestTimestampMs: 900, oldestTimestampMs: 500 },
+      probeAtTotalMinus30: { messageIds: makeIds('p2', 15), newestTimestampMs: 400, oldestTimestampMs: 800 }, // inverted!
+    })).toMatchObject({ mode: 'uncalibrated_single_page', reason: 'INVALID_OR_NULL_PROBE_TIMESTAMPS' });
+
     // Server-side metered <=3 GET probe succeeds, persists to PG16, survives restart, and respects TTL expiry
     const rec = new PgCrossRouteReconcilerStore(db);
     const all45 = Array.from({ length: 45 }, (_, i) => ({
@@ -215,6 +250,26 @@ describePg('W01/W02 Native Parity, Privacy, Calibration, Canonical CRM Projectio
     const recRestart = new PgCrossRouteReconcilerStore(dbRestart);
     expect(await loadVerifiedPancakeCalibrationMode(recRestart, admin, pageId, Date.parse('2026-12-18T00:30:00.000Z'))).toBe('offset_from_newest');
     expect(await loadVerifiedPancakeCalibrationMode(recRestart, admin, pageId, Date.parse('2026-12-18T02:00:00.000Z'))).toBeNull();
+
+    // Regression for QA blocking finding #3: missing/malformed expiresAt or missing protocolVersion MUST fail closed (return null)
+    const malformedRec = {
+      ingest: async () => { throw new Error('unused'); },
+      getRecord: async () => ({
+        canonicalKey: 'k', provider: 'pancake', objectType: 'conversation_message',
+        resolvedFields: { verifiedMode: 'offset_from_newest', probeDisjointCount: 15, protocolVersion: 'pancake_public_api_v1', expiresAt: 'not-a-date' },
+        conflicts: [], hasVisibleConflict: false,
+      }),
+    };
+    expect(await loadVerifiedPancakeCalibrationMode(malformedRec, admin, pageId)).toBeNull();
+    const missingProtoRec = {
+      ingest: async () => { throw new Error('unused'); },
+      getRecord: async () => ({
+        canonicalKey: 'k', provider: 'pancake', objectType: 'conversation_message',
+        resolvedFields: { verifiedMode: 'offset_from_newest', probeDisjointCount: 15, expiresAt: '2099-01-01T00:00:00.000Z' },
+        conflicts: [], hasVisibleConflict: false,
+      }),
+    };
+    expect(await loadVerifiedPancakeCalibrationMode(missingProtoRec, admin, pageId)).toBeNull();
   });
 
   it('W02-02: projects Pancake Customer Directory into canonical PG16 crm_customer without auto-merge (I-06) or Leads (I-01) and detects provider drift', async () => {

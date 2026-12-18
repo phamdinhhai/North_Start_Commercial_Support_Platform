@@ -202,6 +202,9 @@ export async function executeTikTokAsyncReportTask(params: {
       operation: 'async_report_task',
       headers: params.headers,
     });
+    if (pollRes.code !== 0) {
+      throw new DurableAdaptiveError('PROVIDER_API_ERROR', 502, `TikTok async report check returned non-zero code ${String(pollRes.code)}`);
+    }
     const st = String(pollRes.data?.status ?? '');
     if (st === 'SUCCESS') {
       completed = true;
@@ -291,6 +294,9 @@ export async function executeTikTokLeadTaskDownload(params: {
     operation: 'lead_task_create',
     headers: params.headers,
   });
+  if (dlRes.code !== 0) {
+    throw new DurableAdaptiveError('PROVIDER_API_ERROR', 502, `TikTok lead task download returned non-zero code ${String(dlRes.code)}`);
+  }
   const rows = Array.isArray(dlRes.data?.list) ? dlRes.data!.list! : [];
   const allowPii = params.allowContactPii === true;
   const maskedPaths: string[] = [];
