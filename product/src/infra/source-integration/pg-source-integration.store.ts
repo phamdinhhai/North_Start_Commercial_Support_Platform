@@ -216,7 +216,7 @@ export class PgSourceIntegrationStore implements SourceIntegrationStore {
               workspaceId: ctx.workspaceId, nativeSystem: n.system, pageId: n.pageId, conversationId: n.conversationId,
               messageId: n.messageId, interactionCategory: category, hasExplicitCommercialTrigger: raw.hasExplicitCommercialTrigger === true,
               existingOpenLeadId: null, existingClosedLeadIds: [], existingCustomerId, hasAmbiguousDuplicateCandidates: false,
-              allowAutoSeedWithoutCommercialTrigger: o.synthetic && connectorName !== null,
+              allowAutoSeedWithoutCommercialTrigger: o.synthetic && (connectorName !== null || options.claimResponsibility === true),
             });
             if (decision.createsNewLead) {
               const lead=createLead({workspaceId:ctx.workspaceId,displayName:o.displayName,conversationSource:n.system==='zalo-personal'?'zalo-personal:account':`${n.system}:page`});leadId=lead.id;disposition='stored';
