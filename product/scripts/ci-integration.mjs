@@ -98,6 +98,8 @@ const requiredSuites = [
   'src/infra/assist/durable-agent-runtime-pg.integration.spec.ts',
   'src/infra/assist/pg-copilot-thread.store.integration.spec.ts',
   'src/infra/acquisition/pg-adaptive-acquisition.integration.spec.ts',
+  'src/infra/acquisition/pg-adaptive-governance.integration.spec.ts',
+  'src/infra/acquisition/composed-adaptive-runtime.integration.spec.ts',
   'src/infra/media/pg-media-and-lead-forms.integration.spec.ts',
   'src/infra/source-continuity/od03-rehearsal.integration.spec.ts',
 ];

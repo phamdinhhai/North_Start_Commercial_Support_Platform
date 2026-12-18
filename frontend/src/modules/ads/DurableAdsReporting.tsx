@@ -185,7 +185,8 @@ function ReportingRequest({
         if (cursor && (!page.items.length || seen.has(cursor))) throw new Error('INVALID_REPORTING_CURSOR');
         if (cursor) seen.add(cursor);
       } while (cursor);
-      download(buildAdsReportingCsv(rows));
+      const exportRows = matchKpiScope && bucket ? filterRowsForBucket(rows, bucket) : rows;
+      download(buildAdsReportingCsv(exportRows));
       setExportStatus('idle');
     } catch {
       if (!controller.signal.aborted) setExportStatus('failed');
@@ -259,16 +260,55 @@ function ReportingRequest({
               </button>
             )}
           </div> : null}
-          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4" data-testid="ads-kpi-strip">
-            {[
-              ['Chi phí', typeof bucket?.spend === 'number' ? formatCurrencyAmount(bucket.spend, bucket.currency) : missing],
-              ['Lượt hiển thị', typeof bucket?.impressions === 'number' ? formatIntegerMetric(bucket.impressions) : missing],
-              ['Lượt nhấp', typeof bucket?.clicks === 'number' ? formatIntegerMetric(bucket.clicks) : missing],
-              ['Tỷ lệ nhấp (CTR)', ctr],
-            ].map(([label, value], i) => <div className="rounded-xl border border-border bg-card p-3 shadow-xs" key={label} data-testid={i === 0 ? 'ads-kpi-spend' : undefined}>
-              <p className="text-xs text-muted-foreground">{label}</p><p className="mt-0.5 text-lg font-semibold tabular-nums">{value}</p>
-            </div>)}
-          </div>
+          {buckets.length > 1 && !matchKpiScope ? (
+            <div className="space-y-2" data-testid="ads-split-scope-kpis">
+              <p className="text-xs font-medium text-muted-foreground">
+                Hiển thị tách biệt theo từng phạm vi tương thích (không cộng gộp chéo tiền tệ/nền tảng). Bấm vào phạm vi để lọc bảng &amp; CSV khớp 1 phạm vi:
+              </p>
+              <div className="grid gap-3 md:grid-cols-2">
+                {buckets.map((b, i) => {
+                  const bCtr = typeof b.clicks === 'number' && typeof b.impressions === 'number' && b.impressions > 0
+                    ? `${(100 * b.clicks / b.impressions).toFixed(2)}%` : missing;
+                  const bCpc = typeof b.spend === 'number' && typeof b.clicks === 'number' && b.clicks > 0
+                    ? formatCurrencyAmount(b.spend / b.clicks, b.currency) : missing;
+                  return (
+                    <button
+                      key={`${b.provider}-${b.currency}-${i}`}
+                      type="button"
+                      data-testid={`ads-scope-card-${b.provider}`}
+                      onClick={() => { setBucketIndex(i); setMatchKpiScope(true); }}
+                      className="rounded-xl border border-border bg-card p-3.5 text-left shadow-xs transition-colors hover:border-[#2457D6]/50 hover:bg-[#EEF4FF]/30"
+                    >
+                      <div className="flex items-center justify-between gap-2 pb-2 border-b border-border/60">
+                        <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#17233B]">
+                          <PlatformLogo platform={b.provider} size="sm" />
+                          {reportingProviders[b.provider]} · {b.currency}
+                        </span>
+                        <span className="text-[11px] text-muted-foreground">{b.period} · {b.timezone}</span>
+                      </div>
+                      <div className="mt-2 grid grid-cols-4 gap-2 text-xs">
+                        <div><p className="text-[11px] text-muted-foreground">Chi phí</p><p className="font-semibold tabular-nums">{typeof b.spend === 'number' ? formatCurrencyAmount(b.spend, b.currency) : missing}</p></div>
+                        <div><p className="text-[11px] text-muted-foreground">Hiển thị</p><p className="font-semibold tabular-nums">{typeof b.impressions === 'number' ? formatIntegerMetric(b.impressions) : missing}</p></div>
+                        <div><p className="text-[11px] text-muted-foreground">Nhấp</p><p className="font-semibold tabular-nums">{typeof b.clicks === 'number' ? formatIntegerMetric(b.clicks) : missing}</p></div>
+                        <div><p className="text-[11px] text-muted-foreground">CTR / CPC</p><p className="font-semibold tabular-nums">{bCtr} · {bCpc}</p></div>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          ) : (
+            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4" data-testid="ads-kpi-strip">
+              {[
+                ['Chi phí', typeof bucket?.spend === 'number' ? formatCurrencyAmount(bucket.spend, bucket.currency) : missing],
+                ['Lượt hiển thị', typeof bucket?.impressions === 'number' ? formatIntegerMetric(bucket.impressions) : missing],
+                ['Lượt nhấp', typeof bucket?.clicks === 'number' ? formatIntegerMetric(bucket.clicks) : missing],
+                ['Tỷ lệ nhấp (CTR)', ctr],
+              ].map(([label, value], i) => <div className="rounded-xl border border-border bg-card p-3 shadow-xs" key={label} data-testid={i === 0 ? 'ads-kpi-spend' : undefined}>
+                <p className="text-xs text-muted-foreground">{label}</p><p className="mt-0.5 text-lg font-semibold tabular-nums">{value}</p>
+              </div>)}
+            </div>
+          )}
 
           {/* W06 Primary Campaign Data Table (above fold at 1280x720) + Provenance Strip + Full-Scope Export */}
           <section className="rounded-xl border border-border bg-card p-3.5 shadow-xs space-y-2.5" aria-labelledby="ads-reporting-title">

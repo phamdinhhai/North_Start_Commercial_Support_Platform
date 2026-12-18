@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
+import { lookup as dnsLookupDefault } from 'node:dns/promises';
 import type { AuthContext, AuthRole } from '../../ports/auth';
 import type { PostgresService } from '../postgres/postgres.service';
 
@@ -104,39 +105,103 @@ export function validateSsrfSafeMediaUrl(
 
 export type SafeMediaFetcher = (
   url: string,
-  init: { readonly redirect: 'manual' },
+  init: { readonly redirect: 'manual'; readonly signal?: AbortSignal },
 ) => Promise<{
   readonly status: number;
   readonly headers: { readonly get: (name: string) => string | null };
-  readonly arrayBuffer: () => Promise<ArrayBuffer>;
+  readonly body?: { readonly getReader: () => { readonly read: () => Promise<{ readonly done: boolean; readonly value?: Uint8Array }>; readonly cancel: () => Promise<void> } } | null;
+  readonly arrayBuffer?: () => Promise<ArrayBuffer>;
 }>;
 
-/** Redirect-aware, byte-bounded SSRF-safe media fetcher (validates EVERY redirect hop!). */
+export type MediaDnsLookup = (hostname: string) => Promise<readonly { readonly address: string }[]>;
+
+/**
+ * AG-05 Production-Hardened Redirect-Aware, DNS/IP-Checked, Streaming Byte-Bounded Media Fetcher.
+ * Validates host & resolved IPs on EVERY redirect hop, enforces AbortController timeout,
+ * and aborts incrementally BEFORE buffering full response in RAM if maxBytes or job budget is exceeded!
+ */
 export async function fetchMediaWithRedirectGuard(
   initialUrl: string,
   fetcher: SafeMediaFetcher,
-  options: { readonly maxBytes: number; readonly maxRedirects?: number; readonly allowLoopbackForSynthetic?: boolean },
+  options: {
+    readonly maxBytes: number;
+    readonly maxRedirects?: number;
+    readonly timeoutMs?: number;
+    readonly allowLoopbackForSynthetic?: boolean;
+    readonly dnsLookup?: MediaDnsLookup;
+    readonly jobBudget?: { remainingBytes: number };
+  },
 ): Promise<{ readonly bytes: Buffer; readonly declaredMime: string | null; readonly finalUrl: string }> {
-  let currentUrl = validateSsrfSafeMediaUrl(initialUrl, { allowLoopbackForSynthetic: options.allowLoopbackForSynthetic });
+  const resolveHost = async (raw: string): Promise<string> => {
+    const validated = validateSsrfSafeMediaUrl(raw, { allowLoopbackForSynthetic: options.allowLoopbackForSynthetic });
+    const parsed = new URL(validated);
+    if (!(options.allowLoopbackForSynthetic && parsed.protocol === 'http:' && parsed.hostname === '127.0.0.1')) {
+      const lookupFn: MediaDnsLookup = options.dnsLookup ?? ((h) => dnsLookupDefault(h, { all: true }));
+      const records = await lookupFn(parsed.hostname).catch(() => {
+        throw new PgMediaAssetError('SSRF_DNS_RESOLUTION_FAILED', 400);
+      });
+      if (!records.length) throw new PgMediaAssetError('SSRF_DNS_RESOLUTION_FAILED', 400);
+      for (const rec of records) {
+        validateSsrfSafeMediaUrl(validated, { resolvedIp: rec.address });
+      }
+    }
+    return validated;
+  };
+
+  let currentUrl = await resolveHost(initialUrl);
   const maxRedirects = options.maxRedirects ?? 3;
-  for (let hop = 0; hop <= maxRedirects; hop += 1) {
-    const res = await fetcher(currentUrl, { redirect: 'manual' });
-    if (res.status >= 300 && res.status < 400) {
-      const loc = res.headers.get('location');
-      if (!loc || hop === maxRedirects) throw new PgMediaAssetError('SSRF_REDIRECT_BLOCKED', 400);
-      const nextAbsolute = new URL(loc, currentUrl).toString();
-      currentUrl = validateSsrfSafeMediaUrl(nextAbsolute, { allowLoopbackForSynthetic: options.allowLoopbackForSynthetic });
-      continue;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), Math.max(500, options.timeoutMs ?? 15_000));
+
+  try {
+    for (let hop = 0; hop <= maxRedirects; hop += 1) {
+      const res = await fetcher(currentUrl, { redirect: 'manual', signal: controller.signal });
+      if (res.status >= 300 && res.status < 400) {
+        const loc = res.headers.get('location');
+        if (!loc || hop === maxRedirects) throw new PgMediaAssetError('SSRF_REDIRECT_BLOCKED', 400);
+        currentUrl = await resolveHost(new URL(loc, currentUrl).toString());
+        continue;
+      }
+      if (res.status < 200 || res.status >= 300) {
+        throw new PgMediaAssetError(res.status === 404 || res.status === 410 ? 'UPSTREAM_MEDIA_EXPIRED' : 'UPSTREAM_MEDIA_ERROR', 502);
+      }
+      const contentLength = Number(res.headers.get('content-length') ?? 'NaN');
+      const effectiveCap = options.jobBudget ? Math.min(options.maxBytes, options.jobBudget.remainingBytes) : options.maxBytes;
+      if (Number.isFinite(contentLength) && contentLength > effectiveCap) {
+        throw new PgMediaAssetError('MEDIA_SIZE_EXCEEDED', 413);
+      }
+
+      let buf: Buffer;
+      if (res.body && typeof res.body.getReader === 'function') {
+        const reader = res.body.getReader();
+        const chunks: Buffer[] = [];
+        let total = 0;
+        for (;;) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          if (!value) continue;
+          total += value.byteLength;
+          if (total > effectiveCap) {
+            await reader.cancel().catch(() => undefined);
+            throw new PgMediaAssetError('MEDIA_SIZE_EXCEEDED', 413);
+          }
+          chunks.push(Buffer.from(value));
+        }
+        buf = Buffer.concat(chunks, total);
+      } else if (res.arrayBuffer) {
+        buf = Buffer.from(await res.arrayBuffer());
+        if (buf.byteLength > effectiveCap) throw new PgMediaAssetError('MEDIA_SIZE_EXCEEDED', 413);
+      } else {
+        throw new PgMediaAssetError('UPSTREAM_MEDIA_ERROR', 502);
+      }
+      if (options.jobBudget) options.jobBudget.remainingBytes = Math.max(0, options.jobBudget.remainingBytes - buf.byteLength);
+      const declaredMime = res.headers.get('content-type')?.split(';')[0]?.trim().toLowerCase() ?? null;
+      return { bytes: buf, declaredMime, finalUrl: currentUrl };
     }
-    if (res.status < 200 || res.status >= 300) {
-      throw new PgMediaAssetError(res.status === 404 || res.status === 410 ? 'UPSTREAM_MEDIA_EXPIRED' : 'UPSTREAM_MEDIA_ERROR', 502);
-    }
-    const buf = Buffer.from(await res.arrayBuffer());
-    if (buf.byteLength > options.maxBytes) throw new PgMediaAssetError('MEDIA_SIZE_EXCEEDED', 413);
-    const declaredMime = res.headers.get('content-type')?.split(';')[0]?.trim().toLowerCase() ?? null;
-    return { bytes: buf, declaredMime, finalUrl: currentUrl };
+    throw new PgMediaAssetError('SSRF_REDIRECT_BLOCKED', 400);
+  } finally {
+    clearTimeout(timer);
   }
-  throw new PgMediaAssetError('SSRF_REDIRECT_BLOCKED', 400);
 }
 
 interface MediaRow {
@@ -191,6 +256,7 @@ export class PgMediaAssetStore {
       readonly mimeType?: string | null;
       readonly contentBytes?: Buffer | null;
       readonly fetcher?: SafeMediaFetcher;
+      readonly dnsLookup?: MediaDnsLookup;
       readonly allowLoopbackForSynthetic?: boolean;
       readonly ttlSeconds?: number;
       readonly ownerLeadId?: string | null;
@@ -208,6 +274,7 @@ export class PgMediaAssetStore {
         const fetched = await fetchMediaWithRedirectGuard(normalizedUrl, input.fetcher, {
           maxBytes: this.maxBytes,
           allowLoopbackForSynthetic: input.allowLoopbackForSynthetic,
+          dnsLookup: input.dnsLookup,
         });
         bytes = fetched.bytes;
         declaredMime = declaredMime ?? fetched.declaredMime;
@@ -262,7 +329,7 @@ export class PgMediaAssetStore {
   async streamAuthorized(
     actor: AuthContext | null,
     assetId: string,
-    options: { readonly authorizedLeadIds?: readonly string[] } = {},
+    options: { readonly authorizedLeadIds?: readonly string[]; readonly authorizedSourceRefs?: readonly string[] } = {},
   ): Promise<{ readonly record: PgMediaAssetRecord; readonly bytes: Buffer | null }> {
     const auth = requireActor(actor);
     const row = (await this.db.query<MediaRow>(
@@ -270,11 +337,11 @@ export class PgMediaAssetStore {
       [auth.workspaceId, assetId],
     )).rows[0];
     if (!row) throw new PgMediaAssetError('MEDIA_NOT_FOUND', 404);
-    if (
-      row.owner_lead_id && auth.role !== 'admin' && auth.role !== 'manager' &&
-      (!options.authorizedLeadIds || !options.authorizedLeadIds.includes(row.owner_lead_id))
-    ) {
-      throw new PgMediaAssetError('FORBIDDEN', 403);
+    const isPrivileged = auth.role === 'admin' || auth.role === 'manager';
+    if (!isPrivileged) {
+      const leadAllowed = row.owner_lead_id !== null && Boolean(options.authorizedLeadIds?.includes(row.owner_lead_id));
+      const sourceAllowed = row.owner_lead_id === null && Boolean(options.authorizedSourceRefs?.includes(row.source_object_ref));
+      if (!leadAllowed && !sourceAllowed) throw new PgMediaAssetError('FORBIDDEN', 403);
     }
     if (row.state === 'revoked') throw new PgMediaAssetError('MEDIA_REVOKED', 410);
     if (row.retention_expires_at && new Date(row.retention_expires_at).getTime() <= this.now().getTime()) {
@@ -318,5 +385,26 @@ export class PgMediaAssetStore {
     );
     if (!res.rows[0]) throw new PgMediaAssetError('MEDIA_NOT_FOUND', 404);
     return mapMedia(res.rows[0]);
+  }
+
+  /** AG-05 Scheduled / Proactive TTL Purge: scrubs expired temporary_cache bytes WITHOUT waiting for user access! */
+  async purgeExpiredTemporaryCache(workspaceId?: string): Promise<number> {
+    const nowIso = this.now().toISOString();
+    const res = workspaceId
+      ? await this.db.query(
+          `UPDATE media_asset_record
+              SET state='expired', source_url=NULL, cached_content_b64=NULL, updated_at=$2
+            WHERE workspace_id=$1 AND storage_mode='temporary_cache' AND state <> 'revoked'
+              AND retention_expires_at IS NOT NULL AND retention_expires_at <= $2`,
+          [workspaceId, nowIso],
+        )
+      : await this.db.query(
+          `UPDATE media_asset_record
+              SET state='expired', source_url=NULL, cached_content_b64=NULL, updated_at=$1
+            WHERE storage_mode='temporary_cache' AND state <> 'revoked'
+              AND retention_expires_at IS NOT NULL AND retention_expires_at <= $1`,
+          [nowIso],
+        );
+    return res.rowCount ?? 0;
   }
 }

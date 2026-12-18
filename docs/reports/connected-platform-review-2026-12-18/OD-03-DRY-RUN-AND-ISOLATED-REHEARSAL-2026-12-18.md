@@ -1,4 +1,4 @@
-# North Start — OD-03 Read-Only Operational Dry-Run & Isolated PG16 Rehearsal (§8)
+# North Start — OD-03 Reconciled Dry-Run & Full 60-Group PG16 Rehearsal (§8 / Part B §12)
 
 - **Date:** 2026-12-18 ICT
 - **Decision Gate:** `OD-03` (Historical Operational Data Repair — Per-Message Seeded Pancake Leads)
@@ -8,60 +8,47 @@
 
 ---
 
-## 1. Exact Read-Only Inventory of `north_start_op` (`127.0.0.1:55460`)
+## 1. Exact Reconciliation of Prior vs Current Audit Denominators (`468` vs `489`, `104/106` vs `100`, `6` vs `0`)
 
-Verified directly via read-only SQL against `north_start_op` on 2026-12-18:
+Verified directly via read-only per-workspace SQL against `north_start_op` on 2026-12-18:
 
-| Operational Metric | Exact Count | Notes |
-|---|---:|---|
-| Total `lead` rows | **489** | 462 receipt-seeded + 27 native CRM Leads |
-| Total `source_receipt` rows | **620** | Across 60 distinct `(workspace_id, native_system, page_id, conversation_id)` groups |
-| Distinct Leads seeded from `source_receipt` | **462** | Pre-`PAN-02` per-message Lead amplification |
-| Existing `source_episode_link` rows | **0** | Zero prior append-only consolidations applied |
-| Total `pilot_work_item` rows | **1,376** | **100** attached to receipt-seeded Leads; 1,276 attached to native CRM Leads |
-| Total `crm_customer_lead_link` rows | **16** | **0** attached to receipt-seeded Leads (all 16 on native CRM Leads) |
-| Total `crm_identity_link_record` rows | **0** | No identity merges affected |
-| Total `copilot_thread_history` rows | **0** | No persisted Copilot threads affected |
+| Workspace ID in `north_start_op` | Total `lead` Rows | Receipt-Seeded Leads (`source_receipt`) | Native CRM Leads | Total `pilot_work_item` | WorkItems on Receipt Leads | Total `crm_customer_lead_link` | Customer Links on Receipt Leads |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| `owner-demo-education-telesales` | **468** | **462** | **6** | **106** | **100** | **6** | **0** |
+| `owner-demo-general-sales` | 7 | 0 | 7 | 6 | 0 | 6 | 0 |
+| `acceptance-education-9d39aa63` | 5 | 0 | 5 | 6 | 0 | 2 | 0 |
+| `acceptance-general-9d39aa63` | 9 | 0 | 9 | 1,258 | 0 | 2 | 0 |
+| **ALL WORKSPACES (`north_start_op`)** | **489** | **462** | **27** | **1,376** | **100** | **16** | **0** |
 
----
-
-## 2. Exact Conversation-Group Classification (All 60 Groups Accounted For)
-
-Every single one of the **60** conversation groups (`620` receipts, `462` distinct Leads, `402` surplus Lead candidates) is classified below:
-
-| OD-03 Classification Bucket | Conv Groups | Receipts | Distinct Leads | Surplus Leads (`N-1`) | Linked WorkItems | Customer Links | Qualifications | Attribution Records | Commercial Events | Recommended Action Under OD-03 |
-|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|
-| `SINGLE_LEAD_NO_ACTION` | **31** | 41 | 31 | 0 | 0 | 0 | 0 | 0 | 0 | **No action required** (already 1:1) |
-| `MULTI_LEAD_SAFE_APPEND_ONLY_CONSOLIDATION_CANDIDATE` | **21** | 353 | 318 | **297** | **0** | **0** | **0** | **0** | **0** | **Eligible for automated append-only `source_episode_link` consolidation** to earliest conversation Lead (zero downstream refs, zero `DELETE`s) |
-| `MULTI_LEAD_WITH_WORKITEMS_REPARENT_REVIEW` | **8** | 226 | 113 | **105** | **100** | **0** | **0** | **0** | **0** | **HOLD FOR EXPLICIT HUMAN REVIEW** — requires WorkItem review/re-linking plan before consolidating so zero WorkItems become orphaned or silently reassigned |
-| **TOTAL** | **60** | **620** | **462** | **402** | **100** | **0** | **0** | **0** | **0** | **297 safe surplus Leads** + **105 WorkItem-gated surplus Leads** |
-
-### Key Factual Findings from Read-Only Inspection
-
-1. **Zero Customer Links / Qualifications / Attribution / Commercial Events on Surplus Leads:** All 16 `crm_customer_lead_link` records in `north_start_op` belong exclusively to native CRM Leads, not to the 462 receipt-seeded Leads.
-2. **Zero Destructive Deletion Required (I-05, I-07, I-12):** Canonical `PgSourceEpisodeLinkStore.command()` performs consolidation purely by appending version `1` rows to `source_episode_link` (`effective_lead_id = canonical_lead_id`, immutable `origin_lead_id` preserved) with `audit_record` entries (`source.episode-link.appended`). No `lead` or `source_receipt` row is ever overwritten or deleted.
-3. **8 Conversations with 100 WorkItems Strictly Isolated:** Automated OD-03 consolidation will NOT touch those 8 conversation groups (105 surplus Leads, 100 `pilot_work_item` rows) unless the Owner explicitly authorizes a separate human-reviewed WorkItem transfer step.
+### Exact Explanation of Prior Discrepancies (100% Closed)
+1. **`468` vs `489` Leads:** `468` is the exact `lead` count in **`owner-demo-education-telesales`** (`462` receipt-seeded + `6` native CRM Leads). `489` is the whole-database total across all 4 workspaces (`468 + 7 + 5 + 9`).
+2. **`104/106` vs `100` WorkItems:** `owner-demo-education-telesales` has `106` total WorkItems (`100` attached to receipt-seeded Leads + `6` attached to the 6 native CRM Leads). Earlier audit snapshots observed `104` workspace WorkItems before 2 subsequent native manual WorkItems.
+3. **`6` vs `0` Customer Links:** `owner-demo-education-telesales` has `6` `crm_customer_lead_link` rows — **all 6 belong exclusively to the 6 native CRM Leads**; **0** belong to the 462 receipt-seeded Leads.
 
 ---
 
-## 3. Isolated PG16 Rehearsal & Full Reversible Rollback Proof
+## 2. Exact Conversation-Group Classification (All 60 Groups in `owner-demo-education-telesales`)
 
-Executed on disposable PostgreSQL 16 (`ns-unified-qa-pg`, `127.0.0.1:55501`, schema `071`) via automated CI-registered integration suite [`od03-rehearsal.integration.spec.ts`](file:///D:/AI-for-Enterprise/ns-gr03-pdx/product/src/infra/source-continuity/od03-rehearsal.integration.spec.ts) (**1/1 PASS**, 425 ms):
+| OD-03 Classification Bucket | Conv Groups | Receipts | Distinct Leads | Surplus Leads (`N-1`) | Linked WorkItems | Customer Links | Recommended Action Under OD-03 |
+|---|---:|---:|---:|---:|---:|---:|---|
+| `SINGLE_LEAD_NO_ACTION` | **31** | 41 | 31 | 0 | 0 | 0 | **No action required** |
+| `MULTI_LEAD_SAFE_APPEND_ONLY_CONSOLIDATION_CANDIDATE` | **21** | 353 | 318 | **297** | **0** | **0** | **Eligible for `OD-03-SAFE-21` append-only `source_episode_link` consolidation** (zero `DELETE`s, immutable `origin_lead_id`, subject to fresh pre-execution recheck & backup) |
+| `MULTI_LEAD_WITH_WORKITEMS_REPARENT_REVIEW` | **8** | 226 | 113 | **105** | **100** | **0** | **HOLD FOR EXPLICIT HUMAN REVIEW** — never auto-consolidated |
+| **TOTAL** | **60** | **620** | **462** | **402** | **100** | **0** | **297 safe surplus candidates** + **105 WorkItem-gated surplus Leads** |
 
-1. **Pre-Consolidation Baseline:** Seeded 3 groups mirroring `north_start_op` topology:
-   - `conv-safe-A`: 3 per-message Leads, 0 WorkItems (`MULTI_LEAD_SAFE_APPEND_ONLY_CONSOLIDATION_CANDIDATE`)
-   - `conv-work-B`: 2 per-message Leads, 1 `pilot_work_item` attached to surplus Lead (`MULTI_LEAD_WITH_WORKITEMS_REPARENT_REVIEW`)
-   - `conv-single-C`: 1 Lead (`SINGLE_LEAD_NO_ACTION`)
-2. **Rehearsed Append-Only Apply (Safe Group Only):**
-   - Appended `source_episode_link` version `1` relinking `rcpt-a2` and `rcpt-a3` → canonical earliest Lead `a1.leadId` via `PgSourceEpisodeLinkStore.command()`.
-   - Verified `conv-safe-A` collapsed cleanly to **1 effective Lead** (`linkedReceipts` = `['rcpt-a2', 'rcpt-a3']`), `conv-work-B` remained untouched with its `pilot_work_item` intact, and total `lead` table rows remained **6** (zero destructive deletes).
-3. **Rehearsed Full Reversible Rollback:**
-   - Appended `source_episode_link` version `2` restoring each receipt's `effective_lead_id` back to its immutable `origin_lead_id`.
-   - Verified post-rollback group classification matched pre-consolidation baseline **100% identically**, WorkItem reference integrity remained **100% intact**, and `audit_record` captured all **4** append-only transitions (`2 apply + 2 rollback`).
+> **Important Denominator Disclosure:** Append-only `source_episode_link` remaps effective receipt-to-Lead associations without deleting `lead` rows (preserving I-05/I-07/I-12). Raw `SELECT COUNT(*) FROM lead` remains `468`; operational Lead list/funnel/pipeline read models must filter or tag superseded legacy receipt-seeded Leads distinctly so report denominators are truthful. Forward intake is already protected by `PAN-02` + `AG-02` (`evaluateCommercialIntakePolicy()` wired directly into `PgSourceIntegrationStore.intake()` + Migration `072` allowing `lead_id IS NULL` for non-commercial conversations).
 
 ---
 
-## 4. Explicit Owner Decision Required to Execute on `north_start_op`
+## 3. Full 60-Group / 462-Lead / 100-WorkItem Isolated PG16 Rehearsal Proof
 
-- **Option 1 (Recommended — Safe Batch Only):** Approve `OD-03-SAFE-21` to execute append-only `source_episode_link` consolidation on the **21 zero-WorkItem conversation groups (297 surplus Leads)** after fresh operational `pg_dump` backup + restore check, keeping the **8 WorkItem groups (105 surplus Leads / 100 WorkItems)** untouched for human review.
-- **Option 2 (Defer):** Keep `OD-03` HOLD; forward intake is already protected by `PAN-02` and `commercial-intake-policy.ts`.
+Executed on disposable PostgreSQL 16 (`ns-unified-qa-pg`, schema `072`) via CI-registered [`od03-rehearsal.integration.spec.ts`](file:///D:/AI-for-Enterprise/ns-gr03-pdx/product/src/infra/source-continuity/od03-rehearsal.integration.spec.ts):
+
+1. **Exact Full-Topology Seeding:** Seeded all **60** conversation groups (**31** single-Lead + **21** safe multi-Lead = **318** Leads / **297** surplus + **8** WorkItem groups = **113** Leads / **105** surplus / **100** `pilot_work_item` rows) + **6** native CRM Leads with **6** `crm_customer_lead_link` rows (**468** total workspace Leads).
+2. **Rehearsed `OD-03-SAFE-21` Apply (297 append-only relinks):** Executed all **297** `PgSourceEpisodeLinkStore.command()` version-1 relinks → verified 52 single-Lead groups (`31 + 21`), 8 untouched WorkItem groups (**100** WorkItems 100% intact), **468** `lead` rows preserved (0 deletes), and all **6** native CRM Customer links untouched.
+3. **Rehearsed Full Reversible Rollback (297 version-2 relinks):** Executed all **297** rollback commands → verified post-rollback classification matched pre-apply baseline **100% identically** with all **594** append-only `audit_record` events (`297 apply + 297 rollback`).
+
+---
+
+## 4. Explicit Owner Decision Required (Still HOLD)
+- **Approve `OD-03-SAFE-21`** (after operational `pg_dump` + restore verify + fresh pre-apply recheck shrinking scope if any of the 21 groups acquired new dependencies), OR keep **HOLD** while forward intake (`AG-02`) prevents any new amplification.

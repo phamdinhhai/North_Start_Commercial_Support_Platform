@@ -1,0 +1,202 @@
+import { Body, Controller, Get, Header, Headers, HttpException, Inject, Param, Post } from '@nestjs/common';
+import { AUTH_CONTEXT_RESOLVER, type AuthContextResolver } from '../ports/auth';
+import {
+  DurableAdaptiveError,
+  type DurableAdaptiveRoute,
+} from '../ports/adaptive-acquisition';
+import {
+  ADAPTIVE_ACQUISITION_STORE,
+  ADAPTIVE_GOVERNANCE_STORE,
+  ADAPTIVE_RECONCILER_STORE,
+  type AdaptiveAcquisitionStorePort,
+  type AdaptiveGovernanceStorePort,
+  type CrossRouteReconcilerPort,
+} from '../ports/adaptive-runtime-ports';
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * AG-01 / AG-04 / AG-06 Real NestJS Controller for Durable Adaptive Acquisition.
+ * Replaces static frontend defaults with real PostgreSQL-backed workspace routes, jobs,
+ * fail-closed grants, kill switch, and durable repair proposals with independent approval & synthetic dispatch.
+ */
+@Controller('integrations/adaptive')
+export class AdaptiveAcquisitionController {
+  constructor(
+    @Inject(AUTH_CONTEXT_RESOLVER) private readonly auth: AuthContextResolver,
+    @Inject(ADAPTIVE_ACQUISITION_STORE) private readonly acquisition: AdaptiveAcquisitionStorePort,
+    @Inject(ADAPTIVE_GOVERNANCE_STORE) private readonly governance: AdaptiveGovernanceStorePort,
+    @Inject(ADAPTIVE_RECONCILER_STORE) private readonly reconciler: CrossRouteReconcilerPort,
+  ) {}
+
+  private resolveAuth(headers: Record<string, string | undefined>) {
+    const ctx = this.auth.resolve({ headers });
+    if (!ctx) throw new HttpException({ code: 'UNAUTHORIZED' }, 401);
+    return ctx;
+  }
+
+  private mapError(err: unknown): never {
+    if (err instanceof HttpException) throw err;
+    if (err instanceof DurableAdaptiveError) throw new HttpException({ code: err.code, message: err.message }, err.status);
+    throw new HttpException({ code: 'ADAPTIVE_ACQUISITION_ERROR' }, 500);
+  }
+
+  @Get('routes')
+  @Header('Cache-Control', 'no-store')
+  async overview(@Headers() headers: Record<string, string | undefined>) {
+    try {
+      const ctx = this.resolveAuth(headers);
+      const [routes, jobs, proposals] = await Promise.all([
+        this.acquisition.listRoutes(ctx),
+        this.acquisition.listJobs(ctx, 30),
+        this.governance.listRepairProposals(ctx),
+      ]);
+      return { workspaceId: ctx.workspaceId, routes, jobs, proposals, completeness: 'UNKNOWN' };
+    } catch (err) {
+      this.mapError(err);
+    }
+  }
+
+  @Post('routes')
+  @Header('Cache-Control', 'no-store')
+  async upsertRoute(
+    @Headers() headers: Record<string, string | undefined>,
+    @Body() body: Omit<DurableAdaptiveRoute, 'workspaceId'>,
+  ) {
+    try {
+      const ctx = this.resolveAuth(headers);
+      return await this.acquisition.upsertRoute(ctx, body);
+    } catch (err) {
+      this.mapError(err);
+    }
+  }
+
+  @Post('proposals')
+  @Header('Cache-Control', 'no-store')
+  async createProposal(
+    @Headers() headers: Record<string, string | undefined>,
+    @Body() body: {
+      readonly routeId: string;
+      readonly provider: string;
+      readonly objectType: string;
+      readonly requestedScope?: Readonly<Record<string, unknown>>;
+      readonly evidenceSummary: string;
+      readonly riskLevel?: 'low' | 'medium' | 'high';
+    },
+  ) {
+    try {
+      const ctx = this.resolveAuth(headers);
+      if (!body?.routeId || !body.provider || !body.objectType || !body.evidenceSummary) {
+        throw new HttpException({ code: 'INPUT_INVALID' }, 400);
+      }
+      return await this.governance.createRepairProposal(ctx, {
+        routeId: body.routeId,
+        provider: body.provider,
+        objectType: body.objectType,
+        requestedScope: body.requestedScope ?? {},
+        evidenceSummary: body.evidenceSummary,
+        riskLevel: body.riskLevel ?? 'low',
+      });
+    } catch (err) {
+      this.mapError(err);
+    }
+  }
+
+  @Post('proposals/:proposalId/approve')
+  @Header('Cache-Control', 'no-store')
+  async approveProposal(
+    @Headers() headers: Record<string, string | undefined>,
+    @Param('proposalId') proposalId: string,
+  ) {
+    try {
+      const ctx = this.resolveAuth(headers);
+      if (!UUID_RE.test(proposalId)) throw new HttpException({ code: 'INPUT_INVALID' }, 400);
+      return await this.governance.approveRepairProposal(ctx, proposalId);
+    } catch (err) {
+      this.mapError(err);
+    }
+  }
+
+  /** Executes an approved proposal ONLY on the authorized offline synthetic engine (NEVER auto-calls live!). */
+  @Post('proposals/:proposalId/dispatch-synthetic')
+  @Header('Cache-Control', 'no-store')
+  async dispatchSyntheticProposal(
+    @Headers() headers: Record<string, string | undefined>,
+    @Param('proposalId') proposalId: string,
+  ) {
+    try {
+      const ctx = this.resolveAuth(headers);
+      if (ctx.role !== 'admin') throw new HttpException({ code: 'FORBIDDEN' }, 403);
+      if (!UUID_RE.test(proposalId)) throw new HttpException({ code: 'INPUT_INVALID' }, 400);
+      const proposals = await this.governance.listRepairProposals(ctx);
+      const proposal = proposals.find((p) => p.proposalId === proposalId);
+      if (!proposal || proposal.status !== 'approved') {
+        throw new HttpException({ code: 'PROPOSAL_NOT_APPROVED' }, 409);
+      }
+      const { job } = await this.acquisition.enqueueJob(ctx, {
+        routeId: proposal.routeId,
+        mode: 'reconciliation',
+        requiredScopes: [],
+        executionMode: 'offline_fixture',
+        requestedBy: 'human_operator',
+        partitionStart: typeof proposal.requestedScope.partitionStart === 'string' ? proposal.requestedScope.partitionStart : null,
+        partitionEnd: typeof proposal.requestedScope.partitionEnd === 'string' ? proposal.requestedScope.partitionEnd : null,
+        idempotencySalt: `proposal:${proposal.proposalId}`,
+      });
+      const leased = await this.acquisition.claimLease(ctx, job.jobId, 'composed-synthetic-worker', {
+        executionMode: 'offline_fixture',
+        requiredScopes: [],
+      });
+      const nowIso = new Date().toISOString();
+      const routes = await this.acquisition.listRoutes(ctx);
+      const route = routes.find((r) => r.routeId === proposal.routeId);
+      const reconciled = await this.reconciler.ingest(ctx, {
+        routeId: proposal.routeId,
+        routeFamily: route?.routeFamily ?? 'official_rest_sdk_mcp',
+        authorityPrecedence: route?.authorityPrecedence ?? 100,
+        provider: (route?.provider ?? 'pancake'),
+        accountOrResource: route?.accountOrResource ?? proposal.routeId,
+        objectType: (route?.objectType ?? 'conversation_message'),
+        nativeKey: `repair:${proposal.proposalId}`,
+        partitionDay: nowIso.slice(0, 10),
+        occurredAt: nowIso,
+        sourceVersion: '1',
+        lifecycleAction: 'upsert',
+        fields: { partitionRepaired: true, proposalId: proposal.proposalId, executionMode: 'offline_fixture' },
+      });
+      const completedJob = await this.acquisition.advanceCheckpoint(ctx, {
+        jobId: leased.jobId,
+        workerId: 'composed-synthetic-worker',
+        fencingToken: leased.fencingToken,
+        cursor: `repaired:${reconciled.receiptId}`,
+        nextStatus: 'completed',
+        executionReceipt: { receiptId: reconciled.receiptId, canonicalKey: reconciled.record.canonicalKey, recordsAcquired: 1, recordsPersisted: 1 },
+      });
+      const updatedProposal = await this.governance.markProposalDispatched(ctx, proposal.proposalId, completedJob.jobId, {
+        receiptId: reconciled.receiptId,
+        canonicalKey: reconciled.record.canonicalKey,
+        conflictsCount: reconciled.record.conflicts.length,
+        executionMode: 'offline_fixture',
+      });
+      return { proposal: updatedProposal, job: completedJob, reconciled: reconciled.record };
+    } catch (err) {
+      this.mapError(err);
+    }
+  }
+
+  @Post('kill-switch')
+  @Header('Cache-Control', 'no-store')
+  async toggleKillSwitch(
+    @Headers() headers: Record<string, string | undefined>,
+    @Body() body: { readonly provider: string; readonly killed: boolean; readonly reason?: string },
+  ) {
+    try {
+      const ctx = this.resolveAuth(headers);
+      if (!body?.provider || typeof body.killed !== 'boolean') throw new HttpException({ code: 'INPUT_INVALID' }, 400);
+      await this.governance.setKillSwitch(ctx, body.provider, body.killed, body.reason ?? 'Operator toggle');
+      return { workspaceId: ctx.workspaceId, provider: body.provider, killed: body.killed };
+    } catch (err) {
+      this.mapError(err);
+    }
+  }
+}

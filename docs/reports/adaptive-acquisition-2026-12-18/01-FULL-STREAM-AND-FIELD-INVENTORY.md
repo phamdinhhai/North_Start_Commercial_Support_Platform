@@ -5,9 +5,22 @@
 - **Machine-Readable Source of Truth:** [`full-stream-and-field-inventory.json`](file:///D:/AI-for-Enterprise/ns-gr03-pdx/docs/reports/adaptive-acquisition-2026-12-18/full-stream-and-field-inventory.json)
 - **Live Verification Posture:** **0/22 `LIVE_VERIFIED`** — all streams remain `QUALIFIED_OFFLINE_*` or `DECLARED_NOT_YET_IMPLEMENTED_LIVE_UNKNOWN` pending explicit Owner authorization under `OD-04`. Where upstream source support is unestablished, this inventory explicitly preserves **`UNKNOWN`** (I-08).
 
-## 1. Stream Decomposition Summary (22 Distinct Streams)
+## 1. Stream Decomposition Summary (30 Distinct Streams — Expanded per AG-09 / Part B §11)
 
-No platform is collapsed into a coarse single bucket. Each stream carries all 18 required §5 attributes in the JSON inventory above and is summarized below.
+No platform is collapsed into a coarse single bucket. All **30** streams carry the full 18 §5 attributes in [`full-stream-and-field-inventory.json`](file:///D:/AI-for-Enterprise/ns-gr03-pdx/docs/reports/adaptive-acquisition-2026-12-18/full-stream-and-field-inventory.json) (0/30 `LIVE_VERIFIED` — `OD-04` HOLD).
+
+### Additional 8 Granular Pancake / Deep Review Streams (Streams 23–30)
+
+| # | Stream ID | Object Stream | Primary Route | Verification Status | Justification / Gap |
+|---|---|---|---|---|---|
+| 23 | `pancake.page_directory` | Connected Page Directory | Account-First Discovery REST | `QUALIFIED_OFFLINE_SYNTHETIC` | Live confirmation under `OD-04-ADAPTIVE-PAN-META` |
+| 24 | `pancake.customer_notes` | Customer & Conversation Notes | Page Customer Detail REST | `DECLARED_NOT_YET_IMPLEMENTED_LIVE_UNKNOWN` | Live endpoint field verification pending |
+| 25 | `pancake.posts_and_comments` | Social Posts & Comments | Posts/Comments REST | `DEFERRED_AFTER_CORE_INBOX_HISTORY` | Explicitly deferred until core Inbox messages/media live-qualified |
+| 26 | `pancake.call_logs` | Call & Telephony Logs | Manual Import Fallback Only | `UNSUPPORTED_EXPLICITLY_MARKED` | No verified Pancake telephony API contract; never scraped |
+| 27 | `pancake.staff_performance` | Staff Response Metrics | Page Statistics REST | `DEFERRED_AFTER_CORE_INBOX_HISTORY` | Canonical Attention engine is authoritative; provider stats read-only |
+| 28 | `pancake.ad_referrals` | Ad Referral Evidence (`ad_id`/`post_id`/`ctwa_clid`) | Extracted via `extractPancakeConversationMetadata` | `QUALIFIED_OFFLINE_SYNTHETIC` | Live Click-to-Chat payload check under `OD-04`; MM-1 attribution stays open |
+| 29 | `pancake.pos_catalog_inventory` | POS Catalog & Variations | POS Products/Variations REST | `QUALIFIED_OFFLINE_SYNTHETIC` | Anti-corruption boundary (I-10); native W1 Product Catalog is canonical |
+| 30 | `pancake.crm_customers_legacy` | Pancake Built-In CRM Records | Read-Only Import / Migration | `INTENTIONALLY_DEFERRED_ANTI_CORRUPTION_BOUNDARY` | Native CRM First (I-01/I-06/I-10); deferred to migration milestone |
 
 ### A. Pancake Platform (8 Distinct Streams)
 

@@ -1,7 +1,7 @@
 /**
- * §16 Connected Data, Real Inbox Media & Integration Center Adaptive Routes
- * Isolated Chromium Playwright Visual & Interaction Evidence Harness.
- * Serves the freshly built frontend/dist on an ephemeral loopback port (NEVER touches :3000 or :3100).
+ * Frontend-Only Mock Regression Harness (NOT composed PostgreSQL/NestJS evidence!).
+ * For actual composed NestJS + PostgreSQL 16 + OIDC + Chromium acceptance, run:
+ *   node product/scripts/composed-connected-data-browser-acceptance.mjs
  */
 import http from 'node:http';
 import fs from 'node:fs';
@@ -255,7 +255,7 @@ async function main() {
       capturedAtUtc: new Date().toISOString(),
       branch: safeExec('git rev-parse --abbrev-ref HEAD'),
       headSha: safeExec('git rev-parse HEAD'),
-      fixtureMode: 'isolated_ephemeral_loopback_built_dist',
+      fixtureMode: 'frontend_mock_regression_only',
       outDir,
       pageErrors,
       checks,

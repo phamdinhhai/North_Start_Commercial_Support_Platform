@@ -93,6 +93,7 @@ suite('Durable PostgreSQL Media Asset Service (§9) & Lead Form Intake Store (§
         sourceObjectRef: 'msg-ssrf-redirect',
         sourceUrl: 'https://content.pancake.vn/redirect-me',
         fetcher: redirectAttackFetcher,
+        dnsLookup: async () => [{ address: '104.21.10.20' }],
       }),
     ).rejects.toMatchObject({ code: 'SSRF_PRIVATE_HOST_BLOCKED', status: 400 });
 
@@ -141,6 +142,7 @@ suite('Durable PostgreSQL Media Asset Service (§9) & Lead Form Intake Store (§
       sourceObjectRef: 'msg-photo-1',
       sourceUrl: 'https://content.pancake.vn/files/photo.jpg?access_token=abc',
       fetcher: goodFetcher,
+      dnsLookup: async () => [{ address: '104.21.10.20' }],
       ownerLeadId: 'lead-owned-1',
       thumbnailAssetId: thumb.assetId,
     });

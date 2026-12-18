@@ -94,7 +94,7 @@ suite('Durable PostgreSQL Adaptive Acquisition Runtime & Revision-Aware Reconcil
         executionMode: 'live_authorized',
         requestedBy: 'ai_agent_proposal',
       }),
-    ).rejects.toMatchObject({ code: 'LIVE_NOT_QUALIFIED', status: 403 });
+    ).rejects.toMatchObject({ code: 'CREDENTIAL_LIVE_MODE_DENIED', status: 403 });
 
     // Enqueue job1 (queued) and job2 (backpressure_deferred because maxActive=1!)
     const e1 = await storeA.enqueueJob(ctx, {

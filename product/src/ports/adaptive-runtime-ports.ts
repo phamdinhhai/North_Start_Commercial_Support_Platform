@@ -1,0 +1,158 @@
+import type { AuthContext } from './auth';
+import type {
+  DurableAcquisitionMode,
+  DurableAdaptiveJob,
+  DurableAdaptiveRoute,
+  DurableObjectType,
+  DurableRouteProvider,
+  RevisionAwareDelivery,
+  RevisionAwareDisposition,
+  RevisionFieldConflict,
+  RevisionFieldValue,
+} from './adaptive-acquisition';
+
+export const ADAPTIVE_ACQUISITION_STORE = Symbol('ADAPTIVE_ACQUISITION_STORE');
+export const ADAPTIVE_GOVERNANCE_STORE = Symbol('ADAPTIVE_GOVERNANCE_STORE');
+export const ADAPTIVE_RECONCILER_STORE = Symbol('ADAPTIVE_RECONCILER_STORE');
+export const MEDIA_ASSET_STORE = Symbol('MEDIA_ASSET_STORE');
+export const LEAD_FORM_INTAKE_STORE = Symbol('LEAD_FORM_INTAKE_STORE');
+
+export interface AdaptiveRepairProposalView {
+  readonly proposalId: string;
+  readonly workspaceId: string;
+  readonly routeId: string;
+  readonly provider: string;
+  readonly objectType: string;
+  readonly requestedScope: Readonly<Record<string, unknown>>;
+  readonly evidenceSummary: string;
+  readonly riskLevel: 'low' | 'medium' | 'high';
+  readonly status: 'proposed' | 'approved' | 'rejected' | 'dispatched' | 'completed' | 'failed';
+  readonly proposedBy: string;
+  readonly approvedBy: string | null;
+  readonly approvedAt: string | null;
+  readonly dispatchedJobId: string | null;
+  readonly reconciliationSummary: Readonly<Record<string, unknown>> | null;
+  readonly createdAt: string;
+  readonly updatedAt: string;
+}
+
+export interface AdaptiveAcquisitionStorePort {
+  listRoutes(actor: AuthContext | null): Promise<readonly DurableAdaptiveRoute[]>;
+  listJobs(actor: AuthContext | null, limit?: number): Promise<readonly DurableAdaptiveJob[]>;
+  upsertRoute(actor: AuthContext | null, route: Omit<DurableAdaptiveRoute, 'workspaceId'>): Promise<DurableAdaptiveRoute>;
+  enqueueJob(
+    actor: AuthContext | null,
+    input: {
+      readonly routeId: string;
+      readonly mode: DurableAcquisitionMode;
+      readonly requiredScopes: readonly string[];
+      readonly executionMode: 'offline_fixture' | 'live_authorized';
+      readonly requestedBy: DurableAdaptiveJob['requestedBy'];
+      readonly partitionStart?: string | null;
+      readonly partitionEnd?: string | null;
+      readonly maxRetries?: number;
+      readonly idempotencySalt?: string;
+    },
+  ): Promise<{ readonly job: DurableAdaptiveJob; readonly deduplicated: boolean }>;
+  claimLease(
+    actor: AuthContext | null,
+    jobId: string,
+    workerId: string,
+    options?: { readonly ttlSeconds?: number; readonly executionMode?: 'offline_fixture' | 'live_authorized'; readonly requiredScopes?: readonly string[] },
+  ): Promise<DurableAdaptiveJob>;
+  advanceCheckpoint(
+    actor: AuthContext | null,
+    input: {
+      readonly jobId: string;
+      readonly workerId: string;
+      readonly fencingToken: number;
+      readonly cursor: string;
+      readonly nextStatus: 'running' | 'partial' | 'completed';
+      readonly executionReceipt?: Readonly<Record<string, unknown>>;
+    },
+  ): Promise<DurableAdaptiveJob>;
+}
+
+export interface AdaptiveGovernanceStorePort {
+  setKillSwitch(actor: AuthContext | null, provider: string, killed: boolean, reason: string): Promise<void>;
+  createRepairProposal(
+    actor: AuthContext | null,
+    input: {
+      readonly routeId: string;
+      readonly provider: string;
+      readonly objectType: string;
+      readonly requestedScope: Readonly<Record<string, unknown>>;
+      readonly evidenceSummary: string;
+      readonly riskLevel: 'low' | 'medium' | 'high';
+    },
+  ): Promise<AdaptiveRepairProposalView>;
+  listRepairProposals(actor: AuthContext | null): Promise<readonly AdaptiveRepairProposalView[]>;
+  approveRepairProposal(actor: AuthContext | null, proposalId: string): Promise<AdaptiveRepairProposalView>;
+  markProposalDispatched(
+    actor: AuthContext | null,
+    proposalId: string,
+    jobId: string,
+    reconciliationSummary?: Readonly<Record<string, unknown>>,
+    finalStatus?: 'dispatched' | 'completed',
+  ): Promise<AdaptiveRepairProposalView>;
+}
+
+export interface CrossRouteReconciledView {
+  readonly canonicalKey: string;
+  readonly provider: DurableRouteProvider;
+  readonly objectType: DurableObjectType;
+  readonly resolvedFields: Readonly<Record<string, RevisionFieldValue>>;
+  readonly conflicts: readonly RevisionFieldConflict[];
+  readonly hasVisibleConflict: boolean;
+}
+
+export interface CrossRouteReconcilerPort {
+  ingest(
+    actor: AuthContext | null,
+    delivery: RevisionAwareDelivery,
+  ): Promise<{ readonly receiptId: string; readonly disposition: RevisionAwareDisposition; readonly record: CrossRouteReconciledView }>;
+}
+
+export type MediaDomainKind = 'avatar' | 'conversation_attachment' | 'ad_creative' | 'knowledge_asset';
+export type MediaStorageModeKind = 'reference_only' | 'temporary_cache' | 'durable_storage';
+
+export interface MediaAssetView {
+  readonly assetId: string;
+  readonly workspaceId: string;
+  readonly domain: MediaDomainKind;
+  readonly storageMode: MediaStorageModeKind;
+  readonly state: string;
+  readonly provider: string;
+  readonly sourceObjectRef: string;
+  readonly redactedSourceUrl: string | null;
+  readonly mimeType: string | null;
+  readonly detectedMimeType: string | null;
+  readonly sizeBytes: number | null;
+  readonly sha256: string | null;
+  readonly retentionExpiresAt: string | null;
+  readonly ownerLeadId: string | null;
+}
+
+export interface MediaAssetStorePort {
+  registerOrFetch(
+    actor: AuthContext | null,
+    input: {
+      readonly domain: MediaDomainKind;
+      readonly storageMode: MediaStorageModeKind;
+      readonly provider: string;
+      readonly sourceObjectRef: string;
+      readonly sourceUrl?: string | null;
+      readonly mimeType?: string | null;
+      readonly contentBytes?: Buffer | null;
+      readonly ttlSeconds?: number;
+      readonly ownerLeadId?: string | null;
+    },
+  ): Promise<MediaAssetView>;
+  streamAuthorized(
+    actor: AuthContext | null,
+    assetId: string,
+    options?: { readonly authorizedLeadIds?: readonly string[]; readonly authorizedSourceRefs?: readonly string[] },
+  ): Promise<{ readonly record: MediaAssetView; readonly bytes: Buffer | null }>;
+  revoke(actor: AuthContext | null, assetId: string): Promise<MediaAssetView>;
+  purgeExpiredTemporaryCache(workspaceId?: string): Promise<number>;
+}

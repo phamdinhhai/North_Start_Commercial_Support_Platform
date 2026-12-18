@@ -11,6 +11,7 @@ import {
   type DurableQualificationState,
 } from '../../ports/adaptive-acquisition';
 import type { PostgresService, SqlExecutor } from '../postgres/postgres.service';
+import { PgAdaptiveGovernanceStore } from './pg-adaptive-governance.store';
 
 const MODE_PRIORITY: Readonly<Record<DurableAcquisitionMode, number>> = {
   ongoing_events: 1,
@@ -94,11 +95,13 @@ function requireActor(actor: AuthContext | null): AuthContext {
  * - Supports crash recovery, backpressure deferral/promotion, cancellation, and terminal-state protection
  */
 export class PgAdaptiveAcquisitionStore {
+  private readonly governance: PgAdaptiveGovernanceStore;
   constructor(
     private readonly db: PostgresService,
     private readonly now: () => Date = () => new Date(),
     private readonly maxActiveJobsPerWorkspace = 4,
-  ) {}
+    governance?: PgAdaptiveGovernanceStore,
+  ) { this.governance = governance ?? new PgAdaptiveGovernanceStore(db, now); }
 
   async upsertRoute(actor: AuthContext | null, route: Omit<DurableAdaptiveRoute, 'workspaceId'>): Promise<DurableAdaptiveRoute> {
     const auth = requireActor(actor);
@@ -152,49 +155,32 @@ export class PgAdaptiveAcquisitionStore {
    * A route descriptor ALONE never grants live execution authority!
    */
   async revalidateDispatchAuthority(
-    tx: SqlExecutor,
-    workspaceId: string,
-    route: RouteRow,
-    executionMode: 'offline_fixture' | 'live_authorized',
-    requiredScopes: readonly string[],
+    tx: SqlExecutor, workspaceId: string, route: RouteRow,
+    executionMode: 'offline_fixture' | 'live_authorized', requiredScopes: readonly string[],
+    liveOpts?: { readonly operation?: string; readonly dataCategory?: string; readonly partitionStart?: string | null; readonly partitionEnd?: string | null; readonly reserveRequests?: number; readonly reserveBytes?: number },
   ): Promise<{ readonly ok: true } | { readonly ok: false; readonly code: string; readonly reason: string }> {
-    if (route.qualification_state === 'RESEARCH_ONLY' || route.qualification_state === 'COMPARATIVE_NOT_ACTIVATED') {
-      return { ok: false, code: 'ROUTE_NOT_OPERATIONAL', reason: `Route is ${route.qualification_state}` };
-    }
-    if (route.qualification_state === 'EXPIRED' || route.qualification_state === 'DENIED' || route.qualification_state === 'SUSPENDED' || route.qualification_state === 'UNSUPPORTED') {
-      return { ok: false, code: `ROUTE_${route.qualification_state}`, reason: route.unavailable_reason ?? `Route state ${route.qualification_state}` };
-    }
-    if (executionMode === 'live_authorized' && route.qualification_state !== 'QUALIFIED_LIVE') {
-      return { ok: false, code: 'LIVE_NOT_QUALIFIED', reason: 'Live execution requires QUALIFIED_LIVE and explicit OD-04 grant' };
-    }
+    if (route.qualification_state === 'RESEARCH_ONLY' || route.qualification_state === 'COMPARATIVE_NOT_ACTIVATED') return { ok: false, code: 'ROUTE_NOT_OPERATIONAL', reason: `Route is ${route.qualification_state}` };
+    if (route.qualification_state === 'EXPIRED' || route.qualification_state === 'DENIED' || route.qualification_state === 'SUSPENDED' || route.qualification_state === 'UNSUPPORTED') return { ok: false, code: `ROUTE_${route.qualification_state}`, reason: route.unavailable_reason ?? `Route state ${route.qualification_state}` };
     const missingScopes = requiredScopes.filter((s) => !route.allowed_scope.includes(s));
-    if (missingScopes.length > 0) {
-      return { ok: false, code: 'INSUFFICIENT_SCOPE', reason: `Missing scopes: ${missingScopes.join(',')}` };
+    if (missingScopes.length > 0) return { ok: false, code: 'INSUFFICIENT_SCOPE', reason: `Missing scopes: ${missingScopes.join(',')}` };
+    if (executionMode === 'live_authorized') {
+      const liveCheck = await this.governance.validateAndReserveLiveAuthorityInTx(tx, {
+        workspaceId, provider: route.provider, accountOrResource: route.account_or_resource,
+        connectionId: route.connection_id, grantRef: route.authorization_grant_ref,
+        routeQualificationState: route.qualification_state, operation: liveOpts?.operation ?? 'read',
+        dataCategory: liveOpts?.dataCategory ?? 'metadata', partitionStart: liveOpts?.partitionStart ?? null,
+        partitionEnd: liveOpts?.partitionEnd ?? null, reserveRequests: liveOpts?.reserveRequests ?? 0, reserveBytes: liveOpts?.reserveBytes ?? 0,
+      });
+      return liveCheck.ok ? { ok: true } : liveCheck;
     }
+    const ks = (await tx.query<{ killed: boolean }>(`SELECT killed FROM adaptive_kill_switch WHERE workspace_id=$1 AND provider IN ($2,'*') AND killed=TRUE LIMIT 1`, [workspaceId, route.provider])).rows[0];
+    if (ks) return { ok: false, code: 'KILL_SWITCH_ACTIVE', reason: `Adaptive kill switch active for ${route.provider}` };
     if (route.connection_id) {
       const conn = (await tx.query<{ status: string }>(`SELECT status FROM source_connection WHERE workspace_id=$1 AND id=$2`, [workspaceId, route.connection_id])).rows[0];
-      if (!conn || conn.status !== 'active') {
-        return { ok: false, code: 'CONNECTION_INACTIVE', reason: 'Underlying source_connection is revoked or missing' };
-      }
-      const cred = (await tx.query<{ state: string; revoked_at: Date | null; expires_at: Date | null; allowed_execution_modes: string[] }>(
-        `SELECT state, revoked_at, expires_at, allowed_execution_modes FROM connector_credential
-          WHERE workspace_id=$1 AND connection_id=$2 ORDER BY credential_version DESC LIMIT 1`,
-        [workspaceId, route.connection_id],
-      )).rows[0];
-      if (cred) {
-        if (cred.state !== 'active' || cred.revoked_at !== null) {
-          return { ok: false, code: 'CREDENTIAL_REVOKED', reason: 'Underlying connector_credential is revoked' };
-        }
-        if (cred.expires_at !== null && new Date(cred.expires_at).getTime() <= this.now().getTime()) {
-          return { ok: false, code: 'CREDENTIAL_EXPIRED', reason: 'Underlying connector_credential has expired' };
-        }
-        if (executionMode === 'live_authorized' && !cred.allowed_execution_modes.includes('live')) {
-          return { ok: false, code: 'CREDENTIAL_LIVE_MODE_DENIED', reason: 'Credential does not permit live execution mode' };
-        }
-      }
-    }
-    if (executionMode === 'live_authorized' && !route.authorization_grant_ref) {
-      return { ok: false, code: 'MISSING_AUTH_GRANT_REF', reason: 'Live execution requires an explicit authorization_grant_ref' };
+      if (!conn || conn.status !== 'active') return { ok: false, code: 'CONNECTION_INACTIVE', reason: 'Underlying source_connection is revoked or missing' };
+      const cred = (await tx.query<{ state: string; revoked_at: Date | null; expires_at: Date | null }>(`SELECT state, revoked_at, expires_at FROM connector_credential WHERE workspace_id=$1 AND connection_id=$2 ORDER BY credential_version DESC LIMIT 1`, [workspaceId, route.connection_id])).rows[0];
+      if (cred && (cred.state !== 'active' || cred.revoked_at !== null)) return { ok: false, code: 'CREDENTIAL_REVOKED', reason: 'Underlying connector_credential is revoked' };
+      if (cred?.expires_at && new Date(cred.expires_at).getTime() <= this.now().getTime()) return { ok: false, code: 'CREDENTIAL_EXPIRED', reason: 'Underlying connector_credential has expired' };
     }
     return { ok: true };
   }
@@ -271,7 +257,7 @@ export class PgAdaptiveAcquisitionStore {
     actor: AuthContext | null,
     jobId: string,
     workerId: string,
-    options: { readonly ttlSeconds?: number; readonly executionMode?: 'offline_fixture' | 'live_authorized'; readonly requiredScopes?: readonly string[] } = {},
+    options: { readonly ttlSeconds?: number; readonly executionMode?: 'offline_fixture' | 'live_authorized'; readonly requiredScopes?: readonly string[]; readonly operation?: string; readonly dataCategory?: string; readonly reserveRequests?: number; readonly reserveBytes?: number } = {},
   ): Promise<DurableAdaptiveJob> {
     const auth = requireActor(actor);
     const outcome = await this.db.withTransaction(async (tx): Promise<
@@ -306,6 +292,7 @@ export class PgAdaptiveAcquisitionStore {
       )).rows[0]!;
       const recheck = await this.revalidateDispatchAuthority(
         tx, auth.workspaceId, route, options.executionMode ?? 'offline_fixture', options.requiredScopes ?? [],
+        { operation: options.operation ?? 'read', dataCategory: options.dataCategory ?? 'metadata', partitionStart: row.partition_start, partitionEnd: row.partition_end, reserveRequests: options.reserveRequests ?? (options.executionMode === 'live_authorized' ? 1 : 0), reserveBytes: options.reserveBytes ?? 0 },
       );
       if (!recheck.ok) {
         const deniedStatus: DurableAdaptiveJobStatus = recheck.code.includes('EXPIRED') ? 'expired' : 'denied';
@@ -458,11 +445,17 @@ export class PgAdaptiveAcquisitionStore {
 
   async getJob(actor: AuthContext | null, jobId: string): Promise<DurableAdaptiveJob> {
     const auth = requireActor(actor);
-    const row = (await this.db.query<JobRow>(
-      `SELECT * FROM adaptive_acquisition_job WHERE workspace_id=$1 AND job_id=$2`,
-      [auth.workspaceId, jobId],
-    )).rows[0];
+    const row = (await this.db.query<JobRow>(`SELECT * FROM adaptive_acquisition_job WHERE workspace_id=$1 AND job_id=$2`, [auth.workspaceId, jobId])).rows[0];
     if (!row) throw new DurableAdaptiveError('JOB_NOT_FOUND', 404);
     return mapJob(row);
+  }
+
+  async listJobs(actor: AuthContext | null, limit = 50): Promise<readonly DurableAdaptiveJob[]> {
+    const auth = requireActor(actor);
+    const res = await this.db.query<JobRow>(
+      `SELECT * FROM adaptive_acquisition_job WHERE workspace_id=$1 ORDER BY created_at DESC LIMIT $2`,
+      [auth.workspaceId, Math.min(Math.max(1, limit), 100)],
+    );
+    return Object.freeze(res.rows.map(mapJob));
   }
 }

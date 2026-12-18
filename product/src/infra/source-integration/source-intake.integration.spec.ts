@@ -330,30 +330,32 @@ suite('durable synthetic source evidence',()=>{
     await intake(restConnection, 'incorrect-provenance', mcp);
     const firstReceipt = await intake(restConnection, 'first-rest', rest);
     await intake(restConnection, 'first-rest', mcp);
-    await intake(restConnection, 'second-rest', rest);
+    const secondReceipt = await intake(restConnection, 'second-rest', rest);
 
+    // AG-07: Latest eligible source activity sorts DESC (second-rest first, first-rest second).
     const scope = { limit: 1, actorRole: 'admin', scopedPancakeConnectors: [rest] } as const;
     const first = await s.conversationPage(ctx.workspaceId, admin.userId, scope);
-    expect(first.items.map((item) => item.conversationId)).toEqual(['first-rest']);
-    expect(first.items[0].messages.map((item) => item.receiptId)).toEqual([firstReceipt.receiptId]);
-    expect(first.items[0].associatedLeads?.map((lead) => lead.leadId)).toEqual([firstReceipt.leadId]);
+    expect(first.items.map((item) => item.conversationId)).toEqual(['second-rest']);
+    expect(first.items[0].messages.map((item) => item.receiptId)).toEqual([secondReceipt.receiptId]);
+    expect(first.items[0].associatedLeads?.map((lead) => lead.leadId)).toEqual([secondReceipt.leadId]);
     expect(first.nextCursor).toBeTruthy();
     const cursor = first.nextCursor!;
     const second = await s.conversationPage(ctx.workspaceId, admin.userId, { ...scope, cursor });
-    expect(second.items.map((item) => item.conversationId)).toEqual(['second-rest']);
+    expect(second.items.map((item) => item.conversationId)).toEqual(['first-rest']);
+    expect(second.items[0].messages.map((item) => item.receiptId)).toEqual([firstReceipt.receiptId]);
     expect(second.nextCursor).toBeNull();
     await expect(s.conversationPage(ctx.workspaceId, admin.userId, { ...scope, cursor, scopedPancakeConnectors: [mcp] }))
       .rejects.toMatchObject({ code: 'INPUT_INVALID', status: 400 });
     await db.query('UPDATE connector_credential SET expires_at=now() WHERE workspace_id=$1 AND connection_id=$2', [ctx.workspaceId, restConnection.id]);
     expect(await s.hasScopedPancakeInbox(ctx.workspaceId, [rest])).toBe(false);
     const retainedAfterExpiry = await s.conversationPage(ctx.workspaceId, admin.userId, scope);
-    expect(retainedAfterExpiry.items.map((item) => item.conversationId)).toEqual(['first-rest']);
-    expect(retainedAfterExpiry.items[0].messages.map((item) => item.receiptId)).toEqual([firstReceipt.receiptId]);
+    expect(retainedAfterExpiry.items.map((item) => item.conversationId)).toEqual(['second-rest']);
+    expect(retainedAfterExpiry.items[0].messages.map((item) => item.receiptId)).toEqual([secondReceipt.receiptId]);
     await db.query('UPDATE connector_credential SET expires_at=NULL WHERE workspace_id=$1 AND connection_id=$2', [ctx.workspaceId, restConnection.id]);
     await broker.revoke(admin, restConnection.id);
     expect(await s.hasScopedPancakeInbox(ctx.workspaceId, [rest])).toBe(false);
     const retainedAfterRevoke = await s.conversationPage(ctx.workspaceId, admin.userId, scope);
-    expect(retainedAfterRevoke.items.map((item) => item.conversationId)).toEqual(['first-rest']);
+    expect(retainedAfterRevoke.items.map((item) => item.conversationId)).toEqual(['second-rest']);
 
     // GR02-E-02: post-revoke Lead RBAC + cross-workspace isolation + intake denial fail-closed
     const unassignedSales = await s.conversationPage(ctx.workspaceId, 'sales-unassigned', {
