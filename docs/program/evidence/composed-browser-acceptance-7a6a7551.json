@@ -1,0 +1,95 @@
+{
+  "capturedAtUtc": "2026-12-18T17:58:51.349Z",
+  "harnessType": "composed_offline_nestjs_pg16_chromium",
+  "classification": "COMPOSED_OFFLINE_ACCEPTANCE",
+  "branch": "candidate/unified-runtime-closure",
+  "fullGitSha": "7a6a755195df0b4694ed7abcb3c8bffdfffaf505",
+  "workingTreeDirty": false,
+  "schemaVersion": "072_adaptive_grants_and_proposals",
+  "databaseProfile": "qa_browser_ag_composed",
+  "providerExecutionMode": "synthetic_isolated_boundary_only",
+  "frontendBuildIdentity": {
+    "version": "0.1.0",
+    "buildSha": "7a6a755195df0b4694ed7abcb3c8bffdfffaf505",
+    "indexHtmlSha256": "198827a8213a04c288de7d482ee863d079f7ce4784094fbd2707a2b5043b3477",
+    "assetCount": 78,
+    "builtAt": "2026-12-18T17:57:55.004Z",
+    "source": "build-artifact"
+  },
+  "backendBuildIdentity": {
+    "version": "0.1.0",
+    "buildSha": "7a6a755195df0b4694ed7abcb3c8bffdfffaf505",
+    "builtAt": "2026-12-18T17:58:35.745Z",
+    "source": "build-artifact",
+    "migrationsCount": 72,
+    "migrationHead": "090_ai_model_management",
+    "migrationsManifestSha256": "4e241a70235725353543113972d21e856b5c7b7e32e1d2bce2f543b7f0774011"
+  },
+  "viewports": [
+    "1920x1080",
+    "1440x900",
+    "1280x720",
+    "390x844"
+  ],
+  "pageErrors": [],
+  "assertions": {
+    "connectorProtocolDispatch": {
+      "jobId": "fd3b5eaa-ebe3-4aba-b72e-628be0c53fab",
+      "routeId": "pk-composed-browser-route",
+      "provider": "pancake",
+      "executionMode": "offline_fixture",
+      "outboundRequestsCount": 3,
+      "outboundBytesCount": 484,
+      "recordsAcquired": 1,
+      "recordsPersisted": 1,
+      "leadsCreated": 0,
+      "historyCompleteness": "EXHAUSTED_RETURNED_PAGES_DENOMINATOR_UNKNOWN"
+    },
+    "inboxAndMedia": {
+      "convOrderDesc": true,
+      "supportWithoutLeadVisible": true,
+      "providerLinkedHttpRetrieval": true,
+      "imgInfo": {
+        "src": "/v1/media/67a78dd5-22e1-4114-9380-a131eb722bd5/stream",
+        "complete": true,
+        "w": 160,
+        "h": 90
+      },
+      "audioPlayback": {
+        "src": "/v1/media/f6aa8207-1011-4f94-86f5-ca47a85e26a9/stream",
+        "duration": 0.6,
+        "advanced": 0.046985
+      },
+      "pdfAndRevoke": {
+        "pdfStatus": 200,
+        "pdfCt": "application/pdf",
+        "pdfHeader": "%PDF-1.4",
+        "pdfHasReadableTitle": true,
+        "pdfLen": 607,
+        "mp4RangeStatus": 206,
+        "mp4ContentRange": "bytes 0-31/184",
+        "mp4AcceptRanges": "bytes",
+        "mp4SliceLen": 32,
+        "revokedStatus": 410
+      },
+      "lightboxOk": true
+    },
+    "ads": {
+      "splitPerScopeKpisVisible": true,
+      "multiScopeTrendAligned": true,
+      "singleScopeFocusFiltersTableAndChart": true,
+      "resetRestoresOverview": true
+    },
+    "integrations": {
+      "loadedFromPostgres": true,
+      "survivedFullReload": true,
+      "approvedAndDispatchedSynthetic": true
+    }
+  },
+  "screenshots": [
+    "01-composed-inbox-media-1440x900.png",
+    "02-composed-inbox-lightbox-1280x720.png",
+    "03-composed-ads-split-and-scoped-1440x900.png",
+    "04-composed-integrations-durable-proposal-1440x900.png"
+  ]
+}

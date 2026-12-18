@@ -1,0 +1,192 @@
+{
+  "executable_sha": "7a6a755195df0b4694ed7abcb3c8bffdfffaf505",
+  "environment": "disposable_pg16_55501_isolated",
+  "env_flags": {
+    "REQUIRE_LOCAL_SEMANTIC_RAG": "1",
+    "HF_HUB_OFFLINE": "1",
+    "TRANSFORMERS_OFFLINE": "1"
+  },
+  "success": true,
+  "numTotalTestSuites": 20,
+  "numPassedTestSuites": 20,
+  "numFailedTestSuites": 0,
+  "numTotalTests": 27,
+  "numPassedTests": 27,
+  "numFailedTests": 0,
+  "semantic_rag_proof": {
+    "retrievalMode": "hybrid_e5_semantic",
+    "rerankerUsed": true,
+    "status": "GROUNDED",
+    "networkDownloads": 0
+  },
+  "suites": [
+    {
+      "name": "native-ads-dispatcher-parity.integration.spec.ts",
+      "status": "passed",
+      "tests": [
+        {
+          "title": "dispatches Meta Graph v25.0 (>100 campaigns & >100 insights across 3 cursor pages), preserves null metrics, updates overlapping revisions, refuses GET-only POST & reach summation, and reads back canonically from PgAdsReportingStore",
+          "status": "passed"
+        },
+        {
+          "title": "dispatches TikTok v1.3 (>100 campaigns & >100 report rows via page_info, real advertiser currency/timezone, SMART_PLUS/SPARK/GMV_MAX preserved) and fails closed on currency mismatch / invalid dates / budget exhaustion",
+          "status": "passed"
+        },
+        {
+          "title": "§4 executes bounded resumable multi-page Meta (adsets/ads/adcreatives + leadgen_forms grant gate) and TikTok (adgroup/get + ad/get across checkpoint resume) hierarchy edges through AdaptiveConnectorDispatcherService",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "name": "p02-preflight-and-extended-streams.integration.spec.ts",
+      "status": "passed",
+      "tests": [
+        {
+          "title": "§1 binds Pancake current_count strictly to server-side PG16 calibration evidence, masks recursive nested PII, eliminates receipt duplication & prevents zero-message count inflation",
+          "status": "passed"
+        },
+        {
+          "title": "§1 & §3 executes durable Customer Directory across restart, enforces cumulative multi-job grant budgets/revocation, enforces Meta Page-specific Lead Forms gate & persists 5 extended Pancake streams",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "name": "pancake-executable-parity.integration.spec.ts",
+      "status": "passed",
+      "tests": [
+        {
+          "title": "§1 independent spec oracle: backward_index_from_total exact 95-msg ID-set parity, uncalibrated_single_page fail-safe, missing anchor / repeated page NEVER complete, newest-first max chronology",
+          "status": "passed"
+        },
+        {
+          "title": "§3 fetchPancakeCustomerDirectory: fixes off-by-one continuation across maxPages=1 for pages 1/2/3 with 100% distinct ID-set parity",
+          "status": "passed"
+        },
+        {
+          "title": "§2+§3 real dispatcher -> immutable grant -> native transport -> PG16: enforces ICT half-open window, rejects widening, discards overfetch, wires multi-page page_customers + full MessagesResponse context + zero-msg threads",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "name": "w01-w02-native-parity-and-privacy.integration.spec.ts",
+      "status": "passed",
+      "tests": [
+        {
+          "title": "W01-06: fails closed at depth > 8, masks Vietnamese/English aliases & numeric PII, scrubs signed URLs, and preserves native numeric IDs",
+          "status": "passed"
+        },
+        {
+          "title": "W02-17: rejects total=60, null timestamps, one-sided & drifting probes; executes server metered <=3 GET probe and enforces expiration in PG16",
+          "status": "passed"
+        },
+        {
+          "title": "W02-02: projects Pancake Customer Directory into canonical PG16 crm_customer without auto-merge (I-06) or Leads (I-01) and detects provider drift",
+          "status": "passed"
+        },
+        {
+          "title": "W02-08/10/11/12: acquires native stats, ICT /statistics/users, posts, and sip_call_logs with null preservation, quarantine, PII masking & 0 message count inflation",
+          "status": "passed"
+        },
+        {
+          "title": "W01-03 & W01-08: meters HTTP 429 retries against adaptive_acquisition_grant and separates REPAIR_PROPOSAL_COMPLETED from DATA_GAP_RESOLVED",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "name": "w03-w05-ads-async-and-commercial-integrity.integration.spec.ts",
+      "status": "passed",
+      "tests": [
+        {
+          "title": "W03-08 & W01-09: enforces GET-only POST denial, runs Meta async insights create/poll/paginate to PG16, and reconciles exact decimals against native CSV",
+          "status": "passed"
+        },
+        {
+          "title": "W04-07, W04-08 & W04-10: enforces POST gating on TikTok async report & lead task download, masks lead PII, creates 0 Leads, and verifies v1.3/v2.0 + 4 campaign families",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "name": "pg-ai-model-runtime-and-rag.integration.spec.ts",
+      "status": "passed",
+      "tests": [
+        {
+          "title": "enforces per-connection AES-256-GCM+HKDF+AAD credential custody in PG16 (zero plaintext, zero shared env fallback, RBAC & tamper-proof)",
+          "status": "passed"
+        },
+        {
+          "title": "persists Core Brain run as running BEFORE tool calls, records step-by-step trace, handles cancellation & enforces RBAC on listRuns/getRun",
+          "status": "passed"
+        },
+        {
+          "title": "retrieves ONLY approved active workspace chunks from PG16 PgDurableRagIndexStore, survives restart & revokes immediately, and runs offline local E5/mMARCO bridge",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "name": "pg-pancake-native-webhook.integration.spec.ts",
+      "status": "passed",
+      "tests": [
+        {
+          "title": "admits all 5 official events atomically in PG16, deduplicates concurrent/stale versions, survives restart, enforces trusted-proxy IP & redacts callback secret",
+          "status": "passed"
+        },
+        {
+          "title": "§5 real worker claims & executes webhook-admitted durable adaptive_acquisition_job through AdaptiveConnectorDispatcherService across restart, persists source_receipt & fails closed on revocation",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "name": "media-rbac-and-transport.integration.spec.ts",
+      "status": "passed",
+      "tests": [
+        {
+          "title": "blocks private IPv4, IPv6, IPv4-mapped IPv6, and DNS-rebind redirect hops via pinned-IP transport",
+          "status": "passed"
+        },
+        {
+          "title": "enforces server-side canonical RBAC on GET /v1/media/:id/stream for assigned/unassigned sales, viewer, leadless conversation & revocation",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "name": "w08-w09-governed-actions-and-commerce-rehearsal.integration.spec.ts",
+      "status": "passed",
+      "tests": [
+        {
+          "title": "W08-06: blocks AI self-approval, rejects tampered argument/preview digest fail-closed, and prevents double-click duplicate execution",
+          "status": "passed"
+        },
+        {
+          "title": "W09-02, W09-03, W09-04 & W09-05: runs Finance W2 exact payment/refund conservation, Fulfillment W3 POS observation/cancel rollback, and same-name multi-opportunity Golden Journey on PG16",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "name": "od03-effective-readmodel-parity.integration.spec.ts",
+      "status": "passed",
+      "tests": [
+        {
+          "title": "ID01: enforces strict commercial identity across support, verified inquiry reuse, closed-Won new opportunity, replay idempotency & revoked connection",
+          "status": "passed"
+        },
+        {
+          "title": "OD-03 Effective Read-Model Parity: Lead API, Dashboard/Funnel, Revenue Intelligence, Workflow Automation & Customer 360 all agree on apply AND rollback without DELETE",
+          "status": "passed"
+        },
+        {
+          "title": "PgExactAttributionStore: persists revisioned canonical attribution_record rows with exact per-currency conservation, cross-connection dedup, refunds/cancellations & evidence-only referrals",
+          "status": "passed"
+        }
+      ]
+    }
+  ]
+}

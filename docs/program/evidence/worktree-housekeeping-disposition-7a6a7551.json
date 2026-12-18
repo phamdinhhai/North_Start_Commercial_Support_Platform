@@ -1,0 +1,9 @@
+{
+  "task_id": "W00-04",
+  "executable_sha": "7a6a755195df0b4694ed7abcb3c8bffdfffaf505",
+  "status": "BLOCKED_EXTERNAL",
+  "decision_id": "O-CLEANUP",
+  "independent_work_complete": true,
+  "summary": "147 clean worktrees removed; nested .scratch repos SHA-256 restore-verified (7/7); sensitive worktree ns-gr03-pdx-qa preserved under HOLD_SENSITIVE_MANUAL_REVIEW without destructive deletion or secret export.",
+  "script_ref": "product/scripts/audit-dirty-worktrees-nul.mjs"
+}
