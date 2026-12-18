@@ -282,16 +282,16 @@ webhooks:
                   is_paid: true
                   owner_id: "6a00ea1f-af2c-4e3e-8f96-46ed462e2243"
                   page_count: 120
-                  page_ids: 
+                  page_ids:
                     - "In_1660919956"
                     - "tl_6791248854"
                   payment_amount: 20253900000
-                  shared_accounts: 
+                  shared_accounts:
                     - "696cd302-206f-4788-adc3-16f29ddcb646"
                   type: "pancake"
                   upgrade_from: null
                   user_count: 400
-                  user_ids: 
+                  user_ids:
                     - "27f0fa6f-4ae4-4d87-b2a4-4f3ff997af6f"
                     - "6a00ea1f-af2c-4e3e-8f96-46ed462e2243"
       responses:
@@ -342,7 +342,7 @@ webhooks:
                   id: "102816772637000_128718810046796"
                   inserted_at: "2022-12-15T04:02:01"
                   message: |-
-                    GẠO LỨT ĐỎ CHO CƠ THỂ KHỎE MẠNH 
+                    GẠO LỨT ĐỎ CHO CƠ THỂ KHỎE MẠNH
 
                     Được làm từ nguồn nguyên...
                   story: null

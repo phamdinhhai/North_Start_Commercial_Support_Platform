@@ -1,12 +1,12 @@
 # North Start Unified Runtime Closure — Authoritative Checkpoint
 
-**Date:** 2026-12-18 ICT  
-**Single-Owner Integration & Execution Owner:** Antigravity (Codex retired as an independent agent per Owner Directive)  
-**Canonical Workspace:** `D:/AI-for-Enterprise/ns-unified-runtime-closure`  
-**Single Active Integration Branch:** `candidate/unified-runtime-closure`  
-**Protected Commercial Stable Runtime:** `http://127.0.0.1:3000` (`b426fba`, migration `070`) — untouched  
-**Protected AI Lab Runtime:** `http://localhost:3100` — untouched  
-**Protected Operational Database:** `127.0.0.1:55460/north_start_op` — untouched (read-only)  
+**Date:** 2026-12-18 ICT
+**Single-Owner Integration & Execution Owner:** Antigravity (Codex retired as an independent agent per Owner Directive)
+**Canonical Workspace:** `D:/AI-for-Enterprise/ns-unified-runtime-closure`
+**Single Active Integration Branch:** `candidate/unified-runtime-closure`
+**Protected Commercial Stable Runtime:** `http://127.0.0.1:3000` (`b426fba`, migration `070`) — untouched
+**Protected AI Lab Runtime:** `http://localhost:3100` — untouched
+**Protected Operational Database:** `127.0.0.1:55460/north_start_op` — untouched (read-only)
 **Security Incident:** `CRED-2026-12-17-MCP-01` remains **OPEN** (`OWNER_REVOCATION_PENDING`)
 
 ---

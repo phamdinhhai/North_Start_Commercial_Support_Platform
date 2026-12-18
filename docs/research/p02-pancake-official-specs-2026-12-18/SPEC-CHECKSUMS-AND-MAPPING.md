@@ -2,10 +2,10 @@
 
 ## 1. Pinned Artifacts & Cryptographic Checksums
 
-| File | Source URL | Retrieved (UTC) | Bytes | SHA-256 |
+| File | Source URL | Retrieved (UTC) | Upstream Raw Bytes / SHA-256 | Committed Normalized (LF, no trailing WS) SHA-256 |
 |---|---|---|---|---|
-| `openapi.yaml` | `https://developer.pancake.biz/openapi/openapi.yaml` | `2026-12-18` | `192,093` | `DD94FEE2F0F2F0360707165A60CFA2FB66571039E32F4340267914E21F7F4825` |
-| `webhook.yaml` | `https://developer.pancake.biz/openapi/webhook.yaml` | `2026-12-18` | `41,826` | `1C6914028A8C51902E5F5F22D8BFA3E288D56C3D0B7042C2F069A33F4F947AA3` |
+| `openapi.yaml` | `https://developer.pancake.biz/openapi/openapi.yaml` | `2026-12-18` | `192,093` / `DD94FEE2F0F2F0360707165A60CFA2FB66571039E32F4340267914E21F7F4825` | `EFF5E519C278AAFCFB86776CF2C570128FD3ED847DAFDD1E86744E1DE84E5D96` |
+| `webhook.yaml` | `https://developer.pancake.biz/openapi/webhook.yaml` | `2026-12-18` | `41,826` / `1C6914028A8C51902E5F5F22D8BFA3E288D56C3D0B7042C2F069A33F4F947AA3` | `EA7F68CB892A3B914CE2B1412B0D536DA77A1C88EA30348146BE1A0E9B581F99` |
 
 ## 2. Official Base URLs & Authentication
 

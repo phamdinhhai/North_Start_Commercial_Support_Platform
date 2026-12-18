@@ -738,8 +738,8 @@ paths:
         Send different types of messages to customers:
 
         - **Inbox Message**: Send normal inbox message. Use **either** `message` **OR** `content_ids` (mutually exclusive).
-        
-        - **Reply Comment**: reply to a customer's comment        
+
+        - **Reply Comment**: reply to a customer's comment
 
         - **Private Reply**: send a private reply from a customer's comment (only apply for some platforms like Facebook, Instagram). Send **either** one text message **or** one uploaded image (image is **Facebook only**, `content_ids` with a single item) — the two are mutually exclusive. See the `PrivateReply` schema.
 
@@ -1675,7 +1675,7 @@ paths:
         - Export Data
       summary: Export conversations from ads
       description: >
-        Export conversations coming from ads within a specified time range. 
+        Export conversations coming from ads within a specified time range.
         Each request returns up to 60 conversations starting from the given offset.
       security:
         - PageAccessToken: []
@@ -2045,7 +2045,7 @@ paths:
         - Customers
       summary: Update customer information
       description: >
-        Update details of a specific customer on a page.  
+        Update details of a specific customer on a page.
         The customer ID can be obtained from the **Page customers** API.
       security:
         - PageAccessToken: []
@@ -2315,7 +2315,7 @@ paths:
         - Call logs
       summary: Retrieve call logs
       description: >
-        Get the list of call history for a specific page.  
+        Get the list of call history for a specific page.
         Requires the page ID and access token.
       security:
         - PageAccessToken: []
@@ -2617,7 +2617,7 @@ paths:
                               type: integer
                               description: Number of angry
                               example: 1
-                            care_count: 
+                            care_count:
                               type: integer
                               description: Number of care
                               example: 2
@@ -2625,11 +2625,11 @@ paths:
                               type: integer
                               description: Number of haha
                               example: 1
-                            like_count: 
+                            like_count:
                               type: integer
                               description: Number of like
                               example: 111
-                            love_count: 
+                            love_count:
                               type: integer
                               description: Number of love
                               example: 14
@@ -2637,7 +2637,7 @@ paths:
                               type: integer
                               description: Number of sad
                               example: 12
-                            wow_count: 
+                            wow_count:
                               type: integer
                               description: Number of wow
                               example: 17
@@ -2964,7 +2964,7 @@ paths:
         - Users
       summary: Update round robin users
       description: |
-        Update the list of users assigned to the round robin system for message and comment handling.  
+        Update the list of users assigned to the round robin system for message and comment handling.
         To get the current list of selected users, use the `GET /pages/{page_id}/users` API, which returns the field `round_robin_users`.
       security:
         - PageAccessToken: []
@@ -3152,7 +3152,7 @@ paths:
                   example: Web_1619912441
                 conversation_id:
                   type: string
-                  description: Conversation ID. To create a new conversation you need set conversation_id is `null` 
+                  description: Conversation ID. To create a new conversation you need set conversation_id is `null`
                   example: web_1664524051101747_web_xxxxxxxxx
                 from_id:
                   type: string
@@ -3219,7 +3219,7 @@ paths:
                     example: web_xxxxxxxxx
                   dummy_id:
                     type: number
-                    example: 1765875902892  
+                    example: 1765875902892
 
     get:
       tags:
@@ -3376,7 +3376,7 @@ components:
         You can find this token in Pancake under: **Account → Personal Settings**.
 
         This token is valid for up to 90 days or until the user logs out.
-        
+
         ![How to get User access token?](https://statics.pancake.vn/pancake-docs/2025/3/20/Screenshot%202025-03-20%20at%2014.20.51.png)
 
     PageAccessToken:
@@ -4678,8 +4678,8 @@ components:
           type: string
           description: |
             **Text content of the inbox message**
-            
-            ⚠️ **MUTUALLY EXCLUSIVE with `content_ids`**: 
+
+            ⚠️ **MUTUALLY EXCLUSIVE with `content_ids`**:
             - Use `message` for **text-only** messages
             - Use `content_ids` for **media/template** messages
             - **DO NOT send both** → API returns **500 error**
@@ -4781,7 +4781,7 @@ components:
           description: Must be `reply_inbox` when sending WhatsApp template message
         conversation_id:
           type: string
-          description: > 
+          description: >
             **Tip**: In case of sending to a new phone number, you can manually create a conversation_id according to the following structure: [pageID]_[phoneNumber]. `Example: waba_1234567890_821234567890`
         template_id:
           type: string
@@ -4861,6 +4861,3 @@ components:
         `Example: { "DOCUMENT": { "url": "https://example.com/document.pdf", "name": "document.pdf" } }`
       properties:
         type: object
-    
-
-    
