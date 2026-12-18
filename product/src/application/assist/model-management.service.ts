@@ -154,9 +154,10 @@ export class ModelManagementService {
     if (current.provider !== 'deterministic' && current.provider !== 'openai_compatible') throw new DurableAgentRuntimeError('INVALID_STATE_TRANSITION', 409, 'Provider adapter is registry-only and cannot be tested offline');
     if (current.provider === 'openai_compatible') {
       if (!current.base_url) throw new DurableAgentRuntimeError('INPUT_INVALID', 400, 'Synthetic endpoint base URL is required');
-      const endpoint = current.base_url.replace(/\/+$/, '').endsWith('/chat/completions')
-        ? current.base_url
-        : `${current.base_url.replace(/\/+$/, '')}/v1/chat/completions`;
+      const normalizedBase = current.base_url.replace(/\/+$/, '');
+      const endpoint = normalizedBase.endsWith('/chat/completions')
+        ? normalizedBase
+        : `${normalizedBase}${normalizedBase.endsWith('/v1') ? '' : '/v1'}/chat/completions`;
       const controller = new AbortController();
       const timeout = setTimeout(() => controller.abort(), 3_000);
       try {
