@@ -478,7 +478,7 @@ export function evaluateEvidenceSufficiency<T extends EvidenceCandidate>(input: 
   }
 
   const facts = refinedAccepted.flatMap(candidate => factsByCandidate.get(candidate) ?? []);
-  const scopedConflictCandidates = governedCandidates.length === 2 ? governedCandidates : refinedAccepted;
+  const scopedConflictCandidates = governedCandidates.length >= 2 ? governedCandidates : refinedAccepted;
   if (hasConflictingCommercialFacts(facts) || detectContradictoryEvidenceClaims(scopedConflictCandidates, distinctiveTokens)) {
     return Object.freeze({
       status: 'CONTRADICTORY_EVIDENCE',

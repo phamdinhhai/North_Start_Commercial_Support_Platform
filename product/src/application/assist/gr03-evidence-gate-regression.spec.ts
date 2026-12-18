@@ -66,4 +66,30 @@ describe('GR03 evidence gate regressions', () => {
     expect(result.status).toBe('CONTRADICTORY_EVIDENCE');
     expect(result.accepted).toHaveLength(0);
   });
+
+  it('detects conflict across three equally authoritative revisions', () => {
+    const result = evaluateEvidenceSufficiency({
+      rawQuery: 'KAIWA Mây Đỏ học phí bao nhiêu?', expectedSynthetic: false, nowMs: Date.parse('2026-12-16T00:00:00Z'),
+      candidates: [
+        candidate('KAIWA Mây Đỏ · học phí', 'KAIWA Mây Đỏ học phí 2.410.000 VND.', 'price-a'),
+        candidate('KAIWA Mây Đỏ · học phí cập nhật', 'KAIWA Mây Đỏ học phí 2.990.000 VND.', 'price-b'),
+        candidate('KAIWA Mây Đỏ · học phí điều chỉnh', 'KAIWA Mây Đỏ học phí 3.200.000 VND.', 'price-c'),
+      ],
+    });
+    expect(result.status).toBe('CONTRADICTORY_EVIDENCE');
+    expect(result.accepted).toHaveLength(0);
+  });
+
+  it('keeps multiple compatible payment methods grounded', () => {
+    const result = evaluateEvidenceSufficiency({
+      rawQuery: 'KAIWA Mây Đỏ có những phương thức thanh toán nào?', expectedSynthetic: false, nowMs: Date.parse('2026-12-16T00:00:00Z'),
+      candidates: [
+        candidate('KAIWA Mây Đỏ · thanh toán chuyển khoản', 'KAIWA Mây Đỏ hỗ trợ thanh toán chuyển khoản ngân hàng.', 'bank'),
+        candidate('KAIWA Mây Đỏ · thanh toán thẻ', 'KAIWA Mây Đỏ hỗ trợ thanh toán bằng thẻ quốc tế.', 'card'),
+        candidate('KAIWA Mây Đỏ · thanh toán ví điện tử', 'KAIWA Mây Đỏ hỗ trợ thanh toán qua ví điện tử.', 'wallet'),
+      ],
+    });
+    expect(result.status).toBe('SUFFICIENT_APPROVED');
+    expect(result.accepted).toHaveLength(3);
+  });
 });
