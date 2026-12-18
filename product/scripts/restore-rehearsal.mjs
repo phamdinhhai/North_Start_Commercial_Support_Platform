@@ -83,6 +83,8 @@ export const RESTORE_TABLES = Object.freeze([
   'adaptive_acquisition_route', 'adaptive_acquisition_job', 'adaptive_route_receipt', 'adaptive_reconciled_record',
   'media_asset_record', 'lead_form_schema_revision', 'lead_form_submission_receipt',
   'adaptive_acquisition_grant', 'adaptive_kill_switch', 'adaptive_repair_proposal',
+  // Migration 090: durable AI model connections, definitions and assignments
+  'ai_model_connection', 'ai_model_definition', 'ai_model_assignment',
 ]);
 
 export const RESEARCH_CAPTURE_SCOPE = Object.freeze({
