@@ -66,8 +66,23 @@ function makeController(
 
   let callCount = 0;
   const fetcher = vi.fn<PancakeHttpFetcher>(async (url) => {
+    const parsed = new URL(url);
+    const msgMatch = parsed.pathname.match(/\/conversations\/([^/]+)\/messages$/);
+    if (msgMatch) {
+      const convId = decodeURIComponent(msgMatch[1]!);
+      return {
+        status: 200,
+        ok: true,
+        json: async () => ({
+          success: true,
+          messages: [
+            { id: `msg-${convId}`, page_id: 'page-ctrl-1', conversation_id: convId, message: 'Xin chao', inserted_at: '2026-12-07T09:00:00' },
+          ],
+        }),
+      };
+    }
     callCount += 1;
-    const offset = Number(new URL(url).searchParams.get('current_count') ?? '0');
+    const offset = Number(parsed.searchParams.get('current_count') ?? '0');
     if (callCount <= 2 || offset > 0) {
       return { status: 200, ok: true, json: async () => ({ success: true, conversations: [] }) };
     }

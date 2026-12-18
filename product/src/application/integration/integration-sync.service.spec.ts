@@ -197,7 +197,22 @@ describe('IntegrationSyncService', () => {
 
     let probeDone = false;
     const fetcher = vi.fn<PancakeHttpFetcher>(async (url) => {
-      const offset = Number(new URL(url).searchParams.get('current_count') ?? '0');
+      const parsed = new URL(url);
+      const msgMatch = parsed.pathname.match(/\/conversations\/([^/]+)\/messages$/);
+      if (msgMatch) {
+        const convId = decodeURIComponent(msgMatch[1]!);
+        return {
+          status: 200,
+          ok: true,
+          json: async () => ({
+            success: true,
+            messages: [
+              { id: `msg-${convId}`, page_id: 'page-sync-1', conversation_id: convId, message: convId === 'conv-1' ? 'Can bao gia' : 'Tu van giup em', inserted_at: '2026-12-07T09:00:00' },
+            ],
+          }),
+        };
+      }
+      const offset = Number(parsed.searchParams.get('current_count') ?? '0');
       if (!probeDone) {
         probeDone = true;
         return { status: 200, ok: true, json: async () => ({ success: true, conversations: [] }) };

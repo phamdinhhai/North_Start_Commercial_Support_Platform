@@ -182,7 +182,9 @@ describe('PancakeTokenConnectorService page discovery, dual-token, and bounded t
 
     const synced = await connector.syncConversations(adminCtx, CONNECTION_ID, { limit: 10 });
     expect(synced.fetchedConversations).toBe(2);
-    expect(synced.acquiredReceipts).toBe(3);
+    // PAN01: failed thread fetch MUST NOT fabricate canonical message receipts from conversation snippet previews.
+    expect(synced.acquiredReceipts).toBe(2);
+    expect(observations).toHaveLength(2);
     expect(observations[0]).toMatchObject({
       displayName: 'Le Minh C',
       native: { conversationId: tiktokConvId, messageId: 'tt-m1' },
@@ -193,11 +195,7 @@ describe('PancakeTokenConnectorService page discovery, dual-token, and bounded t
       native: { conversationId: tiktokConvId, messageId: 'tt-m2' },
       rawPayload: { utterance: 'Da con san a!', speaker: 'staff' },
     });
-    expect(observations[2]).toMatchObject({
-      displayName: 'Pham Thi D',
-      native: { conversationId: failConvId, messageId: `conv-head:${failConvId}` },
-      rawPayload: { utterance: 'Graceful snippet when thread fetch fails', speaker: 'customer' },
-    });
+    expect(observations.some((o) => o.native.messageId === `conv-head:${failConvId}`)).toBe(false);
   });
 
   it('falls back from /api/public_api/v2 -> /api/public_api/v1 -> /api/v1/pages for non-JWT token on 401', async () => {
@@ -270,6 +268,7 @@ describe('PancakeTokenConnectorService page discovery, dual-token, and bounded t
     const synced = await connector.syncConversations(adminCtx, CONNECTION_ID, { limit: 15 });
     expect(synced.fetchedConversations).toBe(15);
     expect(threadCalls).toBe(10);
-    expect(synced.acquiredReceipts).toBe(15);
+    // PAN01: only threads whose dedicated /messages history was actually fetched produce canonical receipts (no fabricated snippet fallbacks).
+    expect(synced.acquiredReceipts).toBe(10);
   });
 });

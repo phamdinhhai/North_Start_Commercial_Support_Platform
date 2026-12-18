@@ -73,9 +73,23 @@ describe('PancakeTokenConnectorService pagination & server-side allowlist bounds
   it('paginates with last_conversation_id cursor on official public_api/v2 and terminates on empty page', async () => {
     const { service: source, observations } = makeSource();
     const seenCursors: (string | null)[] = [];
+    const fetchedMessageThreads: string[] = [];
     let isProbe = true;
     const fetcher = vi.fn<PancakeHttpFetcher>(async (url) => {
-      const cursor = new URL(url).searchParams.get('last_conversation_id');
+      const parsed = new URL(url);
+      const msgMatch = parsed.pathname.match(/\/conversations\/([^/]+)\/messages$/);
+      if (msgMatch) {
+        const convId = decodeURIComponent(msgMatch[1]!);
+        fetchedMessageThreads.push(convId);
+        return {
+          status: 200, ok: true,
+          json: async () => ({
+            success: true,
+            messages: [{ id: `msg-${convId}`, page_id: 'pg-ok', conversation_id: convId, message: `body-${convId}`, inserted_at: '2026-12-10T10:00:00' }],
+          }),
+        };
+      }
+      const cursor = parsed.searchParams.get('last_conversation_id');
       if (isProbe) {
         isProbe = false;
         expect(cursor).toBeNull();
@@ -117,6 +131,7 @@ describe('PancakeTokenConnectorService pagination & server-side allowlist bounds
     await connector.validateAndConnect(adminCtx, { pageId: 'pg-ok', pageAccessToken: SECRET_TOKEN, baseUrl: SYNTHETIC_BASE });
     const res = await connector.syncConversations(adminCtx, CONNECTION_ID, { limit: 10 });
     expect(seenCursors).toEqual([null, 'c-2', 'c-3']);
+    expect(fetchedMessageThreads).toEqual(['c-1', 'c-2', 'c-3']);
     expect(res.fetchedConversations).toBe(3);
     expect(res.pagesProcessed).toBe(3);
     expect(observations.map((o) => o.native.conversationId)).toEqual(['c-1', 'c-2', 'c-3']);
@@ -126,7 +141,11 @@ describe('PancakeTokenConnectorService pagination & server-side allowlist bounds
     const { service: source } = makeSource();
     let isProbe = true;
     let syncFetches = 0;
-    const fetcher = vi.fn<PancakeHttpFetcher>(async () => {
+    const fetcher = vi.fn<PancakeHttpFetcher>(async (url) => {
+      const parsed = new URL(url);
+      if (parsed.pathname.endsWith('/messages')) {
+        return { status: 200, ok: true, json: async () => ({ success: true, messages: [] }) };
+      }
       if (isProbe) {
         isProbe = false;
         return { status: 200, ok: true, json: async () => ({ success: true, conversations: [] }) };
@@ -162,7 +181,11 @@ describe('PancakeTokenConnectorService pagination & server-side allowlist bounds
     const { service: source } = makeSource();
     let isProbe = true;
     let pageCalls = 0;
-    const fetcher = vi.fn<PancakeHttpFetcher>(async () => {
+    const fetcher = vi.fn<PancakeHttpFetcher>(async (url) => {
+      const parsed = new URL(url);
+      if (parsed.pathname.endsWith('/messages')) {
+        return { status: 200, ok: true, json: async () => ({ success: true, messages: [] }) };
+      }
       if (isProbe) {
         isProbe = false;
         return { status: 200, ok: true, json: async () => ({ success: true, conversations: [] }) };
