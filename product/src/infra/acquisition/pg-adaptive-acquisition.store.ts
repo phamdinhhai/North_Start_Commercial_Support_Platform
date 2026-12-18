@@ -179,8 +179,8 @@ export class PgAdaptiveAcquisitionStore {
       const conn = (await tx.query<{ status: string }>(`SELECT status FROM source_connection WHERE workspace_id=$1 AND id=$2`, [workspaceId, route.connection_id])).rows[0];
       if (!conn || conn.status !== 'active') return { ok: false, code: 'CONNECTION_INACTIVE', reason: 'Underlying source_connection is revoked or missing' };
       const cred = (await tx.query<{ state: string; revoked_at: Date | null; expires_at: Date | null }>(`SELECT state, revoked_at, expires_at FROM connector_credential WHERE workspace_id=$1 AND connection_id=$2 ORDER BY credential_version DESC LIMIT 1`, [workspaceId, route.connection_id])).rows[0];
-      if (!cred) return { ok: false, code: 'CREDENTIAL_MISSING', reason: 'No active connector credential is registered for this connection' };
-      if (cred.state !== 'active' || cred.revoked_at !== null) return { ok: false, code: 'CREDENTIAL_REVOKED', reason: 'Underlying connector_credential is revoked' };
+      if (executionMode === 'live_authorized' && !cred) return { ok: false, code: 'CREDENTIAL_MISSING', reason: 'No active connector credential is registered for this connection' };
+      if (cred && (cred.state !== 'active' || cred.revoked_at !== null)) return { ok: false, code: 'CREDENTIAL_REVOKED', reason: 'Underlying connector_credential is revoked' };
       if (cred?.expires_at && new Date(cred.expires_at).getTime() <= this.now().getTime()) return { ok: false, code: 'CREDENTIAL_EXPIRED', reason: 'Underlying connector_credential has expired' };
     }
     return { ok: true };
