@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { AuthContext } from '../../ports/auth';
 import type { ModelProvider } from '../../ports/model-provider';
+import type { CommercialToolRegistry } from '../../ports/commercial-tool-registry';
 import { CoreBrainService } from './core-brain.service';
 
 const actor: AuthContext = { workspaceId: 'lab', userId: 'admin', role: 'admin', isDemo: false };
@@ -18,7 +19,7 @@ const provider = (calls: unknown[]): ModelProvider => ({
 describe('CoreBrainService', () => {
   it('uses model planning, authorized tool execution and grounded synthesis', async () => {
     const calls: unknown[] = [];
-    const executeTool = vi.fn(async () => ({ toolId: 'ops.read_manager_exceptions', version: '1', effectClass: 'R0_READ' as const, workspaceId: 'lab', actorUserId: 'admin', executedAt: new Date().toISOString(), provenance: { sourceService: 'synthetic', dataClassification: 'synthetic' as const, authoritative: true, completeness: 'COMPLETE' as const }, data: { open: 2 }, draftOnly: true as const, autoSendForbidden: true as const, commercialStateMutated: false as const }));
+    const executeTool = vi.fn(async () => ({ toolId: 'ops.read_manager_exceptions' as const, version: '1', effectClass: 'R0_READ' as const, workspaceId: 'lab', actorUserId: 'admin', executedAt: new Date().toISOString(), provenance: { sourceService: 'synthetic', dataClassification: 'synthetic' as const, authoritative: true, completeness: 'COMPLETE' as const }, data: { open: 2 }, draftOnly: true as const, autoSendForbidden: true as const, commercialStateMutated: false as const })) as unknown as CommercialToolRegistry['executeTool'];
     const service = new CoreBrainService({ tools: { executeTool, listAuthorizedTools: () => [] }, fallbackProvider: provider(calls) });
     const response = await service.ask(actor, { question: 'Cho tôi xem ngoại lệ quản lý' });
     expect(calls).toHaveLength(2);

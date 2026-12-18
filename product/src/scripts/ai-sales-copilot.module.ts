@@ -37,6 +37,7 @@ import { InMemoryPilotStore } from '../infra/pilot/in-memory-pilot.store';
 import { PgPilotStore } from '../infra/postgres/pg-pilot.store';
 import { PostgresModule } from '../infra/postgres/postgres.module';
 import { PostgresService, resolvePilotStoreMode } from '../infra/postgres/postgres.service';
+import type { ModelManagementStore } from '../ports/model-management-store';
 import { PgAdsReportingStore } from '../infra/postgres/pg-ads-reporting.store';
 import { RbacService } from '../infra/rbac/rbac.service';
 import {
@@ -74,11 +75,19 @@ import { WorkflowAutomationModule } from './workflow-automation.module';
   controllers: [AiSalesCopilotController, AiCenterController],
   providers: [
     RbacService,
-    ModelManagementService,
+    {
+      provide: ModelManagementService,
+      inject: [PostgresService, MODEL_PROVIDER],
+      useFactory: (db: PostgresService, fallback: ModelProvider) => new ModelManagementService(db as unknown as ModelManagementStore, () => fallback),
+    },
     {
       provide: CoreBrainService,
-      inject: [CommercialIntelligenceAgentsService, AiModelGatewayService],
-      useFactory: (agents: CommercialIntelligenceAgentsService, gateway: AiModelGatewayService) => new CoreBrainService(agents, gateway),
+      inject: [CommercialIntelligenceAgentsService, ModelManagementService, MODEL_PROVIDER],
+      useFactory: (agents: CommercialIntelligenceAgentsService, modelManagement: ModelManagementService, fallback: ModelProvider) => new CoreBrainService({
+        tools: agents.toolRegistry,
+        providerResolver: modelManagement,
+        fallbackProvider: fallback,
+      }),
     },
     { provide: LEAD_ACCESS_POLICY, useExisting: RbacService },
     AuditStore,

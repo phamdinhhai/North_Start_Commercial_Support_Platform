@@ -5,7 +5,7 @@ import { CommercialToolError, type CommercialToolRegistry, type CommercialToolId
 import { ModelProviderError, type ModelProvider, type ModelStructuredOutputContract } from '../../ports/model-provider';
 
 export interface CoreBrainProviderResolver {
-  resolveProvider(actor: AuthContext, task: 'complex_reasoning'): Promise<ModelProvider>;
+  resolveProvider(actor: AuthContext, task: 'complex_reasoning'): Promise<ModelProvider | null>;
 }
 
 export interface CoreBrainDeps {
@@ -88,7 +88,9 @@ export class CoreBrainService {
     if (!Number.isInteger(maxSteps) || maxSteps < 1 || maxSteps > 3) throw new DurableAgentRuntimeError('INPUT_INVALID', 400, 'maxToolSteps must be 1..3');
     if (input.signal?.aborted) throw new DurableAgentRuntimeError('INVALID_STATE_TRANSITION', 409, 'Core Brain request cancelled');
     const requestId = randomUUID();
-    const provider = this.deps.providerResolver ? await this.deps.providerResolver.resolveProvider(auth, 'complex_reasoning') : this.deps.fallbackProvider;
+    const provider = this.deps.providerResolver
+      ? (await this.deps.providerResolver.resolveProvider(auth, 'complex_reasoning')) ?? this.deps.fallbackProvider
+      : this.deps.fallbackProvider;
     if (!provider.isEnabled()) throw new ModelProviderError('MODEL_DISABLED', 503, 'No qualified Core Brain provider is enabled');
     const planResult = await provider.generateStructured({
       context: { auth, workspaceId: auth.workspaceId, correlationId: requestId, purpose: 'copilot_analysis', timeoutMs: 10_000, maxOutputTokens: 500, requireEvidenceCitations: true, draftOnly: true },

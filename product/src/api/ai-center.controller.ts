@@ -291,7 +291,7 @@ export class AiCenterController {
   askCoreBrain(@Headers() headers: Record<string, string | undefined>, @Body() body: unknown) {
     return this.run(headers, async (ctx) => {
       if (!this.coreBrain) throw new HttpException({ code: 'CORE_BRAIN_UNAVAILABLE' }, 503);
-      return this.coreBrain.ask(ctx, body);
+      return this.coreBrain.ask(ctx, body as { readonly question: string; readonly maxToolSteps?: number; readonly signal?: AbortSignal });
     });
   }
 
