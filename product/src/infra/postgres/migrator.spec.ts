@@ -133,6 +133,7 @@ describe('Migrator — PH3 T3-08', () => {
       '071_durable_adaptive_acquisition_and_media',
       '072_adaptive_grants_and_proposals',
       '090_ai_model_management',
+      '091_conversation_only_intake',
     ]);
     expect(files.every((m) => m.up.length > 0 && m.down.length > 0)).toBe(true);
 

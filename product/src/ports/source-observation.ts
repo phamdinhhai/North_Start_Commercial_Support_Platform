@@ -99,7 +99,7 @@ export interface SourceReceipt {
   readonly connectionId: string;
   readonly leadId: string | null;
   readonly envelopeId: string | null;
-  readonly disposition: 'stored' | 'receipt_duplicate' | 'object_aligned' | 'distinct_event' | 'unknown';
+  readonly disposition: 'stored' | 'receipt_duplicate' | 'object_aligned' | 'distinct_event' | 'conversation_only' | 'unknown';
   readonly quarantineReason: 'UNKNOWN_NATIVE_ID' | null;
   readonly verification: 'UNVERIFIED';
   readonly completeness: 'UNKNOWN';

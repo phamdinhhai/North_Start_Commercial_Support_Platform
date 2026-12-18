@@ -14,6 +14,7 @@ import { encodeEvidenceCursor, evidencePageRequest } from './evidence-cursor';
 import { PostgresService, type SqlExecutor } from '../postgres/postgres.service';
 import { toEnvelope, type EnvelopeDbRow } from '../postgres/repositories/pilot-persistence.types';
 import type { SourceReceiptIntakeObserver } from '../attention/attention-receipt-intake-observer';
+import { evaluateCommercialIntakePolicy } from '../../ports/commercial-intake-policy';
 
 type ConnectionRow = {id:string;workspace_id:string;provider:SourceConnection['provider'];route:SourceConnection['route'];page_id:string;status:SourceConnection['status']};
 type ReceiptRow = {id:string;connection_id:string;receipt_id:string;lead_id:string|null;envelope_id:string|null;disposition:Exclude<SourceReceipt['disposition'],'receipt_duplicate'>;quarantine_reason:SourceReceipt['quarantineReason'];observation:Omit<SourceObservation,'rawPayload'>;receipt_digest:ContentDigest;event_id:string|null;revision:string|null};
@@ -208,11 +209,24 @@ export class PgSourceIntegrationStore implements SourceIntegrationStore {
             disposition = 'object_aligned';
             await tx.query(`INSERT INTO source_native_message(workspace_id,native_system,page_id,message_id,lead_id) VALUES($1,$2,$3,$4,$5)`,[...args,leadId]);
           } else {
-            // Unassigned commercial episode seed, not a customer merge (I-01 / I-06).
-            const lead=createLead({workspaceId:ctx.workspaceId,displayName:o.displayName,conversationSource:n.system==='zalo-personal'?'zalo-personal:account':`${n.system}:page`});leadId=lead.id;disposition='stored';
-            await tx.query(`INSERT INTO lead(id,workspace_id,display_name,conversation_source,attribution,status,created_at,owner_user_id,source_envelope_id) VALUES($1,$2,$3,$4,'unknown','New',$5,$6,$7)`,[lead.id,ctx.workspaceId,lead.displayName,lead.conversationSource,lead.createdAt,options.claimResponsibility?ctx.userId:null,envelopeId]);
-            await tx.query(`INSERT INTO source_native_message(workspace_id,native_system,page_id,message_id,lead_id) VALUES($1,$2,$3,$4,$5)`,[...args,leadId]);
-            await audit(tx,ctx,lead.id,'source.lead.seeded',{leadId,envelopeId,owner:options.claimResponsibility?ctx.userId:null,explicitAdminClaim:options.claimResponsibility,attribution:'unknown',synthetic:o.synthetic});
+            const raw = (o.rawPayload.original && typeof o.rawPayload.original === 'object' && !Array.isArray(o.rawPayload.original)) ? o.rawPayload.original as Record<string, unknown> : {};
+            const category = raw.interactionCategory === 'customer_service' || raw.interactionCategory === 'support_ticket' || raw.interactionCategory === 'order_follow_up' || raw.interactionCategory === 'sales_inquiry' ? raw.interactionCategory : 'unknown';
+            const existingCustomerId = typeof raw.customerId === 'string' ? raw.customerId : null;
+            const decision = evaluateCommercialIntakePolicy({
+              workspaceId: ctx.workspaceId, nativeSystem: n.system, pageId: n.pageId, conversationId: n.conversationId,
+              messageId: n.messageId, interactionCategory: category, hasExplicitCommercialTrigger: raw.hasExplicitCommercialTrigger === true,
+              existingOpenLeadId: null, existingClosedLeadIds: [], existingCustomerId, hasAmbiguousDuplicateCandidates: false,
+              allowAutoSeedWithoutCommercialTrigger: o.synthetic && connectorName !== null,
+            });
+            if (decision.createsNewLead) {
+              const lead=createLead({workspaceId:ctx.workspaceId,displayName:o.displayName,conversationSource:n.system==='zalo-personal'?'zalo-personal:account':`${n.system}:page`});leadId=lead.id;disposition='stored';
+              await tx.query(`INSERT INTO lead(id,workspace_id,display_name,conversation_source,attribution,status,created_at,owner_user_id,source_envelope_id) VALUES($1,$2,$3,$4,'unknown','New',$5,$6,$7)`,[lead.id,ctx.workspaceId,lead.displayName,lead.conversationSource,lead.createdAt,options.claimResponsibility?ctx.userId:null,envelopeId]);
+              await tx.query(`INSERT INTO source_native_message(workspace_id,native_system,page_id,message_id,lead_id) VALUES($1,$2,$3,$4,$5)`,[...args,leadId]);
+              await audit(tx,ctx,lead.id,'source.lead.seeded',{leadId,envelopeId,owner:options.claimResponsibility?ctx.userId:null,explicitAdminClaim:options.claimResponsibility,attribution:'unknown',synthetic:o.synthetic});
+            } else {
+              // Conversation evidence remains addressable without fabricating a Lead.
+              disposition = 'conversation_only';
+            }
           }
         }
       }
