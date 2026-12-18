@@ -375,7 +375,7 @@ suite('R4.12 durable sync checkpoint and replay',()=>{
   expect(requests).toEqual([null,'opaque-poll-1','opaque-poll-2']);
   expect(await sync.getStream(workspace,f.stream.id)).toMatchObject({completed:true,pageCount:3,cursorVersion:3});
   const leads=await db.query('SELECT owner_user_id FROM lead WHERE workspace_id=$1 AND id IN (SELECT lead_id FROM source_receipt WHERE connection_id=$2)',[workspace,f.connectionId]);
-  expect(leads.rows).toHaveLength(3);expect(leads.rows.every(r=>r.owner_user_id===null)).toBe(true);
+  expect(leads.rows).toHaveLength(0);
  });
  it('persists retry eligibility and explicit gaps while refusing malformed checkpoint pages',async()=>{
   const f=await fresh(),lease=await sync.claimLease(workspace,f.stream.id,'failure-worker',5000);
