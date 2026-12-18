@@ -274,7 +274,7 @@ suite('Pancake message webhook fixture', () => {
       ] });
       expect(reconciled.body).not.toContain('Fabricated history content');
       expect(reconciled.body).not.toContain(token);
-      expect(before.rows).toEqual([{ count: 2 }]); // History still uses native intake and can seed.
+      expect(before.rows).toEqual([{ count: 0 }]); // Conversation history is retained without fabricating commercial Leads.
       for (let sequence = 2; sequence <= 99; sequence++) {
         expect((await send(fixture, true, sequence)).statusCode).toBe(201);
       }
