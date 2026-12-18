@@ -54,7 +54,7 @@ function objectBody(body: unknown): Record<string, unknown> {
 export class ModelManagementService {
   constructor(private readonly db?: PostgresService, private readonly providerFactory?: (input: { provider: ManagedProviderFamily; baseUrl: string; modelId: string }) => ModelProvider) {}
 
-  private readonly byWorkspace = new Map<string, { connections: Map<string, ManagedProviderConnection>; assignments: Map<string, string> }>();
+
 
   /** Durable resolver is supplied by the PostgreSQL integration in production. */
   async resolveProvider(actor: AuthContext, task: string): Promise<ModelProvider | null> {
@@ -147,7 +147,7 @@ export class ModelManagementService {
     const current = result.rows[0];
     if (!current) throw new DurableAgentRuntimeError('INPUT_INVALID', 404, 'Model connection not found');
     if (current.provider !== 'deterministic' && current.provider !== 'openai_compatible') throw new DurableAgentRuntimeError('INVALID_STATE_TRANSITION', 409, 'Provider adapter is registry-only and cannot be tested offline');
-    await this.db.query('UPDATE ai_model_connection SET status=$1,last_checked_at=now(),updated_at=now() WHERE workspace_id=$2 AND id=$3', ['offline_verified', actor.workspaceId, connectionId]);
+    await this.db.withTransaction(async (tx) => { await tx.query('UPDATE ai_model_connection SET status=$1,last_checked_at=now(),updated_at=now() WHERE workspace_id=$2 AND id=$3', ['offline_verified', actor.workspaceId, connectionId]); await tx.query('UPDATE ai_model_definition SET qualification=$1,updated_at=now() WHERE workspace_id=$2 AND connection_id=$3', ['offline_contract_verified', actor.workspaceId, connectionId]); });
     return (await this.snapshot(actor)).connections.find((item) => item.connectionId === connectionId)!;
   }
 
