@@ -1,5 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { AuthContext } from '../../ports/auth';
+import type { ModelProvider } from '../../ports/model-provider';
+import type { PostgresService } from '../../infra/postgres/postgres.service';
 import { DurableAgentRuntimeError } from '../../ports/durable-agent-runtime';
 
 export type ManagedProviderFamily = 'openai' | 'anthropic' | 'google' | 'openrouter' | 'openai_compatible' | 'local_ollama' | 'deterministic';
@@ -49,7 +51,23 @@ function objectBody(body: unknown): Record<string, unknown> {
 }
 
 export class ModelManagementService {
+  constructor(private readonly db?: PostgresService, private readonly providerFactory?: (input: { provider: ManagedProviderFamily; baseUrl: string; modelId: string }) => ModelProvider) {}
+
   private readonly byWorkspace = new Map<string, { connections: Map<string, ManagedProviderConnection>; assignments: Map<string, string> }>();
+
+  /** Durable resolver is supplied by the PostgreSQL integration in production. */
+  async resolveProvider(actor: AuthContext, task: string): Promise<ModelProvider | null> {
+    if (!this.db) return null;
+    const rows = await this.db.query<any>(`SELECT c.provider, c.base_url, c.status, m.model_id, m.qualification
+      FROM ai_model_assignment a JOIN ai_model_connection c ON c.workspace_id=a.workspace_id AND c.id=a.connection_id
+      JOIN ai_model_definition m ON m.workspace_id=a.workspace_id AND m.connection_id=a.connection_id AND m.model_id=a.model_id
+      WHERE a.workspace_id=$1 AND a.task=$2 AND a.enabled=true`, [actor.workspaceId, task]);
+    const selected = rows.rows[0];
+    if (!selected) return null;
+    if (selected.status === 'disabled' || !['offline_contract_verified', 'synthetic_verified', 'live_verified'].includes(selected.qualification)) throw new Error('MODEL_ASSIGNMENT_NOT_QUALIFIED');
+    if (!this.providerFactory || !selected.base_url) throw new Error('MODEL_PROVIDER_FACTORY_UNAVAILABLE');
+    return this.providerFactory({ provider: selected.provider, baseUrl: selected.base_url, modelId: selected.model_id });
+  }
 
   private state(workspaceId: string) {
     let value = this.byWorkspace.get(workspaceId);
