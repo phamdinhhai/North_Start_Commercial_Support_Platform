@@ -79,7 +79,7 @@ export function AdsEntityReportingTable({
         <table className="w-full text-left text-sm">
           <thead className="bg-muted/40 text-xs text-muted-foreground">
             <tr>
-              <th scope="col" className="px-2 py-2 font-medium">Thực thể / Chiến dịch</th>
+              <th scope="col" className="max-w-[240px] px-2 py-2 font-medium">Thực thể / Chiến dịch</th>
               <th scope="col" className="px-2 py-2 font-medium">Nền tảng</th>
               <th scope="col" aria-sort={ariaSortFor('periodEnd')} className="px-2 py-2 font-medium">{useServer ? renderSortButton('periodEnd', 'Kỳ báo cáo') : 'Kỳ báo cáo'}</th>
               <th scope="col" aria-sort={ariaSortFor('impressions')} className="px-2 py-2 text-right font-medium">{useServer ? renderSortButton('impressions', 'Lượt hiển thị') : 'Lượt hiển thị'}</th>
@@ -87,7 +87,7 @@ export function AdsEntityReportingTable({
               <th scope="col" className="px-2 py-2 text-right font-medium">CTR</th>
               <th scope="col" className="px-2 py-2 text-right font-medium">CPC / CPM</th>
               <th scope="col" aria-sort={ariaSortFor('leads')} className="px-2 py-2 text-right font-medium">{useServer ? renderSortButton('leads', 'Leads / CPL') : 'Leads / CPL'}</th>
-              <th scope="col" aria-sort={ariaSortFor('spend')} className="px-2 py-2 text-right font-medium">{useServer ? renderSortButton('spend', 'Chi tiêu') : 'Chi tiêu'}</th>
+              <th scope="col" aria-sort={ariaSortFor('spend')} className="sticky right-0 bg-muted/95 px-2 py-2 text-right font-medium shadow-[-4px_0_6px_-4px_rgba(15,23,42,0.08)]">{useServer ? renderSortButton('spend', 'Chi tiêu') : 'Chi tiêu'}</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-border/70">
@@ -114,10 +114,10 @@ export function AdsEntityReportingTable({
                   const nonAdditive = hasNonAdditiveSkipped(item.nonAdditiveMetricsSkipped);
                   return (
                     <tr key={`${item.provider}|${item.entityLevel}|${item.entityId}|${item.currency}|${item.dataOrigin}`} className="hover:bg-muted/20" data-testid="ads-campaign-summary-row">
-                      <td className="px-2 py-2">
-                        <div className="flex flex-wrap items-center gap-1.5">
+                      <td className="max-w-[240px] px-2 py-2">
+                        <div className="flex flex-wrap items-center gap-1">
                           {resolved ? (
-                            <span className="font-medium text-[#17233B]">{item.displayName}</span>
+                            <span className="truncate font-medium text-[#17233B]">{item.displayName}</span>
                           ) : (
                             <>
                               <span className="font-medium text-amber-900">Chưa có tên từ nền tảng</span>
@@ -126,13 +126,13 @@ export function AdsEntityReportingTable({
                               </span>
                             </>
                           )}
-                          {item.status && <span className="rounded border border-border bg-muted/50 px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground">{item.status}</span>}
+                          {item.status && <span className="rounded border border-border bg-muted/50 px-1 py-0.5 font-mono text-[10px] text-muted-foreground">{item.status}</span>}
                           <StatusChip label={item.dataOrigin === 'live' ? 'LIVE' : item.dataOrigin === 'synthetic' ? 'SYNTHETIC' : 'UNCLASSIFIED'} tone={item.dataOrigin === 'live' ? 'success' : 'warning'} dot={false} />
                         </div>
-                        <p className="mt-0.5 font-mono text-[11px] text-muted-foreground">
+                        <p className="mt-0.5 truncate font-mono text-[10px] text-muted-foreground" title={item.nativeResourceId || item.entityId}>
                           ID: {item.nativeResourceId || item.entityId} · {formatEntityLevelLabel(item.entityLevel)}
                         </p>
-                        <p className="font-mono text-[10px] text-muted-foreground">
+                        <p className="truncate font-mono text-[10px] text-muted-foreground">
                           {item.currency} / {item.units} · {item.dayCount} ngày · {item.queryShape}
                           {nonAdditive ? ' · Reach/Freq: không cộng gộp' : ''}
                         </p>
@@ -158,7 +158,7 @@ export function AdsEntityReportingTable({
                         <div className="font-medium text-foreground">{leadsText}</div>
                         <div className="text-muted-foreground">CPL: {cplText}</div>
                       </td>
-                      <td className="px-2 py-2 text-right font-mono text-xs font-semibold tabular-nums text-[#17233B]">
+                      <td className="sticky right-0 whitespace-nowrap bg-card px-2 py-2 text-right font-mono text-xs font-semibold tabular-nums text-[#17233B] shadow-[-4px_0_6px_-4px_rgba(15,23,42,0.08)]">
                         {spendText}
                       </td>
                     </tr>
