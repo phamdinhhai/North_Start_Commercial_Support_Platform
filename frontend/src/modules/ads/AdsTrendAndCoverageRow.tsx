@@ -1,5 +1,5 @@
-import { Link } from 'react-router';
-import { AiIntelligenceBanner, DataCoveragePanel, SparkLineChart, type CoverageItem } from '@/design-system/pdx-primitives';
+import { DataCoveragePanel, SparkLineChart, type CoverageItem } from '@/design-system/pdx-primitives';
+import { AdsAiDiagnosisCard } from './AdsAiDiagnosisCard';
 import type { AdsTrendChartPlan } from './ads-scope-chart-plan';
 
 export function AdsTrendAndCoverageRow({
@@ -64,16 +64,7 @@ export function AdsTrendAndCoverageRow({
           },
         ]}
         footer={
-          <AiIntelligenceBanner title="AI phân tích">
-            Kiểm tra chênh lệch chi phí và độ phủ dữ liệu theo chiến dịch trước khi điều chỉnh ngân sách.{' '}
-            <Link
-              to={activeScopeId ? `/ai-center?adsScope=${encodeURIComponent(activeScopeId)}` : '/ai-center'}
-              data-testid="ads-ai-workspace-link"
-              className="font-medium text-[#0D9488] hover:underline"
-            >
-              Mở AI Workspace →
-            </Link>
-          </AiIntelligenceBanner>
+          <AdsAiDiagnosisCard activeScopeId={activeScopeId} activeCurrency={activeCurrency} />
         }
       />
     </div>

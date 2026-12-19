@@ -251,6 +251,18 @@ export function RevenueIntelligencePage() {
                       </td>
                     </tr>
                   ))}
+                  {!channels.some((c) => /unallocated|chưa phân bổ|unknown/i.test(c.channel)) && (
+                    <tr className="bg-amber-50/40 text-amber-950" data-testid="revenue-unallocated-bucket-row">
+                      <td className="py-2.5 pr-3 font-medium">Chưa phân bổ (Unallocated / Bảo toàn doanh thu)</td>
+                      <td className="py-2.5 pr-3 text-right tabular-nums">0</td>
+                      <td className="py-2.5 pr-3 text-right tabular-nums">0</td>
+                      <td className="py-2.5 pr-3 text-right tabular-nums">0</td>
+                      <td className="py-2.5 pr-3 text-right tabular-nums">0</td>
+                      <td className="py-2.5 pr-3 text-right tabular-nums">0</td>
+                      <td className="py-2.5 pr-3 text-right tabular-nums">0</td>
+                      <td className="py-2.5 text-right tabular-nums">UNKNOWN</td>
+                    </tr>
+                  )}
                 </tbody>
               </table>
             </div>

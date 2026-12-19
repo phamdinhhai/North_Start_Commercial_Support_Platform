@@ -7,7 +7,7 @@ import { Link } from 'react-router';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { StatusChip } from '@/design-system/components';
-import { AiIntelligenceBanner, StageStepper, type StageStepSpec } from '@/design-system/pdx-primitives';
+import { StageStepper, type StageStepSpec } from '@/design-system/pdx-primitives';
 import { formatLeadStatus, formatShortCode, formatStageLabel, formatWorkItemStatus } from '@/design-system/terminology';
 import { useRemote } from '@/app/shared';
 import type { CrmCustomerLinkedLead, CrmCustomerRecord, CrmDealRecord } from '@/api/crm-types';
@@ -15,8 +15,10 @@ import type { LeadRecord } from '@/providers/north-start';
 import { formatW1Money, type W1OrderRecord, type W1QuoteRecord } from '../revenue/w1-commerce-contract';
 import { CopyableContactChip } from './CopyableContactChip';
 import { CustomerIntelligenceSection } from './CustomerIntelligenceSection';
+import { Customer360MediaAndNotesTab } from './Customer360MediaAndNotesTab';
+import { CustomerSuccessRetentionPanel } from './CustomerSuccessRetentionPanel';
 
-type WorkspaceTab = 'overview' | 'conversations' | 'deals' | 'commerce' | 'tasks';
+type WorkspaceTab = 'overview' | 'conversations' | 'notes' | 'deals' | 'commerce' | 'tasks';
 type TimelineKind = 'lead' | 'deal' | 'quote' | 'order';
 
 interface TimelineEventItem {
@@ -245,6 +247,7 @@ export function Customer360RecordWorkspace({
           {([
             ['overview', 'Tổng quan'],
             ['conversations', 'Hội thoại'],
+            ['notes', 'Ghi chú & Media'],
             ['deals', `Cơ hội (${customerDeals.length})`],
             ['commerce', `Báo giá & Đơn (${quotes.length + orders.length})`],
             ['tasks', `Công việc (${relatedTasks.length})`],
@@ -288,12 +291,12 @@ export function Customer360RecordWorkspace({
                 </div>
               </dl>
 
-              <AiIntelligenceBanner title="AI Customer Intelligence">
-                {openContext
-                  ? `Khách hàng có nhu cầu "${openContext}". Nên xác nhận bước tiếp theo và kiểm tra bảng giá đã duyệt trước khi phát hành báo giá.`
-                  : 'Chưa đủ ngữ cảnh hội thoại — mở Hộp thư hoặc hồ sơ Lead để bổ sung thông tin nhu cầu.'}
-              </AiIntelligenceBanner>
               {canUseW1Commerce && <CustomerIntelligenceSection customerId={customerId} />}
+              <CustomerSuccessRetentionPanel
+                deals={customerDeals}
+                canCreateRepeat={canCreateRepeatEpisode}
+                onOpenRepeatEpisode={onOpenRepeat}
+              />
             </div>
 
             <div className="space-y-3 lg:col-span-7">
@@ -426,6 +429,10 @@ export function Customer360RecordWorkspace({
               ))}
             </div>
           </div>
+        )}
+
+        {tab === 'notes' && (
+          <Customer360MediaAndNotesTab customerId={customerId} canEdit={canUseW1Commerce} />
         )}
 
         {tab === 'tasks' && (

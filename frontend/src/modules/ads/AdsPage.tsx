@@ -4,6 +4,9 @@ import { RotateCcw, Search } from 'lucide-react';
 import { PlatformLogo } from '@/components/PlatformLogo';
 import { Button } from '@/components/ui/button';
 import { computeDatePresetRange } from './ads-reporting-helpers';
+import { AdsHierarchyExplorer } from './AdsHierarchyExplorer';
+import { CreativeIntelligenceTab } from './CreativeIntelligenceTab';
+import { MarketingIntelligenceAgentCard } from './MarketingIntelligenceAgentCard';
 import {
   DurableAdsReporting,
   reportingProviders,
@@ -229,6 +232,10 @@ export function AdsPage() {
         searchKeyword={appliedSearch}
         onAccountsDiscovered={handleAccountsDiscovered}
       />
+
+      <AdsHierarchyExplorer filters={filters} accountFilter={advertiserScope} />
+      <CreativeIntelligenceTab provider={appliedProvider ?? ''} />
+      <MarketingIntelligenceAgentCard provider={appliedProvider ?? undefined} />
     </section>
   );
 }

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { AlertTriangle, CheckCircle2, Info, Play, RefreshCw, ShieldCheck, Wrench } from 'lucide-react';
 import { northStart, useSession } from '@/providers/north-start';
+import { AdaptiveRepairAndCsvPanel } from './AdaptiveRepairAndCsvPanel';
 import {
   summarizeAdaptiveRouteCoverage,
   type AdaptiveRouteOverviewInput,
@@ -256,6 +257,9 @@ export function AdaptiveRouteCoverageSection() {
             ))}
           </ul>
         </section>
+      )}
+      {data && (
+        <AdaptiveRepairAndCsvPanel jobs={data.jobs ?? []} isAdmin={isAdmin} onMutated={load} />
       )}
     </div>
   );

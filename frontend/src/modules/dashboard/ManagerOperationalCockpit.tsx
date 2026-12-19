@@ -1,4 +1,4 @@
-﻿import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { ArrowUpRight, AlertTriangle, Clock, ShieldAlert, Users } from 'lucide-react';
 import { Link } from 'react-router';
 import type { DashboardSummaryResponse } from '@/api/crm-types';
@@ -89,8 +89,8 @@ const URGENCY_GROUPS: readonly UrgencyGroup[] = [
     tone: 'info',
     icon: AlertTriangle,
     items: [
-      { key: 'outcomesWithOpenWork', label: 'Hồ sơ đã có kết quả nhưng còn việc mở', actionLabel: 'Rà soát báo cáo', route: '/reports' },
-      { key: 'incompleteContext', label: 'Hồ sơ thiếu ngữ cảnh', actionLabel: 'Xem ngoại lệ', route: '/reports' },
+      { key: 'outcomesWithOpenWork', label: 'Hồ sơ đã có kết quả nhưng còn việc mở', actionLabel: 'Rà soát báo cáo', route: '/reports?tab=exceptions&category=outcomesWithOpenWork' },
+      { key: 'incompleteContext', label: 'Hồ sơ thiếu ngữ cảnh', actionLabel: 'Xem ngoại lệ', route: '/reports?tab=exceptions&category=incompleteContext' },
     ],
   },
 ];

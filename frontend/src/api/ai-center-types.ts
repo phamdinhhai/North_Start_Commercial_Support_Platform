@@ -5,6 +5,7 @@ import type { CopilotGenerationMode } from './ai-automation-types';
 export type DurableAgentId =
   | 'AG-03_MANAGER_OPS_COPILOT'
   | 'AG-04_CUSTOMER_INTELLIGENCE'
+  | 'AG-05_MARKETING_INTELLIGENCE'
   | 'AG-06_SALES_FOLLOWUP_AGENT'
   | 'AG-09_KNOWLEDGE_STEWARD';
 

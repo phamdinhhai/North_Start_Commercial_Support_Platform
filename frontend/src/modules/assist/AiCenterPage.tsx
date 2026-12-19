@@ -21,6 +21,7 @@ import type {
 import { AiCenterProposalInbox } from './AiCenterProposalInbox';
 import { AiGatewayAndOpsPanel } from './AiGatewayAndOpsPanel';
 import { AiWorkspaceConversationView } from './AiWorkspaceConversationView';
+import { WorkforceQueueAndControlsPanel } from './WorkforceQueueAndControlsPanel';
 
 type AiCenterTab = 'workspace' | 'catalog' | 'proposals' | 'runs' | 'governance';
 
@@ -33,6 +34,7 @@ const GENERATION_MODE_LABELS: Readonly<Record<CopilotGenerationMode, string>> = 
 const RUNNABLE_ENDPOINTS: Partial<Record<DurableAgentId, string>> = {
   'AG-06_SALES_FOLLOWUP_AGENT': '/v1/ai-center/runs/sales-daily-brief',
   'AG-03_MANAGER_OPS_COPILOT': '/v1/ai-center/runs/AG-03_MANAGER_OPS_COPILOT',
+  'AG-05_MARKETING_INTELLIGENCE': '/v1/ai-center/runs/marketing-intelligence',
   'AG-09_KNOWLEDGE_STEWARD': '/v1/ai-center/runs/AG-09_KNOWLEDGE_STEWARD',
 };
 
@@ -385,7 +387,8 @@ export function AiCenterPage() {
           <AiCenterProposalInbox refreshSignal={refreshSignal} onProposalChanged={() => setRefreshSignal((v) => v + 1)} />
         </TabsContent>
 
-        <TabsContent value="runs">
+        <TabsContent value="runs" className="space-y-4">
+          <WorkforceQueueAndControlsPanel runs={runs} canManage={NorthStartPermissionProvider.canManage(session)} onChanged={() => setRefreshSignal((v) => v + 1)} />
           <Card data-testid="ai-center-runs-card">
             <CardHeader>
               <CardTitle className="text-base">Lịch sử chạy bền vững</CardTitle>
@@ -460,28 +463,17 @@ export function AiCenterPage() {
             <AiGatewayAndOpsPanel revision={refreshSignal} />
             <div className="grid gap-3 md:grid-cols-2" data-testid="ai-center-governance-panel">
               <Card>
-                <CardHeader>
-                  <CardTitle className="flex items-center gap-2 text-sm">
-                    <ShieldCheck className="size-4 text-teal-700" aria-hidden="true" />
-                    Tư thế thực thi Model & Bảo mật (MODEL_PROVIDER_MODE)
-                  </CardTitle>
-                </CardHeader>
+                <CardHeader><CardTitle className="flex items-center gap-2 text-sm"><ShieldCheck className="size-4 text-teal-700" aria-hidden="true" /> Tư thế thực thi Model & Bảo mật (MODEL_PROVIDER_MODE)</CardTitle></CardHeader>
                 <CardContent className="space-y-2 text-xs text-muted-foreground">
-                  <p>Chế độ thực thi: <Badge variant="outline" className="font-mono text-[10px]">{generationMode}</Badge></p>
-                  <p>Runtime (<span className="font-mono">MODEL_PROVIDER_MODE</span>): <span className="font-mono text-foreground">{session.runtime?.providerExecutionMode ?? generationMode}</span></p>
+                  <p>Chế độ: <Badge variant="outline" className="font-mono text-[10px]">{generationMode}</Badge> · Runtime: <span className="font-mono text-foreground">{session.runtime?.providerExecutionMode ?? generationMode}</span></p>
                   <p>Phân loại dữ liệu: <span className="font-mono text-foreground">{session.runtime?.dataClassification ?? 'UNKNOWN'}</span></p>
-                  <p className="rounded-md border border-amber-200 bg-amber-50/70 p-2 text-amber-950">
-                    Nguyên tắc I-03: Agent chỉ sinh đề xuất/bản nháp; khóa API nhà cung cấp model không bao giờ lưu trên trình duyệt.
-                  </p>
+                  <p className="rounded-md border border-amber-200 bg-amber-50/70 p-2 text-amber-950">Nguyên tắc I-03: Agent chỉ sinh đề xuất/bản nháp; khóa API nhà cung cấp model không bao giờ lưu trên trình duyệt.</p>
                 </CardContent>
               </Card>
               <Card>
-                <CardHeader>
-                  <CardTitle className="text-sm">Đánh giá chất lượng & Nguồn tri thức (EVAL-01 · EVAL-02)</CardTitle>
-                </CardHeader>
+                <CardHeader><CardTitle className="text-sm">Đánh giá chất lượng & Nguồn tri thức (EVAL-01 · EVAL-02)</CardTitle></CardHeader>
                 <CardContent className="space-y-2 text-xs text-muted-foreground">
-                  <p><span className="font-semibold text-foreground">EVAL-01 (140 cases):</span> Đánh giá trích xuất nhu cầu, rào cản và an toàn I-03.</p>
-                  <p><span className="font-semibold text-foreground">EVAL-02 (Locked QA Corpus):</span> Kiểm thử hồi quy chất lượng dẫn nguồn Kho tri thức.</p>
+                  <p><span className="font-semibold text-foreground">EVAL-01 (140 cases) &amp; EVAL-02 (Locked QA Corpus):</span> Kiểm thử trích xuất nhu cầu, an toàn I-03 và dẫn nguồn Kho tri thức.</p>
                   <div className="flex flex-wrap gap-3 pt-1">
                     <Link to="/knowledge" className="font-medium text-primary hover:underline">Mở Kho tri thức →</Link>
                     <Link to="/operations" className="font-medium text-primary hover:underline">Mở Tự động hóa & SLA →</Link>

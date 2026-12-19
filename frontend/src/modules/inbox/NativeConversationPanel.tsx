@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ExternalLink, LockKeyhole, MessageSquareText, RefreshCw, Search, UserRound } from 'lucide-react';
+import { ExternalLink, LockKeyhole, MessageSquareText, Search, UserRound } from 'lucide-react';
 import { Link } from 'react-router';
 import { PlatformLogo } from '@/components/PlatformLogo';
 import { Badge } from '@/components/ui/badge';
@@ -13,6 +13,8 @@ import {
   type ProtectedConversationContextResponse,
   type ProtectedConversationItem,
 } from './protected-conversation-context';
+import { InboxConversationQueue, type QueueFilter } from './InboxConversationQueue';
+import { fetchOlderConversationMessages } from './conversation-history-loader';
 import { InboxLeadIntakeDrawer } from './InboxLeadIntakeDrawer';
 import { InboxInternalNoteComposer } from './InboxInternalNoteComposer';
 import { InboxMediaAttachmentView } from './InboxMediaAttachmentView';
@@ -24,8 +26,6 @@ import {
   summarizeConversationLeads,
 } from './inbox-display-helpers';
 import { AiCopilotPanel } from '@/modules/assist/AiCopilotPanel';
-
-type QueueFilter = 'all' | 'unlinked';
 
 export function NativeConversationPanel() {
   const { generation } = useSession();
@@ -47,6 +47,12 @@ export function NativeConversationPanel() {
   const [contextData, setContextData] = useState<ProtectedConversationContextResponse | null>(null);
   const [contextLoading, setContextLoading] = useState(false);
   const [contextError, setContextError] = useState('');
+  const [olderMessages, setOlderMessages] = useState<ProtectedConversationItem['messages']>([]);
+  const [olderCursor, setOlderCursor] = useState<string | null>(null);
+  const [hasMoreOlder, setHasMoreOlder] = useState(false);
+  const [loadingOlder, setLoadingOlder] = useState(false);
+  const [threadSearch, setThreadSearch] = useState('');
+  const [mobilePane, setMobilePane] = useState<'list' | 'thread' | 'c360'>('list');
 
   const listEpoch = useRef(0);
   const contextEpoch = useRef(0);
@@ -57,6 +63,10 @@ export function NativeConversationPanel() {
     setContextData(null);
     setContextLoading(false);
     setContextError('');
+    setOlderMessages([]);
+    setOlderCursor(null);
+    setHasMoreOlder(false);
+    setThreadSearch('');
     setInternalDraft('');
     setDraftSavedNotice('');
   }
@@ -127,6 +137,10 @@ export function NativeConversationPanel() {
         connectionId: target.connectionId,
       });
       setContextData(verified);
+      setOlderMessages([]);
+      setOlderCursor(verified.item.messages[0]?.observedAt ?? null);
+      setHasMoreOlder(Boolean(verified.item.messageHistoryTruncated || verified.item.messages.length >= 20));
+      setMobilePane('thread');
     } catch (e: any) {
       if (token === contextEpoch.current) {
         setContextData(null);
@@ -188,10 +202,41 @@ export function NativeConversationPanel() {
   const selectedItem = filteredItems.find(i => i.canonicalId === selectedCanonicalId) ?? null;
   const contextItem = contextData?.item ?? null;
   const activeConv = contextItem ?? selectedItem;
-  const displayMessages = contextError ? [] : (contextItem?.messages ?? selectedItem?.messages ?? []);
+  const baseMessages = contextError ? [] : (contextItem?.messages ?? selectedItem?.messages ?? []);
+  const displayMessages = useMemo(() => {
+    const combined = [...olderMessages, ...baseMessages];
+    const seen = new Set<string>();
+    const dedup = combined.filter((m) => {
+      const key = m.receiptId || `${m.observedAt}:${m.utterance ?? ''}`;
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+    const q = threadSearch.trim().toLowerCase();
+    return q ? dedup.filter((m) => (m.utterance ?? '').toLowerCase().includes(q)) : dedup;
+  }, [olderMessages, baseMessages, threadSearch]);
   const activeLeads = contextError ? [] : (contextItem?.associatedLeads ?? selectedItem?.associatedLeads ?? []);
   const activeLeadSummary = summarizeConversationLeads(activeLeads);
   const activeTitle = resolveConversationDisplayTitle(activeConv);
+
+  async function loadOlderMessages(searchOverride?: string) {
+    if (!activeConv || loadingOlder) return;
+    setLoadingOlder(true);
+    try {
+      const res = await fetchOlderConversationMessages(activeConv, {
+        beforeTime: olderCursor,
+        search: searchOverride !== undefined ? searchOverride : threadSearch,
+        limit: 50,
+      });
+      setOlderMessages((prev) => [...res.items, ...prev]);
+      setOlderCursor(res.nextBeforeTime);
+      setHasMoreOlder(res.hasMoreOlder);
+    } catch {
+      setDraftSavedNotice('Không thể tải thêm lịch sử tin nhắn cũ hơn.');
+    } finally {
+      setLoadingOlder(false);
+    }
+  }
 
   return (
     <div className="space-y-3" data-testid="inbox-three-pane-workbench">
@@ -222,95 +267,35 @@ export function NativeConversationPanel() {
         })}
       </div>
 
+      {/* Mobile 3-Pane Switcher */}
+      <div className="flex gap-1.5 lg:hidden" role="tablist" aria-label="Chuyển khung Hộp thư trên di động">
+        {([['list', 'Danh sách'], ['thread', 'Hội thoại'], ['c360', 'Khách hàng 360']] as const).map(([key, label]) => (
+          <Button key={key} type="button" size="sm" variant={mobilePane === key ? 'default' : 'outline'} className="h-7 flex-1 text-xs" onClick={() => setMobilePane(key)}>
+            {label}
+          </Button>
+        ))}
+      </div>
+
       {/* W03 3-Pane Omnichannel Workbench */}
       <div className="grid gap-4 lg:grid-cols-12" aria-busy={loading}>
-        {/* Left Pane: Conversation Queue */}
-        <section className="flex flex-col rounded-xl border border-border bg-card p-3.5 shadow-xs lg:col-span-3" aria-label="Danh sách hội thoại">
-          <div className="flex items-center justify-between gap-2 pb-2.5">
-            <h2 className="text-sm font-semibold text-[#17233B]">Hội thoại ({filteredItems.length})</h2>
-            <Button size="icon" variant="ghost" className="size-7" aria-label="Làm mới danh sách hội thoại" onClick={() => void load()} disabled={loading}>
-              <RefreshCw className={`size-3.5 ${loading ? 'animate-spin' : ''}`} />
-            </Button>
-          </div>
-          <div className="relative mb-2.5">
-            <Search className="absolute left-2.5 top-2.5 size-3.5 text-muted-foreground" />
-            <Input
-              type="search"
-              value={queueSearch}
-              onChange={e => setQueueSearch(e.target.value)}
-              placeholder="Tìm hội thoại…"
-              aria-label="Tìm hội thoại"
-              className="h-8 pl-8 text-xs"
-            />
-          </div>
-          <div className="mb-2.5 flex gap-3 border-b border-border text-xs">
-            <button type="button" onClick={() => setQueueFilter('all')} className={`border-b-2 pb-1.5 font-medium ${queueFilter === 'all' ? 'border-[#2457D6] text-[#2457D6]' : 'border-transparent text-muted-foreground hover:text-foreground'}`}>Tất cả</button>
-            <button type="button" onClick={() => setQueueFilter('unlinked')} className={`border-b-2 pb-1.5 font-medium ${queueFilter === 'unlinked' ? 'border-[#2457D6] text-[#2457D6]' : 'border-transparent text-muted-foreground hover:text-foreground'}`}>Chưa gắn Lead</button>
-          </div>
-
-          {!filteredItems.length ? (
-            <p role="status" className="py-8 text-center text-xs text-muted-foreground">
-              {loading ? 'Đang tải hội thoại…' : 'Chưa có hội thoại trong phạm vi truy cập.'}
-            </p>
-          ) : (
-            <ul className="space-y-1.5 overflow-y-auto max-h-[540px]">
-              {filteredItems.map(item => {
-                const isSelected = selectedItem?.canonicalId === item.canonicalId;
-                const displayTitle = resolveConversationDisplayTitle(item);
-                const leadSummary = summarizeConversationLeads(item.associatedLeads);
-                const lastMsg = item.messages?.[item.messages.length - 1];
-                const preview = lastMsg?.utterance || (lastMsg?.attachments?.length ? formatAttachmentBadge(lastMsg.attachments[0]!) : 'Chưa có nội dung trích đoạn');
-                return (
-                  <li key={item.canonicalId}>
-                    <article
-                      className={`rounded-lg border px-3 py-2.5 transition-colors ${
-                        isSelected
-                          ? 'border-[#2457D6]/40 bg-[#EEF4FF] text-[#17233B]'
-                          : 'border-transparent hover:bg-muted/40'
-                      }`}
-                    >
-                      <button type="button" onClick={() => void openProtectedContext(item)} data-testid={`inspect-protected-context-${item.conversationId}`} aria-pressed={isSelected} className="w-full text-left">
-                        {displayTitle !== item.conversationId && <p className="truncate text-xs font-semibold text-[#17233B]">{displayTitle}</p>}
-                        <h3 className={displayTitle !== item.conversationId ? 'truncate font-mono text-[10px] text-muted-foreground' : 'truncate text-xs font-semibold text-[#17233B]'}>{item.conversationId}</h3>
-                        <p className="mt-0.5 line-clamp-1 text-xs text-muted-foreground">{preview}</p>
-                        <p className="mt-1 text-[11px] text-muted-foreground">{providerShortLabel(item.provider)}{item.channel ? ` · ${item.channel}` : ''} · {lastMsg?.observedAt?.slice(11, 16) || 'Đã đồng bộ'}</p>
-                        {item.messageHistoryTruncated && (
-                          <p className="mt-1 text-[11px] font-medium text-amber-800">
-                            Giới hạn {item.messageHistoryLimit ?? item.messages.length} tin gần nhất · completeness vẫn UNKNOWN
-                          </p>
-                        )}
-                      </button>
-                      {leadSummary.primary && (
-                        <div className="mt-1.5 flex flex-wrap items-center gap-1 border-t border-border/50 pt-1.5">
-                          <Link
-                            to={`/leads/${encodeURIComponent(leadSummary.primary.leadId)}/show`}
-                            data-testid={`conversation-lead-${leadSummary.primary.leadId}`}
-                            className="inline-flex items-center gap-1 rounded bg-white/80 px-1.5 py-0.5 text-[11px] font-medium text-[#2457D6] hover:underline"
-                          >
-                            <span className="truncate max-w-[140px]">{leadSummary.primary.displayName ?? leadSummary.primary.leadId}</span>
-                            <ExternalLink className="size-2.5 shrink-0" />
-                          </Link>
-                          {leadSummary.additionalCount > 0 && (
-                            <span className="rounded bg-amber-50 px-1.5 py-0.5 text-[10px] font-medium text-amber-800">+{leadSummary.additionalCount} bản ghi lịch sử</span>
-                          )}
-                        </div>
-                      )}
-                    </article>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-
-          {hasMore && (
-            <Button className="mt-3 h-8 text-xs" variant="outline" onClick={() => void load(cursor)} disabled={loading}>
-              {loading ? 'Đang tải…' : 'Tải thêm hội thoại'}
-            </Button>
-          )}
-        </section>
+        <div className={mobilePane === 'list' ? 'lg:col-span-3' : 'hidden lg:block lg:col-span-3'}>
+          <InboxConversationQueue
+            items={filteredItems}
+            selectedCanonicalId={selectedCanonicalId}
+            queueSearch={queueSearch}
+            queueFilter={queueFilter}
+            loading={loading}
+            hasMore={hasMore}
+            onSearchChange={setQueueSearch}
+            onFilterChange={setQueueFilter}
+            onRefresh={() => void load()}
+            onSelect={(item) => void openProtectedContext(item)}
+            onLoadMore={() => void load(cursor)}
+          />
+        </div>
 
         {/* Active Conversation Workspace: Center Thread + Right Customer 360 */}
-        <div className="grid gap-4 lg:col-span-9 lg:grid-cols-9">
+        <div className={`grid gap-4 lg:col-span-9 lg:grid-cols-9 ${mobilePane === 'list' ? 'hidden lg:grid' : ''}`}>
         {/* Center Pane: Synced Read-Only Thread + AI Suggestion + Explicit Internal Note Box */}
         <section
           className="flex flex-col justify-between rounded-xl border border-border bg-card p-4 shadow-xs lg:col-span-6"
@@ -339,6 +324,34 @@ export function NativeConversationPanel() {
 
               {!contextError && (
                 <>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="relative flex-1 min-w-[180px]">
+                      <Search className="absolute left-2.5 top-2 size-3.5 text-muted-foreground" />
+                      <Input
+                        type="search"
+                        value={threadSearch}
+                        onChange={(e) => setThreadSearch(e.target.value)}
+                        onKeyDown={(e) => { if (e.key === 'Enter') void loadOlderMessages(threadSearch); }}
+                        placeholder="Tìm tin nhắn trong hội thoại (>100 tin)…"
+                        aria-label="Tìm tin nhắn trong hội thoại"
+                        className="h-7 pl-8 text-xs"
+                        data-testid="inbox-thread-search-input"
+                      />
+                    </div>
+                    {hasMoreOlder && (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        className="h-7 text-xs"
+                        disabled={loadingOlder}
+                        onClick={() => void loadOlderMessages()}
+                        data-testid="inbox-load-older-messages-btn"
+                      >
+                        {loadingOlder ? 'Đang tải…' : 'Tải tin nhắn cũ hơn'}
+                      </Button>
+                    )}
+                  </div>
                   <div className="space-y-2.5" data-testid="protected-conversation-messages">
                     {displayMessages.length === 0 ? (
                       <p className="rounded-lg bg-muted/40 p-3 text-xs text-muted-foreground">Chưa có tin nhắn nào trong trang quan sát này.</p>

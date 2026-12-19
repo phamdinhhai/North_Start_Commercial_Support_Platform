@@ -4,6 +4,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { northStart } from '@/providers/north-start';
+import { AutomationSavedDraftsPanel } from './AutomationSavedDraftsPanel';
 
 interface NlDraftResponse {
   readonly draftOnly: true;
@@ -58,6 +59,7 @@ export function AutomationAiDraftCard() {
   const [dryRun, setDryRun] = useState<DraftDryRunResponse | null>(null);
   const [saved, setSaved] = useState<SavedDraftResponse | null>(null);
   const [receipt, setReceipt] = useState<ActivationReceiptResponse | null>(null);
+  const [savedListRev, setSavedListRev] = useState(0);
 
   async function generateDraft() {
     if (busy || prompt.trim().length < 5) return;
@@ -121,6 +123,7 @@ export function AutomationAiDraftCard() {
         redirectOnForbidden: false,
       });
       setSaved(res);
+      setSavedListRev((v) => v + 1);
     } catch (cause: any) {
       setError(cause?.message || 'Không thể lưu bản nháp quy tắc.');
     } finally {
@@ -139,6 +142,7 @@ export function AutomationAiDraftCard() {
       );
       setReceipt(res);
       setSaved((prev) => (prev ? { ...prev, activated: true, activationState: 'ACTIVATED' } : prev));
+      setSavedListRev((v) => v + 1);
     } catch (cause: any) {
       setError(cause?.message || 'Không thể kích hoạt quy tắc (kiểm tra quyền Admin/Manager hoặc Kill-Switch).');
     } finally {
@@ -157,6 +161,7 @@ export function AutomationAiDraftCard() {
       );
       setReceipt(res);
       setSaved((prev) => (prev ? { ...prev, activated: false, activationState: 'PAUSED' } : prev));
+      setSavedListRev((v) => v + 1);
     } catch (cause: any) {
       setError(cause?.message || 'Không thể tạm dừng quy tắc.');
     } finally {
@@ -286,6 +291,7 @@ export function AutomationAiDraftCard() {
           )}
         </div>
       )}
+      <AutomationSavedDraftsPanel refreshSignal={savedListRev} />
     </div>
   );
 }

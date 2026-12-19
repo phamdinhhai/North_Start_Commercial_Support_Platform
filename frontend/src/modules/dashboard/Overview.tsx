@@ -9,7 +9,8 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { ErrorNotice, useRemote } from '@/app/shared';
 import { MetricStrip, PageHeader, StatusChip, type MetricStripItem } from '@/design-system/components';
-import { AiIntelligenceBanner, SparkLineChart } from '@/design-system/pdx-primitives';
+import { SparkLineChart } from '@/design-system/pdx-primitives';
+import { PageTagStaffPerformanceCard } from './PageTagStaffPerformanceCard';
 import {
   formatLeadStatus, formatRoleLabel, formatUnavailableState, formatWorkItemStatus, stripInlineUuid,
 } from '@/design-system/terminology';
@@ -319,14 +320,17 @@ export function Overview() {
                 </li>
               ))}
             </ul>
-            <AiIntelligenceBanner title="AI Executive Brief" testId="overview-ai-executive-brief">
-              Ưu tiên rà soát {leadsUnassigned} Lead chưa phân công và {workOverdue} công việc quá hạn. Kiểm tra bằng chứng trước khi tạo đề xuất phân phối hoặc hành động mới.
+            <div className="rounded-lg border border-teal-200 bg-teal-50/40 p-3 text-xs text-teal-950" data-testid="overview-ai-executive-brief">
+              <p className="font-semibold">Điều phối ngoại lệ &amp; Trợ lý AI</p>
+              <p className="mt-1">
+                Đang ghi nhận <strong>{leadsUnassigned}</strong> Lead chưa phân công và <strong>{workOverdue}</strong> công việc quá hạn từ máy chủ.
+              </p>
               <div className="mt-2">
                 <Link to="/ai-center" className="font-medium text-[#0D9488] hover:underline">
-                  Mở AI Workspace để xem căn cứ →
+                  Chạy phân tích AI theo dữ liệu thật →
                 </Link>
               </div>
-            </AiIntelligenceBanner>
+            </div>
           </CardContent>
         </Card>
       </div>
@@ -398,6 +402,9 @@ export function Overview() {
           )}
         </CardContent>
       </Card>
+
+      {/* W06-07 Channel / Page / Staff Performance (honest I-08 UNKNOWN nulls) */}
+      {(role === 'admin' || role === 'manager') && <PageTagStaffPerformanceCard />}
 
       {/* Role-aware Quick Actions strip */}
       <div data-testid="persona-quick-actions">

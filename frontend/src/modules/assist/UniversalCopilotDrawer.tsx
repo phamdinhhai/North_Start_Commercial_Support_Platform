@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArrowRight, ExternalLink, Maximize2, Minimize2, RefreshCw, RotateCcw, Send, ShieldAlert, Sparkles, X } from 'lucide-react';
+import { ArrowRight, Brain, ExternalLink, Maximize2, Minimize2, RefreshCw, RotateCcw, Send, ShieldAlert, Sparkles, Square, X } from 'lucide-react';
 import { Link, useLocation } from 'react-router';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -8,6 +8,7 @@ import { AiIntelligenceBanner } from '@/design-system/pdx-primitives';
 import { isCommercialStable, roleLabel, useSession } from '@/providers/north-start';
 import { extractArtifactTable, resolveRouteContextLabel } from './copilot-thread-store';
 import { useCopilotHistory } from './use-copilot-history';
+import { CopilotMemoryInspector } from './CopilotMemoryInspector';
 
 const QUICK_PROMPTS: readonly string[] = [
   'Hôm nay tôi nên làm gì?',
@@ -67,7 +68,10 @@ function CopilotDrawer({ role }: { readonly role: string }) {
   const turns = history.active?.turns ?? [];
   const contextLabel = adsScope ? resolveRouteContextLabel(pathname) : history.active?.contextLabel ?? resolveRouteContextLabel(pathname);
   const [expanded, setExpanded] = useState(false);
+  const [showMemory, setShowMemory] = useState(false);
   const [question, setQuestion] = useState('');
+  const [streamStage, setStreamStage] = useState<string>('');
+  const streamAbortRef = useRef<AbortController | null>(null);
   const [lastFailure, setLastFailure] = useState<{ question: string; adsScope: string | null; message: string } | null>(null);
   const lastFailedQuestion = lastFailure?.adsScope === adsScope ? lastFailure?.question : undefined;
   const [busy, setBusy] = useState(false);
@@ -97,20 +101,35 @@ function CopilotDrawer({ role }: { readonly role: string }) {
   async function askCopilot(promptText: string) {
     const trimmed = promptText.trim();
     if (commercialStable || !trimmed || busy || history.loading) return;
+    const ctrl = new AbortController();
+    streamAbortRef.current = ctrl;
     setBusy(true);
+    setStreamStage('Đang kiểm tra ngữ cảnh & bằng chứng…');
     setLastFailure(null);
     try {
       await history.submit(trimmed, adsScope ?? history.active?.route.split('?')[0] ?? pathname);
-      setQuestion('');
-      setLastFailure(null);
+      if (!ctrl.signal.aborted) {
+        setQuestion('');
+        setLastFailure(null);
+      }
     } catch (cause) {
-      setLastFailure({
-        question: trimmed, adsScope,
-        message: cause instanceof Error ? cause.message : 'Không thể kết nối Trợ lý AI.',
-      });
+      if (!ctrl.signal.aborted) {
+        setLastFailure({
+          question: trimmed, adsScope,
+          message: cause instanceof Error ? cause.message : 'Không thể kết nối Trợ lý AI.',
+        });
+      }
     } finally {
+      streamAbortRef.current = null;
+      setStreamStage('');
       setBusy(false);
     }
+  }
+
+  function cancelCopilot() {
+    streamAbortRef.current?.abort();
+    setStreamStage('Đã hủy yêu cầu AI.');
+    setBusy(false);
   }
 
   return (
@@ -161,6 +180,18 @@ function CopilotDrawer({ role }: { readonly role: string }) {
               </div>
             </div>
             <div className="flex shrink-0 items-center gap-1">
+              <Button
+                type="button"
+                size="icon"
+                variant={showMemory ? 'secondary' : 'ghost'}
+                className="size-7"
+                title="Bộ nhớ 4 tầng AI"
+                aria-label="Mở bộ nhớ 4 tầng AI"
+                onClick={() => setShowMemory((v) => !v)}
+                data-testid="universal-copilot-memory-toggle"
+              >
+                <Brain className="size-3.5" aria-hidden="true" />
+              </Button>
               {turns.length > 0 && (
                 <Button
                   type="button"
@@ -220,6 +251,19 @@ function CopilotDrawer({ role }: { readonly role: string }) {
               </div>
             ) : (
             <>
+            {showMemory && <CopilotMemoryInspector />}
+
+            {streamStage && (
+              <div className="flex items-center justify-between gap-2 rounded-lg border border-teal-200 bg-teal-50 px-2.5 py-1.5 text-teal-950" data-testid="universal-copilot-stream-stage">
+                <span>{streamStage}</span>
+                {busy && (
+                  <Button type="button" size="sm" variant="outline" className="h-6 gap-1 bg-white px-2 text-[11px]" onClick={cancelCopilot} data-testid="universal-copilot-cancel">
+                    <Square className="size-2.5" /> Hủy
+                  </Button>
+                )}
+              </div>
+            )}
+
             <div className="space-y-1.5">
               <p className="font-medium text-muted-foreground">Gợi ý nhanh theo ngữ cảnh</p>
               <div className="flex flex-wrap gap-1.5">

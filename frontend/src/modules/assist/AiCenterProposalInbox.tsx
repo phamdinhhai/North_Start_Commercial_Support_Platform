@@ -16,6 +16,7 @@ import type {
   AgentProposalStatus,
   ExecutedProposalWorkItemResponse,
 } from '@/api/ai-center-types';
+import { ProposalDetailAndAuditDrawer } from './ProposalDetailAndAuditDrawer';
 
 type ProposalFilterValue = 'all' | 'pending_review' | 'approved' | 'executed' | 'rejected';
 
@@ -264,6 +265,15 @@ export function AiCenterProposalInbox({ refreshSignal = 0, onProposalChanged }: 
                       </Button>
                     </div>
                   )}
+                  <ProposalDetailAndAuditDrawer
+                    proposal={p}
+                    canManage={canReview}
+                    onMutated={(msg) => {
+                      setNotice(msg);
+                      setLocalRev((v) => v + 1);
+                      onProposalChanged?.();
+                    }}
+                  />
                 </li>
               );
             })}
