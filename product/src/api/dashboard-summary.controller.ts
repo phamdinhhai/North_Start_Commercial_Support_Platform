@@ -1,4 +1,4 @@
-import { Controller, Get, Header, Headers, HttpException, Inject, Query } from '@nestjs/common';
+import { Controller, Get, Header, Headers, HttpException, Inject, Optional, Query } from '@nestjs/common';
 import { DashboardSummaryService } from '../application/dashboard/dashboard-summary.service';
 import { AUTH_CONTEXT_RESOLVER, type AuthContext, type AuthContextResolver } from '../ports/auth';
 import {
@@ -6,6 +6,7 @@ import {
   type DashboardClassification,
   type DashboardWindow,
 } from '../ports/dashboard-summary';
+import { CHANNEL_PERFORMANCE_READER, type ChannelPerformanceReaderPort } from '../ports/wave-b-product-read';
 
 const ALLOWED_SUMMARY_KEYS = new Set(['classification', 'window']);
 
@@ -22,6 +23,7 @@ export class DashboardSummaryController {
   constructor(
     @Inject(AUTH_CONTEXT_RESOLVER) private readonly auth: AuthContextResolver,
     @Inject(DashboardSummaryService) private readonly service: DashboardSummaryService,
+    @Optional() @Inject(CHANNEL_PERFORMANCE_READER) private readonly channelPerformance?: ChannelPerformanceReaderPort | null,
   ) {}
 
   private async run<T>(
@@ -58,6 +60,20 @@ export class DashboardSummaryController {
           : {}),
         ...(query.window !== undefined ? { window: query.window as DashboardWindow } : {}),
       });
+    });
+  }
+
+  @Get('channel-performance')
+  @Header('Cache-Control', 'no-store')
+  channelPerf(@Headers() headers: Record<string, string | undefined>) {
+    return this.run(headers, async (ctx) => {
+      if (!ctx || ctx.isDemo || (ctx.role !== 'admin' && ctx.role !== 'manager')) {
+        throw new DashboardSummaryError('FORBIDDEN', 403);
+      }
+      if (!this.channelPerformance) {
+        return { pageStatistics: [], staffPerformance: [], completeness: 'UNKNOWN' as const };
+      }
+      return this.channelPerformance.readChannelPerformance(ctx);
     });
   }
 }

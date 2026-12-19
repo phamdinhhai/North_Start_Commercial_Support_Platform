@@ -44,6 +44,7 @@ import {
   pauseSavedAutomationDraft,
   runAutomationDraftDryRun,
   WorkspaceAutomationDraftStore,
+  type AutomationDraftStoreLike,
   type ActivatedAutomationDraftReceipt,
   type AutomationDraftDryRunResult,
   type AutomationNlDraftResult,
@@ -70,25 +71,20 @@ interface ExecutedEvaluationResult {
 
 /**
  * Bounded Internal Workflow Automation Application Service (NCB-WF-01, GR06-F07 / §15).
- *
- * Guardrails:
- * - Admin & Manager roles only; Sales, Viewer, Demo, and unauthenticated requests are denied (I-09).
- * - Strictly 5 bounded internal rules; zero arbitrary DSL/scripts (NCB-REJ-03).
- * - Completes ONE governed internal business action (`CREATE_INTERNAL_WORK_ITEM`) for overdue
- *   Lead / Follow-up findings with strict `(workspaceId, ruleId, leadId, windowBucket)` idempotency.
- * - Never auto-mutates Lead/Customer/Handoff/Outcome or sends outbound customer messages (I-03).
- * - Kill switch immediately halts evaluation & refuses action creation.
- * - Explicitly discloses `workerTopology: 'single_worker_verified'`.
+ * Admin/Manager only (I-09); 5 bounded rules; draft-first + kill-switch guarded; no auto-mutation (I-03).
  */
 export class WorkflowAutomationService {
   private readonly inFlightTickWindows = new Set<string>();
-  private readonly draftStore = new WorkspaceAutomationDraftStore();
+  private readonly draftStore: AutomationDraftStoreLike;
 
   constructor(
     private readonly store: WorkflowAutomationStore,
     private readonly clock: () => Date = () => new Date(),
     private readonly workItemExecutor?: WorkflowWorkItemExecutor,
-  ) {}
+    draftStore?: AutomationDraftStoreLike,
+  ) {
+    this.draftStore = draftStore ?? new WorkspaceAutomationDraftStore();
+  }
 
   private orchestratorDeps(): WorkflowActionOrchestratorDeps {
     return { store: this.store, clock: this.clock, workItemExecutor: this.workItemExecutor };
@@ -135,7 +131,7 @@ export class WorkflowAutomationService {
 
   async listSavedDrafts(ctx: AuthContext | null): Promise<{ readonly items: readonly SavedAutomationDraftRecord[] }> {
     const actor = this.authorize(ctx);
-    return Object.freeze({ items: this.draftStore.list(actor.workspaceId) });
+    return Object.freeze({ items: await this.draftStore.list(actor.workspaceId) });
   }
 
   /** §15 Explicit authorized activation & pause recovery for saved drafts (never auto-activated). */

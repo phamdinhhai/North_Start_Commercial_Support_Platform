@@ -17,6 +17,10 @@ import { PgLeadFormIntakeStore } from '../integration/pg-lead-form-intake.store'
 import { PgMediaAssetStore } from '../media/pg-media-asset.store';
 import { PgMembershipStore } from '../membership/pg-membership.store';
 import { AccountFirstRepository } from '../../application/integration/account-first-store';
+import { PgCustomerTimelineStore } from '../crm/pg-customer-timeline.store';
+import { PgDurableMemoryStore } from '../assist/pg-durable-memory.store';
+import { PgWorkforceGovernanceStore } from '../assist/pg-workforce-governance.store';
+import { PgAutomationDraftStore } from '../automation/pg-automation-draft.store';
 import { ModelManagementService } from '../../application/assist/model-management.service';
 import type { ModelManagementStore } from '../../ports/model-management-store';
 
@@ -385,5 +389,34 @@ suite('Multi-Tenant Workspace Isolation PostgreSQL integration (Wave 3 + Wave 4 
     await expect(modelMgmt.assign(ctxB, { task: 'copilot_drafting', connectionId: connA.connectionId, modelId: 'det-v1' })).rejects.toThrow();
     await modelMgmt.disable(ctxB, connA.connectionId);
     expect((await modelMgmt.snapshot(ctxA)).connections.find((c) => c.connectionId === connA.connectionId)?.status).toBe('configured_untested');
-  });
+
+    // 091..094: crm_customer_note, crm_customer_tag, ai_memory_entry, agent_schedule_state, workflow_automation_draft
+    const timelineStore = new PgCustomerTimelineStore(db);
+    await timelineStore.addNote(ctxA, customerA.customer.id, 'Tenant A private note');
+    await timelineStore.upsertTag(ctxA, customerA.customer.id, 'vip-a', 'VIP A');
+    const tlB = await timelineStore.getTimeline(ctxB, customerA.customer.id);
+    expect(tlB.notes).toEqual([]);
+    expect(tlB.tags).toEqual([]);
+
+    const memStore = new PgDurableMemoryStore(db);
+    const memEntryA = await memStore.upsert(ctxA, {
+      tier: 'semantic', scopeKind: 'workspace', scopeId: wsA, memoryKey: 'secret_rule',
+      factKind: 'verified_fact', content: 'Tenant A confidential policy',
+    });
+    expect(await memStore.list(ctxB)).toEqual([]);
+    expect(await memStore.revoke(ctxB, memEntryA.entry.id)).toBeNull();
+
+    const wfGovStore = new PgWorkforceGovernanceStore(db);
+    await wfGovStore.upsertAgentSchedule(ctxA, 'AG-05_MARKETING_INTELLIGENCE', { paused: true, scheduleCron: '0 9 * * *' });
+    expect(await wfGovStore.listAgentSchedules(wsB)).toEqual([]);
+    expect(await wfGovStore.isAgentPaused(wsB, 'AG-05_MARKETING_INTELLIGENCE')).toBe(false);
+
+    const draftStore = new PgAutomationDraftStore(db);
+    const draftA = await draftStore.save(ctxA, {
+      matchedRuleKey: 'UNASSIGNED_LEAD_ALERT', displayName: 'Tenant A Rule',
+      thresholdMinutes: 15, severity: 'critical', prompt: 'Alert A', triggerSummary: '15m',
+    }, nowIso);
+    expect(await draftStore.list(wsB)).toEqual([]);
+    expect(await draftStore.find(wsB, draftA.draftId)).toBeNull();
+  }, 30_000);
 });

@@ -3,6 +3,7 @@ import { WorkflowAutomationController } from '../api/workflow-automation.control
 import { PilotWorkItemExecutor } from '../application/automation/pilot-work-item-executor';
 import { WorkflowAutomationService } from '../application/automation/workflow-automation.service';
 import { InMemoryWorkflowAutomationStore } from '../infra/automation/in-memory-workflow-automation.store';
+import { PgAutomationDraftStore } from '../infra/automation/pg-automation-draft.store';
 import { PgWorkflowAutomationStore } from '../infra/automation/pg-workflow-automation.store';
 import { PostgresModule } from '../infra/postgres/postgres.module';
 import { PostgresService, resolvePilotStoreMode } from '../infra/postgres/postgres.service';
@@ -44,11 +45,17 @@ import { PilotLoopModule } from './pilot-loop.module';
     },
     {
       provide: WorkflowAutomationService,
-      inject: [WORKFLOW_AUTOMATION_STORE, WORKFLOW_WORK_ITEM_EXECUTOR],
+      inject: [WORKFLOW_AUTOMATION_STORE, WORKFLOW_WORK_ITEM_EXECUTOR, PostgresService],
       useFactory: (
         store: WorkflowAutomationStore,
         workItemExecutor: WorkflowWorkItemExecutor,
-      ) => new WorkflowAutomationService(store, () => new Date(), workItemExecutor),
+        db: PostgresService,
+      ) => new WorkflowAutomationService(
+        store,
+        () => new Date(),
+        workItemExecutor,
+        resolvePilotStoreMode() === 'postgres' ? new PgAutomationDraftStore(db) : undefined,
+      ),
     },
   ],
   exports: [WORKFLOW_AUTOMATION_STORE, WORKFLOW_WORK_ITEM_EXECUTOR, WorkflowAutomationService],

@@ -72,4 +72,7 @@ export interface AdsReportingFilters {
   /** Account and campaign filters are applied before pagination and totals. */
   readonly advertiserScope?: string;
   readonly campaignSearch?: string;
+  /** W06-04 Multi-level hierarchy drilldown filters. */
+  readonly entityLevel?: 'account' | 'campaign' | 'ad_set' | 'ad_group' | 'ad';
+  readonly parentEntityId?: string;
 }

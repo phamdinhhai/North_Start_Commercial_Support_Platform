@@ -5,10 +5,12 @@ import {
   InMemoryDashboardSummaryReader,
   PgDashboardSummaryReader,
 } from '../infra/dashboard/pg-dashboard-summary.reader';
+import { PgChannelPerformanceReader } from '../infra/dashboard/pg-channel-performance.reader';
 import { resolveAttentionWorkspaceGate } from '../infra/attention/attention-feature-mode';
 import { PostgresModule } from '../infra/postgres/postgres.module';
 import { PostgresService, resolvePilotStoreMode } from '../infra/postgres/postgres.service';
 import { DASHBOARD_SUMMARY_READER, type DashboardSummaryReader } from '../ports/dashboard-summary';
+import { CHANNEL_PERFORMANCE_READER, type ChannelPerformanceReaderPort } from '../ports/wave-b-product-read';
 import { PilotLoopModule } from './pilot-loop.module';
 
 /**
@@ -31,11 +33,17 @@ import { PilotLoopModule } from './pilot-loop.module';
           : new InMemoryDashboardSummaryReader(),
     },
     {
+      provide: CHANNEL_PERFORMANCE_READER,
+      inject: [PostgresService],
+      useFactory: (db: PostgresService): ChannelPerformanceReaderPort | null =>
+        resolvePilotStoreMode() === 'postgres' ? new PgChannelPerformanceReader(db) : null,
+    },
+    {
       provide: DashboardSummaryService,
       inject: [DASHBOARD_SUMMARY_READER],
       useFactory: (reader: DashboardSummaryReader) => new DashboardSummaryService(reader),
     },
   ],
-  exports: [DASHBOARD_SUMMARY_READER, DashboardSummaryService],
+  exports: [DASHBOARD_SUMMARY_READER, CHANNEL_PERFORMANCE_READER, DashboardSummaryService],
 })
 export class DashboardSummaryModule {}

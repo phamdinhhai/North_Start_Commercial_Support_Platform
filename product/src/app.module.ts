@@ -36,6 +36,7 @@ import { AiSalesCopilotModule } from './scripts/ai-sales-copilot.module';
 import { WorkflowAutomationModule } from './scripts/workflow-automation.module';
 import { RevenueContinuityModule } from './scripts/revenue-continuity.module';
 import { ConnectorsModule } from './scripts/connectors.module';
+import { WaveBAiMemoryModule, WaveBProductReadModule } from './scripts/wave-b-product-read.module';
 import { ConnectorHealthController } from './api/connector-health.controller';
 import { MetricsController } from './api/metrics.controller';
 import { ConnectorHealthQuery } from './application/observability/connector-health';
@@ -166,7 +167,7 @@ const includeAi = !commercialStableEnabled(process.env);
 
 /** Composition root for the manual pilot loop and health delivery. */
 @Module({
-  imports: [HealthModule, PilotLoopModule, OidcAuthModule, NativeCrmModule, DashboardSummaryModule, ...(includeAi ? [AiSalesCopilotModule, WorkflowAutomationModule] : []), RevenueContinuityModule, ConnectorsModule],
+  imports: [HealthModule, PilotLoopModule, OidcAuthModule, NativeCrmModule, DashboardSummaryModule, WaveBProductReadModule, ...(includeAi ? [AiSalesCopilotModule, WaveBAiMemoryModule, WorkflowAutomationModule] : []), RevenueContinuityModule, ConnectorsModule],
   controllers: [...(includeAi ? [ConversationDraftController] : []), OperatorClientController, IntegrationController, HybridObservationController, PancakeWebhookController, MetaLeadAdsFixtureController, MetaObservationAdmissionController, SyntheticProviderOAuthController, ConnectorHealthController, MetricsController, MembershipController, WorkspaceInvitationController, BrowserSessionController, SourceIntegrationController, SourceContinuityController, OperatorTagFixtureController, AdsReportingController, GoogleAdsAcquisitionController, MetaAdsAcquisitionController, TikTokAdsAcquisitionController, AdsMcpController],
   providers: [
     { provide: BUILD_IDENTITY, useFactory: () => loadBuildIdentity(process.env) },

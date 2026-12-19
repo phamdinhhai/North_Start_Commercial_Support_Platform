@@ -1,0 +1,139 @@
+import type { AuthContext } from '../../ports/auth';
+import type {
+  AdsCreativeIntelligenceReaderPort,
+  CreativeIntelligenceItem,
+  CreativeIntelligenceResponse,
+} from '../../ports/wave-b-product-read';
+import { PostgresService } from '../postgres/postgres.service';
+
+const numOrNull = (v: unknown): number | null => {
+  if (v === null || v === undefined || v === '') return null;
+  const n = Number(v);
+  return Number.isFinite(n) ? n : null;
+};
+
+/**
+ * W06-05 Creative & Acquisition Intelligence Reader.
+ * Joins durable `adaptive_reconciled_record` (`ads_creative`, `ad`, `ad_referral`),
+ * `ads_reporting_observation`, `media_asset_record`, and `lead` quality counts with explicit non-causal disclosure.
+ */
+export class PgAdsCreativeIntelligenceReader implements AdsCreativeIntelligenceReaderPort {
+  constructor(private readonly db: PostgresService) {}
+
+  async listCreatives(
+    actor: AuthContext,
+    filters: { readonly provider?: string; readonly accountOrResource?: string } = {},
+  ): Promise<CreativeIntelligenceResponse> {
+    const args: unknown[] = [actor.workspaceId];
+    const where = ["workspace_id = $1", "object_type IN ('ads_creative', 'ad', 'ad_referral')"];
+    if (filters.provider) {
+      args.push(filters.provider);
+      where.push(`provider = $${args.length}`);
+    }
+    if (filters.accountOrResource) {
+      args.push(filters.accountOrResource);
+      where.push(`account_or_resource = $${args.length}`);
+    }
+
+    const [recRes, mediaRes, adsRes, leadsRes] = await Promise.all([
+      this.db.query<Record<string, unknown>>(
+        `SELECT provider, account_or_resource, object_type, native_key, resolved_fields
+           FROM adaptive_reconciled_record
+          WHERE ${where.join(' AND ')}
+          ORDER BY last_ingested_at DESC LIMIT 300`,
+        args,
+      ),
+      this.db.query<Record<string, unknown>>(
+        `SELECT asset_id, source_object_ref, state, storage_mode
+           FROM media_asset_record
+          WHERE workspace_id = $1 AND domain = 'ad_creative' AND state <> 'revoked'`,
+        [actor.workspaceId],
+      ),
+      this.db.query<Record<string, unknown>>(
+        `SELECT provider, advertiser_scope, native_resource_id, currency, dimensions, metrics
+           FROM ads_reporting_observation
+          WHERE workspace_id = $1
+          ORDER BY period_start DESC LIMIT 300`,
+        [actor.workspaceId],
+      ),
+      this.db.query<{ status: string; cnt: string }>(
+        `SELECT status, count(*)::text AS cnt FROM lead WHERE workspace_id = $1 GROUP BY status`,
+        [actor.workspaceId],
+      ),
+    ]);
+
+    const mediaByRef = new Map<string, { assetId: string; state: string; storageMode: string }>();
+    for (const m of mediaRes.rows) {
+      mediaByRef.set(String(m.source_object_ref), {
+        assetId: String(m.asset_id),
+        state: String(m.state),
+        storageMode: String(m.storage_mode),
+      });
+    }
+
+    const adsByCreative = new Map<string, string[]>();
+    let referralsCount = 0;
+    const creatives: Record<string, unknown>[] = [];
+    for (const r of recRes.rows) {
+      if (r.object_type === 'ad_referral') {
+        referralsCount += 1;
+      } else if (r.object_type === 'ad') {
+        const f = (r.resolved_fields ?? {}) as Record<string, unknown>;
+        const cid = typeof f.creativeId === 'string' ? f.creativeId : null;
+        if (cid) {
+          const list = adsByCreative.get(cid) ?? [];
+          list.push(String(r.native_key));
+          adsByCreative.set(cid, list);
+        }
+      } else if (r.object_type === 'ads_creative') {
+        creatives.push(r);
+      }
+    }
+
+    let qualifiedLeadsCount = 0;
+    let wonLeadsCount = 0;
+    for (const l of leadsRes.rows) {
+      const s = l.status.toLowerCase();
+      if (s === 'qualified' || s === 'engaged' || s === 'proposal' || s === 'won') qualifiedLeadsCount += Number(l.cnt);
+      if (s === 'won') wonLeadsCount += Number(l.cnt);
+    }
+
+    const items: CreativeIntelligenceItem[] = creatives.map((r) => {
+      const f = (r.resolved_fields ?? {}) as Record<string, unknown>;
+      const creativeId = String(r.native_key);
+      const linkedAdIds = adsByCreative.get(creativeId) ?? [];
+      const media = mediaByRef.get(creativeId);
+      const matchedObs = adsRes.rows.find((o) => {
+        const dims = (o.dimensions ?? {}) as Record<string, unknown>;
+        return dims.creativeId === creativeId || linkedAdIds.includes(String(o.native_resource_id));
+      });
+      const metrics = (matchedObs?.metrics ?? f) as Record<string, unknown>;
+      return Object.freeze({
+        creativeId,
+        provider: String(r.provider),
+        accountOrResource: String(r.account_or_resource),
+        title: typeof f.title === 'string' ? f.title : (typeof f.name === 'string' ? f.name : null),
+        linkedAdIds: Object.freeze(linkedAdIds),
+        assetAvailability: media ? (media.storageMode === 'reference_only' ? 'REFERENCE_ONLY' : 'AVAILABLE') : 'UNAVAILABLE',
+        assetUnavailableReason: media ? null : 'Tài sản media chưa được cấp phép tải nhị phân (metadata-only grant).',
+        streamUrl: media && media.storageMode !== 'reference_only' ? `/v1/media/${encodeURIComponent(media.assetId)}/stream` : null,
+        spend: numOrNull(metrics.spend),
+        currency: typeof matchedObs?.currency === 'string' ? matchedObs.currency : (typeof f.currency === 'string' ? f.currency : null),
+        impressions: numOrNull(metrics.impressions),
+        clicks: numOrNull(metrics.clicks),
+        videoP25: numOrNull(metrics.video_p25_watched_actions ?? metrics.videoP25),
+        videoP100: numOrNull(metrics.video_p100_watched_actions ?? metrics.videoP100),
+        thruplay: numOrNull(metrics.video_thruplay_watched_actions ?? metrics.thruplay),
+        referralsCount,
+        qualifiedLeadsCount,
+        wonLeadsCount,
+      });
+    });
+
+    return Object.freeze({
+      items: Object.freeze(items),
+      causalAttributionClaimed: false,
+      disclosure: 'Chỉ số Creative & Lead được đối chiếu theo phạm vi quan sát, KHÔNG tuyên bố quan hệ nhân quả (ADR-008 / I-08).',
+    });
+  }
+}

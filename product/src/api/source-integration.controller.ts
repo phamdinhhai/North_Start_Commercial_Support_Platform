@@ -15,6 +15,7 @@ import {
 } from '../application/integration/provider-scoped-activation';
 import { isGovernedActionError } from '../domain/governed-action/governed-action.types';
 import { PilotDomainError } from '../ports/pilot-loop.types';
+import { CONVERSATION_MESSAGE_PAGE_READER, type ConversationMessagePageReaderPort } from '../ports/wave-b-product-read';
 
 @Controller('source-integrations')
 export class SourceIntegrationController {
@@ -24,7 +25,8 @@ export class SourceIntegrationController {
     @Inject(SOURCE_SYNTHETIC_MODE) private readonly enabled: boolean,
     @Optional() @Inject(SourceGovernedProposalService) private readonly proposals?: SourceGovernedProposalService,
     @Optional() @Inject(SOURCE_OPERATIONAL_MODE) private readonly operationalEnabled?: boolean,
-    @Optional() @Inject(CREDENTIAL_BROKER) private readonly broker?: CredentialBrokerPort) {}
+    @Optional() @Inject(CREDENTIAL_BROKER) private readonly broker?: CredentialBrokerPort,
+    @Optional() @Inject(CONVERSATION_MESSAGE_PAGE_READER) private readonly messagePages?: ConversationMessagePageReaderPort | null) {}
 
   private hasScopedPilotOperationalAccess(workspaceId: string): boolean {
     try {
@@ -187,6 +189,40 @@ export class SourceIntegrationController {
         ...(q.connectionId !== undefined ? { connectionId: q.connectionId } : {}),
         ...(q.pageId !== undefined ? { pageId: q.pageId } : {}),
         ...(q.provider !== undefined ? { provider: q.provider } : {}),
+      });
+    }, 'conversation');
+  }
+
+  @Get('conversations/:conversationId/messages')
+  @Header('Cache-Control', 'no-store')
+  conversationMessages(
+    @Headers() h: Record<string, string | undefined>,
+    @Param('conversationId') conversationId: string,
+    @Query() q: Record<string, string | undefined> = {},
+  ) {
+    return this.run(h, async (ctx) => {
+      if (!/^[A-Za-z0-9:_./+=-]{1,256}$/u.test(conversationId)) throw new SourceIntegrationError('INPUT_INVALID', 400);
+      if (Object.keys(q).some((k) => !['connectionId', 'pageId', 'beforeTime', 'search', 'limit'].includes(k))) {
+        throw new SourceIntegrationError('INPUT_INVALID', 400);
+      }
+      if (q.connectionId !== undefined) this.id(q.connectionId);
+      const limit = q.limit === undefined ? 50 : Number(q.limit);
+      if (q.limit !== undefined && (!Number.isInteger(limit) || limit < 1 || limit > 100)) {
+        throw new SourceIntegrationError('INPUT_INVALID', 400);
+      }
+      if (q.beforeTime !== undefined && !Number.isFinite(Date.parse(q.beforeTime))) {
+        throw new SourceIntegrationError('INPUT_INVALID', 400);
+      }
+      if (!this.messagePages) {
+        return { conversationId, items: [], hasMoreOlder: false, nextBeforeTime: null, totalLoaded: 0 };
+      }
+      return this.messagePages.listMessages(ctx, {
+        conversationId,
+        ...(q.connectionId ? { connectionId: q.connectionId } : {}),
+        ...(q.pageId ? { pageId: q.pageId } : {}),
+        ...(q.beforeTime ? { beforeTime: q.beforeTime } : {}),
+        ...(q.search ? { search: q.search } : {}),
+        limit,
       });
     }, 'conversation');
   }

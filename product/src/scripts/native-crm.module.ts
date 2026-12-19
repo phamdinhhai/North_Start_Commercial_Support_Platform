@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { ManualAdapter } from '../adapters/manual/manual-adapter';
 import { CrmOperationsController } from '../api/crm-operations.controller';
+import { CustomerTimelineController } from '../api/customer-timeline.controller';
 import { IdentityGraphController } from '../api/identity-graph.controller';
 import { NativeCrmController } from '../api/native-crm.controller';
 import { CrmOperationsService } from '../application/crm/crm-operations.service';
@@ -11,6 +12,7 @@ import { PilotLoopService } from '../application/pilot/pilot-loop.service';
 import { AuditStore } from '../infra/audit/audit-store';
 import { createCrmOperationsStore } from '../infra/crm/pg-crm-operations.store';
 import { createNativeCrmStore } from '../infra/crm/pg-native-crm.store';
+import { PgCustomerTimelineStore } from '../infra/crm/pg-customer-timeline.store';
 import { PgIdentityGraphStore } from '../infra/identity/pg-identity-graph.store';
 import { InMemoryPilotStore } from '../infra/pilot/in-memory-pilot.store';
 import { PgPilotStore } from '../infra/postgres/pg-pilot.store';
@@ -28,6 +30,7 @@ import {
   type IdentityGraphStore,
 } from '../ports/identity-graph';
 import { NATIVE_CRM_SERVICE, NATIVE_CRM_STORE, type NativeCrmStore } from '../ports/native-crm';
+import { CUSTOMER_TIMELINE_STORE, type CustomerTimelineStorePort } from '../ports/wave-b-product-read';
 import { PILOT_STORE, type PilotLoopStore } from '../ports/pilot-loop.store';
 import { SYNTHETIC_PILOT_MODE } from '../ports/pilot-mode';
 import { LEAD_ACCESS_POLICY, type LeadAccessPolicy } from '../ports/rbac';
@@ -44,7 +47,7 @@ import { PilotLoopModule } from './pilot-loop.module';
  */
 @Module({
   imports: [PostgresModule, PilotLoopModule],
-  controllers: [NativeCrmController, CrmOperationsController, IdentityGraphController],
+  controllers: [NativeCrmController, CustomerTimelineController, CrmOperationsController, IdentityGraphController],
   providers: [
     RbacService,
     { provide: LEAD_ACCESS_POLICY, useExisting: RbacService },
@@ -68,6 +71,12 @@ import { PilotLoopModule } from './pilot-loop.module';
       provide: NATIVE_CRM_STORE,
       inject: [PostgresService],
       useFactory: (db: PostgresService): NativeCrmStore => createNativeCrmStore(db, process.env),
+    },
+    {
+      provide: CUSTOMER_TIMELINE_STORE,
+      inject: [PostgresService],
+      useFactory: (db: PostgresService): CustomerTimelineStorePort | null =>
+        resolvePilotStoreMode() === 'postgres' ? new PgCustomerTimelineStore(db) : null,
     },
     {
       provide: CRM_OPERATIONS_STORE,

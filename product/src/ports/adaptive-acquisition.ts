@@ -8,7 +8,9 @@ export type DurableObjectType =
   | 'ads_creative'
   | 'lead_form_submission'
   | 'pos_order'
-  | 'media_asset';
+  | 'media_asset'
+  | 'page_statistics'
+  | 'staff_performance';
 
 export type DurableRouteFamily =
   | 'official_rest_sdk_mcp'

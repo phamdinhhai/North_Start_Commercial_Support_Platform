@@ -268,6 +268,14 @@ export class PgAdsReportingStore implements AdsReportingStore, AdsReportingPageS
       values.push(options.campaignSearch);
       filters.push(`strpos(lower(concat_ws(' ',o.dimensions->>'campaignName',o.native_resource_id)), lower($${values.length}::text)) > 0`);
     }
+    if (options.entityLevel) {
+      values.push(options.entityLevel);
+      filters.push(`COALESCE(o.dimensions->>'entityLevel', 'campaign') = $${values.length}`);
+    }
+    if (options.parentEntityId) {
+      values.push(options.parentEntityId);
+      filters.push(`(o.dimensions->>'parentEntityId' = $${values.length} OR o.dimensions->>'campaignId' = $${values.length} OR o.dimensions->>'adSetId' = $${values.length} OR o.dimensions->>'adGroupId' = $${values.length} OR strpos(o.native_resource_id, $${values.length}) > 0)`);
+    }
     if (options.after) {
       values.push(options.after);
       filters.push(`(o.period_start,o.observed_at,o.id) < (

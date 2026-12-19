@@ -2,7 +2,7 @@ import { adsObservationSummary } from '../application/assist/ads-observation-sum
 import { Controller, Get, Headers, HttpException, Inject, Query } from '@nestjs/common';
 import { AUTH_CONTEXT_RESOLVER, type AuthContextResolver } from '../ports/auth';
 import { ADS_REPORTING_STORE } from '../ports/ads-reporting-token';
-import type { AdsReportingProvider, AdsReportingPageStore } from '../ports/ads-reporting';
+import type { AdsReportingFilters, AdsReportingProvider, AdsReportingPageStore } from '../ports/ads-reporting';
 
 function isIsoDay(value: string): boolean {
   if (!/^\d{4}-\d{2}-\d{2}$/u.test(value)) return false;
@@ -32,17 +32,23 @@ export class AdsReportingController {
     if (after !== undefined && !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/iu.test(after)) {
       throw new HttpException({ code: 'INPUT_INVALID' }, 400);
     }
-    if ([query.advertiserScope, query.campaignSearch].some(v => v !== undefined && typeof v !== 'string')) throw new HttpException({ code: 'INPUT_INVALID' }, 400);
+    if ([query.advertiserScope, query.campaignSearch, query.parentEntityId].some(v => v !== undefined && typeof v !== 'string')) throw new HttpException({ code: 'INPUT_INVALID' }, 400);
     const advertiserScope = query.advertiserScope?.trim();
     const campaignSearch = query.campaignSearch?.trim();
+    const parentEntityId = query.parentEntityId?.trim();
+    const entityLevel = query.entityLevel?.trim() as AdsReportingFilters['entityLevel'] | undefined;
+    if (entityLevel && !['account', 'campaign', 'ad_set', 'ad_group', 'ad'].includes(entityLevel)) throw new HttpException({ code: 'INPUT_INVALID' }, 400);
     if (advertiserScope && advertiserScope.length > 160) throw new HttpException({ code: 'INPUT_INVALID' }, 400);
     if (campaignSearch && campaignSearch.length > 160) throw new HttpException({ code: 'INPUT_INVALID' }, 400);
+    if (parentEntityId && parentEntityId.length > 160) throw new HttpException({ code: 'INPUT_INVALID' }, 400);
     const filters = {
       ...(provider ? { provider } : {}),
       ...(query.periodStart ? { periodStart: query.periodStart } : {}),
       ...(query.periodEnd ? { periodEnd: query.periodEnd } : {}),
       ...(advertiserScope ? { advertiserScope } : {}),
       ...(campaignSearch ? { campaignSearch } : {}),
+      ...(entityLevel ? { entityLevel } : {}),
+      ...(parentEntityId ? { parentEntityId } : {}),
     };
     const page = await this.store.listPage(ctx.workspaceId, { ...filters, limit, ...(after ? { after } : {}) });
     const summary = query.summary === 'full' && !after ? await adsObservationSummary(this.store, ctx.workspaceId, filters) : undefined;

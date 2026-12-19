@@ -480,6 +480,7 @@ import { WorkflowAutomationModule } from './workflow-automation.module';
     CommercialIntelligenceAgentsService,
     DurableAgentRuntimeService,
     MarketingIntelligenceAgentService,
+    CoreBrainService,
     DURABLE_AGENT_RUNTIME_STORE,
     MODEL_PROVIDER,
     MODEL_BUDGET_LEDGER,

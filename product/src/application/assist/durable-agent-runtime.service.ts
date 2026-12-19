@@ -15,6 +15,7 @@ import type { WorkflowAutomationService } from '../automation/workflow-automatio
 import type { KnowledgeService } from '../knowledge/knowledge.service';
 import { canViewPilotLead, requirePilotLeadAccess } from '../pilot/lead-access';
 import type { PilotLoopService } from '../pilot/pilot-loop.service';
+import { emitAg03ManagerProposals } from './ag03-proposal-helper';
 import type {
   CommercialIntelligenceAgentsService, CustomerIntelligenceResult,
   KnowledgeStewardBriefResult, ManagerOpsBriefResult,
@@ -296,6 +297,7 @@ export class DurableAgentRuntimeService {
       if (typedAgentId === 'AG-03_MANAGER_OPS_COPILOT') {
         result = await this.deps.agents.generateManagerOpsBrief(ctx);
         await this.recordStep(ctx.workspaceId, run.id, steps, 'tool_call', 'ops.read_manager_exceptions', 'completed', { openActionsCount: result.metrics.openGovernedActionsCount }, toolStart);
+        for (const p of await emitAg03ManagerProposals(this.deps.store, ctx, run.id, dateBucket, result)) proposals.push(withExecutionSupport(p));
       } else if (typedAgentId === 'AG-04_CUSTOMER_INTELLIGENCE') {
         result = await this.deps.agents.generateCustomerIntelligence(ctx, inputSummary);
         await this.recordStep(ctx.workspaceId, run.id, steps, 'tool_call', 'crm.read_customer_360', 'completed', { customerId: result.customerId, acceptedQuotesCount: result.acceptedQuotesCount }, toolStart);
