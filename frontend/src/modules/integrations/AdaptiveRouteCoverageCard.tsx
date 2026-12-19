@@ -259,7 +259,7 @@ export function AdaptiveRouteCoverageSection() {
         </section>
       )}
       {data && (
-        <AdaptiveRepairAndCsvPanel jobs={data.jobs ?? []} isAdmin={isAdmin} onMutated={load} />
+        <AdaptiveRepairAndCsvPanel jobs={data.jobs ?? []} proposals={data.proposals ?? []} isAdmin={isAdmin} onMutated={load} />
       )}
     </div>
   );

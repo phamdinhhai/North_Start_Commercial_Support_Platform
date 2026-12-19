@@ -6,18 +6,21 @@ import { Button } from '@/components/ui/button';
 import { isCommercialStable, northStart, useSession } from '@/providers/north-start';
 
 interface MarketingBucketDto {
+  readonly provider: string;
   readonly currency: string;
-  readonly spend: number;
-  readonly clicks: number | null;
-  readonly impressions: number | null;
-  readonly completeness: string;
+  readonly campaignsCount: number;
+  readonly totalSpend: number | null;
+  readonly totalClicks: number | null;
+  readonly totalImpressions: number | null;
+  readonly weightedCtrPct: number | null;
+  readonly incompleteRowsCount: number;
 }
 
 interface Ag05RunResponse {
   readonly run?: { readonly id: string; readonly status: string };
   readonly summary?: string;
   readonly generationMode?: string;
-  readonly buckets?: readonly MarketingBucketDto[];
+  readonly bucketsByProviderCurrency?: readonly MarketingBucketDto[];
   readonly proposals?: readonly { readonly id: string; readonly title: string; readonly status: string }[];
   readonly steps?: readonly { readonly stepIndex: number; readonly stepType: string; readonly summary?: string }[];
 }
@@ -97,14 +100,17 @@ export function MarketingIntelligenceAgentCard({ provider }: { readonly provider
             {result.run?.id && <span className="font-mono text-[10px] text-muted-foreground">Run {result.run.id.slice(0, 8)}</span>}
           </div>
           {result.summary && <p className="rounded-lg border border-border bg-card p-2.5 text-foreground">{result.summary}</p>}
-          {Array.isArray(result.buckets) && result.buckets.length > 0 && (
-            <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-              {result.buckets.map((b, idx) => (
-                <div key={`${b.currency}-${idx}`} className="rounded-lg border border-border bg-card p-2.5">
-                  <p className="font-semibold text-[#17233B]">{b.currency} · {b.completeness}</p>
+          {Array.isArray(result.bucketsByProviderCurrency) && result.bucketsByProviderCurrency.length > 0 && (
+            <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3" data-testid="ag05-currency-buckets">
+              {result.bucketsByProviderCurrency.map((b, idx) => (
+                <div key={`${b.provider}-${b.currency}-${idx}`} className="rounded-lg border border-border bg-card p-2.5">
+                  <p className="font-semibold text-[#17233B]">{b.provider} · {b.currency} ({b.campaignsCount} chiến dịch)</p>
                   <p className="mt-1 text-muted-foreground">
-                    Chi tiêu: {b.spend} · Click: {b.clicks ?? 'UNKNOWN'} · Hiển thị: {b.impressions ?? 'UNKNOWN'}
+                    Chi tiêu: {b.totalSpend ?? 'UNKNOWN'} · Click: {b.totalClicks ?? 'UNKNOWN'} · Hiển thị: {b.totalImpressions ?? 'UNKNOWN'} · CTR: {b.weightedCtrPct !== null ? `${b.weightedCtrPct}%` : 'UNKNOWN'}
                   </p>
+                  {b.incompleteRowsCount > 0 && (
+                    <p className="mt-0.5 text-[11px] text-amber-800">{b.incompleteRowsCount} bản ghi thiếu dữ liệu (UNKNOWN)</p>
+                  )}
                 </div>
               ))}
             </div>

@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import type { AuthRole } from '../../ports/auth';
 import {
   DurableAgentRuntimeError,
@@ -84,6 +84,8 @@ function mapProposalRow(r: AgentProposalRow): AgentActionProposalRecord {
     reviewedBy: r.reviewed_by ?? null, reviewedAt: nullableIso(r.reviewed_at),
     reviewNote: r.review_note ?? null,
     executedWorkItemId: r.executed_work_item_id ? String(r.executed_work_item_id) : null,
+    payloadSha256: typeof (r as unknown as Record<string, unknown>).payload_sha256 === 'string' ? String((r as unknown as Record<string, unknown>).payload_sha256) : null,
+    expiresAt: nullableIso(((r as unknown as Record<string, unknown>).expires_at as string | Date | null | undefined) ?? null),
     createdBy: String(r.created_by), createdAt: iso(r.created_at), updatedAt: iso(r.updated_at),
   });
 }
@@ -257,7 +259,21 @@ export class PgDurableAgentRuntimeStore implements DurableAgentRuntimeStore {
       if (!updated.rows[0]) {
         await throwProposalUpdateConflict(tx, input.workspaceId, input.proposalId, 'pending_review', 'Proposal is no longer pending review');
       }
-      const proposal = mapProposalRow(updated.rows[0]);
+      let row = updated.rows[0];
+      if (input.nextStatus === 'approved') {
+        const hash = createHash('sha256')
+          .update(JSON.stringify({ title: String(row.title), rationale: String(row.rationale), payload: row.payload_json ?? {} }))
+          .digest('hex');
+        const sealed = await tx.query<AgentProposalRow>(
+          `UPDATE agent_action_proposal
+              SET payload_sha256 = $3, approved_payload_sha256 = $3
+            WHERE workspace_id = $1 AND id = $2::uuid
+           RETURNING *`,
+          [input.workspaceId, input.proposalId, hash],
+        );
+        if (sealed.rows[0]) row = sealed.rows[0];
+      }
+      const proposal = mapProposalRow(row);
       await insertProposalAudit(
         tx, input.workspaceId, proposal.id, input.actorUserId, 'agent_proposal_reviewed',
         { status: 'pending_review', version: input.expectedVersion },

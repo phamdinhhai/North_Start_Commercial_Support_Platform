@@ -49,7 +49,7 @@ export function ProposalDetailAndAuditDrawer({
     setBusy(true);
     setError('');
     try {
-      const res = await northStart.request<{ invalidatedPriorApproval?: boolean }>(
+      const res = await northStart.request<{ approvalInvalidated?: boolean }>(
         `/v1/ai-center/proposals/${encodeURIComponent(proposal.id)}/edit`,
         {
           method: 'POST',
@@ -64,7 +64,7 @@ export function ProposalDetailAndAuditDrawer({
       );
       setEditing(false);
       onMutated(
-        res.invalidatedPriorApproval
+        res.approvalInvalidated
           ? `Đã chỉnh sửa "${title.trim()}". Phê duyệt trước đó đã bị hủy tự động — cần duyệt lại trước khi thực thi.`
           : `Đã cập nhật nội dung đề xuất "${title.trim()}".`,
       );
@@ -82,7 +82,7 @@ export function ProposalDetailAndAuditDrawer({
     setError('');
     try {
       const idempotencyKey = `ui-dispatch:${proposal.id}:v${proposal.version}`;
-      const res = await northStart.request<{ replayed?: boolean; receipt?: { receiptId?: string; dispatchedAt?: string } }>(
+      const res = await northStart.request<{ idempotentReplay?: boolean; payloadSha256?: string; receipt?: { dispatchedAt?: string; executionBoundary?: string } }>(
         `/v1/ai-center/proposals/${encodeURIComponent(proposal.id)}/dispatch`,
         {
           method: 'POST',
@@ -90,9 +90,9 @@ export function ProposalDetailAndAuditDrawer({
           redirectOnForbidden: false,
         },
       );
-      const rid = res.receipt?.receiptId ?? idempotencyKey;
-      setReceipt(`Biên nhận kiểm toán: ${rid}${res.replayed ? ' (idempotent replay)' : ''}`);
-      onMutated(`Đã thực thi an toàn đề xuất "${proposal.title}" (biên nhận ${rid.slice(0, 12)}).`);
+      const rid = res.payloadSha256 ? res.payloadSha256.slice(0, 12) : idempotencyKey;
+      setReceipt(`Biên nhận kiểm toán: ${rid}${res.idempotentReplay ? ' (idempotent replay)' : ''}`);
+      onMutated(`Đã thực thi an toàn đề xuất "${proposal.title}" (biên nhận ${rid}).`);
     } catch (cause: unknown) {
       const msg = cause && typeof cause === 'object' && 'message' in cause ? String((cause as { message: unknown }).message) : '';
       setError(msg || 'Bị chặn khi thực thi đề xuất (kiểm tra phê duyệt, hết hạn, mã băm payload hoặc công tắc khẩn cấp).');

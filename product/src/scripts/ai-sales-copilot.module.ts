@@ -288,6 +288,7 @@ import { WorkflowAutomationModule } from './workflow-automation.module';
         MODEL_PROVIDER,
         AiModelGatewayService,
         SYNTHETIC_PILOT_MODE,
+        PostgresService,
       ],
       useFactory: (
         store: DurableAgentRuntimeStore,
@@ -300,6 +301,7 @@ import { WorkflowAutomationModule } from './workflow-automation.module';
         modelProvider: ModelProvider,
         gateway: AiModelGatewayService,
         syntheticWorkspace: boolean,
+        db: PostgresService,
       ) =>
         new DurableAgentRuntimeService({
           store,
@@ -308,6 +310,11 @@ import { WorkflowAutomationModule } from './workflow-automation.module';
           pilotLoop,
           leadAccessPolicy,
           automation,
+          isAgentPaused: async (ws, agentId) => {
+            if (resolvePilotStoreMode() !== 'postgres') return false;
+            const r = await db.query<{ paused: boolean }>('SELECT paused FROM agent_schedule_state WHERE workspace_id=$1 AND agent_id=$2 LIMIT 1', [ws, agentId]).catch(() => ({ rows: [] as { paused: boolean }[] }));
+            return Boolean(r.rows[0]?.paused);
+          },
           knowledge,
           modelProvider,
           gateway,

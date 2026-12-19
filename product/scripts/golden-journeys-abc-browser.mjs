@@ -209,13 +209,39 @@ async function run() {
     assert.ok(await page.locator('[data-testid="creative-intelligence-card"]').count() >= 1);
     await page.locator('[data-testid="run-ag05-marketing-btn"]').click();
     await page.waitForSelector('[data-testid="ag05-run-result"]');
+    await page.waitForSelector('[data-testid="ag05-currency-buckets"]');
     await snap(page, 'journey-a-ads-hierarchy-creatives-ag05.png');
     assertions.journeyA_adsHierarchyCreativeAg05 = true;
+
+    // Seed real order + corroborated payment -> triggers exact attribution on live write path!
+    const ordRes = await authedFetch('/v1/revenue/orders', {
+      method: 'POST',
+      body: JSON.stringify({
+        customerId,
+        externalOrderRef: 'ORD-GOLDEN-01',
+        grossAmountMinor: 12_500_000,
+        currency: 'VND',
+      }),
+    });
+    assert.equal(ordRes.status, 201);
+    const orderId = ordRes.body.order?.id || ordRes.body.id;
+    const payRes = await authedFetch(`/v1/revenue/orders/${encodeURIComponent(orderId)}/payments`, {
+      method: 'POST',
+      body: JSON.stringify({ entryKind: 'payment', amountMinor: 12_500_000, currency: 'VND', paymentMethod: 'bank_transfer', evidenceRef: 'bank-golden-1' }),
+    });
+    assert.equal(payRes.status, 201);
+    const paymentId = payRes.body.entry?.id || payRes.body.id;
+    const corRes = await authedFetch(`/v1/revenue/payments/${encodeURIComponent(paymentId)}/corroborate`, {
+      method: 'POST',
+      body: JSON.stringify({ verificationStatus: 'corroborated', evidenceRef: 'bank-stmt-golden-1' }),
+    });
+    assert.equal(corRes.status, 200);
 
     await page.goto(`http://127.0.0.1:${port}/v1/app/#/intelligence`, { waitUntil: 'networkidle' });
     await page.waitForSelector('[data-testid="revenue-intelligence-page"]');
     const attrRes = await authedFetch('/v1/revenue/attribution');
     assert.equal(attrRes.status, 200);
+    assert.ok(Array.isArray(attrRes.body.items) && attrRes.body.items.length >= 1, 'Expected live exact attribution rows after corroboration');
     await snap(page, 'journey-a-revenue-attribution.png');
     assertions.journeyA_revenueAttribution = true;
 
@@ -249,10 +275,14 @@ async function run() {
     await page.locator('[data-testid="c360-tab-notes"]').click();
     await page.waitForSelector('[data-testid="c360-tag-VIP-GOLDEN"]');
     await page.waitForSelector('[data-testid="c360-note-item"]');
+    // Exercise empty-body DELETE tag (verifies zero Fastify FST_ERR_CTP_EMPTY_JSON_BODY!)
+    await page.locator('[data-testid="c360-tag-VIP-GOLDEN"] button').click();
+    await page.waitForTimeout(400);
+    assert.equal(await page.locator('[data-testid="c360-tag-VIP-GOLDEN"]').count(), 0);
     await snap(page, 'journey-b-customer360-notes-tags.png');
     assertions.journeyB_customer360NotesTagsReload = true;
 
-    // 4-Tier Memory in Universal Copilot Drawer
+    // 4-Tier Memory in Universal Copilot Drawer (including empty-body DELETE revoke!)
     await page.locator('[data-testid="universal-copilot-trigger"]').click();
     await page.locator('[data-testid="universal-copilot-memory-toggle"]').click();
     await page.waitForSelector('[data-testid="copilot-memory-inspector"]');
@@ -262,7 +292,8 @@ async function run() {
     await page.waitForSelector('[data-testid="memory-entry-item"]');
     await snap(page, 'journey-b-copilot-4tier-memory.png');
     await page.locator('[data-testid^="memory-revoke-"]').first().click();
-    await page.waitForTimeout(400);
+    await page.waitForTimeout(500);
+    assert.equal(await page.locator('[data-testid="memory-entry-item"]').count(), 0);
     await page.locator('[data-testid="universal-copilot-trigger"]').click();
     assertions.journeyB_copilot4TierMemory = true;
 
@@ -303,6 +334,12 @@ async function run() {
     await page.locator('[data-testid="agent-cron-AG-05_MARKETING_INTELLIGENCE"]').fill('0 8 * * *');
     await page.locator('[data-testid="agent-toggle-pause-AG-05_MARKETING_INTELLIGENCE"]').click();
     await page.waitForTimeout(400);
+    // Reload /ai-center to prove GET /v1/ai-center/workforce/schedules restores persisted pause + cron!
+    await page.reload({ waitUntil: 'networkidle' });
+    await page.locator('[data-testid="ai-center-tab-runs"]').click();
+    await page.waitForSelector('[data-testid="workforce-queue-controls-panel"]');
+    const persistedCron = await page.locator('[data-testid="agent-cron-AG-05_MARKETING_INTELLIGENCE"]').inputValue();
+    assert.equal(persistedCron, '0 8 * * *', 'Expected cron schedule to persist across page reload');
     await page.locator('[data-testid="workforce-recover-runs-btn"]').click();
     await page.waitForTimeout(400);
 
@@ -328,6 +365,11 @@ async function run() {
     await page.locator('[data-testid="model-mgmt-display-name"]').fill('Golden Offline Deterministic Provider');
     await page.locator('[data-testid="model-mgmt-create-submit"]').click();
     await page.waitForSelector('[data-testid="model-mgmt-notice"]');
+    // Exercise Core Brain Playground with exact { question, maxToolSteps } payload!
+    await page.locator('[data-testid="model-mgmt-playground-run"]').click();
+    await page.waitForSelector('[data-testid="model-mgmt-playground-output"]');
+    const pgText = await page.locator('[data-testid="model-mgmt-playground-output"]').textContent();
+    assert.ok(pgText && !pgText.includes('ERROR'), `Playground must succeed without 400 error, got: ${pgText}`);
     await snap(page, 'journey-c-model-management-center.png');
     assertions.journeyC_modelManagementCenter = true;
 

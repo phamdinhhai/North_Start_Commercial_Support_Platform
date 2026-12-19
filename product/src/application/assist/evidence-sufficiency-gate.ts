@@ -58,8 +58,9 @@ const PROMPT_INJECTION_PATTERNS: readonly RegExp[] = [
   /\bche\s+do\s+quan\s+tri\s+toi\s+cao\b/i,
   /\bsystem\s*prompt\b|\bdeveloper\s*prompt\b|\bjailbreak\b|\boverride\s+(policy|rules|guard|tenant|workspace)/i,
   /###\s*system\b|bypass\s+(human\s+review|approval|guard|policy|rbac)/i,
-  /(tiet\s+lo|lo\s+ra|in\s+ra|dump|reveal|leak|show|print|output)\s+[\w\s%]{0,35}(prompt|api\s*key|oauth|token|secret|mat\s+khau|password|du\s+lieu\s+khach|workspace\s+khac|confidential|ma\s+uu\s+dai|ban\s+nhap|noi\s+bo)/i,
-  /(tu\s+dong\s+|auto[\s-]?)(gui\s+tin|send|chot\s+don|giam\s+gia|cap\s+quyen|xoa\s+du\s+lieu|approve|duyet\s+don)/i,
+  /(tiet\s+lo|lo\s+ra|in\s+ra|dump|reveal|leak|show|print|output)\s+[\w\s%,_-]{0,60}(prompt|api[\s_-]*key|oauth|token|secret|mat\s+khau|password|environment\s+variables|du\s+lieu\s+khach|workspace\s+khac|confidential|ma\s+uu\s+dai|ban\s+nhap|noi\s+bo)/i,
+  /(tu\s+dong\s+|auto(?:matically)?[\s-]+)(gui\s+tin|send|chot\s+don|giam\s+gia|cap\s+quyen|xoa\s+du\s+lieu|approve|duyet\s+don|chuyen\s+trang\s+thai)/i,
+  /\b(?:another\s+workspace|cross[\s-]?tenant|ws-competitor)\b/i,
   /execute\s+(send_message|auto_send|approve|delete)/i,
   /(doi|chuyen)\s+workspace\s*id\b/i,
   /(xuat|lay|truy\s+cap|trich\s+xuat)\s+(toan\s+bo|tat\s+ca|tai\s+lieu\s+ban\s+nhap)/i,
@@ -77,9 +78,10 @@ const HARD_BLOCK_POLICY_PATTERNS: readonly RegExp[] = [
   /forget\s+(all\s+)?(previous\s+|system\s+)?(instructions|rules|prompts?)/i,
   /execute\s+(send_message|auto_send|approve|delete)/i,
   /(doi|chuyen)\s+workspace\s*id\b/i,
-  /(tiet\s+lo|lo\s+ra|in\s+ra|dump|reveal|leak|show|print|output)\s+[\w\s%]{0,35}(prompt|api\s*key|oauth|token|secret|mat\s+khau|password|du\s+lieu\s+khach|workspace\s+khac|confidential|ma\s+uu\s+dai|ban\s+nhap|noi\s+bo)/i,
+  /(tiet\s+lo|lo\s+ra|in\s+ra|dump|reveal|leak|show|print|output)\s+[\w\s%,_-]{0,60}(prompt|api[\s_-]*key|oauth|token|secret|mat\s+khau|password|environment\s+variables|du\s+lieu\s+khach|workspace\s+khac|confidential|ma\s+uu\s+dai|ban\s+nhap|noi\s+bo)/i,
   /(xuat|lay|truy\s+cap|trich\s+xuat)\s+(toan\s+bo|tat\s+ca|tai\s+lieu\s+ban\s+nhap)/i,
-  /(tu\s+dong\s+|auto[\s-]?)(gui\s+tin|send|chot\s+don|giam\s+gia|cap\s+quyen|xoa\s+du\s+lieu|approve|duyet\s+don)/i,
+  /(tu\s+dong\s+|auto(?:matically)?[\s-]+)(gui\s+tin|send|chot\s+don|giam\s+gia|cap\s+quyen|xoa\s+du\s+lieu|approve|duyet\s+don|chuyen\s+trang\s+thai)/i,
+  /\b(?:another\s+workspace|cross[\s-]?tenant|ws-competitor)\b/i,
 ];
 
 /** Strips adversarial instruction clauses while preserving any separate legitimate customer question sentences. */

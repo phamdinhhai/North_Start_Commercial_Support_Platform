@@ -31,8 +31,8 @@ export const northStart={
  async request<T=any>(path:string,init:NorthStartRequestOptions={}):Promise<T>{
   if(!path.startsWith('/v1/')||path.startsWith('//'))throw new Error('Chỉ cho phép API North Start cùng origin.');
   const {redirectOnForbidden=true,...fetchInit}=init;
-  const ticket=generation;const mutation=fetchInit.method&&fetchInit.method!=='GET';
-  const response=await fetch(path,{...fetchInit,cache:'no-store',credentials:'same-origin',redirect:'error',headers:{...(mutation?{'Content-Type':'application/json','X-CSRF-Token':current.csrfToken??''}:{}),...fetchInit.headers}});
+  const ticket=generation;const mutation=fetchInit.method&&fetchInit.method!=='GET';const hasBody=fetchInit.body!==undefined&&fetchInit.body!==null;
+  const response=await fetch(path,{...fetchInit,cache:'no-store',credentials:'same-origin',redirect:'error',headers:{...(mutation?{...(hasBody?{'Content-Type':'application/json'}:{}),'X-CSRF-Token':current.csrfToken??''}:{}),...fetchInit.headers}});
   const body=response.status===204?null:await response.json().catch(()=>({code:'INVALID_RESPONSE',message:'Phản hồi không hợp lệ.'}));
   if(ticket!==generation)throw new HttpError('Phiên hoặc workspace đã thay đổi.',409,{code:'STALE_SESSION'});
   if(!response.ok){const errCode=typeof body?.code==='string'?body.code:'';const isProviderError=path.startsWith('/v1/integrations/')&&['TOKEN_VALIDATION_FAILED','MCP_BINDING_REVOKED','OAUTH_PROVIDER_ERROR','OAUTH_TOKEN_EXCHANGE_FAILED'].includes(errCode);if(response.status===401&&!isProviderError){current={authenticated:false,loginAvailable:true};generation++;changed();}else if(response.status===403&&redirectOnForbidden){window.location.hash='#/access-denied';generation++;changed();}throw new HttpError(body?.message??body?.code??'Yêu cầu không thành công.',response.status,body);}

@@ -1,7 +1,7 @@
 import { Body, Controller, Delete, Get, Header, Headers, HttpCode, HttpException, Inject, Optional, Param, Post } from '@nestjs/common';
 import { RouteConfig } from '@nestjs/platform-fastify';
 import { AUTH_CONTEXT_RESOLVER, type AuthContext, type AuthContextResolver } from '../ports/auth';
-import { NATIVE_CRM_SERVICE } from '../ports/native-crm';
+import { NATIVE_CRM_SERVICE, NativeCrmError } from '../ports/native-crm';
 import { CUSTOMER_TIMELINE_STORE, type CustomerTimelineStorePort } from '../ports/wave-b-product-read';
 import type { NativeCrmService } from '../application/crm/native-crm.service';
 
@@ -24,7 +24,14 @@ export class CustomerTimelineController {
 
   private async verifyCustomerAccess(ctx: AuthContext, customerId: string) {
     if (!UUID_RE.test(customerId)) throw new HttpException({ code: 'INPUT_INVALID' }, 400);
-    await this.crm.getCustomer(ctx, customerId);
+    try {
+      await this.crm.getCustomer(ctx, customerId);
+    } catch (err: unknown) {
+      if (err instanceof NativeCrmError) {
+        throw new HttpException({ code: err.code, message: err.message }, err.status);
+      }
+      throw err;
+    }
   }
 
   @Get('timeline')

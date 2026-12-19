@@ -15,6 +15,7 @@ import {
 import { RouteConfig } from '@nestjs/platform-fastify';
 import { RevenueContinuityService } from '../application/revenue/revenue-continuity.service';
 import { AUTH_CONTEXT_RESOLVER, type AuthContext, type AuthContextResolver } from '../ports/auth';
+import { ExactAttributionError } from '../domain/revenue/exact-attribution-contract';
 import { PilotDomainError } from '../ports/pilot-loop.types';
 import {
   REVENUE_CONTINUITY_SERVICE,
@@ -39,6 +40,9 @@ function toHttpException(err: unknown): HttpException {
       ...(err.details ? { details: err.details } : {}),
     };
     return new HttpException(body, err.status);
+  }
+  if (err instanceof ExactAttributionError) {
+    return new HttpException({ code: err.code, message: err.message }, err.status);
   }
   if (err instanceof PilotDomainError) {
     const body = {

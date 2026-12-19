@@ -102,6 +102,8 @@ export interface AgentActionProposalRecord {
   readonly reviewedAt: string | null;
   readonly reviewNote: string | null;
   readonly executedWorkItemId: string | null;
+  readonly payloadSha256?: string | null;
+  readonly expiresAt?: string | null;
   readonly createdBy: string;
   readonly createdAt: string;
   readonly updatedAt: string;

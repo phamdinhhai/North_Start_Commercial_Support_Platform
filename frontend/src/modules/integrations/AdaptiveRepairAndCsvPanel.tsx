@@ -24,19 +24,28 @@ interface CsvReconcileResult {
   readonly completeness?: string;
 }
 
+interface ProposalSummaryDto {
+  readonly proposalId: string;
+  readonly routeId: string;
+  readonly status: string;
+  readonly dispatchedJobId: string | null;
+}
+
 /**
  * W06-06 Integration Center Operator Controls:
  * - Durable adaptive job progress (checkpointCursor, acquired/persisted counts)
- * - Gap resolution verification (`POST /v1/integrations/adaptive/jobs/:jobId/verify-gap-resolution`)
+ * - Gap resolution verification (`POST /v1/integrations/adaptive/proposals/:proposalId/verify-gap-resolution`)
  * - Provider kill-switch toggle (`POST /v1/integrations/adaptive/kill-switch`)
  * - Native Ads CSV reconciliation (`POST /v1/integrations/adaptive/ads/reconcile-csv`)
  */
 export function AdaptiveRepairAndCsvPanel({
   jobs,
+  proposals = [],
   isAdmin,
   onMutated,
 }: {
   readonly jobs: readonly JobDto[];
+  readonly proposals?: readonly ProposalSummaryDto[];
   readonly isAdmin: boolean;
   readonly onMutated: () => Promise<void> | void;
 }) {
@@ -51,21 +60,21 @@ export function AdaptiveRepairAndCsvPanel({
   const [csvText, setCsvText] = useState('native_key,currency,spend,impressions,clicks\nact_g1/campaigns/c1,VND,2500000,50000,1200');
   const [csvResult, setCsvResult] = useState<CsvReconcileResult | null>(null);
 
-  async function verifyGap(jobId: string) {
+  async function verifyGap(proposalId: string) {
     if (busy) return;
     setBusy(true);
     setError('');
     setNotice('');
     try {
-      await northStart.request(`/v1/integrations/adaptive/jobs/${encodeURIComponent(jobId)}/verify-gap-resolution`, {
+      await northStart.request(`/v1/integrations/adaptive/proposals/${encodeURIComponent(proposalId)}/verify-gap-resolution`, {
         method: 'POST',
-        body: JSON.stringify({ verifiedByUi: true }),
+        body: JSON.stringify({ expectedCanonicalKeys: [] }),
         redirectOnForbidden: false,
       });
-      setNotice(`Đã xác minh khôi phục khoảng trống cho tác vụ ${jobId.slice(0, 8)}.`);
+      setNotice(`Đã xác minh khôi phục khoảng trống cho đề xuất ${proposalId.slice(0, 8)}.`);
       await onMutated();
     } catch {
-      setError('Không thể xác minh khôi phục khoảng trống cho tác vụ này.');
+      setError('Không thể xác minh khôi phục khoảng trống cho đề xuất này (cần đề xuất đã dispatch).');
     } finally {
       setBusy(false);
     }
@@ -154,17 +163,24 @@ export function AdaptiveRepairAndCsvPanel({
                     <td className="py-1.5 pr-2 tabular-nums">{j.recordsAcquired} / {j.recordsPersisted}</td>
                     <td className="py-1.5 pr-2 font-mono text-[10px] text-muted-foreground">{j.checkpointCursor ?? '—'}</td>
                     <td className="py-1.5 text-right">
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="outline"
-                        className="h-6 px-2 text-[11px]"
-                        disabled={busy}
-                        onClick={() => void verifyGap(j.jobId)}
-                        data-testid={`verify-gap-${j.jobId}`}
-                      >
-                        Xác minh khoảng trống
-                      </Button>
+                      {(() => {
+                        const linkedProp = proposals.find((p) => p.dispatchedJobId === j.jobId || p.routeId === j.routeId);
+                        return linkedProp ? (
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            className="h-6 px-2 text-[11px]"
+                            disabled={busy}
+                            onClick={() => void verifyGap(linkedProp.proposalId)}
+                            data-testid={`verify-gap-${linkedProp.proposalId}`}
+                          >
+                            Xác minh khoảng trống
+                          </Button>
+                        ) : (
+                          <span className="text-[11px] text-muted-foreground">Không có đề xuất bù</span>
+                        );
+                      })()}
                     </td>
                   </tr>
                 ))}

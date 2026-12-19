@@ -40,6 +40,7 @@ export interface DurableAgentRuntimeDeps {
   readonly gateway?: { readonly isEmergencyDisabled: (workspaceId: string) => boolean };
   readonly knowledge?: Pick<KnowledgeService, 'listDocuments'>;
   readonly modelProvider?: Pick<ModelProvider, 'providerId' | 'isEnabled'> & { readonly getMode?: () => ModelGenerationMode };
+  readonly isAgentPaused?: (workspaceId: string, agentId: DurableAgentId) => Promise<boolean>;
   readonly syntheticWorkspace?: boolean;
   readonly clock?: () => Date;
 }
@@ -68,11 +69,7 @@ export interface CancelledAgentRunResult {
   readonly cancelled: true; readonly auditEvent: string;
 }
 
-/**
- * H2 Durable Agent Runtime (`AIP-05`) & Governed ActionProposal Lifecycle (`AUT-T03` / `AG-06`).
- * Strictly I-03 draft/proposal-only during agent runs; approved proposal execution requires
- * optimistic version match and revalidated I-09 Lead access.
- */
+/** H2 Durable Agent Runtime & Governed ActionProposal Lifecycle (I-03 draft/proposal-only; I-09 RBAC). */
 export class DurableAgentRuntimeService {
   private readonly clock: () => Date;
   private readonly syntheticWorkspace: boolean;
@@ -185,6 +182,9 @@ export class DurableAgentRuntimeService {
   async runSalesDailyBrief(actor: AuthContext | null, body?: unknown): Promise<SalesDailyBriefRunResult> {
     const ctx = this.authorize(actor, OPERATOR_AND_SALES_ROLES);
     await this.assertNotKillSwitched(ctx.workspaceId);
+    if (await this.deps.isAgentPaused?.(ctx.workspaceId, 'AG-06_SALES_FOLLOWUP_AGENT')) {
+      throw new DurableAgentRuntimeError('INVALID_STATE_TRANSITION', 409, 'AGENT_PAUSED: AG-06_SALES_FOLLOWUP_AGENT is paused');
+    }
     const parsed = parsePlainObject(body, new Set(['limit', 'triggerKind']));
     const limit = Math.min(MAX_PROPOSAL_EMIT, clampQueryLimit(parsed.limit, MAX_PROPOSAL_EMIT));
     if (parsed.triggerKind !== undefined && !VALID_TRIGGERS.has(parsed.triggerKind as AgentTriggerKind)) {
@@ -272,6 +272,9 @@ export class DurableAgentRuntimeService {
       throw new DurableAgentRuntimeError('INPUT_INVALID', 400, 'Use POST /v1/ai-center/runs/marketing-intelligence for AG-05_MARKETING_INTELLIGENCE');
     }
     await this.assertNotKillSwitched(ctx.workspaceId);
+    if (await this.deps.isAgentPaused?.(ctx.workspaceId, typedAgentId)) {
+      throw new DurableAgentRuntimeError('INVALID_STATE_TRANSITION', 409, `AGENT_PAUSED: ${typedAgentId} is paused`);
+    }
     let inputSummary: Record<string, unknown> = {};
     if (typedAgentId === 'AG-04_CUSTOMER_INTELLIGENCE') {
       const parsed = parsePlainObject(body, new Set(['customerId']));

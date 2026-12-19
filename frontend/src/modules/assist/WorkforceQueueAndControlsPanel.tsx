@@ -46,20 +46,18 @@ export function WorkforceQueueAndControlsPanel({
   const loadSchedules = useCallback(async () => {
     const next: Record<string, AgentScheduleDto> = {};
     const crons: Record<string, string> = {};
-    await Promise.all(
-      MANAGED_AGENTS.map(async ([agentId]) => {
-        try {
-          const res = await northStart.request<AgentScheduleDto>(
-            `/v1/ai-center/workforce/schedules/${encodeURIComponent(agentId)}`,
-            { redirectOnForbidden: false },
-          );
-          next[agentId] = res;
-          crons[agentId] = res.scheduleCron ?? '';
-        } catch {
-          // Non-fatal if role lacks schedule access
-        }
-      }),
-    );
+    try {
+      const res = await northStart.request<{ items?: AgentScheduleDto[] }>(
+        '/v1/ai-center/workforce/schedules',
+        { redirectOnForbidden: false },
+      );
+      for (const item of res.items ?? []) {
+        next[item.agentId] = item;
+        crons[item.agentId] = item.scheduleCron ?? '';
+      }
+    } catch {
+      // Non-fatal if role lacks schedule access
+    }
     setSchedules(next);
     setCronInputs(crons);
   }, []);
@@ -118,12 +116,12 @@ export function WorkforceQueueAndControlsPanel({
     setError('');
     setNotice('');
     try {
-      const res = await northStart.request<{ recoveredCount?: number }>('/v1/ai-center/runs/recover-interrupted', {
+      const res = await northStart.request<{ recoveredRunIds?: readonly string[]; scannedCount?: number }>('/v1/ai-center/runs/recover-interrupted', {
         method: 'POST',
         body: JSON.stringify({}),
         redirectOnForbidden: false,
       });
-      setNotice(`Đã quét khôi phục phiên gián đoạn (khôi phục ${res.recoveredCount ?? 0} phiên).`);
+      setNotice(`Đã quét ${res.scannedCount ?? 0} phiên và khôi phục ${res.recoveredRunIds?.length ?? 0} phiên gián đoạn.`);
       onChanged();
     } catch {
       setError('Không thể thực hiện khôi phục phiên chạy gián đoạn.');

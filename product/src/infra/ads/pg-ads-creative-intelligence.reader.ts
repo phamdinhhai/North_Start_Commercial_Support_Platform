@@ -5,6 +5,7 @@ import type {
   CreativeIntelligenceResponse,
 } from '../../ports/wave-b-product-read';
 import { PostgresService } from '../postgres/postgres.service';
+import { effectiveLeadNotSupersededSql } from '../source-continuity/effective-lead-projection';
 
 const numOrNull = (v: unknown): number | null => {
   if (v === null || v === undefined || v === '') return null;
@@ -57,7 +58,7 @@ export class PgAdsCreativeIntelligenceReader implements AdsCreativeIntelligenceR
         [actor.workspaceId],
       ),
       this.db.query<{ status: string; cnt: string }>(
-        `SELECT status, count(*)::text AS cnt FROM lead WHERE workspace_id = $1 GROUP BY status`,
+        `SELECT l.status, count(*)::text AS cnt FROM lead l WHERE l.workspace_id = $1 AND ${effectiveLeadNotSupersededSql('l')} GROUP BY l.status`,
         [actor.workspaceId],
       ),
     ]);

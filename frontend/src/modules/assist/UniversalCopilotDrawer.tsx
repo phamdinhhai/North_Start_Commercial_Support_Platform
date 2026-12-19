@@ -107,7 +107,7 @@ function CopilotDrawer({ role }: { readonly role: string }) {
     setStreamStage('Đang kiểm tra ngữ cảnh & bằng chứng…');
     setLastFailure(null);
     try {
-      await history.submit(trimmed, adsScope ?? history.active?.route.split('?')[0] ?? pathname);
+      await history.submit(trimmed, adsScope ?? history.active?.route.split('?')[0] ?? pathname, ctrl.signal);
       if (!ctrl.signal.aborted) {
         setQuestion('');
         setLastFailure(null);

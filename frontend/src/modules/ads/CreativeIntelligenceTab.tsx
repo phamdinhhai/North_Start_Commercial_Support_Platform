@@ -10,8 +10,10 @@ interface CreativeItemDto {
   readonly provider: string;
   readonly accountOrResource: string;
   readonly title: string | null;
+  readonly linkedAdIds?: readonly string[];
   readonly assetAvailability: 'AVAILABLE' | 'REFERENCE_ONLY' | 'UNAVAILABLE';
   readonly assetUnavailableReason: string | null;
+  readonly streamUrl?: string | null;
   readonly videoP25: number | null;
   readonly videoP100: number | null;
   readonly thruplay: number | null;
@@ -19,6 +21,8 @@ interface CreativeItemDto {
   readonly clicks: number | null;
   readonly impressions: number | null;
   readonly currency: string | null;
+  readonly qualifiedLeadsCount?: number;
+  readonly wonLeadsCount?: number;
 }
 
 interface CreativeIntelligenceResponse {
@@ -110,6 +114,13 @@ export function CreativeIntelligenceTab({ provider }: { readonly provider?: Repo
                   {item.assetAvailability === 'AVAILABLE' ? 'Media sẵn sàng' : item.assetAvailability}
                 </Badge>
               </div>
+              {item.assetAvailability === 'AVAILABLE' && item.streamUrl && (
+                <img
+                  src={item.streamUrl}
+                  alt={item.title || item.creativeId}
+                  className="h-28 w-full rounded border border-border object-cover"
+                />
+              )}
               {item.assetAvailability === 'UNAVAILABLE' && (
                 <p className="flex items-center gap-1 text-[11px] text-amber-800">
                   <ShieldAlert className="size-3 shrink-0" />
@@ -117,6 +128,14 @@ export function CreativeIntelligenceTab({ provider }: { readonly provider?: Repo
                 </p>
               )}
               <dl className="grid grid-cols-2 gap-1.5 border-t border-border/70 pt-2 text-[11px]">
+                <div>
+                  <dt className="text-muted-foreground">Chi tiêu</dt>
+                  <dd className="font-semibold tabular-nums">{item.spend !== null ? `${item.spend} ${item.currency ?? ''}`.trim() : 'UNKNOWN'}</dd>
+                </div>
+                <div>
+                  <dt className="text-muted-foreground">Ad liên kết</dt>
+                  <dd className="font-semibold tabular-nums">{item.linkedAdIds?.length ?? 0}</dd>
+                </div>
                 <div>
                   <dt className="text-muted-foreground">Video 25%</dt>
                   <dd className="font-semibold tabular-nums">{item.videoP25 ?? 'UNKNOWN'}</dd>
@@ -126,12 +145,12 @@ export function CreativeIntelligenceTab({ provider }: { readonly provider?: Repo
                   <dd className="font-semibold tabular-nums">{item.thruplay ?? 'UNKNOWN'}</dd>
                 </div>
                 <div>
-                  <dt className="text-muted-foreground">Hiển thị</dt>
-                  <dd className="font-semibold tabular-nums">{item.impressions ?? 'UNKNOWN'}</dd>
+                  <dt className="text-muted-foreground">Hiển thị / Nhấp</dt>
+                  <dd className="font-semibold tabular-nums">{item.impressions ?? 'UNKNOWN'} / {item.clicks ?? 'UNKNOWN'}</dd>
                 </div>
                 <div>
-                  <dt className="text-muted-foreground">Nhấp chuột</dt>
-                  <dd className="font-semibold tabular-nums">{item.clicks ?? 'UNKNOWN'}</dd>
+                  <dt className="text-muted-foreground">Lead WS (non-causal)</dt>
+                  <dd className="font-semibold tabular-nums">Q:{item.qualifiedLeadsCount ?? 0} · W:{item.wonLeadsCount ?? 0}</dd>
                 </div>
               </dl>
             </article>

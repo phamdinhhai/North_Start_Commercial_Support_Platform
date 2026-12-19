@@ -127,10 +127,10 @@ export async function deleteCopilotThread(id: string): Promise<void> {
 }
 
 export async function submitCopilotTurn(
-  question: string, route: string, threadId?: string,
+  question: string, route: string, threadId?: string, signal?: AbortSignal,
 ): Promise<{ id: string; turn: StoredCopilotTurn }> {
   const reply = await northStart.request<StoredCopilotReply>('/v1/ai-center/copilot/ask', {
-    ...scoped, method: 'POST', body: JSON.stringify({ question, route, threadId }),
+    ...scoped, method: 'POST', body: JSON.stringify({ question, route, threadId }), signal,
   });
   if (!reply.threadId) throw new Error('Phản hồi thiếu cuộc trò chuyện.');
   return { id: reply.threadId, turn: { question, reply, askedAt: new Date().toISOString() } };

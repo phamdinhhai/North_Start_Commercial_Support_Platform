@@ -45,7 +45,7 @@ interface CoreBrainPlaygroundResult {
 
 const COMMERCIAL_TASKS = [
   { key: 'copilot_drafting', label: 'Copilot soạn thảo & hỗ trợ Sales' },
-  { key: 'core_brain_reasoning', label: 'Core Brain suy luận & truy vấn công cụ' },
+  { key: 'complex_reasoning', label: 'Core Brain suy luận & truy vấn công cụ' },
   { key: 'marketing_intelligence', label: 'Marketing Intelligence (AG-05)' },
   { key: 'knowledge_synthesis', label: 'Tổng hợp Kho tri thức (RAG)' },
 ] as const;
@@ -195,7 +195,7 @@ export function ModelManagementCenterPanel({
     setPlaygroundResult(null);
     try {
       const res = await northStart.request<CoreBrainPlaygroundResult>('/v1/ai-center/core-brain/ask', {
-        method: 'POST', body: JSON.stringify({ prompt: playgroundPrompt.trim(), maxSteps: 2 }), redirectOnForbidden: false,
+        method: 'POST', body: JSON.stringify({ question: playgroundPrompt.trim(), maxToolSteps: 2 }), redirectOnForbidden: false,
       });
       setPlaygroundResult(res);
     } catch (err: unknown) {

@@ -347,6 +347,7 @@ suite('Multi-Tenant Workspace Isolation PostgreSQL integration (Wave 3 + Wave 4 
     });
     expect(await recStore.listCanonical(ctxB, 'pancake')).toEqual([]);
     expect(await recStore.getRecord(ctxB, recRes.record.canonicalKey)).toBeNull();
+    expect(await recStore.countReceipts(ctxB, recRes.record.canonicalKey)).toBe(0);
 
     const propA = await govStore.createRepairProposal(ctxA, {
       routeId: 'rt-tenant-a', provider: 'pancake', objectType: 'conversation_message',
