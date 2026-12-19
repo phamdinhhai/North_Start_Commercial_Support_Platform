@@ -12,7 +12,11 @@ import {
   type AggregatedCampaignDisplayRow,
 } from './ads-reporting-helpers';
 
-const UNKNOWN_LABEL = 'UNKNOWN';
+const UNKNOWN_LABEL = 'Chưa có dữ liệu';
+
+function hasNonAdditiveSkipped(val: readonly string[] | boolean | undefined): boolean {
+  return Array.isArray(val) ? val.length > 0 : Boolean(val);
+}
 
 export function AdsEntityReportingTable({
   serverEntities,
@@ -34,7 +38,7 @@ export function AdsEntityReportingTable({
   const useServer = serverEntities !== null;
   const items = serverEntities?.items ?? [];
   const hasMultiDayRollup = useServer
-    ? items.some((it) => it.nonAdditiveMetricsSkipped || it.dayCount > 1)
+    ? items.some((it) => hasNonAdditiveSkipped(it.nonAdditiveMetricsSkipped) || it.dayCount > 1)
     : fallbackCampaigns.some((c) => c.dayCount > 1);
 
   const startIdx = serverEntities && serverEntities.totalEntities > 0 ? serverEntities.offset + 1 : 0;
@@ -46,13 +50,18 @@ export function AdsEntityReportingTable({
       <button
         type="button"
         onClick={() => onToggleSort(col)}
+        aria-label={`Sắp xếp theo ${label} (${active && sortDir === 'desc' ? 'giảm dần' : 'tăng dần'})`}
         className={`inline-flex items-center gap-1 font-medium hover:text-foreground ${active ? 'text-[#2457D6]' : ''}`}
       >
         <span>{label}</span>
         <ArrowUpDown className="size-3" aria-hidden="true" />
-        {active && <span className="sr-only">{sortDir === 'desc' ? 'giảm dần' : 'tăng dần'}</span>}
       </button>
     );
+  }
+
+  function ariaSortFor(col: AdsEntitySortBy): 'ascending' | 'descending' | undefined {
+    if (!useServer || sortBy !== col) return undefined;
+    return sortDir === 'desc' ? 'descending' : 'ascending';
   }
 
   return (
@@ -70,15 +79,15 @@ export function AdsEntityReportingTable({
         <table className="w-full text-left text-sm">
           <thead className="bg-muted/40 text-xs text-muted-foreground">
             <tr>
-              <th scope="col" className="px-2.5 py-2 font-medium">Thực thể / Chiến dịch</th>
-              <th scope="col" className="px-2.5 py-2 font-medium">Nền tảng</th>
-              <th scope="col" className="px-2.5 py-2 font-medium">{useServer ? renderSortButton('periodEnd', 'Kỳ báo cáo') : 'Kỳ báo cáo'}</th>
-              <th scope="col" className="px-2.5 py-2 text-right font-medium">{useServer ? renderSortButton('impressions', 'Hiển thị') : 'Hiển thị'}</th>
-              <th scope="col" className="px-2.5 py-2 text-right font-medium">{useServer ? renderSortButton('clicks', 'Nhấp') : 'Nhấp'}</th>
-              <th scope="col" className="px-2.5 py-2 text-right font-medium">CTR</th>
-              <th scope="col" className="px-2.5 py-2 text-right font-medium">CPC / CPM</th>
-              <th scope="col" className="px-2.5 py-2 text-right font-medium">{useServer ? renderSortButton('leads', 'Leads / CPL') : 'Leads / CPL'}</th>
-              <th scope="col" className="px-2.5 py-2 text-right font-medium">{useServer ? renderSortButton('spend', 'Chi tiêu') : 'Chi tiêu'}</th>
+              <th scope="col" className="px-2 py-2 font-medium">Thực thể / Chiến dịch</th>
+              <th scope="col" className="px-2 py-2 font-medium">Nền tảng</th>
+              <th scope="col" aria-sort={ariaSortFor('periodEnd')} className="px-2 py-2 font-medium">{useServer ? renderSortButton('periodEnd', 'Kỳ báo cáo') : 'Kỳ báo cáo'}</th>
+              <th scope="col" aria-sort={ariaSortFor('impressions')} className="px-2 py-2 text-right font-medium">{useServer ? renderSortButton('impressions', 'Lượt hiển thị') : 'Lượt hiển thị'}</th>
+              <th scope="col" aria-sort={ariaSortFor('clicks')} className="px-2 py-2 text-right font-medium">{useServer ? renderSortButton('clicks', 'Lượt nhấp') : 'Lượt nhấp'}</th>
+              <th scope="col" className="px-2 py-2 text-right font-medium">CTR</th>
+              <th scope="col" className="px-2 py-2 text-right font-medium">CPC / CPM</th>
+              <th scope="col" aria-sort={ariaSortFor('leads')} className="px-2 py-2 text-right font-medium">{useServer ? renderSortButton('leads', 'Leads / CPL') : 'Leads / CPL'}</th>
+              <th scope="col" aria-sort={ariaSortFor('spend')} className="px-2 py-2 text-right font-medium">{useServer ? renderSortButton('spend', 'Chi tiêu') : 'Chi tiêu'}</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-border/70">
@@ -94,14 +103,18 @@ export function AdsEntityReportingTable({
               ) : (
                 items.map((item) => {
                   const resolved = item.metadataStatus === 'resolved' && Boolean(item.displayName?.trim());
-                  const ctrText = item.ctr !== null ? `${item.ctr.toFixed(2)}%` : UNKNOWN_LABEL;
+                  const ctrText = item.ctr !== null ? `${(item.ctr * 100).toFixed(2)}%` : UNKNOWN_LABEL;
                   const cpcText = item.cpc !== null ? formatCurrencyAmount(item.cpc, item.currency) : '—';
                   const cpmText = item.cpm !== null ? formatCurrencyAmount(item.cpm, item.currency) : '—';
                   const leadsText = item.leads !== null ? formatIntegerMetric(item.leads) : '—';
                   const cplText = item.cpl !== null ? formatCurrencyAmount(item.cpl, item.currency) : '—';
+                  const spendText = item.dayCount === 1 && item.exactSingleDaySpend?.includes('.')
+                    ? item.exactSingleDaySpend
+                    : (item.spend !== null ? formatCurrencyAmount(item.spend, item.currency) : UNKNOWN_LABEL);
+                  const nonAdditive = hasNonAdditiveSkipped(item.nonAdditiveMetricsSkipped);
                   return (
                     <tr key={`${item.provider}|${item.entityLevel}|${item.entityId}|${item.currency}|${item.dataOrigin}`} className="hover:bg-muted/20" data-testid="ads-campaign-summary-row">
-                      <td className="px-2.5 py-2">
+                      <td className="px-2 py-2">
                         <div className="flex flex-wrap items-center gap-1.5">
                           {resolved ? (
                             <span className="font-medium text-[#17233B]">{item.displayName}</span>
@@ -114,39 +127,39 @@ export function AdsEntityReportingTable({
                             </>
                           )}
                           {item.status && <span className="rounded border border-border bg-muted/50 px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground">{item.status}</span>}
-                          <StatusChip label={item.dataOrigin === 'live' ? 'LIVE' : 'SYNTHETIC'} tone={item.dataOrigin === 'live' ? 'success' : 'warning'} dot={false} />
+                          <StatusChip label={item.dataOrigin === 'live' ? 'LIVE' : item.dataOrigin === 'synthetic' ? 'SYNTHETIC' : 'UNCLASSIFIED'} tone={item.dataOrigin === 'live' ? 'success' : 'warning'} dot={false} />
                         </div>
                         <p className="mt-0.5 font-mono text-[11px] text-muted-foreground">
                           ID: {item.nativeResourceId || item.entityId} · {formatEntityLevelLabel(item.entityLevel)}
                         </p>
                         <p className="font-mono text-[10px] text-muted-foreground">
                           {item.currency} / {item.units} · {item.dayCount} ngày · {item.queryShape}
-                          {item.nonAdditiveMetricsSkipped ? ' · Reach/Freq: không cộng gộp' : ''}
+                          {nonAdditive ? ' · Reach/Freq: không cộng gộp' : ''}
                         </p>
                       </td>
-                      <td className="whitespace-nowrap px-2.5 py-2 text-xs">
+                      <td className="whitespace-nowrap px-2 py-2 text-xs">
                         <span className="inline-flex items-center gap-1.5 font-medium text-foreground">
                           <PlatformLogo platform={item.provider} size="sm" />
                           <span>{reportingProviders[item.provider] ?? item.provider}</span>
                         </span>
                       </td>
-                      <td className="whitespace-nowrap px-2.5 py-2 text-xs text-muted-foreground">
+                      <td className="whitespace-nowrap px-2 py-2 text-xs text-muted-foreground">
                         <div>{item.minPeriodStart} – {item.maxPeriodEnd}</div>
                         <div className="font-mono text-[10px]">{item.accountTimezone}</div>
                       </td>
-                      <td className="px-2.5 py-2 text-right font-mono text-xs tabular-nums">{item.impressions !== null ? formatIntegerMetric(item.impressions) : UNKNOWN_LABEL}</td>
-                      <td className="px-2.5 py-2 text-right font-mono text-xs tabular-nums">{item.clicks !== null ? formatIntegerMetric(item.clicks) : UNKNOWN_LABEL}</td>
-                      <td className="px-2.5 py-2 text-right font-mono text-xs tabular-nums text-muted-foreground">{ctrText}</td>
-                      <td className="px-2.5 py-2 text-right font-mono text-[11px] tabular-nums text-muted-foreground">
+                      <td className="px-2 py-2 text-right font-mono text-xs tabular-nums">{item.impressions !== null ? formatIntegerMetric(item.impressions) : UNKNOWN_LABEL}</td>
+                      <td className="px-2 py-2 text-right font-mono text-xs tabular-nums">{item.clicks !== null ? formatIntegerMetric(item.clicks) : UNKNOWN_LABEL}</td>
+                      <td className="px-2 py-2 text-right font-mono text-xs tabular-nums text-muted-foreground">{ctrText}</td>
+                      <td className="px-2 py-2 text-right font-mono text-[11px] tabular-nums text-muted-foreground">
                         <div>CPC: {cpcText}</div>
                         <div>CPM: {cpmText}</div>
                       </td>
-                      <td className="px-2.5 py-2 text-right font-mono text-[11px] tabular-nums">
+                      <td className="px-2 py-2 text-right font-mono text-[11px] tabular-nums">
                         <div className="font-medium text-foreground">{leadsText}</div>
                         <div className="text-muted-foreground">CPL: {cplText}</div>
                       </td>
-                      <td className="px-2.5 py-2 text-right font-mono text-xs font-semibold tabular-nums text-[#17233B]">
-                        {item.spend !== null ? formatCurrencyAmount(item.spend, item.currency) : UNKNOWN_LABEL}
+                      <td className="px-2 py-2 text-right font-mono text-xs font-semibold tabular-nums text-[#17233B]">
+                        {spendText}
                       </td>
                     </tr>
                   );

@@ -153,6 +153,7 @@ export interface AdsReportingEntityRow {
   readonly minPeriodStart: string;
   readonly maxPeriodEnd: string;
   readonly spend: number | null;
+  readonly exactSingleDaySpend?: string | null;
   readonly impressions: number | null;
   readonly clicks: number | null;
   readonly linkClicks: number | null;

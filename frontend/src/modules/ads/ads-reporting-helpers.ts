@@ -12,7 +12,7 @@ export interface ReportingFilters {
   readonly periodEnd?: string;
 }
 
-export type AdsDataOrigin = 'live' | 'synthetic';
+export type AdsDataOrigin = 'live' | 'synthetic' | 'imported' | 'unknown';
 export type AdsDataOriginFilter = 'live' | 'synthetic' | 'all';
 export type AdsEntityLevel = 'campaign' | 'ad_set' | 'adgroup' | 'ad';
 export type AdsEntitySortBy = 'spend' | 'impressions' | 'clicks' | 'leads' | 'periodEnd';
@@ -33,11 +33,11 @@ export interface AdsReportingEntityItem {
   readonly status: string | null; readonly objective: string | null; readonly currency: string;
   readonly accountTimezone: string; readonly units: string; readonly queryShape: string; readonly dataOrigin: AdsDataOrigin;
   readonly dayCount: number; readonly minPeriodStart: string; readonly maxPeriodEnd: string;
-  readonly spend: number | null; readonly impressions: number | null; readonly clicks: number | null;
+  readonly spend: number | null; readonly exactSingleDaySpend?: string | null; readonly impressions: number | null; readonly clicks: number | null;
   readonly linkClicks?: number | null; readonly leads: number | null; readonly conversions: number | null;
   readonly conversionValue: number | null; readonly ctr: number | null; readonly cpc: number | null;
   readonly cpm: number | null; readonly cpl: number | null; readonly roas: number | null;
-  readonly reach?: number | null; readonly frequency?: number | null; readonly nonAdditiveMetricsSkipped?: boolean;
+  readonly reach?: number | null; readonly frequency?: number | null; readonly nonAdditiveMetricsSkipped?: readonly string[] | boolean;
 }
 
 export interface AdsReportingEntitiesResponse {

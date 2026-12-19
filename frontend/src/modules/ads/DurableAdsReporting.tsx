@@ -214,7 +214,7 @@ function ReportingRequest({
 
   function lockToBucket(b: AdsMetricBucket, idx: number) {
     setBucketIndex(idx); setLockedBucket(b); setEntityLevel(normalizeLevelParam(b.level));
-    if (b.dataOrigin) setDataOrigin(b.dataOrigin);
+    if (b.dataOrigin) setDataOrigin(b.dataOrigin === 'live' || b.dataOrigin === 'synthetic' ? b.dataOrigin : 'all');
     setEntityOffset(0);
   }
   function unlockBucket() { setLockedBucket(null); setBucketIndex(0); setEntityOffset(0); }
