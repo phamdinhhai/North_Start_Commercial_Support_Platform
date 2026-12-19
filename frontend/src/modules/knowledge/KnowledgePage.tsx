@@ -428,24 +428,31 @@ export function KnowledgePage() {
             ) : detail.isError ? (
               <ErrorMessage error={detail.error} retry={() => void detail.refetch()} />
             ) : doc ? (
-              <KnowledgeReaderPanel
-                doc={doc}
-                categoryLabel={CATEGORY_LABELS[doc.category as KnowledgeCategory] ?? doc.category ?? 'Tài liệu chung'}
-                usage={resolveUsageStatusBadge(doc)}
-                expired={expired}
-                canManage={canManage}
-                canEditDoc={canEditDoc}
-                approvePending={approve.isPending}
-                approveError={approve.error ? errorMessage(approve.error) : undefined}
-                readerTab={readerTab}
-                revisions={revisions.data?.revisions ?? []}
-                revisionsLoading={revisions.isPending}
-                activeRevisionId={revision}
-                onTabChange={setReaderTab}
-                onApprove={() => approve.mutate({ documentId: doc.documentId, expectedRevision: doc.currentRevisionNumber })}
-                approveLabel="Phê duyệt tài liệu"
-                onEdit={() => setEditing(true)}
-              />
+              <div className="space-y-5">
+                <KnowledgeReaderPanel
+                  doc={doc}
+                  categoryLabel={CATEGORY_LABELS[doc.category as KnowledgeCategory] ?? doc.category ?? 'Tài liệu chung'}
+                  usage={resolveUsageStatusBadge(doc)}
+                  expired={expired}
+                  canManage={canManage}
+                  canEditDoc={canEditDoc}
+                  approvePending={approve.isPending}
+                  approveError={approve.error ? errorMessage(approve.error) : undefined}
+                  readerTab={readerTab}
+                  revisions={revisions.data?.revisions ?? []}
+                  revisionsLoading={revisions.isPending}
+                  activeRevisionId={revision}
+                  onTabChange={setReaderTab}
+                  onApprove={() => approve.mutate({ documentId: doc.documentId, expectedRevision: doc.currentRevisionNumber })}
+                  approveLabel="Phê duyệt tài liệu"
+                  onEdit={() => setEditing(true)}
+                />
+                {canEditDoc && (
+                  <div className="border-t border-border pt-4">
+                    <Editor key={doc.documentId + ':' + editorEpoch} document={doc} isSyntheticMode={isSyntheticMode} onSaved={saved} />
+                  </div>
+                )}
+              </div>
             ) : (
               <div className="grid min-h-72 place-items-center py-8 text-center">
                 <div className="max-w-sm space-y-3">

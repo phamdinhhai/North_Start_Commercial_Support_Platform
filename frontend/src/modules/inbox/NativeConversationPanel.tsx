@@ -461,7 +461,7 @@ export function NativeConversationPanel() {
                       Nguồn &amp; độ tin cậy · <span className="font-mono text-[10px] font-normal text-[#6B7280]">Authority {activeVerification} · completeness {activeCompleteness}</span>
                     </summary>
                     <p className="mt-1 rounded bg-[#F4F7FB] px-2 py-1 font-mono text-[10px]">
-                      verification {activeVerification} · Customer / Sender identity: UNKNOWN (không suy diễn danh tính từ receipt)
+                      verification {activeVerification} · completeness {activeCompleteness} · Customer / Sender identity: UNKNOWN (không suy diễn danh tính từ receipt)
                     </p>
                   </details>
                 </div>

@@ -283,7 +283,7 @@ export function CustomerDirectoryPage() {
                           <div className="flex flex-wrap gap-1">
                             {customer.phone && <Badge variant="outline" className="text-[11px]">{customer.phone}</Badge>}
                             {customer.email && <Badge variant="outline" className="text-[11px]">{customer.email}</Badge>}
-                            {contactPoints.slice(0, 2).map((cp, idx) => (
+                            {contactPoints.slice(0, 4).map((cp, idx) => (
                               <CopyableContactChip
                                 key={cp.id ?? `${cp.kind}-${cp.maskedValue ?? cp.value}-${idx}`}
                                 kind={cp.kind}
