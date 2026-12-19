@@ -551,7 +551,7 @@ async function main() {
       branch: safeExec('git rev-parse --abbrev-ref HEAD'),
       fullGitSha: safeExec('git rev-parse HEAD'),
       workingTreeDirty: Boolean(safeExec('git status --porcelain')),
-      schemaVersion: backendBuildIdentity?.migrationHead ?? '090_ai_model_management',
+      schemaVersion: backendBuildIdentity?.migrationHead ?? '095_proposal_integrity_and_dispatch',
       databaseProfile: dbName,
       providerExecutionMode: 'synthetic_isolated_boundary_only',
       frontendBuildIdentity: readJson(path.join(repoRoot, 'frontend/dist/build-identity.json')),
