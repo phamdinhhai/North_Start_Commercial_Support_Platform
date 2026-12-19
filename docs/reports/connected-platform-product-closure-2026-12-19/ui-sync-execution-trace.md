@@ -1,7 +1,7 @@
 # UI-to-Adapter Synchronization Execution Trace (`CP-UAT-01`)
 
-> **Reviewed Executable SHA:** `b722d43e3a03696fd9800fce983fdb64c4da47d3`  
-> **Live UAT Evidence DB:** `north_start_owner_uat` (`127.0.0.1:55501`, workspace `owner-uat-unified`)  
+> **Reviewed Executable SHA:** `b722d43e3a03696fd9800fce983fdb64c4da47d3`
+> **Live UAT Evidence DB:** `north_start_owner_uat` (`127.0.0.1:55501`, workspace `owner-uat-unified`)
 > **Verdict:** **CONFIRMED SPLIT-BRAIN EXECUTION** — 100% of visible UI buttons (`Connect`, `Activate Bulk`, `Sync Account`, `Sync Now`, `Retry`, `Schedule`) invoke the **legacy** `CompositeConnectorSyncDispatcher`, completely bypassing `AdaptiveConnectorDispatcherService` (`adaptive_acquisition_job = 0`, `sync_stream = 0`, `media_asset_record = 0`).
 
 ---

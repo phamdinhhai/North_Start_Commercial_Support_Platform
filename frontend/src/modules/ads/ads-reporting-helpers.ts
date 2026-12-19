@@ -321,9 +321,10 @@ export function formatDataOriginLabel(origin?: string | null): string {
   return 'Tất cả nguồn';
 }
 
-export function chooseDefaultDataOrigin(buckets: readonly { readonly dataOrigin?: AdsDataOrigin }[]): AdsDataOrigin {
+export function chooseDefaultDataOrigin(buckets: readonly { readonly dataOrigin?: AdsDataOrigin }[]): AdsDataOriginFilter {
+  if (buckets.length === 0) return 'live';
   const explicit = buckets.filter((b) => b.dataOrigin === 'live' || b.dataOrigin === 'synthetic');
-  if (explicit.length === 0) return 'live';
+  if (explicit.length === 0) return 'all';
   if (explicit.some((b) => b.dataOrigin === 'live')) return 'live';
   return 'synthetic';
 }

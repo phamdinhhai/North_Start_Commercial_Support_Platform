@@ -117,7 +117,7 @@ export function AdsEntityReportingTable({
                           <StatusChip label={item.dataOrigin === 'live' ? 'LIVE' : 'SYNTHETIC'} tone={item.dataOrigin === 'live' ? 'success' : 'warning'} dot={false} />
                         </div>
                         <p className="mt-0.5 font-mono text-[11px] text-muted-foreground">
-                          ID: {item.entityId || item.nativeResourceId} · {formatEntityLevelLabel(item.entityLevel)}
+                          ID: {item.nativeResourceId || item.entityId} · {formatEntityLevelLabel(item.entityLevel)}
                         </p>
                         <p className="font-mono text-[10px] text-muted-foreground">
                           {item.currency} / {item.units} · {item.dayCount} ngày · {item.queryShape}

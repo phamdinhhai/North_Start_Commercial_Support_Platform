@@ -83,7 +83,7 @@ function ReportingRequest({
   const [attempt, setAttempt] = useState(0);
   const [state, setState] = useState<ReportingState>();
   const [dataOrigin, setDataOrigin] = useState<AdsDataOriginFilter | 'auto'>('auto');
-  const [autoResolvedOrigin, setAutoResolvedOrigin] = useState<'live' | 'synthetic'>('live');
+  const [autoResolvedOrigin, setAutoResolvedOrigin] = useState<AdsDataOriginFilter>('all');
   const [syntheticOnlyNotice, setSyntheticOnlyNotice] = useState(false);
   const [entityLevel, setEntityLevel] = useState<AdsEntityLevel>('campaign');
   const [lockedBucket, setLockedBucket] = useState<AdsMetricBucket | null>(null);

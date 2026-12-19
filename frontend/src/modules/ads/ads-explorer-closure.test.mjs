@@ -20,6 +20,7 @@ const read = (file) => fs.readFileSync(path.resolve(here, file), 'utf8');
 test('Part B.2: chooseDefaultDataOrigin defaults to live when live buckets exist and falls back to synthetic only when synthetic-only', () => {
   assert.equal(chooseDefaultDataOrigin([{ dataOrigin: 'live' }, { dataOrigin: 'synthetic' }]), 'live');
   assert.equal(chooseDefaultDataOrigin([{ dataOrigin: 'synthetic' }]), 'synthetic');
+  assert.equal(chooseDefaultDataOrigin([{ dataOrigin: 'unknown' }]), 'all');
   assert.equal(chooseDefaultDataOrigin([]), 'live');
 });
 

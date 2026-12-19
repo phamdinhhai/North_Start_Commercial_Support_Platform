@@ -227,7 +227,8 @@ test('React Native Inbox renders persisted synthetic intake with canonical ident
   await page.getByText('Hộp thư đa kênh', { exact: true }).click();
   await expect(page.getByTestId('inbox-page')).toBeVisible({ timeout: 15000 });
   await page.getByTestId('inbox-conversations').click();
-  await expect(page.getByRole('heading', { name: 'react-conversation-1', exact: true })).toBeVisible();
+  await expect(page.getByTestId('inspect-protected-context-react-conversation-1')).toBeVisible();
+  await expect(page.getByTestId('inspect-protected-context-react-conversation-1').getByRole('heading')).toBeVisible();
   await expect(page.locator('[data-testid="inbox-page"] article')).toHaveCount(50);
   await page.getByRole('button', { name: 'Tải thêm hội thoại', exact: true }).click();
   await expect(page.locator('[data-testid="inbox-page"] article')).toHaveCount(56);
