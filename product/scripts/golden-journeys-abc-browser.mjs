@@ -366,11 +366,16 @@ async function run() {
     await page.locator('[data-testid="model-mgmt-display-name"]').fill('Golden Offline Deterministic Provider');
     await page.locator('[data-testid="model-mgmt-create-submit"]').click();
     await page.waitForSelector('[data-testid="model-mgmt-notice"]');
-    // Exercise Core Brain Playground with exact { question, maxToolSteps } payload!
-    await page.locator('[data-testid="model-mgmt-playground-run"]').click();
+    // Exercise Core Brain Playground with exact { question, maxToolSteps } payload under MODEL_PROVIDER_MODE=disabled:
+    // MUST pass DTO validation (NOT 400) and fail-closed with 503 MODEL_DISABLED (zero hosted egress)!
+    const [pgResp] = await Promise.all([
+      page.waitForResponse((r) => r.url().includes('/v1/ai-center/core-brain/ask') && r.request().method() === 'POST'),
+      page.locator('[data-testid="model-mgmt-playground-run"]').click(),
+    ]);
+    assert.equal(pgResp.status(), 503, `Expected fail-closed 503 MODEL_DISABLED (not 400 DTO mismatch), got ${pgResp.status()}`);
     await page.waitForSelector('[data-testid="model-mgmt-playground-output"]');
     const pgText = await page.locator('[data-testid="model-mgmt-playground-output"]').textContent();
-    assert.ok(pgText && !pgText.includes('ERROR'), `Playground must succeed without 400 error, got: ${pgText}`);
+    assert.ok(pgText && pgText.includes('MODEL_DISABLED'), `Playground must surface fail-closed MODEL_DISABLED, got: ${pgText}`);
     await snap(page, 'journey-c-model-management-center.png');
     assertions.journeyC_modelManagementCenter = true;
 
